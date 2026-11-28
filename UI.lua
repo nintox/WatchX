@@ -9506,7 +9506,8 @@ do (function()
             local dur, kind = Plain(unit), Plain(a2)
             Note(("SWING  %s s  %s"):format(tostring(dur or "hidden"), tostring(kind or "hidden")))
             if type(dur) ~= "number" or dur <= 0 or dur ~= dur or dur == math.huge then return end
-            if kind == 0 or kind == 1 then
+            if kind == 0 or kind == 1 then   -- (a swing that went: you're in melee of who you hit – the range box)
+                ns.meleeSwing = { at = GetTime(), dur = dur, guid = UnitGUID and Plain(UnitGUID("target")) }
                 if not SwingOn() or (kind == 1 and not OffOn()) then return end
                 native.melee = true
                 Build()
@@ -11081,9 +11082,23 @@ do (function()
     local ATTACK = { id = 6603, name = "Attack", max = 5, min = 0 }
     -- in melee range? The game's swing range (asked, or what its event said), else a melee spell of yours, else
     -- Auto Attack's own range
+    local function Swinging()   -- your weapon swung at this target just now (the game swings only in reach)
+        local w = ns.meleeSwing
+        if not (w and GetTime() - w.at <= w.dur + 0.5) then return false end
+        local g = UnitGUID and Plain(UnitGUID("target"))
+        return not (g and w.guid and g ~= w.guid)
+    end
+    local lies   -- the game said "not in reach" while you were swinging: its answer isn't asked again
     local function Melee()
         local S = C_SwingTimer
-        if S and S.IsTargetWithinSwingRange then
+        if Swinging() then
+            if not lies and S and S.IsTargetWithinSwingRange then
+                local ok, v = pcall(S.IsTargetWithinSwingRange, 0)
+                if ok and Plain(v) == false then lies = true end
+            end
+            return true
+        end
+        if not lies and S and S.IsTargetWithinSwingRange then
             if not checking and S.EnableRangeCheck then
                 checking = true
                 for t = 0, 2 do pcall(S.EnableRangeCheck, t, true) end
@@ -11092,7 +11107,7 @@ do (function()
             v = ok and Plain(v)
             if type(v) == "boolean" then return v end
         end
-        if type(swingRange[0]) == "boolean" then return swingRange[0] end
+        if not lies and type(swingRange[0]) == "boolean" then return swingRange[0] end
         for _, r in ipairs(ranges or {}) do
             if r.max <= 5 and r.min == 0 then return InRange(r) end
         end
@@ -11124,6 +11139,7 @@ do (function()
                 lo = math.max(lo, r.max)
             end
         end
+        if melee == true then lo, hi = 0, 5 end   -- (in reach of your weapon: that's the answer)
         if hi and lo > hi then lo = hi end
         return melee, lo, hi, reach
     end
@@ -11284,6 +11300,9 @@ do (function()
         end
         local ev = ns.lastSwingRangeEvent
         P("  Its last range event: " .. (ev and table.concat((function() local t = {} for i = 1, 4 do t[i] = show(ev[i]) end return t end)(), ", ") or "none yet"))
+        local w = ns.meleeSwing
+        P("  Your last swing: " .. (w and (("%.1f s ago (every %.1f s)"):format(GetTime() - w.at, w.dur)) or "none yet")
+            .. (lies and " · the game's range answer is ignored (it said no while you swung)" or ""))
         P("  Auto Attack in range: " .. show(InRange(ATTACK)) .. " · melee now: " .. show(Melee()))
         for _, r in ipairs(ranges) do
             P(("  %s (%s%d yd): %s"):format(r.name, r.min > 0 and (math.floor(r.min) .. "–") or "", math.floor(r.max + 0.5), show(InRange(r))))
