@@ -27,10 +27,13 @@
   any spell with a cooldown) until they're back. `/wx plates test` shows where they go. Rogues and druids: your combo
   points under your target's nameplate, in your own colours, glowing as they charge. The class icon sits left of the
   health bar, so the row above is free for all that.
-- **Range to your target** – a small box you place where you like: your reach (Melee, In range, Out of range, about
-  how many yards – worked out from your own spells' ranges; addons can't read the distance) and theirs (can they hit
-  you: melee, a warrior's Charge, a hunter's shots and dead zone, a caster's spells) – for kiting after a Frost Nova.
-  `/wx range` shows what the game answers.
+- **Range to your target** – a small box on top of the target frame, or wherever you put it: your reach (Melee, In
+  range, Out of range, about how many yards – worked out from your own spells' ranges; addons can't read the distance)
+  and theirs, with a player's class in front (can they hit you: melee – longer for a Tauren, an elite, a boss, ~3 yd
+  more while you both run – a warrior's Charge / Intercept, a hunter's shots and dead zone, a caster's spells; it
+  hitting you, or going quiet, or being busy with your pet) – for kiting after a Frost Nova. On a friendly player:
+  whether your heals and buffs reach them (the exact yards in your group). `/wx range demo` shows every case,
+  `/wx range attach` / `free` places it, `/wx range` shows what the game answers.
 - **History** – everyone you've met: kills, deaths, last seen, notes, guilds.
 - **Avoid list** – people you don't want to play with: tooltip, group warning, a mark in chat.
 
@@ -47,7 +50,7 @@
 
 ## Leveling and more
 
-- An XP bar with rested and quest XP, XP boosts (rested, XP food, sleeping bag, campfire and tent), and what a camp gave you (Camp Benefits).
+- An XP bar with rested and quest XP, XP boosts (rested, XP food, sleeping bag, campfire and tent, and a button for what you throw on the fire – Pouch of Violet Dust), and what a camp gave you (Camp Benefits).
 - An eating & drinking timer: time left, where your health / mana ends, a tick for each gain.
 - A swing timer and a wand timer: thin bars mid-screen for your next melee swing (main / off hand) and your next
   wand shot (a hunter's Auto Shot), on the game's own swing times – exact. Its own settings page: width, height, size,
