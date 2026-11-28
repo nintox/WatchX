@@ -11088,26 +11088,30 @@ do (function()
         local g = UnitGUID and Plain(UnitGUID("target"))
         return not (g and w.guid and g ~= w.guid)
     end
-    local lies   -- the game said "not in reach" while you were swinging: its answer isn't asked again
+    local function Attacking()   -- auto attack on (or your weapon swung just now)
+        local f = (C_Spell and C_Spell.IsCurrentSpell) or IsCurrentSpell
+        if type(f) == "function" then
+            local ok, v = pcall(f, 6603)
+            v = ok and Plain(v)
+            if v == true or v == 1 then return true end
+        end
+        return Swinging()
+    end
     local function Melee()
         local S = C_SwingTimer
-        if Swinging() then
-            if not lies and S and S.IsTargetWithinSwingRange then
-                local ok, v = pcall(S.IsTargetWithinSwingRange, 0)
-                if ok and Plain(v) == false then lies = true end
-            end
-            return true
-        end
-        if not lies and S and S.IsTargetWithinSwingRange then
+        if Swinging() then return true end
+        -- (the game's swing range only follows you while you attack: when you don't, its "no" means nothing)
+        local attacking = Attacking()
+        if S and S.IsTargetWithinSwingRange then
             if not checking and S.EnableRangeCheck then
                 checking = true
                 for t = 0, 2 do pcall(S.EnableRangeCheck, t, true) end
             end
             local ok, v = pcall(S.IsTargetWithinSwingRange, 0)
             v = ok and Plain(v)
-            if type(v) == "boolean" then return v end
+            if v == true or (v == false and attacking) then return v end
         end
-        if not lies and type(swingRange[0]) == "boolean" then return swingRange[0] end
+        if (swingRange[0] == true or (swingRange[0] == false and attacking)) then return swingRange[0] end
         for _, r in ipairs(ranges or {}) do
             if r.max <= 5 and r.min == 0 then return InRange(r) end
         end
@@ -11121,6 +11125,15 @@ do (function()
         end
         swingRange[kind] = val
         ns.lastSwingRangeEvent = { ... }
+    end
+    -- within about 10 yards? (the game's duel distance; not asked again if it ever contradicts your weapon)
+    local distLies
+    local function Near()
+        if distLies or type(CheckInteractDistance) ~= "function" then return nil end
+        local ok, v = pcall(CheckInteractDistance, "target", 3)
+        v = ok and Plain(v)
+        if v == true or v == 1 then return true elseif v == false or v == 0 then return false end
+        return nil
     end
     -- in melee?, at least lo, at most hi yards (nil: not known), and a spell of yours that reaches
     ns.RangeMelee = function() if not ranges then Scan() end return Melee() end
@@ -11138,6 +11151,12 @@ do (function()
             elseif v == false and r.min == 0 then
                 lo = math.max(lo, r.max)
             end
+        end
+        local near = Near()
+        if near == true and melee == false and lo >= 10 then distLies = true; near = nil end
+        if near == true and (not hi or hi > 10) then hi = 10
+        elseif near == false then
+            if melee == true then distLies = true else lo = math.max(lo, 10) end
         end
         if melee == true then lo, hi = 0, 5 end   -- (in reach of your weapon: that's the answer)
         if hi and lo > hi then lo = hi end
@@ -11160,10 +11179,64 @@ do (function()
         if lo > 0 then return RED .. "Out of range|r  " .. GREY .. y .. "|r", melee, lo, hi end
         return nil, melee, lo, hi
     end
+    -- how far their weapon reaches you: 5 yards, more for the big ones (a Tauren – them or you – an elite, a boss)
+    local function Race(u)
+        if type(UnitRace) ~= "function" then return nil end
+        local ok, a, b = pcall(UnitRace, u)
+        return ok and (Plain(b) or Plain(a)) or nil
+    end
+    function ns.TheirMeleeReach()
+        local r = 5
+        if Plain(UnitIsPlayer("target")) == true then
+            if Race("target") == "Tauren" then r = r + 2 end
+        elseif type(UnitClassification) == "function" then
+            local ok, c = pcall(UnitClassification, "target")
+            c = ok and Plain(c)
+            if c == "worldboss" then r = r + 5 elseif c == "elite" or c == "rareelite" then r = r + 2 end
+        end
+        if Race("player") == "Tauren" then r = r + 2 end
+        return r
+    end
+    local function Moving(u)
+        if type(GetUnitSpeed) ~= "function" then return false end
+        local ok, v = pcall(GetUnitSpeed, u)
+        v = ok and Plain(v)
+        return type(v) == "number" and v > 0
+    end
+    -- their weapon: "They can hit you" (red) · "If you both run" (orange: both running, they reach about 3 yards
+    -- more) · "They can hit you?" (orange: can't tell) · nil: out of it
+    local function TheirWeapon(melee, lo, hi)
+        if melee == true then return RED .. "They can hit you|r" end
+        local r = ns.TheirMeleeReach()
+        local run = Moving("player") and r + 3 or r   -- (the extra only while you both run – not when you stand)
+        if hi and hi <= r then return RED .. "They can hit you|r" end
+        if lo >= run then return nil end
+        if lo >= r then return ORANGE .. "They reach you if you both run|r" end
+        return ORANGE .. "They can hit you?|r"
+    end
+    -- your target hit you (or swung and missed) just now – it's you it's after, and you're in its reach
+    local function HitJustNow(lo)
+        local h = ns.hitByTarget
+        if not (h and GetTime() - h.at <= 3) then return false end
+        local g = UnitGUID and Plain(UnitGUID("target"))
+        if g and h.guid and g ~= h.guid then return false end
+        return lo < ns.TheirMeleeReach() + 3   -- (not once you're clearly away: you novaed and ran)
+    end
+    local NOTHIT = { HEAL = true, ENERGIZE = true }
+    function ns.RangeHit(unit, action, _, _, school)
+        if Plain(unit) ~= "player" then return end
+        action, school = Plain(action), Plain(school)
+        if NOTHIT[action] or (school and school ~= 1) then return end   -- (a weapon: physical)
+        local ok, me = pcall(UnitIsUnit, "targettarget", "player")
+        if not (ok and Plain(me)) then return end
+        ns.hitByTarget = { at = GetTime(), guid = UnitGUID and Plain(UnitGUID("target")) }
+    end
     -- theirs: can they reach you from there? (red: yes · orange: maybe / a gap-closer · green: no)
     function ns.TheirReach(melee, lo, hi)
-        if melee == true then return RED .. "They can hit you|r" end
+        if melee == true or HitJustNow(lo or 0) then return RED .. "They can hit you|r" end
         if melee == nil and not hi and lo <= 0 then return nil end
+        local hit = TheirWeapon(melee, lo, hi)
+        if hit and hit:sub(1, #RED) == RED then return hit end
         local cls
         if Plain(UnitIsPlayer("target")) == true then
             local _, c = UnitClass("target")
@@ -11178,14 +11251,17 @@ do (function()
             if hi and hi < a then return GREEN .. (edgeText or "Out of their reach") .. "|r" end
             return ORANGE .. inText .. "?|r"
         end
-        if cls == "WARRIOR" then return span(8, 25, "Charge range")
-        elseif cls == "HUNTER" then return span(8, 35, "In their shot range", "Dead zone – they can't shoot")
-        elseif cls == "PALADIN" then return span(0, 10, "Hammer of Justice range")
-        elseif cls == "ROGUE" or cls == "MOB" then
-            return melee == false and (GREEN .. "Out of their reach|r") or nil
-        else   -- casters (mage, warlock, priest, druid, shaman) and a mob with mana
-            return span(0, 30, "In their spell range")
+        local far
+        if cls == "WARRIOR" then far = span(8, 25, "Charge range")
+        elseif cls == "HUNTER" then far = span(8, 35, "In their shot range", "Dead zone – they can't shoot")
+        elseif cls == "PALADIN" then far = span(0, 10, "Hammer of Justice range")
+        elseif cls ~= "ROGUE" and cls ~= "MOB" then   -- casters (mage, warlock, priest, druid, shaman), a mob with mana
+            far = span(0, 30, "In their spell range")
         end
+        if far and far:sub(1, #RED) == RED then return far end
+        if hit then return hit end
+        if far then return far end
+        return (melee == false or lo > 0) and (GREEN .. "Out of their reach|r") or nil
     end
     local function Title() return "|cffffd100Range|r · drag to move · wheel: size (" .. Pct(fr:GetScale()) .. ")" end
     local function Build()
@@ -11302,8 +11378,11 @@ do (function()
         P("  Its last range event: " .. (ev and table.concat((function() local t = {} for i = 1, 4 do t[i] = show(ev[i]) end return t end)(), ", ") or "none yet"))
         local w = ns.meleeSwing
         P("  Your last swing: " .. (w and (("%.1f s ago (every %.1f s)"):format(GetTime() - w.at, w.dur)) or "none yet")
-            .. (lies and " · the game's range answer is ignored (it said no while you swung)" or ""))
-        P("  Auto Attack in range: " .. show(InRange(ATTACK)) .. " · melee now: " .. show(Melee()))
+            .. " · they hit you: " .. (ns.hitByTarget and ("%.1f s ago"):format(GetTime() - ns.hitByTarget.at) or "not yet"))
+        P("  Auto attack on: " .. show(Attacking()) .. " · Auto Attack in range: " .. show(InRange(ATTACK)) .. " · melee now: " .. show(Melee()))
+        P("  Within ~10 yd (duel distance): " .. (distLies and "ignored (it said otherwise than your weapon)" or show(Near()))
+            .. " · their weapon reaches: " .. ns.TheirMeleeReach() .. " yd (+3 if you both run) · you're "
+            .. (Moving("player") and "moving" or "standing"))
         for _, r in ipairs(ranges) do
             P(("  %s (%s%d yd): %s"):format(r.name, r.min > 0 and (math.floor(r.min) .. "–") or "", math.floor(r.max + 0.5), show(InRange(r))))
         end
@@ -11315,7 +11394,14 @@ do (function()
     for _, e in ipairs({ "PLAYER_TARGET_CHANGED", "SPELLS_CHANGED", "PLAYER_ENTERING_WORLD", "PLAYER_SWING_RANGE_UPDATE" }) do
         pcall(ev.RegisterEvent, ev, e)
     end
+    if ev.RegisterUnitEvent then pcall(ev.RegisterUnitEvent, ev, "UNIT_COMBAT", "player") else pcall(ev.RegisterEvent, ev, "UNIT_COMBAT") end
     ev:SetScript("OnEvent", function(_, e, ...)
+        if e == "UNIT_COMBAT" then
+            if not (fr and fr:IsShown()) then return end
+            ns.Safe("range", ns.RangeHit, ...)
+            if ns.hitByTarget and ns.hitByTarget.at == GetTime() then ns.Safe("range", Update) end
+            return
+        end
         if e == "PLAYER_SWING_RANGE_UPDATE" then
             ns.Safe("range", ns.SwingRangeEvent, ...)
             if fr and fr:IsShown() then ns.Safe("range", Update) end
