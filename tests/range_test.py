@@ -135,6 +135,15 @@ check(ev('NS.TheirMeleeReach()') == 5 and ev('them()') == "ROGUE  Out of their r
 ex('PLAYER = nil; UnitClassification = function() return "worldboss" end; tick(0.3, 0.1)')
 check(ev('NS.TheirMeleeReach()') == 10 and ev('them()') == "They can hit you", "a boss at 5–10: it reaches 10 yd: " + str(ev('them()')))
 ex('ATTACKING = false; UnitClassification = function() return "normal" end; CheckInteractDistance = nil; GetUnitSpeed = function() return 0 end; SPELLBOOK[1].helpful = nil; fire("SPELLS_CHANGED"); DIST = 3; tick(0.3, 0.1)')
+# on top of the target frame: flush above its name bar, as wide as it; dragged off it stays where you put it
+ex('TargetFrame = CreateFrame("Frame", "TargetFrame", UIParent); TargetFrame.nameBackground = TargetFrame:CreateTexture(); SlashCmdList.WATCHX("range attach")')
+check(ev('NS.db.rangeAttach == true and WatchXRange.attached == true'), "/wx range attach: attached")
+check(ev('(select(2, WatchXRange:GetPoint(1))) == TargetFrame.nameBackground and (select(1, WatchXRange:GetPoint(1))) == "BOTTOMLEFT"'), "anchored on top of the name bar")
+check(ev('(select(2, WatchXRange:GetPoint(2))) == TargetFrame.nameBackground'), "both edges: as wide as it")
+ex('WatchXRange.dragging = true; WatchXRange:GetScript("OnDragStop")(WatchXRange)')
+check(ev('NS.db.rangeAttach == false and not WatchXRange.attached'), "dragged away: free again")
+ex('SlashCmdList.WATCHX("range attach"); SlashCmdList.WATCHX("range free")')
+check(ev('NS.db.rangeAttach == false and (select(2, WatchXRange:GetPoint(1))) ~= TargetFrame.nameBackground'), "/wx range free: back where you put it")
 # /wx range demo: one example every 3 s, then back to normal
 ex('SlashCmdList.WATCHX("range demo")')
 check(ev('them()') == "Warrior  Charge range", "demo 1: a warrior, Charge range: " + str(ev('them()')))

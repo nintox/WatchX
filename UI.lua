@@ -1243,6 +1243,9 @@ local function BuildSettings()
         function() ns.OpenSwingSettings() end)
     module("Range to your target", "melee or not, about how many yards, can they reach you – a box you place (Unlock bars)",
         function() return db().plateRange ~= false end, function(v) db().plateRange = v; if ns.StartRange then ns.StartRange() end end)
+    check("Range: on top of the target frame", "flush above it, as wide as its name bar – off: where you put it (Unlock bars)",
+        function() return db().rangeAttach == true end, function(v) if ns.SetRangeAttach then ns.SetRangeAttach(v) end end,
+        nil, W - 30)
     module("Spots on the map", "where to stand for the rares you watch",
         function() return db().mapSpots ~= false end,
         function(v) db().mapSpots = v; ns.Safe("map pins", ns.UpdateMapPins) end)
@@ -11307,7 +11310,34 @@ do (function()
             or ("|cff%02x%02x%02x"):format((col.r or 1) * 255, (col.g or 1) * 255, (col.b or 1) * 255)) or GREY
         return hex .. name .. "|r  " .. v
     end
-    local function Title() return "|cffffd100Range|r · drag to move · wheel: size (" .. Pct(fr:GetScale()) .. ")" end
+    local function Title()
+        return "|cffffd100Range|r · " .. (fr.attached and "on the target frame (drag: put it elsewhere)" or "drag to move")
+            .. " · wheel: size (" .. Pct(fr:GetScale()) .. ")"
+    end
+    -- where it sits: flush on top of the target frame (as wide as its name bar), or where you put it
+    function ns.RangePlace()
+        if not fr then return end
+        fr:ClearAllPoints()
+        local tf = db().rangeAttach == true and _G.TargetFrame
+        if tf then
+            local top = tf.nameBackground or _G.TargetFrameNameBackground or tf.healthbar or _G.TargetFrameHealthBar
+            if top then
+                fr:SetPoint("BOTTOMLEFT", top, "TOPLEFT", -3, 2)
+                fr:SetPoint("BOTTOMRIGHT", top, "TOPRIGHT", 3, 2)
+            else
+                fr:SetPoint("BOTTOM", tf, "TOP", 0, 0)
+            end
+            fr.attached = true
+        else
+            fr.attached = nil
+            LoadPoint(fr, "rangePoint", { "CENTER", "CENTER", 0, -120 })
+        end
+    end
+    function ns.SetRangeAttach(on)
+        db().rangeAttach = on and true or false
+        if fr then shown = nil; ns.RangePlace() end
+        if ns.UpdateRange then ns.Safe("range", ns.UpdateRange) end
+    end
     local function Build()
         fr = CreateFrame("Frame", "WatchXRange", UIParent)
         fr:SetSize(170, 38)
@@ -11315,7 +11345,7 @@ do (function()
         fr:SetClampedToScreen(true)
         fr:SetMovable(true)
         fr:SetScale(ClampScale(db().rangeScale))
-        LoadPoint(fr, "rangePoint", { "CENTER", "CENTER", 0, -120 })
+        ns.RangePlace()
         if Backdrop(fr, { bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
                 edgeSize = 12, insets = { left = 3, right = 3, top = 3, bottom = 3 } }) then
             fr:SetBackdropColor(0.06, 0.05, 0.04, 0.85)
@@ -11333,6 +11363,11 @@ do (function()
             self.dragging = nil
             self:StopMovingOrSizing()
             SavePoint(self, "rangePoint")
+            if db().rangeAttach == true then   -- dragged off the target frame: it stays where you put it
+                db().rangeAttach = false
+                self.attached = nil
+                if label then label:Set(self, Title()) end
+            end
         end)
         fr:SetScript("OnMouseWheel", function(self, delta)
             if not moving then return end
@@ -11352,7 +11387,8 @@ do (function()
         fr.them:SetText(them or "")
         fr.them:SetShown(them ~= nil)
         local w = math.max(fr.you:GetStringWidth() or 0, them and fr.them:GetStringWidth() or 0)
-        fr:SetSize(math.max(120, w + 24), them and 38 or 24)
+        if fr.attached then fr:SetHeight(them and 38 or 24)   -- (on the target frame: as wide as its name bar)
+        else fr:SetSize(math.max(120, w + 24), them and 38 or 24) end
     end
     local function Stop()
         if ticker then ticker:Cancel(); ticker = nil end

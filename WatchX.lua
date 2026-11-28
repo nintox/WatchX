@@ -4816,7 +4816,11 @@ local function OnSlash(input)
     elseif (cmd == "plates" or cmd == "plate" or cmd == "nameplates") and rest == "test" and ns.PlateDemo then
         ns.PlateDemo()
     elseif cmd == "range" and ns.RangeWhy then
-        if rest == "demo" and ns.RangeDemo then ns.RangeDemo() else ns.RangeWhy() end
+        if rest == "demo" and ns.RangeDemo then ns.RangeDemo()
+        elseif (rest == "attach" or rest == "free") and ns.SetRangeAttach then
+            ns.SetRangeAttach(rest == "attach")
+            ns.Print("Range: " .. (rest == "attach" and "on top of the target frame." or "where you put it (Unlock bars to move it)."))
+        else ns.RangeWhy() end
     elseif (cmd == "swing" or cmd == "wand") and ns.SwingDemo then
         if rest == "why" and ns.SwingWhy then ns.SwingWhy() else ns.SwingDemo() end
     elseif (cmd == "potion" or cmd == "potions") and ns.AddCustomPotion then
@@ -4895,7 +4899,7 @@ local function OnSlash(input)
         for i = math.max(1, #lines - 24), #lines do DEFAULT_CHAT_FRAME:AddMessage("  " .. lines[i]) end
     else
         Print("Made by " .. ns.AUTHOR .. ". Commands: /wx (settings) | guide | test | add <name> | "
-            .. "remove <name> | profile [name] | enemy | friend | nearby [on|off|test] | xp | buffs [name|test] | swing | range [demo] | avoid [name: note] | wanted [name: reward note] | rares | mem | auras | attack | afk [minutes] | instant | list | mini | quiet | alert | move | lock | unlock | minimap | sound | "
+            .. "remove <name> | profile [name] | enemy | friend | nearby [on|off|test] | xp | buffs [name|test] | swing | range [demo|attach|free] | avoid [name: note] | wanted [name: reward note] | rares | mem | auras | attack | afk [minutes] | instant | list | mini | quiet | alert | move | lock | unlock | minimap | sound | "
             .. "whisper | dead [name] | "
             .. "respawn <min> [name] | reset | log [previous]")
     end
