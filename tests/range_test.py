@@ -31,24 +31,47 @@ UnitExists = function(u) if u == "target" then return TARGET end return oE(u) en
 UnitCanAttack = function(a, u) if u == "target" then return TARGET end return oA(a, u) end
 PLATE = CreateFrame("Frame", nil, UIParent); PLATE.UnitFrame = CreateFrame("Frame", nil, PLATE); PLATE.UnitFrame.healthBar = CreateFrame("StatusBar", nil, PLATE.UnitFrame)
 C_NamePlate.GetNamePlateForUnit = function(u) if u == "target" and TARGET then return PLATE end end
-function txt() return WatchXRange and WatchXRange:IsShown() and tostring(WatchXRange.text:GetText()):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "") or "" end
+local function strip(t) return (tostring(t or ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")) end
+function you() return WatchXRange and WatchXRange:IsShown() and strip(WatchXRange.you:GetText()) or "" end
+function them() return WatchXRange and WatchXRange:IsShown() and WatchXRange.them:IsShown() and strip(WatchXRange.them:GetText()) or "" end
+POWER = 1; PLAYER = nil
+UnitPowerType = function(u) if u == "target" then return POWER end return 0 end
+local oP, oC = UnitIsPlayer, UnitClass
+UnitIsPlayer = function(u) if u == "target" then return PLAYER ~= nil end return oP(u) end
+UnitClass = function(u) if u == "target" and PLAYER then return PLAYER, PLAYER end return oC(u) end
 ''')
 check(ev('#NS.RangeSpells()') == 4, "your harmful spells with a range, one per range (helpful, no range, same range left out)")
 ex('fire("PLAYER_TARGET_CHANGED"); tick(0.3, 0.1)')
-check(ev('txt()') == "Melee  0–5 yd", "in melee: Melee 0–5 yd: " + str(ev('txt()')))
-check(ev('WatchXRange:GetParent() == PLATE') and ev('select(2, WatchXRange:GetPoint(1)) == PLATE.UnitFrame.healthBar'), "under the target's health bar")
+check(ev('you()') == "Melee  0–5 yd", "in melee: Melee 0–5 yd: " + str(ev('you()')))
+check(ev('WatchXRange:GetParent() == UIParent'), "its own box on the screen (not the nameplate)")
+check(ev('them()') == "They can hit you", "in melee: they can hit you")
 ex('DIST = 12; tick(0.3, 0.1)')
-check(ev('txt()') == "In range  8–20 yd", "12 yd: In range 8–20 yd (Throw from 8, Fire Blast to 20): " + str(ev('txt()')))
-ex('DIST = 25; tick(0.3, 0.1)')
-check(ev('txt()') == "In range  20–30 yd", "25 yd: 20–30: " + str(ev('txt()')))
+check(ev('you()') == "In range  8–20 yd", "12 yd: In range 8–20 yd (Throw from 8, Fire Blast to 20): " + str(ev('you()')))
+check(ev('them()') == "Out of their reach", "a mob without mana at 12 yd: out of its reach: " + str(ev('them()')))
+ex('POWER = 0; tick(0.3, 0.1)')
+check(ev('them()') == "In their spell range", "a mob with mana (a caster) at 8–20: in its spell range: " + str(ev('them()')))
+ex('POWER = 1; PLAYER = "WARRIOR"; tick(0.3, 0.1)')
+check(ev('them()') == "Charge range", "a warrior at 8–20 yd: Charge range: " + str(ev('them()')))
+ex('PLAYER = "HUNTER"; DIST = 6; tick(0.3, 0.1)')
+check(ev('you()') == "In range  5–20 yd" and ev('them()') == "Dead zone – they can't shoot" or ev('them()') == "In their shot range?", "a hunter at 6 yd: " + str(ev('you()')) + " / " + str(ev('them()')))
+ex('PLAYER = "MAGE"; DIST = 25; tick(0.3, 0.1)')
+check(ev('you()') == "In range  20–30 yd" and ev('them()') == "In their spell range", "a mage at 25: in their spell range: " + str(ev('them()')))
 ex('DIST = 40; tick(0.3, 0.1)')
-check(ev('txt()') == "Out of range  > 30 yd", "40 yd: Out of range > 30 yd: " + str(ev('txt()')))
-# combo points showing: under them
-ex('WatchXComboPoints = WatchXComboPoints or CreateFrame("Frame", "WatchXComboPoints", PLATE); WatchXComboPoints:SetParent(PLATE); WatchXComboPoints:Show(); DIST = 3; tick(0.3, 0.1)')
-check(ev('select(2, WatchXRange:GetPoint(1)) == WatchXComboPoints'), "combo points showing: under them")
-ex('WatchXComboPoints:Hide()')
+check(ev('you()') == "Out of range  > 30 yd", "40 yd: Out of range > 30 yd: " + str(ev('you()')))
+check(ev('them()') == "Out of their reach" or ev('them()') == "In their spell range?", "a mage at > 30: " + str(ev('them()')))
+ex('PLAYER = "ROGUE"; DIST = 9; tick(0.3, 0.1)')
+check(ev('them()') == "Out of their reach", "a rogue out of melee: out of reach (kite!)")
+ex('PLAYER = nil; DIST = 3')
+# no swing range from the game (or hidden): its event, else Auto Attack's range
+ex('C_SwingTimer.IsTargetWithinSwingRange = function() return nil end; fire("PLAYER_SWING_RANGE_UPDATE", 0, false); tick(0.3, 0.1)')
+check(ev('you()') != "Melee  0–5 yd", "the game's range event said out of melee: not Melee")
+ex('fire("PLAYER_SWING_RANGE_UPDATE", 0, true); tick(0.3, 0.1)')
+check(ev('you()') == "Melee  0–5 yd", "its event said in melee: Melee")
+ex('C_SwingTimer = nil; tick(0.3, 0.1)')
+check(ev('you()') == "Melee  0–5 yd", "no swing range at all: a melee spell / Auto Attack's range")
+ex('C_SwingTimer = { EnableRangeCheck = function() end, IsTargetWithinSwingRange = function() return DIST <= 5 end }')
 # hidden in a fight: nothing rather than wrong
-ex('issecretvalue = function(v) return v == "S" end; local oI, oS = C_Spell.IsSpellInRange, C_SwingTimer.IsTargetWithinSwingRange; C_Spell.IsSpellInRange = function() return "S" end; C_SwingTimer.IsTargetWithinSwingRange = function() return "S" end; tick(0.3, 0.1); C_Spell.IsSpellInRange, C_SwingTimer.IsTargetWithinSwingRange = oI, oS; issecretvalue = nil')
+ex('issecretvalue = function(v) return v == "S" end; local oI, oS = C_Spell.IsSpellInRange, C_SwingTimer.IsTargetWithinSwingRange; C_Spell.IsSpellInRange = function() return "S" end; C_SwingTimer.IsTargetWithinSwingRange = function() return "S" end; fire("PLAYER_SWING_RANGE_UPDATE", "S", "S"); tick(0.3, 0.1); C_Spell.IsSpellInRange, C_SwingTimer.IsTargetWithinSwingRange = oI, oS; issecretvalue = nil')
 check(not ev('WatchXRange:IsShown()'), "hidden by the game: nothing (not a wrong guess)")
 ex('tick(0.3, 0.1)')
 check(ev('WatchXRange:IsShown()'), "readable again: back")
@@ -56,7 +79,12 @@ ex('TARGET = false; fire("PLAYER_TARGET_CHANGED"); tick(0.5, 0.1)')
 check(not ev('WatchXRange:IsShown()'), "no target: gone")
 ex('TARGET = true; NS.db.plateRange = false; fire("PLAYER_TARGET_CHANGED"); tick(0.5, 0.1)')
 check(not ev('WatchXRange:IsShown()'), "switched off: gone")
-ex('NS.db.plateRange = nil')
+ex('NS.db.plateRange = nil; TARGET = false; fire("PLAYER_TARGET_CHANGED"); NS.StartMove(true)')
+check(ev('WatchXRange:IsShown()') and ev('WatchXRangeLabel and WatchXRangeLabel:IsShown()'), "unlocked: an example to place, with its label")
+ex('NS.StopMove()')
+check(not ev('WatchXRange:IsShown()'), "locked, no target: gone")
+ex('TARGET = true; fire("PLAYER_TARGET_CHANGED"); CHATLINES = {}; SlashCmdList.WATCHX("range")')
+check(any("swing range" in str(l) for l in ev('CHATLINES').values()), "/wx range: what the game answers")
 serrs = list(ev('SAFEERRS').values())
 check(len(serrs) == 0, "no errors caught by WatchX either " + (str(serrs[0])[:300] if serrs else ""))
 errs = errors(ev)

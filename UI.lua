@@ -1241,6 +1241,8 @@ local function BuildSettings()
     module("Wand timer", "your next wand shot (a hunter's: Auto Shot)",
         function() return db().wandTimer ~= false end, function(v) db().wandTimer = v; if ns.RefreshSwing then ns.RefreshSwing() end end,
         function() ns.OpenSwingSettings() end)
+    module("Range to your target", "melee or not, about how many yards, can they reach you – a box you place (Unlock bars)",
+        function() return db().plateRange ~= false end, function(v) db().plateRange = v; if ns.StartRange then ns.StartRange() end end)
     module("Spots on the map", "where to stand for the rares you watch",
         function() return db().mapSpots ~= false end,
         function(v) db().mapSpots = v; ns.Safe("map pins", ns.UpdateMapPins) end)
@@ -2695,9 +2697,6 @@ function ns.BuildNearbySettings()
     stepper("Cooldowns on a plate", "at most, 1 – 10 · normal 6", function() return ns.PlateCdMax() end, function(dd)
         db().plateCdMax = math.max(1, math.min(10, ns.PlateCdMax() + dd)); ns.UpdatePlates()
     end)
-    heading("RANGE")
-    check("Range to your target", "under its nameplate: in melee or not, about how many yards, whether your spells reach",
-        function() return db().plateRange ~= false end, function(v) db().plateRange = v; if ns.StartRange then ns.StartRange() end end)
     heading("COMBO POINTS")
     check("Charging glow", "the lit points glow, brighter along the strip, a shine running through them – like a battery",
         function() return db().comboGlow ~= false end, function(v) db().comboGlow = v; if ns.UpdateCombo then ns.UpdateCombo() end end)
@@ -3494,6 +3493,7 @@ function ns.StartMove(keepWindow)
     if ns.RebuffMove then ns.RebuffMove(true) end
     if ns.CombatTextMove then ns.CombatTextMove(true) end
     if ns.SwingMove then ns.SwingMove(true) end
+    if ns.RangeMove then ns.RangeMove(true) end
 end
 
 function ns.ToggleUnlock()
@@ -3523,6 +3523,7 @@ function ns.StopMove(why)
     if ns.RebuffMove then ns.RebuffMove(false) end
     if ns.CombatTextMove then ns.CombatTextMove(false) end
     if ns.SwingMove then ns.SwingMove(false) end
+    if ns.RangeMove then ns.RangeMove(false) end
     ns.Print(why or "Locked.")
     ns.RefreshUI()
     ns.UpdateTargetButton()
@@ -10986,13 +10987,16 @@ do
     end
 end
 
--- Range to your target (an enemy player or a mob), under its nameplate (under the combo points if they show): in melee
--- or not, about how many yards, and whether your spells reach it. Melee: the game's own swing range (C_SwingTimer).
--- Yards: addons can't read the distance, so your own harmful spells tell it – each with its range, the ones that reach
--- and the ones that don't put it between two numbers ("8–20 yd"). Looked at 5 times a second while you have such a
--- target (a timer – nothing each frame), gone when you don't.
+-- Range to your target (an enemy player or a mob), in a small box you place where you like (Unlock bars):
+--   You:  in melee or not, about how many yards, whether your spells reach it.
+--   Them: whether they can reach you – by their class: melee, a warrior's Charge (8–25), a hunter's shots (8–35, and the
+--         dead zone inside 8), a caster's spells (~30), a paladin's Hammer of Justice (10); a mob: melee, or ~30 when it
+--         has mana (a caster). So you see when you're safe after a Frost Nova, while you kite.
+-- Melee: the game's own swing range (C_SwingTimer). Yards: addons can't read the distance, so your own harmful spells
+-- tell it – each with its range, the ones that reach and the ones that don't put it between two numbers ("8–20 yd").
+-- Looked at 5 times a second while you have such a target (a timer – nothing each frame), gone when you don't.
 do (function()
-    local fr, ticker, ranges, shown
+    local fr, ticker, ranges, shown, label
     local function Plain(v) if issecretvalue and v ~= nil and issecretvalue(v) then return nil end return v end
     local function On() return db() and db().plateRange ~= false end
     local function Info(id)
@@ -11073,20 +11077,38 @@ do (function()
         return nil
     end
     local checking
+    local swingRange = {}   -- what the game's PLAYER_SWING_RANGE_UPDATE said (main hand)
+    local ATTACK = { id = 6603, name = "Attack", max = 5, min = 0 }
+    -- in melee range? The game's swing range (asked, or what its event said), else a melee spell of yours, else
+    -- Auto Attack's own range
     local function Melee()
         local S = C_SwingTimer
         if S and S.IsTargetWithinSwingRange then
-            if not checking and S.EnableRangeCheck then checking = true; pcall(S.EnableRangeCheck, 0, true) end
+            if not checking and S.EnableRangeCheck then
+                checking = true
+                for t = 0, 2 do pcall(S.EnableRangeCheck, t, true) end
+            end
             local ok, v = pcall(S.IsTargetWithinSwingRange, 0)
             v = ok and Plain(v)
             if type(v) == "boolean" then return v end
         end
-        for _, r in ipairs(ranges or {}) do   -- (else a melee spell of yours)
+        if type(swingRange[0]) == "boolean" then return swingRange[0] end
+        for _, r in ipairs(ranges or {}) do
             if r.max <= 5 and r.min == 0 then return InRange(r) end
         end
-        return nil
+        return InRange(ATTACK)
+    end
+    function ns.SwingRangeEvent(...)   -- (the payload's not documented: a number is the hand, a true/false the answer)
+        local kind, val = 0, nil
+        for i = 1, select("#", ...) do
+            local v = Plain((select(i, ...)))
+            if type(v) == "number" then kind = v elseif type(v) == "boolean" then val = v end
+        end
+        swingRange[kind] = val
+        ns.lastSwingRangeEvent = { ... }
     end
     -- in melee?, at least lo, at most hi yards (nil: not known), and a spell of yours that reaches
+    ns.RangeMelee = function() if not ranges then Scan() end return Melee() end
     function ns.MeasureRange()
         if not ranges then Scan() end
         local melee = Melee()
@@ -11112,76 +11134,172 @@ do (function()
         if lo > 0 then return "> " .. n(lo) .. " yd" end
         return ""
     end
+    local GREEN, GOLD, ORANGE, RED, GREY = "|cff40ff40", "|cffffd100", "|cffff9933", "|cffff5050", "|cffdddddd"
+    -- your reach: "Melee  0–5 yd" / "In range  8–20 yd" / "Out of range  > 30 yd"
     function ns.RangeText()
         local melee, lo, hi, reach = ns.MeasureRange()
         local y = Yards(lo, hi)
-        if melee == true then return "|cff40ff40Melee|r  |cffdddddd" .. y .. "|r" end
-        if reach then return "|cffffd100In range|r  |cffdddddd" .. y .. "|r" end
-        if lo > 0 then return "|cffff5050Out of range|r  |cffdddddd" .. y .. "|r" end
-        return nil
+        if melee == true then return GREEN .. "Melee|r  " .. GREY .. y .. "|r", melee, lo, hi end
+        if reach then return GOLD .. "In range|r  " .. GREY .. y .. "|r", melee, lo, hi end
+        if lo > 0 then return RED .. "Out of range|r  " .. GREY .. y .. "|r", melee, lo, hi end
+        return nil, melee, lo, hi
     end
+    -- theirs: can they reach you from there? (red: yes · orange: maybe / a gap-closer · green: no)
+    function ns.TheirReach(melee, lo, hi)
+        if melee == true then return RED .. "They can hit you|r" end
+        if melee == nil and not hi and lo <= 0 then return nil end
+        local cls
+        if Plain(UnitIsPlayer("target")) == true then
+            local _, c = UnitClass("target")
+            cls = Plain(c)
+        else
+            local ok, pt = pcall(UnitPowerType, "target")
+            cls = (ok and Plain(pt) == 0) and "CASTERMOB" or "MOB"
+        end
+        local function span(a, b, inText, edgeText)   -- their reach a–b yards
+            if hi and hi <= b and lo >= a then return RED .. inText .. "|r" end
+            if lo >= b then return GREEN .. "Out of their reach|r" end
+            if hi and hi < a then return GREEN .. (edgeText or "Out of their reach") .. "|r" end
+            return ORANGE .. inText .. "?|r"
+        end
+        if cls == "WARRIOR" then return span(8, 25, "Charge range")
+        elseif cls == "HUNTER" then return span(8, 35, "In their shot range", "Dead zone – they can't shoot")
+        elseif cls == "PALADIN" then return span(0, 10, "Hammer of Justice range")
+        elseif cls == "ROGUE" or cls == "MOB" then
+            return melee == false and (GREEN .. "Out of their reach|r") or nil
+        else   -- casters (mage, warlock, priest, druid, shaman) and a mob with mana
+            return span(0, 30, "In their spell range")
+        end
+    end
+    local function Title() return "|cffffd100Range|r · drag to move · wheel: size (" .. Pct(fr:GetScale()) .. ")" end
     local function Build()
         fr = CreateFrame("Frame", "WatchXRange", UIParent)
-        fr:SetSize(80, 14)
-        fr.bg = fr:CreateTexture(nil, "BACKGROUND")
-        fr.bg:SetAllPoints()
-        fr.bg:SetColorTexture(0, 0, 0, 0.55)
-        fr.text = fr:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-        fr.text:SetPoint("CENTER", fr, "CENTER", 0, 0)
+        fr:SetSize(170, 38)
+        fr:SetFrameStrata("MEDIUM")
+        fr:SetClampedToScreen(true)
+        fr:SetMovable(true)
+        fr:SetScale(ClampScale(db().rangeScale))
+        LoadPoint(fr, "rangePoint", { "CENTER", "CENTER", 0, -120 })
+        if Backdrop(fr, { bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
+                edgeSize = 12, insets = { left = 3, right = 3, top = 3, bottom = 3 } }) then
+            fr:SetBackdropColor(0.06, 0.05, 0.04, 0.85)
+            fr:SetBackdropBorderColor(EDGE[1], EDGE[2], EDGE[3], 1)
+        end
+        fr.you = fr:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+        fr.you:SetPoint("TOP", fr, "TOP", 0, -7)
+        fr.them = fr:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        fr.them:SetPoint("TOP", fr.you, "BOTTOM", 0, -3)
+        fr:RegisterForDrag("LeftButton")
+        ns.MoveHover(fr)
+        fr:SetScript("OnDragStart", function(self) if moving then self.dragging = true; self:StartMoving() end end)
+        fr:SetScript("OnDragStop", function(self)
+            if not self.dragging then return end
+            self.dragging = nil
+            self:StopMovingOrSizing()
+            SavePoint(self, "rangePoint")
+        end)
+        fr:SetScript("OnMouseWheel", function(self, delta)
+            if not moving then return end
+            Rescale(self, "rangeScale", delta)
+            SavePoint(self, "rangePoint")
+            if label then label:Set(self, Title()) end
+        end)
+        fr:EnableMouse(false)
         fr:Hide()
+    end
+    local function Paint(you, them)
+        if not fr then Build() end
+        local key = tostring(you) .. "|" .. tostring(them)
+        if shown == key then return end
+        shown = key
+        fr.you:SetText(you or (GREY .. "–|r"))
+        fr.them:SetText(them or "")
+        fr.them:SetShown(them ~= nil)
+        local w = math.max(fr.you:GetStringWidth() or 0, them and fr.them:GetStringWidth() or 0)
+        fr:SetSize(math.max(120, w + 24), them and 38 or 24)
     end
     local function Stop()
         if ticker then ticker:Cancel(); ticker = nil end
-        if fr then fr:Hide() end
+        if fr and not moving then fr:Hide() end
         shown = nil
     end
-    local function Target()
-        if not On() then return nil end
-        if Plain(UnitExists("target")) ~= true or Plain(UnitCanAttack("player", "target")) ~= true then return nil end
-        if Plain(UnitIsDeadOrGhost("target")) == true then return nil end
-        if not (C_NamePlate and C_NamePlate.GetNamePlateForUnit) then return nil end
-        local ok, p = pcall(C_NamePlate.GetNamePlateForUnit, "target")
-        return ok and type(p) == "table" and p or nil
+    local function HasTarget()
+        if not On() then return false end
+        if Plain(UnitExists("target")) ~= true or Plain(UnitCanAttack("player", "target")) ~= true then return false end
+        return Plain(UnitIsDeadOrGhost("target")) ~= true
     end
     local function Update()
-        local plate = Target()
-        if not plate then Stop() return end
-        local text = ns.RangeText()
-        if not text then if fr then fr:Hide() end shown = nil return end
-        if not fr then Build() end
-        local uf = type(plate.UnitFrame) == "table" and plate.UnitFrame or nil
-        local under = uf and ((type(uf.healthBar) == "table" and uf.healthBar) or (type(uf.HealthBar) == "table" and uf.HealthBar)) or plate
-        local cp = WatchXComboPoints
-        local anchor = (cp and cp:IsShown() and cp:GetParent() == plate) and cp or under
-        if fr.anchor ~= anchor or fr:GetParent() ~= plate then
-            fr.anchor = anchor
-            fr:SetParent(plate)
-            fr:SetFrameLevel((plate:GetFrameLevel() or 0) + 26)
-            fr:ClearAllPoints()
-            fr:SetPoint("TOP", anchor, "BOTTOM", 0, -3)
-        end
-        if shown ~= text then
-            shown = text
-            fr.text:SetText(text)
-            fr:SetWidth((fr.text:GetStringWidth() or 60) + 12)
-        end
+        if moving then return end
+        if not HasTarget() then Stop() return end
+        local you, melee, lo, hi = ns.RangeText()
+        if not you then if fr then fr:Hide() end shown = nil return end
+        Paint(you, ns.TheirReach(melee, lo, hi))
         fr:Show()
     end
     ns.UpdateRange = Update
     local function Start()
-        if not Target() then Stop() return end
+        if moving then return end
+        if not HasTarget() then Stop() return end
         Update()
         if not ticker and C_Timer and C_Timer.NewTicker then
             ticker = C_Timer.NewTicker(0.2, function() ns.Safe("range", Update) end)
         end
     end
     ns.StartRange = Start
+    -- unlocked: an example to place it by
+    function ns.RangeMove(on)
+        if on then
+            if not On() then return end
+            if not fr then Build() end
+            shown = nil
+            Paint(GREEN .. "Melee|r  " .. GREY .. "0–5 yd|r", RED .. "They can hit you|r")
+            fr:EnableMouse(true)
+            fr:EnableMouseWheel(true)
+            fr:Show()
+            label = label or MakeLabel("WatchXRangeLabel")
+            label:Set(fr, Title())
+        elseif fr then
+            if fr.dragging then fr.dragging = nil; fr:StopMovingOrSizing() end
+            fr:EnableMouse(false)
+            fr:EnableMouseWheel(false)
+            if label then label:Hide() end
+            shown = nil
+            fr:Hide()
+            Start()
+        end
+    end
+    -- /wx range: what the game answers (for when it looks wrong)
+    function ns.RangeWhy()
+        local P = ns.Print or print
+        if not ranges then Scan() end
+        local function show(v) return v == nil and "nil" or (issecretvalue and issecretvalue(v)) and "hidden" or tostring(v) end
+        P("Range: " .. (On() and "on" or "|cffff6060off|r (Settings > WatchX)") .. " · target: "
+            .. (HasTarget() and "yes" or "none you can attack"))
+        local S = C_SwingTimer
+        if S and S.IsTargetWithinSwingRange then
+            local ok, v = pcall(S.IsTargetWithinSwingRange, 0)
+            P("  The game's swing range (main hand): " .. (ok and show(v) or "error"))
+        else
+            P("  The game's swing range: not in this client")
+        end
+        local ev = ns.lastSwingRangeEvent
+        P("  Its last range event: " .. (ev and table.concat((function() local t = {} for i = 1, 4 do t[i] = show(ev[i]) end return t end)(), ", ") or "none yet"))
+        P("  Auto Attack in range: " .. show(InRange(ATTACK)) .. " · melee now: " .. show(Melee()))
+        for _, r in ipairs(ranges) do
+            P(("  %s (%s%d yd): %s"):format(r.name, r.min > 0 and (math.floor(r.min) .. "–") or "", math.floor(r.max + 0.5), show(InRange(r))))
+        end
+        if #ranges == 0 then P("  No spells of yours with a range found.") end
+        local text, melee, lo, hi = ns.RangeText()
+        P("  Shown: " .. tostring(text) .. " · " .. tostring(ns.TheirReach(melee, lo, hi)))
+    end
     local ev = CreateFrame("Frame")
-    for _, e in ipairs({ "PLAYER_TARGET_CHANGED", "NAME_PLATE_UNIT_ADDED", "NAME_PLATE_UNIT_REMOVED", "SPELLS_CHANGED",
-                         "PLAYER_ENTERING_WORLD", "UNIT_POWER_UPDATE" }) do pcall(ev.RegisterEvent, ev, e) end
-    ev:SetScript("OnEvent", function(_, e, unit)
-        if e == "UNIT_POWER_UPDATE" then   -- (the combo points came or went: under them, or under the bar)
-            if unit == "player" and fr and fr:IsShown() then ns.Safe("range", Update) end
+    for _, e in ipairs({ "PLAYER_TARGET_CHANGED", "SPELLS_CHANGED", "PLAYER_ENTERING_WORLD", "PLAYER_SWING_RANGE_UPDATE" }) do
+        pcall(ev.RegisterEvent, ev, e)
+    end
+    ev:SetScript("OnEvent", function(_, e, ...)
+        if e == "PLAYER_SWING_RANGE_UPDATE" then
+            ns.Safe("range", ns.SwingRangeEvent, ...)
+            if fr and fr:IsShown() then ns.Safe("range", Update) end
             return
         end
         if e == "SPELLS_CHANGED" then ranges = nil end

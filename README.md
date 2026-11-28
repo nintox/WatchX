@@ -27,8 +27,10 @@
   any spell with a cooldown) until they're back. `/wx plates test` shows where they go. Rogues and druids: your combo
   points under your target's nameplate, in your own colours, glowing as they charge. The class icon sits left of the
   health bar, so the row above is free for all that.
-- **Range to your target** – under its nameplate: Melee, In range (your spells reach) or Out of range, and about how
-  many yards ("8–20 yd" – worked out from your own spells' ranges; addons can't read the distance).
+- **Range to your target** – a small box you place where you like: your reach (Melee, In range, Out of range, about
+  how many yards – worked out from your own spells' ranges; addons can't read the distance) and theirs (can they hit
+  you: melee, a warrior's Charge, a hunter's shots and dead zone, a caster's spells) – for kiting after a Frost Nova.
+  `/wx range` shows what the game answers.
 - **History** – everyone you've met: kills, deaths, last seen, notes, guilds.
 - **Avoid list** – people you don't want to play with: tooltip, group warning, a mark in chat.
 
