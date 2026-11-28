@@ -2031,25 +2031,29 @@ local function IsXPFood(itemID, bag, slot)
 end
 
 -- A camp feature we don't know by ID: its tooltip says "Requires a Campfire nearby". Each item is read once.
-local campCache = {}   -- itemID -> true/false (false is asked again after a while)
-local function IsCampExtra(itemID, bag, slot)
-    if CAMP_KNOWN[itemID] or itemID == SLEEPING_BAG then return false end
+-- Something you use on the fire itself ("Use: Throw a handful into the campfire" – Pouch of Violet Dust): "flame".
+local campCache = {}   -- itemID -> "feature" / "flame" / a time to ask again
+function ns.CampKind(itemID, bag, slot)
+    if CAMP_KNOWN[itemID] or itemID == SLEEPING_BAG then return nil end
     local known = campCache[itemID]
-    if known == true then return true end
-    if type(known) == "number" and GetTime() < known then return false end
+    if type(known) == "string" then return known end
+    if type(known) == "number" and GetTime() < known then return nil end
     -- only consumables and miscellaneous items can be camp features: no tooltip read for armour, weapons, trade goods
     local f = (C_Item and C_Item.GetItemInfoInstant) or GetItemInfoInstant
     if f then
         local ok, _, _, _, _, _, classID = pcall(f, itemID)
         classID = ok and tonumber(Plain(classID))
-        if classID and classID ~= 0 and classID ~= 15 then campCache[itemID] = GetTime() + 86400 return false end
+        if classID and classID ~= 0 and classID ~= 15 then campCache[itemID] = GetTime() + 86400 return nil end
     end
     local text = ItemTooltipText(itemID, bag, slot)
-    if not text then bagState.pending = true return false end
-    local yes = text:lower():find("campfire nearby", 1, true) and true or false
-    campCache[itemID] = yes or (GetTime() + 3600)
-    return yes
+    if not text then bagState.pending = true return nil end
+    local t = text:lower()
+    local kind = (t:find("campfire nearby", 1, true) and "feature")
+        or ((t:find("use:", 1, true) and t:find("campfire", 1, true)) and "flame") or nil
+    campCache[itemID] = kind or (GetTime() + 3600)
+    return kind
 end
+local function IsCampExtra(itemID, bag, slot) return ns.CampKind(itemID, bag, slot) == "feature" end
 
 -- How many XP food items you carry, and the name of the one you have most of.
 local function XPFoodInBags()
@@ -2057,6 +2061,7 @@ local function XPFoodInBags()
     if not (C and C.GetContainerNumSlots and C.GetContainerItemInfo) then return nil end
     local total, best, bestN, bestID, byID, list = 0, nil, 0, nil, {}, {}
     local camp, campByID = {}, {}
+    local flames, flameByID = {}, {}
     local slots = 0
     for bag = 0, 4 do
         local okN, n = pcall(C.GetContainerNumSlots, bag)
@@ -2064,12 +2069,15 @@ local function XPFoodInBags()
         for slot = 1, (okN and tonumber(Plain(n)) or 0) do
             local ok, info = pcall(C.GetContainerItemInfo, bag, slot)
             local id = ok and type(info) == "table" and not Secret(info) and Plain(info.itemID)
-            if type(id) == "number" and IsCampExtra(id, bag, slot) then
+            local kind = type(id) == "number" and ns.CampKind(id, bag, slot)
+            if kind then
                 local count = tonumber(Plain(info.stackCount)) or 1
-                local e = campByID[id]
+                local byID, list = campByID, camp
+                if kind == "flame" then byID, list = flameByID, flames end
+                local e = byID[id]
                 if not e then
                     e = { id = id, name = Plain(info.itemName) or ItemName(id, "Camp item"), count = 0 }
-                    campByID[id], camp[#camp + 1] = e, e
+                    byID[id], list[#list + 1] = e, e
                 end
                 e.count = e.count + count
             elseif type(id) == "number" and IsXPFood(id, bag, slot) then
@@ -2089,7 +2097,7 @@ local function XPFoodInBags()
     end
     table.sort(list, function(a, b) return a.count > b.count end)
     if slots == 0 then return nil end   -- the bags aren't there yet (a loading screen): can't tell
-    return total, best, bestID, list, camp
+    return total, best, bestID, list, camp, flames
 end
 
 -- Icons for the XP boosts strip: the item's or the buff's own icon, or a stock one if it isn't loaded yet.
@@ -2761,6 +2769,22 @@ ComputeLevelStatus = function()
     elseif level >= 14 then
         add("info", "You don't have one yet – a quest chain from level 14.", bagTip .. "\n\nThe chain starts at Alexston "
             .. "Farmstead in Westfall (Alliance) or the Burned-Out Remains in the Barrens (Horde).")
+    end
+    -- things you throw on the fire (Pouch of Violet Dust): a button each while you carry them
+    for _, e in ipairs(foodCache[6] or {}) do
+        name, icon, slot = e.name, ItemIcon(e.id) or "Interface\\Icons\\INV_Misc_Dust_02", "flame:" .. e.id
+        options = { { id = e.id, name = e.name, count = e.count } }
+        use = options[1]
+        local fs, fd = ns.ItemCooldown(e.id)
+        local fleft = fs and math.max(0, fs + fd - GetTime()) or 0
+        local ftip = e.name .. ": use it at a campfire – it changes the flames."
+        if fleft > 0 then
+            add("wait", "On cooldown – ready again when the clock runs out.", ftip, fleft, e.count)
+        else
+            add("ok", ns.CampFireNear() and "Ready – click to throw it into the campfire."
+                or "Ready – stand by a campfire and click.", ftip, nil, e.count)
+        end
+        rows[#rows].cdStart, rows[#rows].cdDur = fs, fd
     end
     -- the camp: Camp Benefits and what it gave you, or the minute of sitting for it – shown in the "+%" box
     -- (ns.levelCamp: when it ends, its effects line by line, when the sitting minute ends)

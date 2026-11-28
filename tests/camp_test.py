@@ -84,6 +84,21 @@ check(ev('tentIcon() ~= nil and tentIcon().cdKey ~= nil'), "the shade is set on 
 ex('CDS = {}; tick(2, 1)')
 t = ev('row("tent")')
 check(t and t.state != "wait" and not t.cdStart, "ready again: no clock, no shade")
+# Pouch of Violet Dust ("Use: Throw a handful into the campfire"): a button of its own while you carry it
+ex(r'''
+local oInfo, oTip, oII = C_Container.GetContainerItemInfo, C_TooltipInfo.GetHyperlink, C_Item.GetItemInfoInstant
+C_Container.GetContainerItemInfo = function(bag, slot) if bag == 0 and slot == 7 then return { itemID = 900777, stackCount = 3, itemName = "Pouch of Violet Dust" } end return oInfo and oInfo(bag, slot) end
+C_TooltipInfo.GetHyperlink = function(link) if link == "item:900777" then return { lines = { { leftText = "Pouch of Violet Dust" },
+  { leftText = "Use: Throw a handful into the campfire, transforming its flames." }, { leftText = "(30 Min Cooldown)" } } } end return oTip and oTip(link) end
+C_Item.GetItemInfoInstant = function(id) if id == 900777 then return id, "Miscellaneous", "Junk", "", 1, 15, 0 end return oII(id) end
+NS.LevelDirty()
+''')
+d = ev('row("flame:900777")')
+check(d and d.state == "ok" and d.use and d.use.id == 900777 and d.count == "3", "Violet Dust: its own button, ready, click uses it: " + str(d and d.text))
+check(not any(o.id == 900777 for o in [ev('row("tent")').options[i] for i in range(1, len(ev('row("tent")').options) + 1)]), "not one of the camp features")
+ex('CDS[900777] = { GetTime() - 600, 1800 }; NS.LevelDirty()')
+d = ev('row("flame:900777")')
+check(d and d.state == "wait" and d.timer and 1100 < d.timer < 1300, "on its 30-minute cooldown: the clock: " + str(d and d.timer))
 errs = errors(ev)
 check(len(errs) == 0, "no Lua errors " + (str(errs[0])[:300] if errs else ""))
 print("camp:", "ALL PASSED" if not fails else "%d FAILED" % len(fails))
