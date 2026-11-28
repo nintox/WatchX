@@ -11215,13 +11215,24 @@ do (function()
         return ORANGE .. "They can hit you?|r"
     end
     -- your target hit you (or swung and missed) just now – it's you it's after, and you're in its reach
-    local function HitJustNow(lo)
+    -- "now": it hit you within one of its swings · "earlier": it's hit you, it's still after you, but its weapon has
+    -- gone quiet longer than a swing (you got away) · nil: it hasn't hit you (not this target)
+    local function HitState(lo)
         local h = ns.hitByTarget
-        if not (h and GetTime() - h.at <= 3) then return false end
         local g = UnitGUID and Plain(UnitGUID("target"))
-        if g and h.guid and g ~= h.guid then return false end
-        return lo < ns.TheirMeleeReach() + 3   -- (not once you're clearly away: you novaed and ran)
+        if not h or (g and h.guid and g ~= h.guid) then return nil end
+        local ok, speed = pcall(UnitAttackSpeed, "target")
+        speed = ok and tonumber(Plain(speed)) or 2
+        if speed < 1 or speed > 4 then speed = 2 end
+        if GetTime() - h.at <= speed + 0.6 then
+            return lo < ns.TheirMeleeReach() + 3 and "now" or nil   -- (not once you're clearly away: nova and ran)
+        end
+        local okT, me = pcall(UnitIsUnit, "targettarget", "player")
+        local okC, busy = pcall(UnitAffectingCombat, "target")
+        if okT and Plain(me) == true and okC and Plain(busy) == true then return "earlier" end
+        return nil
     end
+    local function HitJustNow(lo) return HitState(lo) == "now" end
     local NOTHIT = { HEAL = true, ENERGIZE = true }
     function ns.RangeHit(unit, action, _, _, school)
         if Plain(unit) ~= "player" then return end
@@ -11245,6 +11256,18 @@ do (function()
             local ok, pt = pcall(UnitPowerType, "target")
             cls = (ok and Plain(pt) == 0) and "CASTERMOB" or "MOB"
         end
+        -- can't tell from the yards, but it's after you and its weapon's gone quiet: you're out of it
+        if hit and hit:sub(1, #ORANGE) == ORANGE and HitState(lo) == "earlier" then hit = nil end
+        -- it's busy with someone else (your pet): not coming for you
+        local after
+        if Plain(UnitExists("targettarget")) == true then
+            local okM, me = pcall(UnitIsUnit, "targettarget", "player")
+            if not (okM and Plain(me) == true) then
+                local okP, pet = pcall(UnitIsUnit, "targettarget", "pet")
+                after = (okP and Plain(pet) == true) and "pet" or "other"
+            end
+        end
+        if hit and after and hit:sub(1, #ORANGE) == ORANGE then hit = nil end
         local function span(a, b, inText, edgeText)   -- their reach a–b yards
             if hi and hi <= b and lo >= a then return RED .. inText .. "|r" end
             if lo >= b then return GREEN .. "Out of their reach|r" end
@@ -11263,7 +11286,9 @@ do (function()
         if far and far:sub(1, #RED) == RED then return far end
         if hit then return hit end
         if far then return far end
-        return (melee == false or lo > 0) and (GREEN .. "Out of their reach|r") or nil
+        if melee == false or lo > 0 or HitState(lo) == "earlier" then return GREEN .. "Out of their reach|r" end
+        if after then return GREEN .. (after == "pet" and "Busy with your pet" or "Not after you") .. "|r" end
+        return nil
     end
     -- a player: their class first, in its colour ("Warrior  Charge range")
     function ns.TheirReach(melee, lo, hi)
