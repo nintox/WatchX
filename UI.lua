@@ -250,6 +250,23 @@ local function Tip(owner, title, ...)
     GameTooltip:Show()
 end
 
+-- The game's colour picker: c = { r, g, b } to start from; set(r, g, b) as you pick (and the old colour on Cancel).
+function ns.PickColor(c, set)
+    local CP = ColorPickerFrame
+    if not CP then return end
+    local old = { c[1], c[2], c[3] }
+    local function now() local r, g, b = CP:GetColorRGB(); set(r, g, b) end
+    local function cancel() set(old[1], old[2], old[3]) end
+    if CP.SetupColorPickerAndShow then
+        CP:SetupColorPickerAndShow({ r = old[1], g = old[2], b = old[3], hasOpacity = false, swatchFunc = now, cancelFunc = cancel })
+    else
+        CP.hasOpacity, CP.previousValues = false, { r = old[1], g = old[2], b = old[3] }
+        CP.func, CP.cancelFunc = now, cancel
+        CP:SetColorRGB(old[1], old[2], old[3])
+        CP:Show()
+    end
+end
+
 local function SavePoint(frame, key)
     local p, rel, rp, x, y = frame:GetPoint()
     if rel and rel ~= UIParent then   -- hangs on another frame: keep where it is now, against the screen
@@ -2573,6 +2590,8 @@ function ns.BuildNearbySettings()
         function() return db().plateCombo ~= false end, function(v) db().plateCombo = v; if ns.UpdateCombo then ns.UpdateCombo() end end)
     check("Warriors' stance", "Battle, Defensive or Berserker – left of the icon, and in the list",
         function() return db().plateStance ~= false end, function(v) db().plateStance = v; ns.UpdatePlates() end)
+    check("Cooldowns they use", "Blind, Vanish, Ice Block, trinket … over the icon until they're back",
+        function() return db().plateCooldowns ~= false end, function(v) db().plateCooldowns = v; ns.UpdatePlates() end)
     P.size = stepper("Icon size", "12 – 40 · normal 22", function() return ns.PlateSize() end, function(d)
         db().plateSize = math.max(12, math.min(40, ns.PlateSize() + d * 2)); ns.UpdatePlates()
     end)
@@ -2665,7 +2684,54 @@ function ns.BuildNearbySettings()
             db().platePotionMax = math.max(1, math.min(6, ns.PlatePotionMax() + d)); ns.UpdatePlates()
         end)
     end
-    note("|cffffd100/wx plates test|r – test potions, a stance and combo points on your target's nameplate (any target).")
+    heading("COOLDOWNS")
+    note("Seen when they cast it, like the potions: any spell with a cooldown, for as long as it's down. How long: "
+        .. "WatchX's own list for the PvP ones, else the game's own number (a talent that shortens it isn't known).")
+    y = y - 34
+    stepper("Shortest cooldown", "seconds · normal 10 (a kick)", function() return math.max(1, tonumber(db().cdMin) or 10) end,
+        function(dd) db().cdMin = math.max(5, math.min(300, (tonumber(db().cdMin) or 10) + dd * 5)) end)
+    stepper("Cooldowns on a plate", "at most, 1 – 10 · normal 6", function() return ns.PlateCdMax() end, function(dd)
+        db().plateCdMax = math.max(1, math.min(10, ns.PlateCdMax() + dd)); ns.UpdatePlates()
+    end)
+    heading("COMBO POINTS")
+    check("Charging glow", "the lit points glow, brighter along the strip, a shine running through them – like a battery",
+        function() return db().comboGlow ~= false end, function(v) db().comboGlow = v; if ns.UpdateCombo then ns.UpdateCombo() end end)
+    do   -- one colour per point: click one for the game's colour picker
+        local lab = o:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+        lab:SetPoint("TOPLEFT", o, "TOPLEFT", L + 24, y - 4)
+        lab:SetText("Colours")
+        local fills = {}
+        local function paint() for i, t in ipairs(fills) do local c = ns.ComboColor(i); t:SetColorTexture(c[1], c[2], c[3], 1) end end
+        for i = 1, 5 do
+            local b = CreateFrame("Button", nil, o)
+            b:SetSize(34, 18)
+            b:SetPoint("TOPLEFT", o, "TOPLEFT", CTRL + (i - 1) * 40, y - 2)
+            local edge = b:CreateTexture(nil, "BACKGROUND")
+            edge:SetAllPoints()
+            edge:SetColorTexture(EDGE[1], EDGE[2], EDGE[3], 0.9)
+            local fill = b:CreateTexture(nil, "ARTWORK")
+            fill:SetPoint("TOPLEFT", 2, -2); fill:SetPoint("BOTTOMRIGHT", -2, 2)
+            fills[i] = fill
+            local num = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+            num:SetPoint("CENTER")
+            num:SetText(i)
+            local hl = b:CreateTexture(nil, "HIGHLIGHT")
+            hl:SetAllPoints()
+            hl:SetColorTexture(1, 1, 1, 0.2)
+            b:SetScript("OnClick", function()
+                ns.PickColor(ns.ComboColor(i), function(r, g, bl) ns.SetComboColor(i, r, g, bl); paint() end)
+            end)
+            b:SetScript("OnEnter", function(self) Tip(self, "Combo point " .. i, "Click: pick its colour") end)
+            b:SetScript("OnLeave", GameTooltip_Hide)
+        end
+        local reset = FlatButton(o, "Normal", 70, 20, function() db().comboColors = nil; paint(); if ns.UpdateCombo then ns.UpdateCombo() end end)
+        reset:SetPoint("TOPLEFT", o, "TOPLEFT", CTRL + 5 * 40 + 6, y - 1)
+        paint()
+        o:HookScript("OnShow", paint)
+        P.comboPaint = paint
+        y = y - 27
+    end
+    note("|cffffd100/wx plates test|r – test potions, a stance, cooldowns and combo points on your target's nameplate (any target).")
     y = y - 20
     potionList = note("")
     potionList:SetText("|cffaaaaaaWatched:|r " .. ns.PotionListText())
@@ -9724,26 +9790,11 @@ do (function()
         end
         -- a colour: a swatch to click (the game's colour picker)
         local function Pick(key)
-            local c = Color(key)
-            local old = { c[1], c[2], c[3] }
-            local function set(r, g, b)
+            ns.PickColor(Color(key), function(r, g, b)
                 db().swingColors = type(db().swingColors) == "table" and db().swingColors or {}
                 db().swingColors[key] = { r, g, b }
                 changed()
-            end
-            local CP = ColorPickerFrame
-            if not CP then return end
-            local function now() local r, g, b = CP:GetColorRGB(); set(r, g, b) end
-            local function cancel() set(old[1], old[2], old[3]) end
-            if CP.SetupColorPickerAndShow then
-                CP:SetupColorPickerAndShow({ r = old[1], g = old[2], b = old[3], hasOpacity = false,
-                    swatchFunc = now, cancelFunc = cancel })
-            else
-                CP.hasOpacity, CP.previousValues = false, { r = old[1], g = old[2], b = old[3] }
-                CP.func, CP.cancelFunc = now, cancel
-                CP:SetColorRGB(old[1], old[2], old[3])
-                CP:Show()
-            end
+            end)
         end
         local function swatch(label, key, x)
             local b = CreateFrame("Button", nil, page)
@@ -10296,6 +10347,53 @@ function ns.PaintPlateExtras(f, unit, hostile)
     elseif f.stance then
         f.stance:Hide()
     end
+    -- the cooldowns they've used: a row over the class icon, newest first, the game's shade until each is back
+    local cds = d.plateCooldowns ~= false and ns.ActiveCooldowns(e) or {}
+    f.cds = f.cds or {}
+    local n = math.min(#cds, ns.PlateCdMax())
+    local cs = math.floor(size * 0.72 + 0.5)
+    for i = 1, math.max(n, #f.cds) do
+        local c, b = cds[i], f.cds[i]
+        if c and i <= n then
+            if not b then b = ns.PlateCdIcon(f); f.cds[i] = b end
+            b:SetSize(cs, cs)
+            b:ClearAllPoints()
+            b:SetPoint("BOTTOM", f, "TOP", (i - (n + 1) / 2) * (cs + 3), 4)
+            local okT, tex = pcall(C_Spell and C_Spell.GetSpellTexture or function() end, c.spell)
+            b.icon:SetTexture(okT and Readable(tex) or "Interface\\Icons\\INV_Misc_QuestionMark")
+            if b.cd and b.key ~= c.untilT then b.key = c.untilT; b.cd:SetCooldown(c.untilT - c.dur, c.dur) end
+            b.spell = c.label
+            b:Show()
+        elseif b then
+            b:Hide()
+        end
+    end
+end
+-- The cooldowns a player has used that aren't back yet, newest first.
+function ns.ActiveCooldowns(e)
+    local out, now = {}, GetTime()
+    for _, c in pairs(e and e.cds or {}) do if c.untilT > now then out[#out + 1] = c end end
+    table.sort(out, function(a, b) return (a.at or 0) > (b.at or 0) end)
+    return out
+end
+function ns.PlateCdMax() return math.max(1, math.min(10, tonumber(db().plateCdMax) or 6)) end
+-- One cooldown's icon on a plate: a red edge (the potions' is blue), the game's cooldown shade and seconds.
+function ns.PlateCdIcon(f)
+    local b = CreateFrame("Frame", nil, f)
+    b.icon = b:CreateTexture(nil, "ARTWORK")
+    b.icon:SetAllPoints()
+    b.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    local edge = b:CreateTexture(nil, "BACKGROUND")
+    edge:SetPoint("TOPLEFT", -1, 1); edge:SetPoint("BOTTOMRIGHT", 1, -1)
+    edge:SetColorTexture(1, 0.25, 0.2, 1)
+    local ok, cd = pcall(CreateFrame, "Cooldown", nil, b, "CooldownFrameTemplate")
+    if ok and cd then
+        cd:SetAllPoints()
+        if cd.SetDrawEdge then cd:SetDrawEdge(false) end
+        if cd.SetCountdownFont then pcall(cd.SetCountdownFont, cd, "NumberFontNormalSmall") end
+        b.cd = cd
+    end
+    return b
 end
 -- /wx plates test: made-up potions (Free Action 20 s, Swiftness 12 s) and a stance (Defensive) on your target's nameplate – to see
 -- where they go. Anyone with a nameplate works: a mob (a stand-in class icon), a friend (shown even if friendly icons
@@ -10319,6 +10417,9 @@ function ns.PlateDemo()
     ns.plateDemo.potions = { [6615] = ns.plateDemo.potion,
         [2379] = { label = "Swiftness", spell = 2379, untilT = now + 12, dur = 12 } }
     ns.plateDemo.cp = 1
+    ns.plateDemo.cds = { Blind = { label = "Blind", spell = 2094, untilT = now + 240, dur = 300, at = now - 60 },
+        Vanish = { label = "Vanish", spell = 1856, untilT = now + 120, dur = 300, at = now - 180 },
+        Kick = { label = "Kick", spell = 1769, untilT = now + 8, dur = 10, at = now - 2 } }
     ns.UpdatePlates()
     if ns.UpdateCombo then ns.Safe("combo points", ns.UpdateCombo) end
     if C_Timer then
@@ -10338,7 +10439,7 @@ function ns.PlateDemo()
         end)
     end
     local d = db()
-    P(("A test on %s's nameplate for %d s: potions (Swiftness 12 s, Free Action – it glows) right of the class icon, the stance (Defensive) left of it, combo points under it (1 to 5).")
+    P(("A test on %s's nameplate for %d s: potions (Swiftness 12 s, Free Action – it glows) right of the class icon, the stance (Defensive) left of it, cooldowns they've used over it (Kick, Blind, Vanish), combo points under it (1 to 5).")
         :format(ns.plateDemo.name, dur))
     if d.platePotions == false or d.plateStance == false then
         P("|cffff8040Potions or stances are switched off|r (Settings > Nameplates) – those aren't shown.")
@@ -10540,6 +10641,11 @@ function ns.OnEnemyTrickSeen(unit, e)
     if e and e.potion and C_Timer then
         C_Timer.After(e.potion.dur + 0.2, function() ns.Safe("nameplate icons", ns.UpdatePlates) end)
     end
+    local c = e and e.cdLatest
+    if c and C_Timer and not c.timed then   -- (its icon away when it's back)
+        c.timed = true
+        C_Timer.After(math.max(0.2, c.untilT - GetTime() + 0.2), function() ns.Safe("nameplate icons", ns.UpdatePlates) end)
+    end
     if ns.RefreshUI then ns.RefreshUI() end
 end
 
@@ -10601,6 +10707,40 @@ do
                 shade:SetPoint("BOTTOMRIGHT", fill, "BOTTOMRIGHT")
                 shade:SetColorTexture(0, 0, 0, 0.18)
             end
+            -- charging (like a battery): each lit part glows in its colour – brighter and quicker along the strip – and
+            -- a shine runs through the lit ones from the left. In a frame as wide as the part's fill (cut off outside
+            -- it): an empty part shows nothing, with a hidden number too.
+            local charge = CreateFrame("Frame", nil, b)
+            if fill and charge.SetClipsChildren and pcall(charge.SetClipsChildren, charge, true) then
+                charge:SetPoint("TOPLEFT", fill, "TOPLEFT")
+                charge:SetPoint("BOTTOMRIGHT", fill, "BOTTOMRIGHT")
+                charge:SetFrameLevel(b:GetFrameLevel() + 2)
+                local glow = charge:CreateTexture(nil, "ARTWORK")
+                glow:SetAllPoints(b)
+                glow:SetTexture("Interface\\Buttons\\WHITE8X8")
+                glow:SetBlendMode("ADD")
+                charge.glow = glow
+                if glow.CreateAnimationGroup then
+                    local ag = glow:CreateAnimationGroup()
+                    ag:SetLooping("BOUNCE")
+                    charge.pulse = ag:CreateAnimation("Alpha")
+                    charge.pulseAG = ag
+                end
+                local shine = charge:CreateTexture(nil, "OVERLAY")
+                shine:SetTexture("Interface\\CastingBar\\UI-CastingBar-Spark")
+                shine:SetBlendMode("ADD")
+                shine:SetVertexColor(1, 1, 1, 0.9)
+                shine:SetPoint("RIGHT", b, "LEFT", 0, 0)
+                charge.shine = shine
+                if shine.CreateAnimationGroup then
+                    local ag = shine:CreateAnimationGroup()
+                    ag:SetLooping("REPEAT")
+                    charge.run = ag:CreateAnimation("Translation")
+                    charge.run:SetDuration(0.55)
+                    charge.runAG = ag
+                end
+                b.charge = charge
+            end
             -- the last part, when it fills: it flashes bright and three sparkles twinkle on it, reaching a little above
             -- and below the strip. They sit in a frame as wide as the part's fill that cuts off what's outside it: an
             -- empty part has no fill, so nothing shows (with a hidden number too).
@@ -10652,12 +10792,33 @@ do
     -- each part's own colour, by its place: red at the start, orange in the middle, green at the end (finisher time)
     -- clear, bright colours: red, orange, yellow, green
     local STOPS = { { 1, 0.12, 0.08 }, { 1, 0.5, 0 }, { 1, 0.9, 0.05 }, { 0.15, 1, 0.2 } }
+    ns.COMBO_STOPS = STOPS
     local function PartColor(i, max)
+        local own = ns.ComboOwnColors()   -- (your own: one per point – exact at 5, spread out for another max)
+        if own and #own == max then return own[i][1], own[i][2], own[i][3] end
+        local STOPS = own or STOPS
         local t = max > 1 and (i - 1) / (max - 1) or 1
         local seg = math.min(#STOPS - 1, math.floor(t * (#STOPS - 1)) + 1)
         local k = t * (#STOPS - 1) - (seg - 1)
         local a, b = STOPS[seg], STOPS[seg + 1]
         return a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k, a[3] + (b[3] - a[3]) * k
+    end
+    -- (on ns: the main chunk is at Lua's 200-locals limit) your own colours, one per point (Settings > Nameplates)
+    function ns.ComboOwnColors()
+        local c = db() and db().comboColors
+        if type(c) ~= "table" or #c < 2 then return nil end
+        for _, x in ipairs(c) do
+            if not (type(x) == "table" and tonumber(x[1]) and tonumber(x[2]) and tonumber(x[3])) then return nil end
+        end
+        return c
+    end
+    function ns.ComboColor(i) local r, g, b = PartColor(i, 5) return { r, g, b } end
+    function ns.SetComboColor(i, r, g, b)
+        local list = {}
+        for k = 1, 5 do list[k] = ns.ComboColor(k) end
+        list[i] = { r, g, b }
+        db().comboColors = list
+        if ns.UpdateCombo then ns.Safe("combo points", ns.UpdateCombo) end
     end
     local function Uses()
         local _, c = UnitClass("player")
@@ -10738,7 +10899,33 @@ do
                 b:SetPoint("TOPLEFT", holder, "TOPLEFT", INSET + (i - 1) * (part + SEP), -INSET)
                 b:SetSize(math.max(1, part), STRIP_H - INSET * 2)
                 b:SetValue(cp)
-                b:SetStatusBarColor(PartColor(i, max))
+                local r, g, bl = PartColor(i, max)
+                b:SetStatusBarColor(r, g, bl)
+                local ch = b.charge
+                if ch then   -- charging: brighter and quicker along the strip; the shine a moment later per part
+                    local on = d.comboGlow ~= false
+                    ch:SetShown(on)
+                    local key = on and (("%d:%d:%.2f:%.2f:%.2f:%d"):format(i, max, r, g, bl, math.floor(part)))
+                    if on and ch.key ~= key then
+                        ch.key = key
+                        local lvl = i / max
+                        ch.glow:SetVertexColor(math.min(1, r + 0.35), math.min(1, g + 0.35), math.min(1, bl + 0.35), 1)
+                        if ch.pulseAG then
+                            ch.pulseAG:Stop()
+                            ch.pulse:SetFromAlpha(0.05 + 0.2 * lvl); ch.pulse:SetToAlpha(0.15 + 0.6 * lvl)
+                            ch.pulse:SetDuration(1.0 - 0.55 * lvl)
+                            ch.pulseAG:Play()
+                        end
+                        ch.shine:SetSize(10, STRIP_H * 1.6)
+                        if ch.runAG then
+                            ch.runAG:Stop()
+                            ch.run:SetOffset(math.max(1, part) + 10, 0)
+                            ch.run:SetStartDelay((i - 1) * 0.18)
+                            ch.run:SetEndDelay((max - i) * 0.18 + 0.5)
+                            ch.runAG:Play()
+                        end
+                    end
+                end
                 if b.clip then   -- the flash and the sparkles: only on the last one
                     b.clip:SetShown(i == max)
                     if i == max then

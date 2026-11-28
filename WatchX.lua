@@ -1348,6 +1348,60 @@ do   -- (its own block: the main chunk is at Lua's 200-locals limit)
         local _, c = UnitClass(unit)
         return Plain(c) == "WARRIOR"
     end
+    -- Cooldowns they use (Settings > Nameplates): how long until each is back – WatchX's own numbers for the PvP ones
+    -- (classic's, without talents), else the game's base cooldown for that spell. Only those at least db.cdMin seconds.
+    -- (On ns, not locals: this chunk is at Lua's 200-locals limit.)
+    ns.COOLDOWNS = {
+        -- warrior
+        ["Pummel"] = 10, ["Shield Bash"] = 12, ["Intimidating Shout"] = 180, ["Berserker Rage"] = 30,
+        ["Recklessness"] = 1800, ["Shield Wall"] = 1800, ["Retaliation"] = 1800, ["Death Wish"] = 180, ["Charge"] = 15,
+        ["Intercept"] = 30, ["Disarm"] = 60, ["Concussion Blow"] = 45, ["Bloodrage"] = 60, ["Last Stand"] = 600,
+        ["Sweeping Strikes"] = 30,
+        -- rogue
+        ["Kick"] = 10, ["Gouge"] = 10, ["Blind"] = 300, ["Vanish"] = 300, ["Evasion"] = 300, ["Sprint"] = 300,
+        ["Kidney Shot"] = 20, ["Cold Blood"] = 180, ["Preparation"] = 600, ["Adrenaline Rush"] = 300,
+        ["Blade Flurry"] = 120, ["Premeditation"] = 120, ["Distract"] = 30, ["Ghostly Strike"] = 20,
+        -- mage
+        ["Counterspell"] = 30, ["Blink"] = 15, ["Frost Nova"] = 25, ["Ice Block"] = 300, ["Cold Snap"] = 600,
+        ["Presence of Mind"] = 180, ["Arcane Power"] = 180, ["Combustion"] = 180, ["Ice Barrier"] = 30,
+        ["Evocation"] = 480, ["Fire Ward"] = 30, ["Frost Ward"] = 30, ["Cone of Cold"] = 10, ["Blast Wave"] = 45,
+        -- priest
+        ["Psychic Scream"] = 30, ["Silence"] = 45, ["Fear Ward"] = 30, ["Power Infusion"] = 180, ["Inner Focus"] = 180,
+        ["Desperate Prayer"] = 600, ["Fade"] = 30,
+        -- warlock
+        ["Death Coil"] = 120, ["Howl of Terror"] = 40, ["Spell Lock"] = 24, ["Amplify Curse"] = 180, ["Shadowburn"] = 15,
+        ["Conflagrate"] = 10, ["Fel Domination"] = 900,
+        -- hunter
+        ["Scatter Shot"] = 30, ["Wyvern Sting"] = 120, ["Freezing Trap"] = 15, ["Frost Trap"] = 15, ["Deterrence"] = 300,
+        ["Feign Death"] = 30, ["Intimidation"] = 60, ["Bestial Wrath"] = 120, ["Rapid Fire"] = 300,
+        ["Concussive Shot"] = 12,
+        -- druid
+        ["Bash"] = 60, ["Feral Charge"] = 15, ["Nature's Swiftness"] = 180, ["Innervate"] = 360, ["Barkskin"] = 60,
+        ["Frenzied Regeneration"] = 180, ["Dash"] = 300, ["Swiftmend"] = 15,
+        -- paladin
+        ["Hammer of Justice"] = 60, ["Blessing of Protection"] = 300, ["Divine Shield"] = 300, ["Divine Protection"] = 300,
+        ["Lay on Hands"] = 3600, ["Repentance"] = 60, ["Divine Favor"] = 120, ["Blessing of Freedom"] = 20,
+        -- shaman
+        ["Grounding Totem"] = 15, ["Mana Tide Totem"] = 300, ["Elemental Mastery"] = 180, ["Earthbind Totem"] = 15,
+        ["Reincarnation"] = 3600,
+        -- racials and the PvP trinket
+        ["Will of the Forsaken"] = 120, ["Escape Artist"] = 60, ["Stoneform"] = 180, ["War Stomp"] = 120,
+        ["Berserking"] = 180, ["Perception"] = 180, ["Blood Fury"] = 120, ["Shadowmeld"] = 10,
+        ["PvP Trinket"] = 300, ["Immune Charm/Fear/Stun"] = 300, ["Immune Charm/Fear/Polymorph"] = 300,
+        ["Immune Fear/Polymorph/Snare"] = 300, ["Immune Fear/Polymorph/Stun"] = 300, ["Immune Root/Snare/Stun"] = 300,
+        ["Immune Charm/Fear/Snare"] = 300,
+    }
+    function ns.CooldownOf(spellID, name)
+        local cd = ns.COOLDOWNS[name]
+        if not cd then
+            local get = (C_Spell and C_Spell.GetSpellBaseCooldown) or GetSpellBaseCooldown
+            local ok, ms = pcall(get or function() end, spellID)
+            ms = ok and tonumber(Plain(ms))
+            if ms and ms > 0 then cd = ms / 1000 end
+        end
+        if not cd then return nil end
+        return cd >= math.max(1, tonumber(db.cdMin) or 10) and cd or nil
+    end
     function ns.OnEnemyTrick(unit, spellID)
         if not (db.nearby and type(unit) == "string") or not ns.NearbyHere() then return end
         if not (unit == "target" or unit == "focus" or unit == "mouseover" or unit:find("^nameplate%d+$")) then return end
@@ -1364,10 +1418,11 @@ do   -- (its own block: the main chunk is at Lua's 200-locals limit)
                 end
             end
         end
-        if not (pot or st) then return end
+        local cdSecs = not pot and db.plateCooldowns ~= false and ns.CooldownOf(spellID, name) or nil
+        if not (pot or st or cdSecs) then return end
         if Plain(UnitIsPlayer(unit)) ~= true or not ns.IsHostilePlayer(unit) then return end
         if st and not IsWarrior(unit) then st = nil end   -- (Charge, Taunt … of a druid's: no stance)
-        if not (pot or st) then return end
+        if not (pot or st or cdSecs) then return end
         local key = NoteNearby(unit)
         local e = key and ns.nearby[key]
         if not e then return end
@@ -1384,6 +1439,17 @@ do   -- (its own block: the main chunk is at Lua's 200-locals limit)
             end
         end
         if st then e.stance, e.stanceAt = st, time() end
+        if cdSecs then   -- a cooldown: until it's back (by name: each rank of it is one)
+            local now = GetTime()
+            e.cds = e.cds or {}
+            for k, q in pairs(e.cds) do if q.untilT <= now then e.cds[k] = nil end end
+            local old = e.cds[name]
+            if not (old and now - old.at < 2) then   -- (one cast, every token)
+                local c = { label = name, spell = spellID, untilT = now + cdSecs, dur = cdSecs, at = now }
+                e.cds[name], e.cdLatest = c, c
+                Log("cooldown", e.name, name)
+            end
+        end
         if ns.OnEnemyTrickSeen then ns.OnEnemyTrickSeen(unit, e) end
     end
     -- out of combat: a warrior's stance is a buff on him (Forever hides auras in a fight)
