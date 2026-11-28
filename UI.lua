@@ -11197,18 +11197,23 @@ do (function()
         if Race("player") == "Tauren" then r = r + 2 end
         return r
     end
-    local function Moving(u)
-        if type(GetUnitSpeed) ~= "function" then return false end
+    local function Moving(u)   -- true / false (nil: the game won't say)
+        if type(GetUnitSpeed) ~= "function" then return nil end
         local ok, v = pcall(GetUnitSpeed, u)
         v = ok and Plain(v)
-        return type(v) == "number" and v > 0
+        if type(v) ~= "number" then return nil end
+        return v > 0
+    end
+    -- the ~3 yards more their weapon gets only while you both run (not when they're frozen, rooted or standing)
+    local function Leeway()
+        return (Moving("player") == true and Moving("target") ~= false) and 3 or 0
     end
     -- their weapon: "They can hit you" (red) · "If you both run" (orange: both running, they reach about 3 yards
     -- more) · "They can hit you?" (orange: can't tell) · nil: out of it
     local function TheirWeapon(melee, lo, hi)
         if melee == true then return RED .. "They can hit you|r" end
         local r = ns.TheirMeleeReach()
-        local run = Moving("player") and r + 3 or r   -- (the extra only while you both run – not when you stand)
+        local run = r + Leeway()
         if hi and hi <= r then return RED .. "They can hit you|r" end
         if lo >= run then return nil end
         if lo >= r then return ORANGE .. "They reach you if you both run|r" end
@@ -11225,7 +11230,7 @@ do (function()
         speed = ok and tonumber(Plain(speed)) or 2
         if speed < 1 or speed > 4 then speed = 2 end
         if GetTime() - h.at <= speed + 0.6 then
-            return lo < ns.TheirMeleeReach() + 3 and "now" or nil   -- (not once you're clearly away: nova and ran)
+            return lo < ns.TheirMeleeReach() + Leeway() and "now" or nil   -- (not once you're out of it: nova and ran)
         end
         local okT, me = pcall(UnitIsUnit, "targettarget", "player")
         local okC, busy = pcall(UnitAffectingCombat, "target")
@@ -11421,7 +11426,7 @@ do (function()
         P("  Auto attack on: " .. show(Attacking()) .. " · Auto Attack in range: " .. show(InRange(ATTACK)) .. " · melee now: " .. show(Melee()))
         P("  Within ~10 yd (duel distance): " .. (distLies and "ignored (it said otherwise than your weapon)" or show(Near()))
             .. " · their weapon reaches: " .. ns.TheirMeleeReach() .. " yd (+3 if you both run) · you're "
-            .. (Moving("player") and "moving" or "standing"))
+            .. (Moving("player") and "moving" or "standing") .. ", they're " .. (Moving("target") == false and "standing" or Moving("target") and "moving" or "?"))
         for _, r in ipairs(ranges) do
             P(("  %s (%s%d yd): %s"):format(r.name, r.min > 0 and (math.floor(r.min) .. "–") or "", math.floor(r.max + 0.5), show(InRange(r))))
         end

@@ -112,6 +112,12 @@ check(ev('them()') == "Busy with your pet" or ev('them()') == "Out of their reac
 ex('DIST = 3; ATTACKING = true; OLDSW = C_SwingTimer.IsTargetWithinSwingRange; C_SwingTimer.IsTargetWithinSwingRange = function() return DIST <= 5 end; tick(0.3, 0.1)')
 check(ev('them()') == "They can hit you", "in melee of it (it can still turn on you): they can hit you: " + str(ev('them()')))
 ex('UnitExists, UnitIsUnit = ONPET[1], ONPET[2]; ATTACKING = false; C_SwingTimer.IsTargetWithinSwingRange = OLDSW')
+# it hit you, you novaed it and walked off (out of your melee): it's frozen – out of its reach at once
+ex('C_SwingTimer.IsTargetWithinSwingRange = function() return DIST <= 5 end; ATTACKING = true; NS.hitByTarget = nil; fire("UNIT_COMBAT", "player", "WOUND", "", 20, 1); TSPEED = 0; GetUnitSpeed = function(u) if u == "player" then return 7 end return TSPEED end; DIST = 7; tick(0.3, 0.1)')
+check(ev('them()') == "Out of their reach", "frozen, you walked 7 yd off right after its hit: out of reach now: " + str(ev('them()')))
+ex('TSPEED = 7; tick(0.3, 0.1)')
+check(ev('them()') == "They can hit you", "both running, 7 yd, it just hit you: they can hit you: " + str(ev('them()')))
+ex('ATTACKING = false; GetUnitSpeed = function() return 0 end; C_SwingTimer.IsTargetWithinSwingRange = function() return false end')
 ex('UnitAffectingCombat = function() return false end; NS.hitByTarget = nil; DIST = 2')
 ex('CheckInteractDistance = function(u, i) if i == 3 then return DIST <= 9.9 end end; tick(0.3, 0.1)')
 check(ev('you()') == "In range  0–10 yd" and ev('them()') == "They can hit you?", "within duel distance: 0–10 yd, they can hit you?: " + str(ev('you()')) + " / " + str(ev('them()')))
@@ -120,7 +126,7 @@ check(ev('you()') == "In range  10–20 yd" and ev('them()') == "Out of their re
 # you've slipped out of their weapon (5–10): out of reach standing; while you both run they reach ~3 yd more
 ex('C_SwingTimer.IsTargetWithinSwingRange = function() return DIST <= 5 end; ATTACKING = true; DIST = 7; tick(0.3, 0.1)')
 check(ev('them()') == "Out of their reach", "7 yd, standing: out of a mob's reach: " + str(ev('them()')))
-ex('SPEED = 7; GetUnitSpeed = function(u) return u == "player" and SPEED or 0 end; tick(0.3, 0.1)')
+ex('SPEED = 7; GetUnitSpeed = function(u) return SPEED end; tick(0.3, 0.1)')
 check(ev('them()') == "They reach you if you both run", "7 yd, running: they reach you if you both run: " + str(ev('them()')))
 ex('SPEED = 0; RACE = "Tauren"; PLAYER = "ROGUE"; local oR = UnitRace; UnitRace = function(u) if u == "target" then return RACE, RACE end return oR(u) end; tick(0.3, 0.1)')
 check(ev('NS.TheirMeleeReach()') == 7 and ev('them()') == "ROGUE  They can hit you?", "a Tauren rogue at 5–10: reaches 7 yd – maybe: " + str(ev('them()')))
