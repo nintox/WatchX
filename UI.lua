@@ -11364,8 +11364,9 @@ do (function()
         if Plain(UnitExists("target")) ~= true or Plain(UnitCanAttack("player", "target")) ~= true then return false end
         return Plain(UnitIsDeadOrGhost("target")) ~= true
     end
+    local demo
     local function Update()
-        if moving then return end
+        if moving or demo then return end
         if not HasTarget() then Stop() return end
         local you, melee, lo, hi = ns.RangeText()
         if not you then if fr then fr:Hide() end shown = nil return end
@@ -11403,6 +11404,53 @@ do (function()
             fr:Hide()
             Start()
         end
+    end
+    -- /wx range demo: what it shows, one example every 3 seconds (a line in chat says what each one means)
+    function ns.RangeDemo()
+        if moving then return end
+        if not fr then Build() end
+        local function C(token, name)
+            local c = RAID_CLASS_COLORS and RAID_CLASS_COLORS[token]
+            local hex = c and (c.colorStr and ("|c" .. c.colorStr)
+                or ("|cff%02x%02x%02x"):format((c.r or 1) * 255, (c.g or 1) * 255, (c.b or 1) * 255)) or GREY
+            return hex .. name .. "|r  "
+        end
+        local function IN(y) return GOLD .. "In range|r  " .. GREY .. y .. "|r" end
+        local steps = {
+            { IN("8–20 yd"), C("WARRIOR", "Warrior") .. RED .. "Charge range|r", "a warrior not in a fight, 8–25 yd: he can Charge you" },
+            { IN("8–20 yd"), C("WARRIOR", "Warrior") .. RED .. "Intercept range|r", "the same warrior in a fight: he can Intercept you" },
+            { IN("5–20 yd"), C("WARRIOR", "Warrior") .. ORANGE .. "Intercept range?|r", "5–20 yd: maybe – under 8 yd is too close for it" },
+            { GREEN .. "Melee|r  " .. GREY .. "0–5 yd|r", C("WARRIOR", "Warrior") .. RED .. "They can hit you|r", "in melee" },
+            { RED .. "Out of range|r  " .. GREY .. "> 30 yd|r", C("WARRIOR", "Warrior") .. GREEN .. "Out of their reach|r", "past 25 yd: no Charge, no Intercept" },
+            { IN("5–8 yd"), C("ROGUE", "Rogue") .. ORANGE .. "They reach you if you both run|r", "just out of melee while you both run (~3 yd more)" },
+            { IN("5–20 yd"), C("ROGUE", "Rogue") .. GREEN .. "Out of their reach|r", "you novaed him and walked off" },
+            { IN("5–8 yd"), C("HUNTER", "Hunter") .. GREEN .. "Dead zone – they can't shoot|r", "a hunter, 5–8 yd: too close to shoot, too far to hit" },
+            { IN("20–30 yd"), C("HUNTER", "Hunter") .. RED .. "In their shot range|r", "a hunter, 8–35 yd" },
+            { IN("20–30 yd"), C("MAGE", "Mage") .. RED .. "In their spell range|r", "a caster, within 30 yd" },
+            { IN("0–30 yd"), GREEN .. "Busy with your pet|r", "a mob on your pet" },
+        }
+        local P = ns.Print or print
+        demo = true
+        fr:Show()
+        local i = 0
+        local function Next()
+            i = i + 1
+            local st = steps[i]
+            if not st or moving then
+                demo = nil
+                shown = nil
+                if fr and not moving then fr:Hide() end
+                Start()
+                if not moving then P("Range demo done.") end
+                return
+            end
+            shown = nil
+            Paint(st[1], st[2])
+            fr:Show()
+            P(("Range %d/%d: %s"):format(i, #steps, st[3]))
+            C_Timer.After(3, function() ns.Safe("range", Next) end)
+        end
+        Next()
     end
     -- /wx range: what the game answers (for when it looks wrong)
     function ns.RangeWhy()
