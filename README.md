@@ -25,7 +25,10 @@
   Invulnerability, Swiftness …, add your own, choose which come first) while they last, and a warrior's stance
   (Battle, Defensive, Berserker) – in the Enemies list too; the cooldowns they use (Blind, Vanish, Ice Block, trinket …,
   any spell with a cooldown) until they're back. `/wx plates test` shows where they go. Rogues and druids: your combo
-  points under your target's nameplate, in your own colours, glowing as they charge.
+  points under your target's nameplate, in your own colours, glowing as they charge. The class icon sits left of the
+  health bar, so the row above is free for all that.
+- **Range to your target** – under its nameplate: Melee, In range (your spells reach) or Out of range, and about how
+  many yards ("8–20 yd" – worked out from your own spells' ranges; addons can't read the distance).
 - **History** – everyone you've met: kills, deaths, last seen, notes, guilds.
 - **Avoid list** – people you don't want to play with: tooltip, group warning, a mark in chat.
 

@@ -160,6 +160,20 @@ check(ev('PF.nameplate4 and PF.nameplate4:IsShown() and PF.nameplate4.pot:IsShow
 check(not ev('PF.nameplate4.heal:IsShown()'), "no healer mark on the mob")
 ex('tick(21, 1)')
 check(not ev('PF.nameplate4:IsShown()'), "the mob's: gone after 20 s")
+# the class icon at the side of the health bar (normal): the stance and the potions in a row over the plate
+ex(r"""
+for u, p in pairs(PLATES) do p.UnitFrame = CreateFrame("Frame", nil, p); p.UnitFrame.healthBar = CreateFrame("StatusBar", nil, p.UnitFrame) end
+cast("nameplate1", 6615); cast("nameplate1", 71); tick(0.3); NS.UpdatePlates()
+""")
+f1 = 'PF.nameplate1'
+check(ev('(select(1, %s:GetPoint(1)))' % f1) == "RIGHT" and ev('select(2, %s:GetPoint(1)) == PLATES.nameplate1.UnitFrame.healthBar' % f1),
+      "class icon left of the health bar")
+check(ev('%s.stance:IsShown() and select(2, %s.stance:GetPoint(1)) == %s.row' % (f1, f1, f1)), "the stance in the row over the plate")
+check(ev('%s.pots[1]:IsShown() and select(2, %s.pots[1]:GetPoint(1)) == %s.row' % (f1, f1, f1)), "the potion beside it, in that row")
+check(ev('select(2, %s.row:GetPoint(1)) == PLATES.nameplate1' % f1), "the row over the plate")
+ex('NS.db.plateClassSide = false; NS.UpdatePlates()')
+check(ev('(select(1, %s:GetPoint(1)))' % f1) == "BOTTOM" and ev('select(2, %s.stance:GetPoint(1)) == %s' % (f1, f1)), "unticked: over the plate, the stance left of it (as before)")
+ex('NS.db.plateClassSide = nil')
 errs = errors(ev)
 check(len(errs) == 0, "no Lua errors " + (str(errs[0])[:300] if errs else ""))
 print("potions:", "ALL PASSED" if not fails else "%d FAILED" % len(fails))

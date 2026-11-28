@@ -2592,6 +2592,8 @@ function ns.BuildNearbySettings()
         function() return db().plateStance ~= false end, function(v) db().plateStance = v; ns.UpdatePlates() end)
     check("Cooldowns they use", "Blind, Vanish, Ice Block, trinket … over the icon until they're back",
         function() return db().plateCooldowns ~= false end, function(v) db().plateCooldowns = v; ns.UpdatePlates() end)
+    check("Class icon at the side", "left of the health bar – the row over the plate is then for the stance, potions and cooldowns",
+        function() return db().plateClassSide ~= false end, function(v) db().plateClassSide = v; ns.UpdatePlates() end)
     P.size = stepper("Icon size", "12 – 40 · normal 22", function() return ns.PlateSize() end, function(d)
         db().plateSize = math.max(12, math.min(40, ns.PlateSize() + d * 2)); ns.UpdatePlates()
     end)
@@ -2693,6 +2695,9 @@ function ns.BuildNearbySettings()
     stepper("Cooldowns on a plate", "at most, 1 – 10 · normal 6", function() return ns.PlateCdMax() end, function(dd)
         db().plateCdMax = math.max(1, math.min(10, ns.PlateCdMax() + dd)); ns.UpdatePlates()
     end)
+    heading("RANGE")
+    check("Range to your target", "under its nameplate: in melee or not, about how many yards, whether your spells reach",
+        function() return db().plateRange ~= false end, function(v) db().plateRange = v; if ns.StartRange then ns.StartRange() end end)
     heading("COMBO POINTS")
     check("Charging glow", "the lit points glow, brighter along the strip, a shine running through them – like a battery",
         function() return db().comboGlow ~= false end, function(v) db().comboGlow = v; if ns.UpdateCombo then ns.UpdateCombo() end end)
@@ -10277,11 +10282,26 @@ local function UpdatePlate(unit, fresh)
         f.kosRing:SetPoint("TOPLEFT", f, "TOPLEFT", -edge, edge)
         f.kosRing:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", edge, -edge)
     end
+    -- the class icon: left of the health bar (normal – the row over the plate is then for the stance, potions and
+    -- cooldowns), or over the plate with those round it
     local ox, oy = ns.PlateOffset()
-    if f.ox ~= ox or f.oy ~= oy then
-        f.ox, f.oy = ox, oy
+    local uf = type(plate.UnitFrame) == "table" and plate.UnitFrame or nil
+    local under = uf and ((type(uf.healthBar) == "table" and uf.healthBar) or (type(uf.HealthBar) == "table" and uf.HealthBar)) or nil
+    local side = d.plateClassSide ~= false and under ~= nil
+    local place = (side and "side" or "top") .. ":" .. ox .. ":" .. oy
+    if f.place ~= place or f.under ~= under then
+        f.place, f.under, f.side = place, under, side
         f:ClearAllPoints()
-        f:SetPoint("BOTTOM", plate, "TOP", ox, oy)
+        f.row = f.row or CreateFrame("Frame", nil, f)
+        f.row:SetSize(1, 1)
+        f.row:ClearAllPoints()
+        if side then
+            f:SetPoint("RIGHT", under, "LEFT", -6, 0)
+            f.row:SetPoint("BOTTOM", plate, "TOP", ox, oy)
+        else
+            f:SetPoint("BOTTOM", plate, "TOP", ox, oy)
+            f.row:SetPoint("BOTTOM", f, "BOTTOM", 0, 0)
+        end
     end
     local kos = false
     if hostile and d.plateKOS ~= false then
@@ -10306,13 +10326,35 @@ function ns.PaintPlateExtras(f, unit, hostile)
     local key = hostile and ns.PlayerKey(unit)
     local e = ns.PlateDemoFor(unit) or (key and ns.nearby and ns.nearby[key])
     local size = f.size or PLATE_ICON
+    local ps = math.floor(size * 0.72 + 0.5)
+    local row = {}   -- (the class icon at the side: the stance and the potions in one row over the plate)
+    -- the stance: the potion's look with a warrior-brown edge (the list's stance colour)
+    local st = e and e.stance
+    if d.plateStance ~= false and st then
+        if not f.stance then
+            f.stance = CreateFrame("Frame", nil, f)
+            f.stance.icon = f.stance:CreateTexture(nil, "ARTWORK")
+            f.stance.icon:SetAllPoints()
+            f.stance.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+            local edge = f.stance:CreateTexture(nil, "BACKGROUND")
+            edge:SetPoint("TOPLEFT", -1, 1); edge:SetPoint("BOTTOMRIGHT", 1, -1)
+            edge:SetColorTexture(0.78, 0.66, 0.47, 1)
+        end
+        f.stance:SetSize(ps, ps)
+        f.stance.icon:SetTexture(ns.STANCE_ICONS and ns.STANCE_ICONS[st] or "Interface\\Icons\\INV_Sword_04")
+        f.stance:ClearAllPoints()
+        if f.side then row[#row + 1] = f.stance else f.stance:SetPoint("RIGHT", f, "LEFT", -4, 0) end
+        f.stance:Show()
+    elseif f.stance then
+        f.stance:Hide()
+    end
+    -- the potions they drank, while they last
     local pots = d.platePotions ~= false and ns.ActivePotions(e) or {}
     f.pots = f.pots or {}
     for i = 1, math.max(#pots, #f.pots) do
         local p, b = pots[i], f.pots[i]
         if p and i <= ns.PlatePotionMax() then
             if not b then b = ns.PlatePotIcon(f, i); f.pots[i] = b end
-            local ps = math.floor(size * 0.72 + 0.5)
             b:SetSize(ps, ps)
             local tex = C_Spell and C_Spell.GetSpellTexture and Readable(C_Spell.GetSpellTexture(p.spell))
             b.icon:SetTexture(tex or "Interface\\Icons\\INV_Potion_51")
@@ -10322,43 +10364,30 @@ function ns.PaintPlateExtras(f, unit, hostile)
                 b.glow:SetShown(glow)
                 if b.glowAnim then if glow then b.glowAnim:Play() else b.glowAnim:Stop() end end
             end
+            b:ClearAllPoints()
+            if f.side then row[#row + 1] = b
+            elseif i == 1 then b:SetPoint("LEFT", f, "RIGHT", 4, 0)
+            else b:SetPoint("LEFT", f.pots[i - 1], "RIGHT", 3, 0) end
             b:Show()
         elseif b then
             b:Hide()
         end
     end
     f.pot = f.pots[1]
-    local st = e and e.stance
-    if d.plateStance ~= false and st then
-        if not f.stance then   -- the same look as the potion's, with a warrior-brown edge (the list's stance colour)
-            f.stance = CreateFrame("Frame", nil, f)
-            f.stance.icon = f.stance:CreateTexture(nil, "ARTWORK")
-            f.stance.icon:SetAllPoints()
-            f.stance.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-            local edge = f.stance:CreateTexture(nil, "BACKGROUND")
-            edge:SetPoint("TOPLEFT", -1, 1); edge:SetPoint("BOTTOMRIGHT", 1, -1)
-            edge:SetColorTexture(0.78, 0.66, 0.47, 1)
-            f.stance:SetPoint("RIGHT", f, "LEFT", -4, 0)
-        end
-        local ss = math.floor(size * 0.72 + 0.5)
-        f.stance:SetSize(ss, ss)
-        f.stance.icon:SetTexture(ns.STANCE_ICONS and ns.STANCE_ICONS[st] or "Interface\\Icons\\INV_Sword_04")
-        f.stance:Show()
-    elseif f.stance then
-        f.stance:Hide()
-    end
-    -- the cooldowns they've used: a row over the class icon, newest first, the game's shade until each is back
+    for i, b in ipairs(row) do b:SetPoint("BOTTOM", f.row, "BOTTOM", (i - (#row + 1) / 2) * (ps + 3), 0) end
+    -- the cooldowns they've used: a row over those (or over the class icon), newest first, the game's shade until
+    -- each is back
     local cds = d.plateCooldowns ~= false and ns.ActiveCooldowns(e) or {}
     f.cds = f.cds or {}
     local n = math.min(#cds, ns.PlateCdMax())
-    local cs = math.floor(size * 0.72 + 0.5)
+    local up = f.side and (#row > 0 and ps + 4 or 0) or (size + 4)
     for i = 1, math.max(n, #f.cds) do
         local c, b = cds[i], f.cds[i]
         if c and i <= n then
             if not b then b = ns.PlateCdIcon(f); f.cds[i] = b end
-            b:SetSize(cs, cs)
+            b:SetSize(ps, ps)
             b:ClearAllPoints()
-            b:SetPoint("BOTTOM", f, "TOP", (i - (n + 1) / 2) * (cs + 3), 4)
+            b:SetPoint("BOTTOM", f.row, "BOTTOM", (i - (n + 1) / 2) * (ps + 3), up)
             local okT, tex = pcall(C_Spell and C_Spell.GetSpellTexture or function() end, c.spell)
             b.icon:SetTexture(okT and Readable(tex) or "Interface\\Icons\\INV_Misc_QuestionMark")
             if b.cd and b.key ~= c.untilT then b.key = c.untilT; b.cd:SetCooldown(c.untilT - c.dur, c.dur) end
@@ -10631,7 +10660,6 @@ function ns.PlatePotIcon(f, i)
         a:SetFromAlpha(1); a:SetToAlpha(0.4); a:SetDuration(0.7)
         b.glowAnim = ag
     end
-    if i == 1 then b:SetPoint("LEFT", f, "RIGHT", 4, 0) else b:SetPoint("LEFT", f.pots[i - 1], "RIGHT", 3, 0) end
     return b
 end
 
@@ -10957,6 +10985,209 @@ do
         end)
     end
 end
+
+-- Range to your target (an enemy player or a mob), under its nameplate (under the combo points if they show): in melee
+-- or not, about how many yards, and whether your spells reach it. Melee: the game's own swing range (C_SwingTimer).
+-- Yards: addons can't read the distance, so your own harmful spells tell it – each with its range, the ones that reach
+-- and the ones that don't put it between two numbers ("8–20 yd"). Looked at 5 times a second while you have such a
+-- target (a timer – nothing each frame), gone when you don't.
+do (function()
+    local fr, ticker, ranges, shown
+    local function Plain(v) if issecretvalue and v ~= nil and issecretvalue(v) then return nil end return v end
+    local function On() return db() and db().plateRange ~= false end
+    local function Info(id)
+        local get = C_Spell and C_Spell.GetSpellInfo
+        if get then
+            local ok, t = pcall(get, id)
+            if ok and type(t) == "table" then return Plain(t.name), tonumber(Plain(t.maxRange)), tonumber(Plain(t.minRange)) end
+        end
+        if GetSpellInfo then
+            local ok, n, _, _, _, minR, maxR = pcall(GetSpellInfo, id)
+            if ok then return Plain(n), tonumber(Plain(maxR)), tonumber(Plain(minR)) end
+        end
+    end
+    local function Harmful(id, name)
+        local ok, v
+        if C_Spell and C_Spell.IsSpellHarmful then ok, v = pcall(C_Spell.IsSpellHarmful, id)
+        elseif IsHarmfulSpell and name then ok, v = pcall(IsHarmfulSpell, name)
+        else return false end
+        v = ok and Plain(v)
+        return v == true or v == 1
+    end
+    -- your spells (the spellbook: the new way, else the old)
+    local function SpellIDs()
+        local out = {}
+        local SB = C_SpellBook
+        if SB and SB.GetNumSpellBookSkillLines and SB.GetSpellBookSkillLineInfo and SB.GetSpellBookItemInfo then
+            local bank = Enum and Enum.SpellBookSpellBank and Enum.SpellBookSpellBank.Player or 0
+            local SPELL = Enum and Enum.SpellBookItemType and Enum.SpellBookItemType.Spell
+            local okN, lines = pcall(SB.GetNumSpellBookSkillLines)
+            for l = 1, okN and tonumber(lines) or 0 do
+                local okL, li = pcall(SB.GetSpellBookSkillLineInfo, l)
+                if okL and type(li) == "table" then
+                    local off, n = tonumber(li.itemIndexOffset) or 0, tonumber(li.numSpellBookItems) or 0
+                    for i = off + 1, off + n do
+                        local okI, it = pcall(SB.GetSpellBookItemInfo, i, bank)
+                        if okI and type(it) == "table" and it.spellID and not it.isPassive
+                                and (not SPELL or it.itemType == nil or it.itemType == SPELL) then
+                            out[#out + 1] = it.spellID
+                        end
+                    end
+                end
+            end
+        elseif GetNumSpellTabs and GetSpellTabInfo and GetSpellBookItemInfo then
+            local okT, tabs = pcall(GetNumSpellTabs)
+            for t = 1, okT and tonumber(tabs) or 0 do
+                local _, _, off, n = GetSpellTabInfo(t)
+                for i = (off or 0) + 1, (off or 0) + (n or 0) do
+                    local kind, id = GetSpellBookItemInfo(i, "spell")
+                    if kind == "SPELL" and id then out[#out + 1] = id end
+                end
+            end
+        end
+        return out
+    end
+    -- one harmful spell of yours per range, shortest first
+    local function Scan()
+        ranges = {}
+        local seen = {}
+        for _, id in ipairs(SpellIDs()) do
+            local name, maxR, minR = Info(id)
+            if name and maxR and maxR > 0 and maxR <= 100 and Harmful(id, name) then
+                local k = math.floor(maxR + 0.5) .. ":" .. math.floor((minR or 0) + 0.5)
+                if not seen[k] then
+                    seen[k] = true
+                    ranges[#ranges + 1] = { id = id, name = name, max = maxR, min = minR or 0 }
+                end
+            end
+        end
+        table.sort(ranges, function(a, b) return a.max < b.max end)
+    end
+    ns.RangeSpells = function() if not ranges then Scan() end return ranges end   -- (tests)
+    local function InRange(r)
+        local ok, v
+        if C_Spell and C_Spell.IsSpellInRange then ok, v = pcall(C_Spell.IsSpellInRange, r.id, "target")
+        elseif IsSpellInRange then ok, v = pcall(IsSpellInRange, r.name, "target") end
+        v = ok and Plain(v)
+        if v == true or v == 1 then return true elseif v == false or v == 0 then return false end
+        return nil
+    end
+    local checking
+    local function Melee()
+        local S = C_SwingTimer
+        if S and S.IsTargetWithinSwingRange then
+            if not checking and S.EnableRangeCheck then checking = true; pcall(S.EnableRangeCheck, 0, true) end
+            local ok, v = pcall(S.IsTargetWithinSwingRange, 0)
+            v = ok and Plain(v)
+            if type(v) == "boolean" then return v end
+        end
+        for _, r in ipairs(ranges or {}) do   -- (else a melee spell of yours)
+            if r.max <= 5 and r.min == 0 then return InRange(r) end
+        end
+        return nil
+    end
+    -- in melee?, at least lo, at most hi yards (nil: not known), and a spell of yours that reaches
+    function ns.MeasureRange()
+        if not ranges then Scan() end
+        local melee = Melee()
+        local lo, hi, reach = 0, nil, nil
+        if melee == true then hi = 5 elseif melee == false then lo = 5 end
+        for _, r in ipairs(ranges) do
+            local v = InRange(r)
+            if v == true then
+                if r.min > 0 then lo = math.max(lo, r.min) end
+                hi = hi and math.min(hi, r.max) or r.max
+                if not reach or r.max > reach.max then reach = r end
+            elseif v == false and r.min == 0 then
+                lo = math.max(lo, r.max)
+            end
+        end
+        if hi and lo > hi then lo = hi end
+        return melee, lo, hi, reach
+    end
+    local function Yards(lo, hi)
+        local function n(v) return tostring(math.floor(v + 0.5)) end
+        if hi and lo > 0 then return n(lo) .. "–" .. n(hi) .. " yd" end
+        if hi then return "0–" .. n(hi) .. " yd" end
+        if lo > 0 then return "> " .. n(lo) .. " yd" end
+        return ""
+    end
+    function ns.RangeText()
+        local melee, lo, hi, reach = ns.MeasureRange()
+        local y = Yards(lo, hi)
+        if melee == true then return "|cff40ff40Melee|r  |cffdddddd" .. y .. "|r" end
+        if reach then return "|cffffd100In range|r  |cffdddddd" .. y .. "|r" end
+        if lo > 0 then return "|cffff5050Out of range|r  |cffdddddd" .. y .. "|r" end
+        return nil
+    end
+    local function Build()
+        fr = CreateFrame("Frame", "WatchXRange", UIParent)
+        fr:SetSize(80, 14)
+        fr.bg = fr:CreateTexture(nil, "BACKGROUND")
+        fr.bg:SetAllPoints()
+        fr.bg:SetColorTexture(0, 0, 0, 0.55)
+        fr.text = fr:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+        fr.text:SetPoint("CENTER", fr, "CENTER", 0, 0)
+        fr:Hide()
+    end
+    local function Stop()
+        if ticker then ticker:Cancel(); ticker = nil end
+        if fr then fr:Hide() end
+        shown = nil
+    end
+    local function Target()
+        if not On() then return nil end
+        if Plain(UnitExists("target")) ~= true or Plain(UnitCanAttack("player", "target")) ~= true then return nil end
+        if Plain(UnitIsDeadOrGhost("target")) == true then return nil end
+        if not (C_NamePlate and C_NamePlate.GetNamePlateForUnit) then return nil end
+        local ok, p = pcall(C_NamePlate.GetNamePlateForUnit, "target")
+        return ok and type(p) == "table" and p or nil
+    end
+    local function Update()
+        local plate = Target()
+        if not plate then Stop() return end
+        local text = ns.RangeText()
+        if not text then if fr then fr:Hide() end shown = nil return end
+        if not fr then Build() end
+        local uf = type(plate.UnitFrame) == "table" and plate.UnitFrame or nil
+        local under = uf and ((type(uf.healthBar) == "table" and uf.healthBar) or (type(uf.HealthBar) == "table" and uf.HealthBar)) or plate
+        local cp = WatchXComboPoints
+        local anchor = (cp and cp:IsShown() and cp:GetParent() == plate) and cp or under
+        if fr.anchor ~= anchor or fr:GetParent() ~= plate then
+            fr.anchor = anchor
+            fr:SetParent(plate)
+            fr:SetFrameLevel((plate:GetFrameLevel() or 0) + 26)
+            fr:ClearAllPoints()
+            fr:SetPoint("TOP", anchor, "BOTTOM", 0, -3)
+        end
+        if shown ~= text then
+            shown = text
+            fr.text:SetText(text)
+            fr:SetWidth((fr.text:GetStringWidth() or 60) + 12)
+        end
+        fr:Show()
+    end
+    ns.UpdateRange = Update
+    local function Start()
+        if not Target() then Stop() return end
+        Update()
+        if not ticker and C_Timer and C_Timer.NewTicker then
+            ticker = C_Timer.NewTicker(0.2, function() ns.Safe("range", Update) end)
+        end
+    end
+    ns.StartRange = Start
+    local ev = CreateFrame("Frame")
+    for _, e in ipairs({ "PLAYER_TARGET_CHANGED", "NAME_PLATE_UNIT_ADDED", "NAME_PLATE_UNIT_REMOVED", "SPELLS_CHANGED",
+                         "PLAYER_ENTERING_WORLD", "UNIT_POWER_UPDATE" }) do pcall(ev.RegisterEvent, ev, e) end
+    ev:SetScript("OnEvent", function(_, e, unit)
+        if e == "UNIT_POWER_UPDATE" then   -- (the combo points came or went: under them, or under the bar)
+            if unit == "player" and fr and fr:IsShown() then ns.Safe("range", Update) end
+            return
+        end
+        if e == "SPELLS_CHANGED" then ranges = nil end
+        ns.Safe("range", Start)
+    end)
+end)() end
 
 local function InitPlates()
     ns.Safe("combo points", ns.InitCombo)
