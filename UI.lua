@@ -1241,7 +1241,7 @@ local function BuildSettings()
     module("Wand timer", "your next wand shot (a hunter's: Auto Shot)",
         function() return db().wandTimer ~= false end, function(v) db().wandTimer = v; if ns.RefreshSwing then ns.RefreshSwing() end end,
         function() ns.OpenSwingSettings() end)
-    module("Range to your target", "melee or not, about how many yards, can they reach you – a box you place (Unlock bars)",
+    module("Range to your target", "an enemy: melee, yards, can they reach you · a friend: can your heals reach them",
         function() return db().plateRange ~= false end, function(v) db().plateRange = v; if ns.StartRange then ns.StartRange() end end)
     check("Range: on top of the target frame", "flush above it, as wide as its name bar – off: where you put it (Unlock bars)",
         function() return db().rangeAttach == true end, function(v) if ns.SetRangeAttach then ns.SetRangeAttach(v) end end,
@@ -11055,22 +11055,38 @@ do (function()
         end
         return out
     end
-    -- one harmful spell of yours per range, shortest first
+    local function Helpful(id, name)
+        local ok, v
+        if C_Spell and C_Spell.IsSpellHelpful then ok, v = pcall(C_Spell.IsSpellHelpful, id)
+        elseif IsHelpfulSpell and name then ok, v = pcall(IsHelpfulSpell, name)
+        else return false end
+        v = ok and Plain(v)
+        return v == true or v == 1
+    end
+    -- one spell of yours per range, shortest first: harmful ones for an enemy, helpful ones for a friend
+    local helps
     local function Scan()
-        ranges = {}
-        local seen = {}
+        ranges, helps = {}, {}
+        local seen, seenH = {}, {}
         for _, id in ipairs(SpellIDs()) do
             local name, maxR, minR = Info(id)
-            if name and maxR and maxR > 0 and maxR <= 100 and Harmful(id, name) then
+            if name and maxR and maxR > 0 and maxR <= 100 then
                 local k = math.floor(maxR + 0.5) .. ":" .. math.floor((minR or 0) + 0.5)
-                if not seen[k] then
-                    seen[k] = true
-                    ranges[#ranges + 1] = { id = id, name = name, max = maxR, min = minR or 0 }
+                if Harmful(id, name) then
+                    if not seen[k] then
+                        seen[k] = true
+                        ranges[#ranges + 1] = { id = id, name = name, max = maxR, min = minR or 0 }
+                    end
+                elseif Helpful(id, name) and not seenH[k] then
+                    seenH[k] = true
+                    helps[#helps + 1] = { id = id, name = name, max = maxR, min = minR or 0 }
                 end
             end
         end
         table.sort(ranges, function(a, b) return a.max < b.max end)
+        table.sort(helps, function(a, b) return a.max < b.max end)
     end
+    local function Friendly() return Plain(UnitCanAttack("player", "target")) ~= true end
     ns.RangeSpells = function() if not ranges then Scan() end return ranges end   -- (tests)
     local function InRange(r)
         local ok, v
@@ -11131,20 +11147,49 @@ do (function()
     end
     -- within about 10 yards? (the game's duel distance; not asked again if it ever contradicts your weapon)
     local distLies
-    local function Near()
-        if distLies or type(CheckInteractDistance) ~= "function" then return nil end
-        local ok, v = pcall(CheckInteractDistance, "target", 3)
+    local function Near(i)
+        if (distLies and not i) or type(CheckInteractDistance) ~= "function" then return nil end
+        local ok, v = pcall(CheckInteractDistance, "target", i or 3)
         v = ok and Plain(v)
         if v == true or v == 1 then return true elseif v == false or v == 0 then return false end
         return nil
     end
     -- in melee?, at least lo, at most hi yards (nil: not known), and a spell of yours that reaches
     ns.RangeMelee = function() if not ranges then Scan() end return Melee() end
+    -- a friend in your group: the game tells the distance itself
+    local function Exact()
+        if type(UnitDistanceSquared) ~= "function" then return nil end
+        local ok, d, checked = pcall(UnitDistanceSquared, "target")
+        d, checked = ok and tonumber(Plain(d)), ok and Plain(checked)
+        if d and d >= 0 and checked == true then return math.sqrt(d) end
+    end
     function ns.MeasureRange()
         if not ranges then Scan() end
-        local melee = Melee()
+        local friend = Friendly()
+        local melee
+        if not friend then melee = Melee() end
         local lo, hi, reach = 0, nil, nil
         if melee == true then hi = 5 elseif melee == false then lo = 5 end
+        if friend then
+            for _, r in ipairs(helps) do
+                local v = InRange(r)
+                if v == true then
+                    hi = hi and math.min(hi, r.max) or r.max
+                    if not reach or r.max > reach.max then reach = r end
+                elseif v == false and r.min == 0 then
+                    lo = math.max(lo, r.max)
+                end
+            end
+            for _, nd in ipairs({ { 3, 10 }, { 4, 28 } }) do   -- duel distance ~10 yd, follow ~28 yd
+                local v = Near(nd[1])
+                if v == true and (not hi or hi > nd[2]) then hi = nd[2]
+                elseif v == false then lo = math.max(lo, nd[2]) end
+            end
+            if hi and lo > hi then lo = hi end
+            local e = Exact()
+            if e then lo, hi = e, e end
+            return nil, lo, hi, reach, true
+        end
         for _, r in ipairs(ranges) do
             local v = InRange(r)
             if v == true then
@@ -11167,6 +11212,7 @@ do (function()
     end
     local function Yards(lo, hi)
         local function n(v) return tostring(math.floor(v + 0.5)) end
+        if hi and lo == hi then return n(lo) .. " yd" end
         if hi and lo > 0 then return n(lo) .. "–" .. n(hi) .. " yd" end
         if hi then return "0–" .. n(hi) .. " yd" end
         if lo > 0 then return "> " .. n(lo) .. " yd" end
@@ -11175,8 +11221,14 @@ do (function()
     local GREEN, GOLD, ORANGE, RED, GREY = "|cff40ff40", "|cffffd100", "|cffff9933", "|cffff5050", "|cffdddddd"
     -- your reach: "Melee  0–5 yd" / "In range  8–20 yd" / "Out of range  > 30 yd"
     function ns.RangeText()
-        local melee, lo, hi, reach = ns.MeasureRange()
+        local melee, lo, hi, reach, friend = ns.MeasureRange()
         local y = Yards(lo, hi)
+        if friend then   -- a friend: can your heals and buffs reach them
+            if reach and (not hi or hi <= reach.max) then return GOLD .. "In range|r  " .. GREY .. y .. "|r", nil, lo, hi end
+            if #helps > 0 and lo > 0 then return RED .. "Out of range|r  " .. GREY .. y .. "|r", nil, lo, hi end
+            if y ~= "" then return GOLD .. "Distance|r  " .. GREY .. y .. "|r", nil, lo, hi end
+            return nil
+        end
         if melee == true then return GREEN .. "Melee|r  " .. GREY .. y .. "|r", melee, lo, hi end
         if reach then return GOLD .. "In range|r  " .. GREY .. y .. "|r", melee, lo, hi end
         if lo > 0 then return RED .. "Out of range|r  " .. GREY .. y .. "|r", melee, lo, hi end
@@ -11397,8 +11449,11 @@ do (function()
     end
     local function HasTarget()
         if not On() then return false end
-        if Plain(UnitExists("target")) ~= true or Plain(UnitCanAttack("player", "target")) ~= true then return false end
-        return Plain(UnitIsDeadOrGhost("target")) ~= true
+        if Plain(UnitExists("target")) ~= true then return false end
+        if Plain(UnitCanAttack("player", "target")) == true then return Plain(UnitIsDeadOrGhost("target")) ~= true end
+        -- a friendly player (alive or dead – how far to heal or res them), not yourself
+        local okS, me = pcall(UnitIsUnit, "target", "player")
+        return Plain(UnitIsPlayer("target")) == true and not (okS and Plain(me) == true)
     end
     local demo
     local function Update()
@@ -11406,7 +11461,7 @@ do (function()
         if not HasTarget() then Stop() return end
         local you, melee, lo, hi = ns.RangeText()
         if not you then if fr then fr:Hide() end shown = nil return end
-        Paint(you, ns.TheirReach(melee, lo, hi))
+        Paint(you, (not Friendly()) and ns.TheirReach(melee, lo, hi) or nil)
         fr:Show()
     end
     ns.UpdateRange = Update
@@ -11494,7 +11549,7 @@ do (function()
         if not ranges then Scan() end
         local function show(v) return v == nil and "nil" or (issecretvalue and issecretvalue(v)) and "hidden" or tostring(v) end
         P("Range: " .. (On() and "on" or "|cffff6060off|r (Settings > WatchX)") .. " · target: "
-            .. (HasTarget() and "yes" or "none you can attack"))
+            .. (HasTarget() and (Friendly() and "a friend (your heals and buffs)" or "an enemy") or "none (an enemy, or a friendly player)"))
         local S = C_SwingTimer
         if S and S.IsTargetWithinSwingRange then
             local ok, v = pcall(S.IsTargetWithinSwingRange, 0)
