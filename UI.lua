@@ -11232,7 +11232,7 @@ do (function()
         ns.hitByTarget = { at = GetTime(), guid = UnitGUID and Plain(UnitGUID("target")) }
     end
     -- theirs: can they reach you from there? (red: yes · orange: maybe / a gap-closer · green: no)
-    function ns.TheirReach(melee, lo, hi)
+    local function Verdict(melee, lo, hi)
         if melee == true or HitJustNow(lo or 0) then return RED .. "They can hit you|r" end
         if melee == nil and not hi and lo <= 0 then return nil end
         local hit = TheirWeapon(melee, lo, hi)
@@ -11252,7 +11252,9 @@ do (function()
             return ORANGE .. inText .. "?|r"
         end
         local far
-        if cls == "WARRIOR" then far = span(8, 25, "Charge range")
+        if cls == "WARRIOR" then   -- (Charge out of a fight, Intercept in one – both 8–25 yards)
+            local ok, busy = pcall(UnitAffectingCombat, "target")
+            far = span(8, 25, (ok and Plain(busy) == true) and "Intercept range" or "Charge range")
         elseif cls == "HUNTER" then far = span(8, 35, "In their shot range", "Dead zone – they can't shoot")
         elseif cls == "PALADIN" then far = span(0, 10, "Hammer of Justice range")
         elseif cls ~= "ROGUE" and cls ~= "MOB" then   -- casters (mage, warlock, priest, druid, shaman), a mob with mana
@@ -11262,6 +11264,18 @@ do (function()
         if hit then return hit end
         if far then return far end
         return (melee == false or lo > 0) and (GREEN .. "Out of their reach|r") or nil
+    end
+    -- a player: their class first, in its colour ("Warrior  Charge range")
+    function ns.TheirReach(melee, lo, hi)
+        local v = Verdict(melee, lo, hi)
+        if not v or Plain(UnitIsPlayer("target")) ~= true then return v end
+        local name, c = UnitClass("target")
+        name, c = Plain(name), Plain(c)
+        if type(name) ~= "string" then return v end
+        local col = c and RAID_CLASS_COLORS and RAID_CLASS_COLORS[c]
+        local hex = col and (col.colorStr and ("|c" .. col.colorStr)
+            or ("|cff%02x%02x%02x"):format((col.r or 1) * 255, (col.g or 1) * 255, (col.b or 1) * 255)) or GREY
+        return hex .. name .. "|r  " .. v
     end
     local function Title() return "|cffffd100Range|r · drag to move · wheel: size (" .. Pct(fr:GetScale()) .. ")" end
     local function Build()
