@@ -11964,6 +11964,7 @@ do (function()
     local tops = {}    -- auraInstanceID -> the most it held (what the bar drains from)
     local last         -- what it showed last (for a fight, when the names are hidden)
     local endsBy = {}  -- shield name -> when it runs out (GetTime), kept for a fight when the game hides it
+    local durBy = {}   -- shield name -> how long it lasts when new (the icon's sweep)
     -- how long each lasts when new (a shield cast in a fight, when the game hides its time)
     local DUR = { ["Power Word: Shield"] = 30, ["Ice Barrier"] = 60, ["Mana Shield"] = 60, ["Fire Ward"] = 30,
         ["Frost Ward"] = 30, ["Sacrifice"] = 30, ["Shadow Ward"] = 30 }
@@ -12098,9 +12099,10 @@ do (function()
                         local inst = Plain(a.auraInstanceID) or id
                         seen[inst] = true
                         tops[inst] = math.max(tops[inst] or 0, amount)
-                        local exp = Plain(a.expirationTime)
+                        local exp, len = Plain(a.expirationTime), Plain(a.duration)
                         exp = type(exp) == "number" and exp > 0 and exp or nil
-                        list[#list + 1] = { name = name or "Shield", amount = amount, top = tops[inst], school = school, guess = guess and amount == guess, ends = exp,
+                        len = type(len) == "number" and len > 0 and len or nil
+                        list[#list + 1] = { name = name or "Shield", amount = amount, top = tops[inst], school = school, guess = guess and amount == guess, ends = exp, dur = len,
                             color = school and SCHOOL[school] or COLORS[name] or { 1, 0.82, 0 } }
                         if not school then all, allTop = all + amount, allTop + tops[inst] end
                     end
@@ -12175,10 +12177,26 @@ do (function()
         fr.bar:SetStatusBarTexture("Interface\\TargetingFrame\\UI-StatusBar")
         fr.bar:SetMinMaxValues(0, 1)
         fr.bar:SetValue(1)
-        fr.icon = fr:CreateTexture(nil, "OVERLAY")
-        fr.icon:SetSize(22, 22)
-        fr.icon:SetPoint("RIGHT", fr, "LEFT", -6, 0)
+        -- the icon: a square as tall as the bar, in the same frame (black back, gold edge), a dark sweep over it as
+        -- the shield's time runs down (the game's own, like a buff's), the seconds on it
+        fr.iconBox = CreateFrame("Frame", nil, fr)
+        fr.iconBox:SetSize(18, 18)
+        fr.iconBox.back = fr.iconBox:CreateTexture(nil, "BACKGROUND")
+        fr.iconBox.back:SetAllPoints()
+        fr.iconBox.back:SetColorTexture(0, 0, 0, 1)
+        fr.icon = fr.iconBox:CreateTexture(nil, "ARTWORK")
+        fr.icon:SetPoint("TOPLEFT", 1, -1); fr.icon:SetPoint("BOTTOMRIGHT", -1, 1)
         fr.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+        fr.swipe = CreateFrame("Cooldown", nil, fr.iconBox, "CooldownFrameTemplate")
+        fr.swipe:SetAllPoints(fr.icon)
+        fr.swipe:SetReverse(true)
+        fr.swipe:SetDrawEdge(false)
+        fr.swipe:SetDrawBling(false)
+        fr.swipe:SetHideCountdownNumbers(true)
+        fr.swipe:SetSwipeColor(0, 0, 0, 0.6)
+        fr.swipe:Hide()
+        fr.iconBox.edge = CreateFrame("Frame", nil, fr.iconBox)
+        fr.iconBox.edge:SetFrameLevel(fr.swipe:GetFrameLevel() + 1)
         fr.name = fr.bar:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
         fr.name:SetPoint("LEFT", fr.bar, "LEFT", 4, 0)
         fr.amount = fr.bar:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
@@ -12191,10 +12209,9 @@ do (function()
         -- time left: on the icon (or beside the bar without one); the bar and icon pulse in its last seconds
         fr.timeHolder = CreateFrame("Frame", nil, fr)
         fr.timeHolder:SetAllPoints(fr)
-        fr.timeHolder:SetFrameLevel(fr.bar:GetFrameLevel() + 5)
-        fr.time = fr.timeHolder:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-        local tf, ts = fr.time:GetFont()
-        if tf then fr.time:SetFont(tf, ts or 13, "OUTLINE") end
+        fr.timeHolder:SetFrameLevel(fr.iconBox.edge:GetFrameLevel() + 2)
+        fr.time = fr.timeHolder:CreateFontString(nil, "OVERLAY", "NumberFontNormal")
+        fr.time:SetShadowOffset(0, 0)
         fr.time:Hide()
         local function Pulser(region)
             local ag = region:CreateAnimationGroup()
@@ -12205,7 +12222,7 @@ do (function()
             a:SetSmoothing("IN_OUT")
             return ag
         end
-        fr.pulses = { Pulser(fr.bar), Pulser(fr.icon) }
+        fr.pulses = { Pulser(fr.bar), Pulser(fr.iconBox) }
         fr:RegisterForDrag("LeftButton")
         ns.MoveHover(fr)
         fr:SetScript("OnDragStart", function(self) if moving then self.dragging = true; self:StartMoving() end end)
@@ -12234,6 +12251,43 @@ do (function()
         local c = db().shieldColor
         return type(c) == "table" and { c[1] or 1, c[2] or 0.82, c[3] or 0 } or { 1, 0.82, 0 }
     end
+    -- n segments: thin dark gaps across a bar of length len (bar: the StatusBar; store: where its gaps are kept)
+    local function Gaps(bar, store, n, vert, len)
+        store.gaps = store.gaps or {}
+        for i = 1, math.max(#store.gaps, n - 1) do
+            local g = store.gaps[i]
+            if i <= n - 1 then
+                if not g then
+                    g = bar:CreateTexture(nil, "OVERLAY", nil, 1)
+                    store.gaps[i] = g
+                end
+                g:SetColorTexture(0.04, 0.03, 0.02, 1)
+                g:ClearAllPoints()
+                if vert then
+                    g:SetHeight(2); g:SetPoint("LEFT", bar, "BOTTOMLEFT", 0, len * i / n); g:SetPoint("RIGHT", bar, "BOTTOMRIGHT", 0, len * i / n)
+                else
+                    g:SetWidth(2); g:SetPoint("TOP", bar, "TOPLEFT", len * i / n, 0); g:SetPoint("BOTTOM", bar, "BOTTOMLEFT", len * i / n, 0)
+                end
+                g:Show()
+            elseif g then
+                g:Hide()
+            end
+        end
+    end
+    -- a frame's edge: gold (a little outside it), thin, none
+    local function Edge(e, around, style)
+        e:ClearAllPoints()
+        if style == "gold" then
+            e:SetPoint("TOPLEFT", around, "TOPLEFT", -4, 4); e:SetPoint("BOTTOMRIGHT", around, "BOTTOMRIGHT", 4, -4)
+        else
+            e:SetAllPoints(around)
+        end
+        if style == "none" then
+            if e.SetBackdrop then e:SetBackdrop(nil) end
+        elseif Backdrop(e, { edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border", edgeSize = style == "gold" and 12 or 8 }) then
+            e:SetBackdropBorderColor(EDGE[1], EDGE[2], EDGE[3], style == "gold" and 1 or 0.9)
+        end
+    end
     function ns.ShieldLook()
         if not fr then return end
         local d = db()
@@ -12244,67 +12298,93 @@ do (function()
         fr:SetAlpha(math.max(0.1, math.min(1, tonumber(d.shieldAlpha) or 1)))
         if fr.bar.SetOrientation then fr.bar:SetOrientation(vert and "VERTICAL" or "HORIZONTAL") end
         -- upright: the amount under it, the icon on top, the wards under the amount; lying: as before
-        fr.amount:ClearAllPoints(); fr.icon:ClearAllPoints(); fr.extra:ClearAllPoints()
+        local style = FrameStyle()
+        -- the icon: as tall as the bar (as wide, upright), its frame clear of the bar's
+        local gap = style == "gold" and 11 or 5
+        fr.amount:ClearAllPoints(); fr.iconBox:ClearAllPoints(); fr.extra:ClearAllPoints()
         if vert then
             fr.amount:SetPoint("TOP", fr, "BOTTOM", 0, -6)
-            fr.icon:SetPoint("BOTTOM", fr, "TOP", 0, 7)
+            fr.iconBox:SetPoint("BOTTOM", fr, "TOP", 0, gap)
             fr.extra:SetPoint("TOP", fr.amount, "BOTTOM", 0, -3)
         else
             fr.amount:SetPoint("RIGHT", fr.bar, "RIGHT", -4, 0)
-            fr.icon:SetPoint("RIGHT", fr, "LEFT", -6, 0)
+            fr.iconBox:SetPoint("RIGHT", fr, "LEFT", -gap, 0)
             fr.extra:SetPoint("TOP", fr, "BOTTOM", 0, -6)
         end
+        fr.iconBox:SetSize(h, h)
+        local nf = fr.time:GetFont()
+        if nf then fr.time:SetFont(nf, math.max(9, math.floor(h * 0.62 + 0.5)), "OUTLINE") end
         -- segments: thin gaps across the bar (drawn once – nothing moves them)
-        local n = math.floor(tonumber(d.shieldSegments) or 0)
-        fr.gaps = fr.gaps or {}
-        for i = 1, math.max(#fr.gaps, n - 1) do
-            local g = fr.gaps[i]
-            if i <= n - 1 then
-                if not g then
-                    g = fr.bar:CreateTexture(nil, "OVERLAY", nil, 1)
-                    fr.gaps[i] = g
-                end
-                g:SetColorTexture(0.04, 0.03, 0.02, 1)
-                g:ClearAllPoints()
-                local len = (vert and w or w) - 4
-                if vert then
-                    g:SetHeight(2); g:SetPoint("LEFT", fr.bar, "BOTTOMLEFT", 0, len * i / n); g:SetPoint("RIGHT", fr.bar, "BOTTOMRIGHT", 0, len * i / n)
-                else
-                    g:SetWidth(2); g:SetPoint("TOP", fr.bar, "TOPLEFT", len * i / n, 0); g:SetPoint("BOTTOM", fr.bar, "BOTTOMLEFT", len * i / n, 0)
-                end
-                g:Show()
-            elseif g then
-                g:Hide()
-            end
-        end
-        local style, e = FrameStyle(), fr.edge
-        e:ClearAllPoints()
-        if style == "gold" then
-            e:SetPoint("TOPLEFT", fr, "TOPLEFT", -4, 4); e:SetPoint("BOTTOMRIGHT", fr, "BOTTOMRIGHT", 4, -4)
-        else
-            e:SetAllPoints(fr)
-        end
-        if style == "none" then
-            if e.SetBackdrop then e:SetBackdrop(nil) end
-        elseif Backdrop(e, { edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border", edgeSize = style == "gold" and 12 or 8 }) then
-            e:SetBackdropBorderColor(EDGE[1], EDGE[2], EDGE[3], style == "gold" and 1 or 0.9)
-        end
+        Gaps(fr.bar, fr, math.floor(tonumber(d.shieldSegments) or 0), vert, w - 4)
+        Edge(fr.edge, fr, style)
+        Edge(fr.iconBox.edge, fr.iconBox, style)
+        if style == "none" then fr.iconBox.back:SetColorTexture(0, 0, 0, 0.8) else fr.iconBox.back:SetColorTexture(0, 0, 0, 1) end
         fr.bg:SetColorTexture(0.06, 0.05, 0.04, math.max(0, math.min(1, tonumber(d.shieldBg) or 0.85)))
         fr.bar:SetStatusBarTexture(d.shieldFlat == true and "Interface\\Buttons\\WHITE8X8" or "Interface\\TargetingFrame\\UI-StatusBar")
         local font = h >= 20 and "GameFontHighlight" or "GameFontHighlightSmall"
         fr.name:SetFontObject(font)
         fr.amount:SetFontObject(h >= 16 and "GameFontHighlight" or "GameFontHighlightSmall")
-        fr.icon:SetSize(h + 4, h + 4)
+        for _, l in ipairs(fr.lines or {}) do l.look = nil end   -- (the ward lines: their look again when next drawn)
         if fr.lastPaint and ns.ShieldRepaint then ns.ShieldRepaint() end
     end
-    local function Paint(names, amount, top, color, icon, extras, guess)
+    -- the wards (one kind of damage only: a Fire Ward, a potion) as thin lines under the bar, each draining as it's
+    -- hit, in its kind's colour (beside it, upright); with segments, the same gaps
+    local function WardStyle() return db().shieldWardStyle == "text" and "text" or "lines" end
+    local function Lines(wards)
+        fr.lines = fr.lines or {}
+        local d = db()
+        local vert = d.shieldVertical == true
+        local w, h = tonumber(d.shieldWidth) or 180, tonumber(d.shieldHeight) or 18
+        local lh = math.max(3, math.floor(h * 0.3 + 0.5))
+        local off = FrameStyle() == "gold" and 7 or 3
+        for i = 1, math.max(#fr.lines, #(wards or {})) do
+            local wd, l = wards and wards[i], fr.lines[i]
+            if wd then
+                if not l then
+                    l = CreateFrame("StatusBar", nil, fr)
+                    l.bg = l:CreateTexture(nil, "BACKGROUND")
+                    l.bg:SetPoint("TOPLEFT", -1, 1); l.bg:SetPoint("BOTTOMRIGHT", 1, -1)
+                    l.bg:SetColorTexture(0, 0, 0, 0.85)
+                    fr.lines[i] = l
+                end
+                if not l.look then   -- (its place and look: again after a change on the settings page)
+                    l.look = true
+                    l:ClearAllPoints()
+                    local at = off + (i - 1) * (lh + 3)
+                    if vert then
+                        l:SetPoint("TOPLEFT", fr, "TOPRIGHT", at, 0); l:SetPoint("BOTTOMLEFT", fr, "BOTTOMRIGHT", at, 0)
+                        l:SetWidth(lh)
+                    else
+                        l:SetPoint("TOPLEFT", fr, "BOTTOMLEFT", 0, -at); l:SetPoint("TOPRIGHT", fr, "BOTTOMRIGHT", 0, -at)
+                        l:SetHeight(lh)
+                    end
+                    if l.SetOrientation then l:SetOrientation(vert and "VERTICAL" or "HORIZONTAL") end
+                    l:SetStatusBarTexture(d.shieldFlat == true and "Interface\\Buttons\\WHITE8X8" or "Interface\\TargetingFrame\\UI-StatusBar")
+                    Gaps(l, l, math.floor(tonumber(d.shieldSegments) or 0), vert, w)
+                end
+                l:SetMinMaxValues(0, math.max(1, tonumber(wd.top) or tonumber(wd.amount) or 1))
+                l:SetValue(tonumber(wd.amount) or 0)
+                l:SetStatusBarColor(wd.color[1], wd.color[2], wd.color[3], 1)
+                l:Show()
+            elseif l then
+                l:Hide()
+            end
+        end
+    end
+    -- (cooling etc.: wards = { { amount, top, color, school, guess }, … } – the ones not on the bar itself)
+    local function Paint(names, amount, top, color, icon, extras, guess, wards)
         if not fr then Build() end
         local d = db()
-        fr.lastPaint = { names, amount, top, color, icon, extras, guess }
+        fr.lastPaint = { names, amount, top, color, icon, extras, guess, wards }
         fr.name:SetText(names or "")
         fr.name:SetShown(d.shieldNames ~= false and d.shieldVertical ~= true)   -- (upright: no room for names)
         local shown = Short(amount)
         if guess and not Secret(shown) then shown = shown .. "?" end   -- (no live amount: what it holds when new)
+        local lines = d.shieldWards ~= false and WardStyle() == "lines" and wards and #wards > 0 and wards or nil
+        if lines and not Secret(shown) then   -- what the wards hold too, on the bar: "448 +523"
+            for _, wd in ipairs(lines) do shown = shown .. " " .. Hex(wd.color) .. "+" .. Short(wd.amount) .. (wd.guess and "?" or "") .. "|r" end
+        end
+        Lines(lines)
         pcall(fr.amount.SetText, fr.amount, shown)
         fr.amount:SetShown(d.shieldAmount ~= false)
         fr.bar:SetMinMaxValues(0, math.max(1, tonumber(top) or 1))
@@ -12312,14 +12392,14 @@ do (function()
         if d.shieldOwnColor == true then color = OwnColor() end
         fr.bar:SetStatusBarColor(color[1], color[2], color[3], 1)
         fr.icon:SetTexture(icon)
-        fr.icon:SetShown(icon ~= nil and d.shieldIcon ~= false)
-        extras = d.shieldWards ~= false and extras or nil
+        fr.iconBox:SetShown(icon ~= nil and d.shieldIcon ~= false)
+        extras = d.shieldWards ~= false and not lines and extras or nil
         fr.extra:SetText(extras or "")
         fr.extra:SetShown(extras ~= nil)
         fr:Show()
     end
     -- (a change on the settings page: the same again, in the new look)
-    local function Repaint() local l = fr and fr.lastPaint; if l then Paint(l[1], l[2], l[3], l[4], l[5], l[6], l[7]) end end
+    local function Repaint() local l = fr and fr.lastPaint; if l then Paint(l[1], l[2], l[3], l[4], l[5], l[6], l[7], l[8]) end end
     ns.ShieldRepaint = Repaint
     -- time left (ends: GetTime() it runs out; nil: not known / none) – and the pulse in its last 5 seconds
     local function Pulse(on)
@@ -12327,10 +12407,22 @@ do (function()
             if on and not ag:IsPlaying() then ag:Play() elseif not on and ag:IsPlaying() then ag:Stop() end
         end
     end
-    local function SetTimer(ends)
+    -- the sweep over the icon: how much of its time has gone (dur: how long it lasts when new; nil: none)
+    local function Sweep(ends, dur)
+        local key = ends and dur and dur > 0 and db().shieldTimer ~= false and (ends .. ":" .. dur) or nil
+        if key == fr.sweepKey then return end
+        fr.sweepKey = key
+        if key then fr.swipe:Show(); fr.swipe:SetCooldown(ends - dur, dur)
+        else
+            if fr.swipe.Clear then fr.swipe:Clear() end
+            fr.swipe:Hide()
+        end
+    end
+    local function SetTimer(ends, dur)
         if not fr then return end
         local d = db()
         local left = ends and (ends - GetTime())
+        Sweep(left and left > 0 and ends or nil, dur)
         if not left or left <= 0 then fr.time:Hide(); Pulse(false) return end
         local t
         if left >= 3600 then t = math.floor(left / 3600 + 0.5) .. "h"
@@ -12338,11 +12430,11 @@ do (function()
         elseif left < 5 then t = ("%.1f"):format(left)
         else t = tostring(math.ceil(left)) end
         fr.time:ClearAllPoints()
-        if fr.icon:IsShown() then fr.time:SetPoint("CENTER", fr.icon, "CENTER", 0, 0)
+        if fr.iconBox:IsShown() then fr.time:SetPoint("CENTER", fr.iconBox, "CENTER", 1, 0)
         elseif d.shieldVertical == true then fr.time:SetPoint("BOTTOM", fr, "TOP", 0, 5)
         else fr.time:SetPoint("LEFT", fr, "RIGHT", 7, 0) end
         fr.time:SetText(t)
-        if left <= 5 then fr.time:SetTextColor(1, 0.3, 0.2) else fr.time:SetTextColor(1, 0.95, 0.8) end
+        if left <= 5 then fr.time:SetTextColor(1, 0.3, 0.2) else fr.time:SetTextColor(1, 1, 1) end
         fr.time:SetShown(d.shieldTimer ~= false)
         Pulse(left <= 5 and d.shieldPulse ~= false)
     end
@@ -12378,25 +12470,35 @@ do (function()
                 end
             end
             local extra = #extras > 0 and table.concat(extras, "  ") or nil
+            -- the wards not on the bar itself: the thin lines under it
+            local wards = {}
+            for _, s in ipairs(list) do
+                if s.school and not (#mains == 0 and s == list[1]) then
+                    wards[#wards + 1] = { amount = s.amount, top = s.top, color = s.color, school = s.school, guess = s.guess }
+                end
+            end
             -- when they run out: remembered for a fight; the bar shows the soonest of the ones on it
-            local names, soon = {}, nil
+            local names, soon, soonDur = {}, nil, nil
             for _, s in ipairs(list) do
                 names[s.name] = true
                 endsBy[s.name] = s.ends or endsBy[s.name]
+                durBy[s.name] = s.dur or durBy[s.name]
                 local onBar = (#mains > 0 and not s.school) or (#mains == 0 and s == list[1])
-                if onBar and endsBy[s.name] then soon = math.min(soon or math.huge, endsBy[s.name]) end
+                if onBar and endsBy[s.name] and endsBy[s.name] < (soon or math.huge) then
+                    soon, soonDur = endsBy[s.name], durBy[s.name] or DUR[s.name]
+                end
             end
             if readable then for n in pairs(endsBy) do if not names[n] then endsBy[n] = nil end end end
             if #mains > 0 then
                 last = { names = table.concat(mains, " + "), top = allTop, color = color, icon = Icon(iconName) }
-                Paint(last.names, all, allTop, color, last.icon, extra, guess)
+                Paint(last.names, all, allTop, color, last.icon, extra, guess, wards)
             else   -- only one-kind shields (a Fire Ward): that one on the bar
                 local s = list[1]
                 last = nil
                 Paint(s.name .. " (" .. s.school .. ")", s.amount, s.top, s.color, Icon(s.name),
-                    #extras > 1 and table.concat(extras, "  ", 2) or nil, s.guess)
+                    #extras > 1 and table.concat(extras, "  ", 2) or nil, s.guess, wards)
             end
-            SetTimer(soon)
+            SetTimer(soon, soonDur)
         elseif not readable and (function()
                     local up = ShieldsUp()
                     if total ~= nil and (Secret(total) or (tonumber(total) or 0) > 0) then return up == nil or #up > 0 end
@@ -12406,7 +12508,7 @@ do (function()
             local up, upEnds = ShieldsUp()
             local l = last or { names = "Shield", top = tonumber(Plain(total)) or 1, color = { 1, 0.82, 0 } }
             -- when they run out: what the game still says, else what was seen before the fight, else cast now
-            local soon
+            local soon, soonDur
             if up and #up > 0 then
                 local now, here = GetTime(), {}
                 for _, n in ipairs(up) do
@@ -12414,7 +12516,7 @@ do (function()
                     local e = upEnds and upEnds[n]
                     if not e and not (endsBy[n] and endsBy[n] > now) and DUR[n] then e = now + DUR[n] end
                     endsBy[n] = e or endsBy[n]
-                    if endsBy[n] then soon = math.min(soon or math.huge, endsBy[n]) end
+                    if endsBy[n] and endsBy[n] < (soon or math.huge) then soon, soonDur = endsBy[n], durBy[n] or DUR[n] end
                 end
                 for n in pairs(endsBy) do if not here[n] then endsBy[n] = nil end end
             end
@@ -12426,10 +12528,11 @@ do (function()
             if total ~= nil and not Secret(total) then l.top = math.max(l.top or 1, total) end
             last = l
             Paint(l.names, total or l.top, l.top, l.color, l.icon, nil, total == nil)
-            SetTimer(soon)
+            SetTimer(soon, soonDur)
         else
             last = nil
             for n in pairs(endsBy) do endsBy[n] = nil end
+            for n in pairs(durBy) do durBy[n] = nil end
             SetTimer(nil)
             if ticker then ticker:Cancel(); ticker = nil end
             if db().shieldAlways == true then   -- no shield, but always shown: an empty bar
@@ -12446,9 +12549,9 @@ do (function()
     ns.UpdateShield = Update
     local preview
     local function Example()
-        Paint("Power Word: Shield", 620, 942, COLORS["Power Word: Shield"], Icon("Power Word: Shield"),
-            Hex(SCHOOL.Fire) .. "+475 Fire|r")
-        SetTimer(GetTime() + 24)
+        Paint("Ice Barrier", 448, 818, COLORS["Ice Barrier"], Icon("Ice Barrier"), Hex(SCHOOL.Fire) .. "+523 Fire|r", nil,
+            { { amount = 523, top = 523, color = SCHOOL.Fire, school = "Fire" } })
+        SetTimer(GetTime() + 41, 60)
     end
     function ns.ShieldPreview(on)
         preview = on and true or nil
@@ -12530,9 +12633,23 @@ do (function()
         check("Names on the bar", "Power Word: Shield + Ice Barrier", "shieldNames", true)
         check("The amount", "how much is left", "shieldAmount", true)
         check("Icon", "the shield's icon beside the bar", "shieldIcon", true)
-        check("Time left", "how long the shield lasts, on its icon", "shieldTimer", true)
+        check("Time left", "how long the shield lasts, on its icon – the seconds and a dark sweep", "shieldTimer", true)
         check("Pulse when it runs out", "the bar pulses in its last 5 seconds", "shieldPulse", true)
-        check("Wards under it", "the ones for one kind of damage only: \"+523 Fire\"", "shieldWards", true)
+        check("Wards with it", "the ones for one kind of damage only – a Fire Ward, a potion", "shieldWards", true)
+        do   -- as lines, or as text
+            local NAMES = { lines = "Lines", text = "Text" }
+            local lab = page:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+            lab:SetPoint("TOPLEFT", page, "TOPLEFT", L + 4, y - 4)
+            lab:SetText("Wards as")
+            local b = FlatButton(page, "", 98, 20)
+            b:SetPoint("TOPLEFT", page, "TOPLEFT", CTRL, y - 1)
+            b:SetScript("OnClick", function() db().shieldWardStyle = WardStyle() == "lines" and "text" or "lines"; changed() end)
+            local h = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+            h:SetPoint("LEFT", b, "RIGHT", 10, 0)
+            h:SetText("click: a thin line under the bar each, the bar says 448 +523 · or \"+523 Fire\" under it")
+            refresh[#refresh + 1] = function() SetButtonText(b, NAMES[WardStyle()] .. "  |cff999999»|r") end
+            y = y - 27
+        end
         heading("LOOK")
         do
             local NAMES = { gold = "Gold", thin = "Thin", none = "None" }
@@ -12648,9 +12765,10 @@ do (function()
                 Update()
                 return
             end
+            local ward = math.max(0, 523 - math.floor((942 - amount) / 2))
             Paint("Power Word: Shield + Ice Barrier", amount, top, COLORS["Power Word: Shield"], Icon("Power Word: Shield"),
-                Hex(SCHOOL.Fire) .. "+475 Fire|r")
-            SetTimer(ends)
+                Hex(SCHOOL.Fire) .. "+" .. ward .. " Fire|r", nil, { { amount = ward, top = 523, color = SCHOOL.Fire, school = "Fire" } })
+            SetTimer(ends, 30)
             amount = amount - 118
             C_Timer.After(1, function() ns.Safe("shield", Step) end)
         end

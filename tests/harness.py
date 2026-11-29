@@ -58,6 +58,9 @@ function methods:CreateFontString() local t=NewFrame("FontString"); t.__parent=s
 function methods:CreateAnimationGroup() local g=NewFrame("AnimationGroup"); g.__playing=false; return g end
 function methods:CreateAnimation() return NewFrame("Animation") end
 function methods:Play() self.__playing=true end function methods:Stop() self.__playing=false end function methods:IsPlaying() return self.__playing end
+function methods:SetCooldown(st,d) self.__cd={st,d} end
+function methods:Clear() self.__cd=nil end
+function methods:SetStatusBarColor(r,g,b,a) self.__sbc={r,g,b,a} end function methods:GetStatusBarColor() local c=self.__sbc or {1,1,1,1}; return c[1],c[2],c[3],c[4] end
 function methods:SetDrawLayer(l,s) self.__layer=l; self.__sub=s or 0 end function methods:GetDrawLayer() return self.__layer, self.__sub end
 function methods:SetText(t) self.__text=t end function methods:GetText() return self.__text end
 function methods:GetStringWidth() return #(tostring(self.__text or ""))*6 end

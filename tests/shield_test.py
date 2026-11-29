@@ -21,7 +21,8 @@ C_TooltipInfo.GetUnitBuffByAuraInstanceID = function(u, inst) local t = TIPS[ins
 C_Spell.GetSpellDescription = function(id) return nil end
 UnitGetTotalAbsorbs = nil
 function S(name, id, inst, points) return { name = name, spellId = id, auraInstanceID = inst, points = points and { points } or nil } end
-function bar() return WatchXShield and WatchXShield:IsShown() and WatchXShield.name:GetText() .. " | " .. WatchXShield.amount:GetText() or "" end
+function bar() return WatchXShield and WatchXShield:IsShown() and (WatchXShield.name:GetText() .. " | " .. WatchXShield.amount:GetText()):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "") or "" end
+function lines() local n = 0 for _, l in ipairs(WatchXShield.lines or {}) do if l:IsShown() then n = n + 1 end end return n end
 function extra() return WatchXShield and WatchXShield.extra:IsShown() and WatchXShield.extra:GetText():gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "") or "" end
 ''')
 ex('AURAS = { S("Arcane Intellect", 1459, 1) }; TIPS[1] = "Increases Intellect by 31."; fire("UNIT_AURA", "player"); tick(0.3, 0.1)')
@@ -32,10 +33,17 @@ ex('TIPS[2] = "Absorbs 500 damage."; tick(0.3, 0.1)')
 print("    bar:", ev('tostring(select(2, WatchXShield.bar:GetMinMaxValues()))'), ev('tostring(WatchXShield.bar:GetValue())'))
 check(ev('bar()') == "Power Word: Shield | 500", "hit: it drains (500 of 942): " + str(ev('bar()')))
 ex('AURAS[3] = S("Ice Barrier", 13033, 3, 818); AURAS[4] = S("Fire Ward", 10225, 4); TIPS[3] = "Absorbs 818 damage."; TIPS[4] = "Absorbs 523 Fire damage."; fire("UNIT_AURA", "player"); tick(0.3, 0.1)')
-check(ev('bar()') == "Ice Barrier + Power Word: Shield | 1318", "two shields: both, added up: " + str(ev('bar()')))
-check(ev('extra()') == "+523 Fire", "a Fire Ward under it: " + str(ev('extra()')))
+check(ev('bar()') == "Ice Barrier + Power Word: Shield | 1318 +523", "two shields added up, and the Fire Ward's beside: " + str(ev('bar()')))
+check(ev('lines()') == 1 and ev('extra()') == "", "the Fire Ward: a thin line under the bar (no text): " + str(ev('lines()')))
+check(ev('({WatchXShield.lines[1]:GetStatusBarColor()})[1]') > 0.9, "in fire's colour")
+ex('NS.db.shieldSegments = 10; NS.ShieldLook(); tick(0.3, 0.1)')
+check(ev('WatchXShield.lines[1].gaps and #WatchXShield.lines[1].gaps') == 9, "segments: the line has the same gaps (dashed)")
+ex('NS.db.shieldSegments = nil; NS.db.shieldWardStyle = "text"; NS.ShieldLook(); tick(0.3, 0.1)')
+check(ev('extra()') == "+523 Fire" and ev('lines()') == 0 and ev('bar()') == "Ice Barrier + Power Word: Shield | 1318", "Wards as: Text – \"+523 Fire\" under it, as before: " + str(ev('extra()')))
+ex('NS.db.shieldWardStyle = nil; NS.ShieldLook()')
 ex('AURAS = { S("Fire Ward", 10225, 4) }; fire("UNIT_AURA", "player"); tick(0.3, 0.1)')
 check(ev('bar()') == "Fire Ward (Fire) | 523", "only a ward: on the bar: " + str(ev('bar()')))
+check(ev('lines()') == 0, "…and no line for it")
 ex('AURAS = { S("Shadow Protection", 976, 5) }; TIPS[5] = "Increases Shadow resistance by 60."; fire("UNIT_AURA", "player"); tick(0.3, 0.1)')
 check(ev('not WatchXShield:IsShown()'), "the priest's Shadow Protection (resistance) isn't a shield")
 ex('AURAS = { S("Shadow Protection", 17548, 6) }; TIPS[6] = "Absorbs 2,343 shadow damage."; fire("UNIT_AURA", "player"); tick(0.3, 0.1)')
@@ -101,6 +109,8 @@ check(ev('not WatchXShield:IsShown()'), "page closed, no shield: gone")
 # time left: on its icon, from the buff; pulses in its last 5 s; kept (or its usual length) in a fight
 ex('NS.db.shieldAlways = nil; AURAS = { S("Ice Barrier", 13033, 20) }; AURAS[1].expirationTime = T + 42; TIPS[20] = "Absorbs 445 damage."; fire("UNIT_AURA", "player"); tick(0.3, 0.1)')
 check(ev('WatchXShield.time:IsShown() and WatchXShield.time:GetText()') == "42", "time left from the buff: " + str(ev('WatchXShield.time:GetText()')))
+check(ev('WatchXShield.iconBox:IsShown() and WatchXShield.iconBox:GetHeight()') == 18, "the icon: a framed square as tall as the bar")
+check(ev('WatchXShield.swipe:IsShown() and WatchXShield.swipe.__cd and WatchXShield.swipe.__cd[2]') == 60, "a dark sweep over it: Ice Barrier's 60 s")
 check(not ev('WatchXShield.pulses[1]:IsPlaying()'), "no pulse with time to spare")
 ex('tick(38, 0.25)')
 check(ev('WatchXShield.time:GetText()') in ("3.7", "3.6", "3.8") and ev('WatchXShield.pulses[1]:IsPlaying()'), "last seconds: tenths, and it pulses: " + str(ev('WatchXShield.time:GetText()')))
