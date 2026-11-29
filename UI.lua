@@ -13372,10 +13372,17 @@ do (function()
     end
     ns.ProcScan = Scan
     -- the game lighting a spell up itself (a proc glow): that one too, until the game puts it out
+    local glows = {}   -- the last few the game lit up (for /wx procs why)
     local function Glow(id, on)
         id = Plain(id)
         if type(id) ~= "number" then return end
         if not on then Drop("g" .. id) return end
+        do
+            local get = C_Spell and C_Spell.GetSpellName
+            local ok, gn = pcall(get or GetSpellInfo, id)
+            table.insert(glows, date("%H:%M:%S") .. " " .. tostring(ok and Plain(gn) or "?") .. " (" .. id .. ")")
+            while #glows > 6 do table.remove(glows, 1) end
+        end
         if not On() or db().procGame ~= true then return end   -- (off unless ticked: it lights up shields too)
         local get = C_Spell and C_Spell.GetSpellName
         local ok, n = pcall(get or GetSpellInfo, id)
@@ -13385,6 +13392,7 @@ do (function()
         -- already up from the list (or the spell a proc there is for: Ice Lance with Fingers of Frost up)
         for _, e in ipairs(active) do if e.name == n or e.press == n then return end end
         if LongBuff(n, id, 29) then return end   -- (Battle Shout, Mana Shield and the like: not a proc)
+        ns.Log("proc", n, "(the game lit it up, " .. id .. ")")
         Show("g" .. id, n, Icon(id))
         C_Timer.After(20, function() Drop("g" .. id) end)   -- (in case the game never says it's out)
     end
@@ -13515,6 +13523,34 @@ do (function()
             C_Timer.After(1.2, function() Show("demo3", w.name, Icon(w.icon or w.name), w.press, nil, true, 2) end)
         end
         C_Timer.After(5, function() Drop("demo1"); Drop("demo2"); Drop("demo3") end)
+    end
+    -- /wx procs why: what WatchX sees – what's on the screen and why, your buffs now (name, ID, how long), what each
+    -- watched one says, and what the game lit up lately. Typed in a fight with a proc up, it shows that proc's ID.
+    function ns.ProcsWhy()
+        local P = function(t) ns.Print("|cffffd100procs|r " .. t) end
+        P("on: " .. tostring(On()) .. " · class: " .. tostring(Class()) .. " · game's own: " .. tostring(db().procGame == true)
+            .. " · fight: " .. tostring(InCombatLockdown and InCombatLockdown() or false))
+        local up = {}
+        for _, e in ipairs(active) do up[#up + 1] = e.name .. " [" .. e.key .. "]" end
+        P("on the screen: " .. (#up > 0 and table.concat(up, ", ") or "nothing"))
+        local buffs, A = {}, C_UnitAuras
+        if A and A.GetAuraDataByIndex then
+            for i = 1, 40 do
+                local ok, a = pcall(A.GetAuraDataByIndex, "player", i, "HELPFUL")
+                if not ok or type(a) ~= "table" then break end
+                local d = tonumber(Plain(a.duration))
+                buffs[#buffs + 1] = tostring(Plain(a.name) or "(hidden)") .. " " .. tostring(Plain(a.spellId) or "?")
+                    .. (d and d > 0 and (" " .. math.floor(d) .. "s") or "")
+            end
+        end
+        P("your buffs: " .. (#buffs > 0 and table.concat(buffs, ", ") or "none readable"))
+        local said = {}
+        for _, w in ipairs(Watch()) do
+            local ok, v = pcall(w.check)
+            said[#said + 1] = w.name .. "=" .. (ok and tostring(v) or "error")
+        end
+        P("watched: " .. (#said > 0 and table.concat(said, ", ") or "nothing for your class"))
+        P("the game lit up: " .. (#glows > 0 and table.concat(glows, ", ") or "nothing yet"))
     end
     -- its page (General > Class procs): on/off and the look, how they line up and where, your own buffs, and each one
     -- ticked on or off with the spot it goes to

@@ -25,6 +25,13 @@ check(b and b.food == 5 and b.bag == 2, "food + bag 2/3: +7%")
 top, bottom = str(ev('NS.levelFrame and NS.levelFrame.bonus:GetText()')), str(ev('NS.levelFrame and NS.levelFrame.bonus2:GetText()'))
 check("+7%" in top and "R " in bottom, "in the box beside the icons: " + top + " / " + bottom)
 check(ev('NS.levelFrame.bonusBox:IsShown()'), "the box shows")
+# Arcane Intellect cast while you eat (no Well Fed seen): not learned as the XP food's buff; one learned so by an
+# older WatchX is thrown away – the icon doesn't show its 48 minutes
+ex('NS.db.xpBuffs = { [1461] = "Arcane Intellect" }; AURAS = { A("Arcane Intellect", 1461, 2880, 0, 3600) }; look(3)')
+check(not ev('NS.db.xpBuffs[1461]') and ev('NS.levelBonus.food') == 0, "Arcane Intellect learned by mistake: forgotten, not Well Fed")
+ex('NS.db.xpBuffs = {}; AURAS = {}; look(2); NS.foodUsedAt = GetTime(); AURAS = { A("Food", 433, 20, 0, 20) }; look(2)')
+ex('AURAS = { A("Food", 433, 10, 0, 20), A("Arcane Intellect", 1461, 1800, 0, 1800) }; look(3)')
+check(not ev('NS.db.xpBuffs[1461]'), "Arcane Intellect cast while eating: not learned")
 errs = errors(ev)
 check(len(errs) == 0, "no Lua errors " + (str(errs[0])[:300] if errs else ""))
 print("xp food:", "ALL PASSED" if not fails else "%d FAILED" % len(fails))

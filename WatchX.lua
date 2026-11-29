@@ -1666,6 +1666,28 @@ local CAMP_FEATURES = {
     { 279951, "Plague Doctor's Laboratory" },
 }
 local WELL_FED, BOOSTED_REST, WELL_RESTED = 1243969, 1229451, 429959
+-- not an XP food's buff, whatever came while you ate: a class buff (Arcane Intellect cast while eating was learned
+-- as one), a spell of your own, or a buff of over 20 minutes (Well Fed lasts about 15)
+ns.CLASS_BUFFS = {
+    ["Arcane Intellect"] = true, ["Arcane Brilliance"] = true, ["Power Word: Fortitude"] = true,
+    ["Prayer of Fortitude"] = true, ["Mark of the Wild"] = true, ["Gift of the Wild"] = true, ["Thorns"] = true,
+    ["Divine Spirit"] = true, ["Prayer of Spirit"] = true, ["Shadow Protection"] = true, ["Prayer of Shadow Protection"] = true,
+    ["Battle Shout"] = true, ["Commanding Shout"] = true, ["Ice Armor"] = true, ["Frost Armor"] = true,
+    ["Mage Armor"] = true, ["Molten Armor"] = true, ["Demon Skin"] = true, ["Demon Armor"] = true, ["Inner Fire"] = true,
+    ["Amplify Magic"] = true, ["Dampen Magic"] = true, ["Detect Invisibility"] = true, ["Unending Breath"] = true,
+    ["Water Breathing"] = true, ["Lightning Shield"] = true, ["Mana Shield"] = true, ["Ice Barrier"] = true,
+    ["Trueshot Aura"] = true, ["Righteous Fury"] = true,
+}
+function ns.NotFoodBuff(sid, name)
+    if type(name) == "string" and (ns.CLASS_BUFFS[name] or name:find("^Blessing of") or name:find("^Greater Blessing of")) then
+        return true
+    end
+    if sid and IsPlayerSpell then
+        local ok, mine = pcall(IsPlayerSpell, sid)
+        if ok and mine == true then return true end
+    end
+    return false
+end
 local AURA_NAMES = { [WELL_FED] = "Well Fed", [BOOSTED_REST] = "Boosted Rest", [WELL_RESTED] = "Well-Rested" }
 local auraCache = { at = 0 }
 
@@ -1800,11 +1822,17 @@ local function ReadAuras()
                 found.eating = true     -- sitting and eating: the new Well Fed comes after 10 seconds
             end
             local learned = filter == "HELPFUL" and sid and type(db.xpBuffs) == "table" and db.xpBuffs[sid]
+            if learned and ns.NotFoodBuff(sid, type(name) == "string" and name or learned) then
+                db.xpBuffs[sid] = nil   -- (learned by mistake – Arcane Intellect cast while you ate)
+                learned = nil
+            end
             local id = (AURA_NAMES[sid] and sid) or (type(name) == "string" and byName[name]) or (learned and WELL_FED)
-            -- buffs of 10–60 minutes (a food's Well Fed is one): what came new while you ate is learned (CheckBoosts)
+            -- buffs of 5–21 minutes (a food's Well Fed is one; not a class buff): what came new while you ate is learned (CheckBoosts)
             if filter == "HELPFUL" and sid and type(expires) == "number" and expires > 0 then
                 local dur = expires - GetTime()
-                if dur >= 300 and dur <= 3600 then found.long = found.long or {}; found.long[sid] = type(name) == "string" and name or tostring(sid) end
+                if dur >= 300 and dur <= 1260 and not ns.NotFoodBuff(sid, name) then
+                    found.long = found.long or {}; found.long[sid] = type(name) == "string" and name or tostring(sid)
+                end
             end
             if filter == "HELPFUL" and AuraIsXP and id ~= WELL_RESTED and sid ~= WELL_FED and not learned then
                 local xp = AuraIsXP(i, sid, name)
@@ -4916,7 +4944,7 @@ local function OnSlash(input)
     elseif cmd == "hp" or cmd == "health" then
         if ns.LowHPDemo then ns.Safe("low health", ns.LowHPDemo) else Print("Low health isn't loaded – /reload.") end
     elseif (cmd == "procs" or cmd == "proc") and ns.ProcsDemo then
-        ns.Safe("procs", ns.ProcsDemo)
+        if rest == "why" and ns.ProcsWhy then ns.Safe("procs", ns.ProcsWhy) else ns.Safe("procs", ns.ProcsDemo) end
     elseif cmd == "shield" and ns.ShieldDemo then
         if rest == "why" then ns.ShieldWhy() else ns.ShieldDemo() end
     elseif cmd == "range" and ns.RangeWhy then
