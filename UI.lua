@@ -873,6 +873,7 @@ do
     local tabs = {}
     local NAV = {
         { group = "GENERAL" }, { "main", "WatchX" }, { "alerts", "Alerts & scan" }, { "swing", "Swing & wand timer" },
+        { "procs", "Class procs" },
         { group = "PVP" }, { "enemies", "Enemies list" }, { "plates", "Nameplates" }, { "kos", "KOS & bounties" },
         { "avoid", "Avoid list" }, { "range", "Range" }, { "shield", "Shield" },
         { group = "LEVELING" }, { "level", "XP boosts" }, { "buffs", "Buff warnings" }, { "rebuff", "Rebuff icons" },
@@ -1222,8 +1223,6 @@ local function BuildSettings()
         function() return db().attackAlert end, function(v) db().attackAlert = v end)
     module("Low health", "a quiet pulsing icon: amber under 20%, red under 10%  ·  /wx hp to test",
         function() return db().lowHp ~= false end, function(v) db().lowHp = v; if ns.UpdateLowHP then ns.UpdateLowHP() end end)
-    module("Class procs", "big text and icon: Overpower, Revenge, Execute, Riposte, Clearcasting, Shadow Trance …  ·  /wx procs to test",
-        function() return db().procs ~= false end, function(v) db().procs = v end)
     module("Shield (absorbs)", "how much your shields still soak up – PW: Shield, Ice Barrier, Mana Shield, wards, potions",
         function() return db().shieldBar ~= false end, function(v) db().shieldBar = v; if ns.UpdateShield then ns.UpdateShield() end end,
         function() ns.OpenShieldSettings() end)
@@ -1232,6 +1231,8 @@ local function BuildSettings()
         function() ns.OpenRangeSettings() end)
 
     section("MORE")
+    module("Class procs", "big text and icon: Overpower, Revenge, Execute, Clearcasting, Shadow Trance …  ·  /wx procs",
+        function() return db().procs ~= false end, function(v) db().procs = v end, function() ns.OpenProcSettings() end)
     module("Rare scan", "like unitscan: rare mobs and the names you add",
         function() return db().scanOn ~= false end, function(v) ns.SetScan(v) end, openAlerts)
     module("XP boosts", "rested, XP food, sleeping bag – below max level",
@@ -1585,6 +1586,7 @@ local function BuildSettings()
     if ns.BuildSwingSettings then ns.BuildSwingSettings() end
     if ns.BuildRangeSettings then ns.BuildRangeSettings() end
     if ns.BuildShieldSettings then ns.BuildShieldSettings() end
+    if ns.BuildProcSettings then ns.BuildProcSettings() end
 end
 
 -- ---------------------------------------------------------------- rare catalogue
@@ -12913,10 +12915,46 @@ do (function()
         fr.icon:SetSize(40, 40)
         fr.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
         fr.icon:SetPoint("RIGHT", fr.text, "LEFT", -10, 0)
-        fr.edge = CreateFrame("Frame", nil, fr)
-        fr.edge:SetPoint("TOPLEFT", fr.icon, "TOPLEFT", -3, 3); fr.edge:SetPoint("BOTTOMRIGHT", fr.icon, "BOTTOMRIGHT", 3, -3)
-        if Backdrop(fr.edge, { edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border", edgeSize = 12 }) then
-            fr.edge:SetBackdropBorderColor(EDGE[1], EDGE[2], EDGE[3], 1)
+        -- like a lit action button: a crisp gold frame round the icon and a gold glow that pulses
+        fr.glow = fr:CreateTexture(nil, "BACKGROUND", nil, 1)
+        fr.glow:SetTexture("Interface\\Buttons\\UI-ActionButton-Border")
+        fr.glow:SetBlendMode("ADD")
+        fr.glow:SetVertexColor(1, 0.85, 0.2, 1)
+        fr.glow:SetPoint("CENTER", fr.icon, "CENTER", 0, 0)
+        fr.glow:SetSize(92, 92)
+        fr.glow2 = fr:CreateTexture(nil, "BACKGROUND", nil, 2)
+        fr.glow2:SetTexture("Interface\\Buttons\\UI-ActionButton-Border")
+        fr.glow2:SetBlendMode("ADD")
+        fr.glow2:SetVertexColor(1, 0.95, 0.5, 0.8)
+        fr.glow2:SetPoint("CENTER", fr.icon, "CENTER", 0, 0)
+        fr.glow2:SetSize(76, 76)
+        fr.rim = {}
+        for i, p in ipairs({ { "TOPLEFT", "TOPRIGHT", 0, 1 }, { "BOTTOMLEFT", "BOTTOMRIGHT", 0, -1 },
+                { "TOPLEFT", "BOTTOMLEFT", -1, 0 }, { "TOPRIGHT", "BOTTOMRIGHT", 1, 0 } }) do
+            local t = fr:CreateTexture(nil, "OVERLAY")
+            t:SetColorTexture(1, 0.86, 0.25, 1)
+            local o = 2
+            if i <= 2 then   -- top / bottom
+                t:SetHeight(2)
+                t:SetPoint(p[1], fr.icon, p[1], -o, p[4] * o)
+                t:SetPoint(p[2], fr.icon, p[2], o, p[4] * o)
+            else             -- left / right
+                t:SetWidth(2)
+                t:SetPoint(p[1], fr.icon, p[1], p[3] * o, o)
+                t:SetPoint(p[2], fr.icon, p[2], p[3] * o, -o)
+            end
+            fr.rim[i] = t
+        end
+        -- the glow pulses (the game's animation on each glow texture)
+        fr.glowPulse = {}
+        for _, g in ipairs({ fr.glow, fr.glow2 }) do
+            local ag = g:CreateAnimationGroup()
+            ag:SetLooping("BOUNCE")
+            local a = ag:CreateAnimation("Alpha")
+            a:SetFromAlpha(1); a:SetToAlpha(0.35)
+            a:SetDuration(0.35)
+            a:SetSmoothing("IN_OUT")
+            fr.glowPulse[#fr.glowPulse + 1] = ag
         end
         fr.bg = fr:CreateTexture(nil, "BACKGROUND")   -- only while unlocked: something to grab
         fr.bg:SetAllPoints()
@@ -12933,6 +12971,7 @@ do (function()
         a:SetStartDelay(1.4); a:SetDuration(0.5)
         ag:SetScript("OnFinished", function() if not moving then fr:Hide() end end)
         fr.fade = ag
+        fr:SetScript("OnHide", function() for _, g in ipairs(fr.glowPulse or {}) do g:Stop() end end)
         fr:RegisterForDrag("LeftButton")
         ns.MoveHover(fr)
         fr:SetScript("OnDragStart", function(self) if moving then self.dragging = true; self:StartMoving() end end)
@@ -12961,6 +13000,10 @@ do (function()
         fr.fade:Stop()
         fr:SetAlpha(1)
         fr:Show()
+        local lit = db().procGlow ~= false
+        fr.glow:SetShown(lit); fr.glow2:SetShown(lit)
+        for _, t in ipairs(fr.rim) do t:SetShown(lit) end
+        for _, ag in ipairs(fr.glowPulse) do if lit and not ag:IsPlaying() then ag:Play() elseif not lit then ag:Stop() end end
         if not moving then fr.fade:Play() end
         if not quiet then
             local snd = ns.SoundChoice("proc")
@@ -12990,9 +13033,10 @@ do (function()
         local dead = Plain(UnitIsDeadOrGhost("player"))
         local foe = Plain(UnitExists("target")) == true and Plain(UnitCanAttack("player", "target")) == true
             and not (UnitIsDead and Plain(UnitIsDead("target")) == true)
+        local off = type(db().procOff) == "table" and db().procOff or {}
         for _, w in ipairs(Watch()) do
             if not w.reactive or w.known == nil then w.known = not w.reactive or Known(w.name) end
-            if w.known then
+            if w.known and not off[w.name] then
                 local v = w.check()
                 if w.reactive and not foe then v = nil end   -- (nothing to use it on: left as it was)
                 if v ~= nil then
@@ -13006,11 +13050,12 @@ do (function()
     ns.ProcScan = Scan
     -- the game lighting a spell up itself (a proc glow): that one too
     local function Glow(id)
-        if not On() or type(Plain(id)) ~= "number" then return end
+        if not On() or db().procGame == false or type(Plain(id)) ~= "number" then return end
         local get = C_Spell and C_Spell.GetSpellName
         local ok, n = pcall(get or GetSpellInfo, id)
         n = ok and Plain(n)
-        if type(n) == "string" and n ~= "" then Alert(n, Icon(id)) end
+        local off = type(db().procOff) == "table" and db().procOff or {}
+        if type(n) == "string" and n ~= "" and not off[n] then Alert(n, Icon(id)) end
     end
     local queued
     local function Soon()
@@ -13073,6 +13118,95 @@ do (function()
         for i, x in ipairs(names) do
             C_Timer.After((i - 1) * 2.2, function() Alert(x.name, x.icon and Icon(x.icon), i > 1) end)
         end
+    end
+    -- its page (General > Class procs): on/off, the glow, the game's own, and each of your class's procs
+    function ns.OpenProcSettings() ns.OpenWindow("procs") end
+    function ns.BuildProcSettings()
+        local page = CreateFrame("Frame", "WatchXProcOptions", UIParent)
+        page:Hide()
+        local L = 20
+        local title = page:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+        title:SetPoint("TOPLEFT", page, "TOPLEFT", 16, -16)
+        title:SetText("Class procs")
+        local sub = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+        sub:SetPoint("LEFT", title, "RIGHT", 10, -1)
+        sub:SetText("big text and the spell's icon when a proc is up")
+        local y, refresh = -50, {}
+        local function heading(text)
+            y = y - 8
+            local h = page:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+            h:SetPoint("TOPLEFT", page, "TOPLEFT", L, y)
+            h:SetText(text)
+            h:SetTextColor(EDGE[1], EDGE[2], EDGE[3])
+            y = y - 22
+            return h
+        end
+        local function check(label, hint, get, set, icon)
+            local cb = ns.CheckBox(page)
+            cb:SetSize(26, 26)
+            cb:SetPoint("TOPLEFT", page, "TOPLEFT", L - 4, y + 2)
+            local name = page:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+            local at = cb
+            if icon then
+                local t = page:CreateTexture(nil, "ARTWORK")
+                t:SetSize(20, 20)
+                t:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+                t:SetTexture(icon)
+                t:SetPoint("LEFT", cb, "RIGHT", 2, 0)
+                at = t
+            end
+            name:SetPoint("LEFT", at, "RIGHT", 4, icon and 0 or 1)
+            name:SetText(label .. (hint and ("  |cff808080" .. hint .. "|r") or ""))
+            cb:SetScript("OnClick", function(self) set(self:GetChecked() and true or false) end)
+            refresh[#refresh + 1] = function() cb:SetChecked(get()) end
+            y = y - 28
+            return cb
+        end
+        local function key(k) return function() return db()[k] ~= false end, function(v) db()[k] = v end end
+        heading("SHOW")
+        check("Class procs", "big text and the icon mid-screen", key("procs"))
+        check("Glow round the icon", "a gold frame and a pulsing glow, like a lit button", key("procGlow"))
+        check("What the game lights up itself", "any proc glow the game shows, whatever your class", key("procGame"))
+        local _, cls = UnitClass("player")
+        heading("YOUR " .. tostring(cls or ""):upper() .. " PROCS")
+        local seen = {}
+        for _, w in ipairs(Watch()) do
+            if not seen[w.name] then
+                seen[w.name] = true
+                local n = w.name
+                check(n, w.reactive and "usable only now" or "a buff", function()
+                    return not (type(db().procOff) == "table" and db().procOff[n])
+                end, function(v)
+                    db().procOff = type(db().procOff) == "table" and db().procOff or {}
+                    db().procOff[n] = (not v) or nil
+                end, Icon(w.icon or n))
+            end
+        end
+        if not next(seen) then
+            local none = page:CreateFontString(nil, "OVERLAY", "GameFontDisable")
+            none:SetPoint("TOPLEFT", page, "TOPLEFT", L, y)
+            none:SetText("None for your class yet – the ones the game lights up itself still show.")
+            y = y - 24
+        end
+        y = y - 8
+        local test = Button(page, "Test", 80, 22, function() ns.ProcsDemo() end)
+        test:SetPoint("TOPLEFT", page, "TOPLEFT", L, y)
+        local back = Button(page, "Put it back", 100, 22, function()
+            db().procPoint = nil
+            if fr then LoadPoint(fr, "procPoint", { "CENTER", "CENTER", 0, 130 }) end
+        end)
+        back:SetPoint("LEFT", test, "RIGHT", 8, 0)
+        y = y - 40
+        local help = page:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        help:SetPoint("TOPLEFT", page, "TOPLEFT", L, y)
+        help:SetWidth(600)
+        help:SetJustifyH("LEFT")
+        help:SetSpacing(3)
+        help:SetText("|cffaaaaaaA sound for it: Class procs in the sounds (Enemies list page). Move it and size it: Unlock bars "
+            .. "(top). Missing one of your class's procs? Tell Rikerud its name.|r\n|cff808080/wx procs – a test|r")
+        page:SetScript("OnShow", function() for _, fn in ipairs(refresh) do fn() end end)
+        page.contentH = -y + 60
+        ns.AddTab("procs", page, true)
     end
 end)() end
 
