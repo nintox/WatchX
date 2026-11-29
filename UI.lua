@@ -11856,6 +11856,10 @@ do (function()
     local known = {}   -- spellID -> true (a shield) / false (looked at, isn't)
     local tops = {}    -- auraInstanceID -> the most it held (what the bar drains from)
     local last         -- what it showed last (for a fight, when the names are hidden)
+    local endsBy = {}  -- shield name -> when it runs out (GetTime), kept for a fight when the game hides it
+    -- how long each lasts when new (a shield cast in a fight, when the game hides its time)
+    local DUR = { ["Power Word: Shield"] = 30, ["Ice Barrier"] = 60, ["Mana Shield"] = 60, ["Fire Ward"] = 30,
+        ["Frost Ward"] = 30, ["Sacrifice"] = 30, ["Shadow Ward"] = 30 }
     local function Plain(v) if issecretvalue and v ~= nil and issecretvalue(v) then return nil end return v end
     local function Secret(v) return issecretvalue and v ~= nil and issecretvalue(v) end
     local function On() return db() and db().shieldBar ~= false end
@@ -11987,7 +11991,9 @@ do (function()
                         local inst = Plain(a.auraInstanceID) or id
                         seen[inst] = true
                         tops[inst] = math.max(tops[inst] or 0, amount)
-                        list[#list + 1] = { name = name or "Shield", amount = amount, top = tops[inst], school = school, guess = guess and amount == guess,
+                        local exp = Plain(a.expirationTime)
+                        exp = type(exp) == "number" and exp > 0 and exp or nil
+                        list[#list + 1] = { name = name or "Shield", amount = amount, top = tops[inst], school = school, guess = guess and amount == guess, ends = exp,
                             color = school and SCHOOL[school] or COLORS[name] or { 1, 0.82, 0 } }
                         if not school then all, allTop = all + amount, allTop + tops[inst] end
                     end
@@ -12012,7 +12018,7 @@ do (function()
     local function ShieldsUp()
         local f = C_UnitAuras and C_UnitAuras.GetPlayerAuraBySpellID
         if type(f) ~= "function" then return nil end
-        local ids, names, seen = {}, {}, {}
+        local ids, names, seen, ends = {}, {}, {}, {}
         for _, id in ipairs(SHIELD_IDS) do ids[id] = true end
         for id in pairs(type(db().shieldIDs) == "table" and db().shieldIDs or {}) do ids[id] = true end
         for id in pairs(ids) do
@@ -12020,10 +12026,12 @@ do (function()
             if ok and a ~= nil then
                 local n = SpellName(id) or "Shield"
                 if not seen[n] then seen[n] = true; names[#names + 1] = n end
+                local e = type(a) == "table" and Plain(a.expirationTime)
+                if type(e) == "number" and e > 0 then ends[n] = e end   -- (if the game still says when it ends)
             end
         end
         table.sort(names)
-        return names
+        return names, ends
     end
     -- the game's own total (may be hidden in a fight: then it's only drawn, not read)
     local function GameTotal()
@@ -12068,6 +12076,24 @@ do (function()
         fr.name:SetWordWrap(false)
         fr.extra = fr:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
         fr.extra:SetPoint("TOP", fr, "BOTTOM", 0, -6)
+        -- time left: on the icon (or beside the bar without one); the bar and icon pulse in its last seconds
+        fr.timeHolder = CreateFrame("Frame", nil, fr)
+        fr.timeHolder:SetAllPoints(fr)
+        fr.timeHolder:SetFrameLevel(fr.bar:GetFrameLevel() + 5)
+        fr.time = fr.timeHolder:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+        local tf, ts = fr.time:GetFont()
+        if tf then fr.time:SetFont(tf, ts or 13, "OUTLINE") end
+        fr.time:Hide()
+        local function Pulser(region)
+            local ag = region:CreateAnimationGroup()
+            ag:SetLooping("BOUNCE")
+            local a = ag:CreateAnimation("Alpha")
+            a:SetFromAlpha(1); a:SetToAlpha(0.3)
+            a:SetDuration(0.4)
+            a:SetSmoothing("IN_OUT")
+            return ag
+        end
+        fr.pulses = { Pulser(fr.bar), Pulser(fr.icon) }
         fr:RegisterForDrag("LeftButton")
         ns.MoveHover(fr)
         fr:SetScript("OnDragStart", function(self) if moving then self.dragging = true; self:StartMoving() end end)
@@ -12183,6 +12209,32 @@ do (function()
     -- (a change on the settings page: the same again, in the new look)
     local function Repaint() local l = fr and fr.lastPaint; if l then Paint(l[1], l[2], l[3], l[4], l[5], l[6], l[7]) end end
     ns.ShieldRepaint = Repaint
+    -- time left (ends: GetTime() it runs out; nil: not known / none) – and the pulse in its last 5 seconds
+    local function Pulse(on)
+        for _, ag in ipairs(fr and fr.pulses or {}) do
+            if on and not ag:IsPlaying() then ag:Play() elseif not on and ag:IsPlaying() then ag:Stop() end
+        end
+    end
+    local function SetTimer(ends)
+        if not fr then return end
+        local d = db()
+        local left = ends and (ends - GetTime())
+        if not left or left <= 0 then fr.time:Hide(); Pulse(false) return end
+        local t
+        if left >= 3600 then t = math.floor(left / 3600 + 0.5) .. "h"
+        elseif left >= 60 then t = math.floor(left / 60 + 0.5) .. "m"
+        elseif left < 5 then t = ("%.1f"):format(left)
+        else t = tostring(math.ceil(left)) end
+        fr.time:ClearAllPoints()
+        if fr.icon:IsShown() then fr.time:SetPoint("CENTER", fr.icon, "CENTER", 0, 0)
+        elseif d.shieldVertical == true then fr.time:SetPoint("BOTTOM", fr, "TOP", 0, 5)
+        else fr.time:SetPoint("LEFT", fr, "RIGHT", 7, 0) end
+        fr.time:SetText(t)
+        if left <= 5 then fr.time:SetTextColor(1, 0.3, 0.2) else fr.time:SetTextColor(1, 0.95, 0.8) end
+        fr.time:SetShown(d.shieldTimer ~= false)
+        Pulse(left <= 5 and d.shieldPulse ~= false)
+    end
+    ns.ShieldSetTimer = SetTimer
     local function Icon(name)
         if not name then return nil end
         local f = (C_Spell and C_Spell.GetSpellTexture) or GetSpellTexture
@@ -12191,6 +12243,7 @@ do (function()
     end
     local function Stop()
         if ticker then ticker:Cancel(); ticker = nil end
+        SetTimer(nil)
         if fr and not moving then fr:Hide() end
     end
     local demo
@@ -12213,6 +12266,15 @@ do (function()
                 end
             end
             local extra = #extras > 0 and table.concat(extras, "  ") or nil
+            -- when they run out: remembered for a fight; the bar shows the soonest of the ones on it
+            local names, soon = {}, nil
+            for _, s in ipairs(list) do
+                names[s.name] = true
+                endsBy[s.name] = s.ends or endsBy[s.name]
+                local onBar = (#mains > 0 and not s.school) or (#mains == 0 and s == list[1])
+                if onBar and endsBy[s.name] then soon = math.min(soon or math.huge, endsBy[s.name]) end
+            end
+            if readable then for n in pairs(endsBy) do if not names[n] then endsBy[n] = nil end end end
             if #mains > 0 then
                 last = { names = table.concat(mains, " + "), top = allTop, color = color, icon = Icon(iconName) }
                 Paint(last.names, all, allTop, color, last.icon, extra, guess)
@@ -12222,11 +12284,25 @@ do (function()
                 Paint(s.name .. " (" .. s.school .. ")", s.amount, s.top, s.color, Icon(s.name),
                     #extras > 1 and table.concat(extras, "  ", 2) or nil, s.guess)
             end
+            SetTimer(soon)
         elseif not readable and (function() local up = ShieldsUp(); return up == nil or #up > 0 end)()
                 and total ~= nil and (Secret(total) or (tonumber(total) or 0) > 0) then
             -- the buffs can't be read (a fight), but a shield is up: the game's total, its name(s)
-            local up = ShieldsUp()
+            local up, upEnds = ShieldsUp()
             local l = last or { names = "Shield", top = tonumber(Plain(total)) or 1, color = { 1, 0.82, 0 } }
+            -- when they run out: what the game still says, else what was seen before the fight, else cast now
+            local soon
+            if up and #up > 0 then
+                local now, here = GetTime(), {}
+                for _, n in ipairs(up) do
+                    here[n] = true
+                    local e = upEnds and upEnds[n]
+                    if not e and not (endsBy[n] and endsBy[n] > now) and DUR[n] then e = now + DUR[n] end
+                    endsBy[n] = e or endsBy[n]
+                    if endsBy[n] then soon = math.min(soon or math.huge, endsBy[n]) end
+                end
+                for n in pairs(endsBy) do if not here[n] then endsBy[n] = nil end end
+            end
             if up and #up > 0 then
                 l.names = table.concat(up, " + ")
                 l.color = COLORS[up[1]] or l.color
@@ -12235,8 +12311,11 @@ do (function()
             if not Secret(total) then l.top = math.max(l.top or 1, total) end
             last = l
             Paint(l.names, total, l.top, l.color, l.icon, nil)
+            SetTimer(soon)
         else
             last = nil
+            for n in pairs(endsBy) do endsBy[n] = nil end
+            SetTimer(nil)
             if ticker then ticker:Cancel(); ticker = nil end
             if db().shieldAlways == true then   -- no shield, but always shown: an empty bar
                 Paint("No shield", 0, 1, { 1, 0.82, 0 }, nil, nil)
@@ -12254,6 +12333,7 @@ do (function()
     local function Example()
         Paint("Power Word: Shield", 620, 942, COLORS["Power Word: Shield"], Icon("Power Word: Shield"),
             Hex(SCHOOL.Fire) .. "+475 Fire|r")
+        SetTimer(GetTime() + 24)
     end
     function ns.ShieldPreview(on)
         preview = on and true or nil
@@ -12335,6 +12415,8 @@ do (function()
         check("Names on the bar", "Power Word: Shield + Ice Barrier", "shieldNames", true)
         check("The amount", "how much is left", "shieldAmount", true)
         check("Icon", "the shield's icon beside the bar", "shieldIcon", true)
+        check("Time left", "how long the shield lasts, on its icon", "shieldTimer", true)
+        check("Pulse when it runs out", "the bar pulses in its last 5 seconds", "shieldPulse", true)
         check("Wards under it", "the ones for one kind of damage only: \"+523 Fire\"", "shieldWards", true)
         heading("LOOK")
         do
@@ -12442,15 +12524,18 @@ do (function()
         if not fr then Build() end
         demo = true
         local amount, top = 942, 942
+        local ends = GetTime() + 8.5
         local function Step()
             if amount <= 0 or not demo then
                 demo = nil
+                SetTimer(nil)
                 if fr then fr:Hide() end
                 Update()
                 return
             end
             Paint("Power Word: Shield + Ice Barrier", amount, top, COLORS["Power Word: Shield"], Icon("Power Word: Shield"),
                 Hex(SCHOOL.Fire) .. "+475 Fire|r")
+            SetTimer(ends)
             amount = amount - 118
             C_Timer.After(1, function() ns.Safe("shield", Step) end)
         end
