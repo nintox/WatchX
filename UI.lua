@@ -11827,17 +11827,57 @@ do (function()
         end
         return nil
     end
-    local function TipText(a)
-        local T = C_TooltipInfo
-        if not (T and T.GetUnitBuffByAuraInstanceID and a.auraInstanceID) then return nil end
-        local ok, data = pcall(T.GetUnitBuffByAuraInstanceID, "player", a.auraInstanceID)
-        if not (ok and type(data) == "table" and type(data.lines) == "table") then return nil end
+    -- the buff's tooltip text, whichever way this client gives it (the last way that worked is tried first)
+    local function Lines(data)
+        if not (type(data) == "table" and type(data.lines) == "table") then return nil end
         local out = {}
         for _, l in ipairs(data.lines) do
             local t = Plain(l.leftText)
             if type(t) == "string" then out[#out + 1] = t end
         end
-        return table.concat(out, "\n")
+        return #out > 0 and table.concat(out, "\n") or nil
+    end
+    local scan
+    local WAYS = {
+        { "buff by instance", function(a) local T = C_TooltipInfo
+            if T and T.GetUnitBuffByAuraInstanceID and a.auraInstanceID then
+                local ok, d = pcall(T.GetUnitBuffByAuraInstanceID, "player", a.auraInstanceID); return ok and Lines(d) end end },
+        { "aura by index", function(a, i) local T = C_TooltipInfo
+            if T and T.GetUnitAura then local ok, d = pcall(T.GetUnitAura, "player", i, "HELPFUL"); return ok and Lines(d) end end },
+        { "buff by index", function(a, i) local T = C_TooltipInfo
+            if T and T.GetUnitBuff then local ok, d = pcall(T.GetUnitBuff, "player", i, "HELPFUL"); return ok and Lines(d) end end },
+        { "hidden tooltip", function(a, i)
+            if not scan then
+                scan = CreateFrame("GameTooltip", "WatchXShieldTip", UIParent, "GameTooltipTemplate")
+            end
+            if not (scan and scan.SetUnitAura) then return nil end
+            scan:SetOwner(WorldFrame, "ANCHOR_NONE")
+            scan:ClearLines()
+            if not pcall(scan.SetUnitAura, scan, "player", i, "HELPFUL") then return nil end
+            local out = {}
+            for n = 1, math.min(scan:NumLines() or 0, 8) do
+                local fs = _G["WatchXShieldTipTextLeft" .. n]
+                local t = fs and Plain(fs:GetText())
+                if type(t) == "string" and t ~= "" then out[#out + 1] = t end
+            end
+            scan:Hide()
+            return #out > 0 and table.concat(out, "\n") or nil
+        end },
+    }
+    local way   -- the one that last gave a shield's amount
+    local function TipText(a, i, report)
+        if way and not report then
+            local t = WAYS[way][2](a, i)
+            if t and FromText(t) then return t end
+        end
+        local first
+        for k, w in ipairs(WAYS) do
+            local t = w[2](a, i)
+            if report then report(w[1], t) end
+            if t and FromText(t) then way = k; return t end
+            first = first or t
+        end
+        return first
     end
     local function Desc(id)
         local f = (C_Spell and C_Spell.GetSpellDescription) or GetSpellDescription
@@ -11860,7 +11900,7 @@ do (function()
             if type(id) == "number" and known[id] ~= false then
                 local amount, school
                 local p = type(a.points) == "table" and Plain(a.points[1])
-                local text = (known[id] == nil or not (type(p) == "number" and p > 0)) and TipText(a) or nil
+                local text = (known[id] == nil or not (type(p) == "number" and p > 0)) and TipText(a, i) or nil
                 local tn, ts = FromText(text)
                 if known[id] == nil then
                     local desc = Desc(id)
@@ -11871,14 +11911,18 @@ do (function()
                         known[id] = false   -- (read, and no "Absorbs": not a shield; not readable yet: asked again)
                     end
                 end
+                local guess
+                if known[id] and not ((type(p) == "number" and p > 0) or tn) then
+                    guess = FromText(Desc(id))   -- (nothing live: what it holds when new – it won't drain)
+                end
                 if known[id] then
                     school = known[-id] ~= "all" and known[-id] or nil
-                    amount = (type(p) == "number" and p > 0) and p or tn
+                    amount = (type(p) == "number" and p > 0) and p or tn or guess
                     if amount then
                         local inst = Plain(a.auraInstanceID) or id
                         seen[inst] = true
                         tops[inst] = math.max(tops[inst] or 0, amount)
-                        list[#list + 1] = { name = name or "Shield", amount = amount, top = tops[inst], school = school,
+                        list[#list + 1] = { name = name or "Shield", amount = amount, top = tops[inst], school = school, guess = guess and amount == guess,
                             color = school and SCHOOL[school] or COLORS[name] or { 1, 0.82, 0 } }
                         if not school then all, allTop = all + amount, allTop + tops[inst] end
                     end
@@ -12023,13 +12067,15 @@ do (function()
         fr.icon:SetSize(h + 4, h + 4)
         if fr.lastPaint and ns.ShieldRepaint then ns.ShieldRepaint() end
     end
-    local function Paint(names, amount, top, color, icon, extras)
+    local function Paint(names, amount, top, color, icon, extras, guess)
         if not fr then Build() end
         local d = db()
-        fr.lastPaint = { names, amount, top, color, icon, extras }
+        fr.lastPaint = { names, amount, top, color, icon, extras, guess }
         fr.name:SetText(names or "")
         fr.name:SetShown(d.shieldNames ~= false and d.shieldVertical ~= true)   -- (upright: no room for names)
-        pcall(fr.amount.SetText, fr.amount, Short(amount))
+        local shown = Short(amount)
+        if guess and not Secret(shown) then shown = shown .. "?" end   -- (no live amount: what it holds when new)
+        pcall(fr.amount.SetText, fr.amount, shown)
         fr.amount:SetShown(d.shieldAmount ~= false)
         fr.bar:SetMinMaxValues(0, math.max(1, tonumber(top) or 1))
         if not pcall(fr.bar.SetValue, fr.bar, amount or 0) then fr.bar:SetValue(top or 1) end
@@ -12043,7 +12089,7 @@ do (function()
         fr:Show()
     end
     -- (a change on the settings page: the same again, in the new look)
-    local function Repaint() local l = fr and fr.lastPaint; if l then Paint(l[1], l[2], l[3], l[4], l[5], l[6]) end end
+    local function Repaint() local l = fr and fr.lastPaint; if l then Paint(l[1], l[2], l[3], l[4], l[5], l[6], l[7]) end end
     ns.ShieldRepaint = Repaint
     local function Icon(name)
         if not name then return nil end
@@ -12064,24 +12110,25 @@ do (function()
         local total = GameTotal()
         if list and #list > 0 then
             local mains, extras = {}, {}
-            local color, iconName
+            local color, iconName, guess
             for _, s in ipairs(list) do
                 if s.school then
-                    extras[#extras + 1] = Hex(s.color) .. "+" .. Short(s.amount) .. " " .. s.school .. "|r"
+                    extras[#extras + 1] = Hex(s.color) .. "+" .. Short(s.amount) .. (s.guess and "?" or "") .. " " .. s.school .. "|r"
                 else
                     mains[#mains + 1] = s.name
                     color, iconName = color or s.color, iconName or s.name
+                    guess = guess or s.guess
                 end
             end
             local extra = #extras > 0 and table.concat(extras, "  ") or nil
             if #mains > 0 then
                 last = { names = table.concat(mains, " + "), top = allTop, color = color, icon = Icon(iconName) }
-                Paint(last.names, all, allTop, color, last.icon, extra)
+                Paint(last.names, all, allTop, color, last.icon, extra, guess)
             else   -- only one-kind shields (a Fire Ward): that one on the bar
                 local s = list[1]
                 last = nil
                 Paint(s.name .. " (" .. s.school .. ")", s.amount, s.top, s.color, Icon(s.name),
-                    #extras > 1 and table.concat(extras, "  ", 2) or nil)
+                    #extras > 1 and table.concat(extras, "  ", 2) or nil, s.guess)
             end
         elseif not readable and total ~= nil and (Secret(total) or (tonumber(total) or 0) > 0) then
             -- the buffs can't be read (a fight): the game's total, the last names
@@ -12322,10 +12369,14 @@ do (function()
             if not ok or type(a) ~= "table" then break end
             local id = Plain(a.spellId)
             local p = type(a.points) == "table" and a.points[1]
-            local tn = FromText(TipText(a))
-            if known[id] or tn or (type(Plain(p)) == "number" and Plain(p) > 0 and FromText(Desc(id))) then
+            local tn = FromText(TipText(a, i))
+            local dn = FromText(Desc(id))
+            if known[id] or tn or dn then
                 n = n + 1
-                P(("  %s: buff value %s · its text says %s"):format(show(a.name), show(p), show(tn)))
+                P(("  %s: buff value %s · its text says %s · the spell says %s"):format(show(a.name), show(p), show(tn), show(dn)))
+                TipText(a, i, function(wayName, t)
+                    P(("    %s: %s"):format(wayName, t and ('"' .. t:gsub("\n", " / "):sub(1, 90) .. '"') or "nothing"))
+                end)
             end
         end
         if n == 0 then P("  No shield on you that WatchX can read.") end
