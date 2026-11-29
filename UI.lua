@@ -12933,8 +12933,8 @@ do (function()
             local ok, a = pcall(f, id)
             if not ok then return nil end
             if a ~= nil then
-                local n = stacks and type(a) == "table" and tonumber(Plain(a.applications))
-                if not stacks or not n or n >= stacks then return true end
+                local n = type(a) == "table" and tonumber(Plain(a.applications)) or nil
+                if not stacks or not n or n >= stacks then return true, n end
                 return false
             end
         end
@@ -12983,85 +12983,22 @@ do (function()
         local ok, t = pcall(f, what)
         return ok and Plain(t) or nil
     end
+    -- One icon per proc that's up, side by side (two at once – Fingers of Frost and Missile Barrage – both show), each
+    -- staying while it's up, with its stacks on it. A gold frame and a pulsing glow like a lit button; it pops in.
+    local SIZE = 52
+    local slots, active = {}, {}   -- active: { key, name, icon, press, count } in the order they came up
     local function Build()
         fr = CreateFrame("Frame", "WatchXProc", UIParent)
-        fr:SetSize(300, 50)
+        fr:SetSize(SIZE + 12, SIZE + 12)
         fr:SetFrameStrata("HIGH")
         fr:SetClampedToScreen(true)
         fr:SetMovable(true)
         fr:SetScale(ClampScale(db().procScale))
         LoadPoint(fr, "procPoint", { "CENTER", "CENTER", 0, 130 })
-        fr.text = fr:CreateFontString(nil, "OVERLAY", "GameFontNormalHuge")
-        local font = fr.text:GetFont()
-        if font then fr.text:SetFont(font, 30, "THICKOUTLINE") end
-        fr.text:SetPoint("CENTER", fr, "CENTER", 22, 0)
-        fr.text:SetTextColor(1, 0.82, 0.1)
-        -- what to press (Fingers of Frost -> Ice Lance), under it
-        fr.press = fr:CreateFontString(nil, "OVERLAY", "GameFontHighlightLarge")
-        local pf = fr.press:GetFont()
-        if pf then fr.press:SetFont(pf, 16, "OUTLINE") end
-        fr.press:SetPoint("TOP", fr.text, "BOTTOM", 0, -4)
-        fr.press:SetTextColor(0.6, 0.9, 1)
-        fr.icon = fr:CreateTexture(nil, "ARTWORK")
-        fr.icon:SetSize(40, 40)
-        fr.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-        -- like a lit action button: a crisp gold frame round the icon and a gold glow that pulses
-        fr.glow = fr:CreateTexture(nil, "BACKGROUND", nil, 1)
-        fr.glow:SetTexture("Interface\\Buttons\\UI-ActionButton-Border")
-        fr.glow:SetBlendMode("ADD")
-        fr.glow:SetVertexColor(1, 0.85, 0.2, 1)
-        fr.glow:SetPoint("CENTER", fr.icon, "CENTER", 0, 0)
-        fr.glow:SetSize(92, 92)
-        fr.glow2 = fr:CreateTexture(nil, "BACKGROUND", nil, 2)
-        fr.glow2:SetTexture("Interface\\Buttons\\UI-ActionButton-Border")
-        fr.glow2:SetBlendMode("ADD")
-        fr.glow2:SetVertexColor(1, 0.95, 0.5, 0.8)
-        fr.glow2:SetPoint("CENTER", fr.icon, "CENTER", 0, 0)
-        fr.glow2:SetSize(76, 76)
-        fr.rim = {}
-        for i, p in ipairs({ { "TOPLEFT", "TOPRIGHT", 0, 1 }, { "BOTTOMLEFT", "BOTTOMRIGHT", 0, -1 },
-                { "TOPLEFT", "BOTTOMLEFT", -1, 0 }, { "TOPRIGHT", "BOTTOMRIGHT", 1, 0 } }) do
-            local t = fr:CreateTexture(nil, "OVERLAY")
-            t:SetColorTexture(1, 0.86, 0.25, 1)
-            local o = 2
-            if i <= 2 then   -- top / bottom
-                t:SetHeight(2)
-                t:SetPoint(p[1], fr.icon, p[1], -o, p[4] * o)
-                t:SetPoint(p[2], fr.icon, p[2], o, p[4] * o)
-            else             -- left / right
-                t:SetWidth(2)
-                t:SetPoint(p[1], fr.icon, p[1], p[3] * o, o)
-                t:SetPoint(p[2], fr.icon, p[2], p[3] * o, -o)
-            end
-            fr.rim[i] = t
-        end
-        -- the glow pulses (the game's animation on each glow texture)
-        fr.glowPulse = {}
-        for _, g in ipairs({ fr.glow, fr.glow2 }) do
-            local ag = g:CreateAnimationGroup()
-            ag:SetLooping("BOUNCE")
-            local a = ag:CreateAnimation("Alpha")
-            a:SetFromAlpha(1); a:SetToAlpha(0.35)
-            a:SetDuration(0.35)
-            a:SetSmoothing("IN_OUT")
-            fr.glowPulse[#fr.glowPulse + 1] = ag
-        end
         fr.bg = fr:CreateTexture(nil, "BACKGROUND")   -- only while unlocked: something to grab
         fr.bg:SetAllPoints()
         fr.bg:SetColorTexture(0, 0, 0, 0.45)
         fr.bg:Hide()
-        -- pops in a little bigger, holds, fades
-        local ag = fr:CreateAnimationGroup()
-        local s = ag:CreateAnimation("Scale")
-        if s.SetScaleFrom then s:SetScaleFrom(1.25, 1.25); s:SetScaleTo(1, 1) elseif s.SetScale then s:SetScale(0.8, 0.8) end
-        if s.SetOrigin then s:SetOrigin("CENTER", 0, 0) end
-        s:SetDuration(0.15)
-        local a = ag:CreateAnimation("Alpha")
-        a:SetFromAlpha(1); a:SetToAlpha(0)
-        a:SetStartDelay(1.4); a:SetDuration(0.5)
-        ag:SetScript("OnFinished", function() if not moving then fr:Hide() end end)
-        fr.fade = ag
-        fr:SetScript("OnHide", function() for _, g in ipairs(fr.glowPulse or {}) do g:Stop() end end)
         fr:RegisterForDrag("LeftButton")
         ns.MoveHover(fr)
         fr:SetScript("OnDragStart", function(self) if moving then self.dragging = true; self:StartMoving() end end)
@@ -13079,49 +13016,123 @@ do (function()
         fr:EnableMouse(false)
         fr:Hide()
     end
-    -- just the glowing icon (the default), or the icon with the name and what to press beside it
-    local function Layout()
-        local text = db().procText == true
-        fr.text:SetShown(text); fr.press:SetShown(text)
-        fr.icon:ClearAllPoints()
-        if text then
-            fr:SetSize(300, 50)
-            fr.icon:SetSize(40, 40)
-            fr.icon:SetPoint("RIGHT", fr.text, "LEFT", -10, 0)
-            fr.glow:SetSize(92, 92); fr.glow2:SetSize(76, 76)
-        else
-            fr:SetSize(64, 64)
-            fr.icon:SetSize(52, 52)
-            fr.icon:SetPoint("CENTER", fr, "CENTER", 0, 0)
-            fr.glow:SetSize(120, 120); fr.glow2:SetSize(99, 99)
+    local function Slot(i)
+        if slots[i] then return slots[i] end
+        local f = CreateFrame("Frame", nil, fr)
+        f:SetSize(SIZE, SIZE)
+        f.icon = f:CreateTexture(nil, "ARTWORK")
+        f.icon:SetAllPoints()
+        f.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+        f.glow = f:CreateTexture(nil, "BACKGROUND", nil, 1)
+        f.glow:SetTexture("Interface\\Buttons\\UI-ActionButton-Border")
+        f.glow:SetBlendMode("ADD")
+        f.glow:SetVertexColor(1, 0.85, 0.2, 1)
+        f.glow:SetPoint("CENTER")
+        f.glow:SetSize(SIZE * 2.3, SIZE * 2.3)
+        f.glow2 = f:CreateTexture(nil, "BACKGROUND", nil, 2)
+        f.glow2:SetTexture("Interface\\Buttons\\UI-ActionButton-Border")
+        f.glow2:SetBlendMode("ADD")
+        f.glow2:SetVertexColor(1, 0.95, 0.5, 0.8)
+        f.glow2:SetPoint("CENTER")
+        f.glow2:SetSize(SIZE * 1.9, SIZE * 1.9)
+        f.rim = {}
+        for k = 1, 4 do
+            local t = f:CreateTexture(nil, "OVERLAY")
+            t:SetColorTexture(1, 0.86, 0.25, 1)
+            if k == 1 then t:SetHeight(2); t:SetPoint("BOTTOMLEFT", f, "TOPLEFT", -2, 0); t:SetPoint("BOTTOMRIGHT", f, "TOPRIGHT", 2, 0)
+            elseif k == 2 then t:SetHeight(2); t:SetPoint("TOPLEFT", f, "BOTTOMLEFT", -2, 0); t:SetPoint("TOPRIGHT", f, "BOTTOMRIGHT", 2, 0)
+            elseif k == 3 then t:SetWidth(2); t:SetPoint("TOPRIGHT", f, "TOPLEFT", 0, 2); t:SetPoint("BOTTOMRIGHT", f, "BOTTOMLEFT", 0, -2)
+            else t:SetWidth(2); t:SetPoint("TOPLEFT", f, "TOPRIGHT", 0, 2); t:SetPoint("BOTTOMLEFT", f, "BOTTOMRIGHT", 0, -2) end
+            f.rim[k] = t
         end
+        f.pulses = {}
+        for _, g in ipairs({ f.glow, f.glow2 }) do   -- (the game's animation on each glow)
+            local ag = g:CreateAnimationGroup()
+            ag:SetLooping("BOUNCE")
+            local a = ag:CreateAnimation("Alpha")
+            a:SetFromAlpha(1); a:SetToAlpha(0.35)
+            a:SetDuration(0.35)
+            a:SetSmoothing("IN_OUT")
+            f.pulses[#f.pulses + 1] = ag
+        end
+        f.count = f:CreateFontString(nil, "OVERLAY", "NumberFontNormalLarge")
+        local cf = f.count:GetFont()
+        if cf then f.count:SetFont(cf, 20, "THICKOUTLINE") end
+        f.count:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -2, 3)
+        f.name = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+        local nf = f.name:GetFont()
+        if nf then f.name:SetFont(nf, 14, "OUTLINE") end
+        f.name:SetPoint("TOP", f, "BOTTOM", 0, -6)
+        f.name:SetTextColor(1, 0.82, 0.1)
+        f.press = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        f.press:SetPoint("TOP", f.name, "BOTTOM", 0, -2)
+        f.press:SetTextColor(0.6, 0.9, 1)
+        -- pops in a little bigger
+        local pop = f:CreateAnimationGroup()
+        local s = pop:CreateAnimation("Scale")
+        if s.SetScaleFrom then s:SetScaleFrom(1.35, 1.35); s:SetScaleTo(1, 1) elseif s.SetScale then s:SetScale(0.75, 0.75) end
+        if s.SetOrigin then s:SetOrigin("CENTER", 0, 0) end
+        s:SetDuration(0.18)
+        f.pop = pop
+        f:SetScript("OnHide", function() for _, g in ipairs(f.pulses) do g:Stop() end end)
+        slots[i] = f
+        return f
     end
-    ns.ProcLayout = function() if fr then Layout() end end
-    local lastAt = {}
-    local function Alert(name, icon, quiet, press)
+    -- lay the icons out (centred, side by side)
+    local function Paint()
         if not fr then Build() end
-        local now = GetTime()
-        if not quiet and lastAt[name] and now - lastAt[name] < 2 then return end   -- (not twice in a row)
-        lastAt[name] = now
-        Layout()
-        fr.text:SetText(name:upper() .. "!")
-        fr.press:SetText(press and ("|cffffffff→|r " .. press) or "")
-        fr.icon:SetTexture(icon or Icon(name) or "Interface\\Icons\\INV_Misc_QuestionMark")
-        fr.fade:Stop()
-        fr:SetAlpha(1)
-        fr:Show()
-        local lit = db().procGlow ~= false
-        fr.glow:SetShown(lit); fr.glow2:SetShown(lit)
-        for _, t in ipairs(fr.rim) do t:SetShown(lit) end
-        for _, ag in ipairs(fr.glowPulse) do if lit and not ag:IsPlaying() then ag:Play() elseif not lit then ag:Stop() end end
-        if not moving then fr.fade:Play() end
+        local d = db()
+        local text, lit = d.procText == true, d.procGlow ~= false
+        local step = SIZE + (text and 62 or 14)
+        local n = #active
+        fr:SetSize(math.max(1, n) * step - (step - SIZE) + 12, SIZE + 12)
+        for i = 1, math.max(n, #slots) do
+            local e = active[i]
+            if e then
+                local f = Slot(i)
+                f:ClearAllPoints()
+                f:SetPoint("LEFT", fr, "LEFT", 6 + (i - 1) * step, 0)
+                f.icon:SetTexture(e.icon or Icon(e.name) or "Interface\\Icons\\INV_Misc_QuestionMark")
+                f.count:SetText((e.count and e.count > 1) and tostring(e.count) or "")
+                f.name:SetText(e.name); f.name:SetShown(text)
+                f.press:SetText(e.press and ("→ " .. e.press) or ""); f.press:SetShown(text)
+                f.glow:SetShown(lit); f.glow2:SetShown(lit)
+                for _, t in ipairs(f.rim) do t:SetShown(lit) end
+                f:Show()
+                for _, g in ipairs(f.pulses) do if lit and not g:IsPlaying() then g:Play() elseif not lit then g:Stop() end end
+            elseif slots[i] then
+                slots[i]:Hide()
+            end
+        end
+        fr:SetShown(n > 0 or moving)
+    end
+    ns.ProcLayout = function() if fr then Paint() end end
+    ns.ProcSlot = function(i) return slots[i] end
+    local function Find(key) for i, e in ipairs(active) do if e.key == key then return i, e end end end
+    -- up: added (with a pop, and the sound when it's new) or its stacks updated
+    local function Show(key, name, icon, press, count, quiet)
+        local i, e = Find(key)
+        if e then
+            if e.count ~= count then e.count = count; Paint() end
+            return
+        end
+        active[#active + 1] = { key = key, name = name, icon = icon, press = press, count = count }
+        Paint()
+        local f = slots[#active]
+        if f and not quiet then f.pop:Stop(); f.pop:Play() end
         if not quiet then
             local snd = ns.SoundChoice("proc")
             if snd ~= "off" then ns.PlayChoice(snd) end
         end
     end
-    ns.ProcAlert = Alert
-    -- what's watched for your class: { key, name, check() -> true/false/nil, icon }
+    local function Drop(key)
+        local i = Find(key)
+        if i then table.remove(active, i); Paint() end
+    end
+    local function Clear() if #active > 0 then active = {}; Paint() end end
+    ns.ProcActive = function() local t = {} for _, e in ipairs(active) do t[#t + 1] = e.name end return t end
+    function ns.ProcCount(name) for _, e in ipairs(active) do if e.name == name then return e.count end end end
+    -- what's watched for your class: { key, name, check() -> up (true/false/nil), stacks; icon, press }
     local watch, watchClass
     local state, primed = {}, false
     local function Watch()
@@ -13155,33 +13166,47 @@ do (function()
         return watch
     end
     local function Scan()
-        if not On() then return end
-        local dead = Plain(UnitIsDeadOrGhost("player"))
+        if not On() then Clear() return end
+        local dead = Plain(UnitIsDeadOrGhost("player")) == true
         local foe = Plain(UnitExists("target")) == true and Plain(UnitCanAttack("player", "target")) == true
             and not (UnitIsDead and Plain(UnitIsDead("target")) == true)
         local off = type(db().procOff) == "table" and db().procOff or {}
         for _, w in ipairs(Watch()) do
             if w.known == nil then w.known = not w.reactive or w.aura or Known(w.name) end
-            if w.known and not off[w.name] then
-                local v = w.check()
-                if w.reactive and not foe then v = nil end   -- (nothing to use it on: left as it was)
-                if v ~= nil then
-                    if v and not state[w.key] and primed and dead ~= true then Alert(w.name, w.icon and Icon(w.icon), nil, w.press) end
+            if not w.known or off[w.name] then
+                Drop(w.key)
+            else
+                local v, count = w.check()
+                if w.reactive and not foe then
+                    Drop(w.key)   -- (nothing to use it on: off the screen, but not shouted again when you target one)
+                elseif v ~= nil then
+                    local new = v and not state[w.key]
                     state[w.key] = v
+                    if v and not dead then
+                        Show(w.key, w.name, w.icon and Icon(w.icon), w.press, count, not (new and primed))
+                    else
+                        Drop(w.key)
+                    end
                 end
             end
         end
         primed = true
     end
     ns.ProcScan = Scan
-    -- the game lighting a spell up itself (a proc glow): that one too
-    local function Glow(id)
-        if not On() or db().procGame == false or type(Plain(id)) ~= "number" then return end
+    -- the game lighting a spell up itself (a proc glow): that one too, until the game puts it out
+    local function Glow(id, on)
+        id = Plain(id)
+        if type(id) ~= "number" then return end
+        if not on then Drop("g" .. id) return end
+        if not On() or db().procGame == false then return end
         local get = C_Spell and C_Spell.GetSpellName
         local ok, n = pcall(get or GetSpellInfo, id)
         n = ok and Plain(n)
         local off = type(db().procOff) == "table" and db().procOff or {}
-        if type(n) == "string" and n ~= "" and not off[n] then Alert(n, Icon(id)) end
+        if type(n) ~= "string" or n == "" or off[n] then return end
+        for _, e in ipairs(active) do if e.name == n then return end end   -- (already up from the list)
+        Show("g" .. id, n, Icon(id))
+        C_Timer.After(20, function() Drop("g" .. id) end)   -- (in case the game never says it's out)
     end
     local queued
     local function Soon()
@@ -13199,8 +13224,9 @@ do (function()
     end
     local ev = CreateFrame("Frame")
     for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "SPELL_UPDATE_USABLE", "ACTIONBAR_UPDATE_USABLE", "PLAYER_TARGET_CHANGED",
-            "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED", "SPELLS_CHANGED", "SPELL_ACTIVATION_OVERLAY_GLOW_SHOW",
-            "SPELL_ACTIVATION_OVERLAY_SHOW" }) do
+            "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED", "SPELLS_CHANGED", "PLAYER_DEAD",
+            "SPELL_ACTIVATION_OVERLAY_GLOW_SHOW", "SPELL_ACTIVATION_OVERLAY_GLOW_HIDE",
+            "SPELL_ACTIVATION_OVERLAY_SHOW", "SPELL_ACTIVATION_OVERLAY_HIDE" }) do
         pcall(ev.RegisterEvent, ev, e)
     end
     if ev.RegisterUnitEvent then pcall(ev.RegisterUnitEvent, ev, "UNIT_AURA", "player", "target") else pcall(ev.RegisterEvent, ev, "UNIT_AURA") end
@@ -13208,45 +13234,51 @@ do (function()
         if e == "UNIT_AURA" and a1 ~= "player" and a1 ~= "target" then return end
         if e == "SPELLS_CHANGED" then for _, w in ipairs(watch or {}) do w.known = nil end end
         if e == "PLAYER_REGEN_DISABLED" then Fight(true) elseif e == "PLAYER_REGEN_ENABLED" then Fight(false) end
-        if e == "SPELL_ACTIVATION_OVERLAY_GLOW_SHOW" or e == "SPELL_ACTIVATION_OVERLAY_SHOW" then ns.Safe("procs", Glow, a1) return end
+        if e == "SPELL_ACTIVATION_OVERLAY_GLOW_SHOW" or e == "SPELL_ACTIVATION_OVERLAY_SHOW" then ns.Safe("procs", Glow, a1, true) return end
+        if e == "SPELL_ACTIVATION_OVERLAY_GLOW_HIDE" or e == "SPELL_ACTIVATION_OVERLAY_HIDE" then ns.Safe("procs", Glow, a1, false) return end
         Soon()
     end)
+    -- two examples of your class's (to place them); /wx procs shows two at once too
+    local function Examples()
+        local t, seen = {}, {}
+        for _, w in ipairs(Watch()) do
+            if not seen[w.name] then seen[w.name] = true; t[#t + 1] = w end
+            if #t == 2 then break end
+        end
+        if #t == 0 then t = { { name = "Clearcasting", icon = 12536 } } end
+        return t
+    end
     function ns.ProcsMove(on)
         if on then
             if not On() then return end
             if not fr then Build() end
-            fr.fade:Stop()
-            local w = Watch()[1]
-            Layout()
-            fr.text:SetText(((w and w.name) or "Clearcasting"):upper() .. "!")
-            fr.press:SetText(w and w.press and ("|cffffffff→|r " .. w.press) or "")
-            fr.icon:SetTexture((w and Icon(w.icon or w.name)) or "Interface\\Icons\\Spell_Shadow_ManaBurn")
-            fr:SetAlpha(1)
+            for i, w in ipairs(Examples()) do Show("ex" .. i, w.name, Icon(w.icon or w.name), w.press, i == 2 and 2 or nil, true) end
             fr.bg:Show()
             fr:EnableMouse(true)
             fr:EnableMouseWheel(true)
-            fr:Show()
+            Paint()
         elseif fr then
             if fr.dragging then fr.dragging = nil; fr:StopMovingOrSizing() end
             fr.bg:Hide()
             fr:EnableMouse(false)
             fr:EnableMouseWheel(false)
-            fr:Hide()
+            Drop("ex1"); Drop("ex2")
+            Paint()
         end
     end
-    -- /wx procs: your class's, one after the other
+    -- /wx procs: two of your class's at once (the second with 2 stacks), 5 seconds
     function ns.ProcsDemo()
         if moving then ns.Print("Lock the bars first.") return end
-        local w = Watch()
-        local names = {}
-        for _, x in ipairs(w) do if not names[x.name] then names[x.name] = true; names[#names + 1] = x end end
-        if #names == 0 then names = { { name = "Clearcasting", icon = 12536 } } end
-        ns.Print("Class procs: " .. (On() and "on" or "|cffff6060off (Settings > PvP)|r") .. " · watching: "
-            .. (#w > 0 and table.concat((function() local t = {} for _, x in ipairs(names) do t[#t + 1] = x.name end return t end)(), ", ")
-                or "nothing for your class yet (anything the game lights up itself still shows)"))
-        for i, x in ipairs(names) do
-            C_Timer.After((i - 1) * 2.2, function() Alert(x.name, x.icon and Icon(x.icon), i > 1, x.press) end)
+        local names, seen = {}, {}
+        for _, x in ipairs(Watch()) do if not seen[x.name] then seen[x.name] = true; names[#names + 1] = x.name end end
+        ns.Print("Class procs: " .. (On() and "on" or "|cffff6060off (Settings > General > Class procs)|r") .. " · watching: "
+            .. (#names > 0 and table.concat(names, ", ") or "nothing for your class yet (anything the game lights up itself still shows)"))
+        for i, w in ipairs(Examples()) do
+            C_Timer.After((i - 1) * 0.6, function()
+                Show("demo" .. i, w.name, Icon(w.icon or w.name), w.press, i == 2 and 2 or nil, i > 1)
+            end)
         end
+        C_Timer.After(5, function() Drop("demo1"); Drop("demo2") end)
     end
     -- its page (General > Class procs): on/off, the glow, the game's own, and each of your class's procs
     function ns.OpenProcSettings() ns.OpenWindow("procs") end
@@ -13259,7 +13291,7 @@ do (function()
         title:SetText("Class procs")
         local sub = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
         sub:SetPoint("LEFT", title, "RIGHT", 10, -1)
-        sub:SetText("big text and the spell's icon when a proc is up")
+        sub:SetText("a glowing icon for each proc that's up – two at once side by side")
         local y, refresh = -50, {}
         local function heading(text)
             y = y - 8
@@ -13293,8 +13325,10 @@ do (function()
         end
         local function key(k) return function() return db()[k] ~= false end, function(v) db()[k] = v end end
         heading("SHOW")
-        check("Class procs", "big text and the icon mid-screen", key("procs"))
-        check("Glow round the icon", "a gold frame and a pulsing glow, like a lit button", key("procGlow"))
+        check("Class procs", "a glowing icon mid-screen for each proc that's up", function() return db().procs ~= false end,
+            function(v) db().procs = v; ns.Safe("procs", ns.ProcScan) end)
+        check("Glow round the icon", "a gold frame and a pulsing glow, like a lit button",
+            function() return db().procGlow ~= false end, function(v) db().procGlow = v; ns.ProcLayout() end)
         check("Its name beside it", "\"FINGERS OF FROST!\" and what to press (→ Ice Lance) – off: just the icon",
             function() return db().procText == true end, function(v) db().procText = v or nil; ns.ProcLayout() end)
         check("What the game lights up itself", "any proc glow the game shows, whatever your class", key("procGame"))
