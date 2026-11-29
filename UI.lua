@@ -11382,7 +11382,7 @@ do (function()
                 local nes = nTop and name:GetEffectiveScale()
                 local dy
                 if hbTop and nTop and nTop * nes > hbTop * hes then
-                    dy = (nTop * nes - hbTop * hes) / es + 4   -- (the name's top, and the rest of its bar's edge: flush)
+                    dy = (nTop * nes - hbTop * hes) / es + 9   -- (the name's top, and the rest of its bar's edge)
                 else
                     dy = (hb:GetHeight() or 12) * hes / es + 12   -- (not laid out yet: a bar's height up)
                 end
