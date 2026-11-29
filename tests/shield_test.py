@@ -98,8 +98,8 @@ ex('NS.db.shieldSegments = 0; NS.ShieldLook()')
 check(ev('not WatchXShield.gaps[1]:IsShown()'), "segments off: smooth")
 ex('NS.db.shieldVertical = nil; NS.db.shieldFrame = nil; NS.db.shieldAlpha = nil; NS.db.shieldOwnColor = nil; NS.ShieldLook(); WatchXSettings:Hide(); WatchXShieldOptions:Hide(); tick(0.3, 0.1)')
 check(ev('not WatchXShield:IsShown()'), "page closed, no shield: gone")
-# time left: on its icon, from the buff (On the icon: Time left); pulses in its last 5 s; kept (or its usual length) in a fight
-ex('NS.db.shieldIconTime = "left"; NS.db.shieldAlways = nil; AURAS = { S("Ice Barrier", 13033, 20) }; AURAS[1].expirationTime = T + 42; TIPS[20] = "Absorbs 445 damage."; fire("UNIT_AURA", "player"); tick(0.3, 0.1)')
+# time left: on its icon, from the buff; pulses in its last 5 s; kept (or its usual length) in a fight
+ex('NS.db.shieldAlways = nil; AURAS = { S("Ice Barrier", 13033, 20) }; AURAS[1].expirationTime = T + 42; TIPS[20] = "Absorbs 445 damage."; fire("UNIT_AURA", "player"); tick(0.3, 0.1)')
 check(ev('WatchXShield.time:IsShown() and WatchXShield.time:GetText()') == "42", "time left from the buff: " + str(ev('WatchXShield.time:GetText()')))
 check(not ev('WatchXShield.pulses[1]:IsPlaying()'), "no pulse with time to spare")
 ex('tick(38, 0.25)')
@@ -111,10 +111,8 @@ check(ev('WatchXShield:IsShown() and WatchXShield.time:GetText()') in ("3.2", "3
 ex('tick(4, 0.25)')
 check(ev('WatchXShield.time:GetText()') in ("59", "60"), "still up after that ran out (cast again): Ice Barrier's 60 s from then: " + str(ev('WatchXShield.time:GetText()')))
 check(not ev('WatchXShield.pulses[1]:IsPlaying()'), "and no pulse")
-ex('NS.db.shieldIconTime = "none"; tick(0.3, 0.25)')
-check(not ev('WatchXShield.time:IsShown()'), "On the icon: Nothing – no timer")
-ex('NS.db.shieldIconTime = nil; NS.db.shieldTimer = false; tick(0.3, 0.25)')
-check(not ev('WatchXShield.time:IsShown()') and not ev('WatchXShield.cd:IsShown()'), "the old 'Time left' tick off: still nothing")
+ex('NS.db.shieldTimer = false; tick(0.3, 0.25)')
+check(not ev('WatchXShield.time:IsShown()'), "Time left off: no timer")
 ex('NS.db.shieldTimer = nil; C_UnitAuras.GetPlayerAuraBySpellID = function() return nil end; UnitGetTotalAbsorbs = nil; AURAS = {}; issecretvalue = nil; fire("UNIT_AURA", "player"); tick(0.3, 0.1)')
 check(not ev('WatchXShield:IsShown()') and not ev('WatchXShield.pulses[1]:IsPlaying()'), "gone: no bar, no pulse")
 # Ice Barrier cast in a fight: Forever won't answer "do you have it?" then – the game's UNIT_AURA news says it came
@@ -125,69 +123,6 @@ check(ev('WatchXShield:IsShown() and WatchXShield.name:GetText()') == "Ice Barri
 ex('fire("UNIT_AURA", "player", { removedAuraInstanceIDs = { 91 } }); tick(0.3, 0.1)')
 check(not ev('WatchXShield:IsShown()'), "it breaks (removed): gone")
 ex('COMBAT = false; C_UnitAuras.GetPlayerAuraBySpellID = function() return nil end; UnitGetTotalAbsorbs = nil; AURAS = {}; issecretvalue = nil; fire("UNIT_AURA", "player"); tick(0.3, 0.1)')
-# When you can cast it again (the usual on the icon): the game's swipe and numbers, from its cooldown
-ex(r'''
-CDS = {}
-C_Spell.GetSpellCooldown = function(s)
-    local c = CDS[s]
-    if c == nil then return nil end           -- (not your spell)
-    if c == "hidden" then return { startTime = "SEC", duration = "SEC", isActive = HIDDENACTIVE } end
-    if T < c[1] + c[2] then return { startTime = c[1], duration = c[2], isActive = true } end
-    return { startTime = 0, duration = 0, isActive = false }
-end
-C_Spell.GetSpellCooldownDuration = function(s, noGCD) return "DUROBJ" end
-function cd() local c = WatchXShield.cd; return c:IsShown() and (c.__cdObj or (c.__cd and (math.floor(c.__cd[1] + c.__cd[2] - T + 0.5) .. "/" .. c.__cd[2]))) or "off" end
-''')
-ex('CDS["Ice Barrier"] = { T - 2, 24 }; AURAS = { S("Ice Barrier", 13033, 30) }; AURAS[1].expirationTime = T + 58; TIPS[30] = "Absorbs 445 damage."; fire("UNIT_AURA", "player"); tick(0.3, 0.1)')
-check(ev('bar()') == "Ice Barrier | 445", "Ice Barrier up: " + str(ev('bar()')))
-check(ev('cd()') == "22/24", "its icon: when you can cast it again (22 of 24 s), not how long it lasts: " + str(ev('cd()')))
-check(not ev('WatchXShield.time:IsShown()'), "no 'time left' on it")
-check(ev('NS.db.shieldCd and NS.db.shieldCd["Ice Barrier"]') == 24, "its cooldown learnt (24 s, talents and all)")
-ex('AURAS = {}; fire("UNIT_AURA", "player"); tick(0.3, 0.1)')
-check(ev('WatchXShield:IsShown() and WatchXShield.name:GetText()') == "Ice Barrier" and ev('WatchXShield.amount:GetText()') == "" and ev('cd()') in ("21/24", "22/24"),
-      "it broke, not ready yet: the bar stays, empty, counting down: " + str(ev('bar()')) + " " + str(ev('cd()')))
-ex('tick(22.5, 0.25)')
-check(not ev('WatchXShield:IsShown()'), "ready: gone")
-ex('CDS["Ice Barrier"] = { T, 24 }; AURAS = { S("Ice Barrier", 13033, 31) }; TIPS[31] = "Absorbs 445 damage."; fire("UNIT_AURA", "player"); tick(0.3, 0.1)')
-ex('NS.db.shieldCdStay = false; AURAS = {}; fire("UNIT_AURA", "player"); tick(0.3, 0.1)')
-check(not ev('WatchXShield:IsShown()'), "'Stays while it cools down' off: gone when it breaks")
-ex('NS.db.shieldCdStay = nil; tick(25, 0.5)')
-# Cold Snap: ready again at once
-ex('CDS["Ice Barrier"] = { T, 24 }; AURAS = { S("Ice Barrier", 13033, 32) }; TIPS[32] = "Absorbs 445 damage."; fire("UNIT_AURA", "player"); tick(0.3, 0.1); AURAS = {}; fire("UNIT_AURA", "player"); tick(0.3, 0.1)')
-check(ev('WatchXShield:IsShown()'), "(broke: stays)")
-ex('CDS["Ice Barrier"] = { T - 30, 24 }; fire("SPELL_UPDATE_COOLDOWN"); tick(0.3, 0.1)')
-check(not ev('WatchXShield:IsShown()'), "Cold Snap (ready again): gone")
-# only the global cooldown: nothing on the icon; not yours (a priest's shield on a mage): nothing
-ex('CDS["Ice Barrier"] = { T, 1.5 }; AURAS = { S("Ice Barrier", 13033, 33) }; TIPS[33] = "Absorbs 445 damage."; fire("UNIT_AURA", "player"); tick(0.3, 0.1)')
-check(ev('cd()') == "off", "the global cooldown only: nothing on the icon: " + str(ev('cd()')))
-ex('AURAS = { S("Power Word: Shield", 10901, 34) }; TIPS[34] = "Absorbs 942 damage."; fire("UNIT_AURA", "player"); tick(0.3, 0.1)')
-check(ev('bar()') == "Power Word: Shield | 942" and ev('cd()') == "off", "a priest's shield on you (not your spell): no cooldown")
-ex('AURAS = {}; fire("UNIT_AURA", "player"); tick(0.3, 0.1)')
-check(not ev('WatchXShield:IsShown()'), "it goes: gone (nothing of yours cooling)")
-# a fight: Forever hides the cooldown – the game's own timer on the icon, the bar stays its learnt 24 s
-ex('COMBAT = true; HIDDENACTIVE = true; issecretvalue = function(v) return v == "SEC" end; UnitGetTotalAbsorbs = function() return "SEC" end; C_UnitAuras.GetPlayerAuraBySpellID = function() return nil end; AURAS = { { name = "SEC", spellId = "SEC", auraInstanceID = "SEC" } }; CDS["Ice Barrier"] = "hidden"')
-ex('fire("UNIT_AURA", "player", { addedAuras = { { spellId = 13033, auraInstanceID = 95, expirationTime = GetTime() + 60 } } }); tick(0.3, 0.1)')
-check(ev('WatchXShield:IsShown() and WatchXShield.name:GetText()') == "Ice Barrier" and ev('cd()') == "DUROBJ",
-      "cast in a fight, the cooldown hidden: the game's own timer on the icon: " + str(ev('cd()')))
-ex('fire("UNIT_AURA", "player", { removedAuraInstanceIDs = { 95 } }); tick(0.3, 0.1)')
-check(ev('WatchXShield:IsShown() and WatchXShield.name:GetText()') == "Ice Barrier" and ev('cd()') == "DUROBJ", "it broke: the bar stays, the game's timer on it")
-ex('tick(10, 0.5)')
-check(ev('WatchXShield:IsShown()'), "still cooling 10 s on")
-ex('HIDDENACTIVE = false; tick(0.3, 0.1)')
-check(not ev('WatchXShield:IsShown()'), "the game says it's not on cooldown any more: gone")
-ex('HIDDENACTIVE = true; fire("UNIT_AURA", "player", { addedAuras = { { spellId = 13033, auraInstanceID = 96, expirationTime = GetTime() + 60 } } }); tick(0.3, 0.1); fire("UNIT_AURA", "player", { removedAuraInstanceIDs = { 96 } }); tick(0.3, 0.1)')
-ex('tick(25, 0.5)')
-check(not ev('WatchXShield:IsShown()'), "the game won't say (the global cooldown keeps it 'on'): gone after its 24 s")
-ex('COMBAT = false; HIDDENACTIVE = nil; CDS = {}; C_UnitAuras.GetPlayerAuraBySpellID = function() return nil end; UnitGetTotalAbsorbs = nil; AURAS = {}; issecretvalue = nil; fire("UNIT_AURA", "player"); tick(0.3, 0.1)')
-# On the icon: Time left – no cooldown on it
-ex('NS.db.shieldIconTime = "left"; CDS["Ice Barrier"] = { T, 24 }; AURAS = { S("Ice Barrier", 13033, 35) }; AURAS[1].expirationTime = T + 60; TIPS[35] = "Absorbs 445 damage."; fire("UNIT_AURA", "player"); tick(0.3, 0.1)')
-check(ev('cd()') == "off" and ev('WatchXShield.time:IsShown()'), "On the icon: Time left – the buff's time, no cooldown")
-ex('NS.db.shieldIconTime = nil; CDS = {}; AURAS = {}; fire("UNIT_AURA", "player"); tick(0.3, 0.1)')
-# the page's example: a cooldown on its icon
-ex('NS.OpenWindow("shield")')
-check(ev('WatchXShield:IsShown() and WatchXShield.cd:IsShown()'), "the Shield page's example: a cooldown on its icon")
-ex('WatchXSettings:Hide(); WatchXShieldOptions:Hide(); tick(0.3, 0.1)')
-check(not ev('WatchXShield:IsShown()') and not ev('WatchXShield.cd:IsShown()'), "page closed: gone")
 ex('CHATLINES = {}; SlashCmdList.WATCHX("shield why")')
 check(not ev('#SAFEERRS > 0'), "no errors caught by WatchX either " + (str(ev('SAFEERRS[1]')) if ev('#SAFEERRS > 0') else ""))
 errs = errors(ev)
