@@ -11399,22 +11399,30 @@ do (function()
             -- as wide as its bars, and above the name bar (Forever's own: measured from where the name sits)
             local hb = tf.healthbar or _G.TargetFrameHealthBar
             local nudge = tonumber(db().rangeNudge) or 0
-            if hb then
-                local es, hes = fr:GetEffectiveScale(), hb:GetEffectiveScale()
-                local hbTop = hb:GetTop()
+            -- measured, then placed on the screen at that spot – not anchored to it: the target frame is protected,
+            -- and a frame hanging on it gets blocked by the game in a fight (seen: ADDON_ACTION_BLOCKED 5 a second)
+            local es = fr:GetEffectiveScale()
+            local hes = hb and hb:GetEffectiveScale()
+            local hbTop, hbL, hbR = hb and hb:GetTop(), hb and hb:GetLeft(), hb and hb:GetRight()
+            if hbTop and hbL and hbR then
                 local name = tf.name or _G.TargetFrameTextureFrameName
                 local nTop = name and name.GetTop and name:GetTop()
                 local nes = nTop and name:GetEffectiveScale()
-                local dy
-                if hbTop and nTop and nTop * nes > hbTop * hes then
-                    dy = (nTop * nes - hbTop * hes) / es + 9   -- (the name's top, and the rest of its bar's edge)
-                else
-                    dy = (hb:GetHeight() or 12) * hes / es + 12   -- (not laid out yet: a bar's height up)
-                end
-                fr:SetPoint("BOTTOMLEFT", hb, "TOPLEFT", -3, dy + nudge)
-                fr:SetPoint("BOTTOMRIGHT", hb, "TOPRIGHT", 3, dy + nudge)
+                local up   -- screen pixels above the bar's top: the name's top and the rest of its bar's edge
+                if nTop and nTop * nes > hbTop * hes then up = nTop * nes - hbTop * hes + 9 * es
+                else up = (hb:GetHeight() or 12) * hes + 12 * es end   -- (not laid out yet: a bar's height up)
+                local x, y = hbL * hes - 3 * es, hbTop * hes + up + nudge * es
+                fr:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", x / es, y / es)
+                fr:SetWidth(((hbR - hbL) * hes + 6 * es) / es)
             else
-                fr:SetPoint("BOTTOM", tf, "TOP", 0, nudge)
+                local tl, tt, tr = tf:GetLeft(), tf:GetTop(), tf:GetRight()
+                if tl and tt and tr then
+                    local tes = tf:GetEffectiveScale()
+                    fr:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", tl * tes / es, tt * tes / es + nudge)
+                    fr:SetWidth((tr - tl) * tes / es)
+                else
+                    LoadPoint(fr, "rangePoint", { "CENTER", "CENTER", 0, -120 })   -- (not laid out: where you put it)
+                end
             end
             fr.attached = true
         else
@@ -11519,9 +11527,9 @@ do (function()
             Stop() return
         end
         local you, melee, lo, hi = ns.RangeText()
-        if not you then if fr then fr:Hide() end shown = nil return end
+        if not you then if fr and fr:IsShown() then fr:Hide() end shown = nil return end
         Paint(you, (not Friendly() and db().rangeTheirs ~= false) and ns.TheirReach(melee, lo, hi) or nil)
-        fr:Show()
+        if not fr:IsShown() then fr:Show() end
     end
     -- while its settings page is open: shown (an example when there's no target), every change at once
     function ns.RangePreview(on)
@@ -11782,7 +11790,8 @@ do (function()
         P("  Shown: " .. tostring(text) .. " · " .. tostring(ns.TheirReach(melee, lo, hi)))
     end
     local ev = CreateFrame("Frame")
-    for _, e in ipairs({ "PLAYER_TARGET_CHANGED", "SPELLS_CHANGED", "PLAYER_ENTERING_WORLD", "PLAYER_SWING_RANGE_UPDATE" }) do
+    for _, e in ipairs({ "PLAYER_TARGET_CHANGED", "SPELLS_CHANGED", "PLAYER_ENTERING_WORLD", "PLAYER_SWING_RANGE_UPDATE",
+            "UI_SCALE_CHANGED", "DISPLAY_SIZE_CHANGED" }) do
         pcall(ev.RegisterEvent, ev, e)
     end
     if ev.RegisterUnitEvent then pcall(ev.RegisterUnitEvent, ev, "UNIT_COMBAT", "player") else pcall(ev.RegisterEvent, ev, "UNIT_COMBAT") end
@@ -11799,7 +11808,7 @@ do (function()
             return
         end
         if e == "SPELLS_CHANGED" then ranges = nil end
-        if e == "PLAYER_TARGET_CHANGED" and fr and fr.attached and C_Timer then
+        if (e == "PLAYER_TARGET_CHANGED" or e == "UI_SCALE_CHANGED" or e == "DISPLAY_SIZE_CHANGED") and fr and fr.attached and C_Timer then
             C_Timer.After(0, function() if fr and fr.attached and not fr.dragging then ns.Safe("range", ns.RangePlace) end end)
         end
         ns.Safe("range", Start)
