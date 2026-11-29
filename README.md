@@ -38,7 +38,10 @@
   Frost / Shadow Ward, protection potions): a bar that drains as they're hit, one-kind wards under it ("+523 Fire").
   `/wx shield` to test, `/wx shield why` for what the game says.
 - **History** – everyone you've met: kills, deaths, last seen, notes, guilds.
-- **Avoid list** – people you don't want to play with: tooltip, group warning, a mark in chat.
+- **Avoid list** – friendly players you don't want to play with: right-click them (their frame, the target, a name in
+  chat) – Avoid; tooltip, group warning, a mark in chat.
+- **KOS shared** – your KOS list goes to your guild and friends who run WatchX, and theirs to you ("KOS from Bob");
+  one you take off stays off. Low health: a quiet pulsing icon under 20 % and 10 % (`/wx hp`).
 
 ## Alerts
 

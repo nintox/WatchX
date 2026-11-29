@@ -2271,7 +2271,10 @@ local function TooltipUnit(tip)
     if avoid then tip:AddLine(ns.AvoidLine(avoidRec), 1, 0.5, 0.25, true) end
     if role == "healer" then tip:AddLine("WatchX: healer (" .. tostring(how) .. ")", 0.3, 1, 0.4)
     elseif role == "dps" then tip:AddLine("WatchX: not a healer (" .. tostring(how) .. ")", 0.7, 0.7, 0.7) end
-    if kos then tip:AddLine(why == "guild" and "WatchX: KOS guild" or "WatchX: KOS – kill on sight", 1, 0.2, 0.2) end
+    if kos then
+        local from = why ~= "guild" and rec and rec.kosFrom
+        tip:AddLine(why == "guild" and "WatchX: KOS guild" or ("WatchX: KOS – kill on sight" .. (from and (" (from " .. from:gsub("%-", " ") .. ")") or "")), 1, 0.2, 0.2)
+    end
     if rec then
         if (rec.seen or 0) > 0 or (rec.kills or 0) > 0 or (rec.deaths or 0) > 0 then
             tip:AddLine("WatchX: you killed " .. (rec.kills or 0) .. " · killed you " .. (rec.deaths or 0)
@@ -2752,6 +2755,17 @@ function ns.BuildNearbySettings()
     -- ===== KOS & bounties
     local kosPage = NewSub("kos", "WatchXKOSOptions", "KOS & bounties", "kill on sight, and WANTED – shared with your guild and friends")
     heading("KILL ON SIGHT")
+    check("Share my KOS list", "your KOS players go to the guild and friends below who run WatchX",
+        function() return db().kosShare ~= false end, function(v) db().kosShare = v end)
+    check("Take KOS from them", "their KOS players become yours, marked who from – take one off and it stays off",
+        function() return db().kosTake ~= false end, function(v) db().kosTake = v end)
+    check("    with my guild", "send to and take from guild members",
+        function() return db().kosGuild ~= false end, function(v) db().kosGuild = v end)
+    check("    with my friends", "send to and take from online friends",
+        function() return db().kosFriends ~= false end, function(v) db().kosFriends = v end)
+    check("Tell me in chat when KOS comes in", "\"KOS from Bob: 12 players\"",
+        function() return db().kosTell ~= false end, function(v) db().kosTell = v end)
+    y = y - 4
     addRow("KOS player", "Name (e.g. Shixa Nightblade)", function(t)
         local key = ns.KeyFromName(t)
         if not key then ns.Print("That isn't a player name: " .. t) return false end
@@ -2873,7 +2887,7 @@ function ns.BuildNearbySettings()
     y = y - 36
 
     -- ===== Avoid list: a mark on the same players (and the same notes) as KOS – any player, not just enemies
-    NewSub("avoid", "WatchXAvoidOptions", "Avoid list", "players you don't want to group with – any player, not just enemies")
+    NewSub("avoid", "WatchXAvoidOptions", "Avoid list", "friendly players you don't want to group with – right-click a player: Avoid")
     heading("AVOID LIST")
     check("Warn when they invite you or are in your group", "mid-screen + sound",
         function() return db().avoidGroup ~= false end, function(v) db().avoidGroup = v end)
@@ -2899,7 +2913,7 @@ function ns.BuildNearbySettings()
     ns.RefreshAvoidCount = function()
         local n = 0
         for _, r in pairs(db().enemies) do if r.avoid then n = n + 1 end end
-        avoidCount:SetText(n == 0 and "Nobody yet – right-click a player in the Enemies list, or add one above."
+        avoidCount:SetText(n == 0 and "Nobody yet – right-click a player (their frame, the target, a name in chat): Avoid. Or add one above."
             or (n .. (n == 1 and " player" or " players") .. " on your avoid list. Their notes are the same notes as in History."))
     end
     y = y - 36
@@ -3583,7 +3597,8 @@ function ns.AddEnemyHistoryLines(key)
     if not r then return end
     local e = ns.nearby[key]
     local kos, why = ns.IsKOS(key, e and e.first, r.guild)
-    if kos then GameTooltip:AddLine(why == "guild" and "KOS (guild)" or "KOS – kill on sight", 1, 0.25, 0.25) end
+    if kos then GameTooltip:AddLine(why == "guild" and "KOS (guild)" or ("KOS – kill on sight"
+        .. (r.kosFrom and (" (from " .. r.kosFrom:gsub("%-", " ") .. ")") or "")), 1, 0.25, 0.25) end
     GameTooltip:AddLine("You killed: " .. (r.kills or 0) .. "   Killed you: " .. (r.deaths or 0), 1, 0.82, 0)
     GameTooltip:AddLine("Seen " .. (r.seen or 1) .. " time" .. ((r.seen or 1) == 1 and "" or "s")
         .. (r.firstSeen and (" · first " .. AgoLong(time() - r.firstSeen) .. " ago") or ""), 0.7, 0.7, 0.7)
@@ -12595,6 +12610,50 @@ do (function()
         if (e == "UNIT_HEALTH" or e == "UNIT_MAXHEALTH") and unit ~= "player" then return end
         ns.Safe("low health", Update)
     end)
+end)() end
+
+-- The game's own right-click menu on a player (their frame, the target, party, raid, a name in chat): "Avoid – don't
+-- play with" for anyone (friendly players are who you group with), and KOS for one you can attack.
+do (function()
+    if not (Menu and Menu.ModifyMenu) then return end
+    local function KeyOf(ctx)
+        if type(ctx) ~= "table" then return nil end
+        local unit = ctx.unit
+        if unit and UnitExists(unit) and UnitIsPlayer(unit) then
+            local key, full = ns.PlayerKey(unit)
+            if key then return key, full, unit end
+        end
+        local name, server = ctx.name, ctx.server
+        if type(name) ~= "string" or name == "" or (issecretvalue and issecretvalue(name)) then return nil end
+        if not name:find("-", 1, true) and type(server) == "string" and server ~= "" then name = name .. "-" .. server end
+        local key = ns.KeyFromName(name:gsub("%-", " "))
+        return key, name:gsub("%-", " ")
+    end
+    local function Add(owner, root, ctx)
+        local key, full, unit = KeyOf(ctx)
+        if not key or (ns.IsMe and ns.IsMe(key)) then return end
+        local r = ns.db and ns.db.enemies[key]
+        root:CreateDivider()
+        root:CreateTitle("WatchX")
+        local avoid = r and r.avoid
+        root:CreateButton(avoid and "Remove from avoid list" or "|cffff8040Avoid|r – don't play with", function()
+            ns.EnemyRecord(key, full)
+            ns.SetAvoid(key, not avoid)
+            if not avoid then StaticPopup_Show("WATCHX_NOTE", full, nil, key) end   -- why: a note right away
+            if ns.RefreshAvoidCount then ns.RefreshAvoidCount() end
+        end)
+        local hostile = unit and UnitCanAttack("player", unit) == true
+        if hostile or (r and r.kos) then
+            root:CreateButton((r and r.kos) and "No longer KOS" or "|cffff3030KOS|r – kill on sight", function()
+                ns.EnemyRecord(key, full)
+                ns.SetKOS(key, not (r and r.kos))
+            end)
+        end
+    end
+    for _, tag in ipairs({ "MENU_UNIT_PLAYER", "MENU_UNIT_TARGET", "MENU_UNIT_PARTY", "MENU_UNIT_RAID_PLAYER",
+            "MENU_UNIT_FRIEND", "MENU_UNIT_FOCUS", "MENU_UNIT_ENEMY_PLAYER", "MENU_UNIT_COMMUNITIES_GUILD_MEMBER" }) do
+        pcall(Menu.ModifyMenu, tag, function(owner, root, ctx) ns.Safe("player menu", Add, owner, root, ctx) end)
+    end
 end)() end
 
 local function InitPlates()

@@ -1081,6 +1081,7 @@ end
 function ns.SetKOS(key, on)
     local r = ns.EnemyRecord(key)
     r.kos = on and true or nil
+    if ns.KOSShareChanged then ns.Safe("kos share", ns.KOSShareChanged, key, on) end
     local e = ns.nearby[key]
     if e then e.kos = ns.IsKOS(key, e.first, e.guild) end
     Print((on and "|cffff3030KOS|r: " or "No longer KOS: ") .. r.name)
@@ -3497,18 +3498,97 @@ end
         if surname and n:find("-", 1, true) then return false end
         return hits == 1
     end
-    local function Send(fields, rk)
+    local function SendVia(fields, rk, toGuild, toFriends)
         if not (C_ChatInfo and C_ChatInfo.SendAddonMessage) then return end
         local msg = table.concat(fields, SEP)
         local now = time()
-        if db.wantedGuild ~= false and Plain(IsInGuild and IsInGuild()) == true then
+        if toGuild and Plain(IsInGuild and IsInGuild()) == true then
             queue[#queue + 1] = { msg = msg, chan = "GUILD", rk = rk, at = now }
         end
-        if db.wantedFriends ~= false then
+        if toFriends then
             for _, name in ipairs(Friends()) do queue[#queue + 1] = { msg = msg, chan = "WHISPER", to = name, rk = rk, at = now } end
         end
         sender:Show()
     end
+    local function Send(fields, rk) SendVia(fields, rk, db.wantedGuild ~= false, db.wantedFriends ~= false) end
+    -- ---- KOS shared the same way: your own KOS players go to your guild and online friends who run WatchX, and
+    -- theirs come to you ("KOS from Bob"). One you take off that came from someone stays off; theirs taken off by
+    -- them goes off for you too. (r.kos, r.kosT when; r.kosFrom: whose; r.kosNo: you took theirs off then)
+    local KOS_SYNC_MAX = 150
+    local function KOSShare() return db.kosShare ~= false and (db.kosGuild ~= false or db.kosFriends ~= false) end
+    local function SendKOS(fields, rk) SendVia(fields, rk, db.kosGuild ~= false, db.kosFriends ~= false) end
+    local function SendKOSAdd(key, r, fromSync)
+        local t = r.kosT or 0
+        local rk = "K" .. key .. t
+        if not fromSync then recent[rk] = time() end
+        local note = Clean(r.note, 80) or ""
+        SendKOS({ VER, "K", key, Clean(r.name, 40) or key, r.class or "", MyFull(), t, note }, fromSync and rk or nil)
+    end
+    function ns.KOSShareChanged(key, on)   -- (ns.SetKOS: yours changed)
+        local r = db.enemies[key]
+        if not r then return end
+        local now = time()
+        if on then
+            r.kosT, r.kosFrom, r.kosNo = now, nil, nil
+            if KOSShare() then SendKOSAdd(key, r) end
+        else
+            if r.kosFrom then r.kosNo = now   -- someone else's: off for you, and it stays off
+            elseif KOSShare() then SendKOS({ VER, "U", key, MyFull(), now }) end
+            r.kosFrom, r.kosT = nil, nil
+        end
+    end
+    local kosHeard, kosNoteAt = {}, nil   -- who sent KOS lately (one line in chat a little later, not one each)
+    local function KOSNote()
+        kosNoteAt = nil
+        local n, who = 0, {}
+        for name, c in pairs(kosHeard) do n = n + c; who[#who + 1] = Show(name) end
+        wipe(kosHeard)
+        if n > 0 and db.kosTell ~= false then
+            Print("|cffff3030KOS|r from " .. table.concat(who, ", ", 1, math.min(3, #who)) .. (#who > 3 and " and more" or "")
+                .. ": " .. n .. (n == 1 and " player" or " players") .. " |cffaaaaaa(History > KOS)|r")
+        end
+    end
+    local function KOSRefresh(key)
+        local r = db.enemies[key]
+        local e = ns.nearby[key]
+        if e then e.kos = ns.IsKOS(key, e.first, e.guild) end
+        if ns.UpdatePlates then ns.UpdatePlates() end
+        ns.historyDirty, ns.kosDirty = true, true
+    end
+    local function KOSApply(op, f, from)
+        local key = ns.ProperName(f[1])
+        if not ValidKey(key) or ns.NameProblem(key) then return end
+        local now = time()
+        if op == "K" then
+            local t = Int(f[5], 1, now + 300)
+            local by = Clean(f[4], 60) or from
+            if not t or IsMe(by) then return end
+            local r = db.enemies[key]
+            if r and r.kosNo and r.kosNo >= t then return end              -- you took it off: stays off
+            if r and r.kos and not r.kosFrom then return end               -- yours already
+            if r and r.kosFrom and (r.kosT or 0) >= t then return end      -- nothing new
+            recent["K" .. key .. t] = now
+            r = ns.EnemyRecord(key, Clean(f[2], 40))
+            if not r.class or r.class == "" then r.class = Clean(f[3], 12) end
+            local fresh = not r.kos
+            r.kos, r.kosFrom, r.kosT = true, by, t
+            local note = Clean(f[6], 80)
+            if note and not r.note then r.note = note end
+            KOSRefresh(key)
+            if fresh then
+                kosHeard[by] = (kosHeard[by] or 0) + 1
+                if not kosNoteAt then kosNoteAt = true; C_Timer.After(6, function() ns.Safe("kos share", KOSNote) end) end
+            end
+        elseif op == "U" then
+            local by, t = Clean(f[2], 60) or from, Int(f[3], 1, now + 300)
+            local r = db.enemies[key]
+            if r and r.kosFrom and Same(r.kosFrom, by) and t and t >= (r.kosT or 0) then
+                r.kos, r.kosFrom, r.kosT = nil, nil, nil
+                KOSRefresh(key)
+            end
+        end
+    end
+    ns.KOSApply = KOSApply
     -- One bounty, in the order the protocol has always had; the note is cut to keep it under the 255-byte limit.
     local function SendAdd(key, r, fromSync)
         local w = r.wanted
@@ -3815,6 +3895,17 @@ end
         if lastReply and time() - lastReply < 60 then return end
         lastReply = time()
         local now = time()
+        if KOSShare() then   -- your own KOS players (the newest first, at most 150)
+            local mine = {}
+            for key, r in pairs(db.enemies) do if r.kos and not r.kosFrom then mine[#mine + 1] = key end end
+            table.sort(mine, function(a, b) return (db.enemies[a].kosT or 0) > (db.enemies[b].kosT or 0) end)
+            for i = 1, math.min(#mine, KOS_SYNC_MAX) do
+                local key, r = mine[i], db.enemies[mine[i]]
+                r.kosT = r.kosT or (now - i)   -- (KOS from before sharing: a time of its own, so it can be taken off)
+                if not (recent["K" .. key .. r.kosT] and now - recent["K" .. key .. r.kosT] < 60) then SendKOSAdd(key, r, true) end
+            end
+        end
+        if not On() then return end
         for key, r in pairs(db.enemies) do
             local w = r.wanted
             if w and w.t and not (recent[key .. w.t] and now - recent[key .. w.t] < 60) then SendAdd(key, r, true) end
@@ -3834,15 +3925,16 @@ end
 
     -- Per sender at most 40 messages a minute (a flood is dropped, not shown).
     local buckets = {}
-    local function Allowed(from)
-        local now, b = GetTime(), buckets[from]
-        if not b or now - b.start > 60 then b = { start = now, n = 0 }; buckets[from] = b end
+    local function Allowed(from, kos)
+        local id = kos and (from .. ":K") or from   -- (a KOS list comes all at once, one a second: its own count)
+        local now, b = GetTime(), buckets[id]
+        if not b or now - b.start > 60 then b = { start = now, n = 0 }; buckets[id] = b end
         b.n = b.n + 1
-        return b.n <= 40
+        return b.n <= (kos and 90 or 40)
     end
 
     local function OnMessage(prefix, text, channel, from)
-        if not On() then return end
+        if not On() and db.kosTake == false and not KOSShare() then return end
         text, channel, from = Plain(text), Plain(channel), Plain(from)
         if type(text) ~= "string" or type(from) ~= "string" or #text > 255 or #from > 60 then return end
         local f = {}
@@ -3854,15 +3946,26 @@ end
             return
         end
         if IsMe(from) then return end
-        if channel == "WHISPER" then   -- only from your friends
-            if db.wantedFriends == false or not IsFriend(from) then return end
-        elseif channel == "GUILD" then
-            if db.wantedGuild == false then return end
-        else
+        if channel ~= "WHISPER" and channel ~= "GUILD" then return end
+        local op0 = f[2]
+        local kosOp = op0 == "K" or op0 == "U"
+        -- bounties and KOS each by their own settings (whispers only from your friends)
+        local function From(guildKey, friendsKey)
+            if channel == "WHISPER" then return db[friendsKey] ~= false and IsFriend(from) end
+            return db[guildKey] ~= false
+        end
+        local wantOK = On() and From("wantedGuild", "wantedFriends")
+        local kosOK = From("kosGuild", "kosFriends")
+        if kosOp then
+            if not (kosOK and db.kosTake ~= false) then return end
+        elseif op0 == "H" then
+            if not (wantOK or (kosOK and KOSShare())) then return end
+        elseif not wantOK then
             return
         end
-        if not Allowed(from) then return end
+        if not Allowed(from, kosOp) then return end
         local op = table.remove(f, 1) and table.remove(f, 1)
+        if kosOp then KOSApply(op, f, from) return end
         if op == "H" then
             if not replyAt then
                 replyAt = true
@@ -3963,9 +4066,14 @@ end
             C_Timer.After(12, function() ns.Safe("wanted", function()
                 if not db then return end
                 Expire()
+                if not On() and KOSShare() then   -- (bounties off, KOS on: hello for the KOS lists)
+                    ns.helloNonce = tostring(math.random(100000, 999999))
+                    SendKOS({ VER, "H", ns.helloNonce })
+                end
                 if On() then
                     ns.helloNonce = tostring(math.random(100000, 999999))
-                    Send({ VER, "H", ns.helloNonce })
+                    SendVia({ VER, "H", ns.helloNonce }, nil, db.wantedGuild ~= false or (KOSShare() and db.kosGuild ~= false),
+                        db.wantedFriends ~= false or (KOSShare() and db.kosFriends ~= false))
                     local owed = ns.OwedBounties()
                     if #owed > 0 then
                         Print("|cffff8040You owe " .. #owed .. (#owed == 1 and " bounty" or " bounties") .. "|r – a Pay button shows at the mailbox.")
