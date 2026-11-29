@@ -230,7 +230,10 @@ function ns.Safe(label, fn, ...)
     local top = C.clock and C.depth == 0
     local t0, m0
     if top then C.depth = 1; t0, m0 = C.clock(), collectgarbage("count") end
+    local was = ns.running
+    ns.running = label   -- (a block from the game names what was running: /wx log)
     local ok, err = pcall(fn, ...)
+    ns.running = was
     if top then C.Spent(label or "other", C.clock() - t0, collectgarbage("count") - m0); C.depth = 0 end
     if not ok then
         err = tostring(err)
@@ -4675,7 +4678,8 @@ local function OnEvent(_, event, arg1, arg2, ...)
         if ns.UpdateChatLogPrompt then ns.UpdateChatLogPrompt() end
     elseif event == "ADDON_ACTION_FORBIDDEN" or event == "ADDON_ACTION_BLOCKED" then
         if arg1 == ADDON then
-            Log("blocked", event, tostring(arg2))
+            Log("blocked", event, tostring(arg2), "in " .. tostring(ns.running or "?"),
+                (InCombatLockdown and InCombatLockdown()) and "fight" or "no fight")
             if tostring(arg2):find("Inspect") then
                 ns.InspectBlocked()
             elseif takingShot then

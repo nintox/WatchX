@@ -11173,6 +11173,9 @@ do (function()
     local distLies
     local function Near(i)
         if (distLies and not i) or type(CheckInteractDistance) ~= "function" then return nil end
+        -- not in a fight: the game shuts CheckInteractDistance off for addons then, and every ask is an
+        -- ADDON_ACTION_BLOCKED (seen as "UNKNOWN()" – called through pcall – several a second)
+        if InCombatLockdown and InCombatLockdown() then return nil end
         local ok, v = pcall(CheckInteractDistance, "target", i or 3)
         v = ok and Plain(v)
         if v == true or v == 1 then return true elseif v == false or v == 0 then return false end
