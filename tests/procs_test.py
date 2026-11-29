@@ -195,7 +195,8 @@ check(ev('up()') == "", "and dropped after a minute without news")
 ex('C_UnitAuras.GetPlayerAuraBySpellID = oGet2; COMBAT = false; fire("PLAYER_REGEN_ENABLED"); tick(0.3, 0.1)')
 # "In a fight too" (a test, until you log out): the game's AuraContainer, as SpellActivationOverlay – a slot per proc
 # buff on you (never the target: that crashed the game), the game given its application bar; it shows that bar while
-# the buff is on → lined up; hidden → gone
+# the buff is on, and won't let WatchX hook it or ask if it's shown (seen in game: "blocked by secret aspects") – so
+# WatchX's look sits inside it, each slot in a place of its own
 ex(r"""
 SLOTS = {}
 C_Secrets = { GetSpellAuraSecrecy = function() return 0 end }
@@ -210,6 +211,8 @@ CreateFrame = function(kind, name, parent, tmpl)
             local b = oCF("Frame", nil, self)
             b.pulsableItem = oCF("Frame", nil, b); b.pulsableItem.applicationBar = oCF("StatusBar", nil, b.pulsableItem)
             b.pulsableItem.applicationBar:Hide(); b.pulsableItem.applicationBar.cooldown = oCF("Cooldown")
+            b.pulsableItem.applicationBar.HookScript = function() error("Frame:HookScript(): Cannot assign script handler for 'OnHide' (blocked by secret aspects)") end
+            b.pulsableItem.applicationBar.IsVisible = function() return "SECRETBOOL" end
             b.staticItem = oCF("Frame", nil, b)
             b.SetApplicationBar = function(_, bar, o2) b.gotBar = bar; b.gotRange = o2 end
             SLOTS[key] = { b = b, bar = b.pulsableItem.applicationBar, filter = filter, unit = self.unit, ids = o.candidateFilters.includeSpellIDs, tmpl = o.templateNames[1] }
@@ -230,22 +233,23 @@ check(ev('SLOTS["buffFingers of Frost@1"] ~= nil and SLOTS["buffFingers of Frost
       "a slot in the game's aura container for Fingers of Frost, on you")
 check(ev('SLOTS["buffFingers of Frost@1"].b.gotBar == SLOTS["buffFingers of Frost@1"].bar'), "the game is given its application bar (as SAO does)")
 check(ev('SLOTS["debuffFreeze@1"] == nil'), "never a slot on the target (that crashed the game)")
+check(ev('WatchXProc:IsShown()'), "the spot holding the slots is shown (they show only inside it)")
 check(ev('SLOTS["buffHeating Up@1"] == nil'), "not Heating Up (only from 3 stacks: the game can't be told that)")
-check(ev('SLOTS["buffFingers of Frost@1"].b.edge ~= nil'), "dressed in WatchX's look")
-ex('NS.db.sounds = { proc = "raid" }; PLAYED = 0; COMBAT = true; C_UnitAuras.GetPlayerAuraBySpellID = function() return nil end; SLOTS["buffFingers of Frost@1"].bar:Show(); tick(0.3, 0.1)')
-check(ev('up()') == "Fingers of Frost" and ev('PLAYED') == 1, "in a fight the game shows it: lined up, with the sound: " + str(ev('up()')))
-ex('SLOTS["buffMissile Barrage@1"].bar:Show(); tick(0.3, 0.1)')
-check(ev('up()') == "Fingers of Frost + Missile Barrage", "a double proc: both side by side")
+check(ev('SLOTS["buffFingers of Frost@1"].b.edge ~= nil'), "dressed in WatchX's look (inside the bar the game shows – no hooks on it)")
+check(ev('SLOTS["buffFingers of Frost@1"].b.icon:GetParent():GetParent() == SLOTS["buffFingers of Frost@1"].bar'), "its look inside the game's application bar")
 p1 = ev('({SLOTS["buffFingers of Frost@1"].b:GetPoint()})[4]'); p2 = ev('({SLOTS["buffMissile Barrage@1"].b:GetPoint()})[4]')
-check(p1 < 0 and p2 > 0, "placed out from the middle: %s / %s" % (p1, p2))
-ex('SLOTS["buffFingers of Frost@1"].bar:Hide(); tick(0.3, 0.1)')
-check(ev('up()') == "Missile Barrage", "the game hides it: gone")
+check(p1 != p2, "two slots, two places (a double proc side by side): %s / %s" % (p1, p2))
+ex('C_UnitAuras.GetPlayerAuraBySpellID = oGet2 or C_UnitAuras.GetPlayerAuraBySpellID; BUFF[400670] = 1; fire("UNIT_AURA", "player"); tick(0.3, 0.1)')
+check("Fingers of Frost" not in ev('up()'), "the old way doesn't show it too (the game's slot does): " + str(ev('up()')))
+ex('NS.ProcSlotsOn(false); fire("UNIT_AURA", "player"); tick(0.3, 0.1)')
+check("Fingers of Frost" in ev('up()'), "(slots off: the old way shows it again): " + str(ev('up()')))
+ex('NS.ProcSlotsOn(true); BUFF[400670] = nil; fire("UNIT_AURA", "player"); tick(0.3, 0.1)')
 ex('NS.db.procOff = { ["Missile Barrage"] = true }; fire("UNIT_AURA", "player"); tick(0.3, 0.1)')
 check(ev('up()') == "" and ev('SLOTS["buffMissile Barrage@1"].enabled') == False, "ticked off: its slot off")
 ex('NS.db.procOff = nil; NS.db.procSpot = { ["Fingers of Frost"] = 2 }; fire("UNIT_AURA", "player"); tick(0.3, 0.1)')
 check(ev('SLOTS["buffFingers of Frost@2"] ~= nil and SLOTS["buffFingers of Frost@1"].enabled == false'), "sent to spot 2: a slot there, the old one off")
 ex('CHATLINES = {}; SlashCmdList.WATCHX("procs why")')
-check("seen working" in " ".join(str(l) for l in ev('CHATLINES').values()), "/wx procs why says the game's slots work")
+check("shows them itself" in " ".join(str(l) for l in ev('CHATLINES').values()), "/wx procs why: the slots on, the game showing them itself")
 ex('SlashCmdList.WATCHX("procs fight"); tick(0.3, 0.1)')
 check(not ev('NS.ProcSlotsOn()') and ev('SLOTS["buffMissile Barrage@1"].enabled') == False and ev('up()') == "", "switched off again: every slot off")
 ex('NS.db.procSpot = nil; COMBAT = false; C_UnitAuras.GetPlayerAuraBySpellID = oGet2 or C_UnitAuras.GetPlayerAuraBySpellID; tick(0.3, 0.1)')
