@@ -13259,9 +13259,9 @@ do (function()
             local ok, a = pcall(A.GetAuraDataByIndex, "player", i, "HELPFUL")
             if not ok or type(a) ~= "table" then break end
             local d, n, id = tonumber(Plain(a.duration)), Plain(a.name), tonumber(Plain(a.spellId))
-            if d and d > 60 then
-                if type(n) == "string" then long[n] = true end
-                if id then long[id] = true end
+            if d and d >= 30 then   -- (how long it lasts: a proc from the list is only left out over a minute)
+                if type(n) == "string" then long[n] = d end
+                if id then long[id] = d end
             end
         end
     end
@@ -13273,10 +13273,17 @@ do (function()
         ["Gift of the Wild"] = true, ["Thorns"] = true, ["Lightning Shield"] = true, ["Water Shield"] = true,
         ["Blessing of Might"] = true, ["Blessing of Wisdom"] = true, ["Blessing of Kings"] = true,
         ["Righteous Fury"] = true, ["Trueshot Aura"] = true, ["Amplify Magic"] = true, ["Dampen Magic"] = true,
+        -- shields and the like: lit up in a fight, but nothing that procced
+        ["Mana Shield"] = true, ["Ice Barrier"] = true, ["Frost Ward"] = true, ["Fire Ward"] = true,
+        ["Power Word: Shield"] = true, ["Sacrifice"] = true, ["Shadow Ward"] = true, ["Ice Block"] = true,
+        ["Evocation"] = true, ["Bloodrage"] = true, ["Berserker Rage"] = true, ["Divine Shield"] = true,
     }
-    local function LongBuff(name, id)
+    -- over `over` seconds (a minute if not said); remembered ones too (true: saved by an older WatchX, over a minute)
+    local function LongBuff(name, id, over)
+        over = over or 60
         local long = LongSet()
-        if ORDINARY[name] or long[name] or (id and long[id]) then return true end
+        local function Past(v) return v == true or (type(v) == "number" and v > over) end
+        if ORDINARY[name] or Past(long[name]) or (id and Past(long[id])) then return true end
         local a
         local f = C_UnitAuras and C_UnitAuras.GetPlayerAuraBySpellID
         if id and type(f) == "function" then
@@ -13285,12 +13292,11 @@ do (function()
         end
         a = a or ByName("player", name, "HELPFUL")
         local d = a and tonumber(Plain(a.duration))
-        if d and d > 60 then
-            long[name] = true
-            if id then long[id] = true end
-            return true
+        if d and d >= 30 then
+            long[name] = d
+            if id then long[id] = d end
         end
-        return false
+        return d ~= nil and d > over
     end
     -- what's watched: your class's procs and your own buffs: { key, name, check() -> up (true/false/nil), stacks;
     -- icon, press }
@@ -13370,14 +13376,15 @@ do (function()
         id = Plain(id)
         if type(id) ~= "number" then return end
         if not on then Drop("g" .. id) return end
-        if not On() or db().procGame == false then return end
+        if not On() or db().procGame ~= true then return end   -- (off unless ticked: it lights up shields too)
         local get = C_Spell and C_Spell.GetSpellName
         local ok, n = pcall(get or GetSpellInfo, id)
         n = ok and Plain(n)
         local off = type(db().procOff) == "table" and db().procOff or {}
         if type(n) ~= "string" or n == "" or off[n] then return end
-        for _, e in ipairs(active) do if e.name == n then return end end   -- (already up from the list)
-        if LongBuff(n, id) then return end   -- (Battle Shout and the like: not a proc)
+        -- already up from the list (or the spell a proc there is for: Ice Lance with Fingers of Frost up)
+        for _, e in ipairs(active) do if e.name == n or e.press == n then return end end
+        if LongBuff(n, id, 29) then return end   -- (Battle Shout, Mana Shield and the like: not a proc)
         Show("g" .. id, n, Icon(id))
         C_Timer.After(20, function() Drop("g" .. id) end)   -- (in case the game never says it's out)
     end
@@ -13583,7 +13590,8 @@ do (function()
             function() return db().procGlow ~= false end, function(v) db().procGlow = v; ns.ProcLayout() end)
         check("Its name beside it", "\"Fingers of Frost\" and what to press (→ Ice Lance) – off: just the icon",
             function() return db().procText == true end, function(v) db().procText = v or nil; ns.ProcLayout() end)
-        check("What the game lights up itself", "any proc glow the game shows, whatever your class", key("procGame"))
+        check("What the game lights up itself", "any button the game lights up – off by default: it lights shields too",
+            function() return db().procGame == true end, function(v) db().procGame = v or nil end)
         local test = Button(page, "Test", 80, 22, function() ns.ProcsDemo() end)
         test:SetPoint("TOPLEFT", page, "TOPLEFT", L, y - 2)
         local back = Button(page, "Put them back", 120, 22, function()
