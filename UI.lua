@@ -12192,6 +12192,19 @@ do (function()
         local tf, ts = fr.time:GetFont()
         if tf then fr.time:SetFont(tf, ts or 13, "OUTLINE") end
         fr.time:Hide()
+        -- when you can cast it again: the game's own swipe and numbers on the icon (it draws them in a fight too,
+        -- when Forever hides the cooldown from addons) – nothing in Lua runs while it counts down
+        fr.cd = CreateFrame("Cooldown", nil, fr, "CooldownFrameTemplate")
+        fr.cd:SetAllPoints(fr.icon)
+        fr.cd:SetFrameLevel(fr.bar:GetFrameLevel() + 3)
+        fr.cd:SetDrawEdge(false)
+        fr.cd:SetHideCountdownNumbers(false)
+        fr.cd:SetSwipeColor(0, 0, 0, 0.75)
+        fr.cd:SetScript("OnCooldownDone", function()
+            fr.cdKey = nil
+            if ns.UpdateShield then ns.Safe("shield", ns.UpdateShield) end
+        end)
+        fr.cd:Hide()
         local function Pulser(region)
             local ag = region:CreateAnimationGroup()
             ag:SetLooping("BOUNCE")
@@ -12291,16 +12304,24 @@ do (function()
         fr.name:SetFontObject(font)
         fr.amount:SetFontObject(h >= 16 and "GameFontHighlight" or "GameFontHighlightSmall")
         fr.icon:SetSize(h + 4, h + 4)
+        local cfs = fr.cd.GetCountdownFontString and fr.cd:GetCountdownFontString()
+        if cfs then
+            local tf = fr.time:GetFont()
+            if tf then cfs:SetFont(tf, math.max(9, math.floor((h + 4) * 0.55)), "OUTLINE") end
+        end
+        fr.cd:SetDrawSwipe(d.shieldIcon ~= false)   -- (no icon: just the numbers where it would be)
         if fr.lastPaint and ns.ShieldRepaint then ns.ShieldRepaint() end
     end
-    local function Paint(names, amount, top, color, icon, extras, guess)
+    -- (cooling: the shield's gone, its spell not ready yet – an empty bar, no amount)
+    local function Paint(names, amount, top, color, icon, extras, guess, cooling)
         if not fr then Build() end
         local d = db()
-        fr.lastPaint = { names, amount, top, color, icon, extras, guess }
+        fr.lastPaint = { names, amount, top, color, icon, extras, guess, cooling }
         fr.name:SetText(names or "")
         fr.name:SetShown(d.shieldNames ~= false and d.shieldVertical ~= true)   -- (upright: no room for names)
         local shown = Short(amount)
         if guess and not Secret(shown) then shown = shown .. "?" end   -- (no live amount: what it holds when new)
+        if cooling then shown = "" end
         pcall(fr.amount.SetText, fr.amount, shown)
         fr.amount:SetShown(d.shieldAmount ~= false)
         fr.bar:SetMinMaxValues(0, math.max(1, tonumber(top) or 1))
@@ -12315,8 +12336,14 @@ do (function()
         fr:Show()
     end
     -- (a change on the settings page: the same again, in the new look)
-    local function Repaint() local l = fr and fr.lastPaint; if l then Paint(l[1], l[2], l[3], l[4], l[5], l[6], l[7]) end end
+    local function Repaint() local l = fr and fr.lastPaint; if l then Paint(l[1], l[2], l[3], l[4], l[5], l[6], l[7], l[8]) end end
     ns.ShieldRepaint = Repaint
+    -- what its icon counts down: "cd" when you can cast it again (the usual), "left" how long it lasts, "none"
+    local function IconMode()
+        local m = db().shieldIconTime
+        if m == "cd" or m == "left" or m == "none" then return m end
+        return db().shieldTimer == false and "none" or "cd"   -- (the old "Time left" tick off: nothing)
+    end
     -- time left (ends: GetTime() it runs out; nil: not known / none) – and the pulse in its last 5 seconds
     local function Pulse(on)
         for _, ag in ipairs(fr and fr.pulses or {}) do
@@ -12339,7 +12366,7 @@ do (function()
         else fr.time:SetPoint("LEFT", fr, "RIGHT", 7, 0) end
         fr.time:SetText(t)
         if left <= 5 then fr.time:SetTextColor(1, 0.3, 0.2) else fr.time:SetTextColor(1, 0.95, 0.8) end
-        fr.time:SetShown(d.shieldTimer ~= false)
+        fr.time:SetShown(IconMode() == "left")
         Pulse(left <= 5 and d.shieldPulse ~= false)
     end
     ns.ShieldSetTimer = SetTimer
@@ -12349,8 +12376,89 @@ do (function()
         local ok, t = pcall(f, name)
         return ok and Plain(t) or nil
     end
+    -- When you can cast it again: the shield's own spell (yours – a priest's shield on a mage has none). Read from
+    -- the game when it lets you; in a fight Forever may hide the numbers – then the game still draws its own timer on
+    -- the icon, and WatchX keeps the bar up for the spell's usual cooldown (learnt when seen, else these).
+    local CD = { ["Ice Barrier"] = 30, ["Fire Ward"] = 30, ["Frost Ward"] = 30, ["Shadow Ward"] = 30 }
+    local cool = {}         -- spell name -> { ready = GetTime() it's ready, len = its cooldown, guess = numbers hidden }
+    local cdName            -- the spell the icon counts down for (the last shield of yours)
+    local seenNames = {}    -- the shields up last time (one that's new: cast now)
+    local function SpellRef(name)
+        local f = C_Spell and C_Spell.GetSpellInfo
+        if f then
+            local ok, i = pcall(f, name)
+            local id = ok and type(i) == "table" and Plain(i.spellID)
+            if type(id) == "number" then return id end
+        end
+        return name
+    end
+    -- its cooldown now: ready-at (GetTime) and its length · false: ready · "hidden": on one (or the global
+    -- cooldown), the numbers hidden · nil: not your spell / can't ask
+    local function ReadCd(name)
+        local f = C_Spell and C_Spell.GetSpellCooldown
+        if not (f and name) then return nil end
+        local ok, c = pcall(f, SpellRef(name))
+        if not ok or type(c) ~= "table" then return nil end
+        local s, d = Plain(c.startTime), Plain(c.duration)
+        if type(s) == "number" and type(d) == "number" then
+            if s > 0 and d > 1.5 then return s + d, d end   -- (1.5 s or less: just the global cooldown)
+            return false
+        end
+        if Plain(c.isActive) == false then return false end
+        return "hidden"
+    end
+    local function Track(name, fresh)
+        local r, len = ReadCd(name)
+        local now = GetTime()
+        if r == nil then return nil, false end
+        if type(r) == "number" then
+            local d = db()
+            d.shieldCd = type(d.shieldCd) == "table" and d.shieldCd or {}
+            d.shieldCd[name] = len   -- (its length, talents and all: for a fight that hides it)
+            cool[name] = { ready = r, len = len }
+        elseif r == false then
+            cool[name] = nil
+        elseif fresh and not (cool[name] and cool[name].ready > now) then   -- hidden, and just cast
+            local L = type(db().shieldCd) == "table" and tonumber(db().shieldCd[name]) or CD[name]
+            if L then cool[name] = { ready = now + L, len = L, guess = true } end
+        end
+        if cool[name] and cool[name].ready <= now then cool[name] = nil end
+        return cool[name], true
+    end
+    -- the shields on the bar now: which of them is yours (its cooldown on the icon)
+    local function PickCd(names)
+        local here, pick = {}, nil
+        for _, n in ipairs(names) do
+            here[n] = true
+            local _, mine = Track(n, not seenNames[n])
+            if mine and not pick then pick = n end
+        end
+        seenNames = here
+        if pick then cdName = pick end
+        return pick
+    end
+    -- the icon's swipe and numbers (the game counts it down)
+    local function ShowCd(name)
+        if not (fr and fr.cd) then return end
+        local c = name and IconMode() == "cd" and cool[name]
+        if not c then
+            if fr.cdKey then fr.cdKey = nil; if fr.cd.Clear then fr.cd:Clear() else fr.cd:SetCooldown(0, 0) end end
+            fr.cd:Hide()
+            return
+        end
+        fr.cd:Show()
+        local get = C_Spell and C_Spell.GetSpellCooldownDuration
+        if c.guess and get and fr.cd.SetCooldownFromDurationObject then   -- (numbers hidden: the game's own timer)
+            if fr.cdKey == "game:" .. name then return end
+            local ok, o = pcall(get, SpellRef(name), true)
+            if ok and o and pcall(fr.cd.SetCooldownFromDurationObject, fr.cd, o, true) then fr.cdKey = "game:" .. name return end
+        end
+        local key = name .. ":" .. (c.ready - c.len)
+        if fr.cdKey ~= key then fr.cdKey = key; fr.cd:SetCooldown(c.ready - c.len, c.len) end
+    end
     local function Stop()
         if ticker then ticker:Cancel(); ticker = nil end
+        ShowCd(nil)
         SetTimer(nil)
         if fr and not moving then fr:Hide() end
     end
@@ -12383,8 +12491,11 @@ do (function()
                 if onBar and endsBy[s.name] then soon = math.min(soon or math.huge, endsBy[s.name]) end
             end
             if readable then for n in pairs(endsBy) do if not names[n] then endsBy[n] = nil end end end
+            -- yours of the ones on the bar: its icon, counting down when you can cast it again
+            local cdn = PickCd(#mains > 0 and mains or { list[1].name })
+            local cdIcon = cdn and IconMode() == "cd" and Icon(cdn)
             if #mains > 0 then
-                last = { names = table.concat(mains, " + "), top = allTop, color = color, icon = Icon(iconName) }
+                last = { names = table.concat(mains, " + "), top = allTop, color = color, icon = cdIcon or Icon(iconName) }
                 Paint(last.names, all, allTop, color, last.icon, extra, guess)
             else   -- only one-kind shields (a Fire Ward): that one on the bar
                 local s = list[1]
@@ -12393,6 +12504,7 @@ do (function()
                     #extras > 1 and table.concat(extras, "  ", 2) or nil, s.guess)
             end
             SetTimer(soon)
+            ShowCd(cdn)
         elseif not readable and (function()
                     local up = ShieldsUp()
                     if total ~= nil and (Secret(total) or (tonumber(total) or 0) > 0) then return up == nil or #up > 0 end
@@ -12414,37 +12526,61 @@ do (function()
                 end
                 for n in pairs(endsBy) do if not here[n] then endsBy[n] = nil end end
             end
+            local cdn
             if up and #up > 0 then
                 l.names = table.concat(up, " + ")
                 l.color = COLORS[up[1]] or l.color
-                l.icon = l.icon or Icon(up[1])
+                cdn = PickCd(up)
+                l.icon = (cdn and IconMode() == "cd" and Icon(cdn)) or l.icon or Icon(up[1])
             end
             if total ~= nil and not Secret(total) then l.top = math.max(l.top or 1, total) end
             last = l
             Paint(l.names, total or l.top, l.top, l.color, l.icon, nil, total == nil)
             SetTimer(soon)
+            ShowCd(cdn)
         else
             last = nil
+            seenNames = {}
             for n in pairs(endsBy) do endsBy[n] = nil end
             SetTimer(nil)
-            if ticker then ticker:Cancel(); ticker = nil end
-            if db().shieldAlways == true then   -- no shield, but always shown: an empty bar
-                Paint("No shield", 0, 1, { 1, 0.82, 0 }, nil, nil)
-            elseif fr and not moving then
-                fr:Hide()
+            -- it broke or ran out, its spell not ready yet: the bar stays, empty, the icon counting down
+            local stay = cdName and IconMode() == "cd" and db().shieldCdStay ~= false and Track(cdName, false)
+            if stay then
+                Paint(cdName, 0, 1, COLORS[cdName] or { 1, 0.82, 0 }, Icon(cdName), nil, nil, true)
+                ShowCd(cdName)
+            else
+                ShowCd(nil)
+                if ticker then ticker:Cancel(); ticker = nil end
+                if db().shieldAlways == true then   -- no shield, but always shown: an empty bar
+                    Paint("No shield", 0, 1, { 1, 0.82, 0 }, nil, nil)
+                elseif fr and not moving then
+                    fr:Hide()
+                end
+                return
             end
-            return
         end
-        if not ticker and C_Timer and C_Timer.NewTicker then   -- (4 a second while a shield is up: it drains as you're hit)
+        if not ticker and C_Timer and C_Timer.NewTicker then   -- (4 a second while a shield is up: it drains as you're hit; and while it cools down)
             ticker = C_Timer.NewTicker(0.25, function() ns.Safe("shield", Update) end)
         end
     end
     ns.UpdateShield = Update
     local preview
+    -- (an example: 24 s left of the shield, its spell ready in 21)
+    local function DemoCd(on)
+        if not (fr and fr.cd) then return end
+        if on and IconMode() == "cd" then
+            fr.cdKey = "demo"
+            fr.cd:Show()
+            fr.cd:SetCooldown(GetTime() - 9, 30)
+        elseif fr.cdKey == "demo" or not on then
+            ShowCd(nil)
+        end
+    end
     local function Example()
         Paint("Power Word: Shield", 620, 942, COLORS["Power Word: Shield"], Icon("Power Word: Shield"),
             Hex(SCHOOL.Fire) .. "+475 Fire|r")
         SetTimer(GetTime() + 24)
+        DemoCd(true)
     end
     function ns.ShieldPreview(on)
         preview = on and true or nil
@@ -12526,7 +12662,22 @@ do (function()
         check("Names on the bar", "Power Word: Shield + Ice Barrier", "shieldNames", true)
         check("The amount", "how much is left", "shieldAmount", true)
         check("Icon", "the shield's icon beside the bar", "shieldIcon", true)
-        check("Time left", "how long the shield lasts, on its icon", "shieldTimer", true)
+        do   -- what the icon counts down
+            local NAMES = { cd = "Cooldown", left = "Time left", none = "Nothing" }
+            local NEXT = { cd = "left", left = "none", none = "cd" }
+            local lab = page:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+            lab:SetPoint("TOPLEFT", page, "TOPLEFT", L + 4, y - 4)
+            lab:SetText("On the icon")
+            local b = FlatButton(page, "", 98, 20)
+            b:SetPoint("TOPLEFT", page, "TOPLEFT", CTRL, y - 1)
+            b:SetScript("OnClick", function() db().shieldIconTime = NEXT[IconMode()]; changed() end)
+            local h = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+            h:SetPoint("LEFT", b, "RIGHT", 10, 0)
+            h:SetText("click: when you can cast it again · how long it lasts · nothing")
+            refresh[#refresh + 1] = function() SetButtonText(b, NAMES[IconMode()] .. "  |cff999999»|r") end
+            y = y - 27
+        end
+        check("Stays while it cools down", "it broke or ran out: the bar, empty, till you can cast it again", "shieldCdStay", true)
         check("Pulse when it runs out", "the bar pulses in its last 5 seconds", "shieldPulse", true)
         check("Wards under it", "the ones for one kind of damage only: \"+523 Fire\"", "shieldWards", true)
         heading("LOOK")
@@ -12604,6 +12755,8 @@ do (function()
                 .. "Mana Shield, a voidwalker's Sacrifice, Fire / Frost / Shadow Ward, protection potions. The amount "
                 .. "counts down on the buff as you're hit. In a fight Forever hides your buffs: then the game's own total "
                 .. "is shown, with the last names.",
+            "On its icon: when you can cast it again (Ice Barrier, the wards) – the game counts it down itself, in a "
+                .. "fight too.",
             "|cff808080/wx shield – a test  ·  /wx shield why – what the game says  ·  Unlock bars (top) to move it|r",
         }, "\n"))
         page:SetScript("OnShow", function() for _, fn in ipairs(refresh) do fn() end; ns.ShieldPreview(true) end)
@@ -12636,6 +12789,7 @@ do (function()
         demo = true
         local amount, top = 942, 942
         local ends = GetTime() + 8.5
+        DemoCd(true)
         local function Step()
             if amount <= 0 or not demo then
                 demo = nil
@@ -12676,12 +12830,30 @@ do (function()
             end
         end
         if n == 0 then P("  No shield on you that WatchX can read.") end
+        local asked = {}
+        for _, name in ipairs({ cdName or "Ice Barrier", "Fire Ward", "Frost Ward", "Shadow Ward", "Power Word: Shield" }) do
+            if not asked[name] then
+                asked[name] = true
+                local r, len = ReadCd(name)
+                if r ~= nil then
+                    local c = cool[name]
+                    P(("  %s – when you can cast it again: %s%s"):format(name,
+                        type(r) == "number" and ("in %.0f s (its cooldown %.0f s)"):format(r - GetTime(), len)
+                            or r == false and "now" or "the game hides it (a fight) – its own timer on the icon",
+                        c and c.guess and (" · the bar stays %.0f s more"):format(c.ready - GetTime()) or ""))
+                end
+            end
+        end
     end
     local ev = CreateFrame("Frame")
-    for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "UNIT_ABSORB_AMOUNT_CHANGED" }) do pcall(ev.RegisterEvent, ev, e) end
+    for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "UNIT_ABSORB_AMOUNT_CHANGED", "SPELL_UPDATE_COOLDOWN" }) do pcall(ev.RegisterEvent, ev, e) end
     if ev.RegisterUnitEvent then pcall(ev.RegisterUnitEvent, ev, "UNIT_AURA", "player") else pcall(ev.RegisterEvent, ev, "UNIT_AURA") end
     ev:SetScript("OnEvent", function(_, e, unit, info)
         if (e == "UNIT_AURA" or e == "UNIT_ABSORB_AMOUNT_CHANGED") and unit ~= "player" then return end
+        if e == "SPELL_UPDATE_COOLDOWN" then   -- (a cast: the icon's timer read again – only once a shield of yours was seen)
+            if not cdName then return end
+            if fr and fr.cdKey ~= "demo" then fr.cdKey = nil end
+        end
         if e == "UNIT_AURA" and info and ns.AuraNews then ns.Safe("aura news", ns.AuraNews, unit, info) end
         ns.Safe("shield", Update)
     end)

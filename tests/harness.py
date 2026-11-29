@@ -58,6 +58,10 @@ function methods:CreateFontString() local t=NewFrame("FontString"); t.__parent=s
 function methods:CreateAnimationGroup() local g=NewFrame("AnimationGroup"); g.__playing=false; return g end
 function methods:CreateAnimation() return NewFrame("Animation") end
 function methods:Play() self.__playing=true end function methods:Stop() self.__playing=false end function methods:IsPlaying() return self.__playing end
+function methods:SetCooldown(st,d) self.__cd={st,d}; self.__cdObj=nil end
+function methods:SetCooldownFromDurationObject(o) self.__cdObj=o; self.__cd=nil end
+function methods:Clear() self.__cd=nil; self.__cdObj=nil end
+function methods:GetCountdownFontString() if not self.__cfs then self.__cfs=NewFrame("FontString") end return self.__cfs end
 function methods:SetDrawLayer(l,s) self.__layer=l; self.__sub=s or 0 end function methods:GetDrawLayer() return self.__layer, self.__sub end
 function methods:SetText(t) self.__text=t end function methods:GetText() return self.__text end
 function methods:GetStringWidth() return #(tostring(self.__text or ""))*6 end

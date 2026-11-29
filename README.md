@@ -36,7 +36,8 @@
   `/wx range attach` / `free` places it, `/wx range` shows what the game answers.
 - **Shield** – how much your shields still soak up (Power Word: Shield, Ice Barrier, Mana Shield, Sacrifice, Fire /
   Frost / Shadow Ward, protection potions): a bar that drains as they're hit, one-kind wards under it ("+523 Fire").
-  Time left on its icon; it pulses as it runs out. `/wx shield` to test, `/wx shield why` for what the game says.
+  On its icon when you can cast it again (the game counts it down, in a fight too; the bar stays till then), or its
+  time left; it pulses as it runs out. `/wx shield` to test, `/wx shield why` for what the game says.
 - **Class procs** – a glowing icon (Forever's gold edge) for each proc that's up, stacks on it: Forever's full list for
   every class (Overpower, Revenge, Riposte, Missile Barrage, Fingers of Frost, Freeze → Ice Lance, Clearcasting, Shadow
   Trance …) plus any buff you add yourself (by name or spell ID, on you or on your target). Tick each on or off, send it
