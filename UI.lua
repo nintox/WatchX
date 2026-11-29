@@ -14105,11 +14105,10 @@ do (function()
     end
     -- In a fight Forever hides your buffs from addons – the game still shows them itself, in its AuraContainer (as
     -- SpellActivationOverlay does). Each proc buff (and Freeze on your target) gets a slot there, dressed in WatchX's
-    -- look and put in its spot: the game shows it while the buff is on. When it shows or hides one, WatchX hears it
-    -- and lines them up. Until the game has shown one, the old way asks too (so nothing is missed if it can't).
+    -- look and put in its spot: the game shows it while the buff is on (and writes its stacks on it).
     -- A test, off unless switched on – and only until you log out or /reload (not saved: if the game closes itself
-    -- with it on, it's off when you come back). The first try – with target slots and a bare slot – crashed the game
-    -- when you targeted a mob; now only buffs on you, in a slot with the parts the game expects (SAO's).
+    -- with it on, it's off when you come back). The first try – with a bare slot – crashed the game when you
+    -- targeted a mob; now a slot with the parts the game expects (SAO's), for the target too as SAO has it.
     local BOX = { slots = {}, boxes = {}, works = false, on = false }   -- slots: key -> { w, spot, btn, face, on }
     local boxReady
     function ns.ProcSlotsOn(v) if v ~= nil then BOX.on = v and true or false end return BOX.on end
@@ -14127,7 +14126,7 @@ do (function()
         return true
     end
     local function Box(unit, s)
-        if unit ~= "player" then return false end   -- (never the target: that one crashed the game)
+        -- (the target too, as SpellActivationOverlay does – the first try crashed with a bare slot; now the full one)
         local k = unit .. s
         if BOX.boxes[k] ~= nil then return BOX.boxes[k] end
         local ok, c = pcall(CreateFrame, "AuraContainer", nil, Frame(s), "CustomAuraContainerTemplate")
@@ -14199,6 +14198,22 @@ do (function()
         face.press:SetText(r.w.press and ("→ " .. r.w.press) or ""); face.press:SetShown(text)
         face.glow:SetShown(lit); face.glow2:SetShown(lit)
         if lit then for _, g in ipairs(face.pulses) do pcall(g.Play, g) end end
+        -- its stacks (Fingers of Frost: 2): the game writes them in the slot's own number – shown, in WatchX's look,
+        -- over the icon
+        local cnt = b.staticItem and b.staticItem.applicationCount
+        if cnt then
+            pcall(function()
+                b.staticItem:SetFrameLevel(face.edge:GetFrameLevel() + 2)
+                local cf = face.count:GetFont()
+                if cf then cnt:SetFont(cf, 18, "OUTLINE") end
+                cnt:ClearAllPoints()
+                cnt:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", -3, 4)
+                cnt:SetJustifyH("RIGHT")
+                cnt:SetTextColor(1, 0.95, 0.8)
+                cnt:SetShadowColor(0, 0, 0, 1); cnt:SetShadowOffset(1, -1)
+                cnt:Show()
+            end)
+        end
         for _, k in ipairs({ "icon", "glow", "glow2", "count", "name", "press", "pulses", "pop", "edge", "shadow" }) do b[k] = face[k] end
         r.face = face
         BoxPlace(r)
@@ -14257,7 +14272,7 @@ do (function()
         if On() then
             local off = type(db().procOff) == "table" and db().procOff or {}
             for _, w in ipairs(list) do
-                if w.ids and #w.ids > 0 and not w.stacks and not w.reactive and not w.aura then   -- (buffs on you only)
+                if w.ids and #w.ids > 0 and not w.stacks and (not w.reactive or w.aura) then   -- (buffs on you, Freeze on your target)
                     if not off[w.name] and not (not w.own and not w.aura and LongBuff(w.name, w.ids[1])) then
                         local s = SpotOf(w.name)
                         local r = BoxSlot(w, s)

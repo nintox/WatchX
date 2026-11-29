@@ -213,7 +213,7 @@ CreateFrame = function(kind, name, parent, tmpl)
             b.pulsableItem.applicationBar:Hide(); b.pulsableItem.applicationBar.cooldown = oCF("Cooldown")
             b.pulsableItem.applicationBar.HookScript = function() error("Frame:HookScript(): Cannot assign script handler for 'OnHide' (blocked by secret aspects)") end
             b.pulsableItem.applicationBar.IsVisible = function() return "SECRETBOOL" end
-            b.staticItem = oCF("Frame", nil, b)
+            b.staticItem = oCF("Frame", nil, b); b.staticItem.applicationCount = b.staticItem:CreateFontString(); b.staticItem.applicationCount:Hide()
             b.SetApplicationBar = function(_, bar, o2) b.gotBar = bar; b.gotRange = o2 end
             SLOTS[key] = { b = b, bar = b.pulsableItem.applicationBar, filter = filter, unit = self.unit, ids = o.candidateFilters.includeSpellIDs, tmpl = o.templateNames[1] }
             o.initializeFrame(b)
@@ -232,7 +232,9 @@ check(ev('NS.ProcSlotsOn()') and "until you log out" in " ".join(str(l) for l in
 check(ev('SLOTS["buffFingers of Frost@1"] ~= nil and SLOTS["buffFingers of Frost@1"].ids[400670] == true and SLOTS["buffFingers of Frost@1"].unit == "player"'),
       "a slot in the game's aura container for Fingers of Frost, on you")
 check(ev('SLOTS["buffFingers of Frost@1"].b.gotBar == SLOTS["buffFingers of Frost@1"].bar'), "the game is given its application bar (as SAO does)")
-check(ev('SLOTS["debuffFreeze@1"] == nil'), "never a slot on the target (that crashed the game)")
+check(ev('SLOTS["debuffFreeze@1"] ~= nil and SLOTS["debuffFreeze@1"].unit == "target" and SLOTS["debuffFreeze@1"].filter == "HARMFUL" and SLOTS["debuffFreeze@1"].ids[122] == true'),
+      "Freeze / Frost Nova on your target: a slot on the target, as SAO has it (the full slot now)")
+check(ev('SLOTS["buffFingers of Frost@1"].b.staticItem.applicationCount:IsShown()'), "the slot's own number shown: the game writes its stacks there (Fingers of Frost: 2)")
 check(ev('WatchXProc:IsShown()'), "the spot holding the slots is shown (they show only inside it)")
 check(ev('SLOTS["buffHeating Up@1"] == nil'), "not Heating Up (only from 3 stacks: the game can't be told that)")
 check(ev('SLOTS["buffFingers of Frost@1"].b.edge ~= nil'), "dressed in WatchX's look (inside the bar the game shows – no hooks on it)")

@@ -28,7 +28,7 @@
 			<Frame parentKey="staticItem" setAllPoints="true">
 				<Layers>
 					<Layer level="OVERLAY">
-						<FontString parentKey="applicationCount" font="NumberFontNormal" setAllPoints="true" justifyH="CENTER" justifyV="MIDDLE" hidden="true"/>
+						<FontString parentKey="applicationCount" font="NumberFontNormal" setAllPoints="true" justifyH="CENTER" justifyV="MIDDLE"/>
 					</Layer>
 				</Layers>
 			</Frame>
