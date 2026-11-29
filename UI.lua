@@ -1220,6 +1220,8 @@ local function BuildSettings()
         function() return db().enemyPlayers end, function(v) ns.SetEnemyPlayers(v) end, openAlerts)
     module("Attacked while idle or AFK", "phone alert",
         function() return db().attackAlert end, function(v) db().attackAlert = v end)
+    module("Shield (absorbs)", "how much your shields still soak up – PW: Shield, Ice Barrier, Mana Shield, wards, potions",
+        function() return db().shieldBar ~= false end, function(v) db().shieldBar = v; if ns.UpdateShield then ns.UpdateShield() end end)
     module("Range to your target", "melee, yards, can they reach you (a friend: your heals)",
         function() return db().plateRange ~= false end, function(v) db().plateRange = v; if ns.StartRange then ns.StartRange() end end,
         function() ns.OpenRangeSettings() end)
@@ -3496,6 +3498,7 @@ function ns.StartMove(keepWindow)
     if ns.CombatTextMove then ns.CombatTextMove(true) end
     if ns.SwingMove then ns.SwingMove(true) end
     if ns.RangeMove then ns.RangeMove(true) end
+    if ns.ShieldMove then ns.ShieldMove(true) end
 end
 
 function ns.ToggleUnlock()
@@ -3526,6 +3529,7 @@ function ns.StopMove(why)
     if ns.CombatTextMove then ns.CombatTextMove(false) end
     if ns.SwingMove then ns.SwingMove(false) end
     if ns.RangeMove then ns.RangeMove(false) end
+    if ns.ShieldMove then ns.ShieldMove(false) end
     ns.Print(why or "Locked.")
     ns.RefreshUI()
     ns.UpdateTargetButton()
@@ -11778,6 +11782,293 @@ do (function()
             C_Timer.After(0, function() if fr and fr.attached and not fr.dragging then ns.Safe("range", ns.RangePlace) end end)
         end
         ns.Safe("range", Start)
+    end)
+end)() end
+
+-- Shield: how much damage your shields still soak up (Power Word: Shield, Ice Barrier, Mana Shield, Sacrifice, Fire /
+-- Frost / Shadow Ward, protection potions …) – a bar that drains as they're hit, the amount on it, under it the ones
+-- for one kind of damage only ("+600 Fire"). Any buff of yours whose text says "Absorbs 1200 damage" counts. The
+-- amounts come from the buff itself (it counts down as it's hit), else the game's total; hidden by the game in a
+-- fight, they're still shown (the game draws them) – just not split up. Moves with Unlock bars.
+do (function()
+    local fr, ticker, label
+    local known = {}   -- spellID -> true (a shield) / false (looked at, isn't)
+    local tops = {}    -- auraInstanceID -> the most it held (what the bar drains from)
+    local last         -- what it showed last (for a fight, when the names are hidden)
+    local function Plain(v) if issecretvalue and v ~= nil and issecretvalue(v) then return nil end return v end
+    local function Secret(v) return issecretvalue and v ~= nil and issecretvalue(v) end
+    local function On() return db() and db().shieldBar ~= false end
+    local COLORS = { ["Power Word: Shield"] = { 1, 0.95, 0.75 }, ["Ice Barrier"] = { 0.45, 0.8, 1 },
+        ["Mana Shield"] = { 0.65, 0.5, 1 }, ["Sacrifice"] = { 0.6, 0.35, 0.8 } }
+    local SCHOOL = { Fire = { 1, 0.45, 0.2 }, Frost = { 0.45, 0.8, 1 }, Shadow = { 0.7, 0.45, 1 }, Nature = { 0.4, 0.9, 0.3 },
+        Arcane = { 0.9, 0.6, 1 }, Holy = { 1, 0.9, 0.5 }, Physical = { 0.85, 0.85, 0.85 } }
+    local function Hex(c) return ("|cff%02x%02x%02x"):format(c[1] * 255, c[2] * 255, c[3] * 255) end
+    -- "Absorbs 1050 damage." / "Absorbs 975 Fire damage": the amount and the kind (nil: all)
+    local function FromText(text)
+        if type(text) ~= "string" then return nil end
+        local n, rest = text:match("[Aa]bsorb%a*%s+([%d,]+)%s+(%a*)%s*damage")
+        if not n then return nil end
+        n = tonumber((n:gsub(",", "")))
+        rest = rest ~= "" and (rest:sub(1, 1):upper() .. rest:sub(2):lower()) or nil
+        return n, (rest and SCHOOL[rest]) and rest or nil
+    end
+    local function TipText(a)
+        local T = C_TooltipInfo
+        if not (T and T.GetUnitBuffByAuraInstanceID and a.auraInstanceID) then return nil end
+        local ok, data = pcall(T.GetUnitBuffByAuraInstanceID, "player", a.auraInstanceID)
+        if not (ok and type(data) == "table" and type(data.lines) == "table") then return nil end
+        local out = {}
+        for _, l in ipairs(data.lines) do
+            local t = Plain(l.leftText)
+            if type(t) == "string" then out[#out + 1] = t end
+        end
+        return table.concat(out, "\n")
+    end
+    local function Desc(id)
+        local f = (C_Spell and C_Spell.GetSpellDescription) or GetSpellDescription
+        if not f then return nil end
+        local ok, t = pcall(f, id)
+        return ok and Plain(t) or nil
+    end
+    -- your shields now: { name, amount, top, school, color }, the total for all damage, and its most
+    function ns.ShieldRead()
+        local A = C_UnitAuras
+        if not (A and A.GetAuraDataByIndex) then return nil end
+        local list, all, allTop, seen = {}, 0, 0, {}
+        for i = 1, 40 do
+            local ok, a = pcall(A.GetAuraDataByIndex, "player", i, "HELPFUL")
+            if not ok or type(a) ~= "table" then break end
+            local id, name = Plain(a.spellId), Plain(a.name)
+            if type(id) == "number" and known[id] ~= false then
+                local amount, school
+                local p = type(a.points) == "table" and Plain(a.points[1])
+                local text = (known[id] == nil or not (type(p) == "number" and p > 0)) and TipText(a) or nil
+                local tn, ts = FromText(text)
+                if known[id] == nil then
+                    local desc = Desc(id)
+                    local dn, ds = FromText(desc)
+                    if tn or dn then
+                        known[id], known[-id] = true, ts or ds or "all"
+                    elseif type(text) == "string" and text ~= "" then
+                        known[id] = false   -- (read, and no "Absorbs": not a shield; not readable yet: asked again)
+                    end
+                end
+                if known[id] then
+                    school = known[-id] ~= "all" and known[-id] or nil
+                    amount = (type(p) == "number" and p > 0) and p or tn
+                    if amount then
+                        local inst = Plain(a.auraInstanceID) or id
+                        seen[inst] = true
+                        tops[inst] = math.max(tops[inst] or 0, amount)
+                        list[#list + 1] = { name = name or "Shield", amount = amount, top = tops[inst], school = school,
+                            color = school and SCHOOL[school] or COLORS[name] or { 1, 0.82, 0 } }
+                        if not school then all, allTop = all + amount, allTop + tops[inst] end
+                    end
+                end
+            end
+        end
+        for inst in pairs(tops) do if not seen[inst] then tops[inst] = nil end end
+        table.sort(list, function(a, b) return a.amount > b.amount end)
+        return list, all, allTop
+    end
+    -- the game's own total (may be hidden in a fight: then it's only drawn, not read)
+    local function GameTotal()
+        if type(UnitGetTotalAbsorbs) ~= "function" then return nil end
+        local ok, v = pcall(UnitGetTotalAbsorbs, "player")
+        if not ok or v == nil then return nil end
+        return v
+    end
+    local function Short(n)
+        if Secret(n) then return n end
+        n = tonumber(n) or 0
+        if n >= 10000 then return ("%.1fk"):format(n / 1000) end
+        return tostring(math.floor(n + 0.5))
+    end
+    local function Title() return "|cffffd100Shield|r · drag to move · wheel: size (" .. Pct(fr:GetScale()) .. ")" end
+    local function Build()
+        fr = CreateFrame("Frame", "WatchXShield", UIParent)
+        fr:SetSize(180, 18)
+        fr:SetFrameStrata("MEDIUM")
+        fr:SetClampedToScreen(true)
+        fr:SetMovable(true)
+        fr:SetScale(ClampScale(db().shieldScale))
+        LoadPoint(fr, "shieldPoint", { "CENTER", "CENTER", 0, -170 })
+        local edge = CreateFrame("Frame", nil, fr, BackdropTemplateMixin and "BackdropTemplate" or nil)
+        edge:SetPoint("TOPLEFT", fr, "TOPLEFT", -4, 4); edge:SetPoint("BOTTOMRIGHT", fr, "BOTTOMRIGHT", 4, -4)
+        if Backdrop(edge, { edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border", edgeSize = 12 }) then
+            edge:SetBackdropBorderColor(EDGE[1], EDGE[2], EDGE[3], 1)
+        end
+        local bg = fr:CreateTexture(nil, "BACKGROUND")
+        bg:SetAllPoints()
+        bg:SetColorTexture(0.06, 0.05, 0.04, 0.85)
+        fr.bar = CreateFrame("StatusBar", nil, fr)
+        fr.bar:SetPoint("TOPLEFT", 2, -2); fr.bar:SetPoint("BOTTOMRIGHT", -2, 2)
+        fr.bar:SetStatusBarTexture("Interface\\TargetingFrame\\UI-StatusBar")
+        fr.bar:SetMinMaxValues(0, 1)
+        fr.bar:SetValue(1)
+        fr.icon = fr:CreateTexture(nil, "OVERLAY")
+        fr.icon:SetSize(22, 22)
+        fr.icon:SetPoint("RIGHT", fr, "LEFT", -6, 0)
+        fr.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+        fr.name = fr.bar:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        fr.name:SetPoint("LEFT", fr.bar, "LEFT", 4, 0)
+        fr.amount = fr.bar:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+        fr.amount:SetPoint("RIGHT", fr.bar, "RIGHT", -4, 0)
+        fr.name:SetPoint("RIGHT", fr.amount, "LEFT", -4, 0)
+        fr.name:SetJustifyH("LEFT")
+        fr.name:SetWordWrap(false)
+        fr.extra = fr:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        fr.extra:SetPoint("TOP", fr, "BOTTOM", 0, -6)
+        fr:RegisterForDrag("LeftButton")
+        ns.MoveHover(fr)
+        fr:SetScript("OnDragStart", function(self) if moving then self.dragging = true; self:StartMoving() end end)
+        fr:SetScript("OnDragStop", function(self)
+            if not self.dragging then return end
+            self.dragging = nil
+            self:StopMovingOrSizing()
+            SavePoint(self, "shieldPoint")
+        end)
+        fr:SetScript("OnMouseWheel", function(self, delta)
+            if not moving then return end
+            Rescale(self, "shieldScale", delta)
+            SavePoint(self, "shieldPoint")
+            if label then label:Set(self, Title()) end
+        end)
+        fr:EnableMouse(false)
+        fr:Hide()
+    end
+    -- paint: the bar for all damage (amount of top), its name(s) and colour, the one-kind ones under it
+    local function Paint(names, amount, top, color, icon, extras)
+        if not fr then Build() end
+        fr.name:SetText(names or "")
+        pcall(fr.amount.SetText, fr.amount, Short(amount))
+        fr.bar:SetMinMaxValues(0, math.max(1, tonumber(top) or 1))
+        if not pcall(fr.bar.SetValue, fr.bar, amount or 0) then fr.bar:SetValue(top or 1) end
+        fr.bar:SetStatusBarColor(color[1], color[2], color[3], 1)
+        fr.icon:SetTexture(icon)
+        fr.icon:SetShown(icon ~= nil)
+        fr.extra:SetText(extras or "")
+        fr.extra:SetShown(extras ~= nil)
+        fr:Show()
+    end
+    local function Icon(name)
+        if not name then return nil end
+        local f = (C_Spell and C_Spell.GetSpellTexture) or GetSpellTexture
+        local ok, t = pcall(f, name)
+        return ok and Plain(t) or nil
+    end
+    local function Stop()
+        if ticker then ticker:Cancel(); ticker = nil end
+        if fr and not moving then fr:Hide() end
+    end
+    local demo
+    local function Update()
+        if moving or demo then return end
+        if not On() then Stop() return end
+        local list, all, allTop = ns.ShieldRead()
+        local total = GameTotal()
+        if list and #list > 0 then
+            local mains, extras = {}, {}
+            local color, iconName
+            for _, s in ipairs(list) do
+                if s.school then
+                    extras[#extras + 1] = Hex(s.color) .. "+" .. Short(s.amount) .. " " .. s.school .. "|r"
+                else
+                    mains[#mains + 1] = s.name
+                    color, iconName = color or s.color, iconName or s.name
+                end
+            end
+            local extra = #extras > 0 and table.concat(extras, "  ") or nil
+            if #mains > 0 then
+                last = { names = table.concat(mains, " + "), top = allTop, color = color, icon = Icon(iconName) }
+                Paint(last.names, all, allTop, color, last.icon, extra)
+            else   -- only one-kind shields (a Fire Ward): that one on the bar
+                local s = list[1]
+                last = nil
+                Paint(s.name .. " (" .. s.school .. ")", s.amount, s.top, s.color, Icon(s.name),
+                    #extras > 1 and table.concat(extras, "  ", 2) or nil)
+            end
+        elseif total ~= nil and (Secret(total) or (tonumber(total) or 0) > 0) then
+            -- the buffs can't be read (a fight): the game's total, the last names
+            local l = last or { names = "Shield", top = tonumber(Plain(total)) or 1, color = { 1, 0.82, 0 } }
+            if not Secret(total) then l.top = math.max(l.top or 1, total) end
+            Paint(l.names, total, l.top, l.color, l.icon, nil)
+        else
+            last = nil
+            Stop()
+            return
+        end
+        if not ticker and C_Timer and C_Timer.NewTicker then   -- (4 a second while a shield is up: it drains as you're hit)
+            ticker = C_Timer.NewTicker(0.25, function() ns.Safe("shield", Update) end)
+        end
+    end
+    ns.UpdateShield = Update
+    function ns.ShieldMove(on)
+        if on then
+            if not On() then return end
+            if not fr then Build() end
+            Paint("Power Word: Shield", 620, 942, COLORS["Power Word: Shield"], Icon("Power Word: Shield"),
+                Hex(SCHOOL.Fire) .. "+475 Fire|r")
+            fr:EnableMouse(true)
+            fr:EnableMouseWheel(true)
+            label = label or MakeLabel("WatchXShieldLabel")
+            label:Set(fr, Title())
+        elseif fr then
+            if fr.dragging then fr.dragging = nil; fr:StopMovingOrSizing() end
+            fr:EnableMouse(false)
+            fr:EnableMouseWheel(false)
+            if label then label:Hide() end
+            fr:Hide()
+            Update()
+        end
+    end
+    -- /wx shield: a shield taking hits (8 s)
+    function ns.ShieldDemo()
+        if moving then return end
+        if not fr then Build() end
+        demo = true
+        local amount, top = 942, 942
+        local function Step()
+            if amount <= 0 or not demo then
+                demo = nil
+                if fr then fr:Hide() end
+                Update()
+                return
+            end
+            Paint("Power Word: Shield + Ice Barrier", amount, top, COLORS["Power Word: Shield"], Icon("Power Word: Shield"),
+                Hex(SCHOOL.Fire) .. "+475 Fire|r")
+            amount = amount - 118
+            C_Timer.After(1, function() ns.Safe("shield", Step) end)
+        end
+        Step()
+    end
+    -- /wx shield why: what the game says
+    function ns.ShieldWhy()
+        local P = ns.Print or print
+        local function show(v) return v == nil and "nil" or Secret(v) and "hidden" or tostring(v) end
+        P("Shield: " .. (On() and "on" or "|cffff6060off|r (Settings > WatchX)") .. " · the game's total: "
+            .. (type(UnitGetTotalAbsorbs) == "function" and show(GameTotal()) or "not in this client"))
+        local A = C_UnitAuras
+        local n = 0
+        for i = 1, 40 do
+            local ok, a = pcall(A.GetAuraDataByIndex, "player", i, "HELPFUL")
+            if not ok or type(a) ~= "table" then break end
+            local id = Plain(a.spellId)
+            local p = type(a.points) == "table" and a.points[1]
+            local tn = FromText(TipText(a))
+            if known[id] or tn or (type(Plain(p)) == "number" and Plain(p) > 0 and FromText(Desc(id))) then
+                n = n + 1
+                P(("  %s: buff value %s · its text says %s"):format(show(a.name), show(p), show(tn)))
+            end
+        end
+        if n == 0 then P("  No shield on you that WatchX can read.") end
+    end
+    local ev = CreateFrame("Frame")
+    for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "UNIT_ABSORB_AMOUNT_CHANGED" }) do pcall(ev.RegisterEvent, ev, e) end
+    if ev.RegisterUnitEvent then pcall(ev.RegisterUnitEvent, ev, "UNIT_AURA", "player") else pcall(ev.RegisterEvent, ev, "UNIT_AURA") end
+    ev:SetScript("OnEvent", function(_, e, unit)
+        if (e == "UNIT_AURA" or e == "UNIT_ABSORB_AMOUNT_CHANGED") and unit ~= "player" then return end
+        ns.Safe("shield", Update)
     end)
 end)() end
 

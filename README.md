@@ -34,6 +34,9 @@
   hitting you, or going quiet, or being busy with your pet) – for kiting after a Frost Nova. On a friendly player:
   whether your heals and buffs reach them (the exact yards in your group). `/wx range demo` shows every case,
   `/wx range attach` / `free` places it, `/wx range` shows what the game answers.
+- **Shield** – how much your shields still soak up (Power Word: Shield, Ice Barrier, Mana Shield, Sacrifice, Fire /
+  Frost / Shadow Ward, protection potions): a bar that drains as they're hit, one-kind wards under it ("+523 Fire").
+  `/wx shield` to test, `/wx shield why` for what the game says.
 - **History** – everyone you've met: kills, deaths, last seen, notes, guilds.
 - **Avoid list** – people you don't want to play with: tooltip, group warning, a mark in chat.
 

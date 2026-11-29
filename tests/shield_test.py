@@ -1,0 +1,66 @@
+# Shield: how much your shields still soak up – a bar draining as they're hit (amount from the buff, else its text,
+# else the game's total), one-kind wards under it, gone when they are.
+import sys
+from harness import load, errors
+
+lua, ex, ev = load()
+fails = []
+def check(cond, what):
+    print(("ok   " if cond else "FAIL ") + what)
+    if not cond: fails.append(what)
+
+ex(r'''
+SAFEERRS = {}
+local oAdd = DEFAULT_CHAT_FRAME.AddMessage
+DEFAULT_CHAT_FRAME.AddMessage = function(self, m) if tostring(m):find("error %(") then SAFEERRS[#SAFEERRS + 1] = m end return oAdd(self, m) end
+AURAS = {}
+TIPS = {}
+C_UnitAuras = C_UnitAuras or {}
+C_UnitAuras.GetAuraDataByIndex = function(u, i, f) if u == "player" then return AURAS[i] end end
+C_TooltipInfo.GetUnitBuffByAuraInstanceID = function(u, inst) local t = TIPS[inst]; if t then return { lines = { { leftText = "x" }, { leftText = t } } } end end
+C_Spell.GetSpellDescription = function(id) return nil end
+UnitGetTotalAbsorbs = nil
+function S(name, id, inst, points) return { name = name, spellId = id, auraInstanceID = inst, points = points and { points } or nil } end
+function bar() return WatchXShield and WatchXShield:IsShown() and WatchXShield.name:GetText() .. " | " .. WatchXShield.amount:GetText() or "" end
+function extra() return WatchXShield and WatchXShield.extra:IsShown() and WatchXShield.extra:GetText():gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "") or "" end
+''')
+ex('AURAS = { S("Arcane Intellect", 1459, 1) }; TIPS[1] = "Increases Intellect by 31."; fire("UNIT_AURA", "player"); tick(0.3, 0.1)')
+check(ev('not (WatchXShield and WatchXShield:IsShown())'), "no shield: nothing")
+ex('AURAS = { S("Arcane Intellect", 1459, 1), S("Power Word: Shield", 10901, 2) }; TIPS[2] = "Absorbs 942 damage."; fire("UNIT_AURA", "player"); tick(0.3, 0.1)')
+check(ev('bar()') == "Power Word: Shield | 942", "Power Word: Shield from its text: " + str(ev('bar()')))
+ex('TIPS[2] = "Absorbs 500 damage."; tick(0.3, 0.1)')
+print("    bar:", ev('tostring(select(2, WatchXShield.bar:GetMinMaxValues()))'), ev('tostring(WatchXShield.bar:GetValue())'))
+check(ev('bar()') == "Power Word: Shield | 500", "hit: it drains (500 of 942): " + str(ev('bar()')))
+ex('AURAS[3] = S("Ice Barrier", 13033, 3, 818); AURAS[4] = S("Fire Ward", 10225, 4); TIPS[3] = "Absorbs 818 damage."; TIPS[4] = "Absorbs 523 Fire damage."; fire("UNIT_AURA", "player"); tick(0.3, 0.1)')
+check(ev('bar()') == "Ice Barrier + Power Word: Shield | 1318", "two shields: both, added up: " + str(ev('bar()')))
+check(ev('extra()') == "+523 Fire", "a Fire Ward under it: " + str(ev('extra()')))
+ex('AURAS = { S("Fire Ward", 10225, 4) }; fire("UNIT_AURA", "player"); tick(0.3, 0.1)')
+check(ev('bar()') == "Fire Ward (Fire) | 523", "only a ward: on the bar: " + str(ev('bar()')))
+ex('AURAS = { S("Shadow Protection", 976, 5) }; TIPS[5] = "Increases Shadow resistance by 60."; fire("UNIT_AURA", "player"); tick(0.3, 0.1)')
+check(ev('not WatchXShield:IsShown()'), "the priest's Shadow Protection (resistance) isn't a shield")
+ex('AURAS = { S("Shadow Protection", 17548, 6) }; TIPS[6] = "Absorbs 2,343 shadow damage."; fire("UNIT_AURA", "player"); tick(0.3, 0.1)')
+check(ev('bar()') == "Shadow Protection (Shadow) | 2343", "the potion's (absorbs, lower case, a comma): " + str(ev('bar()')))
+# a fight: the buffs can't be read – the game's total (hidden too: still drawn)
+ex('AURAS = { S("Power Word: Shield", 10901, 7) }; TIPS[7] = "Absorbs 942 damage."; fire("UNIT_AURA", "player"); tick(0.3, 0.1)')
+ex('issecretvalue = function(v) return v == "SEC" end; UnitGetTotalAbsorbs = function() return 640 end; AURAS = { { name = "SEC", spellId = "SEC", auraInstanceID = "SEC" } }; tick(0.3, 0.1)')
+check(ev('bar()') == "Power Word: Shield | 640", "a fight: the game's total, the last name: " + str(ev('bar()')))
+ex('UnitGetTotalAbsorbs = function() return 0 end; AURAS = {}; tick(0.3, 0.1)')
+check(ev('not WatchXShield:IsShown()'), "used up: gone")
+ex('issecretvalue = nil; UnitGetTotalAbsorbs = nil')
+# off; unlocked: an example to place; the test
+ex('AURAS = { S("Power Word: Shield", 10901, 8) }; TIPS[8] = "Absorbs 942 damage."; NS.db.shieldBar = false; fire("UNIT_AURA", "player"); tick(0.3, 0.1)')
+check(ev('not WatchXShield:IsShown()'), "switched off: nothing")
+ex('NS.db.shieldBar = nil; AURAS = {}; fire("UNIT_AURA", "player"); NS.StartMove(); tick(0.2, 0.1)')
+check(ev('WatchXShield:IsShown() and WatchXShieldLabel and WatchXShieldLabel:IsShown()'), "unlocked: an example to place")
+ex('NS.StopMove(); tick(0.2, 0.1)')
+check(ev('not WatchXShield:IsShown()'), "locked, no shield: gone")
+ex('SlashCmdList.WATCHX("shield"); tick(0.2, 0.1)')
+check(ev('WatchXShield:IsShown()'), "/wx shield: a test")
+ex('tick(10, 0.5)')
+check(ev('not WatchXShield:IsShown()'), "the test ends")
+ex('CHATLINES = {}; SlashCmdList.WATCHX("shield why")')
+check(not ev('#SAFEERRS > 0'), "no errors caught by WatchX either " + (str(ev('SAFEERRS[1]')) if ev('#SAFEERRS > 0') else ""))
+errs = errors(ev)
+check(len(errs) == 0, "no Lua errors " + (str(errs[0])[:300] if errs else ""))
+print("shield:", "ALL PASSED" if not fails else "%d FAILED" % len(fails))
+sys.exit(1 if fails else 0)
