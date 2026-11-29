@@ -11371,12 +11371,25 @@ do (function()
         fr:ClearAllPoints()
         local tf = db().rangeAttach == true and _G.TargetFrame
         if tf then
-            local top = tf.nameBackground or _G.TargetFrameNameBackground or tf.healthbar or _G.TargetFrameHealthBar
-            if top then
-                fr:SetPoint("BOTTOMLEFT", top, "TOPLEFT", -3, 2)
-                fr:SetPoint("BOTTOMRIGHT", top, "TOPRIGHT", 3, 2)
+            -- as wide as its bars, and above the name bar (Forever's own: measured from where the name sits)
+            local hb = tf.healthbar or _G.TargetFrameHealthBar
+            local nudge = tonumber(db().rangeNudge) or 0
+            if hb then
+                local es, hes = fr:GetEffectiveScale(), hb:GetEffectiveScale()
+                local hbTop = hb:GetTop()
+                local name = tf.name or _G.TargetFrameTextureFrameName
+                local nTop = name and name.GetTop and name:GetTop()
+                local nes = nTop and name:GetEffectiveScale()
+                local dy
+                if hbTop and nTop and nTop * nes > hbTop * hes then
+                    dy = (nTop * nes - hbTop * hes) / es + 9   -- (the name's top, and the rest of its bar's edge)
+                else
+                    dy = (hb:GetHeight() or 12) * hes / es + 12   -- (not laid out yet: a bar's height up)
+                end
+                fr:SetPoint("BOTTOMLEFT", hb, "TOPLEFT", -3, dy + nudge)
+                fr:SetPoint("BOTTOMRIGHT", hb, "TOPRIGHT", 3, dy + nudge)
             else
-                fr:SetPoint("BOTTOM", tf, "TOP", 0, 0)
+                fr:SetPoint("BOTTOM", tf, "TOP", 0, nudge)
             end
             fr.attached = true
         else
@@ -11584,7 +11597,7 @@ do (function()
         sub:SetText("how far your target is, and can they reach you  ·  the box shows while this page is open")
         local y, refresh = -50, {}
         local function changed()
-            if fr then ns.RangeLook() end
+            if fr then ns.RangeLook(); ns.RangePlace() end
             shown = nil
             Update()
             for _, fn in ipairs(refresh) do fn() end
@@ -11649,6 +11662,8 @@ do (function()
         check("On top of the target frame", "flush above its name bar, as wide as it – off: where you put it (Unlock bars)",
             "rangeAttach", false, function(v) ns.SetRangeAttach(v) end)
         stepper("Size", "or the wheel over it, unlocked", "rangeScale", 1, 0.1, 0.6, 3, function(v) return Pct(v) end)
+        stepper("Higher / lower", "on the target frame: a few pixels up or down", "rangeNudge", 0, 2, -40, 40,
+            function(v) return (v > 0 and "+" or "") .. math.floor(v) end)
         do
             local reset = FlatButton(page, "Put it back", 98, 20, function()
                 db().rangePoint = nil
@@ -11759,6 +11774,9 @@ do (function()
             return
         end
         if e == "SPELLS_CHANGED" then ranges = nil end
+        if e == "PLAYER_TARGET_CHANGED" and fr and fr.attached and C_Timer then
+            C_Timer.After(0, function() if fr and fr.attached and not fr.dragging then ns.Safe("range", ns.RangePlace) end end)
+        end
         ns.Safe("range", Start)
     end)
 end)() end
