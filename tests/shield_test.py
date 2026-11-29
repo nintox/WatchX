@@ -210,6 +210,12 @@ check(ev('WatchXShield:IsShown() and WatchXShield.name:GetText()') == "Ice Barri
 ex('HIDDENACTIVE = false; tick(0.3, 0.1)')
 check(not ev('WatchXShield:IsShown()'), "the game says it's ready: gone")
 ex('COMBAT = false; HIDDENACTIVE = nil; CDS = {}; C_Spell.GetSpellCooldown = nil; UnitGetTotalAbsorbs = nil; AURAS = {}; issecretvalue = nil; fire("UNIT_AURA", "player"); tick(0.3, 0.1)')
+# a fight: the game hands over your buffs with the shield just left out (readable, not hidden – seen in game: a new
+# Ice Barrier not seen) – its news says it came: shown
+ex('COMBAT = true; UnitGetTotalAbsorbs = function() return 500 end; C_UnitAuras.GetPlayerAuraBySpellID = function() return nil end; C_Spell.GetSpellName = function(id) if id == 13033 then return "Ice Barrier" end end; AURAS = { S("Arcane Intellect", 1459, 70) }; TIPS[70] = "Increases Intellect by 31."')
+ex('fire("UNIT_AURA", "player", { addedAuras = { { spellId = 13033, auraInstanceID = 99, expirationTime = GetTime() + 60 } } }); tick(0.3, 0.1)')
+check(ev('WatchXShield:IsShown() and WatchXShield.name:GetText()') == "Ice Barrier", "a new Ice Barrier in a fight, the buffs readable but without it: seen from the game's news: " + str(ev('bar()')))
+ex('fire("UNIT_AURA", "player", { removedAuraInstanceIDs = { 99 } }); COMBAT = false; UnitGetTotalAbsorbs = nil; AURAS = {}; fire("UNIT_AURA", "player"); tick(0.3, 0.1)')
 ex('CHATLINES = {}; SlashCmdList.WATCHX("shield why")')
 check(not ev('#SAFEERRS > 0'), "no errors caught by WatchX either " + (str(ev('SAFEERRS[1]')) if ev('#SAFEERRS > 0') else ""))
 errs = errors(ev)

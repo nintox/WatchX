@@ -12678,7 +12678,9 @@ do (function()
                     #extras > 1 and table.concat(extras, "  ", 2) or nil, s.guess, wards)
             end
             SetTimer(soon, soonDur)
-        elseif not readable and (function()
+        -- (in a fight the game may hand over your buffs with the shields just left out – not hidden, missing: so in a
+        -- fight its word and its news are asked too, even when what it gave looked readable)
+        elseif (not readable or InCombatLockdown()) and (function()
                     local up = ShieldsUp()
                     if total ~= nil and (Secret(total) or (tonumber(total) or 0) > 0) then
                         if up == nil or #up > 0 then return true end
