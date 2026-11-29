@@ -12844,29 +12844,68 @@ do (function()
 end)() end
 
 -- Class procs: big text and the spell's icon mid-screen when one of your class's procs is up – an ability that only
--- works now (Overpower, Revenge, Execute, Riposte, Counterattack, Mongoose Bite, Hammer of Wrath) or a buff that makes
--- the next spell free or instant (Clearcasting, Shadow Trance, Quick Shots), and anything the game lights up itself.
+-- works now (Overpower, Revenge, Riposte …), a buff (Missile Barrage, Fingers of Frost, Clearcasting, Shadow Trance …),
+-- Freeze on your target – with what to press under it (Ice Lance), and anything the game lights up itself.
 -- Asked when the game says something changed, and 4 times a second in a fight (not every frame). It fades with the
 -- game's own animation. Moves with Unlock bars.
 do (function()
     local fr
     local function Plain(v) if issecretvalue and v ~= nil and issecretvalue(v) then return nil end return v end
     local function On() return db() and db().procs ~= false end
-    -- only usable right after something happened (or on a low target)
-    local REACTIVE = {
-        WARRIOR = { "Overpower", "Revenge", "Execute" },
-        ROGUE = { "Riposte" },
-        HUNTER = { "Counterattack", "Mongoose Bite" },
-        PALADIN = { "Hammer of Wrath" },
-    }
-    -- buffs that are the proc: asked by spell ID (the game says whether you have it even in a fight)
-    local BUFFS = {
-        MAGE = { { 12536, "Clearcasting" } },
-        DRUID = { { 16870, "Clearcasting" } },
-        SHAMAN = { { 16246, "Clearcasting" } },
-        WARLOCK = { { 17941, "Shadow Trance" } },
-        HUNTER = { { 6150, "Quick Shots" } },
-        ROGUE = { { 14143, "Remorseless" }, { 14149, "Remorseless" } },
+    -- Forever's procs per class (as SpellActivationOverlay knows them, Nov 2026):
+    --   use    – an ability the game says is usable only now (and off its cooldown): spell name
+    --   buff   – a buff on you, asked by spell ID (works in a fight); stacks: shown from that many on
+    --   debuff – on your target (Freeze), by spell ID
+    -- press: what to use it on (a line under the name)
+    local FREEZE = { 12494, 122, 865, 6131, 10230, 27088, 42917, 3355, 14308, 14309, 33395, 55080, 44572, 428739 }
+    local PROCS = {
+        WARRIOR = {
+            { "use", "Overpower" }, { "use", "Revenge" }, { "use", "Execute" }, { "use", "Victory Rush" },
+            { "buff", "Bloodthrill", { 1289681 }, press = "Overpower" },
+        },
+        ROGUE = {
+            { "use", "Riposte" }, { "use", "Shank" },
+            { "buff", "Remorseless Attacks", { 14143, 14149 } },
+            { "buff", "Cutthroat", { 462707 }, press = "Ambush" },
+        },
+        HUNTER = {
+            { "use", "Counterattack" }, { "use", "Mongoose Bite" },
+            { "buff", "Rapid Killing", { 415407 } }, { "buff", "Quick Shots", { 6150 } },
+            { "buff", "Revelation", { 1323410 } },
+        },
+        MAGE = {
+            { "buff", "Missile Barrage", { 400589 }, press = "Arcane Missiles" },
+            { "buff", "Clearcasting", { 12536 } },
+            { "buff", "Heating Up", { 400625 }, stacks = 3 },
+            { "buff", "Fingers of Frost", { 400670 }, press = "Ice Lance" },
+            { "debuff", "Freeze", FREEZE, press = "Ice Lance", icon = 5276 },
+            { "buff", "Revelation", { 1248808 } },
+        },
+        PALADIN = {
+            { "use", "Hammer of Wrath" }, { "use", "Exorcism", undead = true },
+            { "buff", "Infusion of Light", { 53672, 437063 } },
+            { "buff", "Unsealed Wrath", { 1311703, 1311701, 1311704, 1311705, 1328198, 1328206 }, stacks = 3 },
+            { "buff", "Revelation", { 1323419 } },
+        },
+        PRIEST = {
+            { "buff", "Focused Casting", { 27828 } }, { "buff", "Searing Light", { 1284536 } },
+            { "buff", "Revelation", { 1323377 } },
+        },
+        SHAMAN = {
+            { "buff", "Clearcasting", { 16246 } },
+            { "buff", "Maelstrom Weapon", { 408505 }, stacks = 5 },
+            { "buff", "Revelation", { 1323418 } },
+        },
+        WARLOCK = {
+            { "buff", "Shadow Trance", { 17941 }, press = "Shadow Bolt" },
+            { "buff", "Decimation", { 440873 }, press = "Soul Fire" },
+            { "buff", "Revelation", { 1323392 } },
+        },
+        DRUID = {
+            { "buff", "Clearcasting", { 16870 } }, { "buff", "Eclipse", { 408255, 441260 } },
+            { "buff", "Nature's Grace", { 16886 } },
+            { "buff", "Revelation", { 1323400 } },
+        },
     }
     local function Class() local _, c = UnitClass("player"); return c end
     local function Known(name)
@@ -12885,12 +12924,58 @@ do (function()
         if u == nil then return nil end
         return u and true or false
     end
-    local function HasBuff(id)
+    -- a buff of these IDs on you: true / false / nil (can't ask); with stacks: only from that many on (if the game
+    -- hides the count, the buff being there is enough)
+    local function HasBuff(ids, stacks)
         local f = C_UnitAuras and C_UnitAuras.GetPlayerAuraBySpellID
         if type(f) ~= "function" then return nil end
-        local ok, a = pcall(f, id)
-        if not ok then return nil end
-        return a ~= nil
+        for _, id in ipairs(ids) do
+            local ok, a = pcall(f, id)
+            if not ok then return nil end
+            if a ~= nil then
+                local n = stacks and type(a) == "table" and tonumber(Plain(a.applications))
+                if not stacks or not n or n >= stacks then return true end
+                return false
+            end
+        end
+        return false
+    end
+    -- on your target (any of these IDs)
+    local function TargetHas(ids)
+        local A = C_UnitAuras
+        if not A then return nil end
+        if A.GetUnitAuraInstanceIDs then
+            for _, id in ipairs(ids) do
+                local ok, list = pcall(A.GetUnitAuraInstanceIDs, "target", "HARMFUL", id)
+                if ok and type(list) == "table" and #list > 0 then return true end
+            end
+            return false
+        end
+        if not A.GetAuraDataByIndex then return nil end
+        local want = {}
+        for _, id in ipairs(ids) do want[id] = true end
+        for i = 1, 40 do
+            local ok, a = pcall(A.GetAuraDataByIndex, "target", i, "HARMFUL")
+            if not ok or type(a) ~= "table" then break end
+            local id = Plain(a.spellId)
+            if id == nil and a.spellId ~= nil then return nil end   -- (hidden)
+            if want[id] then return true end
+        end
+        return false
+    end
+    -- on its own cooldown (not just the global one)? nil: can't tell
+    local function Cooling(name)
+        local f = C_Spell and C_Spell.GetSpellCooldown
+        if not f then return nil end
+        local ok, c = pcall(f, name)
+        if not ok or type(c) ~= "table" then return nil end
+        local active, gcd = Plain(c.isActive), Plain(c.isOnGCD)
+        if active == nil then
+            local start, dur = tonumber(Plain(c.startTime)), tonumber(Plain(c.duration))
+            if not (start and dur) then return nil end
+            active = start > 0 and dur > 1.6
+        end
+        return active == true and gcd ~= true
     end
     local function Icon(what)
         local f = (C_Spell and C_Spell.GetSpellTexture) or GetSpellTexture
@@ -12911,6 +12996,12 @@ do (function()
         if font then fr.text:SetFont(font, 30, "THICKOUTLINE") end
         fr.text:SetPoint("CENTER", fr, "CENTER", 22, 0)
         fr.text:SetTextColor(1, 0.82, 0.1)
+        -- what to press (Fingers of Frost -> Ice Lance), under it
+        fr.press = fr:CreateFontString(nil, "OVERLAY", "GameFontHighlightLarge")
+        local pf = fr.press:GetFont()
+        if pf then fr.press:SetFont(pf, 16, "OUTLINE") end
+        fr.press:SetPoint("TOP", fr.text, "BOTTOM", 0, -4)
+        fr.press:SetTextColor(0.6, 0.9, 1)
         fr.icon = fr:CreateTexture(nil, "ARTWORK")
         fr.icon:SetSize(40, 40)
         fr.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
@@ -12990,12 +13081,13 @@ do (function()
         fr:Hide()
     end
     local lastAt = {}
-    local function Alert(name, icon, quiet)
+    local function Alert(name, icon, quiet, press)
         if not fr then Build() end
         local now = GetTime()
         if not quiet and lastAt[name] and now - lastAt[name] < 2 then return end   -- (not twice in a row)
         lastAt[name] = now
         fr.text:SetText(name:upper() .. "!")
+        fr.press:SetText(press and ("|cffffffff→|r " .. press) or "")
         fr.icon:SetTexture(icon or Icon(name) or "Interface\\Icons\\INV_Misc_QuestionMark")
         fr.fade:Stop()
         fr:SetAlpha(1)
@@ -13019,12 +13111,28 @@ do (function()
         if watch and watchClass == c then return watch end
         watch, watchClass = {}, c
         state, primed = {}, false   -- (a new list: what's up already isn't shouted)
-        for _, n in ipairs(REACTIVE[c] or {}) do
-            watch[#watch + 1] = { key = n, name = n, reactive = true, check = function() return Usable(n) end }
-        end
-        for _, b in ipairs(BUFFS[c] or {}) do
-            local id, n = b[1], b[2]
-            watch[#watch + 1] = { key = "b" .. id, name = n, check = function() return HasBuff(id) end, icon = id }
+        for _, p in ipairs(PROCS[c] or {}) do
+            local kind, n, ids = p[1], p[2], p[3]
+            local w = { key = kind .. n, name = n, press = p.press }
+            if kind == "use" then
+                w.reactive = true
+                w.check = function()
+                    if p.undead then   -- (Exorcism: demons and undead only)
+                        local t = Plain(UnitCreatureType and UnitCreatureType("target"))
+                        if t and t ~= "Demon" and t ~= "Undead" then return false end
+                    end
+                    local u = Usable(n)
+                    if u and Cooling(n) == true then return false end
+                    return u
+                end
+            elseif kind == "buff" then
+                w.icon = ids[1]
+                w.check = function() return HasBuff(ids, p.stacks) end
+            else
+                w.reactive, w.aura, w.icon = true, true, p.icon or ids[1]
+                w.check = function() return TargetHas(ids) end
+            end
+            watch[#watch + 1] = w
         end
         return watch
     end
@@ -13035,12 +13143,12 @@ do (function()
             and not (UnitIsDead and Plain(UnitIsDead("target")) == true)
         local off = type(db().procOff) == "table" and db().procOff or {}
         for _, w in ipairs(Watch()) do
-            if not w.reactive or w.known == nil then w.known = not w.reactive or Known(w.name) end
+            if w.known == nil then w.known = not w.reactive or w.aura or Known(w.name) end
             if w.known and not off[w.name] then
                 local v = w.check()
                 if w.reactive and not foe then v = nil end   -- (nothing to use it on: left as it was)
                 if v ~= nil then
-                    if v and not state[w.key] and primed and dead ~= true then Alert(w.name, w.icon and Icon(w.icon)) end
+                    if v and not state[w.key] and primed and dead ~= true then Alert(w.name, w.icon and Icon(w.icon), nil, w.press) end
                     state[w.key] = v
                 end
             end
@@ -13073,15 +13181,16 @@ do (function()
     end
     local ev = CreateFrame("Frame")
     for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "SPELL_UPDATE_USABLE", "ACTIONBAR_UPDATE_USABLE", "PLAYER_TARGET_CHANGED",
-            "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED", "SPELLS_CHANGED", "SPELL_ACTIVATION_OVERLAY_GLOW_SHOW" }) do
+            "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED", "SPELLS_CHANGED", "SPELL_ACTIVATION_OVERLAY_GLOW_SHOW",
+            "SPELL_ACTIVATION_OVERLAY_SHOW" }) do
         pcall(ev.RegisterEvent, ev, e)
     end
-    if ev.RegisterUnitEvent then pcall(ev.RegisterUnitEvent, ev, "UNIT_AURA", "player") else pcall(ev.RegisterEvent, ev, "UNIT_AURA") end
+    if ev.RegisterUnitEvent then pcall(ev.RegisterUnitEvent, ev, "UNIT_AURA", "player", "target") else pcall(ev.RegisterEvent, ev, "UNIT_AURA") end
     ev:SetScript("OnEvent", function(_, e, a1)
-        if e == "UNIT_AURA" and a1 ~= "player" then return end
+        if e == "UNIT_AURA" and a1 ~= "player" and a1 ~= "target" then return end
         if e == "SPELLS_CHANGED" then for _, w in ipairs(watch or {}) do w.known = nil end end
         if e == "PLAYER_REGEN_DISABLED" then Fight(true) elseif e == "PLAYER_REGEN_ENABLED" then Fight(false) end
-        if e == "SPELL_ACTIVATION_OVERLAY_GLOW_SHOW" then ns.Safe("procs", Glow, a1) return end
+        if e == "SPELL_ACTIVATION_OVERLAY_GLOW_SHOW" or e == "SPELL_ACTIVATION_OVERLAY_SHOW" then ns.Safe("procs", Glow, a1) return end
         Soon()
     end)
     function ns.ProcsMove(on)
@@ -13091,6 +13200,7 @@ do (function()
             fr.fade:Stop()
             local w = Watch()[1]
             fr.text:SetText(((w and w.name) or "Clearcasting"):upper() .. "!")
+            fr.press:SetText(w and w.press and ("|cffffffff→|r " .. w.press) or "")
             fr.icon:SetTexture((w and Icon(w.icon or w.name)) or "Interface\\Icons\\Spell_Shadow_ManaBurn")
             fr:SetAlpha(1)
             fr.bg:Show()
@@ -13116,7 +13226,7 @@ do (function()
             .. (#w > 0 and table.concat((function() local t = {} for _, x in ipairs(names) do t[#t + 1] = x.name end return t end)(), ", ")
                 or "nothing for your class yet (anything the game lights up itself still shows)"))
         for i, x in ipairs(names) do
-            C_Timer.After((i - 1) * 2.2, function() Alert(x.name, x.icon and Icon(x.icon), i > 1) end)
+            C_Timer.After((i - 1) * 2.2, function() Alert(x.name, x.icon and Icon(x.icon), i > 1, x.press) end)
         end
     end
     -- its page (General > Class procs): on/off, the glow, the game's own, and each of your class's procs
@@ -13174,7 +13284,8 @@ do (function()
             if not seen[w.name] then
                 seen[w.name] = true
                 local n = w.name
-                check(n, w.reactive and "usable only now" or "a buff", function()
+                check(n, (w.aura and "on your target" or w.reactive and "usable only now" or "a buff")
+                    .. (w.press and (" → " .. w.press) or ""), function()
                     return not (type(db().procOff) == "table" and db().procOff[n])
                 end, function(v)
                     db().procOff = type(db().procOff) == "table" and db().procOff or {}
