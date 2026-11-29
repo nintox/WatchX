@@ -41,7 +41,9 @@ check(seg("done") == "200:125.0" or seg("done") == "200:125", "ready to hand in 
 check(seg("todo") == "325:25.0" or seg("todo") == "325:25", "in progress (5k): after it, 25 px")
 ex('GetXPExhaustion = function() return 8000 end; NS.RefreshXPBar()')
 print("    rest:", seg("rest"))
-check(seg("rest") == "200:40.0" or seg("rest") == "200:40", "rested (8k): from your XP, 40 px – drawn over the quests")
+check(seg("rest") == "200:40.0" or seg("rest") == "200:40", "rested (8k): from your XP, 40 px")
+check(ev('select(2, NS.BlizzXPBarSegs().done:GetDrawLayer()) > select(2, NS.BlizzXPBarSegs().rest:GetDrawLayer())'),
+      "rested doesn't hide the finished quests: they're drawn over it")
 # the game's tooltip, then WatchX's lines under it
 ex('GameTooltip:SetOwner(EXP, "ANCHOR_TOP"); GameTooltip:AddLine("Experience 40000 / 100000"); EXP:GetScript("OnEnter")(EXP)')
 tip = " | ".join(ev('table.concat(TIP, "\\n")').split("\n"))

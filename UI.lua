@@ -6328,8 +6328,8 @@ end
             blizz.sb = sb
             blizz.done = Seg(sb, "ARTWORK", 1, 0.5, 0.05, 0.75)  -- finished quests: orange
             blizz.todo = Seg(sb, "ARTWORK", 1, 0.82, 0, 0.2)     -- unfinished ones
-            blizz.rest = Seg(sb, "ARTWORK", 0.1, 0.3, 0.75, 0.9) -- rested: on top of the quests (it comes first)
-            blizz.todo:SetDrawLayer("ARTWORK", 5); blizz.done:SetDrawLayer("ARTWORK", 6); blizz.rest:SetDrawLayer("ARTWORK", 7)
+            blizz.rest = Seg(sb, "ARTWORK", 0.1, 0.3, 0.75, 0.9) -- rested: under the finished quests (it would hide them)
+            blizz.todo:SetDrawLayer("ARTWORK", 5); blizz.rest:SetDrawLayer("ARTWORK", 6); blizz.done:SetDrawLayer("ARTWORK", 7)
             for _, fr in ipairs({ bar, sb, cont }) do
                 if fr and fr.HookScript then
                     pcall(fr.HookScript, fr, "OnEnter", function(self) ns.Safe("xp bar", BlizzTip, self) end)
@@ -6365,11 +6365,12 @@ end
         local back = f.bar:CreateTexture(nil, "BACKGROUND")
         back:SetAllPoints()
         back:SetColorTexture(0.08, 0.06, 0.04, 0.9)
-        f.rest = Seg(f.bar, "ARTWORK", 0.1, 0.3, 0.75, 0.9)       -- rested: the darker blue, on top of the quests
+        f.rest = Seg(f.bar, "ARTWORK", 0.1, 0.3, 0.75, 0.9)       -- rested: the darker blue, under the finished quests
         f.todo = Seg(f.bar, "ARTWORK", 1, 0.82, 0, 0.18)          -- unfinished quests
         f.done = Seg(f.bar, "ARTWORK", 1, 0.5, 0.05, 0.7)         -- finished quests: orange
         f.cur = Seg(f.bar, "ARTWORK", XP_RESTED[1], XP_RESTED[2], XP_RESTED[3], 1)   -- your XP
         f.rest:SetDrawLayer("ARTWORK", 1)
+        f.done:SetDrawLayer("ARTWORK", 2)   -- (over rested: rested from your XP would hide them)
         f.cur:SetDrawLayer("ARTWORK", 2)
         f.ticks = Ticks(f.bar, "ARTWORK")
         for _, t in ipairs(f.ticks) do t:SetDrawLayer("ARTWORK", 3) end
