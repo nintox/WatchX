@@ -13547,7 +13547,7 @@ do (function()
         local load = (C_AddOns and C_AddOns.LoadAddOn) or LoadAddOn
         if load then
             local ok, loaded, why = pcall(load, "Blizzard_AuraContainer")
-            if not ok or (not loaded and why ~= "ALREADY_LOADED") then return false end
+            if not ok or (not loaded and why ~= "ALREADY_LOADED") then BOX.why = "Blizzard_AuraContainer: " .. tostring(why or loaded) return false end
         end
         boxReady = true
         return true
@@ -13556,7 +13556,11 @@ do (function()
         local k = unit .. s
         if BOX.boxes[k] ~= nil then return BOX.boxes[k] end
         local ok, c = pcall(CreateFrame, "AuraContainer", nil, Frame(s), "CustomAuraContainerTemplate")
-        if not ok or type(c) ~= "table" or type(c.AddAuraSlot) ~= "function" then BOX.boxes[k] = false return false end
+        if not ok or type(c) ~= "table" or type(c.AddAuraSlot) ~= "function" then
+            BOX.why = "the container: " .. (ok and "no AddAuraSlot" or tostring(c))
+            BOX.boxes[k] = false
+            return false
+        end
         c:SetAllPoints()
         pcall(c.SetUnit, c, unit)
         pcall(c.SetEnabled, c, true)
@@ -13608,7 +13612,11 @@ do (function()
             sortDirection = AuraContainerSortDirection and AuraContainerSortDirection.Reverse or nil,
             candidateFilters = { includeSpellIDs = set },
         })
-        if not ok or type(b) ~= "table" then return nil end
+        if not ok or type(b) ~= "table" then
+            BOX.why = "a slot: " .. (ok and ("it gave " .. type(b)) or tostring(b))
+                .. ((not ok and tostring(b):find("emplate")) and " – quit the game and start it again (a new file)" or "")
+            return nil
+        end
         BoxDress(r, b)
         BOX.slots[key] = r
         if b.IsShown and b:IsShown() then BoxSeen(r, true) end
@@ -13660,7 +13668,7 @@ do (function()
                 .. (r.on and "" or " off")
         end
         table.sort(t)
-        return BoxReady(), BOX.works, t
+        return BoxReady(), BOX.works, t, BOX.why
     end
     local function Scan()
         ns.Safe("procs", BoxSync)
@@ -13936,9 +13944,10 @@ do (function()
         end
         P("watched: " .. (#said > 0 and table.concat(said, ", ") or "nothing for your class"))
         P("the game lit up: " .. (#glows > 0 and table.concat(glows, ", ") or "nothing yet"))
-        local ready, works, list = ns.ProcBoxInfo()
+        local ready, works, list, why = ns.ProcBoxInfo()
         P("the game's aura slots: " .. (ready and ("on" .. (works and ", seen working" or ", not seen showing one yet")) or "not in this client")
-            .. (#list > 0 and (" – " .. table.concat(list, ", ")) or ""))
+            .. (#list > 0 and (" – " .. table.concat(list, ", ")) or " – none made")
+            .. (why and (" |cffff6060(" .. why .. ")|r") or ""))
         local news = ns.AuraHeldList()
         P("heard come (UNIT_AURA): " .. (#news > 0 and table.concat(news, ", ") or "nothing"))
     end
