@@ -13322,7 +13322,16 @@ do (function()
                     return u
                 end
             elseif kind == "buff" then
+                -- with the IDs learnt in the game (Forever's own, seen on you out of a fight)
+                local learnt = type(db().procIds) == "table" and db().procIds[n]
+                if type(learnt) == "table" then
+                    local all, has = {}, {}
+                    for _, x in ipairs(ids) do all[#all + 1] = x; has[x] = true end
+                    for _, x in ipairs(learnt) do if not has[x] then all[#all + 1] = x end end
+                    ids = all
+                end
                 w.icon = ids[1]
+                w.ids = ids
                 w.check = function()
                     local v, cnt = HasBuff(ids, p.stacks)
                     if v and LongBuff(n, ids[1]) then return false end
@@ -13371,6 +13380,33 @@ do (function()
         primed = true
     end
     ns.ProcScan = Scan
+    -- a proc of your class on you out of a fight (just after one: they last 15 s) under an ID the list doesn't have:
+    -- that ID is learnt (saved), so it's found in the next fight – Forever's own IDs, whatever they are
+    local function LearnIds()
+        local A = C_UnitAuras
+        if not (A and A.GetAuraDataByIndex) or (InCombatLockdown and InCombatLockdown()) then return end
+        local byName = {}
+        for _, w in ipairs(Watch()) do if w.ids then byName[w.name] = w end end
+        if not next(byName) then return end
+        for i = 1, 40 do
+            local ok, a = pcall(A.GetAuraDataByIndex, "player", i, "HELPFUL")
+            if not ok or type(a) ~= "table" then break end
+            local n, id, d = Plain(a.name), tonumber(Plain(a.spellId)), tonumber(Plain(a.duration))
+            local w = type(n) == "string" and byName[n]
+            if w and id and (not d or d <= 60) then
+                local known = false
+                for _, x in ipairs(w.ids) do if x == id then known = true end end
+                if not known then
+                    db().procIds = type(db().procIds) == "table" and db().procIds or {}
+                    db().procIds[n] = type(db().procIds[n]) == "table" and db().procIds[n] or {}
+                    table.insert(db().procIds[n], id)
+                    ns.Log("proc", "learnt", n, id)
+                    watch = nil
+                    return
+                end
+            end
+        end
+    end
     -- the game lighting a spell up itself (a proc glow): that one too, until the game puts it out
     local glows = {}   -- the last few the game lit up (for /wx procs why)
     local function Glow(id, on)
@@ -13420,7 +13456,9 @@ do (function()
     if ev.RegisterUnitEvent then pcall(ev.RegisterUnitEvent, ev, "UNIT_AURA", "player", "target") else pcall(ev.RegisterEvent, ev, "UNIT_AURA") end
     ev:SetScript("OnEvent", function(_, e, a1)
         if e == "UNIT_AURA" and a1 ~= "player" and a1 ~= "target" then return end
-        if (e == "UNIT_AURA" and a1 == "player") or e == "PLAYER_ENTERING_WORLD" then ns.Safe("procs", LearnLong) end
+        if (e == "UNIT_AURA" and a1 == "player") or e == "PLAYER_ENTERING_WORLD" then
+            ns.Safe("procs", LearnLong); ns.Safe("procs", LearnIds)
+        end
         if e == "SPELLS_CHANGED" then for _, w in ipairs(watch or {}) do w.known = nil end end
         if e == "PLAYER_REGEN_DISABLED" then Fight(true) elseif e == "PLAYER_REGEN_ENABLED" then Fight(false) end
         if e == "SPELL_ACTIVATION_OVERLAY_GLOW_SHOW" or e == "SPELL_ACTIVATION_OVERLAY_SHOW" then ns.Safe("procs", Glow, a1, true) return end
@@ -13544,6 +13582,40 @@ do (function()
             end
         end
         P("your buffs: " .. (#buffs > 0 and table.concat(buffs, ", ") or "none readable"))
+        -- other ways in (in a fight the list above is hidden): your buffs by instance, and every known ID of the procs
+        -- (classic, TBC, Wrath, Season of Discovery) asked one by one – the ones that answer are the ones Forever uses
+        if A and A.GetUnitAuraInstanceIDs then
+            local ok, list = pcall(A.GetUnitAuraInstanceIDs, "player", "HELPFUL")
+            local ids = {}
+            if ok and type(list) == "table" then
+                for _, inst in ipairs(list) do
+                    local ok2, a = pcall(A.GetAuraDataByAuraInstanceID, "player", inst)
+                    ids[#ids + 1] = (ok2 and type(a) == "table") and (tostring(Plain(a.name) or "?") .. " " .. tostring(Plain(a.spellId) or "?")) or "?"
+                end
+            end
+            P("by instance: " .. (ok and type(list) == "table" and (#list .. " – " .. table.concat(ids, ", ")) or "can't ask"))
+        end
+        local PROBE = {
+            ["Clearcasting"] = { 12536, 16246, 16870, 16188, 34754, 67210 },
+            ["Fingers of Frost"] = { 400670, 44544, 74396, 44543, 44545, 83074, 112965 },
+            ["Missile Barrage"] = { 400589, 44401, 44404, 54486, 54488, 79683 },
+            ["Hot Streak"] = { 48108, 400625, 48107, 44445, 44446, 44448, 195283 },
+            ["Brain Freeze"] = { 57761, 400730, 44546, 44548, 44549, 190446 },
+            ["Presence of Mind"] = { 12043, 205025 }, ["Arcane Power"] = { 12042 }, ["Combustion"] = { 11129, 28682 },
+            ["Shadow Trance"] = { 17941 }, ["Maelstrom Weapon"] = { 408505, 53817 }, ["Eclipse"] = { 408255, 441260, 48517, 48518 },
+        }
+        local f = A and A.GetPlayerAuraBySpellID
+        if type(f) == "function" then
+            local hits = {}
+            for name, ids in pairs(PROBE) do
+                for _, id in ipairs(ids) do
+                    local ok, a = pcall(f, id)
+                    if ok and a ~= nil then hits[#hits + 1] = name .. " " .. id end
+                end
+            end
+            table.sort(hits)
+            P("known proc IDs on you now: " .. (#hits > 0 and table.concat(hits, ", ") or "none"))
+        end
         local said = {}
         for _, w in ipairs(Watch()) do
             local ok, v = pcall(w.check)
