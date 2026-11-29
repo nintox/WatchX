@@ -14035,6 +14035,8 @@ do (function()
         slots[s][i] = f
         return f
     end
+    -- how see-through they are (a little, as standard)
+    local function Alpha() return math.max(0.2, math.min(1, tonumber(db().procAlpha) or 0.85)) end
     -- lay the icons out: each spot its own way (the spot's box stays where you put it; the icons line up from it)
     local function Paint()
         local d = db()
@@ -14079,6 +14081,7 @@ do (function()
                         f.name:SetText(e.name); f.name:SetShown(text)
                         f.press:SetText(e.press and ("→ " .. e.press) or ""); f.press:SetShown(text)
                         f.glow:SetShown(lit); f.glow2:SetShown(lit)
+                        f:SetAlpha(Alpha())
                         if not e.box then f:Show() end   -- (the game shows its own while the buff is on)
                         for _, g in ipairs(f.pulses) do if lit and not g:IsPlaying() then g:Play() elseif not lit then g:Stop() end end
                     elseif slots[s][i] then
@@ -14090,7 +14093,10 @@ do (function()
             end
         end
     end
-    ns.ProcLayout = function() if frames[1] or #active > 0 then Paint() end end
+    ns.ProcLayout = function()
+        if frames[1] or #active > 0 then Paint() end
+        if ns.ProcBoxLook then ns.Safe("procs", ns.ProcBoxLook) end   -- (the game's slots: the new look too)
+    end
     ns.ProcSlot = function(i, s) return slots[s or 1][i] end
     local function Find(key) for i, e in ipairs(active) do if e.key == key then return i, e end end end
     -- up: added (with a pop, and the sound when it's new) or its stacks updated
@@ -14406,7 +14412,23 @@ do (function()
         r.on = on
         local c = BOX.boxes[(r.w.aura and "target" or "player") .. r.spot]
         if c and c.SetAuraSlotEnabled then pcall(c.SetAuraSlotEnabled, c, r.key, on) end
-        if r.btn then pcall(r.btn.SetAlpha, r.btn, on and 1 or 0) end
+        if r.btn then pcall(r.btn.SetAlpha, r.btn, on and Alpha() or 0) end
+    end
+    -- a change on the page: the slots' size, place, light, name and how see-through, again (out of a fight)
+    function ns.ProcBoxLook()
+        if InCombatLockdown() then return end
+        local d = db()
+        local text, lit = d.procText == true, d.procGlow ~= false
+        for _, r in pairs(BOX.slots) do
+            BoxPlace(r)
+            local f = r.face
+            if f then
+                f.name:SetShown(text); f.press:SetShown(text)
+                f.glow:SetShown(lit); f.glow2:SetShown(lit)
+                for _, g in ipairs(f.pulses) do if lit then pcall(g.Play, g) else pcall(g.Stop, g) end end
+            end
+            if r.btn and r.on then pcall(r.btn.SetAlpha, r.btn, Alpha()) end
+        end
     end
     -- the slots wanted now: each proc buff with its spell IDs (not one shown only from so many stacks – the game
     -- can't be told that), not ticked off, not an ordinary long buff; in its spot. Made and changed out of a fight
@@ -14841,6 +14863,7 @@ do (function()
         choice("Spot 2 grows", "spot 2: for the ones you send there (below)", GROW, val("procGrow2", "center"))
         choice("Order", nil, { { "last", "In turn (newest last)" }, { "first", "Newest first" } }, val("procOrder", "last"))
         choice("Size", nil, { { 52, "Normal" }, { 64, "Big" }, { 80, "Huge" }, { 40, "Small" } }, val("procSize", 52))
+        choice("Opacity", nil, { { 0.85, "A little faded" }, { 1, "Full" }, { 0.7, "Faded" }, { 0.55, "Very faded" } }, val("procAlpha", 0.85))
         choice("Space between", nil, { { 22, "Normal" }, { 40, "Wide" }, { 6, "Tight" } }, val("procGap", 22))
         check("One at a time", "just the newest in each spot – the next shows when it's gone",
             function() return db().procOne == true end, function(v) db().procOne = v or nil; ns.ProcLayout() end)

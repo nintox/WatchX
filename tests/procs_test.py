@@ -248,6 +248,11 @@ check(ev('SLOTS["buffHeating Up@1"] == nil'), "not Heating Up (only from 3 stack
 check(ev('SLOTS["buffFingers of Frost@1"].b.edge ~= nil'), "dressed in WatchX's look (inside the bar the game shows – no hooks on it)")
 check(ev('SLOTS["buffFingers of Frost@1"].b.icon:GetParent():GetParent() == SLOTS["buffFingers of Frost@1"].bar'), "its look inside the game's application bar")
 p1 = ev('({SLOTS["buffFingers of Frost@1"].b:GetPoint()})[4]'); p2 = ev('({SLOTS["buffMissile Barrage@1"].b:GetPoint()})[4]')
+check(ev('SLOTS["buffFingers of Frost@1"].b:GetAlpha()') == 0.85, "a little faded, as standard")
+ex('NS.db.procAlpha = 1; NS.db.procSize = 80; NS.db.procGlow = false; NS.ProcLayout()')
+check(ev('SLOTS["buffFingers of Frost@1"].b:GetAlpha()') == 1 and ev('SLOTS["buffFingers of Frost@1"].b:GetWidth()') == 80 and not ev('SLOTS["buffFingers of Frost@1"].b.glow:IsShown()'),
+      "changed on the page (full, huge, no glow): the game's slots follow")
+ex('NS.db.procAlpha = nil; NS.db.procSize = nil; NS.db.procGlow = nil; NS.ProcLayout()')
 check(p1 != p2, "two slots, two places (a double proc side by side): %s / %s" % (p1, p2))
 ex('C_UnitAuras.GetPlayerAuraBySpellID = oGet2 or C_UnitAuras.GetPlayerAuraBySpellID; BUFF[400670] = 1; fire("UNIT_AURA", "player"); tick(0.3, 0.1)')
 check("Fingers of Frost" not in ev('up()'), "the old way doesn't show it too (the game's slot does): " + str(ev('up()')))
