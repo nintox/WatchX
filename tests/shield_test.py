@@ -158,6 +158,58 @@ ex('CHATLINES = {}; SlashCmdList.WATCHX("shield why")')
 check("won't say what's in it" in ev('table.concat(CHATLINES, " | ")'), "/wx shield why in a fight: what the game says of each one")
 ex('COMBAT = false; C_UnitAuras.GetPlayerAuraBySpellID = function() return nil end; UnitGetTotalAbsorbs = nil; AURAS = {}; issecretvalue = nil; fire("UNIT_AURA", "player"); tick(0.3, 0.1)')
 check(not ev('WatchXShield:IsShown()'), "all gone: no bar (its lines go with it)")
+# a fight: Ice Barrier breaks, the Fire Ward is left – the game answers for neither, its total says something holds:
+# the ward seen before the fight on the bar (not gone)
+ex('AURAS = { S("Ice Barrier", 13033, 60), S("Fire Ward", 10225, 61) }; AURAS[1].expirationTime = T + 50; AURAS[2].expirationTime = T + 25; TIPS[60] = "Absorbs 448 damage."; TIPS[61] = "Absorbs 175 Fire damage."; fire("UNIT_AURA", "player"); tick(0.3, 0.1)')
+ex('COMBAT = true; issecretvalue = function(v) return v == "SEC" end; UnitGetTotalAbsorbs = function() return 175 end; C_UnitAuras.GetPlayerAuraBySpellID = function() return nil end; C_Spell.GetSpellName = function(id) return ({ [13033] = "Ice Barrier", [10225] = "Fire Ward" })[id] end; AURAS = { { name = "SEC", spellId = "SEC", auraInstanceID = "SEC" } }; tick(0.3, 0.1)')
+check(ev('WatchXShield:IsShown() and bar()') == "Fire Ward (Fire) | 175", "Ice Barrier broke in a fight, the Fire Ward left: the ward on the bar, not gone: " + str(ev('bar()')))
+ex('COMBAT = false; UnitGetTotalAbsorbs = nil; AURAS = {}; issecretvalue = nil; fire("UNIT_AURA", "player"); tick(0.3, 0.1)')
+# a fight: Ice Barrier breaks with no word of it going (seen in game: "Ice Barrier 0" left with 31 s) – asked by its
+# instance (the game gave it while it held), it's gone: no empty bar left
+ex('COMBAT = true; issecretvalue = function(v) return v == "SEC" end; UnitGetTotalAbsorbs = function() return "SEC" end; C_UnitAuras.GetPlayerAuraBySpellID = function() return nil end; C_Spell.GetSpellName = function(id) if id == 13033 then return "Ice Barrier" end end; LIVE = { [97] = true }; C_UnitAuras.GetAuraDataByAuraInstanceID = function(u, inst) if LIVE[inst] then return { name = "SEC" } end end; AURAS = { { name = "SEC", spellId = "SEC", auraInstanceID = "SEC" } }')
+ex('fire("UNIT_AURA", "player", { addedAuras = { { spellId = 13033, auraInstanceID = 97, expirationTime = GetTime() + 60 } } }); tick(0.3, 0.1)')
+check(ev('WatchXShield:IsShown() and WatchXShield.name:GetText()') == "Ice Barrier", "cast in a fight: shown")
+ex('LIVE[97] = nil; tick(0.5, 0.25)')
+check(not ev('WatchXShield:IsShown()'), "it broke, no word of it going: the game has no such aura now – gone, not 'Ice Barrier 0' for 30 s")
+ex('COMBAT = false; C_UnitAuras.GetAuraDataByAuraInstanceID = nil; UnitGetTotalAbsorbs = nil; AURAS = {}; issecretvalue = nil; fire("UNIT_AURA", "player"); tick(0.3, 0.1)')
+# once it's gone: when you can cast it again – the bar stays, empty, the game's swipe and numbers on the icon
+ex(r"""
+CDS = {}
+C_Spell.GetSpellCooldown = function(s)
+    local c = CDS[s]
+    if c == nil then return nil end
+    if c == "hidden" then return { startTime = "SEC", duration = "SEC", isActive = HIDDENACTIVE } end
+    if T < c[1] + c[2] then return { startTime = c[1], duration = c[2], isActive = true } end
+    return { startTime = 0, duration = 0, isActive = false }
+end
+C_Spell.GetSpellCooldownDuration = function(s, noGCD) return "DUROBJ" end
+function cd() local c = WatchXShield.cd; return c:IsShown() and (c.__cdObj or (c.__cd and (math.floor(c.__cd[1] + c.__cd[2] - T + 0.5) .. "/" .. c.__cd[2]))) or "off" end
+""")
+ex('CDS["Ice Barrier"] = { T - 2, 24 }; AURAS = { S("Ice Barrier", 13033, 50) }; AURAS[1].expirationTime = T + 58; TIPS[50] = "Absorbs 445 damage."; fire("UNIT_AURA", "player"); tick(0.3, 0.1)')
+check(ev('bar()') == "Ice Barrier | 445" and ev('WatchXShield.time:GetText()') in ("57", "58") and ev('cd()') == "off",
+      "up: its time left on the icon (as before), no cooldown: " + str(ev('WatchXShield.time:GetText()')))
+ex('AURAS = {}; fire("UNIT_AURA", "player"); tick(0.3, 0.1)')
+check(ev('WatchXShield:IsShown() and WatchXShield.name:GetText()') == "Ice Barrier" and ev('WatchXShield.amount:GetText()') == "" and ev('cd()') in ("21/24", "22/24")
+      and not ev('WatchXShield.time:IsShown()'), "it broke, not ready yet: the bar stays, empty, the icon counting down its cooldown: " + str(ev('cd()')))
+check(ev('NS.db.shieldCd and NS.db.shieldCd["Ice Barrier"]') == 24, "its cooldown learnt (24 s, talents and all)")
+ex('tick(22.5, 0.25)')
+check(not ev('WatchXShield:IsShown()'), "ready: gone")
+ex('CDS["Ice Barrier"] = { T, 24 }; AURAS = { S("Ice Barrier", 13033, 51) }; TIPS[51] = "Absorbs 445 damage."; fire("UNIT_AURA", "player"); tick(0.3, 0.1)')
+ex('NS.db.shieldCdStay = false; AURAS = {}; fire("UNIT_AURA", "player"); tick(0.3, 0.1)')
+check(not ev('WatchXShield:IsShown()'), "'Then when you can cast it again' off: gone when it breaks")
+ex('NS.db.shieldCdStay = nil; tick(25, 0.5)')
+ex('CDS["Ice Barrier"] = { T, 24 }; AURAS = { S("Ice Barrier", 13033, 52) }; TIPS[52] = "Absorbs 445 damage."; fire("UNIT_AURA", "player"); tick(0.3, 0.1); AURAS = {}; fire("UNIT_AURA", "player"); tick(0.3, 0.1)')
+ex('CDS["Ice Barrier"] = { T - 30, 24 }; fire("SPELL_UPDATE_COOLDOWN"); tick(0.3, 0.1)')
+check(not ev('WatchXShield:IsShown()'), "Cold Snap (ready again): gone")
+ex('AURAS = { S("Power Word: Shield", 10901, 53) }; TIPS[53] = "Absorbs 942 damage."; fire("UNIT_AURA", "player"); tick(0.3, 0.1); AURAS = {}; fire("UNIT_AURA", "player"); tick(0.3, 0.1)')
+check(not ev('WatchXShield:IsShown()'), "a priest's shield on you (not your spell): gone when it goes")
+# a fight hiding the cooldown: the game's own timer on the icon, the bar for the learnt 24 s – or till the game says ready
+ex('COMBAT = true; HIDDENACTIVE = true; issecretvalue = function(v) return v == "SEC" end; UnitGetTotalAbsorbs = function() return "SEC" end; C_UnitAuras.GetPlayerAuraBySpellID = function() return nil end; CDS["Ice Barrier"] = "hidden"; AURAS = { { name = "SEC", spellId = "SEC", auraInstanceID = "SEC" } }')
+ex('fire("UNIT_AURA", "player", { addedAuras = { { spellId = 13033, auraInstanceID = 98, expirationTime = GetTime() + 60 } } }); tick(0.3, 0.1); fire("UNIT_AURA", "player", { removedAuraInstanceIDs = { 98 } }); tick(0.3, 0.1)')
+check(ev('WatchXShield:IsShown() and WatchXShield.name:GetText()') == "Ice Barrier" and ev('cd()') == "DUROBJ", "a fight, it broke: the bar stays, the game's own timer on the icon: " + str(ev('cd()')))
+ex('HIDDENACTIVE = false; tick(0.3, 0.1)')
+check(not ev('WatchXShield:IsShown()'), "the game says it's ready: gone")
+ex('COMBAT = false; HIDDENACTIVE = nil; CDS = {}; C_Spell.GetSpellCooldown = nil; UnitGetTotalAbsorbs = nil; AURAS = {}; issecretvalue = nil; fire("UNIT_AURA", "player"); tick(0.3, 0.1)')
 ex('CHATLINES = {}; SlashCmdList.WATCHX("shield why")')
 check(not ev('#SAFEERRS > 0'), "no errors caught by WatchX either " + (str(ev('SAFEERRS[1]')) if ev('#SAFEERRS > 0') else ""))
 errs = errors(ev)
