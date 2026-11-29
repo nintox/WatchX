@@ -4947,7 +4947,7 @@ local function OnSlash(input)
         if rest == "why" and ns.ProcsWhy then ns.Safe("procs", ns.ProcsWhy)
         elseif rest == "fight" and ns.ProcSlotsOn then
             ns.ProcSlotsOn(not ns.ProcSlotsOn())
-            Print("Class procs in a fight (the game's own slots, a test): " .. (ns.ProcSlotsOn() and "|cff40ff40on|r until you log out or /reload" or "off"))
+            Print("Class procs in a fight (the game's own slots): " .. (ns.ProcSlotsOn() and "|cff40ff40on|r" or "off – only out of a fight"))
             if ns.ProcScan then ns.Safe("procs", ns.ProcScan) end
         else ns.Safe("procs", ns.ProcsDemo) end
     elseif (cmd == "ports" or cmd == "port" or cmd == "portals" or cmd == "teleports") and ns.TogglePorts then

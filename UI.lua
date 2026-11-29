@@ -13769,7 +13769,10 @@ do (function()
     --   buff   – a buff on you, asked by spell ID (works in a fight); stacks: shown from that many on
     --   debuff – on your target (Freeze), by spell ID
     -- press: what to use it on (a line under the name)
-    local FREEZE = { 12494, 122, 865, 6131, 10230, 27088, 42917, 3355, 14308, 14309, 33395, 55080, 44572, 428739 }
+    -- frozen targets (Ice Lance shatters them): Frost Nova on its own (its own icon), the rest – the Water Elemental's
+    -- Freeze, Frostbite, a Freezing Trap, Deep Freeze … – as Freeze
+    local NOVA = { 122, 865, 6131, 10230, 27088, 42917 }
+    local FREEZE = { 33395, 12494, 3355, 14308, 14309, 55080, 44572, 428739 }
     local PROCS = {
         WARRIOR = {
             { "use", "Overpower" }, { "use", "Revenge" }, { "use", "Execute" }, { "use", "Victory Rush" },
@@ -13790,7 +13793,8 @@ do (function()
             { "buff", "Clearcasting", { 12536 } },
             { "buff", "Heating Up", { 400625 }, stacks = 3 },
             { "buff", "Fingers of Frost", { 400670 }, press = "Ice Lance" },
-            { "debuff", "Freeze", FREEZE, press = "Ice Lance", icon = 5276 },
+            { "debuff", "Frost Nova", NOVA, press = "Ice Lance", icon = 122 },
+            { "debuff", "Freeze", FREEZE, press = "Ice Lance", icon = 33395 },
             { "buff", "Revelation", { 1248808 } },
         },
         PALADIN = {
@@ -14262,14 +14266,16 @@ do (function()
     -- In a fight Forever hides your buffs from addons – the game still shows them itself, in its AuraContainer (as
     -- SpellActivationOverlay does). Each proc buff (and Freeze on your target) gets a slot there, dressed in WatchX's
     -- look and put in its spot: the game shows it while the buff is on (and writes its stacks on it).
-    -- A test, off unless switched on – and only until you log out or /reload (not saved: if the game closes itself
-    -- with it on, it's off when you come back). The first try – with a bare slot – crashed the game when you
-    -- targeted a mob; now a slot with the parts the game expects (SAO's), for the target too as SAO has it.
-    local BOX = { slots = {}, boxes = {}, works = false, on = false }   -- slots: key -> { w, spot, btn, face, on }
+    -- On unless switched off (/wx procs fight, or the tick on the page). The first try – with a bare slot – crashed
+    -- the game when you targeted a mob; this one, with the parts the game expects (SAO's), was tried as a test first.
+    local BOX = { slots = {}, boxes = {} }   -- slots: key -> { w, spot, btn, face, on }
     local boxReady
-    function ns.ProcSlotsOn(v) if v ~= nil then BOX.on = v and true or false end return BOX.on end
+    function ns.ProcSlotsOn(v)
+        if v ~= nil then db().procSlots = v and true or false end
+        return db().procSlots ~= false
+    end
     local function BoxReady()
-        if not BOX.on then return false end
+        if not ns.ProcSlotsOn() then return false end
         if boxReady ~= nil then return boxReady end
         if not (C_Secrets and C_Secrets.GetSpellAuraSecrecy) then return false end   -- (asked again: not yet loaded)
         boxReady = false
@@ -14354,21 +14360,11 @@ do (function()
         face.press:SetText(r.w.press and ("→ " .. r.w.press) or ""); face.press:SetShown(text)
         face.glow:SetShown(lit); face.glow2:SetShown(lit)
         if lit then for _, g in ipairs(face.pulses) do pcall(g.Play, g) end end
-        -- its stacks (Fingers of Frost: 2): the game writes them in the slot's own number – shown, in WatchX's look,
-        -- over the icon
-        local cnt = b.staticItem and b.staticItem.applicationCount
-        if cnt then
-            pcall(function()
-                b.staticItem:SetFrameLevel(face.edge:GetFrameLevel() + 2)
-                local cf = face.count:GetFont()
-                if cf then cnt:SetFont(cf, 18, "OUTLINE") end
-                cnt:ClearAllPoints()
-                cnt:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", -3, 4)
-                cnt:SetJustifyH("RIGHT")
-                cnt:SetTextColor(1, 0.95, 0.8)
-                cnt:SetShadowColor(0, 0, 0, 1); cnt:SetShadowOffset(1, -1)
-                cnt:Show()
-            end)
+        -- its stacks (Fingers of Frost: 2): the game writes them itself in WatchX's own number on the icon (as
+        -- ForeverAuras binds its stack text)
+        if b.SetApplicationCount then
+            face.count:SetText("")
+            if not pcall(b.SetApplicationCount, b, face.count) then BOX.why = "the stacks: the game wouldn't write them" end
         end
         for _, k in ipairs({ "icon", "glow", "glow2", "count", "name", "press", "pulses", "pop", "edge", "shadow" }) do b[k] = face[k] end
         r.face = face
@@ -14819,7 +14815,7 @@ do (function()
             function() return db().procGlow ~= false end, function(v) db().procGlow = v; ns.ProcLayout() end)
         check("Its name beside it", "\"Fingers of Frost\" and what to press (→ Ice Lance) – off: just the icon",
             function() return db().procText == true end, function(v) db().procText = v or nil; ns.ProcLayout() end)
-        check("In a fight too (a test)", "the game's own slots, as SpellActivationOverlay – until you log out or /reload",
+        check("In a fight too", "the game shows them itself, as SpellActivationOverlay – off: only out of a fight",
             function() return ns.ProcSlotsOn() end, function(v) ns.ProcSlotsOn(v); ns.Safe("procs", ns.ProcScan) end)
         check("What the game lights up itself", "any button the game lights up – off by default: it lights shields too",
             function() return db().procGame == true end, function(v) db().procGame = v or nil end)

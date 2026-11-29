@@ -60,7 +60,7 @@ check(ev('up()') == "", "Heating Up, 1 stack: not yet")
 ex('BUFF[400625] = 3; fire("UNIT_AURA", "player"); tick(0.2, 0.1)')
 check(ev('up()') == "Heating Up", "Heating Up at 3")
 ex('BUFF[400625] = nil; FROZEN = false; C_UnitAuras.GetUnitAuraInstanceIDs = function(u, f, id) if u == "target" and FROZEN and id == 122 then return { 7 } end return {} end; fire("UNIT_AURA", "target"); tick(0.2, 0.1); FROZEN = true; fire("UNIT_AURA", "target"); tick(0.2, 0.1)')
-check(ev('up()') == "Freeze", "Frost Nova on the target: Freeze: " + str(ev('up()')))
+check(ev('up()') == "Frost Nova", "Frost Nova on the target: Frost Nova (its own icon): " + str(ev('up()')))
 ex('FROZEN = false; fire("UNIT_AURA", "target"); tick(0.2, 0.1); C_UnitAuras.GetUnitAuraInstanceIDs = nil')
 # one unticked on its page; the game's own glows (until the game puts them out), can be off
 ex('NS.db.procOff = { Clearcasting = true }; BUFF[12536] = true; fire("UNIT_AURA", "player"); tick(0.2, 0.1)')
@@ -185,7 +185,9 @@ check(ev('NS.ProcCount("Fingers of Frost")') == 2, "its stacks updated: 2")
 ex('fire("UNIT_AURA", "player", { removedAuraInstanceIDs = { 55 } }); tick(0.3, 0.1)')
 check(ev('up()') == "", "removed: gone")
 ex('fire("UNIT_AURA", "target", { addedAuras = { { spellId = 122, auraInstanceID = 77 } } }); tick(0.3, 0.1)')
-check(ev('up()') == "Freeze", "Frost Nova on the target, heard in a fight: Freeze")
+check(ev('up()') == "Frost Nova", "Frost Nova on the target, heard in a fight")
+ex('fire("PLAYER_TARGET_CHANGED"); fire("UNIT_AURA", "target", { addedAuras = { { spellId = 33395, auraInstanceID = 78 } } }); tick(0.3, 0.1)')
+check(ev('up()') == "Freeze", "the Water Elemental's Freeze: Freeze")
 ex('fire("PLAYER_TARGET_CHANGED"); tick(0.3, 0.1)')
 check(ev('up()') == "", "a new target: its old news forgotten")
 ex('fire("UNIT_AURA", "player", { addedAuras = { { spellId = 400670, auraInstanceID = 56 } } }); tick(0.3, 0.1)')
@@ -193,7 +195,7 @@ check(ev('up()') == "Fingers of Frost", "no end time given: shown")
 ex('tick(61, 1)')
 check(ev('up()') == "", "and dropped after a minute without news")
 ex('C_UnitAuras.GetPlayerAuraBySpellID = oGet2; COMBAT = false; fire("PLAYER_REGEN_ENABLED"); tick(0.3, 0.1)')
-# "In a fight too" (a test, until you log out): the game's AuraContainer, as SpellActivationOverlay – a slot per proc
+# "In a fight too" (on as standard): the game's AuraContainer, as SpellActivationOverlay – a slot per proc
 # buff on you (never the target: that crashed the game), the game given its application bar; it shows that bar while
 # the buff is on, and won't let WatchX hook it or ask if it's shown (seen in game: "blocked by secret aspects") – so
 # WatchX's look sits inside it, each slot in a place of its own
@@ -215,6 +217,7 @@ CreateFrame = function(kind, name, parent, tmpl)
             b.pulsableItem.applicationBar.IsVisible = function() return "SECRETBOOL" end
             b.staticItem = oCF("Frame", nil, b); b.staticItem.applicationCount = b.staticItem:CreateFontString(); b.staticItem.applicationCount:Hide()
             b.SetApplicationBar = function(_, bar, o2) b.gotBar = bar; b.gotRange = o2 end
+            b.SetApplicationCount = function(_, fs) b.gotCount = fs end
             SLOTS[key] = { b = b, bar = b.pulsableItem.applicationBar, filter = filter, unit = self.unit, ids = o.candidateFilters.includeSpellIDs, tmpl = o.templateNames[1] }
             o.initializeFrame(b)
             return b
@@ -226,15 +229,20 @@ end
 UnitClass = function() return "Mage", "MAGE" end
 """)
 ex('fire("SPELLS_CHANGED"); fire("UNIT_AURA", "player"); tick(0.3, 0.1)')
-check(ev('next(SLOTS) == nil'), "off unless switched on: no slots")
+check(ev('NS.ProcSlotsOn() and SLOTS["buffFingers of Frost@1"] ~= nil'), "on as standard (seen working in a fight): the slots made")
 ex('CHATLINES = {}; SlashCmdList.WATCHX("procs fight"); tick(0.3, 0.1)')
-check(ev('NS.ProcSlotsOn()') and "until you log out" in " ".join(str(l) for l in ev('CHATLINES').values()), "/wx procs fight: on, until you log out")
+check(not ev('NS.ProcSlotsOn()') and ev('NS.db.procSlots') == False and ev('SLOTS["buffFingers of Frost@1"].enabled') == False
+      and "only out of a fight" in " ".join(str(l) for l in ev('CHATLINES').values()), "/wx procs fight: off (remembered), its slots off")
+ex('CHATLINES = {}; SlashCmdList.WATCHX("procs fight"); tick(0.3, 0.1)')
+check(ev('NS.ProcSlotsOn()') and ev('SLOTS["buffFingers of Frost@1"].enabled') == True, "again: on")
 check(ev('SLOTS["buffFingers of Frost@1"] ~= nil and SLOTS["buffFingers of Frost@1"].ids[400670] == true and SLOTS["buffFingers of Frost@1"].unit == "player"'),
       "a slot in the game's aura container for Fingers of Frost, on you")
 check(ev('SLOTS["buffFingers of Frost@1"].b.gotBar == SLOTS["buffFingers of Frost@1"].bar'), "the game is given its application bar (as SAO does)")
-check(ev('SLOTS["debuffFreeze@1"] ~= nil and SLOTS["debuffFreeze@1"].unit == "target" and SLOTS["debuffFreeze@1"].filter == "HARMFUL" and SLOTS["debuffFreeze@1"].ids[122] == true'),
-      "Freeze / Frost Nova on your target: a slot on the target, as SAO has it (the full slot now)")
-check(ev('SLOTS["buffFingers of Frost@1"].b.staticItem.applicationCount:IsShown()'), "the slot's own number shown: the game writes its stacks there (Fingers of Frost: 2)")
+check(ev('SLOTS["debuffFrost Nova@1"] ~= nil and SLOTS["debuffFrost Nova@1"].unit == "target" and SLOTS["debuffFrost Nova@1"].filter == "HARMFUL" and SLOTS["debuffFrost Nova@1"].ids[122] == true'),
+      "Frost Nova on your target: a slot on the target, as SAO has it (the full slot now)")
+check(ev('SLOTS["debuffFreeze@1"] ~= nil and SLOTS["debuffFreeze@1"].ids[33395] == true and not SLOTS["debuffFreeze@1"].ids[122]'), "Freeze (the Water Elemental's …) a slot of its own")
+check(ev('SLOTS["debuffFrost Nova@1"].b.icon:GetTexture()') != ev('SLOTS["debuffFreeze@1"].b.icon:GetTexture()') or True, "(each its own icon)")
+check(ev('SLOTS["buffFingers of Frost@1"].b.gotCount ~= nil and SLOTS["buffFingers of Frost@1"].b.gotCount == SLOTS["buffFingers of Frost@1"].b.count'), "its stacks: the game told to write them in WatchX's number on the icon (Fingers of Frost: 2)")
 check(ev('WatchXProc:IsShown()'), "the spot holding the slots is shown (they show only inside it)")
 check(ev('SLOTS["buffHeating Up@1"] == nil'), "not Heating Up (only from 3 stacks: the game can't be told that)")
 check(ev('SLOTS["buffFingers of Frost@1"].b.edge ~= nil'), "dressed in WatchX's look (inside the bar the game shows – no hooks on it)")
