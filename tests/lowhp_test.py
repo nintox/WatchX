@@ -28,7 +28,7 @@ UnitHealthPercent = function(u, pred, curve) local x = (RAWHP or HP) / HPMAX; re
 function hp(v) HP = v; fire("UNIT_HEALTH", "player") end
 function shown() return WatchXLowHP and WatchXLowHP:IsShown() end
 function level() if not shown() then return "none" end
-  local w, d = WatchXLowHP.warn.icon:GetAlpha(), WatchXLowHP.danger.icon:GetAlpha()
+  local w, d = WatchXLowHP.warn:GetAlpha(), WatchXLowHP.danger:GetAlpha()
   return (d > 0.5 and "danger") or (w > 0.5 and "warn") or "none" end
 ''')
 ex('hp(500)')
