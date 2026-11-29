@@ -153,6 +153,17 @@ ex('UnitDistanceSquared = function(u) return DIST * DIST, true end; DIST = 23; t
 check(ev('you()') == "In range  23 yd", "a friend in your group: the exact distance: " + str(ev('you()')))
 ex('UnitDistanceSquared = nil; FRIEND = false; PLAYER = nil; DIST = 3; fire("PLAYER_TARGET_CHANGED"); tick(0.3, 0.1)')
 check(ev('you()') == "Melee  0–5 yd", "an enemy again: as before: " + str(ev('you()')))
+# its settings page (PvP): shown while open (an example with no target), frame / background / lines
+ex('TARGET = false; fire("PLAYER_TARGET_CHANGED"); tick(0.3, 0.1); NS.OpenWindow("range")')
+check(ev('WatchXRangeOptions:IsShown() and WatchXRange:IsShown()'), "the Range page: the box shows (an example)")
+ex('NS.db.rangeFrame = "none"; NS.db.rangeBg = 0; NS.RangeLook()')
+check(ev('WatchXRange:GetBackdrop() == nil or WatchXRange:GetBackdrop().edgeFile == nil'), "frame: none – no edge")
+ex('NS.db.rangeTheirs = false; NS.UpdateRange()')
+check(ev('them()') == "", "'Can they reach you' off: one line")
+ex('NS.db.rangeYards = false; NS.UpdateRange()')
+check(ev('you()') == "Melee  ", "yards off: " + str(ev('you()')))
+ex('NS.db.rangeFrame = nil; NS.db.rangeBg = nil; NS.db.rangeTheirs = nil; NS.db.rangeYards = nil; NS.RangeLook(); WatchXSettings:Hide(); WatchXRangeOptions:Hide(); TARGET = true; fire("PLAYER_TARGET_CHANGED"); tick(0.3, 0.1)')
+check(ev('you()') == "Melee  0–5 yd" and ev('them()') == "They can hit you", "back to normal: " + str(ev('you()')) + " / " + str(ev('them()')))
 # /wx range demo: one example every 3 s, then back to normal
 ex('SlashCmdList.WATCHX("range demo")')
 check(ev('them()') == "Warrior  Charge range", "demo 1: a warrior, Charge range: " + str(ev('them()')))

@@ -874,7 +874,7 @@ do
     local NAV = {
         { group = "GENERAL" }, { "main", "WatchX" }, { "alerts", "Alerts & scan" }, { "swing", "Swing & wand timer" },
         { group = "PVP" }, { "enemies", "Enemies list" }, { "plates", "Nameplates" }, { "kos", "KOS & bounties" },
-        { "avoid", "Avoid list" },
+        { "avoid", "Avoid list" }, { "range", "Range" },
         { group = "LEVELING" }, { "level", "XP boosts" }, { "buffs", "Buff warnings" }, { "rebuff", "Rebuff icons" },
     }
     -- scrolls: the page has no scroll frame of its own – it's put in one here; page.contentH is how tall it is
@@ -1220,6 +1220,9 @@ local function BuildSettings()
         function() return db().enemyPlayers end, function(v) ns.SetEnemyPlayers(v) end, openAlerts)
     module("Attacked while idle or AFK", "phone alert",
         function() return db().attackAlert end, function(v) db().attackAlert = v end)
+    module("Range to your target", "melee, yards, can they reach you (a friend: your heals)",
+        function() return db().plateRange ~= false end, function(v) db().plateRange = v; if ns.StartRange then ns.StartRange() end end,
+        function() ns.OpenRangeSettings() end)
 
     section("MORE")
     module("Rare scan", "like unitscan: rare mobs and the names you add",
@@ -1241,11 +1244,6 @@ local function BuildSettings()
     module("Wand timer", "your next wand shot (a hunter's: Auto Shot)",
         function() return db().wandTimer ~= false end, function(v) db().wandTimer = v; if ns.RefreshSwing then ns.RefreshSwing() end end,
         function() ns.OpenSwingSettings() end)
-    module("Range to your target", "an enemy: melee, yards, can they reach you · a friend: can your heals reach them",
-        function() return db().plateRange ~= false end, function(v) db().plateRange = v; if ns.StartRange then ns.StartRange() end end)
-    check("Range: on top of the target frame", "flush above it, as wide as its name bar – off: where you put it (Unlock bars)",
-        function() return db().rangeAttach == true end, function(v) if ns.SetRangeAttach then ns.SetRangeAttach(v) end end,
-        nil, W - 30)
     module("Spots on the map", "where to stand for the rares you watch",
         function() return db().mapSpots ~= false end,
         function(v) db().mapSpots = v; ns.Safe("map pins", ns.UpdateMapPins) end)
@@ -1578,6 +1576,7 @@ local function BuildSettings()
     ns.BuildBuffSettings()
     ns.BuildRebuffSettings()
     if ns.BuildSwingSettings then ns.BuildSwingSettings() end
+    if ns.BuildRangeSettings then ns.BuildRangeSettings() end
 end
 
 -- ---------------------------------------------------------------- rare catalogue
@@ -11222,7 +11221,7 @@ do (function()
     -- your reach: "Melee  0–5 yd" / "In range  8–20 yd" / "Out of range  > 30 yd"
     function ns.RangeText()
         local melee, lo, hi, reach, friend = ns.MeasureRange()
-        local y = Yards(lo, hi)
+        local y = db().rangeYards ~= false and Yards(lo, hi) or ""
         if friend then   -- a friend: can your heals and buffs reach them
             if reach and (not hi or hi <= reach.max) then return GOLD .. "In range|r  " .. GREY .. y .. "|r", nil, lo, hi end
             if #helps > 0 and lo > 0 then return RED .. "Out of range|r  " .. GREY .. y .. "|r", nil, lo, hi end
@@ -11353,7 +11352,7 @@ do (function()
     -- a player: their class first, in its colour ("Warrior  Charge range")
     function ns.TheirReach(melee, lo, hi)
         local v = Verdict(melee, lo, hi)
-        if not v or Plain(UnitIsPlayer("target")) ~= true then return v end
+        if not v or db().rangeClass == false or Plain(UnitIsPlayer("target")) ~= true then return v end
         local name, c = UnitClass("target")
         name, c = Plain(name), Plain(c)
         if type(name) ~= "string" then return v end
@@ -11390,6 +11389,24 @@ do (function()
         if fr then shown = nil; ns.RangePlace() end
         if ns.UpdateRange then ns.Safe("range", ns.UpdateRange) end
     end
+    -- its look: the frame (gold like WatchX's others, thin, none) and how dark the background is
+    local function FrameStyle()
+        local f = db().rangeFrame
+        return (f == "thin" or f == "none") and f or "gold"
+    end
+    function ns.RangeLook()
+        if not fr then return end
+        local style, bg = FrameStyle(), tonumber(db().rangeBg) or 0.85
+        local edge = style ~= "none" and "Interface\\Tooltips\\UI-Tooltip-Border" or nil
+        local inset = style == "gold" and 3 or style == "thin" and 2 or 0
+        if Backdrop(fr, { bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = edge, edgeSize = style == "gold" and 12 or 8,
+                insets = { left = inset, right = inset, top = inset, bottom = inset } }) then
+            fr:SetBackdropColor(0.06, 0.05, 0.04, math.max(0, math.min(1, bg)))
+            if edge then fr:SetBackdropBorderColor(EDGE[1], EDGE[2], EDGE[3], style == "gold" and 1 or 0.9) end
+        end
+        fr:SetScale(ClampScale(db().rangeScale))
+        shown = nil
+    end
     local function Build()
         fr = CreateFrame("Frame", "WatchXRange", UIParent)
         fr:SetSize(170, 38)
@@ -11398,11 +11415,6 @@ do (function()
         fr:SetMovable(true)
         fr:SetScale(ClampScale(db().rangeScale))
         ns.RangePlace()
-        if Backdrop(fr, { bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
-                edgeSize = 12, insets = { left = 3, right = 3, top = 3, bottom = 3 } }) then
-            fr:SetBackdropColor(0.06, 0.05, 0.04, 0.85)
-            fr:SetBackdropBorderColor(EDGE[1], EDGE[2], EDGE[3], 1)
-        end
         fr.you = fr:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
         fr.you:SetPoint("TOP", fr, "TOP", 0, -7)
         fr.them = fr:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
@@ -11429,6 +11441,7 @@ do (function()
         end)
         fr:EnableMouse(false)
         fr:Hide()
+        ns.RangeLook()
     end
     local function Paint(you, them)
         if not fr then Build() end
@@ -11452,17 +11465,32 @@ do (function()
         if Plain(UnitExists("target")) ~= true then return false end
         if Plain(UnitCanAttack("player", "target")) == true then return Plain(UnitIsDeadOrGhost("target")) ~= true end
         -- a friendly player (alive or dead – how far to heal or res them), not yourself
+        if db().rangeFriends == false then return false end
         local okS, me = pcall(UnitIsUnit, "target", "player")
         return Plain(UnitIsPlayer("target")) == true and not (okS and Plain(me) == true)
     end
-    local demo
+    local demo, preview
+    local function Example()
+        Paint(GREEN .. "Melee|r  " .. GREY .. (db().rangeYards ~= false and "0–5 yd" or "") .. "|r",
+            db().rangeTheirs ~= false and ((db().rangeClass ~= false and "|cffc79c6eWarrior|r  " or "") .. RED .. "They can hit you|r") or nil)
+    end
     local function Update()
         if moving or demo then return end
-        if not HasTarget() then Stop() return end
+        if not HasTarget() then
+            if preview and On() then Example(); fr:Show() return end   -- (the settings page is open: how it looks)
+            Stop() return
+        end
         local you, melee, lo, hi = ns.RangeText()
         if not you then if fr then fr:Hide() end shown = nil return end
-        Paint(you, (not Friendly()) and ns.TheirReach(melee, lo, hi) or nil)
+        Paint(you, (not Friendly() and db().rangeTheirs ~= false) and ns.TheirReach(melee, lo, hi) or nil)
         fr:Show()
+    end
+    -- while its settings page is open: shown (an example when there's no target), every change at once
+    function ns.RangePreview(on)
+        preview = on and true or nil
+        if not fr then Build() end
+        shown = nil
+        if on then Update() elseif not moving then Stop(); if ns.StartRange then ns.StartRange() end end
     end
     ns.UpdateRange = Update
     local function Start()
@@ -11480,7 +11508,7 @@ do (function()
             if not On() then return end
             if not fr then Build() end
             shown = nil
-            Paint(GREEN .. "Melee|r  " .. GREY .. "0–5 yd|r", RED .. "They can hit you|r")
+            Example()
             fr:EnableMouse(true)
             fr:EnableMouseWheel(true)
             fr:Show()
@@ -11542,6 +11570,146 @@ do (function()
             C_Timer.After(3, function() ns.Safe("range", Next) end)
         end
         Next()
+    end
+    function ns.OpenRangeSettings() ns.OpenWindow("range") end
+    function ns.BuildRangeSettings()
+        local page = CreateFrame("Frame", "WatchXRangeOptions", UIParent)
+        page:Hide()
+        local L, CTRL = 20, 220
+        local title = page:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+        title:SetPoint("TOPLEFT", page, "TOPLEFT", 16, -16)
+        title:SetText("Range")
+        local sub = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+        sub:SetPoint("LEFT", title, "RIGHT", 10, -1)
+        sub:SetText("how far your target is, and can they reach you  ·  the box shows while this page is open")
+        local y, refresh = -50, {}
+        local function changed()
+            if fr then ns.RangeLook() end
+            shown = nil
+            Update()
+            for _, fn in ipairs(refresh) do fn() end
+        end
+        local function heading(text)
+            y = y - 8
+            local h = page:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+            h:SetPoint("TOPLEFT", page, "TOPLEFT", L, y)
+            h:SetText(text)
+            h:SetTextColor(EDGE[1], EDGE[2], EDGE[3])
+            y = y - 22
+        end
+        local function check(label, hint, key, default, onSet)
+            local cb = ns.CheckBox(page)
+            cb:SetSize(26, 26)
+            cb:SetPoint("TOPLEFT", page, "TOPLEFT", L - 4, y + 2)
+            local name = page:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+            name:SetPoint("LEFT", cb, "RIGHT", 2, 1)
+            name:SetText(label .. (hint and ("  |cff808080" .. hint .. "|r") or ""))
+            local function get() if default then return db()[key] ~= false end return db()[key] == true end
+            cb:SetScript("OnClick", function(self)
+                local v = self:GetChecked() and true or false
+                if onSet then onSet(v) else db()[key] = v end
+                changed()
+            end)
+            refresh[#refresh + 1] = function() cb:SetChecked(get()) end
+            y = y - 28
+        end
+        local function stepper(label, hint, key, default, step, lo, hi, fmt)
+            local lab = page:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+            lab:SetPoint("TOPLEFT", page, "TOPLEFT", L + 4, y - 4)
+            lab:SetText(label)
+            local val = page:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+            local function get() return tonumber(db()[key]) or default end
+            local function go(d)
+                db()[key] = math.floor(math.max(lo, math.min(hi, get() + d)) * 100 + 0.5) / 100
+                changed()
+            end
+            local minus = FlatButton(page, "-", 24, 20, function() go(-step) end)
+            minus:SetPoint("TOPLEFT", page, "TOPLEFT", CTRL, y - 1)
+            val:SetPoint("LEFT", minus, "RIGHT", 2, 0)
+            val:SetWidth(48)
+            local plus = FlatButton(page, "+", 24, 20, function() go(step) end)
+            plus:SetPoint("LEFT", val, "RIGHT", 2, 0)
+            if hint then
+                local h = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+                h:SetPoint("LEFT", plus, "RIGHT", 10, 0)
+                h:SetText(hint)
+            end
+            refresh[#refresh + 1] = function() val:SetText(fmt(get())) end
+            y = y - 27
+        end
+
+        heading("SHOW")
+        check("Range to your target", "the box – an enemy, or a friendly player", "plateRange", true,
+            function(v) db().plateRange = v; Start() end)
+        check("Can they reach you", "the second line: melee, Charge / Intercept, a hunter's shots, a caster's spells", "rangeTheirs", true)
+        check("Their class in front", "a player's class, in its colour: \"Warrior  Charge range\"", "rangeClass", true)
+        check("Yards", "\"0–5 yd\", \"20–30 yd\" – worked out from your spells' ranges", "rangeYards", true)
+        check("Friendly players", "can your heals and buffs reach them (the exact yards in your group)", "rangeFriends", true)
+        heading("PLACE")
+        check("On top of the target frame", "flush above its name bar, as wide as it – off: where you put it (Unlock bars)",
+            "rangeAttach", false, function(v) ns.SetRangeAttach(v) end)
+        stepper("Size", "or the wheel over it, unlocked", "rangeScale", 1, 0.1, 0.6, 3, function(v) return Pct(v) end)
+        do
+            local reset = FlatButton(page, "Put it back", 98, 20, function()
+                db().rangePoint = nil
+                db().rangeAttach = false
+                ns.RangePlace()
+                changed()
+            end)
+            reset:SetPoint("TOPLEFT", page, "TOPLEFT", CTRL, y - 1)
+            local lab = page:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+            lab:SetPoint("TOPLEFT", page, "TOPLEFT", L + 4, y - 4)
+            lab:SetText("Position")
+            local h = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+            h:SetPoint("LEFT", reset, "RIGHT", 10, 0)
+            h:SetText("mid-screen, under your character")
+            y = y - 27
+        end
+        heading("LOOK")
+        do
+            local NAMES = { gold = "Gold", thin = "Thin", none = "None" }
+            local NEXT = { gold = "thin", thin = "none", none = "gold" }
+            local lab = page:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+            lab:SetPoint("TOPLEFT", page, "TOPLEFT", L + 4, y - 4)
+            lab:SetText("Frame")
+            local b = FlatButton(page, "", 98, 20)
+            b:SetPoint("TOPLEFT", page, "TOPLEFT", CTRL, y - 1)
+            b:SetScript("OnClick", function() db().rangeFrame = NEXT[FrameStyle()]; changed() end)
+            local h = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+            h:SetPoint("LEFT", b, "RIGHT", 10, 0)
+            h:SetText("click: gold (like WatchX's others) · thin · none")
+            refresh[#refresh + 1] = function() SetButtonText(b, NAMES[FrameStyle()] .. "  |cff999999»|r") end
+            y = y - 27
+        end
+        stepper("Background", "0%: just the text", "rangeBg", 0.85, 0.1, 0, 1, function(v) return Pct(v) end)
+        y = y - 10
+        local test = Button(page, "Test", 80, 22, function() ns.RangeDemo() end)
+        test:SetPoint("TOPLEFT", page, "TOPLEFT", L, y)
+        local why = Button(page, "What the game says", 150, 22, function() ns.RangeWhy() end)
+        why:SetPoint("LEFT", test, "RIGHT", 8, 0)
+        local th = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+        th:SetPoint("LEFT", why, "RIGHT", 10, 0)
+        th:SetText("every case, 3 s each  ·  in chat: what the game answers")
+        y = y - 40
+        local help = page:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+        help:SetPoint("TOPLEFT", page, "TOPLEFT", L, y)
+        help:SetWidth(600)
+        help:SetJustifyH("LEFT")
+        help:SetSpacing(4)
+        help:SetText(table.concat({
+            "|cffffd100THE COLOURS|r",
+            "Your reach: |cff40ff40Melee|r · |cffffd100In range|r · |cffff5050Out of range|r.  Theirs: |cffff5050they can|r · "
+                .. "|cffff9933maybe|r · |cff40ff40they can't|r.",
+            "|cffffd100HOW IT KNOWS|r",
+            "Addons can't read the distance: the yards come from your own spells' ranges, melee from your weapon "
+                .. "(and the game's swing range while you attack), and them hitting you – or going quiet – from what "
+                .. "hits you. A warlock or mage without melee spells gets more \"?\" until something hits.",
+            "|cff808080/wx range demo – every case  ·  /wx range – what the game answers  ·  /wx range attach | free|r",
+        }, "\n"))
+        page:SetScript("OnShow", function() for _, fn in ipairs(refresh) do fn() end; ns.RangePreview(true) end)
+        page:SetScript("OnHide", function() ns.RangePreview(false) end)
+        page.contentH = -y + (help:GetStringHeight() or 100) + 40
+        ns.AddTab("range", page, true)
     end
     -- /wx range: what the game answers (for when it looks wrong)
     function ns.RangeWhy()
