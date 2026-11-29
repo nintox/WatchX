@@ -1,7 +1,37 @@
 <Ui xmlns="http://www.blizzard.com/wow/ui/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
-	<!-- Class procs in a fight: one slot in the game's AuraContainer per proc buff. The game shows it while the buff is
-	     on you (Forever hides your buffs from addons in a fight); WatchX dresses it in its look (UI.lua). -->
+	<!-- Class procs in a fight (a test, off unless ticked): one slot in the game's AuraContainer per proc buff on you.
+	     Forever hides your buffs from addons in a fight; the game shows "applicationBar" itself while the buff is on.
+	     The same parts as SpellActivationOverlay's slot (MIT, ennvina): the game is given its application bar, its
+	     cooldown and its time text (UI.lua); WatchX's look goes inside the application bar. -->
 	<Frame name="WatchXAuraSlotTemplate" virtual="true">
 		<Size x="52" y="52"/>
+		<Frames>
+			<Frame parentKey="pulsableItem" setAllPoints="true">
+				<Frames>
+					<StatusBar parentKey="applicationBar" setAllPoints="true" hidden="true" clipChildren="false" fillStyle="Standard">
+						<Frames>
+							<Cooldown parentKey="cooldown" inherits="CooldownFrameTemplate" setAllPoints="true" drawBling="false" drawEdge="false" drawSwipe="false" hideCountdownNumbers="true" reverse="true"/>
+							<StatusBar parentKey="durationBar" setAllPoints="true" orientation="VERTICAL" fillStyle="Center">
+								<BarTexture>
+									<Color r="1" g="1" b="1" a="0"/>
+								</BarTexture>
+							</StatusBar>
+						</Frames>
+						<Layers>
+							<Layer level="OVERLAY">
+								<FontString parentKey="durationText" font="NumberFontNormal" setAllPoints="true" justifyH="CENTER" justifyV="MIDDLE" hidden="true"/>
+							</Layer>
+						</Layers>
+					</StatusBar>
+				</Frames>
+			</Frame>
+			<Frame parentKey="staticItem" setAllPoints="true">
+				<Layers>
+					<Layer level="OVERLAY">
+						<FontString parentKey="applicationCount" font="NumberFontNormal" setAllPoints="true" justifyH="CENTER" justifyV="MIDDLE" hidden="true"/>
+					</Layer>
+				</Layers>
+			</Frame>
+		</Frames>
 	</Frame>
 </Ui>

@@ -4944,7 +4944,12 @@ local function OnSlash(input)
     elseif cmd == "hp" or cmd == "health" then
         if ns.LowHPDemo then ns.Safe("low health", ns.LowHPDemo) else Print("Low health isn't loaded – /reload.") end
     elseif (cmd == "procs" or cmd == "proc") and ns.ProcsDemo then
-        if rest == "why" and ns.ProcsWhy then ns.Safe("procs", ns.ProcsWhy) else ns.Safe("procs", ns.ProcsDemo) end
+        if rest == "why" and ns.ProcsWhy then ns.Safe("procs", ns.ProcsWhy)
+        elseif rest == "fight" and ns.ProcSlotsOn then
+            ns.ProcSlotsOn(not ns.ProcSlotsOn())
+            Print("Class procs in a fight (the game's own slots, a test): " .. (ns.ProcSlotsOn() and "|cff40ff40on|r until you log out or /reload" or "off"))
+            if ns.ProcScan then ns.Safe("procs", ns.ProcScan) end
+        else ns.Safe("procs", ns.ProcsDemo) end
     elseif cmd == "shield" and ns.ShieldDemo then
         if rest == "why" then ns.ShieldWhy() else ns.ShieldDemo() end
     elseif cmd == "range" and ns.RangeWhy then

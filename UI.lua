@@ -11940,70 +11940,6 @@ do (function()
         table.sort(t)
         return t
     end
-    -- The game's AuraContainer as a sensor: a hidden slot for some auras; the game shows it while one of them is on
-    -- you (in a fight too, when it hides your buffs from addons) – so its being shown says the aura is there.
-    local ready, holder, boxes, sensors = nil, nil, {}, {}
-    local function Ready()
-        if ready ~= nil then return ready end
-        -- OFF: the game's AuraContainer crashed the game when you targeted a mob (Nov 2026) – only with
-        -- db.auraSlots = true (tests)
-        if not (db() and db().auraSlots == true) then return false end
-        if not (C_Secrets and C_Secrets.GetSpellAuraSecrecy) then return false end
-        ready = false
-        local load = (C_AddOns and C_AddOns.LoadAddOn) or LoadAddOn
-        if load then
-            local ok, loaded, why = pcall(load, "Blizzard_AuraContainer")
-            if not ok or (not loaded and why ~= "ALREADY_LOADED") then return false end
-        end
-        holder = CreateFrame("Frame", nil, UIParent)
-        holder:SetSize(1, 1); holder:SetPoint("CENTER"); holder:SetAlpha(0)
-        ready = true
-        return true
-    end
-    -- key: a name for it; ids: { spellID = true }; onChange: called when it comes or goes
-    function ns.AuraSensor(key, unit, filter, ids, onChange)
-        if sensors[key] then return sensors[key] end
-        if not Ready() then return nil end
-        local bk = unit .. filter
-        if boxes[bk] == nil then
-            local ok, c = pcall(CreateFrame, "AuraContainer", nil, holder, "CustomAuraContainerTemplate")
-            if ok and type(c) == "table" and type(c.AddAuraSlot) == "function" then
-                c:SetAllPoints(); pcall(c.SetUnit, c, unit); pcall(c.SetEnabled, c, true)
-                boxes[bk] = c
-            else
-                boxes[bk] = false
-            end
-        end
-        local c = boxes[bk]
-        if not c then return nil end
-        local r = { key = key }
-        local function Hook(b)
-            if r.b or type(b) ~= "table" then return end
-            r.b = b
-            b:HookScript("OnShow", function() r.up = true; if onChange then ns.Safe("aura sensor", onChange) end end)
-            b:HookScript("OnHide", function() r.up = false; if onChange then ns.Safe("aura sensor", onChange) end end)
-        end
-        local ok, b = pcall(c.AddAuraSlot, c, "sensor" .. key, filter, {
-            templateNames = { "WatchXAuraSlotTemplate" },
-            initializeFrame = Hook,
-            sortMethod = AuraContainerSortMethod and AuraContainerSortMethod.ExpirationOnly or nil,
-            sortDirection = AuraContainerSortDirection and AuraContainerSortDirection.Reverse or nil,
-            candidateFilters = { includeSpellIDs = ids },
-        })
-        if not ok or type(b) ~= "table" then return nil end
-        Hook(b)
-        sensors[key] = r
-        return r
-    end
-    -- true / false (the game shows its slot or not), nil: no sensor
-    function ns.AuraSensed(key)
-        local r = sensors[key]
-        if not (r and r.b) then return nil end
-        local ok, vis = pcall(r.b.IsShown, r.b)
-        vis = ok and Plain(vis)
-        if type(vis) == "boolean" then return vis end
-        return r.up
-    end
     local ev = CreateFrame("Frame")
     pcall(ev.RegisterEvent, ev, "PLAYER_TARGET_CHANGED")
     if ev.RegisterUnitEvent then pcall(ev.RegisterUnitEvent, ev, "UNIT_AURA", "player", "target") else pcall(ev.RegisterEvent, ev, "UNIT_AURA") end
@@ -12182,27 +12118,9 @@ do (function()
         local ok, n = pcall(get or GetSpellInfo, id)
         return ok and Plain(n) or nil
     end
-    -- a sensor per shield (its IDs together): the game shows its hidden slot while you have it, in a fight too
-    local sensorsMade
-    local function Sensors()
-        if sensorsMade or not ns.AuraSensor then return end
-        local by = {}
-        for _, id in ipairs(SHIELD_IDS) do
-            local n = SpellName(id)
-            if n then by[n] = by[n] or {}; by[n][id] = true end
-        end
-        if not next(by) then return end   -- (spell names not loaded yet: asked again later)
-        for n, set in pairs(by) do
-            if ns.AuraSensor("shield " .. n, "player", "HELPFUL", set, function() if ns.UpdateShield then ns.UpdateShield() end end) then
-                sensorsMade = true   -- (none made: the game has no aura slots yet – asked again later)
-            end
-        end
-        if sensorsMade then ns.shieldSensorNames = by end
-    end
     local function ShieldsUp()
         local f = C_UnitAuras and C_UnitAuras.GetPlayerAuraBySpellID
         if type(f) ~= "function" then return nil end
-        Sensors()
         local ids, names, seen, ends = {}, {}, {}, {}
         for _, id in ipairs(SHIELD_IDS) do ids[id] = true end
         for id in pairs(type(db().shieldIDs) == "table" and db().shieldIDs or {}) do ids[id] = true end
@@ -12219,9 +12137,6 @@ do (function()
                 local e = type(a) == "table" and Plain(a.expirationTime)
                 if type(e) == "number" and e > 0 then ends[n] = e end   -- (if the game still says when it ends)
             end
-        end
-        for n in pairs(ns.shieldSensorNames or {}) do   -- (what the game's slots say)
-            if not seen[n] and ns.AuraSensed("shield " .. n) == true then seen[n] = true; names[#names + 1] = n end
         end
         table.sort(names)
         return names, ends
@@ -13541,12 +13456,15 @@ do (function()
     -- SpellActivationOverlay does). Each proc buff (and Freeze on your target) gets a slot there, dressed in WatchX's
     -- look and put in its spot: the game shows it while the buff is on. When it shows or hides one, WatchX hears it
     -- and lines them up. Until the game has shown one, the old way asks too (so nothing is missed if it can't).
-    local BOX = { slots = {}, boxes = {}, works = false }   -- slots: key -> { w, spot, btn, on }
+    -- A test, off unless switched on – and only until you log out or /reload (not saved: if the game closes itself
+    -- with it on, it's off when you come back). The first try – with target slots and a bare slot – crashed the game
+    -- when you targeted a mob; now only buffs on you, in a slot with the parts the game expects (SAO's).
+    local BOX = { slots = {}, boxes = {}, works = false, on = false }   -- slots: key -> { w, spot, btn, face, on }
     local boxReady
+    function ns.ProcSlotsOn(v) if v ~= nil then BOX.on = v and true or false end return BOX.on end
     local function BoxReady()
+        if not BOX.on then return false end
         if boxReady ~= nil then return boxReady end
-        -- OFF: it crashed the game when you targeted a mob (Nov 2026) – only with db.auraSlots = true (tests)
-        if db().auraSlots ~= true then return false end
         if not (C_Secrets and C_Secrets.GetSpellAuraSecrecy) then return false end   -- (asked again: not yet loaded)
         boxReady = false
         local load = (C_AddOns and C_AddOns.LoadAddOn) or LoadAddOn
@@ -13558,6 +13476,7 @@ do (function()
         return true
     end
     local function Box(unit, s)
+        if unit ~= "player" then return false end   -- (never the target: that one crashed the game)
         local k = unit .. s
         if BOX.boxes[k] ~= nil then return BOX.boxes[k] end
         local ok, c = pcall(CreateFrame, "AuraContainer", nil, Frame(s), "CustomAuraContainerTemplate")
@@ -13591,15 +13510,35 @@ do (function()
     end
     local function BoxDress(r, b)
         if r.dressed or type(b) ~= "table" then return end
+        local bar = b.pulsableItem and b.pulsableItem.applicationBar
+        if not bar then return end   -- (not WatchX's template: left alone)
         r.dressed, r.btn = true, b
-        Dress(b)
-        b.icon:SetTexture(Icon(r.w.icon or r.w.name) or "Interface\\Icons\\INV_Misc_QuestionMark")
         if b.EnableMouse then b:EnableMouse(false) end
+        -- the parts the game expects (as SpellActivationOverlay hands them over): the application bar it shows while
+        -- the buff is on, the cooldown, the time text
+        if b.SetApplicationBar then pcall(b.SetApplicationBar, b, bar, { minApplications = 0, maxApplications = 1 }) end
+        if b.SetDurationCooldown and bar.cooldown then pcall(b.SetDurationCooldown, b, bar.cooldown) end
+        if b.SetDurationText and bar.durationText and C_StringUtil and C_StringUtil.CreateNumericRuleFormatter then
+            pcall(function()
+                local fmt = C_StringUtil.CreateNumericRuleFormatter()
+                fmt:AddBreakpoint({ threshold = 0, step = 1, rounding = Enum.NumericRuleFormatRounding.Up, format = "%.0f" })
+                b:SetDurationText(bar.durationText, { textFormatter = fmt })
+            end)
+        end
+        if b.GetIcon and b:GetIcon() then b:GetIcon():Hide() end
+        -- WatchX's look inside that bar (shown only while the game shows it)
+        local face = CreateFrame("Frame", nil, bar)
+        face:SetAllPoints(b)
+        Dress(face)
+        face.icon:SetTexture(Icon(r.w.icon or r.w.name) or "Interface\\Icons\\INV_Misc_QuestionMark")
+        for _, k in ipairs({ "icon", "glow", "glow2", "count", "name", "press", "pulses", "pop", "edge", "shadow" }) do b[k] = face[k] end
+        r.face, r.bar = face, bar
         b:ClearAllPoints()
         b:SetPoint("CENTER", Frame(r.spot), "CENTER", 0, 0)
-        b:SetSize(math.max(28, math.min(96, tonumber(db().procSize) or SIZE)), math.max(28, math.min(96, tonumber(db().procSize) or SIZE)))
-        b:HookScript("OnShow", function() ns.Safe("procs", BoxSeen, r, true) end)
-        b:HookScript("OnHide", function() ns.Safe("procs", BoxSeen, r, false) end)
+        local sz = math.max(28, math.min(96, tonumber(db().procSize) or SIZE))
+        b:SetSize(sz, sz)
+        bar:HookScript("OnShow", function() ns.Safe("procs", BoxSeen, r, true) end)
+        bar:HookScript("OnHide", function() ns.Safe("procs", BoxSeen, r, false) end)
     end
     local function BoxSlot(w, s)
         local key = w.key .. "@" .. s
@@ -13617,14 +13556,19 @@ do (function()
             sortDirection = AuraContainerSortDirection and AuraContainerSortDirection.Reverse or nil,
             candidateFilters = { includeSpellIDs = set },
         })
+        if ok and type(b) == "table" and not r.dressed then BoxDress(r, b) end
+        if ok and type(b) == "table" and not r.dressed then
+            BOX.why = "a slot without WatchX's parts – quit the game and start it again (a new file)"
+            pcall(c.SetAuraSlotEnabled, c, key, false)
+            return nil
+        end
         if not ok or type(b) ~= "table" then
             BOX.why = "a slot: " .. (ok and ("it gave " .. type(b)) or tostring(b))
                 .. ((not ok and tostring(b):find("emplate")) and " – quit the game and start it again (a new file)" or "")
             return nil
         end
-        BoxDress(r, b)
         BOX.slots[key] = r
-        if b.IsShown and b:IsShown() then BoxSeen(r, true) end
+        if r.bar:IsVisible() then BoxSeen(r, true) end
         return r
     end
     local function BoxOn(r, on)
@@ -13634,7 +13578,7 @@ do (function()
         if c and c.SetAuraSlotEnabled then pcall(c.SetAuraSlotEnabled, c, r.key, on) end
         if r.btn then r.btn:SetAlpha(on and 1 or 0) end
         if on then
-            if r.btn and r.btn:IsShown() then BoxSeen(r, true) end
+            if r.bar and r.bar:IsVisible() then BoxSeen(r, true) end
         else
             Drop(r.key)
         end
@@ -13642,12 +13586,15 @@ do (function()
     -- the slots wanted now: each proc buff with its spell IDs (not one shown only from so many stacks – the game
     -- can't be told that), not ticked off, not an ordinary long buff; in its spot
     local function BoxSync()
-        if not BoxReady() then return end
+        if not BoxReady() then
+            for _, r in pairs(BOX.slots) do BoxOn(r, false) end   -- (switched off)
+            return
+        end
         local want = {}
         if On() then
             local off = type(db().procOff) == "table" and db().procOff or {}
             for _, w in ipairs(Watch()) do
-                if w.ids and #w.ids > 0 and not w.stacks and not w.reactive or (w.aura and w.ids) then
+                if w.ids and #w.ids > 0 and not w.stacks and not w.reactive and not w.aura then   -- (buffs on you only)
                     if not off[w.name] and not (not w.own and not w.aura and LongBuff(w.name, w.ids[1])) then
                         local s = SpotOf(w.name)
                         local r = BoxSlot(w, s)
@@ -13659,8 +13606,8 @@ do (function()
         for key, r in pairs(BOX.slots) do BoxOn(r, want[key] == true) end
         -- (and looked at, in case the game shows or hides one without a word)
         for _, r in pairs(BOX.slots) do
-            if r.on and r.btn and r.btn.IsShown then
-                local ok, vis = pcall(r.btn.IsShown, r.btn)
+            if r.on and r.bar then
+                local ok, vis = pcall(r.bar.IsVisible, r.bar)
                 vis = ok and Plain(vis)
                 if type(vis) == "boolean" and vis ~= (r.seen == true) then BoxSeen(r, vis) end
             end
@@ -13669,7 +13616,7 @@ do (function()
     function ns.ProcBoxInfo()
         local t = {}
         for _, r in pairs(BOX.slots) do
-            t[#t + 1] = r.w.name .. (r.spot == 2 and " (2)" or "") .. ((r.on and r.btn and r.btn:IsShown()) and " shown" or "")
+            t[#t + 1] = r.w.name .. (r.spot == 2 and " (2)" or "") .. ((r.on and r.bar and r.bar:IsVisible()) and " shown" or "")
                 .. (r.on and "" or " off")
         end
         table.sort(t)
@@ -13966,7 +13913,7 @@ do (function()
             P("secret in a fight: " .. table.concat(sec, ", "))
         end
         local ready, works, list, why = ns.ProcBoxInfo()
-        P("the game's aura slots: " .. (ready and ("on" .. (works and ", seen working" or ", not seen showing one yet")) or "off")
+        P("the game's aura slots (In a fight too): " .. (ready and ("on" .. (works and ", seen working" or ", not seen showing one yet")) or "off")
             .. (#list > 0 and (" – " .. table.concat(list, ", ")) or " – none made")
             .. (why and (" |cffff6060(" .. why .. ")|r") or ""))
         local news = ns.AuraHeldList()
@@ -14046,6 +13993,8 @@ do (function()
             function() return db().procGlow ~= false end, function(v) db().procGlow = v; ns.ProcLayout() end)
         check("Its name beside it", "\"Fingers of Frost\" and what to press (→ Ice Lance) – off: just the icon",
             function() return db().procText == true end, function(v) db().procText = v or nil; ns.ProcLayout() end)
+        check("In a fight too (a test)", "the game's own slots, as SpellActivationOverlay – until you log out or /reload",
+            function() return ns.ProcSlotsOn() end, function(v) ns.ProcSlotsOn(v); ns.Safe("procs", ns.ProcScan) end)
         check("What the game lights up itself", "any button the game lights up – off by default: it lights shields too",
             function() return db().procGame == true end, function(v) db().procGame = v or nil end)
         local test = Button(page, "Test", 80, 22, function() ns.ProcsDemo() end)
