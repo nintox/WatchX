@@ -37,10 +37,11 @@
 - **Shield** – how much your shields still soak up (Power Word: Shield, Ice Barrier, Mana Shield, Sacrifice, Fire /
   Frost / Shadow Ward, protection potions): a bar that drains as they're hit, one-kind wards under it ("+523 Fire").
   Time left on its icon; it pulses as it runs out. `/wx shield` to test, `/wx shield why` for what the game says.
-- **Class procs** – big text and the spell's icon (with a glow) when a proc is up, and what to press under it: Forever's
-  procs for every class – Overpower, Revenge, Victory Rush, Riposte, Missile Barrage, Fingers of Frost and Freeze (Ice
-  Lance), Heating Up, Clearcasting, Shadow Trance, Maelstrom Weapon, Eclipse, Revelation … Each can be switched off on
-  its page (General > Class procs). `/wx procs` to test.
+- **Class procs** – a glowing icon (Forever's gold edge) for each proc that's up, stacks on it: Forever's full list for
+  every class (Overpower, Revenge, Riposte, Missile Barrage, Fingers of Frost, Freeze → Ice Lance, Clearcasting, Shadow
+  Trance …) plus any buff you add yourself (by name or spell ID, on you or on your target). Tick each on or off, send it
+  to spot 1 or spot 2 (two places you put yourself), and pick how they line up: out from the middle, right, left, down
+  or up, in turn or newest first, or one at a time; size and spacing too. General > Class procs. `/wx procs` to test.
 - **History** – everyone you've met: kills, deaths, last seen, notes, guilds.
 - **Avoid list** – friendly players you don't want to play with: right-click them (their frame, the target, a name in
   chat) – Avoid; tooltip, group warning, a mark in chat.
