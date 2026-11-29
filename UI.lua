@@ -1222,6 +1222,8 @@ local function BuildSettings()
         function() return db().attackAlert end, function(v) db().attackAlert = v end)
     module("Low health", "a quiet pulsing icon: amber under 20%, red under 10%  ·  /wx hp to test",
         function() return db().lowHp ~= false end, function(v) db().lowHp = v; if ns.UpdateLowHP then ns.UpdateLowHP() end end)
+    module("Class procs", "big text and icon: Overpower, Revenge, Execute, Riposte, Clearcasting, Shadow Trance …  ·  /wx procs to test",
+        function() return db().procs ~= false end, function(v) db().procs = v end)
     module("Shield (absorbs)", "how much your shields still soak up – PW: Shield, Ice Barrier, Mana Shield, wards, potions",
         function() return db().shieldBar ~= false end, function(v) db().shieldBar = v; if ns.UpdateShield then ns.UpdateShield() end end,
         function() ns.OpenShieldSettings() end)
@@ -3546,6 +3548,7 @@ function ns.StartMove(keepWindow)
     if ns.RangeMove then ns.RangeMove(true) end
     if ns.ShieldMove then ns.ShieldMove(true) end
     if ns.LowHPMove then ns.LowHPMove(true) end
+    if ns.ProcsMove then ns.ProcsMove(true) end
 end
 
 function ns.ToggleUnlock()
@@ -3578,6 +3581,7 @@ function ns.StopMove(why)
     if ns.RangeMove then ns.RangeMove(false) end
     if ns.ShieldMove then ns.ShieldMove(false) end
     if ns.LowHPMove then ns.LowHPMove(false) end
+    if ns.ProcsMove then ns.ProcsMove(false) end
     ns.Print(why or "Locked.")
     ns.RefreshUI()
     ns.UpdateTargetButton()
@@ -4308,6 +4312,7 @@ ns.SOUND_KINDS = {   -- (in the settings in this order)
     { kind = "enemy",   label = "New enemy nearby", def = "off", hint = "at most every 5 s" },
     { kind = "bounty",  label = "Bounty news",      def = "coins", hint = "posted, claimed, paid" },
     { kind = "potion",  label = "Glow potion",      def = "alarm2", hint = "an enemy drinks one (Nameplates)" },
+    { kind = "proc",    label = "Class procs",      def = "off", hint = "Overpower, Clearcasting …" },
 }
 function ns.SoundChoice(kind)
     local v = type(db().sounds) == "table" and db().sounds[kind]
@@ -12833,6 +12838,241 @@ do (function()
     for _, tag in ipairs({ "MENU_UNIT_PLAYER", "MENU_UNIT_TARGET", "MENU_UNIT_PARTY", "MENU_UNIT_RAID_PLAYER",
             "MENU_UNIT_FRIEND", "MENU_UNIT_FOCUS", "MENU_UNIT_ENEMY_PLAYER", "MENU_UNIT_COMMUNITIES_GUILD_MEMBER" }) do
         pcall(Menu.ModifyMenu, tag, function(owner, root, ctx) ns.Safe("player menu", Add, owner, root, ctx) end)
+    end
+end)() end
+
+-- Class procs: big text and the spell's icon mid-screen when one of your class's procs is up – an ability that only
+-- works now (Overpower, Revenge, Execute, Riposte, Counterattack, Mongoose Bite, Hammer of Wrath) or a buff that makes
+-- the next spell free or instant (Clearcasting, Shadow Trance, Quick Shots), and anything the game lights up itself.
+-- Asked when the game says something changed, and 4 times a second in a fight (not every frame). It fades with the
+-- game's own animation. Moves with Unlock bars.
+do (function()
+    local fr
+    local function Plain(v) if issecretvalue and v ~= nil and issecretvalue(v) then return nil end return v end
+    local function On() return db() and db().procs ~= false end
+    -- only usable right after something happened (or on a low target)
+    local REACTIVE = {
+        WARRIOR = { "Overpower", "Revenge", "Execute" },
+        ROGUE = { "Riposte" },
+        HUNTER = { "Counterattack", "Mongoose Bite" },
+        PALADIN = { "Hammer of Wrath" },
+    }
+    -- buffs that are the proc: asked by spell ID (the game says whether you have it even in a fight)
+    local BUFFS = {
+        MAGE = { { 12536, "Clearcasting" } },
+        DRUID = { { 16870, "Clearcasting" } },
+        SHAMAN = { { 16246, "Clearcasting" } },
+        WARLOCK = { { 17941, "Shadow Trance" } },
+        HUNTER = { { 6150, "Quick Shots" } },
+        ROGUE = { { 14143, "Remorseless" }, { 14149, "Remorseless" } },
+    }
+    local function Class() local _, c = UnitClass("player"); return c end
+    local function Known(name)
+        local f = C_Spell and C_Spell.GetSpellInfo
+        if f then local ok, i = pcall(f, name); return ok and i ~= nil end
+        if GetSpellInfo then local ok, n = pcall(GetSpellInfo, name); return ok and n ~= nil end
+        return false
+    end
+    -- true / false, nil: can't tell (hidden)
+    local function Usable(name)
+        local f = (C_Spell and C_Spell.IsSpellUsable) or IsUsableSpell
+        if not f then return nil end
+        local ok, u = pcall(f, name)
+        if not ok then return nil end
+        u = Plain(u)
+        if u == nil then return nil end
+        return u and true or false
+    end
+    local function HasBuff(id)
+        local f = C_UnitAuras and C_UnitAuras.GetPlayerAuraBySpellID
+        if type(f) ~= "function" then return nil end
+        local ok, a = pcall(f, id)
+        if not ok then return nil end
+        return a ~= nil
+    end
+    local function Icon(what)
+        local f = (C_Spell and C_Spell.GetSpellTexture) or GetSpellTexture
+        if not f then return nil end
+        local ok, t = pcall(f, what)
+        return ok and Plain(t) or nil
+    end
+    local function Build()
+        fr = CreateFrame("Frame", "WatchXProc", UIParent)
+        fr:SetSize(300, 50)
+        fr:SetFrameStrata("HIGH")
+        fr:SetClampedToScreen(true)
+        fr:SetMovable(true)
+        fr:SetScale(ClampScale(db().procScale))
+        LoadPoint(fr, "procPoint", { "CENTER", "CENTER", 0, 130 })
+        fr.text = fr:CreateFontString(nil, "OVERLAY", "GameFontNormalHuge")
+        local font = fr.text:GetFont()
+        if font then fr.text:SetFont(font, 30, "THICKOUTLINE") end
+        fr.text:SetPoint("CENTER", fr, "CENTER", 22, 0)
+        fr.text:SetTextColor(1, 0.82, 0.1)
+        fr.icon = fr:CreateTexture(nil, "ARTWORK")
+        fr.icon:SetSize(40, 40)
+        fr.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+        fr.icon:SetPoint("RIGHT", fr.text, "LEFT", -10, 0)
+        fr.edge = CreateFrame("Frame", nil, fr)
+        fr.edge:SetPoint("TOPLEFT", fr.icon, "TOPLEFT", -3, 3); fr.edge:SetPoint("BOTTOMRIGHT", fr.icon, "BOTTOMRIGHT", 3, -3)
+        if Backdrop(fr.edge, { edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border", edgeSize = 12 }) then
+            fr.edge:SetBackdropBorderColor(EDGE[1], EDGE[2], EDGE[3], 1)
+        end
+        fr.bg = fr:CreateTexture(nil, "BACKGROUND")   -- only while unlocked: something to grab
+        fr.bg:SetAllPoints()
+        fr.bg:SetColorTexture(0, 0, 0, 0.45)
+        fr.bg:Hide()
+        -- pops in a little bigger, holds, fades
+        local ag = fr:CreateAnimationGroup()
+        local s = ag:CreateAnimation("Scale")
+        if s.SetScaleFrom then s:SetScaleFrom(1.25, 1.25); s:SetScaleTo(1, 1) elseif s.SetScale then s:SetScale(0.8, 0.8) end
+        if s.SetOrigin then s:SetOrigin("CENTER", 0, 0) end
+        s:SetDuration(0.15)
+        local a = ag:CreateAnimation("Alpha")
+        a:SetFromAlpha(1); a:SetToAlpha(0)
+        a:SetStartDelay(1.4); a:SetDuration(0.5)
+        ag:SetScript("OnFinished", function() if not moving then fr:Hide() end end)
+        fr.fade = ag
+        fr:RegisterForDrag("LeftButton")
+        ns.MoveHover(fr)
+        fr:SetScript("OnDragStart", function(self) if moving then self.dragging = true; self:StartMoving() end end)
+        fr:SetScript("OnDragStop", function(self)
+            if not self.dragging then return end
+            self.dragging = nil
+            self:StopMovingOrSizing()
+            SavePoint(self, "procPoint")
+        end)
+        fr:SetScript("OnMouseWheel", function(self, delta)
+            if not moving then return end
+            Rescale(self, "procScale", delta)
+            SavePoint(self, "procPoint")
+        end)
+        fr:EnableMouse(false)
+        fr:Hide()
+    end
+    local lastAt = {}
+    local function Alert(name, icon, quiet)
+        if not fr then Build() end
+        local now = GetTime()
+        if not quiet and lastAt[name] and now - lastAt[name] < 2 then return end   -- (not twice in a row)
+        lastAt[name] = now
+        fr.text:SetText(name:upper() .. "!")
+        fr.icon:SetTexture(icon or Icon(name) or "Interface\\Icons\\INV_Misc_QuestionMark")
+        fr.fade:Stop()
+        fr:SetAlpha(1)
+        fr:Show()
+        if not moving then fr.fade:Play() end
+        if not quiet then
+            local snd = ns.SoundChoice("proc")
+            if snd ~= "off" then ns.PlayChoice(snd) end
+        end
+    end
+    ns.ProcAlert = Alert
+    -- what's watched for your class: { key, name, check() -> true/false/nil, icon }
+    local watch, watchClass
+    local state, primed = {}, false
+    local function Watch()
+        local c = Class()
+        if watch and watchClass == c then return watch end
+        watch, watchClass = {}, c
+        state, primed = {}, false   -- (a new list: what's up already isn't shouted)
+        for _, n in ipairs(REACTIVE[c] or {}) do
+            watch[#watch + 1] = { key = n, name = n, reactive = true, check = function() return Usable(n) end }
+        end
+        for _, b in ipairs(BUFFS[c] or {}) do
+            local id, n = b[1], b[2]
+            watch[#watch + 1] = { key = "b" .. id, name = n, check = function() return HasBuff(id) end, icon = id }
+        end
+        return watch
+    end
+    local function Scan()
+        if not On() then return end
+        local dead = Plain(UnitIsDeadOrGhost("player"))
+        local foe = Plain(UnitExists("target")) == true and Plain(UnitCanAttack("player", "target")) == true
+            and not (UnitIsDead and Plain(UnitIsDead("target")) == true)
+        for _, w in ipairs(Watch()) do
+            if not w.reactive or w.known == nil then w.known = not w.reactive or Known(w.name) end
+            if w.known then
+                local v = w.check()
+                if w.reactive and not foe then v = nil end   -- (nothing to use it on: left as it was)
+                if v ~= nil then
+                    if v and not state[w.key] and primed and dead ~= true then Alert(w.name, w.icon and Icon(w.icon)) end
+                    state[w.key] = v
+                end
+            end
+        end
+        primed = true
+    end
+    ns.ProcScan = Scan
+    -- the game lighting a spell up itself (a proc glow): that one too
+    local function Glow(id)
+        if not On() or type(Plain(id)) ~= "number" then return end
+        local get = C_Spell and C_Spell.GetSpellName
+        local ok, n = pcall(get or GetSpellInfo, id)
+        n = ok and Plain(n)
+        if type(n) == "string" and n ~= "" then Alert(n, Icon(id)) end
+    end
+    local queued
+    local function Soon()
+        if queued then return end
+        queued = true
+        C_Timer.After(0, function() queued = nil; ns.Safe("procs", Scan) end)
+    end
+    local ticker
+    local function Fight(on)
+        if on and not ticker and C_Timer.NewTicker then
+            ticker = C_Timer.NewTicker(0.25, function() ns.Safe("procs", Scan) end)
+        elseif not on and ticker then
+            ticker:Cancel(); ticker = nil
+        end
+    end
+    local ev = CreateFrame("Frame")
+    for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "SPELL_UPDATE_USABLE", "ACTIONBAR_UPDATE_USABLE", "PLAYER_TARGET_CHANGED",
+            "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED", "SPELLS_CHANGED", "SPELL_ACTIVATION_OVERLAY_GLOW_SHOW" }) do
+        pcall(ev.RegisterEvent, ev, e)
+    end
+    if ev.RegisterUnitEvent then pcall(ev.RegisterUnitEvent, ev, "UNIT_AURA", "player") else pcall(ev.RegisterEvent, ev, "UNIT_AURA") end
+    ev:SetScript("OnEvent", function(_, e, a1)
+        if e == "UNIT_AURA" and a1 ~= "player" then return end
+        if e == "SPELLS_CHANGED" then for _, w in ipairs(watch or {}) do w.known = nil end end
+        if e == "PLAYER_REGEN_DISABLED" then Fight(true) elseif e == "PLAYER_REGEN_ENABLED" then Fight(false) end
+        if e == "SPELL_ACTIVATION_OVERLAY_GLOW_SHOW" then ns.Safe("procs", Glow, a1) return end
+        Soon()
+    end)
+    function ns.ProcsMove(on)
+        if on then
+            if not On() then return end
+            if not fr then Build() end
+            fr.fade:Stop()
+            local w = Watch()[1]
+            fr.text:SetText(((w and w.name) or "Clearcasting"):upper() .. "!")
+            fr.icon:SetTexture((w and Icon(w.icon or w.name)) or "Interface\\Icons\\Spell_Shadow_ManaBurn")
+            fr:SetAlpha(1)
+            fr.bg:Show()
+            fr:EnableMouse(true)
+            fr:EnableMouseWheel(true)
+            fr:Show()
+        elseif fr then
+            if fr.dragging then fr.dragging = nil; fr:StopMovingOrSizing() end
+            fr.bg:Hide()
+            fr:EnableMouse(false)
+            fr:EnableMouseWheel(false)
+            fr:Hide()
+        end
+    end
+    -- /wx procs: your class's, one after the other
+    function ns.ProcsDemo()
+        if moving then ns.Print("Lock the bars first.") return end
+        local w = Watch()
+        local names = {}
+        for _, x in ipairs(w) do if not names[x.name] then names[x.name] = true; names[#names + 1] = x end end
+        if #names == 0 then names = { { name = "Clearcasting", icon = 12536 } } end
+        ns.Print("Class procs: " .. (On() and "on" or "|cffff6060off (Settings > PvP)|r") .. " · watching: "
+            .. (#w > 0 and table.concat((function() local t = {} for _, x in ipairs(names) do t[#t + 1] = x.name end return t end)(), ", ")
+                or "nothing for your class yet (anything the game lights up itself still shows)"))
+        for i, x in ipairs(names) do
+            C_Timer.After((i - 1) * 2.2, function() Alert(x.name, x.icon and Icon(x.icon), i > 1) end)
+        end
     end
 end)() end
 

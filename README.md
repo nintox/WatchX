@@ -36,7 +36,10 @@
   `/wx range attach` / `free` places it, `/wx range` shows what the game answers.
 - **Shield** – how much your shields still soak up (Power Word: Shield, Ice Barrier, Mana Shield, Sacrifice, Fire /
   Frost / Shadow Ward, protection potions): a bar that drains as they're hit, one-kind wards under it ("+523 Fire").
-  `/wx shield` to test, `/wx shield why` for what the game says.
+  Time left on its icon; it pulses as it runs out. `/wx shield` to test, `/wx shield why` for what the game says.
+- **Class procs** – big text and the spell's icon when a proc is up: Overpower, Revenge, Execute, Riposte,
+  Counterattack, Mongoose Bite, Hammer of Wrath, Clearcasting, Shadow Trance, Quick Shots, and anything the game lights
+  up itself. `/wx procs` to test.
 - **History** – everyone you've met: kills, deaths, last seen, notes, guilds.
 - **Avoid list** – friendly players you don't want to play with: right-click them (their frame, the target, a name in
   chat) – Avoid; tooltip, group warning, a mark in chat.

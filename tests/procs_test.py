@@ -1,0 +1,66 @@
+# Class procs: big text and the spell's icon when a proc is up – reactive abilities (only usable now) and proc buffs
+# (asked by spell ID, works in a fight); once per time it comes up, not at login, not with no enemy targeted.
+import sys
+from harness import load, errors
+
+lua, ex, ev = load()
+fails = []
+def check(cond, what):
+    print(("ok   " if cond else "FAIL ") + what)
+    if not cond: fails.append(what)
+
+ex(r'''
+SAFEERRS = {}
+local oAdd = DEFAULT_CHAT_FRAME.AddMessage
+DEFAULT_CHAT_FRAME.AddMessage = function(self, m) if tostring(m):find("error %(") then SAFEERRS[#SAFEERRS + 1] = m end return oAdd(self, m) end
+USABLE, BUFF, KNOWN = {}, {}, { Overpower = true, Revenge = true, Execute = true }
+UnitClass = function() return "Warrior", "WARRIOR" end
+C_Spell.GetSpellInfo = function(n) if type(n) == "number" or KNOWN[n] then return { name = n } end end
+C_Spell.IsSpellUsable = function(n) return USABLE[n] == true, false end
+C_UnitAuras.GetPlayerAuraBySpellID = function(id) if BUFF[id] then return { spellId = id } end end
+FOE = true
+UnitExists = function(u) return u == "target" and FOE end
+UnitCanAttack = function(a, b) return b == "target" and FOE end
+UnitIsDead = function() return false end
+UnitIsDeadOrGhost = function() return false end
+function shown() return WatchXProc and WatchXProc:IsShown() and WatchXProc.text:GetText() or "" end
+''')
+ex('USABLE.Execute = true; fire("PLAYER_ENTERING_WORLD"); tick(0.2, 0.1)')
+check(ev('shown()') == "", "at login: what's already usable isn't shouted")
+ex('USABLE.Execute = false; fire("SPELL_UPDATE_USABLE"); tick(0.2, 0.1); USABLE.Revenge = true; fire("SPELL_UPDATE_USABLE"); tick(0.2, 0.1)')
+check(ev('shown()') == "REVENGE!", "Revenge usable: REVENGE! " + str(ev('shown()')))
+check(ev('WatchXProc.fade:IsPlaying()'), "and fades by itself (the game's animation)")
+ex('tick(2.5, 0.25)')
+ex('WatchXProc:Hide(); fire("SPELL_UPDATE_USABLE"); tick(0.3, 0.1)')
+check(ev('shown()') == "", "still usable: not again")
+# in a fight, asked 4 times a second (Execute: the target dropping under 20% may not say so)
+ex('fire("PLAYER_REGEN_DISABLED"); USABLE.Execute = true; tick(0.4, 0.1)')
+check(ev('shown()') == "EXECUTE!", "a fight: Execute found by the ticker: " + str(ev('shown()')))
+ex('WatchXProc:Hide(); FOE = false; USABLE.Overpower = true; fire("PLAYER_TARGET_CHANGED"); tick(0.4, 0.1)')
+check(ev('shown()') == "", "no enemy targeted: nothing")
+ex('FOE = true; fire("PLAYER_TARGET_CHANGED"); tick(0.4, 0.1)')
+check(ev('shown()') == "OVERPOWER!", "an enemy again: OVERPOWER! " + str(ev('shown()')))
+ex('fire("PLAYER_REGEN_ENABLED")')
+# a mage: Clearcasting by its spell ID (the buff is hidden in a fight, but the game says it's there)
+ex('WatchXProc:Hide(); UnitClass = function() return "Mage", "MAGE" end; fire("SPELLS_CHANGED"); tick(0.2, 0.1); BUFF[12536] = true; fire("UNIT_AURA", "player"); tick(0.2, 0.1)')
+check(ev('shown()') == "CLEARCASTING!", "mage: CLEARCASTING! " + str(ev('shown()')))
+ex('WatchXProc:Hide(); BUFF[12536] = nil; fire("UNIT_AURA", "player"); tick(2.5, 0.1); BUFF[12536] = true; fire("UNIT_AURA", "player"); tick(0.2, 0.1)')
+check(ev('shown()') == "CLEARCASTING!", "it comes up again: shown again")
+# the game's own proc glow, any class
+ex('WatchXProc:Hide(); C_Spell.GetSpellName = function(id) return id == 99 and "Arcane Surge" or nil end; fire("SPELL_ACTIVATION_OVERLAY_GLOW_SHOW", 99)')
+check(ev('shown()') == "ARCANE SURGE!", "the game's proc glow: shown too: " + str(ev('shown()')))
+# off
+ex('WatchXProc:Hide(); NS.db.procs = false; BUFF[12536] = nil; fire("UNIT_AURA", "player"); tick(2.5, 0.1); BUFF[12536] = true; fire("UNIT_AURA", "player"); tick(0.2, 0.1)')
+check(ev('shown()') == "", "switched off: nothing")
+ex('NS.db.procs = nil; CHATLINES = {}; SlashCmdList.WATCHX("procs"); tick(0.1, 0.1)')
+check(ev('shown()') == "CLEARCASTING!" and any("Class procs" in str(l) for l in ev('CHATLINES').values()), "/wx procs: a test")
+ex('tick(3, 0.25); NS.StartMove(true)')
+check(ev('WatchXProc:IsShown()'), "unlocked: an example to place")
+ex('NS.StopMove()')
+check(ev('not WatchXProc:IsShown()'), "locked: gone")
+serrs = list(ev('SAFEERRS').values())
+check(len(serrs) == 0, "no errors caught by WatchX either " + (str(serrs[0])[:300] if serrs else ""))
+errs = errors(ev)
+check(len(errs) == 0, "no Lua errors " + (str(errs[0])[:300] if errs else ""))
+print("procs:", "ALL PASSED" if not fails else "%d FAILED" % len(fails))
+sys.exit(1 if fails else 0)
