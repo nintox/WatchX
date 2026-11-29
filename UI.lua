@@ -13223,6 +13223,54 @@ do (function()
         if a then Learn(c, a); return true, tonumber(Plain(a.applications)) end
         return v
     end
+    -- a proc lasts seconds (Overpower 5, Clearcasting 15): a buff on you that lasts over a minute (Battle Shout, Arcane
+    -- Intellect, Ice Armor …) is an ordinary buff, not a proc – even when the game lights its button up (when it runs
+    -- out, too). Every buff of yours over a minute seen out of a fight is remembered (saved), so it never shows.
+    local function LongSet()
+        if type(db().procLong) ~= "table" then db().procLong = {} end
+        return db().procLong
+    end
+    local function LearnLong()
+        local A = C_UnitAuras
+        if not (A and A.GetAuraDataByIndex) or (InCombatLockdown and InCombatLockdown()) then return end
+        local long = LongSet()
+        for i = 1, 40 do
+            local ok, a = pcall(A.GetAuraDataByIndex, "player", i, "HELPFUL")
+            if not ok or type(a) ~= "table" then break end
+            local d, n, id = tonumber(Plain(a.duration)), Plain(a.name), tonumber(Plain(a.spellId))
+            if d and d > 60 then
+                if type(n) == "string" then long[n] = true end
+                if id then long[id] = true end
+            end
+        end
+    end
+    local ORDINARY = {   -- (known from the start: the long self-buffs whose buttons the game may light up)
+        ["Battle Shout"] = true, ["Commanding Shout"] = true, ["Ice Armor"] = true, ["Frost Armor"] = true,
+        ["Mage Armor"] = true, ["Molten Armor"] = true, ["Arcane Intellect"] = true, ["Arcane Brilliance"] = true,
+        ["Demon Skin"] = true, ["Demon Armor"] = true, ["Fel Armor"] = true, ["Inner Fire"] = true,
+        ["Power Word: Fortitude"] = true, ["Prayer of Fortitude"] = true, ["Mark of the Wild"] = true,
+        ["Gift of the Wild"] = true, ["Thorns"] = true, ["Lightning Shield"] = true, ["Water Shield"] = true,
+        ["Blessing of Might"] = true, ["Blessing of Wisdom"] = true, ["Blessing of Kings"] = true,
+        ["Righteous Fury"] = true, ["Trueshot Aura"] = true, ["Amplify Magic"] = true, ["Dampen Magic"] = true,
+    }
+    local function LongBuff(name, id)
+        local long = LongSet()
+        if ORDINARY[name] or long[name] or (id and long[id]) then return true end
+        local a
+        local f = C_UnitAuras and C_UnitAuras.GetPlayerAuraBySpellID
+        if id and type(f) == "function" then
+            local ok, x = pcall(f, id)
+            if ok and type(x) == "table" then a = x end
+        end
+        a = a or ByName("player", name, "HELPFUL")
+        local d = a and tonumber(Plain(a.duration))
+        if d and d > 60 then
+            long[name] = true
+            if id then long[id] = true end
+            return true
+        end
+        return false
+    end
     -- what's watched: your class's procs and your own buffs: { key, name, check() -> up (true/false/nil), stacks;
     -- icon, press }
     local watch, watchClass
@@ -13248,7 +13296,11 @@ do (function()
                 end
             elseif kind == "buff" then
                 w.icon = ids[1]
-                w.check = function() return HasBuff(ids, p.stacks) end
+                w.check = function()
+                    local v, cnt = HasBuff(ids, p.stacks)
+                    if v and LongBuff(n, ids[1]) then return false end
+                    return v, cnt
+                end
             else
                 w.reactive, w.aura, w.icon = true, true, p.icon or ids[1]
                 w.check = function() return TargetHas(ids) end
@@ -13304,6 +13356,7 @@ do (function()
         local off = type(db().procOff) == "table" and db().procOff or {}
         if type(n) ~= "string" or n == "" or off[n] then return end
         for _, e in ipairs(active) do if e.name == n then return end end   -- (already up from the list)
+        if LongBuff(n, id) then return end   -- (Battle Shout and the like: not a proc)
         Show("g" .. id, n, Icon(id))
         C_Timer.After(20, function() Drop("g" .. id) end)   -- (in case the game never says it's out)
     end
@@ -13331,6 +13384,7 @@ do (function()
     if ev.RegisterUnitEvent then pcall(ev.RegisterUnitEvent, ev, "UNIT_AURA", "player", "target") else pcall(ev.RegisterEvent, ev, "UNIT_AURA") end
     ev:SetScript("OnEvent", function(_, e, a1)
         if e == "UNIT_AURA" and a1 ~= "player" and a1 ~= "target" then return end
+        if (e == "UNIT_AURA" and a1 == "player") or e == "PLAYER_ENTERING_WORLD" then ns.Safe("procs", LearnLong) end
         if e == "SPELLS_CHANGED" then for _, w in ipairs(watch or {}) do w.known = nil end end
         if e == "PLAYER_REGEN_DISABLED" then Fight(true) elseif e == "PLAYER_REGEN_ENABLED" then Fight(false) end
         if e == "SPELL_ACTIVATION_OVERLAY_GLOW_SHOW" or e == "SPELL_ACTIVATION_OVERLAY_SHOW" then ns.Safe("procs", Glow, a1, true) return end

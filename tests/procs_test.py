@@ -70,6 +70,18 @@ ex('C_Spell.GetSpellName = function(id) return id == 99 and "Arcane Surge" or ni
 check(ev('up()') == "Arcane Surge", "the game's proc glow: shown")
 ex('fire("SPELL_ACTIVATION_OVERLAY_GLOW_HIDE", 99)')
 check(ev('up()') == "", "and gone when the game puts it out")
+# Battle Shout (a 2-minute buff on you) lit up by the game, or under a proc's ID: not a proc
+ex('oGet = C_UnitAuras.GetPlayerAuraBySpellID; C_UnitAuras.GetPlayerAuraBySpellID = function(id) if id == 6673 or id == 1289681 then return { spellId = id, duration = 120, applications = 0 } end return oGet(id) end')
+ex('C_Spell.GetSpellName = function(id) if id == 6673 then return "Battle Shout" end return id == 99 and "Arcane Surge" or nil end; fire("SPELL_ACTIVATION_OVERLAY_GLOW_SHOW", 6673)')
+check(ev('up()') == "", "the game lights Battle Shout up (a 2-minute buff on you): not shown")
+ex('UnitClass = function() return "Warrior", "WARRIOR" end; fire("SPELLS_CHANGED"); fire("UNIT_AURA", "player"); tick(0.2, 0.1)')
+check(ev('up()') == "", "a long buff under a proc's ID: not shown: " + str(ev('up()')))
+# Ice Armor: seen on you once out of a fight (30 min) – remembered; the game lighting it up when it's gone: not shown
+ex('oIdx = C_UnitAuras.GetAuraDataByIndex; C_UnitAuras.GetAuraDataByIndex = function(u, i, f) if u == "player" and i == 1 and f == "HELPFUL" then return { name = "Ice Armor", spellId = 7302, duration = 1800 } end end; fire("UNIT_AURA", "player"); tick(0.2, 0.1)')
+check(ev('NS.db.procLong["Ice Armor"]') == True, "Ice Armor (30 min) remembered as an ordinary buff")
+ex('C_UnitAuras.GetAuraDataByIndex = oIdx; C_Spell.GetSpellName = function(id) if id == 7302 then return "Ice Armor" end end; fire("SPELL_ACTIVATION_OVERLAY_GLOW_SHOW", 7302)')
+check(ev('up()') == "", "the game lights Ice Armor up after it ran out: not shown")
+ex('C_UnitAuras.GetPlayerAuraBySpellID = oGet; UnitClass = function() return "Mage", "MAGE" end; fire("SPELLS_CHANGED"); tick(0.2, 0.1)')
 ex('NS.db.procGame = false; fire("SPELL_ACTIVATION_OVERLAY_GLOW_SHOW", 99)')
 check(ev('up()') == "", "the game's own off: not shown")
 ex('NS.db.procGame = nil')
