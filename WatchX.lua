@@ -2653,6 +2653,8 @@ ComputeLevelStatus = function()
         if n > 0 then feats[#feats + 1] = { id = c[1], name = ItemName(c[1], c[2]), count = n } end
     end
     for _, e in ipairs(foodCache[5] or {}) do feats[#feats + 1] = { id = e.id, name = e.name, count = e.count } end
+    -- and what you throw on the fire (Pouch of Violet Dust): pick it from the menu, a click uses it
+    for _, e in ipairs(foodCache[6] or {}) do feats[#feats + 1] = { id = e.id, name = e.name, count = e.count, flame = true } end
     options = {}
     for _, o in ipairs(fires) do options[#options + 1] = o end
     for _, o in ipairs(feats) do options[#options + 1] = o end
@@ -2686,8 +2688,8 @@ ComputeLevelStatus = function()
     if boost then
         add("wait", "Boosted Rest – you can use another tent when it's gone.", tentTip, boost.left)
     elseif cdLeft > 0 and pct < 5 then
-        add("wait", cdItem.name .. " is on cooldown – ready again when the clock runs out (camp features share one hour).",
-            tentTip, cdLeft)
+        add("wait", cdItem.name .. " is on cooldown – ready again when the clock runs out"
+            .. (cdItem.flame and "." or " (camp features share one hour)."), tentTip, cdLeft)
     elseif pct < 5 then
         add("todo", "Your rested is under 5%." .. ((tents > 0 or (use and use.craft)) and how or " You have no Camp Tent."), tentTip, nil, tents)
     else
@@ -2769,22 +2771,6 @@ ComputeLevelStatus = function()
     elseif level >= 14 then
         add("info", "You don't have one yet – a quest chain from level 14.", bagTip .. "\n\nThe chain starts at Alexston "
             .. "Farmstead in Westfall (Alliance) or the Burned-Out Remains in the Barrens (Horde).")
-    end
-    -- things you throw on the fire (Pouch of Violet Dust): a button each while you carry them
-    for _, e in ipairs(foodCache[6] or {}) do
-        name, icon, slot = e.name, ItemIcon(e.id) or "Interface\\Icons\\INV_Misc_Dust_02", "flame:" .. e.id
-        options = { { id = e.id, name = e.name, count = e.count } }
-        use = options[1]
-        local fs, fd = ns.ItemCooldown(e.id)
-        local fleft = fs and math.max(0, fs + fd - GetTime()) or 0
-        local ftip = e.name .. ": use it at a campfire – it changes the flames."
-        if fleft > 0 then
-            add("wait", "On cooldown – ready again when the clock runs out.", ftip, fleft, e.count)
-        else
-            add("ok", ns.CampFireNear() and "Ready – click to throw it into the campfire."
-                or "Ready – stand by a campfire and click.", ftip, nil, e.count)
-        end
-        rows[#rows].cdStart, rows[#rows].cdDur = fs, fd
     end
     -- the camp: Camp Benefits and what it gave you, or the minute of sitting for it – shown in the "+%" box
     -- (ns.levelCamp: when it ends, its effects line by line, when the sitting minute ends)

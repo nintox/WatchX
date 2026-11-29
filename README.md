@@ -50,7 +50,7 @@
 
 ## Leveling and more
 
-- An XP bar with rested and quest XP, XP boosts (rested, XP food, sleeping bag, campfire and tent, and a button for what you throw on the fire – Pouch of Violet Dust), and what a camp gave you (Camp Benefits).
+- An XP bar with rested and quest XP, XP boosts (rested, XP food, sleeping bag, campfire and tent – its list also has what you throw on the fire, like Pouch of Violet Dust), and what a camp gave you (Camp Benefits).
 - An eating & drinking timer: time left, where your health / mana ends, a tick for each gain.
 - A swing timer and a wand timer: thin bars mid-screen for your next melee swing (main / off hand) and your next
   wand shot (a hunter's Auto Shot), on the game's own swing times – exact. Its own settings page: width, height, size,

@@ -93,12 +93,18 @@ C_TooltipInfo.GetHyperlink = function(link) if link == "item:900777" then return
 C_Item.GetItemInfoInstant = function(id) if id == 900777 then return id, "Miscellaneous", "Junk", "", 1, 15, 0 end return oII(id) end
 NS.LevelDirty()
 ''')
-d = ev('row("flame:900777")')
-check(d and d.state == "ok" and d.use and d.use.id == 900777 and d.count == "3", "Violet Dust: its own button, ready, click uses it: " + str(d and d.text))
-check(not any(o.id == 900777 for o in [ev('row("tent")').options[i] for i in range(1, len(ev('row("tent")').options) + 1)]), "not one of the camp features")
+def tentopts():
+    r = ev('row("tent")')
+    return [r.options[k] for k in range(1, len(r.options) + 1)] if r and r.options else []
+check(not ev('row("flame:900777")'), "no button of its own")
+check(any(o.id == 900777 for o in tentopts()), "Violet Dust: in the tent button's list with the camp things")
+ex('NS.db.levelPick = NS.db.levelPick or {}; NS.db.levelPick.tent = 900777; NS.LevelDirty()')
+d = ev('row("tent")')
+check(d and d.use and d.use.id == 900777, "picked from the menu: a click uses it")
 ex('CDS[900777] = { GetTime() - 600, 1800 }; NS.LevelDirty()')
-d = ev('row("flame:900777")')
-check(d and d.state == "wait" and d.timer and 1100 < d.timer < 1300, "on its 30-minute cooldown: the clock: " + str(d and d.timer))
+d = ev('row("tent")')
+check(d and d.state == "wait" and d.timer and 1100 < d.timer < 1300 and "share one hour" not in str(d.text), "on its own 30-minute cooldown: the clock: " + str(d and d.text))
+ex('NS.db.levelPick.tent = nil; CDS[900777] = nil')
 errs = errors(ev)
 check(len(errs) == 0, "no Lua errors " + (str(errs[0])[:300] if errs else ""))
 print("camp:", "ALL PASSED" if not fails else "%d FAILED" % len(fails))
