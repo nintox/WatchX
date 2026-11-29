@@ -12945,6 +12945,57 @@ do (function()
         if u == nil then return nil end
         return u and true or false
     end
+    -- What the game says came and went (UNIT_AURA's news). In a fight Forever won't answer "do you have buff X?", but
+    -- it still says which aura was just added and which went – SpellActivationOverlay reads its procs the same way.
+    local held = { player = {}, target = {} }    -- unit -> spell ID -> { inst, count, ends, at }
+    local instOf = { player = {}, target = {} }  -- unit -> aura instance -> spell ID
+    local function Can(v)
+        if canaccessvalue then local ok, r = pcall(canaccessvalue, v); return ok and r == true end
+        return not (issecretvalue and v ~= nil and issecretvalue(v))
+    end
+    local function List(v) return Can(v) and type(v) == "table" and v or nil end
+    local function Heard(unit, info)
+        if not held[unit] or type(info) ~= "table" then return end
+        if Can(info.isFullUpdate) and info.isFullUpdate == true then held[unit], instOf[unit] = {}, {} return end
+        for _, a in ipairs(List(info.addedAuras) or {}) do
+            local id, inst = type(a) == "table" and tonumber(Plain(a.spellId)), type(a) == "table" and Plain(a.auraInstanceID)
+            if id and inst then
+                held[unit][id] = { inst = inst, count = tonumber(Plain(a.applications)), ends = tonumber(Plain(a.expirationTime)), at = GetTime() }
+                instOf[unit][inst] = id
+            end
+        end
+        local get = C_UnitAuras and C_UnitAuras.GetAuraDataByAuraInstanceID
+        for _, inst in ipairs(List(info.updatedAuraInstanceIDs) or {}) do
+            local id = Can(inst) and instOf[unit][inst]
+            if id and held[unit][id] and get then
+                local ok, a = pcall(get, unit, inst)
+                if ok and type(a) == "table" then
+                    local h = held[unit][id]
+                    h.count = tonumber(Plain(a.applications)) or h.count
+                    h.ends = tonumber(Plain(a.expirationTime)) or h.ends
+                    h.at = GetTime()
+                elseif ok and a == nil then
+                    held[unit][id], instOf[unit][inst] = nil, nil
+                end
+            end
+        end
+        for _, inst in ipairs(List(info.removedAuraInstanceIDs) or {}) do
+            local id = Can(inst) and instOf[unit][inst]
+            if id then held[unit][id], instOf[unit][inst] = nil, nil end
+        end
+    end
+    -- heard of and not gone (its end passed, or a minute without news if the game never said when it ends: gone)
+    local function Held(unit, id)
+        local h = held[unit][id]
+        if not h then return nil end
+        local now = GetTime()
+        if (h.ends and h.ends > 0 and h.ends < now) or ((not h.ends or h.ends <= 0) and now - h.at > 60) then
+            held[unit][id], instOf[unit][h.inst] = nil, nil
+            return nil
+        end
+        return h
+    end
+    local function Fighting() return InCombatLockdown and InCombatLockdown() and true or false end
     -- a buff of these IDs on you: true / false / nil (can't ask); with stacks: only from that many on (if the game
     -- hides the count, the buff being there is enough)
     local function HasBuff(ids, stacks)
@@ -12952,9 +13003,16 @@ do (function()
         if type(f) ~= "function" then return nil end
         for _, id in ipairs(ids) do
             local ok, a = pcall(f, id)
-            if not ok then return nil end
+            if not ok then a = nil end
+            local n
             if a ~= nil then
-                local n = type(a) == "table" and tonumber(Plain(a.applications)) or nil
+                n = type(a) == "table" and tonumber(Plain(a.applications)) or nil
+            elseif not Fighting() and ok then
+                held.player[id] = nil   -- (out of a fight its answer is true: not there)
+            end
+            local h = a == nil and Held("player", id)
+            if h then n = h.count end
+            if a ~= nil or h then
                 if not stacks or not n or n >= stacks then return true, n end
                 return false
             end
@@ -12963,6 +13021,7 @@ do (function()
     end
     -- on your target (any of these IDs; its debuffs, or with "HELPFUL" its buffs)
     local function TargetHas(ids, filter)
+        for _, id in ipairs(ids) do if Held("target", id) then return true end end   -- (the game's news, in a fight)
         filter = filter or "HARMFUL"
         local A = C_UnitAuras
         if not A then return nil end
@@ -13454,8 +13513,10 @@ do (function()
         pcall(ev.RegisterEvent, ev, e)
     end
     if ev.RegisterUnitEvent then pcall(ev.RegisterUnitEvent, ev, "UNIT_AURA", "player", "target") else pcall(ev.RegisterEvent, ev, "UNIT_AURA") end
-    ev:SetScript("OnEvent", function(_, e, a1)
+    ev:SetScript("OnEvent", function(_, e, a1, a2)
         if e == "UNIT_AURA" and a1 ~= "player" and a1 ~= "target" then return end
+        if e == "UNIT_AURA" then ns.Safe("procs", Heard, a1, a2) end
+        if e == "PLAYER_TARGET_CHANGED" then held.target, instOf.target = {}, {} end
         if (e == "UNIT_AURA" and a1 == "player") or e == "PLAYER_ENTERING_WORLD" then
             ns.Safe("procs", LearnLong); ns.Safe("procs", LearnIds)
         end
@@ -13623,6 +13684,10 @@ do (function()
         end
         P("watched: " .. (#said > 0 and table.concat(said, ", ") or "nothing for your class"))
         P("the game lit up: " .. (#glows > 0 and table.concat(glows, ", ") or "nothing yet"))
+        local news = {}
+        for unit, t in pairs(held) do for id in pairs(t) do if Held(unit, id) then news[#news + 1] = unit .. " " .. id end end end
+        table.sort(news)
+        P("heard come (UNIT_AURA): " .. (#news > 0 and table.concat(news, ", ") or "nothing"))
     end
     -- its page (General > Class procs): on/off and the look, how they line up and where, your own buffs, and each one
     -- ticked on or off with the spot it goes to
