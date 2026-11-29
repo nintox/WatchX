@@ -2958,8 +2958,8 @@ local function HookHover(e)
         if not (moving and (not ok or ok(self))) then return end
         t:Show()
         -- unlocked: how to move / size it (its label only names it)
-        local hint = self.moveHint
-        if self.moveName and hint and hint ~= "" then
+        local hint = self.moveHint or ""
+        if self.moveName and (hint ~= "" or not ns.LabelsOn()) then   -- (names off: the tooltip names it)
             GameTooltip:SetOwner(self, "ANCHOR_TOP")
             GameTooltip:SetText(self.moveName)
             for part in (hint .. " · "):gmatch("(.-)%s+·%s+") do
@@ -3106,8 +3106,17 @@ local function SizeTo(f, st, cx, cy, naturalH, scaleKey, widthKey)
 end
 
 -- A small label above a bar while unlocked (not part of the bar, so it doesn't grow with it).
+-- The names are off unless you switch them on (Names on the Lock bar at the top): hover a bar for its name anyway.
+ns.moveLabels = ns.moveLabels or {}
+function ns.LabelsOn() return db() and db().moveLabels == true end
+function ns.PaintLabels()
+    local a = ns.LabelsOn() and 1 or 0
+    for _, l in ipairs(ns.moveLabels) do l:SetAlpha(a) end
+end
 local function MakeLabel(name)
     local l = CreateFrame("Frame", name, UIParent)
+    ns.moveLabels[#ns.moveLabels + 1] = l
+    l:SetAlpha(ns.LabelsOn() and 1 or 0)
     l:SetFrameStrata("HIGH")   -- (under the settings window: it's raised above the HIGH frames)
     l:SetHeight(18)
     local bg = l:CreateTexture(nil, "BACKGROUND")
@@ -3475,6 +3484,25 @@ local function LockBar()
     text:SetText("|cffffd100WatchX unlocked|r – drag the bars, pull their edges")
     f.lock = Button(f, "Lock", 80, 22, function() ns.StopMove() end)
     f.lock:SetPoint("RIGHT", f, "RIGHT", -8, -1)
+    -- the names over the bars: off unless you want them (hovering a bar shows its name and how to move it)
+    f.names = Button(f, "Names", 90, 22, function(self)
+        db().moveLabels = not ns.LabelsOn() or nil
+        ns.PaintLabels()
+        f.PaintNames()
+        if self:IsMouseOver() and self:GetScript("OnEnter") then self:GetScript("OnEnter")(self) end
+    end)
+    f.names:SetPoint("RIGHT", f.lock, "LEFT", -6, 0)
+    function f.PaintNames()
+        SetButtonText(f.names, ns.LabelsOn() and "|cff40ff40Names: on|r" or "Names: off")
+    end
+    f.names:SetScript("OnEnter", function(self)
+        Tip(self, "Names over the bars", "Show the name of each bar above it while they're unlocked.",
+            "|cffaaaaaaOff: hover a bar to see its name and how to move it.|r",
+            ns.LabelsOn() and "|cff40ff40On|r – click to hide them." or "|cffaaaaaaOff|r – click to show them.")
+    end)
+    f.names:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    f.PaintNames()
+    f:SetWidth(530)
     f:Hide()
     lockBar = f
     return f
