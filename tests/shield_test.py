@@ -50,9 +50,12 @@ ex('AURAS = { S("Mana Shield", 10193, 10) }; TIPS[10] = "Absorbs up to 570 damag
 check(ev('bar()') == "Mana Shield | 570", "Mana Shield ('Absorbs up to 570 damage'): " + str(ev('bar()')))
 ex('AURAS = { S("Frost Protection", 17544, 11) }; TIPS[11] = "Absorbs 1950 to 3250 frost damage."; fire("UNIT_AURA", "player"); tick(0.3, 0.1)')
 check(ev('bar()') == "Frost Protection (Frost) | 1950", "a potion's range: its first number, frost: " + str(ev('bar()')))
+# Forever's Ice Barrier: "frost" further on in its text isn't its kind
+ex('AURAS = { S("Ice Barrier", 13031, 13) }; TIPS[13] = "Absorbs 442 damage. While the shield holds, your Frost damage is increased."; fire("UNIT_AURA", "player"); tick(0.3, 0.1)')
+check(ev('bar()') == "Ice Barrier | 442", "Ice Barrier: all damage, not Frost: " + str(ev('bar()')))
 # no amount anywhere on the buff (Mana Shield on Forever): what the spell says it holds, with a "?"
-ex('C_Spell.GetSpellDescription = function(id) if id == 10191 then return "Absorbs 480 damage, draining 2 mana per damage absorbed." end end; AURAS = { S("Mana Shield", 10191, 12) }; TIPS[12] = nil; fire("UNIT_AURA", "player"); tick(0.3, 0.1)')
-check(ev('bar()') == "Mana Shield | 480?", "Mana Shield with no value: the spell's 480, with a ?: " + str(ev('bar()')))
+ex('C_Spell.GetSpellDescription = function(id) if id == 10191 then return "Absorbs 480 physical damage, draining mana instead." end end; AURAS = { S("Mana Shield", 10191, 12) }; TIPS[12] = "Absorbs physical damage, draining mana instead."; fire("UNIT_AURA", "player"); tick(0.3, 0.1)')
+check(ev('bar()') == "Mana Shield (Physical) | 480?", "Forever's Mana Shield (physical, no value): the spell's 480, with a ?: " + str(ev('bar()')))
 ex('C_Spell.GetSpellDescription = function() return nil end')
 # a fight: the buffs can't be read – the game's total (hidden too: still drawn)
 ex('AURAS = { S("Power Word: Shield", 10901, 7) }; TIPS[7] = "Absorbs 942 damage."; fire("UNIT_AURA", "player"); tick(0.3, 0.1)')

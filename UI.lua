@@ -11813,15 +11813,16 @@ do (function()
         for line in text:gmatch("[^\n]+") do
             local l = line:lower()
             local at = l:find("absorb", 1, true)
-            if at and l:find("damage", at, true) then
+            local dmg = at and l:find("damage", at, true)
+            if dmg then
                 local part = l:sub(at)
                 local n = part:match("(%d[%d,]*)")
                 if n then
-                    local school
-                    for k in pairs(SCHOOL) do
-                        if part:find(k:lower() .. " damage", 1, true) then school = k end
-                    end
-                    return tonumber((n:gsub(",", ""))), school
+                    -- the kind: only the word right before that first "damage" ("absorbs 523 fire damage"; not a
+                    -- "frost" further on, like Forever's Ice Barrier giving frost spell power)
+                    local w = l:sub(at, dmg - 1):match("(%a+)%s*$")
+                    w = w and (w:sub(1, 1):upper() .. w:sub(2))
+                    return tonumber((n:gsub(",", ""))), (w and SCHOOL[w]) and w or nil
                 end
             end
         end
@@ -11900,8 +11901,11 @@ do (function()
             if type(id) == "number" and known[id] ~= false then
                 local amount, school
                 local p = type(a.points) == "table" and Plain(a.points[1])
-                local text = (known[id] == nil or not (type(p) == "number" and p > 0)) and TipText(a, i) or nil
+                local text = (known[id] == nil or not (type(p) == "number" and p > 0)) and not known["n" .. id]
+                    and TipText(a, i) or nil
                 local tn, ts = FromText(text)
+                -- its text has no amount (Forever's Mana Shield): not read again 4 times a second
+                if text and not tn and known[id] then known["n" .. id] = true end
                 if known[id] == nil then
                     local desc = Desc(id)
                     local dn, ds = FromText(desc)
