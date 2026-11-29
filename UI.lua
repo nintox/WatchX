@@ -12074,7 +12074,12 @@ do (function()
             Paint(l.names, total, l.top, l.color, l.icon, nil)
         else
             last = nil
-            Stop()
+            if ticker then ticker:Cancel(); ticker = nil end
+            if db().shieldAlways == true then   -- no shield, but always shown: an empty bar
+                Paint("No shield", 0, 1, { 1, 0.82, 0 }, nil, nil)
+            elseif fr and not moving then
+                fr:Hide()
+            end
             return
         end
         if not ticker and C_Timer and C_Timer.NewTicker then   -- (4 a second while a shield is up: it drains as you're hit)
@@ -12163,6 +12168,7 @@ do (function()
 
         heading("SHOW")
         check("Shield bar", "how much your shields still soak up", "shieldBar", true)
+        check("Show it with no shield", "an empty bar while you have none – off: only when a shield is up", "shieldAlways", false)
         check("Names on the bar", "Power Word: Shield + Ice Barrier", "shieldNames", true)
         check("The amount", "how much is left", "shieldAmount", true)
         check("Icon", "the shield's icon beside the bar", "shieldIcon", true)
