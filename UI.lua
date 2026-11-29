@@ -11945,6 +11945,9 @@ do (function()
     local ready, holder, boxes, sensors = nil, nil, {}, {}
     local function Ready()
         if ready ~= nil then return ready end
+        -- OFF: the game's AuraContainer crashed the game when you targeted a mob (Nov 2026) – only with
+        -- db.auraSlots = true (tests)
+        if not (db() and db().auraSlots == true) then return false end
         if not (C_Secrets and C_Secrets.GetSpellAuraSecrecy) then return false end
         ready = false
         local load = (C_AddOns and C_AddOns.LoadAddOn) or LoadAddOn
@@ -13542,6 +13545,8 @@ do (function()
     local boxReady
     local function BoxReady()
         if boxReady ~= nil then return boxReady end
+        -- OFF: it crashed the game when you targeted a mob (Nov 2026) – only with db.auraSlots = true (tests)
+        if db().auraSlots ~= true then return false end
         if not (C_Secrets and C_Secrets.GetSpellAuraSecrecy) then return false end   -- (asked again: not yet loaded)
         boxReady = false
         local load = (C_AddOns and C_AddOns.LoadAddOn) or LoadAddOn
@@ -13945,7 +13950,7 @@ do (function()
         P("watched: " .. (#said > 0 and table.concat(said, ", ") or "nothing for your class"))
         P("the game lit up: " .. (#glows > 0 and table.concat(glows, ", ") or "nothing yet"))
         local ready, works, list, why = ns.ProcBoxInfo()
-        P("the game's aura slots: " .. (ready and ("on" .. (works and ", seen working" or ", not seen showing one yet")) or "not in this client")
+        P("the game's aura slots: " .. (ready and ("on" .. (works and ", seen working" or ", not seen showing one yet")) or "off")
             .. (#list > 0 and (" – " .. table.concat(list, ", ")) or " – none made")
             .. (why and (" |cffff6060(" .. why .. ")|r") or ""))
         local news = ns.AuraHeldList()

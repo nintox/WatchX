@@ -197,7 +197,7 @@ ex('C_UnitAuras.GetPlayerAuraBySpellID = oGet2; COMBAT = false; fire("PLAYER_REG
 # SpellActivationOverlay): a slot per proc buff, dressed in WatchX's look; shown by the game → lined up; hidden → gone
 ex(r"""
 SLOTS = {}
-C_Secrets = { GetSpellAuraSecrecy = function() return 0 end }
+NS.db.auraSlots = true; C_Secrets = { GetSpellAuraSecrecy = function() return 0 end }
 AuraContainerSortMethod = { ExpirationOnly = 1 }; AuraContainerSortDirection = { Reverse = 2 }
 local oCF = CreateFrame
 CreateFrame = function(kind, name, parent, tmpl)

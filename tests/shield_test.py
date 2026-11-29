@@ -126,7 +126,7 @@ ex('COMBAT = false; C_UnitAuras.GetPlayerAuraBySpellID = function() return nil e
 # the game's AuraContainer as a sensor (no news, no answer in a fight): its hidden slot for Ice Barrier shows → the bar
 ex(r"""
 SLOTS = {}
-C_Secrets = { GetSpellAuraSecrecy = function() return 0 end }
+NS.db.auraSlots = true; C_Secrets = { GetSpellAuraSecrecy = function() return 0 end }
 local oCF = CreateFrame
 CreateFrame = function(kind, name, parent, tmpl)
     local f = oCF(kind, name, parent, tmpl)
