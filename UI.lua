@@ -13020,50 +13020,54 @@ do (function()
         if slots[i] then return slots[i] end
         local f = CreateFrame("Frame", nil, fr)
         f:SetSize(SIZE, SIZE)
+        -- WatchX's look: a soft shadow under it, the icon, WoW Forever's gold edge (like the eating and rebuff icons),
+        -- a quiet gold light inside that breathes, and a faint halo round it
+        f.shadow = f:CreateTexture(nil, "BACKGROUND", nil, -2)
+        f.shadow:SetPoint("TOPLEFT", -7, 7); f.shadow:SetPoint("BOTTOMRIGHT", 7, -9)
+        f.shadow:SetTexture("Interface\\Buttons\\WHITE8X8")
+        f.shadow:SetVertexColor(0, 0, 0, 0.45)
         f.icon = f:CreateTexture(nil, "ARTWORK")
         f.icon:SetAllPoints()
         f.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-        f.glow = f:CreateTexture(nil, "BACKGROUND", nil, 1)
+        f.glow = f:CreateTexture(nil, "BACKGROUND", nil, 1)   -- the halo
         f.glow:SetTexture("Interface\\Buttons\\UI-ActionButton-Border")
         f.glow:SetBlendMode("ADD")
-        f.glow:SetVertexColor(1, 0.85, 0.2, 1)
+        f.glow:SetVertexColor(EDGE[1] + 0.15, EDGE[2] + 0.12, EDGE[3], 0.55)
         f.glow:SetPoint("CENTER")
-        f.glow:SetSize(SIZE * 2.3, SIZE * 2.3)
-        f.glow2 = f:CreateTexture(nil, "BACKGROUND", nil, 2)
-        f.glow2:SetTexture("Interface\\Buttons\\UI-ActionButton-Border")
+        f.glow:SetSize(SIZE * 1.75, SIZE * 1.75)
+        f.glow2 = f:CreateTexture(nil, "ARTWORK", nil, 2)      -- the light inside
+        f.glow2:SetTexture("Interface\\Buttons\\CheckButtonHilight")
         f.glow2:SetBlendMode("ADD")
-        f.glow2:SetVertexColor(1, 0.95, 0.5, 0.8)
-        f.glow2:SetPoint("CENTER")
-        f.glow2:SetSize(SIZE * 1.9, SIZE * 1.9)
-        f.rim = {}
-        for k = 1, 4 do
-            local t = f:CreateTexture(nil, "OVERLAY")
-            t:SetColorTexture(1, 0.86, 0.25, 1)
-            if k == 1 then t:SetHeight(2); t:SetPoint("BOTTOMLEFT", f, "TOPLEFT", -2, 0); t:SetPoint("BOTTOMRIGHT", f, "TOPRIGHT", 2, 0)
-            elseif k == 2 then t:SetHeight(2); t:SetPoint("TOPLEFT", f, "BOTTOMLEFT", -2, 0); t:SetPoint("TOPRIGHT", f, "BOTTOMRIGHT", 2, 0)
-            elseif k == 3 then t:SetWidth(2); t:SetPoint("TOPRIGHT", f, "TOPLEFT", 0, 2); t:SetPoint("BOTTOMRIGHT", f, "BOTTOMLEFT", 0, -2)
-            else t:SetWidth(2); t:SetPoint("TOPLEFT", f, "TOPRIGHT", 0, 2); t:SetPoint("BOTTOMLEFT", f, "BOTTOMRIGHT", 0, -2) end
-            f.rim[k] = t
+        f.glow2:SetVertexColor(1, 0.85, 0.4, 0.6)
+        f.glow2:SetAllPoints()
+        f.edge = CreateFrame("Frame", nil, f)
+        f.edge:SetPoint("TOPLEFT", -5, 5); f.edge:SetPoint("BOTTOMRIGHT", 5, -5)
+        f.edge:SetFrameLevel(f:GetFrameLevel() + 2)
+        if Backdrop(f.edge, { edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border", edgeSize = 14 }) then
+            f.edge:SetBackdropBorderColor(EDGE[1], EDGE[2], EDGE[3], 1)
         end
+        f.rim = {}
         f.pulses = {}
-        for _, g in ipairs({ f.glow, f.glow2 }) do   -- (the game's animation on each glow)
+        for k, g in ipairs({ f.glow, f.glow2 }) do   -- a slow breath (the game's animation)
             local ag = g:CreateAnimationGroup()
             ag:SetLooping("BOUNCE")
             local a = ag:CreateAnimation("Alpha")
-            a:SetFromAlpha(1); a:SetToAlpha(0.35)
-            a:SetDuration(0.35)
+            a:SetFromAlpha(1); a:SetToAlpha(k == 1 and 0.4 or 0.25)
+            a:SetDuration(0.8)
             a:SetSmoothing("IN_OUT")
             f.pulses[#f.pulses + 1] = ag
         end
-        f.count = f:CreateFontString(nil, "OVERLAY", "NumberFontNormalLarge")
+        f.count = f.edge:CreateFontString(nil, "OVERLAY", "NumberFontNormalLarge")
         local cf = f.count:GetFont()
-        if cf then f.count:SetFont(cf, 20, "THICKOUTLINE") end
-        f.count:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -2, 3)
+        if cf then f.count:SetFont(cf, 18, "OUTLINE") end
+        f.count:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -3, 4)
+        f.count:SetTextColor(1, 0.95, 0.8)
+        f.count:SetShadowColor(0, 0, 0, 1); f.count:SetShadowOffset(1, -1)
         f.name = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
         local nf = f.name:GetFont()
-        if nf then f.name:SetFont(nf, 14, "OUTLINE") end
-        f.name:SetPoint("TOP", f, "BOTTOM", 0, -6)
-        f.name:SetTextColor(1, 0.82, 0.1)
+        if nf then f.name:SetFont(nf, 12, "OUTLINE") end
+        f.name:SetPoint("TOP", f, "BOTTOM", 0, -9)
+        f.name:SetTextColor(1, 0.82, 0)
         f.press = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
         f.press:SetPoint("TOP", f.name, "BOTTOM", 0, -2)
         f.press:SetTextColor(0.6, 0.9, 1)
@@ -13083,7 +13087,7 @@ do (function()
         if not fr then Build() end
         local d = db()
         local text, lit = d.procText == true, d.procGlow ~= false
-        local step = SIZE + (text and 62 or 14)
+        local step = SIZE + (text and 62 or 22)
         local n = #active
         fr:SetSize(math.max(1, n) * step - (step - SIZE) + 12, SIZE + 12)
         for i = 1, math.max(n, #slots) do
@@ -13327,7 +13331,7 @@ do (function()
         heading("SHOW")
         check("Class procs", "a glowing icon mid-screen for each proc that's up", function() return db().procs ~= false end,
             function(v) db().procs = v; ns.Safe("procs", ns.ProcScan) end)
-        check("Glow round the icon", "a gold frame and a pulsing glow, like a lit button",
+        check("Glow round the icon", "a quiet gold light that breathes in and round it",
             function() return db().procGlow ~= false end, function(v) db().procGlow = v; ns.ProcLayout() end)
         check("Its name beside it", "\"FINGERS OF FROST!\" and what to press (→ Ice Lance) – off: just the icon",
             function() return db().procText == true end, function(v) db().procText = v or nil; ns.ProcLayout() end)
