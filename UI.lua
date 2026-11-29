@@ -1244,6 +1244,8 @@ local function BuildSettings()
         function() ns.OpenBuffSettings() end)
     module("Right-click scrolls (mage)", "a \"Scroll: …\" in your bags: right-click casts Comprehend Scroll on it",
         function() return db().comprehendClick ~= false end, function(v) db().comprehendClick = v end)
+    module("Teleports & portals (mage)", "a button: click it for all of yours  ·  /wx ports macro – one for your bars",
+        function() return db().portsButton ~= false end, function(v) db().portsButton = v; if ns.RefreshPorts then ns.RefreshPorts() end end)
     module("Eating & drinking timer", "time left and how much health / mana you'll get, mid-screen",
         function() return db().eatTimer ~= false end, function(v) db().eatTimer = v; if ns.RefreshEating then ns.RefreshEating() end end)
     module("Swing timer", "your next melee swing, mid-screen  ·  /wx swing to test",
@@ -3551,6 +3553,7 @@ function ns.StartMove(keepWindow)
     if ns.ShieldMove then ns.ShieldMove(true) end
     if ns.LowHPMove then ns.LowHPMove(true) end
     if ns.ProcsMove then ns.ProcsMove(true) end
+    if ns.PortsMove then ns.PortsMove(true) end
 end
 
 function ns.ToggleUnlock()
@@ -3584,6 +3587,7 @@ function ns.StopMove(why)
     if ns.ShieldMove then ns.ShieldMove(false) end
     if ns.LowHPMove then ns.LowHPMove(false) end
     if ns.ProcsMove then ns.ProcsMove(false) end
+    if ns.PortsMove then ns.PortsMove(false) end
     ns.Print(why or "Locked.")
     ns.RefreshUI()
     ns.UpdateTargetButton()
@@ -12946,6 +12950,348 @@ do (function()
             "MENU_UNIT_FRIEND", "MENU_UNIT_FOCUS", "MENU_UNIT_ENEMY_PLAYER", "MENU_UNIT_COMMUNITIES_GUILD_MEMBER" }) do
         pcall(Menu.ModifyMenu, tag, function(owner, root, ctx) ns.Safe("player menu", Add, owner, root, ctx) end)
     end
+end)() end
+
+-- Teleports & portals (mage): a button of its own – click it for all the teleports and portals you know, teleports in
+-- one row and portals under, each with its town's name; click one and the game casts it. A macro on your bars can
+-- click it too (/click WatchXPorts – /wx ports macro makes one). The spells are the game's own secure buttons; the
+-- list is read from your spellbook each time it opens (out of a fight – it closes when one starts). Moves with
+-- Unlock bars.
+do (function()
+    local btn, menu, esc, label, pending
+    local CELL, ICON_SZ = 70, 34
+    local FALLBACK = "Interface\\Icons\\Spell_Arcane_PortalStormWind"
+    local RUNES = { tele = 17031, portal = 17032 }   -- Rune of Teleportation, Rune of Portals
+    local function Plain(v) if issecretvalue and v ~= nil and issecretvalue(v) then return nil end return v end
+    local function Mage() local _, c = UnitClass("player"); return c == "MAGE" end
+    local function Shown() return db() and db().portsButton ~= false end
+    -- the towns in the game's order (Alliance, Horde, then the rest); one not listed goes last
+    local TOWNS = { "Stormwind", "Ironforge", "Darnassus", "Exodar", "Theramore", "Orgrimmar", "Undercity",
+        "Thunder Bluff", "Silvermoon", "Stonard", "Shattrath", "Dalaran" }
+    local ORDER = {}
+    for i, t in ipairs(TOWNS) do ORDER[t] = i end
+    -- their spell IDs (classic, TBC, Wrath): asked too, in case the spellbook can't be read
+    local IDS = { 3561, 3562, 3565, 32271, 49359, 3567, 3563, 3566, 32272, 49358, 33690, 35715, 53140,
+        10059, 11416, 11419, 32266, 49360, 11417, 11418, 11420, 32267, 49361, 33691, 35717, 53142 }
+    local function Name(id)
+        local f = (C_Spell and C_Spell.GetSpellName) or GetSpellInfo
+        if not f then return nil end
+        local ok, n = pcall(f, id)
+        n = ok and Plain(n)
+        return type(n) == "string" and n or nil
+    end
+    local function Texture(id)
+        local f = (C_Spell and C_Spell.GetSpellTexture) or GetSpellTexture
+        if not (f and id) then return nil end
+        local ok, t = pcall(f, id)
+        return ok and Plain(t) or nil
+    end
+    -- "tele" / "portal" and its town, from its name ("Teleport: Stormwind", "Portal: Dalaran")
+    local function Kind(name)
+        local town = name:match("^Teleport:%s*(.+)$") or name:match("^Ancient Teleport:%s*(.+)$")
+        if town then return "tele", town end
+        town = name:match("^Portal:%s*(.+)$") or name:match("^Ancient Portal:%s*(.+)$")
+        if town then return "portal", town end
+    end
+    local function Known(id)
+        for _, f in ipairs({ IsPlayerSpell or false, IsSpellKnown or false }) do
+            if f then
+                local ok, v = pcall(f, id)
+                if ok and Plain(v) then return true end
+            end
+        end
+        return false
+    end
+    -- your spellbook (the new way, else the old)
+    local function BookIDs()
+        local out = {}
+        local SB = C_SpellBook
+        if SB and SB.GetNumSpellBookSkillLines and SB.GetSpellBookSkillLineInfo and SB.GetSpellBookItemInfo then
+            local bank = Enum and Enum.SpellBookSpellBank and Enum.SpellBookSpellBank.Player or 0
+            local okN, lines = pcall(SB.GetNumSpellBookSkillLines)
+            for l = 1, okN and tonumber(lines) or 0 do
+                local okL, li = pcall(SB.GetSpellBookSkillLineInfo, l)
+                if okL and type(li) == "table" then
+                    local off, n = tonumber(li.itemIndexOffset) or 0, tonumber(li.numSpellBookItems) or 0
+                    for i = off + 1, off + n do
+                        local okI, it = pcall(SB.GetSpellBookItemInfo, i, bank)
+                        if okI and type(it) == "table" and it.spellID and not it.isPassive then out[#out + 1] = it.spellID end
+                    end
+                end
+            end
+        elseif GetNumSpellTabs and GetSpellTabInfo and GetSpellBookItemInfo then
+            local okT, tabs = pcall(GetNumSpellTabs)
+            for t = 1, okT and tonumber(tabs) or 0 do
+                local _, _, off, n = GetSpellTabInfo(t)
+                for i = (off or 0) + 1, (off or 0) + (n or 0) do
+                    local kind, id = GetSpellBookItemInfo(i, "spell")
+                    if kind == "SPELL" and id then out[#out + 1] = id end
+                end
+            end
+        end
+        return out
+    end
+    -- yours: { tele = { { id, name, town }, … }, portal = { … } }, each in the towns' order
+    local function Spells()
+        local out, seen = { tele = {}, portal = {} }, {}
+        local function Add(id)
+            local n = Name(id)
+            if not n or seen[n] then return end
+            local k, town = Kind(n)
+            if not k then return end
+            seen[n] = true
+            table.insert(out[k], { id = id, name = n, town = town })
+        end
+        for _, id in ipairs(BookIDs()) do Add(id) end
+        for _, id in ipairs(IDS) do if Known(id) then Add(id) end end
+        local function Before(a, b)
+            local x, y = ORDER[a.town] or 99, ORDER[b.town] or 99
+            if x ~= y then return x < y end
+            return a.town < b.town
+        end
+        table.sort(out.tele, Before)
+        table.sort(out.portal, Before)
+        return out
+    end
+    ns.PortSpells = Spells
+    local function Count(item)
+        local f = (C_Item and C_Item.GetItemCount) or GetItemCount
+        if not f then return 0 end
+        local ok, n = pcall(f, item)
+        return ok and tonumber(Plain(n)) or 0
+    end
+
+    -- the menu: two rows of the game's secure spell buttons
+    local function Cell(i)
+        local b = CreateFrame("Button", "WatchXPortsSpell" .. i, menu, "SecureActionButtonTemplate")
+        b:SetSize(ICON_SZ, ICON_SZ)
+        b:RegisterForClicks("AnyUp")
+        b:SetAttribute("useOnKeyDown", false)
+        b:SetAttribute("type", "spell")
+        b.border = b:CreateTexture(nil, "BACKGROUND")
+        b.border:SetPoint("TOPLEFT", -2, 2); b.border:SetPoint("BOTTOMRIGHT", 2, -2)
+        b.border:SetColorTexture(EDGE[1] * 0.6, EDGE[2] * 0.6, EDGE[3] * 0.6, 1)
+        b.icon = b:CreateTexture(nil, "ARTWORK")
+        b.icon:SetAllPoints()
+        b.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+        local hl = b:CreateTexture(nil, "HIGHLIGHT")
+        hl:SetAllPoints()
+        hl:SetColorTexture(1, 1, 1, 0.2)
+        b.town = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        b.town:SetPoint("TOP", b, "BOTTOM", 0, -3)
+        b.town:SetWidth(CELL - 4)
+        b.town:SetWordWrap(false)
+        b:SetScript("OnEnter", function(self)
+            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+            if not (GameTooltip.SetSpellByID and self.id and pcall(GameTooltip.SetSpellByID, GameTooltip, self.id)) then
+                GameTooltip:SetText(self.spell or "")
+            end
+            GameTooltip:Show()
+        end)
+        b:SetScript("OnLeave", GameTooltip_Hide)
+        b:SetScript("PostClick", function() if not InCombatLockdown() then menu:Hide() end end)
+        return b
+    end
+    local function BuildMenu()
+        menu = CreateFrame("Frame", "WatchXPortsMenu", UIParent)
+        menu:SetFrameStrata("DIALOG")
+        menu:SetClampedToScreen(true)
+        menu:EnableMouse(true)
+        if Backdrop(menu, TOOLTIP_LOOK) then
+            menu:SetBackdropColor(0.06, 0.05, 0.04, 0.95)
+            menu:SetBackdropBorderColor(EDGE[1], EDGE[2], EDGE[3], 1)
+        end
+        menu.heads = {}
+        for _, k in ipairs({ "tele", "portal" }) do
+            menu.heads[k] = menu:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+        end
+        menu.none = menu:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+        menu.none:SetPoint("TOPLEFT", menu, "TOPLEFT", 12, -12)
+        menu.none:SetText("No teleports or portals learnt yet.")
+        menu.cells = {}
+        menu:Hide()
+        -- Esc closes it: a plain frame of its own in the game's list (the menu holds secure buttons – Esc in a
+        -- fight must not touch it)
+        esc = CreateFrame("Frame", "WatchXPortsEsc", UIParent)
+        esc:Hide()
+        tinsert(UISpecialFrames, "WatchXPortsEsc")
+        esc:SetScript("OnHide", function() if menu:IsShown() and not InCombatLockdown() then menu:Hide() end end)
+        menu:SetScript("OnShow", function() esc:Show() end)
+        menu:SetScript("OnHide", function() esc:Hide() end)
+    end
+    -- open (by the button, else at the mouse) or close it
+    function ns.TogglePorts(from)
+        if not Mage() then ns.Print("Teleports & portals: for a mage.") return end
+        if menu and menu:IsShown() then
+            if not InCombatLockdown() then menu:Hide() end
+            return
+        end
+        if InCombatLockdown() then ns.Print("Teleports & portals: after the fight.") return end
+        if not menu then BuildMenu() end
+        local s = Spells()
+        local rows = {}
+        if #s.tele > 0 then rows[#rows + 1] = { key = "tele", list = s.tele, head = "Teleports" } end
+        if #s.portal > 0 then rows[#rows + 1] = { key = "portal", list = s.portal, head = "Portals" } end
+        local most, i, y = 0, 0, -10
+        for _, h in pairs(menu.heads) do h:Hide() end
+        for _, r in ipairs(rows) do
+            most = math.max(most, #r.list)
+            local h, n = menu.heads[r.key], Count(RUNES[r.key])
+            h:SetText(r.head .. (n > 0 and ("  |cff999999" .. n .. (n == 1 and " rune" or " runes") .. "|r") or ""))
+            h:ClearAllPoints()
+            h:SetPoint("TOPLEFT", menu, "TOPLEFT", 12, y)
+            h:Show()
+            y = y - 20
+            for k, sp in ipairs(r.list) do
+                i = i + 1
+                local b = menu.cells[i] or Cell(i)
+                menu.cells[i] = b
+                b.id, b.spell = sp.id, sp.name
+                b:SetAttribute("spell", sp.name)
+                b.icon:SetTexture(Texture(sp.id) or FALLBACK)
+                b.town:SetText(sp.town)
+                b:ClearAllPoints()
+                b:SetPoint("TOP", menu, "TOPLEFT", 8 + (k - 0.5) * CELL, y)
+                b:Show()
+            end
+            y = y - ICON_SZ - 24
+        end
+        for j = i + 1, #menu.cells do menu.cells[j]:Hide() end
+        menu.none:SetShown(#rows == 0)
+        if #rows == 0 then y = -38 end
+        menu:SetSize(math.max(#rows == 0 and 250 or 150, most * CELL + 16), -y + 4)
+        -- by the button: above it (under it in the top half of the screen); else at the mouse. Placed against the
+        -- screen, not hung on the button (a secure frame hung on a plain one would lock it in a fight).
+        local ui = UIParent:GetEffectiveScale()
+        menu:ClearAllPoints()
+        local cx, cy = nil, nil
+        if from and from.IsShown and from:IsShown() and from.GetCenter then cx, cy = from:GetCenter() end
+        if cx and cy then
+            local sc = from:GetEffectiveScale() / ui
+            local half = (from:GetHeight() or 36) * sc / 2
+            cx, cy = cx * sc, cy * sc
+            if cy > (UIParent:GetHeight() or 768) / 2 then menu:SetPoint("TOP", UIParent, "BOTTOMLEFT", cx, cy - half - 8)
+            else menu:SetPoint("BOTTOM", UIParent, "BOTTOMLEFT", cx, cy + half + 8) end
+        else
+            local x, my = GetCursorPosition()
+            menu:SetPoint("BOTTOM", UIParent, "BOTTOMLEFT", (x or 0) / ui, (my or 0) / ui + 12)
+        end
+        menu:Show()
+    end
+
+    -- the button
+    local function Title() return "|cffffd100Teleports & portals|r · drag to move · wheel: size (" .. Pct(btn:GetScale()) .. ")" end
+    local function BuildButton()
+        btn = CreateFrame("Button", "WatchXPorts", UIParent)
+        btn:SetSize(36, 36)
+        btn:SetFrameStrata("MEDIUM")
+        btn:SetClampedToScreen(true)
+        btn:SetMovable(true)
+        btn:SetScale(ClampScale(db().portsScale))
+        LoadPoint(btn, "portsPoint", { "CENTER", "CENTER", 330, -180 })
+        btn.back = btn:CreateTexture(nil, "BACKGROUND")
+        btn.back:SetAllPoints()
+        btn.back:SetColorTexture(0, 0, 0, 1)
+        btn.icon = btn:CreateTexture(nil, "ARTWORK")
+        btn.icon:SetAllPoints()
+        btn.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+        btn.icon:SetTexture(FALLBACK)
+        btn.frame = CreateFrame("Frame", nil, btn)
+        btn.frame:SetPoint("TOPLEFT", -4, 4); btn.frame:SetPoint("BOTTOMRIGHT", 4, -4)
+        btn.frame:SetFrameLevel(btn:GetFrameLevel() + 1)
+        if Backdrop(btn.frame, { edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border", edgeSize = 12 }) then
+            btn.frame:SetBackdropBorderColor(EDGE[1], EDGE[2], EDGE[3], 1)
+        end
+        local hl = btn:CreateTexture(nil, "HIGHLIGHT")
+        hl:SetAllPoints()
+        hl:SetColorTexture(1, 1, 1, 0.15)
+        btn:RegisterForClicks("AnyUp")
+        btn:RegisterForDrag("LeftButton")
+        ns.MoveHover(btn)
+        btn:SetScript("OnClick", function(self) if not moving then ns.Safe("ports", ns.TogglePorts, self) end end)
+        btn:SetScript("OnDragStart", function(self) if moving then self.dragging = true; self:StartMoving() end end)
+        btn:SetScript("OnDragStop", function(self)
+            if not self.dragging then return end
+            self.dragging = nil
+            self:StopMovingOrSizing()
+            SavePoint(self, "portsPoint")
+        end)
+        btn:SetScript("OnMouseWheel", function(self, delta)
+            if not moving then return end
+            Rescale(self, "portsScale", delta)
+            SavePoint(self, "portsPoint")
+            if label then label:Set(self, Title()) end
+        end)
+        btn:SetScript("OnEnter", function(self)
+            if moving then return end
+            Tip(self, "Teleports & portals", "Click: all the ones you know – click one to cast it.",
+                "|cff999999A macro on your bars can open it too: /click WatchXPorts|r")
+        end)
+        btn:SetScript("OnLeave", GameTooltip_Hide)
+        btn:EnableMouseWheel(false)
+        btn:Hide()
+    end
+    -- shown for a mage who knows one (or while the bars are unlocked); made for every mage, so the macro works
+    -- with the button switched off too
+    local function Refresh()
+        pending = nil
+        if not Mage() then return end
+        if not btn then BuildButton() end
+        local s = Spells()
+        local first = s.portal[1] or s.tele[1]
+        btn.icon:SetTexture(first and Texture(first.id) or FALLBACK)
+        btn:SetShown(Shown() and (first ~= nil or moving))
+    end
+    function ns.RefreshPorts() ns.Safe("ports", Refresh) end
+    function ns.PortsMove(on)
+        if on then
+            if not (Mage() and Shown()) then return end
+            if not btn then BuildButton() end
+            btn:Show()
+            btn:EnableMouseWheel(true)
+            label = label or MakeLabel("WatchXPortsLabel")
+            label:Set(btn, Title())
+        elseif btn then
+            if btn.dragging then btn.dragging = nil; btn:StopMovingOrSizing() end
+            btn:EnableMouseWheel(false)
+            if label then label:Hide() end
+            ns.RefreshPorts()
+        end
+    end
+    -- /wx ports macro: a macro for your bars ("WX Ports": /click WatchXPorts), on your cursor to drop on one
+    function ns.PortsMacro()
+        if InCombatLockdown() then ns.Print("Teleports & portals: make the macro after the fight.") return end
+        if not (CreateMacro and GetMacroIndexByName) then
+            ns.Print("Make a macro yourself (Esc > Macros) with this in it: /click WatchXPorts") return
+        end
+        local idx = GetMacroIndexByName("WX Ports")
+        if not idx or idx == 0 then
+            local s = Spells()
+            local first = s.portal[1] or s.tele[1]
+            local ok, r = pcall(CreateMacro, "WX Ports", (first and Texture(first.id)) or "Spell_Arcane_PortalStormWind",
+                "/click WatchXPorts", true)
+            idx = ok and tonumber(r)
+            if not idx or idx == 0 then
+                ns.Print("Couldn't make the macro (your character's macros full?) – make one yourself with: /click WatchXPorts")
+                return
+            end
+        end
+        if PickupMacro then pcall(PickupMacro, idx) end
+        ns.Print("The macro \"WX Ports\" is on your mouse – drop it on one of your bars (it's under Esc > Macros too).")
+    end
+    local ev = CreateFrame("Frame")
+    for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "SPELLS_CHANGED", "LEARNED_SPELL_IN_TAB", "PLAYER_REGEN_DISABLED" }) do
+        pcall(ev.RegisterEvent, ev, e)
+    end
+    ev:SetScript("OnEvent", function(_, e)
+        if e == "PLAYER_REGEN_DISABLED" then   -- (a fight: closed while the game still lets it)
+            if menu and menu:IsShown() then pcall(menu.Hide, menu) end
+            return
+        end
+        if pending then return end   -- (the spellbook can change a lot at once: read once, a moment later)
+        pending = true
+        C_Timer.After(0.5, ns.RefreshPorts)
+    end)
 end)() end
 
 -- Class procs: big text and the spell's icon mid-screen when one of your class's procs is up – an ability that only

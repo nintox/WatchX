@@ -1,0 +1,88 @@
+# Teleports & portals (mage): a button of its own – click it for all the teleports and portals you know (teleports in a
+# row, portals under, the towns in order), click one to cast it; closes after, on Esc, when a fight starts; a macro.
+import sys
+from harness import load, errors
+
+lua, ex, ev = load()
+fails = []
+def check(cond, what):
+    print(("ok   " if cond else "FAIL ") + what)
+    if not cond: fails.append(what)
+
+ex(r'''
+SAFEERRS = {}
+local oAdd = DEFAULT_CHAT_FRAME.AddMessage
+DEFAULT_CHAT_FRAME.AddMessage = function(self, m) if tostring(m):find("error %(") then SAFEERRS[#SAFEERRS + 1] = m end return oAdd(self, m) end
+SPELLS = { [3561] = "Teleport: Stormwind", [3562] = "Teleport: Ironforge", [53140] = "Teleport: Dalaran",
+           [10059] = "Portal: Stormwind", [11416] = "Portal: Ironforge" }
+KNOWN = {}
+IsPlayerSpell = function(id) return KNOWN[id] or false end
+local oName = C_Spell.GetSpellName
+C_Spell.GetSpellName = function(id) return SPELLS[id] or oName(id) end
+function cells()
+    local out = {}
+    for i = 1, 20 do
+        local b = _G["WatchXPortsSpell" .. i]
+        if b and b:IsShown() then out[#out + 1] = b:GetAttribute("spell") .. "=" .. b.town:GetText() end
+    end
+    return table.concat(out, ", ")
+end
+function click(f) f:GetScript("OnClick")(f, "LeftButton") end
+function menuShown() return WatchXPortsMenu and WatchXPortsMenu:IsShown() or false end
+''')
+ex('fire("PLAYER_ENTERING_WORLD"); tick(1, 0.25)')
+check(not ev('WatchXPorts and WatchXPorts:IsShown()'), "a mage who knows none yet: no button")
+ex('KNOWN[53140] = true; KNOWN[3561] = true; KNOWN[10059] = true; KNOWN[3562] = true; fire("SPELLS_CHANGED"); fire("SPELLS_CHANGED"); tick(1, 0.25)')
+check(ev('WatchXPorts:IsShown()'), "learnt some: the button")
+ex('click(WatchXPorts)')
+check(ev('menuShown()'), "click: the menu opens")
+check(ev('cells()') == "Teleport: Stormwind=Stormwind, Teleport: Ironforge=Ironforge, Teleport: Dalaran=Dalaran, Portal: Stormwind=Stormwind",
+      "teleports, then portals, the towns in order: " + str(ev('cells()')))
+check(ev('WatchXPortsSpell1:GetAttribute("type")') == "spell", "each one the game's own spell button")
+check(ev('WatchXPortsMenu.heads.tele:GetText()') == "Teleports" and ev('WatchXPortsMenu.heads.portal:GetText()') == "Portals", "two rows: Teleports, Portals")
+ex('WatchXPortsSpell4:GetScript("PostClick")(WatchXPortsSpell4, "LeftButton")')
+check(not ev('menuShown()'), "cast one: it closes")
+ex('click(WatchXPorts); click(WatchXPorts)')
+check(not ev('menuShown()'), "click the button again: closes")
+ex('click(WatchXPorts); WatchXPortsEsc:Hide()')
+check(not ev('menuShown()'), "Esc: closes")
+ex('C_Item.GetItemCount = function(id) return id == 17031 and 12 or 0 end; click(WatchXPorts)')
+check(ev('WatchXPortsMenu.heads.tele:GetText()').find("12 runes") >= 0, "your runes beside it: " + str(ev('WatchXPortsMenu.heads.tele:GetText()')))
+ex('fire("PLAYER_REGEN_DISABLED")')
+check(not ev('menuShown()'), "a fight starts: it closes")
+ex('COMBAT = true; CHATLINES = {}; click(WatchXPorts)')
+check(not ev('menuShown()') and "after the fight" in ev('table.concat(CHATLINES, " | ")'), "in a fight: not opened (the game won't let it) – says so")
+ex('COMBAT = false')
+# learnt one more: in the menu next time
+ex('KNOWN[11416] = true; click(WatchXPorts)')
+check(ev('cells()').endswith("Portal: Stormwind=Stormwind, Portal: Ironforge=Ironforge"), "one learnt since: there next time: " + str(ev('cells()')))
+ex('click(WatchXPorts)')
+# switched off: no button – /wx ports (and the macro's /click) still open it
+ex('NS.db.portsButton = false; NS.RefreshPorts(); tick(0.1, 0.1)')
+check(not ev('WatchXPorts:IsShown()'), "switched off: no button")
+ex('SlashCmdList.WATCHX("ports")')
+check(ev('menuShown()'), "/wx ports: opens it anyway (at the mouse)")
+ex('SlashCmdList.WATCHX("ports"); click(WatchXPorts)')
+check(ev('menuShown()'), "/click WatchXPorts (a macro), button hidden: opens it")
+ex('click(WatchXPorts); NS.db.portsButton = nil; NS.RefreshPorts(); tick(0.1, 0.1)')
+# the macro
+ex('MACROS = {}; GetMacroIndexByName = function(n) for i, m in ipairs(MACROS) do if m.name == n then return i end end return 0 end; CreateMacro = function(n, icon, body, per) MACROS[#MACROS + 1] = { name = n, body = body, per = per }; return #MACROS end; PickupMacro = function(i) PICKED = i end')
+ex('SlashCmdList.WATCHX("ports macro")')
+check(ev('MACROS[1] and MACROS[1].name') == "WX Ports" and ev('MACROS[1].body') == "/click WatchXPorts" and ev('PICKED') == 1, "/wx ports macro: \"WX Ports\" made (/click WatchXPorts), on the mouse")
+ex('PICKED = nil; SlashCmdList.WATCHX("ports macro")')
+check(ev('#MACROS') == 1 and ev('PICKED') == 1, "again: the same one picked up, not a second")
+# unlocked: it moves
+ex('NS.StartMove(); tick(0.2, 0.1)')
+check(ev('WatchXPorts:IsShown() and WatchXPortsLabel and WatchXPortsLabel:IsShown()'), "unlocked: the button with its label, to place")
+ex('click(WatchXPorts)')
+check(not ev('menuShown()'), "unlocked: a click doesn't open it (you're moving it)")
+ex('NS.StopMove(); tick(1, 0.25)')
+check(ev('WatchXPorts:IsShown()') and not ev('WatchXPortsLabel:IsShown()'), "locked again: the button stays, no label")
+# not a mage
+ex('UnitClass = function() return "Warrior", "WARRIOR" end; CHATLINES = {}; SlashCmdList.WATCHX("ports")')
+check(not ev('menuShown()') and "for a mage" in ev('table.concat(CHATLINES, " | ")'), "not a mage: nothing")
+check(not ev('#SAFEERRS > 0'), "no errors caught by WatchX either " + (str(ev('SAFEERRS[1]')) if ev('#SAFEERRS > 0') else ""))
+errs = errors(ev)
+check(len(errs) == 0, "no Lua errors " + (str(errs[0])[:300] if errs else ""))
+print("ports:", "ALL PASSED" if not fails else "%d FAILED" % len(fails))
+sys.exit(1 if fails else 0)

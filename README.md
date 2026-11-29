@@ -69,6 +69,9 @@
   put back when you switch it off). `/wx swing` shows a test, `/wx swing why` what the game sent.
 - Mages: right-click a "Scroll: …" in your bags to cast Comprehend Scroll on it (one click, not the spell and then the
   scroll). Not in a fight, and not while you write a letter.
+- Mages: a button of its own for all your teleports and portals – click it, then the town (teleports in one row,
+  portals under, your runes beside them). A macro for your bars: `/wx ports macro` (it does `/click WatchXPorts`).
+  Drag it with Unlock bars; switch it off in Settings – the macro still works.
 - Buff warnings before and when a buff runs out. Profiles for different setups – each character remembers its own.
 - Export / import (`/wx export`): settings, profiles, the Enemies history, KOS and bounties of all your characters
   as one text to keep or move to another PC (your phone links only if you tick it).
