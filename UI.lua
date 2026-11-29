@@ -12958,7 +12958,7 @@ end)() end
 -- list is read from your spellbook each time it opens (out of a fight – it closes when one starts). Moves with
 -- Unlock bars.
 do (function()
-    local btn, menu, esc, label, pending
+    local btn, menu, esc, label, pending, Dropped
     local CELL, ICON_SZ = 70, 34
     local FALLBACK = "Interface\\Icons\\Spell_Arcane_PortalStormWind"
     local RUNES = { tele = 17031, portal = 17032 }   -- Rune of Teleportation, Rune of Portals
@@ -13097,6 +13097,17 @@ do (function()
         menu:SetFrameStrata("DIALOG")
         menu:SetClampedToScreen(true)
         menu:EnableMouse(true)
+        menu:SetMovable(true)
+        menu:RegisterForDrag("LeftButton")   -- (Shift-drag on its back or a heading: not on a spell – that would cast it)
+        menu:SetScript("OnDragStart", function(self)
+            if IsShiftKeyDown() and not InCombatLockdown() and btn and btn:IsShown() then self.dragging = true; self:StartMoving() end
+        end)
+        menu:SetScript("OnDragStop", function(self)
+            if not self.dragging then return end
+            self.dragging = nil
+            self:StopMovingOrSizing()
+            if not InCombatLockdown() then ns.Safe("ports", Dropped) end
+        end)
         if Backdrop(menu, TOOLTIP_LOOK) then
             menu:SetBackdropColor(0.06, 0.05, 0.04, 0.95)
             menu:SetBackdropBorderColor(EDGE[1], EDGE[2], EDGE[3], 1)
@@ -13117,7 +13128,51 @@ do (function()
         tinsert(UISpecialFrames, "WatchXPortsEsc")
         esc:SetScript("OnHide", function() if menu:IsShown() and not InCombatLockdown() then menu:Hide() end end)
         menu:SetScript("OnShow", function() esc:Show() end)
-        menu:SetScript("OnHide", function() esc:Hide() end)
+        menu:SetScript("OnHide", function(self)
+            esc:Hide()
+            if self.dragging then self.dragging = nil; self:StopMovingOrSizing() end
+        end)
+    end
+    -- where it opens: on the side of the button you put it (Shift-drag it there); at first above it (under it in the
+    -- top half of the screen). Without the button: at the mouse. Placed against the screen, not hung on the button (a
+    -- secure frame hung on a plain one would lock it in a fight).
+    local SIDES = { top = true, bottom = true, left = true, right = true }
+    local function Side() local v = db().portsSide; return SIDES[v] and v or nil end
+    local function ButtonRect(from)
+        if not (from and from.IsShown and from:IsShown() and from.GetCenter) then return nil end
+        local cx, cy = from:GetCenter()
+        if not (cx and cy) then return nil end
+        local sc = from:GetEffectiveScale() / UIParent:GetEffectiveScale()
+        return cx * sc, cy * sc, (from:GetWidth() or 36) * sc / 2, (from:GetHeight() or 36) * sc / 2
+    end
+    local function Place(from)
+        menu:ClearAllPoints()
+        local cx, cy, hw, hh = ButtonRect(from)
+        if cx then
+            local side = Side() or (cy > (UIParent:GetHeight() or 768) / 2 and "bottom" or "top")
+            if side == "top" then menu:SetPoint("BOTTOM", UIParent, "BOTTOMLEFT", cx, cy + hh + 8)
+            elseif side == "bottom" then menu:SetPoint("TOP", UIParent, "BOTTOMLEFT", cx, cy - hh - 8)
+            elseif side == "left" then menu:SetPoint("RIGHT", UIParent, "BOTTOMLEFT", cx - hw - 8, cy)
+            else menu:SetPoint("LEFT", UIParent, "BOTTOMLEFT", cx + hw + 8, cy) end
+        else
+            local ui = UIParent:GetEffectiveScale()
+            local x, my = GetCursorPosition()
+            menu:SetPoint("BOTTOM", UIParent, "BOTTOMLEFT", (x or 0) / ui, (my or 0) / ui + 12)
+        end
+    end
+    -- Shift-drag it: let go, and it sits on the side of the button nearest where you let go
+    function Dropped()
+        local cx, cy, hw, hh = ButtonRect(btn)
+        local mx, my = menu:GetCenter()
+        if cx and mx and my then
+            local dx, dy = mx - cx, my - cy
+            local w, h = (menu:GetWidth() or 100) / 2 + hw, (menu:GetHeight() or 100) / 2 + hh
+            local side
+            if math.abs(dx) / w > math.abs(dy) / h then side = dx > 0 and "right" or "left"
+            else side = dy > 0 and "top" or "bottom" end
+            db().portsSide = side
+        end
+        Place(btn)
     end
     -- open (by the button, else at the mouse) or close it
     function ns.TogglePorts(from)
@@ -13160,22 +13215,7 @@ do (function()
         menu.none:SetShown(#rows == 0)
         if #rows == 0 then y = -38 end
         menu:SetSize(math.max(#rows == 0 and 250 or 150, most * CELL + 16), -y + 4)
-        -- by the button: above it (under it in the top half of the screen); else at the mouse. Placed against the
-        -- screen, not hung on the button (a secure frame hung on a plain one would lock it in a fight).
-        local ui = UIParent:GetEffectiveScale()
-        menu:ClearAllPoints()
-        local cx, cy = nil, nil
-        if from and from.IsShown and from:IsShown() and from.GetCenter then cx, cy = from:GetCenter() end
-        if cx and cy then
-            local sc = from:GetEffectiveScale() / ui
-            local half = (from:GetHeight() or 36) * sc / 2
-            cx, cy = cx * sc, cy * sc
-            if cy > (UIParent:GetHeight() or 768) / 2 then menu:SetPoint("TOP", UIParent, "BOTTOMLEFT", cx, cy - half - 8)
-            else menu:SetPoint("BOTTOM", UIParent, "BOTTOMLEFT", cx, cy + half + 8) end
-        else
-            local x, my = GetCursorPosition()
-            menu:SetPoint("BOTTOM", UIParent, "BOTTOMLEFT", (x or 0) / ui, (my or 0) / ui + 12)
-        end
+        Place(from)
         menu:Show()
     end
 
@@ -13225,6 +13265,7 @@ do (function()
         btn:SetScript("OnEnter", function(self)
             if moving then return end
             Tip(self, "Teleports & portals", "Click: all the ones you know – click one to cast it.",
+                "Shift-drag the list (by its edge or a heading): which side of the button it opens on.",
                 "|cff999999A macro on your bars can open it too: /click WatchXPorts|r")
         end)
         btn:SetScript("OnLeave", GameTooltip_Hide)
