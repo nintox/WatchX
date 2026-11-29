@@ -12210,7 +12210,7 @@ do (function()
         fr.timeHolder = CreateFrame("Frame", nil, fr)
         fr.timeHolder:SetAllPoints(fr)
         fr.timeHolder:SetFrameLevel(fr.iconBox.edge:GetFrameLevel() + 2)
-        fr.time = fr.timeHolder:CreateFontString(nil, "OVERLAY", "NumberFontNormal")
+        fr.time = fr.timeHolder:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
         fr.time:SetShadowOffset(0, 0)
         fr.time:Hide()
         local function Pulser(region)
@@ -12274,6 +12274,29 @@ do (function()
             end
         end
     end
+    -- the bar's look: "matte" (one colour, softly shaded – the usual), "shiny" (the game's), "flat"
+    local function BarLook()
+        local v = db().shieldTexture
+        if v == "matte" or v == "shiny" or v == "flat" then return v end
+        return db().shieldFlat == true and "flat" or "matte"
+    end
+    local function Texture(bar, vert)
+        local look = BarLook()
+        bar:SetStatusBarTexture(look == "shiny" and "Interface\\TargetingFrame\\UI-StatusBar" or "Interface\\Buttons\\WHITE8X8")
+        -- matte: a soft shade over the fill – a little light on top, a little dark below (no gloss)
+        if not bar.shade then
+            bar.shade = bar:CreateTexture(nil, "OVERLAY", nil, 0)
+            bar.shade:SetColorTexture(1, 1, 1, 1)
+        end
+        local o = vert and "HORIZONTAL" or "VERTICAL"   -- (upright: across it)
+        local ok = CreateColor and bar.shade.SetGradient
+            and pcall(bar.shade.SetGradient, bar.shade, o, CreateColor(0, 0, 0, 0.3), CreateColor(1, 1, 1, 0.12))
+        if not ok and bar.shade.SetGradientAlpha then pcall(bar.shade.SetGradientAlpha, bar.shade, o, 0, 0, 0, 0.3, 1, 1, 1, 0.12) end
+        local fill = bar.GetStatusBarTexture and bar:GetStatusBarTexture()
+        bar.shade:ClearAllPoints()
+        if fill then bar.shade:SetAllPoints(fill) else bar.shade:SetAllPoints(bar) end
+        bar.shade:SetShown(look == "matte")
+    end
     -- a frame's edge: gold (a little outside it), thin, none
     local function Edge(e, around, style)
         e:ClearAllPoints()
@@ -12313,14 +12336,14 @@ do (function()
         end
         fr.iconBox:SetSize(h, h)
         local nf = fr.time:GetFont()
-        if nf then fr.time:SetFont(nf, math.max(9, math.floor(h * 0.62 + 0.5)), "OUTLINE") end
+        if nf then fr.time:SetFont(nf, math.max(9, math.floor(h * 0.6 + 0.5)), "OUTLINE") end
         -- segments: thin gaps across the bar (drawn once – nothing moves them)
         Gaps(fr.bar, fr, math.floor(tonumber(d.shieldSegments) or 0), vert, w - 4)
         Edge(fr.edge, fr, style)
         Edge(fr.iconBox.edge, fr.iconBox, style)
         if style == "none" then fr.iconBox.back:SetColorTexture(0, 0, 0, 0.8) else fr.iconBox.back:SetColorTexture(0, 0, 0, 1) end
         fr.bg:SetColorTexture(0.06, 0.05, 0.04, math.max(0, math.min(1, tonumber(d.shieldBg) or 0.85)))
-        fr.bar:SetStatusBarTexture(d.shieldFlat == true and "Interface\\Buttons\\WHITE8X8" or "Interface\\TargetingFrame\\UI-StatusBar")
+        Texture(fr.bar, vert)
         local font = h >= 20 and "GameFontHighlight" or "GameFontHighlightSmall"
         fr.name:SetFontObject(font)
         fr.amount:SetFontObject(h >= 16 and "GameFontHighlight" or "GameFontHighlightSmall")
@@ -12359,7 +12382,7 @@ do (function()
                         l:SetHeight(lh)
                     end
                     if l.SetOrientation then l:SetOrientation(vert and "VERTICAL" or "HORIZONTAL") end
-                    l:SetStatusBarTexture(d.shieldFlat == true and "Interface\\Buttons\\WHITE8X8" or "Interface\\TargetingFrame\\UI-StatusBar")
+                    Texture(l, vert)
                     Gaps(l, l, math.floor(tonumber(d.shieldSegments) or 0), vert, w)
                 end
                 l:SetMinMaxValues(0, math.max(1, tonumber(wd.top) or tonumber(wd.amount) or 1))
@@ -12673,7 +12696,21 @@ do (function()
         check("Upright", "a standing bar (the width is its height), the amount under it", "shieldVertical", false)
         stepper("Segments", "0: one smooth bar", "shieldSegments", 0, 5, 0, 40, int)
         stepper("Opacity", "how see-through the whole thing is", "shieldAlpha", 1, 0.1, 0.1, 1, function(v) return Pct(v) end)
-        check("Flat colour", "off: the game's shiny bar", "shieldFlat", false)
+        do   -- the bar's look
+            local NAMES = { matte = "Matte", shiny = "Shiny", flat = "Flat" }
+            local NEXT = { matte = "shiny", shiny = "flat", flat = "matte" }
+            local lab = page:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+            lab:SetPoint("TOPLEFT", page, "TOPLEFT", L + 4, y - 4)
+            lab:SetText("Bar")
+            local b = FlatButton(page, "", 98, 20)
+            b:SetPoint("TOPLEFT", page, "TOPLEFT", CTRL, y - 1)
+            b:SetScript("OnClick", function() db().shieldTexture = NEXT[BarLook()]; changed() end)
+            local h = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+            h:SetPoint("LEFT", b, "RIGHT", 10, 0)
+            h:SetText("click: soft shade · the game's shiny bar · one flat colour")
+            refresh[#refresh + 1] = function() SetButtonText(b, NAMES[BarLook()] .. "  |cff999999»|r") end
+            y = y - 27
+        end
         check("One colour", "off: each shield its own (Power Word: Shield white-gold, Ice Barrier blue, Mana Shield purple)",
             "shieldOwnColor", false)
         do
