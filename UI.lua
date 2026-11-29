@@ -874,7 +874,7 @@ do
     local NAV = {
         { group = "GENERAL" }, { "main", "WatchX" }, { "alerts", "Alerts & scan" }, { "swing", "Swing & wand timer" },
         { group = "PVP" }, { "enemies", "Enemies list" }, { "plates", "Nameplates" }, { "kos", "KOS & bounties" },
-        { "avoid", "Avoid list" }, { "range", "Range" },
+        { "avoid", "Avoid list" }, { "range", "Range" }, { "shield", "Shield" },
         { group = "LEVELING" }, { "level", "XP boosts" }, { "buffs", "Buff warnings" }, { "rebuff", "Rebuff icons" },
     }
     -- scrolls: the page has no scroll frame of its own – it's put in one here; page.contentH is how tall it is
@@ -1221,7 +1221,8 @@ local function BuildSettings()
     module("Attacked while idle or AFK", "phone alert",
         function() return db().attackAlert end, function(v) db().attackAlert = v end)
     module("Shield (absorbs)", "how much your shields still soak up – PW: Shield, Ice Barrier, Mana Shield, wards, potions",
-        function() return db().shieldBar ~= false end, function(v) db().shieldBar = v; if ns.UpdateShield then ns.UpdateShield() end end)
+        function() return db().shieldBar ~= false end, function(v) db().shieldBar = v; if ns.UpdateShield then ns.UpdateShield() end end,
+        function() ns.OpenShieldSettings() end)
     module("Range to your target", "melee, yards, can they reach you (a friend: your heals)",
         function() return db().plateRange ~= false end, function(v) db().plateRange = v; if ns.StartRange then ns.StartRange() end end,
         function() ns.OpenRangeSettings() end)
@@ -1579,6 +1580,7 @@ local function BuildSettings()
     ns.BuildRebuffSettings()
     if ns.BuildSwingSettings then ns.BuildSwingSettings() end
     if ns.BuildRangeSettings then ns.BuildRangeSettings() end
+    if ns.BuildShieldSettings then ns.BuildShieldSettings() end
 end
 
 -- ---------------------------------------------------------------- rare catalogue
@@ -11893,14 +11895,9 @@ do (function()
         fr:SetMovable(true)
         fr:SetScale(ClampScale(db().shieldScale))
         LoadPoint(fr, "shieldPoint", { "CENTER", "CENTER", 0, -170 })
-        local edge = CreateFrame("Frame", nil, fr, BackdropTemplateMixin and "BackdropTemplate" or nil)
-        edge:SetPoint("TOPLEFT", fr, "TOPLEFT", -4, 4); edge:SetPoint("BOTTOMRIGHT", fr, "BOTTOMRIGHT", 4, -4)
-        if Backdrop(edge, { edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border", edgeSize = 12 }) then
-            edge:SetBackdropBorderColor(EDGE[1], EDGE[2], EDGE[3], 1)
-        end
-        local bg = fr:CreateTexture(nil, "BACKGROUND")
-        bg:SetAllPoints()
-        bg:SetColorTexture(0.06, 0.05, 0.04, 0.85)
+        fr.edge = CreateFrame("Frame", nil, fr)
+        fr.bg = fr:CreateTexture(nil, "BACKGROUND")
+        fr.bg:SetAllPoints()
         fr.bar = CreateFrame("StatusBar", nil, fr)
         fr.bar:SetPoint("TOPLEFT", 2, -2); fr.bar:SetPoint("BOTTOMRIGHT", -2, 2)
         fr.bar:SetStatusBarTexture("Interface\\TargetingFrame\\UI-StatusBar")
@@ -11936,21 +11933,102 @@ do (function()
         end)
         fr:EnableMouse(false)
         fr:Hide()
+        ns.ShieldLook()
     end
-    -- paint: the bar for all damage (amount of top), its name(s) and colour, the one-kind ones under it
+    -- its look (the settings page): size, frame (gold / thin / none), background, flat or shiny, what's on it
+    local function FrameStyle()
+        local f = db().shieldFrame
+        return (f == "thin" or f == "none") and f or "gold"
+    end
+    local function OwnColor()
+        local c = db().shieldColor
+        return type(c) == "table" and { c[1] or 1, c[2] or 0.82, c[3] or 0 } or { 1, 0.82, 0 }
+    end
+    function ns.ShieldLook()
+        if not fr then return end
+        local d = db()
+        local w, h = tonumber(d.shieldWidth) or 180, tonumber(d.shieldHeight) or 18
+        local vert = d.shieldVertical == true
+        if vert then fr:SetSize(h, w) else fr:SetSize(w, h) end   -- (upright: the width is its height)
+        fr:SetScale(ClampScale(d.shieldScale))
+        fr:SetAlpha(math.max(0.1, math.min(1, tonumber(d.shieldAlpha) or 1)))
+        if fr.bar.SetOrientation then fr.bar:SetOrientation(vert and "VERTICAL" or "HORIZONTAL") end
+        -- upright: the amount under it, the icon on top, the wards under the amount; lying: as before
+        fr.amount:ClearAllPoints(); fr.icon:ClearAllPoints(); fr.extra:ClearAllPoints()
+        if vert then
+            fr.amount:SetPoint("TOP", fr, "BOTTOM", 0, -6)
+            fr.icon:SetPoint("BOTTOM", fr, "TOP", 0, 7)
+            fr.extra:SetPoint("TOP", fr.amount, "BOTTOM", 0, -3)
+        else
+            fr.amount:SetPoint("RIGHT", fr.bar, "RIGHT", -4, 0)
+            fr.icon:SetPoint("RIGHT", fr, "LEFT", -6, 0)
+            fr.extra:SetPoint("TOP", fr, "BOTTOM", 0, -6)
+        end
+        -- segments: thin gaps across the bar (drawn once – nothing moves them)
+        local n = math.floor(tonumber(d.shieldSegments) or 0)
+        fr.gaps = fr.gaps or {}
+        for i = 1, math.max(#fr.gaps, n - 1) do
+            local g = fr.gaps[i]
+            if i <= n - 1 then
+                if not g then
+                    g = fr.bar:CreateTexture(nil, "OVERLAY", nil, 1)
+                    fr.gaps[i] = g
+                end
+                g:SetColorTexture(0.04, 0.03, 0.02, 1)
+                g:ClearAllPoints()
+                local len = (vert and w or w) - 4
+                if vert then
+                    g:SetHeight(2); g:SetPoint("LEFT", fr.bar, "BOTTOMLEFT", 0, len * i / n); g:SetPoint("RIGHT", fr.bar, "BOTTOMRIGHT", 0, len * i / n)
+                else
+                    g:SetWidth(2); g:SetPoint("TOP", fr.bar, "TOPLEFT", len * i / n, 0); g:SetPoint("BOTTOM", fr.bar, "BOTTOMLEFT", len * i / n, 0)
+                end
+                g:Show()
+            elseif g then
+                g:Hide()
+            end
+        end
+        local style, e = FrameStyle(), fr.edge
+        e:ClearAllPoints()
+        if style == "gold" then
+            e:SetPoint("TOPLEFT", fr, "TOPLEFT", -4, 4); e:SetPoint("BOTTOMRIGHT", fr, "BOTTOMRIGHT", 4, -4)
+        else
+            e:SetAllPoints(fr)
+        end
+        if style == "none" then
+            if e.SetBackdrop then e:SetBackdrop(nil) end
+        elseif Backdrop(e, { edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border", edgeSize = style == "gold" and 12 or 8 }) then
+            e:SetBackdropBorderColor(EDGE[1], EDGE[2], EDGE[3], style == "gold" and 1 or 0.9)
+        end
+        fr.bg:SetColorTexture(0.06, 0.05, 0.04, math.max(0, math.min(1, tonumber(d.shieldBg) or 0.85)))
+        fr.bar:SetStatusBarTexture(d.shieldFlat == true and "Interface\\Buttons\\WHITE8X8" or "Interface\\TargetingFrame\\UI-StatusBar")
+        local font = h >= 20 and "GameFontHighlight" or "GameFontHighlightSmall"
+        fr.name:SetFontObject(font)
+        fr.amount:SetFontObject(h >= 16 and "GameFontHighlight" or "GameFontHighlightSmall")
+        fr.icon:SetSize(h + 4, h + 4)
+        if fr.lastPaint and ns.ShieldRepaint then ns.ShieldRepaint() end
+    end
     local function Paint(names, amount, top, color, icon, extras)
         if not fr then Build() end
+        local d = db()
+        fr.lastPaint = { names, amount, top, color, icon, extras }
         fr.name:SetText(names or "")
+        fr.name:SetShown(d.shieldNames ~= false and d.shieldVertical ~= true)   -- (upright: no room for names)
         pcall(fr.amount.SetText, fr.amount, Short(amount))
+        fr.amount:SetShown(d.shieldAmount ~= false)
         fr.bar:SetMinMaxValues(0, math.max(1, tonumber(top) or 1))
         if not pcall(fr.bar.SetValue, fr.bar, amount or 0) then fr.bar:SetValue(top or 1) end
+        if d.shieldOwnColor == true then color = OwnColor() end
         fr.bar:SetStatusBarColor(color[1], color[2], color[3], 1)
         fr.icon:SetTexture(icon)
-        fr.icon:SetShown(icon ~= nil)
+        fr.icon:SetShown(icon ~= nil and d.shieldIcon ~= false)
+        extras = d.shieldWards ~= false and extras or nil
         fr.extra:SetText(extras or "")
         fr.extra:SetShown(extras ~= nil)
         fr:Show()
     end
+    -- (a change on the settings page: the same again, in the new look)
+    local function Repaint() local l = fr and fr.lastPaint; if l then Paint(l[1], l[2], l[3], l[4], l[5], l[6]) end end
+    ns.ShieldRepaint = Repaint
     local function Icon(name)
         if not name then return nil end
         local f = (C_Spell and C_Spell.GetSpellTexture) or GetSpellTexture
@@ -11966,6 +12044,7 @@ do (function()
         if moving or demo then return end
         if not On() then Stop() return end
         local list, all, allTop = ns.ShieldRead()
+        if preview and not (list and #list > 0) then Example() return end   -- (the settings page is open)
         local total = GameTotal()
         if list and #list > 0 then
             local mains, extras = {}, {}
@@ -12003,12 +12082,178 @@ do (function()
         end
     end
     ns.UpdateShield = Update
+    local preview
+    local function Example()
+        Paint("Power Word: Shield", 620, 942, COLORS["Power Word: Shield"], Icon("Power Word: Shield"),
+            Hex(SCHOOL.Fire) .. "+475 Fire|r")
+    end
+    function ns.ShieldPreview(on)
+        preview = on and true or nil
+        if not fr then Build() end
+        if on then
+            if On() then Example() else fr:Hide() end
+        elseif not moving then
+            fr.lastPaint = nil
+            fr:Hide()
+            Update()
+        end
+    end
+    function ns.OpenShieldSettings() ns.OpenWindow("shield") end
+    function ns.BuildShieldSettings()
+        local page = CreateFrame("Frame", "WatchXShieldOptions", UIParent)
+        page:Hide()
+        local L, CTRL = 20, 220
+        local title = page:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+        title:SetPoint("TOPLEFT", page, "TOPLEFT", 16, -16)
+        title:SetText("Shield")
+        local sub = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+        sub:SetPoint("LEFT", title, "RIGHT", 10, -1)
+        sub:SetText("how much your shields still soak up  ·  the bar shows here while this page is open")
+        local y, refresh = -50, {}
+        local function changed()
+            ns.ShieldLook()
+            if preview then if On() then Example() elseif fr then fr:Hide() end else Repaint() end
+            for _, fn in ipairs(refresh) do fn() end
+        end
+        local function heading(text)
+            y = y - 8
+            local h = page:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+            h:SetPoint("TOPLEFT", page, "TOPLEFT", L, y)
+            h:SetText(text)
+            h:SetTextColor(EDGE[1], EDGE[2], EDGE[3])
+            y = y - 22
+        end
+        local function check(label, hint, key, default)
+            local cb = ns.CheckBox(page)
+            cb:SetSize(26, 26)
+            cb:SetPoint("TOPLEFT", page, "TOPLEFT", L - 4, y + 2)
+            local name = page:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+            name:SetPoint("LEFT", cb, "RIGHT", 2, 1)
+            name:SetText(label .. (hint and ("  |cff808080" .. hint .. "|r") or ""))
+            local function get() if default then return db()[key] ~= false end return db()[key] == true end
+            cb:SetScript("OnClick", function(self) db()[key] = self:GetChecked() and true or false; changed() end)
+            refresh[#refresh + 1] = function() cb:SetChecked(get()) end
+            y = y - 28
+        end
+        local function stepper(label, hint, key, default, step, lo, hi, fmt)
+            local lab = page:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+            lab:SetPoint("TOPLEFT", page, "TOPLEFT", L + 4, y - 4)
+            lab:SetText(label)
+            local val = page:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+            local function get() return tonumber(db()[key]) or default end
+            local function go(dv)
+                db()[key] = math.floor(math.max(lo, math.min(hi, get() + dv)) * 100 + 0.5) / 100
+                changed()
+            end
+            local minus = FlatButton(page, "-", 24, 20, function() go(-step) end)
+            minus:SetPoint("TOPLEFT", page, "TOPLEFT", CTRL, y - 1)
+            val:SetPoint("LEFT", minus, "RIGHT", 2, 0)
+            val:SetWidth(48)
+            local plus = FlatButton(page, "+", 24, 20, function() go(step) end)
+            plus:SetPoint("LEFT", val, "RIGHT", 2, 0)
+            if hint then
+                local h = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+                h:SetPoint("LEFT", plus, "RIGHT", 10, 0)
+                h:SetText(hint)
+            end
+            refresh[#refresh + 1] = function() val:SetText(fmt(get())) end
+            y = y - 27
+        end
+        local function int(v) return tostring(math.floor(v)) end
+
+        heading("SHOW")
+        check("Shield bar", "how much your shields still soak up", "shieldBar", true)
+        check("Names on the bar", "Power Word: Shield + Ice Barrier", "shieldNames", true)
+        check("The amount", "how much is left", "shieldAmount", true)
+        check("Icon", "the shield's icon beside the bar", "shieldIcon", true)
+        check("Wards under it", "the ones for one kind of damage only: \"+523 Fire\"", "shieldWards", true)
+        heading("LOOK")
+        do
+            local NAMES = { gold = "Gold", thin = "Thin", none = "None" }
+            local NEXT = { gold = "thin", thin = "none", none = "gold" }
+            local lab = page:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+            lab:SetPoint("TOPLEFT", page, "TOPLEFT", L + 4, y - 4)
+            lab:SetText("Frame")
+            local b = FlatButton(page, "", 98, 20)
+            b:SetPoint("TOPLEFT", page, "TOPLEFT", CTRL, y - 1)
+            b:SetScript("OnClick", function() db().shieldFrame = NEXT[FrameStyle()]; changed() end)
+            local h = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+            h:SetPoint("LEFT", b, "RIGHT", 10, 0)
+            h:SetText("click: gold (like WatchX's others) · thin · none")
+            refresh[#refresh + 1] = function() SetButtonText(b, NAMES[FrameStyle()] .. "  |cff999999»|r") end
+            y = y - 27
+        end
+        stepper("Background", "0%: just the bar", "shieldBg", 0.85, 0.1, 0, 1, function(v) return Pct(v) end)
+        stepper("Width", "normal 180", "shieldWidth", 180, 20, 80, 400, int)
+        stepper("Height", "normal 18", "shieldHeight", 18, 2, 8, 40, int)
+        stepper("Size", "or the wheel over it, unlocked", "shieldScale", 1, 0.1, 0.6, 3, function(v) return Pct(v) end)
+        check("Upright", "a standing bar (the width is its height), the amount under it", "shieldVertical", false)
+        stepper("Segments", "0: one smooth bar", "shieldSegments", 0, 5, 0, 40, int)
+        stepper("Opacity", "how see-through the whole thing is", "shieldAlpha", 1, 0.1, 0.1, 1, function(v) return Pct(v) end)
+        check("Flat colour", "off: the game's shiny bar", "shieldFlat", false)
+        check("One colour", "off: each shield its own (Power Word: Shield white-gold, Ice Barrier blue, Mana Shield purple)",
+            "shieldOwnColor", false)
+        do
+            local lab = page:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+            lab:SetPoint("TOPLEFT", page, "TOPLEFT", L + 4, y - 4)
+            lab:SetText("Its colour")
+            local b = CreateFrame("Button", nil, page)
+            b:SetSize(44, 18)
+            b:SetPoint("TOPLEFT", page, "TOPLEFT", CTRL, y - 1)
+            local edge = b:CreateTexture(nil, "BACKGROUND")
+            edge:SetAllPoints()
+            edge:SetColorTexture(EDGE[1], EDGE[2], EDGE[3], 0.9)
+            local fill = b:CreateTexture(nil, "ARTWORK")
+            fill:SetPoint("TOPLEFT", 2, -2); fill:SetPoint("BOTTOMRIGHT", -2, 2)
+            local hl = b:CreateTexture(nil, "HIGHLIGHT")
+            hl:SetAllPoints()
+            hl:SetColorTexture(1, 1, 1, 0.2)
+            b:SetScript("OnClick", function()
+                ns.PickColor(OwnColor(), function(r, g, bl)
+                    db().shieldColor = { r, g, bl }
+                    db().shieldOwnColor = true
+                    changed()
+                end)
+            end)
+            b:SetScript("OnEnter", function(self) Tip(self, "Its colour", "Click: pick it (with One colour on)") end)
+            b:SetScript("OnLeave", GameTooltip_Hide)
+            refresh[#refresh + 1] = function() local c = OwnColor(); fill:SetColorTexture(c[1], c[2], c[3], 1) end
+            y = y - 30
+        end
+        y = y - 6
+        local test = Button(page, "Test", 80, 22, function() ns.ShieldDemo() end)
+        test:SetPoint("TOPLEFT", page, "TOPLEFT", L, y)
+        local why = Button(page, "What the game says", 150, 22, function() ns.ShieldWhy() end)
+        why:SetPoint("LEFT", test, "RIGHT", 8, 0)
+        local back = Button(page, "Put it back", 100, 22, function()
+            db().shieldPoint = nil
+            if fr then LoadPoint(fr, "shieldPoint", { "CENTER", "CENTER", 0, -170 }) end
+        end)
+        back:SetPoint("LEFT", why, "RIGHT", 8, 0)
+        y = y - 40
+        local help = page:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+        help:SetPoint("TOPLEFT", page, "TOPLEFT", L, y)
+        help:SetWidth(600)
+        help:SetJustifyH("LEFT")
+        help:SetSpacing(4)
+        help:SetText(table.concat({
+            "|cffffd100HOW IT KNOWS|r",
+            "Any buff of yours whose text says \"Absorbs 1200 damage\" is a shield: Power Word: Shield, Ice Barrier, "
+                .. "Mana Shield, a voidwalker's Sacrifice, Fire / Frost / Shadow Ward, protection potions. The amount "
+                .. "counts down on the buff as you're hit. In a fight Forever hides your buffs: then the game's own total "
+                .. "is shown, with the last names.",
+            "|cff808080/wx shield – a test  ·  /wx shield why – what the game says  ·  Unlock bars (top) to move it|r",
+        }, "\n"))
+        page:SetScript("OnShow", function() for _, fn in ipairs(refresh) do fn() end; ns.ShieldPreview(true) end)
+        page:SetScript("OnHide", function() ns.ShieldPreview(false) end)
+        page.contentH = -y + (help:GetStringHeight() or 100) + 40
+        ns.AddTab("shield", page, true)
+    end
     function ns.ShieldMove(on)
         if on then
             if not On() then return end
             if not fr then Build() end
-            Paint("Power Word: Shield", 620, 942, COLORS["Power Word: Shield"], Icon("Power Word: Shield"),
-                Hex(SCHOOL.Fire) .. "+475 Fire|r")
+            Example()
             fr:EnableMouse(true)
             fr:EnableMouseWheel(true)
             label = label or MakeLabel("WatchXShieldLabel")
