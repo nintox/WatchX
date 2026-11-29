@@ -12959,6 +12959,7 @@ end)() end
 -- Unlock bars.
 do (function()
     local btn, menu, esc, label, pending, Dropped
+    local closedAt = 0   -- (closed by a click outside it: that same click on a macro mustn't open it again)
     local CELL, ICON_SZ = 70, 34
     local FALLBACK = "Interface\\Icons\\Spell_Arcane_PortalStormWind"
     local RUNES = { tele = 17031, portal = 17032 }   -- Rune of Teleportation, Rune of Portals
@@ -13126,7 +13127,18 @@ do (function()
         esc = CreateFrame("Frame", "WatchXPortsEsc", UIParent)
         esc:Hide()
         tinsert(UISpecialFrames, "WatchXPortsEsc")
-        esc:SetScript("OnHide", function() if menu:IsShown() and not InCombatLockdown() then menu:Hide() end end)
+        esc:SetScript("OnHide", function(self)
+            pcall(self.UnregisterEvent, self, "GLOBAL_MOUSE_DOWN")
+            if menu:IsShown() and not InCombatLockdown() then menu:Hide() end
+        end)
+        -- a click anywhere else (the world too) closes it – the game tells of every click only while it's open
+        esc:SetScript("OnShow", function(self) pcall(self.RegisterEvent, self, "GLOBAL_MOUSE_DOWN") end)
+        esc:SetScript("OnEvent", function()
+            if not menu:IsShown() or InCombatLockdown() or menu:IsMouseOver() then return end
+            if btn and btn:IsShown() and btn:IsMouseOver() then return end   -- (the button: its own click closes it)
+            closedAt = GetTime()
+            menu:Hide()
+        end)
         menu:SetScript("OnShow", function() esc:Show() end)
         menu:SetScript("OnHide", function(self)
             esc:Hide()
@@ -13182,6 +13194,7 @@ do (function()
             return
         end
         if InCombatLockdown() then ns.Print("Teleports & portals: after the fight.") return end
+        if GetTime() - closedAt < 0.4 then return end   -- (a macro's click just closed it)
         if not menu then BuildMenu() end
         local s = Spells()
         local rows = {}

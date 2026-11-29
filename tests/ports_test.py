@@ -57,6 +57,18 @@ ex('COMBAT = false')
 ex('KNOWN[11416] = true; click(WatchXPorts)')
 check(ev('cells()').endswith("Portal: Stormwind=Stormwind, Portal: Ironforge=Ironforge"), "one learnt since: there next time: " + str(ev('cells()')))
 ex('click(WatchXPorts)')
+# a click outside it (the world, another frame) closes it; inside it, or on its button, doesn't
+ex('click(WatchXPorts); WatchXPortsMenu.IsMouseOver = function() return true end; fire("GLOBAL_MOUSE_DOWN", "LeftButton")')
+check(ev('menuShown()'), "a click inside it: stays")
+ex('WatchXPortsMenu.IsMouseOver = function() return false end; WatchXPorts.IsMouseOver = function() return true end; fire("GLOBAL_MOUSE_DOWN", "LeftButton")')
+check(ev('menuShown()'), "a click on its button: left to the button (it closes it itself)")
+ex('WatchXPorts.IsMouseOver = function() return false end; fire("GLOBAL_MOUSE_DOWN", "LeftButton")')
+check(not ev('menuShown()'), "a click anywhere else: closes")
+ex('click(WatchXPorts)')
+check(not ev('menuShown()'), "the same click on a macro (/click WatchXPorts) right after: doesn't open it again")
+ex('tick(0.5, 0.25); click(WatchXPorts)')
+check(ev('menuShown()'), "a moment later: opens")
+ex('WatchXPortsMenu:Hide(); fire("GLOBAL_MOUSE_DOWN", "LeftButton"); tick(0.5, 0.25)')
 # which side it opens on: at first above the button (it's in the bottom half); Shift-drag the list – it sits on the
 # side nearest where you let go, and opens there from then on
 ex('click(WatchXPorts)')
