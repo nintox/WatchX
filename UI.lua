@@ -13949,6 +13949,22 @@ do (function()
         end
         P("watched: " .. (#said > 0 and table.concat(said, ", ") or "nothing for your class"))
         P("the game lit up: " .. (#glows > 0 and table.concat(glows, ", ") or "nothing yet"))
+        -- how secret the game keeps each one (Forever: some buffs can't be read by addons in a fight at all)
+        local G = C_Secrets and C_Secrets.GetSpellAuraSecrecy
+        if G then
+            local names = {}
+            for k, v in pairs(Enum and Enum.SecrecyLevel or {}) do names[v] = k end
+            local sec = {}
+            for _, w in ipairs(Watch()) do
+                if w.ids and w.ids[1] then
+                    local ok, lv = pcall(G, w.ids[1])
+                    sec[#sec + 1] = w.name .. "=" .. (ok and tostring(names[lv] or lv) or "?")
+                end
+            end
+            local ok, ib = pcall(G, 11426)
+            sec[#sec + 1] = "(Ice Barrier=" .. (ok and tostring(names[ib] or ib) or "?") .. ")"
+            P("secret in a fight: " .. table.concat(sec, ", "))
+        end
         local ready, works, list, why = ns.ProcBoxInfo()
         P("the game's aura slots: " .. (ready and ("on" .. (works and ", seen working" or ", not seen showing one yet")) or "off")
             .. (#list > 0 and (" – " .. table.concat(list, ", ")) or " – none made")
