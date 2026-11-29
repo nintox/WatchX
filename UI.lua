@@ -13005,7 +13005,6 @@ do (function()
         fr.icon = fr:CreateTexture(nil, "ARTWORK")
         fr.icon:SetSize(40, 40)
         fr.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-        fr.icon:SetPoint("RIGHT", fr.text, "LEFT", -10, 0)
         -- like a lit action button: a crisp gold frame round the icon and a gold glow that pulses
         fr.glow = fr:CreateTexture(nil, "BACKGROUND", nil, 1)
         fr.glow:SetTexture("Interface\\Buttons\\UI-ActionButton-Border")
@@ -13080,12 +13079,31 @@ do (function()
         fr:EnableMouse(false)
         fr:Hide()
     end
+    -- just the glowing icon (the default), or the icon with the name and what to press beside it
+    local function Layout()
+        local text = db().procText == true
+        fr.text:SetShown(text); fr.press:SetShown(text)
+        fr.icon:ClearAllPoints()
+        if text then
+            fr:SetSize(300, 50)
+            fr.icon:SetSize(40, 40)
+            fr.icon:SetPoint("RIGHT", fr.text, "LEFT", -10, 0)
+            fr.glow:SetSize(92, 92); fr.glow2:SetSize(76, 76)
+        else
+            fr:SetSize(64, 64)
+            fr.icon:SetSize(52, 52)
+            fr.icon:SetPoint("CENTER", fr, "CENTER", 0, 0)
+            fr.glow:SetSize(120, 120); fr.glow2:SetSize(99, 99)
+        end
+    end
+    ns.ProcLayout = function() if fr then Layout() end end
     local lastAt = {}
     local function Alert(name, icon, quiet, press)
         if not fr then Build() end
         local now = GetTime()
         if not quiet and lastAt[name] and now - lastAt[name] < 2 then return end   -- (not twice in a row)
         lastAt[name] = now
+        Layout()
         fr.text:SetText(name:upper() .. "!")
         fr.press:SetText(press and ("|cffffffff→|r " .. press) or "")
         fr.icon:SetTexture(icon or Icon(name) or "Interface\\Icons\\INV_Misc_QuestionMark")
@@ -13199,6 +13217,7 @@ do (function()
             if not fr then Build() end
             fr.fade:Stop()
             local w = Watch()[1]
+            Layout()
             fr.text:SetText(((w and w.name) or "Clearcasting"):upper() .. "!")
             fr.press:SetText(w and w.press and ("|cffffffff→|r " .. w.press) or "")
             fr.icon:SetTexture((w and Icon(w.icon or w.name)) or "Interface\\Icons\\Spell_Shadow_ManaBurn")
@@ -13276,6 +13295,8 @@ do (function()
         heading("SHOW")
         check("Class procs", "big text and the icon mid-screen", key("procs"))
         check("Glow round the icon", "a gold frame and a pulsing glow, like a lit button", key("procGlow"))
+        check("Its name beside it", "\"FINGERS OF FROST!\" and what to press (→ Ice Lance) – off: just the icon",
+            function() return db().procText == true end, function(v) db().procText = v or nil; ns.ProcLayout() end)
         check("What the game lights up itself", "any proc glow the game shows, whatever your class", key("procGame"))
         local _, cls = UnitClass("player")
         heading("YOUR " .. tostring(cls or ""):upper() .. " PROCS")

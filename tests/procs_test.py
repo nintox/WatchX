@@ -24,6 +24,7 @@ UnitCanAttack = function(a, b) return b == "target" and FOE end
 UnitIsDead = function() return false end
 UnitIsDeadOrGhost = function() return false end
 function shown() return WatchXProc and WatchXProc:IsShown() and WatchXProc.text:GetText() or "" end
+NS.db.procText = true   -- (the name on: what these checks read; the default is just the icon – tested at the end)
 ''')
 ex('USABLE.Execute = true; fire("PLAYER_ENTERING_WORLD"); tick(0.2, 0.1)')
 check(ev('shown()') == "", "at login: what's already usable isn't shouted")
@@ -79,6 +80,9 @@ ex('tick(3, 0.25); NS.StartMove(true)')
 check(ev('WatchXProc:IsShown()'), "unlocked: an example to place")
 ex('NS.StopMove()')
 check(ev('not WatchXProc:IsShown()'), "locked: gone")
+# the default: just the glowing icon, no text
+ex('NS.db.procText = nil; WatchXProc:Hide(); BUFF[400670] = nil; fire("UNIT_AURA", "player"); tick(2.5, 0.1); BUFF[400670] = true; fire("UNIT_AURA", "player"); tick(0.2, 0.1)')
+check(ev('WatchXProc:IsShown()') and not ev('WatchXProc.text:IsShown()') and not ev('WatchXProc.press:IsShown()'), "default: just the icon (no name, no 'Ice Lance')")
 serrs = list(ev('SAFEERRS').values())
 check(len(serrs) == 0, "no errors caught by WatchX either " + (str(serrs[0])[:300] if serrs else ""))
 errs = errors(ev)
