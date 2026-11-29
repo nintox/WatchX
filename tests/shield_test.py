@@ -40,6 +40,16 @@ ex('AURAS = { S("Shadow Protection", 976, 5) }; TIPS[5] = "Increases Shadow resi
 check(ev('not WatchXShield:IsShown()'), "the priest's Shadow Protection (resistance) isn't a shield")
 ex('AURAS = { S("Shadow Protection", 17548, 6) }; TIPS[6] = "Absorbs 2,343 shadow damage."; fire("UNIT_AURA", "player"); tick(0.3, 0.1)')
 check(ev('bar()') == "Shadow Protection (Shadow) | 2343", "the potion's (absorbs, lower case, a comma): " + str(ev('bar()')))
+# the game's total hidden even out of a fight (seen in game): your buffs say there's none – gone
+ex('AURAS = { S("Ice Barrier", 13033, 9) }; TIPS[9] = "Absorbs 818 damage."; fire("UNIT_AURA", "player"); tick(0.3, 0.1)')
+ex('issecretvalue = function(v) return v == "SECT" end; UnitGetTotalAbsorbs = function() return "SECT" end; AURAS = { S("Arcane Intellect", 1459, 1) }; tick(0.3, 0.1)')
+check(ev('not WatchXShield:IsShown()'), "Ice Barrier gone, the game's total hidden: no 'Ice Barrier 0' left behind")
+ex('issecretvalue = nil; UnitGetTotalAbsorbs = nil')
+# Mana Shield, other wordings
+ex('AURAS = { S("Mana Shield", 10193, 10) }; TIPS[10] = "Absorbs up to 570 damage, draining 2 mana per damage absorbed."; fire("UNIT_AURA", "player"); tick(0.3, 0.1)')
+check(ev('bar()') == "Mana Shield | 570", "Mana Shield ('Absorbs up to 570 damage'): " + str(ev('bar()')))
+ex('AURAS = { S("Frost Protection", 17544, 11) }; TIPS[11] = "Absorbs 1950 to 3250 frost damage."; fire("UNIT_AURA", "player"); tick(0.3, 0.1)')
+check(ev('bar()') == "Frost Protection (Frost) | 1950", "a potion's range: its first number, frost: " + str(ev('bar()')))
 # a fight: the buffs can't be read – the game's total (hidden too: still drawn)
 ex('AURAS = { S("Power Word: Shield", 10901, 7) }; TIPS[7] = "Absorbs 942 damage."; fire("UNIT_AURA", "player"); tick(0.3, 0.1)')
 ex('issecretvalue = function(v) return v == "SEC" end; UnitGetTotalAbsorbs = function() return 640 end; AURAS = { { name = "SEC", spellId = "SEC", auraInstanceID = "SEC" } }; tick(0.3, 0.1)')

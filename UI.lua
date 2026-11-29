@@ -11806,13 +11806,26 @@ do (function()
         Arcane = { 0.9, 0.6, 1 }, Holy = { 1, 0.9, 0.5 }, Physical = { 0.85, 0.85, 0.85 } }
     local function Hex(c) return ("|cff%02x%02x%02x"):format(c[1] * 255, c[2] * 255, c[3] * 255) end
     -- "Absorbs 1050 damage." / "Absorbs 975 Fire damage": the amount and the kind (nil: all)
+    -- (any wording: "Absorbs up to 120 damage", "absorbing 438 damage", "Absorbs 1950 to 3250 fire damage" – the
+    -- first number after "absorb" in a line that also says "damage")
     local function FromText(text)
         if type(text) ~= "string" then return nil end
-        local n, rest = text:match("[Aa]bsorb%a*%s+([%d,]+)%s+(%a*)%s*damage")
-        if not n then return nil end
-        n = tonumber((n:gsub(",", "")))
-        rest = rest ~= "" and (rest:sub(1, 1):upper() .. rest:sub(2):lower()) or nil
-        return n, (rest and SCHOOL[rest]) and rest or nil
+        for line in text:gmatch("[^\n]+") do
+            local l = line:lower()
+            local at = l:find("absorb", 1, true)
+            if at and l:find("damage", at, true) then
+                local part = l:sub(at)
+                local n = part:match("(%d[%d,]*)")
+                if n then
+                    local school
+                    for k in pairs(SCHOOL) do
+                        if part:find(k:lower() .. " damage", 1, true) then school = k end
+                    end
+                    return tonumber((n:gsub(",", ""))), school
+                end
+            end
+        end
+        return nil
     end
     local function TipText(a)
         local T = C_TooltipInfo
@@ -11837,9 +11850,12 @@ do (function()
         local A = C_UnitAuras
         if not (A and A.GetAuraDataByIndex) then return nil end
         local list, all, allTop, seen = {}, 0, 0, {}
+        local readable = true   -- false: the game hides your buffs (a fight) – then only its total tells
         for i = 1, 40 do
             local ok, a = pcall(A.GetAuraDataByIndex, "player", i, "HELPFUL")
-            if not ok or type(a) ~= "table" then break end
+            if not ok then readable = false break end
+            if type(a) ~= "table" then break end
+            if Secret(a.spellId) or Secret(a.name) then readable = false end
             local id, name = Plain(a.spellId), Plain(a.name)
             if type(id) == "number" and known[id] ~= false then
                 local amount, school
@@ -11871,7 +11887,7 @@ do (function()
         end
         for inst in pairs(tops) do if not seen[inst] then tops[inst] = nil end end
         table.sort(list, function(a, b) return a.amount > b.amount end)
-        return list, all, allTop
+        return list, all, allTop, readable
     end
     -- the game's own total (may be hidden in a fight: then it's only drawn, not read)
     local function GameTotal()
@@ -12043,7 +12059,7 @@ do (function()
     local function Update()
         if moving or demo then return end
         if not On() then Stop() return end
-        local list, all, allTop = ns.ShieldRead()
+        local list, all, allTop, readable = ns.ShieldRead()
         if preview and not (list and #list > 0) then Example() return end   -- (the settings page is open)
         local total = GameTotal()
         if list and #list > 0 then
@@ -12067,7 +12083,7 @@ do (function()
                 Paint(s.name .. " (" .. s.school .. ")", s.amount, s.top, s.color, Icon(s.name),
                     #extras > 1 and table.concat(extras, "  ", 2) or nil)
             end
-        elseif total ~= nil and (Secret(total) or (tonumber(total) or 0) > 0) then
+        elseif not readable and total ~= nil and (Secret(total) or (tonumber(total) or 0) > 0) then
             -- the buffs can't be read (a fight): the game's total, the last names
             local l = last or { names = "Shield", top = tonumber(Plain(total)) or 1, color = { 1, 0.82, 0 } }
             if not Secret(total) then l.top = math.max(l.top or 1, total) end
