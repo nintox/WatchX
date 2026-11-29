@@ -13968,12 +13968,11 @@ do (function()
     end
     local function Frame(s) return frames[s] or Build(s) end
     local function Dress(f, passive)   -- (passive: inside the game's own slot – it won't let WatchX hook it)
-        -- WatchX's look: a soft shadow under it, the icon, WoW Forever's gold edge (like the eating and rebuff icons),
-        -- a quiet gold light inside that breathes, and a faint halo round it
+        -- WatchX's look: the icon on a black back (no shade round it – it showed as a dark square), WoW Forever's gold
+        -- edge (like the eating and rebuff icons), a quiet gold light inside that breathes, and a faint halo round it
         f.shadow = f:CreateTexture(nil, "BACKGROUND", nil, -2)
-        f.shadow:SetPoint("TOPLEFT", -7, 7); f.shadow:SetPoint("BOTTOMRIGHT", 7, -9)
-        f.shadow:SetTexture("Interface\\Buttons\\WHITE8X8")
-        f.shadow:SetVertexColor(0, 0, 0, 0.45)
+        f.shadow:SetAllPoints()
+        f.shadow:SetColorTexture(0, 0, 0, 1)
         f.icon = f:CreateTexture(nil, "ARTWORK")
         f.icon:SetAllPoints()
         f.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)

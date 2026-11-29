@@ -43,7 +43,8 @@
   every class (Overpower, Revenge, Riposte, Missile Barrage, Fingers of Frost, Freeze → Ice Lance, Clearcasting, Shadow
   Trance …) plus any buff you add yourself (by name or spell ID, on you or on your target). Tick each on or off, send it
   to spot 1 or spot 2 (two places you put yourself), and pick how they line up: out from the middle, right, left, down
-  or up, in turn or newest first, or one at a time; size and spacing too. General > Class procs. `/wx procs` to test.
+  or up, in turn or newest first, or one at a time; size and spacing too. In a fight too: the game shows them itself in
+  its own slots (as SpellActivationOverlay), stacks and all. General > Class procs. `/wx procs` to test.
 - **History** – everyone you've met: kills, deaths, last seen, notes, guilds.
 - **Avoid list** – friendly players you don't want to play with: right-click them (their frame, the target, a name in
   chat) – Avoid; tooltip, group warning, a mark in chat.
