@@ -13795,8 +13795,8 @@ do (function()
             { "buff", "Clearcasting", { 12536 } },
             { "buff", "Heating Up", { 400625 }, stacks = 3 },
             { "buff", "Fingers of Frost", { 400670 }, press = "Ice Lance" },
-            { "debuff", "Frost Nova", NOVA, press = "Ice Lance", icon = 122 },
-            { "debuff", "Freeze", FREEZE, press = "Ice Lance", icon = 33395 },
+            { "debuff", "Frost Nova", NOVA, press = "Ice Lance", icon = 122, tex = "Interface\\Icons\\Spell_Frost_FrostNova" },
+            { "debuff", "Freeze", FREEZE, press = "Ice Lance", icon = 33395, tex = "Interface\\Icons\\Spell_Frost_FrostNova" },
             { "buff", "Revelation", { 1248808 } },
         },
         PALADIN = {
@@ -13911,6 +13911,13 @@ do (function()
         if not f then return nil end
         local ok, t = pcall(f, what)
         return ok and Plain(t) or nil
+    end
+    -- an entry's icon: by its spell, its name (one you know), any of its IDs, else its own picture (Forever's IDs
+    -- aren't always the classic ones: Frost Nova's 122 gave none, seen in game)
+    local function EntryIcon(w)
+        local t = (w.icon and Icon(w.icon)) or Icon(w.name)
+        if not t then for _, id in ipairs(w.ids or {}) do t = Icon(id); if t then break end end end
+        return t or w.tex
     end
     -- One icon per proc that's up (two at once – Fingers of Frost and Missile Barrage – both show), each staying while
     -- it's up, with its stacks on it. Two spots you place yourself (each proc or buff goes to the one you pick); in
@@ -14039,6 +14046,12 @@ do (function()
     end
     -- how see-through they are (a little, as standard)
     local function Alpha() return math.max(0.2, math.min(1, tonumber(db().procAlpha) or 0.85)) end
+    -- the time left on them: "num" the seconds, "sweep" a dark sweep, "both", "off"
+    local function TimeMode()
+        local v = db().procTime
+        if v == "num" or v == "sweep" or v == "both" or v == "off" then return v end
+        return v == false and "off" or "num"
+    end
     -- lay the icons out: each spot its own way (the spot's box stays where you put it; the icons line up from it)
     local function Paint()
         local d = db()
@@ -14220,6 +14233,21 @@ do (function()
     -- icon, press }
     local watch, watchClass
     local state, primed = {}, false
+    -- its IDs and Forever's own: the ones learnt in the game (seen out of a fight), and for a spell of yours on the
+    -- target (Frost Nova) the one in your spellbook – Forever's aren't always the classic ones
+    local function MoreIds(n, ids, mine)
+        local all, has = {}, {}
+        local function add(x) x = tonumber(x); if x and not has[x] then has[x] = true; all[#all + 1] = x end end
+        for _, x in ipairs(ids) do add(x) end
+        local learnt = type(db().procIds) == "table" and db().procIds[n]
+        if type(learnt) == "table" then for _, x in ipairs(learnt) do add(x) end end
+        if mine and C_Spell and C_Spell.GetSpellInfo then
+            local ok, i = pcall(C_Spell.GetSpellInfo, n)
+            local id = ok and type(i) == "table" and Plain(i.spellID)
+            if type(id) == "number" and Plain(i.name) == n then add(id) end
+        end
+        return all
+    end
     local function Watch()
         local c = Class()
         if watch and watchClass == c then return watch end
@@ -14227,7 +14255,7 @@ do (function()
         state, primed = {}, false   -- (a new list: what's up already isn't shouted)
         for _, p in ipairs(PROCS[c] or {}) do
             local kind, n, ids = p[1], p[2], p[3]
-            local w = { key = kind .. n, name = n, press = p.press }
+            local w = { key = kind .. n, name = n, press = p.press, tex = p.tex }
             if kind == "use" then
                 w.reactive = true
                 w.check = function()
@@ -14240,14 +14268,7 @@ do (function()
                     return u
                 end
             elseif kind == "buff" then
-                -- with the IDs learnt in the game (Forever's own, seen on you out of a fight)
-                local learnt = type(db().procIds) == "table" and db().procIds[n]
-                if type(learnt) == "table" then
-                    local all, has = {}, {}
-                    for _, x in ipairs(ids) do all[#all + 1] = x; has[x] = true end
-                    for _, x in ipairs(learnt) do if not has[x] then all[#all + 1] = x end end
-                    ids = all
-                end
+                ids = MoreIds(n, ids)
                 w.icon = ids[1]
                 w.ids, w.stacks = ids, p.stacks
                 w.check = function()
@@ -14256,6 +14277,7 @@ do (function()
                     return v, cnt
                 end
             else
+                ids = MoreIds(n, ids, true)
                 w.reactive, w.aura, w.icon, w.ids = true, true, p.icon or ids[1], ids
                 w.check = function() return TargetHas(ids) end
             end
@@ -14336,7 +14358,17 @@ do (function()
             r.btn:SetPoint("CENTER", Frame(r.spot), "CENTER", x, y)
             r.btn:SetSize(size, size)
         end)
-        if r.face then r.face.glow:SetSize(size * 1.75, size * 1.75) end
+        if r.face then
+            r.face.glow:SetSize(size * 1.75, size * 1.75)
+            local mode = TimeMode()
+            if r.face.time then
+                local tf = r.face.name:GetFont()
+                if tf then pcall(r.face.time.SetFont, r.face.time, tf, math.max(11, math.floor(size * 0.36 + 0.5)), "OUTLINE") end
+                r.face.time:SetShown(mode == "num" or mode == "both")
+            end
+            local cd = r.bar and r.bar.cooldown   -- (the sweep: the game's own cooldown over the icon)
+            if cd then pcall(cd.SetDrawSwipe, cd, mode == "sweep" or mode == "both") end
+        end
     end
     local function BoxDress(r, b)
         if r.dressed or type(b) ~= "table" then return end
@@ -14348,25 +14380,38 @@ do (function()
         -- the buff is on, the cooldown, the time text
         if b.SetApplicationBar then pcall(b.SetApplicationBar, b, bar, { minApplications = 0, maxApplications = 1 }) end
         if b.SetDurationCooldown and bar.cooldown then pcall(b.SetDurationCooldown, b, bar.cooldown) end
-        if b.SetDurationText and bar.durationText and C_StringUtil and C_StringUtil.CreateNumericRuleFormatter then
-            pcall(function()
-                local fmt = C_StringUtil.CreateNumericRuleFormatter()
-                fmt:AddBreakpoint({ threshold = 0, step = 1, rounding = Enum.NumericRuleFormatRounding.Up, format = "%.0f" })
-                b:SetDurationText(bar.durationText, { textFormatter = fmt })
-            end)
+        if bar.cooldown then   -- (the sweep, when it's wanted: dark, over the icon, under its edge and numbers)
+            pcall(bar.cooldown.SetSwipeColor, bar.cooldown, 0, 0, 0, 0.6)
+            pcall(bar.cooldown.SetHideCountdownNumbers, bar.cooldown, true)
         end
         pcall(function() if b.GetIcon and b:GetIcon() then b:GetIcon():Hide() end end)
         -- WatchX's look inside that bar (seen only while the game shows it): set once, the light breathing already
         local face = CreateFrame("Frame", nil, bar)
         face:SetAllPoints(b)
         Dress(face, true)
-        face.icon:SetTexture(Icon(r.w.icon or r.w.name) or "Interface\\Icons\\INV_Misc_QuestionMark")
+        face.icon:SetTexture(EntryIcon(r.w) or "Interface\\Icons\\INV_Misc_QuestionMark")
         local d = db()
         local text, lit = d.procText == true, d.procGlow ~= false
         face.name:SetText(r.w.name); face.name:SetShown(text)
         face.press:SetText(r.w.press and ("→ " .. r.w.press) or ""); face.press:SetShown(text)
         face.glow:SetShown(lit); face.glow2:SetShown(lit)
         if lit then for _, g in ipairs(face.pulses) do pcall(g.Play, g) end end
+        -- the time left on it: the game counts it down itself in WatchX's own text, in the middle of the icon
+        face.time = face.edge:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+        face.time:SetPoint("CENTER", b, "CENTER", 1, 0)
+        face.time:SetShadowColor(0, 0, 0, 1); face.time:SetShadowOffset(1, -1)
+        face.time:SetText("")
+        b.time = face.time
+        if b.SetDurationText and C_StringUtil and C_StringUtil.CreateNumericRuleFormatter then
+            local ok = pcall(function()
+                local fmt = C_StringUtil.CreateNumericRuleFormatter()
+                fmt:AddBreakpoint({ threshold = 0, step = 1, rounding = Enum.NumericRuleFormatRounding.Up, format = "%.0f" })
+                b:SetDurationText(face.time, { textFormatter = fmt })
+            end)
+            if not ok then pcall(b.SetDurationText, b, face.time) end
+        elseif b.SetDurationText then
+            pcall(b.SetDurationText, b, face.time)
+        end
         -- its stacks (Fingers of Frost: 2): the game writes them itself in WatchX's own number on the icon (as
         -- ForeverAuras binds its stack text)
         if b.SetApplicationCount then
@@ -14375,11 +14420,24 @@ do (function()
         end
         for _, k in ipairs({ "icon", "glow", "glow2", "count", "name", "press", "pulses", "pop", "edge", "shadow" }) do b[k] = face[k] end
         r.face = face
+        if bar.cooldown then pcall(bar.cooldown.SetFrameLevel, bar.cooldown, face:GetFrameLevel() + 1) end
         BoxPlace(r)
     end
     local function BoxSlot(w, s)
         local key = w.key .. "@" .. s
-        if BOX.slots[key] then return BOX.slots[key] end
+        local sorted = {}
+        for _, id in ipairs(w.ids) do sorted[#sorted + 1] = id end
+        table.sort(sorted)
+        local idKey = table.concat(sorted, ",")
+        local old = BOX.slots[key]
+        if old and old.idKey == idKey then return old end
+        if old then   -- (its IDs changed – one learnt: a new slot in its place, the old one off for good)
+            local oc = BOX.boxes[(old.w.aura and "target" or "player") .. old.spot]
+            if oc and oc.SetAuraSlotEnabled then pcall(oc.SetAuraSlotEnabled, oc, old.slotKey, false) end
+            if old.btn then pcall(old.btn.SetAlpha, old.btn, 0) end
+            BOX.slots[key] = nil
+        end
+        BOX.made = (BOX.made or 0) + 1
         local unit, filter = w.aura and "target" or "player", w.aura and "HARMFUL" or "HELPFUL"
         local c = Box(unit, s)
         if not c then return nil end
@@ -14387,8 +14445,9 @@ do (function()
         for _, id in ipairs(w.ids) do set[id] = true end
         local n = 0
         for _, x in pairs(BOX.slots) do if x.spot == s then n = n + 1 end end
-        local r = { w = w, spot = s, key = key, on = true, index = n + 1 }
-        local ok, b = pcall(c.AddAuraSlot, c, key, filter, {
+        local slotKey = old and (key .. "#" .. BOX.made) or key
+        local r = { w = w, spot = s, key = key, slotKey = slotKey, idKey = idKey, on = true, index = old and old.index or n + 1 }
+        local ok, b = pcall(c.AddAuraSlot, c, slotKey, filter, {
             templateNames = { "WatchXAuraSlotTemplate" },
             initializeFrame = function(btn) ns.Safe("procs", BoxDress, r, btn) end,
             sortMethod = AuraContainerSortMethod and AuraContainerSortMethod.ExpirationOnly or nil,
@@ -14398,7 +14457,7 @@ do (function()
         if ok and type(b) == "table" and not r.dressed then ns.Safe("procs", BoxDress, r, b) end
         if ok and type(b) == "table" and not r.dressed then
             BOX.why = "a slot without WatchX's parts – quit the game and start it again (a new file)"
-            pcall(c.SetAuraSlotEnabled, c, key, false)
+            pcall(c.SetAuraSlotEnabled, c, slotKey, false)
             return nil
         end
         if not ok or type(b) ~= "table" then
@@ -14413,7 +14472,7 @@ do (function()
         if r.on == on then return end
         r.on = on
         local c = BOX.boxes[(r.w.aura and "target" or "player") .. r.spot]
-        if c and c.SetAuraSlotEnabled then pcall(c.SetAuraSlotEnabled, c, r.key, on) end
+        if c and c.SetAuraSlotEnabled then pcall(c.SetAuraSlotEnabled, c, r.slotKey or r.key, on) end
         if r.btn then pcall(r.btn.SetAlpha, r.btn, on and Alpha() or 0) end
     end
     -- a change on the page: the slots' size, place, light, name and how see-through, again (out of a fight)
@@ -14488,7 +14547,7 @@ do (function()
                     local new = v and not state[w.key]
                     state[w.key] = v
                     if v and not dead then
-                        Show(w.key, w.name, w.icon and Icon(w.icon), w.press, count, not (new and primed))
+                        Show(w.key, w.name, EntryIcon(w), w.press, count, not (new and primed))
                     else
                         Drop(w.key)
                     end
@@ -14506,21 +14565,24 @@ do (function()
         local byName = {}
         for _, w in ipairs(Watch()) do if w.ids then byName[w.name] = w end end
         if not next(byName) then return end
-        for i = 1, 40 do
-            local ok, a = pcall(A.GetAuraDataByIndex, "player", i, "HELPFUL")
-            if not ok or type(a) ~= "table" then break end
-            local n, id, d = Plain(a.name), tonumber(Plain(a.spellId)), tonumber(Plain(a.duration))
-            local w = type(n) == "string" and byName[n]
-            if w and id and (not d or d <= 60) then
-                local known = false
-                for _, x in ipairs(w.ids) do if x == id then known = true end end
-                if not known then
-                    db().procIds = type(db().procIds) == "table" and db().procIds or {}
-                    db().procIds[n] = type(db().procIds[n]) == "table" and db().procIds[n] or {}
-                    table.insert(db().procIds[n], id)
-                    ns.Log("proc", "learnt", n, id)
-                    watch = nil
-                    return
+        -- (your buffs, then your target's debuffs: Frost Nova …)
+        for _, look in ipairs({ { "player", "HELPFUL", false }, { "target", "HARMFUL", true } }) do
+            for i = 1, 40 do
+                local ok, a = pcall(A.GetAuraDataByIndex, look[1], i, look[2])
+                if not ok or type(a) ~= "table" then break end
+                local n, id, d = Plain(a.name), tonumber(Plain(a.spellId)), tonumber(Plain(a.duration))
+                local w = type(n) == "string" and byName[n]
+                if w and (w.aura == true) == look[3] and id and (not d or d <= 60) then
+                    local known = false
+                    for _, x in ipairs(w.ids) do if x == id then known = true end end
+                    if not known then
+                        db().procIds = type(db().procIds) == "table" and db().procIds or {}
+                        db().procIds[n] = type(db().procIds[n]) == "table" and db().procIds[n] or {}
+                        table.insert(db().procIds[n], id)
+                        ns.Log("proc", "learnt", n, id)
+                        watch = nil
+                        return
+                    end
                 end
             end
         end
@@ -14865,6 +14927,9 @@ do (function()
         choice("Spot 2 grows", "spot 2: for the ones you send there (below)", GROW, val("procGrow2", "center"))
         choice("Order", nil, { { "last", "In turn (newest last)" }, { "first", "Newest first" } }, val("procOrder", "last"))
         choice("Size", nil, { { 52, "Normal" }, { 64, "Big" }, { 80, "Huge" }, { 40, "Small" } }, val("procSize", 52))
+        choice("Time left", "on each icon – the game counts it down, in a fight too",
+            { { "num", "Seconds" }, { "sweep", "A dark sweep" }, { "both", "Both" }, { "off", "Off" } }, TimeMode,
+            function(v) db().procTime = (v ~= "num") and v or nil end)
         choice("Opacity", nil, { { 0.85, "A little faded" }, { 1, "Full" }, { 0.7, "Faded" }, { 0.55, "Very faded" } }, val("procAlpha", 0.85))
         choice("Space between", nil, { { 22, "Normal" }, { 40, "Wide" }, { 6, "Tight" } }, val("procGap", 22))
         check("One at a time", "just the newest in each spot – the next shows when it's gone",
@@ -14929,7 +14994,7 @@ do (function()
                     local ry = top - (n - 1) * 28
                     r.cb:ClearAllPoints(); r.cb:SetPoint("TOPLEFT", page, "TOPLEFT", L - 4, ry + 2)
                     r.spot:ClearAllPoints(); r.spot:SetPoint("TOPLEFT", page, "TOPLEFT", L + 470, ry)
-                    r.icon:SetTexture(Icon(w.icon or nm) or "Interface\\Icons\\INV_Misc_QuestionMark")
+                    r.icon:SetTexture((w.ids and EntryIcon(w)) or Icon(w.icon or nm) or "Interface\\Icons\\INV_Misc_QuestionMark")
                     local hint = w.own and ("your own – " .. (w.own.target and "on your target" or "on you"))
                         or (w.aura and "on your target" or w.reactive and "usable only now" or "a buff")
                     r.name:SetText(nm .. "  |cff808080" .. hint .. (w.press and (" → " .. w.press) or "") .. "|r")

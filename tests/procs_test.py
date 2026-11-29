@@ -218,6 +218,7 @@ CreateFrame = function(kind, name, parent, tmpl)
             b.staticItem = oCF("Frame", nil, b); b.staticItem.applicationCount = b.staticItem:CreateFontString(); b.staticItem.applicationCount:Hide()
             b.SetApplicationBar = function(_, bar, o2) b.gotBar = bar; b.gotRange = o2 end
             b.SetApplicationCount = function(_, fs) b.gotCount = fs end
+            b.SetDurationText = function(_, fs) b.gotTime = fs end
             SLOTS[key] = { b = b, bar = b.pulsableItem.applicationBar, filter = filter, unit = self.unit, ids = o.candidateFilters.includeSpellIDs, tmpl = o.templateNames[1] }
             o.initializeFrame(b)
             return b
@@ -253,6 +254,16 @@ ex('NS.db.procAlpha = 1; NS.db.procSize = 80; NS.db.procGlow = false; NS.ProcLay
 check(ev('SLOTS["buffFingers of Frost@1"].b:GetAlpha()') == 1 and ev('SLOTS["buffFingers of Frost@1"].b:GetWidth()') == 80 and not ev('SLOTS["buffFingers of Frost@1"].b.glow:IsShown()'),
       "changed on the page (full, huge, no glow): the game's slots follow")
 ex('NS.db.procAlpha = nil; NS.db.procSize = nil; NS.db.procGlow = nil; NS.ProcLayout()')
+check(ev('SLOTS["buffFingers of Frost@1"].b.time ~= nil and SLOTS["buffFingers of Frost@1"].b.time:IsShown()'), "the time left: WatchX's own text on the icon, the game counting it down")
+ex('NS.db.procTime = "sweep"; NS.ProcLayout()')
+check(not ev('SLOTS["buffFingers of Frost@1"].b.time:IsShown()'), "Time left: a dark sweep – no seconds")
+ex('NS.db.procTime = nil; NS.ProcLayout()')
+# Forever's own Frost Nova ID (not the classic one): seen on your target out of a fight – learnt, its slot made again
+ex('oIdx3 = C_UnitAuras.GetAuraDataByIndex; C_UnitAuras.GetAuraDataByIndex = function(u, i, f) if u == "target" and i == 1 and f == "HARMFUL" then return { name = "Frost Nova", spellId = 990122, duration = 8 } end return oIdx3(u, i, f) end; fire("UNIT_AURA", "player"); tick(0.5, 0.1); fire("UNIT_AURA", "player"); tick(0.5, 0.1)')
+check(ev('NS.db.procIds and NS.db.procIds["Frost Nova"] and NS.db.procIds["Frost Nova"][1]') == 990122, "Forever's own Frost Nova ID learnt from your target")
+check(ev('(function() for k, v in pairs(SLOTS) do if k:find("^debuffFrost Nova@1#") and v.ids[990122] and v.enabled ~= false then return true end end end)()'),
+      "…and its slot made again with it (the old one off)")
+ex('C_UnitAuras.GetAuraDataByIndex = oIdx3')
 check(p1 != p2, "two slots, two places (a double proc side by side): %s / %s" % (p1, p2))
 ex('C_UnitAuras.GetPlayerAuraBySpellID = oGet2 or C_UnitAuras.GetPlayerAuraBySpellID; BUFF[400670] = 1; fire("UNIT_AURA", "player"); tick(0.3, 0.1)')
 check("Fingers of Frost" not in ev('up()'), "the old way doesn't show it too (the game's slot does): " + str(ev('up()')))
