@@ -1220,6 +1220,8 @@ local function BuildSettings()
         function() return db().enemyPlayers end, function(v) ns.SetEnemyPlayers(v) end, openAlerts)
     module("Attacked while idle or AFK", "phone alert",
         function() return db().attackAlert end, function(v) db().attackAlert = v end)
+    module("Low health", "a quiet pulsing icon: amber under 20%, red under 10%  ·  /wx hp to test",
+        function() return db().lowHp ~= false end, function(v) db().lowHp = v; if ns.UpdateLowHP then ns.UpdateLowHP() end end)
     module("Shield (absorbs)", "how much your shields still soak up – PW: Shield, Ice Barrier, Mana Shield, wards, potions",
         function() return db().shieldBar ~= false end, function(v) db().shieldBar = v; if ns.UpdateShield then ns.UpdateShield() end end,
         function() ns.OpenShieldSettings() end)
@@ -3501,6 +3503,7 @@ function ns.StartMove(keepWindow)
     if ns.SwingMove then ns.SwingMove(true) end
     if ns.RangeMove then ns.RangeMove(true) end
     if ns.ShieldMove then ns.ShieldMove(true) end
+    if ns.LowHPMove then ns.LowHPMove(true) end
 end
 
 function ns.ToggleUnlock()
@@ -3532,6 +3535,7 @@ function ns.StopMove(why)
     if ns.SwingMove then ns.SwingMove(false) end
     if ns.RangeMove then ns.RangeMove(false) end
     if ns.ShieldMove then ns.ShieldMove(false) end
+    if ns.LowHPMove then ns.LowHPMove(false) end
     ns.Print(why or "Locked.")
     ns.RefreshUI()
     ns.UpdateTargetButton()
@@ -12391,6 +12395,205 @@ do (function()
     ev:SetScript("OnEvent", function(_, e, unit)
         if (e == "UNIT_AURA" or e == "UNIT_ABSORB_AMOUNT_CHANGED") and unit ~= "player" then return end
         ns.Safe("shield", Update)
+    end)
+end)() end
+
+-- Low health: a quiet icon that pulses – amber under 20 %, red and quicker under 10 % (both can be set). When the
+-- game hides your health (a fight), it still works: the game runs your % through a curve that sets how visible each
+-- icon is, and draws the % itself. The pulse is the game's own animation – no Lua every frame. Moves with Unlock bars.
+do (function()
+    local fr, label, curves, curveKey
+    local function Plain(v) if issecretvalue and v ~= nil and issecretvalue(v) then return nil end return v end
+    local function On() return db() and db().lowHp ~= false end
+    local function Levels()
+        local d = db()
+        local warn = math.max(5, math.min(60, tonumber(d.lowHpWarn) or 20))
+        local danger = math.max(1, math.min(warn - 1, tonumber(d.lowHpDanger) or 10))
+        return warn / 100, danger / 100
+    end
+    -- the curves: % (0–1) -> how visible – the amber one between the two levels, the red one under the lower
+    local function Curves()
+        local warn, danger = Levels()
+        local key = warn .. ":" .. danger
+        if curveKey == key then return curves end
+        curveKey, curves = key, nil
+        if not (C_CurveUtil and C_CurveUtil.CreateCurve) then return nil end
+        local ok, c1, c2, c3 = pcall(function()
+            local function Make(points)
+                local c = C_CurveUtil.CreateCurve()
+                if c.SetType and Enum and Enum.LuaCurveType and Enum.LuaCurveType.Step then c:SetType(Enum.LuaCurveType.Step) end
+                for _, p in ipairs(points) do c:AddPoint(p[1], p[2]) end
+                return c
+            end
+            return Make({ { 0, 0 }, { 0.0001, 0 }, { danger + 0.0001, 1 }, { warn + 0.0001, 0 }, { 1, 0 } }),
+                Make({ { 0, 0 }, { 0.0001, 1 }, { danger + 0.0001, 0 }, { 1, 0 } }),
+                Make({ { 0, 0 }, { 0.0001, 1 }, { warn + 0.0001, 0 }, { 1, 0 } })   -- (the % under it: either level)
+        end)
+        if ok then curves = { c1, c2, c3 } end
+        return curves
+    end
+    local function Title() return "|cffffd100Low health|r · drag to move · wheel: size (" .. Pct(fr:GetScale()) .. ")" end
+    local function Layer(r, g, b, speed, grow)
+        local f = CreateFrame("Frame", nil, fr)
+        f:SetAllPoints()
+        f.glow = f:CreateTexture(nil, "BACKGROUND")
+        f.glow:SetTexture("Interface\\Buttons\\UI-ActionButton-Border")
+        f.glow:SetBlendMode("ADD")
+        f.glow:SetVertexColor(r, g, b, 0.9)
+        f.glow:SetPoint("CENTER")
+        f.glow:SetSize(78, 78)
+        f.icon = f:CreateTexture(nil, "ARTWORK")
+        f.icon:SetTexture("Interface\\Icons\\Spell_Holy_SealOfSacrifice")
+        f.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+        f.icon:SetAllPoints()
+        f.icon:SetVertexColor(1, 0.55 + g * 0.4, 0.5 + b * 0.3)
+        f.edge = CreateFrame("Frame", nil, f)
+        f.edge:SetPoint("TOPLEFT", -3, 3); f.edge:SetPoint("BOTTOMRIGHT", 3, -3)
+        if Backdrop(f.edge, { edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border", edgeSize = 10 }) then
+            f.edge:SetBackdropBorderColor(r, g, b, 1)
+        end
+        local ag = f:CreateAnimationGroup()
+        ag:SetLooping("BOUNCE")
+        local a = ag:CreateAnimation("Alpha")
+        a:SetFromAlpha(1); a:SetToAlpha(grow and 0.35 or 0.55)
+        a:SetDuration(speed)
+        a:SetSmoothing("IN_OUT")
+        f.pulse = ag
+        return f
+    end
+    local function Build()
+        fr = CreateFrame("Frame", "WatchXLowHP", UIParent)
+        fr:SetSize(36, 36)
+        fr:SetFrameStrata("MEDIUM")
+        fr:SetClampedToScreen(true)
+        fr:SetMovable(true)
+        fr:SetScale(ClampScale(db().lowHpScale))
+        LoadPoint(fr, "lowHpPoint", { "CENTER", "CENTER", -150, -60 })
+        fr.warn = Layer(1, 0.6, 0.1, 1.1)
+        fr.danger = Layer(1, 0.12, 0.1, 0.45, true)
+        fr.pct = fr:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+        fr.pct:SetPoint("TOP", fr, "BOTTOM", 0, -4)
+        fr:RegisterForDrag("LeftButton")
+        ns.MoveHover(fr)
+        fr:SetScript("OnDragStart", function(self) if moving then self.dragging = true; self:StartMoving() end end)
+        fr:SetScript("OnDragStop", function(self)
+            if not self.dragging then return end
+            self.dragging = nil
+            self:StopMovingOrSizing()
+            SavePoint(self, "lowHpPoint")
+        end)
+        fr:SetScript("OnMouseWheel", function(self, delta)
+            if not moving then return end
+            Rescale(self, "lowHpScale", delta)
+            SavePoint(self, "lowHpPoint")
+            if label then label:Set(self, Title()) end
+        end)
+        fr:EnableMouse(false)
+        fr:Hide()
+    end
+    local function Pulse(layer, on)
+        if on and not layer.pulse:IsPlaying() then layer.pulse:Play()
+        elseif not on and layer.pulse:IsPlaying() then layer.pulse:Stop() end
+    end
+    -- show a level: "warn", "danger", or nil (hidden); pct is what to write under it (a number or the game's own)
+    local function Show(level)
+        if not fr then Build() end
+        if not level then
+            Pulse(fr.warn, false); Pulse(fr.danger, false)
+            fr:Hide()
+            return
+        end
+        fr.warn.icon:SetAlpha(level == "warn" and 1 or 0); fr.warn.glow:SetAlpha(level == "warn" and 1 or 0)
+        fr.warn.edge:SetAlpha(level == "warn" and 1 or 0)
+        fr.danger.icon:SetAlpha(level == "danger" and 1 or 0); fr.danger.glow:SetAlpha(level == "danger" and 1 or 0)
+        fr.danger.edge:SetAlpha(level == "danger" and 1 or 0)
+        Pulse(fr.warn, level == "warn"); Pulse(fr.danger, level == "danger")
+        fr:Show()
+    end
+    local demo
+    local function Update()
+        if moving or demo then return end
+        if not On() then if fr then Show(nil) end return end
+        local dead = Plain(UnitIsDeadOrGhost("player"))
+        if dead == true then if fr then Show(nil) end return end
+        local cur, max = Plain(UnitHealth("player")), Plain(UnitHealthMax("player"))
+        local warn, danger = Levels()
+        if type(cur) == "number" and type(max) == "number" and max > 0 then
+            local p = cur / max
+            local level = (p <= danger and "danger") or (p <= warn and "warn") or nil
+            Show(level)
+            if level and fr then
+                fr.pct:SetText(math.floor(p * 100 + 0.5) .. "%")
+                fr.pct:SetAlpha(1)
+                fr.pct:SetTextColor(1, level == "danger" and 0.25 or 0.75, 0.2)
+            end
+            return
+        end
+        -- hidden (a fight): the game sets how visible each icon is from your %, and writes the %
+        local c = UnitHealthPercent and Curves()
+        if not c then if fr then Show(nil) end return end
+        if not fr then Build() end
+        local ok = pcall(function()
+            local a1 = UnitHealthPercent("player", false, c[1])
+            local a2 = UnitHealthPercent("player", false, c[2])
+            fr.warn.icon:SetAlpha(a1); fr.warn.glow:SetAlpha(a1); fr.warn.edge:SetAlpha(a1)
+            fr.danger.icon:SetAlpha(a2); fr.danger.glow:SetAlpha(a2); fr.danger.edge:SetAlpha(a2)
+            fr.pct:SetAlpha(1)
+            local scale = CurveConstants and CurveConstants.ScaleTo100
+            if scale then fr.pct:SetFormattedText("%d%%", UnitHealthPercent("player", false, scale)) else fr.pct:SetText("") end
+            fr.pct:SetTextColor(1, 0.5, 0.2)
+        end)
+        if not ok then Show(nil) return end
+        -- the % under it must only show with an icon: it fades with the stronger of the two
+        pcall(function() fr.pct:SetAlpha(UnitHealthPercent("player", false, c[3])) end)
+        Pulse(fr.warn, true); Pulse(fr.danger, true)
+        fr:Show()
+    end
+    ns.UpdateLowHP = Update
+    function ns.LowHPMove(on)
+        if on then
+            if not On() then return end
+            if not fr then Build() end
+            Show("danger")
+            fr.pct:SetText("9%"); fr.pct:SetAlpha(1); fr.pct:SetTextColor(1, 0.25, 0.2)
+            fr:EnableMouse(true)
+            fr:EnableMouseWheel(true)
+            label = label or MakeLabel("WatchXLowHPLabel")
+            label:Set(fr, Title())
+        elseif fr then
+            if fr.dragging then fr.dragging = nil; fr:StopMovingOrSizing() end
+            fr:EnableMouse(false)
+            fr:EnableMouseWheel(false)
+            if label then label:Hide() end
+            Show(nil)
+            Update()
+        end
+    end
+    -- /wx hp: 4 s amber, then 4 s red
+    function ns.LowHPDemo()
+        if moving then return end
+        if not fr then Build() end
+        demo = true
+        local warn, danger = Levels()
+        Show("warn"); fr.pct:SetText(math.floor(warn * 100 - 2) .. "%"); fr.pct:SetAlpha(1); fr.pct:SetTextColor(1, 0.75, 0.2)
+        C_Timer.After(4, function()
+            if not demo then return end
+            Show("danger"); fr.pct:SetText(math.max(1, math.floor(danger * 100 - 2)) .. "%"); fr.pct:SetTextColor(1, 0.25, 0.2)
+            C_Timer.After(4, function() demo = nil; Show(nil); ns.Safe("low health", Update) end)
+        end)
+    end
+    local ev = CreateFrame("Frame")
+    for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "PLAYER_REGEN_ENABLED", "PLAYER_REGEN_DISABLED", "PLAYER_DEAD", "PLAYER_ALIVE", "PLAYER_UNGHOST" }) do
+        pcall(ev.RegisterEvent, ev, e)
+    end
+    if ev.RegisterUnitEvent then
+        pcall(ev.RegisterUnitEvent, ev, "UNIT_HEALTH", "player"); pcall(ev.RegisterUnitEvent, ev, "UNIT_MAXHEALTH", "player")
+    else
+        pcall(ev.RegisterEvent, ev, "UNIT_HEALTH"); pcall(ev.RegisterEvent, ev, "UNIT_MAXHEALTH")
+    end
+    ev:SetScript("OnEvent", function(_, e, unit)
+        if (e == "UNIT_HEALTH" or e == "UNIT_MAXHEALTH") and unit ~= "player" then return end
+        ns.Safe("low health", Update)
     end)
 end)() end
 
