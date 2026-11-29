@@ -11930,6 +11930,8 @@ do (function()
                     local dn, ds = FromText(desc)
                     if tn or dn then
                         known[id], known[-id] = true, ts or ds or "all"
+                        db().shieldIDs = type(db().shieldIDs) == "table" and db().shieldIDs or {}
+                        db().shieldIDs[id] = true   -- (remembered: in a fight it's asked by its ID)
                     elseif type(text) == "string" and text ~= "" then
                         known[id] = false   -- (read, and no "Absorbs": not a shield; not readable yet: asked again)
                     end
@@ -11955,6 +11957,33 @@ do (function()
         for inst in pairs(tops) do if not seen[inst] then tops[inst] = nil end end
         table.sort(list, function(a, b) return a.amount > b.amount end)
         return list, all, allTop, readable
+    end
+    -- in a fight (your buffs hidden): which shields are up, asked by their spell IDs – the game says whether you have
+    -- an aura even when it hides what's in it. nil: can't ask.
+    local SHIELD_IDS = { 17, 592, 600, 3747, 6065, 6066, 10898, 10899, 10900, 10901,   -- Power Word: Shield
+        11426, 13031, 13032, 13033, 1463, 8494, 8495, 10191, 10192, 10193,             -- Ice Barrier, Mana Shield
+        543, 8457, 8458, 10223, 10225, 6143, 8461, 8462, 10177, 28609,                 -- Fire Ward, Frost Ward
+        7812, 19438, 19440, 19441, 19442, 19443, 6229, 11739, 11740, 28610 }           -- Sacrifice, Shadow Ward
+    local function SpellName(id)
+        local get = C_Spell and C_Spell.GetSpellName
+        local ok, n = pcall(get or GetSpellInfo, id)
+        return ok and Plain(n) or nil
+    end
+    local function ShieldsUp()
+        local f = C_UnitAuras and C_UnitAuras.GetPlayerAuraBySpellID
+        if type(f) ~= "function" then return nil end
+        local ids, names, seen = {}, {}, {}
+        for _, id in ipairs(SHIELD_IDS) do ids[id] = true end
+        for id in pairs(type(db().shieldIDs) == "table" and db().shieldIDs or {}) do ids[id] = true end
+        for id in pairs(ids) do
+            local ok, a = pcall(f, id)
+            if ok and a ~= nil then
+                local n = SpellName(id) or "Shield"
+                if not seen[n] then seen[n] = true; names[#names + 1] = n end
+            end
+        end
+        table.sort(names)
+        return names
     end
     -- the game's own total (may be hidden in a fight: then it's only drawn, not read)
     local function GameTotal()
@@ -12153,10 +12182,18 @@ do (function()
                 Paint(s.name .. " (" .. s.school .. ")", s.amount, s.top, s.color, Icon(s.name),
                     #extras > 1 and table.concat(extras, "  ", 2) or nil, s.guess)
             end
-        elseif not readable and total ~= nil and (Secret(total) or (tonumber(total) or 0) > 0) then
-            -- the buffs can't be read (a fight): the game's total, the last names
+        elseif not readable and (function() local up = ShieldsUp(); return up == nil or #up > 0 end)()
+                and total ~= nil and (Secret(total) or (tonumber(total) or 0) > 0) then
+            -- the buffs can't be read (a fight), but a shield is up: the game's total, its name(s)
+            local up = ShieldsUp()
             local l = last or { names = "Shield", top = tonumber(Plain(total)) or 1, color = { 1, 0.82, 0 } }
+            if up and #up > 0 then
+                l.names = table.concat(up, " + ")
+                l.color = COLORS[up[1]] or l.color
+                l.icon = l.icon or Icon(up[1])
+            end
             if not Secret(total) then l.top = math.max(l.top or 1, total) end
+            last = l
             Paint(l.names, total, l.top, l.color, l.icon, nil)
         else
             last = nil
