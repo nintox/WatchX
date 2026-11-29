@@ -6138,6 +6138,26 @@ end
     -- Two ways, by client: the modern quest log (C_QuestLog: the reward by quest ID) or the classic one (the reward
     -- of the selected quest: each one is selected in turn and your selection put back, skipped while the quest log
     -- is open so nothing jumps under your mouse).
+    -- a quest with nothing to do ("Report to Gryan Stoutmantle", "Take it to …"): the game never calls it complete, but
+    -- it's ready to hand in the moment you have it (as Questie shows: Done). Not a failed one.
+    local function NoGoals(i, id)
+        local Q = C_QuestLog
+        if id and Q and Q.IsFailed then
+            local ok, f = pcall(Q.IsFailed, id)
+            if ok and f == true then return false end
+        end
+        if id and Q and Q.GetNumQuestObjectives then
+            local ok, n = pcall(Q.GetNumQuestObjectives, id)
+            n = ok and N(n)
+            if n then return n == 0 end
+        end
+        if GetNumQuestLeaderBoards then
+            local ok, n = pcall(GetNumQuestLeaderBoards, i)
+            n = ok and N(n)
+            if n then return n == 0 end
+        end
+        return false
+    end
     local function ScanQuests()
         quests.at = GetTime()
         local done, todo = 0, 0
@@ -6151,7 +6171,7 @@ end
                     local okx, v = pcall(GetQuestLogRewardXP, id)
                     local xp = okx and N(v) or 0
                     local okc, c = pcall(Q.IsComplete or function() return info.isComplete end, id)
-                    if okc and (c == true or c == 1) then done = done + xp else todo = todo + xp end
+                    if (okc and (c == true or c == 1)) or NoGoals(i, id) then done = done + xp else todo = todo + xp end
                 end
             end
         elseif GetQuestLogTitle and GetQuestLogRewardXP and SelectQuestLogEntry and GetQuestLogSelection then
@@ -6164,7 +6184,7 @@ end
                     pcall(SelectQuestLogEntry, i)
                     local okx, v = pcall(GetQuestLogRewardXP)
                     local xp = okx and N(v) or 0
-                    if isComplete == 1 or isComplete == true then done = done + xp else todo = todo + xp end
+                    if isComplete == 1 or isComplete == true or (isComplete ~= -1 and NoGoals(i)) then done = done + xp else todo = todo + xp end
                 end
             end
             pcall(SelectQuestLogEntry, sel)

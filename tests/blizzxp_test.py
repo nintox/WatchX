@@ -51,6 +51,11 @@ check("Ready to hand in" in tip and "+25.0k" in tip, "ready to hand in: +25k")
 check("Level 30" not in tip, "not its level / XP lines twice")
 ex('NS.db.blizzXPBar = false; NS.RefreshXPBar()')
 check(seg("done") == "hidden" and seg("todo") == "hidden" and seg("rest") == "hidden", "switched off: gone from the game's bar")
+# a "Report to …" quest (no objectives): the game doesn't call it complete, but it's ready to hand in
+ex('NS.db.blizzXPBar = nil; QUESTS[4] = { id = 4, xp = 5000, done = false }; C_QuestLog.GetNumQuestObjectives = function(id) return id == 4 and 0 or 1 end; fire("QUEST_LOG_UPDATE"); tick(1.5, 0.5); NS.RefreshXPBar()')
+print("    done:", seg("done"))
+check(seg("done") == "200:150.0" or seg("done") == "200:150", "a quest with nothing to do (Report to …): ready to hand in (30k, 150 px)")
+ex('QUESTS[4] = nil; C_QuestLog.GetNumQuestObjectives = nil')
 # finished quests past this level: how far into the next one
 check(ev('NS.XPWithDone({ level = 38, cur = 73800, max = 80800 }, 12700)') == "= level 39 · 6.7%", "past the level: level 39 · 6.7% (5.7k of 85.7k): " + str(ev('NS.XPWithDone({ level = 38, cur = 73800, max = 80800 }, 12700)')))
 check(ev('NS.XPWithDone({ level = 38, cur = 70000, max = 80800 }, 5000)') == "= 92.8%", "not past it: the %")
