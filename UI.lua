@@ -12623,8 +12623,9 @@ do (function()
     end
     -- /wx hp: 4 s amber, then 4 s red
     function ns.LowHPDemo()
-        if moving then return end
+        if moving then ns.Print("Lock the bars first (they're unlocked: the low health icon shows as an example to place).") return end
         if not fr then Build() end
+        ns.Print("Low health test: 4 s amber, then 4 s red" .. (On() and "" or " |cffff6060(it's switched off in Settings > PvP)|r") .. ".")
         demo = true
         local warn, danger = Levels()
         Show("warn"); fr.pct:SetText(math.floor(warn * 100 - 2) .. "%"); fr.pct:SetAlpha(1); fr.pct:SetTextColor(1, 0.75, 0.2)

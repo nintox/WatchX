@@ -4909,8 +4909,8 @@ local function OnSlash(input)
         if ns.ShowExport then ns.ShowExport(cmd == "import") end
     elseif (cmd == "plates" or cmd == "plate" or cmd == "nameplates") and rest == "test" and ns.PlateDemo then
         ns.PlateDemo()
-    elseif (cmd == "hp" or cmd == "health") and ns.LowHPDemo then
-        ns.LowHPDemo()
+    elseif cmd == "hp" or cmd == "health" then
+        if ns.LowHPDemo then ns.Safe("low health", ns.LowHPDemo) else Print("Low health isn't loaded – /reload.") end
     elseif cmd == "shield" and ns.ShieldDemo then
         if rest == "why" then ns.ShieldWhy() else ns.ShieldDemo() end
     elseif cmd == "range" and ns.RangeWhy then
