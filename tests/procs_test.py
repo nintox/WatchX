@@ -193,6 +193,49 @@ check(ev('up()') == "Fingers of Frost", "no end time given: shown")
 ex('tick(61, 1)')
 check(ev('up()') == "", "and dropped after a minute without news")
 ex('C_UnitAuras.GetPlayerAuraBySpellID = oGet2; COMBAT = false; fire("PLAYER_REGEN_ENABLED"); tick(0.3, 0.1)')
+# the game's AuraContainer (Forever hides your buffs in a fight; the game shows them itself, as for
+# SpellActivationOverlay): a slot per proc buff, dressed in WatchX's look; shown by the game → lined up; hidden → gone
+ex(r"""
+SLOTS = {}
+C_Secrets = { GetSpellAuraSecrecy = function() return 0 end }
+AuraContainerSortMethod = { ExpirationOnly = 1 }; AuraContainerSortDirection = { Reverse = 2 }
+local oCF = CreateFrame
+CreateFrame = function(kind, name, parent, tmpl)
+    local f = oCF(kind, name, parent, tmpl)
+    if kind == "AuraContainer" then
+        f.AddAuraSlot = function(self, key, filter, o)
+            local b = oCF("Frame", nil, self); b:Hide()
+            SLOTS[key] = { b = b, filter = filter, ids = o.candidateFilters.includeSpellIDs, tmpl = o.templateNames[1] }
+            o.initializeFrame(b)
+            return b
+        end
+        f.SetAuraSlotEnabled = function(self, key, on) SLOTS[key].enabled = on end
+    end
+    return f
+end
+UnitClass = function() return "Mage", "MAGE" end
+""")
+ex('fire("SPELLS_CHANGED"); fire("UNIT_AURA", "player"); tick(0.3, 0.1)')
+check(ev('SLOTS["buffFingers of Frost@1"] ~= nil and SLOTS["buffFingers of Frost@1"].ids[400670] == true and SLOTS["buffFingers of Frost@1"].tmpl == "WatchXAuraSlotTemplate"'),
+      "a slot in the game's aura container for Fingers of Frost (its IDs, WatchX's template)")
+check(ev('SLOTS["debuffFreeze@1"] ~= nil and SLOTS["debuffFreeze@1"].filter == "HARMFUL"'), "and one for Freeze on the target")
+check(ev('SLOTS["buffHeating Up@1"] == nil'), "not Heating Up (only from 3 stacks: the game can't be told that)")
+check(ev('SLOTS["buffFingers of Frost@1"].b.edge ~= nil'), "dressed in WatchX's look")
+ex('NS.db.sounds = { proc = "raid" }; PLAYED = 0; COMBAT = true; C_UnitAuras.GetPlayerAuraBySpellID = function() return nil end; SLOTS["buffFingers of Frost@1"].b:Show(); tick(0.3, 0.1)')
+check(ev('up()') == "Fingers of Frost" and ev('PLAYED') == 1, "in a fight the game shows it: lined up, with the sound: " + str(ev('up()')))
+ex('SLOTS["buffMissile Barrage@1"].b:Show(); tick(0.3, 0.1)')
+check(ev('up()') == "Fingers of Frost + Missile Barrage", "a double proc: both side by side")
+p1 = ev('({SLOTS["buffFingers of Frost@1"].b:GetPoint()})[4]'); p2 = ev('({SLOTS["buffMissile Barrage@1"].b:GetPoint()})[4]')
+check(p1 < 0 and p2 > 0, "placed out from the middle: %s / %s" % (p1, p2))
+ex('SLOTS["buffFingers of Frost@1"].b:Hide(); tick(0.3, 0.1)')
+check(ev('up()') == "Missile Barrage", "the game hides it: gone")
+ex('NS.db.procOff = { ["Missile Barrage"] = true }; fire("UNIT_AURA", "player"); tick(0.3, 0.1)')
+check(ev('up()') == "" and ev('SLOTS["buffMissile Barrage@1"].enabled') == False, "ticked off: its slot off")
+ex('NS.db.procOff = nil; NS.db.procSpot = { ["Fingers of Frost"] = 2 }; fire("UNIT_AURA", "player"); tick(0.3, 0.1)')
+check(ev('SLOTS["buffFingers of Frost@2"] ~= nil and SLOTS["buffFingers of Frost@1"].enabled == false'), "sent to spot 2: a slot there, the old one off")
+ex('SLOTS["buffMissile Barrage@1"].b:Hide(); NS.db.procSpot = nil; COMBAT = false; C_UnitAuras.GetPlayerAuraBySpellID = oGet2 or C_UnitAuras.GetPlayerAuraBySpellID; tick(0.3, 0.1)')
+ex('CHATLINES = {}; SlashCmdList.WATCHX("procs why")')
+check("aura slots: on, seen working" in " ".join(str(l) for l in ev('CHATLINES').values()), "/wx procs why says the game's slots work")
 serrs = list(ev('SAFEERRS').values())
 check(len(serrs) == 0, "no errors caught by WatchX either " + (str(serrs[0])[:300] if serrs else ""))
 errs = errors(ev)

@@ -115,6 +115,41 @@ ex('NS.db.shieldTimer = false; tick(0.3, 0.25)')
 check(not ev('WatchXShield.time:IsShown()'), "Time left off: no timer")
 ex('NS.db.shieldTimer = nil; C_UnitAuras.GetPlayerAuraBySpellID = function() return nil end; UnitGetTotalAbsorbs = nil; AURAS = {}; issecretvalue = nil; fire("UNIT_AURA", "player"); tick(0.3, 0.1)')
 check(not ev('WatchXShield:IsShown()') and not ev('WatchXShield.pulses[1]:IsPlaying()'), "gone: no bar, no pulse")
+# Ice Barrier cast in a fight: Forever won't answer "do you have it?" then – the game's UNIT_AURA news says it came
+ex('COMBAT = true; C_UnitAuras.GetPlayerAuraBySpellID = function() return nil end; C_Spell.GetSpellName = function(id) if id == 13033 then return "Ice Barrier" end end; issecretvalue = function(v) return v == "SEC" end; UnitGetTotalAbsorbs = function() return "SEC" end; AURAS = { { name = "SEC", spellId = "SEC", auraInstanceID = "SEC", expirationTime = "SEC" } }')
+ex('fire("UNIT_AURA", "player", { addedAuras = { { spellId = 13033, auraInstanceID = 91, expirationTime = GetTime() + 60 } } }); tick(0.3, 0.1)')
+check(ev('WatchXShield:IsShown() and WatchXShield.name:GetText()') == "Ice Barrier" and ev('WatchXShield.time:GetText()') in ("59", "60"),
+      "Ice Barrier cast in a fight: shown from the game's news, 60 s: " + str(ev('WatchXShield.name:GetText()')) + " " + str(ev('WatchXShield.time:GetText()')))
+ex('fire("UNIT_AURA", "player", { removedAuraInstanceIDs = { 91 } }); tick(0.3, 0.1)')
+check(not ev('WatchXShield:IsShown()'), "it breaks (removed): gone")
+ex('COMBAT = false; C_UnitAuras.GetPlayerAuraBySpellID = function() return nil end; UnitGetTotalAbsorbs = nil; AURAS = {}; issecretvalue = nil; fire("UNIT_AURA", "player"); tick(0.3, 0.1)')
+# the game's AuraContainer as a sensor (no news, no answer in a fight): its hidden slot for Ice Barrier shows → the bar
+ex(r"""
+SLOTS = {}
+C_Secrets = { GetSpellAuraSecrecy = function() return 0 end }
+local oCF = CreateFrame
+CreateFrame = function(kind, name, parent, tmpl)
+    local f = oCF(kind, name, parent, tmpl)
+    if kind == "AuraContainer" then
+        f.AddAuraSlot = function(self, key, filter, o)
+            local b = oCF("Frame", nil, self); b:Hide()
+            SLOTS[key] = { b = b, ids = o.candidateFilters.includeSpellIDs }
+            o.initializeFrame(b)
+            return b
+        end
+    end
+    return f
+end
+C_Spell.GetSpellName = function(id) if id == 13033 or id == 11426 then return "Ice Barrier" end if id == 10901 then return "Power Word: Shield" end end
+""")
+ex('COMBAT = true; C_UnitAuras.GetPlayerAuraBySpellID = function() return nil end; issecretvalue = function(v) return v == "SEC" end; UnitGetTotalAbsorbs = function() return "SEC" end; AURAS = { { name = "SEC", spellId = "SEC", auraInstanceID = "SEC", expirationTime = "SEC" } }; tick(0.3, 0.1)')
+check(ev('SLOTS["sensorshield Ice Barrier"] ~= nil and SLOTS["sensorshield Ice Barrier"].ids[13033] == true'), "a hidden slot for Ice Barrier (all its ranks)")
+check(not ev('WatchXShield:IsShown()'), "nothing on you: no bar")
+ex('SLOTS["sensorshield Ice Barrier"].b:Show(); tick(0.3, 0.1)')
+check(ev('WatchXShield:IsShown() and WatchXShield.name:GetText()') == "Ice Barrier", "cast in a fight: the game shows its slot – the bar: " + str(ev('WatchXShield.name:GetText()')))
+ex('SLOTS["sensorshield Ice Barrier"].b:Hide(); tick(0.3, 0.1)')
+check(not ev('WatchXShield:IsShown()'), "broken: gone")
+ex('C_Secrets = nil; COMBAT = false; UnitGetTotalAbsorbs = nil; AURAS = {}; issecretvalue = nil; fire("UNIT_AURA", "player"); tick(0.3, 0.1)')
 ex('CHATLINES = {}; SlashCmdList.WATCHX("shield why")')
 check(not ev('#SAFEERRS > 0'), "no errors caught by WatchX either " + (str(ev('SAFEERRS[1]')) if ev('#SAFEERRS > 0') else ""))
 errs = errors(ev)

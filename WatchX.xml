@@ -1,0 +1,7 @@
+<Ui xmlns="http://www.blizzard.com/wow/ui/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+	<!-- Class procs in a fight: one slot in the game's AuraContainer per proc buff. The game shows it while the buff is
+	     on you (Forever hides your buffs from addons in a fight); WatchX dresses it in its look (UI.lua). -->
+	<Frame name="WatchXAuraSlotTemplate" virtual="true">
+		<Size x="52" y="52"/>
+	</Frame>
+</Ui>

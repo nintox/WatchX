@@ -216,7 +216,7 @@ def load(extra_stubs="", quiet=True):
     if extra_stubs:
         ex(extra_stubs)
     toc = open(ROOT + "WatchX.toc", encoding="utf-8").read().splitlines()
-    files = [l.strip() for l in toc if l.strip() and not l.startswith("#")]
+    files = [l.strip() for l in toc if l.strip() and not l.startswith("#") and not l.strip().endswith(".xml")]
     ex("NS={}")
     run = lua.eval('function(s, n) local f, e = loadstring(s, n) if not f then return e end '
                    'local ok, err = pcall(f, "WatchX", NS) if not ok then return err end return "ok" end')

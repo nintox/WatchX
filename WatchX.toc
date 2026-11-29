@@ -17,6 +17,7 @@ Libs/HereBeDragons/HereBeDragons-2.0.lua
 Libs/HereBeDragons/HereBeDragons-Pins-2.0.lua
 
 Data/Rares.lua
+WatchX.xml
 WatchX.lua
 UI.lua
 Scrolls.lua
