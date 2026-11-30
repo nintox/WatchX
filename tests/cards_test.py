@@ -166,6 +166,7 @@ CheckInteractDistance = function(u, i) return i == 2 and NEAR[u] or false end
 plate("nameplate10", "Close", "Rogue", "ROGUE"); NEAR["nameplate10"] = true
 fire("NAME_PLATE_UNIT_ADDED", "nameplate10"); hide(); tick(0.5, 0.1)
 gone("nameplate10")
+tick(1, 0.1)   -- (close by, no cast heard: the card a little later – 1.2 s – in case they're back at once)
 ''')
 check(ev('card()').startswith("Stealthed player detected!") and "Close Rogue" in ev('card()'), "a rogue close by gone at once (no cast heard): stealthed")
 ex('hide(); tick(10); plate("nameplate11", "Far", "Rogue", "ROGUE"); NEAR["nameplate11"] = false; fire("NAME_PLATE_UNIT_ADDED", "nameplate11"); hide(); tick(0.5, 0.1); gone("nameplate11")')
@@ -174,6 +175,15 @@ ex('hide(); tick(10); plate("nameplate12", "Slow", "Rogue", "ROGUE"); NEAR["name
 check(ev('card()') == "", "close a while ago, gone later (walked off): nothing")
 ex('hide(); tick(10); plate("nameplate13", "Big", "Warrior", "WARRIOR"); NEAR["nameplate13"] = true; fire("NAME_PLATE_UNIT_ADDED", "nameplate13"); hide(); tick(0.5, 0.1); gone("nameplate13")')
 check(ev('card()') == "", "a warrior can't stealth: nothing")
+# in a town or an inn (floors, walls – one floor down in Booty Bay's inn, seen in game): not guessed from the plate
+ex('IsResting = function() return true end; hide(); tick(10); plate("nameplate17", "Inn", "Rogue", "ROGUE"); NEAR["nameplate17"] = true; fire("NAME_PLATE_UNIT_ADDED", "nameplate17"); hide(); tick(0.5, 0.1); gone("nameplate17"); tick(1.5, 0.1); IsResting = function() return false end')
+check(ev('card()') == "", "in a town or inn, a rogue close by gone (no cast heard): no card – floors take plates away there")
+# the card came, and they're back on a plate right after (not stealthed after all): the card goes again
+ex('hide(); tick(10); plate("nameplate18", "Back", "Rogue", "ROGUE"); NEAR["nameplate18"] = true; fire("NAME_PLATE_UNIT_ADDED", "nameplate18"); hide(); tick(0.5, 0.1); gone("nameplate18"); tick(1.5, 0.1)')
+check(ev('card()').startswith("Stealthed"), "a rogue close by gone: the card…")
+ex('plate("nameplate19", "Back", "Rogue", "ROGUE"); fire("NAME_PLATE_UNIT_ADDED", "nameplate19"); tick(0.2, 0.1)')
+check(ev('card()') == "", "…and back on a plate 2 s later: not stealthed after all – the card goes again")
+ex('gone("nameplate19")')
 ex('CheckInteractDistance = nil; hide(); tick(10)')
 
 # 8) /wx cards shows each one

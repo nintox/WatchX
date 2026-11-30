@@ -1447,6 +1447,9 @@ end
 -- (Asked as the nameplates are looked at, once a second.)
 function SF.Near(unit, key)
     if not CheckInteractDistance then return end
+    -- (not in a town or an inn: floors and walls there take a nameplate away from one standing right by you – one
+    -- floor down in Booty Bay's inn, seen in game; a stealth cast still counts there)
+    if IsResting and Plain(IsResting()) == true then return end
     local _, class = UnitClass(unit)
     local _, race = UnitRace(unit)
     class, race = Plain(class), Plain(race)
@@ -1472,7 +1475,8 @@ function SF.InSight(key)
     end
     return false
 end
-SF.CONFIRM = 0.4
+SF.CONFIRM, SF.CONFIRM_NEAR = 0.4, 1.2   -- (close by, no cast heard: the weakest word – longer)
+SF.shown = {}   -- key -> when its card came (not by a cast): back in sight right after, it goes again
 function ns.StealthGone(unit, still)
     local p, n, started = SF.pend[unit], SF.near[unit], SF.start[unit]
     SF.pend[unit], SF.start[unit], SF.near[unit] = nil, nil, nil
@@ -1484,11 +1488,12 @@ function ns.StealthGone(unit, still)
     elseif n and now - n.at <= SF.NEAR and not (started and now - started < SF.LONG) then key, what, how = n.key, n.what, "near" end
     if not key then return end
     -- a moment later: still there (a flicker)? then not
-    C_Timer.After(SF.CONFIRM, function()
+    C_Timer.After(how == "near" and SF.CONFIRM_NEAR or SF.CONFIRM, function()
         ns.Safe("stealth", function()
             if SF.InSight(key) then ns.cardSeen.flicker = (ns.cardSeen.flicker or 0) + 1 return end
             if how == "near" then ns.cardSeen.stealthNear = ns.cardSeen.stealthNear + 1
             else ns.cardSeen.stealthPlate = ns.cardSeen.stealthPlate + 1 end
+            SF.shown[key] = GetTime()
             SF.Stealth(key, what, how)
         end)
     end)
@@ -5214,6 +5219,13 @@ local function CheckUnit(unit, source)
         if key and unit:find("^nameplate") then
             plateKeys[unit] = key
             SF.Near(unit, key)
+            -- (their card just came – not from a cast – and here they are, plain to see: not stealthed after all)
+            local at = SF.shown[key]
+            if at and GetTime() - at < 6 then
+                SF.shown[key] = nil
+                ns.cardSeen.flicker = (ns.cardSeen.flicker or 0) + 1
+                if ns.StealthRetract then ns.Safe("stealth card", ns.StealthRetract, key) end
+            end
         end
     end
     local name = Resolve(raw)

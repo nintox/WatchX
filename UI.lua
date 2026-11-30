@@ -6383,6 +6383,13 @@ function ns.ToastHint(text)
     end
 end
 
+-- the stealth card for one who's back in plain sight right after (a flicker, not a stealth): gone again
+function ns.StealthRetract(key)
+    if not (toast and toast:IsShown() and toast.kind == "stealth" and toast.player and toast.player.key == key) then return end
+    if InCombatLockdown() and toast.armed then return end   -- (its secure click can't go in a fight)
+    toast:Hide()
+end
+
 function ns.ShowStealthToast(e, kind)
     if not toast then
         toast = CreateFrame("Frame", "WatchXStealthToast", UIParent)
@@ -6436,6 +6443,7 @@ function ns.ShowStealthToast(e, kind)
         return false
     end
     local k = TOAST_KINDS[kind or "stealth"] or TOAST_KINDS.stealth
+    toast.kind = TOAST_KINDS[kind or "stealth"] and (kind or "stealth") or "stealth"
     toast.head:SetText(k.head)
     toast.head:SetTextColor(k.r, k.g, k.b)
     toast.edge:SetColorTexture(k.r, k.g, k.b, 1)
