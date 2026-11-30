@@ -42,15 +42,15 @@ ex('SlashCmdList["WATCHX"]("setup")')
 check(ev('WatchXWizard:IsShown()') and ev('WatchXWizard.title:GetText()') == "Welcome to WatchX", "/wx setup: again, from the start")
 ex('WatchXWizard.skip:GetScript("OnClick")(WatchXWizard.skip)')
 check(not ev('WatchXWizard:IsShown()'), "Skip setup: closed")
-# the settings' first page: every part an ON / OFF switch, green or red
+# the settings' first page (the others the same, read as each opens): every part an ON / OFF switch, green or red
 ex('NS.OpenSettings(); tick(0.3, 0.1)')
-ex('function switches() local out = {} for _, c in ipairs(FRAMES) do if c.onToggle and c.text and c.get and c.edges and not (WatchXWizard and c.__parent and c.__parent.__parent == WatchXWizard) then out[#out + 1] = c end end return out end')
+ex('function switches() local out = {} for _, c in ipairs(FRAMES) do if c.get and c.edges and c.label and c.label.GetText and (c.label:GetText() == "ON" or c.label:GetText() == "OFF") then out[#out + 1] = c end end local first, mine = out[1] and out[1].__parent, {} for _, c in ipairs(out) do if c.__parent == first then mine[#mine + 1] = c end end return mine end')
 n = ev('#switches()')
 print("    switches: " + str(n))
 check(n >= 10, "the parts: ON / OFF switches (" + str(n) + ")")
-check(ev('(function() for _, s in ipairs(switches()) do if (s.get() and "ON" or "OFF") ~= s.text:GetText() then return false end end return true end)()'),
+check(ev('(function() for _, s in ipairs(switches()) do if (s.get() and "ON" or "OFF") ~= s.label:GetText() then return false end end return true end)()'),
       "each says what's on: ON when on, OFF when off")
-ex('local s = switches()[1]; NOWAS = s.get() and true or false; s:GetScript("OnClick")(s); NOW = s.get() and true or false; NOWT = s.text:GetText(); s:GetScript("OnClick")(s)')
+ex('local s = switches()[1]; NOWAS = s.get() and true or false; s:SetChecked(not NOWAS); s:GetScript("OnClick")(s); NOW = s.get() and true or false; NOWT = s.label:GetText(); s:SetChecked(NOW and false or true); s:GetScript("OnClick")(s)')
 check(ev('NOW') != ev('NOWAS') and ev('NOWT') == ("ON" if ev('NOW') else "OFF"), "click one: it flips, and its colour with it")
 errs = errors(ev)
 check(len(errs) == 0, "no Lua errors " + (str(errs[0])[:300] if errs else ""))

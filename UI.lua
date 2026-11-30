@@ -302,6 +302,64 @@ function ns.OnOff(parent)
     return b
 end
 
+-- The same switch for a setting: a check box underneath (clicks, SetChecked and GetChecked as one), drawn green ON / red
+-- OFF – so every page's own code works on it unchanged.
+function ns.Switch(parent)
+    local cb = CreateFrame("CheckButton", nil, parent)
+    cb:SetSize(48, 20)
+    cb.bg = cb:CreateTexture(nil, "BACKGROUND")
+    cb.bg:SetAllPoints()
+    cb.edges = {}
+    for i, side in ipairs({ { "TOPLEFT", "TOPRIGHT", true }, { "BOTTOMLEFT", "BOTTOMRIGHT", true },
+                            { "TOPLEFT", "BOTTOMLEFT", false }, { "TOPRIGHT", "BOTTOMRIGHT", false } }) do
+        local line = cb:CreateTexture(nil, "BORDER")
+        line:SetPoint(side[1], cb, side[1], 0, 0)
+        line:SetPoint(side[2], cb, side[2], 0, 0)
+        if side[3] then line:SetHeight(1) else line:SetWidth(1) end
+        cb.edges[i] = line
+    end
+    cb.label = cb:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    cb.label:SetPoint("CENTER", cb, "CENTER", 0, 0)
+    local hl = cb:CreateTexture(nil, "HIGHLIGHT")
+    hl:SetAllPoints()
+    hl:SetColorTexture(1, 1, 1, 0.12)
+    local function Paint(self)
+        local on = self:GetChecked() and true or false
+        local c = on and { 0.10, 0.34, 0.10, 0.35, 0.85, 0.35, 0.55, 1, 0.55 } or { 0.34, 0.08, 0.08, 0.85, 0.3, 0.3, 1, 0.55, 0.55 }
+        if not self:IsEnabled() then c = { 0.12, 0.12, 0.12, 0.35, 0.35, 0.35, 0.5, 0.5, 0.5 } end
+        self.bg:SetColorTexture(c[1], c[2], c[3], 0.95)
+        for _, l in ipairs(self.edges) do l:SetColorTexture(c[4], c[5], c[6], 1) end
+        self.label:SetText(on and "ON" or "OFF")
+        self.label:SetTextColor(c[7], c[8], c[9])
+    end
+    local setChecked, enable, disable = cb.SetChecked, cb.Enable, cb.Disable
+    function cb:SetChecked(v) setChecked(self, v); Paint(self) end
+    function cb:Enable() enable(self); Paint(self) end
+    function cb:Disable() disable(self); Paint(self) end
+    cb:SetScript("PostClick", Paint)   -- (a click: after the page's own OnClick)
+    Paint(cb)
+    return cb
+end
+-- A setting's row: the switch, its name beside it, what it does under it. Returns the switch, the name and how tall
+-- the row is.
+function ns.SwitchRow(parent, x, y, label, hint, width)
+    local cb = ns.Switch(parent)
+    cb:SetPoint("TOPLEFT", parent, "TOPLEFT", x + 4, y - 3)
+    local name = parent:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    name:SetPoint("TOPLEFT", cb, "TOPRIGHT", 8, -1)
+    if width then name:SetWidth(width); name:SetJustifyH("LEFT"); name:SetWordWrap(false) end
+    name:SetText(label)
+    if hint and hint ~= "" then
+        local h = parent:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+        h:SetPoint("TOPLEFT", name, "BOTTOMLEFT", 0, -2)
+        if width then h:SetWidth(width); h:SetJustifyH("LEFT"); h:SetWordWrap(false) end
+        h:SetText(hint)
+        name.hint = h
+        return cb, name, 38
+    end
+    return cb, name, 30
+end
+
 -- A box around a group of settings on a page: a slightly lighter field with a faint gold edge and its heading at
 -- the top. Drawn on the page itself (textures only, under everything). card:Close(y) sets where it ends.
 function ns.Card(o, x, y, w, title)
@@ -1305,17 +1363,11 @@ local function BuildSettings()
     end
 
     -- A check box: label with a grey hint on the same line. col2 puts it in the second column.
+    local lastRowH = 26
     local function check(label, hint, get, set, col2, width)
-        if col2 then y = y + 26 end
-        local cb = ns.CheckBox(o)
-        cb:SetSize(26, 26)
-        cb:SetPoint("TOPLEFT", o, "TOPLEFT", col2 and COL2 or (L - 4), y + 2)
-        local name = o:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-        name:SetPoint("LEFT", cb, "RIGHT", 2, 1)
-        name:SetWidth(width or (COL2 - L - 40))
-        name:SetJustifyH("LEFT")
-        name:SetWordWrap(false)
-        name:SetText(label .. (hint and ("  |cff808080" .. hint .. "|r") or ""))
+        if col2 then y = y + lastRowH end   -- (the second column: beside the last one)
+        local cb, name, rowH = ns.SwitchRow(o, col2 and COL2 or (L - 4), y + 2, label, hint, (width or (COL2 - L - 40)) - 56)
+        lastRowH = rowH
         cb.get = get
         cb:SetScript("OnClick", function(self)
             set(self:GetChecked() and true or false)
@@ -1324,33 +1376,27 @@ local function BuildSettings()
             if ns.RefreshUI then ns.RefreshUI() end
         end)
         checks[#checks + 1] = cb
-        y = y - 26
+        y = y - rowH
     end
 
 
-    -- A module: an ON / OFF switch (green / red), what it is, and a button to its own page.
+    -- A module: an ON / OFF switch (green / red), its name and what it is under it (as in the setup guide), and a
+    -- button to its own page.
     local function module(label, hint, get, set, open)
-        local sw = ns.OnOff(o)
-        sw:SetPoint("TOPLEFT", o, "TOPLEFT", L - 2, y + 1)
-        local name = o:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-        name:SetPoint("LEFT", sw, "RIGHT", 8, 0)
-        name:SetWidth(W - (open and 114 or 30) - 28)   -- one line: the whole row, up to its button
-        name:SetJustifyH("LEFT")
-        name:SetWordWrap(false)
-        name:SetText(label .. (hint and ("  |cff808080" .. hint .. "|r") or ""))
-        sw.get = get
-        sw.onToggle = function(self)
-            set(self:GetChecked())
+        local cb, name, rowH = ns.SwitchRow(o, L - 4, y + 2, label, hint, W - (open and 114 or 30) - 56)
+        cb.get = get
+        cb:SetScript("OnClick", function(self)
+            set(self:GetChecked() and true or false)
             self:SetChecked(get())
             if ns.UpdateChatLogPrompt then ns.UpdateChatLogPrompt() end
             if ns.RefreshUI then ns.RefreshUI() end
-        end
-        checks[#checks + 1] = sw
-        y = y - 26
+        end)
+        checks[#checks + 1] = cb
         if open then
-            local b = Button(o, "Settings", 80, 20, function() open() end)
-            b:SetPoint("TOPLEFT", o, "TOPLEFT", L + W - 84, y + 26 + 1)
+            local bt = Button(o, "Settings", 80, 20, function() open() end)
+            bt:SetPoint("TOPLEFT", o, "TOPLEFT", L + W - 84, y - 2)
         end
+        y = y - rowH
     end
     local function openAlerts() ns.OpenAlertSettings() end
 
@@ -4053,12 +4099,7 @@ function ns.BuildNearbySettings()
         y = y - 30
     end
     local function check(label, hint, get, set)
-        local cb = ns.CheckBox(o)
-        cb:SetSize(26, 26)
-        cb:SetPoint("TOPLEFT", o, "TOPLEFT", L - 4, y + 2)
-        local name = o:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-        name:SetPoint("LEFT", cb, "RIGHT", 2, 1)
-        name:SetText(label .. (hint and ("  |cff808080" .. hint .. "|r") or ""))
+        local cb, name, rowH = ns.SwitchRow(o, L - 4, y + 2, label, hint)
         cb.get = get
         cb:SetScript("OnClick", function(self)
             set(self:GetChecked() and true or false)
@@ -4066,7 +4107,7 @@ function ns.BuildNearbySettings()
             ns.RefreshUI()
         end)
         checks[#checks + 1] = cb
-        y = y - 27
+        y = y - rowH
     end
     -- a row with a name and a value to step: Name ....... [-] 10 [+]  hint
     local function stepper(label, hint, get, step)
@@ -9224,12 +9265,7 @@ function ns.BuildLevelSettings()
     sub:SetText("what gives you extra XP, and what you're missing  ·  until level " .. ns.MaxLevel())
     local y, checks = -50, {}
     local function check(label, hint, get, set)
-        local cb = ns.CheckBox(page)
-        cb:SetSize(26, 26)
-        cb:SetPoint("TOPLEFT", page, "TOPLEFT", L - 4, y + 2)
-        local name = page:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-        name:SetPoint("LEFT", cb, "RIGHT", 2, 1)
-        name:SetText(label .. (hint and ("  |cff808080" .. hint .. "|r") or ""))
+        local cb, name, rowH = ns.SwitchRow(page, L - 4, y + 2, label, hint)
         cb.get = get
         cb:SetScript("OnClick", function(self)
             set(self:GetChecked() and true or false)
@@ -9237,7 +9273,7 @@ function ns.BuildLevelSettings()
             ns.RefreshUI()
         end)
         checks[#checks + 1] = cb
-        y = y - 28
+        y = y - rowH
     end
     check("Show the XP boosts icons", "on every character below level " .. ns.MaxLevel(),
         function() return db().levelHelper ~= false end, function(v) db().levelHelper = v end)
@@ -9319,19 +9355,14 @@ function ns.BuildBuffSettings()
     local y, checks = -46, {}
     local Refresh
     local function check(label, hint, get, set)
-        local cb = ns.CheckBox(page)
-        cb:SetSize(26, 26)
-        cb:SetPoint("TOPLEFT", page, "TOPLEFT", L - 4, y + 2)
-        local name = page:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-        name:SetPoint("LEFT", cb, "RIGHT", 2, 1)
-        name:SetText(label .. (hint and ("  |cff808080" .. hint .. "|r") or ""))
+        local cb, name, rowH = ns.SwitchRow(page, L - 4, y + 2, label, hint)
         cb.get = get
         cb:SetScript("OnClick", function(self)
             set(self:GetChecked() and true or false)
             self:SetChecked(get())
         end)
         checks[#checks + 1] = cb
-        y = y - 26
+        y = y - rowH
     end
     local function heading(text)
         y = y - 8
@@ -10745,12 +10776,7 @@ do (function()
         local y, checks = -50, {}
         local Refresh
         local function check(label, hint, get, set)
-            local cb = ns.CheckBox(page)
-            cb:SetSize(26, 26)
-            cb:SetPoint("TOPLEFT", page, "TOPLEFT", L - 4, y + 2)
-            local name = page:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-            name:SetPoint("LEFT", cb, "RIGHT", 2, 1)
-            name:SetText(label .. (hint and ("  |cff808080" .. hint .. "|r") or ""))
+            local cb, name, rowH = ns.SwitchRow(page, L - 4, y + 2, label, hint)
             cb.get = get
             cb:SetScript("OnClick", function(self)
                 set(self:GetChecked() and true or false)
@@ -10758,7 +10784,7 @@ do (function()
                 ns.Safe("rebuff icons", ns.RefreshRebuff)
             end)
             checks[#checks + 1] = cb
-            y = y - 26
+            y = y - rowH
         end
         check("Show rebuff icons", nil, function() return db().rebuffOn ~= false end, function(v) db().rebuffOn = v end)
         check("In a column", "off: in a row · where, size and direction: this character's own", function() return db().rebuffVertical == true end, function(v) db().rebuffVertical = v end)
@@ -11681,16 +11707,11 @@ do (function()
             y = y - 22
         end
         local function check(label, hint, key, default)
-            local cb = ns.CheckBox(page)
-            cb:SetSize(26, 26)
-            cb:SetPoint("TOPLEFT", page, "TOPLEFT", L - 4, y + 2)
-            local name = page:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-            name:SetPoint("LEFT", cb, "RIGHT", 2, 1)
-            name:SetText(label .. (hint and ("  |cff808080" .. hint .. "|r") or ""))
+            local cb, name, rowH = ns.SwitchRow(page, L - 4, y + 2, label, hint)
             local function get() if default then return db()[key] ~= false end return db()[key] == true end
             cb:SetScript("OnClick", function(self) db()[key] = self:GetChecked() and true or false; changed() end)
             refresh[#refresh + 1] = function() cb:SetChecked(get()) end
-            y = y - 28
+            y = y - rowH
         end
         local function stepper(label, hint, key, default, step, lo, hi, fmt)
             local lab = page:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
@@ -13561,12 +13582,7 @@ do (function()
             y = y - 22
         end
         local function check(label, hint, key, default, onSet)
-            local cb = ns.CheckBox(page)
-            cb:SetSize(26, 26)
-            cb:SetPoint("TOPLEFT", page, "TOPLEFT", L - 4, y + 2)
-            local name = page:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-            name:SetPoint("LEFT", cb, "RIGHT", 2, 1)
-            name:SetText(label .. (hint and ("  |cff808080" .. hint .. "|r") or ""))
+            local cb, name, rowH = ns.SwitchRow(page, L - 4, y + 2, label, hint)
             local function get() if default then return db()[key] ~= false end return db()[key] == true end
             cb:SetScript("OnClick", function(self)
                 local v = self:GetChecked() and true or false
@@ -13574,7 +13590,7 @@ do (function()
                 changed()
             end)
             refresh[#refresh + 1] = function() cb:SetChecked(get()) end
-            y = y - 28
+            y = y - rowH
         end
         local function stepper(label, hint, key, default, step, lo, hi, fmt)
             local lab = page:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
@@ -14884,16 +14900,11 @@ do (function()
             y = y - 22
         end
         local function check(label, hint, key, default)
-            local cb = ns.CheckBox(page)
-            cb:SetSize(26, 26)
-            cb:SetPoint("TOPLEFT", page, "TOPLEFT", L - 4, y + 2)
-            local name = page:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-            name:SetPoint("LEFT", cb, "RIGHT", 2, 1)
-            name:SetText(label .. (hint and ("  |cff808080" .. hint .. "|r") or ""))
+            local cb, name, rowH = ns.SwitchRow(page, L - 4, y + 2, label, hint)
             local function get() if default then return db()[key] ~= false end return db()[key] == true end
             cb:SetScript("OnClick", function(self) db()[key] = self:GetChecked() and true or false; changed() end)
             refresh[#refresh + 1] = function() cb:SetChecked(get()) end
-            y = y - 28
+            y = y - rowH
         end
         local function stepper(label, hint, key, default, step, lo, hi, fmt)
             local lab = page:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
@@ -16106,7 +16117,7 @@ do (function()
         end
         if ns.PaintMapButton then ns.PaintMapButton() end
     end
-    -- a button of its own on the world map (top right, beside the game's): how many are on it, and a click for what's
+    -- a button of its own on the world map (top left; Shift-drag it elsewhere): how many are on it, and a click for what's
     -- shown – on or off, the last 10 / 20 / 30 minutes, or every one's last spot
     local mapBtn
     function ns.PaintMapButton()
@@ -16122,7 +16133,31 @@ do (function()
         local b = ns.StyleButton(CreateFrame("Button", "WatchXMapButton", parent))
         b:SetSize(32, 32)
         if b.SetFrameLevel and parent.GetFrameLevel then b:SetFrameLevel((parent:GetFrameLevel() or 1) + 20) end
-        b:SetPoint("TOPRIGHT", parent, "TOPRIGHT", -8, -8)
+        -- top left of the map (the top right has the game's own and other addons' buttons – seen in game: on top
+        -- of one); Shift-drag it anywhere on the map, and it stays there
+        local function Place()
+            b:ClearAllPoints()
+            local at = type(db().mapBtnAt) == "table" and db().mapBtnAt
+            if at and tonumber(at[1]) and tonumber(at[2]) then b:SetPoint("TOPLEFT", parent, "TOPLEFT", at[1], at[2])
+            else b:SetPoint("TOPLEFT", parent, "TOPLEFT", 8, -8) end
+        end
+        Place()
+        b:SetMovable(true)
+        b:RegisterForDrag("LeftButton")
+        b:SetScript("OnDragStart", function(self) if IsShiftKeyDown() then self.dragging = true; self:StartMoving() end end)
+        b:SetScript("OnDragStop", function(self)
+            if not self.dragging then return end
+            self.dragging = nil
+            self:StopMovingOrSizing()
+            local l, t, pl, pt = self:GetLeft(), self:GetTop(), parent:GetLeft(), parent:GetTop()
+            if l and t and pl and pt then
+                local w, h = parent:GetWidth() or 0, parent:GetHeight() or 0
+                local x = math.max(0, math.min(w - 32, l - pl))
+                local y = math.min(0, math.max(-(h - 32), t - pt))
+                db().mapBtnAt = { math.floor(x + 0.5), math.floor(y + 0.5) }
+            end
+            Place()
+        end)
         b.icon = b:CreateTexture(nil, "ARTWORK")
         b.icon:SetSize(22, 22)
         b.icon:SetPoint("CENTER")
@@ -16143,7 +16178,7 @@ do (function()
                 GameTooltip:AddLine(db().kosMapAll and "Every one's last spot – the older, the fainter"
                     or ("Seen by you, your guild or friends the last " .. ns.MapPinMinutes() .. " minutes"), 0.7, 0.7, 0.7, true)
             end
-            GameTooltip:AddLine("|cffffd100Click:|r what's shown", 1, 1, 1)
+            GameTooltip:AddLine("|cffffd100Click:|r what's shown   |cffffd100Shift-drag:|r move it", 1, 1, 1)
             GameTooltip:Show()
         end)
         b:SetScript("OnLeave", GameTooltip_Hide)
@@ -17378,15 +17413,10 @@ do (function()
             return h
         end
         local function check(label, hint, get, set)
-            local cb = ns.CheckBox(page)
-            cb:SetSize(26, 26)
-            cb:SetPoint("TOPLEFT", page, "TOPLEFT", L - 4, y + 2)
-            local name = page:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-            name:SetPoint("LEFT", cb, "RIGHT", 4, 1)
-            name:SetText(label .. (hint and ("  |cff808080" .. hint .. "|r") or ""))
+            local cb, name, rowH = ns.SwitchRow(page, L - 4, y + 2, label, hint)
             cb:SetScript("OnClick", function(self) set(self:GetChecked() and true or false) end)
             refresh[#refresh + 1] = function() cb:SetChecked(get()) end
-            y = y - 28
+            y = y - rowH
             return cb
         end
         -- a row with a button that steps through its choices
