@@ -24,7 +24,7 @@
 local ADDON, ns = ...
 
 ns.AUTHOR = "Rikerud"
-ns.COFFEE_URL = nil   -- "buy me a coffee" (the settings' About shows it when set)
+ns.COFFEE_URL = "https://buymeacoffee.com/rikerud"   -- "buy me a coffee" (the settings' About)
 ns.BRIDGE_URL = "github.com/nintox/WatchX/releases"   -- WatchX-Bridge.zip (the phone bridge isn't in the CurseForge download)
 ns.MAX_CUSTOM = 9
 

@@ -146,3 +146,7 @@ Then in game: `/wx` → paste your ntfy link and/or Discord webhook → *Save & 
 ## Credits
 
 The rare catalogue (`Data/Rares.lua`) is generated from the [Questie](https://github.com/Questie/Questie) database for WoW Forever – thanks to everyone who builds it.
+
+## Support
+
+Like WatchX? [Buy me a coffee](https://buymeacoffee.com/rikerud) ☕
