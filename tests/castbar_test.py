@@ -1,0 +1,102 @@
+# The cast bar (like Quartz's): off unless switched on; your casts and channels with the spell's icon (its size
+# yours), name, "1.2 / 2.5" and the latency in red at the end (from sending the cast to the server starting it).
+# In a fight Forever hides your spell: read from the cast's GUID, its cast time from the spell's info.
+import sys
+from harness import load, errors
+
+lua, ex, ev = load()
+fails = []
+def check(cond, what):
+    print(("ok   " if cond else "FAIL ") + what)
+    if not cond: fails.append(what)
+
+ex(r'''
+CASTING = nil   -- { name, tex, startMS, endMS } (UnitCastingInfo) or a hidden one
+UnitCastingInfo = function(u) if u == "player" and CASTING then return CASTING[1], "", CASTING[2], CASTING[3], CASTING[4] end end
+CHANNEL = nil
+UnitChannelInfo = function(u) if u == "player" and CHANNEL then return CHANNEL[1], "", CHANNEL[2], CHANNEL[3], CHANNEL[4] end end
+C_Spell.GetSpellInfo = function(id) if id == 116 then return { name = "Frostbolt", iconID = 135846, castTime = 3000 } end
+    if id == 5143 then return { name = "Arcane Missiles", iconID = 136096, castTime = 0 } end return { name = "Spell" .. id, iconID = 1, castTime = 1500 } end
+C_Spell.GetSpellDescription = function(id) if id == 5143 then return "Launches Arcane Missiles at the enemy, causing 24 Arcane damage each second for 3 sec." end return "" end
+function cb() local box, bar = NS.CastBarFrame() return box, bar end
+function shown() local box = NS.CastBarFrame() return box ~= nil and box:IsShown() and box:GetAlpha() > 0 end
+''')
+# 1) off: nothing
+ex('fire("UNIT_SPELLCAST_SENT", "player", "", "Cast-3-1-0-7-116-0001", 116); CASTING = { "Frostbolt", 135846, GetTime() * 1000, GetTime() * 1000 + 3000 }; fire("UNIT_SPELLCAST_START", "player", "Cast-3-1-0-7-116-0001", 116)')
+check(not ev('shown()'), "off (normal): no cast bar")
+ex('CASTING = nil; fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-3-1-0-7-116-0001", 116); tick(1)')
+# 2) on: a cast – name, icon, time, the latency at the end
+ex('NS.db.castBar = true; NS.RefreshCast()')
+ex(r'''
+fire("UNIT_SPELLCAST_SENT", "player", "", "Cast-3-1-0-7-116-0002", 116)
+tick(0.12, 0.04)
+CASTING = { "Frostbolt", 135846, GetTime() * 1000, GetTime() * 1000 + 2500 }
+fire("UNIT_SPELLCAST_START", "player", "Cast-3-1-0-7-116-0002", 116)
+tick(0.5, 0.1)
+''')
+check(ev('shown()'), "on: your cast shows")
+check(str(ev('select(2, NS.CastBarFrame()).name:GetText()')) == "Frostbolt", "its name")
+t = str(ev('select(2, NS.CastBarFrame()).time:GetText()'))
+print("    time: " + t)
+check(t.endswith("/ 2.5") and t.startswith("2.0") or t.startswith("1.9"), "the time: '2.0 / 2.5' (the game's 2.5 s – haste and all)")
+lw = ev('select(2, NS.CastBarFrame()).lag:GetWidth()')
+print("    latency width: %s of %s" % (lw, ev('select(2, NS.CastBarFrame()).mover:GetWidth()')))
+check(ev('select(2, NS.CastBarFrame()).lag:IsShown()') and abs(lw - 236 * 0.12 / 2.5) < 2, "the latency (120 ms sent → started) in red at the end: its share of the bar")
+check(ev('(select(1, select(2, NS.CastBarFrame()).lag:GetPoint(1)))') == "TOPRIGHT", "…at the end")
+check(ev('NS.CastBarFrame().icon:IsShown()') and ev('NS.CastBarFrame().icon:GetWidth()') == 24, "the icon, 24 (normal)")
+check(ev('select(2, NS.CastBarFrame()).ag:IsPlaying()'), "the fill runs on an animation (no per-frame Lua)")
+# done: fades out
+ex('CASTING = nil; fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-3-1-0-7-116-0002", 116); fire("UNIT_SPELLCAST_STOP", "player", "Cast-3-1-0-7-116-0002", 116)')
+check(ev('NS.CastBarFrame().fade:IsPlaying()'), "cast: it fades out")
+ex('local box = NS.CastBarFrame(); box.fade:GetScript("OnFinished")(box.fade)')
+check(not ev('shown()'), "…and it's gone")
+# 3) in a fight: the spell hidden, the game's times hidden – the GUID and the spell's info
+ex(r'''
+local id = {} SECRET[id] = true
+local st = {} SECRET[st] = true
+CASTING = { "x", 1, st, st }
+fire("UNIT_SPELLCAST_SENT", "player", "", "Cast-3-1-0-7-116-0003", id)
+fire("UNIT_SPELLCAST_START", "player", "Cast-3-1-0-7-116-0003", id)
+tick(0.2, 0.1)
+''')
+check(ev('shown()') and str(ev('select(2, NS.CastBarFrame()).name:GetText()')) == "Frostbolt", "in a fight (the spell hidden): read from the cast's GUID – Frostbolt")
+check(str(ev('select(2, NS.CastBarFrame()).time:GetText()')).endswith("/ 3.0"), "…its cast time from the spell's info (3.0)")
+# interrupted: red, "Interrupted"
+ex('CASTING = nil; fire("UNIT_SPELLCAST_INTERRUPTED", "player", "Cast-3-1-0-7-116-0003", 116)')
+check(str(ev('select(2, NS.CastBarFrame()).name:GetText()')) == "Interrupted", "interrupted: 'Interrupted'")
+ex('tick(1.5, 0.1); local box = NS.CastBarFrame(); if box.fade:IsPlaying() then box.fade:GetScript("OnFinished")(box.fade) end')
+# 4) a channel: from its text when the game doesn't say; the latency at its start
+ex(r'''
+local st = {} SECRET[st] = true
+CHANNEL = { "x", 1, st, st }
+fire("UNIT_SPELLCAST_SENT", "player", "", "Cast-3-1-0-7-5143-0004", 5143)
+tick(0.1, 0.05)
+fire("UNIT_SPELLCAST_CHANNEL_START", "player", "Cast-3-1-0-7-5143-0004", 5143)
+tick(0.2, 0.1)
+''')
+check(ev('shown()') and str(ev('select(2, NS.CastBarFrame()).name:GetText()')) == "Arcane Missiles", "a channel: shows")
+check(str(ev('select(2, NS.CastBarFrame()).time:GetText()')).endswith("/ 3.0"), "…3 s, from its text")
+check(ev('(select(1, select(2, NS.CastBarFrame()).lag:GetPoint(1)))') == "TOPLEFT", "…the latency at its start")
+ex('CHANNEL = nil; fire("UNIT_SPELLCAST_CHANNEL_STOP", "player", "Cast-3-1-0-7-5143-0004", 5143); local box = NS.CastBarFrame(); box.fade:GetScript("OnFinished")(box.fade)')
+check(not ev('shown()'), "channel over: gone")
+# 5) the icon's size: yours, or none
+ex('NS.db.castIcon = 40; NS.RefreshCast(); NS.CastPreview(true)')
+check(ev('NS.CastBarFrame().icon:GetWidth()') == 40 and ev('shown()'), "icon size 40 (the settings page open: an example)")
+ex('NS.db.castIcon = 0; NS.RefreshCast()')
+check(not ev('NS.CastBarFrame().icon:IsShown()'), "icon size 0: no icon")
+ex('NS.CastPreview(false); NS.db.castIcon = nil; NS.RefreshCast()')
+# 6) the game's own cast bar: see-through while WatchX's is on, back when it's off
+ex('PlayerCastingBarFrame = CreateFrame("StatusBar", "PlayerCastingBarFrame", UIParent); NS.RefreshCast()')
+check(ev('PlayerCastingBarFrame:GetAlpha()') == 0, "the game's cast bar hidden while WatchX's is on")
+ex('NS.db.castBar = false; NS.RefreshCast()')
+check(ev('PlayerCastingBarFrame:GetAlpha()') == 1, "…back when it's off")
+# 7) the settings page and /wx cast
+ex('NS.db.castBar = true; NS.RefreshCast(); NS.OpenCastSettings(); tick(0.2, 0.1)')
+check(ev('WatchXCastOptions and WatchXCastOptions:IsShown()'), "Settings > Cast bar")
+ex('CHATLINES = {}; SlashCmdList["WATCHX"]("cast"); tick(0.5, 0.1)')
+check(ev('shown()') and "a test" in str(ev('table.concat(CHATLINES, " ")')), "/wx cast: a test")
+ex('tick(12, 0.2)')
+err = errors(ev)
+check(not err, "no Lua errors" + ("" if not err else ": " + str(err)))
+print("castbar:", "ALL PASSED" if not fails else "%d FAILED" % len(fails))
+sys.exit(1 if fails else 0)

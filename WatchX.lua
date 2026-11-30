@@ -3153,10 +3153,15 @@ function ns.BuffOnList(name, sid)
     end
 end
 
+-- Buffs that come and go with one of your spells – no warning when they end (Frigid Power: Ice Barrier's, gone with
+-- it). Put one on your own list to be warned all the same. (On ns: the main chunk is at the locals limit.)
+ns.BUFF_NEVER = { ["frigid power"] = true }
+
 -- Which group a buff is watched by, or nil.
 function ns.BuffGroup(a)
     if ns.BuffOnList(a.name, a.sid) then return "custom" end
     local g, l = db.buffGroups or {}, a.name:lower()
+    if ns.BUFF_NEVER[l] then return nil end
     if BREATH[l] then return g.breath ~= false and "breath" or nil end
     if (a.dur or 0) <= 0 then return nil end
     -- the XP boosts warn about these themselves (below max level)
@@ -5933,6 +5938,8 @@ local function OnSlash(input)
         if ns.ShowKillingBlow then ns.Safe("killing blow", ns.ShowKillingBlow, nil) end
     elseif cmd == "new" or cmd == "news" or cmd == "whatsnew" or cmd == "changes" then
         if ns.ShowNews then ns.Safe("what's new", ns.ShowNews) end
+    elseif cmd == "cast" or cmd == "castbar" then
+        if ns.CastDemo then ns.CastDemo() end
     elseif cmd == "death" or cmd == "deaths" then
         local d = ns.lastDeath
         if not d then Print("No death this session.")

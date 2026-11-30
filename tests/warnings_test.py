@@ -56,6 +56,8 @@ check(sum("Well Fed has run out" in x for x in runout()) == 1, "Well Fed really 
 ex('WARNS = {}; look(60)')
 check(runout() == [], "and not again " + str(runout()))
 
+# Frigid Power (Ice Barrier's, gone with it): never warned about
+check(ev('NS.BuffGroup({ name = "Frigid Power", sid = 999001, dur = 60, caster = "player" })') is None, "Frigid Power: no warning when it ends")
 # the sound can be switched off: the warning still comes, quietly
 ex('PLAYS = 0; local oP = PlaySound; PlaySound = function(...) PLAYS = PLAYS + 1 end; NS.db.buffSound = false; CHATLINES = {}; NS.BuffTest(); PlaySound = oP')
 check(ev('PLAYS') == 0 and "Water Breathing" in str(ev('table.concat(CHATLINES, " ")')), "'Sound with it' off: the buff warning without a sound")

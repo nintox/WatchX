@@ -48,6 +48,8 @@ Again any time: **What's new** at the top of the settings, or `/wx new`.
   you spot a stealther, a KOS or WANTED player (or every enemy): who, level, class, guild, reward and where (zone and
   coordinates). Each of the three has its own ticks. Once a minute per player; not twice when a friend's WatchX said
   it first. The Enemies window remembers where you last saw each player, and a new bounty says it in guild chat.
+- **Cast bar** (off unless switched on) – your casts and channels, like Quartz: the spell's icon (its size yours),
+  name, "1.2 / 2.5", and your latency in red at the end – cast the next one there. Hides the game's own. `/wx cast`
 - **Look** – WoW Forever's gold, or the old Classic Era UI's silver (silver edges, cool black): settings, Look, or
   the setup guide's first page.
 - **Sounds** – pick your own for Stealth, Kill on sight, WANTED, a new enemy nearby, bounty news and dispels (or off).

@@ -1118,7 +1118,7 @@ do
     local win, content
     local tabs = {}
     local NAV = {
-        { group = "GENERAL" }, { "main", "WatchX" }, { "alerts", "Alerts & scan" }, { "swing", "Swing & wand timer" },
+        { group = "GENERAL" }, { "main", "WatchX" }, { "alerts", "Alerts & scan" }, { "swing", "Swing & wand timer" }, { "castbar", "Cast bar" },
         { "procs", "Class procs" },
         { group = "PVP" }, { "enemies", "Enemies list" }, { "plates", "Nameplates" }, { "kos", "KOS & bounties" },
         { "avoid", "Avoid list" }, { "range", "Range" }, { "shield", "Shield" },
@@ -1517,6 +1517,9 @@ local function BuildSettings()
     module("Swing timer", "your next melee swing, mid-screen  ·  /wx swing to test",
         function() return db().swingTimer ~= false end, function(v) db().swingTimer = v; if ns.RefreshSwing then ns.RefreshSwing() end end,
         function() ns.OpenSwingSettings() end)
+    module("Cast bar", "your casts: icon, name, time and latency, like Quartz  ·  /wx cast to test",
+        function() return db().castBar == true end, function(v) db().castBar = v; if ns.RefreshCast then ns.RefreshCast() end end,
+        function() ns.OpenCastSettings() end)
     module("Wand timer", "your next wand shot (a hunter's: Auto Shot)",
         function() return db().wandTimer ~= false end, function(v) db().wandTimer = v; if ns.RefreshSwing then ns.RefreshSwing() end end,
         function() ns.OpenSwingSettings() end)
@@ -1873,6 +1876,7 @@ local function BuildSettings()
     ns.BuildBuffSettings()
     ns.BuildRebuffSettings()
     if ns.BuildSwingSettings then ns.BuildSwingSettings() end
+    if ns.BuildCastSettings then ns.BuildCastSettings() end
     if ns.BuildRangeSettings then ns.BuildRangeSettings() end
     if ns.BuildShieldSettings then ns.BuildShieldSettings() end
     if ns.BuildProcSettings then ns.BuildProcSettings() end
@@ -5528,6 +5532,7 @@ function ns.StartMove(keepWindow)
     if ns.RebuffMove then ns.RebuffMove(true) end
     if ns.CombatTextMove then ns.CombatTextMove(true) end
     if ns.SwingMove then ns.SwingMove(true) end
+    if ns.CastMove then ns.CastMove(true) end
     if ns.RangeMove then ns.RangeMove(true) end
     if ns.ShieldMove then ns.ShieldMove(true) end
     if ns.LowHPMove then ns.LowHPMove(true) end
@@ -5564,6 +5569,7 @@ function ns.StopMove(why)
     if ns.RebuffMove then ns.RebuffMove(false) end
     if ns.CombatTextMove then ns.CombatTextMove(false) end
     if ns.SwingMove then ns.SwingMove(false) end
+    if ns.CastMove then ns.CastMove(false) end
     if ns.RangeMove then ns.RangeMove(false) end
     if ns.ShieldMove then ns.ShieldMove(false) end
     if ns.LowHPMove then ns.LowHPMove(false) end
@@ -6766,7 +6772,7 @@ end
 
 -- every WatchX element you can move: each lines up with the others on screen (and they with it)
 local SNAP_NAMES = { "WatchXMini", "WatchXNearby", "WatchXStealthToast", "WatchXAlertSpot", "WatchXLeveling", "WatchXXPBar",
-    "WatchXEating", "WatchXCombatText", "WatchXSwing", "WatchXRange", "WatchXShield", "WatchXLowHP", "WatchXPorts",
+    "WatchXEating", "WatchXCombatText", "WatchXSwing", "WatchXCastBar", "WatchXRange", "WatchXShield", "WatchXLowHP", "WatchXPorts",
     "WatchXKillingBlow", "WatchXProc", "WatchXProc2", "WatchXRebuff", "WatchXDispels" }
 function ns.SnapAdd(f) ns.snapFrames = ns.snapFrames or {}; ns.snapFrames[#ns.snapFrames + 1] = f end
 function ns.Snap(f)
@@ -12083,6 +12089,496 @@ do (function()
             autoOn, repeatOn = false, false   -- (each bar fills up once more, then goes)
             C_Timer.After(4, function() if demo and demo.token == token then demo = nil end end)
         end)
+    end
+end)() end
+
+-- ---------------------------------------------------------------- cast bar (like Quartz's): your own casts
+-- Off unless switched on. The spell's icon (its size yours, or none), its name, the time ("1.2 / 2.5") and your
+-- latency at the end, in red: the time from sending the cast to the server starting it (Quartz's) – start the next
+-- one when the fill reaches the red and it goes off without a gap. Channels run the other way. Interrupted: red.
+-- Forever hides your own spells in a fight: the spell is read from the cast's GUID (plain), its cast time from the
+-- spell's info; the game's own start and end when it gives them (they hold haste and pushback). The fill slides on
+-- an animation and the time is written ten times a second, only while a cast runs – no per-frame Lua.
+do (function()
+    local box, bar, label, ticker, previewing
+    local cur              -- the cast going: { name, icon, dur, start, channel, lag, guid }
+    local sent, sentAt = {}, nil   -- castGUID -> when it was sent; the last one sent
+    local COLORS = { cast = { 1, 0.7, 0 }, channel = { 0.35, 0.85, 0.35 }, fail = { 0.9, 0.15, 0.15 } }
+    local function D() return db() end
+    local function On() return D() and D().castBar == true end
+    local function Opt(k) return D()[k] ~= false end
+    local function W() return math.max(120, math.min(500, tonumber(D().castWidth) or 240)) end
+    local function H() return math.max(12, math.min(40, tonumber(D().castHeight) or 20)) end
+    function ns.CastIconSize() return math.max(0, math.min(64, tonumber(db().castIcon) or 24)) end
+    local function Secret(v) return issecretvalue and issecretvalue(v) or false end
+    local function Plain(v) if Secret(v) then return nil end return v end
+    local CW = 0   -- the fill's full width (the bar's inside)
+
+    local function Place(frac)
+        frac = math.max(0, math.min(1, frac))
+        bar.mover:ClearAllPoints()
+        bar.mover:SetPoint("LEFT", bar.clip, "LEFT", -CW * (1 - frac), 0)
+    end
+    -- its size and look, from the settings
+    local function Look()
+        if not box then return end
+        local w, h, ic = W(), H(), ns.CastIconSize()
+        local gap = ic > 0 and 4 or 0
+        box:SetSize(ic + gap + w, math.max(h, ic))
+        box:SetScale(ClampScale(D().castScale))
+        box.icon:SetSize(math.max(1, ic), math.max(1, ic))
+        box.icon:SetShown(ic > 0 and (cur or box.example) and true or false)
+        box.iconEdge:SetShown(ic > 0)
+        bar:ClearAllPoints()
+        bar:SetPoint("RIGHT", box, "RIGHT", 0, 0)
+        bar:SetSize(w, h)
+        CW = w - 4
+        bar.mover:SetSize(CW, h - 4)
+        bar.spark:SetSize(16, h * 2)
+        local font = h >= 20 and "GameFontHighlight" or "GameFontHighlightSmall"
+        bar.name:SetFontObject(font); bar.time:SetFontObject(font)
+        bar.name:SetShown(Opt("castName"))
+        bar.time:SetShown(Opt("castTime"))
+        bar.name:SetPoint("RIGHT", bar.time, "LEFT", -6, 0)
+    end
+    local function Build()
+        if box then return end
+        box = CreateFrame("Frame", "WatchXCastBar", UIParent)
+        box:SetFrameStrata("MEDIUM")
+        box:SetClampedToScreen(true)
+        box:SetMovable(true)
+        LoadPoint(box, "castPoint", { "CENTER", "CENTER", 0, -210 })
+        box:RegisterForDrag("LeftButton")
+        ns.MoveHover(box)
+        box:SetScript("OnDragStart", function(self) if moving then self.dragging = true; self:StartMoving() end end)
+        box:SetScript("OnDragStop", function(self)
+            if not self.dragging then return end
+            self.dragging = nil
+            self:StopMovingOrSizing()
+            if ns.Snap then ns.Snap(self) end   -- (lined up with the others, or the grid)
+            SavePoint(self, "castPoint")
+        end)
+        box:SetScript("OnMouseWheel", function(self, delta)
+            if not moving then return end
+            Rescale(self, "castScale", delta)
+            SavePoint(self, "castPoint")
+            if label then label:Set(self, "|cffffd100Cast bar|r · drag to move · wheel: size (" .. Pct(self:GetScale()) .. ")") end
+        end)
+        box:EnableMouse(false)
+        -- the icon, left, in a thin edge
+        box.iconEdge = box:CreateTexture(nil, "BACKGROUND")
+        box.icon = box:CreateTexture(nil, "ARTWORK")
+        box.icon:SetPoint("LEFT", box, "LEFT", 0, 0)
+        box.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+        box.iconEdge:SetPoint("TOPLEFT", box.icon, "TOPLEFT", -1, 1)
+        box.iconEdge:SetPoint("BOTTOMRIGHT", box.icon, "BOTTOMRIGHT", 1, -1)
+        box.iconEdge:SetColorTexture(EDGE[1], EDGE[2], EDGE[3], 0.9)
+        -- the bar
+        bar = CreateFrame("Frame", nil, box)
+        local back = bar:CreateTexture(nil, "BACKGROUND")
+        back:SetAllPoints()
+        back:SetColorTexture(ns.Tone(0.08, 0.06, 0.04, 0.9))
+        bar.clip = CreateFrame("Frame", nil, bar)
+        bar.clip:SetPoint("TOPLEFT", bar, "TOPLEFT", 2, -2)
+        bar.clip:SetPoint("BOTTOMRIGHT", bar, "BOTTOMRIGHT", -2, 2)
+        if bar.clip.SetClipsChildren then bar.clip:SetClipsChildren(true) end
+        bar.mover = CreateFrame("Frame", nil, bar.clip)   -- the fill and its spark, slid in from the left
+        bar.fill = bar.mover:CreateTexture(nil, "ARTWORK")
+        bar.fill:SetAllPoints()
+        bar.fill:SetTexture("Interface\\TargetingFrame\\UI-StatusBar")
+        bar.spark = bar.mover:CreateTexture(nil, "OVERLAY")
+        bar.spark:SetTexture("Interface\\CastingBar\\UI-CastingBar-Spark")
+        bar.spark:SetBlendMode("ADD")
+        bar.spark:SetPoint("CENTER", bar.mover, "RIGHT", 0, 0)
+        if bar.mover.CreateAnimationGroup then
+            bar.ag = bar.mover:CreateAnimationGroup()
+            bar.slide = bar.ag:CreateAnimation("Translation")
+            bar.ag:SetScript("OnFinished", function() if cur then Place(cur.channel and 0 or 1) end end)   -- (it'd spring back)
+        end
+        -- the latency: red at the end (a channel's: at its start)
+        bar.lag = bar.clip:CreateTexture(nil, "OVERLAY")
+        bar.lag:SetColorTexture(1, 0.1, 0.1, 0.55)
+        local edge = CreateFrame("Frame", nil, bar)
+        edge:SetAllPoints()
+        edge:SetFrameLevel((bar:GetFrameLevel() or 1) + 4)
+        if Backdrop(edge, { edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border", edgeSize = 10 }) then
+            edge:SetBackdropBorderColor(EDGE[1], EDGE[2], EDGE[3], 0.9)
+        end
+        bar.name = edge:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+        bar.name:SetPoint("LEFT", bar, "LEFT", 6, 0)
+        bar.name:SetJustifyH("LEFT")
+        bar.name:SetWordWrap(false)
+        bar.time = edge:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+        bar.time:SetPoint("RIGHT", bar, "RIGHT", -6, 0)
+        bar.lagText = edge:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+        bar.lagText:SetPoint("TOPRIGHT", bar, "BOTTOMRIGHT", -2, -1)
+        -- gone: a short fade (an animation too)
+        if box.CreateAnimationGroup then
+            box.fade = box:CreateAnimationGroup()
+            local a = box.fade:CreateAnimation("Alpha")
+            a:SetFromAlpha(1); a:SetToAlpha(0); a:SetDuration(0.35)
+            box.fade:SetScript("OnFinished", function() if not cur and not box.example then box:Hide() end box:SetAlpha(1) end)
+        end
+        box:Hide()
+        Look()
+    end
+    ns.CastBarFrame = function() return box, bar end   -- (tests)
+
+    local function Lag(c)
+        local show = Opt("castLag") and c.lag and c.lag > 0 and c.dur > 0
+        bar.lag:SetShown(show and true or false)
+        bar.lagText:SetShown(show and D().castLagText == true or false)
+        if not show then return end
+        local w = math.max(1, math.min(CW, CW * c.lag / c.dur))
+        bar.lag:ClearAllPoints()
+        if c.channel then
+            bar.lag:SetPoint("TOPLEFT", bar.clip, "TOPLEFT", 0, 0); bar.lag:SetPoint("BOTTOMLEFT", bar.clip, "BOTTOMLEFT", 0, 0)
+        else
+            bar.lag:SetPoint("TOPRIGHT", bar.clip, "TOPRIGHT", 0, 0); bar.lag:SetPoint("BOTTOMRIGHT", bar.clip, "BOTTOMRIGHT", 0, 0)
+        end
+        bar.lag:SetWidth(w)
+        bar.lagText:SetText(math.floor(c.lag * 1000 + 0.5) .. " ms")
+    end
+    -- the time: "1.2 / 2.5" (or just what's left)
+    local function Tick()
+        local c = cur
+        if not (c and box) then
+            if ticker then ticker:Cancel(); ticker = nil end
+            return
+        end
+        local left = math.max(0, c.start + c.dur - GetTime())
+        bar.time:SetText(Opt("castTotal") and ("%.1f / %.1f"):format(left, c.dur) or ("%.1f"):format(left))
+    end
+    local function Run()
+        local c = cur
+        local now = GetTime()
+        local done = math.max(0, math.min(1, (now - c.start) / c.dur))
+        local col = c.channel and COLORS.channel or COLORS.cast
+        bar.fill:SetVertexColor(col[1], col[2], col[3], 1)
+        if box.fade then box.fade:Stop() end
+        box:SetAlpha(1)
+        Place(c.channel and (1 - done) or done)
+        if bar.ag then
+            bar.ag:Stop()
+            local left = c.dur * (1 - done)
+            if left > 0 then
+                bar.slide:SetOffset((c.channel and -1 or 1) * CW * (1 - done), 0)
+                bar.slide:SetDuration(left)
+                bar.ag:Play()
+            end
+        end
+        bar.spark:Show()
+        pcall(bar.name.SetText, bar.name, c.name or "")      -- (in a fight it may be hidden: the text takes it)
+        if not pcall(box.icon.SetTexture, box.icon, c.icon or 136243) then box.icon:SetTexture(136243) end
+        box.icon:SetShown(ns.CastIconSize() > 0)
+        Lag(c)
+        box:Show()
+        Tick()
+        if not ticker and C_Timer and C_Timer.NewTicker then ticker = C_Timer.NewTicker(0.1, function() ns.Safe("cast bar", Tick) end) end
+    end
+    local function Finish(how)
+        local c = cur
+        if not c then return end
+        cur = nil
+        if ticker then ticker:Cancel(); ticker = nil end
+        if bar.ag then bar.ag:Stop() end
+        bar.spark:Hide()
+        if how == "fail" then
+            Place(1)
+            bar.fill:SetVertexColor(COLORS.fail[1], COLORS.fail[2], COLORS.fail[3], 1)
+            bar.name:SetText(c.why or "Interrupted")
+            bar.time:SetText("")
+            C_Timer.After(0.7, function() if not cur and box.fade then box.fade:Play() elseif not cur then box:Hide() end end)
+        else
+            Place(c.channel and 0 or 1)
+            if box.fade then box.fade:Play() else box:Hide() end
+        end
+    end
+    ns.CastFinish = Finish
+
+    -- the spell: plain, or read from the cast's GUID ("Cast-3-4170-0-7-<spell>-…") when the game hides it
+    local function SpellOf(guid, id)
+        id = Plain(id)
+        if type(id) == "number" then return id end
+        local g = Plain(guid)
+        return type(g) == "string" and tonumber(g:match("^Cast%-%d+%-%d+%-%d+%-%d+%-(%d+)%-")) or nil
+    end
+    local function Info(id)
+        if not (id and C_Spell and C_Spell.GetSpellInfo) then return end
+        local ok, i = pcall(C_Spell.GetSpellInfo, id)
+        if not ok or type(i) ~= "table" or Secret(i) then return end
+        return Plain(i.name), Plain(i.iconID), tonumber(Plain(i.castTime))
+    end
+    -- a channel's length from its text ("… for 5 sec", "over 3 sec") when the game doesn't say
+    local function ChannelGuess(id)
+        local ok, t = pcall(C_Spell and C_Spell.GetSpellDescription or function() end, id)
+        t = ok and Plain(t)
+        if type(t) ~= "string" then return nil end
+        local n = t:match("[Ff]or (%d+%.?%d*) sec") or t:match("[Oo]ver (%d+%.?%d*) sec")
+        return tonumber(n)
+    end
+    local function Begin(channel, guid, id)
+        if not On() then return end
+        Build()
+        local spell = SpellOf(guid, id)
+        local iname, iicon, ctime = Info(spell)
+        local f = channel and UnitChannelInfo or UnitCastingInfo
+        local name, tex, s, e
+        if f then
+            local ok, n, _, t, st, en = pcall(f, "player")
+            if ok then name, tex, s, e = n, t, Plain(st), Plain(en) end
+        end
+        local now = GetTime()
+        local dur, start
+        if type(s) == "number" and type(e) == "number" and e > s then dur, start = (e - s) / 1000, s / 1000
+        elseif not channel and ctime and ctime > 0 then dur, start = ctime / 1000, now
+        elseif channel then dur, start = ChannelGuess(spell), now end
+        if not (dur and dur > 0) then return end
+        -- the latency: from sending it to the server starting it (or the game's own figure)
+        local g = Plain(guid)
+        local at = (type(g) == "string" and sent[g]) or sentAt
+        local lag = (at and now - at >= 0 and now - at < 1.5) and (now - at) or nil
+        if not lag and GetNetStats then
+            local ok, _, _, home, world = pcall(GetNetStats)
+            local ms = ok and tonumber(Plain(world)) or nil
+            if ms and ms > 0 then lag = ms / 1000 end
+        end
+        box.example = nil
+        cur = { name = iname or name, icon = iicon or tex, dur = dur, start = start, channel = channel, lag = lag,
+            guid = type(g) == "string" and g or nil }
+        Run()
+    end
+    -- pushed back (a hit while casting) or a channel cut short: the game's new times, when it gives them
+    local function Moved()
+        local c = cur
+        if not c then return end
+        local f = c.channel and UnitChannelInfo or UnitCastingInfo
+        if not f then return end
+        local ok, _, _, _, s, e = pcall(f, "player")
+        s, e = ok and Plain(s), ok and Plain(e)
+        if type(s) == "number" and type(e) == "number" and e > s then
+            c.start, c.dur = s / 1000, (e - s) / 1000
+            Run()
+        end
+    end
+    local function Mine(guid) local g = Plain(guid) return not (cur and cur.guid and type(g) == "string") or g == cur.guid end
+
+    local ev = CreateFrame("Frame")
+    for _, e in ipairs({ "UNIT_SPELLCAST_SENT", "UNIT_SPELLCAST_START", "UNIT_SPELLCAST_STOP", "UNIT_SPELLCAST_FAILED",
+            "UNIT_SPELLCAST_INTERRUPTED", "UNIT_SPELLCAST_DELAYED", "UNIT_SPELLCAST_SUCCEEDED", "UNIT_SPELLCAST_CHANNEL_START",
+            "UNIT_SPELLCAST_CHANNEL_UPDATE", "UNIT_SPELLCAST_CHANNEL_STOP" }) do
+        if ev.RegisterUnitEvent then pcall(ev.RegisterUnitEvent, ev, e, "player") else pcall(ev.RegisterEvent, ev, e) end
+    end
+    ev:SetScript("OnEvent", function(_, e, unit, a1, a2, a3)
+        if unit ~= "player" or not db() then return end
+        ns.Safe("cast bar", function()
+            if e == "UNIT_SPELLCAST_SENT" then   -- (unit, target, castGUID, spellID)
+                local g = Plain(a2)
+                sentAt = GetTime()
+                if type(g) == "string" then sent[g] = sentAt end
+            elseif not On() then
+                if cur then cur = nil; if box then box:Hide() end end
+            elseif e == "UNIT_SPELLCAST_START" then Begin(false, a1, a2)
+            elseif e == "UNIT_SPELLCAST_CHANNEL_START" then Begin(true, a1, a2)
+            elseif e == "UNIT_SPELLCAST_DELAYED" or e == "UNIT_SPELLCAST_CHANNEL_UPDATE" then Moved()
+            elseif e == "UNIT_SPELLCAST_SUCCEEDED" then
+                if cur and not cur.channel and Mine(a1) then Finish("done") end
+                local g = Plain(a1)
+                if type(g) == "string" then sent[g] = nil end
+            elseif e == "UNIT_SPELLCAST_INTERRUPTED" then
+                if cur and Mine(a1) then cur.why = "Interrupted"; Finish("fail") end
+            elseif e == "UNIT_SPELLCAST_FAILED" then
+                if cur and not cur.channel and cur.guid and Plain(a1) == cur.guid then cur.why = "Failed"; Finish("fail") end
+            elseif e == "UNIT_SPELLCAST_STOP" then
+                if cur and not cur.channel and Mine(a1) then Finish("done") end
+            elseif e == "UNIT_SPELLCAST_CHANNEL_STOP" then
+                if cur and cur.channel then Finish("done") end
+            end
+        end)
+    end)
+
+    -- the game's own cast bar: hidden (see-through) while WatchX's is on – back when it's off
+    local hooked
+    local function BlizzCast()
+        local bf = PlayerCastingBarFrame or CastingBarFrame
+        if not (bf and bf.SetAlpha) then return end
+        local hide = On() and Opt("castHideBlizz")
+        if hide and not hooked and hooksecurefunc then
+            hooked = true
+            hooksecurefunc(bf, "SetAlpha", function(self, a)
+                if ns.castHidesBlizz and not ns.castSettingAlpha and (tonumber(a) or 0) > 0 then
+                    ns.castSettingAlpha = true; self:SetAlpha(0); ns.castSettingAlpha = nil
+                end
+            end)
+            if bf.HookScript then bf:HookScript("OnShow", function(self) if ns.castHidesBlizz then self:SetAlpha(0) end end) end
+        end
+        if hide or ns.castHidesBlizz then
+            ns.castHidesBlizz = hide and true or nil
+            ns.castSettingAlpha = true; bf:SetAlpha(hide and 0 or 1); ns.castSettingAlpha = nil
+        end
+    end
+    ns.CastBlizzBar = BlizzCast
+
+    -- an example: to place it (unlocked) or to see your look (its settings page open)
+    local function Example(on)
+        if on and On() then
+            Build()
+            if cur then return end
+            box.example = true
+            bar.fill:SetVertexColor(COLORS.cast[1], COLORS.cast[2], COLORS.cast[3], 1)
+            Place(0.6)
+            bar.spark:Show()
+            bar.name:SetText("Frostbolt")
+            bar.time:SetText(Opt("castTotal") and "1.2 / 3.0" or "1.2")
+            box.icon:SetTexture("Interface\\Icons\\Spell_Frost_FrostBolt02")
+            box.icon:SetShown(ns.CastIconSize() > 0)
+            Lag({ dur = 3, lag = 0.12 })
+            if box.fade then box.fade:Stop() end
+            box:SetAlpha(1)
+            box:Show()
+        elseif box and box.example then
+            box.example = nil
+            if not cur then box:Hide() end
+        end
+    end
+    function ns.RefreshCast()
+        BlizzCast()
+        if not On() then
+            cur = nil
+            if ticker then ticker:Cancel(); ticker = nil end
+            if box then box.example = nil; box:Hide() end
+            return
+        end
+        Build()
+        Look()
+        if cur then Run() elseif moving or previewing then Example(true) end
+    end
+    function ns.CastPreview(on)
+        previewing = on and true or false
+        Example(on or moving)
+    end
+    -- unlocked: drag it, wheel: size
+    function ns.CastMove(on)
+        if on then
+            if not On() then return end
+            Build()
+            Example(true)
+            box:EnableMouse(true)
+            box:EnableMouseWheel(true)
+            label = label or MakeLabel("WatchXCastBarLabel")
+            label:Set(box, "|cffffd100Cast bar|r · drag to move · wheel: size (" .. Pct(box:GetScale()) .. ")")
+        elseif box then
+            if box.dragging then box.dragging = nil; box:StopMovingOrSizing() end
+            box:EnableMouse(false)
+            box:EnableMouseWheel(false)
+            if label then label:Hide() end
+            Example(previewing)
+        end
+    end
+    -- /wx cast: a made-up 2.5 s cast with 120 ms of latency, then a 3 s channel, then one interrupted
+    function ns.CastDemo()
+        if not On() then ns.Print("The cast bar is off – Settings > Cast bar (or the WatchX page) switches it on.") return end
+        if moving then ns.StopMove() end
+        Build(); Look()
+        box.example = nil
+        cur = { name = "Frostbolt", icon = "Interface\\Icons\\Spell_Frost_FrostBolt02", dur = 2.5, start = GetTime(), lag = 0.12 }
+        Run()
+        C_Timer.After(2.6, function()
+            if cur and cur.name == "Frostbolt" then Finish("done") end
+            C_Timer.After(0.6, function()
+                cur = { name = "Arcane Missiles", icon = "Interface\\Icons\\Spell_Nature_StarFall", dur = 3, start = GetTime(), channel = true, lag = 0.12 }
+                Run()
+                C_Timer.After(3.1, function()
+                    if cur and cur.channel then Finish("done") end
+                    C_Timer.After(0.6, function()
+                        cur = { name = "Fireball", icon = "Interface\\Icons\\Spell_Fire_FlameBolt", dur = 3.5, start = GetTime(), lag = 0.12, why = "Interrupted" }
+                        Run()
+                        C_Timer.After(1.4, function() if cur and cur.name == "Fireball" then Finish("fail") end end)
+                    end)
+                end)
+            end)
+        end)
+        ns.Print("Cast bar: a test – a 2.5 s cast (the red: 120 ms of latency), a 3 s channel, then one interrupted. Unlock bars to move it.")
+    end
+
+    -- Settings > WatchX > Cast bar
+    function ns.OpenCastSettings() ns.OpenWindow("castbar") end
+    function ns.BuildCastSettings()
+        local page = CreateFrame("Frame", "WatchXCastOptions", UIParent)
+        page:Hide()
+        local L, CTRL = 20, 200
+        local title = page:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+        title:SetPoint("TOPLEFT", page, "TOPLEFT", 16, -16)
+        title:SetText("Cast bar")
+        local sub = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+        sub:SetPoint("LEFT", title, "RIGHT", 10, -1)
+        sub:SetText("your casts: icon, name, time and latency – like Quartz  ·  it shows here while this page is open")
+        local y, refresh = -50, {}
+        local function changed() ns.RefreshCast(); for _, fn in ipairs(refresh) do fn() end end
+        local function heading(text)
+            y = y - 8
+            local h = page:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+            h:SetPoint("TOPLEFT", page, "TOPLEFT", L, y)
+            h:SetText(text)
+            h:SetTextColor(EDGE[1], EDGE[2], EDGE[3])
+            y = y - 22
+        end
+        local function check(label, hint, key, default)
+            local cb, name, rowH = ns.SwitchRow(page, L - 4, y + 2, label, hint)
+            local function get() if default then return db()[key] ~= false end return db()[key] == true end
+            cb:SetScript("OnClick", function(self) db()[key] = self:GetChecked() and true or false; changed() end)
+            refresh[#refresh + 1] = function() cb:SetChecked(get()) end
+            y = y - rowH
+        end
+        local function stepper(label, hint, key, default, step, lo, hi, fmt)
+            local lab = page:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+            lab:SetPoint("TOPLEFT", page, "TOPLEFT", L + 4, y - 4)
+            lab:SetText(label)
+            local val = page:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+            local function get() return tonumber(db()[key]) or default end
+            local function go(d)
+                db()[key] = math.floor(math.max(lo, math.min(hi, get() + d)) * 100 + 0.5) / 100
+                changed()
+            end
+            local minus = FlatButton(page, "-", 24, 20, function() go(-step) end)
+            minus:SetPoint("TOPLEFT", page, "TOPLEFT", CTRL, y - 1)
+            val:SetPoint("LEFT", minus, "RIGHT", 2, 0)
+            val:SetWidth(48)
+            local plus = FlatButton(page, "+", 24, 20, function() go(step) end)
+            plus:SetPoint("LEFT", val, "RIGHT", 2, 0)
+            if hint then
+                local h = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+                h:SetPoint("LEFT", plus, "RIGHT", 10, 0)
+                h:SetText(hint)
+            end
+            refresh[#refresh + 1] = function() val:SetText(fmt(get())) end
+            y = y - 27
+        end
+        heading("CAST BAR")
+        check("Cast bar", "your own casts and channels, mid-screen", "castBar", false)
+        check("Hide the game's cast bar", "while WatchX's is on – back when you switch it off", "castHideBlizz", true)
+        heading("ON IT")
+        check("Spell name", nil, "castName", true)
+        check("Time", "what's left", "castTime", true)
+        check("…and the whole cast", "\"1.2 / 2.5\"", "castTotal", true)
+        check("Latency", "red at the end: from sending the cast to the server starting it – cast the next one there", "castLag", true)
+        check("Latency in ms", "under the bar", "castLagText", false)
+        heading("SIZE")
+        stepper("Icon size", "0 = no icon · normal 24", "castIcon", 24, 2, 0, 64, function(v) return tostring(math.floor(v)) end)
+        stepper("Width", "normal 240", "castWidth", 240, 20, 120, 500, function(v) return tostring(math.floor(v)) end)
+        stepper("Height", "normal 20", "castHeight", 20, 2, 12, 40, function(v) return tostring(math.floor(v)) end)
+        stepper("Size", "or the wheel over it, unlocked", "castScale", 1, 0.1, 0.6, 3, function(v) return Pct(v) end)
+        y = y - 6
+        local test = Button(page, "Test", 80, 22, function() ns.CastDemo() end)
+        test:SetPoint("TOPLEFT", page, "TOPLEFT", L, y)
+        local th = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+        th:SetPoint("LEFT", test, "RIGHT", 10, 0)
+        th:SetText("a cast, a channel, one interrupted  ·  /wx cast  ·  Unlock bars (top) to move it")
+        y = y - 34
+        page:SetScript("OnShow", function() for _, fn in ipairs(refresh) do fn() end; ns.CastPreview(true) end)
+        page:SetScript("OnHide", function() ns.CastPreview(false) end)
+        page.contentH = -y + 40
+        ns.AddTab("castbar", page, true)
     end
 end)() end
 
@@ -18632,7 +19128,7 @@ do (function()
         { title = "Combat helpers", img = "combat",
           text = "Small helpers for a fight, each where you put it: your class's procs, how much your shield still soaks up, the range to your target and theirs to you, low health, an exact swing timer – and a line when you dispel something, or an enemy dispels a buff off you.",
           how = { "|cffffd100Unlock bars|r (top of the settings) – drag them; they line up with each other",
-                  "|cffffd100/wx procs · /wx shield · /wx range demo · /wx hp · /wx swing · /wx dispel|r – a test of each" },
+                  "|cffffd100/wx procs · /wx shield · /wx range demo · /wx hp · /wx swing · /wx cast · /wx dispel|r – a test of each" },
           ticks = {
             Tick("Class procs", "Overpower, Fingers of Frost, Clearcasting …", function() return db().procs ~= false end, function(v) db().procs = v end),
             Tick("Shield", "Ice Barrier, Power Word: Shield, wards, potions", function() return db().shieldBar ~= false end,
@@ -18641,6 +19137,8 @@ do (function()
                 function(v) db().plateRange = v; if ns.StartRange then ns.StartRange() end end),
             Tick("Low health", "a quiet pulsing icon", function() return db().lowHp ~= false end,
                 function(v) db().lowHp = v; if ns.UpdateLowHP then ns.UpdateLowHP() end end),
+            Tick("Cast bar", "your casts: icon, time, latency – like Quartz", function() return db().castBar == true end,
+                function(v) db().castBar = v; if ns.RefreshCast then ns.RefreshCast() end end),
             Tick("Swing timer", "your next melee swing", function() return db().swingTimer ~= false end,
                 function(v) db().swingTimer = v; if ns.RefreshSwing then ns.RefreshSwing() end end),
             Tick("Wand timer", "your next wand shot (a hunter's: Auto Shot)", function() return db().wandTimer ~= false end,
@@ -18891,6 +19389,8 @@ end)() end
 do (function()
     local NEWS = {   -- newest first
         { v = "2.38.0", items = {
+            { "Cast bar", "Your own casts, like Quartz: the spell's icon (its size yours), the time, and your latency in red at the end – cast the next one there. Off unless you switch it on: Settings > Cast bar.",
+              "Interface\\Icons\\Spell_Frost_FrostBolt02", function() if ns.CastDemo then ns.CastDemo() end end },
             { "Buff warnings without the sound", "A buff running out still says so mid-screen and in chat – the sound can be switched off: Buff warnings, \"Sound with it\".",
               "Interface\\Icons\\Spell_Holy_Silence", function() if ns.OpenBuffSettings then ns.OpenBuffSettings() end end },
             { "Classic Era look", "WatchX in the old Classic Era UI's silver instead of Forever's gold – silver edges, cool black. Settings: Look, or the setup guide's first page.",

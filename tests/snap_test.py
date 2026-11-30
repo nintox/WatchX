@@ -13,11 +13,11 @@ SNAPPED = {}
 local s = NS.Snap
 NS.Snap = function(f) SNAPPED[#SNAPPED + 1] = f:GetName() or "?" return s(f) end
 function drop(f) f.dragging = true; f:GetScript("OnDragStop")(f) end
-NS.db.shieldBar = true
+NS.db.shieldBar = true; NS.db.castBar = true
 ''')
 # every movable one we can make here: its drag stop snaps
 ex('NS.StartMove(); tick(0.3, 0.1)')
-frames = ev('(function() local t = {} for _, n in ipairs({ "WatchXShield", "WatchXSwing", "WatchXRange", "WatchXLowHP", "WatchXKillingBlow", "WatchXProc", "WatchXCombatText", "WatchXPorts", "WatchXDispels" }) do if _G[n] and _G[n]:GetScript("OnDragStop") then t[#t + 1] = n end end return table.concat(t, ",") end)()')
+frames = ev('(function() local t = {} for _, n in ipairs({ "WatchXShield", "WatchXSwing", "WatchXCastBar", "WatchXRange", "WatchXLowHP", "WatchXKillingBlow", "WatchXProc", "WatchXCombatText", "WatchXPorts", "WatchXDispels" }) do if _G[n] and _G[n]:GetScript("OnDragStop") then t[#t + 1] = n end end return table.concat(t, ",") end)()')
 print("    movable here: " + str(frames))
 for n in str(frames).split(","):
     if not n: continue
