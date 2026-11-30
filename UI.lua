@@ -12458,7 +12458,10 @@ do (function()
     local function Opt(k) return D()[k] ~= false end
     local function W() return math.max(120, math.min(500, tonumber(D().castWidth) or 240)) end
     local function H() return math.max(12, math.min(40, tonumber(D().castHeight) or 20)) end
-    function ns.CastIconSize() return math.max(0, math.min(64, tonumber(db().castIcon) or 24)) end
+    function ns.CastIconSize()
+        if db().castIconShow == false then return 0 end   -- (the icon switched off)
+        return math.max(0, math.min(64, tonumber(db().castIcon) or 24))
+    end
     local function Secret(v) return issecretvalue and issecretvalue(v) or false end
     local function Plain(v) if Secret(v) then return nil end return v end
     local CW = 0   -- the fill's full width (the bar's inside)
@@ -12529,6 +12532,7 @@ do (function()
             if button ~= "RightButton" then return end
             ns.ShowMenu(self, "Cast bar", {
                 { "Center  |cff9d9282(left – right; as high as it is)|r", function() ns.CenterOne(self) end },
+                { db().castIconShow == false and "Show its icon" or "Hide its icon", function() db().castIconShow = (db().castIconShow == false) and nil or false; ns.RefreshCast() end },
                 { "Hide the cast bar", function() db().castBar = false; ns.RefreshCast() end },
                 { "Settings…", function() ns.OpenCastSettings() end },
             })
@@ -13053,6 +13057,7 @@ do (function()
         check("Cast bar", "your own casts and channels, mid-screen", "castBar", false)
         check("Hide the game's cast bar", "while WatchX's is on – back when you switch it off", "castHideBlizz", true)
         heading("ON IT")
+        check("Icon", "the spell's icon beside the bar", "castIconShow", true)
         check("Spell name", nil, "castName", true)
         check("Time", "what's left", "castTime", true)
         check("…and the whole cast", "\"1.2 / 2.5\"", "castTotal", true)
@@ -15778,13 +15783,18 @@ do (function()
         local style = WardStyle()
         local wl = d.shieldWards ~= false and wards and #wards > 0 and wards or nil
         local lines = style == "lines" and wl or nil
-        -- what the wards hold too, on the bar: "448 +523" – or "623 incl. 175" when only the total is known (the ward's in
+        -- what the wards hold too, on the bar: "448 +523" – or "623 · 175 Fire" when only the total is known (the ward's in
         -- it); hidden ones too (the game shows them)
         local tail = ""
         if wl and style ~= "text" then
             for _, wd in ipairs(wl) do
                 if wd.known ~= false then
-                    local ok, r = pcall(function() return tail .. " " .. Hex(wd.color) .. (wd.quiet and "incl. " or "+") .. Short(wd.amount) .. (wd.guess and "?" or "") .. "|r" end)
+                    local ok, r = pcall(function()
+                        if wd.quiet then   -- (the total has it: "623 · 175 Fire" – not "+", that would count it twice)
+                            return tail .. " |cff9d9282·|r " .. Hex(wd.color) .. Short(wd.amount) .. (wd.guess and "?" or "") .. (wd.school and (" " .. wd.school) or "") .. "|r"
+                        end
+                        return tail .. " " .. Hex(wd.color) .. "+" .. Short(wd.amount) .. (wd.guess and "?" or "") .. "|r"
+                    end)
                     if ok and r ~= nil then tail = r end
                 end
             end
@@ -16166,7 +16176,7 @@ do (function()
             end
             if est then mainAmt = math.max(0, total - wardSum) end
             -- the total hidden (a fight): the wards' part taken off it, if the game lets a hidden number be worked with –
-            -- then "448 +175" as out of a fight; else the total, with the wards' part shown in it ("623 incl. 175")
+            -- then "448 +175" as out of a fight; else the total, with the wards' part shown in it ("623 · 175 Fire")
             if mainAmt == nil and #wards > 0 and Secret(total) then
                 local sum = 0
                 for _, wd in ipairs(wards) do
@@ -16195,7 +16205,7 @@ do (function()
                 if type(Plain(mainAmt)) == "number" then top = math.max(top, mainAmt) end
                 l.mainTop = top
                 Paint(l.names, mainAmt, top, l.color, l.icon, nil, false, wards)
-            else   -- only the total: the wards are in it – what they hold shown in it ("623 incl. 175"), else named ("Ice Barrier + Fire Ward")
+            else   -- only the total: the wards are in it – what they hold shown in it ("623 · 175 Fire"), else named ("Ice Barrier + Fire Ward")
                 local names = l.names
                 if db().shieldWards ~= false then for _, wd in ipairs(wards) do if not wd.known then names = names .. " + " .. wd.name end end end
                 Paint(names, total or l.top, l.top, l.color, l.icon, nil, total == nil, wards)
@@ -20321,7 +20331,7 @@ do (function()
               "up", function() if ns.ShowHistory then ns.ShowHistory("standings") end end },
             { "KOS: who, and both ways", "Each KOS player says whose they are – \"from Kari\" under KOS in the list (sort by Marks, or search a name) – and their card when. Your list now goes out when you log in too – not only to those who log in after you. /wx kos: what went out and what came.",
               "skull", function() if ns.ShowHistory then ns.ShowHistory("kos") end end },
-            { "Shield bar in a fight", "A Fire or Frost Ward cast mid-fight shows in its own colour with what it holds – \"448 +175\", or \"623 incl. 175\" when the game only gives the total.",
+            { "Shield bar in a fight", "A Fire or Frost Ward cast mid-fight shows in its own colour with what it holds – \"448 +175\", or \"623 · 175 Fire\" when the game only gives the total.",
               "Interface\\Icons\\Spell_Ice_Lament", function() if ns.ShieldDemo then ns.ShieldDemo() end end },
             { "ON / OFF switches", "Every setting is a green or red switch now, with what it does under it.",
               "Interface\\Icons\\INV_Misc_Gear_01", function() if ns.OpenSettings then ns.OpenSettings() end end },
