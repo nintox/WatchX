@@ -4500,7 +4500,7 @@ function ns.BuildNearbySettings()
         function() return db().plateStance ~= false end, function(v) db().plateStance = v; ns.UpdatePlates() end)
     check("Cooldowns they use", "Blind, Vanish, Ice Block, trinket … over the icon until they're back",
         function() return db().plateCooldowns ~= false end, function(v) db().plateCooldowns = v; ns.UpdatePlates() end)
-    check("Class icon at the side", "left of the health bar – the row over the plate is then for the stance, potions and cooldowns",
+    check("Class icon at the side", "left of the health bar, up – clear of the game's icon there; the row over the plate is then for the stance, potions, cooldowns",
         function() return db().plateClassSide ~= false end, function(v) db().plateClassSide = v; ns.UpdatePlates() end)
     P.size = stepper("Icon size", "12 – 40 · normal 22", function() return ns.PlateSize() end, function(d)
         db().plateSize = math.max(12, math.min(40, ns.PlateSize() + d * 2)); ns.UpdatePlates()
@@ -12394,8 +12394,9 @@ local function UpdatePlate(unit, fresh)
         f.kosRing:SetPoint("TOPLEFT", f, "TOPLEFT", -edge, edge)
         f.kosRing:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", edge, -edge)
     end
-    -- the class icon: left of the health bar (normal – the row over the plate is then for the stance, potions and
-    -- cooldowns), or over the plate with those round it
+    -- the class icon: left of the health bar and up, clear of the game's own icon there (a cast or a cooldown, left
+    -- of the bar) – normal; the row over the plate is then for the stance, potions and cooldowns – or over the plate
+    -- with those round it
     local ox, oy = ns.PlateOffset()
     local uf = type(plate.UnitFrame) == "table" and plate.UnitFrame or nil
     local under = uf and ((type(uf.healthBar) == "table" and uf.healthBar) or (type(uf.HealthBar) == "table" and uf.HealthBar)) or nil
@@ -12408,7 +12409,7 @@ local function UpdatePlate(unit, fresh)
         f.row:SetSize(1, 1)
         f.row:ClearAllPoints()
         if side then
-            f:SetPoint("RIGHT", under, "LEFT", -6, 0)
+            f:SetPoint("BOTTOMRIGHT", under, "TOPLEFT", -4, 7)
             f.row:SetPoint("BOTTOM", plate, "TOP", ox, oy)
         else
             f:SetPoint("BOTTOM", plate, "TOP", ox, oy)

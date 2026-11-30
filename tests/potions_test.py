@@ -166,8 +166,9 @@ for u, p in pairs(PLATES) do p.UnitFrame = CreateFrame("Frame", nil, p); p.UnitF
 cast("nameplate1", 6615); cast("nameplate1", 71); tick(0.3); NS.UpdatePlates()
 """)
 f1 = 'PF.nameplate1'
-check(ev('(select(1, %s:GetPoint(1)))' % f1) == "RIGHT" and ev('select(2, %s:GetPoint(1)) == PLATES.nameplate1.UnitFrame.healthBar' % f1),
-      "class icon left of the health bar")
+check(ev('(select(1, %s:GetPoint(1)))' % f1) == "BOTTOMRIGHT" and ev('select(2, %s:GetPoint(1)) == PLATES.nameplate1.UnitFrame.healthBar' % f1)
+      and ev('(select(3, %s:GetPoint(1)))' % f1) == "TOPLEFT" and ev('(select(5, %s:GetPoint(1)))' % f1) > 0,
+      "class icon left of the health bar and up (clear of the game's own icon left of the bar)")
 check(ev('%s.stance:IsShown() and select(2, %s.stance:GetPoint(1)) == %s.row' % (f1, f1, f1)), "the stance in the row over the plate")
 check(ev('%s.pots[1]:IsShown() and select(2, %s.pots[1]:GetPoint(1)) == %s.row' % (f1, f1, f1)), "the potion beside it, in that row")
 check(ev('select(2, %s.row:GetPoint(1)) == PLATES.nameplate1' % f1), "the row over the plate")
