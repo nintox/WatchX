@@ -157,7 +157,14 @@ ex('C_UnitAuras.GetPlayerAuraBySpellID = function(id) if id == 13033 then return
 check(ev('bar()') == "Ice Barrier | SEC401 +SEC99", "the game gives each one's amount (hidden): shown as it gives them: " + str(ev('bar()')))
 # nothing per shield, the total hidden too: the total only
 ex('C_UnitAuras.GetPlayerAuraBySpellID = function(id) if id == 13033 or id == 10225 then return { name = "SEC" } end end; UnitGetTotalAbsorbs = function() return "SECT" end; tick(0.3, 0.1)')
-check(ev('bar()') == "Ice Barrier | SECT" and ev('lines()') == 1, "nothing per shield, the total hidden: the total, the ward a line: " + str(ev('bar()')))
+check(ev('bar()') == "Ice Barrier + Fire Ward | SECT" and ev('lines()') == 1, "nothing per shield, the total hidden: the total, named for both, the ward a line: " + str(ev('bar()')))
+# Wards as: In the bar (the default) – the total has the ward in it: not drawn after it again (seen in game: Ice Barrier
+# 623 with the Fire Ward's 175 drawn on past the bar's end)
+ex('local o = NS.db.shieldWardStyle; NS.db.shieldWardStyle = nil; OLDSTYLE = o; tick(0.3, 0.1)')
+check(ev('segs()') == 0 and ev('bar()') == "Ice Barrier + Fire Ward | SECT", "in the bar, only the hidden total: no ward drawn after it (in it already), named for both: " + str(ev('segs()')) + " " + str(ev('bar()')))
+ex('UnitGetTotalAbsorbs = function() return 623 end; tick(0.3, 0.1)')
+check(ev('segs()') == 1 and ev('bar()') == "Ice Barrier | 448 +175", "the total readable: each its own again – the ward after the shield, in the bar: " + str(ev('bar()')))
+ex('NS.db.shieldWardStyle = OLDSTYLE; UnitGetTotalAbsorbs = function() return "SECT" end; tick(0.3, 0.1)')
 ex('CHATLINES = {}; SlashCmdList.WATCHX("shield why")')
 check("won't say what's in it" in ev('table.concat(CHATLINES, " | ")'), "/wx shield why in a fight: what the game says of each one")
 ex('COMBAT = false; C_UnitAuras.GetPlayerAuraBySpellID = function() return nil end; UnitGetTotalAbsorbs = nil; AURAS = {}; issecretvalue = nil; fire("UNIT_AURA", "player"); tick(0.3, 0.1)')
@@ -275,7 +282,7 @@ ex('UnitGetTotalAbsorbs = function() return 0 end; tick(0.3, 0.1); COMBAT = fals
 # what a ward held once isn't carried into the next fight
 ex('AURAS = { S("Ice Barrier", 13033, 82), S("Fire Ward", 10225, 83) }; TIPS[82] = "Absorbs 448 damage."; TIPS[83] = "Absorbs 40 Fire damage."; fire("UNIT_AURA", "player"); tick(0.3, 0.1); AURAS = {}; fire("UNIT_AURA", "player"); tick(0.3, 0.1)')
 ex('COMBAT = true; issecretvalue = function(v) return v == "SEC" end; UnitGetTotalAbsorbs = function() return 971 end; C_UnitAuras.GetPlayerAuraBySpellID = function(id) if id == 13033 or id == 10225 then return { name = "SEC" } end end; AURAS = { { name = "SEC", spellId = "SEC", auraInstanceID = "SEC" } }; tick(0.5, 0.1)')
-check(ev('bar()') == "Ice Barrier | 971", "a new fight: the ward's old 40 not used (unknown now: the total only): " + str(ev('bar()')))
+check(ev('bar()') == "Ice Barrier + Fire Ward | 971", "a new fight: the ward's old 40 not used (unknown now: the total only, named for both): " + str(ev('bar()')))
 ex('COMBAT = false; C_UnitAuras.GetPlayerAuraBySpellID = function() return nil end; UnitGetTotalAbsorbs = nil; AURAS = {}; issecretvalue = nil; fire("UNIT_AURA", "player"); tick(0.3, 0.1)')
 # the settings page's example stays while it's open (UNIT_AURA coming)
 ex('NS.OpenWindow("shield"); fire("UNIT_AURA", "player"); tick(0.3, 0.1)')

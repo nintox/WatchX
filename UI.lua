@@ -14247,6 +14247,8 @@ do (function()
         fr.bar:SetStatusBarTexture("Interface\\TargetingFrame\\UI-StatusBar")
         fr.bar:SetMinMaxValues(0, 1)
         fr.bar:SetValue(1)
+        -- (a ward after a hidden amount that holds more than was thought: cut at the bar's end, never past it)
+        if fr.bar.SetClipsChildren then pcall(fr.bar.SetClipsChildren, fr.bar, true) end
         -- the icon: a square as tall as the bar, in the same frame (black back, gold edge), a dark sweep over it as
         -- the shield's time runs down (the game's own, like a buff's), the seconds on it
         fr.iconBox = CreateFrame("Frame", nil, fr)
@@ -14450,7 +14452,9 @@ do (function()
         local n, prev = 0, fill
         for _, wd in ipairs(wards or {}) do
             local a = tonumber(Plain(wd.amount))
-            if fill and a and a > 0 and cap and cap > 0 and len > 0 then
+            -- (quiet: only the game's total is known, and the ward's in it – drawn after it again, it was counted twice
+            -- and ran off the end of the bar)
+            if fill and a and a > 0 and not wd.quiet and cap and cap > 0 and len > 0 then
                 n = n + 1
                 local t = fr.segs[n]
                 if not t then
@@ -14903,8 +14907,10 @@ do (function()
                 if type(Plain(mainAmt)) == "number" then top = math.max(top, mainAmt) end
                 l.mainTop = top
                 Paint(l.names, mainAmt, top, l.color, l.icon, nil, false, wards)
-            else
-                Paint(l.names, total or l.top, l.top, l.color, l.icon, nil, total == nil, wards)
+            else   -- only the total: the wards are in it – the name says so ("Ice Barrier + Fire Ward  623")
+                local names = l.names
+                if db().shieldWards ~= false then for _, w in ipairs(wl) do names = names .. " + " .. w.name end end
+                Paint(names, total or l.top, l.top, l.color, l.icon, nil, total == nil, wards)
             end
             SetTimer(soon, soonDur)
         else
