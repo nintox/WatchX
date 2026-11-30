@@ -48,7 +48,7 @@ check("Kari Berg" in seen and "Tarren Mill" in seen and "56.3, 20.4" in seen, "s
 check("camps the flight path" in seen, "and the note")
 fights = str(ev('shown(WatchXHistory.pc.boxes[2].lines)'))
 print("    fights: " + fights)
-check("Killed us 1" in fights and "We killed them 1" in fights and "Ola Nord" in fights and "Kari Berg" in fights, "fights: who he killed, who killed him")
+check("Killed you and yours 1" in fights and "You and yours killed them 1" in fights and "(you 0" in fights and "Ola Nord" in fights and "Kari Berg" in fights, "fights: you and yours (yours alone in brackets), who he killed, who killed him")
 bounty = str(ev('shown(WatchXHistory.pc.boxes[3].lines)'))
 print("    bounty: " + bounty)
 check("a kill" in bounty and "1/5 kills" in bounty and "owed" in bounty and "Tor Lund" in bounty, "bounty: reward a kill, kills, posted by Tor, Kari's claim owed")

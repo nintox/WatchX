@@ -2689,28 +2689,35 @@ do
         if r.note then L:Line(nil, "|cffffff99Note: " .. r.note .. "|r") end
         -- Fights
         local ev = ns.EnemyEvents(key)
-        local killedUs, weKilled, hisVictims, hisKillers = 0, 0, {}, {}
+        -- (you and yours: you, your guild and your friends – what's shared; yours alone in brackets)
+        local killedUs, weKilled, killedMe, iKilled, hisVictims, hisKillers = 0, 0, 0, 0, {}, {}
         for _, e in ipairs(ev) do
             if e.kind == "death" then
                 killedUs = killedUs + 1
                 local n = e.who[1]
                 if n then hisVictims[n] = (hisVictims[n] or 0) + 1 end
+                if n and ns.IsMe(n) then killedMe = killedMe + 1 end
             elseif e.kind == "kill" then
                 weKilled = weKilled + 1
-                for _, n in ipairs(e.who) do hisKillers[n] = (hisKillers[n] or 0) + 1 end
+                for _, n in ipairs(e.who) do
+                    hisKillers[n] = (hisKillers[n] or 0) + 1
+                    if ns.IsMe(n) then iKilled = iKilled + 1 end
+                end
             end
         end
         L = pc.boxes[2].lines
         L:Reset(-6)
         L:Head("Fights", 0.8, 0.64, 0.3)
-        L:Line(nil, "|cffff5a5aKilled us " .. killedUs .. "×|r      |cff5fdc5fWe killed them " .. weKilled .. "×|r", nil, nil, 18)
+        L:Line(nil, "|cffff5a5aKilled you and yours " .. killedUs .. "×|r  |cff9d9282(you " .. killedMe .. "×)|r")
+        L:Line(nil, "|cff5fdc5fYou and yours killed them " .. weKilled .. "×|r  |cff9d9282(you " .. iKilled .. "×)|r")
         local function Top(map, title, cr2, cg2, cb2)
             L:Head(title, cr2, cg2, cb2)
             local list = {}
             for n, c in pairs(map) do list[#list + 1] = { n, c } end
             table.sort(list, function(x, y) if x[2] ~= y[2] then return x[2] > y[2] end return x[1] < y[1] end)
             if #list == 0 then L:Line(nil, "|cff808080nobody|r") end
-            for i = 1, math.min(3, #list) do L:Line(RelIconOf(list[i][1]), (Who(list[i][1])), "×" .. list[i][2]) end
+            for i = 1, math.min(2, #list) do L:Line(RelIconOf(list[i][1]), (Who(list[i][1])), "×" .. list[i][2]) end
+            if #list > 2 then L.pool[L.n].right:SetText("×" .. list[2][2] .. "  |cff9d9282+" .. (#list - 2) .. "|r") end
         end
         Top(hisVictims, "Who they killed", 1, 0.35, 0.35)
         Top(hisKillers, "Who killed them", 0.37, 0.86, 0.37)
@@ -3244,7 +3251,7 @@ do
         -- the tiles
         kb.tiles = {}
         local tw = math.floor((W - 24) / 4)
-        for i, spec in ipairs({ { SKULL, "KOS kills" }, { COIN, "Bounties claimed" }, { BONE, "KOS players killed us" }, { CROWN, "GAMER #1" } }) do
+        for i, spec in ipairs({ { SKULL, "KOS kills" }, { COIN, "Bounties claimed" }, { BONE, "Killed by KOS" }, { CROWN, "GAMER #1" } }) do
             local t = Field(CreateFrame("Frame", nil, kb))
             t:SetSize(tw, 42)
             t:SetPoint("TOPLEFT", kb, "TOPLEFT", (i - 1) * (tw + 8), 0)
@@ -4913,14 +4920,14 @@ function ns.AddEnemyHistoryLines(key)
             local by = {}
             for _, g in ipairs(L.g) do by[g.who] = (by[g.who] or 0) + 1 end
             local last = L.g[1]
-            GameTooltip:AddLine("Killed us " .. #L.g .. "×: " .. Names(by) .. " · last " .. AgoLong(now - (last.t or now)) .. " ago"
+            GameTooltip:AddLine("Killed you and yours " .. #L.g .. "×: " .. Names(by) .. " · last " .. AgoLong(now - (last.t or now)) .. " ago"
                 .. (last.z and (" in " .. last.z) or ""), 1, 0.45, 0.45, true)
         end
         if #L.k > 0 then
             local by = {}
             for _, k in ipairs(L.k) do for n in pairs(k.by or {}) do by[n] = (by[n] or 0) + 1 end end
             local last = L.k[1]
-            GameTooltip:AddLine("We killed them " .. #L.k .. "×: " .. Names(by) .. " · last " .. AgoLong(now - (last.t or now)) .. " ago"
+            GameTooltip:AddLine("You and yours killed them " .. #L.k .. "×: " .. Names(by) .. " · last " .. AgoLong(now - (last.t or now)) .. " ago"
                 .. (last.z and (" in " .. last.z) or ""), 0.4, 1, 0.4, true)
         end
     end

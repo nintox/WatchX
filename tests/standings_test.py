@@ -74,7 +74,7 @@ ex('WatchXHistory:Hide()')
 # the tooltip: who they've killed, who's killed them
 ex('TIPL = {}; local oA = GameTooltip.AddLine; GameTooltip.AddLine = function(self, t, ...) TIPL[#TIPL + 1] = tostring(t) end; NS.AddEnemyHistoryLines("Bram-Stone"); GameTooltip.AddLine = oA')
 tip = " | ".join(str(v) for v in ev('TIPL').values())
-check("Killed us 3" in tip and "Kari 1" in tip, "the tooltip: killed us 3×, Kari 1, … " + tip[:160])
+check("Killed you and yours 3" in tip and "Kari 1" in tip, "the tooltip: killed you and yours 3×, Kari 1, … " + tip[:160])
 # someone says hello: your own kills and ganks go out again, not others'
 ex('tick(61, 1); SAID = {}; hear("Lise-Dal", "H", "123"); tick(12)')   # (a minute on: what was just sent isn't sent again)
 check(ev('sent("~X~Grim-Hex~Grim Hex~ROGUE~Rikerud~")') >= 1 and ev('sent("~Y~Bram-Stone~Bram Stone~WARRIOR~Rikerud~")') >= 1, "hello: your own go out again")
