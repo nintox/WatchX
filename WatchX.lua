@@ -1408,19 +1408,38 @@ function SF.Near(unit, key)
 end
 
 -- still = it's there all the same (you only changed target): nothing.
+-- Still in sight after all? A nameplate that only flickered – on a zeppelin or a boat they go and come back under
+-- another token – or they're your target, mouseover or focus, plain to see: not a stealth.
+function SF.InSight(key)
+    for u, k in pairs(plateKeys) do
+        if k == key and Plain(UnitExists(u)) == true then return true end
+    end
+    for _, u in ipairs({ "target", "mouseover", "focus" }) do
+        if Plain(UnitExists(u)) == true and Plain(UnitIsPlayer(u)) == true and PlayerKey(u) == key
+            and (not UnitIsVisible or Plain(UnitIsVisible(u)) ~= false) then return true end
+    end
+    return false
+end
+SF.CONFIRM = 0.4
 function ns.StealthGone(unit, still)
     local p, n, started = SF.pend[unit], SF.near[unit], SF.start[unit]
     SF.pend[unit], SF.start[unit], SF.near[unit] = nil, nil, nil
     if still or not (p or n) then return end
     if UnitIsDead and Plain(UnitIsDead(unit)) == true then return end
     local now = GetTime()
-    if p and now - p.at <= SF.GONE then
-        ns.cardSeen.stealthPlate = ns.cardSeen.stealthPlate + 1
-        SF.Stealth(p.key, p.what, true)
-    elseif n and now - n.at <= SF.NEAR and not (started and now - started < SF.LONG) then
-        ns.cardSeen.stealthNear = ns.cardSeen.stealthNear + 1
-        SF.Stealth(n.key, n.what, "near")
-    end
+    local key, what, how
+    if p and now - p.at <= SF.GONE then key, what, how = p.key, p.what, true
+    elseif n and now - n.at <= SF.NEAR and not (started and now - started < SF.LONG) then key, what, how = n.key, n.what, "near" end
+    if not key then return end
+    -- a moment later: still there (a flicker)? then not
+    C_Timer.After(SF.CONFIRM, function()
+        ns.Safe("stealth", function()
+            if SF.InSight(key) then ns.cardSeen.flicker = (ns.cardSeen.flicker or 0) + 1 return end
+            if how == "near" then ns.cardSeen.stealthNear = ns.cardSeen.stealthNear + 1
+            else ns.cardSeen.stealthPlate = ns.cardSeen.stealthPlate + 1 end
+            SF.Stealth(key, what, how)
+        end)
+    end)
 end
 
 local function OnStealthCast(unit, spellID, castGUID)

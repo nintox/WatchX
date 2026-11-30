@@ -6009,6 +6009,22 @@ function PlaceToast()
     if ns.PlaceCard then ns.PlaceCard() end   -- the click on it goes along (out of combat)
 end
 
+-- The card's hint ("click: target") beside its heading: the card made wide enough for both, or – docked on the list,
+-- its width the list's – left out when there's no room (its tooltip says it too). Never one over the other.
+function ns.ToastHint(text)
+    if not toast then return end
+    text = text or ""
+    toast.hint:SetText(text)
+    if text == "" then return end
+    local need = 44 + (toast.head:GetStringWidth() or 0) + 14 + (toast.hint:GetStringWidth() or 0) + 6
+    if (toast:GetWidth() or 0) >= need then return end
+    if toast.docked then toast.hint:SetText("")
+    else
+        toast:SetWidth(need)
+        if ns.PlaceCard then ns.PlaceCard() end
+    end
+end
+
 function ns.ShowStealthToast(e, kind)
     if not toast then
         toast = CreateFrame("Frame", "WatchXStealthToast", UIParent)
@@ -6085,13 +6101,13 @@ function ns.ShowStealthToast(e, kind)
     toast:EnableMouse((e.sample and not toast.docked) and true or false)
     toast:SetAlpha(1)
     toast:Show()
-    toast.hint:SetText("")
+    ns.ToastHint("")
     toast.player = (not e.sample) and e or nil
     toast.waitCombat = false
     if toast.player then
         if InCombatLockdown() then
             toast.waitCombat = true   -- secure buttons can't change in combat: armed when it ends
-            toast.hint:SetText("click after combat")
+            ns.ToastHint("click after combat")
         else
             ns.ArmCard()
         end
@@ -6134,7 +6150,7 @@ function ns.ArmCard()
     if not ns.PlaceCard() then return end
     cardBtn:Show()
     toast.armed = true
-    toast.hint:SetText("click: target")
+    ns.ToastHint("click: target")
     toast.waitCombat = false
 end
 

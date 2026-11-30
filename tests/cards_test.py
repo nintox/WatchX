@@ -22,7 +22,7 @@ UnitLevel = function(u) if ENEMY[u] then return 60 end return oL(u) end
 UnitIsDead = function(u) return false end
 UnitRace = function(u) if ENEMY[u] then return ENEMY[u][4] or "Orc" end return oR(u) end
 function plate(u, first, last, class, race) ENEMY[u] = { first, last, class, race } end
-function gone(u) fire("NAME_PLATE_UNIT_REMOVED", u); ENEMY[u] = nil end
+function gone(u) fire("NAME_PLATE_UNIT_REMOVED", u); ENEMY[u] = nil; tick(0.5, 0.1) end   -- (the card: a moment after)
 function card()
   local t = _G.WatchXStealthToast
   if not (t and t:IsShown()) then return "" end
@@ -89,7 +89,7 @@ ex(r'''
 plate("target", "Tess", "Dagger", "ROGUE"); fire("PLAYER_TARGET_CHANGED"); hide(); tick(6)
 local id = {} SECRET[id] = true
 fire("UNIT_SPELLCAST_SUCCEEDED", "target", "Cast-5", id)
-ENEMY["target"] = nil; fire("PLAYER_TARGET_CHANGED")
+ENEMY["target"] = nil; fire("PLAYER_TARGET_CHANGED"); tick(0.5, 0.1)
 ''')
 check("Tess Dagger" in ev('card()') and ev('card()').startswith("Stealthed"), "your target stealths (no nameplates): the stealth card")
 ex('hide(); tick(10)')
@@ -101,6 +101,33 @@ fire("UNIT_SPELLCAST_SUCCEEDED", "nameplate8", "Cast-3-4170-0-7-5215-0000ABCDEF"
 ''')
 check(ev('card()').startswith("Stealthed"), "the spell read from the cast's GUID (Prowl): the card at once")
 ex('gone("nameplate8"); hide(); tick(10)')
+
+# not a stealth: the nameplate only flickered (on a zeppelin or a boat they go and come back under another token)
+ex(r'''
+plate("nameplate14", "Jay", "Leno", "ROGUE"); fire("NAME_PLATE_UNIT_ADDED", "nameplate14"); hide(); tick(6)
+local id = {} SECRET[id] = true
+fire("UNIT_SPELLCAST_SUCCEEDED", "nameplate14", "Cast-6", id)
+fire("NAME_PLATE_UNIT_REMOVED", "nameplate14"); ENEMY["nameplate14"] = nil
+tick(0.1)
+plate("nameplate15", "Jay", "Leno", "ROGUE"); fire("NAME_PLATE_UNIT_ADDED", "nameplate15")
+tick(0.6, 0.1)
+''')
+check(ev('card()') == "", "a plate that flickers (back at once under another token): no stealth card")
+ex('gone("nameplate15"); hide(); tick(10)')
+# ...nor when they're your target, plain to see, as their plate goes
+ex(r'''
+plate("nameplate16", "Jay", "Leno", "ROGUE"); plate("target", "Jay", "Leno", "ROGUE"); fire("NAME_PLATE_UNIT_ADDED", "nameplate16"); hide(); tick(6)
+local id = {} SECRET[id] = true
+fire("UNIT_SPELLCAST_SUCCEEDED", "nameplate16", "Cast-7", id)
+gone("nameplate16")
+''')
+check(ev('card()') == "", "your target, still there, as their plate goes: no stealth card")
+ex('ENEMY["target"] = nil; fire("PLAYER_TARGET_CHANGED"); hide(); tick(10)')
+# the card's hint never over its heading
+ex('NS.ShowStealthToast({ key = "Borni-Straighthorn", name = "Borni Straighthorn", level = 36, class = "DRUID" }); NS.ArmCard(); tick(0.1)')
+w, hw, hint = ev('WatchXStealthToast:GetWidth()'), ev('WatchXStealthToast.head:GetStringWidth()'), str(ev('WatchXStealthToast.hint:GetText()'))
+check(hint == "" or w >= 44 + hw + 14 + ev('WatchXStealthToast.hint:GetStringWidth()'), "the card's hint beside its heading, not over it (w %s, head %s, hint '%s')" % (w, hw, hint))
+ex('hide(); tick(10)')
 
 # 6) the KOS player again, half an hour later (the list never opened in between): the card again
 ex('gone("nameplate1"); hide(); tick(1800, 5)')
