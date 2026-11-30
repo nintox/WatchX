@@ -2036,6 +2036,17 @@ function ns.KOSWho(r, ago)
     if r.kosBy then return "added by you" .. when end
     return "added by you"
 end
+-- The same, short, for a list row: "from Kari Berg", "by <your alt>", "guild on KOS" – nothing for your own.
+function ns.KOSSource(r, kos)
+    if not r then return nil end
+    local function N(n) return ((n or "?"):gsub("%-", " ")) end
+    if r.kos then
+        if r.kosFrom then return "from " .. N(r.kosFrom) end
+        if r.kosBy and not (ns.IsMe and ns.IsMe(r.kosBy)) then return "by " .. N(r.kosBy) end
+        return nil
+    end
+    if kos then return "guild on KOS" end
+end
 local PCOLS = {   -- players
     { key = "name", label = "Name", w = 150, j = "LEFT" },
     { key = "level", label = "Lvl", w = 34, j = "CENTER", num = true },
@@ -2423,11 +2434,13 @@ function ns.RefreshHistory()
             local kos = ns.IsKOS(key, nil, r.guild)
             local ok = f.tab == "all" or (f.tab == "kos" and kos) or (f.tab == "avoid" and r.avoid) or (f.tab == "wanted" and r.wanted) or (f.tab == "notes" and r.note)
             if ok and f.guildFilter and (r.guild or ""):lower() ~= f.guildFilter then ok = false end   -- one guild's players
-            if ok and match(r.name, key, r.guild, r.zone, r.note, r.class) then
+            if ok and match(r.name, key, r.guild, r.zone, r.note, r.class, r.kosFrom, r.kosBy) then
                 -- the text columns in lower case once here, so the sort compares them as they are
                 items[#items + 1] = { key = key, r = r, kos = kos, name = (r.name or key):lower(), level = r.level or 0,
                     class = r.class or "", guild = (r.guild or "~"):lower(), kills = r.kills or 0, deaths = r.deaths or 0,
-                    seen = r.seen or 0, lastSeen = r.lastSeen or 0, zone = (r.zone or "~"):lower(), note = (r.note or "~"):lower() }
+                    seen = r.seen or 0, lastSeen = r.lastSeen or 0, zone = (r.zone or "~"):lower(), note = (r.note or "~"):lower(),
+                    -- the Marks column: your own KOS, then each one's by who it came from; then WANTED, avoid, a note
+                    marks = kos and ("1" .. (ns.KOSSource(r, kos) or ""):lower()) or (r.wanted and "2") or (r.avoid and "3") or (r.note and "4") or "9" }
                 local w = r.wanted
                 if wantedTab and w then
                     local it = items[#items]
@@ -3034,7 +3047,7 @@ do
     -- the columns of each kind of list: { label, x, width, justify, sort key }
     local COLS = {
         player = { { "Player", 34, 200, "LEFT", "name" }, { "Last seen", 246, 142, "LEFT", "lastSeen" },
-            { "Fights", 394, 84, "LEFT", "kills" }, { "Marks", 484, 96, "LEFT", nil } },
+            { "Fights", 394, 84, "LEFT", "kills" }, { "Marks", 484, 96, "LEFT", "marks" } },
         notes = { { "Player", 34, 180, "LEFT", "name" }, { "Note", 220, 250, "LEFT", "note" }, { "Last seen", 476, 104, "LEFT", "lastSeen" } },
         avoid = { { "Player", 34, 180, "LEFT", "name" }, { "Note", 220, 250, "LEFT", "note" }, { "Last seen", 476, 104, "LEFT", "lastSeen" } },
         wanted = { { "Wanted", 34, 196, "LEFT", "name" }, { "Reward", 236, 92, "LEFT", "reward" }, { "Kills", 334, 76, "LEFT", "status" },
@@ -3097,7 +3110,7 @@ do
             h:SetScript("OnClick", function(self)
                 if not self.key then return end
                 local srt = f.sort[f.SortSet()]
-                if srt[1] == self.key then srt[2] = not srt[2] else srt[1], srt[2] = self.key, self.key ~= "name" and self.key ~= "by" end
+                if srt[1] == self.key then srt[2] = not srt[2] else srt[1], srt[2] = self.key, self.key ~= "name" and self.key ~= "by" and self.key ~= "marks" end
                 ns.RefreshHistory()
             end)
             lp.heads[i] = h
@@ -3184,6 +3197,11 @@ do
             fs:SetWordWrap(false)
             r.cells[c] = fs
         end
+        -- under KOS: who it came from
+        r.mark2 = r:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+        r.mark2:SetJustifyH("LEFT")
+        r.mark2:SetWordWrap(false)
+        r.mark2:Hide()
         -- a bounty's kills: a little bar
         r.barBg = r:CreateTexture(nil, "ARTWORK")
         r.barBg:SetSize(40, 5)
@@ -3228,6 +3246,7 @@ do
         end
         r.name:SetWidth(cols[1][3])
         r.sub:SetWidth(cols[1][3])
+        r.mark2:Hide()
     end
     local function Pill(r, text, cr, cg, cb, x)
         if not text then r.pill:Hide() return end
@@ -3561,6 +3580,20 @@ do
                         local wst = rec.wanted and ns.WantedState(rec.wanted)
                         r.cells[3]:SetText((it.kos and "|cffff3030KOS|r " or "") .. ((wst and wst.open) and "|cffffa000WANTED|r " or "")
                             .. (rec.avoid and "|cffff9a40AVOID|r " or "") .. (rec.note and ns.IT("note") or ""))
+                        -- whose KOS it is, under it (your own: nothing)
+                        local src, mc = it.kos and ns.KOSSource(rec, it.kos), COLS.player[4]
+                        r.cells[3]:ClearAllPoints()
+                        if src then
+                            r.cells[3]:SetPoint("TOPLEFT", r, "TOPLEFT", mc[2] + 6, -3)
+                            r.mark2:ClearAllPoints()
+                            r.mark2:SetPoint("TOPLEFT", r.cells[3], "BOTTOMLEFT", 0, -1)
+                            r.mark2:SetWidth(mc[3] - 4)
+                            r.mark2:SetText("|cffb8a888" .. src .. "|r")
+                            r.mark2:Show()
+                        else
+                            r.cells[3]:SetPoint("LEFT", r, "LEFT", mc[2] + 6, 0)
+                            r.mark2:Hide()
+                        end
                         r.cells[4]:SetText("")
                     else   -- notes / avoid: the note up front
                         r.cells[1]:SetText(rec.note and ("|cffffff99" .. rec.note .. "|r") or "|cff808080–|r")
@@ -18739,7 +18772,7 @@ do (function()
               "Interface\\Icons\\Spell_Holy_DispelMagic", function() if ns.DispelTest then ns.DispelTest() end end },
             { "Killboard: who's rising, who's falling", "A green arrow up or a red one down – how many places since a week ago – and what each did this week, or how long they've been quiet.",
               "up", function() if ns.ShowHistory then ns.ShowHistory("standings") end end },
-            { "KOS: who, and both ways", "A KOS player's card says who added them, and when. Your list now goes out when you log in too – not only to those who log in after you. /wx kos: what went out and what came.",
+            { "KOS: who, and both ways", "Each KOS player says whose they are – \"from Kari\" under KOS in the list (sort by Marks, or search a name) – and their card when. Your list now goes out when you log in too – not only to those who log in after you. /wx kos: what went out and what came.",
               "skull", function() if ns.ShowHistory then ns.ShowHistory("kos") end end },
             { "Shield bar in a fight", "A Fire or Frost Ward cast mid-fight shows in its own colour with what it holds – \"448 +175\", or \"623 incl. 175\" when the game only gives the total.",
               "Interface\\Icons\\Spell_Ice_Lament", function() if ns.ShieldDemo then ns.ShieldDemo() end end },

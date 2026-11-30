@@ -75,6 +75,23 @@ check("added by you" in c and "added by you," not in c, "KOS from before: 'added
 ex('NS.db.enemies["Old-Foe"].kosBy = "Alt-Char"; NS.RefreshHistory(); tick(0.1, 0.1)')
 c = pick("Old-Foe")
 check("added by Alt Char" in c, "one of your other characters: 'added by Alt Char'")
+# ...and in the row itself, under KOS – no need to click each one (your own: nothing there)
+def mark(key):
+    return str(ev('(function() for _, r in ipairs(WatchXHistory.lp.rows) do if r:IsShown() and r.key == "%s" then return r.mark2:IsShown() and r.mark2:GetText() or "" end end return "?" end)()' % key))
+print("    marks: " + ", ".join(k + "=" + mark(k) for k in ("Vex-Ash", "Bo-Lin", "Old-Foe", "Syl-Moon")))
+check("from Kari Berg" in mark("Bo-Lin"), "a shared KOS's row: 'from Kari Berg' under KOS")
+check("by Alt Char" in mark("Old-Foe"), "your alt's: 'by Alt Char'")
+check("guild on KOS" in mark("Syl-Moon"), "KOS by their guild: 'guild on KOS'")
+check(mark("Vex-Ash") == "", "your own: nothing under it")
+# the Marks column sorts by whose: your own first, then each one's together
+ex('for _, h in ipairs(WatchXHistory.lp.heads) do if h.key == "marks" then h:GetScript("OnClick")(h) end end; tick(0.1, 0.1)')
+r = str(ev('rows()'))
+print("    by marks: " + r)
+check(r.startswith("Vex Ash") and r.index("Old Foe") < r.index("Bo Lin") < r.index("Syl Moon"), "sort by Marks: yours, then by who")
+# search a name: theirs only
+ex('WatchXHistory.search:SetText("kari"); NS.RefreshHistory(); tick(0.1, 0.1)')
+check(str(ev('rows()')) == "Bo Lin", "search 'kari': the KOS from Kari only (" + str(ev('rows()')) + ")")
+ex('WatchXHistory.search:SetText(""); NS.RefreshHistory(); tick(0.1, 0.1)')
 ex('NS.db.enemies["Bo-Lin"] = nil; NS.db.enemies["Old-Foe"] = nil; NS.RefreshHistory(); tick(0.2, 0.1)')
 # KOS guilds
 ex('tab("guilds")')
