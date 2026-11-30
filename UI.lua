@@ -481,20 +481,40 @@ function ns.PickColor(c, set)
     end
 end
 
+-- Where a frame is, kept against the middle of the screen (its own point – TOPLEFT, TOP … – so it grows the way it
+-- did): a new resolution or UI scale keeps the layout in the middle. (Kept against the bottom left corner before:
+-- after such a change everything sat off to one side.)
 local function SavePoint(frame, key)
-    local p, rel, rp, x, y = frame:GetPoint()
-    if rel and rel ~= UIParent then   -- hangs on another frame: keep where it is now, against the screen
-        local l, t = frame:GetLeft(), frame:GetTop()
-        if not (l and t) then return end
-        p, rp, x, y = "TOPLEFT", "BOTTOMLEFT", l, t
+    local p, rel = frame:GetPoint()
+    if not p then return end
+    local hung = rel and rel ~= UIParent   -- hangs on another frame: keep where it is now, against the screen
+    if hung then p = "TOPLEFT" end
+    local l, r, t, b = frame:GetLeft(), frame:GetRight(), frame:GetTop(), frame:GetBottom()
+    if not (l and r and t and b) then return end
+    local x = p:find("LEFT") and l or p:find("RIGHT") and r or (l + r) / 2
+    local y = p:find("TOP") and t or p:find("BOTTOM") and b or (t + b) / 2
+    local sc = frame:GetScale() or 1   -- (its own units: the screen's divided by its scale)
+    x, y = x - UIParent:GetWidth() / 2 / sc, y - UIParent:GetHeight() / 2 / sc
+    db()[key] = { p, "CENTER", x, y }
+    if not hung and not (InCombatLockdown() and frame.IsProtected and frame:IsProtected()) then
+        frame:ClearAllPoints()
+        frame:SetPoint(p, UIParent, "CENTER", x, y)
     end
-    db()[key] = { p, rp, x, y }
 end
 
+ns.pointFrames = {}   -- frame -> its saved point's key (the "To the middle" button moves them)
 local function LoadPoint(frame, key, default)
     local pt = db()[key] or default
     frame:ClearAllPoints()
     frame:SetPoint(pt[1], UIParent, pt[2], pt[3], pt[4])
+    ns.pointFrames[frame] = key
+    -- one saved the old way (against the bottom left corner): kept against the middle from now on
+    if db()[key] and pt[2] ~= "CENTER" and C_Timer then
+        C_Timer.After(1, function()
+            local p, rel = frame:GetPoint()
+            if db()[key] == pt and rel == UIParent and not InCombatLockdown() then SavePoint(frame, key) end
+        end)
+    end
 end
 
 -- ---------------------------------------------------------------- popups
@@ -5491,7 +5511,15 @@ local function LockBar()
     end)
     f.names:SetScript("OnLeave", function() GameTooltip:Hide() end)
     f.PaintNames()
-    f:SetWidth(530)
+    -- a new resolution or UI scale left it all off to one side: back to the middle
+    f.center = Button(f, "To the middle", 120, 22, function() ns.CenterLayout() end)
+    f.center:SetPoint("RIGHT", f.names, "LEFT", -6, 0)
+    f.center:SetScript("OnEnter", function(self)
+        Tip(self, "To the middle", "Moves everything back to the middle of the screen – after a new resolution or UI scale.",
+            "|cffaaaaaaThe ones in a column down the middle go exactly to the middle; the ones off to the side keep their place beside them.|r")
+    end)
+    f.center:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    f:SetWidth(660)
     f:Hide()
     lockBar = f
     return f
@@ -6818,6 +6846,55 @@ function ns.Snap(f)
     local sc = f:GetScale() or 1
     f:ClearAllPoints()
     f:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", (bestX or l) / sc, (bestY or t) / sc)
+end
+
+-- "To the middle" (unlocked): what you've moved, back in the middle of the screen – after a new resolution or UI
+-- scale it all sat off to one side by the same amount (kept against the bottom left corner then). How far: the
+-- column most of them stand in (the biggest group lined up within 50 px), off the middle. Everything you've moved
+-- goes back by that – the ones off to the side keep their place beside the column – and those then within 30 px
+-- of the middle go exactly to it. Ones never moved stand where they always did (the middle); ones hung on another
+-- frame (the list under the mini bar, the docked card) go with it.
+function ns.CenterLayout()
+    if InCombatLockdown() then return 0 end
+    local W, list = UIParent:GetWidth(), {}
+    for f, key in pairs(ns.pointFrames) do
+        if f.IsShown and f:IsShown() and f ~= lockBar then
+            local p, rel = f:GetPoint()
+            local l, t, r, b = Rect(f)
+            if p and (rel == nil or rel == UIParent) and l then
+                list[#list + 1] = { f = f, key = key, cx = (l + r) / 2, moved = db()[key] ~= nil }
+            end
+        end
+    end
+    local offs = {}
+    for _, e in ipairs(list) do if e.moved then offs[#offs + 1] = e.cx - W / 2 end end
+    table.sort(offs)
+    local dx, best = 0, 0
+    for a = 1, #offs do   -- the biggest group within 50 px of each other: its middle one
+        local z = a
+        while offs[z + 1] and offs[z + 1] - offs[a] <= 50 do z = z + 1 end
+        if z - a + 1 > best then best, dx = z - a + 1, offs[math.floor((a + z) / 2)] end
+    end
+    local moved = 0
+    for _, e in ipairs(list) do
+        local new = e.moved and (e.cx - dx) or e.cx
+        if math.abs(new - W / 2) <= 30 then new = W / 2 end
+        local shift = new - e.cx
+        if math.abs(shift) >= 0.5 then
+            local sc = e.f:GetScale() or 1
+            local p, _, rp, x, y = e.f:GetPoint()
+            e.f:ClearAllPoints()
+            e.f:SetPoint(p, UIParent, rp or p, (x or 0) + shift / sc, y or 0)
+            moved = moved + 1
+            SavePoint(e.f, e.key)
+        elseif e.moved then
+            SavePoint(e.f, e.key)   -- (kept against the middle from now on)
+        end
+    end
+    if ns.PlaceCard then ns.PlaceCard() end
+    if ns.RefreshUI then ns.RefreshUI() end
+    ns.Print(moved > 0 and ("To the middle: " .. moved .. " moved.") or "Already in the middle.")
+    return moved
 end
 
 -- ---------------------------------------------------------------- chat log bar (secure) and send bar
@@ -19191,7 +19268,7 @@ do (function()
         { title = "All set", logo = true,
           text = "WatchX is ready. Everything here can be changed later – each part has its own page in the settings, and the first page switches whole parts on or off.",
           how = { "|cffffd100/wx|r – the settings (also Esc > Options > AddOns > WatchX)",
-                  "|cffffd100Unlock bars|r (top of the settings) – drag anything where you want it",
+                  "|cffffd100Unlock bars|r (top of the settings) – drag anything where you want it · |cffffd100To the middle|r after a new resolution",
                   "|cffffd100Click Enemies|r (the list's title) – the Enemies window",
                   "|cffffd100/wx standings|r – the Killboard · |cffffd100/wx me|r – your page",
                   "|cffffd100/wx cards|r – the warning cards · |cffffd100/wx setup|r – this guide again",
@@ -19395,6 +19472,8 @@ end)() end
 do (function()
     local NEWS = {   -- newest first
         { v = "2.38.0", items = {
+            { "To the middle", "A new resolution or UI scale left your bars off to one side: they're now kept against the middle of the screen, and Unlock bars has a To the middle button that puts them back.",
+              "Interface\\Icons\\INV_Misc_Spyglass_03", function() if ns.StartMove then ns.StartMove() end end },
             { "Cast bar", "Your own casts, like Quartz: the spell's icon (its size yours), the time, and your latency in red at the end – cast the next one there. Off unless you switch it on: Settings > Cast bar.",
               "Interface\\Icons\\Spell_Frost_FrostBolt02", function() if ns.CastDemo then ns.CastDemo() end end },
             { "Buff warnings without the sound", "A buff running out still says so mid-screen and in chat – the sound can be switched off: Buff warnings, \"Sound with it\".",
