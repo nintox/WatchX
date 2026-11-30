@@ -12143,6 +12143,9 @@ do (function()
     -- a shield's instance the game gave as live in a fight: a nil for that same one then means it's gone (one it never
     -- gave isn't taken as gone – the game may just be hiding it)
     local instTrust = {}
+    -- a shield of yours seen cast in a fight by its cooldown starting (the game's news of it doesn't always come –
+    -- seen in game): name -> GetTime() it was cast
+    local castAt = {}
     local function ShieldsUp()
         local f = C_UnitAuras and C_UnitAuras.GetPlayerAuraBySpellID
         if type(f) ~= "function" then return nil end
@@ -12172,6 +12175,15 @@ do (function()
                 idOf[n] = idOf[n] or id
                 local e = type(a) == "table" and Plain(a.expirationTime)
                 if type(e) == "number" and e > 0 then ends[n] = e end   -- (if the game still says when it ends)
+            end
+        end
+        local now = GetTime()
+        for n, t in pairs(castAt) do
+            if now - t < (DUR[n] or 30) then
+                if not seen[n] then seen[n] = true; names[#names + 1] = n end
+                ends[n] = ends[n] or (t + (DUR[n] or 30))
+            else
+                castAt[n] = nil
             end
         end
         table.sort(names)
@@ -12598,6 +12610,45 @@ do (function()
         if pick then cdName = pick end
         return pick
     end
+    -- cast just now? Its cooldown, read when the game lets you: started this moment; hidden: on, and still on once the
+    -- global cooldown's over (only when the game says on/off plainly – a hidden "on" could be anything)
+    local cdWas = {}
+    local function SeenCast(name)
+        local f = C_Spell and C_Spell.GetSpellCooldown
+        if not f then return end
+        local ok, c = pcall(f, SpellRef(name))
+        if not ok or type(c) ~= "table" then return end   -- (not your spell)
+        local now = GetTime()
+        local st, du = Plain(c.startTime), Plain(c.duration)
+        if type(st) == "number" and type(du) == "number" then
+            if st > 0 and du > 1.5 then
+                if now - st < 1.5 and cdWas[name] ~= st then castAt[name] = st end
+                cdWas[name] = st
+            else
+                cdWas[name] = nil
+            end
+            return
+        end
+        local on = Plain(c.isActive)
+        if on == true then
+            -- (on since before, but longer ago than its cooldown lasts: that one's over, unseen – this is new)
+            local L = type(db().shieldCd) == "table" and tonumber(db().shieldCd[name]) or CD[name] or 30
+            if not cdWas[name] or now - cdWas[name] > L then
+                local at = now
+                cdWas[name] = at
+                C_Timer.After(1.7, function()
+                    if cdWas[name] ~= at then return end
+                    local ok2, c2 = pcall(f, SpellRef(name))
+                    if ok2 and type(c2) == "table" and Plain(c2.isActive) == true then
+                        castAt[name] = at
+                        if ns.UpdateShield then ns.Safe("shield", ns.UpdateShield) end
+                    end
+                end)
+            end
+        elseif on == false then
+            cdWas[name] = nil
+        end
+    end
     -- the icon's swipe and numbers (the game counts it down)
     local function ShowCd(name)
         if not (fr and fr.cd) then return end
@@ -12666,6 +12717,7 @@ do (function()
                 end
             end
             if readable then for n in pairs(endsBy) do if not names[n] then endsBy[n] = nil end end end
+            if not InCombatLockdown() then for n in pairs(castAt) do if not names[n] then castAt[n] = nil end end end
             PickCd(#mains > 0 and mains or { list[1].name })
             ShowCd(nil)   -- (up: its time left on the icon, as before)
             if #mains > 0 then
@@ -12771,6 +12823,7 @@ do (function()
         else
             last = nil
             seenNames = {}
+            for n in pairs(castAt) do castAt[n] = nil end   -- (nothing holds: none of them is up)
             for n in pairs(endsBy) do endsBy[n] = nil end
             for n in pairs(durBy) do durBy[n] = nil end
             SetTimer(nil)
@@ -13091,8 +13144,9 @@ do (function()
     if ev.RegisterUnitEvent then pcall(ev.RegisterUnitEvent, ev, "UNIT_AURA", "player") else pcall(ev.RegisterEvent, ev, "UNIT_AURA") end
     ev:SetScript("OnEvent", function(_, e, unit, info)
         if (e == "UNIT_AURA" or e == "UNIT_ABSORB_AMOUNT_CHANGED") and unit ~= "player" then return end
-        if e == "SPELL_UPDATE_COOLDOWN" then   -- (a cast: the cooldown read again – only once a shield of yours was seen)
-            if not cdName then return end
+        if e == "SPELL_UPDATE_COOLDOWN" then   -- (a cast: one of your shields cast now? its cooldown read again)
+            for n in pairs(CD) do ns.Safe("shield", SeenCast, n) end
+            if not cdName and not next(castAt) then return end
             if fr then fr.cdKey = nil end
         end
         if e == "UNIT_AURA" and info and ns.AuraNews then ns.Safe("aura news", ns.AuraNews, unit, info) end
