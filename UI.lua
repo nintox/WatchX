@@ -12474,26 +12474,37 @@ do (function()
         end)
     end)
 
-    -- the game's own cast bar: hidden (see-through) while WatchX's is on – back when it's off
-    local hooked
+    -- the game's own cast bar: off while WatchX's is on (its events let go, so it never shows – as Quartz does it),
+    -- back when WatchX's is off. Done at login too, and after each loading screen (the game may set it up again).
+    local CAST_EVENTS = { "UNIT_SPELLCAST_START", "UNIT_SPELLCAST_STOP", "UNIT_SPELLCAST_FAILED", "UNIT_SPELLCAST_INTERRUPTED",
+        "UNIT_SPELLCAST_DELAYED", "UNIT_SPELLCAST_CHANNEL_START", "UNIT_SPELLCAST_CHANNEL_UPDATE", "UNIT_SPELLCAST_CHANNEL_STOP",
+        "UNIT_SPELLCAST_INTERRUPTIBLE", "UNIT_SPELLCAST_NOT_INTERRUPTIBLE", "PLAYER_ENTERING_WORLD" }
+    local blizzOff
     local function BlizzCast()
         local bf = PlayerCastingBarFrame or CastingBarFrame
-        if not (bf and bf.SetAlpha) then return end
+        if not bf or not db() then return end
         local hide = On() and Opt("castHideBlizz")
-        if hide and not hooked and hooksecurefunc then
-            hooked = true
-            hooksecurefunc(bf, "SetAlpha", function(self, a)
-                if ns.castHidesBlizz and not ns.castSettingAlpha and (tonumber(a) or 0) > 0 then
-                    ns.castSettingAlpha = true; self:SetAlpha(0); ns.castSettingAlpha = nil
+        if hide then
+            blizzOff = true
+            local ok = bf.SetUnit and pcall(bf.SetUnit, bf, nil)          -- (the game's own way: no unit, no events)
+            if not ok then pcall(bf.UnregisterAllEvents, bf) end
+            pcall(bf.Hide, bf)
+        elseif blizzOff then
+            blizzOff = nil
+            local ok = bf.SetUnit and pcall(bf.SetUnit, bf, "player", true, false)
+            if not ok and CastingBarFrame_SetUnit then ok = pcall(CastingBarFrame_SetUnit, bf, "player", true, false) end
+            if not ok then
+                for _, e in ipairs(CAST_EVENTS) do
+                    if e == "PLAYER_ENTERING_WORLD" or not bf.RegisterUnitEvent then pcall(bf.RegisterEvent, bf, e)
+                    else pcall(bf.RegisterUnitEvent, bf, e, "player") end
                 end
-            end)
-            if bf.HookScript then bf:HookScript("OnShow", function(self) if ns.castHidesBlizz then self:SetAlpha(0) end end) end
-        end
-        if hide or ns.castHidesBlizz then
-            ns.castHidesBlizz = hide and true or nil
-            ns.castSettingAlpha = true; bf:SetAlpha(hide and 0 or 1); ns.castSettingAlpha = nil
+            end
         end
     end
+    ev:RegisterEvent("PLAYER_ENTERING_WORLD")
+    ev:HookScript("OnEvent", function(_, e)
+        if e == "PLAYER_ENTERING_WORLD" and C_Timer then C_Timer.After(1, function() ns.Safe("cast bar", BlizzCast) end) end
+    end)
     ns.CastBlizzBar = BlizzCast
 
     -- an example: to place it (unlocked) or to see your look (its settings page open)
@@ -19140,6 +19151,7 @@ function ns.InitUI()
     ns.Safe("nameplate icons", InitPlates)
     ns.Safe("map pins", ns.UpdateMapPins)
     ns.UpdateChatLogPrompt()
+    if ns.RefreshCast then ns.Safe("cast bar", ns.RefreshCast) end   -- (WatchX's on: the game's off, from the start)
     RefreshMini()
     if not db().helpSeen then   -- the guide opens by itself the first time
         db().helpSeen = true

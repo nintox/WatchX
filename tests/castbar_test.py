@@ -86,16 +86,34 @@ ex('NS.db.castIcon = 0; NS.RefreshCast()')
 check(not ev('NS.CastBarFrame().icon:IsShown()'), "icon size 0: no icon")
 ex('NS.CastPreview(false); NS.db.castIcon = nil; NS.RefreshCast()')
 # 6) the game's own cast bar: see-through while WatchX's is on, back when it's off
-ex('PlayerCastingBarFrame = CreateFrame("StatusBar", "PlayerCastingBarFrame", UIParent); NS.RefreshCast()')
-check(ev('PlayerCastingBarFrame:GetAlpha()') == 0, "the game's cast bar hidden while WatchX's is on")
+ex(r'''
+PlayerCastingBarFrame = CreateFrame("StatusBar", "PlayerCastingBarFrame", UIParent)
+PlayerCastingBarFrame.unit = "player"
+function PlayerCastingBarFrame:SetUnit(u) self.unit = u; if not u then self:Hide() end end
+PlayerCastingBarFrame:Show()
+NS.RefreshCast()
+''')
+check(ev('PlayerCastingBarFrame.unit') is None and not ev('PlayerCastingBarFrame:IsShown()'), "the game's cast bar off while WatchX's is on")
+ex('PlayerCastingBarFrame.unit = "player"; fire("PLAYER_ENTERING_WORLD", false, true); tick(1.5, 0.5)')
+check(ev('PlayerCastingBarFrame.unit') is None, "…again after a loading screen (the game set it up again)")
 ex('NS.db.castBar = false; NS.RefreshCast()')
-check(ev('PlayerCastingBarFrame:GetAlpha()') == 1, "…back when it's off")
+check(ev('PlayerCastingBarFrame.unit') == "player", "…back when WatchX's is off")
 # 7) the settings page and /wx cast
 ex('NS.db.castBar = true; NS.RefreshCast(); NS.OpenCastSettings(); tick(0.2, 0.1)')
 check(ev('WatchXCastOptions and WatchXCastOptions:IsShown()'), "Settings > Cast bar")
 ex('CHATLINES = {}; SlashCmdList["WATCHX"]("cast"); tick(0.5, 0.1)')
 check(ev('shown()') and "a test" in str(ev('table.concat(CHATLINES, " ")')), "/wx cast: a test")
 ex('tick(12, 0.2)')
+err = errors(ev)
+check(not err, "no Lua errors" + ("" if not err else ": " + str(err)))
+# logging in with it on: the game's cast bar off from the start (it showed both – seen in game)
+lua, ex, ev = load(extra_stubs='''
+WatchXDB = { castBar = true }
+PlayerCastingBarFrame = CreateFrame("StatusBar", "PlayerCastingBarFrame", UIParent)
+PlayerCastingBarFrame.unit = "player"
+function PlayerCastingBarFrame:SetUnit(u) self.unit = u; if not u then self:Hide() end end
+''')
+check(ev('PlayerCastingBarFrame.unit') is None, "logged in with WatchX's on: the game's cast bar off from the start")
 err = errors(ev)
 check(not err, "no Lua errors" + ("" if not err else ": " + str(err)))
 print("castbar:", "ALL PASSED" if not fails else "%d FAILED" % len(fails))
