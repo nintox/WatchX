@@ -12380,6 +12380,28 @@ do (function()
     -- its look, like the shield bar's: the frame (gold – a little outside it – thin, none), the bar (matte, shiny, flat)
     local function FrameStyle() local f = db().castFrame return (f == "thin" or f == "none") and f or "gold" end
     local function BarLook() local v = db().castTexture return (v == "shiny" or v == "flat") and v or "matte" end
+    -- its style: Blizzard (the game's new cast bar – its own textures, its pip, a flash when it's done), Solid (one full
+    -- colour, a flash when done), Flat, Matte, Shiny – or an effect (Glow, Ember …: heating up as it runs)
+    local STYLES = { "blizzard", "solid", "flat", "matte", "shiny", "glow", "ember", "frost", "arcane", "fel", "holy" }
+    local STYLE_NAMES = { blizzard = "Blizzard", solid = "Solid", flat = "Flat", matte = "Matte", shiny = "Shiny" }
+    for k, v in pairs(ns.FX_NAMES) do STYLE_NAMES[k] = STYLE_NAMES[k] or v end
+    local function Style()
+        local v = db().castFX
+        if v == "plain" then return BarLook() end   -- (2.38's first Plain: its Bar look)
+        for _, k in ipairs(STYLES) do if k == v then return v end end
+        return "blizzard"
+    end
+    ns.CastStyle = Style
+    local ATLAS = { cast = { "ui-castingbar-filling-standard" }, channel = { "ui-castingbar-filling-channel" },
+        fail = { "ui-castingbar-filling-interrupted", "ui-castingbar-interrupted" } }
+    local function HasAtlas(a)
+        if not (C_Texture and C_Texture.GetAtlasInfo) then return false end
+        local ok, info = pcall(C_Texture.GetAtlasInfo, a)
+        return ok and info ~= nil
+    end
+    local function AtlasFor(kind)
+        for _, a in ipairs(ATLAS[kind] or {}) do if HasAtlas(a) then return a end end
+    end
     local function Edge(e, around, style)
         e:ClearAllPoints()
         if style == "gold" then
@@ -12525,6 +12547,20 @@ do (function()
             bar.slide = bar.ag:CreateAnimation("Translation")
             bar.ag:SetScript("OnFinished", function() if cur then Place(cur.channel and 0 or 1) end end)   -- (it'd spring back)
         end
+        -- done: a short flash over the bar (an animation)
+        bar.flash = bar.clip:CreateTexture(nil, "OVERLAY", nil, 3)
+        bar.flash:SetAllPoints(bar.clip)
+        bar.flash:SetTexture("Interface\\Buttons\\WHITE8X8")
+        bar.flash:SetBlendMode("ADD")
+        bar.flash:SetVertexColor(1, 0.95, 0.75, 1)
+        bar.flash:SetAlpha(0)
+        if bar.flash.CreateAnimationGroup then
+            bar.flashAg = bar.flash:CreateAnimationGroup()
+            local up = bar.flashAg:CreateAnimation("Alpha")
+            up:SetFromAlpha(0); up:SetToAlpha(0.6); up:SetDuration(0.06); up:SetOrder(1)
+            local down = bar.flashAg:CreateAnimation("Alpha")
+            down:SetFromAlpha(0.6); down:SetToAlpha(0); down:SetDuration(0.35); down:SetOrder(2)
+        end
         -- the latency: red at the end (a channel's: at its start)
         bar.lag = bar.clip:CreateTexture(nil, "OVERLAY")
         bar.lag:SetColorTexture(1, 0.1, 0.1, 0.55)
@@ -12559,25 +12595,61 @@ do (function()
     ns.CastBarFrame = function() return box, bar end   -- (tests)
 
     -- its colours: Plain (one colour, the bar's look) or the effect's – kind: "cast", "channel" or "fail"
-    function Colorize(kind)
-        local style = ns.FXStyle(D().castFX)
-        if style == "plain" then
-            local col = Color(kind)
-            bar.fill:SetTexture(BarLook() == "shiny" and "Interface\\TargetingFrame\\UI-StatusBar" or "Interface\\Buttons\\WHITE8X8")
-            bar.fill:SetVertexColor(col[1], col[2], col[3], 1)
-            bar.shade:SetShown(BarLook() == "matte")
-            ns.FXPaint(bar.fx, false)
+    local SPARK = "Interface\\CastingBar\\UI-CastingBar-Spark"
+    local function Spark(pip, r, g, b)
+        local h = H()
+        if pip and HasAtlas("ui-castingbar-pip") and pcall(bar.spark.SetAtlas, bar.spark, "ui-castingbar-pip", false) then
+            bar.spark:SetBlendMode("BLEND")
+            bar.spark:SetSize(math.max(4, math.floor(h * 0.35 + 0.5)), h + 4)
             bar.spark:SetVertexColor(1, 1, 1, 1)
-            return false
+            return
         end
-        local base, hot, light = ns.FXColors(kind == "fail" and "glow" or style, Color(kind))
+        bar.spark:SetTexture(SPARK)
+        bar.spark:SetBlendMode("ADD")
+        bar.spark:SetSize(16, h * 2)
+        bar.spark:SetVertexColor(r or 1, g or 1, b or 1, 1)
+    end
+    -- its colours in its style; what it does when done: "flash", "fx" (the effect's animations, and a flash), or nil
+    function Colorize(kind)
+        local style = Style()
+        local col = Color(kind)
+        if style == "blizzard" then
+            local a = AtlasFor(kind)
+            if a and pcall(bar.fill.SetAtlas, bar.fill, a, false) then
+                bar.fill:SetVertexColor(1, 1, 1, 1)
+                bar.shade:Hide()
+                ns.FXPaint(bar.fx, false)
+                Spark(true)
+                return "flash"
+            end
+            style = "solid"   -- (the game's textures not there: one full colour)
+        end
+        if style == "solid" then
+            bar.fill:SetTexture("Interface\\Buttons\\WHITE8X8")
+            bar.fill:SetVertexColor(1, 1, 1, 1)
+            ns.FXGradient(bar.fill, { col[1] * 0.78, col[2] * 0.78, col[3] * 0.78 }, col, "VERTICAL")   -- (a little darker below)
+            bar.shade:Hide()
+            ns.FXPaint(bar.fx, true, col, col, col, H() - 4)
+            bar.fx.glow:Hide(); bar.fx.heat:Hide()   -- (the light along its top only)
+            Spark(false)
+            return "flash"
+        end
+        if style == "flat" or style == "matte" or style == "shiny" then
+            bar.fill:SetTexture(style == "shiny" and "Interface\\TargetingFrame\\UI-StatusBar" or "Interface\\Buttons\\WHITE8X8")
+            bar.fill:SetVertexColor(col[1], col[2], col[3], 1)
+            bar.shade:SetShown(style == "matte")
+            ns.FXPaint(bar.fx, false)
+            Spark(false)
+            return nil
+        end
+        local base, hot, light = ns.FXColors(kind == "fail" and "glow" or style, col)
         bar.fill:SetTexture("Interface\\Buttons\\WHITE8X8")
         bar.fill:SetVertexColor(1, 1, 1, 1)
         ns.FXGradient(bar.fill, base, hot)
         bar.shade:Hide()
         ns.FXPaint(bar.fx, true, base, hot, light, H() - 4)
-        bar.spark:SetVertexColor(light[1], light[2], light[3], 1)
-        return true
+        Spark(false, light[1], light[2], light[3])
+        return "fx"
     end
     local function FXStop()
         if bar.heatAg then bar.heatAg:Stop() end
@@ -12613,7 +12685,8 @@ do (function()
         local now = GetTime()
         local done = math.max(0, math.min(1, (now - c.start) / c.dur))
         FXStop()
-        if Colorize(c.channel and "channel" or "cast") and bar.heatAg then   -- heating up: from where it is to full
+        bar.mode = Colorize(c.channel and "channel" or "cast")
+        if bar.mode == "fx" and bar.heatAg then   -- heating up: from where it is to full
             bar.fx.heat:SetAlpha(done)
             local left = c.dur * (1 - done)
             if left > 0 then
@@ -12653,13 +12726,14 @@ do (function()
         bar.spark:Hide()
         if how == "fail" then
             Place(1)
-            if Colorize("fail") then bar.fx.heat:SetAlpha(0); bar.fx.glow:Hide() end
+            if Colorize("fail") == "fx" then bar.fx.heat:SetAlpha(0); bar.fx.glow:Hide() end
             bar.name:SetText(c.why or "Interrupted")
             bar.time:SetText("")
             C_Timer.After(0.7, function() if not cur and box.fade then box.fade:Play() elseif not cur then box:Hide() end end)
         else
             Place(c.channel and 0 or 1)
             bar.fx.heat:SetAlpha(1)   -- (done: full heat as it fades)
+            if bar.mode and bar.flashAg then bar.flashAg:Stop(); bar.flashAg:Play() end   -- (a flash, like the game's)
             if box.fade then box.fade:Play() else box:Hide() end
         end
     end
@@ -12966,10 +13040,8 @@ do (function()
         end
         cycle("Frame", "castFrame", { gold = "Gold", thin = "Thin", none = "None" }, { "gold", "thin", "none" }, FrameStyle,
             "click: gold (like WatchX's others) · thin · none")
-        cycle("Effect", "castFX", ns.FX_NAMES, ns.FX_ORDER, function() return ns.FXStyle(db().castFX) end,
-            "click: Glow (your colours) · Ember · Frost · Arcane · Fel · Holy · Plain – crisp, heating up as it runs")
-        cycle("Bar", "castTexture", { matte = "Matte", shiny = "Shiny", flat = "Flat" }, { "matte", "shiny", "flat" }, BarLook,
-            "Plain only: soft shade · the game's shiny bar · one flat colour")
+        cycle("Style", "castFX", STYLE_NAMES, STYLES, Style,
+            "click: Blizzard (the game's new cast bar) · Solid · Flat · Matte · Shiny · Glow · Ember · Frost · Arcane · Fel · Holy")
         stepper("Background", "0%: just the bar", "castBg", 0.9, 0.1, 0, 1, function(v) return Pct(v) end)
         stepper("Opacity", "how see-through the whole thing is", "castAlpha", 1, 0.1, 0.1, 1, function(v) return Pct(v) end)
         -- the colours: a swatch each to click (the game's colour picker)
@@ -19877,7 +19949,7 @@ end)() end
 do (function()
     local NEWS = {   -- newest first
         { v = "2.38.0", items = {
-            { "Bars that glow", "The cast bar and the shield bar crisp, their leading edge glowing – heating up as the cast runs and as the shield's eaten. Glow (their own colours), Ember, Frost, Arcane, Fel, Holy or Plain: Effect, on each one's page.",
+            { "Cast bar styles, bars that glow", "The cast bar: Blizzard (the game's new cast bar – its look, its flash when done), Solid, Flat, Matte, Shiny, or glowing (Glow, Ember, Frost, Arcane, Fel, Holy) – heating up as it runs; the shield bar glowing too, heating up as it's eaten.",
               "Interface\\Icons\\Spell_Fire_Incinerate", function() if ns.CastDemo then ns.CastDemo() end end },
             { "To the middle", "A new resolution or UI scale left your bars off to one side: they're now kept against the middle of the screen, and Unlock bars has a To the middle button that puts them back. Unlocked, click a bar: its settings – right-click: hide it.",
               "Interface\\Icons\\INV_Misc_Spyglass_03", function() if ns.StartMove then ns.StartMove() end end },

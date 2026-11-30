@@ -110,7 +110,25 @@ check("UI-StatusBar" in str(ev('select(2, NS.CastBarFrame()).fill:GetTexture()')
 ex('NS.db.castAlpha = 0.5; NS.RefreshCast()')
 check(ev('NS.CastBarFrame():GetAlpha()') == 0.5, "opacity 50%")
 ex('NS.db.castFrame = nil; NS.db.castTexture = nil; NS.db.castAlpha = nil; NS.db.castFX = nil; NS.RefreshCast()')
-# the effect (Glow, normal): crisp, a glow on its leading edge flickering a little, heating up as the cast runs – all
+# its style – Blizzard (normal): the game's new cast bar, its own textures and pip, a flash when it's done
+ex(r'''
+C_Texture = { GetAtlasInfo = function(a) if a:find("^ui%-castingbar") then return { width = 10 } end end }
+CASTING = { "Frostbolt", 135846, GetTime() * 1000, GetTime() * 1000 + 3000 }
+fire("UNIT_SPELLCAST_START", "player", "Cast-3-1-0-7-116-0008", 116)
+tick(0.2, 0.1)
+''')
+check(ev('NS.CastStyle()') == "blizzard" and ev('select(2, NS.CastBarFrame()).fill:GetAtlas()') == "ui-castingbar-filling-standard", "Style: Blizzard (normal) – the game's own cast bar texture")
+check(ev('select(2, NS.CastBarFrame()).spark:GetAtlas()') == "ui-castingbar-pip", "…its pip")
+ex('CASTING = nil; fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-3-1-0-7-116-0008", 116)')
+check(ev('select(2, NS.CastBarFrame()).flashAg:IsPlaying()'), "…a flash when it's done")
+ex('local box = NS.CastBarFrame(); box.fade:GetScript("OnFinished")(box.fade); C_Texture = nil')
+# the game's textures not there: one full colour (Solid)
+ex('NS.RefreshCast(); NS.CastPreview(true)')
+check("WHITE8X8" in str(ev('select(2, NS.CastBarFrame()).fill:GetTexture()')) and ev('select(2, NS.CastBarFrame()).fx.hi:IsShown()') and not ev('select(2, NS.CastBarFrame()).fx.glow:IsShown()'), "no game textures: Solid – one full colour, a light along its top")
+ex('NS.CastPreview(false); NS.db.castFX = "flat"; NS.RefreshCast(); NS.CastPreview(true)')
+check(not ev('select(2, NS.CastBarFrame()).fx.hi:IsShown()') and not ev('select(2, NS.CastBarFrame()).shade:IsShown()'), "Flat: one flat colour")
+ex('NS.CastPreview(false); NS.db.castFX = "glow"')
+# an effect (Glow): crisp, a glow on its leading edge flickering a little, heating up as the cast runs – all
 # animations (no Lua per frame), only while it runs
 ex(r'''
 CASTING = { "Frostbolt", 135846, GetTime() * 1000, GetTime() * 1000 + 3000 }
