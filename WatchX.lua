@@ -985,6 +985,7 @@ local function NoteNearby(unit)
     if isNew or now - (r.lastSeen or 0) > NearbyKeep() then r.seen = (r.seen or 0) + 1 end
     r.lastSeen, r.zone = now, GetZoneText and Plain(GetZoneText()) or r.zone
     r.pos = ns.Coords and ns.Coords() or nil   -- (where you were: close enough to find them; none in dungeons)
+    if ns.NoteWhere then ns.Safe("where", ns.NoteWhere, key, "seen") end
     r.class, r.level, r.guild, r.race = e.class or r.class, e.level or r.level, e.guild or r.guild, e.race or r.race
     local guid = Plain(UnitGUID(unit))
     if type(guid) == "string" then ns.playerGuids[guid] = key end
@@ -1144,6 +1145,7 @@ function ns.OnPlayerKill(targetGuid, attackerGuid)
     Print("Killed " .. r.name .. (mine and " |cffffd100– your killing blow!|r" or "")
         .. " |cffaaaaaa(" .. r.kills .. " kill" .. (r.kills == 1 and "" or "s") .. ")|r")
     if mine and ns.ShowKillingBlow then ns.Safe("killing blow", ns.ShowKillingBlow, key) end
+    if ns.NoteWhere then ns.Safe("where", ns.NoteWhere, key, "kill") end
     if ns.OnWantedKill then ns.Safe("wanted", ns.OnWantedKill, key) end
     if ns.KOSLogKill then ns.Safe("standings", ns.KOSLogKill, key) end
     Refresh()
@@ -1161,6 +1163,7 @@ function ns.OnPlayerDead()
     r.lastDeath = now
     Log("killed by", r.name)
     Print("Killed by " .. r.name .. "? |cffaaaaaa(" .. r.deaths .. " time" .. (r.deaths == 1 and "" or "s") .. ")|r")
+    if ns.NoteWhere then ns.Safe("where", ns.NoteWhere, best, "death") end
     if ns.KOSLogGank then ns.Safe("standings", ns.KOSLogGank, best) end
     Refresh()
 end
@@ -3754,6 +3757,85 @@ end
         for _, h in pairs(byHunter) do hunters[#hunters + 1] = h end
         return { enemies = enemies, hunters = hunters }
     end
+    -- ---- Where they are: every time you see one (nameplate, target, mouseover) or fight one, the map and spot – yours
+    -- at that moment (the game won't tell an enemy's; you see them within about 40 yards) – as r.seenAt { m, x, y, t, z,
+    -- by }, and for the ones that matter (KOS, a bounty, a fight with you) a history of places, r.where { { m, x, y, t, z,
+    -- n } } (the same spot again only counts up). KOS and WANTED ones seen by you go to your guild and friends (at most
+    -- once a minute each): their map pin moves for everyone.
+    local WHERE_MAX, WHERE_NEAR, SPOT_EVERY = 40, 0.02, 60
+    local spotSent = {}   -- key -> when you last told where they were
+    local function Matters(key, r) return ns.IsKOS(key, nil, r.guild) or (r.wanted ~= nil) or (r.kills or 0) > 0 or (r.deaths or 0) > 0 end
+    local function AddWhere(r, m, x, y, t, z, by)
+        if not r.seenAt or (r.seenAt.t or 0) <= t then r.seenAt = { m = m, x = x, y = y, t = t, z = z, by = by } end
+        local key = r.key
+        r.where = type(r.where) == "table" and r.where or {}
+        local last = r.where[1]
+        if last and last.m == m and math.abs((last.x or 0) - x) < WHERE_NEAR and math.abs((last.y or 0) - y) < WHERE_NEAR then
+            last.n, last.t = (last.n or 1) + (t - (last.t or 0) > 600 and 1 or 0), math.max(last.t or 0, t)   -- (a new visit after 10 min)
+            last.z = last.z or z
+            return false
+        end
+        table.insert(r.where, 1, { m = m, x = x, y = y, t = t, z = z, n = 1 })
+        table.sort(r.where, Newest)
+        while #r.where > WHERE_MAX do table.remove(r.where) end
+        return true
+    end
+    function ns.NoteWhere(key, how)
+        local r = key and db.enemies[key]
+        if not r then return end
+        if not ns.PlayerPos then return end
+        local m, x, y = ns.PlayerPos()   -- (all three: "a and f()" would keep only the first)
+        if not (m and x and y) or (x == 0 and y == 0) then return end
+        x, y = math.floor(x * 1000 + 0.5) / 1000, math.floor(y * 1000 + 0.5) / 1000
+        local now, z = time(), Here()
+        r.key = r.key or key
+        if Matters(key, r) then
+            AddWhere(r, m, x, y, now, z)
+        else
+            r.seenAt = { m = m, x = x, y = y, t = now, z = z }
+        end
+        if ns.SeenPinsChanged then ns.SeenPinsChanged(key) end
+        -- KOS / WANTED: the others' maps too
+        if KOSShare() and (ns.IsKOS(key, nil, r.guild) or (r.wanted and ns.WantedState and ns.WantedState(r.wanted).open))
+                and now - (spotSent[key] or 0) >= SPOT_EVERY then
+            spotSent[key] = now
+            SendKOS({ VER, "S", key, Clean(r.name, 40) or key, r.class or "", MyFull(), now, m, math.floor(x * 1000 + 0.5),
+                math.floor(y * 1000 + 0.5), z or "" })
+        end
+    end
+    -- someone's sighting: only their own, recent, on a real map spot
+    local function WhereApply(key, f, from)
+        local now = time()
+        local who, t = Clean(f[4], 60), Int(f[5], 1, now + 300)
+        local m, x, y = Int(f[6], 1, 100000), Int(f[7], 0, 1000), Int(f[8], 0, 1000)
+        if not (who and t and m and x and y) or now - t > 86400 or not Same(who, from) or IsMe(who) then return end
+        if not db.enemies[key] and LogKeys() >= LOG_KEYS then return end
+        local nm = Clean(f[2], 40)
+        if nm and not nm:find("^[%a\128-\255]+ ?[%a\128-\255]*$") then nm = nil end
+        local r = ns.EnemyRecord(key, nm)
+        r.key = r.key or key
+        if not r.class or r.class == "" then
+            local cl = Clean(f[3], 12)
+            if cl and cl:find("^%u+$") then r.class = cl end
+        end
+        AddWhere(r, m, x / 1000, y / 1000, t, Clean(f[9], 40), who)
+        if r.seenAt and r.seenAt.t == t then r.seenAt.by = who end
+        if not r.lastSeen or r.lastSeen < t then r.lastSeen = t end
+        if ns.SeenPinsChanged then ns.SeenPinsChanged(key) end
+    end
+    -- where they usually are: the places of their history, the most visits first ({ { z, n } })
+    function ns.UsualPlaces(key, max)
+        local r = db.enemies[key]
+        local by, out = {}, {}
+        for _, w in ipairs(r and type(r.where) == "table" and r.where or {}) do
+            local z = w.z or "?"
+            by[z] = (by[z] or 0) + (w.n or 1)
+        end
+        for z, n in pairs(by) do out[#out + 1] = { z, n } end
+        table.sort(out, function(a, b) return a[2] > b[2] end)
+        while #out > (max or 3) do table.remove(out) end
+        return out
+    end
     -- one player's: the latest gank and kill (when, where) and who
     function ns.KOSLogFor(key)
         local L = KLog(key)
@@ -4137,7 +4219,7 @@ end
         if IsMe(from) then return end
         if channel ~= "WHISPER" and channel ~= "GUILD" then return end
         local op0 = f[2]
-        local kosOp = op0 == "K" or op0 == "U" or op0 == "X" or op0 == "Y"   -- (X / Y: kills and ganks – the standings)
+        local kosOp = op0 == "K" or op0 == "U" or op0 == "X" or op0 == "Y" or op0 == "S"   -- (X / Y: kills and ganks; S: seen where)
         -- bounties and KOS each by their own settings (whispers only from your friends)
         local function From(guildKey, friendsKey)
             if channel == "WHISPER" then return db[friendsKey] ~= false and IsFriend(from) end
@@ -4155,9 +4237,11 @@ end
         if not Allowed(from, kosOp) then return end
         local op = table.remove(f, 1) and table.remove(f, 1)
         if kosOp then
-            if op == "X" or op == "Y" then
+            if op == "X" or op == "Y" or op == "S" then
                 local key = ns.ProperName(f[1])
-                if ValidKey(key) and not ns.NameProblem(key) then LogApply(op, key, f, from) end
+                if ValidKey(key) and not ns.NameProblem(key) then
+                    if op == "S" then WhereApply(key, f, from) else LogApply(op, key, f, from) end
+                end
             else
                 KOSApply(op, f, from)
             end

@@ -2919,6 +2919,8 @@ function ns.BuildNearbySettings()
         function() return db().kosFriends ~= false end, function(v) db().kosFriends = v end)
     check("Tell me in chat when KOS comes in", "\"KOS from Bob: 12 players\"",
         function() return db().kosTell ~= false end, function(v) db().kosTell = v end)
+    check("KOS and WANTED on the map", "where they were last seen – by you, your guild or friends – the last hour, world map and minimap",
+        function() return db().kosMap ~= false end, function(v) db().kosMap = v; if ns.RefreshSeenPins then ns.RefreshSeenPins() end end)
     check("Killing blow", "a big KILLING BLOW when you land one on an enemy player – yours only (/wx kb: a test)",
         function() return db().kbSplash ~= false end, function(v) db().kbSplash = v end)
     y = y - 4
@@ -14196,6 +14198,113 @@ do (function()
             fr:Hide()
         end
     end
+end)() end
+
+-- KOS and WANTED players on the map: where they were last seen – by you, your guild or your friends – on the world map
+-- (with their name) and the minimap, in their class colour, the skull for KOS, gold for a bounty; fading as it gets
+-- older, gone after an hour. A sighting moves the pin at once, the map open or not. Hover: when, by whom, where they
+-- usually are.
+do (function()
+    local pins = {}   -- key -> { world, mini }
+    local shown = {}  -- the keys on the map now (tests, /wx)
+    local HOURS = 1
+    local function On() return db() and db().kosMap ~= false end
+    local function Open(r) return r.wanted and ns.WantedState and ns.WantedState(r.wanted).open end
+    local function Tip(self)
+        local r = db().enemies[self.key]
+        local a = r and r.seenAt
+        if not a then return end
+        local cr, cg, cb = ClassColor(r.class)
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:AddLine(r.name or self.key, cr, cg, cb)
+        local tags = {}
+        if ns.IsKOS(self.key, nil, r.guild) then tags[#tags + 1] = "|cffff3030KOS|r" end
+        if Open(r) then tags[#tags + 1] = "|cffffa000WANTED|r " .. (ns.WantedReward(r.wanted) or "") end
+        GameTooltip:AddLine(((r.level and r.level > 0) and r.level or "??") .. " " .. ClassName(r.class) .. (r.guild and ("  <" .. r.guild .. ">") or "")
+            .. (#tags > 0 and ("   " .. table.concat(tags, "  ")) or ""), 1, 1, 1)
+        GameTooltip:AddLine("Seen " .. ns.AgoLong(math.max(0, time() - (a.t or time()))) .. " ago"
+            .. (a.by and (" by " .. (ns.IsMe(a.by) and "you" or a.by:gsub("%-", " "))) or " by you"), 1, 0.82, 0)
+        GameTooltip:AddLine((a.z and (a.z .. "  ") or "") .. ("(%.1f, %.1f)"):format((a.x or 0) * 100, (a.y or 0) * 100), 0.8, 0.8, 0.8)
+        local usual = ns.UsualPlaces and ns.UsualPlaces(self.key, 3) or {}
+        if #usual > 0 then
+            local t = {}
+            for _, u in ipairs(usual) do t[#t + 1] = u[1] .. " " .. u[2] .. "×" end
+            GameTooltip:AddLine("Usually: " .. table.concat(t, ", "), 0.7, 0.7, 0.7, true)
+        end
+        if r.note then GameTooltip:AddLine("Note: " .. r.note, 1, 1, 0.6, true) end
+        GameTooltip:Show()
+    end
+    local function Pin(mini)
+        local f = CreateFrame("Button", nil, UIParent)
+        local s = mini and 14 or 20
+        f:SetSize(s, s)
+        f.ring = f:CreateTexture(nil, "BACKGROUND")
+        f.ring:SetTexture("Interface\\CharacterFrame\\TempPortraitAlphaMask")
+        f.ring:SetPoint("CENTER")
+        f.ring:SetSize(s + 4, s + 4)
+        f.ring:SetVertexColor(0, 0, 0, 0.85)
+        f.disc = f:CreateTexture(nil, "BORDER")
+        f.disc:SetTexture("Interface\\CharacterFrame\\TempPortraitAlphaMask")
+        f.disc:SetAllPoints()
+        f.icon = f:CreateTexture(nil, "ARTWORK")
+        f.icon:SetPoint("CENTER")
+        f.icon:SetSize(s - 6, s - 6)
+        if not mini then
+            f.label = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+            local lf = f.label:GetFont()
+            if lf then f.label:SetFont(lf, 10, "OUTLINE") end
+            f.label:SetPoint("TOP", f, "BOTTOM", 0, -1)
+        end
+        f:SetScript("OnEnter", Tip)
+        f:SetScript("OnLeave", GameTooltip_Hide)
+        return f
+    end
+    local function Refresh()
+        local HBDP = LibStub and LibStub("HereBeDragons-Pins-2.0", true)
+        wipe(shown)
+        if HBDP then
+            pcall(HBDP.RemoveAllWorldMapIcons, HBDP, "WatchX-seen")
+            pcall(HBDP.RemoveAllMinimapIcons, HBDP, "WatchX-seen")
+        end
+        if not On() then return end
+        local now = time()
+        for key, r in pairs(db().enemies) do
+            local a = r.seenAt
+            if a and a.m and a.x and now - (a.t or 0) < HOURS * 3600 and (ns.IsKOS(key, nil, r.guild) or Open(r)) then
+                shown[#shown + 1] = key
+                if HBDP then
+                    local p = pins[key] or { world = Pin(false), mini = Pin(true) }
+                    pins[key] = p
+                    local cr, cg, cb = ClassColor(r.class)
+                    local kos = ns.IsKOS(key, nil, r.guild)
+                    local age = (now - (a.t or now)) / (HOURS * 3600)
+                    for _, f in ipairs({ p.world, p.mini }) do
+                        f.key = key
+                        f.disc:SetVertexColor(cr, cg, cb, 1)
+                        f.icon:SetTexture(kos and "Interface\\TargetingFrame\\UI-TargetingFrame-Skull" or "Interface\\MoneyFrame\\UI-GoldIcon")
+                        f:SetAlpha(1 - 0.6 * math.min(1, age))   -- (older: fainter)
+                    end
+                    p.world.label:SetText((r.name or key):gsub(" .*$", ""))
+                    p.world.label:SetTextColor(cr, cg, cb)
+                    pcall(HBDP.AddWorldMapIconMap, HBDP, "WatchX-seen", p.world, a.m, a.x, a.y, 3)
+                    pcall(HBDP.AddMinimapIconMap, HBDP, "WatchX-seen", p.mini, a.m, a.x, a.y, true, true)
+                end
+            end
+        end
+    end
+    function ns.SeenPins() return shown end
+    function ns.RefreshSeenPins() ns.Safe("map pins", Refresh) end
+    local queued
+    function ns.SeenPinsChanged()
+        if queued then return end
+        queued = true
+        C_Timer.After(0.5, function() queued = nil; ns.Safe("map pins", Refresh) end)
+    end
+    -- older ones fade and go: looked at once a minute (a timer – nothing each frame)
+    if C_Timer and C_Timer.NewTicker then C_Timer.NewTicker(60, function() if #shown > 0 then ns.Safe("map pins", Refresh) end end) end
+    local ev = CreateFrame("Frame")
+    pcall(ev.RegisterEvent, ev, "PLAYER_ENTERING_WORLD")
+    ev:SetScript("OnEvent", function() C_Timer.After(3, ns.RefreshSeenPins) end)
 end)() end
 
 -- Class procs: big text and the spell's icon mid-screen when one of your class's procs is up – an ability that only
