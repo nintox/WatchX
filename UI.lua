@@ -6318,10 +6318,12 @@ function ns.CardsTest()
         .. (d.nearby and "" or " |cffffd100(the cards need it: /wx nearby on)|r")
         .. (plates and "" or " · |cffffd100enemy nameplates off|r (V) – only your target and mouseover are seen"))
     local function Names(t) return (t and #t > 0) and (" (" .. table.concat(t, ", ") .. ")") or "" end
-    ns.Print(("This session: %d enemy players seen · KOS %d%s · WANTED %d%s · stealths %d%s · enemy spells the game hid: %d"):format(
+    ns.Print(("This session: %d enemy players seen · KOS %d%s · WANTED %d%s · stealths %d%s"):format(
         s.enemies or 0, s.kos and #s.kos or 0, Names(s.kos), s.wanted and #s.wanted or 0, Names(s.wanted),
-        s.stealth or 0, (s.stealthPlate or 0) > 0 and (" (" .. s.stealthPlate .. " by the nameplate going)") or "",
-        s.hidden or 0))
+        s.stealth or 0, ((s.stealthPlate or 0) + (s.stealthNear or 0)) > 0 and (" (" .. (s.stealthPlate or 0) .. " after a hidden cast, "
+            .. (s.stealthNear or 0) .. " close by)") or ""))
+    ns.Print(("Casts the game told of around you: %d · their spell hidden: %d"):format(s.casts or 0, s.hidden or 0)
+        .. ((s.casts or 0) == 0 and " |cffaaaaaa(none: stealth is seen only when one goes close by)|r" or ""))
     local list = {
         { "kos", { name = "Example Rogue", class = "ROGUE", level = 60, guild = "Example Guild", sample = true } },
         { "wanted", { name = "Example Warrior", class = "WARRIOR", level = 58, sample = true }, "WANTED!  50g" },

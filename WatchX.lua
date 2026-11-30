@@ -938,7 +938,8 @@ local STEALTH_NAMES = { Stealth = true, Vanish = true, Prowl = true, Shadowmeld 
 ns.nearby = {}            -- key -> { key, name, first, class, level, guild, firstSeen, last, stealth, targetingMe }
 ns.NEARBY_ACTIVE = NEARBY_ACTIVE
 -- the stealth bits (one local for all of them: the file is at Lua's limit of 200)
-local SF = { CLASS = { ROGUE = "Stealth", DRUID = "Prowl" }, GONE = 1.0, LONG = 12, GONE_WINDOW = 1.5, start = {}, pend = {} }
+local SF = { CLASS = { ROGUE = "Stealth", DRUID = "Prowl" }, GONE = 1.0, LONG = 12, GONE_WINDOW = 1.5, NEAR = 1.3, BACK = 60,
+    start = {}, pend = {}, near = {} }
 local plateKeys, gonePlates, lastStealth = {}, {}, {}
 
 -- Forever player names have a surname where Classic had the realm: key "First-Last", shown "First Last".
@@ -963,7 +964,7 @@ function ns.TargetMacro(first, full, key)
 end
 
 -- What the game has let WatchX see this session (/wx cards tells it): to tell "nobody came" from "it can't see them".
-ns.cardSeen = { enemies = 0, kos = {}, wanted = {}, stealth = 0, stealthPlate = 0, hidden = 0 }
+ns.cardSeen = { enemies = 0, kos = {}, wanted = {}, stealth = 0, stealthPlate = 0, stealthNear = 0, hidden = 0, casts = 0 }
 function SF.SeenName(list, name)
     for _, n in ipairs(list) do if n == name then return end end
     list[#list + 1] = name
@@ -983,6 +984,7 @@ local function NoteNearby(unit)
         isNew = true
         ns.cardSeen.enemies = ns.cardSeen.enemies + 1
     end
+    local gap = isNew and 0 or (now - (e.last or now))   -- (how long they were out of sight)
     e.last = now
     local _, class = UnitClass(unit)
     class = Plain(class)
@@ -1004,8 +1006,10 @@ local function NoteNearby(unit)
     local guid = Plain(UnitGUID(unit))
     if type(guid) == "string" then ns.playerGuids[guid] = key end
     e.kos = ns.IsKOS(key, first, e.guild)
-    if isNew then
-        local w = ns.Wanted and ns.Wanted(key)
+    local w = ns.Wanted and ns.Wanted(key)
+    -- a KOS or WANTED one back in sight after a minute or more (stealthed, out of range): the card again
+    local back = not isNew and gap >= SF.BACK and (e.kos or w)
+    if isNew or back then
         if e.kos then SF.SeenName(ns.cardSeen.kos, display) elseif w then SF.SeenName(ns.cardSeen.wanted, display) end
         -- the card first (what you need to see), then the chat line: a fault in one doesn't stop the other
         if e.kos and db.kosAlert ~= false and ns.OnKOS then
@@ -1113,6 +1117,11 @@ function ns.SetKOS(key, on)
     if ns.KOSShareChanged then ns.Safe("kos share", ns.KOSShareChanged, key, on) end
     local e = ns.nearby[key]
     if e then e.kos = ns.IsKOS(key, e.first, e.guild) end
+    -- put on KOS while they're right here: the card now (else it only came the next time they showed up)
+    if on and e and e.kos and time() - (e.last or 0) <= 60 and db.kosAlert ~= false and ns.OnKOS then
+        Log("card kos", e.name)
+        ns.Safe("KOS card", ns.OnKOS, e)
+    end
     Print((on and "|cffff3030KOS|r: " or "No longer KOS: ") .. r.name)
     if ns.UpdatePlates then ns.UpdatePlates() end
     ns.historyDirty, ns.kosDirty = true, true   -- an open History / PvP page follows with the next refresh
@@ -1123,7 +1132,13 @@ function ns.SetGuildKOS(guild, on)
     guild = Trim(guild or "")
     if guild == "" then return end
     db.kosGuilds[guild:lower()] = on and guild or nil
-    for key, e in pairs(ns.nearby) do e.kos = ns.IsKOS(key, e.first, e.guild) end
+    local card
+    for key, e in pairs(ns.nearby) do
+        local was = e.kos
+        e.kos = ns.IsKOS(key, e.first, e.guild)
+        if on and e.kos and not was and time() - (e.last or 0) <= 60 and (not card or (e.last or 0) > (card.last or 0)) then card = e end
+    end
+    if card and db.kosAlert ~= false and ns.OnKOS then ns.Safe("KOS card", ns.OnKOS, card) end   -- (one of them here: the card now)
     Print((on and "|cffff3030KOS guild|r: " or "No longer a KOS guild: ") .. "<" .. guild .. ">")
     if ns.UpdatePlates then ns.UpdatePlates() end
     ns.historyDirty, ns.kosDirty = true, true   -- an open History / PvP page follows
@@ -1250,14 +1265,37 @@ function SF.Maybe(unit)
 end
 
 -- The nameplate (or the target) went: right after such a cast, alive = stealthed.
+-- A third way, when the game tells of no casts at all: a rogue, druid or night elf seen within about 10 yards, and
+-- their nameplate gone within a second, alive – nobody runs 30 yards in a second (a mount neither), so they stealthed.
+-- (Asked as the nameplates are looked at, once a second.)
+function SF.Near(unit, key)
+    if not CheckInteractDistance then return end
+    local _, class = UnitClass(unit)
+    local _, race = UnitRace(unit)
+    class, race = Plain(class), Plain(race)
+    local what = SF.CLASS[class] or (race == "NightElf" and "Shadowmeld") or nil
+    if not what then return end
+    local ok, near = pcall(CheckInteractDistance, unit, 2)
+    if ok and Plain(near) == true then
+        if what == "Stealth" and Plain(UnitAffectingCombat(unit)) == true then what = "Vanish" end
+        SF.near[unit] = { key = key, at = GetTime(), what = what }
+    end
+end
+
 -- still = it's there all the same (you only changed target): nothing.
 function ns.StealthGone(unit, still)
-    local p = SF.pend[unit]
-    SF.pend[unit], SF.start[unit] = nil, nil
-    if still or not p or GetTime() - p.at > SF.GONE then return end
-    if Plain(UnitIsDead(unit)) == true then return end
-    ns.cardSeen.stealthPlate = ns.cardSeen.stealthPlate + 1
-    SF.Stealth(p.key, p.what, true)
+    local p, n, started = SF.pend[unit], SF.near[unit], SF.start[unit]
+    SF.pend[unit], SF.start[unit], SF.near[unit] = nil, nil, nil
+    if still or not (p or n) then return end
+    if UnitIsDead and Plain(UnitIsDead(unit)) == true then return end
+    local now = GetTime()
+    if p and now - p.at <= SF.GONE then
+        ns.cardSeen.stealthPlate = ns.cardSeen.stealthPlate + 1
+        SF.Stealth(p.key, p.what, true)
+    elseif n and now - n.at <= SF.NEAR and not (started and now - started < SF.LONG) then
+        ns.cardSeen.stealthNear = ns.cardSeen.stealthNear + 1
+        SF.Stealth(n.key, n.what, "near")
+    end
 end
 
 local function OnStealthCast(unit, spellID, castGUID)
@@ -1301,7 +1339,7 @@ function SF.Stealth(key, what, byPlate)
     if lastStealth[key] and now - lastStealth[key] < 5 then return end   -- one cast fires on every token
     lastStealth[key] = now
     ns.cardSeen.stealth = ns.cardSeen.stealth + 1
-    Log("stealth", e.name, what, byPlate and "(nameplate gone after a hidden cast)" or "")
+    Log("stealth", e.name, what, byPlate == "near" and "(nameplate gone close by)" or byPlate and "(nameplate gone after a hidden cast)" or "")
     local info = ((e.level and e.level > 0) and (e.level .. " ") or "") .. (e.class and (e.class:sub(1, 1) .. e.class:sub(2):lower()) or "")
     Print("|cffc080ffStealthed player detected:|r " .. e.name .. (info ~= "" and (" (" .. info .. ")") or "")
         .. " – " .. what)
@@ -4795,7 +4833,10 @@ local function CheckUnit(unit, source)
         and ns.IsHostilePlayer(unit)
         and Plain(UnitIsDead(unit)) ~= true then
         local key = NoteNearby(unit)
-        if key and unit:find("^nameplate") then plateKeys[unit] = key end
+        if key and unit:find("^nameplate") then
+            plateKeys[unit] = key
+            SF.Near(unit, key)
+        end
     end
     local name = Resolve(raw)
     if not name and type(last) == "string" and last ~= "" then   -- a player on the list by full name (Forever has surnames)
@@ -5207,6 +5248,7 @@ for _, e in ipairs({
     "PLAYER_FLAGS_CHANGED", "PLAYER_CAMPING", "LOGOUT_CANCEL", "PLAYER_LOGOUT",
     "PLAYER_REGEN_DISABLED", "PLAYER_STARTED_MOVING", "UNIT_SPELLCAST_SENT", "PLAYER_ENTER_COMBAT",
     "NAME_PLATE_UNIT_REMOVED", "UNIT_SPELLCAST_SUCCEEDED", "PLAYER_DEAD", "INSPECT_READY", "UNIT_SPELLCAST_START",
+    "PLAYER_LEAVING_WORLD",
 }) do
     pcall(ev.RegisterEvent, ev, e)
 end
@@ -5230,10 +5272,14 @@ local function OnEvent(_, event, arg1, arg2, ...)
     elseif event == "UNIT_SPELLCAST_SUCCEEDED" then
         if db and arg1 ~= "player" then   -- unit, castGUID, spellID
             local spellID = (...)
+            if type(arg1) == "string" and arg1:find("^nameplate") then ns.cardSeen.casts = ns.cardSeen.casts + 1 end
             OnStealthCast(arg1, spellID, arg2)
             OnRoleCast(arg1, spellID)
             if ns.OnEnemyTrick then ns.Safe("potions & stances", ns.OnEnemyTrick, arg1, spellID) end
         end
+        return
+    elseif event == "PLAYER_LEAVING_WORLD" then   -- (a loading screen takes every nameplate: not stealth)
+        wipe(SF.near); wipe(SF.pend)
         return
     elseif event == "UNIT_SPELLCAST_START" then
         if db and arg1 ~= "player" then ns.OnEnemyCastStart(arg1) end

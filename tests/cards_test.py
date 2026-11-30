@@ -116,6 +116,34 @@ ex('plate("nameplate1", "Kessa", "Shade", "ROGUE"); fire("NAME_PLATE_UNIT_ADDED"
 check(ev('card()').startswith("Kill on sight!"), "in a fight: the KOS card")
 ex('COMBAT = false')
 
+# 9) put on KOS while they're right here (seen in game: no card): the card now
+ex('COMBAT = false; hide(); tick(10); plate("nameplate9", "Neb", "Rij", "ROGUE"); fire("NAME_PLATE_UNIT_ADDED", "nameplate9"); hide(); tick(2)')
+check(ev('card()') == "", "a plain enemy: no card")
+ex('NS.SetKOS("Neb-Rij", true); tick(0.1)')
+check(ev('card()').startswith("Kill on sight!") and "Neb Rij" in ev('card()'), "KOS'd while right here: the KOS card at once")
+# 10) a KOS one out of sight a minute (stealthed, out of range), back: the card again – not after 20 s
+ex('hide(); gone("nameplate9"); tick(20); plate("nameplate9", "Neb", "Rij", "ROGUE"); fire("NAME_PLATE_UNIT_ADDED", "nameplate9")')
+check(ev('card()') == "", "back after 20 s: not again")
+ex('hide(); gone("nameplate9"); tick(65, 5); plate("nameplate9", "Neb", "Rij", "ROGUE"); fire("NAME_PLATE_UNIT_ADDED", "nameplate9")')
+check(ev('card()').startswith("Kill on sight!"), "back after a minute out of sight: the KOS card again")
+ex('hide(); gone("nameplate9"); tick(10)')
+# 11) no casts told at all: a rogue close by (about 10 yards) whose nameplate goes within a second – stealthed
+ex(r'''
+NEAR = {}
+CheckInteractDistance = function(u, i) return i == 2 and NEAR[u] or false end
+plate("nameplate10", "Close", "Rogue", "ROGUE"); NEAR["nameplate10"] = true
+fire("NAME_PLATE_UNIT_ADDED", "nameplate10"); hide(); tick(0.5, 0.1)
+gone("nameplate10")
+''')
+check(ev('card()').startswith("Stealthed player detected!") and "Close Rogue" in ev('card()'), "a rogue close by gone at once (no cast heard): stealthed")
+ex('hide(); tick(10); plate("nameplate11", "Far", "Rogue", "ROGUE"); NEAR["nameplate11"] = false; fire("NAME_PLATE_UNIT_ADDED", "nameplate11"); hide(); tick(0.5, 0.1); gone("nameplate11")')
+check(ev('card()') == "", "one further off gone (out of range): nothing")
+ex('hide(); tick(10); plate("nameplate12", "Slow", "Rogue", "ROGUE"); NEAR["nameplate12"] = true; fire("NAME_PLATE_UNIT_ADDED", "nameplate12"); hide(); NEAR["nameplate12"] = false; tick(3, 0.5); gone("nameplate12")')
+check(ev('card()') == "", "close a while ago, gone later (walked off): nothing")
+ex('hide(); tick(10); plate("nameplate13", "Big", "Warrior", "WARRIOR"); NEAR["nameplate13"] = true; fire("NAME_PLATE_UNIT_ADDED", "nameplate13"); hide(); tick(0.5, 0.1); gone("nameplate13")')
+check(ev('card()') == "", "a warrior can't stealth: nothing")
+ex('CheckInteractDistance = nil; hide(); tick(10)')
+
 # 8) /wx cards shows each one
 ex('hide(); tick(10); NS.CardsTest()')
 check(ev('card()').startswith("Kill on sight!"), "/wx cards: the KOS card first")
@@ -125,7 +153,7 @@ ex('tick(3.6)')
 check(ev('card()').startswith("Stealthed"), "then stealth")
 said = "\n".join(str(ev('CHATLINES[%d]' % i)) for i in range(max(1, int(ev('#CHATLINES')) - 3), int(ev('#CHATLINES')) + 1))
 print("    " + said.replace("\n", "\n    "))
-check("This session:" in said and "stealths 4" in said and "by the nameplate going" in said, "/wx cards: what was seen this session")
+check("This session:" in said and "close by" in said and "Casts the game told of" in said, "/wx cards: what was seen this session, and the casts the game told of")
 
 err = errors(ev)
 check(not err, "no Lua errors" + ("" if not err else ": " + str(err)))
