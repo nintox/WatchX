@@ -1892,14 +1892,20 @@ local function BuildHistory()
     end
     f.tabs = {}
     local prev
-    for _, t in ipairs({ { "all", "All players" }, { "kos", "KOS" }, { "avoid", "Avoid" }, { "wanted", "Wanted" }, { "notes", "Notes" }, { "guilds", "Guilds" },
-            { "standings", "Standings" } }) do
+    -- the enemy side first; Avoid on its own at the end, apart and in orange: people on your side you don't play with
+    for _, t in ipairs({ { "all", "All players" }, { "kos", "KOS" }, { "wanted", "Wanted" }, { "notes", "Notes" }, { "guilds", "Guilds" },
+            { "standings", "Standings" }, { "avoid", "|cffff9a40Avoid|r" } }) do
         local b = FlatButton(f, t[2], 78, 22, function()
             f.tab = t[1]
             f.backTo, f.guildFilter = nil, nil
             ns.RefreshHistory()
         end)
-        if prev then b:SetPoint("LEFT", prev, "RIGHT", 4, 0) else b:SetPoint("TOPLEFT", f, "TOPLEFT", 14, -40) end
+        if prev then b:SetPoint("LEFT", prev, "RIGHT", t[1] == "avoid" and 28 or 4, 0) else b:SetPoint("TOPLEFT", f, "TOPLEFT", 14, -40) end
+        if t[1] == "avoid" then
+            f.avoidTab = b
+            b:SetScript("OnEnter", function(self) Tip(self, "Avoid", "Players on your side you don't want to play with – not enemies.") end)
+            b:SetScript("OnLeave", GameTooltip_Hide)
+        end
         b.key = t[1]
         f.tabs[#f.tabs + 1] = b
         prev = b
@@ -2158,6 +2164,7 @@ function ns.RefreshHistory()
     f.search.hint:SetShown(q == "" and not f.search:HasFocus())
     f.clear:SetShown(q ~= "")
     f.back:SetShown(f.backTo ~= nil and f.tab ~= "guilds")
+    if f.avoidTab then f.avoidTab:SetShown(not f.back:IsShown()) end   -- (the Back button takes its place for a moment)
     local function match(...)
         if q == "" then return true end
         for i = 1, select("#", ...) do
@@ -2911,6 +2918,8 @@ function ns.BuildNearbySettings()
         function() return db().kosFriends ~= false end, function(v) db().kosFriends = v end)
     check("Tell me in chat when KOS comes in", "\"KOS from Bob: 12 players\"",
         function() return db().kosTell ~= false end, function(v) db().kosTell = v end)
+    check("Killing blow", "a big KILLING BLOW when you land one on an enemy player – yours only (/wx kb: a test)",
+        function() return db().kbSplash ~= false end, function(v) db().kbSplash = v end)
     y = y - 4
     addRow("KOS player", "Name (e.g. Shixa Nightblade)", function(t)
         local key = ns.KeyFromName(t)
@@ -3694,6 +3703,7 @@ function ns.StartMove(keepWindow)
     if ns.LowHPMove then ns.LowHPMove(true) end
     if ns.ProcsMove then ns.ProcsMove(true) end
     if ns.PortsMove then ns.PortsMove(true) end
+    if ns.KBMove then ns.KBMove(true) end
 end
 
 function ns.ToggleUnlock()
@@ -3728,6 +3738,7 @@ function ns.StopMove(why)
     if ns.LowHPMove then ns.LowHPMove(false) end
     if ns.ProcsMove then ns.ProcsMove(false) end
     if ns.PortsMove then ns.PortsMove(false) end
+    if ns.KBMove then ns.KBMove(false) end
     ns.Print(why or "Locked.")
     ns.RefreshUI()
     ns.UpdateTargetButton()
@@ -3777,7 +3788,8 @@ function ns.AddEnemyHistoryLines(key)
     local kos, why = ns.IsKOS(key, e and e.first, r.guild)
     if kos then GameTooltip:AddLine(why == "guild" and "KOS (guild)" or ("KOS – kill on sight"
         .. (r.kosFrom and (" (from " .. r.kosFrom:gsub("%-", " ") .. ")") or "")), 1, 0.25, 0.25) end
-    GameTooltip:AddLine("You killed: " .. (r.kills or 0) .. "   Killed you: " .. (r.deaths or 0), 1, 0.82, 0)
+    GameTooltip:AddLine("You killed: " .. (r.kills or 0) .. "   Killed you: " .. (r.deaths or 0)
+        .. ((r.kbs or 0) > 0 and ("   Your killing blows: " .. r.kbs) or ""), 1, 0.82, 0)
     -- the standings (you, your guild and friends): who they've killed, who's killed them – how many times, the latest
     local L = ns.KOSLogFor and ns.KOSLogFor(key)
     if L and (#L.g > 0 or #L.k > 0) then
@@ -4487,6 +4499,7 @@ ns.SOUND_KINDS = {   -- (in the settings in this order)
     { kind = "bounty",  label = "Bounty news",      def = "coins", hint = "posted, claimed, paid" },
     { kind = "potion",  label = "Glow potion",      def = "alarm2", hint = "an enemy drinks one (Nameplates)" },
     { kind = "proc",    label = "Class procs",      def = "off", hint = "Overpower, Clearcasting …" },
+    { kind = "kb",      label = "Killing blow",     def = "pvp", hint = "yours, on an enemy player" },
 }
 function ns.SoundChoice(kind)
     local v = type(db().sounds) == "table" and db().sounds[kind]
@@ -14075,6 +14088,113 @@ do (function()
         pending = true
         C_Timer.After(0.5, ns.RefreshPorts)
     end)
+end)() end
+
+-- Killing blow: you landed the last hit on an enemy player (the game's PARTY_KILL names you) – a big KILLING BLOW
+-- mid-screen with who it was, in their class colour, and a sound; yours only, not shared. Moves with Unlock bars.
+do (function()
+    local fr, label
+    local function On() return db() and db().kbSplash ~= false end
+    local function Title() return "|cffffd100Killing blow|r · drag to move · wheel: size (" .. Pct(fr:GetScale()) .. ")" end
+    local function Build()
+        fr = CreateFrame("Frame", "WatchXKillingBlow", UIParent)
+        fr:SetSize(360, 80)
+        fr:SetFrameStrata("HIGH")
+        fr:SetClampedToScreen(true)
+        fr:SetMovable(true)
+        fr:SetScale(ClampScale(db().kbScale))
+        LoadPoint(fr, "kbPoint", { "CENTER", "CENTER", 0, 190 })
+        fr.skull = fr:CreateTexture(nil, "ARTWORK")
+        fr.skull:SetTexture("Interface\\TargetingFrame\\UI-TargetingFrame-Skull")
+        fr.skull:SetSize(34, 34)
+        fr.title = fr:CreateFontString(nil, "OVERLAY", "GameFontNormalHuge")
+        local tf = fr.title:GetFont()
+        if tf then fr.title:SetFont(tf, 30, "THICKOUTLINE") end
+        fr.title:SetTextColor(1, 0.82, 0)
+        fr.title:SetText("KILLING BLOW")
+        fr.title:SetPoint("TOP", fr, "TOP", 18, -6)
+        fr.skull:SetPoint("RIGHT", fr.title, "LEFT", -8, 1)
+        fr.who = fr:CreateFontString(nil, "OVERLAY", "GameFontHighlightLarge")
+        local wf = fr.who:GetFont()
+        if wf then fr.who:SetFont(wf, 17, "OUTLINE") end
+        fr.who:SetPoint("TOP", fr.title, "BOTTOM", -9, -6)
+        fr.count = fr:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+        fr.count:SetPoint("TOP", fr.who, "BOTTOM", 0, -3)
+        -- in big and settling, held, then fading (the game's animation)
+        local ag = fr:CreateAnimationGroup()
+        local a0 = ag:CreateAnimation("Alpha"); a0:SetFromAlpha(0); a0:SetToAlpha(1); a0:SetDuration(0.15); a0:SetOrder(1)
+        local sc = ag:CreateAnimation("Scale"); sc:SetDuration(0.22); sc:SetOrder(1)
+        if sc.SetScaleFrom then sc:SetScaleFrom(1.6, 1.6); sc:SetScaleTo(1, 1) elseif sc.SetScale then sc:SetScale(0.625, 0.625) end
+        if sc.SetOrigin then sc:SetOrigin("CENTER", 0, 0) end
+        if sc.SetSmoothing then sc:SetSmoothing("OUT") end
+        local a1 = ag:CreateAnimation("Alpha"); a1:SetFromAlpha(1); a1:SetToAlpha(0); a1:SetDuration(0.7); a1:SetStartDelay(1.9); a1:SetOrder(2)
+        ag:SetScript("OnFinished", function() if not fr.moving then fr:Hide() end end)
+        fr.anim = ag
+        fr:RegisterForDrag("LeftButton")
+        ns.MoveHover(fr)
+        fr:SetScript("OnDragStart", function(self) if moving then self.dragging = true; self:StartMoving() end end)
+        fr:SetScript("OnDragStop", function(self)
+            if not self.dragging then return end
+            self.dragging = nil
+            self:StopMovingOrSizing()
+            SavePoint(self, "kbPoint")
+        end)
+        fr:SetScript("OnMouseWheel", function(self, delta)
+            if not moving then return end
+            Rescale(self, "kbScale", delta)
+            SavePoint(self, "kbPoint")
+            if label then label:Set(self, Title()) end
+        end)
+        fr:EnableMouse(false)
+        fr:Hide()
+    end
+    local function Fill(name, class, line)
+        local cr, cg, cb = ClassColor(class)
+        fr.who:SetText(name or "?")
+        fr.who:SetTextColor(cr, cg, cb)
+        fr.count:SetText(line or "")
+    end
+    -- key: the enemy player (History's record); nil: a test
+    function ns.ShowKillingBlow(key)
+        if not On() and key then return end
+        if not fr then Build() end
+        if moving then return end
+        local r = key and db().enemies[key]
+        if r then
+            Fill(r.name or key, r.class, "your killing blow #" .. (tonumber(db().killingBlows) or 1)
+                .. ((r.kbs or 0) > 1 and ("  ·  " .. r.kbs .. " on " .. (r.name or key):gsub(" .*$", "")) or ""))
+        else
+            Fill("Vexmor Ashblade", "ROGUE", "a test – your killing blows show like this")
+        end
+        fr.anim:Stop()
+        fr:SetAlpha(1)
+        fr:Show()
+        fr.anim:Play()
+        local snd = ns.SoundChoice("kb")
+        if snd ~= "off" then ns.PlayChoice(snd) end
+    end
+    function ns.KBMove(on)
+        if on then
+            if not On() then return end
+            if not fr then Build() end
+            fr.anim:Stop()
+            Fill("Killing blow", "ROGUE", "where it shows")
+            fr.moving = true
+            fr:SetAlpha(1)
+            fr:Show()
+            fr:EnableMouse(true)
+            fr:EnableMouseWheel(true)
+            label = label or MakeLabel("WatchXKillingBlowLabel")
+            label:Set(fr, Title())
+        elseif fr then
+            if fr.dragging then fr.dragging = nil; fr:StopMovingOrSizing() end
+            fr.moving = nil
+            fr:EnableMouse(false)
+            fr:EnableMouseWheel(false)
+            if label then label:Hide() end
+            fr:Hide()
+        end
+    end
 end)() end
 
 -- Class procs: big text and the spell's icon mid-screen when one of your class's procs is up – an ability that only

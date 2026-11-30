@@ -1126,16 +1126,24 @@ function ns.ForgetEnemy(key)
     Refresh()
 end
 
--- A kill by you or your group: if it was a player we know, count it.
-function ns.OnPlayerKill(targetGuid)
+-- A kill by you or your group: if it was a player we know, count it. Yours (the game says you landed it): your
+-- killing blow – a big KILLING BLOW on the screen and your own count (yours only: not shared).
+function ns.OnPlayerKill(targetGuid, attackerGuid)
     targetGuid = Plain(targetGuid)
     local key = type(targetGuid) == "string" and ns.playerGuids[targetGuid]
     if not key then return end
     local r = ns.EnemyRecord(key)
     r.kills = (r.kills or 0) + 1
     r.lastKill = time()
-    Log("kill", r.name)
-    Print("Killed " .. r.name .. " |cffaaaaaa(" .. r.kills .. " kill" .. (r.kills == 1 and "" or "s") .. ")|r")
+    local mine = Plain(attackerGuid) ~= nil and Plain(attackerGuid) == Plain(UnitGUID("player"))
+    if mine then
+        r.kbs = (r.kbs or 0) + 1
+        db.killingBlows = (tonumber(db.killingBlows) or 0) + 1
+    end
+    Log("kill", r.name, mine and "(your killing blow)" or "")
+    Print("Killed " .. r.name .. (mine and " |cffffd100– your killing blow!|r" or "")
+        .. " |cffaaaaaa(" .. r.kills .. " kill" .. (r.kills == 1 and "" or "s") .. ")|r")
+    if mine and ns.ShowKillingBlow then ns.Safe("killing blow", ns.ShowKillingBlow, key) end
     if ns.OnWantedKill then ns.Safe("wanted", ns.OnWantedKill, key) end
     if ns.KOSLogKill then ns.Safe("standings", ns.KOSLogKill, key) end
     Refresh()
@@ -4908,7 +4916,7 @@ local function OnEvent(_, event, arg1, arg2, ...)
         OnGuidDied(arg1, "died nearby")
     elseif event == "PARTY_KILL" then
         OnGuidDied(arg2, "killed by your group")
-        ns.OnPlayerKill(arg2)
+        ns.OnPlayerKill(arg2, arg1)
     elseif event == "PLAYER_DEAD" then
         ns.OnPlayerDead()
     elseif event == "CHAT_MSG_COMBAT_HOSTILE_DEATH" then
@@ -5119,6 +5127,8 @@ local function OnSlash(input)
         else ns.Safe("ports", ns.TogglePorts, WatchXPorts) end
     elseif cmd == "standings" or cmd == "ranking" or cmd == "rank" then
         if ns.ShowHistory then ns.ShowHistory("standings") end
+    elseif cmd == "kb" or cmd == "killingblow" then
+        if ns.ShowKillingBlow then ns.Safe("killing blow", ns.ShowKillingBlow, nil) end
     elseif cmd == "shield" and ns.ShieldDemo then
         if rest == "why" then ns.ShieldWhy() else ns.ShieldDemo() end
     elseif cmd == "range" and ns.RangeWhy then
