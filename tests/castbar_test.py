@@ -106,6 +106,18 @@ check(ev('shown()') and "a test" in str(ev('table.concat(CHATLINES, " ")')), "/w
 ex('tick(12, 0.2)')
 err = errors(ev)
 check(not err, "no Lua errors" + ("" if not err else ": " + str(err)))
+# unlocked, right-click: hide the swing bar or the wand bar (a caster may want only the wand's), or the cast bar
+ex(r'''
+MENU = nil; NS.ShowMenu = function(a, title, items) MENU = { title = title, items = items } end
+NS.db.castBar = true; NS.RefreshCast(); NS.StartMove(); tick(0.3, 0.1)
+WatchXSwing:GetScript("OnMouseUp")(WatchXSwing, "RightButton")
+''')
+check(ev('MENU and MENU.items[1][1]') == "Hide the swing bar" and ev('MENU.items[2][1]') == "Hide the wand bar", "unlocked, right-click the swing & wand timer: hide the swing bar / the wand bar")
+ex('MENU.items[1][2]()')
+check(ev('NS.db.swingTimer') is False and ev('NS.db.wandTimer') is not False, "…the swing bar off, the wand bar kept")
+ex('WatchXCastBar:GetScript("OnMouseUp")(WatchXCastBar, "RightButton"); MENU.items[1][2]()')
+check(ev('NS.db.castBar') is False, "right-click the cast bar: hide it")
+ex('NS.StopMove(); NS.db.swingTimer = nil')
 # logging in with it on: the game's cast bar off from the start (it showed both – seen in game)
 lua, ex, ev = load(extra_stubs='''
 WatchXDB = { castBar = true }

@@ -11590,7 +11590,16 @@ do (function()
             if not moving then return end
             Rescale(self, "swingScale", delta)
             SavePoint(self, "swingPoint")
-            if label then label:Set(self, "|cffffd100Swing & wand timer|r · drag to move · wheel: size (" .. Pct(self:GetScale()) .. ")") end
+            if label then label:Set(self, "|cffffd100Swing & wand timer|r · drag to move · wheel: size · right-click: hide a bar (" .. Pct(self:GetScale()) .. ")") end
+        end)
+        -- unlocked, right-click: hide (or show) the swing bar or the wand bar – a caster may want only the wand's
+        box:SetScript("OnMouseUp", function(self, button)
+            if button ~= "RightButton" or not moving then return end
+            ns.ShowMenu(self, "Swing & wand timer", {
+                { SwingOn() and "Hide the swing bar" or "Show the swing bar", function() db().swingTimer = not SwingOn(); ns.RefreshSwing() end },
+                { WandOn() and "Hide the wand bar" or "Show the wand bar", function() db().wandTimer = not WandOn(); ns.RefreshSwing() end },
+                { "Settings…", function() ns.OpenSwingSettings() end },
+            })
         end)
         box:EnableMouse(false)
         Dims()
@@ -11998,7 +12007,7 @@ do (function()
             box:EnableMouse(true)
             box:EnableMouseWheel(true)
             label = label or MakeLabel("WatchXSwingLabel")
-            label:Set(box, "|cffffd100Swing & wand timer|r · drag to move · wheel: size (" .. Pct(box:GetScale()) .. ")")
+            label:Set(box, "|cffffd100Swing & wand timer|r · drag to move · wheel: size · right-click: hide a bar (" .. Pct(box:GetScale()) .. ")")
         elseif box then
             if box.dragging then box.dragging = nil; box:StopMovingOrSizing() end
             box:EnableMouse(false)
@@ -12239,7 +12248,14 @@ do (function()
             if not moving then return end
             Rescale(self, "castScale", delta)
             SavePoint(self, "castPoint")
-            if label then label:Set(self, "|cffffd100Cast bar|r · drag to move · wheel: size (" .. Pct(self:GetScale()) .. ")") end
+            if label then label:Set(self, "|cffffd100Cast bar|r · drag to move · wheel: size · right-click: hide it (" .. Pct(self:GetScale()) .. ")") end
+        end)
+        box:SetScript("OnMouseUp", function(self, button)
+            if button ~= "RightButton" or not moving then return end
+            ns.ShowMenu(self, "Cast bar", {
+                { "Hide the cast bar", function() db().castBar = false; ns.RefreshCast() end },
+                { "Settings…", function() ns.OpenCastSettings() end },
+            })
         end)
         box:EnableMouse(false)
         -- the icon, left, in a thin edge
@@ -12554,7 +12570,7 @@ do (function()
             box:EnableMouse(true)
             box:EnableMouseWheel(true)
             label = label or MakeLabel("WatchXCastBarLabel")
-            label:Set(box, "|cffffd100Cast bar|r · drag to move · wheel: size (" .. Pct(box:GetScale()) .. ")")
+            label:Set(box, "|cffffd100Cast bar|r · drag to move · wheel: size · right-click: hide it (" .. Pct(box:GetScale()) .. ")")
         elseif box then
             if box.dragging then box.dragging = nil; box:StopMovingOrSizing() end
             box:EnableMouse(false)
