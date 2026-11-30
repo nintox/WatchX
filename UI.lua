@@ -13771,8 +13771,8 @@ do (function()
     --   buff   – a buff on you, asked by spell ID (works in a fight); stacks: shown from that many on
     --   debuff – on your target (Freeze), by spell ID
     -- press: what to use it on (a line under the name)
-    -- frozen targets (Ice Lance shatters them): Frost Nova on its own (its own icon), the rest – the Water Elemental's
-    -- Freeze, Frostbite, a Freezing Trap, Deep Freeze … – as Freeze
+    -- frozen targets (Ice Lance shatters them): Frost Nova on its own, the rest – Frostbite (the talent that freezes
+    -- now and then), the Water Elemental's Freeze, a Freezing Trap, Deep Freeze … – as "Frostbite / Freeze"
     local NOVA = { 122, 865, 6131, 10230, 27088, 42917 }
     local FREEZE = { 33395, 12494, 3355, 14308, 14309, 55080, 44572, 428739 }
     local PROCS = {
@@ -13796,7 +13796,7 @@ do (function()
             { "buff", "Heating Up", { 400625 }, stacks = 3 },
             { "buff", "Fingers of Frost", { 400670 }, press = "Ice Lance" },
             { "debuff", "Frost Nova", NOVA, press = "Ice Lance", icon = 122, tex = "Interface\\Icons\\Spell_Frost_FrostNova" },
-            { "debuff", "Freeze", FREEZE, press = "Ice Lance", icon = 33395, tex = "Interface\\Icons\\Spell_Frost_FrostNova" },
+            { "debuff", "Frostbite / Freeze", FREEZE, press = "Ice Lance", icon = 12494, tex = "Interface\\Icons\\Spell_Frost_FrostArmor" },
             { "buff", "Revelation", { 1248808 } },
         },
         PALADIN = {
@@ -14293,11 +14293,13 @@ do (function()
         return watch
     end
     -- In a fight Forever hides your buffs from addons – the game still shows them itself, in its AuraContainer (as
-    -- SpellActivationOverlay does). Each proc buff (and Freeze on your target) gets a slot there, dressed in WatchX's
-    -- look and put in its spot: the game shows it while the buff is on (and writes its stacks on it).
-    -- On unless switched off (/wx procs fight, or the tick on the page). The first try – with a bare slot – crashed
-    -- the game when you targeted a mob; this one, with the parts the game expects (SAO's), was tried as a test first.
-    local BOX = { slots = {}, boxes = {} }   -- slots: key -> { w, spot, btn, face, on }
+    -- SpellActivationOverlay and ForeverAuras do). Each spot gets one of the game's aura groups for your procs, and one
+    -- for Frost Nova / Freeze on your target: the game puts up a button for each one that's on – with its own icon,
+    -- close together the way the spot grows – and WatchX dresses each in its look, the game writing its stacks and
+    -- time left on it. WatchX can't see them (secret) and doesn't need to.
+    -- On unless switched off (/wx procs fight, or the tick on the page).
+    local BOX = { boxes = {}, groups = {}, buttons = {} }   -- boxes / groups: unit .. spot -> container / { key, on }
+    local GROUP = "procs"
     local boxReady
     function ns.ProcSlotsOn(v)
         if v ~= nil then db().procSlots = v and true or false end
@@ -14317,211 +14319,201 @@ do (function()
         return true
     end
     local function Box(unit, s)
-        -- (the target too, as SpellActivationOverlay does – the first try crashed with a bare slot; now the full one)
         local k = unit .. s
         if BOX.boxes[k] ~= nil then return BOX.boxes[k] end
         local ok, c = pcall(CreateFrame, "AuraContainer", nil, Frame(s), "CustomAuraContainerTemplate")
-        if not ok or type(c) ~= "table" or type(c.AddAuraSlot) ~= "function" then
-            BOX.why = "the container: " .. (ok and "no AddAuraSlot" or tostring(c))
+        if not ok or type(c) ~= "table" or type(c.AddAuraGroup) ~= "function" then
+            BOX.why = "the container: " .. (ok and "no aura groups" or tostring(c))
             BOX.boxes[k] = false
             return false
         end
-        c:SetAllPoints()
         pcall(c.SetUnit, c, unit)
+        if CustomAuraContainerAuraProcessingPolicy then   -- (as ForeverAuras sets it)
+            pcall(c.SetAuraProcessingPolicy, c, CustomAuraContainerAuraProcessingPolicy.None)
+        end
         pcall(c.SetEnabled, c, true)
         BOX.boxes[k] = c
         return c
     end
     function ns.ProcBoxes(s)
-        for _, r in pairs(BOX.slots) do if r.on and r.spot == s then return true end end
+        for k, g in pairs(BOX.groups) do if g.on and k:sub(-1) == tostring(s) then return true end end
         return false
     end
-    -- The game shows and hides its slot itself and won't let WatchX know when (its frames are "secret": no hooks,
-    -- no asking if it's shown) – as with SpellActivationOverlay, the look sits inside the slot, set once, and each
-    -- slot has a place of its own in its spot (the first in the middle, the next out the way the spot grows).
-    local function BoxPlace(r)
-        if not r.btn then return end
+    local function Sizes()
         local d = db()
-        local size = math.max(28, math.min(96, tonumber(d.procSize) or SIZE))
-        local gap = math.max(0, math.min(80, tonumber(d.procGap) or 22))
-        local grow = d[SPOTS[r.spot].grow] or "center"
-        local across = grow ~= "down" and grow ~= "up"
-        local step = size + gap + (d.procText == true and (across and 40 or 30) or 0)
-        local k, x, y = (r.index or 1) - 1, 0, 0
-        if grow == "right" then x = k * step
-        elseif grow == "left" then x = -k * step
-        elseif grow == "down" then y = -k * step
-        elseif grow == "up" then y = k * step
-        else local m = math.ceil(k / 2); x = (k % 2 == 1 and m or -m) * step end   -- (the middle: 0, right, left …)
-        pcall(function()
-            r.btn:ClearAllPoints()
-            r.btn:SetPoint("CENTER", Frame(r.spot), "CENTER", x, y)
-            r.btn:SetSize(size, size)
-        end)
-        if r.face then
-            r.face.glow:SetSize(size * 1.75, size * 1.75)
-            local mode = TimeMode()
-            if r.face.time then
-                local tf = r.face.name:GetFont()
-                if tf then pcall(r.face.time.SetFont, r.face.time, tf, math.max(11, math.floor(size * 0.36 + 0.5)), "OUTLINE") end
-                r.face.time:SetShown(mode == "num" or mode == "both")
-            end
-            local cd = r.bar and r.bar.cooldown   -- (the sweep: the game's own cooldown over the icon)
-            if cd then pcall(cd.SetDrawSwipe, cd, mode == "sweep" or mode == "both") end
-        end
+        return math.max(28, math.min(96, tonumber(d.procSize) or SIZE)), math.max(0, math.min(80, tonumber(d.procGap) or 22))
     end
-    local function BoxDress(r, b)
-        if r.dressed or type(b) ~= "table" then return end
-        local bar = b.pulsableItem and b.pulsableItem.applicationBar
-        if not bar then return end   -- (not WatchX's template: left alone)
-        r.dressed, r.btn, r.bar = true, b, bar
-        pcall(b.EnableMouse, b, false)
-        -- the parts the game expects (as SpellActivationOverlay hands them over): the application bar it shows while
-        -- the buff is on, the cooldown, the time text
-        if b.SetApplicationBar then pcall(b.SetApplicationBar, b, bar, { minApplications = 0, maxApplications = 1 }) end
-        if b.SetDurationCooldown and bar.cooldown then pcall(b.SetDurationCooldown, b, bar.cooldown) end
-        if bar.cooldown then   -- (the sweep, when it's wanted: dark, over the icon, under its edge and numbers)
-            pcall(bar.cooldown.SetSwipeColor, bar.cooldown, 0, 0, 0, 0.6)
-            pcall(bar.cooldown.SetHideCountdownNumbers, bar.cooldown, true)
+    -- the group's flow: from the spot's middle the way it grows (or centred on it); the target's after yours
+    local function BoxLayout(c, s, unit)
+        local d = db()
+        local size, gap = Sizes()
+        local grow = d[SPOTS[s].grow] or "center"
+        local vertical = grow == "down" or grow == "up"
+        local AU = AnchorUtil
+        if AU and AU.FlowLayoutAxis and AU.FlowDirection then
+            pcall(function()
+                c:SetFlowLayoutAxis(vertical and AU.FlowLayoutAxis.Vertical or AU.FlowLayoutAxis.Horizontal)
+                c:SetFlowLayoutAnchorPoint(grow == "left" and "TOPRIGHT" or grow == "up" and "BOTTOMLEFT" or "TOPLEFT")
+                c:SetFlowLayoutGrowthDirection(grow == "left" and AU.FlowDirection.Left or AU.FlowDirection.Right,
+                    grow == "up" and AU.FlowDirection.Up or AU.FlowDirection.Down)
+            end)
         end
-        pcall(function() if b.GetIcon and b:GetIcon() then b:GetIcon():Hide() end end)
-        -- WatchX's look inside that bar (seen only while the game shows it): set once, the light breathing already
-        local face = CreateFrame("Frame", nil, bar)
+        pcall(c.SetAuraGroupLayout, c, GROUP, { elementWidth = size, elementHeight = size, elementSpacing = gap, lineSpacing = gap })
+        pcall(c.SetAuraGroupMaxFrameCount, c, GROUP, d.procOne and 1 or 6)
+        pcall(function()
+            local box, h = Frame(s), size / 2
+            local mine = unit == "target" and BOX.boxes["player" .. s]
+            c:ClearAllPoints()
+            if mine then   -- (after yours, the way it grows)
+                if grow == "left" then c:SetPoint("TOPRIGHT", mine, "TOPLEFT", -gap, 0)
+                elseif grow == "down" then c:SetPoint("TOPLEFT", mine, "BOTTOMLEFT", 0, -gap)
+                elseif grow == "up" then c:SetPoint("BOTTOMLEFT", mine, "TOPLEFT", 0, gap)
+                else c:SetPoint("TOPLEFT", mine, "TOPRIGHT", gap, 0) end
+            elseif grow == "right" or grow == "down" then c:SetPoint("TOPLEFT", box, "CENTER", -h, h)
+            elseif grow == "left" then c:SetPoint("TOPRIGHT", box, "CENTER", h, h)
+            elseif grow == "up" then c:SetPoint("BOTTOMLEFT", box, "CENTER", -h, -h)
+            else c:SetPoint("CENTER", box, "CENTER", 0, 0) end
+        end)
+        pcall(c.SetAlpha, c, Alpha())
+    end
+    -- one of the game's buttons, dressed: its own icon (the game sets it), WatchX's gold edge and quiet light, the
+    -- stacks and time left the game writes, a dark sweep if wanted, the spell's name if wanted
+    local function BoxLook(e)
+        local d = db()
+        local size = Sizes()
+        local mode, lit, text = TimeMode(), d.procGlow ~= false, d.procText == true
+        local f = e.face
+        pcall(e.b.SetSize, e.b, size, size)
+        local tf = f.name:GetFont()
+        if tf then pcall(f.time.SetFont, f.time, tf, math.max(11, math.floor(size * 0.36 + 0.5)), "OUTLINE") end
+        f.time:SetShown(mode == "num" or mode == "both")
+        pcall(e.cd.SetDrawSwipe, e.cd, mode == "sweep" or mode == "both")
+        f.glow2:SetShown(lit)
+        for _, g in ipairs(f.pulses) do if lit then pcall(g.Play, g) else pcall(g.Stop, g) end end
+        f.name:SetShown(text)
+    end
+    local function BoxButton(b)
+        if type(b) ~= "table" or b.wxDressed then return end
+        b.wxDressed = true
+        pcall(b.EnableMouse, b, false)
+        local icon = b.GetIcon and b:GetIcon()
+        if icon then
+            pcall(function() icon:ClearAllPoints(); icon:SetAllPoints(b); icon:SetTexCoord(0.08, 0.92, 0.08, 0.92); icon:Show() end)
+        end
+        local face = CreateFrame("Frame", nil, b)
         face:SetAllPoints(b)
         Dress(face, true)
-        face.icon:SetTexture(EntryIcon(r.w) or "Interface\\Icons\\INV_Misc_QuestionMark")
-        local d = db()
-        local text, lit = d.procText == true, d.procGlow ~= false
-        face.name:SetText(r.w.name); face.name:SetShown(text)
-        face.press:SetText(r.w.press and ("→ " .. r.w.press) or ""); face.press:SetShown(text)
-        face.glow:SetShown(lit); face.glow2:SetShown(lit)
-        if lit then for _, g in ipairs(face.pulses) do pcall(g.Play, g) end end
-        -- the time left on it: the game counts it down itself in WatchX's own text, in the middle of the icon
+        face.icon:Hide(); face.shadow:Hide(); face.glow:Hide()   -- (the game's own icon under it; no halo over it)
+        face.press:Hide()
+        -- the sweep: the game's own timer over the icon, under the edge and numbers
+        local cd = CreateFrame("Cooldown", nil, face, "CooldownFrameTemplate")
+        cd:SetAllPoints(b)
+        pcall(cd.SetReverse, cd, true)
+        pcall(cd.SetDrawEdge, cd, false)
+        pcall(cd.SetDrawBling, cd, false)
+        pcall(cd.SetHideCountdownNumbers, cd, true)
+        pcall(cd.SetSwipeColor, cd, 0, 0, 0, 0.6)
+        pcall(cd.SetFrameLevel, cd, face:GetFrameLevel() + 1)
+        if b.SetDurationCooldown then pcall(b.SetDurationCooldown, b, cd) end
+        -- the time left: the game counts it down in WatchX's own text, in the middle
         face.time = face.edge:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
         face.time:SetPoint("CENTER", b, "CENTER", 1, 0)
         face.time:SetShadowColor(0, 0, 0, 1); face.time:SetShadowOffset(1, -1)
         face.time:SetText("")
-        b.time = face.time
-        if b.SetDurationText and C_StringUtil and C_StringUtil.CreateNumericRuleFormatter then
-            local ok = pcall(function()
+        if b.SetDurationText then
+            local ok = C_StringUtil and C_StringUtil.CreateNumericRuleFormatter and pcall(function()
                 local fmt = C_StringUtil.CreateNumericRuleFormatter()
                 fmt:AddBreakpoint({ threshold = 0, step = 1, rounding = Enum.NumericRuleFormatRounding.Up, format = "%.0f" })
                 b:SetDurationText(face.time, { textFormatter = fmt })
             end)
             if not ok then pcall(b.SetDurationText, b, face.time) end
-        elseif b.SetDurationText then
-            pcall(b.SetDurationText, b, face.time)
         end
-        -- its stacks (Fingers of Frost: 2): the game writes them itself in WatchX's own number on the icon (as
-        -- ForeverAuras binds its stack text)
-        if b.SetApplicationCount then
-            face.count:SetText("")
-            if not pcall(b.SetApplicationCount, b, face.count) then BOX.why = "the stacks: the game wouldn't write them" end
-        end
-        for _, k in ipairs({ "icon", "glow", "glow2", "count", "name", "press", "pulses", "pop", "edge", "shadow" }) do b[k] = face[k] end
-        r.face = face
-        if bar.cooldown then pcall(bar.cooldown.SetFrameLevel, bar.cooldown, face:GetFrameLevel() + 1) end
-        BoxPlace(r)
+        -- its stacks (Fingers of Frost: 2) and its name: written by the game
+        face.count:SetText("")
+        if b.SetApplicationCount and not pcall(b.SetApplicationCount, b, face.count) then BOX.why = "the stacks: the game wouldn't write them" end
+        face.name:SetText("")
+        if b.SetSpellName then pcall(b.SetSpellName, b, face.name) end
+        for _, k in ipairs({ "glow2", "count", "name", "pulses", "edge", "time" }) do b[k] = face[k] end
+        b.face = face
+        local e = { b = b, face = face, cd = cd }
+        BOX.buttons[#BOX.buttons + 1] = e
+        BoxLook(e)
     end
-    local function BoxSlot(w, s)
-        local key = w.key .. "@" .. s
-        local sorted = {}
-        for _, id in ipairs(w.ids) do sorted[#sorted + 1] = id end
-        table.sort(sorted)
-        local idKey = table.concat(sorted, ",")
-        local old = BOX.slots[key]
-        if old and old.idKey == idKey then return old end
-        if old then   -- (its IDs changed – one learnt: a new slot in its place, the old one off for good)
-            local oc = BOX.boxes[(old.w.aura and "target" or "player") .. old.spot]
-            if oc and oc.SetAuraSlotEnabled then pcall(oc.SetAuraSlotEnabled, oc, old.slotKey, false) end
-            if old.btn then pcall(old.btn.SetAlpha, old.btn, 0) end
-            BOX.slots[key] = nil
-        end
-        BOX.made = (BOX.made or 0) + 1
-        local unit, filter = w.aura and "target" or "player", w.aura and "HARMFUL" or "HELPFUL"
-        local c = Box(unit, s)
-        if not c then return nil end
-        local set = {}
-        for _, id in ipairs(w.ids) do set[id] = true end
-        local n = 0
-        for _, x in pairs(BOX.slots) do if x.spot == s then n = n + 1 end end
-        local slotKey = old and (key .. "#" .. BOX.made) or key
-        local r = { w = w, spot = s, key = key, slotKey = slotKey, idKey = idKey, on = true, index = old and old.index or n + 1 }
-        local ok, b = pcall(c.AddAuraSlot, c, slotKey, filter, {
-            templateNames = { "WatchXAuraSlotTemplate" },
-            initializeFrame = function(btn) ns.Safe("procs", BoxDress, r, btn) end,
-            sortMethod = AuraContainerSortMethod and AuraContainerSortMethod.ExpirationOnly or nil,
-            sortDirection = AuraContainerSortDirection and AuraContainerSortDirection.Reverse or nil,
-            candidateFilters = { includeSpellIDs = set },
-        })
-        if ok and type(b) == "table" and not r.dressed then ns.Safe("procs", BoxDress, r, b) end
-        if ok and type(b) == "table" and not r.dressed then
-            BOX.why = "a slot without WatchX's parts – quit the game and start it again (a new file)"
-            pcall(c.SetAuraSlotEnabled, c, slotKey, false)
-            return nil
-        end
-        if not ok or type(b) ~= "table" then
-            BOX.why = "a slot: " .. (ok and ("it gave " .. type(b)) or tostring(b))
-                .. ((not ok and tostring(b):find("emplate")) and " – quit the game and start it again (a new file)" or "")
-            return nil
-        end
-        BOX.slots[key] = r
-        return r
+    local function BoxOn(k, on)
+        local g, c = BOX.groups[k], BOX.boxes[k]
+        if not (g and c) or g.on == on then return end
+        g.on = on
+        pcall(c.SetAuraGroupEnabled, c, GROUP, on)
+        if on then pcall(c.Show, c) else pcall(c.Hide, c) end
     end
-    local function BoxOn(r, on)
-        if r.on == on then return end
-        r.on = on
-        local c = BOX.boxes[(r.w.aura and "target" or "player") .. r.spot]
-        if c and c.SetAuraSlotEnabled then pcall(c.SetAuraSlotEnabled, c, r.slotKey or r.key, on) end
-        if r.btn then pcall(r.btn.SetAlpha, r.btn, on and Alpha() or 0) end
-    end
-    -- a change on the page: the slots' size, place, light, name and how see-through, again (out of a fight)
+    -- a change on the page: the groups' flow, size, light, name and how see-through, again (out of a fight)
     function ns.ProcBoxLook()
         if InCombatLockdown() then return end
-        local d = db()
-        local text, lit = d.procText == true, d.procGlow ~= false
-        for _, r in pairs(BOX.slots) do
-            BoxPlace(r)
-            local f = r.face
-            if f then
-                f.name:SetShown(text); f.press:SetShown(text)
-                f.glow:SetShown(lit); f.glow2:SetShown(lit)
-                for _, g in ipairs(f.pulses) do if lit then pcall(g.Play, g) else pcall(g.Stop, g) end end
-            end
-            if r.btn and r.on then pcall(r.btn.SetAlpha, r.btn, Alpha()) end
+        for k, c in pairs(BOX.boxes) do
+            if c then BoxLayout(c, tonumber(k:sub(-1)), k:sub(1, -2)) end
         end
+        for _, e in ipairs(BOX.buttons) do BoxLook(e) end
     end
-    -- the slots wanted now: each proc buff with its spell IDs (not one shown only from so many stacks – the game
-    -- can't be told that), not ticked off, not an ordinary long buff; in its spot. Made and changed out of a fight
-    -- only (the game's own frames).
+    -- the groups wanted now: the proc buffs with their spell IDs (not one shown only from so many stacks – the game
+    -- can't be told that), not ticked off, not an ordinary long buff; each in its spot. Made and changed out of a
+    -- fight only (the game's own frames).
     local function BoxSync()
         if InCombatLockdown() then return end
         local list = Watch()
         for _, w in ipairs(list) do w.inBox = nil end
-        if not BoxReady() then
-            for _, r in pairs(BOX.slots) do BoxOn(r, false) end   -- (switched off)
-            return
-        end
-        local want = {}
-        if On() then
+        local sets, members = {}, {}
+        if BoxReady() and On() then
             local off = type(db().procOff) == "table" and db().procOff or {}
             for _, w in ipairs(list) do
-                if w.ids and #w.ids > 0 and not w.stacks and (not w.reactive or w.aura) then   -- (buffs on you, Freeze on your target)
-                    if not off[w.name] and not (not w.own and not w.aura and LongBuff(w.name, w.ids[1])) then
-                        local s = SpotOf(w.name)
-                        local r = BoxSlot(w, s)
-                        if r then want[r.key] = true; w.inBox = true end
-                    end
+                if w.ids and #w.ids > 0 and not w.stacks and (not w.reactive or w.aura) and not off[w.name]
+                        and not (not w.own and not w.aura and LongBuff(w.name, w.ids[1])) then
+                    local k = (w.aura and "target" or "player") .. SpotOf(w.name)
+                    sets[k] = sets[k] or {}
+                    members[k] = members[k] or {}
+                    for _, id in ipairs(w.ids) do sets[k][id] = true end
+                    table.insert(members[k], w)
                 end
             end
         end
-        for key, r in pairs(BOX.slots) do BoxOn(r, want[key] == true) end
-        if next(BOX.slots) then Paint() end   -- (the spot holding the slots shown – they show only inside it)
+        for _, unit in ipairs({ "player", "target" }) do
+            for s = 1, 2 do
+                local k = unit .. s
+                local set = sets[k]
+                if set then
+                    local ids = {}
+                    for id in pairs(set) do ids[#ids + 1] = id end
+                    table.sort(ids)
+                    local key = table.concat(ids, ",")
+                    local c = Box(unit, s)
+                    local g = BOX.groups[k]
+                    if c and not g then
+                        local ok, err = pcall(c.AddAuraGroup, c, GROUP, unit == "target" and "HARMFUL" or "HELPFUL", {
+                            maxFrameCount = db().procOne and 1 or 6,
+                            candidateFilters = { includeSpellIDs = set },
+                            initializeFrame = function(b) ns.Safe("procs", BoxButton, b) end,
+                        })
+                        if ok then g = { key = key, on = false }; BOX.groups[k] = g
+                        else BOX.why = "a group: " .. tostring(err) end
+                    elseif c and g and g.key ~= key then   -- (one learnt or ticked: the game told again)
+                        pcall(c.SetAuraGroupCandidateFilters, c, GROUP, { includeSpellIDs = set })
+                        g.key = key
+                    end
+                    if c and g then
+                        BoxOn(k, true)
+                        BoxLayout(c, s, unit)
+                        for _, w in ipairs(members[k]) do w.inBox = true end
+                    end
+                elseif BOX.groups[k] then
+                    BoxOn(k, false)
+                end
+            end
+        end
+        if next(BOX.groups) then Paint() end   -- (the spot holding them shown – they show only inside it)
     end
     function ns.ProcBoxInfo()
         local t = {}
-        for _, r in pairs(BOX.slots) do
-            t[#t + 1] = r.w.name .. (r.spot == 2 and " (2)" or "") .. (r.on and "" or " off")
+        for k, g in pairs(BOX.groups) do
+            t[#t + 1] = (k:find("^target") and "on your target" or "yours") .. " (spot " .. k:sub(-1) .. ")" .. (g.on and "" or " off")
         end
         table.sort(t)
         return BoxReady(), nil, t, BOX.why
@@ -14820,7 +14812,7 @@ do (function()
             P("secret in a fight: " .. table.concat(sec, ", "))
         end
         local ready, works, list, why = ns.ProcBoxInfo()
-        P("the game's aura slots (In a fight too): " .. (ready and "on – the game shows them itself (WatchX can't see when)" or "off")
+        P("the game's aura groups (In a fight too): " .. (ready and "on – the game shows them itself (WatchX can't see when)" or "off")
             .. (#list > 0 and (" – " .. table.concat(list, ", ")) or " – none made")
             .. (why and (" |cffff6060(" .. why .. ")|r") or ""))
         local news = ns.AuraHeldList()

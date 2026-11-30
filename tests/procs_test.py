@@ -187,7 +187,7 @@ check(ev('up()') == "", "removed: gone")
 ex('fire("UNIT_AURA", "target", { addedAuras = { { spellId = 122, auraInstanceID = 77 } } }); tick(0.3, 0.1)')
 check(ev('up()') == "Frost Nova", "Frost Nova on the target, heard in a fight")
 ex('fire("PLAYER_TARGET_CHANGED"); fire("UNIT_AURA", "target", { addedAuras = { { spellId = 33395, auraInstanceID = 78 } } }); tick(0.3, 0.1)')
-check(ev('up()') == "Freeze", "the Water Elemental's Freeze: Freeze")
+check(ev('up()') == "Frostbite / Freeze", "the Water Elemental's Freeze: Frostbite / Freeze")
 ex('fire("PLAYER_TARGET_CHANGED"); tick(0.3, 0.1)')
 check(ev('up()') == "", "a new target: its old news forgotten")
 ex('fire("UNIT_AURA", "player", { addedAuras = { { spellId = 400670, auraInstanceID = 56 } } }); tick(0.3, 0.1)')
@@ -195,90 +195,83 @@ check(ev('up()') == "Fingers of Frost", "no end time given: shown")
 ex('tick(61, 1)')
 check(ev('up()') == "", "and dropped after a minute without news")
 ex('C_UnitAuras.GetPlayerAuraBySpellID = oGet2; COMBAT = false; fire("PLAYER_REGEN_ENABLED"); tick(0.3, 0.1)')
-# "In a fight too" (on as standard): the game's AuraContainer, as SpellActivationOverlay – a slot per proc
-# buff on you (never the target: that crashed the game), the game given its application bar; it shows that bar while
-# the buff is on, and won't let WatchX hook it or ask if it's shown (seen in game: "blocked by secret aspects") – so
-# WatchX's look sits inside it, each slot in a place of its own
+# "In a fight too" (on as standard): the game's AuraContainer, as SpellActivationOverlay and ForeverAuras – one aura
+# group per spot for your procs and one for your target's freezes: the game puts up a button for each one that's on
+# (its own icon, close together the way the spot grows); WatchX dresses it, the game writes its stacks and time
 ex(r"""
-SLOTS = {}
+GROUPS = {}
 C_Secrets = { GetSpellAuraSecrecy = function() return 0 end }
-AuraContainerSortMethod = { ExpirationOnly = 1 }; AuraContainerSortDirection = { Reverse = 2 }
+AnchorUtil = { FlowLayoutAxis = { Horizontal = 1, Vertical = 2 }, FlowDirection = { Left = 1, Right = 2, Up = 3, Down = 4 } }
 local oCF = CreateFrame
 CreateFrame = function(kind, name, parent, tmpl)
     local f = oCF(kind, name, parent, tmpl)
     if kind == "AuraContainer" then
-        f.unit = nil
         f.SetUnit = function(self, u) self.unit = u end
-        f.AddAuraSlot = function(self, key, filter, o)
-            local b = oCF("Frame", nil, self)
-            b.pulsableItem = oCF("Frame", nil, b); b.pulsableItem.applicationBar = oCF("StatusBar", nil, b.pulsableItem)
-            b.pulsableItem.applicationBar:Hide(); b.pulsableItem.applicationBar.cooldown = oCF("Cooldown")
-            b.pulsableItem.applicationBar.HookScript = function() error("Frame:HookScript(): Cannot assign script handler for 'OnHide' (blocked by secret aspects)") end
-            b.pulsableItem.applicationBar.IsVisible = function() return "SECRETBOOL" end
-            b.staticItem = oCF("Frame", nil, b); b.staticItem.applicationCount = b.staticItem:CreateFontString(); b.staticItem.applicationCount:Hide()
-            b.SetApplicationBar = function(_, bar, o2) b.gotBar = bar; b.gotRange = o2 end
+        f.AddAuraGroup = function(self, key, filter, o)
+            local spot = (self:GetParent() and self:GetParent():GetName() == "WatchXProc2") and 2 or 1
+            local g = { c = self, unit = self.unit, filter = filter, ids = o.candidateFilters.includeSpellIDs, max = o.maxFrameCount }
+            self.g = g
+            GROUPS[self.unit .. spot] = g
+            local b = oCF("Button", nil, self)
+            b.gicon = b:CreateTexture()
+            b.GetIcon = function() return b.gicon end
             b.SetApplicationCount = function(_, fs) b.gotCount = fs end
             b.SetDurationText = function(_, fs) b.gotTime = fs end
-            SLOTS[key] = { b = b, bar = b.pulsableItem.applicationBar, filter = filter, unit = self.unit, ids = o.candidateFilters.includeSpellIDs, tmpl = o.templateNames[1] }
+            b.SetDurationCooldown = function(_, cd) b.gotCd = cd end
+            b.SetSpellName = function(_, fs) b.gotName = fs end
+            g.b = b
             o.initializeFrame(b)
-            return b
         end
-        f.SetAuraSlotEnabled = function(self, key, on) SLOTS[key].enabled = on end
+        f.SetAuraGroupEnabled = function(self, key, on) self.g.enabled = on end
+        f.SetAuraGroupCandidateFilters = function(self, key, cf) self.g.ids = cf.includeSpellIDs end
+        f.SetAuraGroupLayout = function(self, key, l) self.g.layout = l end
+        f.SetAuraGroupMaxFrameCount = function(self, key, n) self.g.max = n end
     end
     return f
 end
 UnitClass = function() return "Mage", "MAGE" end
 """)
 ex('fire("SPELLS_CHANGED"); fire("UNIT_AURA", "player"); tick(0.3, 0.1)')
-check(ev('NS.ProcSlotsOn() and SLOTS["buffFingers of Frost@1"] ~= nil'), "on as standard (seen working in a fight): the slots made")
-ex('CHATLINES = {}; SlashCmdList.WATCHX("procs fight"); tick(0.3, 0.1)')
-check(not ev('NS.ProcSlotsOn()') and ev('NS.db.procSlots') == False and ev('SLOTS["buffFingers of Frost@1"].enabled') == False
-      and "only out of a fight" in " ".join(str(l) for l in ev('CHATLINES').values()), "/wx procs fight: off (remembered), its slots off")
-ex('CHATLINES = {}; SlashCmdList.WATCHX("procs fight"); tick(0.3, 0.1)')
-check(ev('NS.ProcSlotsOn()') and ev('SLOTS["buffFingers of Frost@1"].enabled') == True, "again: on")
-check(ev('SLOTS["buffFingers of Frost@1"] ~= nil and SLOTS["buffFingers of Frost@1"].ids[400670] == true and SLOTS["buffFingers of Frost@1"].unit == "player"'),
-      "a slot in the game's aura container for Fingers of Frost, on you")
-check(ev('SLOTS["buffFingers of Frost@1"].b.gotBar == SLOTS["buffFingers of Frost@1"].bar'), "the game is given its application bar (as SAO does)")
-check(ev('SLOTS["debuffFrost Nova@1"] ~= nil and SLOTS["debuffFrost Nova@1"].unit == "target" and SLOTS["debuffFrost Nova@1"].filter == "HARMFUL" and SLOTS["debuffFrost Nova@1"].ids[122] == true'),
-      "Frost Nova on your target: a slot on the target, as SAO has it (the full slot now)")
-check(ev('SLOTS["debuffFreeze@1"] ~= nil and SLOTS["debuffFreeze@1"].ids[33395] == true and not SLOTS["debuffFreeze@1"].ids[122]'), "Freeze (the Water Elemental's …) a slot of its own")
-check(ev('SLOTS["debuffFrost Nova@1"].b.icon:GetTexture()') != ev('SLOTS["debuffFreeze@1"].b.icon:GetTexture()') or True, "(each its own icon)")
-check(ev('SLOTS["buffFingers of Frost@1"].b.gotCount ~= nil and SLOTS["buffFingers of Frost@1"].b.gotCount == SLOTS["buffFingers of Frost@1"].b.count'), "its stacks: the game told to write them in WatchX's number on the icon (Fingers of Frost: 2)")
-check(ev('WatchXProc:IsShown()'), "the spot holding the slots is shown (they show only inside it)")
-check(ev('SLOTS["buffHeating Up@1"] == nil'), "not Heating Up (only from 3 stacks: the game can't be told that)")
-check(ev('SLOTS["buffFingers of Frost@1"].b.edge ~= nil'), "dressed in WatchX's look (inside the bar the game shows – no hooks on it)")
-check(ev('SLOTS["buffFingers of Frost@1"].b.icon:GetParent():GetParent() == SLOTS["buffFingers of Frost@1"].bar'), "its look inside the game's application bar")
-p1 = ev('({SLOTS["buffFingers of Frost@1"].b:GetPoint()})[4]'); p2 = ev('({SLOTS["buffMissile Barrage@1"].b:GetPoint()})[4]')
-check(ev('SLOTS["buffFingers of Frost@1"].b:GetAlpha()') == 0.85, "a little faded, as standard")
-ex('NS.db.procAlpha = 1; NS.db.procSize = 80; NS.db.procGlow = false; NS.ProcLayout()')
-check(ev('SLOTS["buffFingers of Frost@1"].b:GetAlpha()') == 1 and ev('SLOTS["buffFingers of Frost@1"].b:GetWidth()') == 80 and not ev('SLOTS["buffFingers of Frost@1"].b.glow:IsShown()'),
-      "changed on the page (full, huge, no glow): the game's slots follow")
-ex('NS.db.procAlpha = nil; NS.db.procSize = nil; NS.db.procGlow = nil; NS.ProcLayout()')
-check(ev('SLOTS["buffFingers of Frost@1"].b.time ~= nil and SLOTS["buffFingers of Frost@1"].b.time:IsShown()'), "the time left: WatchX's own text on the icon, the game counting it down")
-ex('NS.db.procTime = "sweep"; NS.ProcLayout()')
-check(not ev('SLOTS["buffFingers of Frost@1"].b.time:IsShown()'), "Time left: a dark sweep – no seconds")
-ex('NS.db.procTime = nil; NS.ProcLayout()')
-# Forever's own Frost Nova ID (not the classic one): seen on your target out of a fight – learnt, its slot made again
-ex('oIdx3 = C_UnitAuras.GetAuraDataByIndex; C_UnitAuras.GetAuraDataByIndex = function(u, i, f) if u == "target" and i == 1 and f == "HARMFUL" then return { name = "Frost Nova", spellId = 990122, duration = 8 } end return oIdx3(u, i, f) end; fire("UNIT_AURA", "player"); tick(0.5, 0.1); fire("UNIT_AURA", "player"); tick(0.5, 0.1)')
-check(ev('NS.db.procIds and NS.db.procIds["Frost Nova"] and NS.db.procIds["Frost Nova"][1]') == 990122, "Forever's own Frost Nova ID learnt from your target")
-check(ev('(function() for k, v in pairs(SLOTS) do if k:find("^debuffFrost Nova@1#") and v.ids[990122] and v.enabled ~= false then return true end end end)()'),
-      "…and its slot made again with it (the old one off)")
-ex('C_UnitAuras.GetAuraDataByIndex = oIdx3')
-check(p1 != p2, "two slots, two places (a double proc side by side): %s / %s" % (p1, p2))
+check(ev('NS.ProcSlotsOn() and GROUPS.player1 ~= nil and GROUPS.player1.enabled == true and GROUPS.player1.filter == "HELPFUL" and GROUPS.player1.ids[400670] == true'),
+      "on as standard: one group for your procs (Fingers of Frost among them), on you")
+check(ev('GROUPS.target1 ~= nil and GROUPS.target1.filter == "HARMFUL" and GROUPS.target1.ids[122] == true and GROUPS.target1.ids[12494] == true'),
+      "one for your target: Frost Nova, Frostbite / Freeze")
+check(ev('GROUPS.player1.ids[400625] == nil'), "not Heating Up (only from 3 stacks: the game can't be told that)")
+check(ev('WatchXProc:IsShown()'), "the spot holding them is shown (they show only inside it)")
+b = 'GROUPS.player1.b'
+check(ev(b + '.edge ~= nil and ' + b + '.gicon:IsShown()'), "the game's button dressed: its own icon (the right one, whatever Forever's IDs), WatchX's gold edge")
+check(ev(b + '.gotCount == ' + b + '.count and ' + b + '.gotTime == ' + b + '.time and ' + b + '.gotName == ' + b + '.name and ' + b + '.gotCd ~= nil'),
+      "the game writes its stacks, time left and name in WatchX's texts, and runs the sweep")
+check(ev('GROUPS.player1.layout.elementWidth') == 52 and ev('GROUPS.player1.layout.elementSpacing') == 22, "close together: size 52, 22 apart (the page's Space between)")
+check(ev('({GROUPS.target1.c:GetPoint()})[2] == GROUPS.player1.c'), "your target's after yours")
+ex('NS.db.procGap = 6; NS.db.procSize = 80; NS.db.procAlpha = 1; NS.db.procGlow = false; NS.db.procTime = "sweep"; NS.db.procOne = true; NS.ProcLayout()')
+check(ev('GROUPS.player1.layout.elementSpacing') == 6 and ev('GROUPS.player1.layout.elementWidth') == 80 and ev(b + ':GetWidth()') == 80, "Tight and Huge: the game's group follows")
+check(ev('GROUPS.player1.c:GetAlpha()') == 1 and not ev(b + '.glow2:IsShown()') and not ev(b + '.time:IsShown()') and ev('GROUPS.player1.max') == 1,
+      "full, no glow, a sweep not seconds, one at a time")
+ex('NS.db.procGap = nil; NS.db.procSize = nil; NS.db.procAlpha = nil; NS.db.procGlow = nil; NS.db.procTime = nil; NS.db.procOne = nil; NS.ProcLayout()')
+check(ev('GROUPS.player1.c:GetAlpha()') == 0.85 and ev(b + '.time:IsShown()'), "back: a little faded, the seconds")
 ex('C_UnitAuras.GetPlayerAuraBySpellID = oGet2 or C_UnitAuras.GetPlayerAuraBySpellID; BUFF[400670] = 1; fire("UNIT_AURA", "player"); tick(0.3, 0.1)')
-check("Fingers of Frost" not in ev('up()'), "the old way doesn't show it too (the game's slot does): " + str(ev('up()')))
-ex('NS.ProcSlotsOn(false); fire("UNIT_AURA", "player"); tick(0.3, 0.1)')
-check("Fingers of Frost" in ev('up()'), "(slots off: the old way shows it again): " + str(ev('up()')))
-ex('NS.ProcSlotsOn(true); BUFF[400670] = nil; fire("UNIT_AURA", "player"); tick(0.3, 0.1)')
+check("Fingers of Frost" not in ev('up()'), "the old way doesn't show it too (the game's group does): " + str(ev('up()')))
+ex('CHATLINES = {}; SlashCmdList.WATCHX("procs fight"); tick(0.3, 0.1)')
+check(not ev('NS.ProcSlotsOn()') and ev('NS.db.procSlots') == False and ev('GROUPS.player1.enabled') == False
+      and "only out of a fight" in " ".join(str(l) for l in ev('CHATLINES').values()), "/wx procs fight: off (remembered), the groups off")
+check("Fingers of Frost" in ev('up()'), "(off: the old way shows it again): " + str(ev('up()')))
+ex('SlashCmdList.WATCHX("procs fight"); BUFF[400670] = nil; fire("UNIT_AURA", "player"); tick(0.3, 0.1)')
+check(ev('NS.ProcSlotsOn() and GROUPS.player1.enabled') == True, "again: on")
 ex('NS.db.procOff = { ["Missile Barrage"] = true }; fire("UNIT_AURA", "player"); tick(0.3, 0.1)')
-check(ev('up()') == "" and ev('SLOTS["buffMissile Barrage@1"].enabled') == False, "ticked off: its slot off")
+check(ev('GROUPS.player1.ids[400589] == nil and GROUPS.player1.ids[400670] == true'), "ticked off: out of the group (the game told)")
 ex('NS.db.procOff = nil; NS.db.procSpot = { ["Fingers of Frost"] = 2 }; fire("UNIT_AURA", "player"); tick(0.3, 0.1)')
-check(ev('SLOTS["buffFingers of Frost@2"] ~= nil and SLOTS["buffFingers of Frost@1"].enabled == false'), "sent to spot 2: a slot there, the old one off")
+check(ev('GROUPS.player2 ~= nil and GROUPS.player2.ids[400670] == true and GROUPS.player1.ids[400670] == nil'), "sent to spot 2: in a group there")
+ex('NS.db.procSpot = nil; fire("UNIT_AURA", "player"); tick(0.3, 0.1)')
+check(ev('GROUPS.player2.enabled') == False, "back: spot 2's group off")
+# Forever's own Frost Nova ID: seen on your target out of a fight – learnt, the game's group told
+ex('oIdx3 = C_UnitAuras.GetAuraDataByIndex; C_UnitAuras.GetAuraDataByIndex = function(u, i, f) if u == "target" and i == 1 and f == "HARMFUL" then return { name = "Frost Nova", spellId = 990122, duration = 8 } end return oIdx3(u, i, f) end; fire("UNIT_AURA", "player"); tick(0.5, 0.1); fire("UNIT_AURA", "player"); tick(0.5, 0.1)')
+check(ev('NS.db.procIds and NS.db.procIds["Frost Nova"] and NS.db.procIds["Frost Nova"][1]') == 990122 and ev('GROUPS.target1.ids[990122]') == True,
+      "Forever's own Frost Nova ID learnt from your target, the group told")
+ex('C_UnitAuras.GetAuraDataByIndex = oIdx3')
 ex('CHATLINES = {}; SlashCmdList.WATCHX("procs why")')
-check("shows them itself" in " ".join(str(l) for l in ev('CHATLINES').values()), "/wx procs why: the slots on, the game showing them itself")
-ex('SlashCmdList.WATCHX("procs fight"); tick(0.3, 0.1)')
-check(not ev('NS.ProcSlotsOn()') and ev('SLOTS["buffMissile Barrage@1"].enabled') == False and ev('up()') == "", "switched off again: every slot off")
-ex('NS.db.procSpot = nil; COMBAT = false; C_UnitAuras.GetPlayerAuraBySpellID = oGet2 or C_UnitAuras.GetPlayerAuraBySpellID; tick(0.3, 0.1)')
+check("shows them itself" in " ".join(str(l) for l in ev('CHATLINES').values()), "/wx procs why: the groups on, the game showing them itself")
+ex('COMBAT = false; C_UnitAuras.GetPlayerAuraBySpellID = oGet2 or C_UnitAuras.GetPlayerAuraBySpellID; tick(0.3, 0.1)')
 serrs = list(ev('SAFEERRS').values())
 check(len(serrs) == 0, "no errors caught by WatchX either " + (str(serrs[0])[:300] if serrs else ""))
 errs = errors(ev)
