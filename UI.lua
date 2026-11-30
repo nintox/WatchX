@@ -3010,7 +3010,9 @@ do
         local by = (type(a) == "table" and type(a.by) == "string" and not ns.IsMe(a.by)) and (" by " .. Who(a.by)) or ""
         L:Line(nil, "|cff9d9282Last|r   " .. ((a and a.t) and (Ago(a.t) .. " ago" .. by) or (r.lastSeen and (Ago(r.lastSeen) .. " ago")) or "never"))
         if a and a.z then
-            L:Line(nil, "|cff9d9282Where|r   " .. ns.ShortPlace(a.z) .. ((a.x and a.y) and ("  |cffffd100" .. ("%.1f, %.1f"):format(a.x * 100, a.y * 100) .. "|r") or ""))
+            local wl = L:Line(nil, "|cff9d9282Where|r   " .. ns.ShortPlace(a.z) .. ((a.x and a.y) and ("  |cffffd100" .. ("%.1f, %.1f"):format(a.x * 100, a.y * 100) .. "|r") or ""),
+                (a.m and a.x) and "|cffffd100on the map »|r" or nil)
+            if a.m and a.x and ns.ShowSeenOnMap then L:Click(wl, function() ns.ShowSeenOnMap(key) end) end
         end
         L:Line(nil, "|cff9d9282First|r   " .. (r.firstSeen and (Ago(r.firstSeen) .. " ago") or "?") .. "     |cff9d9282Times|r  " .. (r.seen or 0))
         if type(r.where) == "table" and #r.where > 0 then
@@ -3742,7 +3744,9 @@ do
         local by = (type(a) == "table" and type(a.by) == "string" and not ns.IsMe(a.by)) and (" by " .. Who(a.by)) or ""
         L:Line(nil, "|cff9d9282Last|r  " .. ((a and a.t) and (Ago(a.t) .. " ago" .. by) or (r.lastSeen and (Ago(r.lastSeen) .. " ago")) or "never"))
         if a and a.z then
-            L:Line(nil, "|cff9d9282Where|r  " .. ns.ShortPlace(a.z) .. ((a.x and a.y) and ("  |cffffd100" .. ("%.1f, %.1f"):format(a.x * 100, a.y * 100) .. "|r") or ""))
+            local wl = L:Line(nil, "|cff9d9282Where|r  " .. ns.ShortPlace(a.z) .. ((a.x and a.y) and ("  |cffffd100" .. ("%.1f, %.1f"):format(a.x * 100, a.y * 100) .. "|r") or ""),
+                (a.m and a.x) and "|cffffd100on the map »|r" or nil)
+            if a.m and a.x and ns.ShowSeenOnMap then L:Click(wl, function() ns.ShowSeenOnMap(key) end) end
         end
         local usual = ns.UsualPlaces and ns.UsualPlaces(key, 2) or {}
         if #usual > 0 then
@@ -4160,7 +4164,9 @@ do
                 hl:SetAllPoints()
                 hl:SetColorTexture(1, 0.82, 0, 0.08)
                 b.hl = hl
-                b:SetScript("OnClick", function(self) if self.key and ns.ShowPlayerCard then ns.ShowPlayerCard(self.key) end end)
+                b:SetScript("OnClick", function(self)
+                    if self.run then self.run() elseif self.key and ns.ShowPlayerCard then ns.ShowPlayerCard(self.key) end
+                end)
                 self.pool[self.n] = b
             end
             b:ClearAllPoints()
@@ -4201,10 +4207,16 @@ do
             l.text:SetPoint("RIGHT", l.right, "LEFT", -6, 0)
             l.text:SetText(text or "")
             l.right:SetText(right or "")
-            l.key = key
+            l.key, l.run = key, nil
             l:EnableMouse(key ~= nil)
             l.hl:SetShown(key ~= nil)
             return l
+        end
+        -- a line that does something when clicked (not an enemy's card)
+        function L:Click(l, run)
+            l.run = run
+            l:EnableMouse(true)
+            l.hl:Show()
         end
         function L:Gap(h) self.y = self.y - (h or 4) end
         return L
@@ -18429,6 +18441,75 @@ do (function()
     ns.MapButton = MapButton
     function ns.SeenPins() return shown end
     function ns.RefreshSeenPins() ns.Safe("map pins", Refresh) end
+    -- One player's last spot, from their card ("on the map »"): a pin that stands out (gold ring, a slow pulse) on the
+    -- world map and the minimap for 5 minutes, the game's own map pin too where it has one; the map turned to that
+    -- zone if it's open, or when you next open it (opening it from an addon would taint the game's windows: press M)
+    local focus, focusFor
+    local function FocusPin(mini)
+        local p = Pin(mini)
+        local s = mini and 18 or 26
+        p:SetSize(s, s)
+        p.ring:SetSize(s + 10, s + 10)
+        p.ring:SetVertexColor(EDGE[1], EDGE[2], EDGE[3], 1)
+        p.icon:SetSize(s - 8, s - 8)
+        if p.CreateAnimationGroup then
+            local ag = p:CreateAnimationGroup()
+            ag:SetLooping("BOUNCE")
+            local a = ag:CreateAnimation("Alpha")
+            a:SetFromAlpha(1); a:SetToAlpha(0.45); a:SetDuration(0.7)
+            p:SetScript("OnShow", function() ag:Play() end)
+            p:SetScript("OnHide", function() ag:Stop() end)
+        end
+        return p
+    end
+    function ns.ShowSeenOnMap(key)
+        local r = db().enemies[key]
+        local a = r and type(r.seenAt) == "table" and r.seenAt
+        if not (a and a.m and a.x and a.y) then ns.Print("No spot known for " .. ((r and r.name) or key) .. " yet.") return end
+        focus = focus or { world = FocusPin(false), mini = FocusPin(true) }
+        local kos = ns.IsKOS(key, nil, r.guild)
+        local cr, cg, cb = ClassColor(r.class)
+        for _, p in ipairs({ focus.world, focus.mini }) do
+            p.key = key
+            p.disc:SetVertexColor(cr, cg, cb, 1)
+            p.icon:SetTexture(kos and "Interface\\TargetingFrame\\UI-TargetingFrame-Skull" or "Interface\\MoneyFrame\\UI-GoldIcon")
+            p:SetAlpha(1)
+        end
+        if focus.world.label then focus.world.label:SetText((r.name or key):gsub(" .*$", "")); focus.world.label:SetTextColor(cr, cg, cb) end
+        local HBDP = LibStub and LibStub("HereBeDragons-Pins-2.0", true)
+        if HBDP then
+            pcall(HBDP.RemoveAllWorldMapIcons, HBDP, "WatchX-focus")
+            pcall(HBDP.RemoveAllMinimapIcons, HBDP, "WatchX-focus")
+            pcall(HBDP.AddWorldMapIconMap, HBDP, "WatchX-focus", focus.world, a.m, a.x, a.y, 3)
+            pcall(HBDP.AddMinimapIconMap, HBDP, "WatchX-focus", focus.mini, a.m, a.x, a.y, true, true)
+        end
+        -- the game's own map pin, where it has one
+        if C_Map and C_Map.SetUserWaypoint and UiMapPoint and UiMapPoint.CreateFromCoordinates then
+            local ok, pt = pcall(UiMapPoint.CreateFromCoordinates, a.m, a.x, a.y)
+            if ok and pt then pcall(C_Map.SetUserWaypoint, pt) end
+        end
+        local open = WorldMapFrame and WorldMapFrame:IsShown()
+        if open and WorldMapFrame.SetMapID then pcall(WorldMapFrame.SetMapID, WorldMapFrame, a.m) end
+        focusFor = { key = key, m = a.m, at = GetTime() }
+        ns.Print(((r.name or key)) .. ": on your map – " .. (a.z and ns.ShortPlace(a.z) or "") .. ("  %.1f, %.1f"):format(a.x * 100, a.y * 100)
+            .. (open and "" or " |cffaaaaaa(press M)|r"))
+        local token = focusFor
+        C_Timer.After(300, function()
+            if focusFor ~= token then return end
+            focusFor = nil
+            if HBDP then pcall(HBDP.RemoveAllWorldMapIcons, HBDP, "WatchX-focus"); pcall(HBDP.RemoveAllMinimapIcons, HBDP, "WatchX-focus") end
+        end)
+    end
+    -- the map opened (M) right after: turned to that zone
+    if WorldMapFrame and WorldMapFrame.HookScript then
+        WorldMapFrame:HookScript("OnShow", function()
+            local f = focusFor
+            if f and GetTime() - f.at < 120 and WorldMapFrame.SetMapID then
+                C_Timer.After(0, function() pcall(WorldMapFrame.SetMapID, WorldMapFrame, f.m) end)
+                f.at = 0   -- (once)
+            end
+        end)
+    end
     local queued
     function ns.SeenPinsChanged()
         if queued then return end
@@ -20567,6 +20648,10 @@ end)() end
 -- Every new feature gets a line here, and a tick in the setup guide.
 do (function()
     local NEWS = {   -- newest first
+        { v = "2.39.1", items = {
+            { "Where they were seen, on the map", "A player's card: 'Where … on the map »' – a click puts their last spot on your map and minimap (press M). The lists' Last seen: your guild's and friends' sightings too, with who; a shared KOS fills in level, race and guild.",
+              "Interface\\Icons\\INV_Misc_Map_01", function() if ns.ShowHistory then ns.ShowHistory("kos") end end },
+        } },
         { v = "2.39.0", items = {
             { "Who runs WatchX", "The Enemies window: how many in your guild run WatchX, online now – hover for who and which version (an older one marked). /wx who.",
               "Interface\\Icons\\INV_Misc_GroupNeedMore", function() if ns.ShowHistory then ns.ShowHistory("all") end end },

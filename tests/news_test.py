@@ -27,7 +27,7 @@ end''')
 # 1) an update (the guide seen before, this version not): shown, once
 ex('NS.db.wizardSeen = true; NS.db.newsSeen = nil; NS.NewsAuto()')
 check(ev('shown()'), "after an update: What's new shows")
-check("Dispels" in str(ev('names()')), "a line for each new part: " + str(ev('names()')))
+check("Where they were seen, on the map" in str(ev('names()')), "a line for each new part, the newest first: " + str(ev('names()')))
 check(ev('NS.db.newsSeen') == ver, "this version marked seen")
 ex('WatchXNews:Hide(); NS.NewsAuto()')
 check(not ev('shown()'), "logging in again: not again")
@@ -48,9 +48,9 @@ check(not ev('shown()'), "in a fight: not yet")
 ex('COMBAT = false; fire("PLAYER_REGEN_ENABLED")')
 check(ev('shown()'), "the fight over: shown")
 
-# 5) Show on the Dispels line: the dispel lines
-ex('''for _, f in ipairs(FRAMES) do if f.__parent == WatchXNews and f.name and f.name:GetText() == "Dispels" then f.try:GetScript("OnClick")(f.try) end end; tick(1, 0.1)''')
-check(ev('_G.WatchXDispels ~= nil'), "Show on Dispels: the test lines")
+# 5) Show on a line: that part (the KOS list, where the map line points)
+ex('''for _, f in ipairs(FRAMES) do if f.__parent == WatchXNews and f.name and f.name:GetText() == "Where they were seen, on the map" then f.try:GetScript("OnClick")(f.try) end end; tick(1, 0.1)''')
+check(ev('WatchXHistory and WatchXHistory:IsShown() and WatchXHistory.tab') == "kos", "Show on a line: that part (the KOS list)")
 
 # 6) /wx new, and the settings button
 ex('WatchXNews:Hide(); SlashCmdList.WATCHX("new")')
