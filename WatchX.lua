@@ -1481,6 +1481,9 @@ function ns.StealthGone(unit, still)
     local p, n, started = SF.pend[unit], SF.near[unit], SF.start[unit]
     SF.pend[unit], SF.start[unit], SF.near[unit] = nil, nil, nil
     if still or not (p or n) then return end
+    -- (both are guesses – a nameplate gone right after a hidden cast, or close by: like Spy, only a stealth cast the
+    -- game names counts, unless "Guess a stealth" is ticked; a nameplate also goes for a floor in between)
+    if not (db and db.stealthGuess == true) then return end
     if UnitIsDead and Plain(UnitIsDead(unit)) == true then return end
     local now = GetTime()
     local key, what, how
@@ -4903,6 +4906,7 @@ end
 
     -- Per sender at most 40 messages a minute (a flood is dropped, not shown).
     local buckets = {}
+    local presenceAt   -- (when you last said "here" to the guild)
     local function Allowed(from, kos)
         local id = kos and (from .. ":K") or from   -- (a KOS list comes all at once, one a second: its own count)
         local now, b = GetTime(), buckets[id]
@@ -4911,6 +4915,29 @@ end
         return b.n <= (kos and 90 or 40)
     end
 
+    local waxCache, waxAt
+    function ns.WatchXGuild()
+        local now = GetTime()
+        if waxCache and now - waxAt < 5 then return waxCache end
+        local out = {}
+        local seen = ns.waxSeen or {}
+        if next(seen) and IsInGuild and Plain(IsInGuild()) == true and GetNumGuildMembers and GetGuildRosterInfo then
+            local n = tonumber(Plain(GetNumGuildMembers())) or 0
+            for i = 1, n do
+                local name, _, _, _, _, _, _, _, online = GetGuildRosterInfo(i)
+                name, online = Plain(name), Plain(online)
+                if type(name) == "string" and online then
+                    for who, w in pairs(seen) do
+                        if Same(who, name) then out[#out + 1] = { name = who, ver = w.ver } break end
+                    end
+                end
+            end
+        end
+        table.sort(out, function(a, b) return a.name:lower() < b.name:lower() end)
+        waxCache, waxAt = out, now
+        return out
+    end
+    function ns.WatchXGuildReset() waxCache = nil end
     local function OnMessage(prefix, text, channel, from)
         if not On() and db.kosTake == false and not KOSShare() then return end
         text, channel, from = Plain(text), Plain(channel), Plain(from)
@@ -4926,6 +4953,19 @@ end
         if IsMe(from) then return end
         if channel ~= "WHISPER" and channel ~= "GUILD" then return end
         local op0 = f[2]
+        -- who runs WatchX: everyone heard from (the Enemies window counts your guild's online now), and their version
+        -- (a hello carries it; "I" is the answer to one: "I'm here too")
+        ns.waxSeen = ns.waxSeen or {}
+        local ws = ns.waxSeen[from] or {}
+        ns.waxSeen[from] = ws
+        ws.at, ws.chan = time(), channel
+        local v = (op0 == "H" and f[4]) or (op0 == "I" and f[3]) or nil
+        if type(v) == "string" and v:find("^%d+%.%d+[%.%d]*$") and #v <= 12 then ws.ver = v end
+        if op0 == "I" then return end
+        if op0 == "H" and channel == "GUILD" and (not presenceAt or time() - presenceAt > 60) then
+            presenceAt = time()
+            SendVia({ VER, "I", tostring(ns.GetVersion and ns.GetVersion() or "") }, nil, true, false)
+        end
         local kosOp = op0 == "K" or op0 == "U" or op0 == "X" or op0 == "Y" or op0 == "S"   -- (X / Y: kills and ganks; S: seen where)
         -- bounties and KOS each by their own settings (whispers only from your friends)
         local function From(guildKey, friendsKey)
@@ -5119,7 +5159,7 @@ end
                 Expire()
                 if not On() and KOSShare() then   -- (bounties off, KOS on: hello for the KOS lists)
                     ns.helloNonce = tostring(math.random(100000, 999999))
-                    SendKOS({ VER, "H", ns.helloNonce })
+                    SendKOS({ VER, "H", ns.helloNonce, tostring(ns.GetVersion and ns.GetVersion() or "") })
                 end
                 -- ...and yours to those already online (before, a list only went to whoever logged in after you)
                 if On() or KOSShare() then
@@ -5127,7 +5167,7 @@ end
                 end
                 if On() then
                     ns.helloNonce = tostring(math.random(100000, 999999))
-                    SendVia({ VER, "H", ns.helloNonce }, nil, db.wantedGuild ~= false or (KOSShare() and db.kosGuild ~= false),
+                    SendVia({ VER, "H", ns.helloNonce, tostring(ns.GetVersion and ns.GetVersion() or "") }, nil, db.wantedGuild ~= false or (KOSShare() and db.kosGuild ~= false),
                         db.wantedFriends ~= false or (KOSShare() and db.kosFriends ~= false))
                     local owed = ns.OwedBounties()
                     if #owed > 0 then
@@ -6014,6 +6054,11 @@ local function OnSlash(input)
         if ns.ShowKillingBlow then ns.Safe("killing blow", ns.ShowKillingBlow, nil) end
     elseif cmd == "new" or cmd == "news" or cmd == "whatsnew" or cmd == "changes" then
         if ns.ShowNews then ns.Safe("what's new", ns.ShowNews) end
+    elseif cmd == "who" then   -- who in your guild runs WatchX (online now), and which version
+        local list = ns.WatchXGuild and ns.WatchXGuild() or {}
+        local t = {}
+        for _, u in ipairs(list) do t[#t + 1] = u.name:gsub("%-", " ") .. (u.ver and (" " .. u.ver) or "") end
+        Print("WatchX in your guild, online: " .. (#list + 1) .. " (you " .. GetVersion() .. (#t > 0 and (", " .. table.concat(t, ", ")) or "") .. ")")
     elseif cmd == "pulse" then
         if ns.CdPulseDemo then ns.CdPulseDemo() end
     elseif cmd == "xpbar" and rest == "why" then

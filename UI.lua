@@ -2440,9 +2440,34 @@ local function BuildHistory()
     f:SetClampedToScreen(true)
     f:SetScript("OnDragStart", f.StartMoving)
     f:SetScript("OnDragStop", f.StopMovingOrSizing)
-    Window(f, "Enemies", 200)
+    local titleText = Window(f, "Enemies", 200)
     tinsert(UISpecialFrames, "WatchXHistory")
     CloseX(f)
+    -- how many in your guild run WatchX (online now): a small green dot and a number; hover: who, which version
+    f.wax = CreateFrame("Button", nil, f)
+    f.wax:SetSize(220, 16)
+    f.wax:SetPoint("LEFT", titleText, "RIGHT", 14, -1)
+    f.wax.text = f.wax:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    f.wax.text:SetPoint("LEFT")
+    f.wax:SetScript("OnEnter", function(self)
+        local list = ns.WatchXGuild and ns.WatchXGuild() or {}
+        GameTooltip:SetOwner(self, "ANCHOR_BOTTOMLEFT")
+        GameTooltip:AddLine("WatchX in your guild – online now", 1, 0.82, 0)
+        local mine = ns.GetVersion and ns.GetVersion() or ""
+        GameTooltip:AddDoubleLine("You", mine, 0.4, 1, 0.4, 0.7, 0.7, 0.7)
+        for _, u in ipairs(list) do
+            local old = u.ver and mine ~= "" and ns.VersionNewer and ns.VersionNewer(mine, u.ver)
+            GameTooltip:AddDoubleLine((u.name:gsub("%-", " ")), (u.ver or "?") .. (old and "  |cffff9a40older|r" or ""), 1, 1, 1, 0.7, 0.7, 0.7)
+        end
+        if #list == 0 then GameTooltip:AddLine("Nobody else heard from yet – they say hello as they log in.", 0.6, 0.6, 0.6, true) end
+        GameTooltip:Show()
+    end)
+    f.wax:SetScript("OnLeave", GameTooltip_Hide)
+    function f.PaintWax()
+        local n = #(ns.WatchXGuild and ns.WatchXGuild() or {})
+        f.wax.text:SetText("|cff40ff40•|r " .. (n + 1) .. " run WatchX in your guild")
+        f.wax:SetShown(IsInGuild and IsInGuild() and true or false)
+    end
 
     f.tab, f.sort = "all", { all = { "lastSeen", true }, guilds = { "kos", true }, wanted = { "posted", true },
         standings = { "rank", false }, hunters = { "rank", false } }
@@ -2789,6 +2814,7 @@ function ns.RefreshHistory()
         if desc then return va > vb end
         return va < vb
     end)
+    if f.PaintWax then f.PaintWax() end
     -- the Filter button: All players and KOS only
     if f.filterBtn then
         local label, active = ns.ListFilterLabel(f)
@@ -4674,6 +4700,8 @@ function ns.BuildNearbySettings()
     heading("WARNINGS")
     check("Stealth warning", "a card mid-screen when a player goes into stealth · /wx cards: a test",
         function() return db().stealthWarn ~= false end, function(v) db().stealthWarn = v end)
+    check("Guess a stealth", "a rogue's or druid's nameplate gone right after a hidden cast, or close by – off: only a stealth cast the game names (like Spy)",
+        function() return db().stealthGuess == true end, function(v) db().stealthGuess = v end)
     check("KOS alert", "a red card + sound when a KOS player shows up",
         function() return db().kosAlert ~= false end, function(v) db().kosAlert = v end)
     check("New enemy card", "for every new enemy (Stealth and KOS always show)",
@@ -20238,6 +20266,7 @@ do (function()
             Tick("Kill on sight card", "a KOS player shows up", function() return db().kosAlert ~= false end, function(v) db().kosAlert = v end),
             Tick("WANTED card", "a player with a bounty", function() return db().wantedAlert ~= false end, function(v) db().wantedAlert = v end),
             Tick("Stealth card", "someone near you stealths", function() return db().stealthWarn ~= false end, function(v) db().stealthWarn = v end),
+            Tick("…guess it too", "a nameplate gone (no stealth cast seen) – off: like Spy", function() return db().stealthGuess == true end, function(v) db().stealthGuess = v end),
             Tick("Sounds", "each card its own", function() return db().stealthSound ~= false end, function(v) db().stealthSound = v end),
             Tick("Tell my guild what I spot", "a line in guild chat: who, where", function() return db().shareGuild == true end,
                 function(v) db().shareGuild = v end) } },
@@ -20525,6 +20554,10 @@ end)() end
 do (function()
     local NEWS = {   -- newest first
         { v = "2.39.0", items = {
+            { "Who runs WatchX", "The Enemies window: how many in your guild run WatchX, online now – hover for who and which version (an older one marked). /wx who.",
+              "Interface\\Icons\\INV_Misc_GroupNeedMore", function() if ns.ShowHistory then ns.ShowHistory("all") end end },
+            { "Stealth like Spy", "A stealth card for a stealth cast the game names (in a fight too, read from the cast) – no more guessing from a nameplate gone (a floor in between did it). Settings: 'Guess a stealth' to have the guesses back.",
+              "Interface\\Icons\\Ability_Stealth", function() if ns.CardsTest then ns.CardsTest() end end },
             { "Lists: KOS and WANTED apart", "All players: KOS (whose, under it) and WANTED (the reward) in columns of their own; KOS: who added each one and when. Sort by any column, and Show: on KOS, WANTED, seen today, never seen – or on the KOS tab each friend's. No more '?? Hunter' for one never seen.",
               "Interface\\Icons\\INV_Misc_Note_02", function() if ns.ShowHistory then ns.ShowHistory("kos") end end },
             { "Start over", "Settings > WatchX: the bars back to the start, or all settings – your lists stay. A new install puts the bars round the middle, ready to play.",

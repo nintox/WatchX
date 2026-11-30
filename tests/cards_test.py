@@ -30,7 +30,7 @@ function card()
 end
 function hide() if _G.WatchXStealthToast then _G.WatchXStealthToast:Hide() end end
 NS.db.nearby = true
-NS.db.kosAlert = true; NS.db.wantedAlert = true; NS.db.stealthWarn = true
+NS.db.kosAlert = true; NS.db.wantedAlert = true; NS.db.stealthWarn = true; NS.db.stealthGuess = true   -- (the guesses on: tested below; off is normal – like Spy)
 NS.SetKOS("Kessa-Shade", true)
 NS.db.enemies["Kessa-Shade"].name = "Kessa Shade"
 NS.db.wantedOn = true
@@ -185,6 +185,18 @@ ex('plate("nameplate19", "Back", "Rogue", "ROGUE"); fire("NAME_PLATE_UNIT_ADDED"
 check(ev('card()') == "", "…and back on a plate 2 s later: not stealthed after all – the card goes again")
 ex('gone("nameplate19")')
 ex('CheckInteractDistance = nil; hide(); tick(10)')
+
+# normal (like Spy): no guessing – a rogue's plate gone right after a hidden cast is no stealth card; a named one is
+ex(r'''
+NS.db.stealthGuess = nil
+hide(); tick(10); plate("nameplate20", "Hid", "Den", "ROGUE"); fire("NAME_PLATE_UNIT_ADDED", "nameplate20"); hide(); tick(6)
+local id = {} SECRET[id] = true
+fire("UNIT_SPELLCAST_SUCCEEDED", "nameplate20", "Cast-9", id); tick(0.2); gone("nameplate20"); tick(1.5, 0.1)
+''')
+check(ev('card()') == "", "normal ('Guess a stealth' off, like Spy): a plate gone after a hidden cast – no card")
+ex('hide(); tick(10); plate("nameplate21", "Real", "Stealth", "ROGUE"); fire("NAME_PLATE_UNIT_ADDED", "nameplate21"); hide(); tick(6); fire("UNIT_SPELLCAST_SUCCEEDED", "nameplate21", "Cast-3-4170-0-7-1784-0000ABCDEF", "x"); tick(0.2)')
+check(ev('card()').startswith("Stealthed"), "…a stealth cast the game names (Stealth, read from the cast): the card")
+ex('gone("nameplate21"); NS.db.stealthGuess = true; hide(); tick(10)')
 
 # 8) /wx cards shows each one
 ex('hide(); tick(10); NS.CardsTest()')
