@@ -1,6 +1,6 @@
 # Standings: every kill one of you makes on an enemy player and every time one kills one of you (a gank), shared with
 # guild and friends like KOS – a kill told by two in a group is one kill with both in it; each tells only their own;
-# the History's Standings tab: most wanted (who's killed you and yours the most) and hunters (who's killed the most).
+# the History's Standings tab: the Killboard (you, your guild and friends ranked by KOS kills, then bounties).
 import sys
 from harness import load, errors
 
@@ -48,14 +48,28 @@ check(ev('hunter("Rikerud").deaths') == 1 and ev('hunter("Rikerud").kills') == 1
 # too old: not taken
 ex('hear("Kari-Berg", "Y", "Old-Foe", "Old Foe", "MAGE", "Kari-Berg", now() - 90 * 86400, ""); tick(1)')
 check(ev('enemy("Old-Foe")') is None, "three months old: not taken")
-# the History's Standings tab
+# the History's Standings tab: the Killboard – ranked by KOS kills, then bounties
+ex('NS.SetKOS("Grim-Hex", true)')
+ex('NS.EnemyRecord("Bram-Stone").wanted = { copper = 50000, by = "Ola-Nord", kills = 3, t = now(), claims = { { by = "Lise", full = "Lise-Dal", t = now(), paid = now() } } }')
 ex('NS.ShowHistory("standings"); tick(0.5, 0.1)')
 check(ev('WatchXHistory:IsShown() and WatchXHistory.tab') == "standings", "History > Standings opens (/wx standings too)")
-row1 = ev('WatchXHistory.rows[1].key')
-check(row1 == "Bram-Stone", "most wanted first: Bram (killed us 3 times) above Grim: " + str(row1))
-check(ev('WatchXHistory.rows[1].cells[5]:GetText()').endswith("3|r"), "his row says killed us 3")
-ex('WatchXHistory.stHunt:GetScript("OnClick")(WatchXHistory.stHunt); tick(0.2, 0.1)')
-check(ev('WatchXHistory.rows[1].hunter and WatchXHistory.rows[1].hunter.name') == "Kari-Berg", "hunters: Kari first (2 kills)")
+check(ev('WatchXHistory.kb:IsShown()') and not ev('WatchXHistory.scroll:IsShown()'), "the Killboard instead of the list")
+kb = ev('(function() local t = {} for i, r in ipairs(WatchXHistory.kb.rows) do if r:IsShown() then t[#t + 1] = r.name:GetText() end end return table.concat(t, ",") end)()')
+print("    board: " + str(kb))
+check(str(kb).startswith("Kari Berg,Rikerud,Lise Dal"), "ranked: Kari (2 KOS kills), you (1), Lise (a bounty)")
+check(ev('WatchXHistory.kb.rows[1].crown:IsShown()'), "#1 wears the crown")
+check("5g" in str(ev('WatchXHistory.kb.rows[3].cells[5]:GetText()')), "Lise's bounty gold: 5g")
+check("|cffff3030" in str(ev('WatchXHistory.kb.tiles[1].value:GetText()')) and "2" in str(ev('WatchXHistory.kb.tiles[1].value:GetText()')), "tile: 2 KOS kills")
+check("Kari" in str(ev('WatchXHistory.kb.tiles[4].value:GetText()')), "GAMER #1: Kari")
+check(ev('WatchXHistory.kb.cardName:GetText()') == "Kari Berg", "the card beside it: the first one's")
+ex('WatchXHistory.kb.rows[2]:GetScript("OnClick")(WatchXHistory.kb.rows[2]); tick(0.2, 0.1)')
+check(ev('WatchXHistory.kb.cardName:GetText()') == "Rikerud", "click a row: their card")
+lines = ev('(function() local t = {} for _, b in ipairs(WatchXHistory.kb.lines.pool) do if b:IsShown() then t[#t + 1] = b.text:GetText() end end return table.concat(t, " | ") end)()')
+print("    card: " + str(lines)[:300])
+check("Grim Hex" in str(lines) and "Bram Stone" in str(lines), "your card: the KOS player you killed, who killed you")
+feed = ev('(function() local t = {} for _, b in ipairs(WatchXHistory.kb.feed.pool) do if b:IsShown() then t[#t + 1] = b.text:GetText() end end return table.concat(t, " | ") end)()')
+print("    latest: " + str(feed)[:300])
+check("claimed the bounty on" in str(feed) and "killed" in str(feed), "the latest: bounties, kills, deaths")
 ex('WatchXHistory:Hide()')
 # the tooltip: who they've killed, who's killed them
 ex('TIPL = {}; local oA = GameTooltip.AddLine; GameTooltip.AddLine = function(self, t, ...) TIPL[#TIPL + 1] = tostring(t) end; NS.AddEnemyHistoryLines("Bram-Stone"); GameTooltip.AddLine = oA')

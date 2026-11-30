@@ -1924,7 +1924,7 @@ end
 
 local function BuildHistory()
     local f = CreateFrame("Frame", "WatchXHistory", UIParent)
-    f:SetSize(HIST_W, 480)
+    f:SetSize(HIST_W, 520)
     f:SetPoint("CENTER", 0, 30)
     f:SetFrameStrata("DIALOG")
     f:SetToplevel(true)
@@ -2031,6 +2031,7 @@ local function BuildHistory()
     f.child = CreateFrame("Frame", nil, scroll)
     f.child:SetSize(HIST_W - 46, 10)
     scroll:SetScrollChild(f.child)
+    f.scroll = scroll
     f.rows = {}
 
     f.count = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
@@ -2077,6 +2078,7 @@ local function BuildHistory()
     end)
     f.stHunt:SetScript("OnLeave", GameTooltip_Hide)
     f.stWanted:Hide(); f.stHunt:Hide()
+    if ns.BuildKillboard then ns.BuildKillboard(f) end
 
     f:SetScript("OnShow", function() ns.RefreshHistory() end)
     f:Hide()
@@ -2194,6 +2196,17 @@ function ns.RefreshHistory()
     local huntersView = standTab and f.stView == "hunters"
     local cols = standTab and (huntersView and ns.STCOLS.hunters or ns.STCOLS.wanted) or guildsTab and GCOLS or wantedTab and WCOLS or PCOLS
     for _, b in ipairs(f.tabs) do ns.TabState(b, b.key == f.tab) end
+    -- Standings: the Killboard instead of the list
+    if f.kb then f.kb:SetShown(standTab) end
+    f.scroll:SetShown(not standTab)
+    if standTab and f.kb then
+        for _, h in ipairs(f.heads) do h:Hide() end
+        f.addG:Hide(); f.addGB:Hide(); f.addW:Hide(); f.stWanted:Hide(); f.stHunt:Hide()
+        f.count:SetText("")
+        f.hint:SetText("Click a row: their card on the right  ·  click an enemy: everything about them")
+        ns.RefreshKillboard(f)
+        return
+    end
     f.addG:SetShown(guildsTab); f.addGB:SetShown(guildsTab)
     f.addW:SetShown(f.tab == "wanted")
     f.stWanted:SetShown(standTab); f.stHunt:SetShown(standTab)
@@ -2464,6 +2477,471 @@ function ns.ShowHistory(tab)
     end
     if history:IsShown() then ns.RefreshHistory() else history:Show() end   -- (showing it refreshes it)
     history:Raise()
+end
+
+-- ---------------------------------------------------------------- the Killboard (History > Standings)
+-- As in the sketch: four tiles (KOS kills, bounties claimed, how often KOS players killed one of you, GAMER #1), the
+-- board – you, your guild, your friends: KOS kills, bounties, gold, killed, top KOS target – and beside it the chosen
+-- one's card; the latest under the board. Filled when the tab is shown or something changes, never per frame.
+do
+    local KB_ROW, KB_ROWS, BOARD_W = 30, 7, 600
+    local SKULL = { "Interface\\TargetingFrame\\UI-RaidTargetingIcons", 0.75, 1, 0.25, 0.5 }
+    local COIN = { "Interface\\Icons\\INV_Misc_Coin_02" }
+    local BONE = { "Interface\\Icons\\INV_Misc_Bone_HumanSkull_01" }
+    local CROWN = { "Interface\\Icons\\INV_Crown_01" }
+    local T_SKULL = "|TInterface\\TargetingFrame\\UI-RaidTargetingIcons:13:13:0:0:256:256:192:256:64:128|t"
+    local T_COIN = "|TInterface\\Icons\\INV_Misc_Coin_02:13:13:0:0:64:64:5:59:5:59|t"
+    local T_BONE = "|TInterface\\Icons\\INV_Misc_Bone_HumanSkull_01:13:13:0:0:64:64:5:59:5:59|t"
+    local REL = {
+        you = { "You", 1, 0.82, 0, "Interface\\Icons\\INV_Misc_Head_Human_01" },
+        guild = { "Guild", 0.25, 1, 0.25, "Interface\\Icons\\INV_Shirt_GuildTabard_01" },
+        friend = { "Friend", 0.31, 0.70, 1, "Interface\\Icons\\Spell_Holy_PrayerOfHealing02" },
+        ally = { "Ally", 0.8, 0.8, 0.8, "Interface\\Icons\\INV_Misc_Head_Human_01" },
+    }
+    local function Plain(v) if issecretvalue and v ~= nil and issecretvalue(v) then return nil end return v end
+    local function N(name) return type(name) == "string" and (name:gsub("%s+", "-")):lower() or "" end
+    local function Show(name) return ((name or "?"):gsub("%-", " ")) end
+    local function Hex(r, g, b) return ("|cff%02x%02x%02x"):format(math.floor(r * 255), math.floor(g * 255), math.floor(b * 255)) end
+    function ns.GoldText(c)
+        c = math.floor(tonumber(c) or 0)
+        local g, s = math.floor(c / 10000), math.floor(c / 100) % 100
+        if g > 0 and s > 0 then return g .. "g " .. s .. "s" end
+        if g > 0 then return g .. "g" end
+        return s .. "s"
+    end
+    local function SetIcon(tex, spec)
+        tex:SetTexture(spec[1])
+        if spec[2] then tex:SetTexCoord(spec[2], spec[3], spec[4], spec[5]) else tex:SetTexCoord(0.08, 0.92, 0.08, 0.92) end
+    end
+    -- a field: lighter stone with a thin dark-gold edge (the sketch's boxes)
+    local function Field(fr, r, g, b, a)
+        local bg = fr:CreateTexture(nil, "BACKGROUND")
+        bg:SetAllPoints()
+        bg:SetColorTexture(r or 0.133, g or 0.11, b or 0.082, a or 0.95)
+        fr.edges = {}
+        for i, side in ipairs({ { "TOPLEFT", "TOPRIGHT", true }, { "BOTTOMLEFT", "BOTTOMRIGHT", true },
+                                { "TOPLEFT", "BOTTOMLEFT", false }, { "TOPRIGHT", "BOTTOMRIGHT", false } }) do
+            local line = fr:CreateTexture(nil, "BORDER")
+            line:SetColorTexture(0.227, 0.184, 0.114, 1)
+            line:SetPoint(side[1], fr, side[1], 0, 0)
+            line:SetPoint(side[2], fr, side[2], 0, 0)
+            if side[3] then line:SetHeight(1) else line:SetWidth(1) end
+            fr.edges[i] = line
+        end
+        fr.bg = bg
+        return fr
+    end
+    ns.KBField = Field
+    -- who's who: your guild (the roster) and your friends – asked at most every 30 s
+    local roster, rosterAt = {}, -99
+    function ns.Roster()
+        if GetTime() - rosterAt < 30 then return roster end
+        rosterAt = GetTime()
+        wipe(roster)
+        local function Put(name, info)
+            name = Plain(name)
+            if type(name) ~= "string" or name == "" then return end
+            local k = N(name)
+            if not roster[k] then roster[k] = info end
+            local first = k:match("^([^%-]+)%-")
+            if first and not roster[first] then roster[first] = info end
+        end
+        if IsInGuild and IsInGuild() and GetNumGuildMembers and GetGuildRosterInfo then
+            for i = 1, (Plain(GetNumGuildMembers()) or 0) do
+                local name, rank, _, level, _, zone, _, _, online, _, class = GetGuildRosterInfo(i)
+                Put(name, { guild = true, rank = Plain(rank), level = Plain(level), zone = Plain(zone), online = Plain(online), class = Plain(class) })
+            end
+        end
+        if C_FriendList and C_FriendList.GetNumFriends and C_FriendList.GetFriendInfoByIndex then
+            for i = 1, (Plain(C_FriendList.GetNumFriends()) or 0) do
+                local info = C_FriendList.GetFriendInfoByIndex(i)
+                if type(info) == "table" then
+                    Put(info.name, { friend = true, level = Plain(info.level), zone = Plain(info.area), online = Plain(info.connected) })
+                end
+            end
+        end
+        for _, n in ipairs(type(db().shareFriendNames) == "table" and db().shareFriendNames or {}) do Put(n, { friend = true }) end
+        return roster
+    end
+    function ns.RelOf(name, me)
+        if me or (ns.IsMe and ns.IsMe(name)) then
+            local _, class = UnitClass("player")
+            return "you", { online = true, class = Plain(class), level = Plain(UnitLevel("player")) }
+        end
+        local R, k = ns.Roster(), N(name)
+        local info = R[k] or R[k:match("^([^%-]+)") or k]
+        if info then return info.guild and "guild" or "friend", info end
+        return "ally", nil
+    end
+    function ns.RelColor(rel) local r = REL[rel] or REL.ally return r[2], r[3], r[4] end
+    function ns.RelIcon(tex, rel)
+        if rel == "you" and SetPortraitTexture then
+            local ok = pcall(SetPortraitTexture, tex, "player")
+            if ok then tex:SetTexCoord(0, 1, 0, 1) return end
+        end
+        tex:SetTexture((REL[rel] or REL.ally)[5])
+        tex:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    end
+    function ns.RelLabel(rel) return (REL[rel] or REL.ally)[1] end
+    -- an enemy's name in their class colour, with KOS / WANTED after it
+    function ns.EnemyText(key, withTags)
+        local r = db().enemies[key]
+        local cr, cg, cb = ClassColor(r and r.class)
+        local s = Hex(cr, cg, cb) .. Show(r and r.name or key) .. "|r"
+        if withTags and r then
+            if ns.IsKOS(key, nil, r.guild) then s = s .. " |cffff3030KOS|r" end
+            if ns.Wanted and ns.Wanted(key) then s = s .. " |cffffa000WANTED|r" end
+        end
+        return s
+    end
+    local function Ago(t) return ns.AgoLong and ns.AgoLong(math.max(0, time() - (t or time()))) or "" end
+
+    -- a list of lines on a card: headings, and lines with an icon, a text and a value on the right; a line with an
+    -- enemy on it opens their card
+    local function Lines(parent, x, w)
+        local L = { parent = parent, pool = {}, n = 0, y = 0, x = x or 10, w = w }
+        function L:Reset(y) self.n, self.y = 0, y or 0; for _, b in ipairs(self.pool) do b:Hide() end end
+        function L:Get(h)
+            self.n = self.n + 1
+            local b = self.pool[self.n]
+            if not b then
+                b = CreateFrame("Button", nil, self.parent)
+                b.icon = b:CreateTexture(nil, "ARTWORK")
+                b.icon:SetSize(14, 14)
+                b.icon:SetPoint("LEFT", b, "LEFT", 0, 0)
+                b.text = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+                b.text:SetJustifyH("LEFT")
+                b.text:SetWordWrap(false)
+                b.right = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+                b.right:SetPoint("RIGHT", b, "RIGHT", 0, 0)
+                b.right:SetJustifyH("RIGHT")
+                local hl = b:CreateTexture(nil, "HIGHLIGHT")
+                hl:SetAllPoints()
+                hl:SetColorTexture(1, 0.82, 0, 0.08)
+                b.hl = hl
+                b:SetScript("OnClick", function(self) if self.key and ns.ShowPlayerCard then ns.ShowPlayerCard(self.key) end end)
+                self.pool[self.n] = b
+            end
+            b:ClearAllPoints()
+            b:SetPoint("TOPLEFT", self.parent, "TOPLEFT", self.x, self.y)
+            b:SetSize(self.w, h)
+            b:Show()
+            self.y = self.y - h
+            return b
+        end
+        function L:Head(text, r, g, b)
+            local l = self:Get(18)
+            l.icon:Hide()
+            l.text:ClearAllPoints()
+            l.text:SetPoint("BOTTOMLEFT", l, "BOTTOMLEFT", 0, 2)
+            l.text:SetPoint("RIGHT", l, "RIGHT", 0, 0)
+            l.text:SetFontObject("GameFontNormalSmall")
+            l.text:SetText(text:upper())
+            l.text:SetTextColor(r or 0.8, g or 0.64, b or 0.3)
+            l.right:SetText("")
+            l.key = nil
+            l:EnableMouse(false)
+            l.hl:Hide()
+            return l
+        end
+        function L:Line(spec, text, right, key, h)
+            local l = self:Get(h or 16)
+            l.text:SetFontObject("GameFontHighlightSmall")
+            l.text:SetTextColor(1, 1, 1)
+            l.text:ClearAllPoints()
+            if spec then
+                l.icon:Show()
+                if type(spec) == "table" then SetIcon(l.icon, spec) else spec(l.icon) end
+                l.text:SetPoint("LEFT", l.icon, "RIGHT", 5, 0)
+            else
+                l.icon:Hide()
+                l.text:SetPoint("LEFT", l, "LEFT", 0, 0)
+            end
+            l.text:SetPoint("RIGHT", l.right, "LEFT", -6, 0)
+            l.text:SetText(text or "")
+            l.right:SetText(right or "")
+            l.key = key
+            l:EnableMouse(key ~= nil)
+            l.hl:SetShown(key ~= nil)
+            return l
+        end
+        function L:Gap(h) self.y = self.y - (h or 4) end
+        return L
+    end
+    ns.KBLines = Lines
+    local function ClassDot(class)
+        return function(tex)
+            local cr, cg, cb = ClassColor(class)
+            tex:SetTexture("Interface\\Buttons\\WHITE8X8")
+            tex:SetTexCoord(0, 1, 0, 1)
+            tex:SetVertexColor(cr, cg, cb, 1)
+            tex:SetSize(10, 10)
+        end
+    end
+    ns.KBClassDot = ClassDot
+
+    function ns.BuildKillboard(f)
+        local kb = CreateFrame("Frame", nil, f)
+        kb:SetPoint("TOPLEFT", f, "TOPLEFT", 14, -72)
+        kb:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -14, 36)
+        kb:Hide()
+        f.kb = kb
+        local W = HIST_W - 28
+        -- the tiles
+        kb.tiles = {}
+        local tw = math.floor((W - 24) / 4)
+        for i, spec in ipairs({ { SKULL, "KOS kills" }, { COIN, "Bounties claimed" }, { BONE, "KOS players killed us" }, { CROWN, "GAMER #1" } }) do
+            local t = Field(CreateFrame("Frame", nil, kb))
+            t:SetSize(tw, 42)
+            t:SetPoint("TOPLEFT", kb, "TOPLEFT", (i - 1) * (tw + 8), 0)
+            t.icon = t:CreateTexture(nil, "ARTWORK")
+            t.icon:SetSize(26, 26)
+            t.icon:SetPoint("LEFT", t, "LEFT", 9, 0)
+            SetIcon(t.icon, spec[1])
+            t.value = t:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+            t.value:SetPoint("TOPLEFT", t.icon, "TOPRIGHT", 9, 2)
+            t.value:SetPoint("RIGHT", t, "RIGHT", -6, 0)
+            t.value:SetJustifyH("LEFT")
+            t.value:SetWordWrap(false)
+            t.label = t:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+            t.label:SetPoint("BOTTOMLEFT", t.icon, "BOTTOMRIGHT", 9, -1)
+            t.label:SetText(spec[2]:upper())
+            kb.tiles[i] = t
+        end
+        -- the board's headings
+        local COLS = { { "#", 0, 26, "CENTER" }, { "Who", 62, 160, "LEFT" }, { "KOS kills", 226, 66, "CENTER" },
+            { "Bounties", 294, 60, "CENTER" }, { "Gold", 356, 58, "RIGHT" }, { "Killed", 420, 52, "CENTER" },
+            { "Top KOS target", 480, 120, "LEFT" } }
+        kb.cols = COLS
+        for _, c in ipairs(COLS) do
+            local h = kb:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+            h:SetPoint("TOPLEFT", kb, "TOPLEFT", c[2] + 6, -54)
+            h:SetWidth(c[3])
+            h:SetJustifyH(c[4])
+            h:SetText(c[1]:upper())
+        end
+        local scroll = CreateFrame("ScrollFrame", nil, kb, "UIPanelScrollFrameTemplate")
+        scroll:SetPoint("TOPLEFT", kb, "TOPLEFT", 0, -68)
+        scroll:SetSize(BOARD_W, KB_ROWS * KB_ROW)
+        kb.child = CreateFrame("Frame", nil, scroll)
+        kb.child:SetSize(BOARD_W, 10)
+        scroll:SetScrollChild(kb.child)
+        kb.scroll = scroll
+        kb.rows = {}
+        -- the latest, under the board
+        kb.feedBox = Field(CreateFrame("Frame", nil, kb))
+        kb.feedBox:SetPoint("TOPLEFT", kb, "TOPLEFT", 0, -68 - KB_ROWS * KB_ROW - 8)
+        kb.feedBox:SetPoint("BOTTOMLEFT", kb, "BOTTOMLEFT", 0, 0)
+        kb.feedBox:SetWidth(BOARD_W)
+        kb.feed = Lines(kb.feedBox, 10, BOARD_W - 20)
+        -- the chosen one's card, beside it
+        kb.card = CreateFrame("Frame", nil, kb)
+        kb.card:SetPoint("TOPLEFT", kb, "TOPLEFT", BOARD_W + 26, -52)
+        kb.card:SetPoint("BOTTOMRIGHT", kb, "BOTTOMRIGHT", 0, 0)
+        if Backdrop(kb.card, TOOLTIP_LOOK) then
+            kb.card:SetBackdropColor(0.043, 0.051, 0.086, 0.96)
+            kb.card:SetBackdropBorderColor(0.55, 0.55, 0.55, 1)
+        else
+            Flat(kb.card)
+        end
+        kb.cardIcon = kb.card:CreateTexture(nil, "ARTWORK")
+        kb.cardIcon:SetSize(30, 30)
+        kb.cardIcon:SetPoint("TOPLEFT", kb.card, "TOPLEFT", 10, -10)
+        kb.cardName = kb.card:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+        kb.cardName:SetPoint("TOPLEFT", kb.cardIcon, "TOPRIGHT", 8, -1)
+        kb.cardName:SetPoint("RIGHT", kb.card, "RIGHT", -10, 0)
+        kb.cardName:SetJustifyH("LEFT")
+        kb.cardName:SetWordWrap(false)
+        kb.cardRel = kb.card:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+        kb.cardRel:SetPoint("TOPLEFT", kb.cardName, "BOTTOMLEFT", 0, -2)
+        kb.cardStats = kb.card:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+        kb.cardStats:SetPoint("TOPLEFT", kb.card, "TOPLEFT", 10, -48)
+        kb.lines = Lines(kb.card, 10, 0)
+        kb:SetScript("OnSizeChanged", nil)
+        return kb
+    end
+
+    local function BoardRow(kb, i)
+        local r = kb.rows[i]
+        if r then return r end
+        r = CreateFrame("Button", nil, kb.child)
+        r:SetSize(BOARD_W - 18, KB_ROW - 3)
+        r:SetPoint("TOPLEFT", kb.child, "TOPLEFT", 0, -(i - 1) * KB_ROW)
+        local bg = r:CreateTexture(nil, "BACKGROUND")
+        bg:SetAllPoints()
+        bg:SetColorTexture(0.165, 0.133, 0.098, 0.95)
+        r.bg = bg
+        r.sel = {}
+        for j, side in ipairs({ { "TOPLEFT", "TOPRIGHT", true }, { "BOTTOMLEFT", "BOTTOMRIGHT", true },
+                                { "TOPLEFT", "BOTTOMLEFT", false }, { "TOPRIGHT", "BOTTOMRIGHT", false } }) do
+            local line = r:CreateTexture(nil, "BORDER")
+            line:SetColorTexture(0.8, 0.64, 0.3, 1)
+            line:SetPoint(side[1], r, side[1], 0, 0)
+            line:SetPoint(side[2], r, side[2], 0, 0)
+            if side[3] then line:SetHeight(1) else line:SetWidth(1) end
+            r.sel[j] = line
+        end
+        local hl = r:CreateTexture(nil, "HIGHLIGHT")
+        hl:SetAllPoints()
+        hl:SetColorTexture(0.227, 0.18, 0.106, 0.6)
+        local C = kb.cols
+        r.rank = r:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+        r.rank:SetPoint("LEFT", r, "LEFT", C[1][2] + 6, 0)
+        r.rank:SetWidth(C[1][3])
+        r.crown = r:CreateTexture(nil, "ARTWORK")
+        r.crown:SetSize(20, 20)
+        r.crown:SetPoint("CENTER", r.rank, "CENTER", 0, 0)
+        SetIcon(r.crown, CROWN)
+        r.who = r:CreateTexture(nil, "ARTWORK")
+        r.who:SetSize(22, 22)
+        r.who:SetPoint("LEFT", r, "LEFT", 34, 0)
+        r.name = r:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+        r.name:SetPoint("TOPLEFT", r, "TOPLEFT", C[2][2] + 6, -2)
+        r.name:SetWidth(C[2][3])
+        r.name:SetJustifyH("LEFT")
+        r.name:SetWordWrap(false)
+        r.rel = r:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+        r.rel:SetPoint("TOPLEFT", r.name, "BOTTOMLEFT", 0, 0)
+        r.cells = {}
+        for c = 3, #C do
+            local fs = r:CreateFontString(nil, "OVERLAY", c == 3 and "GameFontNormal" or "GameFontHighlightSmall")
+            fs:SetPoint("LEFT", r, "LEFT", C[c][2] + 6, 0)
+            fs:SetWidth(C[c][3])
+            fs:SetJustifyH(C[c][4])
+            fs:SetWordWrap(false)
+            r.cells[c] = fs
+        end
+        r:SetScript("OnClick", function(self)
+            history.kbSel = self.pkey
+            ns.RefreshHistory()
+        end)
+        kb.rows[i] = r
+        return r
+    end
+
+    local function Card(kb, p)
+        local rel, info = ns.RelOf(p.name, p.me)
+        local cr, cg, cb = ns.RelColor(rel)
+        ns.RelIcon(kb.cardIcon, rel)
+        kb.cardName:SetText(Show(p.name))
+        kb.cardName:SetTextColor(cr, cg, cb)
+        local relText = ns.RelLabel(rel)
+        if info and info.rank then relText = relText .. " · " .. info.rank end
+        if info and info.online ~= nil and rel ~= "you" then relText = relText .. (info.online and " · |cff40ff40online|r" or " · offline") end
+        kb.cardRel:SetText(relText)
+        kb.cardStats:SetText("|cffff3030" .. T_SKULL .. " " .. p.kosKills .. " KOS kills|r     |cffffa000" .. T_COIN .. " "
+            .. p.bounties .. " · " .. ns.GoldText(p.copper) .. "|r")
+        local L = kb.lines
+        L.w = kb.card:GetWidth() - 20
+        if L.w < 50 then L.w = HIST_W - 28 - BOARD_W - 26 - 20 end
+        L:Reset(-68)
+        if p.me and p.kbs > 0 then
+            L:Line(CROWN, "|cffffd100Your killing blows: " .. p.kbs .. "|r  |cff808080(only you see this)|r")
+        end
+        local function Top(map, n)
+            local list = {}
+            for k, c in pairs(map) do list[#list + 1] = { k, c } end
+            table.sort(list, function(a, b) if a[2] ~= b[2] then return a[2] > b[2] end return a[1] < b[1] end)
+            local out = {}
+            for i = 1, math.min(n, #list) do out[i] = list[i] end
+            return out, #list
+        end
+        L:Head("KOS killed", 1, 0.19, 0.19)
+        local top = Top(p.kosVictims, 3)
+        if #top == 0 then L:Line(nil, "|cff808080none yet|r") end
+        for _, v in ipairs(top) do
+            local r = db().enemies[v[1]]
+            L:Line(ClassDot(r and r.class), ns.EnemyText(v[1], true), "×" .. v[2], v[1])
+        end
+        L:Head("Bounties claimed", 1, 0.63, 0)
+        table.sort(p.claims, function(a, b) return (a.t or 0) > (b.t or 0) end)
+        if #p.claims == 0 then L:Line(nil, "|cff808080none yet|r") end
+        for i = 1, math.min(3, #p.claims) do
+            local c = p.claims[i]
+            local r = db().enemies[c.key]
+            L:Line(ClassDot(r and r.class), ns.EnemyText(c.key) .. "  |cffffa000" .. ns.GoldText(c.copper) .. "|r",
+                c.paid and "|cff5fdc5fpaid|r" or "|cffffa000owed|r", c.key)
+        end
+        L:Head("Killed by", 1, 0.35, 0.35)
+        top = Top(p.by, 3)
+        if #top == 0 then L:Line(nil, "|cff808080nobody yet|r") end
+        for _, v in ipairs(top) do
+            local r = db().enemies[v[1]]
+            L:Line(ClassDot(r and r.class), ns.EnemyText(v[1], true), "×" .. v[2], v[1])
+        end
+        L:Gap(6)
+        L:Line(nil, "|cff9d9282All kills on enemy players: " .. p.kills .. " · killed " .. p.kosDeaths .. "× by KOS players|r")
+    end
+
+    function ns.RefreshKillboard(f)
+        local kb = f.kb
+        if not kb then return end
+        local data = ns.Killboard and ns.Killboard() or { people = {}, totals = { kosKills = 0, bounties = 0, copper = 0, kosKilledUs = 0 }, feed = {} }
+        local T = data.totals
+        kb.tiles[1].value:SetText("|cffff3030" .. T.kosKills .. "|r")
+        kb.tiles[2].value:SetText("|cffffa000" .. T.bounties .. "|r  |cffffa000" .. (T.copper > 0 and ("· " .. ns.GoldText(T.copper)) or "") .. "|r")
+        kb.tiles[3].value:SetText(T.kosKilledUs)
+        local best = data.people[1]
+        if best and (best.kosKills + best.bounties) > 0 then
+            local rel = ns.RelOf(best.name, best.me)
+            local cr, cg, cb = ns.RelColor(rel)
+            kb.tiles[4].value:SetText(Hex(cr, cg, cb) .. Show(best.name):match("^%S+") .. "|r")
+        else
+            kb.tiles[4].value:SetText("|cff808080–|r")
+        end
+        -- the board
+        local sel
+        for i, p in ipairs(data.people) do
+            local r = BoardRow(kb, i)
+            local rel = ns.RelOf(p.name, p.me)
+            local cr, cg, cb = ns.RelColor(rel)
+            r.pkey = N(p.name)
+            if (f.kbSel and f.kbSel == r.pkey) or (not f.kbSel and i == 1) then sel = p end
+            local on = sel == p
+            for _, l in ipairs(r.sel) do l:SetShown(on) end
+            r.bg:SetColorTexture(on and 0.227 or 0.165, on and 0.18 or 0.133, on and 0.106 or 0.098, 0.95)
+            r.crown:SetShown(i == 1 and (p.kosKills + p.bounties) > 0)
+            r.rank:SetText(r.crown:IsShown() and "" or tostring(i))
+            if i == 2 then r.rank:SetTextColor(0.82, 0.82, 0.88) elseif i == 3 then r.rank:SetTextColor(0.8, 0.5, 0.2) else r.rank:SetTextColor(0.6, 0.57, 0.51) end
+            ns.RelIcon(r.who, rel)
+            r.name:SetText(Show(p.name))
+            r.name:SetTextColor(cr, cg, cb)
+            r.rel:SetText(ns.RelLabel(rel))
+            r.cells[3]:SetText("|cffff3030" .. T_SKULL .. " " .. p.kosKills .. "|r")
+            r.cells[4]:SetText((p.bounties > 0 and "|cffffa000" or "|cff808080") .. T_COIN .. " " .. p.bounties .. "|r")
+            r.cells[5]:SetText(p.copper > 0 and ("|cffffd100" .. ns.GoldText(p.copper) .. "|r") or "|cff808080–|r")
+            r.cells[6]:SetText("|cff9d9282" .. T_BONE .. " " .. p.kosDeaths .. "|r")
+            local topKey, topN = nil, 0
+            for k, c in pairs(p.kosVictims) do if c > topN or (c == topN and k < (topKey or "~")) then topKey, topN = k, c end end
+            r.cells[7]:SetText(topKey and (ns.EnemyText(topKey) .. " ×" .. topN) or "|cff808080–|r")
+            r:Show()
+        end
+        for i = #data.people + 1, #kb.rows do kb.rows[i]:Hide() end
+        kb.child:SetHeight(math.max(10, #data.people * KB_ROW))
+        if sel then Card(kb, sel); kb.card:Show() else kb.card:Hide() end
+        -- the latest
+        local L = kb.feed
+        L.w = BOARD_W - 20
+        L:Reset(-4)
+        L:Head("Latest", 0.62, 0.57, 0.51)
+        if #data.feed == 0 then L:Line(nil, "|cff808080Nothing yet – kills, deaths and bounties of you, your guild and friends show here.|r") end
+        for i = 1, math.min(5, #data.feed) do
+            local e = data.feed[i]
+            local rel = ns.RelOf(e.who)
+            local wr, wg, wb = ns.RelColor(rel)
+            local who = Hex(wr, wg, wb) .. (rel == "you" and "You" or Show(e.who)) .. "|r"
+            local z = e.z and ("  |cff9d9282· " .. ns.ShortPlace(e.z) .. "|r") or ""
+            local text, icon
+            if e.kind == "bounty" then
+                text, icon = who .. " claimed the bounty on " .. ns.EnemyText(e.key) .. "  |cffffa000" .. ns.GoldText(e.copper) .. "|r" .. z, COIN
+            elseif e.kind == "kos" then
+                text, icon = who .. " killed " .. ns.EnemyText(e.key) .. " |cffff3030KOS|r" .. z, SKULL
+            else
+                text, icon = ns.EnemyText(e.key, true) .. " killed " .. who .. z, BONE
+            end
+            L:Line(icon, text, "|cff9d9282" .. Ago(e.t) .. "|r", e.key, 18)
+        end
+    end
 end
 
 -- Hovering an enemy player in the world: WatchX adds KOS, kills, last seen and the note to the tooltip.

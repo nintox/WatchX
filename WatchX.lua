@@ -3829,6 +3829,89 @@ end
         for _, h in pairs(byHunter) do hunters[#hunters + 1] = h end
         return { enemies = enemies, hunters = hunters }
     end
+    -- The Killboard (History > Standings): you, your guild and your friends ranked by KOS kills, then bounties (how
+    -- many, then the gold), then all kills. Each one: { name, me, kosKills, kills, deaths (killed by an enemy player),
+    -- kosDeaths, kbs (yours only), bounties, copper, unpaid, kosVictims = { key -> n }, by = { key -> n },
+    -- claims = { { key, copper, paid, t, z, from } }, last }. totals: KOS kills, bounties and their gold, how often KOS
+    -- players killed one of you. feed: the latest KOS kills, bounties claimed and deaths, newest first.
+    function ns.Killboard()
+        local byName, people = {}, {}
+        local function P(name)
+            local k = Norm(name)
+            if not k then return nil end
+            local p = byName[k]
+            if not p then
+                p = { name = name, me = IsMe(name), kosKills = 0, kills = 0, deaths = 0, kosDeaths = 0, kbs = 0, bounties = 0,
+                    copper = 0, unpaid = 0, kosVictims = {}, by = {}, claims = {}, last = 0 }
+                byName[k] = p
+                people[#people + 1] = p
+            end
+            return p
+        end
+        local feed, totals = {}, { kosKills = 0, bounties = 0, copper = 0, kosKilledUs = 0 }
+        for key, L in pairs(type(db.kosLog) == "table" and db.kosLog or {}) do
+            local r = db.enemies[key]
+            local kos = r and ns.IsKOS(key, nil, r.guild) and true or false
+            for _, k in ipairs(L.k or {}) do
+                local first
+                for name in pairs(k.by or {}) do
+                    local p = P(name)
+                    if p then
+                        first = first or name
+                        p.kills = p.kills + 1
+                        if kos then p.kosKills = p.kosKills + 1; p.kosVictims[key] = (p.kosVictims[key] or 0) + 1 end
+                        p.last = math.max(p.last, k.t or 0)
+                    end
+                end
+                if kos and first then
+                    totals.kosKills = totals.kosKills + 1
+                    feed[#feed + 1] = { kind = "kos", who = first, all = k.by, key = key, t = k.t or 0, z = k.z }
+                end
+            end
+            for _, g in ipairs(L.g or {}) do
+                local p = g.who and P(g.who)
+                if p then
+                    p.deaths = p.deaths + 1
+                    p.by[key] = (p.by[key] or 0) + 1
+                    if kos then p.kosDeaths = p.kosDeaths + 1 end
+                    p.last = math.max(p.last, g.t or 0)
+                    if kos then totals.kosKilledUs = totals.kosKilledUs + 1 end
+                    feed[#feed + 1] = { kind = "death", who = g.who, key = key, t = g.t or 0, z = g.z, kos = kos }
+                end
+            end
+        end
+        for key, r in pairs(db.enemies) do   -- every bounty kill claimed (each kill's reward)
+            local w = r.wanted
+            if type(w) == "table" then
+                local cp = math.floor(tonumber(w.copper) or 0)
+                for _, c in ipairs(Claims(w)) do
+                    local p = P(c.full or c.by)
+                    if p then
+                        p.bounties, p.copper = p.bounties + 1, p.copper + cp
+                        if not c.paid then p.unpaid = p.unpaid + 1 end
+                        p.claims[#p.claims + 1] = { key = key, copper = cp, paid = c.paid and true or false, t = c.t or 0, z = c.zone, from = w.by }
+                        p.last = math.max(p.last, c.t or 0)
+                        totals.bounties, totals.copper = totals.bounties + 1, totals.copper + cp
+                        feed[#feed + 1] = { kind = "bounty", who = c.full or c.by, key = key, t = c.t or 0, z = c.zone, copper = cp }
+                    end
+                end
+            end
+        end
+        local me = P(MyFull())
+        if me then me.kbs = tonumber(db.killingBlows) or 0 end
+        local out = {}
+        for _, p in ipairs(people) do if p.me or p.kills + p.deaths + p.bounties > 0 then out[#out + 1] = p end end
+        table.sort(out, function(a, b)
+            if a.kosKills ~= b.kosKills then return a.kosKills > b.kosKills end
+            if a.bounties ~= b.bounties then return a.bounties > b.bounties end
+            if a.copper ~= b.copper then return a.copper > b.copper end
+            if a.kills ~= b.kills then return a.kills > b.kills end
+            return (Norm(a.name) or "") < (Norm(b.name) or "")
+        end)
+        table.sort(feed, function(a, b) return (a.t or 0) > (b.t or 0) end)
+        while #feed > 30 do table.remove(feed) end
+        return { people = out, totals = totals, feed = feed }
+    end
     -- ---- Where they are: every time you see one (nameplate, target, mouseover) or fight one, the map and spot – yours
     -- at that moment (the game won't tell an enemy's; you see them within about 40 yards) – as r.seenAt { m, x, y, t, z,
     -- by }, and for the ones that matter (KOS, a bounty, a fight with you) a history of places, r.where { { m, x, y, t, z,
