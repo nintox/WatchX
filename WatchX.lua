@@ -1137,6 +1137,7 @@ function ns.OnPlayerKill(targetGuid)
     Log("kill", r.name)
     Print("Killed " .. r.name .. " |cffaaaaaa(" .. r.kills .. " kill" .. (r.kills == 1 and "" or "s") .. ")|r")
     if ns.OnWantedKill then ns.Safe("wanted", ns.OnWantedKill, key) end
+    if ns.KOSLogKill then ns.Safe("standings", ns.KOSLogKill, key) end
     Refresh()
 end
 
@@ -1152,6 +1153,7 @@ function ns.OnPlayerDead()
     r.lastDeath = now
     Log("killed by", r.name)
     Print("Killed by " .. r.name .. "? |cffaaaaaa(" .. r.deaths .. " time" .. (r.deaths == 1 and "" or "s") .. ")|r")
+    if ns.KOSLogGank then ns.Safe("standings", ns.KOSLogGank, best) end
     Refresh()
 end
 
@@ -3620,6 +3622,136 @@ end
         end
     end
     ns.KOSApply = KOSApply
+    -- ---- Standings: every kill one of you makes on an enemy player, and every time one kills one of you (a gank),
+    -- shared the same way as KOS (the same settings) – so everyone sees who ganks you most, who's hunted them and how
+    -- many times. Each tells only their own; a kill told by two in a group is one kill with both in it.
+    -- db.kosLog[key] = { k = { { t, by = { [full] = true }, z } }, g = { { t, who, z } } } – newest first
+    local LOG_DAYS, LOG_MAX, LOG_KEYS, LOG_SYNC = 60, 80, 600, 60
+    local function KLog(key, make)
+        if type(db.kosLog) ~= "table" then db.kosLog = {} end
+        local L = db.kosLog[key]
+        if not L and make then L = { k = {}, g = {} }; db.kosLog[key] = L end
+        return L
+    end
+    local function LogKeys() local n = 0 for _ in pairs(type(db.kosLog) == "table" and db.kosLog or {}) do n = n + 1 end return n end
+    local function Here()
+        local zone = Plain(GetZoneText and GetZoneText())
+        local sub = Plain(GetSubZoneText and GetSubZoneText())
+        zone = type(zone) == "string" and zone ~= "" and zone or nil
+        if zone and type(sub) == "string" and sub ~= "" and sub ~= zone then zone = sub .. ", " .. zone end
+        return Clean(zone, 40)
+    end
+    local function Newest(a, b) return (a.t or 0) > (b.t or 0) end
+    -- (false: known already – a kill within 20 s of one we have is the same kill, its teller added to it)
+    local function AddKill(key, by, t, z)
+        local L = KLog(key, true)
+        for _, e in ipairs(L.k) do
+            if math.abs((e.t or 0) - t) <= 20 then
+                for name in pairs(e.by) do if Same(name, by) then return false end end
+                e.by[by] = true
+                e.z = e.z or z
+                return true
+            end
+        end
+        table.insert(L.k, { t = t, by = { [by] = true }, z = z })
+        table.sort(L.k, Newest)
+        while #L.k > LOG_MAX do table.remove(L.k) end
+        return true
+    end
+    local function AddGank(key, who, t, z)
+        local L = KLog(key, true)
+        for _, e in ipairs(L.g) do if Same(e.who, who) and math.abs((e.t or 0) - t) <= 15 then return false end end
+        table.insert(L.g, { t = t, who = who, z = z })
+        table.sort(L.g, Newest)
+        while #L.g > LOG_MAX do table.remove(L.g) end
+        return true
+    end
+    local function SendLog(op, key, who, t, z, fromSync)
+        if not KOSShare() then return end
+        local r = db.enemies[key]
+        local rk = op .. key .. t
+        if not fromSync then recent[rk] = time() end
+        SendKOS({ VER, op, key, Clean(r and r.name, 40) or key, (r and r.class) or "", who, t, z or "" }, fromSync and rk or nil)
+    end
+    -- you (or your group) killed an enemy player / one killed you
+    function ns.KOSLogKill(key)
+        if not (key and db.enemies[key]) then return end
+        local t, z, me = time(), Here(), MyFull()
+        if AddKill(key, me, t, z) then SendLog("X", key, me, t, z); Changed() end
+        ns.historyDirty = true
+    end
+    function ns.KOSLogGank(key)
+        if not (key and db.enemies[key]) then return end
+        local t, z, me = time(), Here(), MyFull()
+        if AddGank(key, me, t, z) then SendLog("Y", key, me, t, z); Changed() end
+        ns.historyDirty = true
+    end
+    -- someone's kill (X) or gank (Y): only their own, not too old
+    local function LogApply(op, key, f, from)
+        local now = time()
+        local who, t = Clean(f[4], 60), Int(f[5], 1, now + 300)
+        if not (who and t) or now - t > LOG_DAYS * 86400 then return end
+        if not Same(who, from) or IsMe(who) then return end
+        recent[op .. key .. t] = now
+        if not KLog(key) and LogKeys() >= LOG_KEYS then return end
+        local nm = Clean(f[2], 40)
+        if nm and not nm:find("^[%a\128-\255]+ ?[%a\128-\255]*$") then nm = nil end
+        local r = ns.EnemyRecord(key, nm)
+        if not r.class or r.class == "" then
+            local cl = Clean(f[3], 12)
+            if cl and cl:find("^%u+$") then r.class = cl end
+        end
+        local z = Clean(f[6], 40)
+        local changed
+        if op == "X" then changed = AddKill(key, who, t, z) else changed = AddGank(key, who, t, z) end
+        if changed then ns.historyDirty = true; Changed() end
+    end
+    -- the standings: { enemies = { { key, r, kills, ganks, last, hunters = { full -> n }, victims = { full -> n } } },
+    -- hunters = { { name, kills, kosKills, deaths, last, victims = { key -> n } } } }
+    function ns.Standings()
+        local enemies, byHunter, hunters = {}, {}, {}
+        local function H(name)
+            local k = Norm(name)
+            local h = byHunter[k]
+            if not h then h = { name = name, kills = 0, kosKills = 0, deaths = 0, last = 0, victims = {}, by = {} }; byHunter[k] = h end
+            return h
+        end
+        for key, L in pairs(type(db.kosLog) == "table" and db.kosLog or {}) do
+            local r = db.enemies[key]
+            local e = { key = key, r = r, kills = #(L.k or {}), ganks = #(L.g or {}), last = 0, hunters = {}, victims = {} }
+            for _, k in ipairs(L.k or {}) do
+                e.last = math.max(e.last, k.t or 0)
+                e.lastKill = math.max(e.lastKill or 0, k.t or 0)
+                for name in pairs(k.by or {}) do
+                    e.hunters[name] = (e.hunters[name] or 0) + 1
+                    local h = H(name)
+                    h.kills = h.kills + 1
+                    if r and r.kos then h.kosKills = h.kosKills + 1 end
+                    h.last = math.max(h.last, k.t or 0)
+                    h.victims[key] = (h.victims[key] or 0) + 1
+                end
+            end
+            for _, g in ipairs(L.g or {}) do
+                e.last = math.max(e.last, g.t or 0)
+                e.lastGank = math.max(e.lastGank or 0, g.t or 0)
+                if g.who then
+                    e.victims[g.who] = (e.victims[g.who] or 0) + 1
+                    local h = H(g.who)
+                    h.deaths = h.deaths + 1
+                    h.by[key] = (h.by[key] or 0) + 1
+                end
+            end
+            if e.kills + e.ganks > 0 then enemies[#enemies + 1] = e end
+        end
+        for _, h in pairs(byHunter) do hunters[#hunters + 1] = h end
+        return { enemies = enemies, hunters = hunters }
+    end
+    -- one player's: the latest gank and kill (when, where) and who
+    function ns.KOSLogFor(key)
+        local L = KLog(key)
+        if not L then return nil end
+        return { k = L.k or {}, g = L.g or {} }
+    end
     -- One bounty, in the order the protocol has always had; the note is cut to keep it under the 255-byte limit.
     local function SendAdd(key, r, fromSync)
         local w = r.wanted
@@ -3936,6 +4068,24 @@ end
                 if not (recent["K" .. key .. r.kosT] and now - recent["K" .. key .. r.kosT] < 60) then SendKOSAdd(key, r, true) end
             end
         end
+        if KOSShare() then   -- your own kills and ganks for the standings (the newest first)
+            local mine = {}
+            for key, L in pairs(type(db.kosLog) == "table" and db.kosLog or {}) do
+                for _, e in ipairs(L.k or {}) do
+                    if now - (e.t or 0) < LOG_DAYS * 86400 then
+                        for name in pairs(e.by or {}) do if IsMe(name) then mine[#mine + 1] = { "X", key, e } end end
+                    end
+                end
+                for _, e in ipairs(L.g or {}) do
+                    if now - (e.t or 0) < LOG_DAYS * 86400 and IsMe(e.who) then mine[#mine + 1] = { "Y", key, e } end
+                end
+            end
+            table.sort(mine, function(a, b) return (a[3].t or 0) > (b[3].t or 0) end)
+            for i = 1, math.min(#mine, LOG_SYNC) do
+                local op, key, e = mine[i][1], mine[i][2], mine[i][3]
+                if not (recent[op .. key .. e.t] and now - recent[op .. key .. e.t] < 60) then SendLog(op, key, MyFull(), e.t, e.z, true) end
+            end
+        end
         if not On() then return end
         for key, r in pairs(db.enemies) do
             local w = r.wanted
@@ -3979,7 +4129,7 @@ end
         if IsMe(from) then return end
         if channel ~= "WHISPER" and channel ~= "GUILD" then return end
         local op0 = f[2]
-        local kosOp = op0 == "K" or op0 == "U"
+        local kosOp = op0 == "K" or op0 == "U" or op0 == "X" or op0 == "Y"   -- (X / Y: kills and ganks – the standings)
         -- bounties and KOS each by their own settings (whispers only from your friends)
         local function From(guildKey, friendsKey)
             if channel == "WHISPER" then return db[friendsKey] ~= false and IsFriend(from) end
@@ -3996,7 +4146,15 @@ end
         end
         if not Allowed(from, kosOp) then return end
         local op = table.remove(f, 1) and table.remove(f, 1)
-        if kosOp then KOSApply(op, f, from) return end
+        if kosOp then
+            if op == "X" or op == "Y" then
+                local key = ns.ProperName(f[1])
+                if ValidKey(key) and not ns.NameProblem(key) then LogApply(op, key, f, from) end
+            else
+                KOSApply(op, f, from)
+            end
+            return
+        end
         if op == "H" then
             if not replyAt then
                 replyAt = true
@@ -4036,6 +4194,12 @@ end
             if type(g) ~= "table" or now - (g.at or 0) > GONE_DAYS * 86400 then gone[key] = nil end
         end
         for k, at in pairs(recent) do if now - at > 3600 then recent[k] = nil end end
+        for key, L in pairs(type(db.kosLog) == "table" and db.kosLog or {}) do   -- the standings: two months
+            for _, list in ipairs({ L.k or {}, L.g or {} }) do
+                for i = #list, 1, -1 do if now - (list[i].t or 0) > LOG_DAYS * 86400 then table.remove(list, i) end end
+            end
+            if #(L.k or {}) == 0 and #(L.g or {}) == 0 then db.kosLog[key] = nil end
+        end
     end
 
     -- ---- paying by mail: at a mailbox a "Pay bounty" button under the mail window. A click asks once (who, how
@@ -4953,6 +5117,8 @@ local function OnSlash(input)
     elseif (cmd == "ports" or cmd == "port" or cmd == "portals" or cmd == "teleports") and ns.TogglePorts then
         if rest == "macro" then ns.Safe("ports", ns.PortsMacro)
         else ns.Safe("ports", ns.TogglePorts, WatchXPorts) end
+    elseif cmd == "standings" or cmd == "ranking" or cmd == "rank" then
+        if ns.ShowHistory then ns.ShowHistory("standings") end
     elseif cmd == "shield" and ns.ShieldDemo then
         if rest == "why" then ns.ShieldWhy() else ns.ShieldDemo() end
     elseif cmd == "range" and ns.RangeWhy then

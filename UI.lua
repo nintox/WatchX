@@ -1840,6 +1840,30 @@ local WCOLS = {   -- the Wanted tab: one bounty a row
     { key = "status", label = "Status", w = 250, j = "LEFT" },
     { key = "note", label = "Note", w = 141, j = "LEFT" },
 }
+-- Standings: most wanted (the enemy players who've killed you and yours the most) and hunters (you and yours, by
+-- kills on enemy players) – shared with your guild and friends
+ns.STCOLS = {
+    wanted = {
+        { key = "rank", label = "#", w = 30, j = "CENTER", num = true },
+        { key = "name", label = "Name", w = 158, j = "LEFT" },
+        { key = "class", label = "Class", w = 70, j = "LEFT" },
+        { key = "guild", label = "Guild", w = 128, j = "LEFT" },
+        { key = "ganks", label = "Killed us", w = 70, j = "CENTER", num = true },
+        { key = "kills", label = "We killed", w = 70, j = "CENTER", num = true },
+        { key = "top", label = "Hunted most by", w = 134, j = "LEFT" },
+        { key = "last", label = "Last", w = 70, j = "RIGHT", num = true },
+        { key = "lastSeen", label = "Last seen", w = 70, j = "RIGHT", num = true },
+    },
+    hunters = {
+        { key = "rank", label = "#", w = 30, j = "CENTER", num = true },
+        { key = "name", label = "Name", w = 190, j = "LEFT" },
+        { key = "kills", label = "Kills", w = 80, j = "CENTER", num = true },
+        { key = "kosKills", label = "KOS kills", w = 80, j = "CENTER", num = true },
+        { key = "deaths", label = "Killed", w = 80, j = "CENTER", num = true },
+        { key = "top", label = "Killed most", w = 190, j = "LEFT" },
+        { key = "last", label = "Last kill", w = 90, j = "RIGHT", num = true },
+    },
+}
 local HIST_W = 12 + 803 + 40
 
 local function BuildHistory()
@@ -1858,11 +1882,19 @@ local function BuildHistory()
     tinsert(UISpecialFrames, "WatchXHistory")
     CloseX(f)
 
-    f.tab, f.sort = "all", { all = { "lastSeen", true }, guilds = { "lastSeen", true }, wanted = { "posted", true } }
+    f.tab, f.sort = "all", { all = { "lastSeen", true }, guilds = { "lastSeen", true }, wanted = { "posted", true },
+        standings = { "rank", false }, hunters = { "rank", false } }
+    f.stView = "wanted"
+    -- (which sort a tab uses)
+    function f.SortSet()
+        if f.tab == "standings" then return f.stView == "hunters" and "hunters" or "standings" end
+        return f.tab == "guilds" and "guilds" or f.tab == "wanted" and "wanted" or "all"
+    end
     f.tabs = {}
     local prev
-    for _, t in ipairs({ { "all", "All players" }, { "kos", "KOS" }, { "avoid", "Avoid" }, { "wanted", "Wanted" }, { "notes", "Notes" }, { "guilds", "Guilds" } }) do
-        local b = FlatButton(f, t[2], 84, 22, function()
+    for _, t in ipairs({ { "all", "All players" }, { "kos", "KOS" }, { "avoid", "Avoid" }, { "wanted", "Wanted" }, { "notes", "Notes" }, { "guilds", "Guilds" },
+            { "standings", "Standings" } }) do
+        local b = FlatButton(f, t[2], 78, 22, function()
             f.tab = t[1]
             f.backTo, f.guildFilter = nil, nil
             ns.RefreshHistory()
@@ -1917,7 +1949,7 @@ local function BuildHistory()
         h.text:SetPoint("LEFT", h, "LEFT", 4, 0)
         h.text:SetPoint("RIGHT", h, "RIGHT", -4, 0)
         h:SetScript("OnClick", function(self)
-            local srt = f.sort[f.tab == "guilds" and "guilds" or f.tab == "wanted" and "wanted" or "all"]
+            local srt = f.sort[f.SortSet()]
             if srt[1] == self.key then srt[2] = not srt[2] else srt[1], srt[2] = self.key, self.num and true or false end
             ns.RefreshHistory()
         end)
@@ -1962,6 +1994,20 @@ local function BuildHistory()
     end)
     f.addW:SetScript("OnLeave", GameTooltip_Hide)
     f.addW:Hide()
+    -- Standings: the two lists
+    f.stWanted = FlatButton(f, "Most wanted", 110, 22, function() f.stView = "wanted"; ns.RefreshHistory() end)
+    f.stWanted:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 300, 10)
+    f.stWanted:SetScript("OnEnter", function(self)
+        Tip(self, "Most wanted", "The enemy players who've killed you, your guild and your friends the most – and how many times you've killed them.")
+    end)
+    f.stWanted:SetScript("OnLeave", GameTooltip_Hide)
+    f.stHunt = FlatButton(f, "Hunters", 90, 22, function() f.stView = "hunters"; ns.RefreshHistory() end)
+    f.stHunt:SetPoint("LEFT", f.stWanted, "RIGHT", 4, 0)
+    f.stHunt:SetScript("OnEnter", function(self)
+        Tip(self, "Hunters", "You, your guild and your friends: kills on enemy players (on KOS players too), and how often they got killed.")
+    end)
+    f.stHunt:SetScript("OnLeave", GameTooltip_Hide)
+    f.stWanted:Hide(); f.stHunt:Hide()
 
     f:SetScript("OnShow", function() ns.RefreshHistory() end)
     f:Hide()
@@ -2007,6 +2053,30 @@ local function HistoryRow(i)
         end
     end)
     r:SetScript("OnEnter", function(self)
+        if self.hunter then   -- Standings > Hunters: one of you
+            local h, now = self.hunter, time()
+            GameTooltip:SetOwner(self, "ANCHOR_CURSOR")
+            GameTooltip:AddLine(ns.IsMe and ns.IsMe(h.name) and (h.name:gsub("%-", " ") .. " (you)") or (h.name:gsub("%-", " ")), 1, 0.82, 0)
+            GameTooltip:AddLine("Kills on enemy players: " .. h.kills .. (h.kosKills > 0 and ("  (KOS: " .. h.kosKills .. ")") or ""), 1, 1, 1)
+            if h.last > 0 then GameTooltip:AddLine("Last kill " .. ns.AgoLong(now - h.last) .. " ago", 0.7, 0.7, 0.7) end
+            local function top(map, title, cr, cg, cb)
+                local list = {}
+                for key, n in pairs(map) do list[#list + 1] = { key, n } end
+                if #list == 0 then return end
+                table.sort(list, function(a, b) return a[2] > b[2] end)
+                GameTooltip:AddLine(" ")
+                GameTooltip:AddLine(title, cr, cg, cb)
+                for i = 1, math.min(6, #list) do
+                    local e = ns.db.enemies[list[i][1]]
+                    local r2, g2, b2 = ClassColor(e and e.class)
+                    GameTooltip:AddDoubleLine((e and e.name) or list[i][1], "×" .. list[i][2], r2, g2, b2, 1, 1, 1)
+                end
+            end
+            top(h.victims, "Killed most:", 0.4, 1, 0.4)
+            top(h.by, "Got killed by (" .. h.deaths .. "×):", 1, 0.45, 0.45)
+            GameTooltip:Show()
+            return
+        end
         if not self.key then return end
         local rec = ns.db.enemies[self.key]
         if not rec then return end
@@ -2051,15 +2121,21 @@ function ns.RefreshHistory()
     local f, d, now = history, db(), time()
     local guildsTab = f.tab == "guilds"
     local wantedTab = f.tab == "wanted"
-    local cols = guildsTab and GCOLS or wantedTab and WCOLS or PCOLS
+    local standTab = f.tab == "standings"
+    local huntersView = standTab and f.stView == "hunters"
+    local cols = standTab and (huntersView and ns.STCOLS.hunters or ns.STCOLS.wanted) or guildsTab and GCOLS or wantedTab and WCOLS or PCOLS
     for _, b in ipairs(f.tabs) do b:SetAlpha(b.key == f.tab and 1 or 0.5) end
     f.addG:SetShown(guildsTab); f.addGB:SetShown(guildsTab)
     f.addW:SetShown(f.tab == "wanted")
+    f.stWanted:SetShown(standTab); f.stHunt:SetShown(standTab)
+    f.stWanted:SetAlpha(huntersView and 0.5 or 1); f.stHunt:SetAlpha(huntersView and 1 or 0.5)
     f.hint:SetText(guildsTab and "Click a guild: blacklist, show its players"
         or wantedTab and "Click a bounty: edit, take down, mark paid  ·  hover: the whole story"
+        or huntersView and "Hover: who they've killed, and who's killed them"
+        or standTab and "Hover: who they've killed and who's hunted them  ·  click: KOS, note, bounty"
         or "Click a player: KOS, note, forget")
     -- headers
-    local srt = f.sort[guildsTab and "guilds" or wantedTab and "wanted" or "all"]
+    local srt = f.sort[f.SortSet()]
     local x = 12
     for i, h in ipairs(f.heads) do
         local col = cols[i]
@@ -2090,7 +2166,41 @@ function ns.RefreshHistory()
         end
     end
     local items, total = {}, 0
-    if guildsTab then
+    local function Who(name) return ns.IsMe and ns.IsMe(name) and "|cffffd100you|r" or ((name or "?"):gsub("%-", " ")) end
+    local function Top(map, show)   -- the one with the most, "Kari Berg 4"
+        local best, n = nil, 0
+        for k, c in pairs(map) do if c > n or (c == n and tostring(k) < tostring(best)) then best, n = k, c end end
+        return best and (show(best) .. " " .. n) or "-", best
+    end
+    if standTab then
+        local st = ns.Standings and ns.Standings() or { enemies = {}, hunters = {} }
+        local list = huntersView and st.hunters or st.enemies
+        total = #list
+        -- ranked: most wanted by how often they've killed you and yours (then how often you've killed them);
+        -- hunters by kills (then KOS kills)
+        if huntersView then
+            table.sort(list, function(a, b) if a.kills ~= b.kills then return a.kills > b.kills end return a.kosKills > b.kosKills end)
+        else
+            table.sort(list, function(a, b) if a.ganks ~= b.ganks then return a.ganks > b.ganks end return a.kills > b.kills end)
+        end
+        for rank, e in ipairs(list) do
+            if huntersView then
+                local topText = Top(e.victims, function(k) local r = d.enemies[k]; return (r and r.name) or k end)
+                if match(e.name, topText) then
+                    items[#items + 1] = { h = e, rank = rank, name = (e.name or ""):lower(), kills = e.kills, kosKills = e.kosKills,
+                        deaths = e.deaths, top = topText:lower(), topText = topText, last = e.last, lastSeen = e.last }
+                end
+            else
+                local r = e.r or {}
+                local topText = Top(e.hunters, function(k) return (k:gsub("%-", " ")) end)
+                if match(r.name, e.key, r.guild, r.class, r.note) then
+                    items[#items + 1] = { key = e.key, r = r, e = e, rank = rank, kos = ns.IsKOS(e.key, nil, r.guild),
+                        name = (r.name or e.key):lower(), class = r.class or "", guild = (r.guild or "~"):lower(), ganks = e.ganks,
+                        kills = e.kills, top = topText:lower(), topText = topText, last = e.last, lastSeen = r.lastSeen or 0 }
+                end
+            end
+        end
+    elseif guildsTab then
         local byG = {}
         for key, r in pairs(d.enemies) do
             if r.guild then
@@ -2152,8 +2262,35 @@ function ns.RefreshHistory()
         local it, row = items[i], HistoryRow(i)
         if row.cols ~= cols then PlaceColumns(cols, row.cells, row, 0); row.cols = cols end   -- (only when the tab's kind changed)
         local alt = (i % 2 == 0) and 0.05 or 0
-        if guildsTab then
-            row.key, row.guild = nil, it.name
+        if standTab then
+            row.guild = nil
+            row.bar:SetColorTexture(0.11 + alt, 0.09 + alt, 0.06 + alt, 0.9)
+            local medal = it.rank == 1 and "|cffffd700" or it.rank == 2 and "|cffd0d0e0" or it.rank == 3 and "|cffcd7f32" or "|cffaaaaaa"
+            local v
+            if huntersView then
+                local h = it.h
+                row.key, row.hunter = nil, h
+                local me = ns.IsMe and ns.IsMe(h.name)
+                row.edge:SetColorTexture(me and 1 or 0.4, me and 0.82 or 0.8, me and 0 or 0.4, 1)
+                v = { medal .. it.rank .. "|r", Who(h.name), h.kills > 0 and ("|cffffd100" .. h.kills .. "|r") or "0",
+                    h.kosKills > 0 and ("|cffff5050" .. h.kosKills .. "|r") or "0", h.deaths > 0 and ("|cffff8080" .. h.deaths .. "|r") or "0",
+                    it.topText, h.last > 0 and ns.AgoLong(now - h.last) or "-" }
+                for c = 1, #cols do row.cells[c]:SetText(v[c]); row.cells[c]:SetTextColor(1, 1, 1) end
+            else
+                local r, e = it.r, it.e
+                local cr, cg, cb = ClassColor(r.class)
+                row.key, row.hunter = it.key, nil
+                row.edge:SetColorTexture(cr, cg, cb, 1)
+                v = { medal .. it.rank .. "|r", (it.kos and "|cffff3030KOS|r " or "") .. (r.wanted and ns.WantedState(r.wanted).open and "|cffffa000WANTED|r " or "")
+                        .. (r.name or it.key), ClassName(r.class), r.guild or "|cff606060-|r",
+                    e.ganks > 0 and ("|cffff5050" .. e.ganks .. "|r") or "0", e.kills > 0 and ("|cff40ff40" .. e.kills .. "|r") or "0",
+                    it.topText, e.last > 0 and ns.AgoLong(now - e.last) or "-", r.lastSeen and ns.AgoLong(now - r.lastSeen) or "-" }
+                for c = 1, #cols do row.cells[c]:SetText(v[c]); row.cells[c]:SetTextColor(1, 1, 1) end
+                row.cells[2]:SetTextColor(cr, cg, cb)
+                row.cells[3]:SetTextColor(cr, cg, cb)
+            end
+        elseif guildsTab then
+            row.key, row.guild, row.hunter = nil, it.name, nil
             row.bar:SetColorTexture(0.11 + alt, 0.09 + alt, 0.06 + alt, 0.9)
             row.edge:SetColorTexture(it.kos == 1 and 1 or 0.3, it.kos == 1 and 0.2 or 0.3, it.kos == 1 and 0.2 or 0.3, 1)
             local v = { "<" .. it.name .. ">", it.players, it.kosPlayers > 0 and ("|cffff5050" .. it.kosPlayers .. "|r") or "0",
@@ -2164,7 +2301,7 @@ function ns.RefreshHistory()
         else
             local r = it.r
             local cr, cg, cb = ClassColor(r.class)
-            row.key, row.guild = it.key, nil
+            row.key, row.guild, row.hunter = it.key, nil, nil
             row.bar:SetColorTexture(0.11 + alt, 0.09 + alt, 0.06 + alt, 0.9)
             row.edge:SetColorTexture(cr, cg, cb, 1)
             local wst = r.wanted and ns.WantedState(r.wanted)
@@ -2237,7 +2374,10 @@ function ns.RefreshHistory()
     local M = ns.Money or tostring
     local money = (owe > 0 and ("|cffff9040You owe " .. owe .. ": " .. M(oweC) .. "|r   ") or "")
         .. (due > 0 and ("|cffffd100Owed to you " .. due .. ": " .. M(dueC) .. "|r   ") or "")
-    if wantedTab and money ~= "" then
+    if standTab then
+        f.count:SetText(total == 0 and "|cffaaaaaaNothing yet – kills and ganks come in as you and your guild play|r"
+            or (#items .. " of " .. total .. (huntersView and " hunters" or " players")))
+    elseif wantedTab and money ~= "" then
         f.count:SetText(money)   -- (the "+ Add bounty" button sits right of it: what you owe wins the room)
     else
         f.count:SetText(money .. "Showing " .. #items .. " of " .. total .. (guildsTab and " guilds" or " players")
@@ -2761,7 +2901,7 @@ function ns.BuildNearbySettings()
     -- ===== KOS & bounties
     local kosPage = NewSub("kos", "WatchXKOSOptions", "KOS & bounties", "kill on sight, and WANTED – shared with your guild and friends")
     heading("KILL ON SIGHT")
-    check("Share my KOS list", "your KOS players go to the guild and friends below who run WatchX",
+    check("Share my KOS list", "your KOS players – and your kills and deaths for the Standings (/wx standings) – go to the guild and friends below",
         function() return db().kosShare ~= false end, function(v) db().kosShare = v end)
     check("Take KOS from them", "their KOS players become yours, marked who from – take one off and it stays off",
         function() return db().kosTake ~= false end, function(v) db().kosTake = v end)
@@ -3638,6 +3778,34 @@ function ns.AddEnemyHistoryLines(key)
     if kos then GameTooltip:AddLine(why == "guild" and "KOS (guild)" or ("KOS – kill on sight"
         .. (r.kosFrom and (" (from " .. r.kosFrom:gsub("%-", " ") .. ")") or "")), 1, 0.25, 0.25) end
     GameTooltip:AddLine("You killed: " .. (r.kills or 0) .. "   Killed you: " .. (r.deaths or 0), 1, 0.82, 0)
+    -- the standings (you, your guild and friends): who they've killed, who's killed them – how many times, the latest
+    local L = ns.KOSLogFor and ns.KOSLogFor(key)
+    if L and (#L.g > 0 or #L.k > 0) then
+        local now = time()
+        local function Who(n) return ns.IsMe and ns.IsMe(n) and "you" or ((n or "?"):gsub("%-.*$", "")) end
+        local function Names(map)
+            local list = {}
+            for n, c in pairs(map) do list[#list + 1] = { n, c } end
+            table.sort(list, function(a, b) return a[2] > b[2] end)
+            local out = {}
+            for i = 1, math.min(4, #list) do out[i] = Who(list[i][1]) .. " " .. list[i][2] end
+            return table.concat(out, ", ") .. (#list > 4 and (" +" .. (#list - 4)) or "")
+        end
+        if #L.g > 0 then
+            local by = {}
+            for _, g in ipairs(L.g) do by[g.who] = (by[g.who] or 0) + 1 end
+            local last = L.g[1]
+            GameTooltip:AddLine("Killed us " .. #L.g .. "×: " .. Names(by) .. " · last " .. AgoLong(now - (last.t or now)) .. " ago"
+                .. (last.z and (" in " .. last.z) or ""), 1, 0.45, 0.45, true)
+        end
+        if #L.k > 0 then
+            local by = {}
+            for _, k in ipairs(L.k) do for n in pairs(k.by or {}) do by[n] = (by[n] or 0) + 1 end end
+            local last = L.k[1]
+            GameTooltip:AddLine("We killed them " .. #L.k .. "×: " .. Names(by) .. " · last " .. AgoLong(now - (last.t or now)) .. " ago"
+                .. (last.z and (" in " .. last.z) or ""), 0.4, 1, 0.4, true)
+        end
+    end
     GameTooltip:AddLine("Seen " .. (r.seen or 1) .. " time" .. ((r.seen or 1) == 1 and "" or "s")
         .. (r.firstSeen and (" · first " .. AgoLong(time() - r.firstSeen) .. " ago") or ""), 0.7, 0.7, 0.7)
     if r.avoid then GameTooltip:AddLine("Avoid – you don't play with this one", 1, 0.5, 0.25) end

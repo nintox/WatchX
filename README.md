@@ -53,6 +53,10 @@
 
 ## Alerts
 
+- **Standings** – every kill on an enemy player by you, your guild or friends, and every time one kills one of you,
+  shared the same way: Most wanted (who's killed you and yours the most, and how often you've got them back) and
+  Hunters (who's killed the most, KOS kills too). Hover a player: who they've killed and who's hunted them. History >
+  Standings, or `/wx standings`.
 - **Phone alerts** within a second, with a screenshot, through [ntfy](https://ntfy.sh) and/or Discord: an
   enemy player, a rare up, attacked while idle or AFK.
 - **AFK logout warning** 5 minutes before, and a note when you've been logged out.
