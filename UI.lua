@@ -8367,7 +8367,9 @@ end
             blizz.done = Seg(sb, "ARTWORK", 1, 0.5, 0.05, 0.75)  -- finished quests: orange
             blizz.todo = Seg(sb, "ARTWORK", 1, 0.82, 0, 0.2)     -- unfinished ones
             blizz.rest = Seg(sb, "ARTWORK", 0.1, 0.3, 0.75, 0.9) -- rested: under the finished quests (it would hide them)
-            blizz.todo:SetDrawLayer("ARTWORK", 5); blizz.rest:SetDrawLayer("ARTWORK", 6); blizz.done:SetDrawLayer("ARTWORK", 7)
+            blizz.tint = Seg(sb, "ARTWORK", 0.55, 0.82, 1, 0.45) -- ...but shown over them all the same: a light blue tint
+            blizz.todo:SetDrawLayer("ARTWORK", 4); blizz.rest:SetDrawLayer("ARTWORK", 5); blizz.done:SetDrawLayer("ARTWORK", 6)
+            blizz.tint:SetDrawLayer("ARTWORK", 7)
             for _, fr in ipairs({ bar, sb, cont }) do
                 if fr and fr.HookScript then
                     pcall(fr.HookScript, fr, "OnEnter", function(self) ns.Safe("xp bar", BlizzTip, self) end)
@@ -8375,13 +8377,14 @@ end
             end
         end
         local on = d and db().blizzXPBar ~= false and sb:IsVisible()
-        if not on then blizz.done:Hide(); blizz.todo:Hide(); blizz.rest:Hide() return end
+        if not on then blizz.done:Hide(); blizz.todo:Hide(); blizz.rest:Hide(); blizz.tint:Hide() return end
         local w = sb:GetWidth() or 0
         if w <= 0 then return end
         local function X(v) return math.min(w, math.max(0, v / d.max * w)) end
         Place(blizz.done, X(d.cur), X(d.cur + quests.done), sb)
         Place(blizz.todo, X(d.cur + quests.done), X(d.cur + quests.done + quests.todo), sb)
         Place(blizz.rest, X(d.cur), X(d.cur + d.rested), sb)
+        Place(blizz.tint, X(d.cur), X(d.cur + math.min(d.rested, quests.done)), sb)   -- rested over the orange
     end
 
     local function Build()
@@ -8407,11 +8410,13 @@ end
         f.todo = Seg(f.bar, "ARTWORK", 1, 0.82, 0, 0.18)          -- unfinished quests
         f.done = Seg(f.bar, "ARTWORK", 1, 0.5, 0.05, 0.7)         -- finished quests: orange
         f.cur = Seg(f.bar, "ARTWORK", XP_RESTED[1], XP_RESTED[2], XP_RESTED[3], 1)   -- your XP
+        f.tint = Seg(f.bar, "ARTWORK", 0.55, 0.82, 1, 0.45)       -- rested over the finished quests: a light blue tint
         f.rest:SetDrawLayer("ARTWORK", 1)
         f.done:SetDrawLayer("ARTWORK", 2)   -- (over rested: rested from your XP would hide them)
         f.cur:SetDrawLayer("ARTWORK", 2)
+        f.tint:SetDrawLayer("ARTWORK", 3)
         f.ticks = Ticks(f.bar, "ARTWORK")
-        for _, t in ipairs(f.ticks) do t:SetDrawLayer("ARTWORK", 3) end
+        for _, t in ipairs(f.ticks) do t:SetDrawLayer("ARTWORK", 4) end
         local edge = CreateFrame("Frame", nil, f.bar)
         edge:SetAllPoints()
         edge:SetFrameLevel(f.bar:GetFrameLevel() + 1)
@@ -8568,6 +8573,7 @@ end
         Place(xb.done, X(cur), X(cur + quests.done))
         Place(xb.todo, X(cur + quests.done), X(cur + quests.done + quests.todo))
         Place(xb.rest, X(cur), X(cur + rested))
+        Place(xb.tint, X(cur), X(cur + math.min(rested, quests.done)))
         xb.data = data
         xb.lvl:SetText(compact and ("Lvl " .. level) or ("Level " .. level))
         xb.mid:SetText(Num(cur) .. " / " .. Num(max) .. "  |cffffd100(" .. Num(max - cur) .. ")|r")

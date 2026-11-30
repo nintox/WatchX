@@ -44,6 +44,9 @@ print("    rest:", seg("rest"))
 check(seg("rest") == "200:40.0" or seg("rest") == "200:40", "rested (8k): from your XP, 40 px")
 check(ev('select(2, NS.BlizzXPBarSegs().done:GetDrawLayer()) > select(2, NS.BlizzXPBarSegs().rest:GetDrawLayer())'),
       "rested doesn't hide the finished quests: they're drawn over it")
+print("    tint:", seg("tint"))
+check(seg("tint") == "200:40.0" or seg("tint") == "200:40", "...and rested shows over them as a light blue tint (40 px, over the orange)")
+check(ev('select(2, NS.BlizzXPBarSegs().tint:GetDrawLayer()) > select(2, NS.BlizzXPBarSegs().done:GetDrawLayer())'), "the tint over the orange")
 # the game's tooltip, then WatchX's lines under it
 ex('GameTooltip:SetOwner(EXP, "ANCHOR_TOP"); GameTooltip:AddLine("Experience 40000 / 100000"); EXP:GetScript("OnEnter")(EXP)')
 tip = " | ".join(ev('table.concat(TIP, "\\n")').split("\n"))
@@ -52,7 +55,7 @@ check("Experience 40000" in tip and "WatchX" in tip, "the game's tooltip kept, W
 check("Ready to hand in" in tip and "+25.0k" in tip, "ready to hand in: +25k")
 check("Level 30" not in tip, "not its level / XP lines twice")
 ex('NS.db.blizzXPBar = false; NS.RefreshXPBar()')
-check(seg("done") == "hidden" and seg("todo") == "hidden" and seg("rest") == "hidden", "switched off: gone from the game's bar")
+check(seg("done") == "hidden" and seg("todo") == "hidden" and seg("rest") == "hidden" and seg("tint") == "hidden", "switched off: gone from the game's bar")
 # a "Report to …" quest (no objectives): the game doesn't call it complete, but it's ready to hand in
 ex('NS.db.blizzXPBar = nil; QUESTS[4] = { id = 4, xp = 5000, done = false }; C_QuestLog.GetNumQuestObjectives = function(id) return id == 4 and 0 or 1 end; fire("QUEST_LOG_UPDATE"); tick(1.5, 0.5); NS.RefreshXPBar()')
 print("    done:", seg("done"))
