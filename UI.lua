@@ -667,7 +667,7 @@ function ns.ShowMenu(anchor, title, items)
         menu:SetClampedToScreen(true)
         menu:EnableMouse(true)
         menu:SetWidth(240)
-        Flat(menu)
+        Flat(menu, 1)   -- (solid: whatever's behind it – the settings – showed through)
         menu.title = menu:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
         menu.title:SetPoint("TOPLEFT", menu, "TOPLEFT", 10, -8)
         menu.title:SetPoint("RIGHT", menu, "RIGHT", -10, 0)
@@ -740,7 +740,19 @@ end
 function ns.EnemyMenu(anchor, key)
     local r = ns.db.enemies[key]
     if not r then return end
-    -- whole lines in one colour: red = KOS, gold = bounty, orange = avoid (last); then where to tell, each in its chat's colour
+    -- Avoid is for friendly players (who you'd group with), KOS and bounties for enemies: each gets its own
+    local enemy = ns.IsEnemyRecord(key, r)
+    if not enemy then
+        local items = {
+            { r.note and "Edit note" or "Add note", function() StaticPopup_Show("WATCHX_NOTE", r.name, nil, key) end },
+            { r.avoid and "|cffffc090Remove from avoid list|r" or "|cffff8040Avoid – don't play with|r", function() ns.SetAvoid(key, not r.avoid) end },
+            { "", head = true },
+            { "|cff909090Forget this player...|r", function() StaticPopup_Show("WATCHX_FORGET", r.name, nil, key) end },
+        }
+        ns.ShowMenu(anchor, r.name or key, items)
+        return
+    end
+    -- whole lines in one colour: red = KOS, gold = bounty; then where to tell, each in its chat's colour
     local items = {
         { r.kos and "|cffff9090Remove from KOS|r" or "|cffff4040Kill on sight (KOS)|r", function() ns.SetKOS(key, not r.kos) end },
     }
@@ -769,8 +781,9 @@ function ns.EnemyMenu(anchor, key)
         items[#items + 1] = { "|cffffa000WANTED – put a bounty on them|r", function() ns.ShowBounty(key) end }
     end
     items[#items + 1] = { r.note and "Edit note" or "Add note", function() StaticPopup_Show("WATCHX_NOTE", r.name, nil, key) end }
-    items[#items + 1] = { r.avoid and "|cffffc090Remove from avoid list|r" or "|cffff8040Avoid – don't play with|r",
-        function() ns.SetAvoid(key, not r.avoid) end }
+    if r.avoid then   -- (an enemy on it from before: only to take them off)
+        items[#items + 1] = { "|cffffc090Remove from avoid list|r", function() ns.SetAvoid(key, false) end }
+    end
 
     -- tell others about this one: who, level, class, guild, KOS / WANTED with the reward, where you are
     local function Tell(where)
@@ -2309,7 +2322,8 @@ function ns.RefreshHistory()
     f.stWanted:SetShown(standTab); f.stHunt:SetShown(standTab)
     f.stWanted:SetAlpha(huntersView and 0.5 or 1); f.stHunt:SetAlpha(huntersView and 1 or 0.5)
     f.hint:SetText(guildsTab and "Click a guild: its card  ·  right-click: KOS it, show its players"
-        or (f.tab == "notes" or f.tab == "avoid") and "Click a player: their card  ·  right-click: note, KOS, forget"
+        or f.tab == "avoid" and "Click a player: their card  ·  right-click: note, off the list, forget"
+        or f.tab == "notes" and "Click a player: their card  ·  right-click: note, KOS, forget"
         or wantedTab and "Click a bounty: its card  ·  right-click: edit, take down, mark paid"
         or huntersView and "Hover: who they've killed, and who's killed them"
         or standTab and "Hover: who they've killed and who's hunted them  ·  click: KOS, note, bounty"
@@ -15503,7 +15517,7 @@ do (function()
 end)() end
 
 -- The game's own right-click menu on a player (their frame, the target, party, raid, a name in chat): "Avoid – don't
--- play with" for anyone (friendly players are who you group with), and KOS for one you can attack.
+-- play with" for a friendly player (who you group with), and KOS for one you can attack.
 do (function()
     if not (Menu and Menu.ModifyMenu) then return end
     local function KeyOf(ctx)
@@ -15516,8 +15530,8 @@ do (function()
         local name, server = ctx.name, ctx.server
         if type(name) ~= "string" or name == "" or (issecretvalue and issecretvalue(name)) then return nil end
         if not name:find("-", 1, true) and type(server) == "string" and server ~= "" then name = name .. "-" .. server end
-        local key = ns.KeyFromName(name:gsub("%-", " "))
-        return key, name:gsub("%-", " ")
+        local key = ns.KeyFromName((name:gsub("%-", " ")))
+        return key, (name:gsub("%-", " "))   -- (gsub's count would have come back as the unit)
     end
     local function Add(owner, root, ctx)
         local key, full, unit = KeyOf(ctx)
@@ -15526,13 +15540,17 @@ do (function()
         root:CreateDivider()
         root:CreateTitle("WatchX")
         local avoid = r and r.avoid
-        root:CreateButton(avoid and "Remove from avoid list" or "|cffff8040Avoid|r – don't play with", function()
-            ns.EnemyRecord(key, full)
-            ns.SetAvoid(key, not avoid)
-            if not avoid then StaticPopup_Show("WATCHX_NOTE", full, nil, key) end   -- why: a note right away
-            if ns.RefreshAvoidCount then ns.RefreshAvoidCount() end
-        end)
         local hostile = unit and UnitCanAttack("player", unit) == true
+        -- Avoid: friendly players (who you'd group with) – not an enemy, unless already on it (to take them off)
+        local enemy = hostile or (not unit and r and ns.IsEnemyRecord(key, r))
+        if avoid or not enemy then
+            root:CreateButton(avoid and "Remove from avoid list" or "|cffff8040Avoid|r – don't play with", function()
+                ns.EnemyRecord(key, full)
+                ns.SetAvoid(key, not avoid)
+                if not avoid then StaticPopup_Show("WATCHX_NOTE", full, nil, key) end   -- why: a note right away
+                if ns.RefreshAvoidCount then ns.RefreshAvoidCount() end
+            end)
+        end
         if hostile or (r and r.kos) then
             root:CreateButton((r and r.kos) and "No longer KOS" or "|cffff3030KOS|r – kill on sight", function()
                 ns.EnemyRecord(key, full)

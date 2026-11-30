@@ -3173,6 +3173,15 @@ function ns.SetAvoid(name, on, note)
     return key
 end
 
+-- An enemy (KOS, bounties, the Enemies list) or a friendly player (only on the avoid list – who you'd group with)?
+-- Only enemies are seen, fought or put on KOS; a record with none of that but Avoid is a friendly player's.
+function ns.IsEnemyRecord(key, r)
+    if key and ns.nearby and ns.nearby[key] then return true end
+    if not r then return false end
+    if r.kos or r.kosFrom or r.wanted or (r.seen or 0) > 0 or (r.kills or 0) > 0 or (r.deaths or 0) > 0 or (r.kbs or 0) > 0 then return true end
+    return not r.avoid
+end
+
 function ns.AvoidLine(r)
     return "|cffff8040WatchX: Avoid|r" .. (r.note and ("|cffffb080 – " .. r.note .. "|r") or "")
 end
