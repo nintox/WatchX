@@ -23,6 +23,7 @@ UnitGetTotalAbsorbs = nil
 function S(name, id, inst, points) return { name = name, spellId = id, auraInstanceID = inst, points = points and { points } or nil } end
 function bar() return WatchXShield and WatchXShield:IsShown() and (WatchXShield.name:GetText() .. " | " .. WatchXShield.amount:GetText()):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "") or "" end
 function lines() local n = 0 for _, l in ipairs(WatchXShield.lines or {}) do if l:IsShown() then n = n + 1 end end return n end
+function segs() local n = 0 for _, t in ipairs(WatchXShield.segs or {}) do if t:IsShown() then n = n + 1 end end return n end
 function extra() return WatchXShield and WatchXShield.extra:IsShown() and WatchXShield.extra:GetText():gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "") or "" end
 ''')
 ex('AURAS = { S("Arcane Intellect", 1459, 1) }; TIPS[1] = "Increases Intellect by 31."; fire("UNIT_AURA", "player"); tick(0.3, 0.1)')
@@ -34,7 +35,10 @@ print("    bar:", ev('tostring(select(2, WatchXShield.bar:GetMinMaxValues()))'),
 check(ev('bar()') == "Power Word: Shield | 500", "hit: it drains (500 of 942): " + str(ev('bar()')))
 ex('AURAS[3] = S("Ice Barrier", 13033, 3, 818); AURAS[4] = S("Fire Ward", 10225, 4); TIPS[3] = "Absorbs 818 damage."; TIPS[4] = "Absorbs 523 Fire damage."; fire("UNIT_AURA", "player"); tick(0.3, 0.1)')
 check(ev('bar()') == "Ice Barrier + Power Word: Shield | 1318 +523", "two shields added up, and the Fire Ward's beside: " + str(ev('bar()')))
-check(ev('lines()') == 1 and ev('extra()') == "", "the Fire Ward: a thin line under the bar (no text): " + str(ev('lines()')))
+check(ev('segs()') == 1 and ev('lines()') == 0 and ev('extra()') == "", "the Fire Ward: in the bar itself after the shields, no line under it (" + str(ev('segs()')) + ")")
+check(ev('({WatchXShield.segs[1]:GetVertexColor()})[1]') > 0.9, "in fire's colour")
+ex('NS.db.shieldWardStyle = "lines"; NS.ShieldLook(); tick(0.3, 0.1)')
+check(ev('lines()') == 1 and ev('segs()') == 0 and ev('extra()') == "", "Wards as: Lines – a thin line under the bar (no text): " + str(ev('lines()')))
 check(ev('({WatchXShield.lines[1]:GetStatusBarColor()})[1]') > 0.9, "in fire's colour")
 check(ev('WatchXShield.bar.shade:IsShown() and WatchXShield.lines[1].shade:IsShown()'), "the usual look: matte (a soft shade, no gloss) – the line too")
 ex('NS.db.shieldTexture = "shiny"; NS.ShieldLook(); tick(0.3, 0.1)')
@@ -46,7 +50,7 @@ ex('NS.db.shieldSegments = 10; NS.ShieldLook(); tick(0.3, 0.1)')
 check(ev('WatchXShield.lines[1].gaps and #WatchXShield.lines[1].gaps') == 9, "segments: the line has the same gaps (dashed)")
 ex('NS.db.shieldSegments = nil; NS.db.shieldWardStyle = "text"; NS.ShieldLook(); tick(0.3, 0.1)')
 check(ev('extra()') == "+523 Fire" and ev('lines()') == 0 and ev('bar()') == "Ice Barrier + Power Word: Shield | 1318", "Wards as: Text – \"+523 Fire\" under it, as before: " + str(ev('extra()')))
-ex('NS.db.shieldWardStyle = nil; NS.ShieldLook()')
+ex('NS.db.shieldWardStyle = "lines"; NS.ShieldLook()')
 ex('AURAS = { S("Fire Ward", 10225, 4) }; fire("UNIT_AURA", "player"); tick(0.3, 0.1)')
 check(ev('bar()') == "Fire Ward (Fire) | 523", "only a ward: on the bar: " + str(ev('bar()')))
 check(ev('lines()') == 0, "…and no line for it")
@@ -208,8 +212,19 @@ ex('COMBAT = true; HIDDENACTIVE = true; issecretvalue = function(v) return v == 
 ex('fire("UNIT_AURA", "player", { addedAuras = { { spellId = 13033, auraInstanceID = 98, expirationTime = GetTime() + 60 } } }); tick(0.3, 0.1); fire("UNIT_AURA", "player", { removedAuraInstanceIDs = { 98 } }); tick(0.3, 0.1)')
 check(ev('WatchXShield:IsShown() and WatchXShield.name:GetText()') == "Ice Barrier" and ev('cd()') == "DUROBJ", "a fight, it broke: the bar stays, the game's own timer on the icon: " + str(ev('cd()')))
 ex('HIDDENACTIVE = false; tick(0.3, 0.1)')
-check(not ev('WatchXShield:IsShown()'), "the game says it's ready: gone")
+check(ev('WatchXShield:IsShown()') and ev('cd()') == "off" and ev('WatchXShield.amount:GetText()') == "SEC",
+      "the game says it's ready: no countdown – the bar on the game's own total till the fight's over (one cast again shows)")
+ex('UnitGetTotalAbsorbs = function() return 0 end; tick(0.3, 0.1)')
+check(not ev('WatchXShield:IsShown()'), "the total readable again and nothing holds: gone")
+# seen in game: Ice Barrier cast again in a fight, no word of it from the game, while WatchX still counted its
+# cooldown – the bar sat empty. Now the game's own total is on it (it draws what's really there)
+ex('HIDDENACTIVE = true; UnitGetTotalAbsorbs = function() return "SEC" end')
+ex('fire("UNIT_AURA", "player", { addedAuras = { { spellId = 13033, auraInstanceID = 97, expirationTime = GetTime() + 60 } } }); tick(0.3, 0.1); fire("UNIT_AURA", "player", { removedAuraInstanceIDs = { 97 } }); tick(0.3, 0.1)')
+print("    shown:", ev('WatchXShield:IsShown()'), ev('WatchXShield.amount:GetText()'), ev('WatchXShield.name:GetText()'))
+check(ev('WatchXShield:IsShown() and WatchXShield.amount:GetText()') == "SEC",
+      "it broke in a fight: the bar on the game's own total (a new one cast unheard of shows), the countdown on the icon")
 ex('COMBAT = false; HIDDENACTIVE = nil; CDS = {}; C_Spell.GetSpellCooldown = nil; UnitGetTotalAbsorbs = nil; AURAS = {}; issecretvalue = nil; fire("UNIT_AURA", "player"); tick(0.3, 0.1)')
+
 # a fight: the game hands over your buffs with the shield just left out (readable, not hidden – seen in game: a new
 # Ice Barrier not seen) – its news says it came: shown
 ex('COMBAT = true; UnitGetTotalAbsorbs = function() return 500 end; C_UnitAuras.GetPlayerAuraBySpellID = function() return nil end; C_Spell.GetSpellName = function(id) if id == 13033 then return "Ice Barrier" end end; AURAS = { S("Arcane Intellect", 1459, 70) }; TIPS[70] = "Increases Intellect by 31."')

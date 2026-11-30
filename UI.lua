@@ -13757,6 +13757,10 @@ do (function()
         ["Fire Protection"] = "Fire", ["Frost Protection"] = "Frost", ["Shadow Protection"] = "Shadow",
         ["Nature Protection"] = "Nature", ["Arcane Protection"] = "Arcane", ["Holy Protection"] = "Holy" }
     local schoolBy, wardSeen = {}, {}   -- name -> its kind · name -> { amount, top }
+    local NOT_SHIELD = { ["Frigid Power"] = true }   -- (says "absorb", isn't one)
+    local SHIELD_SET = {}                            -- (the spell IDs below, filled there)
+    local topBy = {}                                 -- name -> the most it held when last read (a fight hides it)
+    local holdSecret = false                         -- (a fight: the game's own total on the bar till it ends)
     -- in a fight, the game answering for none of them while its total says something still holds (Ice Barrier broke,
     -- the Fire Ward's left – seen in game): the wards seen before, not run out
     local function LeftWards()
@@ -13775,17 +13779,21 @@ do (function()
     local function On() return db() and db().shieldBar ~= false end
     local COLORS = { ["Power Word: Shield"] = { 1, 0.95, 0.75 }, ["Ice Barrier"] = { 0.45, 0.8, 1 },
         ["Mana Shield"] = { 0.65, 0.5, 1 }, ["Sacrifice"] = { 0.6, 0.35, 0.8 } }
+    local function KnownName(n) return n and (COLORS[n] or DUR[n] or WARD_SCHOOL[n]) and true or false end
     local SCHOOL = { Fire = { 1, 0.45, 0.2 }, Frost = { 0.45, 0.8, 1 }, Shadow = { 0.7, 0.45, 1 }, Nature = { 0.4, 0.9, 0.3 },
         Arcane = { 0.9, 0.6, 1 }, Holy = { 1, 0.9, 0.5 }, Physical = { 0.85, 0.85, 0.85 } }
     local function Hex(c) return ("|cff%02x%02x%02x"):format(c[1] * 255, c[2] * 255, c[3] * 255) end
     -- "Absorbs 1050 damage." / "Absorbs 975 Fire damage": the amount and the kind (nil: all)
     -- (any wording: "Absorbs up to 120 damage", "absorbing 438 damage", "Absorbs 1950 to 3250 fire damage" – the
     -- first number after "absorb" in a line that also says "damage")
-    local function FromText(text)
+    -- strict (a buff that isn't a known shield): only a line that starts with "Absorbs" – not one that says it in
+    -- passing, like Forever's Frigid Power (read as a frost ward once – seen in game)
+    local function FromText(text, strict)
         if type(text) ~= "string" then return nil end
         for line in text:gmatch("[^\n]+") do
             local l = line:lower()
             local at = l:find("absorb", 1, true)
+            if strict and not l:match("^%s*absorb") then at = nil end
             local dmg = at and l:find("damage", at, true)
             if dmg then
                 local part = l:sub(at)
@@ -13871,6 +13879,8 @@ do (function()
             if type(a) ~= "table" then break end
             if Secret(a.spellId) or Secret(a.name) then readable = false end
             local id, name = Plain(a.spellId), Plain(a.name)
+            if type(id) == "number" and name and NOT_SHIELD[name] then known[id] = false end
+            local strict = not (SHIELD_SET[id] or KnownName(name))
             if type(id) == "number" and known[id] == false and knownNo[id] and knownNo[id].n < 3
                     and GetTime() - knownNo[id].at > 15 then
                 known[id] = nil
@@ -13880,12 +13890,12 @@ do (function()
                 local p = type(a.points) == "table" and Plain(a.points[1])
                 local text = (known[id] == nil or not (type(p) == "number" and p > 0)) and not known["n" .. id]
                     and TipText(a, i) or nil
-                local tn, ts = FromText(text)
+                local tn, ts = FromText(text, strict)
                 -- its text has no amount (Forever's Mana Shield): not read again 4 times a second
                 if text and not tn and known[id] then known["n" .. id] = true end
                 if known[id] == nil then
                     local desc = Desc(id)
-                    local dn, ds = FromText(desc)
+                    local dn, ds = FromText(desc, strict)
                     if tn or dn then
                         known[id], known[-id] = true, ts or ds or "all"
                         db().shieldIDs = type(db().shieldIDs) == "table" and db().shieldIDs or {}
@@ -13928,6 +13938,25 @@ do (function()
         11426, 13031, 13032, 13033, 1463, 8494, 8495, 10191, 10192, 10193,             -- Ice Barrier, Mana Shield
         543, 8457, 8458, 10223, 10225, 6143, 8461, 8462, 10177, 28609,                 -- Fire Ward, Frost Ward
         7812, 19438, 19440, 19441, 19442, 19443, 6229, 11739, 11740, 28610 }           -- Sacrifice, Shadow Ward
+    for _, id in ipairs(SHIELD_IDS) do SHIELD_SET[id] = true end
+    -- the ones learnt as shields before (remembered for a fight): looked at again once – a buff that only said "absorb"
+    -- in passing (Forever's Frigid Power) is let go, and what was kept of it
+    local checked = false
+    local function CheckLearnt()
+        if checked then return end
+        checked = true
+        local ids = type(db().shieldIDs) == "table" and db().shieldIDs or {}
+        for id in pairs(ids) do
+            if not SHIELD_SET[id] then
+                local n = (C_Spell and C_Spell.GetSpellName and Plain(C_Spell.GetSpellName(id))) or nil
+                local desc = (C_Spell and C_Spell.GetSpellDescription and Plain(C_Spell.GetSpellDescription(id))) or nil
+                if n and (NOT_SHIELD[n] or not (KnownName(n) or (type(desc) == "string" and desc ~= "" and FromText(desc, true)) or desc == nil or desc == "")) then
+                    ids[id], known[id] = nil, false
+                    schoolBy[n], endsBy[n], wardSeen[n], castAt[n] = nil, nil, nil, nil
+                end
+            end
+        end
+    end
     local function SpellName(id)
         local get = C_Spell and C_Spell.GetSpellName
         local ok, n = pcall(get or GetSpellInfo, id)
@@ -13942,6 +13971,7 @@ do (function()
     local function ShieldsUp()
         local f = C_UnitAuras and C_UnitAuras.GetPlayerAuraBySpellID
         if type(f) ~= "function" then return nil end
+        CheckLearnt()
         local ids, names, seen, ends, idOf = {}, {}, {}, {}, {}
         for _, id in ipairs(SHIELD_IDS) do ids[id] = true end
         for id in pairs(type(db().shieldIDs) == "table" and db().shieldIDs or {}) do ids[id] = true end
@@ -14219,7 +14249,41 @@ do (function()
     end
     -- the wards (one kind of damage only: a Fire Ward, a potion) as thin lines under the bar, each draining as it's
     -- hit, in its kind's colour (beside it, upright); with segments, the same gaps
-    local function WardStyle() return db().shieldWardStyle == "text" and "text" or "lines" end
+    local function WardStyle()
+        local v = db().shieldWardStyle
+        return (v == "lines" or v == "text") and v or "inside"
+    end
+    -- in the bar: each ward right after the shield's own fill, in its kind's colour, as long as what it holds
+    local function Segs(wards, cap)
+        fr.segs = fr.segs or {}
+        local vert = db().shieldVertical == true
+        local fill = fr.bar.GetStatusBarTexture and fr.bar:GetStatusBarTexture()
+        local len = (vert and fr.bar:GetHeight() or fr.bar:GetWidth()) or 0
+        local n, prev = 0, fill
+        for _, wd in ipairs(wards or {}) do
+            local a = tonumber(Plain(wd.amount))
+            if fill and a and a > 0 and cap and cap > 0 and len > 0 then
+                n = n + 1
+                local t = fr.segs[n]
+                if not t then
+                    t = fr.bar:CreateTexture(nil, "ARTWORK", nil, 2)
+                    t:SetTexture("Interface\\Buttons\\WHITE8X8")
+                    fr.segs[n] = t
+                end
+                t:SetVertexColor(wd.color[1], wd.color[2], wd.color[3], 1)
+                t:ClearAllPoints()
+                local size = math.max(1, math.floor(len * math.min(1, a / cap) + 0.5))
+                if vert then
+                    t:SetPoint("BOTTOMLEFT", prev, "TOPLEFT", 0, 0); t:SetPoint("BOTTOMRIGHT", prev, "TOPRIGHT", 0, 0); t:SetHeight(size)
+                else
+                    t:SetPoint("TOPLEFT", prev, "TOPRIGHT", 0, 0); t:SetPoint("BOTTOMLEFT", prev, "BOTTOMRIGHT", 0, 0); t:SetWidth(size)
+                end
+                t:Show()
+                prev = t
+            end
+        end
+        for i = n + 1, #fr.segs do fr.segs[i]:Hide() end
+    end
     local function Lines(wards)
         fr.lines = fr.lines or {}
         local d = db()
@@ -14271,9 +14335,11 @@ do (function()
         fr.name:SetShown(d.shieldNames ~= false and d.shieldVertical ~= true)   -- (upright: no room for names)
         local shown = Short(amount)
         if guess and not Secret(shown) then shown = shown .. "?" end   -- (no live amount: what it holds when new)
-        local lines = d.shieldWards ~= false and WardStyle() == "lines" and wards and #wards > 0 and wards or nil
-        if lines then   -- what the wards hold too, on the bar: "448 +523" (hidden ones too: the game shows them)
-            for _, wd in ipairs(lines) do
+        local style = WardStyle()
+        local wl = d.shieldWards ~= false and wards and #wards > 0 and wards or nil
+        local lines = style == "lines" and wl or nil
+        if wl and style ~= "text" then   -- what the wards hold too, on the bar: "448 +523" (hidden ones too: the game shows them)
+            for _, wd in ipairs(wl) do
                 if not wd.quiet then
                     local ok, r = pcall(function() return shown .. " " .. Hex(wd.color) .. "+" .. Short(wd.amount) .. (wd.guess and "?" or "") .. "|r" end)
                     if ok and r ~= nil then shown = r end
@@ -14284,13 +14350,23 @@ do (function()
         if cooling then shown = "" end
         pcall(fr.amount.SetText, fr.amount, shown)
         fr.amount:SetShown(d.shieldAmount ~= false)
-        fr.bar:SetMinMaxValues(0, math.max(1, tonumber(top) or 1))
+        -- in the bar: room for the wards after the shield's own (what they held at most)
+        local cap = math.max(1, tonumber(top) or 1)
+        local inside = style == "inside" and wl or nil
+        if inside then
+            for _, wd in ipairs(inside) do
+                local t = tonumber(Plain(wd.top)) or tonumber(Plain(wd.amount))
+                if t and t > 0 and tonumber(Plain(wd.amount)) then cap = cap + t end
+            end
+        end
+        fr.bar:SetMinMaxValues(0, cap)
         if not pcall(fr.bar.SetValue, fr.bar, amount or 0) then fr.bar:SetValue(top or 1) end
         if d.shieldOwnColor == true then color = OwnColor() end
         fr.bar:SetStatusBarColor(color[1], color[2], color[3], 1)
+        Segs(inside, cap)
         fr.icon:SetTexture(icon)
         fr.iconBox:SetShown(icon ~= nil and d.shieldIcon ~= false)
-        extras = d.shieldWards ~= false and not lines and extras or nil
+        extras = d.shieldWards ~= false and (style == "text" or not wl) and extras or nil
         fr.extra:SetText(extras or "")
         fr.extra:SetShown(extras ~= nil)
         fr:Show()
@@ -14538,6 +14614,7 @@ do (function()
             if not InCombatLockdown() then for n in pairs(castAt) do if not names[n] then castAt[n] = nil end end end
             PickCd(#mains > 0 and mains or { list[1].name })
             ShowCd(nil)   -- (up: its time left on the icon, as before)
+            if #mains == 1 then topBy[mains[1]] = allTop end
             if #mains > 0 then
                 last = { names = table.concat(mains, " + "), top = allTop, color = color, icon = Icon(iconName), mainTop = allTop }
                 Paint(last.names, all, allTop, color, last.icon, extra, guess, wards)
@@ -14653,7 +14730,17 @@ do (function()
             -- it broke or ran out, its spell not ready yet: the bar stays, empty, the icon counting down till you can
             -- cast it again
             local stay = cdName and db().shieldCdStay ~= false and Track(cdName, false)
-            if stay then
+            -- a fight with the game's total hidden: it may hold a shield cast again just now – the game's word of it
+            -- doesn't always come, and its cooldown may not tell (seen in game: an empty bar after Ice Barrier again).
+            -- So the game's own total on the bar: it draws what's really there (empty when nothing is)
+            local fight = InCombatLockdown()
+            if not (fight and Secret(total)) then holdSecret = false end
+            if cdName and fight and Secret(total) and (stay or holdSecret) then
+                holdSecret = true   -- (for the rest of the fight: the cooldown WatchX counts may be over, a new one up)
+                local top = topBy[cdName] or FromText(Desc(SpellRef(cdName))) or 1000
+                Paint(cdName, total, top, COLORS[cdName] or { 1, 0.82, 0 }, Icon(cdName), nil, nil, nil, false)
+                ShowCd(stay and cdName or nil)
+            elseif stay then
                 Paint(cdName, 0, 1, COLORS[cdName] or { 1, 0.82, 0 }, Icon(cdName), nil, nil, nil, true)
                 ShowCd(cdName)
             else
@@ -14763,16 +14850,17 @@ do (function()
         check("Pulse when it runs out", "the bar pulses in its last 5 seconds", "shieldPulse", true)
         check("Wards with it", "the ones for one kind of damage only – a Fire Ward, a potion", "shieldWards", true)
         do   -- as lines, or as text
-            local NAMES = { lines = "Lines", text = "Text" }
+            local NAMES = { inside = "In the bar", lines = "Lines", text = "Text" }
+            local NEXT = { inside = "lines", lines = "text", text = "inside" }
             local lab = page:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
             lab:SetPoint("TOPLEFT", page, "TOPLEFT", L + 4, y - 4)
             lab:SetText("Wards as")
             local b = FlatButton(page, "", 98, 20)
             b:SetPoint("TOPLEFT", page, "TOPLEFT", CTRL, y - 1)
-            b:SetScript("OnClick", function() db().shieldWardStyle = WardStyle() == "lines" and "text" or "lines"; changed() end)
+            b:SetScript("OnClick", function() db().shieldWardStyle = NEXT[WardStyle()]; changed() end)
             local h = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
             h:SetPoint("LEFT", b, "RIGHT", 10, 0)
-            h:SetText("click: a thin line under the bar each, the bar says 448 +523 · or \"+523 Fire\" under it")
+            h:SetText("click: in the bar in its colour (448 +523) · a line under it · or \"+523 Fire\" under it")
             refresh[#refresh + 1] = function() SetButtonText(b, NAMES[WardStyle()] .. "  |cff999999»|r") end
             y = y - 27
         end
