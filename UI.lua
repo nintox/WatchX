@@ -1256,7 +1256,7 @@ do
         title:SetText("WatchX")
         local by = win:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
         by:SetPoint("LEFT", title, "RIGHT", 10, -1)
-        by:SetText("Made by " .. ns.AUTHOR .. "  ·  v" .. tostring(ns.GetVersion and ns.GetVersion() or "?"))
+        by:SetText("v" .. tostring(ns.GetVersion and ns.GetVersion() or "?"))
         win.exp = Button(win, "Export / import", 150, 22, function() ns.ShowExport() end)
         win.exp:SetPoint("TOPRIGHT", win, "TOPRIGHT", -40, -13)
         win.exp:SetScript("OnEnter", function(self)
@@ -1471,7 +1471,7 @@ local function BuildSettings()
         o, y = c, -46
         return pg, c
     end
-    local page = NewPage("WatchXOptions", "WatchX", "WatchX", "PvP: the enemies around you, KOS, alerts on your phone  ·  by " .. ns.AUTHOR)
+    local page = NewPage("WatchXOptions", "WatchX", "WatchX", "PvP: the enemies around you, KOS, alerts on your phone")
     local mainO = o
 
     local fields, checks = {}, {}
@@ -1733,6 +1733,34 @@ local function BuildSettings()
     status:SetJustifyV("TOP")
     status:SetSpacing(3)
     y = y - 52
+    closeCard()
+
+    -- About: who made it (only here – not on every window), and a coffee if you like it
+    section("ABOUT")
+    do
+        local a = o:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+        a:SetPoint("TOPLEFT", o, "TOPLEFT", L, y)
+        a:SetText("WatchX " .. tostring(ns.GetVersion and ns.GetVersion() or "") .. "  ·  Made by " .. ns.AUTHOR)
+        y = y - 22
+        if ns.COFFEE_URL then
+            local c = o:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+            c:SetPoint("TOPLEFT", o, "TOPLEFT", L, y - 4)
+            c:SetText("Like WatchX? Buy me a coffee:")
+            local box = CreateFrame("EditBox", nil, o, "InputBoxTemplate")
+            box:SetSize(300, 20)
+            box:SetPoint("LEFT", c, "RIGHT", 12, 0)
+            box:SetAutoFocus(false)
+            box:SetText(ns.COFFEE_URL)
+            box:SetCursorPosition(0)
+            box:SetScript("OnEditFocusGained", function(self) self:HighlightText() end)
+            box:SetScript("OnTextChanged", function(self, user) if user then self:SetText(ns.COFFEE_URL); self:HighlightText() end end)
+            box:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
+            local h = o:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+            h:SetPoint("TOPLEFT", c, "BOTTOMLEFT", 0, -6)
+            h:SetText("click it, Ctrl+C, and paste it in your browser")
+            y = y - 46
+        end
+    end
     closeCard()
 
     local function OnShow()
@@ -7370,8 +7398,7 @@ local HELP = {
         Bullet(G .. "Something odd? Type /wx log.|r"),
     } },
 }
-local HELP_FOOT = G .. "/wx|r  settings     " .. G .. "/wx test     /wx guide     /wx lock|r\n\n"
-    .. G .. "WatchX – Made by|r " .. H .. ns.AUTHOR .. "|r"
+local HELP_FOOT = G .. "/wx|r  settings     " .. G .. "/wx test     /wx guide     /wx lock|r"
 
 local function BuildHelp()
     local f = CreateFrame("Frame", "WatchXHelp", UIParent)
@@ -7503,7 +7530,6 @@ local function InitMinimap()
         end,
         OnTooltipShow = function(tt)
             tt:AddLine("WatchX")
-            tt:AddLine("by " .. ns.AUTHOR, 0.5, 0.5, 0.5)
             tt:AddLine(" ")
             local any = false
             for _, mob in ipairs(ns.GetMobList()) do
@@ -20037,7 +20063,7 @@ do (function()
     local function Tick(label, hint, get, set, shown) return { label, hint, get, set, shown } end
     local PAGES = {
         { title = "Welcome to WatchX", logo = true,
-          text = "A PvP addon for World of Warcraft: Forever, made by Rikerud.\n\nWatchX keeps an eye on the players around you, warns you about the ones that matter – kill on sight, bounties, stealth – and shares what you see with your guild and friends.\n\nThis guide takes a minute: one page for each part, with a picture and ticks to switch it on or off. You can change all of it later in the settings.",
+          text = "A PvP addon for World of Warcraft: Forever.\n\nWatchX keeps an eye on the players around you, warns you about the ones that matter – kill on sight, bounties, stealth – and shares what you see with your guild and friends.\n\nThis guide takes a minute: one page for each part, with a picture and ticks to switch it on or off. You can change all of it later in the settings.",
           how = { "|cffffd100Next|r – go through the parts and pick what you want", "|cffffd100Skip setup|r – keep it as it is: the Enemies list on, the rare scan off",
                   "|cffffd100/wx setup|r – this guide again, any time", "|cffffd100/wx|r – the settings",
                   "|cffffd100The look|r – WoW Forever's gold, or the old Classic Era UI's silver (settings: Look)" },

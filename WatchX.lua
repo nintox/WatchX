@@ -24,6 +24,7 @@
 local ADDON, ns = ...
 
 ns.AUTHOR = "Rikerud"
+ns.COFFEE_URL = nil   -- "buy me a coffee" (the settings' About shows it when set)
 ns.BRIDGE_URL = "github.com/nintox/WatchX/releases"   -- WatchX-Bridge.zip (the phone bridge isn't in the CurseForge download)
 ns.MAX_CUSTOM = 9
 
@@ -5666,7 +5667,7 @@ local function OnEvent(_, event, arg1, arg2, ...)
         if db.ntfyUrl == "" and db.discordWebhook == "" then
             Print("Phone alerts aren't set up yet – type /wx and press Settings.")
         end
-        Print("v" .. GetVersion() .. " loaded – Made by " .. ns.AUTHOR .. ". /wx opens the settings.")
+        Print("v" .. GetVersion() .. " loaded. /wx opens the settings.")
         return
     end
     if not db then return end
@@ -6046,7 +6047,7 @@ local function OnSlash(input)
         Print((rest == "previous" and "Previous" or "This") .. " session's log (" .. #lines .. " lines):")
         for i = math.max(1, #lines - 24), #lines do DEFAULT_CHAT_FRAME:AddMessage("  " .. lines[i]) end
     else
-        Print("Made by " .. ns.AUTHOR .. ". Commands: /wx (settings) | guide | test | add <name> | "
+        Print("Commands: /wx (settings) | guide | test | add <name> | "
             .. "remove <name> | profile [name] | enemy | friend | nearby [on|off|test] | xp | buffs [name|test] | swing | range [demo|attach|free] | shield [why] | hp | procs | avoid [name: note] | wanted [name: reward note] | rares | mem | auras | attack | afk [minutes] | instant | list | mini | quiet | alert | move | lock | unlock | minimap | sound | "
             .. "whisper | dead [name] | "
             .. "respawn <min> [name] | reset | log [previous]")

@@ -2,7 +2,7 @@
 
 # WatchX
 
-**Made by Rikerud** – a PvP addon for World of Warcraft: Forever, with a rare scan like unitscan. `/wx`
+A PvP addon for World of Warcraft: Forever, with a rare scan like unitscan. `/wx`
 
 > **Note:** WatchX is in active development. Not everything has been fully tested in game yet – the rare scan
 > (unitscan-style) least of all – so bugs can happen. Please report them on
