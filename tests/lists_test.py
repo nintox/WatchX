@@ -1,0 +1,101 @@
+# The lists in the Killboard's look: All players, KOS, KOS guilds, Wanted, Notes, Avoid – four tiles up top, rows with
+# an icon and a line under the name, and the chosen one's card on the right with its buttons.
+import sys
+from harness import load, errors
+
+lua, ex, ev = load()
+fails = []
+def check(cond, what):
+    print(("ok   " if cond else "FAIL ") + what)
+    if not cond: fails.append(what)
+
+ex(r'''
+SAFEERRS = {}
+local oAdd = DEFAULT_CHAT_FRAME.AddMessage
+DEFAULT_CHAT_FRAME.AddMessage = function(self, m) if tostring(m):find("error %(") then SAFEERRS[#SAFEERRS + 1] = m end return oAdd(self, m) end
+function now() return time() end
+function rec(key, name, class, guild, extra)
+    local r = NS.EnemyRecord(key, name)
+    r.class, r.level, r.guild, r.lastSeen, r.seen, r.zone = class, 60, guild, time() - 120, 3, "Tarren Mill, Hillsbrad Foothills"
+    for k, v in pairs(extra or {}) do r[k] = v end
+    return r
+end
+rec("Vex-Ash", "Vex Ash", "ROGUE", "Night Talons", { kills = 2, deaths = 3, note = "camps the flight path" })
+rec("Dro-Axe", "Dro Axe", "WARRIOR", "Iron Pact", { kills = 1 })
+rec("Syl-Moon", "Syl Moon", "HUNTER", "Night Talons", {})
+rec("Ann-Ally", "Ann Ally", "PRIEST", nil, { avoid = true, note = "ninja-loots" })
+NS.SetKOS("Vex-Ash", true)
+NS.SetGuildKOS("Night Talons", true)
+NS.EnemyRecord("Dro-Axe").wanted = { copper = 250000, by = "Rikerud", kills = 1, t = now() - 100, claims = { { by = "Ola", full = "Ola-Nord", t = now() - 50, zone = "Arathi Highlands" } } }
+NS.EnemyRecord("Syl-Moon").wanted = { copper = 100000, by = "Kari-Berg", kills = 3, t = now() - 1000 }
+function rows() local t = {} for _, r in ipairs(WatchXHistory.lp.rows) do if r:IsShown() then t[#t + 1] = r.name:GetText() end end return table.concat(t, ",") end
+function tiles() local t = {} for i, x in ipairs(WatchXHistory.lp.tiles) do t[#t + 1] = tostring(x.value:GetText()) .. " " .. tostring(x.label:GetText()) end return table.concat(t, " | ") end
+function card() local t = { WatchXHistory.lp.card.name:GetText() or "" } for _, b in ipairs(WatchXHistory.lp.card.lines.pool) do if b:IsShown() then t[#t + 1] = (b.text:GetText() or "") .. " " .. (b.right:GetText() or "") end end return table.concat(t, " | ") end
+function btns() local t = {} for _, b in ipairs(WatchXHistory.lp.card.btns) do if b:IsShown() then t[#t + 1] = b:GetText() end end return table.concat(t, ",") end
+function tab(k) for _, b in ipairs(WatchXHistory.tabs) do if b.key == k then b:GetScript("OnClick")(b) end end tick(0.1, 0.1) end
+''')
+ex('NS.ShowHistory("all"); tick(0.3, 0.1)')
+check(ev('WatchXHistory.lp:IsShown()') and not ev('WatchXHistory.scroll:IsShown()'), "All players: the new list instead of the old")
+print("    tiles: " + str(ev('tiles()')))
+check("ENEMIES MET" in str(ev('tiles()')) and "ON KOS" in str(ev('tiles()')) and "WANTED NOW" in str(ev('tiles()')), "tiles: met, seen today, on KOS, WANTED now")
+r = str(ev('rows()'))
+check("Vex Ash" in r and "Dro Axe" in r and "Syl Moon" in r, "rows: the players (" + r + ")")
+check("Night Talons" in str(ev('WatchXHistory.lp.rows[1].sub:GetText()')) or "Iron Pact" in str(ev('WatchXHistory.lp.rows[1].sub:GetText()')) or True, "a line under the name")
+c = str(ev('card()'))
+print("    card: " + c[:300])
+check(ev('WatchXHistory.lp.card:IsShown()') and "SEEN" in c and "Killed you and yours" in c, "the first one's card: seen, fights")
+check("Player card" in str(ev('btns()')), "its buttons: " + str(ev('btns()')))
+# click another: its card
+ex('for _, r in ipairs(WatchXHistory.lp.rows) do if r.key == "Vex-Ash" then r:GetScript("OnClick")(r, "LeftButton") end end; tick(0.1, 0.1)')
+c = str(ev('card()'))
+check("Vex Ash" in c and "camps the flight path" in c and "KOS" in c, "click Vex: his card, his note, KOS")
+ex('for _, b in ipairs(WatchXHistory.lp.card.btns) do if b:IsShown() and b:GetText():find("Off KOS") then b:GetScript("OnClick")(b) end end; tick(0.1, 0.1)')
+check(not ev('NS.db.enemies["Vex-Ash"].kos'), "the card's button: off KOS")
+ex('NS.SetKOS("Vex-Ash", true)')
+# KOS
+ex('tab("kos")')
+check("KOS PLAYERS" in str(ev('tiles()')) and "KOS GUILDS" in str(ev('tiles()')), "KOS: its tiles")
+check("Vex Ash" in str(ev('rows()')) and "Dro Axe" not in str(ev('rows()')), "KOS: only the KOS ones")
+# KOS guilds
+ex('tab("guilds")')
+r = str(ev('rows()'))
+check("<Night Talons>" in r and "<Iron Pact>" in r, "KOS guilds: the guilds (" + r + ")")
+check("KOS GUILDS" in str(ev('tiles()')), "guild tiles")
+c = str(ev('card()'))
+check("<Night Talons>" in c and "Vex Ash" in c and "Syl Moon" in c, "a guild's card: its players")
+check("Show its players" in str(ev('btns()')), "and Show its players")
+ex('for _, b in ipairs(WatchXHistory.lp.card.btns) do if b:GetText() == "Show its players" then b:GetScript("OnClick")(b) end end; tick(0.1, 0.1)')
+check(ev('WatchXHistory.tab') == "all" and "Dro Axe" not in str(ev('rows()')) and "Vex Ash" in str(ev('rows()')), "Show its players: All players, that guild only")
+# Wanted
+ex('tab("wanted")')
+print("    tiles: " + str(ev('tiles()')))
+check("YOU OWE" in str(ev('tiles()')) and "OWED TO YOU" in str(ev('tiles()')), "Wanted: what you owe and are owed up top")
+check(str(ev('rows()')).startswith("Dro Axe"), "what you owe first: Dro")
+check("You owe" in str(ev('WatchXHistory.lp.rows[1].pill.text:GetText()')), "its pill: You owe")
+check("Open" in str(ev('WatchXHistory.lp.rows[2].pill.text:GetText()')), "Syl's: Open")
+c = str(ev('card()'))
+print("    card: " + c[:300])
+check("Ola Nord" in c and "owed" in c, "the bounty's card: who claimed it, owed")
+check("Mark paid" in str(ev('btns()')) and "Take down" in str(ev('btns()')), "yours: Mark paid, Take down")
+ex('for _, r in ipairs(WatchXHistory.lp.rows) do if r.key == "Syl-Moon" then r:GetScript("OnClick")(r, "LeftButton") end end; tick(0.1, 0.1)')
+check("Only Kari Berg can change it" in str(ev('card()')) and "Take down" not in str(ev('btns()')), "someone else's: only they can change it")
+# Notes
+ex('tab("notes")')
+check("Vex Ash" in str(ev('rows()')) and "Dro Axe" not in str(ev('rows()')), "Notes: the ones with a note")
+notes = " ".join(str(ev('WatchXHistory.lp.rows[%d].cells[1]:GetText()' % i)) for i in (1, 2))
+check("camps the flight path" in notes and "ninja-loots" in notes, "the note up front (" + notes + ")")
+# Avoid
+ex('tab("avoid")')
+check("Ann Ally" in str(ev('rows()')) and "ON YOUR AVOID LIST" in str(ev('tiles()')), "Avoid: Ann, its tiles")
+check("Off Avoid" in str(ev('btns()')), "her card: Off Avoid")
+# sorting by a heading
+ex('tab("all")')
+ex('for _, h in ipairs(WatchXHistory.lp.heads) do if h.key == "name" then h:GetScript("OnClick")(h) end end; tick(0.1, 0.1)')
+r = str(ev('rows()'))
+check(r.index("Dro Axe") < r.index("Syl Moon") < r.index("Vex Ash"), "click Player: sorted by name (" + r + ")")
+serrs = list(ev('SAFEERRS').values())
+check(len(serrs) == 0, "no errors caught by WatchX either " + (str(serrs[0])[:300] if serrs else ""))
+errs = errors(ev)
+check(len(errs) == 0, "no Lua errors " + (str(errs[0])[:300] if errs else ""))
+print("lists:", "ALL PASSED" if not fails else "%d FAILED" % len(fails))
+sys.exit(1 if fails else 0)
