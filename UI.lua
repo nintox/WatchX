@@ -14057,8 +14057,9 @@ do (function()
     local SIZE = 52
     local SlideIn, InGroup
     local SPOTS = {
-        { name = "WatchXProc",  point = "procPoint",  scale = "procScale",  grow = "procGrow",  def = { "CENTER", "CENTER", 0, 130 } },
-        { name = "WatchXProc2", point = "procPoint2", scale = "procScale2", grow = "procGrow2", def = { "CENTER", "CENTER", 0, -170 } },
+        -- spot 1 to the right of you, lining up downwards; spot 2 above you, from the middle out
+        { name = "WatchXProc",  point = "procPoint",  scale = "procScale",  grow = "procGrow",  growDef = "down", def = { "CENTER", "CENTER", 220, 40 } },
+        { name = "WatchXProc2", point = "procPoint2", scale = "procScale2", grow = "procGrow2", growDef = "center", def = { "CENTER", "CENTER", 0, 160 } },
     }
     local frames, slots, active = {}, { {}, {} }, {}   -- active: { key, name, icon, press, count, spot } as they came up
     local function SpotOf(name)
@@ -14111,7 +14112,7 @@ do (function()
     -- the slide-in on a frame: two steps of one group – put a little way off (at once), then glide home while it fades
     -- in and settles from a touch bigger. Where from: the way its spot grows (from below in the middle).
     local function SlideFrom(s)
-        local grow = db()[SPOTS[s or 1].grow] or "center"
+        local grow = db()[SPOTS[s or 1].grow] or SPOTS[s or 1].growDef
         if grow == "right" then return 14, 0 elseif grow == "left" then return -14, 0
         elseif grow == "up" then return 0, 14 end
         return 0, -14
@@ -14237,7 +14238,7 @@ do (function()
             if need or frames[s] then
                 local box = Frame(s)
                 box:SetSize(size + 12, size + 12)
-                local grow = d[SPOTS[s].grow] or "center"
+                local grow = d[SPOTS[s].grow] or SPOTS[s].growDef
                 local across = grow ~= "down" and grow ~= "up"
                 local step = size + gap + (text and (across and 40 or 30) or 0)
                 local n = #list
@@ -14532,7 +14533,7 @@ do (function()
     local function BoxLayout(c, s, unit)
         local d = db()
         local size, gap = Sizes()
-        local grow = d[SPOTS[s].grow] or "center"
+        local grow = d[SPOTS[s].grow] or SPOTS[s].growDef
         local vertical = grow == "down" or grow == "up"
         local AU = AnchorUtil
         if AU and AU.FlowLayoutAxis and AU.FlowDirection then
@@ -15153,7 +15154,7 @@ do (function()
             .. "your class's? Tell Rikerud its name.")
         y = y - 24
         heading("HOW THEY LINE UP")
-        choice("Spot 1 grows", nil, GROW, val("procGrow", "center"))
+        choice("Spot 1 grows", nil, GROW, val("procGrow", "down"))
         choice("Spot 2 grows", "spot 2: for the ones you send there (below)", GROW, val("procGrow2", "center"))
         choice("Order", nil, { { "last", "In turn (newest last)" }, { "first", "Newest first" } }, val("procOrder", "last"))
         -- a number you step yourself: – and +
