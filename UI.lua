@@ -8676,6 +8676,21 @@ end
     end
     ns.BlizzXPBar = BlizzXPBar
     function ns.BlizzXPBarSegs() return blizz end   -- (tests)
+    -- /wx xpbar why: the game's XP bar and WatchX's parts on it (to see why one sits wrong)
+    function ns.BlizzXPWhy()
+        local P = ns.Print or print
+        local bar, sb = BlizzXPBar()
+        if not sb then P("The game's XP bar: not found.") return end
+        local fill = sb.GetStatusBarTexture and sb:GetStatusBarTexture()
+        local function R(r) local l, t, w, h = r:GetLeft(), r:GetTop(), r:GetWidth(), r:GetHeight() return ("%s,%s %sx%s"):format(tostring(l and math.floor(l)), tostring(t and math.floor(t)), tostring(w and math.floor(w)), tostring(h and math.floor(h))) end
+        P(("The game's XP bar: %s (%s) · its fill: %s, layer %s"):format(tostring(sb.GetName and sb:GetName()), R(sb),
+            fill and R(fill) or "none", fill and table.concat({ tostring((fill:GetDrawLayer())), tostring(select(2, fill:GetDrawLayer())) }, " ") or "?"))
+        for _, k in ipairs({ "done", "todo", "rest", "tint" }) do
+            local t = blizz[k]
+            if t then P(("  %s: %s · layer %s %s · %s"):format(k, t:IsShown() and "shown" or "hidden", tostring((t:GetDrawLayer())),
+                tostring(select(2, t:GetDrawLayer())), R(t))) end
+        end
+    end
     local function BlizzTip(owner)
         local d = blizz.data
         if not d or db().blizzXPBar == false then return end
@@ -8697,12 +8712,15 @@ end
         if not blizz.sb or blizz.sb ~= sb then
             blizz.sb = sb
             -- in the game's own look: solid, shaded like its fill (light on top, darker below) – see-through and flat
-            -- they looked washed out next to it – just over its fill, so its dividers and gloss go over them too
+            -- they looked washed out next to it. A layer under its fill (they start where it ends: never over it), so
+            -- the bar's frame, dividers and gloss go over them as over the fill – over them, they stuck out past the
+            -- classic UI's frame (seen in game)
             local fill = sb.GetStatusBarTexture and sb:GetStatusBarTexture()
-            local layer, sub = "ARTWORK", 3
+            local below = { OVERLAY = "ARTWORK", ARTWORK = "BORDER", BORDER = "BACKGROUND", BACKGROUND = "BACKGROUND" }
+            local layer, sub = "BORDER", 3
             if fill and fill.GetDrawLayer then
-                local ok, l, s2 = pcall(fill.GetDrawLayer, fill)
-                if ok and type(l) == "string" then layer, sub = l, tonumber(s2) or 0 end
+                local ok, l = pcall(fill.GetDrawLayer, fill)
+                if ok and type(l) == "string" and below[l] then layer = below[l] end
             end
             local function Shaded(r, g, b, a)
                 local t = Seg(sb, layer, r, g, b, a)
