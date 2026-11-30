@@ -13,6 +13,7 @@ local MINI_H, TARGET_H = 26, 42   -- the mini bar, and the bar it grows into whe
 local BG = { 0.05, 0.045, 0.04, 0.92 }     -- warm near-black
 local EDGE = { 0.80, 0.64, 0.30, 1 }       -- WoW Forever's gold (the unit frame rings)
 local ACCENT = { 1, 0.82, 0 }              -- Blizzard gold
+local TH = { name = "forever", head = { 0.8, 0.64, 0.3 } }   -- the theme in use (ns.ApplyTheme fills it, in place)
 local LOGO = "Interface\\AddOns\\WatchX\\Media\\logo"   -- Media/logo.tga (made by Media/make_logo.py)
 
 local mini, settingsPage, settingsCategory, helpFrame, prompt, sendBar
@@ -86,8 +87,8 @@ local function Window(f, title)
     glow:SetHeight(36)
     glow:SetColorTexture(1, 1, 1, 1)
     local ok = CreateColor and glow.SetGradient
-        and pcall(glow.SetGradient, glow, "VERTICAL", CreateColor(0.8, 0.64, 0.3, 0), CreateColor(0.8, 0.64, 0.3, 0.09))
-    if not ok then glow:SetColorTexture(0.8, 0.64, 0.3, 0.04) end
+        and pcall(glow.SetGradient, glow, "VERTICAL", CreateColor(ns.Tone(0.8, 0.64, 0.3, 0)), CreateColor(ns.Tone(0.8, 0.64, 0.3, 0.09)))
+    if not ok then glow:SetColorTexture(ns.Tone(0.8, 0.64, 0.3, 0.04)) end
     local text = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
     ns.TitleFont(text, 16)
     text:SetTextColor(ns.GOLD_HI[1], ns.GOLD_HI[2], ns.GOLD_HI[3])
@@ -95,6 +96,38 @@ local function Window(f, title)
     text:SetText(title or "")
     f.plateText, f.titleGlow = text, glow
     return text
+end
+
+-- The look: "forever" – WoW Forever's gold on warm stone (normal) – or "era" – the old Classic Era UI: silver edges
+-- (the old dialog border), cool black, gold headings. Every frame takes its colours from here as it's made, so the
+-- theme is set when the saved settings load, before any frame is built; a change shows after a reload.
+do
+local THEMES = {
+    forever = { label = "Forever – gold", bg = { 0.05, 0.045, 0.04, 0.92 }, edge = { 0.80, 0.64, 0.30, 1 },
+        stone = { 0.102, 0.086, 0.067 }, head = { 0.8, 0.64, 0.3 }, border = "Interface\\DialogFrame\\UI-DialogBox-Gold-Border" },
+    era = { label = "Classic Era – silver", bg = { 0.035, 0.035, 0.04, 0.92 }, edge = { 0.78, 0.78, 0.82, 1 },
+        stone = { 0.065, 0.065, 0.072 }, head = { 1, 0.82, 0 }, border = "Interface\\DialogFrame\\UI-DialogBox-Border" },
+}
+ns.THEMES = THEMES
+function ns.ThemeName() local t = db() and db().theme return THEMES[t or ""] and t or "forever" end
+function ns.ApplyTheme(name)
+    local t = THEMES[name or ""] or THEMES.forever
+    TH.name = THEMES[name or ""] and name or "forever"
+    for i = 1, 4 do BG[i], EDGE[i] = t.bg[i], t.edge[i] end
+    for i = 1, 3 do ns.STONE[i], TH.head[i] = t.stone[i], t.head[i] end
+    WINDOW_LOOK.edgeFile = t.border
+end
+function ns.WindowBorder() return WINDOW_LOOK.edgeFile end   -- (tests)
+-- A warm colour of the gold look (a background, an edge, a highlight) in the theme's: as it is, or – Classic Era –
+-- the same lightness in a cool silver grey.
+function ns.Tone(r, g, b, a)
+    if TH.name == "era" then
+        local l = 0.3 * r + 0.59 * g + 0.11 * b
+        return l, l, math.min(1, l * 1.06), a or 1
+    end
+    return r, g, b, a or 1
+end
+ns.ApplyTheme("forever")
 end
 
 -- A tab: a WatchX button with an icon before its name; the one that's on has a gold edge and gold name, the others
@@ -153,10 +186,10 @@ end
 function ns.TabState(b, on)
     b:SetAlpha(on and 1 or 0.55)
     if b.SetBackdropBorderColor then
-        if on then b:SetBackdropBorderColor(1, 0.82, 0.2, 1) else b:SetBackdropBorderColor(EDGE[1], EDGE[2], EDGE[3], 0.6) end
+        if on then b:SetBackdropBorderColor(ns.Tone(1, 0.82, 0.2, 1)) else b:SetBackdropBorderColor(EDGE[1], EDGE[2], EDGE[3], 0.6) end
     end
     if b.SetBackdropColor then
-        if on then b:SetBackdropColor(0.20, 0.155, 0.09, 0.98) else b:SetBackdropColor(0.12, 0.10, 0.07, 0.96) end
+        if on then b:SetBackdropColor(ns.Tone(0.20, 0.155, 0.09, 0.98)) else b:SetBackdropColor(ns.Tone(0.12, 0.10, 0.07, 0.96)) end
     end
 end
 
@@ -205,7 +238,7 @@ end
 function ns.StyleButton(b)
     if Backdrop(b, { bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
             edgeSize = 10, insets = { left = 2, right = 2, top = 2, bottom = 2 } }) then
-        b:SetBackdropColor(0.12, 0.10, 0.07, 0.96)
+        b:SetBackdropColor(ns.Tone(0.12, 0.10, 0.07, 0.96))
         b:SetBackdropBorderColor(EDGE[1], EDGE[2], EDGE[3], 0.9)
     else
         Flat(b, 0.96)
@@ -213,7 +246,7 @@ function ns.StyleButton(b)
     local hl = b:CreateTexture(nil, "HIGHLIGHT")
     hl:SetPoint("TOPLEFT", b, "TOPLEFT", 2, -2)
     hl:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", -2, 2)
-    hl:SetColorTexture(1, 0.82, 0.25, 0.14)
+    hl:SetColorTexture(ns.Tone(1, 0.82, 0.25, 0.14))
     if b.SetPushedTextOffset then b:SetPushedTextOffset(1, -1) end
     return b
 end
@@ -238,7 +271,7 @@ function ns.CheckBox(parent)
     local box = cb:CreateTexture(nil, "BACKGROUND")
     box:SetSize(16, 16)
     box:SetPoint("CENTER", cb, "CENTER", 0, 0)
-    box:SetColorTexture(0.05, 0.045, 0.04, 0.95)
+    box:SetColorTexture(ns.Tone(0.05, 0.045, 0.04, 0.95))
     for _, side in ipairs({ { "TOPLEFT", "TOPRIGHT", true }, { "BOTTOMLEFT", "BOTTOMRIGHT", true },
                             { "TOPLEFT", "BOTTOMLEFT", false }, { "TOPRIGHT", "BOTTOMRIGHT", false } }) do
         local line = cb:CreateTexture(nil, "BORDER")
@@ -250,7 +283,7 @@ function ns.CheckBox(parent)
     local hl = cb:CreateTexture(nil, "HIGHLIGHT")
     hl:SetSize(16, 16)
     hl:SetPoint("CENTER", cb, "CENTER", 0, 0)
-    hl:SetColorTexture(1, 0.82, 0.25, 0.2)
+    hl:SetColorTexture(ns.Tone(1, 0.82, 0.25, 0.2))
     local tick = cb:CreateTexture(nil, "ARTWORK")
     tick:SetTexture("Interface\\Buttons\\UI-CheckBox-Check")
     tick:SetSize(22, 22)
@@ -466,6 +499,25 @@ end
 
 -- ---------------------------------------------------------------- popups
 
+-- The look changed: it shows after a reload (the frames are made in it). From the setup guide: it opens again on
+-- the same page after.
+StaticPopupDialogs["WATCHX_RELOADLOOK"] = {
+    text = "WatchX: the new look shows after a reload.\n\nReload now?",
+    button1 = "Reload", button2 = "Later",
+    OnAccept = function(self, data)
+        if data and db() then db().wizardAt = data end
+        ReloadUI()
+    end,
+    timeout = 0, whileDead = true, hideOnEscape = true, preferredIndex = 3,
+}
+function ns.SetTheme(name, fromWizardPage)
+    if not db() then return end
+    name = (ns.THEMES[name or ""] and name ~= "forever") and name or nil
+    if db().theme == name then return end
+    db().theme = name
+    local dlg = StaticPopup_Show("WATCHX_RELOADLOOK")
+    if dlg then dlg.data = fromWizardPage end
+end
 StaticPopupDialogs["WATCHX_REMOVE"] = {
     text = "Remove %s from WatchX?",
     button1 = YES, button2 = NO,
@@ -837,7 +889,7 @@ local function ClearX(box)
     b:SetNormalTexture("Interface\\Buttons\\UI-StopButton")
     b:SetHighlightTexture("Interface\\Buttons\\UI-StopButton", "ADD")
     local t = b:GetNormalTexture()
-    if t then t:SetVertexColor(0.75, 0.65, 0.45) end
+    if t then t:SetVertexColor(ns.Tone(0.75, 0.65, 0.45)) end
     b:SetScript("OnClick", function() box:SetText(""); box:ClearFocus() end)
     b:Hide()
     return b
@@ -1195,7 +1247,7 @@ do
                 b:SetPoint("TOPLEFT", nav, "TOPLEFT", 0, y)
                 b.sel = b:CreateTexture(nil, "BACKGROUND")
                 b.sel:SetAllPoints()
-                b.sel:SetColorTexture(1, 0.82, 0.25, 0.13)
+                b.sel:SetColorTexture(ns.Tone(1, 0.82, 0.25, 0.13))
                 b.bar = b:CreateTexture(nil, "ARTWORK")
                 b.bar:SetPoint("TOPLEFT"); b.bar:SetPoint("BOTTOMLEFT")
                 b.bar:SetWidth(3)
@@ -1476,6 +1528,27 @@ local function BuildSettings()
     module("Minimap button", nil,
         function() return not db().minimap.hide end, function(v) ns.SetMinimapShown(v) end)
 
+    section("LOOK")
+    do   -- WoW Forever's gold, or the old Classic Era UI's silver (after a reload)
+        local btns = {}
+        local function paint() for _, b in ipairs(btns) do ns.TabState(b, ns.ThemeName() == b.theme) end end
+        local x = L
+        for _, key in ipairs({ "forever", "era" }) do
+            local b = Button(o, ns.THEMES[key].label, 170, 24, function() ns.SetTheme(key); paint() end)
+            b.theme = key
+            b:SetPoint("TOPLEFT", o, "TOPLEFT", x, y)
+            x = x + 178
+            btns[#btns + 1] = b
+        end
+        local h = o:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+        h:SetPoint("TOPLEFT", o, "TOPLEFT", x + 4, y - 6)
+        h:SetText("the windows, bars and menus · after a reload")
+        ns.lookButtons = btns
+        btns[1]:SetScript("OnShow", paint)
+        paint()
+        y = y - 32
+    end
+
     section("SIZE")
     local sizeTexts = {}
     do
@@ -1681,7 +1754,7 @@ local function BuildSettings()
         c:SetPoint("TOPLEFT", o, "TOPLEFT", L + 126 + col * (chipW + 6), y - row * CHIP_H)
         local bg = c:CreateTexture(nil, "BACKGROUND")
         bg:SetAllPoints()
-        bg:SetColorTexture(0.13, 0.10, 0.06, 0.95)
+        bg:SetColorTexture(ns.Tone(0.13, 0.10, 0.06, 0.95))
         c.edge = c:CreateTexture(nil, "BORDER")
         c.edge:SetPoint("TOPLEFT"); c.edge:SetPoint("BOTTOMLEFT")
         c.edge:SetWidth(2)
@@ -2215,7 +2288,7 @@ local function BuildHistory()
         h:SetHeight(20)
         local bg = h:CreateTexture(nil, "BACKGROUND")
         bg:SetAllPoints()
-        bg:SetColorTexture(0.22, 0.17, 0.09, 1)
+        bg:SetColorTexture(ns.Tone(0.22, 0.17, 0.09, 1))
         local hl = h:CreateTexture(nil, "HIGHLIGHT")
         hl:SetAllPoints()
         hl:SetColorTexture(ACCENT[1], ACCENT[2], ACCENT[3], 0.18)
@@ -2573,7 +2646,7 @@ do
         h.title = h:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
         h.title:SetPoint("TOPLEFT", h, "TOPLEFT", 10, -8)
         h.title:SetText("HISTORY")
-        h.title:SetTextColor(0.8, 0.64, 0.3)
+        h.title:SetTextColor(TH.head[1], TH.head[2], TH.head[3])
         h.filters = {}
         local prev
         for i = 4, 1, -1 do
@@ -2656,7 +2729,7 @@ do
         -- Seen
         local L = pc.boxes[1].lines
         L:Reset(-6)
-        L:Head("Seen", 0.8, 0.64, 0.3)
+        L:Head("Seen", TH.head[1], TH.head[2], TH.head[3])
         local a = r.seenAt
         local by = (type(a) == "table" and type(a.by) == "string" and not ns.IsMe(a.by)) and (" by " .. Who(a.by)) or ""
         L:Line(nil, "|cff9d9282Last|r   " .. ((a and a.t) and (Ago(a.t) .. " ago" .. by) or (r.lastSeen and (Ago(r.lastSeen) .. " ago")) or "never"))
@@ -2675,7 +2748,7 @@ do
         end
         local usual = ns.UsualPlaces and ns.UsualPlaces(key, 3) or {}
         if #usual > 0 then
-            L:Head("Usual places", 0.8, 0.64, 0.3)
+            L:Head("Usual places", TH.head[1], TH.head[2], TH.head[3])
             for _, u in ipairs(usual) do L:Line(nil, ns.ShortPlace(u[1]), "×" .. u[2]) end
         end
         if r.note then L:Line(nil, "|cffffff99Note: " .. r.note .. "|r") end
@@ -2699,7 +2772,7 @@ do
         end
         L = pc.boxes[2].lines
         L:Reset(-6)
-        L:Head("Fights", 0.8, 0.64, 0.3)
+        L:Head("Fights", TH.head[1], TH.head[2], TH.head[3])
         L:Line(nil, "|cffff5a5aKilled you and yours " .. killedUs .. "×|r  |cff9d9282(you " .. killedMe .. "×)|r")
         L:Line(nil, "|cff5fdc5fYou and yours killed them " .. weKilled .. "×|r  |cff9d9282(you " .. iKilled .. "×)|r")
         local function Top(map, title, cr2, cg2, cb2)
@@ -2732,7 +2805,7 @@ do
         else
             L:Line(nil, "|cff808080No bounty on them.|r")
         end
-        L:Head("Latest fights", 0.8, 0.64, 0.3)
+        L:Head("Latest fights", TH.head[1], TH.head[2], TH.head[3])
         local shown = 0
         for _, e in ipairs(ev) do
             if e.kind ~= "bounty" and shown < 3 then
@@ -2862,7 +2935,7 @@ do
         h.title = h:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
         h.title:SetPoint("TOPLEFT", h, "TOPLEFT", 10, -8)
         h.title:SetText("YOUR HISTORY")
-        h.title:SetTextColor(0.8, 0.64, 0.3)
+        h.title:SetTextColor(TH.head[1], TH.head[2], TH.head[3])
         h.foot = h:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
         h.foot:SetPoint("LEFT", h.title, "RIGHT", 12, 0)
         h.filters = {}
@@ -2945,7 +3018,7 @@ do
         -- your fights
         local L = me.boxes[1].lines
         L:Reset(-6)
-        L:Head("Your fights", 0.8, 0.64, 0.3)
+        L:Head("Your fights", TH.head[1], TH.head[2], TH.head[3])
         L:Line(nil, "|cff5fdc5fKills " .. (s.kills or 0) .. "|r      |cffff5a5aDeaths " .. (s.deaths or 0) .. "|r", nil, nil, 18)
         L:Line(nil, "|cff9d9282Kills per death|r  " .. ((s.deaths or 0) > 0 and ("%.1f"):format(s.kills / s.deaths) or tostring(s.kills or 0))
             .. "     |cff9d9282Killing blows|r  |cffffd100" .. (s.kbs or 0) .. "|r")
@@ -2987,12 +3060,12 @@ do
         -- your lists & warnings
         L = me.boxes[3].lines
         L:Reset(-6)
-        L:Head("Your lists & warnings", 0.8, 0.64, 0.3)
+        L:Head("Your lists & warnings", TH.head[1], TH.head[2], TH.head[3])
         L:Line(nil, "|cff9d9282KOS you added|r", (s.kosAdded or 0) .. " players · " .. (s.kosGuilds or 0) .. " guilds")
         L:Line(nil, "|cff9d9282Notes written|r", tostring(s.notes or 0))
         L:Line(nil, "|cff9d9282Avoid|r", tostring(s.avoid or 0))
         L:Line(nil, "|cff9d9282Enemies met|r", (s.met or 0) .. " · " .. (s.guilds or 0) .. " guilds")
-        L:Head("Cards this week", 0.8, 0.64, 0.3)
+        L:Head("Cards this week", TH.head[1], TH.head[2], TH.head[3])
         L:Line(SKULL, "KOS", tostring(s.cards and s.cards.kos or 0))
         L:Line(COIN, "WANTED", tostring(s.cards and s.cards.wanted or 0))
         L:Line(STEALTH, "Stealth", tostring(s.cards and s.cards.stealth or 0))
@@ -3182,7 +3255,7 @@ do
         for j, side in ipairs({ { "TOPLEFT", "TOPRIGHT", true }, { "BOTTOMLEFT", "BOTTOMRIGHT", true },
                                 { "TOPLEFT", "BOTTOMLEFT", false }, { "TOPRIGHT", "BOTTOMRIGHT", false } }) do
             local line = r:CreateTexture(nil, "BORDER")
-            line:SetColorTexture(0.8, 0.64, 0.3, 1)
+            line:SetColorTexture(ns.Tone(0.8, 0.64, 0.3, 1))
             line:SetPoint(side[1], r, side[1], 0, 0)
             line:SetPoint(side[2], r, side[2], 0, 0)
             if side[3] then line:SetHeight(1) else line:SetWidth(1) end
@@ -3190,7 +3263,7 @@ do
         end
         local hl = r:CreateTexture(nil, "HIGHLIGHT")
         hl:SetAllPoints()
-        hl:SetColorTexture(0.227, 0.18, 0.106, 0.6)
+        hl:SetColorTexture(ns.Tone(0.227, 0.18, 0.106, 0.6))
         r.icon = r:CreateTexture(nil, "ARTWORK")
         r.icon:SetSize(22, 22)
         r.icon:SetPoint("LEFT", r, "LEFT", 6, 0)
@@ -3217,7 +3290,7 @@ do
         -- a bounty's kills: a little bar
         r.barBg = r:CreateTexture(nil, "ARTWORK")
         r.barBg:SetSize(40, 5)
-        r.barBg:SetColorTexture(0.29, 0.23, 0.12, 1)
+        r.barBg:SetColorTexture(ns.Tone(0.29, 0.23, 0.12, 1))
         r.bar = r:CreateTexture(nil, "OVERLAY")
         r.bar:SetHeight(5)
         r.bar:SetPoint("LEFT", r.barBg, "LEFT", 0, 0)
@@ -3386,7 +3459,7 @@ do
         end
         if r.avoid then badges[#badges + 1] = "|cffff9a40Avoid|r" end
         if #badges > 0 then L:Line(nil, table.concat(badges, "   ")) end
-        L:Head("Seen", 0.8, 0.64, 0.3)
+        L:Head("Seen", TH.head[1], TH.head[2], TH.head[3])
         local a = r.seenAt
         local by = (type(a) == "table" and type(a.by) == "string" and not ns.IsMe(a.by)) and (" by " .. Who(a.by)) or ""
         L:Line(nil, "|cff9d9282Last|r  " .. ((a and a.t) and (Ago(a.t) .. " ago" .. by) or (r.lastSeen and (Ago(r.lastSeen) .. " ago")) or "never"))
@@ -3400,7 +3473,7 @@ do
             L:Line(nil, "|cff9d9282Usually|r  " .. table.concat(t, " · "))
         end
         if not r.avoid then
-            L:Head("Fights", 0.8, 0.64, 0.3)
+            L:Head("Fights", TH.head[1], TH.head[2], TH.head[3])
             local ev = ns.EnemyEvents and ns.EnemyEvents(key) or {}
             local us, them, me, mine = 0, 0, 0, 0
             for _, e in ipairs(ev) do
@@ -3457,7 +3530,7 @@ do
         end
         local a = r.seenAt
         if a and a.t then
-            L:Head("Last seen", 0.8, 0.64, 0.3)
+            L:Head("Last seen", TH.head[1], TH.head[2], TH.head[3])
             L:Line(nil, ns.ShortPlace(a.z) .. ((a.x and a.y) and ("  |cffffd100" .. ("%.1f, %.1f"):format(a.x * 100, a.y * 100) .. "|r") or "")
                 .. "  |cff9d9282· " .. Ago(a.t) .. " ago|r")
         end
@@ -3494,7 +3567,7 @@ do
         local kills, deaths = 0, 0
         for _, m in ipairs(members) do kills, deaths = kills + (m.r.kills or 0), deaths + (m.r.deaths or 0) end
         L:Line(nil, "|cff5fdc5fYou killed them " .. kills .. "×|r   |cffff5a5aThey killed you " .. deaths .. "×|r")
-        L:Head("Players, last seen first", 0.8, 0.64, 0.3)
+        L:Head("Players, last seen first", TH.head[1], TH.head[2], TH.head[3])
         if #members == 0 then L:Line(nil, "|cff808080None met yet.|r") end
         for i = 1, math.min(9, #members) do
             local m = members[i]
@@ -3618,8 +3691,8 @@ do
             for _, l in ipairs(r.sel) do l:SetShown(on) end
             if kind == "wanted" and it.group == 1 then r.bg:SetColorTexture(0.23, 0.14, 0.07, 0.95)
             elseif kind == "wanted" and it.group == 2 then r.bg:SetColorTexture(0.18, 0.16, 0.07, 0.95)
-            elseif on then r.bg:SetColorTexture(0.227, 0.18, 0.106, 0.95)
-            else r.bg:SetColorTexture(0.165, 0.133, 0.098, 0.95) end
+            elseif on then r.bg:SetColorTexture(ns.Tone(0.227, 0.18, 0.106, 0.95))
+            else r.bg:SetColorTexture(ns.Tone(0.165, 0.133, 0.098, 0.95)) end
             r:Show()
         end
         for i = n + 1, #lp.rows do lp.rows[i]:Hide() end
@@ -3668,12 +3741,12 @@ do
     local function Field(fr, r, g, b, a)
         local bg = fr:CreateTexture(nil, "BACKGROUND")
         bg:SetAllPoints()
-        bg:SetColorTexture(r or 0.133, g or 0.11, b or 0.082, a or 0.95)
+        bg:SetColorTexture(ns.Tone(r or 0.133, g or 0.11, b or 0.082, a or 0.95))
         fr.edges = {}
         for i, side in ipairs({ { "TOPLEFT", "TOPRIGHT", true }, { "BOTTOMLEFT", "BOTTOMRIGHT", true },
                                 { "TOPLEFT", "BOTTOMLEFT", false }, { "TOPRIGHT", "BOTTOMRIGHT", false } }) do
             local line = fr:CreateTexture(nil, "BORDER")
-            line:SetColorTexture(0.227, 0.184, 0.114, 1)
+            line:SetColorTexture(ns.Tone(0.227, 0.184, 0.114, 1))
             line:SetPoint(side[1], fr, side[1], 0, 0)
             line:SetPoint(side[2], fr, side[2], 0, 0)
             if side[3] then line:SetHeight(1) else line:SetWidth(1) end
@@ -3939,13 +4012,13 @@ do
         r:SetPoint("TOPLEFT", kb.child, "TOPLEFT", 0, -(i - 1) * KB_ROW)
         local bg = r:CreateTexture(nil, "BACKGROUND")
         bg:SetAllPoints()
-        bg:SetColorTexture(0.165, 0.133, 0.098, 0.95)
+        bg:SetColorTexture(ns.Tone(0.165, 0.133, 0.098, 0.95))
         r.bg = bg
         r.sel = {}
         for j, side in ipairs({ { "TOPLEFT", "TOPRIGHT", true }, { "BOTTOMLEFT", "BOTTOMRIGHT", true },
                                 { "TOPLEFT", "BOTTOMLEFT", false }, { "TOPRIGHT", "BOTTOMRIGHT", false } }) do
             local line = r:CreateTexture(nil, "BORDER")
-            line:SetColorTexture(0.8, 0.64, 0.3, 1)
+            line:SetColorTexture(ns.Tone(0.8, 0.64, 0.3, 1))
             line:SetPoint(side[1], r, side[1], 0, 0)
             line:SetPoint(side[2], r, side[2], 0, 0)
             if side[3] then line:SetHeight(1) else line:SetWidth(1) end
@@ -3953,7 +4026,7 @@ do
         end
         local hl = r:CreateTexture(nil, "HIGHLIGHT")
         hl:SetAllPoints()
-        hl:SetColorTexture(0.227, 0.18, 0.106, 0.6)
+        hl:SetColorTexture(ns.Tone(0.227, 0.18, 0.106, 0.6))
         local C = kb.cols
         r.rank = r:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
         r.rank:SetPoint("LEFT", r, "LEFT", C[1][2] + 6, 0)
@@ -4084,7 +4157,7 @@ do
             if (f.kbSel and f.kbSel == r.pkey) or (not f.kbSel and i == 1) then sel = p end
             local on = sel == p
             for _, l in ipairs(r.sel) do l:SetShown(on) end
-            r.bg:SetColorTexture(on and 0.227 or 0.165, on and 0.18 or 0.133, on and 0.106 or 0.098, 0.95)
+            r.bg:SetColorTexture(ns.Tone(on and 0.227 or 0.165, on and 0.18 or 0.133, on and 0.106 or 0.098, 0.95))
             r.crown:SetShown(i == 1 and (p.kosKills + p.bounties) > 0)
             r.rank:SetText(r.crown:IsShown() and "" or tostring(i))
             if i == 2 then r.rank:SetTextColor(0.82, 0.82, 0.88) elseif i == 3 then r.rank:SetTextColor(0.8, 0.5, 0.2) else r.rank:SetTextColor(0.6, 0.57, 0.51) end
@@ -4887,7 +4960,7 @@ function ns.MoveHover(f, ok)
     if not f or f.moveHover then return end
     local t = f:CreateTexture(nil, "OVERLAY", nil, 7)
     t:SetAllPoints(f)
-    t:SetColorTexture(1, 0.82, 0.25, 0.16)
+    t:SetColorTexture(ns.Tone(1, 0.82, 0.25, 0.16))
     t:Hide()
     f.moveHover = t
     local e = { f = f, t = t, ok = ok }
@@ -8405,7 +8478,7 @@ end
         f.bar:SetHeight(XB_BAR)
         local back = f.bar:CreateTexture(nil, "BACKGROUND")
         back:SetAllPoints()
-        back:SetColorTexture(0.08, 0.06, 0.04, 0.9)
+        back:SetColorTexture(ns.Tone(0.08, 0.06, 0.04, 0.9))
         f.rest = Seg(f.bar, "ARTWORK", 0.1, 0.3, 0.75, 0.9)       -- rested: the darker blue, under the finished quests
         f.todo = Seg(f.bar, "ARTWORK", 1, 0.82, 0, 0.18)          -- unfinished quests
         f.done = Seg(f.bar, "ARTWORK", 1, 0.5, 0.05, 0.7)         -- finished quests: orange
@@ -10825,7 +10898,7 @@ do (function()
                 r:SetPoint("TOPLEFT", cat, "TOPLEFT", 18, -72 - (i - 1) * ROW_H)
                 local hl = r:CreateTexture(nil, "HIGHLIGHT")
                 hl:SetAllPoints()
-                hl:SetColorTexture(1, 0.82, 0.25, 0.12)
+                hl:SetColorTexture(ns.Tone(1, 0.82, 0.25, 0.12))
                 r.icon = r:CreateTexture(nil, "ARTWORK")
                 r.icon:SetSize(18, 18)
                 r.icon:SetPoint("LEFT", r, "LEFT", 2, 0)
@@ -11375,7 +11448,7 @@ do (function()
         b.key = key
         local back = b:CreateTexture(nil, "BACKGROUND")
         back:SetAllPoints()
-        back:SetColorTexture(0.08, 0.06, 0.04, 0.9)
+        back:SetColorTexture(ns.Tone(0.08, 0.06, 0.04, 0.9))
         b.clip = CreateFrame("Frame", nil, b)
         b.clip:SetPoint("TOPLEFT", b, "TOPLEFT", 2, -2)
         b.clip:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", -2, 2)
@@ -12821,7 +12894,7 @@ do
         local bg = holder:CreateTexture(nil, "BACKGROUND")
         bg:SetPoint("TOPLEFT", holder, "TOPLEFT", 2, -2)
         bg:SetPoint("BOTTOMRIGHT", holder, "BOTTOMRIGHT", -2, 2)
-        bg:SetColorTexture(0.05, 0.04, 0.03, 1)
+        bg:SetColorTexture(ns.Tone(0.05, 0.04, 0.03, 1))
         holder.edge = CreateFrame("Frame", nil, holder)
         holder.edge:SetAllPoints()
         if Backdrop(holder.edge, { edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border", edgeSize = 8 }) then
@@ -12835,7 +12908,7 @@ do
             b:SetMinMaxValues(i - 1, i)
             local empty = b:CreateTexture(nil, "BACKGROUND")
             empty:SetAllPoints()
-            empty:SetColorTexture(0.16, 0.12, 0.07, 0.95)
+            empty:SetColorTexture(ns.Tone(0.16, 0.12, 0.07, 0.95))
             local fill = b:GetStatusBarTexture()
             -- a gloss on the filled part: light on its top half, a little shade on the bottom (none on an empty one)
             if fill then
@@ -18468,6 +18541,7 @@ local function InitPlates()
 end
 
 function ns.InitUI()
+    ns.ApplyTheme(ns.ThemeName())   -- (before any frame is made: they take its colours)
     mini = BuildMini()
     InitMinimap()
     local ok, err = pcall(BuildSettings)
@@ -18507,7 +18581,11 @@ do (function()
         { title = "Welcome to WatchX", logo = true,
           text = "A PvP addon for World of Warcraft: Forever, made by Rikerud.\n\nWatchX keeps an eye on the players around you, warns you about the ones that matter – kill on sight, bounties, stealth – and shares what you see with your guild and friends.\n\nThis guide takes a minute: one page for each part, with a picture and ticks to switch it on or off. You can change all of it later in the settings.",
           how = { "|cffffd100Next|r – go through the parts and pick what you want", "|cffffd100Skip setup|r – keep it as it is: the Enemies list on, the rare scan off",
-                  "|cffffd100/wx setup|r – this guide again, any time", "|cffffd100/wx|r – the settings" } },
+                  "|cffffd100/wx setup|r – this guide again, any time", "|cffffd100/wx|r – the settings",
+                  "|cffffd100The look|r – WoW Forever's gold, or the old Classic Era UI's silver (settings: Look)" },
+          ticks = {
+            Tick("Classic Era look", "silver edges, cool black – the old UI's (after a reload)", function() return ns.ThemeName() == "era" end,
+                function(v) ns.SetTheme(v and "era" or "forever", page) end) } },
         { title = "The Enemies list", img = "enemies",
           text = "Every enemy player around you, newest first, in their class colour: who has you targeted, who went into stealth, healers, the potions they drink. KOS and WANTED in front of the name.",
           how = { "|cffffd100Click a row|r – target that player", "|cffffd100Right-click a row|r – KOS, note, bounty",
@@ -18659,7 +18737,7 @@ do (function()
         wz.howTitle = wz.howBox:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
         wz.howTitle:SetPoint("TOPLEFT", 10, -8)
         wz.howTitle:SetText("HOW TO")
-        wz.howTitle:SetTextColor(0.8, 0.64, 0.3)
+        wz.howTitle:SetTextColor(TH.head[1], TH.head[2], TH.head[3])
         wz.how = wz.howBox:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
         wz.how:SetPoint("TOPLEFT", 10, -26)
         wz.how:SetWidth(IMG_W - 16)
@@ -18761,7 +18839,7 @@ do (function()
             if i <= n then
                 d:ClearAllPoints()
                 d:SetPoint("BOTTOM", wz, "BOTTOM", (i - (n + 1) / 2) * 16, 24)
-                if i == page then d:SetVertexColor(1, 0.82, 0, 1) else d:SetVertexColor(0.4, 0.33, 0.2, 1) end
+                if i == page then d:SetVertexColor(1, 0.82, 0, 1) else d:SetVertexColor(ns.Tone(0.4, 0.33, 0.2, 1)) end
                 d:Show()
             else
                 d:Hide()
@@ -18786,6 +18864,12 @@ do (function()
         if e == "PLAYER_ENTERING_WORLD" then
             self:UnregisterEvent("PLAYER_ENTERING_WORLD")
             C_Timer.After(4, function()
+                local at = db() and db().wizardAt   -- (reloaded for the look from the guide: back on that page)
+                if at then
+                    db().wizardAt = nil
+                    if not InCombatLockdown() then ns.Safe("setup guide", ns.ShowWizard, tonumber(at)) end
+                    return
+                end
                 if not db() or db().wizardSeen then return end
                 if InCombatLockdown() then pcall(self.RegisterEvent, self, "PLAYER_REGEN_ENABLED") return end
                 ns.Safe("setup guide", ns.ShowWizard)
@@ -18804,6 +18888,8 @@ end)() end
 do (function()
     local NEWS = {   -- newest first
         { v = "2.38.0", items = {
+            { "Classic Era look", "WatchX in the old Classic Era UI's silver instead of Forever's gold – silver edges, cool black. Settings: Look, or the setup guide's first page.",
+              "Interface\\Icons\\INV_Misc_Gem_Pearl_04", function() if ns.OpenSettings then ns.OpenSettings() end end },
             { "Who killed you – and who helped", "Killed by a player: the others on you too, and how much of the damage each dealt (from the game's damage meter) – \"62% · with Kari 30%\", in the Killboard, your page and theirs. /wx death: the last one.",
               "Interface\\Icons\\Ability_Rogue_FeignDeath", function() if ns.ShowHistory then ns.ShowHistory("standings") end end },
             { "Dispels", "A line mid-screen when you dispel something – what went, and off whom – and when an enemy dispels a buff off you, and who it was. Its own sounds; Unlock bars to move it.",
@@ -18907,7 +18993,7 @@ do (function()
                 hd:ClearAllPoints()
                 hd:SetPoint("TOPLEFT", nw, "TOPLEFT", 22, y)
                 hd:SetText("VERSION " .. ver.v)
-                hd:SetTextColor(0.8, 0.64, 0.3)
+                hd:SetTextColor(TH.head[1], TH.head[2], TH.head[3])
                 hd:Show()
                 y = y - 20
             end

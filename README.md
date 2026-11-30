@@ -35,6 +35,8 @@ Again any time: **What's new** at the top of the settings, or `/wx new`.
   and every time one kills one of you, shared like KOS. You, your guild and your friends ranked by KOS kills, then
   bounties: KOS kills, bounties and gold, killed by KOS, top KOS target, GAMER #1; click one for their card, the
   latest under it.
+- **Who killed you** – killed by a player: the others on you too, and how much of the damage each dealt (from the
+  game's damage meter): "62% · with Kari 30%" in the Killboard, your page and theirs. `/wx death` – the last one.
 - **Player cards** – click an enemy in any list: KOS (who added them, when) and bounty, last seen (by whom, where), lately, usual places,
   who they've killed and who's killed them, and their whole history. Right-click: the quick menu.
 - **Me** – your own tab: kills, killing blows, deaths, KOS kills, bounties won / posted / owed, your lists, the
@@ -46,6 +48,8 @@ Again any time: **What's new** at the top of the settings, or `/wx new`.
   you spot a stealther, a KOS or WANTED player (or every enemy): who, level, class, guild, reward and where (zone and
   coordinates). Each of the three has its own ticks. Once a minute per player; not twice when a friend's WatchX said
   it first. The Enemies window remembers where you last saw each player, and a new bounty says it in guild chat.
+- **Look** – WoW Forever's gold, or the old Classic Era UI's silver (silver edges, cool black): settings, Look, or
+  the setup guide's first page.
 - **Sounds** – pick your own for Stealth, Kill on sight, WANTED, a new enemy nearby, bounty news and dispels (or off).
 - **Nameplate icons** – class, proven healers and KOS over enemy players; the potions they drink (Free Action,
   Invulnerability, Swiftness …, add your own, choose which come first) while they last, and a warrior's stance
