@@ -4010,7 +4010,7 @@ function ns.BuildNearbySettings()
     -- ===== KOS & bounties
     local kosPage = NewSub("kos", "WatchXKOSOptions", "KOS & bounties", "kill on sight, and WANTED – shared with your guild and friends")
     heading("KILL ON SIGHT")
-    check("Share my KOS list", "your KOS players – and your kills and deaths for the Standings (/wx standings) – go to the guild and friends below",
+    check("Share my KOS list", "your KOS list, kills and deaths (Killboard) – to the guild and friends below",
         function() return db().kosShare ~= false end, function(v) db().kosShare = v end)
     check("Take KOS from them", "their KOS players become yours, marked who from – take one off and it stays off",
         function() return db().kosTake ~= false end, function(v) db().kosTake = v end)
@@ -4020,16 +4020,16 @@ function ns.BuildNearbySettings()
         function() return db().kosFriends ~= false end, function(v) db().kosFriends = v end)
     check("Tell me in chat when KOS comes in", "\"KOS from Bob: 12 players\"",
         function() return db().kosTell ~= false end, function(v) db().kosTell = v end)
-    check("KOS and WANTED on the map", "where they were last seen – by you, your guild or friends – world map and minimap",
+    check("KOS and WANTED on the map", "last seen by you, your guild or friends – world map and minimap",
         function() return db().kosMap ~= false end, function(v) db().kosMap = v; if ns.RefreshSeenPins then ns.RefreshSeenPins() end end)
-    stepper("    for", "minutes after the last sighting (10, 20 or 30) – fainter as it ages",
+    stepper("    for", "minutes after the last sighting (10, 20 or 30)",
         function() return ns.MapPinMinutes and ns.MapPinMinutes() or 10 end,
         function(d)
             local m = math.max(10, math.min(30, (ns.MapPinMinutes and ns.MapPinMinutes() or 10) + d * 10))
             db().kosMapMin = m ~= 10 and m or nil
             if ns.RefreshSeenPins then ns.RefreshSeenPins() end
         end)
-    check("Killing blow", "a big KILLING BLOW when you land one on an enemy player – yours only (/wx kb: a test)",
+    check("Killing blow", "a big KILLING BLOW when you land one – yours only (/wx kb: a test)",
         function() return db().kbSplash ~= false end, function(v) db().kbSplash = v end)
     y = y - 4
     addRow("KOS player", "Name (e.g. Shixa Nightblade)", function(t)
