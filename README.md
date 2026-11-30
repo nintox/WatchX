@@ -18,8 +18,10 @@
   minimap where they were last seen, fading for 10, 20 or 30 minutes (you pick); while someone keeps seeing them it
   stays. Hover a player in the lists: last seen (by whom, where), lately and where they usually are.
 - **Killing blow** – a big KILLING BLOW mid-screen when you land the last hit on an enemy player (yours only).
-- **Killboard** (History > Standings) – you, your guild and your friends ranked by KOS kills, then bounties: KOS kills,
-  bounties and gold, killed by KOS, top KOS target, GAMER #1; click one for their card, the latest under it.
+- **Killboard** (History > Standings, `/wx standings`) – every kill on an enemy player by you, your guild or friends,
+  and every time one kills one of you, shared like KOS. You, your guild and your friends ranked by KOS kills, then
+  bounties: KOS kills, bounties and gold, killed by KOS, top KOS target, GAMER #1; click one for their card, the
+  latest under it.
 - **Player cards** – click an enemy in any list: KOS and bounty, last seen (by whom, where), lately, usual places,
   who they've killed and who's killed them, and their whole history. Right-click: the quick menu.
 - **Me** – your own tab: kills, killing blows, deaths, KOS kills, bounties won / posted / owed, your lists, the
@@ -64,10 +66,6 @@
 
 ## Alerts
 
-- **Standings** – every kill on an enemy player by you, your guild or friends, and every time one kills one of you,
-  shared the same way: Most wanted (who's killed you and yours the most, and how often you've got them back) and
-  Hunters (who's killed the most, KOS kills too). Hover a player: who they've killed and who's hunted them. History >
-  Standings, or `/wx standings`.
 - **Phone alerts** within a second, with a screenshot, through [ntfy](https://ntfy.sh) and/or Discord: an
   enemy player, a rare up, attacked while idle or AFK.
 - **AFK logout warning** 5 minutes before, and a note when you've been logged out.
