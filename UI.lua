@@ -18285,9 +18285,23 @@ do (function()
         fr:EnableMouse(false)
         -- WatchX's look, as the procs': a black back, WoW Forever's gold edge, a quiet gold light inside and a faint
         -- halo round it
+        -- a thin black frame (the icon's own dark corners don't show as a ragged edge), fading out round it
         local back = fr:CreateTexture(nil, "BACKGROUND", nil, -2)
-        back:SetAllPoints()
+        back:SetPoint("TOPLEFT", -2, 2); back:SetPoint("BOTTOMRIGHT", 2, -2)
         back:SetColorTexture(0, 0, 0, 1)
+        local F = 7   -- how far the fade reaches
+        -- (each side: above, below, left, right of it – dark next to the frame, nothing at its far side; true: the dark
+        -- end is the gradient's first – bottom / left)
+        for _, side in ipairs({ { "BOTTOMLEFT", "TOPLEFT", "BOTTOMRIGHT", "TOPRIGHT", "VERTICAL", true },
+                                { "TOPLEFT", "BOTTOMLEFT", "TOPRIGHT", "BOTTOMRIGHT", "VERTICAL", false },
+                                { "TOPRIGHT", "TOPLEFT", "BOTTOMRIGHT", "BOTTOMLEFT", "HORIZONTAL", false },
+                                { "TOPLEFT", "TOPRIGHT", "BOTTOMLEFT", "BOTTOMRIGHT", "HORIZONTAL", true } }) do
+            local t = fr:CreateTexture(nil, "BACKGROUND", nil, -3)
+            t:SetTexture("Interface\\Buttons\\WHITE8X8")
+            t:SetPoint(side[1], back, side[2], 0, 0); t:SetPoint(side[3], back, side[4], 0, 0)
+            if side[5] == "VERTICAL" then t:SetHeight(F) else t:SetWidth(F) end
+            if not ns.FXGradient(t, { 0, 0, 0 }, { 0, 0, 0 }, side[5], side[6] and 0.65 or 0, side[6] and 0 or 0.65) then t:SetVertexColor(0, 0, 0, 0.3) end
+        end
         fr.halo = fr:CreateTexture(nil, "BACKGROUND", nil, 1)
         fr.halo:SetTexture("Interface\\Buttons\\UI-ActionButton-Border")
         fr.halo:SetBlendMode("ADD")
