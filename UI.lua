@@ -16164,7 +16164,7 @@ do (function()
         end
         if ns.PaintMapButton then ns.PaintMapButton() end
     end
-    -- a button of its own on the world map (top left; Shift-drag it elsewhere): how many are on it, and a click for what's
+    -- a button of its own on the world map (a free spot by the edge; Shift-drag it elsewhere): how many are on it, and a click for what's
     -- shown – on or off, the last 10 / 20 / 30 minutes, or every one's last spot
     local mapBtn
     function ns.PaintMapButton()
@@ -16180,15 +16180,47 @@ do (function()
         local b = ns.StyleButton(CreateFrame("Button", "WatchXMapButton", parent))
         b:SetSize(32, 32)
         if b.SetFrameLevel and parent.GetFrameLevel then b:SetFrameLevel((parent:GetFrameLevel() or 1) + 20) end
-        -- top left of the map (the top right has the game's own and other addons' buttons – seen in game: on top
-        -- of one); Shift-drag it anywhere on the map, and it stays there
+        -- where: a free spot – the game's own and other addons' buttons sit in the corners (seen in game: on top of
+        -- one, top right and then top left). Looked for each time the map opens: down the left edge, then along the
+        -- bottom; the first spot no other button is on. Shift-drag it anywhere, and it stays there.
+        local function Taken(x, y)
+            local pl, pt = parent:GetLeft(), parent:GetTop()
+            if not (pl and pt) then return false end
+            local l, t = pl + x, pt + y
+            local r, btm = l + 32, t - 32
+            local function Any(f)
+                if not (f and f.GetChildren) then return false end
+                for _, c in ipairs({ f:GetChildren() }) do
+                    if c ~= b and c.IsShown and c:IsShown() and c.GetLeft then
+                        local cl, cr, ct, cb = c:GetLeft(), c:GetRight(), c:GetTop(), c:GetBottom()
+                        if cl and cr and ct and cb and (cr - cl) <= 90 and (ct - cb) <= 90
+                                and cl < r and cr > l and ct > btm and cb < t then
+                            return true
+                        end
+                    end
+                end
+                return false
+            end
+            return Any(parent) or Any(WorldMapFrame) or Any(type(WorldMapFrame.BorderFrame) == "table" and WorldMapFrame.BorderFrame or nil)
+        end
         local function Place()
             b:ClearAllPoints()
             local at = type(db().mapBtnAt) == "table" and db().mapBtnAt
-            if at and tonumber(at[1]) and tonumber(at[2]) then b:SetPoint("TOPLEFT", parent, "TOPLEFT", at[1], at[2])
-            else b:SetPoint("TOPLEFT", parent, "TOPLEFT", 8, -8) end
+            if at and tonumber(at[1]) and tonumber(at[2]) then b:SetPoint("TOPLEFT", parent, "TOPLEFT", at[1], at[2]) return end
+            local h = parent:GetHeight() or 0
+            local spots = {}
+            for k = 0, 9 do spots[#spots + 1] = { 8, -8 - k * 38 } end                        -- down the left edge
+            for k = 1, 8 do spots[#spots + 1] = { 8 + k * 38, -(math.max(80, h) - 44) } end   -- along the bottom
+            for _, sp in ipairs(spots) do
+                if not Taken(sp[1], sp[2]) then b:SetPoint("TOPLEFT", parent, "TOPLEFT", sp[1], sp[2]) return end
+            end
+            b:SetPoint("TOPLEFT", parent, "TOPLEFT", 8, -8)
         end
         Place()
+        -- (the map laid out, the others' buttons in place: looked at again each time it opens)
+        if WorldMapFrame.HookScript then
+            WorldMapFrame:HookScript("OnShow", function() C_Timer.After(0.1, function() ns.Safe("map button", Place) end) end)
+        end
         b:SetMovable(true)
         b:RegisterForDrag("LeftButton")
         b:SetScript("OnDragStart", function(self) if IsShiftKeyDown() then self.dragging = true; self:StartMoving() end end)
