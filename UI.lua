@@ -18249,6 +18249,7 @@ do (function()
         if not fr then return end
         local s = ns.CdPulseSize()
         fr:SetSize(s, s)
+        fr.halo:SetSize(s * 1.75, s * 1.75)
         fr.name:SetShown(db().cdPulseName ~= false)
         if fr.holdA then
             fr.holdA:SetDuration(math.max(0.01, ns.CdPulseHold()))
@@ -18280,14 +18281,35 @@ do (function()
             if label then label:Set(self, "|cffffd100Cooldown ready|r · drag to move · wheel: size (" .. ns.CdPulseSize() .. ")") end
         end)
         fr:EnableMouse(false)
-        local back = fr:CreateTexture(nil, "BACKGROUND")
-        back:SetPoint("TOPLEFT", -2, 2); back:SetPoint("BOTTOMRIGHT", 2, -2)
-        back:SetColorTexture(0, 0, 0, 0.85)
+        -- WatchX's look, as the procs': a black back, WoW Forever's gold edge, a quiet gold light inside and a faint
+        -- halo round it
+        local back = fr:CreateTexture(nil, "BACKGROUND", nil, -2)
+        back:SetAllPoints()
+        back:SetColorTexture(0, 0, 0, 1)
+        fr.halo = fr:CreateTexture(nil, "BACKGROUND", nil, 1)
+        fr.halo:SetTexture("Interface\\Buttons\\UI-ActionButton-Border")
+        fr.halo:SetBlendMode("ADD")
+        fr.halo:SetVertexColor(math.min(1, EDGE[1] + 0.15), math.min(1, EDGE[2] + 0.12), EDGE[3], 0.55)
+        fr.halo:SetPoint("CENTER")
         fr.icon = fr:CreateTexture(nil, "ARTWORK")
         fr.icon:SetAllPoints()
         fr.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-        fr.name = fr:CreateFontString(nil, "OVERLAY", "GameFontHighlightLarge")
-        fr.name:SetPoint("TOP", fr, "BOTTOM", 0, -4)
+        fr.light = fr:CreateTexture(nil, "ARTWORK", nil, 2)
+        fr.light:SetTexture("Interface\\Buttons\\CheckButtonHilight")
+        fr.light:SetBlendMode("ADD")
+        fr.light:SetVertexColor(1, 0.85, 0.4, 0.45)
+        fr.light:SetAllPoints()
+        fr.edge = CreateFrame("Frame", nil, fr)
+        fr.edge:SetPoint("TOPLEFT", -5, 5); fr.edge:SetPoint("BOTTOMRIGHT", 5, -5)
+        fr.edge:SetFrameLevel(fr:GetFrameLevel() + 2)
+        if Backdrop(fr.edge, { edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border", edgeSize = 14 }) then
+            fr.edge:SetBackdropBorderColor(EDGE[1], EDGE[2], EDGE[3], 1)
+        end
+        fr.name = fr.edge:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+        fr.name:SetPoint("TOP", fr, "BOTTOM", 0, -9)
+        local nf = fr.name:GetFont()
+        if nf then fr.name:SetFont(nf, 16, "OUTLINE") end
+        fr.name:SetTextColor(ACCENT[1], ACCENT[2], ACCENT[3])
         -- in (grows), a moment, out (fades, grows a little more)
         if fr.CreateAnimationGroup then
             local ag = fr:CreateAnimationGroup()
