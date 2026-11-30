@@ -25,6 +25,57 @@ local ADDON, ns = ...
 
 ns.AUTHOR = "Rikerud"
 ns.COFFEE_URL = "https://buymeacoffee.com/rikerud"   -- "buy me a coffee" (the settings' About)
+
+-- Where a new player first finds the bars (Rikerud's own, Nov 2026 – kept against the middle of the screen): set
+-- on a new install, and by Settings > WatchX > Start over. Their sizes and look with them.
+ns.DEFAULT_LAYOUT = {
+    castPoint = { "TOPLEFT", "CENTER", -150, -224 }, castWidth = 300, castHeight = 30, castFrame = "none", castIconShow = false, castFX = "matte",
+    shieldPoint = { "TOPLEFT", "CENTER", -130, -204 }, shieldWidth = 260, shieldFrame = "none", shieldIcon = false,
+    swingPoint = { "TOPLEFT", "CENTER", -110, -256 }, swingFrame = "none",
+    eatPoint = { "TOPLEFT", "CENTER", -147, -274 },
+    rangePoint = { "TOPLEFT", "CENTER", -73.5, -186.4 }, rangeScale = 0.9, rangeAttach = false, rangeFrame = "none", rangeBg = 0,
+    lowHpPoint = { "TOPLEFT", "CENTER", -308.7, -111.4 }, lowHpScale = 0.7,
+    cdPulsePoint = { "TOPLEFT", "CENTER", -235.3, 32 }, cdPulseSize = 72, cdPulseName = false, cdPulseFade = 1,
+    procPoint = { "TOPLEFT", "CENTER", 148.6, -20 }, procPoint2 = { "TOPLEFT", "CENTER", 149, 69.4 }, procSize = 44, procGrow = "down",
+    combatTextPoint = { "TOPLEFT", "CENTER", -130, 206.2 },
+    dispelPoint = { "TOPLEFT", "CENTER", -188.5, 175.4 },
+    kbPoint = { "TOPLEFT", "CENTER", -178.5, 330.2 },
+    toastPoint = { "TOPLEFT", "CENTER", -110.2, 248.2 },
+    rebuffPoint = { "TOPLEFT", "CENTER", -41.5, 337.7 }, rebuffScale = 1.1,
+}
+function ns.SeedLayout(d)
+    for k, v in pairs(ns.DEFAULT_LAYOUT) do
+        if d[k] == nil then d[k] = type(v) == "table" and { unpack(v) } or v end
+    end
+end
+-- Start over: the bars (where they are, their size and look) – or all the settings. What you've gathered stays:
+-- KOS, enemies, bounties, notes, the Killboard, the rare watch list, your phone setup, your profiles.
+do
+local LAYOUT_KEY = { "Point%d?$", "Scale%d?$", "Width$", "Height$", "Size$", "Grow%d?$", "Frame$", "Attach$", "Nudge$", "Gap$", "Vertical$" }
+local KEEP = { enemies = true, kosGuilds = true, kosLog = true, mobs = true, watch = true, custom = true, myLog = true, log = true,
+    previousLog = true, roles = true, shieldCd = true, shieldIDs = true, recipes = true, playedLevel = true, profiles = true,
+    profile = true, wantedGone = true, killingBlows = true, bridgeKey = true, ntfyUrl = true, ntfyToken = true,
+    discordWebhook = true, discordMention = true, shareFriendNames = true, buffCustom = true, customPotions = true,
+    wizardSeen = true, newsSeen = true, helpSeen = true, fedFood = true, xpFoods = true, xpBuffs = true, minimap = true,
+    methodFailed = true }
+function ns.ResetLayout()
+    local d = ns.db
+    if not d then return end
+    for k in pairs(d) do
+        if type(k) == "string" then
+            for _, pat in ipairs(LAYOUT_KEY) do if k:find(pat) then d[k] = nil break end end
+        end
+    end
+    d.rebuffSpots, d.rebuffGroupPts, d.charLayout, d.mapBtnAt = nil, nil, nil, nil
+    ns.SeedLayout(d)
+end
+function ns.ResetSettings()
+    local d = ns.db
+    if not d then return end
+    for k in pairs(d) do if not KEEP[k] then d[k] = nil end end
+    ns.SeedLayout(d)
+end
+end
 ns.BRIDGE_URL = "github.com/nintox/WatchX/releases"   -- WatchX-Bridge.zip (the phone bridge isn't in the CurseForge download)
 ns.MAX_CUSTOM = 9
 
@@ -5622,8 +5673,10 @@ local function OnEvent(_, event, arg1, arg2, ...)
     end
     if event == "PLAYER_LOGIN" then
         ns.cpuStart, ns.cpu.ms = GetTime(), 0
+        local fresh = WatchXDB == nil   -- (a new install: the bars where WatchX puts them to start)
         WatchXDB = WatchXDB or {}
         db = WatchXDB
+        if fresh and ns.SeedLayout then ns.SeedLayout(db) end
         for k, v in pairs(defaults) do
             if db[k] == nil then db[k] = type(v) == "table" and CopyTable(v) or v end
         end

@@ -228,6 +228,7 @@ def load(extra_stubs="", quiet=True):
     lua = L.LuaRuntime()
     ex, ev = lua.execute, lua.eval
     ex(STUBS)
+    ex("WatchXDB = {}")   # (an install of before: WatchX's own defaults – a test of a new install sets WatchXDB = nil)
     if extra_stubs:
         ex(extra_stubs)
     toc = open(ROOT + "WatchX.toc", encoding="utf-8").read().splitlines()

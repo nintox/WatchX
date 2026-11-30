@@ -127,6 +127,11 @@ ex('ENEMY["target"] = nil; fire("PLAYER_TARGET_CHANGED"); hide(); tick(10)')
 ex('NS.ShowStealthToast({ key = "Borni-Straighthorn", name = "Borni Straighthorn", level = 36, class = "DRUID" }); NS.ArmCard(); tick(0.1)')
 w, hw, hint = ev('WatchXStealthToast:GetWidth()'), ev('WatchXStealthToast.head:GetStringWidth()'), str(ev('WatchXStealthToast.hint:GetText()'))
 check(hint == "" or w >= 44 + hw + 14 + ev('WatchXStealthToast.hint:GetStringWidth()'), "the card's hint beside its heading, not over it (w %s, head %s, hint '%s')" % (w, hw, hint))
+# placed again later (the list refreshed): still room for both
+ex('NS.ShowStealthToast({ key = "Zio-Tk", name = "Zio Tk", level = 46, class = "ROGUE" }); NS.ArmCard(); NS.RefreshUI(); tick(0.3, 0.1)')
+w2 = ev('WatchXStealthToast:GetWidth()')
+need = 44 + ev('WatchXStealthToast.head:GetStringWidth()') + 14 + ev('WatchXStealthToast.hint:GetStringWidth()')
+check(str(ev('WatchXStealthToast.hint:GetText()')) == "" or w2 >= need, "…and after the card's placed again: still room for both (w %s, need %s)" % (w2, need))
 ex('hide(); tick(10)')
 
 # 6) the KOS player again, half an hour later (the list never opened in between): the card again

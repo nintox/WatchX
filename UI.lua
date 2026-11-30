@@ -603,6 +603,19 @@ function ns.SetTheme(name, fromWizardPage)
     local dlg = StaticPopup_Show("WATCHX_RELOADLOOK")
     if dlg then dlg.data = fromWizardPage end
 end
+-- Start over (Settings > WatchX): reloads after, so every frame is made again in its new place
+StaticPopupDialogs["WATCHX_RESETLAYOUT"] = {
+    text = "Put every WatchX bar back where it starts – its size and look too?\n\nThe game reloads after.",
+    button1 = YES, button2 = NO,
+    OnAccept = function() if ns.ResetLayout then ns.ResetLayout() end; ReloadUI() end,
+    timeout = 0, whileDead = true, hideOnEscape = true, preferredIndex = 3,
+}
+StaticPopupDialogs["WATCHX_RESETALL"] = {
+    text = "Put all WatchX settings back to the start?\n\nYour lists stay: KOS, enemies, bounties, notes, the Killboard, the rare watch list, your phone setup and profiles. The game reloads after.",
+    button1 = YES, button2 = NO,
+    OnAccept = function() if ns.ResetSettings then ns.ResetSettings() end; ReloadUI() end,
+    timeout = 0, whileDead = true, hideOnEscape = true, preferredIndex = 3,
+}
 StaticPopupDialogs["WATCHX_REMOVE"] = {
     text = "Remove %s from WatchX?",
     button1 = YES, button2 = NO,
@@ -1733,6 +1746,24 @@ local function BuildSettings()
     status:SetJustifyV("TOP")
     status:SetSpacing(3)
     y = y - 52
+    closeCard()
+
+    -- Start over: the bars, or all the settings (your lists stay)
+    section("START OVER")
+    do
+        local b1 = Button(o, "The bars back to the start", 220, 24, function() StaticPopup_Show("WATCHX_RESETLAYOUT") end)
+        b1:SetPoint("TOPLEFT", o, "TOPLEFT", L, y)
+        local h1 = o:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+        h1:SetPoint("LEFT", b1, "RIGHT", 10, 0)
+        h1:SetText("every bar where WatchX first puts it – its size and look too")
+        y = y - 30
+        local b2 = Button(o, "All settings back to the start", 220, 24, function() StaticPopup_Show("WATCHX_RESETALL") end)
+        b2:SetPoint("TOPLEFT", o, "TOPLEFT", L, y)
+        local h2 = o:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+        h2:SetPoint("LEFT", b2, "RIGHT", 10, 0)
+        h2:SetText("your lists stay – KOS, enemies, bounties, notes, the rare list, phone setup")
+        y = y - 34
+    end
     closeCard()
 
     -- About: who made it (only here – not on every window), and a coffee if you like it
@@ -6328,7 +6359,9 @@ function PlaceToast()
     else
         toast:SetScale(1)
         LoadPoint(toast, "toastPoint", { "TOP", "TOP", 0, -250 })
-        toast:SetWidth(math.max(200, toast.name:GetStringWidth() + 60, toast.head:GetStringWidth() + 60))
+        -- (room for the heading and its hint beside it – placed again later it shrank back, the hint over the heading)
+        local hw = (toast.hint:GetText() or "") ~= "" and ((toast.hint:GetStringWidth() or 0) + 20) or 0
+        toast:SetWidth(math.max(200, toast.name:GetStringWidth() + 60, toast.head:GetStringWidth() + 60 + hw))
         toast.docked = false
     end
     if ns.PlaceCard then ns.PlaceCard() end   -- the click on it goes along (out of combat)
@@ -20483,6 +20516,12 @@ end)() end
 -- Every new feature gets a line here, and a tick in the setup guide.
 do (function()
     local NEWS = {   -- newest first
+        { v = "2.39.0", items = {
+            { "Lists: KOS and WANTED apart", "All players: KOS (whose, under it) and WANTED (the reward) in columns of their own; KOS: who added each one and when. Sort by any column, and Show: on KOS, WANTED, seen today, never seen – or on the KOS tab each friend's. No more '?? Hunter' for one never seen.",
+              "Interface\\Icons\\INV_Misc_Note_02", function() if ns.ShowHistory then ns.ShowHistory("kos") end end },
+            { "Start over", "Settings > WatchX: the bars back to the start, or all settings – your lists stay. A new install puts the bars round the middle, ready to play.",
+              "Interface\\Icons\\Spell_Holy_Restoration", function() if ns.OpenSettings then ns.OpenSettings() end end },
+        } },
         { v = "2.38.1", items = {
             { "Like WatchX? Buy me a coffee", "Settings > WatchX, at the bottom (About): the link to copy – buymeacoffee.com/rikerud. Thank you!",
               "Interface\\Icons\\INV_Drink_04", function() if ns.OpenSettings then ns.OpenSettings() end end },
