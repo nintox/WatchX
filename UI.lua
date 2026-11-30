@@ -15990,32 +15990,97 @@ do (function()
             pcall(HBDP.RemoveAllWorldMapIcons, HBDP, "WatchX-seen")
             pcall(HBDP.RemoveAllMinimapIcons, HBDP, "WatchX-seen")
         end
-        if not On() then return end
+        if not On() then if ns.PaintMapButton then ns.PaintMapButton() end return end
+        -- "Every one's last spot" (the map's WatchX button): all of them on the world map, however old (a month at
+        -- most), the older the fainter; the minimap keeps to the last minutes
+        local all = db().kosMapAll == true
         local now, KEEP = time(), ns.MapPinMinutes() * 60
+        local LIMIT = all and 30 * 86400 or KEEP
         for key, r in pairs(db().enemies) do
             local a = r.seenAt
-            if a and a.m and a.x and now - (a.t or 0) < KEEP and (ns.IsKOS(key, nil, r.guild) or Open(r)) then
+            if a and a.m and a.x and now - (a.t or 0) < LIMIT and (ns.IsKOS(key, nil, r.guild) or Open(r)) then
                 shown[#shown + 1] = key
                 if HBDP then
                     local p = pins[key] or { world = Pin(false), mini = Pin(true) }
                     pins[key] = p
                     local cr, cg, cb = ClassColor(r.class)
                     local kos = ns.IsKOS(key, nil, r.guild)
-                    local age = (now - (a.t or now)) / KEEP
+                    local secs = now - (a.t or now)
+                    local age = secs / KEEP
                     for _, f in ipairs({ p.world, p.mini }) do
                         f.key = key
                         f.disc:SetVertexColor(cr, cg, cb, 1)
                         f.icon:SetTexture(kos and "Interface\\TargetingFrame\\UI-TargetingFrame-Skull" or "Interface\\MoneyFrame\\UI-GoldIcon")
-                        f:SetAlpha(1 - 0.6 * math.min(1, age))   -- (older: fainter)
+                        f:SetAlpha(secs < KEEP and (1 - 0.6 * math.min(1, age)) or 0.4)   -- (older: fainter)
                     end
                     p.world.label:SetText((r.name or key):gsub(" .*$", ""))
                     p.world.label:SetTextColor(cr, cg, cb)
                     pcall(HBDP.AddWorldMapIconMap, HBDP, "WatchX-seen", p.world, a.m, a.x, a.y, 3)
-                    pcall(HBDP.AddMinimapIconMap, HBDP, "WatchX-seen", p.mini, a.m, a.x, a.y, true, true)
+                    if secs < KEEP then pcall(HBDP.AddMinimapIconMap, HBDP, "WatchX-seen", p.mini, a.m, a.x, a.y, true, true) end
                 end
             end
         end
+        if ns.PaintMapButton then ns.PaintMapButton() end
     end
+    -- a button of its own on the world map (top right, beside the game's): how many are on it, and a click for what's
+    -- shown – on or off, the last 10 / 20 / 30 minutes, or every one's last spot
+    local mapBtn
+    function ns.PaintMapButton()
+        if not mapBtn then return end
+        local on = On()
+        mapBtn.icon:SetDesaturated(not on)
+        mapBtn.count:SetText((on and #shown > 0) and #shown or "")
+    end
+    local function MapButton()
+        if mapBtn or not WorldMapFrame then return end
+        local parent = WorldMapFrame.ScrollContainer
+        if type(parent) ~= "table" then parent = WorldMapFrame end   -- (the map's own area, else the whole map)
+        local b = ns.StyleButton(CreateFrame("Button", "WatchXMapButton", parent))
+        b:SetSize(32, 32)
+        if b.SetFrameLevel and parent.GetFrameLevel then b:SetFrameLevel((parent:GetFrameLevel() or 1) + 20) end
+        b:SetPoint("TOPRIGHT", parent, "TOPRIGHT", -8, -8)
+        b.icon = b:CreateTexture(nil, "ARTWORK")
+        b.icon:SetSize(22, 22)
+        b.icon:SetPoint("CENTER")
+        ns.SetIC(b.icon, ns.IC.skull)
+        b.count = b:CreateFontString(nil, "OVERLAY", "NumberFontNormalSmall")
+        b.count:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", -2, 2)
+        b:SetScript("OnEnter", function(self)
+            GameTooltip:SetOwner(self, "ANCHOR_LEFT")
+            GameTooltip:AddLine("WatchX: KOS and WANTED", 1, 0.82, 0)
+            local k, w = 0, 0
+            for _, key in ipairs(shown) do
+                local r = db().enemies[key]
+                if r and ns.IsKOS(key, nil, r.guild) then k = k + 1 else w = w + 1 end
+            end
+            if not On() then GameTooltip:AddLine("Off", 0.6, 0.6, 0.6)
+            else
+                GameTooltip:AddLine(k .. " KOS · " .. w .. " WANTED on the map", 1, 1, 1)
+                GameTooltip:AddLine(db().kosMapAll and "Every one's last spot – the older, the fainter"
+                    or ("Seen by you, your guild or friends the last " .. ns.MapPinMinutes() .. " minutes"), 0.7, 0.7, 0.7, true)
+            end
+            GameTooltip:AddLine("|cffffd100Click:|r what's shown", 1, 1, 1)
+            GameTooltip:Show()
+        end)
+        b:SetScript("OnLeave", GameTooltip_Hide)
+        b:SetScript("OnClick", function(self)
+            local d = db()
+            local CHECK, NONE = "|TInterface\\Buttons\\UI-CheckBox-Check:14:14|t ", "|T:14:14|t "
+            local function Mark(on) return on and CHECK or NONE end
+            local function Set(f) return function() f(); GameTooltip_Hide(); ns.RefreshSeenPins() end end
+            local all, m = d.kosMapAll == true, ns.MapPinMinutes()
+            ns.ShowMenu(self, "WatchX on the map", {
+                { Mark(On()) .. "KOS and WANTED on the map", Set(function() d.kosMap = (not On()) and nil or false end) },
+                { Mark(not all and m == 10) .. "Seen the last 10 minutes", Set(function() d.kosMapAll, d.kosMapMin = nil, nil; d.kosMap = nil end) },
+                { Mark(not all and m == 20) .. "Seen the last 20 minutes", Set(function() d.kosMapAll, d.kosMapMin = nil, 20; d.kosMap = nil end) },
+                { Mark(not all and m == 30) .. "Seen the last 30 minutes", Set(function() d.kosMapAll, d.kosMapMin = nil, 30; d.kosMap = nil end) },
+                { Mark(all) .. "Every one's last spot", Set(function() d.kosMapAll = true; d.kosMap = nil end) },
+            })
+        end)
+        mapBtn = b
+        ns.PaintMapButton()
+    end
+    ns.MapButton = MapButton
     function ns.SeenPins() return shown end
     function ns.RefreshSeenPins() ns.Safe("map pins", Refresh) end
     local queued
@@ -16028,7 +16093,10 @@ do (function()
     if C_Timer and C_Timer.NewTicker then C_Timer.NewTicker(60, function() if #shown > 0 then ns.Safe("map pins", Refresh) end end) end
     local ev = CreateFrame("Frame")
     pcall(ev.RegisterEvent, ev, "PLAYER_ENTERING_WORLD")
-    ev:SetScript("OnEvent", function() C_Timer.After(3, ns.RefreshSeenPins) end)
+    ev:SetScript("OnEvent", function()
+        ns.Safe("map button", MapButton)
+        C_Timer.After(3, ns.RefreshSeenPins)
+    end)
 end)() end
 
 -- Class procs: big text and the spell's icon mid-screen when one of your class's procs is up – an ability that only
