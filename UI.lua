@@ -18369,7 +18369,7 @@ do (function()
           text = "Put players – or whole guilds – on kill on sight, and gold on a player's head (WANTED). Your KOS list and bounties go to your guild and friends who run WatchX, and theirs come to you.\n\nThe Killboard ranks you, your guild and your friends by KOS kills, then bounties.",
           how = { "|cffffd100Right-click a player|r (their frame, the target, a row) – KOS, Avoid, a note",
                   "|cffffd100The Killboard|r – click the Enemies title, then Standings · or |cffffd100/wx standings|r",
-                  "|cffffd100Your own page|r – Me · or |cffffd100/wx me|r",
+                  "|cffffd100Your own page|r – Me · or |cffffd100/wx me|r  ·  |cffffd100/wx kos|r – who your KOS list reached",
                   "|cffffd100At a mailbox|r – one button pays every bounty you owe" },
           ticks = {
             Tick("Share my KOS list", "with my guild and friends", function() return db().kosShare ~= false end, function(v) db().kosShare = v end),
@@ -18641,7 +18641,7 @@ do (function()
               "Interface\\Icons\\Spell_Holy_DispelMagic", function() if ns.DispelTest then ns.DispelTest() end end },
             { "Killboard: who's rising, who's falling", "A green arrow up or a red one down – how many places since a week ago – and what each did this week, or how long they've been quiet.",
               "up", function() if ns.ShowHistory then ns.ShowHistory("standings") end end },
-            { "Who put them on KOS", "A KOS player's card says who added them – you, one of your other characters, or a guildmate or friend – and when.",
+            { "KOS: who, and both ways", "A KOS player's card says who added them, and when. Your list now goes out when you log in too – not only to those who log in after you. /wx kos: what went out and what came.",
               "skull", function() if ns.ShowHistory then ns.ShowHistory("kos") end end },
             { "ON / OFF switches", "Every setting is a green or red switch now, with what it does under it.",
               "Interface\\Icons\\INV_Misc_Gear_01", function() if ns.OpenSettings then ns.OpenSettings() end end },

@@ -3617,6 +3617,14 @@ end
     local queue, sender = {}, CreateFrame("Frame")
     local wait, burst = 0, 8
     local recent = {}   -- key..t -> time it was last sent or heard (no echo storms when syncing)
+    -- what KOS sharing did this session, for /wx kos: how many went out, who said hello, what came from whom and
+    -- why some of it wasn't taken
+    local kst = { sent = 0, failed = 0, hello = {}, heard = {} }
+    local function KNote(from, what)
+        local h = kst.heard[from] or {}
+        kst.heard[from] = h
+        h[what] = (h[what] or 0) + 1
+    end
     sender:Hide()
     sender:SetScript("OnUpdate", function(self, elapsed)
         wait = wait - elapsed
@@ -3626,7 +3634,7 @@ end
         if m.rk and recent[m.rk] and recent[m.rk] > m.at then wait = 0 return end   -- someone else just sent it
         if burst > 0 then burst, wait = burst - 1, 0.15 else wait = 1 end
         local ok = pcall(C_ChatInfo.SendAddonMessage, PREFIX, m.msg, m.chan, m.to)
-        if not ok then Log("wanted", "send failed", m.chan) end
+        if not ok then Log("wanted", "send failed", m.chan); kst.failed = kst.failed + 1 end
     end)
     local friends, friendList, friendsAt = {}, {}, -100   -- lower-case name -> true; online ones; when read
     local function Friends()
@@ -3683,6 +3691,7 @@ end
         if not fromSync then recent[rk] = time() end
         local note = Clean(r.note, 80) or ""
         SendKOS({ VER, "K", key, Clean(r.name, 40) or key, r.class or "", MyFull(), t, note }, fromSync and rk or nil)
+        kst.sent = kst.sent + 1
     end
     function ns.KOSShareChanged(key, on)   -- (ns.SetKOS: yours changed)
         local r = db.enemies[key]
@@ -3717,20 +3726,21 @@ end
     end
     local function KOSApply(op, f, from)
         local key = ns.ProperName(f[1])
-        if not ValidKey(key) or ns.NameProblem(key) then return end
+        if not ValidKey(key) or ns.NameProblem(key) then if op == "K" then KNote(from, "a name WatchX won't take") end return end
         local now = time()
         if op == "K" then
             local t = Int(f[5], 1, now + 300)
             local by = Clean(f[4], 60) or from
             if not t or IsMe(by) then return end
             local r = db.enemies[key]
-            if r and r.kosNo and r.kosNo >= t then return end              -- you took it off: stays off
-            if r and r.kos and not r.kosFrom then return end               -- yours already
-            if r and r.kosFrom and (r.kosT or 0) >= t then return end      -- nothing new
+            if r and r.kosNo and r.kosNo >= t then KNote(from, "you took off") return end         -- you took it off: stays off
+            if r and r.kos and not r.kosFrom then KNote(from, "on your own list") return end      -- yours already
+            if r and r.kosFrom and (r.kosT or 0) >= t then KNote(from, "had already") return end  -- nothing new
             recent["K" .. key .. t] = now
             r = ns.EnemyRecord(key, Clean(f[2], 40))
             if not r.class or r.class == "" then r.class = Clean(f[3], 12) end
             local fresh = not r.kos
+            KNote(from, fresh and "new" or "updated")
             r.kos, r.kosFrom, r.kosT, r.kosBy = true, by, t, nil
             local note = Clean(f[6], 80)
             if note and not r.note then r.note = note end
@@ -4508,7 +4518,11 @@ end
     local replyAt, lastReply
     local function Reply()
         replyAt = nil
-        if lastReply and time() - lastReply < 60 then return end
+        if lastReply and time() - lastReply < 60 then   -- (sent a moment ago: again once the minute's up, not never)
+            replyAt = true
+            C_Timer.After(61 - (time() - lastReply), function() ns.Safe("wanted", Reply) end)
+            return
+        end
         lastReply = time()
         local now = time()
         if KOSShare() then   -- your own KOS players (the newest first, at most 150)
@@ -4557,6 +4571,63 @@ end
         end
     end
 
+    -- /wx kos: where your KOS list goes, what went out and what came from whom this session (and why some wasn't
+    -- taken). /wx kos send: your list out now.
+    local function KOSMine()
+        local n = 0
+        for _, r in pairs(db.enemies) do if r.kos and not r.kosFrom then n = n + 1 end end
+        return n
+    end
+    local function KOSWhere()
+        local to = {}
+        if db.kosGuild ~= false and Plain(IsInGuild and IsInGuild()) == true then to[#to + 1] = "your guild" end
+        local fl = db.kosFriends ~= false and Friends() or {}
+        if #fl > 0 then
+            local names = {}
+            for i = 1, math.min(4, #fl) do names[i] = Show(fl[i]) end
+            to[#to + 1] = #fl .. (#fl == 1 and " friend online" or " friends online") .. " (" .. table.concat(names, ", ") .. (#fl > 4 and ", …" or "") .. ")"
+        end
+        return to
+    end
+    function ns.KOSSendNow()
+        if not KOSShare() then Print("KOS sharing is off – Settings > Enemies > Share my KOS list.") return end
+        local to = KOSWhere()
+        if #to == 0 then Print("Nobody to send your KOS list to: you're in no guild, and no friend is online.") return end
+        lastReply = nil
+        Reply()
+        Print("Sending your " .. math.min(KOSMine(), KOS_SYNC_MAX) .. " KOS players to " .. table.concat(to, " and ")
+            .. " – one a second. |cffaaaaaa/wx kos on their side shows what came.|r")
+    end
+    function ns.KOSWhy()
+        local function On2(v) return v ~= false and "|cff40ff40on|r" or "|cffff4040off|r" end
+        Print("|cffff3030KOS sharing|r " .. On2(db.kosShare) .. "  ·  guild " .. On2(db.kosGuild) .. "  ·  friends " .. On2(db.kosFriends)
+            .. "  ·  take theirs " .. On2(db.kosTake))
+        local to = KOSWhere()
+        Print("Goes to: " .. (#to > 0 and table.concat(to, " and ") or "|cffff4040nobody – no guild, no friend online|r"))
+        Print("Your own KOS: " .. KOSMine() .. "  ·  sent this session: " .. kst.sent
+            .. (kst.failed > 0 and ("  ·  |cffff4040the game refused " .. kst.failed .. " messages|r") or ""))
+        local hello = {}
+        for who, chan in pairs(kst.hello) do hello[#hello + 1] = Show(who) .. (chan == "WHISPER" and " (whisper)" or "") end
+        table.sort(hello)
+        Print("WatchX players heard this session: " .. (#hello > 0 and table.concat(hello, ", ") or "none yet"))
+        local any = false
+        for who, h in pairs(kst.heard) do
+            any = true
+            local parts = {}
+            for _, k in ipairs({ "new", "updated", "had already", "on your own list", "you took off" }) do
+                if h[k] then parts[#parts + 1] = h[k] .. " " .. k end
+            end
+            for k, n in pairs(h) do
+                if not (k == "new" or k == "updated" or k == "had already" or k == "on your own list" or k == "you took off") then
+                    parts[#parts + 1] = "|cffff4040" .. n .. " not taken: " .. k .. "|r"
+                end
+            end
+            Print("  KOS from " .. Show(who) .. ": " .. table.concat(parts, ", "))
+        end
+        if not any then Print("  No KOS heard from anyone this session.") end
+        Print("|cffaaaaaaBoth online: /wx kos send on one side, then /wx kos on the other shows what came.|r")
+    end
+
     -- Per sender at most 40 messages a minute (a flood is dropped, not shown).
     local buckets = {}
     local function Allowed(from, kos)
@@ -4590,14 +4661,21 @@ end
         end
         local wantOK = On() and From("wantedGuild", "wantedFriends")
         local kosOK = From("kosGuild", "kosFriends")
+        if op0 == "H" then kst.hello[from] = channel end
         if kosOp then
-            if not (kosOK and db.kosTake ~= false) then return end
+            if not (kosOK and db.kosTake ~= false) then
+                if op0 == "K" then
+                    KNote(from, (channel == "WHISPER" and not IsFriend(from)) and "whispered, not on your friends list"
+                        or "your settings say no")
+                end
+                return
+            end
         elseif op0 == "H" then
             if not (wantOK or (kosOK and KOSShare())) then return end
         elseif not wantOK then
             return
         end
-        if not Allowed(from, kosOp) then return end
+        if not Allowed(from, kosOp) then if op0 == "K" then KNote(from, "too many at once") end return end
         local op = table.remove(f, 1) and table.remove(f, 1)
         if kosOp then
             if op == "X" or op == "Y" or op == "S" then
@@ -4769,6 +4847,10 @@ end
                 if not On() and KOSShare() then   -- (bounties off, KOS on: hello for the KOS lists)
                     ns.helloNonce = tostring(math.random(100000, 999999))
                     SendKOS({ VER, "H", ns.helloNonce })
+                end
+                -- ...and yours to those already online (before, a list only went to whoever logged in after you)
+                if On() or KOSShare() then
+                    C_Timer.After(8, function() ns.Safe("wanted", function() if not replyAt then Reply() end end) end)
                 end
                 if On() then
                     ns.helloNonce = tostring(math.random(100000, 999999))
@@ -5650,6 +5732,9 @@ local function OnSlash(input)
         if ns.ShowKillingBlow then ns.Safe("killing blow", ns.ShowKillingBlow, nil) end
     elseif cmd == "new" or cmd == "news" or cmd == "whatsnew" or cmd == "changes" then
         if ns.ShowNews then ns.Safe("what's new", ns.ShowNews) end
+    elseif cmd == "kos" and (rest == "" or rest == "send" or rest == "why") then
+        if rest == "send" and ns.KOSSendNow then ns.Safe("kos", ns.KOSSendNow)
+        elseif ns.KOSWhy then ns.Safe("kos", ns.KOSWhy) end
     elseif cmd == "dispel" or cmd == "dispels" then
         if rest == "why" and ns.DispelWhy then ns.DispelWhy()
         elseif ns.DispelTest then ns.Safe("dispels", ns.DispelTest) end
