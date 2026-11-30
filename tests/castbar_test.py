@@ -98,6 +98,18 @@ ex('PlayerCastingBarFrame.unit = "player"; fire("PLAYER_ENTERING_WORLD", false, 
 check(ev('PlayerCastingBarFrame.unit') is None, "…again after a loading screen (the game set it up again)")
 ex('NS.db.castBar = false; NS.RefreshCast()')
 check(ev('PlayerCastingBarFrame.unit') == "player", "…back when WatchX's is off")
+# its look, like the shield bar's: the frame (gold, thin, none), the bar (matte, shiny, flat), background, opacity
+ex('NS.db.castBar = true; NS.RefreshCast()')
+check(ev('(select(4, select(2, NS.CastBarFrame()).edgeF:GetPoint(1)))') == -4, "the frame: gold (normal) – a little outside the bar, like the shield's")
+ex('NS.db.castFrame = "thin"; NS.RefreshCast()')
+check(ev('(select(4, select(2, NS.CastBarFrame()).edgeF:GetPoint(1)))') in (None, 0), "thin: on the bar")
+ex('NS.db.castTexture = "flat"; NS.RefreshCast()')
+check("WHITE8X8" in str(ev('select(2, NS.CastBarFrame()).fill:GetTexture()')) and not ev('select(2, NS.CastBarFrame()).shade:IsShown()'), "the bar: flat – one colour")
+ex('NS.db.castTexture = "shiny"; NS.RefreshCast()')
+check("UI-StatusBar" in str(ev('select(2, NS.CastBarFrame()).fill:GetTexture()')), "…shiny: the game's bar")
+ex('NS.db.castAlpha = 0.5; NS.RefreshCast()')
+check(ev('NS.CastBarFrame():GetAlpha()') == 0.5, "opacity 50%")
+ex('NS.db.castFrame = nil; NS.db.castTexture = nil; NS.db.castAlpha = nil; NS.RefreshCast()')
 # 7) the settings page and /wx cast
 ex('NS.db.castBar = true; NS.RefreshCast(); NS.OpenCastSettings(); tick(0.2, 0.1)')
 check(ev('WatchXCastOptions and WatchXCastOptions:IsShown()'), "Settings > Cast bar")

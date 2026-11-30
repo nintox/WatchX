@@ -12282,6 +12282,27 @@ do (function()
     local cur              -- the cast going: { name, icon, dur, start, channel, lag, guid }
     local sent, sentAt = {}, nil   -- castGUID -> when it was sent; the last one sent
     local COLORS = { cast = { 1, 0.7, 0 }, channel = { 0.35, 0.85, 0.35 }, fail = { 0.9, 0.15, 0.15 } }
+    local function Color(k)   -- (yours from its settings, or the normal one)
+        local c = db().castColors and db().castColors[k]
+        if type(c) == "table" and c[1] then return c end
+        return COLORS[k]
+    end
+    -- its look, like the shield bar's: the frame (gold – a little outside it – thin, none), the bar (matte, shiny, flat)
+    local function FrameStyle() local f = db().castFrame return (f == "thin" or f == "none") and f or "gold" end
+    local function BarLook() local v = db().castTexture return (v == "shiny" or v == "flat") and v or "matte" end
+    local function Edge(e, around, style)
+        e:ClearAllPoints()
+        if style == "gold" then
+            e:SetPoint("TOPLEFT", around, "TOPLEFT", -4, 4); e:SetPoint("BOTTOMRIGHT", around, "BOTTOMRIGHT", 4, -4)
+        else
+            e:SetAllPoints(around)
+        end
+        if style == "none" then
+            if e.SetBackdrop then e:SetBackdrop(nil) end
+        elseif Backdrop(e, { edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border", edgeSize = style == "gold" and 12 or 8 }) then
+            e:SetBackdropBorderColor(EDGE[1], EDGE[2], EDGE[3], style == "gold" and 1 or 0.9)
+        end
+    end
     local function D() return db() end
     local function On() return D() and D().castBar == true end
     local function Opt(k) return D()[k] ~= false end
@@ -12301,12 +12322,22 @@ do (function()
     local function Look()
         if not box then return end
         local w, h, ic = W(), H(), ns.CastIconSize()
-        local gap = ic > 0 and 4 or 0
+        local style = FrameStyle()
+        local gap = ic > 0 and (style == "gold" and 11 or 5) or 0
         box:SetSize(ic + gap + w, math.max(h, ic))
         box:SetScale(ClampScale(D().castScale))
         box.icon:SetSize(math.max(1, ic), math.max(1, ic))
         box.icon:SetShown(ic > 0 and (cur or box.example) and true or false)
         box.iconEdge:SetShown(ic > 0)
+        box.iconFrame:SetShown(ic > 0)
+        Edge(bar.edgeF, bar, style)
+        Edge(box.iconFrame, box.icon, style)
+        box.iconEdge:SetShown(ic > 0 and style == "none")   -- (no frame: a thin line round the icon all the same)
+        bar.back:SetColorTexture(ns.Tone(0.08, 0.06, 0.04, math.max(0, math.min(1, tonumber(D().castBg) or 0.9))))
+        local look = BarLook()
+        bar.fill:SetTexture(look == "shiny" and "Interface\\TargetingFrame\\UI-StatusBar" or "Interface\\Buttons\\WHITE8X8")
+        bar.shade:SetShown(look == "matte")
+        box:SetAlpha(math.max(0.1, math.min(1, tonumber(D().castAlpha) or 1)))
         bar:ClearAllPoints()
         bar:SetPoint("RIGHT", box, "RIGHT", 0, 0)
         bar:SetSize(w, h)
@@ -12366,6 +12397,7 @@ do (function()
         local back = bar:CreateTexture(nil, "BACKGROUND")
         back:SetAllPoints()
         back:SetColorTexture(ns.Tone(0.08, 0.06, 0.04, 0.9))
+        bar.back = back
         bar.clip = CreateFrame("Frame", nil, bar)
         bar.clip:SetPoint("TOPLEFT", bar, "TOPLEFT", 2, -2)
         bar.clip:SetPoint("BOTTOMRIGHT", bar, "BOTTOMRIGHT", -2, 2)
@@ -12374,6 +12406,14 @@ do (function()
         bar.fill = bar.mover:CreateTexture(nil, "ARTWORK")
         bar.fill:SetAllPoints()
         bar.fill:SetTexture("Interface\\TargetingFrame\\UI-StatusBar")
+        -- matte: a soft shade over the fill – a little light on top, a little dark below
+        bar.shade = bar.mover:CreateTexture(nil, "ARTWORK", nil, 1)
+        bar.shade:SetAllPoints(bar.fill)
+        bar.shade:SetColorTexture(1, 1, 1, 1)
+        if not (CreateColor and bar.shade.SetGradient
+                and pcall(bar.shade.SetGradient, bar.shade, "VERTICAL", CreateColor(0, 0, 0, 0.3), CreateColor(1, 1, 1, 0.12))) then
+            bar.shade:SetColorTexture(0, 0, 0, 0.12)
+        end
         bar.spark = bar.mover:CreateTexture(nil, "OVERLAY")
         bar.spark:SetTexture("Interface\\CastingBar\\UI-CastingBar-Spark")
         bar.spark:SetBlendMode("ADD")
@@ -12389,9 +12429,10 @@ do (function()
         local edge = CreateFrame("Frame", nil, bar)
         edge:SetAllPoints()
         edge:SetFrameLevel((bar:GetFrameLevel() or 1) + 4)
-        if Backdrop(edge, { edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border", edgeSize = 10 }) then
-            edge:SetBackdropBorderColor(EDGE[1], EDGE[2], EDGE[3], 0.9)
-        end
+        bar.edgeF = CreateFrame("Frame", nil, bar)   -- its frame (Settings: gold, thin, none)
+        bar.edgeF:SetFrameLevel((bar:GetFrameLevel() or 1) + 3)
+        box.iconFrame = CreateFrame("Frame", nil, box)
+        box.iconFrame:SetFrameLevel((box:GetFrameLevel() or 1) + 3)
         bar.name = edge:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
         bar.name:SetPoint("LEFT", bar, "LEFT", 6, 0)
         bar.name:SetJustifyH("LEFT")
@@ -12405,7 +12446,10 @@ do (function()
             box.fade = box:CreateAnimationGroup()
             local a = box.fade:CreateAnimation("Alpha")
             a:SetFromAlpha(1); a:SetToAlpha(0); a:SetDuration(0.35)
-            box.fade:SetScript("OnFinished", function() if not cur and not box.example then box:Hide() end box:SetAlpha(1) end)
+            box.fade:SetScript("OnFinished", function()
+                if not cur and not box.example then box:Hide() end
+                box:SetAlpha(math.max(0.1, math.min(1, tonumber(D().castAlpha) or 1)))
+            end)
         end
         box:Hide()
         Look()
@@ -12441,10 +12485,10 @@ do (function()
         local c = cur
         local now = GetTime()
         local done = math.max(0, math.min(1, (now - c.start) / c.dur))
-        local col = c.channel and COLORS.channel or COLORS.cast
+        local col = Color(c.channel and "channel" or "cast")
         bar.fill:SetVertexColor(col[1], col[2], col[3], 1)
         if box.fade then box.fade:Stop() end
-        box:SetAlpha(1)
+        box:SetAlpha(math.max(0.1, math.min(1, tonumber(D().castAlpha) or 1)))
         Place(c.channel and (1 - done) or done)
         if bar.ag then
             bar.ag:Stop()
@@ -12473,7 +12517,8 @@ do (function()
         bar.spark:Hide()
         if how == "fail" then
             Place(1)
-            bar.fill:SetVertexColor(COLORS.fail[1], COLORS.fail[2], COLORS.fail[3], 1)
+            local f = Color("fail")
+            bar.fill:SetVertexColor(f[1], f[2], f[3], 1)
             bar.name:SetText(c.why or "Interrupted")
             bar.time:SetText("")
             C_Timer.After(0.7, function() if not cur and box.fade then box.fade:Play() elseif not cur then box:Hide() end end)
@@ -12624,7 +12669,8 @@ do (function()
             Build()
             if cur then return end
             box.example = true
-            bar.fill:SetVertexColor(COLORS.cast[1], COLORS.cast[2], COLORS.cast[3], 1)
+            local cc = Color("cast")
+            bar.fill:SetVertexColor(cc[1], cc[2], cc[3], 1)
             Place(0.6)
             bar.spark:Show()
             bar.name:SetText("Frostbolt")
@@ -12633,7 +12679,7 @@ do (function()
             box.icon:SetShown(ns.CastIconSize() > 0)
             Lag({ dur = 3, lag = 0.12 })
             if box.fade then box.fade:Stop() end
-            box:SetAlpha(1)
+            box:SetAlpha(math.max(0.1, math.min(1, tonumber(D().castAlpha) or 1)))
             box:Show()
         elseif box and box.example then
             box.example = nil
@@ -12762,6 +12808,62 @@ do (function()
         check("…and the whole cast", "\"1.2 / 2.5\"", "castTotal", true)
         check("Latency", "red at the end: from sending the cast to the server starting it – cast the next one there", "castLag", true)
         check("Latency in ms", "under the bar", "castLagText", false)
+        heading("LOOK")
+        local function cycle(label, key, names, order, get, hint)
+            local lab = page:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+            lab:SetPoint("TOPLEFT", page, "TOPLEFT", L + 4, y - 4)
+            lab:SetText(label)
+            local b = FlatButton(page, "", 98, 20)
+            b:SetPoint("TOPLEFT", page, "TOPLEFT", CTRL, y - 1)
+            b:SetScript("OnClick", function()
+                local cur, at = get(), 1
+                for i, k in ipairs(order) do if k == cur then at = i end end
+                db()[key] = order[at % #order + 1]
+                changed()
+            end)
+            local h = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+            h:SetPoint("LEFT", b, "RIGHT", 10, 0)
+            h:SetText(hint)
+            refresh[#refresh + 1] = function() SetButtonText(b, names[get()] .. "  |cff999999»|r") end
+            y = y - 27
+        end
+        cycle("Frame", "castFrame", { gold = "Gold", thin = "Thin", none = "None" }, { "gold", "thin", "none" }, FrameStyle,
+            "click: gold (like WatchX's others) · thin · none")
+        cycle("Bar", "castTexture", { matte = "Matte", shiny = "Shiny", flat = "Flat" }, { "matte", "shiny", "flat" }, BarLook,
+            "click: soft shade · the game's shiny bar · one flat colour")
+        stepper("Background", "0%: just the bar", "castBg", 0.9, 0.1, 0, 1, function(v) return Pct(v) end)
+        stepper("Opacity", "how see-through the whole thing is", "castAlpha", 1, 0.1, 0.1, 1, function(v) return Pct(v) end)
+        -- the colours: a swatch each to click (the game's colour picker)
+        local function swatch(label, key, x)
+            local b = CreateFrame("Button", nil, page)
+            b:SetSize(44, 18)
+            b:SetPoint("TOPLEFT", page, "TOPLEFT", x + 110, y)
+            local e = b:CreateTexture(nil, "BACKGROUND")
+            e:SetAllPoints()
+            e:SetColorTexture(EDGE[1], EDGE[2], EDGE[3], 0.9)
+            local fill = b:CreateTexture(nil, "ARTWORK")
+            fill:SetPoint("TOPLEFT", 2, -2); fill:SetPoint("BOTTOMRIGHT", -2, 2)
+            local hl = b:CreateTexture(nil, "HIGHLIGHT")
+            hl:SetAllPoints()
+            hl:SetColorTexture(1, 1, 1, 0.2)
+            b:SetScript("OnClick", function()
+                ns.PickColor(Color(key), function(r, g, bl)
+                    db().castColors = type(db().castColors) == "table" and db().castColors or {}
+                    db().castColors[key] = { r, g, bl }
+                    changed()
+                end)
+            end)
+            b:SetScript("OnEnter", function(self) Tip(self, label, "Click: pick its colour") end)
+            b:SetScript("OnLeave", GameTooltip_Hide)
+            local lab = page:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+            lab:SetPoint("TOPLEFT", page, "TOPLEFT", x + 4, y - 2)
+            lab:SetText(label)
+            refresh[#refresh + 1] = function() local c = Color(key); fill:SetColorTexture(c[1], c[2], c[3], 1) end
+        end
+        swatch("Cast", "cast", L); swatch("Channel", "channel", L + 200); swatch("Interrupted", "fail", L + 400); y = y - 26
+        local normal = Button(page, "Normal colours", 130, 22, function() db().castColors = nil; changed() end)
+        normal:SetPoint("TOPLEFT", page, "TOPLEFT", L, y)
+        y = y - 30
         heading("SIZE")
         stepper("Icon size", "0 = no icon · normal 24", "castIcon", 24, 2, 0, 64, function(v) return tostring(math.floor(v)) end)
         stepper("Width", "normal 240", "castWidth", 240, 20, 120, 500, function(v) return tostring(math.floor(v)) end)
@@ -19597,7 +19699,7 @@ do (function()
         { v = "2.38.0", items = {
             { "To the middle", "A new resolution or UI scale left your bars off to one side: they're now kept against the middle of the screen, and Unlock bars has a To the middle button that puts them back. Unlocked, click a bar: its settings – right-click: hide it.",
               "Interface\\Icons\\INV_Misc_Spyglass_03", function() if ns.StartMove then ns.StartMove() end end },
-            { "Cast bar", "Your own casts, like Quartz: the spell's icon (its size yours), the time, and your latency in red at the end – cast the next one there. Off unless you switch it on: Settings > Cast bar.",
+            { "Cast bar", "Your own casts, like Quartz: the spell's icon (its size yours), the time, and your latency in red at the end – cast the next one there. Its frame, bar, colours like the shield bar's. Off unless you switch it on: Settings > Cast bar.",
               "Interface\\Icons\\Spell_Frost_FrostBolt02", function() if ns.CastDemo then ns.CastDemo() end end },
             { "Buff warnings without the sound", "A buff running out still says so mid-screen and in chat – the sound can be switched off: Buff warnings, \"Sound with it\".",
               "Interface\\Icons\\Spell_Holy_Silence", function() if ns.OpenBuffSettings then ns.OpenBuffSettings() end end },
