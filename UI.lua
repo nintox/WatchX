@@ -56,26 +56,71 @@ local function Flat(f, alpha)
     end
 end
 
--- The window look: dark stone with Blizzard's gold trim, and the title on a header plate over the top edge.
-local WINDOW_LOOK = { bgFile = "Interface\\FrameGeneral\\UI-Background-Rock",
-    edgeFile = "Interface\\DialogFrame\\UI-DialogBox-Gold-Border", tile = true, tileSize = 256, edgeSize = 24,
+-- Titles and headings in Cinzel (bundled, SIL Open Font License: Media/Fonts/Cinzel-OFL.txt). It has Latin letters
+-- only, so it's for WatchX's own words – never a player's name.
+ns.TITLE_FONT = "Interface\\AddOns\\WatchX\\Media\\Fonts\\Cinzel-Bold.ttf"
+function ns.TitleFont(fs, size)
+    if not (fs and fs.SetFont) then return fs end
+    local ok, set = pcall(fs.SetFont, fs, ns.TITLE_FONT, size or 15, "")
+    if not ok or set == false then fs:SetFontObject("GameFontNormal") end
+    if fs.SetShadowColor then fs:SetShadowColor(0, 0, 0, 1); fs:SetShadowOffset(1, -1) end
+    return fs
+end
+ns.STONE = { 0.102, 0.086, 0.067 }   -- the windows' dark warm stone
+ns.GOLD_HI = { 1, 0.82, 0 }
+
+-- The window look: dark warm stone in Blizzard's gold trim, the title in Cinzel at the top left, a faint warm
+-- light under it.
+local WINDOW_LOOK = { bgFile = "Interface\\Buttons\\WHITE8X8",
+    edgeFile = "Interface\\DialogFrame\\UI-DialogBox-Gold-Border", tile = false, edgeSize = 24,
     insets = { left = 6, right = 6, top = 6, bottom = 6 } }
-local function Window(f, title, plateW)
+local function Window(f, title)
     if Backdrop(f, WINDOW_LOOK) then
-        f:SetBackdropColor(0.16, 0.15, 0.14, 0.98)
+        f:SetBackdropColor(ns.STONE[1], ns.STONE[2], ns.STONE[3], 0.97)
     else
         Flat(f, 0.97)
     end
-    if f.SetClampRectInsets then f:SetClampRectInsets(0, 0, 12, 0) end   -- the plate may stick out at the top
-    local plate = f:CreateTexture(nil, "ARTWORK")
-    plate:SetTexture("Interface\\DialogFrame\\UI-DialogBox-Header")
-    plate:SetSize(plateW or 220, 64)
-    plate:SetPoint("TOP", f, "TOP", 0, 12)
+    local glow = f:CreateTexture(nil, "BACKGROUND", nil, 1)
+    glow:SetPoint("TOPLEFT", f, "TOPLEFT", 6, -6)
+    glow:SetPoint("TOPRIGHT", f, "TOPRIGHT", -6, -6)
+    glow:SetHeight(36)
+    glow:SetColorTexture(1, 1, 1, 1)
+    local ok = CreateColor and glow.SetGradient
+        and pcall(glow.SetGradient, glow, "VERTICAL", CreateColor(0.8, 0.64, 0.3, 0), CreateColor(0.8, 0.64, 0.3, 0.09))
+    if not ok then glow:SetColorTexture(0.8, 0.64, 0.3, 0.04) end
     local text = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-    text:SetPoint("TOP", plate, "TOP", 0, -14)
+    ns.TitleFont(text, 16)
+    text:SetTextColor(ns.GOLD_HI[1], ns.GOLD_HI[2], ns.GOLD_HI[3])
+    text:SetPoint("TOPLEFT", f, "TOPLEFT", 16, -13)
     text:SetText(title or "")
-    f.plate, f.plateText = plate, text
+    f.plateText, f.titleGlow = text, glow
     return text
+end
+
+-- A tab: a WatchX button with an icon before its name; the one that's on has a gold edge and gold name, the others
+-- are dimmed (ns.TabState).
+function ns.StyleTab(b, icon, coords)
+    if icon then
+        b.icon = b:CreateTexture(nil, "ARTWORK")
+        b.icon:SetSize(14, 14)
+        b.icon:SetTexture(icon)
+        if coords then b.icon:SetTexCoord(unpack(coords)) else b.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92) end
+        local fs = b:GetFontString()
+        local w = fs and fs:GetStringWidth() or 40
+        b:SetWidth(math.max(b:GetWidth(), w + 34))
+        b.icon:SetPoint("LEFT", b, "LEFT", 8, 0)
+        if fs then fs:ClearAllPoints(); fs:SetPoint("LEFT", b.icon, "RIGHT", 5, 0) end
+    end
+    return b
+end
+function ns.TabState(b, on)
+    b:SetAlpha(on and 1 or 0.55)
+    if b.SetBackdropBorderColor then
+        if on then b:SetBackdropBorderColor(1, 0.82, 0.2, 1) else b:SetBackdropBorderColor(EDGE[1], EDGE[2], EDGE[3], 0.6) end
+    end
+    if b.SetBackdropColor then
+        if on then b:SetBackdropColor(0.20, 0.155, 0.09, 0.98) else b:SetBackdropColor(0.12, 0.10, 0.07, 0.96) end
+    end
 end
 
 -- A red tooltip edge on a child frame (the alert bar is a secure button: nothing is added to the button itself).
@@ -202,6 +247,7 @@ function ns.Card(o, x, y, w, title)
     c.edges[4]:SetPoint("TOPRIGHT", c.bg, "TOPRIGHT"); c.edges[4]:SetPoint("BOTTOMRIGHT", c.bg, "BOTTOMRIGHT"); c.edges[4]:SetWidth(1)
     if title then
         c.title = o:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+        ns.TitleFont(c.title, 13)
         c.title:SetPoint("TOPLEFT", o, "TOPLEFT", x + 10, y - 8)
         c.title:SetText(title)
         c.title:SetTextColor(ACCENT[1], ACCENT[2], ACCENT[3])
@@ -1864,7 +1910,17 @@ ns.STCOLS = {
         { key = "last", label = "Last kill", w = 90, j = "RIGHT", num = true },
     },
 }
-local HIST_W = 12 + 803 + 40
+local HIST_W = 960
+-- the columns of a tab, stretched to the window's width (the widths above are the proportions)
+local function ColWidths(cols)
+    if cols._ws then return cols._ws end
+    local total = 0
+    for _, c in ipairs(cols) do total = total + c.w end
+    local k, ws = math.max(1, (HIST_W - 58) / math.max(1, total)), {}
+    for i, c in ipairs(cols) do ws[i] = math.floor(c.w * k) end
+    cols._ws = ws
+    return ws
+end
 
 local function BuildHistory()
     local f = CreateFrame("Frame", "WatchXHistory", UIParent)
@@ -1893,14 +1949,21 @@ local function BuildHistory()
     f.tabs = {}
     local prev
     -- the enemy side first; Avoid on its own at the end, apart and in orange: people on your side you don't play with
-    for _, t in ipairs({ { "all", "All players" }, { "kos", "KOS" }, { "guilds", "KOS guilds" }, { "wanted", "Wanted" }, { "notes", "Notes" },
-            { "standings", "Standings" }, { "avoid", "|cffff9a40Avoid|r" } }) do
-        local b = FlatButton(f, t[2], 78, 22, function()
+    local SKULL = { 0.75, 1, 0.25, 0.5 }   -- (the skull in the raid icons sheet)
+    for _, t in ipairs({ { "all", "All players", "Interface\\Icons\\INV_Misc_Head_Human_01" },
+            { "kos", "KOS", "Interface\\TargetingFrame\\UI-RaidTargetingIcons", SKULL },
+            { "guilds", "KOS guilds", "Interface\\Icons\\INV_Shirt_GuildTabard_01" },
+            { "wanted", "Wanted", "Interface\\Icons\\INV_Misc_Coin_02" }, { "notes", "Notes", "Interface\\Icons\\INV_Misc_Note_01" },
+            { "standings", "Standings", "Interface\\Icons\\INV_Crown_01" },
+            { "avoid", "|cffff9a40Avoid|r", "Interface\\Buttons\\UI-GroupLoot-Pass-Up", { 0, 1, 0, 1 } } }) do
+        local b = FlatButton(f, t[2], 78, 24, function()
             f.tab = t[1]
             f.backTo, f.guildFilter = nil, nil
             ns.RefreshHistory()
         end)
-        if prev then b:SetPoint("LEFT", prev, "RIGHT", t[1] == "avoid" and 28 or 4, 0) else b:SetPoint("TOPLEFT", f, "TOPLEFT", 14, -40) end
+        ns.StyleTab(b, t[3], t[4])
+        if t[1] == "avoid" then b:SetPoint("TOPRIGHT", f, "TOPRIGHT", -16, -40)   -- your side: apart, at the far end
+        elseif prev then b:SetPoint("LEFT", prev, "RIGHT", 4, 0) else b:SetPoint("TOPLEFT", f, "TOPLEFT", 14, -40) end
         if t[1] == "avoid" then
             f.avoidTab = b
             b:SetScript("OnEnter", function(self) Tip(self, "Avoid", "Players on your side you don't want to play with – not enemies.") end)
@@ -1911,8 +1974,8 @@ local function BuildHistory()
         prev = b
     end
     f.search = CreateFrame("EditBox", nil, f, "InputBoxTemplate")
-    f.search:SetSize(170, 20)
-    f.search:SetPoint("TOPRIGHT", f, "TOPRIGHT", -18, -41)
+    f.search:SetSize(200, 20)
+    f.search:SetPoint("TOPRIGHT", f, "TOPRIGHT", -40, -11)   -- on the title's line
     f.search:SetAutoFocus(false)
     f.search:SetScript("OnTextChanged", function(self)
         -- typing: one refresh a moment after the last letter, not one per letter (it sorts up to 2000 players)
@@ -2108,16 +2171,16 @@ end
 
 -- Lays out the header and a row's cells for a column set.
 local function PlaceColumns(cols, cells, parent, y)
-    local x = 0
+    local x, ws = 0, ColWidths(cols)
     for c, col in ipairs(cols) do
         local fs = cells[c]
         fs:ClearAllPoints()
         fs:SetPoint("TOPLEFT", parent, "TOPLEFT", x + 6, y)
-        fs:SetWidth(col.w - 8)
+        fs:SetWidth(ws[c] - 8)
         fs:SetHeight(HIST_ROW_H - 1)
         fs:SetJustifyH(col.j)
         fs:Show()
-        x = x + col.w
+        x = x + ws[c]
     end
     for c = #cols + 1, #cells do cells[c]:Hide() end
 end
@@ -2130,7 +2193,7 @@ function ns.RefreshHistory()
     local standTab = f.tab == "standings"
     local huntersView = standTab and f.stView == "hunters"
     local cols = standTab and (huntersView and ns.STCOLS.hunters or ns.STCOLS.wanted) or guildsTab and GCOLS or wantedTab and WCOLS or PCOLS
-    for _, b in ipairs(f.tabs) do b:SetAlpha(b.key == f.tab and 1 or 0.5) end
+    for _, b in ipairs(f.tabs) do ns.TabState(b, b.key == f.tab) end
     f.addG:SetShown(guildsTab); f.addGB:SetShown(guildsTab)
     f.addW:SetShown(f.tab == "wanted")
     f.stWanted:SetShown(standTab); f.stHunt:SetShown(standTab)
@@ -2148,13 +2211,13 @@ function ns.RefreshHistory()
         local col = cols[i]
         if col then
             h:ClearAllPoints()
-            h:SetPoint("TOPLEFT", f, "TOPLEFT", x, -68)
-            h:SetWidth(col.w - 2)
+            h:SetPoint("TOPLEFT", f, "TOPLEFT", x, -72)
+            h:SetWidth(ColWidths(cols)[i] - 2)
             h.key, h.num = col.key, col.num
             h.text:SetJustifyH(col.j)
             h.text:SetText(col.label .. (srt[1] == col.key and (srt[2] and " v" or " ^") or ""))
             h:Show()
-            x = x + col.w
+            x = x + ColWidths(cols)[i]
         else
             h:Hide()
         end
@@ -2165,7 +2228,6 @@ function ns.RefreshHistory()
     f.search.hint:SetShown(q == "" and not f.search:HasFocus())
     f.clear:SetShown(q ~= "")
     f.back:SetShown(f.backTo ~= nil and f.tab ~= "guilds")
-    if f.avoidTab then f.avoidTab:SetShown(not f.back:IsShown()) end   -- (the Back button takes its place for a moment)
     local function match(...)
         if q == "" then return true end
         for i = 1, select("#", ...) do
@@ -2269,10 +2331,10 @@ function ns.RefreshHistory()
     for i = 1, n do
         local it, row = items[i], HistoryRow(i)
         if row.cols ~= cols then PlaceColumns(cols, row.cells, row, 0); row.cols = cols end   -- (only when the tab's kind changed)
-        local alt = (i % 2 == 0) and 0.05 or 0
+        local alt = (i % 2 == 0) and 0.03 or 0
         if standTab then
             row.guild = nil
-            row.bar:SetColorTexture(0.11 + alt, 0.09 + alt, 0.06 + alt, 0.9)
+            row.bar:SetColorTexture(0.165 + alt, 0.133 + alt, 0.098 + alt, 0.95)
             local medal = it.rank == 1 and "|cffffd700" or it.rank == 2 and "|cffd0d0e0" or it.rank == 3 and "|cffcd7f32" or "|cffaaaaaa"
             local v
             if huntersView then
@@ -2299,7 +2361,7 @@ function ns.RefreshHistory()
             end
         elseif guildsTab then
             row.key, row.guild, row.hunter = nil, it.name, nil
-            row.bar:SetColorTexture(0.11 + alt, 0.09 + alt, 0.06 + alt, 0.9)
+            row.bar:SetColorTexture(0.165 + alt, 0.133 + alt, 0.098 + alt, 0.95)
             row.edge:SetColorTexture(it.kos == 1 and 1 or 0.3, it.kos == 1 and 0.2 or 0.3, it.kos == 1 and 0.2 or 0.3, 1)
             local v = { "<" .. it.name .. ">", it.players, it.kosPlayers > 0 and ("|cffff5050" .. it.kosPlayers .. "|r") or "0",
                 "|cffffd100" .. it.kills .. "|r", "|cffff6060" .. it.deaths .. "|r",
@@ -2310,7 +2372,7 @@ function ns.RefreshHistory()
             local r = it.r
             local cr, cg, cb = ClassColor(r.class)
             row.key, row.guild, row.hunter = it.key, nil, nil
-            row.bar:SetColorTexture(0.11 + alt, 0.09 + alt, 0.06 + alt, 0.9)
+            row.bar:SetColorTexture(0.165 + alt, 0.133 + alt, 0.098 + alt, 0.95)
             row.edge:SetColorTexture(cr, cg, cb, 1)
             local wst = r.wanted and ns.WantedState(r.wanted)
             local v = { (it.kos and "|cffff3030KOS|r " or "") .. (wst and ((wst.owe > 0 and "|cffff8040OWED|r ")
