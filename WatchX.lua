@@ -3420,6 +3420,7 @@ end
         return st
     end
     ns.WantedDebts = Debts
+    ns.WantedClaims = Claims
     ns.ClaimedByMe = ClaimedByMe
     ns.MyName = MyFull
     -- A kill claimed: one kill = the earliest wins (then the name), the same on every client; several = each kill
