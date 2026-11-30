@@ -157,14 +157,36 @@ ex('C_UnitAuras.GetPlayerAuraBySpellID = function(id) if id == 13033 then return
 check(ev('bar()') == "Ice Barrier | SEC401 +SEC99", "the game gives each one's amount (hidden): shown as it gives them: " + str(ev('bar()')))
 # nothing per shield, the total hidden too: the total only
 ex('C_UnitAuras.GetPlayerAuraBySpellID = function(id) if id == 13033 or id == 10225 then return { name = "SEC" } end end; UnitGetTotalAbsorbs = function() return "SECT" end; tick(0.3, 0.1)')
-check(ev('bar()') == "Ice Barrier + Fire Ward | SECT" and ev('lines()') == 1, "nothing per shield, the total hidden: the total, named for both, the ward a line: " + str(ev('bar()')))
+check(ev('bar()') == "Ice Barrier | SECT incl. 175" and ev('lines()') == 1, "nothing per shield, the total hidden: the total, the ward's part in it, the ward a line: " + str(ev('bar()')))
 # Wards as: In the bar (the default) – the total has the ward in it: not drawn after it again (seen in game: Ice Barrier
 # 623 with the Fire Ward's 175 drawn on past the bar's end)
 ex('local o = NS.db.shieldWardStyle; NS.db.shieldWardStyle = nil; OLDSTYLE = o; tick(0.3, 0.1)')
-check(ev('segs()') == 0 and ev('bar()') == "Ice Barrier + Fire Ward | SECT", "in the bar, only the hidden total: no ward drawn after it (in it already), named for both: " + str(ev('segs()')) + " " + str(ev('bar()')))
+check(ev('segs()') == 1 and ev('bar()') == "Ice Barrier | SECT incl. 175", "in the bar, only the hidden total: the ward's part shown in it, '623 incl. 175': " + str(ev('segs()')) + " " + str(ev('bar()')))
+p = ev('(function() local a, rel, b = WatchXShield.segs[1]:GetPoint(1) return a .. " " .. b .. " " .. tostring(rel == WatchXShield.bar:GetStatusBarTexture()) end)()')
+check(p == "TOPRIGHT TOPRIGHT true", "…drawn inside the fill, at its end – not after it, off the bar: " + str(p))
+# the game lets a hidden number be worked with: the shield's own worked out – "448 +175", as out of a fight
+ex('issecretvalue = function(v) return v == 623 or (type(v) == "string" and v:sub(1, 3) == "SEC") end; UnitGetTotalAbsorbs = function() return 623 end; tick(0.3, 0.1)')
+check(ev('bar()') == "Ice Barrier | 448 +175" and ev('segs()') == 1, "a hidden total that can be worked with: 448 +175: " + str(ev('bar()')))
+ex('issecretvalue = function(v) return type(v) == "string" and v:sub(1, 3) == "SEC" end')
+# the hidden amount can't be joined to text: the wards' part beside it, a text of its own
+ex('NOJOIN = setmetatable({}, { __concat = function() error("a secret") end, __tostring = function() return "SECT" end }); issecretvalue = function(v) return v == NOJOIN or (type(v) == "string" and v:sub(1, 3) == "SEC") end; UnitGetTotalAbsorbs = function() return NOJOIN end; tick(0.3, 0.1)')
+check(ev('tostring(WatchXShield.amount:GetText())') == "SECT" and "incl. 175" in str(ev('WatchXShield.amount2:GetText()')), "…a hidden amount that can't be joined to text: 'incl. 175' beside it, a text of its own: " + str(ev('WatchXShield.amount2:GetText()')))
+ex('issecretvalue = function(v) return type(v) == "string" and v:sub(1, 3) == "SEC" end; UnitGetTotalAbsorbs = function() return "SECT" end; tick(0.3, 0.1)')
+check(ev('WatchXShield.amount2:GetText()') == "", "joined again: nothing beside it")
 ex('UnitGetTotalAbsorbs = function() return 623 end; tick(0.3, 0.1)')
 check(ev('segs()') == 1 and ev('bar()') == "Ice Barrier | 448 +175", "the total readable: each its own again – the ward after the shield, in the bar: " + str(ev('bar()')))
 ex('NS.db.shieldWardStyle = OLDSTYLE; UnitGetTotalAbsorbs = function() return "SECT" end; tick(0.3, 0.1)')
+ex('NOJOIN = nil')
+# Fire Ward cast in the fight (seen in game: the bar said only "Ice Barrier 623"): your own cast tells it – the spell
+# hidden, its GUID has it; Fire and Frost Ward's shared cooldown can't
+ex('wardsBefore = nil; COMBAT = false; C_UnitAuras.GetPlayerAuraBySpellID = function() return nil end; UnitGetTotalAbsorbs = nil; AURAS = {}; issecretvalue = nil; fire("UNIT_AURA", "player"); tick(0.3, 0.1)')
+ex('AURAS = { S("Ice Barrier", 13033, 140) }; AURAS[1].expirationTime = T + 50; TIPS[140] = "Absorbs 448 damage."; fire("UNIT_AURA", "player"); tick(0.3, 0.1)')
+check(ev('bar()') == "Ice Barrier | 448", "Ice Barrier up before the fight: 448: " + str(ev('bar()')))
+ex('COMBAT = true; issecretvalue = function(v) return v == "SEC" or v == "SECT" end; UnitGetTotalAbsorbs = function() return "SECT" end; C_UnitAuras.GetPlayerAuraBySpellID = function(id) if id == 13033 then return { name = "SEC" } end end; C_Spell.GetSpellName = function(id) return ({ [13033] = "Ice Barrier", [8458] = "Fire Ward" })[id] end; AURAS = { { name = "SEC", spellId = "SEC", auraInstanceID = "SEC" } }; tick(0.3, 0.1)')
+check(ev('bar()') == "Ice Barrier | SECT", "in a fight, only Ice Barrier: its hidden total: " + str(ev('bar()')))
+ex('C_Spell.GetSpellDescription = function(id) if id == 8458 then return "Absorbs 175 Fire damage." end end; fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-3-4170-0-7-8458-0000ABCDEF", "SEC"); tick(0.3, 0.1)')
+check(ev('bar()') == "Ice Barrier | SECT incl. 175" and ev('lines()') == 1, "Fire Ward cast in the fight (spell hidden, read from the cast): 'incl. 175' in orange, in the bar: " + str(ev('bar()')))
+ex('C_Spell.GetSpellDescription = function(id) return nil end')
 ex('CHATLINES = {}; SlashCmdList.WATCHX("shield why")')
 check("won't say what's in it" in ev('table.concat(CHATLINES, " | ")'), "/wx shield why in a fight: what the game says of each one")
 ex('COMBAT = false; C_UnitAuras.GetPlayerAuraBySpellID = function() return nil end; UnitGetTotalAbsorbs = nil; AURAS = {}; issecretvalue = nil; fire("UNIT_AURA", "player"); tick(0.3, 0.1)')

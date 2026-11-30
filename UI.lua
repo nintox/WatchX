@@ -14167,8 +14167,9 @@ do (function()
     -- gave isn't taken as gone – the game may just be hiding it)
     local instTrust = {}
     -- a shield of yours seen cast in a fight by its cooldown starting (the game's news of it doesn't always come –
-    -- seen in game): name -> GetTime() it was cast
+    -- seen in game) or by your own cast of it: name -> GetTime() it was cast
     local castAt = {}
+    local castId = {}   -- name -> the spell id it was cast with (its text says what it holds new)
     local function ShieldsUp()
         local f = C_UnitAuras and C_UnitAuras.GetPlayerAuraBySpellID
         if type(f) ~= "function" then return nil end
@@ -14205,6 +14206,7 @@ do (function()
         for n, t in pairs(castAt) do
             if now - t < (DUR[n] or 30) then
                 if not seen[n] then seen[n] = true; names[#names + 1] = n end
+                idOf[n] = idOf[n] or castId[n]
                 ends[n] = ends[n] or (t + (DUR[n] or 30))
             else
                 castAt[n] = nil
@@ -14297,8 +14299,11 @@ do (function()
         fr.iconBox.edge:SetFrameLevel(math.max(fr.swipe:GetFrameLevel(), fr.cd:GetFrameLevel()) + 1)
         fr.name = fr.bar:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
         fr.name:SetPoint("LEFT", fr.bar, "LEFT", 4, 0)
+        -- amount2: the wards' part ("+175"), when the game won't let a hidden amount be joined to it
+        fr.amount2 = fr.bar:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+        fr.amount2:SetPoint("RIGHT", fr.bar, "RIGHT", -4, 0)
         fr.amount = fr.bar:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-        fr.amount:SetPoint("RIGHT", fr.bar, "RIGHT", -4, 0)
+        fr.amount:SetPoint("RIGHT", fr.amount2, "LEFT", 0, 0)
         fr.name:SetPoint("RIGHT", fr.amount, "LEFT", -4, 0)
         fr.name:SetJustifyH("LEFT")
         fr.name:SetWordWrap(false)
@@ -14423,13 +14428,15 @@ do (function()
         local style = FrameStyle()
         -- the icon: as tall as the bar (as wide, upright), its frame clear of the bar's
         local gap = style == "gold" and 11 or 5
-        fr.amount:ClearAllPoints(); fr.iconBox:ClearAllPoints(); fr.extra:ClearAllPoints()
+        fr.amount:ClearAllPoints(); fr.amount2:ClearAllPoints(); fr.iconBox:ClearAllPoints(); fr.extra:ClearAllPoints()
         if vert then
             fr.amount:SetPoint("TOP", fr, "BOTTOM", 0, -6)
+            fr.amount2:SetPoint("LEFT", fr.amount, "RIGHT", 0, 0)
             fr.iconBox:SetPoint("BOTTOM", fr, "TOP", 0, gap)
             fr.extra:SetPoint("TOP", fr.amount, "BOTTOM", 0, -3)
         else
-            fr.amount:SetPoint("RIGHT", fr.bar, "RIGHT", -4, 0)
+            fr.amount2:SetPoint("RIGHT", fr.bar, "RIGHT", -4, 0)
+            fr.amount:SetPoint("RIGHT", fr.amount2, "LEFT", 0, 0)
             fr.iconBox:SetPoint("RIGHT", fr, "LEFT", -gap, 0)
             fr.extra:SetPoint("TOP", fr, "BOTTOM", 0, -6)
         end
@@ -14448,6 +14455,7 @@ do (function()
         local font = h >= 20 and "GameFontHighlight" or "GameFontHighlightSmall"
         fr.name:SetFontObject(font)
         fr.amount:SetFontObject(h >= 16 and "GameFontHighlight" or "GameFontHighlightSmall")
+        fr.amount2:SetFontObject(h >= 16 and "GameFontHighlight" or "GameFontHighlightSmall")
         for _, l in ipairs(fr.lines or {}) do l.look = nil end   -- (the ward lines: their look again when next drawn)
         if fr.lastPaint and ns.ShieldRepaint then ns.ShieldRepaint() end
     end
@@ -14463,12 +14471,12 @@ do (function()
         local vert = db().shieldVertical == true
         local fill = fr.bar.GetStatusBarTexture and fr.bar:GetStatusBarTexture()
         local len = (vert and fr.bar:GetHeight() or fr.bar:GetWidth()) or 0
-        local n, prev = 0, fill
+        local n, prev, back = 0, fill, nil
         for _, wd in ipairs(wards or {}) do
             local a = tonumber(Plain(wd.amount))
-            -- (quiet: only the game's total is known, and the ward's in it – drawn after it again, it was counted twice
-            -- and ran off the end of the bar)
-            if fill and a and a > 0 and not wd.quiet and cap and cap > 0 and len > 0 then
+            -- (quiet: only the game's total is known, and the ward's in it – drawn after it, it was counted twice and ran
+            -- off the end of the bar; so inside the fill, back from its end. Not known: not drawn)
+            if fill and a and a > 0 and wd.known ~= false and cap and cap > 0 and len > 0 then
                 n = n + 1
                 local t = fr.segs[n]
                 if not t then
@@ -14479,13 +14487,26 @@ do (function()
                 t:SetVertexColor(wd.color[1], wd.color[2], wd.color[3], 1)
                 t:ClearAllPoints()
                 local size = math.max(1, math.floor(len * math.min(1, a / cap) + 0.5))
-                if vert then
-                    t:SetPoint("BOTTOMLEFT", prev, "TOPLEFT", 0, 0); t:SetPoint("BOTTOMRIGHT", prev, "TOPRIGHT", 0, 0); t:SetHeight(size)
+                if wd.quiet then   -- inside the fill: the first at its end, the next before that one
+                    if vert then
+                        if back then t:SetPoint("TOPLEFT", back, "BOTTOMLEFT", 0, 0); t:SetPoint("TOPRIGHT", back, "BOTTOMRIGHT", 0, 0)
+                        else t:SetPoint("TOPLEFT", fill, "TOPLEFT", 0, 0); t:SetPoint("TOPRIGHT", fill, "TOPRIGHT", 0, 0) end
+                        t:SetHeight(size)
+                    else
+                        if back then t:SetPoint("TOPRIGHT", back, "TOPLEFT", 0, 0); t:SetPoint("BOTTOMRIGHT", back, "BOTTOMLEFT", 0, 0)
+                        else t:SetPoint("TOPRIGHT", fill, "TOPRIGHT", 0, 0); t:SetPoint("BOTTOMRIGHT", fill, "BOTTOMRIGHT", 0, 0) end
+                        t:SetWidth(size)
+                    end
+                    back = t
                 else
-                    t:SetPoint("TOPLEFT", prev, "TOPRIGHT", 0, 0); t:SetPoint("BOTTOMLEFT", prev, "BOTTOMRIGHT", 0, 0); t:SetWidth(size)
+                    if vert then
+                        t:SetPoint("BOTTOMLEFT", prev, "TOPLEFT", 0, 0); t:SetPoint("BOTTOMRIGHT", prev, "TOPRIGHT", 0, 0); t:SetHeight(size)
+                    else
+                        t:SetPoint("TOPLEFT", prev, "TOPRIGHT", 0, 0); t:SetPoint("BOTTOMLEFT", prev, "BOTTOMRIGHT", 0, 0); t:SetWidth(size)
+                    end
+                    prev = t
                 end
                 t:Show()
-                prev = t
             end
         end
         for i = n + 1, #fr.segs do fr.segs[i]:Hide() end
@@ -14544,18 +14565,29 @@ do (function()
         local style = WardStyle()
         local wl = d.shieldWards ~= false and wards and #wards > 0 and wards or nil
         local lines = style == "lines" and wl or nil
-        if wl and style ~= "text" then   -- what the wards hold too, on the bar: "448 +523" (hidden ones too: the game shows them)
+        -- what the wards hold too, on the bar: "448 +523" – or "623 incl. 175" when only the total is known (the ward's in
+        -- it); hidden ones too (the game shows them)
+        local tail = ""
+        if wl and style ~= "text" then
             for _, wd in ipairs(wl) do
-                if not wd.quiet then
-                    local ok, r = pcall(function() return shown .. " " .. Hex(wd.color) .. "+" .. Short(wd.amount) .. (wd.guess and "?" or "") .. "|r" end)
-                    if ok and r ~= nil then shown = r end
+                if wd.known ~= false then
+                    local ok, r = pcall(function() return tail .. " " .. Hex(wd.color) .. (wd.quiet and "incl. " or "+") .. Short(wd.amount) .. (wd.guess and "?" or "") .. "|r" end)
+                    if ok and r ~= nil then tail = r end
                 end
             end
         end
         Lines(lines)
-        if cooling then shown = "" end
-        pcall(fr.amount.SetText, fr.amount, shown)
+        -- one text, if the game lets a hidden amount be joined to more; else the wards' part beside it, a text of its own
+        local joined
+        if tail ~= "" then local ok, r = pcall(function() return shown .. tail end); if ok then joined = r end end
+        if cooling then shown, joined, tail = "", nil, "" end
+        if joined then
+            pcall(fr.amount.SetText, fr.amount, joined); fr.amount2:SetText("")
+        else
+            pcall(fr.amount.SetText, fr.amount, shown); pcall(fr.amount2.SetText, fr.amount2, tail)
+        end
         fr.amount:SetShown(d.shieldAmount ~= false)
+        fr.amount2:SetShown(d.shieldAmount ~= false)
         -- in the bar: room for the wards after the shield's own (what they held at most)
         local cap = math.max(1, tonumber(top) or 1)
         local inside = style == "inside" and wl or nil
@@ -14903,9 +14935,25 @@ do (function()
                 local amt = split and live[w.name] or was[w.name] or 1
                 if est then amt = math.min(amt, math.max(0, total - wardSum)); wardSum = wardSum + amt end
                 wards[#wards + 1] = { amount = amt, top = seen and seen.top or was[w.name] or (type(Plain(amt)) == "number" and amt) or 1,
-                    color = SCHOOL[w.school], school = w.school, quiet = not (split or est) }   -- (quiet: the total has it)
+                    color = SCHOOL[w.school], school = w.school, quiet = not (split or est),   -- (quiet: the total has it)
+                    known = split or was[w.name] ~= nil, name = w.name }
             end
             if est then mainAmt = math.max(0, total - wardSum) end
+            -- the total hidden (a fight): the wards' part taken off it, if the game lets a hidden number be worked with –
+            -- then "448 +175" as out of a fight; else the total, with the wards' part shown in it ("623 incl. 175")
+            if mainAmt == nil and #wards > 0 and Secret(total) then
+                local sum = 0
+                for _, wd in ipairs(wards) do
+                    if wd.known and type(Plain(wd.amount)) == "number" then sum = sum + wd.amount else sum = nil break end
+                end
+                if sum then
+                    local ok, m = pcall(function() return total - sum end)
+                    if ok and m ~= nil then
+                        mainAmt = m
+                        for _, wd in ipairs(wards) do wd.quiet = false end
+                    end
+                end
+            end
             if #onBar > 0 then
                 local sc = #mains == 0 and (schoolBy[onBar[1]] or WARD_SCHOOL[onBar[1]])
                 l.names = table.concat(onBar, " + ") .. (sc and (" (" .. sc .. ")") or "")
@@ -14921,9 +14969,9 @@ do (function()
                 if type(Plain(mainAmt)) == "number" then top = math.max(top, mainAmt) end
                 l.mainTop = top
                 Paint(l.names, mainAmt, top, l.color, l.icon, nil, false, wards)
-            else   -- only the total: the wards are in it – the name says so ("Ice Barrier + Fire Ward  623")
+            else   -- only the total: the wards are in it – what they hold shown in it ("623 incl. 175"), else named ("Ice Barrier + Fire Ward")
                 local names = l.names
-                if db().shieldWards ~= false then for _, w in ipairs(wl) do names = names .. " + " .. w.name end end
+                if db().shieldWards ~= false then for _, wd in ipairs(wards) do if not wd.known then names = names .. " + " .. wd.name end end end
                 Paint(names, total or l.top, l.top, l.color, l.icon, nil, total == nil, wards)
             end
             SetTimer(soon, soonDur)
@@ -15255,7 +15303,33 @@ do (function()
     local ev = CreateFrame("Frame")
     for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "UNIT_ABSORB_AMOUNT_CHANGED", "SPELL_UPDATE_COOLDOWN" }) do pcall(ev.RegisterEvent, ev, e) end
     if ev.RegisterUnitEvent then pcall(ev.RegisterUnitEvent, ev, "UNIT_AURA", "player") else pcall(ev.RegisterEvent, ev, "UNIT_AURA") end
-    ev:SetScript("OnEvent", function(_, e, unit, info)
+    if ev.RegisterUnitEvent then pcall(ev.RegisterUnitEvent, ev, "UNIT_SPELLCAST_SUCCEEDED", "player") else pcall(ev.RegisterEvent, ev, "UNIT_SPELLCAST_SUCCEEDED") end
+    -- your own cast of a shield or ward: up now, holding all it can – in a fight the game says nothing else of it (the
+    -- buff hidden, the spell hidden; Fire and Frost Ward share a cooldown, so that can't tell which). The cast's GUID
+    -- has the spell in it.
+    local function OwnCast(guid, id)
+        id = Plain(id)
+        if type(id) ~= "number" then
+            local g = Plain(guid)
+            id = type(g) == "string" and tonumber(g:match("^Cast%-%d+%-%d+%-%d+%-%d+%-(%d+)%-")) or nil
+        end
+        if not id then return false end
+        local n = SpellName(id)
+        if not (n and (DUR[n] or WARD_SCHOOL[n] or (ns.IsShieldAura and ns.IsShieldAura(id, n)))) then return false end
+        castAt[n], castId[n] = GetTime(), id
+        if WARD_SCHOOL[n] then
+            schoolBy[n] = schoolBy[n] or WARD_SCHOOL[n]
+            local full = FromText(Desc(id))
+            if full then wardSeen[n] = { amount = full, top = full } end   -- (new: all it holds, not what the last one had left)
+        end
+        return true
+    end
+    ev:SetScript("OnEvent", function(_, e, unit, info, a3)
+        if e == "UNIT_SPELLCAST_SUCCEEDED" then
+            if unit ~= "player" then return end
+            local ok, mine = pcall(OwnCast, info, a3)
+            if not (ok and mine) then return end
+        end
         if (e == "UNIT_AURA" or e == "UNIT_ABSORB_AMOUNT_CHANGED") and unit ~= "player" then return end
         if e == "SPELL_UPDATE_COOLDOWN" then   -- (a cast: one of your shields cast now? its cooldown read again)
             ns.Safe("shield", SeenCasts)
@@ -18667,6 +18741,8 @@ do (function()
               "up", function() if ns.ShowHistory then ns.ShowHistory("standings") end end },
             { "KOS: who, and both ways", "A KOS player's card says who added them, and when. Your list now goes out when you log in too – not only to those who log in after you. /wx kos: what went out and what came.",
               "skull", function() if ns.ShowHistory then ns.ShowHistory("kos") end end },
+            { "Shield bar in a fight", "A Fire or Frost Ward cast mid-fight shows in its own colour with what it holds – \"448 +175\", or \"623 incl. 175\" when the game only gives the total.",
+              "Interface\\Icons\\Spell_Ice_Lament", function() if ns.ShieldDemo then ns.ShieldDemo() end end },
             { "ON / OFF switches", "Every setting is a green or red switch now, with what it does under it.",
               "Interface\\Icons\\INV_Misc_Gear_01", function() if ns.OpenSettings then ns.OpenSettings() end end },
             { "The map button finds a free spot", "The WatchX button on the world map steps around other addons' buttons. Shift-drag it to put it where you want.",
