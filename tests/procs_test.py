@@ -225,8 +225,7 @@ CreateFrame = function(kind, name, parent, tmpl)
             self.g = g
             GROUPS[self.unit .. spot] = g
             local b = oCF("Button", nil, self)
-            b.gicon = b:CreateTexture()
-            b.GetIcon = function() return b.gicon end
+            b.SetIcon = function(_, tex) b.gotIcon = tex end
             b.SetApplicationCount = function(_, fs) b.gotCount = fs end
             b.SetDurationText = function(_, fs) b.gotTime = fs end
             b.SetDurationCooldown = function(_, cd) b.gotCd = cd end
@@ -253,7 +252,8 @@ check(ev('GROUPS.target1 ~= nil and GROUPS.target1.filter == "HARMFUL" and GROUP
 check(ev('GROUPS.player1.ids[400625] == nil'), "not Heating Up (only from 3 stacks: the game can't be told that)")
 check(ev('WatchXProc:IsShown()'), "the spot holding them is shown (they show only inside it)")
 b = 'GROUPS.player1.b'
-check(ev(b + '.edge ~= nil and ' + b + '.gicon:IsShown()'), "the game's button dressed: its own icon (the right one, whatever Forever's IDs), WatchX's gold edge")
+check(ev(b + '.edge ~= nil and ' + b + '.gotIcon ~= nil and ' + b + '.gotIcon == ' + b + '.icon and ' + b + '.icon:IsShown()'),
+      "the game's button dressed: the game draws the proc's icon in WatchX's own texture (its buttons come without one), WatchX's gold edge")
 check(ev(b + '.gotCount == ' + b + '.count and ' + b + '.gotTime == ' + b + '.time and ' + b + '.gotName == ' + b + '.name and ' + b + '.gotCd ~= nil'),
       "the game writes its stacks, time left and name in WatchX's texts, and runs the sweep")
 check(ev('GROUPS.player1.layout.elementWidth') == 52 and ev('GROUPS.player1.layout.elementSpacing') == 8, "close together: size 52, 8 apart as standard (Space between)")

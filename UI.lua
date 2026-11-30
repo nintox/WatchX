@@ -14523,15 +14523,15 @@ do (function()
         if type(b) ~= "table" or b.wxDressed then return end
         b.wxDressed = true
         pcall(b.EnableMouse, b, false)
-        local icon = b.GetIcon and b:GetIcon()
-        if icon then
-            pcall(function() icon:ClearAllPoints(); icon:SetAllPoints(b); icon:SetTexCoord(0.08, 0.92, 0.08, 0.92); icon:Show() end)
-        end
         local face = CreateFrame("Frame", nil, b)
         face:SetAllPoints(b)
         Dress(face, true)
-        face.icon:Hide(); face.shadow:Hide(); face.glow:Hide()   -- (the game's own icon under it; no halo over it)
+        face.glow:Hide()   -- (no halo over the icon: it would sit on top of it here)
         face.press:Hide()
+        -- the icon: WatchX's own texture, the game drawing the proc's icon in it (its buttons come without one – as
+        -- ForeverAuras binds its icon; seen in game: just the empty frames)
+        face.icon:SetTexture(nil)
+        if b.SetIcon and not pcall(b.SetIcon, b, face.icon) then BOX.why = "the icon: the game wouldn't draw it" end
         -- the sweep: the game's own timer over the icon, under the edge and numbers
         local cd = CreateFrame("Cooldown", nil, face, "CooldownFrameTemplate")
         cd:SetAllPoints(b)
@@ -14560,7 +14560,7 @@ do (function()
         if b.SetApplicationCount and not pcall(b.SetApplicationCount, b, face.count) then BOX.why = "the stacks: the game wouldn't write them" end
         face.name:SetText("")
         if b.SetSpellName then pcall(b.SetSpellName, b, face.name) end
-        for _, k in ipairs({ "glow2", "count", "name", "pulses", "edge", "time" }) do b[k] = face[k] end
+        for _, k in ipairs({ "icon", "glow2", "count", "name", "pulses", "edge", "time" }) do b[k] = face[k] end
         b.face = face
         local e = { b = b, face = face, cd = cd }
         -- the game plays these: the slide-in each time a proc comes to this button, the light while it's shown
