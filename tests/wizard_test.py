@@ -52,6 +52,30 @@ check(ev('(function() for _, s in ipairs(switches()) do if (s.get() and "ON" or 
       "each says what's on: ON when on, OFF when off")
 ex('local s = switches()[1]; NOWAS = s.get() and true or false; s:SetChecked(not NOWAS); s:GetScript("OnClick")(s); NOW = s.get() and true or false; NOWT = s.label:GetText(); s:SetChecked(NOW and false or true); s:GetScript("OnClick")(s)')
 check(ev('NOW') != ev('NOWAS') and ev('NOWT') == ("ON" if ev('NOW') else "OFF"), "click one: it flips, and its colour with it")
+# every part on the settings' first page has its switch in the setup guide too (flip it there: a tick there changes)
+ex(r"""
+function guideVals()
+  local t = {}
+  for _, p in ipairs(NS.WizardPages()) do for _, tk in ipairs(p.ticks or {}) do local ok, v = pcall(tk[3]); t[#t + 1] = ok and (v and true or false) or "err" end end
+  return t
+end
+function missing()
+  local out = {}
+  for _, sw in ipairs(switches()) do
+    local before = guideVals()
+    local was = sw.get() and true or false
+    sw:SetChecked(not was); sw:GetScript("OnClick")(sw)
+    local after, changed = guideVals(), false
+    for i = 1, #before do if before[i] ~= after[i] then changed = true end end
+    if (sw.get() and true or false) ~= was then sw:SetChecked(was); sw:GetScript("OnClick")(sw) end
+    if not changed then out[#out + 1] = sw.nameFS and sw.nameFS:GetText() or "?" end
+  end
+  return table.concat(out, ", ")
+end
+""")
+miss = str(ev('missing()'))
+check(miss == "", "every part on the settings' first page has its switch in the setup guide" + (" – missing: " + miss if miss else ""))
+
 errs = errors(ev)
 check(len(errs) == 0, "no Lua errors " + (str(errs[0])[:300] if errs else ""))
 print("wizard:", "ALL PASSED" if not fails else "%d FAILED" % len(fails))

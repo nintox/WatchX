@@ -5648,6 +5648,8 @@ local function OnSlash(input)
         if ns.CardsTest then ns.Safe("cards", ns.CardsTest) end
     elseif cmd == "kb" or cmd == "killingblow" then
         if ns.ShowKillingBlow then ns.Safe("killing blow", ns.ShowKillingBlow, nil) end
+    elseif cmd == "new" or cmd == "news" or cmd == "whatsnew" or cmd == "changes" then
+        if ns.ShowNews then ns.Safe("what's new", ns.ShowNews) end
     elseif cmd == "dispel" or cmd == "dispels" then
         if rest == "why" and ns.DispelWhy then ns.DispelWhy()
         elseif ns.DispelTest then ns.Safe("dispels", ns.DispelTest) end

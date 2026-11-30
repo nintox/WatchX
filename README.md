@@ -14,6 +14,9 @@ The first time you log in, a **setup guide** opens: a page for each part of Watc
 use it, and ticks to switch it on or off. Skip it and the Enemies list is on, the rare scan off. Again any time:
 **Setup guide** at the top of the settings, or `/wx setup`.
 
+After an update, **What's new** shows once when you log in: a line for each new part, with a Show button.
+Again any time: **What's new** at the top of the settings, or `/wx new`.
+
 ## PvP
 
 - **Enemies** – the enemy players around you, newest first: who has you targeted, who went into Stealth or

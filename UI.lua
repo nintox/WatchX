@@ -355,8 +355,10 @@ function ns.SwitchRow(parent, x, y, label, hint, width)
         if width then h:SetWidth(width); h:SetJustifyH("LEFT"); h:SetWordWrap(false) end
         h:SetText(hint)
         name.hint = h
+        cb.nameFS = name
         return cb, name, 38
     end
+    cb.nameFS = name
     return cb, name, 30
 end
 
@@ -1122,6 +1124,10 @@ do
         win.guide:SetPoint("RIGHT", win.lock, "LEFT", -8, 0)
         win.guide:SetScript("OnEnter", function(self) Tip(self, "Setup guide", "A page for each part of WatchX: what it does, how to use it, and ticks to switch it on or off. Also /wx setup.") end)
         win.guide:SetScript("OnLeave", GameTooltip_Hide)
+        win.news = Button(win, "What's new", 100, 22, function() if ns.ShowNews then win:Hide(); ns.ShowNews() end end)
+        win.news:SetPoint("RIGHT", win.guide, "LEFT", -8, 0)
+        win.news:SetScript("OnEnter", function(self) Tip(self, "What's new", "What's new in this version of WatchX. It shows once by itself after an update. Also /wx new.") end)
+        win.news:SetScript("OnLeave", GameTooltip_Hide)
         win.lock:SetScript("OnEnter", function(self)
             Tip(self, (ns.IsMoving and ns.IsMoving()) and "Lock bars" or "Unlock bars",
                 "Unlocked, you can drag the bars and icons, and size them by their bottom edge or the wheel. "
@@ -16570,7 +16576,9 @@ do (function()
             if not fr then Build() end
             fr.moving = true
             local samples = { { "out", { name = "Blessing of Freedom", id = 1044 }, { name = "Enemy 3", class = "PALADIN", player = true, hostile = true } },
-                              { "in", { name = "Ice Barrier", id = 11426 }, { name = "Enemy 2", class = "PRIEST", player = true, hostile = true } } }
+                              { "in", { name = "Ice Barrier", id = 11426 }, { name = "Enemy 2", class = "PRIEST", player = true, hostile = true } },
+                              { "out", { name = "Polymorph", id = 118 }, { name = "Player 2", class = "WARRIOR", player = true } },
+                              { "in", { name = "Power Word: Fortitude", id = 1243 }, { name = "Enemy 1", class = "SHAMAN", player = true, hostile = true } } }
             for i, r in ipairs(rows) do
                 r.anim:Stop()
                 local s = samples[i]
@@ -18369,8 +18377,12 @@ do (function()
                 function(v) db().lowHp = v; if ns.UpdateLowHP then ns.UpdateLowHP() end end),
             Tick("Swing timer", "your next melee swing", function() return db().swingTimer ~= false end,
                 function(v) db().swingTimer = v; if ns.RefreshSwing then ns.RefreshSwing() end end),
+            Tick("Wand timer", "your next wand shot (a hunter's: Auto Shot)", function() return db().wandTimer ~= false end,
+                function(v) db().wandTimer = v; if ns.RefreshSwing then ns.RefreshSwing() end end),
             Tick("Dispels", "yours, and an enemy's off you", function() return db().dispels ~= false end,
-                function(v) db().dispels = v end) } },
+                function(v) db().dispels = v end),
+            Tick("+Combat / -Combat", "on screen when a fight starts and ends", function() return db().combatText == true end,
+                function(v) db().combatText = v end) } },
         { title = "Leveling and more", img = "leveling",
           text = "An XP bar that says when you'll level, your XP boosts (rested, food, sleeping bag, campfire), an icon for each of your own buffs you're missing – click it to cast – and a warning before a buff runs out.",
           how = { "|cffffd100Shift-click the XP bar|r – count XP an hour again from now",
@@ -18397,16 +18409,27 @@ do (function()
                   "|cffffd100Settings > WatchX|r – your phone link (ntfy or Discord), and a test" },
           ticks = {
             Tick("Rare scan", "rare mobs and the names you add", function() return db().scanOn == true end, function(v) if ns.SetScan then ns.SetScan(v) else db().scanOn = v end end),
+            Tick("Spots on the map", "where to stand for the rares you watch", function() return db().mapSpots ~= false end,
+                function(v) db().mapSpots = v; if ns.UpdateMapPins then ns.Safe("map pins", ns.UpdateMapPins) end end),
             Tick("Alert on any enemy player", "phone and the red bar, outside instances", function() return db().enemyPlayers == true end,
-                function(v) if ns.SetEnemyPlayers then ns.SetEnemyPlayers(v) else db().enemyPlayers = v end end) } },
+                function(v) if ns.SetEnemyPlayers then ns.SetEnemyPlayers(v) else db().enemyPlayers = v end end),
+            Tick("Attacked while idle or AFK", "a phone alert", function() return db().attackAlert == true end,
+                function(v) db().attackAlert = v end),
+            Tick("AFK logout warning", "a phone alert 5 minutes before", function() return db().afkWarn == true end,
+                function(v) db().afkWarn = v end) } },
         { title = "All set", logo = true,
           text = "WatchX is ready. Everything here can be changed later – each part has its own page in the settings, and the first page switches whole parts on or off.",
           how = { "|cffffd100/wx|r – the settings (also Esc > Options > AddOns > WatchX)",
                   "|cffffd100Unlock bars|r (top of the settings) – drag anything where you want it",
                   "|cffffd100Click Enemies|r (the list's title) – the Enemies window",
                   "|cffffd100/wx standings|r – the Killboard · |cffffd100/wx me|r – your page",
-                  "|cffffd100/wx cards|r – the warning cards · |cffffd100/wx setup|r – this guide again" } },
+                  "|cffffd100/wx cards|r – the warning cards · |cffffd100/wx setup|r – this guide again",
+                  "|cffffd100/wx new|r – what's new (shown once after each update)" },
+          ticks = {
+            Tick("Minimap button", "click: the settings · drag it round the minimap", function() return not (db().minimap and db().minimap.hide) end,
+                function(v) if ns.SetMinimapShown then ns.SetMinimapShown(v) end end) } },
     }
+    ns.WizardPages = function() return PAGES end   -- (a test: every part of the settings has its tick here)
     local function Pages()
         local t = {}
         for _, p in ipairs(PAGES) do if not p.show or p.show() then t[#t + 1] = p end end
@@ -18531,6 +18554,9 @@ do (function()
         -- the ticks under the text
         local th = wz.text:GetStringHeight() or 60
         local y = -52 - 26 - th - 18
+        local nt = #(p.ticks or {})
+        local step = 38
+        if nt > 1 then step = math.max(30, math.min(38, math.floor((H - 56 - 34 + y) / (nt - 1)))) end
         for i, spec in ipairs(p.ticks or {}) do
             local t = TickRow(i)
             t:ClearAllPoints()
@@ -18540,7 +18566,7 @@ do (function()
             t.cb.get, t.cb.set = spec[3], spec[4]
             t.cb:SetChecked(spec[3]() and true or false)
             t:Show()
-            y = y - 38
+            y = y - step
         end
         for i = #(p.ticks or {}) + 1, #wz.ticks do wz.ticks[i]:Hide() end
         -- where you are
@@ -18581,6 +18607,169 @@ do (function()
         elseif e == "PLAYER_REGEN_ENABLED" then
             self:UnregisterEvent("PLAYER_REGEN_ENABLED")
             if db() and not db().wizardSeen then ns.Safe("setup guide", ns.ShowWizard) end
+        end
+    end)
+end)() end
+
+-- ---------------------------------------------------------------- what's new (once after an update; /wx new)
+-- After an update, once, a moment after logging in: what's new in each version since the one you last saw – a line
+-- for each, with a Show button where there's something to see. Not on a first start (the setup guide shows then).
+-- Every new feature gets a line here, and a tick in the setup guide.
+do (function()
+    local NEWS = {   -- newest first
+        { v = "2.38.0", items = {
+            { "Dispels", "A line mid-screen when you dispel something – what went, and off whom – and when an enemy dispels a buff off you, and who it was. Its own sounds; Unlock bars to move it.",
+              "Interface\\Icons\\Spell_Holy_DispelMagic", function() if ns.DispelTest then ns.DispelTest() end end },
+            { "Killboard: who's rising, who's falling", "A green arrow up or a red one down – how many places since a week ago – and what each did this week, or how long they've been quiet.",
+              "up", function() if ns.ShowHistory then ns.ShowHistory("standings") end end },
+            { "ON / OFF switches", "Every setting is a green or red switch now, with what it does under it.",
+              "Interface\\Icons\\INV_Misc_Gear_01", function() if ns.OpenSettings then ns.OpenSettings() end end },
+            { "The map button finds a free spot", "The WatchX button on the world map steps around other addons' buttons. Shift-drag it to put it where you want.",
+              "skull", nil },
+            { "Every part in the setup guide", "The wand timer, +Combat / -Combat, the AFK alerts, rare spots and the minimap button have their switches in the guide too.",
+              "note", function() if ns.ShowWizard then ns.ShowWizard() end end },
+        } },
+    }
+    ns.NEWS = NEWS
+    local function Parts(v) local t = {} for n in tostring(v or ""):gmatch("%d+") do t[#t + 1] = tonumber(n) end return t end
+    local function Newer(a, b)   -- a later than b
+        local x, y = Parts(a), Parts(b)
+        for i = 1, math.max(#x, #y) do
+            local p, q = x[i] or 0, y[i] or 0
+            if p ~= q then return p > q end
+        end
+        return false
+    end
+    ns.VersionNewer = Newer
+    -- the versions to tell of: later than `seen`, up to this one – newest first, three at most
+    local function Since(seen, cur)
+        local t = {}
+        for _, n in ipairs(NEWS) do
+            if (not seen or Newer(n.v, seen)) and not Newer(n.v, cur) and #t < 3 then t[#t + 1] = n end
+        end
+        return t
+    end
+    local nw
+    local W = 620
+    local function Build()
+        nw = CreateFrame("Frame", "WatchXNews", UIParent)
+        nw:SetSize(W, 300)
+        nw:SetPoint("CENTER", 0, 40)
+        nw:SetFrameStrata("DIALOG")
+        nw:SetToplevel(true)
+        nw:SetMovable(true)
+        nw:EnableMouse(true)
+        nw:RegisterForDrag("LeftButton")
+        nw:SetClampedToScreen(true)
+        nw:SetScript("OnDragStart", nw.StartMoving)
+        nw:SetScript("OnDragStop", nw.StopMovingOrSizing)
+        nw.head = Window(nw, "What's new in WatchX")
+        tinsert(UISpecialFrames, "WatchXNews")
+        CloseX(nw, function() nw:Hide() end)
+        nw.rows, nw.heads = {}, {}
+        nw.ok = FlatButton(nw, "Got it", 100, 24, function() nw:Hide() end)
+        nw.ok:SetPoint("BOTTOMRIGHT", nw, "BOTTOMRIGHT", -20, 16)
+        nw.guide = FlatButton(nw, "Setup guide", 110, 24, function() nw:Hide(); if ns.ShowWizard then ns.ShowWizard() end end)
+        nw.guide:SetPoint("BOTTOMLEFT", nw, "BOTTOMLEFT", 20, 16)
+        nw.hint = nw:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+        nw.hint:SetPoint("BOTTOM", nw, "BOTTOM", 0, 22)
+        nw.hint:SetText("/wx new – this again")
+    end
+    local function Icon(tex, spec)
+        if ns.IC[spec] then ns.SetIC(tex, ns.IC[spec]) return end
+        if spec == "up" or spec == "down" then tex:SetTexture(IC_PATH .. spec); tex:SetTexCoord(0, 1, 0, 1) return end
+        tex:SetTexture(spec)
+        tex:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    end
+    local function Row(i)
+        local r = nw.rows[i]
+        if r then return r end
+        r = CreateFrame("Frame", nil, nw)
+        r:SetSize(W - 40, 46)
+        r.box = ns.KBField(CreateFrame("Frame", nil, r))
+        r.box:SetSize(36, 36)
+        r.box:SetPoint("TOPLEFT", r, "TOPLEFT", 0, 0)
+        r.icon = r.box:CreateTexture(nil, "ARTWORK")
+        r.icon:SetPoint("TOPLEFT", 3, -3); r.icon:SetPoint("BOTTOMRIGHT", -3, 3)
+        r.name = r:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+        r.name:SetPoint("TOPLEFT", r.box, "TOPRIGHT", 10, -1)
+        r.name:SetJustifyH("LEFT")
+        r.text = r:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        r.text:SetPoint("TOPLEFT", r.name, "BOTTOMLEFT", 0, -4)
+        r.text:SetWidth(W - 40 - 46 - 80)
+        r.text:SetJustifyH("LEFT")
+        r.text:SetSpacing(2)
+        r.try = FlatButton(r, "Show", 64, 22, function() if r.fn then ns.Safe("what's new", r.fn) end end)
+        r.try:SetPoint("TOPRIGHT", r, "TOPRIGHT", 0, -6)
+        nw.rows[i] = r
+        return r
+    end
+    local function Fill(list)
+        nw.head:SetText("What's new in WatchX " .. list[1].v)
+        local y, n = -50, 0
+        for _, hd in ipairs(nw.heads) do hd:Hide() end
+        for vi, ver in ipairs(list) do
+            if #list > 1 then
+                local hd = nw.heads[vi] or nw:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+                nw.heads[vi] = hd
+                hd:ClearAllPoints()
+                hd:SetPoint("TOPLEFT", nw, "TOPLEFT", 22, y)
+                hd:SetText("VERSION " .. ver.v)
+                hd:SetTextColor(0.8, 0.64, 0.3)
+                hd:Show()
+                y = y - 20
+            end
+            for _, it in ipairs(ver.items) do
+                n = n + 1
+                local r = Row(n)
+                r:ClearAllPoints()
+                r:SetPoint("TOPLEFT", nw, "TOPLEFT", 20, y)
+                Icon(r.icon, it[3])
+                r.name:SetText(it[1])
+                r.text:SetText(it[2])
+                r.fn = it[4]
+                r.try:SetShown(it[4] ~= nil)
+                local th = tonumber(r.text:GetStringHeight()) or 26
+                local rh = math.max(46, 22 + th + 10)
+                r:SetHeight(rh)
+                r:Show()
+                y = y - rh
+            end
+            y = y - 8
+        end
+        for i = n + 1, #nw.rows do nw.rows[i]:Hide() end
+        nw:SetHeight(-y + 56)
+    end
+    -- all: /wx new (the latest, whatever you've seen)
+    function ns.ShowNews(list)
+        local cur = ns.GetVersion and ns.GetVersion() or "?"
+        list = list or Since(nil, cur)
+        if #list == 0 then list = { NEWS[1] } end
+        if not nw then Build() end
+        Fill(list)
+        nw:Show()
+        nw:Raise()
+    end
+    -- after logging in: new since you last saw it? (a first start: the setup guide instead)
+    local ev = CreateFrame("Frame")
+    function ns.NewsAuto()
+        if not db() then return end
+        local cur = ns.GetVersion and ns.GetVersion() or "?"
+        local seen = db().newsSeen
+        if seen == cur then return end
+        if not db().wizardSeen or (WatchXWizard and WatchXWizard:IsShown()) then db().newsSeen = cur return end
+        if InCombatLockdown() then pcall(ev.RegisterEvent, ev, "PLAYER_REGEN_ENABLED") return end
+        local list = Since(seen, cur)
+        db().newsSeen = cur
+        if #list > 0 then ns.ShowNews(list) end
+    end
+    pcall(ev.RegisterEvent, ev, "PLAYER_ENTERING_WORLD")
+    ev:SetScript("OnEvent", function(self, e)
+        self:UnregisterEvent(e)
+        if e == "PLAYER_ENTERING_WORLD" then
+            C_Timer.After(6, function() ns.Safe("what's new", ns.NewsAuto) end)   -- (after the setup guide's moment)
+        else
+            ns.Safe("what's new", ns.NewsAuto)
         end
     end)
 end)() end

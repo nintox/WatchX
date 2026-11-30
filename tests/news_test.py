@@ -1,0 +1,67 @@
+# What's new: once after an update, a moment after logging in – what's new since the version you last saw, a line for
+# each with a Show button; not on a first start (the setup guide then), not in a fight (after it), not twice.
+# /wx new any time. The newest entry is this version's (every release says what's new).
+import os, re, sys
+from harness import load, errors, ROOT
+
+lua, ex, ev = load()
+fails = []
+def check(cond, what):
+    print(("ok   " if cond else "FAIL ") + what)
+    if not cond: fails.append(what)
+
+toc = open(os.path.join(ROOT, "WatchX.toc"), encoding="utf-8").read()
+ver = re.search(r"## Version: (\S+)", toc).group(1)
+check(ev('NS.NEWS[1].v') == ver, "the newest What's new is this version's (" + ver + ")")
+check(all(ev('NS.NEWS[%d].v' % i) for i in range(1, int(ev('#NS.NEWS')) + 1)), "every entry has its version")
+
+ex('VER = "%s"; NS.GetVersion = function() return VER end' % ver)
+ex('if _G.WatchXWizard then WatchXWizard:Hide() end')   # (the harness logged in for the first time: the guide's up)
+ex('function shown() return _G.WatchXNews and WatchXNews:IsShown() or false end')
+ex('''function names()
+  local t = {}
+  for _, f in ipairs(FRAMES) do if f.__parent == _G.WatchXNews and f.name and f.try and f:IsShown() then t[#t + 1] = f.name:GetText() end end
+  return table.concat(t, ", ")
+end''')
+
+# 1) an update (the guide seen before, this version not): shown, once
+ex('NS.db.wizardSeen = true; NS.db.newsSeen = nil; NS.NewsAuto()')
+check(ev('shown()'), "after an update: What's new shows")
+check("Dispels" in str(ev('names()')), "a line for each new part: " + str(ev('names()')))
+check(ev('NS.db.newsSeen') == ver, "this version marked seen")
+ex('WatchXNews:Hide(); NS.NewsAuto()')
+check(not ev('shown()'), "logging in again: not again")
+
+# 2) from an older version: shown; the same version: not
+ex('NS.db.newsSeen = "2.37.0"; NS.NewsAuto()')
+check(ev('shown()'), "from 2.37.0: shown")
+ex('WatchXNews:Hide(); NS.db.newsSeen = "%s"; NS.NewsAuto()' % ver)
+check(not ev('shown()'), "seen this version: not shown")
+
+# 3) a first start: the setup guide instead
+ex('NS.db.wizardSeen = nil; NS.db.newsSeen = nil; NS.NewsAuto()')
+check(not ev('shown()') and ev('NS.db.newsSeen') == ver, "a first start: not shown (the guide is), marked seen")
+
+# 4) in a fight: after it
+ex('NS.db.wizardSeen = true; NS.db.newsSeen = "2.37.0"; COMBAT = true; NS.NewsAuto()')
+check(not ev('shown()'), "in a fight: not yet")
+ex('COMBAT = false; fire("PLAYER_REGEN_ENABLED")')
+check(ev('shown()'), "the fight over: shown")
+
+# 5) Show on the Dispels line: the dispel lines
+ex('''for _, f in ipairs(FRAMES) do if f.__parent == WatchXNews and f.name and f.name:GetText() == "Dispels" then f.try:GetScript("OnClick")(f.try) end end; tick(1, 0.1)''')
+check(ev('_G.WatchXDispels ~= nil'), "Show on Dispels: the test lines")
+
+# 6) /wx new, and the settings button
+ex('WatchXNews:Hide(); SlashCmdList.WATCHX("new")')
+check(ev('shown()'), "/wx new: shown")
+ex('WatchXNews:Hide(); NS.OpenSettings(); WatchXSettings.news:GetScript("OnClick")(WatchXSettings.news)')
+check(ev('shown()'), "the settings' What's new button: shown")
+
+# versions compare by number
+check(ev('NS.VersionNewer("2.10.0", "2.9.1")') and not ev('NS.VersionNewer("2.9.1", "2.10.0")') and not ev('NS.VersionNewer("2.38.0", "2.38.0")'), "versions compared by number (2.10 after 2.9)")
+
+err = errors(ev)
+check(not err, "no Lua errors" + ("" if not err else ": " + str(err)))
+print("news:", "FAIL" if fails else "ALL PASSED")
+sys.exit(1 if fails else 0)
