@@ -1021,6 +1021,11 @@ do
             if ns.IsMoving and ns.IsMoving() then ns.StopMove() else ns.StartMove(true) end
         end)
         win.lock:SetPoint("RIGHT", win.exp, "LEFT", -8, 0)
+        -- the setup guide again (the first-start pages: what each part is, and ticks for it)
+        win.guide = Button(win, "Setup guide", 110, 22, function() if ns.ShowWizard then win:Hide(); ns.ShowWizard() end end)
+        win.guide:SetPoint("RIGHT", win.lock, "LEFT", -8, 0)
+        win.guide:SetScript("OnEnter", function(self) Tip(self, "Setup guide", "A page for each part of WatchX: what it does, how to use it, and ticks to switch it on or off. Also /wx setup.") end)
+        win.guide:SetScript("OnLeave", GameTooltip_Hide)
         win.lock:SetScript("OnEnter", function(self)
             Tip(self, (ns.IsMoving and ns.IsMoving()) and "Lock bars" or "Unlock bars",
                 "Unlocked, you can drag the bars and icons, and size them by their bottom edge or the wheel. "
@@ -17591,3 +17596,287 @@ function ns.InitUI()
     end
 end
 end
+
+-- ---------------------------------------------------------------- the setup guide (first start; /wx setup)
+-- A page for each part of WatchX: a picture, what it does, how to find and use it, and ticks to switch each piece
+-- on or off (the settings' own – they work at once). Skip keeps what's set: on a new install the Enemies list is on
+-- and the rare scan off. Shown once by itself, after the first login; again from the settings or /wx setup.
+do (function()
+    local W, H, IMG_W, IMG_H, RX, RW = 820, 548, 384, 192, 424, 376
+    local IMG = "Interface\\AddOns\\WatchX\\Media\\Wizard\\"
+    local wz, page = nil, 1
+    local function Mage() local _, c = UnitClass("player"); return c == "MAGE" end
+    local function Tick(label, hint, get, set, shown) return { label, hint, get, set, shown } end
+    local PAGES = {
+        { title = "Welcome to WatchX", logo = true,
+          text = "A PvP addon for World of Warcraft: Forever, made by Rikerud.\n\nWatchX keeps an eye on the players around you, warns you about the ones that matter – kill on sight, bounties, stealth – and shares what you see with your guild and friends.\n\nThis guide takes a minute: one page for each part, with a picture and ticks to switch it on or off. You can change all of it later in the settings.",
+          how = { "|cffffd100Next|r – go through the parts and pick what you want", "|cffffd100Skip setup|r – keep it as it is: the Enemies list on, the rare scan off",
+                  "|cffffd100/wx setup|r – this guide again, any time", "|cffffd100/wx|r – the settings" } },
+        { title = "The Enemies list", img = "enemies",
+          text = "Every enemy player around you, newest first, in their class colour: who has you targeted, who went into stealth, healers, the potions they drink. KOS and WANTED in front of the name.",
+          how = { "|cffffd100Click a row|r – target that player", "|cffffd100Right-click a row|r – KOS, note, bounty",
+                  "|cffffd100Click the title (Enemies)|r – the Enemies window: everyone you've met, KOS, Wanted, the Killboard and your own page",
+                  "|cffffd100Hover a row|r – everything WatchX knows about them" },
+          ticks = {
+            Tick("Show the Enemies list", "the enemy players around you", function() return db().nearby end, function(v) ns.SetNearby(v) end),
+            Tick("Under the mini bar", "they move and grow together", function() return db().nearbyAttach ~= false end,
+                function(v) db().nearbyAttach = v; if ns.AttachNearby then ns.AttachNearby() end end),
+            Tick("Ping and fps in its title", "green, yellow, red", function() return db().nearbyStats ~= false end, function(v) db().nearbyStats = v end),
+            Tick("Icons on enemy nameplates", "class, healers, KOS, potions, cooldowns", function() return db().plateIcons == true end,
+                function(v) db().plateIcons = v; if ns.UpdatePlates then ns.UpdatePlates() end end) } },
+        { title = "Warning cards", img = "cards",
+          text = "A card mid-screen, with a sound, the moment a KOS or WANTED player shows up – or someone near you goes into stealth (Stealth, Vanish, Prowl, Shadowmeld), in a fight too.",
+          how = { "|cffffd100Click the card|r – target them (out of a fight)", "|cffffd100/wx cards|r – see all three, and what WatchX has seen",
+                  "|cffffd100Unlock bars|r (top of the settings) – drag the card where you want it" },
+          ticks = {
+            Tick("Kill on sight card", "a KOS player shows up", function() return db().kosAlert ~= false end, function(v) db().kosAlert = v end),
+            Tick("WANTED card", "a player with a bounty", function() return db().wantedAlert ~= false end, function(v) db().wantedAlert = v end),
+            Tick("Stealth card", "someone near you stealths", function() return db().stealthWarn ~= false end, function(v) db().stealthWarn = v end),
+            Tick("Sounds", "each card its own", function() return db().stealthSound ~= false end, function(v) db().stealthSound = v end),
+            Tick("Tell my guild what I spot", "a line in guild chat: who, where", function() return db().shareGuild == true end,
+                function(v) db().shareGuild = v end) } },
+        { title = "KOS, bounties and the Killboard", img = "killboard",
+          text = "Put players – or whole guilds – on kill on sight, and gold on a player's head (WANTED). Your KOS list and bounties go to your guild and friends who run WatchX, and theirs come to you.\n\nThe Killboard ranks you, your guild and your friends by KOS kills, then bounties.",
+          how = { "|cffffd100Right-click a player|r (their frame, the target, a row) – KOS, Avoid, a note",
+                  "|cffffd100The Killboard|r – click the Enemies title, then Standings · or |cffffd100/wx standings|r",
+                  "|cffffd100Your own page|r – Me · or |cffffd100/wx me|r",
+                  "|cffffd100At a mailbox|r – one button pays every bounty you owe" },
+          ticks = {
+            Tick("Share my KOS list", "with my guild and friends", function() return db().kosShare ~= false end, function(v) db().kosShare = v end),
+            Tick("WANTED bounties", "post them, claim them, get paid", function() return db().wantedOn ~= false end, function(v) db().wantedOn = v end),
+            Tick("Killing blow", "a big KILLING BLOW when you land one", function() return db().kbSplash ~= false end, function(v) db().kbSplash = v end) } },
+        { title = "The map", img = "map",
+          text = "When you, your guild or a friend sees a KOS or WANTED player, they're pinned on the world map and the minimap where they were last seen – fading as the sighting gets older. Hover a pin: who saw them, when, and where they usually are.",
+          how = { "|cffffd100The WatchX button on the world map|r (top right) – how many are on it; click: what's shown",
+                  "|cffffd100Every one's last spot|r – all of them, however old (on that button)" },
+          ticks = {
+            Tick("KOS and WANTED on the map", "world map and minimap", function() return db().kosMap ~= false end,
+                function(v) db().kosMap = v; if ns.RefreshSeenPins then ns.RefreshSeenPins() end end) } },
+        { title = "Combat helpers", img = "combat",
+          text = "Small helpers for a fight, each where you put it: your class's procs, how much your shield still soaks up, the range to your target and theirs to you, low health and an exact swing timer.",
+          how = { "|cffffd100Unlock bars|r (top of the settings) – drag them; they line up with each other",
+                  "|cffffd100/wx procs · /wx shield · /wx range demo · /wx hp · /wx swing|r – a test of each" },
+          ticks = {
+            Tick("Class procs", "Overpower, Fingers of Frost, Clearcasting …", function() return db().procs ~= false end, function(v) db().procs = v end),
+            Tick("Shield", "Ice Barrier, Power Word: Shield, wards, potions", function() return db().shieldBar ~= false end,
+                function(v) db().shieldBar = v; if ns.UpdateShield then ns.UpdateShield() end end),
+            Tick("Range to your target", "and theirs to you", function() return db().plateRange ~= false end,
+                function(v) db().plateRange = v; if ns.StartRange then ns.StartRange() end end),
+            Tick("Low health", "a quiet pulsing icon", function() return db().lowHp ~= false end,
+                function(v) db().lowHp = v; if ns.UpdateLowHP then ns.UpdateLowHP() end end),
+            Tick("Swing timer", "your next melee swing", function() return db().swingTimer ~= false end,
+                function(v) db().swingTimer = v; if ns.RefreshSwing then ns.RefreshSwing() end end) } },
+        { title = "Leveling and more", img = "leveling",
+          text = "An XP bar that says when you'll level, your XP boosts (rested, food, sleeping bag, campfire), an icon for each of your own buffs you're missing – click it to cast – and a warning before a buff runs out.",
+          how = { "|cffffd100Shift-click the XP bar|r – count XP an hour again from now",
+                  "|cffffd100Click a rebuff icon|r – cast that buff" },
+          ticks = {
+            Tick("XP bar", "below max level", function() return db().xpBar ~= false end, function(v) db().xpBar = v; if ns.RefreshXPBar then ns.RefreshXPBar() end end),
+            Tick("XP boosts", "rested, XP food, sleeping bag …", function() return db().levelHelper ~= false end,
+                function(v) db().levelHelper = v; if ns.RefreshLevel then ns.RefreshLevel() end end),
+            Tick("Rebuff icons", "the buffs you're missing", function() return db().rebuffOn ~= false end, function(v) db().rebuffOn = v end),
+            Tick("Buff warnings", "before a buff runs out", function() return db().buffWarn ~= false end, function(v) db().buffWarn = v end),
+            Tick("Eating and drinking timer", "time left, what you'll get", function() return db().eatTimer ~= false end,
+                function(v) db().eatTimer = v; if ns.RefreshEating then ns.RefreshEating() end end) } },
+        { title = "Teleports and portals", img = "portals", show = Mage,
+          text = "Mages: one button for every teleport and portal you know – click it, then the town. Forever's Scroll of Liminal Passage is there too, to each one in your party.",
+          how = { "|cffffd100/wx ports macro|r – a macro for your action bars", "|cffffd100Shift-drag the list|r – the side of the button it opens on" },
+          ticks = {
+            Tick("The teleports button", "click it, then the town", function() return db().portsButton ~= false end,
+                function(v) db().portsButton = v; if ns.RefreshPorts then ns.RefreshPorts() end end),
+            Tick("Right-click scrolls", "Comprehend Scroll on a \"Scroll: …\" in your bags", function() return db().comprehendClick ~= false end,
+                function(v) db().comprehendClick = v end) } },
+        { title = "Rare scan and phone alerts", img = "me",
+          text = "The rare scan works like unitscan: 428 rares and the names you add – a big target button when one is up, respawn timers and spots on the map. It's off unless you tick it.\n\nPhone alerts: WoW addons can't reach the internet, so a small helper (the bridge, from GitHub Releases) sends them – an enemy player, a rare, attacked while AFK.",
+          how = { "|cffffd100Settings > Alerts & scan|r – the rares and names you watch",
+                  "|cffffd100Settings > WatchX|r – your phone link (ntfy or Discord), and a test" },
+          ticks = {
+            Tick("Rare scan", "rare mobs and the names you add", function() return db().scanOn == true end, function(v) if ns.SetScan then ns.SetScan(v) else db().scanOn = v end end),
+            Tick("Alert on any enemy player", "phone and the red bar, outside instances", function() return db().enemyPlayers == true end,
+                function(v) if ns.SetEnemyPlayers then ns.SetEnemyPlayers(v) else db().enemyPlayers = v end end) } },
+        { title = "All set", logo = true,
+          text = "WatchX is ready. Everything here can be changed later – each part has its own page in the settings, and the first page switches whole parts on or off.",
+          how = { "|cffffd100/wx|r – the settings (also Esc > Options > AddOns > WatchX)",
+                  "|cffffd100Unlock bars|r (top of the settings) – drag anything where you want it",
+                  "|cffffd100Click Enemies|r (the list's title) – the Enemies window",
+                  "|cffffd100/wx standings|r – the Killboard · |cffffd100/wx me|r – your page",
+                  "|cffffd100/wx cards|r – the warning cards · |cffffd100/wx setup|r – this guide again" } },
+    }
+    local function Pages()
+        local t = {}
+        for _, p in ipairs(PAGES) do if not p.show or p.show() then t[#t + 1] = p end end
+        return t
+    end
+    local function Close()
+        db().wizardSeen = true
+        if wz then wz:Hide() end
+    end
+    local function Build()
+        wz = CreateFrame("Frame", "WatchXWizard", UIParent)
+        wz:SetSize(W, H)
+        wz:SetPoint("CENTER", 0, 30)
+        wz:SetFrameStrata("DIALOG")
+        wz:SetToplevel(true)
+        wz:SetMovable(true)
+        wz:EnableMouse(true)
+        wz:RegisterForDrag("LeftButton")
+        wz:SetClampedToScreen(true)
+        wz:SetScript("OnDragStart", wz.StartMoving)
+        wz:SetScript("OnDragStop", wz.StopMovingOrSizing)
+        Window(wz, "WatchX setup")
+        tinsert(UISpecialFrames, "WatchXWizard")
+        local x = CloseX(wz, Close)
+        wz.step = wz:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+        wz.step:SetPoint("RIGHT", x, "LEFT", -8, 0)
+        -- the picture (or the logo), and how to use it under it
+        wz.pic = ns.KBField(CreateFrame("Frame", nil, wz))
+        wz.pic:SetSize(IMG_W + 4, IMG_H + 4)
+        wz.pic:SetPoint("TOPLEFT", wz, "TOPLEFT", 20, -50)
+        wz.img = wz.pic:CreateTexture(nil, "ARTWORK")
+        wz.img:SetPoint("TOPLEFT", 2, -2); wz.img:SetPoint("BOTTOMRIGHT", -2, 2)
+        wz.logo = wz.pic:CreateTexture(nil, "ARTWORK")
+        wz.logo:SetSize(150, 150)
+        wz.logo:SetPoint("CENTER")
+        wz.logo:SetTexture(LOGO)
+        wz.howBox = ns.KBField(CreateFrame("Frame", nil, wz))
+        wz.howBox:SetPoint("TOPLEFT", wz.pic, "BOTTOMLEFT", 0, -10)
+        wz.howBox:SetPoint("BOTTOMLEFT", wz, "BOTTOMLEFT", 20, 52)
+        wz.howBox:SetWidth(IMG_W + 4)
+        wz.howTitle = wz.howBox:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+        wz.howTitle:SetPoint("TOPLEFT", 10, -8)
+        wz.howTitle:SetText("HOW TO")
+        wz.howTitle:SetTextColor(0.8, 0.64, 0.3)
+        wz.how = wz.howBox:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        wz.how:SetPoint("TOPLEFT", 10, -26)
+        wz.how:SetWidth(IMG_W - 16)
+        wz.how:SetJustifyH("LEFT")
+        wz.how:SetSpacing(4)
+        -- what it is, and the ticks
+        wz.title = wz:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+        ns.TitleFont(wz.title, 19)
+        wz.title:SetTextColor(1, 0.82, 0)
+        wz.title:SetPoint("TOPLEFT", wz, "TOPLEFT", RX, -52)
+        wz.title:SetWidth(RW)
+        wz.title:SetJustifyH("LEFT")
+        wz.text = wz:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+        wz.text:SetPoint("TOPLEFT", wz.title, "BOTTOMLEFT", 0, -10)
+        wz.text:SetWidth(RW)
+        wz.text:SetJustifyH("LEFT")
+        wz.text:SetSpacing(3)
+        wz.ticks = {}
+        -- the buttons
+        wz.skip = FlatButton(wz, "Skip setup", 110, 24, Close)
+        wz.skip:SetPoint("BOTTOMLEFT", wz, "BOTTOMLEFT", 20, 16)
+        wz.next = FlatButton(wz, "Next", 100, 24, function()
+            local P = Pages()
+            if page >= #P then
+                Close()
+                ns.Print("WatchX is set up – |cffffd100/wx|r for the settings, |cffffd100/wx setup|r for this guide again.")
+                return
+            end
+            page = page + 1
+            ns.ShowWizardPage()
+        end)
+        wz.next:SetPoint("BOTTOMRIGHT", wz, "BOTTOMRIGHT", -20, 16)
+        wz.back = FlatButton(wz, "Back", 80, 24, function() page = math.max(1, page - 1); ns.ShowWizardPage() end)
+        wz.back:SetPoint("RIGHT", wz.next, "LEFT", -6, 0)
+        wz.dots = {}
+        for i = 1, #PAGES do
+            local d = wz:CreateTexture(nil, "ARTWORK")
+            d:SetSize(8, 8)
+            d:SetTexture("Interface\\Buttons\\WHITE8X8")
+            wz.dots[i] = d
+        end
+    end
+    local function TickRow(i)
+        local t = wz.ticks[i]
+        if t then return t end
+        t = CreateFrame("Frame", nil, wz)
+        t:SetSize(RW, 34)
+        t.cb = ns.CheckBox(t)
+        t.cb:SetSize(26, 26)
+        t.cb:SetPoint("TOPLEFT", t, "TOPLEFT", -4, 2)
+        t.label = t:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+        t.label:SetPoint("TOPLEFT", t.cb, "TOPRIGHT", 2, -5)
+        t.hint = t:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+        t.hint:SetPoint("TOPLEFT", t.label, "BOTTOMLEFT", 0, -2)
+        t.cb:SetScript("OnClick", function(self)
+            if self.set then self.set(self:GetChecked() and true or false) end
+            if self.get then self:SetChecked(self.get() and true or false) end
+            if ns.RefreshUI then ns.RefreshUI() end
+        end)
+        wz.ticks[i] = t
+        return t
+    end
+    function ns.ShowWizardPage()
+        local P = Pages()
+        page = math.max(1, math.min(page, #P))
+        local p = P[page]
+        wz.step:SetText("Step " .. page .. " of " .. #P)
+        wz.title:SetText(p.title)
+        wz.text:SetText(p.text or "")
+        if p.img then
+            wz.img:SetTexture(IMG .. p.img)
+            wz.img:Show(); wz.logo:Hide()
+        else
+            wz.img:Hide(); wz.logo:Show()
+        end
+        local how = {}
+        for _, l in ipairs(p.how or {}) do how[#how + 1] = "–  " .. l end
+        wz.how:SetText(table.concat(how, "\n"))
+        -- the ticks under the text
+        local th = wz.text:GetStringHeight() or 60
+        local y = -52 - 26 - th - 18
+        for i, spec in ipairs(p.ticks or {}) do
+            local t = TickRow(i)
+            t:ClearAllPoints()
+            t:SetPoint("TOPLEFT", wz, "TOPLEFT", RX, y)
+            t.label:SetText(spec[1])
+            t.hint:SetText(spec[2] or "")
+            t.cb.get, t.cb.set = spec[3], spec[4]
+            t.cb:SetChecked(spec[3]() and true or false)
+            t:Show()
+            y = y - 38
+        end
+        for i = #(p.ticks or {}) + 1, #wz.ticks do wz.ticks[i]:Hide() end
+        -- where you are
+        local n = #P
+        for i, d in ipairs(wz.dots) do
+            if i <= n then
+                d:ClearAllPoints()
+                d:SetPoint("BOTTOM", wz, "BOTTOM", (i - (n + 1) / 2) * 16, 24)
+                if i == page then d:SetVertexColor(1, 0.82, 0, 1) else d:SetVertexColor(0.4, 0.33, 0.2, 1) end
+                d:Show()
+            else
+                d:Hide()
+            end
+        end
+        wz.back:SetShown(page > 1)
+        wz.skip:SetShown(page < n)
+        SetButtonText(wz.next, page == 1 and "Start" or page == n and "Done" or "Next")
+    end
+    function ns.ShowWizard(at)
+        if InCombatLockdown() then ns.Print("The setup guide: after the fight.") return end
+        if not wz then Build() end
+        page = at or 1
+        ns.ShowWizardPage()
+        wz:Show()
+        wz:Raise()
+    end
+    -- the first start: once, a moment after logging in (after a fight, if one's going on)
+    local ev = CreateFrame("Frame")
+    pcall(ev.RegisterEvent, ev, "PLAYER_ENTERING_WORLD")
+    ev:SetScript("OnEvent", function(self, e)
+        if e == "PLAYER_ENTERING_WORLD" then
+            self:UnregisterEvent("PLAYER_ENTERING_WORLD")
+            C_Timer.After(4, function()
+                if not db() or db().wizardSeen then return end
+                if InCombatLockdown() then pcall(self.RegisterEvent, self, "PLAYER_REGEN_ENABLED") return end
+                ns.Safe("setup guide", ns.ShowWizard)
+            end)
+        elseif e == "PLAYER_REGEN_ENABLED" then
+            self:UnregisterEvent("PLAYER_REGEN_ENABLED")
+            if db() and not db().wizardSeen then ns.Safe("setup guide", ns.ShowWizard) end
+        end
+    end)
+end)() end

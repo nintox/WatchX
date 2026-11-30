@@ -5618,6 +5618,8 @@ local function OnSlash(input)
         if ns.ShowHistory then ns.ShowHistory("me") end
     elseif cmd == "standings" or cmd == "ranking" or cmd == "rank" then
         if ns.ShowHistory then ns.ShowHistory("standings") end
+    elseif cmd == "setup" or cmd == "wizard" or cmd == "guide" then
+        if ns.ShowWizard then ns.ShowWizard() end
     elseif cmd == "cards" or cmd == "card" then
         if ns.CardsTest then ns.Safe("cards", ns.CardsTest) end
     elseif cmd == "kb" or cmd == "killingblow" then
