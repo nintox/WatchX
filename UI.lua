@@ -13905,6 +13905,12 @@ do (function()
         elseif near == false then
             if melee == true then distLies = true else lo = math.max(lo, 10) end
         end
+        -- about 28 yards (the follow distance) too – out of a fight, like the 10: "20–28" or "28–30", not just "> 20"
+        if not distLies and near ~= true then
+            local far = Near(4)
+            if far == true and (not hi or hi > 28) and lo < 28 then hi = 28
+            elseif far == false and (not hi or hi > 28) then lo = math.max(lo, 28) end
+        end
         if melee == true then lo, hi = 0, 5 end   -- (in reach of your weapon: that's the answer)
         if hi and lo > hi then lo = hi end
         return melee, lo, hi, reach
@@ -13913,7 +13919,7 @@ do (function()
         local function n(v) return tostring(math.floor(v + 0.5)) end
         if hi and lo == hi then return n(lo) .. " yd" end
         if hi and lo > 0 then return n(lo) .. "–" .. n(hi) .. " yd" end
-        if hi then return "0–" .. n(hi) .. " yd" end
+        if hi then return "≤ " .. n(hi) .. " yd" end   -- (how near isn't known: in a fight the game only tells your spells' reach)
         if lo > 0 then return "> " .. n(lo) .. " yd" end
         return ""
     end
@@ -13928,7 +13934,7 @@ do (function()
             if y ~= "" then return GOLD .. "Distance|r  " .. GREY .. y .. "|r", nil, lo, hi end
             return nil
         end
-        if melee == true then return GREEN .. "Melee|r  " .. GREY .. y .. "|r", melee, lo, hi end
+        if melee == true then return GREEN .. "Melee|r  " .. GREY .. (db().rangeYards ~= false and "0–5 yd" or "") .. "|r", melee, lo, hi end
         if reach then return GOLD .. "In range|r  " .. GREY .. y .. "|r", melee, lo, hi end
         if lo > 0 then return RED .. "Out of range|r  " .. GREY .. y .. "|r", melee, lo, hi end
         return nil, melee, lo, hi
