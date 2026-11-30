@@ -13876,10 +13876,9 @@ do (function()
     --   buff   – a buff on you, asked by spell ID (works in a fight); stacks: shown from that many on
     --   debuff – on your target (Freeze), by spell ID
     -- press: what to use it on (a line under the name)
-    -- frozen targets (Ice Lance shatters them): Frost Nova on its own, the rest – Frostbite (the talent that freezes
-    -- now and then), the Water Elemental's Freeze, a Freezing Trap, Deep Freeze … – as "Frostbite / Freeze"
-    local NOVA = { 122, 865, 6131, 10230, 27088, 42917 }
-    local FREEZE = { 33395, 12494, 3355, 14308, 14309, 55080, 44572, 428739 }
+    -- frozen targets (Ice Lance shatters them): Frost Nova, Frostbite (the talent that freezes now and then), the
+    -- Water Elemental's Freeze, a Freezing Trap, Deep Freeze … – one entry; the icon is the one that's on
+    local FROZEN = { 122, 865, 6131, 10230, 27088, 42917, 33395, 12494, 3355, 14308, 14309, 55080, 44572, 428739 }
     local PROCS = {
         WARRIOR = {
             { "use", "Overpower" }, { "use", "Revenge" }, { "use", "Execute" }, { "use", "Victory Rush" },
@@ -13900,8 +13899,8 @@ do (function()
             { "buff", "Clearcasting", { 12536 } },
             { "buff", "Heating Up", { 400625 }, stacks = 3 },
             { "buff", "Fingers of Frost", { 400670 }, press = "Ice Lance" },
-            { "debuff", "Frost Nova", NOVA, press = "Ice Lance", icon = 122, tex = "Interface\\Icons\\Spell_Frost_FrostNova" },
-            { "debuff", "Frostbite / Freeze", FREEZE, press = "Ice Lance", icon = 12494, tex = "Interface\\Icons\\Spell_Frost_FrostArmor" },
+            { "debuff", "Frost Nova / Freeze", FROZEN, press = "Ice Lance", icon = 122, tex = "Interface\\Icons\\Spell_Frost_FrostNova",
+                names = { "Frost Nova", "Frostbite", "Freeze" } },
             { "buff", "Revelation", { 1248808 } },
         },
         PALADIN = {
@@ -13974,14 +13973,14 @@ do (function()
     end
     -- on your target (any of these IDs; its debuffs, or with "HELPFUL" its buffs)
     local function TargetHas(ids, filter)
-        for _, id in ipairs(ids) do if Held("target", id) then return true end end   -- (the game's news, in a fight)
+        for _, id in ipairs(ids) do if Held("target", id) then return true, id end end   -- (the game's news, in a fight)
         filter = filter or "HARMFUL"
         local A = C_UnitAuras
         if not A then return nil end
         if A.GetUnitAuraInstanceIDs then
             for _, id in ipairs(ids) do
                 local ok, list = pcall(A.GetUnitAuraInstanceIDs, "target", filter, id)
-                if ok and type(list) == "table" and #list > 0 then return true end
+                if ok and type(list) == "table" and #list > 0 then return true, id end
             end
             return false
         end
@@ -13993,7 +13992,7 @@ do (function()
             if not ok or type(a) ~= "table" then break end
             local id = Plain(a.spellId)
             if id == nil and a.spellId ~= nil then return nil end   -- (hidden)
-            if want[id] then return true end
+            if want[id] then return true, id end
         end
         return false
     end
@@ -14234,7 +14233,7 @@ do (function()
                         f.icon:SetTexture(e.icon or Icon(e.name) or "Interface\\Icons\\INV_Misc_QuestionMark")
                         f.count:SetText((e.count and e.count > 1) and tostring(e.count) or "")
                         f.name:SetText(e.name); f.name:SetShown(text)
-                        f.press:SetText(e.press and ("→ " .. e.press) or ""); f.press:SetShown(text)
+                        f.press:SetText(e.press and ("» " .. e.press) or ""); f.press:SetShown(text)
                         f.glow:SetShown(lit); f.glow2:SetShown(lit)
                         f:SetAlpha(Alpha())
                         f.order:SetText(e.order and tostring(e.order) or ""); f.order:SetShown(e.order ~= nil)
@@ -14380,18 +14379,30 @@ do (function()
     local state, primed = {}, false
     -- its IDs and Forever's own: the ones learnt in the game (seen out of a fight), and for a spell of yours on the
     -- target (Frost Nova) the one in your spellbook – Forever's aren't always the classic ones
-    local function MoreIds(n, ids, mine)
+    local function MoreIds(n, ids, mine, names)
         local all, has = {}, {}
         local function add(x) x = tonumber(x); if x and not has[x] then has[x] = true; all[#all + 1] = x end end
         for _, x in ipairs(ids) do add(x) end
         local learnt = type(db().procIds) == "table" and db().procIds[n]
         if type(learnt) == "table" then for _, x in ipairs(learnt) do add(x) end end
         if mine and C_Spell and C_Spell.GetSpellInfo then
-            local ok, i = pcall(C_Spell.GetSpellInfo, n)
-            local id = ok and type(i) == "table" and Plain(i.spellID)
-            if type(id) == "number" and Plain(i.name) == n then add(id) end
+            for _, nm in ipairs(names or { n }) do
+                local ok, i = pcall(C_Spell.GetSpellInfo, nm)
+                local id = ok and type(i) == "table" and Plain(i.spellID)
+                if type(id) == "number" and Plain(i.name) == nm then add(id) end
+            end
         end
         return all
+    end
+    -- (the freezes were two entries for a while: what you set for them carried over to the one)
+    local function OneFrozen()
+        local d, new = db(), "Frost Nova / Freeze"
+        for _, k in ipairs({ "procSpot", "procOff" }) do
+            local t = d[k]
+            if type(t) == "table" and t[new] == nil then t[new] = t["Frost Nova"] or t["Frostbite / Freeze"] or t["Freeze"] end
+        end
+        local ids = d.procIds
+        if type(ids) == "table" and ids[new] == nil and type(ids["Frost Nova"]) == "table" then ids[new] = ids["Frost Nova"] end
     end
     local function Watch()
         local c = Class()
@@ -14400,7 +14411,7 @@ do (function()
         state, primed = {}, false   -- (a new list: what's up already isn't shouted)
         for _, p in ipairs(PROCS[c] or {}) do
             local kind, n, ids = p[1], p[2], p[3]
-            local w = { key = kind .. n, name = n, press = p.press, tex = p.tex }
+            local w = { key = kind .. n, name = n, press = p.press, tex = p.tex, names = p.names }
             if kind == "use" then
                 w.reactive = true
                 w.check = function()
@@ -14422,9 +14433,11 @@ do (function()
                     return v, cnt
                 end
             else
-                ids = MoreIds(n, ids, true)
+                if p.names then OneFrozen() end
+                ids = MoreIds(n, ids, true, p.names)
                 w.reactive, w.aura, w.icon, w.ids = true, true, p.icon or ids[1], ids
-                w.check = function() return TargetHas(ids) end
+                -- (which one's on: its own icon out of a fight)
+                w.check = function() local v, id = TargetHas(ids); w.onId = v and id or nil; return v end
             end
             watch[#watch + 1] = w
         end
@@ -14700,7 +14713,7 @@ do (function()
                     local new = v and not state[w.key]
                     state[w.key] = v
                     if v and not dead then
-                        Show(w.key, w.name, EntryIcon(w), w.press, count, not (new and primed))
+                        Show(w.key, w.name, (w.onId and Icon(w.onId)) or EntryIcon(w), w.press, count, not (new and primed))
                     else
                         Drop(w.key)
                     end
@@ -14716,7 +14729,9 @@ do (function()
         local A = C_UnitAuras
         if not (A and A.GetAuraDataByIndex) or (InCombatLockdown and InCombatLockdown()) then return end
         local byName = {}
-        for _, w in ipairs(Watch()) do if w.ids then byName[w.name] = w end end
+        for _, w in ipairs(Watch()) do
+            if w.ids then byName[w.name] = w; for _, nm in ipairs(w.names or {}) do byName[nm] = w end end
+        end
         if not next(byName) then return end
         -- (your buffs, then your target's debuffs: Frost Nova …)
         for _, look in ipairs({ { "player", "HELPFUL", false }, { "target", "HARMFUL", true } }) do
@@ -14729,9 +14744,10 @@ do (function()
                     local known = false
                     for _, x in ipairs(w.ids) do if x == id then known = true end end
                     if not known then
+                        local key = w.name   -- (kept under the entry's name: "Frost Nova" under "Frost Nova / Freeze")
                         db().procIds = type(db().procIds) == "table" and db().procIds or {}
-                        db().procIds[n] = type(db().procIds[n]) == "table" and db().procIds[n] or {}
-                        table.insert(db().procIds[n], id)
+                        db().procIds[key] = type(db().procIds[key]) == "table" and db().procIds[key] or {}
+                        table.insert(db().procIds[key], id)
                         ns.Log("proc", "learnt", n, id)
                         watch = nil
                         return
@@ -15070,7 +15086,7 @@ do (function()
             function(v) db().procs = v; ns.Safe("procs", ns.ProcScan) end)
         check("Glow round the icon", "a quiet gold light that breathes in and round it",
             function() return db().procGlow ~= false end, function(v) db().procGlow = v; ns.ProcLayout() end)
-        check("Its name beside it", "\"Fingers of Frost\" and what to press (→ Ice Lance) – off: just the icon",
+        check("Its name beside it", "\"Fingers of Frost\" and what to press (» Ice Lance) – off: just the icon",
             function() return db().procText == true end, function(v) db().procText = v or nil; ns.ProcLayout() end)
         check("In a fight too", "the game shows them itself, as SpellActivationOverlay – off: only out of a fight",
             function() return ns.ProcSlotsOn() end, function(v) ns.ProcSlotsOn(v); ns.Safe("procs", ns.ProcScan) end)
@@ -15197,7 +15213,7 @@ do (function()
                     r.icon:SetTexture((w.ids and EntryIcon(w)) or Icon(w.icon or nm) or "Interface\\Icons\\INV_Misc_QuestionMark")
                     local hint = w.own and ("your own – " .. (w.own.target and "on your target" or "on you"))
                         or (w.aura and "on your target" or w.reactive and "usable only now" or "a buff")
-                    r.name:SetText(nm .. "  |cff808080" .. hint .. (w.press and (" → " .. w.press) or "") .. "|r")
+                    r.name:SetText(nm .. "  |cff808080" .. hint .. (w.press and (" » " .. w.press) or "") .. "|r")
                     r.cb:SetChecked(not (type(db().procOff) == "table" and db().procOff[nm]))
                     r.cb:SetScript("OnClick", function(self)
                         db().procOff = type(db().procOff) == "table" and db().procOff or {}
