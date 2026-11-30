@@ -20376,6 +20376,10 @@ end)() end
 -- Every new feature gets a line here, and a tick in the setup guide.
 do (function()
     local NEWS = {   -- newest first
+        { v = "2.38.1", items = {
+            { "Like WatchX? Buy me a coffee", "Settings > WatchX, at the bottom (About): the link to copy – buymeacoffee.com/rikerud. Thank you!",
+              "Interface\\Icons\\INV_Drink_04", function() if ns.OpenSettings then ns.OpenSettings() end end },
+        } },
         { v = "2.38.0", items = {
             { "Cooldown ready", "One of your cooldowns back: its icon mid-screen, growing in and fading – like Doom's Cooldown Pulse. Its size, how long it stays and fades, its name under it: Settings > Class procs. /wx pulse: a test.",
               "Interface\\Icons\\Spell_Frost_FrostNova", function() if ns.CdPulseDemo then ns.CdPulseDemo() end end },
