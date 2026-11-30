@@ -90,6 +90,53 @@ check(ev('WatchXKillingBlow and WatchXKillingBlow:IsShown() and WatchXKillingBlo
 check(ev('sent("~X~Zed-Fox~")') == 1 and ev('sent("Player-1")') == 0, "the kill is shared, the killing blow isn't (yours only)")
 ex('fire("PARTY_KILL", "Party-1-0002", "G3"); tick(0.2, 0.1)')
 check(ev('NS.db.enemies["Zed-Fox"].kbs') == 1, "a groupmate's killing blow: not yours")
+# you die with three on you: the one targeting you last gets the kill, the others were with them – and the game's
+# damage meter (Damage Taken, read once you're dead and out of the fight) gives how much each one dealt you
+ex(r"""
+METER = { totalAmount = 1000, combatSpells = {
+  { spellID = 1, totalAmount = 600, combatSpellDetails = { unitName = "Vor Tusk", unitClassFilename = "WARRIOR", isMob = false, isPet = false, amount = 600 } },
+  { spellID = 2, totalAmount = 300, combatSpellDetails = { unitName = "Kel Shade-Realm", unitClassFilename = "ROGUE", isMob = false, isPet = false, amount = 300 } },
+  { spellID = 3, totalAmount = 100, combatSpellDetails = { unitName = "Venture Co. Laborer", unitClassFilename = "WARRIOR", isMob = true, amount = 100 } },
+} }
+INFIGHT = true
+C_DamageMeter = { IsDamageMeterAvailable = function() return true end,
+  GetCombatSessionSourceFromType = function(s, t, g) if t ~= 7 then return nil end if INFIGHT then local x = {} SECRET[x] = true return x end return METER end }
+NS.EnemyRecord("Vor-Tusk", "Vor Tusk").class = "WARRIOR"
+NS.EnemyRecord("Kel-Shade", "Kel Shade").class = "ROGUE"
+NS.EnemyRecord("Pim-Lo", "Pim Lo").class = "MAGE"
+NS.nearby["Kel-Shade"] = { key = "Kel-Shade", name = "Kel Shade", targetingMe = time() }
+NS.nearby["Vor-Tusk"] = { key = "Vor-Tusk", name = "Vor Tusk", targetingMe = time() - 4 }
+NS.nearby["Pim-Lo"] = { key = "Pim-Lo", name = "Pim Lo", targetingMe = time() - 12 }
+SAID = {}; CHATLINES = {}
+NS.OnPlayerDead()
+""")
+check(ev('sent("~Y~Kel-Shade~")') == 0, "the meter hidden (still in the fight): not told yet")
+ex('tick(1, 0.5); INFIGHT = false; tick(1, 0.5)')
+d = ev('NS.lastDeath')
+print("    death: best=%s pct=%s" % (d.best, dict(d.pct.items()) if d.pct else None))
+check(d.best == "Kel-Shade", "killed by the one targeting you last: Kel")
+check(ev('NS.lastDeath.pct["Kel-Shade"]') == 30 and ev('NS.lastDeath.pct["Vor-Tusk"]') == 60, "their share of the damage: Kel 30%, Vor 60% (the mob's 10% counted, not shown)")
+withs = [ev('NS.lastDeath.with[%d]' % i) for i in (1, 2)]
+check(withs == ["Vor-Tusk", "Pim-Lo"], "with: Vor (most damage first), then Pim (only seen on you)")
+said = str(ev('table.concat(CHATLINES, "\\n")'))
+print("    " + said.replace("\n", "\n    ")[-300:])
+check("Kel Shade 30%, with Vor Tusk 60%, Pim Lo" in said, "said in chat: 'Kel Shade 30%, with Vor Tusk 60%, Pim Lo'")
+msg = [str(m) for m in ev('SAID').values() if "~Y~Kel-Shade~" in str(m)]
+print("    sent: " + (msg[0] if msg else "-"))
+check(len(msg) >= 1 and msg[0].endswith("~30~Vor-Tusk:60,Pim-Lo:"), "told with the damage: ~30~Vor-Tusk:60,Pim-Lo:")
+# a friend hears it: the same in their log
+ex('hear("Kari-Berg", "Y", "Kel-Shade", "Kel Shade", "ROGUE", "Kari-Berg", now(), "Crossroads", "45", "Vor-Tusk:40,Bad Key!:9")')
+g = ev('(function() for _, g in ipairs(NS.KOSLogFor("Kel-Shade").g) do if g.who == "Kari-Berg" then return g end end end)()')
+check(g and g.p == 45 and g["with"][1].k == "Vor-Tusk" and g["with"][1].p == 40 and g["with"][2] is None, "heard: Kari's death, Kel 45% with Vor 40% (a bad name dropped)")
+# the Killboard's latest: the share and who was with them
+ex('NS.ShowHistory("standings"); tick(0.5, 0.1)')
+feed = ev('(function() local t = {} for _, b in ipairs(WatchXHistory.kb.feed.pool) do if b:IsShown() then t[#t + 1] = b.text:GetText() end end return table.concat(t, " | ") end)()')
+print("    latest: " + str(feed)[:400])
+check("30%" in str(feed) and "with" in str(feed) and "Vor Tusk" in str(feed) and "60%" in str(feed), "latest: 'Kel Shade 30% killed You · with Vor Tusk 60%, Pim Lo'")
+ex('WatchXHistory:Hide()')
+# no meter at all (or it's off): the names alone, told at once
+ex('C_DamageMeter = nil; tick(30, 1); NS.nearby = {}; NS.nearby["Pim-Lo"] = { key = "Pim-Lo", name = "Pim Lo", targetingMe = time() }; SAID = {}; NS.OnPlayerDead(); tick(0.2, 0.1)')
+check(ev('sent("~Y~Pim-Lo~")') == 1 and ev('NS.lastDeath.pct') is None, "no damage meter: told at once, no %")
 ex('tick(3, 0.5)')
 serrs = list(ev('SAFEERRS').values())
 check(len(serrs) == 0, "no errors caught by WatchX either " + (str(serrs[0])[:300] if serrs else ""))

@@ -1193,21 +1193,146 @@ function ns.OnPlayerKill(targetGuid, attackerGuid)
     Refresh()
 end
 
--- You died: the enemy player who had you targeted most recently (within 10 s) gets the kill.
-function ns.OnPlayerDead()
-    local best, at, now = nil, 0, time()
-    for key, e in pairs(ns.nearby) do
-        if e.targetingMe and now - e.targetingMe <= 10 and e.targetingMe > at then best, at = key, e.targetingMe end
+-- You died: the enemy player who had you targeted most recently (within 10 s) gets the kill; the others on you the
+-- last 15 s were with them. Then (dead, you're out of the fight) the game's own damage meter is read – Damage Taken,
+-- this fight – for how much each one dealt you: "Bolg Ofangmar 62% · with Kari Berg 30%". No meter (or it's off):
+-- the names alone. With nobody targeting you seen, the one who dealt you the most gets the kill.
+do
+local function SecretV(v)
+    if type(issecretvalue) ~= "function" then return false end
+    local ok, s = pcall(issecretvalue, v)
+    return ok and s or false
+end
+-- { list = { { name, amount } } (players, biggest first), total = all you took, mobs too } – or nil, why
+function ns.DamageTakenNow()
+    local DM = C_DamageMeter
+    if type(DM) ~= "table" or type(DM.GetCombatSessionSourceFromType) ~= "function" then return nil, "no meter" end
+    if type(DM.IsDamageMeterAvailable) == "function" then
+        local ok, on = pcall(DM.IsDamageMeterAvailable)
+        if ok and on == false then return nil, "off" end
     end
-    if not best then return end
-    local r = ns.EnemyRecord(best)
+    local E, S = Enum and Enum.DamageMeterType, Enum and Enum.DamageMeterSessionType
+    local taken, cur = E and E.DamageTaken or 7, S and S.Current or 1
+    local ok, res, why = pcall(function()
+        local src = DM.GetCombatSessionSourceFromType(cur, taken, UnitGUID("player"))
+        if type(src) ~= "table" or SecretV(src) then return nil, "wait" end
+        local spells = src.combatSpells
+        if type(spells) ~= "table" or SecretV(spells) then return nil, "wait" end
+        local n = #spells
+        if SecretV(n) or n == 0 then return nil, "wait" end
+        local by, total = {}, 0
+        local function Known(name)
+            local key = ns.KeyFromName(name)
+            return key and (db.enemies[key] or ns.nearby[key]) and true or false
+        end
+        local function Add(name, amount, u)
+            name = Plain(name)
+            if type(name) ~= "string" or name == "" or type(amount) ~= "number" or amount <= 0 then return end
+            name = name:match("^[^%-]+") or name   -- (no realm)
+            local player = Known(name)
+            if not player and u then
+                local cl = Plain(u.unitClassFilename)
+                player = Plain(u.isMob) == false and Plain(u.isPet) ~= true and type(cl) == "string" and cl ~= ""
+            end
+            if player then by[name] = (by[name] or 0) + amount end
+        end
+        for i = 1, n do
+            local sp = spells[i]
+            if type(sp) == "table" and not SecretV(sp) then
+                local amt = Plain(sp.totalAmount)
+                if type(amt) == "number" then total = total + amt end
+                local d = sp.combatSpellDetails
+                if type(d) == "table" and not SecretV(d) then
+                    local list = d.unitName == nil and #d > 0 and d or { d }   -- (one, or one each)
+                    for _, u in ipairs(list) do
+                        if type(u) == "table" then Add(u.unitName, Plain(u.amount) or (#list == 1 and amt or nil), u) end
+                    end
+                else
+                    Add(sp.creatureName, amt)
+                end
+            end
+        end
+        local tot = Plain(src.totalAmount)
+        if type(tot) == "number" and tot > total then total = tot end
+        if total <= 0 then return nil, "wait" end
+        local list = {}
+        for name, a in pairs(by) do list[#list + 1] = { name = name, amount = a } end
+        table.sort(list, function(a, b) if a.amount ~= b.amount then return a.amount > b.amount end return a.name < b.name end)
+        return { list = list, total = total }
+    end)
+    if not ok then return nil, "unreadable" end
+    return res, why
+end
+
+local DEATH_TRIES, DEATH_WAIT = 24, 0.5
+local function Pct(d, key) return d.pct and d.pct[key] end
+-- "Bolg Ofangmar 62%, with Kari Berg 30%, Ola Nord"
+function ns.DeathWords(d)
+    local function N(key) return (db.enemies[key] and db.enemies[key].name) or (key:gsub("%-", " ")) end
+    local function P(key) local p = Pct(d, key) return p and (" " .. p .. "%") or "" end
+    local s = N(d.best) .. P(d.best)
+    local w = {}
+    for _, k in ipairs(d.with or {}) do w[#w + 1] = N(k) .. P(k) end
+    if #w > 0 then s = s .. ", with " .. table.concat(w, ", ") end
+    return s
+end
+local function Killed(key, d)
+    local r = ns.EnemyRecord(key)
     r.deaths = (r.deaths or 0) + 1
-    r.lastDeath = now
+    r.lastDeath = d.t
     Log("killed by", r.name)
-    Print("Killed by " .. r.name .. "? |cffaaaaaa(" .. r.deaths .. " time" .. (r.deaths == 1 and "" or "s") .. ")|r")
-    if ns.NoteWhere then ns.Safe("where", ns.NoteWhere, best, "death") end
-    if ns.KOSLogGank then ns.Safe("standings", ns.KOSLogGank, best) end
+    Print("Killed by " .. r.name .. "? |cffaaaaaa(" .. r.deaths .. " time" .. (r.deaths == 1 and "" or "s") .. ")|r"
+        .. (#d.with > 0 and (" |cffaaaaaawith " .. #d.with .. " more on you|r") or ""))
+    if ns.NoteWhere then ns.Safe("where", ns.NoteWhere, key, "death") end
+    if ns.KOSLogGank then ns.Safe("standings", ns.KOSLogGank, key, d) end
     Refresh()
+end
+local function MeterRead(d, tries)
+    if d.done then return end
+    local dmg, why = ns.DamageTakenNow()
+    if not dmg and why == "wait" and tries > 0 then
+        C_Timer.After(DEATH_WAIT, function() ns.Safe("death", MeterRead, d, tries - 1) end)
+        return
+    end
+    d.done, d.why = true, dmg and "ok" or why
+    if dmg then
+        d.pct, d.total = {}, dmg.total
+        local order = {}
+        for _, x in ipairs(dmg.list) do
+            local key = ns.KeyFromName(x.name)
+            if key and not d.pct[key] then
+                d.pct[key] = math.max(1, math.floor(x.amount * 100 / dmg.total + 0.5))
+                order[#order + 1] = key
+            end
+        end
+        if not d.best and order[1] then   -- nobody seen targeting you: the one who hurt you most
+            d.best = order[1]
+            Killed(d.best, d)
+        end
+        -- with: everyone else who hurt you (most first), then those only seen on you
+        local with, seen = {}, { [d.best or ""] = true }
+        for _, k in ipairs(order) do if not seen[k] then seen[k] = true; with[#with + 1] = k end end
+        for _, k in ipairs(d.with) do if not seen[k] then seen[k] = true; with[#with + 1] = k end end
+        d.with = with
+    end
+    if d.best then
+        if dmg then Print("|cffaaaaaaDamage you took:|r " .. ns.DeathWords(d)) end
+        if ns.KOSGankDone then ns.Safe("standings", ns.KOSGankDone, d) end
+    end
+end
+function ns.OnPlayerDead()
+    local now, on = time(), {}
+    for key, e in pairs(ns.nearby) do
+        if e.targetingMe and now - e.targetingMe <= 15 then on[#on + 1] = { key = key, at = e.targetingMe } end
+    end
+    table.sort(on, function(a, b) if a.at ~= b.at then return a.at > b.at end return a.key < b.key end)
+    local d = { t = now, with = {} }
+    if on[1] and now - on[1].at <= 10 then d.best = on[1].key end
+    for _, o in ipairs(on) do if o.key ~= d.best then d.with[#d.with + 1] = o.key end end
+    ns.lastDeath = d
+    if d.best then Killed(d.best, d) end
+    MeterRead(d, DEATH_TRIES)
+end
 end
 
 -- Newest first; old ones are dropped.
@@ -3804,20 +3929,39 @@ end
         while #L.k > LOG_MAX do table.remove(L.k) end
         return true
     end
-    local function AddGank(key, who, t, z)
+    -- p: how much of the damage they dealt (%), with: the others on that one { { k = key, p = % or nil } }
+    -- (known already: what's new of those added to it – told after the game's damage meter was read)
+    local function AddGank(key, who, t, z, p, with)
         local L = KLog(key, true)
-        for _, e in ipairs(L.g) do if Same(e.who, who) and math.abs((e.t or 0) - t) <= 15 then return false end end
-        table.insert(L.g, { t = t, who = who, z = z })
+        for _, e in ipairs(L.g) do
+            if Same(e.who, who) and math.abs((e.t or 0) - t) <= 15 then
+                local more = (p and not e.p) or (with and not e.with)
+                if p and not e.p then e.p = p end
+                if with and not e.with then e.with = with end
+                return more and e or false
+            end
+        end
+        local e = { t = t, who = who, z = z, p = p, with = with }
+        table.insert(L.g, e)
         table.sort(L.g, Newest)
         while #L.g > LOG_MAX do table.remove(L.g) end
-        return true
+        return e
     end
-    local function SendLog(op, key, who, t, z, fromSync)
+    local function SendLog(op, key, who, t, z, fromSync, g)
         if not KOSShare() then return end
         local r = db.enemies[key]
         local rk = op .. key .. t
         if not fromSync then recent[rk] = time() end
-        SendKOS({ VER, op, key, Clean(r and r.name, 40) or key, (r and r.class) or "", who, t, z or "" }, fromSync and rk or nil)
+        local f = { VER, op, key, Clean(r and r.name, 40) or key, (r and r.class) or "", who, t, z or "" }
+        if op == "Y" and type(g) == "table" and (g.p or g.with) then   -- the damage each dealt (older WatchX: unread)
+            local w = {}
+            for _, x in ipairs(type(g.with) == "table" and g.with or {}) do
+                local item = tostring(x.k) .. ":" .. (x.p or "")
+                if #table.concat(w, ",") + #item < 120 then w[#w + 1] = item end
+            end
+            f[9], f[10] = g.p or "", table.concat(w, ",")
+        end
+        SendKOS(f, fromSync and rk or nil)
     end
     -- you (or your group) killed an enemy player / one killed you
     function ns.KOSLogKill(key)
@@ -3826,11 +3970,27 @@ end
         if AddKill(key, me, t, z) then SendLog("X", key, me, t, z); Changed() end
         ns.historyDirty = true
     end
-    function ns.KOSLogGank(key)
+    -- d (from your death): told once the damage meter's been read (ns.KOSGankDone), with who else was on you
+    function ns.KOSLogGank(key, d)
         if not (key and db.enemies[key]) then return end
-        local t, z, me = time(), Here(), MyFull()
-        if AddGank(key, me, t, z) then SendLog("Y", key, me, t, z); Changed() end
+        local t, z, me = (d and d.t) or time(), Here(), MyFull()
+        local g = AddGank(key, me, t, z)
+        if g then
+            if d then d.gank, d.gankKey = g, key else SendLog("Y", key, me, t, z) end
+            Changed()
+        end
         ns.historyDirty = true
+    end
+    function ns.KOSGankDone(d)
+        local g, key = d.gank, d.gankKey
+        if not (g and key) then return end
+        g.p = d.pct and d.pct[key] or nil
+        local w = {}
+        for _, k in ipairs(d.with or {}) do if #w < 5 then w[#w + 1] = { k = k, p = d.pct and d.pct[k] or nil } end end
+        g.with = #w > 0 and w or nil
+        SendLog("Y", key, MyFull(), g.t, g.z, nil, g)
+        ns.historyDirty = true
+        Changed()
     end
     -- someone's kill (X) or gank (Y): only their own, not too old
     local function LogApply(op, key, f, from)
@@ -3849,7 +4009,17 @@ end
         end
         local z = Clean(f[6], 40)
         local changed
-        if op == "X" then changed = AddKill(key, who, t, z) else changed = AddGank(key, who, t, z) end
+        if op == "X" then changed = AddKill(key, who, t, z)
+        else
+            -- how much each dealt them, and who else was on them (from 2.38)
+            local p, w = Int(f[7], 1, 100), {}
+            for item in tostring(f[8] or ""):gmatch("[^,]+") do
+                local k, pp = item:match("^([^:]+):(%d*)$")
+                k = k and ns.ProperName(k)
+                if k and #w < 5 and ValidKey(k) and not ns.NameProblem(k) and k ~= key then w[#w + 1] = { k = k, p = Int(pp, 1, 100) } end
+            end
+            changed = AddGank(key, who, t, z, p, #w > 0 and w or nil)
+        end
         if changed then ns.historyDirty = true; Changed() end
     end
     -- the standings: { enemies = { { key, r, kills, ganks, last, hunters = { full -> n }, victims = { full -> n } } },
@@ -3948,7 +4118,7 @@ end
                     if kos then p.kosDeaths = p.kosDeaths + 1 end
                     p.last = math.max(p.last, g.t or 0)
                     if kos then totals.kosKilledUs = totals.kosKilledUs + 1 end
-                    feed[#feed + 1] = { kind = "death", who = g.who, key = key, t = g.t or 0, z = g.z, kos = kos }
+                    feed[#feed + 1] = { kind = "death", who = g.who, key = key, t = g.t or 0, z = g.z, kos = kos, p = g.p, with = g.with }
                 end
             end
         end
@@ -4044,7 +4214,7 @@ end
                 end
             end
             for _, g in ipairs(L.g or {}) do
-                if IsMe(g.who) then out[#out + 1] = { kind = "death", key = key, t = g.t or 0, z = g.z } end
+                if IsMe(g.who) then out[#out + 1] = { kind = "death", key = key, t = g.t or 0, z = g.z, p = g.p, with = g.with } end
             end
         end
         for i, b in ipairs(kbs) do
@@ -4559,7 +4729,7 @@ end
             table.sort(mine, function(a, b) return (a[3].t or 0) > (b[3].t or 0) end)
             for i = 1, math.min(#mine, LOG_SYNC) do
                 local op, key, e = mine[i][1], mine[i][2], mine[i][3]
-                if not (recent[op .. key .. e.t] and now - recent[op .. key .. e.t] < 60) then SendLog(op, key, MyFull(), e.t, e.z, true) end
+                if not (recent[op .. key .. e.t] and now - recent[op .. key .. e.t] < 60) then SendLog(op, key, MyFull(), e.t, e.z, true, e) end
             end
         end
         if not On() then return end
@@ -5741,6 +5911,17 @@ local function OnSlash(input)
         if ns.ShowKillingBlow then ns.Safe("killing blow", ns.ShowKillingBlow, nil) end
     elseif cmd == "new" or cmd == "news" or cmd == "whatsnew" or cmd == "changes" then
         if ns.ShowNews then ns.Safe("what's new", ns.ShowNews) end
+    elseif cmd == "death" or cmd == "deaths" then
+        local d = ns.lastDeath
+        if not d then Print("No death this session.")
+        elseif not d.best then Print("Last death: no enemy player seen on you.")
+        else
+            Print("Last death (" .. date("%H:%M", d.t) .. "): " .. ns.DeathWords(d))
+            local why = ({ off = "the game's damage meter is switched off – turn it on for the %",
+                ["no meter"] = "this client has no damage meter – names only", wait = "the damage meter had nothing to read",
+                unreadable = "the damage meter couldn't be read" })[d.why or ""]
+            if why then Print("|cffaaaaaa(" .. why .. ")|r") end
+        end
     elseif cmd == "kos" and (rest == "" or rest == "send" or rest == "why") then
         if rest == "send" and ns.KOSSendNow then ns.Safe("kos", ns.KOSSendNow)
         elseif ns.KOSWhy then ns.Safe("kos", ns.KOSWhy) end

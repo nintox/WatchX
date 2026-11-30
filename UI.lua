@@ -2036,6 +2036,18 @@ function ns.KOSWho(r, ago)
     if r.kosBy then return "added by you" .. when end
     return "added by you"
 end
+-- A death's share: " 62%" for the killer, "  · with Kari Berg 30%, Ola Nord" for the others on you (max shown, then +n)
+function ns.DeathPct(p) return p and (" |cffff9a6a" .. p .. "%|r") or "" end
+function ns.DeathWith(with, max)
+    if type(with) ~= "table" or #with == 0 then return "" end
+    local t = {}
+    for i, x in ipairs(with) do
+        if i <= (max or 2) then
+            t[#t + 1] = (ns.EnemyText and ns.EnemyText(x.k) or (tostring(x.k):gsub("%-", " "))) .. ns.DeathPct(x.p)
+        end
+    end
+    return "  |cff9d9282· with|r " .. table.concat(t, ", ") .. (#with > (max or 2) and (" |cff9d9282+" .. (#with - (max or 2)) .. "|r") or "")
+end
 -- The same, short, for a list row: "from Kari Berg", "by <your alt>", "guild on KOS" – nothing for your own.
 function ns.KOSSource(r, kos)
     if not r then return nil end
@@ -2595,7 +2607,7 @@ do
             table.sort(names)
             out[#out + 1] = { kind = "kill", t = k.t or 0, z = k.z, who = names, kos = kos }
         end
-        for _, g in ipairs(L and L.g or {}) do out[#out + 1] = { kind = "death", t = g.t or 0, z = g.z, who = { g.who } } end
+        for _, g in ipairs(L and L.g or {}) do out[#out + 1] = { kind = "death", t = g.t or 0, z = g.z, who = { g.who }, p = g.p, with = g.with } end
         local w = r and r.wanted
         if type(w) == "table" and ns.WantedClaims then
             for _, c in ipairs(ns.WantedClaims(w)) do
@@ -2752,7 +2764,7 @@ do
                 for i, nm in ipairs(e.who) do if i <= 3 then who[#who + 1] = (Who(nm)) end end
                 local text, icon
                 if e.kind == "kill" then text, icon = table.concat(who, ", ") .. " killed them" .. (e.kos and " |cffff3030KOS|r" or ""), e.kos and SKULL or SWORDS
-                elseif e.kind == "death" then text, icon = "they killed " .. (who[1] or "?"), BONE
+                elseif e.kind == "death" then text, icon = "they killed " .. (who[1] or "?") .. ns.DeathPct(e.p) .. ns.DeathWith(e.with, 1), BONE
                 else text, icon = (who[1] or "?") .. " claimed |cffffa000" .. ns.GoldText(e.copper) .. "|r on them" .. (e.paid and "  |cff5fdc5fpaid|r" or "  |cffffa000owed|r"), COIN end
                 L:Line(icon, text .. (e.z and ("  |cff9d9282· " .. ns.ShortPlace(e.z) .. "|r") or ""), "|cff9d9282" .. date("%H:%M", e.t) .. "|r")
             end
@@ -2884,7 +2896,7 @@ do
             for i, n in ipairs(e.with or {}) do if i <= 2 then with[#with + 1] = Who(n) end end
             return (e.kb and "|cffffd100Killing blow|r on " or "You killed ") .. who
                 .. (#with > 0 and (" |cff9d9282with|r " .. table.concat(with, ", ")) or ""), e.kb and KB or SWORDS
-        elseif k == "death" then return "Killed by " .. who, BONE
+        elseif k == "death" then return "Killed by " .. who .. ns.DeathPct(e.p) .. ns.DeathWith(e.with), BONE
         elseif k == "post" then return "You put " .. g .. " on " .. who, COIN
         elseif k == "claim" then
             return "You claimed " .. g .. " on " .. who .. " – " .. (e.paid and ("|cff5fdc5fpaid|r by " .. Who(e.who)) or (Who(e.who) .. " |cffffa000owes you|r")), COIN
@@ -4125,7 +4137,7 @@ do
             elseif e.kind == "kos" then
                 text, icon = who .. " killed " .. ns.EnemyText(e.key) .. " |cffff3030KOS|r" .. z, SKULL
             else
-                text, icon = ns.EnemyText(e.key, true) .. " killed " .. who .. z, BONE
+                text, icon = ns.EnemyText(e.key, true) .. ns.DeathPct(e.p) .. " killed " .. who .. ns.DeathWith(e.with) .. z, BONE
             end
             L:Line(icon, text, "|cff9d9282" .. Ago(e.t) .. "|r", e.key, 18)
         end
@@ -18501,6 +18513,7 @@ do (function()
           how = { "|cffffd100Right-click a player|r (their frame, the target, a row) – KOS, Avoid, a note",
                   "|cffffd100The Killboard|r – click the Enemies title, then Standings · or |cffffd100/wx standings|r",
                   "|cffffd100Your own page|r – Me · or |cffffd100/wx me|r  ·  |cffffd100/wx kos|r – who your KOS list reached",
+                  "|cffffd100Killed?|r who was on you, and how much each dealt – |cffffd100/wx death|r",
                   "|cffffd100At a mailbox|r – one button pays every bounty you owe" },
           ticks = {
             Tick("Share my KOS list", "with my guild and friends", function() return db().kosShare ~= false end, function(v) db().kosShare = v end),
@@ -18768,6 +18781,8 @@ end)() end
 do (function()
     local NEWS = {   -- newest first
         { v = "2.38.0", items = {
+            { "Who killed you – and who helped", "Killed by a player: the others on you too, and how much of the damage each dealt (from the game's damage meter) – \"62% · with Kari 30%\", in the Killboard, your page and theirs. /wx death: the last one.",
+              "Interface\\Icons\\Ability_Rogue_FeignDeath", function() if ns.ShowHistory then ns.ShowHistory("standings") end end },
             { "Dispels", "A line mid-screen when you dispel something – what went, and off whom – and when an enemy dispels a buff off you, and who it was. Its own sounds; Unlock bars to move it.",
               "Interface\\Icons\\Spell_Holy_DispelMagic", function() if ns.DispelTest then ns.DispelTest() end end },
             { "Killboard: who's rising, who's falling", "A green arrow up or a red one down – how many places since a week ago – and what each did this week, or how long they've been quiet.",
