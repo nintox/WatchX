@@ -50,6 +50,8 @@ Again any time: **What's new** at the top of the settings, or `/wx new`.
   it first. The Enemies window remembers where you last saw each player, and a new bounty says it in guild chat.
 - **Cast bar** (off unless switched on) – your casts and channels, like Quartz: the spell's icon (its size yours),
   name, "1.2 / 2.5", and your latency in red at the end – cast the next one there. Hides the game's own. `/wx cast`
+- **Glow** – the cast bar and the shield bar crisp, their leading edge glowing, heating up as the cast runs and as the
+  shield's eaten: Glow (their own colours), Ember, Frost, Arcane, Fel, Holy or Plain.
 - **Look** – WoW Forever's gold, or the old Classic Era UI's silver (silver edges, cool black): settings, Look, or
   the setup guide's first page.
 - **Sounds** – pick your own for Stealth, Kill on sight, WANTED, a new enemy nearby, bounty news and dispels (or off).

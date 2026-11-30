@@ -130,6 +130,70 @@ end
 ns.ApplyTheme("forever")
 end
 
+-- The bars' look (the cast bar's and the shield's): crisp – one clean run of colour, dark at its start, bright at its
+-- leading edge, a thin light along its top, a glow on the edge – and heating up as it goes (the cast bar as the cast
+-- runs, the shield as it's eaten). Its colours: the bar's own (Glow) or a set – Ember, Frost, Arcane, Fel, Holy;
+-- Plain: the old look. All drawn by the game (gradients, animations): no Lua per frame.
+do
+    local SETS = {   -- the dark start, the leading edge, its light
+        ember = { { 0.5, 0.06, 0.02 }, { 1, 0.55, 0.08 }, { 1, 0.85, 0.4 } },
+        frost = { { 0.04, 0.16, 0.5 }, { 0.35, 0.75, 1 }, { 0.85, 0.95, 1 } },
+        arcane = { { 0.28, 0.05, 0.5 }, { 0.8, 0.4, 1 }, { 1, 0.8, 1 } },
+        fel = { { 0.05, 0.3, 0.04 }, { 0.45, 1, 0.15 }, { 0.85, 1, 0.55 } },
+        holy = { { 0.55, 0.4, 0.06 }, { 1, 0.88, 0.4 }, { 1, 1, 0.85 } },
+    }
+    ns.FX_ORDER = { "glow", "ember", "frost", "arcane", "fel", "holy", "plain" }
+    ns.FX_NAMES = { glow = "Glow", ember = "Ember", frost = "Frost", arcane = "Arcane", fel = "Fel", holy = "Holy", plain = "Plain" }
+    function ns.FXStyle(v) return (SETS[v or ""] or v == "plain") and v or "glow" end
+    function ns.FXColors(style, c)
+        local set = SETS[style or ""]
+        if set then return set[1], set[2], set[3] end
+        c = c or { 1, 0.7, 0 }
+        local r, g, b = c[1] or 1, c[2] or 0.7, c[3] or 0
+        return { r * 0.42, g * 0.42, b * 0.42 }, { r, g, b }, { r + (1 - r) * 0.6, g + (1 - g) * 0.6, b + (1 - b) * 0.6 }
+    end
+    -- a colour run on a texture: a at its start (left / bottom), b at its end
+    function ns.FXGradient(tex, a, b, orient, alphaA, alphaB)
+        if not (CreateColor and tex and tex.SetGradient) then return false end
+        return pcall(tex.SetGradient, tex, orient or "HORIZONTAL", CreateColor(a[1], a[2], a[3], alphaA or 1), CreateColor(b[1], b[2], b[3], alphaB or 1))
+    end
+    -- the parts on a bar's fill: the light along its top, the glow on its leading edge, the heat over it
+    function ns.FXParts(parent, fill, vert)
+        local fx = {}
+        fx.hi = parent:CreateTexture(nil, "OVERLAY", nil, 1)
+        fx.hi:SetTexture("Interface\\Buttons\\WHITE8X8")
+        fx.hi:SetBlendMode("ADD")
+        fx.glow = parent:CreateTexture(nil, "OVERLAY", nil, 2)
+        fx.glow:SetTexture("Interface\\Buttons\\WHITE8X8")
+        fx.glow:SetBlendMode("ADD")
+        fx.heat = parent:CreateTexture(nil, "ARTWORK", nil, 3)
+        fx.heat:SetTexture("Interface\\Buttons\\WHITE8X8")
+        fx.heat:SetBlendMode("ADD")
+        fx.heat:SetAllPoints(fill)
+        fx.fill, fx.vert = fill, vert
+        return fx
+    end
+    -- lay them out (size: the bar's thickness) and colour them; false: hidden (Plain)
+    function ns.FXPaint(fx, on, base, hot, light, size)
+        fx.hi:SetShown(on); fx.glow:SetShown(on); fx.heat:SetShown(on)
+        if not on then return end
+        local fill, vert = fx.fill, fx.vert
+        fx.hi:ClearAllPoints(); fx.glow:ClearAllPoints()
+        if vert then
+            fx.hi:SetPoint("TOPLEFT", fill, "TOPLEFT", 0, 0); fx.hi:SetPoint("BOTTOMLEFT", fill, "BOTTOMLEFT", 0, 0); fx.hi:SetWidth(1)
+            fx.glow:SetPoint("TOP", fill, "TOP", 0, 0); fx.glow:SetSize(size, math.max(4, size * 1.6))
+            ns.FXGradient(fx.glow, light, light, "VERTICAL", 0, 0.85)
+            ns.FXGradient(fx.heat, hot, light, "VERTICAL", 0.15, 0.55)
+        else
+            fx.hi:SetPoint("TOPLEFT", fill, "TOPLEFT", 0, 0); fx.hi:SetPoint("TOPRIGHT", fill, "TOPRIGHT", 0, 0); fx.hi:SetHeight(1)
+            fx.glow:SetPoint("RIGHT", fill, "RIGHT", 0, 0); fx.glow:SetSize(math.max(4, size * 1.6), size)
+            ns.FXGradient(fx.glow, light, light, "HORIZONTAL", 0, 0.85)
+            ns.FXGradient(fx.heat, hot, light, "HORIZONTAL", 0.15, 0.55)
+        end
+        fx.hi:SetVertexColor(1, 1, 1, 0.3)
+    end
+end
+
 -- A tab: a WatchX button with an icon before its name; the one that's on has a gold edge and gold name, the others
 -- are dimmed (ns.TabState).
 function ns.StyleTab(b, icon, coords)
@@ -8492,6 +8556,16 @@ end
         t:SetWidth(x1 - x0)
         t:Show()
     end
+    -- the quests still to do: a thin line along the bottom (filling the bar's whole height it looked full – heavy)
+    local function PlaceStrip(t, x0, x1, bar)
+        if x1 - x0 < 0.5 then t:Hide() return end
+        bar = bar or xb.bar
+        t:ClearAllPoints()
+        t:SetPoint("BOTTOMLEFT", bar, "BOTTOMLEFT", x0, 0)
+        t:SetWidth(x1 - x0)
+        t:SetHeight(math.max(2, math.floor((bar:GetHeight() or 10) * 0.28 + 0.5)))
+        t:Show()
+    end
     -- Blizzard's XP colours: blue while you have rested, purple without; rested a darker blue. Quests in soft gold.
     local XP_RESTED, XP_NORMAL = { 0.0, 0.39, 0.88 }, { 0.58, 0.0, 0.55 }
     local function Ticks(parent, layer)   -- the nine marks every 10 %, like Blizzard's bar
@@ -8608,12 +8682,27 @@ end
         if not sb then return end
         if not blizz.sb or blizz.sb ~= sb then
             blizz.sb = sb
-            blizz.done = Seg(sb, "ARTWORK", 1, 0.5, 0.05, 0.75)  -- finished quests: orange
-            blizz.todo = Seg(sb, "ARTWORK", 1, 0.82, 0, 0.2)     -- unfinished ones
-            blizz.rest = Seg(sb, "ARTWORK", 0.1, 0.3, 0.75, 0.9) -- rested: under the finished quests (it would hide them)
-            blizz.tint = Seg(sb, "ARTWORK", 0.55, 0.82, 1, 0.45) -- ...but shown over them all the same: a light blue tint
-            blizz.todo:SetDrawLayer("ARTWORK", 4); blizz.rest:SetDrawLayer("ARTWORK", 5); blizz.done:SetDrawLayer("ARTWORK", 6)
-            blizz.tint:SetDrawLayer("ARTWORK", 7)
+            -- in the game's own look: solid, shaded like its fill (light on top, darker below) – see-through and flat
+            -- they looked washed out next to it – just over its fill, so its dividers and gloss go over them too
+            local fill = sb.GetStatusBarTexture and sb:GetStatusBarTexture()
+            local layer, sub = "ARTWORK", 3
+            if fill and fill.GetDrawLayer then
+                local ok, l, s2 = pcall(fill.GetDrawLayer, fill)
+                if ok and type(l) == "string" then layer, sub = l, tonumber(s2) or 0 end
+            end
+            local function Shaded(r, g, b, a)
+                local t = Seg(sb, layer, r, g, b, a)
+                t:SetTexture("Interface\\Buttons\\WHITE8X8")
+                t:SetVertexColor(1, 1, 1, 1)
+                if not ns.FXGradient(t, { r * 0.55, g * 0.55, b * 0.55 }, { r, g, b }, "VERTICAL", a, a) then t:SetVertexColor(r, g, b, a) end
+                return t
+            end
+            blizz.done = Shaded(1, 0.5, 0.05, 1)                -- finished quests: orange
+            blizz.todo = Seg(sb, layer, 1, 0.82, 0, 0.6)       -- unfinished ones: a thin line along the bottom
+            blizz.rest = Shaded(0.1, 0.3, 0.75, 1)              -- rested: under the finished quests (it would hide them)
+            blizz.tint = Seg(sb, layer, 0.55, 0.82, 1, 0.45)   -- ...but shown over them all the same: a light blue tint
+            local function At(t, n) pcall(t.SetDrawLayer, t, layer, math.min(7, sub + n)) end
+            At(blizz.todo, 1); At(blizz.rest, 2); At(blizz.done, 3); At(blizz.tint, 4)
             for _, fr in ipairs({ bar, sb, cont }) do
                 if fr and fr.HookScript then
                     pcall(fr.HookScript, fr, "OnEnter", function(self) ns.Safe("xp bar", BlizzTip, self) end)
@@ -8626,7 +8715,7 @@ end
         if w <= 0 then return end
         local function X(v) return math.min(w, math.max(0, v / d.max * w)) end
         Place(blizz.done, X(d.cur), X(d.cur + quests.done), sb)
-        Place(blizz.todo, X(d.cur + quests.done), X(d.cur + quests.done + quests.todo), sb)
+        PlaceStrip(blizz.todo, X(d.cur + quests.done), X(d.cur + quests.done + quests.todo), sb)
         Place(blizz.rest, X(d.cur), X(d.cur + d.rested), sb)
         Place(blizz.tint, X(d.cur), X(d.cur + math.min(d.rested, quests.done)), sb)   -- rested over the orange
     end
@@ -8651,7 +8740,7 @@ end
         back:SetAllPoints()
         back:SetColorTexture(ns.Tone(0.08, 0.06, 0.04, 0.9))
         f.rest = Seg(f.bar, "ARTWORK", 0.1, 0.3, 0.75, 0.9)       -- rested: the darker blue, under the finished quests
-        f.todo = Seg(f.bar, "ARTWORK", 1, 0.82, 0, 0.18)          -- unfinished quests
+        f.todo = Seg(f.bar, "ARTWORK", 1, 0.82, 0, 0.6)           -- unfinished quests: a thin line along the bottom
         f.done = Seg(f.bar, "ARTWORK", 1, 0.5, 0.05, 0.7)         -- finished quests: orange
         f.cur = Seg(f.bar, "ARTWORK", XP_RESTED[1], XP_RESTED[2], XP_RESTED[3], 1)   -- your XP
         f.tint = Seg(f.bar, "ARTWORK", 0.55, 0.82, 1, 0.45)       -- rested over the finished quests: a light blue tint
@@ -8815,7 +8904,7 @@ end
         PlaceTicks(xb.ticks, xb.bar, w)
         Place(xb.cur, 0, X(cur))
         Place(xb.done, X(cur), X(cur + quests.done))
-        Place(xb.todo, X(cur + quests.done), X(cur + quests.done + quests.todo))
+        PlaceStrip(xb.todo, X(cur + quests.done), X(cur + quests.done + quests.todo))
         Place(xb.rest, X(cur), X(cur + rested))
         Place(xb.tint, X(cur), X(cur + math.min(rested, quests.done)))
         xb.data = data
@@ -12312,6 +12401,7 @@ do (function()
     local function Secret(v) return issecretvalue and issecretvalue(v) or false end
     local function Plain(v) if Secret(v) then return nil end return v end
     local CW = 0   -- the fill's full width (the bar's inside)
+    local Colorize   -- (below: its colours)
 
     local function Place(frac)
         frac = math.max(0, math.min(1, frac))
@@ -12334,9 +12424,7 @@ do (function()
         Edge(box.iconFrame, box.icon, style)
         box.iconEdge:SetShown(ic > 0 and style == "none")   -- (no frame: a thin line round the icon all the same)
         bar.back:SetColorTexture(ns.Tone(0.08, 0.06, 0.04, math.max(0, math.min(1, tonumber(D().castBg) or 0.9))))
-        local look = BarLook()
-        bar.fill:SetTexture(look == "shiny" and "Interface\\TargetingFrame\\UI-StatusBar" or "Interface\\Buttons\\WHITE8X8")
-        bar.shade:SetShown(look == "matte")
+        Colorize(cur and (cur.channel and "channel" or "cast") or "cast")
         box:SetAlpha(math.max(0.1, math.min(1, tonumber(D().castAlpha) or 1)))
         bar:ClearAllPoints()
         bar:SetPoint("RIGHT", box, "RIGHT", 0, 0)
@@ -12414,6 +12502,19 @@ do (function()
                 and pcall(bar.shade.SetGradient, bar.shade, "VERTICAL", CreateColor(0, 0, 0, 0.3), CreateColor(1, 1, 1, 0.12))) then
             bar.shade:SetColorTexture(0, 0, 0, 0.12)
         end
+        -- the effect (Glow, Ember …): crisp, a glow on its leading edge that flickers a little, and the heat fading in
+        -- as the cast runs – animations, only while a cast runs
+        bar.fx = ns.FXParts(bar.mover, bar.fill, false)
+        if bar.fx.heat.CreateAnimationGroup then
+            bar.heatAg = bar.fx.heat:CreateAnimationGroup()
+            bar.heatA = bar.heatAg:CreateAnimation("Alpha")
+            if bar.heatAg.SetToFinalAlpha then bar.heatAg:SetToFinalAlpha(true) end
+            bar.flickAg = bar.fx.glow:CreateAnimationGroup()
+            bar.flickAg:SetLooping("BOUNCE")
+            local fa = bar.flickAg:CreateAnimation("Alpha")
+            fa:SetFromAlpha(1); fa:SetToAlpha(0.55); fa:SetDuration(0.22)
+            if fa.SetSmoothing then fa:SetSmoothing("IN_OUT") end
+        end
         bar.spark = bar.mover:CreateTexture(nil, "OVERLAY")
         bar.spark:SetTexture("Interface\\CastingBar\\UI-CastingBar-Spark")
         bar.spark:SetBlendMode("ADD")
@@ -12456,6 +12557,31 @@ do (function()
     end
     ns.CastBarFrame = function() return box, bar end   -- (tests)
 
+    -- its colours: Plain (one colour, the bar's look) or the effect's – kind: "cast", "channel" or "fail"
+    function Colorize(kind)
+        local style = ns.FXStyle(D().castFX)
+        if style == "plain" then
+            local col = Color(kind)
+            bar.fill:SetTexture(BarLook() == "shiny" and "Interface\\TargetingFrame\\UI-StatusBar" or "Interface\\Buttons\\WHITE8X8")
+            bar.fill:SetVertexColor(col[1], col[2], col[3], 1)
+            bar.shade:SetShown(BarLook() == "matte")
+            ns.FXPaint(bar.fx, false)
+            bar.spark:SetVertexColor(1, 1, 1, 1)
+            return false
+        end
+        local base, hot, light = ns.FXColors(kind == "fail" and "glow" or style, Color(kind))
+        bar.fill:SetTexture("Interface\\Buttons\\WHITE8X8")
+        bar.fill:SetVertexColor(1, 1, 1, 1)
+        ns.FXGradient(bar.fill, base, hot)
+        bar.shade:Hide()
+        ns.FXPaint(bar.fx, true, base, hot, light, H() - 4)
+        bar.spark:SetVertexColor(light[1], light[2], light[3], 1)
+        return true
+    end
+    local function FXStop()
+        if bar.heatAg then bar.heatAg:Stop() end
+        if bar.flickAg then bar.flickAg:Stop() end
+    end
     local function Lag(c)
         local show = Opt("castLag") and c.lag and c.lag > 0 and c.dur > 0
         bar.lag:SetShown(show and true or false)
@@ -12485,8 +12611,16 @@ do (function()
         local c = cur
         local now = GetTime()
         local done = math.max(0, math.min(1, (now - c.start) / c.dur))
-        local col = Color(c.channel and "channel" or "cast")
-        bar.fill:SetVertexColor(col[1], col[2], col[3], 1)
+        FXStop()
+        if Colorize(c.channel and "channel" or "cast") and bar.heatAg then   -- heating up: from where it is to full
+            bar.fx.heat:SetAlpha(done)
+            local left = c.dur * (1 - done)
+            if left > 0 then
+                bar.heatA:SetFromAlpha(done); bar.heatA:SetToAlpha(1); bar.heatA:SetDuration(left)
+                bar.heatAg:Play()
+            end
+            bar.flickAg:Play()
+        end
         if box.fade then box.fade:Stop() end
         box:SetAlpha(math.max(0.1, math.min(1, tonumber(D().castAlpha) or 1)))
         Place(c.channel and (1 - done) or done)
@@ -12514,16 +12648,17 @@ do (function()
         cur = nil
         if ticker then ticker:Cancel(); ticker = nil end
         if bar.ag then bar.ag:Stop() end
+        FXStop()
         bar.spark:Hide()
         if how == "fail" then
             Place(1)
-            local f = Color("fail")
-            bar.fill:SetVertexColor(f[1], f[2], f[3], 1)
+            if Colorize("fail") then bar.fx.heat:SetAlpha(0); bar.fx.glow:Hide() end
             bar.name:SetText(c.why or "Interrupted")
             bar.time:SetText("")
             C_Timer.After(0.7, function() if not cur and box.fade then box.fade:Play() elseif not cur then box:Hide() end end)
         else
             Place(c.channel and 0 or 1)
+            bar.fx.heat:SetAlpha(1)   -- (done: full heat as it fades)
             if box.fade then box.fade:Play() else box:Hide() end
         end
     end
@@ -12669,8 +12804,9 @@ do (function()
             Build()
             if cur then return end
             box.example = true
-            local cc = Color("cast")
-            bar.fill:SetVertexColor(cc[1], cc[2], cc[3], 1)
+            FXStop()
+            Colorize("cast")
+            bar.fx.heat:SetAlpha(0.6)
             Place(0.6)
             bar.spark:Show()
             bar.name:SetText("Frostbolt")
@@ -12829,8 +12965,10 @@ do (function()
         end
         cycle("Frame", "castFrame", { gold = "Gold", thin = "Thin", none = "None" }, { "gold", "thin", "none" }, FrameStyle,
             "click: gold (like WatchX's others) · thin · none")
+        cycle("Effect", "castFX", ns.FX_NAMES, ns.FX_ORDER, function() return ns.FXStyle(db().castFX) end,
+            "click: Glow (your colours) · Ember · Frost · Arcane · Fel · Holy · Plain – crisp, heating up as it runs")
         cycle("Bar", "castTexture", { matte = "Matte", shiny = "Shiny", flat = "Flat" }, { "matte", "shiny", "flat" }, BarLook,
-            "click: soft shade · the game's shiny bar · one flat colour")
+            "Plain only: soft shade · the game's shiny bar · one flat colour")
         stepper("Background", "0%: just the bar", "castBg", 0.9, 0.1, 0, 1, function(v) return Pct(v) end)
         stepper("Opacity", "how see-through the whole thing is", "castAlpha", 1, 0.1, 0.1, 1, function(v) return Pct(v) end)
         -- the colours: a swatch each to click (the game's colour picker)
@@ -15211,6 +15349,9 @@ do (function()
         fr.bar:SetValue(1)
         -- (a ward after a hidden amount that holds more than was thought: cut at the bar's end, never past it)
         if fr.bar.SetClipsChildren then pcall(fr.bar.SetClipsChildren, fr.bar, true) end
+        -- the effect (Glow, Ember …): crisp, a glow on its leading edge, heating up as the shield's eaten (no animation:
+        -- set when it changes)
+        fr.fx = ns.FXParts(fr.bar, fr.bar:GetStatusBarTexture(), false)
         -- the icon: a square as tall as the bar, in the same frame (black back, gold edge), a dark sweep over it as
         -- the shield's time runs down (the game's own, like a buff's), the seconds on it
         fr.iconBox = CreateFrame("Frame", nil, fr)
@@ -15398,6 +15539,13 @@ do (function()
         if style == "none" then fr.iconBox.back:SetColorTexture(0, 0, 0, 0.8) else fr.iconBox.back:SetColorTexture(0, 0, 0, 1) end
         fr.bg:SetColorTexture(0.06, 0.05, 0.04, math.max(0, math.min(1, tonumber(d.shieldBg) or 0.85)))
         Texture(fr.bar, vert)
+        if ns.FXStyle(d.shieldFX) ~= "plain" then   -- the effect: one clean run of colour (its own shade off)
+            fr.bar:SetStatusBarTexture("Interface\\Buttons\\WHITE8X8")
+            if fr.bar.shade then fr.bar.shade:Hide() end
+        end
+        local fill = fr.bar:GetStatusBarTexture()
+        fr.fx.fill, fr.fx.vert = fill, vert
+        fr.fx.heat:ClearAllPoints(); fr.fx.heat:SetAllPoints(fill)
         local font = h >= 20 and "GameFontHighlight" or "GameFontHighlightSmall"
         fr.name:SetFontObject(font)
         fr.amount:SetFontObject(h >= 16 and "GameFontHighlight" or "GameFontHighlightSmall")
@@ -15546,7 +15694,20 @@ do (function()
         fr.bar:SetMinMaxValues(0, cap)
         if not pcall(fr.bar.SetValue, fr.bar, amount or 0) then fr.bar:SetValue(top or 1) end
         if d.shieldOwnColor == true then color = OwnColor() end
-        fr.bar:SetStatusBarColor(color[1], color[2], color[3], 1)
+        local fx = ns.FXStyle(d.shieldFX)
+        if fx == "plain" then
+            fr.bar:SetStatusBarColor(color[1], color[2], color[3], 1)
+            ns.FXPaint(fr.fx, false)
+        else
+            local vert = d.shieldVertical == true
+            local base, hot, light = ns.FXColors(fx, color)
+            fr.bar:SetStatusBarColor(1, 1, 1, 1)
+            ns.FXGradient(fr.bar:GetStatusBarTexture(), base, hot, vert and "VERTICAL" or "HORIZONTAL")
+            ns.FXPaint(fr.fx, not cooling, base, hot, light, math.max(4, (vert and fr.bar:GetWidth() or fr.bar:GetHeight()) or 14))
+            -- heating up as it's eaten: how much of what it held is gone (not known in a fight: as it was)
+            local a, t = tonumber(Plain(amount)), tonumber(Plain(top))
+            if a and t and t > 0 then fr.fx.heat:SetAlpha(math.max(0, math.min(1, 1 - a / t))) end
+        end
         Segs(inside, cap)
         fr.icon:SetTexture(icon)
         fr.iconBox:SetShown(icon ~= nil and d.shieldIcon ~= false)
@@ -16084,6 +16245,24 @@ do (function()
         check("Upright", "a standing bar (the width is its height), the amount under it", "shieldVertical", false)
         stepper("Segments", "0: one smooth bar", "shieldSegments", 0, 5, 0, 40, int)
         stepper("Opacity", "how see-through the whole thing is", "shieldAlpha", 1, 0.1, 0.1, 1, function(v) return Pct(v) end)
+        do   -- the effect
+            local lab = page:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+            lab:SetPoint("TOPLEFT", page, "TOPLEFT", L + 4, y - 4)
+            lab:SetText("Effect")
+            local b = FlatButton(page, "", 98, 20)
+            b:SetPoint("TOPLEFT", page, "TOPLEFT", CTRL, y - 1)
+            b:SetScript("OnClick", function()
+                local cur, at = ns.FXStyle(db().shieldFX), 1
+                for i, k in ipairs(ns.FX_ORDER) do if k == cur then at = i end end
+                db().shieldFX = ns.FX_ORDER[at % #ns.FX_ORDER + 1]
+                changed()
+            end)
+            local h = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+            h:SetPoint("LEFT", b, "RIGHT", 10, 0)
+            h:SetText("click: Glow (its colours) · Ember · Frost · Arcane · Fel · Holy · Plain – crisp, heating up as it's eaten")
+            refresh[#refresh + 1] = function() SetButtonText(b, ns.FX_NAMES[ns.FXStyle(db().shieldFX)] .. "  |cff999999»|r") end
+            y = y - 27
+        end
         do   -- the bar's look
             local NAMES = { matte = "Matte", shiny = "Shiny", flat = "Flat" }
             local NEXT = { matte = "shiny", shiny = "flat", flat = "matte" }
@@ -16095,7 +16274,7 @@ do (function()
             b:SetScript("OnClick", function() db().shieldTexture = NEXT[BarLook()]; changed() end)
             local h = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
             h:SetPoint("LEFT", b, "RIGHT", 10, 0)
-            h:SetText("click: soft shade · the game's shiny bar · one flat colour")
+            h:SetText("Plain only: soft shade · the game's shiny bar · one flat colour")
             refresh[#refresh + 1] = function() SetButtonText(b, NAMES[BarLook()] .. "  |cff999999»|r") end
             y = y - 27
         end
@@ -19697,6 +19876,8 @@ end)() end
 do (function()
     local NEWS = {   -- newest first
         { v = "2.38.0", items = {
+            { "Bars that glow", "The cast bar and the shield bar crisp, their leading edge glowing – heating up as the cast runs and as the shield's eaten. Glow (their own colours), Ember, Frost, Arcane, Fel, Holy or Plain: Effect, on each one's page.",
+              "Interface\\Icons\\Spell_Fire_Incinerate", function() if ns.CastDemo then ns.CastDemo() end end },
             { "To the middle", "A new resolution or UI scale left your bars off to one side: they're now kept against the middle of the screen, and Unlock bars has a To the middle button that puts them back. Unlocked, click a bar: its settings – right-click: hide it.",
               "Interface\\Icons\\INV_Misc_Spyglass_03", function() if ns.StartMove then ns.StartMove() end end },
             { "Cast bar", "Your own casts, like Quartz: the spell's icon (its size yours), the time, and your latency in red at the end – cast the next one there. Its frame, bar, colours like the shield bar's. Off unless you switch it on: Settings > Cast bar.",

@@ -58,6 +58,7 @@ function methods:CreateFontString() local t=NewFrame("FontString"); t.__parent=s
 function methods:CreateAnimationGroup() local g=NewFrame("AnimationGroup"); g.__playing=false; return g end
 function methods:CreateAnimation() return NewFrame("Animation") end
 function methods:Play() self.__playing=true end function methods:Stop() self.__playing=false end function methods:IsPlaying() return self.__playing end
+function methods:SetDuration(d) self.__dur=d end function methods:GetDuration() return self.__dur end
 function methods:SetCooldown(st,d) self.__cd={st,d}; self.__cdObj=nil end
 function methods:Clear() self.__cd=nil; self.__cdObj=nil end
 function methods:SetCooldownFromDurationObject(o) self.__cdObj=o; self.__cd=nil end
