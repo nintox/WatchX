@@ -2642,6 +2642,8 @@ function ns.RefreshHistory()
     -- an enemy's card: instead of the tab's list
     if f.pcKey and f.pc and ns.RefreshPlayerCard(f) then
         f.pc:Show()
+        if f.me then f.me:Hide() end   -- (opened from your own page: in its place, not over it – seen in game)
+        if f.filterBtn then f.filterBtn:Hide() end
         if f.kb then f.kb:Hide() end
         f.scroll:Hide()
         for _, h in ipairs(f.heads) do h:Hide() end
@@ -2654,6 +2656,7 @@ function ns.RefreshHistory()
     -- Me: your own page
     if f.me then f.me:SetShown(f.tab == "me") end
     if f.tab == "me" and f.me then
+        if f.filterBtn then f.filterBtn:Hide() end
         if f.kb then f.kb:Hide() end
         f.scroll:Hide()
         for _, h in ipairs(f.heads) do h:Hide() end
