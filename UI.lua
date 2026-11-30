@@ -168,7 +168,7 @@ do
         fx.glow:SetBlendMode("ADD")
         fx.heat = parent:CreateTexture(nil, "ARTWORK", nil, 3)
         fx.heat:SetTexture("Interface\\Buttons\\WHITE8X8")
-        fx.heat:SetBlendMode("ADD")
+        fx.heat:SetBlendMode("BLEND")   -- (added on, it turned the whole bar white – seen in game)
         fx.heat:SetAllPoints(fill)
         fx.fill, fx.vert = fill, vert
         return fx
@@ -181,16 +181,17 @@ do
         fx.hi:ClearAllPoints(); fx.glow:ClearAllPoints()
         if vert then
             fx.hi:SetPoint("TOPLEFT", fill, "TOPLEFT", 0, 0); fx.hi:SetPoint("BOTTOMLEFT", fill, "BOTTOMLEFT", 0, 0); fx.hi:SetWidth(1)
-            fx.glow:SetPoint("TOP", fill, "TOP", 0, 0); fx.glow:SetSize(size, math.max(4, size * 1.6))
-            ns.FXGradient(fx.glow, light, light, "VERTICAL", 0, 0.85)
-            ns.FXGradient(fx.heat, hot, light, "VERTICAL", 0.15, 0.55)
+            fx.glow:SetPoint("TOP", fill, "TOP", 0, 0); fx.glow:SetSize(size, math.max(4, size * 1.2))
+            ns.FXGradient(fx.glow, hot, light, "VERTICAL", 0, 0.5)
+            ns.FXGradient(fx.heat, light, light, "VERTICAL", 0, 0.3)
         else
             fx.hi:SetPoint("TOPLEFT", fill, "TOPLEFT", 0, 0); fx.hi:SetPoint("TOPRIGHT", fill, "TOPRIGHT", 0, 0); fx.hi:SetHeight(1)
-            fx.glow:SetPoint("RIGHT", fill, "RIGHT", 0, 0); fx.glow:SetSize(math.max(4, size * 1.6), size)
-            ns.FXGradient(fx.glow, light, light, "HORIZONTAL", 0, 0.85)
-            ns.FXGradient(fx.heat, hot, light, "HORIZONTAL", 0.15, 0.55)
+            fx.glow:SetPoint("RIGHT", fill, "RIGHT", 0, 0); fx.glow:SetSize(math.max(4, size * 1.2), size)
+            ns.FXGradient(fx.glow, hot, light, "HORIZONTAL", 0, 0.5)
+            -- the heat: the leading part a little lighter (at most 30 % of the way to its light), the start as it was
+            ns.FXGradient(fx.heat, light, light, "HORIZONTAL", 0, 0.3)
         end
-        fx.hi:SetVertexColor(1, 1, 1, 0.3)
+        fx.hi:SetVertexColor(1, 1, 1, 0.22)
     end
 end
 
