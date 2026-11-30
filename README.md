@@ -24,6 +24,10 @@ use it, and ticks to switch it on or off. Skip it and the Enemies list is on, th
   minimap where they were last seen, fading for 10, 20 or 30 minutes (you pick); while someone keeps seeing them it
   stays. Hover a player in the lists: last seen (by whom, where), lately and where they usually are.
 - **Killing blow** – a big KILLING BLOW mid-screen when you land the last hit on an enemy player (yours only).
+- **Dispels** – a line mid-screen when you (or your pet) dispel something – what went and off whom – and when an
+  enemy dispels a buff off you (Dispel Magic, Purge, Devour Magic, Shield Slam …) and who it was. No combat log on
+  Forever, so it's read from which aura just went and who cast at that moment; a shield a hit broke doesn't count.
+  `/wx dispel` shows both; `/wx dispel why` tells what it saw lately.
 - **Killboard** (History > Standings, `/wx standings`) – every kill on an enemy player by you, your guild or friends,
   and every time one kills one of you, shared like KOS. You, your guild and your friends ranked by KOS kills, then
   bounties: KOS kills, bounties and gold, killed by KOS, top KOS target, GAMER #1; click one for their card, the
@@ -39,7 +43,7 @@ use it, and ticks to switch it on or off. Skip it and the Enemies list is on, th
   you spot a stealther, a KOS or WANTED player (or every enemy): who, level, class, guild, reward and where (zone and
   coordinates). Each of the three has its own ticks. Once a minute per player; not twice when a friend's WatchX said
   it first. The Enemies window remembers where you last saw each player, and a new bounty says it in guild chat.
-- **Sounds** – pick your own for Stealth, Kill on sight, WANTED, a new enemy nearby and bounty news (or off).
+- **Sounds** – pick your own for Stealth, Kill on sight, WANTED, a new enemy nearby, bounty news and dispels (or off).
 - **Nameplate icons** – class, proven healers and KOS over enemy players; the potions they drink (Free Action,
   Invulnerability, Swiftness …, add your own, choose which come first) while they last, and a warrior's stance
   (Battle, Defensive, Berserker) – in the Enemies list too; the cooldowns they use (Blind, Vanish, Ice Block, trinket …,
