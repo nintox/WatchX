@@ -18251,6 +18251,8 @@ do (function()
         fr:SetSize(s, s)
         fr.halo:SetSize(s * 1.75, s * 1.75)
         fr.name:SetShown(db().cdPulseName ~= false)
+        -- the frame round it: off unless ticked (the light and halo are enough)
+        if fr.edge.SetBackdropBorderColor then fr.edge:SetBackdropBorderColor(EDGE[1], EDGE[2], EDGE[3], db().cdPulseFrame == true and 1 or 0) end
         if fr.holdA then
             fr.holdA:SetDuration(math.max(0.01, ns.CdPulseHold()))
             fr.outA:SetDuration(ns.CdPulseFade()); fr.outS:SetDuration(ns.CdPulseFade())
@@ -19786,6 +19788,8 @@ do (function()
         check("Its name under it", nil, function() return db().cdPulseName ~= false end,
             function(v) db().cdPulseName = v; if ns.RefreshCdPulse then ns.RefreshCdPulse() end end)
         check("A sound with it", nil, function() return db().cdPulseSound == true end, function(v) db().cdPulseSound = v end)
+        check("A frame round it", "WoW Forever's gold edge – off: just the icon, its light and halo",
+            function() return db().cdPulseFrame == true end, function(v) db().cdPulseFrame = v; if ns.RefreshCdPulse then ns.RefreshCdPulse() end end)
         choice("Its size", "or the wheel over it, unlocked", { { 40, "Small (40)" }, { 56, "Normal (56)" }, { 72, "Big (72)" }, { 96, "Huge (96)" } },
             function() return ns.CdPulseSize() end, function(v) db().cdPulseSize = v; if ns.RefreshCdPulse then ns.RefreshCdPulse() end end)
         choice("It stays", "before it fades", { { 0, "No time" }, { 0.45, "A moment (0.5 s)" }, { 1, "1 s" }, { 2, "2 s" }, { 3, "3 s" } },
