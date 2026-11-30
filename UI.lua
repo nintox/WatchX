@@ -264,6 +264,44 @@ function ns.CheckBox(parent)
     return cb
 end
 
+-- An on/off switch for a whole part (a module): a small button, green ON / red OFF – easier to read at a glance than a
+-- tick. The same calls as a check box (SetChecked / GetChecked); a click flips it, then onToggle(self) runs.
+function ns.OnOff(parent)
+    local b = CreateFrame("Button", nil, parent)
+    b:SetSize(48, 20)
+    b.bg = b:CreateTexture(nil, "BACKGROUND")
+    b.bg:SetAllPoints()
+    b.edges = {}
+    for i, side in ipairs({ { "TOPLEFT", "TOPRIGHT", true }, { "BOTTOMLEFT", "BOTTOMRIGHT", true },
+                            { "TOPLEFT", "BOTTOMLEFT", false }, { "TOPRIGHT", "BOTTOMRIGHT", false } }) do
+        local line = b:CreateTexture(nil, "BORDER")
+        line:SetPoint(side[1], b, side[1], 0, 0)
+        line:SetPoint(side[2], b, side[2], 0, 0)
+        if side[3] then line:SetHeight(1) else line:SetWidth(1) end
+        b.edges[i] = line
+    end
+    b.text = b:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    b.text:SetPoint("CENTER", b, "CENTER", 0, 0)
+    local hl = b:CreateTexture(nil, "HIGHLIGHT")
+    hl:SetAllPoints()
+    hl:SetColorTexture(1, 1, 1, 0.12)
+    function b:SetChecked(on)
+        self.on = on and true or false
+        local c = self.on and { 0.10, 0.34, 0.10, 0.35, 0.85, 0.35, 0.55, 1, 0.55 } or { 0.34, 0.08, 0.08, 0.85, 0.3, 0.3, 1, 0.55, 0.55 }
+        self.bg:SetColorTexture(c[1], c[2], c[3], 0.95)
+        for _, l in ipairs(self.edges) do l:SetColorTexture(c[4], c[5], c[6], 1) end
+        self.text:SetText(self.on and "ON" or "OFF")
+        self.text:SetTextColor(c[7], c[8], c[9])
+    end
+    function b:GetChecked() return self.on end
+    b:SetScript("OnClick", function(self)
+        self:SetChecked(not self.on)
+        if self.onToggle then self.onToggle(self) end
+    end)
+    b:SetChecked(false)
+    return b
+end
+
 -- A box around a group of settings on a page: a slightly lighter field with a faint gold edge and its heading at
 -- the top. Drawn on the page itself (textures only, under everything). card:Close(y) sets where it ends.
 function ns.Card(o, x, y, w, title)
@@ -1290,9 +1328,25 @@ local function BuildSettings()
     end
 
 
-    -- A module: on/off, what it is, and a button to its own page.
+    -- A module: an ON / OFF switch (green / red), what it is, and a button to its own page.
     local function module(label, hint, get, set, open)
-        check(label, hint, get, set, nil, W - (open and 114 or 30))   -- one column: the whole row, up to its button
+        local sw = ns.OnOff(o)
+        sw:SetPoint("TOPLEFT", o, "TOPLEFT", L - 2, y + 1)
+        local name = o:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+        name:SetPoint("LEFT", sw, "RIGHT", 8, 0)
+        name:SetWidth(W - (open and 114 or 30) - 28)   -- one line: the whole row, up to its button
+        name:SetJustifyH("LEFT")
+        name:SetWordWrap(false)
+        name:SetText(label .. (hint and ("  |cff808080" .. hint .. "|r") or ""))
+        sw.get = get
+        sw.onToggle = function(self)
+            set(self:GetChecked())
+            self:SetChecked(get())
+            if ns.UpdateChatLogPrompt then ns.UpdateChatLogPrompt() end
+            if ns.RefreshUI then ns.RefreshUI() end
+        end
+        checks[#checks + 1] = sw
+        y = y - 26
         if open then
             local b = Button(o, "Settings", 80, 20, function() open() end)
             b:SetPoint("TOPLEFT", o, "TOPLEFT", L + W - 84, y + 26 + 1)
@@ -17793,18 +17847,17 @@ do (function()
         if t then return t end
         t = CreateFrame("Frame", nil, wz)
         t:SetSize(RW, 34)
-        t.cb = ns.CheckBox(t)
-        t.cb:SetSize(26, 26)
-        t.cb:SetPoint("TOPLEFT", t, "TOPLEFT", -4, 2)
+        t.cb = ns.OnOff(t)   -- (green ON / red OFF, as on the settings' first page)
+        t.cb:SetPoint("TOPLEFT", t, "TOPLEFT", 0, 0)
         t.label = t:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-        t.label:SetPoint("TOPLEFT", t.cb, "TOPRIGHT", 2, -5)
+        t.label:SetPoint("TOPLEFT", t.cb, "TOPRIGHT", 8, -3)
         t.hint = t:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
         t.hint:SetPoint("TOPLEFT", t.label, "BOTTOMLEFT", 0, -2)
-        t.cb:SetScript("OnClick", function(self)
+        t.cb.onToggle = function(self)
             if self.set then self.set(self:GetChecked() and true or false) end
             if self.get then self:SetChecked(self.get() and true or false) end
             if ns.RefreshUI then ns.RefreshUI() end
-        end)
+        end
         wz.ticks[i] = t
         return t
     end
