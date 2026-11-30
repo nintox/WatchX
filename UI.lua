@@ -13134,6 +13134,23 @@ do (function()
         if ok then curves = { c1, c2, c3 } end
         return curves
     end
+    -- your % as 0–100, worked out by the game when it hides your health (its own scale, else a straight curve)
+    local pctCurve
+    local function PctCurve()
+        if CurveConstants and CurveConstants.ScaleTo100 then return CurveConstants.ScaleTo100 end
+        if pctCurve ~= nil then return pctCurve or nil end
+        pctCurve = false
+        if C_CurveUtil and C_CurveUtil.CreateCurve then
+            local ok, c = pcall(function()
+                local c = C_CurveUtil.CreateCurve()
+                if c.SetType and Enum and Enum.LuaCurveType and Enum.LuaCurveType.Linear then c:SetType(Enum.LuaCurveType.Linear) end
+                c:AddPoint(0, 0); c:AddPoint(1, 100)
+                return c
+            end)
+            if ok and c then pctCurve = c end
+        end
+        return pctCurve or nil
+    end
     local function Title() return "|cffffd100Low health|r · drag to move · wheel: size (" .. Pct(fr:GetScale()) .. ")" end
     local function Layer(r, g, b, speed, grow)
         local f = CreateFrame("Frame", nil, fr)
@@ -13168,12 +13185,12 @@ do (function()
         local ag = body:CreateAnimationGroup()
         ag:SetLooping("BOUNCE")
         local a = ag:CreateAnimation("Alpha")
-        a:SetFromAlpha(1); a:SetToAlpha(grow and 0.5 or 0.7)
+        a:SetFromAlpha(1); a:SetToAlpha(grow and 0.45 or 0.6)
         a:SetDuration(speed)
         a:SetSmoothing("IN_OUT")
-        local sc = ag:CreateAnimation("Scale")
-        if sc.SetScaleFrom then sc:SetScaleFrom(1, 1); sc:SetScaleTo(grow and 1.18 or 1.1, grow and 1.18 or 1.1)
-        elseif sc.SetScale then sc:SetScale(grow and 1.18 or 1.1, grow and 1.18 or 1.1) end
+        local sc = ag:CreateAnimation("Scale")   -- (a soft breath: a little bigger, slowly – no jump)
+        if sc.SetScaleFrom then sc:SetScaleFrom(1, 1); sc:SetScaleTo(grow and 1.1 or 1.06, grow and 1.1 or 1.06)
+        elseif sc.SetScale then sc:SetScale(grow and 1.1 or 1.06, grow and 1.1 or 1.06) end
         if sc.SetOrigin then sc:SetOrigin("CENTER", 0, 0) end
         sc:SetDuration(speed)
         sc:SetSmoothing("IN_OUT")
@@ -13188,8 +13205,8 @@ do (function()
         fr:SetMovable(true)
         fr:SetScale(ClampScale(db().lowHpScale))
         LoadPoint(fr, "lowHpPoint", { "CENTER", "CENTER", -150, -60 })
-        fr.warn = Layer(1, 0.6, 0.1, 1.1)
-        fr.danger = Layer(1, 0.12, 0.1, 0.45, true)
+        fr.warn = Layer(1, 0.6, 0.1, 1.3)
+        fr.danger = Layer(1, 0.12, 0.1, 0.7, true)
         fr.pct = fr:CreateFontString(nil, "OVERLAY", "GameFontNormalHuge")
         fr.pct:SetPoint("TOP", fr, "BOTTOM", 0, -8)
         local font, size = fr.pct:GetFont()
@@ -13258,8 +13275,8 @@ do (function()
             fr.warn:SetAlpha(a1)
             fr.danger:SetAlpha(a2)
             fr.pct:SetAlpha(1)
-            local scale = CurveConstants and CurveConstants.ScaleTo100
-            if scale then fr.pct:SetFormattedText("%d%%", UnitHealthPercent("player", false, scale)) else fr.pct:SetText("") end
+            local scale = PctCurve()
+            if not (scale and pcall(fr.pct.SetFormattedText, fr.pct, "%.0f%%", UnitHealthPercent("player", false, scale))) then fr.pct:SetText("") end
             fr.pct:SetTextColor(1, 0.5, 0.2)
         end)
         if not ok then Show(nil) return end
@@ -13311,8 +13328,22 @@ do (function()
     else
         pcall(ev.RegisterEvent, ev, "UNIT_HEALTH"); pcall(ev.RegisterEvent, ev, "UNIT_MAXHEALTH")
     end
+    -- in a fight: looked at 5 times a second too (the game's word of your health doesn't always come then – seen in
+    -- game: the % stood still); a timer, nothing every frame
+    local ticker
+    local function Tick(on)
+        if on and not ticker and C_Timer and C_Timer.NewTicker then
+            ticker = C_Timer.NewTicker(0.2, function() ns.Safe("low health", Update) end)
+        elseif not on and ticker then
+            ticker:Cancel(); ticker = nil
+        end
+    end
     ev:SetScript("OnEvent", function(_, e, unit)
-        if (e == "UNIT_HEALTH" or e == "UNIT_MAXHEALTH") and unit ~= "player" then return end
+        if e == "UNIT_HEALTH" or e == "UNIT_MAXHEALTH" then
+            local ok, me = pcall(function() return unit == "player" end)
+            if ok and not me then return end
+        end
+        if e == "PLAYER_REGEN_DISABLED" then Tick(On()) elseif e == "PLAYER_REGEN_ENABLED" then Tick(false) end
         ns.Safe("low health", Update)
     end)
 end)() end

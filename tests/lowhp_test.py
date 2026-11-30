@@ -17,11 +17,18 @@ HP, HPMAX, DEAD = 1000, 1000, false
 UnitHealth = function(u) return HP end
 UnitHealthMax = function(u) return HPMAX end
 UnitIsDeadOrGhost = function(u) return DEAD end
--- curves like the game's: steps, evaluated at your %
+-- curves like the game's: steps (or straight lines), evaluated at your %
+Enum = Enum or {}; Enum.LuaCurveType = { Step = 1, Linear = 2 }
 C_CurveUtil = { CreateCurve = function() local c = { p = {} }
-  function c:SetType() end
+  function c:SetType(t) self.t = t end
   function c:AddPoint(x, y) self.p[#self.p + 1] = { x, y } end
-  function c:Eval(x) local v = self.p[1][2] for _, q in ipairs(self.p) do if x >= q[1] then v = q[2] end end return v end
+  function c:Eval(x)
+    if self.t == 2 then
+      for i = 2, #self.p do local a, b = self.p[i - 1], self.p[i]
+        if x <= b[1] then return a[2] + (b[2] - a[2]) * (x - a[1]) / (b[1] - a[1]) end end
+      return self.p[#self.p][2]
+    end
+    local v = self.p[1][2] for _, q in ipairs(self.p) do if x >= q[1] then v = q[2] end end return v end
   return c end }
 CurveConstants = { ScaleTo100 = { Eval = function(_, x) return x * 100 end } }
 UnitHealthPercent = function(u, pred, curve) local x = (RAWHP or HP) / HPMAX; return curve and curve:Eval(x) or x end
@@ -52,6 +59,13 @@ ex('RAWHP = 60; fire("UNIT_HEALTH", "player")')
 check(ev('level()') == "danger" and ev('WatchXLowHP.pct:GetAlpha()') == 1, "hidden, 6%: the red one, the % shows")
 ex('RAWHP = 700; fire("UNIT_HEALTH", "player")')
 check(ev('level()') == "none" and ev('WatchXLowHP.pct:GetAlpha()') == 0, "hidden, 70%: nothing visible")
+# a fight: the game's word of your health doesn't come – looked at 5 times a second, the % follows
+ex('COMBAT = true; fire("PLAYER_REGEN_DISABLED"); RAWHP = 120; tick(0.5, 0.1)')
+check(ev('WatchXLowHP.pct:GetText()') == "12%", "a fight, no word from the game: the % follows anyway: " + str(ev('WatchXLowHP.pct:GetText()')))
+# no scale of the game's: a curve of WatchX's own writes the %
+ex('oCC = CurveConstants; CurveConstants = nil; RAWHP = 90; tick(0.5, 0.1)')
+check(ev('WatchXLowHP.pct:GetText()') == "9%", "without the game's 0–100 scale: WatchX's own curve: " + str(ev('WatchXLowHP.pct:GetText()')))
+ex('CurveConstants = oCC; COMBAT = false; fire("PLAYER_REGEN_ENABLED")')
 ex('issecretvalue = nil; RAWHP = nil; UnitHealth = function() return HP end; hp(1000)')
 # levels of your own; off; unlocked; the test
 ex('NS.db.lowHpWarn = 35; hp(300)')
