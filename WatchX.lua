@@ -4210,48 +4210,94 @@ end
         end
     end
 
-    -- ---- paying by mail: at a mailbox a "Pay bounty" button under the mail window. A click asks once (who, how
-    -- much), then WatchX sends the mail itself through the game's mail functions – nothing of Blizzard's mail window
-    -- is touched. The mail that goes out marks it paid.
-    local payBtn, pending
+    -- ---- paying by mail: at a mailbox a button under the mail window – one bounty, or all you owe at once. A click
+    -- asks once (who, how much), then WatchX sends the mails itself through the game's mail functions, one after the
+    -- other (the next when the game says the last went) – nothing of Blizzard's mail window is touched. Each mail that
+    -- goes out marks its bounty paid, for everyone.
+    local payBtn, pending, payAll
     local function Subject(key) return "Bounty: " .. (Clean((db.enemies[key] and db.enemies[key].name) or key, 40) or key) end
-    local function UpdatePayButton()
+    local UpdatePayButton
+    -- one mail: the gold to the one who claimed it
+    local function SendOne(o)
+        local r = db.enemies[o.key]
+        local w = r and r.wanted
+        local e
+        for _, x in ipairs(w and ns.WantedMine(w) and Debts(w) or {}) do if Same(x.full, o.to) then e = x end end
+        if not e then return false end
+        if not (SetSendMailMoney and SendMail) then Print("Mail can't be sent from here.") return false end
+        local money = math.floor(e.copper or 0)
+        if GetMoney and money > (tonumber(Plain(GetMoney())) or 0) then
+            Print("You don't have " .. Money(money) .. " for " .. Show(e.full) .. ".") return false
+        end
+        if not SetSendMailMoney(money) then Print("The game didn't take the money for the mail.") return false end
+        pending = { key = o.key, to = e.full }
+        SendMail(e.full, Subject(o.key), "WatchX bounty on " .. (r.name or o.key) .. (e.n > 1 and (", " .. e.n .. " kills") or "") .. ".")
+        return true
+    end
+    local function NextOne()
+        if pending or not payAll or not (MailFrame and MailFrame:IsShown()) then return end
+        local o = ns.OwedBounties()[1]
+        if not o then
+            payAll = nil
+            Print("|cff40ff40All your bounties are paid.|r")
+            return
+        end
+        if not SendOne(o) then payAll = nil end
+        UpdatePayButton()
+    end
+    function UpdatePayButton()
         if not (MailFrame and MailFrame:IsShown()) then if payBtn then payBtn:Hide() end return end
         local owed = ns.OwedBounties()
         if #owed == 0 or not On() then if payBtn then payBtn:Hide() end return end
         if not payBtn then
             payBtn = CreateFrame("Button", "WatchXPayBounty", MailFrame, "UIPanelButtonTemplate")
-            payBtn:SetSize(320, 24)
+            payBtn:SetSize(340, 24)
             payBtn:SetPoint("TOP", MailFrame, "BOTTOM", 0, -4)
-            payBtn:SetScript("OnClick", function(self) ns.Safe("wanted", function()
-                local r = self.key and db.enemies[self.key]
-                local w = r and r.wanted
-                local e
-                for _, x in ipairs(w and ns.WantedMine(w) and Debts(w) or {}) do if Same(x.full, self.to) then e = x end end
-                if not e then UpdatePayButton() return end
-                local to = e.full
+            payBtn:SetScript("OnClick", function() ns.Safe("wanted", function()
+                local list = ns.OwedBounties()
+                if #list == 0 or pending then UpdatePayButton() return end
+                local total, lines = 0, {}
+                for i, o in ipairs(list) do
+                    total = total + (o.copper or 0)
+                    if i <= 6 then
+                        local r = db.enemies[o.key]
+                        lines[#lines + 1] = Show(o.to) .. " – " .. Money(o.copper) .. " (" .. ((r and r.name) or o.key) .. (o.n > 1 and (", " .. o.n .. " kills") or "") .. ")"
+                    end
+                end
+                if #list > 6 then lines[#lines + 1] = "and " .. (#list - 6) .. " more" end
                 StaticPopupDialogs["WATCHX_PAYBOUNTY"] = StaticPopupDialogs["WATCHX_PAYBOUNTY"] or {
                     button1 = ACCEPT or "Send", button2 = CANCEL or "Cancel",
                     timeout = 0, whileDead = true, hideOnEscape = true,
                 }
                 local d = StaticPopupDialogs["WATCHX_PAYBOUNTY"]
-                d.text = "Send %s by mail to |cffffd100" .. Show(to) .. "|r for the bounty on " .. (r.name or self.key)
-                    .. (e.n > 1 and (" (" .. e.n .. " kills)") or "") .. "?"
-                d.OnAccept = function() ns.Safe("wanted", function()
-                    if not (SetSendMailMoney and SendMail) then Print("Mail can't be sent from here.") return end
-                    local money = math.floor(e.copper or 0)
-                    if GetMoney and money > (tonumber(Plain(GetMoney())) or 0) then Print("You don't have " .. Money(money) .. ".") return end
-                    if not SetSendMailMoney(money) then Print("The game didn't take the money for the mail.") return end
-                    pending = { key = self.key, to = to }
-                    SendMail(to, Subject(self.key), "WatchX bounty on " .. (r.name or self.key) .. (e.n > 1 and (", " .. e.n .. " kills") or "") .. ".")
-                end) end
-                StaticPopup_Show("WATCHX_PAYBOUNTY", Money(e.copper or 0))
+                d.text = (#list == 1 and "Send the bounty by mail? %s\n\n" or ("Send " .. #list .. " bounty mails? %s in all\n\n"))
+                    .. table.concat(lines, "\n")
+                d.OnAccept = function() ns.Safe("wanted", function() payAll = true; NextOne() end) end
+                StaticPopup_Show("WATCHX_PAYBOUNTY", Money(total))
             end) end)
+            payBtn:SetScript("OnEnter", function(self)
+                GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+                GameTooltip:AddLine("Bounties you owe", 1, 0.82, 0)
+                for _, o in ipairs(ns.OwedBounties()) do
+                    local r = db.enemies[o.key]
+                    GameTooltip:AddDoubleLine(Show(o.to) .. "  |cffaaaaaa" .. ((r and r.name) or o.key) .. "|r", Money(o.copper), 1, 1, 1, 1, 1, 1)
+                end
+                GameTooltip:AddLine("Click: send them by mail, one after the other – each is marked paid for everyone.", 0.7, 0.7, 0.7, true)
+                GameTooltip:Show()
+            end)
+            payBtn:SetScript("OnLeave", GameTooltip_Hide)
         end
-        local o = owed[1]
-        payBtn.key, payBtn.to = o.key, o.to
-        payBtn:SetText("Pay bounty: " .. Show(o.to) .. " – " .. Money(o.copper) .. (o.n > 1 and (" (" .. o.n .. " kills)") or "")
-            .. (#owed > 1 and ("  (+" .. (#owed - 1) .. ")") or ""))
+        local total = 0
+        for _, o in ipairs(owed) do total = total + (o.copper or 0) end
+        if pending then
+            payBtn:SetText("Sending to " .. Show(pending.to) .. "…" .. (#owed > 1 and ("  (" .. (#owed - 1) .. " more)") or ""))
+        elseif #owed == 1 then
+            local o = owed[1]
+            payBtn:SetText("Pay bounty: " .. Show(o.to) .. " – " .. Money(o.copper) .. (o.n > 1 and (" (" .. o.n .. " kills)") or ""))
+        else
+            payBtn:SetText("Pay all " .. #owed .. " bounties – " .. Money(total))
+        end
+        if payBtn.SetEnabled then payBtn:SetEnabled(not pending) end
         payBtn:Show()
     end
 
@@ -4293,13 +4339,16 @@ end
         elseif event == "FRIENDLIST_UPDATE" then
             friendsAt = -100
         elseif event == "MAIL_SHOW" or event == "MAIL_CLOSED" then
-            if event == "MAIL_CLOSED" then pending = nil end
+            if event == "MAIL_CLOSED" then pending, payAll = nil, nil end
             ns.Safe("wanted", UpdatePayButton)
         elseif event == "MAIL_SEND_SUCCESS" then
             if pending then ns.MarkPaid(pending.key, pending.to); pending = nil end
             ns.Safe("wanted", UpdatePayButton)
+            if payAll then C_Timer.After(1.2, function() ns.Safe("wanted", NextOne) end) end   -- (the next, a moment later)
         elseif event == "MAIL_FAILED" then
-            if pending then Print("|cffff6060The bounty mail wasn't sent.|r"); pending = nil end
+            if pending then Print("|cffff6060The bounty mail wasn't sent.|r" .. (payAll and " The rest wait – click the button again." or "")); pending = nil end
+            payAll = nil
+            ns.Safe("wanted", UpdatePayButton)
         end
     end)
 end)()
