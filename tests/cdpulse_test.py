@@ -1,0 +1,77 @@
+# Cooldown ready (like Doom's Cooldown Pulse): one of your spells with a real cooldown back – its icon mid-screen,
+# growing in and fading, its name under it. Watched from your cast: a timer to its end; in a fight (the cooldown
+# hidden) the game's own timer on a hidden cooldown frame. Not for the global cooldown.
+import sys
+from harness import load, errors
+
+lua, ex, ev = load()
+fails = []
+def check(cond, what):
+    print(("ok   " if cond else "FAIL ") + what)
+    if not cond: fails.append(what)
+
+ex(r'''
+CD = {}      -- spell id -> { start, duration } or "SEC"
+BASE = { [122] = 25000, [1953] = 15000, [116] = 0, [12472] = 180000 }
+GetSpellBaseCooldown = function(id) return BASE[id] end
+C_Spell.GetSpellInfo = function(id) return ({ [122] = { name = "Frost Nova", iconID = 135848 }, [1953] = { name = "Blink", iconID = 135736 },
+    [116] = { name = "Frostbolt", iconID = 135846 }, [12472] = { name = "Icy Veins", iconID = 135838 } })[id] end
+C_Spell.GetSpellCooldown = function(id)
+    local c = CD[id]
+    if c == "SEC" then return { startTime = "SEC", duration = "SEC", isActive = "SEC" } end
+    if not c then return { startTime = 0, duration = 0 } end
+    if GetTime() >= c[1] + c[2] then return { startTime = 0, duration = 0 } end
+    return { startTime = c[1], duration = c[2] }
+end
+function cast(id) fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-3-1-0-7-" .. id .. "-0000AB", id) end
+function pulse() local f = NS.CdPulseFrame() return (f and f:IsShown() and f.ag:IsPlaying()) and f.name:GetText() or "" end
+function finish() local f = NS.CdPulseFrame() if f and f.ag:IsPlaying() then f.ag:Stop(); f.ag:GetScript("OnFinished")(f.ag) end end
+''')
+# 1) Frost Nova (25 s): back after 25 s – its icon and name
+ex('CD[122] = { GetTime(), 25 }; cast(122); tick(0.3, 0.1)')
+check(ev('NS.CdPulseWatching()[122] ~= nil') and ev('pulse()') == "", "Frost Nova cast: watched, nothing yet")
+ex('tick(25, 0.5)')
+check(ev('pulse()') == "Frost Nova", "25 s later: 'Frost Nova' mid-screen (%s)" % ev('pulse()'))
+check(ev('NS.CdPulseFrame().icon:GetTexture()') == 135848, "…its icon")
+ex('finish(); tick(0.5, 0.1)')
+check(not ev('NS.CdPulseFrame():IsShown()'), "then gone")
+# 2) Frostbolt: the global cooldown only – never
+ex('CD[116] = { GetTime(), 1.5 }; cast(116); tick(3, 0.5)')
+check(ev('NS.CdPulseWatching()[116]') is None and ev('pulse()') == "", "Frostbolt (the global cooldown only): not watched, no pulse")
+# 3) back early (Cold Snap): when the game says it's off its cooldown
+ex('CD[1953] = { GetTime(), 15 }; cast(1953); tick(2, 0.5)')
+ex('CD[1953] = nil; fire("SPELL_UPDATE_COOLDOWN"); tick(0.1)')
+check(ev('pulse()') == "Blink", "reset early (Cold Snap): 'Blink' at once")
+ex('finish(); tick(16, 1)')
+check(ev('pulse()') == "", "…and not again at its old time")
+# 4) in a fight, the cooldown hidden: the game's own timer says when
+ex(r'''
+issecretvalue = function(v) return v == "SEC" end
+C_Spell.GetSpellCooldownDuration = function(id, noGCD) return "DUROBJ" end
+CD[12472] = "SEC"; cast(12472); tick(0.3, 0.1)
+''')
+cdf = ev('NS.CdPulseWatching()[12472] and NS.CdPulseWatching()[12472].cd')
+check(cdf is not None and ev('NS.CdPulseWatching()[12472].cd.__cdObj') == "DUROBJ", "in a fight (hidden): the game's timer on a hidden cooldown frame")
+ex('local c = NS.CdPulseWatching()[12472].cd; c:GetScript("OnCooldownDone")(c); tick(0.1)')
+check(ev('pulse()') == "Icy Veins", "…done: 'Icy Veins'")
+ex('finish(); issecretvalue = nil')
+# 5) two at once: one after the other
+ex('NS.CdPulseShow({ name = "A", icon = 1 }); NS.CdPulseShow({ name = "B", icon = 2 })')
+check(ev('pulse()') == "A", "two at once: the first")
+ex('finish(); tick(0.2, 0.1)')
+check(ev('pulse()') == "B", "…then the second")
+ex('finish()')
+# 6) off: nothing
+ex('NS.db.cdPulse = false; CD[122] = { GetTime(), 25 }; cast(122); tick(26, 1)')
+check(ev('pulse()') == "", "switched off: nothing")
+ex('NS.db.cdPulse = nil')
+# 7) /wx pulse; it moves with Unlock bars
+ex('CHATLINES = {}; SlashCmdList["WATCHX"]("pulse"); tick(0.1)')
+check(ev('pulse()') == "Frost Nova" and "a test" in str(ev('table.concat(CHATLINES, " ")')), "/wx pulse: a test")
+ex('finish(); finish(); finish(); NS.StartMove(); tick(0.3, 0.1)')
+check(ev('NS.CdPulseFrame():IsShown()') and ev('NS.CdPulseFrame():GetScript("OnDragStop") ~= nil'), "unlocked: an example to place it by")
+ex('NS.StopMove()')
+err = errors(ev)
+check(not err, "no Lua errors" + ("" if not err else ": " + str(err)))
+print("cooldown ready:", "ALL PASSED" if not fails else "%d FAILED" % len(fails))
+sys.exit(1 if fails else 0)

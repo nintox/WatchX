@@ -5938,6 +5938,8 @@ local function OnSlash(input)
         if ns.ShowKillingBlow then ns.Safe("killing blow", ns.ShowKillingBlow, nil) end
     elseif cmd == "new" or cmd == "news" or cmd == "whatsnew" or cmd == "changes" then
         if ns.ShowNews then ns.Safe("what's new", ns.ShowNews) end
+    elseif cmd == "pulse" then
+        if ns.CdPulseDemo then ns.CdPulseDemo() end
     elseif cmd == "xpbar" and rest == "why" then
         if ns.BlizzXPWhy then ns.BlizzXPWhy() end
     elseif cmd == "cast" or cmd == "castbar" then

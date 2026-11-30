@@ -17,7 +17,7 @@ NS.db.shieldBar = true; NS.db.castBar = true
 ''')
 # every movable one we can make here: its drag stop snaps
 ex('NS.StartMove(); tick(0.3, 0.1)')
-frames = ev('(function() local t = {} for _, n in ipairs({ "WatchXShield", "WatchXSwing", "WatchXCastBar", "WatchXRange", "WatchXLowHP", "WatchXKillingBlow", "WatchXProc", "WatchXCombatText", "WatchXPorts", "WatchXDispels" }) do if _G[n] and _G[n]:GetScript("OnDragStop") then t[#t + 1] = n end end return table.concat(t, ",") end)()')
+frames = ev('(function() local t = {} for _, n in ipairs({ "WatchXShield", "WatchXSwing", "WatchXCastBar", "WatchXCdPulse", "WatchXRange", "WatchXLowHP", "WatchXKillingBlow", "WatchXProc", "WatchXCombatText", "WatchXPorts", "WatchXDispels" }) do if _G[n] and _G[n]:GetScript("OnDragStop") then t[#t + 1] = n end end return table.concat(t, ",") end)()')
 print("    movable here: " + str(frames))
 for n in str(frames).split(","):
     if not n: continue

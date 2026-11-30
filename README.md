@@ -48,6 +48,8 @@ Again any time: **What's new** at the top of the settings, or `/wx new`.
   you spot a stealther, a KOS or WANTED player (or every enemy): who, level, class, guild, reward and where (zone and
   coordinates). Each of the three has its own ticks. Once a minute per player; not twice when a friend's WatchX said
   it first. The Enemies window remembers where you last saw each player, and a new bounty says it in guild chat.
+- **Cooldown ready** – one of your cooldowns back: its icon mid-screen, growing in and fading, its name under it –
+  like Doom's Cooldown Pulse. `/wx pulse`
 - **Cast bar** (off unless switched on) – your casts and channels, like Quartz: the spell's icon (its size yours),
   name, "1.2 / 2.5", and your latency in red at the end – cast the next one there. Hides the game's own. `/wx cast`
 - **Styles** – the cast bar: Blizzard (the game's new cast bar, its flash when done), Solid, Flat, Matte, Shiny, or

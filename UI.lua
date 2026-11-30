@@ -1602,6 +1602,9 @@ local function BuildSettings()
     module("Swing timer", "your next melee swing, mid-screen  ·  /wx swing to test",
         function() return db().swingTimer ~= false end, function(v) db().swingTimer = v; if ns.RefreshSwing then ns.RefreshSwing() end end,
         function() ns.OpenSwingSettings() end)
+    module("Cooldown ready", "a cooldown back: its icon mid-screen, fading – like Doom's Cooldown Pulse  ·  /wx pulse to test",
+        function() return db().cdPulse ~= false end, function(v) db().cdPulse = v; if ns.RefreshCdPulse then ns.RefreshCdPulse() end end,
+        function() ns.OpenProcSettings() end)
     module("Cast bar", "your casts: icon, name, time and latency, like Quartz  ·  /wx cast to test",
         function() return db().castBar == true end, function(v) db().castBar = v; if ns.RefreshCast then ns.RefreshCast() end end,
         function() ns.OpenCastSettings() end)
@@ -5628,6 +5631,7 @@ function ns.StartMove(keepWindow)
     if ns.CombatTextMove then ns.CombatTextMove(true) end
     if ns.SwingMove then ns.SwingMove(true) end
     if ns.CastMove then ns.CastMove(true) end
+    if ns.CdPulseMove then ns.CdPulseMove(true) end
     if ns.RangeMove then ns.RangeMove(true) end
     if ns.ShieldMove then ns.ShieldMove(true) end
     if ns.LowHPMove then ns.LowHPMove(true) end
@@ -5666,6 +5670,7 @@ function ns.StopMove(why)
     if ns.CombatTextMove then ns.CombatTextMove(false) end
     if ns.SwingMove then ns.SwingMove(false) end
     if ns.CastMove then ns.CastMove(false) end
+    if ns.CdPulseMove then ns.CdPulseMove(false) end
     if ns.RangeMove then ns.RangeMove(false) end
     if ns.ShieldMove then ns.ShieldMove(false) end
     if ns.LowHPMove then ns.LowHPMove(false) end
@@ -6878,7 +6883,7 @@ end
 
 -- every WatchX element you can move: each lines up with the others on screen (and they with it)
 local SNAP_NAMES = { "WatchXMini", "WatchXNearby", "WatchXStealthToast", "WatchXAlertSpot", "WatchXLeveling", "WatchXXPBar",
-    "WatchXEating", "WatchXCombatText", "WatchXSwing", "WatchXCastBar", "WatchXRange", "WatchXShield", "WatchXLowHP", "WatchXPorts",
+    "WatchXEating", "WatchXCombatText", "WatchXSwing", "WatchXCastBar", "WatchXCdPulse", "WatchXRange", "WatchXShield", "WatchXLowHP", "WatchXPorts",
     "WatchXKillingBlow", "WatchXProc", "WatchXProc2", "WatchXRebuff", "WatchXDispels" }
 function ns.SnapAdd(f) ns.snapFrames = ns.snapFrames or {}; ns.snapFrames[#ns.snapFrames + 1] = f end
 function ns.Snap(f)
@@ -7003,6 +7008,7 @@ do
         WatchXProc2 = { "Class procs", "procs", Off("procs") },
         WatchXRebuff = { "Rebuff icons", "rebuff", Off("rebuffOn") },
         WatchXDispels = { "Dispels", "kos", Off("dispels") },
+        WatchXCdPulse = { "Cooldown ready", "procs", Off("cdPulse", function() if ns.RefreshCdPulse then ns.RefreshCdPulse() end end) },
     }
     ns.MOVE_MENUS = MENUS
     -- this one's middle on the screen's middle – as high as it is
@@ -18213,6 +18219,266 @@ do (function()
     end)
 end)() end
 
+-- Cooldown ready (like Doom's Cooldown Pulse): when one of your spells with a real cooldown (not just the global one)
+-- is back, its icon mid-screen – it grows in, stays a moment and fades – and its name under it. Watched from your
+-- cast on: the game's cooldown, a timer to its end (in a fight, when the game hides it, its own timer on a hidden
+-- cooldown frame says when). Nothing each frame; the pulse is the game's animation. Moves with Unlock bars.
+do (function()
+    local fr, label, previewing
+    local queue, playing = {}, false
+    local watch = {}   -- spell id -> { at, known, timer, cd }
+    local function On() return db() and db().cdPulse ~= false end
+    local function Secret(v) return issecretvalue and v ~= nil and issecretvalue(v) or false end
+    local function Plain(v) if Secret(v) then return nil end return v end
+    function ns.CdPulseSize() return math.max(24, math.min(128, tonumber(db().cdPulseSize) or 56)) end
+    local function MinCd() return math.max(2, math.min(120, tonumber(db().cdPulseMin) or 5)) end
+    local function Look()
+        if not fr then return end
+        local s = ns.CdPulseSize()
+        fr:SetSize(s, s)
+        fr.name:SetShown(db().cdPulseName ~= false)
+    end
+    local function Build()
+        if fr then return end
+        fr = CreateFrame("Frame", "WatchXCdPulse", UIParent)
+        fr:SetFrameStrata("HIGH")
+        fr:SetClampedToScreen(true)
+        fr:SetMovable(true)
+        LoadPoint(fr, "cdPulsePoint", { "CENTER", "CENTER", 0, 140 })
+        fr:RegisterForDrag("LeftButton")
+        ns.MoveHover(fr)
+        fr:SetScript("OnDragStart", function(self) if moving then self.dragging = true; self:StartMoving() end end)
+        fr:SetScript("OnDragStop", function(self)
+            if not self.dragging then return end
+            self.dragging = nil
+            self:StopMovingOrSizing()
+            if ns.Snap then ns.Snap(self) end
+            SavePoint(self, "cdPulsePoint")
+        end)
+        fr:SetScript("OnMouseWheel", function(self, delta)   -- unlocked: its size
+            if not moving then return end
+            db().cdPulseSize = math.max(24, math.min(128, ns.CdPulseSize() + (delta > 0 and 4 or -4)))
+            Look()
+            SavePoint(self, "cdPulsePoint")
+            if label then label:Set(self, "|cffffd100Cooldown ready|r · drag to move · wheel: size (" .. ns.CdPulseSize() .. ")") end
+        end)
+        fr:EnableMouse(false)
+        local back = fr:CreateTexture(nil, "BACKGROUND")
+        back:SetPoint("TOPLEFT", -2, 2); back:SetPoint("BOTTOMRIGHT", 2, -2)
+        back:SetColorTexture(0, 0, 0, 0.85)
+        fr.icon = fr:CreateTexture(nil, "ARTWORK")
+        fr.icon:SetAllPoints()
+        fr.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+        fr.name = fr:CreateFontString(nil, "OVERLAY", "GameFontHighlightLarge")
+        fr.name:SetPoint("TOP", fr, "BOTTOM", 0, -4)
+        -- in (grows), a moment, out (fades, grows a little more)
+        if fr.CreateAnimationGroup then
+            local ag = fr:CreateAnimationGroup()
+            local function A(order, from, to, dur)
+                local a = ag:CreateAnimation("Alpha")
+                a:SetFromAlpha(from); a:SetToAlpha(to); a:SetDuration(dur); a:SetOrder(order)
+            end
+            local function S(order, from, to, dur)
+                local sc = ag:CreateAnimation("Scale")
+                if sc.SetScaleFrom then pcall(sc.SetScaleFrom, sc, from, from); pcall(sc.SetScaleTo, sc, to, to)
+                else pcall(sc.SetScale, sc, to / from, to / from) end
+                sc:SetDuration(dur); sc:SetOrder(order)
+                if sc.SetOrigin then sc:SetOrigin("CENTER", 0, 0) end
+            end
+            A(1, 0, 1, 0.12); S(1, 0.6, 1, 0.12)
+            A(2, 1, 1, 0.45)
+            A(3, 1, 0, 0.6); S(3, 1, 1.2, 0.6)
+            ag:SetScript("OnFinished", function()
+                playing = false
+                if not (moving or previewing) then fr:Hide() end
+                if #queue > 0 then
+                    local e = table.remove(queue, 1)
+                    C_Timer.After(0.05, function() ns.Safe("cooldown ready", ns.CdPulseShow, e) end)
+                end
+            end)
+            fr.ag = ag
+        end
+        fr:Hide()
+        Look()
+    end
+    ns.CdPulseFrame = function() return fr end   -- (tests)
+    -- one pulse: { name, icon } – one after another
+    function ns.CdPulseShow(e)
+        Build(); Look()
+        if playing then
+            for _, q in ipairs(queue) do if q.name == e.name then return end end
+            queue[#queue + 1] = e
+            return
+        end
+        fr.icon:SetTexture(e.icon or 134400)
+        fr.name:SetText(e.name or "")
+        fr:SetAlpha(1)
+        fr:Show()
+        playing = true
+        if fr.ag then fr.ag:Stop(); fr.ag:Play()
+        else C_Timer.After(1.2, function() playing = false; if not (moving or previewing) then fr:Hide() end end) end
+        if db().cdPulseSound == true and PlaySound and SOUNDKIT then pcall(PlaySound, SOUNDKIT.UI_COOLDOWN_READY or SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON, "Master") end
+    end
+    local function Info(id)
+        local name, icon
+        if C_Spell and C_Spell.GetSpellInfo then
+            local ok, i = pcall(C_Spell.GetSpellInfo, id)
+            if ok and type(i) == "table" and not Secret(i) then name, icon = Plain(i.name), Plain(i.iconID) end
+        end
+        if not name and GetSpellInfo then local ok, n, _, ic = pcall(GetSpellInfo, id); if ok then name, icon = Plain(n), Plain(ic) end end
+        return name, icon
+    end
+    local function Unwatch(id)
+        local w = watch[id]
+        if not w then return end
+        if w.timer then w.timer:Cancel() end
+        if w.cd then w.cd.spell = nil; if w.cd.Clear then w.cd:Clear() end; w.cd:Hide() end
+        watch[id] = nil
+    end
+    local function Ready(id)
+        Unwatch(id)
+        if not On() then return end
+        local name, icon = Info(id)
+        if name then ns.CdPulseShow({ name = name, icon = icon }) end
+    end
+    -- its cooldown as the game has it from the spell itself (not the global one): seconds, or nil
+    local function BaseCd(id)
+        local f = GetSpellBaseCooldown or (C_Spell and C_Spell.GetSpellBaseCooldown)
+        if not f then return nil end
+        local ok, ms = pcall(f, id)
+        ms = ok and tonumber(Plain(ms))
+        return ms and ms / 1000 or nil
+    end
+    local pool = {}
+    local function CdFrame()
+        local c = table.remove(pool)
+        if not c then
+            c = CreateFrame("Cooldown", nil, UIParent, "CooldownFrameTemplate")
+            c:SetSize(1, 1)
+            c:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", -10, -10)
+            c:SetAlpha(0)
+            if c.SetDrawSwipe then c:SetDrawSwipe(false) end
+            if c.SetDrawEdge then c:SetDrawEdge(false) end
+            if c.SetDrawBling then c:SetDrawBling(false) end
+            if c.SetHideCountdownNumbers then c:SetHideCountdownNumbers(true) end
+            c:SetScript("OnCooldownDone", function(self)
+                local id = self.spell
+                self.spell = nil
+                pool[#pool + 1] = self
+                if id and watch[id] and watch[id].cd == self then watch[id].cd = nil; ns.Safe("cooldown ready", Ready, id) end
+            end)
+        end
+        c:Show()
+        return c
+    end
+    local function Recheck(id)
+        local w = watch[id]
+        if not w then return end
+        local f = C_Spell and C_Spell.GetSpellCooldown
+        local ok, c = false, nil
+        if f then ok, c = pcall(f, id) end
+        local st, du = ok and type(c) == "table" and Plain(c.startTime), ok and type(c) == "table" and Plain(c.duration)
+        if type(st) == "number" and type(du) == "number" then
+            if du > 1.6 and st > 0 then
+                if du < MinCd() then Unwatch(id) return end
+                local left = math.max(0, st + du - GetTime())
+                if w.timer then w.timer:Cancel() end
+                w.timer = C_Timer.NewTimer(left + 0.05, function() ns.Safe("cooldown ready", Ready, id) end)
+                w.known = true
+            elseif w.known then
+                Ready(id)   -- (back before its time: reset)
+            elseif GetTime() - w.at > 2 then
+                Unwatch(id)   -- (only the global cooldown)
+            end
+            return
+        end
+        -- hidden (a fight): only for a spell with a real cooldown of its own – the game's timer says when it's done
+        local base = BaseCd(id)
+        if not (base and base >= MinCd()) then return end
+        local get = C_Spell and C_Spell.GetSpellCooldownDuration
+        if not get then return end
+        local ok2, o = pcall(get, id, true)
+        if not (ok2 and o) then return end
+        w.cd = w.cd or CdFrame()
+        w.cd.spell = id
+        if w.cd.SetCooldownFromDurationObject and pcall(w.cd.SetCooldownFromDurationObject, w.cd, o, true) then w.known = true end
+    end
+    local function Watch(id)
+        local base = BaseCd(id)
+        if base and base < MinCd() then return end   -- (no cooldown of its own, or a short one)
+        watch[id] = watch[id] or {}
+        watch[id].at = GetTime()
+        Recheck(id)
+    end
+    ns.CdPulseWatching = function() return watch end   -- (tests)
+    local ev = CreateFrame("Frame")
+    if ev.RegisterUnitEvent then pcall(ev.RegisterUnitEvent, ev, "UNIT_SPELLCAST_SUCCEEDED", "player") else pcall(ev.RegisterEvent, ev, "UNIT_SPELLCAST_SUCCEEDED") end
+    pcall(ev.RegisterEvent, ev, "SPELL_UPDATE_COOLDOWN")
+    ev:SetScript("OnEvent", function(_, e, unit, guid, id)
+        if not (db() and On()) then return end
+        if e == "UNIT_SPELLCAST_SUCCEEDED" then
+            if unit ~= "player" then return end
+            id = Plain(id)
+            if type(id) ~= "number" then
+                local g = Plain(guid)
+                id = type(g) == "string" and tonumber(g:match("^Cast%-%d+%-%d+%-%d+%-%d+%-(%d+)%-")) or nil
+            end
+            if id then C_Timer.After(0.1, function() ns.Safe("cooldown ready", Watch, id) end) end
+        elseif next(watch) then
+            for wid in pairs(watch) do ns.Safe("cooldown ready", Recheck, wid) end
+        end
+    end)
+    -- an example (unlocked, or its settings open)
+    local function Example(on)
+        if on and On() then
+            Build(); Look()
+            if fr.ag then fr.ag:Stop() end
+            fr.icon:SetTexture("Interface\\Icons\\Spell_Frost_FrostNova")
+            fr.name:SetText("Frost Nova")
+            fr:SetAlpha(1)
+            fr:Show()
+        elseif fr and not playing then
+            fr:Hide()
+        end
+    end
+    function ns.CdPulsePreview(on) previewing = on and true or false; Example(on or moving) end
+    function ns.CdPulseMove(on)
+        if on then
+            if not On() then return end
+            Example(true)
+            fr:EnableMouse(true)
+            fr:EnableMouseWheel(true)
+            label = label or MakeLabel("WatchXCdPulseLabel")
+            label:Set(fr, "|cffffd100Cooldown ready|r · drag to move · wheel: size (" .. ns.CdPulseSize() .. ")")
+        elseif fr then
+            if fr.dragging then fr.dragging = nil; fr:StopMovingOrSizing() end
+            fr:EnableMouse(false)
+            fr:EnableMouseWheel(false)
+            if label then label:Hide() end
+            Example(previewing)
+        end
+    end
+    function ns.RefreshCdPulse()
+        if not On() then
+            for id in pairs(watch) do Unwatch(id) end
+            if fr then fr:Hide() end
+            return
+        end
+        Look()
+        if moving or previewing then Example(true) end
+    end
+    -- /wx pulse: three of them, one after another
+    function ns.CdPulseDemo()
+        if not On() then ns.Print("Cooldown ready is off – Settings > Class procs switches it on.") return end
+        if moving then ns.StopMove() end
+        previewing = false
+        ns.CdPulseShow({ name = "Frost Nova", icon = "Interface\\Icons\\Spell_Frost_FrostNova" })
+        ns.CdPulseShow({ name = "Blink", icon = "Interface\\Icons\\Spell_Arcane_Blink" })
+        ns.CdPulseShow({ name = "Ice Block", icon = "Interface\\Icons\\Spell_Frost_Frost" })
+        ns.Print("Cooldown ready: a test – Frost Nova, Blink, Ice Block. Unlock bars to move it, the wheel for its size.")
+    end
+end)() end
+
 -- Class procs: big text and the spell's icon mid-screen when one of your class's procs is up – an ability that only
 -- works now (Overpower, Revenge, Riposte …), a buff (Missile Barrage, Fingers of Frost, Clearcasting, Shadow Trance …),
 -- Freeze on your target – with what to press under it (Ice Lance), and anything the game lights up itself.
@@ -19473,6 +19739,24 @@ do (function()
         snd:SetText("A sound for it: Class procs in the sounds (Enemies list page)  ·  /wx procs – a test  ·  missing one of "
             .. "your class's? Tell Rikerud its name.")
         y = y - 24
+        heading("COOLDOWN READY")
+        check("Cooldown ready", "a cooldown of yours back: its icon mid-screen, growing in and fading (like Doom's Cooldown Pulse)",
+            function() return db().cdPulse ~= false end, function(v) db().cdPulse = v; if ns.RefreshCdPulse then ns.RefreshCdPulse() end end)
+        check("Its name under it", nil, function() return db().cdPulseName ~= false end,
+            function(v) db().cdPulseName = v; if ns.RefreshCdPulse then ns.RefreshCdPulse() end end)
+        check("A sound with it", nil, function() return db().cdPulseSound == true end, function(v) db().cdPulseSound = v end)
+        choice("Its size", "or the wheel over it, unlocked", { { 40, "Small (40)" }, { 56, "Normal (56)" }, { 72, "Big (72)" }, { 96, "Huge (96)" } },
+            function() return ns.CdPulseSize() end, function(v) db().cdPulseSize = v; if ns.RefreshCdPulse then ns.RefreshCdPulse() end end)
+        choice("Cooldowns from", "shorter ones aren't shown", { { 3, "3 s" }, { 5, "5 s" }, { 10, "10 s" }, { 20, "20 s" }, { 30, "30 s" } },
+            function() return tonumber(db().cdPulseMin) or 5 end, function(v) db().cdPulseMin = v end)
+        do
+            local t = Button(page, "Test", 80, 22, function() ns.CdPulseDemo() end)
+            t:SetPoint("TOPLEFT", page, "TOPLEFT", L, y)
+            local h = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+            h:SetPoint("LEFT", t, "RIGHT", 10, 0)
+            h:SetText("/wx pulse  ·  Unlock bars (top) to move it")
+            y = y - 32
+        end
         heading("HOW THEY LINE UP")
         choice("Spot 1 grows", nil, GROW, val("procGrow", "down"))
         choice("Spot 2 grows", "spot 2: for the ones you send there (below)", GROW, val("procGrow2", "center"))
@@ -19741,7 +20025,7 @@ do (function()
         { title = "Combat helpers", img = "combat",
           text = "Small helpers for a fight, each where you put it: your class's procs, how much your shield still soaks up, the range to your target and theirs to you, low health, an exact swing timer – and a line when you dispel something, or an enemy dispels a buff off you.",
           how = { "|cffffd100Unlock bars|r (top of the settings) – drag them; they line up with each other",
-                  "|cffffd100/wx procs · /wx shield · /wx range demo · /wx hp · /wx swing · /wx cast · /wx dispel|r – a test of each" },
+                  "|cffffd100/wx procs · /wx shield · /wx range demo · /wx hp · /wx swing · /wx cast · /wx pulse · /wx dispel|r – a test of each" },
           ticks = {
             Tick("Class procs", "Overpower, Fingers of Frost, Clearcasting …", function() return db().procs ~= false end, function(v) db().procs = v end),
             Tick("Shield", "Ice Barrier, Power Word: Shield, wards, potions", function() return db().shieldBar ~= false end,
@@ -19750,6 +20034,8 @@ do (function()
                 function(v) db().plateRange = v; if ns.StartRange then ns.StartRange() end end),
             Tick("Low health", "a quiet pulsing icon", function() return db().lowHp ~= false end,
                 function(v) db().lowHp = v; if ns.UpdateLowHP then ns.UpdateLowHP() end end),
+            Tick("Cooldown ready", "a cooldown back: its icon mid-screen", function() return db().cdPulse ~= false end,
+                function(v) db().cdPulse = v; if ns.RefreshCdPulse then ns.RefreshCdPulse() end end),
             Tick("Cast bar", "your casts: icon, time, latency – like Quartz", function() return db().castBar == true end,
                 function(v) db().castBar = v; if ns.RefreshCast then ns.RefreshCast() end end),
             Tick("Swing timer", "your next melee swing", function() return db().swingTimer ~= false end,
@@ -20002,6 +20288,8 @@ end)() end
 do (function()
     local NEWS = {   -- newest first
         { v = "2.38.0", items = {
+            { "Cooldown ready", "One of your cooldowns back: its icon mid-screen, growing in and fading – like Doom's Cooldown Pulse. Its size, its name under it: Settings > Class procs. /wx pulse: a test.",
+              "Interface\\Icons\\Spell_Frost_FrostNova", function() if ns.CdPulseDemo then ns.CdPulseDemo() end end },
             { "Cast bar styles, bars that glow", "The cast bar: Blizzard (the game's new cast bar – its look, its flash when done), Solid, Flat, Matte, Shiny, or glowing (Glow, Ember, Frost, Arcane, Fel, Holy) – heating up as it runs; the shield bar glowing too, heating up as it's eaten.",
               "Interface\\Icons\\Spell_Fire_Incinerate", function() if ns.CastDemo then ns.CastDemo() end end },
             { "To the middle", "A new resolution or UI scale left your bars off to one side: they're now kept against the middle of the screen, and Unlock bars has a To the middle button that puts them back. Unlocked, click a bar: its settings – right-click: hide it.",
