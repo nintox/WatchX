@@ -14975,6 +14975,30 @@ do (function()
         local ok, n = pcall(f, item)
         return ok and tonumber(Plain(n)) or 0
     end
+    -- Forever's Scroll of Liminal Passage (mages): to a party member, anywhere – both of you resting, at an inn or in a
+    -- city. Found in your bags by its name; { id, icon, name, count } or nil.
+    local LIMINAL = "liminal passage"
+    local function Scroll()
+        local C = C_Container
+        if not (C and C.GetContainerNumSlots and C.GetContainerItemInfo) then return nil end
+        for bag = 0, (NUM_BAG_SLOTS or 4) do
+            local okN, n = pcall(C.GetContainerNumSlots, bag)
+            for slot = 1, okN and tonumber(Plain(n)) or 0 do
+                local ok, info = pcall(C.GetContainerItemInfo, bag, slot)
+                local id = ok and type(info) == "table" and Plain(info.itemID)
+                if id then
+                    local nm = Plain(info.itemName)
+                    if type(nm) ~= "string" and C_Item and C_Item.GetItemNameByID then nm = Plain(C_Item.GetItemNameByID(id)) end
+                    if type(nm) ~= "string" and type(Plain(info.hyperlink)) == "string" then nm = info.hyperlink:match("%[(.-)%]") end
+                    if type(nm) == "string" and nm:lower():find(LIMINAL, 1, true) then
+                        local icon = Plain(info.iconFileID) or (GetItemIcon and Plain(GetItemIcon(id)))
+                        return { id = id, icon = icon, name = nm, count = math.max(1, Count(id)) }
+                    end
+                end
+            end
+        end
+    end
+    ns.PortScroll = Scroll
 
     -- the menu: two rows of the game's secure spell buttons
     local function Cell(i)
@@ -14998,7 +15022,13 @@ do (function()
         b.town:SetWordWrap(false)
         b:SetScript("OnEnter", function(self)
             GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-            if not (GameTooltip.SetSpellByID and self.id and pcall(GameTooltip.SetSpellByID, GameTooltip, self.id)) then
+            if self.itemID then   -- the scroll: to a party member
+                if not (GameTooltip.SetItemByID and pcall(GameTooltip.SetItemByID, GameTooltip, self.itemID)) then
+                    GameTooltip:SetText(self.itemName or "Scroll of Liminal Passage")
+                end
+                GameTooltip:AddLine(self.who and ("To " .. self.who) or "To a party member – join a party first", 1, 0.82, 0)
+                GameTooltip:AddLine("Both of you resting – at an inn or in a city.", 0.7, 0.7, 0.7, true)
+            elseif not (GameTooltip.SetSpellByID and self.id and pcall(GameTooltip.SetSpellByID, GameTooltip, self.id)) then
                 GameTooltip:SetText(self.spell or "")
             end
             GameTooltip:Show()
@@ -15028,7 +15058,7 @@ do (function()
             menu:SetBackdropBorderColor(EDGE[1], EDGE[2], EDGE[3], 1)
         end
         menu.heads = {}
-        for _, k in ipairs({ "tele", "portal" }) do
+        for _, k in ipairs({ "tele", "portal", "scroll" }) do
             menu.heads[k] = menu:CreateFontString(nil, "OVERLAY", "GameFontNormal")
         end
         menu.none = menu:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
@@ -15114,12 +15144,27 @@ do (function()
         local rows = {}
         if #s.tele > 0 then rows[#rows + 1] = { key = "tele", list = s.tele, head = "Teleports" } end
         if #s.portal > 0 then rows[#rows + 1] = { key = "portal", list = s.portal, head = "Portals" } end
+        -- the scroll: one for each in your party (your group in a raid)
+        local sc = Scroll()
+        if sc then
+            local list = {}
+            for p = 1, 4 do
+                local u = "party" .. p
+                if Plain(UnitExists(u)) == true then
+                    local nm = Plain((UnitName(u)))
+                    if type(nm) == "string" and nm ~= "" then list[#list + 1] = { scroll = sc, unit = u, town = nm } end
+                end
+            end
+            if #list == 0 then list[1] = { scroll = sc, town = "No party" } end
+            rows[#rows + 1] = { key = "scroll", list = list, head = sc.name, count = sc.count }
+        end
         local most, i, y = 0, 0, -10
         for _, h in pairs(menu.heads) do h:Hide() end
         for _, r in ipairs(rows) do
             most = math.max(most, #r.list)
-            local h, n = menu.heads[r.key], Count(RUNES[r.key])
-            h:SetText(r.head .. (n > 0 and ("  |cff999999" .. n .. (n == 1 and " rune" or " runes") .. "|r") or ""))
+            local h, n = menu.heads[r.key], RUNES[r.key] and Count(RUNES[r.key]) or 0
+            if r.count then h:SetText(r.head .. "  |cff999999×" .. r.count .. "|r")
+            else h:SetText(r.head .. (n > 0 and ("  |cff999999" .. n .. (n == 1 and " rune" or " runes") .. "|r") or "")) end
             h:ClearAllPoints()
             h:SetPoint("TOPLEFT", menu, "TOPLEFT", 12, y)
             h:Show()
@@ -15128,9 +15173,21 @@ do (function()
                 i = i + 1
                 local b = menu.cells[i] or Cell(i)
                 menu.cells[i] = b
-                b.id, b.spell = sp.id, sp.name
-                b:SetAttribute("spell", sp.name)
-                b.icon:SetTexture(Texture(sp.id) or FALLBACK)
+                if sp.scroll then   -- the scroll on a party member (the game's own item use, on that unit)
+                    b.id, b.spell, b.itemID, b.itemName, b.who = nil, nil, sp.scroll.id, sp.scroll.name, sp.unit and sp.town or nil
+                    b:SetAttribute("type", "item")
+                    b:SetAttribute("spell", nil)
+                    b:SetAttribute("item", "item:" .. sp.scroll.id)
+                    b:SetAttribute("unit", sp.unit)
+                    b.icon:SetTexture(sp.scroll.icon or "Interface\\Icons\\INV_Scroll_05")
+                else
+                    b.id, b.spell, b.itemID, b.itemName, b.who = sp.id, sp.name, nil, nil, nil
+                    b:SetAttribute("type", "spell")
+                    b:SetAttribute("item", nil)
+                    b:SetAttribute("unit", nil)
+                    b:SetAttribute("spell", sp.name)
+                    b.icon:SetTexture(Texture(sp.id) or FALLBACK)
+                end
                 b.town:SetText(sp.town)
                 b:ClearAllPoints()
                 b:SetPoint("TOP", menu, "TOPLEFT", 8 + (k - 0.5) * CELL, y)
@@ -15207,8 +15264,9 @@ do (function()
         if not btn then BuildButton() end
         local s = Spells()
         local first = s.portal[1] or s.tele[1]
-        btn.icon:SetTexture(first and Texture(first.id) or FALLBACK)
-        btn:SetShown(Shown() and (first ~= nil or moving))
+        local sc = not first and Scroll() or nil   -- (only the scroll: the button for it alone)
+        btn.icon:SetTexture((first and Texture(first.id)) or (sc and sc.icon) or FALLBACK)
+        btn:SetShown(Shown() and (first ~= nil or sc ~= nil or moving))
     end
     function ns.RefreshPorts() ns.Safe("ports", Refresh) end
     function ns.PortsMove(on)
@@ -15248,7 +15306,7 @@ do (function()
         ns.Print("The macro \"WX Ports\" is on your mouse – drop it on one of your bars (it's under Esc > Macros too).")
     end
     local ev = CreateFrame("Frame")
-    for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "SPELLS_CHANGED", "LEARNED_SPELL_IN_TAB", "PLAYER_REGEN_DISABLED" }) do
+    for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "SPELLS_CHANGED", "LEARNED_SPELL_IN_TAB", "PLAYER_REGEN_DISABLED", "BAG_UPDATE_DELAYED" }) do
         pcall(ev.RegisterEvent, ev, e)
     end
     ev:SetScript("OnEvent", function(_, e)

@@ -23,7 +23,7 @@ function cells()
     local out = {}
     for i = 1, 20 do
         local b = _G["WatchXPortsSpell" .. i]
-        if b and b:IsShown() then out[#out + 1] = b:GetAttribute("spell") .. "=" .. b.town:GetText() end
+        if b and b:IsShown() and b:GetAttribute("type") == "spell" then out[#out + 1] = b:GetAttribute("spell") .. "=" .. b.town:GetText() end
     end
     return table.concat(out, ", ")
 end
@@ -105,6 +105,32 @@ ex('click(WatchXPorts)')
 check(not ev('menuShown()'), "unlocked: a click doesn't open it (you're moving it)")
 ex('NS.StopMove(); tick(1, 0.25)')
 check(ev('WatchXPorts:IsShown()') and not ev('WatchXPortsLabel:IsShown()'), "locked again: the button stays, no label")
+# Forever's Scroll of Liminal Passage (mages): a row of its own – one per party member, the scroll used on them
+ex(r'''
+C_Container.GetContainerItemInfo = function(b, s) if b == 0 and s == 3 then return { itemID = 990001, iconFileID = 777, itemName = "Scroll of Liminal Passage", stackCount = 2 } end return nil end
+C_Item.GetItemCount = function(id) if id == 990001 then return 2 end return 0 end
+PARTY = { party1 = "Kari", party2 = "Ola" }
+local oE, oN = UnitExists, UnitName
+UnitExists = function(u) if PARTY[u] then return true end return oE(u) end
+UnitName = function(u) if PARTY[u] then return PARTY[u] end return oN(u) end
+function scrollCells()
+    local out = {}
+    for i = 1, 20 do
+        local b = _G["WatchXPortsSpell" .. i]
+        if b and b:IsShown() and b:GetAttribute("type") == "item" then out[#out + 1] = b:GetAttribute("item") .. "@" .. tostring(b:GetAttribute("unit")) .. "=" .. b.town:GetText() end
+    end
+    return table.concat(out, ", ")
+end
+function reopen() if menuShown() then NS.TogglePorts() end tick(0.5, 0.25) NS.TogglePorts() end
+''')
+ex('KNOWN[53140] = true; KNOWN[3561] = true; KNOWN[10059] = true; fire("SPELLS_CHANGED"); tick(1, 0.25); reopen()')
+check(ev('scrollCells()') == "item:990001@party1=Kari, item:990001@party2=Ola", "the scroll: one for each in your party: " + str(ev('scrollCells()')))
+check("Scroll of Liminal Passage" in str(ev('WatchXPortsMenu.heads.scroll:GetText()')) and "×2" in str(ev('WatchXPortsMenu.heads.scroll:GetText()')), "its row: the scroll's name and how many")
+check(ev('cells()') != "", "the teleports and portals still there: " + str(ev('cells()')))
+ex('PARTY = {}; reopen()')
+check(ev('scrollCells()') == "item:990001@nil=No party", "no party: the scroll alone (it says join one)")
+ex('if menuShown() then NS.TogglePorts() end; KNOWN = {}; fire("SPELLS_CHANGED"); tick(1, 0.25)')
+check(ev('WatchXPorts:IsShown()'), "no teleports learnt, but the scroll in your bags: the button")
 # not a mage
 ex('UnitClass = function() return "Warrior", "WARRIOR" end; CHATLINES = {}; SlashCmdList.WATCHX("ports")')
 check(not ev('menuShown()') and "for a mage" in ev('table.concat(CHATLINES, " | ")'), "not a mage: nothing")

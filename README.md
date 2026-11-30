@@ -86,7 +86,7 @@
 - Mages: right-click a "Scroll: …" in your bags to cast Comprehend Scroll on it (one click, not the spell and then the
   scroll). Not in a fight, and not while you write a letter.
 - Mages: a button of its own for all your teleports and portals – click it, then the town (teleports in one row,
-  portals under, your runes beside them). A macro for your bars: `/wx ports macro` (it does `/click WatchXPorts`).
+  portals under, your runes beside them), and Forever's Scroll of Liminal Passage to each one in your party. A macro for your bars: `/wx ports macro` (it does `/click WatchXPorts`).
   Drag it with Unlock bars; Shift-drag the list to the side of the button it should open on (above, under, left,
   right). Switch it off in Settings – the macro still works.
 - Buff warnings before and when a buff runs out. Profiles for different setups – each character remembers its own.
