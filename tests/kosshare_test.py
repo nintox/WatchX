@@ -39,7 +39,9 @@ check(ev('sent("~U~")') == 0, "taking off someone else's: nothing sent")
 ex('hear("Kari-Berg", "K", "Bram-Stone", "Bram Stone", "WARRIOR", "Kari-Berg", now() - 5, ""); tick(2)')
 check(ev('not NS.db.enemies["Bram-Stone"].kos'), "it doesn't come back")
 # they take theirs off
-ex('hear("Kari-Berg", "K", "Tor-Lund", "Tor Lund", "ROGUE", "Kari-Berg", now() - 100, ""); tick(2)')
+ex('hear("Kari-Berg", "K", "Tor-Lund", "Tor Lund", "ROGUE", "Kari-Berg", now() - 100, "", "58", "Undead", "Night Talons"); tick(2)')
+check(ev('NS.db.enemies["Tor-Lund"].level') == 58 and ev('NS.db.enemies["Tor-Lund"].race') == "Undead" and ev('NS.db.enemies["Tor-Lund"].guild') == "Night Talons",
+      "a shared KOS with what they know of them: level 58, Undead, <Night Talons> (not '?? Rogue')")
 check(ev('NS.db.enemies["Tor-Lund"].kos == true'), "another of Kari's")
 ex('hear("Ola-Nord", "U", "Tor-Lund", "Ola-Nord", now()); tick(1)')
 check(ev('NS.db.enemies["Tor-Lund"].kos == true'), "someone else can't take Kari's off")

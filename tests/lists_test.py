@@ -75,23 +75,45 @@ check("added by you" in c and "added by you," not in c, "KOS from before: 'added
 ex('NS.db.enemies["Old-Foe"].kosBy = "Alt-Char"; NS.RefreshHistory(); tick(0.1, 0.1)')
 c = pick("Old-Foe")
 check("added by Alt Char" in c, "one of your other characters: 'added by Alt Char'")
-# ...and in the row itself, under KOS – no need to click each one (your own: nothing there)
-def mark(key):
+# ...and in the row itself – no need to click each one: on the KOS tab its own column, "Added by" (who, when under it)
+def cell(key, n):
+    return str(ev('(function() for _, r in ipairs(WatchXHistory.lp.rows) do if r:IsShown() and r.key == "%s" then return r.cells[%d]:GetText() end end return "?" end)()' % (key, n)))
+def under(key):
     return str(ev('(function() for _, r in ipairs(WatchXHistory.lp.rows) do if r:IsShown() and r.key == "%s" then return r.mark2:IsShown() and r.mark2:GetText() or "" end end return "?" end)()' % key))
-print("    marks: " + ", ".join(k + "=" + mark(k) for k in ("Vex-Ash", "Bo-Lin", "Old-Foe", "Syl-Moon")))
-check("from Kari Berg" in mark("Bo-Lin"), "a shared KOS's row: 'from Kari Berg' under KOS")
-check("by Alt Char" in mark("Old-Foe"), "your alt's: 'by Alt Char'")
-check("guild on KOS" in mark("Syl-Moon"), "KOS by their guild: 'guild on KOS'")
-check(mark("Vex-Ash") == "", "your own: nothing under it")
-# the Marks column sorts by whose: your own first, then each one's together
-ex('for _, h in ipairs(WatchXHistory.lp.heads) do if h.key == "marks" then h:GetScript("OnClick")(h) end end; tick(0.1, 0.1)')
+print("    added by: " + ", ".join(k + "=" + cell(k, 3) + "/" + under(k) for k in ("Vex-Ash", "Bo-Lin", "Old-Foe", "Syl-Moon")))
+check("Kari Berg" in cell("Bo-Lin", 3) and "2 h ago" in under("Bo-Lin"), "a shared KOS: 'Added by' Kari Berg, 2 h ago under it")
+check("Alt Char" in cell("Old-Foe", 3), "your alt's: Alt Char")
+check("<Night Talons>" in cell("Syl-Moon", 3), "KOS by their guild: <Night Talons>")
+check("you" in cell("Vex-Ash", 3), "your own: you")
+check(ev('#WatchXHistory.lp.heads') >= 4 and str(ev('WatchXHistory.lp.heads[4].text:GetText()')).startswith("ADDED BY"), "its heading: ADDED BY")
+# the Added by column sorts by whose: yours first, then each one's
+ex('for _, h in ipairs(WatchXHistory.lp.heads) do if h.key == "kosBy" then h:GetScript("OnClick")(h) end end; tick(0.1, 0.1)')
 r = str(ev('rows()'))
-print("    by marks: " + r)
-check(r.startswith("Vex Ash") and r.index("Old Foe") < r.index("Bo Lin") < r.index("Syl Moon"), "sort by Marks: yours, then by who")
+print("    by who: " + r)
+check(r.startswith("Vex Ash") and r.index("Old Foe") < r.index("Bo Lin") < r.index("Syl Moon"), "sort by Added by: yours, your alt's, then each one's, their guild's")
 # search a name: theirs only
 ex('WatchXHistory.search:SetText("kari"); NS.RefreshHistory(); tick(0.1, 0.1)')
 check(str(ev('rows()')) == "Bo Lin", "search 'kari': the KOS from Kari only (" + str(ev('rows()')) + ")")
 ex('WatchXHistory.search:SetText(""); NS.RefreshHistory(); tick(0.1, 0.1)')
+# the Filter: whose KOS
+check(ev('WatchXHistory.filterBtn:IsShown()'), "the KOS tab: a Filter button")
+ex('MENU = nil; local oM = NS.ShowMenu; NS.ShowMenu = function(a, t, items) MENU = items end; WatchXHistory.filterBtn:GetScript("OnClick")(WatchXHistory.filterBtn); NS.ShowMenu = oM')
+labels = [str(ev('MENU[%d][1]' % i)) for i in range(1, int(ev('#MENU')) + 1)]
+print("    filter: " + " | ".join(labels))
+check(any("From Kari Berg" in l for l in labels) and any("Yours" in l for l in labels), "…Everyone on KOS, Yours, From Kari Berg, By their guild")
+ex('for _, it in ipairs(MENU) do if it[1]:find("From Kari Berg") then it[2]() end end; tick(0.1, 0.1)')
+check(str(ev('rows()')) == "Bo Lin", "From Kari Berg: hers only (" + str(ev('rows()')) + ")")
+ex('WatchXHistory.filter.kos = nil; NS.RefreshHistory(); tick(0.1, 0.1)')
+# All players: KOS and WANTED apart – KOS with whose under it, WANTED the reward
+ex('tab("all")')
+print("    all: " + ", ".join(k + "=" + cell(k, 3) + "/" + under(k) + " | " + cell(k, 4) for k in ("Bo-Lin", "Syl-Moon")))
+check("KOS" in cell("Bo-Lin", 3) and "Kari Berg" in under("Bo-Lin"), "All players: KOS, Kari Berg under it")
+check("100000" in cell("Syl-Moon", 4) or "10g" in cell("Syl-Moon", 4), "…WANTED apart: the reward (an open bounty)")
+ex('WatchXHistory.filter.all = "wanted"; NS.RefreshHistory(); tick(0.1, 0.1)')
+check(str(ev('rows()')) == "Syl Moon", "Show: WANTED – the open bounties only (" + str(ev('rows()')) + ")")
+ex('WatchXHistory.filter.all = nil; NS.RefreshHistory(); tab("kos")')
+# no level known (shared, never seen): just the class – not "?? Mage"
+check("??" not in str(ev('(function() for _, r in ipairs(WatchXHistory.lp.rows) do if r.key == "Bo-Lin" then return r.sub:GetText() end end end)()')), "no level known: just the class, no '??'")
 ex('NS.db.enemies["Bo-Lin"] = nil; NS.db.enemies["Old-Foe"] = nil; NS.RefreshHistory(); tick(0.2, 0.1)')
 # KOS guilds
 ex('tab("guilds")')

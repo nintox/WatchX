@@ -3852,7 +3852,10 @@ end
         local rk = "K" .. key .. t
         if not fromSync then recent[rk] = time() end
         local note = Clean(r.note, 80) or ""
-        SendKOS({ VER, "K", key, Clean(r.name, 40) or key, r.class or "", MyFull(), t, note }, fromSync and rk or nil)
+        -- what's known of them too – level, race, guild (older WatchX: unread)
+        local lvl = tonumber(r.level)
+        SendKOS({ VER, "K", key, Clean(r.name, 40) or key, r.class or "", MyFull(), t, note,
+            (lvl and lvl > 0) and lvl or "", Clean(r.race, 20) or "", Clean(r.guild, 40) or "" }, fromSync and rk or nil)
         kst.sent = kst.sent + 1
     end
     function ns.KOSShareChanged(key, on)   -- (ns.SetKOS: yours changed)
@@ -3906,6 +3909,13 @@ end
             r.kos, r.kosFrom, r.kosT, r.kosBy = true, by, t, nil
             local note = Clean(f[6], 80)
             if note and not r.note then r.note = note end
+            -- what they know of them that you don't: level, race, guild
+            local lvl = Int(f[7], 1, 80)
+            if lvl and not (tonumber(r.level) and r.level > 0) then r.level = lvl end
+            local race = Clean(f[8], 20)
+            if race and race:find("^[%a ]+$") and not r.race then r.race = race end
+            local guild = Clean(f[9], 40)
+            if guild and not r.guild then r.guild = guild end
             KOSRefresh(key)
             if fresh then
                 kosHeard[by] = (kosHeard[by] or 0) + 1

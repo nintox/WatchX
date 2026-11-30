@@ -2241,6 +2241,86 @@ function ns.DeathWith(with, max)
     end
     return "  |cff9d9282· with|r " .. table.concat(t, ", ") .. (#with > (max or 2) and (" |cff9d9282+" .. (#with - (max or 2)) .. "|r") or "")
 end
+-- A level before a class: "60 ", "?? " (a skull – too high to tell, as the game says), or nothing when not known
+-- (a KOS shared by a friend who never saw them: "Hunter", not "?? Hunter")
+function ns.LvlPrefix(l)
+    l = tonumber(l)
+    if not l then return "" end
+    if l > 0 then return l .. " " end
+    if l < 0 then return "?? " end
+    return ""
+end
+-- Whose KOS it is, for its own column: the text ("you", "Eob Gg", your alt, "<Guild>"), a key to sort by (yours
+-- first, then each one's), and when (nil: not known – from before 2.38)
+function ns.KOSBy(r, kos)
+    if not r then return nil end
+    local function N(n) return ((n or "?"):gsub("%-", " ")) end
+    if r.kos then
+        if r.kosFrom then return N(r.kosFrom), "1" .. N(r.kosFrom):lower(), r.kosT end
+        if r.kosBy and not (ns.IsMe and ns.IsMe(r.kosBy)) then return N(r.kosBy), "0b" .. N(r.kosBy):lower(), r.kosT end
+        return "you", "0a", r.kosBy and r.kosT or nil
+    end
+    if kos and r.guild then return "<" .. r.guild .. ">", "2" .. r.guild:lower(), nil end
+    return nil
+end
+-- The lists' Filter: which players a tab shows. All players: everyone, on KOS, WANTED, with a note, seen today, this
+-- week, ones you've fought, never seen. KOS: everyone on it, yours, each one's who shared theirs, by their guild.
+
+ns.LIST_FILTERS = {
+    all = { { "all", "Everyone" }, { "kos", "On KOS" }, { "wanted", "WANTED" }, { "note", "With a note" },
+        { "today", "Seen today" }, { "week", "Seen this week" }, { "fought", "Fought" }, { "never", "Never seen" } },
+}
+function ns.ListFilterOptions(tab)
+    if tab ~= "kos" then return ns.LIST_FILTERS[tab] end
+    local out, seen = { { "all", "Everyone on KOS" }, { "mine", "Yours" } }, {}
+    local names = {}
+    for _, r in pairs(ns.db and ns.db.enemies or {}) do
+        if r.kos and r.kosFrom and not seen[r.kosFrom] then seen[r.kosFrom] = true; names[#names + 1] = r.kosFrom end
+    end
+    table.sort(names, function(a, b) return a:lower() < b:lower() end)
+    for _, n in ipairs(names) do out[#out + 1] = { "from:" .. n, "From " .. n:gsub("%-", " ") } end
+    out[#out + 1] = { "guild", "By their guild" }
+    return out
+end
+function ns.ListFilterPasses(f, key, r, kos)
+    local v = f.filter and f.filter[f.tab]
+    if not v or v == "all" then return true end
+    local now = time()
+    if f.tab == "kos" then
+        if v == "mine" then return r.kos and not r.kosFrom end
+        if v == "guild" then return not r.kos end
+        local from = v:match("^from:(.+)$")
+        if from then return r.kos and r.kosFrom == from end
+        return true
+    end
+    if v == "kos" then return kos and true or false end
+    if v == "wanted" then return r.wanted and ns.WantedState and ns.WantedState(r.wanted).open or false end
+    if v == "note" then return r.note ~= nil end
+    if v == "today" then return (r.lastSeen or 0) > now - 86400 end
+    if v == "week" then return (r.lastSeen or 0) > now - 7 * 86400 end
+    if v == "fought" then return (r.kills or 0) + (r.deaths or 0) > 0 end
+    if v == "never" then return not r.lastSeen or (r.seen or 0) == 0 end
+    return true
+end
+function ns.ListFilterLabel(f)
+    local opts = ns.ListFilterOptions(f.tab)
+    if not opts then return nil end
+    local v = f.filter and f.filter[f.tab] or "all"
+    for _, o in ipairs(opts) do if o[1] == v then return o[2], v ~= "all" end end
+    return opts[1][2], false
+end
+function ns.ListFilterMenu(anchor)
+    local f = WatchXHistory
+    if not f then return end
+    local opts = ns.ListFilterOptions(f.tab)
+    if not opts then return end
+    local cur = f.filter[f.tab] or "all"
+    local items = {}
+    for _, o in ipairs(opts) do
+        items[#items + 1] = { (o[1] == cur and "|cffffd100> |r" or "   ") .. o[2], function() f.filter[f.tab] = (o[1] ~= "all") and o[1] or nil; ns.RefreshHistory() end }
+    end
+    ns.ShowMenu(anchor, "Show", items)
+end
 -- The same, short, for a list row: "from Kari Berg", "by <your alt>", "guild on KOS" – nothing for your own.
 function ns.KOSSource(r, kos)
     if not r then return nil end
@@ -2390,6 +2470,11 @@ local function BuildHistory()
     f.search:SetScript("OnEditFocusGained", function(self) self.hint:Hide() end)
     f.search:SetScript("OnEditFocusLost", function(self) self.hint:SetShown(self:GetText() == "") end)
     f.clear = ClearX(f.search)
+    -- Filter (All players, KOS): who's shown – on KOS, WANTED, seen today …; on the KOS tab, whose KOS
+    f.filter = {}
+    f.filterBtn = FlatButton(f, "", 150, 22, function(self) ns.ListFilterMenu(self) end)
+    f.filterBtn:SetPoint("RIGHT", f.search, "LEFT", -12, 0)
+    f.filterBtn:Hide()
     -- "Show its players" (Guilds tab) remembers where you came from: Back goes there again
     f.back = FlatButton(f, "< Back", 80, 22, function()
         local b = f.backTo
@@ -2638,6 +2723,7 @@ function ns.RefreshHistory()
             total = total + 1
             local kos = ns.IsKOS(key, nil, r.guild)
             local ok = f.tab == "all" or (f.tab == "kos" and kos) or (f.tab == "avoid" and r.avoid) or (f.tab == "wanted" and r.wanted) or (f.tab == "notes" and r.note)
+            if ok and ns.ListFilterPasses then ok = ns.ListFilterPasses(f, key, r, kos) end   -- (the Filter button)
             if ok and f.guildFilter and (r.guild or ""):lower() ~= f.guildFilter then ok = false end   -- one guild's players
             if ok and match(r.name, key, r.guild, r.zone, r.note, r.class, r.kosFrom, r.kosBy) then
                 -- the text columns in lower case once here, so the sort compares them as they are
@@ -2645,7 +2731,10 @@ function ns.RefreshHistory()
                     class = r.class or "", guild = (r.guild or "~"):lower(), kills = r.kills or 0, deaths = r.deaths or 0,
                     seen = r.seen or 0, lastSeen = r.lastSeen or 0, zone = (r.zone or "~"):lower(), note = (r.note or "~"):lower(),
                     -- the Marks column: your own KOS, then each one's by who it came from; then WANTED, avoid, a note
-                    marks = kos and ("1" .. (ns.KOSSource(r, kos) or ""):lower()) or (r.wanted and "2") or (r.avoid and "3") or (r.note and "4") or "9" }
+                    marks = kos and ("1" .. (ns.KOSSource(r, kos) or ""):lower()) or (r.wanted and "2") or (r.avoid and "3") or (r.note and "4") or "9",
+                    -- KOS / Added by: yours first, then each one's; Wanted: the reward (open ones)
+                    kosBy = (kos and select(2, ns.KOSBy(r, kos))) or "9",
+                    reward = (r.wanted and ns.WantedState and ns.WantedState(r.wanted).open and (tonumber(r.wanted.copper) or 0)) or 0 }
                 local w = r.wanted
                 if wantedTab and w then
                     local it = items[#items]
@@ -2669,6 +2758,12 @@ function ns.RefreshHistory()
         if desc then return va > vb end
         return va < vb
     end)
+    -- the Filter button: All players and KOS only
+    if f.filterBtn then
+        local label, active = ns.ListFilterLabel(f)
+        f.filterBtn:SetShown(label ~= nil and not standTab)
+        if label then SetButtonText(f.filterBtn, (active and "|cffffd100" or "") .. "Show: " .. label .. (active and "|r" or "") .. "  |cff999999»|r") end
+    end
     -- the list in the Killboard's look: tiles, rows with an icon, the chosen one's card
     if f.lp and ns.RenderListPage and not standTab then
         f.scroll:Hide()
@@ -2828,7 +2923,7 @@ do
         local cr, cg, cb = ClassColor(r.class)
         pc.name:SetText(Show(r.name or key))
         pc.name:SetTextColor(cr, cg, cb)
-        pc.line:SetText(((r.level and r.level > 0) and r.level or "??") .. " " .. (r.race and (r.race .. " ") or "") .. ClassName(r.class)
+        pc.line:SetText(ns.LvlPrefix(r.level) .. (r.race and (r.race .. " ") or "") .. ClassName(r.class)
             .. (r.guild and ("  ·  |cff40ff40<" .. r.guild .. ">|r") or ""))
         local kos, why = ns.IsKOS(key, nil, r.guild)
         local badges = {}
@@ -3251,8 +3346,10 @@ do
     end
     -- the columns of each kind of list: { label, x, width, justify, sort key }
     local COLS = {
-        player = { { "Player", 34, 200, "LEFT", "name" }, { "Last seen", 246, 142, "LEFT", "lastSeen" },
-            { "Fights", 394, 84, "LEFT", "kills" }, { "Marks", 484, 96, "LEFT", "marks" } },
+        player = { { "Player", 34, 176, "LEFT", "name" }, { "Last seen", 216, 122, "LEFT", "lastSeen" },
+            { "Fights", 344, 80, "LEFT", "kills" }, { "KOS", 430, 86, "LEFT", "kosBy" }, { "Wanted", 522, 60, "LEFT", "reward" } },
+        kos = { { "Player", 34, 186, "LEFT", "name" }, { "Last seen", 226, 124, "LEFT", "lastSeen" },
+            { "Fights", 356, 82, "LEFT", "kills" }, { "Added by", 444, 138, "LEFT", "kosBy" } },
         notes = { { "Player", 34, 180, "LEFT", "name" }, { "Note", 220, 250, "LEFT", "note" }, { "Last seen", 476, 104, "LEFT", "lastSeen" } },
         avoid = { { "Player", 34, 180, "LEFT", "name" }, { "Note", 220, 250, "LEFT", "note" }, { "Last seen", 476, 104, "LEFT", "lastSeen" } },
         wanted = { { "Wanted", 34, 196, "LEFT", "name" }, { "Reward", 236, 92, "LEFT", "reward" }, { "Kills", 334, 76, "LEFT", "status" },
@@ -3274,7 +3371,7 @@ do
             end },
         })
     end
-    local KIND = { all = "player", kos = "player", notes = "notes", avoid = "avoid", wanted = "wanted", guilds = "guild" }
+    local KIND = { all = "player", kos = "kos", notes = "notes", avoid = "avoid", wanted = "wanted", guilds = "guild" }
     ns.ListKind = KIND
 
     function ns.BuildListPage(f)
@@ -3315,7 +3412,7 @@ do
             h:SetScript("OnClick", function(self)
                 if not self.key then return end
                 local srt = f.sort[f.SortSet()]
-                if srt[1] == self.key then srt[2] = not srt[2] else srt[1], srt[2] = self.key, self.key ~= "name" and self.key ~= "by" and self.key ~= "marks" end
+                if srt[1] == self.key then srt[2] = not srt[2] else srt[1], srt[2] = self.key, self.key ~= "name" and self.key ~= "by" and self.key ~= "marks" and self.key ~= "kosBy" end
                 ns.RefreshHistory()
             end)
             lp.heads[i] = h
@@ -3563,7 +3660,7 @@ do
         local cr, cg, cb = ClassColor(r.class)
         card.name:SetText(Show(r.name or key))
         card.name:SetTextColor(cr, cg, cb)
-        card.line:SetText(((r.level and r.level > 0) and r.level or "??") .. " " .. (r.race and (r.race .. " ") or "") .. ClassName(r.class)
+        card.line:SetText(ns.LvlPrefix(r.level) .. (r.race and (r.race .. " ") or "") .. ClassName(r.class)
             .. (r.guild and ("  ·  |cff40ff40<" .. r.guild .. ">|r") or ""))
         local L = card.lines
         L.w = card:GetWidth() - 20
@@ -3627,7 +3724,7 @@ do
         local cr, cg, cb = ClassColor(r.class)
         card.name:SetText(Show(r.name or key))
         card.name:SetTextColor(cr, cg, cb)
-        card.line:SetText(((r.level and r.level > 0) and r.level or "??") .. " " .. ClassName(r.class) .. (r.guild and ("  ·  |cff40ff40<" .. r.guild .. ">|r") or ""))
+        card.line:SetText(ns.LvlPrefix(r.level) .. ClassName(r.class) .. (r.guild and ("  ·  |cff40ff40<" .. r.guild .. ">|r") or ""))
         local L = card.lines
         L.w = card:GetWidth() - 20
         if L.w < 50 then L.w = HIST_W - 28 - LIST_W - 26 - 20 end
@@ -3760,9 +3857,11 @@ do
                 on = it.key == selKey
                 ClassIcon(r.icon, rec.class)
                 local cr, cg, cb = ClassColor(rec.class)
-                r.name:SetText(Show(rec.name or it.key) .. ((it.kos and kind ~= "player") and " |cffff3030KOS|r" or ""))
+                r.name:SetText(Show(rec.name or it.key) .. ((it.kos and kind ~= "player" and kind ~= "kos") and " |cffff3030KOS|r" or "")
+                    .. ((rec.note and (kind == "player" or kind == "kos")) and (" " .. ns.IT("note")) or ""))
                 r.name:SetTextColor(cr, cg, cb)
-                local line = ((rec.level and rec.level > 0) and rec.level or "??") .. " " .. (rec.race or ClassName(rec.class)) .. (rec.guild and (" · " .. rec.guild) or "")
+                local line = ns.LvlPrefix(rec.level) .. (rec.race or ClassName(rec.class)) .. (rec.guild and (" · " .. rec.guild) or "")
+                    .. (rec.avoid and "  |cffff9a40AVOID|r" or "")
                 if kind == "wanted" then
                     local w, st = rec.wanted, it.st or ns.WantedState(rec.wanted)
                     r.sub:SetText(w.note or line)
@@ -3779,27 +3878,35 @@ do
                     Pill(r, p, pr, pg, pb, COLS.wanted[5][2] + 4)
                 else
                     r.sub:SetText(line)
-                    if kind == "player" then
+                    if kind == "player" or kind == "kos" then
                         r.cells[1]:SetText(rec.lastSeen and (Ago(rec.lastSeen) .. (rec.zone and ("  |cff9d9282· " .. ns.ShortPlace(rec.zone) .. "|r") or "")) or "|cff808080–|r")
                         r.cells[2]:SetText("|cff5fdc5f" .. ns.IT("swords") .. " " .. (rec.kills or 0) .. "|r  |cffff5a5a" .. ns.IT("bone") .. " " .. (rec.deaths or 0) .. "|r")
                         local wst = rec.wanted and ns.WantedState(rec.wanted)
-                        r.cells[3]:SetText((it.kos and "|cffff3030KOS|r " or "") .. ((wst and wst.open) and "|cffffa000WANTED|r " or "")
-                            .. (rec.avoid and "|cffff9a40AVOID|r " or "") .. (rec.note and ns.IT("note") or ""))
-                        -- whose KOS it is, under it (your own: nothing)
-                        local src, mc = it.kos and ns.KOSSource(rec, it.kos), COLS.player[4]
-                        r.cells[3]:ClearAllPoints()
-                        if src then
-                            r.cells[3]:SetPoint("TOPLEFT", r, "TOPLEFT", mc[2] + 6, -3)
+                        local by, _, when = ns.KOSBy(rec, it.kos)
+                        local top, under
+                        if kind == "kos" then   -- who added them, and when under it
+                            top = by and ((by == "you" and "|cffffd100you|r") or ("|cffe8dcc4" .. by .. "|r")) or "|cff808080?|r"
+                            under = when and (Ago(when) .. " ago") or nil
+                            r.cells[4]:SetText("")
+                        else                    -- KOS (whose under it) and WANTED (the reward) apart
+                            top = it.kos and "|cffff3030KOS|r" or "|cff808080–|r"
+                            under = it.kos and by or nil
+                            r.cells[4]:SetText((wst and wst.open) and ("|cffffa000" .. (ns.WantedReward(rec.wanted) or "WANTED") .. "|r") or "|cff808080–|r")
+                        end
+                        local c3, mc = r.cells[3], COLS[kind][4]
+                        c3:SetText(top)
+                        c3:ClearAllPoints()
+                        if under then
+                            c3:SetPoint("TOPLEFT", r, "TOPLEFT", mc[2] + 6, -3)
                             r.mark2:ClearAllPoints()
-                            r.mark2:SetPoint("TOPLEFT", r.cells[3], "BOTTOMLEFT", 0, -1)
+                            r.mark2:SetPoint("TOPLEFT", c3, "BOTTOMLEFT", 0, -1)
                             r.mark2:SetWidth(mc[3] - 4)
-                            r.mark2:SetText("|cffb8a888" .. src .. "|r")
+                            r.mark2:SetText("|cffb8a888" .. under .. "|r")
                             r.mark2:Show()
                         else
-                            r.cells[3]:SetPoint("LEFT", r, "LEFT", mc[2] + 6, 0)
+                            c3:SetPoint("LEFT", r, "LEFT", mc[2] + 6, 0)
                             r.mark2:Hide()
                         end
-                        r.cells[4]:SetText("")
                     else   -- notes / avoid: the note up front
                         r.cells[1]:SetText(rec.note and ("|cffffff99" .. rec.note .. "|r") or "|cff808080–|r")
                         r.cells[2]:SetText(rec.lastSeen and Ago(rec.lastSeen) or "|cff808080–|r")
@@ -5824,7 +5931,7 @@ local function NearbyRowTip(self)
     local r, g, b = ClassColor(e.class)
     GameTooltip:SetOwner(self, "ANCHOR_LEFT")
     GameTooltip:AddLine(e.name, r, g, b)
-    GameTooltip:AddLine(((e.level and e.level > 0) and e.level or "??") .. " " .. (e.race and (e.race .. " ") or "")
+    GameTooltip:AddLine(ns.LvlPrefix(e.level) .. (e.race and (e.race .. " ") or "")
         .. ClassName(e.class), 1, 1, 1)
     if e.guild then GameTooltip:AddLine("<" .. e.guild .. ">", 0.25, 1, 0.25) end
     GameTooltip:AddLine("Seen " .. Ago(now - e.last) .. " ago · first " .. Ago(now - e.firstSeen) .. " ago", 0.7, 0.7, 0.7)
@@ -18044,7 +18151,7 @@ do (function()
         local tags = {}
         if ns.IsKOS(self.key, nil, r.guild) then tags[#tags + 1] = "|cffff3030KOS|r" end
         if Open(r) then tags[#tags + 1] = "|cffffa000WANTED|r " .. (ns.WantedReward(r.wanted) or "") end
-        GameTooltip:AddLine(((r.level and r.level > 0) and r.level or "??") .. " " .. ClassName(r.class) .. (r.guild and ("  <" .. r.guild .. ">") or "")
+        GameTooltip:AddLine(ns.LvlPrefix(r.level) .. ClassName(r.class) .. (r.guild and ("  <" .. r.guild .. ">") or "")
             .. (#tags > 0 and ("   " .. table.concat(tags, "  ")) or ""), 1, 1, 1)
         GameTooltip:AddLine("Seen " .. ns.AgoLong(math.max(0, time() - (a.t or time()))) .. " ago"
             .. (a.by and (" by " .. (ns.IsMe(a.by) and "you" or a.by:gsub("%-", " "))) or " by you"), 1, 0.82, 0)
