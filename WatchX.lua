@@ -3689,12 +3689,12 @@ end
         if not r then return end
         local now = time()
         if on then
-            r.kosT, r.kosFrom, r.kosNo = now, nil, nil
+            r.kosT, r.kosFrom, r.kosNo, r.kosBy = now, nil, nil, MyFull()   -- (kosBy: which of your characters)
             if KOSShare() then SendKOSAdd(key, r) end
         else
             if r.kosFrom then r.kosNo = now   -- someone else's: off for you, and it stays off
             elseif KOSShare() then SendKOS({ VER, "U", key, MyFull(), now }) end
-            r.kosFrom, r.kosT = nil, nil
+            r.kosFrom, r.kosT, r.kosBy = nil, nil, nil
         end
     end
     local kosHeard, kosNoteAt = {}, nil   -- who sent KOS lately (one line in chat a little later, not one each)
@@ -3731,7 +3731,7 @@ end
             r = ns.EnemyRecord(key, Clean(f[2], 40))
             if not r.class or r.class == "" then r.class = Clean(f[3], 12) end
             local fresh = not r.kos
-            r.kos, r.kosFrom, r.kosT = true, by, t
+            r.kos, r.kosFrom, r.kosT, r.kosBy = true, by, t, nil
             local note = Clean(f[6], 80)
             if note and not r.note then r.note = note end
             KOSRefresh(key)
@@ -3743,7 +3743,7 @@ end
             local by, t = Clean(f[2], 60) or from, Int(f[3], 1, now + 300)
             local r = db.enemies[key]
             if r and r.kosFrom and Same(r.kosFrom, by) and t and t >= (r.kosT or 0) then
-                r.kos, r.kosFrom, r.kosT = nil, nil, nil
+                r.kos, r.kosFrom, r.kosT, r.kosBy = nil, nil, nil, nil
                 KOSRefresh(key)
             end
         end

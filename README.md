@@ -35,7 +35,7 @@ Again any time: **What's new** at the top of the settings, or `/wx new`.
   and every time one kills one of you, shared like KOS. You, your guild and your friends ranked by KOS kills, then
   bounties: KOS kills, bounties and gold, killed by KOS, top KOS target, GAMER #1; click one for their card, the
   latest under it.
-- **Player cards** – click an enemy in any list: KOS and bounty, last seen (by whom, where), lately, usual places,
+- **Player cards** – click an enemy in any list: KOS (who added them, when) and bounty, last seen (by whom, where), lately, usual places,
   who they've killed and who's killed them, and their whole history. Right-click: the quick menu.
 - **Me** – your own tab: kills, killing blows, deaths, KOS kills, bounties won / posted / owed, your lists, the
   cards you got, and everything in time (`/wx me`).

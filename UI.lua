@@ -2012,6 +2012,17 @@ local HIST_MAX = 400
 local function ClassColor(c) return ns.ClassColor(c) end   -- defined with the Nearby list
 local function ClassName(c) return ns.ClassName(c) end
 
+-- Who put a player on KOS: "from Bob, 2 d ago" (shared to you), "added by you, 3 h ago", or one of your other
+-- characters. (KOS from before 2.38 has no kosBy: its time isn't known – sharing gave it one when it began.)
+function ns.KOSWho(r, ago)
+    if not (r and r.kos) then return nil end
+    local function N(n) return ((n or "?"):gsub("%-", " ")) end
+    local when = (r.kosT and ago) and (", " .. ago(r.kosT) .. " ago") or ""
+    if r.kosFrom then return "from " .. N(r.kosFrom) .. when end
+    if r.kosBy and not (ns.IsMe and ns.IsMe(r.kosBy)) then return "added by " .. N(r.kosBy) .. when end
+    if r.kosBy then return "added by you" .. when end
+    return "added by you"
+end
 local PCOLS = {   -- players
     { key = "name", label = "Name", w = 150, j = "LEFT" },
     { key = "level", label = "Lvl", w = 34, j = "CENTER", num = true },
@@ -2432,8 +2443,15 @@ function ns.RefreshHistory()
         for _, h in ipairs(f.heads) do h:Hide() end
         f.lp:Show()
         local shown = ns.RenderListPage(f, items, total)
-        local what = guildsTab and "guilds" or wantedTab and "bounties" or "players"
-        f.count:SetText((wantedTab and (#items .. " " .. what) or ("Showing " .. shown .. " of " .. total .. " " .. what))
+        local what = guildsTab and "guilds" or wantedTab and "bounties" or "enemy players"
+        local only = ({ kos = "KOS players", notes = "players with a note", avoid = "players you avoid" })[f.tab]
+        local head
+        if wantedTab then head = #items .. " " .. what
+        elseif only then   -- (a part of them: say how many of that, not "of 438")
+            head = #items .. " " .. only .. "  |cff9d9282·  " .. total .. " enemy players met in all|r"
+        elseif shown == total then head = total .. " " .. what .. (guildsTab and "" or " met")
+        else head = "Showing " .. shown .. " of " .. total .. " " .. what end
+        f.count:SetText(head
             .. (f.guildFilter and not guildsTab and ("  |cffffd100in <" .. (f.guildName or f.guildFilter) .. ">|r") or "")
             .. (#items > HIST_MAX and (" (first " .. HIST_MAX .. ")") or ""))
         return
@@ -2582,7 +2600,7 @@ do
             .. (r.guild and ("  ·  |cff40ff40<" .. r.guild .. ">|r") or ""))
         local kos, why = ns.IsKOS(key, nil, r.guild)
         local badges = {}
-        if r.kos then badges[#badges + 1] = "|cffff3030KOS|r" .. (r.kosFrom and (" |cffaaaaaafrom " .. Show(r.kosFrom) .. (r.kosT and (", " .. Ago(r.kosT) .. " ago") or "") .. "|r") or " |cffaaaaaa(yours)|r") end
+        if r.kos then badges[#badges + 1] = "|cffff3030KOS|r |cffaaaaaa" .. ns.KOSWho(r, Ago) .. "|r" end
         if why == "guild" or (r.guild and db().kosGuilds[r.guild:lower()]) then badges[#badges + 1] = "|cffff6060KOS guild|r" end
         local w = ns.Wanted and ns.Wanted(key)
         local st = w and ns.WantedState(w)
@@ -3314,7 +3332,8 @@ do
         if L.w < 50 then L.w = HIST_W - 28 - LIST_W - 26 - 20 end
         L:Reset(-48)
         local badges = {}
-        if r.kos then badges[#badges + 1] = "|cffff3030KOS|r" .. (r.kosFrom and (" |cff9d9282from " .. Show(r.kosFrom) .. "|r") or "") end
+        if r.kos then badges[#badges + 1] = "|cffff3030KOS|r  |cff9d9282" .. ns.KOSWho(r, Ago) .. "|r"
+        elseif r.guild and select(2, ns.IsKOS(key, nil, r.guild)) == "guild" then badges[#badges + 1] = "|cffff3030KOS|r  |cff9d9282the guild <" .. r.guild .. "> is on KOS|r" end
         local w = ns.Wanted and ns.Wanted(key)
         if w then
             local st = ns.WantedState(w)
@@ -18622,6 +18641,8 @@ do (function()
               "Interface\\Icons\\Spell_Holy_DispelMagic", function() if ns.DispelTest then ns.DispelTest() end end },
             { "Killboard: who's rising, who's falling", "A green arrow up or a red one down – how many places since a week ago – and what each did this week, or how long they've been quiet.",
               "up", function() if ns.ShowHistory then ns.ShowHistory("standings") end end },
+            { "Who put them on KOS", "A KOS player's card says who added them – you, one of your other characters, or a guildmate or friend – and when.",
+              "skull", function() if ns.ShowHistory then ns.ShowHistory("kos") end end },
             { "ON / OFF switches", "Every setting is a green or red switch now, with what it does under it.",
               "Interface\\Icons\\INV_Misc_Gear_01", function() if ns.OpenSettings then ns.OpenSettings() end end },
             { "The map button finds a free spot", "The WatchX button on the world map steps around other addons' buttons. Shift-drag it to put it where you want.",
