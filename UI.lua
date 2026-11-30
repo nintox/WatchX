@@ -7005,10 +7005,23 @@ do
         WatchXDispels = { "Dispels", "kos", Off("dispels") },
     }
     ns.MOVE_MENUS = MENUS
+    -- this one's middle on the screen's middle – as high as it is
+    function ns.CenterOne(f)
+        if not f or InCombatLockdown() then return end
+        local l, t, r, b = Rect(f)
+        local p, rel, rp, x, y = f:GetPoint()
+        if not (l and p) or (rel and rel ~= UIParent) then return end
+        local shift = UIParent:GetWidth() / 2 - (l + r) / 2
+        f:ClearAllPoints()
+        f:SetPoint(p, UIParent, rp or p, (x or 0) + shift / (f:GetScale() or 1), y or 0)
+        local key = ns.pointFrames[f]
+        if key then SavePoint(f, key) end
+        if ns.PlaceCard then ns.PlaceCard() end
+    end
     function ns.MoveMenu(f)
         local m = f and f.GetName and MENUS[f:GetName() or ""]
         if not m then return end
-        local items = {}
+        local items = { { "Center  |cff9d9282(left – right; as high as it is)|r", function() ns.CenterOne(f) end } }
         if m.extra then items[#items + 1] = m.extra end
         if m[3] then
             items[#items + 1] = { "Hide " .. m[1]:lower() .. "  |cff9d9282(back: Settings)|r", function()
@@ -11778,6 +11791,7 @@ do (function()
             if button == "LeftButton" then if ns.MoveClicked(self) then ns.OpenSwingSettings() end return end
             if button ~= "RightButton" then return end
             ns.ShowMenu(self, "Swing & wand timer", {
+                { "Center  |cff9d9282(left – right; as high as it is)|r", function() ns.CenterOne(self) end },
                 { SwingOn() and "Hide the swing bar" or "Show the swing bar", function() db().swingTimer = not SwingOn(); ns.RefreshSwing() end },
                 { WandOn() and "Hide the wand bar" or "Show the wand bar", function() db().wandTimer = not WandOn(); ns.RefreshSwing() end },
                 { "Settings…", function() ns.OpenSwingSettings() end },
@@ -12490,6 +12504,7 @@ do (function()
             if button == "LeftButton" then if ns.MoveClicked(self) then ns.OpenCastSettings() end return end
             if button ~= "RightButton" then return end
             ns.ShowMenu(self, "Cast bar", {
+                { "Center  |cff9d9282(left – right; as high as it is)|r", function() ns.CenterOne(self) end },
                 { "Hide the cast bar", function() db().castBar = false; ns.RefreshCast() end },
                 { "Settings…", function() ns.OpenCastSettings() end },
             })
@@ -15014,6 +15029,7 @@ end)() end
 do (function()
     local function Plain(v) if issecretvalue and v ~= nil and issecretvalue(v) then return nil end return v end
     local held = { player = {}, target = {} }    -- unit -> spell ID -> { inst, count, ends, at }
+    local goneAt = { player = {}, target = {} }  -- unit -> spell ID -> when the game said it went
     local instOf = { player = {}, target = {} }  -- unit -> aura instance -> spell ID
     local function Can(v)
         if canaccessvalue then local ok, r = pcall(canaccessvalue, v); return ok and r == true end
@@ -15056,7 +15072,7 @@ do (function()
             if id then
                 instOf[unit][inst] = nil
                 -- (only if it's still that one: put on again, a new instance took its place – that one stays)
-                if held[unit][id] and held[unit][id].inst == inst then held[unit][id] = nil end
+                if held[unit][id] and held[unit][id].inst == inst then held[unit][id] = nil; goneAt[unit][id] = GetTime() end
             end
         end
     end
@@ -15073,6 +15089,7 @@ do (function()
         return h
     end
     ns.AuraNews = Heard   -- (the same news read twice changes nothing: a module can read it first itself)
+    function ns.AuraGoneAt(unit, id) return goneAt[unit] and goneAt[unit][id] end
     function ns.AuraForget(unit, id)
         local h = held[unit] and held[unit][id]
         if h then held[unit][id], instOf[unit][h.inst] = nil, nil end
@@ -15327,6 +15344,7 @@ do (function()
     -- seen in game) or by your own cast of it: name -> GetTime() it was cast
     local castAt = {}
     local castId = {}   -- name -> the spell id it was cast with (its text says what it holds new)
+    local endedAt = {}  -- name -> when the game's combat text said it faded
     local function ShieldsUp()
         local f = C_UnitAuras and C_UnitAuras.GetPlayerAuraBySpellID
         if type(f) ~= "function" then return nil end
@@ -15361,7 +15379,11 @@ do (function()
         end
         local now = GetTime()
         for n, t in pairs(castAt) do
-            if now - t < (DUR[n] or 30) then
+            -- (cast in the fight: up until the game says it went – its news of the buff going, or its own combat text
+            -- "<Mana Shield> fades" – not for all its time: it broke early, an empty "Mana Shield 0" stayed, seen in game)
+            local gone = ns.AuraGoneAt and castId[n] and ns.AuraGoneAt("player", castId[n])
+            if (gone and gone >= t) or (endedAt[n] and endedAt[n] >= t) then castAt[n] = nil
+            elseif now - t < (DUR[n] or 30) then
                 if not seen[n] then seen[n] = true; names[#names + 1] = n end
                 idOf[n] = idOf[n] or castId[n]
                 ends[n] = ends[n] or (t + (DUR[n] or 30))
@@ -16475,6 +16497,12 @@ do (function()
             end
         end
         if n == 0 then P("  No shield on you that WatchX can read.") end
+        for name, t in pairs(castAt) do
+            local gone = ns.AuraGoneAt and castId[name] and ns.AuraGoneAt("player", castId[name])
+            P(("  %s: cast %.0f s ago (up from your cast)%s%s"):format(name, GetTime() - t,
+                gone and (" · the game said it went %.0f s ago"):format(GetTime() - gone) or " · no word of it going",
+                endedAt[name] and " · its combat text said it faded" or ""))
+        end
         local asked = {}
         for _, name in ipairs({ cdName or "Ice Barrier", "Fire Ward", "Frost Ward", "Shadow Ward", "Power Word: Shield" }) do
             if not asked[name] then
@@ -16499,7 +16527,7 @@ do (function()
         end
     end
     local ev = CreateFrame("Frame")
-    for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "UNIT_ABSORB_AMOUNT_CHANGED", "SPELL_UPDATE_COOLDOWN" }) do pcall(ev.RegisterEvent, ev, e) end
+    for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "UNIT_ABSORB_AMOUNT_CHANGED", "SPELL_UPDATE_COOLDOWN", "COMBAT_TEXT_UPDATE" }) do pcall(ev.RegisterEvent, ev, e) end
     if ev.RegisterUnitEvent then pcall(ev.RegisterUnitEvent, ev, "UNIT_AURA", "player") else pcall(ev.RegisterEvent, ev, "UNIT_AURA") end
     if ev.RegisterUnitEvent then pcall(ev.RegisterUnitEvent, ev, "UNIT_SPELLCAST_SUCCEEDED", "player") else pcall(ev.RegisterEvent, ev, "UNIT_SPELLCAST_SUCCEEDED") end
     -- your own cast of a shield or ward: up now, holding all it can – in a fight the game says nothing else of it (the
@@ -16523,6 +16551,13 @@ do (function()
         return true
     end
     ev:SetScript("OnEvent", function(_, e, unit, info, a3)
+        if e == "COMBAT_TEXT_UPDATE" then   -- the game's combat text: "<Mana Shield> fades" (when it names it plainly)
+            if unit ~= "AURA_END" or not next(castAt) or not GetCurrentCombatTextEventInfo then return end
+            local ok, what = pcall(GetCurrentCombatTextEventInfo)
+            what = ok and Plain(what)
+            if type(what) ~= "string" or not castAt[what] then return end
+            endedAt[what] = GetTime()
+        end
         if e == "UNIT_SPELLCAST_SUCCEEDED" then
             if unit ~= "player" then return end
             local ok, mine = pcall(OwnCast, info, a3)

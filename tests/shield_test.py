@@ -326,6 +326,30 @@ check(not ev('WatchXShield:IsShown()'), "just the global cooldown: nothing")
 ex('CD3["Ice Barrier"].isActive = true; fire("SPELL_UPDATE_COOLDOWN"); tick(2, 0.1)')
 check(ev('WatchXShield:IsShown() and WatchXShield.name:GetText()') == "Ice Barrier", "the real cast right after: seen")
 ex('NS.db.shieldCdStay = true; C_Spell.GetSpellCooldown = nil; UnitGetTotalAbsorbs = function() return 0 end; tick(0.3, 0.1); COMBAT = false; UnitGetTotalAbsorbs = nil; AURAS = {}; issecretvalue = nil; fire("UNIT_AURA", "player"); tick(0.3, 0.1)')
+# Mana Shield cast in the fight, then used up early (seen in game: an empty "Mana Shield 0" stayed for its 60 s):
+# gone when the game's news says the buff went – or its combat text "<Mana Shield> fades"
+ex(r"""
+tick(70, 1)
+COMBAT = true; issecretvalue = function(v) return v == "SEC" end; UnitGetTotalAbsorbs = function() return "SEC" end
+C_UnitAuras.GetPlayerAuraBySpellID = function() return nil end; C_UnitAuras.GetAuraDataByAuraInstanceID = function() return nil end
+C_Spell.GetSpellName = function(id) return ({ [13033] = "Ice Barrier", [1463] = "Mana Shield" })[id] end
+C_Spell.GetSpellCooldown = nil
+fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-3-4170-0-7-1463-0000ABCD01", "SEC")
+fire("UNIT_AURA", "player", { addedAuras = { { spellId = 1463, auraInstanceID = 501 } } })
+tick(0.3, 0.1)
+""")
+check(str(ev('WatchXShield:IsShown() and WatchXShield.name:GetText()')).startswith("Mana Shield"), "Mana Shield cast in the fight: on the bar")
+ex('fire("UNIT_AURA", "player", { removedAuraInstanceIDs = { 501 } }); tick(0.3, 0.1)')
+check(not ev('WatchXShield:IsShown()'), "used up early – the game's news says it went: the bar gone (no empty 'Mana Shield 0' for its 60 s)")
+ex(r"""
+tick(2, 0.5)
+fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-3-4170-0-7-1463-0000ABCD02", "SEC"); tick(0.3, 0.1)
+GetCurrentCombatTextEventInfo = function() return "Mana Shield" end
+""")
+check(ev('WatchXShield:IsShown()'), "cast again (no news of the buff this time): on the bar")
+ex('fire("COMBAT_TEXT_UPDATE", "AURA_END"); tick(0.3, 0.1)')
+check(not ev('WatchXShield:IsShown()'), "…the game's combat text '<Mana Shield> fades': gone")
+ex('GetCurrentCombatTextEventInfo = nil; COMBAT = false; UnitGetTotalAbsorbs = nil; AURAS = {}; issecretvalue = nil; fire("UNIT_AURA", "player"); tick(0.3, 0.1)')
 ex('CHATLINES = {}; SlashCmdList.WATCHX("shield why")')
 check(not ev('#SAFEERRS > 0'), "no errors caught by WatchX either " + (str(ev('SAFEERRS[1]')) if ev('#SAFEERRS > 0') else ""))
 errs = errors(ev)

@@ -68,11 +68,15 @@ check("To the middle" in str(ev('table.concat(CHATLINES, " ")')), "it says what 
 check(ev('NS.db.kbPoint') is None, "(the killing blow never moved: not saved)")
 # right-click one while unlocked: its name, Hide (back from the settings), Settings…
 ex('MENU = nil; local oM = NS.ShowMenu; NS.ShowMenu = function(a, title, items) MENU = { title = title, items = items } end; WatchXShield:GetScript("OnMouseUp")(WatchXShield, "RightButton")')
-check(ev('MENU and MENU.title') == "Shield" and "Hide shield" in str(ev('MENU.items[1][1]')) and ev('MENU.items[2][1]') == "Settings…",
-      "unlocked, right-click the shield: 'Shield' – Hide shield, Settings…")
-ex('OPENED = nil; local oO = NS.OpenWindow; NS.OpenWindow = function(k) OPENED = k end; MENU.items[2][2](); NS.OpenWindow = oO')
-check(ev('OPENED') == "shield", "Settings…: its own page (Shield)")
+check(ev('MENU and MENU.title') == "Shield" and "Center" in str(ev('MENU.items[1][1]')) and "Hide shield" in str(ev('MENU.items[2][1]')) and ev('MENU.items[3][1]') == "Settings…",
+      "unlocked, right-click the shield: 'Shield' – Center, Hide shield, Settings…")
+# Center: its middle on the screen's – as high as it is
+y0 = ev('WatchXShield:GetTop()')
 ex('MENU.items[1][2]()')
+check(abs(ev('cx(WatchXShield)') - ev('UIParent:GetWidth()') / 2) < 0.6 and abs(ev('WatchXShield:GetTop()') - y0) < 0.6, "Center: in the middle, left – right; as high as it was")
+ex('OPENED = nil; local oO = NS.OpenWindow; NS.OpenWindow = function(k) OPENED = k end; MENU.items[3][2](); NS.OpenWindow = oO')
+check(ev('OPENED') == "shield", "Settings…: its own page (Shield)")
+ex('MENU.items[2][2]()')
 check(ev('NS.db.shieldBar') is False and not ev('WatchXShield:IsShown()'), "Hide: switched off, gone")
 ex('MENU = nil; WatchXKillingBlow:GetScript("OnMouseUp")(WatchXKillingBlow, "RightButton")')
 check(ev('MENU and MENU.title') == "Killing blow", "every one has it (the killing blow too)")
