@@ -2677,7 +2677,7 @@ do
             for _, wh in ipairs(r.where) do
                 local z = ns.ShortPlace(wh.z)
                 if not had[z] then had[z] = true; list[#list + 1] = z .. " |cff9d9282" .. Ago(wh.t) .. "|r" end
-                if #list >= 3 then break end
+                if #list >= 2 then break end   -- (the box is narrow: the usual places are under it)
             end
             L:Line(nil, "|cff9d9282Lately|r   " .. table.concat(list, " · "))
         end
@@ -3135,11 +3135,13 @@ do
         tex:SetTexCoord(0.08, 0.92, 0.08, 0.92)
     end
     function ns.RelLabel(rel) return (REL[rel] or REL.ally)[1] end
-    -- an enemy's name in their class colour, with KOS / WANTED after it
-    function ns.EnemyText(key, withTags)
+    -- an enemy's name in their class colour, with KOS / WANTED after it (short: the first name only)
+    function ns.EnemyText(key, withTags, short)
         local r = db().enemies[key]
         local cr, cg, cb = ClassColor(r and r.class)
-        local s = Hex(cr, cg, cb) .. Show(r and r.name or key) .. "|r"
+        local nm = Show(r and r.name or key)
+        if short then nm = nm:match("^(%S+)") or nm end
+        local s = Hex(cr, cg, cb) .. nm .. "|r"
         if withTags and r then
             if ns.IsKOS(key, nil, r.guild) then s = s .. " |cffff3030KOS|r" end
             if ns.Wanted and ns.Wanted(key) then s = s .. " |cffffa000WANTED|r" end
@@ -3465,7 +3467,7 @@ do
             r.cells[6]:SetText("|cff9d9282" .. T_BONE .. " " .. p.kosDeaths .. "|r")
             local topKey, topN = nil, 0
             for k, c in pairs(p.kosVictims) do if c > topN or (c == topN and k < (topKey or "~")) then topKey, topN = k, c end end
-            r.cells[7]:SetText(topKey and (ns.EnemyText(topKey) .. " ×" .. topN) or "|cff808080–|r")
+            r.cells[7]:SetText(topKey and (ns.EnemyText(topKey, false, true) .. " ×" .. topN) or "|cff808080–|r")
             r:Show()
         end
         for i = #data.people + 1, #kb.rows do kb.rows[i]:Hide() end
