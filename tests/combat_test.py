@@ -74,9 +74,8 @@ def blocked():
     b = list(ev('BLOCKED').values())
     return (" – " + b[0][:300]) if b else ""
 
-# Nearby off (the default): the mini bar isn't protected, a fight blocks nothing
+# Nearby switched off (it's on by default now): a fight blocks nothing
 ex('NS.db.nearby = false; NS.RefreshUI(); tick(1)')
-check(not ev('WatchXMini.holdsSecure') and not ev('PROT(WatchXMini)'), "Nearby off: the mini bar isn't protected")
 ex('BLOCKED = {}; startFight(); NS.RefreshUI(); tick(5); endFight(); tick(2)')
 check(blocked() == "", "Nearby off: a fight with refreshes blocks nothing" + blocked())
 

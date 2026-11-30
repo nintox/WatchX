@@ -12,6 +12,9 @@ ex('NS.RefreshUI(); NS.RefreshXPBar(); NS.RefreshLevel()')
 check(ev('NS.GetSize("miniScale")') == 1, "starts at 100 %")
 ex('SlashCmdList["WATCHX"]("size 150")')
 for k in ("miniScale", "nearbyScale", "xpBarScale", "levelScale", "rebuffScale"):
+    if k == "nearbyScale" and ev('WatchXNearby ~= nil and WatchXNearby.attached == true'):
+        check(ev('NS.db.miniScale') == 1.5, "/wx size 150: the Enemies list under the mini bar – the mini bar's 150 %")
+        continue
     check(ev('NS.db.%s' % k) == 1.5, "/wx size 150: %s 150 %%" % k)
 check(abs(ev('WatchXMini and WatchXMini:GetScale() or NS.GetSize("miniScale")') - 1.5) < 0.001, "the mini bar is drawn at 150 %")
 ex('SlashCmdList["WATCHX"]("size 900")')

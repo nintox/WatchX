@@ -55,7 +55,7 @@ local defaults = {
     enemyPlayers = false, -- alert on any hostile player (PvP), outside instances
     friendlyPlayers = false, -- alert on any friendly player, outside instances, cities/inns and your group
     attackAlert = true,   -- alert when something attacks you while you're idle or AFK
-    nearby = false,       -- the Nearby list of enemy players + stealth warnings (in game only, like Spy)
+    nearby = true,        -- the Nearby list of enemy players + stealth warnings (in game only, like Spy)
     stealthWarn = true,   -- Nearby: the "Stealthed player detected!" card
     stealthSound = true,  -- Nearby: "Sounds" – all the PvP sounds on or off
     sounds = {},          -- Nearby: kind (stealth, kos, wanted, enemy, bounty) -> a sound (UI.lua ns.SOUND_CHOICES)
@@ -111,7 +111,7 @@ local defaults = {
     locked = false,       -- mini bar locked
     miniQuiet = false,    -- mini bar only shows when something is up (the alert spot stays)
     hideIdle = false,     -- mini bar hidden while nothing is watched
-    scanOn = true,        -- rare scan (like unitscan): the watch list is live (off: nothing on it is looked for)
+    scanOn = false,       -- rare scan (like unitscan): the watch list is live – off until you tick it (the setup asks)
     mapSpots = true,      -- the best places to stand, as pins on the world map and minimap
     alertSame = true,     -- the big alert pops up in the mini bar's spot (false: alertPoint)
     minimap = { hide = false },
@@ -1214,10 +1214,10 @@ end
 function ns.NearbyList()
     local list, now = {}, time()
     for key, e in pairs(ns.nearby) do
-        if now - e.last > NearbyKeep() or (e.example and now >= e.example) then ns.nearby[key] = nil
+        if now - (e.last or 0) > NearbyKeep() or (e.example and now >= e.example) then ns.nearby[key] = nil
         else list[#list + 1] = e end
     end
-    table.sort(list, function(a, b) if a.last ~= b.last then return a.last > b.last end return a.key < b.key end)
+    table.sort(list, function(a, b) if a.last ~= b.last then return (a.last or 0) > (b.last or 0) end return a.key < b.key end)
     return list
 end
 
@@ -4673,8 +4673,12 @@ end
         local owed = ns.OwedBounties()
         if #owed == 0 or not On() then if payBtn then payBtn:Hide() end return end
         if not payBtn then
-            payBtn = CreateFrame("Button", "WatchXPayBounty", MailFrame, "UIPanelButtonTemplate")
-            payBtn:SetSize(340, 24)
+            payBtn = CreateFrame("Button", "WatchXPayBounty", MailFrame)
+            if ns.StyleButton then ns.StyleButton(payBtn) end   -- (WatchX's own look, gold on dark)
+            payBtn:SetNormalFontObject("GameFontNormal")
+            payBtn:SetHighlightFontObject("GameFontHighlight")
+            payBtn:SetDisabledFontObject("GameFontDisable")
+            payBtn:SetSize(340, 26)
             payBtn:SetPoint("TOP", MailFrame, "BOTTOM", 0, -4)
             payBtn:SetScript("OnClick", function() ns.Safe("wanted", function()
                 local list = ns.OwedBounties()
