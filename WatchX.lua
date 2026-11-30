@@ -3957,6 +3957,16 @@ end
             local by = Clean(f[4], 60) or from
             if not t or IsMe(by) then return end
             local r = db.enemies[key]
+            -- what they know of them that you don't (level, race, guild) – taken even when you have this KOS already
+            -- (before, one you had got none of it: "Shaman", no level, no guild)
+            if r then
+                local lvl = Int(f[7], 1, 80)
+                if lvl and not (tonumber(r.level) and r.level > 0) then r.level = lvl end
+                local race = Clean(f[8], 20)
+                if race and race:find("^[%a ]+$") and not r.race then r.race = race end
+                local guild = Clean(f[9], 40)
+                if guild and not r.guild then r.guild = guild end
+            end
             if r and r.kosNo and r.kosNo >= t then KNote(from, "you took off") return end         -- you took it off: stays off
             if r and r.kos and not r.kosFrom then KNote(from, "on your own list") return end      -- yours already
             if r and r.kosFrom and (r.kosT or 0) >= t then KNote(from, "had already") return end  -- nothing new

@@ -112,6 +112,11 @@ check("100000" in cell("Syl-Moon", 4) or "10g" in cell("Syl-Moon", 4), "…WANTE
 ex('WatchXHistory.filter.all = "wanted"; NS.RefreshHistory(); tick(0.1, 0.1)')
 check(str(ev('rows()')) == "Syl Moon", "Show: WANTED – the open bounties only (" + str(ev('rows()')) + ")")
 ex('WatchXHistory.filter.all = nil; NS.RefreshHistory(); tab("kos")')
+# never seen by you, but by a friend: when and where in Last seen, and who
+ex('NS.db.enemies["Bo-Lin"].lastSeen = nil; NS.db.enemies["Bo-Lin"].seenAt = { t = time() - 3600, z = "Stranglethorn Vale", by = "Kari-Berg", m = 1, x = 0.5, y = 0.5 }; NS.RefreshHistory(); tick(0.1, 0.1)')
+ls = cell("Bo-Lin", 1)
+print("    last seen: " + ls)
+check("1 h" in ls and "Stranglethorn" in ls and "Kari" in ls, "never seen by you, seen by Kari: '1 h · Stranglethorn (Kari)'")
 # no level known (shared, never seen): just the class – not "?? Mage"
 check("??" not in str(ev('(function() for _, r in ipairs(WatchXHistory.lp.rows) do if r.key == "Bo-Lin" then return r.sub:GetText() end end end)()')), "no level known: just the class, no '??'")
 ex('NS.db.enemies["Bo-Lin"] = nil; NS.db.enemies["Old-Foe"] = nil; NS.RefreshHistory(); tick(0.2, 0.1)')

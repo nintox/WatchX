@@ -2788,7 +2788,8 @@ function ns.RefreshHistory()
                 -- the text columns in lower case once here, so the sort compares them as they are
                 items[#items + 1] = { key = key, r = r, kos = kos, name = (r.name or key):lower(), level = r.level or 0,
                     class = r.class or "", guild = (r.guild or "~"):lower(), kills = r.kills or 0, deaths = r.deaths or 0,
-                    seen = r.seen or 0, lastSeen = r.lastSeen or 0, zone = (r.zone or "~"):lower(), note = (r.note or "~"):lower(),
+                    seen = r.seen or 0, lastSeen = r.lastSeen or (type(r.seenAt) == "table" and r.seenAt.t) or 0,
+                    zone = (r.zone or "~"):lower(), note = (r.note or "~"):lower(),
                     -- the Marks column: your own KOS, then each one's by who it came from; then WANTED, avoid, a note
                     marks = kos and ("1" .. (ns.KOSSource(r, kos) or ""):lower()) or (r.wanted and "2") or (r.avoid and "3") or (r.note and "4") or "9",
                     -- KOS / Added by: yours first, then each one's; Wanted: the reward (open ones)
@@ -3939,7 +3940,17 @@ do
                 else
                     r.sub:SetText(line)
                     if kind == "player" or kind == "kos" then
-                        r.cells[1]:SetText(rec.lastSeen and (Ago(rec.lastSeen) .. (rec.zone and ("  |cff9d9282· " .. ns.ShortPlace(rec.zone) .. "|r") or "")) or "|cff808080–|r")
+                        -- last seen: by you – or, never by you, by your guild or friends (who, after it)
+                        local sa = type(rec.seenAt) == "table" and rec.seenAt or nil
+                        if rec.lastSeen then
+                            r.cells[1]:SetText(Ago(rec.lastSeen) .. (rec.zone and ("  |cff9d9282· " .. ns.ShortPlace(rec.zone) .. "|r") or ""))
+                        elseif sa and sa.t then
+                            local who = sa.by and not ns.IsMe(sa.by) and ((sa.by:gsub("%-.*$", ""))) or nil
+                            r.cells[1]:SetText(Ago(sa.t) .. (sa.z and ("  |cff9d9282· " .. ns.ShortPlace(sa.z) .. "|r") or "")
+                                .. (who and (" |cff9d9282(" .. who .. ")|r") or ""))
+                        else
+                            r.cells[1]:SetText("|cff808080–|r")
+                        end
                         r.cells[2]:SetText("|cff5fdc5f" .. ns.IT("swords") .. " " .. (rec.kills or 0) .. "|r  |cffff5a5a" .. ns.IT("bone") .. " " .. (rec.deaths or 0) .. "|r")
                         local wst = rec.wanted and ns.WantedState(rec.wanted)
                         local by, _, when = ns.KOSBy(rec, it.kos)
