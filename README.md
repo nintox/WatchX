@@ -18,6 +18,12 @@
   minimap where they were last seen, fading for 10, 20 or 30 minutes (you pick); while someone keeps seeing them it
   stays. Hover a player in the lists: last seen (by whom, where), lately and where they usually are.
 - **Killing blow** – a big KILLING BLOW mid-screen when you land the last hit on an enemy player (yours only).
+- **Killboard** (History > Standings) – you, your guild and your friends ranked by KOS kills, then bounties: KOS kills,
+  bounties and gold, killed by KOS, top KOS target, GAMER #1; click one for their card, the latest under it.
+- **Player cards** – click an enemy in any list: KOS and bounty, last seen (by whom, where), lately, usual places,
+  who they've killed and who's killed them, and their whole history. Right-click: the quick menu.
+- **Me** – your own tab: kills, killing blows, deaths, KOS kills, bounties won / posted / owed, your lists, the
+  cards you got, and everything in time (`/wx me`).
 - **WANTED bounties** – put gold on a player's head, shared with your guild and friends who run WatchX. A
   reward for one kill or per kill (e.g. 1g a kill, up to 10). Kills are claimed by themselves; at a mailbox one
   button pays all you owe, and it can be announced in guild chat.

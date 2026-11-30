@@ -1955,7 +1955,8 @@ local function BuildHistory()
             { "guilds", "KOS guilds", "Interface\\Icons\\INV_Shirt_GuildTabard_01" },
             { "wanted", "Wanted", "Interface\\Icons\\INV_Misc_Coin_02" }, { "notes", "Notes", "Interface\\Icons\\INV_Misc_Note_01" },
             { "standings", "Standings", "Interface\\Icons\\INV_Crown_01" },
-            { "avoid", "|cffff9a40Avoid|r", "Interface\\Buttons\\UI-GroupLoot-Pass-Up", { 0, 1, 0, 1 } } }) do
+            { "avoid", "|cffff9a40Avoid|r", "Interface\\Buttons\\UI-GroupLoot-Pass-Up", { 0, 1, 0, 1 } },
+            { "me", "|cffffd100Me|r", "Interface\\Icons\\INV_Misc_Head_Human_02" } }) do
         local b = FlatButton(f, t[2], 78, 24, function()
             f.tab = t[1]
             f.backTo, f.guildFilter, f.pcKey = nil, nil, nil
@@ -1963,6 +1964,11 @@ local function BuildHistory()
         end)
         ns.StyleTab(b, t[3], t[4])
         if t[1] == "avoid" then b:SetPoint("TOPRIGHT", f, "TOPRIGHT", -16, -40)   -- your side: apart, at the far end
+        elseif t[1] == "me" then   -- you: beside Avoid, with your own face
+            b:SetPoint("RIGHT", f.avoidTab, "LEFT", -4, 0)
+            if b.icon and SetPortraitTexture and pcall(SetPortraitTexture, b.icon, "player") then b.icon:SetTexCoord(0, 1, 0, 1) end
+            b:SetScript("OnEnter", function(self) Tip(self, "Me", "What's happened to you and what you've done – only you see it.") end)
+            b:SetScript("OnLeave", GameTooltip_Hide)
         elseif prev then b:SetPoint("LEFT", prev, "RIGHT", 4, 0) else b:SetPoint("TOPLEFT", f, "TOPLEFT", 14, -40) end
         if t[1] == "avoid" then
             f.avoidTab = b
@@ -2080,6 +2086,7 @@ local function BuildHistory()
     f.stWanted:Hide(); f.stHunt:Hide()
     if ns.BuildKillboard then ns.BuildKillboard(f) end
     if ns.BuildPlayerCard then ns.BuildPlayerCard(f) end
+    if ns.BuildMe then ns.BuildMe(f) end
 
     f:SetScript("OnShow", function() ns.RefreshHistory() end)
     f:Hide()
@@ -2210,6 +2217,18 @@ function ns.RefreshHistory()
         return
     end
     if f.pc then f.pc:Hide() end
+    -- Me: your own page
+    if f.me then f.me:SetShown(f.tab == "me") end
+    if f.tab == "me" and f.me then
+        if f.kb then f.kb:Hide() end
+        f.scroll:Hide()
+        for _, h in ipairs(f.heads) do h:Hide() end
+        f.addG:Hide(); f.addGB:Hide(); f.addW:Hide(); f.stWanted:Hide(); f.stHunt:Hide()
+        f.count:SetText("")
+        f.hint:SetText("Only you see this  ·  click an enemy: everything about them")
+        ns.RefreshMe(f)
+        return
+    end
     -- Standings: the Killboard instead of the list
     if f.kb then f.kb:SetShown(standTab) end
     f.scroll:SetShown(not standTab)
@@ -2763,6 +2782,252 @@ do
         history.pcKey, history.pcFilter = key, "all"
         if history:IsShown() then ns.RefreshHistory() else history:Show() end
         history:Raise()
+    end
+end
+
+-- ---------------------------------------------------------------- Me (History > Me): you
+-- Only you see it: your kills, killing blows and deaths, KOS kills, the bounties you've won and posted, what you owe
+-- and are owed, who you killed most and who killed you most, your lists, the cards you got – and all of it in time,
+-- newest first, with filters.
+do
+    local BOX_H = 168
+    local SKULL = { "Interface\\TargetingFrame\\UI-RaidTargetingIcons", 0.75, 1, 0.25, 0.5 }
+    local COIN = { "Interface\\Icons\\INV_Misc_Coin_02" }
+    local BONE = { "Interface\\Icons\\INV_Misc_Bone_HumanSkull_01" }
+    local SWORDS = { "Interface\\Icons\\INV_Sword_04" }
+    local KB = { "Interface\\Icons\\Ability_Rogue_Eviscerate" }
+    local NOTE = { "Interface\\Icons\\INV_Misc_Note_01" }
+    local STEALTH = { "Interface\\Icons\\Ability_Stealth" }
+    local FILTER = { kills = { kill = true }, deaths = { death = true },
+        bounties = { post = true, claim = true, claimedMine = true, paidIn = true, paidOut = true },
+        lists = { kos = true, note = true }, warnings = { warnKos = true, warnWanted = true, warnStealth = true } }
+    local function Show(name) return ((name or "?"):gsub("%-", " ")) end
+    local function Ago(t) return ns.AgoLong and ns.AgoLong(math.max(0, time() - (t or time()))) or "" end
+    local function Hex(r, g, b) return ("|cff%02x%02x%02x"):format(math.floor(r * 255), math.floor(g * 255), math.floor(b * 255)) end
+    local function Who(name)
+        local rel = ns.RelOf(name)
+        local r, g, b = ns.RelColor(rel)
+        return Hex(r, g, b) .. (rel == "you" and "You" or Show(name)) .. "|r"
+    end
+
+    function ns.BuildMe(f)
+        local me = CreateFrame("Frame", nil, f)
+        me:SetPoint("TOPLEFT", f, "TOPLEFT", 14, -72)
+        me:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -14, 36)
+        me:Hide()
+        f.me = me
+        local W = HIST_W - 28
+        me.portrait = me:CreateTexture(nil, "ARTWORK")
+        me.portrait:SetSize(44, 44)
+        me.portrait:SetPoint("TOPLEFT", me, "TOPLEFT", 0, 0)
+        me.name = me:CreateFontString(nil, "OVERLAY", "GameFontNormalHuge")
+        me.name:SetPoint("TOPLEFT", me.portrait, "TOPRIGHT", 10, -2)
+        me.line = me:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+        me.line:SetPoint("TOPLEFT", me.name, "BOTTOMLEFT", 0, -3)
+        me.post = FlatButton(me, "|cffffa000Put a bounty|r", 110, 22, function() if ns.ShowBounty then ns.ShowBounty() end end)
+        me.post:SetPoint("TOPRIGHT", me, "TOPRIGHT", 0, -2)
+        me.owe = me:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+        me.owe:SetPoint("TOPRIGHT", me.post, "BOTTOMRIGHT", 0, -4)
+        -- six tiles
+        local tw = math.floor((W - 40) / 6)
+        me.tiles = {}
+        local specs = { { SWORDS, "Kills" }, { KB, "Killing blows" }, { BONE, "Deaths" }, { SKULL, "KOS kills" },
+            { COIN, "Bounties won" }, { COIN, "Bounties posted" } }
+        for i, spec in ipairs(specs) do
+            local t = ns.KBField(CreateFrame("Frame", nil, me))
+            t:SetSize(tw, 40)
+            t:SetPoint("TOPLEFT", me, "TOPLEFT", (i - 1) * (tw + 8), -52)
+            t.icon = t:CreateTexture(nil, "ARTWORK")
+            t.icon:SetSize(24, 24)
+            t.icon:SetPoint("LEFT", t, "LEFT", 8, 0)
+            t.icon:SetTexture(spec[1][1])
+            if spec[1][2] then t.icon:SetTexCoord(spec[1][2], spec[1][3], spec[1][4], spec[1][5]) else t.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92) end
+            t.value = t:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+            t.value:SetPoint("TOPLEFT", t.icon, "TOPRIGHT", 8, 2)
+            t.value:SetPoint("RIGHT", t, "RIGHT", -4, 0)
+            t.value:SetJustifyH("LEFT")
+            t.value:SetWordWrap(false)
+            t.label = t:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+            t.label:SetPoint("BOTTOMLEFT", t.icon, "BOTTOMRIGHT", 8, -1)
+            t.label:SetText(spec[2]:upper())
+            me.tiles[i] = t
+        end
+        local bw = math.floor((W - 16) / 3)
+        me.boxes = {}
+        for i = 1, 3 do
+            local b = ns.KBField(CreateFrame("Frame", nil, me))
+            b:SetSize(bw, BOX_H)
+            b:SetPoint("TOPLEFT", me, "TOPLEFT", (i - 1) * (bw + 8), -100)
+            b.lines = ns.KBLines(b, 10, bw - 20)
+            me.boxes[i] = b
+        end
+        local h = ns.KBField(CreateFrame("Frame", nil, me))
+        h:SetPoint("TOPLEFT", me, "TOPLEFT", 0, -100 - BOX_H - 8)
+        h:SetPoint("BOTTOMRIGHT", me, "BOTTOMRIGHT", 0, 0)
+        me.hist = h
+        h.title = h:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+        h.title:SetPoint("TOPLEFT", h, "TOPLEFT", 10, -8)
+        h.title:SetText("YOUR HISTORY")
+        h.title:SetTextColor(0.8, 0.64, 0.3)
+        h.foot = h:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+        h.foot:SetPoint("LEFT", h.title, "RIGHT", 12, 0)
+        h.filters = {}
+        local prev
+        local list = { { "all", "All" }, { "kills", "Kills" }, { "deaths", "Deaths" }, { "bounties", "Bounties" },
+            { "lists", "KOS & notes" }, { "warnings", "Warnings" } }
+        for i = #list, 1, -1 do
+            local spec = list[i]
+            local b = FlatButton(h, spec[2], spec[1] == "lists" and 90 or 70, 20, function() f.meFilter = spec[1]; ns.RefreshHistory() end)
+            b.key = spec[1]
+            if prev then b:SetPoint("RIGHT", prev, "LEFT", -4, 0) else b:SetPoint("TOPRIGHT", h, "TOPRIGHT", -8, -4) end
+            prev = b
+            h.filters[#h.filters + 1] = b
+        end
+        local scroll = CreateFrame("ScrollFrame", nil, h, "UIPanelScrollFrameTemplate")
+        scroll:SetPoint("TOPLEFT", h, "TOPLEFT", 6, -28)
+        scroll:SetPoint("BOTTOMRIGHT", h, "BOTTOMRIGHT", -26, 6)
+        h.child = CreateFrame("Frame", nil, scroll)
+        h.child:SetSize(W - 40, 10)
+        scroll:SetScrollChild(h.child)
+        h.lines = ns.KBLines(h.child, 4, W - 48)
+        return me
+    end
+
+    local function EventLine(e)
+        local who = ns.EnemyText(e.key, true)
+        local g = e.copper and ("|cffffa000" .. ns.GoldText(e.copper) .. "|r") or ""
+        local k = e.kind
+        if k == "kill" then
+            local with = {}
+            for i, n in ipairs(e.with or {}) do if i <= 2 then with[#with + 1] = Who(n) end end
+            return (e.kb and "|cffffd100Killing blow|r on " or "You killed ") .. who
+                .. (#with > 0 and (" |cff9d9282with|r " .. table.concat(with, ", ")) or ""), e.kb and KB or SWORDS
+        elseif k == "death" then return "Killed by " .. who, BONE
+        elseif k == "post" then return "You put " .. g .. " on " .. who, COIN
+        elseif k == "claim" then
+            return "You claimed " .. g .. " on " .. who .. " – " .. (e.paid and ("|cff5fdc5fpaid|r by " .. Who(e.who)) or (Who(e.who) .. " |cffffa000owes you|r")), COIN
+        elseif k == "claimedMine" then
+            return Who(e.who) .. " claimed your bounty on " .. who .. (e.paid and " – |cff5fdc5fpaid|r" or (" – |cffffa000you owe " .. ns.GoldText(e.copper) .. "|r")), COIN
+        elseif k == "paidOut" then return "You paid " .. Who(e.who) .. " " .. g .. " for " .. who, COIN
+        elseif k == "paidIn" then return Who(e.who) .. " paid you " .. g .. " for " .. who, COIN
+        elseif k == "kos" then return "You put " .. who .. " on KOS", SKULL
+        elseif k == "note" then return "Note on " .. who .. ": |cffffff99" .. (e.x or "") .. "|r", NOTE
+        elseif k == "warnKos" then return "KOS card: " .. who .. " showed up", SKULL
+        elseif k == "warnWanted" then return "WANTED card: " .. who, COIN
+        elseif k == "warnStealth" then return "Stealth card: " .. who .. (e.x and (" – " .. e.x) or ""), STEALTH end
+        return who, nil
+    end
+
+    function ns.RefreshMe(f)
+        local me = f.me
+        if not me then return end
+        local s = ns.MyStats and ns.MyStats() or {}
+        local now = time()
+        if SetPortraitTexture then pcall(SetPortraitTexture, me.portrait, "player") end
+        local _, class = UnitClass("player")
+        local cr, cg, cb = ClassColor(class)
+        local nm = UnitName("player")
+        me.name:SetText((nm or "You") .. "  |cff9d9282(you)|r")
+        me.name:SetTextColor(cr, cg, cb)
+        local race = UnitRace and UnitRace("player")
+        local guild = GetGuildInfo and GetGuildInfo("player")
+        local rank
+        local kbd = ns.Killboard and ns.Killboard()
+        for i, p in ipairs(kbd and kbd.people or {}) do if p.me then rank = i end end
+        me.line:SetText((UnitLevel("player") or "") .. " " .. (race and (race .. " ") or "") .. ClassName(class)
+            .. (type(guild) == "string" and ("  ·  |cff40ff40<" .. guild .. ">|r") or "")
+            .. (rank and ("  ·  |cffffd100#" .. rank .. " on the Killboard|r") or ""))
+        local oweN, oweC = 0, 0
+        for _, o in ipairs(s.owe or {}) do oweN, oweC = oweN + 1, oweC + o.copper end
+        me.owe:SetText(oweN > 0 and ("|cffffa000You owe " .. ns.GoldText(oweC) .. " – pay at a mailbox|r") or "")
+        local T = me.tiles
+        T[1].value:SetText(s.kills or 0)
+        T[2].value:SetText("|cffffd100" .. (s.kbs or 0) .. "|r")
+        T[3].value:SetText(s.deaths or 0)
+        T[4].value:SetText("|cffff3030" .. (s.kosKills or 0) .. "|r")
+        T[5].value:SetText("|cffffa000" .. (s.won or 0) .. "|r" .. ((s.wonCopper or 0) > 0 and (" |cffffa000· " .. ns.GoldText(s.wonCopper) .. "|r") or ""))
+        T[6].value:SetText((s.posted or 0) .. ((s.postedCopper or 0) > 0 and (" · " .. ns.GoldText(s.postedCopper)) or ""))
+        -- your fights
+        local L = me.boxes[1].lines
+        L:Reset(-6)
+        L:Head("Your fights", 0.8, 0.64, 0.3)
+        L:Line(nil, "|cff5fdc5fKills " .. (s.kills or 0) .. "|r      |cffff5a5aDeaths " .. (s.deaths or 0) .. "|r", nil, nil, 18)
+        L:Line(nil, "|cff9d9282Kills per death|r  " .. ((s.deaths or 0) > 0 and ("%.1f"):format(s.kills / s.deaths) or tostring(s.kills or 0))
+            .. "     |cff9d9282Killing blows|r  |cffffd100" .. (s.kbs or 0) .. "|r")
+        L:Head("You killed most", 0.37, 0.86, 0.37)
+        if #(s.mostKilled or {}) == 0 then L:Line(nil, "|cff808080nobody yet|r") end
+        for i = 1, math.min(2, #(s.mostKilled or {})) do
+            local v = s.mostKilled[i]
+            local r = db().enemies[v[1]]
+            L:Line(ns.KBClassDot(r and r.class), ns.EnemyText(v[1], true), "×" .. v[2], v[1])
+        end
+        L:Head("Killed you most", 1, 0.35, 0.35)
+        if #(s.killedBy or {}) == 0 then L:Line(nil, "|cff808080nobody yet|r") end
+        for i = 1, math.min(2, #(s.killedBy or {})) do
+            local v = s.killedBy[i]
+            local r = db().enemies[v[1]]
+            L:Line(ns.KBClassDot(r and r.class), ns.EnemyText(v[1], true), "×" .. v[2], v[1])
+        end
+        -- your bounties
+        L = me.boxes[2].lines
+        L:Reset(-6)
+        L:Head("Your bounties", 1, 0.63, 0)
+        L:Line(nil, "|cff9d9282Won|r  |cffffa000" .. (s.won or 0) .. " · " .. ns.GoldText(s.wonCopper or 0) .. "|r      |cff9d9282Posted|r  "
+            .. (s.posted or 0) .. " · " .. ns.GoldText(s.postedCopper or 0))
+        L:Head("You owe", 1, 0.63, 0)
+        if #(s.owe or {}) == 0 then L:Line(nil, "|cff808080nothing|r") end
+        for i = 1, math.min(2, #(s.owe or {})) do
+            local o = s.owe[i]
+            L:Line(function(tex) ns.RelIcon(tex, ns.RelOf(o.who)); tex:SetSize(14, 14) end, Who(o.who) .. "  |cff9d9282· " .. ns.EnemyText(o.key) .. "|r",
+                "|cffffa000" .. ns.GoldText(o.copper) .. "|r", o.key)
+        end
+        if #(s.owe or {}) > 2 then L:Line(nil, "|cff9d9282+" .. (#s.owe - 2) .. " more|r") end
+        L:Head("Owed to you", 1, 0.63, 0)
+        if #(s.owed or {}) == 0 then L:Line(nil, "|cff808080nothing|r") end
+        for i = 1, math.min(2, #(s.owed or {})) do
+            local o = s.owed[i]
+            L:Line(function(tex) ns.RelIcon(tex, ns.RelOf(o.who)); tex:SetSize(14, 14) end, Who(o.who) .. "  |cff9d9282· " .. ns.EnemyText(o.key) .. "|r",
+                "|cffffa000" .. ns.GoldText(o.copper) .. "|r", o.key)
+        end
+        -- your lists & warnings
+        L = me.boxes[3].lines
+        L:Reset(-6)
+        L:Head("Your lists & warnings", 0.8, 0.64, 0.3)
+        L:Line(nil, "|cff9d9282KOS you added|r", (s.kosAdded or 0) .. " players · " .. (s.kosGuilds or 0) .. " guilds")
+        L:Line(nil, "|cff9d9282Notes written|r", tostring(s.notes or 0))
+        L:Line(nil, "|cff9d9282Avoid|r", tostring(s.avoid or 0))
+        L:Line(nil, "|cff9d9282Enemies met|r", (s.met or 0) .. " · " .. (s.guilds or 0) .. " guilds")
+        L:Head("Cards this week", 0.8, 0.64, 0.3)
+        L:Line(SKULL, "KOS", tostring(s.cards and s.cards.kos or 0))
+        L:Line(COIN, "WANTED", tostring(s.cards and s.cards.wanted or 0))
+        L:Line(STEALTH, "Stealth", tostring(s.cards and s.cards.stealth or 0))
+        -- your history
+        local h, filter = me.hist, f.meFilter or "all"
+        for _, b in ipairs(h.filters) do ns.TabState(b, b.key == filter) end
+        local ev = ns.MyEvents and ns.MyEvents() or {}
+        L = h.lines
+        L:Reset(0)
+        local lastDay, n = nil, 0
+        local today, yesterday = date("%Y-%m-%d", now), date("%Y-%m-%d", now - 86400)
+        for _, e in ipairs(ev) do
+            if filter == "all" or (FILTER[filter] and FILTER[filter][e.kind]) then
+                n = n + 1
+                if n <= 200 then
+                    local day = date("%Y-%m-%d", e.t or now)
+                    if day ~= lastDay then
+                        lastDay = day
+                        L:Head(day == today and "Today" or day == yesterday and "Yesterday" or (math.floor((now - (e.t or now)) / 86400) .. " days ago"), 0.62, 0.57, 0.51)
+                    end
+                    local text, icon = EventLine(e)
+                    local where = e.z and ns.ShortPlace(e.z) or nil
+                    if where and e.at then where = where .. " " .. e.at end
+                    L:Line(icon, text .. (where and ("  |cff9d9282· " .. where .. "|r") or ""), "|cff9d9282" .. date("%H:%M", e.t or now) .. "|r", e.key)
+                end
+            end
+        end
+        if n == 0 then L:Line(nil, "|cff808080Nothing of that kind yet – it fills as you play.|r") end
+        h.child:SetHeight(math.max(10, -L.y))
+        h.foot:SetText(n .. " of " .. #ev .. " · newest first · kept for 60 days")
     end
 end
 

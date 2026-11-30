@@ -1010,9 +1010,11 @@ local function NoteNearby(unit)
         -- the card first (what you need to see), then the chat line: a fault in one doesn't stop the other
         if e.kos and db.kosAlert ~= false and ns.OnKOS then
             Log("card kos", display)
+            if ns.MyLog then ns.Safe("me", ns.MyLog, "card-kos", key) end
             ns.Safe("KOS card", ns.OnKOS, e)
         elseif w and db.wantedAlert ~= false and ns.OnWantedSeen then
             Log("card wanted", display)
+            if ns.MyLog then ns.Safe("me", ns.MyLog, "card-wanted", key) end
             ns.Safe("WANTED card", ns.OnWantedSeen, e, w)
         elseif ns.OnNewEnemy then
             ns.Safe("enemy card", ns.OnNewEnemy, e)
@@ -1132,6 +1134,7 @@ function ns.SetNote(key, text)
     local r = ns.EnemyRecord(key)
     text = Trim(text or "")
     r.note = text ~= "" and text or nil
+    if r.note and ns.MyLog then ns.Safe("me", ns.MyLog, "note", key, r.note) end
     Refresh()
     if ns.RefreshHistory then ns.RefreshHistory() end
 end
@@ -1168,6 +1171,7 @@ function ns.OnPlayerKill(targetGuid, attackerGuid)
     Print("Killed " .. r.name .. (mine and " |cffffd100– your killing blow!|r" or "")
         .. " |cffaaaaaa(" .. r.kills .. " kill" .. (r.kills == 1 and "" or "s") .. ")|r")
     if mine and ns.ShowKillingBlow then ns.Safe("killing blow", ns.ShowKillingBlow, key) end
+    if mine and ns.MyLog then ns.Safe("me", ns.MyLog, "kb", key) end
     if ns.NoteWhere then ns.Safe("where", ns.NoteWhere, key, "kill") end
     if ns.OnWantedKill then ns.Safe("wanted", ns.OnWantedKill, key) end
     if ns.KOSLogKill then ns.Safe("standings", ns.KOSLogKill, key) end
@@ -1302,6 +1306,7 @@ function SF.Stealth(key, what, byPlate)
     Print("|cffc080ffStealthed player detected:|r " .. e.name .. (info ~= "" and (" (" .. info .. ")") or "")
         .. " – " .. what)
     if db.stealthWarn ~= false then
+        if ns.MyLog then ns.Safe("me", ns.MyLog, "card-stealth", key, what) end
         if ns.AlertSound then ns.Safe("stealth sound", ns.AlertSound, "stealth") end
         if ns.ShowStealthToast then ns.Safe("stealth card", ns.ShowStealthToast, e) end
     end
@@ -3913,6 +3918,139 @@ end
         while #feed > 30 do table.remove(feed) end
         return { people = out, totals = totals, feed = feed }
     end
+    -- ---- Me (History > Me): what's happened to you and what you've done. Most of it is in the records already
+    -- (kills and deaths in the standings log, bounties, KOS); what has no time of its own is kept here as it happens:
+    -- your killing blows, the cards you got (KOS, WANTED, stealth) and the notes you wrote. db.myLog, newest first,
+    -- two months, at most 300.
+    local MYLOG_MAX = 300
+    function ns.MyLog(kind, key, extra)
+        if type(db.myLog) ~= "table" then db.myLog = {} end
+        local now = time()
+        table.insert(db.myLog, 1, { k = kind, key = key, t = now, z = Here(), at = ns.Coords and ns.Coords() or nil,
+            x = type(extra) == "string" and extra:sub(1, 120) or nil })
+        while #db.myLog > MYLOG_MAX or (#db.myLog > 0 and now - (db.myLog[#db.myLog].t or 0) > LOG_DAYS * 86400) do
+            table.remove(db.myLog)
+        end
+        ns.historyDirty = true
+    end
+    -- everything, newest first: { kind, key, t, z, at, with (names), kos, kb, copper, who, paid, x }
+    -- kinds: kill, death, kb (a killing blow with no kill told), post (your bounty), claim (you claimed one), claimedMine
+    -- (someone claimed yours), paidIn / paidOut, kos (you put them on KOS), note, warnKos, warnWanted, warnStealth
+    function ns.MyEvents()
+        local out, kbs = {}, {}
+        for _, e in ipairs(type(db.myLog) == "table" and db.myLog or {}) do
+            if e.k == "kb" then kbs[#kbs + 1] = e
+            elseif e.k == "note" then out[#out + 1] = { kind = "note", key = e.key, t = e.t, x = e.x }
+            elseif e.k == "card-kos" or e.k == "card-wanted" or e.k == "card-stealth" then
+                out[#out + 1] = { kind = e.k == "card-kos" and "warnKos" or e.k == "card-wanted" and "warnWanted" or "warnStealth",
+                    key = e.key, t = e.t, z = e.z, at = e.at, x = e.x }
+            end
+        end
+        local usedKb = {}
+        for key, L in pairs(type(db.kosLog) == "table" and db.kosLog or {}) do
+            local r = db.enemies[key]
+            local kos = r and ns.IsKOS(key, nil, r.guild) and true or false
+            for _, k in ipairs(L.k or {}) do
+                local mine, with = false, {}
+                for n in pairs(k.by or {}) do if IsMe(n) then mine = true else with[#with + 1] = n end end
+                if mine then
+                    table.sort(with)
+                    local e = { kind = "kill", key = key, t = k.t or 0, z = k.z, with = with, kos = kos }
+                    for i, b in ipairs(kbs) do
+                        if not usedKb[i] and b.key == key and math.abs((b.t or 0) - e.t) <= 30 then usedKb[i] = true; e.kb = true; e.at = b.at break end
+                    end
+                    out[#out + 1] = e
+                end
+            end
+            for _, g in ipairs(L.g or {}) do
+                if IsMe(g.who) then out[#out + 1] = { kind = "death", key = key, t = g.t or 0, z = g.z } end
+            end
+        end
+        for i, b in ipairs(kbs) do
+            if not usedKb[i] then out[#out + 1] = { kind = "kill", key = b.key, t = b.t, z = b.z, at = b.at, kb = true, with = {},
+                kos = (db.enemies[b.key] and ns.IsKOS(b.key, nil, db.enemies[b.key].guild)) and true or false } end
+        end
+        for key, r in pairs(db.enemies) do
+            local w = r.wanted
+            if type(w) == "table" then
+                local cp = math.floor(tonumber(w.copper) or 0)
+                if w.by and IsMe(w.by) then
+                    out[#out + 1] = { kind = "post", key = key, t = w.t or 0, copper = cp }
+                    for _, c in ipairs(Claims(w)) do
+                        out[#out + 1] = { kind = "claimedMine", key = key, t = c.t or 0, z = c.zone, who = c.full or c.by, copper = cp, paid = c.paid and true or false }
+                        if type(c.paid) == "number" then out[#out + 1] = { kind = "paidOut", key = key, t = c.paid, who = c.full or c.by, copper = cp } end
+                    end
+                else
+                    for _, c in ipairs(Claims(w)) do
+                        if IsMe(c.full or c.by) then
+                            out[#out + 1] = { kind = "claim", key = key, t = c.t or 0, z = c.zone, who = w.by, copper = cp, paid = c.paid and true or false }
+                            if type(c.paid) == "number" then out[#out + 1] = { kind = "paidIn", key = key, t = c.paid, who = w.by, copper = cp } end
+                        end
+                    end
+                end
+            end
+            if r.kos and not r.kosFrom and r.kosT then out[#out + 1] = { kind = "kos", key = key, t = r.kosT } end
+        end
+        table.sort(out, function(a, b) return (a.t or 0) > (b.t or 0) end)
+        return out
+    end
+    -- the numbers: lifetime kills and deaths (every record), your killing blows, KOS kills, bounties won / posted, what
+    -- you owe and are owed, who you killed most and who killed you most, your lists, the cards of the last week
+    function ns.MyStats()
+        local s = { kills = 0, deaths = 0, kbs = tonumber(db.killingBlows) or 0, kosKills = 0, won = 0, wonCopper = 0,
+            posted = 0, postedCopper = 0, owe = {}, owed = {}, mostKilled = {}, killedBy = {}, kosAdded = 0, notes = 0,
+            avoid = 0, met = 0, guilds = 0, kosGuilds = 0, cards = { kos = 0, wanted = 0, stealth = 0 } }
+        local guilds = {}
+        for key, r in pairs(db.enemies) do
+            s.kills, s.deaths = s.kills + (r.kills or 0), s.deaths + (r.deaths or 0)
+            if (r.kills or 0) > 0 then s.mostKilled[#s.mostKilled + 1] = { key, r.kills } end
+            if (r.deaths or 0) > 0 then s.killedBy[#s.killedBy + 1] = { key, r.deaths } end
+            if r.kos and not r.kosFrom then s.kosAdded = s.kosAdded + 1 end
+            if r.note then s.notes = s.notes + 1 end
+            if r.avoid then s.avoid = s.avoid + 1
+            elseif (r.seen or 0) > 0 then
+                s.met = s.met + 1
+                if r.guild then guilds[r.guild:lower()] = true end
+            end
+            local w = r.wanted
+            if type(w) == "table" then
+                local cp = math.floor(tonumber(w.copper) or 0)
+                if w.by and IsMe(w.by) then
+                    s.posted, s.postedCopper = s.posted + 1, s.postedCopper + cp
+                    for _, d in ipairs(Debts(w)) do
+                        if not IsMe(d.full) then s.owe[#s.owe + 1] = { who = d.full, copper = d.copper, key = key, n = d.n } end
+                    end
+                else
+                    for _, c in ipairs(Claims(w)) do
+                        if IsMe(c.full or c.by) then
+                            s.won, s.wonCopper = s.won + 1, s.wonCopper + cp
+                            if not c.paid then s.owed[#s.owed + 1] = { who = w.by, copper = cp, key = key } end
+                        end
+                    end
+                end
+            end
+        end
+        for key, L in pairs(type(db.kosLog) == "table" and db.kosLog or {}) do
+            local r = db.enemies[key]
+            if r and ns.IsKOS(key, nil, r.guild) then
+                for _, k in ipairs(L.k or {}) do for n in pairs(k.by or {}) do if IsMe(n) then s.kosKills = s.kosKills + 1 end end end
+            end
+        end
+        for _ in pairs(guilds) do s.guilds = s.guilds + 1 end
+        for _ in pairs(type(db.kosGuilds) == "table" and db.kosGuilds or {}) do s.kosGuilds = s.kosGuilds + 1 end
+        local week = time() - 7 * 86400
+        for _, e in ipairs(type(db.myLog) == "table" and db.myLog or {}) do
+            if (e.t or 0) >= week then
+                if e.k == "card-kos" then s.cards.kos = s.cards.kos + 1
+                elseif e.k == "card-wanted" then s.cards.wanted = s.cards.wanted + 1
+                elseif e.k == "card-stealth" then s.cards.stealth = s.cards.stealth + 1 end
+            end
+        end
+        local function Desc(a, b) if a[2] ~= b[2] then return a[2] > b[2] end return a[1] < b[1] end
+        table.sort(s.mostKilled, Desc)
+        table.sort(s.killedBy, Desc)
+        return s
+    end
     -- ---- Where they are: every time you see one (nameplate, target, mouseover) or fight one, the map and spot – yours
     -- at that moment (the game won't tell an enemy's; you see them within about 40 yards) – as r.seenAt { m, x, y, t, z,
     -- by }, and for the ones that matter (KOS, a bounty, a fight with you) a history of places, r.where { { m, x, y, t, z,
@@ -5426,6 +5564,8 @@ local function OnSlash(input)
     elseif (cmd == "ports" or cmd == "port" or cmd == "portals" or cmd == "teleports") and ns.TogglePorts then
         if rest == "macro" then ns.Safe("ports", ns.PortsMacro)
         else ns.Safe("ports", ns.TogglePorts, WatchXPorts) end
+    elseif cmd == "me" then
+        if ns.ShowHistory then ns.ShowHistory("me") end
     elseif cmd == "standings" or cmd == "ranking" or cmd == "rank" then
         if ns.ShowHistory then ns.ShowHistory("standings") end
     elseif cmd == "cards" or cmd == "card" then
