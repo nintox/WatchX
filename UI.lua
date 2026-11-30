@@ -1882,7 +1882,7 @@ local function BuildHistory()
     tinsert(UISpecialFrames, "WatchXHistory")
     CloseX(f)
 
-    f.tab, f.sort = "all", { all = { "lastSeen", true }, guilds = { "lastSeen", true }, wanted = { "posted", true },
+    f.tab, f.sort = "all", { all = { "lastSeen", true }, guilds = { "kos", true }, wanted = { "posted", true },
         standings = { "rank", false }, hunters = { "rank", false } }
     f.stView = "wanted"
     -- (which sort a tab uses)
@@ -1893,7 +1893,7 @@ local function BuildHistory()
     f.tabs = {}
     local prev
     -- the enemy side first; Avoid on its own at the end, apart and in orange: people on your side you don't play with
-    for _, t in ipairs({ { "all", "All players" }, { "kos", "KOS" }, { "wanted", "Wanted" }, { "notes", "Notes" }, { "guilds", "Guilds" },
+    for _, t in ipairs({ { "all", "All players" }, { "kos", "KOS" }, { "guilds", "KOS guilds" }, { "wanted", "Wanted" }, { "notes", "Notes" },
             { "standings", "Standings" }, { "avoid", "|cffff9a40Avoid|r" } }) do
         local b = FlatButton(f, t[2], 78, 22, function()
             f.tab = t[1]
@@ -2135,7 +2135,8 @@ function ns.RefreshHistory()
     f.addW:SetShown(f.tab == "wanted")
     f.stWanted:SetShown(standTab); f.stHunt:SetShown(standTab)
     f.stWanted:SetAlpha(huntersView and 0.5 or 1); f.stHunt:SetAlpha(huntersView and 1 or 0.5)
-    f.hint:SetText(guildsTab and "Click a guild: blacklist, show its players"
+    f.hint:SetText(guildsTab and "KOS guilds first, then the others you've met · click a guild: KOS it or take it off, show its players"
+        or f.tab == "notes" and "The players you've written a note on · click one: the note, KOS, forget"
         or wantedTab and "Click a bounty: edit, take down, mark paid  ·  hover: the whole story"
         or huntersView and "Hover: who they've killed, and who's killed them"
         or standTab and "Hover: who they've killed and who's hunted them  ·  click: KOS, note, bounty"
