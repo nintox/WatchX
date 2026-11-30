@@ -234,6 +234,9 @@ ex('C_Spell.GetSpellCooldown = nil; UnitGetTotalAbsorbs = function() return 0 en
 ex('tick(25, 1)')
 ex('UnitGetTotalAbsorbs = function() return "SEC" end; CD2 = { ["Ice Barrier"] = { startTime = "SEC", duration = "SEC", isActive = true } }; C_Spell.GetSpellCooldown = function(s) return CD2[s] end; fire("SPELL_UPDATE_COOLDOWN"); tick(0.5, 0.1); CD2["Ice Barrier"].isActive = false; tick(1.5, 0.1)')
 check(not ev('WatchXShield:IsShown()'), "only the global cooldown (off again within it): not taken for a cast")
+# Fire Ward and Frost Ward share a cooldown: both start together – which was cast can't be told, neither taken
+ex('tick(31, 1); UnitGetTotalAbsorbs = function() return "SEC" end; CD2 = { ["Fire Ward"] = { startTime = T, duration = 30, isActive = true }, ["Frost Ward"] = { startTime = T, duration = 30, isActive = true } }; C_Spell.GetSpellCooldown = function(s) return CD2[s] end; fire("SPELL_UPDATE_COOLDOWN"); tick(0.3, 0.1)')
+check(not ev('WatchXShield:IsShown()'), "Fire Ward and Frost Ward's shared cooldown starting: no Frost Ward made up for a Fire Ward")
 ex('NS.db.shieldCdStay = nil; COMBAT = false; C_Spell.GetSpellCooldown = nil; UnitGetTotalAbsorbs = nil; AURAS = {}; issecretvalue = nil; fire("UNIT_AURA", "player"); tick(0.3, 0.1)')
 ex('CHATLINES = {}; SlashCmdList.WATCHX("shield why")')
 check(not ev('#SAFEERRS > 0'), "no errors caught by WatchX either " + (str(ev('SAFEERRS[1]')) if ev('#SAFEERRS > 0') else ""))

@@ -12611,42 +12611,62 @@ do (function()
         return pick
     end
     -- cast just now? Its cooldown, read when the game lets you: started this moment; hidden: on, and still on once the
-    -- global cooldown's over (only when the game says on/off plainly – a hidden "on" could be anything)
+    -- global cooldown's over (only when the game says on/off plainly – a hidden "on" could be anything). Two of them
+    -- starting together (Fire Ward and Frost Ward share theirs – seen in game: a Frost Ward line for a Fire Ward) can't
+    -- say which was cast: then none is taken, the game's news has to tell.
     local cdWas = {}
-    local function SeenCast(name)
+    local function CastState(name, now)
         local f = C_Spell and C_Spell.GetSpellCooldown
-        if not f then return end
+        if not f then return nil end
         local ok, c = pcall(f, SpellRef(name))
-        if not ok or type(c) ~= "table" then return end   -- (not your spell)
-        local now = GetTime()
+        if not ok or type(c) ~= "table" then return nil end   -- (not your spell)
         local st, du = Plain(c.startTime), Plain(c.duration)
         if type(st) == "number" and type(du) == "number" then
             if st > 0 and du > 1.5 then
-                if now - st < 1.5 and cdWas[name] ~= st then castAt[name] = st end
+                local new = now - st < 1.5 and cdWas[name] ~= st
                 cdWas[name] = st
+                if new then return "started", st end
             else
                 cdWas[name] = nil
             end
-            return
+            return nil
         end
         local on = Plain(c.isActive)
         if on == true then
             -- (on since before, but longer ago than its cooldown lasts: that one's over, unseen – this is new)
             local L = type(db().shieldCd) == "table" and tonumber(db().shieldCd[name]) or CD[name] or 30
             if not cdWas[name] or now - cdWas[name] > L then
-                local at = now
-                cdWas[name] = at
-                C_Timer.After(1.7, function()
-                    if cdWas[name] ~= at then return end
-                    local ok2, c2 = pcall(f, SpellRef(name))
-                    if ok2 and type(c2) == "table" and Plain(c2.isActive) == true then
-                        castAt[name] = at
-                        if ns.UpdateShield then ns.Safe("shield", ns.UpdateShield) end
-                    end
-                end)
+                cdWas[name] = now
+                return "maybe", now
             end
         elseif on == false then
             cdWas[name] = nil
+        end
+        return nil
+    end
+    local function StillOn(name)
+        local f = C_Spell and C_Spell.GetSpellCooldown
+        local ok, c = pcall(f, SpellRef(name))
+        return ok and type(c) == "table" and Plain(c.isActive) == true
+    end
+    local function SeenCasts()
+        local now = GetTime()
+        local started, maybe = {}, {}
+        for name in pairs(CD) do
+            local kind, at = CastState(name, now)
+            if kind == "started" then started[#started + 1] = { name, at }
+            elseif kind == "maybe" then maybe[#maybe + 1] = name end
+        end
+        if #started == 1 then castAt[started[1][1]] = started[1][2] end
+        if #maybe > 0 and #started == 0 then
+            C_Timer.After(1.7, function()
+                local still = {}
+                for _, name in ipairs(maybe) do if cdWas[name] == now and StillOn(name) then still[#still + 1] = name end end
+                if #still == 1 then
+                    castAt[still[1]] = now
+                    if ns.UpdateShield then ns.Safe("shield", ns.UpdateShield) end
+                end
+            end)
         end
     end
     -- the icon's swipe and numbers (the game counts it down)
@@ -13145,7 +13165,7 @@ do (function()
     ev:SetScript("OnEvent", function(_, e, unit, info)
         if (e == "UNIT_AURA" or e == "UNIT_ABSORB_AMOUNT_CHANGED") and unit ~= "player" then return end
         if e == "SPELL_UPDATE_COOLDOWN" then   -- (a cast: one of your shields cast now? its cooldown read again)
-            for n in pairs(CD) do ns.Safe("shield", SeenCast, n) end
+            ns.Safe("shield", SeenCasts)
             if not cdName and not next(castAt) then return end
             if fr then fr.cdKey = nil end
         end
