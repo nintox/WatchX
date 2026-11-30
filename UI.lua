@@ -2600,7 +2600,7 @@ function ns.BuildNearbySettings()
         function() return db().nearbyNoBG ~= false end, function(v) db().nearbyNoBG = v end)
 
     heading("WARNINGS")
-    check("Stealth warning", "a card mid-screen when a player goes into stealth",
+    check("Stealth warning", "a card mid-screen when a player goes into stealth · /wx cards: a test",
         function() return db().stealthWarn ~= false end, function(v) db().stealthWarn = v end)
     check("KOS alert", "a red card + sound when a KOS player shows up",
         function() return db().kosAlert ~= false end, function(v) db().kosAlert = v end)
@@ -4765,6 +4765,37 @@ function ns.OnNewEnemy(e)
     end
     lastEnemyToast = GetTime()
     ns.ShowStealthToast(e, "enemy")
+end
+
+-- /wx cards: the KOS, WANTED and stealth cards one after the other (made-up names), and what the game has let
+-- WatchX see this session – to tell "nobody came" from "it can't see them".
+function ns.CardsTest()
+    local d, s = db(), ns.cardSeen or {}
+    local function OnOff(v) return v and "|cff40ff40on|r" or "|cffff4040off|r" end
+    local plates = not GetCVar or GetCVar("nameplateShowEnemies") == "1"
+    ns.Print("Cards: KOS " .. OnOff(d.kosAlert ~= false) .. " · WANTED " .. OnOff(d.wantedAlert ~= false)
+        .. " · Stealth " .. OnOff(d.stealthWarn ~= false) .. " · Enemies list " .. OnOff(d.nearby)
+        .. (d.nearby and "" or " |cffffd100(the cards need it: /wx nearby on)|r")
+        .. (plates and "" or " · |cffffd100enemy nameplates off|r (V) – only your target and mouseover are seen"))
+    local function Names(t) return (t and #t > 0) and (" (" .. table.concat(t, ", ") .. ")") or "" end
+    ns.Print(("This session: %d enemy players seen · KOS %d%s · WANTED %d%s · stealths %d%s · enemy spells the game hid: %d"):format(
+        s.enemies or 0, s.kos and #s.kos or 0, Names(s.kos), s.wanted and #s.wanted or 0, Names(s.wanted),
+        s.stealth or 0, (s.stealthPlate or 0) > 0 and (" (" .. s.stealthPlate .. " by the nameplate going)") or "",
+        s.hidden or 0))
+    local list = {
+        { "kos", { name = "Example Rogue", class = "ROGUE", level = 60, guild = "Example Guild", sample = true } },
+        { "wanted", { name = "Example Warrior", class = "WARRIOR", level = 58, sample = true }, "WANTED!  50g" },
+        { "stealth", { name = "Example Druid", class = "DRUID", level = 60, sample = true } },
+    }
+    for i, c in ipairs(list) do
+        local function Show()
+            if not ns.ShowStealthToast(c[2], c[1]) then return end
+            if c[3] then toast.head:SetText(c[3]) end
+            toast.untilT = GetTime() + 3
+            ns.AlertSound(c[1])
+        end
+        if i == 1 then Show() else C_Timer.After((i - 1) * 3.5, Show) end
+    end
 end
 
 -- The help label while unlocked: above the warning card when it sits on the list, else above the list.

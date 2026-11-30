@@ -11,7 +11,8 @@
 ## PvP
 
 - **Enemies** – the enemy players around you, newest first: who has you targeted, who went into Stealth or
-  Vanish (with a warning card), level, class, guild. Click a row to target.
+  Vanish (with a warning card – also when the game hides the spell: their nameplate gone right after it), level,
+  class, guild. Click a row to target. `/wx cards` shows the KOS, WANTED and stealth cards and what was seen.
 - **Kill on sight** – players and whole guilds; they get a red card and a skull on their nameplate.
 - **WANTED bounties** – put gold on a player's head, shared with your guild and friends who run WatchX. A
   reward for one kill or per kill (e.g. 1g a kill, up to 10). Kills are claimed by themselves, you pay by mail

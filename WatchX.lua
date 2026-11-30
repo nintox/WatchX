@@ -928,7 +928,7 @@ end
 -- level, class and guild. Stealth is spotted from the cast (Stealth, Vanish, Prowl, Shadowmeld): the
 -- nameplate goes at once, so the name it last showed is kept for a moment. Learned from Spy's
 -- Forever port. In game only – nothing is sent to the phone.
-local NEARBY_ACTIVE, GONE_WINDOW = 30, 1.5
+local NEARBY_ACTIVE = 30
 function ns.NearbyKeepMin() return math.max(1, math.min(30, tonumber(db and db.nearbyKeep) or 5)) end
 local function NearbyKeep() return ns.NearbyKeepMin() * 60 end
 local STEALTH_IDS = { [1784] = "Stealth", [1785] = "Stealth", [1786] = "Stealth", [1787] = "Stealth",
@@ -937,6 +937,8 @@ local STEALTH_IDS = { [1784] = "Stealth", [1785] = "Stealth", [1786] = "Stealth"
 local STEALTH_NAMES = { Stealth = true, Vanish = true, Prowl = true, Shadowmeld = true }
 ns.nearby = {}            -- key -> { key, name, first, class, level, guild, firstSeen, last, stealth, targetingMe }
 ns.NEARBY_ACTIVE = NEARBY_ACTIVE
+-- the stealth bits (one local for all of them: the file is at Lua's limit of 200)
+local SF = { CLASS = { ROGUE = "Stealth", DRUID = "Prowl" }, GONE = 1.0, LONG = 12, GONE_WINDOW = 1.5, start = {}, pend = {} }
 local plateKeys, gonePlates, lastStealth = {}, {}, {}
 
 -- Forever player names have a surname where Classic had the realm: key "First-Last", shown "First Last".
@@ -960,14 +962,26 @@ function ns.TargetMacro(first, full, key)
         "/targetexact [noexists] " .. first }, "\n")
 end
 
+-- What the game has let WatchX see this session (/wx cards tells it): to tell "nobody came" from "it can't see them".
+ns.cardSeen = { enemies = 0, kos = {}, wanted = {}, stealth = 0, stealthPlate = 0, hidden = 0 }
+function SF.SeenName(list, name)
+    for _, n in ipairs(list) do if n == name then return end end
+    list[#list + 1] = name
+    if #list > 5 then table.remove(list, 1) end
+end
+
 local function NoteNearby(unit)
     local key, display, first = PlayerKey(unit)
     if not key then return end
     local now, e, isNew = time(), ns.nearby[key], false
+    if e and now - (e.last or 0) > NearbyKeep() then   -- gone a while (the list may not have been looked at): new again
+        ns.nearby[key], e = nil, nil
+    end
     if not e then
         e = { key = key, name = display, first = first, firstSeen = now }
         ns.nearby[key] = e
         isNew = true
+        ns.cardSeen.enemies = ns.cardSeen.enemies + 1
     end
     e.last = now
     local _, class = UnitClass(unit)
@@ -992,12 +1006,21 @@ local function NoteNearby(unit)
     e.kos = ns.IsKOS(key, first, e.guild)
     if isNew then
         local w = ns.Wanted and ns.Wanted(key)
-        if ns.ShareSpot then   -- your party / guild, when ticked
-            if e.kos then ns.ShareSpot(e, "kos") elseif w then ns.ShareSpot(e, "wanted", w) else ns.ShareSpot(e, "enemy") end
+        if e.kos then SF.SeenName(ns.cardSeen.kos, display) elseif w then SF.SeenName(ns.cardSeen.wanted, display) end
+        -- the card first (what you need to see), then the chat line: a fault in one doesn't stop the other
+        if e.kos and db.kosAlert ~= false and ns.OnKOS then
+            Log("card kos", display)
+            ns.Safe("KOS card", ns.OnKOS, e)
+        elseif w and db.wantedAlert ~= false and ns.OnWantedSeen then
+            Log("card wanted", display)
+            ns.Safe("WANTED card", ns.OnWantedSeen, e, w)
+        elseif ns.OnNewEnemy then
+            ns.Safe("enemy card", ns.OnNewEnemy, e)
         end
-        if e.kos and db.kosAlert ~= false and ns.OnKOS then ns.OnKOS(e)
-        elseif w and db.wantedAlert ~= false and ns.OnWantedSeen then ns.OnWantedSeen(e, w)
-        elseif ns.OnNewEnemy then ns.OnNewEnemy(e) end
+        if ns.ShareSpot then   -- your party / guild, when ticked
+            local kind = e.kos and "kos" or (w and "wanted") or "enemy"
+            ns.Safe("share", ns.ShareSpot, e, kind, kind == "wanted" and w or nil)
+        end
     end
     return key
 end
@@ -1200,11 +1223,54 @@ function ns.NearbyHere()
     return false   -- dungeons and raids: no enemy players there anyway
 end
 
-local function OnStealthCast(unit, spellID)
+-- Forever hides an enemy's spell in a fight (and maybe out of one). Then a stealth is told the other way: an instant
+-- cast by a rogue, a druid or a night elf, and their nameplate (or your target) gone within a second, alive.
+-- Not after a cast with a cast time (a hearthstone, a mount): its end is an instant "cast" too.
+function ns.OnEnemyCastStart(unit)
+    if type(unit) == "string" and (unit == "target" or unit:find("^nameplate%d+$")) then SF.start[unit] = GetTime() end
+end
+
+function SF.Maybe(unit)
+    local started = SF.start[unit]
+    SF.start[unit] = nil
+    if started and GetTime() - started < SF.LONG then return end   -- the end of a cast with a cast time
+    if Plain(UnitExists(unit)) ~= true or Plain(UnitIsPlayer(unit)) ~= true or not ns.IsHostilePlayer(unit) then return end
+    local _, class = UnitClass(unit)
+    local _, race = UnitRace(unit)
+    class, race = Plain(class), Plain(race)
+    local what = SF.CLASS[class] or (race == "NightElf" and "Shadowmeld") or nil
+    if not what then return end
+    if what == "Stealth" and Plain(UnitAffectingCombat(unit)) == true then what = "Vanish" end
+    local key = (unit:find("^nameplate") and plateKeys[unit]) or NoteNearby(unit)
+    if key then SF.pend[unit] = { key = key, at = GetTime(), what = what } end
+end
+
+-- The nameplate (or the target) went: right after such a cast, alive = stealthed.
+-- still = it's there all the same (you only changed target): nothing.
+function ns.StealthGone(unit, still)
+    local p = SF.pend[unit]
+    SF.pend[unit], SF.start[unit] = nil, nil
+    if still or not p or GetTime() - p.at > SF.GONE then return end
+    if Plain(UnitIsDead(unit)) == true then return end
+    ns.cardSeen.stealthPlate = ns.cardSeen.stealthPlate + 1
+    SF.Stealth(p.key, p.what, true)
+end
+
+local function OnStealthCast(unit, spellID, castGUID)
     if not (db.nearby and type(unit) == "string") or not ns.NearbyHere() then return end
     if not (unit == "target" or unit == "focus" or unit == "mouseover" or unit:find("^nameplate%d+$")) then return end
     spellID = Plain(spellID)
-    if type(spellID) ~= "number" then return end
+    if type(spellID) ~= "number" then
+        -- the cast's GUID has the spell in it too ("Cast-3-4170-0-7-1784-000…"), when that one isn't hidden
+        local g = Plain(castGUID)
+        spellID = type(g) == "string" and tonumber(g:match("^Cast%-%d+%-%d+%-%d+%-%d+%-(%d+)%-")) or nil
+    end
+    if type(spellID) ~= "number" then
+        ns.cardSeen.hidden = ns.cardSeen.hidden + 1
+        if unit == "target" or unit:find("^nameplate%d+$") then SF.Maybe(unit) end
+        return
+    end
+    SF.start[unit] = nil
     local what = STEALTH_IDS[spellID]
     if not what then
         local nameOf = (C_Spell and C_Spell.GetSpellName and Plain(C_Spell.GetSpellName(spellID)))
@@ -1218,22 +1284,28 @@ local function OnStealthCast(unit, spellID)
         key = NoteNearby(unit)
     else
         local gone = gonePlates[unit]
-        if gone and GetTime() - gone.at <= GONE_WINDOW then key = gone.key end
+        if gone and GetTime() - gone.at <= SF.GONE_WINDOW then key = gone.key end
     end
+    if key then SF.Stealth(key, what) end
+end
+
+function SF.Stealth(key, what, byPlate)
     local e = key and ns.nearby[key]
     if not e then return end
     local now = time()
     e.stealth, e.stealthHow = now, what
     if lastStealth[key] and now - lastStealth[key] < 5 then return end   -- one cast fires on every token
     lastStealth[key] = now
-    Log("stealth", e.name, what)
+    ns.cardSeen.stealth = ns.cardSeen.stealth + 1
+    Log("stealth", e.name, what, byPlate and "(nameplate gone after a hidden cast)" or "")
     local info = ((e.level and e.level > 0) and (e.level .. " ") or "") .. (e.class and (e.class:sub(1, 1) .. e.class:sub(2):lower()) or "")
     Print("|cffc080ffStealthed player detected:|r " .. e.name .. (info ~= "" and (" (" .. info .. ")") or "")
         .. " – " .. what)
-    if ns.ShareSpot then ns.ShareSpot(e, "stealth", what) end
-    if db.stealthWarn == false then Refresh() return end
-    if ns.AlertSound then ns.AlertSound("stealth") end
-    if ns.ShowStealthToast then ns.ShowStealthToast(e) end
+    if db.stealthWarn ~= false then
+        if ns.AlertSound then ns.Safe("stealth sound", ns.AlertSound, "stealth") end
+        if ns.ShowStealthToast then ns.Safe("stealth card", ns.ShowStealthToast, e) end
+    end
+    if ns.ShareSpot then ns.Safe("share", ns.ShareSpot, e, "stealth", what) end
     Refresh()
 end
 
@@ -4905,7 +4977,7 @@ for _, e in ipairs({
     "UNIT_DIED", "PARTY_KILL", "CHAT_MSG_COMBAT_HOSTILE_DEATH", "CHAT_MSG_SYSTEM",
     "PLAYER_FLAGS_CHANGED", "PLAYER_CAMPING", "LOGOUT_CANCEL", "PLAYER_LOGOUT",
     "PLAYER_REGEN_DISABLED", "PLAYER_STARTED_MOVING", "UNIT_SPELLCAST_SENT", "PLAYER_ENTER_COMBAT",
-    "NAME_PLATE_UNIT_REMOVED", "UNIT_SPELLCAST_SUCCEEDED", "PLAYER_DEAD", "INSPECT_READY",
+    "NAME_PLATE_UNIT_REMOVED", "UNIT_SPELLCAST_SUCCEEDED", "PLAYER_DEAD", "INSPECT_READY", "UNIT_SPELLCAST_START",
 }) do
     pcall(ev.RegisterEvent, ev, e)
 end
@@ -4929,13 +5001,17 @@ local function OnEvent(_, event, arg1, arg2, ...)
     elseif event == "UNIT_SPELLCAST_SUCCEEDED" then
         if db and arg1 ~= "player" then   -- unit, castGUID, spellID
             local spellID = (...)
-            OnStealthCast(arg1, spellID)
+            OnStealthCast(arg1, spellID, arg2)
             OnRoleCast(arg1, spellID)
             if ns.OnEnemyTrick then ns.Safe("potions & stances", ns.OnEnemyTrick, arg1, spellID) end
         end
         return
+    elseif event == "UNIT_SPELLCAST_START" then
+        if db and arg1 ~= "player" then ns.OnEnemyCastStart(arg1) end
+        return
     elseif event == "NAME_PLATE_UNIT_REMOVED" then
         if type(arg1) == "string" then ns.roles["plate:" .. arg1] = nil end
+        if db and type(arg1) == "string" then ns.StealthGone(arg1) end
         if type(arg1) == "string" and plateKeys[arg1] then
             gonePlates[arg1] = { key = plateKeys[arg1], at = GetTime() }
             plateKeys[arg1] = nil
@@ -5042,6 +5118,7 @@ local function OnEvent(_, event, arg1, arg2, ...)
     elseif event == "UPDATE_MOUSEOVER_UNIT" then
         CheckUnit("mouseover", "mouseover")
     elseif event == "PLAYER_TARGET_CHANGED" then
+        ns.StealthGone("target", Plain(UnitExists("target")) == true)   -- (your target stealthed?)
         CheckUnit("target", "target")
     elseif event == "LOOT_OPENED" then
         ScanLoot()
@@ -5260,6 +5337,8 @@ local function OnSlash(input)
         else ns.Safe("ports", ns.TogglePorts, WatchXPorts) end
     elseif cmd == "standings" or cmd == "ranking" or cmd == "rank" then
         if ns.ShowHistory then ns.ShowHistory("standings") end
+    elseif cmd == "cards" or cmd == "card" then
+        if ns.CardsTest then ns.Safe("cards", ns.CardsTest) end
     elseif cmd == "kb" or cmd == "killingblow" then
         if ns.ShowKillingBlow then ns.Safe("killing blow", ns.ShowKillingBlow, nil) end
     elseif cmd == "shield" and ns.ShieldDemo then
