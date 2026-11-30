@@ -61,6 +61,11 @@ check(ev('pulse()') == "A", "two at once: the first")
 ex('finish(); tick(0.2, 0.1)')
 check(ev('pulse()') == "B", "…then the second")
 ex('finish()')
+# how long it stays and fades: yours
+ex('NS.db.cdPulseHold = 2; NS.db.cdPulseFade = 1.5; NS.RefreshCdPulse()')
+check(ev('NS.CdPulseFrame().holdA:GetDuration()') == 2 and ev('NS.CdPulseFrame().outA:GetDuration()') == 1.5, "it stays 2 s, fades in 1.5 s (yours)")
+ex('NS.db.cdPulseHold = nil; NS.db.cdPulseFade = nil; NS.RefreshCdPulse()')
+check(abs(ev('NS.CdPulseFrame().outA:GetDuration()') - 0.6) < 0.001, "…normal: a 0.6 s fade")
 # 6) off: nothing
 ex('NS.db.cdPulse = false; CD[122] = { GetTime(), 25 }; cast(122); tick(26, 1)')
 check(ev('pulse()') == "", "switched off: nothing")

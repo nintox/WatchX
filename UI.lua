@@ -18232,11 +18232,18 @@ do (function()
     local function Plain(v) if Secret(v) then return nil end return v end
     function ns.CdPulseSize() return math.max(24, math.min(128, tonumber(db().cdPulseSize) or 56)) end
     local function MinCd() return math.max(2, math.min(120, tonumber(db().cdPulseMin) or 5)) end
+    -- how long it stays, and how long it takes to fade (yours)
+    function ns.CdPulseHold() return math.max(0, math.min(5, tonumber(db().cdPulseHold) or 0.45)) end
+    function ns.CdPulseFade() return math.max(0.1, math.min(5, tonumber(db().cdPulseFade) or 0.6)) end
     local function Look()
         if not fr then return end
         local s = ns.CdPulseSize()
         fr:SetSize(s, s)
         fr.name:SetShown(db().cdPulseName ~= false)
+        if fr.holdA then
+            fr.holdA:SetDuration(math.max(0.01, ns.CdPulseHold()))
+            fr.outA:SetDuration(ns.CdPulseFade()); fr.outS:SetDuration(ns.CdPulseFade())
+        end
     end
     local function Build()
         if fr then return end
@@ -18277,6 +18284,7 @@ do (function()
             local function A(order, from, to, dur)
                 local a = ag:CreateAnimation("Alpha")
                 a:SetFromAlpha(from); a:SetToAlpha(to); a:SetDuration(dur); a:SetOrder(order)
+                return a
             end
             local function S(order, from, to, dur)
                 local sc = ag:CreateAnimation("Scale")
@@ -18284,10 +18292,11 @@ do (function()
                 else pcall(sc.SetScale, sc, to / from, to / from) end
                 sc:SetDuration(dur); sc:SetOrder(order)
                 if sc.SetOrigin then sc:SetOrigin("CENTER", 0, 0) end
+                return sc
             end
             A(1, 0, 1, 0.12); S(1, 0.6, 1, 0.12)
-            A(2, 1, 1, 0.45)
-            A(3, 1, 0, 0.6); S(3, 1, 1.2, 0.6)
+            fr.holdA = A(2, 1, 1, 0.45)
+            fr.outA, fr.outS = A(3, 1, 0, 0.6), S(3, 1, 1.2, 0.6)
             ag:SetScript("OnFinished", function()
                 playing = false
                 if not (moving or previewing) then fr:Hide() end
@@ -19747,6 +19756,10 @@ do (function()
         check("A sound with it", nil, function() return db().cdPulseSound == true end, function(v) db().cdPulseSound = v end)
         choice("Its size", "or the wheel over it, unlocked", { { 40, "Small (40)" }, { 56, "Normal (56)" }, { 72, "Big (72)" }, { 96, "Huge (96)" } },
             function() return ns.CdPulseSize() end, function(v) db().cdPulseSize = v; if ns.RefreshCdPulse then ns.RefreshCdPulse() end end)
+        choice("It stays", "before it fades", { { 0, "No time" }, { 0.45, "A moment (0.5 s)" }, { 1, "1 s" }, { 2, "2 s" }, { 3, "3 s" } },
+            function() return ns.CdPulseHold() end, function(v) db().cdPulseHold = (v ~= 0.45) and v or nil; if ns.RefreshCdPulse then ns.RefreshCdPulse() end end)
+        choice("It fades in", "how long the fade takes", { { 0.3, "0.3 s" }, { 0.6, "0.6 s (normal)" }, { 1, "1 s" }, { 1.5, "1.5 s" }, { 2.5, "2.5 s" } },
+            function() return ns.CdPulseFade() end, function(v) db().cdPulseFade = (v ~= 0.6) and v or nil; if ns.RefreshCdPulse then ns.RefreshCdPulse() end end)
         choice("Cooldowns from", "shorter ones aren't shown", { { 3, "3 s" }, { 5, "5 s" }, { 10, "10 s" }, { 20, "20 s" }, { 30, "30 s" } },
             function() return tonumber(db().cdPulseMin) or 5 end, function(v) db().cdPulseMin = v end)
         do
@@ -20288,7 +20301,7 @@ end)() end
 do (function()
     local NEWS = {   -- newest first
         { v = "2.38.0", items = {
-            { "Cooldown ready", "One of your cooldowns back: its icon mid-screen, growing in and fading – like Doom's Cooldown Pulse. Its size, its name under it: Settings > Class procs. /wx pulse: a test.",
+            { "Cooldown ready", "One of your cooldowns back: its icon mid-screen, growing in and fading – like Doom's Cooldown Pulse. Its size, how long it stays and fades, its name under it: Settings > Class procs. /wx pulse: a test.",
               "Interface\\Icons\\Spell_Frost_FrostNova", function() if ns.CdPulseDemo then ns.CdPulseDemo() end end },
             { "Cast bar styles, bars that glow", "The cast bar: Blizzard (the game's new cast bar – its look, its flash when done), Solid, Flat, Matte, Shiny, or glowing (Glow, Ember, Frost, Arcane, Fel, Holy) – heating up as it runs; the shield bar glowing too, heating up as it's eaten.",
               "Interface\\Icons\\Spell_Fire_Incinerate", function() if ns.CastDemo then ns.CastDemo() end end },
