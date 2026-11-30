@@ -6431,14 +6431,31 @@ local function Rect(f)
     return l * sc, t * sc, r * sc, b * sc
 end
 
+-- every WatchX element you can move: each lines up with the others on screen (and they with it)
+local SNAP_NAMES = { "WatchXMini", "WatchXNearby", "WatchXStealthToast", "WatchXAlertSpot", "WatchXLeveling", "WatchXXPBar",
+    "WatchXEating", "WatchXCombatText", "WatchXSwing", "WatchXRange", "WatchXShield", "WatchXLowHP", "WatchXPorts",
+    "WatchXKillingBlow", "WatchXProc", "WatchXProc2", "WatchXRebuff" }
+function ns.SnapAdd(f) ns.snapFrames = ns.snapFrames or {}; ns.snapFrames[#ns.snapFrames + 1] = f end
 function ns.Snap(f)
     local l, t, r, b = Rect(f)
     if not l then return end
     local w, h = r - l, t - b
-    local others = {}
-    for _, o in ipairs({ mini, nb, toast, alertSpot, ns.levelFrame }) do
-        if o and o ~= f and o:IsShown() and (o ~= nb or not nb.attached) and (o ~= mini or mini.visible)
-            and not (o == toast and toast.docked) then
+    local others, seen = {}, {}
+    -- (one hung on the one you move goes with it: not a place to line up with)
+    local function HungOn(o)
+        for i = 1, (o.GetNumPoints and o:GetNumPoints() or 0) do
+            local _, rel = o:GetPoint(i)
+            if rel == f then return true end
+        end
+        return false
+    end
+    local list = { mini, nb, toast, alertSpot, ns.levelFrame }
+    for _, n in ipairs(SNAP_NAMES) do list[#list + 1] = _G[n] end
+    for _, o in ipairs(ns.snapFrames or {}) do list[#list + 1] = o end
+    for _, o in ipairs(list) do
+        if o and not seen[o] and o ~= f and o.IsShown and o:IsShown() and (o ~= nb or not nb.attached) and (o ~= mini or mini.visible)
+            and not (o == toast and toast.docked) and not HungOn(o) then
+            seen[o] = true
             local ol, ot, orr, ob = Rect(o)
             if ol then others[#others + 1] = { ol, ot, orr, ob } end
         end
@@ -9842,6 +9859,7 @@ do (function()
     end
     local function NewGroup(gid)
         local g = CreateFrame("Frame", gid == 1 and "WatchXRebuff" or ("WatchXRebuffGroup" .. gid), UIParent)
+        if gid > 1 and ns.SnapAdd then ns.SnapAdd(g) end   -- (the first is in the snap list by name)
         g.gid = gid
         g:SetFrameStrata("MEDIUM")
         g:SetClampedToScreen(true)
@@ -10927,6 +10945,7 @@ do
             if not self.dragging then return end
             self.dragging = nil
             self:StopMovingOrSizing()
+            if ns.Snap then ns.Snap(self) end   -- (lined up with the others, or the grid)
             SavePoint(self, "combatTextPoint")
         end)
         cf:SetScript("OnMouseWheel", function(self, delta)
@@ -11155,6 +11174,7 @@ do (function()
             if not self.dragging then return end
             self.dragging = nil
             self:StopMovingOrSizing()
+            if ns.Snap then ns.Snap(self) end   -- (lined up with the others, or the grid)
             SavePoint(self, "swingPoint")
         end)
         box:SetScript("OnMouseWheel", function(self, delta)
@@ -13309,6 +13329,7 @@ do (function()
             if not self.dragging then return end
             self.dragging = nil
             self:StopMovingOrSizing()
+            if ns.Snap then ns.Snap(self) end   -- (lined up with the others, or the grid)
             SavePoint(self, "rangePoint")
             if db().rangeAttach == true then   -- dragged off the target frame: it stays where you put it
                 db().rangeAttach = false
@@ -14127,6 +14148,7 @@ do (function()
             if not self.dragging then return end
             self.dragging = nil
             self:StopMovingOrSizing()
+            if ns.Snap then ns.Snap(self) end   -- (lined up with the others, or the grid)
             SavePoint(self, "shieldPoint")
         end)
         fr:SetScript("OnMouseWheel", function(self, delta)
@@ -15184,6 +15206,7 @@ do (function()
             if not self.dragging then return end
             self.dragging = nil
             self:StopMovingOrSizing()
+            if ns.Snap then ns.Snap(self) end   -- (lined up with the others, or the grid)
             SavePoint(self, "lowHpPoint")
         end)
         fr:SetScript("OnMouseWheel", function(self, delta)
@@ -15730,6 +15753,7 @@ do (function()
             if not self.dragging then return end
             self.dragging = nil
             self:StopMovingOrSizing()
+            if ns.Snap then ns.Snap(self) end   -- (lined up with the others, or the grid)
             SavePoint(self, "portsPoint")
         end)
         btn:SetScript("OnMouseWheel", function(self, delta)
@@ -15859,6 +15883,7 @@ do (function()
             if not self.dragging then return end
             self.dragging = nil
             self:StopMovingOrSizing()
+            if ns.Snap then ns.Snap(self) end   -- (lined up with the others, or the grid)
             SavePoint(self, "kbPoint")
         end)
         fr:SetScript("OnMouseWheel", function(self, delta)
@@ -16305,6 +16330,7 @@ do (function()
             if not self.dragging then return end
             self.dragging = nil
             self:StopMovingOrSizing()
+            if ns.Snap then ns.Snap(self) end
             SavePoint(self, S.point)
         end)
         f:SetScript("OnMouseWheel", function(self, delta)
