@@ -3660,6 +3660,24 @@ do
         return s
     end
     local function Ago(t) return ns.AgoLong and ns.AgoLong(math.max(0, time() - (t or time()))) or "" end
+    -- up or down since a week ago (a green / red arrow and how many places; "new": not on it then), and the week's
+    -- work – or how long they've been quiet
+    local T_UP = "|TInterface\\AddOns\\WatchX\\Media\\Icons\\up:10:10|t"
+    local T_DOWN = "|TInterface\\AddOns\\WatchX\\Media\\Icons\\down:10:10|t"
+    function ns.RankMove(p)
+        if p.move == "new" then return "|cffffd100new|r" end
+        if type(p.move) == "number" and p.move > 0 then return T_UP .. "|cff5fdc5f" .. p.move .. "|r" end
+        if type(p.move) == "number" and p.move < 0 then return T_DOWN .. "|cffff5a5a" .. (-p.move) .. "|r" end
+        return nil
+    end
+    function ns.RankWeek(p)
+        if (p.weekKos or 0) > 0 then return "|cff5fdc5f+" .. p.weekKos .. " KOS this week|r" end
+        if (p.weekKills or 0) + (p.weekBounties or 0) > 0 then
+            return "|cff9d9282+" .. ((p.weekKills or 0) + (p.weekBounties or 0)) .. " this week|r"
+        end
+        if p.quiet then return "|cff808080quiet " .. p.quiet .. " d|r" end
+        return nil
+    end
 
     -- a list of lines on a card: headings, and lines with an icon, a text and a value on the right; a line with an
     -- enemy on it opens their card
@@ -3867,6 +3885,9 @@ do
         r.name:SetWordWrap(false)
         r.rel = r:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
         r.rel:SetPoint("TOPLEFT", r.name, "BOTTOMLEFT", 0, 0)
+        r.rel:SetWidth(C[2][3])
+        r.rel:SetJustifyH("LEFT")
+        r.rel:SetWordWrap(false)
         r.cells = {}
         for c = 3, #C do
             local fs = r:CreateFontString(nil, "OVERLAY", c == 3 and "GameFontNormal" or "GameFontHighlightSmall")
@@ -3900,6 +3921,17 @@ do
         L.w = kb.card:GetWidth() - 20
         if L.w < 50 then L.w = HIST_W - 28 - BOARD_W - 26 - 20 end
         L:Reset(-68)
+        do   -- this week: up or down, what they did (or how long they've been quiet)
+            local mv = ns.RankMove(p)
+            local wk = {}
+            if (p.weekKos or 0) > 0 then wk[#wk + 1] = p.weekKos .. " KOS kill" .. (p.weekKos == 1 and "" or "s") end
+            local other = (p.weekKills or 0) - (p.weekKos or 0)
+            if other > 0 then wk[#wk + 1] = other .. " other kill" .. (other == 1 and "" or "s") end
+            if (p.weekBounties or 0) > 0 then wk[#wk + 1] = p.weekBounties .. " bount" .. (p.weekBounties == 1 and "y" or "ies") end
+            local text = #wk > 0 and ("|cff5fdc5fThis week: " .. table.concat(wk, " · ") .. "|r")
+                or (p.quiet and ("|cff808080Quiet for " .. p.quiet .. " days|r")) or "|cff808080Nothing this week|r"
+            L:Line(nil, text, mv and (mv .. " |cff9d9282since last week|r") or nil)
+        end
         if p.me and p.kbs > 0 then
             L:Line(CROWN, "|cffffd100Your killing blows: " .. p.kbs .. "|r  |cff808080(only you see this)|r")
         end
@@ -3972,7 +4004,10 @@ do
             ns.RelIcon(r.who, rel)
             r.name:SetText(Show(p.name))
             r.name:SetTextColor(cr, cg, cb)
-            r.rel:SetText(ns.RelLabel(rel))
+            local under = { ns.RelLabel(rel) }
+            under[#under + 1] = ns.RankMove(p)
+            under[#under + 1] = ns.RankWeek(p)
+            r.rel:SetText(table.concat(under, "   "))
             r.cells[3]:SetText("|cffff3030" .. ns.IT("skull") .. " " .. p.kosKills .. "|r")
             r.cells[4]:SetText((p.bounties > 0 and "|cffffa000" or "|cff808080") .. ns.IT("coin") .. " " .. p.bounties .. "|r")
             r.cells[5]:SetText(p.copper > 0 and ("|cffffd100" .. ns.GoldText(p.copper) .. "|r") or "|cff808080–|r")
@@ -3989,9 +4024,21 @@ do
         local L = kb.feed
         L.w = BOARD_W - 20
         L:Reset(-4)
+        local up, down
+        for _, p in ipairs(data.people) do
+            if type(p.move) == "number" and p.move > 0 and (not up or p.move > up.move) then up = p end
+            if type(p.move) == "number" and p.move < 0 and (not down or p.move < down.move) then down = p end
+        end
+        local movers = 0
+        if up or down then
+            local function Name(p) local rr, gg, bb = ns.RelColor(ns.RelOf(p.name, p.me)); return Hex(rr, gg, bb) .. Show(p.name) .. "|r" end
+            L:Line(nil, "|cff9d9282THIS WEEK|r    " .. (up and (ns.RankMove(up) .. " " .. Name(up) .. "  ") or "")
+                .. (down and (ns.RankMove(down) .. " " .. Name(down)) or ""), nil, nil, 18)
+            movers = 1
+        end
         L:Head("Latest", 0.62, 0.57, 0.51)
         if #data.feed == 0 then L:Line(nil, "|cff808080Nothing yet – kills, deaths and bounties of you, your guild and friends show here.|r") end
-        for i = 1, math.min(5, #data.feed) do
+        for i = 1, math.min(5 - movers, #data.feed) do
             local e = data.feed[i]
             local rel = ns.RelOf(e.who)
             local wr, wg, wb = ns.RelColor(rel)

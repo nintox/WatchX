@@ -3878,8 +3878,13 @@ end
     -- kosDeaths, kbs (yours only), bounties, copper, unpaid, kosVictims = { key -> n }, by = { key -> n },
     -- claims = { { key, copper, paid, t, z, from } }, last }. totals: KOS kills, bounties and their gold, how often KOS
     -- players killed one of you. feed: the latest KOS kills, bounties claimed and deaths, newest first.
-    function ns.Killboard()
+    -- upto (a time): the board as it stood then – for who's gone up or down since (the last week)
+    local WEEK = 7 * 86400
+    function ns.Killboard(upto)
         local byName, people = {}, {}
+        local now = time()
+        local weekAgo = now - WEEK
+        local function In(t) return not upto or (t or 0) <= upto end
         local function P(name)
             local k = Norm(name)
             if not k then return nil end
@@ -3898,13 +3903,17 @@ end
             local kos = r and ns.IsKOS(key, nil, r.guild) and true or false
             for _, k in ipairs(L.k or {}) do
                 local first
-                for name in pairs(k.by or {}) do
+                for name in pairs(In(k.t) and k.by or {}) do
                     local p = P(name)
                     if p then
                         first = first or name
                         p.kills = p.kills + 1
                         if kos then p.kosKills = p.kosKills + 1; p.kosVictims[key] = (p.kosVictims[key] or 0) + 1 end
                         p.last = math.max(p.last, k.t or 0)
+                        if (k.t or 0) > weekAgo then
+                            p.weekKills = (p.weekKills or 0) + 1
+                            if kos then p.weekKos = (p.weekKos or 0) + 1 end
+                        end
                     end
                 end
                 if kos and first then
@@ -3913,7 +3922,7 @@ end
                 end
             end
             for _, g in ipairs(L.g or {}) do
-                local p = g.who and P(g.who)
+                local p = In(g.t) and g.who and P(g.who)
                 if p then
                     p.deaths = p.deaths + 1
                     p.by[key] = (p.by[key] or 0) + 1
@@ -3929,9 +3938,10 @@ end
             if type(w) == "table" then
                 local cp = math.floor(tonumber(w.copper) or 0)
                 for _, c in ipairs(Claims(w)) do
-                    local p = P(c.full or c.by)
+                    local p = In(c.t) and P(c.full or c.by)
                     if p then
                         p.bounties, p.copper = p.bounties + 1, p.copper + cp
+                        if (c.t or 0) > weekAgo then p.weekBounties = (p.weekBounties or 0) + 1 end
                         if not c.paid then p.unpaid = p.unpaid + 1 end
                         p.claims[#p.claims + 1] = { key = key, copper = cp, paid = c.paid and true or false, t = c.t or 0, z = c.zone, from = w.by }
                         p.last = math.max(p.last, c.t or 0)
@@ -3954,6 +3964,20 @@ end
         end)
         table.sort(feed, function(a, b) return (a.t or 0) > (b.t or 0) end)
         while #feed > 30 do table.remove(feed) end
+        if not upto then
+            -- who's gone up or down since a week ago (move: places, + = up; "new": not on it then), and who's been
+            -- quiet (nothing for a week or more: days)
+            local before, rankThen = ns.Killboard(weekAgo), {}
+            for i, q in ipairs(before.people) do
+                if q.kills + q.deaths + q.bounties > 0 then rankThen[Norm(q.name) or ""] = i end
+            end
+            for i, p in ipairs(out) do
+                local was = rankThen[Norm(p.name) or ""]
+                if was then p.move = was - i
+                elseif p.kills + p.deaths + p.bounties > 0 then p.move = "new" end
+                if p.last > 0 and now - p.last >= WEEK then p.quiet = math.floor((now - p.last) / 86400) end
+            end
+        end
         return { people = out, totals = totals, feed = feed }
     end
     -- ---- Me (History > Me): what's happened to you and what you've done. Most of it is in the records already
