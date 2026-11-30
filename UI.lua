@@ -11893,7 +11893,12 @@ do (function()
     local function List(v) return Can(v) and type(v) == "table" and v or nil end
     local function Heard(unit, info)
         if not held[unit] or type(info) ~= "table" then return end
-        if Can(info.isFullUpdate) and info.isFullUpdate == true then held[unit], instOf[unit] = {}, {} return end
+        -- a full update: out of a fight the auras can be read again, so the news starts over; in one, what was heard is
+        -- all there is – kept (it ends with its time, or the word of it going)
+        if Can(info.isFullUpdate) and info.isFullUpdate == true then
+            if not InCombatLockdown() then held[unit], instOf[unit] = {}, {} end
+            return
+        end
         for _, a in ipairs(List(info.addedAuras) or {}) do
             local id, inst = type(a) == "table" and tonumber(Plain(a.spellId)), type(a) == "table" and Plain(a.auraInstanceID)
             if id and inst then
@@ -11911,14 +11916,19 @@ do (function()
                     h.count = tonumber(Plain(a.applications)) or h.count
                     h.ends = tonumber(Plain(a.expirationTime)) or h.ends
                     h.at = GetTime()
-                elseif ok and a == nil then
+                elseif ok and a == nil and not InCombatLockdown() then
+                    -- (gone – out of a fight only: in one the game may answer nil for one that's still on)
                     held[unit][id], instOf[unit][inst] = nil, nil
                 end
             end
         end
         for _, inst in ipairs(List(info.removedAuraInstanceIDs) or {}) do
             local id = Can(inst) and instOf[unit][inst]
-            if id then held[unit][id], instOf[unit][inst] = nil, nil end
+            if id then
+                instOf[unit][inst] = nil
+                -- (only if it's still that one: put on again, a new instance took its place – that one stays)
+                if held[unit][id] and held[unit][id].inst == inst then held[unit][id] = nil end
+            end
         end
     end
     -- heard of and not gone: { inst, count, ends } (its end passed, or `quiet` seconds without news when the game
@@ -11961,6 +11971,7 @@ end)() end
 do (function()
     local fr, ticker, label
     local known = {}   -- spellID -> true (a shield) / false (looked at, isn't)
+    local knownNo = {} -- spellID -> { at, n }: when it was last found not to be one, how many times
     local tops = {}    -- auraInstanceID -> the most it held (what the bar drains from)
     local last         -- what it showed last (for a fight, when the names are hidden)
     local endsBy = {}  -- shield name -> when it runs out (GetTime), kept for a fight when the game hides it
@@ -12085,6 +12096,10 @@ do (function()
             if type(a) ~= "table" then break end
             if Secret(a.spellId) or Secret(a.name) then readable = false end
             local id, name = Plain(a.spellId), Plain(a.name)
+            if type(id) == "number" and known[id] == false and knownNo[id] and knownNo[id].n < 3
+                    and GetTime() - knownNo[id].at > 15 then
+                known[id] = nil
+            end
             if type(id) == "number" and known[id] ~= false then
                 local amount, school
                 local p = type(a.points) == "table" and Plain(a.points[1])
@@ -12100,8 +12115,11 @@ do (function()
                         known[id], known[-id] = true, ts or ds or "all"
                         db().shieldIDs = type(db().shieldIDs) == "table" and db().shieldIDs or {}
                         db().shieldIDs[id] = true   -- (remembered: in a fight it's asked by its ID)
-                    elseif type(text) == "string" and text ~= "" then
-                        known[id] = false   -- (read, and no "Absorbs": not a shield; not readable yet: asked again)
+                    elseif type(text) == "string" and text:find("\n", 1, true) then
+                        -- (read – its name and more – and no "Absorbs": not a shield; just its name: not loaded yet,
+                        -- asked again; a "no" is looked at again a little later, a couple of times)
+                        known[id] = false
+                        knownNo[id] = { at = GetTime(), n = (knownNo[id] and knownNo[id].n or 0) + 1 }
                     end
                 end
                 local guess
@@ -12661,7 +12679,11 @@ do (function()
         if #maybe > 0 and #started == 0 then
             C_Timer.After(1.7, function()
                 local still = {}
-                for _, name in ipairs(maybe) do if cdWas[name] == now and StillOn(name) then still[#still + 1] = name end end
+                for _, name in ipairs(maybe) do
+                    if cdWas[name] == now then
+                        if StillOn(name) then still[#still + 1] = name else cdWas[name] = nil end   -- (just the global one)
+                    end
+                end
                 if #still == 1 then
                     castAt[still[1]] = now
                     if ns.UpdateShield then ns.Safe("shield", ns.UpdateShield) end
@@ -12695,6 +12717,7 @@ do (function()
         if fr and not moving then fr:Hide() end
     end
     local demo
+    local preview, Example   -- (the settings page open, and its example: known here, made below)
     local function Update()
         if moving or demo then return end
         if not On() then Stop() return end
@@ -12786,7 +12809,11 @@ do (function()
                     endsBy[n] = e or endsBy[n]
                     if bar[n] and endsBy[n] and endsBy[n] < (soon or math.huge) then soon, soonDur = endsBy[n], durBy[n] or DUR[n] end
                 end
-                for n in pairs(endsBy) do if not here[n] then endsBy[n] = nil end end
+                -- (not answered for now: gone – except a ward, which the game may just not answer for: it ends with its
+                -- time, so it's there for the fallback when the shield breaks and the total says something still holds)
+                for n in pairs(endsBy) do
+                    if not here[n] and not (schoolBy[n] or WARD_SCHOOL[n]) then endsBy[n] = nil end
+                end
             end
             -- what's in each: the game's own amounts when it gives them (exact, even hidden ones – it shows them);
             -- else, with its total readable, the wards at what they held when last seen and the rest the shield's;
@@ -12844,6 +12871,7 @@ do (function()
             last = nil
             seenNames = {}
             for n in pairs(castAt) do castAt[n] = nil end   -- (nothing holds: none of them is up)
+            for n in pairs(wardSeen) do wardSeen[n] = nil end
             for n in pairs(endsBy) do endsBy[n] = nil end
             for n in pairs(durBy) do durBy[n] = nil end
             SetTimer(nil)
@@ -12869,8 +12897,7 @@ do (function()
         end
     end
     ns.UpdateShield = Update
-    local preview
-    local function Example()
+    function Example()
         Paint("Ice Barrier", 448, 818, COLORS["Ice Barrier"], Icon("Ice Barrier"), Hex(SCHOOL.Fire) .. "+523 Fire|r", nil,
             { { amount = 523, top = 523, color = SCHOOL.Fire, school = "Fire" } })
         SetTimer(GetTime() + 41, 60)
@@ -14028,7 +14055,7 @@ do (function()
     -- each they line up the way you pick – out from the middle, right, left, down or up – in the order they came (or
     -- newest first), or one at a time. WoW Forever's gold edge, a soft shadow, a quiet light that breathes; pops in.
     local SIZE = 52
-    local SlideIn
+    local SlideIn, InGroup
     local SPOTS = {
         { name = "WatchXProc",  point = "procPoint",  scale = "procScale",  grow = "procGrow",  def = { "CENTER", "CENTER", 0, 130 } },
         { name = "WatchXProc2", point = "procPoint2", scale = "procScale2", grow = "procGrow2", def = { "CENTER", "CENTER", 0, -170 } },
@@ -14640,6 +14667,7 @@ do (function()
             local off = type(db().procOff) == "table" and db().procOff or {}
             for _, w in ipairs(list) do
                 if w.ids and #w.ids > 0 and not w.stacks and (not w.reactive or w.aura) and not off[w.name]
+                        and not (w.own and w.aura)   -- (your own on the target may be its buff: not in the harmful group)
                         and not (not w.own and not w.aura and LongBuff(w.name, w.ids[1])) then
                     local k = (w.aura and "target" or "player") .. SpotOf(w.name)
                     sets[k] = sets[k] or {}
@@ -14666,11 +14694,11 @@ do (function()
                             candidateFilters = { includeSpellIDs = set },
                             initializeFrame = function(b) ns.Safe("procs", BoxButton, b, s) end,
                         })
-                        if ok then g = { key = key, on = false }; BOX.groups[k] = g
+                        if ok then g = { key = key, on = false, set = set }; BOX.groups[k] = g
                         else BOX.why = "a group: " .. tostring(err) end
                     elseif c and g and g.key ~= key then   -- (one learnt or ticked: the game told again)
                         pcall(c.SetAuraGroupCandidateFilters, c, GROUP, { includeSpellIDs = set })
-                        g.key = key
+                        g.key, g.set = key, set
                     end
                     if c and g then
                         BoxOn(k, true)
@@ -14682,7 +14710,14 @@ do (function()
                 end
             end
         end
+        for _, e in ipairs(BOX.buttons) do BoxLook(e) end   -- (a change made in a fight: now on them too)
         if next(BOX.groups) then Paint() end   -- (the spot holding them shown – they show only inside it)
+    end
+    -- shown by one of the game's groups? (asked of the groups themselves – right even when the list was made anew)
+    function InGroup(w)
+        if not (w and w.ids and w.ids[1]) or not BoxReady() then return false end
+        local g = BOX.groups[(w.aura and "target" or "player") .. SpotOf(w.name)]
+        return g ~= nil and g.on == true and g.set ~= nil and g.set[w.ids[1]] == true
     end
     function ns.ProcBoxInfo()
         local t = {}
@@ -14701,8 +14736,8 @@ do (function()
         local off = type(db().procOff) == "table" and db().procOff or {}
         for _, w in ipairs(Watch()) do
             if w.known == nil then w.known = not w.reactive or w.aura or Known(w.name) end
-            if w.inBox and BoxReady() then
-                Drop(w.key)   -- (the game shows it itself, in its slot)
+            if InGroup(w) then
+                Drop(w.key)   -- (the game shows it itself, in its group)
             elseif not w.known or off[w.name] then
                 Drop(w.key)
             else
@@ -14758,6 +14793,7 @@ do (function()
     end
     -- the game lighting a spell up itself (a proc glow): that one too, until the game puts it out
     local glows = {}   -- the last few the game lit up (for /wx procs why)
+    local litAt = {}   -- spell ID -> when the game last lit it (its 20 s safety drop is for that one only)
     local function Glow(id, on)
         id = Plain(id)
         if type(id) ~= "number" then return end
@@ -14774,12 +14810,16 @@ do (function()
         n = ok and Plain(n)
         local off = type(db().procOff) == "table" and db().procOff or {}
         if type(n) ~= "string" or n == "" or off[n] then return end
-        -- already up from the list (or the spell a proc there is for: Ice Lance with Fingers of Frost up)
+        -- already up from the list (or the spell a proc there is for: Ice Lance with Fingers of Frost up) – or one the
+        -- game's own group shows (Arcane Missiles with Missile Barrage there)
         for _, e in ipairs(active) do if e.name == n or e.press == n then return end end
+        for _, w in ipairs(Watch()) do if (w.name == n or w.press == n) and InGroup(w) then return end end
         if LongBuff(n, id, 29) then return end   -- (Battle Shout, Mana Shield and the like: not a proc)
         ns.Log("proc", n, "(the game lit it up, " .. id .. ")")
         Show("g" .. id, n, Icon(id))
-        C_Timer.After(20, function() Drop("g" .. id) end)   -- (in case the game never says it's out)
+        local at = GetTime()
+        litAt[id] = at
+        C_Timer.After(20, function() if litAt[id] == at then Drop("g" .. id) end end)   -- (in case the game never says it's out)
     end
     local queued
     local function Soon()
@@ -14803,8 +14843,10 @@ do (function()
         pcall(ev.RegisterEvent, ev, e)
     end
     if ev.RegisterUnitEvent then pcall(ev.RegisterUnitEvent, ev, "UNIT_AURA", "player", "target") else pcall(ev.RegisterEvent, ev, "UNIT_AURA") end
-    ev:SetScript("OnEvent", function(_, e, a1)
+    ev:SetScript("OnEvent", function(_, e, a1, a2)
         if e == "UNIT_AURA" and a1 ~= "player" and a1 ~= "target" then return end
+        -- (the game's news read here too: this frame may hear it before the news frame does – read twice, it's the same)
+        if e == "UNIT_AURA" and a2 and ns.AuraNews then ns.Safe("aura news", ns.AuraNews, a1, a2) end
         if (e == "UNIT_AURA" and a1 == "player") or e == "PLAYER_ENTERING_WORLD" then
             ns.Safe("procs", LearnLong); ns.Safe("procs", LearnIds)
         end

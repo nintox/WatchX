@@ -286,6 +286,27 @@ check(ev('NS.db.procIds and NS.db.procIds["Frost Nova / Freeze"] and NS.db.procI
 ex('C_UnitAuras.GetAuraDataByIndex = oIdx3')
 ex('CHATLINES = {}; SlashCmdList.WATCHX("procs why")')
 check("shows them itself" in " ".join(str(l) for l in ev('CHATLINES').values()), "/wx procs why: the groups on, the game showing them itself")
+# --- found in review: kept from coming back ---
+# your own buff on the target (an enemy's Ice Block – its buff): not put in the harmful group, the old way shows it
+ex('C_Spell.GetSpellName = function(id) if id == 45438 then return "Ice Block" end end')
+check(ev('NS.AddProcBuff("45438", true)') == True, "your own: Ice Block on your target")
+ex('fire("UNIT_AURA", "player"); tick(0.3, 0.1)')
+check(ev('GROUPS.target1.ids[45438] == nil'), "not in the game's harmful group for the target (it's a buff there)")
+ex('NS.RemoveProcBuff("Ice Block"); fire("UNIT_AURA", "player"); tick(0.3, 0.1)')
+# the game lights one up again after putting it out: the first lighting's 20 s drop doesn't take the new one
+ex('fire("SPELL_ACTIVATION_OVERLAY_GLOW_HIDE", 99); tick(0.3, 0.1)')
+check("Arcane Surge" not in ev('up()'), "(put out first: " + str(ev('up()')) + ")")
+ex('NS.db.procGame = true; C_Spell.GetSpellName = function(id) if id == 99 then return "Arcane Surge" end end; fire("SPELL_ACTIVATION_OVERLAY_GLOW_SHOW", 99); tick(5, 0.5); fire("SPELL_ACTIVATION_OVERLAY_GLOW_HIDE", 99); tick(10, 0.5); fire("SPELL_ACTIVATION_OVERLAY_GLOW_SHOW", 99); tick(6, 0.5)')
+check("Arcane Surge" in ev('up()'), "lit, out, lit again: still shown past the first one's 20 s: " + str(ev('up()')))
+ex('fire("SPELL_ACTIVATION_OVERLAY_GLOW_HIDE", 99); NS.db.procGame = nil; tick(0.3, 0.1)')
+# a proc's news: a nil answer in a fight for one that's on isn't "gone"; a refresh survives the old one's removal
+ex('COMBAT = true; oInst = C_UnitAuras.GetAuraDataByAuraInstanceID; C_UnitAuras.GetAuraDataByAuraInstanceID = function() return nil end; C_UnitAuras.GetPlayerAuraBySpellID = function() return nil end')
+ex('fire("UNIT_AURA", "target", { addedAuras = { { spellId = 12494, auraInstanceID = 301, expirationTime = GetTime() + 5 } } })')
+ex('fire("UNIT_AURA", "target", { addedAuras = { { spellId = 12494, auraInstanceID = 302, expirationTime = GetTime() + 5 } }, removedAuraInstanceIDs = { 301 } })')
+check("target 12494" in ev('table.concat(NS.AuraHeldList(), ",")'), "Frostbite put on again (a new instance, the old one removed with it): still held")
+ex('fire("UNIT_AURA", "target", { updatedAuraInstanceIDs = { 302 } })')
+check("target 12494" in ev('table.concat(NS.AuraHeldList(), ",")'), "an update the game answers nil for in a fight: still held")
+ex('C_UnitAuras.GetAuraDataByAuraInstanceID = oInst; fire("PLAYER_TARGET_CHANGED")')
 ex('COMBAT = false; C_UnitAuras.GetPlayerAuraBySpellID = oGet2 or C_UnitAuras.GetPlayerAuraBySpellID; tick(0.3, 0.1)')
 serrs = list(ev('SAFEERRS').values())
 check(len(serrs) == 0, "no errors caught by WatchX either " + (str(serrs[0])[:300] if serrs else ""))

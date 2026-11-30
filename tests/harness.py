@@ -189,8 +189,14 @@ function GetUnitSpeed() return 0 end
 '''
 
 RUNTIME = r'''
+-- like the game: the frames hear an event in the order they were made (registered)
 function fire(ev, ...)
-  for f in pairs(EVENTS[ev] or {}) do
+  local order = {}
+  for i, f in ipairs(FRAMES) do order[f] = i end
+  local list = {}
+  for f in pairs(EVENTS[ev] or {}) do list[#list+1] = f end
+  table.sort(list, function(a, b) return (order[a] or 1e9) < (order[b] or 1e9) end)
+  for _, f in ipairs(list) do
     local fn = f.__scripts.OnEvent
     if fn then local args={...} local ok, err = xpcall(function() return fn(f, ev, unpack(args)) end, debug.traceback) if not ok then ERRS[#ERRS+1] = ev .. ": " .. tostring(err) end end
   end
