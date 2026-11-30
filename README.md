@@ -14,9 +14,13 @@
   Vanish (with a warning card – also when the game hides the spell: their nameplate gone right after it), level,
   class, guild. Click a row to target. `/wx cards` shows the KOS, WANTED and stealth cards and what was seen.
 - **Kill on sight** – players and whole guilds; they get a red card and a skull on their nameplate.
+- **On the map** – a KOS or WANTED player seen by you, your guild or friends gets a pin on the world map and
+  minimap where they were last seen, fading for 10, 20 or 30 minutes (you pick); while someone keeps seeing them it
+  stays. Hover a player in the lists: last seen (by whom, where), lately and where they usually are.
+- **Killing blow** – a big KILLING BLOW mid-screen when you land the last hit on an enemy player (yours only).
 - **WANTED bounties** – put gold on a player's head, shared with your guild and friends who run WatchX. A
-  reward for one kill or per kill (e.g. 1g a kill, up to 10). Kills are claimed by themselves, you pay by mail
-  with one click, and it can be announced in guild chat.
+  reward for one kill or per kill (e.g. 1g a kill, up to 10). Kills are claimed by themselves; at a mailbox one
+  button pays all you owe, and it can be announced in guild chat.
 - **Tell your party / guild / friends** – a line in party or guild chat, or a whisper to the friends you list, when
   you spot a stealther, a KOS or WANTED player (or every enemy): who, level, class, guild, reward and where (zone and
   coordinates). Each of the three has its own ticks. Once a minute per player; not twice when a friend's WatchX said

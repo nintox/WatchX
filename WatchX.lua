@@ -3835,7 +3835,7 @@ end
     -- n } } (the same spot again only counts up). KOS and WANTED ones seen by you go to your guild and friends (at most
     -- once a minute each): their map pin moves for everyone.
     local WHERE_MAX, WHERE_NEAR, SPOT_EVERY = 40, 0.02, 60
-    local spotSent = {}   -- key -> when you last told where they were
+    local spotSent, pinSeen = {}, {}   -- key -> when you last told where they were; key -> the spot their pin has
     local function Matters(key, r) return ns.IsKOS(key, nil, r.guild) or (r.wanted ~= nil) or (r.kills or 0) > 0 or (r.deaths or 0) > 0 end
     local function AddWhere(r, m, x, y, t, z, by)
         if not r.seenAt or (r.seenAt.t or 0) <= t then r.seenAt = { m = m, x = x, y = y, t = t, z = z, by = by } end
@@ -3866,10 +3866,17 @@ end
         else
             r.seenAt = { m = m, x = x, y = y, t = now, z = z }
         end
-        if ns.SeenPinsChanged then ns.SeenPinsChanged(key) end
-        -- KOS / WANTED: the others' maps too
-        if KOSShare() and (ns.IsKOS(key, nil, r.guild) or (r.wanted and ns.WantedState and ns.WantedState(r.wanted).open))
-                and now - (spotSent[key] or 0) >= SPOT_EVERY then
+        -- KOS / WANTED: on the map – your own pin moved when they've moved (or every 30 s: it stays fresh); seen every
+        -- second while in sight, so not more than that
+        local pinned = ns.IsKOS(key, nil, r.guild) or (r.wanted and ns.WantedState and ns.WantedState(r.wanted).open)
+        local p = pinned and pinSeen[key]
+        if pinned and ns.SeenPinsChanged and (not p or now - p.t >= 30 or p.m ~= m
+                or math.abs(p.x - x) >= WHERE_NEAR or math.abs(p.y - y) >= WHERE_NEAR) then
+            pinSeen[key] = { m = m, x = x, y = y, t = now }
+            ns.SeenPinsChanged(key)
+        end
+        -- and the others' maps too
+        if KOSShare() and pinned and now - (spotSent[key] or 0) >= SPOT_EVERY then
             spotSent[key] = now
             SendKOS({ VER, "S", key, Clean(r.name, 40) or key, r.class or "", MyFull(), now, m, math.floor(x * 1000 + 0.5),
                 math.floor(y * 1000 + 0.5), z or "" })

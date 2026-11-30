@@ -2919,8 +2919,15 @@ function ns.BuildNearbySettings()
         function() return db().kosFriends ~= false end, function(v) db().kosFriends = v end)
     check("Tell me in chat when KOS comes in", "\"KOS from Bob: 12 players\"",
         function() return db().kosTell ~= false end, function(v) db().kosTell = v end)
-    check("KOS and WANTED on the map", "where they were last seen – by you, your guild or friends – the last hour, world map and minimap",
+    check("KOS and WANTED on the map", "where they were last seen – by you, your guild or friends – world map and minimap",
         function() return db().kosMap ~= false end, function(v) db().kosMap = v; if ns.RefreshSeenPins then ns.RefreshSeenPins() end end)
+    stepper("    for", "minutes after the last sighting (10, 20 or 30) – fainter as it ages",
+        function() return ns.MapPinMinutes and ns.MapPinMinutes() or 10 end,
+        function(d)
+            local m = math.max(10, math.min(30, (ns.MapPinMinutes and ns.MapPinMinutes() or 10) + d * 10))
+            db().kosMapMin = m ~= 10 and m or nil
+            if ns.RefreshSeenPins then ns.RefreshSeenPins() end
+        end)
     check("Killing blow", "a big KILLING BLOW when you land one on an enemy player – yours only (/wx kb: a test)",
         function() return db().kbSplash ~= false end, function(v) db().kbSplash = v end)
     y = y - 4
@@ -3778,6 +3785,8 @@ local function Ago(sec)
 end
 
 -- History lines for a tooltip: KOS, kills, seen, note.
+-- "Tarren Mill, Hillsbrad Foothills" -> "Tarren Mill" (for lists of places)
+function ns.ShortPlace(z) return type(z) == "string" and (z:match("^([^,]+)") or z) or "?" end
 local function AgoLong(sec)
     if sec < 3600 then return math.max(1, math.floor(sec / 60)) .. " min" end
     if sec < 86400 then return math.floor(sec / 3600) .. " h" end
@@ -3821,8 +3830,32 @@ function ns.AddEnemyHistoryLines(key)
                 .. (last.z and (" in " .. last.z) or ""), 0.4, 1, 0.4, true)
         end
     end
-    GameTooltip:AddLine("Seen " .. (r.seen or 1) .. " time" .. ((r.seen or 1) == 1 and "" or "s")
-        .. (r.firstSeen and (" · first " .. AgoLong(time() - r.firstSeen) .. " ago") or ""), 0.7, 0.7, 0.7)
+    if r.seen ~= 0 then   -- (0: only your guild or friends have seen this one)
+        GameTooltip:AddLine("Seen " .. (r.seen or 1) .. " time" .. ((r.seen or 1) == 1 and "" or "s")
+            .. (r.firstSeen and (" · first " .. AgoLong(time() - r.firstSeen) .. " ago") or ""), 0.7, 0.7, 0.7)
+    end
+    -- where: the last sighting (yours or one of your guild's / friends'), the last places, where they usually are
+    local now, a = time(), r.seenAt
+    if type(a) == "table" and a.t then
+        local by = (type(a.by) == "string" and not (ns.IsMe and ns.IsMe(a.by))) and (" by " .. (a.by:gsub("%-", " "))) or ""
+        GameTooltip:AddLine("Last seen " .. AgoLong(math.max(0, now - a.t)) .. " ago" .. by .. (a.z and (" · " .. a.z) or "")
+            .. ((a.x and a.y) and ("  (%.1f, %.1f)"):format(a.x * 100, a.y * 100) or ""), 1, 0.82, 0, true)
+    end
+    if type(r.where) == "table" and #r.where > 1 then
+        local list, had = {}, {}
+        for _, w in ipairs(r.where) do
+            local z = ns.ShortPlace(w.z)
+            if not had[z] then had[z] = true; list[#list + 1] = z .. " " .. AgoLong(math.max(0, now - (w.t or now))) end
+            if #list >= 3 then break end
+        end
+        GameTooltip:AddLine("Lately: " .. table.concat(list, " · "), 0.7, 0.7, 0.7, true)
+    end
+    local usual = ns.UsualPlaces and ns.UsualPlaces(key, 3) or {}
+    if #usual > 0 and usual[1][2] > 1 then
+        local t = {}
+        for _, u in ipairs(usual) do t[#t + 1] = ns.ShortPlace(u[1]) .. " " .. u[2] .. "×" end
+        GameTooltip:AddLine("Usually: " .. table.concat(t, " · "), 0.7, 0.7, 0.7, true)
+    end
     if r.avoid then GameTooltip:AddLine("Avoid – you don't play with this one", 1, 0.5, 0.25) end
     if r.note then GameTooltip:AddLine("Note: " .. r.note, 1, 1, 0.6, true) end
 end
@@ -14238,7 +14271,12 @@ end)() end
 do (function()
     local pins = {}   -- key -> { world, mini }
     local shown = {}  -- the keys on the map now (tests, /wx)
-    local HOURS = 1
+    -- how long a pin stays: 10, 20 or 30 minutes (10 unless picked). One in sight is seen again (and told) every
+    -- minute, so his pin stays as long as he's there.
+    function ns.MapPinMinutes()
+        local m = db() and tonumber(db().kosMapMin)
+        return (m == 20 or m == 30) and m or 10
+    end
     local function On() return db() and db().kosMap ~= false end
     local function Open(r) return r.wanted and ns.WantedState and ns.WantedState(r.wanted).open end
     local function Tip(self)
@@ -14259,8 +14297,8 @@ do (function()
         local usual = ns.UsualPlaces and ns.UsualPlaces(self.key, 3) or {}
         if #usual > 0 then
             local t = {}
-            for _, u in ipairs(usual) do t[#t + 1] = u[1] .. " " .. u[2] .. "×" end
-            GameTooltip:AddLine("Usually: " .. table.concat(t, ", "), 0.7, 0.7, 0.7, true)
+            for _, u in ipairs(usual) do t[#t + 1] = ns.ShortPlace(u[1]) .. " " .. u[2] .. "×" end
+            GameTooltip:AddLine("Usually: " .. table.concat(t, " · "), 0.7, 0.7, 0.7, true)
         end
         if r.note then GameTooltip:AddLine("Note: " .. r.note, 1, 1, 0.6, true) end
         GameTooltip:Show()
@@ -14298,17 +14336,17 @@ do (function()
             pcall(HBDP.RemoveAllMinimapIcons, HBDP, "WatchX-seen")
         end
         if not On() then return end
-        local now = time()
+        local now, KEEP = time(), ns.MapPinMinutes() * 60
         for key, r in pairs(db().enemies) do
             local a = r.seenAt
-            if a and a.m and a.x and now - (a.t or 0) < HOURS * 3600 and (ns.IsKOS(key, nil, r.guild) or Open(r)) then
+            if a and a.m and a.x and now - (a.t or 0) < KEEP and (ns.IsKOS(key, nil, r.guild) or Open(r)) then
                 shown[#shown + 1] = key
                 if HBDP then
                     local p = pins[key] or { world = Pin(false), mini = Pin(true) }
                     pins[key] = p
                     local cr, cg, cb = ClassColor(r.class)
                     local kos = ns.IsKOS(key, nil, r.guild)
-                    local age = (now - (a.t or now)) / (HOURS * 3600)
+                    local age = (now - (a.t or now)) / KEEP
                     for _, f in ipairs({ p.world, p.mini }) do
                         f.key = key
                         f.disc:SetVertexColor(cr, cg, cb, 1)

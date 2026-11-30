@@ -1,5 +1,5 @@
 # Where they are: every sighting (or fight) keeps the map and spot; KOS / WANTED ones a history of places, shared with
-# guild and friends (at most once a minute each); on the world map and minimap where they were last seen, the last hour.
+# guild and friends (at most once a minute each); on the world map and minimap where they were last seen, the last 10 minutes.
 import sys
 from harness import load, errors
 
@@ -50,8 +50,24 @@ check(not ev('pinned("Plain-Joe")') and ev('NS.db.enemies["Plain-Joe"].seenAt ~=
 check(ev('sent("~S~Plain-Joe~")') == 0, "…and not told")
 ex('NS.db.kosMap = false; NS.RefreshSeenPins()')
 check(not ev('pinned("Grim-Hex")'), "'KOS and WANTED on the map' off: none")
-ex('NS.db.kosMap = nil; tick(3700, 100); NS.RefreshSeenPins()')
-check(not ev('pinned("Grim-Hex")'), "an hour on: gone from the map")
+ex('NS.db.kosMap = nil; NS.RefreshSeenPins()')
+check(ev('pinned("Grim-Hex")'), "back on")
+# his tooltip in the lists: the last sighting, lately, usually
+ex('TIPL = {}; local al = GameTooltip.AddLine; GameTooltip.AddLine = function(self, t, ...) TIPL[#TIPL + 1] = t end; NS.AddEnemyHistoryLines("Grim-Hex"); GameTooltip.AddLine = al')
+tip = "\n".join(str(ev('TIPL[%d]' % i)) for i in range(1, int(ev('#TIPL')) + 1))
+print("    " + tip.replace("\n", "\n    "))
+check("Last seen" in tip and "(" in tip, "tooltip: last seen, where (with the spot)")
+check("Lately: Tarren Mill 1 min · Southshore 1 min" in tip and "Usually: Tarren Mill 2× · Southshore 1×" in tip, "tooltip: lately and usually")
+ex('tick(500, 100); NS.RefreshSeenPins()')
+check(ev('pinned("Grim-Hex")'), "8 minutes on: still on the map (fainter)")
+ex('tick(200, 100); NS.RefreshSeenPins()')
+check(not ev('pinned("Grim-Hex")'), "10 minutes on: gone from the map")
+ex('NS.db.kosMapMin = 30; NS.RefreshSeenPins()')
+check(ev('pinned("Grim-Hex")') and ev('NS.MapPinMinutes()') == 30, "set to 30 minutes: back on")
+ex('tick(1200, 100); NS.RefreshSeenPins()')
+check(not ev('pinned("Grim-Hex")'), "…and gone after 30")
+ex('NS.db.kosMapMin = 45')
+check(ev('NS.MapPinMinutes()') == 10, "anything else: 10")
 serrs = list(ev('SAFEERRS').values())
 check(len(serrs) == 0, "no errors caught by WatchX either " + (str(serrs[0])[:300] if serrs else ""))
 errs = errors(ev)
