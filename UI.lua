@@ -113,6 +113,43 @@ function ns.StyleTab(b, icon, coords)
     end
     return b
 end
+-- WatchX's own icons for its own symbols – KOS, a bounty, killed, GAMER #1, a guild, a friend, you, a note, avoid, kills,
+-- a killing blow, stealth – drawn like the store page's images (Media/Icons); or the game's (Settings > Enemies list).
+-- Spell and class icons are always the game's. ns.IC[name] is a spec { texture, l, r, t, b }, changed in place.
+local IC_PATH = "Interface\\AddOns\\WatchX\\Media\\Icons\\"
+local GAME_IC = {
+    skull = { "Interface\\TargetingFrame\\UI-RaidTargetingIcons", 0.75, 1, 0.25, 0.5 },
+    coin = { "Interface\\Icons\\INV_Misc_Coin_02" }, bone = { "Interface\\Icons\\INV_Misc_Bone_HumanSkull_01" },
+    crown = { "Interface\\Icons\\INV_Crown_01" }, tabard = { "Interface\\Icons\\INV_Shirt_GuildTabard_01" },
+    friend = { "Interface\\Icons\\Spell_Holy_PrayerOfHealing02" }, head = { "Interface\\Icons\\INV_Misc_Head_Human_01" },
+    note = { "Interface\\Icons\\INV_Misc_Note_01" }, pass = { "Interface\\Buttons\\UI-GroupLoot-Pass-Up", 0, 1, 0, 1 },
+    swords = { "Interface\\Icons\\INV_Sword_04" }, kb = { "Interface\\Icons\\Ability_Rogue_Eviscerate" },
+    stealth = { "Interface\\Icons\\Ability_Stealth" },
+}
+ns.IC = {}
+for k in pairs(GAME_IC) do ns.IC[k] = {} end
+function ns.UseIcons()
+    local own = not (db() and db().gameIcons)
+    for k, spec in pairs(ns.IC) do
+        local g = GAME_IC[k]
+        if own then spec[1], spec[2], spec[3], spec[4], spec[5] = IC_PATH .. k, 0, 1, 0, 1
+        else spec[1], spec[2], spec[3], spec[4], spec[5] = g[1], g[2], g[3], g[4], g[5] end
+    end
+end
+ns.UseIcons()
+-- one on a texture; one in a line of text
+function ns.SetIC(tex, spec)
+    tex:SetTexture(spec[1])
+    if spec[2] then tex:SetTexCoord(spec[2], spec[3], spec[4], spec[5]) else tex:SetTexCoord(0.08, 0.92, 0.08, 0.92) end
+end
+function ns.IT(k, size)
+    local s = ns.IC[k]
+    size = size or 13
+    if not s[2] then return ("|T%s:%d:%d:0:0:64:64:5:59:5:59|t"):format(s[1], size, size) end
+    if s[2] == 0 and s[3] == 1 and s[4] == 0 and s[5] == 1 then return ("|T%s:%d:%d|t"):format(s[1], size, size) end
+    return ("|T%s:%d:%d:0:0:256:256:%d:%d:%d:%d|t"):format(s[1], size, size, s[2] * 256, s[3] * 256, s[4] * 256, s[5] * 256)
+end
+
 function ns.TabState(b, on)
     b:SetAlpha(on and 1 or 0.55)
     if b.SetBackdropBorderColor then
@@ -1953,20 +1990,17 @@ local function BuildHistory()
     f.tabs = {}
     local prev
     -- the enemy side first; Avoid on its own at the end, apart and in orange: people on your side you don't play with
-    local SKULL = { 0.75, 1, 0.25, 0.5 }   -- (the skull in the raid icons sheet)
-    for _, t in ipairs({ { "all", "All players", "Interface\\Icons\\INV_Misc_Head_Human_01" },
-            { "kos", "KOS", "Interface\\TargetingFrame\\UI-RaidTargetingIcons", SKULL },
-            { "guilds", "KOS guilds", "Interface\\Icons\\INV_Shirt_GuildTabard_01" },
-            { "wanted", "Wanted", "Interface\\Icons\\INV_Misc_Coin_02" }, { "notes", "Notes", "Interface\\Icons\\INV_Misc_Note_01" },
-            { "standings", "Standings", "Interface\\Icons\\INV_Crown_01" },
-            { "avoid", "|cffff9a40Avoid|r", "Interface\\Buttons\\UI-GroupLoot-Pass-Up", { 0, 1, 0, 1 } },
-            { "me", "|cffffd100Me|r", "Interface\\Icons\\INV_Misc_Head_Human_02" } }) do
+    ns.UseIcons()
+    for _, t in ipairs({ { "all", "All players", "head" }, { "kos", "KOS", "skull" }, { "guilds", "KOS guilds", "tabard" },
+            { "wanted", "Wanted", "coin" }, { "notes", "Notes", "note" }, { "standings", "Standings", "crown" },
+            { "avoid", "|cffff9a40Avoid|r", "pass" }, { "me", "|cffffd100Me|r", "head" } }) do
         local b = FlatButton(f, t[2], 78, 24, function()
             f.tab = t[1]
             f.backTo, f.guildFilter, f.pcKey = nil, nil, nil
             ns.RefreshHistory()
         end)
-        ns.StyleTab(b, t[3], t[4])
+        ns.StyleTab(b, ns.IC[t[3]][1])
+        b.ic = t[3]
         if t[1] == "avoid" then b:SetPoint("TOPRIGHT", f, "TOPRIGHT", -16, -40)   -- your side: apart, at the far end
         elseif t[1] == "me" then   -- you: beside Avoid, with your own face
             b:SetPoint("RIGHT", f.avoidTab, "LEFT", -4, 0)
@@ -2105,7 +2139,10 @@ function ns.RefreshHistory()
     local standTab = f.tab == "standings"
     local huntersView = standTab and f.stView == "hunters"
     local cols = standTab and (huntersView and ns.STCOLS.hunters or ns.STCOLS.wanted) or guildsTab and GCOLS or wantedTab and WCOLS or PCOLS
-    for _, b in ipairs(f.tabs) do ns.TabState(b, b.key == f.tab) end
+    for _, b in ipairs(f.tabs) do
+        ns.TabState(b, b.key == f.tab)
+        if b.icon and b.ic and b.key ~= "me" then ns.SetIC(b.icon, ns.IC[b.ic]) end
+    end
     if f.lp then f.lp:Hide() end   -- (shown again below for a list)
     -- an enemy's card: instead of the tab's list
     if f.pcKey and f.pc and ns.RefreshPlayerCard(f) then
@@ -2305,10 +2342,7 @@ end
 -- killed of you and yours, who's killed them, your killing blows), Bounty & latest; the whole history under it.
 do
     local BOX_H = 192
-    local SKULL = { "Interface\\TargetingFrame\\UI-RaidTargetingIcons", 0.75, 1, 0.25, 0.5 }
-    local COIN = { "Interface\\Icons\\INV_Misc_Coin_02" }
-    local BONE = { "Interface\\Icons\\INV_Misc_Bone_HumanSkull_01" }
-    local SWORDS = { "Interface\\Icons\\INV_Sword_04" }
+    local SKULL, COIN, BONE, SWORDS = ns.IC.skull, ns.IC.coin, ns.IC.bone, ns.IC.swords
     local function Show(name) return ((name or "?"):gsub("%-", " ")) end
     local function Ago(t) return ns.AgoLong and ns.AgoLong(math.max(0, time() - (t or time()))) or "" end
     local function Hex(r, g, b) return ("|cff%02x%02x%02x"):format(math.floor(r * 255), math.floor(g * 255), math.floor(b * 255)) end
@@ -2585,13 +2619,8 @@ end
 -- newest first, with filters.
 do
     local BOX_H = 168
-    local SKULL = { "Interface\\TargetingFrame\\UI-RaidTargetingIcons", 0.75, 1, 0.25, 0.5 }
-    local COIN = { "Interface\\Icons\\INV_Misc_Coin_02" }
-    local BONE = { "Interface\\Icons\\INV_Misc_Bone_HumanSkull_01" }
-    local SWORDS = { "Interface\\Icons\\INV_Sword_04" }
-    local KB = { "Interface\\Icons\\Ability_Rogue_Eviscerate" }
-    local NOTE = { "Interface\\Icons\\INV_Misc_Note_01" }
-    local STEALTH = { "Interface\\Icons\\Ability_Stealth" }
+    local SKULL, COIN, BONE, SWORDS = ns.IC.skull, ns.IC.coin, ns.IC.bone, ns.IC.swords
+    local KB, NOTE, STEALTH = ns.IC.kb, ns.IC.note, ns.IC.stealth
     local FILTER = { kills = { kill = true }, deaths = { death = true },
         bounties = { post = true, claim = true, claimedMine = true, paidIn = true, paidOut = true },
         lists = { kos = true, note = true }, warnings = { warnKos = true, warnWanted = true, warnStealth = true } }
@@ -2735,6 +2764,7 @@ do
         for _, o in ipairs(s.owe or {}) do oweN, oweC = oweN + 1, oweC + o.copper end
         me.owe:SetText(oweN > 0 and ("|cffffa000You owe " .. ns.GoldText(oweC) .. " – pay at a mailbox|r") or "")
         local T = me.tiles
+        for i, k in ipairs({ "swords", "kb", "bone", "skull", "coin", "coin" }) do ns.SetIC(T[i].icon, ns.IC[k]) end
         T[1].value:SetText(s.kills or 0)
         T[2].value:SetText("|cffffd100" .. (s.kbs or 0) .. "|r")
         T[3].value:SetText(s.deaths or 0)
@@ -2831,18 +2861,8 @@ end
 -- card; right-click: the quick menu as before. Filled when shown or something changed – never per frame.
 do
     local ROW, LIST_W = 30, 600
-    local SKULL = { "Interface\\TargetingFrame\\UI-RaidTargetingIcons", 0.75, 1, 0.25, 0.5 }
-    local COIN = { "Interface\\Icons\\INV_Misc_Coin_02" }
-    local BONE = { "Interface\\Icons\\INV_Misc_Bone_HumanSkull_01" }
-    local HEAD = { "Interface\\Icons\\INV_Misc_Head_Human_01" }
-    local TABARD = { "Interface\\Icons\\INV_Shirt_GuildTabard_01" }
-    local NOTE = { "Interface\\Icons\\INV_Misc_Note_01" }
-    local SWORDS = { "Interface\\Icons\\INV_Sword_04" }
-    local PASS = { "Interface\\Buttons\\UI-GroupLoot-Pass-Up", 0, 1, 0, 1 }
-    local T_SW = "|TInterface\\Icons\\INV_Sword_04:12:12:0:0:64:64:5:59:5:59|t"
-    local T_BO = "|TInterface\\Icons\\INV_Misc_Bone_HumanSkull_01:12:12:0:0:64:64:5:59:5:59|t"
-    local T_CO = "|TInterface\\Icons\\INV_Misc_Coin_02:12:12:0:0:64:64:5:59:5:59|t"
-    local T_NOTE = "|TInterface\\Icons\\INV_Misc_Note_01:12:12:0:0:64:64:5:59:5:59|t"
+    local SKULL, COIN, BONE, HEAD = ns.IC.skull, ns.IC.coin, ns.IC.bone, ns.IC.head
+    local TABARD, NOTE, SWORDS, PASS = ns.IC.tabard, ns.IC.note, ns.IC.swords, ns.IC.pass
     local function Plain(v) if issecretvalue and v ~= nil and issecretvalue(v) then return nil end return v end
     local function Show(name) return ((name or "?"):gsub("%-", " ")) end
     local function Ago(t) return ns.AgoLong and ns.AgoLong(math.max(0, time() - (t or time()))) or "" end
@@ -3361,7 +3381,7 @@ do
                 r.sub:SetText(it.kos == 1 and "|cffff3030KOS guild|r" or (it.players > 0 and "met" or "not met yet"))
                 r.cells[1]:SetText(it.players)
                 r.cells[2]:SetText(it.kosPlayers > 0 and ("|cffff3030" .. it.kosPlayers .. "|r") or "|cff808080–|r")
-                r.cells[3]:SetText("|cff5fdc5f" .. T_SW .. " " .. it.kills .. "|r  |cffff5a5a" .. T_BO .. " " .. it.deaths .. "|r")
+                r.cells[3]:SetText("|cff5fdc5f" .. ns.IT("swords") .. " " .. it.kills .. "|r  |cffff5a5a" .. ns.IT("bone") .. " " .. it.deaths .. "|r")
                 r.cells[4]:SetText(it.lastSeen > 0 and Ago(it.lastSeen) or "|cff808080–|r")
             else
                 local rec = it.r
@@ -3375,7 +3395,7 @@ do
                 if kind == "wanted" then
                     local w, st = rec.wanted, it.st or ns.WantedState(rec.wanted)
                     r.sub:SetText(w.note or line)
-                    r.cells[1]:SetText("|cffffa000" .. T_CO .. " " .. (ns.WantedReward(w) or "?") .. (st.limit > 1 and " a kill" or "") .. "|r")
+                    r.cells[1]:SetText("|cffffa000" .. ns.IT("coin") .. " " .. (ns.WantedReward(w) or "?") .. (st.limit > 1 and " a kill" or "") .. "|r")
                     r.cells[2]:SetText(st.kills .. "/" .. st.limit)
                     r.barBg:ClearAllPoints()
                     r.barBg:SetPoint("LEFT", r, "LEFT", COLS.wanted[3][2] + 34, 0)
@@ -3390,10 +3410,10 @@ do
                     r.sub:SetText(line)
                     if kind == "player" then
                         r.cells[1]:SetText(rec.lastSeen and (Ago(rec.lastSeen) .. (rec.zone and ("  |cff9d9282· " .. ns.ShortPlace(rec.zone) .. "|r") or "")) or "|cff808080–|r")
-                        r.cells[2]:SetText("|cff5fdc5f" .. T_SW .. " " .. (rec.kills or 0) .. "|r  |cffff5a5a" .. T_BO .. " " .. (rec.deaths or 0) .. "|r")
+                        r.cells[2]:SetText("|cff5fdc5f" .. ns.IT("swords") .. " " .. (rec.kills or 0) .. "|r  |cffff5a5a" .. ns.IT("bone") .. " " .. (rec.deaths or 0) .. "|r")
                         local wst = rec.wanted and ns.WantedState(rec.wanted)
                         r.cells[3]:SetText((it.kos and "|cffff3030KOS|r " or "") .. ((wst and wst.open) and "|cffffa000WANTED|r " or "")
-                            .. (rec.avoid and "|cffff9a40AVOID|r " or "") .. (rec.note and T_NOTE or ""))
+                            .. (rec.avoid and "|cffff9a40AVOID|r " or "") .. (rec.note and ns.IT("note") or ""))
                         r.cells[4]:SetText("")
                     else   -- notes / avoid: the note up front
                         r.cells[1]:SetText(rec.note and ("|cffffff99" .. rec.note .. "|r") or "|cff808080–|r")
@@ -3430,13 +3450,7 @@ end
 -- one's card; the latest under the board. Filled when the tab is shown or something changes, never per frame.
 do
     local KB_ROW, KB_ROWS, BOARD_W = 30, 7, 600
-    local SKULL = { "Interface\\TargetingFrame\\UI-RaidTargetingIcons", 0.75, 1, 0.25, 0.5 }
-    local COIN = { "Interface\\Icons\\INV_Misc_Coin_02" }
-    local BONE = { "Interface\\Icons\\INV_Misc_Bone_HumanSkull_01" }
-    local CROWN = { "Interface\\Icons\\INV_Crown_01" }
-    local T_SKULL = "|TInterface\\TargetingFrame\\UI-RaidTargetingIcons:13:13:0:0:256:256:192:256:64:128|t"
-    local T_COIN = "|TInterface\\Icons\\INV_Misc_Coin_02:13:13:0:0:64:64:5:59:5:59|t"
-    local T_BONE = "|TInterface\\Icons\\INV_Misc_Bone_HumanSkull_01:13:13:0:0:64:64:5:59:5:59|t"
+    local SKULL, COIN, BONE, CROWN = ns.IC.skull, ns.IC.coin, ns.IC.bone, ns.IC.crown
     local REL = {
         you = { "You", 1, 0.82, 0, "Interface\\Icons\\INV_Misc_Head_Human_01" },
         guild = { "Guild", 0.25, 1, 0.25, "Interface\\Icons\\INV_Shirt_GuildTabard_01" },
@@ -3524,8 +3538,7 @@ do
             local ok = pcall(SetPortraitTexture, tex, "player")
             if ok then tex:SetTexCoord(0, 1, 0, 1) return end
         end
-        tex:SetTexture((REL[rel] or REL.ally)[5])
-        tex:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+        ns.SetIC(tex, ns.IC[rel == "guild" and "tabard" or rel == "friend" and "friend" or "head"])
     end
     function ns.RelLabel(rel) return (REL[rel] or REL.ally)[1] end
     -- an enemy's name in their class colour, with KOS / WANTED after it (short: the first name only)
@@ -3776,7 +3789,7 @@ do
         if info and info.rank then relText = relText .. " · " .. info.rank end
         if info and info.online ~= nil and rel ~= "you" then relText = relText .. (info.online and " · |cff40ff40online|r" or " · offline") end
         kb.cardRel:SetText(relText)
-        kb.cardStats:SetText("|cffff3030" .. T_SKULL .. " " .. p.kosKills .. " KOS kills|r     |cffffa000" .. T_COIN .. " "
+        kb.cardStats:SetText("|cffff3030" .. ns.IT("skull") .. " " .. p.kosKills .. " KOS kills|r     |cffffa000" .. ns.IT("coin") .. " "
             .. p.bounties .. " · " .. ns.GoldText(p.copper) .. "|r")
         local L = kb.lines
         L.w = kb.card:GetWidth() - 20
@@ -3823,6 +3836,7 @@ do
     function ns.RefreshKillboard(f)
         local kb = f.kb
         if not kb then return end
+        for i, k in ipairs({ "skull", "coin", "bone", "crown" }) do ns.SetIC(kb.tiles[i].icon, ns.IC[k]) end   -- (the icons you picked)
         local data = ns.Killboard and ns.Killboard() or { people = {}, totals = { kosKills = 0, bounties = 0, copper = 0, kosKilledUs = 0 }, feed = {} }
         local T = data.totals
         kb.tiles[1].value:SetText("|cffff3030" .. T.kosKills .. "|r")
@@ -3854,10 +3868,10 @@ do
             r.name:SetText(Show(p.name))
             r.name:SetTextColor(cr, cg, cb)
             r.rel:SetText(ns.RelLabel(rel))
-            r.cells[3]:SetText("|cffff3030" .. T_SKULL .. " " .. p.kosKills .. "|r")
-            r.cells[4]:SetText((p.bounties > 0 and "|cffffa000" or "|cff808080") .. T_COIN .. " " .. p.bounties .. "|r")
+            r.cells[3]:SetText("|cffff3030" .. ns.IT("skull") .. " " .. p.kosKills .. "|r")
+            r.cells[4]:SetText((p.bounties > 0 and "|cffffa000" or "|cff808080") .. ns.IT("coin") .. " " .. p.bounties .. "|r")
             r.cells[5]:SetText(p.copper > 0 and ("|cffffd100" .. ns.GoldText(p.copper) .. "|r") or "|cff808080–|r")
-            r.cells[6]:SetText("|cff9d9282" .. T_BONE .. " " .. p.kosDeaths .. "|r")
+            r.cells[6]:SetText("|cff9d9282" .. ns.IT("bone") .. " " .. p.kosDeaths .. "|r")
             local topKey, topN = nil, 0
             for k, c in pairs(p.kosVictims) do if c > topN or (c == topN and k < (topKey or "~")) then topKey, topN = k, c end end
             r.cells[7]:SetText(topKey and (ns.EnemyText(topKey, false, true) .. " ×" .. topN) or "|cff808080–|r")
@@ -4063,6 +4077,12 @@ function ns.BuildNearbySettings()
         function() return db().nearbyShowEmpty == true end, function(v) db().nearbyShowEmpty = v end)
     check("Ping and fps in the list's title", "green / yellow / red",
         function() return db().nearbyStats ~= false end, function(v) db().nearbyStats = v end)
+    check("WatchX's own icons", "in the Enemies window: KOS, bounties, kills … – off: the game's",
+        function() return db().gameIcons ~= true end, function(v)
+            db().gameIcons = (not v) or nil
+            ns.UseIcons()
+            if ns.RefreshHistory then ns.RefreshHistory() end
+        end)
     P.max = stepper("Max players shown", "3 – 20 · the newest first", function() return ns.NearbyMax() end, function(d)
         db().nearbyMax = math.max(3, math.min(ns.NB_ROWS, ns.NearbyMax() + d)); ns.RefreshUI()
     end)
