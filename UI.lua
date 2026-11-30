@@ -5205,9 +5205,10 @@ local function MiniLines(all)
             add("Friendly players", "|cff808080watching|r")
         end
     end
-    -- nothing watched: a hint to pick something, or (auto-hide) nothing at all – unlocked it still shows
+    -- nothing watched: a hint to pick something, or (auto-hide) nothing at all. The rare scan off: nothing, unlocked
+    -- too (no "Rare scan off" to place it by – the Enemies list under it moves it, dragged)
     if #lines == 0 and scanOff then
-        if all then add("|cff808080Rare scan off|r") end   -- (unlocked: something to place it by)
+        -- (nothing)
     elseif #lines == 0 and not quiet and (all or not d.hideIdle) then
         add("|cff808080Nothing watched – click to pick|r")
     end
@@ -5286,14 +5287,10 @@ local function BuildMini()
         ns.UpdateChatLogPrompt()
     end)
     m:SetScript("OnClick", function(_, button)
-        if moving then   -- unlocked: dragging only; right-click puts the size back
-            if button == "RightButton" and not InCombatLockdown() then
-                db().miniScale, db().miniWidth = nil, nil
-                SetScaleKeepTop(mini, 1)
-                SavePoint(mini, "miniPoint")
-                RefreshMini()
-                ns.UpdateChatLogPrompt()
-            end
+        if moving then   -- unlocked: drag it; a click: its settings; right-click: its menu (Normal size, Settings…)
+            if InCombatLockdown() then return end
+            if button == "RightButton" and ns.MoveMenu then ns.MoveMenu(mini)
+            elseif button == "LeftButton" and ns.MoveSettings then ns.MoveSettings(mini) end
             return
         end
         if button == "RightButton" then
@@ -5320,7 +5317,7 @@ end
 -- See-through (not hidden) when it has nothing to show, is switched off, or the big target bar is there.
 local function ApplyMini()
     if not mini then return end
-    local vis = moving or (db().show and mini.count > 0 and (OwnSpot() or not TargetShown()))
+    local vis = (moving and mini.count > 0) or (db().show and mini.count > 0 and (OwnSpot() or not TargetShown()))
     mini.visible = vis and true or false
     mini:SetAlpha(vis and 1 or 0)
     if MiniFrozen() then return end
@@ -5374,7 +5371,7 @@ function RefreshMini()
     if moving then
         miniLabel = miniLabel or MakeLabel("WatchXMiniLabel")
         miniLabel:Set(mini, "|cffffd100Mini bar|r · drag to move · right edge: width · bottom edge: text size (" .. Pct(mini:GetScale() or 1)
-            .. ") · right-click: reset size · Lock: top of the screen")
+            .. ") · click: settings · right-click: normal size, hide · Lock: top of the screen")
     elseif miniLabel then
         miniLabel:Hide()
     end
@@ -5437,7 +5434,7 @@ local function BuildAlertSpot()
         self:SetPoint("TOP", UIParent, "BOTTOMLEFT", x / sc, top / sc)
         alertLabel = alertLabel or MakeLabel("WatchXAlertLabel")
         alertLabel:Set(self, "|cffff6060Alert|r · drag to move · right edge: width · bottom edge: text size (" .. Pct(sc)
-            .. ") · right-click: reset size")
+            .. ") · click: settings · right-click: normal size")
     end
     f.Place = Place
     local function Remember(self)
@@ -5459,18 +5456,23 @@ local function BuildAlertSpot()
         Remember(self)
         Place(self)
     end)
-    f:SetScript("OnClick", function(self)   -- right-click: size back to normal
+    function ns.AlertNormalSize()   -- (its menu, unlocked: Normal size)
         db().alertScale, db().alertWidth = nil, nil
-        SetScaleKeepTop(self, 1)
-        Remember(self)
-        Place(self)
+        SetScaleKeepTop(f, 1)
+        Remember(f)
+        Place(f)
+    end
+    f:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    f:SetScript("OnClick", function(self, button)   -- click: its settings; right-click: its menu (Normal size …)
+        if InCombatLockdown() then return end
+        if button == "RightButton" then ns.MoveMenu(self) else ns.MoveSettings(self) end
     end)
     AddGrips(f, function(self, st, cx, cy)
         SizeTo(self, st, cx, cy, TARGET_H, "alertScale", "alertWidth")
         self:SetWidth(math.max(220, self.text:GetStringWidth() + 64, db().alertWidth or 0))
         Remember(self)
         alertLabel:Set(self, "|cffff6060Alert|r · drag to move · right edge: width · bottom edge: text size (" .. Pct(self:GetScale() or 1)
-            .. ") · right-click: reset size")
+            .. ") · click: settings · right-click: normal size")
     end, function(self) Place(self) end)
     f:Hide()
     return f
@@ -5490,7 +5492,7 @@ local function LockBar()
     Flat(f)
     local text = f:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
     text:SetPoint("LEFT", f, "LEFT", 12, -1)
-    text:SetText("|cffffd100WatchX unlocked|r – drag the bars, pull their edges")
+    text:SetText("|cffffd100WatchX unlocked|r – drag the bars · click one: its settings · right-click: hide")
     f.lock = Button(f, "Lock", 80, 22, function() ns.StopMove() end)
     f.lock:SetPoint("RIGHT", f, "RIGHT", -8, -1)
     -- the names over the bars: off unless you want them (hovering a bar shows its name and how to move it)
@@ -5519,7 +5521,7 @@ local function LockBar()
             "|cffaaaaaaThe ones in a column down the middle go exactly to the middle; the ones off to the side keep their place beside them.|r")
     end)
     f.center:SetScript("OnLeave", function() GameTooltip:Hide() end)
-    f:SetWidth(660)
+    f:SetWidth(770)
     f:Hide()
     lockBar = f
     return f
@@ -5568,6 +5570,7 @@ function ns.StartMove(keepWindow)
     if ns.PortsMove then ns.PortsMove(true) end
     if ns.KBMove then ns.KBMove(true) end
     if ns.DispelMove then ns.DispelMove(true) end
+    if ns.HookMoveMenus then ns.HookMoveMenus() end   -- (right-click one: hide it, or its settings)
 end
 
 function ns.ToggleUnlock()
@@ -5883,9 +5886,19 @@ local function BuildNearby()
     f:SetScript("OnLeave", GameTooltip_Hide)
     ns.MoveHover(f, function(self) return not self.attached end)
     f:SetScript("OnDragStart", function(self)
-        if moving and not self.attached and not InCombatLockdown() then self.dragging = true; self:StartMoving() end
+        if not moving or InCombatLockdown() then return end
+        if self.attached then   -- under the mini bar: the mini bar moves, the list with it
+            if mini then mini.dragging = true; mini:StartMoving() end
+            return
+        end
+        self.dragging = true; self:StartMoving()
     end)
     f:SetScript("OnDragStop", function(self)
+        if self.attached and mini and mini.dragging then
+            local stop = mini:GetScript("OnDragStop")
+            if stop then stop(mini) end
+            return
+        end
         if not self.dragging then return end   -- a stray drag (locked, attached, in combat) doesn't touch it
         self.dragging = nil
         self:StopMovingOrSizing()
@@ -6895,6 +6908,81 @@ function ns.CenterLayout()
     if ns.RefreshUI then ns.RefreshUI() end
     ns.Print(moved > 0 and ("To the middle: " .. moved .. " moved.") or "Already in the middle.")
     return moved
+end
+
+-- Unlocked, right-click any of them: its name, Hide (where it can be switched off – back from the settings) and
+-- Settings… (its own page). The swing & wand timer and the cast bar have their own (a bar each to hide).
+do
+    local function Off(key, refresh) return function() db()[key] = false; if refresh then ns.Safe("hide", refresh) end end end
+    local MENUS = {
+        WatchXMini = { "Mini bar", "alerts", own = true, extra = { "Normal size", function()   -- (its own click: not hooked)
+            db().miniScale, db().miniWidth = nil, nil
+            SetScaleKeepTop(mini, 1)
+            SavePoint(mini, "miniPoint")
+            RefreshMini()
+            ns.UpdateChatLogPrompt()
+        end } },
+        WatchXNearby = { "Enemies list", "enemies", function() ns.SetNearby(false) end },
+        WatchXStealthToast = { "Warning cards", "enemies" },
+        WatchXAlertSpot = { "Alert", "alerts", own = true, extra = { "Normal size", function() if ns.AlertNormalSize then ns.AlertNormalSize() end end } },
+        WatchXLeveling = { "XP boosts", "level", Off("levelHelper", function() if ns.RefreshLevel then ns.RefreshLevel() end end) },
+        WatchXXPBar = { "XP bar", "level", Off("xpBar", function() if ns.RefreshXPBar then ns.RefreshXPBar() end end) },
+        WatchXEating = { "Eating & drinking timer", "main", Off("eatTimer", function() if ns.RefreshEating then ns.RefreshEating() end end) },
+        WatchXCombatText = { "+Combat / -Combat", "enemies", Off("combatText") },
+        WatchXRange = { "Range", "range", Off("plateRange", function() if ns.StartRange then ns.StartRange() end end) },
+        WatchXShield = { "Shield", "shield", Off("shieldBar", function() if ns.UpdateShield then ns.UpdateShield() end end) },
+        WatchXLowHP = { "Low health", "main", Off("lowHp", function() if ns.UpdateLowHP then ns.UpdateLowHP() end end) },
+        WatchXPorts = { "Teleports & portals", "main", Off("portsButton", function() if ns.RefreshPorts then ns.RefreshPorts() end end) },
+        WatchXKillingBlow = { "Killing blow", "kos", Off("kbSplash") },
+        WatchXProc = { "Class procs", "procs", Off("procs") },
+        WatchXProc2 = { "Class procs", "procs", Off("procs") },
+        WatchXRebuff = { "Rebuff icons", "rebuff", Off("rebuffOn") },
+        WatchXDispels = { "Dispels", "kos", Off("dispels") },
+    }
+    ns.MOVE_MENUS = MENUS
+    function ns.MoveMenu(f)
+        local m = f and f.GetName and MENUS[f:GetName() or ""]
+        if not m then return end
+        local items = {}
+        if m.extra then items[#items + 1] = m.extra end
+        if m[3] then
+            items[#items + 1] = { "Hide " .. m[1]:lower() .. "  |cff9d9282(back: Settings)|r", function()
+                m[3]()
+                f:Hide()
+                if ns.RefreshUI then ns.RefreshUI() end
+            end }
+        end
+        items[#items + 1] = { "Settings…", function() ns.OpenWindow(m[2]) end }
+        ns.ShowMenu(f, m[1], items)
+    end
+    -- a click (the mouse didn't move between down and up), not a drag
+    function ns.MoveDown(self) local x, y = GetCursorPosition() self.wxDown = { x or 0, y or 0 } end
+    function ns.MoveClicked(self)
+        local d = self.wxDown
+        self.wxDown = nil
+        if not d then return false end
+        local x, y = GetCursorPosition()
+        return math.abs((x or 0) - d[1]) < 5 and math.abs((y or 0) - d[2]) < 5
+    end
+    -- its settings page (unlocked, clicked)
+    function ns.MoveSettings(f)
+        local m = f and f.GetName and MENUS[f:GetName() or ""]
+        if m then ns.OpenWindow(m[2]) end
+    end
+    function ns.HookMoveMenus()
+        for name in pairs(MENUS) do
+            local f = _G[name]
+            if f and f.HookScript and not f.wxMenu and not MENUS[name].own then
+                f.wxMenu = true
+                f:HookScript("OnMouseDown", ns.MoveDown)
+                f:HookScript("OnMouseUp", function(self, button)
+                    if not moving or InCombatLockdown() then return end
+                    if button == "RightButton" then ns.MoveMenu(self)
+                    elseif button == "LeftButton" and ns.MoveClicked(self) then ns.MoveSettings(self) end
+                end)
+            end
+        end
+    end
 end
 
 -- ---------------------------------------------------------------- chat log bar (secure) and send bar
@@ -11592,9 +11680,13 @@ do (function()
             SavePoint(self, "swingPoint")
             if label then label:Set(self, "|cffffd100Swing & wand timer|r · drag to move · wheel: size · right-click: hide a bar (" .. Pct(self:GetScale()) .. ")") end
         end)
-        -- unlocked, right-click: hide (or show) the swing bar or the wand bar – a caster may want only the wand's
+        -- unlocked, right-click: hide (or show) the swing bar or the wand bar – a caster may want only the wand's;
+        -- a click: its settings
+        box:SetScript("OnMouseDown", function(self) ns.MoveDown(self) end)
         box:SetScript("OnMouseUp", function(self, button)
-            if button ~= "RightButton" or not moving then return end
+            if not moving then return end
+            if button == "LeftButton" then if ns.MoveClicked(self) then ns.OpenSwingSettings() end return end
+            if button ~= "RightButton" then return end
             ns.ShowMenu(self, "Swing & wand timer", {
                 { SwingOn() and "Hide the swing bar" or "Show the swing bar", function() db().swingTimer = not SwingOn(); ns.RefreshSwing() end },
                 { WandOn() and "Hide the wand bar" or "Show the wand bar", function() db().wandTimer = not WandOn(); ns.RefreshSwing() end },
@@ -12250,8 +12342,11 @@ do (function()
             SavePoint(self, "castPoint")
             if label then label:Set(self, "|cffffd100Cast bar|r · drag to move · wheel: size · right-click: hide it (" .. Pct(self:GetScale()) .. ")") end
         end)
+        box:SetScript("OnMouseDown", function(self) ns.MoveDown(self) end)
         box:SetScript("OnMouseUp", function(self, button)
-            if button ~= "RightButton" or not moving then return end
+            if not moving then return end
+            if button == "LeftButton" then if ns.MoveClicked(self) then ns.OpenCastSettings() end return end
+            if button ~= "RightButton" then return end
             ns.ShowMenu(self, "Cast bar", {
                 { "Hide the cast bar", function() db().castBar = false; ns.RefreshCast() end },
                 { "Settings…", function() ns.OpenCastSettings() end },
@@ -19500,7 +19595,7 @@ end)() end
 do (function()
     local NEWS = {   -- newest first
         { v = "2.38.0", items = {
-            { "To the middle", "A new resolution or UI scale left your bars off to one side: they're now kept against the middle of the screen, and Unlock bars has a To the middle button that puts them back.",
+            { "To the middle", "A new resolution or UI scale left your bars off to one side: they're now kept against the middle of the screen, and Unlock bars has a To the middle button that puts them back. Unlocked, click a bar: its settings – right-click: hide it.",
               "Interface\\Icons\\INV_Misc_Spyglass_03", function() if ns.StartMove then ns.StartMove() end end },
             { "Cast bar", "Your own casts, like Quartz: the spell's icon (its size yours), the time, and your latency in red at the end – cast the next one there. Off unless you switch it on: Settings > Cast bar.",
               "Interface\\Icons\\Spell_Frost_FrostBolt02", function() if ns.CastDemo then ns.CastDemo() end end },

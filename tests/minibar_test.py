@@ -24,7 +24,11 @@ check(name not in text(), "scan off: a watched rare isn't on the bar (it isn't l
 ex('NS.SetScan(true); tick(1.5)')
 check(name in text(), "scan on again: it is")
 ex('NS.SetScan(false); NS.StartMove(true); tick(1.5)')
-check("Rare scan off" in text() and ev('WatchXMini.visible') == True, "unlocked: shown, 'Rare scan off', to place it by")
+check("Rare scan off" not in text() and ev('WatchXMini.visible') == False, "unlocked, the rare scan off: no 'Rare scan off' bar (nothing on it)")
+# the Enemies list under it: dragging the list moves the mini bar (and the list with it)
+ex('NS.db.nearby = true; NS.db.nearbyAttach = true; NS.db.nearbyShowEmpty = true; NS.RefreshUI(); NS.AttachNearby(); tick(0.5, 0.1)')
+ex('MOVED = 0; local oS = WatchXMini.StartMoving; WatchXMini.StartMoving = function(self) MOVED = MOVED + 1 end; WatchXNearby:GetScript("OnDragStart")(WatchXNearby); WatchXNearby:GetScript("OnDragStop")(WatchXNearby); WatchXMini.StartMoving = oS')
+check(ev('MOVED') == 1 and ev('NS.db.miniPoint') is not None and ev('NS.db.miniPoint[2]') == "CENTER", "the list under it, dragged: the mini bar moves (and is saved)")
 ex('NS.StopMove(); NS.SetScan(true)')
 # the Enemies list's title: how many at the very end, ms / fps in the room between the title and it
 ex('NS.db.nearby = true; NS.db.nearbyStats = true; NS.db.nearbyShowEmpty = true; NS.RefreshUI(); tick(1.5)')

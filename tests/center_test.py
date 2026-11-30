@@ -66,7 +66,25 @@ check(ev('NS.db.swingPoint[2]') == "CENTER" and ev('NS.db.shieldPoint[2]') == "C
 check("To the middle" in str(ev('table.concat(CHATLINES, " ")')), "it says what it did")
 # never moved: where it always was
 check(ev('NS.db.kbPoint') is None, "(the killing blow never moved: not saved)")
-ex('NS.StopMove()')
+# right-click one while unlocked: its name, Hide (back from the settings), Settings…
+ex('MENU = nil; local oM = NS.ShowMenu; NS.ShowMenu = function(a, title, items) MENU = { title = title, items = items } end; WatchXShield:GetScript("OnMouseUp")(WatchXShield, "RightButton")')
+check(ev('MENU and MENU.title') == "Shield" and "Hide shield" in str(ev('MENU.items[1][1]')) and ev('MENU.items[2][1]') == "Settings…",
+      "unlocked, right-click the shield: 'Shield' – Hide shield, Settings…")
+ex('OPENED = nil; local oO = NS.OpenWindow; NS.OpenWindow = function(k) OPENED = k end; MENU.items[2][2](); NS.OpenWindow = oO')
+check(ev('OPENED') == "shield", "Settings…: its own page (Shield)")
+ex('MENU.items[1][2]()')
+check(ev('NS.db.shieldBar') is False and not ev('WatchXShield:IsShown()'), "Hide: switched off, gone")
+ex('MENU = nil; WatchXKillingBlow:GetScript("OnMouseUp")(WatchXKillingBlow, "RightButton")')
+check(ev('MENU and MENU.title') == "Killing blow", "every one has it (the killing blow too)")
+# a click (no drag): its settings page
+ex('OPENED = nil; local oO = NS.OpenWindow; NS.OpenWindow = function(k) OPENED = k end; WatchXKillingBlow:GetScript("OnMouseDown")(WatchXKillingBlow, "LeftButton"); WatchXKillingBlow:GetScript("OnMouseUp")(WatchXKillingBlow, "LeftButton"); NS.OpenWindow = oO')
+check(ev('OPENED') == "kos", "unlocked, click the killing blow: its settings (KOS & bounties)")
+ex('OPENED = nil; local oO = NS.OpenWindow; NS.OpenWindow = function(k) OPENED = k end; WatchXCastBar:GetScript("OnMouseDown")(WatchXCastBar, "LeftButton"); WatchXCastBar:GetScript("OnMouseUp")(WatchXCastBar, "LeftButton"); NS.OpenWindow = oO')
+check(ev('OPENED') == "castbar", "…the cast bar: its page")
+ex('OPENED = nil; local oO = NS.OpenWindow; NS.OpenWindow = function(k) OPENED = k end; local x = 0; GetCursorPosition = function() return x, 0 end; WatchXKillingBlow:GetScript("OnMouseDown")(WatchXKillingBlow, "LeftButton"); x = 80; WatchXKillingBlow:GetScript("OnMouseUp")(WatchXKillingBlow, "LeftButton"); NS.OpenWindow = oO; GetCursorPosition = function() return 0, 0 end')
+check(ev('OPENED') is None, "…a drag isn't a click: no page")
+ex('NS.StopMove(); MENU = nil; WatchXKillingBlow:GetScript("OnMouseUp")(WatchXKillingBlow, "RightButton")')
+check(ev('MENU') is None, "locked: no menu")
 err = errors(ev)
 check(not err, "no Lua errors" + ("" if not err else ": " + str(err)))
 print("center:", "ALL PASSED" if not fails else "%d FAILED" % len(fails))
