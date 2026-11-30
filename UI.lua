@@ -9618,7 +9618,7 @@ function ns.BuildBuffSettings()
     end
     local function groups() local d = db(); if type(d.buffGroups) ~= "table" then d.buffGroups = {} end return d.buffGroups end
 
-    check("Buff warnings", "mid-screen + sound + chat, also in combat",
+    check("Buff warnings", "mid-screen + chat (+ a sound, below), also in combat",
         function() return db().buffWarn ~= false end, function(v) db().buffWarn = v end)
     check("Also in cities and inns", "off: quiet while you're resting in town (same as on the XP boosts page)",
         function() return db().warnInCity == true end, function(v) db().warnInCity = v end)
@@ -9647,6 +9647,8 @@ function ns.BuildBuffSettings()
     y = y - 28
     check("Warn when it has run out", nil,
         function() return db().buffGone ~= false end, function(v) db().buffGone = v end)
+    check("Sound with it", "off: the warning without a sound (the XP boosts' too)",
+        function() return db().buffSound ~= false end, function(v) db().buffSound = v end)
     local test = Button(page, "Test", 70, 22, function() ns.BuffTest() end)
     test:SetPoint("TOPLEFT", page, "TOPLEFT", L, y - 2)
     y = y - 30
@@ -18657,6 +18659,7 @@ do (function()
                 function(v) db().levelHelper = v; if ns.RefreshLevel then ns.RefreshLevel() end end),
             Tick("Rebuff icons", "the buffs you're missing", function() return db().rebuffOn ~= false end, function(v) db().rebuffOn = v end),
             Tick("Buff warnings", "before a buff runs out", function() return db().buffWarn ~= false end, function(v) db().buffWarn = v end),
+            Tick("…with a sound", "off: the warning without a sound", function() return db().buffSound ~= false end, function(v) db().buffSound = v end),
             Tick("Eating and drinking timer", "time left, what you'll get", function() return db().eatTimer ~= false end,
                 function(v) db().eatTimer = v; if ns.RefreshEating then ns.RefreshEating() end end) } },
         { title = "Teleports and portals", img = "portals", show = Mage,
@@ -18888,6 +18891,8 @@ end)() end
 do (function()
     local NEWS = {   -- newest first
         { v = "2.38.0", items = {
+            { "Buff warnings without the sound", "A buff running out still says so mid-screen and in chat – the sound can be switched off: Buff warnings, \"Sound with it\".",
+              "Interface\\Icons\\Spell_Holy_Silence", function() if ns.OpenBuffSettings then ns.OpenBuffSettings() end end },
             { "Classic Era look", "WatchX in the old Classic Era UI's silver instead of Forever's gold – silver edges, cool black. Settings: Look, or the setup guide's first page.",
               "Interface\\Icons\\INV_Misc_Gem_Pearl_04", function() if ns.OpenSettings then ns.OpenSettings() end end },
             { "Who killed you – and who helped", "Killed by a player: the others on you too, and how much of the damage each dealt (from the game's damage meter) – \"62% · with Kari 30%\", in the Killboard, your page and theirs. /wx death: the last one.",

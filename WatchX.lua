@@ -2431,13 +2431,15 @@ ns.ItemName = ItemName
 ns.ItemTooltipText = ItemTooltipText   -- (the plain item's text, safely: the eating tiles read a food's with it)
 
 -- Warnings when a boost has run out (or a wait is over): a raid-warning line mid-screen, a sound and chat.
--- Not in combat (it waits until the fight is over) and not when you've just died.
+-- Not in combat (it waits until the fight is over) and not when you've just died. A buff's (kind "buff": a buff or a
+-- boost running out, or done): its sound only when "Sound with it" is ticked (normal) – the line and chat either way.
 local lastBoost, pendingWarn, fedGone = nil, {}, nil
-local function Warn(msg)
+local function Warn(msg, kind)
     Print("|cffffd100" .. msg .. "|r")
     if RaidNotice_AddMessage and RaidWarningFrame then
         pcall(RaidNotice_AddMessage, RaidWarningFrame, msg, ChatTypeInfo and ChatTypeInfo["RAID_WARNING"] or { r = 1, g = 0.82, b = 0 })
     end
+    if kind == "buff" and db and db.buffSound == false then return end
     if PlaySound and SOUNDKIT then pcall(PlaySound, SOUNDKIT.RAID_WARNING, "Master") end
 end
 
@@ -2447,6 +2449,7 @@ function ns.Done(msg)
     if RaidNotice_AddMessage and RaidWarningFrame then
         pcall(RaidNotice_AddMessage, RaidWarningFrame, msg, { r = 0.25, g = 1, b = 0.35 })
     end
+    if db and db.buffSound == false then return end
     local snd = SOUNDKIT and (SOUNDKIT.IG_QUEST_LIST_COMPLETE or SOUNDKIT.RAID_WARNING)
     if PlaySound and snd then pcall(PlaySound, snd, "Master") end
 end
@@ -2547,7 +2550,7 @@ local function CheckBoosts(now)
     if now.bagCd then pendingWarn.bagReady = nil end
     if (now.food or 0) > 0 then pendingWarn.food = nil end
     for k, msg in pairs(pendingWarn) do
-        Warn(msg)
+        Warn(msg, "buff")
         pendingWarn[k] = nil
     end
 end
@@ -3251,13 +3254,13 @@ function ns.CheckBuffs()
             -- (in a fight it can't be seen: it may have been renewed – the first good look after the fight decides)
         elseif not t.soon and soon > 0 and left <= soon and t.dur > soon + 5 and not (buffSelfRenew[k] and now < buffSelfRenew[k]) then
             t.soon = true
-            if not ns.QuietHere() then Warn(BuffMsg(t, left)) end
+            if not ns.QuietHere() then Warn(BuffMsg(t, left), "buff") end
         end
     end
     for k, p in pairs(buffPendingGone) do
         if now - p.at >= BUFF_GRACE and not fight then   -- still gone in a look it can trust
             buffPendingGone[k] = nil
-            if db.buffGone ~= false and not ns.QuietHere() then Warn(BuffMsg(p.t)) end
+            if db.buffGone ~= false and not ns.QuietHere() then Warn(BuffMsg(p.t), "buff") end
         end
     end
 end
@@ -5085,7 +5088,7 @@ end
 end)()
 
 function ns.BuffTest()
-    Warn("Water Breathing runs out in 0:30 – head for air!  |cff808080(a test)|r")
+    Warn("Water Breathing runs out in 0:30 – head for air!  |cff808080(a test)|r", "buff")
 end
 
 -- /wx nearby test: a few made-up enemies and a stealth card, to see what it looks like.

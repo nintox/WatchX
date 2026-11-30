@@ -56,6 +56,11 @@ check(sum("Well Fed has run out" in x for x in runout()) == 1, "Well Fed really 
 ex('WARNS = {}; look(60)')
 check(runout() == [], "and not again " + str(runout()))
 
+# the sound can be switched off: the warning still comes, quietly
+ex('PLAYS = 0; local oP = PlaySound; PlaySound = function(...) PLAYS = PLAYS + 1 end; NS.db.buffSound = false; CHATLINES = {}; NS.BuffTest(); PlaySound = oP')
+check(ev('PLAYS') == 0 and "Water Breathing" in str(ev('table.concat(CHATLINES, " ")')), "'Sound with it' off: the buff warning without a sound")
+ex('PLAYS = 0; local oP = PlaySound; PlaySound = function(...) PLAYS = PLAYS + 1 end; NS.db.buffSound = nil; NS.BuffTest(); PlaySound = oP')
+check(ev('PLAYS') == 1, "on (normal): with its sound")
 errs = errors(ev)
 check(len(errs) == 0, "no Lua errors " + (str(errs[0])[:300] if errs else ""))
 print("warnings:", "ALL PASSED" if not fails else "%d FAILED" % len(fails))
