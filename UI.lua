@@ -16165,7 +16165,7 @@ do (function()
             SetTimer(nil)
             -- it broke or ran out, its spell not ready yet: the bar stays, empty, the icon counting down till you can
             -- cast it again
-            local stay = cdName and db().shieldCdStay ~= false and Track(cdName, false)
+            local stay = cdName and db().shieldCdStay == true and Track(cdName, false)   -- (off unless ticked: gone, it's gone)
             -- a fight with the game's total hidden: it may hold a shield cast again just now – the game's word of it
             -- doesn't always come, and its cooldown may not tell (seen in game: an empty bar after Ice Barrier again).
             -- So the game's own total on the bar: it draws what's really there (empty when nothing is)
@@ -16276,8 +16276,8 @@ do (function()
         check("The amount", "how much is left", "shieldAmount", true)
         check("Icon", "the shield's icon beside the bar", "shieldIcon", true)
         check("Time left", "how long the shield lasts, on its icon – the seconds and a dark sweep", "shieldTimer", true)
-        check("Then when you can cast it again", "it broke or ran out: the bar stays, empty, the icon counting down its cooldown",
-            "shieldCdStay", true)
+        check("Then when you can cast it again", "it broke or ran out: the bar stays, empty, the icon counting down its cooldown – off: gone with it",
+            "shieldCdStay", false)
         check("Pulse when it runs out", "the bar pulses in its last 5 seconds", "shieldPulse", true)
         check("Wards with it", "the ones for one kind of damage only – a Fire Ward, a potion", "shieldWards", true)
         do   -- as lines, or as text
