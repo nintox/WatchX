@@ -107,16 +107,27 @@ ex('NS.db.procs = false; BUFF[12536] = true; fire("UNIT_AURA", "player"); tick(0
 check(ev('up()') == "", "switched off: nothing")
 ex('NS.db.procs = nil; BUFF[12536] = nil; fire("UNIT_AURA", "player"); tick(0.2, 0.1)')
 ex('CHATLINES = {}; SlashCmdList.WATCHX("procs"); tick(1, 0.1)')
-check(ev('up()') == "Missile Barrage + Clearcasting" and any("Class procs" in str(l) for l in ev('CHATLINES').values()), "/wx procs: two at once: " + str(ev('up()')))
+check(ev('up()') == "Missile Barrage + Clearcasting" and any("Class procs" in str(l) for l in ev('CHATLINES').values()), "/wx procs: one after another: " + str(ev('up()')))
+ex('tick(0.5, 0.1)')
+check(ev('#NS.ProcActive()') == 3 and ev('NS.ProcSlot(1).order:GetText()') == "1" and ev('NS.ProcSlot(3).order:GetText()') == "3",
+      "…three, numbered 1, 2, 3 in the order they line up")
+check(ev('NS.ProcSlot(3).pop:IsPlaying()'), "each slides in")
 ex('tick(5, 0.25)')
 check(ev('up()') == "", "the test ends")
 ex('NS.StartMove(true)')
-check(ev('WatchXProc:IsShown()') and ev('#NS.ProcActive()') == 2, "unlocked: two examples to place")
+check(ev('WatchXProc:IsShown()') and ev('#NS.ProcActive()') == 3 and ev('NS.ProcSlot(2).order:GetText()') == "2", "unlocked: three numbered examples to place")
 ex('NS.StopMove()')
 check(ev('not WatchXProc:IsShown()'), "locked: gone")
 ex('NS.OpenProcSettings()')
 check(ev('WatchXProcOptions and WatchXProcOptions:IsShown()'), "its page opens (General > Class procs)")
-ex('if WatchXSettings then WatchXSettings:Hide() end')
+ex('tick(1, 0.1)')
+check(ev('#NS.ProcActive()') == 3 and ev('NS.ProcSlot(1).order:GetText()') == "1", "while it's open: three numbered examples where they'd be")
+x0 = ev('({NS.ProcSlot(3):GetPoint()})[4]')
+ex('NS.db.procGap = 30; NS.ProcLayout()')
+x1 = ev('({NS.ProcSlot(3):GetPoint()})[4]')
+check(x1 != x0, "Space between changed: they move apart at once (%s -> %s)" % (x0, x1))
+ex('NS.db.procGap = nil; NS.ProcLayout(); WatchXProcOptions:Hide(); if WatchXSettings then WatchXSettings:Hide() end')
+check(ev('#NS.ProcActive()') == 0, "page closed: the examples gone")
 
 # your own buffs: by name (the ID learnt out of a fight), then by ID in a fight; on your target too
 ex(r"""
@@ -161,6 +172,7 @@ ex('NS.StopMove()')
 # the page: a row each, remove your own
 ex('NS.OpenProcSettings()')
 check(ev('WatchXProcAdd ~= nil'), "the page: a box to add your own")
+ex('WatchXProcOptions:Hide(); if WatchXSettings then WatchXSettings:Hide() end')
 ex('NS.RemoveProcBuff("Bloodlust"); tick(0.2, 0.1)')
 check(ev('up()') == "Power Word: Shield" and ev('#NS.db.procCustom') == 2, "removed: gone")
 ex('if WatchXSettings then WatchXSettings:Hide() end; BUFF[10901] = nil; NS.db.procCustom = nil; NS.db.procSpot = nil; fire("SPELLS_CHANGED"); tick(0.2, 0.1)')
@@ -219,6 +231,8 @@ CreateFrame = function(kind, name, parent, tmpl)
             b.SetDurationText = function(_, fs) b.gotTime = fs end
             b.SetDurationCooldown = function(_, cd) b.gotCd = cd end
             b.SetSpellName = function(_, fs) b.gotName = fs end
+            b.AddAuraAssignedAnimation = function(_, g) b.slideAnim = g end
+            b.AddAuraShownAnimation = function(_, g) b.shownAnims = (b.shownAnims or 0) + 1 end
             g.b = b
             o.initializeFrame(b)
         end
@@ -242,10 +256,11 @@ b = 'GROUPS.player1.b'
 check(ev(b + '.edge ~= nil and ' + b + '.gicon:IsShown()'), "the game's button dressed: its own icon (the right one, whatever Forever's IDs), WatchX's gold edge")
 check(ev(b + '.gotCount == ' + b + '.count and ' + b + '.gotTime == ' + b + '.time and ' + b + '.gotName == ' + b + '.name and ' + b + '.gotCd ~= nil'),
       "the game writes its stacks, time left and name in WatchX's texts, and runs the sweep")
-check(ev('GROUPS.player1.layout.elementWidth') == 52 and ev('GROUPS.player1.layout.elementSpacing') == 22, "close together: size 52, 22 apart (the page's Space between)")
+check(ev('GROUPS.player1.layout.elementWidth') == 52 and ev('GROUPS.player1.layout.elementSpacing') == 8, "close together: size 52, 8 apart as standard (Space between)")
+check(ev(b + '.slideAnim ~= nil') and ev(b + '.shownAnims') == 2, "the game told to slide it in when a proc comes, and to play its light while shown")
 check(ev('({GROUPS.target1.c:GetPoint()})[2] == GROUPS.player1.c'), "your target's after yours")
-ex('NS.db.procGap = 6; NS.db.procSize = 80; NS.db.procAlpha = 1; NS.db.procGlow = false; NS.db.procTime = "sweep"; NS.db.procOne = true; NS.ProcLayout()')
-check(ev('GROUPS.player1.layout.elementSpacing') == 6 and ev('GROUPS.player1.layout.elementWidth') == 80 and ev(b + ':GetWidth()') == 80, "Tight and Huge: the game's group follows")
+ex('NS.db.procGap = -4; NS.db.procSize = 80; NS.db.procAlpha = 1; NS.db.procGlow = false; NS.db.procTime = "sweep"; NS.db.procOne = true; NS.ProcLayout()')
+check(ev('GROUPS.player1.layout.elementSpacing') == -4 and ev('GROUPS.player1.layout.elementWidth') == 80 and ev(b + ':GetWidth()') == 80, "Tight and Huge: the game's group follows")
 check(ev('GROUPS.player1.c:GetAlpha()') == 1 and not ev(b + '.glow2:IsShown()') and not ev(b + '.time:IsShown()') and ev('GROUPS.player1.max') == 1,
       "full, no glow, a sweep not seconds, one at a time")
 ex('NS.db.procGap = nil; NS.db.procSize = nil; NS.db.procAlpha = nil; NS.db.procGlow = nil; NS.db.procTime = nil; NS.db.procOne = nil; NS.ProcLayout()')

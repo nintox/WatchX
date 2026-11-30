@@ -14009,6 +14009,7 @@ do (function()
     -- each they line up the way you pick – out from the middle, right, left, down or up – in the order they came (or
     -- newest first), or one at a time. WoW Forever's gold edge, a soft shadow, a quiet light that breathes; pops in.
     local SIZE = 52
+    local SlideIn
     local SPOTS = {
         { name = "WatchXProc",  point = "procPoint",  scale = "procScale",  grow = "procGrow",  def = { "CENTER", "CENTER", 0, 130 } },
         { name = "WatchXProc2", point = "procPoint2", scale = "procScale2", grow = "procGrow2", def = { "CENTER", "CENTER", 0, -170 } },
@@ -14061,6 +14062,36 @@ do (function()
         return f
     end
     local function Frame(s) return frames[s] or Build(s) end
+    -- the slide-in on a frame: two steps of one group – put a little way off (at once), then glide home while it fades
+    -- in and settles from a touch bigger. Where from: the way its spot grows (from below in the middle).
+    local function SlideFrom(s)
+        local grow = db()[SPOTS[s or 1].grow] or "center"
+        if grow == "right" then return 14, 0 elseif grow == "left" then return -14, 0
+        elseif grow == "up" then return 0, 14 end
+        return 0, -14
+    end
+    function SlideIn(f, s)
+        local g = f:CreateAnimationGroup()
+        local sx, sy = SlideFrom(s)
+        local t0 = g:CreateAnimation("Translation"); t0:SetOffset(sx, sy); t0:SetDuration(0); t0:SetOrder(1)
+        local a0 = g:CreateAnimation("Alpha"); a0:SetFromAlpha(0); a0:SetToAlpha(0); a0:SetDuration(0); a0:SetOrder(1)
+        local t1 = g:CreateAnimation("Translation"); t1:SetOffset(-sx, -sy); t1:SetDuration(0.26); t1:SetOrder(2)
+        if t1.SetSmoothing then t1:SetSmoothing("OUT") end
+        local a1 = g:CreateAnimation("Alpha"); a1:SetFromAlpha(0); a1:SetToAlpha(1); a1:SetDuration(0.22); a1:SetOrder(2)
+        local sc = g:CreateAnimation("Scale"); sc:SetDuration(0.26); sc:SetOrder(2)
+        if sc.SetScaleFrom then sc:SetScaleFrom(1.18, 1.18); sc:SetScaleTo(1, 1) elseif sc.SetScale then sc:SetScale(0.85, 0.85) end
+        if sc.SetOrigin then sc:SetOrigin("CENTER", 0, 0) end
+        if sc.SetSmoothing then sc:SetSmoothing("OUT") end
+        g.t0, g.t1, g.a1 = t0, t1, a1
+        return g
+    end
+    -- (the old way's icons: the slide's direction and the fade's end kept up with the page)
+    local function SlideTo(g, s, alpha)
+        if not (g and g.t0) then return end
+        local sx, sy = SlideFrom(s)
+        g.t0:SetOffset(sx, sy); g.t1:SetOffset(-sx, -sy)
+        g.a1:SetToAlpha(alpha or 1)
+    end
     local function Dress(f, passive)   -- (passive: inside the game's own slot – it won't let WatchX hook it)
         -- WatchX's look: the icon on a black back (no shade round it – it showed as a dark square), WoW Forever's gold
         -- edge (like the eating and rebuff icons), a quiet gold light inside that breathes, and a faint halo round it
@@ -14111,13 +14142,15 @@ do (function()
         f.press = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
         f.press:SetPoint("TOP", f.name, "BOTTOM", 0, -2)
         f.press:SetTextColor(0.6, 0.9, 1)
-        -- pops in a little bigger
-        local pop = f:CreateAnimationGroup()
-        local sc = pop:CreateAnimation("Scale")
-        if sc.SetScaleFrom then sc:SetScaleFrom(1.35, 1.35); sc:SetScaleTo(1, 1) elseif sc.SetScale then sc:SetScale(0.75, 0.75) end
-        if sc.SetOrigin then sc:SetOrigin("CENTER", 0, 0) end
-        sc:SetDuration(0.18)
-        f.pop = pop
+        -- slides in: from a little way off, fading in and settling from a touch bigger (the game's animation)
+        f.pop = SlideIn(f)
+        -- its place in the line, on the examples (1, 2, 3)
+        f.order = f.edge:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+        local of = f.order:GetFont()
+        if of then f.order:SetFont(of, 16, "OUTLINE") end
+        f.order:SetPoint("TOPLEFT", f, "TOPLEFT", 4, -3)
+        f.order:SetTextColor(1, 0.82, 0)
+        f.order:Hide()
         if not passive then f:HookScript("OnHide", function() for _, g in ipairs(f.pulses) do g:Stop() end end) end
         return f
     end
@@ -14131,6 +14164,8 @@ do (function()
     end
     -- how see-through they are (a little, as standard)
     local function Alpha() return math.max(0.2, math.min(1, tonumber(db().procAlpha) or 0.85)) end
+    -- how far apart (close as standard; below 0 their gold edges overlap)
+    local function Gap() return math.max(-8, math.min(80, tonumber(db().procGap) or 8)) end
     -- the time left on them: "num" the seconds, "sweep" a dark sweep, "both", "off"
     local function TimeMode()
         local v = db().procTime
@@ -14142,7 +14177,7 @@ do (function()
         local d = db()
         local text, lit = d.procText == true, d.procGlow ~= false
         local size = math.max(28, math.min(96, tonumber(d.procSize) or SIZE))
-        local gap = math.max(0, math.min(80, tonumber(d.procGap) or 22))
+        local gap = Gap()
         for s = 1, 2 do
             local list = {}
             for _, e in ipairs(active) do if (e.spot or SpotOf(e.name)) == s then list[#list + 1] = e end end
@@ -14182,6 +14217,8 @@ do (function()
                         f.press:SetText(e.press and ("→ " .. e.press) or ""); f.press:SetShown(text)
                         f.glow:SetShown(lit); f.glow2:SetShown(lit)
                         f:SetAlpha(Alpha())
+                        f.order:SetText(e.order and tostring(e.order) or ""); f.order:SetShown(e.order ~= nil)
+                        SlideTo(f.pop, s, Alpha())
                         if not e.box then f:Show() end   -- (the game shows its own while the buff is on)
                         for _, g in ipairs(f.pulses) do if lit and not g:IsPlaying() then g:Play() elseif not lit then g:Stop() end end
                     elseif slots[s][i] then
@@ -14200,19 +14237,22 @@ do (function()
     ns.ProcSlot = function(i, s) return slots[s or 1][i] end
     local function Find(key) for i, e in ipairs(active) do if e.key == key then return i, e end end end
     -- up: added (with a pop, and the sound when it's new) or its stacks updated
-    local function Show(key, name, icon, press, count, quiet, spot, box)
+    -- (order: its number, on the examples · slide: slide in even when quiet – the examples, no sound)
+    local function Show(key, name, icon, press, count, quiet, spot, box, order, slide)
         local _, e = Find(key)
         if e then
             if e.count ~= count then e.count = count; Paint() end
             return
         end
-        active[#active + 1] = { key = key, name = name, icon = icon, press = press, count = count, spot = spot, box = box }
+        active[#active + 1] = { key = key, name = name, icon = icon, press = press, count = count, spot = spot, box = box, order = order }
         Paint()
-        if not quiet then
+        if not quiet or slide then
             for s = 1, 2 do for _, f in ipairs(slots[s]) do
                 if f.key == key and f:IsShown() then f.pop:Stop(); f.pop:Play() end
             end end
             if box and box.pop then box.pop:Stop(); box.pop:Play() end
+        end
+        if not quiet then
             local snd = ns.SoundChoice("proc")
             if snd ~= "off" then ns.PlayChoice(snd) end
         end
@@ -14426,7 +14466,7 @@ do (function()
     end
     local function Sizes()
         local d = db()
-        return math.max(28, math.min(96, tonumber(d.procSize) or SIZE)), math.max(0, math.min(80, tonumber(d.procGap) or 22))
+        return math.max(28, math.min(96, tonumber(d.procSize) or SIZE)), Gap()
     end
     -- the group's flow: from the spot's middle the way it grows (or centred on it); the target's after yours
     local function BoxLayout(c, s, unit)
@@ -14474,10 +14514,12 @@ do (function()
         f.time:SetShown(mode == "num" or mode == "both")
         pcall(e.cd.SetDrawSwipe, e.cd, mode == "sweep" or mode == "both")
         f.glow2:SetShown(lit)
-        for _, g in ipairs(f.pulses) do if lit then pcall(g.Play, g) else pcall(g.Stop, g) end end
+        if not e.gamePlays then   -- (the game plays its light while it's shown – else WatchX starts it once)
+            for _, g in ipairs(f.pulses) do if lit then pcall(g.Play, g) else pcall(g.Stop, g) end end
+        end
         f.name:SetShown(text)
     end
-    local function BoxButton(b)
+    local function BoxButton(b, s)
         if type(b) ~= "table" or b.wxDressed then return end
         b.wxDressed = true
         pcall(b.EnableMouse, b, false)
@@ -14521,6 +14563,20 @@ do (function()
         for _, k in ipairs({ "glow2", "count", "name", "pulses", "edge", "time" }) do b[k] = face[k] end
         b.face = face
         local e = { b = b, face = face, cd = cd }
+        -- the game plays these: the slide-in each time a proc comes to this button, the light while it's shown
+        -- (it runs no scripts of WatchX's on its buttons – so it's told, as ForeverAuras does)
+        if b.AddAuraAssignedAnimation or b.AddAuraShownAnimation then
+            local okS, slide = pcall(SlideIn, b, s)
+            if okS and slide then
+                if b.AddAuraAssignedAnimation then pcall(b.AddAuraAssignedAnimation, b, slide)
+                else pcall(b.AddAuraShownAnimation, b, slide) end
+            end
+        end
+        if b.AddAuraShownAnimation then
+            local all = true
+            for _, g in ipairs(face.pulses) do if not pcall(b.AddAuraShownAnimation, b, g) then all = false end end
+            e.gamePlays = all
+        end
         BOX.buttons[#BOX.buttons + 1] = e
         BoxLook(e)
     end
@@ -14575,7 +14631,7 @@ do (function()
                         local ok, err = pcall(c.AddAuraGroup, c, GROUP, unit == "target" and "HARMFUL" or "HELPFUL", {
                             maxFrameCount = db().procOne and 1 or 6,
                             candidateFilters = { includeSpellIDs = set },
-                            initializeFrame = function(b) ns.Safe("procs", BoxButton, b) end,
+                            initializeFrame = function(b) ns.Safe("procs", BoxButton, b, s) end,
                         })
                         if ok then g = { key = key, on = false }; BOX.groups[k] = g
                         else BOX.why = "a group: " .. tostring(err) end
@@ -14772,7 +14828,7 @@ do (function()
         local t, seen = {}, {}
         for _, w in ipairs(Watch()) do
             if not seen[w.name] and SpotOf(w.name) == 1 then seen[w.name] = true; t[#t + 1] = w end
-            if #t == 2 then break end
+            if #t == 3 then break end
         end
         if #t == 0 then t = { { name = "Clearcasting", icon = 12536 } } end
         return t
@@ -14784,8 +14840,9 @@ do (function()
     function ns.ProcsMove(on)
         if on then
             if not On() then return end
-            for i, w in ipairs(Examples()) do Show("ex" .. i, w.name, Icon(w.icon or w.name), w.press, i == 2 and 2 or nil, true, 1) end
-            if Uses2() then local w = Example2(); Show("ex3", w.name, Icon(w.icon or w.name), w.press, nil, true, 2) end
+            for _, k in ipairs({ "pv1", "pv2", "pv3", "pvB" }) do Drop(k) end   -- (the page's examples make way)
+            for i, w in ipairs(Examples()) do Show("ex" .. i, w.name, EntryIcon(w), w.press, i == 2 and 2 or nil, true, 1, nil, i) end
+            if Uses2() then local w = Example2(); Show("exB", w.name, EntryIcon(w), w.press, nil, true, 2, nil, 1) end
             Paint()
             for _, f in pairs(frames) do
                 if f:IsShown() then f.bg:Show(); f.tag:Show(); f:EnableMouse(true); f:EnableMouseWheel(true) end
@@ -14797,7 +14854,7 @@ do (function()
                 f:EnableMouse(false)
                 f:EnableMouseWheel(false)
             end
-            Drop("ex1"); Drop("ex2"); Drop("ex3")
+            for _, k in ipairs({ "ex1", "ex2", "ex3", "exB" }) do Drop(k) end
             if frames[1] then Paint() end
         end
     end
@@ -14808,16 +14865,34 @@ do (function()
         for _, x in ipairs(Watch()) do if not seen[x.name] then seen[x.name] = true; names[#names + 1] = x.name end end
         ns.Print("Class procs: " .. (On() and "on" or "|cffff6060off (Settings > General > Class procs)|r") .. " · watching: "
             .. (#names > 0 and table.concat(names, ", ") or "nothing for your class yet (anything the game lights up itself still shows)"))
+        -- one after another, numbered in the order they line up (1, 2, 3), each sliding in
         for i, w in ipairs(Examples()) do
             C_Timer.After((i - 1) * 0.6, function()
-                Show("demo" .. i, w.name, Icon(w.icon or w.name), w.press, i == 2 and 2 or nil, i > 1, 1)
+                Show("demo" .. i, w.name, EntryIcon(w), w.press, i == 2 and 2 or nil, i > 1, 1, nil, i, true)
             end)
         end
         if Uses2() then
             local w = Example2()
-            C_Timer.After(1.2, function() Show("demo3", w.name, Icon(w.icon or w.name), w.press, nil, true, 2) end)
+            C_Timer.After(1.8, function() Show("demoB", w.name, EntryIcon(w), w.press, nil, true, 2, nil, 1, true) end)
         end
-        C_Timer.After(5, function() Drop("demo1"); Drop("demo2"); Drop("demo3") end)
+        C_Timer.After(6, function() for _, k in ipairs({ "demo1", "demo2", "demo3", "demoB" }) do Drop(k) end end)
+    end
+    -- while the Class procs page is open: the examples where they'd be, numbered 1, 2, 3 in the order they line up –
+    -- a change on the page (space between, size, which way) shows at once
+    local preview
+    function ns.ProcsPreview(on)
+        preview = on and true or nil
+        if moving then return end
+        if on and On() then
+            for i, w in ipairs(Examples()) do
+                C_Timer.After((i - 1) * 0.25, function()
+                    if preview and not moving then Show("pv" .. i, w.name, EntryIcon(w), w.press, i == 2 and 2 or nil, true, 1, nil, i, true) end
+                end)
+            end
+            if Uses2() then local w = Example2(); Show("pvB", w.name, EntryIcon(w), w.press, nil, true, 2, nil, 1, true) end
+        else
+            for _, k in ipairs({ "pv1", "pv2", "pv3", "pvB" }) do Drop(k) end
+        end
     end
     -- /wx procs why: what WatchX sees – what's on the screen and why, your buffs now (name, ID, how long), what each
     -- watched one says, and what the game lit up lately. Typed in a fight with a proc up, it shows that proc's ID.
@@ -15003,12 +15078,40 @@ do (function()
         choice("Spot 1 grows", nil, GROW, val("procGrow", "center"))
         choice("Spot 2 grows", "spot 2: for the ones you send there (below)", GROW, val("procGrow2", "center"))
         choice("Order", nil, { { "last", "In turn (newest last)" }, { "first", "Newest first" } }, val("procOrder", "last"))
-        choice("Size", nil, { { 52, "Normal" }, { 64, "Big" }, { 80, "Huge" }, { 40, "Small" } }, val("procSize", 52))
+        -- a number you step yourself: – and +
+        local function stepper(label, hint, key, def, step, lo, hi, unit)
+            local lab = page:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+            lab:SetPoint("TOPLEFT", page, "TOPLEFT", L + 4, y - 3)
+            lab:SetText(label)
+            local shown = page:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+            local function get() return tonumber(db()[key]) or def end
+            local function go(dv)
+                local v = math.max(lo, math.min(hi, get() + dv))
+                db()[key] = (v ~= def) and v or nil
+                shown:SetText(get() .. unit)
+                ns.ProcLayout()
+            end
+            local minus = FlatButton(page, "-", 26, 22, function() go(-step) end)
+            minus:SetPoint("TOPLEFT", page, "TOPLEFT", L + 170, y)
+            shown:SetPoint("LEFT", minus, "RIGHT", 4, 0)
+            shown:SetWidth(56)
+            local plus = FlatButton(page, "+", 26, 22, function() go(step) end)
+            plus:SetPoint("LEFT", shown, "RIGHT", 4, 0)
+            if hint then
+                local h = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+                h:SetPoint("LEFT", plus, "RIGHT", 10, 0)
+                h:SetText(hint)
+            end
+            refresh[#refresh + 1] = function() shown:SetText(get() .. unit) end
+            y = y - 28
+        end
+        stepper("Size", "normal 52", "procSize", 52, 4, 28, 96, " px")
+        stepper("Space between", "how close – below 0 their edges overlap; the examples show it while this page is open",
+            "procGap", 8, 2, -8, 80, " px")
         choice("Time left", "on each icon – the game counts it down, in a fight too",
             { { "num", "Seconds" }, { "sweep", "A dark sweep" }, { "both", "Both" }, { "off", "Off" } }, TimeMode,
             function(v) db().procTime = (v ~= "num") and v or nil end)
         choice("Opacity", nil, { { 0.85, "A little faded" }, { 1, "Full" }, { 0.7, "Faded" }, { 0.55, "Very faded" } }, val("procAlpha", 0.85))
-        choice("Space between", nil, { { 22, "Normal" }, { 40, "Wide" }, { 6, "Tight" } }, val("procGap", 22))
         check("One at a time", "just the newest in each spot – the next shows when it's gone",
             function() return db().procOne == true end, function(v) db().procOne = v or nil; ns.ProcLayout() end)
         heading("YOUR OWN BUFFS")
@@ -15108,7 +15211,8 @@ do (function()
         end
         refresh[#refresh + 1] = list
         list()
-        page:SetScript("OnShow", function() for _, fn in ipairs(refresh) do fn() end end)
+        page:SetScript("OnShow", function() for _, fn in ipairs(refresh) do fn() end; ns.ProcsPreview(true) end)
+        page:SetScript("OnHide", function() ns.ProcsPreview(false) end)
         ns.AddTab("procs", page, true)
     end
 end)() end
