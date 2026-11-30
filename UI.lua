@@ -11147,7 +11147,10 @@ do (function()
         v = ok and Plain(v)
         return v == true or v == 1
     end
-    -- one spell of yours per range, shortest first: harmful ones for an enemy, helpful ones for a friend
+    -- your spells by range, shortest first: harmful ones for an enemy, helpful ones for a friend. Each range asks all
+    -- its spells: one may not work on that target at all (Polymorph on an undead or an elemental – the game says
+    -- "out of range" for it: seen in game, "out of range" with the mob clearly in reach), so any one that reaches says
+    -- it's in range; out of range only if every one that answers says so.
     local helps
     local function Scan()
         ranges, helps = {}, {}
@@ -11156,14 +11159,17 @@ do (function()
             local name, maxR, minR = Info(id)
             if name and maxR and maxR > 0 and maxR <= 100 then
                 local k = math.floor(maxR + 0.5) .. ":" .. math.floor((minR or 0) + 0.5)
-                if Harmful(id, name) then
-                    if not seen[k] then
-                        seen[k] = true
-                        ranges[#ranges + 1] = { id = id, name = name, max = maxR, min = minR or 0 }
+                local list, byKey = nil, nil
+                if Harmful(id, name) then list, byKey = ranges, seen
+                elseif Helpful(id, name) then list, byKey = helps, seenH end
+                if list then
+                    local r = byKey[k]
+                    if not r then
+                        r = { id = id, name = name, max = maxR, min = minR or 0, all = {} }
+                        byKey[k] = r
+                        list[#list + 1] = r
                     end
-                elseif Helpful(id, name) and not seenH[k] then
-                    seenH[k] = true
-                    helps[#helps + 1] = { id = id, name = name, max = maxR, min = minR or 0 }
+                    r.all[#r.all + 1] = { id = id, name = name }
                 end
             end
         end
@@ -11172,12 +11178,23 @@ do (function()
     end
     local function Friendly() return Plain(UnitCanAttack("player", "target")) ~= true end
     ns.RangeSpells = function() if not ranges then Scan() end return ranges end   -- (tests)
-    local function InRange(r)
+    local function InRangeOne(id, name)
         local ok, v
-        if C_Spell and C_Spell.IsSpellInRange then ok, v = pcall(C_Spell.IsSpellInRange, r.id, "target")
-        elseif IsSpellInRange then ok, v = pcall(IsSpellInRange, r.name, "target") end
+        if C_Spell and C_Spell.IsSpellInRange then ok, v = pcall(C_Spell.IsSpellInRange, id, "target")
+        elseif IsSpellInRange then ok, v = pcall(IsSpellInRange, name, "target") end
         v = ok and Plain(v)
         if v == true or v == 1 then return true elseif v == false or v == 0 then return false end
+        return nil
+    end
+    -- (a range: any of its spells reaching – yes; every one that answers saying no – no; none answering – not known)
+    local function InRange(r)
+        if not r.all then return InRangeOne(r.id, r.name) end
+        local no = false
+        for _, sp in ipairs(r.all) do
+            local v = InRangeOne(sp.id, sp.name)
+            if v == true then return true elseif v == false then no = true end
+        end
+        if no then return false end
         return nil
     end
     local checking
@@ -11846,7 +11863,10 @@ do (function()
             .. " · their weapon reaches: " .. ns.TheirMeleeReach() .. " yd (+3 if you both run) · you're "
             .. (Moving("player") and "moving" or "standing") .. ", they're " .. (Moving("target") == false and "standing" or Moving("target") and "moving" or "?"))
         for _, r in ipairs(ranges) do
-            P(("  %s (%s%d yd): %s"):format(r.name, r.min > 0 and (math.floor(r.min) .. "–") or "", math.floor(r.max + 0.5), show(InRange(r))))
+            local each = {}
+            for _, sp in ipairs(r.all or { r }) do each[#each + 1] = sp.name .. " " .. show(InRangeOne(sp.id, sp.name)) end
+            P(("  %s%d yd: %s → %s"):format(r.min > 0 and (math.floor(r.min) .. "–") or "", math.floor(r.max + 0.5),
+                table.concat(each, ", "), show(InRange(r))))
         end
         if #ranges == 0 then P("  No spells of yours with a range found.") end
         local text, melee, lo, hi = ns.RangeText()

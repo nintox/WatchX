@@ -15,7 +15,8 @@ local oAdd = DEFAULT_CHAT_FRAME.AddMessage
 DEFAULT_CHAT_FRAME.AddMessage = function(self, m) if tostring(m):find("error %(") then SAFEERRS[#SAFEERRS + 1] = m end return oAdd(self, m) end
 DIST = 3; TARGET = true
 SPELLBOOK = { { id = 1752, name = "Sinister Strike", max = 5, min = 0 }, { id = 2764, name = "Throw", max = 30, min = 8 },
-    { id = 1, name = "Fire Blast", max = 20, min = 0 }, { id = 2, name = "Frostbolt", max = 30, min = 0 },
+    { id = 1, name = "Fire Blast", max = 20, min = 0 }, { id = 6, name = "Polymorph", max = 30, min = 0, wrongTarget = true },
+    { id = 2, name = "Frostbolt", max = 30, min = 0 },
     { id = 3, name = "Frostbolt", max = 30, min = 0 }, { id = 4, name = "Renew", max = 40, min = 0, helpful = true },
     { id = 5, name = "Stealth", max = 0, min = 0 } }
 local BY = {} for i, s in ipairs(SPELLBOOK) do BY[s.id] = s end
@@ -24,7 +25,8 @@ C_SpellBook = { GetNumSpellBookSkillLines = function() return 1 end,
     GetSpellBookItemInfo = function(i) return { spellID = SPELLBOOK[i].id, itemType = 1, isPassive = false } end }
 C_Spell.GetSpellInfo = function(id) local s = BY[id]; if s then return { name = s.name, maxRange = s.max, minRange = s.min } end end
 C_Spell.IsSpellHarmful = function(id) return BY[id] ~= nil and not BY[id].helpful end
-C_Spell.IsSpellInRange = function(id, u) local s = BY[id]; if not s or not TARGET then return nil end return DIST >= s.min and DIST <= s.max end
+-- (Polymorph on a mob it doesn't work on – an undead, an elemental: the game says "out of range" for it)
+C_Spell.IsSpellInRange = function(id, u) local s = BY[id]; if not s or not TARGET then return nil end if s.wrongTarget then return false end return DIST >= s.min and DIST <= s.max end
 C_SwingTimer = { EnableRangeCheck = function() end, IsTargetWithinSwingRange = function() return DIST <= 5 end }
 local oE, oA = UnitExists, UnitCanAttack
 UnitExists = function(u) if u == "target" then return TARGET end return oE(u) end
@@ -41,6 +43,7 @@ UnitIsPlayer = function(u) if u == "target" then return PLAYER ~= nil end return
 UnitClass = function(u) if u == "target" and PLAYER then return PLAYER, PLAYER end return oC(u) end
 ''')
 check(ev('#NS.RangeSpells()') == 4, "your harmful spells with a range, one per range (helpful, no range, same range left out)")
+
 ex('fire("PLAYER_TARGET_CHANGED"); tick(0.3, 0.1)')
 check(ev('you()') == "Melee  0–5 yd", "in melee: Melee 0–5 yd: " + str(ev('you()')))
 check(ev('WatchXRange:GetParent() == UIParent'), "its own box on the screen (not the nameplate)")
@@ -192,6 +195,10 @@ ex('NS.StopMove()')
 check(not ev('WatchXRange:IsShown()'), "locked, no target: gone")
 ex('TARGET = true; fire("PLAYER_TARGET_CHANGED"); CHATLINES = {}; SlashCmdList.WATCHX("range")')
 check(any("swing range" in str(l) for l in ev('CHATLINES').values()), "/wx range: what the game answers")
+# a mob Polymorph doesn't work on (undead, elemental): the game says "out of range" for it – Frostbolt reaching, it's in
+ex('DIST = 25; fire("PLAYER_TARGET_CHANGED"); tick(0.3, 0.1)')
+check(ev('you()').startswith("In range") and ev('you()').endswith("30 yd"), "Polymorph 'out of range' on it, Frostbolt reaching: in range: " + str(ev('you()')))
+ex('DIST = 3; tick(0.3, 0.1)')
 # in a fight the game shuts CheckInteractDistance off for addons (ADDON_ACTION_BLOCKED "UNKNOWN()"): never asked then
 ex('ASKED = 0; CheckInteractDistance = function() ASKED = ASKED + 1; return true end; COMBAT = true; tick(1, 0.1)')
 check(ev('ASKED') == 0, "in a fight: CheckInteractDistance not asked (%s times)" % ev('ASKED'))
