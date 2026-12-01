@@ -111,15 +111,28 @@ local function BoxLook(b, style)
     b.bg:SetColorTexture(0.06, 0.05, 0.04, math.max(0, math.min(1, tonumber(Opt("resBg", 0.85)) or 0.85)))
     Edge(b.edge, b, style)
 end
+-- The status bar only holds the value (a hidden one too: the game draws it); what you see is a texture of its own on
+-- the bar's fill, like the cast bar's – a colour run on the status bar's own texture doesn't show on Forever.
 local function Bar()
     local holder = Box(fr)
     local sb = CreateFrame("StatusBar", nil, holder)
     sb:SetMinMaxValues(0, 1)
     sb:SetValue(1)
     sb:SetStatusBarTexture("Interface\\Buttons\\WHITE8X8")
-    sb.fx = ns.FXParts and ns.FXParts(sb, sb:GetStatusBarTexture(), false) or nil
-    sb.shade = sb:CreateTexture(nil, "OVERLAY", nil, 0)   -- (Matte: a soft shade over the fill)
+    sb:SetStatusBarColor(1, 1, 1, 0)                  -- (its own fill: there, sized by the value, not seen)
+    local bfill = sb:GetStatusBarTexture()
+    sb.fill = sb:CreateTexture(nil, "ARTWORK")
+    sb.fill:SetPoint("TOPLEFT", bfill, "TOPLEFT", 0, 0)
+    sb.fill:SetPoint("BOTTOMRIGHT", bfill, "BOTTOMRIGHT", 0, 0)
+    sb.fill:SetTexture("Interface\\Buttons\\WHITE8X8")
+    sb.fx = ns.FXParts and ns.FXParts(sb, sb.fill, false) or nil
+    sb.shade = sb:CreateTexture(nil, "ARTWORK", nil, 1)   -- (Matte: a soft shade over the fill)
+    sb.shade:SetAllPoints(sb.fill)
     sb.shade:SetColorTexture(1, 1, 1, 1)
+    if not (CreateColor and sb.shade.SetGradient
+            and pcall(sb.shade.SetGradient, sb.shade, "VERTICAL", CreateColor(0, 0, 0, 0.3), CreateColor(1, 1, 1, 0.12))) then
+        sb.shade:SetColorTexture(0, 0, 0, 0.12)
+    end
     sb.shade:Hide()
     sb.text = sb:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     sb.text:SetPoint("RIGHT", sb, "RIGHT", -4, 0)
@@ -135,35 +148,25 @@ local function Paint(holder, c)
     local key = fx .. look .. c[1] .. "," .. c[2] .. "," .. c[3]
     if sb.colorKey == key then return end
     sb.colorKey = key
-    local fill
+    local fill = sb.fill
     if fx == "plain" then
-        sb:SetStatusBarTexture(look == "shiny" and "Interface\\TargetingFrame\\UI-StatusBar" or "Interface\\Buttons\\WHITE8X8")
-        fill = sb:GetStatusBarTexture()
-        sb:SetStatusBarColor(c[1], c[2], c[3], 1)
+        fill:SetTexture(look == "shiny" and "Interface\\TargetingFrame\\UI-StatusBar" or "Interface\\Buttons\\WHITE8X8")
+        fill:SetVertexColor(c[1], c[2], c[3], 1)
+        sb.shade:SetShown(look == "matte")
         if sb.fx then ns.FXPaint(sb.fx, false) end
-        local ok = CreateColor and sb.shade.SetGradient
-            and pcall(sb.shade.SetGradient, sb.shade, "VERTICAL", CreateColor(0, 0, 0, 0.3), CreateColor(1, 1, 1, 0.12))
-        sb.shade:ClearAllPoints()
-        sb.shade:SetAllPoints(fill)
-        sb.shade:SetShown(look == "matte" and ok and true or false)
-    else
-        sb:SetStatusBarTexture("Interface\\Buttons\\WHITE8X8")
-        fill = sb:GetStatusBarTexture()
-        sb:SetStatusBarColor(1, 1, 1, 1)
+    else   -- (like the cast bar: one clean run of colour, dark at its start, bright at its edge, a light along its top)
         local base, hot, light = ns.FXColors(fx, c)
-        if not ns.FXGradient(fill, base, hot) then sb:SetStatusBarColor(hot[1], hot[2], hot[3], 1) end
+        fill:SetTexture("Interface\\Buttons\\WHITE8X8")
+        fill:SetVertexColor(1, 1, 1, 1)
+        if not ns.FXGradient(fill, base, hot) then fill:SetVertexColor(hot[1], hot[2], hot[3], 1) end
         sb.shade:Hide()
-        if sb.fx then
-            sb.fx.fill = fill
-            sb.fx.heat:ClearAllPoints()
-            sb.fx.heat:SetAllPoints(fill)
-            ns.FXPaint(sb.fx, true, base, hot, light, Height())
-        end
+        if sb.fx then ns.FXPaint(sb.fx, true, base, hot, light, Height()) end
     end
     if sb.cost then   -- (what your cast will cost hangs on the fill's end)
+        local bfill = sb:GetStatusBarTexture()
         sb.cost:ClearAllPoints()
-        sb.cost:SetPoint("TOPRIGHT", fill, "TOPRIGHT", 0, 0)
-        sb.cost:SetPoint("BOTTOMRIGHT", fill, "BOTTOMRIGHT", 0, 0)
+        sb.cost:SetPoint("TOPRIGHT", bfill, "TOPRIGHT", 0, 0)
+        sb.cost:SetPoint("BOTTOMRIGHT", bfill, "BOTTOMRIGHT", 0, 0)
     end
 end
 R.Paint = Paint
@@ -233,8 +236,8 @@ function R.Look()
     if not fr then return end
     local W, H = Width(), Height()
     local style = FrameStyle()
-    local inset = style == "thin" and 2 or 0                            -- (a thin edge sits on the box: the bar inside it)
-    local gap = style == "gold" and 9 or (style == "thin" and 3 or 2)   -- (a gold one sits outside it: room between)
+    local inset = style == "thin" and 3 or 2                            -- (a dark rim round the fill, like the cast bar's)
+    local gap = style == "gold" and 9 or 3                              -- (a gold edge sits outside it: room between)
     local showHp, showMp = Opt("resHealth", true) ~= false, Opt("resPower", true) ~= false
     local showCp = Opt("resCombo", false) == true and (UsesCombo() or Sample())
     local y = 0
@@ -275,9 +278,9 @@ function R.Look()
     fr:SetSize(W, math.max(10, y - gap))
     fr:SetScale(ns.Kit.ClampScale(Opt("resScale", 1)))
     fr:SetAlpha(math.max(0.1, math.min(1, tonumber(Opt("resAlpha", 1)) or 1)))
-    local font = fr.hp.sb.text:GetFont()
+    local font = H >= 20 and "GameFontHighlight" or "GameFontHighlightSmall"   -- (the cast bar's)
     for _, h in ipairs({ fr.hp, fr.mp }) do
-        if font then pcall(h.sb.text.SetFont, h.sb.text, font, math.max(8, math.floor(H * 0.75 + 0.5)), "OUTLINE") end
+        h.sb.text:SetFontObject(font)
         h.sb.colorKey = nil   -- (painted again in the new look)
     end
     fr.tick.mv:SetOffset(W - 2 * inset - 2, 0)   -- (the sparks' run: the bar's inside)
@@ -351,6 +354,12 @@ function R.Update()
         Fill(fr.mp.sb, UnitPower("player", pt), UnitPowerMax("player", pt))
         Text(fr.mp.sb, UnitPower("player", pt), UnitPowerMax("player", pt), "mp", pt)
         if pt ~= 0 and pt ~= 3 then fr.tick.ag:Stop(); fr.tick:Hide() end   -- (no ticks for rage)
+        do   -- full: no tick to wait for (the spark comes back with the next one)
+            local p, m = tonumber(Plain(UnitPower("player", pt))), tonumber(Plain(UnitPowerMax("player", pt)))
+            if p and m and p >= m and fr.tick:IsShown() and not ((R.demoUntil or 0) > GetTime()) then   -- (only the test shows it)
+                fr.tick.ag:Stop(); fr.tick:Hide()
+            end
+        end
         if pt ~= 0 then fr.five.ag:Stop(); fr.five:Hide() end
         -- what your cast will take (unlocked, the page open, the test: a sample, 15 %)
         if Opt("resCost", true) == false then R.ShowCost(nil)
