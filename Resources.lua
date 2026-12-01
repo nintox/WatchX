@@ -361,12 +361,19 @@ function R.Look()
     fr:SetScale(ns.Kit.ClampScale(Opt("resScale", 1)))
     fr:SetAlpha(math.max(0.1, math.min(1, tonumber(Opt("resAlpha", 1)) or 1)))
     local font = H >= 20 and "GameFontHighlight" or "GameFontHighlightSmall"   -- (the cast bar's)
+    -- the cast bar's font, with a thin black outline: on a bright fill and on the stripes a shadow alone was hard to read
+    local function Words(fs)
+        fs:SetFontObject(font)
+        local file, size = fs:GetFont()
+        if file and size then pcall(fs.SetFont, fs, file, size, "OUTLINE") end
+        if fs.SetShadowOffset then fs:SetShadowOffset(0, 0) end
+    end
     for _, h in ipairs({ fr.hp, fr.mp }) do
-        h.sb.text:SetFontObject(font)
-        h.sb.left:SetFontObject(font)
+        Words(h.sb.text)
+        Words(h.sb.left)
         h.sb.colorKey = nil   -- (painted again in the new look)
     end
-    fr.hp.sb.shieldText:SetFontObject(font)
+    Words(fr.hp.sb.shieldText)
     fr.hp.sb.absorb:SetWidth(math.max(1, W - 2 * inset))
     fr.hp.sb.absorbRev:SetWidth(math.max(1, W - 2 * inset))
     fr.tick.mv:SetOffset(W - 2 * inset - 2, 0)   -- (the sparks' run: the bar's inside)
@@ -580,12 +587,19 @@ end
 
 -- ---------------------------------------------------------------- the ticks
 -- a regen tick: the spark starts over from the bar's start (it runs on by itself, a tick every 2 s, till the next)
-function R.Tick()
+function R.Tick(test)
     if not (fr and fr:IsShown() and fr.mp:IsShown()) or Opt("resTicks", true) == false then return end
     fr.tick:Show()
     fr.tick.ag:Stop()
     fr.tick.ag:Play()
-    R.lastTick = GetTime()
+    local at = GetTime()
+    R.lastTick = at
+    -- no tick within a little more than one: none are coming (full – the game may hide the number that says so)
+    if not test and C_Timer then
+        C_Timer.After(TICK + 0.4, function()
+            if R.lastTick == at and fr and (R.demoUntil or 0) <= GetTime() then fr.tick.ag:Stop(); fr.tick:Hide() end
+        end)
+    end
 end
 -- mana spent: 5 seconds before your spirit regen comes back
 function R.FiveSec()
@@ -687,7 +701,7 @@ function R.Demo()
     R.demoUntil = GetTime() + 10
     R.Look()
     R.Update()
-    R.Tick()
+    R.Tick(true)
     if PowerType() == 0 then R.FiveSec() end
     ns.Print("Health & mana bar: a test for 10 seconds – the white spark runs to the next regen tick, the blue one counts down the 5-second rule.")
     if C_Timer then C_Timer.After(10.1, function() R.Look(); ns.Safe("health & mana", R.Update) end) end
