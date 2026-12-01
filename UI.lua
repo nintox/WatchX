@@ -4870,8 +4870,75 @@ function ns.BuildNearbySettings()
         eb:SetScript("OnEscapePressed", function(self) show(); self:ClearFocus() end)
         eb:SetScript("OnShow", show)
         P.friendsBox = eb
+        do   -- or from your friends list: a click puts one in (ticked) or takes them out; the list opens again to pick more
+            local pick = FlatButton(o, "Friends list…", 110, 22)
+            pick:SetPoint("LEFT", eb, "RIGHT", 10, 0)
+            P.friendsPick = pick
+            local function ClassHex(className)
+                for _, t in ipairs({ LOCALIZED_CLASS_NAMES_MALE or {}, LOCALIZED_CLASS_NAMES_FEMALE or {} }) do
+                    for token, loc in pairs(t) do
+                        if loc == className then
+                            local c = RAID_CLASS_COLORS and RAID_CLASS_COLORS[token]
+                            return c and c.colorStr
+                        end
+                    end
+                end
+            end
+            local function Toggle(name)
+                local out, had = {}, false
+                for _, n in ipairs(type(db().shareFriendNames) == "table" and db().shareFriendNames or {}) do
+                    if n:lower() == name:lower() then had = true else out[#out + 1] = n end
+                end
+                if not had then out[#out + 1] = name end
+                db().shareFriendNames = out
+                show()
+            end
+            local function Open()
+                local chosen = {}
+                for _, n in ipairs(type(db().shareFriendNames) == "table" and db().shareFriendNames or {}) do chosen[n:lower()] = true end
+                local FL = C_FriendList
+                local okN, num = pcall(FL and FL.GetNumFriends or function() return 0 end)
+                local on, off = {}, {}
+                for i = 1, (okN and tonumber(num) or 0) do
+                    local ok, info = pcall(FL.GetFriendInfoByIndex, i)
+                    local n = ok and type(info) == "table" and info.name or nil
+                    if issecretvalue and n ~= nil and issecretvalue(n) then n = nil end
+                    if type(n) == "string" and n ~= "" then
+                        local lvl, cls, online = info.level, info.className, info.connected
+                        if issecretvalue then
+                            if lvl ~= nil and issecretvalue(lvl) then lvl = nil end
+                            if cls ~= nil and issecretvalue(cls) then cls = nil end
+                            if online ~= nil and issecretvalue(online) then online = nil end
+                        end
+                        local hex = online and ClassHex(cls) or nil
+                        local box = chosen[n:lower()] and "|TInterface\\Buttons\\UI-CheckBox-Check:16:16|t " or "|TInterface\\Buttons\\UI-CheckBox-Up:16:16|t "
+                        local label = box .. (hex and ("|c" .. hex .. n .. "|r") or online and n or ("|cff808080" .. n .. "|r"))
+                            .. ((tonumber(lvl) or 0) > 0 and ("  |cff999999" .. lvl .. "|r") or "")
+                        local row = { label, function() Toggle(n); Open() end }
+                        if online then on[#on + 1] = row else off[#off + 1] = row end
+                    end
+                end
+                local items = {}
+                if #on > 0 then items[#items + 1] = { "Online", head = true } end
+                for _, r in ipairs(on) do items[#items + 1] = r end
+                if #off > 0 then items[#items + 1] = { "Offline", head = true } end
+                for i = 1, math.min(#off, math.max(0, 30 - #on)) do items[#items + 1] = off[i] end
+                if #items == 0 then
+                    items[1] = { "|cff999999Your friends list is empty – add friends in the game's Social window (O).|r", function() end }
+                end
+                ns.ShowMenu(pick, "Whisper them: click to put in or take out", items)
+            end
+            P.friendsOpen = Open
+            pick:SetScript("OnClick", function(self)
+                if WatchXMenu and WatchXMenu:IsShown() and WatchXMenu.anchor == self then WatchXMenu:Hide() return end
+                if C_FriendList and C_FriendList.ShowFriends then pcall(C_FriendList.ShowFriends) end   -- (the latest who's on)
+                Open()
+            end)
+            pick:SetScript("OnEnter", function(self) Tip(self, "Friends list", "Pick the friends to whisper from your friends list – ticked: whispered.") end)
+            pick:SetScript("OnLeave", GameTooltip_Hide)
+        end
         y = y - 26
-        note("Names with a comma between (Name-Realm for another realm). Friends you know are offline are skipped.")
+        note("Names with a comma between (Name-Realm for another realm), or pick them from your friends list. Friends you know are offline are skipped.")
         y = y - 22
     end
     note("Right-click a row in the list to announce one player by hand: say, party, raid, guild or your friends.")
@@ -20776,6 +20843,8 @@ end)() end
 do (function()
     local NEWS = {   -- newest first
         { v = "2.41.0", items = {
+            { "Friends to whisper, from your friends list", "Settings > Enemies list, Tell your group: 'Friends list…' beside the names – click a friend to put them in or take them out (online first, in their class colour). No more typing names.",
+              "Interface\\Icons\\Spell_Holy_PrayerOfHealing02", function() if ns.OpenNearbySettings then ns.OpenNearbySettings() end end },
             { "Buttons in the Enemies list", "Its title has buttons where ping and fps were: the PvP planner, the Killboard, your page and the settings. Ping and fps back (or nothing there): Settings > Enemies list, In the list's title. Ctrl-click the minimap button: the PvP planner.",
               "Interface\\Icons\\INV_Misc_Gear_01", function() if ns.OpenNearbySettings then ns.OpenNearbySettings() end end },
         } },
