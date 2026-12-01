@@ -16,6 +16,8 @@ PVP
 - Tell your party / guild: a chat line when you spot a stealther, KOS or WANTED player (or every enemy).
 - Sounds of your choice for Stealth, Kill on sight, WANTED, a new enemy nearby and bounty news.
 - History of everyone you've met, and an avoid list.
+- PvP planner (/wx plan): what your rank gear costs, what you have, what's missing, and how many
+  battlegrounds that is – learned from your own games. A small bar shows your rank and the BGs left.
 
 ALERTS
 - Phone alerts within a second (ntfy and/or Discord, with a screenshot): an enemy player,

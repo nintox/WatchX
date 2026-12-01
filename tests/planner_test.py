@@ -1,0 +1,173 @@
+# The PvP planner (/wx plan): the sums (what's missing, how many battlegrounds), the season's week moving on at the
+# weekly reset, what a battleground gave (won, ranked up, left early), the window, the bar (snaps when unlocked),
+# its settings page and /wx plan.
+import sys
+from harness import load, errors
+
+STUBS = r'''
+function UnitLevel() return 60 end
+function UnitClass() return "Rogue", "ROGUE" end
+function UnitFactionGroup() return "Alliance" end
+HONOR = 14820
+C_CurrencyInfo = { GetCurrencyInfo = function(id) if id == 1792 then return { quantity = HONOR, maxQuantity = 25000, iconFileID = 463450 } end end }
+RANK = { renownLevel = 7, renownReputationEarned = 950, renownLevelThreshold = 1800 }
+C_MajorFactions = { GetMajorFactionProgressionInfo = function(id) if id == 2800 then return RANK end end }
+-- marks: WSG 12, AB 10, AV 3, DI 6; owned: the leather bracers, gauntlets and belt, the insignia, the cloak
+COUNTS = { [20558] = 12, [20559] = 10, [20560] = 3, [274895] = 6, [272706] = 1, [272708] = 1, [272710] = 1, [274445] = 1, [272698] = 1 }
+C_Item.GetItemCount = function(id) return COUNTS[id] or 0 end
+GetItemCount = C_Item.GetItemCount
+-- weapon kinds: the Longsword a one-hand sword, the Aegis a shield, a tome held in the off-hand, the Dirk a dagger
+KINDS = { [272693] = { 2, 7 }, [272838] = { 4, 6 }, [278157] = { 4, 0 }, [272843] = { 2, 15 } }
+C_Item.GetItemInfoInstant = function(id) local k = KINDS[id] if k then return id, nil, nil, nil, 1, k[1], k[2] end return id, nil, nil, nil, 1, 0, 0 end
+RESET_AT = 1700000000 + 1000 + 3 * 86400
+C_DateAndTime = { GetSecondsUntilWeeklyReset = function() local r = RESET_AT while r <= time() do r = r + 604800 end return r - time() end }
+INSTANCE = "none"
+function IsInInstance() return INSTANCE ~= "none", INSTANCE end
+WINNER = nil
+function GetBattlefieldWinner() return WINNER end
+function GetRealZoneText() return INSTANCE == "pvp" and "Warsong Gulch" or "Stormwind City" end
+'''
+
+lua, ex, ev = load(STUBS)
+fails = []
+def check(cond, what):
+    print(("ok   " if cond else "FAIL ") + what)
+    if not cond: fails.append(what)
+
+# the look's pieces reach the planner
+missing = ev('(function() local t = {} for _, k in ipairs({ "Flat", "Window", "CloseX", "Button", "Tip", "SavePoint", "LoadPoint", '
+             '"ClampScale", "Rescale", "MakeLabel", "EDGE" }) do if NS.Kit[k] == nil then t[#t + 1] = k end end return table.concat(t, ",") end)()')
+check(missing == "", "ns.Kit has the look's pieces " + str(missing))
+check(ev('NS.PVP_GEAR ~= nil and #NS.PVP_GEAR.sets.Alliance.ROGUE == 1 and #NS.PVP_GEAR.sets.Horde.DRUID == 3'), "the gear data is loaded (sets per class and side)")
+
+# ---- the sums: the mockup's rogue, week 5, 20 games of 1,150 Honor and 420 RP, 11 won, 18 min each
+ex(r'''
+P = NS.Plan
+P.SetWeek(5)
+local st = P.Store()
+st.games = {}
+for i = 1, 20 do st.games[i] = { t = 0, secs = 1080, honor = 1150, rp = 420, marks = i <= 11 and 3 or 1, won = i <= 11 } end
+function ROW(out, id) for _, g in ipairs(out.groups) do for _, r in ipairs(g.rows) do if r.row.id == id then return r end end end end
+S, OUT = P.Now()
+''')
+check(ev('P.Week()') == 5, "the season's week is 5")
+check(ev('ROW(OUT, 272727).status') == "Need 12 AV", "head: needs 12 AV marks")
+check(ev('ROW(OUT, 272729).status') == "Buy now", "shoulders: buy now (6,350 Honor + 10 AB)")
+check(ev('ROW(OUT, 272706).status') == "Owned", "bracers: owned")
+check(ev('ROW(OUT, 275240).status') == "Rank 8 · this week", "wrist seal: Rank 8, this week")
+check(ev('ROW(OUT, 275241).status') == "Rank 13 · week 9", "head seal: Rank 13, week 9")
+check(ev('ROW(OUT, 272693).picked') == False, "the Rank 14 sword: not ticked to start")
+check(ev('ROW(OUT, 272838) == nil and ROW(OUT, 278157) == nil and ROW(OUT, 272843) ~= nil'), "weapons: only the ones a rogue can use (a dagger, not a shield or a tome)")
+check(ev('ROW(OUT, 272699).picked') == False, "the rank 3 cape: not ticked to start")
+ex('P.Store().pick[272693] = true; S, OUT = P.Now(); L = P.Lines(S, OUT)')
+check(ev('OUT.honorNeed') == 77350, "everything ticked costs 77,350 Honor (got %s)" % ev('OUT.honorNeed'))
+check(ev('OUT.honorMiss') == 62530 and ev('OUT.honorGames') == 55, "62,530 Honor more: 55 games at 1,150")
+check(ev('(function() local t = {} for _, m in ipairs(OUT.marks) do t[#t + 1] = m.key .. m.miss .. "/" .. m.games end return table.concat(t, " ") end)()')
+      == "WSG3/2 AB15/8 AV12/6 DI24/12", "marks missing and the games for them (2.1 a game at 55 % won)")
+check(ev('OUT.goalRank') == 14 and ev('OUT.rpMiss') == 15400 and ev('OUT.goalWeek') == 10, "Rank 14: 15,400 RP, week 10")
+check(ev('OUT.games') == 55 and ev('OUT.hours') == 17, "55 battlegrounds, about 17 h")
+check(ev('OUT.capRank') == 8 and ev('OUT.capLeft') == 850 and ev('OUT.toNext') == 850, "this week's cap Rank 8: 850 RP left")
+check(ev('OUT.next and OUT.next.id') == 272729, "next step: the shoulders")
+check(ev('#OUT.unlock') == 2, "Rank 8 unlocks the wrist and belt seals")
+check("Honor takes the longest" in str(ev('L.bottleneck')), "Honor is what takes longest")
+check("Rank 14 opens in week 10 (in 5 weeks)" in str(ev('L.extra')), "the calendar line")
+check("buy as you go" in str(ev('L.extra')), "the Honor cap warning")
+
+# ---- the season's week moves on at the weekly reset
+ex('tick(7 * 86400, 3600)')
+check(ev('P.Week()') == 6, "a week later: week 6 by itself")
+
+# ---- a battleground: in, won, out
+ex(r'''
+CHATLINES = {}
+INSTANCE = "pvp"; fire("PLAYER_ENTERING_WORLD")
+''')
+check(ev('P.Store().cur ~= nil and P.Store().cur.honor') == 14820, "into a battleground: what you had is kept")
+ex(r'''
+tick(1200, 10)
+HONOR = 16060; COUNTS[20558] = 15; RANK.renownReputationEarned = 1410
+WINNER = 1; fire("UPDATE_BATTLEFIELD_SCORE")
+tick(30, 1)
+INSTANCE = "none"; fire("PLAYER_ENTERING_WORLD")
+tick(5, 0.5)
+G = P.Store().games[#P.Store().games]
+''')
+check(ev('#P.Store().games') == 21, "the game is learned from")
+check(ev('G.honor') == 1240 and ev('G.marks') == 3 and ev('G.mark') == "WSG" and ev('G.rp') == 460 and ev('G.won') == True,
+      "it gave +1,240 Honor, +3 WSG marks, +460 RP, won")
+check(ev('G.secs') == 1200, "it took 20 minutes (to the end)")
+chat = " | ".join(str(v) for v in ev('CHATLINES').values())
+check("Warsong Gulch won: +1,240 Honor · +3 WSG marks · +460 RP." in chat, "the chat line after it")
+check("Ready to buy:" in chat and "Item272728" in chat, "the legguards (item 272728) are ready to buy now")
+
+# ranked up in one: the rest of rank 7 and into rank 8
+ex(r'''
+INSTANCE = "pvp"; fire("PLAYER_ENTERING_WORLD")
+RANK = { renownLevel = 8, renownReputationEarned = 200, renownLevelThreshold = 1950 }
+WINNER = 0; fire("PVP_MATCH_COMPLETE")
+INSTANCE = "none"; fire("PLAYER_ENTERING_WORLD")
+tick(5, 0.5)
+G = P.Store().games[#P.Store().games]
+''')
+check(ev('G.rp') == 590 and ev('G.won') == False, "ranked up during it: 390 + 200 = 590 RP; lost")
+
+# left before the end: no winner, no marks – not learned from
+ex(r'''
+WINNER = nil
+INSTANCE = "pvp"; fire("PLAYER_ENTERING_WORLD")
+INSTANCE = "none"; fire("PLAYER_ENTERING_WORLD")
+tick(5, 0.5)
+''')
+check(ev('#P.Store().games') == 22, "left early: not learned from")
+
+# ---- the window
+ex('P.Toggle(); tick(2, 0.5)')
+check(ev('WatchXPlanner ~= nil and WatchXPlanner:IsShown()'), "/wx plan opens the window")
+shown = ev('(function() local n = 0 for _, r in ipairs(WatchXPlanner.rows) do if r:IsShown() then n = n + 1 end end return n end)()')
+check(shown >= 22, "the goals are listed (%s rows)" % shown)
+check(str(ev('WatchXPlanner.games:GetText()')).isdigit(), "the battlegrounds left are shown (%s)" % ev('WatchXPlanner.games:GetText()'))
+# untick a row from its check box
+ex(r'''
+for _, r in ipairs(WatchXPlanner.rows) do
+  if r.item and r.item.row.id == 272843 then r.check:SetChecked(true); r.check:GetScript("OnClick")(r.check) end
+end
+''')
+check(ev('P.Store().pick[272843]') == True, "ticking a weapon puts it in your goals")
+ex('P.Toggle()')
+check(ev('WatchXPlanner:IsShown()') == False, "again: closed")
+
+# ---- the bar (level 60): shown, and it snaps when unlocked
+ex('P.RefreshBar()')
+check(ev('WatchXPlanBar ~= nil and WatchXPlanBar:IsShown()'), "the planner bar is shown")
+check("BG" in str(ev('WatchXPlanBar.right:GetText()')) or "Buy" in str(ev('WatchXPlanBar.right:GetText()')), "the bar says what's left (%s)" % ev('WatchXPlanBar.right:GetText()'))
+ex(r'''
+SNAPPED = {}
+local s = NS.Snap
+NS.Snap = function(f) SNAPPED[#SNAPPED + 1] = f:GetName() or "?" return s(f) end
+NS.StartMove(); tick(0.3, 0.1)
+WatchXPlanBar.dragging = true; WatchXPlanBar:GetScript("OnDragStop")(WatchXPlanBar)
+''')
+check(ev('SNAPPED[1]') == "WatchXPlanBar", "unlocked: the bar lines up when you let go")
+check(ev('NS.db.planBarPoint ~= nil'), "its spot is saved")
+check(ev('NS.MOVE_MENUS.WatchXPlanBar ~= nil'), "unlocked, right-click: its menu")
+ex('NS.StopMove()')
+ex('NS.db.planBar = false; P.RefreshBar()')
+check(ev('WatchXPlanBar:IsShown()') == False, "switched off: hidden")
+ex('NS.db.planBar = nil; P.RefreshBar()')
+
+# ---- its settings page, /wx plan
+check(ev('WatchXPlannerOptions ~= nil'), "the settings page is built")
+ex('NS.OpenWindow("planner"); tick(1, 0.5)')
+ex('SlashCmdList.WATCHX("plan week 3")')
+check(ev('P.Week()') == 3, "/wx plan week 3")
+ex('CHATLINES = {}; SlashCmdList.WATCHX("plan why")')
+check(any("Rank: 8" in str(v) for v in ev('CHATLINES').values()), "/wx plan why: what the game says")
+ex('SlashCmdList.WATCHX("plan")')
+check(ev('WatchXPlanner:IsShown()'), "/wx plan: the window")
+ex('NS.ResetSettings()')
+check(ev('NS.db.pvpPlan ~= nil and NS.db.pvpSeason ~= nil'), "Start over keeps your battlegrounds and the season's week")
+
+errs = errors(ev)
+check(len(errs) == 0, "no Lua errors " + (str(errs[0])[:400] if errs else ""))
+print("planner:", "ALL PASSED" if not fails else "%d FAILED" % len(fails))
+sys.exit(1 if fails else 0)

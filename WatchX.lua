@@ -57,7 +57,7 @@ local KEEP = { enemies = true, kosGuilds = true, kosLog = true, mobs = true, wat
     profile = true, wantedGone = true, killingBlows = true, bridgeKey = true, ntfyUrl = true, ntfyToken = true,
     discordWebhook = true, discordMention = true, shareFriendNames = true, buffCustom = true, customPotions = true,
     wizardSeen = true, newsSeen = true, helpSeen = true, fedFood = true, xpFoods = true, xpBuffs = true, minimap = true,
-    methodFailed = true }
+    methodFailed = true, pvpPlan = true, pvpSeason = true }
 function ns.ResetLayout()
     local d = ns.db
     if not d then return end
@@ -6071,6 +6071,8 @@ local function OnSlash(input)
         else ns.Safe("ports", ns.TogglePorts, WatchXPorts) end
     elseif cmd == "me" then
         if ns.ShowHistory then ns.ShowHistory("me") end
+    elseif cmd == "plan" or cmd == "planner" or cmd == "honor" then   -- the PvP planner (Planner.lua)
+        if ns.PlanCommand then ns.Safe("pvp planner", ns.PlanCommand, rest) end
     elseif cmd == "standings" or cmd == "ranking" or cmd == "rank" then
         if ns.ShowHistory then ns.ShowHistory("standings") end
     elseif cmd == "setup" or cmd == "wizard" or cmd == "guide" then

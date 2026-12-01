@@ -1219,7 +1219,7 @@ do
         { group = "GENERAL" }, { "main", "WatchX" }, { "alerts", "Alerts & scan" }, { "swing", "Swing & wand timer" }, { "castbar", "Cast bar" },
         { "procs", "Class procs" },
         { group = "PVP" }, { "enemies", "Enemies list" }, { "plates", "Nameplates" }, { "kos", "KOS & bounties" },
-        { "avoid", "Avoid list" }, { "range", "Range" }, { "shield", "Shield" },
+        { "planner", "PvP planner" }, { "avoid", "Avoid list" }, { "range", "Range" }, { "shield", "Shield" },
         { group = "LEVELING" }, { "level", "XP boosts" }, { "buffs", "Buff warnings" }, { "rebuff", "Rebuff icons" },
     }
     -- scrolls: the page has no scroll frame of its own – it's put in one here; page.contentH is how tall it is
@@ -1578,6 +1578,9 @@ local function BuildSettings()
     module("WANTED bounties", "shared with your guild and friends – reward and note",
         function() return db().wantedOn ~= false end, function(v) db().wantedOn = v end,
         function() ns.OpenNearbySettings("kos") end)
+    module("PvP planner", "a bar with your rank and the battlegrounds left for your gear – click it: the planner  ·  /wx plan",
+        function() return db().planBar ~= false end, function(v) db().planBar = v; if ns.RefreshPlanBar then ns.RefreshPlanBar() end end,
+        function() ns.OpenWindow("planner") end)
     module("Alert on any enemy player", "phone + the red bar, outside instances",
         function() return db().enemyPlayers end, function(v) ns.SetEnemyPlayers(v) end, openAlerts)
     module("Attacked while idle or AFK", "phone alert",
@@ -2027,6 +2030,7 @@ local function BuildSettings()
     if ns.BuildRangeSettings then ns.BuildRangeSettings() end
     if ns.BuildShieldSettings then ns.BuildShieldSettings() end
     if ns.BuildProcSettings then ns.BuildProcSettings() end
+    if ns.BuildPlannerSettings then ns.BuildPlannerSettings() end
 end
 
 -- ---------------------------------------------------------------- rare catalogue
@@ -5859,6 +5863,7 @@ function ns.StartMove(keepWindow)
     if ns.PortsMove then ns.PortsMove(true) end
     if ns.KBMove then ns.KBMove(true) end
     if ns.DispelMove then ns.DispelMove(true) end
+    if ns.PlanMove then ns.PlanMove(true) end
     if ns.HookMoveMenus then ns.HookMoveMenus() end   -- (right-click one: hide it, or its settings)
 end
 
@@ -5898,6 +5903,7 @@ function ns.StopMove(why)
     if ns.PortsMove then ns.PortsMove(false) end
     if ns.KBMove then ns.KBMove(false) end
     if ns.DispelMove then ns.DispelMove(false) end
+    if ns.PlanMove then ns.PlanMove(false) end
     ns.Print(why or "Locked.")
     ns.RefreshUI()
     ns.UpdateTargetButton()
@@ -7117,7 +7123,7 @@ end
 -- every WatchX element you can move: each lines up with the others on screen (and they with it)
 local SNAP_NAMES = { "WatchXMini", "WatchXNearby", "WatchXStealthToast", "WatchXAlertSpot", "WatchXLeveling", "WatchXXPBar",
     "WatchXEating", "WatchXCombatText", "WatchXSwing", "WatchXCastBar", "WatchXCdPulse", "WatchXRange", "WatchXShield", "WatchXLowHP", "WatchXPorts",
-    "WatchXKillingBlow", "WatchXProc", "WatchXProc2", "WatchXRebuff", "WatchXDispels" }
+    "WatchXKillingBlow", "WatchXProc", "WatchXProc2", "WatchXRebuff", "WatchXDispels", "WatchXPlanBar" }
 function ns.SnapAdd(f) ns.snapFrames = ns.snapFrames or {}; ns.snapFrames[#ns.snapFrames + 1] = f end
 function ns.Snap(f)
     local l, t, r, b = Rect(f)
@@ -7242,6 +7248,7 @@ do
         WatchXRebuff = { "Rebuff icons", "rebuff", Off("rebuffOn") },
         WatchXDispels = { "Dispels", "kos", Off("dispels") },
         WatchXCdPulse = { "Cooldown ready", "procs", Off("cdPulse", function() if ns.RefreshCdPulse then ns.RefreshCdPulse() end end) },
+        WatchXPlanBar = { "PvP planner bar", "planner", Off("planBar", function() if ns.RefreshPlanBar then ns.RefreshPlanBar() end end) },
     }
     ns.MOVE_MENUS = MENUS
     -- this one's middle on the screen's middle – as high as it is
@@ -20338,6 +20345,7 @@ function ns.InitUI()
     ns.Safe("map pins", ns.UpdateMapPins)
     ns.UpdateChatLogPrompt()
     if ns.RefreshCast then ns.Safe("cast bar", ns.RefreshCast) end   -- (WatchX's on: the game's off, from the start)
+    if ns.InitPlanner then ns.Safe("pvp planner", ns.InitPlanner) end
     RefreshMini()
     if not db().helpSeen then   -- the guide opens by itself the first time
         db().helpSeen = true
@@ -20395,11 +20403,14 @@ do (function()
                   "|cffffd100The Killboard|r – click the Enemies title, then Standings · or |cffffd100/wx standings|r",
                   "|cffffd100Your own page|r – Me · or |cffffd100/wx me|r  ·  |cffffd100/wx kos|r – who your KOS list reached",
                   "|cffffd100Killed?|r who was on you, and how much each dealt – |cffffd100/wx death|r",
-                  "|cffffd100At a mailbox|r – one button pays every bounty you owe" },
+                  "|cffffd100At a mailbox|r – one button pays every bounty you owe",
+                  "|cffffd100/wx plan|r – the PvP planner: what your rank gear costs, what you have, how many battlegrounds are left" },
           ticks = {
             Tick("Share my KOS list", "with my guild and friends", function() return db().kosShare ~= false end, function(v) db().kosShare = v end),
             Tick("WANTED bounties", "post them, claim them, get paid", function() return db().wantedOn ~= false end, function(v) db().wantedOn = v end),
-            Tick("Killing blow", "a big KILLING BLOW when you land one", function() return db().kbSplash ~= false end, function(v) db().kbSplash = v end) } },
+            Tick("Killing blow", "a big KILLING BLOW when you land one", function() return db().kbSplash ~= false end, function(v) db().kbSplash = v end),
+            Tick("PvP planner bar", "your rank and the battlegrounds left for your gear · click: the planner", function() return db().planBar ~= false end,
+                function(v) db().planBar = v; if ns.RefreshPlanBar then ns.RefreshPlanBar() end end) } },
         { title = "The map", img = "map",
           text = "When you, your guild or a friend sees a KOS or WANTED player, they're pinned on the world map and the minimap where they were last seen – fading as the sighting gets older. Hover a pin: who saw them, when, and where they usually are.",
           how = { "|cffffd100The WatchX button on the world map|r (top right) – how many are on it; click: what's shown",
@@ -20471,7 +20482,7 @@ do (function()
           how = { "|cffffd100/wx|r – the settings (also Esc > Options > AddOns > WatchX)",
                   "|cffffd100Unlock bars|r (top of the settings) – drag anything where you want it · |cffffd100To the middle|r after a new resolution",
                   "|cffffd100Click Enemies|r (the list's title) – the Enemies window",
-                  "|cffffd100/wx standings|r – the Killboard · |cffffd100/wx me|r – your page",
+                  "|cffffd100/wx standings|r – the Killboard · |cffffd100/wx me|r – your page · |cffffd100/wx plan|r – the PvP planner",
                   "|cffffd100/wx cards|r – the warning cards · |cffffd100/wx setup|r – this guide again",
                   "|cffffd100/wx new|r – what's new (shown once after each update)" },
           ticks = {
@@ -20672,6 +20683,10 @@ end)() end
 -- Every new feature gets a line here, and a tick in the setup guide.
 do (function()
     local NEWS = {   -- newest first
+        { v = "2.40.0", items = {
+            { "PvP planner", "Your rank gear, planned: every piece for your class (the Premier set, its epic seals, the rank rewards, the Rank 14 weapons) – what it costs, what you have, what's missing, and how many battlegrounds that is. It learns your Honor per game from each battleground. A small bar shows your rank and the battlegrounds left. /wx plan.",
+              "Interface\\Icons\\INV_BannerPVP_02", function() if ns.TogglePlanner then ns.TogglePlanner() end end },
+        } },
         { v = "2.39.2", items = {
             { "Enemy cooldowns and stances again", "The cooldowns enemies use (Blind, Vanish, Ice Block, a trinket …), a warrior's stance and the potions they drink: read from the cast itself when the game hides the spell – almost always on Forever, so they were hardly ever seen.",
               "Interface\\Icons\\Ability_Warrior_DefensiveStance", function() if ns.PlateDemo then ns.PlateDemo() end end },
@@ -20870,3 +20885,9 @@ do (function()
         end
     end)
 end)() end
+
+-- ---------------------------------------------------------------- the look's pieces for WatchX's other files
+-- (Planner.lua): the same windows, buttons, tooltips, saved spots and sizes as here.
+ns.Kit = { Backdrop = Backdrop, Flat = Flat, Window = Window, CloseX = CloseX, Button = FlatButton, Tip = Tip,
+    SavePoint = SavePoint, LoadPoint = LoadPoint, ClampScale = ClampScale, Rescale = Rescale, MakeLabel = MakeLabel,
+    EDGE = EDGE, BG = BG, ACCENT = ACCENT }

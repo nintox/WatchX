@@ -1,8 +1,8 @@
 ## Interface: 16001
 ## Title: WatchX
-## Notes: PvP for WoW Forever: an Enemies list with stealth warnings, Kill on sight, WANTED bounties shared with your guild and friends, class and healer icons on nameplates, and instant phone alerts (ntfy / Discord). Also a rare scan like unitscan, XP boosts, buff warnings and an eating & drinking timer. /wx
+## Notes: PvP for WoW Forever: an Enemies list with stealth warnings, Kill on sight, WANTED bounties shared with your guild and friends, class and healer icons on nameplates, instant phone alerts (ntfy / Discord) and a PvP planner for your rank gear. Also a rare scan like unitscan, XP boosts, buff warnings and an eating & drinking timer. /wx
 ## Author: Rikerud
-## Version: 2.39.2
+## Version: 2.40.0
 ## X-Website: https://github.com/nintox/WatchX
 ## X-Curse-Project-ID: 1825993
 ## SavedVariables: WatchXDB
@@ -17,7 +17,9 @@ Libs/HereBeDragons/HereBeDragons-2.0.lua
 Libs/HereBeDragons/HereBeDragons-Pins-2.0.lua
 
 Data/Rares.lua
+Data/PvPGear.lua
 WatchX.xml
 WatchX.lua
 UI.lua
 Scrolls.lua
+Planner.lua

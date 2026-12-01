@@ -35,6 +35,11 @@ Again any time: **What's new** at the top of the settings, or `/wx new`.
   and every time one kills one of you, shared like KOS. You, your guild and your friends ranked by KOS kills, then
   bounties: KOS kills, bounties and gold, killed by KOS, top KOS target, GAMER #1; click one for their card, the
   latest under it.
+- **PvP planner** (`/wx plan`) – your rank gear, planned: every piece for your class and side (the Premier set, its
+  epic seals, the rank rewards, the Rank 14 weapons you can use), what each costs in Honor and marks, what you have,
+  what's still missing – and how many battlegrounds that is, from the Honor and Rank Points your own last 20 gave.
+  Your rank, the weekly cap, what to buy next; a line after each battleground; a small bar with your rank and the
+  battlegrounds left (click it). Tick only what you want.
 - **Who killed you** – killed by a player: the others on you too, and how much of the damage each dealt (from the
   game's damage meter): "62% · with Kari 30%" in the Killboard, your page and theirs. `/wx death` – the last one.
 - **Player cards** – click an enemy in any list: KOS (who added them, when) and bounty, last seen (by whom, where), lately, usual places,
@@ -146,6 +151,8 @@ Then in game: `/wx` → paste your ntfy link and/or Discord webhook → *Save & 
 ## Credits
 
 The rare catalogue (`Data/Rares.lua`) is generated from the [Questie](https://github.com/Questie/Questie) database for WoW Forever – thanks to everyone who builds it.
+
+The PvP planner's gear list (`Data/PvPGear.lua`: item IDs and prices) was gathered from ForeverDungeonJournal's PvP data (by Exehn).
 
 ## Support
 
