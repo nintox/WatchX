@@ -1,6 +1,8 @@
 -- WatchX – your health and mana (energy, rage) mid-screen, with the regen ticks: a spark runs across the mana or
 -- energy bar to the next tick (every 2 s), and after you spend mana a second one counts down the 5-second rule.
--- While you cast, the part of your mana the spell will take lights up on the bar (pulsing). Combo points under it if
+-- While you cast, the part of your mana the spell will take lights up on the bar (pulsing). Your shields on the
+-- health bar if you like, like Blizzard's own: a striped field after your health as far as they'd soak up, a glow at
+-- its end when they'd take more than you're missing (Settings > Shield or Health & mana: "Where"). Combo points under it if
 -- you like (rogues, druids). Off unless switched on: the setup guide, or
 -- Settings > Health & mana. Unlock bars: drag it (it lines up with the others), the wheel sizes it.
 --
@@ -51,6 +53,18 @@ end
 -- unlocked, the settings page open, the test: every part shows (with sample values where there are none)
 local function Sample()
     return Moving() or R.preview or (R.demoUntil or 0) > GetTime()
+end
+-- your shields: on their own bar (WatchX's shield bar), on the health bar here, or both
+local function ShieldWhere()
+    local v = Opt("shieldWhere", "bar")
+    return (v == "health" or v == "both") and v or "bar"
+end
+-- the game's total of your shields (a hidden one comes back as it is: only drawn)
+local function Absorbs()
+    if type(UnitGetTotalAbsorbs) ~= "function" then return nil end
+    local ok, v = pcall(UnitGetTotalAbsorbs, "player")
+    if not ok then return nil end
+    return v
 end
 local function Width() return math.max(80, math.min(500, tonumber(Opt("resWidth", 200)) or 200)) end
 local function Height() return math.max(6, math.min(40, tonumber(Opt("resHeight", 12)) or 12)) end
@@ -134,7 +148,10 @@ local function Bar()
         sb.shade:SetColorTexture(0, 0, 0, 0.12)
     end
     sb.shade:Hide()
-    sb.text = sb:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    sb.over = CreateFrame("Frame", nil, sb)   -- (the words over all of it – the absorb field too)
+    sb.over:SetAllPoints(sb)
+    sb.over:SetFrameLevel((sb:GetFrameLevel() or 1) + 5)
+    sb.text = sb.over:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     sb.text:SetPoint("RIGHT", sb, "RIGHT", -4, 0)
     holder.sb = sb
     return holder
@@ -184,6 +201,38 @@ local function Build()
     K.LoadPoint(fr, "resPoint", { "TOP", "CENTER", 0, -150 })
     fr.hp = Bar()
     fr.mp = Bar()
+    do   -- your shields on the health bar, like Blizzard's: a striped field after your health, a glow at the end
+        local sb = fr.hp.sb
+        local clip = CreateFrame("Frame", nil, sb)   -- (what'd go past the bar's end is cut there)
+        clip:SetAllPoints(sb)
+        if clip.SetClipsChildren then clip:SetClipsChildren(true) end
+        clip:SetFrameLevel((sb:GetFrameLevel() or 1) + 1)
+        local ab = CreateFrame("StatusBar", nil, clip)   -- (a hidden amount goes straight in: the game draws it)
+        local bfill = sb:GetStatusBarTexture()
+        ab:SetPoint("TOPLEFT", bfill, "TOPRIGHT", 0, 0)
+        ab:SetPoint("BOTTOMLEFT", bfill, "BOTTOMRIGHT", 0, 0)
+        ab:SetWidth(100)
+        ab:SetStatusBarTexture("Interface\\RaidFrame\\Shield-Fill")
+        ab:SetStatusBarColor(1, 1, 1, 1)
+        ab:SetMinMaxValues(0, 1)
+        ab:SetValue(0)
+        ab.overlay = ab:CreateTexture(nil, "ARTWORK", nil, 2)   -- (the stripes)
+        ab.overlay:SetTexture("Interface\\RaidFrame\\Shield-Overlay", "REPEAT", "REPEAT")
+        if ab.overlay.SetHorizTile then ab.overlay:SetHorizTile(true); ab.overlay:SetVertTile(true) end
+        ab.overlay:SetAllPoints(ab:GetStatusBarTexture())
+        ab:Hide()
+        sb.absorb = ab
+        local glow = sb.over:CreateTexture(nil, "ARTWORK")   -- (more than you're missing: the bar's end glows)
+        glow:SetTexture("Interface\\RaidFrame\\Shield-Overshield")
+        glow:SetBlendMode("ADD")
+        glow:SetWidth(16)
+        glow:SetPoint("TOPLEFT", sb, "TOPRIGHT", -7, 0)
+        glow:SetPoint("BOTTOMLEFT", sb, "BOTTOMRIGHT", -7, 0)
+        glow:Hide()
+        sb.overAbsorb = glow
+        sb.shieldText = sb.over:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        sb.shieldText:SetPoint("LEFT", sb, "LEFT", 4, 0)
+    end
     do   -- what your cast will take: the end of the fill, as much as it costs, lit and pulsing
         local sb = fr.mp.sb
         local o = sb:CreateTexture(nil, "OVERLAY", nil, 3)
@@ -283,6 +332,8 @@ function R.Look()
         h.sb.text:SetFontObject(font)
         h.sb.colorKey = nil   -- (painted again in the new look)
     end
+    fr.hp.sb.shieldText:SetFontObject(font)
+    fr.hp.sb.absorb:SetWidth(math.max(1, W - 2 * inset))
     fr.tick.mv:SetOffset(W - 2 * inset - 2, 0)   -- (the sparks' run: the bar's inside)
     fr.five.mv:SetOffset(W - 2 * inset - 2, 0)
     Paint(fr.hp, OwnColor("resHpColor", HCOLOR))
@@ -315,6 +366,10 @@ end
 local function Busy()
     if InCombatLockdown() or Plain(UnitAffectingCombat("player")) == true then return true end
     if casting and Opt("resCost", true) ~= false then return true end   -- (casting: its cost on the bar)
+    if ShieldWhere() ~= "bar" and Opt("resHealth", true) ~= false then   -- (a shield up: it's on the health bar)
+        local a = Absorbs()
+        if a ~= nil and (tonumber(Plain(a)) or 1) > 0 then return true end
+    end
     local h, hm = tonumber(Plain(UnitHealth("player"))), tonumber(Plain(UnitHealthMax("player")))
     if not (h and hm) or h < hm then return true end
     local pt = PowerType()
@@ -337,7 +392,12 @@ function R.Update()
         return
     end
     if not fr then Build() end
-    if not R.Shown() then fr:Hide(); R.ShowCost(nil) return end
+    if not R.Shown() then   -- (hidden: nothing left running or lit on it)
+        fr:Hide()
+        R.ShowCost(nil)
+        fr.hp.sb.absorb:Hide(); fr.hp.sb.overAbsorb:Hide()
+        return
+    end
     if fr.cp:IsShown() ~= (Opt("resCombo", false) == true and (UsesCombo() or Sample())) then R.Look() end
     fr:Show()
     local sample = Sample()
@@ -346,6 +406,7 @@ function R.Update()
         Paint(fr.hp, OwnColor("resHpColor", HCOLOR))
         Fill(fr.hp.sb, UnitHealth("player"), UnitHealthMax("player"))
         Text(fr.hp.sb, UnitHealth("player"), UnitHealthMax("player"), "hp")
+        R.Absorb(sample)
     end
     -- your power: mana, energy or rage, in its colour
     if fr.mp:IsShown() then
@@ -382,6 +443,36 @@ function R.Update()
     end
 end
 function ns.RefreshResources() R.Look(); ns.Safe("health & mana", R.Update) end
+-- (the shield module: is the health bar here, to take your shields?)
+function ns.ResHealthOn() return On() and Opt("resHealth", true) ~= false end
+
+-- your shields on the health bar, like Blizzard's: the field after your health as far as they'd soak up (the game
+-- draws a hidden amount), a glow at the bar's end when they'd take more than you're missing, "+453" on its left
+function R.Absorb(sample)
+    local sb = fr and fr.hp.sb
+    if not sb then return end
+    local ab = sb.absorb
+    local a = ShieldWhere() ~= "bar" and Absorbs() or nil
+    local hmax = UnitHealthMax("player")
+    local pa = tonumber(Plain(a))
+    if sample and ShieldWhere() ~= "bar" and not (pa and pa > 0) then   -- (to see it: a fifth of your health)
+        local m = tonumber(Plain(hmax))
+        a = m and math.floor(m * 0.2) or nil
+        pa = a
+    end
+    if a == nil or (pa and pa <= 0) then
+        ab:Hide(); sb.overAbsorb:Hide(); sb.shieldText:SetText("")
+        return
+    end
+    pcall(ab.SetMinMaxValues, ab, 0, hmax)
+    pcall(ab.SetValue, ab, a)
+    ab:Show()
+    local h, hm = tonumber(Plain(UnitHealth("player"))), tonumber(Plain(hmax))
+    sb.overAbsorb:SetShown((pa and h and hm and h + pa > hm) and true or false)
+    if Opt("shieldAmount", true) == false then sb.shieldText:SetText("")
+    elseif pa then sb.shieldText:SetText("|cffc8e6ff+" .. Short(pa) .. "|r")
+    elseif not pcall(sb.shieldText.SetFormattedText, sb.shieldText, "|cffc8e6ff+%d|r", a) then sb.shieldText:SetText("") end
+end
 
 -- ---------------------------------------------------------------- what your cast will cost
 -- the spell's cost in your power (the game's numbers: Frostbolt 276 mana …); a cost in % of your maximum counted out
@@ -470,7 +561,7 @@ function R.Power(token)
 end
 
 -- ---------------------------------------------------------------- events
-local UNIT_EVENTS = { "UNIT_HEALTH", "UNIT_MAXHEALTH", "UNIT_POWER_UPDATE", "UNIT_MAXPOWER", "UNIT_DISPLAYPOWER",
+local UNIT_EVENTS = { "UNIT_HEALTH", "UNIT_MAXHEALTH", "UNIT_ABSORB_AMOUNT_CHANGED", "UNIT_POWER_UPDATE", "UNIT_MAXPOWER", "UNIT_DISPLAYPOWER",
     "UNIT_SPELLCAST_SUCCEEDED", "UNIT_SPELLCAST_START", "UNIT_SPELLCAST_STOP", "UNIT_SPELLCAST_FAILED",
     "UNIT_SPELLCAST_INTERRUPTED" }
 local CAST_END = { UNIT_SPELLCAST_STOP = true, UNIT_SPELLCAST_FAILED = true, UNIT_SPELLCAST_INTERRUPTED = true }
@@ -560,7 +651,11 @@ function ns.BuildResourceSettings()
     sub:SetPoint("LEFT", title, "RIGHT", 10, -1)
     sub:SetText("mid-screen, with the regen ticks  ·  the bar shows here while this page is open")
     local y, refresh = -50, {}
-    local function changed() ns.RefreshResources(); for _, fn in ipairs(refresh) do fn() end end
+    local function changed()
+        ns.RefreshResources()
+        if ns.UpdateShield then ns.UpdateShield() end   -- (your shields: on their own bar or here)
+        for _, fn in ipairs(refresh) do fn() end
+    end
     local function heading(text)
         y = y - 8
         local h = page:CreateFontString(nil, "OVERLAY", "GameFontNormal")
@@ -622,6 +717,8 @@ function ns.BuildResourceSettings()
     check("The 5-second rule", "a blue spark after you spend mana: 5 seconds before your spirit regen is back", "resFSR", true)
     check("What your cast will cost", "while you cast (Frostbolt …): the part of your mana it takes, lit on the bar", "resCost", true)
     check("Combo points under it", "rogues and druids: the pips on your target", "resCombo", false)
+    cycle("Your shields", "on the health bar like Blizzard's (a striped field after your health) · their own bar · both",
+        "shieldWhere", "bar", { "bar", "health", "both" }, { health = "Health bar", bar = "Own bar", both = "Both" })
     cycle("When", "always – or in a fight and when you're not full", "resShow", "fight", { "fight", "always" },
         { fight = "In a fight", always = "Always" })
     cycle("Numbers on it", "the % or the values on each bar", "resText", "pct", { "pct", "value", "none" },
@@ -696,6 +793,8 @@ function ns.BuildResourceSettings()
             .. "seconds (the 5-second rule) – the blue spark runs those 5 seconds.",
         "While you cast, the end of your mana lights up as far as the spell's cost (the game's own number): what's "
             .. "left after it is where the light starts.",
+        "Your shields on the health bar, like Blizzard's: a striped field after your health as far as they'd soak up "
+            .. "(the game's own total), and the bar's end glowing when they'd take more than you're missing.",
         "When the game hides your health or mana from addons, the bars still show them (the game draws them), and a "
             .. "tick is told from spending by your last cast.",
     }, "\n"))

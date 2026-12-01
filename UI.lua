@@ -15603,7 +15603,11 @@ do (function()
         ["Frost Ward"] = 30, ["Sacrifice"] = 30, ["Shadow Ward"] = 30 }
     local function Plain(v) if issecretvalue and v ~= nil and issecretvalue(v) then return nil end return v end
     local function Secret(v) return issecretvalue and v ~= nil and issecretvalue(v) end
-    local function On() return db() and db().shieldBar ~= false end
+    local function On()   -- (your shields on the health bar only: not on a bar of their own)
+        local d = db()
+        if not d or d.shieldBar == false then return false end
+        return not (d.shieldWhere == "health" and ns.ResHealthOn and ns.ResHealthOn())
+    end
     local COLORS = { ["Power Word: Shield"] = { 1, 0.95, 0.75 }, ["Ice Barrier"] = { 0.45, 0.8, 1 },
         ["Mana Shield"] = { 0.65, 0.5, 1 }, ["Sacrifice"] = { 0.6, 0.35, 0.8 } }
     local function KnownName(n) return n and (COLORS[n] or DUR[n] or WARD_SCHOOL[n]) and true or false end
@@ -16771,6 +16775,26 @@ do (function()
 
         heading("SHOW")
         check("Shield bar", "how much your shields still soak up", "shieldBar", true)
+        do   -- where: its own bar, on the health bar (Health & mana) like Blizzard's, or both
+            local NAMES = { bar = "Own bar", health = "Health bar", both = "Both" }
+            local NEXT = { bar = "health", health = "both", both = "bar" }
+            local function get() local v = db().shieldWhere return NAMES[v or ""] and v or "bar" end
+            local lab = page:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+            lab:SetPoint("TOPLEFT", page, "TOPLEFT", L + 4, y - 4)
+            lab:SetText("Where")
+            local b = FlatButton(page, "", 98, 20)
+            b:SetPoint("TOPLEFT", page, "TOPLEFT", CTRL, y - 1)
+            b:SetScript("OnClick", function()
+                db().shieldWhere = NEXT[get()]
+                changed()
+                if ns.RefreshResources then ns.RefreshResources() end
+            end)
+            local h = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+            h:SetPoint("LEFT", b, "RIGHT", 10, 0)
+            h:SetText("its own bar · on the health bar like Blizzard's (Health & mana on) · both")
+            refresh[#refresh + 1] = function() SetButtonText(b, NAMES[get()] .. "  |cff999999»|r") end
+            y = y - 27
+        end
         check("Show it with no shield", "an empty bar while you have none – off: only when a shield is up", "shieldAlways", false)
         check("Names on the bar", "Power Word: Shield + Ice Barrier", "shieldNames", true)
         check("The amount", "how much is left", "shieldAmount", true)
@@ -20666,6 +20690,14 @@ do (function()
                 function(v) db().resFSR = v end),
             Tick("What your cast will cost", "lit on the mana bar while you cast", function() return db().resCost ~= false end,
                 function(v) db().resCost = v end),
+            Tick("Shields on the health bar", "like Blizzard's: a striped field after your health", function()
+                    local w = db().shieldWhere
+                    return w == "health" or w == "both"
+                end, function(v)
+                    db().shieldWhere = v and "health" or "bar"
+                    if ns.UpdateShield then ns.UpdateShield() end
+                    if ns.RefreshResources then ns.RefreshResources() end
+                end),
             Tick("Combo points under it", "rogues and druids: the pips on your target", function() return db().resCombo == true end,
                 function(v) db().resCombo = v; if ns.RefreshResources then ns.RefreshResources() end end,
                 function() local _, c = UnitClass("player"); return c == "ROGUE" or c == "DRUID" end) } },
@@ -20913,6 +20945,8 @@ do (function()
         { v = "2.42.0", items = {
             { "Health & mana mid-screen", "Your health and mana (energy, rage) as bars mid-screen, with the regen ticks: a white spark runs to the next mana or energy tick, a blue one counts down the 5-second rule after you spend mana. Placed and sized like the other bars (Unlock bars). Off unless you switch it on: Settings > Health & mana, or the setup guide. /wx res: a test.",
               "Interface\\Icons\\INV_Potion_76", function() if ns.OpenWindow then ns.OpenWindow("resources") end end },
+            { "Shields on the health bar", "Your shields on the health & mana bar, like Blizzard's own health bar: a striped field after your health as far as they'd soak up, the bar's end glowing when they'd take more than you're missing, the amount on it. Settings > Shield (or Health & mana): Where – their own bar, the health bar, or both.",
+              "Interface\\Icons\\Spell_Ice_Lament", function() if ns.OpenWindow then ns.OpenWindow("resources") end end },
             { "What your cast will cost", "While you cast (a Frostbolt …), the part of your mana it will take lights up on the health & mana bar, pulsing – the game's own cost. Off: Settings > Health & mana.",
               "Interface\\Icons\\Spell_Frost_FrostBolt02", function() if ns.OpenWindow then ns.OpenWindow("resources") end end },
             { "Combo points under it", "Rogues and druids: the combo points on your target as pips under the health & mana bar, if you like (Settings > Health & mana).",

@@ -111,7 +111,8 @@ Again any time: **What's new** at the top of the settings, or `/wx new`.
 - An eating & drinking timer: time left, where your health / mana ends, a tick for each gain.
 - A health & mana bar mid-screen (off unless you switch it on): your health and mana (energy, rage), a white spark
   to the next regen tick and a blue one for the 5-second rule after you spend mana; combo points under it for rogues
-  and druids. Placed and sized like the other bars. `/wx res` – a test.
+  and druids; while you cast, what the spell will cost lit on the mana bar; your shields on the health bar if you
+  like, like Blizzard's (a striped field after your health). Placed, sized and styled like the other bars. `/wx res` – a test.
 - A swing timer and a wand timer: thin bars mid-screen for your next melee swing (main / off hand) and your next
   wand shot (a hunter's Auto Shot), on the game's own swing times – exact. Its own settings page: width, height, size,
   colours, a gold / thin / no frame, names and seconds. The game's own swing bar is hidden while WatchX's is on (and

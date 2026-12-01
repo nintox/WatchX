@@ -111,6 +111,26 @@ ex('fire("UNIT_SPELLCAST_STOP", "player", "g6", 999); NS.db.resCost = false; fir
 check(not ev('WatchXResources.mp.sb.cost:IsShown()'), "switched off: nothing lit")
 ex('fire("UNIT_SPELLCAST_STOP", "player", "g7", 116); NS.db.resCost = nil')
 
+# your shields on the health bar, like Blizzard's: a striped field after your health, a glow when they'd take more
+ex('ABS = 0; UnitGetTotalAbsorbs = function() return ABS end; NS.db.shieldWhere = "health"; HP, HPMAX, MP = 2000, 3000, 1500; NS.RefreshResources()')
+AB = 'WatchXResources.hp.sb.absorb'
+check(not ev(AB + ':IsShown()'), "no shield: no field")
+ex('ABS = 453; fire("UNIT_ABSORB_AMOUNT_CHANGED", "player")')
+check(ev(AB + ':IsShown()'), "a shield (453): the field shows")
+check(ev('(function() local p, rel, rp = ' + AB + ':GetPoint(1) return p .. " " .. rp .. " " .. tostring(rel == WatchXResources.hp.sb:GetStatusBarTexture()) end)()') == "TOPLEFT TOPRIGHT true",
+      "after your health (from the end of its fill)")
+check(ev('WatchXResources.hp.sb.shieldText:GetText()') == "|cffc8e6ff+453|r", "the amount on it: +453")
+check(not ev('WatchXResources.hp.sb.overAbsorb:IsShown()'), "less than you're missing: no glow")
+ex('ABS = 1500; fire("UNIT_ABSORB_AMOUNT_CHANGED", "player")')
+check(ev('WatchXResources.hp.sb.overAbsorb:IsShown()'), "more than you're missing: the bar's end glows")
+ex('HP, MP, ABS = 3000, 2760, 453; NS.RefreshResources()')
+check(ev('WatchXResources:IsShown()') and ev(AB + ':IsShown()'), "full and out of a fight, a shield up: shown for it")
+check(ev('NS.ResHealthOn()') == True, "the shield module knows the health bar takes your shields")
+ex('NS.db.shieldWhere = nil; NS.RefreshResources()')
+check(not ev(AB + ':IsShown()'), "their own bar again: no field here")
+check(not ev('WatchXResources:IsShown()'), "…and the bar, full: hidden (%s %s %s)" % (ev('UnitHealth()'), ev('UnitPower("player", 0)'), ev('UnitPowerMax("player", 0)')))
+ex('ABS = 0; NS.RefreshResources()')
+
 # Unlock bars: shown, every part, and it lines up when you let go
 ex(r'''
 SNAPPED = {}
