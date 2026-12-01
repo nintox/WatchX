@@ -15,16 +15,29 @@ check(ev('NS.NearbyTitleMode()') == "none", "ping and fps switched off before th
 ex('NS.db.nearbyStats = nil')
 
 ex('NS.db.nearby = true; NS.db.nearbyShowEmpty = true; NS.RefreshUI(); tick(1.5)')
-# room in the title (the stand-in game puts every frame at the same spot): from the title's end at 160 to the count at 300
-ex('WatchXNearby.title.GetRight = function() return 160 end; WatchXNearby.count.GetLeft = function() return 300 end; tick(1.5)')
+# room in the title (the stand-in game puts every frame at the same spot): the title ends at 160, the list at 400
+ex('WatchXNearby.title.GetRight = function() return 160 end; WatchXNearby.GetRight = function() return 400 end; tick(1.5)')
 SHOWN = '(function() local t = {} for i, b in ipairs(WatchXNearby.tbtns) do if b:IsShown() then t[#t + 1] = i end end return table.concat(t, ",") end)()'
 check(ev(SHOWN) == "1,2,3,4", "all four buttons in the title (%s)" % ev(SHOWN))
 check(ev('WatchXNearby.stats:GetText()') == "", "no ping and fps then")
-check(ev('select(2, WatchXNearby.tbtns[4]:GetPoint(1)) == WatchXNearby.count'), "at the end, before the count")
+PT = '(function(i) local p, rel, rp, x, y = WatchXNearby.tbtns[i]:GetPoint(1) return table.concat({ p, rel == WatchXNearby and "list" or "?", rp, x, y }, " ") end)'
+# placed on the list (not the count, empty with nobody near): the title line's middle, the count's room kept free
+check(ev(PT + '(4)') == "RIGHT list TOPRIGHT -32 -12", "the last: room for the count kept (%s)" % ev(PT + '(4)'))
+check(ev(PT + '(1)') == "RIGHT list TOPRIGHT -83 -12", "the first: three steps further left (%s)" % ev(PT + '(1)'))
+# the bounty coin shows: they move over for it
+ex('WatchXNearby.news:Show(); tick(1.5)')
+check(ev(PT + '(4)') == "RIGHT list TOPRIGHT -56 -12", "the coin's room kept too (%s)" % ev(PT + '(4)'))
+ex('WatchXNearby.news:Hide(); tick(1.5)')
+# the count's width (the list sets its text itself): two digits' room at least, more for a wider one
+ex('WatchXNearby.count.GetStringWidth = function() return 12 end; tick(1.5)')
+check(ev(PT + '(4)') == "RIGHT list TOPRIGHT -32 -12", "a short count: still two digits' room (%s)" % ev(PT + '(4)'))
+ex('WatchXNearby.count.GetStringWidth = function() return 24 end; tick(1.5)')
+check(ev(PT + '(4)') == "RIGHT list TOPRIGHT -38 -12", "a wider count: more room (%s)" % ev(PT + '(4)'))
+ex('WatchXNearby.count.GetStringWidth = nil; tick(1.5)')
 # a narrow list: the first ones only (the settings go first)
-ex('WatchXNearby.count.GetLeft = function() return 210 end; tick(1.5)')
+ex('WatchXNearby.GetRight = function() return 245 end; tick(1.5)')
 check(ev(SHOWN) == "1,2", "narrow: the planner and the Killboard (%s)" % ev(SHOWN))
-ex('WatchXNearby.count.GetLeft = function() return 300 end; tick(1.5)')
+ex('WatchXNearby.GetRight = function() return 400 end; tick(1.5)')
 
 # they do what they say
 ex('WatchXNearby.tbtns[1]:GetScript("OnClick")(WatchXNearby.tbtns[1])')

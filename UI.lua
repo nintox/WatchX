@@ -6129,6 +6129,7 @@ local function BuildNearby()
     -- or buttons there (Settings > Enemies list: In the list's title): the PvP planner, the Killboard, your page, the
     -- settings. Plain buttons (not secure): fine to show and place in a fight.
     f.tbtns = {}
+    local TB_SIZE, TB_GAP = 14, 3
     for i, t in ipairs({
             { "PvP planner", "What your rank gear costs, what you have, the battlegrounds left  ·  /wx plan",
                 function() if ns.TogglePlanner then ns.TogglePlanner() end end, planner = true },
@@ -6137,7 +6138,7 @@ local function BuildNearby()
             { "Me", "Your own page: kills, deaths, bounties  ·  /wx me", function() ns.ShowHistory("me") end, ic = "head" },
             { "Settings", "WatchX's settings  ·  /wx", function() ns.ToggleSettings("main") end, tex = "Interface\\Icons\\INV_Misc_Gear_01" } }) do
         local b = CreateFrame("Button", nil, f)
-        b:SetSize(16, 16)
+        b:SetSize(TB_SIZE, TB_SIZE)
         b.icon = b:CreateTexture(nil, "ARTWORK")
         b.icon:SetAllPoints()
         local hl = b:CreateTexture(nil, "HIGHLIGHT")
@@ -6167,7 +6168,9 @@ local function BuildNearby()
             end
         end
     end
-    -- as many as there's room for between the title and the coin / the count (the settings go first), at its end
+    -- On the title's line, in its middle (against the list itself, not the count: that's empty – no height, no width –
+    -- with nobody near). The end of the line is kept free for the count (two digits, shown or not) and the coin (when
+    -- it shows), so the buttons never run into them. As many as there's room for after the title (the settings go first).
     local function PlaceTitleButtons(mode)
         if mode ~= "buttons" then
             if f.tbtnAt then for _, b in ipairs(f.tbtns) do b:Hide() end; f.tbtnAt = nil end
@@ -6175,17 +6178,19 @@ local function BuildNearby()
         end
         local look = db().gameIcons and "game" or "own"
         if f.tbtnLook ~= look then f.tbtnLook = look; PaintTitleButtons() end
-        local right = f.news:IsShown() and f.news or f.count
-        local n, tr, rl = #f.tbtns, f.title:GetRight(), right:GetLeft()
-        if tr and rl then n = math.max(0, math.min(n, math.floor((rl - tr - 10) / 18))) end
-        local at = n .. (right == f.news and "n" or "c")
+        local cw = math.max(18, math.ceil(tonumber(f.count:GetStringWidth()) or 0))
+        local endW = 8 + cw + 6 + (f.news:IsShown() and ((tonumber(f.news:GetWidth()) or 18) + 6) or 0)
+        local n, fr, tr = #f.tbtns, f:GetRight(), f.title:GetRight()
+        if fr and tr then
+            n = math.max(0, math.min(n, math.floor((fr - endW - tr - 10 + TB_GAP) / (TB_SIZE + TB_GAP))))
+        end
+        local at = n .. ":" .. endW
         if f.tbtnAt == at then return end
         f.tbtnAt = at
-        for i = #f.tbtns, 1, -1 do
-            local b = f.tbtns[i]
+        for i, b in ipairs(f.tbtns) do
             if i <= n then
                 b:ClearAllPoints()
-                if i == n then b:SetPoint("RIGHT", right, "LEFT", -6, 0) else b:SetPoint("RIGHT", f.tbtns[i + 1], "LEFT", -2, 0) end
+                b:SetPoint("RIGHT", f, "TOPRIGHT", -(endW + (n - i) * (TB_SIZE + TB_GAP)), -12)
                 b:Show()
             else
                 b:Hide()
