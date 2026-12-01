@@ -31,7 +31,7 @@ ex('MOVED = 0; local oS = WatchXMini.StartMoving; WatchXMini.StartMoving = funct
 check(ev('MOVED') == 1 and ev('NS.db.miniPoint') is not None and ev('NS.db.miniPoint[2]') == "CENTER", "the list under it, dragged: the mini bar moves (and is saved)")
 ex('NS.StopMove(); NS.SetScan(true)')
 # the Enemies list's title: how many at the very end, ms / fps in the room between the title and it
-ex('NS.db.nearby = true; NS.db.nearbyStats = true; NS.db.nearbyShowEmpty = true; NS.RefreshUI(); tick(1.5)')
+ex('NS.db.nearby = true; NS.db.nearbyTitle = "stats"; NS.db.nearbyShowEmpty = true; NS.RefreshUI(); tick(1.5)')
 ex('WatchXNearby:Show(); WatchXNearby.news:Hide(); tick(1.5)')
 cp = ev('table.concat({ tostring(select(1, WatchXNearby.count:GetPoint(1))), tostring(select(3, WatchXNearby.count:GetPoint(1))), tostring(select(4, WatchXNearby.count:GetPoint(1))) }, " ")')
 check(cp == "TOPRIGHT TOPRIGHT -8", "the count at the very end of the title's line, the title's top")

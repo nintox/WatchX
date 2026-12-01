@@ -48,9 +48,9 @@ check(not ev('shown()'), "in a fight: not yet")
 ex('COMBAT = false; fire("PLAYER_REGEN_ENABLED")')
 check(ev('shown()'), "the fight over: shown")
 
-# 5) Show on a line: that part (the KOS list, where the map line points)
-ex('''for _, f in ipairs(FRAMES) do if f.__parent == WatchXNews and f.name and f.name:GetText() == "Where they were seen, on the map" then f.try:GetScript("OnClick")(f.try) end end; tick(1, 0.1)''')
-check(ev('WatchXHistory and WatchXHistory:IsShown() and WatchXHistory.tab') == "kos", "Show on a line: that part (the KOS list)")
+# 5) Show on a line: that part (the PvP planner line: the planner)
+ex('''for _, f in ipairs(FRAMES) do if f.__parent == WatchXNews and f.name and f.name:GetText() == "PvP planner" then f.try:GetScript("OnClick")(f.try) end end; tick(1, 0.1)''')
+check(ev('WatchXPlanner ~= nil and WatchXPlanner:IsShown()'), "Show on a line: that part (the PvP planner)")
 
 # 6) /wx new, and the settings button
 ex('WatchXNews:Hide(); SlashCmdList.WATCHX("new")')

@@ -235,6 +235,15 @@ function ns.UseIcons()
     end
 end
 ns.UseIcons()
+-- What the Enemies list's title shows between its name and the count: "buttons" (the PvP planner, the Killboard,
+-- your page, the settings), "stats" (ping and fps) or "none". (Ping and fps switched off before there was a choice: none.)
+function ns.NearbyTitleMode()
+    local d = db()
+    local v = d and d.nearbyTitle
+    if v == "buttons" or v == "stats" or v == "none" then return v end
+    if d and d.nearbyStats == false then return "none" end
+    return "buttons"
+end
 -- one on a texture; one in a line of text
 function ns.SetIC(tex, spec)
     tex:SetTexture(spec[1])
@@ -4696,8 +4705,27 @@ function ns.BuildNearbySettings()
         function() return db().nearbyAttach ~= false end, function(v) db().nearbyAttach = v; ns.AttachNearby() end)
     check("Show the list when it's empty", "off: it only shows when enemies are around",
         function() return db().nearbyShowEmpty == true end, function(v) db().nearbyShowEmpty = v end)
-    check("Ping and fps in the list's title", "green / yellow / red",
-        function() return db().nearbyStats ~= false end, function(v) db().nearbyStats = v end)
+    do   -- the list's title: buttons, ping and fps, or nothing (a click: the next one)
+        local NAMES = { buttons = "Buttons", stats = "Ping & fps", none = "Nothing" }
+        local NEXT = { buttons = "stats", stats = "none", none = "buttons" }
+        local lab = o:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+        lab:SetPoint("TOPLEFT", o, "TOPLEFT", L + 24, y - 4)
+        lab:SetText("In the list's title")
+        local b = FlatButton(o, NAMES.buttons, 110, 20)
+        b:SetPoint("TOPLEFT", o, "TOPLEFT", CTRL, y - 1)
+        b.get = ns.NearbyTitleMode
+        function b:SetChecked(v) self:SetText(NAMES[v] or NAMES.buttons) end
+        b:SetScript("OnClick", function(self)
+            db().nearbyTitle = NEXT[ns.NearbyTitleMode()] or "buttons"
+            self:SetChecked(ns.NearbyTitleMode())
+            ns.RefreshUI()
+        end)
+        checks[#checks + 1] = b
+        local h = o:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+        h:SetPoint("LEFT", b, "RIGHT", 10, 0)
+        h:SetText("the PvP planner, the Killboard, your page, the settings – or ping and fps")
+        y = y - 27
+    end
     check("WatchX's own icons", "in the Enemies window: KOS, bounties, kills … – off: the game's",
         function() return db().gameIcons ~= true end, function(v)
             db().gameIcons = (not v) or nil
@@ -6098,11 +6126,79 @@ local function BuildNearby()
     f.stats = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
     f.stats:SetJustifyH("CENTER")   -- (in the middle of the room between the title and the coin / the count)
     if f.stats.SetWordWrap then f.stats:SetWordWrap(false) end
+    -- or buttons there (Settings > Enemies list: In the list's title): the PvP planner, the Killboard, your page, the
+    -- settings. Plain buttons (not secure): fine to show and place in a fight.
+    f.tbtns = {}
+    for i, t in ipairs({
+            { "PvP planner", "What your rank gear costs, what you have, the battlegrounds left  ·  /wx plan",
+                function() if ns.TogglePlanner then ns.TogglePlanner() end end, planner = true },
+            { "Killboard", "You, your guild and your friends ranked by KOS kills  ·  /wx standings",
+                function() ns.ShowHistory("standings") end, ic = "crown" },
+            { "Me", "Your own page: kills, deaths, bounties  ·  /wx me", function() ns.ShowHistory("me") end, ic = "head" },
+            { "Settings", "WatchX's settings  ·  /wx", function() ns.ToggleSettings("main") end, tex = "Interface\\Icons\\INV_Misc_Gear_01" } }) do
+        local b = CreateFrame("Button", nil, f)
+        b:SetSize(16, 16)
+        b.icon = b:CreateTexture(nil, "ARTWORK")
+        b.icon:SetAllPoints()
+        local hl = b:CreateTexture(nil, "HIGHLIGHT")
+        hl:SetAllPoints()
+        hl:SetColorTexture(1, 1, 1, 0.2)
+        b.spec = t
+        b:RegisterForClicks("AnyUp")
+        b:SetScript("OnClick", function() ns.Safe("title buttons", t[3]) end)
+        b:SetScript("OnEnter", function(self) Tip(self, t[1], t[2]) end)
+        b:SetScript("OnLeave", GameTooltip_Hide)
+        b:Hide()
+        f.tbtns[i] = b
+    end
+    local function PaintTitleButtons()
+        for _, b in ipairs(f.tbtns) do
+            local t = b.spec
+            if t.ic then
+                ns.SetIC(b.icon, ns.IC[t.ic])
+            else
+                local tex = t.tex
+                if t.planner then
+                    local okF, side = pcall(UnitFactionGroup, "player")
+                    tex = (okF and side == "Horde") and "Interface\\Icons\\INV_BannerPVP_01" or "Interface\\Icons\\INV_BannerPVP_02"
+                end
+                b.icon:SetTexture(tex)
+                b.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+            end
+        end
+    end
+    -- as many as there's room for between the title and the coin / the count (the settings go first), at its end
+    local function PlaceTitleButtons(mode)
+        if mode ~= "buttons" then
+            if f.tbtnAt then for _, b in ipairs(f.tbtns) do b:Hide() end; f.tbtnAt = nil end
+            return
+        end
+        local look = db().gameIcons and "game" or "own"
+        if f.tbtnLook ~= look then f.tbtnLook = look; PaintTitleButtons() end
+        local right = f.news:IsShown() and f.news or f.count
+        local n, tr, rl = #f.tbtns, f.title:GetRight(), right:GetLeft()
+        if tr and rl then n = math.max(0, math.min(n, math.floor((rl - tr - 10) / 18))) end
+        local at = n .. (right == f.news and "n" or "c")
+        if f.tbtnAt == at then return end
+        f.tbtnAt = at
+        for i = #f.tbtns, 1, -1 do
+            local b = f.tbtns[i]
+            if i <= n then
+                b:ClearAllPoints()
+                if i == n then b:SetPoint("RIGHT", right, "LEFT", -6, 0) else b:SetPoint("RIGHT", f.tbtns[i + 1], "LEFT", -2, 0) end
+                b:Show()
+            else
+                b:Hide()
+            end
+        end
+    end
     -- a timer, not a check every frame; nothing to do while the list is hidden
     local function Stats()
         local self = f
         if not self:IsShown() then return end
-        if db().nearbyStats == false then self.stats:SetText("") return end
+        local mode = ns.NearbyTitleMode()
+        PlaceTitleButtons(mode)
+        if mode ~= "stats" then self.stats:SetText("") return end
         local ms = select(4, GetNetStats())
         ms = tonumber(ms) or 0
         local fps = math.floor((tonumber(GetFramerate()) or 0) + 0.5)
@@ -7737,6 +7833,7 @@ local function InitMinimap()
         icon = LOGO,
         OnClick = function(_, button)
             if IsShiftKeyDown() then ns.ShowHelp()
+            elseif IsControlKeyDown() and ns.TogglePlanner then ns.TogglePlanner()
             elseif button == "RightButton" then ns.ToggleSettings("main")
             else ns.ToggleHistory() end
         end,
@@ -7754,7 +7851,7 @@ local function InitMinimap()
             if not any then tt:AddLine("No mobs watched", 0.6, 0.6, 0.6) end
             tt:AddLine(" ")
             tt:AddLine("|cffffd100Click:|r Enemies (everyone you've met)   |cffffd100Right-click:|r settings", 1, 1, 1)
-            tt:AddLine("|cffffd100Shift-click:|r how it works", 1, 1, 1)
+            tt:AddLine("|cffffd100Ctrl-click:|r PvP planner   |cffffd100Shift-click:|r how it works", 1, 1, 1)
         end,
     })
     LDBIcon:Register("WatchX", obj, db().minimap)
@@ -20382,7 +20479,8 @@ do (function()
             Tick("Show the Enemies list", "the enemy players around you", function() return db().nearby end, function(v) ns.SetNearby(v) end),
             Tick("Under the mini bar", "they move and grow together", function() return db().nearbyAttach ~= false end,
                 function(v) db().nearbyAttach = v; if ns.AttachNearby then ns.AttachNearby() end end),
-            Tick("Ping and fps in its title", "green, yellow, red", function() return db().nearbyStats ~= false end, function(v) db().nearbyStats = v end),
+            Tick("Buttons in its title", "the PvP planner, the Killboard, your page, the settings – off: ping and fps",
+                function() return ns.NearbyTitleMode() == "buttons" end, function(v) db().nearbyTitle = v and "buttons" or "stats" end),
             Tick("Icons on enemy nameplates", "class, healers, KOS, potions, cooldowns", function() return db().plateIcons == true end,
                 function(v) db().plateIcons = v; if ns.UpdatePlates then ns.UpdatePlates() end end) } },
         { title = "Warning cards", img = "cards",
@@ -20683,6 +20781,10 @@ end)() end
 -- Every new feature gets a line here, and a tick in the setup guide.
 do (function()
     local NEWS = {   -- newest first
+        { v = "2.41.0", items = {
+            { "Buttons in the Enemies list", "Its title has buttons where ping and fps were: the PvP planner, the Killboard, your page and the settings. Ping and fps back (or nothing there): Settings > Enemies list, In the list's title. Ctrl-click the minimap button: the PvP planner.",
+              "Interface\\Icons\\INV_Misc_Gear_01", function() if ns.OpenNearbySettings then ns.OpenNearbySettings() end end },
+        } },
         { v = "2.40.0", items = {
             { "PvP planner", "Your rank gear, planned: every piece for your class (the Premier set, its epic seals, the rank rewards, the Rank 14 weapons) – what it costs, what you have, what's missing, and how many battlegrounds that is. The marks as have / need, and the games for each. It learns your Honor per game from each battleground, and counts what quests, the weekly Field of Honor and kills bring outside them. A small bar shows your rank and the battlegrounds left. /wx plan.",
               "Interface\\Icons\\INV_BannerPVP_02", function() if ns.TogglePlanner then ns.TogglePlanner() end end },
