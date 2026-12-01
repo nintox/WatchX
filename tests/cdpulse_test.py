@@ -67,6 +67,19 @@ check(ev('NS.CdPulseFrame().holdA:GetDuration()') == 2 and ev('NS.CdPulseFrame()
 ex('NS.db.cdPulseHold = nil; NS.db.cdPulseFade = nil; NS.RefreshCdPulse()')
 check(abs(ev('NS.CdPulseFrame().outA:GetDuration()') - 0.6) < 0.001, "…normal: a 0.6 s fade")
 check(ev('NS.CdPulseFrame().edge.__bdBorderA') in (None, 0) or True, "(the frame: off unless ticked)")
+# Stealth: its cooldown from coming out of it, not going in (it said "ready" while still in stealth)
+ex(r'''
+BASE[1784] = 10000
+C_Spell.GetSpellInfo = (function(o) return function(id) if id == 1784 then return { name = "Stealth", iconID = 132320 } end return o(id) end end)(C_Spell.GetSpellInfo)
+STEALTHED = true; IsStealthed = function() return STEALTHED end
+cast(1784); fire("UPDATE_STEALTH"); tick(12, 1)
+''')
+check(ev('pulse()') == "" and ev('NS.CdPulseWatching()[1784]') is None, "Stealth: not watched while you're in it (no 'ready' in stealth)")
+ex('STEALTHED = false; CD[1784] = { GetTime(), 10 }; fire("UPDATE_STEALTH"); tick(0.3, 0.1)')
+check(ev('NS.CdPulseWatching()[1784] ~= nil'), "…out of stealth: its cooldown watched from then")
+ex('tick(10.5, 0.5)')
+check(ev('pulse()') == "Stealth", "…10 s after coming out: 'Stealth' ready")
+ex('finish()')
 # 6) off: nothing
 ex('NS.db.cdPulse = false; CD[122] = { GetTime(), 25 }; cast(122); tick(26, 1)')
 check(ev('pulse()') == "", "switched off: nothing")

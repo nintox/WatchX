@@ -5714,8 +5714,16 @@ local function OnEvent(_, event, arg1, arg2, ...)
             local spellID = (...)
             if type(arg1) == "string" and arg1:find("^nameplate") then ns.cardSeen.casts = ns.cardSeen.casts + 1 end
             OnStealthCast(arg1, spellID, arg2)
-            OnRoleCast(arg1, spellID)
-            if ns.OnEnemyTrick then ns.Safe("potions & stances", ns.OnEnemyTrick, arg1, spellID) end
+            -- the spell hidden (an enemy's, almost always on Forever): read from the cast's GUID ("Cast-3-4170-0-7-
+            -- <spell>-…") – the cooldowns they use, a warrior's stance and the potions were never seen without it
+            local id = Plain(spellID)
+            if type(id) ~= "number" then
+                local g = Plain(arg2)
+                id = type(g) == "string" and tonumber(g:match("^Cast%-%d+%-%d+%-%d+%-%d+%-(%d+)%-")) or nil
+                if id then ns.cardSeen.fromGuid = (ns.cardSeen.fromGuid or 0) + 1 end
+            end
+            OnRoleCast(arg1, id or spellID)
+            if ns.OnEnemyTrick then ns.Safe("potions & stances", ns.OnEnemyTrick, arg1, id or spellID) end
         end
         return
     elseif event == "PLAYER_LEAVING_WORLD" then   -- (a loading screen takes every nameplate: not stealth)

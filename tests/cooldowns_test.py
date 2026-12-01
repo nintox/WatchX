@@ -38,6 +38,13 @@ function ncd() local n = 0 for _ in pairs(E() and E().cds or {}) do n = n + 1 en
 ''')
 ex('cast("nameplate1", 2094); tick(0.3)')
 check(ev('E() and E().cds and E().cds.Blind ~= nil'), "Blind seen")
+# the spell hidden (an enemy's on Forever, almost always): read from the cast's GUID – before, never seen
+ex(r'''
+local id = {} SECRET[id] = true
+fire("UNIT_SPELLCAST_SUCCEEDED", "nameplate1", "Cast-3-4170-0-7-1856-0000ABCDEF", id); tick(0.3)
+''')
+check(ev('E().cds.Vanish ~= nil'), "the spell hidden, read from the cast's GUID: Vanish seen all the same")
+ex('E().cds.Vanish = nil; E().cdLatest = E().cds.Blind; NS.UpdatePlates(); tick(0.2)')   # (as it was, for the rest)
 check(abs(ev('E().cds.Blind.untilT - T') - 299.7) < 0.5, "back in 5 min (WatchX's list)")
 check(ev('(icons())') == 1 and ev('select(2, icons())') == "Blind", "its icon over Shixa's class icon")
 ex('cast("nameplate1", 9001); tick(0.3)')

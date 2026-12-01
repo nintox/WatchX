@@ -7002,7 +7002,7 @@ function ns.CardsTest()
         s.enemies or 0, s.kos and #s.kos or 0, Names(s.kos), s.wanted and #s.wanted or 0, Names(s.wanted),
         s.stealth or 0, ((s.stealthPlate or 0) + (s.stealthNear or 0)) > 0 and (" (" .. (s.stealthPlate or 0) .. " after a hidden cast, "
             .. (s.stealthNear or 0) .. " close by)") or ""))
-    ns.Print(("Casts the game told of around you: %d · their spell hidden: %d"):format(s.casts or 0, s.hidden or 0)
+    ns.Print(("Casts the game told of around you: %d · their spell hidden: %d · read from the cast instead: %d"):format(s.casts or 0, s.hidden or 0, s.fromGuid or 0)
         .. ((s.casts or 0) == 0 and " |cffaaaaaa(none: stealth is seen only when one goes close by)|r" or ""))
     local list = {
         { "kos", { name = "Example Rogue", class = "ROGUE", level = 60, guild = "Example Guild", sample = true } },
@@ -18757,7 +18757,12 @@ do (function()
         w.cd.spell = id
         if w.cd.SetCooldownFromDurationObject and pcall(w.cd.SetCooldownFromDurationObject, w.cd, o, true) then w.known = true end
     end
+    -- Stealth and Prowl: their cooldown starts when you come out of them – watched from then (from going in, it
+    -- said "ready" while you were still in it)
+    local STEALTHY = { [1784] = true, [1785] = true, [1786] = true, [1787] = true, [5215] = true, [6783] = true, [9913] = true }
+    local stealthed   -- the stealth spell you went in with, until you come out
     local function Watch(id)
+        if STEALTHY[id] then stealthed = id return end
         local base = BaseCd(id)
         if base and base < MinCd() then return end   -- (no cooldown of its own, or a short one)
         watch[id] = watch[id] or {}
@@ -18768,8 +18773,25 @@ do (function()
     local ev = CreateFrame("Frame")
     if ev.RegisterUnitEvent then pcall(ev.RegisterUnitEvent, ev, "UNIT_SPELLCAST_SUCCEEDED", "player") else pcall(ev.RegisterEvent, ev, "UNIT_SPELLCAST_SUCCEEDED") end
     pcall(ev.RegisterEvent, ev, "SPELL_UPDATE_COOLDOWN")
+    pcall(ev.RegisterEvent, ev, "UPDATE_STEALTH")
     ev:SetScript("OnEvent", function(_, e, unit, guid, id)
         if not (db() and On()) then return end
+        if e == "UPDATE_STEALTH" then   -- out of stealth: its cooldown starts now
+            local inIt = IsStealthed and IsStealthed()
+            if stealthed and not (inIt == true or inIt == 1) then
+                local sid = stealthed
+                stealthed = nil
+                C_Timer.After(0.1, function()
+                    ns.Safe("cooldown ready", function()
+                        local base = BaseCd(sid)
+                        if base and base < MinCd() then return end
+                        watch[sid] = { at = GetTime() }
+                        Recheck(sid)
+                    end)
+                end)
+            end
+            return
+        end
         if e == "UNIT_SPELLCAST_SUCCEEDED" then
             if unit ~= "player" then return end
             id = Plain(id)
@@ -18857,8 +18879,7 @@ do (function()
         },
         ROGUE = {
             { "use", "Riposte" }, { "use", "Shank" },
-            { "buff", "Remorseless Attacks", { 14143, 14149 } },
-            { "buff", "Cutthroat", { 462707 }, press = "Ambush" },
+            { "buff", "Remorseless Attacks", { 14143, 14149 } },   -- (Cutthroat: gone from Forever)
         },
         HUNTER = {
             { "use", "Counterattack" }, { "use", "Mongoose Bite" },
@@ -20648,6 +20669,12 @@ end)() end
 -- Every new feature gets a line here, and a tick in the setup guide.
 do (function()
     local NEWS = {   -- newest first
+        { v = "2.39.2", items = {
+            { "Enemy cooldowns and stances again", "The cooldowns enemies use (Blind, Vanish, Ice Block, a trinket …), a warrior's stance and the potions they drink: read from the cast itself when the game hides the spell – almost always on Forever, so they were hardly ever seen.",
+              "Interface\\Icons\\Ability_Warrior_DefensiveStance", function() if ns.PlateDemo then ns.PlateDemo() end end },
+            { "Stealth ready, from coming out of it", "Cooldown ready: Stealth's (and Prowl's) cooldown starts when you come out – it said 'ready' while you were still in it. Cutthroat's gone from the rogue procs (gone from Forever).",
+              "Interface\\Icons\\Ability_Stealth", function() if ns.CdPulseDemo then ns.CdPulseDemo() end end },
+        } },
         { v = "2.39.1", items = {
             { "Where they were seen, on the map", "A player's card: 'Where … on the map »' – a click puts their last spot on your map and minimap (press M). The lists' Last seen: your guild's and friends' sightings too, with who; a shared KOS fills in level, race and guild.",
               "Interface\\Icons\\INV_Misc_Map_01", function() if ns.ShowHistory then ns.ShowHistory("kos") end end },
