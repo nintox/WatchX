@@ -39,6 +39,13 @@ ex('WatchXNearby.GetRight = function() return 245 end; tick(1.5)')
 check(ev(SHOWN) == "1,2", "narrow: the planner and the Killboard (%s)" % ev(SHOWN))
 ex('WatchXNearby.GetRight = function() return 400 end; tick(1.5)')
 
+# all four in WatchX's own icons (Media/Icons), the game's when you untick them
+check(ev('(function() local t = {} for _, b in ipairs(WatchXNearby.tbtns) do t[#t + 1] = (b.icon:GetTexture() or ""):match("[^\\\\]+$") end return table.concat(t, ",") end)()')
+      == "banner,crown,head,gear", "WatchX's own icons: banner, crown, head, gear")
+ex('NS.db.gameIcons = true; NS.UseIcons(); tick(1.5)')
+check(str(ev('WatchXNearby.tbtns[4].icon:GetTexture()')).endswith("INV_Misc_Gear_01"), "the game's icons when you untick them")
+ex('NS.db.gameIcons = nil; NS.UseIcons(); tick(1.5)')
+
 # they do what they say
 ex('WatchXNearby.tbtns[1]:GetScript("OnClick")(WatchXNearby.tbtns[1])')
 check(ev('WatchXPlanner ~= nil and WatchXPlanner:IsShown()'), "the first: the PvP planner")

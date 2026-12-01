@@ -7,5 +7,6 @@ ignore:
   - README.md
   - Media/logo.png
   - Media/make_logo.py
+  - Media/make_icons.py
   - .github
   - tests

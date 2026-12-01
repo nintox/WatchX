@@ -223,6 +223,7 @@ local GAME_IC = {
     note = { "Interface\\Icons\\INV_Misc_Note_01" }, pass = { "Interface\\Buttons\\UI-GroupLoot-Pass-Up", 0, 1, 0, 1 },
     swords = { "Interface\\Icons\\INV_Sword_04" }, kb = { "Interface\\Icons\\Ability_Rogue_Eviscerate" },
     stealth = { "Interface\\Icons\\Ability_Stealth" },
+    banner = { "Interface\\Icons\\INV_BannerPVP_02" }, gear = { "Interface\\Icons\\INV_Misc_Gear_01" },
 }
 ns.IC = {}
 for k in pairs(GAME_IC) do ns.IC[k] = {} end
@@ -6132,11 +6133,11 @@ local function BuildNearby()
     local TB_SIZE, TB_GAP = 14, 3
     for i, t in ipairs({
             { "PvP planner", "What your rank gear costs, what you have, the battlegrounds left  ·  /wx plan",
-                function() if ns.TogglePlanner then ns.TogglePlanner() end end, planner = true },
+                function() if ns.TogglePlanner then ns.TogglePlanner() end end, ic = "banner" },
             { "Killboard", "You, your guild and your friends ranked by KOS kills  ·  /wx standings",
                 function() ns.ShowHistory("standings") end, ic = "crown" },
             { "Me", "Your own page: kills, deaths, bounties  ·  /wx me", function() ns.ShowHistory("me") end, ic = "head" },
-            { "Settings", "WatchX's settings  ·  /wx", function() ns.ToggleSettings("main") end, tex = "Interface\\Icons\\INV_Misc_Gear_01" } }) do
+            { "Settings", "WatchX's settings  ·  /wx", function() ns.ToggleSettings("main") end, ic = "gear" } }) do
         local b = CreateFrame("Button", nil, f)
         b:SetSize(TB_SIZE, TB_SIZE)
         b.icon = b:CreateTexture(nil, "ARTWORK")
@@ -6152,21 +6153,9 @@ local function BuildNearby()
         b:Hide()
         f.tbtns[i] = b
     end
+    -- WatchX's own icons (Media/Icons: banner, crown, head, gear), or the game's – as the Enemies window's
     local function PaintTitleButtons()
-        for _, b in ipairs(f.tbtns) do
-            local t = b.spec
-            if t.ic then
-                ns.SetIC(b.icon, ns.IC[t.ic])
-            else
-                local tex = t.tex
-                if t.planner then
-                    local okF, side = pcall(UnitFactionGroup, "player")
-                    tex = (okF and side == "Horde") and "Interface\\Icons\\INV_BannerPVP_01" or "Interface\\Icons\\INV_BannerPVP_02"
-                end
-                b.icon:SetTexture(tex)
-                b.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-            end
-        end
+        for _, b in ipairs(f.tbtns) do ns.SetIC(b.icon, ns.IC[b.spec.ic]) end
     end
     -- On the title's line, in its middle (against the list itself, not the count: that's empty – no height, no width –
     -- with nobody near). The end of the line is kept free for the count (two digits, shown or not) and the coin (when
