@@ -7004,6 +7004,9 @@ function ns.CardsTest()
             .. (s.stealthNear or 0) .. " close by)") or ""))
     ns.Print(("Casts the game told of around you: %d · their spell hidden: %d · read from the cast instead: %d"):format(s.casts or 0, s.hidden or 0, s.fromGuid or 0)
         .. ((s.casts or 0) == 0 and " |cffaaaaaa(none: stealth is seen only when one goes close by)|r" or ""))
+    -- what can be read of an enemy's cast: its spell plainly, from the cast's GUID, or nothing – out of a fight and in one
+    local function Row(w) return ("%d plain · %d from the cast · %d hidden"):format(s["plain" .. w] or 0, s["guid" .. w] or 0, s["hidden" .. w] or 0) end
+    ns.Print("Enemy casts, out of a fight: " .. Row("Calm") .. "  |  in a fight: " .. Row("Fight"))
     local list = {
         { "kos", { name = "Example Rogue", class = "ROGUE", level = 60, guild = "Example Guild", sample = true } },
         { "wanted", { name = "Example Warrior", class = "WARRIOR", level = 58, sample = true }, "WANTED!  50g" },

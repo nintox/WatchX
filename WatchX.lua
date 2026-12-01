@@ -5717,10 +5717,19 @@ local function OnEvent(_, event, arg1, arg2, ...)
             -- the spell hidden (an enemy's, almost always on Forever): read from the cast's GUID ("Cast-3-4170-0-7-
             -- <spell>-…") – the cooldowns they use, a warrior's stance and the potions were never seen without it
             local id = Plain(spellID)
-            if type(id) ~= "number" then
+            -- (what the game lets us read of an enemy's cast, in and out of a fight: /wx cards says it)
+            local fight = InCombatLockdown and InCombatLockdown() and "Fight" or "Calm"
+            local c = ns.cardSeen
+            if type(id) == "number" then c["plain" .. fight] = (c["plain" .. fight] or 0) + 1
+            else
                 local g = Plain(arg2)
                 id = type(g) == "string" and tonumber(g:match("^Cast%-%d+%-%d+%-%d+%-%d+%-(%d+)%-")) or nil
-                if id then ns.cardSeen.fromGuid = (ns.cardSeen.fromGuid or 0) + 1 end
+                if id then
+                    c.fromGuid = (c.fromGuid or 0) + 1
+                    c["guid" .. fight] = (c["guid" .. fight] or 0) + 1
+                else
+                    c["hidden" .. fight] = (c["hidden" .. fight] or 0) + 1
+                end
             end
             OnRoleCast(arg1, id or spellID)
             if ns.OnEnemyTrick then ns.Safe("potions & stances", ns.OnEnemyTrick, arg1, id or spellID) end
