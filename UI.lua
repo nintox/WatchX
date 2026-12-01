@@ -4987,6 +4987,8 @@ function ns.BuildNearbySettings()
         function() return db().plateCooldowns ~= false end, function(v) db().plateCooldowns = v; ns.UpdatePlates() end)
     check("Class icon at the side", "left of the health bar, up – clear of the game's icon there; the row over the plate is then for the stance, potions, cooldowns",
         function() return db().plateClassSide ~= false end, function(v) db().plateClassSide = v; ns.UpdatePlates() end)
+    check("Hide the game's buffs on enemy players", "the icons the game puts left of their health bar (Arcane Intellect …) – mobs and friends keep them",
+        function() return db().plateHideBuffs == true end, function(v) db().plateHideBuffs = v; ns.UpdatePlates() end)
     P.size = stepper("Icon size", "12 – 40 · normal 22", function() return ns.PlateSize() end, function(d)
         db().plateSize = math.max(12, math.min(40, ns.PlateSize() + d * 2)); ns.UpdatePlates()
     end)
@@ -13880,6 +13882,27 @@ local function PlateIcon(plate)
     return f
 end
 
+-- The game's own buff icons on a nameplate (left of the health bar: an enemy's Arcane Intellect …): hidden on enemy
+-- players if you like (Settings > Nameplates). Only their alpha – allowed in a fight, and the game's own updates
+-- leave it be; a plate that's then used for someone else (a mob, a friend) gets them back. Not the debuffs, not the
+-- crowd control.
+function ns.PlateGameBuffs(plate, hide)
+    local uf = type(plate) == "table" and type(plate.UnitFrame) == "table" and plate.UnitFrame or nil
+    if not uf then return end
+    if uf.IsForbidden then
+        local ok, no = pcall(uf.IsForbidden, uf)
+        if not ok or no then return end
+    end
+    local af = type(uf.AurasFrame) == "table" and uf.AurasFrame or nil
+    local list = af and type(af.BuffListFrame) == "table" and af.BuffListFrame or nil
+    if not (list and list.SetAlpha) then return end
+    if hide then
+        if not uf.wxBuffsHidden then uf.wxBuffsHidden = true; pcall(list.SetAlpha, list, 0) end
+    elseif uf.wxBuffsHidden then   -- (only put back what WatchX hid)
+        uf.wxBuffsHidden = nil
+        pcall(list.SetAlpha, list, 1)
+    end
+end
 local function UpdatePlate(unit, fresh)
     local plate = PlateFor(unit)
     if not plate then return end
@@ -13893,6 +13916,7 @@ local function UpdatePlate(unit, fresh)
             if type(class) == "string" then coords = (CLASS_ICON_TCOORDS and CLASS_ICON_TCOORDS[class]) or CLASS_COORDS[class] end
         end
     end
+    ns.PlateGameBuffs(plate, hostile and d.plateHideBuffs == true)
     local isPlayer = coords ~= nil
     if not coords and ns.PlateDemoFor(unit) then   -- (/wx plates test on a mob: a stand-in icon)
         coords = (CLASS_ICON_TCOORDS and CLASS_ICON_TCOORDS.WARRIOR) or CLASS_COORDS.WARRIOR
@@ -20543,7 +20567,9 @@ do (function()
             Tick("Buttons in its title", "the PvP planner, the Killboard, your page, the settings – off: ping and fps",
                 function() return ns.NearbyTitleMode() == "buttons" end, function(v) db().nearbyTitle = v and "buttons" or "stats" end),
             Tick("Icons on enemy nameplates", "class, healers, KOS, potions, cooldowns", function() return db().plateIcons == true end,
-                function(v) db().plateIcons = v; if ns.UpdatePlates then ns.UpdatePlates() end end) } },
+                function(v) db().plateIcons = v; if ns.UpdatePlates then ns.UpdatePlates() end end),
+            Tick("Hide the game's buffs on enemy players", "the icons left of their health bar (Arcane Intellect …)", function() return db().plateHideBuffs == true end,
+                function(v) db().plateHideBuffs = v; if ns.UpdatePlates then ns.UpdatePlates() end end) } },
         { title = "Warning cards", img = "cards",
           text = "A card mid-screen, with a sound, the moment a KOS or WANTED player shows up – or someone near you goes into stealth (Stealth, Vanish, Prowl, Shadowmeld), in a fight too.",
           how = { "|cffffd100Click the card|r – target them (out of a fight)", "|cffffd100/wx cards|r – see all three, and what WatchX has seen",
@@ -20842,6 +20868,10 @@ end)() end
 -- Every new feature gets a line here, and a tick in the setup guide.
 do (function()
     local NEWS = {   -- newest first
+        { v = "2.41.1", items = {
+            { "Hide the game's buffs on enemy players", "The icons the game puts left of an enemy player's health bar (an Arcane Intellect, a blessing …) can go: Settings > Nameplates. Mobs and friends keep theirs; WatchX's own icons stay.",
+              "Interface\\Icons\\Spell_Holy_MagicalSentry", function() if ns.OpenNearbySettings then ns.OpenNearbySettings("plates") end end },
+        } },
         { v = "2.41.0", items = {
             { "Friends to whisper, from your friends list", "Settings > Enemies list, Tell your group: 'Friends list…' beside the names – click a friend to put them in or take them out (online first, in their class colour). No more typing names.",
               "Interface\\Icons\\Spell_Holy_PrayerOfHealing02", function() if ns.OpenNearbySettings then ns.OpenNearbySettings() end end },
