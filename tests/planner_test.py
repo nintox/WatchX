@@ -176,6 +176,13 @@ check(ev('P.Store().pick[272843]') == True, "ticking a weapon puts it in your go
 ex('P.Toggle()')
 check(ev('WatchXPlanner:IsShown()') == False, "again: closed")
 
+# the season's week: click this week's cap in the row under your rank
+ex('WatchXPlanner:Show(); WatchXPlanner.cells[7]:GetScript("OnClick")(WatchXPlanner.cells[7]); tick(1.5)')
+check(ev('P.Week()') == 7, "a click on week 7's cap (R11): it's week 7")
+check("week 7 of 10" in str(ev('WatchXPlanner.wkText:GetText()')), "the top says so (%s)" % ev('WatchXPlanner.wkText:GetText()'))
+check(ev('WatchXPlanner.wkPlus == nil and WatchXPlanner.wkMinus == nil'), "no - / + at the top any more")
+ex('WatchXPlanner:Hide()')
+
 # ---- the bar (level 60): shown, and it snaps when unlocked
 ex('P.RefreshBar()')
 check(ev('WatchXPlanBar ~= nil and WatchXPlanBar:IsShown()'), "the planner bar is shown")

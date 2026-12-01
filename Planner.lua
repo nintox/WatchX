@@ -611,19 +611,15 @@ local function BuildWindow()
     end)
     f.setBtn:SetPoint("LEFT", f.sub, "RIGHT", 8, 0)
     f.setBtn:Hide()
-    -- the season's week, top right:  Season 1 · week 5 of 10  [-] [+]
-    f.wkPlus = K.Button(f, "+", 20, 18, function() P.SetWeek((P.Week() or 0) + 1); P.Refresh() end)
-    f.wkPlus:SetPoint("TOPRIGHT", f, "TOPRIGHT", -34, -12)
-    f.wkMinus = K.Button(f, "-", 20, 18, function() P.SetWeek((P.Week() or 2) - 1); P.Refresh() end)
-    f.wkMinus:SetPoint("RIGHT", f.wkPlus, "LEFT", -2, 0)
+    -- the season's week, top right (set it by clicking this week's cap in the row under your rank)
     f.wk = CreateFrame("Frame", nil, f)
-    f.wk:SetSize(200, 18)
-    f.wk:SetPoint("RIGHT", f.wkMinus, "LEFT", -6, 0)
+    f.wk:SetSize(220, 18)
+    f.wk:SetPoint("TOPRIGHT", f, "TOPRIGHT", -36, -12)
     f.wk:EnableMouse(true)
     f.wkText = FS(f.wk, "GameFontNormalSmall", "RIGHT")
     f.wkText:SetAllPoints()
     f.wk:SetScript("OnEnter", function(self)
-        Tip(self, "The season's week", "Set it once with - and +: it moves on by itself at the weekly reset.",
+        Tip(self, "The season's week", "Click this week's cap in the row under your rank (R3 … R14) – once: it moves on by itself at the weekly reset.",
             "Each week lets you climb one step higher (the weekly cap): week 1 up to Rank 3 … week 10 up to Rank 14.",
             "|cff999999The caps are the guides' numbers (datamined), not the game's.|r")
     end)
@@ -667,16 +663,21 @@ local function BuildWindow()
     f.capLine:SetWidth(RIGHT_W - 20)
     f.cells = {}
     for i = 1, #WEEK_CAP do
-        local c = CreateFrame("Frame", nil, R)
+        local c = CreateFrame("Button", nil, R)
         c:SetSize(28, 22)
         c:SetPoint("TOPLEFT", R, "TOPLEFT", 10 + (i - 1) * 30, -88)
         c.bg = c:CreateTexture(nil, "BACKGROUND")
         c.bg:SetAllPoints()
         c.text = FS(c, "GameFontHighlightSmall", "CENTER")
         c.text:SetAllPoints()
-        c:EnableMouse(true)
+        local hl = c:CreateTexture(nil, "HIGHLIGHT")
+        hl:SetAllPoints()
+        hl:SetColorTexture(1, 0.82, 0.25, 0.18)
+        c:RegisterForClicks("AnyUp")
+        c:SetScript("OnClick", function() P.SetWeek(i); P.Refresh() end)   -- (this week, from now on)
         c:SetScript("OnEnter", function(self)
-            Tip(self, "Week " .. i, "Up to Rank " .. WEEK_CAP[i] .. " (" .. Num(RP_TOTAL[WEEK_CAP[i]]) .. " Rank Points) by the end of it.")
+            Tip(self, "Week " .. i, "Up to Rank " .. WEEK_CAP[i] .. " (" .. Num(RP_TOTAL[WEEK_CAP[i]]) .. " Rank Points) by the end of it.",
+                "|cffffd100Click:|r it's week " .. i .. " now – it moves on by itself at the weekly reset.")
         end)
         c:SetScript("OnLeave", GameTooltip_Hide)
         f.cells[i] = c
@@ -826,7 +827,7 @@ end
 
 local function WeekText(s)
     local season = Season()
-    if not s.week then return "|cffff9a40Season week: set it|r" end
+    if not s.week then return "|cffff9a40Season week: click it below|r" end
     return (season and ("Season " .. season .. " · ") or "") .. "week " .. s.week .. (s.week <= #WEEK_CAP and (" of " .. #WEEK_CAP) or "")
 end
 P.WeekText = WeekText
@@ -848,7 +849,7 @@ function P.Lines(s, out)
         L.rankBar = Num(s.earned) .. " / " .. Num(s.need) .. " RP to Rank " .. (s.rank + 1)
     end
     if not s.week then
-        L.cap = "|cffff9a40Set the season's week (top right) to see the weekly cap.|r"
+        L.cap = "|cffff9a40Click this week's cap below (week 1: R3 … week 10: R14).|r"
     elseif out.capLeft and out.capLeft > 0 then
         L.cap = "|cff40ff40This week's cap is Rank " .. out.capRank .. ": " .. Num(out.capLeft) .. " RP left this week.|r"
     else
