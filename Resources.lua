@@ -510,6 +510,31 @@ function ns.ResHealthOn() return On() and Opt("resHealth", true) ~= false end
 
 -- your shields on the health bar, like Blizzard's: the field after your health as far as they'd soak up (the game
 -- draws a hidden amount), a glow at the bar's end when they'd take more than you're missing, "+453" by the %
+-- Your shields apart, from the shield module (their names, amounts and kinds – out of a fight): the ones for all
+-- damage, and the wards for one kind only (a Fire Ward, a protection potion) in its colour. Read at most once a second,
+-- and again when the game's total changes. nil: not known (a fight hides your buffs) – then only the total.
+local LAVENDER = { 0.58, 0.6, 0.875 }
+local function Hex(c) return ("|cff%02x%02x%02x"):format(math.floor(c[1] * 255 + 0.5), math.floor(c[2] * 255 + 0.5), math.floor(c[3] * 255 + 0.5)) end
+function R.ShieldKinds()
+    local now = GetTime()
+    if R.kindsAt and now - R.kindsAt < 1 then return R.kinds end
+    R.kindsAt, R.kinds = now, nil
+    if not ns.ShieldRead then return nil end
+    local ok, list = pcall(ns.ShieldRead)
+    if not ok or type(list) ~= "table" or #list == 0 then return nil end
+    local k = { main = 0, hasMain = false, wards = {} }
+    for _, s in ipairs(list) do
+        local amt = tonumber(Plain(s.amount))
+        if s.school then
+            k.wards[#k.wards + 1] = { amount = amt, school = s.school, color = type(s.color) == "table" and s.color or { 1, 0.82, 0 } }
+        else
+            k.hasMain = true
+            if amt then k.main = k.main + amt end
+        end
+    end
+    R.kinds = k
+    return k
+end
 function R.Absorb(sample)
     local sb = fr and fr.hp.sb
     if not sb then return end
@@ -526,15 +551,29 @@ function R.Absorb(sample)
         ab:Hide(); sb.absorbRev:Hide(); sb.overAbsorb:Hide(); sb.shieldText:SetText("")
         return
     end
+    -- what kind: only a ward (a Fire Ward …) – the field in its colour, it's no shield for all damage; else lavender
+    local k = not sample and R.ShieldKinds() or nil
+    local c = (k and not k.hasMain and k.wards[1]) and k.wards[1].color or LAVENDER
     -- after your health, and – what doesn't fit – over its end, from the bar's end back (both drawn by the game)
     for _, b in ipairs({ ab, sb.absorbRev }) do
+        b:SetStatusBarColor(c[1], c[2], c[3], 1)
         pcall(b.SetMinMaxValues, b, 0, hmax)
         pcall(b.SetValue, b, a)
         b:Show()
     end
     sb.overAbsorb:Show()   -- (seen only when your health's fill reaches the bar's end)
-    if Opt("shieldAmount", true) == false then sb.shieldText:SetText("")
-    elseif pa then sb.shieldText:SetText("|cffffd100+" .. Short(pa) .. "|r")   -- (WatchX's gold: clear on the stripes and the green)
+    -- the amount, by the %: your shields in WatchX's gold (clear on the stripes and the green), each ward in its
+    -- colour with its kind – "+456 +600 Fire"; not known apart (a fight): the game's total
+    if Opt("shieldAmount", true) == false then sb.shieldText:SetText("") return end
+    local parts = {}
+    if k then
+        if k.hasMain and k.main > 0 then parts[#parts + 1] = "|cffffd100+" .. Short(k.main) .. "|r" end
+        for _, w in ipairs(k.wards) do
+            if w.amount and w.amount > 0 then parts[#parts + 1] = Hex(w.color) .. "+" .. Short(w.amount) .. " " .. w.school .. "|r" end
+        end
+    end
+    if #parts > 0 then sb.shieldText:SetText(table.concat(parts, " "))
+    elseif pa then sb.shieldText:SetText("|cffffd100+" .. Short(pa) .. "|r")
     elseif not pcall(sb.shieldText.SetFormattedText, sb.shieldText, "|cffffd100+%d|r", a) then sb.shieldText:SetText("") end
 end
 
@@ -648,6 +687,7 @@ function R.OnEvent(e, unit, token, spellID)
         return
     end
     if e == "UNIT_POWER_UPDATE" and token == "COMBO_POINTS" then R.Update() return end
+    if e == "UNIT_ABSORB_AMOUNT_CHANGED" then R.kindsAt = nil end   -- (your shields apart: read again)
     R.Update()
     if e == "UNIT_POWER_UPDATE" then R.Power(token) end
     if e == "UNIT_DISPLAYPOWER" or e == "UPDATE_SHAPESHIFT_FORM" then
