@@ -176,12 +176,25 @@ check(ev('P.Store().pick[272843]') == True, "ticking a weapon puts it in your go
 ex('P.Toggle()')
 check(ev('WatchXPlanner:IsShown()') == False, "again: closed")
 
-# the season's week: click this week's cap in the row under your rank
-ex('WatchXPlanner:Show(); WatchXPlanner.cells[7]:GetScript("OnClick")(WatchXPlanner.cells[7]); tick(1.5)')
-check(ev('P.Week()') == 7, "a click on week 7's cap (R11): it's week 7")
-check("week 7 of 10" in str(ev('WatchXPlanner.wkText:GetText()')), "the top says so (%s)" % ev('WatchXPlanner.wkText:GetText()'))
+# the season's week (6 by now): click this week's cap in the row under your rank – this one or an earlier one
+ex('WatchXPlanner:Show(); WatchXPlanner.cells[5]:GetScript("OnClick")(WatchXPlanner.cells[5]); tick(1.5)')
+check(ev('P.Week()') == 5, "a click on week 5's cap (R8): it's week 5")
+check("week 5 of 10" in str(ev('WatchXPlanner.wkText:GetText()')), "the top says so (%s)" % ev('WatchXPlanner.wkText:GetText()'))
 check(ev('WatchXPlanner.wkPlus == nil and WatchXPlanner.wkMinus == nil'), "no - / + at the top any more")
-ex('WatchXPlanner:Hide()')
+# a week still to come can't be picked; an earlier one can (one set too high, put right)
+ex('WatchXPlanner.cells[8]:GetScript("OnClick")(WatchXPlanner.cells[8]); tick(1.5)')
+check(ev('P.Week()') == 5, "week 8 (R12) hasn't come: can't be picked")
+check(ev('WatchXPlanner.cells[6].future') == True and ev('WatchXPlanner.cells[5].future') == False, "the weeks to come are marked")
+ex('TIPS = {}; GameTooltip.AddLine = function(_, t) TIPS[#TIPS + 1] = t end; GameTooltip.SetText = GameTooltip.AddLine')
+ex('WatchXPlanner.cells[6]:GetScript("OnEnter")(WatchXPlanner.cells[6])')
+tip = " ".join(str(v) for v in ev('TIPS').values())
+check("Opens at the next weekly reset – in " in tip, "the next one's tooltip: when it opens (%s)" % tip[:120])
+ex('TIPS = {}; WatchXPlanner.cells[8]:GetScript("OnEnter")(WatchXPlanner.cells[8])')
+tip = " ".join(str(v) for v in ev('TIPS').values())
+check("Opens in 3 weeks" in tip and "/wx plan week 8" in tip, "one further on: in 3 weeks, and how to set it if it's already (%s)" % tip[:120])
+ex('WatchXPlanner.cells[4]:GetScript("OnClick")(WatchXPlanner.cells[4]); tick(1.5)')
+check(ev('P.Week()') == 4, "an earlier week can be picked")
+ex('P.SetWeek(5); WatchXPlanner:Hide()')
 
 # ---- the bar (level 60): shown, and it snaps when unlocked
 ex('P.RefreshBar()')

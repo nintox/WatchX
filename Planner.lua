@@ -161,6 +161,16 @@ local function NextReset()
     if not s then return nil end
     return time() + math.floor(s + 0.5)
 end
+-- "1 d 14 h", "5 h 20 min", "12 min": how long to the weekly reset
+function P.ResetIn()
+    local s = C_DateAndTime and tonumber(Plain(Call(C_DateAndTime.GetSecondsUntilWeeklyReset)))
+    if not s then return nil end
+    s = math.max(0, math.floor(s))
+    local d, h, m = math.floor(s / 86400), math.floor(s % 86400 / 3600), math.floor(s % 3600 / 60)
+    if d > 0 then return d .. " d " .. h .. " h" end
+    if h > 0 then return h .. " h " .. m .. " min" end
+    return m .. " min"
+end
 local function Season()
     local s = tonumber(Plain(Call(GetCurrentArenaSeason)))
     return (s and s > 0) and s or nil
@@ -619,7 +629,7 @@ local function BuildWindow()
     f.wkText = FS(f.wk, "GameFontNormalSmall", "RIGHT")
     f.wkText:SetAllPoints()
     f.wk:SetScript("OnEnter", function(self)
-        Tip(self, "The season's week", "Click this week's cap in the row under your rank (R3 … R14) – once: it moves on by itself at the weekly reset.",
+        Tip(self, "The season's week", "Click this week's cap in the row under your rank (R3 … R14) – once: it moves on by itself at the weekly reset. Weeks still to come can't be picked.",
             "Each week lets you climb one step higher (the weekly cap): week 1 up to Rank 3 … week 10 up to Rank 14.",
             "|cff999999The caps are the guides' numbers (datamined), not the game's.|r")
     end)
@@ -670,14 +680,25 @@ local function BuildWindow()
         c.bg:SetAllPoints()
         c.text = FS(c, "GameFontHighlightSmall", "CENTER")
         c.text:SetAllPoints()
-        local hl = c:CreateTexture(nil, "HIGHLIGHT")
-        hl:SetAllPoints()
-        hl:SetColorTexture(1, 0.82, 0.25, 0.18)
+        c.hl = c:CreateTexture(nil, "HIGHLIGHT")
+        c.hl:SetAllPoints()
+        c.hl:SetColorTexture(1, 0.82, 0.25, 0.18)
         c:RegisterForClicks("AnyUp")
-        c:SetScript("OnClick", function() P.SetWeek(i); P.Refresh() end)   -- (this week, from now on)
+        c:SetScript("OnClick", function(self)   -- (this week, from now on; not one still to come)
+            if self.future then return end
+            P.SetWeek(i)
+            P.Refresh()
+        end)
         c:SetScript("OnEnter", function(self)
-            Tip(self, "Week " .. i, "Up to Rank " .. WEEK_CAP[i] .. " (" .. Num(RP_TOTAL[WEEK_CAP[i]]) .. " Rank Points) by the end of it.",
-                "|cffffd100Click:|r it's week " .. i .. " now – it moves on by itself at the weekly reset.")
+            local cap = "Up to Rank " .. WEEK_CAP[i] .. " (" .. Num(RP_TOTAL[WEEK_CAP[i]]) .. " Rank Points) by the end of it."
+            if self.future then
+                local left, wait = P.ResetIn(), i - (self.week or i)
+                local when = wait <= 1 and ("Opens at the next weekly reset" .. (left and (" – in " .. left) or "") .. ".")
+                    or ("Opens in " .. wait .. " weeks" .. (left and (" (the next reset in " .. left .. ")") or "") .. ".")
+                Tip(self, "Week " .. i, cap, when, "|cff999999Is it already? Settings > PvP planner, or /wx plan week " .. i .. ".|r")
+            else
+                Tip(self, "Week " .. i, cap, "|cffffd100Click:|r it's week " .. i .. " now – it moves on by itself at the weekly reset.")
+            end
         end)
         c:SetScript("OnLeave", GameTooltip_Hide)
         f.cells[i] = c
@@ -1024,10 +1045,13 @@ local function PaintRight(s, out, L)
     f.rankBarText:SetText(L.rankBar)
     f.capLine:SetText(L.cap)
     for i, c in ipairs(f.cells) do
+        c.week, c.future = s.week, (s.week and i > s.week) and true or false
+        c.hl:SetAlpha(c.future and 0 or 1)
         local r, g, b, a, tc = 1, 1, 1, 0.04, "cfc6b2"
         if s.week and i < s.week then r, g, b, a, tc = 1, 1, 1, 0.03, "808080"
         elseif s.week and i == s.week then r, g, b, a, tc = 1, 0.82, 0, 0.22, "ffd100"
-        elseif out.goalWeek and i == out.goalWeek then r, g, b, a, tc = 0.25, 0.8, 0.25, 0.22, "40ff40" end
+        elseif out.goalWeek and i == out.goalWeek then r, g, b, a, tc = 0.25, 0.8, 0.25, 0.12, "40c040"
+        elseif c.future then r, g, b, a, tc = 1, 1, 1, 0.015, "6a6a6a" end
         c.bg:SetColorTexture(r, g, b, a)
         c.text:SetText("|cff" .. tc .. "R" .. WEEK_CAP[i] .. "|r")
     end
