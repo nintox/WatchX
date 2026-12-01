@@ -119,7 +119,9 @@ ex('ABS = 453; fire("UNIT_ABSORB_AMOUNT_CHANGED", "player")')
 check(ev(AB + ':IsShown()'), "a shield (453): the field shows")
 check(ev('(function() local p, rel, rp = ' + AB + ':GetPoint(1) return p .. " " .. rp .. " " .. tostring(rel == WatchXResources.hp.sb:GetStatusBarTexture()) end)()') == "TOPLEFT TOPRIGHT true",
       "after your health (from the end of its fill)")
-check(ev('WatchXResources.hp.sb.shieldText:GetText()') == "|cffc8e6ff+453|r", "the amount on it: +453")
+check(ev('WatchXResources.hp.sb.shieldText:GetText()') == "|cff7fd0ff+453|r", "the amount on it: +453, shield blue")
+check(ev('(function() local p, rel, rp = WatchXResources.hp.sb.shieldText:GetPoint(1) return p .. " " .. rp .. " " .. tostring(rel == WatchXResources.hp.sb.text) end)()') == "RIGHT LEFT true",
+      "…right before the % (by the stripes it's about)")
 RV = 'WatchXResources.hp.sb.absorbRev'
 check(ev(RV + ':IsShown()'), "the part that doesn't fit: a bar from the bar's end back (seen only over your health)")
 check(ev('(function() local p, rel, rp = ' + RV + ':GetPoint(1) return p .. " " .. rp .. " " .. tostring(rel == WatchXResources.hp.sb) end)()') == "TOPRIGHT TOPRIGHT true",

@@ -261,8 +261,8 @@ local function Build()
         if not ns.FXGradient(glow, { 0.8, 0.85, 1 }, { 1, 1, 1 }, "HORIZONTAL", 0, 1) then glow:SetVertexColor(1, 1, 1, 0.6) end
         glow:Hide()
         sb.overAbsorb = glow
-        sb.shieldText = sb.over:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-        sb.shieldText:SetPoint("LEFT", sb, "LEFT", 4, 0)
+        sb.shieldText = sb.over:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")   -- ("+453", by the %)
+        sb.shieldText:SetPoint("RIGHT", sb.text, "LEFT", -6, 0)
     end
     do   -- what your cast will take: the end of the fill, as much as it costs, lit and pulsing
         local sb = fr.mp.sb
@@ -479,7 +479,7 @@ function ns.RefreshResources() R.Look(); ns.Safe("health & mana", R.Update) end
 function ns.ResHealthOn() return On() and Opt("resHealth", true) ~= false end
 
 -- your shields on the health bar, like Blizzard's: the field after your health as far as they'd soak up (the game
--- draws a hidden amount), a glow at the bar's end when they'd take more than you're missing, "+453" on its left
+-- draws a hidden amount), a glow at the bar's end when they'd take more than you're missing, "+453" by the %
 function R.Absorb(sample)
     local sb = fr and fr.hp.sb
     if not sb then return end
@@ -504,8 +504,8 @@ function R.Absorb(sample)
     end
     sb.overAbsorb:Show()   -- (seen only when your health's fill reaches the bar's end)
     if Opt("shieldAmount", true) == false then sb.shieldText:SetText("")
-    elseif pa then sb.shieldText:SetText("|cffc8e6ff+" .. Short(pa) .. "|r")
-    elseif not pcall(sb.shieldText.SetFormattedText, sb.shieldText, "|cffc8e6ff+%d|r", a) then sb.shieldText:SetText("") end
+    elseif pa then sb.shieldText:SetText("|cff7fd0ff+" .. Short(pa) .. "|r")
+    elseif not pcall(sb.shieldText.SetFormattedText, sb.shieldText, "|cff7fd0ff+%d|r", a) then sb.shieldText:SetText("") end
 end
 
 -- ---------------------------------------------------------------- what your cast will cost
