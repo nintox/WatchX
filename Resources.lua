@@ -214,7 +214,7 @@ local function Build()
         ab:SetPoint("BOTTOMLEFT", bfill, "BOTTOMRIGHT", 0, 0)
         ab:SetWidth(100)
         ab:SetStatusBarTexture("Interface\\Buttons\\WHITE8X8")
-        ab:SetStatusBarColor(0.75, 0.88, 1, 0.35)
+        ab:SetStatusBarColor(0.58, 0.6, 0.875, 1)   -- (Blizzard's absorb field: solid lavender blue …)
         ab:SetMinMaxValues(0, 1)
         ab:SetValue(0)
         local function Stripes(owner, on)   -- (WatchX's own white stripes, tiled: Media/stripes)
@@ -222,28 +222,43 @@ local function Build()
             t:SetTexture("Interface\\AddOns\\WatchX\\Media\\stripes", "REPEAT", "REPEAT")
             if t.SetHorizTile then t:SetHorizTile(true); t:SetVertTile(true) end
             t:SetAllPoints(on)
+            t:SetVertexColor(0.75, 0.75, 0.82, 1)   -- (… with grey-white stripes over it)
             return t
         end
         ab.overlay = Stripes(ab, ab:GetStatusBarTexture())
         ab:Hide()
         sb.absorb = ab
-        -- more than you're missing (full health too): the rest striped over the end of your health, from the bar's end
-        local ov = CreateFrame("Frame", nil, clip)
-        ov:SetPoint("TOPRIGHT", sb, "TOPRIGHT", 0, 0)
-        ov:SetPoint("BOTTOMRIGHT", sb, "BOTTOMRIGHT", 0, 0)
-        ov:SetWidth(1)
-        ov.fill = ov:CreateTexture(nil, "ARTWORK", nil, 1)
-        ov.fill:SetAllPoints()
-        ov.fill:SetColorTexture(0.75, 0.88, 1, 0.35)
-        ov.stripes = Stripes(ov, ov)
-        ov:Hide()
-        sb.absorbOver = ov
-        local glow = sb.over:CreateTexture(nil, "ARTWORK")   -- (…and a light at the bar's end, like Blizzard's)
+        -- More than you're missing (full health too): the rest striped over the end of your health. Drawn without
+        -- reading a number (they're hidden on Forever): a bar filled from the bar's end back as far as the shields,
+        -- seen only where it lies over your health – exactly the part that doesn't fit in what you're missing, so
+        -- with the field after your health it's one striped block, as long as the shields, ending at the bar's end.
+        local hc = CreateFrame("Frame", nil, sb)
+        hc:SetPoint("TOPLEFT", sb, "TOPLEFT", 0, 0)
+        hc:SetPoint("BOTTOMRIGHT", bfill, "BOTTOMRIGHT", 0, 0)   -- (your health's fill)
+        if hc.SetClipsChildren then hc:SetClipsChildren(true) end
+        hc:SetFrameLevel((sb:GetFrameLevel() or 1) + 2)
+        local rv = CreateFrame("StatusBar", nil, hc)
+        rv:SetPoint("TOPRIGHT", sb, "TOPRIGHT", 0, 0)
+        rv:SetPoint("BOTTOMRIGHT", sb, "BOTTOMRIGHT", 0, 0)
+        rv:SetWidth(100)
+        if rv.SetReverseFill then rv:SetReverseFill(true) end
+        rv:SetStatusBarTexture("Interface\\Buttons\\WHITE8X8")
+        rv:SetStatusBarColor(0.58, 0.6, 0.875, 1)
+        rv:SetMinMaxValues(0, 1)
+        rv:SetValue(0)
+        rv.overlay = Stripes(rv, rv:GetStatusBarTexture())
+        rv:Hide()
+        sb.absorbRev = rv
+        -- and at full health a light at the bar's end, like Blizzard's (inside your health's fill: only when it's full)
+        local gf = CreateFrame("Frame", nil, hc)
+        gf:SetAllPoints(sb)
+        gf:SetFrameLevel((hc:GetFrameLevel() or 1) + 2)
+        local glow = gf:CreateTexture(nil, "OVERLAY")
         glow:SetTexture("Interface\\Buttons\\WHITE8X8")
         glow:SetWidth(8)
         glow:SetPoint("TOPRIGHT", sb, "TOPRIGHT", 0, 0)
         glow:SetPoint("BOTTOMRIGHT", sb, "BOTTOMRIGHT", 0, 0)
-        if not ns.FXGradient(glow, { 1, 1, 1 }, { 1, 1, 1 }, "HORIZONTAL", 0, 0.9) then glow:SetVertexColor(1, 1, 1, 0.5) end
+        if not ns.FXGradient(glow, { 0.8, 0.85, 1 }, { 1, 1, 1 }, "HORIZONTAL", 0, 1) then glow:SetVertexColor(1, 1, 1, 0.6) end
         glow:Hide()
         sb.overAbsorb = glow
         sb.shieldText = sb.over:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
@@ -350,6 +365,7 @@ function R.Look()
     end
     fr.hp.sb.shieldText:SetFontObject(font)
     fr.hp.sb.absorb:SetWidth(math.max(1, W - 2 * inset))
+    fr.hp.sb.absorbRev:SetWidth(math.max(1, W - 2 * inset))
     fr.tick.mv:SetOffset(W - 2 * inset - 2, 0)   -- (the sparks' run: the bar's inside)
     fr.five.mv:SetOffset(W - 2 * inset - 2, 0)
     Paint(fr.hp, OwnColor("resHpColor", HCOLOR))
@@ -411,7 +427,7 @@ function R.Update()
     if not R.Shown() then   -- (hidden: nothing left running or lit on it)
         fr:Hide()
         R.ShowCost(nil)
-        fr.hp.sb.absorb:Hide(); fr.hp.sb.absorbOver:Hide(); fr.hp.sb.overAbsorb:Hide()
+        fr.hp.sb.absorb:Hide(); fr.hp.sb.absorbRev:Hide(); fr.hp.sb.overAbsorb:Hide()
         return
     end
     if fr.cp:IsShown() ~= (Opt("resCombo", false) == true and (UsesCombo() or Sample())) then R.Look() end
@@ -477,24 +493,16 @@ function R.Absorb(sample)
         pa = a
     end
     if a == nil or (pa and pa <= 0) then
-        ab:Hide(); sb.absorbOver:Hide(); sb.overAbsorb:Hide(); sb.shieldText:SetText("")
+        ab:Hide(); sb.absorbRev:Hide(); sb.overAbsorb:Hide(); sb.shieldText:SetText("")
         return
     end
-    pcall(ab.SetMinMaxValues, ab, 0, hmax)
-    pcall(ab.SetValue, ab, a)
-    ab:Show()
-    -- more than you're missing: the rest over the end of your health (the numbers readable: else only the field)
-    local h, hm = tonumber(Plain(UnitHealth("player"))), tonumber(Plain(hmax))
-    local over = (pa and h and hm and hm > 0) and math.max(0, h + pa - hm) or 0
-    if over > 0 then
-        local W = tonumber(sb:GetWidth()) or 0
-        sb.absorbOver:SetWidth(math.max(1, W * math.min(1, over / hm)))
-        sb.absorbOver:Show()
-        sb.overAbsorb:Show()
-    else
-        sb.absorbOver:Hide()
-        sb.overAbsorb:Hide()
+    -- after your health, and – what doesn't fit – over its end, from the bar's end back (both drawn by the game)
+    for _, b in ipairs({ ab, sb.absorbRev }) do
+        pcall(b.SetMinMaxValues, b, 0, hmax)
+        pcall(b.SetValue, b, a)
+        b:Show()
     end
+    sb.overAbsorb:Show()   -- (seen only when your health's fill reaches the bar's end)
     if Opt("shieldAmount", true) == false then sb.shieldText:SetText("")
     elseif pa then sb.shieldText:SetText("|cffc8e6ff+" .. Short(pa) .. "|r")
     elseif not pcall(sb.shieldText.SetFormattedText, sb.shieldText, "|cffc8e6ff+%d|r", a) then sb.shieldText:SetText("") end

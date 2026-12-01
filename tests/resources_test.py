@@ -120,18 +120,19 @@ check(ev(AB + ':IsShown()'), "a shield (453): the field shows")
 check(ev('(function() local p, rel, rp = ' + AB + ':GetPoint(1) return p .. " " .. rp .. " " .. tostring(rel == WatchXResources.hp.sb:GetStatusBarTexture()) end)()') == "TOPLEFT TOPRIGHT true",
       "after your health (from the end of its fill)")
 check(ev('WatchXResources.hp.sb.shieldText:GetText()') == "|cffc8e6ff+453|r", "the amount on it: +453")
-check(not ev('WatchXResources.hp.sb.overAbsorb:IsShown()'), "less than you're missing: no glow")
-check(not ev('WatchXResources.hp.sb.absorbOver:IsShown()'), "it fits in what you're missing: nothing over your health")
+RV = 'WatchXResources.hp.sb.absorbRev'
+check(ev(RV + ':IsShown()'), "the part that doesn't fit: a bar from the bar's end back (seen only over your health)")
+check(ev('(function() local p, rel, rp = ' + RV + ':GetPoint(1) return p .. " " .. rp .. " " .. tostring(rel == WatchXResources.hp.sb) end)()') == "TOPRIGHT TOPRIGHT true",
+      "…from the bar's end")
+HC = RV + ':GetParent()'
+check(ev('(function() local hc = ' + HC + ' local p, rel, rp = hc:GetPoint(2) return p .. " " .. rp .. " " .. tostring(rel == WatchXResources.hp.sb:GetStatusBarTexture()) end)()') == "BOTTOMRIGHT BOTTOMRIGHT true",
+      "…cut to your health's fill: only what lies over your health shows (no number read)")
+check(ev('WatchXResources.hp.sb.overAbsorb:IsShown()'), "the light at the bar's end (seen only at full health: it's in your health's fill)")
 ex('ABS = 1500; fire("UNIT_ABSORB_AMOUNT_CHANGED", "player")')
-check(ev('WatchXResources.hp.sb.overAbsorb:IsShown()'), "more than you're missing: the bar's end lights up")
-W = ev('WatchXResources.hp.sb:GetWidth()')
-check(ev('WatchXResources.hp.sb.absorbOver:IsShown()') and abs(ev('WatchXResources.hp.sb.absorbOver:GetWidth()') - W * 500 / 3000) < 0.01,
-      "…the rest (500 of 1,500) striped over the end of your health")
+check(ev(AB + ':IsShown()') and ev(RV + ':IsShown()'), "more than you're missing: both parts")
 ex('HP, MP, ABS = 3000, 2760, 453; NS.RefreshResources()')
 check(ev('WatchXResources:IsShown()') and ev(AB + ':IsShown()'), "full and out of a fight, a shield up: shown for it")
-check(ev('WatchXResources.hp.sb.absorbOver:IsShown()') and abs(ev('WatchXResources.hp.sb.absorbOver:GetWidth()') - W * 453 / 3000) < 0.01,
-      "full health: all 453 striped over the end of the bar (it shows)")
-check(ev('select(3, WatchXResources.hp.sb.absorbOver:GetPoint(1)) == "TOPRIGHT"'), "from the bar's end, back")
+check(ev(RV + ':IsShown()') and ev('WatchXResources.hp.sb.overAbsorb:IsShown()'), "full health: the shield over the end of the bar, the light at its end")
 check(ev('NS.ResHealthOn()') == True, "the shield module knows the health bar takes your shields")
 ex('NS.db.shieldWhere = nil; NS.RefreshResources()')
 check(not ev(AB + ':IsShown()'), "their own bar again: no field here")

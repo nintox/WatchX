@@ -134,18 +134,19 @@ if len(sys.argv) > 2:
     print("ok (wizard picture)")
 
 
-# ---- the stripes for a shield on the health bar (Media/stripes.tga, 64 x 64, tiled): white diagonal stripes, like
-# Blizzard's absorb field, drawn by WatchX so they show on any client. Run with a third argument: the Media folder.
+# ---- the stripes for a shield on the health bar (Media/stripes.tga, 32 x 32, tiled): white diagonal stripes, half
+# on half off, as close as Blizzard's absorb field's – drawn by WatchX so they show on any client (tinted in the game).
+# Run with a third argument: the Media folder.
 def stripes(folder):
     import os
-    n, k = 64, 4
+    n, k = 32, 4
     im = Image.new("RGBA", (n * k, n * k), (0, 0, 0, 0))
     px = im.load()
-    period, width = 16 * k, 6 * k
+    period, width = 8 * k, 4 * k
     for y in range(n * k):
         for x in range(n * k):
-            if (x + y) % period < width:   # (45°: seamless when tiled, 64 a multiple of 16)
-                px[x, y] = (255, 255, 255, 150)
+            if (x + y) % period < width:   # (45°: seamless when tiled, 32 a multiple of 8)
+                px[x, y] = (255, 255, 255, 255)
     im.resize((n, n), Image.LANCZOS).save(os.path.join(folder, "stripes.tga"))
 
 
