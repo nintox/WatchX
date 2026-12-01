@@ -74,7 +74,7 @@ check("Rank 14: not before week 10 (in 5 weeks)." in str(ev('L.extra')), "the ca
 check("Marks: 3 a win, 1 a loss – games at 55% won." in str(ev('L.extra')), "how the marks' games are counted")
 # the marks: have / need, and what needs them
 check("12" in str(ev('L.marks.WSG.count')) and "/ 15" in str(ev('L.marks.WSG.count')), "WSG marks: 12 / 15 (%s)" % ev('L.marks.WSG.count'))
-check("about 2 games" in str(ev('L.marks.WSG.sub')), "WSG: about 2 games")
+check(str(ev('L.marks.WSG.sub')).endswith("2 games|r") and "about" not in str(ev('L.marks.WSG.sub')), "WSG: 2 games (short: it fits its column)")
 check("/ 25" in str(ev('L.marks.AB.count')) and "/ 30" in str(ev('L.marks.DI.count')), "AB 10 / 25, DI 6 / 30")
 tip = " ".join(str(v) for v in ev('L.markTips.WSG').values())
 check("takes 15: Item272728 15" in tip and "You have 12 – 3 more." in tip and "1 win, or about 2 games at 55% won" in tip, "WSG's tooltip: what takes them, the wins and games")

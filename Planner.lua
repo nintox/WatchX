@@ -701,8 +701,10 @@ local function BuildWindow()
         c.label:SetText("|cff" .. MARK_HEX[k] .. k .. " marks|r")
         c.count = FS(c, "GameFontHighlight")
         c.count:SetPoint("TOPLEFT", c, "TOPLEFT", 0, -13)
-        c.sub = FS(c, "GameFontHighlightSmall")
+        c.count:SetWidth(72)
+        c.sub = FS(c, "GameFontHighlightSmall")   -- (one line in its own column: "18 games")
         c.sub:SetPoint("TOPLEFT", c, "TOPLEFT", 0, -29)
+        c.sub:SetWidth(72)
         c:EnableMouse(true)
         c:SetScript("OnEnter", function(self) if self.tip then Tip(self, self.tip[1], unpack(self.tip, 2)) end end)
         c:SetScript("OnLeave", GameTooltip_Hide)
@@ -882,7 +884,7 @@ function P.Lines(s, out)
         local cell = {}
         if need > 0 then
             cell.count = (have >= need and "|cff40ff40" or "|cffffffff") .. have .. "|r|cff9d9d9d / " .. need .. "|r"
-            cell.sub = m and ("|cffcfc6b2about " .. m.games .. (m.games == 1 and " game|r" or " games|r")) or "|cff40ff40enough|r"
+            cell.sub = m and ("|cffcfc6b2" .. m.games .. (m.games == 1 and " game|r" or " games|r")) or "|cff40ff40enough|r"
         else
             cell.count, cell.sub = tostring(have), "|cff9d9d9dnot needed|r"
         end
