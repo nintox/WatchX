@@ -1,6 +1,7 @@
 -- WatchX – your health and mana (energy, rage) mid-screen, with the regen ticks: a spark runs across the mana or
 -- energy bar to the next tick (every 2 s), and after you spend mana a second one counts down the 5-second rule.
--- Combo points under it if you like (rogues, druids). Off unless switched on: the setup guide, or
+-- While you cast, the part of your mana the spell will take lights up on the bar (pulsing). Combo points under it if
+-- you like (rogues, druids). Off unless switched on: the setup guide, or
 -- Settings > Health & mana. Unlock bars: drag it (it lines up with the others), the wheel sizes it.
 --
 -- No Lua per frame: the sparks are the game's own animations, restarted at each tick; the bars change on the game's
@@ -17,6 +18,7 @@ local HCOLOR = { 0.2, 0.85, 0.25 }
 local fr, label
 local last = {}        -- the last power read, per type (when the game lets it be read)
 local lastCast = -99   -- your last cast: a drop just after it is spending, not a tick
+local casting          -- the spell you're casting now: { id, cost } (its cost lit on the bar)
 
 local function db() return ns.db end
 local function Plain(v)
@@ -114,6 +116,23 @@ local function Build()
     K.LoadPoint(fr, "resPoint", { "TOP", "CENTER", 0, -150 })
     fr.hp = Bar()
     fr.mp = Bar()
+    do   -- what your cast will take: the end of the fill, as much as it costs, lit and pulsing
+        local sb = fr.mp.sb
+        local fill = sb:GetStatusBarTexture()
+        local o = sb:CreateTexture(nil, "OVERLAY", nil, 3)
+        o:SetColorTexture(1, 1, 1, 0.5)
+        o:SetPoint("TOPRIGHT", fill, "TOPRIGHT", 0, 0)
+        o:SetPoint("BOTTOMRIGHT", fill, "BOTTOMRIGHT", 0, 0)
+        o:SetWidth(1)
+        o.ag = o:CreateAnimationGroup()
+        o.ag:SetLooping("BOUNCE")
+        local a = o.ag:CreateAnimation("Alpha")
+        a:SetFromAlpha(1)
+        a:SetToAlpha(0.35)
+        a:SetDuration(0.6)
+        o:Hide()
+        sb.cost = o
+    end
     fr.tick = Spark(fr.mp.sb, 1, 1, 1, true, TICK)            -- the next regen tick
     fr.five = Spark(fr.mp.sb, 0.55, 0.85, 1, false, FIVE)     -- the 5-second rule
     fr.five:SetWidth(3)
@@ -222,6 +241,7 @@ end
 -- out of a fight and full: nothing to watch (unless it's always on)
 local function Busy()
     if InCombatLockdown() or Plain(UnitAffectingCombat("player")) == true then return true end
+    if casting and Opt("resCost", true) ~= false then return true end   -- (casting: its cost on the bar)
     local h, hm = tonumber(Plain(UnitHealth("player"))), tonumber(Plain(UnitHealthMax("player")))
     if not (h and hm) or h < hm then return true end
     local pt = PowerType()
@@ -244,7 +264,7 @@ function R.Update()
         return
     end
     if not fr then Build() end
-    if not R.Shown() then fr:Hide() return end
+    if not R.Shown() then fr:Hide(); R.ShowCost(nil) return end
     if fr.cp:IsShown() ~= (Opt("resCombo", false) == true and (UsesCombo() or Sample())) then R.Look() end
     fr:Show()
     local sample = Sample()
@@ -261,6 +281,15 @@ function R.Update()
         Text(fr.mp.sb, UnitPower("player", pt), UnitPowerMax("player", pt), "mp", pt)
         if pt ~= 0 and pt ~= 3 then fr.tick.ag:Stop(); fr.tick:Hide() end   -- (no ticks for rage)
         if pt ~= 0 then fr.five.ag:Stop(); fr.five:Hide() end
+        -- what your cast will take (unlocked, the page open, the test: a sample, 15 %)
+        if Opt("resCost", true) == false then R.ShowCost(nil)
+        elseif casting then R.ShowCost(casting.cost)
+        elseif sample then
+            local m = tonumber(Plain(UnitPowerMax("player", pt)))
+            R.ShowCost(m and m * 0.15 or nil)
+        else R.ShowCost(nil) end
+    else
+        R.ShowCost(nil)
     end
     -- combo points on your target
     if fr.cp:IsShown() then
@@ -273,6 +302,53 @@ function R.Update()
     end
 end
 function ns.RefreshResources() R.Look(); ns.Safe("health & mana", R.Update) end
+
+-- ---------------------------------------------------------------- what your cast will cost
+-- the spell's cost in your power (the game's numbers: Frostbolt 276 mana …); a cost in % of your maximum counted out
+function R.CostOf(spellID, pt)
+    local get = (C_Spell and C_Spell.GetSpellPowerCost) or GetSpellPowerCost
+    if not (get and spellID) then return nil end
+    local ok, costs = pcall(get, spellID)
+    if not ok or type(costs) ~= "table" then return nil end
+    for _, c in ipairs(costs) do
+        if type(c) == "table" and tonumber(Plain(c.type)) == pt then
+            local n = tonumber(Plain(c.cost)) or 0
+            if n <= 0 then
+                local pct, m = tonumber(Plain(c.costPercent)) or 0, tonumber(Plain(UnitPowerMax("player", pt)))
+                if pct > 0 and m then n = m * pct / 100 end
+            end
+            return n > 0 and n or nil
+        end
+    end
+    return nil
+end
+-- lit on the bar: from where your power is now, back as far as the cost (nil: none)
+function R.ShowCost(cost)
+    local o = fr and fr.mp.sb.cost
+    if not o then return end
+    local pt = PowerType()
+    local m = tonumber(Plain(UnitPowerMax("player", pt)))
+    if not (cost and m and m > 0 and fr.mp:IsShown()) then
+        if o:IsShown() then o.ag:Stop(); o:Hide() end
+        return
+    end
+    local W = tonumber(fr.mp.sb:GetWidth()) or 0
+    local w = W * math.min(1, cost / m)
+    local cur = tonumber(Plain(UnitPower("player", pt)))
+    if cur then w = math.min(w, W * math.max(0, cur) / m) end   -- (not more than there is)
+    o:SetWidth(math.max(1, w))
+    o:Show()
+    if not o.ag:IsPlaying() then o.ag:Play() end
+end
+local function CastStart(spellID)
+    local id = tonumber(Plain(spellID))
+    if not id and UnitCastingInfo then
+        local ok, _, _, _, _, _, _, _, _, sid = pcall(UnitCastingInfo, "player")
+        if ok then id = tonumber(Plain(sid)) end
+    end
+    local cost = id and R.CostOf(id, PowerType())
+    casting = cost and { id = id, cost = cost } or nil
+end
 
 -- ---------------------------------------------------------------- the ticks
 -- a regen tick: the spark starts over from the bar's start (it runs on by itself, a tick every 2 s, till the next)
@@ -315,12 +391,20 @@ end
 
 -- ---------------------------------------------------------------- events
 local UNIT_EVENTS = { "UNIT_HEALTH", "UNIT_MAXHEALTH", "UNIT_POWER_UPDATE", "UNIT_MAXPOWER", "UNIT_DISPLAYPOWER",
-    "UNIT_SPELLCAST_SUCCEEDED" }
+    "UNIT_SPELLCAST_SUCCEEDED", "UNIT_SPELLCAST_START", "UNIT_SPELLCAST_STOP", "UNIT_SPELLCAST_FAILED",
+    "UNIT_SPELLCAST_INTERRUPTED" }
+local CAST_END = { UNIT_SPELLCAST_STOP = true, UNIT_SPELLCAST_FAILED = true, UNIT_SPELLCAST_INTERRUPTED = true }
 local EVENTS = { "PLAYER_ENTERING_WORLD", "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED", "UPDATE_SHAPESHIFT_FORM",
     "PLAYER_TARGET_CHANGED" }
-function R.OnEvent(e, unit, token)
+function R.OnEvent(e, unit, token, spellID)
     if not On() then return end
-    if e == "UNIT_SPELLCAST_SUCCEEDED" then lastCast = GetTime() return end
+    if e == "UNIT_SPELLCAST_START" then CastStart(spellID); R.Update() return end
+    if CAST_END[e] then casting = nil; R.ShowCost(nil); R.Update() return end   -- (gone at once: no pulse left behind)
+    if e == "UNIT_SPELLCAST_SUCCEEDED" then
+        lastCast = GetTime()
+        if casting then casting = nil; R.ShowCost(nil); R.Update() end
+        return
+    end
     if e == "UNIT_POWER_UPDATE" and token == "COMBO_POINTS" then R.Update() return end
     R.Update()
     if e == "UNIT_POWER_UPDATE" then R.Power(token) end
@@ -336,9 +420,9 @@ function ns.InitResources()
         if not pcall(R.ev.RegisterUnitEvent, R.ev, e, "player") then pcall(R.ev.RegisterEvent, R.ev, e) end
     end
     for _, e in ipairs(EVENTS) do pcall(R.ev.RegisterEvent, R.ev, e) end
-    R.ev:SetScript("OnEvent", function(_, e, unit, token)
+    R.ev:SetScript("OnEvent", function(_, e, unit, a2, a3)
         if unit and type(unit) == "string" and e:find("^UNIT_") and unit ~= "player" then return end
-        ns.Safe("health & mana", R.OnEvent, e, unit, token)
+        ns.Safe("health & mana", R.OnEvent, e, unit, a2, a3)
     end)
     ns.Safe("health & mana", R.Update)
 end
@@ -456,6 +540,7 @@ function ns.BuildResourceSettings()
     check("Mana / energy / rage", "in its colour – a druid's changes with the form", "resPower", true)
     check("Regen ticks", "a white spark runs to the next mana or energy tick (every 2 seconds)", "resTicks", true)
     check("The 5-second rule", "a blue spark after you spend mana: 5 seconds before your spirit regen is back", "resFSR", true)
+    check("What your cast will cost", "while you cast (Frostbolt …): the part of your mana it takes, lit on the bar", "resCost", true)
     check("Combo points under it", "rogues and druids: the pips on your target", "resCombo", false)
     cycle("When", "always – or in a fight and when you're not full", "resShow", "fight", { "fight", "always" },
         { fight = "In a fight", always = "Always" })
@@ -482,6 +567,8 @@ function ns.BuildResourceSettings()
         "Mana and energy come back in ticks, every 2 seconds. When one comes, the white spark starts over from the bar's "
             .. "start and runs on: where it is, is how long to the next. Spend mana and your spirit regen stops for 5 "
             .. "seconds (the 5-second rule) – the blue spark runs those 5 seconds.",
+        "While you cast, the end of your mana lights up as far as the spell's cost (the game's own number): what's "
+            .. "left after it is where the light starts.",
         "When the game hides your health or mana from addons, the bars still show them (the game draws them), and a "
             .. "tick is told from spending by your last cast.",
     }, "\n"))
