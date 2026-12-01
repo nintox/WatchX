@@ -152,8 +152,10 @@ local function Bar()
     sb.over = CreateFrame("Frame", nil, sb)   -- (the words over all of it – the absorb field too)
     sb.over:SetAllPoints(sb)
     sb.over:SetFrameLevel((sb:GetFrameLevel() or 1) + 5)
-    sb.text = sb.over:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    sb.text = sb.over:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")   -- (right: the %)
     sb.text:SetPoint("RIGHT", sb, "RIGHT", -4, 0)
+    sb.left = sb.over:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")   -- (left: 2,340 / 3,000)
+    sb.left:SetPoint("LEFT", sb, "LEFT", 4, 0)
     holder.sb = sb
     return holder
 end
@@ -361,6 +363,7 @@ function R.Look()
     local font = H >= 20 and "GameFontHighlight" or "GameFontHighlightSmall"   -- (the cast bar's)
     for _, h in ipairs({ fr.hp, fr.mp }) do
         h.sb.text:SetFontObject(font)
+        h.sb.left:SetFontObject(font)
         h.sb.colorKey = nil   -- (painted again in the new look)
     end
     fr.hp.sb.shieldText:SetFontObject(font)
@@ -372,22 +375,42 @@ function R.Look()
 end
 
 -- ---------------------------------------------------------------- what it shows
-local function Text(sb, cur, max, what, pt)
-    local mode = Opt("resText", "pct")
-    if mode == "none" then sb.text:SetText("") return end
+-- the numbers on a bar: "Both" (the values on the left – 2,340 / 3,000 – and the % on the right), the % or the
+-- values alone (on the right), or none. Hidden from addons: as the game shows them (hidden numbers it can draw).
+local function TextMode()
+    local v = Opt("resText", "both")
+    return (v == "pct" or v == "value" or v == "none") and v or "both"
+end
+local function Values(fs, cur, max)
     local c, m = tonumber(Plain(cur)), tonumber(Plain(max))
-    if c and m and m > 0 then
-        if mode == "value" then sb.text:SetText(Short(c) .. " / " .. Short(m))
-        else sb.text:SetText(math.floor(c / m * 100 + 0.5) .. "%") end
-        return
-    end
-    -- hidden from addons: the % as the game shows it (a hidden number it can draw)
+    if c and m then fs:SetText(Short(c) .. " / " .. Short(m)) return end
+    if not (cur ~= nil and max ~= nil and pcall(fs.SetFormattedText, fs, "%d / %d", cur, max)) then fs:SetText("") end
+end
+local function Percent(fs, cur, max, what, pt)
+    local c, m = tonumber(Plain(cur)), tonumber(Plain(max))
+    if c and m and m > 0 then fs:SetText(math.floor(c / m * 100 + 0.5) .. "%") return end
     local scale = CurveConstants and CurveConstants.ScaleTo100
     local ok = scale and pcall(function()
-        if what == "hp" then sb.text:SetFormattedText("%d%%", UnitHealthPercent("player", false, scale))
-        else sb.text:SetFormattedText("%d%%", UnitPowerPercent("player", pt, false, scale)) end
+        if what == "hp" then fs:SetFormattedText("%d%%", UnitHealthPercent("player", false, scale))
+        else fs:SetFormattedText("%d%%", UnitPowerPercent("player", pt, false, scale)) end
     end)
-    if not ok then sb.text:SetText("") end
+    if not ok then fs:SetText("") end
+end
+local function Text(sb, cur, max, what, pt)
+    local mode = TextMode()
+    if mode == "both" then
+        Values(sb.left, cur, max)
+        Percent(sb.text, cur, max, what, pt)
+    elseif mode == "value" then
+        sb.left:SetText("")
+        Values(sb.text, cur, max)
+    elseif mode == "pct" then
+        sb.left:SetText("")
+        Percent(sb.text, cur, max, what, pt)
+    else
+        sb.left:SetText("")
+        sb.text:SetText("")
+    end
 end
 local function Fill(sb, cur, max)   -- (hidden values go straight in: the game draws them)
     if cur == nil or max == nil then return end
@@ -755,8 +778,8 @@ function ns.BuildResourceSettings()
         "shieldWhere", "bar", { "bar", "health", "both" }, { health = "Health bar", bar = "Own bar", both = "Both" })
     cycle("When", "always – or in a fight and when you're not full", "resShow", "fight", { "fight", "always" },
         { fight = "In a fight", always = "Always" })
-    cycle("Numbers on it", "the % or the values on each bar", "resText", "pct", { "pct", "value", "none" },
-        { pct = "Percent", value = "Values", none = "None" })
+    cycle("Numbers on it", "both: the values on the left (2,340 / 3,000), the % on the right – or one of them", "resText", "both",
+        { "both", "pct", "value", "none" }, { both = "Both", pct = "Percent", value = "Values", none = "None" })
     heading("SIZE")
     local function pct(v) return math.floor(v * 100 + 0.5) .. "%" end
     stepper("Width", "80 – 500 · normal 200", "resWidth", 200, 10, 80, 500)

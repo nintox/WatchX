@@ -25,8 +25,13 @@ ex('NS.db.resBar = true; NS.RefreshResources(); tick(0.2)')
 check(ev('WatchXResources ~= nil and WatchXResources:IsShown()'), "on: shown (not full)")
 check(ev('WatchXResources.hp.sb.text:GetText()') == "78%", "health: 78%% (%s)" % ev('WatchXResources.hp.sb.text:GetText()'))
 check(ev('WatchXResources.mp.sb.text:GetText()') == "54%", "mana: 54%")
+check(ev('WatchXResources.hp.sb.left:GetText()') == "2,340 / 3,000" and ev('WatchXResources.mp.sb.left:GetText()') == "1,500 / 2,760",
+      "and the values on the left (both, to start)")
 ex('NS.db.resText = "value"; NS.RefreshResources()')
 check(ev('WatchXResources.hp.sb.text:GetText()') == "2,340 / 3,000", "or the values (%s)" % ev('WatchXResources.hp.sb.text:GetText()'))
+check(ev('WatchXResources.hp.sb.left:GetText()') == "", "…then nothing on the left")
+ex('NS.db.resText = "none"; NS.RefreshResources()')
+check(ev('WatchXResources.hp.sb.text:GetText()') == "" and ev('WatchXResources.hp.sb.left:GetText()') == "", "or no numbers")
 ex('NS.db.resText = nil; NS.RefreshResources()')
 
 # ticks: mana up = a tick (the spark starts over); mana down = spent (the 5-second rule)
