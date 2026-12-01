@@ -119,7 +119,28 @@ check(not ev('WatchXResources:IsShown()'), "locked again: hidden (full)")
 # size
 ex('NS.db.resWidth = 260; NS.db.resHeight = 16; NS.RefreshResources()')
 check(ev('WatchXResources:GetWidth()') == 260, "the width you set")
-check(ev('WatchXResources.hp:GetHeight()') == 22, "the height you set (16 + its edge)")
+check(ev('WatchXResources.hp:GetHeight()') == 16, "the height you set (gold: the bar fills its box)")
+
+# the look, like the other bars: frame, background, opacity, size, effect, the bar, your colours
+ex('NS.db.resWidth, NS.db.resHeight = nil, nil; NS.db.resShow = "always"; NS.RefreshResources()')
+EP = '(function() local p, _, rp, x, y = WatchXResources.hp.edge:GetPoint(1) return tostring(p) .. " " .. tostring(x) .. " " .. tostring(y) end)()'
+check(ev('WatchXResources.hp.edge.wxStyle') == "gold" and ev(EP) == "TOPLEFT -4 4", "gold frame to start (like the others), a little outside it (%s %s)" % (ev('WatchXResources.hp.edge.wxStyle'), ev(EP)))
+check(ev('WatchXResources.hp:GetHeight()') == 12, "gold: the bar fills its box, the edge outside it")
+ex('NS.db.resFrame = "thin"; NS.RefreshResources()')
+check(ev('WatchXResources.hp.edge.wxStyle') == "thin" and ev('WatchXResources.hp:GetHeight()') == 16, "thin: a thin edge on the box, the bar inside it")
+ex('NS.db.resFrame = "none"; NS.RefreshResources()')
+check(ev('WatchXResources.hp.edge.wxStyle') == "none", "none: no edge")
+ex('NS.db.resFrame = nil; NS.db.resAlpha = 0.5; NS.db.resScale = 1.3; NS.RefreshResources()')
+check(ev('WatchXResources:GetAlpha()') == 0.5 and ev('WatchXResources:GetScale()') == 1.3, "opacity and size")
+ex('NS.db.resAlpha, NS.db.resScale = nil, nil; NS.db.resFX = "plain"; NS.db.resHpColor = { 1, 0, 0 }; NS.RefreshResources()')
+check(ev('table.concat({ WatchXResources.hp.sb:GetStatusBarColor() }, ",")') == "1,0,0,1", "Plain: health in your colour")
+check(ev('WatchXResources.hp.sb.fx.glow:IsShown()') == False, "Plain: no glow")
+ex('NS.db.resTexture = "shiny"; NS.RefreshResources()')
+check(ev('WatchXResources.hp.sb:GetStatusBarTexture() ~= nil'), "Plain, shiny: the game's bar")
+ex('NS.db.resFX = "frost"; NS.db.resTexture = nil; NS.RefreshResources()')
+check(ev('WatchXResources.hp.sb.fx.glow:IsShown()') == True, "an effect (Frost): crisp, its glow on")
+check(str(ev('WatchXResources.hp.sb.colorKey')).startswith("frost"), "painted in it")
+ex('NS.db.resFX = nil; NS.db.resHpColor = nil; NS.db.resShow = nil; NS.RefreshResources()')
 
 # its settings page, the setup guide's page, /wx res
 check(ev('WatchXResourceOptions ~= nil'), "Settings > Health & mana")

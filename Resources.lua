@@ -70,37 +70,103 @@ local function Spark(sb, r, g, b, loop, dur)
     t:Hide()
     return t
 end
-local function Bar()
+-- ---------------------------------------------------------------- its look: the same choices as WatchX's other bars
+-- The frame (gold / thin / none), the background, the opacity, the effect (Glow: the bars' own colours – or a set:
+-- Ember, Frost, Arcane, Fel, Holy – or Plain) and with Plain the bar itself (matte / shiny / flat); health's and
+-- mana's colours your own if you like (energy and rage keep theirs).
+local function FrameStyle() local f = Opt("resFrame", "gold") return (f == "thin" or f == "none") and f or "gold" end
+local function BarLook() local v = Opt("resTexture", "matte") return (v == "shiny" or v == "flat") and v or "matte" end
+local function OwnColor(key, def)
+    local c = db() and db()[key]
+    if type(c) ~= "table" then return def end
+    return { tonumber(c[1]) or def[1], tonumber(c[2]) or def[2], tonumber(c[3]) or def[3] }
+end
+R.FrameStyle, R.BarLook, R.OwnColor = FrameStyle, BarLook, OwnColor
+-- a frame's edge: gold (a little outside it, like WatchX's others), thin, none
+local function Edge(e, around, style)
     local K = ns.Kit
-    local holder = CreateFrame("Frame", nil, fr)
-    if K.Backdrop(holder, { bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
-            edgeSize = 8, insets = { left = 2, right = 2, top = 2, bottom = 2 } }) then
-        holder:SetBackdropColor(0.04, 0.035, 0.03, 0.85)
-        holder:SetBackdropBorderColor(K.EDGE[1], K.EDGE[2], K.EDGE[3], 0.9)
+    e.wxStyle = style
+    e:ClearAllPoints()
+    if style == "gold" then
+        e:SetPoint("TOPLEFT", around, "TOPLEFT", -4, 4); e:SetPoint("BOTTOMRIGHT", around, "BOTTOMRIGHT", 4, -4)
+    else
+        e:SetAllPoints(around)
     end
+    if style == "none" then
+        if e.SetBackdrop then e:SetBackdrop(nil) end
+    elseif K.Backdrop(e, { edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border", edgeSize = style == "gold" and 12 or 8 }) then
+        e:SetBackdropBorderColor(K.EDGE[1], K.EDGE[2], K.EDGE[3], style == "gold" and 1 or 0.9)
+    end
+end
+-- a box (a bar's, a combo point's): its background and its edge
+local function Box(parent)
+    local b = CreateFrame("Frame", nil, parent)
+    b.bg = b:CreateTexture(nil, "BACKGROUND")
+    b.bg:SetAllPoints()
+    b.edge = CreateFrame("Frame", nil, b)
+    b.edge:SetFrameLevel((b:GetFrameLevel() or 1) + 3)
+    return b
+end
+local function BoxLook(b, style)
+    b.bg:SetColorTexture(0.06, 0.05, 0.04, math.max(0, math.min(1, tonumber(Opt("resBg", 0.85)) or 0.85)))
+    Edge(b.edge, b, style)
+end
+local function Bar()
+    local holder = Box(fr)
     local sb = CreateFrame("StatusBar", nil, holder)
-    sb:SetPoint("TOPLEFT", holder, "TOPLEFT", 3, -3)
-    sb:SetPoint("BOTTOMRIGHT", holder, "BOTTOMRIGHT", -3, 3)
-    sb:SetStatusBarTexture("Interface\\Buttons\\WHITE8X8")
     sb:SetMinMaxValues(0, 1)
     sb:SetValue(1)
+    sb:SetStatusBarTexture("Interface\\Buttons\\WHITE8X8")
     sb.fx = ns.FXParts and ns.FXParts(sb, sb:GetStatusBarTexture(), false) or nil
+    sb.shade = sb:CreateTexture(nil, "OVERLAY", nil, 0)   -- (Matte: a soft shade over the fill)
+    sb.shade:SetColorTexture(1, 1, 1, 1)
+    sb.shade:Hide()
     sb.text = sb:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     sb.text:SetPoint("RIGHT", sb, "RIGHT", -4, 0)
     holder.sb = sb
     return holder
 end
--- a bar's colour in the crisp look (dark at its start, bright at its edge, a light along its top)
+-- a bar's colour: the effect's (Glow: its own colour, dark at its start, bright at its edge, a light along its top;
+-- a set: the set's), or Plain: its colour as it is, on the bar you chose. Painted again only when something changed.
 local function Paint(holder, c)
     local sb = holder.sb
-    if sb.color == c then return end
-    sb.color = c
-    local base, hot, light = ns.FXColors("glow", c)
-    local fill = sb:GetStatusBarTexture()
-    fill:SetVertexColor(1, 1, 1, 1)
-    if not ns.FXGradient(fill, base, hot) then fill:SetVertexColor(hot[1], hot[2], hot[3]) end
-    if sb.fx then ns.FXPaint(sb.fx, true, base, hot, light, Height()) end
+    local fx = ns.FXStyle(Opt("resFX", "glow"))
+    local look = BarLook()
+    local key = fx .. look .. c[1] .. "," .. c[2] .. "," .. c[3]
+    if sb.colorKey == key then return end
+    sb.colorKey = key
+    local fill
+    if fx == "plain" then
+        sb:SetStatusBarTexture(look == "shiny" and "Interface\\TargetingFrame\\UI-StatusBar" or "Interface\\Buttons\\WHITE8X8")
+        fill = sb:GetStatusBarTexture()
+        sb:SetStatusBarColor(c[1], c[2], c[3], 1)
+        if sb.fx then ns.FXPaint(sb.fx, false) end
+        local ok = CreateColor and sb.shade.SetGradient
+            and pcall(sb.shade.SetGradient, sb.shade, "VERTICAL", CreateColor(0, 0, 0, 0.3), CreateColor(1, 1, 1, 0.12))
+        sb.shade:ClearAllPoints()
+        sb.shade:SetAllPoints(fill)
+        sb.shade:SetShown(look == "matte" and ok and true or false)
+    else
+        sb:SetStatusBarTexture("Interface\\Buttons\\WHITE8X8")
+        fill = sb:GetStatusBarTexture()
+        sb:SetStatusBarColor(1, 1, 1, 1)
+        local base, hot, light = ns.FXColors(fx, c)
+        if not ns.FXGradient(fill, base, hot) then sb:SetStatusBarColor(hot[1], hot[2], hot[3], 1) end
+        sb.shade:Hide()
+        if sb.fx then
+            sb.fx.fill = fill
+            sb.fx.heat:ClearAllPoints()
+            sb.fx.heat:SetAllPoints(fill)
+            ns.FXPaint(sb.fx, true, base, hot, light, Height())
+        end
+    end
+    if sb.cost then   -- (what your cast will cost hangs on the fill's end)
+        sb.cost:ClearAllPoints()
+        sb.cost:SetPoint("TOPRIGHT", fill, "TOPRIGHT", 0, 0)
+        sb.cost:SetPoint("BOTTOMRIGHT", fill, "BOTTOMRIGHT", 0, 0)
+    end
 end
+R.Paint = Paint
 local function BarTitle()
     return "|cffffd100Health & mana|r · drag to move · wheel: size (" .. math.floor((fr:GetScale() or 1) * 100 + 0.5) .. "%)"
 end
@@ -112,17 +178,13 @@ local function Build()
     fr:SetMovable(true)
     fr:EnableMouse(false)
     fr:SetSize(Width(), 40)
-    fr:SetScale(K.ClampScale(Opt("resScale", 1)))
     K.LoadPoint(fr, "resPoint", { "TOP", "CENTER", 0, -150 })
     fr.hp = Bar()
     fr.mp = Bar()
     do   -- what your cast will take: the end of the fill, as much as it costs, lit and pulsing
         local sb = fr.mp.sb
-        local fill = sb:GetStatusBarTexture()
         local o = sb:CreateTexture(nil, "OVERLAY", nil, 3)
         o:SetColorTexture(1, 1, 1, 0.5)
-        o:SetPoint("TOPRIGHT", fill, "TOPRIGHT", 0, 0)
-        o:SetPoint("BOTTOMRIGHT", fill, "BOTTOMRIGHT", 0, 0)
         o:SetWidth(1)
         o.ag = o:CreateAnimationGroup()
         o.ag:SetLooping("BOUNCE")
@@ -139,15 +201,8 @@ local function Build()
     fr.cp = CreateFrame("Frame", nil, fr)
     fr.cp.pips = {}
     for i = 1, 5 do
-        local p = CreateFrame("Frame", nil, fr.cp)
-        if K.Backdrop(p, { bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
-                edgeSize = 8, insets = { left = 2, right = 2, top = 2, bottom = 2 } }) then
-            p:SetBackdropColor(0.04, 0.035, 0.03, 0.85)
-            p:SetBackdropBorderColor(K.EDGE[1], K.EDGE[2], K.EDGE[3], 0.9)
-        end
+        local p = Box(fr.cp)
         p.fill = p:CreateTexture(nil, "ARTWORK")
-        p.fill:SetPoint("TOPLEFT", p, "TOPLEFT", 3, -3)
-        p.fill:SetPoint("BOTTOMRIGHT", p, "BOTTOMRIGHT", -3, 3)
         p.fill:SetColorTexture(1, 1, 1, 1)
         fr.cp.pips[i] = p
     end
@@ -173,46 +228,61 @@ local function Build()
     R.Look()
 end
 
--- the layout: health on top, your power under it, combo points under that – each only if it's on
+-- the layout: health on top, your power under it, combo points under that – each only if it's on – in the look
 function R.Look()
     if not fr then return end
     local W, H = Width(), Height()
+    local style = FrameStyle()
+    local inset = style == "thin" and 2 or 0                            -- (a thin edge sits on the box: the bar inside it)
+    local gap = style == "gold" and 9 or (style == "thin" and 3 or 2)   -- (a gold one sits outside it: room between)
     local showHp, showMp = Opt("resHealth", true) ~= false, Opt("resPower", true) ~= false
     local showCp = Opt("resCombo", false) == true and (UsesCombo() or Sample())
     local y = 0
-    local function place(holder, show, h)
+    local function place(holder, show)
         holder:SetShown(show)
         if not show then return end
         holder:ClearAllPoints()
         holder:SetPoint("TOPLEFT", fr, "TOPLEFT", 0, -y)
-        holder:SetSize(W, h)
-        y = y + h + 2
+        holder:SetSize(W, H + 2 * inset)
+        BoxLook(holder, style)
+        local sb = holder.sb
+        sb:ClearAllPoints()
+        sb:SetPoint("TOPLEFT", holder, "TOPLEFT", inset, -inset)
+        sb:SetPoint("BOTTOMRIGHT", holder, "BOTTOMRIGHT", -inset, inset)
+        y = y + H + 2 * inset + gap
     end
-    place(fr.hp, showHp, H + 6)
-    place(fr.mp, showMp, H + 6)
-    local ch = math.max(8, math.floor(H * 0.6 + 0.5) + 6)
+    place(fr.hp, showHp)
+    place(fr.mp, showMp)
+    local ch = math.max(6, math.floor(H * 0.6 + 0.5)) + 2 * inset
     fr.cp:SetShown(showCp)
     if showCp then
         fr.cp:ClearAllPoints()
         fr.cp:SetPoint("TOPLEFT", fr, "TOPLEFT", 0, -y)
         fr.cp:SetSize(W, ch)
-        local pw = (W - 4 * 3) / 5
+        local pgap = style == "gold" and 9 or 3
+        local pw = (W - 4 * pgap) / 5
         for i, p in ipairs(fr.cp.pips) do
             p:ClearAllPoints()
-            p:SetPoint("TOPLEFT", fr.cp, "TOPLEFT", (i - 1) * (pw + 3), 0)
+            p:SetPoint("TOPLEFT", fr.cp, "TOPLEFT", (i - 1) * (pw + pgap), 0)
             p:SetSize(pw, ch)
+            BoxLook(p, style)
+            p.fill:ClearAllPoints()
+            p.fill:SetPoint("TOPLEFT", p, "TOPLEFT", inset, -inset)
+            p.fill:SetPoint("BOTTOMRIGHT", p, "BOTTOMRIGHT", -inset, inset)
         end
-        y = y + ch + 2
+        y = y + ch + gap
     end
-    fr:SetSize(W, math.max(10, y - 2))
+    fr:SetSize(W, math.max(10, y - gap))
+    fr:SetScale(ns.Kit.ClampScale(Opt("resScale", 1)))
+    fr:SetAlpha(math.max(0.1, math.min(1, tonumber(Opt("resAlpha", 1)) or 1)))
     local font = fr.hp.sb.text:GetFont()
     for _, h in ipairs({ fr.hp, fr.mp }) do
         if font then pcall(h.sb.text.SetFont, h.sb.text, font, math.max(8, math.floor(H * 0.75 + 0.5)), "OUTLINE") end
-        h.sb.color = nil   -- (painted again at the new size)
+        h.sb.colorKey = nil   -- (painted again in the new look)
     end
-    fr.tick.mv:SetOffset(W - 6, 0)   -- (the spark's run: the bar's inside)
-    fr.five.mv:SetOffset(W - 6, 0)
-    Paint(fr.hp, HCOLOR)
+    fr.tick.mv:SetOffset(W - 2 * inset - 2, 0)   -- (the sparks' run: the bar's inside)
+    fr.five.mv:SetOffset(W - 2 * inset - 2, 0)
+    Paint(fr.hp, OwnColor("resHpColor", HCOLOR))
 end
 
 -- ---------------------------------------------------------------- what it shows
@@ -270,13 +340,14 @@ function R.Update()
     local sample = Sample()
     -- health
     if fr.hp:IsShown() then
+        Paint(fr.hp, OwnColor("resHpColor", HCOLOR))
         Fill(fr.hp.sb, UnitHealth("player"), UnitHealthMax("player"))
         Text(fr.hp.sb, UnitHealth("player"), UnitHealthMax("player"), "hp")
     end
     -- your power: mana, energy or rage, in its colour
     if fr.mp:IsShown() then
         local pt = PowerType()
-        Paint(fr.mp, PCOLOR[pt] or PCOLOR[0])
+        Paint(fr.mp, pt == 0 and OwnColor("resMpColor", PCOLOR[0]) or PCOLOR[pt] or PCOLOR[0])
         Fill(fr.mp.sb, UnitPower("player", pt), UnitPowerMax("player", pt))
         Text(fr.mp.sb, UnitPower("player", pt), UnitPowerMax("player", pt), "mp", pt)
         if pt ~= 0 and pt ~= 3 then fr.tick.ag:Stop(); fr.tick:Hide() end   -- (no ticks for rage)
@@ -495,13 +566,13 @@ function ns.BuildResourceSettings()
         refresh[#refresh + 1] = function() local v = db()[key]; if v == nil then v = default end; cb:SetChecked(v == true) end
         y = y - rowH
     end
-    local function stepper(lab, hint, key, default, step, lo, hi)
+    local function stepper(lab, hint, key, default, step, lo, hi, fmt)
         local l = page:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
         l:SetPoint("TOPLEFT", page, "TOPLEFT", L + 4, y - 4)
         l:SetText(lab)
         local val = page:CreateFontString(nil, "OVERLAY", "GameFontNormal")
         local function get() return tonumber(db()[key]) or default end
-        local function go(dv) db()[key] = math.max(lo, math.min(hi, get() + dv)); changed() end
+        local function go(dv) db()[key] = math.floor(math.max(lo, math.min(hi, get() + dv)) * 100 + 0.5) / 100; changed() end
         local minus = K.Button(page, "-", 24, 20, function() go(-step) end)
         minus:SetPoint("TOPLEFT", page, "TOPLEFT", CTRL, y - 1)
         val:SetPoint("LEFT", minus, "RIGHT", 2, 0)
@@ -511,7 +582,7 @@ function ns.BuildResourceSettings()
         local h = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
         h:SetPoint("LEFT", plus, "RIGHT", 10, 0)
         h:SetText(hint)
-        refresh[#refresh + 1] = function() val:SetText(tostring(get())) end
+        refresh[#refresh + 1] = function() val:SetText(fmt and fmt(get()) or tostring(get())) end
         y = y - 27
     end
     local function cycle(lab, hint, key, default, order, names)
@@ -547,8 +618,55 @@ function ns.BuildResourceSettings()
     cycle("Numbers on it", "the % or the values on each bar", "resText", "pct", { "pct", "value", "none" },
         { pct = "Percent", value = "Values", none = "None" })
     heading("SIZE")
+    local function pct(v) return math.floor(v * 100 + 0.5) .. "%" end
     stepper("Width", "80 – 500 · normal 200", "resWidth", 200, 10, 80, 500)
     stepper("Bar height", "6 – 40 · normal 12", "resHeight", 12, 1, 6, 40)
+    stepper("Size", "or the wheel over it, unlocked", "resScale", 1, 0.1, 0.6, 3, pct)
+    heading("LOOK")
+    cycle("Frame", "gold (like WatchX's others) · thin · none", "resFrame", "gold", { "gold", "thin", "none" },
+        { gold = "Gold", thin = "Thin", none = "None" })
+    stepper("Background", "0%: just the bars", "resBg", 0.85, 0.1, 0, 1, pct)
+    stepper("Opacity", "how see-through the whole thing is", "resAlpha", 1, 0.1, 0.1, 1, pct)
+    cycle("Effect", "Glow (their colours) · Ember · Frost · Arcane · Fel · Holy · Plain – crisp, bright at its edge", "resFX", "glow",
+        ns.FX_ORDER, ns.FX_NAMES)
+    cycle("Bar", "Plain only: soft shade · the game's shiny bar · one flat colour", "resTexture", "matte", { "matte", "shiny", "flat" },
+        { matte = "Matte", shiny = "Shiny", flat = "Flat" })
+    local function swatch(lab, key, def, hint)
+        local l = page:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+        l:SetPoint("TOPLEFT", page, "TOPLEFT", L + 4, y - 4)
+        l:SetText(lab)
+        local b = CreateFrame("Button", nil, page)
+        b:SetSize(44, 18)
+        b:SetPoint("TOPLEFT", page, "TOPLEFT", CTRL, y - 1)
+        local edge = b:CreateTexture(nil, "BACKGROUND")
+        edge:SetAllPoints()
+        edge:SetColorTexture(EDGE[1], EDGE[2], EDGE[3], 0.9)
+        local fill = b:CreateTexture(nil, "ARTWORK")
+        fill:SetPoint("TOPLEFT", 2, -2); fill:SetPoint("BOTTOMRIGHT", -2, 2)
+        local hl = b:CreateTexture(nil, "HIGHLIGHT")
+        hl:SetAllPoints()
+        hl:SetColorTexture(1, 1, 1, 0.2)
+        b:SetScript("OnClick", function()
+            ns.PickColor(R.OwnColor(key, def), function(r, g, bl) db()[key] = { r, g, bl }; changed() end)
+        end)
+        b:SetScript("OnEnter", function(self) K.Tip(self, lab, "Click: pick it (Glow and Plain use it; a set has its own)") end)
+        b:SetScript("OnLeave", GameTooltip_Hide)
+        if hint then
+            local h = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+            h:SetPoint("LEFT", b, "RIGHT", 10, 0)
+            h:SetText(hint)
+        end
+        refresh[#refresh + 1] = function() local c = R.OwnColor(key, def); fill:SetColorTexture(c[1], c[2], c[3], 1) end
+        y = y - 26
+        return b
+    end
+    swatch("Health colour", "resHpColor", HCOLOR)
+    swatch("Mana colour", "resMpColor", PCOLOR[0], "energy and rage keep theirs")
+    do
+        local b = K.Button(page, "Their own colours", 140, 20, function() db().resHpColor, db().resMpColor = nil, nil; changed() end)
+        b:SetPoint("TOPLEFT", page, "TOPLEFT", CTRL, y - 2)
+        y = y - 30
+    end
     do
         local b = K.Button(page, "Test (10 s)", 110, 22, function() R.Demo() end)
         b:SetPoint("TOPLEFT", page, "TOPLEFT", L + 4, y - 6)
