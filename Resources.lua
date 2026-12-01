@@ -1,0 +1,496 @@
+-- WatchX – your health and mana (energy, rage) mid-screen, with the regen ticks: a spark runs across the mana or
+-- energy bar to the next tick (every 2 s), and after you spend mana a second one counts down the 5-second rule.
+-- Combo points under it if you like (rogues, druids). Off unless switched on: the setup guide, or
+-- Settings > Health & mana. Unlock bars: drag it (it lines up with the others), the wheel sizes it.
+--
+-- No Lua per frame: the sparks are the game's own animations, restarted at each tick; the bars change on the game's
+-- events. Health and power the game hides from addons go straight into the bars (the game draws them) and the % is
+-- the game's; a tick is then told from spending by the time since your last cast.
+local _, ns = ...
+
+local R = {}
+ns.Res = R
+local TICK, FIVE = 2, 5                                  -- the regen tick, the 5-second rule
+local POWER = { MANA = 0, RAGE = 1, ENERGY = 3 }         -- (the game's power types)
+local PCOLOR = { [0] = { 0.2, 0.5, 1 }, [1] = { 0.9, 0.2, 0.15 }, [3] = { 1, 0.85, 0.15 } }
+local HCOLOR = { 0.2, 0.85, 0.25 }
+local fr, label
+local last = {}        -- the last power read, per type (when the game lets it be read)
+local lastCast = -99   -- your last cast: a drop just after it is spending, not a tick
+
+local function db() return ns.db end
+local function Plain(v)
+    if issecretvalue and v ~= nil and issecretvalue(v) then return nil end
+    return v
+end
+local function Opt(k, def)
+    local d = db()
+    local v = d and d[k]
+    if v == nil then return def end
+    return v
+end
+local function On() return Opt("resBar", false) == true end
+local function Moving() return ns.IsMoving and ns.IsMoving() and true or false end
+local function UsesCombo()
+    local _, c = UnitClass("player")
+    c = Plain(c)
+    return c == "ROGUE" or c == "DRUID"
+end
+local function PowerType()
+    local ok, pt = pcall(UnitPowerType, "player")
+    pt = ok and tonumber(Plain(pt)) or 0
+    return pt
+end
+local function Short(n)
+    n = math.floor((tonumber(n) or 0) + 0.5)
+    local s = tostring(n):reverse():gsub("(%d%d%d)", "%1,"):reverse()
+    return (s:gsub("^,", ""))
+end
+-- unlocked, the settings page open, the test: every part shows (with sample values where there are none)
+local function Sample()
+    return Moving() or R.preview or (R.demoUntil or 0) > GetTime()
+end
+local function Width() return math.max(80, math.min(500, tonumber(Opt("resWidth", 200)) or 200)) end
+local function Height() return math.max(6, math.min(40, tonumber(Opt("resHeight", 12)) or 12)) end
+
+-- ---------------------------------------------------------------- the frame
+local function Spark(sb, r, g, b, loop, dur)
+    local t = sb:CreateTexture(nil, "OVERLAY", nil, 5)
+    t:SetColorTexture(r, g, b, 0.95)
+    t:SetWidth(2)
+    t:SetPoint("TOP", sb, "TOPLEFT", 0, 2)
+    t:SetPoint("BOTTOM", sb, "BOTTOMLEFT", 0, -2)
+    t.ag = t:CreateAnimationGroup()
+    t.mv = t.ag:CreateAnimation("Translation")
+    t.mv:SetDuration(dur)
+    if loop then t.ag:SetLooping("REPEAT") end
+    t.ag:SetScript("OnFinished", function() t:Hide() end)
+    t:Hide()
+    return t
+end
+local function Bar()
+    local K = ns.Kit
+    local holder = CreateFrame("Frame", nil, fr)
+    if K.Backdrop(holder, { bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
+            edgeSize = 8, insets = { left = 2, right = 2, top = 2, bottom = 2 } }) then
+        holder:SetBackdropColor(0.04, 0.035, 0.03, 0.85)
+        holder:SetBackdropBorderColor(K.EDGE[1], K.EDGE[2], K.EDGE[3], 0.9)
+    end
+    local sb = CreateFrame("StatusBar", nil, holder)
+    sb:SetPoint("TOPLEFT", holder, "TOPLEFT", 3, -3)
+    sb:SetPoint("BOTTOMRIGHT", holder, "BOTTOMRIGHT", -3, 3)
+    sb:SetStatusBarTexture("Interface\\Buttons\\WHITE8X8")
+    sb:SetMinMaxValues(0, 1)
+    sb:SetValue(1)
+    sb.fx = ns.FXParts and ns.FXParts(sb, sb:GetStatusBarTexture(), false) or nil
+    sb.text = sb:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    sb.text:SetPoint("RIGHT", sb, "RIGHT", -4, 0)
+    holder.sb = sb
+    return holder
+end
+-- a bar's colour in the crisp look (dark at its start, bright at its edge, a light along its top)
+local function Paint(holder, c)
+    local sb = holder.sb
+    if sb.color == c then return end
+    sb.color = c
+    local base, hot, light = ns.FXColors("glow", c)
+    local fill = sb:GetStatusBarTexture()
+    fill:SetVertexColor(1, 1, 1, 1)
+    if not ns.FXGradient(fill, base, hot) then fill:SetVertexColor(hot[1], hot[2], hot[3]) end
+    if sb.fx then ns.FXPaint(sb.fx, true, base, hot, light, Height()) end
+end
+local function BarTitle()
+    return "|cffffd100Health & mana|r · drag to move · wheel: size (" .. math.floor((fr:GetScale() or 1) * 100 + 0.5) .. "%)"
+end
+local function Build()
+    local K = ns.Kit
+    fr = CreateFrame("Frame", "WatchXResources", UIParent)
+    fr:SetFrameStrata("MEDIUM")
+    fr:SetClampedToScreen(true)
+    fr:SetMovable(true)
+    fr:EnableMouse(false)
+    fr:SetSize(Width(), 40)
+    fr:SetScale(K.ClampScale(Opt("resScale", 1)))
+    K.LoadPoint(fr, "resPoint", { "TOP", "CENTER", 0, -150 })
+    fr.hp = Bar()
+    fr.mp = Bar()
+    fr.tick = Spark(fr.mp.sb, 1, 1, 1, true, TICK)            -- the next regen tick
+    fr.five = Spark(fr.mp.sb, 0.55, 0.85, 1, false, FIVE)     -- the 5-second rule
+    fr.five:SetWidth(3)
+    fr.cp = CreateFrame("Frame", nil, fr)
+    fr.cp.pips = {}
+    for i = 1, 5 do
+        local p = CreateFrame("Frame", nil, fr.cp)
+        if K.Backdrop(p, { bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
+                edgeSize = 8, insets = { left = 2, right = 2, top = 2, bottom = 2 } }) then
+            p:SetBackdropColor(0.04, 0.035, 0.03, 0.85)
+            p:SetBackdropBorderColor(K.EDGE[1], K.EDGE[2], K.EDGE[3], 0.9)
+        end
+        p.fill = p:CreateTexture(nil, "ARTWORK")
+        p.fill:SetPoint("TOPLEFT", p, "TOPLEFT", 3, -3)
+        p.fill:SetPoint("BOTTOMRIGHT", p, "BOTTOMRIGHT", -3, 3)
+        p.fill:SetColorTexture(1, 1, 1, 1)
+        fr.cp.pips[i] = p
+    end
+    -- moving it (Unlock bars): drag, the wheel, a right-click menu (UI.lua), lined up with the others
+    fr:RegisterForDrag("LeftButton")
+    if ns.MoveHover then ns.MoveHover(fr) end
+    fr:SetScript("OnDragStart", function(self) if Moving() then self.dragging = true; self:StartMoving() end end)
+    fr:SetScript("OnDragStop", function(self)
+        if not self.dragging then return end
+        self.dragging = nil
+        self:StopMovingOrSizing()
+        if ns.Snap then ns.Snap(self) end
+        K.SavePoint(self, "resPoint")
+    end)
+    fr:SetScript("OnMouseWheel", function(self, delta)
+        if not Moving() then return end
+        K.Rescale(self, "resScale", delta)
+        K.SavePoint(self, "resPoint")
+        if label then label:Set(self, BarTitle()) end
+    end)
+    fr:EnableMouseWheel(false)
+    fr:Hide()
+    R.Look()
+end
+
+-- the layout: health on top, your power under it, combo points under that – each only if it's on
+function R.Look()
+    if not fr then return end
+    local W, H = Width(), Height()
+    local showHp, showMp = Opt("resHealth", true) ~= false, Opt("resPower", true) ~= false
+    local showCp = Opt("resCombo", false) == true and (UsesCombo() or Sample())
+    local y = 0
+    local function place(holder, show, h)
+        holder:SetShown(show)
+        if not show then return end
+        holder:ClearAllPoints()
+        holder:SetPoint("TOPLEFT", fr, "TOPLEFT", 0, -y)
+        holder:SetSize(W, h)
+        y = y + h + 2
+    end
+    place(fr.hp, showHp, H + 6)
+    place(fr.mp, showMp, H + 6)
+    local ch = math.max(8, math.floor(H * 0.6 + 0.5) + 6)
+    fr.cp:SetShown(showCp)
+    if showCp then
+        fr.cp:ClearAllPoints()
+        fr.cp:SetPoint("TOPLEFT", fr, "TOPLEFT", 0, -y)
+        fr.cp:SetSize(W, ch)
+        local pw = (W - 4 * 3) / 5
+        for i, p in ipairs(fr.cp.pips) do
+            p:ClearAllPoints()
+            p:SetPoint("TOPLEFT", fr.cp, "TOPLEFT", (i - 1) * (pw + 3), 0)
+            p:SetSize(pw, ch)
+        end
+        y = y + ch + 2
+    end
+    fr:SetSize(W, math.max(10, y - 2))
+    local font = fr.hp.sb.text:GetFont()
+    for _, h in ipairs({ fr.hp, fr.mp }) do
+        if font then pcall(h.sb.text.SetFont, h.sb.text, font, math.max(8, math.floor(H * 0.75 + 0.5)), "OUTLINE") end
+        h.sb.color = nil   -- (painted again at the new size)
+    end
+    fr.tick.mv:SetOffset(W - 6, 0)   -- (the spark's run: the bar's inside)
+    fr.five.mv:SetOffset(W - 6, 0)
+    Paint(fr.hp, HCOLOR)
+end
+
+-- ---------------------------------------------------------------- what it shows
+local function Text(sb, cur, max, what, pt)
+    local mode = Opt("resText", "pct")
+    if mode == "none" then sb.text:SetText("") return end
+    local c, m = tonumber(Plain(cur)), tonumber(Plain(max))
+    if c and m and m > 0 then
+        if mode == "value" then sb.text:SetText(Short(c) .. " / " .. Short(m))
+        else sb.text:SetText(math.floor(c / m * 100 + 0.5) .. "%") end
+        return
+    end
+    -- hidden from addons: the % as the game shows it (a hidden number it can draw)
+    local scale = CurveConstants and CurveConstants.ScaleTo100
+    local ok = scale and pcall(function()
+        if what == "hp" then sb.text:SetFormattedText("%d%%", UnitHealthPercent("player", false, scale))
+        else sb.text:SetFormattedText("%d%%", UnitPowerPercent("player", pt, false, scale)) end
+    end)
+    if not ok then sb.text:SetText("") end
+end
+local function Fill(sb, cur, max)   -- (hidden values go straight in: the game draws them)
+    if cur == nil or max == nil then return end
+    pcall(sb.SetMinMaxValues, sb, 0, max)
+    pcall(sb.SetValue, sb, cur)
+end
+-- out of a fight and full: nothing to watch (unless it's always on)
+local function Busy()
+    if InCombatLockdown() or Plain(UnitAffectingCombat("player")) == true then return true end
+    local h, hm = tonumber(Plain(UnitHealth("player"))), tonumber(Plain(UnitHealthMax("player")))
+    if not (h and hm) or h < hm then return true end
+    local pt = PowerType()
+    local p, pm = tonumber(Plain(UnitPower("player", pt))), tonumber(Plain(UnitPowerMax("player", pt)))
+    if not (p and pm) then return true end
+    if pt == 1 then if p > 0 then return true end
+    elseif p < pm then return true end
+    if Opt("resCombo", false) == true and UsesCombo() and ns.ComboTargetCP and (tonumber(ns.ComboTargetCP()) or 0) > 0 then return true end
+    return false
+end
+function R.Shown()
+    if not On() then return false end
+    if Sample() then return true end
+    if Opt("resShow", "fight") == "always" then return true end
+    return Busy()
+end
+function R.Update()
+    if not On() then
+        if fr then fr:Hide() end
+        return
+    end
+    if not fr then Build() end
+    if not R.Shown() then fr:Hide() return end
+    if fr.cp:IsShown() ~= (Opt("resCombo", false) == true and (UsesCombo() or Sample())) then R.Look() end
+    fr:Show()
+    local sample = Sample()
+    -- health
+    if fr.hp:IsShown() then
+        Fill(fr.hp.sb, UnitHealth("player"), UnitHealthMax("player"))
+        Text(fr.hp.sb, UnitHealth("player"), UnitHealthMax("player"), "hp")
+    end
+    -- your power: mana, energy or rage, in its colour
+    if fr.mp:IsShown() then
+        local pt = PowerType()
+        Paint(fr.mp, PCOLOR[pt] or PCOLOR[0])
+        Fill(fr.mp.sb, UnitPower("player", pt), UnitPowerMax("player", pt))
+        Text(fr.mp.sb, UnitPower("player", pt), UnitPowerMax("player", pt), "mp", pt)
+        if pt ~= 0 and pt ~= 3 then fr.tick.ag:Stop(); fr.tick:Hide() end   -- (no ticks for rage)
+        if pt ~= 0 then fr.five.ag:Stop(); fr.five:Hide() end
+    end
+    -- combo points on your target
+    if fr.cp:IsShown() then
+        local n = sample and not (ns.ComboTargetCP and (tonumber(ns.ComboTargetCP()) or 0) > 0) and 3
+            or (ns.ComboTargetCP and tonumber(ns.ComboTargetCP()) or 0)
+        for i, p in ipairs(fr.cp.pips) do
+            local c = ns.ComboColor and ns.ComboColor(i) or { 1, 0.8, 0.1 }
+            if i <= n then p.fill:SetVertexColor(c[1], c[2], c[3], 1) else p.fill:SetVertexColor(c[1] * 0.25, c[2] * 0.25, c[3] * 0.25, 0.5) end
+        end
+    end
+end
+function ns.RefreshResources() R.Look(); ns.Safe("health & mana", R.Update) end
+
+-- ---------------------------------------------------------------- the ticks
+-- a regen tick: the spark starts over from the bar's start (it runs on by itself, a tick every 2 s, till the next)
+function R.Tick()
+    if not (fr and fr:IsShown() and fr.mp:IsShown()) or Opt("resTicks", true) == false then return end
+    fr.tick:Show()
+    fr.tick.ag:Stop()
+    fr.tick.ag:Play()
+    R.lastTick = GetTime()
+end
+-- mana spent: 5 seconds before your spirit regen comes back
+function R.FiveSec()
+    if not (fr and fr:IsShown() and fr.mp:IsShown()) or Opt("resFSR", true) == false then return end
+    fr.five:Show()
+    fr.five.ag:Stop()
+    fr.five.ag:Play()
+    R.lastFive = GetTime()
+end
+-- your power changed: up is a tick (mana, energy), down is spending (mana: the 5-second rule)
+function R.Power(token)
+    local pt = POWER[token or ""]
+    if not pt or pt ~= PowerType() then return end
+    local now = GetTime()
+    local v = tonumber(Plain(UnitPower("player", pt)))
+    local was = last[pt]
+    last[pt] = v
+    local up, down
+    if v and was then
+        up, down = v > was, v < was
+    elseif v == nil then   -- hidden: told by the time since your last cast
+        if now - lastCast < 0.35 then down = true else up = true end
+    end
+    if up and (pt == 0 or pt == 3) then
+        local m = tonumber(Plain(UnitPowerMax("player", pt)))
+        if v and m and v >= m then fr.tick.ag:Stop(); fr.tick:Hide() else R.Tick() end   -- (full: no more ticks to see)
+    end
+    if down and pt == 0 then R.FiveSec() end
+    -- (spent from full: the spark waits for the next real tick – when it comes isn't known before)
+end
+
+-- ---------------------------------------------------------------- events
+local UNIT_EVENTS = { "UNIT_HEALTH", "UNIT_MAXHEALTH", "UNIT_POWER_UPDATE", "UNIT_MAXPOWER", "UNIT_DISPLAYPOWER",
+    "UNIT_SPELLCAST_SUCCEEDED" }
+local EVENTS = { "PLAYER_ENTERING_WORLD", "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED", "UPDATE_SHAPESHIFT_FORM",
+    "PLAYER_TARGET_CHANGED" }
+function R.OnEvent(e, unit, token)
+    if not On() then return end
+    if e == "UNIT_SPELLCAST_SUCCEEDED" then lastCast = GetTime() return end
+    if e == "UNIT_POWER_UPDATE" and token == "COMBO_POINTS" then R.Update() return end
+    R.Update()
+    if e == "UNIT_POWER_UPDATE" then R.Power(token) end
+    if e == "UNIT_DISPLAYPOWER" or e == "UPDATE_SHAPESHIFT_FORM" then
+        for k in pairs(last) do last[k] = nil end
+        if fr then fr.tick.ag:Stop(); fr.tick:Hide(); fr.five.ag:Stop(); fr.five:Hide() end
+    end
+end
+function ns.InitResources()
+    if R.ev then return end
+    R.ev = CreateFrame("Frame")
+    for _, e in ipairs(UNIT_EVENTS) do
+        if not pcall(R.ev.RegisterUnitEvent, R.ev, e, "player") then pcall(R.ev.RegisterEvent, R.ev, e) end
+    end
+    for _, e in ipairs(EVENTS) do pcall(R.ev.RegisterEvent, R.ev, e) end
+    R.ev:SetScript("OnEvent", function(_, e, unit, token)
+        if unit and type(unit) == "string" and e:find("^UNIT_") and unit ~= "player" then return end
+        ns.Safe("health & mana", R.OnEvent, e, unit, token)
+    end)
+    ns.Safe("health & mana", R.Update)
+end
+
+-- Unlock bars: shown (if it's on) with every part, to move and size it
+function ns.ResMove(on)
+    if on then
+        if not On() then return end
+        if not fr then Build() end
+        R.Look()
+        R.Update()
+        fr:EnableMouse(true)
+        fr:EnableMouseWheel(true)
+        if ns.Kit and ns.Kit.MakeLabel then
+            label = label or ns.Kit.MakeLabel("WatchXResourcesLabel")
+            label:Set(fr, BarTitle())
+        end
+    elseif fr then
+        if fr.dragging then fr.dragging = nil; fr:StopMovingOrSizing() end
+        fr:EnableMouse(false)
+        fr:EnableMouseWheel(false)
+        if label then label:Hide() end
+        R.Look()
+        R.Update()
+    end
+end
+
+-- /wx res: 10 seconds of it, ticking (to see it and where it is)
+function R.Demo()
+    if not On() then
+        ns.Print("Health & mana bar: switched off – Settings > Health & mana, or the setup guide (/wx setup).")
+        return
+    end
+    R.demoUntil = GetTime() + 10
+    R.Look()
+    R.Update()
+    R.Tick()
+    if PowerType() == 0 then R.FiveSec() end
+    ns.Print("Health & mana bar: a test for 10 seconds – the white spark runs to the next regen tick, the blue one counts down the 5-second rule.")
+    if C_Timer then C_Timer.After(10.1, function() R.Look(); ns.Safe("health & mana", R.Update) end) end
+end
+ns.ResDemo = R.Demo
+
+-- ---------------------------------------------------------------- its settings page
+function ns.BuildResourceSettings()
+    local K = ns.Kit
+    local EDGE = K.EDGE
+    local page = CreateFrame("Frame", "WatchXResourceOptions", UIParent)
+    page:Hide()
+    local L, CTRL = 20, 220
+    local title = page:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+    title:SetPoint("TOPLEFT", page, "TOPLEFT", 16, -16)
+    title:SetText("Health & mana")
+    local sub = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    sub:SetPoint("LEFT", title, "RIGHT", 10, -1)
+    sub:SetText("mid-screen, with the regen ticks  ·  the bar shows here while this page is open")
+    local y, refresh = -50, {}
+    local function changed() ns.RefreshResources(); for _, fn in ipairs(refresh) do fn() end end
+    local function heading(text)
+        y = y - 8
+        local h = page:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+        h:SetPoint("TOPLEFT", page, "TOPLEFT", L, y)
+        h:SetText(text)
+        h:SetTextColor(EDGE[1], EDGE[2], EDGE[3])
+        y = y - 22
+    end
+    local function check(lab, hint, key, default)
+        local cb, _, rowH = ns.SwitchRow(page, L - 4, y + 2, lab, hint)
+        cb:SetScript("OnClick", function(self) db()[key] = self:GetChecked() and true or false; changed() end)
+        refresh[#refresh + 1] = function() local v = db()[key]; if v == nil then v = default end; cb:SetChecked(v == true) end
+        y = y - rowH
+    end
+    local function stepper(lab, hint, key, default, step, lo, hi)
+        local l = page:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+        l:SetPoint("TOPLEFT", page, "TOPLEFT", L + 4, y - 4)
+        l:SetText(lab)
+        local val = page:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+        local function get() return tonumber(db()[key]) or default end
+        local function go(dv) db()[key] = math.max(lo, math.min(hi, get() + dv)); changed() end
+        local minus = K.Button(page, "-", 24, 20, function() go(-step) end)
+        minus:SetPoint("TOPLEFT", page, "TOPLEFT", CTRL, y - 1)
+        val:SetPoint("LEFT", minus, "RIGHT", 2, 0)
+        val:SetWidth(48)
+        local plus = K.Button(page, "+", 24, 20, function() go(step) end)
+        plus:SetPoint("LEFT", val, "RIGHT", 2, 0)
+        local h = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+        h:SetPoint("LEFT", plus, "RIGHT", 10, 0)
+        h:SetText(hint)
+        refresh[#refresh + 1] = function() val:SetText(tostring(get())) end
+        y = y - 27
+    end
+    local function cycle(lab, hint, key, default, order, names)
+        local l = page:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+        l:SetPoint("TOPLEFT", page, "TOPLEFT", L + 4, y - 4)
+        l:SetText(lab)
+        local b = K.Button(page, "", 110, 20)
+        b:SetPoint("TOPLEFT", page, "TOPLEFT", CTRL, y - 1)
+        local function get() local v = db()[key]; return names[v or ""] and v or default end
+        b:SetScript("OnClick", function()
+            local cur, nextV = get(), order[1]
+            for i, v in ipairs(order) do if v == cur then nextV = order[i % #order + 1] end end
+            db()[key] = nextV
+            changed()
+        end)
+        local h = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+        h:SetPoint("LEFT", b, "RIGHT", 10, 0)
+        h:SetText(hint)
+        refresh[#refresh + 1] = function() b:SetText(names[get()]) end
+        y = y - 27
+    end
+
+    heading("SHOW")
+    check("Health & mana bar", "your health and your mana (energy, rage) mid-screen", "resBar", false)
+    check("Health", "the green bar", "resHealth", true)
+    check("Mana / energy / rage", "in its colour – a druid's changes with the form", "resPower", true)
+    check("Regen ticks", "a white spark runs to the next mana or energy tick (every 2 seconds)", "resTicks", true)
+    check("The 5-second rule", "a blue spark after you spend mana: 5 seconds before your spirit regen is back", "resFSR", true)
+    check("Combo points under it", "rogues and druids: the pips on your target", "resCombo", false)
+    cycle("When", "always – or in a fight and when you're not full", "resShow", "fight", { "fight", "always" },
+        { fight = "In a fight", always = "Always" })
+    cycle("Numbers on it", "the % or the values on each bar", "resText", "pct", { "pct", "value", "none" },
+        { pct = "Percent", value = "Values", none = "None" })
+    heading("SIZE")
+    stepper("Width", "80 – 500 · normal 200", "resWidth", 200, 10, 80, 500)
+    stepper("Bar height", "6 – 40 · normal 12", "resHeight", 12, 1, 6, 40)
+    do
+        local b = K.Button(page, "Test (10 s)", 110, 22, function() R.Demo() end)
+        b:SetPoint("TOPLEFT", page, "TOPLEFT", L + 4, y - 6)
+        local h = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+        h:SetPoint("LEFT", b, "RIGHT", 10, 0)
+        h:SetText("or /wx res  ·  Unlock bars (top): drag it, the wheel sizes it")
+        y = y - 36
+    end
+    local help = page:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    help:SetPoint("TOPLEFT", page, "TOPLEFT", L + 4, y - 10)
+    help:SetWidth(600)
+    help:SetJustifyH("LEFT")
+    help:SetSpacing(4)
+    help:SetText(table.concat({
+        "|cffffd100HOW IT KNOWS|r",
+        "Mana and energy come back in ticks, every 2 seconds. When one comes, the white spark starts over from the bar's "
+            .. "start and runs on: where it is, is how long to the next. Spend mana and your spirit regen stops for 5 "
+            .. "seconds (the 5-second rule) – the blue spark runs those 5 seconds.",
+        "When the game hides your health or mana from addons, the bars still show them (the game draws them), and a "
+            .. "tick is told from spending by your last cast.",
+    }, "\n"))
+    page:SetScript("OnShow", function()
+        for _, fn in ipairs(refresh) do fn() end
+        R.preview = true
+        ns.RefreshResources()
+    end)
+    page:SetScript("OnHide", function() R.preview = nil; ns.RefreshResources() end)
+    page.contentH = -y + 160
+    ns.AddTab("resources", page, true)
+end

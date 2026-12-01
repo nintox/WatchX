@@ -1226,7 +1226,7 @@ do
     local win, content
     local tabs = {}
     local NAV = {
-        { group = "GENERAL" }, { "main", "WatchX" }, { "alerts", "Alerts & scan" }, { "swing", "Swing & wand timer" }, { "castbar", "Cast bar" },
+        { group = "GENERAL" }, { "main", "WatchX" }, { "alerts", "Alerts & scan" }, { "swing", "Swing & wand timer" }, { "castbar", "Cast bar" }, { "resources", "Health & mana" },
         { "procs", "Class procs" },
         { group = "PVP" }, { "enemies", "Enemies list" }, { "plates", "Nameplates" }, { "kos", "KOS & bounties" },
         { "planner", "PvP planner" }, { "avoid", "Avoid list" }, { "range", "Range" }, { "shield", "Shield" },
@@ -1631,6 +1631,9 @@ local function BuildSettings()
     module("Cooldown ready", "a cooldown back: its icon mid-screen, fading – like Doom's Cooldown Pulse  ·  /wx pulse to test",
         function() return db().cdPulse ~= false end, function(v) db().cdPulse = v; if ns.RefreshCdPulse then ns.RefreshCdPulse() end end,
         function() ns.OpenProcSettings() end)
+    module("Health & mana bar", "mid-screen, with the mana / energy ticks and the 5-second rule; combo points  ·  /wx res",
+        function() return db().resBar == true end, function(v) db().resBar = v; if ns.RefreshResources then ns.RefreshResources() end end,
+        function() ns.OpenWindow("resources") end)
     module("Cast bar", "your casts: icon, name, time and latency, like Quartz  ·  /wx cast to test",
         function() return db().castBar == true end, function(v) db().castBar = v; if ns.RefreshCast then ns.RefreshCast() end end,
         function() ns.OpenCastSettings() end)
@@ -2041,6 +2044,7 @@ local function BuildSettings()
     if ns.BuildShieldSettings then ns.BuildShieldSettings() end
     if ns.BuildProcSettings then ns.BuildProcSettings() end
     if ns.BuildPlannerSettings then ns.BuildPlannerSettings() end
+    if ns.BuildResourceSettings then ns.BuildResourceSettings() end
 end
 
 -- ---------------------------------------------------------------- rare catalogue
@@ -5962,6 +5966,7 @@ function ns.StartMove(keepWindow)
     if ns.KBMove then ns.KBMove(true) end
     if ns.DispelMove then ns.DispelMove(true) end
     if ns.PlanMove then ns.PlanMove(true) end
+    if ns.ResMove then ns.ResMove(true) end
     if ns.HookMoveMenus then ns.HookMoveMenus() end   -- (right-click one: hide it, or its settings)
 end
 
@@ -6002,6 +6007,7 @@ function ns.StopMove(why)
     if ns.KBMove then ns.KBMove(false) end
     if ns.DispelMove then ns.DispelMove(false) end
     if ns.PlanMove then ns.PlanMove(false) end
+    if ns.ResMove then ns.ResMove(false) end
     ns.Print(why or "Locked.")
     ns.RefreshUI()
     ns.UpdateTargetButton()
@@ -7282,7 +7288,7 @@ end
 -- every WatchX element you can move: each lines up with the others on screen (and they with it)
 local SNAP_NAMES = { "WatchXMini", "WatchXNearby", "WatchXStealthToast", "WatchXAlertSpot", "WatchXLeveling", "WatchXXPBar",
     "WatchXEating", "WatchXCombatText", "WatchXSwing", "WatchXCastBar", "WatchXCdPulse", "WatchXRange", "WatchXShield", "WatchXLowHP", "WatchXPorts",
-    "WatchXKillingBlow", "WatchXProc", "WatchXProc2", "WatchXRebuff", "WatchXDispels", "WatchXPlanBar" }
+    "WatchXKillingBlow", "WatchXProc", "WatchXProc2", "WatchXRebuff", "WatchXDispels", "WatchXPlanBar", "WatchXResources" }
 function ns.SnapAdd(f) ns.snapFrames = ns.snapFrames or {}; ns.snapFrames[#ns.snapFrames + 1] = f end
 function ns.Snap(f)
     local l, t, r, b = Rect(f)
@@ -7408,6 +7414,7 @@ do
         WatchXDispels = { "Dispels", "kos", Off("dispels") },
         WatchXCdPulse = { "Cooldown ready", "procs", Off("cdPulse", function() if ns.RefreshCdPulse then ns.RefreshCdPulse() end end) },
         WatchXPlanBar = { "PvP planner bar", "planner", Off("planBar", function() if ns.RefreshPlanBar then ns.RefreshPlanBar() end end) },
+        WatchXResources = { "Health & mana", "resources", Off("resBar", function() if ns.RefreshResources then ns.RefreshResources() end end) },
     }
     ns.MOVE_MENUS = MENUS
     -- this one's middle on the screen's middle – as high as it is
@@ -20528,6 +20535,7 @@ function ns.InitUI()
     ns.UpdateChatLogPrompt()
     if ns.RefreshCast then ns.Safe("cast bar", ns.RefreshCast) end   -- (WatchX's on: the game's off, from the start)
     if ns.InitPlanner then ns.Safe("pvp planner", ns.InitPlanner) end
+    if ns.InitResources then ns.Safe("health & mana", ns.InitResources) end
     RefreshMini()
     if not db().helpSeen then   -- the guide opens by itself the first time
         db().helpSeen = true
@@ -20627,6 +20635,21 @@ do (function()
                 function(v) db().dispels = v end),
             Tick("+Combat / -Combat", "on screen when a fight starts and ends", function() return db().combatText == true end,
                 function(v) db().combatText = v end) } },
+        { title = "Health, mana and combo points", img = "resources",
+          text = "Your health and mana mid-screen, where your eyes are in a fight. A white spark runs across the mana bar to the next regen tick (every 2 seconds) – energy too, for rogues and cat druids – and after you spend mana a blue one counts down the 5-second rule. Combo points under it, if you like.",
+          how = { "|cffffd100Unlock bars|r (top of the settings) – drag it, the wheel sizes it; it lines up with the others",
+                  "|cffffd100Settings > Health & mana|r – which bars, the numbers on them, width and height",
+                  "|cffffd100/wx res|r – a test: 10 seconds of it, ticking" },
+          ticks = {
+            Tick("Health & mana bar", "mid-screen – in a fight, or when you're not full", function() return db().resBar == true end,
+                function(v) db().resBar = v; if ns.RefreshResources then ns.RefreshResources() end end),
+            Tick("Regen ticks", "a spark to the next mana or energy tick", function() return db().resTicks ~= false end,
+                function(v) db().resTicks = v end),
+            Tick("The 5-second rule", "after you spend mana", function() return db().resFSR ~= false end,
+                function(v) db().resFSR = v end),
+            Tick("Combo points under it", "rogues and druids: the pips on your target", function() return db().resCombo == true end,
+                function(v) db().resCombo = v; if ns.RefreshResources then ns.RefreshResources() end end,
+                function() local _, c = UnitClass("player"); return c == "ROGUE" or c == "DRUID" end) } },
         { title = "Leveling and more", img = "leveling",
           text = "An XP bar that says when you'll level, your XP boosts (rested, food, sleeping bag, campfire), an icon for each of your own buffs you're missing – click it to cast – and a warning before a buff runs out.",
           how = { "|cffffd100Shift-click the XP bar|r – count XP an hour again from now",
@@ -20868,7 +20891,11 @@ end)() end
 -- Every new feature gets a line here, and a tick in the setup guide.
 do (function()
     local NEWS = {   -- newest first
-        { v = "2.41.1", items = {
+        { v = "2.42.0", items = {
+            { "Health & mana mid-screen", "Your health and mana (energy, rage) as bars mid-screen, with the regen ticks: a white spark runs to the next mana or energy tick, a blue one counts down the 5-second rule after you spend mana. Placed and sized like the other bars (Unlock bars). Off unless you switch it on: Settings > Health & mana, or the setup guide. /wx res: a test.",
+              "Interface\\Icons\\INV_Potion_76", function() if ns.OpenWindow then ns.OpenWindow("resources") end end },
+            { "Combo points under it", "Rogues and druids: the combo points on your target as pips under the health & mana bar, if you like (Settings > Health & mana).",
+              "Interface\\Icons\\Ability_Rogue_Eviscerate", function() if ns.OpenWindow then ns.OpenWindow("resources") end end },
             { "Hide the game's buffs on enemy players", "The icons the game puts left of an enemy player's health bar (an Arcane Intellect, a blessing …) can go: Settings > Nameplates. Mobs and friends keep theirs; WatchX's own icons stay.",
               "Interface\\Icons\\Spell_Holy_MagicalSentry", function() if ns.OpenNearbySettings then ns.OpenNearbySettings("plates") end end },
         } },

@@ -28,7 +28,8 @@ RARE SCAN (like unitscan)
 
 LEVELING
 - XP bar, XP boosts (rested, XP food, sleeping bag, campfire, Camp Benefits), eating & drinking timer,
-  buff warnings, rebuff icons (click to cast the buff you're missing). Profiles (one per character),
+  buff warnings, rebuff icons (click to cast the buff you're missing).
+- Health & mana bar mid-screen with the regen ticks and the 5-second rule, combo points under it (/wx res). Profiles (one per character),
   export / import of everything (/wx export).
 - Sizes: + / - in the settings (SIZE), or /wx size 150 for every bar at once.
 - Settings: WatchX's own window (/wx settings), with pages for General, PvP and Leveling.

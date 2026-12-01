@@ -13,9 +13,9 @@ check(ev('WatchXLanding ~= nil and WatchXLanding.name == "WatchX"'), "Options > 
 ex('NS.OpenSettings()')
 check(ev('WatchXSettings and WatchXSettings:IsShown()'), "/wx settings opens WatchX's own window")
 check(ev('WatchXOptions:IsShown() and WatchXOptions:GetParent() ~= UIParent'), "the main page in it")
-tabs = ["main", "alerts", "swing", "enemies", "plates", "kos", "planner", "avoid", "level", "buffs", "rebuff", "range", "shield", "procs"]
+tabs = ["main", "alerts", "swing", "enemies", "plates", "kos", "planner", "avoid", "level", "resources", "buffs", "rebuff", "range", "shield", "procs"]
 pages = {"main": "WatchXOptions", "enemies": "WatchXNearbyOptions", "plates": "WatchXPlateOptions", "kos": "WatchXKOSOptions",
-         "avoid": "WatchXAvoidOptions", "level": "WatchXLevelOptions", "buffs": "WatchXBuffOptions", "rebuff": "WatchXRebuffOptions", "swing": "WatchXSwingOptions", "range": "WatchXRangeOptions", "shield": "WatchXShieldOptions", "procs": "WatchXProcOptions", "planner": "WatchXPlannerOptions"}
+         "avoid": "WatchXAvoidOptions", "level": "WatchXLevelOptions", "buffs": "WatchXBuffOptions", "rebuff": "WatchXRebuffOptions", "swing": "WatchXSwingOptions", "range": "WatchXRangeOptions", "shield": "WatchXShieldOptions", "procs": "WatchXProcOptions", "planner": "WatchXPlannerOptions", "resources": "WatchXResourceOptions"}
 for t in tabs:
     ex('NS.OpenWindow("%s")' % t)
     check(ev('NS.SettingsShown()') == t, "page: " + t)
@@ -23,7 +23,7 @@ for t in tabs:
         others = [p for k, p in pages.items() if k != t]
         shown = [p for p in others if ev('%s:IsShown()' % p)]
         check(ev('%s:IsShown()' % pages[t]) and not shown, "  only it is shown " + str(shown))
-check(len(list(ev('WatchXSettings.navButtons').values())) == 15, "fifteen pages in the list (Cast bar and the PvP planner too)")
+check(len(list(ev('WatchXSettings.navButtons').values())) == 16, "sixteen pages in the list (Cast bar, the PvP planner, Health & mana)")
 # the PvP pages work
 ex('NS.OpenNearbySettings("kos"); NS.SetKOS(NS.KeyFromName("Badguy"), true); NS.RefreshKOSChips()')
 check(ev('NS.SettingsShown()') == "kos", "OpenNearbySettings('kos') opens KOS & bounties")

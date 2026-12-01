@@ -1,0 +1,113 @@
+# The health & mana bar mid-screen (Resources.lua): off to start; on, it shows your health and power; the regen tick
+# spark starts over at each tick, the 5-second rule's after mana is spent – also when the game hides the numbers
+# (told by the last cast); rage has no ticks; combo points under it; hidden out of a fight when full; Unlock bars:
+# shown, it lines up; its settings page, the setup guide's page, /wx res.
+import sys
+from harness import load, errors
+
+STUBS = r'''
+HP, HPMAX, MP, MPMAX, PT = 2340, 3000, 1500, 2760, 0
+function UnitHealth(u) return HP end function UnitHealthMax(u) return HPMAX end
+function UnitPower(u, t) if t == 4 then return CP or 0 end if t == nil or t == PT then return MP end return 0 end
+function UnitPowerMax(u, t) if t == 4 then return 5 end return MPMAX end
+function UnitPowerType() return PT, PT == 0 and "MANA" or PT == 3 and "ENERGY" or "RAGE" end
+function UnitClass() return "Rogue", CLASS or "ROGUE" end
+function GetComboPoints() return CP or 0 end
+'''
+lua, ex, ev = load(STUBS)
+fails = []
+def check(cond, what):
+    print(("ok   " if cond else "FAIL ") + what)
+    if not cond: fails.append(what)
+
+check(ev('WatchXResources == nil or not WatchXResources:IsShown()'), "off to start")
+ex('NS.db.resBar = true; NS.RefreshResources(); tick(0.2)')
+check(ev('WatchXResources ~= nil and WatchXResources:IsShown()'), "on: shown (not full)")
+check(ev('WatchXResources.hp.sb.text:GetText()') == "78%", "health: 78%% (%s)" % ev('WatchXResources.hp.sb.text:GetText()'))
+check(ev('WatchXResources.mp.sb.text:GetText()') == "54%", "mana: 54%")
+ex('NS.db.resText = "value"; NS.RefreshResources()')
+check(ev('WatchXResources.hp.sb.text:GetText()') == "2,340 / 3,000", "or the values (%s)" % ev('WatchXResources.hp.sb.text:GetText()'))
+ex('NS.db.resText = nil; NS.RefreshResources()')
+
+# ticks: mana up = a tick (the spark starts over); mana down = spent (the 5-second rule)
+ex('MP = 1520; fire("UNIT_POWER_UPDATE", "player", "MANA")')   # (the first reading: a start)
+ex('MP = 1540; fire("UNIT_POWER_UPDATE", "player", "MANA")')
+check(ev('WatchXResources.tick:IsShown() and WatchXResources.tick.ag:IsPlaying()'), "mana up: a tick – the spark runs")
+check(not ev('WatchXResources.five:IsShown()'), "no 5-second rule yet")
+ex('fire("UNIT_SPELLCAST_SUCCEEDED", "player"); MP = 1300; fire("UNIT_POWER_UPDATE", "player", "MANA")')
+check(ev('WatchXResources.five:IsShown() and WatchXResources.five.ag:IsPlaying()'), "mana spent: the 5-second rule runs")
+# the game hides the numbers: a change just after a cast is spending, else a tick
+ex('''SECRET_MP = {}; SECRET[SECRET_MP] = true
+local real = UnitPower; UnitPower = function(u, t) if t == 0 then return SECRET_MP end return real(u, t) end
+WatchXResources.five.ag:Stop(); WatchXResources.five:Hide(); WatchXResources.tick.ag:Stop(); WatchXResources.tick:Hide()
+tick(1, 0.5); fire("UNIT_POWER_UPDATE", "player", "MANA")''')
+check(ev('WatchXResources.tick:IsShown()') and not ev('WatchXResources.five:IsShown()'), "hidden numbers, no cast: a tick")
+ex('fire("UNIT_SPELLCAST_SUCCEEDED", "player"); fire("UNIT_POWER_UPDATE", "player", "MANA")')
+check(ev('WatchXResources.five:IsShown()'), "hidden numbers, just after a cast: spent – the 5-second rule")
+ex('UnitPower = function(u, t) if t == 4 then return CP or 0 end if t == nil or t == PT then return MP end return 0 end')
+
+# rage: no ticks; energy: ticks, no 5-second rule
+ex('PT = 1; MP = 40; MPMAX = 100; fire("UNIT_DISPLAYPOWER", "player")')
+check(not ev('WatchXResources.tick:IsShown()') and not ev('WatchXResources.five:IsShown()'), "rage: no sparks")
+ex('PT = 3; MP = 40; fire("UNIT_DISPLAYPOWER", "player"); fire("UNIT_POWER_UPDATE", "player", "ENERGY"); MP = 60; fire("UNIT_POWER_UPDATE", "player", "ENERGY")')
+check(ev('WatchXResources.tick:IsShown()'), "energy up: a tick")
+ex('fire("UNIT_SPELLCAST_SUCCEEDED", "player"); MP = 20; fire("UNIT_POWER_UPDATE", "player", "ENERGY")')
+check(not ev('WatchXResources.five:IsShown()'), "energy spent: no 5-second rule")
+ex('PT = 0; MP = 1500; MPMAX = 2760; fire("UNIT_DISPLAYPOWER", "player")')
+
+# combo points under it
+ex('NS.db.resCombo = true; CP = 3; NS.RefreshResources()')
+check(ev('WatchXResources.cp:IsShown()'), "combo points: shown under it (a rogue)")
+lit = ev('(function() local n = 0 for _, p in ipairs(WatchXResources.cp.pips) do local _, _, _, a = p.fill:GetVertexColor() if a == 1 then n = n + 1 end end return n end)()')
+check(lit == 3, "3 points: 3 pips lit (%s)" % lit)
+ex('CLASS = "MAGE"; NS.RefreshResources()')
+check(not ev('WatchXResources.cp:IsShown()'), "a mage: no pips")
+ex('CLASS = nil; NS.db.resCombo = nil; NS.RefreshResources()')
+
+# full, out of a fight: hidden; in one: shown; "always": shown
+ex('HP, MP = 3000, 2760; NS.RefreshResources()')
+check(not ev('WatchXResources:IsShown()'), "full and out of a fight: hidden")
+ex('INFIGHT = true; fire("PLAYER_REGEN_DISABLED")')
+check(ev('WatchXResources:IsShown()'), "a fight: shown")
+ex('INFIGHT = false; fire("PLAYER_REGEN_ENABLED")')
+ex('NS.db.resShow = "always"; NS.RefreshResources()')
+check(ev('WatchXResources:IsShown()'), "always: shown")
+ex('NS.db.resShow = nil; NS.RefreshResources()')
+
+# Unlock bars: shown, every part, and it lines up when you let go
+ex(r'''
+SNAPPED = {}
+local s = NS.Snap
+NS.Snap = function(f) SNAPPED[#SNAPPED + 1] = f:GetName() or "?" return s(f) end
+NS.StartMove(); tick(0.3, 0.1)
+''')
+check(ev('WatchXResources:IsShown()'), "unlocked: shown (full and out of a fight)")
+ex('WatchXResources.dragging = true; WatchXResources:GetScript("OnDragStop")(WatchXResources)')
+check(ev('SNAPPED[1]') == "WatchXResources" and ev('NS.db.resPoint ~= nil'), "it lines up when you let go; its spot is saved")
+check(ev('NS.MOVE_MENUS.WatchXResources ~= nil'), "unlocked, right-click: its menu")
+ex('NS.StopMove()')
+check(not ev('WatchXResources:IsShown()'), "locked again: hidden (full)")
+
+# size
+ex('NS.db.resWidth = 260; NS.db.resHeight = 16; NS.RefreshResources()')
+check(ev('WatchXResources:GetWidth()') == 260, "the width you set")
+check(ev('WatchXResources.hp:GetHeight()') == 22, "the height you set (16 + its edge)")
+
+# its settings page, the setup guide's page, /wx res
+check(ev('WatchXResourceOptions ~= nil'), "Settings > Health & mana")
+ex('NS.OpenWindow("resources"); tick(0.3)')
+check(ev('NS.SettingsShown()') == "resources" and ev('WatchXResources:IsShown()'), "the page open: the bar shows (to see it)")
+ex('NS.CloseWindow(); WatchXResourceOptions:Hide(); tick(0.3)')   # (the game hides the page with its window)
+pages = [str(ev('NS.WizardPages()[%d].title' % i)) for i in range(1, int(ev('#NS.WizardPages()')) + 1)]
+check("Health, mana and combo points" in pages, "a page in the setup guide")
+ex('CHATLINES = {}; SlashCmdList.WATCHX("res")')
+check(ev('WatchXResources:IsShown()') and any("a test for 10 seconds" in str(v) for v in ev('CHATLINES').values()), "/wx res: a test")
+ex('tick(11, 1)')
+check(not ev('WatchXResources:IsShown()'), "after it: hidden again (full)")
+ex('NS.db.resBar = false; NS.RefreshResources()')
+check(not ev('WatchXResources:IsShown()'), "switched off: hidden")
+
+errs = errors(ev)
+check(len(errs) == 0, "no Lua errors " + (str(errs[0])[:400] if errs else ""))
+print("health & mana:", "ALL PASSED" if not fails else "%d FAILED" % len(fails))
+sys.exit(1 if fails else 0)
