@@ -534,8 +534,8 @@ function R.Absorb(sample)
     end
     sb.overAbsorb:Show()   -- (seen only when your health's fill reaches the bar's end)
     if Opt("shieldAmount", true) == false then sb.shieldText:SetText("")
-    elseif pa then sb.shieldText:SetText("|cff7fd0ff+" .. Short(pa) .. "|r")
-    elseif not pcall(sb.shieldText.SetFormattedText, sb.shieldText, "|cff7fd0ff+%d|r", a) then sb.shieldText:SetText("") end
+    elseif pa then sb.shieldText:SetText("|cffffd100+" .. Short(pa) .. "|r")   -- (WatchX's gold: clear on the stripes and the green)
+    elseif not pcall(sb.shieldText.SetFormattedText, sb.shieldText, "|cffffd100+%d|r", a) then sb.shieldText:SetText("") end
 end
 
 -- ---------------------------------------------------------------- what your cast will cost

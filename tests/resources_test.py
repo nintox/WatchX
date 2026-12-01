@@ -130,7 +130,7 @@ ex('ABS = 453; fire("UNIT_ABSORB_AMOUNT_CHANGED", "player")')
 check(ev(AB + ':IsShown()'), "a shield (453): the field shows")
 check(ev('(function() local p, rel, rp = ' + AB + ':GetPoint(1) return p .. " " .. rp .. " " .. tostring(rel == WatchXResources.hp.sb:GetStatusBarTexture()) end)()') == "TOPLEFT TOPRIGHT true",
       "after your health (from the end of its fill)")
-check(ev('WatchXResources.hp.sb.shieldText:GetText()') == "|cff7fd0ff+453|r", "the amount on it: +453, shield blue")
+check(ev('WatchXResources.hp.sb.shieldText:GetText()') == "|cffffd100+453|r", "the amount on it: +453, in WatchX's gold (clear on the stripes)")
 check(ev('(function() local p, rel, rp = WatchXResources.hp.sb.shieldText:GetPoint(1) return p .. " " .. rp .. " " .. tostring(rel == WatchXResources.hp.sb.text) end)()') == "RIGHT LEFT true",
       "…right before the % (by the stripes it's about)")
 RV = 'WatchXResources.hp.sb.absorbRev'
