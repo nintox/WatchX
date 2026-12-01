@@ -38,8 +38,9 @@ Again any time: **What's new** at the top of the settings, or `/wx new`.
 - **PvP planner** (`/wx plan`) – your rank gear, planned: every piece for your class and side (the Premier set, its
   epic seals, the rank rewards, the Rank 14 weapons you can use), what each costs in Honor and marks, what you have,
   what's still missing – and how many battlegrounds that is, from the Honor and Rank Points your own last 20 gave.
-  Your rank, the weekly cap, what to buy next; a line after each battleground; a small bar with your rank and the
-  battlegrounds left (click it). Tick only what you want.
+  The marks as have / need (hover: which pieces take them, how many wins or games). What quests, the weekly Field of
+  Honor and kills bring outside battlegrounds, by quest. Your rank, the weekly cap, what to buy next; a line after
+  each battleground; a small bar with your rank and the battlegrounds left (click it). Tick only what you want.
 - **Who killed you** – killed by a player: the others on you too, and how much of the damage each dealt (from the
   game's damage meter): "62% · with Kari 30%" in the Killboard, your page and theirs. `/wx death` – the last one.
 - **Player cards** – click an enemy in any list: KOS (who added them, when) and bounty, last seen (by whom, where), lately, usual places,

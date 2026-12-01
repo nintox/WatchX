@@ -70,7 +70,17 @@ check(ev('OUT.capRank') == 8 and ev('OUT.capLeft') == 850 and ev('OUT.toNext') =
 check(ev('OUT.next and OUT.next.id') == 272729, "next step: the shoulders")
 check(ev('#OUT.unlock') == 2, "Rank 8 unlocks the wrist and belt seals")
 check("Honor takes the longest" in str(ev('L.bottleneck')), "Honor is what takes longest")
-check("Rank 14 opens in week 10 (in 5 weeks)" in str(ev('L.extra')), "the calendar line")
+check("Rank 14: not before week 10 (in 5 weeks)." in str(ev('L.extra')), "the calendar line")
+check("Marks: 3 a win, 1 a loss – games at 55% won." in str(ev('L.extra')), "how the marks' games are counted")
+# the marks: have / need, and what needs them
+check("12" in str(ev('L.marks.WSG.count')) and "/ 15" in str(ev('L.marks.WSG.count')), "WSG marks: 12 / 15 (%s)" % ev('L.marks.WSG.count'))
+check("about 2 games" in str(ev('L.marks.WSG.sub')), "WSG: about 2 games")
+check("/ 25" in str(ev('L.marks.AB.count')) and "/ 30" in str(ev('L.marks.DI.count')), "AB 10 / 25, DI 6 / 30")
+tip = " ".join(str(v) for v in ev('L.markTips.WSG').values())
+check("takes 15: Item272728 15" in tip and "You have 12 – 3 more." in tip and "1 win, or about 2 games at 55% won" in tip, "WSG's tooltip: what takes them, the wins and games")
+rows = [str(ev('L.rows[%d][1]' % i)) + "|" + str(ev('L.rows[%d][3]' % i)) for i in range(1, int(ev('#L.rows')) + 1)]
+check(any("Warsong Gulch marks" in r and r.endswith("|2 games") for r in rows), "the WSG row: 2 games")
+check(any("Field of Honor (weekly)" in r for r in rows), "the weekly Field of Honor row (nothing outside yet)")
 check("buy as you go" in str(ev('L.extra')), "the Honor cap warning")
 
 # ---- the season's week moves on at the weekly reset
@@ -120,12 +130,42 @@ tick(5, 0.5)
 ''')
 check(ev('#P.Store().games') == 22, "left early: not learned from")
 
+# ---- outside battlegrounds: a quest's Honor and Rank Points, kills; spending and battlegrounds not counted
+ex(r'''
+tick(2, 0.5)
+C_QuestLog.GetTitleForQuestID = function(id) if id == 9001 then return "Field of Honor" end end
+fire("QUEST_TURNED_IN", 9001, 0, 0)
+HONOR = HONOR + 300; fire("CURRENCY_DISPLAY_UPDATE")
+RANK.renownReputationEarned = RANK.renownReputationEarned + 500; fire("UPDATE_FACTION")
+W = P.WeekLog(P.Store())
+''')
+check(ev('W ~= nil and W.honor') == 300 and ev('W.rp') == 500, "a quest outside: +300 Honor, +500 RP this week")
+check(ev('W.quests[#W.quests].title') == "Field of Honor" and ev('W.quests[#W.quests].honor') == 300 and ev('W.quests[#W.quests].rp') == 500,
+      "it's put on the quest by name")
+ex('tick(10, 1); HONOR = HONOR - 1000; fire("CURRENCY_DISPLAY_UPDATE"); HONOR = HONOR + 50; fire("CURRENCY_DISPLAY_UPDATE")')
+check(ev('W.honor') == 350 and ev('W.quests[#W.quests].honor') == 300, "spending isn't counted; a kill's +50 is (not on the quest)")
+ex(r'''
+INSTANCE = "pvp"; fire("PLAYER_ENTERING_WORLD")
+HONOR = HONOR + 100; fire("CURRENCY_DISPLAY_UPDATE")
+INSTANCE = "none"; fire("PLAYER_ENTERING_WORLD")
+tick(6, 0.5)
+HONOR = HONOR + 20; fire("CURRENCY_DISPLAY_UPDATE")
+S, OUT = P.Now(); L = P.Lines(S, OUT)
+''')
+check(ev('W.honor') == 370, "a battleground's Honor isn't 'outside'; after it, it is again (%s)" % ev('W.honor'))
+rows = [str(ev('L.rows[%d][1]' % i)) + "|" + str(ev('L.rows[%d][2]' % i)) + "|" + str(ev('L.rows[%d][3]' % i)) for i in range(1, int(ev('#L.rows')) + 1)]
+check(any(r == "Outside battlegrounds|+370 Honor|+500 RP" for r in rows), "the row: outside battlegrounds this week " + str(rows[-1:]))
+tip = " ".join(str(v) for v in ev('L.rows[#L.rows].tip').values())
+check("Field of Honor: +300 Honor, +500 RP" in tip and "Kills and the rest: +70 Honor" in tip, "its tooltip: the quest, and the kills")
+
 # ---- the window
 ex('P.Toggle(); tick(2, 0.5)')
 check(ev('WatchXPlanner ~= nil and WatchXPlanner:IsShown()'), "/wx plan opens the window")
 shown = ev('(function() local n = 0 for _, r in ipairs(WatchXPlanner.rows) do if r:IsShown() then n = n + 1 end end return n end)()')
 check(shown >= 22, "the goals are listed (%s rows)" % shown)
 check(str(ev('WatchXPlanner.games:GetText()')).isdigit(), "the battlegrounds left are shown (%s)" % ev('WatchXPlanner.games:GetText()'))
+check("/" in str(ev('WatchXPlanner.markCells.AB.count:GetText()')), "the marks show have / need (%s)" % ev('WatchXPlanner.markCells.AB.count:GetText()'))
+check(ev('WatchXPlanner.lines[1].a:GetText()') == "|cffff7a3dHonor|r" and ev('WatchXPlanner.lines[1].tip ~= nil'), "the rows have their tooltips")
 # untick a row from its check box
 ex(r'''
 for _, r in ipairs(WatchXPlanner.rows) do

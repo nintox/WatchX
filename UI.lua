@@ -20684,7 +20684,7 @@ end)() end
 do (function()
     local NEWS = {   -- newest first
         { v = "2.40.0", items = {
-            { "PvP planner", "Your rank gear, planned: every piece for your class (the Premier set, its epic seals, the rank rewards, the Rank 14 weapons) – what it costs, what you have, what's missing, and how many battlegrounds that is. It learns your Honor per game from each battleground. A small bar shows your rank and the battlegrounds left. /wx plan.",
+            { "PvP planner", "Your rank gear, planned: every piece for your class (the Premier set, its epic seals, the rank rewards, the Rank 14 weapons) – what it costs, what you have, what's missing, and how many battlegrounds that is. The marks as have / need, and the games for each. It learns your Honor per game from each battleground, and counts what quests, the weekly Field of Honor and kills bring outside them. A small bar shows your rank and the battlegrounds left. /wx plan.",
               "Interface\\Icons\\INV_BannerPVP_02", function() if ns.TogglePlanner then ns.TogglePlanner() end end },
         } },
         { v = "2.39.2", items = {
