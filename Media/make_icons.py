@@ -1,6 +1,6 @@
-# WatchX's own icons for the PvP planner (a banner) and the settings (a cog) – Media/Icons/banner.tga, gear.tga: the same look as Media/Icons – a flat
-# Run: python3 Media/make_icons.py Media/Icons   (needs Pillow)
-# symbol on a dark rounded tile, 64 x 64 TGA. Drawn at 4x and scaled down (smooth edges).
+# WatchX's own icons for the PvP planner (a banner) and the settings (a cog) – Media/Icons/banner.tga and gear.tga –
+# in the same look as the rest of Media/Icons: a flat symbol on a dark rounded tile, 64 x 64 TGA, drawn at 4x and
+# scaled down (smooth edges). Run: python3 Media/make_icons.py Media/Icons   (needs Pillow)
 import sys, math
 from PIL import Image, ImageDraw
 out = sys.argv[1]
