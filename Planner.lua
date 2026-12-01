@@ -161,11 +161,11 @@ local function NextReset()
     if not s then return nil end
     return time() + math.floor(s + 0.5)
 end
--- "1 d 14 h", "5 h 20 min", "12 min": how long to the weekly reset
-function P.ResetIn()
+-- "1 d 14 h", "5 h 20 min", "12 min": how long to the weekly reset – or to one further on (weeks: how many after it)
+function P.ResetIn(weeks)
     local s = C_DateAndTime and tonumber(Plain(Call(C_DateAndTime.GetSecondsUntilWeeklyReset)))
     if not s then return nil end
-    s = math.max(0, math.floor(s))
+    s = math.max(0, math.floor(s)) + (weeks or 0) * WEEK
     local d, h, m = math.floor(s / 86400), math.floor(s % 86400 / 3600), math.floor(s % 3600 / 60)
     if d > 0 then return d .. " d " .. h .. " h" end
     if h > 0 then return h .. " h " .. m .. " min" end
@@ -689,16 +689,22 @@ local function BuildWindow()
             P.SetWeek(i)
             P.Refresh()
         end)
-        c:SetScript("OnEnter", function(self)
+        c:SetScript("OnEnter", function(self)   -- (under the row: over it, it hid the window's top)
             local cap = "Up to Rank " .. WEEK_CAP[i] .. " (" .. Num(RP_TOTAL[WEEK_CAP[i]]) .. " Rank Points) by the end of it."
+            local lines
             if self.future then
-                local left, wait = P.ResetIn(), i - (self.week or i)
+                local wait = i - (self.week or i)
+                local left = P.ResetIn(math.max(0, wait - 1))   -- (the next reset, then a week for each after it)
                 local when = wait <= 1 and ("Opens at the next weekly reset" .. (left and (" – in " .. left) or "") .. ".")
-                    or ("Opens in " .. wait .. " weeks" .. (left and (" (the next reset in " .. left .. ")") or "") .. ".")
-                Tip(self, "Week " .. i, cap, when, "|cff999999Is it already? Settings > PvP planner, or /wx plan week " .. i .. ".|r")
+                    or ("Opens at a weekly reset" .. (left and (" – in " .. left) or (", " .. wait .. " from now")) .. ".")
+                lines = { cap, when, "|cff999999Is it already? Settings > PvP planner, or /wx plan week " .. i .. ".|r" }
             else
-                Tip(self, "Week " .. i, cap, "|cffffd100Click:|r it's week " .. i .. " now – it moves on by itself at the weekly reset.")
+                lines = { cap, "|cffffd100Click:|r it's week " .. i .. " now – it moves on by itself at the weekly reset." }
             end
+            GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+            GameTooltip:SetText("Week " .. i)
+            for _, l in ipairs(lines) do GameTooltip:AddLine(l, 1, 1, 1, true) end
+            GameTooltip:Show()
         end)
         c:SetScript("OnLeave", GameTooltip_Hide)
         f.cells[i] = c
