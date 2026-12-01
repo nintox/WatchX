@@ -42,10 +42,13 @@ check(ev('lines()') == 1 and ev('segs()') == 0 and ev('extra()') == "", "Wards a
 check(ev('({WatchXShield.lines[1]:GetStatusBarColor()})[1]') > 0.9, "in fire's colour")
 # the effect (Glow, normal): crisp – one clean run of colour, the edge's glow, heating up as it's eaten
 check(ev('WatchXShield.fx.glow:IsShown() and WatchXShield.fx.hi:IsShown() and not WatchXShield.bar.shade:IsShown()'), "the usual look: Glow – crisp, its edge glowing (no soft shade on it)")
+check(ev('WatchXShield.bar.fxFill:IsShown() and select(4, WatchXShield.bar:GetStatusBarColor()) == 0'), "Glow: drawn on a fill of its own (the status bar's own unseen), like the cast bar")
+check(ev('select(2, WatchXShield.bar.fxFill:GetPoint(1)) == WatchXShield.bar:GetStatusBarTexture()'), "…on the bar's fill: it follows the amount")
 ex('local l = WatchXShield.lastPaint; l[2], l[3] = 25, 100; NS.ShieldRepaint()')
 check(abs(ev('WatchXShield.fx.heat:GetAlpha()') - 0.75) < 0.01, "…heating up as it's eaten: 3/4 gone, 3/4 hot")
 ex('NS.db.shieldFX = "plain"; NS.ShieldLook(); tick(0.3, 0.1)')
 check(ev('WatchXShield.bar.shade:IsShown() and WatchXShield.lines[1].shade:IsShown()') and not ev('WatchXShield.fx.glow:IsShown()'), "Effect: Plain – matte (a soft shade, no gloss), the line too, as before")
+check(not ev('WatchXShield.bar.fxFill:IsShown()') and ev('select(4, WatchXShield.bar:GetStatusBarColor())') == 1, "Plain: the bar's own fill in its colour, as before")
 ex('NS.db.shieldTexture = "shiny"; NS.ShieldLook(); tick(0.3, 0.1)')
 check(not ev('WatchXShield.bar.shade:IsShown()'), "Bar: Shiny – the game's bar, no shade")
 ex('NS.db.shieldTexture = nil; NS.db.shieldFlat = true; NS.ShieldLook(); tick(0.3, 0.1)')

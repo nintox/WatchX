@@ -236,7 +236,7 @@ function R.Look()
     if not fr then return end
     local W, H = Width(), Height()
     local style = FrameStyle()
-    local inset = style == "thin" and 3 or 2                            -- (a dark rim round the fill, like the cast bar's)
+    local inset = 2                                                     -- (a dark rim round the fill: the cast bar's, the shield's)
     local gap = style == "gold" and 9 or 3                              -- (a gold edge sits outside it: room between)
     local showHp, showMp = Opt("resHealth", true) ~= false, Opt("resPower", true) ~= false
     local showCp = Opt("resCombo", false) == true and (UsesCombo() or Sample())

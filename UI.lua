@@ -15901,8 +15901,14 @@ do (function()
         -- (a ward after a hidden amount that holds more than was thought: cut at the bar's end, never past it)
         if fr.bar.SetClipsChildren then pcall(fr.bar.SetClipsChildren, fr.bar, true) end
         -- the effect (Glow, Ember …): crisp, a glow on its leading edge, heating up as the shield's eaten (no animation:
-        -- set when it changes)
-        fr.fx = ns.FXParts(fr.bar, fr.bar:GetStatusBarTexture(), false)
+        -- set when it changes). Its colour run on a texture of its own over the bar's fill, like the cast bar's and the
+        -- health & mana bar's – on the status bar's own texture it doesn't show on Forever (a flat bar)
+        fr.bar.fxFill = fr.bar:CreateTexture(nil, "ARTWORK", nil, 2)
+        fr.bar.fxFill:SetTexture("Interface\\Buttons\\WHITE8X8")
+        fr.bar.fxFill:SetPoint("TOPLEFT", fr.bar:GetStatusBarTexture(), "TOPLEFT", 0, 0)
+        fr.bar.fxFill:SetPoint("BOTTOMRIGHT", fr.bar:GetStatusBarTexture(), "BOTTOMRIGHT", 0, 0)
+        fr.bar.fxFill:Hide()
+        fr.fx = ns.FXParts(fr.bar, fr.bar.fxFill, false)
         -- the icon: a square as tall as the bar, in the same frame (black back, gold edge), a dark sweep over it as
         -- the shield's time runs down (the game's own, like a buff's), the seconds on it
         fr.iconBox = CreateFrame("Frame", nil, fr)
@@ -16094,7 +16100,13 @@ do (function()
             fr.bar:SetStatusBarTexture("Interface\\Buttons\\WHITE8X8")
             if fr.bar.shade then fr.bar.shade:Hide() end
         end
-        local fill = fr.bar:GetStatusBarTexture()
+        local sbt = fr.bar:GetStatusBarTexture()
+        local fxOn = ns.FXStyle(d.shieldFX) ~= "plain"
+        fr.bar.fxFill:ClearAllPoints()
+        fr.bar.fxFill:SetPoint("TOPLEFT", sbt, "TOPLEFT", 0, 0)
+        fr.bar.fxFill:SetPoint("BOTTOMRIGHT", sbt, "BOTTOMRIGHT", 0, 0)
+        fr.bar.fxFill:SetShown(fxOn)
+        local fill = fxOn and fr.bar.fxFill or sbt
         fr.fx.fill, fr.fx.vert = fill, vert
         fr.fx.heat:ClearAllPoints(); fr.fx.heat:SetAllPoints(fill)
         local font = h >= 20 and "GameFontHighlight" or "GameFontHighlightSmall"
@@ -16253,12 +16265,17 @@ do (function()
         local fx = ns.FXStyle(d.shieldFX)
         if fx == "plain" then
             fr.bar:SetStatusBarColor(color[1], color[2], color[3], 1)
+            fr.bar.fxFill:Hide()
             ns.FXPaint(fr.fx, false)
         else
             local vert = d.shieldVertical == true
             local base, hot, light = ns.FXColors(fx, color)
-            fr.bar:SetStatusBarColor(1, 1, 1, 1)
-            ns.FXGradient(fr.bar:GetStatusBarTexture(), base, hot, vert and "VERTICAL" or "HORIZONTAL")
+            fr.bar:SetStatusBarColor(1, 1, 1, 0)   -- (it holds the amount; the effect's own fill shows it)
+            fr.bar.fxFill:Show()
+            fr.bar.fxFill:SetVertexColor(1, 1, 1, 1)
+            if not ns.FXGradient(fr.bar.fxFill, base, hot, vert and "VERTICAL" or "HORIZONTAL") then
+                fr.bar.fxFill:SetVertexColor(hot[1], hot[2], hot[3], 1)
+            end
             ns.FXPaint(fr.fx, not cooling, base, hot, light, math.max(4, (vert and fr.bar:GetWidth() or fr.bar:GetHeight()) or 14))
             -- heating up as it's eaten: how much of what it held is gone (not known in a fight: as it was)
             local a, t = tonumber(Plain(amount)), tonumber(Plain(top))
