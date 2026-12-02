@@ -7203,6 +7203,9 @@ function ns.CardsTest()
     -- what can be read of an enemy's cast: its spell plainly, from the cast's GUID, or nothing – out of a fight and in one
     local function Row(w) return ("%d plain · %d from the cast · %d hidden"):format(s["plain" .. w] or 0, s["guid" .. w] or 0, s["hidden" .. w] or 0) end
     ns.Print("Enemy casts, out of a fight: " .. Row("Calm") .. "  |  in a fight: " .. Row("Fight"))
+    local by = s.tricksBy or {}   -- (their potions and cooldowns: how each was seen)
+    ns.Print(("Their potions & cooldowns seen: %d from their casts · %d from the news of their buffs · %d on them when their plate came · %d from debuffs on you and yours")
+        :format(by.cast or 0, by.buff or 0, by.scan or 0, by.debuff or 0))
     local list = {
         { "kos", { name = "Example Rogue", class = "ROGUE", level = 60, guild = "Example Guild", sample = true } },
         { "wanted", { name = "Example Warrior", class = "WARRIOR", level = 58, sample = true }, "WANTED!  50g" },
@@ -14040,6 +14043,7 @@ local function UpdatePlate(unit, fresh)
     if fresh and d.plateStance ~= false then ns.Safe("stance", ns.ScanStance, unit, true) end   -- (friend or foe)
     ns.PaintPlateExtras(f, unit, hostile)
     f:Show()
+    if fresh and hostile and ns.ScanTricks then ns.Safe("enemy buffs", ns.ScanTricks, unit) end   -- (a potion on him already)
 end
 ns.UpdatePlateUnit = UpdatePlate
 
@@ -14534,10 +14538,12 @@ local function OnPlateEvent(_, event, unit, info)
     if event == "UNIT_AURA" then   -- (the game's news of a player's buffs: a stance, a form, a potion, a cooldown)
         if type(unit) ~= "string" then return end
         local plate = unit:find("^nameplate%d+$") and plateUnits[unit]
-        if not (plate or unit == "target" or unit == "focus" or unit:find("^party%d$") or unit:find("^raid%d+$")) then return end
+        local me = unit == "player"
+        if not (plate or me or unit == "target" or unit == "focus" or unit:find("^party%d$") or unit:find("^raid%d+$")) then return end
         local changed
-        if db().plateStance ~= false and ns.StanceFromAuras then _, changed = ns.StanceFromAuras(unit, info) end
+        if not me and db().plateStance ~= false and ns.StanceFromAuras then _, changed = ns.StanceFromAuras(unit, info) end
         if (plate or unit == "target" or unit == "focus") and ns.TricksFromAuras then ns.TricksFromAuras(unit, info) end
+        if ns.DebuffsFromAuras then ns.DebuffsFromAuras(unit, info) end   -- (a Blind on you: whose, his cooldown)
         if changed and plate then UpdatePlate(unit) end
         return
     end
@@ -21202,7 +21208,7 @@ end)() end
 do (function()
     local NEWS = {   -- newest first
         { v = "2.45.0", items = {
-            { "Potions and cooldowns in a fight", "In a fight Forever hides what enemies cast, but not the buffs they get: their potions (Free Action, Swiftness …) and the cooldowns that give a buff (Evasion, Ice Block, Divine Shield, Barkskin, Berserker Rage …) now show on their nameplates in a fight too – and in battlegrounds, with the Enemies list hidden there.",
+            { "Potions and cooldowns in a fight", "In a fight Forever hides what enemies cast, but not the buffs they get: their potions (Free Action, Swiftness …) and the cooldowns that give a buff (Evasion, Ice Block, Divine Shield, Barkskin, Berserker Rage …) now show on their nameplates in a fight too – and in battlegrounds, with the Enemies list hidden there. One already on them when their nameplate comes counts too (from when they used it), and a debuff they put on you or your group (a Blind, a Kidney Shot, a Charge Stun) starts their cooldown. /wx cards: how each was seen.",
               "Interface\\Icons\\INV_Potion_04", function() if ns.OpenNearbySettings then ns.OpenNearbySettings("plates") end end },
             { "Druids' form on their nameplates", "Cat, Bear, Travel, Aquatic, Moonkin – by the class icon with an orange edge, like a warrior's stance, and in the list; gone when they're back in caster form. A warrior's stance in a fight too: from a buff only one stance gives (Shield Block, Recklessness …).",
               "Interface\\Icons\\Ability_Druid_CatForm", function() if ns.OpenNearbySettings then ns.OpenNearbySettings("plates") end end },

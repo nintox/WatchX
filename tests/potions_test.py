@@ -305,6 +305,29 @@ check(ev('NS.stances[key("nameplate2")] == nil') and not ev('PF.nameplate2.stanc
 ex('cast("nameplate2", 768); tick(0.2)')
 check(ev('NS.stances[key("nameplate2")].st') == "Cat", "his Cat Form cast (out of a fight): Cat")
 check(ev('NS.STANCE_TAGS.Cat') == "CAT" and ev('NS.STANCE_TAGS.Defensive') == "DEF", "the list's words: CAT, DEF …")
+# his plate comes: what's on him already (an Evasion he used 5 s ago) – its time run back to when he used it
+ex(r"""
+SPELLS[2094] = "Blind"; SPELLS[7922] = "Charge Stun"; SPELLS[1833] = "Cheap Shot"
+ENEMY.nameplate8 = { "Sneak", "ROGUE" }
+local oB8 = C_UnitAuras.GetBuffDataByIndex
+C_UnitAuras.GetBuffDataByIndex = function(u, i) if u == "nameplate8" then return ({ { name = "Evasion", spellId = 5277, expirationTime = GetTime() + 10, duration = 15, isHelpful = true } })[i] end if oB8 then return oB8(u, i) end end
+fire("NAME_PLATE_UNIT_ADDED", "nameplate8")
+""")
+E8 = '(NS.nearby[key("nameplate8")] or NS.plateOnly[key("nameplate8")])'
+check(ev(E8 + '.cds and ' + E8 + '.cds.Evasion and math.floor(' + E8 + '.cds.Evasion.untilT - GetTime() + 0.5)') == 295, "Evasion on him when his plate came (used 5 s ago): back in 295 s")
+ex('fire("NAME_PLATE_UNIT_REMOVED", "nameplate8"); fire("NAME_PLATE_UNIT_ADDED", "nameplate8"); tick(0.1)')
+check(ev(E8 + '.cds.Evasion and math.floor(' + E8 + '.cds.Evasion.untilT - GetTime() + 0.5)') == 295, "his plate again: the same one, not counted again")
+# a debuff he put on you: whose it was – his cooldown (Blind), his stance (a Charge Stun: Battle)
+ex('fire("UNIT_AURA", "player", { addedAuras = { { name = "Blind", spellId = 2094, isHarmful = true, isHelpful = false, sourceUnit = "nameplate8", auraInstanceID = 501 } } }); tick(0.1)')
+check(ev(E8 + '.cds.Blind ~= nil'), "Blind on you from him: his Blind's cooldown")
+ex('fire("UNIT_AURA", "party1", { addedAuras = { { name = "Charge Stun", spellId = 7922, isHarmful = true, sourceUnit = "nameplate1", auraInstanceID = 502 } } }); tick(0.1)')
+check(ev('NS.nearby[key("nameplate1")].cds.Charge ~= nil') and ev('NS.stances[key("nameplate1")].st') == "Battle", "a Charge Stun on your group from a warrior: his Charge, Battle Stance")
+ex('fire("UNIT_AURA", "player", { addedAuras = { { name = "Blind", spellId = 2094, isHarmful = true, sourceUnit = "nameplate5", auraInstanceID = 503 } } }); tick(0.1)')
+check(ev('NS.nearby[key("nameplate5")] == nil and (NS.plateOnly or {})[key("nameplate5")] == nil'), "from a friend (a duel …): nothing")
+ex('CHATLINES = {}; SlashCmdList.WATCHX("cards"); tick(0.1)')
+line = [str(v) for v in ev('CHATLINES').values() if "potions & cooldowns seen" in str(v)]
+print("    cards:", line[:1])
+check(line and "from debuffs on you and yours" in line[0] and " 1 on them when their plate came" in line[0] and " 2 from debuffs" in line[0], "/wx cards: how they were seen, each way counted")
 errs = errors(ev)
 check(len(errs) == 0, "no Lua errors " + (str(errs[0])[:300] if errs else ""))
 print("potions:", "ALL PASSED" if not fails else "%d FAILED" % len(fails))

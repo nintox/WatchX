@@ -1695,6 +1695,10 @@ do   -- (its own block: the main chunk is at Lua's 200-locals limit)
     -- in the Enemies list
     ns.STANCE_TAGS = { Battle = "BATTLE", Defensive = "DEF", Berserker = "BERS", Cat = "CAT", Bear = "BEAR", Travel = "TRAVEL",
         Aquatic = "AQUA", Moonkin = "MOONKIN", Tree = "TREE" }
+    -- what a debuff he put on someone is called, when it isn't his ability's own name (Charge Stun: his Charge …)
+    ns.DEBUFF_OF = { ["Charge Stun"] = "Charge", ["Intercept Stun"] = "Intercept", ["Counterspell - Silenced"] = "Counterspell",
+        ["Feral Charge Effect"] = "Feral Charge", ["Freezing Trap Effect"] = "Freezing Trap", ["Frost Trap Aura"] = "Frost Trap",
+        ["Shield Bash - Silenced"] = "Shield Bash", ["Kick - Silenced"] = "Kick", ["Improved Concussive Shot"] = "Concussive Shot" }
     -- buffs others can give (a paladin's Blessing of Protection, a priest's Power Infusion): his cooldown only when he
     -- gave it himself
     ns.GIVEN_BUFFS = { ["Blessing of Protection"] = true, ["Blessing of Freedom"] = true, ["Power Infusion"] = true,
@@ -1762,7 +1766,9 @@ do   -- (its own block: the main chunk is at Lua's 200-locals limit)
     -- in a fight Forever hides his casts but not that news (seen in game), so potions and cooldowns that give a buff
     -- are seen in a fight too. With the Enemies list off or hidden here (a battleground) they're kept for his
     -- nameplate only (ns.plateOnly – no cards, no history).
-    function ns.OnEnemyTrick(unit, spellID, aura)
+    -- kind: "cast" (nil), "buff" (the news of one coming on him), "scan" (on him when his nameplate came), "debuff" (one
+    -- he put on you or your group – unit is then him, its source). Counted per kind: /wx cards says what covers what.
+    function ns.OnEnemyTrick(unit, spellID, aura, kind)
         if type(unit) ~= "string" then return end
         if not (unit == "target" or unit == "focus" or unit == "mouseover" or unit:find("^nameplate%d+$")) then return end
         if not aura then   -- a warrior's stance, a druid's form: friend or foe, with the list or without (their plates)
@@ -1778,8 +1784,10 @@ do   -- (its own block: the main chunk is at Lua's 200-locals limit)
         if type(spellID) ~= "number" then return end
         local name = POTION_IDS[spellID] or SpellName(spellID)
         if type(name) ~= "string" then return end
-        local pot, st = POTIONS[name], not aura and (STANCES[name] or STANCE_OF[name]) or nil
-        if not pot and type(db.customPotions) == "table" then   -- one you added yourself
+        if kind == "debuff" then name = ns.DEBUFF_OF[name] or name end
+        local pot = kind ~= "debuff" and POTIONS[name] or nil
+        local st = (not aura or kind == "debuff") and (STANCES[name] or STANCE_OF[name]) or nil   -- (his own doing: his stance)
+        if not pot and kind ~= "debuff" and type(db.customPotions) == "table" then   -- one you added yourself
             local low = name:lower()
             for _, c in ipairs(db.customPotions) do
                 if c.id == spellID or (type(c.spell) == "string" and c.spell:lower() == low) then
@@ -1788,7 +1796,7 @@ do   -- (its own block: the main chunk is at Lua's 200-locals limit)
             end
         end
         local cdSecs = not pot and db.plateCooldowns ~= false and ns.CooldownOf(spellID, name) or nil
-        if cdSecs and aura and ns.GIVEN_BUFFS[name] then   -- (a Blessing of Protection on him: his only if he gave it)
+        if cdSecs and aura and kind ~= "debuff" and ns.GIVEN_BUFFS[name] then   -- (a Blessing of Protection on him: his only if he gave it)
             local src = Plain(aura.sourceUnit)
             if not (type(src) == "string" and Plain(UnitIsUnit(src, unit)) == true) then cdSecs = nil end
         end
@@ -1811,32 +1819,44 @@ do   -- (its own block: the main chunk is at Lua's 200-locals limit)
             end
         end
         if not e then return end
+        -- when he used it: now – or, an aura, when it came on (its time run back: one seen on him when his plate came)
+        local now = GetTime()
+        local ax, ad = aura and tonumber(Plain(aura.expirationTime)), aura and tonumber(Plain(aura.duration))
+        local timed = ax and ad and ax > now and ad > 0
+        local start = timed and (ax - ad) or now
+        local seen = false
         if pot then
-            local now = GetTime()
             e.potions = e.potions or {}   -- (several at once: Free Action and Swiftness …, one each)
             for id, q in pairs(e.potions) do if q.untilT <= now then e.potions[id] = nil end end
             local old = e.potions[spellID]
-            if not (old and now - (old.untilT - old.dur) < 2) then   -- (one cast, every token)
-                local untilT, dur = now + pot[2], pot[2]
-                local ax, ad = aura and tonumber(Plain(aura.expirationTime)), aura and tonumber(Plain(aura.duration))
-                if ax and ad and ax > now and ad > 0 then untilT, dur = ax, ad end   -- (the buff's own time)
-                local p = { label = pot[1], spell = spellID, untilT = untilT, dur = dur }
-                e.potions[spellID], e.potion = p, p   -- (e.potion: the latest)
-                Log("potion", e.name, pot[1])
-                if ns.OnEnemyPotion then ns.Safe("potion sound", ns.OnEnemyPotion, e, p) end
+            if not (old and math.abs((old.untilT - old.dur) - start) < 2) then   -- (one cast, every token, every way)
+                local untilT, dur = start + pot[2], pot[2]
+                if timed then untilT, dur = ax, ad end   -- (the buff's own time)
+                if untilT > now then
+                    local p = { label = pot[1], spell = spellID, untilT = untilT, dur = dur }
+                    e.potions[spellID], e.potion = p, p   -- (e.potion: the latest)
+                    Log("potion", e.name, pot[1])
+                    if ns.OnEnemyPotion then ns.Safe("potion sound", ns.OnEnemyPotion, e, p) end
+                    seen = true
+                end
             end
         end
-        if st then e.stance, e.stanceAt = st, time() end
+        if st then ns.NoteStance(unit, st, kind or "cast") end
         if cdSecs then   -- a cooldown: until it's back (by name: each rank of it is one)
-            local now = GetTime()
             e.cds = e.cds or {}
             for k, q in pairs(e.cds) do if q.untilT <= now then e.cds[k] = nil end end
             local old = e.cds[name]
-            if not (old and now - old.at < 2) then   -- (one cast, every token)
-                local c = { label = name, spell = spellID, untilT = now + cdSecs, dur = cdSecs, at = now }
+            if not (old and math.abs((old.at or 0) - start) < 2) and start + cdSecs > now then   -- (one use, every token, every way)
+                local c = { label = name, spell = spellID, untilT = start + cdSecs, dur = cdSecs, at = start }
                 e.cds[name], e.cdLatest = c, c
                 Log("cooldown", e.name, name)
+                seen = true
             end
+        end
+        if seen then   -- (/wx cards: how they're seen)
+            local by = ns.cardSeen.tricksBy or {}
+            ns.cardSeen.tricksBy = by
+            by[kind or "cast"] = (by[kind or "cast"] or 0) + 1
         end
         if ns.OnEnemyTrickSeen then ns.OnEnemyTrickSeen(unit, e) end
     end
@@ -1908,7 +1928,35 @@ do   -- (its own block: the main chunk is at Lua's 200-locals limit)
         for _, a in ipairs(added) do
             if type(a) == "table" and Plain(a.isHelpful) ~= false then
                 local id = Plain(a.spellId)
-                if type(id) == "number" then ns.OnEnemyTrick(unit, id, a) end
+                if type(id) == "number" then ns.OnEnemyTrick(unit, id, a, "buff") end
+            end
+        end
+    end
+    -- his nameplate came: what's on him already (a potion he drank, an Evasion) – its time run back to when he used it
+    function ns.ScanTricks(unit)
+        if Plain(UnitIsPlayer(unit)) ~= true or not ns.IsHostilePlayer(unit) then return end
+        local get = C_UnitAuras and C_UnitAuras.GetBuffDataByIndex
+        if not get then return end
+        for i = 1, 40 do
+            local ok, a = pcall(get, unit, i)
+            if not ok or type(a) ~= "table" then break end
+            local id = Plain(a.spellId)
+            if type(id) == "number" then ns.OnEnemyTrick(unit, id, a, "scan") end
+        end
+    end
+    -- a debuff an enemy put on you or your group (a Blind, a Kidney Shot, a Charge Stun): his cooldown, his stance –
+    -- when the game says who it came from
+    function ns.DebuffsFromAuras(unit, info)
+        if type(info) ~= "table" then return end
+        local added = Plain(info.addedAuras)
+        if type(added) ~= "table" or #added == 0 then return end
+        for _, a in ipairs(added) do
+            if type(a) == "table" and (Plain(a.isHarmful) == true or Plain(a.isHelpful) == false) then
+                local src, id = Plain(a.sourceUnit), Plain(a.spellId)
+                if type(src) == "string" and src ~= unit and type(id) == "number" and Plain(UnitIsPlayer(src)) == true
+                        and ns.IsHostilePlayer(src) then
+                    ns.OnEnemyTrick(src, id, a, "debuff")
+                end
             end
         end
     end
