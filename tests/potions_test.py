@@ -206,6 +206,15 @@ ex('fire("UNIT_AURA", "target", { addedAuras = { { name = "Battle Stance", spell
 check(ev('NS.stances[key("nameplate6")].st') == "Berserker", "news for someone else (your target, not a warrior here): his stays")
 ex('fire("UNIT_AURA", "nameplate6", { addedAuras = { { name = "Power Word: Fortitude", spellId = 2791 } } }); tick(0.1)')
 check(ev('NS.stances[key("nameplate6")].st') == "Berserker", "another buff: his stance stays")
+# in a fight his casts are hidden, the news of his buffs isn't: Shield Block (only in Defensive) says it
+ex('fire("UNIT_AURA", "nameplate6", { addedAuras = { { name = "Shield Block", spellId = 2565, isHelpful = true } } }); tick(0.1)')
+check(ev('NS.stances[key("nameplate6")].st') == "Defensive", "Shield Block on him: Defensive")
+ex('fire("UNIT_AURA", "nameplate6", { addedAuras = { { name = "Recklessness", spellId = 1719, isHelpful = true } } }); tick(0.1)')
+check(ev('NS.stances[key("nameplate6")].st') == "Berserker", "Recklessness: Berserker")
+ex('fire("UNIT_AURA", "nameplate6", { addedAuras = { { name = "Thunder Clap", spellId = 6343, isHelpful = false } } }); tick(0.1)')
+check(ev('NS.stances[key("nameplate6")].st') == "Berserker", "a Thunder Clap on him (someone else's): his stays")
+ex('fire("UNIT_AURA", "nameplate2", { addedAuras = { { name = "Shield Block", spellId = 2565, isHelpful = true } } }); tick(0.1)')
+check(not ev('NS.stances[key("nameplate2")]'), "not a warrior: no stance")
 # the game hiding the buffs' names: asked by name
 ex(r"""
 local sn, sid = {}, {} SECRET[sn] = true SECRET[sid] = true
@@ -255,7 +264,7 @@ said = [str(v) for v in ev('CHATLINES').values()]
 print("    watch:", " | ".join(said)[:500])
 check(sum("succeeded: Berserker Stance 2458" in l for l in said) == 1, "the watch: his cast, once (the target and his nameplate are one)")
 check(any("Defensive Stance 71 (read from the cast's ID)" in l for l in said), "…a hidden spell read from the cast's ID")
-check(any("+Battle Shout (6673)" in l for l in said), "…his buffs coming")
+check(any("auras +Battle Shout (6673)" in l for l in said), "…his buffs (and debuffs) coming")
 check(ev('NS.stances[key("nameplate6")].st') == "Defensive", "…and WatchX took the stance from it")
 ex('tick(61, 1)')
 check(any("Stance watch: over" in str(v) for v in ev('CHATLINES').values()), "over after a minute")

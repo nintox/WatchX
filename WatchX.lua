@@ -1678,6 +1678,10 @@ do   -- (its own block: the main chunk is at Lua's 200-locals limit)
         Intercept = "Berserker", Whirlwind = "Berserker", ["Berserker Rage"] = "Berserker", Pummel = "Berserker",
         Recklessness = "Berserker" }
     ns.STANCE_SPELLS = { Battle = 2457, Defensive = 71, Berserker = 2458 }
+    -- buffs a warrior can only give himself in one stance (by name and spell ID)
+    ns.STANCE_BUFFS = { ["Shield Block"] = "Defensive", ["Shield Wall"] = "Defensive", Retaliation = "Battle",
+        ["Sweeping Strikes"] = "Battle", ["Berserker Rage"] = "Berserker", Recklessness = "Berserker",
+        [2565] = "Defensive", [871] = "Defensive", [20230] = "Battle", [12292] = "Battle", [18499] = "Berserker", [1719] = "Berserker" }
     ns.STANCE_ICONS = { Battle = "Interface\\Icons\\Ability_Warrior_OffensiveStance",
         Defensive = "Interface\\Icons\\Ability_Warrior_DefensiveStance", Berserker = "Interface\\Icons\\Ability_Racial_Avatar" }
     local function IsWarrior(unit)
@@ -1825,6 +1829,10 @@ do   -- (its own block: the main chunk is at Lua's 200-locals limit)
                 if not st then
                     local sid = Plain(a.spellId)
                     for k, id in pairs(ns.STANCE_SPELLS) do if id == sid then st = k end end
+                    -- a buff only one stance gives (Shield Block: Defensive …) – in a fight his casts are hidden, the news
+                    -- of his buffs isn't (seen in game); his own, on a warrior (not a Thunder Clap on someone else)
+                    local by = ns.STANCE_BUFFS[Plain(a.name) or ""] or ns.STANCE_BUFFS[sid or 0]
+                    if by and Plain(a.isHelpful) ~= false and IsWarrior(unit) then st = by end
                 end
                 if st then
                     if Plain(UnitIsPlayer(unit)) ~= true then return nil end

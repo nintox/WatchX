@@ -14236,8 +14236,8 @@ function ns.StanceWatch()
             local what
             if event == "UNIT_AURA" then
                 local info = Readable(a2)
-                if type(info) ~= "table" then what = "buffs changed (no details)"
-                elseif Readable(info.isFullUpdate) == true then what = "buffs: all read again"
+                if type(info) ~= "table" then what = "auras changed (no details)"
+                elseif Readable(info.isFullUpdate) == true then what = "auras: all read again"
                 else
                     local parts = {}
                     for _, a in ipairs(Readable(info.addedAuras) or {}) do
@@ -14247,7 +14247,7 @@ function ns.StanceWatch()
                     local gone = Readable(info.removedAuraInstanceIDs)
                     if type(gone) == "table" and #gone > 0 then parts[#parts + 1] = "-" .. #gone .. " gone" end
                     if #parts == 0 then return end   -- (only their times or stacks: not news)
-                    what = "buffs " .. table.concat(parts, ", ")
+                    what = "auras " .. table.concat(parts, ", ")
                 end
             else
                 local id, how = Readable(a3), ""
@@ -14270,7 +14270,7 @@ function ns.StanceWatch()
     end
     local mine = GetTime() + 60
     f.untilT = mine
-    P("Stance watch: for 60 s, every cast and buff change of your target in chat. Have him change stance – and use "
+    P("Stance watch: for 60 s, every cast and buff or debuff change of your target in chat. Have him change stance – and use "
         .. "something else too (Battle Shout …), to see if his casts come through at all.")
     if C_Timer then C_Timer.After(60, function() if f.untilT == mine then f:UnregisterAllEvents(); P("Stance watch: over.") end end) end
 end
