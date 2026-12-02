@@ -347,6 +347,10 @@ local function Build()
         sb.overAbsorb = glow
         sb.shieldText = sb.over:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")   -- ("+453", by the %)
         sb.shieldText:SetPoint("RIGHT", sb.text, "LEFT", -6, 0)
+        -- a dark plate behind it, the bar's height, as wide as the words (a space each side of them: nothing written –
+        -- no plate, a hidden amount too): clear on the green and on the stripes
+        sb.shieldBg = sb.over:CreateTexture(nil, "ARTWORK")
+        sb.shieldBg:SetColorTexture(0.03, 0.03, 0.05, 0.72)
         sb.probe = sb.over:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")   -- (to measure: never shown)
         sb.probe:Hide()
     end
@@ -458,6 +462,12 @@ function R.Look()
         h.sb.colorKey = nil   -- (painted again in the new look)
     end
     Words(fr.hp.sb.shieldText)
+    do
+        local bg, half = fr.hp.sb.shieldBg, H / 2
+        bg:ClearAllPoints()
+        bg:SetPoint("TOPLEFT", fr.hp.sb.shieldText, "LEFT", 0, half)
+        bg:SetPoint("BOTTOMRIGHT", fr.hp.sb.shieldText, "RIGHT", 0, -half)
+    end
     fr.hp.sb.absorb:SetWidth(math.max(1, W - 2 * inset))
     fr.hp.sb.incoming:SetWidth(math.max(1, W - 2 * inset))
     fr.mp.sb.incoming:SetWidth(math.max(1, W - 2 * inset))
@@ -721,8 +731,8 @@ function R.Absorb(sample)
         end
     end
     if #full > 0 then   -- (it mustn't run over the values: the names go, then it's one total)
-        R.FitText(sb, { table.concat(full, " "), table.concat(short, " "), "|cffffd100+" .. Short(sum) .. "|r" })
-    elseif pa then sb.shieldText:SetText("|cffffd100+" .. Short(pa) .. "|r")
+        R.FitText(sb, { " " .. table.concat(full, " ") .. " ", " " .. table.concat(short, " ") .. " ", " |cffffd100+" .. Short(sum) .. "|r " })
+    elseif pa then sb.shieldText:SetText(" |cffffd100+" .. Short(pa) .. "|r ")
     elseif k and k.none then sb.shieldText:SetText("")   -- (none up: no "+0")
     elseif not R.HiddenPlus(sb.shieldText, a) then sb.shieldText:SetText("") end
 end
@@ -761,9 +771,9 @@ function R.HiddenPlus(fs, a)
         end
     end
     if R.wrapOK then
-        if pcall(function() fs:SetText(S.WrapString(S.TruncateWhenZero(a), "|cffffd100+", "|r")) end) then return true end
+        if pcall(function() fs:SetText(S.WrapString(S.TruncateWhenZero(a), " |cffffd100+", "|r ")) end) then return true end
     end
-    return pcall(fs.SetFormattedText, fs, "|cffffd100+%d|r", a)
+    return pcall(fs.SetFormattedText, fs, " |cffffd100+%d|r ", a)
 end
 
 -- ---------------------------------------------------------------- what the food and drink will still give

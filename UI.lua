@@ -1561,7 +1561,7 @@ local function BuildSettings()
 
     -- A module: an ON / OFF switch (green / red), its name and what it is under it (as in the setup guide), and a
     -- button to its own page.
-    local function module(label, hint, get, set, open)
+    local function module(label, hint, get, set, open, btnText)
         local cb, name, rowH = ns.SwitchRow(o, L - 4, y + 2, label, hint, W - (open and 114 or 30) - 56)
         cb.get = get
         cb:SetScript("OnClick", function(self)
@@ -1571,9 +1571,14 @@ local function BuildSettings()
             if ns.RefreshUI then ns.RefreshUI() end
         end)
         checks[#checks + 1] = cb
-        if open then
-            local bt = Button(o, "Settings", 80, 20, function() open() end)
+        if open then   -- (its page – or, with btnText, a choice that says what's chosen)
+            local bt
+            bt = Button(o, btnText and btnText() or "Settings", 80, 20, function()
+                open()
+                if btnText then SetButtonText(bt, btnText()) end
+            end)
             bt:SetPoint("TOPLEFT", o, "TOPLEFT", L + W - 84, y - 2)
+            if btnText then bt:HookScript("OnShow", function() SetButtonText(bt, btnText()) end) end
         end
         y = y - rowH
     end
@@ -1595,8 +1600,10 @@ local function BuildSettings()
         function() return db().enemyPlayers end, function(v) ns.SetEnemyPlayers(v) end, openAlerts)
     module("Attacked while idle or AFK", "phone alert",
         function() return db().attackAlert end, function(v) db().attackAlert = v end)
-    module("Low health", "a quiet pulsing icon: amber under 20%, red under 10%  ·  /wx hp to test",
-        function() return db().lowHp ~= false end, function(v) db().lowHp = v; if ns.UpdateLowHP then ns.UpdateLowHP() end end)
+    module("Low health", "pulsing, amber under 20%, red under 10% – an icon, or the words LOW HEALTH 18%  ·  /wx hp to test",
+        function() return db().lowHp ~= false end, function(v) db().lowHp = v; if ns.UpdateLowHP then ns.UpdateLowHP() end end,
+        function() if ns.LowHPStyle then ns.LowHPStyle(db().lowHpStyle == "text" and "icon" or "text") end end,
+        function() return db().lowHpStyle == "text" and "As text" or "As icon" end)
     module("Shield (absorbs)", "how much your shields still soak up – PW: Shield, Ice Barrier, Mana Shield, wards, potions",
         function() return db().shieldBar ~= false end, function(v) db().shieldBar = v; if ns.UpdateShield then ns.UpdateShield() end end,
         function() ns.OpenShieldSettings() end)
@@ -7422,7 +7429,10 @@ do
         WatchXCombatText = { "+Combat / -Combat", "enemies", Off("combatText") },
         WatchXRange = { "Range", "range", Off("plateRange", function() if ns.StartRange then ns.StartRange() end end) },
         WatchXShield = { "Shield", "shield", Off("shieldBar", function() if ns.UpdateShield then ns.UpdateShield() end end) },
-        WatchXLowHP = { "Low health", "main", Off("lowHp", function() if ns.UpdateLowHP then ns.UpdateLowHP() end end) },
+        WatchXLowHP = { "Low health", "main", Off("lowHp", function() if ns.UpdateLowHP then ns.UpdateLowHP() end end),
+            extra = { "Icon / text  |cff9d9282(the words LOW HEALTH 18% in its place)|r", function()
+                if ns.LowHPStyle then ns.LowHPStyle(db().lowHpStyle == "text" and "icon" or "text") end
+            end } },
         WatchXPorts = { "Teleports & portals", "main", Off("portsButton", function() if ns.RefreshPorts then ns.RefreshPorts() end end) },
         WatchXKillingBlow = { "Killing blow", "kos", Off("kbSplash") },
         WatchXProc = { "Class procs", "procs", Off("procs") },
@@ -17122,13 +17132,15 @@ do (function()
     end)
 end)() end
 
--- Low health: a quiet icon that pulses – amber under 20 %, red and quicker under 10 % (both can be set). When the
+-- Low health: a quiet icon that pulses – amber under 20 %, red and quicker under 10 % (both can be set) – or the words
+-- "LOW HEALTH 18%" in its place (the main settings page: Low health – As icon / As text). When the
 -- game hides your health (a fight), it still works: the game runs your % through a curve that sets how visible each
 -- icon is, and draws the % itself. The pulse is the game's own animation – no Lua every frame. Moves with Unlock bars.
 do (function()
     local fr, label, curves, curveKey
     local function Plain(v) if issecretvalue and v ~= nil and issecretvalue(v) then return nil end return v end
     local function On() return db() and db().lowHp ~= false end
+    local function Style() return db() and db().lowHpStyle == "text" and "text" or "icon" end
     local function Levels()
         local d = db()
         local warn = math.max(5, math.min(60, tonumber(d.lowHpWarn) or 20))
@@ -17203,6 +17215,14 @@ do (function()
         if Backdrop(f.edge, { edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border", edgeSize = 14 }) then
             f.edge:SetBackdropBorderColor(r, g, b, 1)
         end
+        -- or the words in its place: "LOW HEALTH 18%", big, with a thick outline (clear on anything), in its colour
+        f.text = body:CreateFontString(nil, "OVERLAY", "GameFontNormalHuge")
+        f.text:SetPoint("CENTER")
+        local tf, ts = f.text:GetFont()
+        if tf then f.text:SetFont(tf, math.max(24, ts or 24), "THICKOUTLINE") end
+        f.text:SetTextColor(1, grow and 0.25 or 0.75, 0.2)
+        if f.text.SetWordWrap then f.text:SetWordWrap(false) end
+        f.text:Hide()
         -- the pulse: fades a little and breathes (grows) – the game's own animation
         local ag = body:CreateAnimationGroup()
         ag:SetLooping("BOUNCE")
@@ -17252,6 +17272,25 @@ do (function()
         fr:EnableMouse(false)
         fr:Hide()
     end
+    -- the icon (and the % under it), or the words alone; the frame as big as what shows (to drag it, to line it up)
+    local function Look()
+        local style = Style()
+        if fr.style == style then return end
+        fr.style = style
+        local text = style == "text"
+        for _, l in ipairs({ fr.warn, fr.danger }) do
+            l.halo:SetShown(not text); l.glow:SetShown(not text); l.icon:SetShown(not text); l.edge:SetShown(not text)
+            l.text:SetShown(text)
+        end
+        fr.pct:SetShown(not text)
+        fr:SetSize(text and 230 or 48, text and 36 or 48)
+    end
+    -- your % (a number): under the icon and in both levels' words
+    local function Words(p)
+        fr.pct:SetText(p .. "%")
+        fr.warn.text:SetText("LOW HEALTH " .. p .. "%")
+        fr.danger.text:SetText("LOW HEALTH " .. p .. "%")
+    end
     local function Pulse(layer, on)
         if on and not layer.pulse:IsPlaying() then layer.pulse:Play()
         elseif not on and layer.pulse:IsPlaying() then layer.pulse:Stop() end
@@ -17259,6 +17298,7 @@ do (function()
     -- show a level: "warn", "danger", or nil (hidden); pct is what to write under it (a number or the game's own)
     local function Show(level)
         if not fr then Build() end
+        Look()
         if not level then
             Pulse(fr.warn, false); Pulse(fr.danger, false)
             fr:Hide()
@@ -17282,7 +17322,7 @@ do (function()
             local level = (p <= danger and "danger") or (p <= warn and "warn") or nil
             Show(level)
             if level and fr then
-                fr.pct:SetText(math.floor(p * 100 + 0.5) .. "%")
+                Words(math.floor(p * 100 + 0.5))
                 fr.pct:SetAlpha(1)
                 fr.pct:SetTextColor(1, level == "danger" and 0.25 or 0.75, 0.2)
             end
@@ -17292,6 +17332,7 @@ do (function()
         local c = UnitHealthPercent and Curves()
         if not c then if fr then Show(nil) end return end
         if not fr then Build() end
+        Look()
         local ok = pcall(function()
             local a1 = UnitHealthPercent("player", false, c[1])
             local a2 = UnitHealthPercent("player", false, c[2])
@@ -17300,6 +17341,11 @@ do (function()
             fr.pct:SetAlpha(1)
             local scale = PctCurve()
             if not (scale and pcall(fr.pct.SetFormattedText, fr.pct, "%.0f%%", UnitHealthPercent("player", false, scale))) then fr.pct:SetText("") end
+            for _, l in ipairs({ fr.warn, fr.danger }) do   -- (the words: the game writes the % in them too)
+                if not (scale and pcall(l.text.SetFormattedText, l.text, "LOW HEALTH %.0f%%", UnitHealthPercent("player", false, scale))) then
+                    l.text:SetText("LOW HEALTH")
+                end
+            end
             fr.pct:SetTextColor(1, 0.5, 0.2)
         end)
         if not ok then Show(nil) return end
@@ -17310,6 +17356,14 @@ do (function()
     end
     ns.UpdateLowHP = Update
     ns.LowHPLevels, ns.LowHPCurves = Levels, Curves   -- (the health & mana bar's glow: the same levels)
+    -- As icon / As text (the main settings page, the setup guide, unlocked: right-click it)
+    function ns.LowHPStyle(style)
+        db().lowHpStyle = style == "text" and "text" or nil
+        if fr then
+            Look()
+            if moving then Show("danger"); Words(9) else Update() end
+        end
+    end
     local function BarToo(level)   -- (/wx hp: the health & mana bar's glow shows the test too)
         ns.lowHpDemo = level
         if ns.RefreshResources then ns.Safe("health & mana", ns.RefreshResources) end
@@ -17319,7 +17373,7 @@ do (function()
             if not On() then return end
             if not fr then Build() end
             Show("danger")
-            fr.pct:SetText("9%"); fr.pct:SetAlpha(1); fr.pct:SetTextColor(1, 0.25, 0.2)
+            Words(9); fr.pct:SetAlpha(1); fr.pct:SetTextColor(1, 0.25, 0.2)
             fr:EnableMouse(true)
             fr:EnableMouseWheel(true)
             label = label or MakeLabel("WatchXLowHPLabel")
@@ -17340,11 +17394,11 @@ do (function()
         ns.Print("Low health test: 4 s amber, then 4 s red" .. (On() and "" or " |cffff6060(it's switched off in Settings > PvP)|r") .. ".")
         demo = true
         local warn, danger = Levels()
-        Show("warn"); fr.pct:SetText(math.floor(warn * 100 - 2) .. "%"); fr.pct:SetAlpha(1); fr.pct:SetTextColor(1, 0.75, 0.2)
+        Show("warn"); Words(math.floor(warn * 100 - 2)); fr.pct:SetAlpha(1); fr.pct:SetTextColor(1, 0.75, 0.2)
         BarToo("warn")
         C_Timer.After(4, function()
             if not demo then return end
-            Show("danger"); fr.pct:SetText(math.max(1, math.floor(danger * 100 - 2)) .. "%"); fr.pct:SetTextColor(1, 0.25, 0.2)
+            Show("danger"); Words(math.max(1, math.floor(danger * 100 - 2))); fr.pct:SetTextColor(1, 0.25, 0.2)
             BarToo("danger")
             C_Timer.After(4, function() demo = nil; Show(nil); BarToo(nil); ns.Safe("low health", Update) end)
         end)
@@ -20715,7 +20769,7 @@ do (function()
                 function(v) db().shieldBar = v; if ns.UpdateShield then ns.UpdateShield() end end),
             Tick("Range to your target", "and theirs to you", function() return db().plateRange ~= false end,
                 function(v) db().plateRange = v; if ns.StartRange then ns.StartRange() end end),
-            Tick("Low health", "a quiet pulsing icon", function() return db().lowHp ~= false end,
+            Tick("Low health", "a pulsing icon – or the words", function() return db().lowHp ~= false end,
                 function(v) db().lowHp = v; if ns.UpdateLowHP then ns.UpdateLowHP() end end),
             Tick("Cooldown ready", "a cooldown back: its icon mid-screen", function() return db().cdPulse ~= false end,
                 function(v) db().cdPulse = v; if ns.RefreshCdPulse then ns.RefreshCdPulse() end end),
@@ -20747,6 +20801,8 @@ do (function()
                 function(v) db().resEat = v; if ns.RefreshResources then ns.RefreshResources() end end),
             Tick("Low health: it glows", "the health bar's edge, amber then red, pulsing", function() return db().resLowHp ~= false end,
                 function(v) db().resLowHp = v; if ns.RefreshResources then ns.RefreshResources() end end),
+            Tick("Low health as text", "LOW HEALTH 18% – the words in place of the icon", function() return db().lowHpStyle == "text" end,
+                function(v) if ns.LowHPStyle then ns.LowHPStyle(v and "text" or "icon") else db().lowHpStyle = v and "text" or nil end end),
             Tick("Shields on the health bar", "like Blizzard's: a striped field after your health", function()
                     local w = db().shieldWhere
                     return w == "health" or w == "both"
@@ -21000,9 +21056,11 @@ end)() end
 do (function()
     local NEWS = {   -- newest first
         { v = "2.44.0", items = {
+            { "Low health as text", "Low health can be the words LOW HEALTH 18% in place of the icon – big, amber then red, pulsing. The main settings page: Low health – As icon / As text (or unlocked, right-click it).",
+              "Interface\\Icons\\Spell_Holy_SealOfSacrifice", function() if ns.OpenWindow then ns.OpenWindow("main") end end },
             { "Low health on the health bar", "At low health the health & mana bar's edge glows and pulses – amber, then red, at Low health's levels (20% / 10% to start) – where your eyes already are. /wx hp: a test. Off: Settings > Health & mana.",
               "Interface\\Icons\\Spell_Holy_SealOfSacrifice", function() if ns.OpenWindow then ns.OpenWindow("resources") end end },
-            { "Shields on the health bar, tidier", "No more \"+0\" without a shield. Several up at once (an Ice Barrier, a Mana Shield, a Fire Ward) never run over your health's numbers: the kinds' names go first, then it's one total. And the seconds on the food's or drink's icon are small, in its corner – the icon plain to see.",
+            { "Shields on the health bar, tidier", "No more \"+0\" without a shield, and the amounts on a dark plate – clear on the green and on the stripes. Several up at once (an Ice Barrier, a Mana Shield, a Fire Ward) never run over your health's numbers: the kinds' names go first, then it's one total. And the seconds on the food's or drink's icon are small, in its corner – the icon plain to see.",
               "Interface\\Icons\\Spell_Ice_Lament", function() if ns.OpenWindow then ns.OpenWindow("resources") end end },
             { "The Enemies list's title", "With the buttons there: how many are near right after the title (\"Enemies 3\"), the buttons at the end of the line.",
               "Interface\\Icons\\INV_Misc_Gear_01", function() if ns.OpenNearbySettings then ns.OpenNearbySettings() end end },
