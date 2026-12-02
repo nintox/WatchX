@@ -168,10 +168,17 @@ check(ev('NS.ResHealthOn()') == True, "the shield module knows the health bar ta
 # a ward (one kind of damage only): the field in its colour, apart in the text
 ex('ORIG_SR = NS.ShieldRead; SHIELDS = { { name = "Fire Ward", amount = 600, school = "Fire", color = { 1, 0.45, 0.2 } } }; NS.ShieldRead = function() return SHIELDS end')
 ex('HP, ABS = 2000, 600; fire("UNIT_ABSORB_AMOUNT_CHANGED", "player")')
-check(ev('table.concat({ ' + AB + ':GetStatusBarColor() }, ",")') == "1,0.45,0.2,1", "only a Fire Ward: the field in fire's colour")
-check((ev('WatchXResources.hp.sb.shieldText:GetText()') or '').strip() == "|cffff7333+600|r", "…and +600 in fire's colour (%s)" % (ev('WatchXResources.hp.sb.shieldText:GetText()') or '').strip())
+check(ev('table.concat({ ' + AB + ':GetStatusBarColor() }, ",")') == "0.95,0.25,0.15,1", "only a Fire Ward: the field fire red")
+check((ev('WatchXResources.hp.sb.shieldText:GetText()') or '').strip() == "|cfff24026+600|r", "…and +600 in its red (%s)" % (ev('WatchXResources.hp.sb.shieldText:GetText()') or '').strip())
 ex('SHIELDS = { { name = "Ice Barrier", amount = 456 }, { name = "Fire Ward", amount = 600, school = "Fire", color = { 1, 0.45, 0.2 } } }; ABS = 1056; fire("UNIT_ABSORB_AMOUNT_CHANGED", "player")')
-check(ev('table.concat({ ' + AB + ':GetStatusBarColor() }, ",")') == "0.58,0.6,0.875,1", "a shield for all damage too: lavender")
+check(ev('table.concat({ ' + AB + ':GetStatusBarColor() }, ",")') == "0.58,0.6,0.875,1", "a shield for all damage too: it first, lavender")
+F2 = 'WatchXResources.hp.sb.absorbs[2]'
+check(ev(F2 + ':IsShown() and table.concat({ ' + F2 + ':GetStatusBarColor() }, ",")') == "0.95,0.25,0.15,1", "…then the Fire Ward's field, red")
+check(ev('select(2, ' + F2 + ':GetPoint(1)) == ' + AB + ':GetStatusBarTexture()'), "…right after the barrier's (each as long as it soaks up)")
+R2 = 'WatchXResources.hp.sb.absorbRevs[2]'
+check(ev(R2 + ':IsShown() and select(2, ' + R2 + ':GetPoint(1)) == WatchXResources.hp.sb.absorbRevs[1]:GetStatusBarTexture()'),
+      "over the end of your health: the same kinds, from the bar's end back")
+check(not ev('WatchXResources.hp.sb.absorbs[3]:IsShown()'), "two kinds: two fields")
 check((ev('WatchXResources.hp.sb.shieldText:GetText()') or '').strip() == "|cffffd100+1,056|r", "…one number for them all, in gold: +1,056")
 ex('SHIELDS = {}; ABS = 453; fire("UNIT_ABSORB_AMOUNT_CHANGED", "player")')
 check((ev('WatchXResources.hp.sb.shieldText:GetText()') or '').strip() == "|cffffd100+453|r", "not known apart (a fight): the game's total")
@@ -214,10 +221,17 @@ ex(r"""
 SHIELDS = { { name = "Ice Barrier", amount = 553 }, { name = "Mana Shield", amount = 210, school = "Physical", color = { 0.8, 0.8, 0.8 } },
   { name = "Fire Ward", amount = 175, school = "Fire", color = { 1, 0.45, 0.2 } } }
 ABS = 938
+for i = 1, 5 do WatchXResources.hp.sb.absorbs[i].SetValue = function(self, v) self.__v = v end end
 NS.Res.kindsAt = nil; NS.RefreshResources()
 """)
 ST = 'WatchXResources.hp.sb.shieldText:GetText()'
 check(ev(ST) == "|cffffd100+938|r", "three at once: +938, one number (%s)" % ev(ST))
+COLS = '(function() local t = {} for i = 1, 5 do local b = WatchXResources.hp.sb.absorbs[i] if b:IsShown() then local r, g = b:GetStatusBarColor() t[#t + 1] = r .. "/" .. g end end return table.concat(t, " ") end)()'
+check(ev(COLS) == "0.58/0.6 0.7/0.72 0.95/0.25", "the barrier lavender, the Mana Shield steel, the Fire Ward red (%s)" % ev(COLS))
+VALS = '(function() local t = {} for i = 1, 3 do t[i] = math.floor(WatchXResources.hp.sb.absorbs[i].__v + 0.5) end return table.concat(t, " ") end)()'
+check(ev(VALS) == "553 210 175", "each as long as it soaks up: 553 · 210 · 175 (%s)" % ev(VALS))
+ex('ABS = 1000; NS.Res.kindsAt = nil; NS.RefreshResources()')
+check(ev(ST) == "|cffffd100+1,000|r" and ev(VALS) == "615 210 175", "the game says more than WatchX counted: its total, the rest to the barrier's (%s)" % ev(VALS))
 ex('ABSX = {} SECRET[ABSX] = true; NS.Res.kindsAt = nil; NS.RefreshResources()')
 check(ev(ST) == "|cffffd100+938|r", "the game's total hidden: WatchX's own count of them, +938 (%s)" % ev(ST))
 check(ev('WatchXResources.hp.sb.shieldBg == nil'), "no dark plate (it shaded the bar twice)")

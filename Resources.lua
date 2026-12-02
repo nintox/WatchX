@@ -19,6 +19,7 @@ local TICK, FIVE = 2, 5                                  -- the regen tick, the 
 local POWER = { MANA = 0, RAGE = 1, ENERGY = 3 }         -- (the game's power types)
 local PCOLOR = { [0] = { 0.2, 0.5, 1 }, [1] = { 0.9, 0.2, 0.15 }, [3] = { 1, 0.85, 0.15 } }
 local HCOLOR = { 0.2, 0.85, 0.25 }
+R.MAX_FIELDS = 5   -- (kinds of shield shown apart on the health bar: yours for all damage, then up to 4 wards)
 local fr, label
 local last = {}        -- the last power read, per type (when the game lets it be read)
 local lastCast = -99   -- your last cast: a drop just after it is spending, not a tick
@@ -288,15 +289,7 @@ local function Build()
         clip:SetAllPoints(sb)
         if clip.SetClipsChildren then clip:SetClipsChildren(true) end
         clip:SetFrameLevel((sb:GetFrameLevel() or 1) + 1)
-        local ab = CreateFrame("StatusBar", nil, clip)   -- (a hidden amount goes straight in: the game draws it)
         local bfill = sb:GetStatusBarTexture()
-        ab:SetPoint("TOPLEFT", bfill, "TOPRIGHT", 0, 0)
-        ab:SetPoint("BOTTOMLEFT", bfill, "BOTTOMRIGHT", 0, 0)
-        ab:SetWidth(100)
-        ab:SetStatusBarTexture("Interface\\Buttons\\WHITE8X8")
-        ab:SetStatusBarColor(0.58, 0.6, 0.875, 1)   -- (Blizzard's absorb field: solid lavender blue …)
-        ab:SetMinMaxValues(0, 1)
-        ab:SetValue(0)
         local function Stripes(owner, on)   -- (WatchX's own white stripes, tiled: Media/stripes)
             local t = owner:CreateTexture(nil, "ARTWORK", nil, 2)
             t:SetTexture("Interface\\AddOns\\WatchX\\Media\\stripes", "REPEAT", "REPEAT")
@@ -305,30 +298,54 @@ local function Build()
             t:SetVertexColor(0.75, 0.75, 0.82, 1)   -- (… with grey-white stripes over it)
             return t
         end
-        ab.overlay = Stripes(ab, ab:GetStatusBarTexture())
-        ab:Hide()
-        sb.absorb = ab
+        local function Field(parent)   -- (one kind of shield: a hidden amount goes straight in, the game draws it)
+            local b = CreateFrame("StatusBar", nil, parent)
+            b:SetWidth(100)
+            b:SetStatusBarTexture("Interface\\Buttons\\WHITE8X8")
+            b:SetStatusBarColor(0.58, 0.6, 0.875, 1)   -- (Blizzard's absorb field: solid lavender blue …)
+            b:SetMinMaxValues(0, 1)
+            b:SetValue(0)
+            b.overlay = Stripes(b, b:GetStatusBarTexture())
+            b:Hide()
+            return b
+        end
+        -- One field per kind, each as long as what it soaks up, one after the other: your shields for all damage
+        -- (an Ice Barrier, a Power Word: Shield) in lavender, then each ward and protection potion in its school's
+        -- colour (fire red, frost blue, shadow purple …). After your health, cut at the bar's end.
+        sb.absorbs = {}
+        for i = 1, R.MAX_FIELDS do
+            local b = Field(clip)
+            local after = i == 1 and bfill or sb.absorbs[i - 1]:GetStatusBarTexture()
+            b:SetPoint("TOPLEFT", after, "TOPRIGHT", 0, 0)
+            b:SetPoint("BOTTOMLEFT", after, "BOTTOMRIGHT", 0, 0)
+            sb.absorbs[i] = b
+        end
+        sb.absorb = sb.absorbs[1]
         -- More than you're missing (full health too): the rest striped over the end of your health. Drawn without
-        -- reading a number (they're hidden on Forever): a bar filled from the bar's end back as far as the shields,
-        -- seen only where it lies over your health – exactly the part that doesn't fit in what you're missing, so
-        -- with the field after your health it's one striped block, as long as the shields, ending at the bar's end.
+        -- reading a number (they're hidden on Forever): fields filled from the bar's end back, in the same order, seen
+        -- only where they lie over your health – exactly the part that doesn't fit in what you're missing (the first
+        -- kinds fill what you're missing, the rest lie over your health from there back): one striped block, as long
+        -- as the shields, each kind as long as it is.
         local hc = CreateFrame("Frame", nil, sb)
         hc:SetPoint("TOPLEFT", sb, "TOPLEFT", 0, 0)
         hc:SetPoint("BOTTOMRIGHT", bfill, "BOTTOMRIGHT", 0, 0)   -- (your health's fill)
         if hc.SetClipsChildren then hc:SetClipsChildren(true) end
         hc:SetFrameLevel((sb:GetFrameLevel() or 1) + 2)
-        local rv = CreateFrame("StatusBar", nil, hc)
-        rv:SetPoint("TOPRIGHT", sb, "TOPRIGHT", 0, 0)
-        rv:SetPoint("BOTTOMRIGHT", sb, "BOTTOMRIGHT", 0, 0)
-        rv:SetWidth(100)
-        if rv.SetReverseFill then rv:SetReverseFill(true) end
-        rv:SetStatusBarTexture("Interface\\Buttons\\WHITE8X8")
-        rv:SetStatusBarColor(0.58, 0.6, 0.875, 1)
-        rv:SetMinMaxValues(0, 1)
-        rv:SetValue(0)
-        rv.overlay = Stripes(rv, rv:GetStatusBarTexture())
-        rv:Hide()
-        sb.absorbRev = rv
+        sb.absorbRevs = {}
+        for i = 1, R.MAX_FIELDS do
+            local b = Field(hc)
+            if b.SetReverseFill then b:SetReverseFill(true) end
+            if i == 1 then
+                b:SetPoint("TOPRIGHT", sb, "TOPRIGHT", 0, 0)
+                b:SetPoint("BOTTOMRIGHT", sb, "BOTTOMRIGHT", 0, 0)
+            else
+                local before = sb.absorbRevs[i - 1]:GetStatusBarTexture()
+                b:SetPoint("TOPRIGHT", before, "TOPLEFT", 0, 0)
+                b:SetPoint("BOTTOMRIGHT", before, "BOTTOMLEFT", 0, 0)
+            end
+            sb.absorbRevs[i] = b
+        end
+        sb.absorbRev = sb.absorbRevs[1]
         -- and at full health a light at the bar's end, like Blizzard's (inside your health's fill: only when it's full).
         -- A bar of its own, 8 px, full from 1 point of shield on: no shield (a hidden 0 too) – no light, no number read.
         local glow = CreateFrame("StatusBar", nil, hc)
@@ -459,7 +476,10 @@ function R.Look()
     Words(fr.hp.sb.shieldText)
     fr.hp.sb.shieldText:ClearAllPoints()   -- (outside the bar's right end, clear of its edge – like the food's icon left)
     fr.hp.sb.shieldText:SetPoint("LEFT", fr.hp, "RIGHT", style == "gold" and 9 or 5, 0)
-    fr.hp.sb.absorb:SetWidth(math.max(1, W - 2 * inset))
+    for i = 1, R.MAX_FIELDS do   -- (as wide as the bar's inside: a field's value against your maximum)
+        fr.hp.sb.absorbs[i]:SetWidth(math.max(1, W - 2 * inset))
+        fr.hp.sb.absorbRevs[i]:SetWidth(math.max(1, W - 2 * inset))
+    end
     fr.hp.sb.incoming:SetWidth(math.max(1, W - 2 * inset))
     fr.mp.sb.incoming:SetWidth(math.max(1, W - 2 * inset))
     for _, h in ipairs({ fr.hp, fr.mp }) do   -- (the food's / drink's icon: as tall as the bar, left of it, clear of its edge)
@@ -488,7 +508,6 @@ function R.Look()
         Edge(a.edge, fr.hp, style == "none" and "thin" or style)
         if a.edge.SetBackdropBorderColor then a.edge:SetBackdropBorderColor(a.color[1], a.color[2], a.color[3], 1) end
     end
-    fr.hp.sb.absorbRev:SetWidth(math.max(1, W - 2 * inset))
     fr.tick.mv:SetOffset(W - 2 * inset - 2, 0)   -- (the sparks' run: the bar's inside)
     fr.five.mv:SetOffset(W - 2 * inset - 2, 0)
     Paint(fr.hp, OwnColor("resHpColor", HCOLOR))
@@ -581,7 +600,7 @@ function R.Update()
     if not R.Shown() then   -- (hidden: nothing left running or lit on it)
         fr:Hide()
         R.ShowCost(nil)
-        fr.hp.sb.absorb:Hide(); fr.hp.sb.absorbRev:Hide(); fr.hp.sb.overAbsorb:Hide()
+        R.Fields(nil); fr.hp.sb.overAbsorb:Hide()
         for _, h in ipairs({ fr.hp, fr.mp }) do h.sb.incoming.ag:Stop(); h.sb.incoming:Hide(); h.eat:Hide() end
         R.LowHP()
         return
@@ -649,6 +668,33 @@ function ns.ResHealthOn() return On() and Opt("resHealth", true) ~= false end
 -- damage, and the wards for one kind only (a Fire Ward, a protection potion) in its colour. Read at most once a second,
 -- and again when the game's total changes. nil: not known (a fight hides your buffs) – then only the total.
 local LAVENDER = { 0.58, 0.6, 0.875 }
+-- each ward's field on the bar: its school's colour, strong enough to tell apart on the green and the dark
+local WARD = { Fire = { 0.95, 0.25, 0.15 }, Frost = { 0.25, 0.6, 1 }, Shadow = { 0.6, 0.3, 0.95 }, Nature = { 0.55, 0.95, 0.15 },
+    Arcane = { 0.95, 0.5, 1 }, Holy = { 1, 0.85, 0.35 }, Physical = { 0.7, 0.72, 0.78 } }
+R.WARD = WARD
+-- the fields: { amount, colour } in order (nil: none), against your maximum – after your health and, what doesn't fit,
+-- over its end from the bar's end back (both drawn by the game: a hidden amount too)
+function R.Fields(list, hmax)
+    local sb = fr and fr.hp.sb
+    if not sb then return end
+    for i = 1, R.MAX_FIELDS do
+        local f, r, g = sb.absorbs[i], sb.absorbRevs[i], list and list[i]
+        if g then
+            local c = g[2]
+            local lav = c == LAVENDER
+            for _, b in ipairs({ f, r }) do
+                b:SetStatusBarColor(c[1], c[2], c[3], 1)
+                if lav then b.overlay:SetVertexColor(0.75, 0.75, 0.82, 1)   -- (stripes: a lighter shade of it)
+                else b.overlay:SetVertexColor(c[1] + (1 - c[1]) * 0.45, c[2] + (1 - c[2]) * 0.45, c[3] + (1 - c[3]) * 0.45, 1) end
+                pcall(b.SetMinMaxValues, b, 0, hmax)
+                pcall(b.SetValue, b, g[1])
+                b:Show()
+            end
+        else
+            f:Hide(); r:Hide()
+        end
+    end
+end
 local function Hex(c) return ("|cff%02x%02x%02x"):format(math.floor(c[1] * 255 + 0.5), math.floor(c[2] * 255 + 0.5), math.floor(c[3] * 255 + 0.5)) end
 function R.ShieldKinds()
     local now = GetTime()
@@ -677,7 +723,6 @@ end
 function R.Absorb(sample)
     local sb = fr and fr.hp.sb
     if not sb then return end
-    local ab = sb.absorb
     local a = ShieldWhere() ~= "bar" and Absorbs() or nil
     local hmax = UnitHealthMax("player")
     local pa = tonumber(Plain(a))
@@ -687,19 +732,33 @@ function R.Absorb(sample)
         pa = a
     end
     if a == nil or (pa and pa <= 0) then
-        ab:Hide(); sb.absorbRev:Hide(); sb.overAbsorb:Hide(); sb.shieldText:SetText("")
+        R.Fields(nil); sb.overAbsorb:Hide(); sb.shieldText:SetText("")
         return
     end
-    -- what kind: only a ward (a Fire Ward …) – the field in its colour, it's no shield for all damage; else lavender
+    -- what kinds, how much each (the shield module's, out of a fight): your shields for all damage first, then each
+    -- ward in its colour – the game's total, when it can be read, shared out among them; not known: one field
     local k = not sample and R.ShieldKinds() or nil
-    local c = (k and not k.hasMain and k.wards[1]) and k.wards[1].color or LAVENDER
-    -- after your health, and – what doesn't fit – over its end, from the bar's end back (both drawn by the game)
-    for _, b in ipairs({ ab, sb.absorbRev }) do
-        b:SetStatusBarColor(c[1], c[2], c[3], 1)
-        pcall(b.SetMinMaxValues, b, 0, hmax)
-        pcall(b.SetValue, b, a)
-        b:Show()
+    local fields = {}
+    if k then
+        if k.hasMain and k.main > 0 then fields[1] = { k.main, LAVENDER } end
+        for _, w in ipairs(k.wards) do
+            if w.amount and w.amount > 0 then fields[#fields + 1] = { w.amount, WARD[w.school] or w.color or LAVENDER } end
+        end
+        local sum = 0
+        for _, f in ipairs(fields) do sum = sum + f[1] end
+        if pa and sum > 0 and math.abs(pa - sum) > 0.5 then
+            if pa > sum and k.hasMain and fields[1][2] == LAVENDER then fields[1][1] = fields[1][1] + (pa - sum)   -- (one WatchX can't count)
+            else for _, f in ipairs(fields) do f[1] = f[1] * pa / sum end end
+        end
+        while #fields > R.MAX_FIELDS do   -- (more kinds than fields: the last ones together)
+            fields[#fields - 1][1] = fields[#fields - 1][1] + fields[#fields][1]
+            fields[#fields] = nil
+        end
+    elseif sample then   -- (to see it: your shield and a Fire Ward)
+        fields = { { a * 0.7, LAVENDER }, { a * 0.3, WARD.Fire } }
     end
+    if #fields == 0 then fields[1] = { a, LAVENDER } end   -- (the game's total – maybe hidden: one field)
+    R.Fields(fields, hmax)
     local glow = sb.overAbsorb   -- (seen only when your health's fill reaches the bar's end, and only with a shield)
     pcall(glow.SetValue, glow, a)
     glow:Show()
@@ -710,7 +769,7 @@ function R.Absorb(sample)
     if k then
         sum = k.main
         for _, w in ipairs(k.wards) do sum = sum + (w.amount or 0) end
-        if not k.hasMain and k.wards[1] then color = Hex(k.wards[1].color) end
+        if not k.hasMain and k.wards[1] then color = Hex(WARD[k.wards[1].school] or k.wards[1].color) end
     end
     if pa and pa > 0 then sb.shieldText:SetText(color .. "+" .. Short(pa) .. "|r")
     elseif sum > 0 then sb.shieldText:SetText(color .. "+" .. Short(sum) .. "|r")
