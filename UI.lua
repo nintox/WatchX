@@ -14210,6 +14210,59 @@ function ns.StanceReport()
     if C_NamePlate and C_NamePlate.GetNamePlateForUnit and not C_NamePlate.GetNamePlateForUnit(u) then
         P("|cffff8040No nameplate on them|r – V shows enemies' nameplates, Shift+V friends'.")
     end
+    if not s then P("What the game tells WatchX when he changes stance: |cffffd100/wx stance watch|r (a minute, in chat).") end
+end
+-- /wx stance watch: for a minute, every cast and buff change the game tells addons about your target, in chat – what
+-- a stance change looks like on Forever (a cast? an aura? nothing?)
+function ns.StanceWatch()
+    local P = ns.Print or print
+    local f = ns.stanceWatch
+    if not f then
+        f = CreateFrame("Frame")
+        ns.stanceWatch = f
+        f:SetScript("OnEvent", function(_, event, unit, a2, a3) ns.Safe("stance watch", function()
+            if type(unit) ~= "string" or unit == "player" then return end
+            if unit ~= "target" and Readable(UnitIsUnit(unit, "target")) ~= true then return end
+            local what
+            if event == "UNIT_AURA" then
+                local info = Readable(a2)
+                if type(info) ~= "table" then what = "buffs changed (no details)"
+                elseif Readable(info.isFullUpdate) == true then what = "buffs: all read again"
+                else
+                    local parts = {}
+                    for _, a in ipairs(Readable(info.addedAuras) or {}) do
+                        local nm, id = type(a) == "table" and Readable(a.name), type(a) == "table" and Readable(a.spellId)
+                        parts[#parts + 1] = "+" .. tostring(nm or "hidden") .. (id and (" (" .. id .. ")") or "")
+                    end
+                    local gone = Readable(info.removedAuraInstanceIDs)
+                    if type(gone) == "table" and #gone > 0 then parts[#parts + 1] = "-" .. #gone .. " gone" end
+                    if #parts == 0 then return end   -- (only their times or stacks: not news)
+                    what = "buffs " .. table.concat(parts, ", ")
+                end
+            else
+                local id, how = Readable(a3), ""
+                if type(id) ~= "number" then
+                    local g = Readable(a2)
+                    id = type(g) == "string" and tonumber(g:match("^Cast%-%d+%-%d+%-%d+%-%d+%-(%d+)%-")) or nil
+                    how = id and " (read from the cast's ID)" or ""
+                end
+                local nm = id and C_Spell and C_Spell.GetSpellName and Readable(C_Spell.GetSpellName(id))
+                what = event:gsub("UNIT_SPELLCAST_", ""):lower() .. ": " .. tostring(nm or "a hidden spell") .. (id and (" " .. id) or "") .. how
+            end
+            local now = GetTime()
+            if f.last == what and now - (f.lastAt or 0) < 0.5 then return end   -- (the target and its nameplate: once)
+            f.last, f.lastAt = what, now
+            P("|cff9d9282[stance watch]|r " .. unit .. " – " .. what)
+        end) end)
+    end
+    for _, e in ipairs({ "UNIT_SPELLCAST_SUCCEEDED", "UNIT_SPELLCAST_START", "UNIT_SPELLCAST_CHANNEL_START", "UNIT_AURA" }) do
+        pcall(f.RegisterEvent, f, e)
+    end
+    local mine = GetTime() + 60
+    f.untilT = mine
+    P("Stance watch: for 60 s, every cast and buff change of your target in chat. Have him change stance – and use "
+        .. "something else too (Battle Shout …), to see if his casts come through at all.")
+    if C_Timer then C_Timer.After(60, function() if f.untilT == mine then f:UnregisterAllEvents(); P("Stance watch: over.") end end) end
 end
 function ns.PlateDemoFor(unit)
     local p = ns.plateDemo

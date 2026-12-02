@@ -6108,7 +6108,8 @@ local function OnSlash(input)
     elseif cmd == "me" then
         if ns.ShowHistory then ns.ShowHistory("me") end
     elseif cmd == "stance" or cmd == "stances" then   -- what WatchX can see of your target's stance (UI.lua)
-        if ns.StanceReport then ns.Safe("stance", ns.StanceReport) end
+        if rest == "watch" and ns.StanceWatch then ns.Safe("stance", ns.StanceWatch)
+        elseif ns.StanceReport then ns.Safe("stance", ns.StanceReport) end
     elseif cmd == "res" or cmd == "mana" or cmd == "resources" then   -- the health & mana bar (Resources.lua): a test
         if ns.ResDemo then ns.Safe("health & mana", ns.ResDemo) end
     elseif cmd == "plan" or cmd == "planner" or cmd == "honor" then   -- the PvP planner (Planner.lua)
