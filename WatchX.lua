@@ -1739,8 +1739,15 @@ do   -- (its own block: the main chunk is at Lua's 200-locals limit)
         return cd >= math.max(1, tonumber(db.cdMin) or 10) and cd or nil
     end
     function ns.OnEnemyTrick(unit, spellID)
-        if not (db.nearby and type(unit) == "string") or not ns.NearbyHere() then return end
+        if type(unit) ~= "string" then return end
         if not (unit == "target" or unit == "focus" or unit == "mouseover" or unit:find("^nameplate%d+$")) then return end
+        do   -- a warrior's stance: friend or foe, with the Enemies list or without (a battleground) – their nameplates show it
+            local id = Plain(spellID)
+            local nm = type(id) == "number" and (POTION_IDS[id] or SpellName(id)) or nil
+            local st = type(nm) == "string" and (STANCES[nm] or STANCE_OF[nm]) or nil
+            if st and Plain(UnitIsPlayer(unit)) == true and IsWarrior(unit) then ns.NoteStance(unit, st) end
+        end
+        if not db.nearby or not ns.NearbyHere() then return end
         spellID = Plain(spellID)
         if type(spellID) ~= "number" then return end
         local name = POTION_IDS[spellID] or SpellName(spellID)
@@ -1788,26 +1795,55 @@ do   -- (its own block: the main chunk is at Lua's 200-locals limit)
         end
         if ns.OnEnemyTrickSeen then ns.OnEnemyTrickSeen(unit, e) end
     end
-    -- out of combat: a warrior's stance is a buff on him (Forever hides auras in a fight)
-    function ns.ScanStance(unit)
-        if Plain(UnitIsPlayer(unit)) ~= true or not IsWarrior(unit) or not ns.IsHostilePlayer(unit) then return end
-        local get = C_UnitAuras and C_UnitAuras.GetBuffDataByIndex
-        if not get then return end
-        for i = 1, 40 do
-            local ok, a = pcall(get, unit, i)
-            if not ok or type(a) ~= "table" then return end
-            local st = STANCES[Plain(a.name) or ""]
-            if not st then
-                local sid = Plain(a.spellId)
-                for k, id in pairs(ns.STANCE_SPELLS) do if id == sid then st = k end end
-            end
-            if st then
-                local key = PlayerKey(unit)
-                local e = key and ns.nearby[key]
-                if e then e.stance, e.stanceAt = st, time() end
-                return st
+    -- A warrior's stance, kept by player (friend or foe – ns.stances[key] = { st, at, how }), and on his Enemies list
+    -- entry. A new one: his nameplate shows it at once (quiet: the plate is being drawn already). True: it changed.
+    function ns.NoteStance(unit, st, how, quiet)
+        local key = PlayerKey(unit)
+        if not key then return false end
+        ns.stances = ns.stances or {}
+        local old = ns.stances[key]
+        ns.stances[key] = { st = st, at = time(), how = how or "cast" }
+        local e = ns.nearby[key]
+        if e then e.stance, e.stanceAt = st, time() end
+        local changed = not (old and old.st == st)
+        if changed and not quiet and ns.UpdatePlateUnit and unit:find("^nameplate%d+$") then
+            ns.Safe("nameplate icons", ns.UpdatePlateUnit, unit)
+        end
+        if changed and e and ns.RefreshUI then ns.RefreshUI() end
+        return changed
+    end
+    -- out of combat: a warrior's stance is a buff on him (Forever hides auras in a fight) – by its name or ID, or, the
+    -- game hiding those, asked by name (the game says whether he has it). Returns the stance and whether it changed.
+    function ns.ScanStance(unit, quiet)
+        if Plain(UnitIsPlayer(unit)) ~= true or not IsWarrior(unit) then return nil end
+        local A = C_UnitAuras
+        if not A then return nil end
+        local st
+        if A.GetBuffDataByIndex then
+            for i = 1, 40 do
+                local ok, a = pcall(A.GetBuffDataByIndex, unit, i)
+                if not ok or type(a) ~= "table" then break end
+                st = STANCES[Plain(a.name) or ""]
+                if not st then
+                    local sid = Plain(a.spellId)
+                    for k, id in pairs(ns.STANCE_SPELLS) do if id == sid then st = k end end
+                end
+                if st then break end
             end
         end
+        if not st and A.GetAuraDataBySpellName then
+            for k, id in pairs(ns.STANCE_SPELLS) do
+                local nm = SpellName(id) or (k .. " Stance")
+                local ok, has = pcall(function()
+                    local a = A.GetAuraDataBySpellName(unit, nm, "HELPFUL")
+                    if issecretvalue and issecretvalue(a) then return true end
+                    return a ~= nil
+                end)
+                if ok and has then st = k break end
+            end
+        end
+        if not st then return nil end
+        return st, ns.NoteStance(unit, st, "buff", quiet)
     end
 end
 
@@ -6071,6 +6107,8 @@ local function OnSlash(input)
         else ns.Safe("ports", ns.TogglePorts, WatchXPorts) end
     elseif cmd == "me" then
         if ns.ShowHistory then ns.ShowHistory("me") end
+    elseif cmd == "stance" or cmd == "stances" then   -- what WatchX can see of your target's stance (UI.lua)
+        if ns.StanceReport then ns.Safe("stance", ns.StanceReport) end
     elseif cmd == "res" or cmd == "mana" or cmd == "resources" then   -- the health & mana bar (Resources.lua): a test
         if ns.ResDemo then ns.Safe("health & mana", ns.ResDemo) end
     elseif cmd == "plan" or cmd == "planner" or cmd == "honor" then   -- the PvP planner (Planner.lua)

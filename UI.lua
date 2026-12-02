@@ -4992,7 +4992,7 @@ function ns.BuildNearbySettings()
         function() return db().platePotions ~= false end, function(v) db().platePotions = v; ns.UpdatePlates() end)
     check("Combo points", "rogues and druids: pips under your target's nameplate (players and mobs)",
         function() return db().plateCombo ~= false end, function(v) db().plateCombo = v; if ns.UpdateCombo then ns.UpdateCombo() end end)
-    check("Warriors' stance", "Battle, Defensive or Berserker – left of the icon, and in the list",
+    check("Warriors' stance", "Battle, Defensive or Berserker – by the class icon, enemies and friends, and in the list  ·  /wx stance",
         function() return db().plateStance ~= false end, function(v) db().plateStance = v; ns.UpdatePlates() end)
     check("Cooldowns they use", "Blind, Vanish, Ice Block, trinket … over the icon until they're back",
         function() return db().plateCooldowns ~= false end, function(v) db().plateCooldowns = v; ns.UpdatePlates() end)
@@ -14036,7 +14036,7 @@ local function UpdatePlate(unit, fresh)
     f.skull:SetShown(kos)
     f.class:SetTexCoord(coords[1], coords[2], coords[3], coords[4])
     f.heal:SetShown(isPlayer and d.plateHealer ~= false and ns.IsHealer(ns.PlayerKey(unit), unit) == true)
-    if hostile and fresh and d.plateStance ~= false then ns.Safe("stance", ns.ScanStance, unit) end
+    if fresh and d.plateStance ~= false then ns.Safe("stance", ns.ScanStance, unit, true) end   -- (friend or foe)
     ns.PaintPlateExtras(f, unit, hostile)
     f:Show()
 end
@@ -14046,13 +14046,16 @@ ns.UpdatePlateUnit = UpdatePlate
 -- warrior's stance (its icon on the left). Their own frames, made the first time they're needed.
 function ns.PaintPlateExtras(f, unit, hostile)
     local d = db()
-    local key = hostile and ns.PlayerKey(unit)
-    local e = ns.PlateDemoFor(unit) or (key and ns.nearby and ns.nearby[key])
+    local pkey = Readable(UnitIsPlayer(unit)) == true and ns.PlayerKey(unit) or nil
+    local key = hostile and pkey
+    local demo = ns.PlateDemoFor(unit)
+    local e = demo or (key and ns.nearby and ns.nearby[key])
     local size = f.size or PLATE_ICON
     local ps = math.floor(size * 0.72 + 0.5)
     local row = {}   -- (the class icon at the side: the stance and the potions in one row over the plate)
-    -- the stance: the potion's look with a warrior-brown edge (the list's stance colour)
-    local st = e and e.stance
+    -- the stance: the potion's look with a warrior-brown edge (the list's stance colour) – a friend's too
+    local known = pkey and ns.stances and ns.stances[pkey]
+    local st = (demo and demo.stance) or (known and known.st) or (e and e.stance)
     if d.plateStance ~= false and st then
         if not f.stance then
             f.stance = CreateFrame("Frame", nil, f)
@@ -14150,6 +14153,64 @@ end
 -- /wx plates test: made-up potions (Free Action 20 s, Swiftness 12 s) and a stance (Defensive) on your target's nameplate – to see
 -- where they go. Anyone with a nameplate works: a mob (a stand-in class icon), a friend (shown even if friendly icons
 -- are off).
+-- /wx stance: what WatchX can see of your target's stance (a warrior – a friend works too), and what it knows: to tell
+-- why none shows (the game hiding their buffs, a setting off, no nameplate)
+function ns.StanceReport()
+    local P = ns.Print or print
+    local u = "target"
+    if Readable(UnitExists(u)) ~= true or Readable(UnitIsPlayer(u)) ~= true then
+        P("Stance: target a warrior first (a friend works too – Shift+V shows friends' nameplates).")
+        return
+    end
+    local _, class = UnitClass(u)
+    class = Readable(class)
+    local hostile = ns.IsHostilePlayer(u)
+    P(("Stance – %s: %s, %s."):format(Readable((UnitName(u))) or "your target", class and class:lower() or "class hidden",
+        hostile and "an enemy" or "a friend"))
+    if class and class ~= "WARRIOR" then P("Only warriors have a stance.") end
+    -- their buffs, as the game gives them to addons
+    local A = C_UnitAuras
+    local n, hidden, names = 0, 0, {}
+    for i = 1, 40 do
+        local ok, a = pcall(A and A.GetBuffDataByIndex or function() end, u, i)
+        if not ok or type(a) ~= "table" then break end
+        n = n + 1
+        local nm, id = Readable(a.name), Readable(a.spellId)
+        if nm or id then
+            if #names < 6 then names[#names + 1] = tostring(nm or "?") .. (id and (" (" .. id .. ")") or "") end
+        else
+            hidden = hidden + 1
+        end
+    end
+    P(("Their buffs: %d%s%s"):format(n, hidden > 0 and (", " .. hidden .. " |cffff8040hidden by the game|r") or "",
+        #names > 0 and (" – " .. table.concat(names, ", ")) or ""))
+    -- asked by name (the game may say whether they have it even when it hides the rest)
+    local asked = {}
+    for _, k in ipairs({ "Battle", "Defensive", "Berserker" }) do
+        local id = ns.STANCE_SPELLS and ns.STANCE_SPELLS[k]
+        local nm = id and C_Spell and C_Spell.GetSpellName and Readable(C_Spell.GetSpellName(id)) or (k .. " Stance")
+        local ok, has = pcall(function()
+            local a = A.GetAuraDataBySpellName(u, nm, "HELPFUL")
+            if issecretvalue and issecretvalue(a) then return true end
+            return a ~= nil
+        end)
+        asked[#asked + 1] = k .. ": " .. (ok and (has and "|cff40ff40yes|r" or "no") or "|cffff8040can't ask|r")
+    end
+    P("Asked by name: " .. table.concat(asked, "  ·  "))
+    if ns.ScanStance then ns.ScanStance(u) end
+    local key = ns.PlayerKey(u)
+    local s = key and ns.stances and ns.stances[key]
+    P("WatchX knows: " .. (s and ("|cffc8a878" .. s.st .. "|r – from " .. (s.how == "buff" and "the stance buff" or "a cast")
+        .. ", " .. (time() - s.at < 60 and "just now" or (ns.AgoLong(time() - s.at) .. " ago"))) or "nothing yet – it's seen from the stance buff (out of a fight), "
+        .. "a stance change, or an ability only one stance allows (Overpower, Charge, Shield Block, Taunt, Whirlwind, Intercept …)"))
+    local d = db()
+    if d.plateStance == false then P("|cffff8040Warriors' stance is switched off|r – Settings > Nameplates.") end
+    if hostile and not d.plateIcons then P("|cffff8040Class icon over enemy players is off|r – the stance sits by it (Settings > Nameplates).") end
+    if not hostile and not d.plateFriendly then P("|cffff8040Class icon over friendly players is off|r – the stance sits by it (Settings > Nameplates).") end
+    if C_NamePlate and C_NamePlate.GetNamePlateForUnit and not C_NamePlate.GetNamePlateForUnit(u) then
+        P("|cffff8040No nameplate on them|r – V shows enemies' nameplates, Shift+V friends'.")
+    end
+end
 function ns.PlateDemoFor(unit)
     local p = ns.plateDemo
     if not (p and p.potion.untilT > GetTime() and type(unit) == "string") then return nil end
@@ -14406,6 +14467,16 @@ end
 
 local function OnPlateEvent(_, event, unit)
     if type(unit) ~= "string" or not unit:find("^nameplate%d+$") then return end
+    if event == "UNIT_AURA" then   -- (a warrior's buffs changed: his stance read again – at most twice a second)
+        if not plateUnits[unit] or db().plateStance == false or not ns.ScanStance then return end
+        ns.stanceScanAt = ns.stanceScanAt or {}
+        local now = GetTime()
+        if (ns.stanceScanAt[unit] or 0) > now - 0.5 then return end
+        ns.stanceScanAt[unit] = now
+        local _, changed = ns.ScanStance(unit, true)
+        if changed then UpdatePlate(unit) end
+        return
+    end
     if event == "NAME_PLATE_UNIT_REMOVED" then
         plateUnits[unit] = nil
         local plate = PlateFor(unit)
@@ -20631,7 +20702,7 @@ end)() end
 local function InitPlates()
     ns.Safe("combo points", ns.InitCombo)
     local f = CreateFrame("Frame")
-    for _, e in ipairs({ "NAME_PLATE_UNIT_ADDED", "NAME_PLATE_UNIT_REMOVED", "UNIT_FACTION" }) do
+    for _, e in ipairs({ "NAME_PLATE_UNIT_ADDED", "NAME_PLATE_UNIT_REMOVED", "UNIT_FACTION", "UNIT_AURA" }) do
         pcall(f.RegisterEvent, f, e)
     end
     f:SetScript("OnEvent", function(...) ns.Safe("nameplate icons", OnPlateEvent, ...) end)
@@ -21056,6 +21127,8 @@ end)() end
 do (function()
     local NEWS = {   -- newest first
         { v = "2.44.0", items = {
+            { "Warriors' stance, friends too", "A warrior's stance on friendly nameplates too (with their class icon on), and in battlegrounds with the Enemies list hidden there. Forever doesn't show a stance as a buff, so it's seen when they change stance or use an ability only one stance allows (Overpower, Charge, Shield Block, Taunt, Whirlwind …). /wx stance: what WatchX can see of your target's.",
+              "Interface\\Icons\\Ability_Warrior_DefensiveStance", function() if ns.OpenNearbySettings then ns.OpenNearbySettings("plates") end end },
             { "Low health as text", "Low health can be the words LOW HEALTH 18% in place of the icon – big, amber then red, pulsing. The main settings page: Low health – As icon / As text (or unlocked, right-click it).",
               "Interface\\Icons\\Spell_Holy_SealOfSacrifice", function() if ns.OpenWindow then ns.OpenWindow("main") end end },
             { "Low health on the health bar", "At low health the health & mana bar's edge glows and pulses – amber, then red, at Low health's levels (20% / 10% to start) – where your eyes already are. /wx hp: a test. Off: Settings > Health & mana.",

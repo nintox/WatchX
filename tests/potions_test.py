@@ -175,6 +175,61 @@ check(ev('select(2, %s.row:GetPoint(1)) == PLATES.nameplate1' % f1), "the row ov
 ex('NS.db.plateClassSide = false; NS.UpdatePlates()')
 check(ev('(select(1, %s:GetPoint(1)))' % f1) == "BOTTOM" and ev('select(2, %s.stance:GetPoint(1)) == %s' % (f1, f1)), "unticked: over the plate, the stance left of it (as before)")
 ex('NS.db.plateClassSide = nil')
+# a warrior's stance on a friend's plate too (friendly icons on): from his stance cast
+ex(r"""
+NS.db.plateFriendly = true; NS.db.plateClassSide = nil
+ENEMY.nameplate5 = { "Brakk", "WARRIOR" }
+local oCA5 = UnitCanAttack
+UnitCanAttack = function(a, u) if u == "nameplate5" or u == "nameplate6" then return false end return oCA5(a, u) end
+fire("NAME_PLATE_UNIT_ADDED", "nameplate5")
+""")
+ex('cast("nameplate5", 71); tick(0.3)')
+check(ev('PF.nameplate5 and PF.nameplate5:IsShown() and PF.nameplate5.stance and PF.nameplate5.stance:IsShown()'), "a friend's Defensive Stance cast: the stance on his plate")
+check(ev('NS.stances[key("nameplate5")].st') == "Defensive", "…kept for him (%s)" % ev('NS.stances[key("nameplate5")] and NS.stances[key("nameplate5")].st'))
+# without the Enemies list (or in a battleground with it hidden there): still seen
+ex('NS.db.nearby = false; cast("nameplate1", 2457); tick(0.3)')
+check(ev('NS.stances[key("nameplate1")].st') == "Battle", "the Enemies list off: Battle Stance still seen")
+check(ev('PF.nameplate1.stance:IsShown() and PF.nameplate1.stance.icon:GetTexture()') == "Interface\\Icons\\Ability_Warrior_OffensiveStance", "…its icon on his plate at once")
+ex('NS.db.nearby = true')
+# out of a fight: his stance buff, read when the plate comes and again when his buffs change
+ex(r"""
+ENEMY.nameplate6 = { "Holt", "WARRIOR" }
+BUFFS6 = { { name = "Battle Shout", spellId = 6673 }, { name = "Defensive Stance", spellId = 71 } }
+C_UnitAuras.GetBuffDataByIndex = function(u, i) if u == "nameplate6" then return BUFFS6[i] end return nil end
+fire("NAME_PLATE_UNIT_ADDED", "nameplate6")
+""")
+check(ev('NS.stances[key("nameplate6")] and NS.stances[key("nameplate6")].st') == "Defensive" and ev('PF.nameplate6.stance:IsShown()'), "his stance buff: Defensive, on his plate")
+ex('BUFFS6[2] = { name = "Berserker Stance", spellId = 2458 }; tick(0.6); fire("UNIT_AURA", "nameplate6"); tick(0.1)')
+check(ev('NS.stances[key("nameplate6")].st') == "Berserker" and ev('PF.nameplate6.stance.icon:GetTexture()') == "Interface\\Icons\\Ability_Racial_Avatar", "his buffs changed: read again – Berserker")
+# the game hiding the buffs' names: asked by name
+ex(r"""
+local sn, sid = {}, {} SECRET[sn] = true SECRET[sid] = true
+BUFFS6 = { { name = sn, spellId = sid } }
+C_UnitAuras.GetAuraDataBySpellName = function(u, name, f) if u == "nameplate6" and name == "Battle Stance" then return { name = sn } end return nil end
+tick(0.6); fire("UNIT_AURA", "nameplate6"); tick(0.1)
+""")
+check(ev('NS.stances[key("nameplate6")].st') == "Battle", "the names hidden: asked by name – Battle")
+# /wx stance: what WatchX can see of your target's stance
+ex(r"""
+local oU, oN6, oC6, oP6, oE6, oCA6, oG6 = UnitIsUnit, UnitName, UnitClass, UnitIsPlayer, UnitExists, UnitCanAttack, UnitGUID
+local function T(u) return u == "target" and "nameplate6" or u end
+UnitName = function(u) return oN6(T(u)) end
+UnitClass = function(u) return oC6(T(u)) end
+UnitIsPlayer = function(u) return oP6(T(u)) end
+UnitExists = function(u) return oE6(T(u)) end
+UnitCanAttack = function(a, u) return oCA6(a, T(u)) end
+UnitGUID = function(u) return oG6(T(u)) end
+local oB, oS = C_UnitAuras.GetBuffDataByIndex, C_UnitAuras.GetAuraDataBySpellName
+C_UnitAuras.GetBuffDataByIndex = function(u, i) return oB(T(u), i) end
+C_UnitAuras.GetAuraDataBySpellName = function(u, n, f) return oS(T(u), n, f) end
+CHATLINES = {}
+SlashCmdList.WATCHX("stance")
+""")
+said = " ".join(str(v) for v in ev('CHATLINES').values())
+check("Holt" in said and "a friend" in said and "hidden by the game" in said and "Battle: |cff40ff40yes" in said and "WatchX knows: |cffc8a878Battle" in said,
+      "/wx stance: who, his buffs (hidden), asked by name, what WatchX knows")
+print("    /wx stance:", said[:400])
+C_UnitAuras_reset = ex('C_UnitAuras.GetBuffDataByIndex = nil; C_UnitAuras.GetAuraDataBySpellName = nil')
 errs = errors(ev)
 check(len(errs) == 0, "no Lua errors " + (str(errs[0])[:300] if errs else ""))
 print("potions:", "ALL PASSED" if not fails else "%d FAILED" % len(fails))
