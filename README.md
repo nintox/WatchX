@@ -42,6 +42,7 @@ Again any time: **What's new** at the top of the settings, or `/wx new`.
   The marks as have / need (hover: which pieces take them, how many wins or games). What quests, the weekly Field of
   Honor and kills bring outside battlegrounds, by quest. Your rank, the weekly cap, what to buy next; a line after
   each battleground; a small bar with your rank and the battlegrounds left (click it). Tick only what you want.
+  Ctrl-click a piece to try it on (a heading: the whole set).
 - **Who killed you** – killed by a player: the others on you too, and how much of the damage each dealt (from the
   game's damage meter): "62% · with Kari 30%" in the Killboard, your page and theirs. `/wx death` – the last one.
 - **Player cards** – click an enemy in any list: KOS (who added them, when) and bounty, last seen (by whom, where), lately, usual places,
@@ -112,7 +113,7 @@ Again any time: **What's new** at the top of the settings, or `/wx new`.
 - A health & mana bar mid-screen (off unless you switch it on): your health and mana (energy, rage), a white spark
   to the next regen tick and a blue one for the 5-second rule after you spend mana; combo points under it for rogues
   and druids; while you cast, what the spell will cost lit on the mana bar; your shields on the health bar if you
-  like, like Blizzard's (a striped field after your health). Placed, sized and styled like the other bars. `/wx res` – a test.
+  like, like Blizzard's (a striped field after your health); while you eat or drink, how far it takes you. Placed, sized and styled like the other bars. `/wx res` – a test.
 - A swing timer and a wand timer: thin bars mid-screen for your next melee swing (main / off hand) and your next
   wand shot (a hunter's Auto Shot), on the game's own swing times – exact. Its own settings page: width, height, size,
   colours, a gold / thin / no frame, names and seconds. The game's own swing bar is hidden while WatchX's is on (and

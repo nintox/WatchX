@@ -10176,6 +10176,28 @@ do (function()
     end
     function ns.RefreshEating() scan = nil; Draw() end   -- a fresh look at the buffs, drawn now
     function ns.EatingMove() ns.RefreshEating() end
+    -- What the food and drink you're on will still give: { hp = n, mp = n } – each buff's rate from its own text
+    -- ("restores 4410 mana over 30 sec") × the time it has left, the tile's own numbers (the health & mana bar draws it)
+    function ns.EatingGain()
+        local out = {}
+        for _, a in ipairs(Find()) do
+            for _, w in ipairs({ { "mp", "mana" }, { "hp", "health" } }) do
+                if (a.kind == w[1] or a.kind == "both") and a.left and a.left > 0 and a.index then
+                    local tk
+                    local key = "tick" .. w[2]
+                    if a.src then
+                        if a.src[key] == nil then
+                            local ps, amount, period = RateFromText(a.index, w[2])
+                            a.src[key] = ps and { ps = ps, amount = amount, period = period } or false
+                        end
+                        tk = a.src[key] or nil
+                    end
+                    if tk and tk.ps then out[w[1]] = (out[w[1]] or 0) + tk.ps * a.left end
+                end
+            end
+        end
+        return out
+    end
 
     -- Your buffs changed: looked at again on the next tick – or, while nothing shows, once a moment later (a burst
     -- of aura changes in a fight is one look, not dozens).
@@ -20638,7 +20660,7 @@ do (function()
                   "|cffffd100Your own page|r – Me · or |cffffd100/wx me|r  ·  |cffffd100/wx kos|r – who your KOS list reached",
                   "|cffffd100Killed?|r who was on you, and how much each dealt – |cffffd100/wx death|r",
                   "|cffffd100At a mailbox|r – one button pays every bounty you owe",
-                  "|cffffd100/wx plan|r – the PvP planner: what your rank gear costs, what you have, how many battlegrounds are left" },
+                  "|cffffd100/wx plan|r – the PvP planner: what your rank gear costs, what you have, how many battlegrounds are left · Ctrl-click a piece: try it on" },
           ticks = {
             Tick("Share my KOS list", "with my guild and friends", function() return db().kosShare ~= false end, function(v) db().kosShare = v end),
             Tick("WANTED bounties", "post them, claim them, get paid", function() return db().wantedOn ~= false end, function(v) db().wantedOn = v end),
@@ -20690,6 +20712,8 @@ do (function()
                 function(v) db().resFSR = v end),
             Tick("What your cast will cost", "lit on the mana bar while you cast", function() return db().resCost ~= false end,
                 function(v) db().resCost = v end),
+            Tick("While you eat or drink", "how far it still takes you, lit on the bar", function() return db().resEat ~= false end,
+                function(v) db().resEat = v; if ns.RefreshResources then ns.RefreshResources() end end),
             Tick("Shields on the health bar", "like Blizzard's: a striped field after your health", function()
                     local w = db().shieldWhere
                     return w == "health" or w == "both"
@@ -20942,6 +20966,12 @@ end)() end
 -- Every new feature gets a line here, and a tick in the setup guide.
 do (function()
     local NEWS = {   -- newest first
+        { v = "2.43.0", items = {
+            { "Try on your rank gear", "The PvP planner: Ctrl-click a piece – your character wears it in a window beside the planner (the wheel turns you round). Ctrl-click a heading: the whole set, its epic pieces, the weapons.",
+              "Interface\\Icons\\INV_Chest_Cloth_17", function() if ns.TogglePlanner then ns.TogglePlanner() end end },
+            { "Food and drink on the health & mana bar", "While you eat or drink, how far it still takes you is lit after the fill, and the % says where you'll end (54% » 95%) – the eating timer's own numbers. Settings > Health & mana: While you eat or drink.",
+              "Interface\\Icons\\INV_Drink_18", function() if ns.OpenWindow then ns.OpenWindow("resources") end end },
+        } },
         { v = "2.42.0", items = {
             { "Health & mana mid-screen", "Your health and mana (energy, rage) as bars mid-screen, with the regen ticks: a white spark runs to the next mana or energy tick, a blue one counts down the 5-second rule after you spend mana. Placed and sized like the other bars (Unlock bars). Off unless you switch it on: Settings > Health & mana, or the setup guide. /wx res: a test.",
               "Interface\\Icons\\INV_Potion_76", function() if ns.OpenWindow then ns.OpenWindow("resources") end end },

@@ -531,8 +531,69 @@ local function RowTooltip(self)
         GameTooltip:AddLine("Costs " .. Num(r.honor) .. " Honor" .. (r.mark and (" and " .. r.n .. " " .. MARK_NAME[r.mark] .. " marks") or "")
             .. ((r.rank or 0) > 0 and (" · Rank " .. r.rank) or "") .. (r.level and (" · level " .. r.level) or "") .. ".", 1, 0.82, 0, true)
     end
-    GameTooltip:AddLine("Click: in your goals or not · Shift-click: link it", 0.6, 0.6, 0.6, true)
+    GameTooltip:AddLine("Click: in your goals or not · Ctrl-click: try it on · Shift-click: link it", 0.6, 0.6, 0.6, true)
     GameTooltip:Show()
+end
+
+-- ---------------------------------------------------------------- trying it on (Ctrl-click)
+-- Your character in a window of WatchX's own beside the planner, the piece on it – not the game's dressing room:
+-- that's one of the game's windows, and opened from an addon it stops the game's windows working on Forever.
+local tryWin
+local function RowItem(r) return r.kind == "seal" and r.epic or r.id end
+local function BuildTryOn()
+    local K = ns.Kit
+    local f = CreateFrame("Frame", "WatchXTryOn", UIParent)
+    tryWin = f
+    f:SetSize(270, 400)
+    f:SetFrameStrata("DIALOG")
+    f:SetToplevel(true)
+    f:SetMovable(true)
+    f:EnableMouse(true)
+    f:RegisterForDrag("LeftButton")
+    f:SetClampedToScreen(true)
+    f:SetScript("OnDragStart", f.StartMoving)
+    f:SetScript("OnDragStop", f.StopMovingOrSizing)
+    K.Window(f, "Try on")
+    if f.SetBackdropColor and ns.STONE then f:SetBackdropColor(ns.STONE[1], ns.STONE[2], ns.STONE[3], 1) end
+    tinsert(UISpecialFrames, "WatchXTryOn")
+    K.CloseX(f)
+    local m = CreateFrame("DressUpModel", nil, f)
+    m:SetPoint("TOPLEFT", f, "TOPLEFT", 12, -38)
+    m:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -12, 44)
+    m:EnableMouse(true)
+    m:EnableMouseWheel(true)
+    m.facing = 0
+    m:SetScript("OnMouseWheel", function(self, d)   -- (the wheel turns you round)
+        self.facing = (self.facing or 0) + d * 0.35
+        pcall(self.SetFacing, self, self.facing)
+    end)
+    m:SetScript("OnEnter", function(self) K.Tip(self, "Try on", "Ctrl-click a piece in the planner: on you here.", "Wheel: turn round.") end)
+    m:SetScript("OnLeave", GameTooltip_Hide)
+    f.model = m
+    local dress = K.Button(f, "Your gear", 100, 22, function() pcall(m.Dress, m) end)
+    dress:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 14, 12)
+    local undress = K.Button(f, "Undress", 100, 22, function() pcall(m.Undress, m) end)
+    undress:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -14, 12)
+    f:Hide()
+end
+-- these pieces on you (beside the planner; the first time with what you wear)
+function P.TryOn(ids)
+    if not tryWin then BuildTryOn() end
+    local f = tryWin
+    if not f:IsShown() then
+        f:ClearAllPoints()
+        if win and win:IsShown() then f:SetPoint("TOPLEFT", win, "TOPRIGHT", 4, 0)
+        else f:SetPoint("CENTER", UIParent, "CENTER", 320, 0) end
+        f:Show()
+        pcall(f.model.SetUnit, f.model, "player")
+        pcall(f.model.Dress, f.model)
+    end
+    local function On()
+        for _, id in ipairs(ids) do pcall(f.model.TryOn, f.model, "item:" .. id) end
+    end
+    On()
+    if C_Timer then C_Timer.After(0.1, On) end   -- (again once the model is in: the first time it may not be yet)
+    f.tried = ids
 end
 
 local function ListRow()
@@ -561,6 +622,7 @@ local function ListRow()
     r:RegisterForClicks("AnyUp")
     r:SetScript("OnClick", function(self)
         if not self.item then return end
+        if IsControlKeyDown and IsControlKeyDown() then P.TryOn({ RowItem(self.item.row) }) return end
         if IsShiftKeyDown and IsShiftKeyDown() then
             local link = ItemLink(self.item.row.kind == "seal" and self.item.row.epic or self.item.row.id)
             if link and ChatEdit_InsertLink then ChatEdit_InsertLink(link) end
@@ -589,6 +651,16 @@ local function HeadRow()
     local E = ns.Kit and ns.Kit.EDGE or { 0.8, 0.64, 0.3 }
     h.line:SetColorTexture(E[1], E[2], E[3], 0.3)
     h.text:SetTextColor(E[1], E[2], E[3])
+    -- Ctrl-click a heading: the whole lot on you (the set, its epic pieces, the weapons)
+    h:RegisterForClicks("AnyUp")
+    h:SetScript("OnClick", function(self)
+        if not (IsControlKeyDown and IsControlKeyDown() and self.rows) then return end
+        local ids = {}
+        for _, it in ipairs(self.rows) do ids[#ids + 1] = RowItem(it.row) end
+        P.TryOn(ids)
+    end)
+    h:SetScript("OnEnter", function(self) ns.Kit.Tip(self, self.text:GetText() or "", "Ctrl-click: try them all on.") end)
+    h:SetScript("OnLeave", GameTooltip_Hide)
     return h
 end
 
@@ -828,6 +900,7 @@ local function PaintList(s, out)
         h:SetPoint("TOPLEFT", f.list, "TOPLEFT", 0, y)
         h.text:SetText(g.title)
         h.count:SetText(g.owned .. " of " .. #g.rows .. " owned")
+        h.rows = g.rows
         h:Show()
         y = y - 24
         for _, it in ipairs(g.rows) do

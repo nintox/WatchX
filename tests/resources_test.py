@@ -122,6 +122,17 @@ ex('fire("UNIT_SPELLCAST_STOP", "player", "g6", 999); NS.db.resCost = false; fir
 check(not ev('WatchXResources.mp.sb.cost:IsShown()'), "switched off: nothing lit")
 ex('fire("UNIT_SPELLCAST_STOP", "player", "g7", 116); NS.db.resCost = nil')
 
+# food and drink: how far it still takes you, lit after the fill, and "54% » 91%"
+ex('NS.db.resShow = "always"; HP, MP, MPMAX = 3000, 1500, 2760; ORIG_EG = NS.EatingGain; NS.EatingGain = function() return { mp = 1000 } end; NS.Res.gainAt = nil; NS.RefreshResources()')
+check(ev('WatchXResources.mp.sb.incoming:IsShown()'), "drinking: the rest lit after the mana")
+check(ev('(function() local p, rel, rp = WatchXResources.mp.sb.incoming:GetPoint(1) return p .. " " .. rp .. " " .. tostring(rel == WatchXResources.mp.sb:GetStatusBarTexture()) end)()') == "TOPLEFT TOPRIGHT true",
+      "…after the fill")
+check(ev('WatchXResources.mp.sb.text:GetText()') == "54% |cffcccccc»|r 91%", "where it ends: 54%% » 91%% (%s)" % ev('WatchXResources.mp.sb.text:GetText()'))
+check(not ev('WatchXResources.hp.sb.incoming:IsShown()'), "no food: nothing on the health bar")
+ex('NS.EatingGain = function() return {} end; NS.Res.gainAt = nil; NS.RefreshResources()')
+check(not ev('WatchXResources.mp.sb.incoming:IsShown()') and ev('WatchXResources.mp.sb.text:GetText()') == "54%", "done drinking: gone")
+ex('NS.EatingGain = ORIG_EG; NS.Res.gainAt = nil; NS.db.resShow = nil; HP, MP = 3000, 2760; NS.RefreshResources()')
+
 # your shields on the health bar, like Blizzard's: a striped field after your health, a glow when they'd take more
 ex('ABS = 0; UnitGetTotalAbsorbs = function() return ABS end; NS.db.shieldWhere = "health"; HP, HPMAX, MP = 2000, 3000, 1500; NS.RefreshResources()')
 AB = 'WatchXResources.hp.sb.absorb'

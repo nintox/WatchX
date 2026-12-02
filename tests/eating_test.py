@@ -66,6 +66,9 @@ check("26%|r |cffcccccc»|r" in t, "hidden: now » end through the curve: " + t)
 # "X over Y sec": an even share each second
 ex('MP = 1000; AURAS = { { name = "Food", spellId = 2, icon = 1, expirationTime = T + 30, duration = 30 } }; TIPS = { "Restores 1,338 health over 30 sec." }; fire("UNIT_AURA", "player"); tick(0.5)')
 check("+45" in str(ev('WatchXEating.rows[1].tick.__text')), "food over 30 s: +45 a second: " + str(ev('WatchXEating.rows[1].tick.__text')))
+g = ev('NS.EatingGain().hp')
+check(g is not None and abs(g - 44.6 * 29.5) < 2, "what the food will still give (the health & mana bar): 44.6 a second × 29.5 s left (%s)" % g)
+check(ev('NS.EatingGain().mp') is None, "…food: no mana")
 
 ex('AURAS = {}; fire("UNIT_AURA", "player"); tick(0.5)')
 check(not ev('WatchXEating:IsShown()'), "done eating: gone")

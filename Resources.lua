@@ -1,6 +1,7 @@
 -- WatchX – your health and mana (energy, rage) mid-screen, with the regen ticks: a spark runs across the mana or
 -- energy bar to the next tick (every 2 s), and after you spend mana a second one counts down the 5-second rule.
--- While you cast, the part of your mana the spell will take lights up on the bar (pulsing). Your shields on the
+-- While you eat or drink, how far it still takes you is lit after the fill (and "54% » 95%"), like the eating
+-- timer's icon says. While you cast, the part of your mana the spell will take lights up on the bar (pulsing). Your shields on the
 -- health bar if you like, like Blizzard's own: a striped field after your health as far as they'd soak up, a glow at
 -- its end when they'd take more than you're missing – what doesn't fit there lies striped over the end of your health,
 -- so a shield shows at full health too (Settings > Shield or Health & mana: "Where"). Combo points under it if
@@ -204,6 +205,25 @@ local function Build()
     K.LoadPoint(fr, "resPoint", { "TOP", "CENTER", 0, -150 })
     fr.hp = Bar()
     fr.mp = Bar()
+    -- what the food or drink you're on will still give: a lighter field after the fill, cut at the bar's end (like
+    -- Blizzard's heal coming in) – the eating timer's own numbers, a hidden maximum drawn by the game
+    for _, h in ipairs({ fr.hp, fr.mp }) do
+        local sb = h.sb
+        local clip = CreateFrame("Frame", nil, sb)
+        clip:SetAllPoints(sb)
+        if clip.SetClipsChildren then clip:SetClipsChildren(true) end
+        clip:SetFrameLevel((sb:GetFrameLevel() or 1) + 1)
+        local inc = CreateFrame("StatusBar", nil, clip)
+        local bfill = sb:GetStatusBarTexture()
+        inc:SetPoint("TOPLEFT", bfill, "TOPRIGHT", 0, 0)
+        inc:SetPoint("BOTTOMLEFT", bfill, "BOTTOMRIGHT", 0, 0)
+        inc:SetWidth(100)
+        inc:SetStatusBarTexture("Interface\\Buttons\\WHITE8X8")
+        inc:SetMinMaxValues(0, 1)
+        inc:SetValue(0)
+        inc:Hide()
+        sb.incoming = inc
+    end
     do   -- your shields on the health bar, like Blizzard's: a striped field after your health, a glow at the end
         local sb = fr.hp.sb
         local clip = CreateFrame("Frame", nil, sb)   -- (what'd go past the bar's end is cut there)
@@ -375,6 +395,8 @@ function R.Look()
     end
     Words(fr.hp.sb.shieldText)
     fr.hp.sb.absorb:SetWidth(math.max(1, W - 2 * inset))
+    fr.hp.sb.incoming:SetWidth(math.max(1, W - 2 * inset))
+    fr.mp.sb.incoming:SetWidth(math.max(1, W - 2 * inset))
     fr.hp.sb.absorbRev:SetWidth(math.max(1, W - 2 * inset))
     fr.tick.mv:SetOffset(W - 2 * inset - 2, 0)   -- (the sparks' run: the bar's inside)
     fr.five.mv:SetOffset(W - 2 * inset - 2, 0)
@@ -408,6 +430,11 @@ local function Text(sb, cur, max, what, pt)
     if mode == "both" then
         Values(sb.left, cur, max)
         Percent(sb.text, cur, max, what, pt)
+        -- eating or drinking: where it ends ("54% » 95%", the numbers readable)
+        local c, m, g = tonumber(Plain(cur)), tonumber(Plain(max)), sb.gain
+        if c and m and m > 0 and g and g > 0 then
+            sb.text:SetText(math.floor(c / m * 100 + 0.5) .. "% |cffcccccc»|r " .. math.floor(math.min(m, c + g) / m * 100 + 0.5) .. "%")
+        end
     elseif mode == "value" then
         sb.left:SetText("")
         Values(sb.text, cur, max)
@@ -464,8 +491,10 @@ function R.Update()
     fr:Show()
     local sample = Sample()
     -- health
+    local gain = (Opt("resEat", true) ~= false) and R.Gain() or {}
     if fr.hp:IsShown() then
         Paint(fr.hp, OwnColor("resHpColor", HCOLOR))
+        R.Incoming(fr.hp, gain.hp, UnitHealthMax("player"), OwnColor("resHpColor", HCOLOR))
         Fill(fr.hp.sb, UnitHealth("player"), UnitHealthMax("player"))
         Text(fr.hp.sb, UnitHealth("player"), UnitHealthMax("player"), "hp")
         R.Absorb(sample)
@@ -474,6 +503,7 @@ function R.Update()
     if fr.mp:IsShown() then
         local pt = PowerType()
         Paint(fr.mp, pt == 0 and OwnColor("resMpColor", PCOLOR[0]) or PCOLOR[pt] or PCOLOR[0])
+        R.Incoming(fr.mp, pt == 0 and gain.mp or nil, UnitPowerMax("player", pt), pt == 0 and OwnColor("resMpColor", PCOLOR[0]) or PCOLOR[pt] or PCOLOR[0])
         Fill(fr.mp.sb, UnitPower("player", pt), UnitPowerMax("player", pt))
         Text(fr.mp.sb, UnitPower("player", pt), UnitPowerMax("player", pt), "mp", pt)
         if pt ~= 0 and pt ~= 3 then fr.tick.ag:Stop(); fr.tick:Hide() end   -- (no ticks for rage)
@@ -575,6 +605,27 @@ function R.Absorb(sample)
     if #parts > 0 then sb.shieldText:SetText(table.concat(parts, " "))
     elseif pa then sb.shieldText:SetText("|cffffd100+" .. Short(pa) .. "|r")
     elseif not pcall(sb.shieldText.SetFormattedText, sb.shieldText, "|cffffd100+%d|r", a) then sb.shieldText:SetText("") end
+end
+
+-- ---------------------------------------------------------------- what the food and drink will still give
+-- (read at most twice a second: the eating timer's buff list)
+function R.Gain()
+    local now = GetTime()
+    if R.gainAt and now - R.gainAt < 0.5 then return R.gain end
+    R.gainAt = now
+    local ok, g = pcall(ns.EatingGain or function() return {} end)
+    R.gain = ok and type(g) == "table" and g or {}
+    return R.gain
+end
+-- lit after the fill: as far as it still takes you (the bar's end cuts the rest)
+function R.Incoming(holder, gain, max, c)
+    local inc = holder.sb.incoming
+    holder.sb.gain = gain
+    if not (gain and gain > 0) or Opt("resEat", true) == false then inc:Hide() return end
+    inc:SetStatusBarColor(c[1] + (1 - c[1]) * 0.35, c[2] + (1 - c[2]) * 0.35, c[3] + (1 - c[3]) * 0.35, 0.5)
+    pcall(inc.SetMinMaxValues, inc, 0, max)
+    pcall(inc.SetValue, inc, gain)
+    inc:Show()
 end
 
 -- ---------------------------------------------------------------- what your cast will cost
@@ -827,6 +878,7 @@ function ns.BuildResourceSettings()
     check("Regen ticks", "a white spark runs to the next mana or energy tick (every 2 seconds)", "resTicks", true)
     check("The 5-second rule", "a blue spark after you spend mana: 5 seconds before your spirit regen is back", "resFSR", true)
     check("What your cast will cost", "while you cast (Frostbolt …): the part of your mana it takes, lit on the bar", "resCost", true)
+    check("While you eat or drink", "how far it still takes you, lit after the fill – 54% » 95%, like the eating timer's icon", "resEat", true)
     check("Combo points under it", "rogues and druids: the pips on your target", "resCombo", false)
     cycle("Your shields", "on the health bar like Blizzard's (a striped field after your health) · their own bar · both",
         "shieldWhere", "bar", { "bar", "health", "both" }, { health = "Health bar", bar = "Own bar", both = "Both" })

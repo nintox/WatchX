@@ -49,9 +49,10 @@ check(not ev('shown()'), "in a fight: not yet")
 ex('COMBAT = false; fire("PLAYER_REGEN_ENABLED")')
 check(ev('shown()'), "the fight over: shown")
 
-# 5) Show on a line: that part (the PvP planner line: the planner)
-ex('''for _, f in ipairs(FRAMES) do if f.__parent == WatchXNews and f.name and f.name:GetText() == "PvP planner" then f.try:GetScript("OnClick")(f.try) end end; tick(1, 0.1)''')
-check(ev('WatchXPlanner ~= nil and WatchXPlanner:IsShown()'), "Show on a line: that part (the PvP planner)")
+# 5) Show on a line: that part (the newest line's own action runs)
+ex('''CLICKED = false; local it = NS.NEWS[1].items[1]; it[4] = function() CLICKED = true end; NS.ShowNews()
+for _, f in ipairs(FRAMES) do if f.__parent == WatchXNews and f.name and f.name:GetText() == it[1] then f.try:GetScript("OnClick")(f.try) end end; tick(1, 0.1)''')
+check(ev('CLICKED') == True, "Show on a line: that part (the newest line's action)")
 
 # 6) /wx new, and the settings button
 ex('WatchXNews:Hide(); SlashCmdList.WATCHX("new")')

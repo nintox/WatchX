@@ -197,6 +197,23 @@ ex('WatchXPlanner.cells[4]:GetScript("OnClick")(WatchXPlanner.cells[4]); tick(1.
 check(ev('P.Week()') == 4, "an earlier week can be picked")
 ex('P.SetWeek(5); WatchXPlanner:Hide()')
 
+# Ctrl-click: try it on (WatchX's own window with your character, not the game's dressing room)
+ex(r'''
+CTRL = false; function IsControlKeyDown() return CTRL end
+WatchXPlanner:Show(); tick(1.5)
+for _, r in ipairs(WatchXPlanner.rows) do if r.item and r.item.row.id == 272727 then ROW1 = r end end
+for _, r in ipairs(WatchXPlanner.rows) do if r.item and r.item.row.kind == "seal" then SEALROW = r break end end
+CTRL = true; ROW1:GetScript("OnClick")(ROW1)
+''')
+check(ev('WatchXTryOn ~= nil and WatchXTryOn:IsShown()'), "Ctrl-click a piece: the Try on window")
+check(ev('WatchXTryOn.tried[1]') == 272727, "…with that piece on you")
+check(ev('P.Store().pick[272727]') is None, "…and it's not ticked off by it")
+ex('SEALROW:GetScript("OnClick")(SEALROW)')
+check(ev('WatchXTryOn.tried[1] == SEALROW.item.row.epic'), "an epic upgrade: the epic piece it makes")
+ex('local h = WatchXPlanner.heads[1]; h:GetScript("OnClick")(h)')
+check(ev('#WatchXTryOn.tried') == 8, "Ctrl-click a heading: the whole set (%s)" % ev('#WatchXTryOn.tried'))
+ex('CTRL = false; WatchXTryOn:Hide(); WatchXPlanner:Hide()')
+
 # ---- the bar (level 60): shown, and it snaps when unlocked
 ex('P.RefreshBar()')
 check(ev('WatchXPlanBar ~= nil and WatchXPlanBar:IsShown()'), "the planner bar is shown")
