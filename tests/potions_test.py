@@ -269,6 +269,42 @@ check(ev('NS.stances[key("nameplate6")].st') == "Defensive", "…and WatchX took
 ex('tick(61, 1)')
 check(any("Stance watch: over" in str(v) for v in ev('CHATLINES').values()), "over after a minute")
 C_UnitAuras_reset = ex('C_UnitAuras.GetBuffDataByIndex = nil; C_UnitAuras.GetAuraDataBySpellName = nil')
+# in a fight their casts are hidden, the news of their buffs isn't: potions and cooldowns from it
+ex(r"""
+NS.db.nearby = true; NS.db.plateCooldowns = nil; NS.db.platePotions = nil
+SPELLS[5277] = "Evasion"; SPELLS[1022] = "Blessing of Protection"; SPELLS[768] = "Cat Form"; SPELLS[9634] = "Dire Bear Form"
+local oUU = UnitIsUnit
+UnitIsUnit = function(a, b) if a == b then return true end return oUU(a, b) end
+function news(u, list, gone) fire("UNIT_AURA", u, { addedAuras = list, removedAuraInstanceIDs = gone }) end
+""")
+ex('news("nameplate1", { { name = "Free Action", spellId = 6615, isHelpful = true, expirationTime = GetTime() + 30, duration = 30, auraInstanceID = 61 } }); tick(0.2)')
+check(ev('NS.ActivePotions(NS.nearby[key("nameplate1")])[1] and NS.ActivePotions(NS.nearby[key("nameplate1")])[1].label') == "Free Action",
+      "a fight (his cast hidden): Free Action from the news of his buffs")
+check(ev('PF.nameplate1.pots[1]:IsShown()'), "…on his plate")
+ex('news("nameplate1", { { name = "Evasion", spellId = 5277, isHelpful = true, auraInstanceID = 62 } }); tick(0.2)')
+check(ev('NS.nearby[key("nameplate1")].cds and NS.nearby[key("nameplate1")].cds.Evasion ~= nil'), "Evasion on him: his cooldown, from the news")
+ex('news("nameplate1", { { name = "Blessing of Protection", spellId = 1022, isHelpful = true, sourceUnit = "nameplate9", auraInstanceID = 63 } }); tick(0.2)')
+check(ev('NS.nearby[key("nameplate1")].cds["Blessing of Protection"] == nil'), "a Blessing of Protection a paladin gave him: not his cooldown")
+ex('news("nameplate1", { { name = "Blessing of Protection", spellId = 1022, isHelpful = true, sourceUnit = "nameplate1", auraInstanceID = 64 } }); tick(0.2)')
+check(ev('NS.nearby[key("nameplate1")].cds["Blessing of Protection"] ~= nil'), "…one he gave himself: his")
+ex('news("nameplate1", { { name = "Dazed", spellId = 1604, isHelpful = false, auraInstanceID = 65 } }); tick(0.2)')
+check(ev('NS.nearby[key("nameplate1")].cds.Dazed == nil'), "a debuff on him: nothing of his")
+# no Enemies list here (a battleground): kept for his plate only – no list entry, no cards
+ex('NS.db.nearby = false; ENEMY.nameplate7 = { "Brute", "ROGUE" }; fire("NAME_PLATE_UNIT_ADDED", "nameplate7"); news("nameplate7", { { name = "Speed", spellId = 2379, isHelpful = true, auraInstanceID = 71 } }); tick(0.2)')
+check(ev('NS.nearby[key("nameplate7")] == nil') and ev('NS.plateOnly[key("nameplate7")] ~= nil'), "the list off: kept for his plate only (no list entry)")
+check(ev('PF.nameplate7 and PF.nameplate7.pots[1] and PF.nameplate7.pots[1]:IsShown()'), "…Swiftness on his plate all the same")
+ex('NS.db.nearby = true')
+# a druid's form: from the news (and his cast out of a fight), gone again when its buff goes
+ex('news("nameplate2", { { name = "Cat Form", spellId = 768, isHelpful = true, auraInstanceID = 81 } }); tick(0.2)')
+check(ev('NS.stances[key("nameplate2")] and NS.stances[key("nameplate2")].st') == "Cat", "a druid in Cat Form: Cat")
+check(ev('PF.nameplate2.stance:IsShown() and PF.nameplate2.stance.icon:GetTexture()') == "Interface\\Icons\\Ability_Druid_CatForm", "…its icon on his plate")
+ex('news("nameplate2", { { name = "Dire Bear Form", spellId = 9634, isHelpful = true, auraInstanceID = 82 } }, { 81 }); tick(0.2)')
+check(ev('NS.stances[key("nameplate2")].st') == "Bear", "Cat to Dire Bear: Bear")
+ex('news("nameplate2", {}, { 82 }); tick(0.2)')
+check(ev('NS.stances[key("nameplate2")] == nil') and not ev('PF.nameplate2.stance:IsShown()'), "the form's buff gone: caster form – no icon")
+ex('cast("nameplate2", 768); tick(0.2)')
+check(ev('NS.stances[key("nameplate2")].st') == "Cat", "his Cat Form cast (out of a fight): Cat")
+check(ev('NS.STANCE_TAGS.Cat') == "CAT" and ev('NS.STANCE_TAGS.Defensive') == "DEF", "the list's words: CAT, DEF …")
 errs = errors(ev)
 check(len(errs) == 0, "no Lua errors " + (str(errs[0])[:300] if errs else ""))
 print("potions:", "ALL PASSED" if not fails else "%d FAILED" % len(fails))

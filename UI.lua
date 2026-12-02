@@ -4992,7 +4992,7 @@ function ns.BuildNearbySettings()
         function() return db().platePotions ~= false end, function(v) db().platePotions = v; ns.UpdatePlates() end)
     check("Combo points", "rogues and druids: pips under your target's nameplate (players and mobs)",
         function() return db().plateCombo ~= false end, function(v) db().plateCombo = v; if ns.UpdateCombo then ns.UpdateCombo() end end)
-    check("Warriors' stance", "Battle, Defensive or Berserker – by the class icon, enemies and friends, and in the list  ·  /wx stance",
+    check("Warriors' stance, druids' form", "Defensive, Berserker … Cat, Bear, Travel … – by the class icon, enemies and friends, and in the list  ·  /wx stance",
         function() return db().plateStance ~= false end, function(v) db().plateStance = v; ns.UpdatePlates() end)
     check("Cooldowns they use", "Blind, Vanish, Ice Block, trinket … over the icon until they're back",
         function() return db().plateCooldowns ~= false end, function(v) db().plateCooldowns = v; ns.UpdatePlates() end)
@@ -6484,7 +6484,8 @@ local function PaintNearbyRow(r, e, now)
         end
     end
     if e.stance and ns.db.plateStance ~= false then
-        tags = tags .. "|cffc8a878" .. (e.stance == "Defensive" and "DEF" or e.stance == "Berserker" and "BERS" or "BATTLE") .. "|r  "
+        local form = ns.DRUID_FORMS and ns.DRUID_FORMS[e.stance] == true
+        tags = tags .. (form and "|cffff7d0a" or "|cffc8a878") .. ((ns.STANCE_TAGS and ns.STANCE_TAGS[e.stance]) or tostring(e.stance):upper()) .. "|r  "
     end
     local lvl = (e.level and e.level > 0) and tostring(e.level) or "??"
     local info = tags .. lvl .. " " .. ClassName(e.class) .. (near and "" or ("  |cffaaaaaa" .. Ago(now - e.last) .. "|r"))
@@ -14049,7 +14050,7 @@ function ns.PaintPlateExtras(f, unit, hostile)
     local pkey = Readable(UnitIsPlayer(unit)) == true and ns.PlayerKey(unit) or nil
     local key = hostile and pkey
     local demo = ns.PlateDemoFor(unit)
-    local e = demo or (key and ns.nearby and ns.nearby[key])
+    local e = demo or (key and ns.nearby and ns.nearby[key]) or (key and ns.plateOnly and ns.plateOnly[key])
     local size = f.size or PLATE_ICON
     local ps = math.floor(size * 0.72 + 0.5)
     local row = {}   -- (the class icon at the side: the stance and the potions in one row over the plate)
@@ -14062,10 +14063,11 @@ function ns.PaintPlateExtras(f, unit, hostile)
             f.stance.icon = f.stance:CreateTexture(nil, "ARTWORK")
             f.stance.icon:SetAllPoints()
             f.stance.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-            local edge = f.stance:CreateTexture(nil, "BACKGROUND")
-            edge:SetPoint("TOPLEFT", -1, 1); edge:SetPoint("BOTTOMRIGHT", 1, -1)
-            edge:SetColorTexture(0.78, 0.66, 0.47, 1)
+            f.stance.edge = f.stance:CreateTexture(nil, "BACKGROUND")
+            f.stance.edge:SetPoint("TOPLEFT", -1, 1); f.stance.edge:SetPoint("BOTTOMRIGHT", 1, -1)
         end
+        if ns.DRUID_FORMS and ns.DRUID_FORMS[st] == true then f.stance.edge:SetColorTexture(1, 0.49, 0.04, 1)   -- (a druid's: orange)
+        else f.stance.edge:SetColorTexture(0.78, 0.66, 0.47, 1) end
         f.stance:SetSize(ps, ps)
         f.stance.icon:SetTexture(ns.STANCE_ICONS and ns.STANCE_ICONS[st] or "Interface\\Icons\\INV_Sword_04")
         f.stance:ClearAllPoints()
@@ -14167,7 +14169,7 @@ function ns.StanceReport()
     local hostile = ns.IsHostilePlayer(u)
     P(("Stance – %s: %s, %s."):format(Readable((UnitName(u))) or "your target", class and class:lower() or "class hidden",
         hostile and "an enemy" or "a friend"))
-    if class and class ~= "WARRIOR" then P("Only warriors have a stance.") end
+    if class and class ~= "WARRIOR" and class ~= "DRUID" then P("Only warriors have a stance (and druids a form).") end
     -- their buffs, as the game gives them to addons
     local A = C_UnitAuras
     local n, hidden, names = 0, 0, {}
@@ -14529,11 +14531,13 @@ function ns.UpdatePlates()
 end
 
 local function OnPlateEvent(_, event, unit, info)
-    if event == "UNIT_AURA" then   -- (a warrior changed stance: the game's news of his buffs says which)
-        if type(unit) ~= "string" or db().plateStance == false or not ns.StanceFromAuras then return end
+    if event == "UNIT_AURA" then   -- (the game's news of a player's buffs: a stance, a form, a potion, a cooldown)
+        if type(unit) ~= "string" then return end
         local plate = unit:find("^nameplate%d+$") and plateUnits[unit]
         if not (plate or unit == "target" or unit == "focus" or unit:find("^party%d$") or unit:find("^raid%d+$")) then return end
-        local _, changed = ns.StanceFromAuras(unit, info)
+        local changed
+        if db().plateStance ~= false and ns.StanceFromAuras then _, changed = ns.StanceFromAuras(unit, info) end
+        if (plate or unit == "target" or unit == "focus") and ns.TricksFromAuras then ns.TricksFromAuras(unit, info) end
         if changed and plate then UpdatePlate(unit) end
         return
     end
@@ -21197,6 +21201,12 @@ end)() end
 -- Every new feature gets a line here, and a tick in the setup guide.
 do (function()
     local NEWS = {   -- newest first
+        { v = "2.45.0", items = {
+            { "Potions and cooldowns in a fight", "In a fight Forever hides what enemies cast, but not the buffs they get: their potions (Free Action, Swiftness …) and the cooldowns that give a buff (Evasion, Ice Block, Divine Shield, Barkskin, Berserker Rage …) now show on their nameplates in a fight too – and in battlegrounds, with the Enemies list hidden there.",
+              "Interface\\Icons\\INV_Potion_04", function() if ns.OpenNearbySettings then ns.OpenNearbySettings("plates") end end },
+            { "Druids' form on their nameplates", "Cat, Bear, Travel, Aquatic, Moonkin – by the class icon with an orange edge, like a warrior's stance, and in the list; gone when they're back in caster form. A warrior's stance in a fight too: from a buff only one stance gives (Shield Block, Recklessness …).",
+              "Interface\\Icons\\Ability_Druid_CatForm", function() if ns.OpenNearbySettings then ns.OpenNearbySettings("plates") end end },
+        } },
         { v = "2.44.0", items = {
             { "Warriors' stance, friends too", "A warrior's stance on friendly nameplates too (with their class icon on), and in battlegrounds with the Enemies list hidden there. It's seen the moment they change stance (Forever hides the stance buff, but says when it changes), or use an ability only one stance allows (Overpower, Charge, Shield Block, Whirlwind …). /wx stance: what WatchX can see of your target's.",
               "Interface\\Icons\\Ability_Warrior_DefensiveStance", function() if ns.OpenNearbySettings then ns.OpenNearbySettings("plates") end end },

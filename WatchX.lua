@@ -1683,10 +1683,26 @@ do   -- (its own block: the main chunk is at Lua's 200-locals limit)
         ["Sweeping Strikes"] = "Battle", ["Berserker Rage"] = "Berserker", Recklessness = "Berserker",
         [2565] = "Defensive", [871] = "Defensive", [20230] = "Battle", [12292] = "Battle", [18499] = "Berserker", [1719] = "Berserker" }
     ns.STANCE_ICONS = { Battle = "Interface\\Icons\\Ability_Warrior_OffensiveStance",
-        Defensive = "Interface\\Icons\\Ability_Warrior_DefensiveStance", Berserker = "Interface\\Icons\\Ability_Racial_Avatar" }
-    local function IsWarrior(unit)
+        Defensive = "Interface\\Icons\\Ability_Warrior_DefensiveStance", Berserker = "Interface\\Icons\\Ability_Racial_Avatar",
+        Cat = "Interface\\Icons\\Ability_Druid_CatForm", Bear = "Interface\\Icons\\Ability_Racial_BearForm",
+        Travel = "Interface\\Icons\\Ability_Druid_TravelForm", Aquatic = "Interface\\Icons\\Ability_Druid_AquaticForm",
+        Moonkin = "Interface\\Icons\\Spell_Nature_ForceOfNature", Tree = "Interface\\Icons\\Ability_Druid_TreeofLife" }
+    -- a druid's forms (by name and spell ID): on his nameplate like a warrior's stance (kept in the same place)
+    ns.DRUID_FORMS = { ["Cat Form"] = "Cat", ["Bear Form"] = "Bear", ["Dire Bear Form"] = "Bear", ["Travel Form"] = "Travel",
+        ["Aquatic Form"] = "Aquatic", ["Moonkin Form"] = "Moonkin", ["Tree of Life"] = "Tree",
+        [768] = "Cat", [5487] = "Bear", [9634] = "Bear", [783] = "Travel", [1066] = "Aquatic", [24858] = "Moonkin", [33891] = "Tree",
+        Cat = true, Bear = true, Travel = true, Aquatic = true, Moonkin = true, Tree = true }   -- (and: is this one a form)
+    -- in the Enemies list
+    ns.STANCE_TAGS = { Battle = "BATTLE", Defensive = "DEF", Berserker = "BERS", Cat = "CAT", Bear = "BEAR", Travel = "TRAVEL",
+        Aquatic = "AQUA", Moonkin = "MOONKIN", Tree = "TREE" }
+    -- buffs others can give (a paladin's Blessing of Protection, a priest's Power Infusion): his cooldown only when he
+    -- gave it himself
+    ns.GIVEN_BUFFS = { ["Blessing of Protection"] = true, ["Blessing of Freedom"] = true, ["Power Infusion"] = true,
+        Innervate = true, ["Fear Ward"] = true, ["Blessing of Sacrifice"] = true }
+    -- a warrior (or, given a class, one of that: "DRUID")
+    local function IsWarrior(unit, class)
         local _, c = UnitClass(unit)
-        return Plain(c) == "WARRIOR"
+        return Plain(c) == (class or "WARRIOR")
     end
     -- Cooldowns they use (Settings > Nameplates): how long until each is back – WatchX's own numbers for the PvP ones
     -- (classic's, without talents), else the game's base cooldown for that spell. Only those at least db.cdMin seconds.
@@ -1742,21 +1758,27 @@ do   -- (its own block: the main chunk is at Lua's 200-locals limit)
         if not cd then return nil end
         return cd >= math.max(1, tonumber(db.cdMin) or 10) and cd or nil
     end
-    function ns.OnEnemyTrick(unit, spellID)
+    -- A spell an enemy cast – or (aura: its AuraData) a buff that just came on him, from the game's news of his buffs:
+    -- in a fight Forever hides his casts but not that news (seen in game), so potions and cooldowns that give a buff
+    -- are seen in a fight too. With the Enemies list off or hidden here (a battleground) they're kept for his
+    -- nameplate only (ns.plateOnly – no cards, no history).
+    function ns.OnEnemyTrick(unit, spellID, aura)
         if type(unit) ~= "string" then return end
         if not (unit == "target" or unit == "focus" or unit == "mouseover" or unit:find("^nameplate%d+$")) then return end
-        do   -- a warrior's stance: friend or foe, with the Enemies list or without (a battleground) – their nameplates show it
+        if not aura then   -- a warrior's stance, a druid's form: friend or foe, with the list or without (their plates)
             local id = Plain(spellID)
             local nm = type(id) == "number" and (POTION_IDS[id] or SpellName(id)) or nil
             local st = type(nm) == "string" and (STANCES[nm] or STANCE_OF[nm]) or nil
-            if st and Plain(UnitIsPlayer(unit)) == true and IsWarrior(unit) then ns.NoteStance(unit, st) end
+            local player = Plain(UnitIsPlayer(unit)) == true
+            if st and player and IsWarrior(unit) then ns.NoteStance(unit, st) end
+            local form = type(nm) == "string" and ns.DRUID_FORMS[nm] or nil
+            if form and player and IsWarrior(unit, "DRUID") then ns.NoteStance(unit, form) end
         end
-        if not db.nearby or not ns.NearbyHere() then return end
         spellID = Plain(spellID)
         if type(spellID) ~= "number" then return end
         local name = POTION_IDS[spellID] or SpellName(spellID)
         if type(name) ~= "string" then return end
-        local pot, st = POTIONS[name], STANCES[name] or STANCE_OF[name]
+        local pot, st = POTIONS[name], not aura and (STANCES[name] or STANCE_OF[name]) or nil
         if not pot and type(db.customPotions) == "table" then   -- one you added yourself
             local low = name:lower()
             for _, c in ipairs(db.customPotions) do
@@ -1766,12 +1788,28 @@ do   -- (its own block: the main chunk is at Lua's 200-locals limit)
             end
         end
         local cdSecs = not pot and db.plateCooldowns ~= false and ns.CooldownOf(spellID, name) or nil
+        if cdSecs and aura and ns.GIVEN_BUFFS[name] then   -- (a Blessing of Protection on him: his only if he gave it)
+            local src = Plain(aura.sourceUnit)
+            if not (type(src) == "string" and Plain(UnitIsUnit(src, unit)) == true) then cdSecs = nil end
+        end
         if not (pot or st or cdSecs) then return end
         if Plain(UnitIsPlayer(unit)) ~= true or not ns.IsHostilePlayer(unit) then return end
         if st and not IsWarrior(unit) then st = nil end   -- (Charge, Taunt … of a druid's: no stance)
         if not (pot or st or cdSecs) then return end
-        local key = NoteNearby(unit)
-        local e = key and ns.nearby[key]
+        local e
+        if db.nearby and ns.NearbyHere() then
+            local key = NoteNearby(unit)
+            e = key and ns.nearby[key]
+        else   -- (no Enemies list here: kept for his nameplate only)
+            local key, display = PlayerKey(unit)
+            if key then
+                ns.plateOnly = ns.plateOnly or {}
+                e = ns.plateOnly[key] or { key = key, name = display or key }
+                local _, c = UnitClass(unit)
+                e.class = Plain(c) or e.class
+                ns.plateOnly[key] = e
+            end
+        end
         if not e then return end
         if pot then
             local now = GetTime()
@@ -1779,7 +1817,10 @@ do   -- (its own block: the main chunk is at Lua's 200-locals limit)
             for id, q in pairs(e.potions) do if q.untilT <= now then e.potions[id] = nil end end
             local old = e.potions[spellID]
             if not (old and now - (old.untilT - old.dur) < 2) then   -- (one cast, every token)
-                local p = { label = pot[1], spell = spellID, untilT = now + pot[2], dur = pot[2] }
+                local untilT, dur = now + pot[2], pot[2]
+                local ax, ad = aura and tonumber(Plain(aura.expirationTime)), aura and tonumber(Plain(aura.duration))
+                if ax and ad and ax > now and ad > 0 then untilT, dur = ax, ad end   -- (the buff's own time)
+                local p = { label = pot[1], spell = spellID, untilT = untilT, dur = dur }
                 e.potions[spellID], e.potion = p, p   -- (e.potion: the latest)
                 Log("potion", e.name, pot[1])
                 if ns.OnEnemyPotion then ns.Safe("potion sound", ns.OnEnemyPotion, e, p) end
@@ -1801,15 +1842,16 @@ do   -- (its own block: the main chunk is at Lua's 200-locals limit)
     end
     -- A warrior's stance, kept by player (friend or foe – ns.stances[key] = { st, at, how }), and on his Enemies list
     -- entry. A new one: his nameplate shows it at once (quiet: the plate is being drawn already). True: it changed.
-    function ns.NoteStance(unit, st, how, quiet)
+    -- st nil: none (a druid back in caster form). inst: the aura's instance (its going is news of the form ending).
+    function ns.NoteStance(unit, st, how, quiet, inst)
         local key = PlayerKey(unit)
         if not key then return false end
         ns.stances = ns.stances or {}
         local old = ns.stances[key]
-        ns.stances[key] = { st = st, at = time(), how = how or "cast" }
+        ns.stances[key] = st and { st = st, at = time(), how = how or "cast", inst = inst } or nil
         local e = ns.nearby[key]
         if e then e.stance, e.stanceAt = st, time() end
-        local changed = not (old and old.st == st)
+        local changed = (old and old.st) ~= st
         if changed and not quiet and ns.UpdatePlateUnit and unit:find("^nameplate%d+$") then
             ns.Safe("nameplate icons", ns.UpdatePlateUnit, unit)
         end
@@ -1821,10 +1863,25 @@ do   -- (its own block: the main chunk is at Lua's 200-locals limit)
     -- and whether it changed.
     function ns.StanceFromAuras(unit, info)
         if type(info) ~= "table" or type(unit) ~= "string" then return nil end
+        local changed = false
+        local gone = Plain(info.removedAuraInstanceIDs)   -- (a druid's form gone: back in caster form)
+        if type(gone) == "table" and #gone > 0 and ns.stances then
+            local key = PlayerKey(unit)
+            local s = key and ns.stances[key]
+            if s and s.inst and ns.DRUID_FORMS[s.st] then
+                for _, inst in ipairs(gone) do
+                    if Plain(inst) == s.inst then changed = ns.NoteStance(unit, nil, "buff", true) break end
+                end
+            end
+        end
         local added = Plain(info.addedAuras)
-        if type(added) ~= "table" then return nil end
+        if type(added) ~= "table" then return nil, changed end
         for _, a in ipairs(added) do
             if type(a) == "table" then
+                local form = ns.DRUID_FORMS[Plain(a.name) or ""] or ns.DRUID_FORMS[Plain(a.spellId) or 0]
+                if form and Plain(UnitIsPlayer(unit)) == true and IsWarrior(unit, "DRUID") then
+                    return form, ns.NoteStance(unit, form, "buff", true, Plain(a.auraInstanceID)) or changed
+                end
                 local st = STANCES[Plain(a.name) or ""]
                 if not st then
                     local sid = Plain(a.spellId)
@@ -1835,20 +1892,48 @@ do   -- (its own block: the main chunk is at Lua's 200-locals limit)
                     if by and Plain(a.isHelpful) ~= false and IsWarrior(unit) then st = by end
                 end
                 if st then
-                    if Plain(UnitIsPlayer(unit)) ~= true then return nil end
-                    return st, ns.NoteStance(unit, st, "buff", true)
+                    if Plain(UnitIsPlayer(unit)) ~= true then return nil, changed end
+                    return st, ns.NoteStance(unit, st, "buff", true) or changed
                 end
             end
         end
-        return nil
+        return nil, changed
+    end
+    -- the game's news of an enemy's buffs: each new one of his (a potion's, a cooldown's) as if he'd been seen casting it
+    function ns.TricksFromAuras(unit, info)
+        if type(info) ~= "table" then return end
+        local added = Plain(info.addedAuras)
+        if type(added) ~= "table" or #added == 0 then return end
+        if Plain(UnitIsPlayer(unit)) ~= true or not ns.IsHostilePlayer(unit) then return end
+        for _, a in ipairs(added) do
+            if type(a) == "table" and Plain(a.isHelpful) ~= false then
+                local id = Plain(a.spellId)
+                if type(id) == "number" then ns.OnEnemyTrick(unit, id, a) end
+            end
+        end
     end
     -- When his nameplate comes (no news then): his buffs by index, by instance and asked by name – whichever of them
     -- shows the hidden one (on Forever none so far: then it's known from the last change seen). Returns the stance and
     -- whether it changed.
     function ns.ScanStance(unit, quiet)
-        if Plain(UnitIsPlayer(unit)) ~= true or not IsWarrior(unit) then return nil end
+        if Plain(UnitIsPlayer(unit)) ~= true then return nil end
         local A = C_UnitAuras
         if not A then return nil end
+        if IsWarrior(unit, "DRUID") then   -- (a druid's form is a plain buff: in the list, out of a fight)
+            local readable, form, inst = false, nil, nil
+            for i = 1, 40 do
+                local ok, a = pcall(A.GetBuffDataByIndex or function() end, unit, i)
+                if not ok or type(a) ~= "table" then break end
+                local nm, sid = Plain(a.name), Plain(a.spellId)
+                if nm or sid then readable = true end
+                form = ns.DRUID_FORMS[nm or ""] or ns.DRUID_FORMS[sid or 0]
+                if form then inst = Plain(a.auraInstanceID) break end
+            end
+            if form then return form, ns.NoteStance(unit, form, "buff", quiet, inst) end
+            if readable and not InCombatLockdown() then return nil, ns.NoteStance(unit, nil, "buff", quiet) end   -- (caster form)
+            return nil
+        end
+        if not IsWarrior(unit) then return nil end
         local st
         if A.GetBuffDataByIndex then
             for i = 1, 40 do
