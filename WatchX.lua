@@ -1812,8 +1812,30 @@ do   -- (its own block: the main chunk is at Lua's 200-locals limit)
         if changed and e and ns.RefreshUI then ns.RefreshUI() end
         return changed
     end
-    -- out of combat: a warrior's stance is a buff on him (Forever hides auras in a fight) – by its name or ID, or, the
-    -- game hiding those, asked by name (the game says whether he has it). Returns the stance and whether it changed.
+    -- On Forever a warrior's stance is a hidden buff: the game leaves it out when an addon reads his buffs, but its news
+    -- of what came says it – "+Battle Stance (2457)" when he changes (seen with /wx stance watch). Returns the stance
+    -- and whether it changed.
+    function ns.StanceFromAuras(unit, info)
+        if type(info) ~= "table" or type(unit) ~= "string" then return nil end
+        local added = Plain(info.addedAuras)
+        if type(added) ~= "table" then return nil end
+        for _, a in ipairs(added) do
+            if type(a) == "table" then
+                local st = STANCES[Plain(a.name) or ""]
+                if not st then
+                    local sid = Plain(a.spellId)
+                    for k, id in pairs(ns.STANCE_SPELLS) do if id == sid then st = k end end
+                end
+                if st then
+                    if Plain(UnitIsPlayer(unit)) ~= true then return nil end
+                    return st, ns.NoteStance(unit, st, "buff", true)
+                end
+            end
+        end
+        return nil
+    end
+    -- When his nameplate comes (no news then): his buffs by index, by instance, asked by ID and by name – whichever
+    -- of them shows the hidden one. Returns the stance and whether it changed.
     function ns.ScanStance(unit, quiet)
         if Plain(UnitIsPlayer(unit)) ~= true or not IsWarrior(unit) then return nil end
         local A = C_UnitAuras
@@ -1829,6 +1851,26 @@ do   -- (its own block: the main chunk is at Lua's 200-locals limit)
                     for k, id in pairs(ns.STANCE_SPELLS) do if id == sid then st = k end end
                 end
                 if st then break end
+            end
+        end
+        if not st and A.GetUnitAuraInstanceIDs then   -- (asked by ID, then every buff by instance)
+            for k, id in pairs(ns.STANCE_SPELLS) do
+                local ok, list = pcall(A.GetUnitAuraInstanceIDs, unit, "HELPFUL", id)
+                if ok and type(list) == "table" and #list > 0 then st = k break end
+            end
+            if not st and A.GetAuraDataByAuraInstanceID then
+                local ok, list = pcall(A.GetUnitAuraInstanceIDs, unit, "HELPFUL")
+                for _, inst in ipairs(ok and type(list) == "table" and list or {}) do
+                    local ok2, a = pcall(A.GetAuraDataByAuraInstanceID, unit, inst)
+                    if ok2 and type(a) == "table" then
+                        st = STANCES[Plain(a.name) or ""]
+                        if not st then
+                            local sid = Plain(a.spellId)
+                            for k, id in pairs(ns.STANCE_SPELLS) do if id == sid then st = k end end
+                        end
+                        if st then break end
+                    end
+                end
             end
         end
         if not st and A.GetAuraDataBySpellName then

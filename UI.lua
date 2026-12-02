@@ -14197,12 +14197,28 @@ function ns.StanceReport()
         asked[#asked + 1] = k .. ": " .. (ok and (has and "|cff40ff40yes|r" or "no") or "|cffff8040can't ask|r")
     end
     P("Asked by name: " .. table.concat(asked, "  ·  "))
+    if A and A.GetUnitAuraInstanceIDs then   -- (asked by ID; every buff by instance – the hidden one may be there)
+        local byId = {}
+        for _, k in ipairs({ "Battle", "Defensive", "Berserker" }) do
+            local ok, list = pcall(A.GetUnitAuraInstanceIDs, u, "HELPFUL", ns.STANCE_SPELLS[k])
+            byId[#byId + 1] = k .. ": " .. (ok and type(list) == "table" and (#list > 0 and "|cff40ff40yes|r" or "no") or "|cffff8040can't ask|r")
+        end
+        P("Asked by ID: " .. table.concat(byId, "  ·  "))
+        local ok, list = pcall(A.GetUnitAuraInstanceIDs, u, "HELPFUL")
+        local seen = {}
+        for _, inst in ipairs(ok and type(list) == "table" and list or {}) do
+            local ok2, a = pcall(A.GetAuraDataByAuraInstanceID, u, inst)
+            local nm = ok2 and type(a) == "table" and Readable(a.name)
+            if nm and #seen < 8 then seen[#seen + 1] = tostring(nm) end
+        end
+        P("By instance: " .. (ok and type(list) == "table" and (#list .. (#seen > 0 and (" – " .. table.concat(seen, ", ")) or "")) or "|cffff8040can't ask|r"))
+    end
     if ns.ScanStance then ns.ScanStance(u) end
     local key = ns.PlayerKey(u)
     local s = key and ns.stances and ns.stances[key]
-    P("WatchX knows: " .. (s and ("|cffc8a878" .. s.st .. "|r – from " .. (s.how == "buff" and "the stance buff" or "a cast")
-        .. ", " .. (time() - s.at < 60 and "just now" or (ns.AgoLong(time() - s.at) .. " ago"))) or "nothing yet – it's seen from the stance buff (out of a fight), "
-        .. "a stance change, or an ability only one stance allows (Overpower, Charge, Shield Block, Taunt, Whirlwind, Intercept …)"))
+    P("WatchX knows: " .. (s and ("|cffc8a878" .. s.st .. "|r – from " .. (s.how == "buff" and "his stance buff" or "a cast")
+        .. ", " .. (time() - s.at < 60 and "just now" or (ns.AgoLong(time() - s.at) .. " ago"))) or "nothing yet – it's seen when he changes stance (the game's news of his buffs), "
+        .. "or uses an ability only one stance allows (Overpower, Charge, Shield Block, Taunt, Whirlwind, Intercept …)"))
     local d = db()
     if d.plateStance == false then P("|cffff8040Warriors' stance is switched off|r – Settings > Nameplates.") end
     if hostile and not d.plateIcons then P("|cffff8040Class icon over enemy players is off|r – the stance sits by it (Settings > Nameplates).") end
@@ -14518,18 +14534,16 @@ function ns.UpdatePlates()
     for unit in pairs(plateUnits) do UpdatePlate(unit) end
 end
 
-local function OnPlateEvent(_, event, unit)
-    if type(unit) ~= "string" or not unit:find("^nameplate%d+$") then return end
-    if event == "UNIT_AURA" then   -- (a warrior's buffs changed: his stance read again – at most twice a second)
-        if not plateUnits[unit] or db().plateStance == false or not ns.ScanStance then return end
-        ns.stanceScanAt = ns.stanceScanAt or {}
-        local now = GetTime()
-        if (ns.stanceScanAt[unit] or 0) > now - 0.5 then return end
-        ns.stanceScanAt[unit] = now
-        local _, changed = ns.ScanStance(unit, true)
-        if changed then UpdatePlate(unit) end
+local function OnPlateEvent(_, event, unit, info)
+    if event == "UNIT_AURA" then   -- (a warrior changed stance: the game's news of his buffs says which)
+        if type(unit) ~= "string" or db().plateStance == false or not ns.StanceFromAuras then return end
+        local plate = unit:find("^nameplate%d+$") and plateUnits[unit]
+        if not (plate or unit == "target" or unit == "focus" or unit:find("^party%d$") or unit:find("^raid%d+$")) then return end
+        local _, changed = ns.StanceFromAuras(unit, info)
+        if changed and plate then UpdatePlate(unit) end
         return
     end
+    if type(unit) ~= "string" or not unit:find("^nameplate%d+$") then return end
     if event == "NAME_PLATE_UNIT_REMOVED" then
         plateUnits[unit] = nil
         local plate = PlateFor(unit)
@@ -21180,7 +21194,7 @@ end)() end
 do (function()
     local NEWS = {   -- newest first
         { v = "2.44.0", items = {
-            { "Warriors' stance, friends too", "A warrior's stance on friendly nameplates too (with their class icon on), and in battlegrounds with the Enemies list hidden there. Forever doesn't show a stance as a buff, so it's seen when they change stance or use an ability only one stance allows (Overpower, Charge, Shield Block, Taunt, Whirlwind …). /wx stance: what WatchX can see of your target's.",
+            { "Warriors' stance, friends too", "A warrior's stance on friendly nameplates too (with their class icon on), and in battlegrounds with the Enemies list hidden there. It's seen the moment they change stance (Forever hides the stance buff, but says when it changes), or use an ability only one stance allows (Overpower, Charge, Shield Block, Whirlwind …). /wx stance: what WatchX can see of your target's.",
               "Interface\\Icons\\Ability_Warrior_DefensiveStance", function() if ns.OpenNearbySettings then ns.OpenNearbySettings("plates") end end },
             { "Low health as text", "Low health can be the words LOW HEALTH 18% in place of the icon – big, amber then red, pulsing. The main settings page: Low health – As icon / As text (or unlocked, right-click it).",
               "Interface\\Icons\\Spell_Holy_SealOfSacrifice", function() if ns.OpenWindow then ns.OpenWindow("main") end end },

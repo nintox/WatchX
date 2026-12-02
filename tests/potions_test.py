@@ -199,16 +199,32 @@ C_UnitAuras.GetBuffDataByIndex = function(u, i) if u == "nameplate6" then return
 fire("NAME_PLATE_UNIT_ADDED", "nameplate6")
 """)
 check(ev('NS.stances[key("nameplate6")] and NS.stances[key("nameplate6")].st') == "Defensive" and ev('PF.nameplate6.stance:IsShown()'), "his stance buff: Defensive, on his plate")
-ex('BUFFS6[2] = { name = "Berserker Stance", spellId = 2458 }; tick(0.6); fire("UNIT_AURA", "nameplate6"); tick(0.1)')
-check(ev('NS.stances[key("nameplate6")].st') == "Berserker" and ev('PF.nameplate6.stance.icon:GetTexture()') == "Interface\\Icons\\Ability_Racial_Avatar", "his buffs changed: read again – Berserker")
+# Forever: the stance buff left out of his buffs, but the game's news of what came says it (seen in game)
+ex('BUFFS6 = { { name = "Battle Shout", spellId = 6673 } }; fire("UNIT_AURA", "nameplate6", { addedAuras = { { name = "Berserker Stance", spellId = 2458, auraInstanceID = 91 } }, removedAuraInstanceIDs = { 90 } }); tick(0.1)')
+check(ev('NS.stances[key("nameplate6")].st') == "Berserker" and ev('PF.nameplate6.stance.icon:GetTexture()') == "Interface\\Icons\\Ability_Racial_Avatar", "he changes stance: the game's news says Berserker – on his plate at once")
+ex('fire("UNIT_AURA", "target", { addedAuras = { { name = "Battle Stance", spellId = 2457 } } }); tick(0.1)')
+check(ev('NS.stances[key("nameplate6")].st') == "Berserker", "news for someone else (your target, not a warrior here): his stays")
+ex('fire("UNIT_AURA", "nameplate6", { addedAuras = { { name = "Power Word: Fortitude", spellId = 2791 } } }); tick(0.1)')
+check(ev('NS.stances[key("nameplate6")].st') == "Berserker", "another buff: his stance stays")
 # the game hiding the buffs' names: asked by name
 ex(r"""
 local sn, sid = {}, {} SECRET[sn] = true SECRET[sid] = true
 BUFFS6 = { { name = sn, spellId = sid } }
 C_UnitAuras.GetAuraDataBySpellName = function(u, name, f) if u == "nameplate6" and name == "Battle Stance" then return { name = sn } end return nil end
-tick(0.6); fire("UNIT_AURA", "nameplate6"); tick(0.1)
+fire("NAME_PLATE_UNIT_REMOVED", "nameplate6"); fire("NAME_PLATE_UNIT_ADDED", "nameplate6"); tick(0.1)
 """)
-check(ev('NS.stances[key("nameplate6")].st') == "Battle", "the names hidden: asked by name – Battle")
+check(ev('NS.stances[key("nameplate6")].st') == "Battle", "his plate comes, the names hidden: asked by name – Battle")
+ex('''C_UnitAuras.GetAuraDataBySpellName = nil
+C_UnitAuras.GetUnitAuraInstanceIDs = function(u, f, id) if u == "nameplate6" and (id == nil or id == 71) then return { 7 } end return {} end
+fire("NAME_PLATE_UNIT_REMOVED", "nameplate6"); fire("NAME_PLATE_UNIT_ADDED", "nameplate6"); tick(0.1)''')
+check(ev('NS.stances[key("nameplate6")].st') == "Defensive", "…or asked by ID – Defensive")
+ex('''C_UnitAuras.GetUnitAuraInstanceIDs = function(u, f, id) if u == "nameplate6" and id == nil then return { 8 } end return {} end
+C_UnitAuras.GetAuraDataByAuraInstanceID = function(u, inst) if u == "nameplate6" and inst == 8 then return { name = "Berserker Stance", spellId = 2458 } end end
+fire("NAME_PLATE_UNIT_REMOVED", "nameplate6"); fire("NAME_PLATE_UNIT_ADDED", "nameplate6"); tick(0.1)''')
+check(ev('NS.stances[key("nameplate6")].st') == "Berserker", "…or among his buffs by instance – Berserker")
+ex('''C_UnitAuras.GetUnitAuraInstanceIDs = nil; C_UnitAuras.GetAuraDataByAuraInstanceID = nil
+C_UnitAuras.GetAuraDataBySpellName = function(u, name, f) if u == "nameplate6" and name == "Battle Stance" then return { name = "x" } end return nil end
+fire("NAME_PLATE_UNIT_REMOVED", "nameplate6"); fire("NAME_PLATE_UNIT_ADDED", "nameplate6"); tick(0.1)''')
 # /wx stance: what WatchX can see of your target's stance
 ex(r"""
 local oU, oN6, oC6, oP6, oE6, oCA6, oG6 = UnitIsUnit, UnitName, UnitClass, UnitIsPlayer, UnitExists, UnitCanAttack, UnitGUID
