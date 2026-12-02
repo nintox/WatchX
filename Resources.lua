@@ -5,8 +5,8 @@
 -- health bar if you like, like Blizzard's own: a striped field after your health as far as they'd soak up, a glow at
 -- its end when they'd take more than you're missing – what doesn't fit there lies striped over the end of your health,
 -- so a shield shows at full health too (Settings > Shield or Health & mana: "Where"). Combo points under it if
--- you like (rogues, druids). Off unless switched on: the setup guide, or
--- Settings > Health & mana. Unlock bars: drag it (it lines up with the others), the wheel sizes it.
+-- you like (rogues, druids). At low health the health bar's edge glows and pulses, amber then red (Low health's
+-- levels). Off unless switched on: the setup guide, or Settings > Health & mana. Unlock bars: drag it (it lines up with the others), the wheel sizes it.
 --
 -- No Lua per frame: the sparks are the game's own animations, restarted at each tick; the bars change on the game's
 -- events. Health and power the game hides from addons go straight into the bars (the game draws them) and the % is
@@ -205,6 +205,41 @@ local function Build()
     K.LoadPoint(fr, "resPoint", { "TOP", "CENTER", 0, -150 })
     fr.hp = Bar()
     fr.mp = Bar()
+    -- Low health: the health bar's edge in amber, then red, with a soft light round it – pulsing (the game's own
+    -- animation), like the Low health icon. Each level's alpha says if it shows: a hidden health's % goes through the
+    -- Low health curves to it (the game works it out).
+    local function Alarm(r, g, b, speed, deep)
+        local a = CreateFrame("Frame", nil, fr.hp)
+        a:SetAllPoints(fr.hp)
+        a:SetFrameLevel((fr.hp:GetFrameLevel() or 1) + 8)
+        a.color = { r, g, b }
+        local body = CreateFrame("Frame", nil, a)
+        body:SetAllPoints()
+        a.slices = {}
+        local C = { [-1] = { 0, 0.25 }, [0] = { 0.4, 0.6 }, [1] = { 0.75, 1 } }   -- (WatchX's glow, cut in nine: no middle)
+        for _, at in ipairs({ { -1, -1 }, { 0, -1 }, { 1, -1 }, { -1, 0 }, { 1, 0 }, { -1, 1 }, { 0, 1 }, { 1, 1 } }) do
+            local t = body:CreateTexture(nil, "BACKGROUND")
+            t:SetTexture("Interface\\AddOns\\WatchX\\Media\\glow")
+            t:SetTexCoord(C[at[1]][1], C[at[1]][2], C[at[2]][1], C[at[2]][2])
+            if t.SetBlendMode then t:SetBlendMode("ADD") end
+            t:SetVertexColor(r, g, b, 0.9)
+            t.at = at
+            a.slices[#a.slices + 1] = t
+        end
+        a.edge = CreateFrame("Frame", nil, body)
+        a.edge:SetFrameLevel((body:GetFrameLevel() or 1) + 1)
+        a.pulse = body:CreateAnimationGroup()
+        a.pulse:SetLooping("BOUNCE")
+        local p = a.pulse:CreateAnimation("Alpha")
+        p:SetFromAlpha(1)
+        p:SetToAlpha(deep and 0.2 or 0.35)
+        p:SetDuration(speed)
+        if p.SetSmoothing then p:SetSmoothing("IN_OUT") end
+        a:Hide()
+        return a
+    end
+    fr.hp.warn = Alarm(1, 0.6, 0.1, 1.3)
+    fr.hp.danger = Alarm(1, 0.12, 0.1, 0.7, true)
     -- what the food or drink you're on will still give: a lighter field after the fill, cut at the bar's end (like
     -- Blizzard's heal coming in) – the eating timer's own numbers, a hidden maximum drawn by the game
     for _, h in ipairs({ fr.hp, fr.mp }) do
@@ -294,20 +329,26 @@ local function Build()
         rv.overlay = Stripes(rv, rv:GetStatusBarTexture())
         rv:Hide()
         sb.absorbRev = rv
-        -- and at full health a light at the bar's end, like Blizzard's (inside your health's fill: only when it's full)
-        local gf = CreateFrame("Frame", nil, hc)
-        gf:SetAllPoints(sb)
-        gf:SetFrameLevel((hc:GetFrameLevel() or 1) + 2)
-        local glow = gf:CreateTexture(nil, "OVERLAY")
-        glow:SetTexture("Interface\\Buttons\\WHITE8X8")
+        -- and at full health a light at the bar's end, like Blizzard's (inside your health's fill: only when it's full).
+        -- A bar of its own, 8 px, full from 1 point of shield on: no shield (a hidden 0 too) – no light, no number read.
+        local glow = CreateFrame("StatusBar", nil, hc)
+        glow:SetFrameLevel((hc:GetFrameLevel() or 1) + 2)
         glow:SetWidth(8)
         glow:SetPoint("TOPRIGHT", sb, "TOPRIGHT", 0, 0)
         glow:SetPoint("BOTTOMRIGHT", sb, "BOTTOMRIGHT", 0, 0)
-        if not ns.FXGradient(glow, { 0.8, 0.85, 1 }, { 1, 1, 1 }, "HORIZONTAL", 0, 1) then glow:SetVertexColor(1, 1, 1, 0.6) end
+        if glow.SetReverseFill then glow:SetReverseFill(true) end
+        glow:SetStatusBarTexture("Interface\\AddOns\\WatchX\\Media\\glow_end")   -- (WatchX's own: a light up to its edge)
+        glow:SetStatusBarColor(0.9, 0.93, 1, 0.95)
+        local gt = glow:GetStatusBarTexture()
+        if gt and gt.SetBlendMode then gt:SetBlendMode("ADD") end
+        glow:SetMinMaxValues(0, 1)
+        glow:SetValue(0)
         glow:Hide()
         sb.overAbsorb = glow
         sb.shieldText = sb.over:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")   -- ("+453", by the %)
         sb.shieldText:SetPoint("RIGHT", sb.text, "LEFT", -6, 0)
+        sb.probe = sb.over:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")   -- (to measure: never shown)
+        sb.probe:Hide()
     end
     do   -- what your cast will take: the end of the fill, as much as it costs, lit and pulsing
         local sb = fr.mp.sb
@@ -429,6 +470,22 @@ function R.Look()
         b.icon:ClearAllPoints()
         b.icon:SetPoint("TOPLEFT", b, "TOPLEFT", inset, -inset)
         b.icon:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", -inset, inset)
+        b.countSize = math.max(8, math.min(14, math.floor(side * 0.5 + 0.5)))
+        R.CountLook(b)
+    end
+    -- the glow round the health bar at low health: round its box, outside its frame
+    local out = style == "gold" and 12 or 9
+    for _, a in ipairs({ fr.hp.warn, fr.hp.danger }) do
+        for _, t in ipairs(a.slices) do
+            t:ClearAllPoints()
+            local L, T = t.at[1], t.at[2]   -- (-1 left / top, 0 along, 1 right / bottom)
+            t:SetPoint("TOPLEFT", fr.hp, L < 0 and "TOPLEFT" or L > 0 and "TOPRIGHT" or "TOPLEFT",
+                L < 0 and -out or 0, T < 0 and out or (T > 0 and -(H + 2 * inset) or 0))
+            t:SetPoint("BOTTOMRIGHT", fr.hp, L > 0 and "TOPRIGHT" or L < 0 and "TOPLEFT" or "TOPRIGHT",
+                L > 0 and out or 0, T < 0 and 0 or (T > 0 and -(H + 2 * inset) - out or -(H + 2 * inset)))
+        end
+        Edge(a.edge, fr.hp, style == "none" and "thin" or style)
+        if a.edge.SetBackdropBorderColor then a.edge:SetBackdropBorderColor(a.color[1], a.color[2], a.color[3], 1) end
     end
     fr.hp.sb.absorbRev:SetWidth(math.max(1, W - 2 * inset))
     fr.tick.mv:SetOffset(W - 2 * inset - 2, 0)   -- (the sparks' run: the bar's inside)
@@ -490,7 +547,12 @@ local function Busy()
     if casting and Opt("resCost", true) ~= false then return true end   -- (casting: its cost on the bar)
     if ShieldWhere() ~= "bar" and Opt("resHealth", true) ~= false then   -- (a shield up: it's on the health bar)
         local a = Absorbs()
-        if a ~= nil and (tonumber(Plain(a)) or 1) > 0 then return true end
+        local pa = tonumber(Plain(a))
+        if pa and pa > 0 then return true end
+        if a ~= nil and not pa then   -- (hidden: your buffs say – none a shield, nothing to show)
+            local k = R.ShieldKinds()
+            if not (k and k.none) then return true end
+        end
     end
     local h, hm = tonumber(Plain(UnitHealth("player"))), tonumber(Plain(UnitHealthMax("player")))
     if not (h and hm) or h < hm then return true end
@@ -505,6 +567,7 @@ end
 function R.Shown()
     if not On() then return false end
     if Sample() then return true end
+    if ns.lowHpDemo and Opt("resLowHp", true) ~= false then return true end   -- (/wx hp: the glow too)
     if Opt("resShow", "fight") == "always" then return true end
     return Busy()
 end
@@ -519,6 +582,7 @@ function R.Update()
         R.ShowCost(nil)
         fr.hp.sb.absorb:Hide(); fr.hp.sb.absorbRev:Hide(); fr.hp.sb.overAbsorb:Hide()
         for _, h in ipairs({ fr.hp, fr.mp }) do h.sb.incoming.ag:Stop(); h.sb.incoming:Hide(); h.eat:Hide() end
+        R.LowHP()
         return
     end
     if fr.cp:IsShown() ~= (Opt("resCombo", false) == true and (UsesCombo() or Sample())) then R.Look() end
@@ -533,6 +597,7 @@ function R.Update()
         Text(fr.hp.sb, UnitHealth("player"), UnitHealthMax("player"), "hp")
         R.Absorb(sample)
     end
+    R.LowHP()
     -- your power: mana, energy or rage, in its colour
     if fr.mp:IsShown() then
         local pt = PowerType()
@@ -569,7 +634,11 @@ function R.Update()
         end
     end
 end
-function ns.RefreshResources() R.Look(); ns.Safe("health & mana", R.Update) end
+function ns.RefreshResources()
+    R.Look()
+    ns.Safe("health & mana", R.Update)
+    R.LowTicker(InCombatLockdown())   -- (switched on or off in a fight)
+end
 -- (the shield module: is the health bar here, to take your shields?)
 function ns.ResHealthOn() return On() and Opt("resHealth", true) ~= false end
 
@@ -585,8 +654,12 @@ function R.ShieldKinds()
     if R.kindsAt and now - R.kindsAt < 1 then return R.kinds end
     R.kindsAt, R.kinds = now, nil
     if not ns.ShieldRead then return nil end
-    local ok, list = pcall(ns.ShieldRead)
-    if not ok or type(list) ~= "table" or #list == 0 then return nil end
+    local ok, list, _, _, readable = pcall(ns.ShieldRead)
+    if not ok or type(list) ~= "table" then return nil end
+    if #list == 0 then   -- (your buffs read, none a shield: none – out of a fight; else not known)
+        if readable == true and not InCombatLockdown() then R.kinds = { main = 0, hasMain = false, wards = {}, none = true } end
+        return R.kinds
+    end
     local k = { main = 0, hasMain = false, wards = {} }
     for _, s in ipairs(list) do
         local amt = tonumber(Plain(s.amount))
@@ -626,20 +699,71 @@ function R.Absorb(sample)
         pcall(b.SetValue, b, a)
         b:Show()
     end
-    sb.overAbsorb:Show()   -- (seen only when your health's fill reaches the bar's end)
+    local glow = sb.overAbsorb   -- (seen only when your health's fill reaches the bar's end, and only with a shield)
+    pcall(glow.SetValue, glow, a)
+    glow:Show()
     -- the amount, by the %: your shields in WatchX's gold (clear on the stripes and the green), each ward in its
     -- colour with its kind – "+456 +600 Fire"; not known apart (a fight): the game's total
     if Opt("shieldAmount", true) == false then sb.shieldText:SetText("") return end
-    local parts = {}
+    local full, short, sum = {}, {}, 0
     if k then
-        if k.hasMain and k.main > 0 then parts[#parts + 1] = "|cffffd100+" .. Short(k.main) .. "|r" end
+        if k.hasMain and k.main > 0 then
+            full[#full + 1] = "|cffffd100+" .. Short(k.main) .. "|r"
+            short[#short + 1] = full[#full]
+            sum = sum + k.main
+        end
         for _, w in ipairs(k.wards) do
-            if w.amount and w.amount > 0 then parts[#parts + 1] = Hex(w.color) .. "+" .. Short(w.amount) .. " " .. w.school .. "|r" end
+            if w.amount and w.amount > 0 then
+                full[#full + 1] = Hex(w.color) .. "+" .. Short(w.amount) .. " " .. w.school .. "|r"
+                short[#short + 1] = Hex(w.color) .. "+" .. Short(w.amount) .. "|r"
+                sum = sum + w.amount
+            end
         end
     end
-    if #parts > 0 then sb.shieldText:SetText(table.concat(parts, " "))
+    if #full > 0 then   -- (it mustn't run over the values: the names go, then it's one total)
+        R.FitText(sb, { table.concat(full, " "), table.concat(short, " "), "|cffffd100+" .. Short(sum) .. "|r" })
     elseif pa then sb.shieldText:SetText("|cffffd100+" .. Short(pa) .. "|r")
-    elseif not pcall(sb.shieldText.SetFormattedText, sb.shieldText, "|cffffd100+%d|r", a) then sb.shieldText:SetText("") end
+    elseif k and k.none then sb.shieldText:SetText("")   -- (none up: no "+0")
+    elseif not R.HiddenPlus(sb.shieldText, a) then sb.shieldText:SetText("") end
+end
+-- the room between the values (left) and the % (right) on the health bar; nil: not known
+local function Wide(fs)
+    local f = fs.GetUnboundedStringWidth or fs.GetStringWidth
+    local ok, w = pcall(f, fs)
+    return ok and tonumber(Plain(w)) or nil
+end
+function R.FitText(sb, choices)
+    local fs = sb.shieldText
+    local W = tonumber(Plain(sb:GetWidth()))
+    local lw, pw = Wide(sb.left), Wide(sb.text)
+    if TextMode() == "both" and not lw then   -- (the game's hidden numbers: as wide as 8,888 / 8,888)
+        sb.probe:SetText("8,888 / 8,888")
+        lw = Wide(sb.probe)
+    end
+    if not pw then sb.probe:SetText("100%"); pw = Wide(sb.probe) end
+    local room = (W and lw and pw) and (W - 8 - lw - (lw > 0 and 10 or 0) - pw - 6) or nil
+    for i, s in ipairs(choices) do
+        fs:SetText(s)
+        if not room or i == #choices then return end
+        local w = Wide(fs)
+        if not w or w <= room then return end
+    end
+end
+-- A hidden total: written by the game, nothing when it's 0 (its string helpers, tried once on plain numbers first –
+-- without them, "+%d" as before)
+function R.HiddenPlus(fs, a)
+    local S = C_StringUtil
+    if R.wrapOK == nil then
+        R.wrapOK = false
+        if S and S.TruncateWhenZero and S.WrapString then
+            local ok, z, n, w = pcall(function() return S.TruncateWhenZero(0), S.TruncateWhenZero(453), S.WrapString("453", "<", ">") end)
+            R.wrapOK = ok and z == "" and n == "453" and w == "<453>"
+        end
+    end
+    if R.wrapOK then
+        if pcall(function() fs:SetText(S.WrapString(S.TruncateWhenZero(a), "|cffffd100+", "|r")) end) then return true end
+    end
+    return pcall(fs.SetFormattedText, fs, "|cffffd100+%d|r", a)
 end
 
 -- ---------------------------------------------------------------- what the food and drink will still give
@@ -673,8 +797,79 @@ function R.Incoming(holder, gain, max, c, icon, start, dur, what)
     if start and dur and box.started ~= start then
         box.started = start
         pcall(box.cd.SetCooldown, box.cd, start, dur)
+        R.CountLook(box)
     end
     box:Show()
+end
+-- the seconds on the food's / drink's icon: small, in its lower right corner – the icon stays plain to see
+function R.CountLook(box)
+    local size = box.countSize or 9
+    local fs = box.cd.GetCountdownFontString and select(2, pcall(box.cd.GetCountdownFontString, box.cd))
+    if type(fs) ~= "table" or not fs.SetFont then return end
+    local file = STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF"
+    if fs.GetFont then file = fs:GetFont() or file end
+    if CreateFont and box.cd.SetCountdownFont then   -- (its font for good: the game sets it again on each start)
+        R.countFont = R.countFont or CreateFont("WatchXEatCount")
+        pcall(R.countFont.SetFont, R.countFont, file, size, "OUTLINE")
+        pcall(box.cd.SetCountdownFont, box.cd, "WatchXEatCount")
+    end
+    pcall(fs.SetFont, fs, file, size, "OUTLINE")
+    fs:ClearAllPoints()
+    fs:SetPoint("BOTTOMRIGHT", box, "BOTTOMRIGHT", 1, -1)
+    if fs.SetJustifyH then fs:SetJustifyH("RIGHT") end
+end
+
+-- ---------------------------------------------------------------- low health: the bar's edge glows and pulses
+-- Amber under Low health's first level, red and quicker under its second (Settings > PvP > Low health: 20% / 10% to
+-- start). Your health hidden (a fight): the game puts your % through Low health's curves to how visible each is.
+function R.LowHP()
+    local hp = fr and fr.hp
+    if not hp then return end
+    local function set(layer, on, alpha)
+        if on then
+            layer:SetAlpha(alpha or 1)   -- (a hidden number goes straight in: the game sets it)
+            layer:Show()
+            if not layer.pulse:IsPlaying() then layer.pulse:Play() end
+        elseif layer:IsShown() or layer.pulse:IsPlaying() then
+            layer.pulse:Stop()
+            layer:Hide()
+        end
+    end
+    local test = ns.lowHpDemo
+    if not test and (R.demoUntil or 0) > GetTime() then test = (R.demoUntil - GetTime() > 5) and "warn" or "danger" end
+    if test and Opt("resLowHp", true) ~= false then set(hp.warn, test == "warn"); set(hp.danger, test == "danger") return end
+    if Opt("resLowHp", true) == false or not (fr:IsShown() and hp:IsShown()) or Plain(UnitIsDeadOrGhost("player")) == true then
+        set(hp.warn, false); set(hp.danger, false)
+        return
+    end
+    local warn, danger = 0.2, 0.1
+    if ns.LowHPLevels then warn, danger = ns.LowHPLevels() end
+    local cur, max = tonumber(Plain(UnitHealth("player"))), tonumber(Plain(UnitHealthMax("player")))
+    if cur and max and max > 0 then
+        local p = cur / max
+        set(hp.danger, p <= danger)
+        set(hp.warn, p > danger and p <= warn)
+        return
+    end
+    local c = UnitHealthPercent and ns.LowHPCurves and ns.LowHPCurves()
+    local a1, a2
+    local ok = c and pcall(function()
+        a1 = UnitHealthPercent("player", false, c[1])
+        a2 = UnitHealthPercent("player", false, c[2])
+    end)
+    if not ok then set(hp.warn, false); set(hp.danger, false) return end
+    set(hp.warn, true, a1)
+    set(hp.danger, true, a2)
+end
+-- in a fight: looked at 5 times a second too (the game's word of your health doesn't always come then, like Low
+-- health found) – a timer, only the glow, nothing every frame
+function R.LowTicker(on)
+    on = on and On() and Opt("resLowHp", true) ~= false
+    if on and not R.lowTicker and C_Timer and C_Timer.NewTicker then
+        R.lowTicker = C_Timer.NewTicker(0.2, function() ns.Safe("health & mana", R.LowHP) end)
+    elseif not on and R.lowTicker then
+        R.lowTicker:Cancel(); R.lowTicker = nil
+    end
 end
 
 -- ---------------------------------------------------------------- what your cast will cost
@@ -778,6 +973,7 @@ local CAST_END = { UNIT_SPELLCAST_STOP = true, UNIT_SPELLCAST_FAILED = true, UNI
 local EVENTS = { "PLAYER_ENTERING_WORLD", "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED", "UPDATE_SHAPESHIFT_FORM",
     "PLAYER_TARGET_CHANGED" }
 function R.OnEvent(e, unit, token, spellID)
+    if e == "PLAYER_REGEN_DISABLED" then R.LowTicker(true) elseif e == "PLAYER_REGEN_ENABLED" then R.LowTicker(false) end
     if not On() then return end
     if e == "UNIT_SPELLCAST_START" then CastStart(spellID); R.Update() return end
     if CAST_END[e] then casting = nil; R.ShowCost(nil); R.Update() return end   -- (gone at once: no pulse left behind)
@@ -847,7 +1043,9 @@ function R.Demo()
     R.Update()
     R.Tick(true)
     if PowerType() == 0 then R.FiveSec() end
-    ns.Print("Health & mana bar: a test for 10 seconds – the white spark runs to the next regen tick, the blue one counts down the 5-second rule.")
+    if C_Timer then C_Timer.After(5.05, function() ns.Safe("health & mana", R.LowHP) end) end   -- (low health: amber, then red)
+    ns.Print("Health & mana bar: a test for 10 seconds – the white spark runs to the next regen tick, the blue one counts down the 5-second rule"
+        .. (Opt("resLowHp", true) ~= false and "; the edge glows like at low health (amber, then red)." or "."))
     if C_Timer then C_Timer.After(10.1, function() R.Look(); ns.Safe("health & mana", R.Update) end) end
 end
 ns.ResDemo = R.Demo
@@ -927,6 +1125,7 @@ function ns.BuildResourceSettings()
     heading("SHOW")
     check("Health & mana bar", "your health and your mana (energy, rage) mid-screen", "resBar", false)
     check("Health", "the green bar", "resHealth", true)
+    check("Low health: it glows", "the edge in amber, then red, pulsing – at Low health's levels (20% / 10% to start; Settings > PvP)", "resLowHp", true)
     check("Mana / energy / rage", "in its colour – a druid's changes with the form", "resPower", true)
     check("Regen ticks", "a white spark runs to the next mana or energy tick (every 2 seconds)", "resTicks", true)
     check("The 5-second rule", "a blue spark after you spend mana: 5 seconds before your spirit regen is back", "resFSR", true)

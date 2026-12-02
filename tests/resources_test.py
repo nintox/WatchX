@@ -181,6 +181,85 @@ check(not ev(AB + ':IsShown()'), "their own bar again: no field here")
 check(not ev('WatchXResources:IsShown()'), "…and the bar, full: hidden (%s %s %s)" % (ev('UnitHealth()'), ev('UnitPower("player", 0)'), ev('UnitPowerMax("player", 0)')))
 ex('ABS = 0; NS.RefreshResources()')
 
+# the game hiding your shields' total: no shield (its hidden 0) – no "+0", no light at the end, not shown for it
+ex(r"""
+VAL = {}
+local function Secret(n) local t = {} SECRET[t] = true VAL[t] = n return t end
+S0, S453 = Secret(0), Secret(453)
+C_StringUtil = {
+  TruncateWhenZero = function(v) local n = VAL[v] or v if n == 0 then return "" end return tostring(n) end,
+  WrapString = function(s, a, b) if s == "" then return "" end return a .. s .. b end }
+NS.Res.wrapOK = nil
+UnitGetTotalAbsorbs = function() return ABSX or ABS end
+ORIG_SR = NS.ShieldRead
+SHIELDS, READ = {}, true
+NS.ShieldRead = function() return SHIELDS, 0, 0, READ end
+WatchXResources.hp.sb.overAbsorb.SetValue = function(self, v) self.__val = v end
+NS.db.shieldWhere = "health"; HP, MP, ABS, ABSX = 3000, 2760, 0, S0
+NS.Res.kindsAt = nil; NS.RefreshResources()
+""")
+check(not ev('WatchXResources:IsShown()'), "full, the game's hidden 0, no shield among your buffs: not shown for it")
+ex('NS.db.resShow = "always"; NS.Res.kindsAt = nil; NS.RefreshResources()')
+check(ev('WatchXResources.hp.sb.shieldText:GetText()') == "", "no \"+0\" (%s)" % ev('WatchXResources.hp.sb.shieldText:GetText()'))
+check(ev('WatchXResources.hp.sb.overAbsorb.__val == S0'), "the light at the end: a bar of its own, given the game's number (0: none)")
+check(ev('WatchXResources.hp.sb.overAbsorb:GetObjectType() == "StatusBar" or WatchXResources.hp.sb.overAbsorb.__kind == "StatusBar"'), "…a status bar, not a texture shown by hand")
+# a fight (your buffs hidden): the game writes it – nothing for 0, "+453" for 453
+ex('COMBAT = true; READ = false; NS.Res.kindsAt = nil; NS.RefreshResources()')
+check(ev('WatchXResources.hp.sb.shieldText:GetText()') == "", "a fight, the hidden 0: nothing written (the game's own helpers)")
+ex('ABSX = S453; NS.Res.kindsAt = nil; NS.RefreshResources()')
+check(ev('WatchXResources.hp.sb.shieldText:GetText()') == "|cffffd100+453|r", "a fight, a hidden 453: +453 (%s)" % ev('WatchXResources.hp.sb.shieldText:GetText()'))
+ex('COMBAT = nil; READ = true; ABSX = nil')
+# three at once (Ice Barrier, Mana Shield, a Fire Ward): never over your health's numbers – the names go, then one total
+ex(r"""
+methods.GetUnboundedStringWidth = function(self) local t = tostring(self.__text or ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "") return #t * 6 end
+SHIELDS = { { name = "Ice Barrier", amount = 553 }, { name = "Mana Shield", amount = 210, school = "Physical", color = { 0.8, 0.8, 0.8 } },
+  { name = "Fire Ward", amount = 175, school = "Fire", color = { 1, 0.45, 0.2 } } }
+ABS = 938; SBW = 400
+WatchXResources.hp.sb.GetWidth = function() return SBW end
+NS.Res.kindsAt = nil; NS.RefreshResources()
+""")
+ST = 'WatchXResources.hp.sb.shieldText:GetText()'
+check("Physical" in ev(ST) and "Fire" in ev(ST) and "+553" in ev(ST), "room enough: +553 +210 Physical +175 Fire (%s)" % ev(ST))
+ex('SBW = 250; NS.RefreshResources()')
+check("+210" in ev(ST) and "+175" in ev(ST) and "Physical" not in ev(ST) and "Fire" not in ev(ST), "less room: the kinds' names go, each in its colour (%s)" % ev(ST))
+ex('SBW = 160; NS.RefreshResources()')
+check(ev(ST) == "|cffffd100+938|r", "little room: one total, +938 (%s)" % ev(ST))
+ex('WatchXResources.hp.sb.GetWidth = nil; methods.GetUnboundedStringWidth = nil; SHIELDS = {}; ABS = 0; NS.ShieldRead = ORIG_SR; C_StringUtil = nil; NS.db.shieldWhere = nil; NS.db.resShow = nil; NS.RefreshResources()')
+
+# the seconds on the food's / drink's icon: small, in its corner
+check(ev('(function() local fs = WatchXResources.mp.eat.cd:GetCountdownFontString() local p = fs:GetPoint(1) return p end)()') == "BOTTOMRIGHT",
+      "the drink's seconds in the icon's lower right corner (the icon plain to see)")
+
+# low health: the health bar's edge glows and pulses – amber, then red (Low health's levels)
+LW, LD = 'WatchXResources.hp.warn', 'WatchXResources.hp.danger'
+def lit(l): return ev(l + ':IsShown() and ' + l + '.pulse:IsPlaying()')
+ex('HP = 2000; NS.RefreshResources()')
+check(not ev(LW + ':IsShown()') and not ev(LD + ':IsShown()'), "67%: no glow")
+ex('HP = 500; fire("UNIT_HEALTH", "player")')
+check(lit(LW) and not ev(LD + ':IsShown()'), "17% (under 20%): amber, pulsing")
+ex('HP = 200; fire("UNIT_HEALTH", "player")')
+check(lit(LD) and not ev(LW + ':IsShown()'), "7% (under 10%): red")
+check(ev('#' + LD + '.slices') == 8, "a soft light round the bar (8 pieces, no middle)")
+check(ev('(function() for _, t in ipairs(' + LD + '.slices) do if t.at[1] == -1 and t.at[2] == -1 then local p, rel, rp, x, y = t:GetPoint(1) return table.concat({ p, rp, x, y }, " ") end end end)()') == "TOPLEFT TOPLEFT -12 12",
+      "…outside the gold frame")
+ex('NS.db.lowHpWarn = 50; HP = 1400; NS.RefreshResources()')
+check(lit(LW), "Low health's own levels (set to 50%: 47% is low)")
+ex('NS.db.lowHpWarn = nil; NS.db.resLowHp = false; HP = 200; NS.RefreshResources()')
+check(not ev(LW + ':IsShown()') and not ev(LD + ':IsShown()'), "switched off: no glow")
+ex('NS.db.resLowHp = nil; HP = 2000; NS.RefreshResources()')
+# a fight: looked at 5 times a second (the game's word of your health doesn't always come)
+ex('COMBAT = true; fire("PLAYER_REGEN_DISABLED"); HP = 200; tick(0.5, 0.1)')
+check(lit(LD), "a fight, no word from the game: red within a fifth of a second")
+ex('COMBAT = nil; fire("PLAYER_REGEN_ENABLED"); HP = 3000; NS.RefreshResources()')
+check(ev('NS.Res.lowTicker == nil'), "out of the fight: the timer stops")
+# /wx hp tests it on the bar too: amber, then red, then gone
+ex('NS.LowHPDemo()')
+check(ev('WatchXResources:IsShown()') and lit(LW), "/wx hp: the bar shows, amber")
+ex('tick(4.2, 0.2)')
+check(lit(LD), "…then red")
+ex('tick(4.2, 0.2)')
+check(not ev(LD + ':IsShown()') and not ev('WatchXResources:IsShown()'), "…then gone (full: the bar hidden again)")
+
 # Unlock bars: shown, every part, and it lines up when you let go
 ex(r'''
 SNAPPED = {}

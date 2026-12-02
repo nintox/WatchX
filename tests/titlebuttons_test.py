@@ -21,22 +21,26 @@ SHOWN = '(function() local t = {} for i, b in ipairs(WatchXNearby.tbtns) do if b
 check(ev(SHOWN) == "1,2,3,4", "all four buttons in the title (%s)" % ev(SHOWN))
 check(ev('WatchXNearby.stats:GetText()') == "", "no ping and fps then")
 PT = '(function(i) local p, rel, rp, x, y = WatchXNearby.tbtns[i]:GetPoint(1) return table.concat({ p, rel == WatchXNearby and "list" or "?", rp, x, y }, " ") end)'
-# placed on the list (not the count, empty with nobody near): the title line's middle, the count's room kept free
-check(ev(PT + '(4)') == "RIGHT list TOPRIGHT -32 -12", "the last: room for the count kept (%s)" % ev(PT + '(4)'))
-check(ev(PT + '(1)') == "RIGHT list TOPRIGHT -83 -12", "the first: three steps further left (%s)" % ev(PT + '(1)'))
-# the bounty coin shows: they move over for it
+# at the line's end, on the list itself; how many are near right after the title ("Enemies 3"), the coin after it
+check(ev(PT + '(4)') == "RIGHT list TOPRIGHT -8 -12", "the last: at the line's end (%s)" % ev(PT + '(4)'))
+check(ev(PT + '(1)') == "RIGHT list TOPRIGHT -59 -12", "the first: three steps further left (%s)" % ev(PT + '(1)'))
+CP = '(function(fs) local p, rel, rp, x, y = fs:GetPoint(1) return table.concat({ p, rel == WatchXNearby.title and "title" or rel == WatchXNearby.count and "count" or rel == WatchXNearby and "list" or "?", rp, x, y }, " ") end)'
+check(ev(CP + '(WatchXNearby.count)') == "TOPLEFT title TOPRIGHT 6 0", "the count right after the title, on its line (%s)" % ev(CP + '(WatchXNearby.count)'))
+check(ev(CP + '(WatchXNearby.news)') == "TOPLEFT count TOPRIGHT 6 2", "the bounty coin after the count (%s)" % ev(CP + '(WatchXNearby.news)'))
+# the bounty coin shows: the buttons stay at the end
 ex('WatchXNearby.news:Show(); tick(1.5)')
-check(ev(PT + '(4)') == "RIGHT list TOPRIGHT -56 -12", "the coin's room kept too (%s)" % ev(PT + '(4)'))
+check(ev(PT + '(4)') == "RIGHT list TOPRIGHT -8 -12", "the coin shows: the buttons stay at the end (%s)" % ev(PT + '(4)'))
 ex('WatchXNearby.news:Hide(); tick(1.5)')
-# the count's width (the list sets its text itself): two digits' room at least, more for a wider one
-ex('WatchXNearby.count.GetStringWidth = function() return 12 end; tick(1.5)')
-check(ev(PT + '(4)') == "RIGHT list TOPRIGHT -32 -12", "a short count: still two digits' room (%s)" % ev(PT + '(4)'))
-ex('WatchXNearby.count.GetStringWidth = function() return 24 end; tick(1.5)')
-check(ev(PT + '(4)') == "RIGHT list TOPRIGHT -38 -12", "a wider count: more room (%s)" % ev(PT + '(4)'))
-ex('WatchXNearby.count.GetStringWidth = nil; tick(1.5)')
 # a narrow list: the first ones only (the settings go first)
 ex('WatchXNearby.GetRight = function() return 245 end; tick(1.5)')
 check(ev(SHOWN) == "1,2", "narrow: the planner and the Killboard (%s)" % ev(SHOWN))
+ex('WatchXNearby.news:Show(); tick(1.5)')
+check(ev(SHOWN) == "1", "narrow, the coin after the count too: one button – they never run into it (%s)" % ev(SHOWN))
+ex('WatchXNearby.news:Hide(); tick(1.5)')
+ex('NS.db.nearbyTitle = "stats"; tick(1.5)')
+check(ev(CP + '(WatchXNearby.count)') == "TOPRIGHT list TOPRIGHT -8 -6", "ping and fps there: the count back at the end (%s)" % ev(CP + '(WatchXNearby.count)'))
+ex('NS.db.nearbyTitle = nil; tick(1.5)')
+check(ev(CP + '(WatchXNearby.count)') == "TOPLEFT title TOPRIGHT 6 0", "buttons again: after the title")
 ex('WatchXNearby.GetRight = function() return 400 end; tick(1.5)')
 
 # all four in WatchX's own icons (Media/Icons), the game's when you untick them

@@ -153,3 +153,35 @@ def stripes(folder):
 if len(sys.argv) > 3:
     stripes(sys.argv[3])
     print("ok (stripes)")
+
+
+# ---- soft light (Media/glow.tga, 64 x 64): white, full along an inner square (16 – 48), fading out over 16 px –
+# cut in nine (corners, sides) round a bar: low health's glow on the health & mana bar, tinted in the game. And
+# Media/glow_end.tga (32 x 32): a light running up to its right edge – the shield's glow at the health bar's end.
+# Run with a fourth argument: the Media folder.
+def glows(folder):
+    import os, math
+    n, k = 64, 4
+    im = Image.new("RGBA", (n * k, n * k), (0, 0, 0, 0))
+    px = im.load()
+    lo, hi, band = 16 * k, 48 * k, 16 * k
+    for y in range(n * k):
+        for x in range(n * k):
+            dx = max(lo - x, 0, x - hi)
+            dy = max(lo - y, 0, y - hi)
+            d = math.hypot(dx, dy)
+            a = max(0.0, 1 - d / band) ** 1.7
+            px[x, y] = (255, 255, 255, int(255 * a + 0.5))
+    im.resize((n, n), Image.LANCZOS).save(os.path.join(folder, "glow.tga"))
+    e = Image.new("RGBA", (32, 32), (0, 0, 0, 0))
+    ep = e.load()
+    for x in range(32):
+        a = (x / 31) ** 2
+        for y in range(32):
+            ep[x, y] = (255, 255, 255, int(255 * a + 0.5))
+    e.save(os.path.join(folder, "glow_end.tga"))
+
+
+if len(sys.argv) > 4:
+    glows(sys.argv[4])
+    print("ok (glows)")

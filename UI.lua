@@ -6192,8 +6192,9 @@ local function BuildNearby()
     end)
     f.news:SetScript("OnLeave", GameTooltip_Hide)
     f.news:Hide()
-    -- the title's line: "Enemies" · ms and fps in the middle · the coin (bounty news) · how many, at the very end
-    -- (all three in the title's font, on the title's line: the same top, so the same baseline)
+    -- the title's line: "Enemies" · ms and fps in the middle · the coin (bounty news) · how many, at the very end –
+    -- with the buttons there instead: "Enemies 3" (the coin after it), the buttons at the end (see TitleLayout)
+    -- (all in the title's font, on the title's line: the same top, so the same baseline)
     f.count = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
     f.count:SetPoint("TOPRIGHT", f, "TOPRIGHT", -8, -6)
     f.count:SetTextColor(ACCENT[1], ACCENT[2], ACCENT[3])
@@ -6232,10 +6233,27 @@ local function BuildNearby()
     local function PaintTitleButtons()
         for _, b in ipairs(f.tbtns) do ns.SetIC(b.icon, ns.IC[b.spec.ic]) end
     end
-    -- On the title's line, in its middle (against the list itself, not the count: that's empty – no height, no width –
-    -- with nobody near). The end of the line is kept free for the count (two digits, shown or not) and the coin (when
-    -- it shows), so the buttons never run into them. As many as there's room for after the title (the settings go first).
+    -- With the buttons: how many are near (and the coin) right after the title – "Enemies 3" – and the buttons at the
+    -- line's end. Ping and fps, or nothing there: the count at the end, as before.
+    local function TitleLayout(buttons)
+        if f.countAt == buttons then return end
+        f.countAt = buttons
+        f.count:ClearAllPoints()
+        f.news:ClearAllPoints()
+        if buttons then
+            f.count:SetPoint("TOPLEFT", f.title, "TOPRIGHT", 6, 0)   -- (the title's font and top: the same baseline)
+            f.news:SetPoint("TOPLEFT", f.count, "TOPRIGHT", 6, 2)    -- (by its top: the count is empty with nobody near)
+        else
+            f.count:SetPoint("TOPRIGHT", f, "TOPRIGHT", -8, -6)
+            f.news:SetPoint("RIGHT", f.count, "LEFT", -6, 0)
+        end
+        f.statsRight = nil   -- (ping and fps: placed again)
+    end
+    -- At the line's end, against the list itself. Room is kept after the title for the count (two digits, shown or
+    -- not) and the coin (when it shows), so they never run into them. As many as there's room for (the settings go
+    -- first).
     local function PlaceTitleButtons(mode)
+        TitleLayout(mode == "buttons")
         if mode ~= "buttons" then
             if f.tbtnAt then for _, b in ipairs(f.tbtns) do b:Hide() end; f.tbtnAt = nil end
             return
@@ -6243,18 +6261,17 @@ local function BuildNearby()
         local look = db().gameIcons and "game" or "own"
         if f.tbtnLook ~= look then f.tbtnLook = look; PaintTitleButtons() end
         local cw = math.max(18, math.ceil(tonumber(f.count:GetStringWidth()) or 0))
-        local endW = 8 + cw + 6 + (f.news:IsShown() and ((tonumber(f.news:GetWidth()) or 18) + 6) or 0)
+        local startW = 6 + cw + (f.news:IsShown() and ((tonumber(f.news:GetWidth()) or 18) + 6) or 0)
         local n, fr, tr = #f.tbtns, f:GetRight(), f.title:GetRight()
         if fr and tr then
-            n = math.max(0, math.min(n, math.floor((fr - endW - tr - 10 + TB_GAP) / (TB_SIZE + TB_GAP))))
+            n = math.max(0, math.min(n, math.floor((fr - 8 - tr - startW - 10 + TB_GAP) / (TB_SIZE + TB_GAP))))
         end
-        local at = n .. ":" .. endW
-        if f.tbtnAt == at then return end
-        f.tbtnAt = at
+        if f.tbtnAt == n then return end
+        f.tbtnAt = n
         for i, b in ipairs(f.tbtns) do
             if i <= n then
                 b:ClearAllPoints()
-                b:SetPoint("RIGHT", f, "TOPRIGHT", -(endW + (n - i) * (TB_SIZE + TB_GAP)), -12)
+                b:SetPoint("RIGHT", f, "TOPRIGHT", -(8 + (n - i) * (TB_SIZE + TB_GAP)), -12)
                 b:Show()
             else
                 b:Hide()
@@ -17292,6 +17309,11 @@ do (function()
         fr:Show()
     end
     ns.UpdateLowHP = Update
+    ns.LowHPLevels, ns.LowHPCurves = Levels, Curves   -- (the health & mana bar's glow: the same levels)
+    local function BarToo(level)   -- (/wx hp: the health & mana bar's glow shows the test too)
+        ns.lowHpDemo = level
+        if ns.RefreshResources then ns.Safe("health & mana", ns.RefreshResources) end
+    end
     function ns.LowHPMove(on)
         if on then
             if not On() then return end
@@ -17319,10 +17341,12 @@ do (function()
         demo = true
         local warn, danger = Levels()
         Show("warn"); fr.pct:SetText(math.floor(warn * 100 - 2) .. "%"); fr.pct:SetAlpha(1); fr.pct:SetTextColor(1, 0.75, 0.2)
+        BarToo("warn")
         C_Timer.After(4, function()
             if not demo then return end
             Show("danger"); fr.pct:SetText(math.max(1, math.floor(danger * 100 - 2)) .. "%"); fr.pct:SetTextColor(1, 0.25, 0.2)
-            C_Timer.After(4, function() demo = nil; Show(nil); ns.Safe("low health", Update) end)
+            BarToo("danger")
+            C_Timer.After(4, function() demo = nil; Show(nil); BarToo(nil); ns.Safe("low health", Update) end)
         end)
     end
     local ev = CreateFrame("Frame")
@@ -20721,6 +20745,8 @@ do (function()
                 function(v) db().resCost = v end),
             Tick("While you eat or drink", "how far it still takes you, lit on the bar", function() return db().resEat ~= false end,
                 function(v) db().resEat = v; if ns.RefreshResources then ns.RefreshResources() end end),
+            Tick("Low health: it glows", "the health bar's edge, amber then red, pulsing", function() return db().resLowHp ~= false end,
+                function(v) db().resLowHp = v; if ns.RefreshResources then ns.RefreshResources() end end),
             Tick("Shields on the health bar", "like Blizzard's: a striped field after your health", function()
                     local w = db().shieldWhere
                     return w == "health" or w == "both"
@@ -20973,6 +20999,14 @@ end)() end
 -- Every new feature gets a line here, and a tick in the setup guide.
 do (function()
     local NEWS = {   -- newest first
+        { v = "2.44.0", items = {
+            { "Low health on the health bar", "At low health the health & mana bar's edge glows and pulses – amber, then red, at Low health's levels (20% / 10% to start) – where your eyes already are. /wx hp: a test. Off: Settings > Health & mana.",
+              "Interface\\Icons\\Spell_Holy_SealOfSacrifice", function() if ns.OpenWindow then ns.OpenWindow("resources") end end },
+            { "Shields on the health bar, tidier", "No more \"+0\" without a shield. Several up at once (an Ice Barrier, a Mana Shield, a Fire Ward) never run over your health's numbers: the kinds' names go first, then it's one total. And the seconds on the food's or drink's icon are small, in its corner – the icon plain to see.",
+              "Interface\\Icons\\Spell_Ice_Lament", function() if ns.OpenWindow then ns.OpenWindow("resources") end end },
+            { "The Enemies list's title", "With the buttons there: how many are near right after the title (\"Enemies 3\"), the buttons at the end of the line.",
+              "Interface\\Icons\\INV_Misc_Gear_01", function() if ns.OpenNearbySettings then ns.OpenNearbySettings() end end },
+        } },
         { v = "2.43.1", items = {
             { "Eating and drinking on the health & mana bar", "The drink's (or food's) own icon beside the bar, the game counting its seconds down on it, and the part it still gives pulsing after the fill – plain with the eating timer's icons switched off.",
               "Interface\\Icons\\INV_Drink_18", function() if ns.OpenWindow then ns.OpenWindow("resources") end end },
