@@ -324,8 +324,18 @@ ex('NS.MOVE_MENUS.WatchXResources.extra[2]()')
 check(ev('NS.db.resOrder') == "mp" and ev(TOPY + '(WatchXResources.mp)') == 0, "unlocked, right-click it: Flip")
 ex('NS.MOVE_MENUS.WatchXResources.extra[2]()')
 check(ev('NS.db.resOrder') is None and ev(TOPY + '(WatchXResources.hp)') == 0, "…and back")
-check(ev('(function() for _, p in ipairs(NS.WizardPages()) do for _, t in ipairs(p.ticks or {}) do if t.label == "Mana on top" or t[1] == "Mana on top" then return true end end end end)()') == True,
-      "a tick in the setup guide")
+TICK = '(function() for _, p in ipairs(NS.WizardPages()) do for _, t in ipairs(p.ticks or {}) do local l = type(t[1]) == "function" and t[1]() or t[1]; if tostring(l):find(" on top$") then return l end end end end)()'
+check(ev(TICK) == "Mana on top", "a tick in the setup guide: Mana on top (a mage)")
+# a warrior's is rage, a rogue's energy – not "mana" (the button, the menu, the guide's tick)
+ex('NS.MOVE_MENUS.WatchXResources.extra[2](); NS.MOVE_MENUS.WatchXResources.extra[2]()')   # (as it was)
+ex('_oPT = UnitPowerType; UnitPowerType = function() return 1, "RAGE" end')
+check(ev(TICK) == "Rage on top", "a warrior: Rage on top")
+check(ev('NS.MOVE_MENUS.WatchXResources.extra[1]()') == "Flip: rage on top", "…and in the menu: Flip: rage on top")
+ex('UnitPowerType = function() return 3, "ENERGY" end')
+check(ev(TICK) == "Energy on top", "a rogue: Energy on top")
+ex('NS.db.resOrder = "mp"')
+check(ev('NS.MOVE_MENUS.WatchXResources.extra[1]()') == "Flip: health on top", "flipped: the menu says it flips back")
+ex('NS.db.resOrder = nil; UnitPowerType = _oPT; NS.RefreshResources()')
 
 # its settings page, the setup guide's page, /wx res
 check(ev('WatchXResourceOptions ~= nil'), "Settings > Health & mana")

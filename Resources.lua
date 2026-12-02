@@ -416,6 +416,8 @@ end
 -- the layout: health on top, your power under it (or flipped: resOrder "mp"), combo points under both – each only if
 -- it's on – in the look
 function R.ManaOnTop() return Opt("resOrder", "hp") == "mp" end
+-- what your power bar is: Rage (warriors, a bear), Energy (rogues, a cat), Mana – for the order's names
+function R.PowerWord() local pt = PowerType() return pt == 1 and "Rage" or pt == 3 and "Energy" or "Mana" end
 function R.Look()
     if not fr then return end
     local W, H = Width(), Height()
@@ -1162,8 +1164,8 @@ function ns.BuildResourceSettings()
     check("Combo points under it", "rogues and druids: the pips on your target", "resCombo", false)
     cycle("Your shields", "on the health bar like Blizzard's (a striped field after your health) · their own bar · both",
         "shieldWhere", "bar", { "bar", "health", "both" }, { health = "Health bar", bar = "Own bar", both = "Both" })
-    cycle("Order", "health on top, your mana (energy, rage) under it – or flipped", "resOrder", "hp", { "hp", "mp" },
-        { hp = "Health on top", mp = "Mana on top" })
+    cycle("Order", "which bar goes on top – your health, or your mana (rage, energy)", "resOrder", "hp", { "hp", "mp" },
+        setmetatable({ hp = "Health on top" }, { __index = function(_, k) if k == "mp" then return R.PowerWord() .. " on top" end end }))
     cycle("When", "always – or in a fight and when you're not full", "resShow", "fight", { "fight", "always" },
         { fight = "In a fight", always = "Always" })
     cycle("Numbers on it", "both: the values on the left (2,340 / 3,000), the % on the right – or one of them", "resText", "both",

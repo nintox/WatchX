@@ -7446,7 +7446,10 @@ do
         WatchXCdPulse = { "Cooldown ready", "procs", Off("cdPulse", function() if ns.RefreshCdPulse then ns.RefreshCdPulse() end end) },
         WatchXPlanBar = { "PvP planner bar", "planner", Off("planBar", function() if ns.RefreshPlanBar then ns.RefreshPlanBar() end end) },
         WatchXResources = { "Health & mana", "resources", Off("resBar", function() if ns.RefreshResources then ns.RefreshResources() end end),
-            extra = { "Flip: mana on top / health on top", function()
+            extra = { function()
+                if db().resOrder == "mp" then return "Flip: health on top" end
+                return "Flip: " .. (ns.Res and ns.Res.PowerWord and ns.Res.PowerWord() or "Mana"):lower() .. " on top"
+            end, function()
                 db().resOrder = db().resOrder ~= "mp" and "mp" or nil
                 if ns.RefreshResources then ns.RefreshResources() end
             end } },
@@ -7469,7 +7472,9 @@ do
         local m = f and f.GetName and MENUS[f:GetName() or ""]
         if not m then return end
         local items = { { "Center  |cff9d9282(left – right; as high as it is)|r", function() ns.CenterOne(f) end } }
-        if m.extra then items[#items + 1] = m.extra end
+        if m.extra then   -- (its words can be a function: said as things are now)
+            items[#items + 1] = { type(m.extra[1]) == "function" and m.extra[1]() or m.extra[1], m.extra[2] }
+        end
         if m[3] then
             items[#items + 1] = { "Hide " .. m[1]:lower() .. "  |cff9d9282(back: Settings)|r", function()
                 m[3]()
@@ -20947,7 +20952,8 @@ do (function()
           ticks = {
             Tick("Health & mana bar", "mid-screen – in a fight, or when you're not full", function() return db().resBar == true end,
                 function(v) db().resBar = v; if ns.RefreshResources then ns.RefreshResources() end end),
-            Tick("Mana on top", "your mana (energy, rage) above your health – off: health on top", function() return db().resOrder == "mp" end,
+            Tick(function() return (ns.Res and ns.Res.PowerWord and ns.Res.PowerWord() or "Mana") .. " on top" end,
+                "above your health – off: health on top", function() return db().resOrder == "mp" end,
                 function(v) db().resOrder = v and "mp" or nil; if ns.RefreshResources then ns.RefreshResources() end end),
             Tick("Regen ticks", "a spark to the next mana or energy tick", function() return db().resTicks ~= false end,
                 function(v) db().resTicks = v end),
@@ -21151,7 +21157,7 @@ do (function()
             local t = TickRow(i)
             t:ClearAllPoints()
             t:SetPoint("TOPLEFT", wz, "TOPLEFT", RX, y)
-            t.label:SetText(spec[1])
+            t.label:SetText(type(spec[1]) == "function" and spec[1]() or spec[1])   -- (a function: as things are now – Rage on top)
             t.hint:SetText(spec[2] or "")
             t.cb.get, t.cb.set = spec[3], spec[4]
             t.cb:SetChecked(spec[3]() and true or false)
