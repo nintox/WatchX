@@ -149,8 +149,8 @@ check(ev(AB + ':IsShown()'), "a shield (453): the field shows")
 check(ev('(function() local p, rel, rp = ' + AB + ':GetPoint(1) return p .. " " .. rp .. " " .. tostring(rel == WatchXResources.hp.sb:GetStatusBarTexture()) end)()') == "TOPLEFT TOPRIGHT true",
       "after your health (from the end of its fill)")
 check((ev('WatchXResources.hp.sb.shieldText:GetText()') or '').strip() == "|cffffd100+453|r", "the amount on it: +453, in WatchX's gold (clear on the stripes)")
-check(ev('(function() local p, rel, rp = WatchXResources.hp.sb.shieldText:GetPoint(1) return p .. " " .. rp .. " " .. tostring(rel == WatchXResources.hp.sb.text) end)()') == "RIGHT LEFT true",
-      "…right before the % (by the stripes it's about)")
+check(ev('(function() local p, rel, rp, x = WatchXResources.hp.sb.shieldText:GetPoint(1) return p .. " " .. rp .. " " .. x .. " " .. tostring(rel == WatchXResources.hp) end)()') == "LEFT RIGHT 9 true",
+      "…right of the bar, outside it – never over your health's numbers (%s)" % ev('(function() local p, rel, rp, x = WatchXResources.hp.sb.shieldText:GetPoint(1) return p .. " " .. rp .. " " .. x end)()'))
 RV = 'WatchXResources.hp.sb.absorbRev'
 check(ev(RV + ':IsShown()'), "the part that doesn't fit: a bar from the bar's end back (seen only over your health)")
 check(ev('(function() local p, rel, rp = ' + RV + ':GetPoint(1) return p .. " " .. rp .. " " .. tostring(rel == WatchXResources.hp.sb) end)()') == "TOPRIGHT TOPRIGHT true",
@@ -169,10 +169,10 @@ check(ev('NS.ResHealthOn()') == True, "the shield module knows the health bar ta
 ex('ORIG_SR = NS.ShieldRead; SHIELDS = { { name = "Fire Ward", amount = 600, school = "Fire", color = { 1, 0.45, 0.2 } } }; NS.ShieldRead = function() return SHIELDS end')
 ex('HP, ABS = 2000, 600; fire("UNIT_ABSORB_AMOUNT_CHANGED", "player")')
 check(ev('table.concat({ ' + AB + ':GetStatusBarColor() }, ",")') == "1,0.45,0.2,1", "only a Fire Ward: the field in fire's colour")
-check((ev('WatchXResources.hp.sb.shieldText:GetText()') or '').strip() == "|cffff7333+600 Fire|r", "…and +600 Fire by the %% (%s)" % (ev('WatchXResources.hp.sb.shieldText:GetText()') or '').strip())
+check((ev('WatchXResources.hp.sb.shieldText:GetText()') or '').strip() == "|cffff7333+600|r", "…and +600 in fire's colour (%s)" % (ev('WatchXResources.hp.sb.shieldText:GetText()') or '').strip())
 ex('SHIELDS = { { name = "Ice Barrier", amount = 456 }, { name = "Fire Ward", amount = 600, school = "Fire", color = { 1, 0.45, 0.2 } } }; ABS = 1056; fire("UNIT_ABSORB_AMOUNT_CHANGED", "player")')
 check(ev('table.concat({ ' + AB + ':GetStatusBarColor() }, ",")') == "0.58,0.6,0.875,1", "a shield for all damage too: lavender")
-check((ev('WatchXResources.hp.sb.shieldText:GetText()') or '').strip() == "|cffffd100+456|r |cffff7333+600 Fire|r", "…the two apart: +456 +600 Fire")
+check((ev('WatchXResources.hp.sb.shieldText:GetText()') or '').strip() == "|cffffd100+1,056|r", "…one number for them all, in gold: +1,056")
 ex('SHIELDS = {}; ABS = 453; fire("UNIT_ABSORB_AMOUNT_CHANGED", "player")')
 check((ev('WatchXResources.hp.sb.shieldText:GetText()') or '').strip() == "|cffffd100+453|r", "not known apart (a fight): the game's total")
 ex('NS.ShieldRead = ORIG_SR; HP = 3000; NS.RefreshResources()')
@@ -209,25 +209,19 @@ check((ev('WatchXResources.hp.sb.shieldText:GetText()') or '').strip() == "", "a
 ex('ABSX = S453; NS.Res.kindsAt = nil; NS.RefreshResources()')
 check((ev('WatchXResources.hp.sb.shieldText:GetText()') or '').strip() == "|cffffd100+453|r", "a fight, a hidden 453: +453 (%s)" % (ev('WatchXResources.hp.sb.shieldText:GetText()') or '').strip())
 ex('COMBAT = nil; READ = true; ABSX = nil')
-# three at once (Ice Barrier, Mana Shield, a Fire Ward): never over your health's numbers – the names go, then one total
+# three at once (Ice Barrier, Mana Shield, a Fire Ward): one number, "+938" – the game's total
 ex(r"""
-methods.GetUnboundedStringWidth = function(self) local t = tostring(self.__text or ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "") return #t * 6 end
 SHIELDS = { { name = "Ice Barrier", amount = 553 }, { name = "Mana Shield", amount = 210, school = "Physical", color = { 0.8, 0.8, 0.8 } },
   { name = "Fire Ward", amount = 175, school = "Fire", color = { 1, 0.45, 0.2 } } }
-ABS = 938; SBW = 400
-WatchXResources.hp.sb.GetWidth = function() return SBW end
+ABS = 938
 NS.Res.kindsAt = nil; NS.RefreshResources()
 """)
-ST = '(WatchXResources.hp.sb.shieldText:GetText():match("^%s*(.-)%s*$"))'
-check("Physical" in ev(ST) and "Fire" in ev(ST) and "+553" in ev(ST), "room enough: +553 +210 Physical +175 Fire (%s)" % ev(ST))
-ex('SBW = 250; NS.RefreshResources()')
-check("+210" in ev(ST) and "+175" in ev(ST) and "Physical" not in ev(ST) and "Fire" not in ev(ST), "less room: the kinds' names go, each in its colour (%s)" % ev(ST))
-ex('SBW = 160; NS.RefreshResources()')
-check(ev(ST) == "|cffffd100+938|r", "little room: one total, +938 (%s)" % ev(ST))
-check(ev('WatchXResources.hp.sb.shieldText:GetText()') == " |cffffd100+938|r ", "a space each side: the dark plate behind it a little wider than the words")
-check(ev('(function() local bg = WatchXResources.hp.sb.shieldBg local p, rel, rp = bg:GetPoint(1) local p2, rel2, rp2 = bg:GetPoint(2) return table.concat({ p, rp, p2, rp2, tostring(rel == WatchXResources.hp.sb.shieldText and rel2 == rel) }, " ") end)()') == "TOPLEFT LEFT BOTTOMRIGHT RIGHT true",
-      "a dark plate behind the amounts, as wide as they are (nothing written: no plate)")
-ex('WatchXResources.hp.sb.GetWidth = nil; methods.GetUnboundedStringWidth = nil; SHIELDS = {}; ABS = 0; NS.ShieldRead = ORIG_SR; C_StringUtil = nil; NS.db.shieldWhere = nil; NS.db.resShow = nil; NS.RefreshResources()')
+ST = 'WatchXResources.hp.sb.shieldText:GetText()'
+check(ev(ST) == "|cffffd100+938|r", "three at once: +938, one number (%s)" % ev(ST))
+ex('ABSX = {} SECRET[ABSX] = true; NS.Res.kindsAt = nil; NS.RefreshResources()')
+check(ev(ST) == "|cffffd100+938|r", "the game's total hidden: WatchX's own count of them, +938 (%s)" % ev(ST))
+check(ev('WatchXResources.hp.sb.shieldBg == nil'), "no dark plate (it shaded the bar twice)")
+ex('ABSX = nil; SHIELDS = {}; ABS = 0; NS.ShieldRead = ORIG_SR; C_StringUtil = nil; NS.db.shieldWhere = nil; NS.db.resShow = nil; NS.RefreshResources()')
 
 # the seconds on the food's / drink's icon: small, in its corner
 check(ev('(function() local fs = WatchXResources.mp.eat.cd:GetCountdownFontString() local p = fs:GetPoint(1) return p end)()') == "BOTTOMRIGHT",

@@ -345,14 +345,9 @@ local function Build()
         glow:SetValue(0)
         glow:Hide()
         sb.overAbsorb = glow
-        sb.shieldText = sb.over:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")   -- ("+453", by the %)
-        sb.shieldText:SetPoint("RIGHT", sb.text, "LEFT", -6, 0)
-        -- a dark plate behind it, the bar's height, as wide as the words (a space each side of them: nothing written –
-        -- no plate, a hidden amount too): clear on the green and on the stripes
-        sb.shieldBg = sb.over:CreateTexture(nil, "ARTWORK")
-        sb.shieldBg:SetColorTexture(0.03, 0.03, 0.05, 0.72)
-        sb.probe = sb.over:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")   -- (to measure: never shown)
-        sb.probe:Hide()
+        -- "+938": right of the bar, outside it (the food's icon is on the left) – never over your health's numbers, on
+        -- the game's world it's clear without a plate (placed in R.Look)
+        sb.shieldText = sb.over:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     end
     do   -- what your cast will take: the end of the fill, as much as it costs, lit and pulsing
         local sb = fr.mp.sb
@@ -462,12 +457,8 @@ function R.Look()
         h.sb.colorKey = nil   -- (painted again in the new look)
     end
     Words(fr.hp.sb.shieldText)
-    do
-        local bg, half = fr.hp.sb.shieldBg, H / 2
-        bg:ClearAllPoints()
-        bg:SetPoint("TOPLEFT", fr.hp.sb.shieldText, "LEFT", 0, half)
-        bg:SetPoint("BOTTOMRIGHT", fr.hp.sb.shieldText, "RIGHT", 0, -half)
-    end
+    fr.hp.sb.shieldText:ClearAllPoints()   -- (outside the bar's right end, clear of its edge – like the food's icon left)
+    fr.hp.sb.shieldText:SetPoint("LEFT", fr.hp, "RIGHT", style == "gold" and 9 or 5, 0)
     fr.hp.sb.absorb:SetWidth(math.max(1, W - 2 * inset))
     fr.hp.sb.incoming:SetWidth(math.max(1, W - 2 * inset))
     fr.mp.sb.incoming:SetWidth(math.max(1, W - 2 * inset))
@@ -653,7 +644,7 @@ end
 function ns.ResHealthOn() return On() and Opt("resHealth", true) ~= false end
 
 -- your shields on the health bar, like Blizzard's: the field after your health as far as they'd soak up (the game
--- draws a hidden amount), a glow at the bar's end when they'd take more than you're missing, "+453" by the %
+-- draws a hidden amount), a glow at the bar's end when they'd take more than you're missing, "+453" right of the bar
 -- Your shields apart, from the shield module (their names, amounts and kinds – out of a fight): the ones for all
 -- damage, and the wards for one kind only (a Fire Ward, a protection potion) in its colour. Read at most once a second,
 -- and again when the game's total changes. nil: not known (a fight hides your buffs) – then only the total.
@@ -712,52 +703,19 @@ function R.Absorb(sample)
     local glow = sb.overAbsorb   -- (seen only when your health's fill reaches the bar's end, and only with a shield)
     pcall(glow.SetValue, glow, a)
     glow:Show()
-    -- the amount, by the %: your shields in WatchX's gold (clear on the stripes and the green), each ward in its
-    -- colour with its kind – "+456 +600 Fire"; not known apart (a fight): the game's total
+    -- the amount, right of the bar: one number, "+938" – all your shields together (the game's total when it can be
+    -- read, else WatchX's own count of them), in WatchX's gold; only wards up (a Fire Ward …): in the ward's colour
     if Opt("shieldAmount", true) == false then sb.shieldText:SetText("") return end
-    local full, short, sum = {}, {}, 0
+    local sum, color = 0, "|cffffd100"
     if k then
-        if k.hasMain and k.main > 0 then
-            full[#full + 1] = "|cffffd100+" .. Short(k.main) .. "|r"
-            short[#short + 1] = full[#full]
-            sum = sum + k.main
-        end
-        for _, w in ipairs(k.wards) do
-            if w.amount and w.amount > 0 then
-                full[#full + 1] = Hex(w.color) .. "+" .. Short(w.amount) .. " " .. w.school .. "|r"
-                short[#short + 1] = Hex(w.color) .. "+" .. Short(w.amount) .. "|r"
-                sum = sum + w.amount
-            end
-        end
+        sum = k.main
+        for _, w in ipairs(k.wards) do sum = sum + (w.amount or 0) end
+        if not k.hasMain and k.wards[1] then color = Hex(k.wards[1].color) end
     end
-    if #full > 0 then   -- (it mustn't run over the values: the names go, then it's one total)
-        R.FitText(sb, { " " .. table.concat(full, " ") .. " ", " " .. table.concat(short, " ") .. " ", " |cffffd100+" .. Short(sum) .. "|r " })
-    elseif pa then sb.shieldText:SetText(" |cffffd100+" .. Short(pa) .. "|r ")
+    if pa and pa > 0 then sb.shieldText:SetText(color .. "+" .. Short(pa) .. "|r")
+    elseif sum > 0 then sb.shieldText:SetText(color .. "+" .. Short(sum) .. "|r")
     elseif k and k.none then sb.shieldText:SetText("")   -- (none up: no "+0")
     elseif not R.HiddenPlus(sb.shieldText, a) then sb.shieldText:SetText("") end
-end
--- the room between the values (left) and the % (right) on the health bar; nil: not known
-local function Wide(fs)
-    local f = fs.GetUnboundedStringWidth or fs.GetStringWidth
-    local ok, w = pcall(f, fs)
-    return ok and tonumber(Plain(w)) or nil
-end
-function R.FitText(sb, choices)
-    local fs = sb.shieldText
-    local W = tonumber(Plain(sb:GetWidth()))
-    local lw, pw = Wide(sb.left), Wide(sb.text)
-    if TextMode() == "both" and not lw then   -- (the game's hidden numbers: as wide as 8,888 / 8,888)
-        sb.probe:SetText("8,888 / 8,888")
-        lw = Wide(sb.probe)
-    end
-    if not pw then sb.probe:SetText("100%"); pw = Wide(sb.probe) end
-    local room = (W and lw and pw) and (W - 8 - lw - (lw > 0 and 10 or 0) - pw - 6) or nil
-    for i, s in ipairs(choices) do
-        fs:SetText(s)
-        if not room or i == #choices then return end
-        local w = Wide(fs)
-        if not w or w <= room then return end
-    end
 end
 -- A hidden total: written by the game, nothing when it's 0 (its string helpers, tried once on plain numbers first –
 -- without them, "+%d" as before)
@@ -771,9 +729,9 @@ function R.HiddenPlus(fs, a)
         end
     end
     if R.wrapOK then
-        if pcall(function() fs:SetText(S.WrapString(S.TruncateWhenZero(a), " |cffffd100+", "|r ")) end) then return true end
+        if pcall(function() fs:SetText(S.WrapString(S.TruncateWhenZero(a), "|cffffd100+", "|r")) end) then return true end
     end
-    return pcall(fs.SetFormattedText, fs, " |cffffd100+%d|r ", a)
+    return pcall(fs.SetFormattedText, fs, "|cffffd100+%d|r", a)
 end
 
 -- ---------------------------------------------------------------- what the food and drink will still give

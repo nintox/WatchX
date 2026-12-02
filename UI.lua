@@ -21204,7 +21204,7 @@ do (function()
               "Interface\\Icons\\Spell_Holy_SealOfSacrifice", function() if ns.OpenWindow then ns.OpenWindow("main") end end },
             { "Low health on the health bar", "At low health the health & mana bar's edge glows and pulses – amber, then red, at Low health's levels (20% / 10% to start) – where your eyes already are. /wx hp: a test. Off: Settings > Health & mana.",
               "Interface\\Icons\\Spell_Holy_SealOfSacrifice", function() if ns.OpenWindow then ns.OpenWindow("resources") end end },
-            { "Shields on the health bar, tidier", "No more \"+0\" without a shield, and the amounts on a dark plate – clear on the green and on the stripes. Several up at once (an Ice Barrier, a Mana Shield, a Fire Ward) never run over your health's numbers: the kinds' names go first, then it's one total. And the seconds on the food's or drink's icon are small, in its corner – the icon plain to see.",
+            { "Shields on the health bar, tidier", "The amount sits right of the bar now: one number for all your shields (\"+938\") – never over your health's numbers, clear without a plate; only wards up (a Fire Ward): in the ward's colour. No more \"+0\" without a shield. And the seconds on the food's or drink's icon are small, in its corner – the icon plain to see.",
               "Interface\\Icons\\Spell_Ice_Lament", function() if ns.OpenWindow then ns.OpenWindow("resources") end end },
             { "The Enemies list's title", "With the buttons there: how many are near right after the title (\"Enemies 3\"), the buttons at the end of the line.",
               "Interface\\Icons\\INV_Misc_Gear_01", function() if ns.OpenNearbySettings then ns.OpenNearbySettings() end end },
