@@ -59,9 +59,16 @@ ex('BUFF[400625] = 1; fire("UNIT_AURA", "player"); tick(0.2, 0.1)')
 check(ev('up()') == "", "Heating Up, 1 stack: not yet")
 ex('BUFF[400625] = 3; fire("UNIT_AURA", "player"); tick(0.2, 0.1)')
 check(ev('up()') == "Heating Up", "Heating Up at 3")
-ex('BUFF[400625] = nil; FROZEN = false; C_UnitAuras.GetUnitAuraInstanceIDs = function(u, f, id) if u == "target" and FROZEN and id == 122 then return { 7 } end return {} end; fire("UNIT_AURA", "target"); tick(0.2, 0.1); FROZEN = true; fire("UNIT_AURA", "target"); tick(0.2, 0.1)')
+# (like Forever's: the list's third argument is how many, not a spell – every debuff comes back; each one compared)
+ex('''BUFF[400625] = nil; FROZEN = false; CHILLED = true
+C_UnitAuras.GetUnitAuraInstanceIDs = function(u, f, n) local t = {} if u == "target" and f == "HARMFUL" then if CHILLED then t[#t + 1] = 6 end if FROZEN then t[#t + 1] = 7 end end return t end
+local oGI = C_UnitAuras.GetAuraDataByAuraInstanceID
+C_UnitAuras.GetAuraDataByAuraInstanceID = function(u, i) if u == "target" and i == 6 then return { spellId = 116 } end if u == "target" and i == 7 then return { spellId = 122 } end if oGI then return oGI(u, i) end end
+fire("UNIT_AURA", "target"); tick(0.2, 0.1)''')
+check(ev('up()') == "", "a Frostbolt's chill on the target: not frozen (%s)" % ev('up()'))
+ex('FROZEN = true; fire("UNIT_AURA", "target"); tick(0.2, 0.1)')
 check(ev('up()') == "Frost Nova / Freeze", "Frost Nova on the target: Frost Nova / Freeze: " + str(ev('up()')))
-ex('FROZEN = false; fire("UNIT_AURA", "target"); tick(0.2, 0.1); C_UnitAuras.GetUnitAuraInstanceIDs = nil')
+ex('FROZEN = false; CHILLED = false; fire("UNIT_AURA", "target"); tick(0.2, 0.1); C_UnitAuras.GetUnitAuraInstanceIDs = nil')
 # one unticked on its page; the game's own glows (until the game puts them out), can be off
 ex('NS.db.procOff = { Clearcasting = true }; BUFF[12536] = true; fire("UNIT_AURA", "player"); tick(0.2, 0.1)')
 check(ev('up()') == "", "Clearcasting unticked: not shown")

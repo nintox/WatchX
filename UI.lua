@@ -14197,13 +14197,7 @@ function ns.StanceReport()
         asked[#asked + 1] = k .. ": " .. (ok and (has and "|cff40ff40yes|r" or "no") or "|cffff8040can't ask|r")
     end
     P("Asked by name: " .. table.concat(asked, "  ·  "))
-    if A and A.GetUnitAuraInstanceIDs then   -- (asked by ID; every buff by instance – the hidden one may be there)
-        local byId = {}
-        for _, k in ipairs({ "Battle", "Defensive", "Berserker" }) do
-            local ok, list = pcall(A.GetUnitAuraInstanceIDs, u, "HELPFUL", ns.STANCE_SPELLS[k])
-            byId[#byId + 1] = k .. ": " .. (ok and type(list) == "table" and (#list > 0 and "|cff40ff40yes|r" or "no") or "|cffff8040can't ask|r")
-        end
-        P("Asked by ID: " .. table.concat(byId, "  ·  "))
+    if A and A.GetUnitAuraInstanceIDs then   -- (every buff by instance – the hidden one may be there)
         local ok, list = pcall(A.GetUnitAuraInstanceIDs, u, "HELPFUL")
         local seen = {}
         for _, inst in ipairs(ok and type(list) == "table" and list or {}) do
@@ -19454,16 +19448,26 @@ do (function()
         filter = filter or "HARMFUL"
         local A = C_UnitAuras
         if not A then return nil end
-        if A.GetUnitAuraInstanceIDs then
-            for _, id in ipairs(ids) do
-                local ok, list = pcall(A.GetUnitAuraInstanceIDs, "target", filter, id)
-                if ok and type(list) == "table" and #list > 0 then return true, id end
-            end
-            return false
-        end
-        if not A.GetAuraDataByIndex then return nil end
         local want = {}
         for _, id in ipairs(ids) do want[id] = true end
+        -- its auras by instance, each one's spell compared here (the list's third argument is how many, not a spell:
+        -- asked "Frost Nova?" it gave every debuff – seen in game, /wx stance); one hidden: asked the other way
+        if A.GetUnitAuraInstanceIDs and A.GetAuraDataByAuraInstanceID then
+            local ok, list = pcall(A.GetUnitAuraInstanceIDs, "target", filter)
+            if ok and type(list) == "table" then
+                local hidden = false
+                for _, inst in ipairs(list) do
+                    local ok2, a = pcall(A.GetAuraDataByAuraInstanceID, "target", inst)
+                    if ok2 and type(a) == "table" then
+                        local id = Plain(a.spellId)
+                        if want[id] then return true, id end
+                        if id == nil then hidden = true end
+                    end
+                end
+                if not hidden then return false end
+            end
+        end
+        if not A.GetAuraDataByIndex then return nil end
         for i = 1, 40 do
             local ok, a = pcall(A.GetAuraDataByIndex, "target", i, filter)
             if not ok or type(a) ~= "table" then break end

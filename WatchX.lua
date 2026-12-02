@@ -1834,8 +1834,9 @@ do   -- (its own block: the main chunk is at Lua's 200-locals limit)
         end
         return nil
     end
-    -- When his nameplate comes (no news then): his buffs by index, by instance, asked by ID and by name – whichever
-    -- of them shows the hidden one. Returns the stance and whether it changed.
+    -- When his nameplate comes (no news then): his buffs by index, by instance and asked by name – whichever of them
+    -- shows the hidden one (on Forever none so far: then it's known from the last change seen). Returns the stance and
+    -- whether it changed.
     function ns.ScanStance(unit, quiet)
         if Plain(UnitIsPlayer(unit)) ~= true or not IsWarrior(unit) then return nil end
         local A = C_UnitAuras
@@ -1853,12 +1854,10 @@ do   -- (its own block: the main chunk is at Lua's 200-locals limit)
                 if st then break end
             end
         end
-        if not st and A.GetUnitAuraInstanceIDs then   -- (asked by ID, then every buff by instance)
-            for k, id in pairs(ns.STANCE_SPELLS) do
-                local ok, list = pcall(A.GetUnitAuraInstanceIDs, unit, "HELPFUL", id)
-                if ok and type(list) == "table" and #list > 0 then st = k break end
-            end
-            if not st and A.GetAuraDataByAuraInstanceID then
+        -- (every buff by instance; not "asked by ID": the list's third argument is how many, not a spell – it said yes to
+        -- all three stances, seen in game)
+        if not st and A.GetUnitAuraInstanceIDs then
+            if A.GetAuraDataByAuraInstanceID then
                 local ok, list = pcall(A.GetUnitAuraInstanceIDs, unit, "HELPFUL")
                 for _, inst in ipairs(ok and type(list) == "table" and list or {}) do
                     local ok2, a = pcall(A.GetAuraDataByAuraInstanceID, unit, inst)

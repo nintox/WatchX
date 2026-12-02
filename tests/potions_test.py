@@ -215,9 +215,12 @@ fire("NAME_PLATE_UNIT_REMOVED", "nameplate6"); fire("NAME_PLATE_UNIT_ADDED", "na
 """)
 check(ev('NS.stances[key("nameplate6")].st') == "Battle", "his plate comes, the names hidden: asked by name – Battle")
 ex('''C_UnitAuras.GetAuraDataBySpellName = nil
-C_UnitAuras.GetUnitAuraInstanceIDs = function(u, f, id) if u == "nameplate6" and (id == nil or id == 71) then return { 7 } end return {} end
+-- (like Forever's: its third argument is how many – every buff comes back, whatever it's given)
+C_UnitAuras.GetUnitAuraInstanceIDs = function(u, f, n) if u == "nameplate6" then return { 7 } end return {} end
+C_UnitAuras.GetAuraDataByAuraInstanceID = function(u, inst) if u == "nameplate6" and inst == 7 then return { name = "Battle Shout", spellId = 6673 } end end
+NS.stances[key("nameplate6")] = nil
 fire("NAME_PLATE_UNIT_REMOVED", "nameplate6"); fire("NAME_PLATE_UNIT_ADDED", "nameplate6"); tick(0.1)''')
-check(ev('NS.stances[key("nameplate6")].st') == "Defensive", "…or asked by ID – Defensive")
+check(ev('NS.stances[key("nameplate6")] == nil'), "the list by instance answering for any spell: no stance made up from it")
 ex('''C_UnitAuras.GetUnitAuraInstanceIDs = function(u, f, id) if u == "nameplate6" and id == nil then return { 8 } end return {} end
 C_UnitAuras.GetAuraDataByAuraInstanceID = function(u, inst) if u == "nameplate6" and inst == 8 then return { name = "Berserker Stance", spellId = 2458 } end end
 fire("NAME_PLATE_UNIT_REMOVED", "nameplate6"); fire("NAME_PLATE_UNIT_ADDED", "nameplate6"); tick(0.1)''')
