@@ -313,6 +313,20 @@ check(ev('WatchXResources.hp.sb.fx.glow:IsShown()') == True, "an effect (Frost):
 check(str(ev('WatchXResources.hp.sb.colorKey')).startswith("frost"), "painted in it")
 ex('NS.db.resFX = nil; NS.db.resHpColor = nil; NS.db.resShow = nil; NS.RefreshResources()')
 
+# the order: health on top – or flipped, your mana on top (Settings: Order; unlocked, right-click: Flip; the guide's tick)
+TOPY = '(function(h) local _, _, _, _, y = h:GetPoint(1) return y end)'
+check(ev(TOPY + '(WatchXResources.hp)') == 0 and ev(TOPY + '(WatchXResources.mp)') < 0, "health on top, your mana under it")
+ex('NS.db.resOrder = "mp"; NS.RefreshResources()')
+check(ev(TOPY + '(WatchXResources.mp)') == 0 and ev(TOPY + '(WatchXResources.hp)') < 0, "flipped: your mana on top, your health under it")
+check(ev(TOPY + '(WatchXResources.hp)') == ev('(function() NS.db.resOrder = nil; NS.RefreshResources(); return ' + TOPY + '(WatchXResources.mp) end)()'),
+      "…each where the other was")
+ex('NS.MOVE_MENUS.WatchXResources.extra[2]()')
+check(ev('NS.db.resOrder') == "mp" and ev(TOPY + '(WatchXResources.mp)') == 0, "unlocked, right-click it: Flip")
+ex('NS.MOVE_MENUS.WatchXResources.extra[2]()')
+check(ev('NS.db.resOrder') is None and ev(TOPY + '(WatchXResources.hp)') == 0, "…and back")
+check(ev('(function() for _, p in ipairs(NS.WizardPages()) do for _, t in ipairs(p.ticks or {}) do if t.label == "Mana on top" or t[1] == "Mana on top" then return true end end end end)()') == True,
+      "a tick in the setup guide")
+
 # its settings page, the setup guide's page, /wx res
 check(ev('WatchXResourceOptions ~= nil'), "Settings > Health & mana")
 ex('NS.OpenWindow("resources"); tick(0.3)')

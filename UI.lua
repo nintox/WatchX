@@ -7445,7 +7445,11 @@ do
         WatchXDispels = { "Dispels", "kos", Off("dispels") },
         WatchXCdPulse = { "Cooldown ready", "procs", Off("cdPulse", function() if ns.RefreshCdPulse then ns.RefreshCdPulse() end end) },
         WatchXPlanBar = { "PvP planner bar", "planner", Off("planBar", function() if ns.RefreshPlanBar then ns.RefreshPlanBar() end end) },
-        WatchXResources = { "Health & mana", "resources", Off("resBar", function() if ns.RefreshResources then ns.RefreshResources() end end) },
+        WatchXResources = { "Health & mana", "resources", Off("resBar", function() if ns.RefreshResources then ns.RefreshResources() end end),
+            extra = { "Flip: mana on top / health on top", function()
+                db().resOrder = db().resOrder ~= "mp" and "mp" or nil
+                if ns.RefreshResources then ns.RefreshResources() end
+            end } },
     }
     ns.MOVE_MENUS = MENUS
     -- this one's middle on the screen's middle – as high as it is
@@ -20943,6 +20947,8 @@ do (function()
           ticks = {
             Tick("Health & mana bar", "mid-screen – in a fight, or when you're not full", function() return db().resBar == true end,
                 function(v) db().resBar = v; if ns.RefreshResources then ns.RefreshResources() end end),
+            Tick("Mana on top", "your mana (energy, rage) above your health – off: health on top", function() return db().resOrder == "mp" end,
+                function(v) db().resOrder = v and "mp" or nil; if ns.RefreshResources then ns.RefreshResources() end end),
             Tick("Regen ticks", "a spark to the next mana or energy tick", function() return db().resTicks ~= false end,
                 function(v) db().resTicks = v end),
             Tick("The 5-second rule", "after you spend mana", function() return db().resFSR ~= false end,
@@ -21207,6 +21213,10 @@ end)() end
 -- Every new feature gets a line here, and a tick in the setup guide.
 do (function()
     local NEWS = {   -- newest first
+        { v = "2.46.0", items = {
+            { "Mana on top, if you like", "The health & mana bar can be flipped: your mana (energy, rage) on top, your health under it. Settings > Health & mana: Order – or unlocked, right-click it: Flip.",
+              "Interface\\Icons\\INV_Potion_76", function() if ns.OpenWindow then ns.OpenWindow("resources") end end },
+        } },
         { v = "2.45.0", items = {
             { "Potions and cooldowns in a fight", "In a fight Forever hides what enemies cast, but not the buffs they get: their potions (Free Action, Swiftness …) and the cooldowns that give a buff (Evasion, Ice Block, Divine Shield, Barkskin, Berserker Rage …) now show on their nameplates in a fight too – and in battlegrounds, with the Enemies list hidden there. One already on them when their nameplate comes counts too (from when they used it), and a debuff they put on you or your group (a Blind, a Kidney Shot, a Charge Stun) starts their cooldown. /wx cards: how each was seen.",
               "Interface\\Icons\\INV_Potion_04", function() if ns.OpenNearbySettings then ns.OpenNearbySettings("plates") end end },

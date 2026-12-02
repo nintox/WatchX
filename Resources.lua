@@ -413,7 +413,9 @@ local function Build()
     R.Look()
 end
 
--- the layout: health on top, your power under it, combo points under that – each only if it's on – in the look
+-- the layout: health on top, your power under it (or flipped: resOrder "mp"), combo points under both – each only if
+-- it's on – in the look
+function R.ManaOnTop() return Opt("resOrder", "hp") == "mp" end
 function R.Look()
     if not fr then return end
     local W, H = Width(), Height()
@@ -436,8 +438,7 @@ function R.Look()
         sb:SetPoint("BOTTOMRIGHT", holder, "BOTTOMRIGHT", -inset, inset)
         y = y + H + 2 * inset + gap
     end
-    place(fr.hp, showHp)
-    place(fr.mp, showMp)
+    if R.ManaOnTop() then place(fr.mp, showMp); place(fr.hp, showHp) else place(fr.hp, showHp); place(fr.mp, showMp) end
     local ch = math.max(6, math.floor(H * 0.6 + 0.5)) + 2 * inset
     fr.cp:SetShown(showCp)
     if showCp then
@@ -1161,6 +1162,8 @@ function ns.BuildResourceSettings()
     check("Combo points under it", "rogues and druids: the pips on your target", "resCombo", false)
     cycle("Your shields", "on the health bar like Blizzard's (a striped field after your health) · their own bar · both",
         "shieldWhere", "bar", { "bar", "health", "both" }, { health = "Health bar", bar = "Own bar", both = "Both" })
+    cycle("Order", "health on top, your mana (energy, rage) under it – or flipped", "resOrder", "hp", { "hp", "mp" },
+        { hp = "Health on top", mp = "Mana on top" })
     cycle("When", "always – or in a fight and when you're not full", "resShow", "fight", { "fight", "always" },
         { fight = "In a fight", always = "Always" })
     cycle("Numbers on it", "both: the values on the left (2,340 / 3,000), the % on the right – or one of them", "resText", "both",
