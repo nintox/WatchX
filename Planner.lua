@@ -563,17 +563,34 @@ local function BuildTryOn()
     m:EnableMouse(true)
     m:EnableMouseWheel(true)
     m.facing = 0
-    m:SetScript("OnMouseWheel", function(self, d)   -- (the wheel turns you round)
-        self.facing = (self.facing or 0) + d * 0.35
-        pcall(self.SetFacing, self, self.facing)
+    local function Turn(self, to)
+        self.facing = to
+        pcall(self.SetFacing, self, to)
+    end
+    m:SetScript("OnMouseWheel", function(self, d) Turn(self, (self.facing or 0) + d * 0.35) end)
+    -- drag to turn round, like the game's dressing room (a Lua step per frame only while the button's held)
+    m:SetScript("OnMouseDown", function(self, button)
+        if button ~= "LeftButton" then return end
+        self.dragX, self.dragFacing = GetCursorPosition(), self.facing or 0
+        self:SetScript("OnUpdate", function(me)
+            local x = GetCursorPosition()
+            Turn(me, me.dragFacing + ((x or 0) - (me.dragX or 0)) / 90)
+        end)
     end)
-    m:SetScript("OnEnter", function(self) K.Tip(self, "Try on", "Ctrl-click a piece in the planner: on you here.", "Wheel: turn round.") end)
+    m:SetScript("OnMouseUp", function(self) self:SetScript("OnUpdate", nil) end)
+    m:SetScript("OnHide", function(self) self:SetScript("OnUpdate", nil) end)
+    m:SetScript("OnEnter", function(self) K.Tip(self, "Try on", "Ctrl-click a piece in the planner: on you here.", "Drag (or the wheel): turn round.") end)
     m:SetScript("OnLeave", GameTooltip_Hide)
     f.model = m
-    local dress = K.Button(f, "Your gear", 100, 22, function() pcall(m.Dress, m) end)
+    local dress = K.Button(f, "Your gear", 84, 22, function() pcall(m.Dress, m) end)
     dress:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 14, 12)
-    local undress = K.Button(f, "Undress", 100, 22, function() pcall(m.Undress, m) end)
+    local undress = K.Button(f, "Undress", 84, 22, function() pcall(m.Undress, m) end)
     undress:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -14, 12)
+    local left = K.Button(f, "<", 26, 22, function() Turn(m, (m.facing or 0) - 0.5) end)
+    left:SetPoint("BOTTOMRIGHT", f, "BOTTOM", -2, 12)
+    local right = K.Button(f, ">", 26, 22, function() Turn(m, (m.facing or 0) + 0.5) end)
+    right:SetPoint("BOTTOMLEFT", f, "BOTTOM", 2, 12)
+    f.left, f.right = left, right
     f:Hide()
 end
 -- these pieces on you (beside the planner; the first time with what you wear)

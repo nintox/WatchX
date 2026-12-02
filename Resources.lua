@@ -221,8 +221,31 @@ local function Build()
         inc:SetStatusBarTexture("Interface\\Buttons\\WHITE8X8")
         inc:SetMinMaxValues(0, 1)
         inc:SetValue(0)
+        inc.ag = inc:CreateAnimationGroup()   -- (a soft pulse while you eat or drink: the game's animation)
+        inc.ag:SetLooping("BOUNCE")
+        local pa = inc.ag:CreateAnimation("Alpha")
+        pa:SetFromAlpha(1)
+        pa:SetToAlpha(0.45)
+        pa:SetDuration(0.8)
         inc:Hide()
         sb.incoming = inc
+        -- what you're eating or drinking: its icon beside the bar (left), the game counting its seconds down on it
+        local box = Box(fr)
+        box.icon = box:CreateTexture(nil, "ARTWORK")
+        box.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+        box.cd = CreateFrame("Cooldown", nil, box, "CooldownFrameTemplate")
+        box.cd:SetAllPoints(box.icon)
+        if box.cd.SetReverse then box.cd:SetReverse(true) end
+        if box.cd.SetDrawEdge then box.cd:SetDrawEdge(false) end
+        box:EnableMouse(true)
+        box:SetScript("OnEnter", function(self)
+            if ns.Kit and ns.Kit.Tip then
+                ns.Kit.Tip(self, self.what == "mp" and "Drinking" or "Eating", "Lit after the bar: how far it still takes you.")
+            end
+        end)
+        box:SetScript("OnLeave", GameTooltip_Hide)
+        box:Hide()
+        h.eat = box
     end
     do   -- your shields on the health bar, like Blizzard's: a striped field after your health, a glow at the end
         local sb = fr.hp.sb
@@ -397,6 +420,16 @@ function R.Look()
     fr.hp.sb.absorb:SetWidth(math.max(1, W - 2 * inset))
     fr.hp.sb.incoming:SetWidth(math.max(1, W - 2 * inset))
     fr.mp.sb.incoming:SetWidth(math.max(1, W - 2 * inset))
+    for _, h in ipairs({ fr.hp, fr.mp }) do   -- (the food's / drink's icon: as tall as the bar, left of it, clear of its edge)
+        local b, side = h.eat, H + 2 * inset
+        b:ClearAllPoints()
+        b:SetPoint("RIGHT", h, "LEFT", -(style == "gold" and 11 or 5), 0)
+        b:SetSize(side, side)
+        BoxLook(b, style)
+        b.icon:ClearAllPoints()
+        b.icon:SetPoint("TOPLEFT", b, "TOPLEFT", inset, -inset)
+        b.icon:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", -inset, inset)
+    end
     fr.hp.sb.absorbRev:SetWidth(math.max(1, W - 2 * inset))
     fr.tick.mv:SetOffset(W - 2 * inset - 2, 0)   -- (the sparks' run: the bar's inside)
     fr.five.mv:SetOffset(W - 2 * inset - 2, 0)
@@ -485,6 +518,7 @@ function R.Update()
         fr:Hide()
         R.ShowCost(nil)
         fr.hp.sb.absorb:Hide(); fr.hp.sb.absorbRev:Hide(); fr.hp.sb.overAbsorb:Hide()
+        for _, h in ipairs({ fr.hp, fr.mp }) do h.sb.incoming.ag:Stop(); h.sb.incoming:Hide(); h.eat:Hide() end
         return
     end
     if fr.cp:IsShown() ~= (Opt("resCombo", false) == true and (UsesCombo() or Sample())) then R.Look() end
@@ -494,7 +528,7 @@ function R.Update()
     local gain = (Opt("resEat", true) ~= false) and R.Gain() or {}
     if fr.hp:IsShown() then
         Paint(fr.hp, OwnColor("resHpColor", HCOLOR))
-        R.Incoming(fr.hp, gain.hp, UnitHealthMax("player"), OwnColor("resHpColor", HCOLOR))
+        R.Incoming(fr.hp, gain.hp, UnitHealthMax("player"), OwnColor("resHpColor", HCOLOR), gain.hpIcon, gain.hpStart, gain.hpDur, "hp")
         Fill(fr.hp.sb, UnitHealth("player"), UnitHealthMax("player"))
         Text(fr.hp.sb, UnitHealth("player"), UnitHealthMax("player"), "hp")
         R.Absorb(sample)
@@ -503,7 +537,8 @@ function R.Update()
     if fr.mp:IsShown() then
         local pt = PowerType()
         Paint(fr.mp, pt == 0 and OwnColor("resMpColor", PCOLOR[0]) or PCOLOR[pt] or PCOLOR[0])
-        R.Incoming(fr.mp, pt == 0 and gain.mp or nil, UnitPowerMax("player", pt), pt == 0 and OwnColor("resMpColor", PCOLOR[0]) or PCOLOR[pt] or PCOLOR[0])
+        R.Incoming(fr.mp, pt == 0 and gain.mp or nil, UnitPowerMax("player", pt), pt == 0 and OwnColor("resMpColor", PCOLOR[0]) or PCOLOR[pt] or PCOLOR[0],
+            gain.mpIcon, gain.mpStart, gain.mpDur, "mp")
         Fill(fr.mp.sb, UnitPower("player", pt), UnitPowerMax("player", pt))
         Text(fr.mp.sb, UnitPower("player", pt), UnitPowerMax("player", pt), "mp", pt)
         if pt ~= 0 and pt ~= 3 then fr.tick.ag:Stop(); fr.tick:Hide() end   -- (no ticks for rage)
@@ -617,15 +652,29 @@ function R.Gain()
     R.gain = ok and type(g) == "table" and g or {}
     return R.gain
 end
--- lit after the fill: as far as it still takes you (the bar's end cuts the rest)
-function R.Incoming(holder, gain, max, c)
-    local inc = holder.sb.incoming
+-- lit after the fill: as far as it still takes you (the bar's end cuts the rest), pulsing softly; the drink's / the
+-- food's icon beside the bar with its seconds (the game counts them down) – so it's plain you're eating or drinking
+-- with the eating timer's icons switched off
+function R.Incoming(holder, gain, max, c, icon, start, dur, what)
+    local inc, box = holder.sb.incoming, holder.eat
     holder.sb.gain = gain
-    if not (gain and gain > 0) or Opt("resEat", true) == false then inc:Hide() return end
-    inc:SetStatusBarColor(c[1] + (1 - c[1]) * 0.35, c[2] + (1 - c[2]) * 0.35, c[3] + (1 - c[3]) * 0.35, 0.5)
+    if not (gain and gain > 0) or Opt("resEat", true) == false then
+        if inc:IsShown() then inc.ag:Stop(); inc:Hide() end
+        box:Hide()
+        return
+    end
+    inc:SetStatusBarColor(c[1] + (1 - c[1]) * 0.45, c[2] + (1 - c[2]) * 0.45, c[3] + (1 - c[3]) * 0.45, 0.7)
     pcall(inc.SetMinMaxValues, inc, 0, max)
     pcall(inc.SetValue, inc, gain)
     inc:Show()
+    if not inc.ag:IsPlaying() then inc.ag:Play() end
+    box.what = what
+    box.icon:SetTexture(icon or (what == "mp" and "Interface\\Icons\\INV_Drink_18" or "Interface\\Icons\\INV_Misc_Fork&Knife"))
+    if start and dur and box.started ~= start then
+        box.started = start
+        pcall(box.cd.SetCooldown, box.cd, start, dur)
+    end
+    box:Show()
 end
 
 -- ---------------------------------------------------------------- what your cast will cost
@@ -723,7 +772,7 @@ end
 
 -- ---------------------------------------------------------------- events
 local UNIT_EVENTS = { "UNIT_HEALTH", "UNIT_MAXHEALTH", "UNIT_ABSORB_AMOUNT_CHANGED", "UNIT_POWER_UPDATE", "UNIT_MAXPOWER", "UNIT_DISPLAYPOWER",
-    "UNIT_SPELLCAST_SUCCEEDED", "UNIT_SPELLCAST_START", "UNIT_SPELLCAST_STOP", "UNIT_SPELLCAST_FAILED",
+    "UNIT_AURA", "UNIT_SPELLCAST_SUCCEEDED", "UNIT_SPELLCAST_START", "UNIT_SPELLCAST_STOP", "UNIT_SPELLCAST_FAILED",
     "UNIT_SPELLCAST_INTERRUPTED" }
 local CAST_END = { UNIT_SPELLCAST_STOP = true, UNIT_SPELLCAST_FAILED = true, UNIT_SPELLCAST_INTERRUPTED = true }
 local EVENTS = { "PLAYER_ENTERING_WORLD", "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED", "UPDATE_SHAPESHIFT_FORM",
@@ -739,6 +788,10 @@ function R.OnEvent(e, unit, token, spellID)
     end
     if e == "UNIT_POWER_UPDATE" and token == "COMBO_POINTS" then R.Update() return end
     if e == "UNIT_ABSORB_AMOUNT_CHANGED" then R.kindsAt = nil end   -- (your shields apart: read again)
+    if e == "UNIT_AURA" then   -- (you sat down to eat or drink: shown at once – in a fight buffs change all the time: not then)
+        if InCombatLockdown() then return end
+        R.gainAt = nil
+    end
     R.Update()
     if e == "UNIT_POWER_UPDATE" then R.Power(token) end
     if e == "UNIT_DISPLAYPOWER" or e == "UPDATE_SHAPESHIFT_FORM" then

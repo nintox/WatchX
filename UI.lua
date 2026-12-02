@@ -10177,7 +10177,8 @@ do (function()
     function ns.RefreshEating() scan = nil; Draw() end   -- a fresh look at the buffs, drawn now
     function ns.EatingMove() ns.RefreshEating() end
     -- What the food and drink you're on will still give: { hp = n, mp = n } – each buff's rate from its own text
-    -- ("restores 4410 mana over 30 sec") × the time it has left, the tile's own numbers (the health & mana bar draws it)
+    -- ("restores 4410 mana over 30 sec") × the time it has left, the tile's own numbers – and the first one's icon and
+    -- time (mpIcon, mpStart, mpDur …): the health & mana bar shows it
     function ns.EatingGain()
         local out = {}
         for _, a in ipairs(Find()) do
@@ -10192,7 +10193,13 @@ do (function()
                         end
                         tk = a.src[key] or nil
                     end
-                    if tk and tk.ps then out[w[1]] = (out[w[1]] or 0) + tk.ps * a.left end
+                    if tk and tk.ps then
+                        out[w[1]] = (out[w[1]] or 0) + tk.ps * a.left
+                        if not out[w[1] .. "Icon"] then
+                            out[w[1] .. "Icon"] = a.icon or (w[1] == "mp" and WATER or FOOD)
+                            if a.dur and a.dur > 0 then out[w[1] .. "Start"], out[w[1] .. "Dur"] = GetTime() + a.left - a.dur, a.dur end
+                        end
+                    end
                 end
             end
         end
@@ -20966,6 +20973,12 @@ end)() end
 -- Every new feature gets a line here, and a tick in the setup guide.
 do (function()
     local NEWS = {   -- newest first
+        { v = "2.43.1", items = {
+            { "Eating and drinking on the health & mana bar", "The drink's (or food's) own icon beside the bar, the game counting its seconds down on it, and the part it still gives pulsing after the fill – plain with the eating timer's icons switched off.",
+              "Interface\\Icons\\INV_Drink_18", function() if ns.OpenWindow then ns.OpenWindow("resources") end end },
+            { "Turn round in Try on", "The PvP planner's Try on window: drag your character to turn round (like the game's dressing room), or the < > buttons.",
+              "Interface\\Icons\\INV_Chest_Cloth_17", function() if ns.TogglePlanner then ns.TogglePlanner() end end },
+        } },
         { v = "2.43.0", items = {
             { "Try on your rank gear", "The PvP planner: Ctrl-click a piece – your character wears it in a window beside the planner (the wheel turns you round). Ctrl-click a heading: the whole set, its epic pieces, the weapons.",
               "Interface\\Icons\\INV_Chest_Cloth_17", function() if ns.TogglePlanner then ns.TogglePlanner() end end },

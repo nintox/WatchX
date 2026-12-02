@@ -212,6 +212,19 @@ ex('SEALROW:GetScript("OnClick")(SEALROW)')
 check(ev('WatchXTryOn.tried[1] == SEALROW.item.row.epic'), "an epic upgrade: the epic piece it makes")
 ex('local h = WatchXPlanner.heads[1]; h:GetScript("OnClick")(h)')
 check(ev('#WatchXTryOn.tried') == 8, "Ctrl-click a heading: the whole set (%s)" % ev('#WatchXTryOn.tried'))
+# turn round: drag (like the game's dressing room), the < > buttons, the wheel
+ex(r'''
+CX = 100; GetCursorPosition = function() return CX, 0 end
+M = WatchXTryOn.model; M.facing = 0
+M:GetScript("OnMouseDown")(M, "LeftButton"); CX = 190; M:GetScript("OnUpdate")(M, 0.02)
+''')
+check(abs(ev('M.facing') - 1) < 0.01, "drag: turns round (90 px: a radian)")
+ex('M:GetScript("OnMouseUp")(M)')
+check(ev('M:GetScript("OnUpdate")') is None, "let go: no more work each frame")
+ex('WatchXTryOn.right:GetScript("OnClick")(WatchXTryOn.right)')
+check(abs(ev('M.facing') - 1.5) < 0.01, "> turns it on")
+ex('M:GetScript("OnMouseWheel")(M, -1)')
+check(abs(ev('M.facing') - 1.15) < 0.01, "the wheel too")
 ex('CTRL = false; WatchXTryOn:Hide(); WatchXPlanner:Hide()')
 
 # ---- the bar (level 60): shown, and it snaps when unlocked
