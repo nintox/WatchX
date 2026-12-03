@@ -41,6 +41,7 @@ LEVELING
   bars – Yes puts it there, No keeps that rank (remembered). A rank 1 you keep next to the highest
   stays as it is. /wx spells
 - Health & mana bar mid-screen with the regen ticks and the 5-second rule, combo points under it (/wx res);
+  the words on all bars in the game's own bar font, or WoW text, Morpheus, Skurri (/wx font).
   faded or hidden out of a fight if you like. Profiles (one per character),
   export / import of everything (/wx export).
 - Mages: a teleports & portals button, and a portal seller (/wx sell): who wants a portal, from chat –

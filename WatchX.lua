@@ -6352,6 +6352,20 @@ local function OnSlash(input)
         if ns.GuildMap then ns.Safe("guild map", ns.GuildMap.Command, rest) end
     elseif cmd == "online" then   -- your guild and friends online, and where (GuildMap.lua)
         if ns.GuildMap and ns.GuildMap.Who then ns.Safe("who's online", ns.GuildMap.Who.Command) end
+    elseif cmd == "font" and ns.SetBarFont then   -- the words on WatchX's bars: the next font (or the one named)
+        local want
+        for _, k in ipairs(ns.BAR_FONTS) do
+            if rest ~= "" and (k == rest:lower() or ns.BAR_FONT_NAMES[k]:lower():find(rest:lower(), 1, true) == 1) then want = k end
+        end
+        if not want then
+            local cur, at = ns.BarFontKey(), 1
+            for i, k in ipairs(ns.BAR_FONTS) do if k == cur then at = i end end
+            want = ns.BAR_FONTS[at % #ns.BAR_FONTS + 1]
+        end
+        ns.SetBarFont(want)
+        local names = {}
+        for _, k in ipairs(ns.BAR_FONTS) do names[#names + 1] = k == want and ("|cffffd100" .. ns.BAR_FONT_NAMES[k] .. "|r") or ns.BAR_FONT_NAMES[k] end
+        Print("Bar font: " .. table.concat(names, " · ") .. "  |cffaaaaaa(/wx font again: the next · /wx res: a test)|r")
     elseif cmd == "plan" or cmd == "planner" or cmd == "honor" then   -- the PvP planner (Planner.lua)
         if ns.PlanCommand then ns.Safe("pvp planner", ns.PlanCommand, rest) end
     elseif cmd == "standings" or cmd == "ranking" or cmd == "rank" then
@@ -6478,7 +6492,7 @@ local function OnSlash(input)
         for i = math.max(1, #lines - 24), #lines do DEFAULT_CHAT_FRAME:AddMessage("  " .. lines[i]) end
     else
         Print("Commands: /wx (settings) | guide | test | add <name> | "
-            .. "remove <name> | profile [name] | enemy | friend | nearby [on|off|test] | xp | buffs [name|test] | swing | range [demo|attach|free] | shield [why] | hp | procs | avoid [name: note] | wanted [name: reward note] | rares | mem | auras | attack | online | afk [minutes] | instant | list | mini | quiet | alert | move | lock | unlock | minimap | sound | "
+            .. "remove <name> | profile [name] | enemy | friend | nearby [on|off|test] | xp | buffs [name|test] | swing | range [demo|attach|free] | shield [why] | hp | procs | avoid [name: note] | wanted [name: reward note] | rares | mem | auras | attack | online | font | afk [minutes] | instant | list | mini | quiet | alert | move | lock | unlock | minimap | sound | "
             .. "whisper | dead [name] | "
             .. "respawn <min> [name] | reset | log [previous]")
     end

@@ -815,6 +815,69 @@ function ns.ToggleProfileMenu(anchor)
     m:Show()
 end
 
+-- The words on every WatchX bar (health & mana, cast bar, swing, shield) in one font, chosen once for all of them:
+-- the game's own bar numbers (Arial Narrow, as on its player frame – the normal), WoW's text (Friz Quadrata, the
+-- old look), Morpheus (quest titles), Skurri (damage numbers). The size follows the bar's height as before.
+ns.BAR_FONTS = { "game", "friz", "morpheus", "skurri" }
+ns.BAR_FONT_NAMES = { game = "Game's bars", friz = "WoW text", morpheus = "Morpheus", skurri = "Skurri" }
+ns.BAR_FONT_FILES = { game = "Fonts\\ARIALN.TTF", friz = "Fonts\\FRIZQT__.TTF", morpheus = "Fonts\\MORPHEUS.TTF", skurri = "Fonts\\SKURRI.TTF" }
+ns.BAR_FONT_PLUS = { game = 2, friz = 0, morpheus = 2, skurri = 2 }   -- (points more: Arial Narrow runs small)
+function ns.BarFontKey()
+    local v = ns.db and ns.db.barFont
+    return ns.BAR_FONT_FILES[v] and v or "game"
+end
+-- fs in the bar's font: obj the game's font object for its size (GameFontHighlight / …Small), outlined or not
+function ns.BarFont(fs, obj, outline)
+    if not (fs and fs.SetFontObject) then return end
+    fs:SetFontObject(obj)
+    local _, size, flags = fs:GetFont()
+    if not size then return end
+    local k = ns.BarFontKey()
+    local file = ns.BAR_FONT_FILES[k]
+    if k == "game" then   -- (the game's own, as it is – another addon may have put a font of its own there)
+        local o = _G.TextStatusBarText
+        local f = o and o.GetFont and o:GetFont()
+        if type(f) == "string" and f ~= "" then file = f end
+    elseif k == "friz" then
+        file = STANDARD_TEXT_FONT or file
+    end
+    local fl = outline and "OUTLINE" or (flags or "")
+    local ok, set = pcall(fs.SetFont, fs, file, size + (ns.BAR_FONT_PLUS[k] or 0), fl)
+    if not ok or set == false then pcall(fs.SetFontObject, fs, obj) end   -- (a font this client lacks: the game's)
+    if outline and fs.SetShadowOffset then fs:SetShadowOffset(0, 0) end
+end
+-- after a change: every bar again
+function ns.RefreshBarFonts()
+    for _, f in ipairs({ ns.Res and ns.Res.Look, ns.CastLook, ns.SwingLook, ns.ShieldLook }) do
+        if type(f) == "function" then ns.Safe("bar font", f) end
+    end
+end
+function ns.SetBarFont(k)
+    if not (ns.db and ns.BAR_FONT_FILES[k]) then return end
+    ns.db.barFont = k
+    ns.RefreshBarFonts()
+end
+-- the row on each bar's page (LOOK): "Font  [Game's bars »]  all WatchX bars" – refresh: its text again
+function ns.BarFontRow(page, x, ctrl, y)
+    local lab = page:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    lab:SetPoint("TOPLEFT", page, "TOPLEFT", x, y - 4)
+    lab:SetText("Font")
+    local b = FlatButton(page, "", 98, 20)
+    b:SetPoint("TOPLEFT", page, "TOPLEFT", ctrl, y - 1)
+    local h = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    h:SetPoint("LEFT", b, "RIGHT", 10, 0)
+    h:SetText("the words on all WatchX's bars · /wx font")
+    local function Refresh() SetButtonText(b, ns.BAR_FONT_NAMES[ns.BarFontKey()] .. "  |cff999999»|r") end
+    b:SetScript("OnClick", function()
+        local cur, at = ns.BarFontKey(), 1
+        for i, k in ipairs(ns.BAR_FONTS) do if k == cur then at = i end end
+        ns.SetBarFont(ns.BAR_FONTS[at % #ns.BAR_FONTS + 1])
+        Refresh()
+    end)
+    Refresh()
+    return Refresh
+end
+
 -- A menu goes away with a click anywhere else (not on it or its button), and when what opened it is hidden.
 function ns.MenuAutoClose(m)
     m:HookScript("OnShow", function(self) pcall(self.RegisterEvent, self, "GLOBAL_MOUSE_DOWN") end)
@@ -12820,7 +12883,7 @@ do (function()
             b.spark:SetSize(16, BAR_H * 2)
             b.fill:SetTexture(d.swingFlat == true and "Interface\\Buttons\\WHITE8X8" or "Interface\\TargetingFrame\\UI-StatusBar")
             local font = BAR_H >= 20 and "GameFontHighlight" or "GameFontHighlightSmall"
-            if b.name.SetFontObject then b.name:SetFontObject(font); b.left:SetFontObject(font) end
+            if b.name.SetFontObject then ns.BarFont(b.name, font); ns.BarFont(b.left, font) end
             b.name:SetShown(d.swingNames ~= false)
             b.left:SetShown(d.swingTime ~= false)
             if b.colorKey then local c = Color(b.colorKey); b.fill:SetVertexColor(c[1], c[2], c[3], 1) end
@@ -12991,6 +13054,7 @@ do (function()
         check("Wand timer", "your wand shots – a hunter's Auto Shot", "wandTimer", true)
         check("Hide the game's own swing bar", "while WatchX's is on – put back when you switch WatchX's off", "swingHideBlizz", true)
         heading("LOOK")
+        refresh[#refresh + 1] = ns.BarFontRow(page, L + 4, CTRL, y); y = y - 27   -- (one font for all the bars)
         check("Names on the bars", "Swing / Main hand / Off hand / Wand", "swingNames", true)
         check("Seconds left on the bars", nil, "swingTime", true)
         check("Flat colour", "off: the game's shiny bar", "swingFlat", false)
@@ -13161,11 +13225,12 @@ do (function()
         bar.mover:SetSize(CW, h - 4)
         bar.spark:SetSize(16, h * 2)
         local font = h >= 20 and "GameFontHighlight" or "GameFontHighlightSmall"
-        bar.name:SetFontObject(font); bar.time:SetFontObject(font)
+        ns.BarFont(bar.name, font); ns.BarFont(bar.time, font)
         bar.name:SetShown(Opt("castName"))
         bar.time:SetShown(Opt("castTime"))
         bar.name:SetPoint("RIGHT", bar.time, "LEFT", -6, 0)
     end
+    ns.CastLook = Look   -- (a new bar font: this one again too)
     local function Build()
         if box then return end
         box = CreateFrame("Frame", "WatchXCastBar", UIParent)
@@ -13728,6 +13793,7 @@ do (function()
         check("Latency", "red at the end: from sending the cast to the server starting it – cast the next one there", "castLag", true)
         check("Latency in ms", "under the bar", "castLagText", false)
         heading("LOOK")
+        refresh[#refresh + 1] = ns.BarFontRow(page, L + 4, CTRL, y); y = y - 27   -- (one font for all the bars)
         local function cycle(label, key, names, order, get, hint)
             local lab = page:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
             lab:SetPoint("TOPLEFT", page, "TOPLEFT", L + 4, y - 4)
@@ -16511,9 +16577,9 @@ do (function()
         fr.fx.fill, fr.fx.vert = fill, vert
         fr.fx.heat:ClearAllPoints(); fr.fx.heat:SetAllPoints(fill)
         local font = h >= 20 and "GameFontHighlight" or "GameFontHighlightSmall"
-        fr.name:SetFontObject(font)
-        fr.amount:SetFontObject(h >= 16 and "GameFontHighlight" or "GameFontHighlightSmall")
-        fr.amount2:SetFontObject(h >= 16 and "GameFontHighlight" or "GameFontHighlightSmall")
+        ns.BarFont(fr.name, font)
+        ns.BarFont(fr.amount, h >= 16 and "GameFontHighlight" or "GameFontHighlightSmall")
+        ns.BarFont(fr.amount2, h >= 16 and "GameFontHighlight" or "GameFontHighlightSmall")
         for _, l in ipairs(fr.lines or {}) do l.look = nil end   -- (the ward lines: their look again when next drawn)
         if fr.lastPaint and ns.ShieldRepaint then ns.ShieldRepaint() end
     end
@@ -17217,6 +17283,7 @@ do (function()
             y = y - 27
         end
         heading("LOOK")
+        refresh[#refresh + 1] = ns.BarFontRow(page, L + 4, CTRL, y); y = y - 27   -- (one font for all the bars)
         do
             local NAMES = { gold = "Gold", thin = "Thin", none = "None" }
             local NEXT = { gold = "thin", thin = "none", none = "gold" }
@@ -21468,6 +21535,8 @@ end)() end
 do (function()
     local NEWS = {   -- newest first
         { v = "2.48.1", items = {
+            { "A new font on the bars", "The numbers and names on WatchX's bars – health & mana, cast bar, swing timer, shield – are now in the game's own bar font (Arial Narrow, as on its player frame) instead of WoW's text font, which looked out of place there. One choice for all of them: Font, under Look on each bar's page – the game's bars, WoW text (as before), Morpheus or Skurri. /wx font: the next one.",
+              "Interface\\Icons\\INV_Inscription_Scroll", function() if ns.Res and ns.Res.Demo then ns.Res.Demo() end end },
             { "Who's online: only WatchX, and a search", "The Who's online list on the world map now shows only those in your guild and on your friends list who run WatchX (it said everyone before – 73 in a big guild). A search at the top finds a name or a zone as you type, and a click beside the list closes it. A friend who was online before you now shows too: WatchX answers a friend's hello the way it answers the guild's.",
               "Interface\\Icons\\INV_Misc_GroupNeedMore", function() if ns.OpenWindow then ns.OpenWindow("guildmap") end end },
             { "Portal seller: never the town you're in", "The portal seller knows which town you stand in, and doesn't sell a portal there: in Darnassus you sell Stormwind and Ironforge, in Ironforge Stormwind and Darnassus, in Stormwind Ironforge and Darnassus. \"Where to?\" names only those, a request for the town you're in is left alone, and the ledger says where you are. Fly on and it changes with you.",

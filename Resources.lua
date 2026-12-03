@@ -465,12 +465,7 @@ function R.Look()
     fr:SetAlpha(R.Alpha())
     local font = H >= 20 and "GameFontHighlight" or "GameFontHighlightSmall"   -- (the cast bar's)
     -- the cast bar's font, with a thin black outline: on a bright fill and on the stripes a shadow alone was hard to read
-    local function Words(fs)
-        fs:SetFontObject(font)
-        local file, size = fs:GetFont()
-        if file and size then pcall(fs.SetFont, fs, file, size, "OUTLINE") end
-        if fs.SetShadowOffset then fs:SetShadowOffset(0, 0) end
-    end
+    local function Words(fs) ns.BarFont(fs, font, true) end   -- (WatchX's bar font – Settings: Font)
     for _, h in ipairs({ fr.hp, fr.mp }) do
         Words(h.sb.text)
         Words(h.sb.left)
@@ -1205,6 +1200,7 @@ function ns.BuildResourceSettings()
     stepper("Bar height", "6 – 40 · normal 12", "resHeight", 12, 1, 6, 40)
     stepper("Size", "or the wheel over it, unlocked", "resScale", 1, 0.1, 0.6, 3, pct)
     heading("LOOK")
+    refresh[#refresh + 1] = ns.BarFontRow(page, L + 4, CTRL, y); y = y - 27   -- (one font for all the bars)
     cycle("Frame", "gold (like WatchX's others) · thin · none", "resFrame", "gold", { "gold", "thin", "none" },
         { gold = "Gold", thin = "Thin", none = "None" })
     stepper("Background", "0%: just the bars", "resBg", 0.85, 0.1, 0, 1, pct)
