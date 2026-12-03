@@ -9291,6 +9291,9 @@ end
             blizz.tint = Seg(sb, layer, 0.55, 0.82, 1, 0.45)   -- ...but shown over them all the same: a light blue tint
             local function At(t, n) pcall(t.SetDrawLayer, t, layer, math.min(7, sub + n)) end
             At(blizz.todo, 1); At(blizz.rest, 2); At(blizz.done, 3); At(blizz.tint, 4)
+            if ns.DarkKeep then   -- (the whole game dark: these keep their colours – they're WatchX's, not the game's art)
+                ns.DarkKeep(blizz.done); ns.DarkKeep(blizz.todo); ns.DarkKeep(blizz.rest); ns.DarkKeep(blizz.tint)
+            end
             for _, fr in ipairs({ bar, sb, cont }) do
                 if fr and fr.HookScript then
                     pcall(fr.HookScript, fr, "OnEnter", function(self) ns.Safe("xp bar", BlizzTip, self) end)

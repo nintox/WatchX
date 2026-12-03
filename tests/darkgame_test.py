@@ -73,6 +73,19 @@ Q_PAGE = tex(QuestFrame, nil, nil, 383588, "BACKGROUND", 300, 400)
 -- another addon's frame: not the game's – untouched
 SomeAddonFrame = frame("Frame", "SomeAddonFrame", UIParent)
 OTHER = tex(SomeAddonFrame, "Edge", "UI-Frame-Metal-EdgeTop")
+-- the game's XP bar: its frame art grey (a piece with no name too, by its atlas); WatchX's quest colours on it kept –
+-- a plain white picture coloured by a gradient (no name, no atlas), and one WatchX says is its own
+MainStatusTrackingBarContainer = frame("Frame", "MainStatusTrackingBarContainer", UIParent)
+local xsb = frame("StatusBar", nil, MainStatusTrackingBarContainer, "StatusBar")
+XP_ART = tex(xsb, "BarFrameTexture", "UI-HUD-ExperienceBar-Frame")
+XP_DIV = tex(xsb, nil, "UI-HUD-ExperienceBar-Divider")
+XP_SEG = tex(xsb, nil, nil, "Interface\\Buttons\\WHITE8X8")
+XP_OWN = tex(xsb, "Mine", nil, "Interface\\Common\\Common-Input-Border")
+-- another addon's pin on the minimap (no name, a picture file of its own): untouched
+local pin = frame("Frame", nil, Minimap)
+PIN_TEX = tex(pin, nil, nil, "Interface\\AddOns\\Questie\\Icons\\available.blp")
+-- the game's names are its own; an addon's aren't
+function issecurevariable(name) name = tostring(name) return not (name:find("^LibDBIcon") or name:find("^SomeAddon")) end
 FOCI = nil
 function GetMouseFoci() return FOCI and { FOCI } or {} end
 '''
@@ -93,16 +106,25 @@ def plain(n): return ev('plain(%s)' % n)
 # 1) the Dark look, logged in: the game's frames grey
 check(ev('NS.DarkGame.On()'), "the Dark look: the whole game dark – on by itself")
 for n, what in [("P_FRAME", "the player frame's ring"), ("T_FRAME", "the target's ring"), ("GRYPHON", "the action bar's gryphon"),
-                ("AB_BORDER", "an action button's edge"), ("MM_BORDER", "the minimap's edge"), ("LDB_BORDER", "an addon's minimap button's ring")]:
+                ("AB_BORDER", "an action button's edge"), ("MM_BORDER", "the minimap's edge"),
+                ("XP_ART", "the XP bar's frame"), ("XP_DIV", "the XP bar's divider (no name, the game's atlas)")]:
     check(grey(n), "grey: " + what)
 # 2) what keeps its colour
 for n, what in [("P_PORTRAIT", "the portrait"), ("P_STATUS", "the resting glow"), ("P_FILL", "the health bar's fill"),
                 ("P_HBG", "a colour (no picture)"), ("CP_TEX", "combo points"), ("T_REP", "the target's reaction colour (the game's)"),
                 ("AB_ICON", "a spell's icon"), ("AB_HL", "the highlight"), ("AB_FLASH", "the flash"),
                 ("AB_EQUIP", "an equipped item's green edge"), ("CD_TEX", "the cooldown"), ("LDB_ICON", "an addon button's icon"),
-                ("OTHER", "another addon's frame")]:
+                ("LDB_BORDER", "an addon's minimap button (its ring too)"), ("OTHER", "another addon's frame"),
+                ("XP_SEG", "WatchX's quest colour on the game's XP bar (plain white, coloured by a gradient)"),
+                ("PIN_TEX", "another addon's pin on the minimap")]:
     check(not grey(n), "kept: " + what)
 check(ev('(T_REP:GetVertexColor())') == 1 and ev('(select(2, T_REP:GetVertexColor()))') == 0, "…the reaction colour still red")
+# WatchX's own picture, said so: never grey – and one greyed before it was said: its colour back
+check(grey("XP_OWN"), "(a named picture on the XP bar: grey – till WatchX says it's its own)")
+ex('NS.DarkKeep(XP_OWN)')
+check(not grey("XP_OWN"), "WatchX says it's its own: back at once, and kept")
+ex('fire("PLAYER_LEVEL_UP"); tick(1, 0.1)')
+check(not grey("XP_OWN"), "…and stays so")
 # 3) a window: grey as it opens – its portrait, the model, a big picture and parchment kept
 check(not grey("WIN_EDGE"), "the character window, closed: not yet")
 ex('CharacterFrame:Show(); QuestFrame:Show(); tick(0.3, 0.05)')
@@ -118,7 +140,7 @@ n_grey = ev('NS.DarkGame.Count()')
 check(n_grey >= 9, "%d pictures grey" % n_grey)
 ex('CHATLINES = {}; SlashCmdList.WATCHX("dark off")')
 check(not ev('NS.DarkGame.On()') and ev('NS.db.darkGame') == False, "/wx dark off: off")
-check(all(plain(n) for n in ["P_FRAME", "T_FRAME", "AB_BORDER", "MM_BORDER", "WIN_EDGE", "WIN_CORNER", "Q_EDGE", "LDB_BORDER"]),
+check(all(plain(n) for n in ["P_FRAME", "T_FRAME", "AB_BORDER", "MM_BORDER", "WIN_EDGE", "WIN_CORNER", "Q_EDGE", "XP_ART"]),
       "…every grey one back as it was (white, not greyed) – no reload")
 check(ev('NS.DarkGame.Count()') == 0 and ev('said("the game\'s own colours back")'), "…none left, and it says so")
 check(ev('(select(2, GRYPHON:GetVertexColor()))') < 0.3, "…the gryphon the game coloured: still the game's colour")

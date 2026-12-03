@@ -14,6 +14,8 @@ local BUDGET, DEPTH, AGAIN, BIG = 1.0, 14, 0.5, 200
 local weak = { __mode = "k" }
 local tinted = setmetatable({}, weak)        -- picture -> was it greyed by the game (to put it back)
 local named = setmetatable({}, weak)         -- picture -> why its name keeps its colour, or false
+local anonymous = setmetatable({}, weak)     -- picture -> no name, no key (an addon's, most likely)
+local own = setmetatable({}, weak)           -- WatchX's own pictures on the game's frames (its quests on the XP bar)
 local walked = setmetatable({}, weak)        -- frame -> when it was last gone through
 local hooked = setmetatable({}, weak)
 local stackF, stackD, n = {}, {}, 0          -- what's left to go through (a frame, how deep)
@@ -139,13 +141,43 @@ local function AtlasKind(atlas)
 end
 D.AtlasKind = AtlasKind
 
+-- A plain white picture (coloured by its code – a fill, a strip, a gradient): this client gives it as a number, not
+-- its path, so it's asked once what the white one's number is
+local probe
+local function Probe()
+    if probe then return probe end
+    probe = {}
+    local ok = pcall(function()
+        local t = CreateFrame("Frame"):CreateTexture()
+        t:SetTexture("Interface\\Buttons\\WHITE8X8")
+        probe.white = t:GetTexture()
+        if t.SetColorTexture then t:SetColorTexture(1, 1, 1, 1); probe.colour = t:GetTexture() end
+    end)
+    if not ok or Secret(probe.white, probe.colour) then probe = { } end
+    return probe
+end
+-- a button's own state pictures (normal, pushed, disabled): the game's, with or without a name
+local function State(parent, t)
+    if not parent then return false end
+    for _, get in ipairs({ "GetNormalTexture", "GetPushedTexture", "GetDisabledTexture" }) do
+        local fn = parent[get]
+        if fn then
+            local ok, r = pcall(fn, parent)
+            if ok and r == t then return true end
+        end
+    end
+    return false
+end
+
 -- Why a picture keeps its colour – nil: it takes the grey.
 function D.Why(t, parent)
+    if own[t] then return "WatchX's own" end
     if t:GetObjectType() ~= "Texture" then return "not a picture" end
     if t:GetDrawLayer() == "HIGHLIGHT" then return "a highlight" end
     local why = named[t]
     if why == nil then
         local s = OwnName(t, parent)
+        anonymous[t] = s == nil or nil
         why = s and Listed(s, NAME_KEEP) or false
         named[t] = why
     end
@@ -161,9 +193,13 @@ function D.Why(t, parent)
         if k ~= "frame" and k ~= "art" then return k end
         family = k == "frame"
     else
+        -- (no atlas, no name, no key: an addon's picture on the game's frame – a map pin, a bar's strip – not the game's art)
+        if anonymous[t] and not State(parent, t) then return "no name (an addon's)" end
         local file = t:GetTexture()
         if Secret(file) then return "secret" end
         if file == nil or file == "" then return "a colour, no picture" end
+        local pr = Probe()
+        if (pr.white ~= nil and file == pr.white) or (pr.colour ~= nil and file == pr.colour) then return "plain white (a colour)" end
         local path = t.GetTextureFilePath and t:GetTextureFilePath()
         if Secret(path) then path = nil end
         if type(path) ~= "string" then path = type(file) == "string" and file or nil end
@@ -225,7 +261,13 @@ local function KeepFrame(f, parent)
         or kind == "ModelScene" or kind == "Cooldown" or kind == "MovieFrame" or kind == "Minimap" then return true end
     local name = f.GetName and f:GetName()
     if Secret(name) then return true end
-    if type(name) == "string" and name:find("^WatchX") then return true end   -- (WatchX's own: in its look already)
+    if type(name) == "string" then
+        if name:find("^WatchX") then return true end   -- (WatchX's own: in its look already)
+        if issecurevariable then   -- (a name an addon gave it: an addon's frame – a minimap button – left as it is)
+            local ok, secure = pcall(issecurevariable, name)
+            if ok and secure == false then return true end
+        end
+    end
     local s = OwnName(f, parent)
     return s ~= nil and Listed(s, FRAME_KEEP) ~= nil
 end
@@ -312,6 +354,12 @@ function D.Restore()
     for t in pairs(tinted) do pcall(Untint, t) end
 end
 function D.Count() local c = 0 for _ in pairs(tinted) do c = c + 1 end return c end
+-- WatchX's own picture on a game's frame: never greyed (its colours mean something)
+function ns.DarkKeep(t)
+    if type(t) ~= "table" then return end
+    own[t] = true
+    if tinted[t] ~= nil then pcall(Untint, t) end
+end
 function D.Refresh()
     if D.On() then D.All() else D.Restore() end
 end
