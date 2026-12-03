@@ -62,7 +62,8 @@ Again any time: **What's new** at the top of the settings, or `/wx new`.
   name, "1.2 / 2.5", and your latency in red at the end – cast the next one there. Hides the game's own. `/wx cast`
 - **Styles** – the cast bar: Blizzard (the game's new cast bar, its flash when done), Solid, Flat, Matte, Shiny, or
   glowing (Glow, Ember, Frost, Arcane, Fel, Holy), heating up as it runs; the shield bar glowing too, as it's eaten.
-- **Look** – WoW Forever's gold, or the old Classic Era UI's silver (silver edges, cool black): settings, Look, or
+- **Look** – WoW Forever's gold, the old Classic Era UI's silver (silver edges, cool black), or Dark (near black, thin
+  grey edges, light headings): settings, Look, or
   the setup guide's first page.
 - **Sounds** – pick your own for Stealth, Kill on sight, WANTED, a new enemy nearby, bounty news and dispels (or off).
 - **Nameplate icons** – class, proven healers and KOS over enemy players; the potions they drink (Free Action,

@@ -78,6 +78,7 @@ local WINDOW_LOOK = { bgFile = "Interface\\Buttons\\WHITE8X8",
 local function Window(f, title)
     if Backdrop(f, WINDOW_LOOK) then
         f:SetBackdropColor(ns.STONE[1], ns.STONE[2], ns.STONE[3], 0.97)
+        if TH.tint then f:SetBackdropBorderColor(EDGE[1], EDGE[2], EDGE[3], 1) end   -- (Dark: a plain edge in its grey)
     else
         Flat(f, 0.97)
     end
@@ -98,16 +99,21 @@ local function Window(f, title)
     return text
 end
 
--- The look: "forever" – WoW Forever's gold on warm stone (normal) – or "era" – the old Classic Era UI: silver edges
--- (the old dialog border), cool black, gold headings. Every frame takes its colours from here as it's made, so the
--- theme is set when the saved settings load, before any frame is built; a change shows after a reload.
+-- The look: "forever" – WoW Forever's gold on warm stone (normal) – "era" – the old Classic Era UI: silver edges
+-- (the old dialog border), cool black, gold headings – or "dark": near black, thin grey edges, light headings (the
+-- gold left for keys and commands). Every frame takes its colours from here as it's made, so the theme is set when
+-- the saved settings load, before any frame is built; a change shows after a reload.
 do
 local THEMES = {
     forever = { label = "Forever – gold", bg = { 0.05, 0.045, 0.04, 0.92 }, edge = { 0.80, 0.64, 0.30, 1 },
         stone = { 0.102, 0.086, 0.067 }, head = { 0.8, 0.64, 0.3 }, border = "Interface\\DialogFrame\\UI-DialogBox-Gold-Border" },
     era = { label = "Classic Era – silver", bg = { 0.035, 0.035, 0.04, 0.92 }, edge = { 0.78, 0.78, 0.82, 1 },
         stone = { 0.065, 0.065, 0.072 }, head = { 1, 0.82, 0 }, border = "Interface\\DialogFrame\\UI-DialogBox-Border" },
+    dark = { label = "Dark – black", bg = { 0.012, 0.012, 0.014, 0.95 }, edge = { 0.42, 0.42, 0.45, 1 },
+        stone = { 0.03, 0.03, 0.034 }, head = { 0.88, 0.88, 0.9 }, border = "Interface\\Tooltips\\UI-Tooltip-Border",
+        edgeSize = 14, inset = 3, tint = true },
 }
+ns.THEME_ORDER = { "forever", "era", "dark" }
 ns.THEMES = THEMES
 function ns.ThemeName() local t = db() and db().theme return THEMES[t or ""] and t or "forever" end
 function ns.ApplyTheme(name)
@@ -116,14 +122,21 @@ function ns.ApplyTheme(name)
     for i = 1, 4 do BG[i], EDGE[i] = t.bg[i], t.edge[i] end
     for i = 1, 3 do ns.STONE[i], TH.head[i] = t.stone[i], t.head[i] end
     WINDOW_LOOK.edgeFile = t.border
+    WINDOW_LOOK.edgeSize = t.edgeSize or 24
+    local inset = t.inset or 6
+    for _, k in ipairs({ "left", "right", "top", "bottom" }) do WINDOW_LOOK.insets[k] = inset end
+    TH.tint = t.tint
 end
 function ns.WindowBorder() return WINDOW_LOOK.edgeFile end   -- (tests)
 -- A warm colour of the gold look (a background, an edge, a highlight) in the theme's: as it is, or – Classic Era –
--- the same lightness in a cool silver grey.
+-- the same lightness in a cool silver grey, or – Dark – a plain grey a little darker.
 function ns.Tone(r, g, b, a)
     if TH.name == "era" then
         local l = 0.3 * r + 0.59 * g + 0.11 * b
         return l, l, math.min(1, l * 1.06), a or 1
+    elseif TH.name == "dark" then
+        local l = (0.3 * r + 0.59 * g + 0.11 * b) * 0.85
+        return l, l, math.min(1, l * 1.04), a or 1
     end
     return r, g, b, a or 1
 end
@@ -1668,24 +1681,24 @@ local function BuildSettings()
         function() return not db().minimap.hide end, function(v) ns.SetMinimapShown(v) end)
 
     section("LOOK")
-    do   -- WoW Forever's gold, or the old Classic Era UI's silver (after a reload)
+    do   -- WoW Forever's gold, the old Classic Era UI's silver, or dark (after a reload)
         local btns = {}
         local function paint() for _, b in ipairs(btns) do ns.TabState(b, ns.ThemeName() == b.theme) end end
         local x = L
-        for _, key in ipairs({ "forever", "era" }) do
-            local b = Button(o, ns.THEMES[key].label, 170, 24, function() ns.SetTheme(key); paint() end)
+        for _, key in ipairs(ns.THEME_ORDER) do
+            local b = Button(o, ns.THEMES[key].label, 160, 24, function() ns.SetTheme(key); paint() end)
             b.theme = key
             b:SetPoint("TOPLEFT", o, "TOPLEFT", x, y)
-            x = x + 178
+            x = x + 168
             btns[#btns + 1] = b
         end
         local h = o:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-        h:SetPoint("TOPLEFT", o, "TOPLEFT", x + 4, y - 6)
+        h:SetPoint("TOPLEFT", o, "TOPLEFT", L + 2, y - 30)
         h:SetText("the windows, bars and menus · after a reload")
         ns.lookButtons = btns
         btns[1]:SetScript("OnShow", paint)
         paint()
-        y = y - 32
+        y = y - 48
     end
 
     section("SIZE")
@@ -20985,10 +20998,12 @@ do (function()
           text = "A PvP addon for World of Warcraft: Forever.\n\nWatchX keeps an eye on the players around you, warns you about the ones that matter – kill on sight, bounties, stealth – and shares what you see with your guild and friends.\n\nThis guide takes a minute: one page for each part, with a picture and ticks to switch it on or off. You can change all of it later in the settings.",
           how = { "|cffffd100Next|r – go through the parts and pick what you want", "|cffffd100Skip setup|r – keep it as it is: the Enemies list on, the rare scan off",
                   "|cffffd100/wx setup|r – this guide again, any time", "|cffffd100/wx|r – the settings",
-                  "|cffffd100The look|r – WoW Forever's gold, or the old Classic Era UI's silver (settings: Look)" },
+                  "|cffffd100The look|r – WoW Forever's gold, the old Classic Era UI's silver, or dark (settings: Look)" },
           ticks = {
             Tick("Classic Era look", "silver edges, cool black – the old UI's (after a reload)", function() return ns.ThemeName() == "era" end,
-                function(v) ns.SetTheme(v and "era" or "forever", page) end) } },
+                function(v) ns.SetTheme(v and "era" or "forever", page) end),
+            Tick("Dark look", "near black, thin grey edges – off: Forever's gold (after a reload)", function() return ns.ThemeName() == "dark" end,
+                function(v) ns.SetTheme(v and "dark" or "forever", page) end) } },
         { title = "The Enemies list", img = "enemies",
           text = "Every enemy player around you, newest first, in their class colour: who has you targeted, who went into stealth, healers, the potions they drink. KOS and WANTED in front of the name.",
           how = { "|cffffd100Click a row|r – target that player", "|cffffd100Right-click a row|r – KOS, note, bounty",
@@ -21355,6 +21370,8 @@ do (function()
               "Interface\\Icons\\INV_Misc_Book_09", function() if ns.OpenWindow then ns.OpenWindow("ranks") end end },
             { "Your guild on the map", "Like OpenMap: guild members who run WatchX show as dots in their class colour on your world map and minimap (their name under it, hover for level and zone) – and you on theirs. Not inside dungeons, raids or battlegrounds. On to start. Rather not be seen? Turn off Share my position (Settings > Guild on the map, or the WatchX button on the world map) – you're on nobody's map then, and you still see theirs. /wx guild: who's sharing.",
               "Interface\\Icons\\INV_Misc_Map_01", function() if ns.OpenWindow then ns.OpenWindow("guildmap") end end },
+            { "A dark look", "A third look beside Forever's gold and Classic Era's silver: Dark – near-black windows and bars, thin grey edges, light headings (the gold kept for keys and commands). Settings > WatchX: Look, or the setup guide's first page. After a reload.",
+              "Interface\\Icons\\Spell_Shadow_Twilight", function() if ns.OpenWindow then ns.OpenWindow("main") end end },
             { "Portal seller", "Mages: /wx sell (or right-click the teleports button) and WatchX hears who wants a portal in Say, Yell, whispers and your channels – \"WTB port to IF\", \"LF mage SW\". It whispers your price and where you are, invites them, and lists them in a small panel: click one and the portal's cast. After the portal, a trade notes what they paid. A \"Don't sell to\" list, test mode, and your sales: Settings > Portal seller.",
               "Interface\\Icons\\Spell_Arcane_PortalStormWind", function() if ns.OpenWindow then ns.OpenWindow("sell") end end },
             { "The teleports button on your bars", "Unlocked, let the teleports button go by your action buttons: it takes their size and a place in their grid – onto an empty slot, or beside one, as far off as the bar's buttons are. Its edge lines up with theirs.",

@@ -1,5 +1,5 @@
-# The look: WoW Forever's gold (normal) or the old Classic Era UI's silver – a tick on the setup guide's first page and
-# two buttons in the settings (Look). Every frame takes its colours as it's made, so a change asks for a reload (from
+# The look: WoW Forever's gold (normal), the old Classic Era UI's silver, or Dark – ticks on the setup guide's first page
+# and three buttons in the settings (Look). Every frame takes its colours as it's made, so a change asks for a reload (from
 # the guide: it opens again on that page after).
 import sys
 from harness import load, errors
@@ -20,8 +20,8 @@ check(ev('NS.ThemeName()') == "forever", "normal: Forever")
 # the settings: Look – two buttons, the one in use lit
 ex('NS.OpenSettings(); tick(0.2, 0.1)')
 btns = ev('NS.lookButtons')
-check(btns is not None and ev('#NS.lookButtons') == 2, "the settings: a Look row, two buttons")
-check("Classic Era" in str(ev('NS.lookButtons[2]:GetText()')), "…'Classic Era – silver'")
+check(btns is not None and ev('#NS.lookButtons') == 3, "the settings: a Look row, three buttons")
+check("Classic Era" in str(ev('NS.lookButtons[2]:GetText()')) and "Dark" in str(ev('NS.lookButtons[3]:GetText()')), "…'Classic Era – silver', 'Dark – black'")
 ex('NS.lookButtons[2]:GetScript("OnClick")(NS.lookButtons[2]); tick(0.1)')
 check(ev('NS.db.theme') == "era" and ev('POPUPS[#POPUPS]') == "WATCHX_RELOADLOOK", "click it: chosen, and a reload asked for")
 check(ev('NS.ThemeName()') == "era", "…the look in use after the reload")
@@ -61,6 +61,25 @@ c = ev('{ WatchXRanks.sub:GetTextColor() }')
 vals = [c[i] for i in (1, 2, 3)] if c and 1 in c else []
 check(len(vals) == 3 and abs(vals[0] - vals[1]) < 1e-9, "Era: the spell ranks window's words grey, not warm %s" % vals)
 ex('NS.Sell.SetSelling(false, true)')
+err = errors(ev)
+check(not err, "no Lua errors" + ("" if not err else ": " + str(err)))
+
+# 3) Dark: near black, a thin grey edge on the windows (tinted), light headings, the warm colours a darker grey
+lua, ex, ev = load(extra_stubs=POPUP + '; WatchXDB = { theme = "dark", wizardSeen = true }')
+check(ev('NS.ThemeName()') == "dark", "Dark: in use from the start")
+check("Tooltip-Border" in str(ev('NS.WindowBorder()')), "Dark: the windows in a thin edge (" + str(ev('NS.WindowBorder()')) + ")")
+edge = ev('string.format("%.2f %.2f %.2f", NS.Kit.EDGE[1], NS.Kit.EDGE[2], NS.Kit.EDGE[3])')
+check(edge == "0.42 0.42 0.45", "Dark: the edge colour grey (" + str(edge) + ")")
+t = ev('{ NS.Tone(0.8, 0.64, 0.3) }')
+check(abs(t[1] - t[2]) < 1e-9 and t[1] < 0.6, "Dark: the gold look's colours a darker grey (%.2f)" % t[1])
+check(ev('NS.STONE[1]') < 0.05, "Dark: near-black windows")
+ex('methods.SetBackdropBorderColor = function(self, r, g, b) self.__bbc = { r, g, b } end; BackdropTemplateMixin = BackdropTemplateMixin or {}')
+ex('NS.ShowHistory("all"); tick(0.3, 0.1); NS.OpenSettings(); tick(0.2, 0.1)')
+check(ev('NS.lookButtons[3]:GetAlpha()') == 1 and ev('NS.lookButtons[1]:GetAlpha()') < 1, "Dark: its Look button lit")
+pg = ev('NS.WizardPages()[1].ticks')
+check(str(ev('NS.WizardPages()[1].ticks[2][1]')) == "Dark look" and ev('NS.WizardPages()[1].ticks[2][3]()'), "the guide's first page: 'Dark look' – ticked")
+ex('NS.WizardPages()[1].ticks[2][4](false)')
+check(ev('NS.db.theme') is None, "…untick it: back to Forever's gold")
 err = errors(ev)
 check(not err, "no Lua errors" + ("" if not err else ": " + str(err)))
 print("theme:", "ALL PASSED" if not fails else "%d FAILED" % len(fails))
