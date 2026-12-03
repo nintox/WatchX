@@ -1679,7 +1679,7 @@ local function BuildSettings()
         function() return db().afkWarn end, function(v) db().afkWarn = v end)
     module("Minimap button", nil,
         function() return not db().minimap.hide end, function(v) ns.SetMinimapShown(v) end)
-    module("Move the game's windows", "drag Character, Spellbook, Talents, Social, a vendor … where you like – they stay there · Shift-right-click one: back where the game had it  ·  /wx snapback",
+    module("Move the game's windows", "drag Character, Talents, Legacy, the quest log, a vendor … by the title where you like – they stay there · Shift-right-click one: back where the game had it  ·  /wx snapback",
         function() return db().moveWindows == true end, function(v) if ns.SetMoveWindows then ns.SetMoveWindows(v) else db().moveWindows = v end end,
         function() if ns.SnapBackWindows then ns.SnapBackWindows() end end, function() return "Snap back" end)
 
@@ -21181,7 +21181,7 @@ do (function()
           ticks = {
             Tick("Minimap button", "click: the settings · drag it round the minimap", function() return not (db().minimap and db().minimap.hide) end,
                 function(v) if ns.SetMinimapShown then ns.SetMinimapShown(v) end end),
-            Tick("Move the game's windows", "Character, Spellbook, Talents … drag them, they stay – off: where the game puts them",
+            Tick("Move the game's windows", "Character, Talents, Legacy, the quest log … drag them by the title, they stay – off: where the game puts them",
                 function() return db().moveWindows == true end,
                 function(v) if ns.SetMoveWindows then ns.SetMoveWindows(v) else db().moveWindows = v end end) } },
     }
@@ -21396,7 +21396,7 @@ do (function()
               "Interface\\Icons\\Spell_Arcane_PortalIronForge", function() if ns.StartMove then ns.StartMove() end end },
             { "Health & mana: faded, or only in a fight", "Settings > Health & mana: When – Faded out of a fight (there all the time, see-through till a fight starts; Faded: how much) or Only in a fight (gone out of one, full or not).",
               "Interface\\Icons\\INV_Potion_76", function() if ns.OpenWindow then ns.OpenWindow("resources") end end },
-            { "Move the game's windows", "Switch it on (Settings > WatchX: Move the game's windows) and drag the game's own windows where you like – Character, Spellbook, Talents, Professions, Social, the quest giver, a vendor, the trainer, mail, the bank … They stay there, after a reload too. Shift-right-click one: back where the game had it. Snap back in the settings, or /wx snapback: all of them back. A window with spell buttons can't move in a fight (the game won't let it).",
+            { "Move the game's windows", "Switch it on (Settings > WatchX: Move the game's windows) and drag the game's own windows by their title where you like – Character, Spellbook & Talents, Legacy, the map & quest log, Professions, Social, the quest giver, a vendor, the trainer, mail, the bank … They stay there, after a reload too. Shift-right-click one: back where the game had it. Snap back in the settings, or /wx snapback: all of them back. A window with spell buttons can't move in a fight (the game won't let it), the map not while it's full screen. One won't move? Hold the mouse over it: /wx windows here.",
               "Interface\\Icons\\Ability_Rogue_Sprint", function() if ns.OpenWindow then ns.OpenWindow("main") end end },
         } },
         { v = "2.46.0", items = {

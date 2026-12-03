@@ -10,13 +10,19 @@
 -- guards (one with spell buttons) can't be moved in a fight: it waits for the fight's end. Off at the start; off
 -- again, the windows are in the game's places at once (where you put them is kept for next time). Another addon
 -- that moves the game's windows (ClassicUI Forever, BlizzMove, MoveAny): WatchX leaves them to it.
+--
+-- Where to take hold: the window itself, and a strip of WatchX's own over its title bar (left of the close button,
+-- right of the portrait) – Forever's windows are often filled to the edge by what's in them (talents, the map), so
+-- the window never hears the mouse; ClassicUI Forever takes hold the same way. The map: not while it's full screen.
 local _, ns = ...
 local G = {}
 ns.GameWin = G
 
--- the game's windows by name (one this client hasn't got is passed over; those that load later are taken then).
--- Not the world map (it goes full screen), the game menu, the settings, bags or popups.
+-- the game's windows by name (one this client hasn't got is passed over; those that load later are taken then) –
+-- and any other window of the game's opened the usual way (ShowUIPanel), but those below and full-screen ones.
+-- Forever's own: Legacy (LegacySystemFrame), Talents & Spellbook (PlayerSpellsFrame), the quest log (on the map).
 local NAMES = {
+    "LegacySystemFrame", "WorldMapFrame",
     "CharacterFrame", "PlayerSpellsFrame", "SpellBookFrame", "PlayerTalentFrame", "TalentFrame", "ClassTalentFrame",
     "ProfessionsBookFrame", "ProfessionsFrame", "TradeSkillFrame", "CraftFrame", "FriendsFrame", "CommunitiesFrame",
     "GuildFrame", "LFGParentFrame", "PVEFrame", "PVPFrame", "HonorFrame", "QuestLogFrame", "QuestFrame", "GossipFrame",
@@ -26,6 +32,9 @@ local NAMES = {
     "EncounterJournal", "ItemSocketingFrame", "AddonList",
 }
 G.NAMES = NAMES
+local NOT = { GameMenuFrame = true, SettingsPanel = true, InterfaceOptionsFrame = true, VideoOptionsFrame = true,
+    KeyBindingFrame = true, CinematicFrame = true, MovieFrame = true, BarberShopFrame = true, StaticPopup1 = true }
+local GRIP_H, GRIP_LEFT, GRIP_RIGHT, GRIP_LIFT = 24, 60, 90, 20   -- the title bar strip: high, kept off each side, above
 local OTHERS = { "ClassicUIForever", "BlizzMove", "MoveAny", "BlizzMoveAll" }
 
 local weak = { __mode = "k" }
@@ -33,6 +42,7 @@ local taken = setmetatable({}, weak)     -- window -> its name (hooked)
 local home = setmetatable({}, weak)      -- window -> the game's anchors: point -> { SetPoint's arguments }
 local dragging = setmetatable({}, weak)
 local backAfter = setmetatable({}, weak) -- window -> to the game's place when the fight is over
+local grips = setmetatable({}, weak)     -- window -> its title bar strip
 local placing = false                    -- (our own SetPoint: not the game's)
 local waiting = false                    -- something to do when the fight is over
 local warned = false
@@ -71,6 +81,13 @@ local function Saved(f)
     return nil
 end
 
+-- the map full screen: left where the game has it
+local function Full(f)
+    if f ~= _G.WorldMapFrame or type(f.IsMaximized) ~= "function" then return false end
+    local ok, v = pcall(f.IsMaximized, f)
+    return ok and Plain(v) == true
+end
+
 -- ---------------------------------------------------------------- where the game has it
 local function Points(f)
     local t, n = {}, 0
@@ -101,7 +118,7 @@ local function Fit(f, l, t)
 end
 local function Put(f)
     local p = Saved(f)
-    if not p or not OneAnchor(f) then return end
+    if not p or not OneAnchor(f) or Full(f) then return end
     if Locked(f) then waiting = true return end
     local l, t = Fit(f, p[1], p[2])
     placing = true
@@ -136,9 +153,10 @@ local function Placed(f, point, ...)
     local a = { point, ... }
     a.n = select("#", ...) + 1
     h[point] = a
-    if G.On() and Saved(f) then
+    if G.On() and Saved(f) and not Full(f) then
         if OneAnchor(f) then Put(f) else Back(f) end   -- (sized by two anchors now: the game's, whole)
     end
+    if grips[f] then grips[f]:SetShown(G.On() and not Full(f)) end   -- (the map: full screen now, or not)
 end
 local function DragStart(f)
     if not G.On() or dragging[f] then return end
@@ -146,7 +164,7 @@ local function DragStart(f)
         if not warned then warned = true; Say("Move the game's windows: that one can't move in a fight (the game won't let it).") end
         return
     end
-    if not OneAnchor(f) then return end
+    if not OneAnchor(f) or Full(f) then return end
     dragging[f] = true
     pcall(f.SetMovable, f, true)
     pcall(f.StartMoving, f)
@@ -169,6 +187,31 @@ local function MouseUp(f, button)
     if button == "RightButton" and IsShiftKeyDown and IsShiftKeyDown() and G.On() and Saved(f) then G.SnapBack(f) end
 end
 
+-- the strip over its title bar (shown while on; not on the full-screen map)
+local function Grip(f)
+    local g = grips[f]
+    if not g then
+        local w = Plain(f:GetWidth())
+        if w and w > 0 and w < GRIP_LEFT + GRIP_RIGHT + 40 then return end   -- (too narrow for one)
+        local ok, made = pcall(CreateFrame, "Frame", nil, f)
+        if not ok or not made then return end
+        g = made
+        grips[f] = g
+        g:SetPoint("TOPLEFT", f, "TOPLEFT", GRIP_LEFT, 0)
+        g:SetPoint("BOTTOMRIGHT", f, "TOPRIGHT", -GRIP_RIGHT, -GRIP_H)
+        g:EnableMouse(true)
+        g:RegisterForDrag("LeftButton")
+        g:SetScript("OnDragStart", function() DragStart(f) end)
+        g:SetScript("OnDragStop", function() DragStop(f) end)
+        g:SetScript("OnMouseUp", function(_, button) MouseUp(f, button) end)
+        g:SetScript("OnHide", function() DragStop(f) end)
+    end
+    local lv = Plain(f:GetFrameLevel())
+    if lv then pcall(g.SetFrameLevel, g, math.min(9000, lv + GRIP_LIFT)) end   -- (above what fills the window)
+    g:SetShown(G.On() and not Full(f))
+end
+G.Grip = function(f) return grips[f] end   -- (tests)
+
 -- a window: hooked once (out of a fight for one the game guards)
 local function Take(f, name)
     if taken[f] then return true end
@@ -184,12 +227,32 @@ local function Take(f, name)
     pcall(f.HookScript, f, "OnDragStop", DragStop)
     pcall(f.HookScript, f, "OnMouseUp", MouseUp)
     pcall(f.HookScript, f, "OnHide", DragStop)   -- (closed while dragged)
+    pcall(f.HookScript, f, "OnShow", Grip)       -- (its strip above what's in it, as it opens)
     if hooksecurefunc then
         pcall(hooksecurefunc, f, "ClearAllPoints", Cleared)
         pcall(hooksecurefunc, f, "SetPoint", Placed)
     end
+    Grip(f)
     if Saved(f) then Put(f) end
     return true
+end
+-- one of the game's: its name set by the game's own code, not an addon's
+local function Games(name)
+    if type(name) ~= "string" or Plain(name) == nil then return false end
+    return not issecurevariable or issecurevariable(name) == true
+end
+local function FullArea(f, name)
+    local ok, area = pcall(f.GetAttribute, f, "UIPanelLayout-area")
+    area = ok and Plain(area) or nil
+    if area == nil and type(UIPanelWindows) == "table" and type(UIPanelWindows[name]) == "table" then area = UIPanelWindows[name].area end
+    return area == "full"
+end
+-- a window of the game's opened the usual way: taken too (Legacy and those this list hasn't got)
+function G.Opened(f)
+    if not G.On() or type(f) ~= "table" or taken[f] or not f.GetName then return end
+    local ok, name = pcall(f.GetName, f)
+    if not ok or NOT[name or ""] or not Games(name) or _G[name] ~= f or FullArea(f, name) then return end
+    Take(f, name)
 end
 function G.TakeAll()
     if not G.On() then return 0 end
@@ -238,11 +301,51 @@ function ns.SetMoveWindows(v)
     else
         for f in pairs(taken) do if Saved(f) then Back(f) end end   -- (where you put them is kept)
     end
+    for f, g in pairs(grips) do g:SetShown(G.On() and not Full(f)) end
+end
+-- /wx windows here: the window under the mouse – taken or not, and why it won't move
+local function Label(f)
+    if type(f) ~= "table" then return "?" end
+    local ok, name = pcall(f.GetName, f)
+    if ok and type(name) == "string" and Plain(name) then return name end
+    local ok2, key = pcall(function() return f.GetParentKey and f:GetParentKey() end)
+    if ok2 and type(key) == "string" and Plain(key) then return "." .. key end
+    return "(" .. tostring(f.GetObjectType and f:GetObjectType() or "?") .. ")"
+end
+function G.Here()
+    local foci = GetMouseFoci and GetMouseFoci()
+    local f = (type(foci) == "table" and foci[1]) or (GetMouseFocus and GetMouseFocus())
+    if type(f) ~= "table" or f == WorldFrame or f == UIParent then
+        Say("Move the game's windows: hold the mouse over the window, then press Enter on /wx windows here.")
+        return
+    end
+    local win, top, p = nil, nil, f
+    for _ = 1, 25 do
+        if type(p) ~= "table" or p == UIParent then break end
+        for w, g in pairs(grips) do if g == p then win = win or w end end
+        if taken[p] then win = win or p end
+        top = p
+        p = p.GetParent and p:GetParent()
+    end
+    local w = win or top
+    Say("Windows – the mouse is on " .. Label(f) .. ", in " .. Label(w) .. (G.On() and "" or "  |cffff6060(off now: /wx windows)|r"))
+    if not win then
+        Say("  not taken – " .. (G.Other() and (G.Other() .. " moves the game's windows") or "not one WatchX knows yet"))
+        return
+    end
+    local why = {}
+    if Full(win) then why[#why + 1] = "full screen" end
+    if not OneAnchor(win) then why[#why + 1] = "sized by two anchors – left to the game" end
+    if Guarded(win) then why[#why + 1] = "guarded (not in a fight)" end
+    local g = grips[win]
+    Say("  taken" .. (Saved(win) and " · moved" or " · where the game puts it") .. " · title strip: "
+        .. (g and (g:IsShown() and "yes" or "hidden") or "none (narrow)") .. (#why > 0 and (" · " .. table.concat(why, " · ")) or ""))
 end
 -- /wx snapback: every window back · /wx windows [on|off]: moving them on or off
 function G.Command(rest, cmd)
     rest = (rest or ""):lower()
     if cmd == "windows" or cmd == "window" then
+        if rest == "here" or rest == "why" then G.Here() return end
         if rest == "on" or rest == "off" then ns.SetMoveWindows(rest == "on")
         else ns.SetMoveWindows(not (db() and db().moveWindows == true)) end
         local on = db() and db().moveWindows == true
@@ -275,3 +378,6 @@ ev:SetScript("OnEvent", function(_, event)
         ns.Safe("game windows", G.TakeAll)
     end
 end)
+if hooksecurefunc and type(ShowUIPanel) == "function" then
+    pcall(hooksecurefunc, "ShowUIPanel", function(f) if G.On() then ns.Safe("game windows", G.Opened, f) end end)
+end

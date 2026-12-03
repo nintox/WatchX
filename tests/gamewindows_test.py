@@ -11,6 +11,9 @@ STUBS = r'''
 function hooksecurefunc(a, b, c)
   if type(a) == "table" then
     local orig = a[b]
+    HOOKED = HOOKED or {}
+    HOOKED[a] = HOOKED[a] or {}
+    HOOKED[a][b] = true
     rawset(a, b, function(...) local r = { orig(...) }; c(...); return unpack(r) end)
   else
     local orig = _G[a]
@@ -23,9 +26,10 @@ SHIFT = false
 function IsShiftKeyDown() return SHIFT end
 DRAG_X, DRAG_Y = 600, 800
 -- one of the game's windows: the game puts it in its panel spot; the mouse drags it to DRAG_X, DRAG_Y
-function GameWindow(name)
-  local f = NewFrame("Frame", name, UIParent)
+function GameWindow(name) return Gamify(NewFrame("Frame", name, UIParent)) end
+function Gamify(f)
   f.__w, f.__h = 384, 512
+  f.__points = {}
   f:SetPoint("TOPLEFT", UIParent, "TOPLEFT", 16, -116)
   f:Hide()
   f.GetLeft = function(self) local p = self.__points[1]; if p and p[3] == "BOTTOMLEFT" then return p[4] end return 16 end
@@ -43,11 +47,20 @@ function GameWindow(name)
 end
 GameWindow("CharacterFrame")
 GameWindow("FriendsFrame")
+Gamify(WorldMapFrame)   -- (the quest log is on it)
+MAX = false
+WorldMapFrame.IsMaximized = function() return MAX end
+KEYS[WorldMapFrame].IsMaximized = true
+function ShowUIPanel(f) f:Show() end   -- (the game's: a window opened the usual way)
+MOUSE = nil
+function GetMouseFoci() return { MOUSE } end
 -- the game's panel manager: a window opens or closes – each one put in its spot again
 function GamePlace(f) f:ClearAllPoints(); f:SetPoint("TOPLEFT", UIParent, "TOPLEFT", 16, -116) end
 function Pt(f) local p = f.__points; return #p .. " " .. tostring(p[1] and p[1][3]) .. " " .. tostring(p[1] and p[1][4]) .. " " .. tostring(p[1] and p[1][5]) end
 function Said(s) for _, l in ipairs(CHATLINES) do if tostring(l):find(s, 1, true) then return true end end return false end
 function Drag(f) f:GetScript("OnDragStart")(f); local m = f.__moving; f:GetScript("OnDragStop")(f); return m end
+-- by the strip over its title bar (what fills the window hears the mouse, not the window)
+function GripDrag(f) local g = NS.GameWin.Grip(f); g:GetScript("OnDragStart")(g); local m = f.__moving; g:GetScript("OnDragStop")(g); return m end
 '''
 
 lua, ex, ev = load(STUBS)
@@ -59,7 +72,7 @@ def check(cond, what):
 C = 'CharacterFrame'
 check(ev('NS.db.moveWindows') is None and ev('NS.GameWin.Taken(CharacterFrame)') is None and ev('CharacterFrame.__movable') is None,
       "off at the start: the game's windows not touched")
-check(ev('CharacterFrame:GetScript("OnDragStart")') is None, "…no drag on them")
+check(ev('CharacterFrame:GetScript("OnDragStart")') is None and ev('NS.GameWin.Grip(CharacterFrame)') is None, "…no drag on them, no strip")
 
 # the settings' first page: the switch, with Snap back beside it
 ex('NS.OpenSettings(); tick(0.3, 0.1)')
@@ -105,6 +118,45 @@ ex('COMBAT = false; fire("PLAYER_REGEN_ENABLED")')
 check(ev('Pt(CharacterFrame)') == "1 BOTTOMLEFT 600 800", "the fight over: back where you left it")
 ex('CharacterFrame.__protected = false')
 
+# the strip over the title bar: above what fills the window, clear of the portrait and the close button
+ex('G1 = NS.GameWin.Grip(CharacterFrame)')
+check(ev('G1 ~= nil and G1:IsShown()') == True, "a strip over its title bar, shown")
+check(ev('G1:GetFrameLevel() > CharacterFrame:GetFrameLevel()') == True, "…above what's in the window")
+check(ev('G1.__points[1][1] == "TOPLEFT" and G1.__points[1][4] == 60 and G1.__points[2][1] == "BOTTOMRIGHT" and G1.__points[2][4] == -90 and G1.__points[2][5] == -24') == True,
+      "…the title bar only: 24 high, clear of the portrait and the close button")
+ex('DRAG_X, DRAG_Y = 640, 820')
+check(ev('GripDrag(CharacterFrame)') == True and ev('Pt(CharacterFrame)') == "1 BOTTOMLEFT 640 820", "dragged by the strip: the window moves, and stays")
+ex('DRAG_X, DRAG_Y = 600, 800; Drag(CharacterFrame)')
+ex('SHIFT = true; G1:GetScript("OnMouseUp")(G1, "RightButton"); SHIFT = false')
+check(ev('Pt(CharacterFrame)') == "1 TOPLEFT 16 -116", "Shift-right-click the strip: back")
+ex('Drag(CharacterFrame)')
+
+# the map (the quest log is on it): moved like the others – not full screen
+check(ev('NS.GameWin.Taken(WorldMapFrame)') == "WorldMapFrame", "the map and quest log: taken")
+ex('WorldMapFrame:Show(); GamePlace(WorldMapFrame); DRAG_X, DRAG_Y = 300, 900')
+check(ev('GripDrag(WorldMapFrame)') == True and ev('Pt(WorldMapFrame)') == "1 BOTTOMLEFT 300 900", "…dragged by its title")
+ex('MAX = true; WorldMapFrame:ClearAllPoints(); WorldMapFrame:SetPoint("TOPLEFT", UIParent, "TOPLEFT", 0, 0)')
+check(ev('Pt(WorldMapFrame)') == "1 TOPLEFT 0 0" and ev('NS.GameWin.Grip(WorldMapFrame):IsShown()') == False, "full screen: where the game has it, no strip")
+check(ev('GripDrag(WorldMapFrame)') is not True and ev('Drag(WorldMapFrame)') is not True, "…and no drag")
+ex('MAX = false; GamePlace(WorldMapFrame); DRAG_X, DRAG_Y = 600, 800')
+check(ev('Pt(WorldMapFrame)') == "1 BOTTOMLEFT 300 900" and ev('NS.GameWin.Grip(WorldMapFrame):IsShown()') == True, "small again: where you left it")
+
+# windows of the game's opened the usual way: Legacy, and those not on the list
+ex('GameWindow("LegacySystemFrame"); ShowUIPanel(LegacySystemFrame)')
+check(ev('NS.GameWin.Taken(LegacySystemFrame)') == "LegacySystemFrame", "Legacy: taken as it opens")
+ex('GameWindow("SomeNewGameFrame"); ShowUIPanel(SomeNewGameFrame)')
+check(ev('NS.GameWin.Taken(SomeNewGameFrame)') == "SomeNewGameFrame", "a window of the game's not on the list, opened the usual way: taken")
+ex('GameWindow("SomeFullFrame"); SomeFullFrame:SetAttribute("UIPanelLayout-area", "full"); ShowUIPanel(SomeFullFrame)')
+ex('GameWindow("GameMenuFrame"); ShowUIPanel(GameMenuFrame)')
+check(ev('NS.GameWin.Taken(SomeFullFrame)') is None and ev('NS.GameWin.Taken(GameMenuFrame)') is None, "…not a full-screen one, not the game menu")
+
+# /wx windows here: what's under the mouse
+ex('CHATLINES = {}; MOUSE = NS.GameWin.Grip(CharacterFrame); SlashCmdList["WATCHX"]("windows here")')
+check(ev('Said("in CharacterFrame")') and ev('Said("taken · moved")') and ev('Said("title strip: yes")'), "/wx windows here: the window, taken, moved, its strip")
+ex('CHATLINES = {}; MOUSE = NewFrame("Frame", "SomeAddonFrame", UIParent); SlashCmdList["WATCHX"]("windows here")')
+check(ev('Said("not taken")'), "…one it doesn't move: not taken")
+ex('MOUSE = nil')
+
 # a window that loads later (talents)
 ex('GameWindow("PlayerSpellsFrame"); fire("ADDON_LOADED", "Blizzard_PlayerSpells")')
 check(ev('NS.GameWin.Taken(PlayerSpellsFrame)') == "PlayerSpellsFrame", "a window that loads later: taken then")
@@ -115,12 +167,14 @@ check(ev('Pt(PlayerSpellsFrame)') == "1 BOTTOMLEFT 900 700", "…and dragged")
 ex('SW:SetChecked(false); SW:GetScript("OnClick")(SW)')
 check(ev('NS.db.moveWindows') == False and ev('Pt(CharacterFrame)') == "1 TOPLEFT 16 -116" and ev('Pt(PlayerSpellsFrame)') == "1 TOPLEFT 16 -116",
       "off: every window in the game's spot at once")
+check(ev('NS.GameWin.Grip(CharacterFrame):IsShown()') == False, "…the strips gone (the title bars as they were)")
 check(ev('NS.db.winPos.CharacterFrame ~= nil'), "…where you put them kept")
 check(ev('Drag(FriendsFrame)') is not True, "…no drags")
 ex('GamePlace(CharacterFrame)')
 check(ev('Pt(CharacterFrame)') == "1 TOPLEFT 16 -116", "…the game's spots stay")
 ex('SW:SetChecked(true); SW:GetScript("OnClick")(SW)')
 check(ev('Pt(CharacterFrame)') == "1 BOTTOMLEFT 600 800" and ev('Pt(PlayerSpellsFrame)') == "1 BOTTOMLEFT 900 700", "on again: where you put them")
+check(ev('NS.GameWin.Grip(CharacterFrame):IsShown()') == True, "…the strips back")
 
 # off-screen after a smaller resolution: kept inside
 ex('UIParent.__w, UIParent.__h = 1280, 720; GamePlace(CharacterFrame)')
@@ -131,7 +185,7 @@ ex('UIParent.__w, UIParent.__h = 1920, 1080; GamePlace(CharacterFrame)')
 ex('CHATLINES = {}; SlashCmdList["WATCHX"]("snapback")')
 check(ev('Pt(CharacterFrame)') == "1 TOPLEFT 16 -116" and ev('Pt(PlayerSpellsFrame)') == "1 TOPLEFT 16 -116" and ev('next(NS.db.winPos) == nil'),
       "/wx snapback: every window back, nothing kept")
-check(ev('Said("2 windows back")'), "…it says how many")
+check(ev('Said("3 windows back")'), "…it says how many")
 ex('CHATLINES = {}; SlashCmdList["WATCHX"]("snapback")')
 check(ev('Said("no window moved")'), "again: none moved")
 ex('SlashCmdList["WATCHX"]("windows off")')
@@ -139,17 +193,18 @@ check(ev('NS.db.moveWindows') == False, "/wx windows off")
 ex('SlashCmdList["WATCHX"]("windows")')
 check(ev('NS.db.moveWindows') == True, "/wx windows: on again")
 
-# nothing written into the game's frames but the two hooks
+# nothing written into the game's frames but the hooks (hooksecurefunc)
 extra = ev('''(function()
   local out = {}
-  for _, f in ipairs({ CharacterFrame, FriendsFrame, PlayerSpellsFrame }) do
+  for _, f in ipairs({ CharacterFrame, FriendsFrame, PlayerSpellsFrame, WorldMapFrame }) do
     for k in pairs(f) do
-      if not KEYS[f][k] and not tostring(k):match("^__") and k ~= "SetPoint" and k ~= "ClearAllPoints" then out[#out + 1] = f:GetName() .. "." .. tostring(k) end
+      if not KEYS[f][k] and not tostring(k):match("^__") and not (HOOKED[f] and HOOKED[f][k]) then out[#out + 1] = f:GetName() .. "." .. tostring(k) end
     end
   end
   return table.concat(out, ", ")
 end)()''')
 check(extra == "", "no field of WatchX's on the game's frames" + (": " + extra if extra else ""))
+check(ev('HOOKED[CharacterFrame].SetPoint and HOOKED[CharacterFrame].ClearAllPoints') == True, "…its SetPoint and ClearAllPoints hooked")
 
 # another addon moves them: left to it
 ex('SlashCmdList["WATCHX"]("windows off"); OTHER = "ClassicUIForever"; NS.GameWin.Recheck(); CHATLINES = {}; GameWindow("MerchantFrame"); NS.SetMoveWindows(true)')

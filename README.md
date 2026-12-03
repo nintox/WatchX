@@ -69,10 +69,11 @@ Again any time: **What's new** at the top of the settings, or `/wx new`.
   portraits, health and mana, class and item colours, parchment, maps and pictures keep theirs. Off puts the game's
   colours back at once; `/wx dark here` tells what it made of the frame under your mouse.
 - **Move the game's windows** (off unless switched on: settings, or `/wx windows`) – drag the game's own windows
-  where you like: Character, Spellbook, Talents, Professions, Social, the quest giver, a vendor, the trainer, mail,
-  the bank … They stay there, after a reload too. Shift-right-click one: back where the game had it; **Snap back** in
-  the settings or `/wx snapback`: all of them. A window with spell buttons can't move in a fight. With ClassicUI
-  Forever or another window mover loaded, WatchX leaves the windows to it.
+  by their title where you like: Character, Spellbook & Talents, Legacy, the map & quest log, Professions, Social,
+  the quest giver, a vendor, the trainer, mail, the bank … They stay there, after a reload too. Shift-right-click
+  one: back where the game had it; **Snap back** in the settings or `/wx snapback`: all of them. A window with spell
+  buttons can't move in a fight, the map not while it's full screen. One won't move? `/wx windows here` with the
+  mouse over it. With ClassicUI Forever or another window mover loaded, WatchX leaves the windows to it.
 - **Sounds** – pick your own for Stealth, Kill on sight, WANTED, a new enemy nearby, bounty news and dispels (or off).
 - **Nameplate icons** – class, proven healers and KOS over enemy players; the potions they drink (Free Action,
   Invulnerability, Swiftness …, add your own, choose which come first) while they last, and a warrior's stance
