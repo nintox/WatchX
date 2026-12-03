@@ -149,6 +149,10 @@ Again any time: **What's new** at the top of the settings, or `/wx new`.
   where to. After a portal, a trade with a buyer notes what they paid. A "Don't sell to" list, test mode (`/wx sell
   test`: a pretend buyer), the Rune of Portals' vendor price and your sales: Settings > Portal seller. Off after each
   login; nothing in instances.
+  The ledger opens beside it while you sell (or the book on the panel, `/wx sell log`): every buyer – where to, how far
+  (whispered, invited, in your group, ported) and what they paid, "ported · not paid" in red and "paid · no portal
+  yet" in gold – today's portals and gold, a trade open now (a buyer or not), and What happened: every request,
+  whisper, invite, portal and trade. Right-click a buyer: paid by your word.
 - Buff warnings before and when a buff runs out. Profiles for different setups – each character remembers its own.
 - Export / import (`/wx export`): settings, profiles, the Enemies history, KOS and bounties of all your characters
   as one text to keep or move to another PC (your phone links only if you tick it).

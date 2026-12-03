@@ -41,7 +41,8 @@ LEVELING
   faded or hidden out of a fight if you like. Profiles (one per character),
   export / import of everything (/wx export).
 - Mages: a teleports & portals button, and a portal seller (/wx sell): who wants a portal, from chat –
-  your price whispered, an invite, one click casts the portal.
+  your price whispered, an invite, one click casts the portal. A ledger (/wx sell log): who's waiting,
+  who paid, who got a portal and didn't, every trade.
 - Sizes: + / - in the settings (SIZE), or /wx size 150 for every bar at once.
 - Settings: WatchX's own window (/wx settings), with pages for General, PvP and Leveling.
 

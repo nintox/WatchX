@@ -282,8 +282,12 @@ function P.SetBlocked(name, why)
     if why == false then P.Block()[name:lower()] = nil
     else
         P.Block()[name:lower()] = { name = name, why = (why and why ~= "") and why or nil, t = time and time() or 0 }
-        local _, i = Find(name)
-        if i then table.remove(P.list, i) end
+        local e, i = Find(name)
+        if i then
+            if e.b and not (e.b.cast or e.b.gone) then e.b.off = true end
+            table.remove(P.list, i)
+        end
+        if P.Note then P.Note("block", name, { x = (why and why ~= "") and why or nil }) end
     end
     P.Refresh()
     if ns.RefreshSellPage then ns.RefreshSellPage() end
@@ -294,6 +298,104 @@ function P.Log()
     if not d then return {} end
     if type(d.sellLog) ~= "table" then d.sellLog = {} end
     return d.sellLog
+end
+
+-- ---------------------------------------------------------------- the ledger's book: who, what they paid, what happened
+-- db.sellBook: the buyers of the last hours – { n, full, d (town), t0, at (time()), ask (their words), told, inv, grp,
+-- left, gone, off, cast (time() of their portal), c (paid, copper), back (you gave them), mark (paid by your word), fake }
+-- db.sellEvents: what happened – { t, k, n, d, c, g, x, test }, newest last
+local BOOK_MAX, BOOK_KEEP, EVENTS_MAX, OPEN_FOR = 40, 6 * 3600, 300, 1800
+local function Now() return time and time() or 0 end
+local function Testing() return Opt("sellTest", false) == true end
+local function Day(t)
+    local d = date and date("*t", t) or nil
+    return type(d) == "table" and ((d.year or 0) * 1000 + (d.yday or 0)) or 0
+end
+P.Day = Day
+-- a line of chat as plain words: no links' codes, no colours, not too long
+local function Clean(msg)
+    msg = tostring(msg or ""):gsub("|H[^|]*|h(.-)|h", "%1"):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):gsub("|", "/")
+    return #msg > 90 and (msg:sub(1, 88) .. "…") or msg
+end
+function P.Book()
+    local d = db()
+    if not d then return {} end
+    if type(d.sellBook) ~= "table" then d.sellBook = {} end
+    return d.sellBook
+end
+function P.Events()
+    local d = db()
+    if not d then return {} end
+    if type(d.sellEvents) ~= "table" then d.sellEvents = {} end
+    return d.sellEvents
+end
+local function Note(k, name, f)
+    if not db() then return end
+    f = f or {}
+    f.t, f.k, f.n = Now(), k, name and Short(name) or nil
+    local list = P.Events()
+    list[#list + 1] = f
+    while #list > EVENTS_MAX do table.remove(list, 1) end
+    if P.BookRefresh then P.BookRefresh() end
+end
+P.Note = Note
+-- their row in the book: the open one (no portal yet, heard from in the last half hour) or a new one
+local function BookRow(e)
+    if e.b then return e.b end
+    local book, s, now = P.Book(), Short(e.name):lower(), Now()
+    for i = #book, 1, -1 do
+        local b = book[i]
+        if tostring(b.n):lower() == s and not b.cast and not b.fake == not e.fake and now - (b.at or 0) < OPEN_FOR then
+            b.gone, b.off, b.left = nil, nil, nil
+            e.b = b
+            return b
+        end
+    end
+    local b = { n = Short(e.name), full = e.name, t0 = now, at = now, fake = e.fake or nil }
+    book[#book + 1] = b
+    while #book > BOOK_MAX do table.remove(book, 1) end
+    e.b = b
+    return b
+end
+P.BookRow = BookRow
+-- the newest row of that name in the last half hour (a trade after a reload: the list is gone, the book isn't)
+local function BookFind(name)
+    local book, s, now = P.Book(), Short(name):lower(), Now()
+    for i = #book, 1, -1 do
+        local b = book[i]
+        if now - (b.at or 0) <= OPEN_FOR and tostring(b.n):lower() == s and not b.fake then return b end
+    end
+end
+local function Paid(b) return (b.c or 0) > 0 or b.mark == true end
+-- where they are: the words for a row of the ledger
+function P.Status(b)
+    if b.cast then return Paid(b) and "|cff40ff40ported · paid|r" or "|cffff5050ported · not paid|r" end
+    if Paid(b) then return "|cffffd100paid · no portal yet|r" end
+    if b.off then return "|cff9d9d9dtaken off|r" end
+    if b.gone then return "|cff9d9d9dgone|r" end
+    if b.left then return "|cffff9040left your group|r" end
+    if b.grp then return "|cff40ff40in your group|r" end
+    if b.inv then return "|cffd0d0d0invited|r" end
+    if b.told then return "|cffd0d0d0whispered|r" end
+    return "|cffd0d0d0asked|r"
+end
+local function Open(b) return not (b.cast or b.gone or b.off) end
+-- joined, left: noted (the half hour after they asked, and the minutes after their portal)
+function P.Roster()
+    local now = Now()
+    for _, b in ipairs(P.Book()) do
+        if not b.fake and now - (b.at or 0) < OPEN_FOR and (not b.cast or now - b.cast < 300) then
+            local g = InGroupWith(b.full or b.n)
+            if g and not b.grp then
+                b.grp, b.left = true, nil
+                Note("join", b.n)
+            elseif not g and b.grp then
+                b.grp = nil
+                b.left = not b.cast or nil
+                Note("leave", b.n, { x = (not b.cast) and "no portal yet" or nil })
+            end
+        end
+    end
 end
 
 -- ---------------------------------------------------------------- sending (or, in test mode, saying)
@@ -330,6 +432,23 @@ function P.Quote(e, how)
     local list = #t > 1 and (table.concat(t, ", ", 1, #t - 1) .. " or " .. t[#t]) or (t[1] or "?")
     return ("Portal – where to? %s%s – %s."):format(list, price and (", " .. P.Money(price) .. " each") or "", inv)
 end
+-- an invite, a whisper: sent (or, in test mode, said) – and noted in the ledger
+local function Invite(e)
+    if not Do("invite", e.name) then return false end
+    e.inv = GetTime()
+    local b = BookRow(e)
+    b.inv, b.at = true, Now()
+    Note("inv", e.name, { test = Testing() or nil })
+    return true
+end
+local function Tell(e, how)
+    local text = P.Quote(e, how)
+    Do("whisper", e.name, text)
+    e.told = GetTime()
+    local b = BookRow(e)
+    b.told, b.at = true, Now()
+    Note("tell", e.name, { x = text, test = Testing() or nil })
+end
 -- by itself: the invite and the whisper (once per player in 5 minutes; again when they've said where to)
 function P.Auto(e)
     if e.fake or Opt("sellAuto", true) == false or not Selling() then return end
@@ -338,13 +457,12 @@ function P.Auto(e)
     local inGroup = InGroupWith(e.name)
     local how = inGroup and "in" or "later"
     if not inGroup and (not e.inv or now - e.inv >= INVITE_AGAIN) and CanInvite() then
-        if Do("invite", e.name) then e.inv = now; how = "sent" end
+        if Invite(e) then how = "sent" end
     elseif not inGroup and e.inv and now - e.inv < INVITE_AGAIN then
         how = "sent"
     end
     if not e.told or now - e.told >= TELL_AGAIN or (e.asked and e.town) then
-        Do("whisper", e.name, P.Quote(e, how))
-        e.told = now
+        Tell(e, how)
         e.asked = (not e.town) or nil
     end
 end
@@ -364,10 +482,16 @@ function P.Heard(msg, sender, whisper)
         if not e then return end   -- (a town whose portal you don't know: not yours to sell)
         town = nil
     end
-    local now = GetTime()
+    local now, new = GetTime(), not e
     if not e then
         if #P.list >= MAX_LIST then   -- (full: the oldest not in your group makes room)
-            for i, o in ipairs(P.list) do if not InGroupWith(o.name) then table.remove(P.list, i) break end end
+            for i, o in ipairs(P.list) do
+                if not InGroupWith(o.name) then
+                    if o.b and Open(o.b) then o.b.gone = true end
+                    table.remove(P.list, i)
+                    break
+                end
+            end
             if #P.list >= MAX_LIST then return end
         end
         e = { name = sender, t0 = now }
@@ -375,7 +499,16 @@ function P.Heard(msg, sender, whisper)
         if Opt("sellSound", true) ~= false and PlaySound then pcall(PlaySound, (SOUNDKIT and SOUNDKIT.TELL_MESSAGE) or 3081) end
     end
     e.t = now
-    if town and town ~= e.town then e.town = town; e.served = nil end
+    local moved = town and town ~= e.town
+    if moved then
+        e.town, e.served = town, nil
+        if e.b and e.b.cast then e.b, e.entry, e.paid = nil, nil, nil end   -- (ported, and now another town: a new sale)
+    end
+    local b = BookRow(e)
+    b.at, b.full = Now(), sender
+    if moved then b.d = town end
+    if new then b.ask = Clean(msg) end
+    if new or moved then Note("ask", sender, { d = e.town, x = Clean(msg), w = whisper or nil }) end
     P.Auto(e)
     P.Refresh()
 end
@@ -392,36 +525,76 @@ function P.Cast(id)
     if not town then return end
     local now = GetTime()
     P.up[town] = now + PORTAL_UP
-    local log = P.Log()
+    local log, names = P.Log(), {}
     for _, e in ipairs(P.list) do
-        if e.town == town and not e.served and not e.fake then
+        if e.town == town and not e.served then
             e.served = now
-            e.entry = { n = Short(e.name), d = town, t = time and time() or 0, c = e.paid or 0 }
-            log[#log + 1] = e.entry
+            local b = BookRow(e)
+            b.cast, b.at, b.d = Now(), Now(), town
+            names[#names + 1] = Short(e.name)
+            if not e.fake then   -- (a pretend buyer: in the ledger, not a sale)
+                e.entry = { n = Short(e.name), d = town, t = Now(), c = e.paid or 0 }
+                log[#log + 1] = e.entry
+            end
         end
     end
     while #log > LOG_MAX do table.remove(log, 1) end
+    Note("cast", nil, { d = town, x = #names > 0 and table.concat(names, ", ") or nil })
     P.Refresh()
     if ns.RefreshSellPage then ns.RefreshSellPage() end
 end
--- a trade done: what a buyer gave you (before the portal or after it, within 10 minutes)
-function P.Paid(name, copper)
-    copper = tonumber(Plain(copper)) or 0
-    if not name or copper <= 0 then return end
+-- a trade done: what a buyer gave you (before the portal or after it, within 10 minutes) – and what you gave them.
+-- Every trade while you sell is in the ledger: a buyer's, or "not a buyer".
+function P.Paid(name, copper, gave)
+    copper, gave = tonumber(Plain(copper)) or 0, tonumber(Plain(gave)) or 0
+    if type(name) ~= "string" or name == "" then return end
     local e = Find(name)
+    local b = (e and not e.fake) and BookRow(e) or BookFind(name)
+    if b then
+        b.at = Now()
+        if copper > 0 then b.c = (b.c or 0) + copper end
+        if gave > 0 then b.back = (b.back or 0) + gave end
+    end
+    if b or P.on then
+        Note("trade", name, { c = copper > 0 and copper or nil, g = gave > 0 and gave or nil, x = (not b) and "not a buyer" or nil })
+    end
+    if copper <= 0 then return end
+    local sale
     if e then
         e.paid = (e.paid or 0) + copper
         if e.entry then e.entry.c = e.paid end
     else
-        local log, now = P.Log(), time and time() or 0
+        local log, now = P.Log(), Now()
         for i = #log, 1, -1 do
             local s = log[i]
             if now - (s.t or 0) > PAID_WITHIN then break end
-            if s.n and s.n:lower() == Short(name):lower() then s.c = (s.c or 0) + copper; e = s break end
+            if s.n and s.n:lower() == Short(name):lower() then s.c = (s.c or 0) + copper; sale = s break end
         end
-        if not e then return end
     end
+    if not (e or sale or b) then return end
     Say(("Portal seller: %s paid %s."):format(Short(name), P.Money(copper)))
+    P.Refresh()
+    if ns.RefreshSellPage then ns.RefreshSellPage() end
+end
+-- your word: paid (a trade WatchX didn't see), or not after all
+function P.Mark(b, paid)
+    if not b then return end
+    if paid then
+        b.mark = true
+        if (b.c or 0) == 0 then
+            b.c = Price()
+            local log = P.Log()   -- (their sale too, if it's there)
+            for i = #log, 1, -1 do
+                local s = log[i]
+                if Now() - (s.t or 0) > OPEN_FOR then break end
+                if s.n and s.n:lower() == tostring(b.n):lower() and (s.c or 0) == 0 then s.c = b.c or 0; break end
+            end
+        end
+        Note("mark", b.n)
+    else
+        b.mark = nil
+        Note("unmark", b.n)
+    end
     P.Refresh()
     if ns.RefreshSellPage then ns.RefreshSellPage() end
 end
@@ -431,14 +604,18 @@ function P.Sweep()
     for i = #P.list, 1, -1 do
         local e = P.list[i]
         if (e.served and now - e.served >= PORTAL_UP) or (not e.served and now - (e.t or 0) >= FORGET and not InGroupWith(e.name)) then
+            if e.b and Open(e.b) then e.b.gone = true end
             table.remove(P.list, i)
         end
     end
     for town, t in pairs(P.up) do if t <= now then P.up[town] = nil end end
+    P.Roster()
     P.Refresh()
+    if P.BookRefresh then P.BookRefresh() end
 end
 function P.Remove(e)
     for i, o in ipairs(P.list) do if o == e then table.remove(P.list, i) break end end
+    if e.b and Open(e.b) then e.b.off = true; Note("drop", e.name) end
     P.Refresh()
 end
 
@@ -468,9 +645,9 @@ local function RowMenu(self)
     local e = self.e
     if not (e and ns.ShowMenu) then return end
     local items = {}
-    if not InGroupWith(e.name) then items[#items + 1] = { "Invite", function() if Do("invite", e.name) then e.inv = GetTime() end; P.Refresh() end } end
+    if not InGroupWith(e.name) then items[#items + 1] = { "Invite", function() Invite(e); P.Refresh() end } end
     items[#items + 1] = { "Whisper the price again", function()
-        Do("whisper", e.name, P.Quote(e, InGroupWith(e.name) and "in" or e.inv and "sent" or "later")); e.told = GetTime()
+        Tell(e, InGroupWith(e.name) and "in" or e.inv and "sent" or "later")
     end }
     items[#items + 1] = { "Done – take it off", function() P.Remove(e) end }
     items[#items + 1] = { "|cffff6060Don't sell to " .. Short(e.name) .. "|r", function() P.SetBlocked(e.name, "from the list") end }
@@ -506,6 +683,20 @@ local function Build()
     panel.stop:SetScript("OnLeave", GameTooltip_Hide)
     panel.runes = panel:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     panel.runes:SetPoint("RIGHT", panel.stop, "LEFT", 0, 0)
+    -- the ledger: who's waiting, who paid, every trade
+    panel.book = CreateFrame("Button", nil, panel)
+    panel.book:SetSize(16, 16)
+    panel.book:SetPoint("RIGHT", panel.runes, "LEFT", -6, 0)
+    local bi = panel.book:CreateTexture(nil, "ARTWORK")
+    bi:SetAllPoints()
+    bi:SetTexture("Interface\\Icons\\INV_Misc_Book_09")
+    bi:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    local bh = panel.book:CreateTexture(nil, "HIGHLIGHT")
+    bh:SetAllPoints()
+    bh:SetColorTexture(1, 1, 1, 0.25)
+    panel.book:SetScript("OnClick", function() ns.Safe("portal seller", P.ShowBook) end)
+    panel.book:SetScript("OnEnter", function(self) K.Tip(self, "The ledger", "Who's waiting for a portal, who paid, every trade and invite.", "|cff999999/wx sell log|r") end)
+    panel.book:SetScript("OnLeave", GameTooltip_Hide)
     panel.empty = panel:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     panel.empty:SetPoint("TOPLEFT", panel, "TOPLEFT", 10, -TOP - 5)
     panel.empty:SetPoint("RIGHT", panel, "RIGHT", -10, 0)
@@ -515,6 +706,7 @@ local function Build()
         if Moving() then return end
         K.Tip(self, "Portal seller", "Who wants a portal, from Say, Yell, whispers and your channels.",
             "Click a row: that portal (your click casts it). Right-click: invite, the price again, take it off.",
+            "The book: the ledger – who's waiting, who paid, every trade.",
             "|cff999999Shift-drag: move it · Settings > Portal seller|r")
     end)
     panel:SetScript("OnLeave", GameTooltip_Hide)
@@ -669,10 +861,19 @@ function P.SetSelling(v, quiet)
     elseif not v and ticker then
         ticker:Cancel(); ticker = nil
     end
-    if not v then wipe(P.list); wipe(P.up) end
+    if not v then
+        for _, e in ipairs(P.list) do if e.b and Open(e.b) then e.b.gone = true end end
+        wipe(P.list); wipe(P.up)
+    end
     P.Forget()
     P.Refresh()
     if ns.RefreshSellPage then ns.RefreshSellPage() end
+    if was ~= v then
+        local t = v and MyTowns() or nil
+        Note(v and "on" or "off", nil, { x = v and ((#t > 0 and table.concat(t, ", ") or "no portal known") .. (Price() and (" · " .. P.Money(Price())) or "")) or nil,
+            test = (v and Testing()) or nil })
+        if v and Opt("sellBook", true) ~= false then P.ShowBook(true) end
+    end
     if quiet or was == v then return end
     if v then
         local t = MyTowns()
@@ -697,8 +898,13 @@ for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "ZONE_CHANGED_NEW_AREA", "GROUP_RO
     pcall(ev.RegisterEvent, ev, e)
 end
 local function TradeMoney()
-    if trade then trade.money = tonumber(Call(GetTargetTradeMoney)) or trade.money end
+    if trade then
+        trade.money = tonumber(Call(GetTargetTradeMoney)) or trade.money
+        trade.gave = tonumber(Call(GetPlayerTradeMoney)) or trade.gave
+    end
+    if P.BookRefresh then P.BookRefresh() end
 end
+function P.Trading() return trade end
 -- the vendor's price for one Rune of Portals
 local function RunePrice()
     local n = tonumber(Call(GetMerchantNumItems)) or 0
@@ -726,19 +932,21 @@ ev:SetScript("OnEvent", function(_, event, a1, a2, a3, a4)
         if a1 == "player" and Selling() then ns.Safe("portal seller", P.Cast, a3) end
     elseif event == "TRADE_SHOW" then
         local name = Call(UnitName, "NPC")
-        trade = type(name) == "string" and { name = name, money = 0 } or nil
+        trade = type(name) == "string" and { name = name, money = 0, gave = 0 } or nil
         TradeMoney()
     elseif event == "TRADE_MONEY_CHANGED" or event == "TRADE_ACCEPT_UPDATE" then
         TradeMoney()
     elseif event == "TRADE_CLOSED" then
         local was = trade
-        if C_Timer and C_Timer.After then C_Timer.After(2, function() if trade == was then trade = nil end end) end
+        if was then was.closed = true end
+        if C_Timer and C_Timer.After then C_Timer.After(2, function() if trade == was then trade = nil; if P.BookRefresh then P.BookRefresh() end end end) end
+        if P.BookRefresh then P.BookRefresh() end
     elseif event == "UI_INFO_MESSAGE" then
         local msg = Plain(a2) or Plain(a1)
         if trade and ERR_TRADE_COMPLETE and msg == ERR_TRADE_COMPLETE then
             local t = trade
             trade = nil
-            ns.Safe("portal seller", P.Paid, t.name, t.money)
+            ns.Safe("portal seller", P.Paid, t.name, t.money, t.gave)
         end
     elseif event == "MERCHANT_SHOW" then
         if Mage() then ns.Safe("portal seller", RunePrice) end
@@ -747,22 +955,343 @@ ev:SetScript("OnEvent", function(_, event, a1, a2, a3, a4)
     elseif event == "PLAYER_REGEN_ENABLED" then
         if pending then ns.Safe("portal seller", P.Refresh) end
     elseif event == "BAG_UPDATE_DELAYED" or event == "GROUP_ROSTER_UPDATE" then
+        if event == "GROUP_ROSTER_UPDATE" then ns.Safe("portal seller", P.Roster) end
         if panel and panel:IsShown() then ns.Safe("portal seller", P.Texts) end
     else   -- (in or out of an instance: hidden there, back after)
         ns.Safe("portal seller", P.Refresh)
     end
 end)
 
+-- ---------------------------------------------------------------- the ledger (a window: who, where to, paid, what happened)
+-- Opens when you start selling (Settings > Portal seller), the book on the panel, /wx sell log. Its own window – not a
+-- spell button, so it can open, close and change in a fight too.
+local BW, CROWS, LROWS, CROW_H, LROW_H = 500, 7, 10, 18, 15
+local win, cTop, lTop = nil, 0, 0
+local function Clock(t) return date and tostring(date("%H:%M", t or 0)) or "" end
+local function Sorted()
+    local book, now, keep, out = P.Book(), Now(), {}, {}
+    for _, e in ipairs(P.list) do if e.b then keep[e.b] = true end end
+    for i = #book, 1, -1 do   -- (old ones go: 6 hours)
+        local b = book[i]
+        if not keep[b] and now - (b.at or 0) > BOOK_KEEP then table.remove(book, i) end
+    end
+    for _, b in ipairs(book) do out[#out + 1] = b end
+    -- first the ones still waiting (paid first, then the queue's order), then the rest – newest first
+    local function rank(b) if b.cast then return 3 end if Paid(b) then return 1 end if Open(b) then return 2 end return 3 end
+    table.sort(out, function(a, b)
+        local ra, rb = rank(a), rank(b)
+        if ra ~= rb then return ra < rb end
+        if ra < 3 then return (a.t0 or 0) < (b.t0 or 0) end
+        return (a.at or 0) > (b.at or 0)
+    end)
+    return out
+end
+P.Sorted = Sorted
+local function EventText(v)
+    local n = "|cffffffff" .. tostring(v.n or "?") .. "|r"
+    local k, t = v.k, nil
+    if k == "on" then t = "|cff40ff40Started selling|r" .. (v.x and ("  |cff9d9d9d" .. v.x .. "|r") or "")
+    elseif k == "off" then t = "|cffff6060Stopped selling|r"
+    elseif k == "ask" then t = n .. (v.d and (" wants |cffffd100" .. v.d .. "|r") or " wants a portal")
+        .. (v.x and ("  |cff9d9d9d" .. (v.w and "(whisper) " or "") .. "\"" .. v.x .. "\"|r") or "")
+    elseif k == "tell" then t = "Whispered " .. n .. (v.x and (": |cff9d9d9d" .. v.x .. "|r") or "")
+    elseif k == "inv" then t = "Invited " .. n
+    elseif k == "join" then t = n .. " |cff40ff40joined your group|r"
+    elseif k == "leave" then t = n .. " left your group" .. (v.x and ("  |cffff9040– " .. v.x .. "|r") or "")
+    elseif k == "cast" then t = "|cff80c0ffPortal: " .. tostring(v.d or "?") .. "|r"
+        .. (v.x and (" – for " .. v.x) or "  |cff9d9d9d– no buyer on the list|r")
+    elseif k == "trade" then
+        local got, gave = v.c or 0, v.g or 0
+        t = "Trade with " .. n .. ": " .. (got > 0 and ("|cffffd100+" .. P.Money(got) .. "|r") or "")
+            .. (gave > 0 and ((got > 0 and "  " or "") .. "|cffff6060-" .. P.Money(gave) .. " (you gave)|r") or "")
+            .. ((got == 0 and gave == 0) and "|cff9d9d9dno gold|r" or "")
+            .. (v.x and ("  |cffff9040(" .. v.x .. ")|r") or "")
+    elseif k == "mark" then t = n .. " |cffffd100marked paid|r |cff9d9d9d(by you)|r"
+    elseif k == "unmark" then t = n .. " |cff9d9d9dnot paid after all (by you)|r"
+    elseif k == "drop" then t = n .. " |cff9d9d9dtaken off the list|r"
+    elseif k == "block" then t = n .. " |cffff6060on Don't sell to|r" .. (v.x and ("  |cff9d9d9d– " .. v.x .. "|r") or "")
+    else t = tostring(k) end
+    return t .. (v.test and "  |cffffd100(test)|r" or "")
+end
+P.EventText = EventText
+local function CustomerTip(self)
+    local b = self.b
+    if not b then return end
+    local K = ns.Kit
+    local steps = {}
+    if b.told then steps[#steps + 1] = "whispered" end
+    if b.inv then steps[#steps + 1] = "invited" end
+    if b.grp then steps[#steps + 1] = "in your group" elseif b.left then steps[#steps + 1] = "left your group" end
+    K.Tip(self, tostring(b.n) .. "  ›  " .. (b.d or "where to?") .. (b.fake and "  |cffffd100(test)|r" or ""),
+        "Asked " .. Clock(b.t0) .. (b.ask and (": |cff9d9d9d\"" .. b.ask .. "\"|r") or ""),
+        #steps > 0 and table.concat(steps, " · ") or nil,
+        b.cast and ("|cff80c0ffPortal " .. Clock(b.cast) .. "|r") or "No portal yet.",
+        ((b.c or 0) > 0 and ("|cffffd100Paid " .. P.Money(b.c) .. (b.mark and " (by your word)" or " (a trade)") .. "|r"))
+            or (b.mark and "|cffffd100Paid (by your word)|r") or "|cffff9040No payment seen.|r",
+        (b.back or 0) > 0 and ("|cffff6060You gave them " .. P.Money(b.back) .. "|r") or nil,
+        "|cff999999Right-click: paid / not paid, don't sell to, take it off the ledger|r")
+end
+local function CustomerMenu(self)
+    local b = self.b
+    if not (b and ns.ShowMenu) then return end
+    local items = {}
+    if not Paid(b) then items[#items + 1] = { "Mark as paid" .. (Price() and (" – " .. P.Money(Price())) or ""), function() P.Mark(b, true) end }
+    elseif b.mark then items[#items + 1] = { "Not paid after all", function() P.Mark(b, false) end } end
+    local e = Find(b.n)
+    if e and e.b == b and not b.cast then
+        if not InGroupWith(e.name) then items[#items + 1] = { "Invite", function() Invite(e); P.Refresh() end } end
+        items[#items + 1] = { "Whisper the price again", function() Tell(e, InGroupWith(e.name) and "in" or e.inv and "sent" or "later") end }
+    end
+    items[#items + 1] = { "Take it off the ledger", function()
+        local book = P.Book()
+        for i, o in ipairs(book) do if o == b then table.remove(book, i) break end end
+        for _, o in ipairs(P.list) do if o.b == b then o.b = nil end end
+        P.BookRefresh()
+    end }
+    if not P.Blocked(b.n) then
+        items[#items + 1] = { "|cffff6060Don't sell to " .. tostring(b.n) .. "|r", function() P.SetBlocked(b.n, "from the ledger") end }
+    end
+    ns.ShowMenu(self, tostring(b.n), items)
+end
+local function Heading(f, text, y)
+    local h = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    h:SetPoint("TOPLEFT", f, "TOPLEFT", 18, y)
+    h:SetText(text)
+    local E = ns.Kit.EDGE
+    h:SetTextColor(E[1], E[2], E[3])
+    return h
+end
+local function Col(f, text, x, y, w, justify)
+    local c = f:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    c:SetPoint("TOPLEFT", f, "TOPLEFT", x, y)
+    c:SetWidth(w)
+    c:SetJustifyH(justify or "LEFT")
+    c:SetText(text)
+    return c
+end
+local function BuildBook()
+    local K = ns.Kit
+    local f = CreateFrame("Frame", "WatchXSellBook", UIParent)
+    win = f
+    f:SetSize(BW, 120 + CROWS * CROW_H + 34 + LROWS * LROW_H + 50)
+    f:SetFrameStrata("HIGH")
+    f:SetToplevel(true)
+    f:SetClampedToScreen(true)
+    f:SetMovable(true)
+    f:EnableMouse(true)
+    f:RegisterForDrag("LeftButton")
+    f:SetScript("OnDragStart", function(self) self:StartMoving() end)
+    f:SetScript("OnDragStop", function(self)
+        self:StopMovingOrSizing()
+        if ns.Snap then ns.Snap(self) end   -- (lines up with the panel, beside it)
+        K.SavePoint(self, "sellBookPoint")
+    end)
+    K.LoadPoint(f, "sellBookPoint", { "CENTER", "CENTER", 120, 40 })
+    K.Window(f, "Portal ledger")
+    tinsert(UISpecialFrames, "WatchXSellBook")   -- (Esc closes it)
+    K.CloseX(f)
+    f.state = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    f.state:SetPoint("TOPLEFT", f, "TOPLEFT", 18, -40)
+    f.state:SetWidth(BW - 36)
+    f.state:SetJustifyH("LEFT")
+    f.state:SetWordWrap(false)
+    f.sum = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    f.sum:SetPoint("TOPLEFT", f, "TOPLEFT", 18, -56)
+    f.sum:SetWidth(BW - 36)
+    f.sum:SetJustifyH("LEFT")
+    f.sum:SetWordWrap(false)
+    f.trade = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    f.trade:SetPoint("TOPLEFT", f, "TOPLEFT", 18, -72)
+    f.trade:SetWidth(BW - 36)
+    f.trade:SetJustifyH("LEFT")
+    f.trade:SetWordWrap(false)
+    -- who: name, where to, where they are, what they paid
+    Heading(f, "BUYERS", -94)
+    local hy = -98
+    Col(f, "where to", 150, hy, 90)
+    Col(f, "how far", 246, hy, 150)
+    Col(f, "paid", BW - 18 - 80, hy, 80, "RIGHT")
+    f.rows = {}
+    local list = CreateFrame("Frame", nil, f)
+    list:SetPoint("TOPLEFT", f, "TOPLEFT", 12, -114)
+    list:SetPoint("TOPRIGHT", f, "TOPRIGHT", -12, -114)
+    list:SetHeight(CROWS * CROW_H)
+    list:EnableMouseWheel(true)
+    list:SetScript("OnMouseWheel", function(_, d) cTop = math.max(0, cTop - d); P.BookRefresh() end)
+    for i = 1, CROWS do
+        local r = CreateFrame("Button", nil, list)
+        r:SetHeight(CROW_H - 1)
+        r:SetPoint("TOPLEFT", list, "TOPLEFT", 0, -(i - 1) * CROW_H)
+        r:SetPoint("TOPRIGHT", list, "TOPRIGHT", 0, -(i - 1) * CROW_H)
+        r:RegisterForClicks("AnyUp")
+        r.bg = r:CreateTexture(nil, "BACKGROUND")
+        r.bg:SetAllPoints()
+        r.bg:SetColorTexture(1, 1, 1, i % 2 == 0 and 0.035 or 0.06)
+        local hl = r:CreateTexture(nil, "HIGHLIGHT")
+        hl:SetAllPoints()
+        hl:SetColorTexture(1, 1, 1, 0.12)
+        r.name = r:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        r.name:SetPoint("LEFT", r, "LEFT", 6, 0)
+        r.name:SetWidth(130)
+        r.name:SetJustifyH("LEFT")
+        r.name:SetWordWrap(false)
+        r.town = r:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        r.town:SetPoint("LEFT", r, "LEFT", 138, 0)
+        r.town:SetWidth(92)
+        r.town:SetJustifyH("LEFT")
+        r.town:SetWordWrap(false)
+        r.st = r:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        r.st:SetPoint("LEFT", r, "LEFT", 234, 0)
+        r.st:SetWidth(160)
+        r.st:SetJustifyH("LEFT")
+        r.st:SetWordWrap(false)
+        r.paid = r:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        r.paid:SetPoint("RIGHT", r, "RIGHT", -6, 0)
+        r.paid:SetWidth(80)
+        r.paid:SetJustifyH("RIGHT")
+        r:SetScript("OnEnter", CustomerTip)
+        r:SetScript("OnLeave", GameTooltip_Hide)
+        r:SetScript("OnClick", function(self, button) if button == "RightButton" then CustomerMenu(self) end end)
+        r:Hide()
+        f.rows[i] = r
+    end
+    f.none = list:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    f.none:SetPoint("TOPLEFT", list, "TOPLEFT", 6, -4)
+    f.none:SetText("No one yet – who asks for a portal shows here, and what they paid.")
+    f.more = f:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    f.more:SetPoint("TOPRIGHT", list, "BOTTOMRIGHT", -4, -2)
+    -- what happened: newest first
+    local ly = -114 - CROWS * CROW_H - 18
+    Heading(f, "WHAT HAPPENED", ly)
+    f.lines = {}
+    local log = CreateFrame("Frame", nil, f)
+    log:SetPoint("TOPLEFT", f, "TOPLEFT", 12, ly - 20)
+    log:SetPoint("TOPRIGHT", f, "TOPRIGHT", -12, ly - 20)
+    log:SetHeight(LROWS * LROW_H)
+    log:EnableMouseWheel(true)
+    log:SetScript("OnMouseWheel", function(_, d) lTop = math.max(0, lTop - d * 3); P.BookRefresh() end)
+    for i = 1, LROWS do
+        local l = log:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        l:SetPoint("TOPLEFT", log, "TOPLEFT", 6, -(i - 1) * LROW_H)
+        l:SetPoint("RIGHT", log, "RIGHT", -6, 0)
+        l:SetJustifyH("LEFT")
+        l:SetWordWrap(false)
+        f.lines[i] = l
+    end
+    -- buttons
+    f.go = K.Button(f, "Start selling", 120, 24, function() P.Toggle() end)
+    f.go:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 18, 16)
+    f.clear = K.Button(f, "Clear done", 100, 24, function()
+        local book, keep = P.Book(), {}
+        for _, e in ipairs(P.list) do if e.b then keep[e.b] = true end end
+        for i = #book, 1, -1 do
+            local b = book[i]
+            if not keep[b] and not Open(b) and not (Paid(b) and not b.cast) then table.remove(book, i) end
+        end
+        cTop = 0
+        P.BookRefresh()
+    end)
+    f.clear:SetPoint("LEFT", f.go, "RIGHT", 8, 0)
+    f.clear:SetScript("OnEnter", function(self) K.Tip(self, "Clear done", "The ported, gone and taken-off buyers off the ledger. Who paid and got no portal stays – and so does What happened.") end)
+    f.clear:SetScript("OnLeave", GameTooltip_Hide)
+    f.opts = K.Button(f, "Settings", 90, 24, function() if ns.OpenWindow then ns.OpenWindow("sell") end end)
+    f.opts:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -18, 16)
+    f:SetScript("OnShow", function() P.BookRefresh() end)
+    f:Hide()
+end
+-- the window's words (only while it's open)
+function P.BookRefresh()
+    if not (win and win:IsShown()) then return end
+    local now, t = Now(), MyTowns()
+    win.state:SetText(not Mage() and "|cff999999For mages.|r"
+        or P.on and ("|cff40ff40Selling|r – " .. (#t > 0 and table.concat(t, ", ") or "|cffff6060you know no portal yet|r")
+            .. (Price() and ("  ·  " .. P.Money(Price()) .. " a portal") or "  ·  no price") .. "  ·  " .. Runes() .. " runes"
+            .. (Testing() and "  |cffffd100TEST – nothing is sent|r" or ""))
+        or "|cff999999Not selling now|r – Start selling below, /wx sell, or right-click the teleports button")
+    -- today: ported, paid, not paid, waiting
+    local list = Sorted()
+    local ported, got, unpaid, owed, waiting = 0, 0, 0, 0, 0
+    for _, b in ipairs(list) do
+        if not b.fake and Day(b.t0) == Day(now) then
+            if b.cast then ported = ported + 1; if not Paid(b) then unpaid = unpaid + 1 end
+            elseif Paid(b) then owed = owed + 1
+            elseif Open(b) then waiting = waiting + 1 end
+            got = got + (b.c or 0) - (b.back or 0)
+        end
+    end
+    local sum = { ("Today: %d ported · %s in"):format(ported, P.Money(math.max(0, got))) }
+    if unpaid > 0 then sum[#sum + 1] = "|cffff5050" .. unpaid .. " ported, not paid|r" end
+    if owed > 0 then sum[#sum + 1] = "|cffffd100" .. owed .. " paid, no portal yet|r" end
+    if waiting > 0 then sum[#sum + 1] = waiting .. " waiting" end
+    win.sum:SetText(table.concat(sum, "  ·  "))
+    -- a trade open now: who, what's in it, a buyer or not
+    local tr = trade
+    if tr and not tr.closed then
+        local e = Find(tr.name)
+        local b = (e and e.b) or BookFind(tr.name)
+        win.trade:SetText("|cffffd100Trading with " .. Short(tr.name) .. "|r: "
+            .. ((tr.money or 0) > 0 and ("+" .. P.Money(tr.money)) or "no gold yet")
+            .. ((tr.gave or 0) > 0 and ("  |cffff6060-" .. P.Money(tr.gave) .. " from you|r") or "")
+            .. "  ·  " .. (b and ((b.d and ("a buyer, " .. b.d) or "a buyer") .. (b.cast and " – ported" or " – no portal yet")
+                .. (Paid(b) and (", paid " .. P.Money(b.c or 0) .. " before") or ""))
+                or "|cffff9040not a buyer on your list|r"))
+    else
+        win.trade:SetText("")
+    end
+    -- the buyers
+    cTop = math.min(cTop, math.max(0, #list - CROWS))
+    for i, r in ipairs(win.rows) do
+        local b = list[cTop + i]
+        r.b = b
+        if b then
+            r.name:SetText((b.fake and "|cffffd100" or "|cffffffff") .. tostring(b.n) .. "|r  |cff9d9d9d" .. Clock(b.t0) .. "|r")
+            r.town:SetText(b.d and ("|cffffd100" .. b.d .. "|r") or "|cff999999where to?|r")
+            r.st:SetText(P.Status(b))
+            r.paid:SetText((b.c or 0) > 0 and ("|cffffd100" .. P.Money(b.c) .. "|r") or b.mark and "|cffffd100yes|r"
+                or (b.cast and "|cffff5050–|r" or "|cff9d9d9d–|r"))
+            r:Show()
+        else
+            r:Hide()
+        end
+    end
+    win.none:SetShown(#list == 0)
+    local below = #list - cTop - CROWS
+    win.more:SetText((cTop > 0 or below > 0) and (("%d–%d of %d · wheel"):format(cTop + 1, math.min(#list, cTop + CROWS), #list)) or "")
+    -- what happened
+    local ev = P.Events()
+    lTop = math.min(lTop, math.max(0, #ev - LROWS))
+    for i, l in ipairs(win.lines) do
+        local v = ev[#ev - lTop - i + 1]
+        l:SetText(v and ("|cff9d9d9d" .. Clock(v.t) .. "|r  " .. EventText(v)) or (i == 1 and "|cff999999Nothing yet.|r" or ""))
+    end
+    win.go:SetText(P.on and "Stop selling" or "Start selling")
+    win.go:SetEnabled(Mage() and (Enabled() or P.on))
+end
+-- open (show = true), or open / close
+function P.ShowBook(show)
+    if not win then BuildBook() end
+    if show == nil then show = not win:IsShown() end
+    if show then cTop, lTop = 0, 0 end
+    win:SetShown(show and true or false)
+    if show then P.BookRefresh() end
+end
+ns.SellBook = function() ns.Safe("portal seller", P.ShowBook) end
+
 -- /wx sell: on / off · /wx sell on|off · /wx sell test: a pretend buyer (nothing sent)
 function P.Command(rest)
     rest = (rest or ""):lower()
     if rest == "on" or rest == "off" then P.SetSelling(rest == "on") return end
+    if rest == "log" or rest == "ledger" or rest == "book" then P.ShowBook() return end
     if rest == "test" then
         if not Mage() then Say("Portal seller: for mages.") return end
         if not P.on then P.SetSelling(true) end
         if not P.on then return end
         local t = MyTowns()
-        P.list[#P.list + 1] = { name = "Testbuyer", town = t[1], t0 = GetTime(), t = GetTime(), fake = true }
+        local e = { name = "Testbuyer", town = t[1], t0 = GetTime(), t = GetTime(), fake = true }
+        P.list[#P.list + 1] = e
+        local b = BookRow(e)
+        b.d = t[1]
+        Note("ask", e.name, { d = t[1], x = "a pretend buyer", test = true })
         P.Refresh()
         Say("Portal seller: a pretend buyer on the list – click it to see it cast" .. (t[1] and (" Portal: " .. t[1]) or "") .. " (nothing is sent).")
         return
@@ -818,14 +1347,20 @@ function ns.BuildSellSettings()
         "sellOn", true, function() if not Opt("sellOn", true) then P.SetSelling(false, true) end; P.Refresh() end)
     local go = K.Button(page, "Start selling", 120, 22, function() P.Toggle() end)
     go:SetPoint("TOPLEFT", page, "TOPLEFT", L + 4, y - 2)
+    local ledger = K.Button(page, "The ledger", 100, 22, function() P.ShowBook(true) end)
+    ledger:SetPoint("LEFT", go, "RIGHT", 8, 0)
+    ledger:SetScript("OnEnter", function(self) K.Tip(self, "The ledger", "Who's waiting for a portal, who paid, every trade, invite and whisper.", "|cff999999/wx sell log|r") end)
+    ledger:SetScript("OnLeave", GameTooltip_Hide)
     local state = page:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    state:SetPoint("LEFT", go, "RIGHT", 10, 0)
+    state:SetPoint("LEFT", ledger, "RIGHT", 10, 0)
     y = y - 34
     check("Whisper and invite by itself", "your price and where you are, and an invite – once per player in 5 minutes, only for a portal you know",
         "sellAuto", true)
     check("Test mode – nothing is sent", "what would be sent is said in your chat (/wx sell test: a pretend buyer)", "sellTest", false,
         function() P.Refresh() end)
     check("A sound for a new request", "a whisper's sound", "sellSound", true)
+    check("Open the ledger when you start", "a window: who's waiting and where to, who paid (and who got a portal and didn't), every trade",
+        "sellBook", true)
     heading("PRICE")
     local price = box(90, "e.g. 1g")
     price:SetPoint("TOPLEFT", page, "TOPLEFT", L + 10, y)
@@ -897,12 +1432,11 @@ function ns.BuildSellSettings()
             .. "in 5 minutes. No town said: it asks where to, and their answer fills it in.",
         "After you cast a portal its buyers' rows go faint for a minute, then go: noted as sales. A trade with one of them "
             .. "notes what they paid. Trades are always yours to accept.",
-        "|cffffd100/wx sell|r – on / off  ·  |cffffd100/wx sell test|r – a pretend buyer, nothing sent",
+        "The ledger (the book on the panel, /wx sell log): every buyer – where to, how far (whispered, invited, in your "
+            .. "group, ported), what they paid – \"ported · not paid\" in red, \"paid · no portal yet\" in gold – and what "
+            .. "happened, every trade too. A trade open now: a buyer or not. Right-click a buyer: paid by your word.",
+        "|cffffd100/wx sell|r – on / off  ·  |cffffd100/wx sell log|r – the ledger  ·  |cffffd100/wx sell test|r – a pretend buyer, nothing sent",
     }, "\n"))
-    local function Day(t)
-        local d = date and date("*t", t) or nil
-        return type(d) == "table" and ((d.year or 0) * 1000 + (d.yday or 0)) or 0
-    end
     function ns.RefreshSellPage()
         if not page:IsShown() then return end
         for _, fn in ipairs(refresh) do fn() end
