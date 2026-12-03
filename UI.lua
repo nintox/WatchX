@@ -1679,6 +1679,9 @@ local function BuildSettings()
         function() return db().afkWarn end, function(v) db().afkWarn = v end)
     module("Minimap button", nil,
         function() return not db().minimap.hide end, function(v) ns.SetMinimapShown(v) end)
+    module("Move the game's windows", "drag Character, Spellbook, Talents, Social, a vendor … where you like – they stay there · Shift-right-click one: back where the game had it  ·  /wx snapback",
+        function() return db().moveWindows == true end, function(v) if ns.SetMoveWindows then ns.SetMoveWindows(v) else db().moveWindows = v end end,
+        function() if ns.SnapBackWindows then ns.SnapBackWindows() end end, function() return "Snap back" end)
 
     section("LOOK")
     do   -- WoW Forever's gold, the old Classic Era UI's silver, or dark (after a reload)
@@ -21173,10 +21176,14 @@ do (function()
                   "|cffffd100Click Enemies|r (the list's title) – the Enemies window",
                   "|cffffd100/wx standings|r – the Killboard · |cffffd100/wx me|r – your page · |cffffd100/wx plan|r – the PvP planner",
                   "|cffffd100/wx cards|r – the warning cards · |cffffd100/wx setup|r – this guide again",
-                  "|cffffd100/wx new|r – what's new (shown once after each update)" },
+                  "|cffffd100/wx new|r – what's new (shown once after each update)",
+                  "|cffffd100The game's windows|r – drag Character, Talents … where you like · |cffffd100Shift-right-click|r one or |cffffd100/wx snapback|r: back" },
           ticks = {
             Tick("Minimap button", "click: the settings · drag it round the minimap", function() return not (db().minimap and db().minimap.hide) end,
-                function(v) if ns.SetMinimapShown then ns.SetMinimapShown(v) end end) } },
+                function(v) if ns.SetMinimapShown then ns.SetMinimapShown(v) end end),
+            Tick("Move the game's windows", "Character, Spellbook, Talents … drag them, they stay – off: where the game puts them",
+                function() return db().moveWindows == true end,
+                function(v) if ns.SetMoveWindows then ns.SetMoveWindows(v) else db().moveWindows = v end end) } },
     }
     ns.WizardPages = function() return PAGES end   -- (a test: every part of the settings has its tick here)
     local function Pages()
@@ -21389,6 +21396,8 @@ do (function()
               "Interface\\Icons\\Spell_Arcane_PortalIronForge", function() if ns.StartMove then ns.StartMove() end end },
             { "Health & mana: faded, or only in a fight", "Settings > Health & mana: When – Faded out of a fight (there all the time, see-through till a fight starts; Faded: how much) or Only in a fight (gone out of one, full or not).",
               "Interface\\Icons\\INV_Potion_76", function() if ns.OpenWindow then ns.OpenWindow("resources") end end },
+            { "Move the game's windows", "Switch it on (Settings > WatchX: Move the game's windows) and drag the game's own windows where you like – Character, Spellbook, Talents, Professions, Social, the quest giver, a vendor, the trainer, mail, the bank … They stay there, after a reload too. Shift-right-click one: back where the game had it. Snap back in the settings, or /wx snapback: all of them back. A window with spell buttons can't move in a fight (the game won't let it).",
+              "Interface\\Icons\\Ability_Rogue_Sprint", function() if ns.OpenWindow then ns.OpenWindow("main") end end },
         } },
         { v = "2.46.0", items = {
             { "Mana on top, if you like", "The health & mana bar can be flipped: your mana (energy, rage) on top, your health under it. Settings > Health & mana: Order – or unlocked, right-click it: Flip.",

@@ -6300,6 +6300,8 @@ local function OnSlash(input)
         if ns.Sell then ns.Safe("portal seller", ns.Sell.Command, rest) end
     elseif cmd == "dark" or cmd == "darkmode" then   -- the whole game dark, with the Dark look (DarkGame.lua)
         if ns.DarkGame then ns.Safe("dark game", ns.DarkGame.Command, rest) end
+    elseif cmd == "snapback" or cmd == "windows" or cmd == "window" then   -- the game's windows: moved, or back (GameWindows.lua)
+        if ns.GameWin then ns.Safe("game windows", ns.GameWin.Command, rest, cmd) end
     elseif cmd == "guild" or cmd == "guildmap" then   -- your guild on the map (GuildMap.lua)
         if ns.GuildMap then ns.Safe("guild map", ns.GuildMap.Command, rest) end
     elseif cmd == "plan" or cmd == "planner" or cmd == "honor" then   -- the PvP planner (Planner.lua)

@@ -45,6 +45,8 @@ LEVELING
   who paid, who got a portal and didn't, every trade.
 - Look: Forever's gold, Classic Era's silver or Dark – and with Dark the whole game dark too (/wx dark):
   the game's bars, unit frames, minimap, chat, bags and windows grey; icons and colours keep theirs.
+- Move the game's windows (switch it on: settings, or /wx windows): drag Character, Spellbook,
+  Talents, a vendor … where you like; they stay. Shift-right-click one, or /wx snapback: back.
 - Sizes: + / - in the settings (SIZE), or /wx size 150 for every bar at once.
 - Settings: WatchX's own window (/wx settings), with pages for General, PvP and Leveling.
 
