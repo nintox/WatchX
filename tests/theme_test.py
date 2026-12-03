@@ -51,6 +51,16 @@ check(abs(r - g) < 1e-9 and b >= g, "Era: the gold look's colours in silver grey
 check(ev('NS.ThemeName()') == "era", "Era: in use from the start")
 check(ev('WatchXWizard and WatchXWizard:IsShown()') and ev('NS.db.wizardAt') is None, "reloaded from the guide: it's open again (on its page)")
 ex('NS.OpenSettings(); tick(0.2, 0.1)')
+# the newer ones in it too: the portal seller's panel in the silver edge, the spell ranks window's words in grey
+ex('NS.Sell.SetSelling(true, true)')
+edge = ev('string.format("%.2f %.2f %.2f", NS.Kit.EDGE[1], NS.Kit.EDGE[2], NS.Kit.EDGE[3])')
+check(edge == "0.78 0.78 0.82", "Era: the edge colour every frame takes is silver (" + str(edge) + ")")
+ex('methods.SetTextColor = function(self, r, g, b) self.__tc = { r, g, b } end; methods.GetTextColor = function(self) local c = self.__tc or {}; return c[1], c[2], c[3] end')
+ex('NS.Ranks.Fill()')
+c = ev('{ WatchXRanks.sub:GetTextColor() }')
+vals = [c[i] for i in (1, 2, 3)] if c and 1 in c else []
+check(len(vals) == 3 and abs(vals[0] - vals[1]) < 1e-9, "Era: the spell ranks window's words grey, not warm %s" % vals)
+ex('NS.Sell.SetSelling(false, true)')
 err = errors(ev)
 check(not err, "no Lua errors" + ("" if not err else ": " + str(err)))
 print("theme:", "ALL PASSED" if not fails else "%d FAILED" % len(fails))

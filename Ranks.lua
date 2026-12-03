@@ -421,7 +421,7 @@ local function Build()
     f.sub = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     f.sub:SetPoint("TOPLEFT", f, "TOPLEFT", 18, -40)
     f.sub:SetText("These buttons have a lower rank than you know. Put the new one there?")
-    f.sub:SetTextColor(0.85, 0.82, 0.75)
+    f.sub:SetTextColor(ns.Tone(0.85, 0.82, 0.75))   -- (warm in Forever's gold, grey in Classic Era's silver)
     f.rows = {}
     f.more = f:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     f.note = f:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
