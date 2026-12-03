@@ -7,6 +7,10 @@ from harness import load, errors
 
 STUBS = r'''
 WatchXDB = { theme = "dark", wizardSeen = true }
+-- this client gives a picture's number, not its path (the coins here, as in game)
+local FILEID = { ["interface\\moneyframe\\ui-goldicon"] = 237618, ["interface\\moneyframe\\ui-silvericon"] = 237620,
+    ["interface\\moneyframe\\ui-coppericon"] = 237617 }
+function methods:SetTexture(t) self.__tex = type(t) == "string" and FILEID[t:lower()] or t end
 function methods:SetDesaturated(v) self.__desat = v and true or false end
 function methods:IsDesaturated() return self.__desat or false end
 function methods:GetParentKey() return self.__key end
@@ -70,6 +74,12 @@ QuestFrame = frame("Frame", "QuestFrame", UIParent); QuestFrame:Hide()
 Q_EDGE = tex(QuestFrame, "TopEdge", "UI-Frame-Metal-EdgeTop")
 Q_PARCH = tex(QuestFrame, "Background", "QuestBG-Parchment", nil, "BACKGROUND", 300, 400)
 Q_PAGE = tex(QuestFrame, nil, nil, 383588, "BACKGROUND", 300, 400)
+-- another addon's mark on the best reward: a coin on a frame of its own (keyed by it) – its gold kept, by its key or
+-- by the coin's number (no path on this client)
+local reward = frame("Button", "QuestInfoRewardsFrameQuestInfoItem1", QuestFrame); reward.__w, reward.__h = 147, 41
+local mark = frame("Frame", nil, reward, "STBU_BestValueOverlay"); mark:EnableMouse(false)
+COIN_TEX = tex(mark, "CoinTex", nil, "Interface\\MoneyFrame\\UI-GoldIcon", "OVERLAY", 14, 14)
+COIN_BADGE = tex(mark, "Badge", nil, "Interface\\MoneyFrame\\UI-SilverIcon", "OVERLAY", 14, 14)
 -- another addon's frame: not the game's – untouched
 SomeAddonFrame = frame("Frame", "SomeAddonFrame", UIParent)
 OTHER = tex(SomeAddonFrame, "Edge", "UI-Frame-Metal-EdgeTop")
@@ -146,6 +156,7 @@ check(not grey("WIN_PORTRAIT") and not grey("MODEL_TEX") and not grey("WIN_BG"),
 check(grey("Q_EDGE") and not grey("Q_PARCH") and not grey("Q_PAGE"), "a quest giver's window: the edge grey, the parchment kept (atlas and page)")
 ex('ContainerFrameCombinedBags:Show(); tick(0.3, 0.05)')
 check(grey("BAG_EDGE") and grey("TAB_TEX"), "the bags opened: the window's edge and a wide tab grey")
+check(not grey("COIN_TEX") and not grey("COIN_BADGE"), "another addon's coin on the best reward: gold kept (by its key, by the coin's number)")
 check(not grey("SORT_TEX"), "…Clean Up Bags kept – easy to see")
 check(not grey("SYM_TEX"), "…a small symbol button (a picture file) kept")
 check(not grey("MAIL_TEX") and not grey("CAL_TEX"), "the minimap's mail and calendar: kept")
@@ -182,6 +193,9 @@ lines = "\n".join(str(v) for v in ev('CHATLINES').values())
 print("    " + lines.replace("\n", "\n    ")[:900])
 check("PlayerFrame" in lines and "grey" in lines and "kept – portrait" in lines and "kept – statustexture" in lines,
       "/wx dark here: the frame, each picture – grey or kept and why")
+ex('CHATLINES = {}; FOCI = QuestInfoRewardsFrameQuestInfoItem1; SlashCmdList.WATCHX("dark here")')
+lines = "\n".join(str(v) for v in ev('CHATLINES').values())
+check("kept – a coin" in lines, "/wx dark here over a reward: what lies on it too (an addon's coin – kept)")
 # 10) not the Dark look: nothing, and back
 ex('NS.db.theme = nil; NS.DarkGame.Refresh()')
 check(not ev('NS.DarkGame.On()') and plain("P_FRAME") and plain("WIN_EDGE"), "not the Dark look: the game's own colours")

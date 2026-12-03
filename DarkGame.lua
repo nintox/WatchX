@@ -83,7 +83,8 @@ end
 local NAME_KEEP = { "icon", "portrait", "cooldown", "flash", "glow", "highlight", "spark", "shine", "sheen", "swipe",
     "model", "checked", "mask", "shadow", "alert", "reticle", "newaction", "autocast", "statustexture", "fill", "rested",
     "exhaustion", "picture", "image", "splash", "preview", "thumbnail", "illustration", "parchment", "paper",
-    "stationery", "leader", "pvp", "restloop", "threat", "aggro", "selection", "classcolor", "reputationcolor", "level" }
+    "stationery", "leader", "pvp", "restloop", "threat", "aggro", "selection", "classcolor", "reputationcolor", "level",
+    "coin", "money" }
 -- … a frame of these isn't gone into at all
 local FRAME_KEEP = { "glow", "flash", "alert", "anim", "cooldown", "portrait", "model", "classpower", "combopoint",
     "powerbar", "runeframe", "totem", "essence", "harmony", "charges", "alternatepower", "nameplate", "scrollcontainer",
@@ -145,6 +146,7 @@ D.AtlasKind = AtlasKind
 -- A plain white picture (coloured by its code – a fill, a strip, a gradient): this client gives it as a number, not
 -- its path, so it's asked once what the white one's number is
 local probe
+local MONEY = { "Interface\\MoneyFrame\\UI-GoldIcon", "Interface\\MoneyFrame\\UI-SilverIcon", "Interface\\MoneyFrame\\UI-CopperIcon" }
 local function Probe()
     if probe then return probe end
     probe = {}
@@ -153,6 +155,13 @@ local function Probe()
         t:SetTexture("Interface\\Buttons\\WHITE8X8")
         probe.white = t:GetTexture()
         if t.SetColorTexture then t:SetColorTexture(1, 1, 1, 1); probe.colour = t:GetTexture() end
+        -- the coins (an addon's mark on the best reward, a price): their numbers too
+        probe.money = {}
+        for _, c in ipairs(MONEY) do
+            t:SetTexture(c)
+            local id = t:GetTexture()
+            if id ~= nil and not Secret(id) then probe.money[id] = true end
+        end
     end)
     if not ok or Secret(probe.white, probe.colour) then probe = { } end
     return probe
@@ -213,6 +222,7 @@ function D.Why(t, parent)
         if file == nil or file == "" then return "a colour, no picture" end
         local pr = Probe()
         if (pr.white ~= nil and file == pr.white) or (pr.colour ~= nil and file == pr.colour) then return "plain white (a colour)" end
+        if pr.money and pr.money[file] then return "a coin" end
         local path = t.GetTextureFilePath and t:GetTextureFilePath()
         if Secret(path) then path = nil end
         if type(path) ~= "string" then path = type(file) == "string" and file or nil end
@@ -455,7 +465,16 @@ function D.Here()
     end
     say("Dark – " .. table.concat(path, " › ") .. (D.On() and "" or "  |cffff6060(off now)|r"))
     local lines = 0
-    for _, fr in ipairs({ f, f.GetParent and f:GetParent() or nil }) do
+    local frames = { f, f.GetParent and f:GetParent() or nil }
+    -- (and what lies on it without taking the mouse: an addon's mark on a reward, a border)
+    if f.GetChildren then
+        for _, c in ipairs({ f:GetChildren() }) do
+            if #frames >= 5 then break end
+            local shown, mouse = c.IsShown and c:IsShown(), c.IsMouseEnabled and c:IsMouseEnabled()
+            if not Secret(shown, mouse) and shown and not mouse then frames[#frames + 1] = c end
+        end
+    end
+    for _, fr in ipairs(frames) do
         if type(fr) == "table" and fr.GetRegions then
             local regions = { fr:GetRegions() }
             for i, t in ipairs(regions) do

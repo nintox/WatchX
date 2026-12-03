@@ -5810,9 +5810,19 @@ local IDLE_FOR = 20          -- seconds without moving, casting, targeting or mo
 local lastActive, lastAttack = time(), 0   -- a fresh login counts as active
 
 function ns.MarkActive() lastActive = time() end
+-- Moving counts the whole time you move, not only as you start: a long road on a mount, keys down and the mouse
+-- still, is you at the keys (a mob that dazes you off it is no "attacked while away"). A flight path isn't you.
+function ns.Moving()
+    if type(GetUnitSpeed) ~= "function" then return false end
+    local ok, speed = pcall(GetUnitSpeed, "player")
+    speed = ok and Plain(speed) or nil
+    if type(speed) ~= "number" or speed <= 0 then return false end
+    return not (UnitOnTaxi and Plain(UnitOnTaxi("player")) == true)
+end
 
 local cursorX, cursorY
 local function CheckCursor()
+    if ns.Moving() then lastActive = time() end
     if not GetCursorPosition then return end
     local x, y = GetCursorPosition()
     x, y = Plain(x), Plain(y)
@@ -5841,7 +5851,7 @@ end
 local function OnCombatStart()
     if not db.attackAlert then return end
     local now = time()
-    local idle = now - lastActive >= IDLE_FOR
+    local idle = now - lastActive >= IDLE_FOR and not ns.Moving()
     local afk = afkSince ~= nil or now - afkEndedAt <= 3   -- combat may clear the AFK flag first
     if not (idle or afk) or now - lastAttack < 60 then return end
     lastAttack = now
@@ -5907,7 +5917,7 @@ for _, e in ipairs({
     "NAME_PLATE_UNIT_ADDED", "UPDATE_MOUSEOVER_UNIT", "PLAYER_TARGET_CHANGED", "LOOT_OPENED",
     "UNIT_DIED", "PARTY_KILL", "CHAT_MSG_COMBAT_HOSTILE_DEATH", "CHAT_MSG_SYSTEM",
     "PLAYER_FLAGS_CHANGED", "PLAYER_CAMPING", "LOGOUT_CANCEL", "PLAYER_LOGOUT",
-    "PLAYER_REGEN_DISABLED", "PLAYER_STARTED_MOVING", "UNIT_SPELLCAST_SENT", "PLAYER_ENTER_COMBAT",
+    "PLAYER_REGEN_DISABLED", "PLAYER_STARTED_MOVING", "PLAYER_STARTED_TURNING", "UNIT_SPELLCAST_SENT", "PLAYER_ENTER_COMBAT",
     "NAME_PLATE_UNIT_REMOVED", "UNIT_SPELLCAST_SUCCEEDED", "PLAYER_DEAD", "INSPECT_READY", "UNIT_SPELLCAST_START",
     "PLAYER_LEAVING_WORLD",
 }) do
@@ -5921,11 +5931,12 @@ local function GetVersion()
 end
 ns.GetVersion = GetVersion
 
-local ACTIVE = { PLAYER_STARTED_MOVING = true, UNIT_SPELLCAST_SENT = true, PLAYER_ENTER_COMBAT = true,
+local ACTIVE = { PLAYER_STARTED_MOVING = true, PLAYER_STARTED_TURNING = true, UNIT_SPELLCAST_SENT = true, PLAYER_ENTER_COMBAT = true,
                  PLAYER_TARGET_CHANGED = true, LOOT_OPENED = true }
 local function OnEvent(_, event, arg1, arg2, ...)
     if ACTIVE[event] then ns.MarkActive() end   -- you did something: combat now is probably your own
-    if event == "PLAYER_STARTED_MOVING" or event == "UNIT_SPELLCAST_SENT" or event == "PLAYER_ENTER_COMBAT" then
+    if event == "PLAYER_STARTED_MOVING" or event == "PLAYER_STARTED_TURNING" or event == "UNIT_SPELLCAST_SENT"
+        or event == "PLAYER_ENTER_COMBAT" then
         return
     elseif event == "PLAYER_REGEN_DISABLED" then
         if db then OnCombatStart() end
