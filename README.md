@@ -107,7 +107,8 @@ Again any time: **What's new** at the top of the settings, or `/wx new`.
   map (the zone and its continent, their name under the dot) and minimap; hover for level, class and zone. You show on
   theirs the same way – only to your guild, never from inside a dungeon, raid or battleground. Members of your group
   keep the game's own dot. One switch for both ways (Settings > Guild on the map, or the WatchX button on the world
-  map): off, you're on nobody's map and see nobody. `/wx guild` – who's sharing now.
+  map): off, you're on nobody's map and see nobody. **Share my position** (on to start) is just your own spot: off,
+  you're on nobody's map and still see theirs. `/wx guild` – who's sharing now · `/wx guild hide` / `show`.
 
 ## Rare scan (like unitscan)
 

@@ -2,7 +2,7 @@
 # moved, else every 30 s – nothing from inside an instance ("gone" once); theirs come back as dots in their class
 # colour on the world map and the minimap, with their name. Your own messages back are skipped, a "Q" from someone
 # makes you send at once, "X" takes a dot off, one not heard from for 75 s goes, members of your group get no dot.
-# One switch for both ways: off, you send nothing and see nobody.
+# One switch for both ways: off, you send nothing and see nobody. "Share my position" off: you send nothing, still see them.
 import sys
 from harness import load, errors
 
@@ -123,7 +123,27 @@ ex('NS.db.guildMini = nil; NS.db.guildNames = false; NS.GuildMap.PlaceAll()')
 check(ev('PINS["Bram-Stone"].f.label:GetText()') == "", "names off: just the dot")
 ex('NS.db.guildNames = nil')
 
-# 11) switched off: you tell them you're gone, send nothing more, and see nobody
+# 11) share my position off: "gone" once, nothing more from you – but you still see them
+ex('SENT = {}; NS.SetGuildShare(false)')
+check(ev('#sent("X")') == 1 and ev('NS.db.guildShare') == False, "share my position off: 'gone' sent once")
+ex('SENT = {}; POS.x = 0.25; tick(40, 1); hear("Q\\t777777", "GUILD", "Kari-Berg"); tick(4, 0.5)')
+check(ev('#sent("P")') == 0 and ev('#sent("X")') == 0, "…then nothing: moved, 30 s, someone asks – not sent")
+ex('hear("P\\t1429\\t4200\\t6000\\tWARRIOR\\t40\\tabcdef")')
+check(ev('PINS["Bram-Stone"] ~= nil') and abs(ev('PINS["Bram-Stone"].x') - 0.42) < 1e-9, "…and you still see theirs")
+ex('CHATLINES = {}; SlashCmdList.WATCHX("guild")')
+said = " ".join(str(v) for v in ev('CHATLINES').values())
+check("you: hidden" in said, "/wx guild: says you're hidden")
+ex('CHATLINES = {}; SlashCmdList.WATCHX("guild show"); tick(0.5, 0.5)')
+check(ev('NS.db.guildShare') == True and str(ev('lastP()')).startswith("P\t1424\t2500\t5000"), "/wx guild show: your spot goes at once")
+ex('SENT = {}; SlashCmdList.WATCHX("guild hide")')
+check(ev('NS.db.guildShare') == False and ev('#sent("X")') == 1, "/wx guild hide: hidden again ('gone')")
+ex('NS.OpenWindow("guildmap"); tick(0.1, 0.1)')
+cbs = ev('(function() local t = {} for _, f in ipairs(FRAMES) do if f.__kind == "CheckButton" and f.__parent == WatchXGuildMapOptions then t[#t + 1] = f end end return t end)()')
+print("    settings switches: %d" % len(list(cbs.values())))
+ex('SENT = {}; NS.SetGuildShare(true)')
+check(ev('#sent("P")') == 1, "share on again: sent")
+
+# 12) switched off: you tell them you're gone, send nothing more, and see nobody
 ex('SENT = {}; NS.SetGuildMap(false)')
 check(ev('#sent("X")') == 1, "switched off: 'gone' sent once")
 check(ev('PINS["Bram-Stone"] == nil') and ev('NS.GuildMapCount()') == 0, "…every dot gone")

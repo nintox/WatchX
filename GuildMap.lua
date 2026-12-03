@@ -1,7 +1,8 @@
 -- WatchX – your guild on the map, like OpenMap: guild members who also run WatchX show where they are as dots in
 -- their class colour on the world map (the zone and its continent) and the minimap; their name under the dot on the
 -- world map, hover: who, level and class, the zone. One switch for both ways (Settings > Guild on the map): off, you
--- don't show on theirs and you see nobody either.
+-- don't show on theirs and you see nobody either. "Share my position" (on to start) is yours alone: off, you're on
+-- nobody's map, and you still see theirs.
 --
 -- Sent (an addon message to GUILD, prefix "WatchXPos"): your zone map and spot when you moved, at most every 3 s,
 -- else every 30 s that you're still there. Nothing from inside a dungeon, raid or battleground – there "gone" is sent
@@ -35,6 +36,7 @@ end
 local function Opt(k) local d = db(); return d ~= nil and d[k] ~= false end
 local function Wanted() return Opt("guildMap") end
 local function On() return Wanted() and Call(IsInGuild) == true end
+local function Sharing() return Opt("guildShare") end
 local function HBDP() return LibStub and LibStub("HereBeDragons-Pins-2.0", true) end
 local function Short(name) return (name:match("^[^-]+")) or name end
 local function Shown(name) return (name:gsub("%-", " ")) end
@@ -67,7 +69,8 @@ function G.Position()
 end
 function G.SendNow()
     if not On() then return end
-    local m, x, y = G.Position()
+    local m, x, y
+    if Sharing() then m, x, y = G.Position() end   -- (not sharing: like an instance – "gone" once, then nothing)
     if not m then
         if not gone then Send("X\t" .. TOKEN); gone = true; last.m = nil end
         return
@@ -283,6 +286,15 @@ function ns.SetGuildMap(v)
     ns.Safe("guild map", G.Apply)
     if ns.RefreshGuildMapPage then ns.RefreshGuildMapPage() end
 end
+-- your own spot to the guild, on or off (you still see theirs)
+function ns.SetGuildShare(v)
+    db().guildShare = v and true or false
+    if v then force = true end
+    ns.Safe("guild map", G.SendNow)
+    if ns.RefreshGuildMapPage then ns.RefreshGuildMapPage() end
+    if ns.PaintMapButton then ns.PaintMapButton() end
+end
+function ns.GuildSharing() return Sharing() end
 
 local ev = CreateFrame("Frame")
 for _, e in ipairs({ "CHAT_MSG_ADDON", "PLAYER_ENTERING_WORLD", "PLAYER_GUILD_UPDATE", "GROUP_ROSTER_UPDATE" }) do
@@ -299,9 +311,16 @@ ev:SetScript("OnEvent", function(_, event, prefix, msg, channel, sender)
     end
 end)
 
--- /wx guild: who shares where they are · /wx guild on / off
+-- /wx guild: who shares where they are · /wx guild on / off · /wx guild hide / show (your own spot)
 function G.Command(rest)
     rest = (rest or ""):lower()
+    if rest == "hide" or rest == "show" or rest == "share off" or rest == "share on" then
+        local v = rest == "show" or rest == "share on"
+        ns.SetGuildShare(v)
+        ns.Print("Share my position: " .. (v and "|cff40ff40on|r – your guild sees where you are."
+            or "|cffff6060off|r – you're on nobody's map; you still see theirs. /wx guild show"))
+        return
+    end
     if rest == "on" or rest == "off" then
         ns.SetGuildMap(rest == "on")
         ns.Print("Guild on the map: " .. (rest == "on" and "|cff40ff40on|r" or "|cffff6060off|r – you don't show on theirs, and you see nobody."))
@@ -313,7 +332,8 @@ function G.Command(rest)
     for name in pairs(members) do names[#names + 1] = name end
     table.sort(names)
     local m = G.Position()
-    ns.Print("Guild on the map: " .. #names .. " sharing" .. (m and "" or " · |cffaaaaaayou: not sent here (an instance, or the game won't say)|r"))
+    ns.Print("Guild on the map: " .. #names .. " sharing" .. (not Sharing() and " · |cffaaaaaayou: hidden (/wx guild show)|r"
+        or m and "" or " · |cffaaaaaayou: not sent here (an instance, or the game won't say)|r"))
     for _, name in ipairs(names) do
         local mb = members[name]
         ns.Print(("  %s – %s, %s%s"):format(Shown(name), ZoneName(mb.m) or ("map " .. mb.m), Ago(mb.t),
@@ -348,6 +368,8 @@ function ns.BuildGuildMapSettings()
     end
     check("Guild on the map", "you see guild members who run WatchX, and they see you · off: neither", "guildMap",
         function() ns.Safe("guild map", G.Apply) end)
+    check("Share my position", "your guild sees where you are · off: you're on nobody's map, you still see theirs",
+        "guildShare", function() ns.SetGuildShare(Opt("guildShare")) end)
     check("On the minimap too", "the ones near you, as small dots", "guildMini", function() ns.Safe("guild map", G.PlaceAll) end)
     check("Names on the world map", "their first name under the dot", "guildNames", function() ns.Safe("guild map", G.PlaceAll) end)
     y = y - 8
@@ -370,9 +392,10 @@ function ns.BuildGuildMapSettings()
         "WatchX tells your guild where you are – only your guild, and only those who run WatchX hear it – when you've "
             .. "moved (at most every 3 seconds), else every 30 seconds. Theirs comes to you the same way.",
         "Not inside a dungeon, raid or battleground: there your dot goes from their maps until you're out again.",
+        "Rather not be seen? Turn off Share my position: your dot goes from their maps, and you still see theirs.",
         "Members in your party or raid get no WatchX dot – the game shows them already.",
         "Hover a dot: who, level and class, the zone. Several on one spot share the tooltip.",
-        "|cffffd100/wx guild|r – who's sharing now, and where",
+        "|cffffd100/wx guild|r – who's sharing now, and where  ·  |cffffd100/wx guild hide|r / |cffffd100show|r – your own spot",
     }, "\n"))
     function ns.RefreshGuildMapPage()
         if not page:IsShown() then return end

@@ -18927,7 +18927,8 @@ do (function()
             end
             if ns.GuildMapCount then
                 GameTooltip:AddLine(db().guildMap == false and "Guild on the map: off"
-                    or ("Guild on the map: " .. ns.GuildMapCount() .. " with WatchX"), 0.25, 1, 0.25)
+                    or ("Guild on the map: " .. ns.GuildMapCount() .. " with WatchX"
+                        .. (db().guildShare == false and " · you: hidden" or "")), 0.25, 1, 0.25)
             end
             GameTooltip:AddLine("|cffffd100Click:|r what's shown   |cffffd100Shift-drag:|r move it", 1, 1, 1)
             GameTooltip:Show()
@@ -18948,6 +18949,10 @@ do (function()
                 { Mark(d.guildMap ~= false) .. "Guild on the map", function()
                     GameTooltip_Hide()
                     if ns.SetGuildMap then ns.SetGuildMap(d.guildMap == false) end
+                end },
+                { Mark(d.guildShare ~= false) .. "Share my position", function()
+                    GameTooltip_Hide()
+                    if ns.SetGuildShare then ns.SetGuildShare(d.guildShare == false) end
                 end },
             })
         end)
@@ -20940,7 +20945,9 @@ do (function()
             Tick("KOS and WANTED on the map", "world map and minimap", function() return db().kosMap ~= false end,
                 function(v) db().kosMap = v; if ns.RefreshSeenPins then ns.RefreshSeenPins() end end),
             Tick("Guild on the map", "guild members with WatchX, and you on theirs – not in instances", function() return db().guildMap ~= false end,
-                function(v) if ns.SetGuildMap then ns.SetGuildMap(v) else db().guildMap = v end end) } },
+                function(v) if ns.SetGuildMap then ns.SetGuildMap(v) else db().guildMap = v end end),
+            Tick("…share my position", "your guild sees where you are – off: you still see theirs", function() return db().guildShare ~= false end,
+                function(v) if ns.SetGuildShare then ns.SetGuildShare(v) else db().guildShare = v end end) } },
         { title = "Combat helpers", img = "combat",
           text = "Small helpers for a fight, each where you put it: your class's procs, how much your shield still soaks up, the range to your target and theirs to you, low health, an exact swing timer – and a line when you dispel something, or an enemy dispels a buff off you.",
           how = { "|cffffd100Unlock bars|r (top of the settings) – drag them; they line up with each other",
@@ -21246,7 +21253,7 @@ do (function()
         { v = "2.47.0", items = {
             { "New spell ranks on your bars", "Learned a new rank? WatchX looks at the spells on your action bars and asks: \"Frostbolt Rank 5 › Rank 6?\" – Yes puts it on those buttons (same place, same key), No keeps that rank and WatchX remembers it. A lower rank you keep next to the highest (a Frostbolt rank 1 for its slow) is left alone. /wx spells: look now. Settings > Spell ranks.",
               "Interface\\Icons\\INV_Misc_Book_09", function() if ns.OpenWindow then ns.OpenWindow("ranks") end end },
-            { "Your guild on the map", "Like OpenMap: guild members who run WatchX show as dots in their class colour on your world map and minimap (their name under it, hover for level and zone) – and you on theirs. Not inside dungeons, raids or battlegrounds. On to start; off in Settings > Guild on the map (then you're on nobody's map either). /wx guild: who's sharing.",
+            { "Your guild on the map", "Like OpenMap: guild members who run WatchX show as dots in their class colour on your world map and minimap (their name under it, hover for level and zone) – and you on theirs. Not inside dungeons, raids or battlegrounds. On to start. Rather not be seen? Turn off Share my position (Settings > Guild on the map, or the WatchX button on the world map) – you're on nobody's map then, and you still see theirs. /wx guild: who's sharing.",
               "Interface\\Icons\\INV_Misc_Map_01", function() if ns.OpenWindow then ns.OpenWindow("guildmap") end end },
         } },
         { v = "2.46.0", items = {

@@ -22,6 +22,7 @@ PVP
 GUILD
 - Your guild on the map, like OpenMap: guild members who run WatchX as dots in their class colour on
   the world map and minimap, and you on theirs (not in dungeons, raids or battlegrounds). /wx guild
+  Share my position (on to start): off, you're hidden and still see them. /wx guild hide / show
 
 ALERTS
 - Phone alerts within a second (ntfy and/or Discord, with a screenshot): an enemy player,
