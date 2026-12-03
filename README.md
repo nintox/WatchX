@@ -128,7 +128,8 @@ Again any time: **What's new** at the top of the settings, or `/wx new`.
 - A health & mana bar mid-screen (off unless you switch it on): your health and mana (energy, rage), a white spark
   to the next regen tick and a blue one for the 5-second rule after you spend mana; combo points under it for rogues
   and druids; while you cast, what the spell will cost lit on the mana bar; your shields on the health bar if you
-  like, like Blizzard's (a striped field after your health); while you eat or drink, how far it takes you. Placed, sized and styled like the other bars. `/wx res` – a test.
+  like, like Blizzard's (a striped field after your health); while you eat or drink, how far it takes you. When: in a fight and when you're
+  not full, only in a fight, always but faded out of a fight (how faded: yours), or always. Placed, sized and styled like the other bars. `/wx res` – a test.
 - A swing timer and a wand timer: thin bars mid-screen for your next melee swing (main / off hand) and your next
   wand shot (a hunter's Auto Shot), on the game's own swing times – exact. Its own settings page: width, height, size,
   colours, a gold / thin / no frame, names and seconds. The game's own swing bar is hidden while WatchX's is on (and
@@ -138,7 +139,15 @@ Again any time: **What's new** at the top of the settings, or `/wx new`.
 - Mages: a button of its own for all your teleports and portals – click it, then the town (teleports in one row,
   portals under, your runes beside them), and Forever's Scroll of Liminal Passage to each one in your party. A macro for your bars: `/wx ports macro` (it does `/click WatchXPorts`).
   Drag it with Unlock bars; Shift-drag the list to the side of the button it should open on (above, under, left,
-  right). Switch it off in Settings – the macro still works.
+  right). Switch it off in Settings – the macro still works. Let it go by your action buttons: it takes their size and
+  a place in their grid.
+- Mages: a portal seller. `/wx sell` (or right-click the teleports button) and WatchX hears who wants a portal in Say,
+  Yell, whispers and your channels ("WTB port to IF", "LF mage SW" – not another mage's "WTS portals"). It whispers your
+  price and where you are, invites them (once per player in 5 minutes, only for a portal you know) and lists them in a
+  small panel: click one and the portal is cast – your click, the game's own spell button. No town said: it asks
+  where to. After a portal, a trade with a buyer notes what they paid. A "Don't sell to" list, test mode (`/wx sell
+  test`: a pretend buyer), the Rune of Portals' vendor price and your sales: Settings > Portal seller. Off after each
+  login; nothing in instances.
 - Buff warnings before and when a buff runs out. Profiles for different setups – each character remembers its own.
 - Export / import (`/wx export`): settings, profiles, the Enemies history, KOS and bounties of all your characters
   as one text to keep or move to another PC (your phone links only if you tick it).

@@ -1227,7 +1227,7 @@ do
     local tabs = {}
     local NAV = {
         { group = "GENERAL" }, { "main", "WatchX" }, { "alerts", "Alerts & scan" }, { "swing", "Swing & wand timer" }, { "castbar", "Cast bar" }, { "resources", "Health & mana" },
-        { "procs", "Class procs" },
+        { "procs", "Class procs" }, { "sell", "Portal seller" },
         { group = "PVP" }, { "enemies", "Enemies list" }, { "plates", "Nameplates" }, { "kos", "KOS & bounties" },
         { "planner", "PvP planner" }, { "avoid", "Avoid list" }, { "range", "Range" }, { "shield", "Shield" },
         { group = "LEVELING" }, { "level", "XP boosts" }, { "buffs", "Buff warnings" }, { "rebuff", "Rebuff icons" },
@@ -1635,6 +1635,10 @@ local function BuildSettings()
         function() return db().comprehendClick ~= false end, function(v) db().comprehendClick = v end)
     module("Teleports & portals (mage)", "a button: click it for all of yours  ·  /wx ports macro – one for your bars",
         function() return db().portsButton ~= false end, function(v) db().portsButton = v; if ns.RefreshPorts then ns.RefreshPorts() end end)
+    module("Portal seller (mage)", "who wants a portal, from chat – click one, it's cast; your price whispered  ·  /wx sell",
+        function() return db().sellOn ~= false end,
+        function(v) db().sellOn = v; if not v and ns.Sell then ns.Sell.SetSelling(false, true) end end,
+        function() ns.OpenWindow("sell") end)
     module("Eating & drinking timer", "time left and how much health / mana you'll get, mid-screen",
         function() return db().eatTimer ~= false end, function(v) db().eatTimer = v; if ns.RefreshEating then ns.RefreshEating() end end)
     module("Swing timer", "your next melee swing, mid-screen  ·  /wx swing to test",
@@ -2062,6 +2066,7 @@ local function BuildSettings()
     if ns.BuildResourceSettings then ns.BuildResourceSettings() end
     if ns.BuildRankSettings then ns.BuildRankSettings() end
     if ns.BuildGuildMapSettings then ns.BuildGuildMapSettings() end
+    if ns.BuildSellSettings then ns.BuildSellSettings() end
 end
 
 -- ---------------------------------------------------------------- rare catalogue
@@ -5980,6 +5985,7 @@ function ns.StartMove(keepWindow)
     if ns.LowHPMove then ns.LowHPMove(true) end
     if ns.ProcsMove then ns.ProcsMove(true) end
     if ns.PortsMove then ns.PortsMove(true) end
+    if ns.SellMove then ns.SellMove(true) end
     if ns.KBMove then ns.KBMove(true) end
     if ns.DispelMove then ns.DispelMove(true) end
     if ns.PlanMove then ns.PlanMove(true) end
@@ -6021,6 +6027,7 @@ function ns.StopMove(why)
     if ns.LowHPMove then ns.LowHPMove(false) end
     if ns.ProcsMove then ns.ProcsMove(false) end
     if ns.PortsMove then ns.PortsMove(false) end
+    if ns.SellMove then ns.SellMove(false) end
     if ns.KBMove then ns.KBMove(false) end
     if ns.DispelMove then ns.DispelMove(false) end
     if ns.PlanMove then ns.PlanMove(false) end
@@ -7395,7 +7402,7 @@ end
 -- every WatchX element you can move: each lines up with the others on screen (and they with it)
 local SNAP_NAMES = { "WatchXMini", "WatchXNearby", "WatchXStealthToast", "WatchXAlertSpot", "WatchXLeveling", "WatchXXPBar",
     "WatchXEating", "WatchXCombatText", "WatchXSwing", "WatchXCastBar", "WatchXCdPulse", "WatchXRange", "WatchXShield", "WatchXLowHP", "WatchXPorts",
-    "WatchXKillingBlow", "WatchXProc", "WatchXProc2", "WatchXRebuff", "WatchXDispels", "WatchXPlanBar", "WatchXResources" }
+    "WatchXKillingBlow", "WatchXProc", "WatchXProc2", "WatchXRebuff", "WatchXDispels", "WatchXPlanBar", "WatchXResources", "WatchXSell" }
 function ns.SnapAdd(f) ns.snapFrames = ns.snapFrames or {}; ns.snapFrames[#ns.snapFrames + 1] = f end
 function ns.Snap(f)
     local l, t, r, b = Rect(f)
@@ -7518,6 +7525,7 @@ do
             end } },
         WatchXPorts = { "Teleports & portals", "main", Off("portsButton", function() if ns.RefreshPorts then ns.RefreshPorts() end end) },
         WatchXKillingBlow = { "Killing blow", "kos", Off("kbSplash") },
+        WatchXSell = { "Portal seller", "sell", Off("sellOn", function() if ns.Sell then ns.Sell.SetSelling(false, true) end end) },
         WatchXProc = { "Class procs", "procs", Off("procs") },
         WatchXProc2 = { "Class procs", "procs", Off("procs") },
         WatchXRebuff = { "Rebuff icons", "rebuff", Off("rebuffOn") },
@@ -18086,7 +18094,11 @@ do (function()
         btn:RegisterForClicks("AnyUp")
         btn:RegisterForDrag("LeftButton")
         ns.MoveHover(btn)
-        btn:SetScript("OnClick", function(self) if not moving then ns.Safe("ports", ns.TogglePorts, self) end end)
+        btn:SetScript("OnClick", function(self, button)
+            if moving then return end
+            if button == "RightButton" and ns.SellToggle and db().sellOn ~= false then ns.SellToggle() return end   -- (selling portals: on / off)
+            ns.Safe("ports", ns.TogglePorts, self)
+        end)
         btn:SetScript("OnDragStart", function(self) if moving then self.dragging = true; self:StartMoving() end end)
         btn:SetScript("OnDragStop", function(self)
             if not self.dragging then return end
@@ -18107,6 +18119,7 @@ do (function()
             if moving then return end
             Tip(self, "Teleports & portals", "Click: all the ones you know – click one to cast it.",
                 "Shift-drag the list (by its edge or a heading): which side of the button it opens on.",
+                (db().sellOn ~= false and ("Right-click: sell portals – " .. ((ns.Sell and ns.Sell.on) and "|cff40ff40on|r" or "off")) or nil),
                 "|cff999999A macro on your bars can open it too: /click WatchXPorts|r")
         end)
         btn:SetScript("OnLeave", GameTooltip_Hide)
@@ -21107,11 +21120,14 @@ do (function()
             Tick("New spell ranks", "put them on your bars? Yes or No – a rank 1 beside the highest stays", function() return db().rankCheck ~= false end,
                 function(v) db().rankCheck = v end) } },
         { title = "Teleports and portals", img = "portals", show = Mage,
-          text = "Mages: one button for every teleport and portal you know – click it, then the town. Forever's Scroll of Liminal Passage is there too, to each one in your party.",
-          how = { "|cffffd100/wx ports macro|r – a macro for your action bars", "|cffffd100Shift-drag the list|r – the side of the button it opens on" },
+          text = "Mages: one button for every teleport and portal you know – click it, then the town. Forever's Scroll of Liminal Passage is there too, to each one in your party.\n\nSelling portals? WatchX hears who wants one in chat (\"WTB port to IF\"), whispers your price, invites them – and lists them: click one, the portal's cast.",
+          how = { "|cffffd100/wx ports macro|r – a macro for your action bars", "|cffffd100Shift-drag the list|r – the side of the button it opens on",
+                  "|cffffd100/wx sell|r (or right-click the teleports button) – start selling · |cffffd100Settings > Portal seller|r: your price" },
           ticks = {
             Tick("The teleports button", "click it, then the town", function() return db().portsButton ~= false end,
                 function(v) db().portsButton = v; if ns.RefreshPorts then ns.RefreshPorts() end end),
+            Tick("Portal seller", "/wx sell: requests from chat, your price whispered, one click casts", function() return db().sellOn ~= false end,
+                function(v) db().sellOn = v; if not v and ns.Sell then ns.Sell.SetSelling(false, true) end end),
             Tick("Right-click scrolls", "Comprehend Scroll on a \"Scroll: …\" in your bags", function() return db().comprehendClick ~= false end,
                 function(v) db().comprehendClick = v end) } },
         { title = "Rare scan and phone alerts", img = "me",
@@ -21339,6 +21355,8 @@ do (function()
               "Interface\\Icons\\INV_Misc_Book_09", function() if ns.OpenWindow then ns.OpenWindow("ranks") end end },
             { "Your guild on the map", "Like OpenMap: guild members who run WatchX show as dots in their class colour on your world map and minimap (their name under it, hover for level and zone) – and you on theirs. Not inside dungeons, raids or battlegrounds. On to start. Rather not be seen? Turn off Share my position (Settings > Guild on the map, or the WatchX button on the world map) – you're on nobody's map then, and you still see theirs. /wx guild: who's sharing.",
               "Interface\\Icons\\INV_Misc_Map_01", function() if ns.OpenWindow then ns.OpenWindow("guildmap") end end },
+            { "Portal seller", "Mages: /wx sell (or right-click the teleports button) and WatchX hears who wants a portal in Say, Yell, whispers and your channels – \"WTB port to IF\", \"LF mage SW\". It whispers your price and where you are, invites them, and lists them in a small panel: click one and the portal's cast. After the portal, a trade notes what they paid. A \"Don't sell to\" list, test mode, and your sales: Settings > Portal seller.",
+              "Interface\\Icons\\Spell_Arcane_PortalStormWind", function() if ns.OpenWindow then ns.OpenWindow("sell") end end },
             { "The teleports button on your bars", "Unlocked, let the teleports button go by your action buttons: it takes their size and a place in their grid – onto an empty slot, or beside one, as far off as the bar's buttons are. Its edge lines up with theirs.",
               "Interface\\Icons\\Spell_Arcane_PortalIronForge", function() if ns.StartMove then ns.StartMove() end end },
             { "Health & mana: faded, or only in a fight", "Settings > Health & mana: When – Faded out of a fight (there all the time, see-through till a fight starts; Faded: how much) or Only in a fight (gone out of one, full or not).",

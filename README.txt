@@ -37,8 +37,11 @@ LEVELING
 - New spell ranks: learned a new rank? WatchX asks "Frostbolt Rank 5 > Rank 6?" for the spells on your
   bars – Yes puts it there, No keeps that rank (remembered). A rank 1 you keep next to the highest
   stays as it is. /wx spells
-- Health & mana bar mid-screen with the regen ticks and the 5-second rule, combo points under it (/wx res). Profiles (one per character),
+- Health & mana bar mid-screen with the regen ticks and the 5-second rule, combo points under it (/wx res);
+  faded or hidden out of a fight if you like. Profiles (one per character),
   export / import of everything (/wx export).
+- Mages: a teleports & portals button, and a portal seller (/wx sell): who wants a portal, from chat –
+  your price whispered, an invite, one click casts the portal.
 - Sizes: + / - in the settings (SIZE), or /wx size 150 for every bar at once.
 - Settings: WatchX's own window (/wx settings), with pages for General, PvP and Leveling.
 

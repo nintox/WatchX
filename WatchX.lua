@@ -6296,6 +6296,8 @@ local function OnSlash(input)
         if ns.ResDemo then ns.Safe("health & mana", ns.ResDemo) end
     elseif cmd == "spells" or cmd == "ranks" or cmd == "spellranks" then   -- new spell ranks for your bars (Ranks.lua)
         if ns.Ranks then ns.Safe("spell ranks", ns.Ranks.Command, rest) end
+    elseif cmd == "sell" or cmd == "seller" or cmd == "portalseller" then
+        if ns.Sell then ns.Safe("portal seller", ns.Sell.Command, rest) end
     elseif cmd == "guild" or cmd == "guildmap" then   -- your guild on the map (GuildMap.lua)
         if ns.GuildMap then ns.Safe("guild map", ns.GuildMap.Command, rest) end
     elseif cmd == "plan" or cmd == "planner" or cmd == "honor" then   -- the PvP planner (Planner.lua)
