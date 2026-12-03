@@ -96,13 +96,14 @@ local FAMILY = { "^ui%-hud%-actionbar%-", "^ui%-hud%-unitframe%-", "^ui%-frame%-
     "^bag%-", "^ui%-panel", "^auctionhouse%-", "^professions%-", "^ui%-hud%-micromenu%-buttonbg", "^chatbubble" }
 -- … unless they're a glow, a fill, a state's light
 local NEVER = { "glow", "highlight", "mouseover", "hover", "flash", "mask", "shadow", "fill", "status", "spark",
-    "flipbook", "anim", "pulse", "%-bar%-" }
+    "flipbook", "anim", "pulse", "%-bar%-", "mail", "tracking", "calendar", "craftingorder", "eye" }
 -- any other atlas keeps its colour with one of these in its name; the rest take the grey
 local ATLAS_KEEP = { "icon", "portrait", "glow", "highlight", "flash", "mask", "shadow", "shine", "sheen", "spark",
     "particle", "swirl", "poi", "waypoint", "splash", "preview", "thumbnail", "illustration", "tutorial", "loadingscreen",
     "campaign", "fill", "parchment", "paper", "questbg", "questdetail", "stationery", "book", "talents%-background",
     "talents%-node", "^spec%-", "^ui%-ej%-", "map", "coin", "class", "role", "combo", "rune", "status", "bar%-",
-    "nameplate", "achievement", "petbattle", "honor", "faction", "banner", "crest", "emblem", "background" }
+    "nameplate", "achievement", "petbattle", "honor", "faction", "banner", "crest", "emblem", "background", "button",
+    "calendar", "eye", "sort", "exit", "close" }
 -- a picture file: kept with one of these in its path
 local FILE_KEEP = { "icons", "icon", "portrait", "parchment", "paper", "questbg", "questframe\\ui%-questdetails",
     "stationery", "itemtextframe", "book", "talentframe", "worldmap", "taxi", "loadingscreen", "glues", "pictures",
@@ -169,6 +170,15 @@ local function State(parent, t)
     return false
 end
 
+-- a small, square button: its picture is a symbol (Clean Up Bags, the calendar, a close X) – not a frame's edge
+local function Symbol(parent)
+    if not (parent and parent.IsObjectType and parent:IsObjectType("Button")) then return false end
+    local w, h = parent:GetWidth(), parent:GetHeight()
+    if Secret(w, h) then return false end
+    w, h = tonumber(w) or 0, tonumber(h) or 0
+    return w > 0 and h > 0 and w <= 40 and h <= 40 and math.abs(w - h) <= 8
+end
+
 -- Why a picture keeps its colour – nil: it takes the grey.
 function D.Why(t, parent)
     if own[t] then return "WatchX's own" end
@@ -192,9 +202,12 @@ function D.Why(t, parent)
         local k = AtlasKind(atlas)
         if k ~= "frame" and k ~= "art" then return k end
         family = k == "frame"
+        if not family and State(parent, t) and Symbol(parent) then return "a button's symbol" end
     else
         -- (no atlas, no name, no key: an addon's picture on the game's frame – a map pin, a bar's strip – not the game's art)
-        if anonymous[t] and not State(parent, t) then return "no name (an addon's)" end
+        local state = State(parent, t)
+        if anonymous[t] and not state then return "no name (an addon's)" end
+        if state and Symbol(parent) then return "a button's symbol" end
         local file = t:GetTexture()
         if Secret(file) then return "secret" end
         if file == nil or file == "" then return "a colour, no picture" end

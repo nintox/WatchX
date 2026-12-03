@@ -84,6 +84,19 @@ XP_OWN = tex(xsb, "Mine", nil, "Interface\\Common\\Common-Input-Border")
 -- another addon's pin on the minimap (no name, a picture file of its own): untouched
 local pin = frame("Frame", nil, Minimap)
 PIN_TEX = tex(pin, nil, nil, "Interface\\AddOns\\Questie\\Icons\\available.blp")
+-- the bags: Clean Up Bags (a small button, its picture a symbol) kept; a symbol button by a picture file too; the
+-- window's edge and a wide tab grey
+ContainerFrameCombinedBags = frame("Frame", "ContainerFrameCombinedBags", UIParent); ContainerFrameCombinedBags:Hide()
+BAG_EDGE = tex(ContainerFrameCombinedBags, "TopEdge", "UI-Frame-Metal-EdgeTop")
+local sort = frame("Button", nil, ContainerFrameCombinedBags, "SortButton"); sort.__w, sort.__h = 28, 26
+SORT_TEX = tex(sort, nil, "bags-button-autosort-up"); sort.__nt = SORT_TEX
+local sym = frame("Button", nil, ContainerFrameCombinedBags); sym.__w, sym.__h = 24, 24
+SYM_TEX = tex(sym, nil, nil, 130838); sym.__nt = SYM_TEX
+local tab = frame("Button", nil, ContainerFrameCombinedBags, "Tab1"); tab.__w, tab.__h = 90, 32
+TAB_TEX = tex(tab, nil, nil, 130841); tab.__nt = TAB_TEX
+-- the minimap's mail and calendar (the game's art – but symbols): kept
+MAIL_TEX = tex(MinimapCluster, "MailFrame", "UI-HUD-Minimap-Mail-Up")
+CAL_TEX = tex(MinimapCluster, "CalendarButton", "UI-HUD-Calendar-1-Up")
 -- the game's names are its own; an addon's aren't
 function issecurevariable(name) name = tostring(name) return not (name:find("^LibDBIcon") or name:find("^SomeAddon")) end
 FOCI = nil
@@ -131,6 +144,11 @@ ex('CharacterFrame:Show(); QuestFrame:Show(); tick(0.3, 0.05)')
 check(grey("WIN_EDGE") and grey("WIN_CORNER"), "opened: its edge and its corner (round the portrait) grey")
 check(not grey("WIN_PORTRAIT") and not grey("MODEL_TEX") and not grey("WIN_BG"), "…its portrait, the 3D model, the big background kept")
 check(grey("Q_EDGE") and not grey("Q_PARCH") and not grey("Q_PAGE"), "a quest giver's window: the edge grey, the parchment kept (atlas and page)")
+ex('ContainerFrameCombinedBags:Show(); tick(0.3, 0.05)')
+check(grey("BAG_EDGE") and grey("TAB_TEX"), "the bags opened: the window's edge and a wide tab grey")
+check(not grey("SORT_TEX"), "…Clean Up Bags kept – easy to see")
+check(not grey("SYM_TEX"), "…a small symbol button (a picture file) kept")
+check(not grey("MAIL_TEX") and not grey("CAL_TEX"), "the minimap's mail and calendar: kept")
 # 4) the game puts one back white: grey again (when its frame changes); the game colours one: its colour
 ex('P_FRAME:SetVertexColor(1, 1, 1); P_FRAME:SetDesaturated(false); GRYPHON:SetVertexColor(1, 0.2, 0.2); tick(1, 0.1); fire("PLAYER_LEVEL_UP"); fire("ACTIONBAR_PAGE_CHANGED"); tick(0.3, 0.05)')
 check(grey("P_FRAME"), "the game put the player frame's ring back white: grey again")
