@@ -1672,7 +1672,7 @@ local function BuildSettings()
     module("Spots on the map", "where to stand for the rares you watch",
         function() return db().mapSpots ~= false end,
         function(v) db().mapSpots = v; ns.Safe("map pins", ns.UpdateMapPins) end)
-    module("Guild on the map", "guild members with WatchX as dots on your map, and you on theirs – like OpenMap  ·  /wx guild",
+    module("Guild on the map", "guild members with WatchX as dots on your map, and you on theirs – like OpenMap  ·  /wx guild · /wx online",
         function() return db().guildMap ~= false end, function(v) if ns.SetGuildMap then ns.SetGuildMap(v) else db().guildMap = v end end,
         function() ns.OpenWindow("guildmap") end)
     module("AFK logout warning", "a phone alert 5 min before",
@@ -21141,14 +21141,17 @@ do (function()
           text = "When you, your guild or a friend sees a KOS or WANTED player, they're pinned on the world map and the minimap where they were last seen – fading as the sighting gets older. Hover a pin: who saw them, when, and where they usually are.\n\nYour guild too, like OpenMap: guild members who run WatchX are dots in their class colour on your map, and you on theirs.",
           how = { "|cffffd100The WatchX button on the world map|r (top right) – how many are on it; click: what's shown",
                   "|cffffd100Every one's last spot|r – all of them, however old (on that button)",
-                  "|cffffd100/wx guild|r – who in your guild shares where they are · |cffffd100Settings > Guild on the map|r" },
+                  "|cffffd100/wx guild|r – who in your guild shares where they are · |cffffd100Settings > Guild on the map|r",
+                  "|cffffd100Who's online|r – the button beside it: your guild and friends; click a name, the map turns to them · |cffffd100/wx online|r" },
           ticks = {
             Tick("KOS and WANTED on the map", "world map and minimap", function() return db().kosMap ~= false end,
                 function(v) db().kosMap = v; if ns.RefreshSeenPins then ns.RefreshSeenPins() end end),
             Tick("Guild on the map", "guild members with WatchX, and you on theirs – not in instances", function() return db().guildMap ~= false end,
                 function(v) if ns.SetGuildMap then ns.SetGuildMap(v) else db().guildMap = v end end),
             Tick("…share my position", "your guild sees where you are – off: you still see theirs", function() return db().guildShare ~= false end,
-                function(v) if ns.SetGuildShare then ns.SetGuildShare(v) else db().guildShare = v end end) } },
+                function(v) if ns.SetGuildShare then ns.SetGuildShare(v) else db().guildShare = v end end),
+            Tick("Who's online on the map", "your guild and friends – click a name: the map turns to them", function() return db().whoButton ~= false end,
+                function(v) if ns.SetWhoButton then ns.SetWhoButton(v) else db().whoButton = v end end) } },
         { title = "Combat helpers", img = "combat",
           text = "Small helpers for a fight, each where you put it: your class's procs, how much your shield still soaks up, the range to your target and theirs to you, low health, an exact swing timer – and a line when you dispel something, or an enemy dispels a buff off you.",
           how = { "|cffffd100Unlock bars|r (top of the settings) – drag them; they line up with each other",
@@ -21464,6 +21467,10 @@ end)() end
 -- Every new feature gets a line here, and a tick in the setup guide.
 do (function()
     local NEWS = {   -- newest first
+        { v = "2.48.0", items = {
+            { "Who's online on the map", "A button beside WatchX's on the world map: everyone in your guild and on your friends list who's online – name in their class colour, level, zone – with or without WatchX. Click a name and the map turns to them: their dot pulses if they run WatchX; otherwise the game only says the zone, so you see that zone. Right-click: whisper. /wx online: the same list in the chat. Settings > Guild on the map.",
+              "Interface\\Icons\\INV_Misc_GroupNeedMore", function() if ns.OpenWindow then ns.OpenWindow("guildmap") end end },
+        } },
         { v = "2.47.0", items = {
             { "New spell ranks on your bars", "Learned a new rank? WatchX looks at the spells on your action bars and asks: \"Frostbolt Rank 5 › Rank 6?\" – Yes puts it on those buttons (same place, same key), No keeps that rank and WatchX remembers it. A lower rank you keep next to the highest (a Frostbolt rank 1 for its slow) is left alone. /wx spells: look now. Settings > Spell ranks.",
               "Interface\\Icons\\INV_Misc_Book_09", function() if ns.OpenWindow then ns.OpenWindow("ranks") end end },

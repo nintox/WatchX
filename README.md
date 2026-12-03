@@ -119,6 +119,10 @@ Again any time: **What's new** at the top of the settings, or `/wx new`.
   keep the game's own dot. One switch for both ways (Settings > Guild on the map, or the WatchX button on the world
   map): off, you're on nobody's map and see nobody. **Share my position** (on to start) is just your own spot: off,
   you're on nobody's map and still see theirs. `/wx guild` – who's sharing now · `/wx guild hide` / `show`.
+- **Who's online on the map** – a button beside WatchX's on the world map: everyone in your guild and on your friends
+  list who's online, with level and zone (with or without WatchX). Click a name and the map turns to them – their dot
+  pulses if they run WatchX; otherwise the game only says the zone, so you get that zone. Right-click: whisper.
+  `/wx online` – the same list in the chat.
 
 ## Rare scan (like unitscan)
 

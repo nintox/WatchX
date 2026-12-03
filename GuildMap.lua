@@ -342,6 +342,449 @@ function G.Command(rest)
     if #names == 0 then ns.Print("  No one yet – guild members with WatchX show up when they're online and out of instances.") end
 end
 
+-- ---------------------------------------------------------------- who's online: a list on the world map
+-- A button beside WatchX's on the world map: your guild and your friends who are online now – their name in their
+-- class colour, level, the zone. Click one: the map turns to them. One with WatchX: their dot, which pulses a moment;
+-- in your group: the game's own dot; anyone else: the zone the game says they're in ("somewhere here" – the game
+-- gives no spot). Right-click: whisper. Read only while the list is open (the game's guild roster and friends list,
+-- asked for fresh as it opens), at most once a second; the button's count when the map opens.
+local W = {}
+G.Who = W
+local ROW_H, WIDTH = 18, 236
+local list, rows, panel, btn, offset, readAt, note = {}, {}, nil, nil, 0, -99, nil
+local function WhoOn() return Opt("whoButton") end
+local function NameRGB(cls)
+    if cls and RAID_CLASS_COLORS and RAID_CLASS_COLORS[cls] then return ClassRGB(cls) end
+    return 1, 1, 1
+end
+
+local classOf   -- a class's name as the game writes it ("Mage") → its key (MAGE)
+local function ClassFile(loc)
+    if type(loc) ~= "string" or loc == "" then return nil end
+    if not classOf then
+        classOf = {}
+        for _, t in ipairs({ LOCALIZED_CLASS_NAMES_MALE or {}, LOCALIZED_CLASS_NAMES_FEMALE or {} }) do
+            for k, v in pairs(t) do classOf[v] = k end
+        end
+    end
+    if classOf[loc] then return classOf[loc] end
+    local up = loc:upper()
+    return RAID_CLASS_COLORS and RAID_CLASS_COLORS[up] and up or nil
+end
+-- everyone online: guild first, then friends (a friend in your guild once, in the guild)
+function W.Read()
+    wipe(list)
+    local seen = {}
+    local function Add(kind, name, lvl, cls, zone)
+        name, zone = Plain(name), Plain(zone)
+        if type(name) ~= "string" or name == "" or (ns.IsMe and ns.IsMe(name)) then return end
+        local k = Short(name):lower()
+        if seen[k] then return end
+        seen[k] = true
+        lvl = tonumber(Plain(lvl))
+        list[#list + 1] = { kind = kind, name = name, lvl = lvl and lvl > 0 and lvl or nil, cls = cls,
+            zone = type(zone) == "string" and zone ~= "" and zone or nil }
+    end
+    if Call(IsInGuild) == true and type(GetGuildRosterInfo) == "function" then
+        for i = 1, math.min(Call(GetNumGuildMembers) or 0, 1000) do
+            local ok, name, _, _, lvl, _, zone, _, _, online, _, cls, _, _, mobile = pcall(GetGuildRosterInfo, i)
+            if ok and Plain(online) == true and Plain(mobile) ~= true then
+                cls = Plain(cls)
+                Add("guild", name, lvl, type(cls) == "string" and cls or nil, zone)
+            end
+        end
+    end
+    local FL = C_FriendList
+    if FL and FL.GetNumFriends and FL.GetFriendInfoByIndex then
+        for i = 1, math.min(Call(FL.GetNumFriends) or 0, 200) do
+            local info = Call(FL.GetFriendInfoByIndex, i)
+            if type(info) == "table" and Plain(info.connected) == true then
+                Add("friend", info.name, info.level, ClassFile(Plain(info.className)), info.area)
+            end
+        end
+    end
+    -- Battle.net friends playing this game
+    local BN = C_BattleNet
+    if BN and BN.GetFriendAccountInfo and type(BNGetNumFriends) == "function" then
+        for i = 1, math.min(Call(BNGetNumFriends) or 0, 200) do
+            local a = Call(BN.GetFriendAccountInfo, i)
+            local g = type(a) == "table" and a.gameAccountInfo
+            if type(g) == "table" and Plain(g.isOnline) == true and Plain(g.clientProgram) == (BNET_CLIENT_WOW or "WoW")
+                    and (WOW_PROJECT_ID == nil or Plain(g.wowProjectID) == WOW_PROJECT_ID) then
+                Add("friend", g.characterName, g.characterLevel, ClassFile(Plain(g.className)), g.areaName)
+            end
+        end
+    end
+    table.sort(list, function(a, b)
+        if a.kind ~= b.kind then return a.kind == "guild" end
+        return a.name:lower() < b.name:lower()
+    end)
+    readAt = GetTime()
+    return list
+end
+local function Count()
+    local g, f = 0, 0
+    for _, e in ipairs(list) do if e.kind == "guild" then g = g + 1 else f = f + 1 end end
+    return g, f
+end
+-- the game's fresh roster and friends list (it answers with an event: the list follows)
+local function Ask()
+    if C_GuildInfo and C_GuildInfo.GuildRoster then pcall(C_GuildInfo.GuildRoster)
+    elseif type(GuildRoster) == "function" then pcall(GuildRoster) end
+    if C_FriendList and C_FriendList.ShowFriends then pcall(C_FriendList.ShowFriends) end
+end
+
+-- a zone's name (as the guild roster and friends list give it) → its map: the zone first, a city, a continent; a
+-- dungeon or a cave: the zone it's in. Looked up once, from the top of the world down.
+local zoneIDs
+function W.ZoneMap(zone)
+    if type(zone) ~= "string" or zone == "" or not (C_Map and C_Map.GetMapInfo and C_Map.GetMapChildrenInfo) then return nil end
+    if not zoneIDs then
+        zoneIDs = {}
+        local root = Call(C_Map.GetBestMapForUnit, "player") or 947
+        for _ = 1, 8 do
+            local info = Call(C_Map.GetMapInfo, root)
+            local up = type(info) == "table" and Plain(info.parentMapID)
+            if type(up) ~= "number" or up == 0 then break end
+            root = up
+        end
+        local kids = Call(C_Map.GetMapChildrenInfo, root, nil, true)
+        if (type(kids) ~= "table" or #kids == 0) and root ~= 947 then kids = Call(C_Map.GetMapChildrenInfo, 947, nil, true) end   -- (a battleground: no world above)
+        local RANK, best = { [3] = 1, [2] = 2, [4] = 3, [5] = 4, [6] = 5 }, {}
+        for _, k in ipairs(type(kids) == "table" and kids or {}) do
+            local n, id, t = Plain(k.name), Plain(k.mapID), Plain(k.mapType)
+            if type(n) == "string" and type(id) == "number" then
+                local key, r = n:lower(), RANK[t] or 9
+                if not best[key] or r < best[key] then best[key], zoneIDs[key] = r, id end
+            end
+        end
+    end
+    local id = zoneIDs[zone:lower()]
+    for _ = 1, 4 do   -- (a dungeon, a cave: up to its zone)
+        local info = id and Call(C_Map.GetMapInfo, id)
+        local t, up = type(info) == "table" and Plain(info.mapType), type(info) == "table" and Plain(info.parentMapID)
+        if not t or t <= 3 or type(up) ~= "number" or up == 0 then break end
+        id = up
+    end
+    return id
+end
+function W.ForgetZones() zoneIDs = nil end
+
+-- their WatchX dot pulses a moment (the game's animation: nothing each frame)
+function G.Ping(name)
+    local mb = members[name]
+    local p = mb and mb.pins and mb.pins.world
+    if not p then return end
+    if not p.ping then
+        local t = p:CreateTexture(nil, "OVERLAY")
+        t:SetTexture("Interface\\CharacterFrame\\TempPortraitAlphaMask")
+        t:SetPoint("CENTER")
+        t:SetSize(18, 18)
+        t:SetBlendMode("ADD")
+        t:SetAlpha(0)
+        p.ping = t
+        if t.CreateAnimationGroup then
+            local ag = t:CreateAnimationGroup()
+            ag:SetLooping("REPEAT")
+            local s = ag:CreateAnimation("Scale")
+            if s.SetScaleFrom then s:SetScaleFrom(1, 1); s:SetScaleTo(3, 3) else pcall(s.SetScale, s, 3, 3) end
+            s:SetDuration(0.9)
+            local a = ag:CreateAnimation("Alpha")
+            a:SetFromAlpha(0.9); a:SetToAlpha(0); a:SetDuration(0.9)
+            p.pingAnim = ag
+        end
+    end
+    local r, g, b = ClassRGB(mb.cls)
+    p.ping:SetVertexColor(r, g, b)
+    if p.pingAnim then
+        p.pingAnim:Stop(); p.pingAnim:Play()
+        local anim = p.pingAnim
+        C_Timer.After(4, function() anim:Stop(); p.ping:SetAlpha(0) end)
+    end
+end
+
+local function Member(name)   -- their WatchX spot, by their name (with or without the realm)
+    if members[name] then return name, members[name] end
+    local s = Short(name):lower()
+    for k, mb in pairs(members) do if Short(k):lower() == s then return k, mb end end
+end
+-- where on the map: their WatchX dot, the game's own (your group), else their zone
+function W.Where(e, quick)   -- (quick: their dot or your group only – no zone looked up)
+    local key, mb = Member(e.name)
+    if mb and mb.m and On() then return mb.m, InGroup(key) and "group" or "dot", key end
+    if InGroup(e.name) then
+        local m = Call(C_Map.GetBestMapForUnit, Short(e.name))
+        if type(m) == "number" then return m, "group" end
+    end
+    if quick then return nil end
+    local m = W.ZoneMap(e.zone)
+    if m then return m, "zone" end
+end
+function W.Go(e)
+    local m, how, key = W.Where(e)
+    local who = Shown(Short(e.name))
+    if not m then
+        note = who .. " – " .. (e.zone and (e.zone .. ": no map for it") or "where isn't known")
+    else
+        if WorldMapFrame and WorldMapFrame:IsShown() and WorldMapFrame.SetMapID then pcall(WorldMapFrame.SetMapID, WorldMapFrame, m) end
+        if how == "dot" then G.Ping(key); note = who .. " – here, the dot that pulses"
+        elseif how == "group" then note = who .. " – in your group: the game's own dot"
+        else note = who .. " – somewhere in " .. (e.zone or ZoneName(m) or "this zone") .. " (no WatchX: no spot)" end
+    end
+    W.Paint()
+end
+local function Whisper(name)
+    local tell = (ChatFrameUtil and ChatFrameUtil.SendTell) or ChatFrame_SendTell
+    if type(tell) == "function" then pcall(tell, name) end
+end
+
+local function RowTip(self)
+    local e = self.e
+    if not e then return end
+    GameTooltip:SetOwner(self, "ANCHOR_LEFT")
+    local r, g, b = NameRGB(e.cls)
+    GameTooltip:AddLine(Shown(e.name), r, g, b)
+    local cls = e.cls and LOCALIZED_CLASS_NAMES_MALE and LOCALIZED_CLASS_NAMES_MALE[e.cls]
+    GameTooltip:AddLine(("Level %s%s"):format(e.lvl or "?", cls and (" " .. cls) or ""), 1, 1, 1)
+    GameTooltip:AddLine(e.zone or "Zone not known", 0.8, 0.8, 0.8)
+    local _, how = W.Where(e)
+    GameTooltip:AddLine(how == "dot" and "WatchX: their exact spot" or how == "group" and "In your group: the game's dot"
+        or how == "zone" and "The zone only – the game gives no spot" or "Not on a map", 0.25, 1, 0.25)
+    GameTooltip:AddLine((e.kind == "guild" and "Guild" or "Friend") .. "   |cffffd100Click:|r on the map   |cffffd100Right-click:|r whisper", 0.7, 0.7, 0.7)
+    GameTooltip:Show()
+end
+local function Row(i)
+    if rows[i] then return rows[i] end
+    local b = CreateFrame("Button", nil, panel)
+    b:SetSize(WIDTH - 12, ROW_H)
+    b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    local hl = b:CreateTexture(nil, "HIGHLIGHT")
+    hl:SetAllPoints()
+    hl:SetTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight")
+    hl:SetBlendMode("ADD")
+    b.dot = b:CreateTexture(nil, "ARTWORK")
+    b.dot:SetTexture("Interface\\CharacterFrame\\TempPortraitAlphaMask")
+    b.dot:SetSize(7, 7)
+    b.dot:SetPoint("LEFT", b, "LEFT", 4, 0)
+    b.name = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    b.name:SetPoint("LEFT", b, "LEFT", 15, 0)
+    b.name:SetJustifyH("LEFT")
+    b.name:SetWordWrap(false)
+    b.zone = b:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    b.zone:SetPoint("RIGHT", b, "RIGHT", -4, 0)
+    b.zone:SetPoint("LEFT", b, "LEFT", 118, 0)
+    b.zone:SetJustifyH("RIGHT")
+    b.zone:SetWordWrap(false)
+    b.name:SetPoint("RIGHT", b.zone, "LEFT", -4, 0)
+    b.head = b:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    b.head:SetPoint("LEFT", b, "LEFT", 4, -2)
+    b.line = b:CreateTexture(nil, "ARTWORK")
+    b.line:SetHeight(1)
+    b.line:SetPoint("LEFT", b.head, "RIGHT", 6, 0)
+    b.line:SetPoint("RIGHT", b, "RIGHT", -4, -2)
+    local E = ns.Kit and ns.Kit.EDGE or { 0.8, 0.65, 0.3 }
+    b.line:SetColorTexture(E[1], E[2], E[3], 0.35)
+    b:SetScript("OnClick", function(self, button)
+        if not self.e then return end
+        if button == "RightButton" then Whisper(self.e.name) else ns.Safe("who's online", W.Go, self.e) end
+    end)
+    b:SetScript("OnEnter", RowTip)
+    b:SetScript("OnLeave", GameTooltip_Hide)
+    rows[i] = b
+    return b
+end
+-- beside the button (where it is: down from it in the map's upper half, up from it in the lower) – not over the
+-- game's own buttons in the map's corners; the room it has there
+local function Anchor()
+    local parent = panel:GetParent()
+    panel:ClearAllPoints()
+    local bt, bb = btn and btn:IsShown() and btn:GetTop(), btn and btn:GetBottom()
+    local pt, pb = parent:GetTop(), parent:GetBottom()
+    if bt and bb and pt and pb and pt > pb then
+        if bt - pb >= (pt - pb) / 2 then
+            panel:SetPoint("TOPLEFT", btn, "TOPRIGHT", 4, 0)
+            return bt - pb - 8
+        end
+        panel:SetPoint("BOTTOMLEFT", btn, "BOTTOMRIGHT", 4, 0)
+        return pt - bb - 8
+    end
+    panel:SetPoint("TOPRIGHT", parent, "TOPRIGHT", -8, -8)
+    return (parent:GetHeight() or 400) - 16
+end
+-- the lines: a heading for each group, then its people
+local lines = {}
+function W.Paint()
+    if not (panel and panel:IsShown()) then return end
+    wipe(lines)
+    local g, f = Count()
+    local last
+    for _, e in ipairs(list) do
+        if e.kind ~= last then
+            last = e.kind
+            lines[#lines + 1] = { head = (e.kind == "guild" and ("GUILD · " .. g) or ("FRIENDS · " .. f)) }
+        end
+        lines[#lines + 1] = e
+    end
+    local room = math.floor((Anchor() - 26 - 30) / ROW_H)
+    local fit = math.max(3, math.min(room, #lines))
+    offset = math.max(0, math.min(offset, #lines - fit))
+    for i = 1, math.max(fit, #rows) do
+        local b = i <= fit and Row(i) or rows[i]
+        local it = i <= fit and lines[i + offset] or nil
+        if b then
+            b:ClearAllPoints()
+            b:SetPoint("TOPLEFT", panel, "TOPLEFT", 6, -26 - (i - 1) * ROW_H)
+            if not it then b:Hide(); b.e = nil
+            elseif it.head then
+                b.e = nil
+                b.head:SetText(it.head); b.head:Show(); b.line:Show()
+                b.name:SetText(""); b.zone:SetText(""); b.dot:Hide()
+                b:EnableMouse(false); b:Show()
+            else
+                b.e = it
+                b.head:Hide(); b.line:Hide()
+                local r, gg, bb = NameRGB(it.cls)
+                b.name:SetText(Shown(Short(it.name)) .. (it.lvl and ("  |cff9d9d9d" .. it.lvl .. "|r") or ""))
+                b.name:SetTextColor(r, gg, bb)
+                b.zone:SetText(it.zone or "")
+                local _, how = W.Where(it, true)
+                b.dot:SetShown(how == "dot" or how == "group")
+                b.dot:SetVertexColor(0.25, 1, 0.25)
+                b:EnableMouse(true); b:Show()
+            end
+        end
+    end
+    panel.title:SetText(("Online  |cffaaaaaa%d guild · %d friends|r"):format(g, f))
+    panel.empty:SetShown(#list == 0)
+    panel.foot:SetText(note or (#lines > fit and "Scroll for more · click a name: on the map" or "Click a name: on the map · right-click: whisper"))
+    panel:SetHeight(26 + fit * ROW_H + 30)
+end
+function W.Refresh()
+    if not (panel and panel:IsShown()) then return end
+    W.Read()
+    W.Paint()
+    if btn then btn.count:SetText(#list > 0 and #list or "") end
+end
+local function Panel()
+    if panel then return panel end
+    local parent = WorldMapFrame.ScrollContainer
+    if type(parent) ~= "table" then parent = WorldMapFrame end
+    panel = CreateFrame("Frame", "WatchXWhoList", parent)
+    panel:SetWidth(WIDTH)
+    if panel.SetFrameLevel and parent.GetFrameLevel then panel:SetFrameLevel((parent:GetFrameLevel() or 1) + 30) end
+    panel:EnableMouse(true)
+    panel:EnableMouseWheel(true)
+    if ns.Kit and ns.Kit.Flat then ns.Kit.Flat(panel, 0.94) end
+    panel.title = panel:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    panel.title:SetPoint("TOPLEFT", panel, "TOPLEFT", 10, -8)
+    local x = CreateFrame("Button", nil, panel)
+    x:SetSize(20, 20)
+    x:SetPoint("TOPRIGHT", panel, "TOPRIGHT", -2, -2)
+    x:SetNormalTexture("Interface\\Buttons\\UI-Panel-MinimizeButton-Up")
+    x:SetPushedTexture("Interface\\Buttons\\UI-Panel-MinimizeButton-Down")
+    x:SetHighlightTexture("Interface\\Buttons\\UI-Panel-MinimizeButton-Highlight", "ADD")
+    x:SetScript("OnClick", function() panel:Hide() end)
+    panel.empty = panel:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    panel.empty:SetPoint("TOPLEFT", panel, "TOPLEFT", 12, -32)
+    panel.empty:SetText("No one in your guild or friends list is online.")
+    panel.foot = panel:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    panel.foot:SetPoint("BOTTOMLEFT", panel, "BOTTOMLEFT", 10, 9)
+    panel.foot:SetPoint("RIGHT", panel, "RIGHT", -8, 0)
+    panel.foot:SetJustifyH("LEFT")
+    panel.foot:SetWordWrap(false)
+    panel.foot:SetTextColor(0.8, 0.8, 0.8)
+    panel:SetScript("OnMouseWheel", function(_, d) offset = offset - d * 3; W.Paint() end)
+    -- (shown with the map while it's open – the game hides it with the map, and shows it again)
+    panel:SetScript("OnShow", function() note = nil; Ask(); W.Refresh() end)
+    panel:Hide()
+    return panel
+end
+function W.Toggle()
+    if not WorldMapFrame then return end
+    local p = Panel()
+    if p:IsShown() then p:Hide() else offset = 0; p:Show() end
+end
+-- the button: beside WatchX's own on the map (it goes where that one goes – Shift-drag that one)
+function W.Button()
+    if not WorldMapFrame then return end
+    if not btn then
+        local parent = WorldMapFrame.ScrollContainer
+        if type(parent) ~= "table" then parent = WorldMapFrame end
+        btn = ns.StyleButton(CreateFrame("Button", "WatchXWhoButton", parent))
+        btn:SetSize(32, 32)
+        if btn.SetFrameLevel and parent.GetFrameLevel then btn:SetFrameLevel((parent:GetFrameLevel() or 1) + 20) end
+        btn.icon = btn:CreateTexture(nil, "ARTWORK")
+        btn.icon:SetSize(22, 22)
+        btn.icon:SetPoint("CENTER")
+        btn.icon:SetTexture("Interface\\Icons\\INV_Misc_GroupNeedMore")
+        btn.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+        btn.count = btn:CreateFontString(nil, "OVERLAY", "NumberFontNormalSmall")
+        btn.count:SetPoint("BOTTOMRIGHT", btn, "BOTTOMRIGHT", -2, 2)
+        btn:SetScript("OnClick", function() ns.Safe("who's online", W.Toggle) end)
+        btn:SetScript("OnEnter", function(self)
+            GameTooltip:SetOwner(self, "ANCHOR_LEFT")
+            GameTooltip:AddLine("Who's online", 1, 0.82, 0)
+            local g, f = Count()
+            GameTooltip:AddLine(g .. " in your guild · " .. f .. " friends", 1, 1, 1)
+            GameTooltip:AddLine("Click: the list – click a name and the map turns to them", 0.7, 0.7, 0.7, true)
+            GameTooltip:Show()
+        end)
+        btn:SetScript("OnLeave", GameTooltip_Hide)
+    end
+    btn:ClearAllPoints()
+    local by = _G.WatchXMapButton
+    if by then btn:SetPoint("TOPLEFT", by, "TOPRIGHT", 4, 0)
+    else
+        local parent = btn:GetParent()
+        btn:SetPoint("TOPLEFT", parent, "TOPLEFT", 8, -46)
+    end
+    btn:SetShown(WhoOn())
+    if not WhoOn() and panel then panel:Hide() end
+    if WhoOn() then
+        if GetTime() - readAt > 10 then Ask(); W.Read() end
+        btn.count:SetText(#list > 0 and #list or "")
+    end
+end
+function ns.SetWhoButton(v)
+    db().whoButton = v and true or false
+    ns.Safe("who's online", W.Button)
+    if ns.RefreshGuildMapPage then ns.RefreshGuildMapPage() end
+end
+-- the map opened: the button (after WatchX's own has found its spot)
+local hooked
+local function HookMap()
+    if hooked or not (WorldMapFrame and WorldMapFrame.HookScript) then return end
+    hooked = true
+    WorldMapFrame:HookScript("OnShow", function() C_Timer.After(0.2, function() ns.Safe("who's online", W.Button) end) end)
+end
+HookMap()
+local wev = CreateFrame("Frame")
+for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "GUILD_ROSTER_UPDATE", "FRIENDLIST_UPDATE", "BN_FRIEND_INFO_CHANGED", "BN_FRIEND_ACCOUNT_ONLINE", "BN_FRIEND_ACCOUNT_OFFLINE" }) do
+    pcall(wev.RegisterEvent, wev, e)
+end
+local waiting
+wev:SetScript("OnEvent", function(_, event)
+    if event == "PLAYER_ENTERING_WORLD" then HookMap(); W.ForgetZones() return end
+    if waiting or not (panel and panel:IsShown()) then return end   -- (only while the list is open)
+    waiting = true
+    C_Timer.After(math.max(0.2, 1 - (GetTime() - readAt)), function() waiting = nil; ns.Safe("who's online", W.Refresh) end)
+end)
+
+-- /wx online: the same list in the chat
+function W.Command()
+    Ask()
+    W.Read()
+    local g, f = Count()
+    ns.Print(("Online: %d in your guild · %d friends%s"):format(g, f, #list > 0 and "" or " – no one"))
+    for i, e in ipairs(list) do
+        if i > 40 then ns.Print("  +" .. (#list - 40) .. " more – the list on the world map") break end
+        local r, gg, b = NameRGB(e.cls)
+        local _, how = W.Where(e, true)
+        ns.Print(("  |cff%02x%02x%02x%s|r%s  |cffaaaaaa%s%s|r"):format(r * 255, gg * 255, b * 255, Shown(Short(e.name)),
+            e.lvl and ("  " .. e.lvl) or "", e.zone or "?", how == "dot" and " · WatchX dot" or ""))
+    end
+end
+
 -- ---------------------------------------------------------------- Settings > Guild on the map
 function ns.BuildGuildMapSettings()
     local K = ns.Kit
@@ -372,6 +815,8 @@ function ns.BuildGuildMapSettings()
         "guildShare", function() ns.SetGuildShare(Opt("guildShare")) end)
     check("On the minimap too", "the ones near you, as small dots", "guildMini", function() ns.Safe("guild map", G.PlaceAll) end)
     check("Names on the world map", "their first name under the dot", "guildNames", function() ns.Safe("guild map", G.PlaceAll) end)
+    check("Who's online on the map", "a button on the world map: your guild and friends online – click a name, the map turns to them",
+        "whoButton", function() ns.Safe("who's online", G.Who.Button) end)
     y = y - 8
     local head = page:CreateFontString(nil, "OVERLAY", "GameFontNormal")
     head:SetPoint("TOPLEFT", page, "TOPLEFT", L, y)
@@ -395,7 +840,11 @@ function ns.BuildGuildMapSettings()
         "Rather not be seen? Turn off Share my position: your dot goes from their maps, and you still see theirs.",
         "Members in your party or raid get no WatchX dot – the game shows them already.",
         "Hover a dot: who, level and class, the zone. Several on one spot share the tooltip.",
-        "|cffffd100/wx guild|r – who's sharing now, and where  ·  |cffffd100/wx guild hide|r / |cffffd100show|r – your own spot",
+        "Who's online (the button beside WatchX's on the world map): everyone in your guild and on your friends list who's "
+            .. "online, and their zone – with or without WatchX. Click a name: the map turns to them (their dot pulses; "
+            .. "without WatchX the game only says the zone). Right-click: whisper.",
+        "|cffffd100/wx guild|r – who's sharing now, and where  ·  |cffffd100/wx guild hide|r / |cffffd100show|r – your own spot"
+            .. "  ·  |cffffd100/wx online|r – who's online",
     }, "\n"))
     function ns.RefreshGuildMapPage()
         if not page:IsShown() then return end
@@ -420,6 +869,6 @@ function ns.BuildGuildMapSettings()
         help:SetPoint("TOPLEFT", page, "TOPLEFT", L + 4, y - h - 14)
     end
     page:SetScript("OnShow", ns.RefreshGuildMapPage)
-    page.contentH = 640
+    page.contentH = 740
     ns.AddTab("guildmap", page, true)
 end
