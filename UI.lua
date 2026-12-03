@@ -11300,6 +11300,11 @@ do (function()
 
     -- which lines are up: your buffs' names, read again only when they changed (UNIT_AURA) or after 10 s
     local have, haveGen, haveAt = {}, nil, 0
+    -- Your buffs as last read: name -> { ends, inst }. Forever can leave buffs you have out of a read for a while (a
+    -- dungeon, the time after a fight): Ice Armor and Arcane Intellect were asked for while both were up. One seen with
+    -- time left stays on until its time is up, the game says it went (the aura gone, or its combat text "<Ice Armor>
+    -- fades" – a dispel in a fight), or you die.
+    local kept = {}
     local function ReadHave()
         if haveGen == ns.auraGen and GetTime() - haveAt < 10 then return true end
         -- a fight (or its first seconds after): not now. "In combat" alone isn't enough to wait for – the game can
@@ -11309,7 +11314,21 @@ do (function()
         local list = ns.ReadBuffs and ns.ReadBuffs() or {}
         if ns.AurasUnsure and ns.AurasUnsure() and (list.unreadable or #list == 0) then return false end
         wipe(have)
-        for _, a in ipairs(list) do if type(a.name) == "string" then have[a.name:lower()] = true end end
+        local now = GetTime()
+        for _, a in ipairs(list) do
+            if type(a.name) == "string" then
+                local k = a.name:lower()
+                have[k] = true
+                if (a.expires or 0) > now then
+                    local e = kept[k] or {}
+                    e.ends, e.inst = a.expires, a.inst
+                    kept[k] = e
+                end
+            end
+        end
+        for k, e in pairs(kept) do
+            if e.ends <= now + 1 then kept[k] = nil else have[k] = true end   -- (not in this read, but its time isn't up)
+        end
         -- one buff whose name is hidden (dungeons have some) doesn't stop the rest: what's missing is then asked
         -- for by name (HaveByName); only its "yes" counts then, and a line nobody can say yes to isn't nagged about
         have.partial = list.unreadable and true or nil
@@ -11330,6 +11349,63 @@ do (function()
         return nil
     end
     ns.RebuffHaveByName = HaveByName
+    -- the game's word that a buff went (out of a fight the aura's instance is named; in one, its combat text) – and in a
+    -- fight, a buff that came on you (yours, or given): its icon goes quiet at once (the icons themselves are secure, laid out
+    -- again only after the fight; their alpha may change in one)
+    local function Gone(name)
+        if type(name) ~= "string" then return end
+        kept[name:lower()] = nil
+        haveGen = nil
+    end
+    local function Quiet(name)
+        if type(name) ~= "string" or not (f and f.icons) then return end
+        local low = name:lower()
+        for _, b in ipairs(f.icons) do
+            if b.line and not b.have and not b.slot and b:IsShown() then
+                for _, n in ipairs(Names(b.line)) do
+                    if n:lower() == low then
+                        b.have = true
+                        if b.pulse and b.pulse:IsPlaying() then b.pulse:Stop() end
+                        b.flash:SetAlpha(0)
+                        b.icon:SetDesaturated(true)
+                        b.frame:SetBackdropBorderColor(EDGE[1], EDGE[2], EDGE[3], 1)
+                        b:SetAlpha(db().rebuffAll == true and 0.4 or 0)
+                        break
+                    end
+                end
+            end
+        end
+    end
+    local function Readable(v) if issecretvalue and v ~= nil and issecretvalue(v) then return nil end return v end
+    function ns.RebuffNews(event, unit, a2)
+        if event == "COMBAT_TEXT_UPDATE" then
+            if unit ~= "AURA_END" or not GetCurrentCombatTextEventInfo then return end
+            local ok, what = pcall(GetCurrentCombatTextEventInfo)
+            Gone(ok and Readable(what) or nil)
+        elseif event == "PLAYER_DEAD" then
+            wipe(kept)
+        elseif event == "UNIT_AURA" and unit == "player" and type(a2) == "table" then
+            local gone = Readable(a2.removedAuraInstanceIDs)
+            if type(gone) == "table" then
+                for _, inst in ipairs(gone) do
+                    inst = Readable(inst)
+                    for k, e in pairs(kept) do if inst ~= nil and e.inst == inst then kept[k] = nil end end
+                end
+            end
+            local added = Readable(a2.addedAuras)
+            if type(added) == "table" and InCombatLockdown() then
+                local get = (C_Spell and C_Spell.GetSpellName) or GetSpellInfo
+                for _, a in ipairs(added) do
+                    if type(a) == "table" and Readable(a.isHelpful) ~= false then
+                        local n = Readable(a.name)
+                        local id = tonumber(Readable(a.spellId))
+                        if type(n) ~= "string" and id and get then local ok, r = pcall(get, id); n = ok and Readable(r) or nil end
+                        Quiet(n)
+                    end
+                end
+            end
+        end
+    end
     -- /wx rebuff why: what each line sees – the buffs WatchX can read, and per name: read, asked by name, known
     function ns.RebuffWhy()
         local P = ns.Print or print
@@ -11346,8 +11422,10 @@ do (function()
                 local parts = {}
                 for _, n in ipairs(Names(line)) do
                     local by = HaveByName(n)
+                    local k = kept[n:lower()]
                     parts[#parts + 1] = ("%s: %s%s%s"):format(n,
-                        have[n:lower()] and "|cff40ff40read|r" or "|cff808080not read|r",
+                        k and ("|cff40ff40on|r |cff808080(%d s left)|r"):format(math.max(0, k.ends - GetTime()))
+                            or have[n:lower()] and "|cff40ff40read|r" or "|cff808080not read|r",
                         by == true and " |cff40ff40by name: yes|r" or by == false and " |cff808080by name: no|r" or " |cffff8040by name: ?|r",
                         Known(n) and "" or " |cff808080(not known)|r")
                 end
@@ -11518,8 +11596,12 @@ do (function()
     if not pcall(ev.RegisterUnitEvent, ev, "UNIT_AURA", "player") then ev:RegisterEvent("UNIT_AURA") end
     pcall(ev.RegisterUnitEvent, ev, "UNIT_INVENTORY_CHANGED", "player")   -- (a poison put on, a weapon changed)
     for _, e in ipairs({ "PLAYER_REGEN_ENABLED", "PLAYER_ENTERING_WORLD", "SPELLS_CHANGED", "PLAYER_DEAD", "PLAYER_UNGHOST",
-                         "PLAYER_ALIVE", "BAG_UPDATE_DELAYED" }) do pcall(ev.RegisterEvent, ev, e) end
-    ev:SetScript("OnEvent", function(_, event, unit)
+                         "PLAYER_ALIVE", "BAG_UPDATE_DELAYED", "COMBAT_TEXT_UPDATE" }) do pcall(ev.RegisterEvent, ev, e) end
+    ev:SetScript("OnEvent", function(_, event, unit, a2)
+        if event == "COMBAT_TEXT_UPDATE" and unit ~= "AURA_END" then return end   -- (a fight's every number: nothing)
+        if event == "COMBAT_TEXT_UPDATE" or event == "UNIT_AURA" or event == "PLAYER_DEAD" then
+            ns.Safe("rebuff news", ns.RebuffNews, event, unit, a2)
+        end
         if (event == "UNIT_AURA" or event == "UNIT_INVENTORY_CHANGED") and unit ~= "player" then return end
         if event == "BAG_UPDATE_DELAYED" then ns.RebuffBagsChanged() end
         if waiting or not C_Timer or not ns.db then return end
@@ -21401,6 +21483,8 @@ do (function()
               "Interface\\Icons\\INV_Potion_76", function() if ns.OpenWindow then ns.OpenWindow("resources") end end },
             { "Move the game's windows", "Switch it on (Settings > WatchX: Move the game's windows) and drag the game's own windows by their title where you like – Character, Spellbook & Talents, Legacy, the map & quest log, Professions, Social, the quest giver, a vendor, the trainer, mail, the bank … They stay there, after a reload too. Shift-right-click one: back where the game had it. Snap back in the settings, or /wx snapback: all of them back. A window with spell buttons can't move in a fight (the game won't let it), the map not while it's full screen. One won't move? Hold the mouse over it: /wx windows here.",
               "Interface\\Icons\\Ability_Rogue_Sprint", function() if ns.OpenWindow then ns.OpenWindow("main") end end },
+            { "Rebuff icons: no more false alarms", "Ice Armor and Arcane Intellect were asked for while both were on you (Forever can leave your buffs out when an addon reads them, in dungeons most). A buff seen with time left now counts until its time is up, the game says it went (a dispel too) or you die. And in a fight, a buff that comes on you quiets its icon at once.",
+              "Interface\\Icons\\Spell_Frost_FrostArmor02", function() if ns.OpenRebuffSettings then ns.OpenRebuffSettings() end end },
         } },
         { v = "2.46.0", items = {
             { "Mana on top, if you like", "The health & mana bar can be flipped: your mana (energy, rage) on top, your health under it. Settings > Health & mana: Order – or unlocked, right-click it: Flip.",

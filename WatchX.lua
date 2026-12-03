@@ -3383,11 +3383,14 @@ local buffTracked = {}   -- lower-case name -> { name, expires, dur, group, soon
 local function ReadBuffs()
     local out = {}
     for i = 1, 40 do
-        local name, icon, dur, expires, caster, sid
+        local name, icon, dur, expires, caster, sid, inst
         if C_UnitAuras and C_UnitAuras.GetAuraDataByIndex then
             local ok, a = pcall(C_UnitAuras.GetAuraDataByIndex, "player", i, "HELPFUL")
-            if not ok or type(a) ~= "table" then break end
+            -- (an error part way: the rest unread – an unsure read, not "no more buffs")
+            if not ok then out.unreadable = true break end
+            if type(a) ~= "table" then break end
             name, icon, dur, expires, caster, sid = a.name, a.icon, a.duration, a.expirationTime, a.sourceUnit, a.spellId
+            inst = Plain(a.auraInstanceID)
         elseif UnitAura then
             local ok, n, ic, _, _, d, e, c, _, _, sp = pcall(UnitAura, "player", i, "HELPFUL")
             if not ok or n == nil then break end
@@ -3405,7 +3408,7 @@ local function ReadBuffs()
         if type(name) == "string" and name ~= "" then
             out[#out + 1] = { name = name, icon = Plain(icon), dur = tonumber(Plain(dur)) or 0,
                 expires = tonumber(Plain(expires)) or 0, caster = type(caster) == "string" and caster or nil,
-                sid = tonumber(Plain(sid)) }
+                sid = tonumber(Plain(sid)), inst = inst }
         end
     end
     return out

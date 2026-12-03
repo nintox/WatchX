@@ -16,7 +16,20 @@ KNOWN = { ["Ice Armor"] = 101, ["Frost Armor"] = 102, ["Arcane Intellect"] = 103
 C_Spell.GetSpellInfo = function(n) if KNOWN[n] then return { name = n, iconID = KNOWN[n] } end end
 C_Spell.GetSpellTexture = function(n) return KNOWN[n] end
 GetSpellInfo = function(n) if KNOWN[n] then return n end end
-function A(name) return { name = name, spellId = 1, expirationTime = T + 1500, duration = 1800, applications = 0 } end
+INST = 0
+function A(name) INST = INST + 1; return { name = name, spellId = 1, auraInstanceID = INST, expirationTime = T + 1500, duration = 1800, applications = 0 } end
+-- like the game: a buff that went is named in UNIT_AURA's news (its aura instance)
+do
+  local mt = getmetatable(_G); local set = mt.__newindex
+  mt.__newindex = function(t, k, v)
+    if k ~= "AURAS" then return set(t, k, v) end
+    local now, gone = {}, {}
+    for _, a in ipairs(v) do if a.auraInstanceID then now[a.auraInstanceID] = true end end
+    for _, a in ipairs(AURAS or {}) do if a.auraInstanceID and not now[a.auraInstanceID] then gone[#gone + 1] = a.auraInstanceID end end
+    set(t, k, v)
+    if #gone > 0 then fire("UNIT_AURA", "player", { removedAuraInstanceIDs = gone }) end
+  end
+end
 function shown() local t = {} for _, b in ipairs(WatchXRebuff and WatchXRebuff.icons or {}) do if b:IsShown() then t[#t + 1] = b.line end end return table.concat(t, ",") end
 AURAS = { A("Arcane Intellect") }
 NS.AddRebuff("Ice Armor / Frost Armor"); NS.AddRebuff("Arcane Intellect / Arcane Brilliance"); NS.AddRebuff("Mage Armor")
@@ -65,6 +78,38 @@ ex('C_UnitAuras.GetAuraDataBySpellName = nil; C_Spell.GetSpellName = function(id
 ex('AURAS = { A("Frost Armor"), { spellId = 777, expirationTime = 0 } }; NS.auraGen = NS.auraGen + 1; NS.RefreshRebuff()')
 check(ev('WatchXRebuff:IsShown()') == False, "name hidden, spell ID not: named from the spell, it's up")
 ex('C_Spell.GetSpellName = nil')
+# Forever can leave buffs you have out of a read (a dungeon, after a fight): Ice Armor and Arcane Intellect were
+# asked for while both were up. Seen with time left, they stay on until the game says they went, their time, or death.
+ex('AURAS = { A("Arcane Intellect"), A("Ice Armor") }; NS.auraGen = NS.auraGen + 1; NS.RefreshRebuff()')
+check(ev('WatchXRebuff:IsShown()') == False, "both up: no icons")
+ex('READ = C_UnitAuras.GetAuraDataByIndex; C_UnitAuras.GetAuraDataByIndex = function() return nil end; NS.auraGen = NS.auraGen + 1; NS.RefreshRebuff()')
+check(ev('WatchXRebuff:IsShown()') == False, "a read that leaves both out, no word they went: still on, no icons (was: both asked for)")
+ex('fire("UNIT_AURA", "player", { removedAuraInstanceIDs = { AURAS[2].auraInstanceID } }); tick(1, 0.5)')
+check(ev('shown()') == "Ice Armor / Frost Armor", "the game says Ice Armor went: its icon")
+ex('C_UnitAuras.GetAuraDataByIndex = READ; AURAS = { A("Arcane Intellect"), A("Ice Armor") }; tick(1, 0.5)')
+check(ev('WatchXRebuff:IsShown()') == False, "cast again: gone")
+# a dispel in a fight: its combat text "<Ice Armor> fades" – missing after the fight
+ex('''InCombatLockdown = function() return true end
+GetCurrentCombatTextEventInfo = function() return "Ice Armor" end
+C_UnitAuras.GetAuraDataByIndex = function() return nil end
+fire("COMBAT_TEXT_UPDATE", "AURA_END")
+InCombatLockdown = function() return false end
+fire("PLAYER_REGEN_ENABLED"); tick(4, 0.5)''')
+check(ev('shown()') == "Ice Armor / Frost Armor", "dispelled in a fight (its combat text): missing after it")
+ex('C_UnitAuras.GetAuraDataByIndex = READ; AURAS = { A("Arcane Intellect"), A("Ice Armor") }; tick(1, 0.5)')
+ex('fire("PLAYER_DEAD"); C_UnitAuras.GetAuraDataByIndex = function() return nil end; NS.auraGen = NS.auraGen + 1; NS.RefreshRebuff()')
+check(ev('shown()') == "Ice Armor / Frost Armor,Arcane Intellect / Arcane Brilliance", "after dying nothing is kept: both asked for")
+# in a fight a buff that comes on you quiets its icon at once (the icons themselves wait for the fight's end)
+ex('''InCombatLockdown = function() return true end
+fire("UNIT_AURA", "player", { addedAuras = { { name = "Ice Armor", spellId = 101, isHelpful = true, auraInstanceID = 900 } } })''')
+check(ev(b1 + ':GetAlpha()') == 0 and not ev(b1 + '.pulse:IsPlaying()') and ev(b1 + ':IsShown()'),
+      "Ice Armor on in a fight: its icon quiet at once (alpha %s), still laid out" % ev(b1 + ':GetAlpha()'))
+check(ev('WatchXRebuff.icons[2]:GetAlpha()') == 1, "Arcane Intellect's stays")
+ex('InCombatLockdown = function() return false end; C_UnitAuras.GetAuraDataByIndex = READ; AURAS = { A("Arcane Intellect"), A("Ice Armor") }; tick(4, 0.5)')
+check(ev('WatchXRebuff:IsShown()') == False, "after the fight: laid out again, nothing missing")
+# a read that fails part way is unsure, not "no more buffs"
+ex('C_UnitAuras.GetAuraDataByIndex = function(u, i) if i == 1 then error("hidden") end end; R = NS.ReadBuffs(); C_UnitAuras.GetAuraDataByIndex = READ')
+check(ev('R.unreadable') == True, "a read that errors: unsure")
 # another class: its own list
 ex('CLASS = "WARRIOR"; KNOWN = { ["Battle Shout"] = 201 }; NS.RefreshRebuff()')
 check(not ev('WatchXRebuff:IsShown()'), "a warrior: the mage's list doesn't show")
