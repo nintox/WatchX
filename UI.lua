@@ -21064,6 +21064,9 @@ do (function()
             Tick(function() return (ns.Res and ns.Res.PowerWord and ns.Res.PowerWord() or "Mana") .. " on top" end,
                 "above your health – off: health on top", function() return db().resOrder == "mp" end,
                 function(v) db().resOrder = v and "mp" or nil; if ns.RefreshResources then ns.RefreshResources() end end),
+            Tick("…faded out of a fight", "there all the time, see-through till a fight – Settings: or only in a fight",
+                function() return db().resShow == "fade" end,
+                function(v) db().resShow = v and "fade" or nil; if ns.RefreshResources then ns.RefreshResources() end end),
             Tick("Regen ticks", "a spark to the next mana or energy tick", function() return db().resTicks ~= false end,
                 function(v) db().resTicks = v end),
             Tick("The 5-second rule", "after you spend mana", function() return db().resFSR ~= false end,
@@ -21338,6 +21341,8 @@ do (function()
               "Interface\\Icons\\INV_Misc_Map_01", function() if ns.OpenWindow then ns.OpenWindow("guildmap") end end },
             { "The teleports button on your bars", "Unlocked, let the teleports button go by your action buttons: it takes their size and a place in their grid – onto an empty slot, or beside one, as far off as the bar's buttons are. Its edge lines up with theirs.",
               "Interface\\Icons\\Spell_Arcane_PortalIronForge", function() if ns.StartMove then ns.StartMove() end end },
+            { "Health & mana: faded, or only in a fight", "Settings > Health & mana: When – Faded out of a fight (there all the time, see-through till a fight starts; Faded: how much) or Only in a fight (gone out of one, full or not).",
+              "Interface\\Icons\\INV_Potion_76", function() if ns.OpenWindow then ns.OpenWindow("resources") end end },
         } },
         { v = "2.46.0", items = {
             { "Mana on top, if you like", "The health & mana bar can be flipped: your mana (energy, rage) on top, your health under it. Settings > Health & mana: Order – or unlocked, right-click it: Flip.",

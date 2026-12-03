@@ -462,7 +462,7 @@ function R.Look()
     end
     fr:SetSize(W, math.max(10, y - gap))
     fr:SetScale(ns.Kit.ClampScale(Opt("resScale", 1)))
-    fr:SetAlpha(math.max(0.1, math.min(1, tonumber(Opt("resAlpha", 1)) or 1)))
+    fr:SetAlpha(R.Alpha())
     local font = H >= 20 and "GameFontHighlight" or "GameFontHighlightSmall"   -- (the cast bar's)
     -- the cast bar's font, with a thin black outline: on a bright fill and on the stripes a shadow alone was hard to read
     local function Words(fs)
@@ -564,9 +564,14 @@ local function Fill(sb, cur, max)   -- (hidden values go straight in: the game d
     pcall(sb.SetMinMaxValues, sb, 0, max)
     pcall(sb.SetValue, sb, cur)
 end
+-- in a fight now (R.fight: from the game's fight events – it can say so before the lockdown does)
+local function Fighting()
+    if R.fight ~= nil then return R.fight end
+    return InCombatLockdown() or Plain(UnitAffectingCombat("player")) == true
+end
 -- out of a fight and full: nothing to watch (unless it's always on)
 local function Busy()
-    if InCombatLockdown() or Plain(UnitAffectingCombat("player")) == true then return true end
+    if Fighting() then return true end
     if casting and Opt("resCost", true) ~= false then return true end   -- (casting: its cost on the bar)
     if ShieldWhere() ~= "bar" and Opt("resHealth", true) ~= false then   -- (a shield up: it's on the health bar)
         local a = Absorbs()
@@ -591,8 +596,25 @@ function R.Shown()
     if not On() then return false end
     if Sample() then return true end
     if ns.lowHpDemo and Opt("resLowHp", true) ~= false then return true end   -- (/wx hp: the glow too)
-    if Opt("resShow", "fight") == "always" then return true end
+    local when = Opt("resShow", "fight")
+    if when == "always" or when == "fade" then return true end
+    if when == "combat" then return Fighting() end   -- (only in a fight: gone out of one, full or not)
     return Busy()
+end
+-- how see-through it is: the Opacity – and "Faded out of a fight": out of one, Faded's share of that
+function R.Alpha()
+    local a = math.max(0.1, math.min(1, tonumber(Opt("resAlpha", 1)) or 1))
+    if Opt("resShow", "fight") == "fade" and not Sample() and not Fighting() then
+        a = a * math.max(0.1, math.min(0.9, tonumber(Opt("resFade", 0.3)) or 0.3))
+    end
+    return a
+end
+-- to that, softly (the game's own fade: nothing of ours runs per frame)
+local function FadeTo(a)
+    local now = fr:GetAlpha() or 1
+    if math.abs(now - a) < 0.01 then return end
+    local f = a < now and UIFrameFadeOut or UIFrameFadeIn
+    if not (f and pcall(f, fr, 0.4, now, a)) then fr:SetAlpha(a) end
 end
 function R.Update()
     if not On() then
@@ -609,7 +631,9 @@ function R.Update()
         return
     end
     if fr.cp:IsShown() ~= (Opt("resCombo", false) == true and (UsesCombo() or Sample())) then R.Look() end
+    local was = fr:IsShown()
     fr:Show()
+    if was then FadeTo(R.Alpha()) else fr:SetAlpha(R.Alpha()) end
     local sample = Sample()
     -- health
     local gain = (Opt("resEat", true) ~= false) and R.Gain() or {}
@@ -1003,7 +1027,9 @@ local CAST_END = { UNIT_SPELLCAST_STOP = true, UNIT_SPELLCAST_FAILED = true, UNI
 local EVENTS = { "PLAYER_ENTERING_WORLD", "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED", "UPDATE_SHAPESHIFT_FORM",
     "PLAYER_TARGET_CHANGED" }
 function R.OnEvent(e, unit, token, spellID)
-    if e == "PLAYER_REGEN_DISABLED" then R.LowTicker(true) elseif e == "PLAYER_REGEN_ENABLED" then R.LowTicker(false) end
+    if e == "PLAYER_REGEN_DISABLED" then R.fight = true; R.LowTicker(true)
+    elseif e == "PLAYER_REGEN_ENABLED" then R.fight = false; R.LowTicker(false)
+    elseif e == "PLAYER_ENTERING_WORLD" then R.fight = nil end
     if not On() then return end
     if e == "UNIT_SPELLCAST_START" then CastStart(spellID); R.Update() return end
     if CAST_END[e] then casting = nil; R.ShowCost(nil); R.Update() return end   -- (gone at once: no pulse left behind)
@@ -1136,7 +1162,7 @@ function ns.BuildResourceSettings()
         local l = page:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
         l:SetPoint("TOPLEFT", page, "TOPLEFT", L + 4, y - 4)
         l:SetText(lab)
-        local b = K.Button(page, "", 110, 20)
+        local b = K.Button(page, "", 130, 20)
         b:SetPoint("TOPLEFT", page, "TOPLEFT", CTRL, y - 1)
         local function get() local v = db()[key]; return names[v or ""] and v or default end
         b:SetScript("OnClick", function()
@@ -1166,8 +1192,11 @@ function ns.BuildResourceSettings()
         "shieldWhere", "bar", { "bar", "health", "both" }, { health = "Health bar", bar = "Own bar", both = "Both" })
     cycle("Order", "which bar goes on top – your health, or your mana (rage, energy)", "resOrder", "hp", { "hp", "mp" },
         setmetatable({ hp = "Health on top" }, { __index = function(_, k) if k == "mp" then return R.PowerWord() .. " on top" end end }))
-    cycle("When", "always – or in a fight and when you're not full", "resShow", "fight", { "fight", "always" },
-        { fight = "In a fight", always = "Always" })
+    cycle("When", "in a fight and when you're not full · only in a fight · faded out of a fight · always", "resShow", "fight",
+        { "fight", "combat", "fade", "always" },
+        { fight = "Fight or not full", combat = "Only in a fight", fade = "Faded out of fight", always = "Always" })
+    stepper("Faded", "out of a fight, with When: Faded – 10% (almost gone) to 90%", "resFade", 0.3, 0.1, 0.1, 0.9,
+        function(v) return math.floor(v * 100 + 0.5) .. "%" end)
     cycle("Numbers on it", "both: the values on the left (2,340 / 3,000), the % on the right – or one of them", "resText", "both",
         { "both", "pct", "value", "none" }, { both = "Both", pct = "Percent", value = "Values", none = "None" })
     heading("SIZE")
