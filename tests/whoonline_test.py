@@ -121,6 +121,16 @@ ex('MAPID = nil; local r = row("Odd-Stone"); r:GetScript("OnClick")(r, "LeftButt
 check(ev('MAPID') is None and "no map for it" in str(ev('WatchXWhoList.foot:GetText()')), "a zone with no map: said so, the map left as it is")
 ex('local r = row("Kari"); r:GetScript("OnClick")(r, "RightButton")')
 check(ev('TOLD') == "Kari", "right-click: whisper")
+# in a fight: the map isn't turned (the game blocks its pins then) – it turns when the fight's over
+ex('hear("P\\t1446\\t4000\\t6000\\tWARRIOR\\t40\\tabcdef", "Bram-Stone"); MAPID = nil; COMBAT = true; local r = row("Bram-Stone"); r:GetScript("OnClick")(r, "LeftButton")')
+check(ev('MAPID') is None and "when it's over" in str(ev('WatchXWhoList.foot:GetText()')), "in a fight: the map left as it is, and it says so")
+ex('tick(1, 0.1); COMBAT = false; fire("PLAYER_REGEN_ENABLED"); tick(0.5, 0.1)')
+check(ev('MAPID') == 1446 and ev('NS.GuildMap.members["Bram-Stone"].pins.world.pingAnim:IsPlaying()'), "…the fight over: the map turns to them, the dot pulses")
+ex('MAPID = nil; COMBAT = true; NS.TurnMap(1454); WorldMapFrame:Hide(); COMBAT = false; fire("PLAYER_REGEN_ENABLED"); tick(0.5, 0.1); WorldMapFrame:Show()')
+check(ev('MAPID') is None, "…the map closed meanwhile: nothing")
+# the game blocks something of WatchX's: said once, logged with what WatchX was doing
+ex('CHATLINES = {}; fire("ADDON_ACTION_BLOCKED", "WatchX", "Button:SetPassThroughButtons()"); fire("ADDON_ACTION_BLOCKED", "WatchX", "Button:SetPassThroughButtons()")')
+check(sum(1 for l in ev('CHATLINES').values() if "The game blocked" in str(l)) == 1, "a block: said once a session, not a line each time")
 # while it's open: the game's news comes in
 ex('ROSTER[4][9] = true; fire("GUILD_ROSTER_UPDATE"); tick(1.2, 0.1)')
 check("Akton-Stone" in str(ev('shown()')), "someone logs on while it's open: in the list within a second")

@@ -520,13 +520,35 @@ function W.Where(e, quick)   -- (quick: their dot or your group only – no zone
     local m = W.ZoneMap(e.zone)
     if m then return m, "zone" end
 end
+-- The world map turned to a map – never in a fight: the map's own pins are guarded then, and a turn from an addon
+-- gets them blocked (the game said "Button:SetPassThroughButtons()", Dec 2026). In a fight it waits for the fight's
+-- end, and turns then if the map's still open (then = what to do after it).
+local turnAfter
+function ns.TurnMap(m, thenDo)
+    if not (WorldMapFrame and WorldMapFrame.SetMapID and type(m) == "number") then return false end
+    if InCombatLockdown and InCombatLockdown() then turnAfter = { m = m, fn = thenDo } return false end
+    turnAfter = nil
+    if not WorldMapFrame:IsShown() then return false end
+    ns.mapTurnedAt = GetTime()
+    pcall(WorldMapFrame.SetMapID, WorldMapFrame, m)
+    if thenDo then thenDo() end
+    return true
+end
+function W.AfterFight()
+    local t = turnAfter
+    turnAfter = nil
+    if t and WorldMapFrame and WorldMapFrame:IsShown() then ns.TurnMap(t.m, t.fn) end
+end
 function W.Go(e)
     local m, how, key = W.Where(e)
     local who = Shown(Short(e.name))
     if not m then
         note = who .. " – " .. (e.zone and (e.zone .. ": no map for it") or "where isn't known")
+    elseif InCombatLockdown and InCombatLockdown() then
+        ns.TurnMap(m, function() if how == "dot" then G.Ping(key) end end)
+        note = who .. " – in a fight: the map turns to them when it's over"
     else
-        if WorldMapFrame and WorldMapFrame:IsShown() and WorldMapFrame.SetMapID then pcall(WorldMapFrame.SetMapID, WorldMapFrame, m) end
+        ns.TurnMap(m)
         if how == "dot" then G.Ping(key); note = who .. " – here, the dot that pulses"
         elseif how == "group" then note = who .. " – in your group: the game's own dot"
         else note = who .. " – somewhere in " .. (e.zone or ZoneName(m) or "this zone") .. " (no WatchX: no spot)" end
@@ -759,12 +781,16 @@ local function HookMap()
 end
 HookMap()
 local wev = CreateFrame("Frame")
-for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "GUILD_ROSTER_UPDATE", "FRIENDLIST_UPDATE", "BN_FRIEND_INFO_CHANGED", "BN_FRIEND_ACCOUNT_ONLINE", "BN_FRIEND_ACCOUNT_OFFLINE" }) do
+for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "PLAYER_REGEN_ENABLED", "GUILD_ROSTER_UPDATE", "FRIENDLIST_UPDATE", "BN_FRIEND_INFO_CHANGED", "BN_FRIEND_ACCOUNT_ONLINE", "BN_FRIEND_ACCOUNT_OFFLINE" }) do
     pcall(wev.RegisterEvent, wev, e)
 end
 local waiting
 wev:SetScript("OnEvent", function(_, event)
     if event == "PLAYER_ENTERING_WORLD" then HookMap(); W.ForgetZones() return end
+    if event == "PLAYER_REGEN_ENABLED" then
+        if turnAfter then C_Timer.After(0.1, function() ns.Safe("who's online", W.AfterFight) end) end
+        return
+    end
     if waiting or not (panel and panel:IsShown()) then return end   -- (only while the list is open)
     waiting = true
     C_Timer.After(math.max(0.2, 1 - (GetTime() - readAt)), function() waiting = nil; ns.Safe("who's online", W.Refresh) end)

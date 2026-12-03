@@ -19207,7 +19207,7 @@ do (function()
             if ok and pt then pcall(C_Map.SetUserWaypoint, pt) end
         end
         local open = WorldMapFrame and WorldMapFrame:IsShown()
-        if open and WorldMapFrame.SetMapID then pcall(WorldMapFrame.SetMapID, WorldMapFrame, a.m) end
+        if open and ns.TurnMap then ns.TurnMap(a.m) end   -- (never in a fight: after it)
         focusFor = { key = key, m = a.m, at = GetTime() }
         ns.Print(((r.name or key)) .. ": on your map – " .. (a.z and ns.ShortPlace(a.z) or "") .. ("  %.1f, %.1f"):format(a.x * 100, a.y * 100)
             .. (open and "" or " |cffaaaaaa(press M)|r"))
@@ -19222,8 +19222,8 @@ do (function()
     if WorldMapFrame and WorldMapFrame.HookScript then
         WorldMapFrame:HookScript("OnShow", function()
             local f = focusFor
-            if f and GetTime() - f.at < 120 and WorldMapFrame.SetMapID then
-                C_Timer.After(0, function() pcall(WorldMapFrame.SetMapID, WorldMapFrame, f.m) end)
+            if f and GetTime() - f.at < 120 and ns.TurnMap then
+                C_Timer.After(0, function() ns.TurnMap(f.m) end)
                 f.at = 0   -- (once)
             end
         end)

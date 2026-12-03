@@ -6053,7 +6053,10 @@ local function OnEvent(_, event, arg1, arg2, ...)
         if ns.UpdateChatLogPrompt then ns.UpdateChatLogPrompt() end
     elseif event == "ADDON_ACTION_FORBIDDEN" or event == "ADDON_ACTION_BLOCKED" then
         if arg1 == ADDON then
-            Log("blocked", event, tostring(arg2), "in " .. tostring(ns.running or "?"),
+            -- (what WatchX was doing as it came – "nothing": the game's own code, run after WatchX touched it)
+            local turned = ns.mapTurnedAt and GetTime() - ns.mapTurnedAt < 30
+                and (" · the map turned " .. math.floor(GetTime() - ns.mapTurnedAt) .. " s ago") or ""
+            Log("blocked", event, tostring(arg2), "in " .. tostring(ns.runningBefore or "nothing of WatchX's") .. turned,
                 (InCombatLockdown and InCombatLockdown()) and "fight" or "no fight")
             if tostring(arg2):find("Inspect") then
                 ns.InspectBlocked()
@@ -6062,8 +6065,12 @@ local function OnEvent(_, event, arg1, arg2, ...)
             elseif sendingChat then
                 heldBack = true   -- SendAlertLine says it in plain words and offers the click
             else
-                Print("|cffffd100The game blocked " .. tostring(arg2) .. " – that action needs a click on this "
-                    .. "client. Please tell " .. ns.AUTHOR .. " (see /wx log).|r")
+                ns.ownBlocks = ns.ownBlocks or {}   -- (said once a session for each: not a line for each time)
+                if not ns.ownBlocks[tostring(arg2)] then
+                    ns.ownBlocks[tostring(arg2)] = true
+                    Print("|cffffd100The game blocked " .. tostring(arg2) .. " – that action needs a click on this "
+                        .. "client. Please tell " .. ns.AUTHOR .. " (see /wx log).|r")
+                end
             end
         elseif arg1 then
             -- another addon's: the game only says "Interface action failed because of an AddOn" – say which
@@ -6115,7 +6122,10 @@ local function OnEvent(_, event, arg1, arg2, ...)
         db.exitWhy = exitReason or (campingAfk and "afk") or "disconnect"
     end
 end
-ev:SetScript("OnEvent", function(self, event, ...) ns.Safe(event, OnEvent, self, event, ...) end)   -- timed per event
+ev:SetScript("OnEvent", function(self, event, ...)   -- timed per event
+    if event == "ADDON_ACTION_BLOCKED" or event == "ADDON_ACTION_FORBIDDEN" then ns.runningBefore = ns.running end
+    ns.Safe(event, OnEvent, self, event, ...)
+end)
 
 -- ---------------------------------------------------------------- slash
 
