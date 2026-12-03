@@ -43,6 +43,8 @@ LEVELING
 - Mages: a teleports & portals button, and a portal seller (/wx sell): who wants a portal, from chat –
   your price whispered, an invite, one click casts the portal. A ledger (/wx sell log): who's waiting,
   who paid, who got a portal and didn't, every trade.
+- Look: Forever's gold, Classic Era's silver or Dark – and with Dark the whole game dark too (/wx dark):
+  the game's bars, unit frames, minimap, chat, bags and windows grey; icons and colours keep theirs.
 - Sizes: + / - in the settings (SIZE), or /wx size 150 for every bar at once.
 - Settings: WatchX's own window (/wx settings), with pages for General, PvP and Leveling.
 

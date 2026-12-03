@@ -232,8 +232,8 @@ function P.Money(c)
     local t = {}
     if g > 0 then t[#t + 1] = g .. "g" end
     if s > 0 then t[#t + 1] = s .. "s" end
-    if k > 0 or #t == 0 then t[#t + 1] = k .. "c" end
-    return table.concat(t, " ")
+    if k > 0 then t[#t + 1] = k .. "c" end
+    return #t > 0 and table.concat(t, " ") or "0g"
 end
 -- "1g 50s", "1.5g", "75s", "2" (gold) -> copper; blank: nil
 function P.ParseMoney(text)
@@ -1378,8 +1378,8 @@ function ns.BuildSellSettings()
     ph:SetWidth(470)
     ph:SetJustifyH("LEFT")
     y = y - 32
-    heading("YOUR OWN WORDS")
-    local words = box(420, "e.g. need a ride, port me")
+    heading("MORE WAYS TO ASK")
+    local words = box(420, "e.g. need a ride, mage taxi")
     words:SetPoint("TOPLEFT", page, "TOPLEFT", L + 10, y)
     local function setWords()
         local t = ns.Trim and ns.Trim(words:GetText() or "") or (words:GetText() or "")
@@ -1390,8 +1390,11 @@ function ns.BuildSellSettings()
     words:SetScript("OnEditFocusLost", setWords)
     local wh = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     wh:SetPoint("TOPLEFT", words, "BOTTOMLEFT", -6, -4)
-    wh:SetText("a line with one of these is a request too – comma between them (WTB port, LF mage SW … are known already)")
-    y = y - 46
+    wh:SetText("WatchX knows \"WTB port to IF\", \"LF mage SW\", \"need a portal\" … already. Do people ask another way? Put it here –\n"
+        .. "a comma between them. A line with one of these (and a town, or not) is a request too. Blank: just the known ones.")
+    wh:SetJustifyH("LEFT")
+    wh:SetSpacing(2)
+    y = y - 60
     heading("DON'T SELL TO")
     local who = box(130, "Name")
     who:SetPoint("TOPLEFT", page, "TOPLEFT", L + 10, y)

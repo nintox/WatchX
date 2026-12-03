@@ -1,0 +1,432 @@
+-- The whole game dark: with WatchX's Dark look the game's own frames take its grey too – the action bars, the unit
+-- frames and cast bars, the minimap, chat, bags, the quest tracker and the windows (character, spellbook, merchant,
+-- mail …), like a dark-mode addon. Icons, portraits, health and mana, class and item-quality colours, glows, parchment
+-- pages, maps and pictures keep theirs.
+-- Only a picture's colour is changed – never a frame's place, size, script or what it shows – so a fight is no matter.
+-- Switched off, each one is put back as it was (no reload). The work is spread out: a little each frame drawn, never
+-- a long stop, and nothing at all while it's off. /wx dark here: what WatchX made of the frame under your mouse.
+local _, ns = ...
+local D = {}
+ns.DarkGame = D
+
+local SHADE = { 0.36, 0.36, 0.375 }          -- the grey: the art's own light and shade, about a third as bright
+local BUDGET, DEPTH, AGAIN, BIG = 1.0, 14, 0.5, 200
+local weak = { __mode = "k" }
+local tinted = setmetatable({}, weak)        -- picture -> was it greyed by the game (to put it back)
+local named = setmetatable({}, weak)         -- picture -> why its name keeps its colour, or false
+local walked = setmetatable({}, weak)        -- frame -> when it was last gone through
+local hooked = setmetatable({}, weak)
+local stackF, stackD, n = {}, {}, 0          -- what's left to go through (a frame, how deep)
+local queued = setmetatable({}, weak)
+local running = false
+local isSecret = type(issecretvalue) == "function" and issecretvalue or nil
+
+local function db() return ns.db end
+local function Secret(a, b, c, d)
+    if not isSecret then return false end
+    return isSecret(a) or isSecret(b) or isSecret(c) or isSecret(d) or false
+end
+function D.On() return db() ~= nil and ns.ThemeName ~= nil and ns.ThemeName() == "dark" and db().darkGame ~= false end
+
+-- ---------------------------------------------------------------- what's darkened
+-- The game's frames by name (one this client hasn't got is passed over). "a.b": only that part of a.
+local ROOTS = {
+    -- the bars
+    "MainActionBar", "MainMenuBar", "MultiBarBottomLeft", "MultiBarBottomRight", "MultiBarRight", "MultiBarLeft",
+    "MultiBar5", "MultiBar6", "MultiBar7", "StanceBar", "PetActionBar", "PossessActionBar", "BagsBar",
+    "StatusTrackingBarManager", "MainStatusTrackingBarContainer", "SecondaryStatusTrackingBarContainer",
+    -- unit frames, cast bars
+    "PlayerFrame", "TargetFrame", "FocusFrame", "PetFrame", "PartyFrame", "TargetFrameToT", "FocusFrameToT",
+    "BossTargetFrameContainer", "PlayerCastingBarFrame", "PetCastingBarFrame", "TargetFrameSpellBar", "FocusFrameSpellBar",
+    "CastingBarFrame",
+    -- the minimap
+    "MinimapCluster", "Minimap", "GameTimeFrame", "TimeManagerClockButton", "QueueStatusButton",
+    -- chat (and each window's tab, box and buttons, below)
+    "GeneralDockManager", "ChatFrameMenuButton", "ChatFrameChannelButton", "QuickJoinToastButton",
+    -- the quest tracker
+    "ObjectiveTrackerFrame",
+}
+for i = 1, 10 do
+    ROOTS[#ROOTS + 1] = "ChatFrame" .. i .. "Tab"
+    ROOTS[#ROOTS + 1] = "ChatFrame" .. i .. "EditBox"
+    ROOTS[#ROOTS + 1] = "ChatFrame" .. i .. "ButtonFrame"
+end
+-- the windows: darkened as they open (and the game's other windows, opened the usual way – ShowUIPanel)
+local WINDOWS = {
+    "CharacterFrame", "SpellBookFrame", "PlayerSpellsFrame", "PlayerTalentFrame", "TalentFrame", "ClassTalentFrame",
+    "FriendsFrame", "GuildFrame", "CommunitiesFrame", "PVEFrame", "LFGParentFrame", "PVPFrame", "HonorFrame",
+    "BattlefieldFrame", "RaidParentFrame", "WorldMapFrame.BorderFrame", "QuestLogFrame", "QuestFrame", "GossipFrame",
+    "MerchantFrame", "MailFrame", "OpenMailFrame", "TradeFrame", "BankFrame", "GuildBankFrame", "ContainerFrameCombinedBags",
+    "LootFrame", "GroupLootContainer", "GameMenuFrame", "SettingsPanel", "AddonList", "TaxiFrame", "ClassTrainerFrame",
+    "TradeSkillFrame", "ProfessionsFrame", "CraftFrame", "AuctionHouseFrame", "AuctionFrame", "MacroFrame", "InspectFrame",
+    "DressUpFrame", "ItemTextFrame", "PetStableFrame", "TabardFrame", "GuildRegistrarFrame", "PetitionFrame",
+    "ReadyCheckFrame", "HelpFrame", "TimeManagerFrame", "CalendarFrame", "ChatConfigFrame", "ColorPickerFrame",
+    "ItemSocketingFrame", "KeyBindingFrame", "EncounterJournal", "LFGListFrame", "StackSplitFrame", "BattlefieldMapFrame",
+    "StaticPopup1", "StaticPopup2", "StaticPopup3", "StaticPopup4",
+}
+for i = 1, 13 do WINDOWS[#WINDOWS + 1] = "ContainerFrame" .. i end
+D.ROOTS, D.WINDOWS = ROOTS, WINDOWS
+
+local function Resolve(path)
+    local f
+    for part in path:gmatch("[^%.]+") do
+        if f == nil then f = _G[part] else f = type(f) == "table" and f[part] or nil end
+        if type(f) ~= "table" then return nil end
+    end
+    return f
+end
+
+-- ---------------------------------------------------------------- what keeps its colour
+-- A picture keeps its colour when its name says what it is (an icon, a portrait, a glow …) …
+local NAME_KEEP = { "icon", "portrait", "cooldown", "flash", "glow", "highlight", "spark", "shine", "sheen", "swipe",
+    "model", "checked", "mask", "shadow", "alert", "reticle", "newaction", "autocast", "statustexture", "fill", "rested",
+    "exhaustion", "picture", "image", "splash", "preview", "thumbnail", "illustration", "parchment", "paper",
+    "stationery", "leader", "pvp", "restloop", "threat", "aggro", "selection", "classcolor", "reputationcolor", "level" }
+-- … a frame of these isn't gone into at all
+local FRAME_KEEP = { "glow", "flash", "alert", "anim", "cooldown", "portrait", "model", "classpower", "combopoint",
+    "powerbar", "runeframe", "totem", "essence", "harmony", "charges", "alternatepower", "nameplate", "scrollcontainer",
+    "canvas", "spellactivation", "restloop", "threat", "aggro" }
+-- The game's frame art by its atlas: these families take the grey (even an "iconframe" or "portraiton" – the edge round
+-- an icon, a unit frame's ring) …
+local FAMILY = { "^ui%-hud%-actionbar%-", "^ui%-hud%-unitframe%-", "^ui%-frame%-", "^uiframe%-", "^ui%-hud%-minimap%-",
+    "^ui%-castingbar%-", "^ui%-hud%-experiencebar%-", "^spellbook%-item%-iconframe", "^128%-redbutton", "^common%-",
+    "^minimal%-scrollbar", "^chatframe%-", "^ui%-character%-info%-", "^options_", "^questlog%-frame", "^ui%-questtracker",
+    "^bag%-", "^ui%-panel", "^auctionhouse%-", "^professions%-", "^ui%-hud%-micromenu%-buttonbg", "^chatbubble" }
+-- … unless they're a glow, a fill, a state's light
+local NEVER = { "glow", "highlight", "mouseover", "hover", "flash", "mask", "shadow", "fill", "status", "spark",
+    "flipbook", "anim", "pulse", "%-bar%-" }
+-- any other atlas keeps its colour with one of these in its name; the rest take the grey
+local ATLAS_KEEP = { "icon", "portrait", "glow", "highlight", "flash", "mask", "shadow", "shine", "sheen", "spark",
+    "particle", "swirl", "poi", "waypoint", "splash", "preview", "thumbnail", "illustration", "tutorial", "loadingscreen",
+    "campaign", "fill", "parchment", "paper", "questbg", "questdetail", "stationery", "book", "talents%-background",
+    "talents%-node", "^spec%-", "^ui%-ej%-", "map", "coin", "class", "role", "combo", "rune", "status", "bar%-",
+    "nameplate", "achievement", "petbattle", "honor", "faction", "banner", "crest", "emblem", "background" }
+-- a picture file: kept with one of these in its path
+local FILE_KEEP = { "icons", "icon", "portrait", "parchment", "paper", "questbg", "questframe\\ui%-questdetails",
+    "stationery", "itemtextframe", "book", "talentframe", "worldmap", "taxi", "loadingscreen", "glues", "pictures",
+    "statusbar", "spellbook%-page", "moneyframe", "white8x8", "achievement", "bossframe", "lfgframe", "pvpframe",
+    "encounterjournal", "backgrounds", "tooltip" }
+
+local function Listed(s, list)
+    for i = 1, #list do
+        local w = list[i]
+        if s:find(w) then return (w:gsub("[%^%%]", "")) end
+    end
+end
+-- its name, without its parent's (ActionButton1Icon: "icon"), and its key (self.Icon)
+local function OwnName(t, parent)
+    local key = t.GetParentKey and t:GetParentKey()
+    local name = t.GetName and t:GetName()
+    if Secret(key, name) then return nil end
+    local pname = parent and parent.GetName and parent:GetName()
+    if Secret(pname) then pname = nil end
+    if type(name) == "string" and type(pname) == "string" and name:sub(1, #pname) == pname then name = name:sub(#pname + 1) end
+    local s = ((type(key) == "string" and key or "") .. " " .. (type(name) == "string" and name or "")):lower()
+    return s ~= " " and s or nil
+end
+local atlasKind = {}
+local function AtlasKind(atlas)
+    local k = atlasKind[atlas]
+    if k then return k end
+    local a = atlas:lower():gsub("^[_!]+", "")
+    if Listed(a, FAMILY) then
+        k = Listed(a, NEVER) or "frame"
+    else
+        k = Listed(a, ATLAS_KEEP) or "art"
+    end
+    atlasKind[atlas] = k
+    return k
+end
+D.AtlasKind = AtlasKind
+
+-- Why a picture keeps its colour – nil: it takes the grey.
+function D.Why(t, parent)
+    if t:GetObjectType() ~= "Texture" then return "not a picture" end
+    if t:GetDrawLayer() == "HIGHLIGHT" then return "a highlight" end
+    local why = named[t]
+    if why == nil then
+        local s = OwnName(t, parent)
+        why = s and Listed(s, NAME_KEEP) or false
+        named[t] = why
+    end
+    if why then return why end
+    if parent then
+        if parent.IsObjectType and parent:IsObjectType("StatusBar") and parent:GetStatusBarTexture() == t then return "a bar's fill" end
+        if parent.GetCheckedTexture and parent:GetCheckedTexture() == t then return "checked" end
+    end
+    local atlas, family = t.GetAtlas and t:GetAtlas(), false
+    if Secret(atlas) then return "secret" end
+    if type(atlas) == "string" and atlas ~= "" then
+        local k = AtlasKind(atlas)
+        if k ~= "frame" and k ~= "art" then return k end
+        family = k == "frame"
+    else
+        local file = t:GetTexture()
+        if Secret(file) then return "secret" end
+        if file == nil or file == "" then return "a colour, no picture" end
+        local path = t.GetTextureFilePath and t:GetTextureFilePath()
+        if Secret(path) then path = nil end
+        if type(path) ~= "string" then path = type(file) == "string" and file or nil end
+        if path then
+            local p = path:lower()
+            if p:find("^color") then return "a colour, no picture" end
+            local w = Listed(p, FILE_KEEP)
+            if w then return w end
+        end
+    end
+    if not family then   -- (a big one in a window: a page, a picture – the art's edges are thin)
+        local w, h = t:GetWidth(), t:GetHeight()
+        if not Secret(w, h) and (tonumber(w) or 0) > BIG and (tonumber(h) or 0) > BIG then return "a big picture" end
+    end
+    if tinted[t] ~= nil then return nil end
+    local r, g, b = t:GetVertexColor()
+    if Secret(r, g, b) then return "secret" end
+    if (r or 1) < 0.9 or (g or 1) < 0.9 or (b or 1) < 0.9 then return "coloured by the game" end
+    local desat = t.IsDesaturated and t:IsDesaturated()
+    if Secret(desat) then return "secret" end
+    if desat then return "greyed by the game" end
+    return nil
+end
+
+-- ---------------------------------------------------------------- grey, and back
+local function Tint(t)
+    t:SetDesaturated(true)
+    t:SetVertexColor(SHADE[1], SHADE[2], SHADE[3])
+end
+local function Untint(t)
+    local was = tinted[t]
+    tinted[t] = nil
+    t:SetDesaturated(was == true)
+    t:SetVertexColor(1, 1, 1)
+end
+local function Near(a, b) return math.abs((tonumber(a) or 0) - b) < 0.02 end
+local function Consider(t, parent)
+    if tinted[t] ~= nil then   -- (greyed before: still? The game may have put it back white, or coloured it)
+        local r, g, b = t:GetVertexColor()
+        if Secret(r, g, b) then return end
+        if Near(r, SHADE[1]) and Near(g, SHADE[2]) and Near(b, SHADE[3]) then
+            if not t:IsDesaturated() then t:SetDesaturated(true) end
+        elseif (r or 0) >= 0.9 and (g or 0) >= 0.9 and (b or 0) >= 0.9 then
+            if D.Why(t, parent) then Untint(t) else Tint(t) end
+        else
+            tinted[t] = nil   -- (the game's colour now: its own)
+        end
+        return
+    end
+    if D.Why(t, parent) == nil then
+        tinted[t] = t:IsDesaturated() and true or false
+        Tint(t)
+    end
+end
+local function KeepFrame(f, parent)
+    if f.IsForbidden and f:IsForbidden() then return true end
+    local kind = f.GetObjectType and f:GetObjectType()
+    if kind == "Model" or kind == "PlayerModel" or kind == "DressUpModel" or kind == "CinematicModel" or kind == "TabardModel"
+        or kind == "ModelScene" or kind == "Cooldown" or kind == "MovieFrame" or kind == "Minimap" then return true end
+    local name = f.GetName and f:GetName()
+    if Secret(name) then return true end
+    if type(name) == "string" and name:find("^WatchX") then return true end   -- (WatchX's own: in its look already)
+    local s = OwnName(f, parent)
+    return s ~= nil and Listed(s, FRAME_KEEP) ~= nil
+end
+D.KeepFrame = KeepFrame
+
+local function Push(f, depth)
+    n = n + 1
+    stackF[n], stackD[n] = f, depth
+end
+local function Regions(f, ...)
+    for i = 1, select("#", ...) do
+        local t = select(i, ...)
+        if t and t.SetVertexColor then pcall(Consider, t, f) end
+    end
+end
+local function Children(f, depth, ...)
+    for i = 1, select("#", ...) do
+        local c = select(i, ...)
+        local ok, keep = pcall(KeepFrame, c, f)
+        if ok and not keep then Push(c, depth) end
+    end
+end
+local function Walk(f, depth)
+    if f.IsForbidden and f:IsForbidden() then return end
+    Regions(f, f:GetRegions())
+    if depth < DEPTH then Children(f, depth + 1, f:GetChildren()) end
+end
+
+-- a little each frame drawn (a frame's worth of work: BUDGET ms), the rest on the next
+function D.Work()
+    running = false
+    if not D.On() then n = 0; wipe(queued) return end
+    local stop = debugprofilestop() + BUDGET
+    while n > 0 do
+        local f, depth = stackF[n], stackD[n]
+        stackF[n], stackD[n] = nil, nil
+        n = n - 1
+        queued[f] = nil
+        pcall(Walk, f, depth)
+        if debugprofilestop() > stop and n > 0 then
+            running = true
+            C_Timer.After(0, D.Work)
+            return
+        end
+    end
+end
+local function Kick()
+    if running or n == 0 then return end
+    running = true
+    C_Timer.After(0, D.Work)
+end
+-- go through a frame (soon): not again within half a second, unless now is asked
+function D.Queue(f, now)
+    if type(f) ~= "table" or not f.GetRegions or not D.On() or queued[f] then return end
+    local t = GetTime()
+    if not now and walked[f] and t - walked[f] < AGAIN then return end
+    walked[f], queued[f] = t, true
+    Push(f, 0)
+    Kick()
+end
+local function OnShow(self) D.Queue(self) end
+local function Hook(f)
+    if type(f) ~= "table" or hooked[f] or not f.HookScript then return end
+    hooked[f] = true
+    pcall(f.HookScript, f, "OnShow", OnShow)
+end
+-- every root, and the windows open now
+function D.All()
+    if not D.On() then return end
+    for _, path in ipairs(ROOTS) do D.Queue(Resolve(path), true) end
+    for _, path in ipairs(WINDOWS) do
+        local f = Resolve(path)
+        if f then
+            Hook(f)
+            if f.IsShown and f:IsShown() then D.Queue(f, true) end
+        end
+    end
+end
+-- every picture back as it was
+function D.Restore()
+    n = 0
+    wipe(queued)
+    wipe(walked)
+    for t in pairs(tinted) do pcall(Untint, t) end
+end
+function D.Count() local c = 0 for _ in pairs(tinted) do c = c + 1 end return c end
+function D.Refresh()
+    if D.On() then D.All() else D.Restore() end
+end
+function ns.SetDarkGame(v)
+    if not db() then return end
+    db().darkGame = v and true or false
+    D.Refresh()
+    if v and ns.ThemeName() ~= "dark" and ns.Print then
+        ns.Print("The whole game dark: with the Dark look – Settings > WatchX: Look (after a reload).")
+    end
+end
+
+-- ---------------------------------------------------------------- when
+-- Bars, unit frames: as they change (a new target, a party, a page of the bar). Windows: as they open.
+local AFTER = {
+    PLAYER_TARGET_CHANGED = { "TargetFrame", "TargetFrameToT", "TargetFrameSpellBar" },
+    PLAYER_FOCUS_CHANGED = { "FocusFrame", "FocusFrameToT", "FocusFrameSpellBar" },
+    GROUP_ROSTER_UPDATE = { "PartyFrame" },
+    UNIT_PET = { "PetFrame", "PetActionBar" },
+    ACTIONBAR_PAGE_CHANGED = { "MainActionBar", "MainMenuBar" },
+    ACTIONBAR_SLOT_CHANGED = { "MainActionBar", "MainMenuBar", "MultiBarBottomLeft", "MultiBarBottomRight", "MultiBarRight",
+        "MultiBarLeft", "MultiBar5", "MultiBar6", "MultiBar7" },
+    UPDATE_BONUS_ACTIONBAR = { "MainActionBar", "MainMenuBar" },
+    UPDATE_SHAPESHIFT_FORMS = { "StanceBar" },
+    PET_BAR_UPDATE = { "PetActionBar" },
+    PLAYER_LEVEL_UP = { "StatusTrackingBarManager", "MainStatusTrackingBarContainer", "PlayerFrame" },
+    UPDATE_FACTION = { "StatusTrackingBarManager", "SecondaryStatusTrackingBarContainer" },
+    UPDATE_CHAT_WINDOWS = { "GeneralDockManager" },
+}
+local ev = CreateFrame("Frame")
+for e in pairs(AFTER) do pcall(ev.RegisterEvent, ev, e) end
+ev:RegisterEvent("PLAYER_ENTERING_WORLD")
+ev:RegisterEvent("ADDON_LOADED")
+ev:SetScript("OnEvent", function(_, event, a1)
+    if not D.On() then return end
+    if event == "PLAYER_ENTERING_WORLD" then
+        if C_Timer and C_Timer.After then C_Timer.After(1, function() ns.Safe("dark game", D.All) end) end
+    elseif event == "ADDON_LOADED" then   -- (a window of the game's that loads late: hooked now)
+        if type(a1) == "string" and a1:find("^Blizzard_") then
+            for _, path in ipairs(WINDOWS) do Hook(Resolve(path)) end
+        end
+    elseif event == "UNIT_PET" and a1 ~= "player" then
+        return
+    else
+        for _, path in ipairs(AFTER[event]) do D.Queue(Resolve(path)) end
+    end
+end)
+-- a window opened the usual way (the game's, not an addon's)
+local function Blizz(f)
+    local name = type(f) == "table" and f.GetName and f:GetName()
+    if type(name) ~= "string" or Secret(name) then return false end
+    return not issecurevariable or issecurevariable(name) == true
+end
+if hooksecurefunc then
+    pcall(hooksecurefunc, "ShowUIPanel", function(f) if D.On() and Blizz(f) then D.Queue(f) end end)
+end
+
+-- ---------------------------------------------------------------- /wx dark here: the frame under your mouse
+local function Label(t, parent, i)
+    local s = OwnName(t, parent)
+    s = s and s:gsub("^%s+", ""):gsub("%s+$", "") or ""
+    return s ~= "" and s or ("#" .. i)
+end
+function D.Here()
+    local foci = GetMouseFoci and GetMouseFoci()
+    local f = (type(foci) == "table" and foci[1]) or (GetMouseFocus and GetMouseFocus())
+    local say = ns.Print or print
+    if type(f) ~= "table" or f == WorldFrame or f == UIParent then
+        say("Dark: hold the mouse over a part of the game's frames, then press Enter on /wx dark here.")
+        return
+    end
+    local path, p = {}, f
+    for _ = 1, 5 do
+        if type(p) ~= "table" or p == UIParent then break end
+        local name = p.GetName and p:GetName()
+        local key = p.GetParentKey and p:GetParentKey()
+        table.insert(path, 1, (type(name) == "string" and not Secret(name)) and name or (type(key) == "string" and not Secret(key)) and ("." .. key)
+            or ("(" .. tostring(p.GetObjectType and p:GetObjectType()) .. ")"))
+        p = p.GetParent and p:GetParent()
+    end
+    say("Dark – " .. table.concat(path, " › ") .. (D.On() and "" or "  |cffff6060(off now)|r"))
+    local lines = 0
+    for _, fr in ipairs({ f, f.GetParent and f:GetParent() or nil }) do
+        if type(fr) == "table" and fr.GetRegions then
+            local regions = { fr:GetRegions() }
+            for i, t in ipairs(regions) do
+                if lines >= 18 then break end
+                if t.GetObjectType and t:GetObjectType() == "Texture" then
+                    local ok, why = pcall(D.Why, t, fr)
+                    local atlas = t.GetAtlas and t:GetAtlas()
+                    local file = t.GetTexture and t:GetTexture()
+                    local r, g, b = t:GetVertexColor()
+                    local what = (type(atlas) == "string" and not Secret(atlas) and atlas ~= "") and atlas or (not Secret(file) and tostring(file)) or "?"
+                    local col = Secret(r, g, b) and "secret" or ("%.2f %.2f %.2f"):format(r or 0, g or 0, b or 0)
+                    say(("  %s: %s  |cff9d9d9d%s · %s|r  %s"):format(Label(t, fr, i), tostring(what), tostring(t:GetDrawLayer()), col,
+                        tinted[t] ~= nil and "|cff40ff40grey|r" or ok and why and ("|cffffd100kept – " .. tostring(why) .. "|r")
+                        or ok and "|cffaaaaaanot yet|r" or "|cffff6060?|r"))
+                    lines = lines + 1
+                end
+            end
+        end
+    end
+    if lines == 0 then say("  no pictures of its own here") end
+end
+
+-- /wx dark: on / off · /wx dark on|off · /wx dark here
+function D.Command(rest)
+    rest = (rest or ""):lower()
+    if rest == "here" or rest == "why" then D.Here() return end
+    local v
+    if rest == "on" then v = true elseif rest == "off" then v = false else v = db() and db().darkGame == false end
+    ns.SetDarkGame(v)
+    if ns.Print then
+        ns.Print("The whole game dark: " .. (v and "|cff40ff40on|r" or "|cffff6060off|r")
+            .. (v and ns.ThemeName() ~= "dark" and " – with the Dark look (Settings > WatchX: Look)" or "")
+            .. (v and "" or " – the game's own colours back"))
+    end
+end

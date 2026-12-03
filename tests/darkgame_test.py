@@ -1,0 +1,163 @@
+# The whole game dark (DarkGame.lua): with the Dark look, the game's own frames take its grey – bars, unit frames,
+# the minimap, windows as they open. Icons, portraits, bar fills, glows, highlights, what the game coloured, class
+# power, cooldowns, parchment and big pictures keep their colour; another addon's frame isn't touched. The game puts
+# one back white: grey again. Off: every one back as it was, at once. Not the Dark look: nothing. /wx dark, /wx dark here.
+import sys
+from harness import load, errors
+
+STUBS = r'''
+WatchXDB = { theme = "dark", wizardSeen = true }
+function methods:SetDesaturated(v) self.__desat = v and true or false end
+function methods:IsDesaturated() return self.__desat or false end
+function methods:GetParentKey() return self.__key end
+function methods:IsObjectType(k) return self.__kind == k end
+local REGION = { Texture = true, FontString = true, MaskTexture = true }
+function methods:GetRegions() local t = {} for _, f in ipairs(FRAMES) do if f.__parent == self and REGION[f.__kind] then t[#t + 1] = f end end return unpack(t) end
+function methods:GetChildren() local t = {} for _, f in ipairs(FRAMES) do if f.__parent == self and not REGION[f.__kind] then t[#t + 1] = f end end return unpack(t) end
+local function tex(parent, key, atlas, file, layer, w, h)
+    local t = parent:CreateTexture()
+    t.__key = key
+    if key then parent[key] = t end
+    if atlas then t:SetAtlas(atlas) end
+    if file then t:SetTexture(file) end
+    t:SetDrawLayer(layer or "ARTWORK")
+    t.__w, t.__h = w or 40, h or 40
+    return t
+end
+local function frame(kind, name, parent, key) local f = CreateFrame(kind, name, parent); f.__key = key; if key then parent[key] = f end return f end
+-- the player frame: its ring, the portrait, the resting glow, the health bar, combo points
+PlayerFrame = frame("Frame", "PlayerFrame", UIParent)
+local pc = frame("Frame", nil, PlayerFrame, "PlayerFrameContainer")
+P_FRAME = tex(pc, "FrameTexture", "UI-HUD-UnitFrame-Player-PortraitOn")
+P_PORTRAIT = tex(pc, "PlayerPortrait", nil, 136243)
+P_STATUS = tex(pc, "StatusTexture", "UI-HUD-UnitFrame-Player-PortraitOn-Status")
+local hb = frame("StatusBar", nil, PlayerFrame, "HealthBar")
+P_FILL = hb:GetStatusBarTexture(); P_FILL:SetAtlas("UI-HUD-UnitFrame-Player-PortraitOn-Bar-Health")
+P_HBG = tex(hb, "Background", nil, "Interface\\Buttons\\WHITE8X8")
+local cp = frame("Frame", "RogueComboPointBarFrame", PlayerFrame)
+CP_TEX = tex(cp, "Point1", "ClassOverlay-ComboPoint")
+-- the target: its ring grey, the reaction colour the game set kept
+TargetFrame = frame("Frame", "TargetFrame", UIParent)
+T_FRAME = tex(TargetFrame, "FrameTexture", "UI-HUD-UnitFrame-Target-PortraitOn")
+T_REP = tex(TargetFrame, "ReputationColor", "UI-HUD-UnitFrame-Target-PortraitOn-Type"); T_REP:SetVertexColor(1, 0, 0)
+-- the action bar: the gryphon, a button's edge; its icon, highlight, flash, a green (equipped) edge, the cooldown
+MainActionBar = frame("Frame", "MainActionBar", UIParent)
+GRYPHON = tex(MainActionBar, "LeftEndCap", "UI-HUD-ActionBar-Gryphon-Left")
+local b = frame("CheckButton", "ActionButton1", MainActionBar)
+AB_ICON = tex(b, "icon", nil, 135808)
+AB_BORDER = tex(b, "NormalTexture", "UI-HUD-ActionBar-IconFrame")
+AB_HL = tex(b, nil, "UI-HUD-ActionBar-IconFrame-Mouseover", nil, "HIGHLIGHT")
+AB_FLASH = tex(b, "Flash", "UI-HUD-ActionBar-IconFrame-Flash")
+AB_EQUIP = tex(b, "Border", "UI-HUD-ActionBar-IconFrame-Border"); AB_EQUIP:SetVertexColor(0, 1, 0)
+local cd = frame("Cooldown", "ActionButton1Cooldown", b)
+CD_TEX = tex(cd, nil, nil, "Interface\\Cooldown\\star4")
+-- the minimap: its edge; an addon's button on it – its ring grey, its icon kept
+MinimapCluster = frame("Frame", "MinimapCluster", UIParent)
+MM_BORDER = tex(MinimapCluster, "BorderTop", "UI-HUD-Minimap-Frame-Top")
+local lb = frame("Button", "LibDBIcon10_Questie", Minimap)
+LDB_BORDER = tex(lb, "border", nil, "Interface\\Minimap\\MiniMap-TrackingBorder")
+LDB_ICON = tex(lb, "icon", nil, "Interface\\Icons\\INV_Misc_Book_09")
+-- windows (closed now): the character window, a quest giver's – parchment kept
+CharacterFrame = frame("Frame", "CharacterFrame", UIParent); CharacterFrame:Hide()
+local nine = frame("Frame", nil, CharacterFrame, "NineSlice")
+WIN_EDGE = tex(nine, "TopEdge", "UI-Frame-Metal-EdgeTop")
+WIN_CORNER = tex(nine, "TopLeftCorner", "UI-Frame-PortraitMetal-CornerTopLeft")
+WIN_PORTRAIT = tex(CharacterFrame, "portrait", nil, 136243)
+WIN_BG = tex(CharacterFrame, "Bg", nil, "Interface\\FrameGeneral\\UI-Background-Rock", "BACKGROUND", 338, 424)
+local model = frame("PlayerModel", "CharacterModelScene", CharacterFrame)
+MODEL_TEX = tex(model, "BackgroundTopLeft", nil, 131074)
+QuestFrame = frame("Frame", "QuestFrame", UIParent); QuestFrame:Hide()
+Q_EDGE = tex(QuestFrame, "TopEdge", "UI-Frame-Metal-EdgeTop")
+Q_PARCH = tex(QuestFrame, "Background", "QuestBG-Parchment", nil, "BACKGROUND", 300, 400)
+Q_PAGE = tex(QuestFrame, nil, nil, 383588, "BACKGROUND", 300, 400)
+-- another addon's frame: not the game's – untouched
+SomeAddonFrame = frame("Frame", "SomeAddonFrame", UIParent)
+OTHER = tex(SomeAddonFrame, "Edge", "UI-Frame-Metal-EdgeTop")
+FOCI = nil
+function GetMouseFoci() return FOCI and { FOCI } or {} end
+'''
+lua, ex, ev = load(STUBS)
+fails = []
+def check(cond, what):
+    print(("ok   " if cond else "FAIL ") + what)
+    if not cond: fails.append(what)
+
+ex(r'''
+function grey(t) local r, g, b = t:GetVertexColor() return t.__desat == true and math.abs(r - 0.36) < 0.01 and math.abs(b - 0.375) < 0.01 end
+function plain(t) local r, g, b = t:GetVertexColor() return not t.__desat and r == 1 and g == 1 and b == 1 end
+function said(s) for _, l in ipairs(CHATLINES) do if tostring(l):find(s, 1, true) then return true end end return false end
+''')
+def grey(n): return ev('grey(%s)' % n)
+def plain(n): return ev('plain(%s)' % n)
+
+# 1) the Dark look, logged in: the game's frames grey
+check(ev('NS.DarkGame.On()'), "the Dark look: the whole game dark – on by itself")
+for n, what in [("P_FRAME", "the player frame's ring"), ("T_FRAME", "the target's ring"), ("GRYPHON", "the action bar's gryphon"),
+                ("AB_BORDER", "an action button's edge"), ("MM_BORDER", "the minimap's edge"), ("LDB_BORDER", "an addon's minimap button's ring")]:
+    check(grey(n), "grey: " + what)
+# 2) what keeps its colour
+for n, what in [("P_PORTRAIT", "the portrait"), ("P_STATUS", "the resting glow"), ("P_FILL", "the health bar's fill"),
+                ("P_HBG", "a colour (no picture)"), ("CP_TEX", "combo points"), ("T_REP", "the target's reaction colour (the game's)"),
+                ("AB_ICON", "a spell's icon"), ("AB_HL", "the highlight"), ("AB_FLASH", "the flash"),
+                ("AB_EQUIP", "an equipped item's green edge"), ("CD_TEX", "the cooldown"), ("LDB_ICON", "an addon button's icon"),
+                ("OTHER", "another addon's frame")]:
+    check(not grey(n), "kept: " + what)
+check(ev('(T_REP:GetVertexColor())') == 1 and ev('(select(2, T_REP:GetVertexColor()))') == 0, "…the reaction colour still red")
+# 3) a window: grey as it opens – its portrait, the model, a big picture and parchment kept
+check(not grey("WIN_EDGE"), "the character window, closed: not yet")
+ex('CharacterFrame:Show(); QuestFrame:Show(); tick(0.3, 0.05)')
+check(grey("WIN_EDGE") and grey("WIN_CORNER"), "opened: its edge and its corner (round the portrait) grey")
+check(not grey("WIN_PORTRAIT") and not grey("MODEL_TEX") and not grey("WIN_BG"), "…its portrait, the 3D model, the big background kept")
+check(grey("Q_EDGE") and not grey("Q_PARCH") and not grey("Q_PAGE"), "a quest giver's window: the edge grey, the parchment kept (atlas and page)")
+# 4) the game puts one back white: grey again (when its frame changes); the game colours one: its colour
+ex('P_FRAME:SetVertexColor(1, 1, 1); P_FRAME:SetDesaturated(false); GRYPHON:SetVertexColor(1, 0.2, 0.2); tick(1, 0.1); fire("PLAYER_LEVEL_UP"); fire("ACTIONBAR_PAGE_CHANGED"); tick(0.3, 0.05)')
+check(grey("P_FRAME"), "the game put the player frame's ring back white: grey again")
+check(ev('(GRYPHON:GetVertexColor())') == 1 and ev('(select(2, GRYPHON:GetVertexColor()))') < 0.3, "the game coloured the gryphon: its colour kept")
+# 5) off: every one back, at once; the one the game coloured left as the game made it
+n_grey = ev('NS.DarkGame.Count()')
+check(n_grey >= 9, "%d pictures grey" % n_grey)
+ex('CHATLINES = {}; SlashCmdList.WATCHX("dark off")')
+check(not ev('NS.DarkGame.On()') and ev('NS.db.darkGame') == False, "/wx dark off: off")
+check(all(plain(n) for n in ["P_FRAME", "T_FRAME", "AB_BORDER", "MM_BORDER", "WIN_EDGE", "WIN_CORNER", "Q_EDGE", "LDB_BORDER"]),
+      "…every grey one back as it was (white, not greyed) – no reload")
+check(ev('NS.DarkGame.Count()') == 0 and ev('said("the game\'s own colours back")'), "…none left, and it says so")
+check(ev('(select(2, GRYPHON:GetVertexColor()))') < 0.3, "…the gryphon the game coloured: still the game's colour")
+# 6) a frame changes while it's off: nothing
+ex('fire("PLAYER_TARGET_CHANGED"); tick(1, 0.1)')
+check(plain("T_FRAME"), "off: a new target – nothing greyed")
+# 7) on again: grey again
+ex('SlashCmdList.WATCHX("dark on"); tick(0.5, 0.05)')
+check(grey("P_FRAME") and grey("WIN_EDGE") and grey("AB_BORDER"), "/wx dark on: grey again (the open windows too)")
+# 8) the settings: Look – The whole game dark too; the switch off and on
+ex('NS.OpenWindow("main"); tick(0.2, 0.1)')
+found = ev('(function() for _, f in ipairs(FRAMES) do if f.__kind == "FontString" and tostring(f:GetText()):find("The whole game dark too", 1, true) then return true end end return false end)()')
+check(found, "Settings > WatchX, Look: 'The whole game dark too'")
+ex('NS.SetDarkGame(false)')
+check(plain("P_FRAME"), "…switched off there: back at once")
+ex('NS.SetDarkGame(true); tick(0.5, 0.05)')
+check(grey("P_FRAME"), "…and on")
+# 9) /wx dark here: what WatchX made of the frame under the mouse
+ex('CHATLINES = {}; FOCI = PlayerFrame.PlayerFrameContainer; SlashCmdList.WATCHX("dark here")')
+lines = "\n".join(str(v) for v in ev('CHATLINES').values())
+print("    " + lines.replace("\n", "\n    ")[:900])
+check("PlayerFrame" in lines and "grey" in lines and "kept – portrait" in lines and "kept – statustexture" in lines,
+      "/wx dark here: the frame, each picture – grey or kept and why")
+# 10) not the Dark look: nothing, and back
+ex('NS.db.theme = nil; NS.DarkGame.Refresh()')
+check(not ev('NS.DarkGame.On()') and plain("P_FRAME") and plain("WIN_EDGE"), "not the Dark look: the game's own colours")
+ex('CHATLINES = {}; SlashCmdList.WATCHX("dark on")')
+check(ev('said("with the Dark look")'), "…/wx dark on: 'with the Dark look'")
+ex('NS.db.theme = "dark"; NS.DarkGame.Refresh(); tick(0.5, 0.05)')
+# 11) a little each frame: with a slow clock the work is spread over frames, and all done
+ex('NS.DarkGame.Restore(); PROF = 0; debugprofilestop = function() PROF = PROF + 0.4; return PROF end; NS.DarkGame.All(); tick(0.05, 0.05)')
+part = ev('NS.DarkGame.Count()')
+ex('tick(1, 0.05)')
+full = ev('NS.DarkGame.Count()')
+check(part < full and grey("WIN_EDGE") and grey("P_FRAME"), "spread over frames: %d after one, %d after a few – all of them" % (part, full))
+
+errs = errors(ev)
+check(len(errs) == 0, "no Lua errors " + (str(errs[0])[:400] if errs else ""))
+serrs = list(ev('SAFEERRS').values()) if ev('SAFEERRS') else []
+check(len(serrs) == 0, "no errors caught by WatchX " + (str(serrs[0])[:300] if serrs else ""))
+print("dark game:", "ALL PASSED" if not fails else "%d FAILED" % len(fails))
+sys.exit(1 if fails else 0)

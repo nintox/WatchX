@@ -27,3 +27,4 @@ Resources.lua
 Ranks.lua
 GuildMap.lua
 PortalSeller.lua
+DarkGame.lua

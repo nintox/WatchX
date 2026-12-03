@@ -1700,6 +1700,8 @@ local function BuildSettings()
         paint()
         y = y - 48
     end
+    module("The whole game dark too", "with the Dark look: the game's own bars, unit frames, minimap, chat, bags and windows in its grey – icons, health, mana, class colours and parchment keep theirs  ·  /wx dark",
+        function() return db().darkGame ~= false end, function(v) if ns.SetDarkGame then ns.SetDarkGame(v) else db().darkGame = v end end)
 
     section("SIZE")
     local sizeTexts = {}
@@ -20998,12 +21000,14 @@ do (function()
           text = "A PvP addon for World of Warcraft: Forever.\n\nWatchX keeps an eye on the players around you, warns you about the ones that matter – kill on sight, bounties, stealth – and shares what you see with your guild and friends.\n\nThis guide takes a minute: one page for each part, with a picture and ticks to switch it on or off. You can change all of it later in the settings.",
           how = { "|cffffd100Next|r – go through the parts and pick what you want", "|cffffd100Skip setup|r – keep it as it is: the Enemies list on, the rare scan off",
                   "|cffffd100/wx setup|r – this guide again, any time", "|cffffd100/wx|r – the settings",
-                  "|cffffd100The look|r – WoW Forever's gold, the old Classic Era UI's silver, or dark (settings: Look)" },
+                  "|cffffd100The look|r – WoW Forever's gold, the old Classic Era UI's silver, or dark (settings: Look) · |cffffd100/wx dark|r – the whole game dark too, or not" },
           ticks = {
             Tick("Classic Era look", "silver edges, cool black – the old UI's (after a reload)", function() return ns.ThemeName() == "era" end,
                 function(v) ns.SetTheme(v and "era" or "forever", page) end),
             Tick("Dark look", "near black, thin grey edges – off: Forever's gold (after a reload)", function() return ns.ThemeName() == "dark" end,
-                function(v) ns.SetTheme(v and "dark" or "forever", page) end) } },
+                function(v) ns.SetTheme(v and "dark" or "forever", page) end),
+            Tick("…the whole game dark too", "with the Dark look: the game's bars, unit frames, minimap, chat, bags and windows grey too", function() return db().darkGame ~= false end,
+                function(v) if ns.SetDarkGame then ns.SetDarkGame(v) else db().darkGame = v end end) } },
         { title = "The Enemies list", img = "enemies",
           text = "Every enemy player around you, newest first, in their class colour: who has you targeted, who went into stealth, healers, the potions they drink. KOS and WANTED in front of the name.",
           how = { "|cffffd100Click a row|r – target that player", "|cffffd100Right-click a row|r – KOS, note, bounty",
@@ -21375,6 +21379,8 @@ do (function()
               "Interface\\Icons\\INV_Misc_Map_01", function() if ns.OpenWindow then ns.OpenWindow("guildmap") end end },
             { "A dark look", "A third look beside Forever's gold and Classic Era's silver: Dark – near-black windows and bars, thin grey edges, light headings (the gold kept for keys and commands). Settings > WatchX: Look, or the setup guide's first page. After a reload.",
               "Interface\\Icons\\Spell_Shadow_Twilight", function() if ns.OpenWindow then ns.OpenWindow("main") end end },
+            { "The whole game dark", "With the Dark look the game's own frames go dark too, like a dark-mode addon: the action bars, unit frames and cast bars, the minimap, chat, bags, the quest tracker and the windows. Icons, portraits, health and mana, class and item colours, parchment, maps and pictures keep theirs. Settings > WatchX: Look – The whole game dark too, or /wx dark. Off: the game's own colours back at once, no reload. Something greyed that shouldn't be? Hold the mouse over it: /wx dark here.",
+              "Interface\\Icons\\Spell_Shadow_Shadowform", function() if ns.OpenWindow then ns.OpenWindow("main") end end },
             { "Portal seller", "Mages: /wx sell (or right-click the teleports button) and WatchX hears who wants a portal in Say, Yell, whispers and your channels – \"WTB port to IF\", \"LF mage SW\". It whispers your price and where you are, invites them, and lists them in a small panel: click one and the portal's cast. After the portal, a trade notes what they paid. A \"Don't sell to\" list, test mode, and your sales: Settings > Portal seller.",
               "Interface\\Icons\\Spell_Arcane_PortalStormWind", function() if ns.OpenWindow then ns.OpenWindow("sell") end end },
             { "The portal ledger", "Selling portals, a window of its own opens beside the panel: every buyer – where to, how far (whispered, invited, in your group, ported) and what they paid. \"Ported · not paid\" in red, \"paid · no portal yet\" in gold, today's portals and gold at the top, and What happened: every request, whisper, invite, portal and trade (\"not a buyer\" when it isn't). A trade open now: a buyer or not. Right-click a buyer: paid by your word. The book on the panel, or /wx sell log.",
