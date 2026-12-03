@@ -40,7 +40,7 @@ local OTHERS = { "ClassicUIForever", "BlizzMove", "MoveAny", "BlizzMoveAll" }
 local weak = { __mode = "k" }
 local taken = setmetatable({}, weak)     -- window -> its name (hooked)
 local home = setmetatable({}, weak)      -- window -> the game's anchors: point -> { SetPoint's arguments }
-local dragging = setmetatable({}, weak)
+local dragging = setmetatable({}, weak) -- window -> where it was when the mouse went down: { left, top }
 local backAfter = setmetatable({}, weak) -- window -> to the game's place when the fight is over
 local grips = setmetatable({}, weak)     -- window -> its title bar strip
 local placing = false                    -- (our own SetPoint: not the game's)
@@ -153,7 +153,7 @@ local function Placed(f, point, ...)
     local a = { point, ... }
     a.n = select("#", ...) + 1
     h[point] = a
-    if G.On() and Saved(f) and not Full(f) then
+    if G.On() and Saved(f) and not Full(f) and not dragging[f] then   -- (held by the mouse now: left to it)
         if OneAnchor(f) then Put(f) else Back(f) end   -- (sized by two anchors now: the game's, whole)
     end
     if grips[f] then grips[f]:SetShown(G.On() and not Full(f)) end   -- (the map: full screen now, or not)
@@ -165,17 +165,22 @@ local function DragStart(f)
         return
     end
     if not OneAnchor(f) or Full(f) then return end
-    dragging[f] = true
+    dragging[f] = { Plain(f:GetLeft()), Plain(f:GetTop()) }
     pcall(f.SetMovable, f, true)
     pcall(f.StartMoving, f)
 end
 local function DragStop(f)
-    if not dragging[f] then return end
+    local from = dragging[f]
+    if not from then return end
     dragging[f] = nil
     pcall(f.StopMovingOrSizing, f)
     if f.SetUserPlaced then pcall(f.SetUserPlaced, f, false) end   -- (kept by WatchX, not the game's layout file)
     local l, t = Plain(f:GetLeft()), Plain(f:GetTop())
     if not (l and t) then return end
+    if from[1] and from[2] and math.abs(l - from[1]) < 2 and math.abs(t - from[2]) < 2 then   -- a click, not a move
+        if Saved(f) then Put(f) else Back(f) end
+        return
+    end
     Spots()[taken[f]] = { math.floor(l + 0.5), math.floor(t + 0.5) }
     Put(f)
     if not db().winTipSeen then
@@ -183,7 +188,10 @@ local function DragStop(f)
         Say("Moved – it stays there. Shift-right-click it: back where the game had it · /wx snapback: all of them.")
     end
 end
+-- it moves as the mouse goes down (not after the game's few pixels of drag: it would trail the mouse)
+local function MouseDown(f, button) if button == "LeftButton" then DragStart(f) end end
 local function MouseUp(f, button)
+    if button == "LeftButton" then DragStop(f) return end
     if button == "RightButton" and IsShiftKeyDown and IsShiftKeyDown() and G.On() and Saved(f) then G.SnapBack(f) end
 end
 
@@ -201,9 +209,10 @@ local function Grip(f)
         g:SetPoint("BOTTOMRIGHT", f, "TOPRIGHT", -GRIP_RIGHT, -GRIP_H)
         g:EnableMouse(true)
         g:RegisterForDrag("LeftButton")
-        g:SetScript("OnDragStart", function() DragStart(f) end)
-        g:SetScript("OnDragStop", function() DragStop(f) end)
+        g:SetScript("OnMouseDown", function(_, button) MouseDown(f, button) end)
         g:SetScript("OnMouseUp", function(_, button) MouseUp(f, button) end)
+        g:SetScript("OnDragStart", function() DragStart(f) end)   -- (held already: nothing)
+        g:SetScript("OnDragStop", function() DragStop(f) end)
         g:SetScript("OnHide", function() DragStop(f) end)
     end
     local lv = Plain(f:GetFrameLevel())
@@ -225,6 +234,7 @@ local function Take(f, name)
     pcall(f.RegisterForDrag, f, "LeftButton")
     pcall(f.HookScript, f, "OnDragStart", DragStart)
     pcall(f.HookScript, f, "OnDragStop", DragStop)
+    pcall(f.HookScript, f, "OnMouseDown", MouseDown)
     pcall(f.HookScript, f, "OnMouseUp", MouseUp)
     pcall(f.HookScript, f, "OnHide", DragStop)   -- (closed while dragged)
     pcall(f.HookScript, f, "OnShow", Grip)       -- (its strip above what's in it, as it opens)

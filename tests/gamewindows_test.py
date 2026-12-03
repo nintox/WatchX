@@ -126,9 +126,22 @@ check(ev('G1.__points[1][1] == "TOPLEFT" and G1.__points[1][4] == 60 and G1.__po
       "…the title bar only: 24 high, clear of the portrait and the close button")
 ex('DRAG_X, DRAG_Y = 640, 820')
 check(ev('GripDrag(CharacterFrame)') == True and ev('Pt(CharacterFrame)') == "1 BOTTOMLEFT 640 820", "dragged by the strip: the window moves, and stays")
+# it moves as the mouse goes down – not after the game's drag threshold (it would trail the mouse)
+ex('DRAG_X, DRAG_Y = 700, 760; G1:GetScript("OnMouseDown")(G1, "LeftButton")')
+check(ev('CharacterFrame.__moving') == True, "mouse down on the title: moving at once")
+ex('GamePlace(CharacterFrame)')
+check(ev('Pt(CharacterFrame)') == "1 TOPLEFT 16 -116", "…the game re-placing it meanwhile: left to the mouse (no snapping back mid-drag)")
+ex('G1:GetScript("OnMouseUp")(G1, "LeftButton")')
+check(ev('CharacterFrame.__moving') == False and ev('Pt(CharacterFrame)') == "1 BOTTOMLEFT 700 760" and ev('NS.db.winPos.CharacterFrame[1]') == 700,
+      "mouse up: let go there, saved")
+ex('DRAG_X, DRAG_Y = 700, 760; G1:GetScript("OnMouseDown")(G1, "LeftButton"); G1:GetScript("OnMouseUp")(G1, "LeftButton")')
+check(ev('Pt(CharacterFrame)') == "1 BOTTOMLEFT 700 760", "a click on the title: where it is")
 ex('DRAG_X, DRAG_Y = 600, 800; Drag(CharacterFrame)')
 ex('SHIFT = true; G1:GetScript("OnMouseUp")(G1, "RightButton"); SHIFT = false')
 check(ev('Pt(CharacterFrame)') == "1 TOPLEFT 16 -116", "Shift-right-click the strip: back")
+ex('DRAG_X, DRAG_Y = 16, 964; CharacterFrame:GetScript("OnMouseDown")(CharacterFrame, "LeftButton"); CharacterFrame:GetScript("OnMouseUp")(CharacterFrame, "LeftButton")')
+check(ev('Pt(CharacterFrame)') == "1 TOPLEFT 16 -116" and ev('NS.db.winPos.CharacterFrame') is None, "a click in a window not moved: nothing saved, the game's spot kept")
+ex('DRAG_X, DRAG_Y = 600, 800')
 ex('Drag(CharacterFrame)')
 
 # the map (the quest log is on it): moved like the others – not full screen
