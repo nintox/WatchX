@@ -7315,12 +7315,81 @@ function ns.ShowGrid(on)
     grid:Show()
 end
 
--- left, top, right, bottom of a frame in UIParent units
+-- left, top, right, bottom of a frame in UIParent units (one inside another bar: by its scale against UIParent's)
 local function Rect(f)
     local l, t, r, b = f:GetLeft(), f:GetTop(), f:GetRight(), f:GetBottom()
     if not (l and t and r and b) then return end
     local sc = f:GetScale() or 1
+    if f.GetParent and f:GetParent() ~= UIParent and f.GetEffectiveScale and UIParent.GetEffectiveScale then
+        local e, u = f:GetEffectiveScale(), UIParent:GetEffectiveScale()
+        if e and u and u > 0 then sc = e / u end
+    end
     return l * sc, t * sc, r * sc, b * sc
+end
+
+do   -- (its own block: UI.lua's main chunk is at Lua's 200 locals)
+-- The action buttons you can see – the game's, Bartender's, Dominos', ElvUI's: { left, top, right, bottom } each
+local BAR_BUTTONS = { { "ActionButton", 12 }, { "MultiBarBottomLeftButton", 12 }, { "MultiBarBottomRightButton", 12 },
+    { "MultiBarRightButton", 12 }, { "MultiBarLeftButton", 12 }, { "MultiBar5Button", 12 }, { "MultiBar6Button", 12 },
+    { "MultiBar7Button", 12 }, { "StanceButton", 10 }, { "PetActionButton", 10 }, { "BT4Button", 180 },
+    { "DominosActionButton", 180 } }
+local function BarButtons(skip)
+    local out = {}
+    local function add(o)
+        if type(o) == "table" and o ~= skip and o.IsVisible and o:IsVisible() then
+            local l, t, r, b = Rect(o)
+            if l and r - l >= 12 then out[#out + 1] = { l, t, r, b } end
+        end
+    end
+    for _, g in ipairs(BAR_BUTTONS) do for i = 1, g[2] do add(_G[g[1] .. i]) end end
+    for bar = 1, 15 do for i = 1, 12 do add(_G["ElvUI_Bar" .. bar .. "Button" .. i]) end end
+    return out
+end
+-- A WatchX button let go near one of your action buttons takes its size and a place in its grid: onto it (an empty
+-- slot), else beside it in its row or column, as far off as the bar's own buttons are. True if it did; scaleKey:
+-- where its size is kept.
+function ns.SnapToButtons(f, scaleKey)
+    local l, t, r, b = Rect(f)
+    if not l then return false end
+    local cx, cy = (l + r) / 2, (t + b) / 2
+    local list = BarButtons(f)
+    local near, nd
+    for _, o in ipairs(list) do
+        local d = math.max(math.abs((o[1] + o[3]) / 2 - cx), math.abs((o[2] + o[4]) / 2 - cy))
+        if not nd or d < nd then near, nd = o, d end
+    end
+    if not near then return false end
+    local bl, bt, br, bb = near[1], near[2], near[3], near[4]
+    local bw, bh = br - bl, bt - bb
+    if nd > math.max(bw, bh) * 1.5 then return false end   -- (not near one: lined up with WatchX's own then)
+    -- the bar's spacing: to the closest button in its row, and in its column
+    local gx, gy
+    for _, o in ipairs(list) do
+        if o ~= near and math.abs(o[2] - bt) < 2 then
+            local g = (o[1] >= br - 1) and (o[1] - br) or (bl >= o[3] - 1) and (bl - o[3]) or nil
+            if g and g < bw and (not gx or g < gx) then gx = g end
+        end
+        if o ~= near and math.abs(o[1] - bl) < 2 then
+            local g = (o[4] >= bt - 1) and (o[4] - bt) or (bb >= o[2] - 1) and (bb - o[2]) or nil
+            if g and g < bh and (not gy or g < gy) then gy = g end
+        end
+    end
+    gx = math.max(0, gx or gy or GAP); gy = math.max(0, gy or gx or GAP)
+    local base = f:GetWidth() or 0
+    if base <= 0 then return false end
+    local sc = ClampScale(bw / base)
+    if scaleKey then db()[scaleKey] = sc end
+    f:SetScale(sc)
+    local w, h = base * sc, (f:GetHeight() or base) * sc
+    local dx, dy = cx - (bl + br) / 2, cy - (bt + bb) / 2
+    local x, y
+    if math.abs(dx) < bw / 2 and math.abs(dy) < bh / 2 then x, y = bl, bt                  -- onto it
+    elseif math.abs(dx) >= math.abs(dy) then x, y = dx > 0 and (br + gx) or (bl - gx - w), bt   -- beside it
+    else x, y = bl, dy > 0 and (bt + gy + h) or (bb - gy) end                                  -- over or under it
+    f:ClearAllPoints()
+    f:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", x / sc, y / sc)
+    return true
+end
 end
 
 -- every WatchX element you can move: each lines up with the others on screen (and they with it)
@@ -17982,27 +18051,37 @@ do (function()
     local function Title() return "|cffffd100Teleports & portals|r · drag to move · wheel: size (" .. Pct(btn:GetScale()) .. ")" end
     local function BuildButton()
         btn = CreateFrame("Button", "WatchXPorts", UIParent)
-        btn:SetSize(36, 36)
+        -- its box is what you see, edge and all (the icon 36, its edge 4 round it): lined up with an action button,
+        -- the edges meet theirs
+        btn:SetSize(44, 44)
         btn:SetFrameStrata("MEDIUM")
+        btn:SetFrameLevel(30)   -- (put on an empty slot of a bar: over that button, clicks come here)
         btn:SetClampedToScreen(true)
         btn:SetMovable(true)
         btn:SetScale(ClampScale(db().portsScale))
+        local pt = db().portsPoint
+        if type(pt) == "table" and not db().portsBox then   -- (saved when its box was the icon alone: same place)
+            local p = tostring(pt[1] or "")
+            pt[3] = (tonumber(pt[3]) or 0) + (p:find("LEFT") and -4 or p:find("RIGHT") and 4 or 0)
+            pt[4] = (tonumber(pt[4]) or 0) + (p:find("TOP") and 4 or p:find("BOTTOM") and -4 or 0)
+        end
+        db().portsBox = true
         LoadPoint(btn, "portsPoint", { "CENTER", "CENTER", 330, -180 })
         btn.back = btn:CreateTexture(nil, "BACKGROUND")
-        btn.back:SetAllPoints()
+        btn.back:SetPoint("TOPLEFT", 4, -4); btn.back:SetPoint("BOTTOMRIGHT", -4, 4)
         btn.back:SetColorTexture(0, 0, 0, 1)
         btn.icon = btn:CreateTexture(nil, "ARTWORK")
-        btn.icon:SetAllPoints()
+        btn.icon:SetPoint("TOPLEFT", 4, -4); btn.icon:SetPoint("BOTTOMRIGHT", -4, 4)
         btn.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
         btn.icon:SetTexture(FALLBACK)
         btn.frame = CreateFrame("Frame", nil, btn)
-        btn.frame:SetPoint("TOPLEFT", -4, 4); btn.frame:SetPoint("BOTTOMRIGHT", 4, -4)
+        btn.frame:SetAllPoints(btn)
         btn.frame:SetFrameLevel(btn:GetFrameLevel() + 1)
         if Backdrop(btn.frame, { edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border", edgeSize = 12 }) then
             btn.frame:SetBackdropBorderColor(EDGE[1], EDGE[2], EDGE[3], 1)
         end
         local hl = btn:CreateTexture(nil, "HIGHLIGHT")
-        hl:SetAllPoints()
+        hl:SetPoint("TOPLEFT", 4, -4); hl:SetPoint("BOTTOMRIGHT", -4, 4)
         hl:SetColorTexture(1, 1, 1, 0.15)
         btn:RegisterForClicks("AnyUp")
         btn:RegisterForDrag("LeftButton")
@@ -18013,8 +18092,10 @@ do (function()
             if not self.dragging then return end
             self.dragging = nil
             self:StopMovingOrSizing()
-            if ns.Snap then ns.Snap(self) end   -- (lined up with the others, or the grid)
+            -- near an action button: its size, in its grid; else lined up with the others, or the grid
+            if not (ns.SnapToButtons and ns.SnapToButtons(self, "portsScale")) and ns.Snap then ns.Snap(self) end
             SavePoint(self, "portsPoint")
+            if label then label:Set(self, Title()) end
         end)
         btn:SetScript("OnMouseWheel", function(self, delta)
             if not moving then return end
@@ -21255,6 +21336,8 @@ do (function()
               "Interface\\Icons\\INV_Misc_Book_09", function() if ns.OpenWindow then ns.OpenWindow("ranks") end end },
             { "Your guild on the map", "Like OpenMap: guild members who run WatchX show as dots in their class colour on your world map and minimap (their name under it, hover for level and zone) – and you on theirs. Not inside dungeons, raids or battlegrounds. On to start. Rather not be seen? Turn off Share my position (Settings > Guild on the map, or the WatchX button on the world map) – you're on nobody's map then, and you still see theirs. /wx guild: who's sharing.",
               "Interface\\Icons\\INV_Misc_Map_01", function() if ns.OpenWindow then ns.OpenWindow("guildmap") end end },
+            { "The teleports button on your bars", "Unlocked, let the teleports button go by your action buttons: it takes their size and a place in their grid – onto an empty slot, or beside one, as far off as the bar's buttons are. Its edge lines up with theirs.",
+              "Interface\\Icons\\Spell_Arcane_PortalIronForge", function() if ns.StartMove then ns.StartMove() end end },
         } },
         { v = "2.46.0", items = {
             { "Mana on top, if you like", "The health & mana bar can be flipped: your mana (energy, rage) on top, your health under it. Settings > Health & mana: Order – or unlocked, right-click it: Flip.",
