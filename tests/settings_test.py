@@ -23,7 +23,7 @@ for t in tabs:
         others = [p for k, p in pages.items() if k != t]
         shown = [p for p in others if ev('%s:IsShown()' % p)]
         check(ev('%s:IsShown()' % pages[t]) and not shown, "  only it is shown " + str(shown))
-check(len(list(ev('WatchXSettings.navButtons').values())) == 16, "sixteen pages in the list (Cast bar, the PvP planner, Health & mana)")
+check(len(list(ev('WatchXSettings.navButtons').values())) == 18, "eighteen pages in the list (Cast bar, the PvP planner, Health & mana, Spell ranks, Guild on the map)")
 # the PvP pages work
 ex('NS.OpenNearbySettings("kos"); NS.SetKOS(NS.KeyFromName("Badguy"), true); NS.RefreshKOSChips()')
 check(ev('NS.SettingsShown()') == "kos", "OpenNearbySettings('kos') opens KOS & bounties")

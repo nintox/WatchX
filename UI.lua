@@ -1231,6 +1231,8 @@ do
         { group = "PVP" }, { "enemies", "Enemies list" }, { "plates", "Nameplates" }, { "kos", "KOS & bounties" },
         { "planner", "PvP planner" }, { "avoid", "Avoid list" }, { "range", "Range" }, { "shield", "Shield" },
         { group = "LEVELING" }, { "level", "XP boosts" }, { "buffs", "Buff warnings" }, { "rebuff", "Rebuff icons" },
+        { "ranks", "Spell ranks" },
+        { group = "GUILD" }, { "guildmap", "Guild on the map" },
     }
     -- scrolls: the page has no scroll frame of its own – it's put in one here; page.contentH is how tall it is
     local holder = {}   -- page -> the scroll frame it sits in (those pages only)
@@ -1626,6 +1628,9 @@ local function BuildSettings()
     module("Buff warnings", "before and when a buff runs out",
         function() return db().buffWarn ~= false end, function(v) db().buffWarn = v end,
         function() ns.OpenBuffSettings() end)
+    module("New spell ranks", "learned a new rank: put it on your action bars? Yes or No (No is remembered)  ·  /wx spells",
+        function() return db().rankCheck ~= false end, function(v) db().rankCheck = v; if v and ns.Ranks then ns.Ranks.Check("learn") end end,
+        function() ns.OpenWindow("ranks") end)
     module("Right-click scrolls (mage)", "a \"Scroll: …\" in your bags: right-click casts Comprehend Scroll on it",
         function() return db().comprehendClick ~= false end, function(v) db().comprehendClick = v end)
     module("Teleports & portals (mage)", "a button: click it for all of yours  ·  /wx ports macro – one for your bars",
@@ -1650,6 +1655,9 @@ local function BuildSettings()
     module("Spots on the map", "where to stand for the rares you watch",
         function() return db().mapSpots ~= false end,
         function(v) db().mapSpots = v; ns.Safe("map pins", ns.UpdateMapPins) end)
+    module("Guild on the map", "guild members with WatchX as dots on your map, and you on theirs – like OpenMap  ·  /wx guild",
+        function() return db().guildMap ~= false end, function(v) if ns.SetGuildMap then ns.SetGuildMap(v) else db().guildMap = v end end,
+        function() ns.OpenWindow("guildmap") end)
     module("AFK logout warning", "a phone alert 5 min before",
         function() return db().afkWarn end, function(v) db().afkWarn = v end)
     module("Minimap button", nil,
@@ -2052,6 +2060,8 @@ local function BuildSettings()
     if ns.BuildProcSettings then ns.BuildProcSettings() end
     if ns.BuildPlannerSettings then ns.BuildPlannerSettings() end
     if ns.BuildResourceSettings then ns.BuildResourceSettings() end
+    if ns.BuildRankSettings then ns.BuildRankSettings() end
+    if ns.BuildGuildMapSettings then ns.BuildGuildMapSettings() end
 end
 
 -- ---------------------------------------------------------------- rare catalogue
@@ -18915,6 +18925,10 @@ do (function()
                 GameTooltip:AddLine(db().kosMapAll and "Every one's last spot – the older, the fainter"
                     or ("Seen by you, your guild or friends the last " .. ns.MapPinMinutes() .. " minutes"), 0.7, 0.7, 0.7, true)
             end
+            if ns.GuildMapCount then
+                GameTooltip:AddLine(db().guildMap == false and "Guild on the map: off"
+                    or ("Guild on the map: " .. ns.GuildMapCount() .. " with WatchX"), 0.25, 1, 0.25)
+            end
             GameTooltip:AddLine("|cffffd100Click:|r what's shown   |cffffd100Shift-drag:|r move it", 1, 1, 1)
             GameTooltip:Show()
         end)
@@ -18931,6 +18945,10 @@ do (function()
                 { Mark(not all and m == 20) .. "Seen the last 20 minutes", Set(function() d.kosMapAll, d.kosMapMin = nil, 20; d.kosMap = nil end) },
                 { Mark(not all and m == 30) .. "Seen the last 30 minutes", Set(function() d.kosMapAll, d.kosMapMin = nil, 30; d.kosMap = nil end) },
                 { Mark(all) .. "Every one's last spot", Set(function() d.kosMapAll = true; d.kosMap = nil end) },
+                { Mark(d.guildMap ~= false) .. "Guild on the map", function()
+                    GameTooltip_Hide()
+                    if ns.SetGuildMap then ns.SetGuildMap(d.guildMap == false) end
+                end },
             })
         end)
         mapBtn = b
@@ -20914,12 +20932,15 @@ do (function()
             Tick("PvP planner bar", "your rank and the battlegrounds left for your gear · click: the planner", function() return db().planBar ~= false end,
                 function(v) db().planBar = v; if ns.RefreshPlanBar then ns.RefreshPlanBar() end end) } },
         { title = "The map", img = "map",
-          text = "When you, your guild or a friend sees a KOS or WANTED player, they're pinned on the world map and the minimap where they were last seen – fading as the sighting gets older. Hover a pin: who saw them, when, and where they usually are.",
+          text = "When you, your guild or a friend sees a KOS or WANTED player, they're pinned on the world map and the minimap where they were last seen – fading as the sighting gets older. Hover a pin: who saw them, when, and where they usually are.\n\nYour guild too, like OpenMap: guild members who run WatchX are dots in their class colour on your map, and you on theirs.",
           how = { "|cffffd100The WatchX button on the world map|r (top right) – how many are on it; click: what's shown",
-                  "|cffffd100Every one's last spot|r – all of them, however old (on that button)" },
+                  "|cffffd100Every one's last spot|r – all of them, however old (on that button)",
+                  "|cffffd100/wx guild|r – who in your guild shares where they are · |cffffd100Settings > Guild on the map|r" },
           ticks = {
             Tick("KOS and WANTED on the map", "world map and minimap", function() return db().kosMap ~= false end,
-                function(v) db().kosMap = v; if ns.RefreshSeenPins then ns.RefreshSeenPins() end end) } },
+                function(v) db().kosMap = v; if ns.RefreshSeenPins then ns.RefreshSeenPins() end end),
+            Tick("Guild on the map", "guild members with WatchX, and you on theirs – not in instances", function() return db().guildMap ~= false end,
+                function(v) if ns.SetGuildMap then ns.SetGuildMap(v) else db().guildMap = v end end) } },
         { title = "Combat helpers", img = "combat",
           text = "Small helpers for a fight, each where you put it: your class's procs, how much your shield still soaks up, the range to your target and theirs to you, low health, an exact swing timer – and a line when you dispel something, or an enemy dispels a buff off you.",
           how = { "|cffffd100Unlock bars|r (top of the settings) – drag them; they line up with each other",
@@ -20979,9 +21000,10 @@ do (function()
                 function(v) db().resCombo = v; if ns.RefreshResources then ns.RefreshResources() end end,
                 function() local _, c = UnitClass("player"); return c == "ROGUE" or c == "DRUID" end) } },
         { title = "Leveling and more", img = "leveling",
-          text = "An XP bar that says when you'll level, your XP boosts (rested, food, sleeping bag, campfire), an icon for each of your own buffs you're missing – click it to cast – and a warning before a buff runs out.",
+          text = "An XP bar that says when you'll level, your XP boosts (rested, food, sleeping bag, campfire), an icon for each of your own buffs you're missing – click it to cast – and a warning before a buff runs out. Learned a new rank? WatchX offers to put it on your action bars.",
           how = { "|cffffd100Shift-click the XP bar|r – count XP an hour again from now",
-                  "|cffffd100Click a rebuff icon|r – cast that buff" },
+                  "|cffffd100Click a rebuff icon|r – cast that buff",
+                  "|cffffd100/wx spells|r – look for new ranks of the spells on your bars now" },
           ticks = {
             Tick("XP bar", "below max level", function() return db().xpBar ~= false end, function(v) db().xpBar = v; if ns.RefreshXPBar then ns.RefreshXPBar() end end),
             Tick("XP boosts", "rested, XP food, sleeping bag …", function() return db().levelHelper ~= false end,
@@ -20990,7 +21012,9 @@ do (function()
             Tick("Buff warnings", "before a buff runs out", function() return db().buffWarn ~= false end, function(v) db().buffWarn = v end),
             Tick("…with a sound", "off: the warning without a sound", function() return db().buffSound ~= false end, function(v) db().buffSound = v end),
             Tick("Eating and drinking timer", "time left, what you'll get", function() return db().eatTimer ~= false end,
-                function(v) db().eatTimer = v; if ns.RefreshEating then ns.RefreshEating() end end) } },
+                function(v) db().eatTimer = v; if ns.RefreshEating then ns.RefreshEating() end end),
+            Tick("New spell ranks", "put them on your bars? Yes or No – a rank 1 beside the highest stays", function() return db().rankCheck ~= false end,
+                function(v) db().rankCheck = v end) } },
         { title = "Teleports and portals", img = "portals", show = Mage,
           text = "Mages: one button for every teleport and portal you know – click it, then the town. Forever's Scroll of Liminal Passage is there too, to each one in your party.",
           how = { "|cffffd100/wx ports macro|r – a macro for your action bars", "|cffffd100Shift-drag the list|r – the side of the button it opens on" },
@@ -21219,6 +21243,12 @@ end)() end
 -- Every new feature gets a line here, and a tick in the setup guide.
 do (function()
     local NEWS = {   -- newest first
+        { v = "2.47.0", items = {
+            { "New spell ranks on your bars", "Learned a new rank? WatchX looks at the spells on your action bars and asks: \"Frostbolt Rank 5 › Rank 6?\" – Yes puts it on those buttons (same place, same key), No keeps that rank and WatchX remembers it. A lower rank you keep next to the highest (a Frostbolt rank 1 for its slow) is left alone. /wx spells: look now. Settings > Spell ranks.",
+              "Interface\\Icons\\INV_Misc_Book_09", function() if ns.OpenWindow then ns.OpenWindow("ranks") end end },
+            { "Your guild on the map", "Like OpenMap: guild members who run WatchX show as dots in their class colour on your world map and minimap (their name under it, hover for level and zone) – and you on theirs. Not inside dungeons, raids or battlegrounds. On to start; off in Settings > Guild on the map (then you're on nobody's map either). /wx guild: who's sharing.",
+              "Interface\\Icons\\INV_Misc_Map_01", function() if ns.OpenWindow then ns.OpenWindow("guildmap") end end },
+        } },
         { v = "2.46.0", items = {
             { "Mana on top, if you like", "The health & mana bar can be flipped: your mana (energy, rage) on top, your health under it. Settings > Health & mana: Order – or unlocked, right-click it: Flip.",
               "Interface\\Icons\\INV_Potion_76", function() if ns.OpenWindow then ns.OpenWindow("resources") end end },

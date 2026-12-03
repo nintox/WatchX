@@ -101,6 +101,14 @@ Again any time: **What's new** at the top of the settings, or `/wx new`.
   enemy player, a rare up, attacked while idle or AFK.
 - **AFK logout warning** 5 minutes before, and a note when you've been logged out.
 
+## Guild
+
+- **Your guild on the map** – like OpenMap: guild members who run WatchX are dots in their class colour on your world
+  map (the zone and its continent, their name under the dot) and minimap; hover for level, class and zone. You show on
+  theirs the same way – only to your guild, never from inside a dungeon, raid or battleground. Members of your group
+  keep the game's own dot. One switch for both ways (Settings > Guild on the map, or the WatchX button on the world
+  map): off, you're on nobody's map and see nobody. `/wx guild` – who's sharing now.
+
 ## Rare scan (like unitscan)
 
 - A catalogue of 428 rares (from Questie's data), your own names, spawn alerts with a big target button,
@@ -110,6 +118,12 @@ Again any time: **What's new** at the top of the settings, or `/wx new`.
 
 - An XP bar with rested and quest XP, XP boosts (rested, XP food, sleeping bag, campfire and tent – its list also has what you throw on the fire, like Pouch of Violet Dust), and what a camp gave you (Camp Benefits).
 - An eating & drinking timer: time left, where your health / mana ends, a tick for each gain.
+- New spell ranks: after you learn a new rank (it waits till you close the trainer) and once after you log in, WatchX
+  looks at the spells on your action bars and asks "Frostbolt Rank 5 › Rank 6?" – Yes puts the new rank on those
+  buttons (same place, same key), No keeps that rank and is remembered (per character; Settings > Spell ranks lists
+  them, to be asked again). A lower rank you keep next to the highest (a Frostbolt rank 1 for its slow) is left alone;
+  with several ranks of a spell and none the highest, only the highest of them is offered. Macros are not touched,
+  nothing changes in a fight. `/wx spells` – look now, `/wx spells why` – what it sees, spell by spell.
 - A health & mana bar mid-screen (off unless you switch it on): your health and mana (energy, rage), a white spark
   to the next regen tick and a blue one for the 5-second rule after you spend mana; combo points under it for rogues
   and druids; while you cast, what the spell will cost lit on the mana bar; your shields on the health bar if you

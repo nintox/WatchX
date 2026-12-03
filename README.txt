@@ -19,6 +19,10 @@ PVP
 - PvP planner (/wx plan): what your rank gear costs, what you have, what's missing, and how many
   battlegrounds that is – learned from your own games. A small bar shows your rank and the BGs left.
 
+GUILD
+- Your guild on the map, like OpenMap: guild members who run WatchX as dots in their class colour on
+  the world map and minimap, and you on theirs (not in dungeons, raids or battlegrounds). /wx guild
+
 ALERTS
 - Phone alerts within a second (ntfy and/or Discord, with a screenshot): an enemy player,
   a rare up, attacked while idle. A warning 5 minutes before an AFK logout.
@@ -29,6 +33,9 @@ RARE SCAN (like unitscan)
 LEVELING
 - XP bar, XP boosts (rested, XP food, sleeping bag, campfire, Camp Benefits), eating & drinking timer,
   buff warnings, rebuff icons (click to cast the buff you're missing).
+- New spell ranks: learned a new rank? WatchX asks "Frostbolt Rank 5 > Rank 6?" for the spells on your
+  bars – Yes puts it there, No keeps that rank (remembered). A rank 1 you keep next to the highest
+  stays as it is. /wx spells
 - Health & mana bar mid-screen with the regen ticks and the 5-second rule, combo points under it (/wx res). Profiles (one per character),
   export / import of everything (/wx export).
 - Sizes: + / - in the settings (SIZE), or /wx size 150 for every bar at once.

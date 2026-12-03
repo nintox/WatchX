@@ -77,7 +77,11 @@ check(ev('pinned("Grim-Hex")'), "Every one's last spot: Grim too, however old")
 check(str(ev('WatchXMapButton.count:GetText()')) != "", "the button says how many: " + str(ev('WatchXMapButton.count:GetText()')))
 MENU = []
 ex('MENUI = nil; local m = NS.ShowMenu; NS.ShowMenu = function(_, title, items) MENUI = items end; WatchXMapButton:GetScript("OnClick")(WatchXMapButton); NS.ShowMenu = m')
-check(ev('#MENUI') == 5 and "Every one's last spot" in str(ev('MENUI[5][1]')), "its menu: on/off, 10 / 20 / 30 minutes, every one's last spot")
+check(ev('#MENUI') == 6 and "Every one's last spot" in str(ev('MENUI[5][1]')) and "Guild on the map" in str(ev('MENUI[6][1]')),
+      "its menu: on/off, 10 / 20 / 30 minutes, every one's last spot, your guild on the map")
+ex('MENUI[6][2]()')
+check(ev('NS.db.guildMap') == False, "…the guild line switches your guild's dots off")
+ex('NS.SetGuildMap(true)')
 ex('MENUI[2][2](); tick(0.1, 0.1)')
 check(not ev('NS.db.kosMapAll') and not ev('pinned("Grim-Hex")'), "back to the last 10 minutes: Grim gone again")
 serrs = list(ev('SAFEERRS').values())
