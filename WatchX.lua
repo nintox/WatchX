@@ -5169,8 +5169,18 @@ end
         return out
     end
     function ns.WatchXGuildReset() waxCache = nil end
+    -- runs WatchX? (heard from this session: a hello, an answer, anything of WatchX's – by guild or whisper)
+    function ns.HasWatchX(name)
+        local seen = ns.waxSeen
+        if not seen or type(name) ~= "string" then return false end
+        if seen[name] then return true end
+        for who in pairs(seen) do if Same(who, name) then return true end end
+        return false
+    end
     local function OnMessage(prefix, text, channel, from)
-        if not On() and db.kosTake == false and not KOSShare() then return end
+        -- (bounties and KOS both off: only who runs WatchX is noted, for Who's online – that off too: nothing)
+        local quiet = not On() and db.kosTake == false and not KOSShare()
+        if quiet and db.whoButton == false then return end
         text, channel, from = Plain(text), Plain(channel), Plain(from)
         if type(text) ~= "string" or type(from) ~= "string" or #text > 255 or #from > 60 then return end
         local f = {}
@@ -5196,7 +5206,15 @@ end
         if op0 == "H" and channel == "GUILD" and (not presenceAt or time() - presenceAt > 60) then
             presenceAt = time()
             SendVia({ VER, "I", tostring(ns.GetVersion and ns.GetVersion() or "") }, nil, true, false)
+        elseif op0 == "H" and channel == "WHISPER" and IsFriend(from) and not (ws.toldAt and time() - ws.toldAt < 60) then
+            -- a friend's hello: "I'm here too" back to them alone (before, only the guild was answered – a friend
+            -- online before you never showed as running WatchX)
+            ws.toldAt = time()
+            queue[#queue + 1] = { msg = table.concat({ VER, "I", tostring(ns.GetVersion and ns.GetVersion() or "") }, SEP),
+                chan = "WHISPER", to = from, at = time() }
+            sender:Show()
         end
+        if quiet then return end
         local kosOp = op0 == "K" or op0 == "U" or op0 == "X" or op0 == "Y" or op0 == "S"   -- (X / Y: kills and ganks; S: seen where)
         -- bounties and KOS each by their own settings (whispers only from your friends)
         local function From(guildKey, friendsKey)
@@ -5395,6 +5413,10 @@ end
                 -- ...and yours to those already online (before, a list only went to whoever logged in after you)
                 if On() or KOSShare() then
                     C_Timer.After(8, function() ns.Safe("wanted", function() if not replyAt then Reply() end end) end)
+                end
+                if not On() and not KOSShare() and db.whoButton ~= false then   -- (both off: a hello still, for Who's online)
+                    ns.helloNonce = tostring(math.random(100000, 999999))
+                    SendVia({ VER, "H", ns.helloNonce, tostring(ns.GetVersion and ns.GetVersion() or "") }, nil, true, true)
                 end
                 if On() then
                     ns.helloNonce = tostring(math.random(100000, 999999))

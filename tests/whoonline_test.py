@@ -1,5 +1,6 @@
 # Who's online on the world map (GuildMap.lua): a button beside WatchX's; its list – your guild and friends online
-# (Battle.net friends in this game too), guild first, name in class colour, level, zone; offline, the phone app and you
+# who run WatchX (Battle.net friends in this game too; anyone without WatchX left out), guild first, a search on top
+# (a name or a zone), a click beside it closes it; name in class colour, level, zone; offline, the phone app and you
 # left out, a friend in your guild once. Click a name: the map turns to them – a WatchX member: their own map, their dot
 # pulses; anyone else: the zone the game says (the zone, not a same-named cave; a dungeon: the zone it's in); a zone with
 # no map: said so. Right-click: whisper. Fresh from the game as it opens, and while it's open. Off: no button.
@@ -18,6 +19,7 @@ ROSTER = {
   { "Phone-Stone", "", 0, 60, "Mage", "Remote Chat", "", "", true, 0, "MAGE", 0, 0, true },
   { "Rikerud-Berg", "", 0, 48, "Mage", "Dustwallow Marsh", "", "", true, 0, "MAGE", 0, 0, false },
   { "Odd-Stone", "", 0, 30, "Priest", "Somewhere Odd", "", "", true, 0, "PRIEST", 0, 0, false },
+  { "Plain-Stone", "", 0, 50, "Hunter", "Tanaris", "", "", true, 0, "HUNTER", 0, 0, false },   -- (no WatchX)
 }
 function GetNumGuildMembers() return #ROSTER, #ROSTER end
 function GetGuildRosterInfo(i) local r = ROSTER[i] if r then return unpack(r, 1, 14) end end
@@ -28,6 +30,7 @@ FRIENDS = {
   { name = "Lys", level = 44, className = "Priest", area = "Tanaris", connected = true },
   { name = "Fyar", level = 60, className = "Shaman", area = "Orgrimmar", connected = true },   -- (in the guild too)
   { name = "Sovende", level = 20, className = "Druid", area = "Darnassus", connected = false },
+  { name = "Nils", level = 25, className = "Mage", area = "Tanaris", connected = true },   -- (no WatchX)
 }
 C_FriendList = { GetNumFriends = function() return #FRIENDS end, GetFriendInfoByIndex = function(i) return FRIENDS[i] end,
   ShowFriends = function() ASKED.friends = ASKED.friends + 1 end }
@@ -72,21 +75,34 @@ local HBDP = LibStub and LibStub("HereBeDragons-Pins-2.0", true)
 if HBDP then HBDP.AddWorldMapIconMap = function() return true end; HBDP.AddMinimapIconMap = function() return true end end
 function hear(m, from) fire("CHAT_MSG_ADDON", "WatchXPos", m, "GUILD", from) end
 function said(s) for _, l in ipairs(CHATLINES) do if tostring(l):find(s, 1, true) then return true end end return false end
+SAID = {}
+C_ChatInfo.SendAddonMessage = function(p, msg, chan, to) table.insert(SAID, chan .. "|" .. tostring(to) .. "|" .. msg) end
+function wax(from, chan, ...) fire("CHAT_MSG_ADDON", "WatchX", table.concat({ "W1", ... }, "~"), chan or "GUILD", from) end
+function sent(s) local n = 0 for _, m in ipairs(SAID) do if m:find(s, 1, true) then n = n + 1 end end return n end
 ''')
 W = 'NS.GuildMap.Who'
 # Bram runs WatchX: his spot came by the guild channel
 ex('hear("P\\t1445\\t4000\\t6000\\tWARRIOR\\t40\\tabcdef", "Bram-Stone")')
+# who else runs WatchX: heard on the guild channel (an answer to a hello), and friends by whisper
+ex('wax("Fyar-Stone", "GUILD", "I", "2.48.1"); wax("Goggen-Stone", "GUILD", "I", "2.48.0"); wax("Odd-Stone", "GUILD", "I", "2.48.1")')
+ex('wax("Akton-Stone", "GUILD", "I", "2.48.1"); wax("Kari-Fjell", "WHISPER", "I", "2.48.1")')
+# a friend's hello: "here too" back to them alone (once a minute) – a stranger's: nothing
+ex('SAID = {}; wax("Lys", "WHISPER", "H", "987", "2.48.1"); tick(2, 0.5)')
+check(ev('sent("WHISPER|Lys|W1~I~")') == 1, "a friend's hello by whisper: 'here too' back to them alone")
+ex('SAID = {}; wax("Lys", "WHISPER", "H", "988", "2.48.1"); wax("Stranger-Far", "WHISPER", "H", "989", "2.48.1"); tick(2, 0.5)')
+check(ev('sent("~I~")') == 0, "…again within the minute, or a stranger's: no answer")
 # the map opens
 ex('WorldMapFrame:Hide(); WorldMapFrame:Show(); tick(0.5, 0.1)')
 check(ev('WatchXWhoButton ~= nil and WatchXWhoButton:IsShown()'), "the map opened: a Who's online button on it")
 check(ev('WatchXMapButton == nil or (WatchXWhoButton:GetPoint(1)) == "TOPLEFT" and select(2, WatchXWhoButton:GetPoint(1)) == WatchXMapButton'),
       "…beside WatchX's own button (it goes where that one goes)")
-check(ev('WatchXWhoButton.count:GetText()') == 6, "…its count: 6 online (guild and friends; offline, the phone app and you left out)")
+check(ev('WatchXWhoButton.count:GetText()') == 6, "…its count: 6 online with WatchX (no WatchX, offline, the phone app and you left out)")
 # the list
 ex('WatchXWhoButton:GetScript("OnClick")(WatchXWhoButton, "LeftButton"); tick(0.3, 0.1)')
 check(ev('WatchXWhoList:IsShown()'), "click: the list")
 check(ev('ASKED.roster') >= 1 and ev('ASKED.friends') >= 1, "…the game's roster and friends list asked for fresh")
-check("4 guild · 2 friends" in str(ev('WatchXWhoList.title:GetText()')), "…'Online 4 guild · 2 friends' (a friend in your guild counted once)")
+check("With WatchX" in str(ev('WatchXWhoList.title:GetText()')) and "4 guild · 2 friends" in str(ev('WatchXWhoList.title:GetText()')),
+      "…'With WatchX 4 guild · 2 friends' (a friend in your guild counted once)")
 ex(r'''
 function shown() local t = {}
   for _, f in ipairs(FRAMES) do if f.__parent == WatchXWhoList and f.head and f.__shown then
@@ -96,7 +112,25 @@ function row(n) for _, f in ipairs(FRAMES) do if f.__parent == WatchXWhoList and
 lst = ev('shown()')
 print("    " + str(lst))
 check(lst == "#GUILD · 4,Bram-Stone,Fyar-Stone,Goggen-Stone,Odd-Stone,#FRIENDS · 2,Kari,Lys",
-      "…guild first, then friends (Battle.net in this game too, not another game), by name")
+      "…guild first, then friends (Battle.net in this game too, not another game), by name; Plain and Nils (no WatchX) left out")
+# the search: a name or a zone
+ex('local s = WatchXWhoList.search; s:SetText("tanar"); s:GetScript("OnTextChanged")(s); tick(0.3, 0.1)')
+check(ev('shown()') == "#FRIENDS · 2,Kari,Lys", "search 'tanar': those in Tanaris – " + str(ev('shown()')))
+ex('local s = WatchXWhoList.search; s:SetText("GOG"); s:GetScript("OnTextChanged")(s); tick(0.3, 0.1)')
+check(ev('shown()') == "#GUILD · 1,Goggen-Stone", "search 'GOG': Goggen (a name, any case)")
+ex('local s = WatchXWhoList.search; s:SetText("zzz"); s:GetScript("OnTextChanged")(s); tick(0.3, 0.1)')
+check(ev('WatchXWhoList.empty:IsShown()') and "No one by that name" in str(ev('WatchXWhoList.empty:GetText()')), "…no match: said so")
+ex('local s = WatchXWhoList.search; s:SetText(""); s:GetScript("OnTextChanged")(s); tick(0.3, 0.1)')
+check(ev('shown()') == lst, "…emptied: everyone again")
+# a click beside the list closes it; on it, or on its button, not
+ex('WatchXWhoList.IsMouseOver = function() return true end; fire("GLOBAL_MOUSE_DOWN", "LeftButton")')
+check(ev('WatchXWhoList:IsShown()'), "a click on the list: it stays")
+ex('WatchXWhoList.IsMouseOver = nil; WatchXWhoButton.IsMouseOver = function() return true end; fire("GLOBAL_MOUSE_DOWN", "LeftButton")')
+check(ev('WatchXWhoList:IsShown()'), "a click on its button: left to the button (it toggles)")
+ex('WatchXWhoButton.IsMouseOver = nil; fire("GLOBAL_MOUSE_DOWN", "LeftButton")')
+check(not ev('WatchXWhoList:IsShown()'), "a click beside it: closed")
+ex('fire("GLOBAL_MOUSE_DOWN", "LeftButton"); WatchXWhoButton:GetScript("OnClick")(WatchXWhoButton, "LeftButton"); tick(0.3, 0.1)')
+check(ev('WatchXWhoList:IsShown()') and ev('shown()') == lst, "…opened again with its button")
 check(ev('(WatchXWhoList:GetPoint(1))') == "TOPLEFT" and ev('select(2, WatchXWhoList:GetPoint(1)) == WatchXWhoButton'),
       "…hanging beside the button (not over the game's buttons in the map's corner)")
 check(ev('row("Bram-Stone").zone:GetText()') == "Dustwallow Marsh" and "40" in str(ev('row("Bram-Stone").name:GetText()')),
@@ -112,7 +146,7 @@ ex('tick(5, 0.5)')
 check(not ev('NS.GuildMap.members["Bram-Stone"].pins.world.pingAnim:IsPlaying()'), "…for a few seconds")
 ex('MAPID = nil; local r = row("Fyar-Stone"); r:GetScript("OnClick")(r, "LeftButton")')
 check(ev('MAPID') == 1454 and "somewhere in Orgrimmar" in str(ev('WatchXWhoList.foot:GetText()')),
-      "no WatchX: the zone the game says ('somewhere in Orgrimmar')")
+      "no spot shared: the zone the game says ('somewhere in Orgrimmar')")
 ex('MAPID = nil; local r = row("Goggen-Stone"); r:GetScript("OnClick")(r, "LeftButton")')
 check(ev('MAPID') == 1446, "in a dungeon (Zul'Farrak): the zone it's in (Tanaris)")
 ex('NS.GuildMap.members["Bram-Stone"] = nil; MAPID = nil; local r = row("Bram-Stone"); r:GetScript("OnClick")(r, "LeftButton")')
@@ -139,7 +173,8 @@ ex('WorldMapFrame:Hide()')
 check(ev('WatchXWhoList:IsShown()'), "(the list stays open with the map closed – the game hides it with the map)")
 # /wx online
 ex('CHATLINES = {}; SlashCmdList.WATCHX("online")')
-check(ev('said("Online: 5 in your guild · 2 friends")') and ev('said("Bram")') and ev('said("Orgrimmar")'), "/wx online: the list in the chat")
+check(ev('said("Online with WatchX: 5 in your guild · 2 friends")') and ev('said("Bram")') and ev('said("Orgrimmar")')
+      and ev('said("2 online without it")') and not ev('said("Plain")'), "/wx online: the list in the chat (without WatchX: a count)")
 # off
 ex('WorldMapFrame:Show(); NS.SetWhoButton(false); tick(0.5, 0.1)')
 check(not ev('WatchXWhoButton:IsShown()') and not ev('WatchXWhoList:IsShown()'), "switched off: no button, no list")
@@ -148,6 +183,8 @@ check(ev('WatchXWhoButton:IsShown()'), "…on: back")
 # no guild, no friends: an empty list says so
 ex('ROSTER, FRIENDS, BNET = {}, {}, {}; WatchXWhoList:Hide(); WatchXWhoList:Show(); tick(0.3, 0.1)')
 check(ev('WatchXWhoList.empty:IsShown()') and "0 guild · 0 friends" in str(ev('WatchXWhoList.title:GetText()')), "no one online: said so")
+ex('ROSTER = { { "Plain-Stone", "", 0, 50, "Hunter", "Tanaris", "", "", true, 0, "HUNTER", 0, 0, false } }; WatchXWhoList:Hide(); WatchXWhoList:Show(); tick(0.3, 0.1)')
+check("1 online without it" in str(ev('WatchXWhoList.empty:GetText()')), "only some without WatchX: '(1 online without it)'")
 
 errs = errors(ev)
 check(len(errs) == 0, "no Lua errors " + (str(errs[0])[:400] if errs else ""))

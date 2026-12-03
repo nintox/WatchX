@@ -23,8 +23,9 @@ GUILD
 - Your guild on the map, like OpenMap: guild members who run WatchX as dots in their class colour on
   the world map and minimap, and you on theirs (not in dungeons, raids or battlegrounds). /wx guild
   Share my position (on to start): off, you're hidden and still see them. /wx guild hide / show
-- Who's online on the map: a button on the world map lists your guild and friends online, with
-  their zone. Click a name: the map turns to them (their dot pulses with WatchX). /wx online
+- Who's online on the map: a button on the world map lists your guild and friends online with
+  WatchX, with their zone, and a search. Click a name: the map turns to them (their dot pulses).
+  A click beside the list closes it. /wx online
 
 ALERTS
 - Phone alerts within a second (ntfy and/or Discord, with a screenshot): an enemy player,

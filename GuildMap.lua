@@ -343,8 +343,8 @@ function G.Command(rest)
 end
 
 -- ---------------------------------------------------------------- who's online: a list on the world map
--- A button beside WatchX's on the world map: your guild and your friends who are online now – their name in their
--- class colour, level, the zone. Click one: the map turns to them. One with WatchX: their dot, which pulses a moment;
+-- A button beside WatchX's on the world map: your guild and your friends who are online now and run WatchX – their
+-- name in their class colour, level, the zone (a search above: a name or a zone). Click one: the map turns to them. One with WatchX: their dot, which pulses a moment;
 -- in your group: the game's own dot; anyone else: the zone the game says they're in ("somewhere here" – the game
 -- gives no spot). Right-click: whisper. Read only while the list is open (the game's guild roster and friends list,
 -- asked for fresh as it opens), at most once a second; the button's count when the map opens.
@@ -352,6 +352,8 @@ local W = {}
 G.Who = W
 local ROW_H, WIDTH = 18, 236
 local list, rows, panel, btn, offset, readAt, note = {}, {}, nil, nil, 0, -99, nil
+local TOP = 52   -- (the rows start under the title and the search)
+W.others = 0     -- (online, but without WatchX: left out)
 local function WhoOn() return Opt("whoButton") end
 local function NameRGB(cls)
     if cls and RAID_CLASS_COLORS and RAID_CLASS_COLORS[cls] then return ClassRGB(cls) end
@@ -371,16 +373,27 @@ local function ClassFile(loc)
     local up = loc:upper()
     return RAID_CLASS_COLORS and RAID_CLASS_COLORS[up] and up or nil
 end
--- everyone online: guild first, then friends (a friend in your guild once, in the guild)
+-- runs WatchX: heard from this session (a hello, an answer to yours, anything of WatchX's), or their dot on the map
+local function Member(name)   -- their WatchX spot, by their name (with or without the realm)
+    if members[name] then return name, members[name] end
+    local s = Short(name):lower()
+    for k, mb in pairs(members) do if Short(k):lower() == s then return k, mb end end
+end
+function W.HasWatchX(name)
+    return (Member(name)) ~= nil or (ns.HasWatchX ~= nil and ns.HasWatchX(name))
+end
+-- everyone online with WatchX: guild first, then friends (a friend in your guild once, in the guild)
 function W.Read()
     wipe(list)
     local seen = {}
+    W.others = 0
     local function Add(kind, name, lvl, cls, zone)
         name, zone = Plain(name), Plain(zone)
         if type(name) ~= "string" or name == "" or (ns.IsMe and ns.IsMe(name)) then return end
         local k = Short(name):lower()
         if seen[k] then return end
         seen[k] = true
+        if not W.HasWatchX(name) then W.others = W.others + 1 return end
         lvl = tonumber(Plain(lvl))
         list[#list + 1] = { kind = kind, name = name, lvl = lvl and lvl > 0 and lvl or nil, cls = cls,
             zone = type(zone) == "string" and zone ~= "" and zone or nil }
@@ -503,11 +516,6 @@ function G.Ping(name)
     end
 end
 
-local function Member(name)   -- their WatchX spot, by their name (with or without the realm)
-    if members[name] then return name, members[name] end
-    local s = Short(name):lower()
-    for k, mb in pairs(members) do if Short(k):lower() == s then return k, mb end end
-end
 -- where on the map: their WatchX dot, the game's own (your group), else their zone
 function W.Where(e, quick)   -- (quick: their dot or your group only – no zone looked up)
     local key, mb = Member(e.name)
@@ -551,7 +559,7 @@ function W.Go(e)
         ns.TurnMap(m)
         if how == "dot" then G.Ping(key); note = who .. " – here, the dot that pulses"
         elseif how == "group" then note = who .. " – in your group: the game's own dot"
-        else note = who .. " – somewhere in " .. (e.zone or ZoneName(m) or "this zone") .. " (no WatchX: no spot)" end
+        else note = who .. " – somewhere in " .. (e.zone or ZoneName(m) or "this zone") .. " (no spot shared)" end
     end
     W.Paint()
 end
@@ -634,20 +642,28 @@ local function Anchor()
     return (parent:GetHeight() or 400) - 16
 end
 -- the lines: a heading for each group, then its people
-local lines = {}
+local lines, found = {}, {}
+local function Matches(e, q)
+    return q == "" or e.name:lower():find(q, 1, true) ~= nil or (e.zone ~= nil and e.zone:lower():find(q, 1, true) ~= nil)
+end
 function W.Paint()
     if not (panel and panel:IsShown()) then return end
-    wipe(lines)
+    wipe(lines); wipe(found)
     local g, f = Count()
-    local last
+    local q = (panel.search:GetText() or ""):lower():gsub("^%s+", ""):gsub("%s+$", "")
+    local n = { guild = 0, friend = 0 }
     for _, e in ipairs(list) do
+        if Matches(e, q) then found[#found + 1] = e; n[e.kind] = n[e.kind] + 1 end
+    end
+    local last
+    for _, e in ipairs(found) do
         if e.kind ~= last then
             last = e.kind
-            lines[#lines + 1] = { head = (e.kind == "guild" and ("GUILD · " .. g) or ("FRIENDS · " .. f)) }
+            lines[#lines + 1] = { head = (e.kind == "guild" and ("GUILD · " .. n.guild) or ("FRIENDS · " .. n.friend)) }
         end
         lines[#lines + 1] = e
     end
-    local room = math.floor((Anchor() - 26 - 30) / ROW_H)
+    local room = math.floor((Anchor() - TOP - 30) / ROW_H)
     local fit = math.max(3, math.min(room, #lines))
     offset = math.max(0, math.min(offset, #lines - fit))
     for i = 1, math.max(fit, #rows) do
@@ -655,7 +671,7 @@ function W.Paint()
         local it = i <= fit and lines[i + offset] or nil
         if b then
             b:ClearAllPoints()
-            b:SetPoint("TOPLEFT", panel, "TOPLEFT", 6, -26 - (i - 1) * ROW_H)
+            b:SetPoint("TOPLEFT", panel, "TOPLEFT", 6, -TOP - (i - 1) * ROW_H)
             if not it then b:Hide(); b.e = nil
             elseif it.head then
                 b.e = nil
@@ -676,10 +692,16 @@ function W.Paint()
             end
         end
     end
-    panel.title:SetText(("Online  |cffaaaaaa%d guild · %d friends|r"):format(g, f))
-    panel.empty:SetShown(#list == 0)
+    panel.title:SetText(("With WatchX  |cffaaaaaa%d guild · %d friends|r"):format(g, f))
+    if #list == 0 then
+        panel.empty:SetText("No one in your guild or on your friends list with WatchX is online"
+            .. (W.others > 0 and (" (" .. W.others .. " online without it)") or "") .. ".")
+    elseif #found == 0 then
+        panel.empty:SetText("No one by that name or in that zone.")
+    end
+    panel.empty:SetShown(#found == 0)
     panel.foot:SetText(note or (#lines > fit and "Scroll for more · click a name: on the map" or "Click a name: on the map · right-click: whisper"))
-    panel:SetHeight(26 + fit * ROW_H + 30)
+    panel:SetHeight(TOP + fit * ROW_H + 30)
 end
 function W.Refresh()
     if not (panel and panel:IsShown()) then return end
@@ -706,9 +728,32 @@ local function Panel()
     x:SetPushedTexture("Interface\\Buttons\\UI-Panel-MinimizeButton-Down")
     x:SetHighlightTexture("Interface\\Buttons\\UI-Panel-MinimizeButton-Highlight", "ADD")
     x:SetScript("OnClick", function() panel:Hide() end)
+    -- the search: a name or a zone (as you type, a moment after the last letter)
+    local sb = CreateFrame("EditBox", nil, panel, "InputBoxTemplate")
+    sb:SetSize(WIDTH - 28, 20)
+    sb:SetPoint("TOPLEFT", panel, "TOPLEFT", 16, -26)
+    sb:SetAutoFocus(false)
+    sb:SetMaxLetters(30)
+    sb.hint = sb:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    sb.hint:SetPoint("LEFT", sb, "LEFT", 2, 0)
+    sb.hint:SetText("Search a name or a zone...")
+    local typed
+    sb:SetScript("OnTextChanged", function(self)
+        self.hint:SetShown(self:GetText() == "" and not self:HasFocus())
+        offset = 0
+        if not (C_Timer and C_Timer.NewTimer) then W.Paint() return end
+        if typed then typed:Cancel() end
+        typed = C_Timer.NewTimer(0.15, function() typed = nil; ns.Safe("who's online", W.Paint) end)
+    end)
+    sb:SetScript("OnEditFocusGained", function(self) self.hint:Hide() end)
+    sb:SetScript("OnEditFocusLost", function(self) self.hint:SetShown(self:GetText() == "") end)
+    sb:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
+    sb:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
+    panel.search = sb
     panel.empty = panel:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-    panel.empty:SetPoint("TOPLEFT", panel, "TOPLEFT", 12, -32)
-    panel.empty:SetText("No one in your guild or friends list is online.")
+    panel.empty:SetPoint("TOPLEFT", panel, "TOPLEFT", 12, -TOP - 4)
+    panel.empty:SetPoint("RIGHT", panel, "RIGHT", -10, 0)
+    panel.empty:SetJustifyH("LEFT")
     panel.foot = panel:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     panel.foot:SetPoint("BOTTOMLEFT", panel, "BOTTOMLEFT", 10, 9)
     panel.foot:SetPoint("RIGHT", panel, "RIGHT", -8, 0)
@@ -717,14 +762,29 @@ local function Panel()
     panel.foot:SetTextColor(0.8, 0.8, 0.8)
     panel:SetScript("OnMouseWheel", function(_, d) offset = offset - d * 3; W.Paint() end)
     -- (shown with the map while it's open – the game hides it with the map, and shows it again)
-    panel:SetScript("OnShow", function() note = nil; Ask(); W.Refresh() end)
+    -- A click anywhere else closes it (its own button toggles it): the game says when the mouse goes down, only
+    -- while it's open – nothing each frame.
+    panel:SetScript("OnShow", function(self)
+        note = nil
+        pcall(self.RegisterEvent, self, "GLOBAL_MOUSE_DOWN")
+        Ask(); W.Refresh()
+    end)
+    panel:SetScript("OnHide", function(self)
+        pcall(self.UnregisterEvent, self, "GLOBAL_MOUSE_DOWN")
+        self.search:ClearFocus()
+    end)
+    panel:SetScript("OnEvent", function(self, event)
+        if event ~= "GLOBAL_MOUSE_DOWN" or not self:IsVisible() or self:IsMouseOver() then return end
+        if btn and btn:IsMouseOver() then return end
+        self:Hide()
+    end)
     panel:Hide()
     return panel
 end
 function W.Toggle()
     if not WorldMapFrame then return end
     local p = Panel()
-    if p:IsShown() then p:Hide() else offset = 0; p:Show() end
+    if p:IsShown() then p:Hide() else offset = 0; p.search:SetText(""); p:Show() end
 end
 -- the button: beside WatchX's own on the map (it goes where that one goes – Shift-drag that one)
 function W.Button()
@@ -747,7 +807,7 @@ function W.Button()
             GameTooltip:SetOwner(self, "ANCHOR_LEFT")
             GameTooltip:AddLine("Who's online", 1, 0.82, 0)
             local g, f = Count()
-            GameTooltip:AddLine(g .. " in your guild · " .. f .. " friends", 1, 1, 1)
+            GameTooltip:AddLine(g .. " in your guild · " .. f .. " friends – with WatchX", 1, 1, 1)
             GameTooltip:AddLine("Click: the list – click a name and the map turns to them", 0.7, 0.7, 0.7, true)
             GameTooltip:Show()
         end)
@@ -801,7 +861,8 @@ function W.Command()
     Ask()
     W.Read()
     local g, f = Count()
-    ns.Print(("Online: %d in your guild · %d friends%s"):format(g, f, #list > 0 and "" or " – no one"))
+    ns.Print(("Online with WatchX: %d in your guild · %d friends%s"):format(g, f, #list > 0 and "" or " – no one")
+        .. (W.others > 0 and (" |cffaaaaaa(" .. W.others .. " online without it)|r") or ""))
     for i, e in ipairs(list) do
         if i > 40 then ns.Print("  +" .. (#list - 40) .. " more – the list on the world map") break end
         local r, gg, b = NameRGB(e.cls)
@@ -841,7 +902,7 @@ function ns.BuildGuildMapSettings()
         "guildShare", function() ns.SetGuildShare(Opt("guildShare")) end)
     check("On the minimap too", "the ones near you, as small dots", "guildMini", function() ns.Safe("guild map", G.PlaceAll) end)
     check("Names on the world map", "their first name under the dot", "guildNames", function() ns.Safe("guild map", G.PlaceAll) end)
-    check("Who's online on the map", "a button on the world map: your guild and friends online – click a name, the map turns to them",
+    check("Who's online on the map", "a button on the world map: your guild and friends online with WatchX – click a name, the map turns to them",
         "whoButton", function() ns.Safe("who's online", G.Who.Button) end)
     y = y - 8
     local head = page:CreateFontString(nil, "OVERLAY", "GameFontNormal")
@@ -867,8 +928,9 @@ function ns.BuildGuildMapSettings()
         "Members in your party or raid get no WatchX dot – the game shows them already.",
         "Hover a dot: who, level and class, the zone. Several on one spot share the tooltip.",
         "Who's online (the button beside WatchX's on the world map): everyone in your guild and on your friends list who's "
-            .. "online, and their zone – with or without WatchX. Click a name: the map turns to them (their dot pulses; "
-            .. "without WatchX the game only says the zone). Right-click: whisper.",
+            .. "online and runs WatchX, and their zone – search a name or a zone at the top. Click a name: the map turns to "
+            .. "them (their dot pulses; a friend outside your guild: the zone the game says). Right-click: whisper. A click "
+            .. "beside the list closes it.",
         "|cffffd100/wx guild|r – who's sharing now, and where  ·  |cffffd100/wx guild hide|r / |cffffd100show|r – your own spot"
             .. "  ·  |cffffd100/wx online|r – who's online",
     }, "\n"))

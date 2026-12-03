@@ -21142,7 +21142,7 @@ do (function()
           how = { "|cffffd100The WatchX button on the world map|r (top right) – how many are on it; click: what's shown",
                   "|cffffd100Every one's last spot|r – all of them, however old (on that button)",
                   "|cffffd100/wx guild|r – who in your guild shares where they are · |cffffd100Settings > Guild on the map|r",
-                  "|cffffd100Who's online|r – the button beside it: your guild and friends; click a name, the map turns to them · |cffffd100/wx online|r" },
+                  "|cffffd100Who's online|r – the button beside it: your guild and friends with WatchX, a search on top; click a name, the map turns to them · |cffffd100/wx online|r" },
           ticks = {
             Tick("KOS and WANTED on the map", "world map and minimap", function() return db().kosMap ~= false end,
                 function(v) db().kosMap = v; if ns.RefreshSeenPins then ns.RefreshSeenPins() end end),
@@ -21150,7 +21150,7 @@ do (function()
                 function(v) if ns.SetGuildMap then ns.SetGuildMap(v) else db().guildMap = v end end),
             Tick("…share my position", "your guild sees where you are – off: you still see theirs", function() return db().guildShare ~= false end,
                 function(v) if ns.SetGuildShare then ns.SetGuildShare(v) else db().guildShare = v end end),
-            Tick("Who's online on the map", "your guild and friends – click a name: the map turns to them", function() return db().whoButton ~= false end,
+            Tick("Who's online on the map", "your guild and friends with WatchX – click a name: the map turns to them", function() return db().whoButton ~= false end,
                 function(v) if ns.SetWhoButton then ns.SetWhoButton(v) else db().whoButton = v end end) } },
         { title = "Combat helpers", img = "combat",
           text = "Small helpers for a fight, each where you put it: your class's procs, how much your shield still soaks up, the range to your target and theirs to you, low health, an exact swing timer – and a line when you dispel something, or an enemy dispels a buff off you.",
@@ -21468,6 +21468,8 @@ end)() end
 do (function()
     local NEWS = {   -- newest first
         { v = "2.48.1", items = {
+            { "Who's online: only WatchX, and a search", "The Who's online list on the world map now shows only those in your guild and on your friends list who run WatchX (it said everyone before – 73 in a big guild). A search at the top finds a name or a zone as you type, and a click beside the list closes it. A friend who was online before you now shows too: WatchX answers a friend's hello the way it answers the guild's.",
+              "Interface\\Icons\\INV_Misc_GroupNeedMore", function() if ns.OpenWindow then ns.OpenWindow("guildmap") end end },
             { "Portal seller: never the town you're in", "The portal seller knows which town you stand in, and doesn't sell a portal there: in Darnassus you sell Stormwind and Ironforge, in Ironforge Stormwind and Darnassus, in Stormwind Ironforge and Darnassus. \"Where to?\" names only those, a request for the town you're in is left alone, and the ledger says where you are. Fly on and it changes with you.",
               "Interface\\Icons\\Spell_Arcane_PortalDarnassus", function() if ns.OpenWindow then ns.OpenWindow("sell") end end },
         } },
