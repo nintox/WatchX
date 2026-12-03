@@ -864,6 +864,38 @@ function ns.SellMove(on)
     end
 end
 
+-- ---------------------------------------------------------------- sounds: an invite, a new one in your group
+-- While you sell (not in an instance): someone invites you – a buyer often does – and someone joins your group (you
+-- joining theirs too): each its own sound, picked in Settings > Portal seller (off there: none). One a second at most.
+ns.SOUND_DEFAULTS = ns.SOUND_DEFAULTS or {}
+ns.SOUND_DEFAULTS.sellInvite, ns.SOUND_DEFAULTS.sellJoin = "ready", "quest"
+P.inGroup = {}
+local soundAt = {}
+function P.Sound(kind)
+    if not (Selling() and not InInstance()) or not (ns.SoundChoice and ns.PlayChoice) then return false end
+    local now = GetTime()
+    if now - (soundAt[kind] or -99) < 1 then return false end
+    local key = ns.SoundChoice(kind)
+    if key == "off" then return false end
+    soundAt[kind] = now
+    return ns.PlayChoice(key)
+end
+-- who's in your group besides you (names), the party or the raid
+function P.GroupSet()
+    local out, raid = {}, Call(IsInRaid) == true
+    for i = 1, raid and 40 or 4 do
+        local name = Call(UnitName, (raid and "raid" or "party") .. i)
+        if type(name) == "string" and name ~= "" and name ~= UNKNOWNOBJECT and not (ns.IsMe and ns.IsMe(name)) then out[name] = true end
+    end
+    return out
+end
+function P.GroupChanged(quiet)
+    local now, new = P.GroupSet(), nil
+    for k in pairs(now) do if not P.inGroup[k] then new = k end end
+    P.inGroup = now
+    if new and not quiet then P.Sound("sellJoin") end
+end
+
 -- ---------------------------------------------------------------- on, off
 local CHAT = { CHAT_MSG_SAY = false, CHAT_MSG_YELL = false, CHAT_MSG_WHISPER = true, CHAT_MSG_CHANNEL = false }
 local ev = CreateFrame("Frame")
@@ -914,7 +946,7 @@ local trade
 if not (ev.RegisterUnitEvent and pcall(ev.RegisterUnitEvent, ev, "UNIT_SPELLCAST_SUCCEEDED", "player")) then   -- (yours only)
     pcall(ev.RegisterEvent, ev, "UNIT_SPELLCAST_SUCCEEDED")
 end
-for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "ZONE_CHANGED_NEW_AREA", "GROUP_ROSTER_UPDATE",
+for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "ZONE_CHANGED_NEW_AREA", "GROUP_ROSTER_UPDATE", "PARTY_INVITE_REQUEST",
     "TRADE_SHOW", "TRADE_MONEY_CHANGED", "TRADE_ACCEPT_UPDATE", "TRADE_CLOSED", "UI_INFO_MESSAGE", "MERCHANT_SHOW",
     "PLAYER_REGEN_ENABLED", "SPELLS_CHANGED", "LEARNED_SPELL_IN_TAB", "BAG_UPDATE_DELAYED" }) do
     pcall(ev.RegisterEvent, ev, e)
@@ -976,10 +1008,14 @@ ev:SetScript("OnEvent", function(_, event, a1, a2, a3, a4)
         P.Forget()
     elseif event == "PLAYER_REGEN_ENABLED" then
         if pending then ns.Safe("portal seller", P.Refresh) end
+    elseif event == "PARTY_INVITE_REQUEST" then   -- (someone invites you: a buyer, mostly)
+        local who = Plain(a1)
+        if not (type(who) == "string" and P.Blocked(who)) then ns.Safe("portal seller", P.Sound, "sellInvite") end
     elseif event == "BAG_UPDATE_DELAYED" or event == "GROUP_ROSTER_UPDATE" then
-        if event == "GROUP_ROSTER_UPDATE" then ns.Safe("portal seller", P.Roster) end
+        if event == "GROUP_ROSTER_UPDATE" then ns.Safe("portal seller", P.Roster); ns.Safe("portal seller", P.GroupChanged) end
         if panel and panel:IsShown() then ns.Safe("portal seller", P.Texts) end
     else   -- (in or out of an instance: hidden there, back after; another town: other portals for sale)
+        if event == "PLAYER_ENTERING_WORLD" then ns.Safe("portal seller", P.GroupChanged, true) end   -- (who's there already: no sound)
         ns.Safe("portal seller", P.Refresh)
         if P.BookRefresh then ns.Safe("portal seller", P.BookRefresh) end
         if ns.RefreshSellPage then ns.Safe("portal seller", ns.RefreshSellPage) end
@@ -1383,6 +1419,11 @@ function ns.BuildSellSettings()
     check("Test mode – nothing is sent", "what would be sent is said in your chat (/wx sell test: a pretend buyer)", "sellTest", false,
         function() P.Refresh() end)
     check("A sound for a new request", "a whisper's sound", "sellSound", true)
+    for _, s in ipairs({ { "sellInvite", "Someone invites you" }, { "sellJoin", "Someone joins your group" } }) do
+        local b = ns.SoundRow(page, L + 4, 240, y, s[1], s[2], "while you sell")
+        refresh[#refresh + 1] = b.Paint
+        y = y - 27
+    end
     check("Open the ledger when you start", "a window: who's waiting and where to, who paid (and who got a portal and didn't), every trade",
         "sellBook", true)
     heading("PRICE")
@@ -1459,6 +1500,8 @@ function ns.BuildSellSettings()
             .. "in 5 minutes. No town said: it asks where to, and their answer fills it in.",
         "Never the town you're in: in Darnassus you sell Stormwind and Ironforge, in Ironforge Stormwind and Darnassus – "
             .. "a request for the town you stand in is left alone, and \"where to?\" names only the others.",
+        "Sounds while you sell: a whisper's for a new request, Ready check when someone invites you, Quest done when "
+            .. "someone joins your group – each picked above (Off: none), > plays it.",
         "After you cast a portal its buyers' rows go faint for a minute, then go: noted as sales. A trade with one of them "
             .. "notes what they paid. Trades are always yours to accept.",
         "The ledger (the book on the panel, /wx sell log): every buyer – where to, how far (whispered, invited, in your "

@@ -163,7 +163,8 @@ Again any time: **What's new** at the top of the settings, or `/wx new`.
   price and where you are, invites them (once per player in 5 minutes, only for a portal you know) and lists them in a
   small panel: click one and the portal is cast – your click, the game's own spell button. No town said: it asks
   where to. Never the town you're in: in Darnassus you sell Stormwind and Ironforge, in Ironforge Stormwind and
-  Darnassus. After a portal, a trade with a buyer notes what they paid. A "Don't sell to" list, test mode (`/wx sell
+  Darnassus. A sound when someone invites you and when someone joins your group (each picked, or off, in the
+  settings). After a portal, a trade with a buyer notes what they paid. A "Don't sell to" list, test mode (`/wx sell
   test`: a pretend buyer), the Rune of Portals' vendor price and your sales: Settings > Portal seller. Off after each
   login; nothing in instances.
   The ledger opens beside it while you sell (or the book on the panel, `/wx sell log`): every buyer – where to, how far

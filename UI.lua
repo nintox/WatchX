@@ -7018,11 +7018,36 @@ ns.SOUND_KINDS = {   -- (in the settings in this order)
     { kind = "dispel",    label = "Your dispels",      def = "off", hint = "you took something off" },
     { kind = "dispelled", label = "Dispelled off you", def = "alarm1", hint = "an enemy took a buff off you" },
 }
+ns.SOUND_DEFAULTS = ns.SOUND_DEFAULTS or {}   -- (sounds of other pages, not PvP's: kind -> its normal)
 function ns.SoundChoice(kind)
     local v = type(db().sounds) == "table" and db().sounds[kind]
     if v then return v end
     for _, k in ipairs(ns.SOUND_KINDS) do if k.kind == kind then return k.def end end
-    return "off"
+    return ns.SOUND_DEFAULTS[kind] or "off"
+end
+-- a sound to pick on any settings page: Label ....... [ Ready check v ] [>]  hint – the picker's list, > plays it
+function ns.SoundRow(page, x, ctrl, y, kind, label, hint)
+    local lab = page:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    lab:SetPoint("TOPLEFT", page, "TOPLEFT", x, y - 4)
+    lab:SetText(label)
+    local b = FlatButton(page, "", 150, 20)
+    b:SetPoint("TOPLEFT", page, "TOPLEFT", ctrl, y - 1)
+    function b.Paint()
+        local cur = ns.SoundChoice(kind)
+        SetButtonText(b, (cur == "off" and "|cff808080Off|r" or ns.SoundLabel(cur)) .. "  |cff999999v|r")
+    end
+    b:SetScript("OnClick", function(self) ns.ToggleSoundMenu(self, kind, b.Paint) end)
+    local play = FlatButton(page, ">", 24, 20, function() ns.TrySound(ns.SoundChoice(kind)) end)
+    play:SetPoint("LEFT", b, "RIGHT", 4, 0)
+    play:SetScript("OnEnter", function(self) ns.Kit.Tip(self, "Play it", label) end)
+    play:SetScript("OnLeave", GameTooltip_Hide)
+    if hint then
+        local h = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+        h:SetPoint("LEFT", play, "RIGHT", 10, 0)
+        h:SetText(hint)
+    end
+    b.Paint()
+    return b
 end
 -- true when the game said it plays it. PlaySound answers "will it play" first; a false or an error: the next one.
 function ns.PlayChoice(key)
@@ -21308,6 +21333,12 @@ do (function()
                 function(v) db().sellOn = v; if not v and ns.Sell then ns.Sell.SetSelling(false, true) end end),
             Tick("…the ledger when you start", "who's waiting, who paid, every trade – a window of its own", function() return db().sellBook ~= false end,
                 function(v) db().sellBook = v end),
+            Tick("…a sound for an invite or a joiner", "someone invites you, someone joins your group – while you sell", function()
+                    return ns.SoundChoice("sellInvite") ~= "off" or ns.SoundChoice("sellJoin") ~= "off" end,
+                function(v)
+                    if type(db().sounds) ~= "table" then db().sounds = {} end
+                    db().sounds.sellInvite, db().sounds.sellJoin = (not v) and "off" or nil, (not v) and "off" or nil
+                end),
             Tick("Right-click scrolls", "Comprehend Scroll on a \"Scroll: …\" in your bags", function() return db().comprehendClick ~= false end,
                 function(v) db().comprehendClick = v end) } },
         { title = "Rare scan and phone alerts", img = "me",
@@ -21535,6 +21566,8 @@ end)() end
 do (function()
     local NEWS = {   -- newest first
         { v = "2.48.1", items = {
+            { "Portal seller: a sound for an invite and a joiner", "While you sell portals: a sound when someone invites you (a buyer often does) – Ready check – and when someone joins your group – Quest done. Each picked or switched off in Settings > Portal seller, with a button to hear it.",
+              "Interface\\Icons\\Spell_Arcane_PortalIronForge", function() if ns.OpenWindow then ns.OpenWindow("sell") end end },
             { "A new font on the bars", "The numbers and names on WatchX's bars – health & mana, cast bar, swing timer, shield – are now in the game's own bar font (Arial Narrow, as on its player frame) instead of WoW's text font, which looked out of place there. One choice for all of them: Font, under Look on each bar's page – the game's bars, WoW text (as before), Morpheus or Skurri. /wx font: the next one.",
               "Interface\\Icons\\INV_Inscription_Scroll", function() if ns.Res and ns.Res.Demo then ns.Res.Demo() end end },
             { "Who's online: only WatchX, and a search", "The Who's online list on the world map now shows only those in your guild and on your friends list who run WatchX (it said everyone before – 73 in a big guild). A search at the top finds a name or a zone as you type, and a click beside the list closes it. A friend who was online before you now shows too: WatchX answers a friend's hello the way it answers the guild's.",
