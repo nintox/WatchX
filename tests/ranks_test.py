@@ -21,11 +21,14 @@ SPELLS = {
   [10] = { "Blizzard", "Rank 1" }, [6141] = { "Blizzard", "Rank 2" }, [8427] = { "Blizzard", "Rank 3" },
   [122] = { "Frost Nova", "Rank 1" }, [865] = { "Frost Nova", "Rank 2" },
   [1953] = { "Blink", "" },
+  [168] = { "Frost Armor", "Rank 1" }, [7300] = { "Frost Armor", "Rank 2" }, [7301] = { "Frost Armor", "Rank 3" },
+  [7302] = { "Ice Armor", "Rank 1" }, [7320] = { "Ice Armor", "Rank 2" }, [10219] = { "Ice Armor", "Rank 3" },
 }
-FIRST = { Frostbolt = 116, Fireball = 133, ["Fire Blast"] = 2136, ["Arcane Intellect"] = 1459, Blizzard = 10, ["Frost Nova"] = 122, Blink = 1953 }
+FIRST = { Frostbolt = 116, Fireball = 133, ["Fire Blast"] = 2136, ["Arcane Intellect"] = 1459, Blizzard = 10, ["Frost Nova"] = 122, Blink = 1953,
+  ["Frost Armor"] = 168, ["Ice Armor"] = 168 }   -- (the server chains them: Ice Armor's first rank is Frost Armor rank 1)
 local function item(id, kind) return { name = SPELLS[id][1], subName = SPELLS[id][2], spellID = id, itemType = kind or 1 } end
 BOOK = {}
-for _, id in ipairs({ 116, 205, 837, 7322, 8406, 8407, 133, 143, 145, 3140, 2136, 2137, 2138, 1459, 1460, 10, 6141, 122, 865, 1953 }) do BOOK[#BOOK + 1] = item(id) end
+for _, id in ipairs({ 116, 205, 837, 7322, 8406, 8407, 133, 143, 145, 3140, 2136, 2137, 2138, 1459, 1460, 10, 6141, 122, 865, 1953, 168, 7300, 7301, 7302, 7320, 10219 }) do BOOK[#BOOK + 1] = item(id) end
 BOOK[#BOOK + 1] = item(8427, 2)   -- Blizzard rank 3: still to come (not learned)
 function LEARN(id) BOOK[#BOOK + 1] = item(id) end
 C_SpellBook = {
@@ -41,11 +44,13 @@ SLOTS = {
   [7] = 1460,                       -- Arcane Intellect rank 2 (the best)            -> nothing
   [8] = 6141,                       -- Blizzard rank 2 (rank 3 not learned yet)      -> nothing
   [9] = 1953,                       -- Blink (no rank)                               -> nothing
+  [11] = 10219,                     -- Ice Armor rank 3 (the best) – its tooltip data's id: Frost Armor rank 1 -> nothing
   [150] = 122,                      -- Frost Nova rank 1 on bar 6 (best 2)           -> offer
   [125] = 2136,                     -- an override page: not looked at
 }
 FAKE = {}   -- a button's tooltip data saying something else for a moment (right after login)
 NOTIP = {}  -- a button whose tooltip data says nothing
+IDONLY = { [11] = 168 }   -- the tooltip data's id wrong, its text right (a chain: Ice Armor's id is Frost Armor rank 1)
 function GetActionInfo(slot)
   if slot == 10 then return "macro", 5 end
   local id = SLOTS[slot]
@@ -54,7 +59,7 @@ end
 C_TooltipInfo.GetAction = function(slot)
   if NOTIP[slot] then return nil end
   local id = FAKE[slot] or SLOTS[slot]
-  if id then return { type = 1, id = id, lines = {} } end
+  if id then return { type = 1, id = IDONLY[slot] or id, lines = { { leftText = SPELLS[id][1], rightText = SPELLS[id][2] } } } end
 end
 C_Spell.GetSpellName = function(id) return SPELLS[id] and SPELLS[id][1] end
 C_Spell.GetSpellSubtext = function(id) return SPELLS[id] and SPELLS[id][2] end
@@ -89,6 +94,11 @@ check(ev('rowFor("Frostbolt").e.rank') == 5 and ev('rowFor("Frostbolt").e.newRan
 check(ev('#rowFor("Fire Blast").e.slots') == 2, "Fire Blast: both its buttons")
 check("Rank 5" in str(ev('rowFor("Frostbolt").text:GetText()')) and "Rank 6" in str(ev('rowFor("Frostbolt").text:GetText()')), "the row says Rank 5 › Rank 6")
 check("Fireball" not in names, "Fireball rank 2 beside the highest: left alone")
+check("Frost Armor" not in names, "Ice Armor rank 3 (its tooltip data's id says Frost Armor rank 1): read by what it shows – not offered Frost Armor")
+print("    where: " + str(ev('rowFor("Fire Blast").where:GetText()')))
+check(ev('rowFor("Frostbolt").where:GetText()') == "Action Bar 1 · button 1"
+      and ev('rowFor("Fire Blast").where:GetText()') == "Action Bar 1 · button 6;  Action Bar 4 · button 6"
+      and ev('rowFor("Frost Nova").where:GetText()') == "Action Bar 6 · button 6", "each row says where its buttons are")
 
 # 2) No: kept, remembered for this character
 ex('CHATLINES = {}; local r = rowFor("Frost Nova"); r.no:GetScript("OnClick")(r.no)')
@@ -114,6 +124,8 @@ ex('CHATLINES = {}; SlashCmdList.WATCHX("spells"); tick(1, 0.1)')
 check(not ev('WatchXRanks:IsShown()') and ev('said("every spell on your bars has the highest rank")'), "/wx spells: nothing left to change – said so")
 ex('CHATLINES = {}; SlashCmdList.WATCHX("spells why"); tick(1, 0.1)')
 check(ev('said("Frostbolt: on bars 1, 6")') and ev('said("lower ones on purpose")') and ev('said("you said no")'), "/wx spells why: spell by spell, why")
+check(ev('said("Ice Armor: on bars 3")') and ev('said("its tooltip Ice Armor Rank 3")') and not ev('said("Frost Armor:")'),
+      "…Ice Armor as itself, and the button whose id said Frost Armor rank 1 is named")
 
 # 6) a new rank learned: asked again – that one only (Frost Nova was a No)
 ex('LEARN(10179); fire("LEARNED_SPELL_IN_TAB", 10179); tick(5, 0.1)')
@@ -164,6 +176,19 @@ SAVED_T = Enum.SpellBookItemType; Enum.SpellBookItemType = nil
 C_SpellBook.IsSpellKnown = function(id) return id ~= 8400 end
 BEST2 = NS.Ranks.Best(); Enum.SpellBookItemType = SAVED_T; C_SpellBook.IsSpellKnown = nil; BOOK[#BOOK] = nil''')
 check(ev('BEST2.Fireball.rank') == 4 and ev('BEST2.Frostbolt.rank') == 7, "no item kinds: a rank you don't know yet isn't counted")
+
+# 10b) a real Frost Armor rank 1 on a page you don't look at: offered, and the window says where it is; Yes changes that
+# button only – never the Ice Armor whose id says Frost Armor rank 1
+ex('SLOTS[14] = 168; WatchXRanks:Hide(); CHATLINES = {}; SlashCmdList.WATCHX("spells"); tick(1, 0.1)')
+check(ev('WatchXRanks:IsShown()') and ev('rowFor("Frost Armor") ~= nil') and ev('rowFor("Frost Armor").e.newRank') == 3
+      and ev('#rowFor("Frost Armor").e.slots') == 1, "a real Frost Armor rank 1 (bar 1, page 2): offered rank 3 – that button alone")
+check(ev('rowFor("Frost Armor").where:GetText()') == "Action Bar 1, page 2 · button 2", "…the row says where: Action Bar 1, page 2 · button 2")
+ex('NS.Ranks.Update({ id = 168, newID = 7301, slots = { 11, 14 } })')
+check(ev('SLOTS[14]') == 7301 and ev('SLOTS[11]') == 10219, "Yes: Frost Armor rank 3 there – Ice Armor's button untouched (even if asked to)")
+# the tooltip names a rank your spellbook doesn't have: left out
+ex('SPELLS[10220] = { "Ice Armor", "Rank 4" }; SLOTS[15] = 10220; IDONLY[15] = 168; WatchXRanks:Hide(); SlashCmdList.WATCHX("spells"); tick(1, 0.1)')
+check(not ev('WatchXRanks:IsShown()') and ev('NS.Ranks.SlotSpell(15)') is None, "a rank its tooltip shows but your spellbook hasn't: left out")
+ex('SLOTS[15] = nil; IDONLY[15] = nil')
 
 # 11) Settings > Spell ranks: the ones you said no to – Ask again
 ex('NS.OpenWindow("ranks"); tick(0.3, 0.1)')

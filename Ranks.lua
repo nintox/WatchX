@@ -10,7 +10,9 @@
 --
 -- Forever: GetActionInfo gives a spell's first rank (since the client of 24./25. Nov 2026: OneForAll's notes, user
 -- reports); the button's tooltip data names the rank it really casts, so that is read – a button it says nothing
--- about is left out, never guessed. Right after logging in the bars can still say rank 1: the login look is done
+-- about is left out, never guessed. Where the server chains two spells (Frost Armor › Ice Armor, Demon Skin › Demon
+-- Armor, Lesser Heal › Heal › Greater Heal) even the tooltip data's id can be the chain's first (Ice Armor rank 3 as
+-- Frost Armor rank 1): the name and rank its text shows count then, looked up in your spellbook – else left out. Right after logging in the bars can still say rank 1: the login look is done
 -- twice, 12 s apart, and only what both found is shown. The bars are read a few buttons a frame (each button's tooltip
 -- data costs a little); nothing runs in a fight (the game won't let addons change buttons then).
 local _, ns = ...
@@ -100,15 +102,18 @@ function S.Known(id)
     end
     return true
 end
--- name -> { rank =, id = }
+-- name -> { rank =, id = } (and S.book: name -> rank -> id, every rank you know)
 function S.Best()
-    local best = {}
+    local best, book = {}, {}
+    S.book = book
     local function note(name, sub, id)
         id, name = tonumber(Plain(id)), Plain(name)
         if not id or type(name) ~= "string" then return end
         local r = RankOf(sub) or RankOf(SubText(id))
         if not r then return end
         name = Base(name, r)
+        book[name] = book[name] or {}
+        book[name][r] = id
         local b = best[name]
         if not b or r > b.rank then best[name] = { rank = r, id = id } end
     end
@@ -157,6 +162,50 @@ local function Ranges()
     if Call(GetCVar, "GamePadEnable") == "1" then return { 1, 240 } end
     return { 1, 120, 145, 180 }
 end
+-- Where a button is: "Action Bar 1, page 2 · button 5" (the game's Edit Mode names)
+local BARS = { { 1, "Action Bar 1" }, { 13, "Action Bar 1, page 2" }, { 25, "Action Bar 4" }, { 37, "Action Bar 5" },
+    { 49, "Action Bar 3" }, { 61, "Action Bar 2" }, { 73, "Action Bar 1 in stance/form 1" }, { 85, "Action Bar 1 in stance/form 2" },
+    { 97, "Action Bar 1 in stance/form 3" }, { 109, "Action Bar 1 in stance/form 4" }, { 121, "an override bar" },
+    { 145, "Action Bar 6" }, { 157, "Action Bar 7" }, { 169, "Action Bar 8" }, { 181, "a gamepad bar" } }
+function S.Where(slot)
+    local name = "?"
+    for _, b in ipairs(BARS) do if slot >= b[1] then name = b[2] end end
+    return ("%s · button %d"):format(name, (slot - 1) % 12 + 1)
+end
+function S.WhereList(slots)
+    local t = {}
+    for i, slot in ipairs(slots) do
+        if i > 2 then t[#t] = t[#t] .. "  +" .. (#slots - 2) break end
+        t[#t + 1] = S.Where(slot)
+    end
+    return table.concat(t, ";  ")
+end
+-- the first line of a tooltip's data: the name it shows, and the rank on its right ("Rank 3")
+local function TipText(d)
+    local l = type(d) == "table" and type(d.lines) == "table" and d.lines[1]
+    if type(l) ~= "table" then return nil end
+    local left, right = Plain(l.leftText), Plain(l.rightText)
+    if left == nil and type(l.args) == "table" then   -- (older tooltip data: the texts among its args)
+        for _, a in ipairs(l.args) do
+            if type(a) == "table" and a.field == "leftText" then left = Plain(a.stringVal)
+            elseif type(a) == "table" and a.field == "rightText" then right = Plain(a.stringVal) end
+        end
+    end
+    if type(left) ~= "string" then return nil end
+    left = left:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
+    if left == "" then return nil end
+    return left, RankOf(right)
+end
+-- a name and rank from your spellbook (no rank shown: the spell's only one) – nil if you don't know it
+local function FromBook(name, rank)
+    local t = (S.book or (S.Best() and S.book))[name]
+    if not t then return nil end
+    if rank then return t[rank] end
+    local only, n = nil, 0
+    for _, id in pairs(t) do only, n = id, n + 1 end
+    return n == 1 and only or nil
+end
+S.misread = {}   -- [slot] = "the game's id said …, its tooltip shows …" (the last look: /wx spells why)
 -- the spell a button casts, the rank it really is (nil: no spell, or the game didn't say which rank)
 function S.SlotSpell(slot)
     local kind, id = Call(GetActionInfo, slot)
@@ -164,8 +213,19 @@ function S.SlotSpell(slot)
     if C_TooltipInfo and C_TooltipInfo.GetAction then
         local d = Call(C_TooltipInfo.GetAction, slot)
         local tid = type(d) == "table" and tonumber(Plain(d.id))
-        if tid and (SPELL_TIP == nil or d.type == nil or Plain(d.type) == SPELL_TIP) then return tid end
-        return nil
+        if not (tid and (SPELL_TIP == nil or d.type == nil or Plain(d.type) == SPELL_TIP)) then return nil end
+        S.misread[slot] = nil
+        local shown, srank = TipText(d)
+        if not shown then return tid end
+        local name, rank = S.NameRank(tid)
+        if shown == NameOf(tid) or Base(shown, srank) == name then
+            if not srank or srank == rank then return tid end
+        end
+        -- the id says another spell (or rank) than the button shows: what it shows counts
+        local real = FromBook(Base(shown, srank), srank)
+        S.misread[slot] = ("the game's id says %s %s, its tooltip %s %s%s"):format(name or "?", rank and ("Rank " .. rank) or "",
+            shown, srank and ("Rank " .. srank) or "", real and "" or " (not in your spellbook: left out)")
+        return real
     end
     local o = Call(C_Spell and C_Spell.GetOverrideSpell, id) or Call(FindSpellOverrideByID, id)
     if tonumber(o) and o ~= 0 then return tonumber(o) end
@@ -200,6 +260,7 @@ function S.Scan(done)
     if scan and GetTime() - scan.at < 10 then scan.cbs[#scan.cbs + 1] = done return end
     local best = S.Best()
     S.lastSig = S.Sig(best)
+    wipe(S.misread)
     local slots, r = {}, Ranges()
     for i = 1, #r, 2 do for s = r[i], r[i + 1] do slots[#slots + 1] = s end end
     local found, i = {}, 1
@@ -295,16 +356,22 @@ local function Row(i)
     local r = win.rows[i]
     if r then return r end
     r = CreateFrame("Frame", nil, win)
-    r:SetSize(win:GetWidth() - 36, 30)
+    r:SetSize(win:GetWidth() - 36, 32)
     r.icon = r:CreateTexture(nil, "ARTWORK")
-    r.icon:SetSize(24, 24)
+    r.icon:SetSize(26, 26)
     r.icon:SetPoint("LEFT", r, "LEFT", 2, 0)
     r.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
     r.text = r:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-    r.text:SetPoint("LEFT", r, "LEFT", 34, 0)
-    r.text:SetPoint("RIGHT", r, "RIGHT", -120, 0)
+    r.text:SetPoint("LEFT", r, "LEFT", 36, 7)
+    r.text:SetPoint("RIGHT", r, "RIGHT", -120, 7)
     r.text:SetJustifyH("LEFT")
     r.text:SetWordWrap(false)
+    -- where the button is (it may be on a bar you've hidden, or a page you don't use)
+    r.where = r:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    r.where:SetPoint("LEFT", r, "LEFT", 36, -8)
+    r.where:SetPoint("RIGHT", r, "RIGHT", -120, -8)
+    r.where:SetJustifyH("LEFT")
+    r.where:SetWordWrap(false)
     r.no = K.Button(r, "No", 52, 20, function() if r.e then No(r.e) end end)
     r.no:SetPoint("RIGHT", r, "RIGHT", 0, 0)
     r.no:SetScript("OnEnter", function(self)
@@ -324,6 +391,9 @@ local function Row(i)
         if not self.e then return end
         GameTooltip:SetOwner(self, "ANCHOR_LEFT")
         if not pcall(GameTooltip.SetSpellByID, GameTooltip, self.e.newID) then GameTooltip:SetText(self.e.name) end
+        GameTooltip:AddLine(" ")
+        GameTooltip:AddLine(RankText(self.e.rank) .. " is on:", 1, 0.82, 0)
+        for _, slot in ipairs(self.e.slots) do GameTooltip:AddLine(S.Where(slot), 1, 1, 1) end
         GameTooltip:Show()
     end)
     r:SetScript("OnLeave", GameTooltip_Hide)
@@ -384,11 +454,12 @@ function S.Fill()
         local r = Row(i)
         r:ClearAllPoints()
         r:SetPoint("TOPLEFT", win, "TOPLEFT", 18, y)
-        y = y - 32
+        y = y - 36
         r.e = e
         r.icon:SetTexture(S.Icon(e.newID))
         local where = #e.slots > 1 and ("  |cff9d9d9d(" .. #e.slots .. " buttons)|r") or ""
         r.text:SetText(e.name .. "   |cff9d9d9d" .. RankText(e.rank) .. "|r  ›  |cffffd100" .. RankText(e.newRank) .. "|r" .. where)
+        r.where:SetText(S.WhereList(e.slots))
         r:Show()
     end
     local more = #current - MAX_ROWS
@@ -519,8 +590,13 @@ function S.Command(rest)
                     local top = have[#have]
                     why = (ranks[top] and kept[ranks[top].id]) and "|cffaaaaaayou said no|r" or "|cffaaaaaa–|r"
                 end
-                Say(("  %s: on bars %s · you know %d · %s"):format(name, table.concat(have, ", "), b.rank, why))
+                Say(("  %s: on bars %s · you know %d · %s"):format(name, table.concat(have, ", "), b.rank, why)
+                    .. (by[name] and ("  |cffaaaaaa– " .. S.WhereList(by[name].slots) .. "|r") or ""))
             end
+            local bad = {}
+            for slot in pairs(S.misread) do bad[#bad + 1] = slot end
+            table.sort(bad)
+            for _, slot in ipairs(bad) do Say("  |cffaaaaaa" .. S.Where(slot) .. ": " .. S.misread[slot] .. "|r") end
         end)
         return
     end
