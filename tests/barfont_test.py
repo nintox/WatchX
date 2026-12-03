@@ -11,11 +11,13 @@ def check(cond, what):
     if not cond: fails.append(what)
 
 ex(r'''
+-- as the game does it: a font set on the words stays over their font object (SetFontObject doesn't undo it)
 FONTOBJ = { GameFontHighlight = 12, GameFontHighlightSmall = 10 }
-function methods:SetFontObject(o) self.__font = { "Fonts\\FRIZQT__.TTF", FONTOBJ[o] or 12, "" } end
+for k, v in pairs(FONTOBJ) do local o = NewFrame("Font"); o.GetFont = function() return "Fonts\\FRIZQT__.TTF", v, "" end; _G[k] = o end
+function methods:SetFontObject(o) self.__obj = { "Fonts\\FRIZQT__.TTF", FONTOBJ[o] or 12, "" } end
 MISSING = {}
-function methods:SetFont(f, s, fl) if MISSING[f] then return false end self.__font = { f, s, fl } return true end
-function methods:GetFont() local t = self.__font or { "Fonts\\FRIZQT__.TTF", 12, "" } return t[1], t[2], t[3] end
+function methods:SetFont(f, s, fl) if MISSING[f] then return false end self.__own = { f, s, fl } return true end
+function methods:GetFont() local t = self.__own or self.__obj or { "Fonts\\FRIZQT__.TTF", 12, "" } return t[1], t[2], t[3] end
 function fnt(x) local a, b, c = x:GetFont() return tostring(a) .. "|" .. tostring(b) .. "|" .. tostring(c) end
 function said(s) for _, l in ipairs(CHATLINES) do if tostring(l):find(s, 1, true) then return true end end return false end
 ''')
@@ -25,6 +27,13 @@ check(ev('NS.BarFontKey()') == "game", "the normal: the game's bar font")
 ex('t = NewFrame("FontString"); NS.BarFont(t, "GameFontHighlight", true)')
 check(ev('fnt(t)') == "Fonts\\ARIALN.TTF|14|OUTLINE",
       "a bar's words: Arial Narrow, two points up (it runs small), outlined")
+# again and again (each restyle, each new font): the same size – it grew 2 points each time (Dec 2026)
+ex('for i = 1, 5 do NS.BarFont(t, "GameFontHighlight", true) end')
+check(ev('fnt(t)') == "Fonts\\ARIALN.TTF|14|OUTLINE", "…again and again: the same size (it grew each time) – " + str(ev('fnt(t)')))
+ex('for _, k in ipairs({ "friz", "morpheus", "skurri", "game" }) do NS.SetBarFont(k); NS.BarFont(t, "GameFontHighlight", true) end')
+check(ev('fnt(t)') == "Fonts\\ARIALN.TTF|14|OUTLINE", "…round all four fonts and back: the same size")
+ex('NS.BarFont(t, "GameFontHighlightSmall", true)')
+check(ev('fnt(t)') == "Fonts\\ARIALN.TTF|12|OUTLINE", "…a lower bar (the small font): smaller, not the last size kept")
 ex(r'TextStatusBarText = NewFrame("Font"); function TextStatusBarText:GetFont() return "Interface\\AddOns\\Mine\\font.ttf", 10, "OUTLINE" end')
 ex('NS.BarFont(t, "GameFontHighlightSmall")')
 check(ev('fnt(t)') == "Interface\\AddOns\\Mine\\font.ttf|12|",

@@ -826,12 +826,22 @@ function ns.BarFontKey()
     local v = ns.db and ns.db.barFont
     return ns.BAR_FONT_FILES[v] and v or "game"
 end
+-- the size of the game's font object itself – never read back from the words: once a font is set on them the game
+-- keeps it over the object, and each restyle read the last one back and added the points again (it grew each time)
+ns.BAR_FONT_SIZES = { GameFontHighlight = 12, GameFontHighlightSmall = 10 }
+function ns.BarFontBase(obj)
+    local o = type(obj) == "string" and _G[obj] or obj
+    if type(o) == "table" and o.GetFont then
+        local ok, _, size, flags = pcall(o.GetFont, o)
+        if ok and type(size) == "number" and size > 0 then return size, flags end
+    end
+    return ns.BAR_FONT_SIZES[obj] or 12, ""
+end
 -- fs in the bar's font: obj the game's font object for its size (GameFontHighlight / …Small), outlined or not
 function ns.BarFont(fs, obj, outline)
     if not (fs and fs.SetFontObject) then return end
     fs:SetFontObject(obj)
-    local _, size, flags = fs:GetFont()
-    if not size then return end
+    local size, flags = ns.BarFontBase(obj)
     local k = ns.BarFontKey()
     local file = ns.BAR_FONT_FILES[k]
     if k == "game" then   -- (the game's own, as it is – another addon may have put a font of its own there)
@@ -843,7 +853,9 @@ function ns.BarFont(fs, obj, outline)
     end
     local fl = outline and "OUTLINE" or (flags or "")
     local ok, set = pcall(fs.SetFont, fs, file, size + (ns.BAR_FONT_PLUS[k] or 0), fl)
-    if not ok or set == false then pcall(fs.SetFontObject, fs, obj) end   -- (a font this client lacks: the game's)
+    if not ok or set == false then   -- (a font this client lacks: the game's text font, at the object's size)
+        pcall(fs.SetFont, fs, STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF", size, fl)
+    end
     if outline and fs.SetShadowOffset then fs:SetShadowOffset(0, 0) end
 end
 -- after a change: every bar again
