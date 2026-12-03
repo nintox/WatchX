@@ -21467,6 +21467,10 @@ end)() end
 -- Every new feature gets a line here, and a tick in the setup guide.
 do (function()
     local NEWS = {   -- newest first
+        { v = "2.48.1", items = {
+            { "Portal seller: never the town you're in", "The portal seller knows which town you stand in, and doesn't sell a portal there: in Darnassus you sell Stormwind and Ironforge, in Ironforge Stormwind and Darnassus, in Stormwind Ironforge and Darnassus. \"Where to?\" names only those, a request for the town you're in is left alone, and the ledger says where you are. Fly on and it changes with you.",
+              "Interface\\Icons\\Spell_Arcane_PortalDarnassus", function() if ns.OpenWindow then ns.OpenWindow("sell") end end },
+        } },
         { v = "2.48.0", items = {
             { "Who's online on the map", "A button beside WatchX's on the world map: everyone in your guild and on your friends list who's online – name in their class colour, level, zone – with or without WatchX. Click a name and the map turns to them: their dot pulses if they run WatchX; otherwise the game only says the zone, so you see that zone. Right-click: whisper. /wx online: the same list in the chat. Settings > Guild on the map.",
               "Interface\\Icons\\INV_Misc_GroupNeedMore", function() if ns.OpenWindow then ns.OpenWindow("guildmap") end end },

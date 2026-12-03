@@ -12,8 +12,9 @@ WHISPERS, INVITES = {}, {}
 C_ChatInfo.SendChatMessage = function(text, kind, _, to) if kind == "WHISPER" then WHISPERS[#WHISPERS + 1] = { to = to, text = text } end end
 C_PartyInfo = C_PartyInfo or {}
 C_PartyInfo.InviteUnit = function(name) INVITES[#INVITES + 1] = name end
-function GetRealZoneText() return "Stormwind City" end
-function GetSubZoneText() return "Mage Quarter" end
+ZONE = "Elwynn Forest"   -- (just outside Stormwind: all three towns for sale)
+function GetRealZoneText() return ZONE end
+function GetSubZoneText() return "Goldshire" end
 INST = false
 function IsInInstance() return INST, INST and "party" or "none" end
 GROUP, LEAD, NGROUP = {}, true, 1

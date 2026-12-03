@@ -214,11 +214,32 @@ function P.Learned()
     return out
 end
 function P.Forget() learned = nil end
--- the towns you have a portal to, in the game's order
+-- the town of your side you're standing in (Stormwind City: Stormwind), or nil – its portal isn't for sale there
+function P.InTown()
+    local z = Call(GetRealZoneText)
+    if type(z) ~= "string" or z == "" then z = Call(GetZoneText) end
+    if type(z) ~= "string" or z == "" then return nil end
+    z = z:lower()
+    for _, t in ipairs(P.Towns()) do
+        local n = t[1]:lower()
+        if z == n or z:sub(1, #n + 1) == n .. " " then return t[1] end
+    end
+end
+-- the towns you sell a portal to here: the ones you know, in the game's order – not the one you're in (in
+-- Darnassus: Stormwind and Ironforge; in Ironforge: Stormwind and Darnassus)
 local function MyTowns()
-    local out, l = {}, P.Learned()
-    for _, t in ipairs(P.Towns()) do if l[t[1]] then out[#out + 1] = t[1] end end
+    local out, l, here = {}, P.Learned(), P.InTown()
+    for _, t in ipairs(P.Towns()) do if l[t[1]] and t[1] ~= here then out[#out + 1] = t[1] end end
     return out
+end
+P.MyTowns = MyTowns
+function P.Sellable(town) return town ~= nil and P.Learned()[town] ~= nil and town ~= P.InTown() end
+-- what you sell here, in words: "Stormwind, Darnassus (you're in Ironforge)"
+function P.OfferText()
+    local t, here = MyTowns(), P.InTown()
+    local s = #t > 0 and table.concat(t, ", ")
+        or next(P.Learned()) and "|cffff6060no portal to sell from here|r" or "|cffff6060you know no portal yet|r"
+    return s .. ((here and P.Learned()[here]) and (" |cffaaaaaa(you're in " .. here .. ")|r") or "")
 end
 local function Runes()
     local n = Call(C_Item and C_Item.GetItemCount, RUNE) or Call(GetItemCount, RUNE)
@@ -452,7 +473,7 @@ end
 -- by itself: the invite and the whisper (once per player in 5 minutes; again when they've said where to)
 function P.Auto(e)
     if e.fake or Opt("sellAuto", true) == false or not Selling() then return end
-    if #MyTowns() == 0 or (e.town and not P.Learned()[e.town]) then return end
+    if #MyTowns() == 0 or (e.town and not P.Sellable(e.town)) then return end
     local now = GetTime()
     local inGroup = InGroupWith(e.name)
     local how = inGroup and "in" or "later"
@@ -478,8 +499,8 @@ function P.Heard(msg, sender, whisper)
     local req, town = P.Parse(msg, whisper)
     if e and whisper and not town then town = P.Town(Words(msg), true) end   -- (their answer to "where to?": "IF")
     if not (req or (e and town)) then return end
-    if town and not P.Learned()[town] then
-        if not e then return end   -- (a town whose portal you don't know: not yours to sell)
+    if town and not P.Sellable(town) then
+        if not e then return end   -- (a town whose portal you don't know, or the one you're in: not yours to sell)
         town = nil
     end
     local now, new = GetTime(), not e
@@ -870,15 +891,16 @@ function P.SetSelling(v, quiet)
     if ns.RefreshSellPage then ns.RefreshSellPage() end
     if was ~= v then
         local t = v and MyTowns() or nil
-        Note(v and "on" or "off", nil, { x = v and ((#t > 0 and table.concat(t, ", ") or "no portal known") .. (Price() and (" · " .. P.Money(Price())) or "")) or nil,
+        local here = v and P.InTown() or nil
+        Note(v and "on" or "off", nil, { x = v and ((#t > 0 and table.concat(t, ", ") or "no portal to sell") .. (here and (" (in " .. here .. ")") or "")
+            .. (Price() and (" · " .. P.Money(Price())) or "")) or nil,
             test = (v and Testing()) or nil })
         if v and Opt("sellBook", true) ~= false then P.ShowBook(true) end
     end
     if quiet or was == v then return end
     if v then
-        local t = MyTowns()
-        Say("Portal seller: |cff40ff40on|r – listening for portal requests (say, yell, whispers, your channels)"
-            .. (#t > 0 and (": " .. table.concat(t, ", ")) or " – |cffff6060you know no portal yet|r")
+        Say("Portal seller: |cff40ff40on|r – listening for portal requests (say, yell, whispers, your channels): "
+            .. P.OfferText()
             .. (Price() and (", " .. P.Money(Price())) or "") .. "."
             .. (Opt("sellTest", false) == true and " |cffffd100Test mode: nothing is sent.|r" or ""))
     else
@@ -957,8 +979,10 @@ ev:SetScript("OnEvent", function(_, event, a1, a2, a3, a4)
     elseif event == "BAG_UPDATE_DELAYED" or event == "GROUP_ROSTER_UPDATE" then
         if event == "GROUP_ROSTER_UPDATE" then ns.Safe("portal seller", P.Roster) end
         if panel and panel:IsShown() then ns.Safe("portal seller", P.Texts) end
-    else   -- (in or out of an instance: hidden there, back after)
+    else   -- (in or out of an instance: hidden there, back after; another town: other portals for sale)
         ns.Safe("portal seller", P.Refresh)
+        if P.BookRefresh then ns.Safe("portal seller", P.BookRefresh) end
+        if ns.RefreshSellPage then ns.Safe("portal seller", ns.RefreshSellPage) end
     end
 end)
 
@@ -1204,7 +1228,7 @@ function P.BookRefresh()
     if not (win and win:IsShown()) then return end
     local now, t = Now(), MyTowns()
     win.state:SetText(not Mage() and "|cff999999For mages.|r"
-        or P.on and ("|cff40ff40Selling|r – " .. (#t > 0 and table.concat(t, ", ") or "|cffff6060you know no portal yet|r")
+        or P.on and ("|cff40ff40Selling|r – " .. P.OfferText()
             .. (Price() and ("  ·  " .. P.Money(Price()) .. " a portal") or "  ·  no price") .. "  ·  " .. Runes() .. " runes"
             .. (Testing() and "  |cffffd100TEST – nothing is sent|r" or ""))
         or "|cff999999Not selling now|r – Start selling below, /wx sell, or right-click the teleports button")
@@ -1433,6 +1457,8 @@ function ns.BuildSellSettings()
             .. "button. Right-click: invite, the price again, take it off, don't sell to them.",
         "By itself it whispers your price and where you are, and invites – only for a portal you know, once per player "
             .. "in 5 minutes. No town said: it asks where to, and their answer fills it in.",
+        "Never the town you're in: in Darnassus you sell Stormwind and Ironforge, in Ironforge Stormwind and Darnassus – "
+            .. "a request for the town you stand in is left alone, and \"where to?\" names only the others.",
         "After you cast a portal its buyers' rows go faint for a minute, then go: noted as sales. A trade with one of them "
             .. "notes what they paid. Trades are always yours to accept.",
         "The ledger (the book on the panel, /wx sell log): every buyer – where to, how far (whispered, invited, in your "
@@ -1447,7 +1473,7 @@ function ns.BuildSellSettings()
         go:SetEnabled(Mage() and Enabled() or P.on)
         local t = MyTowns()
         state:SetText(not Mage() and "|cff999999for mages|r"
-            or P.on and ("|cff40ff40selling|r – " .. (#t > 0 and table.concat(t, ", ") or "|cffff6060you know no portal yet|r")
+            or P.on and ("|cff40ff40selling|r – " .. P.OfferText()
                 .. "  ·  " .. Runes() .. " runes")
             or "|cff999999not selling now|r")
         if not price:HasFocus() then price:SetText(Price() and P.Money(Price()) or "") end

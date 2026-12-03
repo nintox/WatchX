@@ -14,8 +14,9 @@ WHISPERS, INVITES = {}, {}
 C_ChatInfo.SendChatMessage = function(text, kind, _, to) if kind == "WHISPER" then WHISPERS[#WHISPERS + 1] = { to = to, text = text } end end
 C_PartyInfo = C_PartyInfo or {}
 C_PartyInfo.InviteUnit = function(name) INVITES[#INVITES + 1] = name end
-function GetRealZoneText() return "Stormwind City" end
-function GetSubZoneText() return "Mage Quarter" end
+ZONE = "Elwynn Forest"   -- (just outside Stormwind: all three towns for sale)
+function GetRealZoneText() return ZONE end
+function GetSubZoneText() return "Goldshire" end
 INST = false
 function IsInInstance() return INST, INST and "party" or "none" end
 GROUP, LEAD, NGROUP = {}, true, 1
@@ -87,7 +88,7 @@ check(ev('row(1):GetAttribute("type1")') == "spell" and ev('row(1):GetAttribute(
 check(ev('INVITES[1]') == "Kari-Berg", "…invited")
 w = ev('wto("Kari-Berg")')
 print("    whisper: " + str(w[1]))
-check(len(list(w.values())) == 1 and "Portal to Ironforge for 1g" in str(w[1]) and "invite sent" in str(w[1]) and "Stormwind City (Mage Quarter)" in str(w[1]),
+check(len(list(w.values())) == 1 and "Portal to Ironforge for 1g" in str(w[1]) and "invite sent" in str(w[1]) and "Elwynn Forest (Goldshire)" in str(w[1]),
       "…whispered: the portal, your price, invite sent, where you are")
 ex('tick(30, 5); hear("WTB port to IF!!")')
 check(len(list(ev('wto("Kari-Berg")').values())) == 1 and ev('#INVITES') == 1, "asks again within 5 minutes: no second whisper or invite")

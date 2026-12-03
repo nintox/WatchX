@@ -43,7 +43,7 @@ LEVELING
   faded or hidden out of a fight if you like. Profiles (one per character),
   export / import of everything (/wx export).
 - Mages: a teleports & portals button, and a portal seller (/wx sell): who wants a portal, from chat –
-  your price whispered, an invite, one click casts the portal. A ledger (/wx sell log): who's waiting,
+  your price whispered, an invite, one click casts the portal – never to the town you're in. A ledger (/wx sell log): who's waiting,
   who paid, who got a portal and didn't, every trade.
 - Look: Forever's gold, Classic Era's silver or Dark – and with Dark the whole game dark too (/wx dark):
   the game's bars, unit frames, minimap, chat, bags and windows grey; icons and colours keep theirs.
