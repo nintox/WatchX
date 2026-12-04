@@ -729,18 +729,54 @@ function F.FightEnd()
         Big(all / secs), math.floor(secs / 60), secs % 60), rgb = F.C.sum, icon = Icon("Ability_DualWield") })
 end
 
--- your buffs and debuffs coming and going (off unless ticked): the game's news of them
-F.auras = {}
+-- your buffs and debuffs coming and going (off unless ticked): the game's news of them – a new one; one cast again
+-- while you still have it (Arcane Intellect, Mark of the Wild … renewed: the game calls that a change, not a new one –
+-- shown when its end moved on); one going. What you had already (a reload, a zone): read once, quietly, so its
+-- renewal and its going show too.
+F.auras = {}   -- instance -> { name, icon, helpful, ends }
+local function AuraEntry(a)
+    local nm, icon, help, dur, ends = Plain(a.name), Plain(a.icon), Plain(a.isHelpful), Plain(a.duration), Plain(a.expirationTime)
+    if type(nm) ~= "string" or type(dur) ~= "number" or dur <= 0 then return nil end
+    return { nm, icon, help ~= false, type(ends) == "number" and ends or 0 }
+end
+local function AuraLine(e, plus)
+    F.Add("in", { text = (plus and "+" or "-") .. e[1], rgb = plus and (e[3] and F.C.buff or F.C.debuff) or { 0.6, 0.6, 0.6 },
+        icon = e[2], small = true })
+end
+function F.ReadAuras()   -- (what you have now, quietly)
+    F.auras = {}
+    local get = C_UnitAuras and C_UnitAuras.GetAuraDataByIndex
+    if not get then return end
+    for _, filter in ipairs({ "HELPFUL", "HARMFUL" }) do
+        for i = 1, 40 do
+            local ok, a = pcall(get, "player", i, filter)
+            if not ok or type(a) ~= "table" then break end
+            local inst, e = Plain(a.auraInstanceID), AuraEntry(a)
+            if inst and e then F.auras[inst] = e end
+        end
+    end
+end
 function F.Auras(info)
     if not Want("flowAuras") or type(info) ~= "table" then return end
-    if Plain(info.isFullUpdate) == true then return end
+    if Plain(info.isFullUpdate) == true then return F.ReadAuras() end
     local added = Plain(info.addedAuras)
     if type(added) == "table" then
         for _, a in ipairs(added) do
-            local nm, icon, help, inst, dur = Plain(a.name), Plain(a.icon), Plain(a.isHelpful), Plain(a.auraInstanceID), Plain(a.duration)
-            if type(nm) == "string" and inst and type(dur) == "number" and dur > 0 then
-                F.auras[inst] = { nm, icon, help ~= false }
-                F.Add("in", { text = "+" .. nm, rgb = help ~= false and F.C.buff or F.C.debuff, icon = icon, small = true })
+            local inst, e = Plain(a.auraInstanceID), AuraEntry(a)
+            if inst and e then F.auras[inst] = e; AuraLine(e, true) end
+        end
+    end
+    local changed, by = Plain(info.updatedAuraInstanceIDs), C_UnitAuras and C_UnitAuras.GetAuraDataByAuraInstanceID
+    if type(changed) == "table" and by then
+        for _, inst in ipairs(changed) do
+            inst = Plain(inst)
+            local ok, a = false, nil
+            if inst then ok, a = pcall(by, "player", inst) end
+            local e = ok and type(a) == "table" and AuraEntry(a) or nil
+            if e then
+                local was = F.auras[inst]
+                F.auras[inst] = e
+                if was and e[4] > was[4] + 2 then AuraLine(e, true) end   -- (renewed; a stack more alone: not)
             end
         end
     end
@@ -748,11 +784,8 @@ function F.Auras(info)
     if type(gone) == "table" then
         for _, inst in ipairs(gone) do
             inst = Plain(inst)
-            local a = inst and F.auras[inst]
-            if a then
-                F.auras[inst] = nil
-                F.Add("in", { text = "-" .. a[1], rgb = { 0.6, 0.6, 0.6 }, icon = a[2], small = true })
-            end
+            local e = inst and F.auras[inst]
+            if e then F.auras[inst] = nil; AuraLine(e, false) end
         end
     end
 end
@@ -992,6 +1025,7 @@ end
 -- ---------------------------------------------------------------- on, off, unlocked, a test
 function F.Refresh()
     F.PetWatch()
+    if Want("flowAuras") then F.ReadAuras() end
     for _, k in ipairs(F.ORDER) do
         if LaneOn(k) then BuildLane(k):Show()
         elseif lanes[k] then lanes[k]:Hide() end
@@ -1198,7 +1232,7 @@ function ns.BuildFlowSettings()
     end
     where("target", "Over your target", "rising from the mob like the game's own, newest at the bottom, an icon by each number  ·  nameplates (V)")
     where("lane", "In your own place", "the right lane – anywhere you like: Unlock bars, drag it; the wheel: its size")
-    where("game", "The game's own numbers", "drawn by the game over the mob, landing exactly with the bolt – no icons; WatchX keeps the rest")
+    where("game", "The game's numbers (no icons)", "the game's own damage numbers over the mob, as without WatchX – exactly as the bolt lands; WatchX the rest")
     heading("TO YOU  |cff999999(the left lane)|r")
     check("Hits and heals on you", "hits in red (crits big) – the school's icon, heals in green", "flowIn")
     check("Mana, rage and energy", "what you get – in your power's colour", "flowPower")

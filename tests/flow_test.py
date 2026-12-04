@@ -437,11 +437,38 @@ check(len(set(ev('LOG[%d].k' % i) for i in range(1, ev('#LOG') + 1))) == 3, "…
 ex('SlashCmdList.WATCHX("flow off")')
 check(ev('NS.db.flowOn') == False, "/wx flow off")
 
+# your buffs and debuffs: a new one (+), one renewed while you have it (Arcane Intellect again: the game calls it a
+# change), one going (-); what you had before a reload read quietly – its renewal and its going show too
+ex(r"""
+NS.Flow.Set(true); NS.db.flowAuras = true; clearLanes()
+AURAS = { [7] = { auraInstanceID = 7, name = "Mark of the Wild", icon = 136078, isHelpful = true, duration = 1800, expirationTime = 2000 } }
+C_UnitAuras = C_UnitAuras or {}
+C_UnitAuras.GetAuraDataByIndex = function(u, i, f) if u ~= "player" or f ~= "HELPFUL" then return nil end local k = 0 for _, a in pairs(AURAS) do k = k + 1; if k == i then return a end end end
+C_UnitAuras.GetAuraDataByAuraInstanceID = function(u, inst) return u == "player" and AURAS[inst] or nil end
+fire("PLAYER_ENTERING_WORLD")
+""")
+check(ev('NS.Flow.auras[7] ~= nil'), "buffs you had (a reload): read, quietly")
+ex('n = #LOG; AURAS[9] = { auraInstanceID = 9, name = "Arcane Intellect", icon = 135932, isHelpful = true, duration = 1800, expirationTime = 2100 }; fire("UNIT_AURA", "player", { addedAuras = { AURAS[9] } })')
+check(txt("in") == "+Arcane Intellect" and ev('last("in").icon') == 135932, "a new buff: +Arcane Intellect, its icon")
+ex('n = #LOG; AURAS[9].expirationTime = 3900; fire("UNIT_AURA", "player", { updatedAuraInstanceIDs = { 9 } })')
+check(ev('#LOG') == ev('n') + 1 and txt("in") == "+Arcane Intellect", "cast again while you have it: +Arcane Intellect again")
+ex('n = #LOG; fire("UNIT_AURA", "player", { updatedAuraInstanceIDs = { 9 } })')
+check(ev('#LOG') == ev('n'), "…a change with the same end (a stack, a tooltip): nothing")
+ex('AURAS[7].expirationTime = 3800; fire("UNIT_AURA", "player", { updatedAuraInstanceIDs = { 7 } })')
+check(txt("in") == "+Mark of the Wild", "one you had before the reload, renewed: shown")
+ex('AURAS[7] = nil; fire("UNIT_AURA", "player", { removedAuraInstanceIDs = { 7 } })')
+check(txt("in") == "-Mark of the Wild", "…and its going")
+ex('n = #LOG; fire("UNIT_AURA", "player", { addedAuras = { { auraInstanceID = 11, name = "Stealth", icon = 1, isHelpful = true, duration = 0 } } })')
+check(ev('#LOG') == ev('n'), "one with no end (a form, Stealth): not")
+ex('NS.db.flowAuras = false; n = #LOG; AURAS[9].expirationTime = 5000; fire("UNIT_AURA", "player", { updatedAuraInstanceIDs = { 9 } })')
+check(ev('#LOG') == ev('n'), "unticked: none")
+ex('NS.db.flowAuras = nil; NS.Flow.Set(false)')
+
 # its page
 ex('NS.OpenWindow("flow")')
 check(ev('WatchXFlowOptions:IsShown()') and ev('NS.SettingsShown()') == "flow", "Settings > Combat text: its page")
 labels = [str(f.GetText(f)) for f in ev('(function() local t = {} for _, f in ipairs(FRAMES) do if f.__kind == "FontString" and type(f.__text) == "string" then t[#t + 1] = f end end return t end)()').values()]
-for want in ("Text size", "Crits", "The game's own numbers", "Over your target", "In your own place", "As your spells land", "Your pet's hits", "Hits and heals on you", "Your hits and heals", "Loot", "Reputation", "After a fight: damage and DPS"):
+for want in ("Text size", "Crits", "The game's numbers (no icons)", "Over your target", "In your own place", "As your spells land", "Your pet's hits", "Hits and heals on you", "Your hits and heals", "Loot", "Reputation", "After a fight: damage and DPS"):
     check(want in labels, "…a switch: " + want)
 
 # where your hits show: one of three (a click on one: the others off), and the Test button up top showing it

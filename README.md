@@ -166,13 +166,13 @@ Again any time: **What's new** at the top of the settings, or `/wx new`.
   hits show is one of three: over your target (rising from its nameplate like the game's own, in one column – the
   newest hit at the bottom, the older ones pushed up – each icon moving with its number, crits big; a bolt's number as
   it lands, from how far your target is), in your own place (the right lane, wherever you drag it), or the game's own numbers over the
-  mob (they land exactly with the bolt, no icons; WatchX the rest). The Test button at the top of its settings shows
+  mob, as without WatchX (they land exactly with the bolt, no icons; WatchX the rest). The Test button at the top of its settings shows
   the one you chose – on your target, or on a stand-in target if you have none
   and what you get on top (loot with the item's icon, its quality's colour, how many – and how many you
   have now; money in and out; XP and how much to the next level; reputation and where you stand; honor; skill ups; a
   new level). Crits bigger, with a pop; Text size and Crits (how much bigger) in its settings. Eating or drinking: each tick, with the food's or the drink's icon. After a fight: your damage, DPS and
   how long it took. Buffs and debuffs coming and going too, if you
-  tick it. Each lane moves and sizes with Unlock bars. Forever gives addons no combat log, so it's what the game says of
+  tick it – one cast on you again while you still have it too. Each lane moves and sizes with Unlock bars. Forever gives addons no combat log, so it's what the game says of
   you and your target (in a group: your hits only – just after your cast, your DoTs' ticks, your swings – unless you
   want everyone's) and the chat's loot, reputation, honor and skill lines. `/wx flow test` – a little of each;
   `/wx flow why` – the next hits on your target, and whether they're shown.
