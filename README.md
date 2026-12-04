@@ -20,9 +20,10 @@ Again any time: **What's new** at the top of the settings, or `/wx new`.
 **Profiles**: all of WatchX's settings and bars are kept in a profile, and each character has its own (made the first
 time it logs in, as a copy of the settings then). **Profile** at the top of the settings: **Copy** another one into
 yours – the same settings and bars, then change what you like – use one on more characters (shared), make a new one
-(a copy of this one, or from scratch: WatchX's own settings), or right-click one to delete it. They're saved with the rest of WatchX, so the cloud sync takes
-them to your other PCs. Not in a profile: what WatchX gathers (Enemies, KOS, bounties, logs), your phone links and the
-alert profiles. A new install puts the bars round the middle of the screen, ready to play.
+(a copy of this one, or from scratch: WatchX's own settings), or right-click one to delete it. They're saved with the
+rest of WatchX, so the cloud sync takes them to your other PCs. Not in a profile, the same for all: what WatchX gathers
+(Enemies, KOS, bounties, logs), your phone links and the alert profiles. A new install puts the bars round the middle
+of the screen, ready to play.
 
 ## PvP
 
@@ -103,7 +104,7 @@ alert profiles. A new install puts the bars round the middle of the screen, read
   hides their casts from addons, so WatchX reads the marks they leave: a buff on them (in a fight too), a stun, fear or
   silence on you (the one enemy of that class in sight, else the class alone), an interrupt on you (the game says who),
   a debuff on your group. Not seen: what leaves no mark (a Kick on someone else, Blink, the PvP trinket). Only enemies
-  in sight (and the last 10 s), or everyone's; icon size, how many in a row, at most: Settings › Enemy cooldowns.
+  in sight (and the last 10 s), or everyone's; icon size, how many in a row, at most: Settings > Enemy cooldowns.
   Unlock bars to move it, the wheel for its size · `/wx cds` a test, `/wx cds on|off`.
 - **Range to your target** – a small box on top of the target frame, or wherever you put it: your reach (Melee, In
   range, Out of range, about how many yards – worked out from your own spells' ranges; addons can't read the distance)
@@ -215,12 +216,16 @@ alert profiles. A new install puts the bars round the middle of the screen, read
   yet" in gold – today's portals and gold, a trade open now (a buyer or not), and What happened: every request,
   whisper, invite, portal and trade. Right-click a buyer: paid by your word.
 - Liminal Passage: `/wx liminal` (or "Find someone there" under the scroll in the teleports list) – pick a town with
-  an inn, or a city (Forever's own towns too: Mount Hyjal, Riverglades, Zephras Isle, Shen'dralas, Azshara, Dalaran), and Search: who's in its zone now (the game's /who – one a click, a few seconds apart; its Who windows stay
-  shut, the group finder's too). The ones in the town itself – its inn too – come first, where they are in gold. Ask one of them (a whisper – yours or WatchX's, `{town}` for where to), or Ask the next: one at a
-  time, nobody twice in half an hour (a whisper you write them yourself counts too). One you asked invites you: accepted (a tick). In their group, "Passage to …"
-  uses your Scroll of Liminal Passage on them; Thanks & leave at the end. Replies show on their line. Or right-click
-  one in your group (their frame, your target): "Liminal Passage to …" uses the scroll on them at once (out of a fight).
-- Buff warnings before and when a buff runs out. Profiles for different setups – each character remembers its own.
+  an inn, or a city (Forever's own towns too: Mount Hyjal, Riverglades, Zephras Isle, Shen'dralas, Azshara, Dalaran),
+  and Search: who's in its zone now (the game's /who – one a click, a few seconds apart; its Who windows stay shut,
+  the group finder's too). The ones in the town itself – its inn too – come first, where they are in gold. Ask one of
+  them (a whisper – yours or WatchX's, `{town}` for where to), or Ask the next: one at a time, nobody twice in half an
+  hour (a whisper you write them yourself counts too). One you asked invites you: accepted (a tick). In their group,
+  "Passage to …" uses your Scroll of Liminal Passage on them; Thanks & leave at the end. Replies show on their line.
+  Or right-click one in your group (their frame, your target): "Liminal Passage to …" uses the scroll on them at once
+  (out of a fight).
+- Buff warnings before and when a buff runs out. Alert profiles (Alerts & scan) for different setups – each character
+  remembers its own.
 - Export / import (`/wx export`): settings, profiles, the Enemies history, KOS and bounties of all your characters
   as one text to keep or move to another PC (your phone links only if you tick it).
 - Cloud sync (optional, through the bridge – choose it when you set the bridge up): pick a folder iCloud Drive,

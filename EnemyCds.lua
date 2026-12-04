@@ -546,7 +546,7 @@ function ns.BuildEnemyCdsSettings()
     note:SetWidth(600)
     note:SetJustifyH("LEFT")
     note:SetSpacing(3)
-    note:SetText("WoW Forever hides enemy players' casts from addons, and has no combat log. A cooldown shows when it leaves a mark:\n"
+    note:SetText("WoW Forever hides enemy players' casts from addons, and keeps its combat log from them. A cooldown shows when it leaves a mark:\n"
         .. "|cffffd100·|r a buff on them – Ice Block, Divine Shield, Evasion, Sprint, Blessing of Freedom, Barkskin … (in a fight too)\n"
         .. "|cffffd100·|r a stun, fear or silence on you – Kidney Shot, Psychic Scream, Hammer of Justice …: the one of that class in sight, "
         .. "else just the class (\"Rogue\")\n"

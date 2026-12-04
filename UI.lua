@@ -22061,7 +22061,7 @@ do (function()
             Tick("WatchX's own icons", "KOS, bounty, kill … in WatchX's style – off: the game's", function() return db().gameIcons ~= true end,
                 function(v) db().gameIcons = (not v) or nil; ns.UseIcons(); if ns.RefreshHistory then ns.RefreshHistory() end end) } },
         { title = "The Enemies list", img = "enemies",
-          text = "Every enemy player around you, newest first, in their class colour: who has you targeted, who went into stealth, healers, the potions they drink. KOS and WANTED in front of the name.",
+          text = "Every enemy player around you, newest first, in their class colour: who has you targeted, who went into stealth, healers, the potions they drink. KOS and WANTED in front of the name. And a bar of the cooldowns they've used – Ice Block, Blind, Kick … – each until it's back.",
           how = { "|cffffd100Click a row|r – target that player · |cffffd100right-click|r – KOS, note, bounty",
                   "|cffffd100Click the title (Enemies)|r – the Enemies window: everyone you've met, KOS, Wanted, the Killboard and your own page",
                   "|cffffd100The buttons in its title|r – right-click one: put another there (Settings always stays)",
@@ -22502,7 +22502,7 @@ end)() end
 do (function()
     local NEWS = {   -- newest first
         { v = "2.49.0", items = {
-            { "Profiles for each character", "All of WatchX's settings and bars in a profile, and each character has its own – made the first time it logs in. Profile at the top of the settings: Copy another one into yours (the same, then change what you like), use one on more characters, or make a new one – a copy of yours, or from scratch. They go to your other PCs with the sync.",
+            { "Profiles for each character", "All of WatchX's settings and bars in a profile, and each character has its own – made the first time it logs in. Profile at the top of the settings: Copy another one into yours (the same, then change what you like), use one on more characters, or make a new one – a copy of yours, or from scratch. Your lists – Enemies, KOS, bounties – stay the same for all. Profiles go to your other PCs with the cloud sync.",
               "Interface\\Icons\\INV_Misc_Note_01", function() if ns.OpenWindow then ns.OpenWindow("main") end; local w = _G.WatchXSettings; if ns.Setups and w and w.prof then ns.Setups.ToggleMenu(w.prof) end end },
             { "A new start for the bars", "A new install – or Start over (Settings > WatchX) – puts the bars where they play well: the cast bar, health & power and the swing timer under you, procs and cooldowns to the sides, the kill feed and messages above.",
               "Interface\\Icons\\INV_Misc_Spyglass_03", function() if ns.StartMove then ns.StartMove() end end },
@@ -22512,7 +22512,7 @@ do (function()
               "Interface\\Icons\\INV_Scroll_05", function() if ns.Liminal then ns.Liminal.Open() end end },
             { "Enemy cooldowns", "A bar of the cooldowns enemy players have used – Ice Block, Divine Shield, Blind, Kick, Psychic Scream … – each with its time until it's back, the soonest first, the player's name over it in their class colour. Forever hides their casts, so WatchX reads the marks they leave: a buff on them (in a fight too), a stun, fear or silence on you (the one of that class in sight, else just the class), an interrupt on you (the game says who), a debuff on your group. Only those in sight (and the last 10 s) – Settings > Enemy cooldowns. Unlock bars to move it, the wheel for its size · /wx cds: a test.",
               "Interface\\Icons\\Spell_Frost_Frost", function() if ns.EnemyCds then ns.EnemyCds.Demo() end; if ns.OpenWindow then ns.OpenWindow("enemycds") end end },
-            { "Liminal Passage: the ones in the town first", "Search now keeps everyone the game finds in the zone – before, the ones it named by a place in it (Kharanos, Amberstill Ranch) were left out, and those in the town are the ones resting there. They come first now, their place in gold (the inn too: Thunderbrew Distillery). New in the list: Forever's own towns with an inn – Mount Hyjal, Riverglades, Zephras Isle, Shen'dralas, Azshara and Dalaran. The group finder's Who list no longer opens with each search. A whisper you write yourself to one in the list counts as asked too: 'asked just now' on their line, and Ask the next goes past them.",
+            { "Liminal Passage: the ones in the town first", "Search now keeps everyone the game finds in the zone – before, those it named by a place in it (Kharanos, Amberstill Ranch) were left out, and they're often the ones resting in the town. The ones in the town come first now, their place in gold (the inn too: Thunderbrew Distillery). New in the list: Forever's own towns with an inn – Mount Hyjal, Riverglades, Zephras Isle, Shen'dralas, Azshara and Dalaran. The group finder's Who list no longer opens with each search. A whisper you write yourself to one in the list counts as asked too: 'asked just now' on their line, and Ask the next goes past them.",
               "Interface\\Icons\\INV_Scroll_05", function() if ns.Liminal then ns.Liminal.Open() end end },
         } },
         { v = "2.48.11", items = {

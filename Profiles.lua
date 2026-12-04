@@ -253,8 +253,9 @@ end
 
 function P.Tip(owner)
     ns.Kit.Tip(owner, "Profile: " .. tostring(P.live or "–"),
-        "All of WatchX's settings and bars. Each character has its own – they go to your other PCs with the sync.",
-        "Click: use another one here, copy one into yours, or make a new one (a copy, or from scratch).")
+        "This character's settings and bars. Each character has its own – they go to your other PCs with the cloud sync.",
+        "Click: copy another one into yours, use one here too, or make a new one (a copy, or from scratch).",
+        "|cff999999Not in a profile, the same for all: your lists (Enemies, KOS, bounties), the phone links, the alert profiles.|r")
 end
 
 local menu
@@ -267,7 +268,7 @@ local function Row(m, i)
         m:Hide()
         if button == "RightButton" then
             local who = P.Who(name)
-            StaticPopup_Show("WATCHX_SETUP_DEL", name, who ~= "" and ("\n" .. who .. " use it: they get their own again.") or "", name)
+            StaticPopup_Show("WATCHX_SETUP_DEL", name, who ~= "" and ("\nUsed by " .. who .. ": each gets a profile of its own again at its next login.") or "", name)
         else
             StaticPopup_Show("WATCHX_SETUP_USE", name, nil, name)
         end
@@ -296,10 +297,10 @@ local function Row(m, i)
     r.copy:SetScript("OnLeave", GameTooltip_Hide)
     r:SetScript("OnEnter", function(self)
         if self.profile == P.live then
-            K.Tip(self, self.profile, "This character's profile.")
+            K.Tip(self, self.profile, "This character's profile: what you change is kept in it.")
         else
             K.Tip(self, self.profile, "Used by: " .. (P.Who(self.profile) ~= "" and P.Who(self.profile) or "nobody"),
-                "Click: use it on this character too (shared). Right-click: delete it.")
+                "Click: use it on this character too (shared – what you change goes to all that use it). Right-click: delete it.")
         end
     end)
     r:SetScript("OnLeave", GameTooltip_Hide)
@@ -324,7 +325,7 @@ local function BuildMenu()
     m.hint:SetWidth(310)
     m.hint:SetJustifyH("LEFT")
     m.hint:SetText("All of WatchX's settings and bars. Each character has its own; they go to your other PCs with "
-        .. "the sync.\nClick one: use it here too · Copy: yours the same · Right-click: delete")
+        .. "the cloud sync.\nCopy: make yours the same · Click one: use it here too · Right-click: delete")
     m.rows = {}
     m.new = K.Button(m, "+ New profile – a copy of this one", 310, 20, function()
         m:Hide()
