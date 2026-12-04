@@ -326,7 +326,7 @@ function F.Add(k, o)
     local anchor = plate or lane
     if plate then lane.onPlates = (lane.onPlates or 0) + 1 end
     l.anchor, l.rel = anchor, plate and "TOP" or "CENTER"
-    l.y0 = plate and (3 + h * 0.5) or 0   -- (on a nameplate: just over it, rising a little – the game's own way)
+    l.y0 = plate and (h * 0.5 - 8) or 0   -- (on a nameplate: from its top edge, rising a little – the game's own way)
     l.vy = def.rise * (plate and 0.45 or 1) / def.dur   -- (all as fast: none overtakes another)
     -- another mob than your target: scattered to a side and drifting out a little, as the game's own do – mobs in a
     -- heap (their nameplates on each other) don't put their numbers on each other; your target's: one column
@@ -335,7 +335,7 @@ function F.Add(k, o)
         local side = math.random() < 0.5 and -1 or 1
         l.x0 = side * (8 + math.random() * 34)
         l.vx = side * 22
-        l.y0 = l.y0 + math.random() * 10
+        l.y0 = l.y0 + math.random() * 6
     end
     l.bump, l.h, l.big, l.t0 = 0, h, o.big, now
     l.dur = def.dur * (o.big and 1.25 or 1)   -- (a crit stays a little longer)
