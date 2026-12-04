@@ -375,7 +375,7 @@ ex('NS.OpenWindow("resources"); tick(0.3)')
 check(ev('NS.SettingsShown()') == "resources" and ev('WatchXResources:IsShown()'), "the page open: the bar shows (to see it)")
 ex('NS.CloseWindow(); WatchXResourceOptions:Hide(); tick(0.3)')   # (the game hides the page with its window)
 pages = [str(ev('NS.WizardPages()[%d].title' % i)) for i in range(1, int(ev('#NS.WizardPages()')) + 1)]
-check("Health, mana and combo points" in pages, "a page in the setup guide")
+check("Health & power" in pages, "a page in the setup guide")
 ex('CHATLINES = {}; SlashCmdList.WATCHX("res")')
 check(ev('WatchXResources:IsShown()') and any("a test for 10 seconds" in str(v) for v in ev('CHATLINES').values()), "/wx res: a test")
 ex('tick(11, 1)')

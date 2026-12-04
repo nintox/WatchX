@@ -2271,6 +2271,12 @@ local function BuildSettings()
         paint()
         y = y - 48
     end
+    module("WatchX's own icons", "KOS, bounty, kill … in WatchX's own style – in the Enemies window and its list's title  ·  off: the game's icons",
+        function() return db().gameIcons ~= true end, function(v)
+            db().gameIcons = (not v) or nil
+            ns.UseIcons()
+            if ns.RefreshHistory then ns.RefreshHistory() end
+        end)
     module("The whole game dark too", "with the Dark look: the game's own bars, frames, chat and bags in grey too  ·  /wx dark",
         function() return db().darkGame ~= false end, function(v) if ns.SetDarkGame then ns.SetDarkGame(v) else db().darkGame = v end end)
 
@@ -3439,6 +3445,7 @@ function ns.RefreshHistory()
                     local st = ns.WantedState(w)
                     it.st = st
                     it.status = st.settled and "4" or (st.kills > 0 and "3") or "1"
+                    it.claimed = tonumber(st.kills) or 0   -- (the Kills column sorts by these)
                     it.note = (w.note or "~"):lower()
                     -- what you owe first, then what you're owed, the open ones, the rest
                     it.group = (st.owe > 0) and 1 or (st.owed > 0) and 2 or st.open and 3 or (not st.settled) and 4 or 5
@@ -4057,8 +4064,8 @@ do
             { "Fights", 356, 82, "LEFT", "kills" }, { "Added by", 444, 138, "LEFT", "kosBy" } },
         notes = { { "Player", 34, 180, "LEFT", "name" }, { "Note", 220, 250, "LEFT", "note" }, { "Last seen", 476, 104, "LEFT", "lastSeen" } },
         avoid = { { "Player", 34, 180, "LEFT", "name" }, { "Note", 220, 250, "LEFT", "note" }, { "Last seen", 476, 104, "LEFT", "lastSeen" } },
-        wanted = { { "Wanted", 34, 196, "LEFT", "name" }, { "Reward", 236, 92, "LEFT", "reward" }, { "Kills", 334, 76, "LEFT", "status" },
-            { "Posted by", 416, 74, "LEFT", "by" }, { "Status", 494, 86, "LEFT", nil } },
+        wanted = { { "Wanted", 34, 196, "LEFT", "name" }, { "Reward", 236, 92, "LEFT", "reward" }, { "Kills", 334, 76, "LEFT", "claimed" },
+            { "Posted by", 416, 74, "LEFT", "by" }, { "Status", 494, 86, "LEFT", "status" } },
         guild = { { "Guild", 34, 200, "LEFT", "name" }, { "Players", 240, 70, "LEFT", "players" }, { "KOS", 314, 60, "LEFT", "kosPlayers" },
             { "Fights", 380, 90, "LEFT", "kills" }, { "Last seen", 476, 104, "LEFT", "lastSeen" } },
     }
@@ -5395,12 +5402,6 @@ function ns.BuildNearbySettings()
         h2:SetText("click one: another button – or right-click it on the list")
         y = y - 32
     end
-    check("WatchX's own icons", "in the Enemies window: KOS, bounties, kills … – off: the game's",
-        function() return db().gameIcons ~= true end, function(v)
-            db().gameIcons = (not v) or nil
-            ns.UseIcons()
-            if ns.RefreshHistory then ns.RefreshHistory() end
-        end)
     P.max = stepper("Max players shown", "3 – 20 · the newest first", function() return ns.NearbyMax() end, function(d)
         db().nearbyMax = math.max(3, math.min(ns.NB_ROWS, ns.NearbyMax() + d)); ns.RefreshUI()
     end)
@@ -5427,14 +5428,12 @@ function ns.BuildNearbySettings()
     heading("WARNINGS")
     check("Stealth warning", "a card mid-screen when a player goes into stealth, or a rogue saps you · /wx cards: a test",
         function() return db().stealthWarn ~= false end, function(v) db().stealthWarn = v end)
-    check("Guess a stealth", "a rogue's or druid's nameplate gone right after a hidden cast, or close by – off: only a stealth cast the game names",
+    check("Guess stealth too", "a rogue's or druid's nameplate gone right after a hidden cast, or close by – can be wrong",
         function() return db().stealthGuess == true end, function(v) db().stealthGuess = v end)
     check("KOS alert", "a red card + sound when a KOS player shows up",
         function() return db().kosAlert ~= false end, function(v) db().kosAlert = v end)
-    check("New enemy card", "\"Enemy player detected!\" for every new enemy, the moment they show up (Stealth and KOS always show)",
+    check("New enemy card", "\"Enemy player detected!\" for every new enemy, the moment they show up",
         function() return db().newEnemyCard == true end, function(v) db().newEnemyCard = v end)
-    check("See them sooner", "enemy nameplates out as far as the game allows – where WatchX sees them first · off: as it was",
-        function() return db().plateFar ~= false end, function(v) db().plateFar = v; ns.Safe("far plates", ns.FarPlates) end)
     check("Warnings on top of the list", "off: top of the screen (Unlock to move)",
         function() return db().warnDock == true end, function(v) db().warnDock = v end)
 
@@ -5625,6 +5624,8 @@ function ns.BuildNearbySettings()
     -- ===== Nameplates
     NewSub("plates", "WatchXPlateOptions", "Nameplates", "icons over players' heads – works without the list")
     heading("NAMEPLATE ICONS")
+    check("Nameplates from farther away", "enemy nameplates out as far as the game allows – the Enemies list and the warnings see them sooner",
+        function() return db().plateFar ~= false end, function(v) db().plateFar = v; ns.Safe("far plates", ns.FarPlates) end)
     check("Class icon over enemy players", "on their nameplates",
         function() return db().plateIcons == true end, function(v) db().plateIcons = v; ns.UpdatePlates() end)
     check("Class icon over friendly players", "needs friendly nameplates (Shift+V)",
@@ -5637,13 +5638,13 @@ function ns.BuildNearbySettings()
         function() return db().platePotions ~= false end, function(v) db().platePotions = v; ns.UpdatePlates() end)
     ns.GoRow(o, L + 24, CTRL, y, "Combo points", "combo", "Combo points", "their own page – Your class")
     y = y - 27
-    check("Warriors' stance, druids' form", "Defensive, Berserker … Cat, Bear, Travel … – by the class icon, enemies and friends (in the Enemies list: on hover)  ·  /wx stance",
+    check("Warriors' stance, druids' form", "Defensive, Berserker, Cat, Bear … next to the class icon  ·  /wx stance",
         function() return db().plateStance ~= false end, function(v) db().plateStance = v; ns.UpdatePlates() end)
     check("Cooldowns they use", "Blind, Vanish, Ice Block, trinket … over the icon until they're back",
         function() return db().plateCooldowns ~= false end, function(v) db().plateCooldowns = v; ns.UpdatePlates() end)
-    check("Class icon at the side", "left of the health bar, up – clear of the game's icon there; the row over the plate is then for the stance, potions, cooldowns",
+    check("Class icon at the side", "left of the health bar instead of above it (above: stance, potions, cooldowns)",
         function() return db().plateClassSide ~= false end, function(v) db().plateClassSide = v; ns.UpdatePlates() end)
-    check("Hide the game's buffs on enemy players", "the icons the game puts left of their health bar (Arcane Intellect …) – mobs and friends keep them",
+    check("Hide the game's buffs on enemy players", "the game's buff icons left of their health bar (Arcane Intellect …) – mobs and friends keep them",
         function() return db().plateHideBuffs == true end, function(v) db().plateHideBuffs = v; ns.UpdatePlates() end)
     P.size = stepper("Icon size", "12 – 40 · normal 22", function() return ns.PlateSize() end, function(d)
         db().plateSize = math.max(12, math.min(40, ns.PlateSize() + d * 2)); ns.UpdatePlates()
@@ -5787,7 +5788,7 @@ function ns.BuildNearbySettings()
             end
         end
         P.plateUp = stepper("…up / down", "2 at a time – shown on your target", function() return Px(db().plateComboY) end, nudge("plateComboY"))
-        P.plateSide = stepper("…left / right", "0 0: where it goes by itself", function() return Px(db().plateComboX) end, nudge("plateComboX"))
+        P.plateSide = stepper("…left / right", "0: where it goes by itself", function() return Px(db().plateComboX) end, nudge("plateComboX"))
     end
     check("With your health & power", "pips with those bars mid-screen (Your bars › Health & power switched on)",
         function() return db().resCombo == true end, function(v) db().resCombo = v; if ns.RefreshResources then ns.RefreshResources() end end)
@@ -5947,7 +5948,7 @@ function ns.BuildNearbySettings()
         function() return db().wantedGuild ~= false end, function(v) db().wantedGuild = v end)
     check("Share with my friends", "online friends who run WatchX",
         function() return db().wantedFriends ~= false end, function(v) db().wantedFriends = v end)
-    check("Card + sound when one shows up", nil,
+    check("Card + sound when one shows up", "a gold card and a sound when a WANTED player shows up",
         function() return db().wantedAlert ~= false end, function(v) db().wantedAlert = v end)
     check("Announce my bounties in guild chat", "posted, claimed and paid – with the reward",
         function() return db().wantedAnnounce == true end, function(v) db().wantedAnnounce = v end)
@@ -22006,6 +22007,11 @@ do (function()
     local wz, page = nil, 1
     local function Mage() local _, c = UnitClass("player"); return c == "MAGE" end
     local function Tick(label, hint, get, set, shown) return { label, hint, get, set, shown } end
+    local function RogueDruid() local _, c = UnitClass("player"); return c == "ROGUE" or c == "DRUID" end
+    local function Druid() return select(2, UnitClass("player")) == "DRUID" end
+    local function Res() if ns.RefreshResources then ns.RefreshResources() end end
+    local function Where(m) return function() return ns.Flow ~= nil and ns.Flow.Where() == m end end
+    local function SetWhere(m) return function(v) if v and ns.Flow then ns.Flow.SetWhere(m) end end end   -- (one of three: on stays on)
     local PAGES = {
         { title = "Welcome to WatchX", logo = true,
           text = "A PvP addon for World of Warcraft: Forever.\n\nWatchX keeps an eye on the players around you, warns you about the ones that matter – kill on sight, bounties, stealth – and shares what you see with your guild and friends.\n\nThis guide takes a minute: one page for each part, with a picture and ticks to switch it on or off. You can change all of it later in the settings.",
@@ -22015,38 +22021,44 @@ do (function()
           ticks = {
             Tick("Classic Era look", "silver edges, cool black – the old UI's (after a reload)", function() return ns.ThemeName() == "era" end,
                 function(v) ns.SetTheme(v and "era" or "forever", page) end),
-            Tick("Dark look", "near black, thin grey edges – off: Forever's gold (after a reload)", function() return ns.ThemeName() == "dark" end,
+            Tick("Dark look", "near black, thin grey edges (after a reload)", function() return ns.ThemeName() == "dark" end,
                 function(v) ns.SetTheme(v and "dark" or "forever", page) end),
-            Tick("…the whole game dark too", "with the Dark look: the game's bars, unit frames, minimap, chat, bags and windows grey too", function() return db().darkGame ~= false end,
-                function(v) if ns.SetDarkGame then ns.SetDarkGame(v) else db().darkGame = v end end) } },
+            Tick("…the whole game dark too", "with the Dark look: the game's own frames grey too", function() return db().darkGame ~= false end,
+                function(v) if ns.SetDarkGame then ns.SetDarkGame(v) else db().darkGame = v end end),
+            Tick("WatchX's own icons", "KOS, bounty, kill … in WatchX's style – off: the game's", function() return db().gameIcons ~= true end,
+                function(v) db().gameIcons = (not v) or nil; ns.UseIcons(); if ns.RefreshHistory then ns.RefreshHistory() end end) } },
         { title = "The Enemies list", img = "enemies",
           text = "Every enemy player around you, newest first, in their class colour: who has you targeted, who went into stealth, healers, the potions they drink. KOS and WANTED in front of the name.",
-          how = { "|cffffd100Click a row|r – target that player", "|cffffd100Right-click a row|r – KOS, note, bounty",
+          how = { "|cffffd100Click a row|r – target that player · |cffffd100right-click|r – KOS, note, bounty",
                   "|cffffd100Click the title (Enemies)|r – the Enemies window: everyone you've met, KOS, Wanted, the Killboard and your own page",
+                  "|cffffd100The buttons in its title|r – right-click one: put another there (Settings always stays)",
+                  "|cffffd100Right-click the title|r – Unlock bars, to move them all",
                   "|cffffd100Hover a row|r – everything WatchX knows about them" },
           ticks = {
             Tick("Show the Enemies list", "the enemy players around you", function() return db().nearby end, function(v) ns.SetNearby(v) end),
             Tick("Under the mini bar", "they move and grow together", function() return db().nearbyAttach ~= false end,
                 function(v) db().nearbyAttach = v; if ns.AttachNearby then ns.AttachNearby() end end),
-            Tick("Buttons in its title", "the PvP planner, the Killboard, your page and the settings – right-click one: another · off: ping and fps",
+            Tick("Buttons in its title", "your four and the settings – off: ping and fps",
                 function() return ns.NearbyTitleMode() == "buttons" end, function(v) db().nearbyTitle = v and "buttons" or "stats" end),
             Tick("Icons on enemy nameplates", "class, healers, KOS, potions, cooldowns", function() return db().plateIcons == true end,
                 function(v) db().plateIcons = v; if ns.UpdatePlates then ns.UpdatePlates() end end),
+            Tick("…over friendly players too", "needs friendly nameplates on (Shift+V)", function() return db().plateFriendly == true end,
+                function(v) db().plateFriendly = v; if ns.UpdatePlates then ns.UpdatePlates() end end),
             Tick("Hide the game's buffs on enemy players", "the icons left of their health bar (Arcane Intellect …)", function() return db().plateHideBuffs == true end,
-                function(v) db().plateHideBuffs = v; if ns.UpdatePlates then ns.UpdatePlates() end end) } },
+                function(v) db().plateHideBuffs = v; if ns.UpdatePlates then ns.UpdatePlates() end end),
+            Tick("Nameplates from farther away", "as far as the game allows – you see them sooner", function() return db().plateFar ~= false end,
+                function(v) db().plateFar = v; ns.Safe("far plates", ns.FarPlates) end) } },
         { title = "Warning cards", img = "cards",
           text = "A card mid-screen, with a sound, the moment an enemy player shows up – red for KOS, gold for WANTED – or someone near you goes into stealth (Stealth, Vanish, Prowl, Shadowmeld) or saps you, in a fight too.",
-          how = { "|cffffd100Click the card|r – target them (out of a fight)", "|cffffd100/wx cards|r – see all three, and what WatchX has seen",
+          how = { "|cffffd100Click the card|r – target them (out of a fight)", "|cffffd100/wx cards|r – a test of each card, and what WatchX has seen",
                   "|cffffd100Unlock bars|r (top of the settings) – drag the card where you want it" },
           ticks = {
             Tick("New enemy card", "every new enemy player, the moment they show up", function() return db().newEnemyCard == true end, function(v) db().newEnemyCard = v end),
-            Tick("See them sooner", "enemy nameplates out as far as the game allows", function() return db().plateFar ~= false end,
-                function(v) db().plateFar = v; ns.Safe("far plates", ns.FarPlates) end),
             Tick("Kill on sight card", "a KOS player shows up", function() return db().kosAlert ~= false end, function(v) db().kosAlert = v end),
             Tick("WANTED card", "a player with a bounty", function() return db().wantedAlert ~= false end, function(v) db().wantedAlert = v end),
             Tick("Stealth card", "someone near you stealths, or a rogue saps you", function() return db().stealthWarn ~= false end, function(v) db().stealthWarn = v end),
-            Tick("…guess it too", "a nameplate gone (no stealth cast seen) – off: only a stealth cast the game names", function() return db().stealthGuess == true end, function(v) db().stealthGuess = v end),
-            Tick("Sounds", "each card its own", function() return db().stealthSound ~= false end, function(v) db().stealthSound = v end),
+            Tick("…guess it too", "a nameplate gone after a hidden cast – can be wrong", function() return db().stealthGuess == true end, function(v) db().stealthGuess = v end),
+            Tick("Sounds", "each card its own (Settings > Enemies list: Sounds)", function() return db().stealthSound ~= false end, function(v) db().stealthSound = v end),
             Tick("Tell my guild what I spot", "a line in guild chat: who, where", function() return db().shareGuild == true end,
                 function(v) db().shareGuild = v end) } },
         { title = "KOS, bounties and the Killboard", img = "killboard",
@@ -22059,9 +22071,10 @@ do (function()
                   "|cffffd100/wx plan|r – the PvP planner: what your rank gear costs, what you have, how many battlegrounds are left · Ctrl-click a piece: try it on" },
           ticks = {
             Tick("Share my KOS list", "with my guild and friends", function() return db().kosShare ~= false end, function(v) db().kosShare = v end),
+            Tick("…take theirs", "their KOS players become yours, marked who from", function() return db().kosTake ~= false end, function(v) db().kosTake = v end),
             Tick("WANTED bounties", "post them, claim them, get paid", function() return db().wantedOn ~= false end, function(v) db().wantedOn = v end),
-            Tick("Killing blow", "a big KILLING BLOW when you land one", function() return db().kbSplash ~= false end, function(v) db().kbSplash = v end),
-            Tick("PvP planner bar", "your rank and the battlegrounds left for your gear · click: the planner", function() return db().planBar ~= false end,
+            Tick("Avoid list", "a warning when one invites you or is in your group", function() return db().avoidGroup ~= false end, function(v) db().avoidGroup = v end),
+            Tick("PvP planner bar", "your rank, the battlegrounds left · click: the planner", function() return db().planBar ~= false end,
                 function(v) db().planBar = v; if ns.RefreshPlanBar then ns.RefreshPlanBar() end end) } },
         { title = "The map", img = "map",
           text = "When you, your guild or a friend sees a KOS or WANTED player, they're pinned on the world map and the minimap where they were last seen – fading as the sighting gets older. Hover a pin: who saw them, when, and where they usually are.\n\nYour guild too: guild members who run WatchX are dots in their class colour on your map, and you on theirs.",
@@ -22072,132 +22085,160 @@ do (function()
           ticks = {
             Tick("KOS and WANTED on the map", "world map and minimap", function() return db().kosMap ~= false end,
                 function(v) db().kosMap = v; if ns.RefreshSeenPins then ns.RefreshSeenPins() end end),
-            Tick("Guild on the map", "guild members with WatchX, and you on theirs – not in instances", function() return db().guildMap ~= false end,
+            Tick("Guild on the map", "guild members with WatchX – not in instances", function() return db().guildMap ~= false end,
                 function(v) if ns.SetGuildMap then ns.SetGuildMap(v) else db().guildMap = v end end),
             Tick("…share my position", "your guild sees where you are – off: you still see theirs", function() return db().guildShare ~= false end,
                 function(v) if ns.SetGuildShare then ns.SetGuildShare(v) else db().guildShare = v end end),
-            Tick("Who's online on the map", "your guild and friends with WatchX – click a name: the map turns to them", function() return db().whoButton ~= false end,
+            Tick("Who's online on the map", "guild and friends with WatchX – click a name: go there", function() return db().whoButton ~= false end,
                 function(v) if ns.SetWhoButton then ns.SetWhoButton(v) else db().whoButton = v end end) } },
-        { title = "Combat helpers", img = "combat",
-          text = "Small helpers for a fight, each where you put it: your class's procs, how much your shield still soaks up, the range to your target and theirs to you, low health, an exact swing timer – and a line when you dispel something, or an enemy dispels a buff off you.",
-          how = { "|cffffd100Unlock bars|r (top of the settings) – drag them; they line up with each other",
-                  "|cffffd100/wx procs · /wx shield · /wx range demo · /wx hp · /wx swing · /wx cast · /wx pulse · /wx dispel · /wx flow|r – a test of each",
-                  "|cffffd100Settings > Combat text|r – what shows in each lane, and its colours" },
+        { title = "Your bars", img = "combat",
+          text = "Small bars for a fight, each where you put it: your casts, your next swing or wand shot, how much your shield still soaks up, the range to your target and theirs to you – and a warning at low health.",
+          how = { "|cffffd100Unlock bars|r (top of the settings) – drag them; they line up with each other · the wheel sizes them",
+                  "|cffffd100/wx cast · /wx swing · /wx shield · /wx range demo · /wx hp|r – a test of each",
+                  "|cffffd100Settings > Your bars|r – a page for each: what it shows, its look, its size",
+                  "|cffffd100Font|r – one for all of WatchX's bars, on each bar's page · |cffffd100/wx font|r" },
           ticks = {
-            Tick("Class procs", "Overpower, Fingers of Frost, Clearcasting …", function() return db().procs ~= false end, function(v) db().procs = v end),
-            Tick("Shield", "Ice Barrier, Power Word: Shield, wards, potions", function() return db().shieldBar ~= false end,
-                function(v) db().shieldBar = v; if ns.UpdateShield then ns.UpdateShield() end end),
-            Tick("Range to your target", "and theirs to you", function() return db().plateRange ~= false end,
-                function(v) db().plateRange = v; if ns.StartRange then ns.StartRange() end end),
-            Tick("Low health", "a pulsing icon – or the words", function() return db().lowHp ~= false end,
-                function(v) db().lowHp = v; if ns.UpdateLowHP then ns.UpdateLowHP() end end),
-            Tick("Cooldown ready", "a cooldown back: its icon mid-screen", function() return db().cdPulse ~= false end,
-                function(v) db().cdPulse = v; if ns.RefreshCdPulse then ns.RefreshCdPulse() end end),
             Tick("Cast bar", "your casts: icon, time, latency", function() return db().castBar == true end,
                 function(v) db().castBar = v; if ns.RefreshCast then ns.RefreshCast() end end),
             Tick("Swing timer", "your next melee swing", function() return db().swingTimer ~= false end,
                 function(v) db().swingTimer = v; if ns.RefreshSwing then ns.RefreshSwing() end end),
             Tick("Wand timer", "your next wand shot (a hunter's: Auto Shot)", function() return db().wandTimer ~= false end,
                 function(v) db().wandTimer = v; if ns.RefreshSwing then ns.RefreshSwing() end end),
-            Tick("Dispels", "yours, and an enemy's off you", function() return db().dispels ~= false end,
-                function(v) db().dispels = v end),
-            Tick("+Combat / -Combat", "on screen when a fight starts and ends", function() return db().combatText == true end,
-                function(v) db().combatText = v end),
-            Tick("Combat text", "hits, heals, loot, XP, rep and your DPS rising mid-screen, with icons – the game's own off", function() return db().flowOn == true end,
-                function(v) if ns.Flow then ns.Flow.Set(v) else db().flowOn = v end end),
-            Tick("…your hits over your target", "rising from the mob like the game's own, each icon beside its number (off: a lane you place)", function() return db().flowOnTarget == true and db().flowGame ~= true end,
-                function(v) if ns.Flow then ns.Flow.SetWhere(v and "target" or "lane") else db().flowOnTarget = v end end),
-            Tick("…your pet's hits", "a little smaller, its face beside them – on another mob too", function() return db().flowPet ~= false end,
-                function(v) db().flowPet = v end),
-            Tick("…the game's own numbers on your target", "your hits drawn by the game over the mob (they land with the bolt; no icons) – WatchX the rest", function() return db().flowGame == true end,
-                function(v) if ns.Flow then ns.Flow.SetWhere(v and "game" or "lane") else db().flowGame = v end end) } },
-        { title = "Health, mana and combo points", img = "resources",
-          text = "Your health and mana mid-screen, where your eyes are in a fight. A white spark runs across the mana bar to the next regen tick (every 2 seconds) – energy too, for rogues and cat druids – and after you spend mana a blue one counts down the 5-second rule. While you cast, what the spell will cost lights up on it. Combo points under it or on top, if you like.",
+            Tick("Shield", "Ice Barrier, Power Word: Shield, wards, potions", function() return db().shieldBar ~= false end,
+                function(v) db().shieldBar = v; if ns.UpdateShield then ns.UpdateShield() end end),
+            Tick("Range to your target", "and theirs to you", function() return db().plateRange ~= false end,
+                function(v) db().plateRange = v; if ns.StartRange then ns.StartRange() end end),
+            Tick("Low health", "a pulsing icon – or the words", function() return db().lowHp ~= false end,
+                function(v) db().lowHp = v; if ns.UpdateLowHP then ns.UpdateLowHP() end end),
+            Tick("…as text", "LOW HEALTH 18% – the words in place of the icon", function() return db().lowHpStyle == "text" end,
+                function(v) if ns.LowHPStyle then ns.LowHPStyle(v and "text" or "icon") else db().lowHpStyle = v and "text" or nil end end) } },
+        { title = "Health & power", img = "resources",
+          text = "Your health and mana mid-screen, where your eyes are in a fight. A white spark runs across the mana bar to the next regen tick (every 2 seconds) – energy too, for rogues and cat druids – and after you spend mana a blue one counts down the 5-second rule. While you cast, what the spell will cost lights up on it.",
           how = { "|cffffd100Unlock bars|r (top of the settings) – drag it, the wheel sizes it; it lines up with the others",
                   "|cffffd100Settings > Health & power|r – which bars, the numbers on them, width and height",
                   "|cffffd100/wx res|r – a test: 10 seconds of it, ticking" },
           ticks = {
             Tick("Health & power bar", "mid-screen – in a fight, or when you're not full", function() return db().resBar == true end,
-                function(v) db().resBar = v; if ns.RefreshResources then ns.RefreshResources() end end),
+                function(v) db().resBar = v; Res() end),
             Tick(function() return (ns.Res and ns.Res.PowerWord and ns.Res.PowerWord() or "Mana") .. " on top" end,
                 "above your health – off: health on top", function() return db().resOrder == "mp" end,
-                function(v) db().resOrder = v and "mp" or nil; if ns.RefreshResources then ns.RefreshResources() end end),
-            Tick("…faded out of a fight", "there all the time, see-through till a fight – Settings: or only in a fight",
+                function(v) db().resOrder = v and "mp" or nil; Res() end),
+            Tick("…faded out of a fight", "always there, see-through out of a fight",
                 function() return db().resShow == "fade" end,
-                function(v) db().resShow = v and "fade" or nil; if ns.RefreshResources then ns.RefreshResources() end end),
-            Tick("Mana in bear & cat form", "a small bar with your mana while a form shows rage or energy", function() return db().druidMana ~= false end,
-                function(v) db().druidMana = v; if ns.RefreshResources then ns.RefreshResources() end end,
-                function() return select(2, UnitClass("player")) == "DRUID" end),
+                function(v) db().resShow = v and "fade" or nil; Res() end),
+            Tick("Mana in bear & cat form", "a small bar with your mana while in a form", function() return db().druidMana ~= false end,
+                function(v) db().druidMana = v; Res() end, Druid),
             Tick("Regen ticks", "a spark to the next mana or energy tick", function() return db().resTicks ~= false end,
-                function(v) db().resTicks = v end),
+                function(v) db().resTicks = v; Res() end),
             Tick("The 5-second rule", "after you spend mana", function() return db().resFSR ~= false end,
-                function(v) db().resFSR = v end),
+                function(v) db().resFSR = v; Res() end),
             Tick("What your cast will cost", "lit on the mana bar while you cast", function() return db().resCost ~= false end,
-                function(v) db().resCost = v end),
+                function(v) db().resCost = v; Res() end),
             Tick("While you eat or drink", "how far it still takes you, lit on the bar", function() return db().resEat ~= false end,
-                function(v) db().resEat = v; if ns.RefreshResources then ns.RefreshResources() end end),
+                function(v) db().resEat = v; Res() end),
             Tick("Glow at low health", "the health bar's edge, amber then red, pulsing", function() return db().resLowHp ~= false end,
-                function(v) db().resLowHp = v; if ns.RefreshResources then ns.RefreshResources() end end),
-            Tick("Low health as text", "LOW HEALTH 18% – the words in place of the icon", function() return db().lowHpStyle == "text" end,
-                function(v) if ns.LowHPStyle then ns.LowHPStyle(v and "text" or "icon") else db().lowHpStyle = v and "text" or nil end end),
+                function(v) db().resLowHp = v; Res() end),
             Tick("Shields on the health bar", "like Blizzard's: a striped field after your health", function()
                     local w = db().shieldWhere
                     return w == "health" or w == "both"
                 end, function(v)
                     db().shieldWhere = v and "health" or "bar"
                     if ns.UpdateShield then ns.UpdateShield() end
-                    if ns.RefreshResources then ns.RefreshResources() end
-                end),
-            Tick("Combo points with it", "rogues and druids: the pips on your target – under it or on top (Settings › Combo points)", function() return db().resCombo == true end,
-                function(v) db().resCombo = v; if ns.RefreshResources then ns.RefreshResources() end end,
-                function() local _, c = UnitClass("player"); return c == "ROGUE" or c == "DRUID" end) } },
+                    Res()
+                end) } },
+        { title = "Combat text", img = "combat",
+          text = "Your hits, heals, loot, XP, reputation and honor rising on screen, each with its icon – in place of the game's own numbers. Your hits on your target show one of three ways: over it, in a place of your own, or as the game's own numbers.\n\nIn a fight too: +Combat / -Combat, a big KILLING BLOW, and a line when a buff is dispelled.",
+          how = { "|cffffd100Settings > Combat text|r – where your hits show, each lane, the font and size",
+                  "|cffffd100/wx flow test|r – a test · |cffffd100/wx kb · /wx dispel|r – the others",
+                  "|cffffd100Unlock bars|r – move each lane, the wheel sizes it" },
+          ticks = {
+            Tick("Combat text", "hits, heals, loot, XP with icons – the game's own off", function() return db().flowOn == true end,
+                function(v) if ns.Flow then ns.Flow.Set(v) else db().flowOn = v end end),
+            Tick("…your hits over your target", "rising from the mob, an icon by each number", Where("target"), SetWhere("target")),
+            Tick("…your hits in your own place", "a lane you drag anywhere (Unlock bars)", Where("lane"), SetWhere("lane")),
+            Tick("…the game's numbers (no icons)", "the game draws your hits – WatchX the rest", Where("game"), SetWhere("game")),
+            Tick("…your pet's hits", "a little smaller, its face beside them", function() return db().flowPet ~= false end,
+                function(v) db().flowPet = v; if ns.Flow and ns.Flow.Refresh then ns.Flow.Refresh() end end),
+            Tick("+Combat / -Combat", "on screen when a fight starts and ends", function() return db().combatText == true end,
+                function(v) db().combatText = v end),
+            Tick("Killing blow", "a big KILLING BLOW when you land one", function() return db().kbSplash ~= false end, function(v) db().kbSplash = v end),
+            Tick("Dispels", "yours, and an enemy's off you", function() return db().dispels ~= false end,
+                function(v) db().dispels = v end) } },
+        { title = "Your class", img = "combat",
+          text = "Your class's own helpers: a glowing icon when a proc comes up – Overpower, Clearcasting, Fingers of Frost … – and a cooldown's icon when it's ready again.\n\nRogues and druids: your combo points on your target's nameplate, and with your health & power bar if you like.",
+          how = { "|cffffd100/wx procs · /wx pulse|r – a test of each",
+                  "|cffffd100Settings > Procs & cooldowns|r – the sound, the size, the look",
+                  "|cffffd100Settings > Combo points|r – above the name or under the bar, colours" },
+          ticks = {
+            Tick("Class procs", "Overpower, Fingers of Frost, Clearcasting …", function() return db().procs ~= false end,
+                function(v) db().procs = v; if ns.ProcScan then ns.Safe("procs", ns.ProcScan) end end),
+            Tick("Cooldown ready", "a cooldown back: its icon mid-screen", function() return db().cdPulse ~= false end,
+                function(v) db().cdPulse = v; if ns.RefreshCdPulse then ns.RefreshCdPulse() end end),
+            Tick("Combo points on your target", "on its nameplate – players and mobs", function() return db().plateCombo ~= false end,
+                function(v) db().plateCombo = v; if ns.UpdateCombo then ns.UpdateCombo() end end, RogueDruid),
+            Tick("Combo points with your bars", "under your health & power, or on top", function() return db().resCombo == true end,
+                function(v) db().resCombo = v; Res() end, RogueDruid) } },
         { title = "Leveling and more", img = "leveling",
           text = "An XP bar that says when you'll level, your XP boosts (rested, food, sleeping bag, campfire), an icon for each of your own buffs you're missing – click it to cast – and a warning before a buff runs out. Learned a new rank? WatchX offers to put it on your action bars.",
           how = { "|cffffd100Shift-click the XP bar|r – count XP an hour again from now",
                   "|cffffd100Click a rebuff icon|r – cast that buff",
-                  "|cffffd100/wx spells|r – look for new ranks of the spells on your bars now" },
+                  "|cffffd100/wx spells|r – look for new ranks of the spells on your bars now",
+                  "|cffffd100/wx liminal|r – the scroll to a town: someone resting there invites you" },
           ticks = {
             Tick("XP bar", "below max level", function() return db().xpBar ~= false end, function(v) db().xpBar = v; if ns.RefreshXPBar then ns.RefreshXPBar() end end),
             Tick("XP boosts", "rested, XP food, sleeping bag …", function() return db().levelHelper ~= false end,
                 function(v) db().levelHelper = v; if ns.RefreshLevel then ns.RefreshLevel() end end),
-            Tick("Rebuff icons", "the buffs you're missing", function() return db().rebuffOn ~= false end, function(v) db().rebuffOn = v end),
+            Tick("Rebuff icons", "the buffs you're missing", function() return db().rebuffOn ~= false end,
+                function(v) db().rebuffOn = v; if ns.RefreshRebuff then ns.Safe("rebuff icons", ns.RefreshRebuff) end end),
             Tick("Buff warnings", "before a buff runs out", function() return db().buffWarn ~= false end, function(v) db().buffWarn = v end),
             Tick("…with a sound", "off: the warning without a sound", function() return db().buffSound ~= false end, function(v) db().buffSound = v end),
             Tick("Eating and drinking timer", "time left, what you'll get", function() return db().eatTimer ~= false end,
                 function(v) db().eatTimer = v; if ns.RefreshEating then ns.RefreshEating() end end),
-            Tick("New spell ranks", "put them on your bars? Yes or No – a rank 1 beside the highest stays", function() return db().rankCheck ~= false end,
-                function(v) db().rankCheck = v end) } },
+            Tick("New spell ranks", "put them on your bars? Yes or No", function() return db().rankCheck ~= false end,
+                function(v)
+                    db().rankCheck = v
+                    if v and ns.Ranks and ns.Ranks.Check then ns.Safe("spell ranks", ns.Ranks.Check, "learn") end
+                end),
+            Tick("Liminal Passage helper", "someone resting in the town asked for an invite", function() return db().liminalOn ~= false end,
+                function(v) db().liminalOn = v; if not v and WatchXLiminal then WatchXLiminal:Hide() end end) } },
         { title = "Teleports and portals", img = "portals", show = Mage,
           text = "Mages: one button for every teleport and portal you know – click it, then the town. Forever's Scroll of Liminal Passage is there too, to each one in your party.\n\nSelling portals? WatchX hears who wants one in chat (\"WTB port to IF\"), whispers your price, invites them – and lists them: click one, the portal's cast.",
           how = { "|cffffd100/wx ports macro|r – a macro for your action bars", "|cffffd100Shift-drag the list|r – the side of the button it opens on",
                   "|cffffd100/wx sell|r (or right-click the teleports button) – start selling · |cffffd100Settings > Portal seller|r: your price",
-                  "|cffffd100/wx sell log|r – the ledger: who's waiting, who paid, every trade · |cffffd100/wx sell test|r – a pretend buyer",
-                  "|cffffd100/wx liminal|r (or Find someone there, in the list) – someone resting in a town, asked to invite you for the scroll" },
+                  "|cffffd100/wx sell log|r – the ledger: who's waiting, who paid, every trade · |cffffd100/wx sell test|r – a pretend buyer" },
           ticks = {
             Tick("The teleports button", "click it, then the town", function() return db().portsButton ~= false end,
                 function(v) db().portsButton = v; if ns.RefreshPorts then ns.RefreshPorts() end end),
-            Tick("Portal seller", "/wx sell: requests from chat, your price whispered, one click casts", function() return db().sellOn ~= false end,
-                function(v) db().sellOn = v; if not v and ns.Sell then ns.Sell.SetSelling(false, true) end end),
-            Tick("…the ledger when you start", "who's waiting, who paid, every trade – a window of its own", function() return db().sellBookOpen ~= false end,
+            Tick("Portal seller", "/wx sell: requests from chat, one click casts", function() return db().sellOn ~= false end,
+                function(v)
+                    db().sellOn = v
+                    if not v and ns.Sell then ns.Sell.SetSelling(false, true) end
+                    if ns.Sell and ns.Sell.Refresh then ns.Safe("portal seller", ns.Sell.Refresh) end
+                end),
+            Tick("…the ledger when you start", "who's waiting, who paid – a window of its own", function() return db().sellBookOpen ~= false end,
                 function(v) db().sellBookOpen = v end),
-            Tick("…a sound for an invite or a joiner", "someone invites you, someone joins your group – while you sell", function()
+            Tick("…a sound for an invite or a joiner", "while you sell", function()
                     return ns.SoundChoice("sellInvite") ~= "off" or ns.SoundChoice("sellJoin") ~= "off" end,
                 function(v)
                     if type(db().sounds) ~= "table" then db().sounds = {} end
-                    db().sounds.sellInvite, db().sounds.sellJoin = (not v) and "off" or nil, (not v) and "off" or nil
+                    for _, k in ipairs({ "sellInvite", "sellJoin" }) do   -- (on: the one you picked stays – only "off" goes)
+                        if not v then db().sounds[k] = "off" elseif db().sounds[k] == "off" then db().sounds[k] = nil end
+                    end
                 end),
-            Tick("Liminal Passage helper", "someone resting in the town you want: asked by whisper, their invite, the scroll", function() return db().liminalOn ~= false end,
-                function(v) db().liminalOn = v end),
             Tick("Right-click scrolls", "Comprehend Scroll on a \"Scroll: …\" in your bags", function() return db().comprehendClick ~= false end,
                 function(v) db().comprehendClick = v end) } },
         { title = "Rare scan and phone alerts", img = "me",
-          text = "The rare scan: 428 rares and the names you add – a big target button when one is up, respawn timers and spots on the map. It's off unless you tick it.\n\nPhone alerts: WoW addons can't reach the internet, so a small helper (the bridge, from GitHub Releases) sends them – an enemy player, a rare, attacked while AFK.",
+          text = "The rare scan: the rares you pick (" .. #(ns.RARES or {}) .. " to choose from) and the names you add – a big target button when one is up, respawn timers and spots on the map. It's off unless you tick it.\n\nPhone alerts: WoW addons can't reach the internet, so a small helper (the bridge, from GitHub Releases) sends them – an enemy player, a rare, attacked while AFK.",
           how = { "|cffffd100Settings > Alerts & scan|r – the rares and names you watch",
                   "|cffffd100Settings > WatchX|r – your phone link (ntfy or Discord), and a test" },
           ticks = {
-            Tick("Rare scan", "rare mobs and the names you add", function() return db().scanOn == true end, function(v) if ns.SetScan then ns.SetScan(v) else db().scanOn = v end end),
+            Tick("Rare scan", "rare mobs and the names you add", function() return db().scanOn ~= false end, function(v) if ns.SetScan then ns.SetScan(v) else db().scanOn = v end end),
             Tick("Spots on the map", "where to stand for the rares you watch", function() return db().mapSpots ~= false end,
                 function(v) db().mapSpots = v; if ns.UpdateMapPins then ns.Safe("map pins", ns.UpdateMapPins) end end),
+            Tick("Mini bar", "the scan's line on screen – the Enemies list hangs under it", function() return db().show ~= false end,
+                function(v) if ns.SetMiniShown then ns.SetMiniShown(v) else db().show = v end end),
+            Tick("Phone alerts", "ntfy or Discord, sent by the bridge", function() return db().whisper == true end,
+                function(v) db().whisper = v end),
             Tick("Alert on any enemy player", "phone and the red bar, outside instances", function() return db().enemyPlayers == true end,
                 function(v) if ns.SetEnemyPlayers then ns.SetEnemyPlayers(v) else db().enemyPlayers = v end end),
             Tick("Attacked while idle or AFK", "a phone alert", function() return db().attackAlert == true end,
@@ -22214,9 +22255,9 @@ do (function()
                   "|cffffd100/wx new|r – what's new (shown once after each update)",
                   "|cffffd100The game's windows|r – drag Character, Talents … where you like · |cffffd100Shift-right-click|r one or |cffffd100/wx snapback|r: back" },
           ticks = {
-            Tick("Minimap button", "click: the settings · drag it round the minimap", function() return not (db().minimap and db().minimap.hide) end,
+            Tick("Minimap button", "click: the Enemies window · right-click: settings", function() return not (db().minimap and db().minimap.hide) end,
                 function(v) if ns.SetMinimapShown then ns.SetMinimapShown(v) end end),
-            Tick("Move the game's windows", "Character, Talents, Legacy, the quest log … drag them by the title, they stay – off: where the game puts them",
+            Tick("Move the game's windows", "drag Character, Talents … by the title – they stay",
                 function() return db().moveWindows == true end,
                 function(v) if ns.SetMoveWindows then ns.SetMoveWindows(v) else db().moveWindows = v end end) } },
     }
@@ -22318,9 +22359,15 @@ do (function()
         t.label:SetPoint("TOPLEFT", t.cb, "TOPRIGHT", 8, -3)
         t.hint = t:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
         t.hint:SetPoint("TOPLEFT", t.label, "BOTTOMLEFT", 0, -2)
+        t.hint:SetWidth(RW - 56)   -- (one line, inside the window)
+        t.hint:SetJustifyH("LEFT")
+        t.hint:SetWordWrap(false)
         t.cb.onToggle = function(self)
             if self.set then self.set(self:GetChecked() and true or false) end
-            if self.get then self:SetChecked(self.get() and true or false) end
+            -- every tick on the page again: one may change another (a look, where your hits show)
+            for _, r in ipairs(wz.ticks) do
+                if r:IsShown() and r.cb.get then r.cb:SetChecked(r.cb.get() and true or false) end
+            end
             if ns.RefreshUI then ns.RefreshUI() end
         end
         wz.ticks[i] = t
@@ -22345,10 +22392,12 @@ do (function()
         -- the ticks under the text
         local th = wz.text:GetStringHeight() or 60
         local y = -52 - 26 - th - 18
-        local nt = #(p.ticks or {})
+        local ticks = {}   -- (one for a class only: not for the others)
+        for _, spec in ipairs(p.ticks or {}) do if not spec[5] or spec[5]() then ticks[#ticks + 1] = spec end end
+        local nt = #ticks
         local step = 38
         if nt > 1 then step = math.max(30, math.min(38, math.floor((H - 56 - 34 + y) / (nt - 1)))) end
-        for i, spec in ipairs(p.ticks or {}) do
+        for i, spec in ipairs(ticks) do
             local t = TickRow(i)
             t:ClearAllPoints()
             t:SetPoint("TOPLEFT", wz, "TOPLEFT", RX, y)
@@ -22359,7 +22408,7 @@ do (function()
             t:Show()
             y = y - step
         end
-        for i = #(p.ticks or {}) + 1, #wz.ticks do wz.ticks[i]:Hide() end
+        for i = nt + 1, #wz.ticks do wz.ticks[i]:Hide() end
         -- where you are
         local n = #P
         for i, d in ipairs(wz.dots) do

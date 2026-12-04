@@ -1626,11 +1626,17 @@ function ns.BuildPlannerSettings()
         info:SetPoint("TOPLEFT", page, "TOPLEFT", L + 4, y - 2)
         info:SetWidth(420)
         info:SetJustifyH("LEFT")
-        local b = K.Button(page, "Forget them", 110, 22, function()
-            Store().games = {}
-            for _, fn in ipairs(refresh) do fn() end
-            P.Refresh()
-        end)
+        StaticPopupDialogs["WATCHX_PLAN_FORGET"] = {
+            text = "Forget your battlegrounds so far? The averages start over from your next game.",
+            button1 = YES, button2 = NO,
+            OnAccept = function()
+                Store().games = {}
+                for _, fn in ipairs(refresh) do fn() end
+                P.Refresh()
+            end,
+            timeout = 0, whileDead = true, hideOnEscape = true,
+        }
+        local b = K.Button(page, "Forget my games", 130, 22, function() StaticPopup_Show("WATCHX_PLAN_FORGET") end)
         b:SetPoint("TOPLEFT", page, "TOPLEFT", 470, y + 2)
         refresh[#refresh + 1] = function()
             local a = P.Averages()

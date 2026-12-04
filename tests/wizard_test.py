@@ -19,7 +19,8 @@ for i in range(14):
     if ev('WatchXWizard.next:GetText()') == "Done": break
     ex('WatchXWizard.next:GetScript("OnClick")(WatchXWizard.next)')
 print("    pages: " + " | ".join(titles))
-check("The Enemies list" in titles and "Warning cards" in titles and "KOS, bounties and the Killboard" in titles and "Combat helpers" in titles
+check("The Enemies list" in titles and "Warning cards" in titles and "KOS, bounties and the Killboard" in titles and "Your bars" in titles
+      and "Health & power" in titles and "Combat text" in titles and "Your class" in titles
       and "Rare scan and phone alerts" in titles and titles[-1] == "All set", "a page for each part, All set at the end")
 check("Teleports and portals" in titles, "a mage: the teleports page too")
 # back to the Enemies page: its ticks work at once
@@ -32,12 +33,26 @@ ex('local cb = WatchXWizard.ticks[1].cb; cb:GetScript("OnClick")(cb)')
 check(ev('NS.db.nearby') == False and ev('WatchXWizard.ticks[1].cb.text:GetText()') == "OFF", "click it: red OFF, the list off at once")
 ex('local cb = WatchXWizard.ticks[1].cb; cb:GetScript("OnClick")(cb)')
 # the rare scan page: tick it on
-ex('for i = 1, 8 do if WatchXWizard.title:GetText() ~= "Rare scan and phone alerts" then WatchXWizard.next:GetScript("OnClick")(WatchXWizard.next) end end')
+ex('for i = 1, 14 do if WatchXWizard.title:GetText() ~= "Rare scan and phone alerts" then WatchXWizard.next:GetScript("OnClick")(WatchXWizard.next) end end')
 ex('local cb = WatchXWizard.ticks[1].cb; cb:GetScript("OnClick")(cb)')
 check(ev('NS.db.scanOn') == True, "the rare scan: switched on in the guide")
 # Done: closed, not shown again by itself
 ex('for i = 1, 5 do WatchXWizard.next:GetScript("OnClick")(WatchXWizard.next) end')
 check(not ev('WatchXWizard:IsShown()') and ev('NS.db.wizardSeen') == True, "Done: closed, and seen")
+# no page with more ticks than the window holds; a class's own only for that class (this one's a mage)
+counts = [int(ev('#(NS.WizardPages()[%d].ticks or {})' % i)) for i in range(1, int(ev('#NS.WizardPages()')) + 1)]
+check(max(counts) <= 10, "at most ten ticks on a page (%s)" % counts)
+ex('NS.ShowWizard(); for i = 1, 14 do if WatchXWizard.title:GetText() ~= "Your class" then WatchXWizard.next:GetScript("OnClick")(WatchXWizard.next) end end')
+shown = [str(ev('WatchXWizard.ticks[%d].label:GetText()' % i)) for i in range(1, int(ev('#WatchXWizard.ticks')) + 1) if ev('WatchXWizard.ticks[%d]:IsShown()' % i)]
+check(shown == ["Class procs", "Cooldown ready"], "Your class, a mage: procs and cooldowns – no combo points (%s)" % shown)
+# where your hits show: one of three – a click on one, the others off at once
+ex('NS.ShowWizard(); for i = 1, 14 do if WatchXWizard.title:GetText() ~= "Combat text" then WatchXWizard.next:GetScript("OnClick")(WatchXWizard.next) end end')
+ex('function tickNamed(n) for _, t in ipairs(WatchXWizard.ticks) do if t:IsShown() and t.label:GetText() == n then return t.cb end end end')
+ex('local cb = tickNamed("…your hits in your own place"); cb:SetChecked(false); cb:GetScript("OnClick")(cb)')
+ex('local cb = tickNamed("…your hits over your target"); cb:SetChecked(false); cb:GetScript("OnClick")(cb)')
+check(ev('NS.Flow.Where()') == "target" and ev('tickNamed("…your hits over your target"):GetChecked()') and not ev('tickNamed("…your hits in your own place"):GetChecked()'),
+      "where your hits show: one of three in the guide too – the one before off at once")
+ex('WatchXWizard.skip:GetScript("OnClick")(WatchXWizard.skip)')
 ex('SlashCmdList["WATCHX"]("setup")')
 check(ev('WatchXWizard:IsShown()') and ev('WatchXWizard.title:GetText()') == "Welcome to WatchX", "/wx setup: again, from the start")
 ex('WatchXWizard.skip:GetScript("OnClick")(WatchXWizard.skip)')
