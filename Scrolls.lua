@@ -47,12 +47,13 @@ function ns.ComprehendSpell()
     return nil
 end
 
--- Is the item in that bag slot a scroll you can't read yet? Its name starts with "Scroll:".
-function ns.IsUnreadScroll(bag, slot)
+-- Is the item in that bag slot a scroll you can't read yet? Its name starts with "Scroll:". (Being moved: not for
+-- the right-click – evenLocked for the purple mark.)
+function ns.IsUnreadScroll(bag, slot, evenLocked)
     if not (C_Container and C_Container.GetContainerItemInfo) then return false end
     local ok, info = pcall(C_Container.GetContainerItemInfo, bag, slot)
     if not ok or type(info) ~= "table" then return false end
-    if Plain(info.isLocked) == true then return false end
+    if Plain(info.isLocked) == true and not evenLocked then return false end
     local link = Plain(info.hyperlink)
     local name = type(link) == "string" and link:match("%[(.-)%]") or nil
     if not name and C_Item and C_Item.GetItemNameByID and Plain(info.itemID) then
@@ -188,6 +189,69 @@ do
     ev:SetScript("OnEvent", function()
         if btn and btn:IsShown() and not InCombatLockdown() then btn:Hide(); btn.bag, btn.slot = nil, nil end
     end)
+end
+
+-- Every "Scroll: …" in your bags marked: a light purple fill and edge, to find it at once (Settings: Mark scrolls in
+-- your bags). On a frame of ours over the bag's own button (never a field on the game's button); looked at as a bag
+-- opens and as your bags change – never each frame.
+local marks = setmetatable({}, { __mode = "k" })   -- the bag's item button -> our mark over it
+local hooked = setmetatable({}, { __mode = "k" })
+local function MarkOn() return ns.db and ns.db.scrollMark ~= false end
+local function Mark(button)
+    local m = marks[button]
+    if m then return m end
+    m = CreateFrame("Frame", nil, button)
+    m:SetAllPoints()
+    m:SetFrameLevel((button:GetFrameLevel() or 1) + 1)
+    local fill = m:CreateTexture(nil, "OVERLAY")
+    fill:SetAllPoints()
+    fill:SetColorTexture(0.7, 0.4, 1, 0.2)
+    for _, e in ipairs({ { "TOPLEFT", "TOPRIGHT", true }, { "BOTTOMLEFT", "BOTTOMRIGHT", true },
+                         { "TOPLEFT", "BOTTOMLEFT", false }, { "TOPRIGHT", "BOTTOMRIGHT", false } }) do
+        local t = m:CreateTexture(nil, "OVERLAY", nil, 1)
+        t:SetColorTexture(0.78, 0.52, 1, 0.9)
+        t:SetPoint(e[1]); t:SetPoint(e[2])
+        if e[3] then t:SetHeight(2) else t:SetWidth(2) end
+    end
+    marks[button] = m
+    return m
+end
+local function MarkButton(button, on)
+    local bag = button.GetBagID and button:GetBagID()
+    local slot = button.GetID and button:GetID()
+    local yes = on and type(bag) == "number" and type(slot) == "number" and ns.IsUnreadScroll(bag, slot, true)
+    if yes then Mark(button):Show() elseif marks[button] then marks[button]:Hide() end
+end
+local function MarkFrame(frame)
+    if not (frame and frame.EnumerateValidItems and frame:IsShown()) then return end
+    local on = MarkOn()
+    for _, button in frame:EnumerateValidItems() do MarkButton(button, on) end
+end
+-- each bag window: looked at as it opens (a moment after: its buttons filled) and as the game fills it again
+local function Hook(frame)
+    if hooked[frame] then return end
+    hooked[frame] = true
+    frame:HookScript("OnShow", function(self)
+        C_Timer.After(0, function() ns.Safe("scrolls", MarkFrame, self) end)
+    end)
+    if frame.UpdateItems and hooksecurefunc then
+        hooksecurefunc(frame, "UpdateItems", function(self) ns.Safe("scrolls", MarkFrame, self) end)
+    end
+end
+function ns.ScrollMarkOf(button) return marks[button] end   -- (tests)
+function ns.MarkScrolls()
+    if not ContainerFrameUtil_EnumerateContainerFrames then return end
+    for _, frame in ContainerFrameUtil_EnumerateContainerFrames() do
+        Hook(frame)
+        MarkFrame(frame)
+    end
+    if not MarkOn() then for _, m in pairs(marks) do m:Hide() end end
+end
+do
+    local ev = CreateFrame("Frame")
+    ev:RegisterEvent("PLAYER_LOGIN")
+    ev:RegisterEvent("BAG_UPDATE_DELAYED")
+    ev:SetScript("OnEvent", function() ns.Safe("scrolls", ns.MarkScrolls) end)
 end
 
 -- /wx scroll: what the right-click sees (the spell, your scrolls, the last hover)

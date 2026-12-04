@@ -68,7 +68,7 @@ alerts on your phone. `/wx`
 - **Teleports and portals** – all of them on one button, the Liminal Passage scroll too
 - **Portal seller** – *Sell portals* in the teleports list: hears who wants one, whispers your price, invites; a
   ledger of every sale
-- **Right-click scrolls** – Comprehend Scroll in one click
+- **Scrolls** – every *Scroll: …* in your bags marked purple; right-click: Comprehend Scroll in one click
 
 ## Guild
 - **Your guild on the map** – members with WatchX as dots on your map and minimap

@@ -2205,6 +2205,8 @@ local function BuildSettings()
         function(v) db().procs = v; if ns.ProcScan then ns.Safe("procs", ns.ProcScan) end end, function() ns.OpenProcSettings() end)
     module("Right-click scrolls (mage)", "a \"Scroll: …\" in your bags: right-click casts Comprehend Scroll on it",
         function() return db().comprehendClick ~= false end, function(v) db().comprehendClick = v end)
+    module("Purple scrolls in your bags", "every \"Scroll: …\" in your bags with a light purple edge – found at a glance",
+        function() return db().scrollMark ~= false end, function(v) db().scrollMark = v; if ns.MarkScrolls then ns.Safe("scrolls", ns.MarkScrolls) end end)
     module("Teleports & portals (mage)", "a button: click it for all of yours  ·  /wx ports macro – one for your bars",
         function() return db().portsButton ~= false end, function(v) db().portsButton = v; if ns.RefreshPorts then ns.RefreshPorts() end end)
     module("Portal seller (mage)", "who wants a portal, from chat – click one, it's cast; your price whispered  ·  /wx sell",
@@ -22294,7 +22296,9 @@ do (function()
                     end
                 end),
             Tick("Right-click scrolls", "Comprehend Scroll on a \"Scroll: …\" in your bags", function() return db().comprehendClick ~= false end,
-                function(v) db().comprehendClick = v end) } },
+                function(v) db().comprehendClick = v end),
+            Tick("…purple in your bags", "every \"Scroll: …\" with a light purple edge", function() return db().scrollMark ~= false end,
+                function(v) db().scrollMark = v; if ns.MarkScrolls then ns.Safe("scrolls", ns.MarkScrolls) end end) } },
         { title = "Rare scan and phone alerts", img = "me",
           text = "The rare scan: the rares you pick (" .. #(ns.RARES or {}) .. " to choose from) and the names you add – a big target button when one is up, respawn timers and spots on the map. It's off unless you tick it.\n\nPhone alerts: WoW addons can't reach the internet, so a small helper (the bridge, from GitHub Releases) sends them – an enemy player, a rare, attacked while AFK.",
           how = { "|cffffd100Settings > Alerts & scan|r – the rares and names you watch",
@@ -22533,6 +22537,8 @@ end)() end
 do (function()
     local NEWS = {   -- newest first
         { v = "2.49.1", items = {
+            { "Scrolls in purple", "Every \"Scroll: …\" in your bags now has a light purple edge, so you find it at a glance – right-click it for Comprehend Scroll as before. Settings > WatchX: Purple scrolls in your bags.",
+              "Interface\\Icons\\INV_Scroll_03", function() if ns.OpenWindow then ns.OpenWindow("main") end end },
             { "Combat text: your area spells on every mob", "Arcane Explosion, Blizzard, Flamestrike, Whirlwind, Multi-Shot … – your hits on the other mobs show too, not just on your target: just over each mob it hit, a little smaller and scattered to the sides like the game's own (with Over your target), or in your lane, with the spell's icon – and in your damage after the fight. In a group, only your cast's or your channel's own school (Blizzard: frost) – a totem's or another mage's hits stay out. Numbers over a nameplate now sit close to it, as the game's own do, and crits pop less. Settings > Combat text: Your hits on other mobs too.",
               "Interface\\Icons\\Spell_Nature_WispSplode", function() if ns.OpenWindow then ns.OpenWindow("flow") end end },
             { "Enemy cooldowns: yours to pick", "Settings > Enemy cooldowns: tick the ones you want to follow – each class's, the racials and the PvP trinket (a click on a class: all of it), and any other spell with a cooldown – on the bar and their nameplates. Click a time to set your own (talents make some shorter). Stay on the bar: till it's back, or at most 15 s to 10 min. Out of sight: how long theirs stay once they're gone (normal 10 s).",

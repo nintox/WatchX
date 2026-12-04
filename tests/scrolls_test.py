@@ -48,6 +48,30 @@ print("    " + out.replace("\n", "\n    "))
 check("known" in out and "Scroll: Arcane Ward" in out and "can be comprehended" in out, "/wx scroll: the spell, your scrolls")
 ex('IsPlayerSpell = function() return false end; C_SpellBook = { IsSpellKnown = function(id) return id == 1309973 end }')
 check(ev('NS.ComprehendSpell()') is not None, "known through C_SpellBook too (IsPlayerSpell saying no)")
+# every "Scroll: …" in your bags: a light purple mark – as the bag opens and as your bags change; not on other items
+ex(r'''
+NS.db.comprehendClick = nil
+BTNS = {}
+for slot = 1, 4 do local b = CreateFrame("Button", nil, UIParent); b.GetBagID = function() return 0 end; b.GetID = function() return slot end; BTNS[slot] = b end
+BAG = CreateFrame("Frame", nil, UIParent); BAG:Show()
+BAG.EnumerateValidItems = function() local i = 0 return function() i = i + 1; if BTNS[i] then return i, BTNS[i] end end end
+ContainerFrameUtil_EnumerateContainerFrames = function() local d = false return function() if not d then d = true return 1, BAG end end end
+function marked(slot) local m = NS.ScrollMarkOf(BTNS[slot]) return m ~= nil and m:IsShown() and m:GetParent() == BTNS[slot] end
+fire("BAG_UPDATE_DELAYED")
+''')
+check(ev('marked(3)') and not ev('marked(4)') and not ev('marked(1)'), "a scroll in your bags: marked purple – linen cloth and empty slots not")
+ex('ITEMS[0][1] = "|cffffffff|Hitem:900002::|h[Scroll: Frost Ward]|h|r"; ITEMS[0][3] = nil; fire("BAG_UPDATE_DELAYED")')
+check(ev('marked(1)') and not ev('marked(3)'), "…moved to another slot: the mark with it")
+ex('BAG:Hide(); ITEMS[0][2] = ITEMS[0][1]; BAG:Show(); tick(0.1)')
+check(ev('marked(2)'), "…a bag opened: looked at again")
+ex('NS.db.scrollMark = false; NS.MarkScrolls()')
+check(not ev('marked(1)') and not ev('marked(2)'), "\"Purple scrolls in your bags\" off: none")
+ex('NS.db.scrollMark = nil; NS.MarkScrolls()')
+check(ev('marked(1)'), "…on again: back")
+ui = open("../UI.lua", encoding="utf-8").read()
+check('module("Purple scrolls in your bags"' in ui and 'Tick("…purple in your bags"' in ui and '{ "Scrolls in purple"' in ui
+      and "marked purple" in open("../README.md", encoding="utf-8").read(), "Settings, the setup guide, What's new, README")
+
 errs = errors(ev)
 check(len(errs) == 0, "no Lua errors " + (str(errs[0])[:300] if errs else ""))
 print("scrolls:", "ALL PASSED" if not fails else "%d FAILED" % len(fails))
