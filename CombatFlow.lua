@@ -154,7 +154,7 @@ local function Place(l, t)
     local z = 1
     if l.big and t < POP then local p = 1 - t / POP; z = 1 + (POPZ - 1) * p * p end   -- (quick at first, then settles)
     if z ~= l.z then l.z = z; l:SetScale(z) end
-    l:SetPoint("CENTER", l.anchor, l.rel, 0, (l.y0 + l.vy * t + l.bump) / z)   -- (offsets are in its own scale)
+    l:SetPoint("CENTER", l.anchor, l.rel, (l.x0 + l.vx * t) / z, (l.y0 + l.vy * t + l.bump) / z)   -- (offsets are in its own scale)
     local a = t > l.fadeAt and math.max(0, 1 - (t - l.fadeAt) / l.fadeT) or 1
     if a ~= l.a then l.a = a; l.fs:SetAlpha(a); l.icon:SetAlpha(a) end
 end
@@ -328,6 +328,15 @@ function F.Add(k, o)
     l.anchor, l.rel = anchor, plate and "TOP" or "CENTER"
     l.y0 = plate and (3 + h * 0.5) or 0   -- (on a nameplate: just over it, rising a little – the game's own way)
     l.vy = def.rise * (plate and 0.45 or 1) / def.dur   -- (all as fast: none overtakes another)
+    -- another mob than your target: scattered to a side and drifting out a little, as the game's own do – mobs in a
+    -- heap (their nameplates on each other) don't put their numbers on each other; your target's: one column
+    l.x0, l.vx = 0, 0
+    if plate and o.unit and o.unit ~= "target" then
+        local side = math.random() < 0.5 and -1 or 1
+        l.x0 = side * (8 + math.random() * 34)
+        l.vx = side * 22
+        l.y0 = l.y0 + math.random() * 10
+    end
     l.bump, l.h, l.big, l.t0 = 0, h, o.big, now
     l.dur = def.dur * (o.big and 1.25 or 1)   -- (a crit stays a little longer)
     l.fadeT = math.min(0.7, l.dur / 3)

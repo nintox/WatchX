@@ -442,10 +442,15 @@ ex('tick(2); GROUP = false')
 # over your target: each over its own mob; the fight's damage counts them; off: none
 ex('NS.db.flowOnTarget = true; fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-24", 1449); aoe("nameplate8", 211)')
 check(ev('select(2, last("out").line:GetPoint(1)) == PLATE8'), "over your target: rising from the mob it hit")
-check(ev('select(5, last("out").line:GetPoint(1))') <= 3 + ev('last("out").line.h') / 2 + 0.01,
+check(ev('select(5, last("out").line:GetPoint(1))') <= 3 + ev('last("out").line.h') / 2 + 10.01,
       "…just over its nameplate (%s)" % ev('select(5, last("out").line:GetPoint(1))'))
-ex('Y0 = select(5, last("out").line:GetPoint(1)); tick(1.5, 0.1)')
+ex('Y0 = select(5, last("out").line:GetPoint(1)); X0 = (select(4, last("out").line:GetPoint(1))); tick(1.5, 0.1)')
 check(ev('select(5, last("out").line:GetPoint(1)) - Y0') < 50, "…rising a little, as the game's own do (%s)" % ev('select(5, last("out").line:GetPoint(1)) - Y0'))
+check(ev('X0') != 0 and abs(ev('X0')) <= 42 and abs(ev('(select(4, last("out").line:GetPoint(1)))')) > abs(ev('X0')),
+      "…scattered to a side, drifting out a little (%s)" % ev('X0'))
+ex('math.randomseed(7); tick(3); fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-24b", 1449); XS = {}; for i = 1, 8 do aoe("nameplate8", 100 + i); XS[i] = (select(4, last("out").line:GetPoint(1))) end')
+xs8 = [round(ev('XS[%d]' % i)) for i in range(1, 9)]
+check(len(set(xs8)) > 1 and any(x < 0 for x in xs8) and any(x > 0 for x in xs8), "…mobs in a heap: their numbers spread, both sides (%s)" % xs8)
 ex('NS.db.flowOnTarget = false; tick(5); fire("PLAYER_REGEN_DISABLED"); fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-25", 1449); aoe("nameplate8", 400); aoe("nameplate9", 600); tick(10); fire("PLAYER_REGEN_ENABLED")')
 check("1000 damage" in txt("note"), "after a fight: the other mobs' hits in your damage (%s)" % txt("note"))
 ex('NS.db.flowAoe = false; NS.Flow.Refresh(); fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-26", 1449); n = #LOG; aoe("nameplate8", 212)')
