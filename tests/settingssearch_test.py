@@ -33,6 +33,9 @@ function search(q) box:SetText(q); box:GetScript("OnTextChanged")(box); tick(0.3
 function shown() local t = {} for _, r in ipairs(res.rows) do if r:IsShown() and r.e then t[#t + 1] = r.e.title .. ":" .. r.e.text end end return t end
 ''')
 check(ev('box ~= nil and box:GetParent() == WatchXSettings.nav'), "a search box on top of the settings' list")
+# its list and its light inside the window, where the pages are – never a frame of their own over the screen
+check(ev('res:GetParent() ~= nil and res:GetParent():GetParent() == WatchXSettings'), "the found places inside the window (not over the whole screen)")
+check(ev('WatchXSettings.flash:GetParent() ~= nil'), "…the light too")
 bottom = ev('(function() local _, _, _, _, y = WatchXSettings.navButtons[#WatchXSettings.navButtons]:GetPoint(1) return y end)()')
 check(bottom - 22 > -(660 - 49 - 6) + 26, "the pages still fit under it, over the /wx line (last at %s)" % bottom)
 

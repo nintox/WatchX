@@ -1588,8 +1588,7 @@ do
         vline:SetPoint("TOPRIGHT", nav, "TOPRIGHT", 0, 0)
         vline:SetPoint("BOTTOMRIGHT", nav, "BOTTOMRIGHT", 0, 0)
         win.navButtons = {}
-        ns.BuildSettingsSearch(nav)   -- (a search box on top: any setting on any page)
-        local y = -32
+        local y = -32   -- (under the search box – built once the pages' place is made, below)
         for _, it in ipairs(NAV) do
             if it.group then   -- (6 groups, 21 pages: 21 a line, so all fit under the search and over the "/wx" line)
                 y = y - 3
@@ -1627,12 +1626,14 @@ do
         content = CreateFrame("Frame", nil, win)
         content:SetPoint("TOPLEFT", nav, "TOPRIGHT", 6, -2)
         content:SetPoint("BOTTOMRIGHT", win, "BOTTOMRIGHT", -8, 8)
+        ns.BuildSettingsSearch(nav)   -- (a search box on top: any setting on any page – its list where the pages are)
         win:Hide()
     end
     -- Search: any setting on any page – a word or two ("combo colour", "sound"), the matches listed in place of the
     -- page; click one (or Enter: the first) and its page opens there, scrolled to it, the line lit up a moment. What
     -- the pages say is read once when you search (all of them are built at login), again after the window was shut.
     function ns.BuildSettingsSearch(nav)
+        assert(content, "the settings' content frame before its search")
         local box = CreateFrame("EditBox", nil, nav, "InputBoxTemplate")
         box:SetSize(146, 20)
         box:SetPoint("TOPLEFT", nav, "TOPLEFT", 18, -7)
@@ -22111,6 +22112,8 @@ do (function()
         { v = "2.48.5", items = {
             { "Combat text: the game's own really off", "The game's own numbers over your target (damage, DoTs, your pet's, healing) are now switched off too while WatchX's combat text is on – WoW Forever names those settings differently – and the words over you with them. All of it back as it was when you switch ours off. Money reads 80c, 3s 45c, 1g – with a coin beside it.",
               "Interface\\Icons\\INV_Misc_Coin_05", function() if ns.Flow then if not ns.Flow.On() then ns.Flow.Set(true) end ns.Flow.Demo() end end },
+            { "Search the settings: in the window", "What a search finds now shows inside the settings window, where the pages are – not in big letters across your screen.",
+              "Interface\\Icons\\INV_Misc_Spyglass_02", function() if ns.SearchSettings then ns.SearchSettings("sound") end end },
         } },
         { v = "2.48.4", items = {
             { "Combat text", "WatchX's own combat text, in place of the game's: hits and heals on you rise on the left (red, crits big), yours on your target on the right (white – a spell in its school's colour with its icon, crits gold), and on top what you get – loot with its icon and how many you have, money, XP and how much to go, reputation and where you stand, honor, skill ups. After a fight: your damage and DPS. Each lane moves with Unlock bars. Off unless you switch it on – Settings > Combat text, or /wx flow.",
