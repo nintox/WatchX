@@ -1865,7 +1865,7 @@ local function BuildSettings()
     section("MORE")
     module("Class procs", "big text and icon: Overpower, Revenge, Execute, Clearcasting, Shadow Trance …  ·  /wx procs",
         function() return db().procs ~= false end, function(v) db().procs = v end, function() ns.OpenProcSettings() end)
-    module("Rare scan", "like unitscan: rare mobs and the names you add",
+    module("Rare scan", "rare mobs and the names you add – a big target button when one is up",
         function() return db().scanOn ~= false end, function(v) ns.SetScan(v) end, openAlerts)
     module("XP boosts", "rested, XP food, sleeping bag – below max level",
         function() return db().levelHelper ~= false end,
@@ -1893,13 +1893,13 @@ local function BuildSettings()
     module("Swing timer", "your next melee swing, mid-screen  ·  /wx swing to test",
         function() return db().swingTimer ~= false end, function(v) db().swingTimer = v; if ns.RefreshSwing then ns.RefreshSwing() end end,
         function() ns.OpenSwingSettings() end)
-    module("Cooldown ready", "a cooldown back: its icon mid-screen, fading – like Doom's Cooldown Pulse  ·  /wx pulse to test",
+    module("Cooldown ready", "a cooldown back: its icon mid-screen, fading  ·  /wx pulse to test",
         function() return db().cdPulse ~= false end, function(v) db().cdPulse = v; if ns.RefreshCdPulse then ns.RefreshCdPulse() end end,
         function() ns.OpenProcSettings() end)
     module("Health & power bar", "mid-screen, with the mana / energy ticks and the 5-second rule; combo points  ·  /wx res",
         function() return db().resBar == true end, function(v) db().resBar = v; if ns.RefreshResources then ns.RefreshResources() end end,
         function() ns.OpenWindow("resources") end)
-    module("Cast bar", "your casts: icon, name, time and latency, like Quartz  ·  /wx cast to test",
+    module("Cast bar", "your casts: icon, name, time and latency  ·  /wx cast to test",
         function() return db().castBar == true end, function(v) db().castBar = v; if ns.RefreshCast then ns.RefreshCast() end end,
         function() ns.OpenCastSettings() end)
     module("Wand timer", "your next wand shot (a hunter's: Auto Shot)",
@@ -14043,7 +14043,7 @@ do (function()
         title:SetText("Cast bar")
         local sub = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
         sub:SetPoint("LEFT", title, "RIGHT", 10, -1)
-        sub:SetText("your casts: icon, name, time and latency – like Quartz  ·  it shows here while this page is open")
+        sub:SetText("your casts: icon, name, time and latency  ·  it shows here while this page is open")
         local y, refresh = -50, {}
         local function changed() ns.RefreshCast(); for _, fn in ipairs(refresh) do fn() end end
         local function heading(text)
@@ -21220,7 +21220,7 @@ do (function()
             function() return db().procGlow ~= false end, function(v) db().procGlow = v; ns.ProcLayout() end)
         check("Its name beside it", "\"Fingers of Frost\" and what to press (» Ice Lance) – off: just the icon",
             function() return db().procText == true end, function(v) db().procText = v or nil; ns.ProcLayout() end)
-        check("In a fight too", "the game shows them itself, as SpellActivationOverlay – off: only out of a fight",
+        check("In a fight too", "the game shows them itself, in its own aura groups – off: only out of a fight",
             function() return ns.ProcSlotsOn() end, function(v) ns.ProcSlotsOn(v); ns.Safe("procs", ns.ProcScan) end)
         check("What the game lights up itself", "any button the game lights up – off by default: it lights shields too",
             function() return db().procGame == true end, function(v) db().procGame = v or nil end)
@@ -21243,7 +21243,7 @@ do (function()
             .. "your class's? Tell Rikerud its name.")
         y = y - 24
         heading("COOLDOWN READY")
-        check("Cooldown ready", "a cooldown of yours back: its icon mid-screen, growing in and fading (like Doom's Cooldown Pulse)",
+        check("Cooldown ready", "a cooldown of yours back: its icon mid-screen, growing in and fading",
             function() return db().cdPulse ~= false end, function(v) db().cdPulse = v; if ns.RefreshCdPulse then ns.RefreshCdPulse() end end)
         check("Its name under it", nil, function() return db().cdPulseName ~= false end,
             function(v) db().cdPulseName = v; if ns.RefreshCdPulse then ns.RefreshCdPulse() end end)
@@ -21569,7 +21569,7 @@ do (function()
                 function(v) db().lowHp = v; if ns.UpdateLowHP then ns.UpdateLowHP() end end),
             Tick("Cooldown ready", "a cooldown back: its icon mid-screen", function() return db().cdPulse ~= false end,
                 function(v) db().cdPulse = v; if ns.RefreshCdPulse then ns.RefreshCdPulse() end end),
-            Tick("Cast bar", "your casts: icon, time, latency – like Quartz", function() return db().castBar == true end,
+            Tick("Cast bar", "your casts: icon, time, latency", function() return db().castBar == true end,
                 function(v) db().castBar = v; if ns.RefreshCast then ns.RefreshCast() end end),
             Tick("Swing timer", "your next melee swing", function() return db().swingTimer ~= false end,
                 function(v) db().swingTimer = v; if ns.RefreshSwing then ns.RefreshSwing() end end),
@@ -21656,7 +21656,7 @@ do (function()
             Tick("Right-click scrolls", "Comprehend Scroll on a \"Scroll: …\" in your bags", function() return db().comprehendClick ~= false end,
                 function(v) db().comprehendClick = v end) } },
         { title = "Rare scan and phone alerts", img = "me",
-          text = "The rare scan works like unitscan: 428 rares and the names you add – a big target button when one is up, respawn timers and spots on the map. It's off unless you tick it.\n\nPhone alerts: WoW addons can't reach the internet, so a small helper (the bridge, from GitHub Releases) sends them – an enemy player, a rare, attacked while AFK.",
+          text = "The rare scan: 428 rares and the names you add – a big target button when one is up, respawn timers and spots on the map. It's off unless you tick it.\n\nPhone alerts: WoW addons can't reach the internet, so a small helper (the bridge, from GitHub Releases) sends them – an enemy player, a rare, attacked while AFK.",
           how = { "|cffffd100Settings > Alerts & scan|r – the rares and names you watch",
                   "|cffffd100Settings > WatchX|r – your phone link (ntfy or Discord), and a test" },
           ticks = {
@@ -21888,7 +21888,7 @@ do (function()
               "Interface\\Icons\\Ability_Hunter_SniperShot", function() if ns.OpenNearbySettings then ns.OpenNearbySettings() end end },
             { "Liminal Passage: someone to go to", "Want to be in a town with your Scroll of Liminal Passage? /wx liminal (or Find someone there under the scroll, in the teleports list): pick a town with an inn, or a city, and Search – who's in it now. Ask one of them (a whisper, your words or WatchX's), and when they invite you it's accepted; Passage to them, and you're there. Thanks & leave at the end. One search a click, nobody asked twice.",
               "Interface\\Icons\\INV_Scroll_05", function() if ns.Liminal then ns.Liminal.Open() end end },
-            { "More fonts for the bars", "The Font for WatchX's bars has a list now, each font written in itself: the game's own (the ones this client has – Arial Narrow, WoW text, Morpheus, Skurri, Rounded, Damage numbers …), nine that come with WatchX (PT Sans Narrow, Fira Sans Condensed, Barlow, Saira, Rajdhani, Titillium, Russo One, Bebas Neue, Cinzel) and the fonts your other addons share (ForeverAuras, Prat …). Font, under Look on any bar's page – /wx font <name> too.",
+            { "More fonts for the bars", "The Font for WatchX's bars has a list now, each font written in itself: the game's own (the ones this client has – Arial Narrow, WoW text, Morpheus, Skurri, Rounded, Damage numbers …), nine that come with WatchX (PT Sans Narrow, Fira Sans Condensed, Barlow, Saira, Rajdhani, Titillium, Russo One, Bebas Neue, Cinzel) and the fonts your other addons share. Font, under Look on any bar's page – /wx font <name> too.",
               "Interface\\Icons\\INV_Inscription_Scroll", function() if ns.OpenWindow then ns.OpenWindow("resources") end end },
             { "Settings in groups, by what things are", "The list in the settings is grouped by what each thing is: Your bars (Health & power – it was Health & mana, and it's rage and energy too – the cast bar, the swing & wand timer, Shield, Range), Your class (Combo points, Class procs, Portal seller), PvP, Leveling, Guild.",
               "Interface\\Icons\\INV_Misc_Book_09", function() if ns.OpenWindow then ns.OpenWindow("resources") end end },
@@ -22012,13 +22012,13 @@ do (function()
               "Interface\\Icons\\INV_Drink_04", function() if ns.OpenSettings then ns.OpenSettings() end end },
         } },
         { v = "2.38.0", items = {
-            { "Cooldown ready", "One of your cooldowns back: its icon mid-screen, growing in and fading – like Doom's Cooldown Pulse. Its size, how long it stays and fades, its name under it: Settings > Class procs. /wx pulse: a test.",
+            { "Cooldown ready", "One of your cooldowns back: its icon mid-screen, growing in and fading. Its size, how long it stays and fades, its name under it: Settings > Class procs. /wx pulse: a test.",
               "Interface\\Icons\\Spell_Frost_FrostNova", function() if ns.CdPulseDemo then ns.CdPulseDemo() end end },
             { "Cast bar styles, bars that glow", "The cast bar: Blizzard (the game's new cast bar – its look, its flash when done), Solid, Flat, Matte, Shiny, or glowing (Glow, Ember, Frost, Arcane, Fel, Holy) – heating up as it runs; the shield bar glowing too, heating up as it's eaten.",
               "Interface\\Icons\\Spell_Fire_Incinerate", function() if ns.CastDemo then ns.CastDemo() end end },
             { "To the middle", "A new resolution or UI scale left your bars off to one side: they're now kept against the middle of the screen, and Unlock bars has a To the middle button that puts them back. Unlocked, click a bar: its settings – right-click: hide it.",
               "Interface\\Icons\\INV_Misc_Spyglass_03", function() if ns.StartMove then ns.StartMove() end end },
-            { "Cast bar", "Your own casts, like Quartz: the spell's icon (its size yours), the time, and your latency in red at the end – cast the next one there. Its frame, bar, colours like the shield bar's. Off unless you switch it on: Settings > Cast bar.",
+            { "Cast bar", "Your own casts: the spell's icon (its size yours), the time, and your latency in red at the end – cast the next one there. Its frame, bar, colours like the shield bar's. Off unless you switch it on: Settings > Cast bar.",
               "Interface\\Icons\\Spell_Frost_FrostBolt02", function() if ns.CastDemo then ns.CastDemo() end end },
             { "Buff warnings without the sound", "A buff running out still says so mid-screen and in chat – the sound can be switched off: Buff warnings, \"Sound with it\".",
               "Interface\\Icons\\Spell_Holy_Silence", function() if ns.OpenBuffSettings then ns.OpenBuffSettings() end end },

@@ -2,10 +2,10 @@
 
 # WatchX
 
-A PvP addon for World of Warcraft: Forever, with a rare scan like unitscan. `/wx`
+A PvP addon for World of Warcraft: Forever, with a rare scan. `/wx`
 
 > **Note:** WatchX is in active development. Not everything has been fully tested in game yet – the rare scan
-> (unitscan-style) least of all – so bugs can happen. Please report them on
+> least of all – so bugs can happen. Please report them on
 > [GitHub Issues](https://github.com/nintox/WatchX/issues).
 
 ## Getting started
@@ -56,9 +56,9 @@ Again any time: **What's new** at the top of the settings, or `/wx new`.
   you spot a stealther, a KOS or WANTED player (or every enemy): who, level, class, guild, reward and where (zone and
   coordinates). Each of the three has its own ticks. Once a minute per player; not twice when a friend's WatchX said
   it first. The Enemies window remembers where you last saw each player, and a new bounty says it in guild chat.
-- **Cooldown ready** – one of your cooldowns back: its icon mid-screen, growing in and fading, its name under it –
-  like Doom's Cooldown Pulse. `/wx pulse`
-- **Cast bar** (off unless switched on) – your casts and channels, like Quartz: the spell's icon (its size yours),
+- **Cooldown ready** – one of your cooldowns back: its icon mid-screen, growing in and fading, its name under it.
+  `/wx pulse`
+- **Cast bar** (off unless switched on) – your casts and channels: the spell's icon (its size yours),
   name, "1.2 / 2.5", and your latency in red at the end – cast the next one there. Hides the game's own. `/wx cast`
 - **Styles** – the cast bar: Blizzard (the game's new cast bar, its flash when done), Solid, Flat, Matte, Shiny, or
   glowing (Glow, Ember, Frost, Arcane, Fel, Holy), heating up as it runs; the shield bar glowing too, as it's eaten.
@@ -103,7 +103,7 @@ Again any time: **What's new** at the top of the settings, or `/wx new`.
   Trance …) plus any buff you add yourself (by name or spell ID, on you or on your target). Tick each on or off, send it
   to spot 1 or spot 2 (two places you put yourself), and pick how they line up: out from the middle, right, left, down
   or up, in turn or newest first, or one at a time; size and spacing too. In a fight too: the game shows them itself in
-  its own aura groups (as SpellActivationOverlay and ForeverAuras), close together, stacks and time left on them. General > Class procs. `/wx procs` to test.
+  its own aura groups, close together, stacks and time left on them. General > Class procs. `/wx procs` to test.
 - **History** – everyone you've met: kills, deaths, last seen, notes, guilds.
 - **Avoid list** – friendly players you don't want to play with: right-click them (their frame, the target, a name in
   chat) – Avoid; tooltip, group warning, a mark in chat.
@@ -129,7 +129,7 @@ Again any time: **What's new** at the top of the settings, or `/wx new`.
   the list closes it. Click a name and the map turns to them – their dot pulses if they share their spot; otherwise the
   game only says the zone, so you get that zone. Right-click: whisper. `/wx online` – the same list in the chat.
 
-## Rare scan (like unitscan)
+## Rare scan
 
 - A catalogue of 428 rares (from Questie's data), your own names, spawn alerts with a big target button,
   respawn timers and spots on the map. Prince Nazjak (Tidal Charm) is built in.
