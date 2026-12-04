@@ -5261,7 +5261,7 @@ function ns.BuildNearbySettings()
         function() return db().platePotions ~= false end, function(v) db().platePotions = v; ns.UpdatePlates() end)
     ns.GoRow(o, L + 24, CTRL, y, "Combo points", "combo", "Combo points", "their own page – Your class")
     y = y - 27
-    check("Warriors' stance, druids' form", "Defensive, Berserker … Cat, Bear, Travel … – by the class icon, enemies and friends, and in the list  ·  /wx stance",
+    check("Warriors' stance, druids' form", "Defensive, Berserker … Cat, Bear, Travel … – by the class icon, enemies and friends (in the Enemies list: on hover)  ·  /wx stance",
         function() return db().plateStance ~= false end, function(v) db().plateStance = v; ns.UpdatePlates() end)
     check("Cooldowns they use", "Blind, Vanish, Ice Block, trinket … over the icon until they're back",
         function() return db().plateCooldowns ~= false end, function(v) db().plateCooldowns = v; ns.UpdatePlates() end)
@@ -6412,6 +6412,18 @@ local function NearbyRowTip(self)
     GameTooltip:AddLine("Seen " .. Ago(now - e.last) .. " ago · first " .. Ago(now - e.firstSeen) .. " ago", 0.7, 0.7, 0.7)
     if e.stealth then GameTooltip:AddLine((e.stealthHow or "Stealth") .. " " .. Ago(now - e.stealth) .. " ago", 0.75, 0.5, 1) end
     if e.targetingMe and now - e.targetingMe < 30 then GameTooltip:AddLine("Had you targeted", 1, 0.3, 0.3) end
+    if e.stance and ns.db.plateStance ~= false then
+        local form = ns.DRUID_FORMS and ns.DRUID_FORMS[e.stance] == true
+        GameTooltip:AddLine(form and tostring(e.stance) or (tostring(e.stance) .. " Stance"), 0.78, 0.66, 0.47)
+    end
+    if ns.db.platePotions ~= false then
+        local gt = GetTime()
+        for _, pot in ipairs(ns.ActivePotions(e)) do
+            local left = math.ceil(pot.untilT - gt)
+            GameTooltip:AddLine(pot.label .. "  " .. (left >= 60 and (math.ceil(left / 60) .. " min") or (left .. " s")),
+                ns.PotionGlows(pot.label) and 1 or 0.25, ns.PotionGlows(pot.label) and 0.8 or 0.85, ns.PotionGlows(pot.label) and 0.2 or 1)
+        end
+    end
     local role, how = ns.Role(e.key)
     if role == "healer" then GameTooltip:AddLine("Healer (" .. tostring(how) .. ")", 0.3, 1, 0.4)
     elseif role == "dps" then GameTooltip:AddLine("Not a healer (" .. tostring(how) .. ")", 0.7, 0.7, 0.7) end
@@ -6746,20 +6758,11 @@ local function PaintNearbyRow(r, e, now)
         .. ((rec and rec.avoid) and "|cffff8040AVOID|r " or "")
         .. (healer and "|cff40ff60+|r " or "") .. e.name
         .. ((rec and rec.note) and " |cffffd100*|r" or "")
+    -- (only what can't wait: stealth, and one who has you targeted. Their potions and stance are on their nameplate,
+    -- and in this row's tooltip – in the list they pushed the name out of the row)
     local tags = ""
     if e.stealth and now - e.stealth < 60 then tags = tags .. "|cffd8a0ffSTEALTH|r  " end
     if e.targetingMe and now - e.targetingMe < 10 then tags = tags .. "|cffff5050> you|r  " end
-    if ns.db.platePotions ~= false then
-        local gt = GetTime()
-        for _, pot in ipairs(ns.ActivePotions(e)) do
-            tags = tags .. (ns.PotionGlows(pot.label) and "|cffffcc33" or "|cff40d8ff") .. pot.label:upper() .. " "
-                .. math.ceil(pot.untilT - gt) .. "s|r  "
-        end
-    end
-    if e.stance and ns.db.plateStance ~= false then
-        local form = ns.DRUID_FORMS and ns.DRUID_FORMS[e.stance] == true
-        tags = tags .. (form and "|cffff7d0a" or "|cffc8a878") .. ((ns.STANCE_TAGS and ns.STANCE_TAGS[e.stance]) or tostring(e.stance):upper()) .. "|r  "
-    end
     local lvl = (e.level and e.level > 0) and tostring(e.level) or "??"
     local info = tags .. lvl .. " " .. ClassName(e.class) .. (near and "" or ("  |cffaaaaaa" .. Ago(now - e.last) .. "|r"))
     local look = (e.class or "") .. (near and "1" or "0")
@@ -6769,7 +6772,13 @@ local function PaintNearbyRow(r, e, now)
         r.name:SetTextColor(near and 1 or 0.7, near and 1 or 0.7, near and 1 or 0.7)
     end
     if r.nameText ~= name then r.nameText = name; r.name:SetText(name) end
-    if r.infoText ~= info then r.infoText = info; r.info:SetText(info) end
+    if r.infoText ~= info then   -- (never over the name: at most the row less room for a few letters of it)
+        r.infoText = info
+        r.info:SetWidth(0)
+        r.info:SetText(info)
+        local most = (r:GetWidth() or 0) - 70
+        if most > 40 and (r.info:GetStringWidth() or 0) > most then r.info:SetWidth(most) end
+    end
     r.shownKey = e.key
     if r:GetAlpha() ~= 1 then r:SetAlpha(1) end
 end
@@ -21833,6 +21842,8 @@ end)() end
 do (function()
     local NEWS = {   -- newest first
         { v = "2.48.2", items = {
+            { "A tidier Enemies list", "The Enemies list shows the name, level, class and when – and STEALTH or \"> you\" when it matters. Their potions and stance (a Shadow Protection potion's hour …) pushed the name out of the row: they're on their nameplate, and in the tooltip when you hover their name in the list.",
+              "Interface\\Icons\\Ability_Hunter_SniperShot", function() if ns.OpenNearbySettings then ns.OpenNearbySettings() end end },
             { "Liminal Passage: someone to go to", "Want to be in a town with your Scroll of Liminal Passage? /wx liminal (or Find someone there under the scroll, in the teleports list): pick a town with an inn, or a city, and Search – who's in it now. Ask one of them (a whisper, your words or WatchX's), and when they invite you it's accepted; Passage to them, and you're there. Thanks & leave at the end. One search a click, nobody asked twice.",
               "Interface\\Icons\\INV_Scroll_05", function() if ns.Liminal then ns.Liminal.Open() end end },
             { "More fonts for the bars", "The Font for WatchX's bars has a list now, each font written in itself: the game's own (the ones this client has – Arial Narrow, WoW text, Morpheus, Skurri, Rounded, Damage numbers …), nine that come with WatchX (PT Sans Narrow, Fira Sans Condensed, Barlow, Saira, Rajdhani, Titillium, Russo One, Bebas Neue, Cinzel) and the fonts your other addons share (ForeverAuras, Prat …). Font, under Look on any bar's page – /wx font <name> too.",

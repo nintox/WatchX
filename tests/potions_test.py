@@ -1,4 +1,4 @@
-# Enemy players: a potion they drink (their cast) shows on their nameplate and in the Enemies list while it lasts;
+# Enemy players: a potion they drink (their cast) shows on their nameplate (and in their Enemies-list tooltip) while it lasts;
 # a warrior's stance (his stance cast, an ability only that stance allows, or his stance buff out of combat).
 import sys
 from harness import load, errors
@@ -30,6 +30,17 @@ fire("NAME_PLATE_UNIT_ADDED", "nameplate1"); fire("NAME_PLATE_UNIT_ADDED", "name
 function key(u) return (NS.PlayerKey(u)) end
 function cast(u, id) fire("UNIT_SPELLCAST_SUCCEEDED", u, "Cast-1", id) end
 function rowText() local t = {} for _, r in ipairs(WatchXNearby and WatchXNearby.rows or {}) do if r:IsShown() then t[#t + 1] = tostring(r.info:GetText()) end end return table.concat(t, " | ") end
+-- the row's tooltip (hover): its lines
+TIPLINES = {}
+local oAdd, oSet = GameTooltip.AddLine, GameTooltip.SetOwner
+GameTooltip.AddLine = function(self, t, r, g, b) TIPLINES[#TIPLINES + 1] = string.format("%s@%.2f,%.2f,%.2f", tostring(t), r or 1, g or 1, b or 1) end
+GameTooltip.SetOwner = function(self) TIPLINES = {} end
+function tipText()
+    for _, r in ipairs(WatchXNearby and WatchXNearby.rows or {}) do
+        if r.shownKey == key("nameplate1") then r:GetScript("OnEnter")(r) return table.concat(TIPLINES, " | ") end
+    end
+    return ""
+end
 ''')
 ex('cast("nameplate1", 6615); tick(0.5)')
 e = 'NS.nearby[key("nameplate1")]'
@@ -38,31 +49,36 @@ ex('f = nil; for p, i in pairs(PLATES) do end; PI = nil')
 check(ev('PF and PF.nameplate1 and PF.nameplate1.pot and PF.nameplate1.pot:IsShown()'), "its icon on Gorm's nameplate")
 ex('NS.RefreshUI(); tick(1.2)')
 print("    rows:", ev('rowText()'))
-check("FREE ACTION" in str(ev('rowText()')), "and in the list, with its seconds")
+check("FREE ACTION" not in str(ev('rowText()')).upper(), "not in the list's row (it pushed the name out)")
+check("Free Action  " in ev('tipText()') and " s@" in ev('tipText()'), "in the row's tooltip, with its seconds: " + ev('tipText()'))
 ex('cast("nameplate1", 6615); cast("nameplate1", 6615)')
 check(ev(e + '.potion.dur') == 30, "the same cast on every token: once")
 ex('tick(31, 1)')
-check("FREE ACTION" not in str(ev('rowText()')), "over after 30 s: gone from the list")
+check("Free Action" not in ev('tipText()'), "over after 30 s: gone from the tooltip")
+# the row's words never over the name: at most the row less room for a few letters of it
+ex('for _, r in ipairs(WatchXNearby.rows) do r.__w = 240 end; local e = NS.nearby[key("nameplate1")]; e.stealth = time(); e.targetingMe = time(); NS.RefreshUI(); tick(1.2)')
+check(ev('(function() for _, r in ipairs(WatchXNearby.rows) do if r.shownKey == key("nameplate1") then return r.info:GetWidth() end end end)()') == 170,
+      "STEALTH, > you, level, class: the words held to the row less 70 px")
 # stances
 ex('cast("nameplate1", 71); tick(0.3)')
 check(ev(e + '.stance') == "Defensive", "Defensive Stance cast: Defensive")
 ex('cast("nameplate1", 1680); tick(0.3)')
 check(ev(e + '.stance') == "Berserker", "Whirlwind (only in Berserker): Berserker")
 ex('NS.RefreshUI(); tick(1.2)')
-check("BERS" in str(ev('rowText()')), "the list says BERS")
+check("BERS" not in str(ev('rowText()')) and "Berserker Stance" in ev('tipText()'), "the stance: in the tooltip, not the row")
 check(ev('PF.nameplate1.stance and PF.nameplate1.stance:IsShown()'), "a stance icon on the plate")
 check(not ev('PF.nameplate1.pot:IsShown()'), "the potion's icon gone when it's over")
 ex('cast("nameplate2", 100); tick(0.3)')
 check(not ev('NS.nearby[key("nameplate2")] and NS.nearby[key("nameplate2")].stance'), "a druid's Charge: no stance")
 ex('NS.db.plateStance = false; NS.RefreshUI(); tick(1.2)')
-check("BERS" not in str(ev('rowText()')), "switched off: not shown")
+check("Berserker" not in ev('tipText()'), "switched off: not shown")
 # several potions at once: each its own icon, the list shows both
 ex('NS.db.plateStance = true; cast("nameplate1", 6615); tick(0.2); cast("nameplate1", 2379); tick(0.3)')
 check(ev('PF.nameplate1.pots[1] and PF.nameplate1.pots[1]:IsShown() and PF.nameplate1.pots[2] and PF.nameplate1.pots[2]:IsShown()'), "Free Action and Swiftness: two icons on the plate")
 ex('NS.RefreshUI(); tick(1.2)')
-check("FREE ACTION" in str(ev('rowText()')) and "SWIFTNESS" in str(ev('rowText()')), "both in the list")
+check("Free Action" in ev('tipText()') and "Swiftness" in ev('tipText()'), "both in the tooltip")
 ex('tick(15, 1); NS.RefreshUI(); tick(1)')
-check("SWIFTNESS" not in str(ev('rowText()')) and "FREE ACTION" in str(ev('rowText()')), "Swiftness over (15 s), Free Action still on")
+check("Swiftness" not in ev('tipText()') and "Free Action" in ev('tipText()'), "Swiftness over (15 s), Free Action still on")
 check(ev('PF.nameplate1.pots[1]:IsShown()') and not ev('PF.nameplate1.pots[2]:IsShown()'), "the plate: one icon left")
 ex('tick(16, 1)')
 # your order: Free Action before Swiftness (default), though Swiftness is over sooner; then your own; how many
@@ -110,7 +126,7 @@ check(ev('#SOUNDS') == 1, "Free Action (glow): a sound")
 check(ev('PF.nameplate1.pots[1].glow:IsShown()'), "Free Action's icon (first): a glow")
 check(not ev('PF.nameplate1.pots[2].glow:IsShown()'), "Swiftness's: none")
 ex('NS.RefreshUI(); tick(1.2)')
-check("ffcc33FREE ACTION" in str(ev('rowText()')), "gold in the list")
+check("Free Action" in ev('tipText()') and "@1.00,0.80,0.20" in ev('tipText()').split("Free Action", 1)[1].split(" | ")[0], "gold in the tooltip")
 ex('cast("nameplate1", 3169); tick(0.3)')
 check(ev('#SOUNDS') == 1, "Invulnerability right after: no second sound (1.5 s)")
 ex('NS.db.sounds = { potion = "off" }; tick(31, 1); cast("nameplate1", 6615); tick(0.3)')
