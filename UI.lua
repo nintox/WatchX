@@ -22114,6 +22114,8 @@ end)() end
 do (function()
     local NEWS = {   -- newest first
         { v = "2.48.7", items = {
+            { "Combat text: the right icon", "A spell's icon now goes on its own hit only – one Frostbolt, one hit with the Frostbolt icon (it learns which school each spell hits in). Another hit just then, or one WatchX can't put a name to, shows without an icon. A channel (Arcane Missiles, Blizzard) gets its icon on each tick.",
+              "Interface\\Icons\\Spell_Frost_FrostBolt02", function() if ns.Flow then if not ns.Flow.On() then ns.Flow.Set(true) end ns.Flow.Demo() end end },
             { "Combat text: your pet's hits", "Your pet's damage shows too – a little smaller than yours, in its own colour, with its face beside it (its spell's icon for a Firebolt, a Claw …). On your target, and on another mob it fights (when that one has a nameplate) – over it too, with Over your target. After a fight: your pet's share of the damage. Settings > Combat text > Your pet's hits.",
               "Interface\\Icons\\Ability_Hunter_BeastCall", function() if ns.Flow then if not ns.Flow.On() then ns.Flow.Set(true) end ns.OpenWindow("flow") end end },
         } },

@@ -291,9 +291,32 @@ function F.Cast(spellID)
     local harm, help = Ask("IsSpellHarmful"), Ask("IsSpellHelpful")
     if harm == false and help == false then return end   -- (neither: a stance, a shout's buff on you – not a hit)
     local icon = S and S.GetSpellTexture and Plain(S.GetSpellTexture(id)) or (GetSpellTexture and Plain(GetSpellTexture(id)))
-    F.cast = { id = id, icon = icon, at = GetTime(), hits = 0, harm = harm, help = help, max = F.ONESHOT[id] and 1 or 3 }
+    F.cast = { id = id, icon = icon, at = GetTime(), hits = 0, harm = harm, help = help, max = 1 }
 end
-F.ONESHOT = { [75] = true, [5019] = true, [3018] = true, [2764] = true }   -- (Auto Shot, Shoot, Throw: one hit each)
+-- which school a spell hits in: the first hit after each cast is a vote – the most votes win (a stray hit that came
+-- first once is outvoted by the next casts)
+F.votes = {}
+function F.Vote(id, school)
+    if not (id and school) then return end
+    local v = F.votes[id] or {}
+    F.votes[id] = v
+    v[school] = (v[school] or 0) + 1
+    local cur = F.schoolOf[id]
+    if not cur or v[school] > (v[cur] or 0) then F.schoolOf[id] = school end
+end
+-- a channel of yours (Arcane Missiles, Blizzard, Drain Life …): its ticks are yours while it lasts
+function F.Channel(spellID, stop)
+    if stop then
+        if F.channel then F.channel.stop = GetTime() end
+        return
+    end
+    local id = Plain(spellID)
+    if type(id) ~= "number" then return end
+    local S = C_Spell
+    local ok, harm = pcall(function() return S and S.IsSpellHarmful and Plain(S.IsSpellHarmful(id)) end)
+    if ok and harm == false then F.channel = nil return end
+    F.channel = { id = id, icon = S and S.GetSpellTexture and Plain(S.GetSpellTexture(id)) or nil }
+end
 
 -- Your pet: its casts (Firebolt, Claw …) – the next hit in a moment is its, with the spell's icon; its swings: a
 -- physical hit on what it attacks while you don't swing yourself (in a group: only if no one else there is on it).
@@ -335,8 +358,7 @@ function F.PetHit(unit, school)
 end
 
 -- Your DoTs on your target: their ticks are yours – in a group too – with the spell's icon. Which school a spell hits
--- in is learnt from your casts (the first hit just after it); one not learnt yet (a pure DoT) takes any spell's hit
--- that isn't physical.
+-- in is learnt from your casts (F.Vote); one not learnt yet (a pure DoT) takes any spell's hit that isn't physical.
 F.dots = {}       -- auraInstanceID -> { id, icon }
 F.schoolOf = {}   -- spell ID -> the school its hits came in
 local function MineAura(a)
@@ -395,29 +417,44 @@ end
 -- one of yours? Just after your cast: that spell. A DoT of yours on it: that one. Alone: yes (a pet's too). In a
 -- group: your melee while you swing – others' hits on your target only if you want them. (and why, for /wx flow why)
 function F.Mine(school, heal)
+    local now = GetTime()
+    local physical = school == nil or school == 1
+    local swing = IsCurrentSpell and Plain(IsCurrentSpell(6603)) == true
+    -- your cast: its one hit (a spell lands once on your target), in the school it hits in once that's known
     local c = F.cast
     local fits = c and ((heal and c.help ~= false) or (not heal and c.harm ~= false))
-    if fits and GetTime() - c.at < 1.6 and c.hits < (c.max or 3) then
-        if c.hits == 0 and not heal and school and c.id then F.schoolOf[c.id] = school end
-        c.hits = c.hits + 1
-        return true, c.icon or SchoolIcon(school), "just after your cast"
+    if fits and now - c.at < 1.6 and c.hits < (c.max or 1) then
+        if not heal and school and c.id and not c.voted then c.voted = true; F.Vote(c.id, school) end
+        local known = (not heal) and c.id and F.schoolOf[c.id]
+        if heal or not school or not known or known == school then
+            c.hits = c.hits + 1
+            return true, c.icon or SchoolIcon(school), "just after your cast"
+        end
     end
     if not heal then
+        -- your channel (Arcane Missiles, Blizzard …): its ticks while it lasts
+        local ch = F.channel
+        if ch and (not ch.stop or now - ch.stop < 0.6) then
+            local known = F.schoolOf[ch.id]
+            if school and ((known and known == school) or (not known and not physical)) then
+                if not known then F.Vote(ch.id, school) end
+                return true, ch.icon, "your channel"
+            end
+        end
         local pc = F.petCast
-        if pc and GetTime() - pc.at < 1.6 and pc.hits < 2 and F.PetOn("target") then
+        if pc and now - pc.at < 1.6 and pc.hits < 2 and F.PetOn("target") then
             pc.hits = pc.hits + 1
             return true, pc.icon, "your pet's cast", true
         end
         local icon = F.Dot(school)
         if icon then return true, icon, "your DoT on it" end
-        local physical = school == nil or school == 1
-        local swing = IsCurrentSpell and Plain(IsCurrentSpell(6603)) == true
         if physical and not swing and F.PetOn("target") and not F.OthersOn("target") then return true, nil, "your pet", true end
     end
-    local icon = SchoolIcon(school)
+    -- the rest: no icon (it could be any spell – only one WatchX knows gets its icon); your swing: the sword
+    local icon = (physical and swing) and MELEE or nil
     if not (IsInGroup and IsInGroup()) then return true, icon, "you're alone" end
     if Opt("flowGroupAll") == true then return true, icon, "everyone's (your setting)" end
-    if (school == nil or school == 1) and IsCurrentSpell and Plain(IsCurrentSpell(6603)) == true then return true, MELEE, "your swing" end
+    if physical and swing then return true, MELEE, "your swing" end
     return false, nil, "not shown: in a group, not just after your cast, no DoT of yours in its school"
 end
 -- /wx flow why: the next hits the game tells of on your target, and whether they were shown
@@ -969,6 +1006,9 @@ for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "PLAYER_REGEN_DISABLED", "PLAYER_R
 end
 if not pcall(ev.RegisterUnitEvent, ev, "UNIT_COMBAT", "player", "target") then pcall(ev.RegisterEvent, ev, "UNIT_COMBAT") end
 if not pcall(ev.RegisterUnitEvent, ev, "UNIT_SPELLCAST_SUCCEEDED", "player", "pet") then pcall(ev.RegisterEvent, ev, "UNIT_SPELLCAST_SUCCEEDED") end
+for _, e in ipairs({ "UNIT_SPELLCAST_CHANNEL_START", "UNIT_SPELLCAST_CHANNEL_STOP" }) do
+    if not pcall(ev.RegisterUnitEvent, ev, e, "player") then pcall(ev.RegisterEvent, ev, e) end
+end
 if not pcall(ev.RegisterUnitEvent, ev, "UNIT_TARGET", "pet") then pcall(ev.RegisterEvent, ev, "UNIT_TARGET") end
 pcall(ev.RegisterEvent, ev, "UNIT_PET")
 pcall(ev.RegisterEvent, ev, "NAME_PLATE_UNIT_ADDED")
@@ -998,6 +1038,10 @@ ev:SetScript("OnEvent", function(_, e, a1, a2, a3, a4, a5)
     elseif e == "UNIT_SPELLCAST_SUCCEEDED" then
         if a1 == "player" then ns.Safe("combat text", F.Cast, a3)
         elseif a1 == "pet" then ns.Safe("combat text", F.PetCast, a3) end
+    elseif e == "UNIT_SPELLCAST_CHANNEL_START" then
+        if a1 == "player" then ns.Safe("combat text", F.Channel, a3) end
+    elseif e == "UNIT_SPELLCAST_CHANNEL_STOP" then
+        if a1 == "player" then ns.Safe("combat text", F.Channel, a3, true) end
     elseif e == "UNIT_TARGET" then
         if a1 == "pet" then ns.Safe("combat text", F.PetWatch) end
     elseif e == "UNIT_PET" then

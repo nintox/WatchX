@@ -24,8 +24,8 @@ SetCVar = function(k, v) CV[k] = v end
 UnitPowerType = function() return 0, "MANA" end
 MANA = "Mana"; DODGE = "Dodge"; RESIST = "Resist"
 PowerBarColor = { MANA = { r = 0, g = 0, b = 1 } }
-C_Spell.GetSpellTexture = function(id) return ({ [116] = 135846, [133] = 135812 })[id] or 1 end
-C_Spell.IsSpellHarmful = function(id) return id == 116 or id == 133 or id == 3110 end
+C_Spell.GetSpellTexture = function(id) return ({ [116] = 135846, [133] = 135812, [5143] = 136096, [999] = 999 })[id] or 1 end
+C_Spell.IsSpellHarmful = function(id) return id == 116 or id == 133 or id == 3110 or id == 5143 or id == 999 end
 C_Spell.IsSpellHelpful = function(id) return id == 2050 end
 GROUP, SWING = false, false
 IsInGroup = function() return GROUP end
@@ -60,6 +60,7 @@ end
 function last(k) for i = #LOG, 1, -1 do if not k or LOG[i].k == k then return LOG[i] end end end
 function hit(u, action, flag, n, school) fire("UNIT_COMBAT", u, action, flag or "", n, school or 1) end
 function txt(k) local l = last(k) return l and l.text or "" end
+function clearLanes() for _, k in ipairs(NS.Flow.ORDER) do local lane = NS.Flow.Lane(k) if lane then for l in pairs(lane.busy) do l.ag:GetScript("OnFinished")(l.ag) end end end end
 ''')
 C = lambda name: [round(x, 2) for x in ev('NS.Flow.C.%s' % name).values()]
 def txt(k): return str(ev('txt("%s")' % k))
@@ -109,8 +110,29 @@ check(txt("out") == "+410" and rgb("out") == C("healOut"), "your heal on your ta
 ex('n = #LOG; hit("player", "WOUND", "", 0)')
 check(ev('#LOG') == ev('n'), "a 0: nothing")
 
+# one Frostbolt: one hit with its icon – a physical hit and someone's frost just then: no Frostbolt icon
+ex('tick(3); fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-5", 116); hit("target", "WOUND", "", 50, 1)')
+check(txt("out") == "50" and ev('last("out").icon') is None, "a physical 50 just after your Frostbolt: not given its icon (%s)" % ev('last("out").icon'))
+ex('hit("target", "WOUND", "", 342, 16)')
+check(txt("out") == "342" and ev('last("out").icon') == 135846, "…the Frostbolt itself: its icon")
+ex('hit("target", "WOUND", "", 200, 16)')
+check(txt("out") == "200" and ev('last("out").icon') is None, "…another frost hit then: one Frostbolt, one hit – no icon")
+ex('tick(3); hit("target", "WOUND", "", 210, 16)')
+check(ev('last("out").icon') is None, "a frost hit WatchX can't put a name to: no icon (not the Frostbolt one)")
+# a spell's school: the most votes (a stray first hit outvoted)
+ex('fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-6", 999); hit("target", "WOUND", "", 20, 1); tick(2)')
+ex('for i = 1, 2 do fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-7", 999); hit("target", "WOUND", "", 80, 16); tick(2) end')
+check(ev('NS.Flow.schoolOf[999]') == 16, "a spell whose first hit once was a stray physical one: frost after two more casts")
+# a channel: each tick
+ex('fire("UNIT_SPELLCAST_CHANNEL_START", "player", "Cast-8", 5143); n = #LOG; for i = 1, 3 do tick(1); hit("target", "WOUND", "", 90, 64) end')
+check(ev('#LOG') == ev('n') + 3 and ev('last("out").icon') == 136096, "Arcane Missiles: each missile, its icon")
+ex('fire("UNIT_SPELLCAST_CHANNEL_STOP", "player", "Cast-8", 5143); tick(0.3); hit("target", "WOUND", "", 91, 64)')
+check(ev('last("out").icon') == 136096, "…the last, just as it ends")
+ex('tick(1); hit("target", "WOUND", "", 92, 64)')
+check(ev('last("out").icon') is None, "…after it: not its")
+
 # in a group: others' hits on your target only if you want them
-ex('tick(3); GROUP = true; n = #LOG; hit("target", "WOUND", "", 77, 32)')
+ex('clearLanes(); tick(3); GROUP = true; n = #LOG; hit("target", "WOUND", "", 77, 32)')
 check(ev('#LOG') == ev('n'), "in a group: someone else's shadow bolt on your target – not yours, not shown")
 ex('SWING = true; hit("target", "WOUND", "", 95, 1)')
 check(txt("out") == "95", "…your swing while you attack: shown")
@@ -162,7 +184,6 @@ PLATE = CreateFrame("Frame", nil, UIParent); PLATE_ON = true
 local og = C_NamePlate.GetNamePlateForUnit
 C_NamePlate.GetNamePlateForUnit = function(u) if (u == "target" or u == "nameplate3") and PLATE_ON then return PLATE end return og(u) end
 NS.db.flowOnTarget = true
-function clearLanes() for _, k in ipairs(NS.Flow.ORDER) do local lane = NS.Flow.Lane(k) if lane then for l in pairs(lane.busy) do l.ag:GetScript("OnFinished")(l.ag) end end end end
 function px(k) local _, _, _, x = last(k).line:GetPoint(1) return x end
 clearLanes()
 ''')
