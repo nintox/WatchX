@@ -697,8 +697,8 @@ function ns.BuildRestockSettings()
                 r.icon:SetTexture(R.IconOf(rw.id))
                 r.name:SetText(rw.why and ("|cff999999" .. rw.name .. "|r") or rw.name)
                 r.use:SetText(rw.use .. (rw.why and (" · " .. rw.why) or ""))
-                r.val:SetText(tostring(rw.want))
-                r.have:SetText(Have(R.Count(rw.id), rw.want))
+                r.val:SetText(rw.why and ("|cff999999" .. rw.want .. "|r") or tostring(rw.want))   -- (not bought now: all grey)
+                r.have:SetText(Have(R.Count(rw.id), rw.why and 0 or rw.want))
                 r.go = function(d) R.SetWant(rw.id, R.Want(rw.id) + d * Step(math.max(R.Want(rw.id), rw.def or 0))); R.Paint() end
                 r.remove = nil
                 r.del:Hide()
