@@ -25,7 +25,7 @@ UnitPowerType = function() return 0, "MANA" end
 MANA = "Mana"; DODGE = "Dodge"; RESIST = "Resist"
 PowerBarColor = { MANA = { r = 0, g = 0, b = 1 } }
 C_Spell.GetSpellTexture = function(id) return ({ [116] = 135846, [133] = 135812 })[id] or 1 end
-C_Spell.IsSpellHarmful = function(id) return id == 116 or id == 133 end
+C_Spell.IsSpellHarmful = function(id) return id == 116 or id == 133 or id == 3110 end
 C_Spell.IsSpellHelpful = function(id) return id == 2050 end
 GROUP, SWING = false, false
 IsInGroup = function() return GROUP end
@@ -186,6 +186,64 @@ ex('hit("player", "WOUND", "", 60); NS.db.flowOnTarget = true; hit("player", "WO
 check(ev('select(2, last("in").line:GetPoint(1)) == NS.Flow.Lane("in")'), "hits on you: their own lane still")
 ex('NS.db.flowOnTarget = false')
 
+# your pet: its swings and casts on your target – a little smaller, its face beside them; on another mob too
+ex(r'''
+clearLanes()
+PET, PETON, PORTRAITS = true, "target", {}
+local oE, oU = UnitExists, UnitIsUnit
+UnitExists = function(u) if u == "pet" then return PET end if u == "pettarget" then return PET and PETON ~= nil end
+    if u:match("^party%d$") then return OTHERS ~= nil end return oE(u) end
+UnitIsUnit = function(a, b)
+    if a == "pettarget" then return PET and PETON == b end
+    if b == "pettarget" then return PET and PETON == a end
+    if a and b and a:match("^party%dtarget$") then return OTHERS and OTHERS[a] == b end
+    return oU(a, b)
+end
+SetPortraitTexture = function(tex, unit) tex.__tex = "PORTRAIT:" .. unit; PORTRAITS[#PORTRAITS + 1] = unit end
+function pethit(n, school, flag) fire("UNIT_COMBAT", "target", "WOUND", flag or "", n, school or 1) end
+''')
+ex('tick(3); SWING = false; pethit(55)')
+check(txt("out") == "55" and rgb("out") == C("pet") and ev('last("out").icon') == "PORTRAIT:pet", "your pet's swing: 55, its own colour, its face beside it (%s %s)" % (txt("out"), ev('last("out").icon')))
+check(ev('last("out").size') < normal, "…a little smaller than yours")
+ex('SWING = true; pethit(70)')
+check(txt("out") == "70" and ev('last("out").icon') != "PORTRAIT:pet", "you swinging too: a physical hit is yours")
+ex('SWING = false; fire("UNIT_SPELLCAST_SUCCEEDED", "pet", "Cast-9", 3110); C_Spell.GetSpellTexture = (function(o) return function(id) if id == 3110 then return 135809 end return o(id) end end)(C_Spell.GetSpellTexture); fire("UNIT_SPELLCAST_SUCCEEDED", "pet", "Cast-9", 3110); pethit(38, 4)')
+check(txt("out") == "38" and ev('last("out").icon') == 135809 and ev('last("out").size') < normal, "your imp's Firebolt: its icon, the fire colour, smaller")
+ex('pethit(90, 1, "CRITICAL")')
+check(txt("out") == "90!" and rgb("out") == C("petCrit"), "your pet's crit: 90!, deeper orange")
+# in a group: its swings only if no one else is on that mob
+ex('GROUP = true; OTHERS = { party1target = "target" }; n = #LOG; pethit(56)')
+check(ev('#LOG') == ev('n'), "in a group, someone else on it too: a physical hit can't be told – not shown")
+ex('OTHERS = {}; n = #LOG; pethit(57)')
+check(ev('#LOG') == ev('n') + 1 and ev('last("out").icon') == "PORTRAIT:pet", "…no one else on it: your pet's")
+ex('GROUP = false')
+# on another mob: its nameplate's unit, heard on its own
+ex(r'''
+PLATE5 = CreateFrame("Frame", nil, UIParent); PLATE5.namePlateUnitToken = "nameplate5"
+C_NamePlate.GetNamePlates = function() return { PLATE5 } end
+PETON = "nameplate5"; fire("UNIT_TARGET", "pet")
+''')
+check(ev('NS.Flow.petUnit') == "nameplate5", "your pet on another mob: its nameplate's unit watched")
+ex('n = #LOG; fire("UNIT_COMBAT", "nameplate5", "WOUND", "", 61, 1)')
+check(ev('#LOG') == ev('n') + 1 and txt("out") == "61" and ev('last("out").icon') == "PORTRAIT:pet", "…its swing there: shown")
+ex('n = #LOG; fire("UNIT_COMBAT", "nameplate5", "WOUND", "", 300, 16)')
+check(ev('#LOG') == ev('n'), "…a frost bolt on it (not its): not shown")
+ex('n = #LOG; fire("UNIT_COMBAT", "nameplate7", "WOUND", "", 61, 1)')
+check(ev('#LOG') == ev('n'), "…another mob's hits: not")
+ex('NS.db.flowOnTarget = true; C_NamePlate.GetNamePlateForUnit = (function(o) return function(u) if u == "nameplate5" then return PLATE5 end return o(u) end end)(C_NamePlate.GetNamePlateForUnit); fire("UNIT_COMBAT", "nameplate5", "WOUND", "", 62, 1)')
+check(ev('select(2, last("out").line:GetPoint(1)) == PLATE5'), "…over your target ticked: rising from that mob's nameplate")
+ex('NS.db.flowOnTarget = false; fire("NAME_PLATE_UNIT_REMOVED", "nameplate5"); C_NamePlate.GetNamePlates = function() return {} end; tick(0.2)')
+check(ev('NS.Flow.petUnit') is None, "its nameplate gone: not watched")
+ex('PETON = "target"; fire("UNIT_TARGET", "pet")')
+check(ev('NS.Flow.petUnit') is None, "back on your target: heard as your target")
+# a fight: the pet's share
+ex('fire("PLAYER_REGEN_DISABLED"); hit("target", "WOUND", "", 1000, 16); SWING = false; pethit(500); tick(10); fire("PLAYER_REGEN_ENABLED")')
+check("1500 damage" in txt("note") and "pet 500" in txt("note"), "after a fight: yours and your pet's (%s)" % txt("note"))
+# off: its hits not shown (and not taken for yours)
+ex('NS.db.flowPet = false; n = #LOG; pethit(58)')
+check(ev('#LOG') == ev('n'), "\"Your pet's hits\" unticked: not shown")
+ex('NS.db.flowPet = true; PET = false')
+
 # hidden numbers: still drawn
 ex('HID = 555; local o = issecretvalue; issecretvalue = function(v) return v == HID or o(v) end; hit("player", "WOUND", "", HID)')
 check(txt("in") == "-555", "a number hidden from addons: drawn all the same (%s)" % txt("in"))
@@ -288,7 +346,7 @@ check(ev('NS.db.flowOn') == False, "/wx flow off")
 ex('NS.OpenWindow("flow")')
 check(ev('WatchXFlowOptions:IsShown()') and ev('NS.SettingsShown()') == "flow", "Settings > Combat text: its page")
 labels = [str(f.GetText(f)) for f in ev('(function() local t = {} for _, f in ipairs(FRAMES) do if f.__kind == "FontString" and type(f.__text) == "string" then t[#t + 1] = f end end return t end)()').values()]
-for want in ("Over your target", "Hits and heals on you", "Your hits and heals", "Loot", "Reputation", "After a fight: damage and DPS", "The game's own off"):
+for want in ("Over your target", "Your pet's hits", "Hits and heals on you", "Your hits and heals", "Loot", "Reputation", "After a fight: damage and DPS", "The game's own off"):
     check(want in labels, "…a switch: " + want)
 
 check('{ "Combat text", "WatchX\'s own combat text' in ui and 'Tick("Combat text"' in ui and 'module("Combat text"' in ui, "What's new, the setup guide, the main page")

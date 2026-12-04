@@ -21810,7 +21810,9 @@ do (function()
             Tick("Combat text", "hits, heals, loot, XP, rep and your DPS rising mid-screen, with icons – the game's own off", function() return db().flowOn == true end,
                 function(v) if ns.Flow then ns.Flow.Set(v) else db().flowOn = v end end),
             Tick("…your hits over your target", "rising from its nameplate, fanned out – like the game's own, with icons", function() return db().flowOnTarget == true end,
-                function(v) db().flowOnTarget = v end) } },
+                function(v) db().flowOnTarget = v end),
+            Tick("…your pet's hits", "a little smaller, its face beside them – on another mob too", function() return db().flowPet ~= false end,
+                function(v) db().flowPet = v end) } },
         { title = "Health, mana and combo points", img = "resources",
           text = "Your health and mana mid-screen, where your eyes are in a fight. A white spark runs across the mana bar to the next regen tick (every 2 seconds) – energy too, for rogues and cat druids – and after you spend mana a blue one counts down the 5-second rule. While you cast, what the spell will cost lights up on it. Combo points under it or on top, if you like.",
           how = { "|cffffd100Unlock bars|r (top of the settings) – drag it, the wheel sizes it; it lines up with the others",
@@ -22111,6 +22113,10 @@ end)() end
 -- Every new feature gets a line here, and a tick in the setup guide.
 do (function()
     local NEWS = {   -- newest first
+        { v = "2.48.7", items = {
+            { "Combat text: your pet's hits", "Your pet's damage shows too – a little smaller than yours, in its own colour, with its face beside it (its spell's icon for a Firebolt, a Claw …). On your target, and on another mob it fights (when that one has a nameplate) – over it too, with Over your target. After a fight: your pet's share of the damage. Settings > Combat text > Your pet's hits.",
+              "Interface\\Icons\\Ability_Hunter_BeastCall", function() if ns.Flow then if not ns.Flow.On() then ns.Flow.Set(true) end ns.OpenWindow("flow") end end },
+        } },
         { v = "2.48.6", items = {
             { "Combat text: over your target", "Your hits can now rise from your target itself – from its nameplate, like the game's own numbers – with WatchX's twist: each with its icon and its school's colour, fanned out left and right as they rise, crits big in the middle. Settings > Combat text > Over your target (it needs enemy nameplates; without one: the right lane).",
               "Interface\\Icons\\Ability_Hunter_SniperShot", function() if ns.Flow then ns.db.flowOnTarget = true; if not ns.Flow.On() then ns.Flow.Set(true) end ns.OpenWindow("flow") end end },

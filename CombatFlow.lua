@@ -21,7 +21,7 @@ local function Plain(v)
 end
 F.DEF = { flowOn = false, flowBlizz = true, flowIn = true, flowPower = true, flowMiss = true, flowAuras = false,
     flowOut = true, flowGroupAll = false, flowSummary = true, flowNote = true, flowLoot = true, flowMoney = true,
-    flowXP = true, flowRep = true, flowHonor = true, flowSkill = true, flowIcons = true, flowOnTarget = false }
+    flowXP = true, flowRep = true, flowHonor = true, flowSkill = true, flowIcons = true, flowOnTarget = false, flowPet = true }
 local function Opt(k)
     local d = db()
     local v = d and d[k]
@@ -45,6 +45,7 @@ F.C = {
     xp = { 0.72, 0.55, 1 }, rep = { 0.4, 0.68, 1 }, repDown = { 1, 0.42, 0.3 }, honor = { 1, 0.55, 0.2 },
     skill = { 0.4, 0.85, 1 }, money = { 1, 0.85, 0.3 }, spend = { 0.88, 0.48, 0.42 }, level = { 1, 0.85, 0.2 },
     buff = { 0.7, 0.9, 1 }, debuff = { 1, 0.55, 0.55 }, sum = { 1, 0.93, 0.7 },
+    pet = { 1, 0.74, 0.45 }, petCrit = { 1, 0.62, 0.2 },
 }
 -- a spell school: its colour and an icon (a hit the game names no spell for)
 F.SCHOOL = {
@@ -171,9 +172,9 @@ end
 -- Over your target: your hits rise from its nameplate (not one the game keeps from addons) – fanned out, the next a
 -- little left, then right, each drifting outward as it rises; a crit in the middle. No nameplate: the lane.
 local FAN = { 0, -34, 34, -17, 17 }
-function F.TargetPlate()
+function F.PlateOf(unit)
     if not (C_NamePlate and C_NamePlate.GetNamePlateForUnit) then return end
-    local ok, plate = pcall(C_NamePlate.GetNamePlateForUnit, "target")
+    local ok, plate = pcall(C_NamePlate.GetNamePlateForUnit, unit or "target")
     if not ok or type(plate) ~= "table" then return end
     local okF, forbidden = pcall(function() return plate.IsForbidden and plate:IsForbidden() end)
     if not okF or forbidden then return end
@@ -199,7 +200,8 @@ function F.PlateGone(unit)
     for l in pairs(lane.busy) do if l.plate == plate then Done(lane, l) end end
 end
 
--- A line in a lane: o = { text | pre, n (a number – hidden ones too), post; rgb; icon; big; small }. A line that comes
+-- A line in a lane: o = { text | pre, n (a number – hidden ones too), post; rgb; icon (portrait: a unit's face); big;
+-- small; unit (over your target: whose nameplate – your target's unless said) }. A line that comes
 -- right after another starts below it, so they never sit on each other. Returns the line.
 function F.Add(k, o)
     if not LaneOn(k) then return nil end
@@ -230,8 +232,8 @@ function F.Add(k, o)
     if not shown then lane.free[#lane.free + 1] = l return nil end
     local c = o.rgb or F.C.hit
     l.fs:SetTextColor(c[1], c[2], c[3])
-    if o.icon and Opt("flowIcons") ~= false then
-        l.icon:SetTexture(o.icon)
+    if (o.icon or o.portrait) and Opt("flowIcons") ~= false then
+        if not (o.portrait and SetPortraitTexture and pcall(SetPortraitTexture, l.icon, o.portrait)) then l.icon:SetTexture(o.icon) end
         l.icon:SetSize(size + 2, size + 2)
         l.icon:Show()
     else
@@ -245,7 +247,7 @@ function F.Add(k, o)
     y = math.max(y, -4 * h)
     lane.lastAt, lane.lastY = now, y
     l:ClearAllPoints()
-    local plate = k == "out" and Opt("flowOnTarget") == true and F.TargetPlate() or nil
+    local plate = k == "out" and Opt("flowOnTarget") == true and F.PlateOf(o.unit or "target") or nil
     if l.plate then lane.onPlates = math.max(0, (lane.onPlates or 1) - 1) end
     l.plate = plate
     if plate then
@@ -289,7 +291,47 @@ function F.Cast(spellID)
     local harm, help = Ask("IsSpellHarmful"), Ask("IsSpellHelpful")
     if harm == false and help == false then return end   -- (neither: a stance, a shout's buff on you – not a hit)
     local icon = S and S.GetSpellTexture and Plain(S.GetSpellTexture(id)) or (GetSpellTexture and Plain(GetSpellTexture(id)))
-    F.cast = { id = id, icon = icon, at = GetTime(), hits = 0, harm = harm, help = help }
+    F.cast = { id = id, icon = icon, at = GetTime(), hits = 0, harm = harm, help = help, max = F.ONESHOT[id] and 1 or 3 }
+end
+F.ONESHOT = { [75] = true, [5019] = true, [3018] = true, [2764] = true }   -- (Auto Shot, Shoot, Throw: one hit each)
+
+-- Your pet: its casts (Firebolt, Claw …) – the next hit in a moment is its, with the spell's icon; its swings: a
+-- physical hit on what it attacks while you don't swing yourself (in a group: only if no one else there is on it).
+function F.PetCast(spellID)
+    local id = Plain(spellID)
+    if type(id) ~= "number" then return end
+    local S = C_Spell
+    local ok, harm = pcall(function() return S and S.IsSpellHarmful and Plain(S.IsSpellHarmful(id)) end)
+    if ok and harm == false then return end
+    local icon = S and S.GetSpellTexture and Plain(S.GetSpellTexture(id)) or nil
+    F.petCast = { icon = icon, at = GetTime(), hits = 0 }
+end
+function F.PetOn(unit)
+    if Plain(UnitExists("pet")) ~= true then return false end
+    if UnitIsDead and Plain(UnitIsDead("pet")) == true then return false end
+    return Plain(UnitIsUnit("pettarget", unit)) == true
+end
+-- someone else in your group on it (their target)?
+function F.OthersOn(unit)
+    if not (IsInGroup and IsInGroup()) then return false end
+    local raid = IsInRaid and IsInRaid()
+    local n = raid and math.min(40, tonumber(Plain(GetNumGroupMembers())) or 0) or 4
+    for i = 1, n do
+        local u = (raid and "raid" or "party") .. i
+        if Plain(UnitExists(u)) == true and Plain(UnitIsUnit(u, "player")) ~= true and Plain(UnitIsUnit(u .. "target", unit)) == true then return true end
+    end
+    return false
+end
+-- your pet's? (for a hit on unit): its cast just now, or its swing
+function F.PetHit(unit, school)
+    if not F.PetOn(unit) then return false end
+    local pc = F.petCast
+    if pc and GetTime() - pc.at < 1.6 and pc.hits < 2 then
+        pc.hits = pc.hits + 1
+        return true, pc.icon, "your pet's cast"
+    end
+    if (school == nil or school == 1) and not F.OthersOn(unit) then return true, nil, "your pet" end
+    return false
 end
 
 -- Your DoTs on your target: their ticks are yours – in a group too – with the spell's icon. Which school a spell hits
@@ -355,14 +397,22 @@ end
 function F.Mine(school, heal)
     local c = F.cast
     local fits = c and ((heal and c.help ~= false) or (not heal and c.harm ~= false))
-    if fits and GetTime() - c.at < 1.6 and c.hits < 3 then
+    if fits and GetTime() - c.at < 1.6 and c.hits < (c.max or 3) then
         if c.hits == 0 and not heal and school and c.id then F.schoolOf[c.id] = school end
         c.hits = c.hits + 1
         return true, c.icon or SchoolIcon(school), "just after your cast"
     end
     if not heal then
+        local pc = F.petCast
+        if pc and GetTime() - pc.at < 1.6 and pc.hits < 2 and F.PetOn("target") then
+            pc.hits = pc.hits + 1
+            return true, pc.icon, "your pet's cast", true
+        end
         local icon = F.Dot(school)
         if icon then return true, icon, "your DoT on it" end
+        local physical = school == nil or school == 1
+        local swing = IsCurrentSpell and Plain(IsCurrentSpell(6603)) == true
+        if physical and not swing and F.PetOn("target") and not F.OthersOn("target") then return true, nil, "your pet", true end
     end
     local icon = SchoolIcon(school)
     if not (IsInGroup and IsInGroup()) then return true, icon, "you're alone" end
@@ -416,9 +466,10 @@ function F.Combat(unit, action, flag, amount, school)
     if unit ~= "target" or Opt("flowOut") == false then return end
     if Plain(UnitIsUnit("target", "player")) == true then return end   -- (you: the lane to you has it)
     if action == "WOUND" then
-        local mine, icon, why = F.Mine(school)
+        local mine, icon, why, pet = F.Mine(school)
         F.Why("target", action, amount, school, why)
         if not mine then return end
+        if pet then return F.PetLine("target", amount, crit, small, school, icon) end
         local sc = F.SCHOOL[school or 1]
         local rgb = crit and F.C.crit or (sc and { sc[1], sc[2], sc[3] }) or F.C.hit
         F.Add("out", { n = amount, post = crit and "!" or "", rgb = rgb, big = crit, small = small, icon = icon })
@@ -429,22 +480,76 @@ function F.Combat(unit, action, flag, amount, school)
         if not mine then return end
         F.Add("out", { pre = "+", n = amount, rgb = F.C.healOut, big = crit, icon = icon })
     elseif MISSES[action] then
-        local mine, icon, why = F.Mine(school)
+        local mine, icon, why, pet = F.Mine(school)
         F.Why("target", action, amount, school, why)
-        if not mine then return end
-        F.Add("out", { text = Word(action), rgb = F.C.missOut, small = true, icon = icon })
+        if not mine or (pet and Opt("flowPet") == false) then return end
+        F.Add("out", { text = Word(action), rgb = F.C.missOut, small = true, icon = icon or (pet and Icon("Ability_Hunter_BeastCall")) or nil,
+            portrait = pet and not icon and "pet" or nil })
     end
 end
+-- your pet's hit: a little smaller, its face beside it (its spell's icon for a cast), physical in its own colour
+function F.PetLine(unit, amount, crit, small, school, icon)
+    if Opt("flowPet") == false then return end
+    local sc = F.SCHOOL[school or 1]
+    local rgb = crit and F.C.petCrit or ((school == nil or school == 1) and F.C.pet) or (sc and { sc[1], sc[2], sc[3] }) or F.C.pet
+    F.Add("out", { n = amount, post = crit and "!" or "", rgb = rgb, small = not crit, icon = icon or Icon("Ability_Hunter_BeastCall"),
+        portrait = not icon and "pet" or nil, unit = unit })
+    local v = Plain(amount)
+    if F.fight.start and type(v) == "number" then F.fight.pet = (F.fight.pet or 0) + v end
+end
+-- your pet on another than your target: what the game says of that one (its nameplate's unit) – its hits only
+function F.PetCombat(unit, action, flag, amount, school)
+    if not On() or Opt("flowOut") == false or Opt("flowPet") == false then return end
+    action, flag, school = Plain(action), Plain(flag), Plain(school)
+    if action ~= "WOUND" and not MISSES[action] then return end
+    if Plain(UnitIsUnit(unit, "target")) == true then return end   -- (your target: heard as such)
+    local mine, icon, why = F.PetHit(unit, school)
+    F.Why("pet's target", action, amount, school, why or "not shown: not your pet's")
+    if not mine then return end
+    if action == "WOUND" then
+        F.PetLine(unit, amount, flag == "CRITICAL" or flag == "CRUSHING", flag == "GLANCING", school, icon)
+    else
+        F.Add("out", { text = Word(action), rgb = F.C.missOut, small = true, icon = icon or Icon("Ability_Hunter_BeastCall"),
+            portrait = not icon and "pet" or nil, unit = unit })
+    end
+end
+-- which unit your pet's target is, when it isn't yours: its nameplate – heard on a frame of its own
+F.petUnit = nil
+local pw = CreateFrame("Frame")
+pw:SetScript("OnEvent", function(_, _, unit, ...)
+    if unit and unit == F.petUnit then ns.Safe("combat text", F.PetCombat, unit, ...) end
+end)
+function F.PetAway()
+    return On() and Opt("flowOut") ~= false and Opt("flowPet") ~= false and Plain(UnitExists("pettarget")) == true
+        and Plain(UnitIsUnit("pettarget", "target")) ~= true
+end
+function F.PetWatch()
+    local unit
+    if F.PetAway() and C_NamePlate and C_NamePlate.GetNamePlates then
+        local ok, plates = pcall(C_NamePlate.GetNamePlates)
+        for _, p in ipairs(ok and type(plates) == "table" and plates or {}) do
+            local u = p.namePlateUnitToken or (p.UnitFrame and p.UnitFrame.unit)
+            if u and Plain(UnitIsUnit(u, "pettarget")) == true then unit = u break end
+        end
+    end
+    if unit == F.petUnit then return end
+    F.petUnit = unit
+    pw:UnregisterEvent("UNIT_COMBAT")
+    if unit and not pcall(pw.RegisterUnitEvent, pw, "UNIT_COMBAT", unit) then F.petUnit = nil end
+end
+
 -- a fight: started, over – then your damage and DPS (what the game let WatchX read of it)
-function F.FightStart() F.fight.dmg, F.fight.start = 0, GetTime() end
+function F.FightStart() F.fight.dmg, F.fight.pet, F.fight.start = 0, 0, GetTime() end
 function F.FightEnd()
     local f = F.fight
     local start = f.start
     f.start = nil
-    if not start or f.dmg <= 0 or not Want("flowSummary") then return end
+    local pet = f.pet or 0
+    local all = f.dmg + pet
+    if not start or all <= 0 or not Want("flowSummary") then return end
     local secs = math.max(1, math.floor(GetTime() - start + 0.5))
-    F.Add("note", { text = ("%s damage  ·  %s DPS  ·  %d:%02d"):format(Big(f.dmg), Big(f.dmg / secs), math.floor(secs / 60), secs % 60),
-        rgb = F.C.sum, icon = Icon("Ability_DualWield") })
+    F.Add("note", { text = ("%s damage%s  ·  %s DPS  ·  %d:%02d"):format(Big(all), pet > 0 and ("  |cffffbd73(pet " .. Big(pet) .. ")|r") or "",
+        Big(all / secs), math.floor(secs / 60), secs % 60), rgb = F.C.sum, icon = Icon("Ability_DualWield") })
 end
 
 -- your buffs and debuffs coming and going (off unless ticked): the game's news of them
@@ -697,6 +802,7 @@ end
 
 -- ---------------------------------------------------------------- on, off, unlocked, a test
 function F.Refresh()
+    F.PetWatch()
     for _, k in ipairs(F.ORDER) do
         if LaneOn(k) then BuildLane(k):Show()
         elseif lanes[k] then lanes[k]:Hide() end
@@ -814,6 +920,7 @@ function ns.BuildFlowSettings()
     heading("FROM YOU  |cff999999(the right lane)|r")
     check("Your hits and heals", "on your target: white, a spell in its school's colour with its icon – crits gold and big, misses grey", "flowOut")
     check("Over your target", "your hits rise from your target's nameplate, fanned out, crits in the middle – like the game's own, with icons  ·  needs enemy nameplates (V); none: the right lane", "flowOnTarget")
+    check("Your pet's hits", "a little smaller, its face beside them (its spell's icon) – on your target, and on the one it fights if that's another", "flowPet")
     check("In a group: others' hits too", "everyone's on your target · off: yours only – just after your cast, your DoTs' ticks, your swings  ·  /wx flow why", "flowGroupAll")
     check("After a fight: damage and DPS", "yours, and how long it took", "flowSummary")
     heading("WHAT YOU GET  |cff999999(the top lane)|r")
@@ -861,7 +968,10 @@ for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "PLAYER_REGEN_DISABLED", "PLAYER_R
     pcall(ev.RegisterEvent, ev, e)
 end
 if not pcall(ev.RegisterUnitEvent, ev, "UNIT_COMBAT", "player", "target") then pcall(ev.RegisterEvent, ev, "UNIT_COMBAT") end
-if not pcall(ev.RegisterUnitEvent, ev, "UNIT_SPELLCAST_SUCCEEDED", "player") then pcall(ev.RegisterEvent, ev, "UNIT_SPELLCAST_SUCCEEDED") end
+if not pcall(ev.RegisterUnitEvent, ev, "UNIT_SPELLCAST_SUCCEEDED", "player", "pet") then pcall(ev.RegisterEvent, ev, "UNIT_SPELLCAST_SUCCEEDED") end
+if not pcall(ev.RegisterUnitEvent, ev, "UNIT_TARGET", "pet") then pcall(ev.RegisterEvent, ev, "UNIT_TARGET") end
+pcall(ev.RegisterEvent, ev, "UNIT_PET")
+pcall(ev.RegisterEvent, ev, "NAME_PLATE_UNIT_ADDED")
 if not pcall(ev.RegisterUnitEvent, ev, "UNIT_AURA", "player", "target") then pcall(ev.RegisterEvent, ev, "UNIT_AURA") end
 pcall(ev.RegisterEvent, ev, "PLAYER_TARGET_CHANGED")
 pcall(ev.RegisterEvent, ev, "NAME_PLATE_UNIT_REMOVED")
@@ -886,14 +996,22 @@ ev:SetScript("OnEvent", function(_, e, a1, a2, a3, a4, a5)
     if e == "UNIT_COMBAT" then
         if a1 == "player" or a1 == "target" then ns.Safe("combat text", F.Combat, a1, a2, a3, a4, a5) end
     elseif e == "UNIT_SPELLCAST_SUCCEEDED" then
-        if a1 == "player" then ns.Safe("combat text", F.Cast, a3) end
+        if a1 == "player" then ns.Safe("combat text", F.Cast, a3)
+        elseif a1 == "pet" then ns.Safe("combat text", F.PetCast, a3) end
+    elseif e == "UNIT_TARGET" then
+        if a1 == "pet" then ns.Safe("combat text", F.PetWatch) end
+    elseif e == "UNIT_PET" then
+        if a1 == "player" then ns.Safe("combat text", F.PetWatch) end
+    elseif e == "NAME_PLATE_UNIT_ADDED" then
+        if not F.petUnit and F.PetAway() then ns.Safe("combat text", F.PetWatch) end
     elseif e == "UNIT_AURA" then
         if a1 == "player" and Opt("flowAuras") == true then ns.Safe("combat text", F.Auras, a2)
         elseif a1 == "target" and Opt("flowOut") ~= false then ns.Safe("combat text", F.TargetAuras, a2) end
     elseif e == "NAME_PLATE_UNIT_REMOVED" then
         if lanes.out and lanes.out.onPlates and lanes.out.onPlates > 0 then ns.Safe("combat text", F.PlateGone, a1) end
+        if a1 == F.petUnit then F.petUnit = nil; pw:UnregisterEvent("UNIT_COMBAT"); C_Timer.After(0, function() ns.Safe("combat text", F.PetWatch) end) end
     elseif e == "PLAYER_TARGET_CHANGED" then
-        if Opt("flowOut") ~= false then ns.Safe("combat text", F.ScanTarget) end
+        if Opt("flowOut") ~= false then ns.Safe("combat text", F.ScanTarget); ns.Safe("combat text", F.PetWatch) end
     elseif e == "PLAYER_REGEN_DISABLED" then F.FightStart()
     elseif e == "PLAYER_REGEN_ENABLED" then ns.Safe("combat text", F.FightEnd)
     elseif e == "PLAYER_MONEY" then ns.Safe("combat text", F.Money)
