@@ -3852,18 +3852,24 @@ end
     ns.IsMe = IsMe
     local function Show(name) return name and (name:gsub("%-", " ")) or "?" end   -- "First Last" for the eye
 
-    -- Money: rewards are copper (shown with coin icons); old ones may still be plain text.
+    -- Money: rewards are copper, shown with the coin icons – the game's own (C_CurrencyInfo on this client, the old
+    -- name elsewhere), else drawn here: each amount in its coin's colour with its icon; old ones may still be plain text.
+    local COIN = { { 10000, "ffd100", "Interface\\MoneyFrame\\UI-GoldIcon" }, { 100, "e6e6e6", "Interface\\MoneyFrame\\UI-SilverIcon" },
+        { 1, "eda55f", "Interface\\MoneyFrame\\UI-CopperIcon" } }
     local function Money(c)
         c = math.floor(tonumber(c) or 0)
-        if GetCoinTextureString then
-            local ok, str = pcall(GetCoinTextureString, c)
-            if ok and type(str) == "string" and str ~= "" then return str end
+        for _, f in ipairs({ C_CurrencyInfo and C_CurrencyInfo.GetCoinTextureString or false, GetCoinTextureString or false }) do
+            if f then
+                local ok, str = pcall(f, c)
+                if ok and type(str) == "string" and str ~= "" then return str end
+            end
         end
-        local g, sv, cp = math.floor(c / 10000), math.floor(c / 100) % 100, c % 100
-        local t = {}
-        if g > 0 then t[#t + 1] = g .. "g" end
-        if sv > 0 then t[#t + 1] = sv .. "s" end
-        if cp > 0 or #t == 0 then t[#t + 1] = cp .. "c" end
+        local t, left = {}, c
+        for i, k in ipairs(COIN) do
+            local n = math.floor(left / k[1])
+            left = left - n * k[1]
+            if n > 0 or (i == 3 and #t == 0) then t[#t + 1] = "|cff" .. k[2] .. n .. "|r|T" .. k[3] .. ":0:0:2:0|t" end
+        end
         return table.concat(t, " ")
     end
     ns.Money = Money

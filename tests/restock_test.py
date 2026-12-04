@@ -169,6 +169,12 @@ def shown_text(t): return ev('(function(t) for _, f in ipairs(FRAMES) do if f.__
 check(shown_text("|cff999999you have 3|r") and shown_text("|cff99999920|r"), "the page: Arcane Powder at 45 – not bought yet, all grey")
 check(shown_text("|cffff9933you have 1|r"), "…Rune of Teleportation short: orange")
 ex('CLS = "MAGE"; NS.Restock.Paint()')
+ex('local o = GetCoinTextureString; GetCoinTextureString = nil; MONEYTXT = NS.Money(18000); GetCoinTextureString = o')
+m = str(ev('MONEYTXT'))
+check("UI-GoldIcon" in m and "UI-SilverIcon" in m and "|cffffd1001|r" in m, "prices with the coin icons, each in its colour – also when the game's own way to draw them is missing (%s)" % m)
+ex('C_CurrencyInfo = { GetCoinTextureString = function(c) return "coins:" .. c end }')
+check(ev('NS.Money(18000)') == "coins:18000", "…the game's own (C_CurrencyInfo) when it has it")
+ex('C_CurrencyInfo = nil')
 ui = open("../UI.lua", encoding="utf-8").read()
 check('module("Restock at vendors"' in ui and 'Tick("Restock at vendors"' in ui and '{ "Restock at vendors"' in ui
       and '{ "restock", "Restock" }' in ui and "Restock at vendors" in open("../README.md", encoding="utf-8").read(),
