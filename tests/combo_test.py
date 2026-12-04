@@ -18,6 +18,7 @@ local oE, oA = UnitExists, UnitCanAttack
 UnitExists = function(u) if u == "target" then return TARGET end return oE(u) end
 UnitCanAttack = function(a, u) if u == "target" then return TARGET end return oA(a, u) end
 PLATE = CreateFrame("Frame", nil, UIParent); PLATE.UnitFrame = CreateFrame("Frame", nil, PLATE); PLATE.UnitFrame.healthBar = CreateFrame("StatusBar", nil, PLATE.UnitFrame)
+PLATE.UnitFrame.castBar = CreateFrame("StatusBar", nil, PLATE.UnitFrame); PLATE.UnitFrame.castBar:Hide()   -- the game's, under the health bar
 C_NamePlate.GetNamePlateForUnit = function(u) if u == "target" and TARGET then return PLATE end end
 function pips() local n, f = 0, 0 for _, b in ipairs(WatchXComboPoints and WatchXComboPoints.pips or {}) do if b:IsShown() then n = n + 1; if (b.__value or b.VAL or 0) >= select(2, b:GetMinMaxValues()) then f = f + 1 end end end return n .. "/" .. f end
 for _, b in ipairs({}) do end
@@ -30,6 +31,34 @@ check(ev('WatchXComboPoints:GetParent() == PLATE'), "on the target's nameplate")
 check(ev('select(2, WatchXComboPoints:GetPoint(1)) == PLATE.UnitFrame.healthBar'), "under its health bar")
 check(ev('select(1, WatchXComboPoints:GetPoint(1)) == "TOPLEFT" and select(1, WatchXComboPoints:GetPoint(2)) == "TOPRIGHT" and select(2, WatchXComboPoints:GetPoint(2)) == PLATE.UnitFrame.healthBar'),
       "as wide as the health bar (both its ends)")
+# the game's cast bar sits right under the health bar: while the target casts, the strip moves down under it – the
+# cast is never covered; the cast over (its fade too): back under the health bar
+def under(): return ev('(function() local a, b = select(2, WatchXComboPoints:GetPoint(1)), select(2, WatchXComboPoints:GetPoint(2)) if a == b and a == PLATE.UnitFrame.castBar then return "cast" elseif a == b and a == PLATE.UnitFrame.healthBar then return "health" elseif PLATE2 and a == b and a == PLATE2.UnitFrame.castBar then return "cast2" end return tostring(a) end)()')
+ex('PLATE.UnitFrame.castBar:Show()')
+check(under() == "cast", "the target casts: the strip under the game's cast bar, as wide (%s)" % under())
+ex('PLATE.UnitFrame.castBar:Hide()')
+check(under() == "health", "…the cast over: back under the health bar (%s)" % under())
+ex('PLATE.UnitFrame.castBar:Show(); PLATE.UnitFrame.castBar:Hide(); PLATE.UnitFrame.castBar:Show()')
+check(under() == "cast", "…again and again: follows it (hooked once)")
+ex('PLATE.UnitFrame.castBar:Hide()')
+# another target already casting: under its cast bar at once; a forbidden cast bar: left alone
+ex(r"""
+PLATE2 = CreateFrame("Frame", nil, UIParent); PLATE2.UnitFrame = CreateFrame("Frame", nil, PLATE2)
+PLATE2.UnitFrame.healthBar = CreateFrame("StatusBar", nil, PLATE2.UnitFrame); PLATE2.UnitFrame.castBar = CreateFrame("StatusBar", nil, PLATE2.UnitFrame)
+C_NamePlate.GetNamePlateForUnit = function(u) if u == "target" and TARGET then return PLATE2 end end
+fire("PLAYER_TARGET_CHANGED")
+""")
+check(ev('WatchXComboPoints:GetParent() == PLATE2') and under() == "cast2", "a new target mid-cast: under its cast bar at once (%s)" % under())
+ex(r"""
+PLATE3 = CreateFrame("Frame", nil, UIParent); PLATE3.UnitFrame = CreateFrame("Frame", nil, PLATE3)
+PLATE3.UnitFrame.healthBar = CreateFrame("StatusBar", nil, PLATE3.UnitFrame); PLATE3.UnitFrame.castBar = CreateFrame("StatusBar", nil, PLATE3.UnitFrame)
+PLATE3.UnitFrame.castBar.IsForbidden = function() return true end
+C_NamePlate.GetNamePlateForUnit = function(u) if u == "target" and TARGET then return PLATE3 end end
+fire("PLAYER_TARGET_CHANGED")
+""")
+check(ev('select(2, WatchXComboPoints:GetPoint(1)) == PLATE3.UnitFrame.healthBar'), "a cast bar the game keeps from addons: under the health bar, no error")
+ex('C_NamePlate.GetNamePlateForUnit = function(u) if u == "target" and TARGET then return PLATE end end; fire("PLAYER_TARGET_CHANGED")')
+check(under() == "health", "back on the first: under its health bar")
 ex('VALS = {} for i, b in ipairs(WatchXComboPoints.pips) do VALS[i] = b:IsShown() end')
 check(ev('VALS[5] == true and VALS[6] == false'), "five pips (your max)")
 check(ev('WatchXComboPoints.pips[5].clip == nil or (WatchXComboPoints.pips[5].clip:IsShown() and not WatchXComboPoints.pips[4].clip:IsShown())'), "the sparkle: on the last part only")
@@ -128,6 +157,9 @@ ex('NS.db.comboGlow = false; NS.UpdateCombo()')
 check(ev('WatchXComboPoints.pips[1].charge == nil or not WatchXComboPoints.pips[1].charge:IsShown()'), "glow off: none")
 ex('NS.db.comboGlow = nil; CPN = 0; fire("UNIT_POWER_UPDATE", "player", "COMBO_POINTS")')
 errs = errors(ev)
+ui = open("../UI.lua", encoding="utf-8").read()
+check('"Combo points no longer cover the enemy\'s cast"' in ui and "under the game's\n  cast bar while your target casts" in open("../README.md", encoding="utf-8").read(),
+      "the cast bar move: in What's new and the README")
 check(len(errs) == 0, "no Lua errors " + (str(errs[0])[:300] if errs else ""))
 print("combo points:", "ALL PASSED" if not fails else "%d FAILED" % len(fails))
 sys.exit(1 if fails else 0)

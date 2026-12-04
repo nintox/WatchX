@@ -15580,6 +15580,36 @@ do
         if ns.comboOwner and g and g ~= ns.comboOwner then return 0 end
         return cp
     end
+    -- The game's cast bar on the plate sits right under the health bar – where the strip goes. While it shows (a cast,
+    -- a channel, its fade after), the strip moves down under it: the cast is never covered. Its show and hide hooked
+    -- once per cast bar (the plates are reused); only the strip's place changes, nothing else.
+    -- (on ns: this file is at the game's limit of locals)
+    ns.comboHooked = setmetatable({}, { __mode = "k" })
+    function ns.ComboPlace()
+        local cb = holder.cast
+        local below = (cb and cb:IsShown()) and cb or holder.under
+        if holder.below == below then return end
+        holder.below = below
+        holder:ClearAllPoints()   -- as wide as the bar with its edge, just under it
+        holder:SetPoint("TOPLEFT", below, "BOTTOMLEFT", -3, -4)
+        holder:SetPoint("TOPRIGHT", below, "BOTTOMRIGHT", 3, -4)
+        holder:SetHeight(STRIP_H)
+    end
+    function ns.ComboCastMoved(self)
+        if holder and holder.cast == self then ns.ComboPlace() end
+    end
+    function ns.ComboCastBar(plate)
+        local uf = plate.UnitFrame
+        local cb = type(uf) == "table" and (uf.castBar or uf.CastBar) or nil
+        if type(cb) ~= "table" or type(cb.IsShown) ~= "function" then return nil end
+        if cb.IsForbidden and cb:IsForbidden() then return nil end
+        if not ns.comboHooked[cb] then
+            ns.comboHooked[cb] = true
+            pcall(cb.HookScript, cb, "OnShow", ns.ComboCastMoved)
+            pcall(cb.HookScript, cb, "OnHide", ns.ComboCastMoved)
+        end
+        return cb
+    end
     function ns.UpdateCombo()
         local d = db()
         if not d then return end
@@ -15599,18 +15629,18 @@ do
             return
         end
         if not holder then Build() end
-        -- under the target's health bar (the plate's own frame, else the plate)
+        -- under the target's health bar (the plate's own frame, else the plate); while the game's cast bar shows
+        -- there, under that one
         local under = plate.UnitFrame and (plate.UnitFrame.healthBar or plate.UnitFrame.HealthBar) or plate
         if holder.under ~= under then
             holder.under = under
             holder:SetParent(plate)
             holder:SetFrameLevel((plate:GetFrameLevel() or 0) + 25)
             holder.edge:SetFrameLevel(holder:GetFrameLevel() + 2)
-            holder:ClearAllPoints()   -- as wide as the health bar with its edge, just under it
-            holder:SetPoint("TOPLEFT", under, "BOTTOMLEFT", -3, -4)
-            holder:SetPoint("TOPRIGHT", under, "BOTTOMRIGHT", 3, -4)
-            holder:SetHeight(STRIP_H)
+            holder.cast = ns.ComboCastBar(plate)
+            holder.below = nil
         end
+        ns.ComboPlace()
         local w = (holder:GetWidth() or 0) > 0 and holder:GetWidth() or ((under:GetWidth() or 100) + 6)
         local part = (w - INSET * 2 - (max - 1) * SEP) / max
         for i = 1, MAXPIPS do
@@ -22137,6 +22167,10 @@ end)() end
 -- Every new feature gets a line here, and a tick in the setup guide.
 do (function()
     local NEWS = {   -- newest first
+        { v = "2.48.10", items = {
+            { "Combo points no longer cover the enemy's cast", "The game shows an enemy's cast bar right under the health bar on its nameplate – where your combo points were. Now, while your target casts, the points move down under the cast bar, and back up when the cast is over: you see both, and you can interrupt in time.",
+              "Interface\\Icons\\Ability_Kick", function() if ns.OpenWindow then ns.OpenWindow("combo") end end },
+        } },
         { v = "2.48.9", items = {
             { "Combat text: bigger crits, tidier over the mob", "Crits – yours and on you – are bigger now and pop: big for a moment, then down to their size, and they stay a little longer. Over your target, the numbers rise in three columns, each where there's room, so quick hits never land on each other; each icon stays beside its number in a fight too. Settings > Combat text: Text size and Crits (how much bigger) – and each lane's own size with Unlock bars and the wheel.",
               "Interface\\Icons\\Ability_CriticalStrike", function() if ns.Flow then if not ns.Flow.On() then ns.Flow.Set(true) end ns.OpenWindow("flow"); ns.Flow.Sample() end end },

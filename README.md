@@ -84,8 +84,9 @@ Again any time: **What's new** at the top of the settings, or `/wx new`.
   Invulnerability, Swiftness …, add your own, choose which come first) while they last, and a warrior's stance
   (Battle, Defensive, Berserker) – in the Enemies list too; the cooldowns they use (Blind, Vanish, Ice Block, trinket …,
   any spell with a cooldown) until they're back. `/wx plates test` shows where they go. Rogues and druids: your combo
-  points under your target's nameplate, in your own colours, glowing as they charge. The class icon sits left of the
-  health bar, so the row above is free for all that.
+  points under your target's nameplate, in your own colours, glowing as they charge – moving down under the game's
+  cast bar while your target casts, so the cast is never covered. The class icon sits left of the health bar, so the
+  row above is free for all that.
 - **Range to your target** – a small box on top of the target frame, or wherever you put it: your reach (Melee, In
   range, Out of range, about how many yards – worked out from your own spells' ranges; addons can't read the distance)
   and theirs, with a player's class in front (can they hit you: melee – longer for a Tauren, an elite, a boss, ~3 yd

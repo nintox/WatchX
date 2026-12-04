@@ -12,7 +12,17 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: sudo apt-get update -qq && sudo apt-get install -y -qq lua5.1
-      - run: luac5.1 -p WatchX.lua UI.lua Scrolls.lua Planner.lua Resources.lua Ranks.lua GuildMap.lua PortalSeller.lua DarkGame.lua Data/Rares.lua Data/PvPGear.lua
+      - name: Every Lua file the game loads (the list in WatchX.toc) compiles
+        run: |
+          files=$(tr -d '\r' < WatchX.toc | sed 's/[[:space:]]*$//' | grep -E '^[^#].*\.lua$')
+          test -n "$files"
+          echo "$files"
+          luac5.1 -p $files
+      - name: No Lua file of ours left out of WatchX.toc
+        run: |
+          for f in *.lua Data/*.lua; do
+            tr -d '\r' < WatchX.toc | sed 's/[[:space:]]*$//' | grep -qxF "$f" || { echo "$f is not in WatchX.toc"; exit 1; }
+          done
 
   bridge-windows:
     runs-on: windows-latest
