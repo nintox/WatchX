@@ -79,6 +79,27 @@ check(abs(ev('NS.ComboColor(1)[1]') - 1) < 0.01 and abs(ev('NS.ComboColor(5)[2]'
 ex('NS.SetComboColor(2, 0.1, 0.2, 0.9)')
 check(abs(ev('NS.ComboColor(2)[3]') - 0.9) < 0.001 and abs(ev('NS.ComboColor(1)[1]') - 1) < 0.01, "your own colour for point 2, the others kept")
 check(ev('#NS.db.comboColors') == 5, "kept: one per point")
+ex('NS.SetComboColorAll(0.2, 0.4, 1)')
+check(all(abs(ev('NS.ComboColor(%d)[3]' % i) - 1) < 0.001 and abs(ev('NS.ComboColor(%d)[1]' % i) - 0.2) < 0.001 for i in range(1, 6)),
+      "All: one colour for every point")
+ex('NS.SetComboColor(3, 1, 0, 0)')
+check(abs(ev('NS.ComboColor(3)[1]') - 1) < 0.001 and abs(ev('NS.ComboColor(2)[3]') - 1) < 0.001 and abs(ev('NS.ComboColor(4)[3]') - 1) < 0.001,
+      "…then one point its own: the others keep the one colour")
+ex('NS.SetComboColorAll(nil)')
+check(ev('NS.ComboOwnColors() == nil') and abs(ev('NS.ComboColor(1)[1]') - 1) < 0.01, "Normal: red to green again")
+# the row on a settings page: five points, All, Normal
+ex(r'''
+NS.PickColor = function(c, set) set(0.5, 0.25, 0.75) end
+rowPage = NewFrame("Frame"); rowPaint = NS.ComboColorRow(rowPage, 20, 220, -100)
+rowBtns = {} for _, f in ipairs(FRAMES) do if f.__parent == rowPage and f.__kind == "Button" then rowBtns[#rowBtns + 1] = f end end
+''')
+check(ev('#rowBtns') == 7, "the row: five points, All, Normal (%s buttons)" % ev('#rowBtns'))
+ex('rowBtns[6]:GetScript("OnClick")(rowBtns[6])')
+check(all(abs(ev('NS.ComboColor(%d)[3]' % i) - 0.75) < 0.001 for i in range(1, 6)), "All clicked, a colour picked: every point has it")
+ex('rowBtns[2]:GetScript("OnClick")(rowBtns[2])')
+check(abs(ev('NS.ComboColor(2)[2]') - 0.25) < 0.001, "a point clicked: that point")
+ex('rowBtns[7]:GetScript("OnClick")(rowBtns[7])')
+check(ev('NS.ComboOwnColors() == nil'), "Normal clicked: the normal colours")
 ex('NS.db.comboColors = nil; NS.UpdateCombo()')
 check(ev('NS.ComboOwnColors() == nil'), "Normal: your own colours gone")
 check(ev('WatchXComboPoints.pips[1].charge == nil or (WatchXComboPoints.pips[1].charge:IsShown() and WatchXComboPoints.pips[1].charge.key ~= nil)'), "charging glow on the parts")

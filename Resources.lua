@@ -4,7 +4,7 @@
 -- timer's icon says. While you cast, the part of your mana the spell will take lights up on the bar (pulsing). Your shields on the
 -- health bar if you like, like Blizzard's own: a striped field after your health as far as they'd soak up, a glow at
 -- its end when they'd take more than you're missing – what doesn't fit there lies striped over the end of your health,
--- so a shield shows at full health too (Settings > Shield or Health & mana: "Where"). Combo points under it if
+-- so a shield shows at full health too (Settings > Shield or Health & mana: "Where"). Combo points under it (or on top) if
 -- you like (rogues, druids). At low health the health bar's edge glows and pulses, amber then red (Low health's
 -- levels). Off unless switched on: the setup guide, or Settings > Health & mana. Unlock bars: drag it (it lines up with the others), the wheel sizes it.
 --
@@ -413,9 +413,10 @@ local function Build()
     R.Look()
 end
 
--- the layout: health on top, your power under it (or flipped: resOrder "mp"), combo points under both – each only if
--- it's on – in the look
+-- the layout: health on top, your power under it (or flipped: resOrder "mp"), combo points under both (or over both:
+-- resComboWhere "top") – each only if it's on – in the look
 function R.ManaOnTop() return Opt("resOrder", "hp") == "mp" end
+function R.ComboOnTop() return Opt("resComboWhere", "under") == "top" end
 -- what your power bar is: Rage (warriors, a bear), Energy (rogues, a cat), Mana – for the order's names
 function R.PowerWord() local pt = PowerType() return pt == 1 and "Rage" or pt == 3 and "Energy" or "Mana" end
 function R.Look()
@@ -440,26 +441,31 @@ function R.Look()
         sb:SetPoint("BOTTOMRIGHT", holder, "BOTTOMRIGHT", -inset, inset)
         y = y + H + 2 * inset + gap
     end
-    if R.ManaOnTop() then place(fr.mp, showMp); place(fr.hp, showHp) else place(fr.hp, showHp); place(fr.mp, showMp) end
     local ch = math.max(6, math.floor(H * 0.6 + 0.5)) + 2 * inset
-    fr.cp:SetShown(showCp)
-    if showCp then
-        fr.cp:ClearAllPoints()
-        fr.cp:SetPoint("TOPLEFT", fr, "TOPLEFT", 0, -y)
-        fr.cp:SetSize(W, ch)
-        local pgap = style == "gold" and 9 or 3
-        local pw = (W - 4 * pgap) / 5
-        for i, p in ipairs(fr.cp.pips) do
-            p:ClearAllPoints()
-            p:SetPoint("TOPLEFT", fr.cp, "TOPLEFT", (i - 1) * (pw + pgap), 0)
-            p:SetSize(pw, ch)
-            BoxLook(p, style)
-            p.fill:ClearAllPoints()
-            p.fill:SetPoint("TOPLEFT", p, "TOPLEFT", inset, -inset)
-            p.fill:SetPoint("BOTTOMRIGHT", p, "BOTTOMRIGHT", -inset, inset)
+    local function placeCp()
+        fr.cp:SetShown(showCp)
+        if showCp then
+            fr.cp:ClearAllPoints()
+            fr.cp:SetPoint("TOPLEFT", fr, "TOPLEFT", 0, -y)
+            fr.cp:SetSize(W, ch)
+            local pgap = style == "gold" and 9 or 3
+            local pw = (W - 4 * pgap) / 5
+            for i, p in ipairs(fr.cp.pips) do
+                p:ClearAllPoints()
+                p:SetPoint("TOPLEFT", fr.cp, "TOPLEFT", (i - 1) * (pw + pgap), 0)
+                p:SetSize(pw, ch)
+                BoxLook(p, style)
+                p.fill:ClearAllPoints()
+                p.fill:SetPoint("TOPLEFT", p, "TOPLEFT", inset, -inset)
+                p.fill:SetPoint("BOTTOMRIGHT", p, "BOTTOMRIGHT", -inset, inset)
+            end
+            y = y + ch + gap
         end
-        y = y + ch + gap
     end
+    local cpTop = R.ComboOnTop()
+    if cpTop then placeCp() end
+    if R.ManaOnTop() then place(fr.mp, showMp); place(fr.hp, showHp) else place(fr.hp, showHp); place(fr.mp, showMp) end
+    if not cpTop then placeCp() end
     fr:SetSize(W, math.max(10, y - gap))
     fr:SetScale(ns.Kit.ClampScale(Opt("resScale", 1)))
     fr:SetAlpha(R.Alpha())
@@ -1182,7 +1188,10 @@ function ns.BuildResourceSettings()
     check("The 5-second rule", "a blue spark after you spend mana: 5 seconds before your spirit regen is back", "resFSR", true)
     check("What your cast will cost", "while you cast (Frostbolt …): the part of your mana it takes, lit on the bar", "resCost", true)
     check("While you eat or drink", "how far it still takes you, lit after the fill – 54% » 95%, like the eating timer's icon", "resEat", true)
-    check("Combo points under it", "rogues and druids: the pips on your target", "resCombo", false)
+    check("Combo points", "rogues and druids: the pips on your target, with your health & mana", "resCombo", false)
+    cycle("…where", "under your health & mana, or on top of them", "resComboWhere", "under", { "under", "top" },
+        { under = "Under", top = "On top" })
+    refresh[#refresh + 1] = ns.ComboColorRow(page, L + 4, CTRL, y); y = y - 27   -- (the same colours as on the nameplates)
     cycle("Your shields", "on the health bar like Blizzard's (a striped field after your health) · their own bar · both",
         "shieldWhere", "bar", { "bar", "health", "both" }, { health = "Health bar", bar = "Own bar", both = "Both" })
     cycle("Order", "which bar goes on top – your health, or your mana (rage, energy)", "resOrder", "hp", { "hp", "mp" },

@@ -5212,39 +5212,8 @@ function ns.BuildNearbySettings()
     heading("COMBO POINTS")
     check("Charging glow", "the lit points glow, brighter along the strip, a shine running through them – like a battery",
         function() return db().comboGlow ~= false end, function(v) db().comboGlow = v; if ns.UpdateCombo then ns.UpdateCombo() end end)
-    do   -- one colour per point: click one for the game's colour picker
-        local lab = o:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-        lab:SetPoint("TOPLEFT", o, "TOPLEFT", L + 24, y - 4)
-        lab:SetText("Colours")
-        local fills = {}
-        local function paint() for i, t in ipairs(fills) do local c = ns.ComboColor(i); t:SetColorTexture(c[1], c[2], c[3], 1) end end
-        for i = 1, 5 do
-            local b = CreateFrame("Button", nil, o)
-            b:SetSize(34, 18)
-            b:SetPoint("TOPLEFT", o, "TOPLEFT", CTRL + (i - 1) * 40, y - 2)
-            local edge = b:CreateTexture(nil, "BACKGROUND")
-            edge:SetAllPoints()
-            edge:SetColorTexture(EDGE[1], EDGE[2], EDGE[3], 0.9)
-            local fill = b:CreateTexture(nil, "ARTWORK")
-            fill:SetPoint("TOPLEFT", 2, -2); fill:SetPoint("BOTTOMRIGHT", -2, 2)
-            fills[i] = fill
-            local num = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-            num:SetPoint("CENTER")
-            num:SetText(i)
-            local hl = b:CreateTexture(nil, "HIGHLIGHT")
-            hl:SetAllPoints()
-            hl:SetColorTexture(1, 1, 1, 0.2)
-            b:SetScript("OnClick", function()
-                ns.PickColor(ns.ComboColor(i), function(r, g, bl) ns.SetComboColor(i, r, g, bl); paint() end)
-            end)
-            b:SetScript("OnEnter", function(self) Tip(self, "Combo point " .. i, "Click: pick its colour") end)
-            b:SetScript("OnLeave", GameTooltip_Hide)
-        end
-        local reset = FlatButton(o, "Normal", 70, 20, function() db().comboColors = nil; paint(); if ns.UpdateCombo then ns.UpdateCombo() end end)
-        reset:SetPoint("TOPLEFT", o, "TOPLEFT", CTRL + 5 * 40 + 6, y - 1)
-        paint()
-        o:HookScript("OnShow", paint)
-        P.comboPaint = paint
+    do   -- one colour per point (click one: the game's colour picker), or one for all
+        P.comboPaint = ns.ComboColorRow(o, L + 24, CTRL, y)
         y = y - 27
     end
     note("|cffffd100/wx plates test|r – test potions, a stance, cooldowns and combo points on your target's nameplate (any target).")
@@ -7060,6 +7029,51 @@ function ns.SoundRow(page, x, ctrl, y, kind, label, hint)
     end
     b.Paint()
     return b
+end
+-- the combo points' colours, on any page: Colours [1][2][3][4][5] [All] [Normal] – a point: its own colour; All:
+-- one colour for every point; Normal: red to green again. paint: the swatches again (each page shown: its own)
+function ns.ComboColorRow(page, x, ctrl, y)
+    local EDGE = ns.Kit.EDGE
+    local lab = page:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    lab:SetPoint("TOPLEFT", page, "TOPLEFT", x, y - 4)
+    lab:SetText("Combo colours")
+    local fills = {}
+    local function paint() for i, t in ipairs(fills) do local c = ns.ComboColor(i); t:SetColorTexture(c[1], c[2], c[3], 1) end end
+    for i = 1, 5 do
+        local b = CreateFrame("Button", nil, page)
+        b:SetSize(34, 18)
+        b:SetPoint("TOPLEFT", page, "TOPLEFT", ctrl + (i - 1) * 40, y - 2)
+        local edge = b:CreateTexture(nil, "BACKGROUND")
+        edge:SetAllPoints()
+        edge:SetColorTexture(EDGE[1], EDGE[2], EDGE[3], 0.9)
+        local fill = b:CreateTexture(nil, "ARTWORK")
+        fill:SetPoint("TOPLEFT", 2, -2); fill:SetPoint("BOTTOMRIGHT", -2, 2)
+        fills[i] = fill
+        local num = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        num:SetPoint("CENTER")
+        num:SetText(i)
+        local hl = b:CreateTexture(nil, "HIGHLIGHT")
+        hl:SetAllPoints()
+        hl:SetColorTexture(1, 1, 1, 0.2)
+        b:SetScript("OnClick", function()
+            ns.PickColor(ns.ComboColor(i), function(r, g, bl) ns.SetComboColor(i, r, g, bl); paint() end)
+        end)
+        b:SetScript("OnEnter", function(self) ns.Kit.Tip(self, "Combo point " .. i, "Click: pick its colour – All: one for every point") end)
+        b:SetScript("OnLeave", GameTooltip_Hide)
+    end
+    local all = FlatButton(page, "All", 44, 20, function()
+        ns.PickColor(ns.ComboColor(5), function(r, g, bl) ns.SetComboColorAll(r, g, bl); paint() end)
+    end)
+    all:SetPoint("TOPLEFT", page, "TOPLEFT", ctrl + 5 * 40 + 6, y - 1)
+    all:SetScript("OnEnter", function(self) ns.Kit.Tip(self, "One colour for all", "Click: pick it – every point gets it") end)
+    all:SetScript("OnLeave", GameTooltip_Hide)
+    local reset = FlatButton(page, "Normal", 70, 20, function() ns.SetComboColorAll(nil); paint() end)
+    reset:SetPoint("LEFT", all, "RIGHT", 4, 0)
+    reset:SetScript("OnEnter", function(self) ns.Kit.Tip(self, "Normal colours", "red to green, as they build up") end)
+    reset:SetScript("OnLeave", GameTooltip_Hide)
+    paint()
+    page:HookScript("OnShow", paint)
+    return paint
 end
 -- true when the game said it plays it. PlaySound answers "will it play" first; a false or an error: the next one.
 function ns.PlayChoice(key)
@@ -15008,12 +15022,26 @@ do
         return c
     end
     function ns.ComboColor(i) local r, g, b = PartColor(i, 5) return { r, g, b } end
+    function ns.ComboRepaint()   -- (the nameplate's points, and the ones with your health & mana – on ns: no local room)
+        if ns.UpdateCombo then ns.Safe("combo points", ns.UpdateCombo) end
+        if ns.Res and ns.Res.Update then ns.Safe("health & mana", ns.Res.Update) end
+    end
     function ns.SetComboColor(i, r, g, b)
         local list = {}
         for k = 1, 5 do list[k] = ns.ComboColor(k) end
         list[i] = { r, g, b }
         db().comboColors = list
-        if ns.UpdateCombo then ns.Safe("combo points", ns.UpdateCombo) end
+        ns.ComboRepaint()
+    end
+    -- one colour for every point (nil: the normal ones, red to green)
+    function ns.SetComboColorAll(r, g, b)
+        if r == nil then db().comboColors = nil
+        else
+            local list = {}
+            for k = 1, 5 do list[k] = { r, g, b } end
+            db().comboColors = list
+        end
+        ns.ComboRepaint()
     end
     local function Uses()
         local _, c = UnitClass("player")
@@ -21281,7 +21309,7 @@ do (function()
             Tick("+Combat / -Combat", "on screen when a fight starts and ends", function() return db().combatText == true end,
                 function(v) db().combatText = v end) } },
         { title = "Health, mana and combo points", img = "resources",
-          text = "Your health and mana mid-screen, where your eyes are in a fight. A white spark runs across the mana bar to the next regen tick (every 2 seconds) – energy too, for rogues and cat druids – and after you spend mana a blue one counts down the 5-second rule. While you cast, what the spell will cost lights up on it. Combo points under it, if you like.",
+          text = "Your health and mana mid-screen, where your eyes are in a fight. A white spark runs across the mana bar to the next regen tick (every 2 seconds) – energy too, for rogues and cat druids – and after you spend mana a blue one counts down the 5-second rule. While you cast, what the spell will cost lights up on it. Combo points under it or on top, if you like.",
           how = { "|cffffd100Unlock bars|r (top of the settings) – drag it, the wheel sizes it; it lines up with the others",
                   "|cffffd100Settings > Health & mana|r – which bars, the numbers on them, width and height",
                   "|cffffd100/wx res|r – a test: 10 seconds of it, ticking" },
@@ -21314,7 +21342,7 @@ do (function()
                     if ns.UpdateShield then ns.UpdateShield() end
                     if ns.RefreshResources then ns.RefreshResources() end
                 end),
-            Tick("Combo points under it", "rogues and druids: the pips on your target", function() return db().resCombo == true end,
+            Tick("Combo points with it", "rogues and druids: the pips on your target – under it or on top (Settings > Health & mana)", function() return db().resCombo == true end,
                 function(v) db().resCombo = v; if ns.RefreshResources then ns.RefreshResources() end end,
                 function() local _, c = UnitClass("player"); return c == "ROGUE" or c == "DRUID" end) } },
         { title = "Leveling and more", img = "leveling",
@@ -21577,6 +21605,10 @@ end)() end
 -- Every new feature gets a line here, and a tick in the setup guide.
 do (function()
     local NEWS = {   -- newest first
+        { v = "2.48.2", items = {
+            { "Combo points on top, one colour for all", "The combo points with your health & mana can go on top of the bars now, not only under them: Settings > Health & mana, Combo points – Under or On top. And their colours: All gives every point one colour of your choosing (beside picking each point's own, and Normal: red to green). On the Health & mana page too, not only Nameplates.",
+              "Interface\\Icons\\Ability_Rogue_Eviscerate", function() if ns.Res and ns.Res.Demo then ns.Res.Demo() end end },
+        } },
         { v = "2.48.1", items = {
             { "Portal seller: a sound for an invite and a joiner", "While you sell portals: a sound when someone invites you (a buyer often does) – Ready check – and when someone joins your group – Quest done. Each picked or switched off in Settings > Portal seller, with a button to hear it.",
               "Interface\\Icons\\Spell_Arcane_PortalIronForge", function() if ns.OpenWindow then ns.OpenWindow("sell") end end },
