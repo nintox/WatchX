@@ -211,7 +211,8 @@ Again any time: **What's new** at the top of the settings, or `/wx new`.
   an inn, or a city (Forever's own towns too: Mount Hyjal, Riverglades, Zephras Isle, Shen'dralas, Azshara, Dalaran), and Search: who's in its zone now (the game's /who – one a click, a few seconds apart; its Who windows stay
   shut, the group finder's too). The ones in the town itself – its inn too – come first, where they are in gold. Ask one of them (a whisper – yours or WatchX's, `{town}` for where to), or Ask the next: one at a
   time, nobody twice in half an hour (a whisper you write them yourself counts too). One you asked invites you: accepted (a tick). In their group, "Passage to …"
-  uses your Scroll of Liminal Passage on them; Thanks & leave at the end. Replies show on their line.
+  uses your Scroll of Liminal Passage on them; Thanks & leave at the end. Replies show on their line. Or right-click
+  one in your group (their frame, your target): "Liminal Passage to …" uses the scroll on them at once (out of a fight).
 - Buff warnings before and when a buff runs out. Profiles for different setups – each character remembers its own.
 - Export / import (`/wx export`): settings, profiles, the Enemies history, KOS and bounties of all your characters
   as one text to keep or move to another PC (your phone links only if you tick it).

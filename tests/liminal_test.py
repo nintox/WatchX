@@ -199,6 +199,40 @@ ex('click(WatchXLiminal.dest)')
 check(ev('WatchXLiminalTowns:GetWidth()') > 500, "many towns: three columns")
 ex('WatchXLiminalTowns:Hide()')
 
+# right-click one in your group: "Liminal Passage to …" – a secure button of WatchX's over the menu's entry
+ex(r'''
+SCROLL = { id = 990001, name = "Scroll of Liminal Passage", count = 3, icon = 777 }
+PARTY.party1 = "Kim"
+UnitIsUnit = function(a, b) if a == b then return true end
+    if (a == "target" and b == "party1") or (a == "party1" and b == "target") then return TARGETKIM == true end
+    return false end
+function Root() local r = { items = {} }
+    function r:CreateButton(text, fn) local b = { text = text, fn = fn } function b:AddInitializer(f) self.init = f end
+        self.items[#self.items + 1] = b return b end
+    return r end
+R1 = Root(); B1 = L.MenuEntry(R1, "party1")
+F1 = CreateFrame("Frame", nil, UIParent); F1:Show()
+if B1 then B1.init(F1) end
+''')
+check(ev('B1 ~= nil') and "Liminal Passage to Kim" in str(ev('B1.text')), "a party member's menu: Liminal Passage to Kim")
+ex('tick(0.1)')
+check(ev('WatchXLiminalMenuPass ~= nil and WatchXLiminalMenuPass:IsShown()'), "a secure button over the entry")
+check(ev('WatchXLiminalMenuPass:GetAttribute("type")') == "item" and ev('WatchXLiminalMenuPass:GetAttribute("item")') == "item:990001"
+      and ev('WatchXLiminalMenuPass:GetAttribute("unit")') == "party1", "…the game's own item use: the scroll, on Kim")
+ex('F1:Hide(); tick(0.5)')
+check(not ev('WatchXLiminalMenuPass:IsShown()'), "the menu gone: the button too")
+ex('TARGETKIM = true; PARTY.target = "Kim"; R2 = Root(); B2 = L.MenuEntry(R2, "target"); F2 = CreateFrame("Frame", nil, UIParent); F2:Show(); B2.init(F2); tick(0.1)')
+check(ev('WatchXLiminalMenuPass:GetAttribute("unit")') == "party1", "your target is Kim: on Kim's party token (stays hers)")
+ex('fire("PLAYER_REGEN_DISABLED")')
+check(not ev('WatchXLiminalMenuPass:IsShown()'), "a fight starts: away, while it still can be")
+check(ev('L.MenuEntry(Root(), "nameplate9")') is None, "not in your group: no entry")
+ex('COMBAT = true')
+check(ev('L.MenuEntry(Root(), "party1")') is None, "in a fight: no entry")
+ex('COMBAT = false; SCROLL = nil')
+check(ev('L.MenuEntry(Root(), "party1")') is None, "no scroll: no entry")
+ex('SCROLL = { id = 990001, name = "Scroll of Liminal Passage", count = 3, icon = 777 }; PARTY.party1 = nil; PARTY.target = nil; TARGETKIM = nil')
+check("ns.Liminal.MenuEntry(root, unit)" in open("../UI.lua", encoding="utf-8").read(), "in the game's right-click menu on a player")
+
 # the settings: the main page, the setup guide's Teleports page, What's new, /wx help
 ui = open("../UI.lua", encoding="utf-8").read()
 check('module("Liminal Passage"' in ui, "a line of its own on the main page")

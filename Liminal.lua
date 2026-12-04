@@ -318,6 +318,89 @@ function L.PlacePass()
     else pass:SetPoint("CENTER", UIParent, "CENTER", 0, -150) end
     pass:Show()
 end
+-- ---------------------------------------------------------------- right-click one in your group: Passage to them
+-- The game's right-click menu can't use an item (that's the game's own, protected), so its "Liminal Passage" entry gets
+-- a secure button of WatchX's laid over it: the click is on that – the game's own item use, the scroll on them. Out of a
+-- fight only (the game's rule for secure buttons). It's placed where the entry is on screen, not hung on it (that would
+-- make the game's menu protected), and goes with the menu – and when a fight starts.
+local over, overFrame, overTick
+local function GroupUnit(unit)   -- (a token that stays theirs while the target or focus changes)
+    if type(unit) ~= "string" or Call(UnitExists, unit) ~= true or Call(UnitIsUnit, unit, "player") == true then return nil end
+    if unit:find("^party%d$") or unit:find("^raid%d+$") then return unit end
+    for i = 1, 4 do if Call(UnitIsUnit, unit, "party" .. i) == true then return "party" .. i end end
+    for i = 1, 40 do if Call(UnitIsUnit, unit, "raid" .. i) == true then return "raid" .. i end end
+end
+function L.HideOver()
+    if overTick then overTick:Cancel(); overTick = nil end
+    overFrame = nil
+    if over and not Fight() then over:Hide() end
+end
+local function BuildOver()
+    if over then return over end
+    over = CreateFrame("Button", "WatchXLiminalMenuPass", UIParent, "SecureActionButtonTemplate")
+    over:SetFrameStrata("TOOLTIP")
+    over:RegisterForClicks("AnyUp")
+    over:SetAttribute("useOnKeyDown", false)
+    local hl = over:CreateTexture(nil, "HIGHLIGHT")
+    hl:SetAllPoints()
+    hl:SetColorTexture(1, 1, 1, 0.15)
+    over:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:SetText("Scroll of Liminal Passage")
+        GameTooltip:AddLine("To " .. Short(self.who or "?") .. " – both of you resting (an inn, a city)", 1, 1, 1, true)
+        if not L.Resting() then GameTooltip:AddLine("You're not resting.", 1, 0.4, 0.4) end
+        GameTooltip:Show()
+    end)
+    over:SetScript("OnLeave", GameTooltip_Hide)
+    over:SetScript("PostClick", function()   -- (used: the menu shut)
+        L.HideOver()
+        local M = Menu and Menu.GetManager and Menu.GetManager()
+        if M and M.CloseMenus then pcall(M.CloseMenus, M) end
+    end)
+    over:Hide()
+    return over
+end
+function L.PlaceOver(frame, unit, name, sc)
+    if Fight() or not (frame and frame.IsVisible and frame:IsVisible() and frame.GetRect) then return end
+    local l, b, w, h = frame:GetRect()
+    if not (l and b and w and h) then return end
+    BuildOver()
+    local sf, su = frame.GetEffectiveScale and frame:GetEffectiveScale() or 1, UIParent:GetEffectiveScale() or 1
+    local k = sf / su
+    over:SetAttribute("type", "item")
+    over:SetAttribute("item", "item:" .. sc.id)
+    over:SetAttribute("unit", unit)
+    over.who = name
+    over:ClearAllPoints()
+    over:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", l * k, b * k)
+    over:SetSize(w * k, h * k)
+    over:Show()
+    overFrame = frame
+    if not overTick and C_Timer and C_Timer.NewTicker then   -- (the menu gone: it goes too – a look 5 times a second while up)
+        overTick = C_Timer.NewTicker(0.2, function()
+            if not (overFrame and overFrame:IsVisible()) then L.HideOver() end
+        end)
+    end
+end
+-- the entry: one in your group (not you), a scroll in your bags, not in a fight (WatchX's part of the game's menu)
+function L.MenuEntry(root, unit)
+    if not On() or Fight() or not (root and root.CreateButton) then return end
+    unit = GroupUnit(unit)
+    local sc = unit and L.Scroll()
+    if not sc then return end
+    local _, display = ns.PlayerKey and ns.PlayerKey(unit)
+    local name = display or Plain(UnitName(unit)) or "them"
+    local icon = sc.icon and ("|T" .. sc.icon .. ":14:14:0:0|t ") or ""
+    local b = root:CreateButton(icon .. "Liminal Passage to " .. Short((name:gsub(" ", "-"))), function()
+        Say("Liminal Passage: the click didn't reach the scroll – right-click them and try again (not in a fight).")
+    end)
+    if b and b.AddInitializer then
+        b:AddInitializer(function(frame)
+            if C_Timer then C_Timer.After(0, function() ns.Safe("liminal", L.PlaceOver, frame, unit, name, sc) end) end
+        end)
+    end
+    return b
+end
 function L.ThanksLeave()
     local t = L.target
     if t then Whisper(L.THANKS, t.name) end
@@ -623,7 +706,7 @@ end
 -- ---------------------------------------------------------------- the game's news
 local ev = CreateFrame("Frame")
 for _, e in ipairs({ "WHO_LIST_UPDATE", "CHAT_MSG_WHISPER", "CHAT_MSG_WHISPER_INFORM", "PARTY_INVITE_REQUEST", "GROUP_ROSTER_UPDATE",
-    "PLAYER_UPDATE_RESTING", "BAG_UPDATE_DELAYED", "PLAYER_REGEN_ENABLED" }) do
+    "PLAYER_UPDATE_RESTING", "BAG_UPDATE_DELAYED", "PLAYER_REGEN_ENABLED", "PLAYER_REGEN_DISABLED" }) do
     pcall(ev.RegisterEvent, ev, e)
 end
 ev:SetScript("OnEvent", function(_, event, a1, a2)
@@ -640,6 +723,12 @@ ev:SetScript("OnEvent", function(_, event, a1, a2)
         if next(L.asked) then ns.Safe("liminal", L.FindTarget) end
     elseif event == "PLAYER_REGEN_ENABLED" then
         if L.passLater then ns.Safe("liminal", L.PlacePass) end
+    elseif event == "PLAYER_REGEN_DISABLED" then   -- (just before the fight's lock: the menu's button away while it can be)
+        if over and over:IsShown() then
+            if overTick then overTick:Cancel(); overTick = nil end
+            overFrame = nil
+            pcall(over.Hide, over)
+        end
     elseif win and win:IsShown() then   -- (resting, your bags: the line at the top)
         ns.Safe("liminal", L.Paint)
     end

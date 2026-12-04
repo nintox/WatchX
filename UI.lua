@@ -18737,6 +18737,8 @@ do (function()
                 ns.SetKOS(key, not (r and r.kos))
             end)
         end
+        -- one in your group: Liminal Passage to them (Liminal.lua – a secure button over the entry)
+        if unit and not hostile and ns.Liminal and ns.Liminal.MenuEntry then ns.Liminal.MenuEntry(root, unit) end
     end
     for _, tag in ipairs({ "MENU_UNIT_PLAYER", "MENU_UNIT_TARGET", "MENU_UNIT_PARTY", "MENU_UNIT_RAID_PLAYER",
             "MENU_UNIT_FRIEND", "MENU_UNIT_FOCUS", "MENU_UNIT_ENEMY_PLAYER", "MENU_UNIT_COMMUNITIES_GUILD_MEMBER" }) do
@@ -22205,7 +22207,8 @@ do (function()
           how = { "|cffffd100Shift-click the XP bar|r – count XP an hour again from now",
                   "|cffffd100Click a rebuff icon|r – cast that buff",
                   "|cffffd100/wx spells|r – look for new ranks of the spells on your bars now",
-                  "|cffffd100/wx liminal|r – the scroll to a town: someone resting there invites you" },
+                  "|cffffd100/wx liminal|r – the scroll to a town: someone resting there invites you",
+                  "|cffffd100Right-click one in your group|r – Liminal Passage to them" },
           ticks = {
             Tick("XP bar", "below max level", function() return db().xpBar ~= false end, function(v) db().xpBar = v; if ns.RefreshXPBar then ns.RefreshXPBar() end end),
             Tick("XP boosts", "rested, XP food, sleeping bag …", function() return db().levelHelper ~= false end,
@@ -22486,6 +22489,8 @@ end)() end
 do (function()
     local NEWS = {   -- newest first
         { v = "2.49.0", items = {
+            { "Liminal Passage from the right-click menu", "Right-click one in your group – their frame, your target – and Liminal Passage to them: the scroll is used on them at once (the game's own item use). Out of a fight, with a scroll in your bags; both of you resting.",
+              "Interface\\Icons\\INV_Scroll_05", function() if ns.Liminal then ns.Liminal.Open() end end },
             { "Enemy cooldowns", "A bar of the cooldowns enemy players have used – Ice Block, Divine Shield, Blind, Kick, Psychic Scream … – each with its time until it's back, the soonest first, the player's name over it in their class colour. Forever hides their casts, so WatchX reads the marks they leave: a buff on them (in a fight too), a stun, fear or silence on you (the one of that class in sight, else just the class), an interrupt on you (the game says who), a debuff on your group. Only those in sight (and the last 10 s) – Settings > Enemy cooldowns. Unlock bars to move it, the wheel for its size · /wx cds: a test.",
               "Interface\\Icons\\Spell_Frost_Frost", function() if ns.EnemyCds then ns.EnemyCds.Demo() end; if ns.OpenWindow then ns.OpenWindow("enemycds") end end },
             { "Liminal Passage: the ones in the town first", "Search now keeps everyone the game finds in the zone – before, the ones it named by a place in it (Kharanos, Amberstill Ranch) were left out, and those in the town are the ones resting there. They come first now, their place in gold (the inn too: Thunderbrew Distillery). New in the list: Forever's own towns with an inn – Mount Hyjal, Riverglades, Zephras Isle, Shen'dralas, Azshara and Dalaran. The group finder's Who list no longer opens with each search. A whisper you write yourself to one in the list counts as asked too: 'asked just now' on their line, and Ask the next goes past them.",
