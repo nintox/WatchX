@@ -1575,6 +1575,7 @@ do
         { "combo", "Combo points", only = function() local _, c = UnitClass("player"); return c == "ROGUE" or c == "DRUID" end },
         { "procs", "Procs & cooldowns" },
         { "sell", "Portal seller", only = function() return select(2, UnitClass("player")) == "MAGE" end },
+        { "restock", "Restock" },
         { group = "PVP" }, { "enemies", "Enemies list" }, { "plates", "Nameplates" }, { "enemycds", "Enemy cooldowns" },
         { "kos", "KOS & bounties" },
         { "planner", "PvP planner" }, { "avoid", "Avoid list" },
@@ -1699,7 +1700,7 @@ do
         local y = -32   -- (under the search box – built once the pages' place is made, below)
         for _, it in ipairs(NAV) do
             if it.only and not it.only() then   -- (a page for another class: not in the list – the combo points, the portal seller)
-            elseif it.group then   -- (6 groups, up to 21 pages: 21 a line, so all fit under the search and over the "/wx" line)
+            elseif it.group then   -- (6 groups, up to 22 pages: 20 a line, so all fit under the search and over the "/wx" line)
                 y = y - 3
                 local h = nav:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
                 h:SetPoint("TOPLEFT", nav, "TOPLEFT", 12, y)
@@ -1708,7 +1709,7 @@ do
                 y = y - 13
             else
                 local b = CreateFrame("Button", nil, nav)
-                b:SetSize(174, 21)
+                b:SetSize(174, 20)
                 b:SetPoint("TOPLEFT", nav, "TOPLEFT", 0, y)
                 b.sel = b:CreateTexture(nil, "BACKGROUND")
                 b.sel:SetAllPoints()
@@ -1726,7 +1727,7 @@ do
                 b.key = it[1]
                 b:SetScript("OnClick", function() ns.OpenWindow(it[1]) end)
                 win.navButtons[#win.navButtons + 1] = b
-                y = y - 21
+                y = y - 20
             end
         end
         local made = nav:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
@@ -2209,6 +2210,9 @@ local function BuildSettings()
         function() return db().scrollMark ~= false end, function(v) db().scrollMark = v; if ns.MarkScrolls then ns.Safe("scrolls", ns.MarkScrolls) end end)
     module("Teleports & portals (mage)", "a button: click it for all of yours  ·  /wx ports macro – one for your bars",
         function() return db().portsButton ~= false end, function(v) db().portsButton = v; if ns.RefreshPorts then ns.RefreshPorts() end end)
+    module("Restock at vendors", "your reagents, poisons and your own – bought up to what you keep  ·  /wx restock",
+        function() return db().restockOn == true end, function(v) db().restockOn = v end,
+        function() ns.OpenWindow("restock") end)
     module("Portal seller (mage)", "who wants a portal, from chat – click one, it's cast; your price whispered  ·  /wx sell",
         function() return db().sellOn ~= false end,
         function(v) db().sellOn = v; if not v and ns.Sell then ns.Sell.SetSelling(false, true) end end,
@@ -2695,6 +2699,7 @@ local function BuildSettings()
     if ns.BuildSellSettings then ns.BuildSellSettings() end
     if ns.BuildFlowSettings then ns.BuildFlowSettings() end
     if ns.BuildEnemyCdsSettings then ns.BuildEnemyCdsSettings() end
+    if ns.BuildRestockSettings then ns.BuildRestockSettings() end
 end
 
 -- ---------------------------------------------------------------- rare catalogue
@@ -22234,10 +22239,11 @@ do (function()
             Tick("Dispels", "yours, and an enemy's off you", function() return db().dispels ~= false end,
                 function(v) db().dispels = v end) } },
         { title = "Your class", img = "combat",
-          text = "Your class's own helpers: a glowing icon when a proc comes up – Overpower, Clearcasting, Fingers of Frost … – and a cooldown's icon when it's ready again.\n\nRogues and druids: your combo points on your target's nameplate, and with your health & power bar if you like.",
+          text = "Your class's own helpers: a glowing icon when a proc comes up – Overpower, Clearcasting, Fingers of Frost … – and a cooldown's icon when it's ready again.\n\nRestock: at a vendor, your reagents bought up to the amount you keep – runes, powder, candles, seeds, Flash Powder, anything you add – and a rogue's poisons made with a click.\n\nRogues and druids: your combo points on your target's nameplate, and with your health & power bar if you like.",
           how = { "|cffffd100/wx procs · /wx pulse|r – a test of each",
                   "|cffffd100Settings > Procs & cooldowns|r – the sound, the size, the look",
-                  "|cffffd100Settings > Combo points|r – above the name or under the bar, colours" },
+                  "|cffffd100Settings > Combo points|r – above the name or under the bar, colours",
+                  "|cffffd100Settings > Restock|r – how many of each to keep, your own items, a rogue's poisons" },
           ticks = {
             Tick("Class procs", "Overpower, Fingers of Frost, Clearcasting …", function() return db().procs ~= false end,
                 function(v) db().procs = v; if ns.ProcScan then ns.Safe("procs", ns.ProcScan) end end),
@@ -22246,7 +22252,9 @@ do (function()
             Tick("Combo points on your target", "on its nameplate – players and mobs", function() return db().plateCombo ~= false end,
                 function(v) db().plateCombo = v; if ns.UpdateCombo then ns.UpdateCombo() end end, RogueDruid),
             Tick("Combo points with your bars", "under your health & power, or on top", function() return db().resCombo == true end,
-                function(v) db().resCombo = v; Res() end, RogueDruid) } },
+                function(v) db().resCombo = v; Res() end, RogueDruid),
+            Tick("Restock at vendors", "runes, powder, candles, Flash Powder … up to what you keep", function() return db().restockOn == true end,
+                function(v) db().restockOn = v end) } },
         { title = "Leveling and more", img = "leveling",
           text = "An XP bar that says when you'll level, your XP boosts (rested, food, sleeping bag, campfire), an icon for each of your own buffs you're missing – click it to cast – and a warning before a buff runs out. Learned a new rank? WatchX offers to put it on your action bars.",
           how = { "|cffffd100Shift-click the XP bar|r – count XP an hour again from now",
@@ -22536,6 +22544,12 @@ end)() end
 -- Every new feature gets a line here, and a tick in the setup guide.
 do (function()
     local NEWS = {   -- newest first
+        { v = "2.50.0", items = {
+            { "Restock at vendors", "Talk to a vendor and WatchX buys what you're short of, up to the amount you keep in your bags: your class's reagents (Rune of Teleportation, Arcane Powder, Holy Candle, seeds, Ankh, Flash Powder …) and anything you add – drop an item on the page (arrows, food, vials …). Never more than Spend at most a visit. It's off until you switch it on: Settings > Restock.",
+              "Interface\\Icons\\INV_Misc_Bag_10", function() if ns.OpenWindow then ns.OpenWindow("restock") end end },
+            { "Rogues: poisons made for you", "Set how many of each poison to keep. At a vendor WatchX buys their reagents with the rest, then Make your poisons (under the vendor's window) opens your Poisons, and Make there makes each kind – one click each. Open your Poisons once so WatchX knows your best ranks.",
+              "Interface\\Icons\\Ability_Poisons", function() if ns.OpenWindow then ns.OpenWindow("restock") end end },
+        } },
         { v = "2.49.1", items = {
             { "Scrolls in purple", "Every \"Scroll: …\" in your bags now has a light purple edge, so you find it at a glance – right-click it for Comprehend Scroll as before. Settings > WatchX: Purple scrolls in your bags.",
               "Interface\\Icons\\INV_Scroll_03", function() if ns.OpenWindow then ns.OpenWindow("main") end end },

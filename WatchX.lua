@@ -62,7 +62,7 @@ local KEEP = { enemies = true, kosGuilds = true, kosLog = true, mobs = true, wat
     profile = true, wantedGone = true, killingBlows = true, bridgeKey = true, ntfyUrl = true, ntfyToken = true,
     discordWebhook = true, discordMention = true, shareFriendNames = true, buffCustom = true, customPotions = true,
     wizardSeen = true, newsSeen = true, helpSeen = true, fedFood = true, xpFoods = true, xpBuffs = true, minimap = true,
-    methodFailed = true, pvpPlan = true, pvpSeason = true, setups = true, setupChar = true }
+    methodFailed = true, pvpPlan = true, pvpSeason = true, setups = true, setupChar = true, poisonRecipes = true }
 ns.KEEP_KEYS = KEEP   -- (Profiles.lua: none of it is in a profile)
 function ns.ResetLayout()
     local d = ns.db
@@ -6448,6 +6448,8 @@ local function OnSlash(input)
         local t = {}
         for _, u in ipairs(list) do t[#t + 1] = u.name:gsub("%-", " ") .. (u.ver and (" " .. u.ver) or "") end
         Print("WatchX in your guild, online: " .. (#list + 1) .. " (you " .. GetVersion() .. (#t > 0 and (", " .. table.concat(t, ", ")) or "") .. ")")
+    elseif cmd == "restock" or cmd == "reagents" then   -- restock at vendors (Restock.lua)
+        if ns.Restock then ns.Safe("restock", ns.Restock.Command, rest) end
     elseif cmd == "cds" or cmd == "enemycds" then   -- the enemy cooldowns bar (EnemyCds.lua)
         if ns.EnemyCds then ns.Safe("enemy cooldowns", ns.EnemyCds.Command, rest) end
     elseif cmd == "pulse" then

@@ -1,0 +1,782 @@
+-- WatchX: Restock at vendors – your class's reagents (runes, powder, candles, seeds, Flash Powder …) and anything you
+-- add, bought at a vendor up to the amount you keep in your bags (at most a sum of gold a visit). Rogues: the poisons
+-- themselves – the reagents for the ones you're short of bought with the rest, then one click opens your Poisons and
+-- one click there makes each kind.
+--
+-- How: at a vendor (MERCHANT_SHOW, a moment after: its list filled) what's missing is bought one stack at a time
+-- (BuyMerchantItem, a little apart), once a visit. A rogue's recipes are read from the Poisons window as it opens
+-- (each kind's best rank you've learnt, and what it takes); its Make button crafts them (C_TradeSkillUI.CraftRecipe).
+-- Settings > Restock.
+local _, ns = ...
+local R = {}
+ns.Restock = R
+
+local function db() return ns.db end
+local function Opt(k, def) local d = db() if not d or d[k] == nil then return def end return d[k] end
+local function Plain(v)
+    if issecretvalue and v ~= nil and issecretvalue(v) then return nil end
+    return v
+end
+local function Call(f, ...)
+    if not f then return nil end
+    local ok, a, b, c, d, e, g = pcall(f, ...)
+    if not ok then return nil end
+    return Plain(a), Plain(b), Plain(c), Plain(d), Plain(e), Plain(g)
+end
+local function Print(msg) if ns.Print then ns.Print(msg) else print(msg) end end
+local function Class() local _, c = UnitClass("player") return c end
+local function Level() return tonumber(Plain(UnitLevel("player"))) or 1 end
+local function Fight() return InCombatLockdown and InCombatLockdown() end
+
+-- Each class's: { item ID, name (it's found by name too), what it's for, from level, how many to keep, group }. Of a
+-- group (the ranks of one spell) only the best you can use is bought.
+R.DATA = {
+    MAGE = {
+        { 17031, "Rune of Teleportation", "Teleports", 20, 10 },
+        { 17032, "Rune of Portals", "Portals", 40, 10 },
+        { 17020, "Arcane Powder", "Arcane Brilliance", 56, 20 },
+        { 17056, "Light Feather", "Slow Fall", 12, 0 },
+    },
+    PRIEST = {
+        { 17028, "Holy Candle", "Prayer of Fortitude", 48, 20, "candle" },
+        { 17029, "Sacred Candle", "Prayer of Fortitude, Prayer of Spirit", 60, 20, "candle" },
+        { 17056, "Light Feather", "Levitate", 34, 0 },
+    },
+    DRUID = {
+        { 17034, "Maple Seed", "Rebirth", 20, 5, "seed" },
+        { 17035, "Stranglethorn Seed", "Rebirth", 30, 5, "seed" },
+        { 17036, "Ashwood Seed", "Rebirth", 40, 5, "seed" },
+        { 17037, "Hornbeam Seed", "Rebirth", 50, 5, "seed" },
+        { 17038, "Ironwood Seed", "Rebirth", 60, 5, "seed" },
+        { 17021, "Wild Berries", "Gift of the Wild", 50, 20, "gotw" },
+        { 17026, "Wild Thornroot", "Gift of the Wild", 60, 20, "gotw" },
+    },
+    SHAMAN = { { 17030, "Ankh", "Reincarnation", 30, 5 } },
+    PALADIN = {
+        { 17033, "Symbol of Divinity", "Divine Intervention", 30, 2 },
+        { 21177, "Symbol of Kings", "Greater Blessings", 52, 100 },
+    },
+    WARLOCK = {
+        { 5565, "Infernal Stone", "Inferno", 50, 2 },
+        { 16583, "Demonic Figurine", "Ritual of Doom", 60, 2 },
+    },
+    ROGUE = { { 5140, "Flash Powder", "Vanish", 22, 20 } },
+}
+-- a rogue's poisons: each kind, how many to keep
+R.POISONS = { { "Instant Poison", 20 }, { "Deadly Poison", 0 }, { "Crippling Poison", 10 }, { "Mind-numbing Poison", 0 },
+    { "Wound Poison", 0 } }
+R.POISON_ICON = { ["Instant Poison"] = "Ability_Poisons", ["Deadly Poison"] = "Ability_Rogue_DualWeild",
+    ["Crippling Poison"] = "Ability_PoisonSting", ["Mind-numbing Poison"] = "Spell_Nature_NullifyDisease",
+    ["Wound Poison"] = "INV_Misc_Herb_16" }
+R.POISONS_SPELL, R.POISONS_LINE = 2842, 40   -- (the Poisons "profession": its spell, its skill line)
+
+-- ---------------------------------------------------------------- what you keep
+-- db.restock[class][item ID] = how many (0: not bought) – WatchX's suggestion until you change it; any other ID in
+-- it is one of your own. A profile shared by two classes keeps each class's apart.
+function R.Kept(cls)
+    local d = db()
+    if type(d.restock) ~= "table" then d.restock = {} end
+    cls = cls or Class() or "?"
+    if type(d.restock[cls]) ~= "table" then d.restock[cls] = {} end
+    return d.restock[cls]
+end
+local function DataOf(cls, id)
+    for _, e in ipairs(R.DATA[cls] or {}) do if e[1] == id then return e end end
+end
+function R.Want(id)
+    local v = R.Kept()[id]
+    if v ~= nil then return tonumber(v) or 0 end
+    local e = DataOf(Class(), id)
+    return e and e[5] or 0
+end
+function R.SetWant(id, n) R.Kept()[id] = math.max(0, math.min(1000, math.floor(tonumber(n) or 0))) end
+function R.PoisonWant(name)
+    local t = Opt("restockPoison")
+    if type(t) == "table" and t[name] ~= nil then return tonumber(t[name]) or 0 end
+    for _, p in ipairs(R.POISONS) do if p[1] == name then return p[2] end end
+    return 0
+end
+function R.SetPoisonWant(name, n)
+    local d = db()
+    if type(d.restockPoison) ~= "table" then d.restockPoison = {} end
+    d.restockPoison[name] = math.max(0, math.min(1000, math.floor(tonumber(n) or 0)))
+end
+function R.Count(id)
+    local f = (C_Item and C_Item.GetItemCount) or GetItemCount
+    return tonumber((Call(f, id))) or 0
+end
+function R.NameOf(id)
+    local n = Call(C_Item and C_Item.GetItemNameByID, id)
+    if type(n) == "string" and n ~= "" then return n end
+    local names = Opt("restockNames")
+    if type(names) == "table" and names[id] then return names[id] end
+    local e = DataOf(Class(), id)
+    return e and e[2] or ("item " .. tostring(id))
+end
+function R.IconOf(id)
+    local t = Call(C_Item and C_Item.GetItemIconByID, id)
+    return t or "Interface\\Icons\\INV_Misc_QuestionMark"
+end
+
+-- Your class's rows (and your own): { id, name, use, level, want, have, buy (bought now), why (not now: why) }
+function R.Rows()
+    local cls, lvl, rows = Class(), Level(), {}
+    local best = {}   -- group -> the best ID you can use
+    for _, e in ipairs(R.DATA[cls] or {}) do
+        if e[6] and e[4] <= lvl then
+            local b = best[e[6]]
+            if not b or e[4] > b[4] then best[e[6]] = e end
+        end
+    end
+    for _, e in ipairs(R.DATA[cls] or {}) do
+        local r = { id = e[1], name = e[2], use = e[3], level = e[4], want = R.Want(e[1]), def = e[5] }
+        if e[4] > lvl then r.why = "from level " .. e[4]
+        elseif e[6] and best[e[6]] ~= e then r.why = best[e[6]][2] .. " instead" end
+        r.buy = r.why == nil
+        rows[#rows + 1] = r
+    end
+    local own = {}
+    for id, n in pairs(R.Kept()) do
+        if type(id) == "number" and not DataOf(cls, id) then own[#own + 1] = { id = id, name = R.NameOf(id), want = tonumber(n) or 0, own = true, buy = true } end
+    end
+    table.sort(own, function(a, b) return a.name < b.name end)
+    for _, r in ipairs(own) do rows[#rows + 1] = r end
+    return rows
+end
+-- one of your own: an item dropped on the page (from your bags, or a vendor's)
+function R.AddOwn(id, name)
+    id = tonumber(id)
+    if not id then return false end
+    if DataOf(Class(), id) then return true end   -- (already one of your class's)
+    local k = R.Kept()
+    if k[id] == nil then k[id] = 20 end
+    local d = db()
+    if type(d.restockNames) ~= "table" then d.restockNames = {} end
+    d.restockNames[id] = name or R.NameOf(id)
+    return true
+end
+function R.RemoveOwn(id) R.Kept()[id] = nil end
+function R.AddCursor()
+    local t, a = GetCursorInfo()
+    local id, name
+    if t == "item" then
+        id = tonumber(a)
+    elseif t == "merchant" then
+        id = Call(GetMerchantItemID, a)
+        if not id then
+            local link = Call(GetMerchantItemLink, a)
+            id = type(link) == "string" and tonumber(link:match("item:(%d+)")) or nil
+        end
+        name = Call(GetMerchantItemInfo, a)
+    end
+    if ClearCursor then ClearCursor() end
+    if not id then
+        Print("Restock: drop an item from your bags or a vendor's window here.")
+        return false
+    end
+    R.AddOwn(id, name)
+    Print("Restock: " .. R.NameOf(id) .. " – " .. R.Want(id) .. " kept in your bags.")
+    if R.Paint then R.Paint() end
+    return true
+end
+
+-- ---------------------------------------------------------------- a rogue's poisons
+-- the recipes: read from the Poisons window as it opens – each kind's best rank you've learnt (the highest level its
+-- poison is for), what it makes (how many a craft) and takes. Per character, kept out of profiles.
+local function Me()
+    local n, r = UnitName("player"), GetRealmName and GetRealmName()
+    return tostring(Plain(n) or "?") .. "-" .. tostring(Plain(r) or "")
+end
+function R.Recipes()
+    local d = db()
+    if type(d.poisonRecipes) ~= "table" then d.poisonRecipes = {} end
+    local mine = d.poisonRecipes[Me()]
+    if type(mine) ~= "table" then mine = {}; d.poisonRecipes[Me()] = mine end
+    return mine
+end
+local function PoisonsName() return Call(C_Spell and C_Spell.GetSpellName, R.POISONS_SPELL) or "Poisons" end
+function R.PoisonsOpen()
+    local shown = (ProfessionsFrame and ProfessionsFrame:IsShown()) or (TradeSkillFrame and TradeSkillFrame:IsShown())
+    local T = C_TradeSkillUI
+    if not shown or not T then return false end
+    if Call(T.IsTradeSkillLinked) == true then return false end
+    local info = Call(T.GetBaseProfessionInfo)
+    if type(info) == "table" and (info.professionID == R.POISONS_LINE or info.parentProfessionID == R.POISONS_LINE
+            or (info.professionName and info.professionName == PoisonsName())) then
+        return true
+    end
+    return false
+end
+local function Kind(name)   -- "Instant Poison II", "Instant Poison (Rank 2)" -> "Instant Poison", if it's one
+    if type(name) ~= "string" then return nil end
+    local base = name:gsub("%s*%(.-%)%s*$", ""):gsub("%s+[IVX]+$", ""):gsub("%s+%d+$", "")
+    for _, p in ipairs(R.POISONS) do if p[1] == base then return base end end
+end
+function R.ScanPoisons()
+    if not R.PoisonsOpen() then return false end
+    local T = C_TradeSkillUI
+    local ids = Call(T.GetAllRecipeIDs)
+    local best = {}
+    for _, rid in ipairs(type(ids) == "table" and ids or {}) do
+        local info = Call(T.GetRecipeInfo, rid)
+        local kind = type(info) == "table" and info.learned and Kind(info.name)
+        if kind then
+            local sc = Call(T.GetRecipeSchematic, rid, false)
+            local out = type(sc) == "table" and tonumber(sc.outputItemID)
+            local need = {}
+            for _, slot in ipairs(type(sc) == "table" and type(sc.reagentSlotSchematics) == "table" and sc.reagentSlotSchematics or {}) do
+                local first = type(slot.reagents) == "table" and slot.reagents[1]
+                if first and first.itemID and slot.required ~= false then
+                    need[#need + 1] = { id = first.itemID, per = tonumber(slot.quantityRequired) or 1, name = R.NameOf(first.itemID) }
+                end
+            end
+            if out and #need > 0 then
+                local lvl = select(5, Call(C_Item and C_Item.GetItemInfo or GetItemInfo, out))
+                local score = (info.disabled and 0 or 1e6) + (tonumber(lvl) or 0) * 1000 + rid / 1e7
+                if not best[kind] or score > best[kind].score then
+                    best[kind] = { rid = rid, out = out, per = math.max(1, tonumber(sc.quantityMin) or 1), icon = info.icon,
+                        name = info.name, need = need, score = score }
+                end
+            end
+        end
+    end
+    if next(best) then
+        local mine = R.Recipes()
+        wipe(mine)
+        for k, v in pairs(best) do mine[k] = v end
+        return true
+    end
+    return false
+end
+-- each kind you're short of: { kind, recipe, crafts (to reach your amount), can (with what's in your bags now) }
+function R.ToMake()
+    local out = {}
+    if Class() ~= "ROGUE" or Opt("restockPoisons") == false then return out end
+    local mine = R.Recipes()
+    for _, p in ipairs(R.POISONS) do
+        local rc, want = mine[p[1]], R.PoisonWant(p[1])
+        if rc and want > 0 then
+            local short = want - R.Count(rc.out)
+            if short > 0 then
+                local crafts = math.ceil(short / rc.per)
+                local can = crafts
+                for _, g in ipairs(rc.need) do can = math.min(can, math.floor(R.Count(g.id) / g.per)) end
+                out[#out + 1] = { kind = p[1], recipe = rc, crafts = crafts, can = math.max(0, can) }
+            end
+        end
+    end
+    return out
+end
+
+-- ---------------------------------------------------------------- at a vendor
+-- what to buy: each item's amount (yours, plus a poison's reagents) less what you have
+function R.Needs()
+    local want, names = {}, {}
+    for _, r in ipairs(R.Rows()) do
+        if r.buy and r.want > 0 then want[r.id] = (want[r.id] or 0) + r.want; names[r.id] = r.name end
+    end
+    for _, m in ipairs(R.ToMake()) do
+        for _, g in ipairs(m.recipe.need) do
+            want[g.id] = (want[g.id] or 0) + m.crafts * g.per
+            names[g.id] = names[g.id] or g.name
+        end
+    end
+    local out = {}
+    for id, n in pairs(want) do
+        local short = n - R.Count(id)
+        if short > 0 then out[#out + 1] = { id = id, name = names[id] or R.NameOf(id), n = short } end
+    end
+    table.sort(out, function(a, b) return tostring(a.name) < tostring(b.name) end)
+    return out
+end
+-- the vendor's list: by item ID and by name (an item the server numbers another way: by its name)
+function R.Merchant()
+    local m = { byId = {}, byName = {} }
+    local n = tonumber((Call(GetMerchantNumItems))) or 0
+    for i = 1, n do
+        local id = Call(GetMerchantItemID, i)
+        if not id then
+            local link = Call(GetMerchantItemLink, i)
+            id = type(link) == "string" and tonumber(link:match("item:(%d+)")) or nil
+        end
+        local name, price, stack, avail
+        local t = C_MerchantFrame and C_MerchantFrame.GetItemInfo and Call(C_MerchantFrame.GetItemInfo, i)
+        if type(t) == "table" then name, price, stack, avail = t.name, t.price, t.stackCount, t.numAvailable end
+        if not name and GetMerchantItemInfo then
+            local a, _, p, s, av = Call(GetMerchantItemInfo, i)
+            name, price, stack, avail = a, p, s, av
+        end
+        local e = { i = i, id = tonumber(id), name = name, price = tonumber(price) or 0,
+            stack = math.max(1, tonumber(stack) or 1), avail = tonumber(avail) or -1 }
+        if e.id then m.byId[e.id] = e end
+        if type(name) == "string" then m.byName[name] = e end
+    end
+    return m
+end
+local function Find(m, w) return (w.id and m.byId[w.id]) or (w.name and m.byName[w.name]) end
+-- the shopping: what this vendor sells of it, within your gold and Spend at most – then one stack at a time
+function R.Plan()
+    local list, m = R.Needs(), R.Merchant()
+    local cap = math.max(0, tonumber(Opt("restockMax")) or 20) * 10000
+    local money = tonumber((Call(GetMoney))) or 0
+    local plan, cost, short = {}, 0, {}
+    for _, w in ipairs(list) do
+        local e = Find(m, w)
+        if e then
+            local n = w.n
+            if e.stack > 1 then n = math.ceil(n / e.stack) * e.stack end   -- (sold five at a time: a whole five)
+            if e.avail >= 0 then n = math.min(n, e.avail * e.stack) end
+            local unit = e.price / e.stack
+            if unit > 0 then
+                local can = math.floor((math.min(cap, money) - cost) / unit)
+                if e.stack > 1 then can = math.floor(can / e.stack) * e.stack end
+                if can < n then short[#short + 1] = w.name; n = math.max(0, can) end
+            end
+            if n > 0 then
+                plan[#plan + 1] = { id = e.id or w.id, name = e.name or w.name, n = n, left = n, stack = e.stack }
+                cost = cost + n * unit
+            end
+        end
+    end
+    return plan, cost, short
+end
+function R.Shop()
+    if R.shopping or R.shopped or not R.atVendor or Opt("restockOn") ~= true then return end
+    R.shopped = true   -- (once a visit)
+    local plan, cost, short = R.Plan()
+    if #short > 0 then
+        Print("Restock: |cffff8040not all of " .. table.concat(short, ", ") .. "|r – over your gold or Spend at most (Settings > Restock).")
+    end
+    if #plan == 0 then return R.AfterShop() end
+    R.shopping = { plan = plan, bought = {}, order = {}, cost = 0 }
+    R.Step()
+end
+function R.Step()
+    local s = R.shopping
+    if not s then return end
+    if not R.atVendor then R.shopping = nil return end
+    local t = s.plan[1]
+    if not t then return R.Done() end
+    local e = Find(R.Merchant(), t)
+    if not e then
+        table.remove(s.plan, 1)
+    else
+        local most = tonumber((Call(GetMerchantItemMaxStack, e.i))) or t.left
+        local q = math.min(t.left, math.max(1, most))
+        if e.stack > 1 then q = math.max(e.stack, math.floor(q / e.stack) * e.stack) end
+        local ok = pcall(BuyMerchantItem, e.i, q)
+        if ok then
+            t.left = t.left - q
+            if not s.bought[t.name] then s.order[#s.order + 1] = t.name end
+            s.bought[t.name] = (s.bought[t.name] or 0) + q
+            s.cost = s.cost + q * e.price / e.stack
+        end
+        if not ok or t.left <= 0 then table.remove(s.plan, 1) end
+    end
+    if C_Timer and C_Timer.After then
+        C_Timer.After(0.2, function() ns.Safe("restock", R.Step) end)
+    else
+        R.Step()
+    end
+end
+function R.Done()
+    local s = R.shopping
+    R.shopping = nil
+    if s and #s.order > 0 then
+        local t = {}
+        for _, n in ipairs(s.order) do t[#t + 1] = s.bought[n] .. " " .. n end
+        Print("Restocked: " .. table.concat(t, ", ") .. " – " .. (ns.Money and ns.Money(s.cost) or (math.floor(s.cost) .. "c")))
+    end
+    R.AfterShop()
+end
+-- a rogue with poisons to make: the button to open the Poisons by the vendor's window
+function R.AfterShop()
+    if #R.ToMake() > 0 then R.ShowOpenPoisons() end
+end
+
+-- ---------------------------------------------------------------- the buttons
+-- by the vendor: "Make your poisons" – opens the Poisons (a spell: the game's own button for it, out of a fight).
+-- Placed by the vendor's window in UIParent's coordinates (anchored to it, the game's window would turn protected).
+local open
+local function Below(owner, w)
+    local l, b, ow
+    if owner.GetScaledRect then l, b, ow = owner:GetScaledRect() end
+    if not (l and b and ow) then
+        local sc = owner:GetEffectiveScale() or 1
+        l, b, ow = owner:GetLeft(), owner:GetBottom(), owner:GetWidth()
+        if not (l and b and ow) then return false end
+        l, b, ow = l * sc, b * sc, ow * sc
+    end
+    local u = UIParent:GetEffectiveScale() or 1
+    open:ClearAllPoints()
+    open:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", l / u + (ow / u - w) / 2, b / u - 4)
+    return true
+end
+function R.ShowOpenPoisons()
+    if Fight() or Class() ~= "ROGUE" or not R.atVendor then return end
+    local mf = MerchantFrame
+    if not (mf and mf.IsShown and mf:IsShown()) then return end
+    if not open then
+        open = CreateFrame("Button", "WatchXOpenPoisons", UIParent, "SecureActionButtonTemplate")
+        open:SetSize(200, 24)
+        open:SetFrameStrata("DIALOG")
+        open:RegisterForClicks("AnyUp")
+        open:SetAttribute("useOnKeyDown", false)
+        open:SetAttribute("type", "macro")
+        if ns.StyleButton then ns.StyleButton(open) end
+        open:SetNormalFontObject("GameFontNormal")
+        open:SetHighlightFontObject("GameFontHighlight")
+        open:SetText("Make your poisons  |cff999999»|r")
+        open:SetScript("OnEnter", function(self)
+            GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+            GameTooltip:SetText("Make your poisons")
+            for _, m in ipairs(R.ToMake()) do GameTooltip:AddLine(m.crafts * m.recipe.per .. " " .. m.kind, 1, 1, 1) end
+            GameTooltip:AddLine("Opens your Poisons – click Make there.", 0.7, 0.7, 0.7, true)
+            GameTooltip:Show()
+        end)
+        open:SetScript("OnLeave", GameTooltip_Hide)
+    end
+    open:SetAttribute("macrotext", "/cast " .. PoisonsName())
+    if Below(mf, 200) then open:Show() end
+end
+function R.HideOpenPoisons()
+    if open and open:IsShown() and not Fight() then open:Hide() end
+end
+
+-- in the Poisons window: "Make 14 Instant Poison" – one kind a click, the next one after it
+local make
+function R.MakeNext()
+    if R.making and GetTime() - R.making < 1 then return end
+    for _, m in ipairs(R.ToMake()) do
+        if m.can > 0 then
+            local ok = pcall(C_TradeSkillUI.CraftRecipe, m.recipe.rid, m.can)
+            if ok then
+                R.making = GetTime()
+                Print("Restock: making " .. m.can * m.recipe.per .. " " .. m.kind .. ".")
+            end
+            R.PaintMake()
+            return
+        end
+    end
+end
+function R.PaintMake()
+    local f = (ProfessionsFrame and ProfessionsFrame:IsShown() and ProfessionsFrame) or (TradeSkillFrame and TradeSkillFrame:IsShown() and TradeSkillFrame)
+    local on = Class() == "ROGUE" and Opt("restockPoisons") ~= false and f and R.PoisonsOpen()
+    if not on then
+        if make then make:Hide() end
+        return
+    end
+    R.ScanPoisons()
+    local list = R.ToMake()
+    if #list == 0 then
+        if make then make:Hide() end
+        return
+    end
+    if not make then
+        make = ns.Kit.Button(UIParent, "", 240, 24, function() ns.Safe("restock", R.MakeNext) end)
+        make:SetFrameStrata("DIALOG")
+        make:SetScript("OnEnter", function(self)
+            GameTooltip:SetOwner(self, "ANCHOR_TOP")
+            GameTooltip:SetText("Your poisons")
+            for _, m in ipairs(R.ToMake()) do
+                GameTooltip:AddLine(("%s: %d to make%s"):format(m.kind, m.crafts * m.recipe.per,
+                    m.can < m.crafts and (" |cffff8040(reagents for " .. m.can * m.recipe.per .. ")|r") or ""), 1, 1, 1)
+            end
+            GameTooltip:AddLine("Up to what you keep – Settings > Restock.", 0.7, 0.7, 0.7, true)
+            GameTooltip:Show()
+        end)
+        make:SetScript("OnLeave", GameTooltip_Hide)
+    end
+    make:ClearAllPoints()
+    make:SetPoint("BOTTOMRIGHT", f, "TOPRIGHT", -24, 4)
+    local first
+    for _, m in ipairs(list) do if m.can > 0 then first = m break end end
+    local busy = R.making and GetTime() - R.making < 1
+    local text = first and ("Make " .. first.can * first.recipe.per .. " " .. first.kind) or "Poisons: reagents missing – a vendor"
+    if ns.Kit.SetText then ns.Kit.SetText(make, busy and "Making …" or text) elseif make.SetText then make:SetText(busy and "Making …" or text) end
+    make.text = text
+    if make.SetEnabled then make:SetEnabled(first ~= nil and not busy) end
+    make:Show()
+end
+
+function R.MakeShown() return make ~= nil and make:IsShown() end   -- (tests)
+function R.MakeText() return R.MakeShown() and make.text or nil end
+
+-- ---------------------------------------------------------------- /wx restock
+function R.Command(rest)
+    rest = (rest or ""):lower()
+    if rest == "now" then
+        R.shopped = false
+        if not R.atVendor then Print("Restock: at a vendor, it buys what you're short of.") return end
+        return R.Shop()
+    end
+    if ns.OpenWindow then ns.OpenWindow("restock") end
+end
+
+-- ---------------------------------------------------------------- the game's news
+local ev = CreateFrame("Frame")
+for _, e in ipairs({ "MERCHANT_SHOW", "MERCHANT_UPDATE", "MERCHANT_CLOSED", "TRADE_SKILL_SHOW", "TRADE_SKILL_LIST_UPDATE",
+    "TRADE_SKILL_CLOSE", "BAG_UPDATE_DELAYED", "PLAYER_REGEN_DISABLED" }) do
+    pcall(ev.RegisterEvent, ev, e)
+end
+if ev.RegisterUnitEvent then
+    pcall(ev.RegisterUnitEvent, ev, "UNIT_SPELLCAST_STOP", "player")
+    pcall(ev.RegisterUnitEvent, ev, "UNIT_SPELLCAST_FAILED", "player")
+end
+ev:SetScript("OnEvent", function(_, e)
+    if not db() then return end
+    if e == "MERCHANT_SHOW" then
+        R.atVendor, R.shopped = true, false
+        if C_Timer and C_Timer.After then
+            C_Timer.After(0.3, function() ns.Safe("restock", R.Shop) end)   -- (its list filled a moment after)
+        else
+            ns.Safe("restock", R.Shop)
+        end
+    elseif e == "MERCHANT_UPDATE" then
+        if R.atVendor and not R.shopped and not R.shopping then ns.Safe("restock", R.Shop) end
+    elseif e == "MERCHANT_CLOSED" then
+        R.atVendor, R.shopping = false, nil
+        R.HideOpenPoisons()
+    elseif e == "PLAYER_REGEN_DISABLED" then
+        R.HideOpenPoisons()
+    elseif e == "TRADE_SKILL_CLOSE" then
+        if make then make:Hide() end
+    else   -- (the Poisons window: opened, its list, your bags, a craft done)
+        if e == "UNIT_SPELLCAST_STOP" or e == "UNIT_SPELLCAST_FAILED" then R.making = nil end
+        if e == "BAG_UPDATE_DELAYED" and R.paintPage then ns.Safe("restock", R.paintPage) end
+        if e ~= "BAG_UPDATE_DELAYED" or (make and make:IsShown()) then ns.Safe("restock", R.PaintMake) end
+        if open and open:IsShown() and #R.ToMake() == 0 then R.HideOpenPoisons() end
+    end
+end)
+
+-- ---------------------------------------------------------------- its page in the settings
+function ns.BuildRestockSettings()
+    local K = ns.Kit
+    local EDGE = K.EDGE
+    local page = CreateFrame("Frame", "WatchXRestockOptions", UIParent)
+    page:Hide()
+    page:SetSize(640, 400)
+    local L = 20
+    local title = page:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+    title:SetPoint("TOPLEFT", page, "TOPLEFT", 16, -16)
+    title:SetText("Restock")
+    local sub = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    sub:SetPoint("LEFT", title, "RIGHT", 10, -1)
+    sub:SetText("at a vendor: what you're short of, bought up to the amount you keep")
+    local y = -50
+    local cb, _, rowH = ns.SwitchRow(page, L - 4, y + 2, "Restock at vendors",
+        "your reagents and your own, each time you talk to a vendor that sells them  ·  /wx restock")
+    cb:SetScript("OnClick", function(self)
+        db().restockOn = self:GetChecked() and true or false
+        if db().restockOn and R.atVendor then R.shopped = false; ns.Safe("restock", R.Shop) end
+    end)
+    page.on = cb
+    y = y - rowH
+    -- Spend at most: gold a visit
+    local sl = page:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    sl:SetPoint("TOPLEFT", page, "TOPLEFT", L + 4, y - 4)
+    sl:SetText("Spend at most")
+    local sv = page:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    local function goMax(dv)
+        local cur = tonumber(Opt("restockMax")) or 20
+        local at = dv > 0 and cur or cur - 1   -- (5 at a time to 50, then 10 to 100, then 50)
+        local step = at < 50 and 5 or at < 100 and 10 or 50
+        db().restockMax = math.max(5, math.min(500, cur + dv * step))
+        R.Paint()
+    end
+    page.maxMinus = K.Button(page, "-", 24, 20, function() goMax(-1) end)
+    page.maxMinus:SetPoint("TOPLEFT", page, "TOPLEFT", 220, y - 1)
+    sv:SetPoint("LEFT", page.maxMinus, "RIGHT", 2, 0)
+    sv:SetWidth(60)
+    page.maxPlus = K.Button(page, "+", 24, 20, function() goMax(1) end)
+    page.maxPlus:SetPoint("LEFT", sv, "RIGHT", 2, 0)
+    local sh = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    sh:SetPoint("LEFT", page.maxPlus, "RIGHT", 10, 0)
+    sh:SetText("gold a visit · normal 20")
+    page.maxVal = sv
+    y = y - 34
+    local top = y
+
+    -- the rows: drawn again on each change – a pool of them
+    local rows, heads = {}, {}
+    local function Row(i)
+        if rows[i] then return rows[i] end
+        local r = CreateFrame("Frame", nil, page)
+        r:SetSize(600, 24)
+        r.icon = r:CreateTexture(nil, "ARTWORK")
+        r.icon:SetSize(20, 20)
+        r.icon:SetPoint("LEFT", r, "LEFT", 4, 0)
+        r.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+        r.name = r:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+        r.name:SetPoint("LEFT", r.icon, "RIGHT", 8, 0)
+        r.name:SetWidth(160); r.name:SetJustifyH("LEFT"); r.name:SetWordWrap(false)
+        r.use = r:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+        r.use:SetPoint("LEFT", r.name, "RIGHT", 4, 0)
+        r.use:SetWidth(150); r.use:SetJustifyH("LEFT"); r.use:SetWordWrap(false)
+        r.minus = K.Button(r, "-", 24, 20, function() if r.go then r.go(-1) end end)
+        r.minus:SetPoint("LEFT", r, "LEFT", 352, 0)
+        r.val = r:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+        r.val:SetPoint("LEFT", r.minus, "RIGHT", 2, 0)
+        r.val:SetWidth(40)
+        r.plus = K.Button(r, "+", 24, 20, function() if r.go then r.go(1) end end)
+        r.plus:SetPoint("LEFT", r.val, "RIGHT", 2, 0)
+        r.have = r:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+        r.have:SetPoint("LEFT", r.plus, "RIGHT", 8, 0)
+        r.have:SetWidth(110); r.have:SetJustifyH("LEFT"); r.have:SetWordWrap(false)
+        r.del = K.Button(r, "x", 22, 20, function() if r.remove then r.remove() end end)
+        r.del:SetPoint("LEFT", r.have, "RIGHT", 2, 0)
+        rows[i] = r
+        return r
+    end
+    local function Head(k, text, hint)
+        local h = heads[k]
+        if not h then
+            h = page:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+            h:SetTextColor(EDGE[1], EDGE[2], EDGE[3])
+            h.hint = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+            h.hint:SetPoint("LEFT", h, "RIGHT", 10, 0)
+            heads[k] = h
+        end
+        h:SetText(text)
+        h.hint:SetText(hint or "")
+        return h
+    end
+    -- the drop box: an item from your bags or a vendor's window, dropped here – one of your own
+    local drop = CreateFrame("Button", nil, page)
+    drop:SetSize(300, 26)
+    K.Flat(drop, 0.5)
+    drop.text = drop:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    drop.text:SetPoint("CENTER")
+    drop.text:SetText("+  Drop an item here to keep it too")
+    drop:SetScript("OnReceiveDrag", function() ns.Safe("restock", R.AddCursor) end)
+    drop:SetScript("OnClick", function() if GetCursorInfo() then ns.Safe("restock", R.AddCursor) end end)
+    drop:SetScript("OnEnter", function(self)
+        K.Tip(self, "Your own", "Drag an item here from your bags – or from a vendor's window – and WatchX keeps 20 of it in your bags (change the amount in its row).",
+            "Arrows, bullets, food, drinks, bandages, vials …")
+    end)
+    drop:SetScript("OnLeave", GameTooltip_Hide)
+    page.drop = drop
+    local note = page:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    note:SetWidth(600)
+    note:SetJustifyH("LEFT")
+    note:SetSpacing(3)
+
+    local function Step(want) return want >= 20 and 5 or 1 end
+    function R.Paint()
+        if not page:IsShown() then return end
+        cb:SetChecked(Opt("restockOn") == true)
+        sv:SetText((tonumber(Opt("restockMax")) or 20) .. "g")
+        local cls, n = Class(), 0
+        y = top
+        local h = Head("class", "YOUR REAGENTS", "how many to keep in your bags · 0: none bought")
+        h:ClearAllPoints(); h:SetPoint("TOPLEFT", page, "TOPLEFT", L, y)
+        y = y - 22
+        local all = R.Rows()
+        local any = false
+        for _, rw in ipairs(all) do
+            if not rw.own then
+                any = true
+                n = n + 1
+                local r = Row(n)
+                r:ClearAllPoints(); r:SetPoint("TOPLEFT", page, "TOPLEFT", L, y)
+                r.icon:SetTexture(R.IconOf(rw.id))
+                r.name:SetText(rw.why and ("|cff999999" .. rw.name .. "|r") or rw.name)
+                r.use:SetText(rw.use .. (rw.why and (" · " .. rw.why) or ""))
+                r.val:SetText(tostring(rw.want))
+                r.have:SetText("you have " .. R.Count(rw.id))
+                r.go = function(d) R.SetWant(rw.id, R.Want(rw.id) + d * Step(math.max(R.Want(rw.id), rw.def or 0))); R.Paint() end
+                r.remove = nil
+                r.del:Hide()
+                r:Show()
+                y = y - 26
+            end
+        end
+        if not any then
+            n = n + 1
+            local r = Row(n)
+            r:ClearAllPoints(); r:SetPoint("TOPLEFT", page, "TOPLEFT", L, y)
+            r.icon:SetTexture(nil)
+            r.name:SetText("|cff999999None for your class|r")
+            r.use:SetText("")
+            r.val:SetText(""); r.have:SetText("")
+            r.minus:Hide(); r.plus:Hide(); r.del:Hide()
+            r.go = nil
+            r:Show()
+            r.empty = true
+            y = y - 26
+        end
+        y = y - 8
+        h = Head("own", "YOUR OWN", "anything else a vendor sells")
+        h:ClearAllPoints(); h:SetPoint("TOPLEFT", page, "TOPLEFT", L, y)
+        y = y - 22
+        for _, rw in ipairs(all) do
+            if rw.own then
+                n = n + 1
+                local r = Row(n)
+                r:ClearAllPoints(); r:SetPoint("TOPLEFT", page, "TOPLEFT", L, y)
+                r.icon:SetTexture(R.IconOf(rw.id))
+                r.name:SetText(rw.name)
+                r.use:SetText("")
+                r.val:SetText(tostring(rw.want))
+                r.have:SetText("you have " .. R.Count(rw.id))
+                r.go = function(d) R.SetWant(rw.id, R.Want(rw.id) + d * Step(R.Want(rw.id))); R.Paint() end
+                r.remove = function() R.RemoveOwn(rw.id); R.Paint() end
+                r.del:Show()
+                r:Show()
+                y = y - 26
+            end
+        end
+        drop:ClearAllPoints(); drop:SetPoint("TOPLEFT", page, "TOPLEFT", L + 4, y - 2)
+        y = y - 36
+        local rogue = cls == "ROGUE"
+        if heads.poison then heads.poison:SetShown(rogue); heads.poison.hint:SetShown(rogue) end
+        if page.poisonOn then page.poisonOn:SetShown(rogue); page.poisonOn.nameFS:SetShown(rogue); if page.poisonOn.nameFS.hint then page.poisonOn.nameFS.hint:SetShown(rogue) end end
+        if rogue then
+            y = y - 4
+            h = Head("poison", "POISONS", "made from the reagents bought with the rest")
+            h:ClearAllPoints(); h:SetPoint("TOPLEFT", page, "TOPLEFT", L, y)
+            y = y - 22
+            if not page.poisonOn then
+                page.poisonOn = ns.SwitchRow(page, L - 4, y + 2, "Your poisons too",
+                    "their reagents bought; Make your poisons by the vendor's window, then Make in your Poisons")
+                page.poisonOn:SetScript("OnClick", function(self) db().restockPoisons = self:GetChecked() and true or false; R.Paint() end)
+            end
+            page.poisonOn:ClearAllPoints(); page.poisonOn:SetPoint("TOPLEFT", page, "TOPLEFT", L, y - 1)
+            page.poisonOn:SetChecked(Opt("restockPoisons") ~= false)
+            y = y - 40
+            local mine = R.Recipes()
+            for _, p in ipairs(R.POISONS) do
+                local kind = p[1]
+                local rc = mine[kind]
+                n = n + 1
+                local r = Row(n)
+                r:ClearAllPoints(); r:SetPoint("TOPLEFT", page, "TOPLEFT", L, y)
+                r.icon:SetTexture(rc and rc.icon or ("Interface\\Icons\\" .. (R.POISON_ICON[kind] or "INV_Misc_QuestionMark")))
+                r.name:SetText(rc and kind or ("|cff999999" .. kind .. "|r"))
+                local t = {}
+                for _, g in ipairs(rc and rc.need or {}) do t[#t + 1] = g.per .. " " .. tostring(g.name) end
+                r.use:SetText(rc and table.concat(t, ", ") or "open your Poisons once")
+                r.val:SetText(tostring(R.PoisonWant(kind)))
+                r.have:SetText(rc and ("you have " .. R.Count(rc.out)) or "")
+                r.go = function(d) R.SetPoisonWant(kind, R.PoisonWant(kind) + d * Step(R.PoisonWant(kind))); R.Paint() end
+                r.remove = nil
+                r.del:Hide()
+                r:Show()
+                y = y - 26
+            end
+        end
+        for i = 1, n do local r = rows[i]; if not r.empty then r.minus:SetShown(r.go ~= nil); r.plus:SetShown(r.go ~= nil) end; r.empty = nil end
+        for i = n + 1, #rows do rows[i]:Hide() end
+        y = y - 10
+        note:ClearAllPoints(); note:SetPoint("TOPLEFT", page, "TOPLEFT", L + 4, y)
+        note:SetText("|cffffd100How:|r talk to a vendor – WatchX buys what you're short of that it sells, a stack at a time, and says what it bought. "
+            .. "Once a visit; |cffffd100/wx restock now|r at a vendor: again.\n|cff999999Grey: not your level yet, or a better one is bought instead.|r"
+            .. (rogue and "\n|cffffd100Poisons:|r open your Poisons once so WatchX knows your best ranks. At a vendor: their reagents are bought, then "
+                .. "|cffffd100Make your poisons|r (under the vendor's window) opens your Poisons, and |cffffd100Make|r there makes each kind." or ""))
+        y = y - (rogue and 90 or 50)
+        page.contentH = -y + 20
+    end
+    R.paintPage = function() if page:IsShown() then R.Paint() end end
+    page:SetScript("OnShow", function() ns.Safe("restock", R.Paint) end)
+    ns.AddTab("restock", page, true)
+end
