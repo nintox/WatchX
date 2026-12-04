@@ -145,7 +145,10 @@ check(ev('last("in").icon') == "Interface\\Icons\\Spell_Fire_FlameBolt", "…fir
 ex('hit("player", "HEAL", "", 640)')
 check(txt("in") == "+640" and rgb("in") == C("healIn"), "a heal on you: +640 in green")
 ex('hit("player", "ENERGIZE", "", 35)')
-check(txt("in") == "+35 Mana" and rgb("in") == [0, 0, 1], "mana: +35 Mana in mana's colour (%s)" % txt("in"))
+check(txt("in") == "+35 Mana" and rgb("in") == [0.4, 0.62, 1], "mana: +35 Mana in the mana bar's blue, a little lighter – not the game's dark blue (%s %s)" % (txt("in"), rgb("in")))
+ex('NS.db.resMpColor = { 0.6, 0.2, 1 }; hit("player", "ENERGIZE", "", 36)')
+check(rgb("in") == [0.7, 0.4, 1], "…your own mana bar colour: that (%s)" % rgb("in"))
+ex('NS.db.resMpColor = nil')
 ex('hit("player", "DODGE")')
 check(txt("in") == "Dodge" and rgb("in") == C("dodgeIn"), "dodged: the word, blue")
 
@@ -602,10 +605,41 @@ check(len(outs) >= 6 and all(outs), "In your own place: the right lane")
 ex('NS.Flow.SetWhere("lane"); clearLanes(); for i = 1, 4 do hit("player", "WOUND", "", 40 + i) end')
 ys = [ev('select(5, LOG[#LOG - 4 + %d].line:GetPoint(1))' % i) for i in range(1, 5)]
 check(all(ys[i] > ys[i + 1] for i in range(3)) and ys[3] == 0, "a lane: the newest at its place, the older ones over it (%s)" % ys)
+# its font: like the bars – set straight from the font's file (read back after a font object, the game gave WoW text)
+ex(r'''
+function methods:SetFont(f, s, fl) self.__own = { f, s, fl } return true end
+function methods:SetFontObject(o) self.__own = nil end
+function methods:GetFont() local t = self.__own or { "Fonts\\FRIZQT__.TTF", 16, "" } return t[1], t[2], t[3] end
+function fnt(x) local a, b, c = x:GetFont() return tostring(a) .. "|" .. tostring(b) .. "|" .. tostring(c) end
+function lastFont(k) return fnt(last(k).line.fs) end
+function menuRows() local t = {} for _, r in ipairs(WatchXFontMenu.rows) do if r.__shown then t[#t + 1] = r end end return t end
+function menuRow(k) for _, r in ipairs(menuRows()) do if r.key == k then return r end end end
+''')
+# (the harness kept no font before: each line fonted again)
+ex('NS.db.barFont = nil; NS.db.flowFont = nil; NS.db.flowSize = 18; clearLanes(); for _, l in ipairs(NS.Flow.Lane("in").free) do l.fontKey = nil end; hit("player", "WOUND", "", 50)')
+check(ev('lastFont("in")') == "Fonts\\ARIALN.TTF|21|OUTLINE", "font: like the bars – the game's bars' font, its points more as on the bars (%s)" % ev('lastFont("in")'))
+ex('NS.SetBarFont("bebas"); hit("player", "WOUND", "", 51)')
+check(ev('lastFont("in")').startswith(r"Interface\AddOns\WatchX\Media\Fonts\BebasNeue"), "…another font on the bars: the combat text's too, on a line used before (%s)" % ev('lastFont("in")'))
+ex(pg + '.font:GetScript("OnClick")(' + pg + '.font)')
+check(ev('WatchXFontMenu:IsShown()') and ev('menuRows()[1].key') == "bars" and "> Like the bars" in str(ev('menuRows()[1].words:GetText()')),
+      "Font, under Look: the bars' list, \"Like the bars\" first and marked")
+check("-1 206!" in str(ev('menuRow("cinzel").words:GetText()')), "…each written in itself, with a hit's number")
+ex('local r = menuRow("cinzel"); r:GetScript("OnClick")(r); hit("player", "WOUND", "", 52)')
+check(ev('NS.db.flowFont') == "cinzel" and ev('NS.db.barFont') == "bebas" and ev('WatchXFontMenu:IsShown()'),
+      "…one picked: the combat text's own, the bars keep theirs (the list stays open)")
+check(ev('lastFont("in")').startswith(r"Interface\AddOns\WatchX\Media\Fonts\Cinzel"), "…its lines in it (%s)" % ev('lastFont("in")'))
+check("> Cinzel" in str(ev('menuRow("cinzel").words:GetText()')) and "Cinzel" in str(ev(pg + '.font:GetText()')), "…marked, and on the button")
+ex('local r = menuRow("bars"); r:GetScript("OnClick")(r); hit("player", "WOUND", "", 53)')
+check(ev('NS.db.flowFont') is None and ev('lastFont("in")').startswith(r"Interface\AddOns\WatchX\Media\Fonts\BebasNeue")
+      and "Like the bars" in str(ev(pg + '.font:GetText()')) and "Bebas" in str(ev(pg + '.font:GetText()')), "…Like the bars again: the bars' (%s)" % ev(pg + '.font:GetText()'))
+ex('NS.db.flowFont = "lsm:Gone Now"; hit("player", "WOUND", "", 54)')
+check(ev('lastFont("in")').startswith(r"Interface\AddOns\WatchX\Media\Fonts\BebasNeue"), "…a font that's gone: the bars'")
+ex('WatchXFontMenu:Hide(); NS.db.flowFont = nil; NS.SetBarFont("game")')
 # nothing each frame once they're gone
 ex('tick(5)')
 check(not ev('NS.Flow.Busy()'), "all gone: the mover stops")
 check('"Combat text: what hit you"' in ui, "What's new: what hit you")
+check('"Combat text: its own font"' in ui and "its Font" in open("../README.md", encoding="utf-8").read(), "What's new and README: its font")
 check('"Combat text: a Test button, and where your hits show"' in ui and '"Combat text: each number rises with its icon"' in ui, "What's new")
 
 check("The game's own off" not in labels, "…no \"The game's own off\" switch (OFF read as on)")

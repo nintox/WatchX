@@ -102,10 +102,35 @@ local function Scale(k)
     local t = db() and db().flowScale
     return type(t) == "table" and tonumber(t[k]) or 1
 end
+-- its font (Settings: Font): like the bars (nil – the normal), or one of its own from the same list. Set straight from
+-- the font's file – read back from the words after a font object, the game gave WoW text instead of the bars' font.
+function F.FontKey()
+    local k = Opt("flowFont")
+    if type(k) == "string" and k ~= "bars" and ns.BarFontEntry and ns.BarFontEntry(k) then return k end
+    return nil
+end
+function F.FontEntry() return ns.BarFontEntry and ns.BarFontEntry(F.FontKey() or ns.BarFontKey()) end
+function F.FontName()
+    local k = F.FontKey()
+    if k then return ns.BarFontName(k) end
+    return "Like the bars  |cff9d9d9d(" .. (ns.BarFontName and ns.BarFontName() or "the game's") .. ")|r"
+end
+function F.SetFont(k)
+    db().flowFont = (k ~= "bars" and ns.BarFontEntry(k)) and k or nil
+    if ns.RefreshFlowPage then ns.RefreshFlowPage() end
+    F.Sample()
+end
 local function Font(fs, size)
-    if ns.BarFont then ns.BarFont(fs, "GameFontNormalLarge", true) else fs:SetFontObject("GameFontNormalLarge") end
-    local file, _, flags = fs:GetFont()
-    if file then pcall(fs.SetFont, fs, file, size, (flags and flags ~= "") and flags or "OUTLINE") end
+    local e = F.FontEntry()
+    local file = e and ns.BarFontFile(e)
+    -- (a font that runs small: its points more, as on the bars – there for their 12, here for this size)
+    local ok, set = false, false
+    if file then ok, set = pcall(fs.SetFont, fs, file, math.floor(size * (1 + (e.plus or 0) / 12) + 0.5), "OUTLINE") end
+    if not ok or set == false then   -- (one this client lacks: the game's text font)
+        fs:SetFontObject("GameFontNormalLarge")
+        pcall(fs.SetFont, fs, STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF", size, "OUTLINE")
+    end
+    if fs.SetShadowOffset then fs:SetShadowOffset(0, 0) end
 end
 -- Each line is moved by its place (SetPoint), not by an animation: in a fight the game hides your target's numbers
 -- from addons, and such words don't follow an animation – the icon rose and the number stayed where it began. One
@@ -263,7 +288,8 @@ function F.Add(k, o)
     end
     local def = F.LANES[k]
     local size = math.floor(SIZE() * (k == "note" and 0.85 or 1) * (o.big and CRIT() or o.small and 0.8 or 1) + 0.5)
-    if l.size ~= size then Font(l.fs, size); l.size = size end
+    local fk = (F.FontKey() or "bars") .. ":" .. (ns.BarFontKey and ns.BarFontKey() or "")
+    if l.size ~= size or l.fontKey ~= fk then Font(l.fs, size); l.size, l.fontKey = size, fk end
     local shown, plain
     if o.text then
         l.fs:SetText(o.text)
@@ -598,11 +624,18 @@ function F.Why(unit, action, amount, school, why)
     if F.why == 0 then ns.Print("Combat text: that's 12 – /wx flow why again for more.") end
 end
 F.fight = { dmg = 0, start = nil }
+-- mana in the blue of WatchX's mana bar (yours, if you picked one – the game's own is too dark to read), a little
+-- lighter for words; rage, energy … in the game's colour
+function F.ManaRGB()
+    local R = ns.Res
+    local c = R and R.OwnColor and R.OwnColor("resMpColor", { 0.2, 0.5, 1 }) or { 0.2, 0.5, 1 }
+    return { c[1] + (1 - c[1]) * 0.25, c[2] + (1 - c[2]) * 0.25, c[3] + (1 - c[3]) * 0.25 }
+end
 local function PowerWord()
     local _, tok = UnitPowerType("player")
     tok = Plain(tok)
-    local c = tok and PowerBarColor and PowerBarColor[tok]
-    return (tok and type(_G[tok]) == "string" and _G[tok]) or "Mana", c and { c.r, c.g, c.b } or { 0.4, 0.6, 1 }
+    local c = tok and tok ~= "MANA" and PowerBarColor and PowerBarColor[tok]
+    return (tok and type(_G[tok]) == "string" and _G[tok]) or "Mana", c and { c.r, c.g, c.b } or F.ManaRGB()
 end
 -- the game's word on a hit, a heal, a miss – on you, or on your target
 -- ---------------------------------------------------------------- what hit you
@@ -851,8 +884,7 @@ function F.Vitals(what)
     if what == "hp" then
         F.Add("in", { pre = "+", n = gain, rgb = F.C.healIn, icon = icon })
     else
-        local c = PowerBarColor and PowerBarColor.MANA
-        F.Add("in", { pre = "+", n = gain, post = " " .. ((type(MANA) == "string" and MANA) or "Mana"), rgb = c and { c.r, c.g, c.b } or { 0.4, 0.6, 1 }, icon = icon })
+        F.Add("in", { pre = "+", n = gain, post = " " .. ((type(MANA) == "string" and MANA) or "Mana"), rgb = F.ManaRGB(), icon = icon })
     end
 end
 
@@ -1417,6 +1449,22 @@ function ns.BuildFlowSettings()
         h:SetPoint("LEFT", plus, "RIGHT", 10, 0)
         h:SetText(hint)
         refresh[#refresh + 1] = function() val:SetText(fmt and fmt(get()) or tostring(get())) end
+        y = y - 27
+    end
+    do   -- Font: like the bars, or its own – the list under it, each written in itself
+        local l = page:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+        l:SetPoint("TOPLEFT", page, "TOPLEFT", L + 4, y - 4)
+        l:SetText("Font")
+        local b = K.Button(page, "", 230, 20, function(self)
+            ns.ToggleFontMenu(self, { get = function() return F.FontKey() or "bars" end, set = F.SetFont,
+                follow = "Like the bars", sample = "-1 206!" })
+        end)
+        b:SetPoint("TOPLEFT", page, "TOPLEFT", 220, y - 1)
+        local h = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+        h:SetPoint("LEFT", b, "RIGHT", 10, 0)
+        h:SetText("the numbers' and words' font · normal: like the bars")
+        refresh[#refresh + 1] = function() (K.SetText or b.SetText)(b, F.FontName() .. "  |cff999999v|r") end
+        page.font = b
         y = y - 27
     end
     stepper("Text size", "10 – 40 · normal 18 – each lane's own size too: Unlock bars, the wheel", "flowSize", 18, 2, 10, 40)

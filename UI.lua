@@ -908,21 +908,26 @@ function ns.BarFontBase(obj)
     end
     return ns.BAR_FONT_SIZES[obj] or 12, ""
 end
+-- a font's file: the game's bars' own as it is (another addon may have put a font of its own there), WoW text the
+-- game's text font
+function ns.BarFontFile(e)
+    if not e then return nil end
+    if e.key == "game" then
+        local o = _G.TextStatusBarText
+        local f = o and o.GetFont and o:GetFont()
+        if type(f) == "string" and f ~= "" then return f end
+    elseif e.key == "friz" then
+        return STANDARD_TEXT_FONT or e.file
+    end
+    return e.file
+end
 -- fs in the bar's font: obj the game's font object for its size (GameFontHighlight / …Small), outlined or not
 function ns.BarFont(fs, obj, outline)
     if not (fs and fs.SetFontObject) then return end
     fs:SetFontObject(obj)
     local size, flags = ns.BarFontBase(obj)
-    local k = ns.BarFontKey()
-    local e = ns.BarFontEntry(k)
-    local file = e.file
-    if k == "game" then   -- (the game's own, as it is – another addon may have put a font of its own there)
-        local o = _G.TextStatusBarText
-        local f = o and o.GetFont and o:GetFont()
-        if type(f) == "string" and f ~= "" then file = f end
-    elseif k == "friz" then
-        file = STANDARD_TEXT_FONT or file
-    end
+    local e = ns.BarFontEntry(ns.BarFontKey())
+    local file = ns.BarFontFile(e)
     local fl = outline and "OUTLINE" or (flags or "")
     local ok, set = pcall(fs.SetFont, fs, file, size + (e.plus or 0), fl)
     if not ok or set == false then   -- (a font this client lacks: the game's text font, at the object's size)
@@ -936,6 +941,7 @@ function ns.RefreshBarFonts()
         if type(f) == "function" then ns.Safe("bar font", f) end
     end
     for _, f in ipairs(ns.barFontRows or {}) do f() end
+    if ns.RefreshFlowPage then ns.RefreshFlowPage() end   -- (the combat text's "Like the bars (…)")
 end
 function ns.SetBarFont(k)
     local e = ns.BarFontEntry(k)
@@ -946,8 +952,9 @@ function ns.SetBarFont(k)
 end
 -- The list to pick from, under the Font button: every font written in itself, in groups (the game's, WatchX's,
 -- your other addons'), in columns. A click: the bars take it at once (it stays open to try more); a click anywhere
--- else or Esc closes it.
-function ns.ToggleFontMenu(anchor)
+-- else or Esc closes it. opts (another's font – the combat text's): get() its key, set(k), follow: a first line
+-- "Like the bars" (key "bars"), sample: the words after each name.
+function ns.ToggleFontMenu(anchor, opts)
     local m = ns.fontMenu
     if not m then
         m = CreateFrame("Frame", "WatchXFontMenu", UIParent)
@@ -961,12 +968,46 @@ function ns.ToggleFontMenu(anchor)
         ns.fontMenu = m
     end
     if m:IsShown() and m.anchor == anchor then m:Hide() return end
-    m.anchor = anchor
-    local list, cur = ns.BarFontChoices(), ns.BarFontKey()
+    m.anchor, m.opts = anchor, opts
+    local list, cur = ns.BarFontChoices(), (opts and opts.get or ns.BarFontKey)()
+    local sample = "  |cff9d9d9d" .. (opts and opts.sample or "2239 / 59%") .. "|r"
     local COL_W, PER_COL, ROW_H = 176, 16, 20
     local col, n, nr, nh, maxN = 0, 0, 0, 0, 0
     local function at() return 8 + col * COL_W, -6 - n * ROW_H end
     local function nextLine() n = n + 1; if n > maxN then maxN = n end; if n >= PER_COL then col, n = col + 1, 0 end end
+    local function row(key, name, e)
+        nr = nr + 1
+        local r = m.rows[nr]
+        if not r then   -- (its own words, not the button's: a button puts its font back on hover)
+            r = CreateFrame("Button", nil, m)
+            r:SetSize(COL_W - 8, ROW_H)
+            local hl = r:CreateTexture(nil, "HIGHLIGHT")
+            hl:SetAllPoints()
+            hl:SetTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight")
+            hl:SetBlendMode("ADD")
+            r.words = r:CreateFontString(nil, "OVERLAY")
+            r.words:SetPoint("LEFT", r, "LEFT", 6, 0)
+            r.words:SetPoint("RIGHT", r, "RIGHT", -4, 0)
+            r.words:SetJustifyH("LEFT")
+            r.words:SetWordWrap(false)
+            r:SetScript("OnClick", function(self)
+                local o = m.opts
+                if o and o.set then o.set(self.key) else ns.SetBarFont(self.key) end
+                ns.ToggleFontMenu(m.anchor, o)   -- (closes:)
+                ns.ToggleFontMenu(m.anchor, o)   -- (open again, marked)
+            end)
+            m.rows[nr] = r
+        end
+        r.key = key
+        local ok, set = pcall(r.words.SetFont, r.words, ns.BarFontFile(e), 13 + math.min(2, e.plus or 0), "")
+        if not ok or set == false then r.words:SetFontObject("GameFontHighlightSmall") end
+        r.words:SetText((key == cur and "|cffffd100> " or "|cffffffff") .. name .. sample)
+        local x, y = at()
+        r:ClearAllPoints(); r:SetPoint("TOPLEFT", m, "TOPLEFT", x, y)
+        r:Show()
+        nextLine()
+    end
+    if opts and opts.follow then row("bars", opts.follow, ns.BarFontEntry(ns.BarFontKey())) end
     for _, g in ipairs(ns.BAR_FONT_GROUPS) do
         local first = true
         for _, e in ipairs(list) do
@@ -987,37 +1028,7 @@ function ns.ToggleFontMenu(anchor)
                     h:Show()
                     nextLine()
                 end
-                nr = nr + 1
-                local r = m.rows[nr]
-                if not r then   -- (its own words, not the button's: a button puts its font back on hover)
-                    r = CreateFrame("Button", nil, m)
-                    r:SetSize(COL_W - 8, ROW_H)
-                    local hl = r:CreateTexture(nil, "HIGHLIGHT")
-                    hl:SetAllPoints()
-                    hl:SetTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight")
-                    hl:SetBlendMode("ADD")
-                    r.words = r:CreateFontString(nil, "OVERLAY")
-                    r.words:SetPoint("LEFT", r, "LEFT", 6, 0)
-                    r.words:SetPoint("RIGHT", r, "RIGHT", -4, 0)
-                    r.words:SetJustifyH("LEFT")
-                    r.words:SetWordWrap(false)
-                    r:SetScript("OnClick", function(self)
-                        ns.SetBarFont(self.key)
-                        ns.ToggleFontMenu(m.anchor)   -- (closes:)
-                        ns.ToggleFontMenu(m.anchor)   -- (open again, marked)
-                    end)
-                    m.rows[nr] = r
-                end
-                r.key = e.key
-                local file = e.file
-                if e.key == "friz" then file = STANDARD_TEXT_FONT or file end
-                local ok, set = pcall(r.words.SetFont, r.words, file, 13 + math.min(2, e.plus or 0), "")
-                if not ok or set == false then r.words:SetFontObject("GameFontHighlightSmall") end
-                r.words:SetText((e.key == cur and "|cffffd100> " or "|cffffffff") .. e.name .. "  |cff9d9d9d2239 / 59%|r")
-                local x, y = at()
-                r:ClearAllPoints(); r:SetPoint("TOPLEFT", m, "TOPLEFT", x, y)
-                r:Show()
-                nextLine()
+                row(e.key, e.name, e)
             end
         end
     end
@@ -22250,6 +22261,8 @@ end)() end
 do (function()
     local NEWS = {   -- newest first
         { v = "2.48.11", items = {
+            { "Combat text: its own font", "The combat text now really is in the bars' font (it came out in WoW's text font) – and Font, under Look on its page, lets you pick another for it alone: any of the bars' list, each written in itself. Mana ticks in the blue of your mana bar, not the game's dark blue.",
+              "Interface\\Icons\\INV_Misc_Note_01", function() if ns.Flow then if not ns.Flow.On() then ns.Flow.Set(true) end ns.OpenWindow("flow") end end },
             { "Combat text: your white hits with your weapon", "Your auto-attack's hits now show with your main-hand weapon's icon – WatchX hears when your auto-attack starts and stops (the swing timer's way), so your swings are yours in a group too.",
               "Interface\\Icons\\INV_Sword_04", function() if ns.OpenWindow then ns.OpenWindow("flow") end end },
             { "Combat text: quick casts each with their icon", "A Frostbolt and an Ice Lance right after it: each hit now gets its own icon – WatchX keeps your last few casts and gives each its one hit, in the order you cast them (a Frostbolt never takes a fire hit). Before, the second cast took the first one's place and a hit was left without an icon.",
@@ -22628,4 +22641,4 @@ end)() end
 -- (Planner.lua): the same windows, buttons, tooltips, saved spots and sizes as here.
 ns.Kit = { Backdrop = Backdrop, Flat = Flat, Window = Window, CloseX = CloseX, Button = FlatButton, Tip = Tip,
     SavePoint = SavePoint, LoadPoint = LoadPoint, ClampScale = ClampScale, Rescale = Rescale, MakeLabel = MakeLabel,
-    EDGE = EDGE, BG = BG, ACCENT = ACCENT }
+    EDGE = EDGE, BG = BG, ACCENT = ACCENT, SetText = SetButtonText }
