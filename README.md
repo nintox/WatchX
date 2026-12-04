@@ -22,7 +22,9 @@ Again any time: **What's new** at the top of the settings, or `/wx new`.
 - **Enemies** – the enemy players around you, newest first: who has you targeted, who went into Stealth or
   Vanish (with a warning card – also when the game hides the spell: their nameplate gone right after it), level,
   class, guild. Click a row to target. `/wx cards` shows the KOS, WANTED and stealth cards and what was seen. Its
-  title has buttons for the PvP planner, the Killboard, your page and the settings (or ping and fps, if you like).
+  title has buttons – the PvP planner, the Killboard and your page unless you pick others (right-click one: KOS,
+  Wanted, Post a bounty, your last death, Who's online, Unlock bars …), and the settings, always at the right end –
+  or ping and fps, if you like.
   Right-click its title: Unlock bars, to move them all (right-click it again then: its menu, with Settings…).
 - **Kill on sight** – players and whole guilds; they get a red card and a skull on their nameplate.
 - **On the map** – a KOS or WANTED player seen by you, your guild or friends gets a pin on the world map and

@@ -258,6 +258,85 @@ function ns.NearbyTitleMode()
     if d and d.nearbyStats == false then return "none" end
     return "buttons"
 end
+-- The buttons in the Enemies list's title: four of your choice (right-click one, or Settings > Enemies list), and the
+-- settings – always there, at the line's right end. ic: one of WatchX's icons (ns.IC), tex: the game's.
+ns.TITLE_BTNS = {
+    { key = "planner", name = "PvP planner", ic = "banner", tip = "what your rank gear costs, what you have, the battlegrounds left  ·  /wx plan",
+      run = function() if ns.TogglePlanner then ns.TogglePlanner() end end },
+    { key = "standings", name = "Killboard", ic = "crown", tip = "you, your guild and your friends ranked by KOS kills  ·  /wx standings",
+      run = function() ns.ShowHistory("standings") end },
+    { key = "me", name = "Me", ic = "head", tip = "your own page: kills, deaths, bounties  ·  /wx me", run = function() ns.ShowHistory("me") end },
+    { key = "all", name = "All players", ic = "swords", tip = "everyone you've met, newest first", run = function() ns.ShowHistory("all") end },
+    { key = "kos", name = "KOS", ic = "skull", tip = "your kill-on-sight list", run = function() ns.ShowHistory("kos") end },
+    { key = "guilds", name = "KOS guilds", ic = "tabard", tip = "whole guilds on kill on sight", run = function() ns.ShowHistory("guilds") end },
+    { key = "wanted", name = "Wanted", ic = "coin", tip = "every bounty: who, how much, who posted it", run = function() ns.ShowHistory("wanted") end },
+    { key = "bounty", name = "Post a bounty", tex = "Interface\\Icons\\INV_Misc_Coin_01", tip = "gold on a player's head – your target, or a name you type",
+      run = function() if ns.ShowBounty then ns.ShowBounty() end end },
+    { key = "notes", name = "Notes", ic = "note", tip = "the players you wrote a note on", run = function() ns.ShowHistory("notes") end },
+    { key = "avoid", name = "Avoid list", ic = "pass", tip = "players on your side you don't want to group with", run = function() ns.ShowHistory("avoid") end },
+    { key = "death", name = "Your last death", ic = "bone", tip = "who was on you, and how much each dealt – in the chat  ·  /wx death",
+      run = function() if SlashCmdList and SlashCmdList.WATCHX then SlashCmdList.WATCHX("death") end end },
+    { key = "online", name = "Who's online", ic = "friend", tip = "your guild and friends with WatchX, and where – in the chat  ·  /wx online",
+      run = function() if ns.GuildMap and ns.GuildMap.Who then ns.GuildMap.Who.Command() end end },
+    { key = "unlock", name = "Unlock bars", tex = "Interface\\Icons\\INV_Misc_Key_03", tip = "drag WatchX's bars where you want them – click again: locked",
+      run = function() if ns.ToggleUnlock then ns.ToggleUnlock() end end },
+    { key = "setup", name = "Setup guide", tex = "Interface\\Icons\\INV_Misc_Book_09", tip = "a page for each part of WatchX, with ticks  ·  /wx setup",
+      run = function() if ns.ShowWizard then ns.ShowWizard() end end },
+}
+ns.TITLE_SETTINGS = { key = "settings", name = "Settings", ic = "gear", tip = "WatchX's settings  ·  /wx", run = function() ns.ToggleSettings("main") end }
+ns.TITLE_SLOTS = 4
+function ns.TitleBtnSpec(k)
+    if k == "settings" then return ns.TITLE_SETTINGS end
+    for _, e in ipairs(ns.TITLE_BTNS) do if e.key == k then return e end end
+end
+-- the four chosen (each a key, or "none"): the planner, the Killboard and your page unless you picked others
+function ns.TitleBtns()
+    local t, d = {}, db()
+    local mine = d and type(d.titleBtns) == "table" and d.titleBtns
+    for i = 1, ns.TITLE_SLOTS do
+        local k = mine and mine[i]
+        if mine then t[i] = (type(k) == "string" and ns.TitleBtnSpec(k) and k) or "none"
+        else t[i] = ({ "planner", "standings", "me" })[i] or "none" end
+    end
+    return t
+end
+function ns.SetTitleBtn(slot, k)
+    if not db() or slot < 1 or slot > ns.TITLE_SLOTS then return end
+    local t = ns.TitleBtns()
+    t[slot] = (k ~= "settings" and ns.TitleBtnSpec(k)) and k or "none"
+    db().titleBtns = t
+    if ns.NearbyTitleMode() ~= "buttons" and t[slot] ~= "none" then db().nearbyTitle = "buttons" end   -- (picked one: shown)
+    if ns.TitleBtnsChanged then ns.TitleBtnsChanged() end
+    if ns.RefreshPvPOptions then ns.RefreshPvPOptions() end
+end
+-- an icon in a line of text, for a button's spec
+function ns.TitleBtnIcon(e, size)
+    if not e then return "" end
+    if e.ic then return ns.IT(e.ic, size) end
+    return ("|T%s:%d:%d:0:0:64:64:5:59:5:59|t"):format(e.tex, size or 14, size or 14)
+end
+function ns.TitleBtnPaint(tex, e)
+    if not e then tex:SetTexture(nil) return end
+    if e.ic then ns.SetIC(tex, ns.IC[e.ic]) else tex:SetTexture(e.tex); tex:SetTexCoord(0.08, 0.92, 0.08, 0.92) end
+end
+-- what to put in one place: each button once (one already in another place: they swap), or nothing
+function ns.TitleBtnMenu(anchor, slot)
+    local cur = ns.TitleBtns()
+    local items = {}
+    for _, e in ipairs(ns.TITLE_BTNS) do
+        local at
+        for i, k in ipairs(cur) do if k == e.key then at = i end end
+        local text = ns.TitleBtnIcon(e, 14) .. "  " .. (at == slot and ("|cffffd100" .. e.name .. "|r") or e.name)
+            .. (at and at ~= slot and "  |cff808080(swaps)|r" or "")
+        items[#items + 1] = { text, function()
+            if at and at ~= slot then ns.SetTitleBtn(at, cur[slot]) end
+            ns.SetTitleBtn(slot, e.key)
+        end }
+    end
+    items[#items + 1] = { head = true, "" }
+    items[#items + 1] = { (cur[slot] == "none" and "|cffffd100Nothing here|r" or "Nothing here"), function() ns.SetTitleBtn(slot, "none") end }
+    ns.ShowMenu(anchor, "Title button " .. slot .. "  ·  Settings stays on the right", items)
+end
 -- one on a texture; one in a line of text
 function ns.SetIC(tex, spec)
     tex:SetTexture(spec[1])
@@ -5241,8 +5320,42 @@ function ns.BuildNearbySettings()
         checks[#checks + 1] = b
         local h = o:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
         h:SetPoint("LEFT", b, "RIGHT", 10, 0)
-        h:SetText("the PvP planner, the Killboard, your page, the settings – or ping and fps")
+        h:SetText("your buttons (below) – or ping and fps")
         y = y - 27
+        -- its buttons: four places – a click: what goes there; the settings always last, at the right end
+        local lab2 = o:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+        lab2:SetPoint("TOPLEFT", o, "TOPLEFT", L + 24, y - 6)
+        lab2:SetText("Its buttons")
+        P.titleSlots = {}
+        for i = 1, ns.TITLE_SLOTS + 1 do
+            local sb = FlatButton(o, "", 26, 26)
+            sb:SetPoint("TOPLEFT", o, "TOPLEFT", CTRL + (i - 1) * 30, y)
+            sb.icon = sb:CreateTexture(nil, "ARTWORK")
+            sb.icon:SetPoint("TOPLEFT", sb, "TOPLEFT", 4, -4)
+            sb.icon:SetPoint("BOTTOMRIGHT", sb, "BOTTOMRIGHT", -4, 4)
+            sb.slot = i <= ns.TITLE_SLOTS and i or nil
+            sb.get = function() return sb.slot and ns.TitleBtns()[sb.slot] or "settings" end
+            function sb:SetChecked(k)
+                local e = ns.TitleBtnSpec(k)
+                self.spec = e
+                ns.TitleBtnPaint(self.icon, e)
+                self:SetText(e and "" or "|cff808080+|r")
+                self:SetAlpha(self.slot and 1 or 0.6)
+            end
+            sb:SetScript("OnClick", function(self) if self.slot then ns.TitleBtnMenu(self, self.slot) end end)
+            sb:SetScript("OnEnter", function(self)
+                if not self.slot then Tip(self, "Settings", "always there – the last one, at the right end") return end
+                Tip(self, (self.spec and self.spec.name or "Nothing here") .. "  |cff808080(button " .. self.slot .. ")|r",
+                    "click: put another button here – or nothing")
+            end)
+            sb:SetScript("OnLeave", GameTooltip_Hide)
+            checks[#checks + 1] = sb
+            P.titleSlots[i] = sb
+        end
+        local h2 = o:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+        h2:SetPoint("LEFT", P.titleSlots[ns.TITLE_SLOTS + 1], "RIGHT", 10, 0)
+        h2:SetText("click one: another button – or right-click it on the list")
+        y = y - 32
     end
     check("WatchX's own icons", "in the Enemies window: KOS, bounties, kills … – off: the game's",
         function() return db().gameIcons ~= true end, function(v)
@@ -6769,17 +6882,12 @@ local function BuildNearby()
     f.stats = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
     f.stats:SetJustifyH("CENTER")   -- (in the middle of the room between the title and the coin / the count)
     if f.stats.SetWordWrap then f.stats:SetWordWrap(false) end
-    -- or buttons there (Settings > Enemies list: In the list's title): the PvP planner, the Killboard, your page, the
-    -- settings. Plain buttons (not secure): fine to show and place in a fight.
+    -- or buttons there (Settings > Enemies list: In the list's title): four of your choice – the PvP planner, the
+    -- Killboard and your page unless you pick others (right-click one) – and the settings, always at the right end.
+    -- Plain buttons (not secure): fine to show and place in a fight.
     f.tbtns = {}
     local TB_SIZE, TB_GAP = 14, 3
-    for i, t in ipairs({
-            { "PvP planner", "What your rank gear costs, what you have, the battlegrounds left  ·  /wx plan",
-                function() if ns.TogglePlanner then ns.TogglePlanner() end end, ic = "banner" },
-            { "Killboard", "You, your guild and your friends ranked by KOS kills  ·  /wx standings",
-                function() ns.ShowHistory("standings") end, ic = "crown" },
-            { "Me", "Your own page: kills, deaths, bounties  ·  /wx me", function() ns.ShowHistory("me") end, ic = "head" },
-            { "Settings", "WatchX's settings  ·  /wx", function() ns.ToggleSettings("main") end, ic = "gear" } }) do
+    for i = 1, ns.TITLE_SLOTS + 1 do
         local b = CreateFrame("Button", nil, f)
         b:SetSize(TB_SIZE, TB_SIZE)
         b.icon = b:CreateTexture(nil, "ARTWORK")
@@ -6787,17 +6895,20 @@ local function BuildNearby()
         local hl = b:CreateTexture(nil, "HIGHLIGHT")
         hl:SetAllPoints()
         hl:SetColorTexture(1, 1, 1, 0.2)
-        b.spec = t
+        b.slot = i <= ns.TITLE_SLOTS and i or nil   -- (the last: the settings)
         b:RegisterForClicks("AnyUp")
-        b:SetScript("OnClick", function() ns.Safe("title buttons", t[3]) end)
-        b:SetScript("OnEnter", function(self) Tip(self, t[1], t[2]) end)
+        b:SetScript("OnClick", function(self, button)
+            if button == "RightButton" and self.slot then GameTooltip:Hide(); ns.TitleBtnMenu(self, self.slot) return end
+            if self.spec then ns.Safe("title buttons", self.spec.run) end
+        end)
+        b:SetScript("OnEnter", function(self)
+            local e = self.spec
+            if not e then return end
+            Tip(self, e.name, e.tip, self.slot and "|cffffd100Right-click:|r another button here" or "always here, on the right")
+        end)
         b:SetScript("OnLeave", GameTooltip_Hide)
         b:Hide()
         f.tbtns[i] = b
-    end
-    -- WatchX's own icons (Media/Icons: banner, crown, head, gear), or the game's – as the Enemies window's
-    local function PaintTitleButtons()
-        for _, b in ipairs(f.tbtns) do ns.SetIC(b.icon, ns.IC[b.spec.ic]) end
     end
     -- With the buttons: how many are near (and the coin) right after the title – "Enemies 3" – and the buttons at the
     -- line's end. Ping and fps, or nothing there: the count at the end, as before.
@@ -6815,9 +6926,10 @@ local function BuildNearby()
         end
         f.statsRight = nil   -- (ping and fps: placed again)
     end
-    -- At the line's end, against the list itself. Room is kept after the title for the count (two digits, shown or
-    -- not) and the coin (when it shows), so they never run into them. As many as there's room for (the settings go
-    -- first).
+    -- At the line's end, against the list itself: the settings last, the ones you chose before it in their order
+    -- (an empty place takes no room). Room is kept after the title for the count (two digits, shown or not) and the
+    -- coin (when it shows), so they never run into them. As many as there's room for: the settings first, then yours
+    -- from the first.
     local function PlaceTitleButtons(mode)
         TitleLayout(mode == "buttons")
         if mode ~= "buttons" then
@@ -6825,19 +6937,30 @@ local function BuildNearby()
             return
         end
         local look = db().gameIcons and "game" or "own"
-        if f.tbtnLook ~= look then f.tbtnLook = look; PaintTitleButtons() end
+        local keys = ns.TitleBtns()
+        local want = {}
+        for i, k in ipairs(keys) do if k ~= "none" then want[#want + 1] = i end end
         local cw = math.max(18, math.ceil(tonumber(f.count:GetStringWidth()) or 0))
         local startW = 6 + cw + (f.news:IsShown() and ((tonumber(f.news:GetWidth()) or 18) + 6) or 0)
-        local n, fr, tr = #f.tbtns, f:GetRight(), f.title:GetRight()
+        local n, fr, tr = #want + 1, f:GetRight(), f.title:GetRight()
         if fr and tr then
             n = math.max(0, math.min(n, math.floor((fr - 8 - tr - startW - 10 + TB_GAP) / (TB_SIZE + TB_GAP))))
         end
-        if f.tbtnAt == n then return end
-        f.tbtnAt = n
+        local sig = n .. look .. table.concat(keys, ",")
+        if f.tbtnAt == sig then return end
+        f.tbtnAt = sig
+        local shown = {}
+        if n >= 1 then
+            for j = 1, n - 1 do shown[want[j]] = j end
+            shown[#f.tbtns] = n   -- (the settings: last, at the end)
+        end
         for i, b in ipairs(f.tbtns) do
-            if i <= n then
+            local at = shown[i]
+            b.spec = ns.TitleBtnSpec(b.slot and keys[i] or "settings")
+            if at and b.spec then
+                ns.TitleBtnPaint(b.icon, b.spec)
                 b:ClearAllPoints()
-                b:SetPoint("RIGHT", f, "TOPRIGHT", -(8 + (n - i) * (TB_SIZE + TB_GAP)), -12)
+                b:SetPoint("RIGHT", f, "TOPRIGHT", -(8 + (n - at) * (TB_SIZE + TB_GAP)), -12)
                 b:Show()
             else
                 b:Hide()
@@ -6878,6 +7001,7 @@ local function BuildNearby()
         end
     end
     if C_Timer and C_Timer.NewTicker then C_Timer.NewTicker(1, function() ns.Safe("nearby stats", Stats) end) end
+    function ns.TitleBtnsChanged() f.tbtnAt = nil; ns.Safe("nearby stats", Stats) end   -- (a button picked: at once)
     f:HookScript("OnShow", function() ns.Safe("nearby stats", Stats) end)   -- right away when it comes up
     f.empty = f:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     f.empty:SetPoint("TOPLEFT", f, "TOPLEFT", 9, -26)
@@ -21874,7 +21998,7 @@ do (function()
             Tick("Show the Enemies list", "the enemy players around you", function() return db().nearby end, function(v) ns.SetNearby(v) end),
             Tick("Under the mini bar", "they move and grow together", function() return db().nearbyAttach ~= false end,
                 function(v) db().nearbyAttach = v; if ns.AttachNearby then ns.AttachNearby() end end),
-            Tick("Buttons in its title", "the PvP planner, the Killboard, your page, the settings – off: ping and fps",
+            Tick("Buttons in its title", "the PvP planner, the Killboard, your page and the settings – right-click one: another · off: ping and fps",
                 function() return ns.NearbyTitleMode() == "buttons" end, function(v) db().nearbyTitle = v and "buttons" or "stats" end),
             Tick("Icons on enemy nameplates", "class, healers, KOS, potions, cooldowns", function() return db().plateIcons == true end,
                 function(v) db().plateIcons = v; if ns.UpdatePlates then ns.UpdatePlates() end end),
@@ -22261,6 +22385,8 @@ end)() end
 do (function()
     local NEWS = {   -- newest first
         { v = "2.48.11", items = {
+            { "Your own buttons on the Enemies list", "The buttons in the Enemies list's title are yours to choose now: right-click one on the list – or Settings > Enemies list, Its buttons – and put another there: the Killboard, KOS, Wanted, Post a bounty, your last death, Who's online, Unlock bars … or nothing. Four places; Settings always stays at the right end.",
+              "Interface\\Icons\\INV_Misc_Gear_01", function() if ns.OpenWindow then ns.OpenWindow("enemies") end end },
             { "Combat text: its own font", "The combat text now really is in the bars' font (it came out in WoW's text font) – and Font, under Look on its page, lets you pick another for it alone: any of the bars' list, each written in itself. Mana ticks in the blue of your mana bar, not the game's dark blue.",
               "Interface\\Icons\\INV_Misc_Note_01", function() if ns.Flow then if not ns.Flow.On() then ns.Flow.Set(true) end ns.OpenWindow("flow") end end },
             { "Combat text: your white hits with your weapon", "Your auto-attack's hits now show with your main-hand weapon's icon – WatchX hears when your auto-attack starts and stops (the swing timer's way), so your swings are yours in a group too.",

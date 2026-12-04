@@ -1,5 +1,6 @@
-# The Enemies list's title: buttons (the PvP planner, the Killboard, your page, the settings) where ping and fps
-# were – as many as there's room for – or ping and fps, or nothing (Settings > Enemies list: In the list's title).
+# The Enemies list's title: buttons where ping and fps were – four of your choice (the PvP planner, the Killboard and
+# your page unless you pick others: right-click one, or Settings > Enemies list: Its buttons) and the settings, always
+# at the right end – as many as there's room for; or ping and fps, or nothing (Settings > Enemies list: In the list's title).
 import sys
 from harness import load, errors
 
@@ -18,24 +19,25 @@ ex('NS.db.nearby = true; NS.db.nearbyShowEmpty = true; NS.RefreshUI(); tick(1.5)
 # room in the title (the stand-in game puts every frame at the same spot): the title ends at 160, the list at 400
 ex('WatchXNearby.title.GetRight = function() return 160 end; WatchXNearby.GetRight = function() return 400 end; tick(1.5)')
 SHOWN = '(function() local t = {} for i, b in ipairs(WatchXNearby.tbtns) do if b:IsShown() then t[#t + 1] = i end end return table.concat(t, ",") end)()'
-check(ev(SHOWN) == "1,2,3,4", "all four buttons in the title (%s)" % ev(SHOWN))
+check(ev(SHOWN) == "1,2,3,5", "the three of the start and the settings in the title – the fourth place empty (%s)" % ev(SHOWN))
 check(ev('WatchXNearby.stats:GetText()') == "", "no ping and fps then")
 PT = '(function(i) local p, rel, rp, x, y = WatchXNearby.tbtns[i]:GetPoint(1) return table.concat({ p, rel == WatchXNearby and "list" or "?", rp, x, y }, " ") end)'
 # at the line's end, on the list itself; how many are near right after the title ("Enemies 3"), the coin after it
-check(ev(PT + '(4)') == "RIGHT list TOPRIGHT -8 -12", "the last: at the line's end (%s)" % ev(PT + '(4)'))
+check(ev(PT + '(5)') == "RIGHT list TOPRIGHT -8 -12", "the settings: at the line's end (%s)" % ev(PT + '(5)'))
 check(ev(PT + '(1)') == "RIGHT list TOPRIGHT -59 -12", "the first: three steps further left (%s)" % ev(PT + '(1)'))
 CP = '(function(fs) local p, rel, rp, x, y = fs:GetPoint(1) return table.concat({ p, rel == WatchXNearby.title and "title" or rel == WatchXNearby.count and "count" or rel == WatchXNearby and "list" or "?", rp, x, y }, " ") end)'
 check(ev(CP + '(WatchXNearby.count)') == "TOPLEFT title TOPRIGHT 6 0", "the count right after the title, on its line (%s)" % ev(CP + '(WatchXNearby.count)'))
 check(ev(CP + '(WatchXNearby.news)') == "TOPLEFT count TOPRIGHT 6 2", "the bounty coin after the count (%s)" % ev(CP + '(WatchXNearby.news)'))
 # the bounty coin shows: the buttons stay at the end
 ex('WatchXNearby.news:Show(); tick(1.5)')
-check(ev(PT + '(4)') == "RIGHT list TOPRIGHT -8 -12", "the coin shows: the buttons stay at the end (%s)" % ev(PT + '(4)'))
+check(ev(PT + '(5)') == "RIGHT list TOPRIGHT -8 -12", "the coin shows: the buttons stay at the end (%s)" % ev(PT + '(5)'))
 ex('WatchXNearby.news:Hide(); tick(1.5)')
 # a narrow list: the first ones only (the settings go first)
 ex('WatchXNearby.GetRight = function() return 245 end; tick(1.5)')
-check(ev(SHOWN) == "1,2", "narrow: the planner and the Killboard (%s)" % ev(SHOWN))
+check(ev(SHOWN) == "1,5", "narrow: the settings first, then yours from the first (%s)" % ev(SHOWN))
 ex('WatchXNearby.news:Show(); tick(1.5)')
-check(ev(SHOWN) == "1", "narrow, the coin after the count too: one button – they never run into it (%s)" % ev(SHOWN))
+check(ev(SHOWN) == "5", "narrow, the coin after the count too: the settings only – they never run into it (%s)" % ev(SHOWN))
+check(ev(PT + '(5)') == "RIGHT list TOPRIGHT -8 -12", "…at the right end (%s)" % ev(PT + '(5)'))
 ex('WatchXNearby.news:Hide(); tick(1.5)')
 ex('NS.db.nearbyTitle = "stats"; tick(1.5)')
 check(ev(CP + '(WatchXNearby.count)') == "TOPRIGHT list TOPRIGHT -8 -6", "ping and fps there: the count back at the end (%s)" % ev(CP + '(WatchXNearby.count)'))
@@ -44,18 +46,49 @@ check(ev(CP + '(WatchXNearby.count)') == "TOPLEFT title TOPRIGHT 6 0", "buttons 
 ex('WatchXNearby.GetRight = function() return 400 end; tick(1.5)')
 
 # all four in WatchX's own icons (Media/Icons), the game's when you untick them
-check(ev('(function() local t = {} for _, b in ipairs(WatchXNearby.tbtns) do t[#t + 1] = (b.icon:GetTexture() or ""):match("[^\\\\]+$") end return table.concat(t, ",") end)()')
-      == "banner,crown,head,gear", "WatchX's own icons: banner, crown, head, gear")
+ICONS = '(function() local t = {} for _, b in ipairs(WatchXNearby.tbtns) do if b:IsShown() then t[#t + 1] = (b.icon:GetTexture() or ""):match("[^\\\\]+$") end end return table.concat(t, ",") end)()'
+check(ev(ICONS) == "banner,crown,head,gear", "WatchX's own icons: banner, crown, head, gear (%s)" % ev(ICONS))
 ex('NS.db.gameIcons = true; NS.UseIcons(); tick(1.5)')
-check(str(ev('WatchXNearby.tbtns[4].icon:GetTexture()')).endswith("INV_Misc_Gear_01"), "the game's icons when you untick them")
+check(str(ev('WatchXNearby.tbtns[5].icon:GetTexture()')).endswith("INV_Misc_Gear_01"), "the game's icons when you untick them")
 ex('NS.db.gameIcons = nil; NS.UseIcons(); tick(1.5)')
 
 # they do what they say
-ex('WatchXNearby.tbtns[1]:GetScript("OnClick")(WatchXNearby.tbtns[1])')
+ex('WatchXNearby.tbtns[1]:GetScript("OnClick")(WatchXNearby.tbtns[1], "LeftButton")')
 check(ev('WatchXPlanner ~= nil and WatchXPlanner:IsShown()'), "the first: the PvP planner")
-ex('WatchXPlanner:Hide(); WatchXNearby.tbtns[4]:GetScript("OnClick")(WatchXNearby.tbtns[4])')
+ex('WatchXPlanner:Hide(); WatchXNearby.tbtns[5]:GetScript("OnClick")(WatchXNearby.tbtns[5], "LeftButton")')
 check(ev('NS.SettingsShown()') == "main", "the last: the settings")
 ex('NS.CloseWindow()')
+
+# your own: right-click one – what goes there (each once: one already in another place swaps), or nothing
+ex(r'''
+function plain(t) return (tostring(t):gsub("|T.-|t", ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):gsub("^%s+", "")) end
+function menuRow(words) for _, b in ipairs(WatchXMenu.buttons) do if b:IsShown() and plain(b:GetText()):sub(1, #words) == words then return b end end end
+function pick(words) local b = menuRow(words); b:GetScript("OnClick")(b) end
+function rclick(i) local b = WatchXNearby.tbtns[i]; b:GetScript("OnClick")(b, "RightButton") end
+''')
+ex('rclick(2)')
+check(ev('WatchXMenu:IsShown()') and "Title button 2" in str(ev('WatchXMenu.title:GetText()')), "right-click the second: what goes there (%s)" % ev('WatchXMenu.title:GetText()'))
+names = [str(ev('WatchXMenu.buttons[%d]:GetText()' % i)) for i in range(1, ev('#WatchXMenu.buttons') + 1)]
+for want in ("PvP planner", "Killboard", "KOS", "Wanted", "Post a bounty", "Your last death", "Who's online", "Unlock bars", "Nothing here"):
+    check(any(want in n for n in names), "…" + want)
+check(not any("Settings" in n for n in names), "…not the settings (always there)")
+check("|cffffd100Killboard" in str(ev('menuRow("Killboard"):GetText()')), "…the one there now marked")
+ex('pick("Wanted")')
+check(ev('NS.TitleBtns()[2]') == "wanted" and not ev('WatchXMenu:IsShown()'), "Wanted picked: in the second place")
+check(ev(ICONS) == "banner,coin,head,gear", "…on the list at once (%s)" % ev(ICONS))
+ex('rclick(1); pick("Me")')
+check(ev('NS.TitleBtns()[1]') == "me" and ev('NS.TitleBtns()[3]') == "planner", "one from another place: they swap (%s)" % list(ev('NS.TitleBtns()').values()))
+ex('rclick(1); pick("Nothing here")')
+check(ev('NS.TitleBtns()[1]') == "none" and ev(SHOWN) == "2,3,5", "nothing there: it takes no room (%s)" % ev(SHOWN))
+ex('rclick(4); pick("Unlock bars"); WatchXNearby.tbtns[4]:GetScript("OnClick")(WatchXNearby.tbtns[4], "LeftButton")')
+check(ev('NS.IsMoving()'), "Unlock bars in the fourth: a click unlocks")
+ex('WatchXNearby.tbtns[4]:GetScript("OnClick")(WatchXNearby.tbtns[4], "LeftButton")')
+check(not ev('NS.IsMoving()'), "…again: locked")
+ex('WatchXMenu:Hide(); rclick(5)')
+check(not ev('WatchXMenu:IsShown()'), "right-click the settings: no menu – it always stays")
+ex('NS.db.titleBtns = { "gone", "kos" }; NS.TitleBtnsChanged()')
+check(list(ev('NS.TitleBtns()').values()) == ["none", "kos", "none", "none"], "a button that's gone (an older WatchX): nothing there")
+ex('NS.db.titleBtns = nil; NS.TitleBtnsChanged()')
 
 # ping and fps instead, or nothing
 ex('WatchXNearby.stats.GetWidth = function() return 1000 end; NS.db.nearbyTitle = "stats"; tick(1.5)')   # (room for it)
@@ -74,6 +107,19 @@ ex('TITLEBTN:GetScript("OnClick")(TITLEBTN)')
 check(ev('NS.db.nearbyTitle') == "buttons" and ev('TITLEBTN:GetText()') == "Buttons", "a click: buttons again")
 ex('TITLEBTN:GetScript("OnClick")(TITLEBTN)')
 check(ev('NS.db.nearbyTitle') == "stats" and ev('TITLEBTN:GetText()') == "Ping & fps", "and again: ping and fps")
+
+# the settings: Its buttons – a click on a place, the same choice; picking one while ping and fps show: buttons
+ex('NS.RefreshPvPOptions()')
+ex('for _, f in ipairs(FRAMES) do if f.slot == 4 and f.get and f.SetChecked and f:GetParent() ~= WatchXNearby then SLOT4 = f end end')
+check(ev('SLOT4 ~= nil') and ev('SLOT4.spec == nil'), "Settings > Enemies list: Its buttons – the fourth empty")
+ex('NS.db.nearbyTitle = "stats"; SLOT4:GetScript("OnClick")(SLOT4); pick("Killboard")')
+check(ev('NS.TitleBtns()[4]') == "standings" and ev('NS.TitleBtns()[2]') == "none" and ev('SLOT4.spec.key') == "standings",
+      "…a click: the choice; the Killboard moved there (%s)" % list(ev('NS.TitleBtns()').values()))
+check(ev('NS.db.nearbyTitle') == "buttons", "…picked while ping and fps showed: the buttons show")
+ex('NS.db.titleBtns = nil')
+readme = open("../README.md", encoding="utf-8").read()
+ui = open("../UI.lua", encoding="utf-8").read()
+check('"Your own buttons on the Enemies list"' in ui and "right-click one" in readme, "What's new and README")
 
 errs = errors(ev)
 check(len(errs) == 0, "no Lua errors " + (str(errs[0])[:400] if errs else ""))
