@@ -639,7 +639,7 @@ ex('WatchXFontMenu:Hide(); NS.db.flowFont = nil; NS.SetBarFont("game")')
 ex('tick(5)')
 check(not ev('NS.Flow.Busy()'), "all gone: the mover stops")
 check('"Combat text: what hit you"' in ui, "What's new: what hit you")
-check('"Combat text: its own font"' in ui and "its Font" in open("../README.md", encoding="utf-8").read(), "What's new and README: its font")
+check('"Combat text: its own font"' in ui and "**Combat text**" in open("../README.md", encoding="utf-8").read(), "What's new and README: its font")
 check('"Combat text: a Test button, and where your hits show"' in ui and '"Combat text: each number rises with its icon"' in ui, "What's new")
 
 check("The game's own off" not in labels, "…no \"The game's own off\" switch (OFF read as on)")

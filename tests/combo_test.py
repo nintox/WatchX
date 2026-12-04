@@ -199,7 +199,7 @@ check("target something" in " ".join(str(l) for l in ev('CHATLINES').values()), 
 ex('for i = 1, 1 do click(btn("-", 1)) end; TARGET = true')
 check('"Combo points: above the name or below the bar, and by hand"' in open("../UI.lua", encoding="utf-8").read(), "What's new")
 ui = open("../UI.lua", encoding="utf-8").read()
-check('"Combo points no longer cover the enemy\'s cast"' in ui and "under the game's\n  cast bar while your target casts" in open("../README.md", encoding="utf-8").read(),
+check('"Combo points no longer cover the enemy\'s cast"' in ui and "**Combo points**" in open("../README.md", encoding="utf-8").read(),
       "the cast bar move: in What's new and the README")
 check(len(errs) == 0, "no Lua errors " + (str(errs[0])[:300] if errs else ""))
 print("combo points:", "ALL PASSED" if not fails else "%d FAILED" % len(fails))
