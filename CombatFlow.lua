@@ -526,10 +526,10 @@ function F.Combat(unit, action, flag, amount, school)
             F.Add("in", { pre = "-", n = amount, rgb = crit and F.C.hurtCrit or F.C.hurt, big = crit, small = small,
                 icon = sc and Icon(sc[4]) or MELEE })
         elseif action == "HEAL" then
-            if Opt("flowIn") == false then return end
+            if Opt("flowIn") == false or F.Eating("hp") then return end   -- (eating: its ticks from your health)
             F.Add("in", { pre = "+", n = amount, rgb = F.C.healIn, big = crit, icon = Icon("Spell_Holy_Heal") })
         elseif action == "ENERGIZE" then
-            if Opt("flowPower") == false or Opt("flowIn") == false then return end
+            if Opt("flowPower") == false or Opt("flowIn") == false or F.Eating("mp") then return end
             local word, rgb = PowerWord()
             F.Add("in", { pre = "+", n = amount, post = " " .. word, rgb = rgb })
         elseif MISSES[action] then
@@ -627,6 +627,36 @@ function F.PetWatch()
     F.petUnit = unit
     pw:UnregisterEvent("UNIT_COMBAT")
     if unit and not pcall(pw.RegisterUnitEvent, pw, "UNIT_COMBAT", unit) then F.petUnit = nil end
+end
+
+-- Eating, drinking: each tick – "+61" with the food's icon, "+120 Mana" with the drink's – read from your health and
+-- mana as they rise (the game tells addons of a food's tick only now and then). Its own word on them is skipped
+-- meanwhile (F.Combat), so none shows twice. Out of a fight only (you can't eat in one).
+F.vitals = {}
+function F.Eating(what)
+    if InCombatLockdown() or not ns.EatingNow then return nil end
+    local ok, e = pcall(ns.EatingNow)
+    return ok and type(e) == "table" and e[what] or nil
+end
+function F.Prime()   -- (where they are now: the first tick after a fight or a load is a rise from here)
+    F.vitals = { hp = tonumber(Plain(UnitHealth("player"))), mp = tonumber(Plain(UnitPower("player", 0))) }
+end
+function F.Vitals(what)
+    if InCombatLockdown() then F.vitals[what] = nil return end
+    local cur
+    if what == "hp" then cur = Plain(UnitHealth("player")) else cur = Plain(UnitPower("player", 0)) end
+    cur = tonumber(cur)
+    local was = F.vitals[what]
+    F.vitals[what] = cur
+    if not (cur and was and cur > was) or Opt("flowIn") == false then return end
+    local icon = F.Eating(what)
+    if not icon then return end
+    if what == "hp" then
+        F.Add("in", { pre = "+", n = cur - was, rgb = F.C.healIn, icon = icon })
+    elseif Opt("flowPower") ~= false then
+        local c = PowerBarColor and PowerBarColor.MANA
+        F.Add("in", { pre = "+", n = cur - was, post = " " .. ((type(MANA) == "string" and MANA) or "Mana"), rgb = c and { c.r, c.g, c.b } or { 0.4, 0.6, 1 }, icon = icon })
+    end
 end
 
 -- a fight: started, over – then your damage and DPS (what the game let WatchX read of it)
@@ -1074,6 +1104,9 @@ for _, e in ipairs({ "UNIT_SPELLCAST_CHANNEL_START", "UNIT_SPELLCAST_CHANNEL_STO
 end
 if not pcall(ev.RegisterUnitEvent, ev, "UNIT_TARGET", "pet") then pcall(ev.RegisterEvent, ev, "UNIT_TARGET") end
 pcall(ev.RegisterEvent, ev, "UNIT_PET")
+for _, e in ipairs({ "UNIT_HEALTH", "UNIT_POWER_UPDATE" }) do
+    if not pcall(ev.RegisterUnitEvent, ev, e, "player") then pcall(ev.RegisterEvent, ev, e) end
+end
 pcall(ev.RegisterEvent, ev, "NAME_PLATE_UNIT_ADDED")
 if not pcall(ev.RegisterUnitEvent, ev, "UNIT_AURA", "player", "target") then pcall(ev.RegisterEvent, ev, "UNIT_AURA") end
 pcall(ev.RegisterEvent, ev, "PLAYER_TARGET_CHANGED")
@@ -1087,7 +1120,7 @@ ev:SetScript("OnEvent", function(_, e, a1, a2, a3, a4, a5)
     end
     if e == "PLAYER_ENTERING_WORLD" then
         F.money, F.xp = nil, nil
-        F.Money(); F.XP()
+        F.Money(); F.XP(); ns.Safe("combat text", F.Prime)
         ns.Safe("combat text", F.Refresh)
         return
     end
@@ -1096,7 +1129,11 @@ ev:SetScript("OnEvent", function(_, e, a1, a2, a3, a4, a5)
         if e == "PLAYER_MONEY" then F.Money() elseif e == "PLAYER_XP_UPDATE" then F.XP() end   -- (kept current for when it's on)
         return
     end
-    if e == "UNIT_COMBAT" then
+    if e == "UNIT_HEALTH" then
+        if a1 == "player" and not InCombatLockdown() then ns.Safe("combat text", F.Vitals, "hp") end
+    elseif e == "UNIT_POWER_UPDATE" then
+        if a1 == "player" and a2 == "MANA" and not InCombatLockdown() then ns.Safe("combat text", F.Vitals, "mp") end
+    elseif e == "UNIT_COMBAT" then
         if a1 == "player" or a1 == "target" then ns.Safe("combat text", F.Combat, a1, a2, a3, a4, a5) end
     elseif e == "UNIT_SPELLCAST_SUCCEEDED" then
         if a1 == "player" then ns.Safe("combat text", F.Cast, a3)
@@ -1120,7 +1157,7 @@ ev:SetScript("OnEvent", function(_, e, a1, a2, a3, a4, a5)
     elseif e == "PLAYER_TARGET_CHANGED" then
         if Opt("flowOut") ~= false then ns.Safe("combat text", F.ScanTarget); ns.Safe("combat text", F.PetWatch) end
     elseif e == "PLAYER_REGEN_DISABLED" then F.FightStart()
-    elseif e == "PLAYER_REGEN_ENABLED" then ns.Safe("combat text", F.FightEnd)
+    elseif e == "PLAYER_REGEN_ENABLED" then ns.Safe("combat text", F.FightEnd); ns.Safe("combat text", F.Prime)
     elseif e == "PLAYER_MONEY" then ns.Safe("combat text", F.Money)
     elseif e == "PLAYER_XP_UPDATE" then if a1 == "player" or a1 == nil then ns.Safe("combat text", F.XP) end
     elseif e == "PLAYER_LEVEL_UP" then ns.Safe("combat text", F.Level, a1)

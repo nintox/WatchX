@@ -10953,6 +10953,19 @@ do (function()
         return out
     end
 
+    -- what you're on now: { hp = the food's icon, mp = the drink's } – nil: neither (the combat text's ticks)
+    function ns.EatingNow()
+        local out
+        for _, a in ipairs(Find()) do
+            if (a.kind == "hp" or a.kind == "mp" or a.kind == "both") and (a.left == nil or a.left > 0) then
+                out = out or {}
+                if a.kind ~= "mp" then out.hp = out.hp or a.icon or FOOD end
+                if a.kind ~= "hp" then out.mp = out.mp or a.icon or WATER end
+            end
+        end
+        return out
+    end
+
     -- Your buffs changed: looked at again on the next tick – or, while nothing shows, once a moment later (a burst
     -- of aura changes in a fight is one look, not dozens).
     local ev, waiting = CreateFrame("Frame"), false
@@ -22124,6 +22137,10 @@ end)() end
 -- Every new feature gets a line here, and a tick in the setup guide.
 do (function()
     local NEWS = {   -- newest first
+        { v = "2.48.8", items = {
+            { "Combat text: every tick while you eat or drink", "Eating or drinking, each tick now rises in the combat text – \"+61\" with the food's icon, \"+120 Mana\" with the drink's – not just the first: WatchX reads them from your health and mana as they come back.",
+              "Interface\\Icons\\INV_Drink_18", function() if ns.Flow then if not ns.Flow.On() then ns.Flow.Set(true) end ns.OpenWindow("flow") end end },
+        } },
         { v = "2.48.7", items = {
             { "Druids: your mana in bear and cat form", "A small bar of its own with your mana while a form shows rage or energy – so you know what's left for a heal when you shift out. In the Health & power bar's look; Unlock bars: drag it, it lines up with the others. On for druids (Settings > Health & power: Mana in bear & cat form). /wx res – a test.",
               "Interface\\Icons\\Ability_Racial_BearForm", function() if ns.ResDemo then ns.ResDemo() end end },

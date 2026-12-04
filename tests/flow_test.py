@@ -281,6 +281,31 @@ ex('NS.db.flowPet = false; n = #LOG; pethit(58)')
 check(ev('#LOG') == ev('n'), "\"Your pet's hits\" unticked: not shown")
 ex('NS.db.flowPet = true; PET = false')
 
+# eating and drinking: each tick, with the food's / the drink's icon – from your health and mana as they rise
+ex(r'''
+clearLanes()
+HPV, MPV, EAT = 1000, 500, nil
+UnitHealth = function(u) return HPV end
+local oP = UnitPower
+UnitPower = function(u, t) if u == "player" and t == 0 then return MPV end return oP(u, t) end
+NS.EatingNow = function() return EAT end
+fire("PLAYER_REGEN_ENABLED")
+''')
+ex('EAT = { hp = 133950 }; n = #LOG; for i = 1, 4 do tick(2); HPV = HPV + 61; fire("UNIT_HEALTH", "player") end')
+check(ev('#LOG') == ev('n') + 4 and txt("in") == "+61" and ev('last("in").icon') == 133950 and rgb("in") == C("healIn"),
+      "eating: each of 4 ticks, +61 with the food's icon (%d)" % (ev('#LOG') - ev('n')))
+ex('n = #LOG; fire("UNIT_COMBAT", "player", "HEAL", "", 61, 2)')
+check(ev('#LOG') == ev('n'), "…the game's word on a tick too: not shown twice")
+ex('EAT = { mp = 132794 }; n = #LOG; for i = 1, 3 do tick(2); MPV = MPV + 120; fire("UNIT_POWER_UPDATE", "player", "MANA") end')
+check(ev('#LOG') == ev('n') + 3 and txt("in") == "+120 Mana" and ev('last("in").icon') == 132794, "drinking: +120 Mana each tick, the drink's icon")
+ex('n = #LOG; fire("UNIT_COMBAT", "player", "ENERGIZE", "", 120, 0)')
+check(ev('#LOG') == ev('n'), "…not twice")
+ex('EAT = nil; n = #LOG; tick(2); HPV = HPV + 20; fire("UNIT_HEALTH", "player"); MPV = MPV + 30; fire("UNIT_POWER_UPDATE", "player", "MANA")')
+check(ev('#LOG') == ev('n'), "not eating: your regen isn't shown")
+ex('EAT = { hp = 133950 }; n = #LOG; HPV = HPV - 300; fire("UNIT_HEALTH", "player")')
+check(ev('#LOG') == ev('n'), "health going down while eating: nothing")
+ex('EAT = nil')
+
 # hidden numbers: still drawn
 ex('HID = 555; local o = issecretvalue; issecretvalue = function(v) return v == HID or o(v) end; hit("player", "WOUND", "", HID)')
 check(txt("in") == "-555", "a number hidden from addons: drawn all the same (%s)" % txt("in"))
