@@ -643,6 +643,14 @@ check('"Combat text: its own font"' in ui and "its Font" in open("../README.md",
 check('"Combat text: a Test button, and where your hits show"' in ui and '"Combat text: each number rises with its icon"' in ui, "What's new")
 
 check("The game's own off" not in labels, "…no \"The game's own off\" switch (OFF read as on)")
+# In a fight: +Combat / -Combat, the killing blow and dispels, with their sounds – here, with combat text on or off
+for want in ("+Combat / -Combat", "Killing blow", "Dispels", "    what I dispel", "    dispelled off me", "Sound: +Combat", "Sound: killing blow", "Sound: dispelled off you"):
+    check(want in labels, "In a fight: " + want.strip())
+check(ev(pg + '.fightTest ~= nil'), "…its Test (+Combat, then -Combat)")
+ex('function switchFor(text) for _, f in ipairs(FRAMES) do if f.nameFS and f.nameFS.GetText and f.nameFS:GetText() == text then return f end end end')
+ex('NS.db.combatText = nil; NS.RefreshFlowPage(); local sw = switchFor("+Combat / -Combat"); SWWAS = sw:GetChecked(); sw:SetChecked(true); sw:GetScript("OnClick")(sw)')
+check(not ev('SWWAS') and ev('NS.db.combatText') == True, "…+Combat / -Combat: off to start, a click: on")
+ex('NS.db.combatText = nil')
 check('{ "Combat text", "WatchX\'s own combat text' in ui and 'Tick("Combat text"' in ui and 'module("Combat text"' in ui, "What's new, the setup guide, the main page")
 readme = open("../README.md", encoding="utf-8").read()
 check("/wx flow" in readme, "README")

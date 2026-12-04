@@ -35,7 +35,7 @@ Again any time: **What's new** at the top of the settings, or `/wx new`.
   enemy dispels a buff off you (Dispel Magic, Purge, Devour Magic, Shield Slam …) and who it was. No combat log on
   Forever, so it's read from which aura just went and who cast at that moment; a shield a hit broke doesn't count.
   `/wx dispel` shows both; `/wx dispel why` tells what it saw lately.
-- **Killboard** (History > Standings, `/wx standings`) – every kill on an enemy player by you, your guild or friends,
+- **Killboard** (the Enemies window > Killboard, or the crown in the list's title, `/wx standings`) – every kill on an enemy player by you, your guild or friends,
   and every time one kills one of you, shared like KOS. You, your guild and your friends ranked by KOS kills, then
   bounties: KOS kills, bounties and gold, killed by KOS, top KOS target, GAMER #1; click one for their card, the
   latest under it.
@@ -109,7 +109,7 @@ Again any time: **What's new** at the top of the settings, or `/wx new`.
   to spot 1 or spot 2 (two places you put yourself), and pick how they line up: out from the middle, right, left, down
   or up, in turn or newest first, or one at a time; size and spacing too. In a fight too: the game shows them itself in
   its own aura groups, close together, stacks and time left on them. General > Class procs. `/wx procs` to test.
-- **History** – everyone you've met: kills, deaths, last seen, notes, guilds.
+- **The Enemies window** (click the list's title) – everyone you've met: kills, deaths, last seen, notes, guilds.
 - **Avoid list** – friendly players you don't want to play with: right-click them (their frame, the target, a name in
   chat) – Avoid; tooltip, group warning, a mark in chat.
 - **KOS shared** – your KOS list goes to your guild and friends who run WatchX, and theirs to you ("KOS from Bob");

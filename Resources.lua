@@ -1325,8 +1325,8 @@ function ns.BuildResourceSettings()
     check("While you eat or drink", "how far it still takes you, lit after the fill – 54% » 95%, like the eating timer's icon", "resEat", true)
     ns.GoRow(page, L + 4, CTRL, y, "Combo points", "combo", "Combo points", "rogues and druids: their own page – Your class")
     y = y - 27
-    cycle("Your shields", "on the health bar like Blizzard's (a striped field after your health) · their own bar · both",
-        "shieldWhere", "bar", { "bar", "health", "both" }, { health = "Health bar", bar = "Own bar", both = "Both" })
+    ns.GoRow(page, L + 4, CTRL, y, "Your shields", "shield", "Shield", "on the health bar, their own bar, or both – its page")
+    y = y - 27
     cycle("Order", "which bar goes on top – your health, or your mana (rage, energy)", "resOrder", "hp", { "hp", "mp" },
         setmetatable({ hp = "Health on top" }, { __index = function(_, k) if k == "mp" then return R.PowerWord() .. " on top" end end }))
     cycle("When", "in a fight and when you're not full · only in a fight · faded out of a fight · always", "resShow", "fight",

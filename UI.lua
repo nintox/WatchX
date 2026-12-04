@@ -8017,7 +8017,7 @@ function ns.CardsTest()
     local d, s = db(), ns.cardSeen or {}
     local function OnOff(v) return v and "|cff40ff40on|r" or "|cffff4040off|r" end
     local plates = not GetCVar or GetCVar("nameplateShowEnemies") == "1"
-    ns.Print("Cards: KOS " .. OnOff(d.kosAlert ~= false) .. " · WANTED " .. OnOff(d.wantedAlert ~= false)
+    ns.Print("Cards: New enemy " .. OnOff(d.newEnemyCard == true) .. " · KOS " .. OnOff(d.kosAlert ~= false) .. " · WANTED " .. OnOff(d.wantedAlert ~= false)
         .. " · Stealth " .. OnOff(d.stealthWarn ~= false) .. " · Enemies list " .. OnOff(d.nearby)
         .. (d.nearby and "" or " |cffffd100(the cards need it: /wx nearby on)|r")
         .. (plates and (" · nameplates out to " .. tostring(GetCVar and GetCVar("nameplateMaxDistance") or "?") .. " yd") or " · |cffffd100enemy nameplates off|r (V) – only your target and mouseover are seen"))
@@ -8034,7 +8034,8 @@ function ns.CardsTest()
     local by = s.tricksBy or {}   -- (their potions and cooldowns: how each was seen)
     ns.Print(("Their potions & cooldowns seen: %d from their casts · %d from the news of their buffs · %d on them when their plate came · %d from debuffs on you and yours")
         :format(by.cast or 0, by.buff or 0, by.scan or 0, by.debuff or 0))
-    local list = {
+    local list = {   -- (all four: the new enemy's too, switched on or off)
+        { "enemy", { name = "Example Mage", class = "MAGE", level = 60, sample = true } },
         { "kos", { name = "Example Rogue", class = "ROGUE", level = 60, guild = "Example Guild", sample = true } },
         { "wanted", { name = "Example Warrior", class = "WARRIOR", level = 58, sample = true }, "WANTED!  50g" },
         { "stealth", { name = "Example Druid", class = "DRUID", level = 60, sample = true } },
@@ -8719,7 +8720,7 @@ local HELP = {
         Bullet(G .. "Something odd? Type /wx log.|r"),
     } },
 }
-local HELP_FOOT = G .. "/wx|r  settings     " .. G .. "/wx test     /wx guide     /wx lock|r"
+local HELP_FOOT = G .. "/wx|r  settings     " .. G .. "/wx setup|r  the setup guide     " .. G .. "/wx commands|r  all of them"
 
 local function BuildHelp()
     local f = CreateFrame("Frame", "WatchXHelp", UIParent)
@@ -8854,7 +8855,11 @@ local function InitMinimap()
             tt:AddLine("WatchX")
             tt:AddLine(" ")
             local any = false
-            for _, mob in ipairs(ns.GetMobList()) do
+            if db().scanOn == false then   -- (the scan off – the normal: no rares listed as "not seen")
+                any = true
+                tt:AddLine("Rare scan: off", 0.6, 0.6, 0.6)
+            end
+            for _, mob in ipairs(db().scanOn ~= false and ns.GetMobList() or {}) do
                 if mob.enabled then
                     any = true
                     local _, short, detail = ns.GetMobStatus(mob.name)
@@ -8863,7 +8868,7 @@ local function InitMinimap()
             end
             if not any then tt:AddLine("No mobs watched", 0.6, 0.6, 0.6) end
             tt:AddLine(" ")
-            tt:AddLine("|cffffd100Click:|r Enemies (everyone you've met)   |cffffd100Right-click:|r settings", 1, 1, 1)
+            tt:AddLine("|cffffd100Click:|r the Enemies window   |cffffd100Right-click:|r settings", 1, 1, 1)
             tt:AddLine("|cffffd100Ctrl-click:|r PvP planner   |cffffd100Shift-click:|r how it works", 1, 1, 1)
         end,
     })
@@ -21995,9 +22000,9 @@ function ns.InitUI()
     if ns.InitPlanner then ns.Safe("pvp planner", ns.InitPlanner) end
     if ns.InitResources then ns.Safe("health & power", ns.InitResources) end
     RefreshMini()
-    if not db().helpSeen then   -- the guide opens by itself the first time
+    if not db().helpSeen then   -- "How it works" by itself once – not on a new install: the setup guide opens then
         db().helpSeen = true
-        C_Timer.After(4, ns.ShowHelp)
+        if db().wizardSeen then C_Timer.After(4, ns.ShowHelp) end
     end
 end
 end
@@ -22469,6 +22474,8 @@ end)() end
 do (function()
     local NEWS = {   -- newest first
         { v = "2.48.11", items = {
+            { "A tidier WatchX", "The settings' first page is grouped like the list on the left (Your bars, Your class, PvP, Leveling, Alerts & scan, Guild). +Combat / -Combat, the killing blow and dispels – and their sounds – are together on the Combat text page (In a fight); the class procs' sound on its own page (Procs & cooldowns). Pages for another class (Combo points, Portal seller) are left out of the list. The same names everywhere: the Enemies window, Killboard, Guilds, Put on KOS, Post a bounty. The setup guide has a page for each group, with every part in it. /wx commands – all of them.",
+              "Interface\\Icons\\INV_Misc_Gear_01", function() if ns.OpenWindow then ns.OpenWindow("main") end end },
             { "Your own buttons on the Enemies list", "The buttons in the Enemies list's title are yours to choose now: right-click one on the list – or Settings > Enemies list, Its buttons – and put another there: the Killboard, KOS, Wanted, Post a bounty, your last death, Who's online, Unlock bars … or nothing. Four places; Settings always stays at the right end.",
               "Interface\\Icons\\INV_Misc_Gear_01", function() if ns.OpenWindow then ns.OpenWindow("enemies") end end },
             { "Combat text: its own font", "The combat text now really is in the bars' font (it came out in WoW's text font) – and Font, under Look on its page, lets you pick another for it alone: any of the bars' list, each written in itself. Mana ticks in the blue of your mana bar, not the game's dark blue.",

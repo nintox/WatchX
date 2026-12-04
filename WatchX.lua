@@ -6213,7 +6213,7 @@ local function OnSlash(input)
         if ns.ToggleSettings then ns.ToggleSettings("main") end
     elseif cmd == "settings" or cmd == "options" or cmd == "config" then
         if ns.OpenSettings then ns.OpenSettings() end
-    elseif cmd == "guide" or cmd == "help" or cmd == "howto" then
+    elseif cmd == "help" or cmd == "howto" then
         if ns.ShowHelp then ns.ShowHelp() end
     elseif cmd == "test" then
         ns.SendTest()
@@ -6543,11 +6543,15 @@ local function OnSlash(input)
         local lines = (rest == "previous" and db.previousLog) or db.log or {}
         Print((rest == "previous" and "Previous" or "This") .. " session's log (" .. #lines .. " lines):")
         for i = math.max(1, #lines - 24), #lines do DEFAULT_CHAT_FRAME:AddMessage("  " .. lines[i]) end
-    else
-        Print("Commands: /wx (settings) | guide | test | add <name> | "
-            .. "remove <name> | profile [name] | enemy | friend | nearby [on|off|test] | xp | buffs [name|test] | swing | range [demo|attach|free] | shield [why] | hp | procs | avoid [name: note] | wanted [name: reward note] | rares | mem | auras | attack | online | font | liminal [town] | flow [on|off|test|why] | find <words> | afk [minutes] | instant | list | mini | quiet | alert | move | lock | unlock | minimap | sound | "
-            .. "whisper | dead [name] | "
-            .. "respawn <min> [name] | reset | log [previous]")
+    else   -- (an unknown one, or /wx commands)
+        if cmd ~= "commands" and cmd ~= "" then Print("No /wx " .. cmd .. " – these are:") end
+        Print("Commands – /wx: the settings · setup: the setup guide · new: what's new · help: how alerts work · find <words>")
+        Print("  PvP: enemies [on|off|test] · cards · standings · me · kos · death · wanted [name: reward] · avoid [name: note] · plan · stance · plates test")
+        Print("  Bars: res · cast · swing · shield [why] · range [demo|attach|free] · hp · procs · pulse · dispel · kb · flow [on|off|test|why] · font · size <percent>")
+        Print("  Leveling: xp · buffs [name|test] · rebuff · spells")
+        Print("  Map & guild: guild [on|off|show|hide] · online · ports [macro] · sell [log|test] · liminal [town] · scroll")
+        Print("  Rare scan: add <name> · remove <name> · list · rares · profile [name] · respawn <min> [name] · test")
+        Print("  Other: unlock · lock · minimap · mini · dark · snapback · export · log [previous] · reset")
     end
 end
 SlashCmdList.WATCHX = function(input) ns.Safe("/wx", OnSlash, input) end

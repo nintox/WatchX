@@ -200,7 +200,9 @@ ex('gone("nameplate21"); NS.db.stealthGuess = true; hide(); tick(10)')
 
 # 8) /wx cards shows each one
 ex('hide(); tick(10); NS.CardsTest()')
-check(ev('card()').startswith("Kill on sight!"), "/wx cards: the KOS card first")
+check(ev('card()') != "" and not ev('card()').startswith("Kill on sight!"), "/wx cards: the new enemy's card first (%s)" % ev('card()'))
+ex('tick(3.6)')
+check(ev('card()').startswith("Kill on sight!"), "then KOS")
 ex('tick(3.6)')
 check(ev('card()').startswith("WANTED!  50g"), "then WANTED")
 ex('tick(3.6)')
