@@ -27,6 +27,7 @@ def check(cond, what):
 
 ex(r'''
 FriendsFrame = CreateFrame("Frame", "FriendsFrame"); FriendsFrame:RegisterEvent("WHO_LIST_UPDATE")
+LFGWhoListFrame = CreateFrame("Frame", "LFGWhoListFrame"); LFGWhoListFrame:RegisterEvent("WHO_LIST_UPDATE")
 local oE, oN = UnitExists, UnitName
 UnitExists = function(u) if PARTY[u] then return true end return oE(u) end
 UnitName = function(u) if PARTY[u] then return PARTY[u] end return oN(u) end
@@ -77,6 +78,7 @@ ex('T = T + 10')
 check(ev('L.Search()') is True, "Search on a click")
 check(ev('WHOQ[#WHOQ]') == 'z-"Stranglethorn Vale"', "the game asked who's in its zone: " + str(ev('WHOQ[#WHOQ]')))
 check(not ev('FriendsFrame:IsEventRegistered("WHO_LIST_UPDATE")') and ev('WHOTOUI') is True, "its answer to us only: the Who window not opened by it")
+check(not ev('LFGWhoListFrame:IsEventRegistered("WHO_LIST_UPDATE")'), "…nor the group finder's Who list")
 check(ev('L.Search()') is False and ev('#WHOQ') == 1, "again at once: no second /who")
 ex(r'''NS.db.avoid = NS.db.avoid or {}''')
 ex(r'''who({
@@ -89,7 +91,8 @@ check(ev('rows()') == "Anna,Bo,Zed", "the answer: in that zone, not you, in orde
 check(ev('WatchXLiminal.state:GetText()').find("3 found") >= 0 and "resting" in ev('WatchXLiminal.state:GetText()')
       and "scroll ×3" in ev('WatchXLiminal.state:GetText()'), "the top line: resting, the scrolls, how many found")
 ex('tick(1.5, 0.25)')
-check(ev('FriendsFrame:IsEventRegistered("WHO_LIST_UPDATE")'), "the Who window hears its event again after")
+check(ev('FriendsFrame:IsEventRegistered("WHO_LIST_UPDATE")') and ev('LFGWhoListFrame:IsEventRegistered("WHO_LIST_UPDATE")'),
+      "the Who windows hear their event again after")
 ex('WHOS = {}; fire("WHO_LIST_UPDATE")')
 check(ev('rows()') == "Anna,Bo,Zed", "a /who of someone else (not ours): the list stays")
 

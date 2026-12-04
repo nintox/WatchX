@@ -119,10 +119,12 @@ function L.Resting() return Call(IsResting) == true end
 
 -- ---------------------------------------------------------------- the search: /who in its zone
 local function Restore()
-    if L.unhooked then   -- (a moment later: the answer that's going round now not to it as well)
+    if L.unhooked then   -- (a moment later: the answer that's going round now not to them as well)
+        local muted = L.unhooked
         L.unhooked = nil
         C_Timer.After(1, function()
-            if not L.unhooked and FriendsFrame and FriendsFrame.RegisterEvent then pcall(FriendsFrame.RegisterEvent, FriendsFrame, "WHO_LIST_UPDATE") end
+            if L.unhooked then return end
+            for _, f in ipairs(muted) do if f.RegisterEvent then pcall(f.RegisterEvent, f, "WHO_LIST_UPDATE") end end
         end)
     end
     if whoToUi ~= nil and C_FriendList and C_FriendList.SetWhoToUi then pcall(C_FriendList.SetWhoToUi, whoToUi) end
@@ -142,7 +144,15 @@ function L.Search()
     if type(send) ~= "function" then note = "|cffff8040This game has no /who for addons.|r" L.Paint() return false end
     whoAt, waiting = GetTime(), true
     -- its answer to us only: the game's Who window not opened by it, nothing in the chat
-    if FriendsFrame and FriendsFrame.UnregisterEvent then pcall(FriendsFrame.UnregisterEvent, FriendsFrame, "WHO_LIST_UPDATE"); L.unhooked = true end
+    -- (the game's Who windows: the friends list's, and the group finder's own Who list – it opens itself on an answer)
+    local muted = L.unhooked or {}
+    for _, f in ipairs({ FriendsFrame or false, WhoFrame or false, LFGWhoListFrame or false }) do
+        if f and f.UnregisterEvent and f.IsEventRegistered and f:IsEventRegistered("WHO_LIST_UPDATE") then
+            pcall(f.UnregisterEvent, f, "WHO_LIST_UPDATE")
+            muted[#muted + 1] = f
+        end
+    end
+    L.unhooked = muted
     if FL and FL.SetWhoToUi then L.setting = true; pcall(FL.SetWhoToUi, true); L.setting = nil end
     local ok = pcall(send, ('z-"%s"'):format(t[2]))
     if not ok then waiting = nil; Restore(); note = "|cffff8040The game refused the search.|r" L.Paint() return false end

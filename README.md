@@ -208,8 +208,8 @@ Again any time: **What's new** at the top of the settings, or `/wx new`.
   yet" in gold – today's portals and gold, a trade open now (a buyer or not), and What happened: every request,
   whisper, invite, portal and trade. Right-click a buyer: paid by your word.
 - Liminal Passage: `/wx liminal` (or "Find someone there" under the scroll in the teleports list) – pick a town with
-  an inn, or a city (Forever's own towns too: Mount Hyjal, Riverglades, Zephras Isle, Shen'dralas, Azshara, Dalaran), and Search: who's in its zone now (the game's /who – one a click, a few seconds apart; its Who window stays
-  shut). The ones in the town itself – its inn too – come first, where they are in gold. Ask one of them (a whisper – yours or WatchX's, `{town}` for where to), or Ask the next: one at a
+  an inn, or a city (Forever's own towns too: Mount Hyjal, Riverglades, Zephras Isle, Shen'dralas, Azshara, Dalaran), and Search: who's in its zone now (the game's /who – one a click, a few seconds apart; its Who windows stay
+  shut, the group finder's too). The ones in the town itself – its inn too – come first, where they are in gold. Ask one of them (a whisper – yours or WatchX's, `{town}` for where to), or Ask the next: one at a
   time, nobody twice in half an hour. One you asked invites you: accepted (a tick). In their group, "Passage to …"
   uses your Scroll of Liminal Passage on them; Thanks & leave at the end. Replies show on their line.
 - Buff warnings before and when a buff runs out. Profiles for different setups – each character remembers its own.
