@@ -376,6 +376,56 @@ ex('NS.db.flowPet = false; n = #LOG; pethit(58)')
 check(ev('#LOG') == ev('n'), "\"Your pet's hits\" unticked: not shown")
 ex('NS.db.flowPet = true; PET = false')
 
+# Your hits on other mobs (Arcane Explosion, Blizzard …): each nameplate's – yours just after your cast in that school,
+# your channel's ticks, or (alone) on a mob that's fighting you; never your target twice, nor a friend
+ex(r'''
+NS.Flow.Clear(); GROUP = false; SWING = false; THREAT = {}
+FOES = { nameplate8 = true, nameplate9 = true, nameplate3 = true }
+UnitCanAttack = function(a, u) return FOES[u] == true end
+UnitThreatSituation = function(a, u) return THREAT[u] end
+local oUU = UnitIsUnit
+UnitIsUnit = function(a, b) if a == "nameplate3" and b == "target" then return true end return oUU(a, b) end
+PLATE8 = CreateFrame("Frame", nil, UIParent)
+C_NamePlate.GetNamePlateForUnit = (function(o) return function(u) if u == "nameplate8" then return PLATE8 end return o(u) end end)(C_NamePlate.GetNamePlateForUnit)
+C_Spell.IsSpellHarmful = (function(o) return function(id) return id == 1449 or o(id) end end)(C_Spell.IsSpellHarmful)
+C_Spell.GetSpellTexture = (function(o) return function(id) if id == 1449 then return 136116 end return o(id) end end)(C_Spell.GetSpellTexture)
+function aoe(u, n, school, flag) fire("UNIT_COMBAT", u, "WOUND", flag or "", n, school or 64) end
+''')
+check(ev('NS.Flow.hearingAoe') is True, "on: every nameplate's hits heard")
+ex('tick(3); fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-20", 1449); n = #LOG; aoe("nameplate8", 207); aoe("nameplate9", 300, 64, "CRITICAL")')
+check(ev('#LOG') == ev('n') + 2 and ev('LOG[#LOG - 1].text') == "207" and ev('last("out").text') == "300!" and ev('last("out").icon') == 136116,
+      "Arcane Explosion on two mobs: both, with its icon, the crit big")
+ex('n = #LOG; aoe("nameplate3", 199)')
+check(ev('#LOG') == ev('n'), "…on your target's nameplate: not twice (your target's own news shows it)")
+ex('n = #LOG; FOES.nameplate9 = nil; aoe("nameplate9", 150); FOES.nameplate9 = true')
+check(ev('#LOG') == ev('n'), "…a friend's nameplate: nothing")
+ex('tick(2); n = #LOG; aoe("nameplate8", 120)')
+check(ev('#LOG') == ev('n'), "alone, long after your cast, the mob not fighting you: not yours")
+ex('THREAT.nameplate8 = 1; n = #LOG; aoe("nameplate8", 121)')
+check(ev('#LOG') == ev('n') + 1, "alone, a mob fighting you (your DoT, your area spell): yours")
+# in a group: only just after your cast (its school, once known) or your channel
+ex('GROUP = true; OTHERS = {}; n = #LOG; aoe("nameplate8", 122)')
+check(ev('#LOG') == ev('n'), "in a group, no cast of yours: others' hits left out")
+ex('fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-21", 1449); n = #LOG; aoe("nameplate8", 90, 1); aoe("nameplate9", 205)')
+check(ev('#LOG') == ev('n') + 1 and ev('last("out").text') == "205", "…just after your cast: its arcane hit yours, a warrior's swing not")
+ex('NS.Flow.schoolOf[1449] = 64; fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-22", 1449); n = #LOG; aoe("nameplate8", 300, 16); aoe("nameplate8", 210, 64)')
+check(ev('#LOG') == ev('n') + 1 and ev('last("out").text') == "210", "…its school known (arcane): a frost hit then isn't yours")
+ex('tick(2); fire("UNIT_SPELLCAST_CHANNEL_START", "player", "Cast-23", 5143); n = #LOG; aoe("nameplate9", 77, 64)')
+check(ev('#LOG') == ev('n') + 1 and ev('last("out").icon') == 136096, "your channel's ticks on another mob: yours, its icon")
+ex('fire("UNIT_SPELLCAST_CHANNEL_STOP", "player", "Cast-23", 5143); tick(1); GROUP = false')
+# over your target: each over its own mob; the fight's damage counts them; off: none
+ex('NS.db.flowOnTarget = true; fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-24", 1449); aoe("nameplate8", 211)')
+check(ev('select(2, last("out").line:GetPoint(1)) == PLATE8'), "over your target: rising from the mob it hit")
+ex('NS.db.flowOnTarget = false; tick(5); fire("PLAYER_REGEN_DISABLED"); fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-25", 1449); aoe("nameplate8", 400); aoe("nameplate9", 600); tick(10); fire("PLAYER_REGEN_ENABLED")')
+check("1000 damage" in txt("note"), "after a fight: the other mobs' hits in your damage (%s)" % txt("note"))
+ex('NS.db.flowAoe = false; NS.Flow.Refresh(); fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-26", 1449); n = #LOG; aoe("nameplate8", 212)')
+check(ev('#LOG') == ev('n') and ev('NS.Flow.hearingAoe') is False, "\"Your hits on other mobs too\" off: not heard, none")
+ex('NS.db.flowAoe = nil; NS.Flow.Refresh(); THREAT = {}')
+check('"Your hits on other mobs too"' in open("../CombatFlow.lua", encoding="utf-8").read(), "its switch on the Combat text page")
+uitext = open("../UI.lua", encoding="utf-8").read()
+check('{ "Combat text: your area spells on every mob"' in uitext and 'Tick("…your hits on other mobs too"' in uitext
+      and "area spells on every mob" in open("../README.md", encoding="utf-8").read(), "What's new, the setup guide, README")
+
 # eating and drinking: each tick, with the food's / the drink's icon – from your health and mana as they rise
 ex(r'''
 clearLanes()

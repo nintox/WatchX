@@ -22,7 +22,7 @@ local function Plain(v)
 end
 F.DEF = { flowOn = false, flowBlizz = true, flowIn = true, flowPower = true, flowMiss = true, flowAuras = false,
     flowOut = true, flowGroupAll = false, flowSummary = true, flowNote = true, flowLoot = true, flowMoney = true,
-    flowXP = true, flowRep = true, flowHonor = true, flowSkill = true, flowIcons = true, flowOnTarget = false, flowPet = true, flowLand = true, flowGame = false, flowSize = 18, flowCrit = 1.75 }
+    flowXP = true, flowRep = true, flowHonor = true, flowSkill = true, flowIcons = true, flowOnTarget = false, flowPet = true, flowAoe = true, flowLand = true, flowGame = false, flowSize = 18, flowCrit = 1.75 }
 local function Opt(k)
     local d = db()
     local v = d and d[k]
@@ -378,6 +378,7 @@ function F.Cast(spellID)
     local icon = S and S.GetSpellTexture and Plain(S.GetSpellTexture(id)) or (GetSpellTexture and Plain(GetSpellTexture(id)))
     local q = F.casts
     q[#q + 1] = { id = id, icon = icon, at = GetTime(), hits = 0, harm = harm, help = help, max = 1, travel = F.Travel(id) }
+    if harm ~= false then F.lastHarm = { id = id, icon = icon, at = q[#q].at, travel = q[#q].travel } end   -- (its hits on other mobs too)
     if #q > 6 then table.remove(q, 1) end
 end
 -- A spell that flies (Frostbolt, Fireball, Shadow Bolt, Wrath, shots, a wand): the game tells of its hit as it's
@@ -833,6 +834,72 @@ function F.PetWatch()
     if unit and not pcall(pw.RegisterUnitEvent, pw, "UNIT_COMBAT", unit) then F.petUnit = nil end
 end
 
+-- Your hits on other mobs than your target (Arcane Explosion, Blizzard, Whirlwind, Multi-Shot, Consecration …): what
+-- the game says of each nameplate. Yours: just after a cast of yours that hits in that school (any number of them – an
+-- area spell hits them all), your channel's ticks, or – alone – any on a mob that has you on its threat list. In a
+-- group, others' hits on those are left out. Over your target: each rises from its own mob; else the right lane.
+F.lastHarm = nil   -- { id, icon, at, travel }: your last harmful cast
+function F.AoeOn()
+    return On() and Opt("flowOut") ~= false and Opt("flowGame") ~= true and Opt("flowAoe") ~= false
+end
+local function Threat(unit)   -- has it you on its threat list (a mob you're fighting)?
+    if not UnitThreatSituation then return false end
+    local ok, v = pcall(UnitThreatSituation, "player", unit)
+    return ok and Plain(v) ~= nil
+end
+function F.AoeMine(unit, school)
+    local now = GetTime()
+    local physical = school == nil or school == 1
+    local h = F.lastHarm
+    if h and now - h.at <= 1.2 + (h.travel or 0) then
+        local known = F.schoolOf[h.id]
+        if (known and known == school) or (not known and (not physical or not (IsInGroup and IsInGroup()))) then
+            return true, h.icon or SchoolIcon(school), "your cast hits more than your target"
+        end
+    end
+    local ch = F.channel
+    if ch and (not ch.stop or now - ch.stop < 0.6) then
+        local known = F.schoolOf[ch.id]
+        if school and ((known and known == school) or (not known and not physical)) then return true, ch.icon, "your channel" end
+    end
+    if not (IsInGroup and IsInGroup()) and unit ~= F.petUnit and Threat(unit) then
+        return true, (physical and F.Swinging()) and F.SwingIcon() or nil, "you're alone, and it's fighting you"
+    end
+    return false, nil, "not shown: not your target, not just after your cast"
+end
+function F.AoeCombat(unit, action, flag, amount, school)
+    if not F.AoeOn() then return end
+    action, flag, school = Plain(action), Plain(flag), Plain(school)
+    if action ~= "WOUND" and not MISSES[action] then return end
+    if Plain(UnitIsUnit(unit, "target")) == true then return end   -- (your target: heard as such)
+    if Plain(UnitCanAttack("player", unit)) ~= true then return end
+    local mine, icon, why = F.AoeMine(unit, school)
+    F.Why(unit, action, amount, school, why)
+    if not mine then return end
+    if action == "WOUND" then
+        local crit = flag == "CRITICAL" or flag == "CRUSHING"
+        local sc = F.SCHOOL[school or 1]
+        local rgb = crit and F.C.crit or (sc and { sc[1], sc[2], sc[3] }) or F.C.hit
+        F.Add("out", { n = amount, post = crit and "!" or "", rgb = rgb, big = crit, small = flag == "GLANCING", icon = icon, unit = unit })
+        local v = Plain(amount)
+        if F.fight.start and type(v) == "number" then F.fight.dmg = F.fight.dmg + v end
+    else
+        F.Add("out", { text = Word(action), rgb = F.C.missOut, small = true, icon = icon, unit = unit })
+    end
+end
+-- heard on a frame of its own, only while it's on: the game's news of every unit's hits – nameplates only
+local aoeEv = CreateFrame("Frame")
+aoeEv:SetScript("OnEvent", function(_, _, unit, ...)
+    if type(unit) ~= "string" or unit:byte(1) ~= 110 or not unit:find("^nameplate%d") then return end   -- (110: "n")
+    ns.Safe("combat text", F.AoeCombat, unit, ...)
+end)
+function F.HearAoe()
+    local on = F.AoeOn()
+    if on == F.hearingAoe then return end
+    F.hearingAoe = on
+    if on then pcall(aoeEv.RegisterEvent, aoeEv, "UNIT_COMBAT") else pcall(aoeEv.UnregisterEvent, aoeEv, "UNIT_COMBAT") end
+end
+
 -- Eating, drinking: each tick – "+61" with the food's icon, "+120 Mana" with the drink's – read from your health and
 -- mana as they rise (the game tells addons of a food's tick only now and then). Its own word on them is skipped
 -- meanwhile (F.Combat), so none shows twice. Out of a fight only (you can't eat in one).
@@ -1199,6 +1266,7 @@ end
 function F.Refresh()
     F.PetWatch()
     if F.HearFoes then F.HearFoes() end
+    if F.HearAoe then F.HearAoe() end
     if Want("flowAuras") then F.ReadAuras() end
     for _, k in ipairs(F.ORDER) do
         if LaneOn(k) then BuildLane(k):Show()
@@ -1416,6 +1484,7 @@ function ns.BuildFlowSettings()
     check("Your hits and heals", "on your target: white, a spell in its school's colour with its icon – crits gold and big, misses grey", "flowOut")
     check("As your spells land", "a Frostbolt's number when it hits, not as it leaves your hands – from how far your target is", "flowLand")
     check("Your pet's hits", "a little smaller, its face beside them (its spell's icon) – on your target, and on the one it fights if that's another", "flowPet")
+    check("Your hits on other mobs too", "area spells, cleaves, channels: Arcane Explosion, Blizzard, Whirlwind … – over each mob it hits", "flowAoe")
     check("In a group: others' hits too", "everyone's on your target · off: yours only – just after your cast, your DoTs' ticks, your swings  ·  /wx flow why", "flowGroupAll")
     check("After a fight: damage and DPS", "yours, and how long it took", "flowSummary")
     heading("WHAT YOU GET  |cff999999(the top lane)|r")

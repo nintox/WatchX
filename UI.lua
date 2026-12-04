@@ -22224,6 +22224,8 @@ do (function()
             Tick("…the game's numbers (no icons)", "the game draws your hits – WatchX the rest", Where("game"), SetWhere("game")),
             Tick("…your pet's hits", "a little smaller, its face beside them", function() return db().flowPet ~= false end,
                 function(v) db().flowPet = v; if ns.Flow and ns.Flow.Refresh then ns.Flow.Refresh() end end),
+            Tick("…your hits on other mobs too", "area spells and cleaves: each mob they hit", function() return db().flowAoe ~= false end,
+                function(v) db().flowAoe = v; if ns.Flow and ns.Flow.Refresh then ns.Flow.Refresh() end end),
             Tick("+Combat / -Combat", "on screen when a fight starts and ends", function() return db().combatText == true end,
                 function(v) db().combatText = v end),
             Tick("Killing blow", "a big KILLING BLOW when you land one", function() return db().kbSplash ~= false end, function(v) db().kbSplash = v end),
@@ -22531,6 +22533,8 @@ end)() end
 do (function()
     local NEWS = {   -- newest first
         { v = "2.49.1", items = {
+            { "Combat text: your area spells on every mob", "Arcane Explosion, Blizzard, Flamestrike, Whirlwind, Multi-Shot … – your hits on the other mobs show too, not just on your target: over each mob it hit (with Over your target), or in your lane, with the spell's icon – and in your damage after the fight. In a group, only just after your cast (in its school) or from your channel – others' hits stay out. Settings > Combat text: Your hits on other mobs too.",
+              "Interface\\Icons\\Spell_Nature_WispSplode", function() if ns.OpenWindow then ns.OpenWindow("flow") end end },
             { "Enemy cooldowns: yours to pick", "Settings > Enemy cooldowns: tick the ones you want to follow – each class's, the racials and the PvP trinket (a click on a class: all of it), and any other spell with a cooldown – on the bar and their nameplates. Click a time to set your own (talents make some shorter). Stay on the bar: till it's back, or at most 15 s to 10 min. Out of sight: how long theirs stay once they're gone (normal 10 s).",
               "Interface\\Icons\\Spell_Frost_Frost", function() if ns.OpenWindow then ns.OpenWindow("enemycds") end end },
         } },
