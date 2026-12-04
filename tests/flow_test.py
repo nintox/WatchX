@@ -437,8 +437,49 @@ check(ev('NS.db.flowOn') == False, "/wx flow off")
 ex('NS.OpenWindow("flow")')
 check(ev('WatchXFlowOptions:IsShown()') and ev('NS.SettingsShown()') == "flow", "Settings > Combat text: its page")
 labels = [str(f.GetText(f)) for f in ev('(function() local t = {} for _, f in ipairs(FRAMES) do if f.__kind == "FontString" and type(f.__text) == "string" then t[#t + 1] = f end end return t end)()').values()]
-for want in ("Text size", "Crits", "The game's own numbers on your target", "Over your target", "As your spells land", "Your pet's hits", "Hits and heals on you", "Your hits and heals", "Loot", "Reputation", "After a fight: damage and DPS", "The game's own off"):
+for want in ("Text size", "Crits", "The game's own numbers", "Over your target", "In your own place", "As your spells land", "Your pet's hits", "Hits and heals on you", "Your hits and heals", "Loot", "Reputation", "After a fight: damage and DPS", "The game's own off"):
     check(want in labels, "…a switch: " + want)
+
+# where your hits show: one of three (a click on one: the others off), and the Test button up top showing it
+pg = 'WatchXFlowOptions'
+check(ev(pg + '.test ~= nil') and ev('select(5, %s.test:GetPoint(1)) > select(5, %s.where_target:GetPoint(1))' % (pg, pg)),
+      "a Test button at the top of the page (over the choice)")
+ex(pg + '.where_game:GetScript("OnClick")(' + pg + '.where_game)')
+check(ev('NS.db.flowGame == true and NS.db.flowOnTarget == false') and ev(pg + '.where_game:GetChecked() and not %s.where_target:GetChecked() and not %s.where_lane:GetChecked()' % (pg, pg)),
+      "The game's own numbers: that one on, the other two off")
+ex(pg + '.where_target:GetScript("OnClick")(' + pg + '.where_target)')
+check(ev('NS.db.flowGame == false and NS.db.flowOnTarget == true') and ev(pg + '.where_target:GetChecked() and not %s.where_game:GetChecked()' % pg),
+      "Over your target: on, the game's own off")
+ex(pg + '.where_target:SetChecked(false); ' + pg + '.where_target:GetScript("OnClick")(' + pg + '.where_target)')
+check(ev(pg + '.where_target:GetChecked()') and ev('NS.Flow.Where()') == "target", "…clicked again: stays on (one of three is always on)")
+# Test, over your target with no target: a stand-in mob, your hits on it, hits on you in their lane
+ex('clearLanes(); PLATE_ON = false; LOG = {}; ' + pg + '.test:GetScript("OnClick")(' + pg + '.test); tick(7, 0.1)')
+check(ev('NS.db.flowOn') == True, "Test: combat text on to show it")
+outs = ev('(function() local t = {} for _, e in ipairs(LOG) do if e.k == "out" then t[#t + 1] = select(2, e.line:GetPoint(1)) == WatchXFlowDummy end end return t end)()')
+outs = list(outs.values())
+check(ev('WatchXFlowDummy ~= nil') and len(outs) >= 6 and all(outs), "…no target: a stand-in target, all your hits on it (%d)" % len(outs))
+check(ev('WatchXFlowDummy:IsShown() and WatchXFlowDummy.hp < 100'), "…its health going down as you hit it")
+check(any(ev('LOG[%d].k' % i) == "in" for i in range(1, ev('#LOG') + 1)), "…hits on you: their lane")
+ex('tick(3, 0.5)')
+check(not ev('WatchXFlowDummy:IsShown()'), "…the test over: the stand-in gone")
+ex('clearLanes(); PLATE_ON = true; LOG = {}; ' + pg + '.test:GetScript("OnClick")(' + pg + '.test); tick(7, 0.1)')
+outs = list(ev('(function() local t = {} for _, e in ipairs(LOG) do if e.k == "out" then t[#t + 1] = select(2, e.line:GetPoint(1)) == PLATE end end return t end)()').values())
+check(len(outs) >= 6 and all(outs) and not ev('WatchXFlowDummy:IsShown()'), "…a target: on its own nameplate, no stand-in")
+ex('NS.Flow.SetWhere("game"); clearLanes(); LOG = {}; ' + pg + '.test:GetScript("OnClick")(' + pg + '.test); tick(7, 0.1)')
+ks = set(ev('LOG[%d].k' % i) for i in range(1, ev('#LOG') + 1))
+check("out" not in ks and "in" in ks and "note" in ks, "the game's own numbers: none of ours for your hits in the test (%s)" % ks)
+ex('NS.Flow.SetWhere("lane"); clearLanes(); LOG = {}; ' + pg + '.test:GetScript("OnClick")(' + pg + '.test); tick(7, 0.1)')
+outs = list(ev('(function() local t = {} for _, e in ipairs(LOG) do if e.k == "out" then t[#t + 1] = select(2, e.line:GetPoint(1)) == NS.Flow.Lane("out") end end return t end)()').values())
+check(len(outs) >= 6 and all(outs), "In your own place: the right lane")
+# the columns over the plate as far apart as a line is wide: an icon never beside the next column's number
+gap = ev('NS.Flow.ColumnGap()')
+size = 18; crit = round(size * 1.75)
+line = lambda sz: (sz + 2 + 5) + sz * 2.2
+check(gap >= line(size) + 8 and gap >= line(crit) / 2 + line(size) / 2 + 8, "columns %d apart: wider than a line (%d), a crit beside one too" % (gap, line(size)))
+ex('NS.db.flowSize = 30')
+check(ev('NS.Flow.ColumnGap()') > gap, "…bigger text: further apart")
+ex('NS.db.flowSize = nil')
+check('"Combat text: a Test button, and where your hits show"' in ui, "What's new")
 
 check('{ "Combat text", "WatchX\'s own combat text' in ui and 'Tick("Combat text"' in ui and 'module("Combat text"' in ui, "What's new, the setup guide, the main page")
 readme = open("../README.md", encoding="utf-8").read()

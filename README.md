@@ -160,9 +160,12 @@ Again any time: **What's new** at the top of the settings, or `/wx new`.
   off while this is on, and back after). Three lanes of words that rise and fade, each line with an icon: to you on the
   left (hits in red – crits big – heals in green, mana / rage / energy, dodged and missed in blue), from you on the right
   (your hits on your target in white, a spell in its school's colour with its icon, crits gold and big, your heals,
-  misses in grey – or, ticked, rising from your target's nameplate like the game's own, fanned out left and right,
-  crits big in the middle; a bolt's number as it lands, from how far your target is – or tick "The game's own numbers
-  on your target" and the game draws your hits over the mob, WatchX the rest; your pet's hits a little smaller with its face beside them, on another mob it fights too)
+  misses in grey; your pet's hits a little smaller with its face beside them, on another mob it fights too). Where your
+  hits show is one of three: over your target (rising from its nameplate like the game's own, in three columns far
+  enough apart that each icon stays beside its own number, crits big in the middle; a bolt's number as it lands, from
+  how far your target is), in your own place (the right lane, wherever you drag it), or the game's own numbers over the
+  mob (they land exactly with the bolt, no icons; WatchX the rest). The Test button at the top of its settings shows
+  the one you chose – on your target, or on a stand-in target if you have none
   and what you get on top (loot with the item's icon, its quality's colour, how many – and how many you
   have now; money in and out; XP and how much to the next level; reputation and where you stand; honor; skill ups; a
   new level). Crits bigger, with a pop; Text size and Crits (how much bigger) in its settings. Eating or drinking: each tick, with the food's or the drink's icon. After a fight: your damage, DPS and

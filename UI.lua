@@ -21858,12 +21858,12 @@ do (function()
                 function(v) db().combatText = v end),
             Tick("Combat text", "hits, heals, loot, XP, rep and your DPS rising mid-screen, with icons – the game's own off", function() return db().flowOn == true end,
                 function(v) if ns.Flow then ns.Flow.Set(v) else db().flowOn = v end end),
-            Tick("…your hits over your target", "rising from its nameplate, fanned out – like the game's own, with icons", function() return db().flowOnTarget == true end,
-                function(v) db().flowOnTarget = v end),
+            Tick("…your hits over your target", "rising from the mob like the game's own, each icon beside its number (off: a lane you place)", function() return db().flowOnTarget == true and db().flowGame ~= true end,
+                function(v) if ns.Flow then ns.Flow.SetWhere(v and "target" or "lane") else db().flowOnTarget = v end end),
             Tick("…your pet's hits", "a little smaller, its face beside them – on another mob too", function() return db().flowPet ~= false end,
                 function(v) db().flowPet = v end),
-            Tick("…the game's own numbers on your target", "your hits drawn by the game over the mob (they land with the bolt) – WatchX the rest", function() return db().flowGame == true end,
-                function(v) db().flowGame = v; if ns.Flow then ns.Flow.Refresh() end end) } },
+            Tick("…the game's own numbers on your target", "your hits drawn by the game over the mob (they land with the bolt; no icons) – WatchX the rest", function() return db().flowGame == true end,
+                function(v) if ns.Flow then ns.Flow.SetWhere(v and "game" or "lane") else db().flowGame = v end end) } },
         { title = "Health, mana and combo points", img = "resources",
           text = "Your health and mana mid-screen, where your eyes are in a fight. A white spark runs across the mana bar to the next regen tick (every 2 seconds) – energy too, for rogues and cat druids – and after you spend mana a blue one counts down the 5-second rule. While you cast, what the spell will cost lights up on it. Combo points under it or on top, if you like.",
           how = { "|cffffd100Unlock bars|r (top of the settings) – drag it, the wheel sizes it; it lines up with the others",
@@ -22167,6 +22167,10 @@ end)() end
 -- Every new feature gets a line here, and a tick in the setup guide.
 do (function()
     local NEWS = {   -- newest first
+        { v = "2.48.11", items = {
+            { "Combat text: a Test button, and where your hits show", "Settings > Combat text has a Test button at the top now: it shows your hits, a crit, a DoT, your pet, hits on you and loot where you chose – on your target, or on a stand-in target if you have none. Where your hits show is one clear choice of three: Over your target (like the game's own, each icon beside its number – the columns now far enough apart that an icon never sits by the next number), In your own place (a lane you drag anywhere), or The game's own numbers (they land exactly with the bolt, no icons).",
+              "Interface\\Icons\\Spell_Frost_FrostBolt02", function() if ns.Flow then if not ns.Flow.On() then ns.Flow.Set(true) end ns.OpenWindow("flow"); ns.Flow.Demo() end end },
+        } },
         { v = "2.48.10", items = {
             { "Combo points no longer cover the enemy's cast", "The game shows an enemy's cast bar right under the health bar on its nameplate – where your combo points were. Now, while your target casts, the points move down under the cast bar, and back up when the cast is over: you see both, and you can interrupt in time.",
               "Interface\\Icons\\Ability_Kick", function() if ns.OpenWindow then ns.OpenWindow("combo") end end },
