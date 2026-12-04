@@ -5037,7 +5037,7 @@ function ns.BuildNearbySettings()
         function() return db().nearbyNoBG ~= false end, function(v) db().nearbyNoBG = v end)
 
     heading("WARNINGS")
-    check("Stealth warning", "a card mid-screen when a player goes into stealth · /wx cards: a test",
+    check("Stealth warning", "a card mid-screen when a player goes into stealth, or a rogue saps you · /wx cards: a test",
         function() return db().stealthWarn ~= false end, function(v) db().stealthWarn = v end)
     check("Guess a stealth", "a rogue's or druid's nameplate gone right after a hidden cast, or close by – off: only a stealth cast the game names (like Spy)",
         function() return db().stealthGuess == true end, function(v) db().stealthGuess = v end)
@@ -6867,6 +6867,7 @@ ns.RefreshNearby = RefreshNearby
 -- width, moves and grows with it. Otherwise it has its own spot.
 local TOAST_KINDS = {
     stealth = { head = "Stealthed player detected!", r = 0.8, g = 0.55, b = 1, icon = "Interface\\Icons\\Ability_Stealth" },
+    sapped = { head = "Sapped!", r = 0.8, g = 0.55, b = 1, icon = "Interface\\Icons\\Ability_Sap" },
     enemy = { head = "Enemy player detected!", r = 1, g = 0.35, b = 0.35, icon = "Interface\\Icons\\Ability_DualWield" },
     kos = { head = "Kill on sight!", r = 1, g = 0.15, b = 0.15, icon = "Interface\\TargetingFrame\\UI-RaidTargetingIcon_8" },
     wanted = { head = "WANTED!", r = 1, g = 0.63, b = 0, icon = "Interface\\Icons\\INV_Misc_Coin_02" },
@@ -7000,7 +7001,7 @@ function ns.ShowStealthToast(e, kind)
     toast:SetAlpha(1)
     toast:Show()
     ns.ToastHint("")
-    toast.player = (not e.sample) and e or nil
+    toast.player = (not e.sample and not e.noclick) and e or nil   -- (noclick: no one to target – a Sap from one unseen)
     toast.waitCombat = false
     if toast.player then
         if InCombatLockdown() then
@@ -21483,7 +21484,7 @@ do (function()
           ticks = {
             Tick("Kill on sight card", "a KOS player shows up", function() return db().kosAlert ~= false end, function(v) db().kosAlert = v end),
             Tick("WANTED card", "a player with a bounty", function() return db().wantedAlert ~= false end, function(v) db().wantedAlert = v end),
-            Tick("Stealth card", "someone near you stealths", function() return db().stealthWarn ~= false end, function(v) db().stealthWarn = v end),
+            Tick("Stealth card", "someone near you stealths, or a rogue saps you", function() return db().stealthWarn ~= false end, function(v) db().stealthWarn = v end),
             Tick("…guess it too", "a nameplate gone (no stealth cast seen) – off: like Spy", function() return db().stealthGuess == true end, function(v) db().stealthGuess = v end),
             Tick("Sounds", "each card its own", function() return db().stealthSound ~= false end, function(v) db().stealthSound = v end),
             Tick("Tell my guild what I spot", "a line in guild chat: who, where", function() return db().shareGuild == true end,
@@ -21842,6 +21843,8 @@ end)() end
 do (function()
     local NEWS = {   -- newest first
         { v = "2.48.2", items = {
+            { "Sapped: a warning", "A rogue already in stealth is never shown by the game – no nameplate, and on Forever no combat log – so no stealth warning could come before. Now his Sap on you brings the stealth card (\"Sapped!\"), its sound, and a line in chat with the rogues seen lately. When the game says who it was, it's his own card: click it, and he's your target once he's out.",
+              "Interface\\Icons\\Ability_Sap", function() if ns.OpenNearbySettings then ns.OpenNearbySettings() end end },
             { "A tidier Enemies list", "The Enemies list shows the name, level, class and when – and STEALTH or \"> you\" when it matters. Their potions and stance (a Shadow Protection potion's hour …) pushed the name out of the row: they're on their nameplate, and in the tooltip when you hover their name in the list.",
               "Interface\\Icons\\Ability_Hunter_SniperShot", function() if ns.OpenNearbySettings then ns.OpenNearbySettings() end end },
             { "Liminal Passage: someone to go to", "Want to be in a town with your Scroll of Liminal Passage? /wx liminal (or Find someone there under the scroll, in the teleports list): pick a town with an inn, or a city, and Search – who's in it now. Ask one of them (a whisper, your words or WatchX's), and when they invite you it's accepted; Passage to them, and you're there. Thanks & leave at the end. One search a click, nobody asked twice.",

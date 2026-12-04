@@ -1556,6 +1556,43 @@ function SF.Stealth(key, what, byPlate)
     Refresh()
 end
 
+-- Sapped: a rogue in stealth right by you – the game never showed him (no nameplate while stealthed, and on Forever no
+-- combat log), so no stealth cast was seen; the Sap on you is the first word of him. The game says who when it has a
+-- unit for him (rare: he's stealthed): then his card. Else a card of its own, and in chat the rogues seen lately.
+ns.SAP_IDS = { [6770] = true, [2070] = true, [11297] = true }
+function SF.Sapped(src)
+    if not (db and db.nearby) or not ns.NearbyHere() then return end
+    local now = time()
+    if SF.sappedAt and now - SF.sappedAt < 5 then return end   -- (one Sap, every way the game tells of it)
+    SF.sappedAt = now
+    ns.cardSeen.sapped = (ns.cardSeen.sapped or 0) + 1
+    if type(src) == "string" and Plain(UnitExists(src)) == true and Plain(UnitIsPlayer(src)) == true and ns.IsHostilePlayer(src) then
+        local key = NoteNearby(src)
+        if key then lastStealth[key] = nil; SF.Stealth(key, "Sap") return end
+    end
+    local seen = {}
+    for _, e in pairs(ns.nearby) do
+        if e.class == "ROGUE" and now - (e.last or 0) <= 300 then seen[#seen + 1] = e end
+    end
+    table.sort(seen, function(a, b) return (a.last or 0) > (b.last or 0) end)
+    local names = {}
+    for i = 1, math.min(3, #seen) do
+        local m = math.floor((now - seen[i].last) / 60)
+        names[#names + 1] = seen[i].name .. " (" .. (m < 1 and "just now" or (m .. " min ago")) .. ")"
+    end
+    Log("stealth", "sapped", #names > 0 and table.concat(names, ", ") or "no rogue seen lately")
+    Print("|cffc080ffSapped!|r A rogue in stealth is right by you – he opens when it breaks"
+        .. (#names > 0 and (". Rogues seen lately: " .. table.concat(names, ", ")) or "") .. ".")
+    if db.stealthWarn ~= false then
+        if ns.AlertSound then ns.Safe("stealth sound", ns.AlertSound, "stealth") end
+        if ns.ShowStealthToast then
+            ns.Safe("stealth card", ns.ShowStealthToast, { name = "A rogue in stealth, right by you", class = "ROGUE", noclick = true }, "sapped")
+        end
+    end
+    Refresh()
+end
+ns.OnSapped = SF.Sapped
+
 -- ---------------------------------------------------------------- healers (for the nameplate icons)
 -- Only proof counts, never "he cast a heal" (a Ret paladin or a Feral druid heals himself too):
 --   * friendly players: their talents, read by inspecting them (like Leatrix Plus's ID card on Forever: the
@@ -1953,6 +1990,9 @@ do   -- (its own block: the main chunk is at Lua's 200-locals limit)
         for _, a in ipairs(added) do
             if type(a) == "table" and (Plain(a.isHarmful) == true or Plain(a.isHelpful) == false) then
                 local src, id = Plain(a.sourceUnit), Plain(a.spellId)
+                if unit == "player" and ns.OnSapped and (ns.SAP_IDS[id or 0] or Plain(a.name) == "Sap") then
+                    ns.Safe("sapped", ns.OnSapped, src)
+                end
                 if type(src) == "string" and src ~= unit and type(id) == "number" and Plain(UnitIsPlayer(src)) == true
                         and ns.IsHostilePlayer(src) then
                     ns.OnEnemyTrick(src, id, a, "debuff")
