@@ -50,6 +50,7 @@ MONEY = 0
 GetMoney = function() return MONEY end
 XP, XPMAX, LVL = 24000, 47000, 31
 UnitXP = function() return XP end UnitXPMax = function() return XPMAX end UnitLevel = function() return LVL end
+NS.db.flowLand = false   -- (the bolts' flight: its own checks below)
 LOG = {}
 local add = NS.Flow.Add
 NS.Flow.Add = function(k, o)
@@ -130,6 +131,21 @@ ex('fire("UNIT_SPELLCAST_CHANNEL_STOP", "player", "Cast-8", 5143); tick(0.3); hi
 check(ev('last("out").icon') == 136096, "…the last, just as it ends")
 ex('tick(1); hit("target", "WOUND", "", 92, 64)')
 check(ev('last("out").icon') is None, "…after it: not its")
+
+# a bolt that flies: its number as it lands (how far / how fast) – the game tells of it as it's cast
+ex('NS.db.flowLand = true; NS.MeasureRange = function() return false, 20, 30 end; clearLanes(); tick(3); n = #LOG; fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-L", 116); hit("target", "WOUND", "", 345, 16)')
+check(ev('#LOG') == ev('n'), "your Frostbolt 25 yd off: not yet as the game tells of it")
+ex('tick(0.8, 0.1)')
+check(ev('#LOG') == ev('n'), "…still flying at 0.8 s")
+ex('tick(0.2, 0.1)')
+check(ev('#LOG') == ev('n') + 1 and txt("out") == "345" and ev('last("out").icon') == 135846, "…landed (25 yd at 28 yd/s ≈ 0.9 s): 345, its icon")
+ex('n = #LOG; fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-M", 116); tick(0.9, 0.1); hit("target", "WOUND", "", 346, 16)')
+check(ev('#LOG') == ev('n') + 1, "a server that tells of it as it lands: shown at once")
+ex('C_Spell.GetSpellName = (function(o) return function(id) if id == 8407 or id == 116 then return "Frostbolt" end return o(id) end end)(C_Spell.GetSpellName); NS.MeasureRange = function() return true, 0, 5 end')
+ex('n = #LOG; fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-N", 8407); hit("target", "WOUND", "", 400, 16); tick(0.2, 0.1)')
+check(ev('#LOG') == ev('n') + 1, "Frostbolt of another rank (by its name), in melee range: lands at once (0.1 s)")
+ex('n = #LOG; fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-O", 133); NS.db.flowLand = false; fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-O", 116); hit("target", "WOUND", "", 347, 16)')
+check(ev('#LOG') == ev('n') + 1, "\"As your spells land\" unticked: as the game tells of it")
 
 # in a group: others' hits on your target only if you want them
 ex('clearLanes(); tick(3); GROUP = true; n = #LOG; hit("target", "WOUND", "", 77, 32)')
@@ -367,7 +383,7 @@ check(ev('NS.db.flowOn') == False, "/wx flow off")
 ex('NS.OpenWindow("flow")')
 check(ev('WatchXFlowOptions:IsShown()') and ev('NS.SettingsShown()') == "flow", "Settings > Combat text: its page")
 labels = [str(f.GetText(f)) for f in ev('(function() local t = {} for _, f in ipairs(FRAMES) do if f.__kind == "FontString" and type(f.__text) == "string" then t[#t + 1] = f end end return t end)()').values()]
-for want in ("Over your target", "Your pet's hits", "Hits and heals on you", "Your hits and heals", "Loot", "Reputation", "After a fight: damage and DPS", "The game's own off"):
+for want in ("Over your target", "As your spells land", "Your pet's hits", "Hits and heals on you", "Your hits and heals", "Loot", "Reputation", "After a fight: damage and DPS", "The game's own off"):
     check(want in labels, "…a switch: " + want)
 
 check('{ "Combat text", "WatchX\'s own combat text' in ui and 'Tick("Combat text"' in ui and 'module("Combat text"' in ui, "What's new, the setup guide, the main page")

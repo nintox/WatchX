@@ -21,7 +21,7 @@ local function Plain(v)
 end
 F.DEF = { flowOn = false, flowBlizz = true, flowIn = true, flowPower = true, flowMiss = true, flowAuras = false,
     flowOut = true, flowGroupAll = false, flowSummary = true, flowNote = true, flowLoot = true, flowMoney = true,
-    flowXP = true, flowRep = true, flowHonor = true, flowSkill = true, flowIcons = true, flowOnTarget = false, flowPet = true }
+    flowXP = true, flowRep = true, flowHonor = true, flowSkill = true, flowIcons = true, flowOnTarget = false, flowPet = true, flowLand = true }
 local function Opt(k)
     local d = db()
     local v = d and d[k]
@@ -291,7 +291,43 @@ function F.Cast(spellID)
     local harm, help = Ask("IsSpellHarmful"), Ask("IsSpellHelpful")
     if harm == false and help == false then return end   -- (neither: a stance, a shout's buff on you – not a hit)
     local icon = S and S.GetSpellTexture and Plain(S.GetSpellTexture(id)) or (GetSpellTexture and Plain(GetSpellTexture(id)))
-    F.cast = { id = id, icon = icon, at = GetTime(), hits = 0, harm = harm, help = help, max = 1 }
+    F.cast = { id = id, icon = icon, at = GetTime(), hits = 0, harm = harm, help = help, max = 1, travel = F.Travel(id) }
+end
+-- A spell that flies (Frostbolt, Fireball, Shadow Bolt, Wrath, shots, a wand): the game tells of its hit as it's
+-- cast, the bolt lands later – how much later: how far your target is (the Range measure) over how fast it flies
+-- (yards a second; any rank – by its name). Shown as it lands; a server that tells of it as it lands: at once.
+F.SPEED = { [116] = 28, [133] = 24, [11366] = 24, [686] = 20, [6353] = 24, [5176] = 20, [75] = 35, [3044] = 35,
+    [1978] = 35, [19434] = 35, [2643] = 35, [5116] = 35, [5019] = 30, [3018] = 35, [2764] = 30 }
+local speedByName
+local function SpellName(id)
+    local f = C_Spell and C_Spell.GetSpellName
+    if not f then return nil end
+    local ok, n = pcall(f, id)
+    return ok and Plain(n) or nil
+end
+function F.Speed(id)
+    if F.SPEED[id] then return F.SPEED[id] end
+    if not speedByName then
+        speedByName = {}
+        for sid, v in pairs(F.SPEED) do local n = SpellName(sid); if n then speedByName[n] = v end end
+    end
+    local n = SpellName(id)
+    return n and speedByName[n] or nil
+end
+function F.Yards()
+    if not ns.MeasureRange then return nil end
+    local ok, melee, lo, hi = pcall(ns.MeasureRange)
+    if not ok then return nil end
+    if melee == true then return 3 end
+    if tonumber(hi) and tonumber(lo) then return (lo + hi) / 2 end
+    if tonumber(lo) and lo > 0 then return lo + 5 end
+    return nil
+end
+function F.Travel(id)
+    if Opt("flowLand") == false then return nil end
+    local sp = F.Speed(id)
+    if not sp then return nil end
+    return math.min(2.5, (F.Yards() or 25) / sp)
 end
 -- which school a spell hits in: the first hit after each cast is a vote – the most votes win (a stray hit that came
 -- first once is outvoted by the next casts)
@@ -428,6 +464,8 @@ function F.Mine(school, heal)
         local known = (not heal) and c.id and F.schoolOf[c.id]
         if heal or not school or not known or known == school then
             c.hits = c.hits + 1
+            local wait = c.travel and (c.travel - (now - c.at)) or 0
+            if wait > 0.05 then return true, c.icon or SchoolIcon(school), ("your cast – shown as it lands (+%.1f s)"):format(wait), nil, wait end
             return true, c.icon or SchoolIcon(school), "just after your cast"
         end
     end
@@ -503,13 +541,13 @@ function F.Combat(unit, action, flag, amount, school)
     if unit ~= "target" or Opt("flowOut") == false then return end
     if Plain(UnitIsUnit("target", "player")) == true then return end   -- (you: the lane to you has it)
     if action == "WOUND" then
-        local mine, icon, why, pet = F.Mine(school)
+        local mine, icon, why, pet, wait = F.Mine(school)
         F.Why("target", action, amount, school, why)
         if not mine then return end
         if pet then return F.PetLine("target", amount, crit, small, school, icon) end
         local sc = F.SCHOOL[school or 1]
         local rgb = crit and F.C.crit or (sc and { sc[1], sc[2], sc[3] }) or F.C.hit
-        F.Add("out", { n = amount, post = crit and "!" or "", rgb = rgb, big = crit, small = small, icon = icon })
+        F.Later(wait, "out", { n = amount, post = crit and "!" or "", rgb = rgb, big = crit, small = small, icon = icon })
         local v = Plain(amount)
         if F.fight.start and type(v) == "number" then F.fight.dmg = F.fight.dmg + v end
     elseif action == "HEAL" then
@@ -517,12 +555,17 @@ function F.Combat(unit, action, flag, amount, school)
         if not mine then return end
         F.Add("out", { pre = "+", n = amount, rgb = F.C.healOut, big = crit, icon = icon })
     elseif MISSES[action] then
-        local mine, icon, why, pet = F.Mine(school)
+        local mine, icon, why, pet, wait = F.Mine(school)
         F.Why("target", action, amount, school, why)
         if not mine or (pet and Opt("flowPet") == false) then return end
-        F.Add("out", { text = Word(action), rgb = F.C.missOut, small = true, icon = icon or (pet and Icon("Ability_Hunter_BeastCall")) or nil,
+        F.Later(wait, "out", { text = Word(action), rgb = F.C.missOut, small = true, icon = icon or (pet and Icon("Ability_Hunter_BeastCall")) or nil,
             portrait = pet and not icon and "pet" or nil })
     end
+end
+-- a line now, or as your bolt lands
+function F.Later(wait, k, o)
+    if not (wait and wait > 0.05 and C_Timer) then return F.Add(k, o) end
+    C_Timer.After(wait, function() ns.Safe("combat text", F.Add, k, o) end)
 end
 -- your pet's hit: a little smaller, its face beside it (its spell's icon for a cast), physical in its own colour
 function F.PetLine(unit, amount, crit, small, school, icon)
@@ -957,6 +1000,7 @@ function ns.BuildFlowSettings()
     heading("FROM YOU  |cff999999(the right lane)|r")
     check("Your hits and heals", "on your target: white, a spell in its school's colour with its icon – crits gold and big, misses grey", "flowOut")
     check("Over your target", "your hits rise from your target's nameplate, fanned out, crits in the middle – like the game's own, with icons  ·  needs enemy nameplates (V); none: the right lane", "flowOnTarget")
+    check("As your spells land", "a Frostbolt's number when it hits, not as it leaves your hands – from how far your target is", "flowLand")
     check("Your pet's hits", "a little smaller, its face beside them (its spell's icon) – on your target, and on the one it fights if that's another", "flowPet")
     check("In a group: others' hits too", "everyone's on your target · off: yours only – just after your cast, your DoTs' ticks, your swings  ·  /wx flow why", "flowGroupAll")
     check("After a fight: damage and DPS", "yours, and how long it took", "flowSummary")
