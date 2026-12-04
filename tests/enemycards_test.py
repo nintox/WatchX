@@ -1,4 +1,4 @@
-# Like Spy: every new enemy player brings the "Enemy player detected!" card at once (on by default now – and once for
+# Every new enemy player brings the "Enemy player detected!" card at once (on by default now – and once for
 # an install that had it off), and enemies are seen sooner: enemy nameplates out as far as the game allows (each value
 # asked is read back – the game keeps its own limit), put back when it's switched off; never changed in a fight.
 import sys
@@ -74,7 +74,7 @@ check(ev('card()') == "", "the card switched off: none (the sound still)")
 
 ui = open("../UI.lua", encoding="utf-8").read()
 check('check("See them sooner"' in ui and 'Tick("See them sooner"' in ui and 'Tick("New enemy card"' in ui, "in the settings and the setup guide")
-check('"Enemies: a card for each, like Spy – and seen sooner"' in ui, "What's new")
+check('"Enemies: a card for each – and seen sooner"' in ui, "What's new")
 check(errors(ev) == [], "no errors: " + str(errors(ev)))
 if fails:
     print("\n%d FAILED" % len(fails)); sys.exit(1)

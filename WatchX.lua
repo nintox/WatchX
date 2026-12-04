@@ -107,11 +107,11 @@ local defaults = {
     enemyPlayers = false, -- alert on any hostile player (PvP), outside instances
     friendlyPlayers = false, -- alert on any friendly player, outside instances, cities/inns and your group
     attackAlert = true,   -- alert when something attacks you while you're idle or AFK
-    nearby = true,        -- the Nearby list of enemy players + stealth warnings (in game only, like Spy)
+    nearby = true,        -- the Nearby list of enemy players + stealth warnings (in game only)
     stealthWarn = true,   -- Nearby: the "Stealthed player detected!" card
     stealthSound = true,  -- Nearby: "Sounds" – all the PvP sounds on or off
     sounds = {},          -- Nearby: kind (stealth, kos, wanted, enemy, bounty) -> a sound (UI.lua ns.SOUND_CHOICES)
-    newEnemyCard = true,  -- Nearby: an "Enemy player detected!" card for every new enemy, like Spy (stealth/KOS always)
+    newEnemyCard = true,  -- Nearby: an "Enemy player detected!" card for every new enemy (stealth/KOS always)
     plateFar = true,      -- Nearby: enemy nameplates out to the farthest the game allows – seen sooner (UI.lua ns.FarPlates)
     warnDock = false,     -- Nearby: the cards sit on top of the list (off: top of the screen, movable)
     nearbyAttach = true,  -- Nearby: the list hangs under the mini bar, same width
@@ -976,11 +976,11 @@ local function CheckEnemyPlayer(unit, name, source)
         (info ~= "" and (info .. " · ") or "") .. Location())
 end
 
--- ---------------------------------------------------------------- nearby enemies (like Spy)
+-- ---------------------------------------------------------------- nearby enemies
 -- Every enemy player the nameplates, target, mouseover or focus show is listed for a while, with
 -- level, class and guild. Stealth is spotted from the cast (Stealth, Vanish, Prowl, Shadowmeld): the
--- nameplate goes at once, so the name it last showed is kept for a moment. Learned from Spy's
--- Forever port. In game only – nothing is sent to the phone.
+-- nameplate goes at once, so the name it last showed is kept for a moment. In game only – nothing is sent to
+-- the phone.
 local NEARBY_ACTIVE = 30
 function ns.NearbyKeepMin() return math.max(1, math.min(30, tonumber(db and db.nearbyKeep) or 5)) end
 local function NearbyKeep() return ns.NearbyKeepMin() * 60 end
@@ -1482,7 +1482,7 @@ function ns.StealthGone(unit, still)
     local p, n, started = SF.pend[unit], SF.near[unit], SF.start[unit]
     SF.pend[unit], SF.start[unit], SF.near[unit] = nil, nil, nil
     if still or not (p or n) then return end
-    -- (both are guesses – a nameplate gone right after a hidden cast, or close by: like Spy, only a stealth cast the
+    -- (both are guesses – a nameplate gone right after a hidden cast, or close by: only a stealth cast the
     -- game names counts, unless "Guess a stealth" is ticked; a nameplate also goes for a floor in between)
     if not (db and db.stealthGuess == true) then return end
     if UnitIsDead and Plain(UnitIsDead(unit)) == true then return end
@@ -6055,7 +6055,7 @@ local function OnEvent(_, event, arg1, arg2, ...)
             if db[k] == nil then db[k] = type(v) == "table" and CopyTable(v) or v end
         end
         ns.db = db
-        if not db.spyCards then   -- (2.48.2: the new enemy card on, like Spy – it was off; once, then yours to choose)
+        if not db.spyCards then   -- (2.48.2: the new enemy card on – it was off; once, then yours to choose)
             db.spyCards, db.newEnemyCard = true, true
         end
         db.exitAt, db.exitWhy = nil, nil
