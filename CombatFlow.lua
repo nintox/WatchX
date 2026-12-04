@@ -21,7 +21,7 @@ local function Plain(v)
 end
 F.DEF = { flowOn = false, flowBlizz = true, flowIn = true, flowPower = true, flowMiss = true, flowAuras = false,
     flowOut = true, flowGroupAll = false, flowSummary = true, flowNote = true, flowLoot = true, flowMoney = true,
-    flowXP = true, flowRep = true, flowHonor = true, flowSkill = true, flowIcons = true, flowOnTarget = false, flowPet = true, flowLand = true, flowGame = false }
+    flowXP = true, flowRep = true, flowHonor = true, flowSkill = true, flowIcons = true, flowOnTarget = false, flowPet = true, flowLand = true, flowGame = false, flowSize = 18, flowCrit = 1.75 }
 local function Opt(k)
     local d = db()
     local v = d and d[k]
@@ -74,7 +74,9 @@ F.LANES = {
 }
 F.ORDER = { "in", "out", "note" }
 F.MAX = 16                    -- lines up at once in a lane
-local SIZE = 18               -- the words (what you get: a little smaller)
+-- the words' size (Settings: Text size; what you get a little smaller) and how much bigger a crit is (Settings: Crits)
+local function SIZE() return math.max(10, math.min(40, tonumber(Opt("flowSize")) or 18)) end
+local function CRIT() return math.max(1.2, math.min(2.6, tonumber(Opt("flowCrit")) or 1.75)) end
 local lanes = {}
 function F.Lane(k) return lanes[k] end
 local function LaneOn(k)
@@ -96,10 +98,8 @@ local function NewLine(lane)
     local l = CreateFrame("Frame", nil, lane)
     l:SetSize(2, 2)
     l.fs = l:CreateFontString(nil, "OVERLAY")
-    l.fs:SetPoint("CENTER", l, "CENTER", 0, 0)
     l.fs:SetWordWrap(false)
-    l.icon = l:CreateTexture(nil, "ARTWORK")
-    l.icon:SetPoint("RIGHT", l.fs, "LEFT", -5, 0)
+    l.icon = l:CreateTexture(nil, "ARTWORK")   -- (placed on the line itself, never on the words: F.Layout)
     l.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
     l.ag = l:CreateAnimationGroup()
     l.move = l.ag:CreateAnimation("Translation")
@@ -109,7 +109,8 @@ local function NewLine(lane)
     l.pop = l.ag:CreateAnimation("Scale")
     if l.pop.SetScaleFrom then pcall(l.pop.SetScaleFrom, l.pop, 1.7, 1.7); pcall(l.pop.SetScaleTo, l.pop, 1, 1)
     elseif l.pop.SetScale then pcall(l.pop.SetScale, l.pop, 1, 1) end
-    l.pop:SetDuration(0.16)
+    l.pop:SetDuration(0.22)
+    if l.pop.SetSmoothing then l.pop:SetSmoothing("OUT") end
     l.ag:SetScript("OnFinished", function()
         l:Hide()
         if l.plate then l.plate = nil; lane.onPlates = math.max(0, (lane.onPlates or 1) - 1) end
@@ -171,7 +172,7 @@ end
 
 -- Over your target: your hits rise from its nameplate (not one the game keeps from addons) – fanned out, the next a
 -- little left, then right, each drifting outward as it rises; a crit in the middle. No nameplate: the lane.
-local FAN = { 0, -34, 34, -17, 17 }
+local FAN = { 0, -64, 64 }   -- (three columns over the plate: the middle, left, right)
 function F.PlateOf(unit)
     if not (C_NamePlate and C_NamePlate.GetNamePlateForUnit) then return end
     local ok, plate = pcall(C_NamePlate.GetNamePlateForUnit, unit or "target")
@@ -200,6 +201,20 @@ function F.PlateGone(unit)
     for l in pairs(lane.busy) do if l.plate == plate then Done(lane, l) end end
 end
 
+-- The icon and the words side by side, the two centred on the line – both placed on the line itself (a hidden number's
+-- width is hidden too: an icon hung on such words lands anywhere). Words that can be read: their own width; a hidden
+-- number: about four figures.
+function F.Layout(l, plain, icon, size)
+    l.fs:ClearAllPoints()
+    l.icon:ClearAllPoints()
+    local iw = icon and (size + 2 + 5) or 0
+    local w = plain and tonumber(Plain(l.fs:GetStringWidth())) or nil
+    if not w or w <= 0 then w = size * 2.2 end
+    local left = -(w + iw) / 2
+    if icon then l.icon:SetPoint("LEFT", l, "CENTER", left, 0) end
+    l.fs:SetPoint("LEFT", l, "CENTER", left + iw, 0)
+end
+
 -- A line in a lane: o = { text | pre, n (a number – hidden ones too), post; rgb; icon (portrait: a unit's face); big;
 -- small; unit (over your target: whose nameplate – your target's unless said) }. A line that comes
 -- right after another starts below it, so they never sit on each other. Returns the line.
@@ -213,18 +228,18 @@ function F.Add(k, o)
         l = NewLine(lane)
     end
     local def = F.LANES[k]
-    local size = math.floor(SIZE * (k == "note" and 0.85 or 1) * (o.big and 1.45 or o.small and 0.8 or 1) + 0.5)
+    local size = math.floor(SIZE() * (k == "note" and 0.85 or 1) * (o.big and CRIT() or o.small and 0.8 or 1) + 0.5)
     if l.size ~= size then Font(l.fs, size); l.size = size end
-    local shown
+    local shown, plain
     if o.text then
         l.fs:SetText(o.text)
-        shown = true
+        shown, plain = true, true
     else
         local v = Plain(o.n)
         if type(v) == "number" then
             if v == 0 and not o.zero then lane.free[#lane.free + 1] = l return nil end
             l.fs:SetText((o.pre or "") .. Big(v) .. (o.post or ""))
-            shown = true
+            shown, plain = true, true
         else   -- a number the game hides from addons in a fight: it still draws it
             shown = pcall(l.fs.SetFormattedText, l.fs, "%s%d%s", o.pre or "", o.n, o.post or "")
         end
@@ -232,39 +247,57 @@ function F.Add(k, o)
     if not shown then lane.free[#lane.free + 1] = l return nil end
     local c = o.rgb or F.C.hit
     l.fs:SetTextColor(c[1], c[2], c[3])
-    if (o.icon or o.portrait) and Opt("flowIcons") ~= false then
+    local icon = (o.icon or o.portrait) and Opt("flowIcons") ~= false
+    if icon then
         if not (o.portrait and SetPortraitTexture and pcall(SetPortraitTexture, l.icon, o.portrait)) then l.icon:SetTexture(o.icon) end
         l.icon:SetSize(size + 2, size + 2)
         l.icon:Show()
     else
         l.icon:Hide()
     end
-    -- where it starts: at the lane, or under the one before (they all rise as fast)
+    F.Layout(l, plain, icon, size)
+    l.plainLine = plain and icon or nil
+    -- where it starts
     local now, h = GetTime(), size + 6
-    local v = def.rise / def.dur
-    local prev = lane.lastY + v * (now - lane.lastAt)
-    local y = math.min(0, prev - h)
-    y = math.max(y, -4 * h)
-    lane.lastAt, lane.lastY = now, y
+    local dur = def.dur * (o.big and 1.25 or 1)   -- (a crit stays a little longer)
     l:ClearAllPoints()
     local plate = k == "out" and Opt("flowOnTarget") == true and F.PlateOf(o.unit or "target") or nil
     if l.plate then lane.onPlates = math.max(0, (lane.onPlates or 1) - 1) end
     l.plate = plate
     if plate then
-        lane.fan = (lane.fan or 0) % #FAN + 1
-        local x = o.big and 0 or FAN[lane.fan]
-        l:SetPoint("CENTER", plate, "TOP", x, 16 + y * 0.4)
-        l.move:SetOffset(x * 0.9, def.rise * 0.8)
+        -- over the plate: three columns – the one with the most room (a crit: the middle if it has room); in it,
+        -- under the one before if that hasn't risen clear yet
+        local vr = def.rise * 0.8 / def.dur
+        lane.cols = lane.cols or {}
+        local f = lane.fan or 0
+        local order = o.big and { 1, 2, 3 } or { f % 3 + 1, (f + 1) % 3 + 1, (f + 2) % 3 + 1 }
+        local best, bestY
+        for _, i in ipairs(order) do
+            local c = lane.cols[i]
+            local cy = c and math.min(0, c.y + vr * (now - c.at) - h) or 0
+            if not bestY or cy > bestY + 0.5 then best, bestY = i, cy end
+        end
+        bestY = math.max(bestY, -1.5 * h)
+        lane.cols[best] = { at = now, y = bestY }
+        if not o.big then lane.fan = best end
+        local x = FAN[best]
+        l:SetPoint("CENTER", plate, "TOP", x, 14 + h * 0.5 + bestY)
+        l.move:SetOffset(x * 0.5, def.rise * 0.8)
         lane.onPlates = (lane.onPlates or 0) + 1
     else
+        -- in the lane: at it, or under the one before (they all rise as fast)
+        local v = def.rise / def.dur
+        local prev = lane.lastY + v * (now - lane.lastAt)
+        local y = math.max(math.min(0, prev - h), -4 * h)
+        lane.lastAt, lane.lastY = now, y
         l:SetPoint("CENTER", lane, "CENTER", 0, y)
         l.move:SetOffset(0, def.rise)
     end
-    l.move:SetDuration(def.dur)
-    l.fade:SetDuration(math.min(0.7, def.dur / 3))
-    l.fade:SetStartDelay(def.dur - math.min(0.7, def.dur / 3))
-    if l.pop.SetScaleFrom then   -- (a crit: big for a moment, then its size)
-        local z = o.big and 1.7 or 1
+    l.move:SetDuration(dur)
+    l.fade:SetDuration(math.min(0.7, dur / 3))
+    l.fade:SetStartDelay(dur - math.min(0.7, dur / 3))
+    if l.pop.SetScaleFrom then   -- (a crit: it pops – big, then down to its size)
+        local z = o.big and 2.5 or 1
         pcall(l.pop.SetScaleFrom, l.pop, z, z)
     end
     l.ag:Stop()
@@ -756,7 +789,10 @@ function F.Loot(msg)
             if l and C_Timer then
                 C_Timer.After(0.4, function()
                     local have = Have(id)
-                    if l.item == id and l:IsShown() and have and have > n then l.fs:SetText(text .. "  |cffaaaaaa(" .. have .. ")|r") end
+                    if l.item == id and l:IsShown() and have and have > n then
+                        l.fs:SetText(text .. "  |cffaaaaaa(" .. have .. ")|r")
+                        F.Layout(l, true, l.icon:IsShown(), l.size)
+                    end
                 end)
             end
             return
@@ -966,6 +1002,19 @@ function F.Move(on)
     end
 end
 ns.FlowMove = F.Move
+-- a hit and a crit in each lane: what a size looks like (the settings' steppers)
+function F.Sample()
+    if not On() then return end
+    local s = F.SCHOOL
+    F.Add("out", { n = 482, rgb = { s[16][1], s[16][2], s[16][3] }, icon = Icon("Spell_Frost_FrostBolt02") })
+    F.Add("in", { pre = "-", n = 213, rgb = F.C.hurt, icon = MELEE })
+    if C_Timer then
+        C_Timer.After(0.35, function()
+            ns.Safe("combat text", F.Add, "out", { n = 1206, post = "!", rgb = F.C.crit, big = true, icon = Icon("Spell_Fire_FlameBolt") })
+            ns.Safe("combat text", F.Add, "in", { pre = "-", n = 480, rgb = F.C.hurtCrit, big = true, icon = Icon("Spell_Fire_FlameBolt") })
+        end)
+    end
+end
 -- /wx flow test: a little of each, one after another
 function F.Demo()
     if not On() then ns.Print("Combat text is off – Settings > Combat text, or /wx flow on.") return end
@@ -975,6 +1024,7 @@ function F.Demo()
         function() F.Add("in", { pre = "-", n = 213, rgb = C.hurt, icon = MELEE }) end,
         function() F.Add("out", { n = 1206, post = "!", rgb = C.crit, big = true, icon = Icon("Spell_Fire_FlameBolt") }) end,
         function() F.Add("in", { text = Word("DODGE"), rgb = C.dodgeIn, small = true }) end,
+        function() F.Add("in", { pre = "-", n = 512, rgb = C.hurtCrit, big = true, icon = Icon("Spell_Fire_FlameBolt") }) end,
         function() F.Add("in", { pre = "+", n = 640, rgb = C.healIn, icon = Icon("Spell_Holy_Heal") }) end,
         function() F.Add("out", { text = Word("RESIST"), rgb = C.missOut, small = true, icon = Icon("Spell_Frost_FrostBolt02") }) end,
         function() F.Add("note", { text = "Silk Cloth ×2  |cffaaaaaa(14)|r", rgb = { 1, 1, 1 }, icon = Icon("INV_Fabric_Silk_01") }) end,
@@ -1063,6 +1113,32 @@ function ns.BuildFlowSettings()
     check("Skill ups", "Cooking 75, with its icon", "flowSkill")
     heading("LOOK")
     check("Icons", "beside each line", "flowIcons")
+    local function stepper(lab, hint, key, def, step, lo, hi, fmt)
+        local l = page:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+        l:SetPoint("TOPLEFT", page, "TOPLEFT", L + 4, y - 4)
+        l:SetText(lab)
+        local function get() return tonumber(db()[key]) or def end
+        local val = page:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+        local function go(dv)
+            db()[key] = math.floor(math.max(lo, math.min(hi, get() + dv)) * 100 + 0.5) / 100
+            for _, fn in ipairs(refresh) do fn() end
+            F.Sample()
+        end
+        local minus = K.Button(page, "-", 24, 20, function() go(-step) end)
+        minus:SetPoint("TOPLEFT", page, "TOPLEFT", 220, y - 1)
+        val:SetPoint("LEFT", minus, "RIGHT", 2, 0)
+        val:SetWidth(48)
+        local plus = K.Button(page, "+", 24, 20, function() go(step) end)
+        plus:SetPoint("LEFT", val, "RIGHT", 2, 0)
+        local h = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+        h:SetPoint("LEFT", plus, "RIGHT", 10, 0)
+        h:SetText(hint)
+        refresh[#refresh + 1] = function() val:SetText(fmt and fmt(get()) or tostring(get())) end
+        y = y - 27
+    end
+    stepper("Text size", "10 – 40 · normal 18 – each lane's own size too: Unlock bars, the wheel", "flowSize", 18, 2, 10, 40)
+    stepper("Crits", "how much bigger a crit is – in and out, with a pop · normal 175%", "flowCrit", 1.75, 0.15, 1.2, 2.6,
+        function(v) return math.floor(v * 100 + 0.5) .. "%" end)
     local key = page:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
     key:SetPoint("TOPLEFT", page, "TOPLEFT", L + 4, y - 2)
     key:SetWidth(600)

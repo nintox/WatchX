@@ -210,8 +210,15 @@ for i in range(4):
     ex('hit("target", "WOUND", "", 121, 16)')
     xs.append(ev('px("out")'))
 check(len(set(xs)) >= 3, "…fanned out left and right (%s)" % xs)
-ex('hit("target", "WOUND", "CRITICAL", 900, 16)')
-check(ev('px("out")') == 0 and ev('last("out").size') > normal, "…a crit in the middle, big")
+check(ev('(function() local l = NS.Flow.Add("out", { n = 7, icon = 1 }); local _, a = l.icon:GetPoint(1); local _, b = l.fs:GetPoint(1); return a == l and b == l end)()'),
+      "…the icon and the words each placed on the line (an icon hung on hidden words lands anywhere)")
+ex('tick(2); hit("target", "WOUND", "CRITICAL", 900, 16)')
+check(ev('px("out")') == 0 and ev('last("out").size') > normal, "…a crit in the middle (it has room), big")
+# quick hits over the plate: never on top of each other
+ex('clearLanes(); tick(3); for i = 1, 6 do hit("target", "WOUND", "", 200 + i, 1) end')
+spots = [tuple(ev('(function(i) local _, _, _, x, y = LOG[#LOG - 6 + i].line:GetPoint(1) return x .. "," .. math.floor(y) end)(%d)' % i).split(",")) for i in range(1, 7)]
+check(len(set(spots)) == 6, "six quick hits over the plate: six spots, none on another (%s)" % spots)
+check(len(set(x for x, _ in spots)) == 3, "…in three columns")
 check(ev('NS.Flow.Lane("out").onPlates') >= 5, "…counted on the plate")
 ex('fire("NAME_PLATE_UNIT_REMOVED", "nameplate3")')
 check(ev('NS.Flow.Lane("out").onPlates') == 0 and not ev('last("out").line:IsShown()'), "its nameplate gone (out of sight, dead): its lines with it")
@@ -305,6 +312,15 @@ check(ev('#LOG') == ev('n'), "not eating: your regen isn't shown")
 ex('EAT = { hp = 133950 }; n = #LOG; HPV = HPV - 300; fire("UNIT_HEALTH", "player")')
 check(ev('#LOG') == ev('n'), "health going down while eating: nothing")
 ex('EAT = nil')
+
+# crits: bigger, in and out; the sizes your own
+ex('clearLanes(); hit("player", "WOUND", "", 100); N1 = last("in").size; hit("player", "WOUND", "CRITICAL", 300); C1 = last("in").size')
+check(ev('C1') >= ev('N1') * 1.7, "a crit on you: %d against %d – 175%%" % (ev('C1'), ev('N1')))
+ex('NS.db.flowSize = 24; NS.db.flowCrit = 2.2; hit("player", "WOUND", "", 100); N2 = last("in").size; hit("target", "WOUND", "CRITICAL", 999, 4); C2 = last("out").size')
+check(ev('N2') == 24 and ev('C2') == 53, "Text size 24, Crits 220%%: %d and %d" % (ev('N2'), ev('C2')))
+ex('NS.db.flowSize = nil; NS.db.flowCrit = nil')
+ex('LOG = {}; NS.Flow.Sample(); tick(0.5, 0.1)')
+check(ev('#LOG') == 4, "a size changed: a hit and a crit in each lane to see it")
 
 # hidden numbers: still drawn
 ex('HID = 555; local o = issecretvalue; issecretvalue = function(v) return v == HID or o(v) end; hit("player", "WOUND", "", HID)')
@@ -421,7 +437,7 @@ check(ev('NS.db.flowOn') == False, "/wx flow off")
 ex('NS.OpenWindow("flow")')
 check(ev('WatchXFlowOptions:IsShown()') and ev('NS.SettingsShown()') == "flow", "Settings > Combat text: its page")
 labels = [str(f.GetText(f)) for f in ev('(function() local t = {} for _, f in ipairs(FRAMES) do if f.__kind == "FontString" and type(f.__text) == "string" then t[#t + 1] = f end end return t end)()').values()]
-for want in ("The game's own numbers on your target", "Over your target", "As your spells land", "Your pet's hits", "Hits and heals on you", "Your hits and heals", "Loot", "Reputation", "After a fight: damage and DPS", "The game's own off"):
+for want in ("Text size", "Crits", "The game's own numbers on your target", "Over your target", "As your spells land", "Your pet's hits", "Hits and heals on you", "Your hits and heals", "Loot", "Reputation", "After a fight: damage and DPS", "The game's own off"):
     check(want in labels, "…a switch: " + want)
 
 check('{ "Combat text", "WatchX\'s own combat text' in ui and 'Tick("Combat text"' in ui and 'module("Combat text"' in ui, "What's new, the setup guide, the main page")

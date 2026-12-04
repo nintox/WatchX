@@ -22137,6 +22137,10 @@ end)() end
 -- Every new feature gets a line here, and a tick in the setup guide.
 do (function()
     local NEWS = {   -- newest first
+        { v = "2.48.9", items = {
+            { "Combat text: bigger crits, tidier over the mob", "Crits – yours and on you – are bigger now and pop: big for a moment, then down to their size, and they stay a little longer. Over your target, the numbers rise in three columns, each where there's room, so quick hits never land on each other; each icon stays beside its number in a fight too. Settings > Combat text: Text size and Crits (how much bigger) – and each lane's own size with Unlock bars and the wheel.",
+              "Interface\\Icons\\Ability_CriticalStrike", function() if ns.Flow then if not ns.Flow.On() then ns.Flow.Set(true) end ns.OpenWindow("flow"); ns.Flow.Sample() end end },
+        } },
         { v = "2.48.8", items = {
             { "Combat text: every tick while you eat or drink", "Eating or drinking, each tick now rises in the combat text – \"+61\" with the food's icon, \"+120 Mana\" with the drink's – not just the first: WatchX reads them from your health and mana as they come back.",
               "Interface\\Icons\\INV_Drink_18", function() if ns.Flow then if not ns.Flow.On() then ns.Flow.Set(true) end ns.OpenWindow("flow") end end },
