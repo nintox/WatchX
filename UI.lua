@@ -278,6 +278,11 @@ ns.TITLE_BTNS = {
       run = function() if SlashCmdList and SlashCmdList.WATCHX then SlashCmdList.WATCHX("death") end end },
     { key = "online", name = "Who's online", ic = "friend", tip = "your guild and friends with WatchX, and where – in the chat  ·  /wx online",
       run = function() if ns.GuildMap and ns.GuildMap.Who then ns.GuildMap.Who.Command() end end },
+    { key = "sell", name = "Sell portals", tex = "Interface\\Icons\\Spell_Arcane_PortalIronForge",
+      tip = "start or stop selling portals: who wants one in chat, your price whispered  ·  /wx sell",
+      show = function() local _, c = UnitClass("player"); return c == "MAGE" end,
+      now = function() return "Now: " .. ((ns.Sell and ns.Sell.on) and "|cff40ff40selling|r" or "off") end,
+      run = function() if ns.SellToggle then ns.SellToggle() end end },
     { key = "unlock", name = "Unlock bars", tex = "Interface\\Icons\\INV_Misc_Key_03", tip = "drag WatchX's bars where you want them – click again: locked",
       run = function() if ns.ToggleUnlock then ns.ToggleUnlock() end end },
     { key = "setup", name = "Setup guide", tex = "Interface\\Icons\\INV_Misc_Book_09", tip = "a page for each part of WatchX, with ticks  ·  /wx setup",
@@ -295,7 +300,8 @@ function ns.TitleBtns()
     local mine = d and type(d.titleBtns) == "table" and d.titleBtns
     for i = 1, ns.TITLE_SLOTS do
         local k = mine and mine[i]
-        if mine then t[i] = (type(k) == "string" and ns.TitleBtnSpec(k) and k) or "none"
+        local e = type(k) == "string" and ns.TitleBtnSpec(k)
+        if mine then t[i] = (e and not (e.show and not e.show()) and k) or "none"   -- (one for another class: none here)
         else t[i] = ({ "planner", "standings", "me" })[i] or "none" end
     end
     return t
@@ -324,6 +330,7 @@ function ns.TitleBtnMenu(anchor, slot)
     local cur = ns.TitleBtns()
     local items = {}
     for _, e in ipairs(ns.TITLE_BTNS) do
+      if not e.show or e.show() then   -- (Sell portals: mages)
         local at
         for i, k in ipairs(cur) do if k == e.key then at = i end end
         local text = ns.TitleBtnIcon(e, 14) .. "  " .. (at == slot and ("|cffffd100" .. e.name .. "|r") or e.name)
@@ -332,6 +339,7 @@ function ns.TitleBtnMenu(anchor, slot)
             if at and at ~= slot then ns.SetTitleBtn(at, cur[slot]) end
             ns.SetTitleBtn(slot, e.key)
         end }
+      end
     end
     items[#items + 1] = { head = true, "" }
     items[#items + 1] = { (cur[slot] == "none" and "|cffffd100Nothing here|r" or "Nothing here"), function() ns.SetTitleBtn(slot, "none") end }
@@ -6952,7 +6960,7 @@ local function BuildNearby()
         b:SetScript("OnEnter", function(self)
             local e = self.spec
             if not e then return end
-            Tip(self, e.name, e.tip, self.slot and "|cffffd100Right-click:|r another button here" or "|cffffd100Right-click:|r unlock bars  ·  always here, on the right")
+            Tip(self, e.name, e.tip, e.now and e.now() or nil, self.slot and "|cffffd100Right-click:|r another button here" or "|cffffd100Right-click:|r unlock bars  ·  always here, on the right")
         end)
         b:SetScript("OnLeave", GameTooltip_Hide)
         b:Hide()
@@ -18963,6 +18971,18 @@ do (function()
         end)
         menu.find:SetScript("OnLeave", GameTooltip_Hide)
         menu.find:Hide()
+        -- under the portals: start or stop selling them (PortalSeller.lua) – also a right-click on the button, /wx sell
+        menu.sell = FlatButton(menu, "Sell portals \194\187", 160, 20, function()
+            if not InCombatLockdown() then menu:Hide() end
+            if ns.SellToggle then ns.SellToggle() end
+        end)
+        menu.sell:SetScript("OnEnter", function(self)
+            Tip(self, (ns.Sell and ns.Sell.on) and "Stop selling" or "Sell portals",
+                "WatchX hears who wants a portal in chat (WTB port to IF), whispers your price and invites them – the ledger lists them: click one, the portal's cast.",
+                "|cff999999Your price: Settings > Portal seller · also a right-click on the teleports button, or /wx sell|r")
+        end)
+        menu.sell:SetScript("OnLeave", GameTooltip_Hide)
+        menu.sell:Hide()
         menu.none = menu:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
         menu.none:SetPoint("TOPLEFT", menu, "TOPLEFT", 12, -12)
         menu.none:SetText("No teleports or portals learnt yet.")
@@ -19096,6 +19116,12 @@ do (function()
                 b:Show()
             end
             y = y - ICON_SZ - 24
+            if r.key == "portal" and ns.SellToggle and db().sellOn ~= false then
+                SetButtonText(menu.sell, (ns.Sell and ns.Sell.on) and "|cff40ff40Selling|r – stop" or "Sell portals \194\187")
+                menu.sell:ClearAllPoints()
+                menu.sell:SetPoint("TOPLEFT", menu, "TOPLEFT", 10, y + 4)
+                y = y - 22
+            end
             if r.key == "scroll" and ns.Liminal and db().liminalOn ~= false then
                 menu.find:ClearAllPoints()
                 menu.find:SetPoint("TOPLEFT", menu, "TOPLEFT", 10, y + 4)
@@ -19103,10 +19129,11 @@ do (function()
             end
         end
         menu.find:SetShown(sc ~= nil and ns.Liminal ~= nil and db().liminalOn ~= false)
+        menu.sell:SetShown(#s.portal > 0 and ns.SellToggle ~= nil and db().sellOn ~= false)
         for j = i + 1, #menu.cells do menu.cells[j]:Hide() end
         menu.none:SetShown(#rows == 0)
         if #rows == 0 then y = -38 end
-        menu:SetSize(math.max(#rows == 0 and 250 or menu.find:IsShown() and 180 or 150, most * CELL + 16), -y + 4)
+        menu:SetSize(math.max(#rows == 0 and 250 or (menu.find:IsShown() or menu.sell:IsShown()) and 180 or 150, most * CELL + 16), -y + 4)
         Place(from)
         menu:Show()
     end
@@ -22241,7 +22268,7 @@ do (function()
         { title = "Teleports and portals", img = "portals", show = Mage,
           text = "Mages: one button for every teleport and portal you know – click it, then the town. Forever's Scroll of Liminal Passage is there too, to each one in your party.\n\nSelling portals? WatchX hears who wants one in chat (\"WTB port to IF\"), whispers your price, invites them – and lists them: click one, the portal's cast.",
           how = { "|cffffd100/wx ports macro|r – a macro for your action bars", "|cffffd100Shift-drag the list|r – the side of the button it opens on",
-                  "|cffffd100/wx sell|r (or right-click the teleports button) – start selling · |cffffd100Settings > Portal seller|r: your price",
+                  "|cffffd100Sell portals|r in the teleports list (or right-click the button, |cffffd100/wx sell|r) – start selling · |cffffd100Settings > Portal seller|r: your price",
                   "|cffffd100/wx sell log|r – the ledger: who's waiting, who paid, every trade · |cffffd100/wx sell test|r – a pretend buyer" },
           ticks = {
             Tick("The teleports button", "click it, then the town", function() return db().portsButton ~= false end,
@@ -22502,6 +22529,8 @@ end)() end
 do (function()
     local NEWS = {   -- newest first
         { v = "2.49.0", items = {
+            { "Sell portals from the teleports list", "Mages: Sell portals under your portals in the teleports list – one click and you're selling; again to stop (it says Selling while you are). Or put Sell portals on one of the Enemies list's title buttons (right-click one).",
+              "Interface\\Icons\\Spell_Arcane_PortalIronForge", function() if ns.TogglePorts and WatchXPorts and WatchXPorts:IsShown() then ns.TogglePorts(WatchXPorts) elseif ns.OpenWindow then ns.OpenWindow("sell") end end },
             { "Profiles for each character", "All of WatchX's settings and bars in a profile, and each character has its own – made the first time it logs in. Profile at the top of the settings: Copy another one into yours (the same, then change what you like), use one on more characters, or make a new one – a copy of yours, or from scratch. Your lists – Enemies, KOS, bounties – stay the same for all. Profiles go to your other PCs with the cloud sync.",
               "Interface\\Icons\\INV_Misc_Note_01", function() if ns.OpenWindow then ns.OpenWindow("main") end; local w = _G.WatchXSettings; if ns.Setups and w and w.prof then ns.Setups.ToggleMenu(w.prof) end end },
             { "A new start for the bars", "A new install – or Start over (Settings > WatchX) – puts the bars where they play well: the cast bar, health & power and the swing timer under you, procs and cooldowns to the sides, the kill feed and messages above.",

@@ -202,7 +202,8 @@ of the screen, ready to play.
   Drag it with Unlock bars; Shift-drag the list to the side of the button it should open on (above, under, left,
   right). Switch it off in Settings – the macro still works. Let it go by your action buttons: it takes their size and
   a place in their grid.
-- Mages: a portal seller. `/wx sell` (or right-click the teleports button) and WatchX hears who wants a portal in Say,
+- Mages: a portal seller. **Sell portals** in the teleports list (or right-click the teleports button, `/wx sell`, or
+  put Sell portals on one of the Enemies list's title buttons) and WatchX hears who wants a portal in Say,
   Yell, whispers and your channels ("WTB port to IF", "LF mage SW" – not another mage's "WTS portals"). It whispers your
   price and where you are, invites them (once per player in 5 minutes, only for a portal you know) and lists them in a
   small panel: click one and the portal is cast – your click, the game's own spell button. No town said: it asks
