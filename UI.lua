@@ -21797,7 +21797,7 @@ do (function()
         end
         local snd = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
         snd:SetPoint("TOPLEFT", page, "TOPLEFT", L + 4, y)
-        snd:SetText("/wx procs – a test  ·  missing one of your class's? Tell Rikerud its name.")
+        snd:SetText("/wx procs – a test  ·  missing one of your class's? Tell us its name on WatchX's CurseForge page.")
         y = y - 24
         heading("COOLDOWN READY")
         check("Cooldown ready", "a cooldown of yours back: its icon mid-screen, growing in and fading",
