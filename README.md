@@ -157,7 +157,8 @@ Again any time: **What's new** at the top of the settings, or `/wx new`.
   off while this is on, and back after). Three lanes of words that rise and fade, each line with an icon: to you on the
   left (hits in red – crits big – heals in green, mana / rage / energy, dodged and missed in blue), from you on the right
   (your hits on your target in white, a spell in its school's colour with its icon, crits gold and big, your heals,
-  misses in grey) and what you get on top (loot with the item's icon, its quality's colour, how many – and how many you
+  misses in grey – or, ticked, rising from your target's nameplate like the game's own, fanned out left and right,
+  crits big in the middle) and what you get on top (loot with the item's icon, its quality's colour, how many – and how many you
   have now; money in and out; XP and how much to the next level; reputation and where you stand; honor; skill ups; a
   new level). After a fight: your damage, DPS and how long it took. Buffs and debuffs coming and going too, if you
   tick it. Each lane moves and sizes with Unlock bars. Forever gives addons no combat log, so it's what the game says of

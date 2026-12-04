@@ -156,6 +156,36 @@ ex('CHATLINES = {}; SlashCmdList.WATCHX("flow why"); tick(31, 1)')
 check("no hit on your target" in " ".join(str(l) for l in ev('CHATLINES').values()), "…nothing heard in 30 s: said")
 ex('GROUP = false; TAURA = {}; fire("PLAYER_TARGET_CHANGED")')
 
+# over your target: your hits rise from its nameplate, fanned out; no nameplate: the lane
+ex(r'''
+PLATE = CreateFrame("Frame", nil, UIParent); PLATE_ON = true
+local og = C_NamePlate.GetNamePlateForUnit
+C_NamePlate.GetNamePlateForUnit = function(u) if (u == "target" or u == "nameplate3") and PLATE_ON then return PLATE end return og(u) end
+NS.db.flowOnTarget = true
+function clearLanes() for _, k in ipairs(NS.Flow.ORDER) do local lane = NS.Flow.Lane(k) if lane then for l in pairs(lane.busy) do l.ag:GetScript("OnFinished")(l.ag) end end end end
+function px(k) local _, _, _, x = last(k).line:GetPoint(1) return x end
+clearLanes()
+''')
+ex('tick(3); hit("target", "WOUND", "", 120, 16)')
+check(ev('select(2, last("out").line:GetPoint(1)) == PLATE'), "Over your target: your hit rises from its nameplate")
+xs = []
+for i in range(4):
+    ex('hit("target", "WOUND", "", 121, 16)')
+    xs.append(ev('px("out")'))
+check(len(set(xs)) >= 3, "…fanned out left and right (%s)" % xs)
+ex('hit("target", "WOUND", "CRITICAL", 900, 16)')
+check(ev('px("out")') == 0 and ev('last("out").size') > normal, "…a crit in the middle, big")
+check(ev('NS.Flow.Lane("out").onPlates') >= 5, "…counted on the plate")
+ex('fire("NAME_PLATE_UNIT_REMOVED", "nameplate3")')
+check(ev('NS.Flow.Lane("out").onPlates') == 0 and not ev('last("out").line:IsShown()'), "its nameplate gone (out of sight, dead): its lines with it")
+ex('PLATE_ON = false; hit("target", "WOUND", "", 122, 16)')
+check(ev('select(2, last("out").line:GetPoint(1)) == NS.Flow.Lane("out")'), "no nameplate: the right lane")
+ex('PLATE_ON = true; NS.db.flowOnTarget = false; hit("target", "WOUND", "", 123, 16)')
+check(ev('select(2, last("out").line:GetPoint(1)) == NS.Flow.Lane("out")'), "unticked: the right lane")
+ex('hit("player", "WOUND", "", 60); NS.db.flowOnTarget = true; hit("player", "WOUND", "", 61)')
+check(ev('select(2, last("in").line:GetPoint(1)) == NS.Flow.Lane("in")'), "hits on you: their own lane still")
+ex('NS.db.flowOnTarget = false')
+
 # hidden numbers: still drawn
 ex('HID = 555; local o = issecretvalue; issecretvalue = function(v) return v == HID or o(v) end; hit("player", "WOUND", "", HID)')
 check(txt("in") == "-555", "a number hidden from addons: drawn all the same (%s)" % txt("in"))
@@ -247,7 +277,7 @@ ex('InCombatLockdown = function() return false end; fire("PLAYER_REGEN_ENABLED")
 check(ev('CV.enableFloatingCombatText') == "1", "…the fight over: back")
 
 # /wx flow: on and a test
-ex('for _, k in ipairs(NS.Flow.ORDER) do local lane = NS.Flow.Lane(k) for l in pairs(lane.busy) do l.ag:GetScript("OnFinished")(l.ag) end end')
+ex('clearLanes()')
 ex('LOG = {}; SlashCmdList.WATCHX("flow"); tick(5, 0.1)')
 check(ev('NS.db.flowOn') == True and ev('#LOG') >= 10, "/wx flow: on, a test of each (%d lines)" % ev('#LOG'))
 check(len(set(ev('LOG[%d].k' % i) for i in range(1, ev('#LOG') + 1))) == 3, "…in all three lanes")
@@ -258,7 +288,7 @@ check(ev('NS.db.flowOn') == False, "/wx flow off")
 ex('NS.OpenWindow("flow")')
 check(ev('WatchXFlowOptions:IsShown()') and ev('NS.SettingsShown()') == "flow", "Settings > Combat text: its page")
 labels = [str(f.GetText(f)) for f in ev('(function() local t = {} for _, f in ipairs(FRAMES) do if f.__kind == "FontString" and type(f.__text) == "string" then t[#t + 1] = f end end return t end)()').values()]
-for want in ("Hits and heals on you", "Your hits and heals", "Loot", "Reputation", "After a fight: damage and DPS", "The game's own off"):
+for want in ("Over your target", "Hits and heals on you", "Your hits and heals", "Loot", "Reputation", "After a fight: damage and DPS", "The game's own off"):
     check(want in labels, "…a switch: " + want)
 
 check('{ "Combat text", "WatchX\'s own combat text' in ui and 'Tick("Combat text"' in ui and 'module("Combat text"' in ui, "What's new, the setup guide, the main page")

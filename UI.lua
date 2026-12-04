@@ -21808,7 +21808,9 @@ do (function()
             Tick("+Combat / -Combat", "on screen when a fight starts and ends", function() return db().combatText == true end,
                 function(v) db().combatText = v end),
             Tick("Combat text", "hits, heals, loot, XP, rep and your DPS rising mid-screen, with icons – the game's own off", function() return db().flowOn == true end,
-                function(v) if ns.Flow then ns.Flow.Set(v) else db().flowOn = v end end) } },
+                function(v) if ns.Flow then ns.Flow.Set(v) else db().flowOn = v end end),
+            Tick("…your hits over your target", "rising from its nameplate, fanned out – like the game's own, with icons", function() return db().flowOnTarget == true end,
+                function(v) db().flowOnTarget = v end) } },
         { title = "Health, mana and combo points", img = "resources",
           text = "Your health and mana mid-screen, where your eyes are in a fight. A white spark runs across the mana bar to the next regen tick (every 2 seconds) – energy too, for rogues and cat druids – and after you spend mana a blue one counts down the 5-second rule. While you cast, what the spell will cost lights up on it. Combo points under it or on top, if you like.",
           how = { "|cffffd100Unlock bars|r (top of the settings) – drag it, the wheel sizes it; it lines up with the others",
@@ -22110,6 +22112,8 @@ end)() end
 do (function()
     local NEWS = {   -- newest first
         { v = "2.48.6", items = {
+            { "Combat text: over your target", "Your hits can now rise from your target itself – from its nameplate, like the game's own numbers – with WatchX's twist: each with its icon and its school's colour, fanned out left and right as they rise, crits big in the middle. Settings > Combat text > Over your target (it needs enemy nameplates; without one: the right lane).",
+              "Interface\\Icons\\Ability_Hunter_SniperShot", function() if ns.Flow then ns.db.flowOnTarget = true; if not ns.Flow.On() then ns.Flow.Set(true) end ns.OpenWindow("flow") end end },
             { "Combat text: your DoTs' ticks", "Damage over time shows each tick, not only the first – in a group too – with the spell's own icon: WatchX keeps an eye on your DoTs on your target. /wx flow why: the next hits the game tells of on your target, and whether they're shown.",
               "Interface\\Icons\\Spell_Shadow_AbominationExplosion", function() if ns.Flow then if not ns.Flow.On() then ns.Flow.Set(true) end ns.Flow.Demo() end end },
         } },

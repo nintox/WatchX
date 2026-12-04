@@ -21,7 +21,7 @@ local function Plain(v)
 end
 F.DEF = { flowOn = false, flowBlizz = true, flowIn = true, flowPower = true, flowMiss = true, flowAuras = false,
     flowOut = true, flowGroupAll = false, flowSummary = true, flowNote = true, flowLoot = true, flowMoney = true,
-    flowXP = true, flowRep = true, flowHonor = true, flowSkill = true, flowIcons = true }
+    flowXP = true, flowRep = true, flowHonor = true, flowSkill = true, flowIcons = true, flowOnTarget = false }
 local function Opt(k)
     local d = db()
     local v = d and d[k]
@@ -111,6 +111,8 @@ local function NewLine(lane)
     l.pop:SetDuration(0.16)
     l.ag:SetScript("OnFinished", function()
         l:Hide()
+        if l.plate then l.plate = nil; lane.onPlates = math.max(0, (lane.onPlates or 1) - 1) end
+        if not lane.busy[l] then return end
         lane.busy[l] = nil
         lane.n = math.max(0, lane.n - 1)
         lane.free[#lane.free + 1] = l
@@ -166,6 +168,37 @@ function F.Label(f)
     f.label:Set(f, "|cffffd100" .. F.LANES[f.key].title .. "|r · drag to move · wheel: size (" .. math.floor(Scale(f.key) * 100 + 0.5) .. "%)")
 end
 
+-- Over your target: your hits rise from its nameplate (not one the game keeps from addons) – fanned out, the next a
+-- little left, then right, each drifting outward as it rises; a crit in the middle. No nameplate: the lane.
+local FAN = { 0, -34, 34, -17, 17 }
+function F.TargetPlate()
+    if not (C_NamePlate and C_NamePlate.GetNamePlateForUnit) then return end
+    local ok, plate = pcall(C_NamePlate.GetNamePlateForUnit, "target")
+    if not ok or type(plate) ~= "table" then return end
+    local okF, forbidden = pcall(function() return plate.IsForbidden and plate:IsForbidden() end)
+    if not okF or forbidden then return end
+    if plate.IsShown and not plate:IsShown() then return end
+    return plate
+end
+local function Done(lane, l)   -- (a line put away before its time)
+    l.ag:Stop()
+    l:Hide()
+    if l.plate then l.plate = nil; lane.onPlates = math.max(0, (lane.onPlates or 1) - 1) end
+    if lane.busy[l] then
+        lane.busy[l] = nil
+        lane.n = math.max(0, lane.n - 1)
+        lane.free[#lane.free + 1] = l
+    end
+end
+-- a nameplate gone (the mob out of sight, dead): the lines on it with it
+function F.PlateGone(unit)
+    local lane = lanes.out
+    if not (lane and lane.onPlates and lane.onPlates > 0) then return end
+    local ok, plate = pcall(C_NamePlate.GetNamePlateForUnit, unit)
+    if not ok or not plate then return end
+    for l in pairs(lane.busy) do if l.plate == plate then Done(lane, l) end end
+end
+
 -- A line in a lane: o = { text | pre, n (a number – hidden ones too), post; rgb; icon; big; small }. A line that comes
 -- right after another starts below it, so they never sit on each other. Returns the line.
 function F.Add(k, o)
@@ -212,8 +245,19 @@ function F.Add(k, o)
     y = math.max(y, -4 * h)
     lane.lastAt, lane.lastY = now, y
     l:ClearAllPoints()
-    l:SetPoint("CENTER", lane, "CENTER", 0, y)
-    l.move:SetOffset(0, def.rise)
+    local plate = k == "out" and Opt("flowOnTarget") == true and F.TargetPlate() or nil
+    if l.plate then lane.onPlates = math.max(0, (lane.onPlates or 1) - 1) end
+    l.plate = plate
+    if plate then
+        lane.fan = (lane.fan or 0) % #FAN + 1
+        local x = o.big and 0 or FAN[lane.fan]
+        l:SetPoint("CENTER", plate, "TOP", x, 16 + y * 0.4)
+        l.move:SetOffset(x * 0.9, def.rise * 0.8)
+        lane.onPlates = (lane.onPlates or 0) + 1
+    else
+        l:SetPoint("CENTER", lane, "CENTER", 0, y)
+        l.move:SetOffset(0, def.rise)
+    end
     l.move:SetDuration(def.dur)
     l.fade:SetDuration(math.min(0.7, def.dur / 3))
     l.fade:SetStartDelay(def.dur - math.min(0.7, def.dur / 3))
@@ -769,6 +813,7 @@ function ns.BuildFlowSettings()
     check("Buffs and debuffs", "coming (+) and going (-), with their icons", "flowAuras")
     heading("FROM YOU  |cff999999(the right lane)|r")
     check("Your hits and heals", "on your target: white, a spell in its school's colour with its icon – crits gold and big, misses grey", "flowOut")
+    check("Over your target", "your hits rise from your target's nameplate, fanned out, crits in the middle – like the game's own, with icons  ·  needs enemy nameplates (V); none: the right lane", "flowOnTarget")
     check("In a group: others' hits too", "everyone's on your target · off: yours only – just after your cast, your DoTs' ticks, your swings  ·  /wx flow why", "flowGroupAll")
     check("After a fight: damage and DPS", "yours, and how long it took", "flowSummary")
     heading("WHAT YOU GET  |cff999999(the top lane)|r")
@@ -819,6 +864,7 @@ if not pcall(ev.RegisterUnitEvent, ev, "UNIT_COMBAT", "player", "target") then p
 if not pcall(ev.RegisterUnitEvent, ev, "UNIT_SPELLCAST_SUCCEEDED", "player") then pcall(ev.RegisterEvent, ev, "UNIT_SPELLCAST_SUCCEEDED") end
 if not pcall(ev.RegisterUnitEvent, ev, "UNIT_AURA", "player", "target") then pcall(ev.RegisterEvent, ev, "UNIT_AURA") end
 pcall(ev.RegisterEvent, ev, "PLAYER_TARGET_CHANGED")
+pcall(ev.RegisterEvent, ev, "NAME_PLATE_UNIT_REMOVED")
 pcall(ev.RegisterEvent, ev, "ADDON_LOADED")
 ev:SetScript("OnEvent", function(_, e, a1, a2, a3, a4, a5)
     if not db() then return end
@@ -844,6 +890,8 @@ ev:SetScript("OnEvent", function(_, e, a1, a2, a3, a4, a5)
     elseif e == "UNIT_AURA" then
         if a1 == "player" and Opt("flowAuras") == true then ns.Safe("combat text", F.Auras, a2)
         elseif a1 == "target" and Opt("flowOut") ~= false then ns.Safe("combat text", F.TargetAuras, a2) end
+    elseif e == "NAME_PLATE_UNIT_REMOVED" then
+        if lanes.out and lanes.out.onPlates and lanes.out.onPlates > 0 then ns.Safe("combat text", F.PlateGone, a1) end
     elseif e == "PLAYER_TARGET_CHANGED" then
         if Opt("flowOut") ~= false then ns.Safe("combat text", F.ScanTarget) end
     elseif e == "PLAYER_REGEN_DISABLED" then F.FightStart()
