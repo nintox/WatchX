@@ -158,7 +158,8 @@ Again any time: **What's new** at the top of the settings, or `/wx new`.
   left (hits in red – crits big – heals in green, mana / rage / energy, dodged and missed in blue), from you on the right
   (your hits on your target in white, a spell in its school's colour with its icon, crits gold and big, your heals,
   misses in grey – or, ticked, rising from your target's nameplate like the game's own, fanned out left and right,
-  crits big in the middle; a bolt's number as it lands, from how far your target is; your pet's hits a little smaller with its face beside them, on another mob it fights too)
+  crits big in the middle; a bolt's number as it lands, from how far your target is – or tick "The game's own numbers
+  on your target" and the game draws your hits over the mob, WatchX the rest; your pet's hits a little smaller with its face beside them, on another mob it fights too)
   and what you get on top (loot with the item's icon, its quality's colour, how many – and how many you
   have now; money in and out; XP and how much to the next level; reputation and where you stand; honor; skill ups; a
   new level). After a fight: your damage, DPS and how long it took. Buffs and debuffs coming and going too, if you

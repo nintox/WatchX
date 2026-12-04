@@ -354,6 +354,19 @@ check(not ev('WatchXFlowIn.box:IsShown()'), "locked: the boxes away")
 ui = open("../UI.lua", encoding="utf-8").read()
 check('"WatchXFlowIn", "WatchXFlowOut", "WatchXFlowNote"' in ui and 'WatchXFlowIn = { "Combat text"' in ui, "snaps with the others; right-click menu")
 
+# "The game's own numbers on your target": those left to the game (they land with the bolt), the rest WatchX's
+ex('clearLanes(); NS.db.flowGame = true; NS.Flow.Refresh()')
+check(ev('CV.floatingCombatTextCombatDamage_v2') == "1" and ev('CV.floatingCombatTextPetMeleeDamage_v2') == "1" and ev('CV.floatingCombatTextCombatHealing_v2') == "1",
+      "the game's own numbers on your target: back on (damage, pet, healing)")
+check(ev('CV.enableFloatingCombatText') == "0" and not ev('CombatText:IsShown()'), "…the words over you still WatchX's")
+check(ev('NS.db.flowWas.floatingCombatTextCombatDamage_v2') is None and ev('NS.db.flowWas.enableFloatingCombatText') == "1", "…what was kept: only what's still off")
+ex('fire("PLAYER_REGEN_DISABLED"); n = #LOG; hit("target", "WOUND", "", 500, 16); hit("player", "WOUND", "", 40)')
+check(ev('#LOG') == ev('n') + 1 and ev('last().k') == "in", "your hit: drawn by the game, not WatchX – a hit on you: WatchX's")
+ex('tick(5); fire("PLAYER_REGEN_ENABLED")')
+check("500 damage" in txt("note"), "…your damage still summed after the fight (%s)" % txt("note"))
+ex('NS.db.flowGame = false; NS.Flow.Refresh()')
+check(ev('CV.floatingCombatTextCombatDamage_v2') == "0" and ev('NS.db.flowWas.floatingCombatTextCombatDamage_v2') == "1", "unticked: off again, what it was kept")
+
 # off: the game's own back as it was
 ex('NS.db.flowWas.floatingCombatTextCombatHealing_v2 = "0"; NS.Flow.Set(false)')
 check(ev('CV.enableFloatingCombatText') == "1" and ev('CV.floatingCombatTextCombatDamage_v2') == "1" and ev('CV.floatingCombatTextCombatHealing_v2') == "0",
@@ -383,7 +396,7 @@ check(ev('NS.db.flowOn') == False, "/wx flow off")
 ex('NS.OpenWindow("flow")')
 check(ev('WatchXFlowOptions:IsShown()') and ev('NS.SettingsShown()') == "flow", "Settings > Combat text: its page")
 labels = [str(f.GetText(f)) for f in ev('(function() local t = {} for _, f in ipairs(FRAMES) do if f.__kind == "FontString" and type(f.__text) == "string" then t[#t + 1] = f end end return t end)()').values()]
-for want in ("Over your target", "As your spells land", "Your pet's hits", "Hits and heals on you", "Your hits and heals", "Loot", "Reputation", "After a fight: damage and DPS", "The game's own off"):
+for want in ("The game's own numbers on your target", "Over your target", "As your spells land", "Your pet's hits", "Hits and heals on you", "Your hits and heals", "Loot", "Reputation", "After a fight: damage and DPS", "The game's own off"):
     check(want in labels, "…a switch: " + want)
 
 check('{ "Combat text", "WatchX\'s own combat text' in ui and 'Tick("Combat text"' in ui and 'module("Combat text"' in ui, "What's new, the setup guide, the main page")

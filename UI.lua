@@ -21812,7 +21812,9 @@ do (function()
             Tick("…your hits over your target", "rising from its nameplate, fanned out – like the game's own, with icons", function() return db().flowOnTarget == true end,
                 function(v) db().flowOnTarget = v end),
             Tick("…your pet's hits", "a little smaller, its face beside them – on another mob too", function() return db().flowPet ~= false end,
-                function(v) db().flowPet = v end) } },
+                function(v) db().flowPet = v end),
+            Tick("…the game's own numbers on your target", "your hits drawn by the game over the mob (they land with the bolt) – WatchX the rest", function() return db().flowGame == true end,
+                function(v) db().flowGame = v; if ns.Flow then ns.Flow.Refresh() end end) } },
         { title = "Health, mana and combo points", img = "resources",
           text = "Your health and mana mid-screen, where your eyes are in a fight. A white spark runs across the mana bar to the next regen tick (every 2 seconds) – energy too, for rogues and cat druids – and after you spend mana a blue one counts down the 5-second rule. While you cast, what the spell will cost lights up on it. Combo points under it or on top, if you like.",
           how = { "|cffffd100Unlock bars|r (top of the settings) – drag it, the wheel sizes it; it lines up with the others",
@@ -22114,6 +22116,8 @@ end)() end
 do (function()
     local NEWS = {   -- newest first
         { v = "2.48.7", items = {
+            { "Combat text: the game's own numbers on your target", "Rather have the game draw your hits over the mob? Tick The game's own numbers on your target: your hits and your pet's are the game's own again – they land exactly with the bolt – and WatchX keeps the rest: hits on you, what you get, your damage and DPS after a fight. Settings > Combat text.",
+              "Interface\\Icons\\INV_Misc_Note_01", function() if ns.Flow then if not ns.Flow.On() then ns.Flow.Set(true) end ns.OpenWindow("flow") end end },
             { "Combat text: as your spells land", "A Frostbolt's number now shows when the bolt hits your target, not as it leaves your hands – like the game's own: WatchX knows how far your target is and how fast the bolt flies (Fireball, Shadow Bolt, Wrath, shots and wands too). Settings > Combat text > As your spells land.",
               "Interface\\Icons\\Spell_Frost_FrostBolt02", function() if ns.Flow then if not ns.Flow.On() then ns.Flow.Set(true) end ns.OpenWindow("flow") end end },
             { "Combat text: the right icon", "A spell's icon now goes on its own hit only – one Frostbolt, one hit with the Frostbolt icon (it learns which school each spell hits in). Another hit just then, or one WatchX can't put a name to, shows without an icon. A channel (Arcane Missiles, Blizzard) gets its icon on each tick.",

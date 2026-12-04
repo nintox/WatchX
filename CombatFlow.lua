@@ -21,7 +21,7 @@ local function Plain(v)
 end
 F.DEF = { flowOn = false, flowBlizz = true, flowIn = true, flowPower = true, flowMiss = true, flowAuras = false,
     flowOut = true, flowGroupAll = false, flowSummary = true, flowNote = true, flowLoot = true, flowMoney = true,
-    flowXP = true, flowRep = true, flowHonor = true, flowSkill = true, flowIcons = true, flowOnTarget = false, flowPet = true, flowLand = true }
+    flowXP = true, flowRep = true, flowHonor = true, flowSkill = true, flowIcons = true, flowOnTarget = false, flowPet = true, flowLand = true, flowGame = false }
 local function Opt(k)
     local d = db()
     local v = d and d[k]
@@ -540,6 +540,17 @@ function F.Combat(unit, action, flag, amount, school)
     end
     if unit ~= "target" or Opt("flowOut") == false then return end
     if Plain(UnitIsUnit("target", "player")) == true then return end   -- (you: the lane to you has it)
+    if Opt("flowGame") == true then   -- (the game's own numbers on your target: it draws them; your damage still summed)
+        if action == "WOUND" then
+            local mine, _, why, pet = F.Mine(school)
+            F.Why("target", action, amount, school, mine and "the game's own number shows it" or why)
+            local v = Plain(amount)
+            if mine and F.fight.start and type(v) == "number" then
+                if pet then F.fight.pet = (F.fight.pet or 0) + v else F.fight.dmg = F.fight.dmg + v end
+            end
+        end
+        return
+    end
     if action == "WOUND" then
         local mine, icon, why, pet, wait = F.Mine(school)
         F.Why("target", action, amount, school, why)
@@ -579,7 +590,7 @@ function F.PetLine(unit, amount, crit, small, school, icon)
 end
 -- your pet on another than your target: what the game says of that one (its nameplate's unit) – its hits only
 function F.PetCombat(unit, action, flag, amount, school)
-    if not On() or Opt("flowOut") == false or Opt("flowPet") == false then return end
+    if not On() or Opt("flowOut") == false or Opt("flowPet") == false or Opt("flowGame") == true then return end
     action, flag, school = Plain(action), Plain(flag), Plain(school)
     if action ~= "WOUND" and not MISSES[action] then return end
     if Plain(UnitIsUnit(unit, "target")) == true then return end   -- (your target: heard as such)
@@ -600,7 +611,7 @@ pw:SetScript("OnEvent", function(_, _, unit, ...)
     if unit and unit == F.petUnit then ns.Safe("combat text", F.PetCombat, unit, ...) end
 end)
 function F.PetAway()
-    return On() and Opt("flowOut") ~= false and Opt("flowPet") ~= false and Plain(UnitExists("pettarget")) == true
+    return On() and Opt("flowOut") ~= false and Opt("flowPet") ~= false and Opt("flowGame") ~= true and Plain(UnitExists("pettarget")) == true
         and Plain(UnitIsUnit("pettarget", "target")) ~= true
 end
 function F.PetWatch()
@@ -849,13 +860,20 @@ function F.Blizz()
     local d = db()
     local off = On() and Opt("flowBlizz") ~= false
     if off then
+        -- "The game's own numbers on your target": those left to the game (they land with the bolt) – only the words
+        -- over you off; one WatchX had switched off before: back as it was
+        local game = Opt("flowGame") == true
         d.flowWas = type(d.flowWas) == "table" and d.flowWas or {}
         for _, base in ipairs(F.CVARS) do
+            local mine = base == "enableFloatingCombatText" or not game
             for _, k in ipairs({ base, base .. "_v2" }) do
                 local v = GameHas(k)
-                if v then
+                if v and mine then
                     if d.flowWas[k] == nil then d.flowWas[k] = v end
                     if v ~= "0" then pcall(SetCVar, k, "0") end
+                elseif v and d.flowWas[k] ~= nil then
+                    pcall(SetCVar, k, d.flowWas[k])
+                    d.flowWas[k] = nil
                 end
             end
         end
@@ -999,6 +1017,7 @@ function ns.BuildFlowSettings()
     check("Buffs and debuffs", "coming (+) and going (-), with their icons", "flowAuras")
     heading("FROM YOU  |cff999999(the right lane)|r")
     check("Your hits and heals", "on your target: white, a spell in its school's colour with its icon – crits gold and big, misses grey", "flowOut")
+    check("The game's own numbers on your target", "your hits and your pet's drawn by the game over the mob – they land with the bolt; WatchX keeps the rest (to you, what you get, your DPS)", "flowGame")
     check("Over your target", "your hits rise from your target's nameplate, fanned out, crits in the middle – like the game's own, with icons  ·  needs enemy nameplates (V); none: the right lane", "flowOnTarget")
     check("As your spells land", "a Frostbolt's number when it hits, not as it leaves your hands – from how far your target is", "flowLand")
     check("Your pet's hits", "a little smaller, its face beside them (its spell's icon) – on your target, and on the one it fights if that's another", "flowPet")
