@@ -6350,6 +6350,8 @@ local function OnSlash(input)
         if ns.GameWin then ns.Safe("game windows", ns.GameWin.Command, rest, cmd) end
     elseif cmd == "guild" or cmd == "guildmap" then   -- your guild on the map (GuildMap.lua)
         if ns.GuildMap then ns.Safe("guild map", ns.GuildMap.Command, rest) end
+    elseif cmd == "liminal" or cmd == "passage" or cmd == "ride" then   -- someone resting where you want to go (Liminal.lua)
+        if ns.Liminal then ns.Safe("liminal", ns.Liminal.Command, rest) end
     elseif cmd == "online" then   -- your guild and friends online, and where (GuildMap.lua)
         if ns.GuildMap and ns.GuildMap.Who then ns.Safe("who's online", ns.GuildMap.Who.Command) end
     elseif cmd == "font" and ns.SetBarFont then   -- the words on WatchX's bars: the next font (or the one named)
@@ -6494,7 +6496,7 @@ local function OnSlash(input)
         for i = math.max(1, #lines - 24), #lines do DEFAULT_CHAT_FRAME:AddMessage("  " .. lines[i]) end
     else
         Print("Commands: /wx (settings) | guide | test | add <name> | "
-            .. "remove <name> | profile [name] | enemy | friend | nearby [on|off|test] | xp | buffs [name|test] | swing | range [demo|attach|free] | shield [why] | hp | procs | avoid [name: note] | wanted [name: reward note] | rares | mem | auras | attack | online | font | afk [minutes] | instant | list | mini | quiet | alert | move | lock | unlock | minimap | sound | "
+            .. "remove <name> | profile [name] | enemy | friend | nearby [on|off|test] | xp | buffs [name|test] | swing | range [demo|attach|free] | shield [why] | hp | procs | avoid [name: note] | wanted [name: reward note] | rares | mem | auras | attack | online | font | liminal [town] | afk [minutes] | instant | list | mini | quiet | alert | move | lock | unlock | minimap | sound | "
             .. "whisper | dead [name] | "
             .. "respawn <min> [name] | reset | log [previous]")
     end

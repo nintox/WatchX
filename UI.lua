@@ -1885,6 +1885,9 @@ local function BuildSettings()
         function() return db().sellOn ~= false end,
         function(v) db().sellOn = v; if not v and ns.Sell then ns.Sell.SetSelling(false, true) end end,
         function() ns.OpenWindow("sell") end)
+    module("Liminal Passage", "someone resting in the town you want: found with /who, asked by whisper – their invite, the scroll, there  ·  /wx liminal",
+        function() return db().liminalOn ~= false end, function(v) db().liminalOn = v; if not v and WatchXLiminal then WatchXLiminal:Hide() end end,
+        function() if ns.Liminal then ns.Liminal.Open() end end, function() return "Open" end)
     module("Eating & drinking timer", "time left and how much health / mana you'll get, mid-screen",
         function() return db().eatTimer ~= false end, function(v) db().eatTimer = v; if ns.RefreshEating then ns.RefreshEating() end end)
     module("Swing timer", "your next melee swing, mid-screen  ·  /wx swing to test",
@@ -18353,6 +18356,16 @@ do (function()
         for _, k in ipairs({ "tele", "portal", "scroll" }) do
             menu.heads[k] = menu:CreateFontString(nil, "OVERLAY", "GameFontNormal")
         end
+        -- under the scroll: someone resting where you want to go, asked for a moment in their group (Liminal.lua)
+        menu.find = FlatButton(menu, "Find someone there \194\187", 160, 20, function()
+            if not InCombatLockdown() then menu:Hide() end
+            if ns.Liminal then ns.Liminal.Open() end
+        end)
+        menu.find:SetScript("OnEnter", function(self)
+            Tip(self, "Find someone there", "Pick a town with an inn (or a city): who's in it now (/who), and a whisper to the one you choose. They invite you – the scroll, and you're there.")
+        end)
+        menu.find:SetScript("OnLeave", GameTooltip_Hide)
+        menu.find:Hide()
         menu.none = menu:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
         menu.none:SetPoint("TOPLEFT", menu, "TOPLEFT", 12, -12)
         menu.none:SetText("No teleports or portals learnt yet.")
@@ -18486,11 +18499,17 @@ do (function()
                 b:Show()
             end
             y = y - ICON_SZ - 24
+            if r.key == "scroll" and ns.Liminal and db().liminalOn ~= false then
+                menu.find:ClearAllPoints()
+                menu.find:SetPoint("TOPLEFT", menu, "TOPLEFT", 10, y + 4)
+                y = y - 22
+            end
         end
+        menu.find:SetShown(sc ~= nil and ns.Liminal ~= nil and db().liminalOn ~= false)
         for j = i + 1, #menu.cells do menu.cells[j]:Hide() end
         menu.none:SetShown(#rows == 0)
         if #rows == 0 then y = -38 end
-        menu:SetSize(math.max(#rows == 0 and 250 or 150, most * CELL + 16), -y + 4)
+        menu:SetSize(math.max(#rows == 0 and 250 or menu.find:IsShown() and 180 or 150, most * CELL + 16), -y + 4)
         Place(from)
         menu:Show()
     end
@@ -21570,7 +21589,8 @@ do (function()
           text = "Mages: one button for every teleport and portal you know – click it, then the town. Forever's Scroll of Liminal Passage is there too, to each one in your party.\n\nSelling portals? WatchX hears who wants one in chat (\"WTB port to IF\"), whispers your price, invites them – and lists them: click one, the portal's cast.",
           how = { "|cffffd100/wx ports macro|r – a macro for your action bars", "|cffffd100Shift-drag the list|r – the side of the button it opens on",
                   "|cffffd100/wx sell|r (or right-click the teleports button) – start selling · |cffffd100Settings > Portal seller|r: your price",
-                  "|cffffd100/wx sell log|r – the ledger: who's waiting, who paid, every trade · |cffffd100/wx sell test|r – a pretend buyer" },
+                  "|cffffd100/wx sell log|r – the ledger: who's waiting, who paid, every trade · |cffffd100/wx sell test|r – a pretend buyer",
+                  "|cffffd100/wx liminal|r (or Find someone there, in the list) – someone resting in a town, asked to invite you for the scroll" },
           ticks = {
             Tick("The teleports button", "click it, then the town", function() return db().portsButton ~= false end,
                 function(v) db().portsButton = v; if ns.RefreshPorts then ns.RefreshPorts() end end),
@@ -21584,6 +21604,8 @@ do (function()
                     if type(db().sounds) ~= "table" then db().sounds = {} end
                     db().sounds.sellInvite, db().sounds.sellJoin = (not v) and "off" or nil, (not v) and "off" or nil
                 end),
+            Tick("Liminal Passage helper", "someone resting in the town you want: asked by whisper, their invite, the scroll", function() return db().liminalOn ~= false end,
+                function(v) db().liminalOn = v end),
             Tick("Right-click scrolls", "Comprehend Scroll on a \"Scroll: …\" in your bags", function() return db().comprehendClick ~= false end,
                 function(v) db().comprehendClick = v end) } },
         { title = "Rare scan and phone alerts", img = "me",
@@ -21811,6 +21833,8 @@ end)() end
 do (function()
     local NEWS = {   -- newest first
         { v = "2.48.2", items = {
+            { "Liminal Passage: someone to go to", "Want to be in a town with your Scroll of Liminal Passage? /wx liminal (or Find someone there under the scroll, in the teleports list): pick a town with an inn, or a city, and Search – who's in it now. Ask one of them (a whisper, your words or WatchX's), and when they invite you it's accepted; Passage to them, and you're there. Thanks & leave at the end. One search a click, nobody asked twice.",
+              "Interface\\Icons\\INV_Scroll_05", function() if ns.Liminal then ns.Liminal.Open() end end },
             { "More fonts for the bars", "The Font for WatchX's bars has a list now, each font written in itself: the game's own (the ones this client has – Arial Narrow, WoW text, Morpheus, Skurri, Rounded, Damage numbers …), nine that come with WatchX (PT Sans Narrow, Fira Sans Condensed, Barlow, Saira, Rajdhani, Titillium, Russo One, Bebas Neue, Cinzel) and the fonts your other addons share (ForeverAuras, Prat …). Font, under Look on any bar's page – /wx font <name> too.",
               "Interface\\Icons\\INV_Inscription_Scroll", function() if ns.OpenWindow then ns.OpenWindow("resources") end end },
             { "Settings in groups, by what things are", "The list in the settings is grouped by what each thing is: Your bars (Health & power – it was Health & mana, and it's rage and energy too – the cast bar, the swing & wand timer, Shield, Range), Your class (Combo points, Class procs, Portal seller), PvP, Leveling, Guild.",

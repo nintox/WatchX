@@ -1,0 +1,178 @@
+# Liminal Passage (Liminal.lua): pick a town with an inn (or a city), Search – the game's /who in its zone, on a click,
+# a few seconds apart, its own Who window left shut – Ask one (a whisper, {town} filled in), nobody twice; one you
+# asked invites you: accepted; in their group: a secure button uses the scroll on them; Thanks & leave.
+import sys
+from harness import load, errors
+
+STUBS = r'''
+WHOS, WHOQ, WHISPERS, ACCEPTED, LEFT = {}, {}, {}, 0, 0
+C_FriendList = C_FriendList or {}
+C_FriendList.SendWho = function(q) WHOQ[#WHOQ + 1] = q end
+C_FriendList.SetWhoToUi = function(v) WHOTOUI = v end
+C_FriendList.GetNumWhoResults = function() return #WHOS, #WHOS end
+C_FriendList.GetWhoInfo = function(i) return WHOS[i] end
+C_ChatInfo.SendChatMessage = function(t, chan, _, to) WHISPERS[#WHISPERS + 1] = chan .. ">" .. tostring(to) .. ":" .. t end
+function AcceptGroup() ACCEPTED = ACCEPTED + 1 end
+C_PartyInfo = C_PartyInfo or {}
+C_PartyInfo.LeaveParty = function() LEFT = LEFT + 1 end
+RESTING = true
+function IsResting() return RESTING end
+PARTY = {}
+'''
+lua, ex, ev = load(STUBS)
+fails = []
+def check(cond, what):
+    print(("ok   " if cond else "FAIL ") + what)
+    if not cond: fails.append(what)
+
+ex(r'''
+FriendsFrame = CreateFrame("Frame", "FriendsFrame"); FriendsFrame:RegisterEvent("WHO_LIST_UPDATE")
+local oE, oN = UnitExists, UnitName
+UnitExists = function(u) if PARTY[u] then return true end return oE(u) end
+UnitName = function(u) if PARTY[u] then return PARTY[u] end return oN(u) end
+SCROLL = { id = 990001, name = "Scroll of Liminal Passage", count = 3, icon = 777 }
+NS.PortScroll = function() return SCROLL end
+L = NS.Liminal
+function click(f) f:GetScript("OnClick")(f, "LeftButton") end
+function who(list) WHOS = list; fire("WHO_LIST_UPDATE") end
+function rows()
+    local out = {}
+    for _, e in ipairs(L.found) do out[#out + 1] = e.name end
+    return table.concat(out, ",")
+end
+function last() return WHISPERS[#WHISPERS] or "" end
+''')
+check(ev('NS.Liminal ~= nil') and errors(ev) == [], "loaded (Liminal.lua in the toc), no errors: " + str(errors(ev)))
+check(ev('WatchXLiminal == nil'), "nothing made until you open it")
+check(not any("liminal" in str(k).lower() for k in ev('(function() local t = {} for f in pairs(ONUPDATE) do t[#t+1] = tostring(f.__name) end return t end)()').values()),
+      "no OnUpdate of its own")
+
+# the towns: your side's and the neutral ones (cities first) – never the other side's
+ex('UnitFactionGroup = function() return "Alliance", "Alliance" end')
+towns = ev('(function() local t = {} for _, x in ipairs(L.Towns()) do t[#t+1] = x[1] end return table.concat(t, ",") end)()')
+check(towns.startswith("Stormwind,Ironforge,Darnassus,") and "Booty Bay" in towns and "Goldshire" in towns
+      and "Orgrimmar" not in towns and "Brill" not in towns, "Alliance: cities first, neutral and Alliance towns, no Horde ones")
+ex('UnitFactionGroup = function() return "Horde", "Horde" end')
+towns = ev('(function() local t = {} for _, x in ipairs(L.Towns()) do t[#t+1] = x[1] end return table.concat(t, ",") end)()')
+check(towns.startswith("Orgrimmar,Thunder Bluff,Undercity,") and "Gadgetzan" in towns and "Goldshire" not in towns,
+      "Horde: theirs and the neutral ones")
+ex('UnitFactionGroup = function() return "Alliance", "Alliance" end')
+
+# /wx liminal: the window
+ex('SlashCmdList.WATCHX("liminal")')
+check(ev('WatchXLiminal ~= nil and WatchXLiminal:IsShown()'), "/wx liminal opens it")
+check(ev('(function() for _, n in ipairs(UISpecialFrames) do if n == "WatchXLiminal" then return true end end end)()'), "Esc closes it")
+check(ev('(function() for _, f in ipairs(NS.snapFrames or {}) do if f == WatchXLiminal then return true end end end)()')
+      and "ns.Snap(self)" in open("../Liminal.lua", encoding="utf-8").read(), "it snaps (dragged: to the others; the others to it)")
+check(ev('L.Search()') is False and "Pick a town" in str(ev('WatchXLiminal.foot:GetText()')), "Search with no town: pick one first")
+# the town menu: two columns, a click picks
+ex('click(WatchXLiminal.dest)')
+check(ev('WatchXLiminalTowns ~= nil and WatchXLiminalTowns:IsShown()'), "the town button opens the towns")
+ex('''for _, r in ipairs(L.menu.rows) do if r:IsShown() and r.town == "Booty Bay" then click(r) end end''')
+check(ev('NS.db.liminalDest') == "Booty Bay" and not ev('WatchXLiminalTowns:IsShown()'), "a town clicked: where to, the menu shut")
+check("Booty Bay" in str(ev('WatchXLiminal.dest:GetText()')), "the button says it")
+
+# Search: /who in its zone, the Who window not told
+ex('T = T + 10')
+check(ev('L.Search()') is True, "Search on a click")
+check(ev('WHOQ[#WHOQ]') == 'z-"Stranglethorn Vale"', "the game asked who's in its zone: " + str(ev('WHOQ[#WHOQ]')))
+check(not ev('FriendsFrame:IsEventRegistered("WHO_LIST_UPDATE")') and ev('WHOTOUI') is True, "its answer to us only: the Who window not opened by it")
+check(ev('L.Search()') is False and ev('#WHOQ') == 1, "again at once: no second /who")
+ex(r'''NS.db.avoid = NS.db.avoid or {}''')
+ex(r'''who({
+    { fullName = "Zed", level = 60, filename = "WARRIOR", area = "Stranglethorn Vale", fullGuildName = "" },
+    { fullName = "Anna", level = 41, filename = "PRIEST", area = "Stranglethorn Vale", fullGuildName = "Inn Crowd" },
+    { fullName = "Rikerud", level = 60, filename = "MAGE", area = "Stranglethorn Vale" },
+    { fullName = "Far", level = 30, filename = "ROGUE", area = "Elwynn Forest" },
+    { fullName = "Bo", level = 22, filename = "DRUID", area = "Stranglethorn Vale" } })''')
+check(ev('rows()') == "Anna,Bo,Zed", "the answer: in that zone, not you, in order: " + str(ev('rows()')))
+check(ev('WatchXLiminal.state:GetText()').find("3 found") >= 0 and "resting" in ev('WatchXLiminal.state:GetText()')
+      and "scroll ×3" in ev('WatchXLiminal.state:GetText()'), "the top line: resting, the scrolls, how many found")
+ex('tick(1.5, 0.25)')
+check(ev('FriendsFrame:IsEventRegistered("WHO_LIST_UPDATE")'), "the Who window hears its event again after")
+ex('WHOS = {}; fire("WHO_LIST_UPDATE")')
+check(ev('rows()') == "Anna,Bo,Zed", "a /who of someone else (not ours): the list stays")
+
+# Ask: a whisper, {town} filled in; nobody twice
+check(ev('L.Ask(L.found[1])') is True, "Ask")
+check(ev('last()').startswith("WHISPER>Anna:") and "Booty Bay" in ev('last()') and "{town}" not in ev('last()'),
+      "a whisper to them, the town in it: " + ev('last()'))
+check(ev('L.Ask(L.found[1])') is False and ev('#WHISPERS') == 1, "not twice")
+check(ev('L.AskNext()') is True and ev('last()').startswith("WHISPER>Bo:"), "Ask the next: the next one not asked")
+ex('NS.db.liminalText = "Yo, in {town}? inv pls"')
+check(ev('L.AskNext()') is True and ev('last()') == "WHISPER>Zed:Yo, in Booty Bay? inv pls", "your own words: " + ev('last()'))
+check(ev('L.AskNext()') is False and ev('#WHISPERS') == 3, "everyone asked: no more")
+ex('T = T + 1801')
+check(ev('L.Asked("Anna")') is None, "half an hour later: one can be asked again")
+ex('T = T - 1801; NS.db.liminalText = nil')
+
+# a reply on their line
+ex('fire("CHAT_MSG_WHISPER", "yes, at the inn – inviting", "Anna-Forever")')
+check(ev('L.asked.anna.reply') == "yes, at the inn – inviting", "a reply from one you asked: kept for their line")
+ex('fire("CHAT_MSG_WHISPER", "hi", "Stranger")')
+check(ev('L.asked.stranger') is None, "someone else's whisper: nothing")
+
+# an invite from one you asked: accepted; anyone else: not
+ex('fire("PARTY_INVITE_REQUEST", "Stranger")')
+check(ev('ACCEPTED') == 0, "an invite from someone you didn't ask: yours to answer")
+ex('NS.db.liminalAccept = false; fire("PARTY_INVITE_REQUEST", "Anna")')
+check(ev('ACCEPTED') == 0, "the tick off: not accepted")
+ex('NS.db.liminalAccept = nil; fire("PARTY_INVITE_REQUEST", "Anna")')
+check(ev('ACCEPTED') == 1, "from one you asked: accepted")
+
+# in their group: Passage to them – the secure button with the scroll on them
+ex('PARTY = { party1 = "Anna" }; fire("GROUP_ROSTER_UPDATE")')
+check(ev('WatchXLiminalPass ~= nil and WatchXLiminalPass:IsShown()'), "in their group: the Passage button")
+check(ev('WatchXLiminalPass.__tmpl') == "SecureActionButtonTemplate" and ev('WatchXLiminalPass:GetAttribute("type")') == "item"
+      and ev('WatchXLiminalPass:GetAttribute("item")') == "item:990001" and ev('WatchXLiminalPass:GetAttribute("unit")') == "party1",
+      "the game's own item use: the scroll on party1")
+check("Anna" in str(ev('WatchXLiminalPass:GetText()')), "it says to whom")
+check(ev('WatchXLiminalPass:GetParent() == UIParent'), "not in the window (a secure frame would lock it in a fight)")
+check(ev('WatchXLiminal.thanks:IsShown()'), "Thanks & leave is there")
+ex('SCROLL = nil; L.PlacePass()')
+check(not ev('WatchXLiminalPass:IsShown()'), "no scroll in your bags: no button")
+ex('SCROLL = { id = 990001, name = "Scroll of Liminal Passage", count = 3 }')
+# in a fight: nothing moved till after
+ex('COMBAT = true; WatchXLiminalPass:Hide(); L.PlacePass()')
+check(not ev('WatchXLiminalPass:IsShown()'), "in a fight: the secure button left alone")
+ex('COMBAT = false; fire("PLAYER_REGEN_ENABLED")')
+check(ev('WatchXLiminalPass:IsShown()'), "after the fight: placed")
+ex('WatchXLiminal:Hide()')
+check(not ev('WatchXLiminalPass:IsShown()'), "the window shut: the button with it")
+ex('L.Open()')
+check(ev('WatchXLiminalPass:IsShown()'), "open again: still in their group, the button back")
+
+# Thanks & leave
+ex('click(WatchXLiminal.thanks)')
+check(ev('last()') == "WHISPER>Anna:Thanks a lot!" and ev('LEFT') == 1, "Thanks & leave: a thank-you and out of the group")
+check(not ev('WatchXLiminalPass:IsShown()') and not ev('WatchXLiminal.thanks:IsShown()'), "the button gone")
+
+# not resting, no scroll: said at the top
+ex('RESTING = false; SCROLL = nil; L.Paint()')
+st = ev('WatchXLiminal.state:GetText()')
+check("not resting" in st and "no Scroll of Liminal Passage" in st, "not resting, no scroll: said – " + st)
+
+# off: it doesn't open; the ports list has no button for it
+ex('WatchXLiminal:Hide(); NS.db.liminalOn = false; CHATLINES = {}; SlashCmdList.WATCHX("liminal")')
+check(not ev('WatchXLiminal:IsShown()'), "switched off: /wx liminal doesn't open it")
+ex('NS.db.liminalOn = nil')
+# in a fight: not opened
+ex('COMBAT = true; L.Open()')
+check(not ev('WatchXLiminal:IsShown()'), "in a fight: not opened")
+ex('COMBAT = false')
+# /wx liminal <town>: straight there
+ex('SlashCmdList.WATCHX("liminal gadget")')
+check(ev('NS.db.liminalDest') == "Gadgetzan" and ev('WatchXLiminal:IsShown()'), "/wx liminal gadget: Gadgetzan picked")
+
+# the settings: the main page, the setup guide's Teleports page, What's new, /wx help
+ui = open("../UI.lua", encoding="utf-8").read()
+check('module("Liminal Passage"' in ui, "a line of its own on the main page")
+check('Tick("Liminal Passage helper"' in ui and "/wx liminal|r" in ui, "the setup guide: a tick and a how-line")
+check('"Liminal Passage: someone to go to"' in ui, "What's new")
+check("liminal [town]" in open("../WatchX.lua", encoding="utf-8").read(), "/wx help names it")
+check("Liminal.lua" in open("../WatchX.toc", encoding="utf-8").read(), "in the toc")
+
+check(errors(ev) == [], "no errors: " + str(errors(ev)))
+if fails:
+    print("\n%d FAILED" % len(fails)); sys.exit(1)
+print("\nall passed")

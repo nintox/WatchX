@@ -1,0 +1,581 @@
+-- WatchX – Liminal Passage: someone resting where you want to go, asked for a moment in their group.
+-- Forever's Scroll of Liminal Passage takes you to a party member anywhere – both of you resting (an inn, a city). Pick
+-- a town with an inn (or a city) and Search: the game says who's in its zone (/who – only on a click, a few seconds
+-- apart; its own Who window left shut). The list shows them; Ask (or Ask the next) whispers one – your choice, one at a
+-- time, nobody twice in half an hour. One you asked invites you: accepted (if you like). In their group: Passage to
+-- them (the game's own item use, on them – a secure button). Thanks & leave: a thank-you whisper, out of the group.
+-- /wx liminal · the Teleports & portals menu (mages) · nothing at all until you open it.
+local _, ns = ...
+
+local L = {}
+ns.Liminal = L
+local W, ROWS, ROW_H = 430, 10, 18
+local PASS_Y = 120 - 10 - 22   -- (the bottom row, from the window's bottom: where Passage goes)
+local WHO_GAP, ASK_AGAIN = 6, 1800            -- (seconds between searches; before asking one again)
+local SCROLL = "liminal passage"
+-- the towns with an inn, and the cities: { town, its zone, whose (Alliance / Horde / both) }
+L.TOWNS = {
+    { "Stormwind", "Stormwind City", "Alliance", city = true }, { "Ironforge", "Ironforge", "Alliance", city = true },
+    { "Darnassus", "Darnassus", "Alliance", city = true },
+    { "Orgrimmar", "Orgrimmar", "Horde", city = true }, { "Thunder Bluff", "Thunder Bluff", "Horde", city = true },
+    { "Undercity", "Undercity", "Horde", city = true },
+    { "Booty Bay", "Stranglethorn Vale" }, { "Gadgetzan", "Tanaris" }, { "Ratchet", "The Barrens" },
+    { "Everlook", "Winterspring" }, { "Cenarion Hold", "Silithus" }, { "Light's Hope Chapel", "Eastern Plaguelands" },
+    { "Goldshire", "Elwynn Forest", "Alliance" }, { "Kharanos", "Dun Morogh", "Alliance" },
+    { "Dolanaar", "Teldrassil", "Alliance" }, { "Thelsamar", "Loch Modan", "Alliance" },
+    { "Sentinel Hill", "Westfall", "Alliance" }, { "Lakeshire", "Redridge Mountains", "Alliance" },
+    { "Darkshire", "Duskwood", "Alliance" }, { "Menethil Harbor", "Wetlands", "Alliance" },
+    { "Southshore", "Hillsbrad Foothills", "Alliance" }, { "Refuge Pointe", "Arathi Highlands", "Alliance" },
+    { "Aerie Peak", "The Hinterlands", "Alliance" }, { "Nethergarde Keep", "Blasted Lands", "Alliance" },
+    { "Auberdine", "Darkshore", "Alliance" }, { "Astranaar", "Ashenvale", "Alliance" },
+    { "Stonetalon Peak", "Stonetalon Mountains", "Alliance" }, { "Nijel's Point", "Desolace", "Alliance" },
+    { "Theramore", "Dustwallow Marsh", "Alliance" }, { "Feathermoon", "Feralas", "Alliance" },
+    { "Razor Hill", "Durotar", "Horde" }, { "Bloodhoof Village", "Mulgore", "Horde" },
+    { "Brill", "Tirisfal Glades", "Horde" }, { "The Sepulcher", "Silverpine Forest", "Horde" },
+    { "Tarren Mill", "Hillsbrad Foothills", "Horde" }, { "Hammerfall", "Arathi Highlands", "Horde" },
+    { "Revantusk Village", "The Hinterlands", "Horde" }, { "Kargath", "Badlands", "Horde" },
+    { "Stonard", "Swamp of Sorrows", "Horde" }, { "Grom'gol", "Stranglethorn Vale", "Horde" },
+    { "The Crossroads", "The Barrens", "Horde" }, { "Camp Taurajo", "The Barrens", "Horde" },
+    { "Splintertree Post", "Ashenvale", "Horde" }, { "Sun Rock Retreat", "Stonetalon Mountains", "Horde" },
+    { "Shadowprey Village", "Desolace", "Horde" }, { "Freewind Post", "Thousand Needles", "Horde" },
+    { "Brackenwall Village", "Dustwallow Marsh", "Horde" }, { "Camp Mojache", "Feralas", "Horde" },
+}
+L.TEXT = "Hi! Are you resting in {town} (an inn or the city)? Could you invite me for a moment? I'd use a Scroll of "
+    .. "Liminal Passage to come to you, and leave right after. Thanks!"
+L.THANKS = "Thanks a lot!"
+
+local function db() return ns.db end
+local function Plain(v)
+    if issecretvalue and v ~= nil and issecretvalue(v) then return nil end
+    return v
+end
+local function Call(f, ...)
+    if type(f) ~= "function" then return nil end
+    local ok, a, b, c, d, e, g, h = pcall(f, ...)
+    if not ok then return nil end
+    return Plain(a), Plain(b), Plain(c), Plain(d), Plain(e), Plain(g), Plain(h)
+end
+local function Short(n) return (tostring(n):match("^[^%-]+")) or tostring(n) end
+local function Key(n) return Short(n):lower() end
+local function On() local d = db() return d ~= nil and d.liminalOn ~= false end
+local function Fight() return InCombatLockdown and InCombatLockdown() end
+local function Say(t) if ns.Print then ns.Print(t) end end
+
+L.found, L.asked = {}, {}        -- the last search's players; key -> { at, town, reply, name }
+local win, rows, offset, whoAt, waiting, note = nil, {}, 0, -99, nil, nil
+local pass                       -- the secure button: the scroll on them (not in the window: it'd lock the window in a fight)
+L.target = nil                   -- { unit, name } – one you asked, in your group now
+local whoToUi                    -- what the Who list was set to before (when known)
+
+-- ---------------------------------------------------------------- where to
+function L.Side()
+    local f = Call(UnitFactionGroup, "player")
+    return f == "Horde" and "Horde" or "Alliance"
+end
+-- yours and both sides' (cities first, then the neutral towns, then your side's)
+function L.Towns()
+    local side, out = L.Side(), {}
+    for _, t in ipairs(L.TOWNS) do if t.city and t[3] == side then out[#out + 1] = t end end
+    for _, t in ipairs(L.TOWNS) do if not t[3] then out[#out + 1] = t end end
+    for _, t in ipairs(L.TOWNS) do if t[3] == side and not t.city then out[#out + 1] = t end end
+    return out
+end
+function L.Dest()
+    local want = db() and db().liminalDest
+    for _, t in ipairs(L.TOWNS) do if t[1] == want then return t end end
+end
+function L.SetDest(town)
+    db().liminalDest = town
+    wipe(L.found)
+    note = nil
+    L.Paint()
+end
+
+-- your scroll: { id, icon, name, count } or nil (the ports menu finds it by its name in your bags)
+function L.Scroll() return ns.PortScroll and ns.PortScroll() or nil end
+function L.Resting() return Call(IsResting) == true end
+
+-- ---------------------------------------------------------------- the search: /who in its zone
+local function Restore()
+    if L.unhooked then   -- (a moment later: the answer that's going round now not to it as well)
+        L.unhooked = nil
+        C_Timer.After(1, function()
+            if not L.unhooked and FriendsFrame and FriendsFrame.RegisterEvent then pcall(FriendsFrame.RegisterEvent, FriendsFrame, "WHO_LIST_UPDATE") end
+        end)
+    end
+    if whoToUi ~= nil and C_FriendList and C_FriendList.SetWhoToUi then pcall(C_FriendList.SetWhoToUi, whoToUi) end
+end
+if C_FriendList and C_FriendList.SetWhoToUi and hooksecurefunc then   -- (yours or another addon's choice: put back after)
+    pcall(hooksecurefunc, C_FriendList, "SetWhoToUi", function(v) if not L.setting then whoToUi = v end end)
+end
+function L.WaitLeft() return math.max(0, math.ceil(WHO_GAP - (GetTime() - whoAt))) end
+-- on a click only (the game allows /who on one): true when asked
+function L.Search()
+    local t = L.Dest()
+    if not t then note = "|cffff8040Pick a town first.|r" L.Paint() return false end
+    if waiting and GetTime() - whoAt < 8 then return false end
+    if L.WaitLeft() > 0 then note = "A search every few seconds – again in " .. L.WaitLeft() .. " s." L.Paint() return false end
+    local FL = C_FriendList
+    local send = (FL and FL.SendWho) or SendWho
+    if type(send) ~= "function" then note = "|cffff8040This game has no /who for addons.|r" L.Paint() return false end
+    whoAt, waiting = GetTime(), true
+    -- its answer to us only: the game's Who window not opened by it, nothing in the chat
+    if FriendsFrame and FriendsFrame.UnregisterEvent then pcall(FriendsFrame.UnregisterEvent, FriendsFrame, "WHO_LIST_UPDATE"); L.unhooked = true end
+    if FL and FL.SetWhoToUi then L.setting = true; pcall(FL.SetWhoToUi, true); L.setting = nil end
+    local ok = pcall(send, ('z-"%s"'):format(t[2]))
+    if not ok then waiting = nil; Restore(); note = "|cffff8040The game refused the search.|r" L.Paint() return false end
+    note = "Searching " .. t[2] .. " …"
+    L.Paint()
+    C_Timer.After(8, function()
+        if waiting and GetTime() - whoAt >= 7.9 then waiting = nil; Restore(); note = "No answer from the game – Search again."; L.Paint() end
+    end)
+    return true
+end
+-- the game's answer: the ones in that zone (not you, not one on your Avoid list)
+function L.Results()
+    if not waiting then return end
+    waiting = nil
+    local t = L.Dest()
+    local FL = C_FriendList
+    local n = tonumber((Call(FL and FL.GetNumWhoResults or GetNumWhoResults))) or 0
+    wipe(L.found)
+    for i = 1, math.min(n, 50) do
+        local name, guild, lvl, cls, area
+        local info = FL and FL.GetWhoInfo and Call(FL.GetWhoInfo, i)
+        if type(info) == "table" then
+            name, guild, lvl, cls, area = Plain(info.fullName), Plain(info.fullGuildName), Plain(info.level), Plain(info.filename), Plain(info.area)
+        elseif GetWhoInfo then
+            local a, b, c, _, _, f, g = Call(GetWhoInfo, i)
+            name, guild, lvl, area, cls = a, b, c, f, g
+        end
+        if type(name) == "string" and name ~= "" and not (ns.IsMe and ns.IsMe(name))
+                and not (ns.Avoided and ns.Avoided(name))
+                and (not t or type(area) ~= "string" or area:lower() == t[2]:lower()) then
+            L.found[#L.found + 1] = { name = name, guild = type(guild) == "string" and guild ~= "" and guild or nil,
+                lvl = tonumber(lvl), cls = type(cls) == "string" and cls or nil }
+        end
+    end
+    table.sort(L.found, function(a, b) return a.name:lower() < b.name:lower() end)
+    Restore()
+    offset = 0
+    note = #L.found > 0 and ("Ask one of them – they invite you, and you're there with the scroll.")
+        or ("No one in " .. (t and t[2] or "that zone") .. " just now. Another town, or Search again in a while.")
+    L.Paint()
+end
+
+-- ---------------------------------------------------------------- asking
+function L.Text()
+    local t = L.Dest()
+    local s = db() and db().liminalText
+    if type(s) ~= "string" or s:gsub("%s", "") == "" then s = L.TEXT end
+    return (s:gsub("{town}", t and t[1] or "your town"))
+end
+function L.Asked(name)
+    local a = L.asked[Key(name)]
+    return a and time() - a.at < ASK_AGAIN and a or nil
+end
+local function Whisper(text, to)
+    local send = (C_ChatInfo and C_ChatInfo.SendChatMessage) or SendChatMessage
+    return send ~= nil and (pcall(send, text, "WHISPER", nil, to)) or false
+end
+function L.Ask(e)
+    if not (e and e.name) or L.Asked(e.name) then return false end
+    if not Whisper(L.Text(), e.name) then note = "|cffff8040The whisper to " .. Short(e.name) .. " didn't go.|r" L.Paint() return false end
+    local t = L.Dest()
+    L.asked[Key(e.name)] = { at = time(), town = t and t[1], name = e.name }
+    note = "Asked " .. Short(e.name) .. " – an invite from them is " .. (db().liminalAccept ~= false and "accepted." or "yours to accept.")
+    L.Paint()
+    return true
+end
+-- the next one not asked yet (a click each – never all at once)
+function L.AskNext()
+    for _, e in ipairs(L.found) do
+        if not L.Asked(e.name) then return L.Ask(e) end
+    end
+    note = #L.found > 0 and "Everyone found is asked – Search again for more." or "Search first."
+    L.Paint()
+    return false
+end
+-- a whisper back from one you asked: shown on their line
+function L.Heard(text, from)
+    text, from = Plain(text), Plain(from)
+    if type(text) ~= "string" or type(from) ~= "string" then return end
+    local a = L.Asked(from)
+    if not a then return end
+    a.reply = text:gsub("|", ""):sub(1, 90)
+    L.Paint()
+end
+-- one you asked invites you: accepted (Settings: the window's tick)
+function L.Invited(from)
+    from = Plain(from)
+    if type(from) ~= "string" or not L.Asked(from) or db().liminalAccept == false then return false end
+    local accept = AcceptGroup or (C_PartyInfo and C_PartyInfo.AcceptInvite)
+    if type(accept) ~= "function" or not pcall(accept) then return false end
+    if StaticPopup_Hide then pcall(StaticPopup_Hide, "PARTY_INVITE") end
+    note = "Invite from " .. Short(from) .. " accepted."
+    L.Paint()
+    return true
+end
+
+-- ---------------------------------------------------------------- in their group: the scroll on them
+function L.FindTarget()
+    L.target = nil
+    for p = 1, 4 do
+        local u = "party" .. p
+        local nm = Call(UnitName, u)
+        if type(nm) == "string" and nm ~= "" and L.Asked(nm) then L.target = { unit = u, name = nm } break end
+    end
+    L.PlacePass()
+    L.Paint()
+end
+local function BuildPass()
+    if pass or Fight() then return pass end
+    pass = CreateFrame("Button", "WatchXLiminalPass", UIParent, "SecureActionButtonTemplate")
+    pass:SetSize(140, 22)
+    pass:SetFrameStrata("DIALOG")   -- (over the window: it's not in it)
+    pass:RegisterForClicks("AnyUp")
+    pass:SetAttribute("useOnKeyDown", false)
+    if ns.StyleButton then ns.StyleButton(pass) end
+    pass:SetNormalFontObject("GameFontNormal")
+    pass:SetHighlightFontObject("GameFontHighlight")
+    pass:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        GameTooltip:SetText("Scroll of Liminal Passage")
+        GameTooltip:AddLine("To " .. Short(self.who or "?") .. " – both of you resting (an inn, a city)", 1, 1, 1, true)
+        GameTooltip:Show()
+    end)
+    pass:SetScript("OnLeave", GameTooltip_Hide)
+    pass:Hide()
+    return pass
+end
+-- under the window, where its place is (not in a fight: the game's rule for its secure buttons)
+function L.PlacePass()
+    if Fight() then L.passLater = true return end
+    L.passLater = nil
+    local sc, t = L.Scroll(), L.target
+    local show = win and win:IsShown() and sc and t and true or false
+    if not show then if pass then pass:Hide() end return end
+    BuildPass()
+    pass:SetAttribute("type", "item")
+    pass:SetAttribute("item", "item:" .. sc.id)
+    pass:SetAttribute("unit", t.unit)
+    pass.who = t.name
+    pass:SetText("Passage to " .. Short(t.name))
+    local l, b = win:GetLeft(), win:GetBottom()
+    pass:ClearAllPoints()
+    if l and b then pass:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", l + 166, b + PASS_Y)
+    else pass:SetPoint("CENTER", UIParent, "CENTER", 0, -150) end
+    pass:Show()
+end
+function L.ThanksLeave()
+    local t = L.target
+    if t then Whisper(L.THANKS, t.name) end
+    local leave = (C_PartyInfo and C_PartyInfo.LeaveParty) or LeaveParty
+    if type(leave) == "function" then pcall(leave) end
+    note = t and ("Thanked " .. Short(t.name) .. ", and out of the group.") or "Out of the group."
+    L.target = nil
+    L.PlacePass()
+    L.Paint()
+end
+
+-- ---------------------------------------------------------------- the window
+local function ClassRGB(cls)
+    local c = cls and RAID_CLASS_COLORS and RAID_CLASS_COLORS[cls]
+    if c then return c.r, c.g, c.b end
+    return 1, 1, 1
+end
+local function Ago(t)
+    local s = time() - t
+    return s < 60 and "just now" or (math.floor(s / 60) .. " min ago")
+end
+local function Row(i)
+    if rows[i] then return rows[i] end
+    local K = ns.Kit
+    local r = CreateFrame("Frame", nil, win)
+    r:SetSize(W - 36, ROW_H)
+    r:SetPoint("TOPLEFT", win, "TOPLEFT", 18, -104 - (i - 1) * ROW_H)
+    r.name = r:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    r.name:SetPoint("LEFT", r, "LEFT", 0, 0)
+    r.name:SetWidth(150)
+    r.name:SetJustifyH("LEFT")
+    r.name:SetWordWrap(false)
+    r.state = r:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    r.state:SetPoint("LEFT", r, "LEFT", 154, 0)
+    r.state:SetWidth(W - 36 - 154 - 56)
+    r.state:SetJustifyH("LEFT")
+    r.state:SetWordWrap(false)
+    r.ask = K.Button(r, "Ask", 50, 16, function() if r.e then L.Ask(r.e) end end)
+    r.ask:SetPoint("RIGHT", r, "RIGHT", 0, 0)
+    r:EnableMouse(true)
+    r:SetScript("OnEnter", function(self)
+        if not self.e then return end
+        GameTooltip:SetOwner(self, "ANCHOR_LEFT")
+        GameTooltip:AddLine(Short(self.e.name), ClassRGB(self.e.cls))
+        if self.e.guild then GameTooltip:AddLine("<" .. self.e.guild .. ">", 0.25, 1, 0.25) end
+        local a = L.Asked(self.e.name)
+        if a and a.reply then GameTooltip:AddLine("\"" .. a.reply .. "\"", 1, 1, 1, true) end
+        GameTooltip:Show()
+    end)
+    r:SetScript("OnLeave", GameTooltip_Hide)
+    r:EnableMouseWheel(true)
+    r:SetScript("OnMouseWheel", function(_, d) offset = offset - d * 3; L.Paint() end)
+    rows[i] = r
+    return r
+end
+function L.Paint()
+    if not (win and win:IsShown()) then return end
+    local t, sc = L.Dest(), L.Scroll()
+    win.dest:SetText((t and (t[1] .. (t[1] ~= t[2] and ("  |cff999999" .. t[2] .. "|r") or "")) or "Pick a town") .. "  |cff999999v|r")
+    local parts = {}
+    parts[#parts + 1] = L.Resting() and "|cff40ff40you're resting|r" or "|cffff6060you're not resting – an inn or a city first|r"
+    parts[#parts + 1] = sc and ("scroll ×" .. sc.count) or "|cffff6060no Scroll of Liminal Passage in your bags|r"
+    if #L.found > 0 then parts[#parts + 1] = #L.found .. " found" end
+    win.state:SetText(table.concat(parts, "  ·  "))
+    offset = math.max(0, math.min(offset, #L.found - ROWS))
+    for i = 1, ROWS do
+        local r, e = Row(i), L.found[i + offset]
+        r.e = e
+        if e then
+            local a = L.Asked(e.name)
+            r.name:SetText(Short(e.name) .. (e.lvl and ("  |cff9d9d9d" .. e.lvl .. "|r") or ""))
+            r.name:SetTextColor(ClassRGB(e.cls))
+            local inGroup = L.target and Key(L.target.name) == Key(e.name)
+            r.state:SetText(inGroup and "|cff40ff40in your group – Passage to them|r"
+                or (a and a.reply) and ("|cffffffff\"" .. a.reply .. "\"|r")
+                or a and ("asked " .. Ago(a.at))
+                or (e.guild and ("<" .. e.guild .. ">") or ""))
+            r.ask:SetShown(not a)
+            r:Show()
+        else
+            r:Hide()
+        end
+    end
+    win.empty:SetShown(#L.found == 0)
+    win.empty:SetText(t and ("Search: who's in " .. t[2] .. " now – then ask one of them.") or "Pick a town with an inn, or a city – then Search.")
+    win.foot:SetText(note or "")
+    local wait = L.WaitLeft()
+    win.search:SetText(wait > 0 and ("Search (" .. wait .. ")") or "Search")
+    win.thanks:SetShown(L.target ~= nil)
+    win.accept:SetChecked(db().liminalAccept ~= false)
+end
+-- the towns: two columns (the cities and the neutral towns · your side's), the current one marked
+function L.TownMenu(anchor)
+    local m = L.menu
+    if not m then
+        m = CreateFrame("Frame", "WatchXLiminalTowns", UIParent)
+        m:SetFrameStrata("FULLSCREEN_DIALOG")
+        m:SetClampedToScreen(true)
+        m:EnableMouse(true)
+        ns.Kit.Flat(m, 1)
+        m.rows, m.heads = {}, {}
+        tinsert(UISpecialFrames, "WatchXLiminalTowns")
+        if ns.MenuAutoClose then ns.MenuAutoClose(m) end
+        L.menu = m
+    end
+    if m:IsShown() and m.anchor == anchor then m:Hide() return end
+    m.anchor = anchor
+    local A, COL_W, RH = ns.Kit.ACCENT, 190, 18
+    local cur, side = db().liminalDest, L.Side()
+    local cols = { { { "CITIES" } }, { { side:upper() .. " TOWNS" } } }
+    for _, t in ipairs(L.Towns()) do
+        if t.city then table.insert(cols[1], t) end
+    end
+    table.insert(cols[1], { "NEUTRAL TOWNS" })
+    for _, t in ipairs(L.Towns()) do
+        if not t.city and not t[3] then table.insert(cols[1], t) end
+        if not t.city and t[3] then table.insert(cols[2], t) end
+    end
+    local nr, nh, most = 0, 0, 0
+    for c, list in ipairs(cols) do
+        for i, t in ipairs(list) do
+            local x, y = 8 + (c - 1) * COL_W, -8 - (i - 1) * RH
+            if not t[2] then   -- a heading
+                nh = nh + 1
+                local h = m.heads[nh]
+                if not h then
+                    h = m:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+                    h:SetTextColor(A[1], A[2], A[3])
+                    m.heads[nh] = h
+                end
+                h:SetText(t[1])
+                h:ClearAllPoints(); h:SetPoint("TOPLEFT", m, "TOPLEFT", x + 4, y - 4)
+                h:Show()
+            else
+                nr = nr + 1
+                local r = m.rows[nr]
+                if not r then
+                    r = CreateFrame("Button", nil, m)
+                    r:SetSize(COL_W - 6, RH)
+                    local hl = r:CreateTexture(nil, "HIGHLIGHT")
+                    hl:SetAllPoints()
+                    hl:SetTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight")
+                    hl:SetBlendMode("ADD")
+                    r.words = r:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+                    r.words:SetPoint("LEFT", r, "LEFT", 6, 0)
+                    r.words:SetPoint("RIGHT", r, "RIGHT", -4, 0)
+                    r.words:SetJustifyH("LEFT")
+                    r.words:SetWordWrap(false)
+                    r:SetScript("OnClick", function(self) m:Hide(); L.SetDest(self.town) end)
+                    m.rows[nr] = r
+                end
+                r.town = t[1]
+                r.words:SetText((t[1] == cur and "|cffffd100> " or "|cffffffff") .. t[1]
+                    .. (t[1] ~= t[2] and ("  |cff8a8a8a" .. t[2] .. "|r") or "|r"))
+                r:ClearAllPoints(); r:SetPoint("TOPLEFT", m, "TOPLEFT", x, y)
+                r:Show()
+            end
+            if i > most then most = i end
+        end
+    end
+    for i = nr + 1, #m.rows do m.rows[i]:Hide() end
+    for i = nh + 1, #m.heads do m.heads[i]:Hide() end
+    m:SetSize(16 + #cols * COL_W, 16 + most * RH)
+    m:ClearAllPoints()
+    m:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -2)
+    m:Show()
+end
+local function Build()
+    if win then return win end
+    local K = ns.Kit
+    win = CreateFrame("Frame", "WatchXLiminal", UIParent)
+    win:SetSize(W, 104 + ROWS * ROW_H + 120)
+    win:SetFrameStrata("HIGH")
+    win:SetToplevel(true)
+    win:SetClampedToScreen(true)
+    win:SetMovable(true)
+    win:EnableMouse(true)
+    win:RegisterForDrag("LeftButton")
+    win:SetScript("OnDragStart", function(self) self:StartMoving(); if pass and not Fight() then pass:Hide() end end)
+    win:SetScript("OnDragStop", function(self)
+        self:StopMovingOrSizing()
+        if ns.Snap then ns.Snap(self) end
+        K.SavePoint(self, "liminalPoint")
+        L.PlacePass()
+    end)
+    K.LoadPoint(win, "liminalPoint", { "CENTER", "CENTER", 0, 60 })
+    if ns.SnapAdd then ns.SnapAdd(win) end   -- (others line up with it too, while it's open)
+    K.Window(win, "Liminal Passage")
+    tinsert(UISpecialFrames, "WatchXLiminal")   -- (Esc closes it)
+    K.CloseX(win)
+    local lab = win:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    lab:SetPoint("TOPLEFT", win, "TOPLEFT", 18, -44)
+    lab:SetText("Where to")
+    win.dest = K.Button(win, "", 210, 22, function(self) L.TownMenu(self) end)
+    win.dest:SetPoint("LEFT", lab, "RIGHT", 10, 0)
+    win.search = K.Button(win, "Search", 90, 22, function() L.Search() end)
+    win.search:SetPoint("LEFT", win.dest, "RIGHT", 6, 0)
+    win.search:SetScript("OnEnter", function(self) K.Tip(self, "Search", "Who's in that zone now (the game's /who – a click each time, a few seconds apart).") end)
+    win.search:SetScript("OnLeave", GameTooltip_Hide)
+    win.state = win:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    win.state:SetPoint("TOPLEFT", win, "TOPLEFT", 18, -74)
+    win.state:SetWidth(W - 36)
+    win.state:SetJustifyH("LEFT")
+    win.state:SetWordWrap(false)
+    local line = win:CreateTexture(nil, "ARTWORK")
+    line:SetHeight(1)
+    line:SetColorTexture(K.EDGE[1], K.EDGE[2], K.EDGE[3], 0.35)
+    line:SetPoint("TOPLEFT", win, "TOPLEFT", 18, -94)
+    line:SetPoint("TOPRIGHT", win, "TOPRIGHT", -18, -94)
+    win.empty = win:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    win.empty:SetPoint("TOPLEFT", win, "TOPLEFT", 18, -106)
+    win.empty:SetWidth(W - 36)
+    win.empty:SetJustifyH("LEFT")
+    -- the bottom: ask the next · (Passage to them – the secure button, placed here) · thanks & leave
+    local by = -104 - ROWS * ROW_H - 10
+    win.next = K.Button(win, "Ask the next", 140, 22, function() L.AskNext() end)
+    win.next:SetPoint("TOPLEFT", win, "TOPLEFT", 18, by)
+    win.next:SetScript("OnEnter", function(self) K.Tip(self, "Ask the next", "A whisper to the next one not asked yet – one a click.") end)
+    win.next:SetScript("OnLeave", GameTooltip_Hide)
+    win.thanks = K.Button(win, "Thanks & leave", 100, 22, function() L.ThanksLeave() end)
+    win.thanks:SetPoint("TOPRIGHT", win, "TOPRIGHT", -18, by)
+    win.thanks:SetScript("OnEnter", function(self) K.Tip(self, "Thanks & leave", "There? \"" .. L.THANKS .. "\" to them, and out of their group.") end)
+    win.thanks:SetScript("OnLeave", GameTooltip_Hide)
+    win.accept = ns.CheckBox(win)
+    win.accept:SetSize(22, 22)
+    win.accept:SetPoint("TOPLEFT", win, "TOPLEFT", 14, by - 30)
+    win.accept:SetScript("OnClick", function(self) db().liminalAccept = self:GetChecked() and true or false end)
+    local al = win:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    al:SetPoint("LEFT", win.accept, "RIGHT", 2, 1)
+    al:SetText("Accept an invite from one you asked")
+    -- the whisper ({town}: where to)
+    local ml = win:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    ml:SetPoint("TOPLEFT", win, "TOPLEFT", 18, by - 60)
+    ml:SetText("Your whisper")
+    win.text = CreateFrame("EditBox", nil, win, "InputBoxTemplate")
+    win.text:SetSize(W - 36 - 90, 20)
+    win.text:SetPoint("LEFT", ml, "RIGHT", 12, 0)
+    win.text:SetAutoFocus(false)
+    win.text:SetMaxLetters(240)
+    local function Store(self)
+        local s = self:GetText() or ""
+        db().liminalText = (s:gsub("%s", "") ~= "" and s ~= L.TEXT) and s or nil
+        self:SetText(db().liminalText or L.TEXT)
+        self:SetCursorPosition(0)
+        self:ClearFocus()
+    end
+    win.text:SetScript("OnEnterPressed", Store)
+    win.text:SetScript("OnEditFocusLost", Store)
+    win.text:SetScript("OnEscapePressed", function(self) self:SetText(db().liminalText or L.TEXT); self:ClearFocus() end)
+    win.text:SetScript("OnEnter", function(self) K.Tip(self, "Your whisper", "{town} becomes where to. Empty: the normal one.") end)
+    win.text:SetScript("OnLeave", GameTooltip_Hide)
+    win.foot = win:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    win.foot:SetPoint("BOTTOMLEFT", win, "BOTTOMLEFT", 18, 14)
+    win.foot:SetWidth(W - 36)
+    win.foot:SetJustifyH("LEFT")
+    win.foot:SetWordWrap(false)
+    win.foot:SetTextColor(0.8, 0.8, 0.8)
+    win:EnableMouseWheel(true)
+    win:SetScript("OnMouseWheel", function(_, d) offset = offset - d * 3; L.Paint() end)
+    win:SetScript("OnShow", function(self)
+        self.text:SetText(db().liminalText or L.TEXT)
+        self.text:SetCursorPosition(0)
+        L.FindTarget()
+        L.Paint()
+    end)
+    win:SetScript("OnHide", function() L.PlacePass() end)
+    win:Hide()
+    return win
+end
+function L.Open()
+    if not On() then Say("Liminal Passage: switched off – the setup guide's Teleports page, or Settings > WatchX.") return end
+    if Fight() then Say("Liminal Passage: after the fight.") return end
+    Build():Show()
+end
+function L.Toggle()
+    if win and win:IsShown() then win:Hide() else L.Open() end
+end
+function L.Command(rest)
+    rest = (rest or ""):lower()
+    if rest ~= "" then
+        for _, t in ipairs(L.Towns()) do
+            if t[1]:lower():find(rest, 1, true) == 1 or t[2]:lower():find(rest, 1, true) == 1 then
+                if On() then db().liminalDest = t[1] end
+                break
+            end
+        end
+    end
+    L.Open()
+end
+
+-- ---------------------------------------------------------------- the game's news
+local ev = CreateFrame("Frame")
+for _, e in ipairs({ "WHO_LIST_UPDATE", "CHAT_MSG_WHISPER", "PARTY_INVITE_REQUEST", "GROUP_ROSTER_UPDATE",
+    "PLAYER_UPDATE_RESTING", "BAG_UPDATE_DELAYED", "PLAYER_REGEN_ENABLED" }) do
+    pcall(ev.RegisterEvent, ev, e)
+end
+ev:SetScript("OnEvent", function(_, event, a1, a2)
+    if not db() then return end
+    if event == "WHO_LIST_UPDATE" then
+        if waiting then ns.Safe("liminal", L.Results) end
+    elseif event == "CHAT_MSG_WHISPER" then
+        if next(L.asked) then ns.Safe("liminal", L.Heard, a1, a2) end
+    elseif event == "PARTY_INVITE_REQUEST" then
+        if next(L.asked) then ns.Safe("liminal", L.Invited, a1) end
+    elseif event == "GROUP_ROSTER_UPDATE" then
+        if next(L.asked) then ns.Safe("liminal", L.FindTarget) end
+    elseif event == "PLAYER_REGEN_ENABLED" then
+        if L.passLater then ns.Safe("liminal", L.PlacePass) end
+    elseif win and win:IsShown() then   -- (resting, your bags: the line at the top)
+        ns.Safe("liminal", L.Paint)
+    end
+end)
