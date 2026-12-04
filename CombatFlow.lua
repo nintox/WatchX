@@ -947,7 +947,9 @@ function F.Blizz()
     if InCombatLockdown() then F.blizzLater = true return end
     F.blizzLater = nil
     local d = db()
-    local off = On() and Opt("flowBlizz") ~= false
+    -- (always while ours is on – both at once is every number twice; "The game's own numbers": those left to it.
+    -- An old "The game's own off" unticked no longer counts: the switch is gone, it was too easy to read the wrong way)
+    local off = On()
     if off then
         -- "The game's own numbers on your target": those left to the game (they land with the bolt) – only the words
         -- over you off; one WatchX had switched off before: back as it was
@@ -1173,9 +1175,8 @@ function ns.BuildFlowSettings()
         h:SetTextColor(EDGE[1], EDGE[2], EDGE[3])
         y = y - 22
     end
-    check("Combat text", "in place of the game's own  ·  Unlock bars: move each lane, the wheel: its size  ·  /wx flow test", "flowOn",
+    check("Combat text", "in place of the game's own (off while this is on, back after)  ·  Unlock bars: move each lane, the wheel: its size", "flowOn",
         function() if Opt("flowOn") then F.Money(); F.XP() end end)
-    check("The game's own off", "its numbers over your target and its words over you – back when this is off", "flowBlizz")
     -- the test, up here: what you chose below, as it'll look
     local test = K.Button(page, "Test", 90, 22, function()
         if not On() then F.Set(true) end
@@ -1195,7 +1196,7 @@ function ns.BuildFlowSettings()
         page["where_" .. m] = cb
         y = y - rowH
     end
-    where("target", "Over your target", "like the game's own: rising from the mob, the newest at the bottom, crits big – each icon beside its number  ·  needs enemy nameplates (V)")
+    where("target", "Over your target", "rising from the mob like the game's own, newest at the bottom, an icon by each number  ·  nameplates (V)")
     where("lane", "In your own place", "the right lane – anywhere you like: Unlock bars, drag it; the wheel: its size")
     where("game", "The game's own numbers", "drawn by the game over the mob, landing exactly with the bolt – no icons; WatchX keeps the rest")
     heading("TO YOU  |cff999999(the left lane)|r")

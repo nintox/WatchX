@@ -418,11 +418,11 @@ check(ev('CV.enableFloatingCombatText') == "1" and ev('CV.floatingCombatTextComb
       "off: the game's own back – as it was (healing was off: stays off)")
 check(ev('CombatText:IsShown()'), "…the words over you back")
 check(ev('NS.db.flowWas') is None and not ev('WatchXFlowIn:IsShown()'), "…the lanes away")
-# "The game's own off" unticked: left alone
+# an old "The game's own off" unticked (the switch is gone – OFF read as "the game's own on"): off all the same
 ex('NS.db.flowBlizz = false; NS.Flow.Set(true)')
-check(ev('CV.enableFloatingCombatText') == "1", "\"The game's own off\" unticked: left as it is")
-ex('NS.db.flowBlizz = true; NS.Flow.Refresh()')
-check(ev('CV.enableFloatingCombatText') == "0", "…ticked again: off")
+check(ev('CV.enableFloatingCombatText') == "0" and ev('CV.floatingCombatTextCombatDamage_v2') == "0",
+      "combat text on: the game's own off – an old unticked switch for it no longer counts")
+ex('NS.db.flowBlizz = nil')
 # in a fight: not touched until after
 ex('InCombatLockdown = function() return true end; NS.Flow.Set(false)')
 check(ev('CV.enableFloatingCombatText') == "0", "switched off in a fight: the game's own back after it")
@@ -441,7 +441,7 @@ check(ev('NS.db.flowOn') == False, "/wx flow off")
 ex('NS.OpenWindow("flow")')
 check(ev('WatchXFlowOptions:IsShown()') and ev('NS.SettingsShown()') == "flow", "Settings > Combat text: its page")
 labels = [str(f.GetText(f)) for f in ev('(function() local t = {} for _, f in ipairs(FRAMES) do if f.__kind == "FontString" and type(f.__text) == "string" then t[#t + 1] = f end end return t end)()').values()]
-for want in ("Text size", "Crits", "The game's own numbers", "Over your target", "In your own place", "As your spells land", "Your pet's hits", "Hits and heals on you", "Your hits and heals", "Loot", "Reputation", "After a fight: damage and DPS", "The game's own off"):
+for want in ("Text size", "Crits", "The game's own numbers", "Over your target", "In your own place", "As your spells land", "Your pet's hits", "Hits and heals on you", "Your hits and heals", "Loot", "Reputation", "After a fight: damage and DPS"):
     check(want in labels, "…a switch: " + want)
 
 # where your hits show: one of three (a click on one: the others off), and the Test button up top showing it
@@ -484,6 +484,7 @@ ex('tick(5)')
 check(not ev('NS.Flow.Busy()'), "all gone: the mover stops")
 check('"Combat text: a Test button, and where your hits show"' in ui and '"Combat text: each number rises with its icon"' in ui, "What's new")
 
+check("The game's own off" not in labels, "…no \"The game's own off\" switch (OFF read as on)")
 check('{ "Combat text", "WatchX\'s own combat text' in ui and 'Tick("Combat text"' in ui and 'module("Combat text"' in ui, "What's new, the setup guide, the main page")
 readme = open("../README.md", encoding="utf-8").read()
 check("/wx flow" in readme, "README")
