@@ -3,7 +3,7 @@
 -- bridge's sync takes them to your other PCs.
 -- Settings, top of the window ("Profile: <name>"): use another one on this character (shared then: what you change
 -- goes to all that use it), copy one into yours (the same to begin with, to change from there), a new one (a copy of
--- this one), delete one. Using or copying one reloads the UI: every part starts again from it.
+-- this one, or from scratch), delete one. Using or copying one reloads the UI: every part starts again from it.
 -- Not in a profile: what WatchX gathers (Enemies, KOS, bounties, logs, the rare watch list …), your phone links, the
 -- alert profiles (their own menu, on Alerts & scan), the rebuff icons' places (each character's already) and where
 -- the windows are.
@@ -150,8 +150,9 @@ function P.CopyInto(from)
     return true
 end
 
--- A new profile, a copy of this one; this character uses it from now. Returns true, or false + why.
-function P.New(name)
+-- A new profile, a copy of this one – or from scratch (fresh: WatchX's own settings and bars, the UI reloads into
+-- it); this character uses it from now. Returns true, or false + why.
+function P.New(name, fresh)
     local d, me = ns.db, Me()
     if not (d and me and type(d.setups) == "table") then return false, "Not ready yet – try again in a moment." end
     name = tostring(name or ""):gsub("|", ""):match("^%s*(.-)%s*$")
@@ -161,6 +162,15 @@ function P.New(name)
     if n then return false, "There is already a profile called '" .. n .. "'." end
     local was = P.live
     P.Save()
+    if fresh then   -- (this one keeps what you have: the reload's logout saves it, as now)
+        local t = {}
+        if ns.SeedLayout then ns.SeedLayout(t) end
+        d.setups[name] = t
+        d.setupChar[me] = name
+        ns.Print("New profile |cffffd100" .. name .. "|r – WatchX's own settings and bars. Reloading…")
+        ReloadUI()
+        return true
+    end
     d.setups[name] = P.Snapshot(d)
     d.setupChar[me] = name
     P.live, P.hold = name, nil
@@ -209,24 +219,28 @@ StaticPopupDialogs["WATCHX_SETUP_DEL"] = {
     OnAccept = function(_, data) P.Delete(data) end,
     timeout = 0, whileDead = true, hideOnEscape = true,
 }
-local function NewAccept(self)
+local function NewAccept(self, fresh)
     local eb = ns.Kit and ns.Kit.PopupEditBox(self)
-    local ok, err = P.New(eb and eb:GetText() or "")
+    local ok, err = P.New(eb and eb:GetText() or "", fresh)
     if not ok then ns.Print(err) return true end   -- (true: the box stays open with the name to fix)
 end
-StaticPopupDialogs["WATCHX_SETUP_NEW"] = {
-    text = "Name of the new profile.\nIt starts as a copy of this one (%s):",
-    button1 = OKAY, button2 = CANCEL,
-    hasEditBox = true, maxLetters = MAX_NAME,
-    OnShow = function(self) local eb = ns.Kit and ns.Kit.PopupEditBox(self); if eb then eb:SetText(""); eb:SetFocus() end end,
-    OnAccept = NewAccept,
-    EditBoxOnEnterPressed = function(self)
-        local parent = self:GetParent()
-        if not NewAccept(parent) then parent:Hide() end
-    end,
-    EditBoxOnEscapePressed = function(self) self:GetParent():Hide() end,
-    timeout = 0, whileDead = true, hideOnEscape = true,
-}
+-- the name box: a copy of this one (WATCHX_SETUP_NEW), or from scratch (WATCHX_SETUP_FRESH)
+for which, fresh in pairs({ WATCHX_SETUP_NEW = false, WATCHX_SETUP_FRESH = true }) do
+    StaticPopupDialogs[which] = {
+        text = fresh and "Name of the new profile.\nIt starts from scratch: WatchX's own settings and bars. The UI reloads."
+            or "Name of the new profile.\nIt starts as a copy of this one (%s):",
+        button1 = OKAY, button2 = CANCEL,
+        hasEditBox = true, maxLetters = MAX_NAME,
+        OnShow = function(self) local eb = ns.Kit and ns.Kit.PopupEditBox(self); if eb then eb:SetText(""); eb:SetFocus() end end,
+        OnAccept = function(self) return NewAccept(self, fresh) end,
+        EditBoxOnEnterPressed = function(self)
+            local parent = self:GetParent()
+            if not NewAccept(parent, fresh) then parent:Hide() end
+        end,
+        EditBoxOnEscapePressed = function(self) self:GetParent():Hide() end,
+        timeout = 0, whileDead = true, hideOnEscape = true,
+    }
+end
 
 -- ---------------------------------------------------------------- the button and its menu (top of the settings)
 local function Short(s) s = tostring(s or "–") return #s > 14 and (s:sub(1, 13) .. "…") or s end
@@ -240,7 +254,7 @@ end
 function P.Tip(owner)
     ns.Kit.Tip(owner, "Profile: " .. tostring(P.live or "–"),
         "All of WatchX's settings and bars. Each character has its own – they go to your other PCs with the sync.",
-        "Click: use another one here, copy one into yours, or make a new one.")
+        "Click: use another one here, copy one into yours, or make a new one (a copy, or from scratch).")
 end
 
 local menu
@@ -316,6 +330,15 @@ local function BuildMenu()
         m:Hide()
         StaticPopup_Show("WATCHX_SETUP_NEW", tostring(P.live))
     end)
+    m.fresh = K.Button(m, "+ New profile – from scratch", 310, 20, function()
+        m:Hide()
+        StaticPopup_Show("WATCHX_SETUP_FRESH")
+    end)
+    m.fresh:SetScript("OnEnter", function(self)
+        K.Tip(self, "New profile from scratch", "WatchX's own settings, the bars where a new install puts them. "
+            .. "This character uses it; the one you have now keeps what's in it. The UI reloads.")
+    end)
+    m.fresh:SetScript("OnLeave", GameTooltip_Hide)
     tinsert(UISpecialFrames, "WatchXSetupMenu")   -- Esc closes it
     if ns.MenuAutoClose then ns.MenuAutoClose(m) end
     m:Hide()
@@ -345,6 +368,9 @@ function P.ToggleMenu(anchor)
     y = y - 6
     m.new:ClearAllPoints()
     m.new:SetPoint("TOPLEFT", m, "TOPLEFT", 10, y)
+    y = y - 22
+    m.fresh:ClearAllPoints()
+    m.fresh:SetPoint("TOPLEFT", m, "TOPLEFT", 10, y)
     y = y - 22
     m:SetHeight(-y + 8)
     m:ClearAllPoints()

@@ -101,6 +101,18 @@ for which in ("USE", "COPY", "DEL", "NEW"):
 ex('RELOADED = 0; ReloadUI = function() RELOADED = RELOADED + 1 end; StaticPopupDialogs.WATCHX_SETUP_USE.OnAccept(nil, "Kim")')
 check(ev('NS.db.setupChar["Rikerud-Forever"]') == "Kim" and ev('RELOADED') == 1, "Yes: used, a reload")
 
+# 11) a new one from scratch: WatchX's own settings and bars, this character on it, a reload; yours keeps what it has
+ex('P.ToggleMenu(WatchXSettings.prof); M.fresh:GetScript("OnClick")(M.fresh)')
+check(ev('SHOWN[#SHOWN]') == "WATCHX_SETUP_FRESH:nil:nil", "…+ New profile from scratch: its name?")
+check(ev('StaticPopupDialogs.WATCHX_SETUP_FRESH ~= nil and StaticPopupDialogs.WATCHX_SETUP_FRESH.OnAccept ~= nil'), "the popup FRESH")
+ex('RELOADED = 0; NS.db.castWidth = 123; NS.db.theme = "dark"; ok = P.New("Clean", true); fire("PLAYER_LOGOUT")')
+check(ev('ok') is True and ev('NS.db.setupChar["Rikerud-Forever"]') == "Clean" and ev('RELOADED') == 1, "from scratch: this character on it, a reload")
+check(ev('NS.db.setups.Clean.castWidth') == 340 and ev('NS.db.setups.Clean.theme') is None, "…WatchX's own: the start layout, no look of yours")
+check(ev('NS.db.setups["Rikerud 2"].castWidth') == 123 and ev('NS.db.setups["Rikerud 2"].theme') == "dark", "…the one you had keeps what's in it")
+# the top of the settings: What's new · Setup guide · Unlock bars · Profile · Export / import
+ex('function rel(b) local _, r = b:GetPoint(1) return r end')
+check(ev('rel(WatchXSettings.prof) == WatchXSettings.exp and rel(WatchXSettings.lock) == WatchXSettings.prof'), "Profile next to Export / import")
+
 ui = open("../UI.lua", encoding="utf-8").read()
 check('{ "Profiles for each character"' in ui and '{ "A new start for the bars"' in ui, "What's new")
 check('"|cffffd100Profile|r (top of the settings)' in ui, "the setup guide")

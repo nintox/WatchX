@@ -1622,7 +1622,7 @@ do
         local by = win:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
         by:SetPoint("LEFT", title, "RIGHT", 10, -1)
         by:SetText("v" .. tostring(ns.GetVersion and ns.GetVersion() or "?"))
-        win.exp = Button(win, "Export / import", 130, 22, function() ns.ShowExport() end)
+        win.exp = Button(win, "Export / import", 122, 22, function() ns.ShowExport() end)
         win.exp:SetPoint("TOPRIGHT", win, "TOPRIGHT", -40, -13)
         win.exp:SetScript("OnEnter", function(self)
             Tip(self, "Export / import", "All of WatchX as one text: every setting, the alert profiles, the Enemies "
@@ -1630,25 +1630,25 @@ do
         end)
         win.exp:SetScript("OnLeave", GameTooltip_Hide)
         -- Unlock / Lock the bars, right here (the window stays open)
-        win.lock = Button(win, "Unlock bars", 130, 22, function()
-            if ns.IsMoving and ns.IsMoving() then ns.StopMove() else ns.StartMove(true) end
-        end)
-        win.lock:SetPoint("RIGHT", win.exp, "LEFT", -8, 0)
-        -- the setup guide again (the first-start pages: what each part is, and ticks for it)
-        win.guide = Button(win, "Setup guide", 110, 22, function() if ns.ShowWizard then win:Hide(); ns.ShowWizard() end end)
-        win.guide:SetPoint("RIGHT", win.lock, "LEFT", -8, 0)
-        win.guide:SetScript("OnEnter", function(self) Tip(self, "Setup guide", "A page for each part of WatchX: what it does, how to use it, and ticks to switch it on or off. Also /wx setup.") end)
-        win.guide:SetScript("OnLeave", GameTooltip_Hide)
-        win.news = Button(win, "What's new", 100, 22, function() if ns.ShowNews then win:Hide(); ns.ShowNews() end end)
-        win.news:SetPoint("RIGHT", win.guide, "LEFT", -8, 0)
-        win.news:SetScript("OnEnter", function(self) Tip(self, "What's new", "What's new in this version of WatchX. It shows once by itself after an update. Also /wx new.") end)
-        win.news:SetScript("OnLeave", GameTooltip_Hide)
         -- this character's profile (all the settings and bars): use another, copy one into it, a new one (Profiles.lua)
-        win.prof = Button(win, "Profile", 150, 22, function(self) if ns.Setups then ns.Setups.ToggleMenu(self) end end)
-        win.prof:SetPoint("RIGHT", win.news, "LEFT", -8, 0)
+        win.prof = Button(win, "Profile", 140, 22, function(self) if ns.Setups then ns.Setups.ToggleMenu(self) end end)
+        win.prof:SetPoint("RIGHT", win.exp, "LEFT", -8, 0)
         win.prof:SetScript("OnEnter", function(self) if ns.Setups then ns.Setups.Tip(self) end end)
         win.prof:SetScript("OnLeave", GameTooltip_Hide)
         if ns.Setups then ns.Setups.PaintButton(win.prof) end
+        win.lock = Button(win, "Unlock bars", 112, 22, function()
+            if ns.IsMoving and ns.IsMoving() then ns.StopMove() else ns.StartMove(true) end
+        end)
+        win.lock:SetPoint("RIGHT", win.prof, "LEFT", -8, 0)
+        -- the setup guide again (the first-start pages: what each part is, and ticks for it)
+        win.guide = Button(win, "Setup guide", 102, 22, function() if ns.ShowWizard then win:Hide(); ns.ShowWizard() end end)
+        win.guide:SetPoint("RIGHT", win.lock, "LEFT", -8, 0)
+        win.guide:SetScript("OnEnter", function(self) Tip(self, "Setup guide", "A page for each part of WatchX: what it does, how to use it, and ticks to switch it on or off. Also /wx setup.") end)
+        win.guide:SetScript("OnLeave", GameTooltip_Hide)
+        win.news = Button(win, "What's new", 94, 22, function() if ns.ShowNews then win:Hide(); ns.ShowNews() end end)
+        win.news:SetPoint("RIGHT", win.guide, "LEFT", -8, 0)
+        win.news:SetScript("OnEnter", function(self) Tip(self, "What's new", "What's new in this version of WatchX. It shows once by itself after an update. Also /wx new.") end)
+        win.news:SetScript("OnLeave", GameTooltip_Hide)
         win.lock:SetScript("OnEnter", function(self)
             Tip(self, (ns.IsMoving and ns.IsMoving()) and "Lock bars" or "Unlock bars",
                 "Unlocked, you can drag the bars and icons, and size them by their bottom edge or the wheel. "
@@ -22502,7 +22502,7 @@ end)() end
 do (function()
     local NEWS = {   -- newest first
         { v = "2.49.0", items = {
-            { "Profiles for each character", "All of WatchX's settings and bars in a profile, and each character has its own – made the first time it logs in. Profile at the top of the settings: Copy another one into yours (the same, then change what you like), use one on more characters, or make a new one. They go to your other PCs with the sync.",
+            { "Profiles for each character", "All of WatchX's settings and bars in a profile, and each character has its own – made the first time it logs in. Profile at the top of the settings: Copy another one into yours (the same, then change what you like), use one on more characters, or make a new one – a copy of yours, or from scratch. They go to your other PCs with the sync.",
               "Interface\\Icons\\INV_Misc_Note_01", function() if ns.OpenWindow then ns.OpenWindow("main") end; local w = _G.WatchXSettings; if ns.Setups and w and w.prof then ns.Setups.ToggleMenu(w.prof) end end },
             { "A new start for the bars", "A new install – or Start over (Settings > WatchX) – puts the bars where they play well: the cast bar, health & power and the swing timer under you, procs and cooldowns to the sides, the kill feed and messages above.",
               "Interface\\Icons\\INV_Misc_Spyglass_03", function() if ns.StartMove then ns.StartMove() end end },

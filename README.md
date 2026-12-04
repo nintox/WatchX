@@ -20,7 +20,7 @@ Again any time: **What's new** at the top of the settings, or `/wx new`.
 **Profiles**: all of WatchX's settings and bars are kept in a profile, and each character has its own (made the first
 time it logs in, as a copy of the settings then). **Profile** at the top of the settings: **Copy** another one into
 yours – the same settings and bars, then change what you like – use one on more characters (shared), make a new one
-(a copy of this one), or right-click one to delete it. They're saved with the rest of WatchX, so the cloud sync takes
+(a copy of this one, or from scratch: WatchX's own settings), or right-click one to delete it. They're saved with the rest of WatchX, so the cloud sync takes
 them to your other PCs. Not in a profile: what WatchX gathers (Enemies, KOS, bounties, logs), your phone links and the
 alert profiles. A new install puts the bars round the middle of the screen, ready to play.
 
