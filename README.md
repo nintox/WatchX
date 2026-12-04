@@ -25,7 +25,7 @@ Again any time: **What's new** at the top of the settings, or `/wx new`.
   title has buttons – the PvP planner, the Killboard and your page unless you pick others (right-click one: KOS,
   Wanted, Post a bounty, your last death, Who's online, Unlock bars …), and the settings, always at the right end –
   or ping and fps, if you like.
-  Right-click its title: Unlock bars, to move them all (right-click it again then: its menu, with Settings…).
+  Right-click its title (or the settings gear at its right end): Unlock bars, to move them all (right-click it again then: its menu, with Settings…).
 - **Kill on sight** – players and whole guilds; they get a red card and a skull on their nameplate.
 - **On the map** – a KOS or WANTED player seen by you, your guild or friends gets a pin on the world map and
   minimap where they were last seen, fading for 10, 20 or 30 minutes (you pick); while someone keeps seeing them it

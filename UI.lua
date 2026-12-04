@@ -6936,12 +6936,17 @@ local function BuildNearby()
         b:RegisterForClicks("AnyUp")
         b:SetScript("OnClick", function(self, button)
             if button == "RightButton" and self.slot then GameTooltip:Hide(); ns.TitleBtnMenu(self, self.slot) return end
+            if button == "RightButton" then   -- (the settings: right-click – Unlock bars, like the bar itself)
+                GameTooltip:Hide()
+                if ns.ToggleUnlock then ns.ToggleUnlock() end
+                return
+            end
             if self.spec then ns.Safe("title buttons", self.spec.run) end
         end)
         b:SetScript("OnEnter", function(self)
             local e = self.spec
             if not e then return end
-            Tip(self, e.name, e.tip, self.slot and "|cffffd100Right-click:|r another button here" or "always here, on the right")
+            Tip(self, e.name, e.tip, self.slot and "|cffffd100Right-click:|r another button here" or "|cffffd100Right-click:|r unlock bars  ·  always here, on the right")
         end)
         b:SetScript("OnLeave", GameTooltip_Hide)
         b:Hide()
@@ -22053,7 +22058,7 @@ do (function()
           how = { "|cffffd100Click a row|r – target that player · |cffffd100right-click|r – KOS, note, bounty",
                   "|cffffd100Click the title (Enemies)|r – the Enemies window: everyone you've met, KOS, Wanted, the Killboard and your own page",
                   "|cffffd100The buttons in its title|r – right-click one: put another there (Settings always stays)",
-                  "|cffffd100Right-click the title|r – Unlock bars, to move them all",
+                  "|cffffd100Right-click the title, or its gear|r – Unlock bars, to move them all",
                   "|cffffd100Hover a row|r – everything WatchX knows about them",
                   "|cffffd100/wx cds|r – the enemy cooldowns bar: a test · Unlock bars to move it" },
           ticks = {
@@ -22489,6 +22494,8 @@ end)() end
 do (function()
     local NEWS = {   -- newest first
         { v = "2.49.0", items = {
+            { "Right-click the gear: Unlock bars", "The settings button at the right end of the Enemies list: click it for the settings, right-click it to unlock the bars – like a right-click on the list's title. Again: locked.",
+              "Interface\\Icons\\INV_Misc_Key_03", function() if ns.StartMove then ns.StartMove() end end },
             { "Liminal Passage from the right-click menu", "Right-click one in your group – their frame, your target – and Liminal Passage to them: the scroll is used on them at once (the game's own item use). Out of a fight, with a scroll in your bags; both of you resting.",
               "Interface\\Icons\\INV_Scroll_05", function() if ns.Liminal then ns.Liminal.Open() end end },
             { "Enemy cooldowns", "A bar of the cooldowns enemy players have used – Ice Block, Divine Shield, Blind, Kick, Psychic Scream … – each with its time until it's back, the soonest first, the player's name over it in their class colour. Forever hides their casts, so WatchX reads the marks they leave: a buff on them (in a fight too), a stun, fear or silence on you (the one of that class in sight, else just the class), an interrupt on you (the game says who), a debuff on your group. Only those in sight (and the last 10 s) – Settings > Enemy cooldowns. Unlock bars to move it, the wheel for its size · /wx cds: a test.",
