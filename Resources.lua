@@ -4,9 +4,9 @@
 -- timer's icon says. While you cast, the part of your mana the spell will take lights up on the bar (pulsing). Your shields on the
 -- health bar if you like, like Blizzard's own: a striped field after your health as far as they'd soak up, a glow at
 -- its end when they'd take more than you're missing – what doesn't fit there lies striped over the end of your health,
--- so a shield shows at full health too (Settings > Shield or Health & mana: "Where"). Combo points under it (or on top) if
+-- so a shield shows at full health too (Settings > Shield or Health & power: "Where"). Combo points under it (or on top) if
 -- you like (rogues, druids). At low health the health bar's edge glows and pulses, amber then red (Low health's
--- levels). Off unless switched on: the setup guide, or Settings > Health & mana. Unlock bars: drag it (it lines up with the others), the wheel sizes it.
+-- levels). Off unless switched on: the setup guide, or Settings > Health & power. Unlock bars: drag it (it lines up with the others), the wheel sizes it.
 --
 -- No Lua per frame: the sparks are the game's own animations, restarted at each tick; the bars change on the game's
 -- events. Health and power the game hides from addons go straight into the bars (the game draws them) and the % is
@@ -193,7 +193,7 @@ local function Paint(holder, c)
 end
 R.Paint = Paint
 local function BarTitle()
-    return "|cffffd100Health & mana|r · drag to move · wheel: size (" .. math.floor((fr:GetScale() or 1) * 100 + 0.5) .. "%)"
+    return "|cffffd100Health & power|r · drag to move · wheel: size (" .. math.floor((fr:GetScale() or 1) * 100 + 0.5) .. "%)"
 end
 local function Build()
     local K = ns.Kit
@@ -684,7 +684,7 @@ function R.Update()
 end
 function ns.RefreshResources()
     R.Look()
-    ns.Safe("health & mana", R.Update)
+    ns.Safe("health & power", R.Update)
     R.LowTicker(InCombatLockdown())   -- (switched on or off in a fight)
 end
 -- (the shield module: is the health bar here, to take your shields?)
@@ -921,7 +921,7 @@ end
 function R.LowTicker(on)
     on = on and On() and Opt("resLowHp", true) ~= false
     if on and not R.lowTicker and C_Timer and C_Timer.NewTicker then
-        R.lowTicker = C_Timer.NewTicker(0.2, function() ns.Safe("health & mana", R.LowHP) end)
+        R.lowTicker = C_Timer.NewTicker(0.2, function() ns.Safe("health & power", R.LowHP) end)
     elseif not on and R.lowTicker then
         R.lowTicker:Cancel(); R.lowTicker = nil
     end
@@ -1061,9 +1061,9 @@ function ns.InitResources()
     for _, e in ipairs(EVENTS) do pcall(R.ev.RegisterEvent, R.ev, e) end
     R.ev:SetScript("OnEvent", function(_, e, unit, a2, a3)
         if unit and type(unit) == "string" and e:find("^UNIT_") and unit ~= "player" then return end
-        ns.Safe("health & mana", R.OnEvent, e, unit, a2, a3)
+        ns.Safe("health & power", R.OnEvent, e, unit, a2, a3)
     end)
-    ns.Safe("health & mana", R.Update)
+    ns.Safe("health & power", R.Update)
 end
 
 -- Unlock bars: shown (if it's on) with every part, to move and size it
@@ -1092,7 +1092,7 @@ end
 -- /wx res: 10 seconds of it, ticking (to see it and where it is)
 function R.Demo()
     if not On() then
-        ns.Print("Health & mana bar: switched off – Settings > Health & mana, or the setup guide (/wx setup).")
+        ns.Print("Health & power bar: switched off – Settings > Health & power, or the setup guide (/wx setup).")
         return
     end
     R.demoUntil = GetTime() + 10
@@ -1100,10 +1100,10 @@ function R.Demo()
     R.Update()
     R.Tick(true)
     if PowerType() == 0 then R.FiveSec() end
-    if C_Timer then C_Timer.After(5.05, function() ns.Safe("health & mana", R.LowHP) end) end   -- (low health: amber, then red)
-    ns.Print("Health & mana bar: a test for 10 seconds – the white spark runs to the next regen tick, the blue one counts down the 5-second rule"
+    if C_Timer then C_Timer.After(5.05, function() ns.Safe("health & power", R.LowHP) end) end   -- (low health: amber, then red)
+    ns.Print("Health & power bar: a test for 10 seconds – the white spark runs to the next regen tick, the blue one counts down the 5-second rule"
         .. (Opt("resLowHp", true) ~= false and "; the edge glows like at low health (amber, then red)." or "."))
-    if C_Timer then C_Timer.After(10.1, function() R.Look(); ns.Safe("health & mana", R.Update) end) end
+    if C_Timer then C_Timer.After(10.1, function() R.Look(); ns.Safe("health & power", R.Update) end) end
 end
 ns.ResDemo = R.Demo
 
@@ -1116,10 +1116,10 @@ function ns.BuildResourceSettings()
     local L, CTRL = 20, 220
     local title = page:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
     title:SetPoint("TOPLEFT", page, "TOPLEFT", 16, -16)
-    title:SetText("Health & mana")
+    title:SetText("Health & power")
     local sub = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     sub:SetPoint("LEFT", title, "RIGHT", 10, -1)
-    sub:SetText("mid-screen, with the regen ticks  ·  the bar shows here while this page is open")
+    sub:SetText("your health and your mana, rage or energy, mid-screen  ·  shown here while this page is open")
     local y, refresh = -50, {}
     local function changed()
         ns.RefreshResources()
@@ -1180,7 +1180,7 @@ function ns.BuildResourceSettings()
     end
 
     heading("SHOW")
-    check("Health & mana bar", "your health and your mana (energy, rage) mid-screen", "resBar", false)
+    check("Health & power bar", "your health and your mana (energy, rage) mid-screen", "resBar", false)
     check("Health", "the green bar", "resHealth", true)
     check("Low health: it glows", "the edge in amber, then red, pulsing – at Low health's levels (20% / 10% to start; Settings > PvP)", "resLowHp", true)
     check("Mana / energy / rage", "in its colour – a druid's changes with the form", "resPower", true)
@@ -1188,10 +1188,8 @@ function ns.BuildResourceSettings()
     check("The 5-second rule", "a blue spark after you spend mana: 5 seconds before your spirit regen is back", "resFSR", true)
     check("What your cast will cost", "while you cast (Frostbolt …): the part of your mana it takes, lit on the bar", "resCost", true)
     check("While you eat or drink", "how far it still takes you, lit after the fill – 54% » 95%, like the eating timer's icon", "resEat", true)
-    check("Combo points", "rogues and druids: the pips on your target, with your health & mana", "resCombo", false)
-    cycle("…where", "under your health & mana, or on top of them", "resComboWhere", "under", { "under", "top" },
-        { under = "Under", top = "On top" })
-    refresh[#refresh + 1] = ns.ComboColorRow(page, L + 4, CTRL, y); y = y - 27   -- (the same colours as on the nameplates)
+    ns.GoRow(page, L + 4, CTRL, y, "Combo points", "combo", "Combo points", "rogues and druids: their own page – Your class")
+    y = y - 27
     cycle("Your shields", "on the health bar like Blizzard's (a striped field after your health) · their own bar · both",
         "shieldWhere", "bar", { "bar", "health", "both" }, { health = "Health bar", bar = "Own bar", both = "Both" })
     cycle("Order", "which bar goes on top – your health, or your mana (rage, energy)", "resOrder", "hp", { "hp", "mp" },

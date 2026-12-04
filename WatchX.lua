@@ -6338,8 +6338,8 @@ local function OnSlash(input)
     elseif cmd == "stance" or cmd == "stances" then   -- what WatchX can see of your target's stance (UI.lua)
         if rest == "watch" and ns.StanceWatch then ns.Safe("stance", ns.StanceWatch)
         elseif ns.StanceReport then ns.Safe("stance", ns.StanceReport) end
-    elseif cmd == "res" or cmd == "mana" or cmd == "resources" then   -- the health & mana bar (Resources.lua): a test
-        if ns.ResDemo then ns.Safe("health & mana", ns.ResDemo) end
+    elseif cmd == "res" or cmd == "mana" or cmd == "resources" then   -- the health & power bar (Resources.lua): a test
+        if ns.ResDemo then ns.Safe("health & power", ns.ResDemo) end
     elseif cmd == "spells" or cmd == "ranks" or cmd == "spellranks" then   -- new spell ranks for your bars (Ranks.lua)
         if ns.Ranks then ns.Safe("spell ranks", ns.Ranks.Command, rest) end
     elseif cmd == "sell" or cmd == "seller" or cmd == "portalseller" then

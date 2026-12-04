@@ -40,7 +40,7 @@ LEVELING
 - New spell ranks: learned a new rank? WatchX asks "Frostbolt Rank 5 > Rank 6?" for the spells on your
   bars – Yes puts it there, No keeps that rank (remembered). A rank 1 you keep next to the highest
   stays as it is. /wx spells
-- Health & mana bar mid-screen with the regen ticks and the 5-second rule, combo points under it or on top,
+- Health & power bar mid-screen with the regen ticks and the 5-second rule, combo points under it or on top,
   one colour for all if you like (/wx res);
   the words on all bars in the game's own bar font, or WoW text, Morpheus, Skurri (/wx font).
   faded or hidden out of a fight if you like. Profiles (one per character),

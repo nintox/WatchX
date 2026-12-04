@@ -1,6 +1,6 @@
-# One font for the words on all WatchX's bars (health & mana, cast bar, swing, shield): the game's own bar numbers
+# One font for the words on all WatchX's bars (health & power, cast bar, swing, shield): the game's own bar numbers
 # (Arial Narrow, as on its player frame) unless you pick WoW text, Morpheus or Skurri – Font under Look on each bar's
-# page, /wx font. The size still follows the bar; health & mana outlined; a font this client lacks: the game's own.
+# page, /wx font. The size still follows the bar; health & power outlined; a font this client lacks: the game's own.
 import sys
 from harness import load, errors
 
@@ -52,7 +52,7 @@ check(ev('fnt(t)').startswith("Fonts\\FRIZQT__.TTF|12"), "a font this client lac
 ex('CALLED = {}; for _, k in ipairs({ "CastLook", "SwingLook", "ShieldLook" }) do local o = NS[k]; NS[k] = function(...) CALLED[k] = true; if o then return o(...) end end end')
 ex('local o = NS.Res.Look; NS.Res.Look = function(...) CALLED.res = true; return o(...) end')
 ex('NS.SetBarFont("morpheus")')
-check(ev('CALLED.res and CALLED.CastLook and CALLED.SwingLook and CALLED.ShieldLook') == True, "a new font: every bar again (health & mana, cast, swing, shield)")
+check(ev('CALLED.res and CALLED.CastLook and CALLED.SwingLook and CALLED.ShieldLook') == True, "a new font: every bar again (health & power, cast, swing, shield)")
 ex('NS.SetBarFont("nonsense")')
 check(ev('NS.db.barFont') == "morpheus", "…an unknown one: left as it is")
 # the row on each bar's page

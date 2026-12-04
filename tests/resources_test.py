@@ -1,4 +1,4 @@
-# The health & mana bar mid-screen (Resources.lua): off to start; on, it shows your health and power; the regen tick
+# The health & power bar mid-screen (Resources.lua): off to start; on, it shows your health and power; the regen tick
 # spark starts over at each tick, the 5-second rule's after mana is spent – also when the game hides the numbers
 # (told by the last cast); rage has no ticks; combo points under it; hidden out of a fight when full; Unlock bars:
 # shown, it lines up; its settings page, the setup guide's page, /wx res.
@@ -370,7 +370,7 @@ check(ev('NS.MOVE_MENUS.WatchXResources.extra[1]()') == "Flip: health on top", "
 ex('NS.db.resOrder = nil; UnitPowerType = _oPT; NS.RefreshResources()')
 
 # its settings page, the setup guide's page, /wx res
-check(ev('WatchXResourceOptions ~= nil'), "Settings > Health & mana")
+check(ev('WatchXResourceOptions ~= nil'), "Settings > Health & power")
 ex('NS.OpenWindow("resources"); tick(0.3)')
 check(ev('NS.SettingsShown()') == "resources" and ev('WatchXResources:IsShown()'), "the page open: the bar shows (to see it)")
 ex('NS.CloseWindow(); WatchXResourceOptions:Hide(); tick(0.3)')   # (the game hides the page with its window)
@@ -385,5 +385,5 @@ check(not ev('WatchXResources:IsShown()'), "switched off: hidden")
 
 errs = errors(ev)
 check(len(errs) == 0, "no Lua errors " + (str(errs[0])[:400] if errs else ""))
-print("health & mana:", "ALL PASSED" if not fails else "%d FAILED" % len(fails))
+print("health & power:", "ALL PASSED" if not fails else "%d FAILED" % len(fails))
 sys.exit(1 if fails else 0)

@@ -13,9 +13,9 @@ check(ev('WatchXLanding ~= nil and WatchXLanding.name == "WatchX"'), "Options > 
 ex('NS.OpenSettings()')
 check(ev('WatchXSettings and WatchXSettings:IsShown()'), "/wx settings opens WatchX's own window")
 check(ev('WatchXOptions:IsShown() and WatchXOptions:GetParent() ~= UIParent'), "the main page in it")
-tabs = ["main", "alerts", "swing", "enemies", "plates", "kos", "planner", "avoid", "level", "resources", "buffs", "rebuff", "range", "shield", "procs"]
+tabs = ["main", "alerts", "swing", "enemies", "plates", "kos", "planner", "avoid", "level", "resources", "buffs", "rebuff", "range", "shield", "procs", "combo"]
 pages = {"main": "WatchXOptions", "enemies": "WatchXNearbyOptions", "plates": "WatchXPlateOptions", "kos": "WatchXKOSOptions",
-         "avoid": "WatchXAvoidOptions", "level": "WatchXLevelOptions", "buffs": "WatchXBuffOptions", "rebuff": "WatchXRebuffOptions", "swing": "WatchXSwingOptions", "range": "WatchXRangeOptions", "shield": "WatchXShieldOptions", "procs": "WatchXProcOptions", "planner": "WatchXPlannerOptions", "resources": "WatchXResourceOptions"}
+         "avoid": "WatchXAvoidOptions", "level": "WatchXLevelOptions", "buffs": "WatchXBuffOptions", "rebuff": "WatchXRebuffOptions", "swing": "WatchXSwingOptions", "range": "WatchXRangeOptions", "shield": "WatchXShieldOptions", "procs": "WatchXProcOptions", "planner": "WatchXPlannerOptions", "resources": "WatchXResourceOptions", "combo": "WatchXComboOptions"}
 for t in tabs:
     ex('NS.OpenWindow("%s")' % t)
     check(ev('NS.SettingsShown()') == t, "page: " + t)
@@ -23,7 +23,16 @@ for t in tabs:
         others = [p for k, p in pages.items() if k != t]
         shown = [p for p in others if ev('%s:IsShown()' % p)]
         check(ev('%s:IsShown()' % pages[t]) and not shown, "  only it is shown " + str(shown))
-check(len(list(ev('WatchXSettings.navButtons').values())) == 19, "nineteen pages in the list (Cast bar, the PvP planner, Health & mana, Spell ranks, Guild on the map, Portal seller)")
+check(len(list(ev('WatchXSettings.navButtons').values())) == 20, "twenty pages in the list (Cast bar, the PvP planner, Health & power, Combo points, Spell ranks, Guild on the map, Portal seller)")
+# grouped by what they are: Your bars, Your class
+order = [str(b.text.GetText(b.text)) for b in ev('WatchXSettings.navButtons').values()]
+print("    " + " · ".join(order))
+check(order[2:7] == ["Health & power", "Cast bar", "Swing & wand timer", "Shield", "Range"], "Your bars: Health & power, Cast bar, Swing & wand timer, Shield, Range")
+check(order[7:10] == ["Combo points", "Class procs", "Portal seller"], "Your class: Combo points, Class procs, Portal seller")
+heads = [str(f.GetText(f)) for f in ev('(function() local t = {} for _, f in ipairs(FRAMES) do if f.__kind == "FontString" and f.__parent and f.__parent.__parent == WatchXSettings and f.__text and tostring(f.__text):match("^[A-Z ]+$") then t[#t + 1] = f end end return t end)()').values()]
+check(["GENERAL", "YOUR BARS", "YOUR CLASS", "PVP", "LEVELING", "GUILD"] == [h for h in heads if h != "WATCHX"], "the groups: General, Your bars, Your class, PvP, Leveling, Guild – " + str(heads))
+bottom = ev('(function() local _, _, _, _, y = WatchXSettings.navButtons[#WatchXSettings.navButtons]:GetPoint(1) return y end)()')
+check(bottom - 22 > -(660 - 49 - 6) + 26, "…all of them fit in the window, over the /wx line (last at %s)" % bottom)
 # the PvP pages work
 ex('NS.OpenNearbySettings("kos"); NS.SetKOS(NS.KeyFromName("Badguy"), true); NS.RefreshKOSChips()')
 check(ev('NS.SettingsShown()') == "kos", "OpenNearbySettings('kos') opens KOS & bounties")

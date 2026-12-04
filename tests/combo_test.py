@@ -102,6 +102,26 @@ ex('rowBtns[7]:GetScript("OnClick")(rowBtns[7])')
 check(ev('NS.ComboOwnColors() == nil'), "Normal clicked: the normal colours")
 ex('NS.db.comboColors = nil; NS.UpdateCombo()')
 check(ev('NS.ComboOwnColors() == nil'), "Normal: your own colours gone")
+# their own page (Your class › Combo points): on the nameplate, with your bars and where, the glow, the colours
+ex('NS.OpenWindow("combo")')
+check(ev('NS.SettingsShown()') == "combo" and ev('WatchXComboOptions:IsShown()'), "Settings › Combo points: a page of their own")
+ex(r'''
+function onPage(page, kind) local t = {} for _, f in ipairs(FRAMES) do local p = f.__parent
+  while p and p ~= page do p = p.__parent end
+  if p == page and f.__kind == kind then t[#t + 1] = f end end return t end
+function labelled(page, s) for _, f in ipairs(onPage(page, "FontString")) do if tostring(f.__text or ""):find(s, 1, true) then return true end end return false end
+''')
+for s in ["On your target's nameplate", "With your health & power", "…where", "Charging glow", "Combo colours"]:
+    check(ev('labelled(WatchXComboOptions, %r)' % s), "  on it: " + s)
+ex('NS.db.resComboWhere = nil; local NSP = NS; local b; for _, f in ipairs(onPage(WatchXComboOptions, "Button")) do if f.__text and tostring(f.__text):find("Under", 1, true) then b = f end end; WHEREBTN = b')
+ex('if WHEREBTN then WHEREBTN:GetScript("OnClick")(WHEREBTN) end')
+check(ev('NS.db.resComboWhere') == "top", "  …where: a click, On top")
+ex('if WHEREBTN then WHEREBTN:GetScript("OnClick")(WHEREBTN) end')
+check(ev('NS.db.resComboWhere') == "under", "  …again: Under")
+check(not ev('labelled(WatchXPlateOptions, "Charging glow")') and ev('labelled(WatchXPlateOptions, "their own page")'),
+      "Nameplates: no combo settings of its own any more – a button to their page")
+check(not ev('labelled(WatchXResourceOptions, "…where")') and ev('labelled(WatchXResourceOptions, "their own page")'),
+      "Health & power: the same – a button to their page")
 check(ev('WatchXComboPoints.pips[1].charge == nil or (WatchXComboPoints.pips[1].charge:IsShown() and WatchXComboPoints.pips[1].charge.key ~= nil)'), "charging glow on the parts")
 check(ev('WatchXComboPoints.pips[1].charge == nil or WatchXComboPoints.pips[1].charge.key ~= WatchXComboPoints.pips[5].charge.key'), "each part its own strength")
 ex('NS.db.comboGlow = false; NS.UpdateCombo()')

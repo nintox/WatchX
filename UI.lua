@@ -815,7 +815,7 @@ function ns.ToggleProfileMenu(anchor)
     m:Show()
 end
 
--- The words on every WatchX bar (health & mana, cast bar, swing, shield) in one font, chosen once for all of them:
+-- The words on every WatchX bar (health & power, cast bar, swing, shield) in one font, chosen once for all of them:
 -- the game's own bar numbers (Arial Narrow, as on its player frame – the normal), WoW's text (Friz Quadrata, the
 -- old look), Morpheus (quest titles), Skurri (damage numbers). The size follows the bar's height as before.
 ns.BAR_FONTS = { "game", "friz", "morpheus", "skurri" }
@@ -1314,10 +1314,12 @@ do
     local win, content
     local tabs = {}
     local NAV = {
-        { group = "GENERAL" }, { "main", "WatchX" }, { "alerts", "Alerts & scan" }, { "swing", "Swing & wand timer" }, { "castbar", "Cast bar" }, { "resources", "Health & mana" },
-        { "procs", "Class procs" }, { "sell", "Portal seller" },
+        { group = "GENERAL" }, { "main", "WatchX" }, { "alerts", "Alerts & scan" },
+        { group = "YOUR BARS" }, { "resources", "Health & power" }, { "castbar", "Cast bar" }, { "swing", "Swing & wand timer" },
+        { "shield", "Shield" }, { "range", "Range" },
+        { group = "YOUR CLASS" }, { "combo", "Combo points" }, { "procs", "Class procs" }, { "sell", "Portal seller" },
         { group = "PVP" }, { "enemies", "Enemies list" }, { "plates", "Nameplates" }, { "kos", "KOS & bounties" },
-        { "planner", "PvP planner" }, { "avoid", "Avoid list" }, { "range", "Range" }, { "shield", "Shield" },
+        { "planner", "PvP planner" }, { "avoid", "Avoid list" },
         { group = "LEVELING" }, { "level", "XP boosts" }, { "buffs", "Buff warnings" }, { "rebuff", "Rebuff icons" },
         { "ranks", "Spell ranks" },
         { group = "GUILD" }, { "guildmap", "Guild on the map" },
@@ -1432,16 +1434,16 @@ do
         win.navButtons = {}
         local y = -6
         for _, it in ipairs(NAV) do
-            if it.group then
-                y = y - 8
+            if it.group then   -- (6 groups, 20 pages: 22 a line, so all fit over the "/wx" line)
+                y = y - 6
                 local h = nav:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
                 h:SetPoint("TOPLEFT", nav, "TOPLEFT", 12, y)
                 h:SetText(it.group)
                 h:SetTextColor(EDGE[1], EDGE[2], EDGE[3])
-                y = y - 18
+                y = y - 16
             else
                 local b = CreateFrame("Button", nil, nav)
-                b:SetSize(174, 24)
+                b:SetSize(174, 22)
                 b:SetPoint("TOPLEFT", nav, "TOPLEFT", 0, y)
                 b.sel = b:CreateTexture(nil, "BACKGROUND")
                 b.sel:SetAllPoints()
@@ -1459,7 +1461,7 @@ do
                 b.key = it[1]
                 b:SetScript("OnClick", function() ns.OpenWindow(it[1]) end)
                 win.navButtons[#win.navButtons + 1] = b
-                y = y - 25
+                y = y - 22
             end
         end
         local made = nav:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
@@ -1735,7 +1737,7 @@ local function BuildSettings()
     module("Cooldown ready", "a cooldown back: its icon mid-screen, fading – like Doom's Cooldown Pulse  ·  /wx pulse to test",
         function() return db().cdPulse ~= false end, function(v) db().cdPulse = v; if ns.RefreshCdPulse then ns.RefreshCdPulse() end end,
         function() ns.OpenProcSettings() end)
-    module("Health & mana bar", "mid-screen, with the mana / energy ticks and the 5-second rule; combo points  ·  /wx res",
+    module("Health & power bar", "mid-screen, with the mana / energy ticks and the 5-second rule; combo points  ·  /wx res",
         function() return db().resBar == true end, function(v) db().resBar = v; if ns.RefreshResources then ns.RefreshResources() end end,
         function() ns.OpenWindow("resources") end)
     module("Cast bar", "your casts: icon, name, time and latency, like Quartz  ·  /wx cast to test",
@@ -5098,8 +5100,8 @@ function ns.BuildNearbySettings()
         function() return db().plateKOS ~= false end, function(v) db().plateKOS = v; ns.UpdatePlates() end)
     check("Potions they drink", "Free Action, Invulnerability, Swiftness … right of the icon, while it lasts",
         function() return db().platePotions ~= false end, function(v) db().platePotions = v; ns.UpdatePlates() end)
-    check("Combo points", "rogues and druids: pips under your target's nameplate (players and mobs)",
-        function() return db().plateCombo ~= false end, function(v) db().plateCombo = v; if ns.UpdateCombo then ns.UpdateCombo() end end)
+    ns.GoRow(o, L + 24, CTRL, y, "Combo points", "combo", "Combo points", "their own page – Your class")
+    y = y - 27
     check("Warriors' stance, druids' form", "Defensive, Berserker … Cat, Bear, Travel … – by the class icon, enemies and friends, and in the list  ·  /wx stance",
         function() return db().plateStance ~= false end, function(v) db().plateStance = v; ns.UpdatePlates() end)
     check("Cooldowns they use", "Blind, Vanish, Ice Block, trinket … over the icon until they're back",
@@ -5209,18 +5211,50 @@ function ns.BuildNearbySettings()
     stepper("Cooldowns on a plate", "at most, 1 – 10 · normal 6", function() return ns.PlateCdMax() end, function(dd)
         db().plateCdMax = math.max(1, math.min(10, ns.PlateCdMax() + dd)); ns.UpdatePlates()
     end)
-    heading("COMBO POINTS")
+    note("|cffffd100/wx plates test|r – test potions, a stance, cooldowns and combo points on your target's nameplate (any target).")
+    y = y - 20
+    potionList = note("")
+    potionList:SetText("|cffaaaaaaWatched:|r " .. ns.PotionListText())
+    y = y - (potionList:GetStringHeight() or 40) - 60   -- (room for a few of yours)
+
+    -- ===== Combo points (Your class): one page for them – on your target's nameplate and with your health & power
+    NewSub("combo", "WatchXComboOptions", "Combo points", "rogues and druids – on your target's nameplate and with your bars")
+    heading("WHERE THEY SHOW")
+    check("On your target's nameplate", "pips under your target's nameplate (players and mobs)",
+        function() return db().plateCombo ~= false end, function(v) db().plateCombo = v; if ns.UpdateCombo then ns.UpdateCombo() end end)
+    check("With your health & power", "pips with those bars mid-screen (Your bars › Health & power switched on)",
+        function() return db().resCombo == true end, function(v) db().resCombo = v; if ns.RefreshResources then ns.RefreshResources() end end)
+    do   -- with your bars: under them or on top (a click: the other)
+        local NAMES = { under = "Under", top = "On top" }
+        local function Where() return db().resComboWhere == "top" and "top" or "under" end
+        local lab = o:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+        lab:SetPoint("TOPLEFT", o, "TOPLEFT", L + 24, y - 4)
+        lab:SetText("…where")
+        local b = FlatButton(o, "", 98, 20)
+        b:SetPoint("TOPLEFT", o, "TOPLEFT", CTRL, y - 1)
+        local function paint() SetButtonText(b, NAMES[Where()] .. "  |cff999999»|r") end
+        b:SetScript("OnClick", function()
+            db().resComboWhere = Where() == "top" and "under" or "top"
+            paint()
+            if ns.RefreshResources then ns.RefreshResources() end
+        end)
+        local h = o:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+        h:SetPoint("LEFT", b, "RIGHT", 10, 0)
+        h:SetText("under your health & power, or on top of them")
+        paint()
+        P.comboWhere, P.comboWhereBtn = paint, b
+        y = y - 27
+    end
+    heading("LOOK")
     check("Charging glow", "the lit points glow, brighter along the strip, a shine running through them – like a battery",
         function() return db().comboGlow ~= false end, function(v) db().comboGlow = v; if ns.UpdateCombo then ns.UpdateCombo() end end)
     do   -- one colour per point (click one: the game's colour picker), or one for all
         P.comboPaint = ns.ComboColorRow(o, L + 24, CTRL, y)
         y = y - 27
     end
-    note("|cffffd100/wx plates test|r – test potions, a stance, cooldowns and combo points on your target's nameplate (any target).")
-    y = y - 20
-    potionList = note("")
-    potionList:SetText("|cffaaaaaaWatched:|r " .. ns.PotionListText())
-    y = y - (potionList:GetStringHeight() or 40) - 60   -- (room for a few of yours)
+    note("|cffffd100/wx plates test|r – combo points on your target's nameplate (any target)  ·  |cffffd100/wx res|r – your "
+        .. "health & power, with 3 points")
+    y = y - 30
 
     -- ===== KOS & bounties
     local kosPage = NewSub("kos", "WatchXKOSOptions", "KOS & bounties", "kill on sight, and WANTED – shared with your guild and friends")
@@ -5412,6 +5446,7 @@ function ns.BuildNearbySettings()
         for _, cb in ipairs(checks) do cb:SetChecked(cb.get()) end
         for _, b in ipairs(P.soundBtns) do b.Paint() end
         for _, b in ipairs(P.combatSnd) do b.Paint() end
+        if P.comboWhere then P.comboWhere() end
         P.max(); P.keep(); P.size()
         RefreshKOS()
         ns.RefreshAvoidCount()
@@ -7030,6 +7065,20 @@ function ns.SoundRow(page, x, ctrl, y, kind, label, hint)
     b.Paint()
     return b
 end
+-- a row pointing to another page: Label ....... [ Its page » ]  hint
+function ns.GoRow(page, x, ctrl, y, label, key, button, hint)
+    local lab = page:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    lab:SetPoint("TOPLEFT", page, "TOPLEFT", x, y - 4)
+    lab:SetText(label)
+    local b = FlatButton(page, button .. "  |cff999999»|r", 130, 20, function() ns.OpenWindow(key) end)
+    b:SetPoint("TOPLEFT", page, "TOPLEFT", ctrl, y - 1)
+    if hint then
+        local h = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+        h:SetPoint("LEFT", b, "RIGHT", 10, 0)
+        h:SetText(hint)
+    end
+    return b
+end
 -- the combo points' colours, on any page: Colours [1][2][3][4][5] [All] [Normal] – a point: its own colour; All:
 -- one colour for every point; Normal: red to green again. paint: the swatches again (each page shown: its own)
 function ns.ComboColorRow(page, x, ctrl, y)
@@ -7664,7 +7713,7 @@ do
         WatchXDispels = { "Dispels", "kos", Off("dispels") },
         WatchXCdPulse = { "Cooldown ready", "procs", Off("cdPulse", function() if ns.RefreshCdPulse then ns.RefreshCdPulse() end end) },
         WatchXPlanBar = { "PvP planner bar", "planner", Off("planBar", function() if ns.RefreshPlanBar then ns.RefreshPlanBar() end end) },
-        WatchXResources = { "Health & mana", "resources", Off("resBar", function() if ns.RefreshResources then ns.RefreshResources() end end),
+        WatchXResources = { "Health & power", "resources", Off("resBar", function() if ns.RefreshResources then ns.RefreshResources() end end),
             extra = { function()
                 if db().resOrder == "mp" then return "Flip: health on top" end
                 return "Flip: " .. (ns.Res and ns.Res.PowerWord and ns.Res.PowerWord() or "Mana"):lower() .. " on top"
@@ -10440,7 +10489,7 @@ do (function()
     function ns.EatingMove() ns.RefreshEating() end
     -- What the food and drink you're on will still give: { hp = n, mp = n } – each buff's rate from its own text
     -- ("restores 4410 mana over 30 sec") × the time it has left, the tile's own numbers – and the first one's icon and
-    -- time (mpIcon, mpStart, mpDur …): the health & mana bar shows it
+    -- time (mpIcon, mpStart, mpDur …): the health & power bar shows it
     function ns.EatingGain()
         local out = {}
         for _, a in ipairs(Find()) do
@@ -15022,9 +15071,9 @@ do
         return c
     end
     function ns.ComboColor(i) local r, g, b = PartColor(i, 5) return { r, g, b } end
-    function ns.ComboRepaint()   -- (the nameplate's points, and the ones with your health & mana – on ns: no local room)
+    function ns.ComboRepaint()   -- (the nameplate's points, and the ones with your health & power – on ns: no local room)
         if ns.UpdateCombo then ns.Safe("combo points", ns.UpdateCombo) end
-        if ns.Res and ns.Res.Update then ns.Safe("health & mana", ns.Res.Update) end
+        if ns.Res and ns.Res.Update then ns.Safe("health & power", ns.Res.Update) end
     end
     function ns.SetComboColor(i, r, g, b)
         local list = {}
@@ -16434,7 +16483,7 @@ do (function()
         if fr.bar.SetClipsChildren then pcall(fr.bar.SetClipsChildren, fr.bar, true) end
         -- the effect (Glow, Ember …): crisp, a glow on its leading edge, heating up as the shield's eaten (no animation:
         -- set when it changes). Its colour run on a texture of its own over the bar's fill, like the cast bar's and the
-        -- health & mana bar's – on the status bar's own texture it doesn't show on Forever (a flat bar)
+        -- health & power bar's – on the status bar's own texture it doesn't show on Forever (a flat bar)
         fr.bar.fxFill = fr.bar:CreateTexture(nil, "ARTWORK", nil, 2)
         fr.bar.fxFill:SetTexture("Interface\\Buttons\\WHITE8X8")
         fr.bar.fxFill:SetPoint("TOPLEFT", fr.bar:GetStatusBarTexture(), "TOPLEFT", 0, 0)
@@ -17303,7 +17352,7 @@ do (function()
 
         heading("SHOW")
         check("Shield bar", "how much your shields still soak up", "shieldBar", true)
-        do   -- where: its own bar, on the health bar (Health & mana) like Blizzard's, or both
+        do   -- where: its own bar, on the health bar (Health & power) like Blizzard's, or both
             local NAMES = { bar = "Own bar", health = "Health bar", both = "Both" }
             local NEXT = { bar = "health", health = "both", both = "bar" }
             local function get() local v = db().shieldWhere return NAMES[v or ""] and v or "bar" end
@@ -17319,7 +17368,7 @@ do (function()
             end)
             local h = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
             h:SetPoint("LEFT", b, "RIGHT", 10, 0)
-            h:SetText("its own bar · on the health bar like Blizzard's (Health & mana on) · both")
+            h:SetText("its own bar · on the health bar like Blizzard's (Health & power on) · both")
             refresh[#refresh + 1] = function() SetButtonText(b, NAMES[get()] .. "  |cff999999»|r") end
             y = y - 27
         end
@@ -17828,7 +17877,7 @@ do (function()
         fr:Show()
     end
     ns.UpdateLowHP = Update
-    ns.LowHPLevels, ns.LowHPCurves = Levels, Curves   -- (the health & mana bar's glow: the same levels)
+    ns.LowHPLevels, ns.LowHPCurves = Levels, Curves   -- (the health & power bar's glow: the same levels)
     -- As icon / As text (the main settings page, the setup guide, unlocked: right-click it)
     function ns.LowHPStyle(style)
         db().lowHpStyle = style == "text" and "text" or nil
@@ -17837,9 +17886,9 @@ do (function()
             if moving then Show("danger"); Words(9) else Update() end
         end
     end
-    local function BarToo(level)   -- (/wx hp: the health & mana bar's glow shows the test too)
+    local function BarToo(level)   -- (/wx hp: the health & power bar's glow shows the test too)
         ns.lowHpDemo = level
-        if ns.RefreshResources then ns.Safe("health & mana", ns.RefreshResources) end
+        if ns.RefreshResources then ns.Safe("health & power", ns.RefreshResources) end
     end
     function ns.LowHPMove(on)
         if on then
@@ -21196,7 +21245,7 @@ function ns.InitUI()
     ns.UpdateChatLogPrompt()
     if ns.RefreshCast then ns.Safe("cast bar", ns.RefreshCast) end   -- (WatchX's on: the game's off, from the start)
     if ns.InitPlanner then ns.Safe("pvp planner", ns.InitPlanner) end
-    if ns.InitResources then ns.Safe("health & mana", ns.InitResources) end
+    if ns.InitResources then ns.Safe("health & power", ns.InitResources) end
     RefreshMini()
     if not db().helpSeen then   -- the guide opens by itself the first time
         db().helpSeen = true
@@ -21311,10 +21360,10 @@ do (function()
         { title = "Health, mana and combo points", img = "resources",
           text = "Your health and mana mid-screen, where your eyes are in a fight. A white spark runs across the mana bar to the next regen tick (every 2 seconds) – energy too, for rogues and cat druids – and after you spend mana a blue one counts down the 5-second rule. While you cast, what the spell will cost lights up on it. Combo points under it or on top, if you like.",
           how = { "|cffffd100Unlock bars|r (top of the settings) – drag it, the wheel sizes it; it lines up with the others",
-                  "|cffffd100Settings > Health & mana|r – which bars, the numbers on them, width and height",
+                  "|cffffd100Settings > Health & power|r – which bars, the numbers on them, width and height",
                   "|cffffd100/wx res|r – a test: 10 seconds of it, ticking" },
           ticks = {
-            Tick("Health & mana bar", "mid-screen – in a fight, or when you're not full", function() return db().resBar == true end,
+            Tick("Health & power bar", "mid-screen – in a fight, or when you're not full", function() return db().resBar == true end,
                 function(v) db().resBar = v; if ns.RefreshResources then ns.RefreshResources() end end),
             Tick(function() return (ns.Res and ns.Res.PowerWord and ns.Res.PowerWord() or "Mana") .. " on top" end,
                 "above your health – off: health on top", function() return db().resOrder == "mp" end,
@@ -21342,7 +21391,7 @@ do (function()
                     if ns.UpdateShield then ns.UpdateShield() end
                     if ns.RefreshResources then ns.RefreshResources() end
                 end),
-            Tick("Combo points with it", "rogues and druids: the pips on your target – under it or on top (Settings > Health & mana)", function() return db().resCombo == true end,
+            Tick("Combo points with it", "rogues and druids: the pips on your target – under it or on top (Settings › Combo points)", function() return db().resCombo == true end,
                 function(v) db().resCombo = v; if ns.RefreshResources then ns.RefreshResources() end end,
                 function() local _, c = UnitClass("player"); return c == "ROGUE" or c == "DRUID" end) } },
         { title = "Leveling and more", img = "leveling",
@@ -21606,13 +21655,15 @@ end)() end
 do (function()
     local NEWS = {   -- newest first
         { v = "2.48.2", items = {
-            { "Combo points on top, one colour for all", "The combo points with your health & mana can go on top of the bars now, not only under them: Settings > Health & mana, Combo points – Under or On top. And their colours: All gives every point one colour of your choosing (beside picking each point's own, and Normal: red to green). On the Health & mana page too, not only Nameplates.",
-              "Interface\\Icons\\Ability_Rogue_Eviscerate", function() if ns.Res and ns.Res.Demo then ns.Res.Demo() end end },
+            { "Settings in groups, by what things are", "The list in the settings is grouped by what each thing is: Your bars (Health & power – it was Health & mana, and it's rage and energy too – the cast bar, the swing & wand timer, Shield, Range), Your class (Combo points, Class procs, Portal seller), PvP, Leveling, Guild.",
+              "Interface\\Icons\\INV_Misc_Book_09", function() if ns.OpenWindow then ns.OpenWindow("resources") end end },
+            { "Combo points: their own page, on top, one colour for all", "Combo points have a page of their own: Settings › Your class › Combo points – on your target's nameplate, with your health & power (under the bars or now on top of them), the charging glow and the colours: each point its own, All for one colour on every point, Normal for red to green.",
+              "Interface\\Icons\\Ability_Rogue_Eviscerate", function() if ns.OpenWindow then ns.OpenWindow("combo") end end },
         } },
         { v = "2.48.1", items = {
             { "Portal seller: a sound for an invite and a joiner", "While you sell portals: a sound when someone invites you (a buyer often does) – Ready check – and when someone joins your group – Quest done. Each picked or switched off in Settings > Portal seller, with a button to hear it.",
               "Interface\\Icons\\Spell_Arcane_PortalIronForge", function() if ns.OpenWindow then ns.OpenWindow("sell") end end },
-            { "A new font on the bars", "The numbers and names on WatchX's bars – health & mana, cast bar, swing timer, shield – are now in the game's own bar font (Arial Narrow, as on its player frame) instead of WoW's text font, which looked out of place there. One choice for all of them: Font, under Look on each bar's page – the game's bars, WoW text (as before), Morpheus or Skurri. /wx font: the next one.",
+            { "A new font on the bars", "The numbers and names on WatchX's bars – health & power, cast bar, swing timer, shield – are now in the game's own bar font (Arial Narrow, as on its player frame) instead of WoW's text font, which looked out of place there. One choice for all of them: Font, under Look on each bar's page – the game's bars, WoW text (as before), Morpheus or Skurri. /wx font: the next one.",
               "Interface\\Icons\\INV_Inscription_Scroll", function() if ns.Res and ns.Res.Demo then ns.Res.Demo() end end },
             { "Who's online: only WatchX, and a search", "The Who's online list on the world map now shows only those in your guild and on your friends list who run WatchX (it said everyone before – 73 in a big guild). A search at the top finds a name or a zone as you type, and a click beside the list closes it. A friend who was online before you now shows too: WatchX answers a friend's hello the way it answers the guild's.",
               "Interface\\Icons\\INV_Misc_GroupNeedMore", function() if ns.OpenWindow then ns.OpenWindow("guildmap") end end },
@@ -21638,7 +21689,7 @@ do (function()
               "Interface\\Icons\\INV_Misc_Book_09", function() if ns.SellBook then ns.SellBook() end end },
             { "The teleports button on your bars", "Unlocked, let the teleports button go by your action buttons: it takes their size and a place in their grid – onto an empty slot, or beside one, as far off as the bar's buttons are. Its edge lines up with theirs.",
               "Interface\\Icons\\Spell_Arcane_PortalIronForge", function() if ns.StartMove then ns.StartMove() end end },
-            { "Health & mana: faded, or only in a fight", "Settings > Health & mana: When – Faded out of a fight (there all the time, see-through till a fight starts; Faded: how much) or Only in a fight (gone out of one, full or not).",
+            { "Health & power: faded, or only in a fight", "Settings > Health & power: When – Faded out of a fight (there all the time, see-through till a fight starts; Faded: how much) or Only in a fight (gone out of one, full or not).",
               "Interface\\Icons\\INV_Potion_76", function() if ns.OpenWindow then ns.OpenWindow("resources") end end },
             { "Move the game's windows", "Switch it on (Settings > WatchX: Move the game's windows) and drag the game's own windows by their title where you like – Character, Spellbook & Talents, Legacy, the map & quest log, Professions, Social, the quest giver, a vendor, the trainer, mail, the bank … They stay there, after a reload too. Shift-right-click one: back where the game had it. Snap back in the settings, or /wx snapback: all of them back. A window with spell buttons can't move in a fight (the game won't let it), the map not while it's full screen. One won't move? Hold the mouse over it: /wx windows here.",
               "Interface\\Icons\\Ability_Rogue_Sprint", function() if ns.OpenWindow then ns.OpenWindow("main") end end },
@@ -21646,7 +21697,7 @@ do (function()
               "Interface\\Icons\\Spell_Frost_FrostArmor02", function() if ns.OpenRebuffSettings then ns.OpenRebuffSettings() end end },
         } },
         { v = "2.46.0", items = {
-            { "Mana on top, if you like", "The health & mana bar can be flipped: your mana (energy, rage) on top, your health under it. Settings > Health & mana: Order – or unlocked, right-click it: Flip.",
+            { "Mana on top, if you like", "The health & power bar can be flipped: your mana (energy, rage) on top, your health under it. Settings > Health & power: Order – or unlocked, right-click it: Flip.",
               "Interface\\Icons\\INV_Potion_76", function() if ns.OpenWindow then ns.OpenWindow("resources") end end },
         } },
         { v = "2.45.0", items = {
@@ -21660,7 +21711,7 @@ do (function()
               "Interface\\Icons\\Ability_Warrior_DefensiveStance", function() if ns.OpenNearbySettings then ns.OpenNearbySettings("plates") end end },
             { "Low health as text", "Low health can be the words LOW HEALTH 18% in place of the icon – big, amber then red, pulsing. The main settings page: Low health – As icon / As text (or unlocked, right-click it).",
               "Interface\\Icons\\Spell_Holy_SealOfSacrifice", function() if ns.OpenWindow then ns.OpenWindow("main") end end },
-            { "Low health on the health bar", "At low health the health & mana bar's edge glows and pulses – amber, then red, at Low health's levels (20% / 10% to start) – where your eyes already are. /wx hp: a test. Off: Settings > Health & mana.",
+            { "Low health on the health bar", "At low health the health & power bar's edge glows and pulses – amber, then red, at Low health's levels (20% / 10% to start) – where your eyes already are. /wx hp: a test. Off: Settings > Health & power.",
               "Interface\\Icons\\Spell_Holy_SealOfSacrifice", function() if ns.OpenWindow then ns.OpenWindow("resources") end end },
             { "Shields on the health bar, by kind", "The striped field shows what you have on, each as long as it soaks up: your shields for all damage (an Ice Barrier) in lavender, a Fire Ward red, a Frost Ward blue, a Shadow Protection potion purple … The amount sits right of the bar: one number for them all (\"+938\") – never over your health's numbers. No more \"+0\" without a shield. And the seconds on the food's or drink's icon are small, in its corner – the icon plain to see.",
               "Interface\\Icons\\Spell_Ice_Lament", function() if ns.OpenWindow then ns.OpenWindow("resources") end end },
@@ -21668,7 +21719,7 @@ do (function()
               "Interface\\Icons\\INV_Misc_Gear_01", function() if ns.OpenNearbySettings then ns.OpenNearbySettings() end end },
         } },
         { v = "2.43.1", items = {
-            { "Eating and drinking on the health & mana bar", "The drink's (or food's) own icon beside the bar, the game counting its seconds down on it, and the part it still gives pulsing after the fill – plain with the eating timer's icons switched off.",
+            { "Eating and drinking on the health & power bar", "The drink's (or food's) own icon beside the bar, the game counting its seconds down on it, and the part it still gives pulsing after the fill – plain with the eating timer's icons switched off.",
               "Interface\\Icons\\INV_Drink_18", function() if ns.OpenWindow then ns.OpenWindow("resources") end end },
             { "Turn round in Try on", "The PvP planner's Try on window: drag your character to turn round (like the game's dressing room), or the < > buttons.",
               "Interface\\Icons\\INV_Chest_Cloth_17", function() if ns.TogglePlanner then ns.TogglePlanner() end end },
@@ -21676,17 +21727,17 @@ do (function()
         { v = "2.43.0", items = {
             { "Try on your rank gear", "The PvP planner: Ctrl-click a piece – your character wears it in a window beside the planner (the wheel turns you round). Ctrl-click a heading: the whole set, its epic pieces, the weapons.",
               "Interface\\Icons\\INV_Chest_Cloth_17", function() if ns.TogglePlanner then ns.TogglePlanner() end end },
-            { "Food and drink on the health & mana bar", "While you eat or drink, how far it still takes you is lit after the fill, and the % says where you'll end (54% » 95%) – the eating timer's own numbers. Settings > Health & mana: While you eat or drink.",
+            { "Food and drink on the health & power bar", "While you eat or drink, how far it still takes you is lit after the fill, and the % says where you'll end (54% » 95%) – the eating timer's own numbers. Settings > Health & power: While you eat or drink.",
               "Interface\\Icons\\INV_Drink_18", function() if ns.OpenWindow then ns.OpenWindow("resources") end end },
         } },
         { v = "2.42.0", items = {
-            { "Health & mana mid-screen", "Your health and mana (energy, rage) as bars mid-screen, with the regen ticks: a white spark runs to the next mana or energy tick, a blue one counts down the 5-second rule after you spend mana. Placed and sized like the other bars (Unlock bars). Off unless you switch it on: Settings > Health & mana, or the setup guide. /wx res: a test.",
+            { "Health & power mid-screen", "Your health and mana (energy, rage) as bars mid-screen, with the regen ticks: a white spark runs to the next mana or energy tick, a blue one counts down the 5-second rule after you spend mana. Placed and sized like the other bars (Unlock bars). Off unless you switch it on: Settings > Health & power, or the setup guide. /wx res: a test.",
               "Interface\\Icons\\INV_Potion_76", function() if ns.OpenWindow then ns.OpenWindow("resources") end end },
-            { "Shields on the health bar", "Your shields on the health & mana bar, like Blizzard's own health bar: a striped field after your health as far as they'd soak up, the bar's end glowing when they'd take more than you're missing, the amount on it. Settings > Shield (or Health & mana): Where – their own bar, the health bar, or both.",
+            { "Shields on the health bar", "Your shields on the health & power bar, like Blizzard's own health bar: a striped field after your health as far as they'd soak up, the bar's end glowing when they'd take more than you're missing, the amount on it. Settings > Shield (or Health & power): Where – their own bar, the health bar, or both.",
               "Interface\\Icons\\Spell_Ice_Lament", function() if ns.OpenWindow then ns.OpenWindow("resources") end end },
-            { "What your cast will cost", "While you cast (a Frostbolt …), the part of your mana it will take lights up on the health & mana bar, pulsing – the game's own cost. Off: Settings > Health & mana.",
+            { "What your cast will cost", "While you cast (a Frostbolt …), the part of your mana it will take lights up on the health & power bar, pulsing – the game's own cost. Off: Settings > Health & power.",
               "Interface\\Icons\\Spell_Frost_FrostBolt02", function() if ns.OpenWindow then ns.OpenWindow("resources") end end },
-            { "Combo points under it", "Rogues and druids: the combo points on your target as pips under the health & mana bar, if you like (Settings > Health & mana).",
+            { "Combo points under it", "Rogues and druids: the combo points on your target as pips under the health & power bar, if you like (Settings > Health & power).",
               "Interface\\Icons\\Ability_Rogue_Eviscerate", function() if ns.OpenWindow then ns.OpenWindow("resources") end end },
             { "Hide the game's buffs on enemy players", "The icons the game puts left of an enemy player's health bar (an Arcane Intellect, a blessing …) can go: Settings > Nameplates. Mobs and friends keep theirs; WatchX's own icons stay.",
               "Interface\\Icons\\Spell_Holy_MagicalSentry", function() if ns.OpenNearbySettings then ns.OpenNearbySettings("plates") end end },

@@ -62,7 +62,7 @@ Again any time: **What's new** at the top of the settings, or `/wx new`.
   name, "1.2 / 2.5", and your latency in red at the end – cast the next one there. Hides the game's own. `/wx cast`
 - **Styles** – the cast bar: Blizzard (the game's new cast bar, its flash when done), Solid, Flat, Matte, Shiny, or
   glowing (Glow, Ember, Frost, Arcane, Fel, Holy), heating up as it runs; the shield bar glowing too, as it's eaten.
-- **Font on the bars** – one for all of WatchX's bars (health & mana, cast bar, swing, shield): the game's own bar
+- **Font on the bars** – one for all of WatchX's bars (health & power, cast bar, swing, shield): the game's own bar
   numbers (Arial Narrow, as on its player frame – the normal), WoW text, Morpheus or Skurri. Font, under Look on each
   bar's page · `/wx font` – the next one.
 - **Look** – WoW Forever's gold, the old Classic Era UI's silver (silver edges, cool black), or Dark (near black, thin
@@ -142,9 +142,9 @@ Again any time: **What's new** at the top of the settings, or `/wx new`.
   them, to be asked again). A lower rank you keep next to the highest (a Frostbolt rank 1 for its slow) is left alone;
   with several ranks of a spell and none the highest, only the highest of them is offered. Macros are not touched,
   nothing changes in a fight. `/wx spells` – look now, `/wx spells why` – what it sees, spell by spell.
-- A health & mana bar mid-screen (off unless you switch it on): your health and mana (energy, rage), a white spark
+- A health & power bar mid-screen (off unless you switch it on): your health and mana (energy, rage), a white spark
   to the next regen tick and a blue one for the 5-second rule after you spend mana; combo points under it (or on top)
-  for rogues and druids, each point its own colour or one for all; while you cast, what the spell will cost lit on the mana bar; your shields on the health bar if you
+  for rogues and druids, each point its own colour or one for all (Settings › Your class › Combo points); while you cast, what the spell will cost lit on the mana bar; your shields on the health bar if you
   like, like Blizzard's (a striped field after your health); while you eat or drink, how far it takes you. When: in a fight and when you're
   not full, only in a fight, always but faded out of a fight (how faded: yours), or always. Placed, sized and styled like the other bars. `/wx res` – a test.
 - A swing timer and a wand timer: thin bars mid-screen for your next melee swing (main / off hand) and your next
