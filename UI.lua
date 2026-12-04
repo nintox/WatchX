@@ -22109,6 +22109,10 @@ end)() end
 -- Every new feature gets a line here, and a tick in the setup guide.
 do (function()
     local NEWS = {   -- newest first
+        { v = "2.48.6", items = {
+            { "Combat text: your DoTs' ticks", "Damage over time shows each tick, not only the first – in a group too – with the spell's own icon: WatchX keeps an eye on your DoTs on your target. /wx flow why: the next hits the game tells of on your target, and whether they're shown.",
+              "Interface\\Icons\\Spell_Shadow_AbominationExplosion", function() if ns.Flow then if not ns.Flow.On() then ns.Flow.Set(true) end ns.Flow.Demo() end end },
+        } },
         { v = "2.48.5", items = {
             { "Combat text: the game's own really off", "The game's own numbers over your target (damage, DoTs, your pet's, healing) are now switched off too while WatchX's combat text is on – WoW Forever names those settings differently – and the words over you with them. All of it back as it was when you switch ours off. Money reads 80c, 3s 45c, 1g – with a coin beside it.",
               "Interface\\Icons\\INV_Misc_Coin_05", function() if ns.Flow then if not ns.Flow.On() then ns.Flow.Set(true) end ns.Flow.Demo() end end },

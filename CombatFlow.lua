@@ -245,22 +245,96 @@ function F.Cast(spellID)
     local harm, help = Ask("IsSpellHarmful"), Ask("IsSpellHelpful")
     if harm == false and help == false then return end   -- (neither: a stance, a shout's buff on you – not a hit)
     local icon = S and S.GetSpellTexture and Plain(S.GetSpellTexture(id)) or (GetSpellTexture and Plain(GetSpellTexture(id)))
-    F.cast = { icon = icon, at = GetTime(), hits = 0, harm = harm, help = help }
+    F.cast = { id = id, icon = icon, at = GetTime(), hits = 0, harm = harm, help = help }
 end
--- one of yours? Just after your cast: that spell. Alone: yes (a pet's too). In a group: your melee while you swing –
--- others' hits on your target only if you want them.
+
+-- Your DoTs on your target: their ticks are yours – in a group too – with the spell's icon. Which school a spell hits
+-- in is learnt from your casts (the first hit just after it); one not learnt yet (a pure DoT) takes any spell's hit
+-- that isn't physical.
+F.dots = {}       -- auraInstanceID -> { id, icon }
+F.schoolOf = {}   -- spell ID -> the school its hits came in
+local function MineAura(a)
+    if Plain(a.isHarmful) == false then return false end
+    local src = Plain(a.sourceUnit)
+    if src then return src == "player" or src == "pet" end
+    local inst, f = Plain(a.auraInstanceID), C_UnitAuras and C_UnitAuras.IsAuraFilteredOutByInstanceID
+    if inst and f then
+        local ok, out = pcall(f, "target", inst, "HARMFUL|PLAYER")
+        return ok and Plain(out) == false
+    end
+    return false
+end
+function F.ScanTarget()
+    F.dots = {}
+    local get = C_UnitAuras and C_UnitAuras.GetAuraDataByIndex
+    if not (get and UnitExists("target")) then return end
+    for i = 1, 40 do
+        local ok, a = pcall(get, "target", i, "HARMFUL|PLAYER")
+        if not ok or type(a) ~= "table" then break end
+        local inst = Plain(a.auraInstanceID)
+        if inst then F.dots[inst] = { id = Plain(a.spellId), icon = Plain(a.icon) } end
+    end
+end
+function F.TargetAuras(info)
+    if type(info) ~= "table" or Plain(info.isFullUpdate) == true then return F.ScanTarget() end
+    local added = Plain(info.addedAuras)
+    if type(added) == "table" then
+        for _, a in ipairs(added) do
+            local inst = Plain(a.auraInstanceID)
+            if inst and MineAura(a) then F.dots[inst] = { id = Plain(a.spellId), icon = Plain(a.icon) } end
+        end
+    end
+    local gone = Plain(info.removedAuraInstanceIDs)
+    if type(gone) == "table" then
+        for _, inst in ipairs(gone) do inst = Plain(inst); if inst then F.dots[inst] = nil end end
+    end
+end
+local function SchoolIcon(school)
+    local sc = F.SCHOOL[school or 1]
+    return sc and Icon(sc[4]) or MELEE
+end
+-- a DoT of yours on your target that hits in this school: its icon
+function F.Dot(school)
+    local loose
+    for _, d in pairs(F.dots) do
+        local s = d.id and F.schoolOf[d.id]
+        if s then
+            if s == school then return d.icon or SchoolIcon(school) end
+        elseif school and school ~= 1 then
+            loose = loose or d
+        end
+    end
+    return loose and (loose.icon or SchoolIcon(school)) or nil
+end
+-- one of yours? Just after your cast: that spell. A DoT of yours on it: that one. Alone: yes (a pet's too). In a
+-- group: your melee while you swing – others' hits on your target only if you want them. (and why, for /wx flow why)
 function F.Mine(school, heal)
     local c = F.cast
     local fits = c and ((heal and c.help ~= false) or (not heal and c.harm ~= false))
     if fits and GetTime() - c.at < 1.6 and c.hits < 3 then
+        if c.hits == 0 and not heal and school and c.id then F.schoolOf[c.id] = school end
         c.hits = c.hits + 1
-        return true, c.icon
+        return true, c.icon or SchoolIcon(school), "just after your cast"
     end
-    local sc = F.SCHOOL[school or 1]
-    local icon = sc and Icon(sc[4]) or MELEE
-    if not (IsInGroup and IsInGroup()) or Opt("flowGroupAll") == true then return true, icon end
-    if (school == nil or school == 1) and IsCurrentSpell and Plain(IsCurrentSpell(6603)) == true then return true, MELEE end
-    return false
+    if not heal then
+        local icon = F.Dot(school)
+        if icon then return true, icon, "your DoT on it" end
+    end
+    local icon = SchoolIcon(school)
+    if not (IsInGroup and IsInGroup()) then return true, icon, "you're alone" end
+    if Opt("flowGroupAll") == true then return true, icon, "everyone's (your setting)" end
+    if (school == nil or school == 1) and IsCurrentSpell and Plain(IsCurrentSpell(6603)) == true then return true, MELEE, "your swing" end
+    return false, nil, "not shown: in a group, not just after your cast, no DoT of yours in its school"
+end
+-- /wx flow why: the next hits the game tells of on your target, and whether they were shown
+F.SCHOOLNAME = { [1] = "physical", [2] = "holy", [4] = "fire", [8] = "nature", [16] = "frost", [32] = "shadow", [64] = "arcane" }
+function F.Why(unit, action, amount, school, why)
+    if not F.why or F.why <= 0 then return end
+    F.why = F.why - 1
+    local v = Plain(amount)
+    ns.Print(("Combat text: %s %s %s (%s) – %s"):format(unit, action, v ~= nil and tostring(v) or "hidden",
+        F.SCHOOLNAME[school or 1] or tostring(school), why))
+    if F.why == 0 then ns.Print("Combat text: that's 12 – /wx flow why again for more.") end
 end
 F.fight = { dmg = 0, start = nil }
 local function PowerWord()
@@ -298,7 +372,8 @@ function F.Combat(unit, action, flag, amount, school)
     if unit ~= "target" or Opt("flowOut") == false then return end
     if Plain(UnitIsUnit("target", "player")) == true then return end   -- (you: the lane to you has it)
     if action == "WOUND" then
-        local mine, icon = F.Mine(school)
+        local mine, icon, why = F.Mine(school)
+        F.Why("target", action, amount, school, why)
         if not mine then return end
         local sc = F.SCHOOL[school or 1]
         local rgb = crit and F.C.crit or (sc and { sc[1], sc[2], sc[3] }) or F.C.hit
@@ -310,7 +385,8 @@ function F.Combat(unit, action, flag, amount, school)
         if not mine then return end
         F.Add("out", { pre = "+", n = amount, rgb = F.C.healOut, big = crit, icon = icon })
     elseif MISSES[action] then
-        local mine, icon = F.Mine(school)
+        local mine, icon, why = F.Mine(school)
+        F.Why("target", action, amount, school, why)
         if not mine then return end
         F.Add("out", { text = Word(action), rgb = F.C.missOut, small = true, icon = icon })
     end
@@ -637,11 +713,18 @@ function F.Command(rest)
     if rest == "on" or rest == "off" then
         F.Set(rest == "on")
         ns.Print("Combat text: " .. (On() and "|cff40ff40on|r – the game's own off while it is" or "off – the game's own back"))
+    elseif rest == "why" then
+        F.why = 12
+        ns.Print("Combat text: the next 12 hits the game tells of on your target, and whether they're shown here. "
+            .. (On() and "" or "|cffff8040(it's off – /wx flow on)|r"))
+        C_Timer.After(30, function()
+            if F.why == 12 then F.why = nil; ns.Print("Combat text: in 30 s the game told of no hit on your target.") end
+        end)
     elseif rest == "test" or rest == "" then
         if rest == "" and not On() then F.Set(true); ns.Print("Combat text: |cff40ff40on|r (/wx flow off to switch it off).") end
         F.Demo()
     else
-        ns.Print("/wx flow – on and a test · /wx flow test · /wx flow off")
+        ns.Print("/wx flow – on and a test · /wx flow test · /wx flow off · /wx flow why – the next hits on your target, and why shown or not")
     end
 end
 
@@ -686,7 +769,7 @@ function ns.BuildFlowSettings()
     check("Buffs and debuffs", "coming (+) and going (-), with their icons", "flowAuras")
     heading("FROM YOU  |cff999999(the right lane)|r")
     check("Your hits and heals", "on your target: white, a spell in its school's colour with its icon – crits gold and big, misses grey", "flowOut")
-    check("In a group: others' hits too", "everyone's on your target · off: yours only (just after your cast, or while you swing)", "flowGroupAll")
+    check("In a group: others' hits too", "everyone's on your target · off: yours only – just after your cast, your DoTs' ticks, your swings  ·  /wx flow why", "flowGroupAll")
     check("After a fight: damage and DPS", "yours, and how long it took", "flowSummary")
     heading("WHAT YOU GET  |cff999999(the top lane)|r")
     check("What you get", "the top lane on or off", "flowNote")
@@ -734,7 +817,8 @@ for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "PLAYER_REGEN_DISABLED", "PLAYER_R
 end
 if not pcall(ev.RegisterUnitEvent, ev, "UNIT_COMBAT", "player", "target") then pcall(ev.RegisterEvent, ev, "UNIT_COMBAT") end
 if not pcall(ev.RegisterUnitEvent, ev, "UNIT_SPELLCAST_SUCCEEDED", "player") then pcall(ev.RegisterEvent, ev, "UNIT_SPELLCAST_SUCCEEDED") end
-if not pcall(ev.RegisterUnitEvent, ev, "UNIT_AURA", "player") then pcall(ev.RegisterEvent, ev, "UNIT_AURA") end
+if not pcall(ev.RegisterUnitEvent, ev, "UNIT_AURA", "player", "target") then pcall(ev.RegisterEvent, ev, "UNIT_AURA") end
+pcall(ev.RegisterEvent, ev, "PLAYER_TARGET_CHANGED")
 pcall(ev.RegisterEvent, ev, "ADDON_LOADED")
 ev:SetScript("OnEvent", function(_, e, a1, a2, a3, a4, a5)
     if not db() then return end
@@ -758,7 +842,10 @@ ev:SetScript("OnEvent", function(_, e, a1, a2, a3, a4, a5)
     elseif e == "UNIT_SPELLCAST_SUCCEEDED" then
         if a1 == "player" then ns.Safe("combat text", F.Cast, a3) end
     elseif e == "UNIT_AURA" then
-        if a1 == "player" and Opt("flowAuras") == true then ns.Safe("combat text", F.Auras, a2) end
+        if a1 == "player" and Opt("flowAuras") == true then ns.Safe("combat text", F.Auras, a2)
+        elseif a1 == "target" and Opt("flowOut") ~= false then ns.Safe("combat text", F.TargetAuras, a2) end
+    elseif e == "PLAYER_TARGET_CHANGED" then
+        if Opt("flowOut") ~= false then ns.Safe("combat text", F.ScanTarget) end
     elseif e == "PLAYER_REGEN_DISABLED" then F.FightStart()
     elseif e == "PLAYER_REGEN_ENABLED" then ns.Safe("combat text", F.FightEnd)
     elseif e == "PLAYER_MONEY" then ns.Safe("combat text", F.Money)

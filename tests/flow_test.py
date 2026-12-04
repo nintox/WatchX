@@ -118,7 +118,43 @@ ex('SWING = false; fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-3", 133); hi
 check(txt("out") == "300" and ev('last("out").icon') == 135812, "…just after your cast: yours, its icon")
 ex('tick(3); NS.db.flowGroupAll = true; hit("target", "WOUND", "", 77, 32)')
 check(txt("out") == "77", "…everyone's, if you want them")
-ex('NS.db.flowGroupAll = false; GROUP = false')
+ex('NS.db.flowGroupAll = false')
+
+# your DoTs: each tick yours – in a group too – with the spell's icon (its school learnt from your cast)
+ex(r'''
+TAURA = {}
+local oget = C_UnitAuras.GetAuraDataByIndex
+C_UnitAuras.GetAuraDataByIndex = function(u, i, f) if u == "target" then return TAURA[i] end return oget(u, i, f) end
+local oex = UnitExists
+UnitExists = function(u) if u == "target" then return true end return oex(u) end
+function dot(inst, id, icon, src) fire("UNIT_AURA", "target", { addedAuras = { { auraInstanceID = inst, spellId = id, icon = icon, isHarmful = true, sourceUnit = src or "player" } } }) end
+function undot(inst) fire("UNIT_AURA", "target", { removedAuraInstanceIDs = { inst } }) end
+''')
+check(ev('NS.Flow.schoolOf[133]') == 4, "your Fireball's school learnt from its first hit (fire)")
+ex('tick(3); dot(51, 133, 135812); n = #LOG; for i = 1, 4 do tick(2); hit("target", "WOUND", "", 40 + i, 4) end')
+check(ev('#LOG') == ev('n') + 4 and txt("out") == "44" and ev('last("out").icon') == 135812, "in a group: your Fireball's burn – each of its 4 ticks, with its icon (%s)" % txt("out"))
+ex('n = #LOG; hit("target", "WOUND", "", 300, 16)')
+check(ev('#LOG') == ev('n'), "…someone else's frost on it: not yours")
+ex('dot(52, 133, 135812, "party1"); undot(51); n = #LOG; hit("target", "WOUND", "", 40, 4)')
+check(ev('#LOG') == ev('n'), "another mage's burn (not yours) / yours gone: its ticks not shown")
+ex('dot(53, 172, 136118); n = #LOG; tick(3); hit("target", "WOUND", "", 30, 32)')
+check(ev('#LOG') == ev('n') + 1 and ev('last("out").icon') == 136118, "a pure DoT of yours (its school not known): a spell's tick is yours, its icon")
+ex('n = #LOG; hit("target", "WOUND", "", 95, 1)')
+check(ev('#LOG') == ev('n'), "…a physical hit (someone's sword): not yours")
+ex('TAURA = {}; fire("PLAYER_TARGET_CHANGED"); n = #LOG; hit("target", "WOUND", "", 30, 32)')
+check(ev('#LOG') == ev('n') and ev('next(NS.Flow.dots) == nil'), "a new target: your DoTs on the old one forgotten")
+ex('TAURA = { { auraInstanceID = 61, spellId = 133, icon = 135812 } }; fire("PLAYER_TARGET_CHANGED"); n = #LOG; hit("target", "WOUND", "", 41, 4)')
+check(ev('#LOG') == ev('n') + 1, "…back to one with your DoT on: read from the target, its ticks shown")
+# alone: a DoT's tick with its own icon (not the school's)
+ex('GROUP = false; hit("target", "WOUND", "", 42, 4)')
+check(ev('last("out").icon') == 135812, "alone: a tick with your DoT's icon")
+# /wx flow why: the next hits, and why shown or not
+ex('GROUP = true; CHATLINES = {}; SlashCmdList.WATCHX("flow why"); hit("target", "WOUND", "", 41, 4); hit("target", "WOUND", "", 300, 16)')
+said = " / ".join(str(l) for l in ev('CHATLINES').values())
+check("your DoT on it" in said and "not shown" in said and "frost" in said, "/wx flow why: each hit and why – " + said[-200:])
+ex('CHATLINES = {}; SlashCmdList.WATCHX("flow why"); tick(31, 1)')
+check("no hit on your target" in " ".join(str(l) for l in ev('CHATLINES').values()), "…nothing heard in 30 s: said")
+ex('GROUP = false; TAURA = {}; fire("PLAYER_TARGET_CHANGED")')
 
 # hidden numbers: still drawn
 ex('HID = 555; local o = issecretvalue; issecretvalue = function(v) return v == HID or o(v) end; hit("player", "WOUND", "", HID)')

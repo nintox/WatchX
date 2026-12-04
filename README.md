@@ -161,8 +161,9 @@ Again any time: **What's new** at the top of the settings, or `/wx new`.
   have now; money in and out; XP and how much to the next level; reputation and where you stand; honor; skill ups; a
   new level). After a fight: your damage, DPS and how long it took. Buffs and debuffs coming and going too, if you
   tick it. Each lane moves and sizes with Unlock bars. Forever gives addons no combat log, so it's what the game says of
-  you and your target (in a group: your hits only – just after your cast, or while you swing – unless you want
-  everyone's) and the chat's loot, reputation, honor and skill lines. `/wx flow test` – a little of each.
+  you and your target (in a group: your hits only – just after your cast, your DoTs' ticks, your swings – unless you
+  want everyone's) and the chat's loot, reputation, honor and skill lines. `/wx flow test` – a little of each;
+  `/wx flow why` – the next hits on your target, and whether they're shown.
 - Mages: right-click a "Scroll: …" in your bags to cast Comprehend Scroll on it (one click, not the spell and then the
   scroll). Not in a fight, and not while you write a letter.
 - Mages: a button of its own for all your teleports and portals – click it, then the town (teleports in one row,

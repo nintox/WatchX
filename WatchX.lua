@@ -6545,7 +6545,7 @@ local function OnSlash(input)
         for i = math.max(1, #lines - 24), #lines do DEFAULT_CHAT_FRAME:AddMessage("  " .. lines[i]) end
     else
         Print("Commands: /wx (settings) | guide | test | add <name> | "
-            .. "remove <name> | profile [name] | enemy | friend | nearby [on|off|test] | xp | buffs [name|test] | swing | range [demo|attach|free] | shield [why] | hp | procs | avoid [name: note] | wanted [name: reward note] | rares | mem | auras | attack | online | font | liminal [town] | flow [on|off|test] | find <words> | afk [minutes] | instant | list | mini | quiet | alert | move | lock | unlock | minimap | sound | "
+            .. "remove <name> | profile [name] | enemy | friend | nearby [on|off|test] | xp | buffs [name|test] | swing | range [demo|attach|free] | shield [why] | hp | procs | avoid [name: note] | wanted [name: reward note] | rares | mem | auras | attack | online | font | liminal [town] | flow [on|off|test|why] | find <words> | afk [minutes] | instant | list | mini | quiet | alert | move | lock | unlock | minimap | sound | "
             .. "whisper | dead [name] | "
             .. "respawn <min> [name] | reset | log [previous]")
     end
