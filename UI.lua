@@ -22473,6 +22473,10 @@ end)() end
 -- Every new feature gets a line here, and a tick in the setup guide.
 do (function()
     local NEWS = {   -- newest first
+        { v = "2.49.0", items = {
+            { "Liminal Passage: the ones in the town first", "Search now keeps everyone the game finds in the zone – before, the ones it named by a place in it (Kharanos, Amberstill Ranch) were left out, and those in the town are the ones resting there. They come first now, their place in gold (the inn too: Thunderbrew Distillery). New in the list: Nighthaven in Moonglade, and Forever's own towns – Mount Hyjal, Riverglades, Zephras Isle, Shen'dralas, Azshara and Dalaran.",
+              "Interface\\Icons\\INV_Scroll_05", function() if ns.Liminal then ns.Liminal.Open() end end },
+        } },
         { v = "2.48.11", items = {
             { "A tidier WatchX", "The settings' first page is grouped like the list on the left (Your bars, Your class, PvP, Leveling, Alerts & scan, Guild). +Combat / -Combat, the killing blow and dispels – and their sounds – are together on the Combat text page (In a fight); the class procs' sound on its own page (Procs & cooldowns). Pages for another class (Combo points, Portal seller) are left out of the list. The same names everywhere: the Enemies window, Killboard, Guilds, Put on KOS, Post a bounty. The setup guide has a page for each group, with every part in it. /wx commands – all of them.",
               "Interface\\Icons\\INV_Misc_Gear_01", function() if ns.OpenWindow then ns.OpenWindow("main") end end },

@@ -164,6 +164,30 @@ ex('COMBAT = false')
 ex('SlashCmdList.WATCHX("liminal gadget")')
 check(ev('NS.db.liminalDest') == "Gadgetzan" and ev('WatchXLiminal:IsShown()'), "/wx liminal gadget: Gadgetzan picked")
 
+# a town: the ones in it (its own area, its inn's) first, gold; the zone's other places kept (the game names them)
+ex('WatchXLiminal:Hide(); NS.db.liminalDest = "Kharanos"; T = T + 20; L.Search()')
+check(ev('WHOQ[#WHOQ]') == 'z-"Dun Morogh"', "Kharanos: who's in Dun Morogh")
+ex(r'''who({
+    { fullName = "Odd", level = 20, filename = "WARRIOR", area = "Amberstill Ranch" },
+    { fullName = "Bree", level = 30, filename = "MAGE", area = "Thunderbrew Distillery" },
+    { fullName = "Cal", level = 40, filename = "PRIEST", area = "Kharanos" },
+    { fullName = "Ash", level = 10, filename = "HUNTER", area = "Dun Morogh" },
+    { fullName = "Gone", level = 12, filename = "ROGUE", area = "Elwynn Forest" } })''')
+check(ev('rows()') == "Bree,Cal,Ash,Odd", "in Kharanos (its inn too) first, the zone's subzones kept, another zone not: " + str(ev('rows()')))
+ex('L.Open(); L.Paint()')
+check("2 in Kharanos" in ev('WatchXLiminal.state:GetText()') and "4 found" in ev('WatchXLiminal.state:GetText()'),
+      "the top line: how many in the town: " + ev('WatchXLiminal.state:GetText()'))
+check("Thunderbrew Distillery" in str(ev('L.found[1].area')) and ev('L.found[1].inTown'), "their place kept, in town marked")
+check(ev('L.InTown(L.Dest(), "Thunderbrew Distillery")') and not ev('L.InTown(L.Dest(), "Amberstill Ranch")'), "its inn is in town, a ranch isn't")
+check(ev('L.InTown({ "Stormwind", "Stormwind City", "Alliance", city = true }, "Trade District")'), "a city: anywhere in it")
+# Forever's towns and Moonglade in the menu
+names = ev('(function() local o = {} for _, t in ipairs(L.Towns()) do o[#o + 1] = t[1] end return table.concat(o, ",") end)()')
+check(all(n in names for n in ["Nighthaven", "Summit of Eternity", "Elderwild", "Farholde Keep", "Talrendis Point", "Valanaar"]),
+      "Moonglade and Forever's new towns: " + names)
+ex('click(WatchXLiminal.dest)')
+check(ev('WatchXLiminalTowns:GetWidth()') > 500, "many towns: three columns")
+ex('WatchXLiminalTowns:Hide()')
+
 # the settings: the main page, the setup guide's Teleports page, What's new, /wx help
 ui = open("../UI.lua", encoding="utf-8").read()
 check('module("Liminal Passage"' in ui, "a line of its own on the main page")

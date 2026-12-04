@@ -13,7 +13,8 @@ local W, ROWS, ROW_H = 430, 10, 18
 local PASS_Y = 120 - 10 - 22   -- (the bottom row, from the window's bottom: where Passage goes)
 local WHO_GAP, ASK_AGAIN = 6, 1800            -- (seconds between searches; before asking one again)
 local SCROLL = "liminal passage"
--- the towns with an inn, and the cities: { town, its zone, whose (Alliance / Horde / both) }
+-- the towns with an inn, and the cities: { town, its zone, whose (Alliance / Horde / both) }. area: what /who calls the
+-- town when it isn't the town's own name; inn: the inn's own area (both: someone there is in the town)
 L.TOWNS = {
     { "Stormwind", "Stormwind City", "Alliance", city = true }, { "Ironforge", "Ironforge", "Alliance", city = true },
     { "Darnassus", "Darnassus", "Alliance", city = true },
@@ -21,25 +22,46 @@ L.TOWNS = {
     { "Undercity", "Undercity", "Horde", city = true },
     { "Booty Bay", "Stranglethorn Vale" }, { "Gadgetzan", "Tanaris" }, { "Ratchet", "The Barrens" },
     { "Everlook", "Winterspring" }, { "Cenarion Hold", "Silithus" }, { "Light's Hope Chapel", "Eastern Plaguelands" },
-    { "Goldshire", "Elwynn Forest", "Alliance" }, { "Kharanos", "Dun Morogh", "Alliance" },
-    { "Dolanaar", "Teldrassil", "Alliance" }, { "Thelsamar", "Loch Modan", "Alliance" },
+    { "Nighthaven", "Moonglade" }, { "Summit of Eternity", "Mount Hyjal" }, { "Powderfuse Port", "Riverglades" },
+    { "Shen'dralas", "Shen'dralas" }, { "Shen'dar Village", "Zephras Isle" }, { "Valanaar", "Zephras Isle" },
+    { "Goldshire", "Elwynn Forest", "Alliance" }, { "Kharanos", "Dun Morogh", "Alliance", inn = "Thunderbrew Distillery" },
+    { "Dolanaar", "Teldrassil", "Alliance" }, { "Thelsamar", "Loch Modan", "Alliance", inn = "Stoutlager Inn" },
     { "Sentinel Hill", "Westfall", "Alliance" }, { "Lakeshire", "Redridge Mountains", "Alliance" },
-    { "Darkshire", "Duskwood", "Alliance" }, { "Menethil Harbor", "Wetlands", "Alliance" },
+    { "Darkshire", "Duskwood", "Alliance" }, { "Menethil Harbor", "Wetlands", "Alliance", inn = "Deepwater Tavern" },
     { "Southshore", "Hillsbrad Foothills", "Alliance" }, { "Refuge Pointe", "Arathi Highlands", "Alliance" },
     { "Aerie Peak", "The Hinterlands", "Alliance" }, { "Nethergarde Keep", "Blasted Lands", "Alliance" },
     { "Auberdine", "Darkshore", "Alliance" }, { "Astranaar", "Ashenvale", "Alliance" },
     { "Stonetalon Peak", "Stonetalon Mountains", "Alliance" }, { "Nijel's Point", "Desolace", "Alliance" },
-    { "Theramore", "Dustwallow Marsh", "Alliance" }, { "Feathermoon", "Feralas", "Alliance" },
+    { "Theramore", "Dustwallow Marsh", "Alliance", area = "Theramore Isle" },
+    { "Feathermoon", "Feralas", "Alliance", area = "Feathermoon Stronghold" },
+    { "Talrendis Point", "Azshara", "Alliance" }, { "Elderwild", "Mount Hyjal", "Alliance" },
+    { "Farholde Keep", "Riverglades", "Alliance" }, { "Dalaran", "Alterac Mountains", "Alliance" },
     { "Razor Hill", "Durotar", "Horde" }, { "Bloodhoof Village", "Mulgore", "Horde" },
-    { "Brill", "Tirisfal Glades", "Horde" }, { "The Sepulcher", "Silverpine Forest", "Horde" },
+    { "Brill", "Tirisfal Glades", "Horde", inn = "Gallows' End Tavern" }, { "The Sepulcher", "Silverpine Forest", "Horde" },
     { "Tarren Mill", "Hillsbrad Foothills", "Horde" }, { "Hammerfall", "Arathi Highlands", "Horde" },
     { "Revantusk Village", "The Hinterlands", "Horde" }, { "Kargath", "Badlands", "Horde" },
-    { "Stonard", "Swamp of Sorrows", "Horde" }, { "Grom'gol", "Stranglethorn Vale", "Horde" },
+    { "Stonard", "Swamp of Sorrows", "Horde" }, { "Grom'gol", "Stranglethorn Vale", "Horde", area = "Grom'gol Base Camp" },
     { "The Crossroads", "The Barrens", "Horde" }, { "Camp Taurajo", "The Barrens", "Horde" },
     { "Splintertree Post", "Ashenvale", "Horde" }, { "Sun Rock Retreat", "Stonetalon Mountains", "Horde" },
     { "Shadowprey Village", "Desolace", "Horde" }, { "Freewind Post", "Thousand Needles", "Horde" },
     { "Brackenwall Village", "Dustwallow Marsh", "Horde" }, { "Camp Mojache", "Feralas", "Horde" },
+    { "Valormok", "Azshara", "Horde" }, { "Elderwild", "Mount Hyjal", "Horde" }, { "Rog'mar", "Riverglades", "Horde" },
 }
+-- someone /who puts in this area is in the town itself (its inn, its streets) – or anywhere in a city's zone
+function L.InTown(t, area)
+    if not t or type(area) ~= "string" or area == "" then return false end
+    if t.city then return true end
+    local a = area:lower()
+    return a == t[1]:lower() or (t.area ~= nil and a == t.area:lower()) or (t.inn ~= nil and a == t.inn:lower())
+end
+-- a zone of another town's (a /who that got someone outside it): not this one's
+local function OtherZone(t, area)
+    if type(area) ~= "string" or not t then return false end
+    local a = area:lower()
+    if a == t[2]:lower() then return false end
+    for _, o in ipairs(L.TOWNS) do if o[2]:lower() == a then return true end end
+    return false
+end
 L.TEXT = "Hi! Are you resting in {town} (an inn or the city)? Could you invite me for a moment? I'd use a Scroll of "
     .. "Liminal Passage to come to you, and leave right after. Thanks!"
 L.THANKS = "Thanks a lot!"
@@ -150,15 +172,21 @@ function L.Results()
         end
         if type(name) == "string" and name ~= "" and not (ns.IsMe and ns.IsMe(name))
                 and not (ns.Avoided and ns.Avoided(name))
-                and (not t or type(area) ~= "string" or area:lower() == t[2]:lower()) then
+                and not OtherZone(t, area) then
             L.found[#L.found + 1] = { name = name, guild = type(guild) == "string" and guild ~= "" and guild or nil,
-                lvl = tonumber(lvl), cls = type(cls) == "string" and cls or nil }
+                lvl = tonumber(lvl), cls = type(cls) == "string" and cls or nil,
+                area = type(area) == "string" and area ~= "" and area or nil, inTown = L.InTown(t, area) }
         end
     end
-    table.sort(L.found, function(a, b) return a.name:lower() < b.name:lower() end)
+    -- the ones in the town itself first (most likely resting there), then by name
+    table.sort(L.found, function(a, b)
+        if a.inTown ~= b.inTown then return a.inTown end
+        return a.name:lower() < b.name:lower()
+    end)
     Restore()
     offset = 0
-    note = #L.found > 0 and ("Ask one of them – they invite you, and you're there with the scroll.")
+    note = #L.found > 0 and (L.found[1].inTown and not (t and t.city) and ("The ones in " .. t[1] .. " are at the top – ask them first.")
+            or "Ask one of them – they invite you, and you're there with the scroll.")
         or ("No one in " .. (t and t[2] or "that zone") .. " just now. Another town, or Search again in a while.")
     L.Paint()
 end
@@ -329,7 +357,11 @@ function L.Paint()
     local parts = {}
     parts[#parts + 1] = L.Resting() and "|cff40ff40you're resting|r" or "|cffff6060you're not resting – an inn or a city first|r"
     parts[#parts + 1] = sc and ("scroll ×" .. sc.count) or "|cffff6060no Scroll of Liminal Passage in your bags|r"
-    if #L.found > 0 then parts[#parts + 1] = #L.found .. " found" end
+    if #L.found > 0 then
+        local inTown = 0
+        for _, e in ipairs(L.found) do if e.inTown then inTown = inTown + 1 end end
+        parts[#parts + 1] = #L.found .. " found" .. ((t and not t.city and inTown > 0) and (", " .. inTown .. " in " .. t[1]) or "")
+    end
     win.state:SetText(table.concat(parts, "  ·  "))
     offset = math.max(0, math.min(offset, #L.found - ROWS))
     for i = 1, ROWS do
@@ -343,6 +375,7 @@ function L.Paint()
             r.state:SetText(inGroup and "|cff40ff40in your group – Passage to them|r"
                 or (a and a.reply) and ("|cffffffff\"" .. a.reply .. "\"|r")
                 or a and ("asked " .. Ago(a.at))
+                or (e.area and ((e.inTown and "|cffffd100" or "|cff9d9d9d") .. e.area .. "|r"))
                 or (e.guild and ("<" .. e.guild .. ">") or ""))
             r.ask:SetShown(not a)
             r:Show()
@@ -351,7 +384,8 @@ function L.Paint()
         end
     end
     win.empty:SetShown(#L.found == 0)
-    win.empty:SetText(t and ("Search: who's in " .. t[2] .. " now – then ask one of them.") or "Pick a town with an inn, or a city – then Search.")
+    win.empty:SetText(t and ("Search: who's in " .. t[2] .. " now" .. ((not t.city and t[1] ~= t[2]) and (" – the ones in " .. t[1] .. " first") or "")
+        .. " – then ask one of them.") or "Pick a town with an inn, or a city – then Search.")
     win.foot:SetText(note or "")
     local wait = L.WaitLeft()
     win.search:SetText(wait > 0 and ("Search (" .. wait .. ")") or "Search")
@@ -384,6 +418,12 @@ function L.TownMenu(anchor)
     for _, t in ipairs(L.Towns()) do
         if not t.city and not t[3] then table.insert(cols[1], t) end
         if not t.city and t[3] then table.insert(cols[2], t) end
+    end
+    if #cols[2] > #cols[1] + 2 then   -- (many: the rest in a third column, level with the first)
+        local half, rest = math.ceil(#cols[2] / 2), { { "" } }
+        for i = half + 1, #cols[2] do rest[#rest + 1] = cols[2][i] end
+        for i = #cols[2], half + 1, -1 do cols[2][i] = nil end
+        cols[3] = rest
     end
     local nr, nh, most = 0, 0, 0
     for c, list in ipairs(cols) do
@@ -464,7 +504,7 @@ local function Build()
     win.dest:SetPoint("LEFT", lab, "RIGHT", 10, 0)
     win.search = K.Button(win, "Search", 90, 22, function() L.Search() end)
     win.search:SetPoint("LEFT", win.dest, "RIGHT", 6, 0)
-    win.search:SetScript("OnEnter", function(self) K.Tip(self, "Search", "Who's in that zone now (the game's /who – a click each time, a few seconds apart).") end)
+    win.search:SetScript("OnEnter", function(self) K.Tip(self, "Search", "Who's in that zone now (the game's /who – a click each time, a few seconds apart). The ones in the town itself come first, its name in gold.") end)
     win.search:SetScript("OnLeave", GameTooltip_Hide)
     win.state = win:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     win.state:SetPoint("TOPLEFT", win, "TOPLEFT", 18, -74)
