@@ -243,6 +243,19 @@ function L.Heard(text, from)
     a.reply = text:gsub("|", ""):sub(1, 90)
     L.Paint()
 end
+-- a whisper you wrote yourself (in the chat) to one in the list: asked, as with Ask – their line says so
+function L.Wrote(to)
+    to = Plain(to)
+    if type(to) ~= "string" or to == "" or L.Asked(to) then return end
+    for _, e in ipairs(L.found) do
+        if Key(e.name) == Key(to) then
+            local t = L.Dest()
+            L.asked[Key(e.name)] = { at = time(), town = t and t[1], name = e.name }
+            L.Paint()
+            return true
+        end
+    end
+end
 -- one you asked invites you: accepted (Settings: the window's tick)
 function L.Invited(from)
     from = Plain(from)
@@ -609,7 +622,7 @@ end
 
 -- ---------------------------------------------------------------- the game's news
 local ev = CreateFrame("Frame")
-for _, e in ipairs({ "WHO_LIST_UPDATE", "CHAT_MSG_WHISPER", "PARTY_INVITE_REQUEST", "GROUP_ROSTER_UPDATE",
+for _, e in ipairs({ "WHO_LIST_UPDATE", "CHAT_MSG_WHISPER", "CHAT_MSG_WHISPER_INFORM", "PARTY_INVITE_REQUEST", "GROUP_ROSTER_UPDATE",
     "PLAYER_UPDATE_RESTING", "BAG_UPDATE_DELAYED", "PLAYER_REGEN_ENABLED" }) do
     pcall(ev.RegisterEvent, ev, e)
 end
@@ -619,6 +632,8 @@ ev:SetScript("OnEvent", function(_, event, a1, a2)
         if waiting then ns.Safe("liminal", L.Results) end
     elseif event == "CHAT_MSG_WHISPER" then
         if next(L.asked) then ns.Safe("liminal", L.Heard, a1, a2) end
+    elseif event == "CHAT_MSG_WHISPER_INFORM" then   -- (yours, to someone)
+        if #L.found > 0 then ns.Safe("liminal", L.Wrote, a2) end
     elseif event == "PARTY_INVITE_REQUEST" then
         if next(L.asked) then ns.Safe("liminal", L.Invited, a1) end
     elseif event == "GROUP_ROSTER_UPDATE" then

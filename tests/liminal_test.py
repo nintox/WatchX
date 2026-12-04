@@ -181,6 +181,13 @@ ex('L.Open(); L.Paint()')
 check("2 in Kharanos" in ev('WatchXLiminal.state:GetText()') and "4 found" in ev('WatchXLiminal.state:GetText()'),
       "the top line: how many in the town: " + ev('WatchXLiminal.state:GetText()'))
 check("Thunderbrew Distillery" in str(ev('L.found[1].area')) and ev('L.found[1].inTown'), "their place kept, in town marked")
+# a whisper you write yourself, in the chat, to one in the list: asked – their line says so, no Ask button
+ex('fire("CHAT_MSG_WHISPER_INFORM", "hi, inv me to Kharanos?", "Cal-Forever"); L.Paint()')
+check(ev('L.Asked("Cal") ~= nil'), "your own whisper to Cal: he's asked")
+ex('fire("CHAT_MSG_WHISPER_INFORM", "hey", "Somebody-Else")')
+check(ev('L.Asked("Somebody") == nil'), "a whisper to one not in the list: nothing")
+ex('L.AskNext()')
+check(ev('L.AskNext()') is True and "WHISPER>Ash" in ev('last()'), "Ask the next: Bree, then Ash – Cal skipped: " + ev('last()'))
 check(ev('L.InTown(L.Dest(), "Thunderbrew Distillery")') and not ev('L.InTown(L.Dest(), "Amberstill Ranch")'), "its inn is in town, a ranch isn't")
 check(ev('L.InTown({ "Stormwind", "Stormwind City", "Alliance", city = true }, "Trade District")'), "a city: anywhere in it")
 # Forever's towns in the menu (not Moonglade: no innkeeper)
