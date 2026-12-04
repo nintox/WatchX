@@ -17,6 +17,13 @@ use it, and ticks to switch it on or off. Skip it and the Enemies list is on, th
 After an update, **What's new** shows once when you log in: a line for each new part, with a Show button.
 Again any time: **What's new** at the top of the settings, or `/wx new`.
 
+**Profiles**: all of WatchX's settings and bars are kept in a profile, and each character has its own (made the first
+time it logs in, as a copy of the settings then). **Profile** at the top of the settings: **Copy** another one into
+yours – the same settings and bars, then change what you like – use one on more characters (shared), make a new one
+(a copy of this one), or right-click one to delete it. They're saved with the rest of WatchX, so the cloud sync takes
+them to your other PCs. Not in a profile: what WatchX gathers (Enemies, KOS, bounties, logs), your phone links and the
+alert profiles. A new install puts the bars round the middle of the screen, ready to play.
+
 ## PvP
 
 - **Enemies** – the enemy players around you, newest first: who has you targeted, who went into Stealth or

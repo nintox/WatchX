@@ -1622,7 +1622,7 @@ do
         local by = win:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
         by:SetPoint("LEFT", title, "RIGHT", 10, -1)
         by:SetText("v" .. tostring(ns.GetVersion and ns.GetVersion() or "?"))
-        win.exp = Button(win, "Export / import", 150, 22, function() ns.ShowExport() end)
+        win.exp = Button(win, "Export / import", 130, 22, function() ns.ShowExport() end)
         win.exp:SetPoint("TOPRIGHT", win, "TOPRIGHT", -40, -13)
         win.exp:SetScript("OnEnter", function(self)
             Tip(self, "Export / import", "All of WatchX as one text: every setting, the alert profiles, the Enemies "
@@ -1643,6 +1643,12 @@ do
         win.news:SetPoint("RIGHT", win.guide, "LEFT", -8, 0)
         win.news:SetScript("OnEnter", function(self) Tip(self, "What's new", "What's new in this version of WatchX. It shows once by itself after an update. Also /wx new.") end)
         win.news:SetScript("OnLeave", GameTooltip_Hide)
+        -- this character's profile (all the settings and bars): use another, copy one into it, a new one (Profiles.lua)
+        win.prof = Button(win, "Profile", 150, 22, function(self) if ns.Setups then ns.Setups.ToggleMenu(self) end end)
+        win.prof:SetPoint("RIGHT", win.news, "LEFT", -8, 0)
+        win.prof:SetScript("OnEnter", function(self) if ns.Setups then ns.Setups.Tip(self) end end)
+        win.prof:SetScript("OnLeave", GameTooltip_Hide)
+        if ns.Setups then ns.Setups.PaintButton(win.prof) end
         win.lock:SetScript("OnEnter", function(self)
             Tip(self, (ns.IsMoving and ns.IsMoving()) and "Lock bars" or "Unlock bars",
                 "Unlocked, you can drag the bars and icons, and size them by their bottom edge or the wheel. "
@@ -14812,6 +14818,7 @@ do (function()
             end
         end
         if t.data.charLayout and ns.LoadCharLayout then ns.LoadCharLayout() end   -- (this character's, if it came along)
+        if ns.Setups then ns.Setups.AfterImport() end   -- (this character keeps its profile: what came in goes into it)
         return n
     end
 
@@ -22279,6 +22286,7 @@ do (function()
           text = "WatchX is ready. Everything here can be changed later – each part has its own page in the settings, and the first page switches whole parts on or off.",
           how = { "|cffffd100/wx|r – the settings (also Esc > Options > AddOns > WatchX)",
                   "|cffffd100Unlock bars|r (top of the settings) – drag anything where you want it · |cffffd100To the middle|r after a new resolution",
+                  "|cffffd100Profile|r (top of the settings) – each character has its own · |cffffd100Copy|r one to start alike, then change what you like",
                   "|cffffd100Click Enemies|r (the list's title) – the Enemies window",
                   "|cffffd100/wx standings|r – the Killboard · |cffffd100/wx me|r – your page · |cffffd100/wx plan|r – the PvP planner",
                   "|cffffd100/wx cards|r – the warning cards · |cffffd100/wx setup|r – this guide again",
@@ -22494,6 +22502,10 @@ end)() end
 do (function()
     local NEWS = {   -- newest first
         { v = "2.49.0", items = {
+            { "Profiles for each character", "All of WatchX's settings and bars in a profile, and each character has its own – made the first time it logs in. Profile at the top of the settings: Copy another one into yours (the same, then change what you like), use one on more characters, or make a new one. They go to your other PCs with the sync.",
+              "Interface\\Icons\\INV_Misc_Note_01", function() if ns.OpenWindow then ns.OpenWindow("main") end; local w = _G.WatchXSettings; if ns.Setups and w and w.prof then ns.Setups.ToggleMenu(w.prof) end end },
+            { "A new start for the bars", "A new install – or Start over (Settings > WatchX) – puts the bars where they play well: the cast bar, health & power and the swing timer under you, procs and cooldowns to the sides, the kill feed and messages above.",
+              "Interface\\Icons\\INV_Misc_Spyglass_03", function() if ns.StartMove then ns.StartMove() end end },
             { "Right-click the gear: Unlock bars", "The settings button at the right end of the Enemies list: click it for the settings, right-click it to unlock the bars – like a right-click on the list's title. Again: locked.",
               "Interface\\Icons\\INV_Misc_Key_03", function() if ns.StartMove then ns.StartMove() end end },
             { "Liminal Passage from the right-click menu", "Right-click one in your group – their frame, your target – and Liminal Passage to them: the scroll is used on them at once (the game's own item use). Out of a fight, with a scroll in your bags; both of you resting.",
@@ -22888,4 +22900,4 @@ end)() end
 -- (Planner.lua): the same windows, buttons, tooltips, saved spots and sizes as here.
 ns.Kit = { Backdrop = Backdrop, Flat = Flat, Window = Window, CloseX = CloseX, Button = FlatButton, Tip = Tip,
     SavePoint = SavePoint, LoadPoint = LoadPoint, ClampScale = ClampScale, Rescale = Rescale, MakeLabel = MakeLabel,
-    EDGE = EDGE, BG = BG, ACCENT = ACCENT, SetText = SetButtonText }
+    EDGE = EDGE, BG = BG, ACCENT = ACCENT, SetText = SetButtonText, MenuRow = MenuRow, PopupEditBox = PopupEditBox }

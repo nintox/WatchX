@@ -10,8 +10,11 @@ def check(cond, what):
 
 # 1) a new install
 lua, ex, ev = load(extra_stubs='WatchXDB = nil')
-check(ev('NS.db.castPoint and NS.db.castPoint[2]') == "CENTER" and ev('NS.db.castWidth') == 300 and ev('NS.db.procPoint2 ~= nil'),
-      "a new install: the bars round the middle, their sizes (cast bar 300 wide)")
+check(ev('NS.db.castPoint and NS.db.castPoint[2]') == "CENTER" and ev('NS.db.castWidth') == 340 and ev('NS.db.procPoint2 ~= nil'),
+      "a new install: the bars round the middle, their sizes (cast bar 340 wide)")
+check(ev('NS.db.kbPoint[3]') == 172 and ev('NS.db.rangeAttach') is True and ev('NS.db.flowSize') == 24 and ev('NS.db.plateSize') == 30,
+      "…the kill feed to the right, the range on the target frame, the combat text and plate icons their size")
+check(ev('NS.db.shieldPoint[4]') > ev('NS.db.castPoint[4]') + 18, "…the shield bar over the cast bar, not on it")
 err = errors(ev)
 check(not err, "no Lua errors" + ("" if not err else ": " + str(err)))
 
@@ -25,14 +28,16 @@ NS.db.enemies["Kel-Shade"] = { name = "Kel Shade", kos = true }
 RELOADED = 0; ReloadUI = function() RELOADED = RELOADED + 1 end
 StaticPopupDialogs["WATCHX_RESETLAYOUT"].OnAccept()
 ''')
-check(ev('NS.db.shieldWidth') == 260 and ev('NS.db.kbPoint[3]') == -178.5 and ev('NS.db.castPoint[3]') == -150, "the bars back to the start: where and how big they start")
+check(ev('NS.db.shieldWidth') == 260 and ev('NS.db.kbPoint[3]') == 172 and ev('NS.db.castPoint[3]') == -170, "the bars back to the start: where and how big they start")
 check(ev('NS.db.castBar') is True and ev('NS.db.enemies["Kel-Shade"].kos') is True and ev('RELOADED') == 1, "…the rest as it was (the cast bar still on, the KOS list), a reload")
 # 4) all settings back to the start – the lists stay
 ex('NS.db.ntfyUrl = "https://ntfy.sh/x"; NS.db.theme = "era"; StaticPopupDialogs["WATCHX_RESETALL"].OnAccept()')
 check(ev('NS.db.castBar') is None and ev('NS.db.theme') is None, "all settings back to the start: the cast bar off again, the look Forever's")
 check(ev('NS.db.enemies["Kel-Shade"].kos') is True and ev('NS.db.ntfyUrl') == "https://ntfy.sh/x" and ev('NS.db.wizardSeen') is True,
       "…the lists stay (KOS), the phone setup too, and the guide's not shown again")
-check(ev('NS.db.castWidth') == 300, "…the bars where they start")
+check(ev('NS.db.castWidth') == 340, "…the bars where they start")
+check(ev('NS.db.setups ~= nil and NS.db.setups.Rikerud ~= nil') and ev('NS.db.setupChar["Rikerud-Forever"]') == "Rikerud",
+      "…the profiles stay")
 ex('NS.OpenSettings(); tick(0.2, 0.1)')
 err = errors(ev)
 check(not err, "no Lua errors" + ("" if not err else ": " + str(err)))

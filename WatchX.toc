@@ -30,5 +30,6 @@ PortalSeller.lua
 Liminal.lua
 CombatFlow.lua
 EnemyCds.lua
+Profiles.lua
 DarkGame.lua
 GameWindows.lua

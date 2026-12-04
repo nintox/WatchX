@@ -26,22 +26,27 @@ local ADDON, ns = ...
 ns.AUTHOR = "Rikerud"
 ns.COFFEE_URL = "https://buymeacoffee.com/rikerud"   -- "buy me a coffee" (the settings' About)
 
--- Where a new player first finds the bars (Rikerud's own, Nov 2026 – kept against the middle of the screen): set
--- on a new install, and by Settings > WatchX > Start over. Their sizes and look with them.
+-- Where a new player first finds the bars (Rikerud's own, Dec 2026 – kept against the middle of the screen): set
+-- on a new install, and by Settings > WatchX > Start over. Their sizes and look with them. (The shield bar sits
+-- between the health & power bar and the cast bar, for one who has it on its own bar.)
 ns.DEFAULT_LAYOUT = {
-    castPoint = { "TOPLEFT", "CENTER", -150, -224 }, castWidth = 300, castHeight = 30, castFrame = "none", castIconShow = false, castFX = "matte",
-    shieldPoint = { "TOPLEFT", "CENTER", -130, -204 }, shieldWidth = 260, shieldFrame = "none", shieldIcon = false,
-    swingPoint = { "TOPLEFT", "CENTER", -110, -256 }, swingFrame = "none",
-    eatPoint = { "TOPLEFT", "CENTER", -147, -274 },
-    rangePoint = { "TOPLEFT", "CENTER", -73.5, -186.4 }, rangeScale = 0.9, rangeAttach = false, rangeFrame = "none", rangeBg = 0,
+    castPoint = { "TOPLEFT", "CENTER", -170, -203 }, castWidth = 340, castHeight = 30, castFrame = "none", castIconShow = false, castFX = "matte",
+    resPoint = { "TOP", "CENTER", 0, -150 }, resWidth = 240, resHeight = 18, resFrame = "none",
+    shieldPoint = { "TOPLEFT", "CENTER", -130, -179 }, shieldWidth = 260, shieldHeight = 18, shieldFrame = "none", shieldIcon = false,
+    swingPoint = { "TOPLEFT", "CENTER", -110, -235 }, swingWidth = 220, swingFrame = "none",
+    eatPoint = { "TOPLEFT", "CENTER", -144, -245 },
+    rangePoint = { "TOPLEFT", "CENTER", -73.5, -186.4 }, rangeScale = 0.9, rangeAttach = true, rangeFrame = "none", rangeBg = 0,
     lowHpPoint = { "TOPLEFT", "CENTER", -308.7, -111.4 }, lowHpScale = 0.7,
     cdPulsePoint = { "TOPLEFT", "CENTER", -235.3, 32 }, cdPulseSize = 72, cdPulseName = false, cdPulseFade = 1,
-    procPoint = { "TOPLEFT", "CENTER", 148.6, -20 }, procPoint2 = { "TOPLEFT", "CENTER", 149, 69.4 }, procSize = 44, procGrow = "down",
-    combatTextPoint = { "TOPLEFT", "CENTER", -130, 206.2 },
-    dispelPoint = { "TOPLEFT", "CENTER", -188.5, 175.4 },
-    kbPoint = { "TOPLEFT", "CENTER", -178.5, 330.2 },
-    toastPoint = { "TOPLEFT", "CENTER", -110.2, 248.2 },
-    rebuffPoint = { "TOPLEFT", "CENTER", -41.5, 337.7 }, rebuffScale = 1.1,
+    procPoint = { "TOPLEFT", "CENTER", 152, 32 }, procPoint2 = { "TOPLEFT", "CENTER", 152, 127.4 }, procSize = 44, procGrow = "down",
+    combatTextPoint = { "TOPLEFT", "CENTER", -130, 218.2 },
+    flownotePoint = { "TOPLEFT", "CENTER", -92, 248.2 }, flowSize = 24,
+    dispelPoint = { "TOPLEFT", "CENTER", -190, 175.4 },
+    kbPoint = { "TOPLEFT", "CENTER", 172, 330.2 },
+    toastPoint = { "TOPLEFT", "CENTER", -110, 372.2 },
+    rebuffPoint = { "TOPLEFT", "CENTER", -39.3, 284.4 }, rebuffScale = 1.1, rebuffGap = 8,
+    plateSize = 30,
+    sellPoint = { "TOPLEFT", "CENTER", 357, 266 },
 }
 function ns.SeedLayout(d)
     for k, v in pairs(ns.DEFAULT_LAYOUT) do
@@ -57,7 +62,8 @@ local KEEP = { enemies = true, kosGuilds = true, kosLog = true, mobs = true, wat
     profile = true, wantedGone = true, killingBlows = true, bridgeKey = true, ntfyUrl = true, ntfyToken = true,
     discordWebhook = true, discordMention = true, shareFriendNames = true, buffCustom = true, customPotions = true,
     wizardSeen = true, newsSeen = true, helpSeen = true, fedFood = true, xpFoods = true, xpBuffs = true, minimap = true,
-    methodFailed = true, pvpPlan = true, pvpSeason = true }
+    methodFailed = true, pvpPlan = true, pvpSeason = true, setups = true, setupChar = true }
+ns.KEEP_KEYS = KEEP   -- (Profiles.lua: none of it is in a profile)
 function ns.ResetLayout()
     local d = ns.db
     if not d then return end
@@ -182,6 +188,7 @@ local defaults = {
     afkLogoutMin = 25,    -- minutes from the AFK flag to the logout (learned when it happens)
     -- Runtime, read by the bridge: exitAt (time()), exitWhy ("reload", "logout", "quit", "afk", "disconnect")
 }
+ns.DEFAULTS = defaults   -- (Profiles.lua: a profile put in place, then what it hasn't from these)
 
 local db
 local counter = 0
@@ -5708,6 +5715,7 @@ end
 local PROFILE_KEYS = { "scanOn", "enemyPlayers", "friendlyPlayers", "attackAlert", "whisper", "instant", "afkWarn",
     "notifyDeath", "sound", "miniQuiet", "hideIdle" }
 local PROFILE_MAX_NAME = 16
+ns.PROFILE_KEYS = PROFILE_KEYS   -- (Profiles.lua: the alert profiles' own, kept out of the profiles of the settings)
 
 local function Copy(v)
     if type(v) ~= "table" then return v end
@@ -6055,6 +6063,7 @@ local function OnEvent(_, event, arg1, arg2, ...)
             if db[k] == nil then db[k] = type(v) == "table" and CopyTable(v) or v end
         end
         ns.db = db
+        if ns.Setups then ns.Safe("profiles", ns.Setups.Init, db) end   -- this character's profile (Profiles.lua)
         if not db.spyCards then   -- (2.48.2: the new enemy card on – it was off; once, then yours to choose)
             db.spyCards, db.newEnemyCard = true, true
         end
@@ -6185,6 +6194,7 @@ local function OnEvent(_, event, arg1, arg2, ...)
         -- written to disk right now: the bridge sees the file change and tells your phone (not on reload/quit)
         ns.SaveProfile()
         ns.SaveCharLayout()
+        if ns.Setups then ns.Safe("profiles", ns.Setups.Save) end
         db.exitAt = time()
         db.exitWhy = exitReason or (campingAfk and "afk") or "disconnect"
     end
