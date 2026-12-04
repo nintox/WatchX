@@ -22096,7 +22096,7 @@ do (function()
                   "|cffffd100The buttons in its title|r – right-click one: put another there (Settings always stays)",
                   "|cffffd100Right-click the title, or its gear|r – Unlock bars, to move them all",
                   "|cffffd100Hover a row|r – everything WatchX knows about them",
-                  "|cffffd100/wx cds|r – the enemy cooldowns bar: a test · |cffffd100Settings > Enemy cooldowns|r – which ones, how long they stay" },
+                  "|cffffd100/wx cds|r – the enemy cooldowns bar: a test · |cffffd100Settings > Enemy cooldowns|r – which ones, their time, how long they stay" },
           ticks = {
             Tick("Show the Enemies list", "the enemy players around you", function() return db().nearby end, function(v) ns.SetNearby(v) end),
             Tick("Under the mini bar", "they move and grow together", function() return db().nearbyAttach ~= false end,
@@ -22531,7 +22531,7 @@ end)() end
 do (function()
     local NEWS = {   -- newest first
         { v = "2.49.1", items = {
-            { "Enemy cooldowns: yours to pick", "Settings > Enemy cooldowns: tick the ones you want to follow – each class's, the racials and the PvP trinket (a click on a class: all of it), and any other spell with a cooldown – on the bar and their nameplates. Stay on the bar: till it's back, or at most 15 s to 10 min. Out of sight: how long theirs stay once they're gone (normal 10 s).",
+            { "Enemy cooldowns: yours to pick", "Settings > Enemy cooldowns: tick the ones you want to follow – each class's, the racials and the PvP trinket (a click on a class: all of it), and any other spell with a cooldown – on the bar and their nameplates. Click a time to set your own (talents make some shorter). Stay on the bar: till it's back, or at most 15 s to 10 min. Out of sight: how long theirs stay once they're gone (normal 10 s).",
               "Interface\\Icons\\Spell_Frost_Frost", function() if ns.OpenWindow then ns.OpenWindow("enemycds") end end },
         } },
         { v = "2.49.0", items = {

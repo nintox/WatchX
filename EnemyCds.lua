@@ -84,6 +84,47 @@ function C.Wanted(name)
     return true
 end
 ns.EnemyCdWanted = C.Wanted   -- (their nameplates: the same ones)
+-- your own time for one (talents make some shorter): enemyCdsTime[name] = seconds; none: WatchX's own
+function C.OwnTime(name)
+    local t = Opt("enemyCdsTime")
+    local v = type(t) == "table" and tonumber(t[C.Key(name)]) or nil
+    return v and v >= 1 and v or nil
+end
+ns.EnemyCdTime = C.OwnTime   -- (ns.CooldownOf: a use from now on takes it)
+function C.SetTime(name, secs)
+    local d = db()
+    if not d then return end
+    if type(d.enemyCdsTime) ~= "table" then d.enemyCdsTime = {} end
+    d.enemyCdsTime[C.Key(name)] = secs
+    if not next(d.enemyCdsTime) then d.enemyCdsTime = nil end
+end
+-- WatchX's own time for one (the PvP trinket's: 5 min)
+function C.BaseTime(name)
+    local k = C.Key(name)
+    return (ns.COOLDOWNS and ns.COOLDOWNS[k]) or (k == "PvP Trinket" and 300) or nil
+end
+-- "90", "90s", "5m", "1m30", "1:30", "1.5m", "1h": seconds (1 s – 2 h); nil when it can't be read
+function C.ParseTime(s)
+    s = tostring(s or ""):lower():gsub("%s", "")
+    local v
+    local m, sec = s:match("^(%d+):(%d%d?)$")
+    if m then v = tonumber(m) * 60 + tonumber(sec) end
+    if not v then local n = s:match("^(%d+%.?%d*)s?$"); v = n and tonumber(n) end
+    if not v then local n = s:match("^(%d+%.?%d*)m$"); v = n and tonumber(n) * 60 end
+    if not v then local n = s:match("^(%d+%.?%d*)h$"); v = n and tonumber(n) * 3600 end
+    if not v then
+        local a, b = s:match("^(%d+)m(%d+)s?$")
+        if a then v = tonumber(a) * 60 + tonumber(b) end
+    end
+    if not v then return nil end
+    v = math.floor(v + 0.5)
+    return (v >= 1 and v <= 7200) and v or nil
+end
+function C.Dur(v)
+    if v >= 3600 and v % 3600 == 0 then return (v / 3600) .. "h" end
+    if v >= 60 then return v % 60 == 0 and ((v / 60) .. "m") or (math.floor(v / 60) .. "m" .. (v % 60) .. "s") end
+    return v .. "s"
+end
 function C.SetWanted(name, on)
     local d = db()
     if not d then return end
@@ -542,6 +583,49 @@ function C.Command(rest)
     end
 end
 
+-- ---------------------------------------------------------------- your own time for one (a click on it in the list)
+local function TimeAccept(self, name)
+    name = name or self.data
+    if not name then return end
+    local eb = ns.Kit and ns.Kit.PopupEditBox(self)
+    local txt = eb and eb:GetText() or ""
+    if txt:match("^%s*$") then
+        C.SetTime(name, nil)
+    else
+        local v = C.ParseTime(txt)
+        if not v then
+            ns.Print("Enemy cooldowns: '" .. txt .. "' – write it like 90, 1m30, 1:30 or 5m.")
+            return true   -- (the box stays open, to fix it)
+        end
+        C.SetTime(name, v)
+    end
+    local own, base = C.OwnTime(name), C.BaseTime(name)
+    ns.Print("Enemy cooldowns: " .. name .. " – " .. (own and ("|cffffd100" .. C.Dur(own) .. "|r, yours")
+        or ((base and C.Dur(base) or "the game's") .. ", WatchX's own")) .. " (from its next use).")
+    if ns.RefreshEnemyCdsPage then ns.RefreshEnemyCdsPage() end
+end
+StaticPopupDialogs["WATCHX_ENEMYCD_TIME"] = {
+    text = "%s – until it's back:\n(90, 1m30, 1:30 or 5m · empty: WatchX's own, %s)",
+    button1 = OKAY, button2 = CANCEL,
+    hasEditBox = true, maxLetters = 8,
+    OnShow = function(self, data)
+        local eb = ns.Kit and ns.Kit.PopupEditBox(self)
+        local own = data and C.OwnTime(data)
+        if eb then
+            eb:SetText(own and C.Dur(own) or "")
+            eb:SetFocus()
+            if eb.HighlightText then eb:HighlightText() end
+        end
+    end,
+    OnAccept = function(self, data) return TimeAccept(self, data) end,
+    EditBoxOnEnterPressed = function(self)
+        local p = self:GetParent()
+        if not TimeAccept(p, p.data) then p:Hide() end
+    end,
+    EditBoxOnEscapePressed = function(self) self:GetParent():Hide() end,
+    timeout = 0, whileDead = true, hideOnEscape = true,
+}
+
 -- ---------------------------------------------------------------- its page in the settings
 function ns.BuildEnemyCdsSettings()
     local K = ns.Kit
@@ -637,13 +721,8 @@ function ns.BuildEnemyCdsSettings()
     wh:SetTextColor(EDGE[1], EDGE[2], EDGE[3])
     local whHint = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     whHint:SetPoint("LEFT", wh, "RIGHT", 10, 0)
-    whHint:SetText("on the bar and their nameplates · click a class: all of it on or off")
+    whHint:SetText("on the bar and their nameplates · click a class: all of it · click a time: your own")
     y = y - 24
-    local function Dur(v)
-        if v >= 3600 then return (v / 3600) .. "h" end
-        if v >= 60 then return v % 60 == 0 and ((v / 60) .. "m") or (math.floor(v / 60) .. "m" .. (v % 60) .. "s") end
-        return v .. "s"
-    end
     local function setAll(names, on)
         for _, n in ipairs(names) do C.SetWanted(n, on) end
         for _, fn in ipairs(refresh) do fn() end
@@ -682,11 +761,35 @@ function ns.BuildEnemyCdsSettings()
             cb:SetPoint("TOPLEFT", page, "TOPLEFT", L + col * COLW, y - row * 22)
             local t = page:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
             t:SetPoint("LEFT", cb, "RIGHT", 2, 0)
-            local secs = ns.COOLDOWNS and ns.COOLDOWNS[n] or (n == "PvP Trinket" and 300) or nil
-            t:SetText(n .. (secs and ("  |cff999999" .. Dur(secs) .. "|r") or ""))
+            t:SetText(n)
+            -- its time: WatchX's in grey, yours in gold – a click: your own
+            local tb = CreateFrame("Button", nil, page)
+            tb:SetPoint("LEFT", t, "RIGHT", 4, 0)
+            tb:SetSize(44, 16)
+            tb.text = tb:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+            tb.text:SetPoint("LEFT", tb, "LEFT", 0, 0)
+            local hl = tb:CreateTexture(nil, "HIGHLIGHT")
+            hl:SetAllPoints()
+            hl:SetColorTexture(1, 0.82, 0, 0.15)
+            tb:SetScript("OnClick", function()
+                local base = C.BaseTime(n)
+                StaticPopup_Show("WATCHX_ENEMYCD_TIME", n, base and C.Dur(base) or "–", n)
+            end)
+            tb:SetScript("OnEnter", function(self)
+                local base, own = C.BaseTime(n), C.OwnTime(n)
+                K.Tip(self, n, "Until it's back: " .. C.Dur(own or base or 0) .. (own and " (yours)" or ""),
+                    "Click: your own time for it – talents make some shorter." .. (base and (" WatchX's: " .. C.Dur(base) .. ".") or ""))
+            end)
+            tb:SetScript("OnLeave", GameTooltip_Hide)
             cb:SetScript("OnClick", function(self) C.SetWanted(n, self:GetChecked() and true or false); Changed() end)
-            refresh[#refresh + 1] = function() cb:SetChecked(C.Wanted(n)) end
-            page.cdBoxes[n] = cb
+            refresh[#refresh + 1] = function()
+                cb:SetChecked(C.Wanted(n))
+                local own, base = C.OwnTime(n), C.BaseTime(n)
+                tb.text:SetText(own and ("|cffffd100" .. C.Dur(own) .. "|r") or (base and C.Dur(base)) or "")
+                tb:SetWidth(math.max(20, (tb.text:GetStringWidth() or 30) + 4))
+            end
+            page.cdBoxes[n], page.cdTimes = cb, page.cdTimes or {}
+            page.cdTimes[n] = tb
         end
         y = y - math.ceil(#names / COLS) * 22 - 6
     end

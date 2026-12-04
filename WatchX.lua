@@ -1797,6 +1797,8 @@ do   -- (its own block: the main chunk is at Lua's 200-locals limit)
         ["Immune Charm/Fear/Snare"] = 300,
     }
     function ns.CooldownOf(spellID, name)
+        local own = ns.EnemyCdTime and ns.EnemyCdTime(name)   -- (your own time for it: Settings > Enemy cooldowns)
+        if own then return own end
         local cd = ns.COOLDOWNS[name]
         if not cd then
             local get = (C_Spell and C_Spell.GetSpellBaseCooldown) or GetSpellBaseCooldown
