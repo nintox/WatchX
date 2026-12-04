@@ -149,6 +149,8 @@ Again any time: **What's new** at the top of the settings, or `/wx new`.
   for rogues and druids, each point its own colour or one for all (Settings › Your class › Combo points); while you cast, what the spell will cost lit on the mana bar; your shields on the health bar if you
   like, like Blizzard's (a striped field after your health); while you eat or drink, how far it takes you. When: in a fight and when you're
   not full, only in a fight, always but faded out of a fight (how faded: yours), or always. Placed, sized and styled like the other bars. `/wx res` – a test.
+- Druids: your mana in bear and cat form – a small bar of its own while a form shows rage or energy, in the Health &
+  power bar's look (drag it with Unlock bars). On for druids; Settings > Health & power.
 - A swing timer and a wand timer: thin bars mid-screen for your next melee swing (main / off hand) and your next
   wand shot (a hunter's Auto Shot), on the game's own swing times – exact. Its own settings page: width, height, size,
   colours, a gold / thin / no frame, names and seconds. The game's own swing bar is hidden while WatchX's is on (and

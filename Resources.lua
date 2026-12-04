@@ -130,8 +130,8 @@ local function BoxLook(b, style)
 end
 -- The status bar only holds the value (a hidden one too: the game draws it); what you see is a texture of its own on
 -- the bar's fill, like the cast bar's – a colour run on the status bar's own texture doesn't show on Forever.
-local function Bar()
-    local holder = Box(fr)
+local function Bar(parent)
+    local holder = Box(parent or fr)
     local sb = CreateFrame("StatusBar", nil, holder)
     sb:SetMinMaxValues(0, 1)
     sb:SetValue(1)
@@ -182,7 +182,7 @@ local function Paint(holder, c)
         fill:SetVertexColor(1, 1, 1, 1)
         if not ns.FXGradient(fill, base, hot) then fill:SetVertexColor(hot[1], hot[2], hot[3], 1) end
         sb.shade:Hide()
-        if sb.fx then ns.FXPaint(sb.fx, true, base, hot, light, Height()) end
+        if sb.fx then ns.FXPaint(sb.fx, true, base, hot, light, holder.h or Height()) end
     end
     if sb.cost then   -- (what your cast will cost hangs on the fill's end)
         local bfill = sb:GetStatusBarTexture()
@@ -685,6 +685,8 @@ end
 function ns.RefreshResources()
     R.Look()
     ns.Safe("health & power", R.Update)
+    R.DmLook()
+    ns.Safe("mana in forms", R.DruidMana)
     R.LowTicker(InCombatLockdown())   -- (switched on or off in a fight)
 end
 -- (the shield module: is the health bar here, to take your shields?)
@@ -1031,6 +1033,10 @@ function R.OnEvent(e, unit, token, spellID)
     if e == "PLAYER_REGEN_DISABLED" then R.fight = true; R.LowTicker(true)
     elseif e == "PLAYER_REGEN_ENABLED" then R.fight = false; R.LowTicker(false)
     elseif e == "PLAYER_ENTERING_WORLD" then R.fight = nil end
+    if R.DmOn() and (e == "UNIT_POWER_UPDATE" or e == "UNIT_MAXPOWER" or e == "UNIT_DISPLAYPOWER" or e == "UPDATE_SHAPESHIFT_FORM"
+            or e == "PLAYER_ENTERING_WORLD") then
+        R.DruidMana()
+    end
     if not On() then return end
     if e == "UNIT_SPELLCAST_START" then CastStart(spellID); R.Update() return end
     if CAST_END[e] then casting = nil; R.ShowCost(nil); R.Update() return end   -- (gone at once: no pulse left behind)
@@ -1066,8 +1072,126 @@ function ns.InitResources()
     ns.Safe("health & power", R.Update)
 end
 
+-- ---------------------------------------------------------------- a druid's mana in a form
+-- Bear, cat, travel, aquatic: the power bar shows rage or energy, your mana goes on underneath – a small bar of its
+-- own, in the Health & power bar's look (its frame, background, effect, mana colour, font), so you know what's left
+-- for a heal when you shift out. Only while a form hides your mana (and unlocked, the page open, the test). Its own
+-- place (Unlock bars: drag it, it lines up with the others; the wheel sizes it); on unless you switch it off.
+local dm, dmLabel
+local function Druid()
+    if R.isDruid == nil then
+        local _, c = UnitClass("player")
+        c = Plain(c)
+        if c then R.isDruid = c == "DRUID" end
+    end
+    return R.isDruid == true
+end
+R.Druid = Druid
+local function DmOn() return Opt("druidMana", true) ~= false and Druid() end
+R.DmOn = DmOn   -- (the events above: defined before it)
+local function DmTitle()
+    return "|cffffd100Mana in forms|r · drag to move · wheel: size (" .. math.floor((dm:GetScale() or 1) * 100 + 0.5) .. "%)"
+end
+local function DmBuild()
+    local K = ns.Kit
+    dm = CreateFrame("Frame", "WatchXDruidMana", UIParent)
+    dm:SetFrameStrata("MEDIUM")
+    dm:SetClampedToScreen(true)
+    dm:SetMovable(true)
+    dm:EnableMouse(false)
+    K.LoadPoint(dm, "dmPoint", { "TOP", "CENTER", 0, -205 })
+    dm.bar = Bar(dm)
+    dm.bar.sb.left:SetText("")
+    dm:RegisterForDrag("LeftButton")
+    if ns.MoveHover then ns.MoveHover(dm) end
+    dm:SetScript("OnDragStart", function(self) if Moving() then self.dragging = true; self:StartMoving() end end)
+    dm:SetScript("OnDragStop", function(self)
+        if not self.dragging then return end
+        self.dragging = nil
+        self:StopMovingOrSizing()
+        if ns.Snap then ns.Snap(self) end
+        K.SavePoint(self, "dmPoint")
+    end)
+    dm:SetScript("OnMouseWheel", function(self, delta)
+        if not Moving() then return end
+        K.Rescale(self, "dmScale", delta)
+        K.SavePoint(self, "dmPoint")
+        if dmLabel then dmLabel:Set(self, DmTitle()) end
+    end)
+    dm:EnableMouseWheel(false)
+    dm:Hide()
+end
+-- its look: the Health & power bar's, a little lower (75% of its bar height)
+function R.DmLook()
+    if not dm then return end
+    local W, H = Width(), math.max(6, math.floor(Height() * 0.75 + 0.5))
+    local inset = 2
+    local h = dm.bar
+    h.h = H
+    h:ClearAllPoints()
+    h:SetPoint("TOPLEFT", dm, "TOPLEFT", 0, 0)
+    h:SetSize(W, H + 2 * inset)
+    BoxLook(h, FrameStyle())
+    h.sb:ClearAllPoints()
+    h.sb:SetPoint("TOPLEFT", h, "TOPLEFT", inset, -inset)
+    h.sb:SetPoint("BOTTOMRIGHT", h, "BOTTOMRIGHT", -inset, inset)
+    dm:SetSize(W, H + 2 * inset)
+    dm:SetScale(ns.Kit.ClampScale(Opt("dmScale", 1)))
+    dm:SetAlpha(math.max(0.1, math.min(1, tonumber(Opt("resAlpha", 1)) or 1)))
+    local font = H >= 20 and "GameFontHighlight" or "GameFontHighlightSmall"
+    ns.BarFont(h.sb.text, font, true)
+    ns.BarFont(h.sb.left, font, true)
+    h.sb.colorKey = nil
+end
+function R.DmShown()
+    if not DmOn() then return false end
+    if Moving() or R.preview or (R.demoUntil or 0) > GetTime() then return true end
+    return PowerType() ~= 0 and (tonumber(Plain(UnitPowerMax("player", 0))) or 1) > 0
+end
+function R.DruidMana()
+    if not DmOn() then
+        if dm then dm:Hide() end
+        return
+    end
+    if not R.DmShown() then
+        if dm then dm:Hide() end
+        return
+    end
+    if not dm then DmBuild(); R.DmLook() end
+    dm:Show()
+    local sb = dm.bar.sb
+    Paint(dm.bar, OwnColor("resMpColor", PCOLOR[0]))
+    local cur, max = UnitPower("player", 0), UnitPowerMax("player", 0)
+    Fill(sb, cur, max)
+    Text(sb, cur, max, "mp", 0)
+    if TextMode() == "pct" then sb.left:SetText("Mana") end   -- (the % alone: say what it is)
+end
+ns.DruidMana = R.DruidMana
+function R.DmMove(on)
+    if on then
+        if not DmOn() then return end
+        if not dm then DmBuild() end
+        R.DmLook()
+        R.DruidMana()
+        dm:EnableMouse(true)
+        dm:EnableMouseWheel(true)
+        if ns.Kit and ns.Kit.MakeLabel then
+            dmLabel = dmLabel or ns.Kit.MakeLabel("WatchXDruidManaLabel")
+            dmLabel:Set(dm, DmTitle())
+        end
+    elseif dm then
+        if dm.dragging then dm.dragging = nil; dm:StopMovingOrSizing() end
+        dm:EnableMouse(false)
+        dm:EnableMouseWheel(false)
+        if dmLabel then dmLabel:Hide() end
+        R.DruidMana()
+    end
+end
+R.DmFrame = function() return dm end
+
 -- Unlock bars: shown (if it's on) with every part, to move and size it
 function ns.ResMove(on)
+    R.DmMove(on)
     if on then
         if not On() then return end
         if not fr then Build() end
@@ -1092,6 +1216,13 @@ end
 -- /wx res: 10 seconds of it, ticking (to see it and where it is)
 function R.Demo()
     if not On() then
+        if DmOn() then   -- (a druid with only the mana-in-forms bar: that, for 10 seconds)
+            R.demoUntil = GetTime() + 10
+            R.DruidMana()
+            ns.Print("Mana in forms: a test for 10 seconds – your mana while bear or cat form shows rage or energy. Unlock bars to move it.")
+            if C_Timer then C_Timer.After(10.1, function() ns.Safe("mana in forms", R.DruidMana) end) end
+            return
+        end
         ns.Print("Health & power bar: switched off – Settings > Health & power, or the setup guide (/wx setup).")
         return
     end
@@ -1103,7 +1234,8 @@ function R.Demo()
     if C_Timer then C_Timer.After(5.05, function() ns.Safe("health & power", R.LowHP) end) end   -- (low health: amber, then red)
     ns.Print("Health & power bar: a test for 10 seconds – the white spark runs to the next regen tick, the blue one counts down the 5-second rule"
         .. (Opt("resLowHp", true) ~= false and "; the edge glows like at low health (amber, then red)." or "."))
-    if C_Timer then C_Timer.After(10.1, function() R.Look(); ns.Safe("health & power", R.Update) end) end
+    if C_Timer then C_Timer.After(10.1, function() R.Look(); ns.Safe("health & power", R.Update); ns.Safe("mana in forms", R.DruidMana) end) end
+    R.DruidMana()
 end
 ns.ResDemo = R.Demo
 
@@ -1184,6 +1316,7 @@ function ns.BuildResourceSettings()
     check("Health", "the green bar", "resHealth", true)
     check("Low health: it glows", "the edge in amber, then red, pulsing – at Low health's levels (20% / 10% to start; Settings > PvP)", "resLowHp", true)
     check("Mana / energy / rage", "in its colour – a druid's changes with the form", "resPower", true)
+    check("Mana in bear & cat form (druids)", "a small bar of its own with your mana while a form shows rage or energy – in this bar's look; Unlock bars: drag it", "druidMana", true)
     check("Regen ticks", "a white spark runs to the next mana or energy tick (every 2 seconds)", "resTicks", true)
     check("The 5-second rule", "a blue spark after you spend mana: 5 seconds before your spirit regen is back", "resFSR", true)
     check("What your cast will cost", "while you cast (Frostbolt …): the part of your mana it takes, lit on the bar", "resCost", true)

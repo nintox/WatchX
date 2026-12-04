@@ -2119,6 +2119,11 @@ local function BuildSettings()
     module("Health & power bar", "mid-screen, with the mana / energy ticks and the 5-second rule; combo points  ·  /wx res",
         function() return db().resBar == true end, function(v) db().resBar = v; if ns.RefreshResources then ns.RefreshResources() end end,
         function() ns.OpenWindow("resources") end)
+    if select(2, UnitClass("player")) == "DRUID" then
+        module("Mana in forms (druid)", "your mana in a small bar while bear or cat form shows rage or energy  ·  /wx res",
+            function() return db().druidMana ~= false end, function(v) db().druidMana = v; if ns.RefreshResources then ns.RefreshResources() end end,
+            function() ns.OpenWindow("resources") end)
+    end
     module("Cast bar", "your casts: icon, name, time and latency  ·  /wx cast to test",
         function() return db().castBar == true end, function(v) db().castBar = v; if ns.RefreshCast then ns.RefreshCast() end end,
         function() ns.OpenCastSettings() end)
@@ -8010,7 +8015,7 @@ end
 local SNAP_NAMES = { "WatchXMini", "WatchXNearby", "WatchXStealthToast", "WatchXAlertSpot", "WatchXLeveling", "WatchXXPBar",
     "WatchXEating", "WatchXCombatText", "WatchXSwing", "WatchXCastBar", "WatchXCdPulse", "WatchXRange", "WatchXShield", "WatchXLowHP", "WatchXPorts",
     "WatchXKillingBlow", "WatchXProc", "WatchXProc2", "WatchXRebuff", "WatchXDispels", "WatchXPlanBar", "WatchXResources", "WatchXSell",
-    "WatchXFlowIn", "WatchXFlowOut", "WatchXFlowNote" }
+    "WatchXFlowIn", "WatchXFlowOut", "WatchXFlowNote", "WatchXDruidMana" }
 function ns.SnapAdd(f) ns.snapFrames = ns.snapFrames or {}; ns.snapFrames[#ns.snapFrames + 1] = f end
 function ns.Snap(f)
     local l, t, r, b = Rect(f)
@@ -8138,6 +8143,7 @@ do
         WatchXProc2 = { "Class procs", "procs", Off("procs") },
         WatchXRebuff = { "Rebuff icons", "rebuff", Off("rebuffOn") },
         WatchXDispels = { "Dispels", "kos", Off("dispels") },
+        WatchXDruidMana = { "Mana in forms", "resources", Off("druidMana", function() if ns.RefreshResources then ns.RefreshResources() end end) },
         WatchXFlowIn = { "Combat text", "flow", Off("flowOn", function() if ns.Flow then ns.Flow.Refresh() end end) },
         WatchXFlowOut = { "Combat text", "flow", Off("flowOn", function() if ns.Flow then ns.Flow.Refresh() end end) },
         WatchXFlowNote = { "Combat text", "flow", Off("flowOn", function() if ns.Flow then ns.Flow.Refresh() end end) },
@@ -21829,6 +21835,9 @@ do (function()
             Tick("…faded out of a fight", "there all the time, see-through till a fight – Settings: or only in a fight",
                 function() return db().resShow == "fade" end,
                 function(v) db().resShow = v and "fade" or nil; if ns.RefreshResources then ns.RefreshResources() end end),
+            Tick("Mana in bear & cat form", "a small bar with your mana while a form shows rage or energy", function() return db().druidMana ~= false end,
+                function(v) db().druidMana = v; if ns.RefreshResources then ns.RefreshResources() end end,
+                function() return select(2, UnitClass("player")) == "DRUID" end),
             Tick("Regen ticks", "a spark to the next mana or energy tick", function() return db().resTicks ~= false end,
                 function(v) db().resTicks = v end),
             Tick("The 5-second rule", "after you spend mana", function() return db().resFSR ~= false end,
@@ -22116,6 +22125,8 @@ end)() end
 do (function()
     local NEWS = {   -- newest first
         { v = "2.48.7", items = {
+            { "Druids: your mana in bear and cat form", "A small bar of its own with your mana while a form shows rage or energy – so you know what's left for a heal when you shift out. In the Health & power bar's look; Unlock bars: drag it, it lines up with the others. On for druids (Settings > Health & power: Mana in bear & cat form). /wx res – a test.",
+              "Interface\\Icons\\Ability_Racial_BearForm", function() if ns.ResDemo then ns.ResDemo() end end },
             { "Combat text: the game's own numbers on your target", "Rather have the game draw your hits over the mob? Tick The game's own numbers on your target: your hits and your pet's are the game's own again – they land exactly with the bolt – and WatchX keeps the rest: hits on you, what you get, your damage and DPS after a fight. Settings > Combat text.",
               "Interface\\Icons\\INV_Misc_Note_01", function() if ns.Flow then if not ns.Flow.On() then ns.Flow.Set(true) end ns.OpenWindow("flow") end end },
             { "Combat text: as your spells land", "A Frostbolt's number now shows when the bolt hits your target, not as it leaves your hands – like the game's own: WatchX knows how far your target is and how fast the bolt flies (Fireball, Shadow Bolt, Wrath, shots and wands too). Settings > Combat text > As your spells land.",
