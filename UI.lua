@@ -1567,7 +1567,8 @@ do
         { "combo", "Combo points", only = function() local _, c = UnitClass("player"); return c == "ROGUE" or c == "DRUID" end },
         { "procs", "Procs & cooldowns" },
         { "sell", "Portal seller", only = function() return select(2, UnitClass("player")) == "MAGE" end },
-        { group = "PVP" }, { "enemies", "Enemies list" }, { "plates", "Nameplates" }, { "kos", "KOS & bounties" },
+        { group = "PVP" }, { "enemies", "Enemies list" }, { "plates", "Nameplates" }, { "enemycds", "Enemy cooldowns" },
+        { "kos", "KOS & bounties" },
         { "planner", "PvP planner" }, { "avoid", "Avoid list" },
         { group = "LEVELING" }, { "level", "XP boosts" }, { "buffs", "Buff warnings" }, { "rebuff", "Rebuff icons" },
         { "ranks", "Spell ranks" },
@@ -2203,6 +2204,9 @@ local function BuildSettings()
     module("Class icons on nameplates", "class, healers and KOS over enemy players",
         function() return db().plateIcons == true end, function(v) db().plateIcons = v; ns.UpdatePlates() end,
         function() ns.OpenNearbySettings("plates") end)
+    module("Enemy cooldowns", "a bar of the ones enemy players have used, each until it's back  ·  /wx cds",
+        function() return db().enemyCds ~= false end, function(v) if ns.EnemyCds then ns.EnemyCds.Set(v) else db().enemyCds = v end end,
+        function() ns.OpenWindow("enemycds") end)
     module("WANTED bounties", "shared with your guild and friends – reward and note",
         function() return db().wantedOn ~= false end, function(v) db().wantedOn = v end,
         function() ns.OpenNearbySettings("kos") end)
@@ -2674,6 +2678,7 @@ local function BuildSettings()
     if ns.BuildGuildMapSettings then ns.BuildGuildMapSettings() end
     if ns.BuildSellSettings then ns.BuildSellSettings() end
     if ns.BuildFlowSettings then ns.BuildFlowSettings() end
+    if ns.BuildEnemyCdsSettings then ns.BuildEnemyCdsSettings() end
 end
 
 -- ---------------------------------------------------------------- rare catalogue
@@ -6651,6 +6656,7 @@ function ns.StartMove(keepWindow)
     if ns.SwingMove then ns.SwingMove(true) end
     if ns.CastMove then ns.CastMove(true) end
     if ns.CdPulseMove then ns.CdPulseMove(true) end
+    if ns.EnemyCdsMove then ns.EnemyCdsMove(true) end
     if ns.FlowMove then ns.FlowMove(true) end
     if ns.RangeMove then ns.RangeMove(true) end
     if ns.ShieldMove then ns.ShieldMove(true) end
@@ -6694,6 +6700,7 @@ function ns.StopMove(why)
     if ns.SwingMove then ns.SwingMove(false) end
     if ns.CastMove then ns.CastMove(false) end
     if ns.CdPulseMove then ns.CdPulseMove(false) end
+    if ns.EnemyCdsMove then ns.EnemyCdsMove(false) end
     if ns.FlowMove then ns.FlowMove(false) end
     if ns.RangeMove then ns.RangeMove(false) end
     if ns.ShieldMove then ns.ShieldMove(false) end
@@ -8032,8 +8039,8 @@ function ns.CardsTest()
     local function Row(w) return ("%d plain · %d from the cast · %d hidden"):format(s["plain" .. w] or 0, s["guid" .. w] or 0, s["hidden" .. w] or 0) end
     ns.Print("Enemy casts, out of a fight: " .. Row("Calm") .. "  |  in a fight: " .. Row("Fight"))
     local by = s.tricksBy or {}   -- (their potions and cooldowns: how each was seen)
-    ns.Print(("Their potions & cooldowns seen: %d from their casts · %d from the news of their buffs · %d on them when their plate came · %d from debuffs on you and yours")
-        :format(by.cast or 0, by.buff or 0, by.scan or 0, by.debuff or 0))
+    ns.Print(("Their potions & cooldowns seen: %d from their casts · %d from the news of their buffs · %d on them when their plate came · %d from debuffs on you and yours · %d from a stun, fear or silence on you · %d from an interrupt on you")
+        :format(by.cast or 0, by.buff or 0, by.scan or 0, by.debuff or 0, by.cc or 0, by.interrupt or 0))
     local list = {   -- (all four: the new enemy's too, switched on or off)
         { "enemy", { name = "Example Mage", class = "MAGE", level = 60, sample = true } },
         { "kos", { name = "Example Rogue", class = "ROGUE", level = 60, guild = "Example Guild", sample = true } },
@@ -8215,7 +8222,7 @@ end
 local SNAP_NAMES = { "WatchXMini", "WatchXNearby", "WatchXStealthToast", "WatchXAlertSpot", "WatchXLeveling", "WatchXXPBar",
     "WatchXEating", "WatchXCombatText", "WatchXSwing", "WatchXCastBar", "WatchXCdPulse", "WatchXRange", "WatchXShield", "WatchXLowHP", "WatchXPorts",
     "WatchXKillingBlow", "WatchXProc", "WatchXProc2", "WatchXRebuff", "WatchXDispels", "WatchXPlanBar", "WatchXResources", "WatchXSell",
-    "WatchXFlowIn", "WatchXFlowOut", "WatchXFlowNote", "WatchXDruidMana" }
+    "WatchXFlowIn", "WatchXFlowOut", "WatchXFlowNote", "WatchXDruidMana", "WatchXEnemyCds" }
 function ns.SnapAdd(f) ns.snapFrames = ns.snapFrames or {}; ns.snapFrames[#ns.snapFrames + 1] = f end
 function ns.Snap(f)
     local l, t, r, b = Rect(f)
@@ -8348,6 +8355,7 @@ do
         WatchXFlowOut = { "Combat text", "flow", Off("flowOn", function() if ns.Flow then ns.Flow.Refresh() end end) },
         WatchXFlowNote = { "Combat text", "flow", Off("flowOn", function() if ns.Flow then ns.Flow.Refresh() end end) },
         WatchXCdPulse = { "Cooldown ready", "procs", Off("cdPulse", function() if ns.RefreshCdPulse then ns.RefreshCdPulse() end end) },
+        WatchXEnemyCds = { "Enemy cooldowns", "enemycds", Off("enemyCds", function() if ns.EnemyCds then ns.EnemyCds.Paint() end end) },
         WatchXPlanBar = { "PvP planner bar", "planner", Off("planBar", function() if ns.RefreshPlanBar then ns.RefreshPlanBar() end end) },
         WatchXResources = { "Health & power", "resources", Off("resBar", function() if ns.RefreshResources then ns.RefreshResources() end end),
             extra = { function()
@@ -15561,6 +15569,7 @@ end
 -- a potion or a stance just seen: that plate now, the potion's icon away when it's over, the list's row too
 function ns.OnEnemyTrickSeen(unit, e)
     if ns.UpdatePlateUnit then ns.Safe("nameplate icons", ns.UpdatePlateUnit, unit) end
+    if ns.EnemyCds and e and e.cdLatest then ns.Safe("enemy cooldowns", ns.EnemyCds.Paint) end   -- (the bar)
     if e and e.potion and C_Timer then
         C_Timer.After(e.potion.dur + 0.2, function() ns.Safe("nameplate icons", ns.UpdatePlates) end)
     end
@@ -22043,7 +22052,8 @@ do (function()
                   "|cffffd100Click the title (Enemies)|r – the Enemies window: everyone you've met, KOS, Wanted, the Killboard and your own page",
                   "|cffffd100The buttons in its title|r – right-click one: put another there (Settings always stays)",
                   "|cffffd100Right-click the title|r – Unlock bars, to move them all",
-                  "|cffffd100Hover a row|r – everything WatchX knows about them" },
+                  "|cffffd100Hover a row|r – everything WatchX knows about them",
+                  "|cffffd100/wx cds|r – the enemy cooldowns bar: a test · Unlock bars to move it" },
           ticks = {
             Tick("Show the Enemies list", "the enemy players around you", function() return db().nearby end, function(v) ns.SetNearby(v) end),
             Tick("Under the mini bar", "they move and grow together", function() return db().nearbyAttach ~= false end,
@@ -22057,7 +22067,9 @@ do (function()
             Tick("Hide the game's buffs on enemy players", "the icons left of their health bar (Arcane Intellect …)", function() return db().plateHideBuffs == true end,
                 function(v) db().plateHideBuffs = v; if ns.UpdatePlates then ns.UpdatePlates() end end),
             Tick("Nameplates from farther away", "as far as the game allows – you see them sooner", function() return db().plateFar ~= false end,
-                function(v) db().plateFar = v; ns.Safe("far plates", ns.FarPlates) end) } },
+                function(v) db().plateFar = v; ns.Safe("far plates", ns.FarPlates) end),
+            Tick("Enemy cooldowns bar", "the ones they've used – Ice Block, Blind, Kick … – each until it's back", function() return db().enemyCds ~= false end,
+                function(v) if ns.EnemyCds then ns.EnemyCds.Set(v) else db().enemyCds = v end end) } },
         { title = "Warning cards", img = "cards",
           text = "A card mid-screen, with a sound, the moment an enemy player shows up – red for KOS, gold for WANTED – or someone near you goes into stealth (Stealth, Vanish, Prowl, Shadowmeld) or saps you, in a fight too.",
           how = { "|cffffd100Click the card|r – target them (out of a fight)", "|cffffd100/wx cards|r – a test of each card, and what WatchX has seen",
@@ -22474,6 +22486,8 @@ end)() end
 do (function()
     local NEWS = {   -- newest first
         { v = "2.49.0", items = {
+            { "Enemy cooldowns", "A bar of the cooldowns enemy players have used – Ice Block, Divine Shield, Blind, Kick, Psychic Scream … – each with its time until it's back, the soonest first, the player's name over it in their class colour. Forever hides their casts, so WatchX reads the marks they leave: a buff on them (in a fight too), a stun, fear or silence on you (the one of that class in sight, else just the class), an interrupt on you (the game says who), a debuff on your group. Only those in sight (and the last 10 s) – Settings > Enemy cooldowns. Unlock bars to move it, the wheel for its size · /wx cds: a test.",
+              "Interface\\Icons\\Spell_Frost_Frost", function() if ns.EnemyCds then ns.EnemyCds.Demo() end; if ns.OpenWindow then ns.OpenWindow("enemycds") end end },
             { "Liminal Passage: the ones in the town first", "Search now keeps everyone the game finds in the zone – before, the ones it named by a place in it (Kharanos, Amberstill Ranch) were left out, and those in the town are the ones resting there. They come first now, their place in gold (the inn too: Thunderbrew Distillery). New in the list: Forever's own towns with an inn – Mount Hyjal, Riverglades, Zephras Isle, Shen'dralas, Azshara and Dalaran.",
               "Interface\\Icons\\INV_Scroll_05", function() if ns.Liminal then ns.Liminal.Open() end end },
         } },

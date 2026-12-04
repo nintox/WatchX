@@ -1833,7 +1833,7 @@ do   -- (its own block: the main chunk is at Lua's 200-locals limit)
                 end
             end
         end
-        local cdSecs = not pot and db.plateCooldowns ~= false and ns.CooldownOf(spellID, name) or nil
+        local cdSecs = not pot and (db.plateCooldowns ~= false or db.enemyCds ~= false) and ns.CooldownOf(spellID, name) or nil
         if cdSecs and aura and kind ~= "debuff" and ns.GIVEN_BUFFS[name] then   -- (a Blessing of Protection on him: his only if he gave it)
             local src = Plain(aura.sourceUnit)
             if not (type(src) == "string" and Plain(UnitIsUnit(src, unit)) == true) then cdSecs = nil end
@@ -6436,6 +6436,8 @@ local function OnSlash(input)
         local t = {}
         for _, u in ipairs(list) do t[#t + 1] = u.name:gsub("%-", " ") .. (u.ver and (" " .. u.ver) or "") end
         Print("WatchX in your guild, online: " .. (#list + 1) .. " (you " .. GetVersion() .. (#t > 0 and (", " .. table.concat(t, ", ")) or "") .. ")")
+    elseif cmd == "cds" or cmd == "enemycds" then   -- the enemy cooldowns bar (EnemyCds.lua)
+        if ns.EnemyCds then ns.Safe("enemy cooldowns", ns.EnemyCds.Command, rest) end
     elseif cmd == "pulse" then
         if ns.CdPulseDemo then ns.CdPulseDemo() end
     elseif cmd == "xpbar" and rest == "why" then
@@ -6546,7 +6548,7 @@ local function OnSlash(input)
     else   -- (an unknown one, or /wx commands)
         if cmd ~= "commands" and cmd ~= "" then Print("No /wx " .. cmd .. " – these are:") end
         Print("Commands – /wx: the settings · setup: the setup guide · new: what's new · help: how alerts work · find <words>")
-        Print("  PvP: enemies [on|off|test] · cards · standings · me · kos · death · wanted [name: reward] · avoid [name: note] · plan · stance · plates test")
+        Print("  PvP: enemies [on|off|test] · cards · standings · me · kos · death · wanted [name: reward] · avoid [name: note] · plan · stance · plates test · cds [on|off]")
         Print("  Bars: res · cast · swing · shield [why] · range [demo|attach|free] · hp · procs · pulse · dispel · kb · flow [on|off|test|why] · font · size <percent>")
         Print("  Leveling: xp · buffs [name|test] · rebuff · spells")
         Print("  Map & guild: guild [on|off|show|hide] · online · ports [macro] · sell [log|test] · liminal [town] · scroll")

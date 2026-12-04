@@ -81,7 +81,7 @@ Again any time: **What's new** at the top of the settings, or `/wx new`.
   the quest giver, a vendor, the trainer, mail, the bank … They stay there, after a reload too. Shift-right-click
   one: back where the game had it; **Snap back** in the settings or `/wx snapback`: all of them. A window with spell
   buttons can't move in a fight, the map not while it's full screen. One won't move? `/wx windows here` with the
-  mouse over it. With ClassicUI Forever or another window mover loaded, WatchX leaves the windows to it.
+  mouse over it. With another window mover loaded, WatchX leaves the windows to it.
 - **Sounds** – pick your own for Stealth, Kill on sight, WANTED, a new enemy nearby, bounty news and dispels (or off).
 - **Nameplate icons** – class, proven healers and KOS over enemy players; the potions they drink (Free Action,
   Invulnerability, Swiftness …, add your own, choose which come first) while they last, and a warrior's stance
@@ -91,6 +91,13 @@ Again any time: **What's new** at the top of the settings, or `/wx new`.
   cast bar while your target casts, so the cast is never covered; or above its name, and up / down, left / right by
   hand (Settings › Combo points – each click shows them on your target). The class icon sits left of the health bar, so the
   row above is free for all that.
+- **Enemy cooldowns** – a bar of the cooldowns enemy players have used (Ice Block, Divine Shield, Blind, Kick, Psychic
+  Scream …), each with its time until it's back, the soonest first, their name over it in their class colour. Forever
+  hides their casts from addons, so WatchX reads the marks they leave: a buff on them (in a fight too), a stun, fear or
+  silence on you (the one enemy of that class in sight, else the class alone), an interrupt on you (the game says who),
+  a debuff on your group. Not seen: what leaves no mark (a Kick on someone else, Blink, the PvP trinket). Only enemies
+  in sight (and the last 10 s), or everyone's; icon size, how many in a row, at most: Settings › Enemy cooldowns.
+  Unlock bars to move it, the wheel for its size · `/wx cds` a test, `/wx cds on|off`.
 - **Range to your target** – a small box on top of the target frame, or wherever you put it: your reach (Melee, In
   range, Out of range, about how many yards – worked out from your own spells' ranges; addons can't read the distance)
   and theirs, with a player's class in front (can they hit you: melee – longer for a Tauren, an elite, a boss, ~3 yd

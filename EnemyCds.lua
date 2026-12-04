@@ -1,0 +1,584 @@
+-- WatchX – Enemy cooldowns: a bar of the cooldowns enemy players have used, each with its time until it's back.
+-- Forever hides enemy casts from addons, so a cooldown shows when it leaves a mark WatchX can read:
+--   · a buff on them (Ice Block, Divine Shield, Evasion, Sprint, Blessing of Freedom …) – the game's news of their
+--     buffs, in a fight too (seen in game) – and what's on them when their nameplate comes (WatchX.lua: e.cds);
+--   · a debuff they put on you or your group, when the game names who (WatchX.lua);
+--   · a stun, fear or silence on you – the game's loss of control: the spell, not who. It goes to the one enemy of that
+--     class in sight; with none or several, to the class alone ("Rogue");
+--   · an interrupt on you – the game names who did it.
+-- The cooldowns are kept on each enemy (e.cds – their nameplates show them too); this file is the bar, and the loss of
+-- control and interrupt news. Nothing each frame: the game's cooldown shade turns, a 1 s timer runs only while one is up.
+local _, ns = ...
+
+local C = {}
+ns.EnemyCds = C
+
+local SIGHT = 10        -- s: still "in sight" this long after their nameplate went (a pillar, a corner)
+local GAP = 4
+local QUESTION = "Interface\\Icons\\INV_Misc_QuestionMark"
+
+local function db() return ns.db end
+local function Plain(v) if issecretvalue and v ~= nil and issecretvalue(v) then return nil end return v end
+local function Call(f, ...)
+    if type(f) ~= "function" then return nil end
+    local ok, a, b, c, d, e, g, h = pcall(f, ...)
+    if ok then return a, b, c, d, e, g, h end
+end
+local function Opt(k, def) local d = db() if not d or d[k] == nil then return def end return d[k] end
+
+function C.On() return db() ~= nil and Opt("enemyCds", true) ~= false end
+function C.Near() return Opt("enemyCdsNear", true) ~= false end
+function C.Size() return math.max(20, math.min(64, tonumber(Opt("enemyCdsSize")) or 34)) end
+function C.PerRow() return math.max(3, math.min(20, tonumber(Opt("enemyCdsRow")) or 10)) end
+function C.Most() return math.max(3, math.min(40, tonumber(Opt("enemyCdsMax")) or 20)) end
+local function Names() return Opt("enemyCdsNames", true) ~= false end
+
+local function SpellName(id)
+    local n = C_Spell and C_Spell.GetSpellName and Call(C_Spell.GetSpellName, id)
+    if n == nil and GetSpellInfo then n = (Call(GetSpellInfo, id)) end
+    n = Plain(n)
+    return type(n) == "string" and n ~= "" and n or nil
+end
+local function SpellIcon(id)
+    local t = C_Spell and C_Spell.GetSpellTexture and Call(C_Spell.GetSpellTexture, id)
+    if t == nil and GetSpellTexture then t = Call(GetSpellTexture, id) end
+    return Plain(t)
+end
+local function ClassRGB(cls)
+    local c = cls and RAID_CLASS_COLORS and RAID_CLASS_COLORS[cls]
+    if c then return c.r, c.g, c.b end
+    return 0.6, 0.6, 0.6
+end
+local function ClassName(cls)
+    local n = cls and LOCALIZED_CLASS_NAMES_MALE and LOCALIZED_CLASS_NAMES_MALE[cls]
+    return n or (cls and (cls:sub(1, 1) .. cls:sub(2):lower())) or "?"
+end
+
+-- whose a stun, fear, silence or interrupt on you is (by the ability's name – a debuff's own name goes through
+-- ns.DEBUFF_OF first: Charge Stun is his Charge)
+C.CLASS_OF = {
+    ["Kidney Shot"] = "ROGUE", Gouge = "ROGUE", Blind = "ROGUE", Kick = "ROGUE",
+    ["Intimidating Shout"] = "WARRIOR", ["Concussion Blow"] = "WARRIOR", Charge = "WARRIOR", Intercept = "WARRIOR",
+    Pummel = "WARRIOR", ["Shield Bash"] = "WARRIOR", Disarm = "WARRIOR",
+    Counterspell = "MAGE", ["Frost Nova"] = "MAGE", ["Blast Wave"] = "MAGE", ["Cone of Cold"] = "MAGE",
+    ["Psychic Scream"] = "PRIEST", Silence = "PRIEST",
+    ["Death Coil"] = "WARLOCK", ["Howl of Terror"] = "WARLOCK", ["Spell Lock"] = "WARLOCK",
+    ["Scatter Shot"] = "HUNTER", ["Wyvern Sting"] = "HUNTER", ["Freezing Trap"] = "HUNTER", Intimidation = "HUNTER",
+    ["Concussive Shot"] = "HUNTER",
+    Bash = "DRUID", ["Feral Charge"] = "DRUID",
+    ["Hammer of Justice"] = "PALADIN", Repentance = "PALADIN",
+    ["Earthbind Totem"] = "SHAMAN",
+}
+
+-- ---------------------------------------------------------------- who's in sight
+C.sight, C.classSight = {}, {}   -- key / class -> GetTime() last on a nameplate, your target or focus
+C.anon = {}                      -- class -> { name = "Rogue", class, cds } – a use nobody was seen doing
+local function Enemy(u)
+    if Plain(UnitExists(u)) ~= true or Plain(UnitIsPlayer(u)) ~= true then return nil end
+    if not (ns.IsHostilePlayer and ns.IsHostilePlayer(u)) then return nil end
+    local key, display, first = ns.PlayerKey and ns.PlayerKey(u)
+    if not key then return nil end
+    local _, cls = UnitClass(u)
+    return key, Plain(cls), display, first
+end
+local function EachEnemy(fn)
+    local done = {}
+    for i = 0, 40 do
+        local u = i == 0 and "target" or ("nameplate" .. i)
+        local key, cls, display, first = Enemy(u)
+        if key and not done[key] then done[key] = true; fn(u, key, cls, display, first) end
+    end
+    local key, cls, display, first = Enemy("focus")
+    if key and not done[key] then fn("focus", key, cls, display, first) end
+end
+function C.Look()
+    local now = GetTime()
+    EachEnemy(function(_, key, cls)
+        C.sight[key] = now
+        if cls then C.classSight[cls] = now end
+    end)
+end
+
+-- ---------------------------------------------------------------- what's up
+local function Entries(fn)
+    for _, list in ipairs({ ns.nearby or {}, ns.plateOnly or {} }) do
+        for key, e in pairs(list) do if type(e) == "table" and e.cds then fn(key, e) end end
+    end
+end
+-- every cooldown that isn't back yet (in sight only, unless that's off): { e, c }, the soonest back first
+function C.Active()
+    local now, out, seen = GetTime(), {}, {}
+    local near = C.Near()
+    local function add(key, e)
+        for _, c in pairs(e.cds or {}) do
+            local id = key .. "\1" .. tostring(c.label)
+            if c.untilT and c.untilT > now and not seen[id] then seen[id] = true; out[#out + 1] = { e = e, c = c } end
+        end
+    end
+    Entries(function(key, e)
+        if not near or now - (C.sight[key] or -999) <= SIGHT then add(key, e) end
+    end)
+    for cls, e in pairs(C.anon) do
+        if not near or now - (C.classSight[cls] or -999) <= SIGHT then add("?" .. cls, e) end
+    end
+    table.sort(out, function(a, b)
+        if a.c.untilT ~= b.c.untilT then return a.c.untilT < b.c.untilT end
+        return tostring(a.c.label) < tostring(b.c.label)
+    end)
+    return out
+end
+
+-- a cooldown on e (a known enemy or a class alone): false when it's the same use again, or over already
+local function Put(e, id, name, start, secs, how)
+    local now = GetTime()
+    if start + secs <= now then return false end
+    e.cds = e.cds or {}
+    local old = e.cds[name]
+    if old and math.abs((old.at or 0) - start) < 2 then return false end
+    local c = { label = name, spell = id, untilT = start + secs, dur = secs, at = start }
+    e.cds[name], e.cdLatest = c, c
+    if ns.cardSeen then   -- (/wx cards: how they're seen)
+        local by = ns.cardSeen.tricksBy or {}
+        ns.cardSeen.tricksBy = by
+        by[how] = (by[how] or 0) + 1
+    end
+    return true
+end
+local function EntryFor(key, display, cls)
+    local e = (ns.nearby and ns.nearby[key]) or (ns.plateOnly and ns.plateOnly[key])
+    if not e then
+        ns.plateOnly = ns.plateOnly or {}
+        e = { key = key, name = display or key, class = cls }
+        ns.plateOnly[key] = e
+    end
+    e.class = e.class or cls
+    return e
+end
+local function Changed()
+    if ns.UpdatePlates then ns.Safe("nameplate icons", ns.UpdatePlates) end
+    C.Paint()
+end
+
+-- ---------------------------------------------------------------- loss of control and interrupts on you
+local locSeen, kicked, pending = {}, nil, nil
+-- the GUID an interrupt names: its player's key, name and class
+local function FromGUID(guid)
+    if type(guid) ~= "string" or guid == "" or not GetPlayerInfoByGUID then return nil end
+    local _, cls, _, _, _, name, realm = Call(GetPlayerInfoByGUID, guid)
+    name, realm, cls = Plain(name), Plain(realm), Plain(cls)
+    if type(name) ~= "string" or name == "" then return nil end
+    if type(realm) == "string" and realm ~= "" and not name:find(" ") then return name .. "-" .. realm, name .. " " .. realm, cls end
+    return (name:gsub("%s+", "-")), name, cls
+end
+-- one effect on you: its cooldown started then – whose: named (an interrupt), else the one of that class in sight
+function C.FromLoss(id, start, interrupt, guid)
+    local name = SpellName(id)
+    if not name then return false end
+    name = (ns.DEBUFF_OF and ns.DEBUFF_OF[name]) or name
+    local secs = ns.CooldownOf and ns.CooldownOf(id, name)
+    if not secs then return false end
+    local key, display, cls
+    if guid then key, display, cls = FromGUID(guid) end
+    cls = cls or C.CLASS_OF[name]
+    if not key and cls then   -- the one enemy of that class in sight
+        local n = 0
+        EachEnemy(function(_, k, c, d) if c == cls then n = n + 1; key, display = k, d end end)
+        if n ~= 1 then key, display = nil, nil end
+    end
+    local e
+    if key then
+        e = EntryFor(key, display, cls)
+        C.sight[key] = GetTime()
+    elseif cls then
+        e = C.anon[cls] or { key = "?" .. cls, name = ClassName(cls), class = cls, anon = true }
+        C.anon[cls] = e
+        C.classSight[cls] = GetTime()
+    else
+        return false
+    end
+    local new = Put(e, id, name, start, secs, interrupt and "interrupt" or "cc")
+    if new then Changed() end
+    return new
+end
+function C.OnLoss()
+    local L = C_LossOfControl
+    if not (L and L.GetActiveLossOfControlData) then return end
+    local now = GetTime()
+    local n = tonumber(Plain(Call(L.GetActiveLossOfControlDataCount))) or 0
+    for i = 1, math.min(n, 10) do
+        local d = Plain(Call(L.GetActiveLossOfControlData, i))
+        if type(d) == "table" then
+            local id, start, typ = Plain(d.spellID), tonumber(Plain(d.startTime)), Plain(d.locType)
+            if type(id) == "number" then
+                start = start and math.min(start, now) or now
+                local stamp = id .. ":" .. math.floor(start * 10 + 0.5)
+                if not locSeen[stamp] then
+                    locSeen[stamp] = now
+                    local interrupt = typ == "SCHOOL_INTERRUPT"
+                    local guid = interrupt and kicked and math.abs(kicked.at - now) <= 1.5 and kicked.guid or nil
+                    if guid then kicked = nil end
+                    C.FromLoss(id, start, interrupt, guid)
+                    if interrupt and not guid then pending = { id = id, start = start, at = now } end
+                end
+            end
+        end
+    end
+    for k, at in pairs(locSeen) do if now - at > 60 then locSeen[k] = nil end end
+end
+-- your cast was cut: the game names who (sent 3–4 times for one: once each cast)
+function C.OnInterrupted(unit, castGUID, guid)
+    if unit ~= "player" then return end
+    guid = Plain(guid)
+    if type(guid) ~= "string" or guid == "" then return end
+    local now = GetTime()
+    castGUID = Plain(castGUID)
+    if kicked and kicked.cast ~= nil and kicked.cast == castGUID and now - kicked.at <= 2 then return end
+    kicked = { guid = guid, at = now, cast = castGUID }
+    if pending and now - pending.at <= 1.5 then   -- (its loss of control came first: now we know whose)
+        local p = pending
+        pending = nil
+        for _, cls in pairs(C.anon) do if cls.cds then
+            local name = SpellName(p.id)
+            name = name and ((ns.DEBUFF_OF and ns.DEBUFF_OF[name]) or name)
+            local c = name and cls.cds[name]
+            if c and math.abs((c.at or 0) - p.start) < 0.5 then cls.cds[name] = nil end
+        end end
+        kicked = nil
+        C.FromLoss(p.id, p.start, true, guid)
+    end
+end
+
+-- ---------------------------------------------------------------- the bar
+local bar, label, ticker
+local icons = {}
+local demo, demoUntil = nil, 0
+local function Font(fs, size)
+    local e = ns.BarFontEntry and ns.BarFontKey and ns.BarFontEntry(ns.BarFontKey())
+    local file = e and ns.BarFontFile and ns.BarFontFile(e) or STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF"
+    local ok, set = pcall(fs.SetFont, fs, file, size + (e and e.plus or 0), "OUTLINE")
+    if not ok or set == false then pcall(fs.SetFont, fs, STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF", size, "OUTLINE") end
+end
+local function Moving() return ns.IsMoving and ns.IsMoving() end
+local function Label()
+    if label and bar then
+        label:Set(bar, "|cffffd100Enemy cooldowns|r · drag to move · wheel: size (" .. C.Size() .. ")")
+    end
+end
+local function Build()
+    if bar then return bar end
+    local K = ns.Kit
+    bar = CreateFrame("Frame", "WatchXEnemyCds", UIParent)
+    bar:SetFrameStrata("MEDIUM")
+    bar:SetClampedToScreen(true)
+    bar:SetMovable(true)
+    bar:SetSize(C.PerRow() * (C.Size() + GAP), C.Size())
+    K.LoadPoint(bar, "enemyCdsPoint", { "CENTER", "CENTER", 0, 230 })
+    if ns.pointFrames then ns.pointFrames[bar] = "enemyCdsPoint" end
+    bar:RegisterForDrag("LeftButton")
+    if ns.MoveHover then ns.MoveHover(bar) end
+    bar:SetScript("OnDragStart", function(self) if Moving() then self.dragging = true; self:StartMoving() end end)
+    bar:SetScript("OnDragStop", function(self)
+        if not self.dragging then return end
+        self.dragging = nil
+        self:StopMovingOrSizing()
+        if ns.Snap then ns.Snap(self) end
+        K.SavePoint(self, "enemyCdsPoint")
+    end)
+    bar:SetScript("OnMouseWheel", function(self, delta)   -- unlocked: its size
+        if not Moving() then return end
+        db().enemyCdsSize = math.max(20, math.min(64, C.Size() + (delta > 0 and 2 or -2)))
+        C.Paint()
+        K.SavePoint(self, "enemyCdsPoint")
+        Label()
+    end)
+    bar:EnableMouse(false)
+    bar:Hide()
+    return bar
+end
+local function Icon(i)
+    if icons[i] then return icons[i] end
+    local b = CreateFrame("Frame", nil, bar)
+    b.edge = b:CreateTexture(nil, "BACKGROUND")
+    b.edge:SetPoint("TOPLEFT", -2, 2)
+    b.edge:SetPoint("BOTTOMRIGHT", 2, -2)
+    b.icon = b:CreateTexture(nil, "ARTWORK")
+    b.icon:SetAllPoints()
+    b.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    local ok, cd = pcall(CreateFrame, "Cooldown", nil, b, "CooldownFrameTemplate")
+    if ok and cd then
+        cd:SetAllPoints()
+        if cd.SetDrawEdge then cd:SetDrawEdge(false) end
+        if cd.SetHideCountdownNumbers then cd:SetHideCountdownNumbers(true) end   -- (our own, in the bars' font)
+        b.cd = cd
+    end
+    b.top = CreateFrame("Frame", nil, b)   -- (over the shade)
+    b.top:SetAllPoints()
+    b.top:SetFrameLevel(b:GetFrameLevel() + 4)
+    b.time = b.top:CreateFontString(nil, "OVERLAY")
+    b.time:SetPoint("CENTER", b, "CENTER", 0, 0)
+    b.name = b.top:CreateFontString(nil, "OVERLAY")
+    b.name:SetPoint("BOTTOM", b, "TOP", 0, 2)
+    b.name:SetWordWrap(false)
+    b.flash = b.top:CreateTexture(nil, "OVERLAY")   -- a gold flash when it's new
+    b.flash:SetPoint("TOPLEFT", -3, 3)
+    b.flash:SetPoint("BOTTOMRIGHT", 3, -3)
+    b.flash:SetColorTexture(1, 0.82, 0, 0.7)
+    b.flash:SetBlendMode("ADD")
+    b.flash:SetAlpha(0)
+    local ag = b.flash:CreateAnimationGroup()
+    local a = ag:CreateAnimation("Alpha")
+    a:SetFromAlpha(1); a:SetToAlpha(0); a:SetDuration(1.2)
+    ag:SetScript("OnFinished", function() b.flash:SetAlpha(0) end)
+    b.flashAnim = ag
+    icons[i] = b
+    return b
+end
+local function Left(secs)
+    if secs >= 60 then return math.ceil(secs / 60) .. "m" end
+    return tostring(math.ceil(secs))
+end
+-- made-up ones: for the test (counting down) and while unlocked (still)
+local function Demo()
+    local now = GetTime()
+    if demo and (Moving() or now < demoUntil) then return demo end
+    local function one(first, cls, label, icon, used, dur)
+        return { e = { name = first, first = first, class = cls, sample = true },
+                 c = { label = label, icon = icon, at = now - used, dur = dur, untilT = now - used + dur } }
+    end
+    demo = {
+        one("Shixa", "ROGUE", "Kick", "Interface\\Icons\\Ability_Kick", 4, 10),
+        one("Vel", "MAGE", "Counterspell", "Interface\\Icons\\Spell_Frost_IceShock", 6, 30),
+        one("Morn", "PRIEST", "Psychic Scream", "Interface\\Icons\\Spell_Shadow_PsychicScream", 2, 30),
+        one("Shixa", "ROGUE", "Blind", "Interface\\Icons\\Spell_Shadow_MindSteal", 30, 300),
+        one("Aldric", "PALADIN", "Divine Shield", "Interface\\Icons\\Spell_Holy_DivineIntervention", 10, 300),
+        one("Vel", "MAGE", "Ice Block", "Interface\\Icons\\Spell_Frost_Frost", 60, 300),
+    }
+    table.sort(demo, function(a, b) return a.c.untilT < b.c.untilT end)
+    return demo
+end
+local function StopTicker() if ticker then ticker:Cancel(); ticker = nil end end
+local function StartTicker()
+    if ticker or not (C_Timer and C_Timer.NewTicker) then return end
+    ticker = C_Timer.NewTicker(1, function() ns.Safe("enemy cooldowns", C.Tick) end)
+end
+function C.Tick()
+    C.Look()
+    C.Paint(true)
+end
+function C.Paint(fromTick)
+    if not C.On() then
+        if bar then bar:Hide() end
+        StopTicker()
+        return
+    end
+    Build()
+    local now, moving = GetTime(), Moving()
+    local list
+    if moving or now < demoUntil then list = Demo() else
+        if not fromTick then C.Look() end
+        list = C.Active()
+    end
+    local s, per, most = C.Size(), C.PerRow(), C.Most()
+    local nameH = Names() and 12 or 0
+    local W = per * (s + GAP) - GAP
+    bar:SetSize(W, s + nameH)
+    local n = math.min(#list, most)
+    for i = 1, n do
+        local it, b = list[i], Icon(i)
+        local row, col = math.floor((i - 1) / per), (i - 1) % per
+        local inRow = math.min(per, n - row * per)
+        local x0 = (W - (inRow * (s + GAP) - GAP)) / 2
+        b:SetSize(s, s)
+        b:ClearAllPoints()
+        b:SetPoint("TOPLEFT", bar, "TOPLEFT", x0 + col * (s + GAP), -nameH - row * (s + nameH + GAP))
+        local c, e = it.c, it.e
+        b.icon:SetTexture(c.icon or (c.spell and SpellIcon(c.spell)) or QUESTION)
+        local r, g, bl = ClassRGB(e.class)
+        b.edge:SetColorTexture(r, g, bl, 1)
+        if b.fontSize ~= s or b.fontKey ~= (ns.BarFontKey and ns.BarFontKey()) then
+            b.fontSize, b.fontKey = s, ns.BarFontKey and ns.BarFontKey()
+            Font(b.time, math.max(9, math.floor(s * 0.42)))
+            Font(b.name, 9)
+        end
+        b.name:SetWidth(s + GAP)
+        b.name:SetShown(nameH > 0)
+        b.name:SetText(e.anon and e.name or (e.first or (tostring(e.name or ""):match("^(%S+)")) or ""))
+        b.name:SetTextColor(r, g, bl)
+        local left = c.untilT - now
+        b.time:SetText(moving and "" or Left(left))
+        if left <= 5 then b.time:SetTextColor(1, 0.35, 0.3) else b.time:SetTextColor(1, 1, 1) end   -- (red: nearly back)
+        if b.cd and (b.at ~= c.at or b.spellLabel ~= c.label or b.who ~= e) then
+            b.at, b.spellLabel, b.who = c.at, c.label, e
+            pcall(b.cd.SetCooldown, b.cd, c.untilT - c.dur, c.dur)
+        end
+        if not c.flashed and not e.sample then c.flashed = true; b.flashAnim:Stop(); b.flash:SetAlpha(1); b.flashAnim:Play() end
+        b.c, b.e = c, e
+        b:Show()
+    end
+    for i = n + 1, #icons do icons[i]:Hide(); icons[i].c, icons[i].e = nil, nil end
+    bar:SetShown(n > 0 or moving)
+    if n > 0 and not moving then StartTicker() else StopTicker() end
+    -- (nothing shown, but some still running out of sight: look again now and then – a slow tick)
+    if n == 0 and not moving then
+        local any = false
+        Entries(function(_, e) for _, c in pairs(e.cds or {}) do if c.untilT and c.untilT > now then any = true end end end)
+        if not any then for _, e in pairs(C.anon) do for _, c in pairs(e.cds or {}) do if c.untilT > now then any = true end end end end
+        if any then StartTicker() end
+    end
+end
+C.Frame = function() return bar end   -- (tests)
+C.Icons = function() return icons end
+
+-- Unlock bars: made-up ones, drag it, the wheel for its size
+function C.Move(on)
+    if on then
+        if not C.On() then return end
+        Build()
+        bar:EnableMouse(true)
+        bar:EnableMouseWheel(true)
+        label = label or ns.Kit.MakeLabel("WatchXEnemyCdsLabel")
+        C.Paint()
+        Label()
+    elseif bar then
+        if bar.dragging then bar.dragging = nil; bar:StopMovingOrSizing() end
+        bar:EnableMouse(false)
+        bar:EnableMouseWheel(false)
+        if label then label:Hide() end
+        C.Paint()
+    end
+end
+ns.EnemyCdsMove = C.Move
+
+-- /wx cds: a test for 20 s
+function C.Demo()
+    if not C.On() then db().enemyCds = true end
+    if Moving() and ns.StopMove then ns.StopMove() end
+    demo, demoUntil = nil, GetTime() + 20
+    Demo()
+    C.Paint()
+    if C_Timer then C_Timer.After(20.2, function() ns.Safe("enemy cooldowns", C.Paint) end) end
+    ns.Print("Enemy cooldowns: a test for 20 s – Unlock bars to move it, the wheel for its size. Settings > Enemy cooldowns.")
+end
+function C.Set(v)
+    db().enemyCds = v and true or false
+    C.Paint()
+end
+function C.Command(rest)
+    rest = (rest or ""):lower()
+    if rest == "on" or rest == "off" then
+        C.Set(rest == "on")
+        ns.Print("Enemy cooldowns: " .. (C.On() and "|cff40ff40on|r" or "off"))
+    elseif rest == "" or rest == "test" then
+        C.Demo()
+    else
+        ns.Print("/wx cds – a test · /wx cds on · /wx cds off")
+    end
+end
+
+-- ---------------------------------------------------------------- its page in the settings
+function ns.BuildEnemyCdsSettings()
+    local K = ns.Kit
+    local EDGE = K.EDGE
+    local page = CreateFrame("Frame", "WatchXEnemyCdsOptions", UIParent)
+    page:Hide()
+    local L, y, refresh = 20, -50, {}
+    local title = page:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+    title:SetPoint("TOPLEFT", page, "TOPLEFT", 16, -16)
+    title:SetText("Enemy cooldowns")
+    local sub = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    sub:SetPoint("LEFT", title, "RIGHT", 10, -1)
+    sub:SetText("the ones enemy players have used – each with its time until it's back")
+    local function own(lab, hint, key)
+        local cb, _, rowH = ns.SwitchRow(page, L - 4, y + 2, lab, hint)
+        cb:SetScript("OnClick", function(self) db()[key] = self:GetChecked() and true or false; C.Paint() end)
+        refresh[#refresh + 1] = function() cb:SetChecked(Opt(key, true) ~= false) end
+        page[key] = cb
+        y = y - rowH
+    end
+    own("Enemy cooldowns bar", "a row of icons, the soonest back first  ·  Unlock bars: move it, the wheel: its size", "enemyCds")
+    local test = K.Button(page, "Test", 90, 22, function() C.Demo() end)
+    test:SetPoint("TOPLEFT", page, "TOPLEFT", L + 4, y - 2)
+    page.test = test
+    local th = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    th:SetPoint("LEFT", test, "RIGHT", 10, 0)
+    th:SetText("a few made-up ones for 20 s  ·  /wx cds")
+    y = y - 34
+    own("Only enemies in sight", "on a nameplate, your target or focus – or in the last 10 s  ·  off: everyone's, until they're back", "enemyCdsNear")
+    own("Their names", "over the icons, in their class colour", "enemyCdsNames")
+    local function stepper(lab, hint, key, def, step, lo, hi)
+        local l = page:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+        l:SetPoint("TOPLEFT", page, "TOPLEFT", L + 4, y - 4)
+        l:SetText(lab)
+        local function get() return tonumber(Opt(key)) or def end
+        local val = page:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+        local function go(dv)
+            db()[key] = math.max(lo, math.min(hi, get() + dv))
+            for _, fn in ipairs(refresh) do fn() end
+            C.Paint()
+        end
+        local minus = K.Button(page, "-", 24, 20, function() go(-step) end)
+        minus:SetPoint("TOPLEFT", page, "TOPLEFT", 220, y - 1)
+        val:SetPoint("LEFT", minus, "RIGHT", 2, 0)
+        val:SetWidth(48)
+        local plus = K.Button(page, "+", 24, 20, function() go(step) end)
+        plus:SetPoint("LEFT", val, "RIGHT", 2, 0)
+        local h = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+        h:SetPoint("LEFT", plus, "RIGHT", 10, 0)
+        h:SetText(hint)
+        refresh[#refresh + 1] = function() val:SetText(tostring(get())) end
+        y = y - 27
+    end
+    stepper("Icon size", "20 – 64 · normal 34 – or Unlock bars, the wheel", "enemyCdsSize", 34, 2, 20, 64)
+    stepper("Icons in a row", "3 – 20 · normal 10 – more go on a row under", "enemyCdsRow", 10, 1, 3, 20)
+    stepper("At most", "3 – 40 · normal 20", "enemyCdsMax", 20, 1, 3, 40)
+    if ns.GoRow then
+        ns.GoRow(page, L + 4, 220, y, "On their nameplates", "plates", "Nameplates", "the same cooldowns over their class icon – its page")
+        y = y - 27
+    end
+    y = y - 8
+    local h = page:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    h:SetPoint("TOPLEFT", page, "TOPLEFT", L, y)
+    h:SetText("WHAT WATCHX CAN SEE")
+    h:SetTextColor(EDGE[1], EDGE[2], EDGE[3])
+    y = y - 22
+    local note = page:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    note:SetPoint("TOPLEFT", page, "TOPLEFT", L + 4, y)
+    note:SetWidth(600)
+    note:SetJustifyH("LEFT")
+    note:SetSpacing(3)
+    note:SetText("WoW Forever hides enemy players' casts from addons, and has no combat log. A cooldown shows when it leaves a mark:\n"
+        .. "|cffffd100·|r a buff on them – Ice Block, Divine Shield, Evasion, Sprint, Blessing of Freedom, Barkskin … (in a fight too)\n"
+        .. "|cffffd100·|r a stun, fear or silence on you – Kidney Shot, Psychic Scream, Hammer of Justice …: the one of that class in sight, "
+        .. "else just the class (\"Rogue\")\n"
+        .. "|cffffd100·|r an interrupt on you – the game says who did it\n"
+        .. "|cffffd100·|r a debuff on your group, when the game says whose\n"
+        .. "|cff999999Not seen: a Kick on someone else, Blink, the PvP trinket – they leave no mark. Lengths without talents. "
+        .. "/wx cards: what was seen, and how.|r")
+    y = y - 120
+    page.contentH = -y + 20
+    function ns.RefreshEnemyCdsPage()
+        if not page:IsShown() then return end
+        for _, fn in ipairs(refresh) do fn() end
+    end
+    page:SetScript("OnShow", ns.RefreshEnemyCdsPage)
+    ns.AddTab("enemycds", page, true)
+end
+
+-- ---------------------------------------------------------------- the game's news
+local ev = CreateFrame("Frame")
+for _, e in ipairs({ "LOSS_OF_CONTROL_ADDED", "LOSS_OF_CONTROL_UPDATE", "PLAYER_ENTERING_WORLD" }) do
+    pcall(ev.RegisterEvent, ev, e)
+end
+if ev.RegisterUnitEvent then pcall(ev.RegisterUnitEvent, ev, "UNIT_SPELLCAST_INTERRUPTED", "player")
+else pcall(ev.RegisterEvent, ev, "UNIT_SPELLCAST_INTERRUPTED") end
+ev:SetScript("OnEvent", function(_, e, a1, a2, a3, a4)
+    if not db() then return end
+    if e == "LOSS_OF_CONTROL_ADDED" or e == "LOSS_OF_CONTROL_UPDATE" then
+        ns.Safe("enemy cooldowns", C.OnLoss)
+    elseif e == "UNIT_SPELLCAST_INTERRUPTED" then
+        ns.Safe("enemy cooldowns", C.OnInterrupted, a1, a2, a4)
+    elseif e == "PLAYER_ENTERING_WORLD" then
+        wipe(C.sight); wipe(C.classSight); wipe(C.anon)
+        ns.Safe("enemy cooldowns", C.Paint)
+    end
+end)

@@ -23,7 +23,7 @@ for t in tabs:
         others = [p for k, p in pages.items() if k != t]
         shown = [p for p in others if ev('%s:IsShown()' % p)]
         check(ev('%s:IsShown()' % pages[t]) and not shown, "  only it is shown " + str(shown))
-check(len(list(ev('WatchXSettings.navButtons').values())) == 20, "20 pages in the list for a mage (Combo points: rogues and druids only)")
+check(len(list(ev('WatchXSettings.navButtons').values())) == 21, "21 pages in the list for a mage (Combo points: rogues and druids only)")
 # grouped by what they are: Your bars, Your class
 order = [str(b.text.GetText(b.text)) for b in ev('WatchXSettings.navButtons').values()]
 print("    " + " · ".join(order))

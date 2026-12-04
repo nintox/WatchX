@@ -52,7 +52,7 @@ check(ev('(NS.db.dmScale or 1) > 1'), "…the wheel: its size")
 ex('NS.StopMove()')
 check(not shown(), "locked again in caster form: gone")
 ui = open("../UI.lua", encoding="utf-8").read()
-check('"WatchXDruidMana" }' in ui and 'WatchXDruidMana = { "Mana in forms"' in ui, "lines up with the others; right-click menu")
+check('"WatchXDruidMana"' in ui and 'WatchXDruidMana = { "Mana in forms"' in ui, "lines up with the others; right-click menu")
 # off: never
 ex('NS.db.druidMana = false; NS.RefreshResources(); PT = 1; fire("UPDATE_SHAPESHIFT_FORM")')
 check(not shown(), "switched off: not in bear form either")
