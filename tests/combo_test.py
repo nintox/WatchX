@@ -157,6 +157,47 @@ ex('NS.db.comboGlow = false; NS.UpdateCombo()')
 check(ev('WatchXComboPoints.pips[1].charge == nil or not WatchXComboPoints.pips[1].charge:IsShown()'), "glow off: none")
 ex('NS.db.comboGlow = nil; CPN = 0; fire("UNIT_POWER_UPDATE", "player", "COMBO_POINTS")')
 errs = errors(ev)
+# where on the nameplate: below the bar (the normal) or above the name – a click on …on the nameplate; then up / down
+# and left / right by hand, 2 at a time; each click shows all five on your target for a moment
+ex(r"""
+C_NamePlate.GetNamePlateForUnit = function(u) if u == "target" and TARGET then return PLATE end end
+TARGET = true; CPN = 0; issecretvalue = function() return false end; NS.PlateDemoFor = function() return nil end
+NS.db.plateCombo = true; NS.db.plateComboWhere = nil; NS.db.plateComboX = nil; NS.db.plateComboY = nil
+PLATE.UnitFrame.castBar:Hide()
+function btn(text, n) local k = 0 for _, f in ipairs(onPage(WatchXComboOptions, "Button")) do if tostring(f.__text or ""):find(text, 1, true) then k = k + 1; if k == (n or 1) then return f end end end end
+function click(b) b:GetScript("OnClick")(b) end
+function pt() local p, rel, rp, x, y = WatchXComboPoints:GetPoint(1) return p .. "," .. (rel == PLATE.UnitFrame.healthBar and "health" or rel == PLATE.UnitFrame.castBar and "cast" or tostring(rel)) .. "," .. rp .. "," .. x .. "," .. y end
+fire("PLAYER_TARGET_CHANGED")
+""")
+check(not ev('WatchXComboPoints:IsShown()'), "no combo points: none")
+for t in ["…on the nameplate", "…up / down", "…left / right"]:
+    check(ev('labelled(WatchXComboOptions, %r)' % t), "  on its page: " + t)
+ex('click(btn("Below the bar"))')
+check(ev('NS.db.plateComboWhere') == "over" and ev('btn("Above the name") ~= nil'), "…on the nameplate, a click: Above the name")
+check(ev('WatchXComboPoints:IsShown()'), "…shown on your target at once (all five), to see where")
+check(ev('pt()') == "BOTTOMLEFT,health,TOPLEFT,-3,18", "…over its bar, clear of the name (%s)" % ev('pt()'))
+ex('PLATE.UnitFrame.castBar:Show()')
+check(ev('pt()').split(",")[1] == "health", "…a cast: stays up there (nothing to keep clear)")
+ex('PLATE.UnitFrame.castBar:Hide()')
+ex('local p = btn("+", 1); click(p); click(p); click(p)')
+check(ev('NS.db.plateComboY') == 6 and ev('pt()') == "BOTTOMLEFT,health,TOPLEFT,-3,24", "…up / down +: 2 at a time, up (%s)" % ev('pt()'))
+ex('local m = btn("-", 2); click(m); click(m)')
+check(ev('NS.db.plateComboX') == -4 and ev('pt()') == "BOTTOMLEFT,health,TOPLEFT,-7,24", "…left / right -: to the left (%s)" % ev('pt()'))
+check(ev('(select(4, WatchXComboPoints:GetPoint(2)))') == -1, "…still as wide as the bar")
+ex('click(btn("Above the name"))')
+check(ev('NS.db.plateComboWhere') == "under" and ev('pt()') == "TOPLEFT,health,BOTTOMLEFT,-7,2", "…below the bar again, the nudge kept (%s)" % ev('pt()'))
+ex('PLATE.UnitFrame.castBar:Show()')
+check(ev('pt()') == "TOPLEFT,cast,BOTTOMLEFT,-7,2", "…a cast: under the cast bar, nudged the same (%s)" % ev('pt()'))
+ex('PLATE.UnitFrame.castBar:Hide(); for i = 1, 40 do click(btn("+", 1)) end')
+check(ev('NS.db.plateComboY') == 60, "…no further than 60")
+ex('for i = 1, 30 do click(btn("-", 1)) end; click(btn("+", 2)); click(btn("+", 2))')
+check(ev('NS.db.plateComboY') is None and ev('NS.db.plateComboX') is None, "…back to 0 0: none kept")
+ex('tick(5, 0.5)')
+check(not ev('WatchXComboPoints:IsShown()'), "…a few seconds later: gone again (no combo points)")
+ex('TARGET = false; CHATLINES = {}; click(btn("+", 1))')
+check("target something" in " ".join(str(l) for l in ev('CHATLINES').values()), "no target: said where to look")
+ex('for i = 1, 1 do click(btn("-", 1)) end; TARGET = true')
+check('"Combo points: above the name or below the bar, and by hand"' in open("../UI.lua", encoding="utf-8").read(), "What's new")
 ui = open("../UI.lua", encoding="utf-8").read()
 check('"Combo points no longer cover the enemy\'s cast"' in ui and "under the game's\n  cast bar while your target casts" in open("../README.md", encoding="utf-8").read(),
       "the cast bar move: in What's new and the README")

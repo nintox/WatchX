@@ -5609,6 +5609,38 @@ function ns.BuildNearbySettings()
     heading("WHERE THEY SHOW")
     check("On your target's nameplate", "pips under your target's nameplate (players and mobs)",
         function() return db().plateCombo ~= false end, function(v) db().plateCombo = v; if ns.UpdateCombo then ns.UpdateCombo() end end)
+    do   -- on the nameplate: below its bar (down under the cast bar while it casts) or above its name – a click: the other;
+        -- then up / down and left / right by hand. Each click shows them on your target for a moment (all five lit).
+        local NAMES = { under = "Below the bar", over = "Above the name" }
+        local function Where() return db().plateComboWhere == "over" and "over" or "under" end
+        local lab = o:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+        lab:SetPoint("TOPLEFT", o, "TOPLEFT", L + 24, y - 4)
+        lab:SetText("…on the nameplate")
+        local b = FlatButton(o, "", 120, 20)
+        b:SetPoint("TOPLEFT", o, "TOPLEFT", CTRL, y - 1)
+        local function paint() SetButtonText(b, NAMES[Where()] .. "  |cff999999»|r") end
+        b:SetScript("OnClick", function()
+            db().plateComboWhere = Where() == "over" and "under" or "over"
+            paint()
+            if ns.ComboPeek then ns.ComboPeek() end
+        end)
+        local h = o:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+        h:SetPoint("LEFT", b, "RIGHT", 10, 0)
+        h:SetText("below: under its cast bar while it casts")
+        P.plateWhere, P.plateWhereBtn = paint, b
+        paint()
+        y = y - 27
+        local function Px(v) v = tonumber(v) or 0; return v > 0 and ("+" .. v) or tostring(v) end
+        local function nudge(key)
+            return function(dir)
+                db()[key] = math.max(-60, math.min(60, (tonumber(db()[key]) or 0) + dir * 2))
+                if db()[key] == 0 then db()[key] = nil end
+                if ns.ComboPeek then ns.ComboPeek() end
+            end
+        end
+        P.plateUp = stepper("…up / down", "2 at a time – shown on your target", function() return Px(db().plateComboY) end, nudge("plateComboY"))
+        P.plateSide = stepper("…left / right", "0 0: where it goes by itself", function() return Px(db().plateComboX) end, nudge("plateComboX"))
+    end
     check("With your health & power", "pips with those bars mid-screen (Your bars › Health & power switched on)",
         function() return db().resCombo == true end, function(v) db().resCombo = v; if ns.RefreshResources then ns.RefreshResources() end end)
     do   -- with your bars: under them or on top (a click: the other)
@@ -5834,6 +5866,7 @@ function ns.BuildNearbySettings()
         for _, b in ipairs(P.soundBtns) do b.Paint() end
         for _, b in ipairs(P.combatSnd) do b.Paint() end
         if P.comboWhere then P.comboWhere() end
+        if P.plateWhere then P.plateWhere(); P.plateUp(); P.plateSide() end
         P.max(); P.keep(); P.size()
         RefreshKOS()
         ns.RefreshAvoidCount()
@@ -6873,15 +6906,16 @@ local function BuildNearby()
     end
     f:EnableMouse(true)
     f:RegisterForDrag("LeftButton")
-    -- the header: click = the list (History), right-click = settings
+    -- the header: click = the list (History), right-click = Unlock bars (to move them all; unlocked, a right-click
+    -- on it: its menu – Center, Hide, Settings…)
     f:SetScript("OnMouseUp", function(_, button)
         if moving then return end
-        if button == "RightButton" then ns.OpenNearbySettings() elseif button == "LeftButton" then ns.ShowHistory() end
+        if button == "RightButton" then ns.StartMove() elseif button == "LeftButton" then ns.ShowHistory() end
     end)
     f:SetScript("OnEnter", function(self)
         if moving then return end
         Tip(self, "Enemies", "Enemy players around you. Click a row to target.",
-            "|cffffd100Click here:|r everyone you've met (History)  ·  |cffffd100Right-click:|r settings")
+            "|cffffd100Click here:|r everyone you've met (History)  ·  |cffffd100Right-click:|r unlock bars (then right-click it again: settings)")
     end)
     f:SetScript("OnLeave", GameTooltip_Hide)
     ns.MoveHover(f, function(self) return not self.attached end)
@@ -15585,15 +15619,40 @@ do
     -- once per cast bar (the plates are reused); only the strip's place changes, nothing else.
     -- (on ns: this file is at the game's limit of locals)
     ns.comboHooked = setmetatable({}, { __mode = "k" })
+    -- Above the name instead (Settings: …on the nameplate): over the bar by the name's height – no cast to keep clear
+    -- there. Up / down and left / right by hand on top of either.
     function ns.ComboPlace()
+        local d = db()
+        local over = d.plateComboWhere == "over"
         local cb = holder.cast
-        local below = (cb and cb:IsShown()) and cb or holder.under
-        if holder.below == below then return end
-        holder.below = below
-        holder:ClearAllPoints()   -- as wide as the bar with its edge, just under it
-        holder:SetPoint("TOPLEFT", below, "BOTTOMLEFT", -3, -4)
-        holder:SetPoint("TOPRIGHT", below, "BOTTOMRIGHT", 3, -4)
+        local ref = (not over and cb and cb:IsShown()) and cb or holder.under
+        local x, y = tonumber(d.plateComboX) or 0, tonumber(d.plateComboY) or 0
+        local key = (over and 1 or 0) * 1e6 + x * 1000 + y   -- (no string per call: this runs on every cast)
+        if holder.below == ref and holder.placeKey == key then return end
+        holder.below, holder.placeKey = ref, key
+        holder:ClearAllPoints()   -- as wide as the bar with its edge
+        if over then
+            holder:SetPoint("BOTTOMLEFT", ref, "TOPLEFT", -3 + x, 18 + y)
+            holder:SetPoint("BOTTOMRIGHT", ref, "TOPRIGHT", 3 + x, 18 + y)
+        else
+            holder:SetPoint("TOPLEFT", ref, "BOTTOMLEFT", -3 + x, -4 + y)
+            holder:SetPoint("TOPRIGHT", ref, "BOTTOMRIGHT", 3 + x, -4 + y)
+        end
         holder:SetHeight(STRIP_H)
+    end
+    -- a click in the settings: all five on your target for a few seconds, where they now go (none: said, once)
+    ns.comboPeekDemo = { cp = 5 }
+    function ns.ComboPeek()
+        if Readable(UnitExists("target")) ~= true then
+            if not ns.comboPeekTold or GetTime() - ns.comboPeekTold > 20 then
+                ns.comboPeekTold = GetTime()
+                ns.Print("Combo points: target something with a nameplate to see where they go.")
+            end
+            return
+        end
+        ns.comboPeek = GetTime() + 4
+        ns.UpdateCombo()
+        C_Timer.After(4.1, function() if ns.comboPeek and GetTime() >= ns.comboPeek then ns.comboPeek = nil; ns.UpdateCombo() end end)
     end
     function ns.ComboCastMoved(self)
         if holder and holder.cast == self then ns.ComboPlace() end
@@ -15614,7 +15673,8 @@ do
         local d = db()
         if not d then return end
         local plate
-        local demo = d.plateCombo ~= false and ns.PlateDemoFor and ns.PlateDemoFor("target")   -- (/wx plates test: 1 … 5)
+        local demo = d.plateCombo ~= false and ((ns.PlateDemoFor and ns.PlateDemoFor("target"))   -- (/wx plates test: 1 … 5)
+            or (ns.comboPeek and ns.comboPeek > GetTime() and ns.comboPeekDemo))   -- (a click on its place in the settings)
         if d.plateCombo ~= false and (demo or (Uses() and Readable(UnitExists("target")) == true
                 and Readable(UnitCanAttack("player", "target")) == true)) and C_NamePlate and C_NamePlate.GetNamePlateForUnit then
             local ok, p = pcall(C_NamePlate.GetNamePlateForUnit, "target")
@@ -22168,6 +22228,10 @@ end)() end
 do (function()
     local NEWS = {   -- newest first
         { v = "2.48.11", items = {
+            { "Combo points: above the name or below the bar, and by hand", "Settings > Combo points: …on the nameplate – Below the bar (as before, under its cast bar while it casts) or Above the name. Then up / down and left / right by hand with - and +, 2 at a time; each click shows all five on your target for a moment, so you see where they go.",
+              "Interface\\Icons\\Ability_Rogue_Eviscerate", function() if ns.OpenWindow then ns.OpenWindow("combo") end end },
+            { "Right-click the Enemies bar: Unlock bars", "A right-click on the Enemies bar's title now unlocks the bars, to move them all. Unlocked, right-click it again for its menu – Center, Hide, Settings…",
+              "Interface\\Icons\\INV_Misc_Key_03", function() if ns.StartMove then ns.StartMove() end end },
             { "Combat text: the game's own numbers always off with it", "The switch \"The game's own off\" is gone – OFF on it read as \"off\", but meant the game's numbers stayed, so every hit showed twice. Now, while WatchX's combat text is on, the game's own is off, and back when you switch ours off. Want the game to draw your hits over the mob? Pick The game's own numbers under Where your hits show.",
               "Interface\\Icons\\Spell_Holy_Silence", function() if ns.OpenWindow then ns.OpenWindow("flow") end end },
             { "Combat text: each number rises with its icon", "In a fight the game hides your target's numbers from addons, and those didn't rise with their line: the icon went up while the number stayed by the nameplate. Now WatchX moves each line itself, number and icon together. Over your target they stand in one column – the newest hit at the bottom, the older ones pushed up, so it reads from the first on top to the last; crits big, with a pop. The lanes the same.",

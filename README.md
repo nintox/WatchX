@@ -23,6 +23,7 @@ Again any time: **What's new** at the top of the settings, or `/wx new`.
   Vanish (with a warning card – also when the game hides the spell: their nameplate gone right after it), level,
   class, guild. Click a row to target. `/wx cards` shows the KOS, WANTED and stealth cards and what was seen. Its
   title has buttons for the PvP planner, the Killboard, your page and the settings (or ping and fps, if you like).
+  Right-click its title: Unlock bars, to move them all (right-click it again then: its menu, with Settings…).
 - **Kill on sight** – players and whole guilds; they get a red card and a skull on their nameplate.
 - **On the map** – a KOS or WANTED player seen by you, your guild or friends gets a pin on the world map and
   minimap where they were last seen, fading for 10, 20 or 30 minutes (you pick); while someone keeps seeing them it
@@ -85,7 +86,8 @@ Again any time: **What's new** at the top of the settings, or `/wx new`.
   (Battle, Defensive, Berserker) – in the Enemies list too; the cooldowns they use (Blind, Vanish, Ice Block, trinket …,
   any spell with a cooldown) until they're back. `/wx plates test` shows where they go. Rogues and druids: your combo
   points under your target's nameplate, in your own colours, glowing as they charge – moving down under the game's
-  cast bar while your target casts, so the cast is never covered. The class icon sits left of the health bar, so the
+  cast bar while your target casts, so the cast is never covered; or above its name, and up / down, left / right by
+  hand (Settings › Combo points – each click shows them on your target). The class icon sits left of the health bar, so the
   row above is free for all that.
 - **Range to your target** – a small box on top of the target frame, or wherever you put it: your reach (Melee, In
   range, Out of range, about how many yards – worked out from your own spells' ranges; addons can't read the distance)
