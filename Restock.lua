@@ -3,8 +3,8 @@
 -- themselves – the reagents for the ones you're short of bought with the rest, then one click opens your Poisons and
 -- one click there makes each kind.
 --
--- How: at a vendor (MERCHANT_SHOW, a moment after: its list filled) what's missing is bought one stack at a time
--- (BuyMerchantItem, a little apart), once a visit. A rogue's recipes are read from the Poisons window as it opens
+-- How: at a vendor (MERCHANT_SHOW, a moment after: its list filled) what's missing is listed with its price – Buy
+-- (or, Ask first off: at once) – and bought one stack at a time (BuyMerchantItem, a little apart), once a visit. A rogue's recipes are read from the Poisons window as it opens
 -- (each kind's best rank you've learnt, and what it takes); its Make button crafts them (C_TradeSkillUI.CraftRecipe).
 -- Settings > Restock.
 local _, ns = ...
@@ -336,7 +336,7 @@ function R.Plan()
                 if can < n then short[#short + 1] = w.name; n = math.max(0, can) end
             end
             if n > 0 then
-                plan[#plan + 1] = { id = e.id or w.id, name = e.name or w.name, n = n, left = n, stack = e.stack }
+                plan[#plan + 1] = { id = e.id or w.id, name = e.name or w.name, n = n, left = n, stack = e.stack, cost = n * unit }
                 cost = cost + n * unit
             end
         end
@@ -350,12 +350,111 @@ function R.Shop()
     if #batch > 0 then
         Print("Restock: |cffff8040" .. table.concat(batch, ", ") .. "|r – sold that many at a time, more than your max: none bought.")
     end
+    if #plan == 0 then
+        if #short > 0 then
+            Print("Restock: |cffff8040not all of " .. table.concat(short, ", ") .. "|r – over your gold or Spend at most (Settings > Restock).")
+        end
+        return R.AfterShop()
+    end
+    if Opt("restockAsk") ~= false then return R.Ask(plan, cost, short) end   -- (first the list and its price: Buy, or Not now)
     if #short > 0 then
         Print("Restock: |cffff8040not all of " .. table.concat(short, ", ") .. "|r – over your gold or Spend at most (Settings > Restock).")
     end
-    if #plan == 0 then return R.AfterShop() end
+    R.Buy(plan)
+end
+function R.Buy(plan)
     R.shopping = { plan = plan, bought = {}, order = {}, cost = 0 }
     R.Step()
+end
+
+-- ---------------------------------------------------------------- ask first: the list, each price and the total
+-- by the vendor's window: Buy, or Not now (nothing this visit – /wx restock now: the list again)
+local ask
+local function AskBox()
+    if ask then return ask end
+    local K = ns.Kit
+    ask = CreateFrame("Frame", "WatchXRestockAsk", UIParent)
+    ask:SetSize(320, 120)
+    ask:SetFrameStrata("DIALOG")
+    ask:SetToplevel(true)
+    ask:SetClampedToScreen(true)
+    ask:EnableMouse(true)
+    K.Window(ask, "Restock")
+    K.CloseX(ask, function() ns.Safe("restock", R.NotNow) end)
+    ask.lines = {}
+    ask.total = ask:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    ask.totalVal = ask:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    ask.note = ask:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    ask.note:SetWidth(284)
+    ask.note:SetJustifyH("LEFT")
+    ask.buy = K.Button(ask, "Buy", 110, 24, function() ns.Safe("restock", R.BuyAsked) end)
+    ask.buy:SetPoint("BOTTOMRIGHT", ask, "BOTTOMRIGHT", -18, 14)
+    ask.no = K.Button(ask, "Not now", 90, 24, function() ns.Safe("restock", R.NotNow) end)
+    ask.no:SetPoint("RIGHT", ask.buy, "LEFT", -8, 0)
+    ask:Hide()
+    return ask
+end
+function R.Ask(plan, cost, short)
+    local f = AskBox()
+    f.plan = plan
+    local y = -42
+    for i, t in ipairs(plan) do
+        local l = f.lines[i]
+        if not l then
+            l = {}
+            l.icon = f:CreateTexture(nil, "ARTWORK")
+            l.icon:SetSize(18, 18)
+            l.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+            l.text = f:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+            l.text:SetWidth(170); l.text:SetJustifyH("LEFT"); l.text:SetWordWrap(false)
+            l.price = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+            l.price:SetJustifyH("RIGHT")
+            f.lines[i] = l
+        end
+        l.icon:ClearAllPoints(); l.icon:SetPoint("TOPLEFT", f, "TOPLEFT", 18, y)
+        l.icon:SetTexture(R.IconOf(t.id))
+        l.text:ClearAllPoints(); l.text:SetPoint("LEFT", l.icon, "RIGHT", 6, 0)
+        l.text:SetText(t.n .. "  " .. tostring(t.name))
+        l.price:ClearAllPoints(); l.price:SetPoint("TOPRIGHT", f, "TOPRIGHT", -18, y - 3)
+        l.price:SetText(ns.Money and ns.Money(t.cost) or (math.floor(t.cost) .. "c"))
+        l.icon:Show(); l.text:Show(); l.price:Show()
+        y = y - 22
+    end
+    for i = #plan + 1, #f.lines do local l = f.lines[i]; l.icon:Hide(); l.text:Hide(); l.price:Hide() end
+    y = y - 4
+    f.total:ClearAllPoints(); f.total:SetPoint("TOPLEFT", f, "TOPLEFT", 18, y)
+    f.total:SetText("Total")
+    f.totalVal:ClearAllPoints(); f.totalVal:SetPoint("TOPRIGHT", f, "TOPRIGHT", -18, y)
+    f.totalVal:SetText(ns.Money and ns.Money(cost) or (math.floor(cost) .. "c"))
+    f.totalText = f.totalVal:GetText()
+    y = y - 20
+    if short and #short > 0 then
+        f.note:SetText("|cffff8040Not all of " .. table.concat(short, ", ") .. "|r – over your gold or Spend at most.")
+        f.note:ClearAllPoints(); f.note:SetPoint("TOPLEFT", f, "TOPLEFT", 18, y)
+        f.note:Show()
+        y = y - 28
+    else
+        f.note:Hide()
+    end
+    f:SetHeight(-y + 50)
+    f:ClearAllPoints()
+    local mf = MerchantFrame
+    if mf and mf.IsShown and mf:IsShown() then f:SetPoint("TOPLEFT", mf, "TOPRIGHT", 10, 0) else f:SetPoint("CENTER", UIParent, "CENTER", 0, 120) end
+    f:Show()
+end
+function R.AskShown() return ask ~= nil and ask:IsShown() end   -- (tests)
+function R.AskTotal() return R.AskShown() and ask.totalText or nil end
+function R.BuyAsked()
+    if not (ask and ask.plan) then return end
+    local plan = ask.plan
+    ask.plan = nil
+    ask:Hide()
+    if not R.atVendor then return end
+    R.Buy(plan)
+end
+function R.NotNow()
+    if ask then ask.plan = nil; ask:Hide() end
+    R.AfterShop()
 end
 function R.Step()
     local s = R.shopping
@@ -513,6 +612,7 @@ function R.Command(rest)
     rest = (rest or ""):lower()
     if rest == "now" then
         R.shopped = false
+        if ask then ask:Hide() end
         if not R.atVendor then Print("Restock: at a vendor, it buys what you're short of.") return end
         return R.Shop()
     end
@@ -542,6 +642,7 @@ ev:SetScript("OnEvent", function(_, e)
         if R.atVendor and not R.shopped and not R.shopping then ns.Safe("restock", R.Shop) end
     elseif e == "MERCHANT_CLOSED" then
         R.atVendor, R.shopping = false, nil
+        if ask then ask.plan = nil; ask:Hide() end
         R.HideOpenPoisons()
     elseif e == "PLAYER_REGEN_DISABLED" then
         R.HideOpenPoisons()
@@ -578,6 +679,11 @@ function ns.BuildRestockSettings()
     end)
     page.on = cb
     y = y - rowH
+    local askCb, _, askH = ns.SwitchRow(page, L - 4, y + 2, "Ask first",
+        "at the vendor: what it'll buy, each price and the total – Buy, or Not now  ·  off: bought at once")
+    askCb:SetScript("OnClick", function(self) db().restockAsk = self:GetChecked() and true or false end)
+    page.ask = askCb
+    y = y - askH
     -- Spend at most: gold a visit
     local sl = page:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
     sl:SetPoint("TOPLEFT", page, "TOPLEFT", L + 4, y - 4)
@@ -680,6 +786,7 @@ function ns.BuildRestockSettings()
     function R.Paint()
         if not page:IsShown() then return end
         cb:SetChecked(Opt("restockOn") == true)
+        askCb:SetChecked(Opt("restockAsk") ~= false)
         sv:SetText((tonumber(Opt("restockMax")) or 20) .. "g")
         local cls, n = Class(), 0
         y = top
@@ -784,7 +891,7 @@ function ns.BuildRestockSettings()
         for i = n + 1, #rows do rows[i]:Hide() end
         y = y - 10
         note:ClearAllPoints(); note:SetPoint("TOPLEFT", page, "TOPLEFT", L + 4, y)
-        note:SetText("|cffffd100How:|r talk to a vendor – WatchX buys what you're short of that it sells, up to your max and never more, a stack at a time, and says what it bought. "
+        note:SetText("|cffffd100How:|r talk to a vendor – WatchX lists what you're short of that it sells, up to your max and never more, with the total: Buy. It buys a stack at a time and says what it bought. "
             .. "Once a visit; |cffffd100/wx restock now|r at a vendor: again.\n|cff999999Grey: not your level yet, or a better one is bought instead.|r"
             .. (rogue and "\n|cffffd100Poisons:|r open your Poisons once so WatchX knows your best ranks. At a vendor: their reagents are bought, then "
                 .. "|cffffd100Make your poisons|r (under the vendor's window) opens your Poisons, and |cffffd100Make|r there makes each kind." or ""))

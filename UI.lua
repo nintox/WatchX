@@ -22545,7 +22545,7 @@ end)() end
 do (function()
     local NEWS = {   -- newest first
         { v = "2.50.0", items = {
-            { "Restock at vendors", "Talk to a vendor and WatchX buys what you're short of, up to the max you set for your bags – never more: your class's reagents (Rune of Teleportation, Arcane Powder, Holy Candle, seeds, Ankh, Flash Powder …) and anything you add – drop an item on the page (arrows, food, vials …). Never more than Spend at most a visit. It's off until you switch it on: Settings > Restock.",
+            { "Restock at vendors", "Talk to a vendor and WatchX lists what you're short of with the total price – click Buy – up to the max you set for your bags, never more: your class's reagents (Rune of Teleportation, Arcane Powder, Holy Candle, seeds, Ankh, Flash Powder …) and anything you add – drop an item on the page (arrows, food, vials …). Never more than Spend at most a visit. It's off until you switch it on: Settings > Restock.",
               "Interface\\Icons\\INV_Misc_Bag_10", function() if ns.OpenWindow then ns.OpenWindow("restock") end end },
             { "Rogues: poisons made for you", "Set how many of each poison to keep. At a vendor WatchX buys their reagents with the rest, then Make your poisons (under the vendor's window) opens your Poisons, and Make there makes each kind – one click each. Open your Poisons once so WatchX knows your best ranks.",
               "Interface\\Icons\\Ability_Poisons", function() if ns.OpenWindow then ns.OpenWindow("restock") end end },
