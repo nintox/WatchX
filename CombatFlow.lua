@@ -138,7 +138,7 @@ end
 local live, nLive = {}, 0
 local mover = CreateFrame("Frame")
 mover:Hide()
-local POP, POPZ = 0.22, 2.5   -- (a crit: 2.5 times its size, down to it in 0.22 s)
+local POP, POPZ = 0.18, 1.5   -- (a crit: 1.5 times its size, down to it in 0.18 s)
 local function Finish(l)   -- its time over, or put away early: hidden, back in its lane's pool
     l:Hide()
     l.gone = true
@@ -326,8 +326,8 @@ function F.Add(k, o)
     local anchor = plate or lane
     if plate then lane.onPlates = (lane.onPlates or 0) + 1 end
     l.anchor, l.rel = anchor, plate and "TOP" or "CENTER"
-    l.y0 = plate and (14 + h * 0.5) or 0
-    l.vy = def.rise * (plate and 0.8 or 1) / def.dur   -- (all as fast: none overtakes another)
+    l.y0 = plate and (3 + h * 0.5) or 0   -- (on a nameplate: just over it, rising a little – the game's own way)
+    l.vy = def.rise * (plate and 0.45 or 1) / def.dur   -- (all as fast: none overtakes another)
     l.bump, l.h, l.big, l.t0 = 0, h, o.big, now
     l.dur = def.dur * (o.big and 1.25 or 1)   -- (a crit stays a little longer)
     l.fadeT = math.min(0.7, l.dur / 3)
@@ -376,9 +376,10 @@ function F.Cast(spellID)
     local harm, help = Ask("IsSpellHarmful"), Ask("IsSpellHelpful")
     if harm == false and help == false then return end   -- (neither: a stance, a shout's buff on you – not a hit)
     local icon = S and S.GetSpellTexture and Plain(S.GetSpellTexture(id)) or (GetSpellTexture and Plain(GetSpellTexture(id)))
+    F.Seed(id)
     local q = F.casts
     q[#q + 1] = { id = id, icon = icon, at = GetTime(), hits = 0, harm = harm, help = help, max = 1, travel = F.Travel(id) }
-    if harm ~= false then F.lastHarm = { id = id, icon = icon, at = q[#q].at, travel = q[#q].travel } end   -- (its hits on other mobs too)
+    if harm ~= false and not F.oneMob[id] then F.lastHarm = { id = id, icon = icon, at = q[#q].at, travel = q[#q].travel } end   -- (its hits on other mobs too)
     if #q > 6 then table.remove(q, 1) end
 end
 -- A spell that flies (Frostbolt, Fireball, Shadow Bolt, Wrath, shots, a wand): the game tells of its hit as it's
@@ -392,6 +393,45 @@ local function SpellName(id)
     if not f then return nil end
     local ok, n = pcall(f, id)
     return ok and Plain(n) or nil
+end
+-- The usual spells' schools, known from the start (by name: any rank) – a hit in another school is never theirs, even
+-- the first (a shaman's Magma Totem pulsing as your Blizzard begins); the rest are learnt from their hits. The ones
+-- that hit one mob only (a Frostbolt) never take a hit on another.
+F.SCHOOL_BY_NAME = {
+    -- area: theirs on every mob they hit
+    ["Blizzard"] = 16, ["Arcane Explosion"] = 64, ["Flamestrike"] = 4, ["Cone of Cold"] = 16, ["Frost Nova"] = 16,
+    ["Blast Wave"] = 4, ["Dragon's Breath"] = 4, ["Hellfire"] = 4, ["Hellfire Effect"] = 4, ["Rain of Fire"] = 4,
+    ["Seed of Corruption"] = 32, ["Shadowfury"] = 32, ["Holy Nova"] = 2, ["Hurricane"] = 8, ["Swipe"] = 1,
+    ["Chain Lightning"] = 8, ["Consecration"] = 2, ["Holy Wrath"] = 2, ["Volley"] = 64, ["Multi-Shot"] = 1,
+    ["Explosive Trap Effect"] = 4, ["Whirlwind"] = 1, ["Cleave"] = 1, ["Thunder Clap"] = 1,
+    -- one mob
+    ["Frostbolt"] = 16, ["Fireball"] = 4, ["Fire Blast"] = 4, ["Scorch"] = 4, ["Pyroblast"] = 4, ["Ice Lance"] = 16,
+    ["Arcane Missiles"] = 64, ["Shadow Bolt"] = 32, ["Immolate"] = 4, ["Corruption"] = 32, ["Curse of Agony"] = 32,
+    ["Searing Pain"] = 4, ["Shadowburn"] = 32, ["Soul Fire"] = 4, ["Conflagrate"] = 4, ["Death Coil"] = 32,
+    ["Drain Life"] = 32, ["Drain Soul"] = 32, ["Smite"] = 2, ["Holy Fire"] = 2, ["Mind Blast"] = 32, ["Mind Flay"] = 32,
+    ["Shadow Word: Pain"] = 32, ["Wrath"] = 8, ["Starfire"] = 64, ["Moonfire"] = 64, ["Insect Swarm"] = 8,
+    ["Lightning Bolt"] = 8, ["Earth Shock"] = 8, ["Flame Shock"] = 4, ["Frost Shock"] = 16, ["Exorcism"] = 2,
+    ["Hammer of Wrath"] = 2, ["Holy Shock"] = 2, ["Arcane Shot"] = 64, ["Serpent Sting"] = 8,
+}
+F.fixed, F.oneMob = {}, {}   -- spell ID -> its school is the table's / it hits one mob only
+do
+    local one = {}
+    for _, n in ipairs({ "Frostbolt", "Fireball", "Fire Blast", "Scorch", "Pyroblast", "Ice Lance", "Arcane Missiles",
+        "Shadow Bolt", "Immolate", "Corruption", "Curse of Agony", "Searing Pain", "Shadowburn", "Soul Fire", "Conflagrate",
+        "Death Coil", "Drain Life", "Drain Soul", "Smite", "Holy Fire", "Mind Blast", "Mind Flay", "Shadow Word: Pain",
+        "Wrath", "Starfire", "Moonfire", "Insect Swarm", "Lightning Bolt", "Earth Shock", "Flame Shock", "Frost Shock",
+        "Exorcism", "Hammer of Wrath", "Holy Shock", "Arcane Shot", "Serpent Sting" }) do one[n] = true end
+    F.ONE_MOB = one
+end
+-- a spell of yours seen (cast, channelled, a DoT of yours): its school, if its name is one of the above
+function F.Seed(id)
+    if type(id) ~= "number" or F.fixed[id] then return end
+    local n = SpellName(id)
+    local s = n and F.SCHOOL_BY_NAME[n]
+    if not s then return end
+    F.fixed[id] = true
+    F.schoolOf[id] = s
+    if F.ONE_MOB[n] then F.oneMob[id] = true end
 end
 function F.Speed(id)
     if F.SPEED[id] then return F.SPEED[id] end
@@ -421,7 +461,7 @@ end
 -- first once is outvoted by the next casts)
 F.votes = {}
 function F.Vote(id, school)
-    if not (id and school) then return end
+    if not (id and school) or F.fixed[id] then return end   -- (its school known by name: no vote changes it)
     local v = F.votes[id] or {}
     F.votes[id] = v
     v[school] = (v[school] or 0) + 1
@@ -439,7 +479,25 @@ function F.Channel(spellID, stop)
     local S = C_Spell
     local ok, harm = pcall(function() return S and S.IsSpellHarmful and Plain(S.IsSpellHarmful(id)) end)
     if ok and harm == false then F.channel = nil return end
-    F.channel = { id = id, icon = S and S.GetSpellTexture and Plain(S.GetSpellTexture(id)) or nil }
+    F.Seed(id)
+    F.channel = { id = id, icon = S and S.GetSpellTexture and Plain(S.GetSpellTexture(id)) or nil, at = GetTime() }
+end
+-- one of its ticks? Its school known: a hit in that school. Not known yet: alone, any but a physical one; in a group,
+-- only one that comes as a tick would (about a whole second after it began – the first never before 0.7 s) – each
+-- such a vote, the school with the most of them its (a stray hit outvoted by the next ticks)
+function F.ChannelTick(school, now)
+    local ch = F.channel
+    if not (ch and school) or (ch.stop and now - ch.stop >= 0.6) then return nil end
+    local known = F.schoolOf[ch.id]
+    if F.fixed[ch.id] then return known == school and ch or nil end
+    if school == 1 then return nil end
+    if IsInGroup and IsInGroup() then
+        local t = now - (ch.at or now)
+        local ph = t % 1
+        if t < 0.7 or (ph > 0.3 and ph < 0.7) then return nil end
+    end
+    F.Vote(ch.id, school)
+    return F.schoolOf[ch.id] == school and ch or nil
 end
 
 -- Your pet: its casts (Firebolt, Claw …) – the next hit in a moment is its, with the spell's icon; its swings: a
@@ -504,7 +562,7 @@ function F.ScanTarget()
         local ok, a = pcall(get, "target", i, "HARMFUL|PLAYER")
         if not ok or type(a) ~= "table" then break end
         local inst = Plain(a.auraInstanceID)
-        if inst then F.dots[inst] = { id = Plain(a.spellId), icon = Plain(a.icon) } end
+        if inst then F.dots[inst] = { id = Plain(a.spellId), icon = Plain(a.icon) }; F.Seed(F.dots[inst].id) end
     end
 end
 function F.TargetAuras(info)
@@ -513,7 +571,7 @@ function F.TargetAuras(info)
     if type(added) == "table" then
         for _, a in ipairs(added) do
             local inst = Plain(a.auraInstanceID)
-            if inst and MineAura(a) then F.dots[inst] = { id = Plain(a.spellId), icon = Plain(a.icon) } end
+            if inst and MineAura(a) then F.dots[inst] = { id = Plain(a.spellId), icon = Plain(a.icon) }; F.Seed(F.dots[inst].id) end
         end
     end
     local gone = Plain(info.removedAuraInstanceIDs)
@@ -590,14 +648,8 @@ function F.Mine(school, heal)
     end
     if not heal then
         -- your channel (Arcane Missiles, Blizzard …): its ticks while it lasts
-        local ch = F.channel
-        if ch and (not ch.stop or now - ch.stop < 0.6) then
-            local known = F.schoolOf[ch.id]
-            if school and ((known and known == school) or (not known and not physical)) then
-                if not known then F.Vote(ch.id, school) end
-                return true, ch.icon, "your channel"
-            end
-        end
+        local ch = F.ChannelTick(school, now)
+        if ch then return true, ch.icon, "your channel" end
         local pc = F.petCast
         if pc and now - pc.at < 1.6 and pc.hits < 2 and F.PetOn("target") then
             pc.hits = pc.hits + 1
@@ -732,7 +784,7 @@ function F.Combat(unit, action, flag, amount, school)
                 icon = icon or (sc and Icon(sc[4])) or MELEE, portrait = face })
         elseif action == "HEAL" then
             if Opt("flowIn") == false or F.Eating("hp") then return end   -- (eating: its ticks from your health)
-            F.Add("in", { pre = "+", n = amount, rgb = F.C.healIn, big = crit, icon = Icon("Spell_Holy_Heal") })
+            F.Add("in", { pre = "+", n = amount, rgb = F.C.healIn, icon = Icon("Spell_Holy_Heal") })   -- (a crit heal: not big – a hit on you is what counts)
         elseif action == "ENERGIZE" then
             if Opt("flowPower") == false or Opt("flowIn") == false or F.Eating("mp") then return end
             local word, rgb = PowerWord()
@@ -851,21 +903,19 @@ function F.AoeMine(unit, school)
     local now = GetTime()
     local physical = school == nil or school == 1
     local h = F.lastHarm
+    local grouped = IsInGroup and IsInGroup()
     if h and now - h.at <= 1.2 + (h.travel or 0) then
         local known = F.schoolOf[h.id]
-        if (known and known == school) or (not known and (not physical or not (IsInGroup and IsInGroup()))) then
+        if (known and known == school) or (not known and not grouped) then
             return true, h.icon or SchoolIcon(school), "your cast hits more than your target"
         end
     end
-    local ch = F.channel
-    if ch and (not ch.stop or now - ch.stop < 0.6) then
-        local known = F.schoolOf[ch.id]
-        if school and ((known and known == school) or (not known and not physical)) then return true, ch.icon, "your channel" end
-    end
-    if not (IsInGroup and IsInGroup()) and unit ~= F.petUnit and Threat(unit) then
+    local ch = F.ChannelTick(school, now)
+    if ch then return true, ch.icon, "your channel" end
+    if not grouped and unit ~= F.petUnit and Threat(unit) then
         return true, (physical and F.Swinging()) and F.SwingIcon() or nil, "you're alone, and it's fighting you"
     end
-    return false, nil, "not shown: not your target, not just after your cast"
+    return false, nil, "not shown: not your target, not just after your cast in its school, not your channel's tick"
 end
 function F.AoeCombat(unit, action, flag, amount, school)
     if not F.AoeOn() then return end
@@ -880,7 +930,7 @@ function F.AoeCombat(unit, action, flag, amount, school)
         local crit = flag == "CRITICAL" or flag == "CRUSHING"
         local sc = F.SCHOOL[school or 1]
         local rgb = crit and F.C.crit or (sc and { sc[1], sc[2], sc[3] }) or F.C.hit
-        F.Add("out", { n = amount, post = crit and "!" or "", rgb = rgb, big = crit, small = flag == "GLANCING", icon = icon, unit = unit })
+        F.Add("out", { n = amount, post = crit and "!" or "", rgb = rgb, small = not crit, icon = icon, unit = unit })   -- (a little smaller than your target's; a crit not big)
         local v = Plain(amount)
         if F.fight.start and type(v) == "number" then F.fight.dmg = F.fight.dmg + v end
     else
