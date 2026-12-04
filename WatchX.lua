@@ -4200,7 +4200,7 @@ end
         wipe(kosHeard)
         if n > 0 and db.kosTell ~= false then
             Print("|cffff3030KOS|r from " .. table.concat(who, ", ", 1, math.min(3, #who)) .. (#who > 3 and " and more" or "")
-                .. ": " .. n .. (n == 1 and " player" or " players") .. " |cffaaaaaa(History > KOS)|r")
+                .. ": " .. n .. (n == 1 and " player" or " players") .. " |cffaaaaaa(Enemies > KOS)|r")
         end
     end
     local function KOSRefresh(key)
@@ -5138,7 +5138,7 @@ end
         return to
     end
     function ns.KOSSendNow()
-        if not KOSShare() then Print("KOS sharing is off – Settings > Enemies > Share my KOS list.") return end
+        if not KOSShare() then Print("KOS sharing is off – Settings > KOS & bounties > Share my KOS list.") return end
         local to = KOSWhere()
         if #to == 0 then Print("Nobody to send your KOS list to: you're in no guild, and no friend is online.") return end
         lastReply = nil
@@ -5472,7 +5472,7 @@ end
                         local names = {}
                         for i = 1, math.min(3, #due) do names[i] = Show(due[i].w.by) .. " " .. Money(due[i].copper or 0) end
                         Print("|cffffd100Owed to you:|r " .. table.concat(names, ", ") .. (#due > 3 and (" and " .. (#due - 3) .. " more") or "")
-                            .. " |cffaaaaaa(History > Wanted)|r")
+                            .. " |cffaaaaaa(Enemies > Wanted)|r")
                     end
                 end
             end) end)

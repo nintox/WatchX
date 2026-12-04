@@ -268,7 +268,7 @@ ns.TITLE_BTNS = {
     { key = "me", name = "Me", ic = "head", tip = "your own page: kills, deaths, bounties  ·  /wx me", run = function() ns.ShowHistory("me") end },
     { key = "all", name = "All players", ic = "swords", tip = "everyone you've met, newest first", run = function() ns.ShowHistory("all") end },
     { key = "kos", name = "KOS", ic = "skull", tip = "your kill-on-sight list", run = function() ns.ShowHistory("kos") end },
-    { key = "guilds", name = "KOS guilds", ic = "tabard", tip = "whole guilds on kill on sight", run = function() ns.ShowHistory("guilds") end },
+    { key = "guilds", name = "Guilds", ic = "tabard", tip = "every guild you've met – KOS guilds first", run = function() ns.ShowHistory("guilds") end },
     { key = "wanted", name = "Wanted", ic = "coin", tip = "every bounty: who, how much, who posted it", run = function() ns.ShowHistory("wanted") end },
     { key = "bounty", name = "Post a bounty", tex = "Interface\\Icons\\INV_Misc_Coin_01", tip = "gold on a player's head – your target, or a name you type",
       run = function() if ns.ShowBounty then ns.ShowBounty() end end },
@@ -768,7 +768,7 @@ StaticPopupDialogs["WATCHX_TAKEDOWN"] = {
 }
 
 StaticPopupDialogs["WATCHX_RESET"] = {
-    text = "Reset all kill and respawn data for all mobs?",
+    text = "Forget when each rare was last killed? Every respawn timer starts over.",
     button1 = YES, button2 = NO,
     OnAccept = function() ns.ResetData() end,
     timeout = 0, whileDead = true, hideOnEscape = true,
@@ -1239,7 +1239,7 @@ function ns.EnemyMenu(anchor, key)
     if not enemy then
         local items = {
             { r.note and "Edit note" or "Add note", function() StaticPopup_Show("WATCHX_NOTE", r.name, nil, key) end },
-            { r.avoid and "|cffffc090Remove from avoid list|r" or "|cffff8040Avoid – don't play with|r", function() ns.SetAvoid(key, not r.avoid) end },
+            { r.avoid and "|cffffc090Take off Avoid|r" or "|cffff8040Avoid – don't play with|r", function() ns.SetAvoid(key, not r.avoid) end },
             { "", head = true },
             { "|cff909090Forget this player...|r", function() StaticPopup_Show("WATCHX_FORGET", r.name, nil, key) end },
         }
@@ -1248,7 +1248,7 @@ function ns.EnemyMenu(anchor, key)
     end
     -- whole lines in one colour: red = KOS, gold = bounty; then where to tell, each in its chat's colour
     local items = {
-        { r.kos and "|cffff9090Remove from KOS|r" or "|cffff4040Kill on sight (KOS)|r", function() ns.SetKOS(key, not r.kos) end },
+        { r.kos and "|cffff9090Take off KOS|r" or "|cffff4040Put on KOS|r", function() ns.SetKOS(key, not r.kos) end },
     }
     if r.guild then
         local gk = ns.db.kosGuilds[r.guild:lower()]
@@ -1272,11 +1272,11 @@ function ns.EnemyMenu(anchor, key)
         if st.open then items[#items + 1] = { "|cffffa000Edit bounty|r", function() ns.ShowBounty(key) end } end
         items[#items + 1] = { "|cffffc860Take the bounty down...|r", function() StaticPopup_Show("WATCHX_TAKEDOWN", r.name, nil, key) end }
     else
-        items[#items + 1] = { "|cffffa000WANTED – put a bounty on them|r", function() ns.ShowBounty(key) end }
+        items[#items + 1] = { "|cffffa000Post a bounty|r", function() ns.ShowBounty(key) end }
     end
     items[#items + 1] = { r.note and "Edit note" or "Add note", function() StaticPopup_Show("WATCHX_NOTE", r.name, nil, key) end }
     if r.avoid then   -- (an enemy on it from before: only to take them off)
-        items[#items + 1] = { "|cffffc090Remove from avoid list|r", function() ns.SetAvoid(key, false) end }
+        items[#items + 1] = { "|cffffc090Take off Avoid|r", function() ns.SetAvoid(key, false) end }
     end
 
     -- tell others about this one: who, level, class, guild, KOS / WANTED with the reward, where you are
@@ -2434,7 +2434,7 @@ local function BuildSettings()
 
     -- the second page: the rare scan and how alerts look
     local alertsPage = NewPage(nil, "Alerts & scan", "Alerts & scan", "the rare scan, the mini bar and the red alert")
-    section("MODULE & PROFILE")
+    section("ON / OFF & PROFILE")
     check("Rare scan", "rare mobs and the names you watch",
         function() return db().scanOn ~= false end, function(v) ns.SetScan(v) end)
     do
@@ -2457,9 +2457,9 @@ local function BuildSettings()
         y = y - 30
     end
     section("RARE SCAN")
-    check("Any enemy player", "PvP",
+    check("Alert on any enemy player", "outside instances",
         function() return db().enemyPlayers end, function(v) ns.SetEnemyPlayers(v) end)
-    check("Any friendly player", "not in cities",
+    check("Alert on any friendly player", "not in cities",
         function() return db().friendlyPlayers end, function(v) ns.SetFriendlyPlayers(v) end, true)
     y = y - 4
     -- The watch list: type a name and press Add (or target something and press Add target). Every name
@@ -2505,7 +2505,7 @@ local function BuildSettings()
     local browse = Button(o, "Browse rares", 104, 22, function() ns.ShowRares() end)
     browse:SetPoint("LEFT", addT, "RIGHT", 6, 0)
     browse:SetScript("OnEnter", function(self)
-        Tip(self, "Rare catalogue", "Every rare mob in the game – search by name or zone, near your level or in "
+        Tip(self, "Browse rares", "Every rare mob in the game – search by name or zone, near your level or in "
             .. "this zone, and click one to watch it.")
     end)
     browse:SetScript("OnLeave", GameTooltip_Hide)
@@ -2597,12 +2597,24 @@ local function BuildSettings()
     page.watchEntry, page.watchChips = entry, chips
     y = y - math.ceil((ns.MAX_CUSTOM + #ns.PRESETS) / COLS) * CHIP_H - 4
 
+    check("Spots on the map", "where to stand for the rares you watch",
+        function() return db().mapSpots ~= false end,
+        function(v) db().mapSpots = v; if ns.UpdateMapPins then ns.Safe("map pins", ns.UpdateMapPins) end end)
+    do
+        local reset = Button(o, "Forget respawn times", 150, 22, function() StaticPopup_Show("WATCHX_RESET") end)
+        reset:SetPoint("TOPLEFT", o, "TOPLEFT", L, y - 4)
+        local rh = o:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+        rh:SetPoint("LEFT", reset, "RIGHT", 10, 0)
+        rh:SetText("when each rare was last killed – its respawn timer starts over")
+        y = y - 34
+    end
+
     section("ALERTS")
-    check("Phone alerts", "ntfy / Discord",
+    check("Phone alerts", "ntfy / Discord – your links: WatchX page, Phone",
         function() return db().whisper end, function(v) db().whisper = v end)
     check("Instant alerts", "with a screenshot",
         function() return db().instant ~= false end, function(v) db().instant = v; db().instantOK = nil end, true)
-    check("Alert on death", "when it's killed",
+    check("Alert when it dies", "a watched mob is killed",
         function() return db().notifyDeath end, function(v) db().notifyDeath = v end)
     check("Sound", "raid warning",
         function() return db().sound end, function(v) db().sound = v end, true)
@@ -2610,15 +2622,13 @@ local function BuildSettings()
     section("DISPLAY")
     check("Mini bar", "status on screen",
         function() return db().show end, function(v) ns.SetMiniShown(v) end)
-    check("Only on alerts", "hidden until a hit",
+    check("…only on alerts", "hidden until one comes",
         function() return db().miniQuiet end, function(v) db().miniQuiet = v end, true)
     check("Auto-hide", "when nothing is watched",
         function() return db().hideIdle end, function(v) db().hideIdle = v end)
-    check("Alert in the mini bar's spot", "off: own spot",
+    check("Red alert where the mini bar is", "off: its own place (Unlock bars)",
         function() return db().alertSame ~= false end, function(v) db().alertSame = v end, true)
-    local reset = Button(o, "Reset timers", 110, 22, function() StaticPopup_Show("WATCHX_RESET") end)
-    reset:SetPoint("TOPLEFT", o, "TOPLEFT", L, y - 4)
-    y = y - 34
+    y = y - 8
 
     closeCard()
     alertsPage:SetScript("OnShow", OnShow)
@@ -2798,7 +2808,7 @@ do
         f:SetScript("OnDragStart", f.StartMoving)
         f:SetScript("OnDragStop", f.StopMovingOrSizing)
         f:SetClampedToScreen(true)
-        Window(f, "Rare catalogue", 200)
+        Window(f, "Browse rares", 200)
         tinsert(UISpecialFrames, "WatchXRares")
         CloseX(f)
         cat = f
@@ -2937,7 +2947,7 @@ function ns.ListFilterOptions(tab)
     end
     table.sort(names, function(a, b) return a:lower() < b:lower() end)
     for _, n in ipairs(names) do out[#out + 1] = { "from:" .. n, "From " .. n:gsub("%-", " ") } end
-    out[#out + 1] = { "guild", "By their guild" }
+    out[#out + 1] = { "guild", "Only through a KOS guild" }
     return out
 end
 function ns.ListFilterPasses(f, key, r, kos)
@@ -3009,7 +3019,7 @@ local GCOLS = {   -- guilds
     { key = "kills", label = "Kills", w = 50, j = "CENTER", num = true },
     { key = "deaths", label = "Deaths", w = 56, j = "CENTER", num = true },
     { key = "lastSeen", label = "Last seen", w = 80, j = "RIGHT", num = true },
-    { key = "kos", label = "Blacklist", w = 100, j = "CENTER", num = true },
+    { key = "kos", label = "KOS guild", w = 100, j = "CENTER", num = true },
 }
 local WCOLS = {   -- the Wanted tab: one bounty a row
     { key = "name", label = "Name", w = 150, j = "LEFT" },
@@ -3108,8 +3118,8 @@ local function BuildHistory()
     local prev
     -- the enemy side first; Avoid on its own at the end, apart and in orange: people on your side you don't play with
     ns.UseIcons()
-    for _, t in ipairs({ { "all", "All players", "head" }, { "kos", "KOS", "skull" }, { "guilds", "KOS guilds", "tabard" },
-            { "wanted", "Wanted", "coin" }, { "notes", "Notes", "note" }, { "standings", "Standings", "crown" },
+    for _, t in ipairs({ { "all", "All players", "head" }, { "kos", "KOS", "skull" }, { "guilds", "Guilds", "tabard" },
+            { "wanted", "Wanted", "coin" }, { "notes", "Notes", "note" }, { "standings", "Killboard", "crown" },
             { "avoid", "|cffff9a40Avoid|r", "pass" }, { "me", "|cffffd100Me|r", "head" } }) do
         local b = FlatButton(f, t[2], 78, 24, function()
             f.tab = t[1]
@@ -3210,7 +3220,7 @@ local function BuildHistory()
     f.addG:SetAutoFocus(false)
     f.addG.hint = f.addG:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     f.addG.hint:SetPoint("LEFT", f.addG, "LEFT", 2, 0)
-    f.addG.hint:SetText("Guild to blacklist...")
+    f.addG.hint:SetText("Guild to KOS...")
     local function addGuild()
         local t = ns.Trim(f.addG:GetText())
         if t ~= "" then ns.SetGuildKOS(t, true); f.addG:SetText("") end   -- (History follows: SetGuildKOS marks it)
@@ -3219,9 +3229,9 @@ local function BuildHistory()
     f.addG:SetScript("OnEnterPressed", addGuild)
     f.addG:SetScript("OnEditFocusGained", function(self) self.hint:Hide() end)
     f.addG:SetScript("OnEditFocusLost", function(self) self.hint:SetShown(self:GetText() == "") end)
-    f.addGB = FlatButton(f, "Blacklist", 70, 20, addGuild)
+    f.addGB = FlatButton(f, "KOS guild", 76, 20, addGuild)
     f.addGB:SetPoint("LEFT", f.addG, "RIGHT", 6, 0)
-    f.addW = FlatButton(f, "+ Add bounty", 120, 22, function() ns.ShowBounty() end)
+    f.addW = FlatButton(f, "Post a bounty", 120, 22, function() ns.ShowBounty() end)
     f.addW:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 240, 10)
     f.addW:SetScript("OnEnter", function(self)
         Tip(self, "Add a bounty", "Anyone: type the name (your target is filled in), a reward and a note. "
@@ -3276,7 +3286,7 @@ function ns.RefreshHistory()
         for _, h in ipairs(f.heads) do h:Hide() end
         f.addG:Hide(); f.addGB:Hide(); f.addW:Hide(); f.stWanted:Hide(); f.stHunt:Hide()
         f.count:SetText("")
-        f.hint:SetText("< Back: the list again  ·  More...: avoid, tell your guild or friends, forget")
+        f.hint:SetText("< Back: the list again  ·  More...: the guild, tell others, forget")
         return
     end
     if f.pc then f.pc:Hide() end
@@ -3314,7 +3324,7 @@ function ns.RefreshHistory()
         or wantedTab and "Click a bounty: its card  ·  right-click: edit, take down, mark paid"
         or huntersView and "Hover: who they've killed, and who's killed them"
         or standTab and "Hover: who they've killed and who's hunted them  ·  click: KOS, note, bounty"
-        or "Click a player: their card  ·  double-click: the whole player card  ·  right-click: KOS, note, forget")
+        or "Click: details on the right  ·  double-click: full page  ·  right-click: KOS, bounty, note, forget")
     -- headers
     local srt = f.sort[f.SortSet()]
     local x = 12
@@ -3626,8 +3636,13 @@ do
         end
         if r.avoid then badges[#badges + 1] = "|cffff9a40Avoid|r" end
         pc.badges:SetText(#badges > 0 and table.concat(badges, "    ") or "|cff808080Not on KOS, no bounty|r")
-        SetButtonText(pc.kos, r.kos and "|cffff9090Take off KOS|r" or "|cffff4040KOS|r")
-        SetButtonText(pc.bounty, r.wanted and "|cffffa000Bounty...|r" or "|cffffa000Put a bounty|r")
+        SetButtonText(pc.kos, r.kos and "|cffff9090Take off KOS|r" or "|cffff4040Put on KOS|r")
+        -- (a friendly player – on your Avoid list – gets no KOS or bounty; someone else's bounty: only they change it)
+        local enemy = not ns.IsEnemyRecord or ns.IsEnemyRecord(f.pcKey, r)
+        local theirs = r.wanted and not ns.WantedMine(r.wanted)
+        pc.kos:SetShown(enemy and true or false)
+        pc.bounty:SetShown((enemy and not theirs) and true or false)
+        SetButtonText(pc.bounty, r.wanted and "|cffffa000Edit bounty|r" or "|cffffa000Post a bounty|r")
         SetButtonText(pc.note, r.note and "Edit note" or "Note")
         -- Seen
         local L = pc.boxes[1].lines
@@ -3970,7 +3985,7 @@ do
         L:Line(nil, "|cff9d9282Notes written|r", tostring(s.notes or 0))
         L:Line(nil, "|cff9d9282Avoid|r", tostring(s.avoid or 0))
         L:Line(nil, "|cff9d9282Enemies met|r", (s.met or 0) .. " · " .. (s.guilds or 0) .. " guilds")
-        L:Head("Cards this week", TH.head[1], TH.head[2], TH.head[3])
+        L:Head("Warnings this week", TH.head[1], TH.head[2], TH.head[3])
         L:Line(SKULL, "KOS", tostring(s.cards and s.cards.kos or 0))
         L:Line(COIN, "WANTED", tostring(s.cards and s.cards.wanted or 0))
         L:Line(STEALTH, "Stealth", tostring(s.cards and s.cards.stealth or 0))
@@ -4052,7 +4067,7 @@ do
         local f = history
         local on = ns.db.kosGuilds[g:lower()] ~= nil
         ns.ShowMenu(anchor, "<" .. g .. ">", {
-            { on and "Take off the blacklist" or "|cffff4040Blacklist (KOS guild)|r", function() ns.SetGuildKOS(g, not on) end },
+            { on and "Take the guild off KOS" or "|cffff4040KOS guild|r", function() ns.SetGuildKOS(g, not on) end },
             { "Show its players", function()
                 f.backTo = { tab = "guilds", search = f.search:GetText() }
                 f.tab, f.guildFilter, f.guildName = "all", g:lower(), g
@@ -4402,7 +4417,10 @@ do
         else
             Buttons(card, { { "Player card", 84, function() ns.ShowPlayerCard(key) end },
                 { r.kos and "|cffff9090Off KOS|r" or "|cffff4040KOS|r", 66, function() ns.SetKOS(key, not r.kos); ns.RefreshHistory() end },
-                { "|cffffa000Bounty|r", 62, function() if ns.ShowBounty then ns.ShowBounty(key) end end },
+                { (r.wanted and not ns.WantedMine(r.wanted)) and "|cff808080Bounty|r" or "|cffffa000Bounty|r", 62, function()
+                    if r.wanted and not ns.WantedMine(r.wanted) then ns.Print("That bounty is " .. ((r.wanted.by or "someone"):gsub("%-", " ")) .. "'s – only they can change it.") return end
+                    if ns.ShowBounty then ns.ShowBounty(key) end
+                end },
                 { "Note", 52, function() StaticPopup_Show("WATCHX_NOTE", r.name, nil, key) end } })
         end
         return true
@@ -5394,7 +5412,7 @@ function ns.BuildNearbySettings()
     ex:SetPoint("TOPLEFT", o, "TOPLEFT", L, y)
     local clr = Button(o, "Clear list", 110, 24, function() wipe(ns.nearby); ns.RefreshUI() end)
     clr:SetPoint("LEFT", ex, "RIGHT", 8, 0)
-    local hist = Button(o, "History...", 110, 24, function() HideBlizzardMenus(); ns.ShowHistory() end)
+    local hist = Button(o, "Enemies window...", 130, 24, function() HideBlizzardMenus(); ns.ShowHistory() end)
     hist:SetPoint("LEFT", clr, "RIGHT", 8, 0)
     y = y - 34
 
@@ -5455,7 +5473,7 @@ function ns.BuildNearbySettings()
         function() return db().stealthSound ~= false end, function(v) db().stealthSound = v end)
     for _, k in ipairs(ns.SOUND_KINDS) do soundRow(k.kind, k.label, k.hint) end
 
-    heading("TELL YOUR GROUP")
+    heading("TELL OTHERS")
     -- two columns: what your party / raid hears, and what your guild hears
     do
         local COLP, COLG, COLF = L + 330, L + 430, L + 530
@@ -5598,8 +5616,8 @@ function ns.BuildNearbySettings()
         "|cffaaaaaa•|r  |cffd8a0ffSTEALTH|r = went into Stealth, Vanish, Prowl or Shadowmeld – and the warning pops up.",
         "|cffaaaaaa•|r  Needs |cffffd100enemy nameplates|r (key V). In dungeons and raids it's faded (or hidden, if ticked).",
         "|cffaaaaaa•|r  |cffffd100Right-click a row|r: KOS, avoid, KOS the guild, announce them, a note.",
-        "|cffaaaaaa•|r  |cffffd100History|r: everyone you've seen, with kills, deaths, last seen and notes.",
-        "|cffaaaaaa•|r  Nothing goes to your phone – that's the WatchX page (Any enemy player).",
+        "|cffaaaaaa•|r  |cffffd100The Enemies window|r: everyone you've seen, with kills, deaths, last seen and notes.",
+        "|cffaaaaaa•|r  Nothing goes to your phone – for that: Alert on any enemy player (Alerts & scan).",
         "|cff808080/wx enemies on · off · test|r",
     }, "\n"))
     y = y - (help:GetStringHeight() or 200) - 12
@@ -5843,6 +5861,14 @@ function ns.BuildNearbySettings()
         if type(issecretvalue) == "function" and g and issecretvalue(g) then g = nil end
         if type(g) == "string" and g ~= "" then ns.SetGuildKOS(g, true) else ns.Print("Target a player in a guild first.") end
     end)
+    do   -- the whole list, in the Enemies window (the chips below: the first ones)
+        local kl = Button(o, "KOS list...", 120, 22, function() ns.ShowHistory("kos") end)
+        kl:SetPoint("TOPLEFT", o, "TOPLEFT", L, y)
+        local kh = o:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+        kh:SetPoint("LEFT", kl, "RIGHT", 10, 0)
+        kh:SetText("everyone on it, in the Enemies window – click a name below: off KOS")
+        y = y - 30
+    end
     -- the KOS guilds and players as small chips with an ×
     local kosO = o
     local chips, CH, CW = {}, 22, 190
@@ -5898,7 +5924,7 @@ function ns.BuildNearbySettings()
             if it then
                 local c = chip(i)
                 if i == CHIP_MAX and more > 0 then
-                    c.text:SetText("|cffaaaaaa+" .. (more + 1) .. " more – see History|r")
+                    c.text:SetText("|cffaaaaaa+" .. (more + 1) .. " more – KOS list...|r")
                     c.remove = nil
                     c.del:Hide()
                 else
@@ -5976,7 +6002,7 @@ function ns.BuildNearbySettings()
         local n = 0
         for _, r in pairs(db().enemies) do if r.avoid then n = n + 1 end end
         avoidCount:SetText(n == 0 and "Nobody yet – right-click a player (their frame, the target, a name in chat): Avoid. Or add one above."
-            or (n .. (n == 1 and " player" or " players") .. " on your avoid list. Their notes are the same notes as in History."))
+            or (n .. (n == 1 and " player" or " players") .. " on your avoid list. Their notes are the same notes as in the Enemies window."))
     end
     y = y - 36
     closeCard()
@@ -7049,7 +7075,7 @@ local function BuildNearby()
     f:SetScript("OnEnter", function(self)
         if moving then return end
         Tip(self, "Enemies", "Enemy players around you. Click a row to target.",
-            "|cffffd100Click here:|r everyone you've met (History)  ·  |cffffd100Right-click:|r unlock bars (then right-click it again: settings)")
+            "|cffffd100Click here:|r everyone you've met (the Enemies window)  ·  |cffffd100Right-click:|r unlock bars (then right-click it again: settings)")
     end)
     f:SetScript("OnLeave", GameTooltip_Hide)
     ns.MoveHover(f, function(self) return not self.attached end)
@@ -18678,7 +18704,7 @@ do (function()
         -- Avoid: friendly players (who you'd group with) – not an enemy, unless already on it (to take them off)
         local enemy = hostile or (not unit and r and ns.IsEnemyRecord(key, r))
         if avoid or not enemy then
-            root:CreateButton(avoid and "Remove from avoid list" or "|cffff8040Avoid|r – don't play with", function()
+            root:CreateButton(avoid and "Take off Avoid" or "|cffff8040Avoid|r – don't play with", function()
                 ns.EnemyRecord(key, full)
                 ns.SetAvoid(key, not avoid)
                 if not avoid then StaticPopup_Show("WATCHX_NOTE", full, nil, key) end   -- why: a note right away
@@ -22026,7 +22052,7 @@ do (function()
         { title = "KOS, bounties and the Killboard", img = "killboard",
           text = "Put players – or whole guilds – on kill on sight, and gold on a player's head (WANTED). Your KOS list and bounties go to your guild and friends who run WatchX, and theirs come to you.\n\nThe Killboard ranks you, your guild and your friends by KOS kills, then bounties.",
           how = { "|cffffd100Right-click a player|r (their frame, the target, a row) – KOS, Avoid, a note",
-                  "|cffffd100The Killboard|r – click the Enemies title, then Standings · or |cffffd100/wx standings|r",
+                  "|cffffd100The Killboard|r – the crown in the Enemies list's title · or |cffffd100/wx standings|r",
                   "|cffffd100Your own page|r – Me · or |cffffd100/wx me|r  ·  |cffffd100/wx kos|r – who your KOS list reached",
                   "|cffffd100Killed?|r who was on you, and how much each dealt – |cffffd100/wx death|r",
                   "|cffffd100At a mailbox|r – one button pays every bounty you owe",
