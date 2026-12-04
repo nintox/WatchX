@@ -49,7 +49,8 @@ function methods:GetTop() return 500 end function methods:GetBottom() return 480
 function methods:GetCenter() return 150, 490 end
 function methods:GetRect() return 100, 480, 100, 20 end
 function methods:GetNumPoints() return #self.__points end
-function methods:SetPoint(...) self.__points[#self.__points+1]={...} end
+-- like the game: a point set again (the same name) takes the old one's place
+function methods:SetPoint(...) local p={...}; for i, q in ipairs(self.__points) do if q[1]==p[1] then self.__points[i]=p return end end self.__points[#self.__points+1]=p end
 function methods:ClearAllPoints() self.__points={} end
 function methods:GetPoint(i) local p=self.__points[i or 1]; if p then return unpack(p) end end
 function methods:SetAllPoints() end

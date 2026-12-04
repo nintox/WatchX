@@ -8,7 +8,8 @@
 -- Forever has no combat log for addons: it's what the game says of you and your target (UNIT_COMBAT – the numbers
 -- may be hidden in a fight; the game still draws them), the chat's loot / reputation / honor / skill lines, and your
 -- XP and money as they change. The game's own combat text is switched off while this is on, and back after.
--- Nothing each frame: each line is the game's own animation; an event only places it.
+-- Each frame only while lines are up: one small mover sets each line's place and fade (the game hides your target's
+-- numbers in a fight, and those words don't follow an animation – their place they do follow).
 local _, ns = ...
 
 local F = {}
@@ -106,31 +107,63 @@ local function Font(fs, size)
     local file, _, flags = fs:GetFont()
     if file then pcall(fs.SetFont, fs, file, size, (flags and flags ~= "") and flags or "OUTLINE") end
 end
+-- Each line is moved by its place (SetPoint), not by an animation: in a fight the game hides your target's numbers
+-- from addons, and such words don't follow an animation – the icon rose and the number stayed where it began. One
+-- small mover, only while lines are up: per line a SetPoint, its fade and a crit's pop – no tables, nothing else.
+local live, nLive = {}, 0
+local mover = CreateFrame("Frame")
+mover:Hide()
+local POP, POPZ = 0.22, 2.5   -- (a crit: 2.5 times its size, down to it in 0.22 s)
+local function Finish(l)   -- its time over, or put away early: hidden, back in its lane's pool
+    l:Hide()
+    l.gone = true
+    local lane = l.lane
+    if l.plate then l.plate = nil; lane.onPlates = math.max(0, (lane.onPlates or 1) - 1) end
+    if not lane.busy[l] then return end
+    lane.busy[l] = nil
+    lane.n = math.max(0, lane.n - 1)
+    lane.free[#lane.free + 1] = l
+end
+F.Finish = Finish
+local function Place(l, t)
+    local z = 1
+    if l.big and t < POP then local p = 1 - t / POP; z = 1 + (POPZ - 1) * p * p end   -- (quick at first, then settles)
+    if z ~= l.z then l.z = z; l:SetScale(z) end
+    l:SetPoint("CENTER", l.anchor, l.rel, 0, (l.y0 + l.vy * t + l.bump) / z)   -- (offsets are in its own scale)
+    local a = t > l.fadeAt and math.max(0, 1 - (t - l.fadeAt) / l.fadeT) or 1
+    if a ~= l.a then l.a = a; l.fs:SetAlpha(a); l.icon:SetAlpha(a) end
+end
+mover:SetScript("OnUpdate", function()
+    local now, i = GetTime(), 1
+    while i <= nLive do
+        local l = live[i]
+        local t = now - l.t0
+        if l.gone or t >= l.dur then
+            if not l.gone then Finish(l) end
+            l.live = nil
+            live[i] = live[nLive]; live[nLive] = nil; nLive = nLive - 1
+        else
+            Place(l, t)
+            i = i + 1
+        end
+    end
+    if nLive == 0 then mover:Hide() end
+end)
+function F.Busy() return mover:IsShown() end
+-- every line away at once (combat text off, the tests)
+function F.Clear()
+    for i = 1, nLive do local l = live[i]; if not l.gone then Finish(l) end; l.live = nil; live[i] = nil end
+    nLive = 0
+    mover:Hide()
+end
 local function NewLine(lane)
     local l = CreateFrame("Frame", nil, lane)
     l:SetSize(2, 2)
+    l.lane = lane
     l.fs = l:CreateFontString(nil, "OVERLAY")
     l.fs:SetWordWrap(false)
-    l.icon = l:CreateTexture(nil, "ARTWORK")   -- (placed on the line itself, never on the words: F.Layout)
+    l.icon = l:CreateTexture(nil, "ARTWORK")   -- (placed on the line itself, beside the words: F.Layout)
     l.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-    l.ag = l:CreateAnimationGroup()
-    l.move = l.ag:CreateAnimation("Translation")
-    l.fade = l.ag:CreateAnimation("Alpha")
-    l.fade:SetFromAlpha(1)
-    l.fade:SetToAlpha(0)
-    l.pop = l.ag:CreateAnimation("Scale")
-    if l.pop.SetScaleFrom then pcall(l.pop.SetScaleFrom, l.pop, 1.7, 1.7); pcall(l.pop.SetScaleTo, l.pop, 1, 1)
-    elseif l.pop.SetScale then pcall(l.pop.SetScale, l.pop, 1, 1) end
-    l.pop:SetDuration(0.22)
-    if l.pop.SetSmoothing then l.pop:SetSmoothing("OUT") end
-    l.ag:SetScript("OnFinished", function()
-        l:Hide()
-        if l.plate then l.plate = nil; lane.onPlates = math.max(0, (lane.onPlates or 1) - 1) end
-        if not lane.busy[l] then return end
-        lane.busy[l] = nil
-        lane.n = math.max(0, lane.n - 1)
-        lane.free[#lane.free + 1] = l
-    end)
     l.size = 0
     return l
 end
@@ -143,7 +176,7 @@ local function BuildLane(k)
     f:SetClampedToScreen(true)
     f:SetMovable(true)
     f:EnableMouse(false)
-    f.key, f.free, f.busy, f.n, f.lastAt, f.lastY = k, {}, {}, 0, -99, 0
+    f.key, f.free, f.busy, f.n = k, {}, {}, 0
     K.LoadPoint(f, "flow" .. k .. "Point", def.point)
     f:SetScale(Scale(k))
     -- unlocked: a box to drag, with a line of it in it
@@ -182,12 +215,8 @@ function F.Label(f)
     f.label:Set(f, "|cffffd100" .. F.LANES[f.key].title .. "|r · drag to move · wheel: size (" .. math.floor(Scale(f.key) * 100 + 0.5) .. "%)")
 end
 
--- Over your target: your hits rise from its nameplate (not one the game keeps from addons) – fanned out, the next a
--- little left, then right, each drifting outward as it rises; a crit in the middle. No nameplate: the lane.
--- The columns as far apart as a line is wide (its icon and four figures – a crit in the middle too), so an icon never
--- sits beside the next column's number.
-local FAN = { 0, -1, 1 }   -- (three columns over the plate: the middle, left, right)
-function F.ColumnGap() return math.floor(SIZE() * 5.5 + 0.5) end
+-- Over your target: your hits rise from its nameplate (not one the game keeps from addons), one over the other – the
+-- newest at the bottom, the older ones pushed up – crits big. No nameplate: the lane.
 function F.PlateOf(unit)
     if not (C_NamePlate and C_NamePlate.GetNamePlateForUnit) then return end
     local ok, plate = pcall(C_NamePlate.GetNamePlateForUnit, unit or "target")
@@ -197,23 +226,13 @@ function F.PlateOf(unit)
     if plate.IsShown and not plate:IsShown() then return end
     return plate
 end
-local function Done(lane, l)   -- (a line put away before its time)
-    l.ag:Stop()
-    l:Hide()
-    if l.plate then l.plate = nil; lane.onPlates = math.max(0, (lane.onPlates or 1) - 1) end
-    if lane.busy[l] then
-        lane.busy[l] = nil
-        lane.n = math.max(0, lane.n - 1)
-        lane.free[#lane.free + 1] = l
-    end
-end
 -- a nameplate gone (the mob out of sight, dead): the lines on it with it
 function F.PlateGone(unit)
     local lane = lanes.out
     if not (lane and lane.onPlates and lane.onPlates > 0) then return end
     local ok, plate = pcall(C_NamePlate.GetNamePlateForUnit, unit)
     if not ok or not plate then return end
-    for l in pairs(lane.busy) do if l.plate == plate then Done(lane, l) end end
+    for l in pairs(lane.busy) do if l.plate == plate then Finish(l) end end
 end
 
 -- The icon and the words side by side, the two centred on the line – both placed on the line itself (a hidden number's
@@ -231,8 +250,8 @@ function F.Layout(l, plain, icon, size)
 end
 
 -- A line in a lane: o = { text | pre, n (a number – hidden ones too), post; rgb; icon (portrait: a unit's face); big;
--- small; unit (over your target: whose nameplate – your target's unless said) }. A line that comes
--- right after another starts below it, so they never sit on each other. Returns the line.
+-- small; unit (over your target: whose nameplate – your target's unless said); plate (the Test's stand-in) }. Each new
+-- line starts at the bottom and pushes the ones still up over it, so they never sit on each other. Returns the line.
 function F.Add(k, o)
     if not LaneOn(k) then return nil end
     local lane = BuildLane(k)
@@ -272,54 +291,43 @@ function F.Add(k, o)
     end
     F.Layout(l, plain, icon, size)
     l.plainLine = plain and icon or nil
-    -- where it starts
+    -- where it starts: at the bottom – the newest always there – and the ones still up over the same place pushed up
+    -- as far as needed, so the order reads from the top: the first, then the next … the last at the bottom
     local now, h = GetTime(), size + 6
-    local dur = def.dur * (o.big and 1.25 or 1)   -- (a crit stays a little longer)
-    l:ClearAllPoints()
     local plate = k == "out" and Opt("flowOnTarget") == true and (o.plate or F.PlateOf(o.unit or "target")) or nil
     if l.plate then lane.onPlates = math.max(0, (lane.onPlates or 1) - 1) end
     l.plate = plate
-    if plate then
-        -- over the plate: three columns – the one with the most room (a crit: the middle if it has room); in it,
-        -- under the one before if that hasn't risen clear yet
-        local vr = def.rise * 0.8 / def.dur
-        lane.cols = lane.cols or {}
-        local f = lane.fan or 0
-        local order = o.big and { 1, 2, 3 } or { f % 3 + 1, (f + 1) % 3 + 1, (f + 2) % 3 + 1 }
-        local best, bestY
-        for _, i in ipairs(order) do
-            local c = lane.cols[i]
-            local cy = c and math.min(0, c.y + vr * (now - c.at) - h) or 0
-            if not bestY or cy > bestY + 0.5 then best, bestY = i, cy end
+    local anchor = plate or lane
+    if plate then lane.onPlates = (lane.onPlates or 0) + 1 end
+    l.anchor, l.rel = anchor, plate and "TOP" or "CENTER"
+    l.y0 = plate and (14 + h * 0.5) or 0
+    l.vy = def.rise * (plate and 0.8 or 1) / def.dur   -- (all as fast: none overtakes another)
+    l.bump, l.h, l.big, l.t0 = 0, h, o.big, now
+    l.dur = def.dur * (o.big and 1.25 or 1)   -- (a crit stays a little longer)
+    l.fadeT = math.min(0.7, l.dur / 3)
+    l.fadeAt = l.dur - l.fadeT
+    local low, lowY
+    for i = 1, nLive do
+        local m = live[i]
+        if m ~= l and not m.gone and m.anchor == anchor then
+            local my = m.y0 + m.vy * (now - m.t0) + m.bump - m.h * 0.5   -- (its bottom edge)
+            if not lowY or my < lowY then low, lowY = m, my end
         end
-        bestY = math.max(bestY, -1.5 * h)
-        lane.cols[best] = { at = now, y = bestY }
-        if not o.big then lane.fan = best end
-        local x = FAN[best] * F.ColumnGap()
-        l:SetPoint("CENTER", plate, "TOP", x, 14 + h * 0.5 + bestY)
-        l.move:SetOffset(x * 0.5, def.rise * 0.8)
-        lane.onPlates = (lane.onPlates or 0) + 1
-    else
-        -- in the lane: at it, or under the one before (they all rise as fast)
-        local v = def.rise / def.dur
-        local prev = lane.lastY + v * (now - lane.lastAt)
-        local y = math.max(math.min(0, prev - h), -4 * h)
-        lane.lastAt, lane.lastY = now, y
-        l:SetPoint("CENTER", lane, "CENTER", 0, y)
-        l.move:SetOffset(0, def.rise)
     end
-    l.move:SetDuration(dur)
-    l.fade:SetDuration(math.min(0.7, dur / 3))
-    l.fade:SetStartDelay(dur - math.min(0.7, dur / 3))
-    if l.pop.SetScaleFrom then   -- (a crit: it pops – big, then down to its size)
-        local z = o.big and 2.5 or 1
-        pcall(l.pop.SetScaleFrom, l.pop, z, z)
+    local need = low and (l.y0 + h * 0.5 + 1 - lowY) or 0
+    if need > 0 then
+        for i = 1, nLive do
+            local m = live[i]
+            if m ~= l and not m.gone and m.anchor == anchor then m.bump = m.bump + need; Place(m, now - m.t0) end
+        end
     end
-    l.ag:Stop()
-    l:SetAlpha(1)
+    l.gone, l.z, l.a = false, nil, nil
+    l:ClearAllPoints()
+    Place(l, 0)
     l:Show()
     if not lane.busy[l] then lane.busy[l] = true; lane.n = lane.n + 1 end
-    l.ag:Play()
+    if not l.live then l.live = true; nLive = nLive + 1; live[nLive] = l end
+    mover:Show()
     l.item = o.item
     return l
 end
@@ -1187,7 +1195,7 @@ function ns.BuildFlowSettings()
         page["where_" .. m] = cb
         y = y - rowH
     end
-    where("target", "Over your target", "like the game's own: rising from the mob, crits big in the middle – each icon right beside its number  ·  needs enemy nameplates (V)")
+    where("target", "Over your target", "like the game's own: rising from the mob, the newest at the bottom, crits big – each icon beside its number  ·  needs enemy nameplates (V)")
     where("lane", "In your own place", "the right lane – anywhere you like: Unlock bars, drag it; the wheel: its size")
     where("game", "The game's own numbers", "drawn by the game over the mob, landing exactly with the bolt – no icons; WatchX keeps the rest")
     heading("TO YOU  |cff999999(the left lane)|r")

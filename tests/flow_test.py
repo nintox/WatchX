@@ -61,7 +61,7 @@ end
 function last(k) for i = #LOG, 1, -1 do if not k or LOG[i].k == k then return LOG[i] end end end
 function hit(u, action, flag, n, school) fire("UNIT_COMBAT", u, action, flag or "", n, school or 1) end
 function txt(k) local l = last(k) return l and l.text or "" end
-function clearLanes() for _, k in ipairs(NS.Flow.ORDER) do local lane = NS.Flow.Lane(k) if lane then for l in pairs(lane.busy) do l.ag:GetScript("OnFinished")(l.ag) end end end end
+function clearLanes() NS.Flow.Clear() end
 ''')
 C = lambda name: [round(x, 2) for x in ev('NS.Flow.C.%s' % name).values()]
 def txt(k): return str(ev('txt("%s")' % k))
@@ -205,20 +205,24 @@ clearLanes()
 ''')
 ex('tick(3); hit("target", "WOUND", "", 120, 16)')
 check(ev('select(2, last("out").line:GetPoint(1)) == PLATE'), "Over your target: your hit rises from its nameplate")
-xs = []
-for i in range(4):
-    ex('hit("target", "WOUND", "", 121, 16)')
-    xs.append(ev('px("out")'))
-check(len(set(xs)) >= 3, "…fanned out left and right (%s)" % xs)
+# one column, the newest at the bottom: quick hits stack up, the first on top, the last at the bottom – never on
+# each other; each line moves by its place (in a fight the game hides the numbers, and those don't follow an animation)
+ex('function py(l) local _, _, _, x, y = l:GetPoint(1) return x, y end')
+ex('clearLanes(); tick(3); for i = 1, 5 do hit("target", "WOUND", "", 200 + i, 1); tick(0.1) end; hit("target", "WOUND", "CRITICAL", 900, 16)')
+spots = [ev('(function(i) local l = LOG[#LOG - 6 + i].line; local z = l.__scale or 1; local x, y = py(l) return x * z .. "," .. y * z .. "," .. l.h end)(%d)' % i).split(",") for i in range(1, 7)]
+xs = set(float(x) for x, _, _ in spots); ys = [float(y) for _, y, _ in spots]; hs = [float(h) for _, _, h in spots]
+check(xs == {0.0}, "over your target: one column (%s)" % xs)
+check(all(ys[i] > ys[i + 1] for i in range(5)), "…the first on top, the newest at the bottom (%s)" % [round(y) for y in ys])
+check(all(ys[i] - ys[i + 1] >= (hs[i] + hs[i + 1]) / 2 for i in range(5)), "…never on each other")
+check(ev('last("out").size') > normal and ev('select(2, last("out").line:GetPoint(1)) == PLATE'), "…a crit in it too, big, at the bottom")
+y1 = ev('select(5, LOG[#LOG - 1].line:GetPoint(1))')
+ex('tick(0.5)')
+check(ev('select(5, LOG[#LOG - 1].line:GetPoint(1))') > y1, "…rising: moved by its place, the icon and the number with it")
 check(ev('(function() local l = NS.Flow.Add("out", { n = 7, icon = 1 }); local _, a = l.icon:GetPoint(1); local _, b = l.fs:GetPoint(1); return a == l and b == l end)()'),
-      "…the icon and the words each placed on the line (an icon hung on hidden words lands anywhere)")
-ex('tick(2); hit("target", "WOUND", "CRITICAL", 900, 16)')
-check(ev('px("out")') == 0 and ev('last("out").size') > normal, "…a crit in the middle (it has room), big")
-# quick hits over the plate: never on top of each other
-ex('clearLanes(); tick(3); for i = 1, 6 do hit("target", "WOUND", "", 200 + i, 1) end')
-spots = [tuple(ev('(function(i) local _, _, _, x, y = LOG[#LOG - 6 + i].line:GetPoint(1) return x .. "," .. math.floor(y) end)(%d)' % i).split(",")) for i in range(1, 7)]
-check(len(set(spots)) == 6, "six quick hits over the plate: six spots, none on another (%s)" % spots)
-check(len(set(x for x, _ in spots)) == 3, "…in three columns")
+      "…the icon and the words on the line itself, side by side")
+ex('tick(3)')
+check(not ev('last("out").line:IsShown()') and ev('NS.Flow.Lane("out").n') == 0, "…their time over: gone, back in the pool")
+ex('clearLanes(); tick(3); for i = 1, 6 do hit("target", "WOUND", "", 300 + i, 1) end')
 check(ev('NS.Flow.Lane("out").onPlates') >= 5, "…counted on the plate")
 ex('fire("NAME_PLATE_UNIT_REMOVED", "nameplate3")')
 check(ev('NS.Flow.Lane("out").onPlates') == 0 and not ev('last("out").line:IsShown()'), "its nameplate gone (out of sight, dead): its lines with it")
@@ -371,7 +375,7 @@ check(ev('#LOG') == ev('n'), "Hits on you unticked: none")
 ex('NS.db.flowIn = true')
 
 # a line done: back in its lane's pool
-ex('L1 = last("in").line; lane = NS.Flow.Lane("in"); was = lane.n; L1.ag:GetScript("OnFinished")(L1.ag)')
+ex('hit("player", "WOUND", "", 77); L1 = last("in").line; lane = NS.Flow.Lane("in"); was = lane.n; NS.Flow.Finish(L1)')
 check(ev('lane.n') == ev('was') - 1 and not ev('L1:IsShown()'), "a line done: hidden, used again")
 ex('hit("player", "WOUND", "", 50)')
 check(ev('last("in").line == L1'), "…the next one reuses it")
@@ -471,15 +475,14 @@ check("out" not in ks and "in" in ks and "note" in ks, "the game's own numbers: 
 ex('NS.Flow.SetWhere("lane"); clearLanes(); LOG = {}; ' + pg + '.test:GetScript("OnClick")(' + pg + '.test); tick(7, 0.1)')
 outs = list(ev('(function() local t = {} for _, e in ipairs(LOG) do if e.k == "out" then t[#t + 1] = select(2, e.line:GetPoint(1)) == NS.Flow.Lane("out") end end return t end)()').values())
 check(len(outs) >= 6 and all(outs), "In your own place: the right lane")
-# the columns over the plate as far apart as a line is wide: an icon never beside the next column's number
-gap = ev('NS.Flow.ColumnGap()')
-size = 18; crit = round(size * 1.75)
-line = lambda sz: (sz + 2 + 5) + sz * 2.2
-check(gap >= line(size) + 8 and gap >= line(crit) / 2 + line(size) / 2 + 8, "columns %d apart: wider than a line (%d), a crit beside one too" % (gap, line(size)))
-ex('NS.db.flowSize = 30')
-check(ev('NS.Flow.ColumnGap()') > gap, "…bigger text: further apart")
-ex('NS.db.flowSize = nil')
-check('"Combat text: a Test button, and where your hits show"' in ui, "What's new")
+# the lanes the same: the newest at the bottom, the older ones pushed up
+ex('NS.Flow.SetWhere("lane"); clearLanes(); for i = 1, 4 do hit("player", "WOUND", "", 40 + i) end')
+ys = [ev('select(5, LOG[#LOG - 4 + %d].line:GetPoint(1))' % i) for i in range(1, 5)]
+check(all(ys[i] > ys[i + 1] for i in range(3)) and ys[3] == 0, "a lane: the newest at its place, the older ones over it (%s)" % ys)
+# nothing each frame once they're gone
+ex('tick(5)')
+check(not ev('NS.Flow.Busy()'), "all gone: the mover stops")
+check('"Combat text: a Test button, and where your hits show"' in ui and '"Combat text: each number rises with its icon"' in ui, "What's new")
 
 check('{ "Combat text", "WatchX\'s own combat text' in ui and 'Tick("Combat text"' in ui and 'module("Combat text"' in ui, "What's new, the setup guide, the main page")
 readme = open("../README.md", encoding="utf-8").read()
