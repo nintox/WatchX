@@ -180,10 +180,11 @@ check("2 in Kharanos" in ev('WatchXLiminal.state:GetText()') and "4 found" in ev
 check("Thunderbrew Distillery" in str(ev('L.found[1].area')) and ev('L.found[1].inTown'), "their place kept, in town marked")
 check(ev('L.InTown(L.Dest(), "Thunderbrew Distillery")') and not ev('L.InTown(L.Dest(), "Amberstill Ranch")'), "its inn is in town, a ranch isn't")
 check(ev('L.InTown({ "Stormwind", "Stormwind City", "Alliance", city = true }, "Trade District")'), "a city: anywhere in it")
-# Forever's towns and Moonglade in the menu
+# Forever's towns in the menu (not Moonglade: no innkeeper)
 names = ev('(function() local o = {} for _, t in ipairs(L.Towns()) do o[#o + 1] = t[1] end return table.concat(o, ",") end)()')
-check(all(n in names for n in ["Nighthaven", "Summit of Eternity", "Elderwild", "Farholde Keep", "Talrendis Point", "Valanaar"]),
-      "Moonglade and Forever's new towns: " + names)
+check(all(n in names for n in ["Summit of Eternity", "Elderwild", "Farholde Keep", "Talrendis Point", "Valanaar"]),
+      "Forever's new towns: " + names)
+check("Nighthaven" not in names, "not Moonglade: no inn there")
 ex('click(WatchXLiminal.dest)')
 check(ev('WatchXLiminalTowns:GetWidth()') > 500, "many towns: three columns")
 ex('WatchXLiminalTowns:Hide()')

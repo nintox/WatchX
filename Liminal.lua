@@ -22,7 +22,7 @@ L.TOWNS = {
     { "Undercity", "Undercity", "Horde", city = true },
     { "Booty Bay", "Stranglethorn Vale" }, { "Gadgetzan", "Tanaris" }, { "Ratchet", "The Barrens" },
     { "Everlook", "Winterspring" }, { "Cenarion Hold", "Silithus" }, { "Light's Hope Chapel", "Eastern Plaguelands" },
-    { "Nighthaven", "Moonglade" }, { "Summit of Eternity", "Mount Hyjal" }, { "Powderfuse Port", "Riverglades" },
+    { "Summit of Eternity", "Mount Hyjal" }, { "Powderfuse Port", "Riverglades" },
     { "Shen'dralas", "Shen'dralas" }, { "Shen'dar Village", "Zephras Isle" }, { "Valanaar", "Zephras Isle" },
     { "Goldshire", "Elwynn Forest", "Alliance" }, { "Kharanos", "Dun Morogh", "Alliance", inn = "Thunderbrew Distillery" },
     { "Dolanaar", "Teldrassil", "Alliance" }, { "Thelsamar", "Loch Modan", "Alliance", inn = "Stoutlager Inn" },

@@ -22474,7 +22474,7 @@ end)() end
 do (function()
     local NEWS = {   -- newest first
         { v = "2.49.0", items = {
-            { "Liminal Passage: the ones in the town first", "Search now keeps everyone the game finds in the zone – before, the ones it named by a place in it (Kharanos, Amberstill Ranch) were left out, and those in the town are the ones resting there. They come first now, their place in gold (the inn too: Thunderbrew Distillery). New in the list: Nighthaven in Moonglade, and Forever's own towns – Mount Hyjal, Riverglades, Zephras Isle, Shen'dralas, Azshara and Dalaran.",
+            { "Liminal Passage: the ones in the town first", "Search now keeps everyone the game finds in the zone – before, the ones it named by a place in it (Kharanos, Amberstill Ranch) were left out, and those in the town are the ones resting there. They come first now, their place in gold (the inn too: Thunderbrew Distillery). New in the list: Forever's own towns with an inn – Mount Hyjal, Riverglades, Zephras Isle, Shen'dralas, Azshara and Dalaran.",
               "Interface\\Icons\\INV_Scroll_05", function() if ns.Liminal then ns.Liminal.Open() end end },
         } },
         { v = "2.48.11", items = {
