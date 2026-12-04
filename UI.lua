@@ -21879,6 +21879,10 @@ end)() end
 -- Every new feature gets a line here, and a tick in the setup guide.
 do (function()
     local NEWS = {   -- newest first
+        { v = "2.48.3", items = {
+            { "Clearer words in the settings", "The settings, the setup guide and What's new say what each thing does, in WatchX's own words – the Enemies cards, the cast bar, Cooldown ready, the rare scan, Class procs.",
+              "Interface\\Icons\\INV_Misc_Book_09", function() if ns.OpenNearbySettings then ns.OpenNearbySettings() end end },
+        } },
         { v = "2.48.2", items = {
             { "Enemies: a card for each – and seen sooner", "Every new enemy player near you: the \"Enemy player detected!\" card at once, with a soft ping – name, level, class (both were off; Settings › Enemies › New enemy card). And they're seen sooner: enemy nameplates out as far as the game allows (See them sooner – a nameplate is where WatchX sees an enemy first; Forever has no combat log). /wx cards: how far.",
               "Interface\\Icons\\Ability_DualWield", function() if ns.OpenNearbySettings then ns.OpenNearbySettings() end end },
