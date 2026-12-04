@@ -148,8 +148,9 @@ ex('hear("WTB port to SW", "Late-Guy"); SlashCmdList.WATCHX("sell off")')
 check(ev('WatchXSellBook:IsShown()') and "Not selling" in str(ev('WatchXSellBook.state:GetText()')), "stop selling: the ledger stays, 'Not selling now'")
 check(any("Late" in ev('btext(%d)' % i) and "gone" in ev('btext(%d)' % i) for i in (1, 2, 3)), "…Late-Guy (no portal): gone")
 check("Stopped selling" in ev('lines()'), "…logged: stopped selling")
-ex('WatchXSellBook:Hide(); NS.db.sellBook = false; SlashCmdList.WATCHX("sell")')
+ex('WatchXSellBook:Hide(); NS.db.sellBookOpen = false; SlashCmdList.WATCHX("sell")')
 check(not ev('WatchXSellBook:IsShown()'), "Open the ledger switched off: it doesn't open by itself")
+check(ev('type(NS.db.sellBook)') == "table" and ev('#NS.db.sellBook') > 0, "…and the ledger itself kept (the switch has its own key)")
 ex('SlashCmdList.WATCHX("sell off")')
 
 # 13) the settings page: its switch and button; the window drags and lines up

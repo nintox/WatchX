@@ -2002,7 +2002,7 @@ do
         t:SetText("WatchX")
         local v = land:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
         v:SetPoint("TOPLEFT", t, "BOTTOMLEFT", 2, -4)
-        v:SetText("Version " .. tostring(ns.GetVersion and ns.GetVersion() or "?") .. "  ·  Made by " .. ns.AUTHOR)
+        v:SetText("Version " .. tostring(ns.GetVersion and ns.GetVersion() or "?"))   -- ("Made by": in About only)
         local d = land:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
         d:SetPoint("TOP", land, "TOP", 0, -132)
         d:SetWidth(520)
@@ -2139,73 +2139,7 @@ local function BuildSettings()
     end
     local function openAlerts() ns.OpenAlertSettings() end
 
-    section("PVP")
-    module("Enemies", "the enemy players around you, KOS, avoid list, stealth warnings",
-        function() return db().nearby end, function(v) ns.SetNearby(v) end, function() ns.OpenNearbySettings() end)
-    module("Class icons on nameplates", "class, healers and KOS over enemy players",
-        function() return db().plateIcons == true end, function(v) db().plateIcons = v; ns.UpdatePlates() end,
-        function() ns.OpenNearbySettings("plates") end)
-    module("WANTED bounties", "shared with your guild and friends – reward and note",
-        function() return db().wantedOn ~= false end, function(v) db().wantedOn = v end,
-        function() ns.OpenNearbySettings("kos") end)
-    module("PvP planner", "a bar with your rank and the battlegrounds left for your gear – click it: the planner  ·  /wx plan",
-        function() return db().planBar ~= false end, function(v) db().planBar = v; if ns.RefreshPlanBar then ns.RefreshPlanBar() end end,
-        function() ns.OpenWindow("planner") end)
-    module("Alert on any enemy player", "phone + the red bar, outside instances",
-        function() return db().enemyPlayers end, function(v) ns.SetEnemyPlayers(v) end, openAlerts)
-    module("Attacked while idle or AFK", "phone alert",
-        function() return db().attackAlert end, function(v) db().attackAlert = v end)
-    module("Low health", "pulsing, amber under 20%, red under 10% – an icon, or the words LOW HEALTH 18%  ·  /wx hp to test",
-        function() return db().lowHp ~= false end, function(v) db().lowHp = v; if ns.UpdateLowHP then ns.UpdateLowHP() end end,
-        function() if ns.LowHPStyle then ns.LowHPStyle(db().lowHpStyle == "text" and "icon" or "text") end end,
-        function() return db().lowHpStyle == "text" and "As text" or "As icon" end)
-    module("Shield (absorbs)", "how much your shields still soak up – PW: Shield, Ice Barrier, Mana Shield, wards, potions",
-        function() return db().shieldBar ~= false end, function(v) db().shieldBar = v; if ns.UpdateShield then ns.UpdateShield() end end,
-        function() ns.OpenShieldSettings() end)
-    module("Dispels", "a line when you dispel something, and when an enemy dispels a buff off you  ·  /wx dispel to test",
-        function() return db().dispels ~= false end, function(v) db().dispels = v end,
-        function() ns.OpenNearbySettings("kos") end)
-    module("Range to your target", "melee, yards, can they reach you (a friend: your heals)",
-        function() return db().plateRange ~= false end, function(v) db().plateRange = v; if ns.StartRange then ns.StartRange() end end,
-        function() ns.OpenRangeSettings() end)
-
-    section("MORE")
-    module("Class procs", "big text and icon: Overpower, Revenge, Execute, Clearcasting, Shadow Trance …  ·  /wx procs",
-        function() return db().procs ~= false end, function(v) db().procs = v end, function() ns.OpenProcSettings() end)
-    module("Rare scan", "rare mobs and the names you add – a big target button when one is up",
-        function() return db().scanOn ~= false end, function(v) ns.SetScan(v) end, openAlerts)
-    module("XP boosts", "rested, XP food, sleeping bag – below max level",
-        function() return db().levelHelper ~= false end,
-        function(v) db().levelHelper = v; if ns.RefreshLevel then ns.RefreshLevel() end end,
-        function() ns.OpenLevelSettings() end)
-    module("Buff warnings", "before and when a buff runs out",
-        function() return db().buffWarn ~= false end, function(v) db().buffWarn = v end,
-        function() ns.OpenBuffSettings() end)
-    module("New spell ranks", "learned a new rank: put it on your action bars? Yes or No (No is remembered)  ·  /wx spells",
-        function() return db().rankCheck ~= false end, function(v) db().rankCheck = v; if v and ns.Ranks then ns.Ranks.Check("learn") end end,
-        function() ns.OpenWindow("ranks") end)
-    module("Right-click scrolls (mage)", "a \"Scroll: …\" in your bags: right-click casts Comprehend Scroll on it",
-        function() return db().comprehendClick ~= false end, function(v) db().comprehendClick = v end)
-    module("Teleports & portals (mage)", "a button: click it for all of yours  ·  /wx ports macro – one for your bars",
-        function() return db().portsButton ~= false end, function(v) db().portsButton = v; if ns.RefreshPorts then ns.RefreshPorts() end end)
-    module("Portal seller (mage)", "who wants a portal, from chat – click one, it's cast; your price whispered  ·  /wx sell",
-        function() return db().sellOn ~= false end,
-        function(v) db().sellOn = v; if not v and ns.Sell then ns.Sell.SetSelling(false, true) end end,
-        function() ns.OpenWindow("sell") end)
-    module("Liminal Passage", "someone resting in the town you want: found with /who, asked by whisper – their invite, the scroll, there  ·  /wx liminal",
-        function() return db().liminalOn ~= false end, function(v) db().liminalOn = v; if not v and WatchXLiminal then WatchXLiminal:Hide() end end,
-        function() if ns.Liminal then ns.Liminal.Open() end end, function() return "Open" end)
-    module("Eating & drinking timer", "time left and how much health / mana you'll get, mid-screen",
-        function() return db().eatTimer ~= false end, function(v) db().eatTimer = v; if ns.RefreshEating then ns.RefreshEating() end end)
-    module("Swing timer", "your next melee swing, mid-screen  ·  /wx swing to test",
-        function() return db().swingTimer ~= false end, function(v) db().swingTimer = v; if ns.RefreshSwing then ns.RefreshSwing() end end,
-        function() ns.OpenSwingSettings() end)
-    module("Combat text", "hits, heals, loot, XP, reputation, honor and your DPS rising mid-screen, with icons – in place of the game's own  ·  /wx flow",
-        function() return db().flowOn == true end, function(v) if ns.Flow then ns.Flow.Set(v) end end,
-        function() ns.OpenWindow("flow") end)
-    module("Cooldown ready", "a cooldown back: its icon mid-screen, fading  ·  /wx pulse to test",
-        function() return db().cdPulse ~= false end, function(v) db().cdPulse = v; if ns.RefreshCdPulse then ns.RefreshCdPulse() end end,
-        function() ns.OpenProcSettings() end)
+    section("YOUR BARS")
     module("Health & power bar", "mid-screen, with the mana / energy ticks and the 5-second rule; combo points  ·  /wx res",
         function() return db().resBar == true end, function(v) db().resBar = v; if ns.RefreshResources then ns.RefreshResources() end end,
         function() ns.OpenWindow("resources") end)
@@ -2217,22 +2151,105 @@ local function BuildSettings()
     module("Cast bar", "your casts: icon, name, time and latency  ·  /wx cast to test",
         function() return db().castBar == true end, function(v) db().castBar = v; if ns.RefreshCast then ns.RefreshCast() end end,
         function() ns.OpenCastSettings() end)
+    module("Swing timer", "your next melee swing, mid-screen  ·  /wx swing to test",
+        function() return db().swingTimer ~= false end, function(v) db().swingTimer = v; if ns.RefreshSwing then ns.RefreshSwing() end end,
+        function() ns.OpenSwingSettings() end)
     module("Wand timer", "your next wand shot (a hunter's: Auto Shot)",
         function() return db().wandTimer ~= false end, function(v) db().wandTimer = v; if ns.RefreshSwing then ns.RefreshSwing() end end,
         function() ns.OpenSwingSettings() end)
+    module("Shield (absorbs)", "how much your shields still soak up – PW: Shield, Ice Barrier, Mana Shield, wards, potions",
+        function() return db().shieldBar ~= false end, function(v) db().shieldBar = v; if ns.UpdateShield then ns.UpdateShield() end end,
+        function() ns.OpenShieldSettings() end)
+    module("Range to your target", "melee, yards, can they reach you (a friend: your heals)",
+        function() return db().plateRange ~= false end, function(v) db().plateRange = v; if ns.StartRange then ns.StartRange() end end,
+        function() ns.OpenRangeSettings() end)
+
+    module("Combat text", "hits, heals, loot, XP, reputation, honor and your DPS rising mid-screen, with icons – in place of the game's own  ·  /wx flow",
+        function() return db().flowOn == true end, function(v) if ns.Flow then ns.Flow.Set(v) end end,
+        function() ns.OpenWindow("flow") end)
+    module("Dispels", "a line when you dispel something, and when an enemy dispels a buff off you  ·  /wx dispel to test",
+        function() return db().dispels ~= false end, function(v) db().dispels = v end,
+        function() ns.OpenWindow("flow") end)
+    module("Low health", "pulsing, amber under 20%, red under 10% – an icon, or the words LOW HEALTH 18%  ·  /wx hp to test",
+        function() return db().lowHp ~= false end, function(v) db().lowHp = v; if ns.UpdateLowHP then ns.UpdateLowHP() end end,
+        function() if ns.LowHPStyle then ns.LowHPStyle(db().lowHpStyle == "text" and "icon" or "text") end end,
+        function() return db().lowHpStyle == "text" and "Text  |cff999999»|r" or "Icon  |cff999999»|r" end)
+    module("Cooldown ready", "a cooldown back: its icon mid-screen, fading  ·  /wx pulse to test",
+        function() return db().cdPulse ~= false end, function(v) db().cdPulse = v; if ns.RefreshCdPulse then ns.RefreshCdPulse() end end,
+        function() ns.OpenProcSettings() end)
+    module("Eating & drinking timer", "time left and how much health / mana you'll get, mid-screen",
+        function() return db().eatTimer ~= false end, function(v) db().eatTimer = v; if ns.RefreshEating then ns.RefreshEating() end end)
+
+    section("YOUR CLASS")
+    module("Class procs", "big text and icon: Overpower, Revenge, Execute, Clearcasting, Shadow Trance …  ·  /wx procs",
+        function() return db().procs ~= false end,
+        function(v) db().procs = v; if ns.ProcScan then ns.Safe("procs", ns.ProcScan) end end, function() ns.OpenProcSettings() end)
+    module("Right-click scrolls (mage)", "a \"Scroll: …\" in your bags: right-click casts Comprehend Scroll on it",
+        function() return db().comprehendClick ~= false end, function(v) db().comprehendClick = v end)
+    module("Teleports & portals (mage)", "a button: click it for all of yours  ·  /wx ports macro – one for your bars",
+        function() return db().portsButton ~= false end, function(v) db().portsButton = v; if ns.RefreshPorts then ns.RefreshPorts() end end)
+    module("Portal seller (mage)", "who wants a portal, from chat – click one, it's cast; your price whispered  ·  /wx sell",
+        function() return db().sellOn ~= false end,
+        function(v) db().sellOn = v; if not v and ns.Sell then ns.Sell.SetSelling(false, true) end end,
+        function() ns.OpenWindow("sell") end)
+
+    section("PVP")
+    module("Enemies list", "the enemy players around you, KOS, avoid list, stealth warnings",
+        function() return db().nearby end, function(v) ns.SetNearby(v) end, function() ns.OpenNearbySettings() end)
+    module("Class icons on nameplates", "class, healers and KOS over enemy players",
+        function() return db().plateIcons == true end, function(v) db().plateIcons = v; ns.UpdatePlates() end,
+        function() ns.OpenNearbySettings("plates") end)
+    module("WANTED bounties", "shared with your guild and friends – reward and note",
+        function() return db().wantedOn ~= false end, function(v) db().wantedOn = v end,
+        function() ns.OpenNearbySettings("kos") end)
+    module("PvP planner bar", "a bar with your rank and the battlegrounds left for your gear – click it: the planner  ·  /wx plan",
+        function() return db().planBar ~= false end, function(v) db().planBar = v; if ns.RefreshPlanBar then ns.RefreshPlanBar() end end,
+        function() ns.OpenWindow("planner") end)
+
+    section("LEVELING")
+    module("XP boosts", "rested, XP food, sleeping bag – below max level",
+        function() return db().levelHelper ~= false end,
+        function(v) db().levelHelper = v; if ns.RefreshLevel then ns.RefreshLevel() end end,
+        function() ns.OpenLevelSettings() end)
+    module("Buff warnings", "before and when a buff runs out",
+        function() return db().buffWarn ~= false end, function(v) db().buffWarn = v end,
+        function() ns.OpenBuffSettings() end)
+    module("Rebuff icons", "an icon for each of your own buffs you're missing – click it to cast",
+        function() return db().rebuffOn ~= false end,
+        function(v) db().rebuffOn = v; if ns.RefreshRebuff then ns.Safe("rebuff icons", ns.RefreshRebuff) end end,
+        function() ns.OpenWindow("rebuff") end)
+    module("New spell ranks", "learned a new rank: put it on your action bars? Yes or No (No is remembered)  ·  /wx spells",
+        function() return db().rankCheck ~= false end, function(v) db().rankCheck = v; if v and ns.Ranks then ns.Ranks.Check("learn") end end,
+        function() ns.OpenWindow("ranks") end)
+    module("Liminal Passage", "the scroll to a town: finds someone resting there and asks them for an invite  ·  /wx liminal",
+        function() return db().liminalOn ~= false end, function(v) db().liminalOn = v; if not v and WatchXLiminal then WatchXLiminal:Hide() end end,
+        function() if ns.Liminal then ns.Liminal.Open() end end, function() return "Open" end)
+
+    section("ALERTS & SCAN")
+    module("Rare scan", "rare mobs and the names you add – a big target button when one is up",
+        function() return db().scanOn ~= false end, function(v) ns.SetScan(v) end, openAlerts)
     module("Spots on the map", "where to stand for the rares you watch",
         function() return db().mapSpots ~= false end,
         function(v) db().mapSpots = v; ns.Safe("map pins", ns.UpdateMapPins) end)
+    module("Alert on any enemy player", "phone + the red bar, outside instances",
+        function() return db().enemyPlayers end, function(v) ns.SetEnemyPlayers(v) end, openAlerts)
+    module("Attacked while idle or AFK", "phone alert",
+        function() return db().attackAlert end, function(v) db().attackAlert = v end)
+    module("AFK logout warning", "a phone alert 5 min before",
+        function() return db().afkWarn end, function(v) db().afkWarn = v end)
+
+    section("GUILD")
     module("Guild on the map", "guild members with WatchX as dots on your map, and you on theirs  ·  /wx guild · /wx online",
         function() return db().guildMap ~= false end, function(v) if ns.SetGuildMap then ns.SetGuildMap(v) else db().guildMap = v end end,
         function() ns.OpenWindow("guildmap") end)
-    module("AFK logout warning", "a phone alert 5 min before",
-        function() return db().afkWarn end, function(v) db().afkWarn = v end)
-    module("Minimap button", nil,
+
+    section("OTHER")
+    module("Minimap button", "click: the Enemies window  ·  right-click: the settings",
         function() return not db().minimap.hide end, function(v) ns.SetMinimapShown(v) end)
-    module("Move the game's windows", "drag Character, Talents, Legacy, the quest log, a vendor … by the title where you like – they stay there · Shift-right-click one: back where the game had it  ·  /wx snapback",
+    module("Move the game's windows", "drag Character, the quest log, a vendor … by the title – they stay  ·  Shift-right-click: back  ·  /wx snapback",
         function() return db().moveWindows == true end, function(v) if ns.SetMoveWindows then ns.SetMoveWindows(v) else db().moveWindows = v end end,
         function() if ns.SnapBackWindows then ns.SnapBackWindows() end end, function() return "Snap back" end)
+
 
     section("LOOK")
     do   -- WoW Forever's gold, the old Classic Era UI's silver, or dark (after a reload)
@@ -2254,7 +2271,7 @@ local function BuildSettings()
         paint()
         y = y - 48
     end
-    module("The whole game dark too", "with the Dark look: the game's own bars, unit frames, minimap, chat, bags and windows in its grey – icons, health, mana, class colours and parchment keep theirs  ·  /wx dark",
+    module("The whole game dark too", "with the Dark look: the game's own bars, frames, chat and bags in grey too  ·  /wx dark",
         function() return db().darkGame ~= false end, function(v) if ns.SetDarkGame then ns.SetDarkGame(v) else db().darkGame = v end end)
 
     section("SIZE")
@@ -5254,7 +5271,10 @@ function ns.BuildNearbySettings()
             h:SetText(hint)
         end
         y = y - 27
-        return function() val:SetText(get()) end
+        local function show() val:SetText(get()) end
+        P.steps = P.steps or {}   -- (each one's number, every time its page shows – kept or not by the caller)
+        P.steps[#P.steps + 1] = show
+        return show
     end
     local function addRow(label, hint, onAdd, targetText, onTarget)
         local lab = o:CreateFontString(nil, "OVERLAY", "GameFontNormal")
@@ -5428,20 +5448,6 @@ function ns.BuildNearbySettings()
         list[#list + 1] = b
         y = y - 27
         return b
-    end
-
-    heading("COMBAT")
-    check("+Combat / -Combat on screen", "red when a fight starts, green when it's over",
-        function() return db().combatText == true end, function(v) db().combatText = v end)
-    soundRow("combatStart", "Sound: +Combat", nil, P.combatSnd)
-    soundRow("combatEnd", "Sound: -Combat", nil, P.combatSnd)
-    do
-        local t1 = Button(o, "Test", 70, 22, function() ns.ShowCombatText(true); C_Timer.After(2, function() ns.ShowCombatText(false) end) end)
-        t1:SetPoint("TOPLEFT", o, "TOPLEFT", L + 24, y - 2)
-        local h = o:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-        h:SetPoint("LEFT", t1, "RIGHT", 10, 0)
-        h:SetText("Unlock bars (top) to move it · wheel: size")
-        y = y - 32
     end
 
     heading("SOUNDS")
@@ -5821,14 +5827,6 @@ function ns.BuildNearbySettings()
             db().kosMapMin = m ~= 10 and m or nil
             if ns.RefreshSeenPins then ns.RefreshSeenPins() end
         end)
-    check("Killing blow", "a big KILLING BLOW when you land one – yours only (/wx kb: a test)",
-        function() return db().kbSplash ~= false end, function(v) db().kbSplash = v end)
-    check("Dispels", "a line mid-screen when you dispel something, or an enemy dispels a buff off you (/wx dispel: a test)",
-        function() return db().dispels ~= false end, function(v) db().dispels = v end)
-    check("    what I dispel", "and my pet – what went, and off whom",
-        function() return db().dispelMine ~= false end, function(v) db().dispelMine = v end)
-    check("    dispelled off me", "a buff of mine an enemy took off, and who did it",
-        function() return db().dispelOffMe ~= false end, function(v) db().dispelOffMe = v end)
     y = y - 4
     addRow("KOS player", "Name (e.g. Shixa Nightblade)", function(t)
         local key = ns.KeyFromName(t)
@@ -5992,6 +5990,7 @@ function ns.BuildNearbySettings()
         if P.comboWhere then P.comboWhere() end
         if P.plateWhere then P.plateWhere(); P.plateUp(); P.plateSide() end
         P.max(); P.keep(); P.size()
+        for _, f in ipairs(P.steps or {}) do f() end
         RefreshKOS()
         ns.RefreshAvoidCount()
     end
@@ -7596,13 +7595,13 @@ ns.SOUND_KINDS = {   -- (in the settings in this order)
     { kind = "wanted",  label = "WANTED nearby",    def = "boss" },
     { kind = "enemy",   label = "New enemy nearby", def = "ping", hint = "at most every 5 s" },
     { kind = "bounty",  label = "Bounty news",      def = "coins", hint = "posted, claimed, paid" },
-    { kind = "potion",  label = "Glow potion",      def = "alarm2", hint = "an enemy drinks one (Nameplates)" },
-    { kind = "proc",    label = "Class procs",      def = "off", hint = "Overpower, Clearcasting …" },
-    { kind = "kb",      label = "Killing blow",     def = "pvp", hint = "yours, on an enemy player" },
-    { kind = "dispel",    label = "Your dispels",      def = "off", hint = "you took something off" },
-    { kind = "dispelled", label = "Dispelled off you", def = "alarm1", hint = "an enemy took a buff off you" },
 }
 ns.SOUND_DEFAULTS = ns.SOUND_DEFAULTS or {}   -- (sounds of other pages, not PvP's: kind -> its normal)
+-- (each on its own page: the glow potion's on Nameplates, the class procs' on theirs, killing blow and dispels on
+-- Combat text – the Enemies list's "Sounds" switch is for its own list only)
+ns.SOUND_DEFAULTS.potion, ns.SOUND_DEFAULTS.proc, ns.SOUND_DEFAULTS.kb = "alarm2", "off", "pvp"
+ns.SOUND_DEFAULTS.dispel, ns.SOUND_DEFAULTS.dispelled = "off", "alarm1"
+function ns.SoundListed(kind) for _, k in ipairs(ns.SOUND_KINDS) do if k.kind == kind then return true end end return false end
 function ns.SoundChoice(kind)
     local v = type(db().sounds) == "table" and db().sounds[kind]
     if v then return v end
@@ -7723,7 +7722,7 @@ function ns.TrySound(key)
     end
 end
 function ns.AlertSound(kind)
-    if db().stealthSound == false then return end   -- "Sounds" off: none of them
+    if db().stealthSound == false and ns.SoundListed(kind) then return end   -- "Sounds" off: none of its list
     local choice = ns.SoundChoice(kind)
     if choice == "off" then return end
     if kind == "enemy" then
@@ -8298,7 +8297,7 @@ do
         WatchXLeveling = { "XP boosts", "level", Off("levelHelper", function() if ns.RefreshLevel then ns.RefreshLevel() end end) },
         WatchXXPBar = { "XP bar", "level", Off("xpBar", function() if ns.RefreshXPBar then ns.RefreshXPBar() end end) },
         WatchXEating = { "Eating & drinking timer", "main", Off("eatTimer", function() if ns.RefreshEating then ns.RefreshEating() end end) },
-        WatchXCombatText = { "+Combat / -Combat", "enemies", Off("combatText") },
+        WatchXCombatText = { "+Combat / -Combat", "flow", Off("combatText") },
         WatchXRange = { "Range", "range", Off("plateRange", function() if ns.StartRange then ns.StartRange() end end) },
         WatchXShield = { "Shield", "shield", Off("shieldBar", function() if ns.UpdateShield then ns.UpdateShield() end end) },
         WatchXLowHP = { "Low health", "main", Off("lowHp", function() if ns.UpdateLowHP then ns.UpdateLowHP() end end),
@@ -8306,12 +8305,12 @@ do
                 if ns.LowHPStyle then ns.LowHPStyle(db().lowHpStyle == "text" and "icon" or "text") end
             end } },
         WatchXPorts = { "Teleports & portals", "main", Off("portsButton", function() if ns.RefreshPorts then ns.RefreshPorts() end end) },
-        WatchXKillingBlow = { "Killing blow", "kos", Off("kbSplash") },
+        WatchXKillingBlow = { "Killing blow", "flow", Off("kbSplash") },
         WatchXSell = { "Portal seller", "sell", Off("sellOn", function() if ns.Sell then ns.Sell.SetSelling(false, true) end end) },
         WatchXProc = { "Class procs", "procs", Off("procs") },
         WatchXProc2 = { "Class procs", "procs", Off("procs") },
         WatchXRebuff = { "Rebuff icons", "rebuff", Off("rebuffOn") },
-        WatchXDispels = { "Dispels", "kos", Off("dispels") },
+        WatchXDispels = { "Dispels", "flow", Off("dispels") },
         WatchXDruidMana = { "Mana in forms", "resources", Off("druidMana", function() if ns.RefreshResources then ns.RefreshResources() end end) },
         WatchXFlowIn = { "Combat text", "flow", Off("flowOn", function() if ns.Flow then ns.Flow.Refresh() end end) },
         WatchXFlowOut = { "Combat text", "flow", Off("flowOn", function() if ns.Flow then ns.Flow.Refresh() end end) },
@@ -16510,7 +16509,7 @@ do (function()
     end
     -- /wx range demo: what it shows, one example every 3 seconds (a line in chat says what each one means)
     function ns.RangeDemo()
-        if moving then return end
+        if moving then ns.StopMove() end   -- (unlocked: locked first, then the test – as the swing timer's)
         if not fr then Build() end
         local function C(token, name)
             local c = RAID_CLASS_COLORS and RAID_CLASS_COLORS[token]
@@ -16544,6 +16543,7 @@ do (function()
                 shown = nil
                 if fr and not moving then fr:Hide() end
                 Start()
+                if preview and not moving then Update() end   -- (its page still open: the example back)
                 if not moving then P("Range demo done.") end
                 return
             end
@@ -16697,7 +16697,7 @@ do (function()
         local P = ns.Print or print
         if not ranges then Scan() end
         local function show(v) return v == nil and "nil" or (issecretvalue and issecretvalue(v)) and "hidden" or tostring(v) end
-        P("Range: " .. (On() and "on" or "|cffff6060off|r (Settings > WatchX)") .. " · target: "
+        P("Range: " .. (On() and "on" or "|cffff6060off|r (Settings > Range)") .. " · target: "
             .. (HasTarget() and (Friendly() and "a friend (your heals and buffs)" or "an enemy") or "none (an enemy, or a friendly player)"))
         local S = C_SwingTimer
         if S and S.IsTargetWithinSwingRange then
@@ -18227,7 +18227,7 @@ do (function()
     end
     -- /wx shield: a shield taking hits (8 s)
     function ns.ShieldDemo()
-        if moving then return end
+        if moving then ns.StopMove() end   -- (unlocked: locked first, then the test – as the swing timer's)
         if not fr then Build() end
         demo = true
         local amount, top = 942, 942
@@ -18253,7 +18253,7 @@ do (function()
     function ns.ShieldWhy()
         local P = ns.Print or print
         local function show(v) return v == nil and "nil" or Secret(v) and "hidden" or tostring(v) end
-        P("Shield: " .. (On() and "on" or "|cffff6060off|r (Settings > WatchX)") .. " · the game's total: "
+        P("Shield: " .. (On() and "on" or "|cffff6060off|r (Settings > Shield)") .. " · the game's total: "
             .. (type(UnitGetTotalAbsorbs) == "function" and show(GameTotal()) or "not in this client"))
         local A = C_UnitAuras
         local n = 0
@@ -18609,7 +18609,7 @@ do (function()
     function ns.LowHPDemo()
         if moving then ns.Print("Lock the bars first (they're unlocked: the low health icon shows as an example to place).") return end
         if not fr then Build() end
-        ns.Print("Low health test: 4 s amber, then 4 s red" .. (On() and "" or " |cffff6060(it's switched off in Settings > PvP)|r") .. ".")
+        ns.Print("Low health test: 4 s amber, then 4 s red" .. (On() and "" or " |cffff6060(it's switched off: Settings > WatchX, Low health)|r") .. ".")
         demo = true
         local warn, danger = Levels()
         Show("warn"); Words(math.floor(warn * 100 - 2)); fr.pct:SetAlpha(1); fr.pct:SetTextColor(1, 0.75, 0.2)
@@ -21529,7 +21529,7 @@ do (function()
         if moving then ns.Print("Lock the bars first.") return end
         local names, seen = {}, {}
         for _, x in ipairs(Watch()) do if not seen[x.name] then seen[x.name] = true; names[#names + 1] = x.name end end
-        ns.Print("Class procs: " .. (On() and "on" or "|cffff6060off (Settings > General > Class procs)|r") .. " · watching: "
+        ns.Print("Class procs: " .. (On() and "on" or "|cffff6060off (Settings > Class procs)|r") .. " · watching: "
             .. (#names > 0 and table.concat(names, ", ") or "nothing for your class yet (anything the game lights up itself still shows)"))
         -- one after another, numbered in the order they line up (1, 2, 3), each sliding in
         for i, w in ipairs(Examples()) do
@@ -21711,11 +21711,11 @@ do (function()
             function(v) db().procs = v; ns.Safe("procs", ns.ProcScan) end)
         check("Glow round the icon", "a quiet gold light that breathes in and round it",
             function() return db().procGlow ~= false end, function(v) db().procGlow = v; ns.ProcLayout() end)
-        check("Its name beside it", "\"Fingers of Frost\" and what to press (» Ice Lance) – off: just the icon",
+        check("Name beside the icon", "\"Fingers of Frost\" and what to press (» Ice Lance) – off: just the icon",
             function() return db().procText == true end, function(v) db().procText = v or nil; ns.ProcLayout() end)
-        check("In a fight too", "the game shows them itself, in its own aura groups – off: only out of a fight",
+        check("In a fight too", "keep showing them during a fight – off: only out of a fight",
             function() return ns.ProcSlotsOn() end, function(v) ns.ProcSlotsOn(v); ns.Safe("procs", ns.ProcScan) end)
-        check("What the game lights up itself", "any button the game lights up – off by default: it lights shields too",
+        check("Buttons the game lights up", "any action button the game makes glow – off by default: it lights up shields too",
             function() return db().procGame == true end, function(v) db().procGame = v or nil end)
         local test = Button(page, "Test", 80, 22, function() ns.ProcsDemo() end)
         test:SetPoint("TOPLEFT", page, "TOPLEFT", L, y - 2)
@@ -21730,10 +21730,14 @@ do (function()
         mv:SetPoint("LEFT", back, "RIGHT", 10, 0)
         mv:SetText("move and size them: Unlock bars (top), the mouse wheel sizes")
         y = y - 30
+        do   -- its sound (here, not with the Enemies list's)
+            local sb = ns.SoundRow(page, L + 4, 220, y, "proc", "Sound", "a proc comes up – Overpower, Clearcasting …")
+            refresh[#refresh + 1] = sb.Paint
+            y = y - 27
+        end
         local snd = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
         snd:SetPoint("TOPLEFT", page, "TOPLEFT", L + 4, y)
-        snd:SetText("A sound for it: Class procs in the sounds (Enemies list page)  ·  /wx procs – a test  ·  missing one of "
-            .. "your class's? Tell Rikerud its name.")
+        snd:SetText("/wx procs – a test  ·  missing one of your class's? Tell Rikerud its name.")
         y = y - 24
         heading("COOLDOWN READY")
         check("Cooldown ready", "a cooldown of yours back: its icon mid-screen, growing in and fading",
@@ -22106,7 +22110,7 @@ do (function()
                 function(v) db().resCost = v end),
             Tick("While you eat or drink", "how far it still takes you, lit on the bar", function() return db().resEat ~= false end,
                 function(v) db().resEat = v; if ns.RefreshResources then ns.RefreshResources() end end),
-            Tick("Low health: it glows", "the health bar's edge, amber then red, pulsing", function() return db().resLowHp ~= false end,
+            Tick("Glow at low health", "the health bar's edge, amber then red, pulsing", function() return db().resLowHp ~= false end,
                 function(v) db().resLowHp = v; if ns.RefreshResources then ns.RefreshResources() end end),
             Tick("Low health as text", "LOW HEALTH 18% – the words in place of the icon", function() return db().lowHpStyle == "text" end,
                 function(v) if ns.LowHPStyle then ns.LowHPStyle(v and "text" or "icon") else db().lowHpStyle = v and "text" or nil end end),
@@ -22148,8 +22152,8 @@ do (function()
                 function(v) db().portsButton = v; if ns.RefreshPorts then ns.RefreshPorts() end end),
             Tick("Portal seller", "/wx sell: requests from chat, your price whispered, one click casts", function() return db().sellOn ~= false end,
                 function(v) db().sellOn = v; if not v and ns.Sell then ns.Sell.SetSelling(false, true) end end),
-            Tick("…the ledger when you start", "who's waiting, who paid, every trade – a window of its own", function() return db().sellBook ~= false end,
-                function(v) db().sellBook = v end),
+            Tick("…the ledger when you start", "who's waiting, who paid, every trade – a window of its own", function() return db().sellBookOpen ~= false end,
+                function(v) db().sellBookOpen = v end),
             Tick("…a sound for an invite or a joiner", "someone invites you, someone joins your group – while you sell", function()
                     return ns.SoundChoice("sellInvite") ~= "off" or ns.SoundChoice("sellJoin") ~= "off" end,
                 function(v)

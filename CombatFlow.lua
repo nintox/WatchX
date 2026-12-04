@@ -1426,6 +1426,40 @@ function ns.BuildFlowSettings()
     check("Reputation", "+25 and where you stand: Honored 38%", "flowRep")
     check("Honor", "and for whom", "flowHonor")
     check("Skill ups", "Cooking 75, with its icon", "flowSkill")
+    -- the fight's other words on screen – their own switches, with combat text on or off (once on the PvP pages)
+    heading("IN A FIGHT  |cff999999(on screen, with combat text on or off)|r")
+    local function own(lab, hint, key, def, after)   -- (a switch with its own normal: on, or off)
+        local cb, _, rowH = ns.SwitchRow(page, L - 4, y + 2, lab, hint)
+        cb:SetScript("OnClick", function(self) db()[key] = self:GetChecked() and true or false; if after then after() end end)
+        refresh[#refresh + 1] = function() local v = db()[key] if v == nil then v = def end cb:SetChecked(v == true) end
+        y = y - rowH
+    end
+    local function sound(kind, lab, hint)
+        local b = ns.SoundRow(page, L + 4, 220, y, kind, lab, hint)
+        refresh[#refresh + 1] = b.Paint
+        y = y - 27
+    end
+    own("+Combat / -Combat", "red when a fight starts, green when it's over  ·  Unlock bars: move it, the wheel: its size", "combatText", false)
+    sound("combatStart", "Sound: +Combat")
+    sound("combatEnd", "Sound: -Combat")
+    own("Killing blow", "a big KILLING BLOW when you land one on an enemy player  ·  /wx kb: a test", "kbSplash", true)
+    sound("kb", "Sound: killing blow")
+    own("Dispels", "a line when you dispel something, or an enemy dispels a buff off you  ·  /wx dispel: a test", "dispels", true)
+    own("    what I dispel", "and my pet – what went, and off whom", "dispelMine", true)
+    own("    dispelled off me", "a buff of mine an enemy took off, and who did it", "dispelOffMe", true)
+    sound("dispel", "Sound: your dispel")
+    sound("dispelled", "Sound: dispelled off you")
+    do
+        local t1 = K.Button(page, "Test", 90, 22, function()
+            if ns.ShowCombatText then ns.ShowCombatText(true); C_Timer.After(2, function() ns.ShowCombatText(false) end) end
+        end)
+        t1:SetPoint("TOPLEFT", page, "TOPLEFT", L + 4, y - 2)
+        page.fightTest = t1
+        local h = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+        h:SetPoint("LEFT", t1, "RIGHT", 10, 0)
+        h:SetText("+Combat, then -Combat  ·  /wx kb · /wx dispel: the others")
+        y = y - 34
+    end
     heading("LOOK")
     check("Icons", "beside each line", "flowIcons")
     local function stepper(lab, hint, key, def, step, lo, hi, fmt)

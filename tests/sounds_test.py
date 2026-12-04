@@ -37,7 +37,10 @@ ex('NS.db.stealthSound = false; NS.AlertSound("stealth"); NS.AlertSound("bounty"
 ex('NS.db.stealthSound = true')
 # the settings page: a click picks the next sound and plays it, right-click goes back
 ex('if not WatchXNearbyOptions then NS.BuildNearbySettings() end; SB = NS.soundBtns; PLAYED = {}; NS.db.sounds.kos = "alarm"')
-check(ev('#SB') == 11, "eleven sound rows (ten kinds – the killing blow and dispels too – the glow potion's on Nameplates too)")
+check(ev('#SB') == 6, "six sound rows: the list's five, and the glow potion's on Nameplates (%s)" % ev('#SB'))
+check([ev('NS.SoundChoice("%s")' % k) for k in ("kb", "dispel", "dispelled", "proc", "potion")] == ["pvp", "off", "alarm1", "off", "alarm2"],
+      "the sounds on their own pages keep their normal (killing blow, dispels, procs, glow potion)")
+check(not ev('NS.SoundListed("kb")') and ev('NS.SoundListed("stealth")'), "…not in the Enemies list's sounds (its Sounds switch: its own list)")
 ex('SB[2]:GetScript("OnClick")(SB[2], "LeftButton")')
 check(ev('WatchXSoundMenu and WatchXSoundMenu:IsShown()'), "click: the list of sounds opens")
 rows = ev('(function() local t = {} for _, r in ipairs(WatchXSoundMenu.rows) do if r:IsShown() then t[#t + 1] = r.key end end return table.concat(t, ",") end)()')

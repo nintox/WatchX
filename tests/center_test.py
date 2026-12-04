@@ -82,7 +82,7 @@ ex('MENU = nil; WatchXKillingBlow:GetScript("OnMouseUp")(WatchXKillingBlow, "Rig
 check(ev('MENU and MENU.title') == "Killing blow", "every one has it (the killing blow too)")
 # a click (no drag): its settings page
 ex('OPENED = nil; local oO = NS.OpenWindow; NS.OpenWindow = function(k) OPENED = k end; WatchXKillingBlow:GetScript("OnMouseDown")(WatchXKillingBlow, "LeftButton"); WatchXKillingBlow:GetScript("OnMouseUp")(WatchXKillingBlow, "LeftButton"); NS.OpenWindow = oO')
-check(ev('OPENED') == "kos", "unlocked, click the killing blow: its settings (KOS & bounties)")
+check(ev('OPENED') == "flow", "unlocked, click the killing blow: its settings (Combat text: In a fight)")
 ex('OPENED = nil; local oO = NS.OpenWindow; NS.OpenWindow = function(k) OPENED = k end; WatchXCastBar:GetScript("OnMouseDown")(WatchXCastBar, "LeftButton"); WatchXCastBar:GetScript("OnMouseUp")(WatchXCastBar, "LeftButton"); NS.OpenWindow = oO')
 check(ev('OPENED') == "castbar", "…the cast bar: its page")
 ex('OPENED = nil; local oO = NS.OpenWindow; NS.OpenWindow = function(k) OPENED = k end; local x = 0; GetCursorPosition = function() return x, 0 end; WatchXKillingBlow:GetScript("OnMouseDown")(WatchXKillingBlow, "LeftButton"); x = 80; WatchXKillingBlow:GetScript("OnMouseUp")(WatchXKillingBlow, "LeftButton"); NS.OpenWindow = oO; GetCursorPosition = function() return 0, 0 end')

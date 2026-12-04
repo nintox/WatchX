@@ -877,7 +877,7 @@ function R.CountLook(box)
 end
 
 -- ---------------------------------------------------------------- low health: the bar's edge glows and pulses
--- Amber under Low health's first level, red and quicker under its second (Settings > PvP > Low health: 20% / 10% to
+-- Amber under Low health's first level, red and quicker under its second (Low health: 20% / 10% to
 -- start). Your health hidden (a fight): the game puts your % through Low health's curves to how visible each is.
 function R.LowHP()
     local hp = fr and fr.hp
@@ -1314,7 +1314,7 @@ function ns.BuildResourceSettings()
     heading("SHOW")
     check("Health & power bar", "your health and your mana (energy, rage) mid-screen", "resBar", false)
     check("Health", "the green bar", "resHealth", true)
-    check("Low health: it glows", "the edge in amber, then red, pulsing – at Low health's levels (20% / 10% to start; Settings > PvP)", "resLowHp", true)
+    check("Glow at low health", "the health bar's edge glows amber under 20% health, red under 10% – pulsing", "resLowHp", true)
     check("Mana / energy / rage", "in its colour – a druid's changes with the form", "resPower", true)
     check("Mana in bear & cat form (druids)", "a small bar of its own with your mana while a form shows rage or energy – in this bar's look; Unlock bars: drag it", "druidMana", true)
     check("Regen ticks", "a white spark runs to the next mana or energy tick (every 2 seconds)", "resTicks", true)

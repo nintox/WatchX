@@ -927,7 +927,7 @@ function P.SetSelling(v, quiet)
         Note(v and "on" or "off", nil, { x = v and ((#t > 0 and table.concat(t, ", ") or "no portal to sell") .. (here and (" (in " .. here .. ")") or "")
             .. (Price() and (" · " .. P.Money(Price())) or "")) or nil,
             test = (v and Testing()) or nil })
-        if v and Opt("sellBook", true) ~= false then P.ShowBook(true) end
+        if v and Opt("sellBookOpen", true) ~= false then P.ShowBook(true) end   -- (its own key: sellBook is the ledger)
     end
     if quiet or was == v then return end
     if v then
@@ -1414,7 +1414,7 @@ function ns.BuildSellSettings()
     local state = page:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     state:SetPoint("LEFT", ledger, "RIGHT", 10, 0)
     y = y - 34
-    check("Whisper and invite by itself", "your price and where you are, and an invite – once per player in 5 minutes, only for a portal you know",
+    check("Whisper and invite automatically", "your price and where you are, and an invite – once per player in 5 minutes, only for a portal you know",
         "sellAuto", true)
     check("Test mode – nothing is sent", "what would be sent is said in your chat (/wx sell test: a pretend buyer)", "sellTest", false,
         function() P.Refresh() end)
@@ -1425,7 +1425,7 @@ function ns.BuildSellSettings()
         y = y - 27
     end
     check("Open the ledger when you start", "a window: who's waiting and where to, who paid (and who got a portal and didn't), every trade",
-        "sellBook", true)
+        "sellBookOpen", true)
     heading("PRICE")
     local price = box(90, "e.g. 1g")
     price:SetPoint("TOPLEFT", page, "TOPLEFT", L + 10, y)
@@ -1443,7 +1443,7 @@ function ns.BuildSellSettings()
     ph:SetWidth(470)
     ph:SetJustifyH("LEFT")
     y = y - 32
-    heading("MORE WAYS TO ASK")
+    heading("EXTRA REQUEST WORDS")
     local words = box(420, "e.g. need a ride, mage taxi")
     words:SetPoint("TOPLEFT", page, "TOPLEFT", L + 10, y)
     local function setWords()
@@ -1477,7 +1477,7 @@ function ns.BuildSellSettings()
     y = y - 30
     local blockTop = y
     local blockRows, blockEmpty = {}, page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-    blockEmpty:SetText("No one – never invited or whispered by WatchX: a player on this list.")
+    blockEmpty:SetText("No one yet. Players on this list are never whispered or invited.")
     local salesHead = page:CreateFontString(nil, "OVERLAY", "GameFontNormal")
     salesHead:SetText("SALES")
     salesHead:SetTextColor(EDGE[1], EDGE[2], EDGE[3])
