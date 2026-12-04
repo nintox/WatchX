@@ -619,7 +619,10 @@ function ns.BuildRankSettings()
     local y = -50
     local cb, _, rowH = ns.SwitchRow(page, L - 4, y + 2, "Suggest new spell ranks",
         "after a trainer or a new rank: \"Frostbolt Rank 5 › Rank 6?\" – Yes or No (No is remembered)")
-    cb:SetScript("OnClick", function(self) db().rankCheck = self:GetChecked() and true or false end)
+    cb:SetScript("OnClick", function(self)
+        db().rankCheck = self:GetChecked() and true or false
+        if db().rankCheck then S.Check("learn") end   -- (as the WatchX page's switch: a look at once)
+    end)
     y = y - rowH - 6
     local now = K.Button(page, "Check now", 110, 22, function() S.Check("manual") end)
     now:SetPoint("TOPLEFT", page, "TOPLEFT", L + 4, y)
@@ -635,7 +638,7 @@ function ns.BuildRankSettings()
     local listTop = y
     local rows, empty = {}, page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     empty:SetPoint("TOPLEFT", page, "TOPLEFT", L + 4, listTop - 4)
-    empty:SetText("None – WatchX asks about every lower rank (but those beside the highest).")
+    empty:SetText("None yet. Say No to a new rank and it's listed here.")
     local again = K.Button(page, "Ask again for all", 140, 22, function()
         wipe(S.Kept())
         wipe(seen)

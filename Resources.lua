@@ -1316,7 +1316,9 @@ function ns.BuildResourceSettings()
     check("Health", "the green bar", "resHealth", true)
     check("Glow at low health", "the health bar's edge glows amber under 20% health, red under 10% – pulsing", "resLowHp", true)
     check("Mana / energy / rage", "in its colour – a druid's changes with the form", "resPower", true)
-    check("Mana in bear & cat form (druids)", "a small bar of its own with your mana while a form shows rage or energy – in this bar's look; Unlock bars: drag it", "druidMana", true)
+    if select(2, UnitClass("player")) == "DRUID" then   -- (the others: no forms)
+        check("Mana in forms", "a small bar with your mana while bear or cat form shows rage or energy – Unlock bars: drag it", "druidMana", true)
+    end
     check("Regen ticks", "a white spark runs to the next mana or energy tick (every 2 seconds)", "resTicks", true)
     check("The 5-second rule", "a blue spark after you spend mana: 5 seconds before your spirit regen is back", "resFSR", true)
     check("What your cast will cost", "while you cast (Frostbolt …): the part of your mana it takes, lit on the bar", "resCost", true)
@@ -1330,7 +1332,7 @@ function ns.BuildResourceSettings()
     cycle("When", "in a fight and when you're not full · only in a fight · faded out of a fight · always", "resShow", "fight",
         { "fight", "combat", "fade", "always" },
         { fight = "Fight or not full", combat = "Only in a fight", fade = "Faded out of fight", always = "Always" })
-    stepper("Faded", "out of a fight, with When: Faded – 10% (almost gone) to 90%", "resFade", 0.3, 0.1, 0.1, 0.9,
+    stepper("Faded to", "out of a fight, with When: Faded – 10% (almost gone) to 90%", "resFade", 0.3, 0.1, 0.1, 0.9,
         function(v) return math.floor(v * 100 + 0.5) .. "%" end)
     cycle("Numbers on it", "both: the values on the left (2,340 / 3,000), the % on the right – or one of them", "resText", "both",
         { "both", "pct", "value", "none" }, { both = "Both", pct = "Percent", value = "Values", none = "None" })
@@ -1367,7 +1369,7 @@ function ns.BuildResourceSettings()
         b:SetScript("OnClick", function()
             ns.PickColor(R.OwnColor(key, def), function(r, g, bl) db()[key] = { r, g, bl }; changed() end)
         end)
-        b:SetScript("OnEnter", function(self) K.Tip(self, lab, "Click: pick it (Glow and Plain use it; a set has its own)") end)
+        b:SetScript("OnEnter", function(self) K.Tip(self, lab, "Click: pick a colour (used by the Glow and Plain effects)") end)
         b:SetScript("OnLeave", GameTooltip_Hide)
         if hint then
             local h = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
@@ -1381,12 +1383,12 @@ function ns.BuildResourceSettings()
     swatch("Health colour", "resHpColor", HCOLOR)
     swatch("Mana colour", "resMpColor", PCOLOR[0], "energy and rage keep theirs")
     do
-        local b = K.Button(page, "Their own colours", 140, 20, function() db().resHpColor, db().resMpColor = nil, nil; changed() end)
+        local b = K.Button(page, "Normal colours", 140, 20, function() db().resHpColor, db().resMpColor = nil, nil; changed() end)
         b:SetPoint("TOPLEFT", page, "TOPLEFT", CTRL, y - 2)
         y = y - 30
     end
     do
-        local b = K.Button(page, "Test (10 s)", 110, 22, function() R.Demo() end)
+        local b = K.Button(page, "Test", 110, 22, function() R.Demo() end)
         b:SetPoint("TOPLEFT", page, "TOPLEFT", L + 4, y - 6)
         local h = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
         h:SetPoint("LEFT", b, "RIGHT", 10, 0)

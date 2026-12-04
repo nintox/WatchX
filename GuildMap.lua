@@ -927,7 +927,7 @@ function ns.BuildGuildMapSettings()
         "Rather not be seen? Turn off Share my position: your dot goes from their maps, and you still see theirs.",
         "Members in your party or raid get no WatchX dot – the game shows them already.",
         "Hover a dot: who, level and class, the zone. Several on one spot share the tooltip.",
-        "Who's online (the button beside WatchX's on the world map): everyone in your guild and on your friends list who's "
+        "Who's online (a button on the world map): everyone in your guild and on your friends list who's "
             .. "online and runs WatchX, and their zone – search a name or a zone at the top. Click a name: the map turns to "
             .. "them (their dot pulses; a friend outside your guild: the zone the game says). Right-click: whisper. A click "
             .. "beside the list closes it.",

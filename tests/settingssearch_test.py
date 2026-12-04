@@ -10,6 +10,7 @@ def check(cond, what):
     print(("ok   " if cond else "FAIL ") + what)
     if not cond: fails.append(what)
 
+ex('UnitClass = function() return "Rogue", "ROGUE" end')   # (a rogue: the Combo points page is in the list)
 ex(r'''
 -- like the game: a frame's children and regions (the stand-in frames know their parent)
 function kids()

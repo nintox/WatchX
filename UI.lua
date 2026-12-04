@@ -1563,7 +1563,10 @@ do
         { group = "GENERAL" }, { "main", "WatchX" }, { "alerts", "Alerts & scan" },
         { group = "YOUR BARS" }, { "resources", "Health & power" }, { "castbar", "Cast bar" }, { "swing", "Swing & wand timer" },
         { "shield", "Shield" }, { "range", "Range" }, { "flow", "Combat text" },
-        { group = "YOUR CLASS" }, { "combo", "Combo points" }, { "procs", "Class procs" }, { "sell", "Portal seller" },
+        { group = "YOUR CLASS" },
+        { "combo", "Combo points", only = function() local _, c = UnitClass("player"); return c == "ROGUE" or c == "DRUID" end },
+        { "procs", "Procs & cooldowns" },
+        { "sell", "Portal seller", only = function() return select(2, UnitClass("player")) == "MAGE" end },
         { group = "PVP" }, { "enemies", "Enemies list" }, { "plates", "Nameplates" }, { "kos", "KOS & bounties" },
         { "planner", "PvP planner" }, { "avoid", "Avoid list" },
         { group = "LEVELING" }, { "level", "XP boosts" }, { "buffs", "Buff warnings" }, { "rebuff", "Rebuff icons" },
@@ -1680,7 +1683,8 @@ do
         win.navButtons = {}
         local y = -32   -- (under the search box – built once the pages' place is made, below)
         for _, it in ipairs(NAV) do
-            if it.group then   -- (6 groups, 21 pages: 21 a line, so all fit under the search and over the "/wx" line)
+            if it.only and not it.only() then   -- (a page for another class: not in the list – the combo points, the portal seller)
+            elseif it.group then   -- (6 groups, up to 21 pages: 21 a line, so all fit under the search and over the "/wx" line)
                 y = y - 3
                 local h = nav:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
                 h:SetPoint("TOPLEFT", nav, "TOPLEFT", 12, y)
@@ -1834,7 +1838,7 @@ do
             seen[key .. "\1" .. low] = true
             out[#out + 1] = { key = key, title = title, text = text, low = low, obj = obj, n = #out + 1 }
         end
-        for _, it in ipairs(NAV) do if not it.group then Add(it[1], it[2], it[2], nil) end end
+        for _, it in ipairs(NAV) do if not it.group and not (it.only and not it.only()) then Add(it[1], it[2], it[2], nil) end end
         local function Walk(key, title, f, depth)
             if depth > 14 or f == win.results then return end
             for _, r in ipairs({ f:GetRegions() }) do
@@ -1848,7 +1852,7 @@ do
             end
         end
         for _, it in ipairs(NAV) do
-            local page = not it.group and tabs[it[1]]
+            local page = not it.group and not (it.only and not it.only()) and tabs[it[1]]
             if page then Walk(it[1], it[2], page, 0) end
         end
         win.index = out
@@ -11231,8 +11235,10 @@ function ns.BuildLevelSettings()
         function() return db().levelFlash ~= false end, function(v) db().levelFlash = v end)
     check("Warn when a boost runs out", "mid-screen + sound: Well Fed, Well-Rested, tent and bag ready again",
         function() return db().levelWarn ~= false end, function(v) db().levelWarn = v end)
-    check("Warnings in cities and inns too", "off: quiet while you're resting in town",
+    check("Warnings in cities and inns too", "off: quiet while you're resting in town (XP boosts and buff warnings)",
         function() return db().warnInCity == true end, function(v) db().warnInCity = v end)
+    check("Sound with warnings", "for XP boosts and buff warnings – off: the warnings without a sound",
+        function() return db().buffSound ~= false end, function(v) db().buffSound = v end)
     check("XP bar", "under the icons: XP, rested, quests, time this level, when you'll level",
         function() return db().xpBar ~= false end, function(v) db().xpBar = v; ns.RefreshXPBar() end)
     check("XP bar between the mini bar and the Enemies list", "just level and %, same width – the rest when you hover it",
@@ -11272,7 +11278,7 @@ function ns.BuildLevelSettings()
             .. "campfires, tent and other camp features. Click one to use it now (right-click: just pick it).",
         "|cffaaaaaa•|r  |cffffd100Click|r an icon: eat the food or use the sleeping bag. The camp icon puts the campfire down "
             .. "first (unless there's one close by) – click again for your tent or the camp feature you picked.",
-        "Not in combat: the icons hide just before a fight and come back after it.",
+        "With Hide in combat on, the icons hide when a fight starts and come back after it.",
         "",
         "|cff808080/wx xp – the icons on or off|r",
     }, "\n"))
@@ -11329,7 +11335,7 @@ function ns.BuildBuffSettings()
 
     check("Buff warnings", "mid-screen + chat (+ a sound, below), also in combat",
         function() return db().buffWarn ~= false end, function(v) db().buffWarn = v end)
-    check("Also in cities and inns", "off: quiet while you're resting in town (same as on the XP boosts page)",
+    check("Warnings in cities and inns too", "off: quiet while you're resting in town (XP boosts and buff warnings)",
         function() return db().warnInCity == true end, function(v) db().warnInCity = v end)
     -- warn [-] 1:00 [+] before it runs out
     local soonLab = page:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
@@ -11356,7 +11362,7 @@ function ns.BuildBuffSettings()
     y = y - 28
     check("Warn when it has run out", nil,
         function() return db().buffGone ~= false end, function(v) db().buffGone = v end)
-    check("Sound with it", "off: the warning without a sound (the XP boosts' too)",
+    check("Sound with warnings", "for buff warnings and XP boosts – off: the warnings without a sound",
         function() return db().buffSound ~= false end, function(v) db().buffSound = v end)
     local test = Button(page, "Test", 70, 22, function() ns.BuffTest() end)
     test:SetPoint("TOPLEFT", page, "TOPLEFT", L, y - 2)
@@ -12819,9 +12825,9 @@ do (function()
             y = y - rowH
         end
         check("Show rebuff icons", nil, function() return db().rebuffOn ~= false end, function(v) db().rebuffOn = v end)
-        check("In a column", "off: in a row · where, size and direction: this character's own", function() return db().rebuffVertical == true end, function(v) db().rebuffVertical = v end)
+        check("In a column", "off: in a row (saved per character)", function() return db().rebuffVertical == true end, function(v) db().rebuffVertical = v end)
         check("Also the ones you have", "dimmed, with a green edge", function() return db().rebuffAll == true end, function(v) db().rebuffAll = v end)
-        check("Always show the weapon icons", "MH / OH with the poison that's on, faded, and its minutes left",
+        check("Always show the weapon icons", "main hand and off hand: the poison on it, faded, with its minutes left",
             function() return db().rebuffWeaponAlways ~= false end, function(v) db().rebuffWeaponAlways = v end)
         check("Quiet in cities and inns", "no pulsing while you're resting",
             function() return db().rebuffRestQuiet == true end, function(v) db().rebuffRestQuiet = v end)
@@ -13843,7 +13849,7 @@ do (function()
         stepper("Height", "normal 14", "swingHeight", 14, 2, 8, 30, function(v) return tostring(math.floor(v)) end)
         stepper("Size", "or the wheel over it, unlocked", "swingScale", 1, 0.1, 0.6, 3, function(v) return Pct(v) end)
         heading("COLOURS")
-        swatch("Swing / main", "mh", L); swatch("Off hand", "oh", L + 200); y = y - 26
+        swatch("Main hand", "mh", L); swatch("Off hand", "oh", L + 200); y = y - 26
         swatch("Wand", "Wand", L); swatch("Auto Shot", "Auto Shot", L + 200); y = y - 30
         local reset = Button(page, "Normal colours", 130, 22, function() db().swingColors = nil; changed() end)
         reset:SetPoint("TOPLEFT", page, "TOPLEFT", L, y)
@@ -14555,7 +14561,7 @@ do (function()
         check("Icon", "the spell's icon beside the bar", "castIconShow", true)
         check("Spell name", nil, "castName", true)
         check("Time", "what's left", "castTime", true)
-        check("…and the whole cast", "\"1.2 / 2.5\"", "castTotal", true)
+        check("Total time too", "\"1.2 / 2.5\"", "castTotal", true)
         check("Latency", "red at the end: from sending the cast to the server starting it – cast the next one there", "castLag", true)
         check("Latency in ms", "under the bar", "castLagText", false)
         heading("LOOK")
@@ -14616,9 +14622,9 @@ do (function()
         normal:SetPoint("TOPLEFT", page, "TOPLEFT", L, y)
         y = y - 30
         heading("SIZE")
-        stepper("Icon size", "0 = no icon · normal 24", "castIcon", 24, 2, 0, 64, function(v) return tostring(math.floor(v)) end)
-        stepper("Width", "normal 240", "castWidth", 240, 20, 120, 500, function(v) return tostring(math.floor(v)) end)
-        stepper("Height", "normal 20", "castHeight", 20, 2, 12, 40, function(v) return tostring(math.floor(v)) end)
+        stepper("Icon size", "0 – 64 (0: none)", "castIcon", 24, 2, 0, 64, function(v) return tostring(math.floor(v)) end)
+        stepper("Width", "120 – 500", "castWidth", 240, 20, 120, 500, function(v) return tostring(math.floor(v)) end)
+        stepper("Height", "12 – 40", "castHeight", 20, 2, 12, 40, function(v) return tostring(math.floor(v)) end)
         stepper("Size", "or the wheel over it, unlocked", "castScale", 1, 0.1, 0.6, 3, function(v) return Pct(v) end)
         y = y - 6
         local test = Button(page, "Test", 80, 22, function() ns.CastDemo() end)
@@ -16648,7 +16654,7 @@ do (function()
         check("Range to your target", "the box – an enemy, or a friendly player", "plateRange", true,
             function(v) db().plateRange = v; Start() end)
         check("Can they reach you", "the second line: melee, Charge / Intercept, a hunter's shots, a caster's spells", "rangeTheirs", true)
-        check("Their class in front", "a player's class, in its colour: \"Warrior  Charge range\"", "rangeClass", true)
+        check("Their class first", "a player's class, in its colour: \"Warrior  Charge range\"", "rangeClass", true)
         check("Yards", "\"0–5 yd\", \"20–30 yd\" – worked out from your spells' ranges", "rangeYards", true)
         check("Friendly players", "can your heals and buffs reach them (the exact yards in your group)", "rangeFriends", true)
         heading("PLACE")
@@ -16693,11 +16699,9 @@ do (function()
         y = y - 10
         local test = Button(page, "Test", 80, 22, function() ns.RangeDemo() end)
         test:SetPoint("TOPLEFT", page, "TOPLEFT", L, y)
-        local why = Button(page, "What the game says", 150, 22, function() ns.RangeWhy() end)
-        why:SetPoint("LEFT", test, "RIGHT", 8, 0)
         local th = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-        th:SetPoint("LEFT", why, "RIGHT", 10, 0)
-        th:SetText("every case, 3 s each  ·  in chat: what the game answers")
+        th:SetPoint("LEFT", test, "RIGHT", 10, 0)
+        th:SetText("every case, 3 s each  ·  /wx range: what the game answers")
         y = y - 40
         local help = page:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
         help:SetPoint("TOPLEFT", page, "TOPLEFT", L, y)
@@ -18100,16 +18104,16 @@ do (function()
         check("The amount", "how much is left", "shieldAmount", true)
         check("Icon", "the shield's icon beside the bar", "shieldIcon", true)
         check("Time left", "how long the shield lasts, on its icon – the seconds and a dark sweep", "shieldTimer", true)
-        check("Then when you can cast it again", "it broke or ran out: the bar stays, empty, the icon counting down its cooldown – off: gone with it",
+        check("Show its cooldown", "after it breaks or runs out: the empty bar stays, the icon counts down till you can cast it again",
             "shieldCdStay", false)
         check("Pulse when it runs out", "the bar pulses in its last 5 seconds", "shieldPulse", true)
-        check("Wards with it", "the ones for one kind of damage only – a Fire Ward, a potion", "shieldWards", true)
+        check("Include wards", "shields against one school only – Fire Ward, a protection potion", "shieldWards", true)
         do   -- as lines, or as text
             local NAMES = { inside = "In the bar", lines = "Lines", text = "Text" }
             local NEXT = { inside = "lines", lines = "text", text = "inside" }
             local lab = page:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
             lab:SetPoint("TOPLEFT", page, "TOPLEFT", L + 4, y - 4)
-            lab:SetText("Wards as")
+            lab:SetText("Show wards")
             local b = FlatButton(page, "", 98, 20)
             b:SetPoint("TOPLEFT", page, "TOPLEFT", CTRL, y - 1)
             b:SetScript("OnClick", function() db().shieldWardStyle = NEXT[WardStyle()]; changed() end)
@@ -18137,7 +18141,7 @@ do (function()
             y = y - 27
         end
         stepper("Background", "0%: just the bar", "shieldBg", 0.85, 0.1, 0, 1, function(v) return Pct(v) end)
-        stepper("Width", "normal 180", "shieldWidth", 180, 20, 80, 400, int)
+        stepper("Width", "80 – 400", "shieldWidth", 180, 20, 80, 400, int)
         stepper("Height", "normal 18", "shieldHeight", 18, 2, 8, 40, int)
         stepper("Size", "or the wheel over it, unlocked", "shieldScale", 1, 0.1, 0.6, 3, function(v) return Pct(v) end)
         check("Upright", "a standing bar (the width is its height), the amount under it", "shieldVertical", false)
@@ -18181,7 +18185,7 @@ do (function()
         do
             local lab = page:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
             lab:SetPoint("TOPLEFT", page, "TOPLEFT", L + 4, y - 4)
-            lab:SetText("Its colour")
+            lab:SetText("Colour")
             local b = CreateFrame("Button", nil, page)
             b:SetSize(44, 18)
             b:SetPoint("TOPLEFT", page, "TOPLEFT", CTRL, y - 1)
@@ -18200,7 +18204,7 @@ do (function()
                     changed()
                 end)
             end)
-            b:SetScript("OnEnter", function(self) Tip(self, "Its colour", "Click: pick it (with One colour on)") end)
+            b:SetScript("OnEnter", function(self) Tip(self, "Colour", "Click: pick it (turns on One colour)") end)
             b:SetScript("OnLeave", GameTooltip_Hide)
             refresh[#refresh + 1] = function() local c = OwnColor(); fill:SetColorTexture(c[1], c[2], c[3], 1) end
             y = y - 30
@@ -18208,13 +18212,14 @@ do (function()
         y = y - 6
         local test = Button(page, "Test", 80, 22, function() ns.ShieldDemo() end)
         test:SetPoint("TOPLEFT", page, "TOPLEFT", L, y)
-        local why = Button(page, "What the game says", 150, 22, function() ns.ShieldWhy() end)
-        why:SetPoint("LEFT", test, "RIGHT", 8, 0)
         local back = Button(page, "Put it back", 100, 22, function()
             db().shieldPoint = nil
             if fr then LoadPoint(fr, "shieldPoint", { "CENTER", "CENTER", 0, -170 }) end
         end)
-        back:SetPoint("LEFT", why, "RIGHT", 8, 0)
+        back:SetPoint("LEFT", test, "RIGHT", 8, 0)
+        local bh = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+        bh:SetPoint("LEFT", back, "RIGHT", 10, 0)
+        bh:SetText("Put it back: mid-screen again  ·  /wx shield why: what the game says")
         y = y - 40
         local help = page:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
         help:SetPoint("TOPLEFT", page, "TOPLEFT", L, y)
@@ -21682,7 +21687,7 @@ do (function()
         local L = 20
         local title = page:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
         title:SetPoint("TOPLEFT", page, "TOPLEFT", 16, -16)
-        title:SetText("Class procs")
+        title:SetText("Procs & cooldowns")
         local sub = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
         sub:SetPoint("LEFT", title, "RIGHT", 10, -1)
         sub:SetText("your class's procs and any buff you pick – where and how you like")
@@ -21774,11 +21779,11 @@ do (function()
         check("A sound with it", nil, function() return db().cdPulseSound == true end, function(v) db().cdPulseSound = v end)
         check("A frame round it", "WoW Forever's gold edge – off: just the icon, its light and halo",
             function() return db().cdPulseFrame == true end, function(v) db().cdPulseFrame = v; if ns.RefreshCdPulse then ns.RefreshCdPulse() end end)
-        choice("Its size", "or the wheel over it, unlocked", { { 40, "Small (40)" }, { 56, "Normal (56)" }, { 72, "Big (72)" }, { 96, "Huge (96)" } },
+        choice("Its size", "or the wheel over it, unlocked", { { 40, "Small (40)" }, { 56, "Medium (56)" }, { 72, "Big (72)" }, { 96, "Huge (96)" } },
             function() return ns.CdPulseSize() end, function(v) db().cdPulseSize = v; if ns.RefreshCdPulse then ns.RefreshCdPulse() end end)
         choice("It stays", "before it fades", { { 0, "No time" }, { 0.45, "A moment (0.5 s)" }, { 1, "1 s" }, { 2, "2 s" }, { 3, "3 s" } },
             function() return ns.CdPulseHold() end, function(v) db().cdPulseHold = (v ~= 0.45) and v or nil; if ns.RefreshCdPulse then ns.RefreshCdPulse() end end)
-        choice("It fades in", "how long the fade takes", { { 0.3, "0.3 s" }, { 0.6, "0.6 s (normal)" }, { 1, "1 s" }, { 1.5, "1.5 s" }, { 2.5, "2.5 s" } },
+        choice("Fade-out time", "how long it takes to fade away", { { 0.3, "0.3 s" }, { 0.6, "0.6 s" }, { 1, "1 s" }, { 1.5, "1.5 s" }, { 2.5, "2.5 s" } },
             function() return ns.CdPulseFade() end, function(v) db().cdPulseFade = (v ~= 0.6) and v or nil; if ns.RefreshCdPulse then ns.RefreshCdPulse() end end)
         choice("Cooldowns from", "shorter ones aren't shown", { { 3, "3 s" }, { 5, "5 s" }, { 10, "10 s" }, { 20, "20 s" }, { 30, "30 s" } },
             function() return tonumber(db().cdPulseMin) or 5 end, function(v) db().cdPulseMin = v end)
@@ -21821,7 +21826,7 @@ do (function()
             refresh[#refresh + 1] = function() shown:SetText(get() .. unit) end
             y = y - 28
         end
-        stepper("Size", "normal 52", "procSize", 52, 4, 28, 96, " px")
+        stepper("Size", "28 – 96", "procSize", 52, 4, 28, 96, " px")
         stepper("Space between", "how close – below 0 their edges overlap; the examples show it while this page is open",
             "procGap", 8, 2, -8, 80, " px")
         choice("Time left", "on each icon – the game counts it down, in a fight too",

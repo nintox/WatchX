@@ -70,7 +70,7 @@ check(not ev2('WatchXDruidMana ~= nil and WatchXDruidMana:IsShown()'), "a warrio
 
 check('"Druids: your mana in bear and cat form"' in ui and 'Tick("Mana in bear & cat form"' in ui and 'module("Mana in forms (druid)"' in ui,
       "What's new, the setup guide, the main page")
-check("Mana in bear & cat form (druids)" in open("../Resources.lua", encoding="utf-8").read(), "its switch on the Health & power page")
+check('check("Mana in forms"' in open("../Resources.lua", encoding="utf-8").read(), "its switch on the Health & power page (druids only)")
 check(errors(ev) == [], "no errors: " + str(errors(ev)))
 if fails:
     print("\n%d FAILED" % len(fails)); sys.exit(1)
