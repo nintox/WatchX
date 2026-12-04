@@ -111,7 +111,8 @@ local defaults = {
     stealthWarn = true,   -- Nearby: the "Stealthed player detected!" card
     stealthSound = true,  -- Nearby: "Sounds" – all the PvP sounds on or off
     sounds = {},          -- Nearby: kind (stealth, kos, wanted, enemy, bounty) -> a sound (UI.lua ns.SOUND_CHOICES)
-    newEnemyCard = false, -- Nearby: an "Enemy player detected!" card for every new enemy (stealth/KOS always)
+    newEnemyCard = true,  -- Nearby: an "Enemy player detected!" card for every new enemy, like Spy (stealth/KOS always)
+    plateFar = true,      -- Nearby: enemy nameplates out to the farthest the game allows – seen sooner (UI.lua ns.FarPlates)
     warnDock = false,     -- Nearby: the cards sit on top of the list (off: top of the screen, movable)
     nearbyAttach = true,  -- Nearby: the list hangs under the mini bar, same width
     nearbyMax = 10,       -- Nearby: how many players the list shows
@@ -6054,6 +6055,9 @@ local function OnEvent(_, event, arg1, arg2, ...)
             if db[k] == nil then db[k] = type(v) == "table" and CopyTable(v) or v end
         end
         ns.db = db
+        if not db.spyCards then   -- (2.48.2: the new enemy card on, like Spy – it was off; once, then yours to choose)
+            db.spyCards, db.newEnemyCard = true, true
+        end
         db.exitAt, db.exitWhy = nil, nil
         if db.instantOK == false then db.instantOK = nil end   -- each session tries the instant way again
         ns.linksAtLogin = (db.ntfyUrl or "") .. "\1" .. (db.discordWebhook or "") .. "\1" .. (db.ntfyToken or "")
@@ -6100,6 +6104,7 @@ local function OnEvent(_, event, arg1, arg2, ...)
         if GetCVar("nameplateShowEnemies") ~= "1" then
             Print("|cffffd100Enemy nameplates are OFF|r – click the yellow bar or press V, otherwise nothing can be spotted.")
         end
+        if ns.FarPlates then C_Timer.After(1, function() ns.Safe("far plates", ns.FarPlates) end) end
         if db.ntfyUrl == "" and db.discordWebhook == "" then
             Print("Phone alerts aren't set up yet – type /wx and press Settings.")
         end

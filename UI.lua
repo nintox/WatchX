@@ -5043,8 +5043,10 @@ function ns.BuildNearbySettings()
         function() return db().stealthGuess == true end, function(v) db().stealthGuess = v end)
     check("KOS alert", "a red card + sound when a KOS player shows up",
         function() return db().kosAlert ~= false end, function(v) db().kosAlert = v end)
-    check("New enemy card", "for every new enemy (Stealth and KOS always show)",
+    check("New enemy card", "\"Enemy player detected!\" for every new enemy, like Spy (Stealth and KOS always show)",
         function() return db().newEnemyCard == true end, function(v) db().newEnemyCard = v end)
+    check("See them sooner", "enemy nameplates out as far as the game allows – where WatchX sees them first · off: as it was",
+        function() return db().plateFar ~= false end, function(v) db().plateFar = v; ns.Safe("far plates", ns.FarPlates) end)
     check("Warnings on top of the list", "off: top of the screen (Unlock to move)",
         function() return db().warnDock == true end, function(v) db().warnDock = v end)
 
@@ -7195,7 +7197,7 @@ ns.SOUND_KINDS = {   -- (in the settings in this order)
     { kind = "stealth", label = "Stealth",          def = "raid" },
     { kind = "kos",     label = "Kill on sight",    def = "alarm" },
     { kind = "wanted",  label = "WANTED nearby",    def = "boss" },
-    { kind = "enemy",   label = "New enemy nearby", def = "off", hint = "at most every 5 s" },
+    { kind = "enemy",   label = "New enemy nearby", def = "ping", hint = "at most every 5 s" },
     { kind = "bounty",  label = "Bounty news",      def = "coins", hint = "posted, claimed, paid" },
     { kind = "potion",  label = "Glow potion",      def = "alarm2", hint = "an enemy drinks one (Nameplates)" },
     { kind = "proc",    label = "Class procs",      def = "off", hint = "Overpower, Clearcasting …" },
@@ -7550,6 +7552,38 @@ function ns.OnNewEnemy(e)
     ns.ShowStealthToast(e, "enemy")
 end
 
+-- See them sooner: enemy nameplates out to the farthest the game allows – a nameplate is where WatchX sees an enemy
+-- first (Forever has no combat log, Spy's way). Each value asked is read back: the game keeps what it takes (its own
+-- limit). Off: what it was before. Out of a fight only (the game's rule for nameplate settings): else after it.
+function ns.FarPlates()
+    local d = db()
+    if not (d and GetCVar and SetCVar) then return end
+    if InCombatLockdown() then
+        ns.farLater = ns.farLater or CreateFrame("Frame")
+        ns.farLater:RegisterEvent("PLAYER_REGEN_ENABLED")
+        ns.farLater:SetScript("OnEvent", function(self) self:UnregisterAllEvents(); ns.Safe("far plates", ns.FarPlates) end)
+        return
+    end
+    local function Now() return tonumber(GetCVar("nameplateMaxDistance")) end
+    local cur = Now()
+    if d.plateFar ~= false then
+        if d.plateFarWas == nil and cur then d.plateFarWas = cur end
+        local best = cur or 0
+        for _, v in ipairs({ 100, 80, 60, 50, 41 }) do
+            if v <= best then break end
+            pcall(SetCVar, "nameplateMaxDistance", tostring(v))
+            local got = Now() or 0
+            if got > best then best = got end
+            if got >= v then break end   -- (taken as asked)
+        end
+        if best > 0 and Now() ~= best then pcall(SetCVar, "nameplateMaxDistance", tostring(best)) end
+    elseif d.plateFarWas then
+        pcall(SetCVar, "nameplateMaxDistance", tostring(d.plateFarWas))
+        d.plateFarWas = nil
+    end
+    ns.plateYards = Now()
+end
+
 -- /wx cards: the KOS, WANTED and stealth cards one after the other (made-up names), and what the game has let
 -- WatchX see this session – to tell "nobody came" from "it can't see them".
 function ns.CardsTest()
@@ -7559,7 +7593,7 @@ function ns.CardsTest()
     ns.Print("Cards: KOS " .. OnOff(d.kosAlert ~= false) .. " · WANTED " .. OnOff(d.wantedAlert ~= false)
         .. " · Stealth " .. OnOff(d.stealthWarn ~= false) .. " · Enemies list " .. OnOff(d.nearby)
         .. (d.nearby and "" or " |cffffd100(the cards need it: /wx nearby on)|r")
-        .. (plates and "" or " · |cffffd100enemy nameplates off|r (V) – only your target and mouseover are seen"))
+        .. (plates and (" · nameplates out to " .. tostring(GetCVar and GetCVar("nameplateMaxDistance") or "?") .. " yd") or " · |cffffd100enemy nameplates off|r (V) – only your target and mouseover are seen"))
     local function Names(t) return (t and #t > 0) and (" (" .. table.concat(t, ", ") .. ")") or "" end
     ns.Print(("This session: %d enemy players seen · KOS %d%s · WANTED %d%s · stealths %d%s"):format(
         s.enemies or 0, s.kos and #s.kos or 0, Names(s.kos), s.wanted and #s.wanted or 0, Names(s.wanted),
@@ -21478,10 +21512,13 @@ do (function()
             Tick("Hide the game's buffs on enemy players", "the icons left of their health bar (Arcane Intellect …)", function() return db().plateHideBuffs == true end,
                 function(v) db().plateHideBuffs = v; if ns.UpdatePlates then ns.UpdatePlates() end end) } },
         { title = "Warning cards", img = "cards",
-          text = "A card mid-screen, with a sound, the moment a KOS or WANTED player shows up – or someone near you goes into stealth (Stealth, Vanish, Prowl, Shadowmeld), in a fight too.",
+          text = "A card mid-screen, with a sound, the moment an enemy player shows up (like Spy) – red for KOS, gold for WANTED – or someone near you goes into stealth (Stealth, Vanish, Prowl, Shadowmeld) or saps you, in a fight too.",
           how = { "|cffffd100Click the card|r – target them (out of a fight)", "|cffffd100/wx cards|r – see all three, and what WatchX has seen",
                   "|cffffd100Unlock bars|r (top of the settings) – drag the card where you want it" },
           ticks = {
+            Tick("New enemy card", "every new enemy player, like Spy", function() return db().newEnemyCard == true end, function(v) db().newEnemyCard = v end),
+            Tick("See them sooner", "enemy nameplates out as far as the game allows", function() return db().plateFar ~= false end,
+                function(v) db().plateFar = v; ns.Safe("far plates", ns.FarPlates) end),
             Tick("Kill on sight card", "a KOS player shows up", function() return db().kosAlert ~= false end, function(v) db().kosAlert = v end),
             Tick("WANTED card", "a player with a bounty", function() return db().wantedAlert ~= false end, function(v) db().wantedAlert = v end),
             Tick("Stealth card", "someone near you stealths, or a rogue saps you", function() return db().stealthWarn ~= false end, function(v) db().stealthWarn = v end),
@@ -21843,6 +21880,8 @@ end)() end
 do (function()
     local NEWS = {   -- newest first
         { v = "2.48.2", items = {
+            { "Enemies: a card for each, like Spy – and seen sooner", "Every new enemy player near you: the \"Enemy player detected!\" card at once, with a soft ping – name, level, class (both were off; Settings › Enemies › New enemy card). And they're seen sooner: enemy nameplates out as far as the game allows (See them sooner – a nameplate is where WatchX sees an enemy first; Forever has no combat log). /wx cards: how far.",
+              "Interface\\Icons\\Ability_DualWield", function() if ns.OpenNearbySettings then ns.OpenNearbySettings() end end },
             { "Sapped: a warning", "A rogue already in stealth is never shown by the game – no nameplate, and on Forever no combat log – so no stealth warning could come before. Now his Sap on you brings the stealth card (\"Sapped!\"), its sound, and a line in chat with the rogues seen lately. When the game says who it was, it's his own card: click it, and he's your target once he's out.",
               "Interface\\Icons\\Ability_Sap", function() if ns.OpenNearbySettings then ns.OpenNearbySettings() end end },
             { "A tidier Enemies list", "The Enemies list shows the name, level, class and when – and STEALTH or \"> you\" when it matters. Their potions and stance (a Shadow Protection potion's hour …) pushed the name out of the row: they're on their nameplate, and in the tooltip when you hover their name in the list.",
