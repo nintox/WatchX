@@ -417,6 +417,19 @@ function F.Loot(msg)
         end
     end
 end
+-- money in words: "1g 23s 45c", each letter in its coin's colour (the game's coin pictures read as a 0 at this size)
+function F.Coins(c)
+    c = math.floor(c)
+    local g, s, k = math.floor(c / 10000), math.floor(c / 100) % 100, c % 100
+    local t = {}
+    if g > 0 then t[#t + 1] = Big(g) .. "|cffffd700g|r" end
+    if s > 0 then t[#t + 1] = s .. "|cffc7c7cfs|r" end
+    if k > 0 or #t == 0 then t[#t + 1] = k .. "|cffeda55fc|r" end
+    return table.concat(t, " ")
+end
+function F.CoinIcon(c)
+    return Icon(c >= 10000 and "INV_Misc_Coin_01" or c >= 100 and "INV_Misc_Coin_03" or "INV_Misc_Coin_05")
+end
 -- money in and out, from what you have (loot, quests, sales – and what you pay)
 function F.Money()
     local now = Plain(GetMoney and GetMoney())
@@ -426,8 +439,7 @@ function F.Money()
     if not was or not Want("flowMoney") or Opt("flowNote") == false then return end
     local d = now - was
     if d == 0 then return end
-    local coins = GetCoinTextureString and GetCoinTextureString(math.abs(d)) or (math.abs(d) .. "c")
-    F.Add("note", { text = (d > 0 and "+" or "-") .. coins, rgb = d > 0 and F.C.money or F.C.spend })
+    F.Add("note", { text = (d > 0 and "+" or "-") .. F.Coins(math.abs(d)), rgb = d > 0 and F.C.money or F.C.spend, icon = F.CoinIcon(math.abs(d)) })
 end
 -- experience, from what you have: + how much, how much to the next level
 function F.XP()
@@ -516,24 +528,50 @@ function F.Skill(msg)
 end
 
 -- ---------------------------------------------------------------- the game's own combat text: off while this is on
-F.CVARS = { "enableFloatingCombatText", "floatingCombatTextCombatDamage", "floatingCombatTextCombatHealing" }
+-- The numbers over your target (damage, DoTs, your pet's, healing) and the words over you. Forever's client names
+-- most of them "…_v2" (the old names are gone there): each is tried by both names, the ones the game has switched.
+F.CVARS = { "enableFloatingCombatText", "floatingCombatTextCombatDamage", "floatingCombatTextCombatLogPeriodicSpells",
+    "floatingCombatTextPetMeleeDamage", "floatingCombatTextPetSpellDamage", "floatingCombatTextCombatHealing",
+    "floatingCombatTextCombatHealingAbsorbTarget" }
+local function GameHas(k)
+    local ok, v = pcall(GetCVar, k)
+    if ok and v ~= nil then return tostring(v) end
+end
 function F.Blizz()
     if not (GetCVar and SetCVar) then return end
     if InCombatLockdown() then F.blizzLater = true return end
     F.blizzLater = nil
     local d = db()
-    if On() and Opt("flowBlizz") ~= false then
+    local off = On() and Opt("flowBlizz") ~= false
+    if off then
         d.flowWas = type(d.flowWas) == "table" and d.flowWas or {}
-        for _, k in ipairs(F.CVARS) do
-            local v = GetCVar(k)
-            if v ~= nil then
-                if d.flowWas[k] == nil then d.flowWas[k] = tostring(v) end
-                if tostring(v) ~= "0" then pcall(SetCVar, k, "0") end
+        for _, base in ipairs(F.CVARS) do
+            for _, k in ipairs({ base, base .. "_v2" }) do
+                local v = GameHas(k)
+                if v then
+                    if d.flowWas[k] == nil then d.flowWas[k] = v end
+                    if v ~= "0" then pcall(SetCVar, k, "0") end
+                end
             end
         end
     elseif type(d.flowWas) == "table" then
         for k, v in pairs(d.flowWas) do pcall(SetCVar, k, v) end
+        -- the words over you back on, but the game never loaded them (they were off at login): loaded now
+        if d.flowWas.enableFloatingCombatText == "1" and not _G.CombatText then
+            local load = (C_AddOns and C_AddOns.LoadAddOn) or LoadAddOn
+            if load then pcall(load, "Blizzard_CombatText") end
+        end
         d.flowWas = nil
+    end
+    -- the words over you: the game's own frame for them hidden too (it may not hear the setting until a reload)
+    local ct = _G.CombatText
+    if ct and ct.Hide then
+        if off then
+            if ct:IsShown() then F.hidCT = true; ct:Hide() end
+        elseif F.hidCT then
+            F.hidCT = nil
+            ct:Show()
+        end
     end
 end
 
@@ -586,7 +624,7 @@ function F.Demo()
         function() F.Add("in", { pre = "+", n = 640, rgb = C.healIn, icon = Icon("Spell_Holy_Heal") }) end,
         function() F.Add("out", { text = Word("RESIST"), rgb = C.missOut, small = true, icon = Icon("Spell_Frost_FrostBolt02") }) end,
         function() F.Add("note", { text = "Silk Cloth ×2  |cffaaaaaa(14)|r", rgb = { 1, 1, 1 }, icon = Icon("INV_Fabric_Silk_01") }) end,
-        function() F.Add("note", { text = "+" .. (GetCoinTextureString and GetCoinTextureString(12345) or "1g 23s 45c"), rgb = C.money }) end,
+        function() F.Add("note", { text = "+" .. F.Coins(12345), rgb = C.money, icon = F.CoinIcon(12345) }) end,
         function() F.Add("note", { text = "+340 XP  |cffaaaaaa(2 450 to go)|r", rgb = C.xp, icon = Icon("Spell_Holy_SurgeOfLight") }) end,
         function() F.Add("note", { text = "+25 Stormwind  |cffaaaaaa(Honored 38%)|r", rgb = C.rep, icon = Icon("Achievement_Reputation_01") }) end,
         function() F.Add("note", { text = "4 120 damage  ·  156 DPS  ·  0:26", rgb = C.sum, icon = Icon("Ability_DualWield") }) end,
@@ -697,8 +735,13 @@ end
 if not pcall(ev.RegisterUnitEvent, ev, "UNIT_COMBAT", "player", "target") then pcall(ev.RegisterEvent, ev, "UNIT_COMBAT") end
 if not pcall(ev.RegisterUnitEvent, ev, "UNIT_SPELLCAST_SUCCEEDED", "player") then pcall(ev.RegisterEvent, ev, "UNIT_SPELLCAST_SUCCEEDED") end
 if not pcall(ev.RegisterUnitEvent, ev, "UNIT_AURA", "player") then pcall(ev.RegisterEvent, ev, "UNIT_AURA") end
+pcall(ev.RegisterEvent, ev, "ADDON_LOADED")
 ev:SetScript("OnEvent", function(_, e, a1, a2, a3, a4, a5)
     if not db() then return end
+    if e == "ADDON_LOADED" then
+        if a1 == "Blizzard_CombatText" and On() then ns.Safe("combat text", F.Blizz) end
+        return
+    end
     if e == "PLAYER_ENTERING_WORLD" then
         F.money, F.xp = nil, nil
         F.Money(); F.XP()

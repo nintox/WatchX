@@ -14,7 +14,11 @@ def check(cond, what):
 ex(r'''
 methods.SetTextColor = function(self, r, g, b) self.__tc = { r, g, b } end
 methods.SetFormattedText = function(self, fmt, ...) self.__text = string.format(fmt, ...) end
-CV = { enableFloatingCombatText = "1", floatingCombatTextCombatDamage = "1", floatingCombatTextCombatHealing = "1" }
+-- like Forever's client: the numbers' settings by their "_v2" names only
+CV = { enableFloatingCombatText = "1", floatingCombatTextCombatDamage_v2 = "1", floatingCombatTextCombatHealing_v2 = "1",
+    floatingCombatTextCombatLogPeriodicSpells_v2 = "1", floatingCombatTextPetMeleeDamage_v2 = "1", floatingCombatTextPetSpellDamage_v2 = "1" }
+CombatText = NewFrame("Frame", "CombatText")
+function strip(t) return (tostring(t or ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")) end
 GetCVar = function(k) return CV[k] end
 SetCVar = function(k, v) CV[k] = v end
 UnitPowerType = function() return 0, "MANA" end
@@ -70,8 +74,11 @@ check(ev('CV.enableFloatingCombatText') == "1", "…the game's own combat text a
 
 # on: the game's own off, its settings kept
 ex('NS.Flow.Set(true)')
-check(ev('CV.enableFloatingCombatText') == "0" and ev('CV.floatingCombatTextCombatDamage') == "0" and ev('CV.floatingCombatTextCombatHealing') == "0",
-      "on: the game's own combat text off")
+check(ev('CV.enableFloatingCombatText') == "0" and ev('CV.floatingCombatTextCombatDamage_v2') == "0" and ev('CV.floatingCombatTextCombatHealing_v2') == "0"
+      and ev('CV.floatingCombatTextCombatLogPeriodicSpells_v2') == "0" and ev('CV.floatingCombatTextPetSpellDamage_v2') == "0",
+      "on: the game's own combat text off – its numbers over your target too (Forever's _v2 names)")
+check(ev('CV.floatingCombatTextCombatDamage') is None, "…a name the game hasn't: not made up")
+check(not ev('CombatText:IsShown()'), "…the words over you hidden")
 check(ev('NS.db.flowWas.enableFloatingCombatText') == "1", "…what it was, kept")
 
 # to you
@@ -132,9 +139,14 @@ check(txt("note") == "Thunderfury" and rgb("note") == [1, 0.5, 0], "one item: it
 ex(r'n = #LOG; fire("CHAT_MSG_LOOT", "Bob receives loot: |cffffffff|Hitem:4306::::::::|h[Silk Cloth]|h|r.")')
 check(ev('#LOG') == ev('n'), "someone else's loot: not yours, not shown")
 ex('MONEY = 12345; fire("PLAYER_MONEY")')
-check(txt("note") == "+12345c" and rgb("note") == C("money"), "money in: +coins, gold")
+check(ev('strip(last("note").text)') == "+1g 23s 45c" and rgb("note") == C("money"), "money in: +1g 23s 45c, gold (%s)" % ev('strip(last("note").text)'))
+check(ev('last("note").icon') == "Interface\\Icons\\INV_Misc_Coin_01", "…a gold coin beside it")
 ex('MONEY = 12000; fire("PLAYER_MONEY")')
-check(txt("note") == "-345c" and rgb("note") == C("spend"), "money out: -coins, red")
+check(ev('strip(last("note").text)') == "-3s 45c" and rgb("note") == C("spend"), "money out: -3s 45c, red")
+ex('MONEY = 12080; fire("PLAYER_MONEY")')
+check(ev('strip(last("note").text)') == "+80c" and ev('last("note").icon') == "Interface\\Icons\\INV_Misc_Coin_05", "80 copper: +80c – not a coin picture that reads as a 0")
+ex('MONEY = 22080; fire("PLAYER_MONEY")')
+check(ev('strip(last("note").text)') == "+1g", "a gold: +1g")
 ex('XP = 24340; fire("PLAYER_XP_UPDATE", "player")')
 check(txt("note").startswith("+340 XP") and ("22660 to go" in txt("note") or "22 660 to go" in txt("note")),
       "XP: +340 and how much to go (%s)" % txt("note"))
@@ -182,9 +194,10 @@ ui = open("../UI.lua", encoding="utf-8").read()
 check('"WatchXFlowIn", "WatchXFlowOut", "WatchXFlowNote"' in ui and 'WatchXFlowIn = { "Combat text"' in ui, "snaps with the others; right-click menu")
 
 # off: the game's own back as it was
-ex('CV.floatingCombatTextCombatHealing = "0"; NS.db.flowWas.floatingCombatTextCombatHealing = "0"; NS.Flow.Set(false)')
-check(ev('CV.enableFloatingCombatText') == "1" and ev('CV.floatingCombatTextCombatDamage') == "1" and ev('CV.floatingCombatTextCombatHealing') == "0",
+ex('NS.db.flowWas.floatingCombatTextCombatHealing_v2 = "0"; NS.Flow.Set(false)')
+check(ev('CV.enableFloatingCombatText') == "1" and ev('CV.floatingCombatTextCombatDamage_v2') == "1" and ev('CV.floatingCombatTextCombatHealing_v2') == "0",
       "off: the game's own back – as it was (healing was off: stays off)")
+check(ev('CombatText:IsShown()'), "…the words over you back")
 check(ev('NS.db.flowWas') is None and not ev('WatchXFlowIn:IsShown()'), "…the lanes away")
 # "The game's own off" unticked: left alone
 ex('NS.db.flowBlizz = false; NS.Flow.Set(true)')

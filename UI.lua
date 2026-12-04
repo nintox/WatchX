@@ -22108,6 +22108,10 @@ end)() end
 -- Every new feature gets a line here, and a tick in the setup guide.
 do (function()
     local NEWS = {   -- newest first
+        { v = "2.48.5", items = {
+            { "Combat text: the game's own really off", "The game's own numbers over your target (damage, DoTs, your pet's, healing) are now switched off too while WatchX's combat text is on – WoW Forever names those settings differently – and the words over you with them. All of it back as it was when you switch ours off. Money reads 80c, 3s 45c, 1g – with a coin beside it.",
+              "Interface\\Icons\\INV_Misc_Coin_05", function() if ns.Flow then if not ns.Flow.On() then ns.Flow.Set(true) end ns.Flow.Demo() end end },
+        } },
         { v = "2.48.4", items = {
             { "Combat text", "WatchX's own combat text, in place of the game's: hits and heals on you rise on the left (red, crits big), yours on your target on the right (white – a spell in its school's colour with its icon, crits gold), and on top what you get – loot with its icon and how many you have, money, XP and how much to go, reputation and where you stand, honor, skill ups. After a fight: your damage and DPS. Each lane moves with Unlock bars. Off unless you switch it on – Settings > Combat text, or /wx flow.",
               "Interface\\Icons\\Spell_Fire_FlameBolt", function() if ns.Flow then if not ns.Flow.On() then ns.Flow.Set(true) end ns.Flow.Demo() end end },
