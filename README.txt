@@ -42,7 +42,7 @@ LEVELING
   stays as it is. /wx spells
 - Health & power bar mid-screen with the regen ticks and the 5-second rule, combo points under it or on top,
   one colour for all if you like (/wx res);
-  the words on all bars in the game's own bar font, or WoW text, Morpheus, Skurri (/wx font).
+  the words on all bars in a font from a list – the game's, nine that come with WatchX, your other addons' (/wx font).
   faded or hidden out of a fight if you like. Profiles (one per character),
   export / import of everything (/wx export).
 - Mages: a teleports & portals button, and a portal seller (/wx sell): who wants a portal, from chat –

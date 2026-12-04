@@ -62,9 +62,11 @@ Again any time: **What's new** at the top of the settings, or `/wx new`.
   name, "1.2 / 2.5", and your latency in red at the end – cast the next one there. Hides the game's own. `/wx cast`
 - **Styles** – the cast bar: Blizzard (the game's new cast bar, its flash when done), Solid, Flat, Matte, Shiny, or
   glowing (Glow, Ember, Frost, Arcane, Fel, Holy), heating up as it runs; the shield bar glowing too, as it's eaten.
-- **Font on the bars** – one for all of WatchX's bars (health & power, cast bar, swing, shield): the game's own bar
-  numbers (Arial Narrow, as on its player frame – the normal), WoW text, Morpheus or Skurri. Font, under Look on each
-  bar's page · `/wx font` – the next one.
+- **Font on the bars** – one for all of WatchX's bars (health & power, cast bar, swing, shield), from a list where each
+  is written in itself: the game's own (Arial Narrow as on its player frame – the normal –, WoW text, Morpheus, Skurri
+  and the others this client has), nine that come with WatchX (PT Sans Narrow, Fira Sans Condensed, Barlow Condensed,
+  Saira Condensed, Rajdhani, Titillium, Russo One, Bebas Neue, Cinzel – SIL Open Font License, Media/Fonts) and the
+  fonts your other addons share through LibSharedMedia. Font, under Look on each bar's page · `/wx font <name>`.
 - **Look** – WoW Forever's gold, the old Classic Era UI's silver (silver edges, cool black), or Dark (near black, thin
   grey edges, light headings): settings, Look, or
   the setup guide's first page. With Dark, the whole game dark too (`/wx dark`): the game's own action bars, unit

@@ -815,17 +815,88 @@ function ns.ToggleProfileMenu(anchor)
     m:Show()
 end
 
--- The words on every WatchX bar (health & power, cast bar, swing, shield) in one font, chosen once for all of them:
--- the game's own bar numbers (Arial Narrow, as on its player frame – the normal), WoW's text (Friz Quadrata, the
--- old look), Morpheus (quest titles), Skurri (damage numbers). The size follows the bar's height as before.
-ns.BAR_FONTS = { "game", "friz", "morpheus", "skurri" }
-ns.BAR_FONT_NAMES = { game = "Game's bars", friz = "WoW text", morpheus = "Morpheus", skurri = "Skurri" }
-ns.BAR_FONT_FILES = { game = "Fonts\\ARIALN.TTF", friz = "Fonts\\FRIZQT__.TTF", morpheus = "Fonts\\MORPHEUS.TTF", skurri = "Fonts\\SKURRI.TTF" }
-ns.BAR_FONT_PLUS = { game = 2, friz = 0, morpheus = 2, skurri = 2 }   -- (points more: Arial Narrow runs small)
+-- The words on every WatchX bar (health & power, cast bar, swing, shield) in one font, chosen once for all of them,
+-- from a list: the game's own fonts (those this client has – some are only looked for), WatchX's own (bundled, SIL
+-- Open Font License: Media/Fonts/*-OFL.txt) and the fonts your other addons share (LibSharedMedia – ForeverAuras,
+-- Prat …). The normal: the game's bar numbers (Arial Narrow, as on its player frame). The size follows the bar's
+-- height; plus: points more for a font that runs small.
+ns.FONT_DIR = "Interface\\AddOns\\WatchX\\Media\\Fonts\\"   -- (on ns: the main chunk has no local to spare)
+ns.BAR_FONT_LIST = {
+    { key = "game",      name = "Game's bars",          file = "Fonts\\ARIALN.TTF",    plus = 2, group = "game" },
+    { key = "friz",      name = "WoW text",             file = "Fonts\\FRIZQT__.TTF",  plus = 0, group = "game" },
+    { key = "morpheus",  name = "Morpheus",             file = "Fonts\\MORPHEUS.TTF",  plus = 2, group = "game" },
+    { key = "skurri",    name = "Skurri",               file = "Fonts\\SKURRI.TTF",    plus = 2, group = "game" },
+    { key = "nimrod",    name = "Nimrod",               file = "Fonts\\NIM_____.ttf",  plus = 1, group = "game", probe = true },
+    { key = "round",     name = "Rounded",              file = "Fonts\\2002.TTF",      plus = 1, group = "game", probe = true },
+    { key = "roundb",    name = "Rounded bold",         file = "Fonts\\2002B.TTF",     plus = 1, group = "game", probe = true },
+    { key = "hei",       name = "Hei",                  file = "Fonts\\ARHei.ttf",     plus = 1, group = "game", probe = true },
+    { key = "kai",       name = "Kai",                  file = "Fonts\\ARKai_T.ttf",   plus = 2, group = "game", probe = true },
+    { key = "kdamage",   name = "Damage numbers",       file = "Fonts\\K_Damage.TTF",  plus = 0, group = "game", probe = true },
+    { key = "kpage",     name = "Book pages",           file = "Fonts\\K_Pagetext.TTF", plus = 1, group = "game", probe = true },
+    { key = "ptnarrow",  name = "PT Sans Narrow",       file = ns.FONT_DIR .. "PTSansNarrow-Bold.ttf",          plus = 2, group = "watchx" },
+    { key = "firacond",  name = "Fira Sans Condensed",  file = ns.FONT_DIR .. "FiraSansCondensed-SemiBold.ttf", plus = 1, group = "watchx" },
+    { key = "barlow",    name = "Barlow Condensed",     file = ns.FONT_DIR .. "BarlowCondensed-SemiBold.ttf",   plus = 2, group = "watchx" },
+    { key = "saira",     name = "Saira Condensed",      file = ns.FONT_DIR .. "SairaCondensed-SemiBold.ttf",    plus = 2, group = "watchx" },
+    { key = "rajdhani",  name = "Rajdhani",             file = ns.FONT_DIR .. "Rajdhani-Bold.ttf",              plus = 2, group = "watchx" },
+    { key = "titillium", name = "Titillium",            file = ns.FONT_DIR .. "TitilliumWeb-Bold.ttf",          plus = 1, group = "watchx" },
+    { key = "russo",     name = "Russo One",            file = ns.FONT_DIR .. "RussoOne-Regular.ttf",           plus = 0, group = "watchx" },
+    { key = "bebas",     name = "Bebas Neue",           file = ns.FONT_DIR .. "BebasNeue-Regular.ttf",          plus = 3, group = "watchx" },
+    { key = "cinzel",    name = "Cinzel",               file = ns.FONT_DIR .. "Cinzel-Bold.ttf",                plus = 0, group = "watchx" },
+}
+ns.BAR_FONT_GROUPS = { { "game", "THE GAME'S" }, { "watchx", "WATCHX'S" }, { "lsm", "YOUR OTHER ADDONS'" } }
+-- Does this client have it? (only the game's lesser-known ones are looked for – once each, in a fresh font string:
+-- a font that isn't there leaves it without one)
+function ns.BarFontHas(e)
+    if not (e and e.probe) then return e ~= nil end
+    ns.fontHave = ns.fontHave or {}
+    if ns.fontHave[e.key] == nil then
+        local fs = UIParent:CreateFontString(nil, "OVERLAY")
+        local ok, set = pcall(fs.SetFont, fs, e.file, 12, "")
+        ns.fontHave[e.key] = ok and set ~= false and (set == true or fs:GetFont() ~= nil)
+    end
+    return ns.fontHave[e.key]
+end
+-- the fonts your other addons share through LibSharedMedia (not one the list has already)
+function ns.BarFontShared()
+    local LSM = LibStub and LibStub("LibSharedMedia-3.0", true)
+    if not (LSM and LSM.List and LSM.Fetch) then return {} end
+    local ok, names = pcall(LSM.List, LSM, "font")
+    if not ok or type(names) ~= "table" then return {} end
+    local out, seen = {}, {}
+    for _, e in ipairs(ns.BAR_FONT_LIST) do seen[e.file:lower():gsub("/", "\\")] = true end
+    for _, n in ipairs(names) do
+        local ok2, file = pcall(LSM.Fetch, LSM, "font", n, true)
+        local k = type(file) == "string" and file:lower():gsub("/", "\\")
+        if ok2 and k and not seen[k] and type(n) == "string" then
+            seen[k] = true
+            out[#out + 1] = { key = "lsm:" .. n, name = n, file = file, plus = 1, group = "lsm" }
+        end
+    end
+    return out
+end
+-- every font you can pick now, in the list's order
+function ns.BarFontChoices()
+    local out = {}
+    for _, e in ipairs(ns.BAR_FONT_LIST) do if ns.BarFontHas(e) then out[#out + 1] = e end end
+    for _, e in ipairs(ns.BarFontShared()) do out[#out + 1] = e end
+    return out
+end
+-- a font by its key ("lsm:Name": your other addon's – nil when that addon isn't on now)
+function ns.BarFontEntry(k)
+    if type(k) ~= "string" then return nil end
+    for _, e in ipairs(ns.BAR_FONT_LIST) do if e.key == k then return e end end
+    if k:sub(1, 4) == "lsm:" then
+        local LSM = LibStub and LibStub("LibSharedMedia-3.0", true)
+        local ok, file = false, nil
+        if LSM and LSM.Fetch then ok, file = pcall(LSM.Fetch, LSM, "font", k:sub(5), true) end
+        if ok and type(file) == "string" then return { key = k, name = k:sub(5), file = file, plus = 1, group = "lsm" } end
+    end
+end
 function ns.BarFontKey()
     local v = ns.db and ns.db.barFont
-    return ns.BAR_FONT_FILES[v] and v or "game"
+    return ns.BarFontEntry(v) and v or "game"
 end
+function ns.BarFontName(k) local e = ns.BarFontEntry(k or ns.BarFontKey()) return e and e.name or "Game's bars" end
 -- the size of the game's font object itself – never read back from the words: once a font is set on them the game
 -- keeps it over the object, and each restyle read the last one back and added the points again (it grew each time)
 ns.BAR_FONT_SIZES = { GameFontHighlight = 12, GameFontHighlightSmall = 10 }
@@ -843,7 +914,8 @@ function ns.BarFont(fs, obj, outline)
     fs:SetFontObject(obj)
     local size, flags = ns.BarFontBase(obj)
     local k = ns.BarFontKey()
-    local file = ns.BAR_FONT_FILES[k]
+    local e = ns.BarFontEntry(k)
+    local file = e.file
     if k == "game" then   -- (the game's own, as it is – another addon may have put a font of its own there)
         local o = _G.TextStatusBarText
         local f = o and o.GetFont and o:GetFont()
@@ -852,7 +924,7 @@ function ns.BarFont(fs, obj, outline)
         file = STANDARD_TEXT_FONT or file
     end
     local fl = outline and "OUTLINE" or (flags or "")
-    local ok, set = pcall(fs.SetFont, fs, file, size + (ns.BAR_FONT_PLUS[k] or 0), fl)
+    local ok, set = pcall(fs.SetFont, fs, file, size + (e.plus or 0), fl)
     if not ok or set == false then   -- (a font this client lacks: the game's text font, at the object's size)
         pcall(fs.SetFont, fs, STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF", size, fl)
     end
@@ -863,29 +935,113 @@ function ns.RefreshBarFonts()
     for _, f in ipairs({ ns.Res and ns.Res.Look, ns.CastLook, ns.SwingLook, ns.ShieldLook }) do
         if type(f) == "function" then ns.Safe("bar font", f) end
     end
+    for _, f in ipairs(ns.barFontRows or {}) do f() end
 end
 function ns.SetBarFont(k)
-    if not (ns.db and ns.BAR_FONT_FILES[k]) then return end
+    local e = ns.BarFontEntry(k)
+    if not (ns.db and e and ns.BarFontHas(e)) then return false end
     ns.db.barFont = k
     ns.RefreshBarFonts()
+    return true
 end
--- the row on each bar's page (LOOK): "Font  [Game's bars »]  all WatchX bars" – refresh: its text again
+-- The list to pick from, under the Font button: every font written in itself, in groups (the game's, WatchX's,
+-- your other addons'), in columns. A click: the bars take it at once (it stays open to try more); a click anywhere
+-- else or Esc closes it.
+function ns.ToggleFontMenu(anchor)
+    local m = ns.fontMenu
+    if not m then
+        m = CreateFrame("Frame", "WatchXFontMenu", UIParent)
+        m:SetFrameStrata("FULLSCREEN_DIALOG")
+        m:SetClampedToScreen(true)
+        m:EnableMouse(true)
+        Flat(m, 1)
+        m.rows, m.heads = {}, {}
+        tinsert(UISpecialFrames, "WatchXFontMenu")
+        ns.MenuAutoClose(m)
+        ns.fontMenu = m
+    end
+    if m:IsShown() and m.anchor == anchor then m:Hide() return end
+    m.anchor = anchor
+    local list, cur = ns.BarFontChoices(), ns.BarFontKey()
+    local COL_W, PER_COL, ROW_H = 176, 16, 20
+    local col, n, nr, nh, maxN = 0, 0, 0, 0, 0
+    local function at() return 8 + col * COL_W, -6 - n * ROW_H end
+    local function nextLine() n = n + 1; if n > maxN then maxN = n end; if n >= PER_COL then col, n = col + 1, 0 end end
+    for _, g in ipairs(ns.BAR_FONT_GROUPS) do
+        local first = true
+        for _, e in ipairs(list) do
+            if e.group == g[1] then
+                if first then   -- the group's heading (not as a column's last line)
+                    first = false
+                    if n >= PER_COL - 1 then col, n = col + 1, 0 end
+                    nh = nh + 1
+                    local h = m.heads[nh]
+                    if not h then
+                        h = m:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+                        h:SetTextColor(ACCENT[1], ACCENT[2], ACCENT[3])
+                        m.heads[nh] = h
+                    end
+                    h:SetText(g[2])
+                    local x, y = at()
+                    h:ClearAllPoints(); h:SetPoint("TOPLEFT", m, "TOPLEFT", x + 2, y - 5)
+                    h:Show()
+                    nextLine()
+                end
+                nr = nr + 1
+                local r = m.rows[nr]
+                if not r then   -- (its own words, not the button's: a button puts its font back on hover)
+                    r = CreateFrame("Button", nil, m)
+                    r:SetSize(COL_W - 8, ROW_H)
+                    local hl = r:CreateTexture(nil, "HIGHLIGHT")
+                    hl:SetAllPoints()
+                    hl:SetTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight")
+                    hl:SetBlendMode("ADD")
+                    r.words = r:CreateFontString(nil, "OVERLAY")
+                    r.words:SetPoint("LEFT", r, "LEFT", 6, 0)
+                    r.words:SetPoint("RIGHT", r, "RIGHT", -4, 0)
+                    r.words:SetJustifyH("LEFT")
+                    r.words:SetWordWrap(false)
+                    r:SetScript("OnClick", function(self)
+                        ns.SetBarFont(self.key)
+                        ns.ToggleFontMenu(m.anchor)   -- (closes:)
+                        ns.ToggleFontMenu(m.anchor)   -- (open again, marked)
+                    end)
+                    m.rows[nr] = r
+                end
+                r.key = e.key
+                local file = e.file
+                if e.key == "friz" then file = STANDARD_TEXT_FONT or file end
+                local ok, set = pcall(r.words.SetFont, r.words, file, 13 + math.min(2, e.plus or 0), "")
+                if not ok or set == false then r.words:SetFontObject("GameFontHighlightSmall") end
+                r.words:SetText((e.key == cur and "|cffffd100> " or "|cffffffff") .. e.name .. "  |cff9d9d9d2239 / 59%|r")
+                local x, y = at()
+                r:ClearAllPoints(); r:SetPoint("TOPLEFT", m, "TOPLEFT", x, y)
+                r:Show()
+                nextLine()
+            end
+        end
+    end
+    for i = nr + 1, #m.rows do m.rows[i]:Hide() end
+    for i = nh + 1, #m.heads do m.heads[i]:Hide() end
+    m:SetSize((col + (n > 0 and 1 or 0)) * COL_W + 8, maxN * ROW_H + 14)
+    m:ClearAllPoints()
+    m:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -2)
+    m:Show()
+end
+-- the row on each bar's page (LOOK): "Font  [PT Sans Narrow v]  all WatchX bars" – refresh: its text again
 function ns.BarFontRow(page, x, ctrl, y)
     local lab = page:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
     lab:SetPoint("TOPLEFT", page, "TOPLEFT", x, y - 4)
     lab:SetText("Font")
-    local b = FlatButton(page, "", 98, 20)
+    local b = FlatButton(page, "", 150, 20)
     b:SetPoint("TOPLEFT", page, "TOPLEFT", ctrl, y - 1)
     local h = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     h:SetPoint("LEFT", b, "RIGHT", 10, 0)
     h:SetText("the words on all WatchX's bars · /wx font")
-    local function Refresh() SetButtonText(b, ns.BAR_FONT_NAMES[ns.BarFontKey()] .. "  |cff999999»|r") end
-    b:SetScript("OnClick", function()
-        local cur, at = ns.BarFontKey(), 1
-        for i, k in ipairs(ns.BAR_FONTS) do if k == cur then at = i end end
-        ns.SetBarFont(ns.BAR_FONTS[at % #ns.BAR_FONTS + 1])
-        Refresh()
-    end)
+    local function Refresh() SetButtonText(b, ns.BarFontName() .. "  |cff999999v|r") end
+    b:SetScript("OnClick", function(self) ns.ToggleFontMenu(self) end)
+    ns.barFontRows = ns.barFontRows or {}
+    table.insert(ns.barFontRows, Refresh)
     Refresh()
     return Refresh
 end
@@ -21655,6 +21811,8 @@ end)() end
 do (function()
     local NEWS = {   -- newest first
         { v = "2.48.2", items = {
+            { "More fonts for the bars", "The Font for WatchX's bars has a list now, each font written in itself: the game's own (the ones this client has – Arial Narrow, WoW text, Morpheus, Skurri, Rounded, Damage numbers …), nine that come with WatchX (PT Sans Narrow, Fira Sans Condensed, Barlow, Saira, Rajdhani, Titillium, Russo One, Bebas Neue, Cinzel) and the fonts your other addons share (ForeverAuras, Prat …). Font, under Look on any bar's page – /wx font <name> too.",
+              "Interface\\Icons\\INV_Inscription_Scroll", function() if ns.OpenWindow then ns.OpenWindow("resources") end end },
             { "Settings in groups, by what things are", "The list in the settings is grouped by what each thing is: Your bars (Health & power – it was Health & mana, and it's rage and energy too – the cast bar, the swing & wand timer, Shield, Range), Your class (Combo points, Class procs, Portal seller), PvP, Leveling, Guild.",
               "Interface\\Icons\\INV_Misc_Book_09", function() if ns.OpenWindow then ns.OpenWindow("resources") end end },
             { "Combo points: their own page, on top, one colour for all", "Combo points have a page of their own: Settings › Your class › Combo points – on your target's nameplate, with your health & power (under the bars or now on top of them), the charging glow and the colours: each point its own, All for one colour on every point, Normal for red to green.",

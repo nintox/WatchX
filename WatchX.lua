@@ -6353,19 +6353,21 @@ local function OnSlash(input)
     elseif cmd == "online" then   -- your guild and friends online, and where (GuildMap.lua)
         if ns.GuildMap and ns.GuildMap.Who then ns.Safe("who's online", ns.GuildMap.Who.Command) end
     elseif cmd == "font" and ns.SetBarFont then   -- the words on WatchX's bars: the next font (or the one named)
-        local want
-        for _, k in ipairs(ns.BAR_FONTS) do
-            if rest ~= "" and (k == rest:lower() or ns.BAR_FONT_NAMES[k]:lower():find(rest:lower(), 1, true) == 1) then want = k end
+        local list, want, at = ns.BarFontChoices(), nil, 1
+        local q = rest:lower()
+        for i, e in ipairs(list) do
+            if e.key == ns.BarFontKey() then at = i end
+            if q ~= "" and not want and (e.key == q or e.name:lower():find(q, 1, true) == 1) then want = e end
         end
-        if not want then
-            local cur, at = ns.BarFontKey(), 1
-            for i, k in ipairs(ns.BAR_FONTS) do if k == cur then at = i end end
-            want = ns.BAR_FONTS[at % #ns.BAR_FONTS + 1]
+        if q ~= "" and not want then
+            for _, e in ipairs(list) do if not want and e.name:lower():find(q, 1, true) then want = e end end
         end
-        ns.SetBarFont(want)
-        local names = {}
-        for _, k in ipairs(ns.BAR_FONTS) do names[#names + 1] = k == want and ("|cffffd100" .. ns.BAR_FONT_NAMES[k] .. "|r") or ns.BAR_FONT_NAMES[k] end
-        Print("Bar font: " .. table.concat(names, " · ") .. "  |cffaaaaaa(/wx font again: the next · /wx res: a test)|r")
+        want = want or list[at % #list + 1]
+        if want then ns.SetBarFont(want.key) end
+        local i = 1
+        for k, e in ipairs(list) do if e == want then i = k end end
+        Print("Bar font: |cffffd100" .. ns.BarFontName() .. "|r  |cffaaaaaa(" .. i .. " of " .. #list
+            .. " · /wx font again: the next · /wx font <name> · all of them: Font, on any bar's page)|r")
     elseif cmd == "plan" or cmd == "planner" or cmd == "honor" then   -- the PvP planner (Planner.lua)
         if ns.PlanCommand then ns.Safe("pvp planner", ns.PlanCommand, rest) end
     elseif cmd == "standings" or cmd == "ranking" or cmd == "rank" then
