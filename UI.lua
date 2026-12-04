@@ -22293,7 +22293,7 @@ do (function()
                     if not v and ns.Sell then ns.Sell.SetSelling(false, true) end
                     if ns.Sell and ns.Sell.Refresh then ns.Safe("portal seller", ns.Sell.Refresh) end
                 end),
-            Tick("…the ledger when you start", "who's waiting, who paid – a window of its own", function() return db().sellBookOpen ~= false end,
+            Tick("…the ledger when you start", "who's waiting, who paid – a window of its own", function() return db().sellBookOpen == true end,
                 function(v) db().sellBookOpen = v end),
             Tick("…a sound for an invite or a joiner", "while you sell", function()
                     return ns.SoundChoice("sellInvite") ~= "off" or ns.SoundChoice("sellJoin") ~= "off" end,
@@ -22547,6 +22547,8 @@ do (function()
         { v = "2.50.0", items = {
             { "Restock at vendors", "Talk to a vendor and WatchX lists what you're short of with the total price – click Buy – up to the max you set for your bags, never more: your class's reagents (Rune of Teleportation, Arcane Powder, Holy Candle, seeds, Ankh, Flash Powder …) and anything you add – drop an item on the page (arrows, food, vials …). Never more than Spend at most a visit. It's off until you switch it on: Settings > Restock.",
               "Interface\\Icons\\INV_Misc_Bag_10", function() if ns.OpenWindow then ns.OpenWindow("restock") end end },
+            { "Portal seller: the panel only", "Selling portals, the ledger doesn't open by itself any more – the panel is enough. The book on the panel (or /wx sell log) opens it; Settings > Portal seller: Open the ledger when you start, to have it back.",
+              "Interface\\Icons\\INV_Misc_Book_09", function() if ns.OpenWindow then ns.OpenWindow("sell") end end },
             { "Rogues: poisons made for you", "Set how many of each poison to keep. At a vendor WatchX buys their reagents with the rest, then Make your poisons (under the vendor's window) opens your Poisons, and Make there makes each kind – one click each. Open your Poisons once so WatchX knows your best ranks.",
               "Interface\\Icons\\Ability_Poisons", function() if ns.OpenWindow then ns.OpenWindow("restock") end end },
         } },

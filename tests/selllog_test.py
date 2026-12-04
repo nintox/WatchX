@@ -60,7 +60,9 @@ function done() fire("TRADE_CLOSED"); fire("UI_INFO_MESSAGE", 0, "Trade complete
 
 # 1) start selling: the ledger opens by itself (Settings: Open the ledger when you start)
 ex('NS.db.sellPrice = 10000; SlashCmdList.WATCHX("sell")')
-check(ev('WatchXSellBook ~= nil and WatchXSellBook:IsShown()'), "/wx sell: the ledger opens by itself")
+check(ev('WatchXSellBook == nil or not WatchXSellBook:IsShown()'), "/wx sell: the panel only – the ledger doesn't open by itself (normal)")
+ex('SlashCmdList.WATCHX("sell off"); NS.db.sellBookOpen = true; SlashCmdList.WATCHX("sell")')
+check(ev('WatchXSellBook ~= nil and WatchXSellBook:IsShown()'), "…Open the ledger when you start ticked: it opens with it")
 check("Selling" in str(ev('WatchXSellBook.state:GetText()')) and "1g a portal" in str(ev('WatchXSellBook.state:GetText()')),
       "…its top: selling, your portals, 1g a portal – " + str(ev('WatchXSellBook.state:GetText()')))
 check("Started selling" in ev('lines()'), "…What happened: started selling")
@@ -149,7 +151,7 @@ check(ev('WatchXSellBook:IsShown()') and "Not selling" in str(ev('WatchXSellBook
 check(any("Late" in ev('btext(%d)' % i) and "gone" in ev('btext(%d)' % i) for i in (1, 2, 3)), "…Late-Guy (no portal): gone")
 check("Stopped selling" in ev('lines()'), "…logged: stopped selling")
 ex('WatchXSellBook:Hide(); NS.db.sellBookOpen = false; SlashCmdList.WATCHX("sell")')
-check(not ev('WatchXSellBook:IsShown()'), "Open the ledger switched off: it doesn't open by itself")
+check(not ev('WatchXSellBook:IsShown()'), "Open the ledger unticked: it doesn't open by itself")
 check(ev('type(NS.db.sellBook)') == "table" and ev('#NS.db.sellBook') > 0, "…and the ledger itself kept (the switch has its own key)")
 ex('SlashCmdList.WATCHX("sell off")')
 

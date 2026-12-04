@@ -927,7 +927,7 @@ function P.SetSelling(v, quiet)
         Note(v and "on" or "off", nil, { x = v and ((#t > 0 and table.concat(t, ", ") or "no portal to sell") .. (here and (" (in " .. here .. ")") or "")
             .. (Price() and (" · " .. P.Money(Price())) or "")) or nil,
             test = (v and Testing()) or nil })
-        if v and Opt("sellBookOpen", true) ~= false then P.ShowBook(true) end   -- (its own key: sellBook is the ledger)
+        if v and Opt("sellBookOpen", false) == true then P.ShowBook(true) end   -- (only if you want it: the panel's enough; its own key – sellBook is the ledger)
     end
     if quiet or was == v then return end
     if v then
@@ -1424,8 +1424,8 @@ function ns.BuildSellSettings()
         refresh[#refresh + 1] = b.Paint
         y = y - 27
     end
-    check("Open the ledger when you start", "a window: who's waiting and where to, who paid (and who got a portal and didn't), every trade",
-        "sellBookOpen", true)
+    check("Open the ledger when you start", "a window: who's waiting and where to, who paid (and who got a portal and didn't), every trade  ·  off: the book on the panel opens it",
+        "sellBookOpen", false)
     heading("PRICE")
     local price = box(90, "e.g. 1g")
     price:SetPoint("TOPLEFT", page, "TOPLEFT", L + 10, y)

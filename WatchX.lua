@@ -6104,6 +6104,7 @@ local function OnEvent(_, event, arg1, arg2, ...)
         ns.InitProfiles()
         ns.LoadCharLayout()
         ns.MigrateAvoid()
+        if not db.sellBookOnce then db.sellBookOpen, db.sellBookOnce = nil, true end   -- 2.50.0: the ledger at the start only if ticked again
         for _, r in pairs(db.enemies) do r.healer = nil end   -- 2.3.0 guessed healers from heals; only proof now
         if db.instant ~= false then
             -- the bridge reads the code block from the picture: JPEG at a quality that keeps it sharp
