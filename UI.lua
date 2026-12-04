@@ -1588,15 +1588,16 @@ do
         vline:SetPoint("TOPRIGHT", nav, "TOPRIGHT", 0, 0)
         vline:SetPoint("BOTTOMRIGHT", nav, "BOTTOMRIGHT", 0, 0)
         win.navButtons = {}
-        local y = -6
+        ns.BuildSettingsSearch(nav)   -- (a search box on top: any setting on any page)
+        local y = -32
         for _, it in ipairs(NAV) do
-            if it.group then   -- (6 groups, 20 pages: 22 a line, so all fit over the "/wx" line)
-                y = y - 6
+            if it.group then   -- (6 groups, 20 pages: 22 a line, so all fit under the search and over the "/wx" line)
+                y = y - 3
                 local h = nav:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
                 h:SetPoint("TOPLEFT", nav, "TOPLEFT", 12, y)
                 h:SetText(it.group)
                 h:SetTextColor(EDGE[1], EDGE[2], EDGE[3])
-                y = y - 16
+                y = y - 14
             else
                 local b = CreateFrame("Button", nil, nav)
                 b:SetSize(174, 22)
@@ -1628,6 +1629,220 @@ do
         content:SetPoint("BOTTOMRIGHT", win, "BOTTOMRIGHT", -8, 8)
         win:Hide()
     end
+    -- Search: any setting on any page – a word or two ("combo colour", "sound"), the matches listed in place of the
+    -- page; click one (or Enter: the first) and its page opens there, scrolled to it, the line lit up a moment. What
+    -- the pages say is read once when you search (all of them are built at login), again after the window was shut.
+    function ns.BuildSettingsSearch(nav)
+        local box = CreateFrame("EditBox", nil, nav, "InputBoxTemplate")
+        box:SetSize(146, 20)
+        box:SetPoint("TOPLEFT", nav, "TOPLEFT", 18, -7)
+        box:SetAutoFocus(false)
+        box:SetMaxLetters(40)
+        box.hint = box:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+        box.hint:SetPoint("LEFT", box, "LEFT", 2, 0)
+        box.hint:SetText("Search the settings...")
+        box.clear = ClearX(box)
+        win.search = box
+        local res = CreateFrame("Frame", nil, content)
+        res:SetAllPoints(content)
+        res:Hide()
+        win.results = res
+        res.head = res:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+        res.head:SetPoint("TOPLEFT", res, "TOPLEFT", 16, -14)
+        res.empty = res:CreateFontString(nil, "OVERLAY", "GameFontDisable")
+        res.empty:SetPoint("TOPLEFT", res, "TOPLEFT", 16, -42)
+        res.empty:SetText("Nothing found – another word, or fewer of them.")
+        res.rows, res.offset = {}, 0
+        local ROWS, RH = 24, 22
+        for i = 1, ROWS do
+            local r = CreateFrame("Button", nil, res)
+            r:SetHeight(RH)
+            r:SetPoint("TOPLEFT", res, "TOPLEFT", 8, -38 - (i - 1) * RH)
+            r:SetPoint("RIGHT", res, "RIGHT", -12, 0)
+            local hl = r:CreateTexture(nil, "HIGHLIGHT")
+            hl:SetAllPoints()
+            hl:SetColorTexture(ns.Tone(1, 0.82, 0.25, 0.12))
+            r.page = r:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+            r.page:SetPoint("RIGHT", r, "RIGHT", -8, 0)
+            r.page:SetJustifyH("RIGHT")
+            r.text = r:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+            r.text:SetPoint("LEFT", r, "LEFT", 8, 0)
+            r.text:SetPoint("RIGHT", r.page, "LEFT", -12, 0)
+            r.text:SetJustifyH("LEFT")
+            r.text:SetWordWrap(false)
+            r:SetScript("OnClick", function(self) if self.e then ns.SettingsGo(self.e) end end)
+            res.rows[i] = r
+        end
+        res:EnableMouseWheel(true)
+        res:SetScript("OnMouseWheel", function(_, d) res.offset = res.offset - d * 4; ns.SettingsPaintResults() end)
+        -- the line found: lit up a moment, then fading (the game's own animation – nothing each frame)
+        local fl = CreateFrame("Frame", nil, content)
+        fl:Hide()
+        fl.tex = fl:CreateTexture(nil, "BACKGROUND")
+        fl.tex:SetAllPoints()
+        fl.tex:SetColorTexture(ns.Tone(1, 0.82, 0.25, 0.3))
+        fl.ag = fl:CreateAnimationGroup()
+        local a = fl.ag:CreateAnimation("Alpha")
+        a:SetFromAlpha(1); a:SetToAlpha(0); a:SetDuration(1.4); a:SetStartDelay(0.8)
+        fl.ag:SetScript("OnFinished", function() fl:Hide() end)
+        win.flash = fl
+        local function Shown(on)
+            if on then
+                if not res:IsShown() then
+                    for _, page in pairs(tabs) do page:Hide(); if holder[page] then holder[page]:Hide() end end
+                    res.offset = 0
+                    res:Show()
+                end
+                ns.SettingsPaintResults()
+            elseif res:IsShown() then
+                res:Hide()
+                if win:IsShown() then ns.OpenWindow(win.current or "main") end
+            end
+        end
+        win.searchShown = Shown
+        box:SetScript("OnTextChanged", function(self)
+            self.hint:SetShown(self:GetText() == "" and not self:HasFocus())
+            self.clear:SetShown(self:GetText() ~= "")
+            if self.t then self.t:Cancel() end
+            self.t = C_Timer.NewTimer(0.12, function()
+                self.t = nil
+                res.offset = 0
+                Shown(ns.Trim(self:GetText() or "") ~= "")
+            end)
+        end)
+        box:SetScript("OnEditFocusGained", function(self)
+            self.hint:Hide()
+            if ns.Trim(self:GetText() or "") ~= "" then Shown(true) end
+        end)
+        box:SetScript("OnEditFocusLost", function(self) self.hint:SetShown(self:GetText() == "") end)
+        box:SetScript("OnEnterPressed", function(self)
+            local first = res.hits and res.hits[1]
+            if first then ns.SettingsGo(first) else self:ClearFocus() end
+        end)
+        box:SetScript("OnEscapePressed", function(self)
+            if self:GetText() ~= "" then self:SetText("") else self:ClearFocus() end
+        end)
+        win:HookScript("OnHide", function()   -- (shut: read again next time – what the pages say changes)
+            win.index = nil
+            box:ClearFocus()
+        end)
+    end
+    -- every line the pages show (labels, hints, headings), once: { key, title, text, low, obj, n }
+    function ns.SettingsIndex()
+        if win.index then return win.index end
+        local out, seen = {}, {}
+        local SKIP = { settings = true, open = true, test = true, show = true, reset = true, normal = true }
+        local function Clean(t)
+            if type(t) ~= "string" then return nil end
+            t = t:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):gsub("|T.-|t", ""):gsub("|A.-|a", ""):gsub("\n", " ")
+            return ns.Trim(t)
+        end
+        local function Add(key, title, text, obj)
+            local low = text:lower()
+            if seen[key .. "\1" .. low] then return end
+            seen[key .. "\1" .. low] = true
+            out[#out + 1] = { key = key, title = title, text = text, low = low, obj = obj, n = #out + 1 }
+        end
+        for _, it in ipairs(NAV) do if not it.group then Add(it[1], it[2], it[2], nil) end end
+        local function Walk(key, title, f, depth)
+            if depth > 14 or f == win.results then return end
+            for _, r in ipairs({ f:GetRegions() }) do
+                if r.GetObjectType and r:GetObjectType() == "FontString" and r:IsShown() then
+                    local t = Clean(r:GetText())
+                    if t and #t >= 3 and not SKIP[t:lower()] and not t:find("^[%d%s%.,%%/:+%-x×]+$") then Add(key, title, t, r) end
+                end
+            end
+            for _, c in ipairs({ f:GetChildren() }) do
+                if c.IsShown and c:IsShown() then Walk(key, title, c, depth + 1) end
+            end
+        end
+        for _, it in ipairs(NAV) do
+            local page = not it.group and tabs[it[1]]
+            if page then Walk(it[1], it[2], page, 0) end
+        end
+        win.index = out
+        return out
+    end
+    -- every word in it (any order): the pages' names first, then a line that starts with it, then each page's order
+    function ns.SettingsFind(q)
+        local words = {}
+        for w in tostring(q or ""):lower():gmatch("%S+") do words[#words + 1] = w end
+        local hits = {}
+        if #words == 0 then return hits end
+        for _, e in ipairs(ns.SettingsIndex()) do
+            local all = true
+            for _, w in ipairs(words) do if not e.low:find(w, 1, true) then all = false break end end
+            if all then hits[#hits + 1] = e end
+        end
+        local w1 = words[1]
+        table.sort(hits, function(a, b)
+            local pa, pb = a.obj == nil, b.obj == nil
+            if pa ~= pb then return pa end
+            local sa, sb = a.low:sub(1, #w1) == w1, b.low:sub(1, #w1) == w1
+            if sa ~= sb then return sa end
+            return a.n < b.n
+        end)
+        return hits
+    end
+    function ns.SettingsPaintResults()
+        local res, box = win.results, win.search
+        local q = ns.Trim(box:GetText() or "")
+        local hits = ns.SettingsFind(q)
+        res.hits = hits
+        local rows = #res.rows
+        res.offset = math.max(0, math.min(res.offset, #hits - rows))
+        res.head:SetText(#hits > 0 and ((#hits == 1 and "1 place" or (#hits .. " places")) .. " with \"" .. q .. "\"  |cff999999· click one, or Enter for the first|r")
+            or ("Settings with \"" .. q .. "\""))
+        res.empty:SetShown(#hits == 0)
+        for i, r in ipairs(res.rows) do
+            local e = hits[i + res.offset]
+            r.e = e
+            if e then
+                r.text:SetText(e.obj and e.text or ("|cffffd100" .. e.text .. "|r  |cff999999– the page|r"))
+                r.page:SetText(e.title)
+                r:Show()
+            else
+                r:Hide()
+            end
+        end
+    end
+    -- one found: its page, scrolled to it, the line lit up
+    function ns.SettingsGo(e)
+        win.search:ClearFocus()
+        ns.OpenWindow(e.key)
+        local obj = e.obj
+        if not obj then return end
+        C_Timer.After(0, function()
+            local sf, p = nil, obj:GetParent()
+            while p and p ~= UIParent and p ~= content do
+                if p.GetObjectType and p:GetObjectType() == "ScrollFrame" then sf = p break end
+                p = p:GetParent()
+            end
+            local child = sf and sf.GetScrollChild and sf:GetScrollChild()
+            local ct, ot = child and child:GetTop(), obj:GetTop()
+            if sf and ct and ot then
+                local v = math.max(0, math.min(tonumber(sf:GetVerticalScrollRange()) or 0, ct - ot - 80))
+                if sf.ScrollBar and sf.ScrollBar.SetValue then sf.ScrollBar:SetValue(v) else sf:SetVerticalScroll(v) end
+            end
+            local fl, host = win.flash, obj:GetParent()
+            if not host then return end
+            fl:SetParent(host)
+            fl:SetFrameLevel((host:GetFrameLevel() or 1) + 5)
+            fl:ClearAllPoints()
+            fl:SetPoint("TOPLEFT", obj, "TOPLEFT", -6, 4)
+            fl:SetPoint("BOTTOMRIGHT", obj, "BOTTOMRIGHT", 6, -4)
+            fl.ag:Stop()
+            fl:SetAlpha(1)
+            fl:Show()
+            fl.ag:Play()
+        end)
+    end
+    -- /wx find <words>: the settings, searched
+    function ns.SearchSettings(q)
+        ns.OpenWindow(win and win.current or "main")
+        win.search:SetText(q or "")
+        if ns.Trim(q or "") ~= "" then win.searchShown(true) else win.search:SetFocus() end
+    end
     function ns.RaiseWindow() if win and win:IsShown() and win.Raise then win:Raise() end end
     function ns.MinimizeWindow(on)
         if not win then return end
@@ -1647,6 +1862,7 @@ do
     function ns.OpenWindow(key)
         if not win then Build() end
         if win.minimized then ns.MinimizeWindow(false) end
+        if win.results and win.results:IsShown() then win.results:Hide() end
         if not tabs[key] then key = "main" end
         for k, page in pairs(tabs) do
             if k ~= key then page:Hide(); if holder[page] then holder[page]:Hide() end end
@@ -21487,7 +21703,7 @@ do (function()
         { title = "Welcome to WatchX", logo = true,
           text = "A PvP addon for World of Warcraft: Forever.\n\nWatchX keeps an eye on the players around you, warns you about the ones that matter – kill on sight, bounties, stealth – and shares what you see with your guild and friends.\n\nThis guide takes a minute: one page for each part, with a picture and ticks to switch it on or off. You can change all of it later in the settings.",
           how = { "|cffffd100Next|r – go through the parts and pick what you want", "|cffffd100Skip setup|r – keep it as it is: the Enemies list on, the rare scan off",
-                  "|cffffd100/wx setup|r – this guide again, any time", "|cffffd100/wx|r – the settings",
+                  "|cffffd100/wx setup|r – this guide again, any time", "|cffffd100/wx|r – the settings (a search box on top: |cffffd100/wx find <words>|r)",
                   "|cffffd100The look|r – WoW Forever's gold, the old Classic Era UI's silver, or dark (settings: Look) · |cffffd100/wx dark|r – the whole game dark too, or not" },
           ticks = {
             Tick("Classic Era look", "silver edges, cool black – the old UI's (after a reload)", function() return ns.ThemeName() == "era" end,
@@ -21879,6 +22095,10 @@ end)() end
 -- Every new feature gets a line here, and a tick in the setup guide.
 do (function()
     local NEWS = {   -- newest first
+        { v = "2.48.4", items = {
+            { "Search the settings", "A search box on top of the settings' list: a word or two (\"combo colour\", \"sound\", \"stealth\") and every place it's in shows, on any page. Click one – or Enter for the first – and its page opens there, scrolled to it, the line lit up a moment. /wx find <words> too.",
+              "Interface\\Icons\\INV_Misc_Spyglass_02", function() if ns.SearchSettings then ns.SearchSettings("sound") end end },
+        } },
         { v = "2.48.3", items = {
             { "Clearer words in the settings", "The settings, the setup guide and What's new say what each thing does, in WatchX's own words – the Enemies cards, the cast bar, Cooldown ready, the rare scan, Class procs.",
               "Interface\\Icons\\INV_Misc_Book_09", function() if ns.OpenNearbySettings then ns.OpenNearbySettings() end end },

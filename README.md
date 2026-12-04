@@ -191,7 +191,9 @@ Again any time: **What's new** at the top of the settings, or `/wx new`.
 - +Combat / -Combat on screen (red / green) as a fight starts and ends, if you like (PvP > Enemies list).
 - Settings in WatchX's own window (`/wx settings`, or Options > AddOns > WatchX): General, PvP (Enemies list,
   Nameplates, KOS & bounties, Avoid list) and Leveling pages. Alert profiles (Camping, Leveling, PvP …) for what you
-  watch and how you're alerted; Export / import of everything at the top.
+  watch and how you're alerted; Export / import of everything at the top. A search box on top of the pages' list: a
+  word or two ("combo colour", "sound") and every place it's in shows – click one, and its page opens there, the line
+  lit up (`/wx find <words>` too).
 
 ## Install
 
