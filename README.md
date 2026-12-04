@@ -118,7 +118,7 @@ Again any time: **What's new** at the top of the settings, or `/wx new`.
 
 ## Guild
 
-- **Your guild on the map** – like OpenMap: guild members who run WatchX are dots in their class colour on your world
+- **Your guild on the map**: guild members who run WatchX are dots in their class colour on your world
   map (the zone and its continent, their name under the dot) and minimap; hover for level, class and zone. You show on
   theirs the same way – only to your guild, never from inside a dungeon, raid or battleground. Members of your group
   keep the game's own dot. One switch for both ways (Settings > Guild on the map, or the WatchX button on the world
@@ -153,6 +153,16 @@ Again any time: **What's new** at the top of the settings, or `/wx new`.
   wand shot (a hunter's Auto Shot), on the game's own swing times – exact. Its own settings page: width, height, size,
   colours, a gold / thin / no frame, names and seconds. The game's own swing bar is hidden while WatchX's is on (and
   put back when you switch it off). `/wx swing` shows a test, `/wx swing why` what the game sent.
+- Combat text (`/wx flow`, off unless you switch it on): WatchX's own, in place of the game's (its numbers are switched
+  off while this is on, and back after). Three lanes of words that rise and fade, each line with an icon: to you on the
+  left (hits in red – crits big – heals in green, mana / rage / energy, dodged and missed in blue), from you on the right
+  (your hits on your target in white, a spell in its school's colour with its icon, crits gold and big, your heals,
+  misses in grey) and what you get on top (loot with the item's icon, its quality's colour, how many – and how many you
+  have now; money in and out; XP and how much to the next level; reputation and where you stand; honor; skill ups; a
+  new level). After a fight: your damage, DPS and how long it took. Buffs and debuffs coming and going too, if you
+  tick it. Each lane moves and sizes with Unlock bars. Forever gives addons no combat log, so it's what the game says of
+  you and your target (in a group: your hits only – just after your cast, or while you swing – unless you want
+  everyone's) and the chat's loot, reputation, honor and skill lines. `/wx flow test` – a little of each.
 - Mages: right-click a "Scroll: …" in your bags to cast Comprehend Scroll on it (one click, not the spell and then the
   scroll). Not in a fight, and not while you write a letter.
 - Mages: a button of its own for all your teleports and portals – click it, then the town (teleports in one row,

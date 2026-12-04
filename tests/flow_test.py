@@ -1,0 +1,223 @@
+# Combat text: three lanes of words rising and fading, with icons – to you (left), from you (right), what you get
+# (top). Off unless switched on; on, the game's own combat text is off (its settings kept), and back when it's off.
+# Hits and heals from UNIT_COMBAT (player, target), loot / rep / honor / skill from the chat, money and XP as they
+# change, a fight's damage and DPS after it. Hidden numbers still drawn. Each lane moves with Unlock bars.
+import sys
+from harness import load, errors
+
+lua, ex, ev = load()
+fails = []
+def check(cond, what):
+    print(("ok   " if cond else "FAIL ") + what)
+    if not cond: fails.append(what)
+
+ex(r'''
+methods.SetTextColor = function(self, r, g, b) self.__tc = { r, g, b } end
+methods.SetFormattedText = function(self, fmt, ...) self.__text = string.format(fmt, ...) end
+CV = { enableFloatingCombatText = "1", floatingCombatTextCombatDamage = "1", floatingCombatTextCombatHealing = "1" }
+GetCVar = function(k) return CV[k] end
+SetCVar = function(k, v) CV[k] = v end
+UnitPowerType = function() return 0, "MANA" end
+MANA = "Mana"; DODGE = "Dodge"; RESIST = "Resist"
+PowerBarColor = { MANA = { r = 0, g = 0, b = 1 } }
+C_Spell.GetSpellTexture = function(id) return ({ [116] = 135846, [133] = 135812 })[id] or 1 end
+C_Spell.IsSpellHarmful = function(id) return id == 116 or id == 133 end
+C_Spell.IsSpellHelpful = function(id) return id == 2050 end
+GROUP, SWING = false, false
+IsInGroup = function() return GROUP end
+IsCurrentSpell = function(id) return id == 6603 and SWING end
+LOOT_ITEM_SELF_MULTIPLE = "You receive loot: %sx%d."
+LOOT_ITEM_SELF = "You receive loot: %s."
+LOOT_ITEM_PUSHED_SELF = "You receive item: %s."
+FACTION_STANDING_INCREASED = "Reputation with %s increased by %d."
+FACTION_STANDING_DECREASED = "Reputation with %s decreased by %d."
+FACTION_STANDING_CHANGED = "You are now %s with %s."
+FACTION_STANDING_LABEL6 = "Honored"
+SKILL_RANK_UP = "Your skill in %s has increased to %d."
+C_Reputation = { GetNumFactions = function() return 1 end, GetFactionDataByIndex = function(i)
+    return { name = "Stormwind", reaction = 6, currentReactionThreshold = 9000, nextReactionThreshold = 21000, currentStanding = 13560 } end }
+QUAL = { [4306] = 1, [19019] = 5 }
+C_Item.GetItemIconByID = function(id) return ({ [4306] = 132905 })[id] or 1 end
+C_Item.GetItemQualityByID = function(id) return QUAL[id] end
+C_Item.GetItemQualityColor = function(q) if q == 5 then return 1, 0.5, 0 end return 1, 1, 1 end
+HAVE = {}
+C_Item.GetItemCount = function(id) return HAVE[id] or 0 end
+MONEY = 0
+GetMoney = function() return MONEY end
+XP, XPMAX, LVL = 24000, 47000, 31
+UnitXP = function() return XP end UnitXPMax = function() return XPMAX end UnitLevel = function() return LVL end
+LOG = {}
+local add = NS.Flow.Add
+NS.Flow.Add = function(k, o)
+    local l = add(k, o)
+    if l then LOG[#LOG + 1] = { k = k, text = l.fs:GetText(), rgb = l.fs.__tc, icon = l.icon:IsShown() and l.icon:GetTexture() or nil, size = l.size, line = l } end
+    return l
+end
+function last(k) for i = #LOG, 1, -1 do if not k or LOG[i].k == k then return LOG[i] end end end
+function hit(u, action, flag, n, school) fire("UNIT_COMBAT", u, action, flag or "", n, school or 1) end
+function txt(k) local l = last(k) return l and l.text or "" end
+''')
+C = lambda name: [round(x, 2) for x in ev('NS.Flow.C.%s' % name).values()]
+def txt(k): return str(ev('txt("%s")' % k))
+def rgb(k):
+    l = ev('last("%s")' % k)
+    return [round(x, 2) for x in l.rgb.values()] if l and l.rgb else None
+
+# off: nothing, and the game's own as it was
+ex('hit("player", "WOUND", "", 213)')
+check(ev('#LOG') == 0 and ev('NS.Flow.Lane("in")') is None, "off unless switched on: nothing")
+check(ev('CV.enableFloatingCombatText') == "1", "…the game's own combat text as it was")
+
+# on: the game's own off, its settings kept
+ex('NS.Flow.Set(true)')
+check(ev('CV.enableFloatingCombatText') == "0" and ev('CV.floatingCombatTextCombatDamage') == "0" and ev('CV.floatingCombatTextCombatHealing') == "0",
+      "on: the game's own combat text off")
+check(ev('NS.db.flowWas.enableFloatingCombatText') == "1", "…what it was, kept")
+
+# to you
+ex('hit("player", "WOUND", "", 213)')
+check(txt("in") == "-213" and rgb("in") == C("hurt"), "a hit on you: -213 in red, the left lane (%s)" % txt("in"))
+check(ev('last("in").icon') == "Interface\\Icons\\Ability_MeleeDamage", "…with an icon")
+normal = ev('last("in").size')
+ex('hit("player", "WOUND", "CRITICAL", 480, 4)')
+check(txt("in") == "-480" and ev('last("in").size') > normal and rgb("in") == C("hurtCrit"), "a crit on you: big, deep red")
+check(ev('last("in").icon') == "Interface\\Icons\\Spell_Fire_FlameBolt", "…fire: the fire icon")
+ex('hit("player", "HEAL", "", 640)')
+check(txt("in") == "+640" and rgb("in") == C("healIn"), "a heal on you: +640 in green")
+ex('hit("player", "ENERGIZE", "", 35)')
+check(txt("in") == "+35 Mana" and rgb("in") == [0, 0, 1], "mana: +35 Mana in mana's colour (%s)" % txt("in"))
+ex('hit("player", "DODGE")')
+check(txt("in") == "Dodge" and rgb("in") == C("dodgeIn"), "dodged: the word, blue")
+
+# from you – alone: your target's hits are yours; a spell's: its school's colour, its icon
+ex('fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-1", 116); hit("target", "WOUND", "", 482, 16)')
+check(txt("out") == "482" and rgb("out") == [0.45, 0.8, 1], "your Frostbolt: 482 in frost's colour, the right lane (%s %s)" % (txt("out"), rgb("out")))
+check(ev('last("out").icon') == 135846, "…the spell's own icon")
+ex('tick(2); hit("target", "WOUND", "CRITICAL", 1206, 4)')
+check(txt("out") == "1206!" and rgb("out") == C("crit") and ev('last("out").size') > normal, "a crit: 1206! gold and big")
+ex('hit("target", "RESIST", "", 0, 16)')
+check(txt("out") == "Resist" and rgb("out") == C("missOut"), "resisted: the word, grey")
+ex('fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-2", 2050); hit("target", "HEAL", "", 410, 2)')
+check(txt("out") == "+410" and rgb("out") == C("healOut"), "your heal on your target: +410 light green")
+ex('n = #LOG; hit("player", "WOUND", "", 0)')
+check(ev('#LOG') == ev('n'), "a 0: nothing")
+
+# in a group: others' hits on your target only if you want them
+ex('tick(3); GROUP = true; n = #LOG; hit("target", "WOUND", "", 77, 32)')
+check(ev('#LOG') == ev('n'), "in a group: someone else's shadow bolt on your target – not yours, not shown")
+ex('SWING = true; hit("target", "WOUND", "", 95, 1)')
+check(txt("out") == "95", "…your swing while you attack: shown")
+ex('SWING = false; fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-3", 133); hit("target", "WOUND", "", 300, 4)')
+check(txt("out") == "300" and ev('last("out").icon') == 135812, "…just after your cast: yours, its icon")
+ex('tick(3); NS.db.flowGroupAll = true; hit("target", "WOUND", "", 77, 32)')
+check(txt("out") == "77", "…everyone's, if you want them")
+ex('NS.db.flowGroupAll = false; GROUP = false')
+
+# hidden numbers: still drawn
+ex('HID = 555; local o = issecretvalue; issecretvalue = function(v) return v == HID or o(v) end; hit("player", "WOUND", "", HID)')
+check(txt("in") == "-555", "a number hidden from addons: drawn all the same (%s)" % txt("in"))
+ex('issecretvalue = function(v) return false end')
+
+# a fight: damage, DPS, how long
+ex('tick(3); fire("PLAYER_REGEN_DISABLED"); hit("target", "WOUND", "", 1000); tick(5); hit("target", "WOUND", "", 1000); tick(5); fire("PLAYER_REGEN_ENABLED")')
+check("2000 damage" in txt("note") and "200 DPS" in txt("note") and "0:10" in txt("note"), "after a fight: 2000 damage · 200 DPS · 0:10 (%s)" % txt("note"))
+
+# what you get
+ex(r'fire("CHAT_MSG_LOOT", "You receive loot: |cffffffff|Hitem:4306::::::::|h[Silk Cloth]|h|rx2.")')
+check(txt("note") == "Silk Cloth ×2" and ev('last("note").icon') == 132905, "loot: Silk Cloth ×2 with its icon (%s)" % txt("note"))
+ex('HAVE[4306] = 14; tick(0.5)')
+check("(14)" in str(ev('last("note").line.fs:GetText()')), "…a moment later: how many you have (14)")
+ex(r'fire("CHAT_MSG_LOOT", "You receive loot: |cffff8000|Hitem:19019::::::::|h[Thunderfury]|h|r.")')
+check(txt("note") == "Thunderfury" and rgb("note") == [1, 0.5, 0], "one item: its name in its quality's colour")
+ex(r'n = #LOG; fire("CHAT_MSG_LOOT", "Bob receives loot: |cffffffff|Hitem:4306::::::::|h[Silk Cloth]|h|r.")')
+check(ev('#LOG') == ev('n'), "someone else's loot: not yours, not shown")
+ex('MONEY = 12345; fire("PLAYER_MONEY")')
+check(txt("note") == "+12345c" and rgb("note") == C("money"), "money in: +coins, gold")
+ex('MONEY = 12000; fire("PLAYER_MONEY")')
+check(txt("note") == "-345c" and rgb("note") == C("spend"), "money out: -coins, red")
+ex('XP = 24340; fire("PLAYER_XP_UPDATE", "player")')
+check(txt("note").startswith("+340 XP") and ("22660 to go" in txt("note") or "22 660 to go" in txt("note")),
+      "XP: +340 and how much to go (%s)" % txt("note"))
+ex('fire("CHAT_MSG_COMBAT_FACTION_CHANGE", "Reputation with Stormwind increased by 25.")')
+check(txt("note").startswith("+25 Stormwind") and "Honored 38%" in txt("note") and rgb("note") == C("rep"), "reputation: +25 Stormwind (Honored 38%%) – %s" % txt("note"))
+ex('fire("CHAT_MSG_COMBAT_FACTION_CHANGE", "Reputation with Stormwind decreased by 10.")')
+check(txt("note").startswith("-10 Stormwind") and rgb("note") == C("repDown"), "reputation down: -10, red")
+ex('fire("CHAT_MSG_COMBAT_HONOR_GAIN", "Grunt dies, honorable kill Rank: Scout (Estimated Honor Points: 12)")')
+check(txt("note").startswith("+12 Honor") and "Grunt" in txt("note"), "honor: +12 and for whom (%s)" % txt("note"))
+ex('fire("CHAT_MSG_SKILL", "Your skill in Cooking has increased to 75.")')
+check(txt("note") == "Cooking 75", "a skill up: Cooking 75")
+ex('LVL = 32; fire("PLAYER_LEVEL_UP", 32)')
+check(txt("note") == "Level 32!" and ev('last("note").size') > ev('NS.Flow.Lane("note") and 15'), "a new level: big")
+
+# each off on its own
+ex('NS.db.flowLoot = false; n = #LOG; fire("CHAT_MSG_LOOT", "You receive loot: |cffffffff|Hitem:4306::::::::|h[Silk Cloth]|h|r.")')
+check(ev('#LOG') == ev('n'), "Loot unticked: no loot lines")
+ex('NS.db.flowLoot = true; NS.db.flowIn = false; n = #LOG; hit("player", "WOUND", "", 99)')
+check(ev('#LOG') == ev('n'), "Hits on you unticked: none")
+ex('NS.db.flowIn = true')
+
+# a line done: back in its lane's pool
+ex('L1 = last("in").line; lane = NS.Flow.Lane("in"); was = lane.n; L1.ag:GetScript("OnFinished")(L1.ag)')
+check(ev('lane.n') == ev('was') - 1 and not ev('L1:IsShown()'), "a line done: hidden, used again")
+ex('hit("player", "WOUND", "", 50)')
+check(ev('last("in").line == L1'), "…the next one reuses it")
+
+# a flood: at most 16 at once (a crit still gets in)
+ex('for i = 1, 30 do hit("player", "WOUND", "", 10 + i) end')
+check(ev('NS.Flow.Lane("in").n') <= 16, "a flood: at most 16 lines up at once (%s)" % ev('NS.Flow.Lane("in").n'))
+ex('n = #LOG; hit("player", "WOUND", "CRITICAL", 999)')
+check(ev('#LOG') == ev('n') + 1, "…a crit still shown")
+
+# Unlock bars: each lane a box to drag, snapping like the others
+ex('NS.StartMove(true)')
+check(all(ev('WatchX%s.box:IsShown() and WatchX%s:IsMouseEnabled() ~= false' % (n, n)) for n in ("FlowIn", "FlowOut", "FlowNote")), "Unlock bars: each lane a box to drag")
+check(ev('NS.IsMoving()') and "Combat text" in str(ev('WatchXFlowInLabel and WatchXFlowInLabel.text and WatchXFlowInLabel.text:GetText() or WatchXFlowIn.label and "Combat text"')), "…its name over it")
+ex('WatchXFlowIn:GetScript("OnMouseWheel")(WatchXFlowIn, 1)')
+check(abs(ev('NS.db.flowScale["in"]') - 1.1) < 0.01, "…the wheel: its size (110%)")
+ex('WatchXFlowOut:GetScript("OnDragStart")(WatchXFlowOut); WatchXFlowOut:GetScript("OnDragStop")(WatchXFlowOut)')
+check(ev('NS.db.flowoutPoint ~= nil'), "…dragged: its place kept")
+ex('NS.StopMove()')
+check(not ev('WatchXFlowIn.box:IsShown()'), "locked: the boxes away")
+ui = open("../UI.lua", encoding="utf-8").read()
+check('"WatchXFlowIn", "WatchXFlowOut", "WatchXFlowNote"' in ui and 'WatchXFlowIn = { "Combat text"' in ui, "snaps with the others; right-click menu")
+
+# off: the game's own back as it was
+ex('CV.floatingCombatTextCombatHealing = "0"; NS.db.flowWas.floatingCombatTextCombatHealing = "0"; NS.Flow.Set(false)')
+check(ev('CV.enableFloatingCombatText') == "1" and ev('CV.floatingCombatTextCombatDamage') == "1" and ev('CV.floatingCombatTextCombatHealing') == "0",
+      "off: the game's own back – as it was (healing was off: stays off)")
+check(ev('NS.db.flowWas') is None and not ev('WatchXFlowIn:IsShown()'), "…the lanes away")
+# "The game's own off" unticked: left alone
+ex('NS.db.flowBlizz = false; NS.Flow.Set(true)')
+check(ev('CV.enableFloatingCombatText') == "1", "\"The game's own off\" unticked: left as it is")
+ex('NS.db.flowBlizz = true; NS.Flow.Refresh()')
+check(ev('CV.enableFloatingCombatText') == "0", "…ticked again: off")
+# in a fight: not touched until after
+ex('InCombatLockdown = function() return true end; NS.Flow.Set(false)')
+check(ev('CV.enableFloatingCombatText') == "0", "switched off in a fight: the game's own back after it")
+ex('InCombatLockdown = function() return false end; fire("PLAYER_REGEN_ENABLED")')
+check(ev('CV.enableFloatingCombatText') == "1", "…the fight over: back")
+
+# /wx flow: on and a test
+ex('for _, k in ipairs(NS.Flow.ORDER) do local lane = NS.Flow.Lane(k) for l in pairs(lane.busy) do l.ag:GetScript("OnFinished")(l.ag) end end')
+ex('LOG = {}; SlashCmdList.WATCHX("flow"); tick(5, 0.1)')
+check(ev('NS.db.flowOn') == True and ev('#LOG') >= 10, "/wx flow: on, a test of each (%d lines)" % ev('#LOG'))
+check(len(set(ev('LOG[%d].k' % i) for i in range(1, ev('#LOG') + 1))) == 3, "…in all three lanes")
+ex('SlashCmdList.WATCHX("flow off")')
+check(ev('NS.db.flowOn') == False, "/wx flow off")
+
+# its page
+ex('NS.OpenWindow("flow")')
+check(ev('WatchXFlowOptions:IsShown()') and ev('NS.SettingsShown()') == "flow", "Settings > Combat text: its page")
+labels = [str(f.GetText(f)) for f in ev('(function() local t = {} for _, f in ipairs(FRAMES) do if f.__kind == "FontString" and type(f.__text) == "string" then t[#t + 1] = f end end return t end)()').values()]
+for want in ("Hits and heals on you", "Your hits and heals", "Loot", "Reputation", "After a fight: damage and DPS", "The game's own off"):
+    check(want in labels, "…a switch: " + want)
+
+check('{ "Combat text", "WatchX\'s own combat text' in ui and 'Tick("Combat text"' in ui and 'module("Combat text"' in ui, "What's new, the setup guide, the main page")
+readme = open("../README.md", encoding="utf-8").read()
+check("/wx flow" in readme, "README")
+for word in ("Spy", "MikScrollingBattleText", "MSBT", "Parrot", "SCT"):
+    check(word not in open("../CombatFlow.lua", encoding="utf-8").read(), "no other addon named: " + word)
+check(errors(ev) == [], "no errors: " + str(errors(ev)))
+if fails:
+    print("\n%d FAILED" % len(fails)); sys.exit(1)
+print("\nall passed")

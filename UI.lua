@@ -1472,7 +1472,7 @@ do
     local NAV = {
         { group = "GENERAL" }, { "main", "WatchX" }, { "alerts", "Alerts & scan" },
         { group = "YOUR BARS" }, { "resources", "Health & power" }, { "castbar", "Cast bar" }, { "swing", "Swing & wand timer" },
-        { "shield", "Shield" }, { "range", "Range" },
+        { "shield", "Shield" }, { "range", "Range" }, { "flow", "Combat text" },
         { group = "YOUR CLASS" }, { "combo", "Combo points" }, { "procs", "Class procs" }, { "sell", "Portal seller" },
         { group = "PVP" }, { "enemies", "Enemies list" }, { "plates", "Nameplates" }, { "kos", "KOS & bounties" },
         { "planner", "PvP planner" }, { "avoid", "Avoid list" },
@@ -1591,16 +1591,16 @@ do
         ns.BuildSettingsSearch(nav)   -- (a search box on top: any setting on any page)
         local y = -32
         for _, it in ipairs(NAV) do
-            if it.group then   -- (6 groups, 20 pages: 22 a line, so all fit under the search and over the "/wx" line)
+            if it.group then   -- (6 groups, 21 pages: 21 a line, so all fit under the search and over the "/wx" line)
                 y = y - 3
                 local h = nav:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
                 h:SetPoint("TOPLEFT", nav, "TOPLEFT", 12, y)
                 h:SetText(it.group)
                 h:SetTextColor(EDGE[1], EDGE[2], EDGE[3])
-                y = y - 14
+                y = y - 13
             else
                 local b = CreateFrame("Button", nil, nav)
-                b:SetSize(174, 22)
+                b:SetSize(174, 21)
                 b:SetPoint("TOPLEFT", nav, "TOPLEFT", 0, y)
                 b.sel = b:CreateTexture(nil, "BACKGROUND")
                 b.sel:SetAllPoints()
@@ -1618,7 +1618,7 @@ do
                 b.key = it[1]
                 b:SetScript("OnClick", function() ns.OpenWindow(it[1]) end)
                 win.navButtons[#win.navButtons + 1] = b
-                y = y - 22
+                y = y - 21
             end
         end
         local made = nav:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
@@ -2109,6 +2109,9 @@ local function BuildSettings()
     module("Swing timer", "your next melee swing, mid-screen  ·  /wx swing to test",
         function() return db().swingTimer ~= false end, function(v) db().swingTimer = v; if ns.RefreshSwing then ns.RefreshSwing() end end,
         function() ns.OpenSwingSettings() end)
+    module("Combat text", "hits, heals, loot, XP, reputation, honor and your DPS rising mid-screen, with icons – in place of the game's own  ·  /wx flow",
+        function() return db().flowOn == true end, function(v) if ns.Flow then ns.Flow.Set(v) end end,
+        function() ns.OpenWindow("flow") end)
     module("Cooldown ready", "a cooldown back: its icon mid-screen, fading  ·  /wx pulse to test",
         function() return db().cdPulse ~= false end, function(v) db().cdPulse = v; if ns.RefreshCdPulse then ns.RefreshCdPulse() end end,
         function() ns.OpenProcSettings() end)
@@ -2124,7 +2127,7 @@ local function BuildSettings()
     module("Spots on the map", "where to stand for the rares you watch",
         function() return db().mapSpots ~= false end,
         function(v) db().mapSpots = v; ns.Safe("map pins", ns.UpdateMapPins) end)
-    module("Guild on the map", "guild members with WatchX as dots on your map, and you on theirs – like OpenMap  ·  /wx guild · /wx online",
+    module("Guild on the map", "guild members with WatchX as dots on your map, and you on theirs  ·  /wx guild · /wx online",
         function() return db().guildMap ~= false end, function(v) if ns.SetGuildMap then ns.SetGuildMap(v) else db().guildMap = v end end,
         function() ns.OpenWindow("guildmap") end)
     module("AFK logout warning", "a phone alert 5 min before",
@@ -2537,6 +2540,7 @@ local function BuildSettings()
     if ns.BuildRankSettings then ns.BuildRankSettings() end
     if ns.BuildGuildMapSettings then ns.BuildGuildMapSettings() end
     if ns.BuildSellSettings then ns.BuildSellSettings() end
+    if ns.BuildFlowSettings then ns.BuildFlowSettings() end
 end
 
 -- ---------------------------------------------------------------- rare catalogue
@@ -6454,6 +6458,7 @@ function ns.StartMove(keepWindow)
     if ns.SwingMove then ns.SwingMove(true) end
     if ns.CastMove then ns.CastMove(true) end
     if ns.CdPulseMove then ns.CdPulseMove(true) end
+    if ns.FlowMove then ns.FlowMove(true) end
     if ns.RangeMove then ns.RangeMove(true) end
     if ns.ShieldMove then ns.ShieldMove(true) end
     if ns.LowHPMove then ns.LowHPMove(true) end
@@ -6496,6 +6501,7 @@ function ns.StopMove(why)
     if ns.SwingMove then ns.SwingMove(false) end
     if ns.CastMove then ns.CastMove(false) end
     if ns.CdPulseMove then ns.CdPulseMove(false) end
+    if ns.FlowMove then ns.FlowMove(false) end
     if ns.RangeMove then ns.RangeMove(false) end
     if ns.ShieldMove then ns.ShieldMove(false) end
     if ns.LowHPMove then ns.LowHPMove(false) end
@@ -8002,7 +8008,8 @@ end
 -- every WatchX element you can move: each lines up with the others on screen (and they with it)
 local SNAP_NAMES = { "WatchXMini", "WatchXNearby", "WatchXStealthToast", "WatchXAlertSpot", "WatchXLeveling", "WatchXXPBar",
     "WatchXEating", "WatchXCombatText", "WatchXSwing", "WatchXCastBar", "WatchXCdPulse", "WatchXRange", "WatchXShield", "WatchXLowHP", "WatchXPorts",
-    "WatchXKillingBlow", "WatchXProc", "WatchXProc2", "WatchXRebuff", "WatchXDispels", "WatchXPlanBar", "WatchXResources", "WatchXSell" }
+    "WatchXKillingBlow", "WatchXProc", "WatchXProc2", "WatchXRebuff", "WatchXDispels", "WatchXPlanBar", "WatchXResources", "WatchXSell",
+    "WatchXFlowIn", "WatchXFlowOut", "WatchXFlowNote" }
 function ns.SnapAdd(f) ns.snapFrames = ns.snapFrames or {}; ns.snapFrames[#ns.snapFrames + 1] = f end
 function ns.Snap(f)
     local l, t, r, b = Rect(f)
@@ -8130,6 +8137,9 @@ do
         WatchXProc2 = { "Class procs", "procs", Off("procs") },
         WatchXRebuff = { "Rebuff icons", "rebuff", Off("rebuffOn") },
         WatchXDispels = { "Dispels", "kos", Off("dispels") },
+        WatchXFlowIn = { "Combat text", "flow", Off("flowOn", function() if ns.Flow then ns.Flow.Refresh() end end) },
+        WatchXFlowOut = { "Combat text", "flow", Off("flowOn", function() if ns.Flow then ns.Flow.Refresh() end end) },
+        WatchXFlowNote = { "Combat text", "flow", Off("flowOn", function() if ns.Flow then ns.Flow.Refresh() end end) },
         WatchXCdPulse = { "Cooldown ready", "procs", Off("cdPulse", function() if ns.RefreshCdPulse then ns.RefreshCdPulse() end end) },
         WatchXPlanBar = { "PvP planner bar", "planner", Off("planBar", function() if ns.RefreshPlanBar then ns.RefreshPlanBar() end end) },
         WatchXResources = { "Health & power", "resources", Off("resBar", function() if ns.RefreshResources then ns.RefreshResources() end end),
@@ -21757,7 +21767,7 @@ do (function()
             Tick("PvP planner bar", "your rank and the battlegrounds left for your gear · click: the planner", function() return db().planBar ~= false end,
                 function(v) db().planBar = v; if ns.RefreshPlanBar then ns.RefreshPlanBar() end end) } },
         { title = "The map", img = "map",
-          text = "When you, your guild or a friend sees a KOS or WANTED player, they're pinned on the world map and the minimap where they were last seen – fading as the sighting gets older. Hover a pin: who saw them, when, and where they usually are.\n\nYour guild too, like OpenMap: guild members who run WatchX are dots in their class colour on your map, and you on theirs.",
+          text = "When you, your guild or a friend sees a KOS or WANTED player, they're pinned on the world map and the minimap where they were last seen – fading as the sighting gets older. Hover a pin: who saw them, when, and where they usually are.\n\nYour guild too: guild members who run WatchX are dots in their class colour on your map, and you on theirs.",
           how = { "|cffffd100The WatchX button on the world map|r (top right) – how many are on it; click: what's shown",
                   "|cffffd100Every one's last spot|r – all of them, however old (on that button)",
                   "|cffffd100/wx guild|r – who in your guild shares where they are · |cffffd100Settings > Guild on the map|r",
@@ -21774,7 +21784,8 @@ do (function()
         { title = "Combat helpers", img = "combat",
           text = "Small helpers for a fight, each where you put it: your class's procs, how much your shield still soaks up, the range to your target and theirs to you, low health, an exact swing timer – and a line when you dispel something, or an enemy dispels a buff off you.",
           how = { "|cffffd100Unlock bars|r (top of the settings) – drag them; they line up with each other",
-                  "|cffffd100/wx procs · /wx shield · /wx range demo · /wx hp · /wx swing · /wx cast · /wx pulse · /wx dispel|r – a test of each" },
+                  "|cffffd100/wx procs · /wx shield · /wx range demo · /wx hp · /wx swing · /wx cast · /wx pulse · /wx dispel · /wx flow|r – a test of each",
+                  "|cffffd100Settings > Combat text|r – what shows in each lane, and its colours" },
           ticks = {
             Tick("Class procs", "Overpower, Fingers of Frost, Clearcasting …", function() return db().procs ~= false end, function(v) db().procs = v end),
             Tick("Shield", "Ice Barrier, Power Word: Shield, wards, potions", function() return db().shieldBar ~= false end,
@@ -21794,7 +21805,9 @@ do (function()
             Tick("Dispels", "yours, and an enemy's off you", function() return db().dispels ~= false end,
                 function(v) db().dispels = v end),
             Tick("+Combat / -Combat", "on screen when a fight starts and ends", function() return db().combatText == true end,
-                function(v) db().combatText = v end) } },
+                function(v) db().combatText = v end),
+            Tick("Combat text", "hits, heals, loot, XP, rep and your DPS rising mid-screen, with icons – the game's own off", function() return db().flowOn == true end,
+                function(v) if ns.Flow then ns.Flow.Set(v) else db().flowOn = v end end) } },
         { title = "Health, mana and combo points", img = "resources",
           text = "Your health and mana mid-screen, where your eyes are in a fight. A white spark runs across the mana bar to the next regen tick (every 2 seconds) – energy too, for rogues and cat druids – and after you spend mana a blue one counts down the 5-second rule. While you cast, what the spell will cost lights up on it. Combo points under it or on top, if you like.",
           how = { "|cffffd100Unlock bars|r (top of the settings) – drag it, the wheel sizes it; it lines up with the others",
@@ -22096,6 +22109,8 @@ end)() end
 do (function()
     local NEWS = {   -- newest first
         { v = "2.48.4", items = {
+            { "Combat text", "WatchX's own combat text, in place of the game's: hits and heals on you rise on the left (red, crits big), yours on your target on the right (white – a spell in its school's colour with its icon, crits gold), and on top what you get – loot with its icon and how many you have, money, XP and how much to go, reputation and where you stand, honor, skill ups. After a fight: your damage and DPS. Each lane moves with Unlock bars. Off unless you switch it on – Settings > Combat text, or /wx flow.",
+              "Interface\\Icons\\Spell_Fire_FlameBolt", function() if ns.Flow then if not ns.Flow.On() then ns.Flow.Set(true) end ns.Flow.Demo() end end },
             { "Search the settings", "A search box on top of the settings' list: a word or two (\"combo colour\", \"sound\", \"stealth\") and every place it's in shows, on any page. Click one – or Enter for the first – and its page opens there, scrolled to it, the line lit up a moment. /wx find <words> too.",
               "Interface\\Icons\\INV_Misc_Spyglass_02", function() if ns.SearchSettings then ns.SearchSettings("sound") end end },
         } },
@@ -22136,7 +22151,7 @@ do (function()
         { v = "2.47.0", items = {
             { "New spell ranks on your bars", "Learned a new rank? WatchX looks at the spells on your action bars and asks: \"Frostbolt Rank 5 › Rank 6?\" – Yes puts it on those buttons (same place, same key), No keeps that rank and WatchX remembers it. A lower rank you keep next to the highest (a Frostbolt rank 1 for its slow) is left alone. /wx spells: look now. Settings > Spell ranks.",
               "Interface\\Icons\\INV_Misc_Book_09", function() if ns.OpenWindow then ns.OpenWindow("ranks") end end },
-            { "Your guild on the map", "Like OpenMap: guild members who run WatchX show as dots in their class colour on your world map and minimap (their name under it, hover for level and zone) – and you on theirs. Not inside dungeons, raids or battlegrounds. On to start. Rather not be seen? Turn off Share my position (Settings > Guild on the map, or the WatchX button on the world map) – you're on nobody's map then, and you still see theirs. /wx guild: who's sharing.",
+            { "Your guild on the map", "Guild members who run WatchX show as dots in their class colour on your world map and minimap (their name under it, hover for level and zone) – and you on theirs. Not inside dungeons, raids or battlegrounds. On to start. Rather not be seen? Turn off Share my position (Settings > Guild on the map, or the WatchX button on the world map) – you're on nobody's map then, and you still see theirs. /wx guild: who's sharing.",
               "Interface\\Icons\\INV_Misc_Map_01", function() if ns.OpenWindow then ns.OpenWindow("guildmap") end end },
             { "A dark look", "A third look beside Forever's gold and Classic Era's silver: Dark – near-black windows and bars, thin grey edges, light headings (the gold kept for keys and commands). Settings > WatchX: Look, or the setup guide's first page. After a reload.",
               "Interface\\Icons\\Spell_Shadow_Twilight", function() if ns.OpenWindow then ns.OpenWindow("main") end end },

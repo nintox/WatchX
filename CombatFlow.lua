@@ -1,0 +1,729 @@
+-- WatchX – Combat text: what you take, what you do and what you get, in three lanes of words that rise and fade, each
+-- line with its icon and its colour.
+--   To you (left): hits on you in red (crits big), heals in green, mana / rage / energy, dodged and missed in blue.
+--   From you (right): your hits on your target in white – a spell's in its school's colour, with the spell's icon (the
+--     one you just cast) – crits gold and big, your heals light green, misses grey. After a fight: your damage and DPS.
+--   What you get (top): loot with the item's icon, how many and how many you have now; money in and out; XP and how
+--     much to the next level; reputation and where you stand; honor; skill ups; a new level.
+-- Forever has no combat log for addons: it's what the game says of you and your target (UNIT_COMBAT – the numbers
+-- may be hidden in a fight; the game still draws them), the chat's loot / reputation / honor / skill lines, and your
+-- XP and money as they change. The game's own combat text is switched off while this is on, and back after.
+-- Nothing each frame: each line is the game's own animation; an event only places it.
+local _, ns = ...
+
+local F = {}
+ns.Flow = F
+
+local function db() return ns.db end
+local function Plain(v)
+    if issecretvalue and v ~= nil and issecretvalue(v) then return nil end
+    return v
+end
+F.DEF = { flowOn = false, flowBlizz = true, flowIn = true, flowPower = true, flowMiss = true, flowAuras = false,
+    flowOut = true, flowGroupAll = false, flowSummary = true, flowNote = true, flowLoot = true, flowMoney = true,
+    flowXP = true, flowRep = true, flowHonor = true, flowSkill = true, flowIcons = true }
+local function Opt(k)
+    local d = db()
+    local v = d and d[k]
+    if v == nil then return F.DEF[k] end
+    return v
+end
+local function On() return Opt("flowOn") == true end
+F.On = On
+local function Want(k) return On() and Opt(k) ~= false end
+local function Big(n)
+    n = math.floor(n + 0.5)
+    if BreakUpLargeNumbers then local ok, s = pcall(BreakUpLargeNumbers, n); if ok and s then return s end end
+    return tostring(n)
+end
+local function Icon(name) return "Interface\\Icons\\" .. name end
+
+-- the colours: to you warm (red hurt, green healed), from you bright (white, gold crits), what you get its own
+F.C = {
+    hurt = { 1, 0.25, 0.25 }, hurtCrit = { 1, 0.08, 0.08 }, healIn = { 0.3, 1, 0.4 }, dodgeIn = { 0.55, 0.8, 1 },
+    hit = { 1, 1, 1 }, crit = { 1, 0.82, 0.15 }, healOut = { 0.6, 1, 0.55 }, missOut = { 0.62, 0.62, 0.62 },
+    xp = { 0.72, 0.55, 1 }, rep = { 0.4, 0.68, 1 }, repDown = { 1, 0.42, 0.3 }, honor = { 1, 0.55, 0.2 },
+    skill = { 0.4, 0.85, 1 }, money = { 1, 0.85, 0.3 }, spend = { 0.88, 0.48, 0.42 }, level = { 1, 0.85, 0.2 },
+    buff = { 0.7, 0.9, 1 }, debuff = { 1, 0.55, 0.55 }, sum = { 1, 0.93, 0.7 },
+}
+-- a spell school: its colour and an icon (a hit the game names no spell for)
+F.SCHOOL = {
+    [1] = { 1, 1, 1, "Ability_MeleeDamage" }, [2] = { 1, 0.9, 0.5, "Spell_Holy_HolyBolt" },
+    [4] = { 1, 0.5, 0.1, "Spell_Fire_FlameBolt" }, [8] = { 0.4, 1, 0.35, "Spell_Nature_Lightning" },
+    [16] = { 0.45, 0.8, 1, "Spell_Frost_FrostBolt02" }, [32] = { 0.72, 0.45, 1, "Spell_Shadow_ShadowBolt" },
+    [64] = { 1, 0.5, 1, "Spell_Nature_StarFall" },
+}
+local MELEE = Icon("Ability_MeleeDamage")
+local MISSES = { MISS = true, DODGE = true, PARRY = true, BLOCK = true, RESIST = true, IMMUNE = true, EVADE = true,
+    ABSORB = true, DEFLECT = true, REFLECT = true }
+local function Word(action)
+    local w = _G[action]
+    if type(w) == "string" and w ~= "" then return w end
+    return action:sub(1, 1) .. action:sub(2):lower()
+end
+
+-- ---------------------------------------------------------------- the lanes
+F.LANES = {
+    ["in"] = { name = "WatchXFlowIn", title = "Combat text: to you", point = { "CENTER", "CENTER", -260, 30 },
+        rise = 120, dur = 1.8, sample = "-1 234" },
+    out = { name = "WatchXFlowOut", title = "Combat text: from you", point = { "CENTER", "CENTER", 260, 30 },
+        rise = 120, dur = 1.8, sample = "2 468" },
+    note = { name = "WatchXFlowNote", title = "Combat text: what you get", point = { "CENTER", "CENTER", 0, 210 },
+        rise = 70, dur = 3.4, sample = "Silk Cloth ×2" },
+}
+F.ORDER = { "in", "out", "note" }
+F.MAX = 16                    -- lines up at once in a lane
+local SIZE = 18               -- the words (what you get: a little smaller)
+local lanes = {}
+function F.Lane(k) return lanes[k] end
+local function LaneOn(k)
+    if not On() then return false end
+    if k == "in" then return Opt("flowIn") ~= false or Opt("flowAuras") == true end
+    if k == "out" then return Opt("flowOut") ~= false end
+    return Opt("flowNote") ~= false
+end
+local function Scale(k)
+    local t = db() and db().flowScale
+    return type(t) == "table" and tonumber(t[k]) or 1
+end
+local function Font(fs, size)
+    if ns.BarFont then ns.BarFont(fs, "GameFontNormalLarge", true) else fs:SetFontObject("GameFontNormalLarge") end
+    local file, _, flags = fs:GetFont()
+    if file then pcall(fs.SetFont, fs, file, size, (flags and flags ~= "") and flags or "OUTLINE") end
+end
+local function NewLine(lane)
+    local l = CreateFrame("Frame", nil, lane)
+    l:SetSize(2, 2)
+    l.fs = l:CreateFontString(nil, "OVERLAY")
+    l.fs:SetPoint("CENTER", l, "CENTER", 0, 0)
+    l.fs:SetWordWrap(false)
+    l.icon = l:CreateTexture(nil, "ARTWORK")
+    l.icon:SetPoint("RIGHT", l.fs, "LEFT", -5, 0)
+    l.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    l.ag = l:CreateAnimationGroup()
+    l.move = l.ag:CreateAnimation("Translation")
+    l.fade = l.ag:CreateAnimation("Alpha")
+    l.fade:SetFromAlpha(1)
+    l.fade:SetToAlpha(0)
+    l.pop = l.ag:CreateAnimation("Scale")
+    if l.pop.SetScaleFrom then pcall(l.pop.SetScaleFrom, l.pop, 1.7, 1.7); pcall(l.pop.SetScaleTo, l.pop, 1, 1)
+    elseif l.pop.SetScale then pcall(l.pop.SetScale, l.pop, 1, 1) end
+    l.pop:SetDuration(0.16)
+    l.ag:SetScript("OnFinished", function()
+        l:Hide()
+        lane.busy[l] = nil
+        lane.n = math.max(0, lane.n - 1)
+        lane.free[#lane.free + 1] = l
+    end)
+    l.size = 0
+    return l
+end
+local function BuildLane(k)
+    if lanes[k] then return lanes[k] end
+    local K, def = ns.Kit, F.LANES[k]
+    local f = CreateFrame("Frame", def.name, UIParent)
+    f:SetSize(190, 28)
+    f:SetFrameStrata("MEDIUM")
+    f:SetClampedToScreen(true)
+    f:SetMovable(true)
+    f:EnableMouse(false)
+    f.key, f.free, f.busy, f.n, f.lastAt, f.lastY = k, {}, {}, 0, -99, 0
+    K.LoadPoint(f, "flow" .. k .. "Point", def.point)
+    f:SetScale(Scale(k))
+    -- unlocked: a box to drag, with a line of it in it
+    f.box = CreateFrame("Frame", nil, f)
+    f.box:SetAllPoints()
+    K.Flat(f.box, 0.55)
+    f.box.text = f.box:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    f.box.text:SetPoint("CENTER")
+    f.box:Hide()
+    f:RegisterForDrag("LeftButton")
+    if ns.MoveHover then ns.MoveHover(f) end
+    f:SetScript("OnDragStart", function(self)
+        if ns.IsMoving and ns.IsMoving() then self.dragging = true; self:StartMoving() end
+    end)
+    f:SetScript("OnDragStop", function(self)
+        if not self.dragging then return end
+        self.dragging = nil
+        self:StopMovingOrSizing()
+        if ns.Snap then ns.Snap(self) end
+        K.SavePoint(self, "flow" .. k .. "Point")
+    end)
+    f:SetScript("OnMouseWheel", function(self, delta)   -- unlocked: its size
+        if not (ns.IsMoving and ns.IsMoving()) then return end
+        local d = db()
+        d.flowScale = type(d.flowScale) == "table" and d.flowScale or {}
+        d.flowScale[k] = math.max(0.5, math.min(2, Scale(k) + (delta > 0 and 0.1 or -0.1)))
+        self:SetScale(d.flowScale[k])
+        K.SavePoint(self, "flow" .. k .. "Point")
+        F.Label(self)
+    end)
+    lanes[k] = f
+    return f
+end
+function F.Label(f)
+    if not f.label then return end
+    f.label:Set(f, "|cffffd100" .. F.LANES[f.key].title .. "|r · drag to move · wheel: size (" .. math.floor(Scale(f.key) * 100 + 0.5) .. "%)")
+end
+
+-- A line in a lane: o = { text | pre, n (a number – hidden ones too), post; rgb; icon; big; small }. A line that comes
+-- right after another starts below it, so they never sit on each other. Returns the line.
+function F.Add(k, o)
+    if not LaneOn(k) then return nil end
+    local lane = BuildLane(k)
+    if not lane:IsShown() then lane:Show() end
+    local l = table.remove(lane.free)
+    if not l then
+        if lane.n >= F.MAX and not o.big then return nil end   -- (a flood: the newest wait for room – crits don't)
+        l = NewLine(lane)
+    end
+    local def = F.LANES[k]
+    local size = math.floor(SIZE * (k == "note" and 0.85 or 1) * (o.big and 1.45 or o.small and 0.8 or 1) + 0.5)
+    if l.size ~= size then Font(l.fs, size); l.size = size end
+    local shown
+    if o.text then
+        l.fs:SetText(o.text)
+        shown = true
+    else
+        local v = Plain(o.n)
+        if type(v) == "number" then
+            if v == 0 and not o.zero then lane.free[#lane.free + 1] = l return nil end
+            l.fs:SetText((o.pre or "") .. Big(v) .. (o.post or ""))
+            shown = true
+        else   -- a number the game hides from addons in a fight: it still draws it
+            shown = pcall(l.fs.SetFormattedText, l.fs, "%s%d%s", o.pre or "", o.n, o.post or "")
+        end
+    end
+    if not shown then lane.free[#lane.free + 1] = l return nil end
+    local c = o.rgb or F.C.hit
+    l.fs:SetTextColor(c[1], c[2], c[3])
+    if o.icon and Opt("flowIcons") ~= false then
+        l.icon:SetTexture(o.icon)
+        l.icon:SetSize(size + 2, size + 2)
+        l.icon:Show()
+    else
+        l.icon:Hide()
+    end
+    -- where it starts: at the lane, or under the one before (they all rise as fast)
+    local now, h = GetTime(), size + 6
+    local v = def.rise / def.dur
+    local prev = lane.lastY + v * (now - lane.lastAt)
+    local y = math.min(0, prev - h)
+    y = math.max(y, -4 * h)
+    lane.lastAt, lane.lastY = now, y
+    l:ClearAllPoints()
+    l:SetPoint("CENTER", lane, "CENTER", 0, y)
+    l.move:SetOffset(0, def.rise)
+    l.move:SetDuration(def.dur)
+    l.fade:SetDuration(math.min(0.7, def.dur / 3))
+    l.fade:SetStartDelay(def.dur - math.min(0.7, def.dur / 3))
+    if l.pop.SetScaleFrom then   -- (a crit: big for a moment, then its size)
+        local z = o.big and 1.7 or 1
+        pcall(l.pop.SetScaleFrom, l.pop, z, z)
+    end
+    l.ag:Stop()
+    l:SetAlpha(1)
+    l:Show()
+    if not lane.busy[l] then lane.busy[l] = true; lane.n = lane.n + 1 end
+    l.ag:Play()
+    l.item = o.item
+    return l
+end
+
+-- ---------------------------------------------------------------- to you, from you
+F.cast = nil   -- your last cast: its icon (the next hit on your target within a moment is its)
+function F.Cast(spellID)
+    local id = Plain(spellID)
+    if type(id) ~= "number" or id == 6603 then return end   -- (Attack: the swings themselves)
+    local S = C_Spell
+    local function Ask(fn)
+        if not (S and S[fn]) then return nil end
+        local ok, v = pcall(S[fn], id)
+        if not ok then return nil end
+        return Plain(v)
+    end
+    local harm, help = Ask("IsSpellHarmful"), Ask("IsSpellHelpful")
+    if harm == false and help == false then return end   -- (neither: a stance, a shout's buff on you – not a hit)
+    local icon = S and S.GetSpellTexture and Plain(S.GetSpellTexture(id)) or (GetSpellTexture and Plain(GetSpellTexture(id)))
+    F.cast = { icon = icon, at = GetTime(), hits = 0, harm = harm, help = help }
+end
+-- one of yours? Just after your cast: that spell. Alone: yes (a pet's too). In a group: your melee while you swing –
+-- others' hits on your target only if you want them.
+function F.Mine(school, heal)
+    local c = F.cast
+    local fits = c and ((heal and c.help ~= false) or (not heal and c.harm ~= false))
+    if fits and GetTime() - c.at < 1.6 and c.hits < 3 then
+        c.hits = c.hits + 1
+        return true, c.icon
+    end
+    local sc = F.SCHOOL[school or 1]
+    local icon = sc and Icon(sc[4]) or MELEE
+    if not (IsInGroup and IsInGroup()) or Opt("flowGroupAll") == true then return true, icon end
+    if (school == nil or school == 1) and IsCurrentSpell and Plain(IsCurrentSpell(6603)) == true then return true, MELEE end
+    return false
+end
+F.fight = { dmg = 0, start = nil }
+local function PowerWord()
+    local _, tok = UnitPowerType("player")
+    tok = Plain(tok)
+    local c = tok and PowerBarColor and PowerBarColor[tok]
+    return (tok and type(_G[tok]) == "string" and _G[tok]) or "Mana", c and { c.r, c.g, c.b } or { 0.4, 0.6, 1 }
+end
+-- the game's word on a hit, a heal, a miss – on you, or on your target
+function F.Combat(unit, action, flag, amount, school)
+    if not On() then return end
+    action, flag, school = Plain(action), Plain(flag), Plain(school)
+    if type(action) ~= "string" then return end
+    local crit = flag == "CRITICAL" or flag == "CRUSHING"
+    local small = flag == "GLANCING"
+    if unit == "player" then
+        if action == "WOUND" then
+            if Opt("flowIn") == false then return end
+            local sc = F.SCHOOL[school or 1]
+            F.Add("in", { pre = "-", n = amount, rgb = crit and F.C.hurtCrit or F.C.hurt, big = crit, small = small,
+                icon = sc and Icon(sc[4]) or MELEE })
+        elseif action == "HEAL" then
+            if Opt("flowIn") == false then return end
+            F.Add("in", { pre = "+", n = amount, rgb = F.C.healIn, big = crit, icon = Icon("Spell_Holy_Heal") })
+        elseif action == "ENERGIZE" then
+            if Opt("flowPower") == false or Opt("flowIn") == false then return end
+            local word, rgb = PowerWord()
+            F.Add("in", { pre = "+", n = amount, post = " " .. word, rgb = rgb })
+        elseif MISSES[action] then
+            if Opt("flowMiss") == false or Opt("flowIn") == false then return end
+            F.Add("in", { text = Word(action), rgb = F.C.dodgeIn, small = true })
+        end
+        return
+    end
+    if unit ~= "target" or Opt("flowOut") == false then return end
+    if Plain(UnitIsUnit("target", "player")) == true then return end   -- (you: the lane to you has it)
+    if action == "WOUND" then
+        local mine, icon = F.Mine(school)
+        if not mine then return end
+        local sc = F.SCHOOL[school or 1]
+        local rgb = crit and F.C.crit or (sc and { sc[1], sc[2], sc[3] }) or F.C.hit
+        F.Add("out", { n = amount, post = crit and "!" or "", rgb = rgb, big = crit, small = small, icon = icon })
+        local v = Plain(amount)
+        if F.fight.start and type(v) == "number" then F.fight.dmg = F.fight.dmg + v end
+    elseif action == "HEAL" then
+        local mine, icon = F.Mine(2, true)
+        if not mine then return end
+        F.Add("out", { pre = "+", n = amount, rgb = F.C.healOut, big = crit, icon = icon })
+    elseif MISSES[action] then
+        local mine, icon = F.Mine(school)
+        if not mine then return end
+        F.Add("out", { text = Word(action), rgb = F.C.missOut, small = true, icon = icon })
+    end
+end
+-- a fight: started, over – then your damage and DPS (what the game let WatchX read of it)
+function F.FightStart() F.fight.dmg, F.fight.start = 0, GetTime() end
+function F.FightEnd()
+    local f = F.fight
+    local start = f.start
+    f.start = nil
+    if not start or f.dmg <= 0 or not Want("flowSummary") then return end
+    local secs = math.max(1, math.floor(GetTime() - start + 0.5))
+    F.Add("note", { text = ("%s damage  ·  %s DPS  ·  %d:%02d"):format(Big(f.dmg), Big(f.dmg / secs), math.floor(secs / 60), secs % 60),
+        rgb = F.C.sum, icon = Icon("Ability_DualWield") })
+end
+
+-- your buffs and debuffs coming and going (off unless ticked): the game's news of them
+F.auras = {}
+function F.Auras(info)
+    if not Want("flowAuras") or type(info) ~= "table" then return end
+    if Plain(info.isFullUpdate) == true then return end
+    local added = Plain(info.addedAuras)
+    if type(added) == "table" then
+        for _, a in ipairs(added) do
+            local nm, icon, help, inst, dur = Plain(a.name), Plain(a.icon), Plain(a.isHelpful), Plain(a.auraInstanceID), Plain(a.duration)
+            if type(nm) == "string" and inst and type(dur) == "number" and dur > 0 then
+                F.auras[inst] = { nm, icon, help ~= false }
+                F.Add("in", { text = "+" .. nm, rgb = help ~= false and F.C.buff or F.C.debuff, icon = icon, small = true })
+            end
+        end
+    end
+    local gone = Plain(info.removedAuraInstanceIDs)
+    if type(gone) == "table" then
+        for _, inst in ipairs(gone) do
+            inst = Plain(inst)
+            local a = inst and F.auras[inst]
+            if a then
+                F.auras[inst] = nil
+                F.Add("in", { text = "-" .. a[1], rgb = { 0.6, 0.6, 0.6 }, icon = a[2], small = true })
+            end
+        end
+    end
+end
+
+-- ---------------------------------------------------------------- what you get
+-- a pattern from the game's own words ("You receive loot: %sx%d." -> its parts), the rest of the line free
+local function Pat(fmt)
+    if type(fmt) ~= "string" then return nil end
+    local p = fmt:gsub("[%^%$%(%)%.%[%]%*%+%-%?%%]", "%%%0")
+    p = p:gsub("%%%%%d%%%$s", "(.+)"):gsub("%%%%s", "(.+)"):gsub("%%%%%d%%%$d", "(%%d+)"):gsub("%%%%d", "(%%d+)")
+        :gsub("%%%%%%%.1f", "([%%d%%.]+)")
+    return "^" .. p
+end
+local function Pats(names)
+    local out = {}
+    for _, n in ipairs(names) do local p = Pat(_G[n]); if p then out[#out + 1] = p end end
+    return out
+end
+function F.ItemInfo(id)
+    local CI = C_Item
+    local icon = CI and CI.GetItemIconByID and Plain(CI.GetItemIconByID(id)) or (GetItemIcon and Plain(GetItemIcon(id)))
+    local q = CI and CI.GetItemQualityByID and Plain(CI.GetItemQualityByID(id))
+    local r, g, b = 1, 1, 1
+    if q and CI.GetItemQualityColor then
+        local ok, rr, gg, bb = pcall(CI.GetItemQualityColor, q)
+        if ok and tonumber(rr) then r, g, b = rr, gg, bb end
+    elseif q and ITEM_QUALITY_COLORS and ITEM_QUALITY_COLORS[q] then
+        local c = ITEM_QUALITY_COLORS[q]
+        r, g, b = c.r, c.g, c.b
+    end
+    return icon, { r, g, b }
+end
+local function Have(id)
+    local f = (C_Item and C_Item.GetItemCount) or GetItemCount
+    if not f then return nil end
+    local ok, n = pcall(f, id)
+    return ok and tonumber(Plain(n)) or nil
+end
+-- "You receive loot: [Silk Cloth]x2." – yours only (the group's loot lines aren't)
+function F.Loot(msg)
+    if not Want("flowLoot") or Opt("flowNote") == false then return end
+    msg = Plain(msg)
+    if type(msg) ~= "string" then return end
+    F.lootPats = F.lootPats or Pats({ "LOOT_ITEM_SELF_MULTIPLE", "LOOT_ITEM_PUSHED_SELF_MULTIPLE", "LOOT_ITEM_CREATED_SELF_MULTIPLE",
+        "LOOT_ITEM_SELF", "LOOT_ITEM_PUSHED_SELF", "LOOT_ITEM_CREATED_SELF" })
+    for _, p in ipairs(F.lootPats) do
+        local link, n = msg:match(p)
+        if link then
+            local id = tonumber(link:match("item:(%d+)"))
+            if not id then return end
+            local name = link:match("%[(.-)%]") or link
+            n = tonumber(n) or 1
+            local icon, rgb = F.ItemInfo(id)
+            local text = name .. (n > 1 and (" ×" .. n) or "")
+            local l = F.Add("note", { text = text, rgb = rgb, icon = icon, item = id })
+            -- a moment later (the bags have it then): how many you have
+            if l and C_Timer then
+                C_Timer.After(0.4, function()
+                    local have = Have(id)
+                    if l.item == id and l:IsShown() and have and have > n then l.fs:SetText(text .. "  |cffaaaaaa(" .. have .. ")|r") end
+                end)
+            end
+            return
+        end
+    end
+end
+-- money in and out, from what you have (loot, quests, sales – and what you pay)
+function F.Money()
+    local now = Plain(GetMoney and GetMoney())
+    if type(now) ~= "number" then return end
+    local was = F.money
+    F.money = now
+    if not was or not Want("flowMoney") or Opt("flowNote") == false then return end
+    local d = now - was
+    if d == 0 then return end
+    local coins = GetCoinTextureString and GetCoinTextureString(math.abs(d)) or (math.abs(d) .. "c")
+    F.Add("note", { text = (d > 0 and "+" or "-") .. coins, rgb = d > 0 and F.C.money or F.C.spend })
+end
+-- experience, from what you have: + how much, how much to the next level
+function F.XP()
+    local xp, max, lvl = Plain(UnitXP("player")), Plain(UnitXPMax("player")), Plain(UnitLevel("player"))
+    if type(xp) ~= "number" or type(max) ~= "number" then return end
+    local was = F.xp
+    F.xp = { xp, max, lvl }
+    if not was or not Want("flowXP") or Opt("flowNote") == false then return end
+    local d = (lvl ~= was[3]) and (was[2] - was[1] + xp) or (xp - was[1])
+    if d <= 0 then return end
+    F.Add("note", { text = "+" .. Big(d) .. " XP  |cffaaaaaa(" .. Big(max - xp) .. " to go)|r", rgb = F.C.xp, icon = Icon("Spell_Holy_SurgeOfLight") })
+end
+function F.Level(lvl)
+    lvl = Plain(lvl)
+    if not Want("flowXP") or Opt("flowNote") == false or type(lvl) ~= "number" then return end
+    F.Add("note", { text = "Level " .. lvl .. "!", rgb = F.C.level, big = true, icon = Icon("Spell_Holy_SurgeOfLight") })
+end
+-- where you stand with a faction: "Honored 38%" (when the game says)
+function F.Standing(name)
+    local get = C_Reputation and C_Reputation.GetFactionDataByIndex
+    local n = (C_Reputation and C_Reputation.GetNumFactions and C_Reputation.GetNumFactions()) or (GetNumFactions and GetNumFactions()) or 0
+    for i = 1, math.min(tonumber(Plain(n)) or 0, 200) do
+        local nm, standing, lo, hi, val
+        if get then
+            local ok, d = pcall(get, i)
+            if ok and type(d) == "table" then nm, standing, lo, hi, val = d.name, d.reaction, d.currentReactionThreshold, d.nextReactionThreshold, d.currentStanding end
+        elseif GetFactionInfo then
+            local ok, a, _, s, l, h, v = pcall(GetFactionInfo, i)
+            if ok then nm, standing, lo, hi, val = a, s, l, h, v end
+        end
+        if Plain(nm) == name and tonumber(lo) and tonumber(hi) and tonumber(val) then
+            local word = _G["FACTION_STANDING_LABEL" .. tostring(standing)]
+            local pct = hi > lo and math.floor((val - lo) / (hi - lo) * 100) or 100
+            return (type(word) == "string" and (word .. " ") or "") .. pct .. "%"
+        end
+    end
+end
+function F.Rep(msg)
+    if not Want("flowRep") or Opt("flowNote") == false then return end
+    msg = Plain(msg)
+    if type(msg) ~= "string" then return end
+    F.upPats = F.upPats or Pats({ "FACTION_STANDING_INCREASED_DOUBLE_BONUS", "FACTION_STANDING_INCREASED_ACH_BONUS",
+        "FACTION_STANDING_INCREASED_BONUS", "FACTION_STANDING_INCREASED" })
+    F.downPats = F.downPats or Pats({ "FACTION_STANDING_DECREASED" })
+    F.nowPats = F.nowPats or Pats({ "FACTION_STANDING_CHANGED" })
+    local icon = Icon("Achievement_Reputation_01")
+    for _, set in ipairs({ { F.upPats, "+", F.C.rep }, { F.downPats, "-", F.C.repDown } }) do
+        for _, p in ipairs(set[1]) do
+            local name, n = msg:match(p)
+            if name and tonumber(n) then
+                local where = F.Standing(name)
+                F.Add("note", { text = set[2] .. n .. " " .. name .. (where and ("  |cffaaaaaa(" .. where .. ")|r") or ""), rgb = set[3], icon = icon })
+                return
+            end
+        end
+    end
+    for _, p in ipairs(F.nowPats) do
+        local standing, name = msg:match(p)
+        if standing then F.Add("note", { text = standing .. " with " .. name .. "!", rgb = F.C.level, big = true, icon = icon }) return end
+    end
+end
+function F.Honor(msg)
+    if not Want("flowHonor") or Opt("flowNote") == false then return end
+    msg = Plain(msg)
+    if type(msg) ~= "string" then return end
+    local n = tonumber(msg:match("(%d+)%D*$"))
+    if not n or n <= 0 then return end
+    local who = msg:match("^(.-) dies")
+    local side = Plain(UnitFactionGroup("player"))
+    F.Add("note", { text = "+" .. n .. " Honor" .. (who and ("  |cffaaaaaa" .. who .. "|r") or ""), rgb = F.C.honor,
+        icon = Icon(side == "Horde" and "INV_BannerPVP_01" or "INV_BannerPVP_02") })
+end
+function F.Skill(msg)
+    if not Want("flowSkill") or Opt("flowNote") == false then return end
+    msg = Plain(msg)
+    if type(msg) ~= "string" then return end
+    F.skillPats = F.skillPats or Pats({ "SKILL_RANK_UP" })
+    for _, p in ipairs(F.skillPats) do
+        local skill, rank = msg:match(p)
+        if skill and rank then
+            local icon = C_Spell and C_Spell.GetSpellTexture and Plain(C_Spell.GetSpellTexture(skill))
+            F.Add("note", { text = skill .. " " .. rank, rgb = F.C.skill, icon = icon or Icon("INV_Misc_Book_09") })
+            return
+        end
+    end
+end
+
+-- ---------------------------------------------------------------- the game's own combat text: off while this is on
+F.CVARS = { "enableFloatingCombatText", "floatingCombatTextCombatDamage", "floatingCombatTextCombatHealing" }
+function F.Blizz()
+    if not (GetCVar and SetCVar) then return end
+    if InCombatLockdown() then F.blizzLater = true return end
+    F.blizzLater = nil
+    local d = db()
+    if On() and Opt("flowBlizz") ~= false then
+        d.flowWas = type(d.flowWas) == "table" and d.flowWas or {}
+        for _, k in ipairs(F.CVARS) do
+            local v = GetCVar(k)
+            if v ~= nil then
+                if d.flowWas[k] == nil then d.flowWas[k] = tostring(v) end
+                if tostring(v) ~= "0" then pcall(SetCVar, k, "0") end
+            end
+        end
+    elseif type(d.flowWas) == "table" then
+        for k, v in pairs(d.flowWas) do pcall(SetCVar, k, v) end
+        d.flowWas = nil
+    end
+end
+
+-- ---------------------------------------------------------------- on, off, unlocked, a test
+function F.Refresh()
+    for _, k in ipairs(F.ORDER) do
+        if LaneOn(k) then BuildLane(k):Show()
+        elseif lanes[k] then lanes[k]:Hide() end
+    end
+    if ns.IsMoving and ns.IsMoving() then F.Move(true) end
+    F.Blizz()
+    if ns.RefreshFlowPage then ns.RefreshFlowPage() end
+end
+function F.Set(v)
+    db().flowOn = v and true or false
+    if v then F.Money(); F.XP() end
+    F.Refresh()
+end
+function F.Move(on)
+    for _, k in ipairs(F.ORDER) do
+        local f = lanes[k]
+        if on and LaneOn(k) then
+            f = BuildLane(k)
+            f:Show()
+            f.box.text:SetText(F.LANES[k].sample)
+            f.box:Show()
+            f:EnableMouse(true)
+            f:EnableMouseWheel(true)
+            f.label = f.label or ns.Kit.MakeLabel(F.LANES[k].name .. "Label")
+            F.Label(f)
+        elseif f then
+            if f.dragging then f.dragging = nil; f:StopMovingOrSizing() end
+            f.box:Hide()
+            f:EnableMouse(false)
+            f:EnableMouseWheel(false)
+            if f.label then f.label:Hide() end
+        end
+    end
+end
+ns.FlowMove = F.Move
+-- /wx flow test: a little of each, one after another
+function F.Demo()
+    if not On() then ns.Print("Combat text is off – Settings > Combat text, or /wx flow on.") return end
+    local C, s = F.C, F.SCHOOL
+    local steps = {
+        function() F.Add("out", { n = 482, rgb = { s[16][1], s[16][2], s[16][3] }, icon = Icon("Spell_Frost_FrostBolt02") }) end,
+        function() F.Add("in", { pre = "-", n = 213, rgb = C.hurt, icon = MELEE }) end,
+        function() F.Add("out", { n = 1206, post = "!", rgb = C.crit, big = true, icon = Icon("Spell_Fire_FlameBolt") }) end,
+        function() F.Add("in", { text = Word("DODGE"), rgb = C.dodgeIn, small = true }) end,
+        function() F.Add("in", { pre = "+", n = 640, rgb = C.healIn, icon = Icon("Spell_Holy_Heal") }) end,
+        function() F.Add("out", { text = Word("RESIST"), rgb = C.missOut, small = true, icon = Icon("Spell_Frost_FrostBolt02") }) end,
+        function() F.Add("note", { text = "Silk Cloth ×2  |cffaaaaaa(14)|r", rgb = { 1, 1, 1 }, icon = Icon("INV_Fabric_Silk_01") }) end,
+        function() F.Add("note", { text = "+" .. (GetCoinTextureString and GetCoinTextureString(12345) or "1g 23s 45c"), rgb = C.money }) end,
+        function() F.Add("note", { text = "+340 XP  |cffaaaaaa(2 450 to go)|r", rgb = C.xp, icon = Icon("Spell_Holy_SurgeOfLight") }) end,
+        function() F.Add("note", { text = "+25 Stormwind  |cffaaaaaa(Honored 38%)|r", rgb = C.rep, icon = Icon("Achievement_Reputation_01") }) end,
+        function() F.Add("note", { text = "4 120 damage  ·  156 DPS  ·  0:26", rgb = C.sum, icon = Icon("Ability_DualWield") }) end,
+    }
+    for i, fn in ipairs(steps) do C_Timer.After((i - 1) * 0.35, function() ns.Safe("combat text", fn) end) end
+    ns.Print("Combat text: a test – to you on the left, from you on the right, what you get on top. Unlock bars to move each, the wheel for its size.")
+end
+function F.Command(rest)
+    rest = (rest or ""):lower()
+    if rest == "on" or rest == "off" then
+        F.Set(rest == "on")
+        ns.Print("Combat text: " .. (On() and "|cff40ff40on|r – the game's own off while it is" or "off – the game's own back"))
+    elseif rest == "test" or rest == "" then
+        if rest == "" and not On() then F.Set(true); ns.Print("Combat text: |cff40ff40on|r (/wx flow off to switch it off).") end
+        F.Demo()
+    else
+        ns.Print("/wx flow – on and a test · /wx flow test · /wx flow off")
+    end
+end
+
+-- ---------------------------------------------------------------- its page in the settings
+function ns.BuildFlowSettings()
+    local K = ns.Kit
+    local EDGE = K.EDGE
+    local page = CreateFrame("Frame", "WatchXFlowOptions", UIParent)
+    page:Hide()
+    local L, y, refresh = 20, -50, {}
+    local title = page:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+    title:SetPoint("TOPLEFT", page, "TOPLEFT", 16, -16)
+    title:SetText("Combat text")
+    local sub = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    sub:SetPoint("LEFT", title, "RIGHT", 10, -1)
+    sub:SetText("what you take, what you do and what you get – rising and fading, with icons")
+    local function check(lab, hint, key, after)
+        local cb, _, rowH = ns.SwitchRow(page, L - 4, y + 2, lab, hint)
+        cb:SetScript("OnClick", function(self)
+            db()[key] = self:GetChecked() and true or false
+            if after then after() end
+            F.Refresh()
+        end)
+        refresh[#refresh + 1] = function() cb:SetChecked(Opt(key) ~= false) end
+        y = y - rowH
+    end
+    local function heading(text)
+        y = y - 8
+        local h = page:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+        h:SetPoint("TOPLEFT", page, "TOPLEFT", L, y)
+        h:SetText(text)
+        h:SetTextColor(EDGE[1], EDGE[2], EDGE[3])
+        y = y - 22
+    end
+    check("Combat text", "in place of the game's own  ·  Unlock bars: move each lane, the wheel: its size  ·  /wx flow test", "flowOn",
+        function() if Opt("flowOn") then F.Money(); F.XP() end end)
+    check("The game's own off", "its numbers over your target and its words over you – back when this is off", "flowBlizz")
+    heading("TO YOU  |cff999999(the left lane)|r")
+    check("Hits and heals on you", "hits in red (crits big) – the school's icon, heals in green", "flowIn")
+    check("Mana, rage and energy", "what you get – in your power's colour", "flowPower")
+    check("Dodged, parried, missed", "in blue – blocked, resisted, absorbed too", "flowMiss")
+    check("Buffs and debuffs", "coming (+) and going (-), with their icons", "flowAuras")
+    heading("FROM YOU  |cff999999(the right lane)|r")
+    check("Your hits and heals", "on your target: white, a spell in its school's colour with its icon – crits gold and big, misses grey", "flowOut")
+    check("In a group: others' hits too", "everyone's on your target · off: yours only (just after your cast, or while you swing)", "flowGroupAll")
+    check("After a fight: damage and DPS", "yours, and how long it took", "flowSummary")
+    heading("WHAT YOU GET  |cff999999(the top lane)|r")
+    check("What you get", "the top lane on or off", "flowNote")
+    check("Loot", "the item's icon and colour, how many – and how many you have now", "flowLoot")
+    check("Money", "in (gold) and out (red) – loot, quests, sales, repairs", "flowMoney")
+    check("Experience", "+340 XP and how much to the next level · a new level, big", "flowXP")
+    check("Reputation", "+25 and where you stand: Honored 38%", "flowRep")
+    check("Honor", "and for whom", "flowHonor")
+    check("Skill ups", "Cooking 75, with its icon", "flowSkill")
+    heading("LOOK")
+    check("Icons", "beside each line", "flowIcons")
+    local key = page:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    key:SetPoint("TOPLEFT", page, "TOPLEFT", L + 4, y - 2)
+    key:SetWidth(600)
+    key:SetJustifyH("LEFT")
+    key:SetSpacing(4)
+    key:SetText("|cffff4040-213 a hit on you|r   |cffff1414-480 a crit|r   |cff4dff66+640 a heal on you|r   |cff8cccffDodge|r\n"
+        .. "|cffffffff482 your hit|r   |cffffd126 1 206! your crit|r   |cffff8019fire|r |cff73ccfffrost|r |cffb873ffshadow|r |cff66ff59nature|r   |cff99ff8c+410 your heal|r   |cff9e9e9eResist|r\n"
+        .. "|cffb88cffXP|r   |cff66adffreputation|r   |cffff8c33honor|r   |cffffd94dmoney|r   |cff66d9ffskill|r   loot in its quality's colour")
+    y = y - 70
+    local test = K.Button(page, "Test", 90, 22, function() F.Demo() end)
+    test:SetPoint("TOPLEFT", page, "TOPLEFT", L + 4, y)
+    local note = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    note:SetPoint("LEFT", test, "RIGHT", 12, 0)
+    note:SetWidth(480)
+    note:SetJustifyH("LEFT")
+    note:SetText("WoW Forever gives addons no combat log: what's shown is what the game says of you and your target, "
+        .. "and the chat's loot, reputation, honor and skill lines. In a fight it may hide the numbers from addons – they show all the same.")
+    y = y - 40
+    page.contentH = -y + 20
+    function ns.RefreshFlowPage()
+        if not page:IsShown() then return end
+        for _, fn in ipairs(refresh) do fn() end
+    end
+    page:SetScript("OnShow", ns.RefreshFlowPage)
+    ns.AddTab("flow", page, true)
+end
+
+-- ---------------------------------------------------------------- the game's news
+local ev = CreateFrame("Frame")
+for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED", "PLAYER_MONEY",
+    "PLAYER_XP_UPDATE", "PLAYER_LEVEL_UP", "CHAT_MSG_LOOT", "CHAT_MSG_COMBAT_FACTION_CHANGE", "CHAT_MSG_COMBAT_HONOR_GAIN",
+    "CHAT_MSG_SKILL" }) do
+    pcall(ev.RegisterEvent, ev, e)
+end
+if not pcall(ev.RegisterUnitEvent, ev, "UNIT_COMBAT", "player", "target") then pcall(ev.RegisterEvent, ev, "UNIT_COMBAT") end
+if not pcall(ev.RegisterUnitEvent, ev, "UNIT_SPELLCAST_SUCCEEDED", "player") then pcall(ev.RegisterEvent, ev, "UNIT_SPELLCAST_SUCCEEDED") end
+if not pcall(ev.RegisterUnitEvent, ev, "UNIT_AURA", "player") then pcall(ev.RegisterEvent, ev, "UNIT_AURA") end
+ev:SetScript("OnEvent", function(_, e, a1, a2, a3, a4, a5)
+    if not db() then return end
+    if e == "PLAYER_ENTERING_WORLD" then
+        F.money, F.xp = nil, nil
+        F.Money(); F.XP()
+        ns.Safe("combat text", F.Refresh)
+        return
+    end
+    if e == "PLAYER_REGEN_ENABLED" and F.blizzLater then ns.Safe("combat text", F.Blizz) end
+    if not On() then
+        if e == "PLAYER_MONEY" then F.Money() elseif e == "PLAYER_XP_UPDATE" then F.XP() end   -- (kept current for when it's on)
+        return
+    end
+    if e == "UNIT_COMBAT" then
+        if a1 == "player" or a1 == "target" then ns.Safe("combat text", F.Combat, a1, a2, a3, a4, a5) end
+    elseif e == "UNIT_SPELLCAST_SUCCEEDED" then
+        if a1 == "player" then ns.Safe("combat text", F.Cast, a3) end
+    elseif e == "UNIT_AURA" then
+        if a1 == "player" and Opt("flowAuras") == true then ns.Safe("combat text", F.Auras, a2) end
+    elseif e == "PLAYER_REGEN_DISABLED" then F.FightStart()
+    elseif e == "PLAYER_REGEN_ENABLED" then ns.Safe("combat text", F.FightEnd)
+    elseif e == "PLAYER_MONEY" then ns.Safe("combat text", F.Money)
+    elseif e == "PLAYER_XP_UPDATE" then if a1 == "player" or a1 == nil then ns.Safe("combat text", F.XP) end
+    elseif e == "PLAYER_LEVEL_UP" then ns.Safe("combat text", F.Level, a1)
+    elseif e == "CHAT_MSG_LOOT" then ns.Safe("combat text", F.Loot, a1)
+    elseif e == "CHAT_MSG_COMBAT_FACTION_CHANGE" then ns.Safe("combat text", F.Rep, a1)
+    elseif e == "CHAT_MSG_COMBAT_HONOR_GAIN" then ns.Safe("combat text", F.Honor, a1)
+    elseif e == "CHAT_MSG_SKILL" then ns.Safe("combat text", F.Skill, a1)
+    end
+end)

@@ -884,7 +884,7 @@ function ns.BuildGuildMapSettings()
     title:SetText("Guild on the map")
     local sub = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     sub:SetPoint("LEFT", title, "RIGHT", 10, -1)
-    sub:SetText("guild members with WatchX as dots on your map – like OpenMap")
+    sub:SetText("guild members with WatchX as dots on your map – and you on theirs")
     local y, refresh = -50, {}
     local function check(lab, hint, key, after)
         local cb, _, rowH = ns.SwitchRow(page, L - 4, y + 2, lab, hint)

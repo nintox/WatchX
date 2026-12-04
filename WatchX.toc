@@ -28,5 +28,6 @@ Ranks.lua
 GuildMap.lua
 PortalSeller.lua
 Liminal.lua
+CombatFlow.lua
 DarkGame.lua
 GameWindows.lua
