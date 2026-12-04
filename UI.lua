@@ -22250,6 +22250,8 @@ end)() end
 do (function()
     local NEWS = {   -- newest first
         { v = "2.48.11", items = {
+            { "Combat text: your white hits with your weapon", "Your auto-attack's hits now show with your main-hand weapon's icon – WatchX hears when your auto-attack starts and stops (the swing timer's way), so your swings are yours in a group too.",
+              "Interface\\Icons\\INV_Sword_04", function() if ns.OpenWindow then ns.OpenWindow("flow") end end },
             { "Combat text: quick casts each with their icon", "A Frostbolt and an Ice Lance right after it: each hit now gets its own icon – WatchX keeps your last few casts and gives each its one hit, in the order you cast them (a Frostbolt never takes a fire hit). Before, the second cast took the first one's place and a hit was left without an icon.",
               "Interface\\Icons\\Spell_Frost_FrostBolt02", function() if ns.Flow then if not ns.Flow.On() then ns.Flow.Set(true) end ns.OpenWindow("flow") end end },
             { "Combat text: eating and drinking ticks", "Each tick of food and drink shows on the left (+61 with the food's icon, +120 Mana with the drink's) – now also when the game hides your health or mana from addons: then a tick's worth is read from the food's or drink's own words. /wx flow why, while you eat: what WatchX sees of each tick.",

@@ -188,6 +188,19 @@ ex('tick(3); fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-F", 133); fire("UN
 check(ev('last("out").icon') == 135844, "a Fireball then an Ice Lance, the frost hit first: the Ice Lance (the Fireball waits for its fire)")
 ex('hit("target", "WOUND", "", 520, 4)')
 check(ev('last("out").icon') == 135812, "…then the fire hit: the Fireball")
+# your white hits: auto-attack on (the game's word on it – the old question for it gone on this client), your weapon's icon
+ex(r"""
+local oCS = IsCurrentSpell; IsCurrentSpell = nil
+GetInventoryItemTexture = function(u, slot) if u == "player" and slot == 16 then return 135150 end end
+tick(3); fire("PLAYER_ENTER_COMBAT"); hit("target", "WOUND", "", 3, 1)
+CHECK1 = last("out").icon
+GROUP = true; hit("target", "WOUND", "", 4, 1); CHECK2 = last("out").icon; CHECKN = last("out").text
+fire("PLAYER_LEAVE_COMBAT"); n = #LOG; hit("target", "WOUND", "", 5, 1); CHECK3 = #LOG - n
+GROUP = false; IsCurrentSpell = oCS
+""")
+check(ev('CHECK1') == 135150, "your swing, auto-attack on: your weapon's icon (%s)" % ev('CHECK1'))
+check(ev('CHECK2') == 135150 and ev('CHECKN') == "4", "…in a group too: yours")
+check(ev('CHECK3') == 0, "…auto-attack off, in a group: a physical hit isn't yours")
 # a spell's school: the most votes (a stray first hit outvoted)
 ex('fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-6", 999); hit("target", "WOUND", "", 20, 1); tick(2)')
 ex('for i = 1, 2 do fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-7", 999); hit("target", "WOUND", "", 80, 16); tick(2) end')

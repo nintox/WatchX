@@ -513,10 +513,24 @@ function F.Dot(school)
 end
 -- one of yours? Just after your cast: that spell. A DoT of yours on it: that one. Alone: yes (a pet's too). In a
 -- group: your melee while you swing – others' hits on your target only if you want them. (and why, for /wx flow why)
+-- Your swings: auto-attack on (the game says when it starts and stops – the swing timer's way; the old question for
+-- it is gone from this client), shown with the weapon in your main hand
+F.autoOn = false
+function F.Swinging()
+    if F.autoOn then return true end
+    local f = (C_Spell and C_Spell.IsCurrentSpell) or IsCurrentSpell
+    if not f then return false end
+    local ok, v = pcall(f, 6603)
+    return ok and Plain(v) == true
+end
+function F.SwingIcon()
+    local t = GetInventoryItemTexture and Plain(GetInventoryItemTexture("player", 16))
+    return t or MELEE
+end
 function F.Mine(school, heal)
     local now = GetTime()
     local physical = school == nil or school == 1
-    local swing = IsCurrentSpell and Plain(IsCurrentSpell(6603)) == true
+    local swing = F.Swinging()
     -- your casts: each its one hit (a spell lands once on your target), the oldest waiting first – one known to hit in
     -- this school before one whose school isn't known yet (a Frostbolt never takes a fire hit); used and old ones
     -- dropped as we go.
@@ -566,11 +580,11 @@ function F.Mine(school, heal)
         if icon then return true, icon, "your DoT on it" end
         if physical and not swing and F.PetOn("target") and not F.OthersOn("target") then return true, nil, "your pet", true end
     end
-    -- the rest: no icon (it could be any spell – only one WatchX knows gets its icon); your swing: the sword
-    local icon = (physical and swing) and MELEE or nil
+    -- the rest: no icon (it could be any spell – only one WatchX knows gets its icon); your swing: your weapon
+    local icon = (physical and swing) and F.SwingIcon() or nil
     if not (IsInGroup and IsInGroup()) then return true, icon, "you're alone" end
     if Opt("flowGroupAll") == true then return true, icon, "everyone's (your setting)" end
-    if physical and swing then return true, MELEE, "your swing" end
+    if physical and swing then return true, F.SwingIcon(), "your swing" end
     return false, nil, "not shown: in a group, not just after your cast, no DoT of yours in its school"
 end
 -- /wx flow why: the next hits the game tells of on your target, and whether they were shown
@@ -1437,7 +1451,7 @@ end
 local ev = CreateFrame("Frame")
 for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED", "PLAYER_MONEY",
     "PLAYER_XP_UPDATE", "PLAYER_LEVEL_UP", "CHAT_MSG_LOOT", "CHAT_MSG_COMBAT_FACTION_CHANGE", "CHAT_MSG_COMBAT_HONOR_GAIN",
-    "CHAT_MSG_SKILL" }) do
+    "CHAT_MSG_SKILL", "PLAYER_ENTER_COMBAT", "PLAYER_LEAVE_COMBAT" }) do
     pcall(ev.RegisterEvent, ev, e)
 end
 if not pcall(ev.RegisterUnitEvent, ev, "UNIT_COMBAT", "player", "target") then pcall(ev.RegisterEvent, ev, "UNIT_COMBAT") end
@@ -1469,13 +1483,14 @@ function F.HearFoes()
     end
 end
 ev:SetScript("OnEvent", function(_, e, a1, a2, a3, a4, a5)
+    if e == "PLAYER_ENTER_COMBAT" or e == "PLAYER_LEAVE_COMBAT" then F.autoOn = e == "PLAYER_ENTER_COMBAT" return end
     if not db() then return end
     if e == "ADDON_LOADED" then
         if a1 == "Blizzard_CombatText" and On() then ns.Safe("combat text", F.Blizz) end
         return
     end
     if e == "PLAYER_ENTERING_WORLD" then
-        F.money, F.xp = nil, nil
+        F.money, F.xp, F.autoOn = nil, nil, false
         F.Money(); F.XP(); ns.Safe("combat text", F.Prime)
         ns.Safe("combat text", F.Refresh)
         return
