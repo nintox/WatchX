@@ -22228,6 +22228,8 @@ end)() end
 do (function()
     local NEWS = {   -- newest first
         { v = "2.48.11", items = {
+            { "Combat text: what hit you", "A hit on you now shows what did it: a Shadow Bolt as a Shadow Bolt, a Fireball as a Fireball – the spell an enemy cast at you (two at once: each hit its own); a DoT ticking on you with its debuff's icon (Corruption …); a swing with the face of the one hitting you; and the world's own – a fall with a feather, drowning with the breath, fire and lava in theirs. No more sword for everything.",
+              "Interface\\Icons\\Spell_Shadow_ShadowBolt", function() if ns.OpenWindow then ns.OpenWindow("flow") end end },
             { "Combat text: every buff you get", "With Buffs and debuffs ticked, a buff cast on you again while you still have it – Arcane Intellect, Mark of the Wild, Power Word: Fortitude … – now shows too (+Arcane Intellect): the game calls a renewal a change, not a new buff. And what you had before a reload shows its going (-) as well.",
               "Interface\\Icons\\Spell_Holy_MagicalSentry", function() if ns.OpenWindow then ns.OpenWindow("flow") end end },
             { "Combo points: above the name or below the bar, and by hand", "Settings > Combo points: …on the nameplate – Below the bar (as before, under its cast bar while it casts) or Above the name. Then up / down and left / right by hand with - and +, 2 at a time; each click shows all five on your target for a moment, so you see where they go.",

@@ -86,7 +86,58 @@ check(ev('NS.db.flowWas.enableFloatingCombatText') == "1", "…what it was, kept
 # to you
 ex('hit("player", "WOUND", "", 213)')
 check(txt("in") == "-213" and rgb("in") == C("hurt"), "a hit on you: -213 in red, the left lane (%s)" % txt("in"))
-check(ev('last("in").icon') == "Interface\\Icons\\Ability_MeleeDamage", "…with an icon")
+check(ev('last("in").icon') == "Interface\\Icons\\Spell_Magic_FeatherFall", "…no enemy at you: the world did it – a fall, a feather (not a sword)")
+# what hit you: an enemy's spell cast at you a moment before, else the one hitting you (its face), else the world
+ex(r"""
+SetPortraitTexture = function(tex, unit) tex:SetTexture("face:" .. unit) end
+FOE = nil; AT_ME = {}
+local oCA, oII = UnitCanAttack, UnitIsUnit
+UnitCanAttack = function(a, u) if a == "player" and (u == "target" or u == "nameplate4") then return FOE == u or AT_ME[u] ~= nil end return oCA(a, u) end
+UnitIsUnit = function(a, b) if b == "player" and (a == "targettarget" or a == "nameplate4target") then return AT_ME[a == "targettarget" and "target" or "nameplate4"] == true end return oII(a, b) end
+""")
+ex('AT_ME.target = true; hit("player", "WOUND", "", 61)')
+check(ev('last("in").icon') == "face:target", "your target hitting you: its face")
+ex('AT_ME = { nameplate4 = true }; C_NamePlate.GetNamePlates = function() return { { namePlateUnitToken = "nameplate4" } } end; hit("player", "WOUND", "", 62)')
+check(ev('last("in").icon') == "face:nameplate4", "…another enemy at you (its nameplate): its face")
+ex('fire("UNIT_SPELLCAST_SUCCEEDED", "nameplate4", "Cast-F", 133); tick(1.5); hit("player", "WOUND", "", 330, 4)')
+check(ev('last("in").icon') == 135812, "its Fireball at you, landing 1.5 s later: the Fireball's icon")
+ex('hit("player", "WOUND", "", 331, 4)')
+check(ev('last("in").icon') == "face:nameplate4", "…one cast, one hit: the next fire hit isn't it")
+ex('fire("UNIT_SPELLCAST_SUCCEEDED", "nameplate4", "Cast-G", 133); tick(1); hit("player", "WOUND", "", 63)')
+check(ev('last("in").icon') == "face:nameplate4", "…a swing a moment after its cast: its face, not the spell")
+ex('tick(1); hit("player", "WOUND", "", 332, 4)')
+check(ev('last("in").icon') == 135812, "…its Fireball still in flight past the swing: when it lands, the Fireball")
+ex('AT_ME = {}; tick(4); fire("UNIT_SPELLCAST_SUCCEEDED", "nameplate4", "Cast-H", 133); tick(1); hit("player", "WOUND", "", 64, 4)')
+check(ev('last("in").icon') == "Interface\\Icons\\Spell_Fire_FlameBolt", "…a cast at someone else: not yours – fire in its school")
+# two enemies at you: a Shadow Bolt and a Fireball in flight – each hit gets its own (the schools learnt above)
+ex(r"""
+C_Spell.GetSpellTexture = (function(o) return function(id) if id == 686 then return 136197 end if id == 172 then return 136118 end return o(id) end end)(C_Spell.GetSpellTexture)
+AT_ME = { nameplate4 = true }; tick(4)
+fire("UNIT_SPELLCAST_SUCCEEDED", "nameplate4", "Cast-S", 686); tick(0.5); hit("player", "WOUND", "", 400, 32)
+""")
+check(ev('last("in").icon') == 136197, "a Shadow Bolt at you: the Shadow Bolt")
+ex('tick(4); fire("UNIT_SPELLCAST_SUCCEEDED", "nameplate4", "Cast-S2", 686); fire("UNIT_SPELLCAST_SUCCEEDED", "nameplate4", "Cast-F2", 133); tick(1); hit("player", "WOUND", "", 401, 32)')
+check(ev('last("in").icon') == 136197, "…a Shadow Bolt and a Fireball on their way: the shadow hit is the Shadow Bolt")
+ex('hit("player", "WOUND", "", 333, 4)')
+check(ev('last("in").icon') == 135812, "…the fire hit the Fireball")
+# a DoT on you ticking: its debuff's icon
+ex(r"""
+AT_ME = {}; tick(4)
+local og = C_UnitAuras.GetAuraDataByIndex
+C_UnitAuras.GetAuraDataByIndex = function(u, i, f) if u == "player" and f == "HARMFUL" and i == 1 and CORR then return { spellId = 172, icon = 136118, duration = 18, auraInstanceID = 50 } end if f == "HARMFUL" then return nil end return og(u, i, f) end
+CORR = true; hit("player", "WOUND", "", 40, 32)
+""")
+check(ev('last("in").icon') == 136118, "Corruption on you ticking: Corruption's icon")
+ex('tick(3); hit("player", "WOUND", "", 41, 32)')
+check(ev('last("in").icon') == 136118, "…each tick")
+ex('C_Spell.GetSpellTexture = (function(o) return function(id) if id == 116 then return 135846 end return o(id) end end)(C_Spell.GetSpellTexture); AT_ME = { nameplate4 = true }; fire("UNIT_SPELLCAST_SUCCEEDED", "nameplate4", "Cast-B", 116); tick(1); hit("player", "WOUND", "", 42, 32)')
+check(ev('last("in").icon') == 136118, "…a Frostbolt on its way as Corruption ticks: the tick is Corruption's (known), not the bolt's")
+ex('hit("player", "WOUND", "", 210, 16)')
+check(ev('last("in").icon') == 135846, "…then the Frostbolt lands: the Frostbolt")
+ex('CORR = nil; AT_ME = {}; tick(4)')
+ex('IsSwimming = function() return true end; hit("player", "WOUND", "", 9)')
+check(ev('last("in").icon') == "Interface\\Icons\\Spell_Shadow_DemonBreath", "under water, no enemy: drowning, the breath")
+ex('IsSwimming = nil; C_NamePlate.GetNamePlates = function() return {} end; SetPortraitTexture = nil')
 normal = ev('last("in").size')
 ex('hit("player", "WOUND", "CRITICAL", 480, 4)')
 check(txt("in") == "-480" and ev('last("in").size') > normal and rgb("in") == C("hurtCrit"), "a crit on you: big, deep red")
@@ -509,6 +560,7 @@ check(all(ys[i] > ys[i + 1] for i in range(3)) and ys[3] == 0, "a lane: the newe
 # nothing each frame once they're gone
 ex('tick(5)')
 check(not ev('NS.Flow.Busy()'), "all gone: the mover stops")
+check('"Combat text: what hit you"' in ui, "What's new: what hit you")
 check('"Combat text: a Test button, and where your hits show"' in ui and '"Combat text: each number rises with its icon"' in ui, "What's new")
 
 check("The game's own off" not in labels, "…no \"The game's own off\" switch (OFF read as on)")

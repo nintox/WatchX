@@ -160,7 +160,8 @@ Again any time: **What's new** at the top of the settings, or `/wx new`.
   put back when you switch it off). `/wx swing` shows a test, `/wx swing why` what the game sent.
 - Combat text (`/wx flow`, off unless you switch it on): WatchX's own, in place of the game's (its numbers are switched
   off while this is on, and back after). Three lanes of words that rise and fade, each line with an icon: to you on the
-  left (hits in red – crits big – heals in green, mana / rage / energy, dodged and missed in blue), from you on the right
+  left (hits in red – crits big – each with what did it: the enemy's spell, a DoT's debuff, the face of the one
+  hitting you, a feather for a fall; heals in green, mana / rage / energy, dodged and missed in blue), from you on the right
   (your hits on your target in white, a spell in its school's colour with its icon, crits gold and big, your heals,
   misses in grey; your pet's hits a little smaller with its face beside them, on another mob it fights too). Where your
   hits show is one of three: over your target (rising from its nameplate like the game's own, in one column – the

@@ -569,6 +569,84 @@ local function PowerWord()
     return (tok and type(_G[tok]) == "string" and _G[tok]) or "Mana", c and { c.r, c.g, c.b } or { 0.4, 0.6, 1 }
 end
 -- the game's word on a hit, a heal, a miss – on you, or on your target
+-- ---------------------------------------------------------------- what hit you
+-- A hit on you shows what did it – a Shadow Bolt as a Shadow Bolt:
+--   an enemy's spell cast at you a moment before (a bolt in flight up to 3 s, a strike at once) – several: the one
+--     whose hits came in this school before, else the newest; each spell's school learnt from its hits;
+--   a DoT on you ticking (Corruption …): the debuff whose ticks came in this school before, else the only one on you;
+--   else the one hitting you – its face: your target first, then an enemy nameplate whose target you are;
+--   else the world: a fall (a feather), drowning (the breath), fire, lava and the rest in their school's icon.
+-- Your target's and the enemy nameplates' casts are heard for it (only while hits on you are on).
+local TT = {}   -- "nameplate3" -> "nameplate3target" (no string made per event)
+local function TargetOf(u) local t = TT[u]; if not t then t = u .. "target"; TT[u] = t end return t end
+F.foeCasts, F.foeSchool = {}, {}   -- the last few casts at you (newest first); spell ID -> the school its hits came in
+function F.FoeCast(unit, spellID)
+    if Plain(UnitCanAttack("player", unit)) ~= true or Plain(UnitIsUnit(TargetOf(unit), "player")) ~= true then return end
+    local id = Plain(spellID)
+    local icon = id and C_Spell and C_Spell.GetSpellTexture and Plain(C_Spell.GetSpellTexture(id))
+    if not icon then return end
+    table.insert(F.foeCasts, 1, { at = GetTime(), icon = icon, id = id })
+    F.foeCasts[5] = nil
+end
+function F.Attacker()
+    if Plain(UnitCanAttack("player", "target")) == true and Plain(UnitIsUnit("targettarget", "player")) == true then return "target" end
+    local ok, plates = pcall(function() return C_NamePlate and C_NamePlate.GetNamePlates and C_NamePlate.GetNamePlates() end)
+    if not ok or type(plates) ~= "table" then return nil end
+    for _, p in ipairs(plates) do
+        local u = p.namePlateUnitToken or (type(p.UnitFrame) == "table" and p.UnitFrame.unit)
+        if type(u) == "string" and Plain(UnitCanAttack("player", u)) == true and Plain(UnitIsUnit(TargetOf(u), "player")) == true then
+            return u
+        end
+    end
+end
+-- a DoT on you: the icon of one whose ticks came in this school before; else the only timed debuff on you (its id too)
+function F.DotOnMe(school)
+    local get = C_UnitAuras and C_UnitAuras.GetAuraDataByIndex
+    if not get then return nil end
+    local only, onlyId, n = nil, nil, 0
+    for i = 1, 40 do
+        local ok, a = pcall(get, "player", i, "HARMFUL")
+        if not ok or type(a) ~= "table" then break end
+        local id, icon, dur = Plain(a.spellId), Plain(a.icon), Plain(a.duration)
+        if id and icon then
+            if F.foeSchool[id] == school then return icon end
+            if F.foeSchool[id] == nil and type(dur) == "number" and dur > 0 then only, onlyId, n = icon, id, n + 1 end
+        end
+    end
+    if n == 1 then return nil, only, onlyId end
+end
+-- the icon (or a face: its unit) for a hit on you in this school: what's known to hit in it first (a spell cast at
+-- you, a DoT on you), then what isn't known yet (the newest cast, the only DoT) – learnt from this hit
+function F.Source(school)
+    school = school or 1
+    local now, known, kn, guess, gi = GetTime(), nil, nil, nil, nil
+    for i, c in ipairs(F.foeCasts) do
+        local sc = F.foeSchool[c.id]
+        if now - c.at < (school == 1 and 0.4 or 3) then
+            if sc == school then known, kn = c, i break end
+            if sc == nil and not guess then guess, gi = c, i end
+        end
+    end
+    if known then table.remove(F.foeCasts, kn); return known.icon end
+    local dot, onlyDot, onlyId
+    if school ~= 1 then
+        dot, onlyDot, onlyId = F.DotOnMe(school)
+        if dot then return dot end
+    end
+    if guess then
+        table.remove(F.foeCasts, gi)
+        F.foeSchool[guess.id] = school
+        return guess.icon
+    end
+    if onlyDot then F.foeSchool[onlyId] = school; return onlyDot end
+    local u = F.Attacker()
+    if u then return nil, u end
+    if school == 1 then
+        if IsSwimming and Plain(IsSwimming()) == true then return Icon("Spell_Shadow_DemonBreath") end
+        return Icon("Spell_Magic_FeatherFall")
+    end
+end
+
 function F.Combat(unit, action, flag, amount, school)
     if not On() then return end
     action, flag, school = Plain(action), Plain(flag), Plain(school)
@@ -579,8 +657,9 @@ function F.Combat(unit, action, flag, amount, school)
         if action == "WOUND" then
             if Opt("flowIn") == false then return end
             local sc = F.SCHOOL[school or 1]
+            local icon, face = F.Source(school)
             F.Add("in", { pre = "-", n = amount, rgb = crit and F.C.hurtCrit or F.C.hurt, big = crit, small = small,
-                icon = sc and Icon(sc[4]) or MELEE })
+                icon = icon or (sc and Icon(sc[4])) or MELEE, portrait = face })
         elseif action == "HEAL" then
             if Opt("flowIn") == false or F.Eating("hp") then return end   -- (eating: its ticks from your health)
             F.Add("in", { pre = "+", n = amount, rgb = F.C.healIn, big = crit, icon = Icon("Spell_Holy_Heal") })
@@ -1025,6 +1104,7 @@ end
 -- ---------------------------------------------------------------- on, off, unlocked, a test
 function F.Refresh()
     F.PetWatch()
+    if F.HearFoes then F.HearFoes() end
     if Want("flowAuras") then F.ReadAuras() end
     for _, k in ipairs(F.ORDER) do
         if LaneOn(k) then BuildLane(k):Show()
@@ -1327,6 +1407,19 @@ if not pcall(ev.RegisterUnitEvent, ev, "UNIT_AURA", "player", "target") then pca
 pcall(ev.RegisterEvent, ev, "PLAYER_TARGET_CHANGED")
 pcall(ev.RegisterEvent, ev, "NAME_PLATE_UNIT_REMOVED")
 pcall(ev.RegisterEvent, ev, "ADDON_LOADED")
+-- the enemies' casts at you (your target, the enemy nameplates) – heard only while hits on you are shown
+local foeEv = CreateFrame("Frame")
+foeEv:SetScript("OnEvent", function(_, _, unit, _, spellID)
+    if unit == "target" or (type(unit) == "string" and unit:find("^nameplate")) then ns.Safe("combat text", F.FoeCast, unit, spellID) end
+end)
+function F.HearFoes()
+    local on = On() and Opt("flowIn") ~= false
+    if on == F.hearing then return end
+    F.hearing = on
+    for _, e in ipairs({ "UNIT_SPELLCAST_SUCCEEDED", "UNIT_SPELLCAST_CHANNEL_START" }) do
+        if on then pcall(foeEv.RegisterEvent, foeEv, e) else pcall(foeEv.UnregisterEvent, foeEv, e) end
+    end
+end
 ev:SetScript("OnEvent", function(_, e, a1, a2, a3, a4, a5)
     if not db() then return end
     if e == "ADDON_LOADED" then
