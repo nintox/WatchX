@@ -130,7 +130,7 @@ function R.Rows()
     end
     for _, e in ipairs(R.DATA[cls] or {}) do
         local r = { id = e[1], name = e[2], use = e[3], level = e[4], want = R.Want(e[1]), def = e[5] }
-        if e[4] > lvl then r.why = "from level " .. e[4]
+        if e[4] > lvl then r.why = "level " .. e[4] .. "+"
         elseif e[6] and best[e[6]] ~= e then r.why = best[e[6]][2] .. " instead" end
         r.buy = r.why == nil
         rows[#rows + 1] = r
@@ -284,7 +284,7 @@ function R.Needs()
     local out = {}
     for id, n in pairs(want) do
         local short = n - R.Count(id)
-        if short > 0 then out[#out + 1] = { id = id, name = names[id] or R.NameOf(id), n = short } end
+        if short > 0 then out[#out + 1] = { id = id, name = names[id] or R.NameOf(id), n = short, max = n } end
     end
     table.sort(out, function(a, b) return tostring(a.name) < tostring(b.name) end)
     return out
@@ -319,12 +319,15 @@ function R.Plan()
     local list, m = R.Needs(), R.Merchant()
     local cap = math.max(0, tonumber(Opt("restockMax")) or 20) * 10000
     local money = tonumber((Call(GetMoney))) or 0
-    local plan, cost, short = {}, 0, {}
+    local plan, cost, short, batch = {}, 0, {}, {}
     for _, w in ipairs(list) do
         local e = Find(m, w)
         if e then
             local n = w.n
-            if e.stack > 1 then n = math.ceil(n / e.stack) * e.stack end   -- (sold five at a time: a whole five)
+            if e.stack > 1 then   -- (sold five at a time: whole fives – never over your max)
+                n = math.floor(n / e.stack) * e.stack
+                if w.max < e.stack then batch[#batch + 1] = w.name .. " (" .. e.stack .. ")" end
+            end
             if e.avail >= 0 then n = math.min(n, e.avail * e.stack) end
             local unit = e.price / e.stack
             if unit > 0 then
@@ -338,12 +341,15 @@ function R.Plan()
             end
         end
     end
-    return plan, cost, short
+    return plan, cost, short, batch
 end
 function R.Shop()
     if R.shopping or R.shopped or not R.atVendor or Opt("restockOn") ~= true then return end
     R.shopped = true   -- (once a visit)
-    local plan, cost, short = R.Plan()
+    local plan, cost, short, batch = R.Plan()
+    if #batch > 0 then
+        Print("Restock: |cffff8040" .. table.concat(batch, ", ") .. "|r – sold that many at a time, more than your max: none bought.")
+    end
     if #short > 0 then
         Print("Restock: |cffff8040not all of " .. table.concat(short, ", ") .. "|r – over your gold or Spend at most (Settings > Restock).")
     end
@@ -562,10 +568,10 @@ function ns.BuildRestockSettings()
     title:SetText("Restock")
     local sub = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     sub:SetPoint("LEFT", title, "RIGHT", 10, -1)
-    sub:SetText("at a vendor: what you're short of, bought up to the amount you keep")
+    sub:SetText("at a vendor: what you're short of, bought up to your max – never more")
     local y = -50
     local cb, _, rowH = ns.SwitchRow(page, L - 4, y + 2, "Restock at vendors",
-        "your reagents and your own, each time you talk to a vendor that sells them  ·  /wx restock")
+        "your reagents and your own, up to your max, each time you talk to a vendor that sells them  ·  /wx restock")
     cb:SetScript("OnClick", function(self)
         db().restockOn = self:GetChecked() and true or false
         if db().restockOn and R.atVendor then R.shopped = false; ns.Safe("restock", R.Shop) end
@@ -612,9 +618,9 @@ function ns.BuildRestockSettings()
         r.name:SetWidth(160); r.name:SetJustifyH("LEFT"); r.name:SetWordWrap(false)
         r.use = r:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
         r.use:SetPoint("LEFT", r.name, "RIGHT", 4, 0)
-        r.use:SetWidth(150); r.use:SetJustifyH("LEFT"); r.use:SetWordWrap(false)
+        r.use:SetWidth(176); r.use:SetJustifyH("LEFT"); r.use:SetWordWrap(false)
         r.minus = K.Button(r, "-", 24, 20, function() if r.go then r.go(-1) end end)
-        r.minus:SetPoint("LEFT", r, "LEFT", 352, 0)
+        r.minus:SetPoint("LEFT", r, "LEFT", 378, 0)
         r.val = r:CreateFontString(nil, "OVERLAY", "GameFontNormal")
         r.val:SetPoint("LEFT", r.minus, "RIGHT", 2, 0)
         r.val:SetWidth(40)
@@ -622,7 +628,7 @@ function ns.BuildRestockSettings()
         r.plus:SetPoint("LEFT", r.val, "RIGHT", 2, 0)
         r.have = r:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
         r.have:SetPoint("LEFT", r.plus, "RIGHT", 8, 0)
-        r.have:SetWidth(110); r.have:SetJustifyH("LEFT"); r.have:SetWordWrap(false)
+        r.have:SetWidth(96); r.have:SetJustifyH("LEFT"); r.have:SetWordWrap(false)
         r.del = K.Button(r, "x", 22, 20, function() if r.remove then r.remove() end end)
         r.del:SetPoint("LEFT", r.have, "RIGHT", 2, 0)
         rows[i] = r
@@ -635,6 +641,11 @@ function ns.BuildRestockSettings()
             h:SetTextColor(EDGE[1], EDGE[2], EDGE[3])
             h.hint = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
             h.hint:SetPoint("LEFT", h, "RIGHT", 10, 0)
+            h.max = page:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")   -- (over the numbers)
+            h.max:SetPoint("LEFT", h, "LEFT", 378 + 26, 0)
+            h.max:SetWidth(40)
+            h.max:SetTextColor(EDGE[1], EDGE[2], EDGE[3])
+            h.max:SetText("MAX")
             heads[k] = h
         end
         h:SetText(text)
@@ -651,7 +662,7 @@ function ns.BuildRestockSettings()
     drop:SetScript("OnReceiveDrag", function() ns.Safe("restock", R.AddCursor) end)
     drop:SetScript("OnClick", function() if GetCursorInfo() then ns.Safe("restock", R.AddCursor) end end)
     drop:SetScript("OnEnter", function(self)
-        K.Tip(self, "Your own", "Drag an item here from your bags – or from a vendor's window – and WatchX keeps 20 of it in your bags (change the amount in its row).",
+        K.Tip(self, "Your own", "Drag an item here from your bags – or from a vendor's window – and WatchX buys it up to a max of 20 in your bags (change it in its row).",
             "Arrows, bullets, food, drinks, bandages, vials …")
     end)
     drop:SetScript("OnLeave", GameTooltip_Hide)
@@ -662,13 +673,17 @@ function ns.BuildRestockSettings()
     note:SetSpacing(3)
 
     local function Step(want) return want >= 20 and 5 or 1 end
+    local function Have(n, want)   -- green: at your max; orange: short of it
+        local c = want <= 0 and "|cff999999" or (n >= want and "|cff40ff40" or "|cffff9933")
+        return c .. "you have " .. n .. "|r"
+    end
     function R.Paint()
         if not page:IsShown() then return end
         cb:SetChecked(Opt("restockOn") == true)
         sv:SetText((tonumber(Opt("restockMax")) or 20) .. "g")
         local cls, n = Class(), 0
         y = top
-        local h = Head("class", "YOUR REAGENTS", "how many to keep in your bags · 0: none bought")
+        local h = Head("class", "YOUR REAGENTS", "bought up to your max – never more · 0: none")
         h:ClearAllPoints(); h:SetPoint("TOPLEFT", page, "TOPLEFT", L, y)
         y = y - 22
         local all = R.Rows()
@@ -683,7 +698,7 @@ function ns.BuildRestockSettings()
                 r.name:SetText(rw.why and ("|cff999999" .. rw.name .. "|r") or rw.name)
                 r.use:SetText(rw.use .. (rw.why and (" · " .. rw.why) or ""))
                 r.val:SetText(tostring(rw.want))
-                r.have:SetText("you have " .. R.Count(rw.id))
+                r.have:SetText(Have(R.Count(rw.id), rw.want))
                 r.go = function(d) R.SetWant(rw.id, R.Want(rw.id) + d * Step(math.max(R.Want(rw.id), rw.def or 0))); R.Paint() end
                 r.remove = nil
                 r.del:Hide()
@@ -718,7 +733,7 @@ function ns.BuildRestockSettings()
                 r.name:SetText(rw.name)
                 r.use:SetText("")
                 r.val:SetText(tostring(rw.want))
-                r.have:SetText("you have " .. R.Count(rw.id))
+                r.have:SetText(Have(R.Count(rw.id), rw.want))
                 r.go = function(d) R.SetWant(rw.id, R.Want(rw.id) + d * Step(R.Want(rw.id))); R.Paint() end
                 r.remove = function() R.RemoveOwn(rw.id); R.Paint() end
                 r.del:Show()
@@ -729,7 +744,7 @@ function ns.BuildRestockSettings()
         drop:ClearAllPoints(); drop:SetPoint("TOPLEFT", page, "TOPLEFT", L + 4, y - 2)
         y = y - 36
         local rogue = cls == "ROGUE"
-        if heads.poison then heads.poison:SetShown(rogue); heads.poison.hint:SetShown(rogue) end
+        if heads.poison then heads.poison:SetShown(rogue); heads.poison.hint:SetShown(rogue); heads.poison.max:SetShown(rogue) end
         if page.poisonOn then page.poisonOn:SetShown(rogue); page.poisonOn.nameFS:SetShown(rogue); if page.poisonOn.nameFS.hint then page.poisonOn.nameFS.hint:SetShown(rogue) end end
         if rogue then
             y = y - 4
@@ -757,7 +772,7 @@ function ns.BuildRestockSettings()
                 for _, g in ipairs(rc and rc.need or {}) do t[#t + 1] = g.per .. " " .. tostring(g.name) end
                 r.use:SetText(rc and table.concat(t, ", ") or "open your Poisons once")
                 r.val:SetText(tostring(R.PoisonWant(kind)))
-                r.have:SetText(rc and ("you have " .. R.Count(rc.out)) or "")
+                r.have:SetText(rc and Have(R.Count(rc.out), R.PoisonWant(kind)) or "")
                 r.go = function(d) R.SetPoisonWant(kind, R.PoisonWant(kind) + d * Step(R.PoisonWant(kind))); R.Paint() end
                 r.remove = nil
                 r.del:Hide()
@@ -769,7 +784,7 @@ function ns.BuildRestockSettings()
         for i = n + 1, #rows do rows[i]:Hide() end
         y = y - 10
         note:ClearAllPoints(); note:SetPoint("TOPLEFT", page, "TOPLEFT", L + 4, y)
-        note:SetText("|cffffd100How:|r talk to a vendor – WatchX buys what you're short of that it sells, a stack at a time, and says what it bought. "
+        note:SetText("|cffffd100How:|r talk to a vendor – WatchX buys what you're short of that it sells, up to your max and never more, a stack at a time, and says what it bought. "
             .. "Once a visit; |cffffd100/wx restock now|r at a vendor: again.\n|cff999999Grey: not your level yet, or a better one is bought instead.|r"
             .. (rogue and "\n|cffffd100Poisons:|r open your Poisons once so WatchX knows your best ranks. At a vendor: their reagents are bought, then "
                 .. "|cffffd100Make your poisons|r (under the vendor's window) opens your Poisons, and |cffffd100Make|r there makes each kind." or ""))

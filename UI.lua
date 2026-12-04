@@ -2210,7 +2210,7 @@ local function BuildSettings()
         function() return db().scrollMark ~= false end, function(v) db().scrollMark = v; if ns.MarkScrolls then ns.Safe("scrolls", ns.MarkScrolls) end end)
     module("Teleports & portals (mage)", "a button: click it for all of yours  ·  /wx ports macro – one for your bars",
         function() return db().portsButton ~= false end, function(v) db().portsButton = v; if ns.RefreshPorts then ns.RefreshPorts() end end)
-    module("Restock at vendors", "your reagents, poisons and your own – bought up to what you keep  ·  /wx restock",
+    module("Restock at vendors", "your reagents, poisons and your own – bought up to your max  ·  /wx restock",
         function() return db().restockOn == true end, function(v) db().restockOn = v end,
         function() ns.OpenWindow("restock") end)
     module("Portal seller (mage)", "who wants a portal, from chat – click one, it's cast; your price whispered  ·  /wx sell",
@@ -22253,7 +22253,7 @@ do (function()
                 function(v) db().plateCombo = v; if ns.UpdateCombo then ns.UpdateCombo() end end, RogueDruid),
             Tick("Combo points with your bars", "under your health & power, or on top", function() return db().resCombo == true end,
                 function(v) db().resCombo = v; Res() end, RogueDruid),
-            Tick("Restock at vendors", "runes, powder, candles, Flash Powder … up to what you keep", function() return db().restockOn == true end,
+            Tick("Restock at vendors", "runes, powder, candles, Flash Powder … up to your max", function() return db().restockOn == true end,
                 function(v) db().restockOn = v end) } },
         { title = "Leveling and more", img = "leveling",
           text = "An XP bar that says when you'll level, your XP boosts (rested, food, sleeping bag, campfire), an icon for each of your own buffs you're missing – click it to cast – and a warning before a buff runs out. Learned a new rank? WatchX offers to put it on your action bars.",
@@ -22545,7 +22545,7 @@ end)() end
 do (function()
     local NEWS = {   -- newest first
         { v = "2.50.0", items = {
-            { "Restock at vendors", "Talk to a vendor and WatchX buys what you're short of, up to the amount you keep in your bags: your class's reagents (Rune of Teleportation, Arcane Powder, Holy Candle, seeds, Ankh, Flash Powder …) and anything you add – drop an item on the page (arrows, food, vials …). Never more than Spend at most a visit. It's off until you switch it on: Settings > Restock.",
+            { "Restock at vendors", "Talk to a vendor and WatchX buys what you're short of, up to the max you set for your bags – never more: your class's reagents (Rune of Teleportation, Arcane Powder, Holy Candle, seeds, Ankh, Flash Powder …) and anything you add – drop an item on the page (arrows, food, vials …). Never more than Spend at most a visit. It's off until you switch it on: Settings > Restock.",
               "Interface\\Icons\\INV_Misc_Bag_10", function() if ns.OpenWindow then ns.OpenWindow("restock") end end },
             { "Rogues: poisons made for you", "Set how many of each poison to keep. At a vendor WatchX buys their reagents with the rest, then Make your poisons (under the vendor's window) opens your Poisons, and Make there makes each kind – one click each. Open your Poisons once so WatchX knows your best ranks.",
               "Interface\\Icons\\Ability_Poisons", function() if ns.OpenWindow then ns.OpenWindow("restock") end end },
