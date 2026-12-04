@@ -30,7 +30,8 @@ alerts on your phone. `/wx`
 - **On the map** – KOS and WANTED players where they were last seen
 - **Tell your party, guild or friends** – a line when you spot a stealther, KOS or WANTED player
 - **Nameplate icons** – class, healers, KOS, potions, stances and cooldowns
-- **Enemy cooldowns** – a bar of what they've used (Ice Block, Blind, Kick …) until it's back
+- **Enemy cooldowns** – a bar of what they've used (Ice Block, Blind, Kick …) until it's back; pick which ones, and
+  how long they stay
 - **Range to your target** – your reach and theirs
 - **Killing blow** – big on screen when the kill is yours
 - **Dispels** – what you dispelled, and what an enemy dispelled off you

@@ -13,7 +13,7 @@ local _, ns = ...
 local C = {}
 ns.EnemyCds = C
 
-local SIGHT = 10        -- s: still "in sight" this long after their nameplate went (a pillar, a corner)
+local SIGHT = 10        -- s: still "in sight" this long after their nameplate went (a pillar, a corner) – yours: enemyCdsSight
 local GAP = 4
 local QUESTION = "Interface\\Icons\\INV_Misc_QuestionMark"
 
@@ -32,6 +32,65 @@ function C.Size() return math.max(20, math.min(64, tonumber(Opt("enemyCdsSize"))
 function C.PerRow() return math.max(3, math.min(20, tonumber(Opt("enemyCdsRow")) or 10)) end
 function C.Most() return math.max(3, math.min(40, tonumber(Opt("enemyCdsMax")) or 20)) end
 local function Names() return Opt("enemyCdsNames", true) ~= false end
+-- how long theirs stay after they're out of sight (0 – 60 s), and the longest one stays on the bar (0: till it's back)
+function C.SightSecs() return math.max(0, math.min(60, tonumber(Opt("enemyCdsSight")) or SIGHT)) end
+C.STAY = { 0, 15, 30, 60, 120, 180, 300, 600 }
+function C.Stay() return math.max(0, math.min(600, tonumber(Opt("enemyCdsStay")) or 0)) end
+function C.StayText(v)
+    v = v or C.Stay()
+    if v <= 0 then return "Till it's back" end
+    return v < 60 and (v .. " s") or ((v / 60) .. " min")
+end
+
+-- Which ones you follow (on the bar and their nameplates): every one WatchX knows, by class – all on to begin with;
+-- the ones you switch off in enemyCdsOff (by name). The PvP trinket's buffs are one: "PvP Trinket". Any other spell
+-- with a cooldown (the game's own length for it): enemyCdsOthers.
+C.GROUPS = {
+    { "WARRIOR", { "Pummel", "Shield Bash", "Intimidating Shout", "Charge", "Intercept", "Disarm", "Concussion Blow",
+        "Berserker Rage", "Bloodrage", "Death Wish", "Recklessness", "Shield Wall", "Retaliation", "Last Stand", "Sweeping Strikes" } },
+    { "ROGUE", { "Kick", "Gouge", "Kidney Shot", "Blind", "Vanish", "Evasion", "Sprint", "Cold Blood", "Preparation",
+        "Adrenaline Rush", "Blade Flurry", "Premeditation", "Distract", "Ghostly Strike" } },
+    { "MAGE", { "Counterspell", "Blink", "Frost Nova", "Cone of Cold", "Blast Wave", "Ice Block", "Cold Snap",
+        "Presence of Mind", "Arcane Power", "Combustion", "Ice Barrier", "Fire Ward", "Frost Ward", "Evocation" } },
+    { "PRIEST", { "Psychic Scream", "Silence", "Fear Ward", "Power Infusion", "Inner Focus", "Desperate Prayer", "Fade" } },
+    { "WARLOCK", { "Death Coil", "Howl of Terror", "Spell Lock", "Shadowburn", "Conflagrate", "Amplify Curse", "Fel Domination" } },
+    { "HUNTER", { "Scatter Shot", "Wyvern Sting", "Freezing Trap", "Frost Trap", "Concussive Shot", "Intimidation",
+        "Deterrence", "Feign Death", "Bestial Wrath", "Rapid Fire" } },
+    { "DRUID", { "Bash", "Feral Charge", "Nature's Swiftness", "Innervate", "Barkskin", "Frenzied Regeneration", "Dash", "Swiftmend" } },
+    { "PALADIN", { "Hammer of Justice", "Repentance", "Blessing of Protection", "Blessing of Freedom", "Divine Shield",
+        "Divine Protection", "Divine Favor", "Lay on Hands" } },
+    { "SHAMAN", { "Grounding Totem", "Earthbind Totem", "Mana Tide Totem", "Elemental Mastery", "Reincarnation" } },
+    { "OTHER", { "PvP Trinket", "Will of the Forsaken", "Escape Artist", "Stoneform", "War Stomp", "Berserking",
+        "Perception", "Blood Fury", "Shadowmeld" } },
+}
+local known
+local function Known()
+    if known then return known end
+    known = {}
+    for _, g in ipairs(C.GROUPS) do for _, n in ipairs(g[2]) do known[n] = g[1] end end
+    return known
+end
+-- its name in the list (the trinket's buffs: the trinket)
+function C.Key(name)
+    if type(name) == "string" and name:find("^Immune ") then return "PvP Trinket" end
+    return name
+end
+function C.Wanted(name)
+    local k = C.Key(name)
+    if type(k) ~= "string" then return false end
+    local off = Opt("enemyCdsOff")
+    if type(off) == "table" and off[k] then return false end
+    if not Known()[k] and Opt("enemyCdsOthers", true) == false then return false end
+    return true
+end
+ns.EnemyCdWanted = C.Wanted   -- (their nameplates: the same ones)
+function C.SetWanted(name, on)
+    local d = db()
+    if not d then return end
+    if type(d.enemyCdsOff) ~= "table" then d.enemyCdsOff = {} end
+    d.enemyCdsOff[C.Key(name)] = (not on) or nil
+    if not next(d.enemyCdsOff) then d.enemyCdsOff = nil end
+end
 
 local function SpellName(id)
     local n = C_Spell and C_Spell.GetSpellName and Call(C_Spell.GetSpellName, id)
@@ -105,21 +164,29 @@ local function Entries(fn)
         for key, e in pairs(list) do if type(e) == "table" and e.cds then fn(key, e) end end
     end
 end
+-- one on the bar now: not back yet, one you follow, and not up longer than you want it
+function C.Shows(c, now)
+    now = now or GetTime()
+    if not (c.untilT and c.untilT > now) or not C.Wanted(c.label) then return false end
+    local stay = C.Stay()
+    return stay <= 0 or now - (c.at or now) <= stay
+end
 -- every cooldown that isn't back yet (in sight only, unless that's off): { e, c }, the soonest back first
 function C.Active()
     local now, out, seen = GetTime(), {}, {}
     local near = C.Near()
+    local sight = C.SightSecs()
     local function add(key, e)
         for _, c in pairs(e.cds or {}) do
             local id = key .. "\1" .. tostring(c.label)
-            if c.untilT and c.untilT > now and not seen[id] then seen[id] = true; out[#out + 1] = { e = e, c = c } end
+            if C.Shows(c, now) and not seen[id] then seen[id] = true; out[#out + 1] = { e = e, c = c } end
         end
     end
     Entries(function(key, e)
-        if not near or now - (C.sight[key] or -999) <= SIGHT then add(key, e) end
+        if not near or now - (C.sight[key] or -999) <= sight then add(key, e) end
     end)
     for cls, e in pairs(C.anon) do
-        if not near or now - (C.classSight[cls] or -999) <= SIGHT then add("?" .. cls, e) end
+        if not near or now - (C.classSight[cls] or -999) <= sight then add("?" .. cls, e) end
     end
     table.sort(out, function(a, b)
         if a.c.untilT ~= b.c.untilT then return a.c.untilT < b.c.untilT end
@@ -421,8 +488,8 @@ function C.Paint(fromTick)
     -- (nothing shown, but some still running out of sight: look again now and then – a slow tick)
     if n == 0 and not moving then
         local any = false
-        Entries(function(_, e) for _, c in pairs(e.cds or {}) do if c.untilT and c.untilT > now then any = true end end end)
-        if not any then for _, e in pairs(C.anon) do for _, c in pairs(e.cds or {}) do if c.untilT > now then any = true end end end end
+        Entries(function(_, e) for _, c in pairs(e.cds or {}) do if C.Shows(c, now) then any = true end end end)
+        if not any then for _, e in pairs(C.anon) do for _, c in pairs(e.cds or {}) do if C.Shows(c, now) then any = true end end end end
         if any then StartTicker() end
     end
 end
@@ -503,7 +570,7 @@ function ns.BuildEnemyCdsSettings()
     th:SetPoint("LEFT", test, "RIGHT", 10, 0)
     th:SetText("a few made-up ones for 20 s  ·  /wx cds")
     y = y - 34
-    own("Only enemies in sight", "on a nameplate, your target or focus – or in the last 10 s  ·  off: everyone's, until they're back", "enemyCdsNear")
+    own("Only enemies in sight", "on a nameplate, your target or focus – or lately (Out of sight, below)  ·  off: everyone's", "enemyCdsNear")
     own("Their names", "over the icons, in their class colour", "enemyCdsNames")
     local function stepper(lab, hint, key, def, step, lo, hi)
         local l = page:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
@@ -531,10 +598,99 @@ function ns.BuildEnemyCdsSettings()
     stepper("Icon size", "20 – 64 · normal 34 – or Unlock bars, the wheel", "enemyCdsSize", 34, 2, 20, 64)
     stepper("Icons in a row", "3 – 20 · normal 10 – more go on a row under", "enemyCdsRow", 10, 1, 3, 20)
     stepper("At most", "3 – 40 · normal 20", "enemyCdsMax", 20, 1, 3, 40)
+    do   -- how long the longest one stays: till it's back, or a time
+        local l = page:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+        l:SetPoint("TOPLEFT", page, "TOPLEFT", L + 4, y - 4)
+        l:SetText("Stay on the bar")
+        local val = page:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+        local function go(dv)
+            local cur, at = C.Stay(), 1
+            for i, v in ipairs(C.STAY) do if v == cur then at = i end end
+            at = math.max(1, math.min(#C.STAY, at + dv))
+            db().enemyCdsStay = C.STAY[at] > 0 and C.STAY[at] or nil
+            for _, fn in ipairs(refresh) do fn() end
+            C.Paint()
+        end
+        local minus = K.Button(page, "-", 24, 20, function() go(-1) end)
+        minus:SetPoint("TOPLEFT", page, "TOPLEFT", 220, y - 1)
+        val:SetPoint("LEFT", minus, "RIGHT", 2, 0)
+        val:SetWidth(100)
+        local plus = K.Button(page, "+", 24, 20, function() go(1) end)
+        plus:SetPoint("LEFT", val, "RIGHT", 2, 0)
+        local h = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+        h:SetPoint("LEFT", plus, "RIGHT", 10, 0)
+        h:SetText("the longest an icon stays · normal: till it's back")
+        refresh[#refresh + 1] = function() val:SetText(C.StayText()) end
+        page.stayMinus, page.stayPlus, page.stayVal = minus, plus, val
+        y = y - 27
+    end
+    stepper("Out of sight", "seconds theirs stay once they're gone from sight · normal 10", "enemyCdsSight", 10, 5, 0, 60)
     if ns.GoRow then
         ns.GoRow(page, L + 4, 220, y, "On their nameplates", "plates", "Nameplates", "the same cooldowns over their class icon – its page")
         y = y - 27
     end
+    -- which ones: every one WatchX knows, by class (a click on a class: all of it), and any other
+    y = y - 8
+    local wh = page:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    wh:SetPoint("TOPLEFT", page, "TOPLEFT", L, y)
+    wh:SetText("WHICH COOLDOWNS")
+    wh:SetTextColor(EDGE[1], EDGE[2], EDGE[3])
+    local whHint = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    whHint:SetPoint("LEFT", wh, "RIGHT", 10, 0)
+    whHint:SetText("on the bar and their nameplates · click a class: all of it on or off")
+    y = y - 24
+    local function Dur(v)
+        if v >= 3600 then return (v / 3600) .. "h" end
+        if v >= 60 then return v % 60 == 0 and ((v / 60) .. "m") or (math.floor(v / 60) .. "m" .. (v % 60) .. "s") end
+        return v .. "s"
+    end
+    local function setAll(names, on)
+        for _, n in ipairs(names) do C.SetWanted(n, on) end
+        for _, fn in ipairs(refresh) do fn() end
+        Changed()
+    end
+    local allNames = {}
+    for _, g in ipairs(C.GROUPS) do for _, n in ipairs(g[2]) do allNames[#allNames + 1] = n end end
+    page.allOn = K.Button(page, "All on", 80, 20, function() setAll(allNames, true) end)
+    page.allOn:SetPoint("TOPLEFT", page, "TOPLEFT", L + 4, y)
+    page.allOff = K.Button(page, "All off", 80, 20, function() setAll(allNames, false) end)
+    page.allOff:SetPoint("LEFT", page.allOn, "RIGHT", 8, 0)
+    y = y - 30
+    page.cdBoxes, page.cdHeads = {}, {}
+    local COLS, COLW = 3, 205
+    for _, g in ipairs(C.GROUPS) do
+        local cls, names = g[1], g[2]
+        local head = CreateFrame("Button", nil, page)
+        head:SetPoint("TOPLEFT", page, "TOPLEFT", L + 4, y)
+        head:SetSize(220, 18)
+        local ht = head:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+        ht:SetPoint("LEFT", head, "LEFT", 0, 0)
+        ht:SetText(cls == "OTHER" and "Racials and the PvP trinket" or ClassName(cls))
+        if cls ~= "OTHER" then ht:SetTextColor(ClassRGB(cls)) end
+        head:SetScript("OnClick", function()
+            local any = false
+            for _, n in ipairs(names) do if C.Wanted(n) then any = true end end
+            setAll(names, not any)
+        end)
+        head:SetScript("OnEnter", function(self) K.Tip(self, ht:GetText(), "Click: all of these off – or on again, when they're all off.") end)
+        head:SetScript("OnLeave", GameTooltip_Hide)
+        page.cdHeads[cls] = head
+        y = y - 20
+        for i, n in ipairs(names) do
+            local col, row = (i - 1) % COLS, math.floor((i - 1) / COLS)
+            local cb = ns.CheckBox(page)
+            cb:SetPoint("TOPLEFT", page, "TOPLEFT", L + col * COLW, y - row * 22)
+            local t = page:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+            t:SetPoint("LEFT", cb, "RIGHT", 2, 0)
+            local secs = ns.COOLDOWNS and ns.COOLDOWNS[n] or (n == "PvP Trinket" and 300) or nil
+            t:SetText(n .. (secs and ("  |cff999999" .. Dur(secs) .. "|r") or ""))
+            cb:SetScript("OnClick", function(self) C.SetWanted(n, self:GetChecked() and true or false); Changed() end)
+            refresh[#refresh + 1] = function() cb:SetChecked(C.Wanted(n)) end
+            page.cdBoxes[n] = cb
+        end
+        y = y - math.ceil(#names / COLS) * 22 - 6
+    end
+    own("Any other spell with a cooldown", "one that isn't in the list above – with the game's own time for it", "enemyCdsOthers")
     y = y - 8
     local h = page:CreateFontString(nil, "OVERLAY", "GameFontNormal")
     h:SetPoint("TOPLEFT", page, "TOPLEFT", L, y)

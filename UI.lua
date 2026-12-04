@@ -15203,7 +15203,9 @@ end
 -- The cooldowns a player has used that aren't back yet, newest first.
 function ns.ActiveCooldowns(e)
     local out, now = {}, GetTime()
-    for _, c in pairs(e and e.cds or {}) do if c.untilT > now then out[#out + 1] = c end end
+    for _, c in pairs(e and e.cds or {}) do
+        if c.untilT > now and (not ns.EnemyCdWanted or ns.EnemyCdWanted(c.label)) then out[#out + 1] = c end   -- (the ones you follow)
+    end
     table.sort(out, function(a, b) return (a.at or 0) > (b.at or 0) end)
     return out
 end
@@ -22094,7 +22096,7 @@ do (function()
                   "|cffffd100The buttons in its title|r – right-click one: put another there (Settings always stays)",
                   "|cffffd100Right-click the title, or its gear|r – Unlock bars, to move them all",
                   "|cffffd100Hover a row|r – everything WatchX knows about them",
-                  "|cffffd100/wx cds|r – the enemy cooldowns bar: a test · Unlock bars to move it" },
+                  "|cffffd100/wx cds|r – the enemy cooldowns bar: a test · |cffffd100Settings > Enemy cooldowns|r – which ones, how long they stay" },
           ticks = {
             Tick("Show the Enemies list", "the enemy players around you", function() return db().nearby end, function(v) ns.SetNearby(v) end),
             Tick("Under the mini bar", "they move and grow together", function() return db().nearbyAttach ~= false end,
@@ -22528,6 +22530,10 @@ end)() end
 -- Every new feature gets a line here, and a tick in the setup guide.
 do (function()
     local NEWS = {   -- newest first
+        { v = "2.49.1", items = {
+            { "Enemy cooldowns: yours to pick", "Settings > Enemy cooldowns: tick the ones you want to follow – each class's, the racials and the PvP trinket (a click on a class: all of it), and any other spell with a cooldown – on the bar and their nameplates. Stay on the bar: till it's back, or at most 15 s to 10 min. Out of sight: how long theirs stay once they're gone (normal 10 s).",
+              "Interface\\Icons\\Spell_Frost_Frost", function() if ns.OpenWindow then ns.OpenWindow("enemycds") end end },
+        } },
         { v = "2.49.0", items = {
             { "Sell portals from the teleports list", "Mages: Sell portals under your portals in the teleports list – one click and you're selling; again to stop (it says Selling while you are). Or put Sell portals on one of the Enemies list's title buttons (right-click one).",
               "Interface\\Icons\\Spell_Arcane_PortalIronForge", function() if ns.TogglePorts and WatchXPorts and WatchXPorts:IsShown() then ns.TogglePorts(WatchXPorts) elseif ns.OpenWindow then ns.OpenWindow("sell") end end },

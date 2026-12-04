@@ -106,6 +106,56 @@ ex('NS.OpenWindow("enemycds")')
 check(ev('WatchXEnemyCdsOptions ~= nil and WatchXEnemyCdsOptions:IsShown()'), "Settings > Enemy cooldowns")
 ex('WatchXEnemyCdsOptions.test:GetScript("OnClick")(WatchXEnemyCdsOptions.test)')
 check(ev('B.Frame():IsShown()'), "its Test")
+
+# which ones you follow, and how long they stay
+ex(r'''NS.db.enemyCdsNear = false; T = T + 400
+local now = GetTime()
+NS.plateOnly = NS.plateOnly or {}
+NS.plateOnly["Zed-Forever"] = { key = "Zed-Forever", name = "Zed", first = "Zed", class = "MAGE", cds = {
+    ["Ice Block"] = { label = "Ice Block", spell = 45438, at = now - 20, dur = 300, untilT = now + 280 },
+    Counterspell = { label = "Counterspell", spell = 2139, at = now - 5, dur = 30, untilT = now + 25 },
+    ["Arcane Torrent"] = { label = "Arcane Torrent", spell = 999, at = now - 1, dur = 120, untilT = now + 119 },
+    ["Immune Charm/Fear/Stun"] = { label = "Immune Charm/Fear/Stun", spell = 998, at = now - 1, dur = 300, untilT = now + 299 } } }
+ZED = NS.plateOnly["Zed-Forever"]
+function zed() local t = {} for _, x in ipairs(B.Active()) do if x.e == ZED then t[#t + 1] = x.c.label end end table.sort(t) return table.concat(t, ",") end
+function plate() local t = {} for _, c in ipairs(NS.ActiveCooldowns(ZED)) do t[#t + 1] = c.label end table.sort(t) return table.concat(t, ",") end''')
+check(ev('zed()') == "Arcane Torrent,Counterspell,Ice Block,Immune Charm/Fear/Stun", "every one to begin with: " + ev('zed()'))
+ex('B.SetWanted("Ice Block", false)')
+check("Ice Block" not in ev('zed()') and "Ice Block" not in ev('plate()'), "one switched off: not on the bar, nor on the nameplate")
+ex('B.SetWanted("PvP Trinket", false)')
+check("Immune" not in ev('zed()'), "the PvP trinket off: its buffs too")
+ex('NS.db.enemyCdsOthers = false')
+check(ev('zed()') == "Counterspell", "any other spell off: one not in the list goes – " + ev('zed()'))
+ex('NS.db.enemyCdsOthers = nil; NS.db.enemyCdsOff = nil; NS.db.enemyCdsStay = 15')
+check(ev('zed()') == "Arcane Torrent,Counterspell,Immune Charm/Fear/Stun", "Stay 15 s: one used 20 s ago gone – " + ev('zed()'))
+check("Ice Block" in ev('plate()'), "…the nameplate keeps it till it's back")
+ex('NS.db.enemyCdsStay = nil; NS.db.enemyCdsNear = nil; B.sight["Zed-Forever"] = GetTime() - 20')
+check(ev('zed()') == "", "out of sight 20 s: gone (normal 10 s)")
+ex('NS.db.enemyCdsSight = 30')
+check(ev('zed()') != "", "Out of sight 30 s: still there")
+ex('NS.db.enemyCdsSight = nil')
+check(ev('''(function() for n in pairs(NS.COOLDOWNS) do local k = B.Key(n) local found = false
+    for _, g in ipairs(B.GROUPS) do for _, x in ipairs(g[2]) do if x == k then found = true end end end
+    if not found then return n end end return "all" end)()''') == "all", "every cooldown WatchX knows is in the list")
+# its page: the ticks, a class at once, all on / off, how long
+ex('P = WatchXEnemyCdsOptions; NS.OpenWindow("enemycds")')
+check(ev('P.cdBoxes.Kick:GetChecked()') and ev('P.cdBoxes["PvP Trinket"] ~= nil'), "a tick for each, the PvP trinket too")
+ex('P.cdBoxes.Blind:SetChecked(false); P.cdBoxes.Blind:GetScript("OnClick")(P.cdBoxes.Blind)')
+check(ev('B.Wanted("Blind")') is False, "untick one: not followed")
+ex('P.cdHeads.ROGUE:GetScript("OnClick")(P.cdHeads.ROGUE)')
+check(ev('B.Wanted("Kick")') is False and ev('B.Wanted("Vanish")') is False and not ev('P.cdBoxes.Kick:GetChecked()'), "a click on Rogue: all of it off")
+ex('P.cdHeads.ROGUE:GetScript("OnClick")(P.cdHeads.ROGUE)')
+check(ev('B.Wanted("Kick")') is True and ev('B.Wanted("Blind")') is True, "…again: all on")
+ex('P.allOff:GetScript("OnClick")(P.allOff)')
+check(ev('B.Wanted("Ice Block")') is False and ev('B.Wanted("Hammer of Justice")') is False, "All off")
+ex('P.allOn:GetScript("OnClick")(P.allOn)')
+check(ev('B.Wanted("Ice Block")') is True and ev('NS.db.enemyCdsOff') is None, "All on")
+ex('P.stayPlus:GetScript("OnClick")(P.stayPlus)')
+check(ev('NS.db.enemyCdsStay') == 15 and ev('P.stayVal:GetText()') == "15 s", "Stay on the bar: + 15 s")
+ex('for i = 1, 10 do P.stayPlus:GetScript("OnClick")(P.stayPlus) end')
+check(ev('NS.db.enemyCdsStay') == 600 and ev('P.stayVal:GetText()') == "10 min", "…at most 10 min")
+ex('for i = 1, 10 do P.stayMinus:GetScript("OnClick")(P.stayMinus) end')
+check(ev('NS.db.enemyCdsStay') is None and ev('P.stayVal:GetText()') == "Till it's back", "…back to till it's back")
 ui = open("../UI.lua", encoding="utf-8").read()
 check('module("Enemy cooldowns"' in ui, "on the main page")
 check('Tick("Enemy cooldowns bar"' in ui, "a tick in the setup guide")
@@ -113,7 +163,8 @@ check('"WatchXEnemyCds" }' in ui and 'WatchXEnemyCds = { "Enemy cooldowns", "ene
 check('{ "Enemy cooldowns", "A bar of the cooldowns' in ui, "What's new")
 check("cds [on|off]" in open("../WatchX.lua", encoding="utf-8").read(), "/wx commands names it")
 check("EnemyCds.lua" in open("../WatchX.toc", encoding="utf-8").read(), "in the toc")
-check("**Enemy cooldowns**" in open("../README.md", encoding="utf-8").read(), "README")
+check("**Enemy cooldowns**" in open("../README.md", encoding="utf-8").read() and "pick which ones" in open("../README.md", encoding="utf-8").read(), "README")
+check('{ "Enemy cooldowns: yours to pick"' in ui and "Settings > Enemy cooldowns|r – which ones, how long they stay" in ui, "What's new, the setup guide: picking them")
 
 check(errors(ev) == [], "no errors: " + str(errors(ev)))
 if fails:
