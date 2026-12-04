@@ -10987,6 +10987,28 @@ do (function()
         return out
     end
 
+    -- one tick of what you're on, from its own words: { hp = { amount, period }, mp = … } (the combat text, when the
+    -- game hides your health or mana from addons)
+    function ns.EatingTicks()
+        local out
+        for _, a in ipairs(Find()) do
+            for _, w in ipairs({ { "mp", "mana" }, { "hp", "health" } }) do
+                if (a.kind == w[1] or a.kind == "both") and (a.left == nil or a.left > 0) and a.index and a.src then
+                    local key = "tick" .. w[2]
+                    if a.src[key] == nil then
+                        local ps, amount, period = RateFromText(a.index, w[2])
+                        a.src[key] = ps and { ps = ps, amount = amount, period = period } or false
+                    end
+                    local tk = a.src[key]
+                    if tk and tk.amount and not (out and out[w[1]]) then
+                        out = out or {}
+                        out[w[1]] = { amount = math.floor(tk.amount + 0.5), period = tk.period or 1 }
+                    end
+                end
+            end
+        end
+        return out
+    end
     -- what you're on now: { hp = the food's icon, mp = the drink's } – nil: neither (the combat text's ticks)
     function ns.EatingNow()
         local out
@@ -22228,6 +22250,10 @@ end)() end
 do (function()
     local NEWS = {   -- newest first
         { v = "2.48.11", items = {
+            { "Combat text: quick casts each with their icon", "A Frostbolt and an Ice Lance right after it: each hit now gets its own icon – WatchX keeps your last few casts and gives each its one hit, in the order you cast them (a Frostbolt never takes a fire hit). Before, the second cast took the first one's place and a hit was left without an icon.",
+              "Interface\\Icons\\Spell_Frost_FrostBolt02", function() if ns.Flow then if not ns.Flow.On() then ns.Flow.Set(true) end ns.OpenWindow("flow") end end },
+            { "Combat text: eating and drinking ticks", "Each tick of food and drink shows on the left (+61 with the food's icon, +120 Mana with the drink's) – now also when the game hides your health or mana from addons: then a tick's worth is read from the food's or drink's own words. /wx flow why, while you eat: what WatchX sees of each tick.",
+              "Interface\\Icons\\INV_Drink_18", function() if ns.OpenWindow then ns.OpenWindow("flow") end end },
             { "Combat text: what hit you", "A hit on you now shows what did it: a Shadow Bolt as a Shadow Bolt, a Fireball as a Fireball – the spell an enemy cast at you (two at once: each hit its own); a DoT ticking on you with its debuff's icon (Corruption …); a swing with the face of the one hitting you; and the world's own – a fall with a feather, drowning with the breath, fire and lava in theirs. No more sword for everything.",
               "Interface\\Icons\\Spell_Shadow_ShadowBolt", function() if ns.OpenWindow then ns.OpenWindow("flow") end end },
             { "Combat text: every buff you get", "With Buffs and debuffs ticked, a buff cast on you again while you still have it – Arcane Intellect, Mark of the Wild, Power Word: Fortitude … – now shows too (+Arcane Intellect): the game calls a renewal a change, not a new buff. And what you had before a reload shows its going (-) as well.",

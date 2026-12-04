@@ -333,7 +333,10 @@ function F.Add(k, o)
 end
 
 -- ---------------------------------------------------------------- to you, from you
-F.cast = nil   -- your last cast: its icon (the next hit on your target within a moment is its)
+-- Your casts, the last few (oldest first): each waits for its one hit on your target, in the order you cast them –
+-- a Frostbolt and an Ice Lance right after it: the first frost hit the Frostbolt's, the next the Ice Lance's, each
+-- with its icon (a later cast never takes an earlier one's place)
+F.casts = {}
 function F.Cast(spellID)
     local id = Plain(spellID)
     if type(id) ~= "number" or id == 6603 then return end   -- (Attack: the swings themselves)
@@ -347,7 +350,9 @@ function F.Cast(spellID)
     local harm, help = Ask("IsSpellHarmful"), Ask("IsSpellHelpful")
     if harm == false and help == false then return end   -- (neither: a stance, a shout's buff on you – not a hit)
     local icon = S and S.GetSpellTexture and Plain(S.GetSpellTexture(id)) or (GetSpellTexture and Plain(GetSpellTexture(id)))
-    F.cast = { id = id, icon = icon, at = GetTime(), hits = 0, harm = harm, help = help, max = 1, travel = F.Travel(id) }
+    local q = F.casts
+    q[#q + 1] = { id = id, icon = icon, at = GetTime(), hits = 0, harm = harm, help = help, max = 1, travel = F.Travel(id) }
+    if #q > 6 then table.remove(q, 1) end
 end
 -- A spell that flies (Frostbolt, Fireball, Shadow Bolt, Wrath, shots, a wand): the game tells of its hit as it's
 -- cast, the bolt lands later – how much later: how far your target is (the Range measure) over how fast it flies
@@ -512,18 +517,35 @@ function F.Mine(school, heal)
     local now = GetTime()
     local physical = school == nil or school == 1
     local swing = IsCurrentSpell and Plain(IsCurrentSpell(6603)) == true
-    -- your cast: its one hit (a spell lands once on your target), in the school it hits in once that's known
-    local c = F.cast
-    local fits = c and ((heal and c.help ~= false) or (not heal and c.harm ~= false))
-    if fits and now - c.at < 1.6 and c.hits < (c.max or 1) then
-        if not heal and school and c.id and not c.voted then c.voted = true; F.Vote(c.id, school) end
-        local known = (not heal) and c.id and F.schoolOf[c.id]
-        if heal or not school or not known or known == school then
-            c.hits = c.hits + 1
-            local wait = c.travel and (c.travel - (now - c.at)) or 0
-            if wait > 0.05 then return true, c.icon or SchoolIcon(school), ("your cast – shown as it lands (+%.1f s)"):format(wait), nil, wait end
-            return true, c.icon or SchoolIcon(school), "just after your cast"
+    -- your casts: each its one hit (a spell lands once on your target), the oldest waiting first – one known to hit in
+    -- this school before one whose school isn't known yet (a Frostbolt never takes a fire hit); used and old ones
+    -- dropped as we go.
+    local q, c, ci, guess, gi, voter = F.casts, nil, nil, nil, nil, nil
+    local i = 1
+    while i <= #q do
+        local e = q[i]
+        if e.hits >= (e.max or 1) or now - e.at >= 1.6 + (e.travel or 0) then
+            table.remove(q, i)
+        else
+            if (heal and e.help ~= false) or (not heal and e.harm ~= false) then
+                if not heal and not e.voted and not voter then voter = e end
+                local known = (not heal) and e.id and F.schoolOf[e.id]
+                if heal or not school or known == school then c, ci = e, i break end
+                if not known and not guess then guess, gi = e, i end
+            end
+            i = i + 1
         end
+    end
+    if not c then c, ci = guess, gi end
+    -- the vote: the cast this hit is given to; none – the oldest that hasn't voted (a school learnt wrong is outvoted)
+    if not heal and c and not c.voted then voter = c elseif c then voter = nil end
+    if voter and school and voter.id then voter.voted = true; F.Vote(voter.id, school) end
+    if c then
+        c.hits = c.hits + 1
+        if c.hits >= (c.max or 1) then table.remove(q, ci) end
+        local wait = c.travel and (c.travel - (now - c.at)) or 0
+        if wait > 0.05 then return true, c.icon or SchoolIcon(school), ("your cast – shown as it lands (+%.1f s)"):format(wait), nil, wait end
+        return true, c.icon or SchoolIcon(school), "just after your cast"
     end
     if not heal then
         -- your channel (Arcane Missiles, Blizzard …): its ticks while it lasts
@@ -776,21 +798,47 @@ end
 function F.Prime()   -- (where they are now: the first tick after a fight or a load is a rise from here)
     F.vitals = { hp = tonumber(Plain(UnitHealth("player"))), mp = tonumber(Plain(UnitPower("player", 0))) }
 end
+-- /wx flow why: each eating or drinking tick too – what WatchX saw, and what it did
+function F.EatWhy(fmt, ...)
+    if not F.why or F.why <= 0 then return end
+    F.why = F.why - 1
+    ns.Print("Combat text: " .. fmt:format(...))
+end
 function F.Vitals(what)
     if InCombatLockdown() then F.vitals[what] = nil return end
-    local cur
-    if what == "hp" then cur = Plain(UnitHealth("player")) else cur = Plain(UnitPower("player", 0)) end
-    cur = tonumber(cur)
+    local raw
+    if what == "hp" then raw = UnitHealth("player") else raw = UnitPower("player", 0) end
+    local cur = tonumber(Plain(raw))
     local was = F.vitals[what]
     F.vitals[what] = cur
-    if not (cur and was and cur > was) or Opt("flowIn") == false then return end
+    if Opt("flowIn") == false or (what == "mp" and Opt("flowPower") == false) then return end
     local icon = F.Eating(what)
-    if not icon then return end
+    if not icon then return end   -- (not eating or drinking: regen isn't shown)
+    local word = what == "hp" and "health" or "mana"
+    local gain
+    if cur and was then
+        if cur <= was then return F.EatWhy("eating – your %s %d → %d: no rise, nothing shown", word, was, cur) end
+        gain = cur - was
+        F.EatWhy("eating – your %s %d → %d: +%d shown", word, was, cur, gain)
+    elseif raw ~= nil and cur == nil then
+        -- the game hides the number from addons: one tick's worth from the food's or drink's own words, once a tick
+        local t = ns.EatingTicks and ns.EatingTicks()
+        local tk = t and t[what]
+        if not tk then return F.EatWhy("eating – your %s hidden by the game, and no tick in the %s's words", word, what == "hp" and "food" or "drink") end
+        local now = GetTime()
+        if now - (F.vitals[what .. "At"] or 0) < tk.period * 0.7 then return end   -- (its regen between ticks)
+        F.vitals[what .. "At"] = now
+        gain = tk.amount
+        F.EatWhy("eating – your %s hidden by the game: +%d from the %s's words", word, gain, what == "hp" and "food" or "drink")
+    else
+        return   -- (the first reading: the next tick is a rise from it)
+    end
+    if gain <= 0 then return end
     if what == "hp" then
-        F.Add("in", { pre = "+", n = cur - was, rgb = F.C.healIn, icon = icon })
-    elseif Opt("flowPower") ~= false then
+        F.Add("in", { pre = "+", n = gain, rgb = F.C.healIn, icon = icon })
+    else
         local c = PowerBarColor and PowerBarColor.MANA
-        F.Add("in", { pre = "+", n = cur - was, post = " " .. ((type(MANA) == "string" and MANA) or "Mana"), rgb = c and { c.r, c.g, c.b } or { 0.4, 0.6, 1 }, icon = icon })
+        F.Add("in", { pre = "+", n = gain, post = " " .. ((type(MANA) == "string" and MANA) or "Mana"), rgb = c and { c.r, c.g, c.b } or { 0.4, 0.6, 1 }, icon = icon })
     end
 end
 
@@ -1245,7 +1293,7 @@ function F.Command(rest)
         ns.Print("Combat text: " .. (On() and "|cff40ff40on|r – the game's own off while it is" or "off – the game's own back"))
     elseif rest == "why" then
         F.why = 12
-        ns.Print("Combat text: the next 12 hits the game tells of on your target, and whether they're shown here. "
+        ns.Print("Combat text: the next 12 hits the game tells of on your target – or ticks while you eat or drink – and whether they're shown here. "
             .. (On() and "" or "|cffff8040(it's off – /wx flow on)|r"))
         C_Timer.After(30, function()
             if F.why == 12 then F.why = nil; ns.Print("Combat text: in 30 s the game told of no hit on your target.") end

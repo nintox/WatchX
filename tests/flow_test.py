@@ -171,6 +171,23 @@ ex('hit("target", "WOUND", "", 200, 16)')
 check(txt("out") == "200" and ev('last("out").icon') is None, "…another frost hit then: one Frostbolt, one hit – no icon")
 ex('tick(3); hit("target", "WOUND", "", 210, 16)')
 check(ev('last("out").icon') is None, "a frost hit WatchX can't put a name to: no icon (not the Frostbolt one)")
+# a Frostbolt and an Ice Lance right after it: two frost hits – the first the Frostbolt's, the next the Ice Lance's,
+# each its own icon (the later cast doesn't take the earlier one's place)
+ex(r"""
+C_Spell.IsSpellHarmful = (function(o) return function(id) if id == 30455 then return true end return o(id) end end)(C_Spell.IsSpellHarmful)
+C_Spell.GetSpellTexture = (function(o) return function(id) if id == 30455 then return 135844 end return o(id) end end)(C_Spell.GetSpellTexture)
+tick(3); fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-FB", 116); tick(0.1); fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-IL", 30455)
+hit("target", "WOUND", "", 337, 16)
+""")
+check(txt("out") == "337" and ev('last("out").icon') == 135846, "Frostbolt then Ice Lance at once: the first frost hit, the Frostbolt's icon")
+ex('hit("target", "WOUND", "", 108, 16)')
+check(txt("out") == "108" and ev('last("out").icon') == 135844, "…the next, the Ice Lance's (%s)" % ev('last("out").icon'))
+ex('hit("target", "WOUND", "", 99, 16)')
+check(ev('last("out").icon') is None, "…a third frost hit: neither (one hit each)")
+ex('tick(3); fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-F", 133); fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-IL2", 30455); hit("target", "WOUND", "", 120, 16)')
+check(ev('last("out").icon') == 135844, "a Fireball then an Ice Lance, the frost hit first: the Ice Lance (the Fireball waits for its fire)")
+ex('hit("target", "WOUND", "", 520, 4)')
+check(ev('last("out").icon') == 135812, "…then the fire hit: the Fireball")
 # a spell's school: the most votes (a stray first hit outvoted)
 ex('fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-6", 999); hit("target", "WOUND", "", 20, 1); tick(2)')
 ex('for i = 1, 2 do fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-7", 999); hit("target", "WOUND", "", 80, 16); tick(2) end')
@@ -367,6 +384,21 @@ check(ev('#LOG') == ev('n'), "not eating: your regen isn't shown")
 ex('EAT = { hp = 133950 }; n = #LOG; HPV = HPV - 300; fire("UNIT_HEALTH", "player")')
 check(ev('#LOG') == ev('n'), "health going down while eating: nothing")
 ex('EAT = nil')
+# the game hides your health from addons (Forever may): a tick's worth from the food's own words, once a tick
+ex(r"""
+HSECRET = {}; SECRET = SECRET or {}
+local oS = issecretvalue
+issecretvalue = function(v) if v == HSECRET then return true end return oS and oS(v) or false end
+UnitHealth = function(u) return HSECRET end
+NS.EatingTicks = function() return EAT and EAT.hp and { hp = { amount = 61, period = 3 } } or nil end
+EAT = { hp = 133950 }; n = #LOG
+for i = 1, 3 do tick(3); fire("UNIT_HEALTH", "player"); tick(0.5); fire("UNIT_HEALTH", "player") end
+""")
+check(ev('#LOG') == ev('n') + 3 and txt("in") == "+61" and ev('last("in").icon') == 133950,
+      "health hidden by the game: +61 a tick from the food's words – once a tick, not on its regen between (%d)" % (ev('#LOG') - ev('n')))
+ex('CHATLINES = {}; NS.Flow.why = 3; tick(3); fire("UNIT_HEALTH", "player")')
+check(any("hidden by the game" in str(l) for l in ev('CHATLINES').values()), "/wx flow why: says so for an eating tick")
+ex('NS.Flow.why = nil; EAT = nil; UnitHealth = function(u) return HPV end; NS.EatingTicks = nil')
 
 # crits: bigger, in and out; the sizes your own
 ex('clearLanes(); hit("player", "WOUND", "", 100); N1 = last("in").size; hit("player", "WOUND", "CRITICAL", 300); C1 = last("in").size')
