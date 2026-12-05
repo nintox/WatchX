@@ -8,5 +8,6 @@ ignore:
   - Media/logo.png
   - Media/make_logo.py
   - Media/make_icons.py
+  - Media/make_masks.py
   - .github
   - tests

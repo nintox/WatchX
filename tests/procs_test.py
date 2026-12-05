@@ -376,13 +376,13 @@ check(ev('artg(400625) ~= nil and artg(400625).enabled == true and artg(400625).
       "Heating Up with the art: a group of its own, all of it in the bar the game shows from 3 stacks – in a fight too")
 check(ev('artg(400670).b.wxFace.p.a:GetParent():GetParent() == artg(400670).b.wxFace'), "…Fingers of Frost's left one still outside the bar")
 F = 'artg(400670).b.wxFace'
-check(ev('artg(400670).b.tbar == %s.tbar and artg(400670).b.tdir == 1' % F) and ev('%s.clipL.__clips and %s.clipR.__clips' % (F, F))
+check(ev('artg(400670).b.tbar == %s.tbar and artg(400670).b.tdir == 1' % F) and ev('%s.p.a.__masks and %s.p.a.__masks[%s.drain.mL] and %s.p.b.__masks[%s.drain.mR] and not %s.clipL.__clips' % (F, F, F, F, F, F))
       and ev('%s.dim.a:IsShown() and %s.dim.b:IsShown()' % (F, F)),
       "the count down: the game's time left drives a hidden bar, the pictures cut to it, a faint copy behind")
 check(ev('%s.tbar.__fill' % F) in (2, "CENTER") and ev('%s.tbar.__orient' % F) == "VERTICAL" and ev('artg(122).b.wxFace.tbar.__orient') == "HORIZONTAL",
       "…emptying toward the middle: a side one from both ends, a top one from both sides")
 ex('NS.db.procTime = "off"; NS.ProcLayout()')
-check(ev('artg(400670).b.tbar == nil and not %s.clipL.__clips and not %s.dim.a:IsShown()' % (F, F)), "Time left Off: no count down, the whole pictures")
+check(ev('artg(400670).b.tbar == nil and not %s.p.a.__masks[%s.drain.mL] and not %s.dim.a:IsShown()' % (F, F, F)), "Time left Off: no count down, the whole pictures")
 ex('NS.db.procTime = nil; NS.ProcLayout()')
 check(ev('artg(400670).b.tbar ~= nil'), "…and back")
 ex('NS.db.procHad = { ["Missile Barrage"] = 100, ["Fingers of Frost"] = 200 }')
@@ -391,7 +391,7 @@ ex('BUFF[400625] = nil; fire("UNIT_AURA", "player"); tick(0.3, 0.1); NS.ProcsDem
 check("Fingers of Frost" in ev('up()') and "Frost Nova / Freeze" in ev('up()') and "Missile Barrage" not in ev('up()'),
       "the test with the art: one in each place, the ones you've had first (Fingers of Frost, not Missile Barrage): " + str(ev('up()')))
 S1 = 'NS.ProcSlot(1).wxTime'
-check(ev('%s ~= nil and %s.timed and %s.bar.__timer.d == 4 and %s.L.__clips' % (S1, S1, S1, S1)) and ev('%s.dim.a:IsShown()' % S1),
+check(ev('%s ~= nil and %s.timed and %s.bar.__timer.d == 4 and NS.ProcSlot(1).wxArt.a.__masks[%s.mL]' % (S1, S1, S1, S1)) and ev('%s.dim.a:IsShown()' % S1),
       "the Test counts down too: a duration of WatchX's own (the round's 4 s) on the hidden bar, the pictures cut to it")
 ex('T1 = %s.bar.__timer; NS.ProcLayout()' % S1)
 check(ev('%s.bar.__timer == T1' % S1), "a redraw while it runs: left to run, not started over (it stuttered)")

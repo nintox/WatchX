@@ -21397,11 +21397,9 @@ do (function()
             face.tbar:SetPoint("TOPLEFT", face.p.a, "TOPLEFT")
             face.tbar:SetPoint("BOTTOMRIGHT", g.top and face.p.a or face.p.b, "BOTTOMRIGHT")
             local fill = face.tbar.GetStatusBarTexture and face.tbar:GetStatusBarTexture()
-            for _, c in ipairs({ face.clipL, face.clipR }) do
-                c:ClearAllPoints()
-                if face.timed and fill then c:SetAllPoints(fill) else c:SetAllPoints(face.tbar) end
-                if c.SetClipsChildren then c:SetClipsChildren(face.timed and fill and true or false) end
-            end
+            for _, c in ipairs({ face.clipL, face.clipR }) do c:ClearAllPoints(); c:SetAllPoints(face.tbar) end
+            face.drain = face.drain or { L = face.clipL, R = face.clipR }
+            ns.ProcArt.Drain(face.drain, face.p, fill, face.timed)
             ns.ProcArt.Shade(face.p, face.dim, face.timed and true or false)
         end
         if face.bar and b.SetApplicationBar then

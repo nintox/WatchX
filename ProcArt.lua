@@ -293,6 +293,30 @@ function A.Pulse(p, on)
     end
 end
 -- one of WatchX's proc frames (Dress'd: icon, edge, glow …) worn as the art, or back as an icon
+-- the pictures cut to the time left: a soft-edged mask on the bar's fill (the ones in Media/, made by make_masks.py)
+-- – it glides between screen pixels, where a clipping frame moved a whole pixel at a time and stuttered on a long
+-- proc. c: { L, R } the frames holding p.a and p.b; fill: the hidden bar's fill; on: counting down
+local MASK = { v = "Interface\\AddOns\\WatchX\\Media\\drain_v", h = "Interface\\AddOns\\WatchX\\Media\\drain_h" }
+function A.Drain(c, p, fill, on)
+    for _, x in ipairs({ c.L, c.R }) do if x.SetClipsChildren then x:SetClipsChildren(false) end end
+    if not (c.L.CreateMaskTexture and p.a.AddMaskTexture) then return end
+    if not c.mL then
+        c.mL, c.mR = c.L:CreateMaskTexture(), c.R:CreateMaskTexture()
+        for _, m in ipairs({ c.mL, c.mR }) do
+            if m.SetSnapToPixelGrid then m:SetSnapToPixelGrid(false) end
+            if m.SetTexelSnappingBias then m:SetTexelSnappingBias(0) end
+        end
+    end
+    on = on and fill and true or false
+    for _, x in ipairs({ { p.a, c.mL }, { p.b, c.mR } }) do
+        local t, m = x[1], x[2]
+        m:SetTexture(p.top and MASK.h or MASK.v, "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+        m:ClearAllPoints()
+        if on then m:SetAllPoints(fill) else m:SetAllPoints(t) end
+        if on and not c.masked then t:AddMaskTexture(m) elseif not on and c.masked then t:RemoveMaskTexture(m) end
+    end
+    c.masked = on
+end
 -- WatchX's own count down on a frame's pictures (the Test: the game has no time for it) – a duration of our own
 -- (start, how long) driving a hidden bar from the middle out, the pictures cut to it as in a fight; nil: whole ones
 function A.Clock(f, p, t0, dur)
@@ -330,11 +354,8 @@ function A.Clock(f, p, t0, dur)
         end
     end
     local fill = c.bar.GetStatusBarTexture and c.bar:GetStatusBarTexture()
-    for _, x in ipairs({ c.L, c.R }) do
-        x:ClearAllPoints()
-        if timed and fill then x:SetAllPoints(fill) else x:SetAllPoints(c.bar) end
-        if x.SetClipsChildren then x:SetClipsChildren(timed and fill and true or false) end
-    end
+    for _, x in ipairs({ c.L, c.R }) do x:ClearAllPoints(); x:SetAllPoints(c.bar) end
+    A.Drain(c, p, fill, timed)
     A.Shade(p, c.dim, timed)
     if timed and not p.b:IsShown() then c.dim.b:Hide() end
     c.timed, c.t0, c.dur = timed, timed and t0 or nil, timed and dur or nil

@@ -68,6 +68,9 @@ function methods:SetVertexColor(r,g,b,a) self.__vc={r,g,b,a} end function method
 function methods:SetClipsChildren(v) self.__clips = v and true or nil end
 function methods:SetOrientation(o) self.__orient = o end function methods:SetFillStyle(f) self.__fill = f end
 function methods:SetTimerDuration(d, i, dir) self.__timer, self.__tdir = d, dir end
+function methods:CreateMaskTexture() local m = NewFrame("MaskTexture"); m.__parent = self; return m end
+function methods:AddMaskTexture(m) self.__masks = self.__masks or {}; self.__masks[m] = true end
+function methods:RemoveMaskTexture(m) if self.__masks then self.__masks[m] = nil end end
 function methods:GetStatusBarTexture() if not self.__sbt then self.__sbt = NewFrame("Texture"); self.__sbt.__parent = self end return self.__sbt end
 function methods:SetStatusBarColor(r,g,b,a) self.__sbc={r,g,b,a} end function methods:GetStatusBarColor() local c=self.__sbc or {1,1,1,1}; return c[1],c[2],c[3],c[4] end
 function methods:SetDrawLayer(l,s) self.__layer=l; self.__sub=s or 0 end function methods:GetDrawLayer() return self.__layer, self.__sub end
