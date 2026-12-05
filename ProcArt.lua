@@ -308,6 +308,11 @@ function A.Drain(c, p, fill, on)
         end
     end
     on = on and fill and true or false
+    if on and not c.fillFree then   -- (the bar's fill off the pixel grid too: the masks hang on it, and followed its steps)
+        if fill.SetSnapToPixelGrid then pcall(fill.SetSnapToPixelGrid, fill, false) end
+        if fill.SetTexelSnappingBias then pcall(fill.SetTexelSnappingBias, fill, 0) end
+        c.fillFree = true
+    end
     for _, x in ipairs({ { p.a, c.mL }, { p.b, c.mR } }) do
         local t, m = x[1], x[2]
         m:SetTexture(p.top and MASK.h or MASK.v, "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")

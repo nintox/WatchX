@@ -5,7 +5,7 @@
 import sys
 from PIL import Image
 out = sys.argv[1]
-LONG, SHORT, SOFT = 256, 32, 40
+LONG, SHORT, SOFT = 256, 32, 64
 
 def ramp(i):
     d = min(i, LONG - 1 - i)
