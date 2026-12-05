@@ -276,6 +276,7 @@ function F.PlateGone(unit)
             if pin then   -- (the killing blow too: left to rise and fade where the mob fell, not gone with its nameplate)
                 l.plate = nil; lane.onPlates = math.max(0, (lane.onPlates or 1) - 1)
                 l.anchor, l.rel = pin, "CENTER"
+                l.dur, l.fadeAt = l.dur + F.HOLD, l.fadeAt + F.HOLD   -- (a moment longer before it fades: the last one seen)
                 l:ClearAllPoints()
                 Place(l, GetTime() - l.t0)
             else
@@ -284,6 +285,7 @@ function F.PlateGone(unit)
         end
     end
 end
+F.HOLD = 0.25
 -- where a nameplate's top was, on the screen: a spot of our own the lines on it go on from (a few, taken in turn)
 F.pins, F.pinN = {}, 0
 function F.Pin(plate)
