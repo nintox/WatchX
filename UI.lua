@@ -20969,7 +20969,8 @@ do (function()
                         f.name:SetText(e.name); f.name:SetShown(text)
                         f.press:SetText(e.press and ("» " .. e.press) or ""); f.press:SetShown(text)
                         f.glow:SetShown(lit); f.glow2:SetShown(lit)
-                        if ns.ProcArt and (places or f.wxArt) and not e.box then ns.ProcArt.Wear(f, box, e.name, places and places[e.name], size, lit, e.count) end
+                        if ns.ProcArt and (places or f.wxArt) and not e.box then ns.ProcArt.Wear(f, box, e.name, places and places[e.name], size, lit, e.count,
+                            TimeMode() ~= "off" and e.t0 or nil, e.dur) end
                         f:SetAlpha(Alpha())
                         f.order:SetText(e.order and tostring(e.order) or ""); f.order:SetShown(e.order ~= nil and not places)
                         SlideTo(f.pop, s, Alpha())
@@ -21877,14 +21878,20 @@ do (function()
             .. (#names > 0 and table.concat(names, ", ") or "nothing for your class yet (anything the game lights up itself still shows)"))
         local PA = ns.ProcArt and ns.ProcArt.On()
         local _, rounds = Examples()
-        if PA and rounds > 1 then   -- (the art: round them all, a place each – the side, outside, above – 2.5 s a round)
+        if PA then   -- (the art: round them all, a place each – the side, outside, above – 4 s a round, counting down)
+            local ROUND = 4
             for r = 1, rounds do
-                C_Timer.After((r - 1) * 2.5, function()
+                C_Timer.After((r - 1) * ROUND, function()
                     for i = 1, 6 do Drop("demo" .. i) end
-                    for i, w in ipairs((Examples(r))) do Show("demo" .. i, w.name, EntryIcon(w), w.press, nil, i > 1, 1, nil, nil, true) end
+                    for i, w in ipairs((Examples(r))) do
+                        Show("demo" .. i, w.name, EntryIcon(w), w.press, nil, i > 1, 1, nil, nil, true)
+                        local _, e = Find("demo" .. i)
+                        if e then e.t0, e.dur = GetTime(), ROUND end
+                    end
+                    Paint()
                 end)
             end
-            C_Timer.After(rounds * 2.5, function() for i = 1, 6 do Drop("demo" .. i) end end)
+            C_Timer.After(rounds * ROUND, function() for i = 1, 6 do Drop("demo" .. i) end end)
             return
         end
         -- one after another, numbered in the order they line up (1, 2, 3), each sliding in
@@ -22844,7 +22851,7 @@ do (function()
         { v = "2.50.0", items = {
             { "Restock at vendors", "Talk to a vendor and WatchX lists what you're short of with the total price – click Buy – up to the max you set for your bags, never more: your class's reagents (Rune of Teleportation, Arcane Powder, Holy Candle, seeds, Ankh, Flash Powder …) and anything you add – drop an item on the page (arrows, food, vials …). Never more than Spend at most a visit. It's off until you switch it on: Settings > Restock.",
               "Interface\\Icons\\INV_Misc_Bag_10", function() if ns.OpenWindow then ns.OpenWindow("restock") end end },
-            { "Class procs: the game's proc art", "Your procs can show as the game's own patterns round you – Fingers of Frost's ice on both sides, a frozen target's ice above, Nightfall, Sudden Death, Arcane Missiles … – instead of icons, in a fight too. Settings > Procs & cooldowns > Look: The game's proc art (or in the setup guide). As the game does it: in the middle of the screen, a side one on both sides, a top one above (its own place, apart from the icons' – move it in Unlock if you like). On the page: Proc art size and distance, a Picture button by each proc to pick its pattern yourself, and the ticks under What shows for which procs show at all. Fingers of Frost as the game: one stack the left one alone, two both sides, no number. The ones shown from so many stacks – Heating Up, Unsealed Wrath, Maelstrom Weapon – the game shows from them, in a fight too. And they count down: each picture empties toward its middle as its proc runs out, a faint copy showing what's gone (the game's own time left, in a fight too – Time left: Off for whole pictures). Test goes round all of yours, one in each place at a time; Unlock shows one in each place – the procs you've had last – round Class procs: their middle, the handle to move them by.",
+            { "Class procs: the game's proc art", "Your procs can show as the game's own patterns round you – Fingers of Frost's ice on both sides, a frozen target's ice above, Nightfall, Sudden Death, Arcane Missiles … – instead of icons, in a fight too. Settings > Procs & cooldowns > Look: The game's proc art (or in the setup guide). As the game does it: in the middle of the screen, a side one on both sides, a top one above (its own place, apart from the icons' – move it in Unlock if you like). On the page: Proc art size and distance, a Picture button by each proc to pick its pattern yourself, and the ticks under What shows for which procs show at all. Fingers of Frost as the game: one stack the left one alone, two both sides, no number. The ones shown from so many stacks – Heating Up, Unsealed Wrath, Maelstrom Weapon – the game shows from them, in a fight too. And they count down: each picture empties toward its middle as its proc runs out, a faint copy showing what's gone (the game's own time left, in a fight too – Time left: Off for whole pictures). Test goes round all of yours, one in each place at a time, counting down; Unlock shows one in each place – the procs you've had last – round Class procs: their middle, the handle to move them by.",
               "Interface\\Icons\\Spell_Frost_FrostShock", function() if ns.OpenProcSettings then ns.OpenProcSettings() end end },
             { "Liminal Passage: thanks & leave by itself", "Used the scroll on one you asked? Once you're there, WatchX thanks them in a whisper and leaves their group for you – no button to press. The tick Thanks & leave when there, in the window (on at first). Passage now targets them first – the scroll goes to your target – and long names fit their buttons (Passage, and the town: Light's Hope Chapel alone when its zone has no room).",
               "Interface\\Icons\\INV_Scroll_05", function() if ns.Liminal then ns.Liminal.Open() end end },

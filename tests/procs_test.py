@@ -386,16 +386,20 @@ check(ev('artg(400670).b.tbar == nil and not %s.clipL.__clips and not %s.dim.a:I
 ex('NS.db.procTime = nil; NS.ProcLayout()')
 check(ev('artg(400670).b.tbar ~= nil'), "…and back")
 ex('NS.db.procHad = { ["Missile Barrage"] = 100, ["Fingers of Frost"] = 200 }')
+ex('C_DurationUtil = { CreateDuration = function() return { SetTimeFromStart = function(self, s, d) self.s, self.d = s, d end } end }')
 ex('BUFF[400625] = nil; fire("UNIT_AURA", "player"); tick(0.3, 0.1); NS.ProcsDemo(); tick(1, 0.1)')
 check("Fingers of Frost" in ev('up()') and "Frost Nova / Freeze" in ev('up()') and "Missile Barrage" not in ev('up()'),
       "the test with the art: one in each place, the ones you've had first (Fingers of Frost, not Missile Barrage): " + str(ev('up()')))
+S1 = 'NS.ProcSlot(1).wxTime'
+check(ev('%s ~= nil and %s.timed and %s.bar.__timer.d == 4 and %s.L.__clips' % (S1, S1, S1, S1)) and ev('%s.dim.a:IsShown()' % S1),
+      "the Test counts down too: a duration of WatchX's own (the round's 4 s) on the hidden bar, the pictures cut to it")
 ex('FS = NS.ProcSlot(1); NS.ProcArt.Wear(FS, WatchXProc, "Fingers of Frost", { art = "Frozen_Fingers" }, 44, true, 1)')
 check(ev('FS.wxArt.a:IsShown() and not FS.wxArt.b:IsShown() and not FS.count:IsShown()'), "Fingers of Frost, 1 stack: the left one alone, no number")
 ex('NS.ProcArt.Wear(FS, WatchXProc, "Fingers of Frost", { art = "Frozen_Fingers" }, 44, true, 2)')
 check(ev('FS.wxArt.b:IsShown() and not FS.count:IsShown()'), "2 stacks: both sides, no number")
 ex('NS.ProcArt.Wear(FS, WatchXProc, "Heating Up", { art = "Hot_Streak" }, 44, true, 3)')
 check(ev('FS.wxArt.b:IsShown() and FS.count:IsShown()'), "another one: both sides, its stacks shown")
-ex('tick(2.5, 0.1)')
+ex('tick(3.2, 0.1)')
 check("Missile Barrage" in ev('up()') and "Fingers of Frost" not in ev('up()'), "…then the next round: Missile Barrage in that place – " + str(ev('up()')))
 ex('tick(3, 0.1); NS.StartMove()')
 check(ev('WatchXProc.tag:GetText()') == "Class procs – their middle", "Unlock with the art: the spot named for what it is – " + str(ev('WatchXProc.tag:GetText()')))

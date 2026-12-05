@@ -293,7 +293,51 @@ function A.Pulse(p, on)
     end
 end
 -- one of WatchX's proc frames (Dress'd: icon, edge, glow …) worn as the art, or back as an icon
-function A.Wear(f, at, name, place, size, lit, count)
+-- WatchX's own count down on a frame's pictures (the Test: the game has no time for it) – a duration of our own
+-- (start, how long) driving a hidden bar from the middle out, the pictures cut to it as in a fight; nil: whole ones
+function A.Clock(f, p, t0, dur)
+    local c = f.wxTime
+    if not c then
+        c = { bar = CreateFrame("StatusBar", nil, f), L = CreateFrame("Frame", nil, f), R = CreateFrame("Frame", nil, f), dim = {} }
+        local bar = c.bar
+        if bar.SetFillStyle then
+            local center = Enum and Enum.StatusBarFillStyle and Enum.StatusBarFillStyle.Center
+            if not (center and pcall(bar.SetFillStyle, bar, center)) then pcall(bar.SetFillStyle, bar, "CENTER") end
+        end
+        if bar.SetStatusBarTexture then pcall(bar.SetStatusBarTexture, bar, "Interface\\Buttons\\WHITE8x8") end
+        if bar.SetStatusBarColor then pcall(bar.SetStatusBarColor, bar, 0, 0, 0, 0) end
+        p.a:SetParent(c.L); p.b:SetParent(c.R)
+        for _, k in ipairs({ "a", "b" }) do
+            local t = f:CreateTexture(nil, "ARTWORK", nil, 2)
+            t:SetBlendMode("ADD"); t:SetVertexColor(0.3, 0.3, 0.3); t:Hide()
+            c.dim[k] = t
+        end
+        f.wxTime = c
+    end
+    local on = t0 and dur and dur > 0 and p.id and true or false
+    if c.bar.SetOrientation then pcall(c.bar.SetOrientation, c.bar, p.top and "HORIZONTAL" or "VERTICAL") end
+    c.bar:ClearAllPoints()
+    c.bar:SetPoint("TOPLEFT", p.a, "TOPLEFT")
+    c.bar:SetPoint("BOTTOMRIGHT", p.top and p.a or p.b, "BOTTOMRIGHT")
+    local timed = false
+    if on and C_DurationUtil and C_DurationUtil.CreateDuration and c.bar.SetTimerDuration then
+        local ok, d = pcall(C_DurationUtil.CreateDuration)
+        if ok and d and pcall(d.SetTimeFromStart, d, t0, dur) then
+            local dir = Enum and Enum.StatusBarTimerDirection and Enum.StatusBarTimerDirection.RemainingTime or 1
+            timed = pcall(c.bar.SetTimerDuration, c.bar, d, 0, dir) and true or false
+        end
+    end
+    local fill = c.bar.GetStatusBarTexture and c.bar:GetStatusBarTexture()
+    for _, x in ipairs({ c.L, c.R }) do
+        x:ClearAllPoints()
+        if timed and fill then x:SetAllPoints(fill) else x:SetAllPoints(c.bar) end
+        if x.SetClipsChildren then x:SetClipsChildren(timed and fill and true or false) end
+    end
+    A.Shade(p, c.dim, timed)
+    if timed and not p.b:IsShown() then c.dim.b:Hide() end
+    c.timed = timed
+end
+function A.Wear(f, at, name, place, size, lit, count, t0, dur)
     if not f.wxArt then f.wxArt = A.Pieces(f) end
     local p = f.wxArt
     local art = place ~= nil
@@ -314,11 +358,13 @@ function A.Wear(f, at, name, place, size, lit, count)
         if place.top then f.name:SetPoint("BOTTOM", p.a, "TOP", 0, 2) else f.name:SetPoint("TOP", p.a, "BOTTOM", 0, -2) end
         local half = A.HALF[place.art] and not place.top
         if half then p.b:SetShown((tonumber(count) or 1) >= 2) end
+        A.Clock(f, p, t0, dur)
         f.count:SetShown(not half)
         A.Pulse(p, lit ~= false)
     else
         f.count:Show()
         p.a:Hide(); p.b:Hide()
+        if f.wxTime then A.Shade(p, f.wxTime.dim, false) end
         A.Pulse(p, false)
         f.count:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -3, 4)
         if f.order then f.order:ClearAllPoints(); f.order:SetPoint("TOPLEFT", f, "TOPLEFT", 4, -3) end
