@@ -341,7 +341,10 @@ check(ev('artg(400670).b.wxFace.p.a:GetTexture()') == 449489 and ev('artg(400589
 check(ev('artg(400670).b.wxFace.p.b:IsShown() and artg(400670).b.shownAnims == 2'), "a side one on both sides, breathing (the game plays it)")
 check(ev('artg(122) ~= nil and artg(122).filter == "HARMFUL" and artg(122).b.wxFace.p.a:GetTexture() == 449488 and not artg(122).b.wxFace.p.b:IsShown()'),
       "Frost Nova on your target: Brain Freeze, above")
-check(ev('(select(4, WatchXProc:GetPoint()))') == 0, "spot 1 not placed by you: onto you")
+check(ev('(select(4, WatchXProc:GetPoint()))') == 0 and ev('(select(5, WatchXProc:GetPoint()))') == 0, "spot 1 not placed by you: the middle of the screen, as the game")
+check(ev('(select(4, artg(400670).b.wxFace.p.a:GetPoint()))') == -128 and ev('(select(4, artg(400589).b.wxFace.p.a:GetPoint()))') == -128,
+      "two side ones: the same place, as the game (not wider for each)")
+check(ev('(select(5, artg(122).b.wxFace.p.a:GetPoint()))') == 128, "a top one: on top of the middle, as the game")
 h0 = ev('artg(400670).b.wxFace.p.a:GetHeight()')
 ex('NS.db.procArtSize = 200; NS.ProcLayout()')
 check(abs(ev('artg(400670).b.wxFace.p.a:GetHeight()') - 2 * h0) < 0.01, "Proc art size 200 %%: twice as big (%s -> %s)" % (h0, ev('artg(400670).b.wxFace.p.a:GetHeight()')))

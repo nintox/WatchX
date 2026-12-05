@@ -177,8 +177,8 @@ end
 
 -- ---------------------------------------------------------------- the class procs' look: the game's proc art
 -- Settings > Procs & cooldowns > Look: "The game's proc art" – each proc as the game's own pattern round the spot
--- (put spot 1 on yourself in Unlock) instead of an icon: a side one on both sides (the right one mirrored), a top one
--- above. Two of the same kind: the later one a little further out, so they don't sit on top of each other.
+-- instead of an icon, as the game does: in the middle of the screen (spot 1 – all of them, no spot 2), a side one on
+-- both sides (the right one mirrored), a top one above; two of a kind on top of each other.
 -- (the ones drawn for the top: the rest are for the sides)
 A.TOP = { Blood_Surge = true, Brain_Freeze = true, Focus_Fire = true, GenericTop_01 = true, GenericTop_02 = true,
     Grand_Crusader = true, Maelstrom_Weapon = true, Maelstrom_Weapon_1 = true, Maelstrom_Weapon_2 = true,
@@ -241,28 +241,27 @@ function A.Pieces(parent)
     end
     return p
 end
--- put them round `at` (the spot): size is the procs' size (52 as standard)
-function A.Fit(p, at, art, top, step, size)
-    step, size = tonumber(step) or 0, tonumber(size) or 52
+-- put them round `at` (the spot) as the game does: a frame 256 across in the middle; a side one 128 x 256 against its
+-- left edge (and mirrored against its right), a top one 256 x 128 on its top edge. Two of a kind: on top of each
+-- other, as in the game. Proc art size scales it, Proc art distance moves them out from the middle.
+function A.Fit(p, at, art, top)
     local d = ns.db or {}
-    local scale = math.max(50, math.min(200, tonumber(d.procArtSize) or 100)) / 100   -- (Proc art size)
-    local H = size * 3.2 * scale
-    local W = H / 2
-    local R = size * 0.9 + math.max(-40, math.min(160, tonumber(d.procArtGap) or 0))   -- (how far out from you)
+    local scale = math.max(50, math.min(200, tonumber(d.procArtSize) or 100)) / 100
+    local long, short = 256 * scale, 128 * scale
+    local R = long / 2 + math.max(-60, math.min(160, tonumber(d.procArtGap) or 0))
     local id = A.ID[art] or A.ID.GenericArc_05
     p.a:SetTexture(id); p.b:SetTexture(id)
     p.a:ClearAllPoints(); p.b:ClearAllPoints()
     if top then
-        p.a:SetSize(H, W)
+        p.a:SetSize(long, short)
         p.a:SetTexCoord(0, 1, 0, 1)
-        p.a:SetPoint("BOTTOM", at, "CENTER", 0, R + step * W * 0.45)
+        p.a:SetPoint("BOTTOM", at, "CENTER", 0, R)
         p.b:Hide()
     else
-        local out = R + step * W * 0.55
-        p.a:SetSize(W, H); p.b:SetSize(W, H)
+        p.a:SetSize(short, long); p.b:SetSize(short, long)
         p.a:SetTexCoord(0, 1, 0, 1); p.b:SetTexCoord(1, 0, 0, 1)
-        p.a:SetPoint("RIGHT", at, "CENTER", -out, 0)
-        p.b:SetPoint("LEFT", at, "CENTER", out, 0)
+        p.a:SetPoint("RIGHT", at, "CENTER", -R, 0)
+        p.b:SetPoint("LEFT", at, "CENTER", R, 0)
         p.b:Show()
     end
     p.a:Show()
@@ -288,7 +287,8 @@ function A.Wear(f, at, name, place, size, lit)
     f.count:ClearAllPoints()
     f.name:ClearAllPoints()
     if art then
-        A.Fit(p, at, place.art, place.top, place.step, size)
+        A.Fit(p, at, place.art, place.top)
+        f.name:Hide(); f.press:Hide()   -- (no names: as the game, and they'd sit on each other)
         f.count:SetPoint("CENTER", p.a, "CENTER", 0, 0)
         if f.order then f.order:ClearAllPoints(); f.order:SetPoint("BOTTOM", f.count, "TOP", 0, 2) end
         if place.top then f.name:SetPoint("BOTTOM", p.a, "TOP", 0, 2) else f.name:SetPoint("TOP", p.a, "BOTTOM", 0, -2) end

@@ -20745,15 +20745,17 @@ do (function()
     local SPOTS = {
         -- spot 1 to the right of you, lining up downwards; spot 2 above you, from the middle out
         { name = "WatchXProc",  point = "procPoint",  scale = "procScale",  grow = "procGrow",  growDef = "down", def = { "CENTER", "CENTER", 220, 40 },
-          artDef = { "CENTER", "CENTER", 0, -20 } },   -- (the game's proc art: round you)
+          artDef = { "CENTER", "CENTER", 0, 0 } },   -- (the game's proc art: the middle of the screen, as the game)
         { name = "WatchXProc2", point = "procPoint2", scale = "procScale2", grow = "procGrow2", growDef = "center", def = { "CENTER", "CENTER", 0, 160 } },
     }
     local frames, slots, active = {}, { {}, {} }, {}   -- active: { key, name, icon, press, count, spot } as they came up
     local function SpotOf(name)
+        if ns.ProcArt and ns.ProcArt.On() then return 1 end   -- (the game's proc art: all in the middle, as the game)
         local t = type(db().procSpot) == "table" and db().procSpot
         return (t and t[name] == 2) and 2 or 1
     end
     local function Uses2()
+        if ns.ProcArt and ns.ProcArt.On() then return false end
         local t = db().procSpot
         if type(t) == "table" then for _, v in pairs(t) do if v == 2 then return true end end end
         return false
@@ -21357,7 +21359,7 @@ do (function()
         if not face then return end
         local size = Sizes()
         pcall(b.SetSize, b, size, size)
-        ns.ProcArt.Fit(face.p, Frame(g.s), ns.ProcArt.ArtOf(g.name), g.top, g.step, size)
+        ns.ProcArt.Fit(face.p, Frame(g.s), ns.ProcArt.ArtOf(g.name), g.top)
         face.count:ClearAllPoints()
         face.count:SetPoint("CENTER", face.p.a, "CENTER", 0, 0)
         if not g.gamePlays then ns.ProcArt.Pulse(face.p, db().procGlow ~= false) end
@@ -21951,7 +21953,7 @@ do (function()
         heading("SHOW")
         check("Class procs", "a glowing icon for each proc or buff that's up", function() return db().procs ~= false end,
             function(v) db().procs = v; ns.Safe("procs", ns.ProcScan) end)
-        choice("Look", "the game's own patterns round you (spot 1 on yourself), or WatchX's icons",
+        choice("Look", "the game's own patterns in the middle of the screen, as the game – or WatchX's icons",
             { { "icons", "Icons" }, { "art", "The game's proc art" } },
             function() return db().procLook == "art" and "art" or "icons" end, function(v) ns.ProcLookSet(v); if page.list then page.list() end end)
         check("Glow round the icon", "a quiet gold light that breathes in and round it",
@@ -22040,8 +22042,8 @@ do (function()
             y = y - 28
         end
         stepper("Size", "28 – 96", "procSize", 52, 4, 28, 96, " px")
-        stepper("Proc art size", "the game's proc art: bigger or smaller than the size above", "procArtSize", 100, 10, 50, 200, " %")
-        stepper("Proc art distance", "the game's proc art: how far out from you", "procArtGap", 0, 5, -40, 160, " px")
+        stepper("Proc art size", "the game's proc art: 100 % is the game's own size", "procArtSize", 100, 10, 50, 200, " %")
+        stepper("Proc art distance", "the game's proc art: further out from the middle (0: where the game has them)", "procArtGap", 0, 5, -60, 160, " px")
         stepper("Space between", "how close – below 0 their edges overlap; the examples show it while this page is open",
             "procGap", 8, 2, -8, 80, " px")
         choice("Time left", "on each icon – the game counts it down, in a fight too",
@@ -22094,7 +22096,7 @@ do (function()
             r.x = Button(page, "x", 24, 20)
             r.x:SetPoint("LEFT", r.spot, "RIGHT", 6, 0)
             r.pic = Button(page, "", 130, 20)   -- (the game's proc art: which picture)
-            r.pic:SetPoint("RIGHT", r.spot, "LEFT", -6, 0)
+            r.pic:SetPoint("LEFT", r.spot, "LEFT", 0, 0)   -- (in the spot button's place: with the art all are in the middle)
             r.name = page:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
             r.name:SetPoint("LEFT", r.icon, "RIGHT", 4, 0)
             r.name:SetPoint("RIGHT", r.spot, "LEFT", -8, 0)
@@ -22134,7 +22136,9 @@ do (function()
                     for _, o in ipairs({ r.cb, r.icon, r.spot, r.name }) do o:Show() end
                     local PA = ns.ProcArt and ns.ProcArt.On() and ns.ProcArt
                     r.pic:SetShown(PA and true or false)
-                    r.name:SetPoint("RIGHT", PA and r.pic or r.spot, "LEFT", -8, 0)
+                    r.spot:SetShown(not PA)
+                    r.x:ClearAllPoints(); r.x:SetPoint("LEFT", PA and r.pic or r.spot, "RIGHT", 6, 0)
+                    r.name:SetPoint("RIGHT", r.spot, "LEFT", -8, 0)
                     if PA then
                         r.pic:SetText(PA.ArtOf(nm):gsub("_", " "))
                         r.pic:SetScript("OnClick", function()
@@ -22720,7 +22724,7 @@ do (function()
         { v = "2.50.0", items = {
             { "Restock at vendors", "Talk to a vendor and WatchX lists what you're short of with the total price – click Buy – up to the max you set for your bags, never more: your class's reagents (Rune of Teleportation, Arcane Powder, Holy Candle, seeds, Ankh, Flash Powder …) and anything you add – drop an item on the page (arrows, food, vials …). Never more than Spend at most a visit. It's off until you switch it on: Settings > Restock.",
               "Interface\\Icons\\INV_Misc_Bag_10", function() if ns.OpenWindow then ns.OpenWindow("restock") end end },
-            { "Class procs: the game's proc art", "Your procs can show as the game's own patterns round you – Fingers of Frost's ice on both sides, Brain Freeze above, Nightfall, Sudden Death, Arcane Missiles … – instead of icons, in a fight too. Settings > Procs & cooldowns > Look: The game's proc art (or in the setup guide). They gather round spot 1: it moves onto you; drag it in Unlock. On the page: Proc art size and distance, a Picture button by each proc to pick its pattern yourself, and the ticks under What shows for which procs show at all.",
+            { "Class procs: the game's proc art", "Your procs can show as the game's own patterns round you – Fingers of Frost's ice on both sides, Brain Freeze above, Nightfall, Sudden Death, Arcane Missiles … – instead of icons, in a fight too. Settings > Procs & cooldowns > Look: The game's proc art (or in the setup guide). As the game does it: in the middle of the screen, a side one on both sides, a top one above (move it in Unlock if you like). On the page: Proc art size and distance, a Picture button by each proc to pick its pattern yourself, and the ticks under What shows for which procs show at all.",
               "Interface\\Icons\\Spell_Frost_FrostShock", function() if ns.OpenProcSettings then ns.OpenProcSettings() end end },
             { "Liminal Passage: find the town, a chat, a friendlier whisper", "A chat on the right of the window: your whisper and their answer as bubbles – write back in its box (click a name for your talk with them). A house by the ones in the town itself, a speech bubble by the ones who answered. Where to: type a town or a zone and the list shows only those (Enter: the first). The towns are sorted by land – the cities and Forever's new lands, the Eastern Kingdoms, Kalimdor – A to Z, a neutral one marked. The whisper sounds like a person now, a little different each time; write your own under Your whisper in the window. Right-click someone in your group: Liminal Passage is first in the menu, set apart from Avoid; and the window's Passage button finds them by any name the game gives them.",
               "Interface\\Icons\\INV_Scroll_05", function() if ns.Liminal then ns.Liminal.Open() end end },
