@@ -342,11 +342,11 @@ check(ev('artg(400670).b.wxFace.p.b:IsShown() and artg(400670).b.shownAnims == 2
 check(ev('artg(122) ~= nil and artg(122).filter == "HARMFUL" and artg(122).b.wxFace.p.a:GetTexture() == 449488 and not artg(122).b.wxFace.p.b:IsShown()'),
       "Frost Nova on your target: Brain Freeze, above")
 check(ev('(select(4, WatchXProc:GetPoint()))') == 0 and ev('(select(5, WatchXProc:GetPoint()))') == 0, "the art: the middle of the screen, as the game – even with the icons' spot placed (its own place)")
-check(ev('(select(4, artg(400670).b.wxFace.p.a:GetPoint()))') == -128 and ev('(select(4, artg(400589).b.wxFace.p.a:GetPoint()))') == -128,
+check(abs(ev('(select(4, artg(400670).b.wxFace.p.a:GetPoint()))') + 102.4) < 0.01 and abs(ev('(select(4, artg(400589).b.wxFace.p.a:GetPoint()))') + 102.4) < 0.01,
       "two side ones: the same place, as the game (not wider for each)")
-check(ev('(select(5, artg(122).b.wxFace.p.a:GetPoint()))') == 128, "a top one: on top of the middle, as the game")
+check(abs(ev('(select(5, artg(122).b.wxFace.p.a:GetPoint()))') - 102.4) < 0.01, "a top one: on top of the middle, as the game (102.4: the game's 256 at 0.8, halved)")
 ex('BUFF[400625] = 3; fire("UNIT_AURA", "player"); tick(0.3, 0.1)')
-check(ev('NS.ProcSlot(1).wxArt.a:GetTexture()') == 449490 and ev('(select(4, NS.ProcSlot(1).wxArt.a:GetPoint()))') < -128,
+check(ev('NS.ProcSlot(1).wxArt.a:GetTexture()') == 449490 and abs(ev('(select(4, NS.ProcSlot(1).wxArt.a:GetPoint()))') + 204.8) < 0.01,
       "Hot Streak: outside Fingers of Frost, as the game showed them together (%s)" % ev('(select(4, NS.ProcSlot(1).wxArt.a:GetPoint()))'))
 ex('BUFF[400625] = nil; fire("UNIT_AURA", "player"); tick(0.3, 0.1)')
 h0 = ev('artg(400670).b.wxFace.p.a:GetHeight()')

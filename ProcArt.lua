@@ -252,7 +252,7 @@ end
 function A.Fit(p, at, art, top)
     local d = ns.db or {}
     local scale = math.max(50, math.min(200, tonumber(d.procArtSize) or 100)) / 100
-    local long, short = 256 * scale, 128 * scale
+    local long, short = 204.8 * scale, 102.4 * scale   -- (the game's own: 256 and 128 at 0.8)
     local R = long / 2 + math.max(-60, math.min(160, tonumber(d.procArtGap) or 0))
     local id = A.ID[art] or A.ID.GenericArc_05
     p.a:SetTexture(id); p.b:SetTexture(id)
@@ -265,7 +265,7 @@ function A.Fit(p, at, art, top)
     else
         p.a:SetSize(short, long); p.b:SetSize(short, long)
         p.a:SetTexCoord(0, 1, 0, 1); p.b:SetTexCoord(1, 0, 0, 1)
-        local out = R + (A.OUT[art] and short * 0.4 or 0)   -- (the flame ones: outside the others)
+        local out = R + (A.OUT[art] and short or 0)   -- (the flame ones: outside the others – a picture's width further, as the game)
         p.a:SetPoint("RIGHT", at, "CENTER", -out, 0)
         p.b:SetPoint("LEFT", at, "CENTER", out, 0)
         p.b:Show()
