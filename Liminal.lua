@@ -347,6 +347,13 @@ local function BuildPass()
     pass:Hide()
     return pass
 end
+-- the click: them as your target first, then the scroll – the scroll goes to your target, not to the unit it's given
+-- (a macro on the secure button: /target party1, /use the scroll; out of a fight only, as all of it)
+function L.Arm(b, sc, unit)
+    b:SetAttribute("type", "macro")
+    b:SetAttribute("macrotext", "/target " .. unit .. "\n/use item:" .. sc.id)
+    b:SetAttribute("unit", unit)
+end
 -- its words in the button: smaller, then shorter, then cut – never past its edges (a long name: "Dieter Grimsdijk")
 function L.FitPass(name)
     local fs = pass.GetFontString and pass:GetFontString()
@@ -400,9 +407,7 @@ function L.PlacePass()
     local show = win and win:IsShown() and sc and t and true or false
     if not show then if pass then pass:Hide() end return end
     BuildPass()
-    pass:SetAttribute("type", "item")
-    pass:SetAttribute("item", "item:" .. sc.id)
-    pass:SetAttribute("unit", t.unit)
+    L.Arm(pass, sc, t.unit)
     pass.who = t.name
     L.FitPass(Short(t.name))
     local l, b = win:GetLeft(), win:GetBottom()
@@ -461,9 +466,7 @@ function L.PlaceOver(frame, unit, name, sc)
     BuildOver()
     local sf, su = frame.GetEffectiveScale and frame:GetEffectiveScale() or 1, UIParent:GetEffectiveScale() or 1
     local k = sf / su
-    over:SetAttribute("type", "item")
-    over:SetAttribute("item", "item:" .. sc.id)
-    over:SetAttribute("unit", unit)
+    L.Arm(over, sc, unit)
     over.who = name
     over:ClearAllPoints()
     over:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", l * k, b * k)

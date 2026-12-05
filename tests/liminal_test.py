@@ -126,8 +126,8 @@ check(ev('ACCEPTED') == 1, "from one you asked: accepted")
 # in their group: Passage to them – the secure button with the scroll on them
 ex('PARTY = { party1 = "Anna" }; fire("GROUP_ROSTER_UPDATE")')
 check(ev('WatchXLiminalPass ~= nil and WatchXLiminalPass:IsShown()'), "in their group: the Passage button")
-check(ev('WatchXLiminalPass.__tmpl') == "SecureActionButtonTemplate" and ev('WatchXLiminalPass:GetAttribute("type")') == "item"
-      and ev('WatchXLiminalPass:GetAttribute("item")') == "item:990001" and ev('WatchXLiminalPass:GetAttribute("unit")') == "party1",
+check(ev('WatchXLiminalPass.__tmpl') == "SecureActionButtonTemplate" and ev('WatchXLiminalPass:GetAttribute("type")') == "macro"
+      and ev('WatchXLiminalPass:GetAttribute("macrotext")') == "/target party1\n/use item:990001" and ev('WatchXLiminalPass:GetAttribute("unit")') == "party1",
       "the game's own item use: the scroll on party1")
 check("Anna" in str(ev('WatchXLiminalPass:GetText()')), "it says to whom")
 check(ev('WatchXLiminalPass:GetParent() == UIParent'), "not in the window (a secure frame would lock it in a fight)")
@@ -246,7 +246,7 @@ if B1 then B1.init(F1) end
 check(ev('B1 ~= nil') and "Liminal Passage to Kim" in str(ev('B1.text')), "a party member's menu: Liminal Passage to Kim")
 ex('tick(0.1)')
 check(ev('WatchXLiminalMenuPass ~= nil and WatchXLiminalMenuPass:IsShown()'), "a secure button over the entry")
-check(ev('WatchXLiminalMenuPass:GetAttribute("type")') == "item" and ev('WatchXLiminalMenuPass:GetAttribute("item")') == "item:990001"
+check(ev('WatchXLiminalMenuPass:GetAttribute("type")') == "macro" and ev('WatchXLiminalMenuPass:GetAttribute("macrotext")') == "/target party1\n/use item:990001"
       and ev('WatchXLiminalMenuPass:GetAttribute("unit")') == "party1", "…the game's own item use: the scroll, on Kim")
 ex('F1:Hide(); tick(0.5)')
 check(not ev('WatchXLiminalMenuPass:IsShown()'), "the menu gone: the button too")
