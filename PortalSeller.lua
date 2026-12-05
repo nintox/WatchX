@@ -297,21 +297,30 @@ function P.Block()
     if type(d.sellBlock) ~= "table" then d.sellBlock = {} end
     return d.sellBlock
 end
-function P.Blocked(name) return P.Block()[Short(name):lower()] end
+-- (Forever's names have a space – "Moms Mistake": the key without it, so "MomsMistake" typed matches too)
+local function BlockKey(name) return (Short(tostring(name or "")):lower():gsub("%s+", "")) end
+function P.Blocked(name) return P.Block()[BlockKey(name)] end
 function P.SetBlocked(name, why)
-    name = Short(tostring(name or "")):gsub("%s+", "")
+    name = Short(tostring(name or "")):gsub("^%s+", ""):gsub("%s+$", ""):gsub("%s+", " ")
     if name == "" then return end
-    if why == false then P.Block()[name:lower()] = nil
+    local key = BlockKey(name)
+    if why == false then P.Block()[key] = nil
     else
-        P.Block()[name:lower()] = { name = name, why = (why and why ~= "") and why or nil, t = time and time() or 0 }
-        local e, i = Find(name)
-        if i then
-            if e.b and not (e.b.cast or e.b.gone) then e.b.off = true end
-            table.remove(P.list, i)
+        P.Block()[key] = { name = name, why = (why and why ~= "") and why or nil, t = time and time() or 0 }
+        for i = #P.list, 1, -1 do   -- off the list – every line of theirs – and their ledger rows closed
+            local e = P.list[i]
+            if BlockKey(e.name) == key then
+                if e.b and not (e.b.cast or e.b.gone) then e.b.off = true end
+                table.remove(P.list, i)
+            end
+        end
+        for _, b in ipairs(P.Book and P.Book() or {}) do
+            if BlockKey(b.full or b.n) == key and not (b.cast or b.gone) then b.off = true end
         end
         if P.Note then P.Note("block", name, { x = (why and why ~= "") and why or nil }) end
     end
     P.Refresh()
+    if P.BookRefresh then P.BookRefresh() end
     if ns.RefreshSellPage then ns.RefreshSellPage() end
 end
 -- the sales noted: { n, d (town), t (time()), c (paid, copper) }, newest last

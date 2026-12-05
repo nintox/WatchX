@@ -154,6 +154,16 @@ check(ev('row(2) ~= nil') and ev('row(2):GetAttribute("spell1")') == "Portal: St
 ex('WHISPERS = {}; SlashCmdList.WATCHX("sell test")')
 check(ev('row(3) ~= nil') and "Testbuyer" in str(ev('row(3).name:GetText()')) and len(list(ev('WHISPERS').values())) == 0, "/wx sell test: a pretend buyer – nothing sent")
 
+# 11b) Don't sell to a name with a space (Forever's "Moms Mistake"): off the list at once, and not listed again
+ex('hear("WTB port to SW", "Moms Mistake-Forever"); tick(0.2, 0.1)')
+check(ev('NS.Sell.Find("Moms Mistake") ~= nil'), "Moms Mistake asks: on the list")
+ex('NS.Sell.SetBlocked("Moms Mistake", "from the list")')
+check(ev('NS.Sell.Find("Moms Mistake") == nil') and ev('NS.Sell.Blocked("Moms Mistake-Forever") ~= nil') and ev('NS.Sell.Blocked("MomsMistake") ~= nil'),
+      "Don't sell to Moms Mistake: off the list – and known with or without the space")
+ex('tick(400, 30); hear("WTB port to SW pls", "Moms Mistake-Forever"); tick(0.2, 0.1)')
+check(ev('NS.Sell.Find("Moms Mistake") == nil'), "…asks again: not listed")
+ex('NS.Sell.SetBlocked("Moms Mistake", false)')
+
 # 12) a vendor with Runes of Portals: its price noted; the runes in your bags on the panel
 ex('fire("MERCHANT_SHOW")')
 check(ev('NS.db.sellRune') == 2000, "a vendor's Rune of Portals: 20s noted")
