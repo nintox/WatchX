@@ -20965,7 +20965,7 @@ do (function()
                         f.glow:SetShown(lit); f.glow2:SetShown(lit)
                         if ns.ProcArt and (places or f.wxArt) and not e.box then ns.ProcArt.Wear(f, box, e.name, places and places[e.name], size, lit) end
                         f:SetAlpha(Alpha())
-                        f.order:SetText(e.order and tostring(e.order) or ""); f.order:SetShown(e.order ~= nil)
+                        f.order:SetText(e.order and tostring(e.order) or ""); f.order:SetShown(e.order ~= nil and not places)
                         SlideTo(f.pop, s, Alpha())
                         if not e.box then f:Show() end   -- (the game shows its own while the buff is on)
                         for _, g in ipairs(f.pulses) do if lit and not places and not g:IsPlaying() then g:Play() elseif not lit or places then g:Stop() end end
@@ -21366,6 +21366,10 @@ do (function()
     end
     function BOX.ArtButton(b, g)
         if type(b) ~= "table" or b.wxFace then return end
+        if g.name then   -- (the game made a frame for it: yours for real – the examples show these first)
+            if type(db().procHad) ~= "table" then db().procHad = {} end
+            db().procHad[g.name] = time()
+        end
         pcall(b.EnableMouse, b, false)
         local face = CreateFrame("Frame", nil, b)
         face:SetAllPoints(b)
@@ -21568,6 +21572,10 @@ do (function()
                 elseif v ~= nil then
                     local new = v and not state[w.key]
                     state[w.key] = v
+                    if new then   -- (yours for real: the examples show these first)
+                        if type(db().procHad) ~= "table" then db().procHad = {} end
+                        db().procHad[w.name] = time()
+                    end
                     if v and not dead then
                         Show(w.key, w.name, (w.onId and Icon(w.onId)) or EntryIcon(w), w.press, count, not (new and primed))
                     else
@@ -21726,9 +21734,20 @@ do (function()
     local function Examples()
         local t, seen = {}, {}
         local off = type(db().procOff) == "table" and db().procOff or {}
-        for _, w in ipairs(Watch()) do
-            if not seen[w.name] and not off[w.name] and SpotOf(w.name) == 1 then seen[w.name] = true; t[#t + 1] = w end
-            if #t == ((ns.ProcArt and ns.ProcArt.On()) and 6 or 3) then break end   -- (the art: every one, to see each picture)
+        local PA = ns.ProcArt and ns.ProcArt.On() and ns.ProcArt
+        local took = {}   -- (the art: one in each place – the side, just outside it, above – not all on each other)
+        local had = type(db().procHad) == "table" and db().procHad or {}
+        local order = {}   -- (the ones you've had first: a frost mage sees Fingers of Frost, not Missile Barrage)
+        for i, w in ipairs(Watch()) do order[#order + 1] = { w = w, i = i, t = PA and tonumber(had[w.name]) or 0 } end
+        table.sort(order, function(a, b) if a.t ~= b.t then return a.t > b.t end return a.i < b.i end)   -- (the latest you've had first)
+        for i, o in ipairs(order) do order[i] = o.w end
+        for _, w in ipairs(order) do
+            if not seen[w.name] and not off[w.name] and SpotOf(w.name) == 1 then
+                local art = PA and PA.ArtOf(w.name)
+                local place = art and (PA.TOP[art] and "top" or PA.OUT[art] and "out" or "side")
+                if not (place and took[place]) then seen[w.name] = true; t[#t + 1] = w; if place then took[place] = true end end
+            end
+            if #t == 3 then break end
         end
         if #t == 0 then t = { { name = "Clearcasting", icon = 12536 } } end
         return t
@@ -21745,7 +21764,9 @@ do (function()
             for i, w in ipairs(Examples()) do Show("ex" .. i, w.name, EntryIcon(w), w.press, i == 2 and 2 or nil, true, 1, nil, i) end
             if Uses2() then local w = Example2(); Show("exB", w.name, EntryIcon(w), w.press, nil, true, 2, nil, 1) end
             Paint()
-            for _, f in pairs(frames) do
+            local art = ns.ProcArt and ns.ProcArt.On()   -- (the art: one spot, the middle the pictures go round)
+            for s, f in pairs(frames) do
+                f.tag:SetText(art and "Class procs – their middle" or ("Procs – spot " .. s))
                 if f:IsShown() then f.bg:Show(); f.tag:Show(); f:EnableMouse(true); f:EnableMouseWheel(true) end
             end
         else
@@ -22724,7 +22745,7 @@ do (function()
         { v = "2.50.0", items = {
             { "Restock at vendors", "Talk to a vendor and WatchX lists what you're short of with the total price – click Buy – up to the max you set for your bags, never more: your class's reagents (Rune of Teleportation, Arcane Powder, Holy Candle, seeds, Ankh, Flash Powder …) and anything you add – drop an item on the page (arrows, food, vials …). Never more than Spend at most a visit. It's off until you switch it on: Settings > Restock.",
               "Interface\\Icons\\INV_Misc_Bag_10", function() if ns.OpenWindow then ns.OpenWindow("restock") end end },
-            { "Class procs: the game's proc art", "Your procs can show as the game's own patterns round you – Fingers of Frost's ice on both sides, Brain Freeze above, Nightfall, Sudden Death, Arcane Missiles … – instead of icons, in a fight too. Settings > Procs & cooldowns > Look: The game's proc art (or in the setup guide). As the game does it: in the middle of the screen, a side one on both sides, a top one above (move it in Unlock if you like). On the page: Proc art size and distance, a Picture button by each proc to pick its pattern yourself, and the ticks under What shows for which procs show at all.",
+            { "Class procs: the game's proc art", "Your procs can show as the game's own patterns round you – Fingers of Frost's ice on both sides, Brain Freeze above, Nightfall, Sudden Death, Arcane Missiles … – instead of icons, in a fight too. Settings > Procs & cooldowns > Look: The game's proc art (or in the setup guide). As the game does it: in the middle of the screen, a side one on both sides, a top one above (move it in Unlock if you like). On the page: Proc art size and distance, a Picture button by each proc to pick its pattern yourself, and the ticks under What shows for which procs show at all. Unlock shows one in each place – the procs you've had last – round Class procs: their middle, the handle to move them by.",
               "Interface\\Icons\\Spell_Frost_FrostShock", function() if ns.OpenProcSettings then ns.OpenProcSettings() end end },
             { "Liminal Passage: thanks & leave by itself", "Used the scroll on one you asked? Once you're there, WatchX thanks them in a whisper and leaves their group for you – no button to press. The tick Thanks & leave when there, in the window (on at first). Passage now targets them first – the scroll goes to your target – and long names fit their buttons (Passage, and the town: Light's Hope Chapel alone when its zone has no room).",
               "Interface\\Icons\\INV_Scroll_05", function() if ns.Liminal then ns.Liminal.Open() end end },

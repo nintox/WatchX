@@ -365,8 +365,13 @@ ex('NS.db.procArtFor = nil; NS.ProcScan(); NS.ProcLayout()')
 ex('BUFF[400625] = 3; fire("UNIT_AURA", "player"); tick(0.3, 0.1)')
 check("Heating Up" in ev('up()') and ev('NS.ProcSlot(1).wxArt.a:GetTexture()') == 449490 and not ev('NS.ProcSlot(1).icon:IsShown()'),
       "Heating Up at 3 (shown by WatchX): Hot Streak's picture, no icon")
+ex('NS.db.procHad = { ["Missile Barrage"] = 100, ["Fingers of Frost"] = 200 }')
 ex('BUFF[400625] = nil; fire("UNIT_AURA", "player"); tick(0.3, 0.1); NS.ProcsDemo(); tick(4, 0.1)')
-check("Fingers of Frost" in ev('up()') and "Frost Nova / Freeze" in ev('up()'), "the test with the art: every one of yours, the frost ones too: " + str(ev('up()')))
+check("Fingers of Frost" in ev('up()') and "Frost Nova / Freeze" in ev('up()') and "Missile Barrage" not in ev('up()'),
+      "the test with the art: one in each place, the ones you've had first (Fingers of Frost, not Missile Barrage): " + str(ev('up()')))
+ex('tick(3, 0.1); NS.StartMove()')
+check(ev('WatchXProc.tag:GetText()') == "Class procs – their middle", "Unlock with the art: the spot named for what it is – " + str(ev('WatchXProc.tag:GetText()')))
+ex('NS.StopMove()')
 ex('tick(4, 0.5); BUFF[400625] = 3; fire("UNIT_AURA", "player"); tick(0.3, 0.1)')
 ex('NS.ProcLookSet("icons"); fire("UNIT_AURA", "player"); tick(0.3, 0.1)')
 check(ev('artg(400670).enabled') == False and ev('NS.ProcSlot(1).icon:IsShown()') and not ev('NS.ProcSlot(1).wxArt.a:IsShown()'),
