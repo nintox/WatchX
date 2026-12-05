@@ -184,6 +184,17 @@ check("Thunderbrew Distillery" in str(ev('L.found[1].area')) and ev('L.found[1].
 # a whisper you write yourself, in the chat, to one in the list: asked – their line says so, no Ask button
 ex('fire("CHAT_MSG_WHISPER_INFORM", "hi, inv me to Kharanos?", "Cal-Forever"); L.Paint()')
 check(ev('L.Asked("Cal") ~= nil'), "your own whisper to Cal: he's asked")
+# the chat on the right: your whisper and their answer as bubbles; a home by the ones in the town; write back from it
+ex('L.Paint()')
+check(ev('L.chatWith') == "Cal" and ev('WatchXLiminal.chat.bubbles[1]:IsShown()') and ev('WatchXLiminal.chat.bubbles[1].me') is True
+      and ev('WatchXLiminal.chat.bubbles[1].fs:GetText()') == "hi, inv me to Kharanos?", "your whisper to Cal: a bubble of yours in the chat")
+ex('fire("CHAT_MSG_WHISPER", "sure, sec", "Cal-Forever"); L.Paint()')
+check(ev('WatchXLiminal.chat.bubbles[1].fs:GetText()') == "sure, sec" and not ev('WatchXLiminal.chat.bubbles[1].me')
+      and ev('WatchXLiminal.chat.bubbles[2].fs:GetText()') == "hi, inv me to Kharanos?", "…his answer: his bubble under it (newest at the bottom)")
+ex('WatchXLiminal.chat.box:SetText("ty! inviting?"); WatchXLiminal.chat.box:GetScript("OnEnterPressed")(WatchXLiminal.chat.box)')
+check("WHISPER>Cal:ty! inviting?" in str(ev('last()')) and ev('WatchXLiminal.chat.bubbles[1].fs:GetText()') == "ty! inviting?",
+      "write in the chat's box, Enter: a whisper to him, your bubble (%s)" % ev('last()'))
+check(ev('L.RowHome(1)') is True and ev('L.RowHome(3)') is False, "a house by the ones in the town (Bree), not by one outside it (Ash)")
 ex('fire("CHAT_MSG_WHISPER_INFORM", "hey", "Somebody-Else")')
 check(ev('L.Asked("Somebody") == nil'), "a whisper to one not in the list: nothing")
 ex('L.AskNext()')

@@ -223,9 +223,11 @@ local function Whisper(text, to)
 end
 function L.Ask(e)
     if not (e and e.name) or L.Asked(e.name) then return false end
-    if not Whisper(L.Text(), e.name) then note = "|cffff8040The whisper to " .. Short(e.name) .. " didn't go.|r" L.Paint() return false end
+    local text = L.Text()
+    if not Whisper(text, e.name) then note = "|cffff8040The whisper to " .. Short(e.name) .. " didn't go.|r" L.Paint() return false end
     local t = L.Dest()
     L.asked[Key(e.name)] = { at = time(), town = t and t[1], name = e.name }
+    L.Said(e.name, text, true)
     note = "Asked " .. Short(e.name) .. " – an invite from them is " .. (db().liminalAccept ~= false and "accepted." or "yours to accept.")
     L.Paint()
     return true
@@ -240,22 +242,46 @@ function L.AskNext()
     return false
 end
 -- a whisper back from one you asked: shown on their line
+-- the talk with each one you asked: { me (yours), text, t }, newest last – the bubbles in the window's chat
+L.chat = {}
+function L.Said(name, text, me)
+    if type(name) ~= "string" or type(text) ~= "string" then return end
+    local k = Key(name)
+    local list = L.chat[k] or {}
+    L.chat[k] = list
+    text = text:gsub("|", ""):sub(1, 240)
+    local last = list[#list]
+    if not (last and last.text == text and (last.me or false) == (me or false) and time() - last.t < 10) then   -- (once)
+        list[#list + 1] = { me = me or nil, text = text, t = time() }
+        while #list > 20 do table.remove(list, 1) end
+    end
+    L.chatWith = name
+    if L.PaintChat then L.PaintChat() end
+end
 function L.Heard(text, from)
     text, from = Plain(text), Plain(from)
     if type(text) ~= "string" or type(from) ~= "string" then return end
     local a = L.Asked(from)
     if not a then return end
     a.reply = text:gsub("|", ""):sub(1, 90)
+    L.Said(a.name or from, text, false)
     L.Paint()
 end
--- a whisper you wrote yourself (in the chat) to one in the list: asked, as with Ask – their line says so
-function L.Wrote(to)
-    to = Plain(to)
-    if type(to) ~= "string" or to == "" or L.Asked(to) then return end
+-- a whisper you wrote yourself (in the chat, or the window's) to one in the list: asked, as with Ask – their line
+-- says so, and it's in your talk with them
+function L.Wrote(to, text)
+    to, text = Plain(to), Plain(text)
+    if type(to) ~= "string" or to == "" then return end
+    local a = L.Asked(to)
+    if a then
+        if type(text) == "string" then L.Said(a.name or to, text, true) end
+        return
+    end
     for _, e in ipairs(L.found) do
         if Key(e.name) == Key(to) then
             local t = L.Dest()
             L.asked[Key(e.name)] = { at = time(), town = t and t[1], name = e.name }
+            if type(text) == "string" then L.Said(e.name, text, true) end
             L.Paint()
             return true
         end
@@ -408,7 +434,7 @@ function L.MenuEntry(root, unit)
 end
 function L.ThanksLeave()
     local t = L.target
-    if t then Whisper(L.THANKS, t.name) end
+    if t and Whisper(L.THANKS, t.name) then L.Said(t.name, L.THANKS, true) end
     local leave = (C_PartyInfo and C_PartyInfo.LeaveParty) or LeaveParty
     if type(leave) == "function" then pcall(leave) end
     note = t and ("Thanked " .. Short(t.name) .. ", and out of the group.") or "Out of the group."
@@ -427,15 +453,105 @@ local function Ago(t)
     local s = time() - t
     return s < 60 and "just now" or (math.floor(s / 60) .. " min ago")
 end
+local HOME = "Interface\\Minimap\\Tracking\\Innkeeper"   -- (in the town: the inn's sign)
+local TALK = "Interface\\GossipFrame\\GossipGossipIcon"   -- (they answered)
+L.HOME = HOME
+function L.RowHome(i) return rows[i] ~= nil and rows[i].home:IsShown() end   -- (tests)
+-- the chat on the right: your talk with one of them as bubbles (yours right, gold – theirs left), and a box to write
+local CW, BUB = 250, 8
+function L.PaintChat()
+    if not (win and win:IsShown() and win.chat) then return end
+    local c = win.chat
+    local name = L.chatWith
+    local list = name and L.chat[Key(name)] or {}
+    c.head:SetText(name and ("|cffffd100" .. Short(name) .. "|r") or "Chat")
+    c.empty:SetShown(#list == 0)
+    c.empty:SetText(name and "Nothing said yet – write below." or "Ask someone – your whisper and their answer show here as bubbles.")
+    c.box:SetShown(name ~= nil)
+    local y, room = 0, (win:GetHeight() or 400) - 44 - 14 - 26 - 34   -- (the chat's area: the window less its top and box)
+    for i = 1, BUB do
+        local b, m = c.bubbles[i], list[#list - i + 1]
+        if m and y < room then
+            b.fs:SetText(m.text)
+            local h = math.max(14, (b.fs:GetStringHeight() or 12)) + 10
+            local w = math.min(CW - 60, math.max(30, (b.fs:GetStringWidth() or 100) + 14))
+            b:SetSize(w, h)
+            b.bg:SetColorTexture(m.me and 0.32 or 0.14, m.me and 0.25 or 0.14, m.me and 0.06 or 0.17, 0.95)
+            b.fs:SetTextColor(m.me and 1 or 0.92, m.me and 0.88 or 0.92, m.me and 0.55 or 0.92)
+            b:ClearAllPoints()
+            b:SetPoint(m.me and "BOTTOMRIGHT" or "BOTTOMLEFT", c.area, m.me and "BOTTOMRIGHT" or "BOTTOMLEFT", 0, y)
+            b.me = m.me
+            b:Show()
+            y = y + h + 5
+        else
+            b:Hide()
+        end
+    end
+end
+local function BuildChat()
+    local K = ns.Kit
+    local c = CreateFrame("Frame", nil, win)
+    win.chat = c
+    c:SetPoint("TOPLEFT", win, "TOPLEFT", W - 6, -44)
+    c:SetPoint("BOTTOMRIGHT", win, "BOTTOMRIGHT", -16, 14)
+    local bg = c:CreateTexture(nil, "BACKGROUND")
+    bg:SetAllPoints()
+    bg:SetColorTexture(0, 0, 0, 0.25)
+    c.head = c:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    c.head:SetPoint("TOPLEFT", c, "TOPLEFT", 8, -6)
+    c.area = CreateFrame("Frame", nil, c)
+    c.area:SetPoint("TOPLEFT", c, "TOPLEFT", 8, -26)
+    c.area:SetPoint("BOTTOMRIGHT", c, "BOTTOMRIGHT", -8, 34)
+    c.empty = c:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    c.empty:SetPoint("TOPLEFT", c.area, "TOPLEFT", 0, -4)
+    c.empty:SetPoint("RIGHT", c.area, "RIGHT", 0, 0)
+    c.empty:SetJustifyH("LEFT")
+    c.bubbles = {}
+    for i = 1, BUB do
+        local b = CreateFrame("Frame", nil, c.area)
+        b.bg = b:CreateTexture(nil, "BACKGROUND")
+        b.bg:SetAllPoints()
+        b.fs = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        b.fs:SetPoint("TOPLEFT", b, "TOPLEFT", 7, -5)
+        b.fs:SetWidth(CW - 74)
+        b.fs:SetJustifyH("LEFT")
+        b.fs:SetWordWrap(true)
+        b:Hide()
+        c.bubbles[i] = b
+    end
+    c.box = CreateFrame("EditBox", nil, c, "InputBoxTemplate")
+    c.box:SetHeight(20)
+    c.box:SetPoint("BOTTOMLEFT", c, "BOTTOMLEFT", 12, 8)
+    c.box:SetPoint("BOTTOMRIGHT", c, "BOTTOMRIGHT", -8, 8)
+    c.box:SetAutoFocus(false)
+    c.box:SetMaxLetters(240)
+    c.box:SetScript("OnEnterPressed", function(self)
+        local s, to = self:GetText() or "", L.chatWith
+        if to and s:match("%S") and Whisper(s, to) then L.Said(to, s, true) end
+        self:SetText("")
+        self:ClearFocus()
+    end)
+    c.box:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
+    c.box:SetScript("OnEnter", function(self) K.Tip(self, "Write to them", "Enter sends it as a whisper – it shows as your bubble.") end)
+    c.box:SetScript("OnLeave", GameTooltip_Hide)
+end
 local function Row(i)
     if rows[i] then return rows[i] end
     local K = ns.Kit
     local r = CreateFrame("Frame", nil, win)
     r:SetSize(W - 36, ROW_H)
     r:SetPoint("TOPLEFT", win, "TOPLEFT", 18, -104 - (i - 1) * ROW_H)
+    r.home = r:CreateTexture(nil, "OVERLAY")
+    r.home:SetSize(14, 14)
+    r.home:SetPoint("LEFT", r, "LEFT", 0, 0)
+    r.home:SetTexture(HOME)
+    r.talk = r:CreateTexture(nil, "OVERLAY")
+    r.talk:SetSize(14, 14)
+    r.talk:SetPoint("LEFT", r, "LEFT", 136, 0)
+    r.talk:SetTexture(TALK)
     r.name = r:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    r.name:SetPoint("LEFT", r, "LEFT", 0, 0)
-    r.name:SetWidth(150)
+    r.name:SetPoint("LEFT", r, "LEFT", 17, 0)
+    r.name:SetWidth(118)
     r.name:SetJustifyH("LEFT")
     r.name:SetWordWrap(false)
     r.state = r:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
@@ -451,10 +567,15 @@ local function Row(i)
         GameTooltip:SetOwner(self, "ANCHOR_LEFT")
         GameTooltip:AddLine(Short(self.e.name), ClassRGB(self.e.cls))
         if self.e.guild then GameTooltip:AddLine("<" .. self.e.guild .. ">", 0.25, 1, 0.25) end
+        local t = L.Dest()
+        if self.e.inTown and t then GameTooltip:AddLine("|T" .. HOME .. ":0|t In " .. t[1] .. (self.e.area and self.e.area ~= t[1] and (" (" .. self.e.area .. ")") or ""), 1, 0.82, 0)
+        elseif self.e.area then GameTooltip:AddLine(self.e.area .. " – not in the town itself", 0.6, 0.6, 0.6) end
         local a = L.Asked(self.e.name)
         if a and a.reply then GameTooltip:AddLine("\"" .. a.reply .. "\"", 1, 1, 1, true) end
+        GameTooltip:AddLine("Click: your talk with them, on the right", 0.6, 0.6, 0.6)
         GameTooltip:Show()
     end)
+    r:SetScript("OnMouseUp", function(self) if self.e then L.chatWith = self.e.name; L.PaintChat() end end)
     r:SetScript("OnLeave", GameTooltip_Hide)
     r:EnableMouseWheel(true)
     r:SetScript("OnMouseWheel", function(_, d) offset = offset - d * 3; L.Paint() end)
@@ -489,6 +610,8 @@ function L.Paint()
                 or (e.area and ((e.inTown and "|cffffd100" or "|cff9d9d9d") .. e.area .. "|r"))
                 or (e.guild and ("<" .. e.guild .. ">") or ""))
             r.ask:SetShown(not a)
+            r.home:SetShown(e.inTown and true or false)
+            r.talk:SetShown((a and a.reply) and true or false)
             r:Show()
         else
             r:Hide()
@@ -498,6 +621,7 @@ function L.Paint()
     win.empty:SetText(t and ("Search: who's in " .. t[2] .. " now" .. ((not t.city and t[1] ~= t[2]) and (" – the ones in " .. t[1] .. " first") or "")
         .. " – then ask one of them.") or "Pick a town with an inn, or a city – then Search.")
     win.foot:SetText(note or "")
+    L.PaintChat()
     local wait = L.WaitLeft()
     win.search:SetText(wait > 0 and ("Search (" .. wait .. ")") or "Search")
     win.thanks:SetShown(L.target ~= nil)
@@ -633,7 +757,7 @@ local function Build()
     if win then return win end
     local K = ns.Kit
     win = CreateFrame("Frame", "WatchXLiminal", UIParent)
-    win:SetSize(W, 104 + ROWS * ROW_H + 120)
+    win:SetSize(W + CW, 104 + ROWS * ROW_H + 120)
     win:SetFrameStrata("HIGH")
     win:SetToplevel(true)
     win:SetClampedToScreen(true)
@@ -670,7 +794,7 @@ local function Build()
     line:SetHeight(1)
     line:SetColorTexture(K.EDGE[1], K.EDGE[2], K.EDGE[3], 0.35)
     line:SetPoint("TOPLEFT", win, "TOPLEFT", 18, -94)
-    line:SetPoint("TOPRIGHT", win, "TOPRIGHT", -18, -94)
+    line:SetPoint("TOPRIGHT", win, "TOPLEFT", W - 18, -94)
     win.empty = win:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     win.empty:SetPoint("TOPLEFT", win, "TOPLEFT", 18, -106)
     win.empty:SetWidth(W - 36)
@@ -682,7 +806,7 @@ local function Build()
     win.next:SetScript("OnEnter", function(self) K.Tip(self, "Ask the next", "A whisper to the next one not asked yet – one a click.") end)
     win.next:SetScript("OnLeave", GameTooltip_Hide)
     win.thanks = K.Button(win, "Thanks & leave", 100, 22, function() L.ThanksLeave() end)
-    win.thanks:SetPoint("TOPRIGHT", win, "TOPRIGHT", -18, by)
+    win.thanks:SetPoint("TOPRIGHT", win, "TOPLEFT", W - 18, by)
     win.thanks:SetScript("OnEnter", function(self) K.Tip(self, "Thanks & leave", "There? \"" .. L.THANKS .. "\" to them, and out of their group.") end)
     win.thanks:SetScript("OnLeave", GameTooltip_Hide)
     win.accept = ns.CheckBox(win)
@@ -722,11 +846,13 @@ local function Build()
     win.foot:SetTextColor(0.8, 0.8, 0.8)
     win:EnableMouseWheel(true)
     win:SetScript("OnMouseWheel", function(_, d) offset = offset - d * 3; L.Paint() end)
+    BuildChat()
     win:SetScript("OnShow", function(self)
         self.text:SetText(db().liminalText or L.TEXT)
         self.text:SetCursorPosition(0)
         L.FindTarget()
         L.Paint()
+        L.PaintChat()
     end)
     win:SetScript("OnHide", function() L.PlacePass() end)
     win:Hide()
@@ -766,7 +892,7 @@ ev:SetScript("OnEvent", function(_, event, a1, a2)
     elseif event == "CHAT_MSG_WHISPER" then
         if next(L.asked) then ns.Safe("liminal", L.Heard, a1, a2) end
     elseif event == "CHAT_MSG_WHISPER_INFORM" then   -- (yours, to someone)
-        if #L.found > 0 then ns.Safe("liminal", L.Wrote, a2) end
+        if #L.found > 0 or next(L.asked) then ns.Safe("liminal", L.Wrote, a2, a1) end
     elseif event == "PARTY_INVITE_REQUEST" then
         if next(L.asked) then ns.Safe("liminal", L.Invited, a1) end
     elseif event == "GROUP_ROSTER_UPDATE" then
