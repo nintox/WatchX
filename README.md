@@ -62,7 +62,7 @@ alerts on your phone. `/wx`
 - **Eating and drinking timer**
 - **New spell ranks** – put on your action bars for you
 - **Restock at vendors** – runes, powder, candles, seeds, Flash Powder and anything you add, bought up to the max you
-  set, never more (`/wx restock`); rogues: the poisons' reagents too, and the poisons made with a click
+  set, never more (`/wx restock`); rogues: poisons too – bought ready-made where a vendor sells them, else their reagents and made with a click
 - **Liminal Passage** – find someone resting in a town, and go there with the scroll
 - **Move the game's windows** – Character, Talents, the map … where you like
 

@@ -1158,6 +1158,7 @@ function ns.MenuAutoClose(m)
         local a = self.anchor
         if a and a.IsVisible and not a:IsVisible() then self:Hide() end
     end)
+    m:Hide()   -- (a new frame starts shown: its first Show wouldn't count as opening, and a click elsewhere wouldn't close it)
 end
 
 -- A small menu of flat buttons under (or next to) whatever opened it. items: { { text, fn }, ... }
@@ -22549,7 +22550,7 @@ do (function()
               "Interface\\Icons\\INV_Misc_Bag_10", function() if ns.OpenWindow then ns.OpenWindow("restock") end end },
             { "Portal seller: the panel only", "Selling portals, the ledger doesn't open by itself any more – the panel is enough. The book on the panel (or /wx sell log) opens it; Settings > Portal seller: Open the ledger when you start, to have it back.",
               "Interface\\Icons\\INV_Misc_Book_09", function() if ns.OpenWindow then ns.OpenWindow("sell") end end },
-            { "Rogues: poisons made for you", "Set how many of each poison to keep. At a vendor WatchX buys their reagents with the rest, then Make your poisons (under the vendor's window) opens your Poisons, and Make there makes each kind – one click each. Open your Poisons once so WatchX knows your best ranks.",
+            { "Rogues: poisons made for you", "Set how many of each poison to keep. Where a vendor sells them ready-made WatchX buys the best for your level; else their reagents, with the rest – then Make your poisons (under the vendor's window) opens your Poisons, and Make there makes each kind – one click each. Open your Poisons once so WatchX knows your best ranks.",
               "Interface\\Icons\\Ability_Poisons", function() if ns.OpenWindow then ns.OpenWindow("restock") end end },
         } },
         { v = "2.49.1", items = {

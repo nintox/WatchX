@@ -195,19 +195,29 @@ function R.Recipes()
     return mine
 end
 local function PoisonsName() return Call(C_Spell and C_Spell.GetSpellName, R.POISONS_SPELL) or "Poisons" end
+local Kind
+-- your Poisons open? The game said a profession window opened (and hasn't said it closed), and it's the Poisons – by
+-- its skill line or name, or else its recipes are poisons (whatever window shows it)
 function R.PoisonsOpen()
-    local shown = (ProfessionsFrame and ProfessionsFrame:IsShown()) or (TradeSkillFrame and TradeSkillFrame:IsShown())
     local T = C_TradeSkillUI
-    if not shown or not T then return false end
+    if not (R.tradeOpen and T) then return false end
     if Call(T.IsTradeSkillLinked) == true then return false end
-    local info = Call(T.GetBaseProfessionInfo)
-    if type(info) == "table" and (info.professionID == R.POISONS_LINE or info.parentProfessionID == R.POISONS_LINE
-            or (info.professionName and info.professionName == PoisonsName())) then
-        return true
+    for _, f in ipairs({ T.GetBaseProfessionInfo or false, T.GetChildProfessionInfo or false }) do
+        local info = f and Call(f)
+        if type(info) == "table" and (info.professionID == R.POISONS_LINE or info.parentProfessionID == R.POISONS_LINE
+                or (info.professionName and (info.professionName == PoisonsName() or info.professionName == "Poisons"))) then
+            return true
+        end
+    end
+    local ids = Call(T.GetAllRecipeIDs)
+    for i, rid in ipairs(type(ids) == "table" and ids or {}) do
+        local info = Call(T.GetRecipeInfo, rid)
+        if type(info) == "table" and Kind(info.name) then return true end
+        if i > 60 then break end
     end
     return false
 end
-local function Kind(name)   -- "Instant Poison II", "Instant Poison (Rank 2)" -> "Instant Poison", if it's one
+function Kind(name)   -- "Instant Poison II", "Instant Poison (Rank 2)" -> "Instant Poison", if it's one
     if type(name) ~= "string" then return nil end
     local base = name:gsub("%s*%(.-%)%s*$", ""):gsub("%s+[IVX]+$", ""):gsub("%s+%d+$", "")
     for _, p in ipairs(R.POISONS) do if p[1] == base then return base end end
@@ -269,13 +279,34 @@ function R.ToMake()
 end
 
 -- ---------------------------------------------------------------- at a vendor
--- what to buy: each item's amount (yours, plus a poison's reagents) less what you have
-function R.Needs()
-    local want, names = {}, {}
+-- a poison this vendor sells ready-made: of that kind, the one for the highest level that's yours
+function R.VendorPoison(m, kind)
+    local best, bl
+    local lvl = Level()
+    for name, e in pairs(m and m.byName or {}) do
+        if e.id and Kind(name) == kind then
+            local need = tonumber((select(5, Call(C_Item and C_Item.GetItemInfo or GetItemInfo, e.id)))) or 0
+            if need <= lvl and (not bl or need > bl) then best, bl = e, need end
+        end
+    end
+    return best
+end
+-- what to buy: each item's amount (yours; a rogue's poisons – ready-made where it's sold, else their reagents) less
+-- what you have
+function R.Needs(m)
+    local want, names, sold = {}, {}, {}
     for _, r in ipairs(R.Rows()) do
         if r.buy and r.want > 0 then want[r.id] = (want[r.id] or 0) + r.want; names[r.id] = r.name end
     end
+    if m and Class() == "ROGUE" and Opt("restockPoisons") ~= false then
+        for _, p in ipairs(R.POISONS) do
+            local n = R.PoisonWant(p[1])
+            local e = n > 0 and R.VendorPoison(m, p[1])
+            if e then want[e.id] = (want[e.id] or 0) + n; names[e.id] = e.name; sold[p[1]] = true end
+        end
+    end
     for _, m in ipairs(R.ToMake()) do
+        if sold[m.kind] then m.recipe = { need = {} } end   -- (bought ready-made here)
         for _, g in ipairs(m.recipe.need) do
             want[g.id] = (want[g.id] or 0) + m.crafts * g.per
             names[g.id] = names[g.id] or g.name
@@ -316,7 +347,8 @@ end
 local function Find(m, w) return (w.id and m.byId[w.id]) or (w.name and m.byName[w.name]) end
 -- the shopping: what this vendor sells of it, within your gold and Spend at most – then one stack at a time
 function R.Plan()
-    local list, m = R.Needs(), R.Merchant()
+    local m = R.Merchant()
+    local list = R.Needs(m)
     local cap = math.max(0, tonumber(Opt("restockMax")) or 20) * 10000
     local money = tonumber((Call(GetMoney))) or 0
     local plan, cost, short, batch = {}, 0, {}, {}
@@ -566,7 +598,7 @@ function R.MakeNext()
 end
 function R.PaintMake()
     local f = (ProfessionsFrame and ProfessionsFrame:IsShown() and ProfessionsFrame) or (TradeSkillFrame and TradeSkillFrame:IsShown() and TradeSkillFrame)
-    local on = Class() == "ROGUE" and Opt("restockPoisons") ~= false and f and R.PoisonsOpen()
+    local on = Class() == "ROGUE" and Opt("restockPoisons") ~= false and R.PoisonsOpen()
     if not on then
         if make then make:Hide() end
         return
@@ -593,7 +625,7 @@ function R.PaintMake()
         make:SetScript("OnLeave", GameTooltip_Hide)
     end
     make:ClearAllPoints()
-    make:SetPoint("BOTTOMRIGHT", f, "TOPRIGHT", -24, 4)
+    if f then make:SetPoint("BOTTOMRIGHT", f, "TOPRIGHT", -24, 4) else make:SetPoint("TOP", UIParent, "TOP", 0, -110) end
     local first
     for _, m in ipairs(list) do if m.can > 0 then first = m break end end
     local busy = R.making and GetTime() - R.making < 1
@@ -647,8 +679,10 @@ ev:SetScript("OnEvent", function(_, e)
     elseif e == "PLAYER_REGEN_DISABLED" then
         R.HideOpenPoisons()
     elseif e == "TRADE_SKILL_CLOSE" then
+        R.tradeOpen = false
         if make then make:Hide() end
     else   -- (the Poisons window: opened, its list, your bags, a craft done)
+        if e == "TRADE_SKILL_SHOW" then R.tradeOpen = true end
         if e == "UNIT_SPELLCAST_STOP" or e == "UNIT_SPELLCAST_FAILED" then R.making = nil end
         if e == "BAG_UPDATE_DELAYED" and R.paintPage then ns.Safe("restock", R.paintPage) end
         if e ~= "BAG_UPDATE_DELAYED" or (make and make:IsShown()) then ns.Safe("restock", R.PaintMake) end
@@ -882,11 +916,12 @@ function ns.BuildRestockSettings()
                 r.name:SetText(rc and rc.name or ("|cff999999" .. kind .. "|r"))   -- (the rank it's made with)
                 local t = {}
                 for _, g in ipairs(rc and rc.need or {}) do t[#t + 1] = g.per .. " " .. tostring(g.name) end
-                r.use:SetText(rc and ((rc.lvl and rc.lvl > 1 and ("level " .. rc.lvl .. " · ") or "") .. table.concat(t, ", ")) or "open your Poisons once")
+                r.use:SetText(rc and ((rc.lvl and rc.lvl > 1 and ("level " .. rc.lvl .. " · ") or "") .. table.concat(t, ", ")) or "a vendor's – or open your Poisons once")
                 r.tip = rc and { rc.name, "Your best rank of " .. kind .. " – the highest you've learnt" .. (rc.lvl and rc.lvl > 1 and (", for level " .. rc.lvl) or "") .. ".",
                     "Each takes: " .. table.concat(t, ", ") .. ".",
                     "|cff999999A new rank learnt: open your Poisons once and WatchX makes that one from then on.|r" }
-                    or { kind, "Open your Poisons once (from your spellbook): WatchX reads the ranks you've learnt and makes your best." }
+                    or { kind, "Sold ready-made at a vendor: WatchX buys the best for your level.",
+                        "To make it yourself: open your Poisons once (your spellbook) – WatchX reads the ranks you've learnt and makes your best." }
                 r.val:SetText(tostring(R.PoisonWant(kind)))
                 r.have:SetText(rc and Have(R.Count(rc.out), R.PoisonWant(kind)) or "")
                 r.go = function(d) R.SetPoisonWant(kind, R.PoisonWant(kind) + d * Step(R.PoisonWant(kind))); R.Paint() end

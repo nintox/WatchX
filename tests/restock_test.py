@@ -156,6 +156,30 @@ check(not ev('WatchXOpenPoisons:IsShown()'), "vendor left: Make your poisons gon
 ex('NS.db.restockPoisons = false; HAVE[6949] = 0; HAVE = {}; MERCH = { { 2928, 50 }, { 5140, 25 } }; vendor()')
 check(ev('bought(2928)') == 0 and ev('bought(5140)') == 20, "\"Your poisons too\" off: no poison reagents – Flash Powder still")
 ex('leave(); NS.db.restockPoisons = nil')
+# a vendor selling poisons ready-made: of each kind the best for your level – then none of that kind's reagents
+ex('HAVE = {}; MERCH = { { 6947, 30 }, { 6949, 60 }, { 2928, 50 }, { 3372, 80 }, { 3371, 20 }, { 2930, 40 }, { 5140, 25 } }; vendor()')
+check(ev('bought(6949)') == 20 and ev('bought(6947)') == 0 and ev('bought(2928)') == 0 and ev('bought(3372)') == 0,
+      "Instant Poison sold ready-made: 20 Instant Poison II (the best at level 30, not I) – no Dust of Decay, no Leaded Vial (%s)"
+      % [ev('bought(%d)' % i) for i in (6949, 6947, 2928, 3372)])
+check(ev('bought(2930)') == 10 and ev('bought(3371)') == 10, "…Crippling Poison not sold there: its reagents, to make it")
+ex('leave(); HAVE = {}; LVL = 25; MERCH = { { 6947, 30 }, { 6949, 60 } }; vendor()')
+check(ev('bought(6947)') == 20 and ev('bought(6949)') == 0, "…at level 25: Instant Poison (II is level 28)")
+ex('leave(); LVL = 30; HAVE = {}')
+# your Poisons in a window by another name, under another profession number: its recipes tell it's the Poisons
+ex(r'''
+NS.db.poisonRecipes = nil
+C_TradeSkillUI.GetBaseProfessionInfo = function() return { professionID = 999, professionName = "Rogue Skills" } end
+fire("TRADE_SKILL_SHOW")
+''')
+check(ev('R.Recipes()["Instant Poison"] and R.Recipes()["Instant Poison"].rid') == 102,
+      "your Poisons under another name and number, no Professions window: read by its recipes")
+ex(r'''
+fire("TRADE_SKILL_CLOSE")
+SAVED = RECIPES; RECIPES = { [301] = { info = { name = "Linen Bandage", learned = true }, out = 1251, need = { { 2589, 1 } } } }
+fire("TRADE_SKILL_SHOW")
+''')
+check(ev('R.PoisonsOpen()') is False and ev('R.Recipes()["Instant Poison"].rid') == 102, "…First Aid open: not the Poisons, what's read kept")
+ex('fire("TRADE_SKILL_CLOSE"); RECIPES = SAVED; C_TradeSkillUI.GetBaseProfessionInfo = function() return { professionID = 40, professionName = "Poisons" } end')
 
 # the page
 def shown_text(t): return ev('(function(t) for _, f in ipairs(FRAMES) do if f.__kind == "FontString" and f.__text == t then return true end end return false end)("%s")' % t)
