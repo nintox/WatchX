@@ -371,9 +371,22 @@ function L.FitPass(name)
     if fs.SetWidth then fs:SetWidth(room) end   -- (the game cuts it with …)
 end
 -- used on one you asked: there, a thank-you and out of their group by itself (the window's tick)
+-- where you are: the zone, the map – a passage changes one (or a loading screen comes), or them close by now
+local function Where() return Call(GetRealZoneText), Call(C_Map and C_Map.GetBestMapForUnit, "player") end
 function L.Going(name)
-    if not (L.target and name and L.AskedAs(name)) then return end
-    L.going = { name = L.target.name, at = GetTime() }
+    local t = L.target
+    if not (t and name and L.AskedAs(name)) then return end
+    local zone, map = Where()
+    L.going = { name = t.name, unit = t.unit, at = GetTime(), zone = zone, map = map,
+                near = Call(UnitIsVisible, t.unit) == true }
+end
+-- moved for real: never the cast alone (it can go off and you stay where you were)
+function L.There(g)
+    if g.loaded then return true end
+    local zone, map = Where()
+    if zone and g.zone and zone ~= g.zone then return true end
+    if map and g.map and map ~= g.map then return true end
+    return not g.near and Call(UnitIsVisible, g.unit) == true
 end
 function L.Cast(event, spellID)
     local g = L.going
@@ -385,15 +398,22 @@ function L.Cast(event, spellID)
     if want and spellID and want ~= spellID then return end   -- (another spell of yours)
     if event ~= "UNIT_SPELLCAST_SUCCEEDED" then L.going = nil return end   -- (stopped: not going)
     g.cast = true
-    C_Timer.After(4, function() L.Arrived(g) end)   -- (no loading screen: there by now)
+    local n = 0   -- (a look a second, 20 seconds at most: there, or it didn't take you)
+    g.tick = C_Timer.NewTicker(1, function()
+        n = n + 1
+        if L.going ~= g or g.done then g.tick:Cancel() return end
+        if L.There(g) then g.tick:Cancel(); C_Timer.After(1.5, function() ns.Safe("liminal", L.Arrived, g) end)
+        elseif n >= 20 then g.tick:Cancel(); if L.going == g then L.going = nil end end
+    end)
 end
 function L.Arrived(g)
     g = g or L.going
     if not g or not g.cast or g.done or L.going ~= g then return end
     g.done = true
     L.going = nil
-    if db().liminalThanks == false or not (IsInGroup and IsInGroup()) then return end
-    if Fight() then return end
+    if db().liminalThanks == false or Fight() then return end
+    -- still in their group (not left by them, not a new group): the one you asked, by any name
+    if not (Call(UnitExists, g.unit) and L.AskedAs(Call(UnitName, g.unit), Call(GetUnitName, g.unit, true))) then return end
     L.ThanksLeave(g.name)
     note = "There – thanked " .. Short(g.name) .. ", and out of the group."
     Say("Liminal Passage: there – thanked " .. Short(g.name) .. ", and out of their group.")
@@ -969,7 +989,7 @@ ev:SetScript("OnEvent", function(_, event, a1, a2, ...)
     if event:find("^UNIT_SPELLCAST") then
         if L.going and a1 == "player" then ns.Safe("liminal", L.Cast, event, (...)) end
     elseif event == "PLAYER_ENTERING_WORLD" then   -- (a loading screen: there, a moment later)
-        if L.going and L.going.cast then local g = L.going; C_Timer.After(2, function() ns.Safe("liminal", L.Arrived, g) end) end
+        if L.going and L.going.cast then L.going.loaded = true end
     elseif event == "WHO_LIST_UPDATE" then
         if waiting then ns.Safe("liminal", L.Results) end
     elseif event == "CHAT_MSG_WHISPER" then

@@ -155,6 +155,39 @@ ex('click(WatchXLiminal.thanks)')
 check(ev('last()') == "WHISPER>Anna:thanks a lot!" and ev('LEFT') == 1, "Thanks & leave: a thank-you and out of the group")
 check(not ev('WatchXLiminalPass:IsShown()') and not ev('WatchXLiminal.thanks:IsShown()'), "the button gone")
 
+# Passage used on one you asked: there, thanked and out of the group by itself – only once you've really moved
+ex('PARTY = { party1 = "Anna" }; fire("GROUP_ROSTER_UPDATE"); IsInGroup = function() return true end')
+ex('LEFT = 0; WHISPERS = {}; WatchXLiminalPass:GetScript("PostClick")(WatchXLiminalPass, "LeftButton")')
+check(ev('L.going and L.going.name') == "Anna", "Passage clicked: going to Anna")
+ex('fire("UNIT_SPELLCAST_SUCCEEDED", "player", "cast-1", 12345); tick(5)')
+check(ev('LEFT') == 0, "the cast went off, but you're where you were: no thanks yet")
+ex('ZONE = "Winterspring"; local o = GetRealZoneText; GetRealZoneText = function() return ZONE or o() end; tick(3)')
+check(ev('last()') == "WHISPER>Anna:thanks a lot!" and ev('LEFT') == 1 and not ev('L.going'), "there (another zone): thanked and out of the group by itself")
+ex('ZONE = nil')
+# the cast, no passage, and they leave the group: nothing said
+ex('PARTY = { party1 = "Anna" }; fire("GROUP_ROSTER_UPDATE"); LEFT = 0; WHISPERS = {}; WatchXLiminalPass:GetScript("PostClick")(WatchXLiminalPass, "LeftButton")')
+ex('fire("UNIT_SPELLCAST_SUCCEEDED", "player", "cast-9", 12345); PARTY = {}; tick(25)')
+check(ev('LEFT') == 0 and ev('#WHISPERS') == 0 and not ev('L.going'), "no passage, they left: no thanks, nothing")
+ex('PARTY = { party1 = "Anna" }; fire("GROUP_ROSTER_UPDATE")')
+# a loading screen: there
+ex('LEFT = 0; WatchXLiminalPass:GetScript("PostClick")(WatchXLiminalPass, "LeftButton"); fire("UNIT_SPELLCAST_SUCCEEDED", "player", "c", 1); fire("PLAYER_ENTERING_WORLD"); tick(3)')
+check(ev('LEFT') == 1, "a loading screen after the cast: there, thanked")
+# the cast stopped: still in the group
+ex('PARTY = { party1 = "Anna" }; fire("GROUP_ROSTER_UPDATE"); LEFT = 0; WatchXLiminalPass:GetScript("PostClick")(WatchXLiminalPass, "LeftButton")')
+ex('fire("UNIT_SPELLCAST_INTERRUPTED", "player", "cast-2", 12345); tick(5)')
+check(ev('LEFT') == 0 and not ev('L.going'), "the cast stopped: still in the group")
+# the tick off: left to you
+ex('NS.db.liminalThanks = false; WatchXLiminalPass:GetScript("PostClick")(WatchXLiminalPass, "LeftButton"); fire("UNIT_SPELLCAST_SUCCEEDED", "player", "cast-3", 1); fire("PLAYER_ENTERING_WORLD"); tick(5)')
+check(ev('LEFT') == 0, "the tick off: left to you")
+ex('NS.db.liminalThanks = nil; L.Open()')
+check(ev('WatchXLiminal.auto:GetChecked()'), "the window's tick: on at first")
+# a long name: the button's words fit it
+ex('WatchXLiminalPass:GetFontString().GetStringWidth = function(fs) return #(WatchXLiminalPass:GetText() or "") * 7 end; L.FitPass("Dieter Grimsdijk")')
+check(ev('WatchXLiminalPass:GetText()') == "To Dieter Grimsdijk", "a long name: shorter words – " + str(ev('WatchXLiminalPass:GetText()')))
+ex('L.FitPass("Anna")')
+check(ev('WatchXLiminalPass:GetText()') == "Passage to Anna", "a short one: Passage to Anna")
+ex('click(WatchXLiminal.thanks)')
+
 # not resting, no scroll: said at the top
 ex('RESTING = false; SCROLL = nil; L.Paint()')
 st = ev('WatchXLiminal.state:GetText()')
