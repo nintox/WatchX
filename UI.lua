@@ -21737,11 +21737,15 @@ do (function()
         watch = nil; Soon()
     end
     -- examples to place: two of your class's in spot 1, and one in spot 2 when something goes there
-    local function Examples()
+    -- (round: with the art, the round'th of each place – the Test goes round them all, none on each other; the
+    -- second return: how many rounds there are)
+    local function Examples(round)
+        round = round or 1
         local t, seen = {}, {}
         local off = type(db().procOff) == "table" and db().procOff or {}
         local PA = ns.ProcArt and ns.ProcArt.On() and ns.ProcArt
         local took = {}   -- (the art: one in each place – the side, just outside it, above – not all on each other)
+        local rounds = 1
         local had = type(db().procHad) == "table" and db().procHad or {}
         local order = {}   -- (the ones you've had first: a frost mage sees Fingers of Frost, not Missile Barrage)
         for i, w in ipairs(Watch()) do order[#order + 1] = { w = w, i = i, t = PA and tonumber(had[w.name]) or 0 } end
@@ -21751,12 +21755,16 @@ do (function()
             if not seen[w.name] and not off[w.name] and SpotOf(w.name) == 1 then
                 local art = PA and PA.ArtOf(w.name)
                 local place = art and (PA.TOP[art] and "top" or PA.OUT[art] and "out" or "side")
-                if not (place and took[place]) then seen[w.name] = true; t[#t + 1] = w; if place then took[place] = true end end
+                seen[w.name] = true
+                if place then
+                    took[place] = (took[place] or 0) + 1
+                    rounds = math.max(rounds, took[place])
+                    if took[place] == round then t[#t + 1] = w end
+                elseif #t < 3 then t[#t + 1] = w end
             end
-            if #t == 3 then break end
         end
-        if #t == 0 then t = { { name = "Clearcasting", icon = 12536 } } end
-        return t
+        if #t == 0 and round == 1 then t = { { name = "Clearcasting", icon = 12536 } } end
+        return t, rounds
     end
     local function Example2()
         local off = type(db().procOff) == "table" and db().procOff or {}
@@ -21767,7 +21775,7 @@ do (function()
         if on then
             if not On() then return end
             for _, k in ipairs({ "pv1", "pv2", "pv3", "pv4", "pv5", "pv6", "pvB" }) do Drop(k) end   -- (the page's examples make way)
-            for i, w in ipairs(Examples()) do Show("ex" .. i, w.name, EntryIcon(w), w.press, i == 2 and 2 or nil, true, 1, nil, i) end
+            for i, w in ipairs((Examples())) do Show("ex" .. i, w.name, EntryIcon(w), w.press, (i == 2 and not (ns.ProcArt and ns.ProcArt.On())) and 2 or nil, true, 1, nil, i) end
             if Uses2() then local w = Example2(); Show("exB", w.name, EntryIcon(w), w.press, nil, true, 2, nil, 1) end
             Paint()
             local art = ns.ProcArt and ns.ProcArt.On()   -- (the art: one spot, the middle the pictures go round)
@@ -21794,10 +21802,22 @@ do (function()
         for _, x in ipairs(Watch()) do if not seen[x.name] then seen[x.name] = true; names[#names + 1] = x.name end end
         ns.Print("Class procs: " .. (On() and "on" or "|cffff6060off (Settings > Class procs)|r") .. " · watching: "
             .. (#names > 0 and table.concat(names, ", ") or "nothing for your class yet (anything the game lights up itself still shows)"))
+        local PA = ns.ProcArt and ns.ProcArt.On()
+        local _, rounds = Examples()
+        if PA and rounds > 1 then   -- (the art: round them all, a place each – the side, outside, above – 2.5 s a round)
+            for r = 1, rounds do
+                C_Timer.After((r - 1) * 2.5, function()
+                    for i = 1, 6 do Drop("demo" .. i) end
+                    for i, w in ipairs((Examples(r))) do Show("demo" .. i, w.name, EntryIcon(w), w.press, nil, i > 1, 1, nil, nil, true) end
+                end)
+            end
+            C_Timer.After(rounds * 2.5, function() for i = 1, 6 do Drop("demo" .. i) end end)
+            return
+        end
         -- one after another, numbered in the order they line up (1, 2, 3), each sliding in
-        for i, w in ipairs(Examples()) do
+        for i, w in ipairs((Examples())) do
             C_Timer.After((i - 1) * 0.6, function()
-                Show("demo" .. i, w.name, EntryIcon(w), w.press, i == 2 and 2 or nil, i > 1, 1, nil, i, true)
+                Show("demo" .. i, w.name, EntryIcon(w), w.press, (i == 2 and not (ns.ProcArt and ns.ProcArt.On())) and 2 or nil, i > 1, 1, nil, i, true)
             end)
         end
         if Uses2() then
@@ -21813,9 +21833,9 @@ do (function()
         preview = on and true or nil
         if moving then return end
         if on and On() then
-            for i, w in ipairs(Examples()) do
+            for i, w in ipairs((Examples())) do
                 C_Timer.After((i - 1) * 0.25, function()
-                    if preview and not moving then Show("pv" .. i, w.name, EntryIcon(w), w.press, i == 2 and 2 or nil, true, 1, nil, i, true) end
+                    if preview and not moving then Show("pv" .. i, w.name, EntryIcon(w), w.press, (i == 2 and not (ns.ProcArt and ns.ProcArt.On())) and 2 or nil, true, 1, nil, i, true) end
                 end)
             end
             if Uses2() then local w = Example2(); Show("pvB", w.name, EntryIcon(w), w.press, nil, true, 2, nil, 1, true) end
@@ -22751,7 +22771,7 @@ do (function()
         { v = "2.50.0", items = {
             { "Restock at vendors", "Talk to a vendor and WatchX lists what you're short of with the total price – click Buy – up to the max you set for your bags, never more: your class's reagents (Rune of Teleportation, Arcane Powder, Holy Candle, seeds, Ankh, Flash Powder …) and anything you add – drop an item on the page (arrows, food, vials …). Never more than Spend at most a visit. It's off until you switch it on: Settings > Restock.",
               "Interface\\Icons\\INV_Misc_Bag_10", function() if ns.OpenWindow then ns.OpenWindow("restock") end end },
-            { "Class procs: the game's proc art", "Your procs can show as the game's own patterns round you – Fingers of Frost's ice on both sides, Brain Freeze above, Nightfall, Sudden Death, Arcane Missiles … – instead of icons, in a fight too. Settings > Procs & cooldowns > Look: The game's proc art (or in the setup guide). As the game does it: in the middle of the screen, a side one on both sides, a top one above (its own place, apart from the icons' – move it in Unlock if you like). On the page: Proc art size and distance, a Picture button by each proc to pick its pattern yourself, and the ticks under What shows for which procs show at all. Unlock shows one in each place – the procs you've had last – round Class procs: their middle, the handle to move them by.",
+            { "Class procs: the game's proc art", "Your procs can show as the game's own patterns round you – Fingers of Frost's ice on both sides, Brain Freeze above, Nightfall, Sudden Death, Arcane Missiles … – instead of icons, in a fight too. Settings > Procs & cooldowns > Look: The game's proc art (or in the setup guide). As the game does it: in the middle of the screen, a side one on both sides, a top one above (its own place, apart from the icons' – move it in Unlock if you like). On the page: Proc art size and distance, a Picture button by each proc to pick its pattern yourself, and the ticks under What shows for which procs show at all. Test goes round all of yours, one in each place at a time; Unlock shows one in each place – the procs you've had last – round Class procs: their middle, the handle to move them by.",
               "Interface\\Icons\\Spell_Frost_FrostShock", function() if ns.OpenProcSettings then ns.OpenProcSettings() end end },
             { "Liminal Passage: thanks & leave by itself", "Used the scroll on one you asked? Once you're there, WatchX thanks them in a whisper and leaves their group for you – no button to press. The tick Thanks & leave when there, in the window (on at first). Passage now targets them first – the scroll goes to your target – and long names fit their buttons (Passage, and the town: Light's Hope Chapel alone when its zone has no room).",
               "Interface\\Icons\\INV_Scroll_05", function() if ns.Liminal then ns.Liminal.Open() end end },

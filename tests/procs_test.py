@@ -366,9 +366,11 @@ ex('BUFF[400625] = 3; fire("UNIT_AURA", "player"); tick(0.3, 0.1)')
 check("Heating Up" in ev('up()') and ev('NS.ProcSlot(1).wxArt.a:GetTexture()') == 449490 and not ev('NS.ProcSlot(1).icon:IsShown()'),
       "Heating Up at 3 (shown by WatchX): Hot Streak's picture, no icon")
 ex('NS.db.procHad = { ["Missile Barrage"] = 100, ["Fingers of Frost"] = 200 }')
-ex('BUFF[400625] = nil; fire("UNIT_AURA", "player"); tick(0.3, 0.1); NS.ProcsDemo(); tick(4, 0.1)')
+ex('BUFF[400625] = nil; fire("UNIT_AURA", "player"); tick(0.3, 0.1); NS.ProcsDemo(); tick(1, 0.1)')
 check("Fingers of Frost" in ev('up()') and "Frost Nova / Freeze" in ev('up()') and "Missile Barrage" not in ev('up()'),
       "the test with the art: one in each place, the ones you've had first (Fingers of Frost, not Missile Barrage): " + str(ev('up()')))
+ex('tick(2.5, 0.1)')
+check("Missile Barrage" in ev('up()') and "Fingers of Frost" not in ev('up()'), "…then the next round: Missile Barrage in that place – " + str(ev('up()')))
 ex('tick(3, 0.1); NS.StartMove()')
 check(ev('WatchXProc.tag:GetText()') == "Class procs – their middle", "Unlock with the art: the spot named for what it is – " + str(ev('WatchXProc.tag:GetText()')))
 check(ev('WatchXProc2 == nil or not WatchXProc2.tag:IsShown()'), "…and no spot 2 to grab")
