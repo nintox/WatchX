@@ -225,15 +225,21 @@ local function BuildLane(k)
     end)
     f:SetScript("OnMouseWheel", function(self, delta)   -- unlocked: its size
         if not (ns.IsMoving and ns.IsMoving()) then return end
-        local d = db()
-        d.flowScale = type(d.flowScale) == "table" and d.flowScale or {}
-        d.flowScale[k] = math.max(0.5, math.min(2, Scale(k) + (delta > 0 and 0.1 or -0.1)))
-        self:SetScale(d.flowScale[k])
+        F.SetLaneScale(k, Scale(k) + (delta > 0 and 0.1 or -0.1))
         K.SavePoint(self, "flow" .. k .. "Point")
-        F.Label(self)
     end)
     lanes[k] = f
     return f
+end
+-- a lane's own size (50 – 200 %): the wheel in Unlock, or the settings' steppers – to you, from you, what you get
+function F.LaneScale(k) return Scale(k) end
+function F.SetLaneScale(k, v)
+    local d = db()
+    d.flowScale = type(d.flowScale) == "table" and d.flowScale or {}
+    d.flowScale[k] = math.floor(math.max(0.5, math.min(2, v)) * 100 + 0.5) / 100
+    local f = lanes[k]
+    if f then f:SetScale(d.flowScale[k]); F.Label(f) end
+    if ns.RefreshFlowPage then ns.RefreshFlowPage() end
 end
 function F.Label(f)
     if not f.label then return end
@@ -1609,14 +1615,15 @@ function ns.BuildFlowSettings()
     end
     heading("LOOK")
     check("Icons", "beside each line", "flowIcons")
-    local function stepper(lab, hint, key, def, step, lo, hi, fmt)
+    local function stepper(lab, hint, key, def, step, lo, hi, fmt, getf, setf)
         local l = page:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
         l:SetPoint("TOPLEFT", page, "TOPLEFT", L + 4, y - 4)
         l:SetText(lab)
-        local function get() return tonumber(db()[key]) or def end
+        local function get() if getf then return getf() end return tonumber(db()[key]) or def end
         local val = page:CreateFontString(nil, "OVERLAY", "GameFontNormal")
         local function go(dv)
-            db()[key] = math.floor(math.max(lo, math.min(hi, get() + dv)) * 100 + 0.5) / 100
+            local v = math.floor(math.max(lo, math.min(hi, get() + dv)) * 100 + 0.5) / 100
+            if setf then setf(v) else db()[key] = v end
             for _, fn in ipairs(refresh) do fn() end
             F.Sample()
         end
@@ -1648,7 +1655,13 @@ function ns.BuildFlowSettings()
         page.font = b
         y = y - 27
     end
-    stepper("Text size", "10 – 40 · normal 18 – each lane's own size too: Unlock bars, the wheel", "flowSize", 18, 2, 10, 40)
+    stepper("Text size", "10 – 40 · normal 18 – all of it; each part its own size below", "flowSize", 18, 2, 10, 40)
+    local function pct(v) return math.floor(v * 100 + 0.5) .. "%" end
+    for _, s in ipairs({ { "in", "Size: to you", "hits and heals on you (left) · normal 100%" },
+        { "out", "Size: from you", "your hits, over your target or in their own place · normal 100%" },
+        { "note", "Size: what you get", "loot, XP, money … (top) · normal 100%  ·  also: Unlock bars, the wheel" } }) do
+        stepper(s[2], s[3], nil, 1, 0.1, 0.5, 2, pct, function() return F.LaneScale(s[1]) end, function(v) F.SetLaneScale(s[1], v) end)
+    end
     stepper("Crits", "how much bigger a crit is – in and out, with a pop · normal 175%", "flowCrit", 1.75, 0.15, 1.2, 2.6,
         function(v) return math.floor(v * 100 + 0.5) .. "%" end)
     local key = page:CreateFontString(nil, "OVERLAY", "GameFontHighlight")

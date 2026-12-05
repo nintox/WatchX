@@ -599,6 +599,12 @@ check(all(ev('WatchX%s.box:IsShown() and WatchX%s:IsMouseEnabled() ~= false' % (
 check(ev('NS.IsMoving()') and "Combat text" in str(ev('WatchXFlowInLabel and WatchXFlowInLabel.text and WatchXFlowInLabel.text:GetText() or WatchXFlowIn.label and "Combat text"')), "…its name over it")
 ex('WatchXFlowIn:GetScript("OnMouseWheel")(WatchXFlowIn, 1)')
 check(abs(ev('NS.db.flowScale["in"]') - 1.1) < 0.01, "…the wheel: its size (110%)")
+ex('OUT0 = WatchXFlowOut:GetScale(); NS.Flow.SetLaneScale("in", 1.5)')
+check(abs(ev('WatchXFlowIn:GetScale()') - 1.5) < 0.01 and abs(ev('WatchXFlowOut:GetScale()') - ev('OUT0')) < 0.01,
+      "Size: to you – the hits on you bigger (150%%), yours as they were (%s)" % ev('WatchXFlowOut:GetScale()'))
+ex('NS.Flow.SetLaneScale("in", 9)')
+check(abs(ev('NS.db.flowScale["in"]') - 2) < 0.01, "…up to 200%")
+ex('NS.Flow.SetLaneScale("in", 1)')
 ex('WatchXFlowOut:GetScript("OnDragStart")(WatchXFlowOut); WatchXFlowOut:GetScript("OnDragStop")(WatchXFlowOut)')
 check(ev('NS.db.flowoutPoint ~= nil'), "…dragged: its place kept")
 ex('NS.StopMove()')

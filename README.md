@@ -49,7 +49,7 @@ alerts on your phone. `/wx`
 - **Combo points** – on your target's nameplate, or with your bars
 - **Druid mana** – in bear and cat form
 - **Combat text** – hits, heals, loot, XP, reputation and honor, with icons – your area spells on every mob they
-  hit (`/wx flow`)
+  hit, each part its own size (`/wx flow`)
 - **Low health** – a pulsing warning
 - **+Combat / -Combat** – on screen as a fight starts and ends
 - **One font** – for all the bars, from a long list

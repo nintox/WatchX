@@ -22862,6 +22862,8 @@ end)() end
 do (function()
     local NEWS = {   -- newest first
         { v = "2.50.1", items = {
+            { "Combat text: each part its own size", "Hits on you bigger or smaller than your own, without changing yours: Settings > Combat text, under Text size – Size: to you, Size: from you, Size: what you get (50 – 200 %). The same as the wheel on each part in Unlock bars.",
+              "Interface\\Icons\\INV_Misc_Spyglass_02", function() if ns.OpenWindow then ns.OpenWindow("flow") end end },
             { "Combat text: others' hits stay theirs", "Out of a group, everyone's hits on your target showed as yours – in PvP too. Now, when others may hit it – an enemy player, a mob another player has tagged, or one fighting another player – only yours show, as in a group: just after your cast, your DoTs' ticks, your swings. Want them all? Settings > Combat text: Others' hits too.",
               "Interface\\Icons\\Ability_Warrior_Challange", function() if ns.OpenWindow then ns.OpenWindow("flow") end end },
         } },
