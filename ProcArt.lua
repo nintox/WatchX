@@ -39,6 +39,9 @@ local COLS, ROWS, CELL = 6, 4, 104
 local PER = COLS * ROWS
 
 -- its file number (nil: not one of ours)
+-- a side picture turned to lie on top (its ice spikes down to you): Fingers of Frost's ice above, for a frozen target
+A.TURN = { Frozen_Fingers_Top = "Frozen_Fingers" }
+for k, from in pairs(A.TURN) do A.ID[k] = A.ID[from] end
 function A.Has(name) return A.ID[name] end
 
 -- the game's own proc shown on you: its picture's file number, kept (/wx procart lists them) – the way to know the
@@ -180,7 +183,7 @@ end
 -- instead of an icon, as the game does: in the middle of the screen (spot 1 – all of them, no spot 2), a side one on
 -- both sides (the right one mirrored), a top one above; two of a kind on top of each other.
 -- (the ones drawn for the top: the rest are for the sides)
-A.TOP = { Blood_Surge = true, Brain_Freeze = true, Rime = true, Focus_Fire = true, GenericTop_01 = true, GenericTop_02 = true,
+A.TOP = { Blood_Surge = true, Brain_Freeze = true, Rime = true, Frozen_Fingers_Top = true, Focus_Fire = true, GenericTop_01 = true, GenericTop_02 = true,
     Grand_Crusader = true, Maelstrom_Weapon = true, Maelstrom_Weapon_1 = true, Maelstrom_Weapon_2 = true,
     Maelstrom_Weapon_3 = true, Maelstrom_Weapon_4 = true, Sword_and_Board = true }
 -- the big flame ones sit a little further out than the rest (Hot Streak round Fingers of Frost, as the game showed
@@ -198,7 +201,7 @@ A.FOR = {
     Counterattack = "GenericArc_03", ["Mongoose Bite"] = "GenericArc_04", ["Rapid Killing"] = "Focus_Fire",
     ["Quick Shots"] = "Lock_and_Load",
     ["Missile Barrage"] = "Arcane_Missiles", ["Heating Up"] = "Hot_Streak", ["Fingers of Frost"] = "Frozen_Fingers",
-    ["Frost Nova / Freeze"] = "Rime",   -- (ice alone above: Brain Freeze has fire in it)
+    ["Frost Nova / Freeze"] = "Frozen_Fingers_Top",   -- (ice alone above: Brain Freeze has fire in it)
     ["Hammer of Wrath"] = "GenericArc_01", Exorcism = "Art_of_War", ["Infusion of Light"] = "GenericTop_01",
     ["Unsealed Wrath"] = "Grand_Crusader",
     ["Focused Casting"] = "GenericArc_06", ["Searing Light"] = "GenericTop_01",
@@ -261,7 +264,8 @@ function A.Fit(p, at, art, top)
     p.a:ClearAllPoints(); p.b:ClearAllPoints()
     if top then
         p.a:SetSize(long, short)
-        p.a:SetTexCoord(0, 1, 0, 1)
+        if A.TURN[art] then p.a:SetTexCoord(0, 1, 1, 1, 0, 0, 1, 0)   -- (the side one turned a quarter clockwise)
+        else p.a:SetTexCoord(0, 1, 0, 1) end
         p.a:SetPoint("BOTTOM", at, "CENTER", 0, R)
         p.b:Hide()
     else

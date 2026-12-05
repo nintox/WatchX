@@ -344,8 +344,8 @@ check(ev('artg(400670).b.wxFace.p.b:IsShown() and artg(400670).b.shownAnims == 2
 check(ev('artg(400670).b.barMin') == 2 and ev('artg(400670).b.wxFace.p.b:GetParent() == artg(400670).b.bar') and ev('artg(400670).b.gotCount == nil'),
       "Fingers of Frost in a fight: the right one shown by the game from 2 stacks, no number")
 check(ev('artg(400589).b.barMin') == 0 and ev('artg(400589).b.gotCount ~= nil'), "Missile Barrage: both sides always, its stacks as they are")
-check(ev('artg(122) ~= nil and artg(122).filter == "HARMFUL" and artg(122).b.wxFace.p.a:GetTexture() == 450930 and not artg(122).b.wxFace.p.b:IsShown()'),
-      "Frost Nova on your target: ice (Rime), above")
+check(ev('artg(122) ~= nil and artg(122).filter == "HARMFUL" and artg(122).b.wxFace.p.a:GetTexture() == 449489 and not artg(122).b.wxFace.p.b:IsShown()'),
+      "Frost Nova on your target: Fingers of Frost's ice turned to lie above")
 check(ev('(select(4, WatchXProc:GetPoint()))') == 0 and ev('(select(5, WatchXProc:GetPoint()))') == 0, "the art: the middle of the screen, as the game – even with the icons' spot placed (its own place)")
 check(abs(ev('(select(4, artg(400670).b.wxFace.p.a:GetPoint()))') + 102.4) < 0.01 and abs(ev('(select(4, artg(400589).b.wxFace.p.a:GetPoint()))') + 102.4) < 0.01,
       "two side ones: the same place, as the game (not wider for each)")
