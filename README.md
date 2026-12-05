@@ -64,7 +64,7 @@ alerts on your phone. `/wx`
 - **Restock at vendors** – runes, powder, candles, seeds, Flash Powder and anything you add, bought up to the max you
   set, never more (`/wx restock`); rogues: poisons too – bought ready-made where a vendor sells them, else their reagents and made with a click
 - **Liminal Passage** – find someone resting in a town, and go there with the scroll; once there, a thank-you and out of their group by itself
-- **Move the game's windows** – Character, Talents, the map … where you like
+- **Move the game's windows** – Character, Talents, the map … where you like; those an NPC opens share one place
 
 ## Mages
 - **Teleports and portals** – all of them on one button, the Liminal Passage scroll too

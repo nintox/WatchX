@@ -108,6 +108,19 @@ check(ev('Pt(CharacterFrame)') == "1 TOPLEFT 16 -116" and ev('NS.db.winPos.Chara
 ex('GamePlace(CharacterFrame)')
 check(ev('Pt(CharacterFrame)') == "1 TOPLEFT 16 -116", "…and the game's from then on")
 
+# the windows an NPC opens share one place: the talk window moved – Browse, the merchant opens there too
+ex('GameWindow("GossipFrame"); GameWindow("MerchantFrame"); GameWindow("QuestFrame"); NS.SetMoveWindows(false); NS.SetMoveWindows(true)')
+ex('GossipFrame:Show(); GamePlace(GossipFrame); Drag(GossipFrame); GossipFrame:Hide(); MerchantFrame:Show(); GamePlace(MerchantFrame)')
+check(ev('NS.db.winPos["~npc"] and NS.db.winPos["~npc"][1]') == 600 and ev('Pt(MerchantFrame)') == "1 BOTTOMLEFT 600 800",
+      "the talk window moved, then Browse: the merchant opens in the same place")
+ex('QuestFrame:Show(); GamePlace(QuestFrame)')
+check(ev('Pt(QuestFrame)') == "1 BOTTOMLEFT 600 800", "…the quest giver's too")
+ex('SHIFT = true; MerchantFrame:GetScript("OnMouseUp")(MerchantFrame, "RightButton"); SHIFT = false; GamePlace(QuestFrame)')
+check(ev('NS.db.winPos["~npc"]') is None and ev('Pt(QuestFrame)') == "1 TOPLEFT 16 -116", "Shift-right-click one: all of them back in the game's spot")
+ex('NS.db.winPos.GossipFrame = { 500, 700 }; GamePlace(MerchantFrame)')
+check(ev('Pt(MerchantFrame)') == "1 BOTTOMLEFT 500 700", "moved before (the talk window alone): that place for all of them")
+ex('NS.db.winPos.GossipFrame = nil; GossipFrame:Hide(); MerchantFrame:Hide(); QuestFrame:Hide()')
+
 # a window the game guards: not in a fight
 ex('Drag(CharacterFrame); CharacterFrame.__protected = true; COMBAT = true; CHATLINES = {}')
 check(ev('Drag(CharacterFrame)') is not True, "guarded, in a fight: no drag")

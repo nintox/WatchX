@@ -1,6 +1,6 @@
 -- WatchX – move the game's own windows. With Settings > WatchX: Move the game's windows on, the game's windows
 -- (Character, Spellbook & Talents, Professions, Social, the quest giver, merchant, trainer, mail, bank …) can be
--- dragged anywhere and stay there, after a reload too. Snap back puts one where the game had it: Shift-right-click
+-- dragged anywhere and stay there, after a reload too – those an NPC opens (talk, merchant, quest, trainer …) share one place. Snap back puts one where the game had it: Shift-right-click
 -- it, or Snap back in the settings and /wx snapback for all of them.
 --
 -- Nothing of the game's is replaced, set or called: a window gets SetMovable and its drag (its scripts hooked, not
@@ -74,9 +74,17 @@ end
 function G.Recheck() other = nil end   -- (tests)
 function G.On() local d = db(); return d ~= nil and d.moveWindows == true and not G.Other() end
 local function Spots() local d = db(); d.winPos = type(d.winPos) == "table" and d.winPos or {}; return d.winPos end
+-- the windows an NPC opens share one place: talk to the smith (where you put it), Browse – the merchant opens there
+-- too, not on the other side; the quest giver, trainer, flight master, stable, bank … the same
+local NPC = { GossipFrame = true, MerchantFrame = true, QuestFrame = true, ClassTrainerFrame = true, TaxiFrame = true,
+    PetStableFrame = true, TabardFrame = true, GuildRegistrarFrame = true, PetitionFrame = true, BankFrame = true }
+G.NPC = NPC
+local function Key(name) return NPC[name] and "~npc" or name end
+G.Key = Key
 local function Saved(f)
     local d, name = db(), taken[f]
-    local p = d and type(d.winPos) == "table" and name and d.winPos[name]
+    local w = d and type(d.winPos) == "table" and d.winPos
+    local p = w and name and (w[Key(name)] or (NPC[name] and w.GossipFrame))   -- (before: the talk window's place, for all)
     if type(p) == "table" and type(p[1]) == "number" and type(p[2]) == "number" then return p end
     return nil
 end
@@ -181,7 +189,8 @@ local function DragStop(f)
         if Saved(f) then Put(f) else Back(f) end
         return
     end
-    Spots()[taken[f]] = { math.floor(l + 0.5), math.floor(t + 0.5) }
+    Spots()[Key(taken[f])] = { math.floor(l + 0.5), math.floor(t + 0.5) }
+    if NPC[taken[f]] then for n in pairs(NPC) do Spots()[n] = nil end end   -- (theirs one by one before: the shared one now)
     Put(f)
     if not db().winTipSeen then
         db().winTipSeen = true
@@ -280,7 +289,10 @@ function G.SnapBack(f)
     local name = taken[f]
     if not name then return false end
     local d = db()
-    if d and type(d.winPos) == "table" then d.winPos[name] = nil end
+    if d and type(d.winPos) == "table" then
+        d.winPos[Key(name)] = nil
+        if NPC[name] then for n in pairs(NPC) do d.winPos[n] = nil end end
+    end
     Back(f)
     return true
 end
@@ -290,7 +302,7 @@ function G.SnapBackAll()
     local was = d and type(d.winPos) == "table" and d.winPos or {}
     for _ in pairs(was) do c = c + 1 end
     if d then d.winPos = {} end
-    for f, name in pairs(taken) do if was[name] then Back(f) end end
+    for f, name in pairs(taken) do if was[name] or was[Key(name)] or (NPC[name] and was.GossipFrame) then Back(f) end end
     if c == 0 then Say("Snap back: no window moved – each one is where the game puts it.")
     else Say("Snap back: " .. c .. " window" .. (c == 1 and "" or "s") .. " back where the game had " .. (c == 1 and "it" or "them") .. ".") end
     return c
