@@ -21384,7 +21384,8 @@ do (function()
             local want = TimeMode() ~= "off" and b.SetDurationBar and face.timeOk ~= false
             if want and not face.timed then
                 local ok = pcall(b.SetDurationBar, b, face.tbar, { direction = Enum and Enum.StatusBarTimerDirection and Enum.StatusBarTimerDirection.RemainingTime or 1,
-                    interpolation = ns.ProcArt.Smooth() })   -- (eased each frame by the game: smooth, not in steps)
+                    interpolation = ns.ProcArt.Exact() })   -- (the time left as it is, each frame: the game sets it again on
+                    -- each change to your buffs in a fight – eased, each of those started an ease over: it stuttered)
                 face.timed, face.timeOk = ok or nil, ok
             elseif not want and face.timed then
                 if b.ClearDurationBar then pcall(b.ClearDurationBar, b) end
