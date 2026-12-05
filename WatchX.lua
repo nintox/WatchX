@@ -2249,6 +2249,7 @@ end
 --   * Cozy Sleeping Bag (quest chain from level 14): lying on it gives Well-Rested, +1% XP a minute, up to 3.
 -- Your auras are hidden in combat on Forever, so they're read out of combat and kept (counting down).
 local CAMP_TENT, SLEEPING_BAG = 279978, 211527
+ns.FLAME_TOYS = { 289439 }   -- thrown on the fire, from your Toy Box: Pouch of Violet Dust
 local CAMPFIRES = { { 279981, "Basic Campfire" }, { 279961, "Journeyman Campfire" }, { 279974, "Expert Campfire" } }
 -- The other camp features (put by a campfire, they buff everyone sitting there; they share a 1-hour cooldown).
 -- From ForeverFishing's camp list (Nov 2026); anything else whose tooltip says "Requires a Campfire nearby"
@@ -3290,6 +3291,15 @@ ComputeLevelStatus = function()
     for _, e in ipairs(foodCache[5] or {}) do feats[#feats + 1] = { id = e.id, name = e.name, count = e.count } end
     -- and what you throw on the fire (Pouch of Violet Dust): pick it from the menu, a click uses it
     for _, e in ipairs(foodCache[6] or {}) do feats[#feats + 1] = { id = e.id, name = e.name, count = e.count, flame = true } end
+    for _, id in ipairs(ns.FLAME_TOYS) do   -- …or a toy of yours (not in your bags: used by its name)
+        local _, isToy = ItemCount(id)
+        if isToy then
+            local okT, _, tn = pcall(C_ToyBox and C_ToyBox.GetToyInfo or function() end, id)
+            tn = okT and Plain(tn)
+            feats[#feats + 1] = { id = id, name = type(tn) == "string" and tn ~= "" and tn or ItemName(id, "Pouch of Violet Dust"),
+                count = 1, flame = true, toy = true }
+        end
+    end
     options = {}
     for _, o in ipairs(fires) do options[#options + 1] = o end
     for _, o in ipairs(feats) do options[#options + 1] = o end
@@ -6105,6 +6115,7 @@ local function OnEvent(_, event, arg1, arg2, ...)
         ns.LoadCharLayout()
         ns.MigrateAvoid()
         if not db.sellBookOnce then db.sellBookOpen, db.sellBookOnce = nil, true end   -- 2.50.0: the ledger at the start only if ticked again
+        if ns.Res and ns.Res.GameLookOnce then ns.Res.GameLookOnce(db) end   -- 2.50.0: Plain on the game's shiny bar
         for _, r in pairs(db.enemies) do r.healer = nil end   -- 2.3.0 guessed healers from heals; only proof now
         if db.instant ~= false then
             -- the bridge reads the code block from the picture: JPEG at a quality that keeps it sharp

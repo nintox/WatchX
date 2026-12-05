@@ -356,6 +356,13 @@ ex('NS.db.resFX = "frost"; NS.db.resTexture = "flat"; NS.db.resHpColor = { 1, 0,
 ex('local g = WatchXResourceOptions.gameLook; g:GetScript("OnClick")(g)')
 check(ev('NS.db.resFX') == "plain" and ev('NS.db.resTexture') == "shiny" and ev('NS.db.resHpColor') is None
       and ev(VC + '(WatchXResources.hp)') == "0.00,1.00,0.00", "The game's look: Plain, the shiny bar, the game's colours – in one click")
+# once: Plain on Flat or Matte with the normal colours onto the game's shiny bar (they're made for it); your own colours keep yours
+ex('D1 = { resFX = "plain", resTexture = "flat" }; D2 = { resFX = "plain", resTexture = "flat", resHpColor = { 1, 0, 0 } }; D3 = { resTexture = "flat" }')
+ex('NS.Res.GameLookOnce(D1); NS.Res.GameLookOnce(D2); NS.Res.GameLookOnce(D3); D1.resTexture = "flat"; NS.Res.GameLookOnce(D1)')
+check(ev('D2.resTexture') == "flat" and ev('D3.resTexture') == "flat" and ev('D1.resGameOnce') is True and ev('D1.resTexture') == "flat",
+      "…once only, and your own colours (or another effect) keep your bar")
+ex('D4 = { resFX = "plain", resTexture = "matte" }; NS.Res.GameLookOnce(D4)')
+check(ev('D4.resTexture') is None, "Plain on Matte, the normal colours: onto the game's shiny bar")
 ex('NS.CloseWindow(); WatchXResourceOptions:Hide(); tick(0.3); PT = _oPT2; NS.db.resFX, NS.db.resTexture, NS.db.resShow = nil, nil, nil; NS.RefreshResources()')
 
 # the order: health on top – or flipped, your mana on top (Settings: Order; unlocked, right-click: Flip; the guide's tick)

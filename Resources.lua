@@ -107,6 +107,15 @@ local function OwnColor(key, def)
     return { tonumber(c[1]) or def[1], tonumber(c[2]) or def[2], tonumber(c[3]) or def[3] }
 end
 R.FrameStyle, R.BarLook, R.OwnColor = FrameStyle, BarLook, OwnColor
+-- 2.50.0, once: the game's colours are made for the game's shiny bar – drawn flat (or matte) they're far too bright,
+-- so Plain with the normal colours goes onto it (your own colours keep your bar)
+function R.GameLookOnce(d)
+    if type(d) ~= "table" or d.resGameOnce then return end
+    d.resGameOnce = true
+    if d.resFX == "plain" and (d.resTexture == "flat" or d.resTexture == "matte") and d.resHpColor == nil and d.resMpColor == nil then
+        d.resTexture = nil
+    end
+end
 -- a frame's edge: gold (a little outside it, like WatchX's others), thin, none
 local function Edge(e, around, style)
     local K = ns.Kit

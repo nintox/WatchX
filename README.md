@@ -56,7 +56,7 @@ alerts on your phone. `/wx`
 
 ## Leveling and more
 - **XP bar** – time to level, rested and quest XP
-- **XP boosts** – rested, XP food, sleeping bag, campfire
+- **XP boosts** – rested, XP food, sleeping bag, campfire (Pouch of Violet Dust too, from your bags or Toy Box)
 - **Rebuff icons** – the buffs you're missing: click to cast (rogues: poisons)
 - **Buff warnings** – before a buff runs out
 - **Eating and drinking timer**
