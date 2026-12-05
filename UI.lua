@@ -21374,7 +21374,32 @@ do (function()
         -- bar, shown by the game from them; the rest: both sides always, and their stacks
         local need = tonumber(g.stacks)
         local half = not need and ns.ProcArt.HALF[art] and not g.top and face.bar and b.SetApplicationBar and true or false
-        if face.bar then face.p.a:SetParent(need and face.bar or face) end
+        if face.clipL then   -- (left: in the stacks bar when shown from so many; right: in it too, or from 2 for the half ones)
+            local L, R = need and face.bar or face, (need or half) and face.bar or face
+            face.clipL:SetParent(L); face.dim.a:SetParent(L)
+            face.clipR:SetParent(R); face.dim.b:SetParent(R)
+        end
+        if face.tbar then
+            local want = TimeMode() ~= "off" and b.SetDurationBar and face.timeOk ~= false
+            if want and not face.timed then
+                local ok = pcall(b.SetDurationBar, b, face.tbar, { direction = Enum and Enum.StatusBarTimerDirection and Enum.StatusBarTimerDirection.RemainingTime or 1 })
+                face.timed, face.timeOk = ok or nil, ok
+            elseif not want and face.timed then
+                if b.ClearDurationBar then pcall(b.ClearDurationBar, b) end
+                face.timed = nil
+                pcall(face.tbar.SetValue, face.tbar, 1)
+            end
+            face.tbar:ClearAllPoints()
+            face.tbar:SetPoint("TOPLEFT", face.p.a, "TOPLEFT")
+            face.tbar:SetPoint("BOTTOMRIGHT", g.top and face.p.a or face.p.b, "BOTTOMRIGHT")
+            local fill = face.tbar.GetStatusBarTexture and face.tbar:GetStatusBarTexture()
+            for _, c in ipairs({ face.clipL, face.clipR }) do
+                c:ClearAllPoints()
+                if face.timed and fill then c:SetAllPoints(fill) else c:SetAllPoints(face.tbar) end
+                if c.SetClipsChildren then c:SetClipsChildren(face.timed and fill and true or false) end
+            end
+            ns.ProcArt.Shade(face.p, face.dim, face.timed and true or false)
+        end
         if face.bar and b.SetApplicationBar then
             local ok = pcall(b.SetApplicationBar, b, face.bar, { minApplications = need or (half and 2 or 0), maxApplications = math.max(need or 2, 2) })
             if not ok then
@@ -21405,7 +21430,22 @@ do (function()
         bar:SetAllPoints(face)
         if bar.SetStatusBarTexture then pcall(bar.SetStatusBarTexture, bar, "Interface\\Buttons\\WHITE8x8") end
         if bar.SetStatusBarColor then pcall(bar.SetStatusBarColor, bar, 0, 0, 0, 0) end
-        if face.p.b.SetParent then face.p.b:SetParent(bar); face.bar = bar end
+        face.bar = bar
+        -- the count down (Time left not Off): the game's own time left drives a bar no one sees, the pictures cut to
+        -- its fill (clipping frames) – they drain from the top as the proc runs out, a faint copy shows what's gone
+        local tbar = CreateFrame("StatusBar", nil, face)
+        if tbar.SetOrientation then pcall(tbar.SetOrientation, tbar, "VERTICAL") end
+        if tbar.SetStatusBarTexture then pcall(tbar.SetStatusBarTexture, tbar, "Interface\\Buttons\\WHITE8x8") end
+        if tbar.SetStatusBarColor then pcall(tbar.SetStatusBarColor, tbar, 0, 0, 0, 0) end
+        face.tbar = tbar
+        face.clipL, face.clipR = CreateFrame("Frame", nil, face), CreateFrame("Frame", nil, bar)
+        face.p.a:SetParent(face.clipL); face.p.b:SetParent(face.clipR)
+        face.dim = {}
+        for _, k in ipairs({ "a", "b" }) do
+            local t = face:CreateTexture(nil, "ARTWORK", nil, 2)
+            t:SetBlendMode("ADD"); t:SetVertexColor(0.3, 0.3, 0.3); t:Hide()
+            face.dim[k] = t
+        end
         face.count = face:CreateFontString(nil, "OVERLAY", "NumberFontNormalLarge")
         local cf = face.count:GetFont()
         if cf then face.count:SetFont(cf, 20, "OUTLINE") end
@@ -22122,9 +22162,9 @@ do (function()
         stepper("Proc art distance", "the game's proc art: further out from the middle (0: where the game has them)", "procArtGap", 0, 5, -60, 160, " px")
         stepper("Space between", "how close – below 0 their edges overlap; the examples show it while this page is open",
             "procGap", 8, 2, -8, 80, " px")
-        choice("Time left", "on each icon – the game counts it down, in a fight too",
+        choice("Time left", "on each icon – the game counts it down, in a fight too; the proc art drains from the top as it runs out",
             { { "num", "Seconds" }, { "sweep", "A dark sweep" }, { "both", "Both" }, { "off", "Off" } }, TimeMode,
-            function(v) db().procTime = (v ~= "num") and v or nil end)
+            function(v) db().procTime = (v ~= "num") and v or nil; ns.ProcLayout() end)
         choice("Opacity", nil, { { 0.85, "A little faded" }, { 1, "Full" }, { 0.7, "Faded" }, { 0.55, "Very faded" } }, val("procAlpha", 0.85))
         check("One at a time", "just the newest in each spot – the next shows when it's gone",
             function() return db().procOne == true end, function(v) db().procOne = v or nil; ns.ProcLayout() end)
@@ -22496,7 +22536,7 @@ do (function()
           ticks = {
             Tick("Class procs", "Overpower, Fingers of Frost, Clearcasting …", function() return db().procs ~= false end,
                 function(v) db().procs = v; if ns.ProcScan then ns.Safe("procs", ns.ProcScan) end end),
-            Tick("The game's proc art", "the game's own patterns round you, instead of icons", function() return db().procLook == "art" end,
+            Tick("The game's proc art", "the game's own patterns round you, counting down, instead of icons", function() return db().procLook == "art" end,
                 function(v) if ns.ProcLookSet then ns.ProcLookSet(v and "art" or nil) else db().procLook = v and "art" or nil end end),
             Tick("Cooldown ready", "a cooldown back: its icon mid-screen", function() return db().cdPulse ~= false end,
                 function(v) db().cdPulse = v; if ns.RefreshCdPulse then ns.RefreshCdPulse() end end),
@@ -22800,7 +22840,7 @@ do (function()
         { v = "2.50.0", items = {
             { "Restock at vendors", "Talk to a vendor and WatchX lists what you're short of with the total price – click Buy – up to the max you set for your bags, never more: your class's reagents (Rune of Teleportation, Arcane Powder, Holy Candle, seeds, Ankh, Flash Powder …) and anything you add – drop an item on the page (arrows, food, vials …). Never more than Spend at most a visit. It's off until you switch it on: Settings > Restock.",
               "Interface\\Icons\\INV_Misc_Bag_10", function() if ns.OpenWindow then ns.OpenWindow("restock") end end },
-            { "Class procs: the game's proc art", "Your procs can show as the game's own patterns round you – Fingers of Frost's ice on both sides, a frozen target's ice above, Nightfall, Sudden Death, Arcane Missiles … – instead of icons, in a fight too. Settings > Procs & cooldowns > Look: The game's proc art (or in the setup guide). As the game does it: in the middle of the screen, a side one on both sides, a top one above (its own place, apart from the icons' – move it in Unlock if you like). On the page: Proc art size and distance, a Picture button by each proc to pick its pattern yourself, and the ticks under What shows for which procs show at all. Fingers of Frost as the game: one stack the left one alone, two both sides, no number. The ones shown from so many stacks – Heating Up, Unsealed Wrath, Maelstrom Weapon – the game shows from them, in a fight too. Test goes round all of yours, one in each place at a time; Unlock shows one in each place – the procs you've had last – round Class procs: their middle, the handle to move them by.",
+            { "Class procs: the game's proc art", "Your procs can show as the game's own patterns round you – Fingers of Frost's ice on both sides, a frozen target's ice above, Nightfall, Sudden Death, Arcane Missiles … – instead of icons, in a fight too. Settings > Procs & cooldowns > Look: The game's proc art (or in the setup guide). As the game does it: in the middle of the screen, a side one on both sides, a top one above (its own place, apart from the icons' – move it in Unlock if you like). On the page: Proc art size and distance, a Picture button by each proc to pick its pattern yourself, and the ticks under What shows for which procs show at all. Fingers of Frost as the game: one stack the left one alone, two both sides, no number. The ones shown from so many stacks – Heating Up, Unsealed Wrath, Maelstrom Weapon – the game shows from them, in a fight too. And they count down: each picture drains from the top as its proc runs out, a faint copy showing what's gone (the game's own time left, in a fight too – Time left: Off for whole pictures). Test goes round all of yours, one in each place at a time; Unlock shows one in each place – the procs you've had last – round Class procs: their middle, the handle to move them by.",
               "Interface\\Icons\\Spell_Frost_FrostShock", function() if ns.OpenProcSettings then ns.OpenProcSettings() end end },
             { "Liminal Passage: thanks & leave by itself", "Used the scroll on one you asked? Once you're there, WatchX thanks them in a whisper and leaves their group for you – no button to press. The tick Thanks & leave when there, in the window (on at first). Passage now targets them first – the scroll goes to your target – and long names fit their buttons (Passage, and the town: Light's Hope Chapel alone when its zone has no room).",
               "Interface\\Icons\\INV_Scroll_05", function() if ns.Liminal then ns.Liminal.Open() end end },

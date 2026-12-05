@@ -239,6 +239,8 @@ CreateFrame = function(kind, name, parent, tmpl)
             b.SetApplicationCount = function(_, fs) b.gotCount = fs end
             b.ClearApplicationCount = function() b.gotCount = nil end
             b.SetApplicationBar = function(_, bar, o) b.bar, b.barMin = bar, o.minApplications end
+            b.SetDurationBar = function(_, bar, o) b.tbar, b.tdir = bar, o.direction end
+            b.ClearDurationBar = function() b.tbar = nil end
             b.SetDurationText = function(_, fs) b.gotTime = fs end
             b.SetDurationCooldown = function(_, cd) b.gotCd = cd end
             b.SetSpellName = function(_, fs) b.gotName = fs end
@@ -341,7 +343,7 @@ check(ev('artg(400670) ~= nil and artg(400589) ~= nil and artg(400670) ~= artg(4
 check(ev('artg(400670).b.wxFace.p.a:GetTexture()') == 449489 and ev('artg(400589).b.wxFace.p.a:GetTexture()') == 449486,
       "each button: its own picture (Frozen Fingers, Arcane Missiles)")
 check(ev('artg(400670).b.wxFace.p.b:IsShown() and artg(400670).b.shownAnims == 2'), "a side one on both sides, breathing (the game plays it)")
-check(ev('artg(400670).b.barMin') == 2 and ev('artg(400670).b.wxFace.p.b:GetParent() == artg(400670).b.bar') and ev('artg(400670).b.gotCount == nil'),
+check(ev('artg(400670).b.barMin') == 2 and ev('artg(400670).b.wxFace.p.b:GetParent():GetParent() == artg(400670).b.bar') and ev('artg(400670).b.gotCount == nil'),
       "Fingers of Frost in a fight: the right one shown by the game from 2 stacks, no number")
 check(ev('artg(400589).b.barMin') == 0 and ev('artg(400589).b.gotCount ~= nil'), "Missile Barrage: both sides always, its stacks as they are")
 check(ev('artg(122) ~= nil and artg(122).filter == "HARMFUL" and artg(122).b.wxFace.p.a:GetTexture() == 449489 and not artg(122).b.wxFace.p.b:IsShown()'),
@@ -369,10 +371,18 @@ check(ev('artg(400670).b.wxFace.p.a:GetTexture()') == 449494 and not ev('artg(40
 ex('NS.db.procArtFor = nil; NS.ProcScan(); NS.ProcLayout()')
 ex('BUFF[400625] = 3; fire("UNIT_AURA", "player"); tick(0.3, 0.1)')
 check(ev('artg(400625) ~= nil and artg(400625).enabled == true and artg(400625).b.barMin') == 3
-      and ev('artg(400625).b.wxFace.p.a:GetParent() == artg(400625).b.bar and artg(400625).b.wxFace.p.b:GetParent() == artg(400625).b.bar')
+      and ev('artg(400625).b.wxFace.p.a:GetParent():GetParent() == artg(400625).b.bar and artg(400625).b.wxFace.p.b:GetParent():GetParent() == artg(400625).b.bar')
       and ev('artg(400625).b.gotCount ~= nil') and "Heating Up" not in ev('up()'),
       "Heating Up with the art: a group of its own, all of it in the bar the game shows from 3 stacks – in a fight too")
-check(ev('artg(400670).b.wxFace.p.a:GetParent() == artg(400670).b.wxFace'), "…Fingers of Frost's left one still outside the bar")
+check(ev('artg(400670).b.wxFace.p.a:GetParent():GetParent() == artg(400670).b.wxFace'), "…Fingers of Frost's left one still outside the bar")
+F = 'artg(400670).b.wxFace'
+check(ev('artg(400670).b.tbar == %s.tbar and artg(400670).b.tdir == 1' % F) and ev('%s.clipL.__clips and %s.clipR.__clips' % (F, F))
+      and ev('%s.dim.a:IsShown() and %s.dim.b:IsShown()' % (F, F)),
+      "the count down: the game's time left drives a hidden bar, the pictures cut to it, a faint copy behind")
+ex('NS.db.procTime = "off"; NS.ProcLayout()')
+check(ev('artg(400670).b.tbar == nil and not %s.clipL.__clips and not %s.dim.a:IsShown()' % (F, F)), "Time left Off: no count down, the whole pictures")
+ex('NS.db.procTime = nil; NS.ProcLayout()')
+check(ev('artg(400670).b.tbar ~= nil'), "…and back")
 ex('NS.db.procHad = { ["Missile Barrage"] = 100, ["Fingers of Frost"] = 200 }')
 ex('BUFF[400625] = nil; fire("UNIT_AURA", "player"); tick(0.3, 0.1); NS.ProcsDemo(); tick(1, 0.1)')
 check("Fingers of Frost" in ev('up()') and "Frost Nova / Freeze" in ev('up()') and "Missile Barrage" not in ev('up()'),

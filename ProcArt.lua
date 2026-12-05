@@ -264,20 +264,28 @@ function A.Fit(p, at, art, top)
     p.a:ClearAllPoints(); p.b:ClearAllPoints()
     if top then
         p.a:SetSize(long, short)
-        if A.TURN[art] then p.a:SetTexCoord(0, 1, 1, 1, 0, 0, 1, 0)   -- (the side one turned a quarter clockwise)
-        else p.a:SetTexCoord(0, 1, 0, 1) end
+        p.ca = A.TURN[art] and { 0, 1, 1, 1, 0, 0, 1, 0 } or { 0, 1, 0, 1 }   -- (turned: the side one a quarter clockwise)
+        p.a:SetTexCoord(unpack(p.ca))
         p.a:SetPoint("BOTTOM", at, "CENTER", 0, R)
         p.b:Hide()
     else
         p.a:SetSize(short, long); p.b:SetSize(short, long)
-        p.a:SetTexCoord(0, 1, 0, 1); p.b:SetTexCoord(1, 0, 0, 1)
+        p.ca, p.cb = { 0, 1, 0, 1 }, { 1, 0, 0, 1 }
+        p.a:SetTexCoord(unpack(p.ca)); p.b:SetTexCoord(unpack(p.cb))
         local out = R + (A.OUT[art] and short or 0)   -- (the flame ones: outside the others – a picture's width further, as the game)
         p.a:SetPoint("RIGHT", at, "CENTER", -out, 0)
         p.b:SetPoint("LEFT", at, "CENTER", out, 0)
         p.b:Show()
     end
     p.a:Show()
-    p.art, p.top = art, top
+    p.art, p.top, p.id = art, top, id
+end
+-- a faint copy of the pictures (what's run out, while they count down)
+function A.Shade(p, d, on)
+    d.a:SetTexture(p.id); d.b:SetTexture(p.id)
+    d.a:ClearAllPoints(); d.a:SetAllPoints(p.a); d.a:SetTexCoord(unpack(p.ca or { 0, 1, 0, 1 }))
+    d.b:ClearAllPoints(); d.b:SetAllPoints(p.b); d.b:SetTexCoord(unpack(p.cb or { 1, 0, 0, 1 }))
+    d.a:SetShown(on); d.b:SetShown(on and not p.top)
 end
 function A.Pulse(p, on)
     for _, g in ipairs(p.anims) do
