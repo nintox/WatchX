@@ -525,6 +525,9 @@ ex('clearLanes(); hit("player", "WOUND", "", 100); N1 = last("in").size; hit("pl
 check(ev('C1') >= ev('N1') * 1.7, "a crit on you: %d against %d – 175%%" % (ev('C1'), ev('N1')))
 ex('NS.db.flowSize = 24; NS.db.flowCrit = 2.2; hit("player", "WOUND", "", 100); N2 = last("in").size; hit("target", "WOUND", "CRITICAL", 999, 4); C2 = last("out").size')
 check(ev('N2') == 24 and ev('C2') == 53, "Text size 24, Crits 220%%: %d and %d" % (ev('N2'), ev('C2')))
+ex('NS.db.flowCritIn = 1; hit("player", "WOUND", "CRITICAL", 300); CI = last("in").size; CIB = last("in").line.big; hit("target", "WOUND", "CRITICAL", 998, 4); CO = last("out").size')
+check(ev('CI') == 24 and not ev('CIB') and ev('CO') == 53, "Crits: to you 100%%: a crit on you as big as a hit, no pop (%s); yours still 220%% (%s)" % (ev('CI'), ev('CO')))
+ex('NS.db.flowCritIn = nil')
 ex('NS.db.flowSize = nil; NS.db.flowCrit = nil')
 ex('clearLanes(); hit("player", "WOUND", "CRITICAL", 301); Z = last("in").line.__scale')
 check(ev('Z') <= 1.5, "…a crit's pop: at most 1.5 times its size as it comes (%s)" % ev('Z'))
@@ -681,7 +684,7 @@ ex('NS.db.flowAuras = nil; NS.Flow.Set(false)')
 ex('NS.OpenWindow("flow")')
 check(ev('WatchXFlowOptions:IsShown()') and ev('NS.SettingsShown()') == "flow", "Settings > Combat text: its page")
 labels = [str(f.GetText(f)) for f in ev('(function() local t = {} for _, f in ipairs(FRAMES) do if f.__kind == "FontString" and type(f.__text) == "string" then t[#t + 1] = f end end return t end)()').values()]
-for want in ("Text size", "Crits", "The game's numbers (no icons)", "Over your target", "In your own place", "As your spells land", "Your pet's hits", "Hits and heals on you", "Your hits and heals", "Loot", "Reputation", "After a fight: damage and DPS"):
+for want in ("Text size", "Crits: from you", "Crits: to you", "Size: to you", "Size: from you", "The game's numbers (no icons)", "Over your target", "In your own place", "As your spells land", "Your pet's hits", "Hits and heals on you", "Your hits and heals", "Loot", "Reputation", "After a fight: damage and DPS"):
     check(want in labels, "…a switch: " + want)
 
 # where your hits show: one of three (a click on one: the others off), and the Test button up top showing it

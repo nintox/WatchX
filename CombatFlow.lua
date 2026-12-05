@@ -89,7 +89,13 @@ F.ORDER = { "in", "out", "note" }
 F.MAX = 16                    -- lines up at once in a lane
 -- the words' size (Settings: Text size; what you get a little smaller) and how much bigger a crit is (Settings: Crits)
 local function SIZE() return math.max(10, math.min(40, tonumber(Opt("flowSize")) or 18)) end
-local function CRIT() return math.max(1.2, math.min(2.6, tonumber(Opt("flowCrit")) or 1.75)) end
+-- (a crit on you its own: Crits: to you – unset, as yours; down to 100 %, as big as a hit and no pop)
+local function CRIT(k)
+    local v = tonumber(Opt("flowCrit")) or 1.75
+    if k == "in" then return math.max(1, math.min(2.6, tonumber(Opt("flowCritIn")) or v)) end
+    return math.max(1.2, math.min(2.6, v))
+end
+F.CRIT = CRIT
 local lanes = {}
 function F.Lane(k) return lanes[k] end
 local function LaneOn(k)
@@ -293,7 +299,7 @@ function F.Add(k, o)
         l = NewLine(lane)
     end
     local def = F.LANES[k]
-    local size = math.floor(SIZE() * (k == "note" and 0.85 or 1) * (o.big and CRIT() or o.small and 0.8 or 1) + 0.5)
+    local size = math.floor(SIZE() * (k == "note" and 0.85 or 1) * (o.big and CRIT(k) or o.small and 0.8 or 1) + 0.5)
     local fk = (F.FontKey() or "bars") .. ":" .. (ns.BarFontKey and ns.BarFontKey() or "")
     if l.size ~= size or l.fontKey ~= fk then Font(l.fs, size); l.size, l.fontKey = size, fk end
     local shown, plain
@@ -343,7 +349,7 @@ function F.Add(k, o)
         l.vx = side * 22
         l.y0 = l.y0 + math.random() * 6
     end
-    l.bump, l.h, l.big, l.t0 = 0, h, o.big, now
+    l.bump, l.h, l.big, l.t0 = 0, h, o.big and CRIT(k) > 1.05, now
     l.dur = def.dur * (o.big and 1.25 or 1)   -- (a crit stays a little longer)
     l.fadeT = math.min(0.7, l.dur / 3)
     l.fadeAt = l.dur - l.fadeT
@@ -1650,7 +1656,7 @@ function ns.BuildFlowSettings()
         b:SetPoint("TOPLEFT", page, "TOPLEFT", 220, y - 1)
         local h = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
         h:SetPoint("LEFT", b, "RIGHT", 10, 0)
-        h:SetText("the numbers' and words' font · normal: like the bars")
+        h:SetText("normal: like the bars")
         refresh[#refresh + 1] = function() (K.SetText or b.SetText)(b, F.FontName() .. "  |cff999999v|r") end
         page.font = b
         y = y - 27
@@ -1662,8 +1668,9 @@ function ns.BuildFlowSettings()
         { "note", "Size: what you get", "loot, XP, money … (top) · normal 100%  ·  also: Unlock bars, the wheel" } }) do
         stepper(s[2], s[3], nil, 1, 0.1, 0.5, 2, pct, function() return F.LaneScale(s[1]) end, function(v) F.SetLaneScale(s[1], v) end)
     end
-    stepper("Crits", "how much bigger a crit is – in and out, with a pop · normal 175%", "flowCrit", 1.75, 0.15, 1.2, 2.6,
-        function(v) return math.floor(v * 100 + 0.5) .. "%" end)
+    stepper("Crits: from you", "how much bigger your crit is, with a pop · normal 175%", "flowCrit", 1.75, 0.15, 1.2, 2.6, pct)
+    stepper("Crits: to you", "a crit on you (left) · 100%: as big as a hit, no pop · normal: as yours", nil, 1.75, 0.15, 1, 2.6, pct,
+        function() return F.CRIT("in") end, function(v) db().flowCritIn = v end)
     local key = page:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
     key:SetPoint("TOPLEFT", page, "TOPLEFT", L + 4, y - 2)
     key:SetWidth(600)
