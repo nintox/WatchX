@@ -333,7 +333,7 @@ CreateFrame = function(kind, ...)
 end
 function artg(id) for _, g in ipairs(ARTG) do if g.ids[id] then return g end end end
 """)
-ex('NS.db.procPoint = nil; NS.ProcLookSet("art"); fire("UNIT_AURA", "player"); tick(0.3, 0.1)')
+ex('NS.db.procPoint = { "TOPLEFT", "CENTER", 152, 32 }; NS.ProcLookSet("art"); fire("UNIT_AURA", "player"); tick(0.3, 0.1)')
 check(ev('artg(400670) ~= nil and artg(400589) ~= nil and artg(400670) ~= artg(400589) and artg(400670).max == 1 and artg(400670).enabled == true'),
       "the game's proc art: Fingers of Frost and Missile Barrage each in a group of their own")
 check(ev('artg(400670).b.wxFace.p.a:GetTexture()') == 449489 and ev('artg(400589).b.wxFace.p.a:GetTexture()') == 449486,
@@ -341,7 +341,7 @@ check(ev('artg(400670).b.wxFace.p.a:GetTexture()') == 449489 and ev('artg(400589
 check(ev('artg(400670).b.wxFace.p.b:IsShown() and artg(400670).b.shownAnims == 2'), "a side one on both sides, breathing (the game plays it)")
 check(ev('artg(122) ~= nil and artg(122).filter == "HARMFUL" and artg(122).b.wxFace.p.a:GetTexture() == 449488 and not artg(122).b.wxFace.p.b:IsShown()'),
       "Frost Nova on your target: Brain Freeze, above")
-check(ev('(select(4, WatchXProc:GetPoint()))') == 0 and ev('(select(5, WatchXProc:GetPoint()))') == 0, "spot 1 not placed by you: the middle of the screen, as the game")
+check(ev('(select(4, WatchXProc:GetPoint()))') == 0 and ev('(select(5, WatchXProc:GetPoint()))') == 0, "the art: the middle of the screen, as the game – even with the icons' spot placed (its own place)")
 check(ev('(select(4, artg(400670).b.wxFace.p.a:GetPoint()))') == -128 and ev('(select(4, artg(400589).b.wxFace.p.a:GetPoint()))') == -128,
       "two side ones: the same place, as the game (not wider for each)")
 check(ev('(select(5, artg(122).b.wxFace.p.a:GetPoint()))') == 128, "a top one: on top of the middle, as the game")
@@ -371,12 +371,13 @@ check("Fingers of Frost" in ev('up()') and "Frost Nova / Freeze" in ev('up()') a
       "the test with the art: one in each place, the ones you've had first (Fingers of Frost, not Missile Barrage): " + str(ev('up()')))
 ex('tick(3, 0.1); NS.StartMove()')
 check(ev('WatchXProc.tag:GetText()') == "Class procs – their middle", "Unlock with the art: the spot named for what it is – " + str(ev('WatchXProc.tag:GetText()')))
+check(ev('WatchXProc2 == nil or not WatchXProc2.tag:IsShown()'), "…and no spot 2 to grab")
 ex('NS.StopMove()')
 ex('tick(4, 0.5); BUFF[400625] = 3; fire("UNIT_AURA", "player"); tick(0.3, 0.1)')
 ex('NS.ProcLookSet("icons"); fire("UNIT_AURA", "player"); tick(0.3, 0.1)')
 check(ev('artg(400670).enabled') == False and ev('NS.ProcSlot(1).icon:IsShown()') and not ev('NS.ProcSlot(1).wxArt.a:IsShown()'),
       "back to icons: the art groups off, the icon back")
-check(ev('(select(4, WatchXProc:GetPoint()))') == 220, "and spot 1 beside you again")
+check(ev('(select(4, WatchXProc:GetPoint()))') == 152, "and spot 1 where the icons were again")
 ex('BUFF[400625] = nil; fire("UNIT_AURA", "player"); tick(0.3, 0.1)')
 serrs = list(ev('SAFEERRS').values())
 check(len(serrs) == 0, "no errors caught by WatchX either " + (str(serrs[0])[:300] if serrs else ""))

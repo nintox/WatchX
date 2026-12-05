@@ -20748,6 +20748,12 @@ do (function()
           artDef = { "CENTER", "CENTER", 0, 0 } },   -- (the game's proc art: the middle of the screen, as the game)
         { name = "WatchXProc2", point = "procPoint2", scale = "procScale2", grow = "procGrow2", growDef = "center", def = { "CENTER", "CENTER", 0, 160 } },
     }
+    for _, S in ipairs(SPOTS) do   -- (where it goes: the art its own place – the middle – apart from the icons')
+        S.Where = function()
+            if S.artDef and ns.ProcArt and ns.ProcArt.On() then return "procPointArt", S.artDef end
+            return S.point, S.def
+        end
+    end
     local frames, slots, active = {}, { {}, {} }, {}   -- active: { key, name, icon, press, count, spot } as they came up
     local function SpotOf(name)
         if ns.ProcArt and ns.ProcArt.On() then return 1 end   -- (the game's proc art: all in the middle, as the game)
@@ -20768,7 +20774,7 @@ do (function()
         f:SetClampedToScreen(true)
         f:SetMovable(true)
         f:SetScale(ClampScale(db()[S.scale]))
-        LoadPoint(f, S.point, (S.artDef and ns.ProcArt and ns.ProcArt.On()) and S.artDef or S.def)
+        LoadPoint(f, S.Where())
         f.bg = f:CreateTexture(nil, "BACKGROUND")   -- only while unlocked: something to grab
         f.bg:SetAllPoints()
         f.bg:SetColorTexture(0, 0, 0, 0.45)
@@ -20785,12 +20791,12 @@ do (function()
             self.dragging = nil
             self:StopMovingOrSizing()
             if ns.Snap then ns.Snap(self) end
-            SavePoint(self, S.point)
+            SavePoint(self, (S.Where()))
         end)
         f:SetScript("OnMouseWheel", function(self, delta)
             if not moving then return end
             Rescale(self, S.scale, delta)
-            SavePoint(self, S.point)
+            SavePoint(self, (S.Where()))
         end)
         f:EnableMouse(false)
         f:Hide()
@@ -21767,7 +21773,8 @@ do (function()
             local art = ns.ProcArt and ns.ProcArt.On()   -- (the art: one spot, the middle the pictures go round)
             for s, f in pairs(frames) do
                 f.tag:SetText(art and "Class procs – their middle" or ("Procs – spot " .. s))
-                if f:IsShown() then f.bg:Show(); f.tag:Show(); f:EnableMouse(true); f:EnableMouseWheel(true) end
+                if art and s ~= 1 then f.bg:Hide(); f.tag:Hide(); f:EnableMouse(false)   -- (the art: one spot, no spot 2)
+                elseif f:IsShown() then f.bg:Show(); f.tag:Show(); f:EnableMouse(true); f:EnableMouseWheel(true) end
             end
         else
             for _, f in pairs(frames) do
@@ -21820,8 +21827,7 @@ do (function()
     -- wants it (on you for the art, beside you for icons)
     function ns.ProcLookSet(v)
         db().procLook = (v == "art") and "art" or nil
-        local S = SPOTS[1]
-        if db()[S.point] == nil and frames[1] then LoadPoint(frames[1], S.point, v == "art" and S.artDef or S.def) end
+        if frames[1] then LoadPoint(frames[1], SPOTS[1].Where()) end   -- (each look its own place: the art the middle)
         ns.Safe("procs", Scan)
         ns.ProcLayout()
     end
@@ -21989,8 +21995,8 @@ do (function()
         test:SetPoint("TOPLEFT", page, "TOPLEFT", L, y - 2)
         local back = Button(page, "Put them back", 120, 22, function()
             for s, S in ipairs(SPOTS) do
-                db()[S.point] = nil
-                if frames[s] then LoadPoint(frames[s], S.point, (S.artDef and ns.ProcArt and ns.ProcArt.On()) and S.artDef or S.def) end
+                db()[(S.Where())] = nil
+                if frames[s] then LoadPoint(frames[s], S.Where()) end
             end
         end)
         back:SetPoint("LEFT", test, "RIGHT", 8, 0)
@@ -22745,7 +22751,7 @@ do (function()
         { v = "2.50.0", items = {
             { "Restock at vendors", "Talk to a vendor and WatchX lists what you're short of with the total price – click Buy – up to the max you set for your bags, never more: your class's reagents (Rune of Teleportation, Arcane Powder, Holy Candle, seeds, Ankh, Flash Powder …) and anything you add – drop an item on the page (arrows, food, vials …). Never more than Spend at most a visit. It's off until you switch it on: Settings > Restock.",
               "Interface\\Icons\\INV_Misc_Bag_10", function() if ns.OpenWindow then ns.OpenWindow("restock") end end },
-            { "Class procs: the game's proc art", "Your procs can show as the game's own patterns round you – Fingers of Frost's ice on both sides, Brain Freeze above, Nightfall, Sudden Death, Arcane Missiles … – instead of icons, in a fight too. Settings > Procs & cooldowns > Look: The game's proc art (or in the setup guide). As the game does it: in the middle of the screen, a side one on both sides, a top one above (move it in Unlock if you like). On the page: Proc art size and distance, a Picture button by each proc to pick its pattern yourself, and the ticks under What shows for which procs show at all. Unlock shows one in each place – the procs you've had last – round Class procs: their middle, the handle to move them by.",
+            { "Class procs: the game's proc art", "Your procs can show as the game's own patterns round you – Fingers of Frost's ice on both sides, Brain Freeze above, Nightfall, Sudden Death, Arcane Missiles … – instead of icons, in a fight too. Settings > Procs & cooldowns > Look: The game's proc art (or in the setup guide). As the game does it: in the middle of the screen, a side one on both sides, a top one above (its own place, apart from the icons' – move it in Unlock if you like). On the page: Proc art size and distance, a Picture button by each proc to pick its pattern yourself, and the ticks under What shows for which procs show at all. Unlock shows one in each place – the procs you've had last – round Class procs: their middle, the handle to move them by.",
               "Interface\\Icons\\Spell_Frost_FrostShock", function() if ns.OpenProcSettings then ns.OpenProcSettings() end end },
             { "Liminal Passage: thanks & leave by itself", "Used the scroll on one you asked? Once you're there, WatchX thanks them in a whisper and leaves their group for you – no button to press. The tick Thanks & leave when there, in the window (on at first). Passage now targets them first – the scroll goes to your target – and long names fit their buttons (Passage, and the town: Light's Hope Chapel alone when its zone has no room).",
               "Interface\\Icons\\INV_Scroll_05", function() if ns.Liminal then ns.Liminal.Open() end end },
