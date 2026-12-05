@@ -68,7 +68,45 @@ ex('NS.db.scrollMark = false; NS.MarkScrolls()')
 check(not ev('marked(1)') and not ev('marked(2)'), "\"Purple scrolls in your bags\" off: none")
 ex('NS.db.scrollMark = nil; NS.MarkScrolls()')
 check(ev('marked(1)'), "…on again: back")
+# a rogue: right-click a locked box – Pick Lock on it; picked (the tooltip says so), the bag's own right-click opens it
+ex(r'''
+NS.db.scrollMark = false; NS.MarkScrolls()
+UnitClass = function() return "Rogue", "ROGUE" end
+IsPlayerSpell = function(id) return id == 1804 end
+C_SpellBook = nil
+C_Spell.GetSpellName = function(id) if id == 1804 then return "Pick Lock" end return "Spell" .. id end
+ITEMS[0][5] = "|cffffffff|Hitem:4632::|h[Ornate Bronze Lockbox]|h|r"
+ITEMS[0][6] = "|cffffffff|Hitem:4633::|h[Heavy Bronze Lockbox]|h|r"
+LOCKEDBOX = { [5] = true }
+C_TooltipInfo.GetBagItem = function(bag, slot)
+    local l = ITEMS[bag] and ITEMS[bag][slot]
+    if not l then return { lines = {} } end
+    return { lines = { { leftText = l:match("%[(.-)%]") }, { leftText = LOCKEDBOX[slot] and "Locked" or "<Right Click to Open>" } } }
+end
+tick(1)
+''')
+ex('hover(0, 5)')
+check(ev('WatchXComprehend:IsShown()') and ev('WatchXComprehend:GetAttribute("macrotext2")') == "/cast Pick Lock\n/use 0 5",
+      "a rogue, a locked box: right-click casts Pick Lock on bag 0 slot 5")
+check(ev('LINES[1]') == "Right-click: Pick Lock", "…the tooltip says so")
+check(ev('WatchXComprehend.kind') == "lock", "…lit gold, not a scroll's purple")
+ex('fire("UNIT_SPELLCAST_SUCCEEDED", "player")')
+check(not ev('WatchXComprehend:IsShown()'), "…picked (the cast done): gone – the next hover looks again")
+ex('LOCKEDBOX[5] = nil; tick(1); hover(0, 5)')
+check(not ev('WatchXComprehend:IsShown()'), "…an open box: nothing – right-click is the bag's, to open it")
+ex('tick(1); hover(0, 6)')
+check(not ev('WatchXComprehend:IsShown()'), "a box already picked: nothing")
+ex('tick(1); hover(0, 4)')
+check(not ev('WatchXComprehend:IsShown()'), "linen cloth: nothing")
+ex('LOCKEDBOX[5] = true; NS.db.pickLockClick = false; tick(1); hover(0, 5)')
+check(not ev('WatchXComprehend:IsShown()'), "\"Right-click lockboxes\" off: nothing")
+ex('NS.db.pickLockClick = nil; UnitClass = function() return "Mage", "MAGE" end; tick(1); hover(0, 5)')
+check(not ev('WatchXComprehend:IsShown()'), "not a rogue: nothing")
+ex('UnitClass = function() return "Rogue", "ROGUE" end; local o = C_TooltipInfo; C_TooltipInfo = nil; tick(1); hover(0, 5); C_TooltipInfo = o')
+check(ev('WatchXComprehend:IsShown()') is not None, "no tooltip data from the game: read off the tooltip itself (no error)")
 ui = open("../UI.lua", encoding="utf-8").read()
+check('module("Right-click lockboxes (rogue)"' in ui and 'Tick("Right-click lockboxes"' in ui and '{ "Rogues: right-click a lockbox"' in ui
+      and "**Lockboxes**" in open("../README.md", encoding="utf-8").read(), "lockboxes: Settings, the setup guide, What's new, README")
 check('module("Purple scrolls in your bags"' in ui and 'Tick("…purple in your bags"' in ui and '{ "Scrolls in purple"' in ui
       and "marked purple" in open("../README.md", encoding="utf-8").read(), "Settings, the setup guide, What's new, README")
 

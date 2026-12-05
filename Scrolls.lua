@@ -1,5 +1,5 @@
 -- WatchX: right-click a scroll you can't read yet (a mage's "Scroll: …") to cast Comprehend Scroll on it – one
--- click instead of the spell and then the scroll.
+-- click instead of the spell and then the scroll. A rogue's the same for a locked box: right-click, Pick Lock on it.
 --
 -- How: while the mouse is over such a scroll in your bags (out of combat), a secure button sits over it whose
 -- right-click is "/cast Comprehend Scroll" + "/use <bag> <slot>" (the pending spell then lands on that item). A
@@ -10,9 +10,15 @@ local _, ns = ...
 -- Comprehend Scroll's IDs on WoW Forever (the client has several ranks / versions of it)
 local SPELL_IDS = { 1309973, 1310030, 1296017, 1309965, 1310029 }
 local SPELL_NAME = "Comprehend Scroll"
+-- Pick Lock (rogues): on a box whose tooltip says Locked
+local LOCK_IDS = { 1804 }
+local LOCK_NAME = "Pick Lock"
 
 local function On()
     return ns.db and ns.db.comprehendClick ~= false
+end
+local function LockOn()
+    return ns.db and ns.db.pickLockClick ~= false
 end
 local function Plain(v)
     if issecretvalue and v ~= nil and issecretvalue(v) then return nil end
@@ -20,8 +26,8 @@ local function Plain(v)
 end
 
 -- The spell's name if you know it, else nil. (Asked on each hover: cheap, and a new rank counts at once.)
-function ns.ComprehendSpell()
-    for _, id in ipairs(SPELL_IDS) do
+local function Known(ids, fallback)
+    for _, id in ipairs(ids) do
         local known = false
         local SB = C_SpellBook or {}
         for _, f in ipairs({ SB.IsSpellKnown or false, SB.IsSpellInSpellBook or false, IsPlayerSpell or false,
@@ -35,16 +41,22 @@ function ns.ComprehendSpell()
             local get = (C_Spell and C_Spell.GetSpellName) or GetSpellInfo
             local ok, n = pcall(get or function() end, id)
             n = ok and Plain(n)
-            return type(n) == "string" and n or SPELL_NAME
+            return type(n) == "string" and n or fallback
         end
     end
     -- not found by ID: by name (the spellbook answers only for spells you have)
     local info = C_Spell and C_Spell.GetSpellInfo
     if info then
-        local ok, t = pcall(info, SPELL_NAME)
-        if ok and type(t) == "table" and Plain(t.name) then return SPELL_NAME end
+        local ok, t = pcall(info, fallback)
+        if ok and type(t) == "table" and Plain(t.name) then return fallback end
     end
     return nil
+end
+function ns.ComprehendSpell() return Known(SPELL_IDS, SPELL_NAME) end
+function ns.PickLockSpell()
+    local _, c = UnitClass("player")
+    if Plain(c) ~= "ROGUE" then return nil end
+    return Known(LOCK_IDS, LOCK_NAME)
 end
 
 -- Is the item in that bag slot a scroll you can't read yet? Its name starts with "Scroll:". (Being moved: not for
@@ -63,6 +75,33 @@ function ns.IsUnreadScroll(bag, slot, evenLocked)
     return type(name) == "string" and name:match("^Scroll:%s") ~= nil
 end
 
+-- A box still locked in that bag slot? Its tooltip says Locked (picked, it says right-click to open – that's the
+-- bag's own then). tip: the tooltip on screen, read when the game's tooltip data isn't there.
+local LOCK_TEXT = LOCKED or "Locked"
+function ns.IsLockedBox(bag, slot, tip)
+    if not (C_Container and C_Container.GetContainerItemInfo) then return false end
+    local ok, info = pcall(C_Container.GetContainerItemInfo, bag, slot)
+    if not ok or type(info) ~= "table" or Plain(info.isLocked) == true then return false end
+    local TI = C_TooltipInfo
+    if TI and TI.GetBagItem then
+        local okT, data = pcall(TI.GetBagItem, bag, slot)
+        if okT and type(data) == "table" and type(data.lines) == "table" then
+            for _, l in ipairs(data.lines) do
+                if type(l) == "table" and Plain(l.leftText) == LOCK_TEXT then return true end
+            end
+            return false
+        end
+    end
+    local name = tip and tip.GetName and tip:GetName()
+    if name and tip.NumLines then
+        for i = 2, tip:NumLines() or 0 do
+            local fs = _G[name .. "TextLeft" .. i]
+            if fs and Plain(fs:GetText()) == LOCK_TEXT then return true end
+        end
+    end
+    return false
+end
+
 local function WritingMail()
     return SendMailFrame and SendMailFrame.IsShown and SendMailFrame:IsShown() and true or false
 end
@@ -74,16 +113,17 @@ local function Build()
     btn:RegisterForClicks("RightButtonUp", "RightButtonDown")   -- (either: the "cast on key down" setting)
     btn:SetAttribute("type2", "macro")
     if btn.SetPassThroughButtons then pcall(btn.SetPassThroughButtons, btn, "LeftButton") end   -- left: the bag's own
-    -- the scroll under the mouse: a clear purple – a fill and an edge, gently pulsing (the game's animation)
+    -- the item under the mouse: a clear fill and an edge, gently pulsing (the game's animation) – purple for a scroll,
+    -- gold for a locked box
     local glow = btn:CreateTexture(nil, "OVERLAY")
     glow:SetAllPoints()
-    glow:SetColorTexture(0.7, 0.4, 1, 0.38)
+    btn.glow, btn.edges = glow, {}
     for _, e in ipairs({ { "TOPLEFT", "TOPRIGHT", true }, { "BOTTOMLEFT", "BOTTOMRIGHT", true },
                          { "TOPLEFT", "BOTTOMLEFT", false }, { "TOPRIGHT", "BOTTOMRIGHT", false } }) do
         local t = btn:CreateTexture(nil, "OVERLAY", nil, 1)
-        t:SetColorTexture(0.85, 0.6, 1, 1)
         t:SetPoint(e[1]); t:SetPoint(e[2])
         if e[3] then t:SetHeight(2) else t:SetWidth(2) end
+        btn.edges[#btn.edges + 1] = t
     end
     if glow.CreateAnimationGroup then
         local ag = glow:CreateAnimationGroup()
@@ -127,38 +167,67 @@ local function Cover(owner)
     return true
 end
 
+local LOOK = {   -- fill, edge, the tooltip line
+    scroll = { { 0.7, 0.4, 1, 0.38 }, { 0.85, 0.6, 1, 1 }, { 0.75, 0.55, 1 } },
+    lock = { { 1, 0.78, 0.15, 0.34 }, { 1, 0.88, 0.4, 1 }, { 1, 0.82, 0 } },
+}
+local function Paint(kind)
+    local l = LOOK[kind] or LOOK.scroll
+    btn.kind = kind
+    btn.glow:SetColorTexture(unpack(l[1]))
+    for _, t in ipairs(btn.edges) do t:SetColorTexture(unpack(l[2])) end
+end
+local function Line(tip, spell, kind)
+    local c = (LOOK[kind] or LOOK.scroll)[3]
+    tip:AddLine("Right-click: " .. spell, c[1], c[2], c[3])
+    tip:Show()
+end
 local saidAt, saidFor   -- (both ways below may see one tooltip: its line once)
 local function Why(text) ns.comprehendWhy = text end
+-- what a right-click does on that slot: Comprehend Scroll on a scroll you can't read, Pick Lock on a locked box
+local function Action(bag, slot, tip)
+    local why
+    if On() then
+        local spell = ns.ComprehendSpell()
+        if spell and ns.IsUnreadScroll(bag, slot) then return spell, "scroll" end
+        why = spell and ("bag %s slot %s isn't a \"Scroll: …\""):format(tostring(bag), tostring(slot))
+            or "Comprehend Scroll isn't in your spellbook"
+    end
+    if LockOn() then
+        local spell = ns.PickLockSpell()
+        if spell and ns.IsLockedBox(bag, slot, tip) then return spell, "lock" end
+        if spell then why = ("bag %s slot %s: not a \"Scroll: …\" nor a locked box"):format(tostring(bag), tostring(slot)) end
+    end
+    Why(why or "switched off (Settings > WatchX)")
+end
 local function Hover(tip, bag, slot)
     ns.comprehendSeen = (ns.comprehendSeen or 0) + 1
     if tip ~= GameTooltip then return end
-    if not On() then Why("switched off (Settings > WatchX)") return end
+    if not On() and not LockOn() then Why("switched off (Settings > WatchX)") return end
     if InCombatLockdown() then Why("in a fight") return end
     local owner = tip:GetOwner()
     if btn and owner == btn then bag, slot = btn.bag, btn.slot end
     local key = tostring(owner) .. ":" .. tostring(bag) .. ":" .. tostring(slot)
     if saidAt == GetTime() and saidFor == key then return end
-    if btn and owner == btn then   -- (our own tooltip, over the scroll)
+    if btn and owner == btn then   -- (our own tooltip, over the item)
         if not bag then return end
         saidAt, saidFor = GetTime(), key
-        tip:AddLine("Right-click: " .. (ns.ComprehendSpell() or SPELL_NAME), 0.75, 0.55, 1)
-        tip:Show()
+        Line(tip, btn.spell or SPELL_NAME, btn.kind)
         return
     end
     if not (owner and bag and slot) then Why("the bag didn't say which slot") return end
     if WritingMail() then Why("writing a letter") return end
-    local spell = ns.ComprehendSpell()
-    if not spell then Why("Comprehend Scroll isn't in your spellbook") return end
-    if not ns.IsUnreadScroll(bag, slot) then Why(("bag %s slot %s isn't a \"Scroll: …\""):format(tostring(bag), tostring(slot))) return end
+    local spell, kind = Action(bag, slot, tip)
+    if not spell then return end
     if not btn then Build() end
     if not Cover(owner) then Why("couldn't find where the bag slot is on screen") return end
     Why(("ready over bag %d slot %d – right-click"):format(bag, slot))
-    btn.bag, btn.slot = bag, slot
+    btn.bag, btn.slot, btn.spell = bag, slot, spell
+    Paint(kind)
     btn:SetAttribute("macrotext2", ("/cast %s\n/use %d %d"):format(spell, bag, slot))
     btn:Show()
     saidAt, saidFor = GetTime(), key
-    tip:AddLine("Right-click: " .. spell, 0.75, 0.55, 1)
-    tip:Show()
+    Line(tip, spell, kind)
 end
 ns.ComprehendHover = Hover   -- (tests)
 
@@ -181,11 +250,13 @@ if TooltipDataProcessor and TooltipDataProcessor.AddTooltipPostCall and Enum and
         end
     end)
 end
--- a letter opened while it's up: away (right-click is the mail's then)
+-- a letter opened while it's up: away (right-click is the mail's then); and once a cast's done (the box picked: the
+-- next hover finds it open, and right-click is the bag's – to open it)
 do
     local ev = CreateFrame("Frame")
     ev:RegisterEvent("MAIL_SHOW")
     ev:RegisterEvent("BAG_UPDATE_DELAYED")
+    pcall(ev.RegisterUnitEvent, ev, "UNIT_SPELLCAST_SUCCEEDED", "player")
     ev:SetScript("OnEvent", function()
         if btn and btn:IsShown() and not InCombatLockdown() then btn:Hide(); btn.bag, btn.slot = nil, nil end
     end)
@@ -260,6 +331,11 @@ function ns.ScrollDebug()
     local spell = ns.ComprehendSpell()
     P("Comprehend Scroll: " .. (spell and ("|cff40ff40known|r (" .. spell .. ")") or "|cffff6060not found in your spellbook|r"))
     P("Right-click: " .. (On() and "on" or "|cffff6060off|r (Settings > WatchX)"))
+    local lock = ns.PickLockSpell()
+    if lock or LockOn() == false then
+        P("Pick Lock: " .. (lock and "|cff40ff40known|r" or "not yours") .. " · right-click a locked box: "
+            .. (LockOn() and "on" or "|cffff6060off|r (Settings > WatchX)"))
+    end
     local n = 0
     for bag = 0, 5 do
         local okN, slots = pcall(C_Container.GetContainerNumSlots, bag)

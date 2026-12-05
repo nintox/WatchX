@@ -71,6 +71,7 @@ alerts on your phone. `/wx`
 - **Portal seller** – *Sell portals* in the teleports list: hears who wants one, whispers your price, invites; a
   ledger of every sale
 - **Scrolls** – every *Scroll: …* in your bags marked purple; right-click: Comprehend Scroll in one click
+- **Lockboxes** – rogues: right-click a locked box in your bags: Pick Lock in one click
 
 ## Guild
 - **Your guild on the map** – members with WatchX as dots on your map and minimap

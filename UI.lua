@@ -2209,6 +2209,8 @@ local function BuildSettings()
         function() return db().comprehendClick ~= false end, function(v) db().comprehendClick = v end)
     module("Purple scrolls in your bags", "every \"Scroll: …\" in your bags with a light purple edge – found at a glance",
         function() return db().scrollMark ~= false end, function(v) db().scrollMark = v; if ns.MarkScrolls then ns.Safe("scrolls", ns.MarkScrolls) end end)
+    module("Right-click lockboxes (rogue)", "a locked box in your bags: right-click casts Pick Lock on it – then right-click opens it",
+        function() return db().pickLockClick ~= false end, function(v) db().pickLockClick = v end)
     module("Teleports & portals (mage)", "a button: click it for all of yours  ·  /wx ports macro – one for your bars",
         function() return db().portsButton ~= false end, function(v) db().portsButton = v; if ns.RefreshPorts then ns.RefreshPorts() end end)
     module("Restock at vendors", "your reagents, poisons and your own – bought up to your max  ·  /wx restock",
@@ -22240,7 +22242,7 @@ do (function()
             Tick("Dispels", "yours, and an enemy's off you", function() return db().dispels ~= false end,
                 function(v) db().dispels = v end) } },
         { title = "Your class", img = "combat",
-          text = "Your class's own helpers: a glowing icon when a proc comes up – Overpower, Clearcasting, Fingers of Frost … – and a cooldown's icon when it's ready again.\n\nRestock: at a vendor, your reagents bought up to the amount you keep – runes, powder, candles, seeds, Flash Powder, anything you add – and a rogue's poisons made with a click.\n\nRogues and druids: your combo points on your target's nameplate, and with your health & power bar if you like.",
+          text = "Your class's own helpers: a glowing icon when a proc comes up – Overpower, Clearcasting, Fingers of Frost … – and a cooldown's icon when it's ready again.\n\nRestock: at a vendor, your reagents bought up to the amount you keep – runes, powder, candles, seeds, Flash Powder, anything you add – and a rogue's poisons made with a click.\n\nRogues and druids: your combo points on your target's nameplate, and with your health & power bar if you like. Rogues: right-click a locked box in your bags to pick it.",
           how = { "|cffffd100/wx procs · /wx pulse|r – a test of each",
                   "|cffffd100Settings > Procs & cooldowns|r – the sound, the size, the look",
                   "|cffffd100Settings > Combo points|r – above the name or under the bar, colours",
@@ -22255,7 +22257,9 @@ do (function()
             Tick("Combo points with your bars", "under your health & power, or on top", function() return db().resCombo == true end,
                 function(v) db().resCombo = v; Res() end, RogueDruid),
             Tick("Restock at vendors", "runes, powder, candles, Flash Powder … up to your max", function() return db().restockOn == true end,
-                function(v) db().restockOn = v end) } },
+                function(v) db().restockOn = v end),
+            Tick("Right-click lockboxes", "Pick Lock on a locked box in your bags", function() return db().pickLockClick ~= false end,
+                function(v) db().pickLockClick = v end, function() local _, c = UnitClass("player"); return c == "ROGUE" end) } },
         { title = "Leveling and more", img = "leveling",
           text = "An XP bar that says when you'll level, your XP boosts (rested, food, sleeping bag, campfire), an icon for each of your own buffs you're missing – click it to cast – and a warning before a buff runs out. Learned a new rank? WatchX offers to put it on your action bars.",
           how = { "|cffffd100Shift-click the XP bar|r – count XP an hour again from now",
@@ -22550,6 +22554,8 @@ do (function()
               "Interface\\Icons\\INV_Misc_Bag_10", function() if ns.OpenWindow then ns.OpenWindow("restock") end end },
             { "Portal seller: the panel only", "Selling portals, the ledger doesn't open by itself any more – the panel is enough. The book on the panel (or /wx sell log) opens it; Settings > Portal seller: Open the ledger when you start, to have it back.",
               "Interface\\Icons\\INV_Misc_Book_09", function() if ns.OpenWindow then ns.OpenWindow("sell") end end },
+            { "Rogues: right-click a lockbox", "A locked box in your bags: right-click it and Pick Lock is cast on it – one click, like a mage's scrolls (it lights up gold under the mouse). Picked, right-click opens it as usual. Settings > WatchX: Right-click lockboxes.",
+              "Interface\\Icons\\Spell_Nature_MoonKey", function() if ns.OpenWindow then ns.OpenWindow("main") end end },
             { "Rogues: poisons made for you", "Set how many of each poison to keep. Where a vendor sells them ready-made WatchX buys the best for your level; else their reagents, with the rest – then Make your poisons (under the vendor's window) opens your Poisons, and Make there makes each kind – one click each. Open your Poisons once so WatchX knows your best ranks.",
               "Interface\\Icons\\Ability_Poisons", function() if ns.OpenWindow then ns.OpenWindow("restock") end end },
         } },
