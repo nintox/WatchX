@@ -242,6 +242,20 @@ ex('tick(3); NS.db.flowGroupAll = true; hit("target", "WOUND", "", 77, 32)')
 check(txt("out") == "77", "…everyone's, if you want them")
 ex('NS.db.flowGroupAll = false')
 
+# out of a group, someone else on it all the same: only yours, as in a group
+ex('''clearLanes(); tick(3); GROUP = false; TAPPED = true; UnitIsTapDenied = function(u) return u == "target" and TAPPED end
+n = #LOG; hit("target", "WOUND", "", 66, 32); CROWD1 = #LOG - n
+fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-C", 133); hit("target", "WOUND", "", 301, 4); CROWD2 = txt("out")
+TAPPED = false; local oIP, oUU = UnitIsPlayer, UnitIsUnit
+UnitIsPlayer = function(u) if u == "targettarget" then return true end return oIP(u) end
+tick(3); n = #LOG; hit("target", "WOUND", "", 67, 32); CROWD3 = #LOG - n
+UnitIsPlayer = oIP; tick(3); n = #LOG; hit("target", "WOUND", "", 68, 32); CROWD4 = #LOG - n
+UnitIsTapDenied = nil; GROUP = true''')
+check(ev('CROWD1') == 0, "alone, a mob someone else tagged: their shadow bolt on it isn't yours")
+check(ev('CROWD2') == "301", "…your own Fireball on it still shows")
+check(ev('CROWD3') == 0, "alone, a mob fighting another player: their hit isn't yours")
+check(ev('CROWD4') == 1, "alone, nobody else on it: shown (as before)")
+
 # your DoTs: each tick yours – in a group too – with the spell's icon (its school learnt from your cast)
 ex(r'''
 TAURA = {}

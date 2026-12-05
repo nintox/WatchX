@@ -22861,6 +22861,10 @@ end)() end
 -- Every new feature gets a line here, and a tick in the setup guide.
 do (function()
     local NEWS = {   -- newest first
+        { v = "2.50.1", items = {
+            { "Combat text: others' hits stay theirs", "Out of a group, everyone's hits on your target showed as yours. Now, when someone else fights it – a mob another player has tagged, or one fighting another player – only yours show, as in a group: just after your cast, your DoTs' ticks, your swings. Want them all? Settings > Combat text: Others' hits too.",
+              "Interface\\Icons\\Ability_Warrior_Challange", function() if ns.OpenWindow then ns.OpenWindow("flow") end end },
+        } },
         { v = "2.50.0", items = {
             { "Restock at vendors", "Talk to a vendor and WatchX lists what you're short of with the total price – click Buy – up to the max you set for your bags, never more: your class's reagents (Rune of Teleportation, Arcane Powder, Holy Candle, seeds, Ankh, Flash Powder …) and anything you add – drop an item on the page (arrows, food, vials …). Never more than Spend at most a visit. It's off until you switch it on: Settings > Restock.",
               "Interface\\Icons\\INV_Misc_Bag_10", function() if ns.OpenWindow then ns.OpenWindow("restock") end end },
