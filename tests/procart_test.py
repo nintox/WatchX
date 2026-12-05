@@ -9,13 +9,13 @@ def check(cond, what):
     print(("ok   " if cond else "FAIL ") + what)
     if not cond: fails.append(what)
 
-ex('KNOWN = { ["Textures\\\\SpellActivationOverlays\\\\Hot_Streak"] = 449489 }; GetFileIDFromPath = function(p) return KNOWN[p] end')
 ex('CHATLINES = {}; SlashCmdList.WATCHX("procart")')
 check(ev('WatchXProcArt ~= nil and WatchXProcArt:IsShown()'), "/wx procart: the window")
-check(ev('WatchXProcArt.cells[1].tex:GetTexture()') == "Textures\\SpellActivationOverlays\\Arcane_Missiles", "each box: the picture from the game's proc art")
-check(any("1 of" in str(v) and "Hot_Streak" in str(v) for v in ev('CHATLINES').values()), "chat: the ones the game says it has (Hot_Streak)")
+check(ev('WatchXProcArt.cells[1].tex:GetTexture()') == 449486, "each box: the picture by its file number (Arcane Missiles 449486)")
+check(ev('NS.ProcArt.ID.Backlash') == 460830, "Backlash: file 460830")
+check(any("85 of" in str(v) for v in ev('CHATLINES').values()), "chat: how many pictures")
 ex('fire("SPELL_ACTIVATION_OVERLAY_SHOW", 12536, 449486); CHATLINES = {}; NS.ProcArt.Test()')
-check(ev('NS.db.procArtSeen[12536]') == 449486 and any("449486" in str(v) for v in ev('CHATLINES').values()),
+check(ev('NS.db.procArtSeen[12536]') == 449486 and any("Arcane_Missiles" in str(v) for v in ev('CHATLINES').values()),
       "a proc the game shows you: its picture's number kept and listed")
 ex('NS.ProcArt.Page(2)')
 check("Page 2 of" in str(ev('WatchXProcArt.pageText:GetText()')), "Next: page 2")

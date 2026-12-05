@@ -1,51 +1,48 @@
--- WatchX: /wx procart – a test of the game's own proc art (the pictures it shows round you on a proc). Every name
+-- WatchX: /wx procart – a test of the game's own proc art (the pictures it shows round you on a proc). Every one
 -- we know of, each in a box with its name: the ones your client has show a picture, the rest stay blank. Tells us
 -- which can be used for the class procs' "the game's proc art" look.
 local _, ns = ...
 local A = {}
 ns.ProcArt = A
 
-local DIR = "Textures\\SpellActivationOverlays\\"          -- (where the client keeps them: Backlash is file 460830)
-local OLD = "Interface\\SpellActivationOverlay\\"          -- (the other place a name might be)
-A.DIR = DIR
--- the names of the game's proc art pictures (classic and newer): the test shows which your client has
-A.NAMES = {
-    "Arcane_Missiles", "Arcane_Missiles_1", "Arcane_Missiles_2", "Arcane_Missiles_3", "Art_of_War", "Backlash",
-    "Backlash_Green", "Bandits_Guile", "Berserk", "Blood_Boil", "Blood_Surge", "Brain_Freeze", "Dark_Tiger",
-    "Dark_Transformation", "Daybreak", "Demonic_Core", "Demonic_Core_Vertical", "Denounce", "Echo_of_the_Elements",
-    "Eclipse_Moon", "Eclipse_Sun", "Feral_OmenOfClarity", "Focus_Fire", "Frozen_Fingers", "Fulmination",
-    "Fury_of_Stormrage", "GenericArc_01", "GenericArc_02", "GenericArc_03", "GenericArc_04", "GenericArc_05",
-    "GenericArc_06", "GenericTop_01", "GenericTop_02", "Grand_Crusader", "Hand_of_Light", "High_Tide", "Hot_Streak",
-    "Imp_Empowerment", "Imp_Empowerment_Green", "Impact", "Killing_Machine", "Lock_and_Load", "Maelstrom_Weapon",
-    "Maelstrom_Weapon_1", "Maelstrom_Weapon_2", "Maelstrom_Weapon_3", "Maelstrom_Weapon_4", "Master_Marksman",
-    "Molten_Core", "Molten_Core_Green", "Monk_BlackoutKick", "Monk_Ox", "Monk_Ox_2", "Monk_Ox_3", "Monk_Serpent",
-    "Monk_Tiger", "Monk_TigerPalm", "Natures_Grace", "Necropolis", "Nightfall", "Predatory_Swiftness",
-    "Predatory_Swiftness_Green", "Raging_Blow", "Rime", "Serendipity", "Shadow_of_Death", "Shadow_Word_Insanity",
-    "Shooting_Stars", "Slice_and_Dice", "Sudden_Death", "Sudden_Doom", "Surge_of_Darkness", "Surge_of_Light",
-    "Sword_and_Board", "Thrill_of_the_Hunt_1", "Thrill_of_the_Hunt_2", "Thrill_of_the_Hunt_3", "Tooth_and_Claw",
-    "Ultimatum", "White_Tiger",
+-- the game's proc art pictures by file number (the client draws them by number, not by name: Backlash is 460830)
+A.ART = {
+    { "Arcane_Missiles", 449486 }, { "Blood_Surge", 449487 }, { "Brain_Freeze", 449488 }, { "Frozen_Fingers", 449489 },
+    { "Hot_Streak", 449490 }, { "Imp_Empowerment", 449491 }, { "Nightfall", 449492 }, { "Sudden_Death", 449493 },
+    { "Sword_and_Board", 449494 }, { "Art_of_War", 450913 }, { "Eclipse_Moon", 450914 }, { "Eclipse_Sun", 450915 },
+    { "Focus_Fire", 450916 }, { "GenericArc_01", 450917 }, { "GenericArc_02", 450918 }, { "GenericArc_03", 450919 },
+    { "GenericArc_04", 450920 }, { "GenericArc_05", 450921 }, { "GenericArc_06", 450922 }, { "GenericTop_01", 450923 },
+    { "GenericTop_02", 450924 }, { "Grand_Crusader", 450925 }, { "Lock_and_Load", 450926 },
+    { "Maelstrom_Weapon", 450927 }, { "Master_Marksman", 450928 }, { "Natures_Grace", 450929 }, { "Rime", 450930 },
+    { "Slice_and_Dice", 450931 }, { "Sudden_Doom", 450932 }, { "Surge_of_Light", 450933 }, { "Impact", 457658 },
+    { "Killing_Machine", 458740 }, { "Molten_Core", 458741 }, { "Daybreak", 459313 }, { "Hand_of_Light", 459314 },
+    { "Backlash", 460830 }, { "Fury_of_Stormrage", 460831 }, { "Dark_Transformation", 461878 },
+    { "Shooting_Stars", 463452 }, { "Fulmination", 467696 }, { "Serendipity", 469752 }, { "Berserk", 510822 },
+    { "Feral_OmenOfClarity", 510823 }, { "Blood_Boil", 511104 }, { "Necropolis", 511105 }, { "Denounce", 511469 },
+    { "Surge_of_Darkness", 592058 }, { "Dark_Tiger", 603338 }, { "White_Tiger", 603339 }, { "Monk_Ox", 623950 },
+    { "Monk_Serpent", 623951 }, { "Monk_Tiger", 623952 }, { "Shadow_of_Death", 627609 }, { "Ultimatum", 627610 },
+    { "Shadow_Word_Insanity", 656728 }, { "Tooth_and_Claw", 774420 }, { "Backlash_Green", 801266 },
+    { "Imp_Empowerment_Green", 801267 }, { "Molten_Core_Green", 801268 }, { "Predatory_Swiftness", 898423 },
+    { "Raging_Blow", 962497 }, { "Monk_BlackoutKick", 1001511 }, { "Monk_TigerPalm", 1001512 },
+    { "Arcane_Missiles_1", 1027131 }, { "Arcane_Missiles_2", 1027132 }, { "Arcane_Missiles_3", 1027133 },
+    { "Monk_Ox_2", 1028091 }, { "Monk_Ox_3", 1028092 }, { "Maelstrom_Weapon_1", 1028136 },
+    { "Maelstrom_Weapon_2", 1028137 }, { "Maelstrom_Weapon_3", 1028138 }, { "Maelstrom_Weapon_4", 1028139 },
+    { "Thrill_of_the_Hunt_1", 1029138 }, { "Thrill_of_the_Hunt_2", 1029139 }, { "Thrill_of_the_Hunt_3", 1029140 },
+    { "Bandits_Guile", 1030393 }, { "Echo_of_the_Elements", 1057288 }, { "Predatory_Swiftness_Green", 1518303 },
+    { "Demonic_Core", 2851787 }, { "High_Tide", 2851788 }, { "Demonic_Core_Vertical", 2888300 },
+    { "Essence_Burst", 4699056 }, { "Snapfire", 4699057 }, { "Arcane_Soul", 6160020 }, { "Hyperthermia", 6160021 },
 }
+A.NAMES, A.ID, A.BYID = {}, {}, {}
+for i, a in ipairs(A.ART) do A.NAMES[i] = a[1]; A.ID[a[1]] = a[2]; A.BYID[a[2]] = a[1] end
+
 local COLS, ROWS, CELL = 6, 4, 104
 local PER = COLS * ROWS
 
--- what the client says it has: "file" (a picture it knows), "atlas" (by that name), or nil (not known – it may still
--- draw: the picture tells)
-function A.Has(name)
-    local T = C_Texture
-    if T and T.GetAtlasInfo then
-        local ok, info = pcall(T.GetAtlasInfo, name)
-        if ok and type(info) == "table" then return "atlas" end
-    end
-    if GetFileIDFromPath then
-        for _, dir in ipairs({ DIR, OLD }) do
-            local ok, id = pcall(GetFileIDFromPath, dir .. name)
-            if ok and tonumber(id) and tonumber(id) > 0 then return "file", dir, tonumber(id) end
-        end
-    end
-    return nil
-end
+-- its file number (nil: not one of ours)
+function A.Has(name) return A.ID[name] end
+
 -- the game's own proc shown on you: its picture's file number, kept (/wx procart lists them) – the way to know the
--- ones a name doesn't find
+-- ones we haven't got
 do
     local f = CreateFrame("Frame")
     pcall(f.RegisterEvent, f, "SPELL_ACTIVATION_OVERLAY_SHOW")
@@ -65,20 +62,19 @@ local function Paint()
     for i, c in ipairs(win.cells) do
         local name = A.NAMES[first + i]
         if name then
-            local has, dir = A.Has(name)
+            local id = A.ID[name]
             c.tex:SetTexture(nil)
-            if has == "atlas" and c.tex.SetAtlas then pcall(c.tex.SetAtlas, c.tex, name) else c.tex:SetTexture((dir or DIR) .. name) end
-            c.dir = dir or DIR
+            c.tex:SetTexture(id)
             c.tex:SetVertexColor(1, 1, 1, 1)
-            c.name:SetText((has and "|cff40ff40" or "|cffaaaaaa") .. name:gsub("_", " ") .. "|r")
-            c.kind:SetText(has == "atlas" and "atlas" or has == "file" and "file" or "")
+            c.name:SetText((name:gsub("_", " ")))
+            c.kind:SetText(tostring(id))
             c.full = name
             c:Show()
         else
             c:Hide()
         end
     end
-    win.pageText:SetText(("Page %d of %d · %d names"):format(page, pages, #A.NAMES))
+    win.pageText:SetText(("Page %d of %d · %d pictures"):format(page, pages, #A.NAMES))
     win.prev:SetEnabled(page > 1)
     win.next:SetEnabled(page < pages)
 end
@@ -102,7 +98,7 @@ local function Build()
     hint:SetPoint("TOPLEFT", win, "TOPLEFT", 18, -40)
     hint:SetPoint("RIGHT", win, "RIGHT", -18, 0)
     hint:SetJustifyH("LEFT")
-    hint:SetText("A picture: your client has it. Blank: it hasn't. Green name: the game says it knows it. Hover one for its path.")
+    hint:SetText("A picture: your client has it. Blank: it hasn't. The small number is the picture's file in the game.")
     win.cells = {}
     for i = 1, PER do
         local c = CreateFrame("Button", nil, win)
@@ -124,8 +120,7 @@ local function Build()
         c.kind = c:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
         c.kind:SetPoint("TOPRIGHT", c, "TOPRIGHT", -3, -3)
         c:SetScript("OnEnter", function(self)
-            K.Tip(self, self.full and self.full:gsub("_", " ") or "", tostring(self.dir or DIR) .. tostring(self.full),
-                A.Has(self.full) and "|cff40ff40The game says it has it.|r" or "|cffaaaaaaThe game doesn't say – the picture tells.|r")
+            K.Tip(self, self.full and self.full:gsub("_", " ") or "", "File " .. tostring(A.ID[self.full]))
         end)
         c:SetScript("OnLeave", GameTooltip_Hide)
         win.cells[i] = c
@@ -138,21 +133,18 @@ local function Build()
     win.pageText:SetPoint("BOTTOM", win, "BOTTOM", 0, 22)
     win:Hide()
 end
--- /wx procart: the window, and in chat the names the game says it has
+-- /wx procart: the window, and in chat the procs the game has shown you
 function A.Test()
     if not win then Build() end
     page = 1
     win:Show()
     Paint()
-    local yes = {}
-    for _, n in ipairs(A.NAMES) do if A.Has(n) then yes[#yes + 1] = n end end
     local P = ns.Print or print
-    P(("Proc art: the game says it has %d of %d names%s"):format(#yes, #A.NAMES, #yes > 0 and (": " .. table.concat(yes, ", ")) or
-        " (it may not say – the pictures in the window tell)"))
+    P(("Proc art: %d of the game's pictures, by file number – a blank box is one your client hasn't."):format(#A.NAMES))
     local seen = {}
     for id, file in pairs(type(ns.db and ns.db.procArtSeen) == "table" and ns.db.procArtSeen or {}) do
         local n = C_Spell and C_Spell.GetSpellName and C_Spell.GetSpellName(id)
-        seen[#seen + 1] = tostring(n or id) .. " = " .. tostring(file)
+        seen[#seen + 1] = tostring(n or id) .. " = " .. tostring(A.BYID[tonumber(file)] or file)
     end
     P("Proc art the game has shown you: " .. (#seen > 0 and table.concat(seen, ", ") or "none yet – get a proc (Clearcasting …), then /wx procart again"))
 end
