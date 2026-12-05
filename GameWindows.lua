@@ -43,6 +43,7 @@ local home = setmetatable({}, weak)      -- window -> the game's anchors: point 
 local dragging = setmetatable({}, weak) -- window -> where it was when the mouse went down: { left, top }
 local backAfter = setmetatable({}, weak) -- window -> to the game's place when the fight is over
 local grips = setmetatable({}, weak)     -- window -> its title bar strip
+local BackShown                          -- (below: the strip's back button shown or not)
 local placing = false                    -- (our own SetPoint: not the game's)
 local waiting = false                    -- something to do when the fight is over
 local warned = false
@@ -192,18 +193,25 @@ local function DragStop(f)
     Spots()[Key(taken[f])] = { math.floor(l + 0.5), math.floor(t + 0.5) }
     if NPC[taken[f]] then for n in pairs(NPC) do Spots()[n] = nil end end   -- (theirs one by one before: the shared one now)
     Put(f)
+    for w in pairs(grips) do BackShown(w) end   -- (an NPC one: theirs all)
     if not db().winTipSeen then
         db().winTipSeen = true
-        Say("Moved – it stays there. Shift-right-click it: back where the game had it · /wx snapback: all of them.")
+        Say("Moved – it stays there. The arrow on its title bar (or Shift-right-click it): back where the game had it · /wx snapback: all of them.")
     end
 end
 -- it moves as the mouse goes down (not after the game's few pixels of drag: it would trail the mouse)
 local function MouseDown(f, button) if button == "LeftButton" then DragStart(f) end end
 local function MouseUp(f, button)
     if button == "LeftButton" then DragStop(f) return end
-    if button == "RightButton" and IsShiftKeyDown and IsShiftKeyDown() and G.On() and Saved(f) then G.SnapBack(f) end
+    if button == "RightButton" and IsShiftKeyDown and IsShiftKeyDown() and G.On() and Saved(f) then G.SnapBack(f); BackShown(f) end
 end
 
+-- the back button at the strip's right end: shown on a window you've moved – a click, back where the game has it
+function BackShown(f)
+    local g = grips[f]
+    if g and g.back then g.back:SetShown(G.On() and Saved(f) ~= nil and not Full(f)) end
+end
+G.BackShown = BackShown
 -- the strip over its title bar (shown while on; not on the full-screen map)
 local function Grip(f)
     local g = grips[f]
@@ -223,10 +231,28 @@ local function Grip(f)
         g:SetScript("OnDragStart", function() DragStart(f) end)   -- (held already: nothing)
         g:SetScript("OnDragStop", function() DragStop(f) end)
         g:SetScript("OnHide", function() DragStop(f) end)
+        local okB, b = pcall(CreateFrame, "Button", nil, g)
+        if okB and b then
+            b:SetSize(18, 18)
+            b:SetPoint("RIGHT", g, "RIGHT", -2, 0)
+            b:SetNormalTexture("Interface\\Buttons\\UI-RefreshButton")
+            b:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
+            b:SetScript("OnClick", function() G.SnapBack(f); BackShown(f) end)
+            b:SetScript("OnEnter", function(self)
+                GameTooltip:SetOwner(self, "ANCHOR_TOP")
+                GameTooltip:SetText("Back where the game has it")
+                GameTooltip:AddLine("You moved this window – a click puts it back (Shift-right-click it does too).", 1, 1, 1, true)
+                GameTooltip:Show()
+            end)
+            b:SetScript("OnLeave", GameTooltip_Hide)
+            b:Hide()
+            g.back = b
+        end
     end
     local lv = Plain(f:GetFrameLevel())
     if lv then pcall(g.SetFrameLevel, g, math.min(9000, lv + GRIP_LIFT)) end   -- (above what fills the window)
     g:SetShown(G.On() and not Full(f))
+    BackShown(f)
 end
 G.Grip = function(f) return grips[f] end   -- (tests)
 
@@ -294,6 +320,7 @@ function G.SnapBack(f)
         if NPC[name] then for n in pairs(NPC) do d.winPos[n] = nil end end
     end
     Back(f)
+    for w in pairs(grips) do BackShown(w) end
     return true
 end
 function G.SnapBackAll()
@@ -303,6 +330,7 @@ function G.SnapBackAll()
     for _ in pairs(was) do c = c + 1 end
     if d then d.winPos = {} end
     for f, name in pairs(taken) do if was[name] or was[Key(name)] or (NPC[name] and was.GossipFrame) then Back(f) end end
+    for w in pairs(grips) do BackShown(w) end
     if c == 0 then Say("Snap back: no window moved – each one is where the game puts it.")
     else Say("Snap back: " .. c .. " window" .. (c == 1 and "" or "s") .. " back where the game had " .. (c == 1 and "it" or "them") .. ".") end
     return c
@@ -323,7 +351,7 @@ function ns.SetMoveWindows(v)
     else
         for f in pairs(taken) do if Saved(f) then Back(f) end end   -- (where you put them is kept)
     end
-    for f, g in pairs(grips) do g:SetShown(G.On() and not Full(f)) end
+    for f, g in pairs(grips) do g:SetShown(G.On() and not Full(f)); BackShown(f) end
 end
 -- /wx windows here: the window under the mouse – taken or not, and why it won't move
 local function Label(f)
