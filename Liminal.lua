@@ -62,9 +62,14 @@ local function OtherZone(t, area)
     for _, o in ipairs(L.TOWNS) do if o[2]:lower() == a then return true end end
     return false
 end
-L.TEXT = "Hi! Are you resting in {town} (an inn or the city)? Could you invite me for a moment? I'd use a Scroll of "
-    .. "Liminal Passage to come to you, and leave right after. Thanks!"
-L.THANKS = "Thanks a lot!"
+-- the whisper: yours (Your whisper in the window), else one of these – picked at random, so it isn't the same each time
+L.TEXTS = {
+    "hey, you in {town}? could you give me a quick invite so I can use my liminal scroll to get there? I'll leave right after, ty!",
+    "hi! mind a quick invite? I'm trying to get to {town} with a liminal passage scroll – I'll drop group right after :)",
+    "hey, sorry to bother – are you in {town}? a quick inv would let me port there with my liminal scroll, I'll leave straight away. thanks!",
+}
+L.TEXT = L.TEXTS[1]
+L.THANKS = "thanks a lot!"
 
 local function db() return ns.db end
 local function Plain(v)
@@ -205,7 +210,7 @@ end
 function L.Text()
     local t = L.Dest()
     local s = db() and db().liminalText
-    if type(s) ~= "string" or s:gsub("%s", "") == "" then s = L.TEXT end
+    if type(s) ~= "string" or s:gsub("%s", "") == "" then s = L.TEXTS[math.random(#L.TEXTS)] end
     return (s:gsub("{town}", t and t[1] or "your town"))
 end
 function L.Asked(name)
@@ -498,44 +503,47 @@ function L.Paint()
     win.thanks:SetShown(L.target ~= nil)
     win.accept:SetChecked(db().liminalAccept ~= false)
 end
--- the towns: two columns (the cities and the neutral towns · your side's), the current one marked
-function L.TownMenu(anchor)
-    local m = L.menu
-    if not m then
-        m = CreateFrame("Frame", "WatchXLiminalTowns", UIParent)
-        m:SetFrameStrata("FULLSCREEN_DIALOG")
-        m:SetClampedToScreen(true)
-        m:EnableMouse(true)
-        ns.Kit.Flat(m, 1)
-        m.rows, m.heads = {}, {}
-        tinsert(UISpecialFrames, "WatchXLiminalTowns")
-        if ns.MenuAutoClose then ns.MenuAutoClose(m) end
-        L.menu = m
-    end
-    if m:IsShown() and m.anchor == anchor then m:Hide() return end
-    m.anchor = anchor
-    local A, COL_W, RH = ns.Kit.ACCENT, 190, 18
-    local cur, side = db().liminalDest, L.Side()
-    local cols = { { { "CITIES" } }, { { side:upper() .. " TOWNS" } } }
+-- the towns by land, so one's found at a glance: the cities (and Forever's new lands) · the Eastern Kingdoms ·
+-- Kalimdor – each A to Z, its zone in grey, a neutral town marked; a search box on top (town or zone; Enter: the first)
+local LAND = {}
+for _, z in ipairs({ "Stormwind City", "Ironforge", "Undercity", "Stranglethorn Vale", "Eastern Plaguelands", "Elwynn Forest",
+        "Dun Morogh", "Loch Modan", "Westfall", "Redridge Mountains", "Duskwood", "Wetlands", "Hillsbrad Foothills",
+        "Arathi Highlands", "The Hinterlands", "Blasted Lands", "Alterac Mountains", "Tirisfal Glades", "Silverpine Forest",
+        "Badlands", "Swamp of Sorrows" }) do LAND[z] = "ek" end
+for _, z in ipairs({ "Darnassus", "Orgrimmar", "Thunder Bluff", "Tanaris", "The Barrens", "Winterspring", "Silithus",
+        "Mount Hyjal", "Teldrassil", "Darkshore", "Ashenvale", "Stonetalon Mountains", "Desolace", "Dustwallow Marsh", "Feralas",
+        "Azshara", "Durotar", "Mulgore", "Thousand Needles" }) do LAND[z] = "kal" end
+function L.Land(t) return t.city and "city" or LAND[t[2]] or "new" end
+-- the towns that match the search (town or zone, any part), in their columns: { { heading }, town, … } ×3
+function L.TownColumns(find)
+    find = (find or ""):lower():gsub("^%s+", ""):gsub("%s+$", "")
+    local by = { city = {}, new = {}, ek = {}, kal = {} }
     for _, t in ipairs(L.Towns()) do
-        if t.city then table.insert(cols[1], t) end
+        if find == "" or t[1]:lower():find(find, 1, true) or t[2]:lower():find(find, 1, true) then
+            table.insert(by[L.Land(t)], t)
+        end
     end
-    table.insert(cols[1], { "NEUTRAL TOWNS" })
-    for _, t in ipairs(L.Towns()) do
-        if not t.city and not t[3] then table.insert(cols[1], t) end
-        if not t.city and t[3] then table.insert(cols[2], t) end
+    for _, list in pairs(by) do table.sort(list, function(x, y) return x[1] < y[1] end) end
+    local cols = { {}, {}, {} }
+    local function add(c, head, list)
+        if #list == 0 then return end
+        if #cols[c] > 0 then cols[c][#cols[c] + 1] = { "" } end
+        cols[c][#cols[c] + 1] = { head }
+        for _, t in ipairs(list) do cols[c][#cols[c] + 1] = t end
     end
-    if #cols[2] > #cols[1] + 2 then   -- (many: the rest in a third column, level with the first)
-        local half, rest = math.ceil(#cols[2] / 2), { { "" } }
-        for i = half + 1, #cols[2] do rest[#rest + 1] = cols[2][i] end
-        for i = #cols[2], half + 1, -1 do cols[2][i] = nil end
-        cols[3] = rest
-    end
-    local nr, nh, most = 0, 0, 0
+    add(1, "CITIES", by.city); add(1, "NEW LANDS", by.new)
+    add(2, "EASTERN KINGDOMS", by.ek); add(3, "KALIMDOR", by.kal)
+    return cols
+end
+local function FillTowns(m)
+    local A, COL_W, RH, TOP = ns.Kit.ACCENT, 200, 18, 38
+    local cur = db().liminalDest
+    local cols = L.TownColumns(m.box:GetText())
+    local nr, nh, most, first = 0, 0, 0, nil
     for c, list in ipairs(cols) do
         for i, t in ipairs(list) do
-            local x, y = 8 + (c - 1) * COL_W, -8 - (i - 1) * RH
-            if not t[2] then   -- a heading
+            local x, y = 8 + (c - 1) * COL_W, -TOP - (i - 1) * RH
+            if not t[2] then   -- a heading (or a gap)
                 nh = nh + 1
                 local h = m.heads[nh]
                 if not h then
@@ -565,8 +573,10 @@ function L.TownMenu(anchor)
                     m.rows[nr] = r
                 end
                 r.town = t[1]
-                r.words:SetText((t[1] == cur and "|cffffd100> " or "|cffffffff") .. t[1]
-                    .. (t[1] ~= t[2] and ("  |cff8a8a8a" .. t[2] .. "|r") or "|r"))
+                first = first or t[1]
+                r.words:SetText((t[1] == cur and "|cffffd100> " or "|cffffffff") .. t[1] .. "|r"
+                    .. (t[1] ~= t[2] and ("  |cff8a8a8a" .. t[2] .. "|r") or "")
+                    .. ((not t.city and not t[3]) and "  |cff7fbfff·|r" or ""))
                 r:ClearAllPoints(); r:SetPoint("TOPLEFT", m, "TOPLEFT", x, y)
                 r:Show()
             end
@@ -575,10 +585,49 @@ function L.TownMenu(anchor)
     end
     for i = nr + 1, #m.rows do m.rows[i]:Hide() end
     for i = nh + 1, #m.heads do m.heads[i]:Hide() end
-    m:SetSize(16 + #cols * COL_W, 16 + most * RH)
+    m.first = first
+    m.none:SetShown(nr == 0)
+    m:SetSize(16 + 3 * COL_W, TOP + 8 + math.max(1, most) * RH + 6)
+end
+function L.TownMenu(anchor)
+    local m = L.menu
+    if not m then
+        m = CreateFrame("Frame", "WatchXLiminalTowns", UIParent)
+        m:SetFrameStrata("FULLSCREEN_DIALOG")
+        m:SetClampedToScreen(true)
+        m:EnableMouse(true)
+        ns.Kit.Flat(m, 1)
+        m.rows, m.heads = {}, {}
+        tinsert(UISpecialFrames, "WatchXLiminalTowns")
+        if ns.MenuAutoClose then ns.MenuAutoClose(m) end
+        m.box = CreateFrame("EditBox", nil, m, "InputBoxTemplate")
+        m.box:SetSize(220, 20)
+        m.box:SetPoint("TOPLEFT", m, "TOPLEFT", 16, -8)
+        m.box:SetAutoFocus(false)
+        m.box:SetScript("OnTextChanged", function() FillTowns(m) end)
+        m.box:SetScript("OnEnterPressed", function(self)
+            local t = m.first
+            self:ClearFocus(); m:Hide()
+            if t then L.SetDest(t) end
+        end)
+        m.box:SetScript("OnEscapePressed", function(self) self:ClearFocus(); m:Hide() end)
+        local hint = m:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+        hint:SetPoint("LEFT", m.box, "RIGHT", 10, 0)
+        hint:SetText("Search a town or zone – Enter: the first  ·  |cff7fbfff·|r neutral")
+        m.none = m:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+        m.none:SetPoint("TOPLEFT", m, "TOPLEFT", 16, -42)
+        m.none:SetText("No town by that name.")
+        m:HookScript("OnHide", function(self) self.box:ClearFocus() end)
+        L.menu = m
+    end
+    if m:IsShown() and m.anchor == anchor then m:Hide() return end
+    m.anchor = anchor
+    m.box:SetText("")
+    FillTowns(m)
     m:ClearAllPoints()
     m:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -2)
     m:Show()
+    m.box:SetFocus()
 end
 local function Build()
     if win then return win end
@@ -662,7 +711,8 @@ local function Build()
     win.text:SetScript("OnEnterPressed", Store)
     win.text:SetScript("OnEditFocusLost", Store)
     win.text:SetScript("OnEscapePressed", function(self) self:SetText(db().liminalText or L.TEXT); self:ClearFocus() end)
-    win.text:SetScript("OnEnter", function(self) K.Tip(self, "Your whisper", "{town} becomes where to. Empty: the normal one.") end)
+    win.text:SetScript("OnEnter", function(self) K.Tip(self, "Your whisper", "Click it and write your own – {town} becomes where to.",
+        "Left as it is (or empty): one of WatchX's few, picked at random each time.") end)
     win.text:SetScript("OnLeave", GameTooltip_Hide)
     win.foot = win:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     win.foot:SetPoint("BOTTOMLEFT", win, "BOTTOMLEFT", 18, 14)

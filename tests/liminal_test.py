@@ -147,7 +147,7 @@ check(ev('WatchXLiminalPass:IsShown()'), "open again: still in their group, the 
 
 # Thanks & leave
 ex('click(WatchXLiminal.thanks)')
-check(ev('last()') == "WHISPER>Anna:Thanks a lot!" and ev('LEFT') == 1, "Thanks & leave: a thank-you and out of the group")
+check(ev('last()') == "WHISPER>Anna:thanks a lot!" and ev('LEFT') == 1, "Thanks & leave: a thank-you and out of the group")
 check(not ev('WatchXLiminalPass:IsShown()') and not ev('WatchXLiminal.thanks:IsShown()'), "the button gone")
 
 # not resting, no scroll: said at the top
@@ -197,6 +197,19 @@ check(all(n in names for n in ["Summit of Eternity", "Elderwild", "Farholde Keep
 check("Nighthaven" not in names, "not Moonglade: no inn there")
 ex('click(WatchXLiminal.dest)')
 check(ev('WatchXLiminalTowns:GetWidth()') > 500, "many towns: three columns")
+heads = ev('(function() local o = {} for _, h in ipairs(L.menu.heads) do if h:IsShown() then o[#o + 1] = h:GetText() end end return table.concat(o, ",") end)()')
+check(all(h in str(heads) for h in ["CITIES", "EASTERN KINGDOMS", "KALIMDOR", "NEW LANDS"]), "by land: cities, Eastern Kingdoms, Kalimdor, new lands (%s)" % heads)
+SHOWN = '(function() local o = {} for _, r in ipairs(L.menu.rows) do if r:IsShown() then o[#o + 1] = r.town end end return table.concat(o, ",") end)()'
+ek = str(ev('(function() local c = L.TownColumns("")[2]; local o = {} for _, t in ipairs(c) do if t[2] then o[#o + 1] = t[1] end end return table.concat(o, ",") end)()')).split(",")
+check(ek == sorted(ek) and "Booty Bay" in ek and "Goldshire" in ek, "each land A to Z: " + ",".join(ek[:5]) + " …")
+ex('L.menu.box:SetText("boot"); L.menu.box:GetScript("OnTextChanged")(L.menu.box)')
+check(ev(SHOWN) == "Booty Bay", "search \"boot\": Booty Bay only (%s)" % ev(SHOWN))
+ex('L.menu.box:SetText("riverglades"); L.menu.box:GetScript("OnTextChanged")(L.menu.box)')
+check(set(str(ev(SHOWN)).split(",")) == {"Powderfuse Port", "Farholde Keep"}, "a zone: its towns (%s)" % ev(SHOWN))
+ex('L.menu.box:GetScript("OnEnterPressed")(L.menu.box)')
+check(ev('NS.db.liminalDest') == "Farholde Keep" and not ev('WatchXLiminalTowns:IsShown()'), "Enter: the first – picked, the menu shut")
+ex('click(WatchXLiminal.dest)')
+check(ev('L.menu.box:GetText()') == "" and len(str(ev(SHOWN)).split(",")) > 20, "opened again: the search empty, all the towns")
 ex('WatchXLiminalTowns:Hide()')
 
 # right-click one in your group: "Liminal Passage to …" – a secure button of WatchX's over the menu's entry
