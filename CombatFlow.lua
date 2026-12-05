@@ -541,7 +541,17 @@ end
 function F.Crowd(unit)
     if Plain(UnitIsTapDenied and UnitIsTapDenied(unit)) == true then return true end
     local t = unit .. "target"
-    return Plain(UnitIsPlayer(t)) == true and Plain(UnitIsUnit(t, "player")) ~= true
+    if Plain(UnitIsPlayer(t)) == true and Plain(UnitIsUnit(t, "player")) ~= true then return true end
+    -- another player's nameplate whose target it is
+    local ok, plates = pcall(function() return C_NamePlate and C_NamePlate.GetNamePlates and C_NamePlate.GetNamePlates() end)
+    if ok and type(plates) == "table" then
+        for _, p in ipairs(plates) do
+            local u = p.namePlateUnitToken or (type(p.UnitFrame) == "table" and p.UnitFrame.unit)
+            if type(u) == "string" and Plain(UnitIsPlayer(u)) == true and Plain(UnitIsUnit(u, "player")) ~= true
+                and Plain(UnitIsUnit(u .. "target", unit)) == true then return true end
+        end
+    end
+    return false
 end
 -- your pet's? (for a hit on unit): its cast just now, or its swing
 function F.PetHit(unit, school)
@@ -678,10 +688,11 @@ function F.Mine(school, heal)
     -- the rest: no icon (it could be any spell – only one WatchX knows gets its icon); your swing: your weapon
     local icon = (physical and swing) and F.SwingIcon() or nil
     local group = IsInGroup and IsInGroup()
-    if not group and not F.Crowd("target") then return true, icon, "you're alone on it" end
+    local pvp = Plain(UnitIsPlayer("target")) == true   -- (a player: anyone about may be hitting them – the game won't say)
+    if not group and not pvp and not F.Crowd("target") then return true, icon, "you're alone on it" end
     if Opt("flowGroupAll") == true then return true, icon, "everyone's (your setting)" end
     if physical and swing then return true, F.SwingIcon(), "your swing" end
-    return false, nil, ("not shown: %s, not just after your cast, no DoT of yours in its school"):format(group and "in a group" or "someone else on it")
+    return false, nil, ("not shown: %s, not just after your cast, no DoT of yours in its school"):format(group and "in a group" or pvp and "a player (others may hit them too)" or "someone else on it")
 end
 -- /wx flow why: the next hits the game tells of on your target, and whether they were shown
 F.SCHOOLNAME = { [1] = "physical", [2] = "holy", [4] = "fire", [8] = "nature", [16] = "frost", [32] = "shadow", [64] = "arcane" }
@@ -1552,7 +1563,7 @@ function ns.BuildFlowSettings()
     check("As your spells land", "a Frostbolt's number when it hits, not as it leaves your hands – from how far your target is", "flowLand")
     check("Your pet's hits", "a little smaller, its face beside them (its spell's icon) – on your target, and on the one it fights if that's another", "flowPet")
     check("Your hits on other mobs too", "area spells, cleaves, channels: Arcane Explosion, Blizzard, Whirlwind … – over each mob it hits", "flowAoe")
-    check("Others' hits too", "everyone's on your target · off: yours only when others fight it (in a group, a mob someone else tagged, one fighting another player) – just after your cast, your DoTs' ticks, your swings  ·  /wx flow why", "flowGroupAll")
+    check("Others' hits too", "everyone's on your target · off: yours only when others may hit it too (in a group, a player, a mob someone else tagged or fighting another player) – just after your cast, your DoTs' ticks, your swings  ·  /wx flow why", "flowGroupAll")
     check("After a fight: damage and DPS", "yours, and how long it took", "flowSummary")
     heading("WHAT YOU GET  |cff999999(the top lane)|r")
     check("Top lane", "off: none of the lines below", "flowNote")

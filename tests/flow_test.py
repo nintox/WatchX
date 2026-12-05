@@ -249,11 +249,16 @@ fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-C", 133); hit("target", "WOUND"
 TAPPED = false; local oIP, oUU = UnitIsPlayer, UnitIsUnit
 UnitIsPlayer = function(u) if u == "targettarget" then return true end return oIP(u) end
 tick(3); n = #LOG; hit("target", "WOUND", "", 67, 32); CROWD3 = #LOG - n
+UnitIsPlayer = function(u) if u == "target" then return true end return oIP(u) end
+tick(3); n = #LOG; hit("target", "WOUND", "", 69, 32); CROWD5 = #LOG - n
+fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-P", 133); hit("target", "WOUND", "", 302, 4); CROWD6 = txt("out")
 UnitIsPlayer = oIP; tick(3); n = #LOG; hit("target", "WOUND", "", 68, 32); CROWD4 = #LOG - n
 UnitIsTapDenied = nil; GROUP = true''')
 check(ev('CROWD1') == 0, "alone, a mob someone else tagged: their shadow bolt on it isn't yours")
 check(ev('CROWD2') == "301", "…your own Fireball on it still shows")
 check(ev('CROWD3') == 0, "alone, a mob fighting another player: their hit isn't yours")
+check(ev('CROWD5') == 0, "alone, PvP: another's hit on the enemy player isn't yours")
+check(ev('CROWD6') == "302", "…your own Fireball on them shows")
 check(ev('CROWD4') == 1, "alone, nobody else on it: shown (as before)")
 
 # your DoTs: each tick yours – in a group too – with the spell's icon (its school learnt from your cast)
