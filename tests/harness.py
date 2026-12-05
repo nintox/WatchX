@@ -66,6 +66,7 @@ function methods:SetCooldownFromDurationObject(o) self.__cdObj=o; self.__cd=nil 
 function methods:GetCountdownFontString() if not self.__cfs then self.__cfs=NewFrame("FontString") end return self.__cfs end
 function methods:SetVertexColor(r,g,b,a) self.__vc={r,g,b,a} end function methods:GetVertexColor() local c=self.__vc or {1,1,1,1}; return c[1],c[2],c[3],c[4] end
 function methods:SetClipsChildren(v) self.__clips = v and true or nil end
+function methods:SetOrientation(o) self.__orient = o end function methods:SetFillStyle(f) self.__fill = f end
 function methods:GetStatusBarTexture() if not self.__sbt then self.__sbt = NewFrame("Texture"); self.__sbt.__parent = self end return self.__sbt end
 function methods:SetStatusBarColor(r,g,b,a) self.__sbc={r,g,b,a} end function methods:GetStatusBarColor() local c=self.__sbc or {1,1,1,1}; return c[1],c[2],c[3],c[4] end
 function methods:SetDrawLayer(l,s) self.__layer=l; self.__sub=s or 0 end function methods:GetDrawLayer() return self.__layer, self.__sub end

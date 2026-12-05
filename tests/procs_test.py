@@ -379,6 +379,8 @@ F = 'artg(400670).b.wxFace'
 check(ev('artg(400670).b.tbar == %s.tbar and artg(400670).b.tdir == 1' % F) and ev('%s.clipL.__clips and %s.clipR.__clips' % (F, F))
       and ev('%s.dim.a:IsShown() and %s.dim.b:IsShown()' % (F, F)),
       "the count down: the game's time left drives a hidden bar, the pictures cut to it, a faint copy behind")
+check(ev('%s.tbar.__fill' % F) in (2, "CENTER") and ev('%s.tbar.__orient' % F) == "VERTICAL" and ev('artg(122).b.wxFace.tbar.__orient') == "HORIZONTAL",
+      "…emptying toward the middle: a side one from both ends, a top one from both sides")
 ex('NS.db.procTime = "off"; NS.ProcLayout()')
 check(ev('artg(400670).b.tbar == nil and not %s.clipL.__clips and not %s.dim.a:IsShown()' % (F, F)), "Time left Off: no count down, the whole pictures")
 ex('NS.db.procTime = nil; NS.ProcLayout()')

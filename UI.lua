@@ -21389,6 +21389,7 @@ do (function()
                 face.timed = nil
                 pcall(face.tbar.SetValue, face.tbar, 1)
             end
+            if face.tbar.SetOrientation then pcall(face.tbar.SetOrientation, face.tbar, g.top and "HORIZONTAL" or "VERTICAL") end
             face.tbar:ClearAllPoints()
             face.tbar:SetPoint("TOPLEFT", face.p.a, "TOPLEFT")
             face.tbar:SetPoint("BOTTOMRIGHT", g.top and face.p.a or face.p.b, "BOTTOMRIGHT")
@@ -21434,7 +21435,10 @@ do (function()
         -- the count down (Time left not Off): the game's own time left drives a bar no one sees, the pictures cut to
         -- its fill (clipping frames) – they drain from the top as the proc runs out, a faint copy shows what's gone
         local tbar = CreateFrame("StatusBar", nil, face)
-        if tbar.SetOrientation then pcall(tbar.SetOrientation, tbar, "VERTICAL") end
+        if tbar.SetFillStyle then   -- (from the middle out: as it runs out, each picture empties toward its middle)
+            local center = Enum and Enum.StatusBarFillStyle and Enum.StatusBarFillStyle.Center
+            if not (center and pcall(tbar.SetFillStyle, tbar, center)) then pcall(tbar.SetFillStyle, tbar, "CENTER") end
+        end
         if tbar.SetStatusBarTexture then pcall(tbar.SetStatusBarTexture, tbar, "Interface\\Buttons\\WHITE8x8") end
         if tbar.SetStatusBarColor then pcall(tbar.SetStatusBarColor, tbar, 0, 0, 0, 0) end
         face.tbar = tbar
@@ -22162,7 +22166,7 @@ do (function()
         stepper("Proc art distance", "the game's proc art: further out from the middle (0: where the game has them)", "procArtGap", 0, 5, -60, 160, " px")
         stepper("Space between", "how close – below 0 their edges overlap; the examples show it while this page is open",
             "procGap", 8, 2, -8, 80, " px")
-        choice("Time left", "on each icon – the game counts it down, in a fight too; the proc art drains from the top as it runs out",
+        choice("Time left", "on each icon – the game counts it down, in a fight too; the proc art empties toward its middle as it runs out",
             { { "num", "Seconds" }, { "sweep", "A dark sweep" }, { "both", "Both" }, { "off", "Off" } }, TimeMode,
             function(v) db().procTime = (v ~= "num") and v or nil; ns.ProcLayout() end)
         choice("Opacity", nil, { { 0.85, "A little faded" }, { 1, "Full" }, { 0.7, "Faded" }, { 0.55, "Very faded" } }, val("procAlpha", 0.85))
@@ -22840,7 +22844,7 @@ do (function()
         { v = "2.50.0", items = {
             { "Restock at vendors", "Talk to a vendor and WatchX lists what you're short of with the total price – click Buy – up to the max you set for your bags, never more: your class's reagents (Rune of Teleportation, Arcane Powder, Holy Candle, seeds, Ankh, Flash Powder …) and anything you add – drop an item on the page (arrows, food, vials …). Never more than Spend at most a visit. It's off until you switch it on: Settings > Restock.",
               "Interface\\Icons\\INV_Misc_Bag_10", function() if ns.OpenWindow then ns.OpenWindow("restock") end end },
-            { "Class procs: the game's proc art", "Your procs can show as the game's own patterns round you – Fingers of Frost's ice on both sides, a frozen target's ice above, Nightfall, Sudden Death, Arcane Missiles … – instead of icons, in a fight too. Settings > Procs & cooldowns > Look: The game's proc art (or in the setup guide). As the game does it: in the middle of the screen, a side one on both sides, a top one above (its own place, apart from the icons' – move it in Unlock if you like). On the page: Proc art size and distance, a Picture button by each proc to pick its pattern yourself, and the ticks under What shows for which procs show at all. Fingers of Frost as the game: one stack the left one alone, two both sides, no number. The ones shown from so many stacks – Heating Up, Unsealed Wrath, Maelstrom Weapon – the game shows from them, in a fight too. And they count down: each picture drains from the top as its proc runs out, a faint copy showing what's gone (the game's own time left, in a fight too – Time left: Off for whole pictures). Test goes round all of yours, one in each place at a time; Unlock shows one in each place – the procs you've had last – round Class procs: their middle, the handle to move them by.",
+            { "Class procs: the game's proc art", "Your procs can show as the game's own patterns round you – Fingers of Frost's ice on both sides, a frozen target's ice above, Nightfall, Sudden Death, Arcane Missiles … – instead of icons, in a fight too. Settings > Procs & cooldowns > Look: The game's proc art (or in the setup guide). As the game does it: in the middle of the screen, a side one on both sides, a top one above (its own place, apart from the icons' – move it in Unlock if you like). On the page: Proc art size and distance, a Picture button by each proc to pick its pattern yourself, and the ticks under What shows for which procs show at all. Fingers of Frost as the game: one stack the left one alone, two both sides, no number. The ones shown from so many stacks – Heating Up, Unsealed Wrath, Maelstrom Weapon – the game shows from them, in a fight too. And they count down: each picture empties toward its middle as its proc runs out, a faint copy showing what's gone (the game's own time left, in a fight too – Time left: Off for whole pictures). Test goes round all of yours, one in each place at a time; Unlock shows one in each place – the procs you've had last – round Class procs: their middle, the handle to move them by.",
               "Interface\\Icons\\Spell_Frost_FrostShock", function() if ns.OpenProcSettings then ns.OpenProcSettings() end end },
             { "Liminal Passage: thanks & leave by itself", "Used the scroll on one you asked? Once you're there, WatchX thanks them in a whisper and leaves their group for you – no button to press. The tick Thanks & leave when there, in the window (on at first). Passage now targets them first – the scroll goes to your target – and long names fit their buttons (Passage, and the town: Light's Hope Chapel alone when its zone has no room).",
               "Interface\\Icons\\INV_Scroll_05", function() if ns.Liminal then ns.Liminal.Open() end end },
