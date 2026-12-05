@@ -344,6 +344,19 @@ ex('NS.db.resFX = "frost"; NS.db.resTexture = nil; NS.RefreshResources()')
 check(ev('WatchXResources.hp.sb.fx.glow:IsShown()') == True, "an effect (Frost): crisp, its glow on")
 check(str(ev('WatchXResources.hp.sb.colorKey')).startswith("frost"), "painted in it")
 ex('NS.db.resFX = nil; NS.db.resHpColor = nil; NS.db.resShow = nil; NS.RefreshResources()')
+# the game's colours: its health green, its energy yellow – on its shiny bar (Plain's bar to start)
+VC = '(function(b) local r, g, bl = b.sb.fill:GetVertexColor() return string.format("%.2f,%.2f,%.2f", r, g, bl) end)'
+ex('_oPT2 = PT; PT = 3; NS.db.resShow = "always"; NS.db.resFX = "plain"; NS.db.resTexture = nil; NS.RefreshResources()')
+check(ev(VC + '(WatchXResources.hp)') == "0.00,1.00,0.00" and ev(VC + '(WatchXResources.mp)') == "1.00,1.00,0.00",
+      "the game's colours: health green, energy yellow (%s · %s)" % (ev(VC + '(WatchXResources.hp)'), ev(VC + '(WatchXResources.mp)')))
+check(ev('WatchXResources.hp.sb.fill:GetTexture()') == "Interface\\TargetingFrame\\UI-StatusBar", "…on the game's shiny bar to start")
+ex('PT = 0; NS.RefreshResources()')
+check(ev(VC + '(WatchXResources.mp)') == "0.00,0.00,1.00", "…mana: the game's blue")
+ex('NS.db.resFX = "frost"; NS.db.resTexture = "flat"; NS.db.resHpColor = { 1, 0, 0 }; NS.OpenWindow("resources"); tick(0.3)')
+ex('local g = WatchXResourceOptions.gameLook; g:GetScript("OnClick")(g)')
+check(ev('NS.db.resFX') == "plain" and ev('NS.db.resTexture') == "shiny" and ev('NS.db.resHpColor') is None
+      and ev(VC + '(WatchXResources.hp)') == "0.00,1.00,0.00", "The game's look: Plain, the shiny bar, the game's colours – in one click")
+ex('NS.CloseWindow(); WatchXResourceOptions:Hide(); tick(0.3); PT = _oPT2; NS.db.resFX, NS.db.resTexture, NS.db.resShow = nil, nil, nil; NS.RefreshResources()')
 
 # the order: health on top – or flipped, your mana on top (Settings: Order; unlocked, right-click: Flip; the guide's tick)
 TOPY = '(function(h) local _, _, _, _, y = h:GetPoint(1) return y end)'
