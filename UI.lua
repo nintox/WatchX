@@ -16421,7 +16421,10 @@ do (function()
     -- where it sits: flush on top of the target frame (as wide as its name bar), or where you put it
     function ns.RangePlace()
         if not fr then return end
-        fr:ClearAllPoints()
+        -- (the target frame's place can be a secret number now and then – a target the game hides it for: a number
+        -- or nothing, and nothing to go on: left where it is)
+        local function N(v) v = Plain(v) return type(v) == "number" and v or nil end
+        local function Get(o, m) return o and o[m] and N(o[m](o)) end
         local tf = db().rangeAttach == true and _G.TargetFrame
         if tf then
             -- as wide as its bars, and above the name bar (Forever's own: measured from where the name sits)
@@ -16429,32 +16432,35 @@ do (function()
             local nudge = tonumber(db().rangeNudge) or 0
             -- measured, then placed on the screen at that spot – not anchored to it: the target frame is protected,
             -- and a frame hanging on it gets blocked by the game in a fight (seen: ADDON_ACTION_BLOCKED 5 a second)
-            local es = fr:GetEffectiveScale()
-            local hes = hb and hb:GetEffectiveScale()
-            local hbTop, hbL, hbR = hb and hb:GetTop(), hb and hb:GetLeft(), hb and hb:GetRight()
-            if hbTop and hbL and hbR then
+            local es = N(fr:GetEffectiveScale()) or 1
+            local hes = Get(hb, "GetEffectiveScale")
+            local hbTop, hbL, hbR = Get(hb, "GetTop"), Get(hb, "GetLeft"), Get(hb, "GetRight")
+            if hes and hbTop and hbL and hbR then
                 local name = tf.name or _G.TargetFrameTextureFrameName
-                local nTop = name and name.GetTop and name:GetTop()
-                local nes = nTop and name:GetEffectiveScale()
+                local nTop = Get(name, "GetTop")
+                local nes = nTop and Get(name, "GetEffectiveScale")
                 local up   -- screen pixels above the bar's top: the name's top and the rest of its bar's edge
-                if nTop and nTop * nes > hbTop * hes then up = nTop * nes - hbTop * hes + 9 * es
-                else up = (hb:GetHeight() or 12) * hes + 12 * es end   -- (not laid out yet: a bar's height up)
+                if nTop and nes and nTop * nes > hbTop * hes then up = nTop * nes - hbTop * hes + 9 * es
+                else up = (Get(hb, "GetHeight") or 12) * hes + 12 * es end   -- (not laid out yet: a bar's height up)
                 local x, y = hbL * hes - 3 * es, hbTop * hes + up + nudge * es
+                fr:ClearAllPoints()
                 fr:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", x / es, y / es)
                 fr:SetWidth(((hbR - hbL) * hes + 6 * es) / es)
             else
-                local tl, tt, tr = tf:GetLeft(), tf:GetTop(), tf:GetRight()
-                if tl and tt and tr then
-                    local tes = tf:GetEffectiveScale()
+                local tl, tt, tr, tes = Get(tf, "GetLeft"), Get(tf, "GetTop"), Get(tf, "GetRight"), Get(tf, "GetEffectiveScale")
+                if tl and tt and tr and tes then
+                    fr:ClearAllPoints()
                     fr:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", tl * tes / es, tt * tes / es + nudge)
                     fr:SetWidth((tr - tl) * tes / es)
-                else
+                elseif not (fr.attached and fr:GetNumPoints() > 0) then
+                    fr:ClearAllPoints()
                     LoadPoint(fr, "rangePoint", { "CENTER", "CENTER", 0, -120 })   -- (not laid out: where you put it)
-                end
+                end   -- (secret now: where it was put last)
             end
             fr.attached = true
         else
             fr.attached = nil
+            fr:ClearAllPoints()
             LoadPoint(fr, "rangePoint", { "CENTER", "CENTER", 0, -120 })
         end
     end
