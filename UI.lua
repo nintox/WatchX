@@ -21370,12 +21370,18 @@ do (function()
         face.count:ClearAllPoints()
         face.count:SetPoint("CENTER", face.p.a, "CENTER", 0, 0)
         -- one stack: the left one alone, two: both, no number (Fingers of Frost) – the game shows the right one's bar
-        -- from 2 stacks (we can't read them in a fight); the rest: both sides always, and their stacks
-        local half = ns.ProcArt.HALF[art] and not g.top and face.bar and b.SetApplicationBar and true or false
+        -- from 2 stacks (we can't read them in a fight); one shown only from so many (Heating Up: 3): all of it in the
+        -- bar, shown by the game from them; the rest: both sides always, and their stacks
+        local need = tonumber(g.stacks)
+        local half = not need and ns.ProcArt.HALF[art] and not g.top and face.bar and b.SetApplicationBar and true or false
+        if face.bar then face.p.a:SetParent(need and face.bar or face) end
         if face.bar and b.SetApplicationBar then
-            local ok = pcall(b.SetApplicationBar, b, face.bar, { minApplications = half and 2 or 0, maxApplications = 2 })
-            if not ok then half = false end   -- (the game wouldn't: both sides and the number, as before)
-        end
+            local ok = pcall(b.SetApplicationBar, b, face.bar, { minApplications = need or (half and 2 or 0), maxApplications = math.max(need or 2, 2) })
+            if not ok then
+                half = false   -- (the game wouldn't: both sides and the number, as before)
+                if need then face:Hide(); BOX.noBar = true; C_Timer.After(0, function() ns.Safe("procs", ns.ProcScan) end) end
+            end
+        elseif need then face:Hide(); BOX.noBar = true; C_Timer.After(0, function() ns.Safe("procs", ns.ProcScan) end) end
         if half ~= face.half then
             face.half = half
             if half then
@@ -21433,7 +21439,8 @@ do (function()
                         pcall(c.SetAuraProcessingPolicy, c, CustomAuraContainerAuraProcessingPolicy.None)
                     end
                     pcall(c.SetEnabled, c, true)
-                    local ng = { c = c, s = s, name = w.name, buttons = {}, on = false, top = x.place.top, step = x.place.step }
+                    local ng = { c = c, s = s, name = w.name, buttons = {}, on = false, top = x.place.top, step = x.place.step,
+                                 stacks = w.stacks }
                     local ok2, err = pcall(c.AddAuraGroup, c, GROUP, unit == "target" and "HARMFUL" or "HELPFUL", {
                         maxFrameCount = 1,
                         candidateFilters = { includeSpellIDs = set },
@@ -21510,7 +21517,9 @@ do (function()
         if BoxReady() and On() then
             local off = type(db().procOff) == "table" and db().procOff or {}
             for _, w in ipairs(list) do
-                local fit = w.ids and #w.ids > 0 and not w.stacks and (not w.reactive or w.aura) and not off[w.name]
+                -- (one shown only from so many stacks: with the art, in a group too – the game shows it from them, below;
+                -- not where the game wouldn't take the bar)
+                local fit = w.ids and #w.ids > 0 and (not w.stacks or (PA and not BOX.noBar)) and (not w.reactive or w.aura) and not off[w.name]
                         and not (w.own and w.aura)   -- (your own on the target may be its buff: not in the harmful group)
                         and not (not w.own and not w.aura and LongBuff(w.name, w.ids[1]))
                 if fit and PA then   -- (the game's proc art: a group of its own)
@@ -22791,7 +22800,7 @@ do (function()
         { v = "2.50.0", items = {
             { "Restock at vendors", "Talk to a vendor and WatchX lists what you're short of with the total price – click Buy – up to the max you set for your bags, never more: your class's reagents (Rune of Teleportation, Arcane Powder, Holy Candle, seeds, Ankh, Flash Powder …) and anything you add – drop an item on the page (arrows, food, vials …). Never more than Spend at most a visit. It's off until you switch it on: Settings > Restock.",
               "Interface\\Icons\\INV_Misc_Bag_10", function() if ns.OpenWindow then ns.OpenWindow("restock") end end },
-            { "Class procs: the game's proc art", "Your procs can show as the game's own patterns round you – Fingers of Frost's ice on both sides, a frozen target's ice above, Nightfall, Sudden Death, Arcane Missiles … – instead of icons, in a fight too. Settings > Procs & cooldowns > Look: The game's proc art (or in the setup guide). As the game does it: in the middle of the screen, a side one on both sides, a top one above (its own place, apart from the icons' – move it in Unlock if you like). On the page: Proc art size and distance, a Picture button by each proc to pick its pattern yourself, and the ticks under What shows for which procs show at all. Fingers of Frost as the game: one stack the left one alone, two both sides, no number. Test goes round all of yours, one in each place at a time; Unlock shows one in each place – the procs you've had last – round Class procs: their middle, the handle to move them by.",
+            { "Class procs: the game's proc art", "Your procs can show as the game's own patterns round you – Fingers of Frost's ice on both sides, a frozen target's ice above, Nightfall, Sudden Death, Arcane Missiles … – instead of icons, in a fight too. Settings > Procs & cooldowns > Look: The game's proc art (or in the setup guide). As the game does it: in the middle of the screen, a side one on both sides, a top one above (its own place, apart from the icons' – move it in Unlock if you like). On the page: Proc art size and distance, a Picture button by each proc to pick its pattern yourself, and the ticks under What shows for which procs show at all. Fingers of Frost as the game: one stack the left one alone, two both sides, no number. The ones shown from so many stacks – Heating Up, Unsealed Wrath, Maelstrom Weapon – the game shows from them, in a fight too. Test goes round all of yours, one in each place at a time; Unlock shows one in each place – the procs you've had last – round Class procs: their middle, the handle to move them by.",
               "Interface\\Icons\\Spell_Frost_FrostShock", function() if ns.OpenProcSettings then ns.OpenProcSettings() end end },
             { "Liminal Passage: thanks & leave by itself", "Used the scroll on one you asked? Once you're there, WatchX thanks them in a whisper and leaves their group for you – no button to press. The tick Thanks & leave when there, in the window (on at first). Passage now targets them first – the scroll goes to your target – and long names fit their buttons (Passage, and the town: Light's Hope Chapel alone when its zone has no room).",
               "Interface\\Icons\\INV_Scroll_05", function() if ns.Liminal then ns.Liminal.Open() end end },

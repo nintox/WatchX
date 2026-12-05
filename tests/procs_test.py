@@ -351,8 +351,8 @@ check(abs(ev('(select(4, artg(400670).b.wxFace.p.a:GetPoint()))') + 102.4) < 0.0
       "two side ones: the same place, as the game (not wider for each)")
 check(abs(ev('(select(5, artg(122).b.wxFace.p.a:GetPoint()))') - 102.4) < 0.01, "a top one: on top of the middle, as the game (102.4: the game's 256 at 0.8, halved)")
 ex('BUFF[400625] = 3; fire("UNIT_AURA", "player"); tick(0.3, 0.1)')
-check(ev('NS.ProcSlot(1).wxArt.a:GetTexture()') == 449490 and abs(ev('(select(4, NS.ProcSlot(1).wxArt.a:GetPoint()))') + 204.8) < 0.01,
-      "Hot Streak: outside Fingers of Frost, as the game showed them together (%s)" % ev('(select(4, NS.ProcSlot(1).wxArt.a:GetPoint()))'))
+check(ev('artg(400625).b.wxFace.p.a:GetTexture()') == 449490 and abs(ev('(select(4, artg(400625).b.wxFace.p.a:GetPoint()))') + 204.8) < 0.01,
+      "Hot Streak: outside Fingers of Frost, as the game showed them together (%s)" % ev('(select(4, artg(400625).b.wxFace.p.a:GetPoint()))'))
 ex('BUFF[400625] = nil; fire("UNIT_AURA", "player"); tick(0.3, 0.1)')
 h0 = ev('artg(400670).b.wxFace.p.a:GetHeight()')
 ex('NS.db.procArtSize = 200; NS.ProcLayout()')
@@ -368,18 +368,21 @@ check(ev('artg(400670).b.wxFace.p.a:GetTexture()') == 449494 and not ev('artg(40
       "picked: Fingers of Frost shows Sword and Board (a top one: above)")
 ex('NS.db.procArtFor = nil; NS.ProcScan(); NS.ProcLayout()')
 ex('BUFF[400625] = 3; fire("UNIT_AURA", "player"); tick(0.3, 0.1)')
-check("Heating Up" in ev('up()') and ev('NS.ProcSlot(1).wxArt.a:GetTexture()') == 449490 and not ev('NS.ProcSlot(1).icon:IsShown()'),
-      "Heating Up at 3 (shown by WatchX): Hot Streak's picture, no icon")
+check(ev('artg(400625) ~= nil and artg(400625).enabled == true and artg(400625).b.barMin') == 3
+      and ev('artg(400625).b.wxFace.p.a:GetParent() == artg(400625).b.bar and artg(400625).b.wxFace.p.b:GetParent() == artg(400625).b.bar')
+      and ev('artg(400625).b.gotCount ~= nil') and "Heating Up" not in ev('up()'),
+      "Heating Up with the art: a group of its own, all of it in the bar the game shows from 3 stacks – in a fight too")
+check(ev('artg(400670).b.wxFace.p.a:GetParent() == artg(400670).b.wxFace'), "…Fingers of Frost's left one still outside the bar")
+ex('NS.db.procHad = { ["Missile Barrage"] = 100, ["Fingers of Frost"] = 200 }')
+ex('BUFF[400625] = nil; fire("UNIT_AURA", "player"); tick(0.3, 0.1); NS.ProcsDemo(); tick(1, 0.1)')
+check("Fingers of Frost" in ev('up()') and "Frost Nova / Freeze" in ev('up()') and "Missile Barrage" not in ev('up()'),
+      "the test with the art: one in each place, the ones you've had first (Fingers of Frost, not Missile Barrage): " + str(ev('up()')))
 ex('FS = NS.ProcSlot(1); NS.ProcArt.Wear(FS, WatchXProc, "Fingers of Frost", { art = "Frozen_Fingers" }, 44, true, 1)')
 check(ev('FS.wxArt.a:IsShown() and not FS.wxArt.b:IsShown() and not FS.count:IsShown()'), "Fingers of Frost, 1 stack: the left one alone, no number")
 ex('NS.ProcArt.Wear(FS, WatchXProc, "Fingers of Frost", { art = "Frozen_Fingers" }, 44, true, 2)')
 check(ev('FS.wxArt.b:IsShown() and not FS.count:IsShown()'), "2 stacks: both sides, no number")
 ex('NS.ProcArt.Wear(FS, WatchXProc, "Heating Up", { art = "Hot_Streak" }, 44, true, 3)')
 check(ev('FS.wxArt.b:IsShown() and FS.count:IsShown()'), "another one: both sides, its stacks shown")
-ex('NS.db.procHad = { ["Missile Barrage"] = 100, ["Fingers of Frost"] = 200 }')
-ex('BUFF[400625] = nil; fire("UNIT_AURA", "player"); tick(0.3, 0.1); NS.ProcsDemo(); tick(1, 0.1)')
-check("Fingers of Frost" in ev('up()') and "Frost Nova / Freeze" in ev('up()') and "Missile Barrage" not in ev('up()'),
-      "the test with the art: one in each place, the ones you've had first (Fingers of Frost, not Missile Barrage): " + str(ev('up()')))
 ex('tick(2.5, 0.1)')
 check("Missile Barrage" in ev('up()') and "Fingers of Frost" not in ev('up()'), "…then the next round: Missile Barrage in that place – " + str(ev('up()')))
 ex('tick(3, 0.1); NS.StartMove()')
