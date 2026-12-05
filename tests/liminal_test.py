@@ -186,6 +186,11 @@ ex('WatchXLiminalPass:GetFontString().GetStringWidth = function(fs) return #(Wat
 check(ev('WatchXLiminalPass:GetText()') == "To Dieter Grimsdijk", "a long name: shorter words – " + str(ev('WatchXLiminalPass:GetText()')))
 ex('L.FitPass("Anna")')
 check(ev('WatchXLiminalPass:GetText()') == "Passage to Anna", "a short one: Passage to Anna")
+# a long town and zone: the town alone in the button (not over Where to, nor Search)
+ex('local fs = WatchXLiminal.dest:GetFontString(); fs.GetStringWidth = function() return #(WatchXLiminal.dest:GetText() or ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "") * 7 end')
+ex('NS.db.liminalDest = "Light\'s Hope Chapel"; L.Paint()')
+check(ev('WatchXLiminal.dest:GetText()').startswith("Light's Hope Chapel") and "Eastern" not in ev('WatchXLiminal.dest:GetText()'),
+      "a long pair: the town alone – " + str(ev('WatchXLiminal.dest:GetText()')))
 ex('click(WatchXLiminal.thanks)')
 
 # not resting, no scroll: said at the top

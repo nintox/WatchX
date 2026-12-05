@@ -355,21 +355,25 @@ function L.Arm(b, sc, unit)
     b:SetAttribute("unit", unit)
 end
 -- its words in the button: smaller, then shorter, then cut – never past its edges (a long name: "Dieter Grimsdijk")
-function L.FitPass(name)
-    local fs = pass.GetFontString and pass:GetFontString()
-    local room = (pass:GetWidth() or 140) - 12
+-- a button's words: the first of these that fits it (smaller type too, if small), else the last cut with …
+function L.Fit(b, texts, small)
+    local fs = b.GetFontString and b:GetFontString()
+    local room = (b:GetWidth() or 140) - 12
     if fs and fs.SetWidth then fs:SetWidth(0) end
     if fs and fs.SetWordWrap then fs:SetWordWrap(false) end
-    pass:SetNormalFontObject("GameFontNormal"); pass:SetHighlightFontObject("GameFontHighlight")
-    pass:SetText("Passage to " .. name)
     local function Fits() return not (fs and fs.GetStringWidth) or (fs:GetStringWidth() or 0) <= room end
-    if Fits() then return end
-    pass:SetNormalFontObject("GameFontNormalSmall"); pass:SetHighlightFontObject("GameFontHighlightSmall")
-    if Fits() then return end
-    pass:SetText("To " .. name)
-    if Fits() then return end
-    if fs.SetWidth then fs:SetWidth(room) end   -- (the game cuts it with …)
+    if small then b:SetNormalFontObject("GameFontNormal"); b:SetHighlightFontObject("GameFontHighlight") end
+    for k, text in ipairs(texts) do
+        b:SetText(text)
+        if Fits() then return end
+        if small and k == 1 then
+            b:SetNormalFontObject("GameFontNormalSmall"); b:SetHighlightFontObject("GameFontHighlightSmall")
+            if Fits() then return end
+        end
+    end
+    if fs and fs.SetWidth then fs:SetWidth(room) end   -- (the game cuts it with …)
 end
+function L.FitPass(name) L.Fit(pass, { "Passage to " .. name, "To " .. name }, true) end
 -- used on one you asked: there, a thank-you and out of their group by itself (the window's tick)
 -- where you are: the zone, the map – a passage changes one (or a loading screen comes), or them close by now
 local function Where() return Call(GetRealZoneText), Call(C_Map and C_Map.GetBestMapForUnit, "player") end
@@ -671,7 +675,8 @@ end
 function L.Paint()
     if not (win and win:IsShown()) then return end
     local t, sc = L.Dest(), L.Scroll()
-    win.dest:SetText((t and (t[1] .. (t[1] ~= t[2] and ("  |cff999999" .. t[2] .. "|r") or "")) or "Pick a town") .. "  |cff999999v|r")
+    local v = "  |cff999999v|r"   -- (the town and its zone; a long pair: the town alone – never over Where to or Search)
+    L.Fit(win.dest, t and { t[1] .. (t[1] ~= t[2] and ("  |cff999999" .. t[2] .. "|r") or "") .. v, t[1] .. v } or { "Pick a town" .. v })
     local parts = {}
     parts[#parts + 1] = L.Resting() and "|cff40ff40you're resting|r" or "|cffff6060you're not resting – an inn or a city first|r"
     parts[#parts + 1] = sc and ("scroll ×" .. sc.count) or "|cffff6060no Scroll of Liminal Passage in your bags|r"
@@ -866,7 +871,7 @@ local function Build()
     local lab = win:CreateFontString(nil, "OVERLAY", "GameFontNormal")
     lab:SetPoint("TOPLEFT", win, "TOPLEFT", 18, -44)
     lab:SetText("Where to")
-    win.dest = K.Button(win, "", 210, 22, function(self) L.TownMenu(self) end)
+    win.dest = K.Button(win, "", 226, 22, function(self) L.TownMenu(self) end)
     win.dest:SetPoint("LEFT", lab, "RIGHT", 10, 0)
     win.search = K.Button(win, "Search", 90, 22, function() L.Search() end)
     win.search:SetPoint("LEFT", win.dest, "RIGHT", 6, 0)
