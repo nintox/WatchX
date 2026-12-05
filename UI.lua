@@ -9976,7 +9976,20 @@ end
         t:SetHeight(math.max(2, math.floor((bar:GetHeight() or 10) * 0.28 + 0.5)))
         t:Show()
     end
-    -- Blizzard's XP colours: blue while you have rested, purple without; rested a darker blue. Quests in soft gold.
+    -- rested: a bright line along the top (over the finished quests too – a dark blue under them was lost)
+    local function PlaceTop(t, x0, x1, bar)
+        if x1 - x0 < 0.5 then t:Hide() return end
+        bar = bar or xb.bar
+        t:ClearAllPoints()
+        t:SetPoint("TOPLEFT", bar, "TOPLEFT", x0, 0)
+        t:SetWidth(x1 - x0)
+        t:SetHeight(math.max(2, math.floor((bar:GetHeight() or 10) * 0.35 + 0.5)))
+        t:Show()
+    end
+    -- the parts' colours: rested a light blue, ready to hand in orange, in progress a clear gold (bright enough to
+    -- see on the bar's dark empty part)
+    local C_REST, C_DONE, C_TODO = { 0.4, 0.78, 1 }, { 1, 0.55, 0.1 }, { 1, 0.86, 0.35 }
+    -- Blizzard's XP colours: blue while you have rested, purple without. Quests in soft gold.
     local XP_RESTED, XP_NORMAL = { 0.0, 0.39, 0.88 }, { 0.58, 0.0, 0.55 }
     local function Ticks(parent, layer)   -- the nine marks every 10 %, like Blizzard's bar
         local t = {}
@@ -10028,14 +10041,14 @@ end
                 1, 1, 1, 1, 1, 1)
         end
         if d.rested > 0 then
-            GameTooltip:AddDoubleLine(Key(0.0, 0.25, 0.6) .. "Rested |cffaaaaaa– double XP from kills|r", Num(d.rested)
+            GameTooltip:AddDoubleLine(Key(C_REST[1], C_REST[2], C_REST[3]) .. "Rested |cffaaaaaa– double XP from kills|r", Num(d.rested)
                 .. ("  |cffaaaaaa(%.0f%%)|r"):format(d.rested / d.max * 100), 0.5, 0.75, 1, 1, 1, 1)
         else
             GameTooltip:AddDoubleLine(Key(0.25, 0.25, 0.25) .. "Rested", "none", 0.6, 0.6, 0.6, 0.6, 0.6, 0.6)
         end
-        GameTooltip:AddDoubleLine(Key(1, 0.5, 0.05) .. "Ready to hand in", (quests.done > 0 and ("+" .. Num(quests.done) .. "  |cffaaaaaa" .. WithDone(d, quests.done) .. "|r") or "none"),
+        GameTooltip:AddDoubleLine(Key(C_DONE[1], C_DONE[2], C_DONE[3]) .. "Ready to hand in", (quests.done > 0 and ("+" .. Num(quests.done) .. "  |cffaaaaaa" .. WithDone(d, quests.done) .. "|r") or "none"),
             1, 0.6, 0.2, 1, 1, 1)
-        GameTooltip:AddDoubleLine(Key(0.55, 0.47, 0.2) .. "Quests in progress", quests.todo > 0 and Num(quests.todo) or "none", 0.8, 0.7, 0.4, 1, 1, 1)
+        GameTooltip:AddDoubleLine(Key(C_TODO[1], C_TODO[2], C_TODO[3]) .. "Quests in progress", quests.todo > 0 and Num(quests.todo) or "none", 0.8, 0.7, 0.4, 1, 1, 1)
         GameTooltip:AddLine(" ")
         GameTooltip:AddDoubleLine("Time this level", played.level and Dur(played.level + time() - played.at) or "–", 0.7, 0.7, 0.7, 1, 1, 1)
         GameTooltip:AddDoubleLine(session.reset and "Since you reset" or "This session", "+" .. Num(session.xp) .. " XP  |cffaaaaaain " .. Dur(time() - session.start) .. "|r", 0.7, 0.7, 0.7, 1, 1, 1)
@@ -10122,15 +10135,15 @@ end
                 local t = Seg(sb, layer, r, g, b, a)
                 t:SetTexture("Interface\\Buttons\\WHITE8X8")
                 t:SetVertexColor(1, 1, 1, 1)
-                if not ns.FXGradient(t, { r * 0.55, g * 0.55, b * 0.55 }, { r, g, b }, "VERTICAL", a, a) then t:SetVertexColor(r, g, b, a) end
+                if not ns.FXGradient(t, { r * 0.8, g * 0.8, b * 0.8 }, { r, g, b }, "VERTICAL", a, a) then t:SetVertexColor(r, g, b, a) end
                 return t
             end
-            blizz.done = Shaded(1, 0.5, 0.05, 1)                -- finished quests: orange
-            blizz.todo = Seg(sb, layer, 1, 0.82, 0, 0.6)       -- unfinished ones: a thin line along the bottom
-            blizz.rest = Shaded(0.1, 0.3, 0.75, 1)              -- rested: under the finished quests (it would hide them)
-            blizz.tint = Seg(sb, layer, 0.55, 0.82, 1, 0.45)   -- ...but shown over them all the same: a light blue tint
+            blizz.done = Shaded(C_DONE[1], C_DONE[2], C_DONE[3], 1)               -- finished quests: orange
+            blizz.todo = Seg(sb, layer, C_TODO[1], C_TODO[2], C_TODO[3], 0.95)   -- unfinished ones: a line along the bottom
+            blizz.rest = Seg(sb, layer, C_REST[1], C_REST[2], C_REST[3], 1)      -- rested: a line along the top, over them
+            blizz.tint = Seg(sb, layer, 1, 1, 1, 0)                              -- (no longer: rested's line shows over the orange)
             local function At(t, n) pcall(t.SetDrawLayer, t, layer, math.min(7, sub + n)) end
-            At(blizz.todo, 1); At(blizz.rest, 2); At(blizz.done, 3); At(blizz.tint, 4)
+            At(blizz.todo, 1); At(blizz.done, 2); At(blizz.rest, 3); At(blizz.tint, 4)
             if ns.DarkKeep then   -- (the whole game dark: these keep their colours – they're WatchX's, not the game's art)
                 ns.DarkKeep(blizz.done); ns.DarkKeep(blizz.todo); ns.DarkKeep(blizz.rest); ns.DarkKeep(blizz.tint)
             end
@@ -10147,8 +10160,8 @@ end
         local function X(v) return math.min(w, math.max(0, v / d.max * w)) end
         Place(blizz.done, X(d.cur), X(d.cur + quests.done), sb)
         PlaceStrip(blizz.todo, X(d.cur + quests.done), X(d.cur + quests.done + quests.todo), sb)
-        Place(blizz.rest, X(d.cur), X(d.cur + d.rested), sb)
-        Place(blizz.tint, X(d.cur), X(d.cur + math.min(d.rested, quests.done)), sb)   -- rested over the orange
+        PlaceTop(blizz.rest, X(d.cur), X(d.cur + d.rested), sb)
+        blizz.tint:Hide()
     end
 
     local function Build()
@@ -10170,12 +10183,12 @@ end
         local back = f.bar:CreateTexture(nil, "BACKGROUND")
         back:SetAllPoints()
         back:SetColorTexture(ns.Tone(0.08, 0.06, 0.04, 0.9))
-        f.rest = Seg(f.bar, "ARTWORK", 0.1, 0.3, 0.75, 0.9)       -- rested: the darker blue, under the finished quests
-        f.todo = Seg(f.bar, "ARTWORK", 1, 0.82, 0, 0.6)           -- unfinished quests: a thin line along the bottom
-        f.done = Seg(f.bar, "ARTWORK", 1, 0.5, 0.05, 0.7)         -- finished quests: orange
+        f.rest = Seg(f.bar, "ARTWORK", C_REST[1], C_REST[2], C_REST[3], 1)      -- rested: a line along the top, over the quests
+        f.todo = Seg(f.bar, "ARTWORK", C_TODO[1], C_TODO[2], C_TODO[3], 0.95)   -- unfinished quests: a line along the bottom
+        f.done = Seg(f.bar, "ARTWORK", C_DONE[1], C_DONE[2], C_DONE[3], 0.85)   -- finished quests: orange
         f.cur = Seg(f.bar, "ARTWORK", XP_RESTED[1], XP_RESTED[2], XP_RESTED[3], 1)   -- your XP
         f.tint = Seg(f.bar, "ARTWORK", 0.55, 0.82, 1, 0.45)       -- rested over the finished quests: a light blue tint
-        f.rest:SetDrawLayer("ARTWORK", 1)
+        f.rest:SetDrawLayer("ARTWORK", 4)
         f.done:SetDrawLayer("ARTWORK", 2)   -- (over rested: rested from your XP would hide them)
         f.cur:SetDrawLayer("ARTWORK", 2)
         f.tint:SetDrawLayer("ARTWORK", 3)
@@ -10336,8 +10349,8 @@ end
         Place(xb.cur, 0, X(cur))
         Place(xb.done, X(cur), X(cur + quests.done))
         PlaceStrip(xb.todo, X(cur + quests.done), X(cur + quests.done + quests.todo))
-        Place(xb.rest, X(cur), X(cur + rested))
-        Place(xb.tint, X(cur), X(cur + math.min(rested, quests.done)))
+        PlaceTop(xb.rest, X(cur), X(cur + rested))
+        xb.tint:Hide()
         xb.data = data
         xb.lvl:SetText(compact and ("Lvl " .. level) or ("Level " .. level))
         xb.mid:SetText(Num(cur) .. " / " .. Num(max) .. "  |cffffd100(" .. Num(max - cur) .. ")|r")
@@ -22853,6 +22866,8 @@ do (function()
               "Interface\\Icons\\INV_Misc_Bag_10", function() if ns.OpenWindow then ns.OpenWindow("restock") end end },
             { "Class procs: the game's proc art", "Your procs can show as the game's own patterns round you – Fingers of Frost's ice on both sides, a frozen target's ice above, Nightfall, Sudden Death, Arcane Missiles … – instead of icons, in a fight too. Settings > Procs & cooldowns > Look: The game's proc art (or in the setup guide). As the game does it: in the middle of the screen, a side one on both sides, a top one above (its own place, apart from the icons' – move it in Unlock if you like). On the page: Proc art size and distance, a Picture button by each proc to pick its pattern yourself, and the ticks under What shows for which procs show at all. Fingers of Frost as the game: one stack the left one alone, two both sides, no number. The ones shown from so many stacks – Heating Up, Unsealed Wrath, Maelstrom Weapon – the game shows from them, in a fight too. And they count down: each picture empties toward its middle as its proc runs out, a faint copy showing what's gone (the game's own time left, in a fight too – Time left: Off for whole pictures). Test goes round all of yours, one in each place at a time, counting down; Unlock shows one in each place – the procs you've had last – round Class procs: their middle, the handle to move them by.",
               "Interface\\Icons\\Spell_Frost_FrostShock", function() if ns.OpenProcSettings then ns.OpenProcSettings() end end },
+            { "XP bar: clearer colours", "Rested is now a light blue line along the top of the bar, shown over the quests ready to hand in instead of hidden under them. Quests in progress are a brighter gold line along the bottom, and the orange is lighter. The tooltip's keys match. On the game's bar and on WatchX's own.",
+              "Interface\\Icons\\Spell_Holy_BorrowedTime" },
             { "Game windows: one place for an NPC's, a button to put them back", "Moved the talk window? Browse, and the merchant now opens where it was – not on the other side. The quest giver, trainer, flight master, stable and bank share that place too: move any one of them, they all go there. And a window you've moved has an arrow on its title bar: a click, back where the game has it (Shift-right-click does too). Settings > WatchX: Move the game's windows.",
               "Interface\\Icons\\INV_Misc_Bag_10", function() if ns.OpenWindow then ns.OpenWindow("main") end end },
             { "Liminal Passage: thanks & leave by itself", "Used the scroll on one you asked? Once you're there, WatchX thanks them in a whisper and leaves their group for you – no button to press. The tick Thanks & leave when there, in the window (on at first). Passage now targets them first – the scroll goes to your target – and long names fit their buttons (Passage, and the town: Light's Hope Chapel alone when its zone has no room).",

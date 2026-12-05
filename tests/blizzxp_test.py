@@ -44,11 +44,10 @@ check(ev('NS.BlizzXPBarSegs().done:GetAlpha() == 1 or true') and "WHITE8X8" in s
 ex('GetXPExhaustion = function() return 8000 end; NS.RefreshXPBar()')
 print("    rest:", seg("rest"))
 check(seg("rest") == "200:40.0" or seg("rest") == "200:40", "rested (8k): from your XP, 40 px")
-check(ev('select(2, NS.BlizzXPBarSegs().done:GetDrawLayer()) > select(2, NS.BlizzXPBarSegs().rest:GetDrawLayer())'),
-      "rested doesn't hide the finished quests: they're drawn over it")
-print("    tint:", seg("tint"))
-check(seg("tint") == "200:40.0" or seg("tint") == "200:40", "...and rested shows over them as a light blue tint (40 px, over the orange)")
-check(ev('select(2, NS.BlizzXPBarSegs().tint:GetDrawLayer()) > select(2, NS.BlizzXPBarSegs().done:GetDrawLayer())'), "the tint over the orange")
+check(ev('(select(1, NS.BlizzXPBarSegs().rest:GetPoint(1)))') == "TOPLEFT" and ev('NS.BlizzXPBarSegs().rest:GetHeight()') < 10
+      and ev('select(2, NS.BlizzXPBarSegs().rest:GetDrawLayer()) > select(2, NS.BlizzXPBarSegs().done:GetDrawLayer())'),
+      "rested: a light line along the top, over the finished quests (a dark blue under them was lost)")
+check(seg("tint") == "hidden", "no tint any more")
 # the game's tooltip, then WatchX's lines under it
 ex('GameTooltip:SetOwner(EXP, "ANCHOR_TOP"); GameTooltip:AddLine("Experience 40000 / 100000"); EXP:GetScript("OnEnter")(EXP)')
 tip = " | ".join(ev('table.concat(TIP, "\\n")').split("\n"))
