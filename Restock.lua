@@ -235,7 +235,7 @@ function R.ScanPoisons()
                 local score = (info.disabled and 0 or 1e6) + (tonumber(lvl) or 0) * 1000 + rid / 1e7
                 if not best[kind] or score > best[kind].score then
                     best[kind] = { rid = rid, out = out, per = math.max(1, tonumber(sc.quantityMin) or 1), icon = info.icon,
-                        name = info.name, need = need, score = score }
+                        name = info.name, need = need, score = score, lvl = tonumber(lvl) }
                 end
             end
         end
@@ -737,6 +737,9 @@ function ns.BuildRestockSettings()
         r.have:SetWidth(96); r.have:SetJustifyH("LEFT"); r.have:SetWordWrap(false)
         r.del = K.Button(r, "x", 22, 20, function() if r.remove then r.remove() end end)
         r.del:SetPoint("LEFT", r.have, "RIGHT", 2, 0)
+        r:EnableMouse(true)
+        r:SetScript("OnEnter", function(self) if self.tip then K.Tip(self, unpack(self.tip)) end end)
+        r:SetScript("OnLeave", GameTooltip_Hide)
         rows[i] = r
         return r
     end
@@ -808,6 +811,7 @@ function ns.BuildRestockSettings()
                 r.have:SetText(Have(R.Count(rw.id), rw.why and 0 or rw.want))
                 r.go = function(d) R.SetWant(rw.id, R.Want(rw.id) + d * Step(math.max(R.Want(rw.id), rw.def or 0))); R.Paint() end
                 r.remove = nil
+                r.tip = nil
                 r.del:Hide()
                 r:Show()
                 y = y - 26
@@ -822,7 +826,7 @@ function ns.BuildRestockSettings()
             r.use:SetText("")
             r.val:SetText(""); r.have:SetText("")
             r.minus:Hide(); r.plus:Hide(); r.del:Hide()
-            r.go = nil
+            r.go, r.tip = nil, nil
             r:Show()
             r.empty = true
             y = y - 26
@@ -843,6 +847,7 @@ function ns.BuildRestockSettings()
                 r.have:SetText(Have(R.Count(rw.id), rw.want))
                 r.go = function(d) R.SetWant(rw.id, R.Want(rw.id) + d * Step(R.Want(rw.id))); R.Paint() end
                 r.remove = function() R.RemoveOwn(rw.id); R.Paint() end
+                r.tip = nil
                 r.del:Show()
                 r:Show()
                 y = y - 26
@@ -874,10 +879,14 @@ function ns.BuildRestockSettings()
                 local r = Row(n)
                 r:ClearAllPoints(); r:SetPoint("TOPLEFT", page, "TOPLEFT", L, y)
                 r.icon:SetTexture(rc and rc.icon or ("Interface\\Icons\\" .. (R.POISON_ICON[kind] or "INV_Misc_QuestionMark")))
-                r.name:SetText(rc and kind or ("|cff999999" .. kind .. "|r"))
+                r.name:SetText(rc and rc.name or ("|cff999999" .. kind .. "|r"))   -- (the rank it's made with)
                 local t = {}
                 for _, g in ipairs(rc and rc.need or {}) do t[#t + 1] = g.per .. " " .. tostring(g.name) end
-                r.use:SetText(rc and table.concat(t, ", ") or "open your Poisons once")
+                r.use:SetText(rc and ((rc.lvl and rc.lvl > 1 and ("level " .. rc.lvl .. " · ") or "") .. table.concat(t, ", ")) or "open your Poisons once")
+                r.tip = rc and { rc.name, "Your best rank of " .. kind .. " – the highest you've learnt" .. (rc.lvl and rc.lvl > 1 and (", for level " .. rc.lvl) or "") .. ".",
+                    "Each takes: " .. table.concat(t, ", ") .. ".",
+                    "|cff999999A new rank learnt: open your Poisons once and WatchX makes that one from then on.|r" }
+                    or { kind, "Open your Poisons once (from your spellbook): WatchX reads the ranks you've learnt and makes your best." }
                 r.val:SetText(tostring(R.PoisonWant(kind)))
                 r.have:SetText(rc and Have(R.Count(rc.out), R.PoisonWant(kind)) or "")
                 r.go = function(d) R.SetPoisonWant(kind, R.PoisonWant(kind) + d * Step(R.PoisonWant(kind))); R.Paint() end
@@ -893,7 +902,7 @@ function ns.BuildRestockSettings()
         note:ClearAllPoints(); note:SetPoint("TOPLEFT", page, "TOPLEFT", L + 4, y)
         note:SetText("|cffffd100How:|r talk to a vendor – WatchX lists what you're short of that it sells, up to your max and never more, with the total: Buy. It buys a stack at a time and says what it bought. "
             .. "Once a visit; |cffffd100/wx restock now|r at a vendor: again.\n|cff999999Grey: not your level yet, or a better one is bought instead.|r"
-            .. (rogue and "\n|cffffd100Poisons:|r open your Poisons once so WatchX knows your best ranks. At a vendor: their reagents are bought, then "
+            .. (rogue and "\n|cffffd100Poisons:|r WatchX reads your Poisons each time you open it and makes your best rank of each – its name in the list. At a vendor: their reagents are bought, then "
                 .. "|cffffd100Make your poisons|r (under the vendor's window) opens your Poisons, and |cffffd100Make|r there makes each kind." or ""))
         y = y - (rogue and 90 or 50)
         page.contentH = -y + 20

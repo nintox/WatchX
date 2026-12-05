@@ -158,14 +158,17 @@ check(ev('bought(2928)') == 0 and ev('bought(5140)') == 20, "\"Your poisons too\
 ex('leave(); NS.db.restockPoisons = nil')
 
 # the page
+def shown_text(t): return ev('(function(t) for _, f in ipairs(FRAMES) do if f.__kind == "FontString" and f.__text == t then return true end end return false end)("%s")' % t)
 ex('NS.db.restockAsk = nil; NS.OpenWindow("restock")')
 check(ev('WatchXRestockOptions ~= nil and WatchXRestockOptions:IsShown()'), "Settings > Restock")
 check(ev('WatchXRestockOptions.on:GetChecked()') is True and ev('WatchXRestockOptions.maxVal:GetText()') == "20g", "…on, Spend at most 20g")
 check(ev('WatchXRestockOptions.ask:GetChecked()') is True, "…Ask first: on")
 ex('WatchXRestockOptions.maxPlus:GetScript("OnClick")(WatchXRestockOptions.maxPlus)')
 check(ev('NS.db.restockMax') == 25, "…+: 25g")
+ex('CLS, LVL = "ROGUE", 30; NS.Restock.Paint()')
+check(shown_text("Instant Poison II") and shown_text("level 28 · 3 Dust of Decay, 1 Leaded Vial"),
+      "a rogue's page: the rank it's made with (Instant Poison II), its level and reagents")
 ex('CLS, LVL = "MAGE", 45; HAVE = { [17031] = 1, [17020] = 3 }; NS.Restock.Paint()')
-def shown_text(t): return ev('(function(t) for _, f in ipairs(FRAMES) do if f.__kind == "FontString" and f.__text == t then return true end end return false end)("%s")' % t)
 check(shown_text("|cff999999you have 3|r") and shown_text("|cff99999920|r"), "the page: Arcane Powder at 45 – not bought yet, all grey")
 check(shown_text("|cffff9933you have 1|r"), "…Rune of Teleportation short: orange")
 ex('CLS = "MAGE"; NS.Restock.Paint()')
