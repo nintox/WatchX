@@ -17,16 +17,10 @@ local R = {}
 ns.Res = R
 local TICK, FIVE = 2, 5                                  -- the regen tick, the 5-second rule
 local POWER = { MANA = 0, RAGE = 1, ENERGY = 3 }         -- (the game's power types)
--- the game's own colours: its health bar's green, its power bars' (from the game's table when it has it)
-local PCOLOR = { [0] = { 0, 0, 1 }, [1] = { 1, 0, 0 }, [3] = { 1, 1, 0 } }
-local HCOLOR = { 0, 1, 0 }
-do
-    local P = type(PowerBarColor) == "table" and PowerBarColor or {}
-    for i, k in pairs({ [0] = "MANA", [1] = "RAGE", [3] = "ENERGY" }) do
-        local c = P[k] or P[i]
-        if type(c) == "table" and tonumber(c.r) and tonumber(c.g) and tonumber(c.b) then PCOLOR[i] = { c.r, c.g, c.b } end
-    end
-end
+-- the game's own bars as they look on screen (measured off them, Dec 2026): health's green, mana's blue … at the bar's
+-- bright end – it starts at 60 % of that on the left (the Game bar)
+local PCOLOR = { [0] = { 0.21, 0.27, 0.83 }, [1] = { 0.78, 0.2, 0.15 }, [3] = { 0.82, 0.74, 0.16 } }
+local HCOLOR = { 0.26, 0.69, 0.15 }
 R.MAX_FIELDS = 5   -- (kinds of shield shown apart on the health bar: yours for all damage, then up to 4 wards)
 local fr, label
 local last = {}        -- the last power read, per type (when the game lets it be read)
@@ -100,15 +94,15 @@ end
 -- Ember, Frost, Arcane, Fel, Holy – or Plain) and with Plain the bar itself (matte / shiny / flat); health's and
 -- mana's colours your own if you like (energy and rage keep theirs).
 local function FrameStyle() local f = Opt("resFrame", "gold") return (f == "thin" or f == "none") and f or "gold" end
-local function BarLook() local v = Opt("resTexture", "shiny") return (v == "matte" or v == "flat") and v or "shiny" end
+local function BarLook() local v = Opt("resTexture", "game") return (v == "matte" or v == "flat" or v == "shiny") and v or "game" end
 local function OwnColor(key, def)
     local c = db() and db()[key]
     if type(c) ~= "table" then return def end
     return { tonumber(c[1]) or def[1], tonumber(c[2]) or def[2], tonumber(c[3]) or def[3] }
 end
 R.FrameStyle, R.BarLook, R.OwnColor = FrameStyle, BarLook, OwnColor
--- 2.50.0, once: the game's colours are made for the game's shiny bar – drawn flat (or matte) they're far too bright,
--- so Plain with the normal colours goes onto it (your own colours keep your bar)
+-- 2.50.0, once: Plain on Flat or Matte with the normal colours goes onto the Game bar – the game's look (your own
+-- colours keep your bar)
 function R.GameLookOnce(d)
     if type(d) ~= "table" or d.resGameOnce then return end
     d.resGameOnce = true
@@ -188,7 +182,13 @@ local function Paint(holder, c)
     if sb.colorKey == key then return end
     sb.colorKey = key
     local fill = sb.fill
-    if fx == "plain" then
+    if fx == "plain" and look == "game" then   -- (the game's: smooth, darker at its start, its colour at the end)
+        fill:SetTexture("Interface\\Buttons\\WHITE8X8")
+        fill:SetVertexColor(1, 1, 1, 1)
+        if not ns.FXGradient(fill, { c[1] * 0.6, c[2] * 0.6, c[3] * 0.6 }, c) then fill:SetVertexColor(c[1] * 0.8, c[2] * 0.8, c[3] * 0.8, 1) end
+        sb.shade:Hide()
+        if sb.fx then ns.FXPaint(sb.fx, false) end
+    elseif fx == "plain" then
         fill:SetTexture(look == "shiny" and "Interface\\TargetingFrame\\UI-StatusBar" or "Interface\\Buttons\\WHITE8X8")
         fill:SetVertexColor(c[1], c[2], c[3], 1)
         sb.shade:SetShown(look == "matte")
@@ -1366,8 +1366,8 @@ function ns.BuildResourceSettings()
     stepper("Opacity", "how see-through the whole thing is", "resAlpha", 1, 0.1, 0.1, 1, pct)
     cycle("Effect", "Glow (their colours) · Ember · Frost · Arcane · Fel · Holy · Plain – crisp, bright at its edge", "resFX", "glow",
         ns.FX_ORDER, ns.FX_NAMES)
-    cycle("Bar", "Plain only: the game's shiny bar · soft shade · one flat colour", "resTexture", "shiny", { "shiny", "matte", "flat" },
-        { matte = "Matte", shiny = "Shiny", flat = "Flat" })
+    cycle("Bar", "Plain only: the game's own · a shiny one · soft shade · one flat colour", "resTexture", "game", { "game", "shiny", "matte", "flat" },
+        { game = "Game", matte = "Matte", shiny = "Shiny", flat = "Flat" })
     local function swatch(lab, key, def, hint)
         local l = page:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
         l:SetPoint("TOPLEFT", page, "TOPLEFT", L + 4, y - 4)
@@ -1404,11 +1404,11 @@ function ns.BuildResourceSettings()
         b:SetPoint("TOPLEFT", page, "TOPLEFT", CTRL, y - 2)
         -- the game's own bars: its shiny bar in its colours (Plain, Shiny, the normal colours)
         local g = K.Button(page, "The game's look", 140, 20, function()
-            db().resFX, db().resTexture, db().resHpColor, db().resMpColor = "plain", "shiny", nil, nil
+            db().resFX, db().resTexture, db().resHpColor, db().resMpColor = "plain", "game", nil, nil
             changed()
         end)
         g:SetPoint("LEFT", b, "RIGHT", 8, 0)
-        g:HookScript("OnEnter", function(self) K.Tip(self, "The game's look", "the game's own bars: its shiny bar, its colours") end)
+        g:HookScript("OnEnter", function(self) K.Tip(self, "The game's look", "the game's own bars: Plain, the Game bar, its colours") end)
         g:HookScript("OnLeave", GameTooltip_Hide)
         page.gameLook = g
         y = y - 30

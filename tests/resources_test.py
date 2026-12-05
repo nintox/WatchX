@@ -333,8 +333,8 @@ ex('NS.db.resFrame = "none"; NS.RefreshResources()')
 check(ev('WatchXResources.hp.edge.wxStyle') == "none", "none: no edge")
 ex('NS.db.resFrame = nil; NS.db.resAlpha = 0.5; NS.db.resScale = 1.3; NS.RefreshResources()')
 check(ev('WatchXResources:GetAlpha()') == 0.5 and ev('WatchXResources:GetScale()') == 1.3, "opacity and size")
-ex('NS.db.resAlpha, NS.db.resScale = nil, nil; NS.db.resFX = "plain"; NS.db.resHpColor = { 1, 0, 0 }; NS.RefreshResources()')
-check(ev('table.concat({ WatchXResources.hp.sb.fill:GetVertexColor() }, ",")') == "1,0,0,1", "Plain: health in your colour")
+ex('NS.db.resAlpha, NS.db.resScale = nil, nil; NS.db.resFX = "plain"; NS.db.resTexture = "flat"; NS.db.resHpColor = { 1, 0, 0 }; NS.RefreshResources()')
+check(ev('table.concat({ WatchXResources.hp.sb.fill:GetVertexColor() }, ",")') == "1,0,0,1", "Plain, Flat: health in your colour")
 check(ev('select(4, WatchXResources.hp.sb:GetStatusBarColor())') == 0, "the status bar's own fill unseen (it holds the value)")
 check(ev('select(2, WatchXResources.hp.sb.fill:GetPoint(1)) == WatchXResources.hp.sb:GetStatusBarTexture()'), "the fill on the status bar's fill (follows the value)")
 check(ev('WatchXResources.hp.sb.fx.glow:IsShown()') == False, "Plain: no glow")
@@ -345,17 +345,18 @@ check(ev('WatchXResources.hp.sb.fx.glow:IsShown()') == True, "an effect (Frost):
 check(str(ev('WatchXResources.hp.sb.colorKey')).startswith("frost"), "painted in it")
 ex('NS.db.resFX = nil; NS.db.resHpColor = nil; NS.db.resShow = nil; NS.RefreshResources()')
 # the game's colours: its health green, its energy yellow – on its shiny bar (Plain's bar to start)
-VC = '(function(b) local r, g, bl = b.sb.fill:GetVertexColor() return string.format("%.2f,%.2f,%.2f", r, g, bl) end)'
+VC = '(function(b) local k = b.sb.colorKey or "" return (k:gsub("^%a+", "")) end)'
 ex('_oPT2 = PT; PT = 3; NS.db.resShow = "always"; NS.db.resFX = "plain"; NS.db.resTexture = nil; NS.RefreshResources()')
-check(ev(VC + '(WatchXResources.hp)') == "0.00,1.00,0.00" and ev(VC + '(WatchXResources.mp)') == "1.00,1.00,0.00",
-      "the game's colours: health green, energy yellow (%s · %s)" % (ev(VC + '(WatchXResources.hp)'), ev(VC + '(WatchXResources.mp)')))
-check(ev('WatchXResources.hp.sb.fill:GetTexture()') == "Interface\\TargetingFrame\\UI-StatusBar", "…on the game's shiny bar to start")
+check(ev(VC + '(WatchXResources.hp)') == "0.26,0.69,0.15" and ev(VC + '(WatchXResources.mp)') == "0.82,0.74,0.16",
+      "the game's colours as they look: health green, energy yellow (%s · %s)" % (ev(VC + '(WatchXResources.hp)'), ev(VC + '(WatchXResources.mp)')))
+check(str(ev('WatchXResources.hp.sb.colorKey')).startswith("plaingame") and ev('WatchXResources.hp.sb.fill:GetTexture()') == "Interface\\Buttons\\WHITE8X8",
+      "…on the Game bar to start: smooth, no shine")
 ex('PT = 0; NS.RefreshResources()')
-check(ev(VC + '(WatchXResources.mp)') == "0.00,0.00,1.00", "…mana: the game's blue")
+check(ev(VC + '(WatchXResources.mp)') == "0.21,0.27,0.83", "…mana: the game's blue")
 ex('NS.db.resFX = "frost"; NS.db.resTexture = "flat"; NS.db.resHpColor = { 1, 0, 0 }; NS.OpenWindow("resources"); tick(0.3)')
 ex('local g = WatchXResourceOptions.gameLook; g:GetScript("OnClick")(g)')
-check(ev('NS.db.resFX') == "plain" and ev('NS.db.resTexture') == "shiny" and ev('NS.db.resHpColor') is None
-      and ev(VC + '(WatchXResources.hp)') == "0.00,1.00,0.00", "The game's look: Plain, the shiny bar, the game's colours – in one click")
+check(ev('NS.db.resFX') == "plain" and ev('NS.db.resTexture') == "game" and ev('NS.db.resHpColor') is None
+      and ev(VC + '(WatchXResources.hp)') == "0.26,0.69,0.15", "The game's look: Plain, the Game bar, the game's colours – in one click")
 # once: Plain on Flat or Matte with the normal colours onto the game's shiny bar (they're made for it); your own colours keep yours
 ex('D1 = { resFX = "plain", resTexture = "flat" }; D2 = { resFX = "plain", resTexture = "flat", resHpColor = { 1, 0, 0 } }; D3 = { resTexture = "flat" }')
 ex('NS.Res.GameLookOnce(D1); NS.Res.GameLookOnce(D2); NS.Res.GameLookOnce(D3); D1.resTexture = "flat"; NS.Res.GameLookOnce(D1)')
