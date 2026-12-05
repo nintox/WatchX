@@ -3,7 +3,8 @@
 -- a town with an inn (or a city) and Search: the game says who's in its zone (/who – only on a click, a few seconds
 -- apart; its own Who window left shut). The list shows them; Ask (or Ask the next) whispers one – your choice, one at a
 -- time, nobody twice in half an hour. One you asked invites you: accepted (if you like). In their group: Passage to
--- them (the game's own item use, on them – a secure button). Thanks & leave: a thank-you whisper, out of the group.
+-- them (the game's own item use, on them – a secure button). Thanks & leave: a thank-you whisper, out of the group –
+-- by itself once you're there (the window's tick).
 -- /wx liminal · the Teleports & portals menu (mages) · nothing at all until you open it.
 local _, ns = ...
 
@@ -342,8 +343,54 @@ local function BuildPass()
         GameTooltip:Show()
     end)
     pass:SetScript("OnLeave", GameTooltip_Hide)
+    pass:SetScript("PostClick", function(self) ns.Safe("liminal", L.Going, self.who) end)
     pass:Hide()
     return pass
+end
+-- its words in the button: smaller, then shorter, then cut – never past its edges (a long name: "Dieter Grimsdijk")
+function L.FitPass(name)
+    local fs = pass.GetFontString and pass:GetFontString()
+    local room = (pass:GetWidth() or 140) - 12
+    if fs and fs.SetWidth then fs:SetWidth(0) end
+    if fs and fs.SetWordWrap then fs:SetWordWrap(false) end
+    pass:SetNormalFontObject("GameFontNormal"); pass:SetHighlightFontObject("GameFontHighlight")
+    pass:SetText("Passage to " .. name)
+    local function Fits() return not (fs and fs.GetStringWidth) or (fs:GetStringWidth() or 0) <= room end
+    if Fits() then return end
+    pass:SetNormalFontObject("GameFontNormalSmall"); pass:SetHighlightFontObject("GameFontHighlightSmall")
+    if Fits() then return end
+    pass:SetText("To " .. name)
+    if Fits() then return end
+    if fs.SetWidth then fs:SetWidth(room) end   -- (the game cuts it with …)
+end
+-- used on one you asked: there, a thank-you and out of their group by itself (the window's tick)
+function L.Going(name)
+    if not (L.target and name and L.AskedAs(name)) then return end
+    L.going = { name = L.target.name, at = GetTime() }
+end
+function L.Cast(event, spellID)
+    local g = L.going
+    if not g or g.cast then return end
+    if GetTime() - g.at > 30 then L.going = nil return end
+    local sc = L.Scroll()
+    local want = sc and C_Item and C_Item.GetItemSpell and select(2, Call(C_Item.GetItemSpell, sc.id))
+    spellID = Plain(spellID)
+    if want and spellID and want ~= spellID then return end   -- (another spell of yours)
+    if event ~= "UNIT_SPELLCAST_SUCCEEDED" then L.going = nil return end   -- (stopped: not going)
+    g.cast = true
+    C_Timer.After(4, function() L.Arrived(g) end)   -- (no loading screen: there by now)
+end
+function L.Arrived(g)
+    g = g or L.going
+    if not g or not g.cast or g.done or L.going ~= g then return end
+    g.done = true
+    L.going = nil
+    if db().liminalThanks == false or not (IsInGroup and IsInGroup()) then return end
+    if Fight() then return end
+    L.ThanksLeave(g.name)
+    note = "There – thanked " .. Short(g.name) .. ", and out of the group."
+    Say("Liminal Passage: there – thanked " .. Short(g.name) .. ", and out of their group.")
+    L.Paint()
 end
 -- under the window, where its place is (not in a fight: the game's rule for its secure buttons)
 function L.PlacePass()
@@ -357,7 +404,7 @@ function L.PlacePass()
     pass:SetAttribute("item", "item:" .. sc.id)
     pass:SetAttribute("unit", t.unit)
     pass.who = t.name
-    pass:SetText("Passage to " .. Short(t.name))
+    L.FitPass(Short(t.name))
     local l, b = win:GetLeft(), win:GetBottom()
     pass:ClearAllPoints()
     if l and b then pass:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", l + 166, b + PASS_Y)
@@ -398,7 +445,8 @@ local function BuildOver()
         GameTooltip:Show()
     end)
     over:SetScript("OnLeave", GameTooltip_Hide)
-    over:SetScript("PostClick", function()   -- (used: the menu shut)
+    over:SetScript("PostClick", function(self)   -- (used: the menu shut)
+        ns.Safe("liminal", L.Going, self.who)
         L.HideOver()
         local M = Menu and Menu.GetManager and Menu.GetManager()
         if M and M.CloseMenus then pcall(M.CloseMenus, M) end
@@ -447,8 +495,8 @@ function L.MenuEntry(root, unit)
     end
     return b
 end
-function L.ThanksLeave()
-    local t = L.target
+function L.ThanksLeave(name)
+    local t = L.target or (name and { name = name })
     if t and Whisper(L.THANKS, t.name) then L.Said(t.name, L.THANKS, true) end
     local leave = (C_PartyInfo and C_PartyInfo.LeaveParty) or LeaveParty
     if type(leave) == "function" then pcall(leave) end
@@ -641,6 +689,7 @@ function L.Paint()
     win.search:SetText(wait > 0 and ("Search (" .. wait .. ")") or "Search")
     win.thanks:SetShown(L.target ~= nil)
     win.accept:SetChecked(db().liminalAccept ~= false)
+    if win.auto then win.auto:SetChecked(db().liminalThanks ~= false) end
 end
 -- the towns by land, so one's found at a glance: the cities (and Forever's new lands) · the Eastern Kingdoms ·
 -- Kalimdor – each A to Z, its zone in grey, a neutral town marked; a search box on top (town or zone; Enter: the first)
@@ -831,6 +880,15 @@ local function Build()
     local al = win:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     al:SetPoint("LEFT", win.accept, "RIGHT", 2, 1)
     al:SetText("Accept an invite from one you asked")
+    win.auto = ns.CheckBox(win)
+    win.auto:SetSize(22, 22)
+    win.auto:SetPoint("TOPLEFT", win, "TOPLEFT", 236, by - 30)
+    win.auto:SetScript("OnClick", function(self) db().liminalThanks = self:GetChecked() and true or false end)
+    win.auto:SetScript("OnEnter", function(self) K.Tip(self, "Thanks & leave when there", "Passage used on one you asked: when you're there, \"" .. L.THANKS .. "\" to them and out of their group – by itself.") end)
+    win.auto:SetScript("OnLeave", GameTooltip_Hide)
+    local tl = win:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    tl:SetPoint("LEFT", win.auto, "RIGHT", 2, 1)
+    tl:SetText("Thanks & leave when there")
     -- the whisper ({town}: where to)
     local ml = win:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     ml:SetPoint("TOPLEFT", win, "TOPLEFT", 18, by - 60)
@@ -897,12 +955,19 @@ end
 -- ---------------------------------------------------------------- the game's news
 local ev = CreateFrame("Frame")
 for _, e in ipairs({ "WHO_LIST_UPDATE", "CHAT_MSG_WHISPER", "CHAT_MSG_WHISPER_INFORM", "PARTY_INVITE_REQUEST", "GROUP_ROSTER_UPDATE",
-    "PLAYER_UPDATE_RESTING", "BAG_UPDATE_DELAYED", "PLAYER_REGEN_ENABLED", "PLAYER_REGEN_DISABLED" }) do
+    "PLAYER_UPDATE_RESTING", "BAG_UPDATE_DELAYED", "PLAYER_REGEN_ENABLED", "PLAYER_REGEN_DISABLED", "PLAYER_ENTERING_WORLD" }) do
     pcall(ev.RegisterEvent, ev, e)
 end
-ev:SetScript("OnEvent", function(_, event, a1, a2)
+for _, e in ipairs({ "UNIT_SPELLCAST_SUCCEEDED", "UNIT_SPELLCAST_FAILED", "UNIT_SPELLCAST_INTERRUPTED" }) do
+    if not (ev.RegisterUnitEvent and pcall(ev.RegisterUnitEvent, ev, e, "player")) then pcall(ev.RegisterEvent, ev, e) end
+end
+ev:SetScript("OnEvent", function(_, event, a1, a2, ...)
     if not db() then return end
-    if event == "WHO_LIST_UPDATE" then
+    if event:find("^UNIT_SPELLCAST") then
+        if L.going and a1 == "player" then ns.Safe("liminal", L.Cast, event, (...)) end
+    elseif event == "PLAYER_ENTERING_WORLD" then   -- (a loading screen: there, a moment later)
+        if L.going and L.going.cast then local g = L.going; C_Timer.After(2, function() ns.Safe("liminal", L.Arrived, g) end) end
+    elseif event == "WHO_LIST_UPDATE" then
         if waiting then ns.Safe("liminal", L.Results) end
     elseif event == "CHAT_MSG_WHISPER" then
         if next(L.asked) then ns.Safe("liminal", L.Heard, a1, a2) end
