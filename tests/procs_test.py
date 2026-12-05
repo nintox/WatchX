@@ -345,6 +345,10 @@ check(ev('(select(4, WatchXProc:GetPoint()))') == 0 and ev('(select(5, WatchXPro
 check(ev('(select(4, artg(400670).b.wxFace.p.a:GetPoint()))') == -128 and ev('(select(4, artg(400589).b.wxFace.p.a:GetPoint()))') == -128,
       "two side ones: the same place, as the game (not wider for each)")
 check(ev('(select(5, artg(122).b.wxFace.p.a:GetPoint()))') == 128, "a top one: on top of the middle, as the game")
+ex('BUFF[400625] = 3; fire("UNIT_AURA", "player"); tick(0.3, 0.1)')
+check(ev('NS.ProcSlot(1).wxArt.a:GetTexture()') == 449490 and ev('(select(4, NS.ProcSlot(1).wxArt.a:GetPoint()))') < -128,
+      "Hot Streak: outside Fingers of Frost, as the game showed them together (%s)" % ev('(select(4, NS.ProcSlot(1).wxArt.a:GetPoint()))'))
+ex('BUFF[400625] = nil; fire("UNIT_AURA", "player"); tick(0.3, 0.1)')
 h0 = ev('artg(400670).b.wxFace.p.a:GetHeight()')
 ex('NS.db.procArtSize = 200; NS.ProcLayout()')
 check(abs(ev('artg(400670).b.wxFace.p.a:GetHeight()') - 2 * h0) < 0.01, "Proc art size 200 %%: twice as big (%s -> %s)" % (h0, ev('artg(400670).b.wxFace.p.a:GetHeight()')))

@@ -183,6 +183,11 @@ end
 A.TOP = { Blood_Surge = true, Brain_Freeze = true, Focus_Fire = true, GenericTop_01 = true, GenericTop_02 = true,
     Grand_Crusader = true, Maelstrom_Weapon = true, Maelstrom_Weapon_1 = true, Maelstrom_Weapon_2 = true,
     Maelstrom_Weapon_3 = true, Maelstrom_Weapon_4 = true, Sword_and_Board = true }
+-- the big flame ones sit a little further out than the rest (Hot Streak round Fingers of Frost, as the game showed
+-- them together) – by the picture, not by how many are up, so one never moves because another came
+A.OUT = { Hot_Streak = true, Imp_Empowerment = true, Imp_Empowerment_Green = true, Molten_Core = true,
+    Molten_Core_Green = true, Backlash = true, Backlash_Green = true, Sudden_Death = true, Art_of_War = true,
+    Lock_and_Load = true, Killing_Machine = true }
 -- each proc's picture (the game's own where there is one)
 A.FOR = {
     Execute = "Sudden_Death", Overpower = "Blood_Surge", Revenge = "Grand_Crusader", ["Victory Rush"] = "GenericArc_01",
@@ -212,7 +217,7 @@ function A.ArtOf(name)
     for i = 1, #name do n = n + name:byte(i) end
     return SPARE[n % #SPARE + 1]
 end
--- where each goes: names in the order they're listed -> { art, top, step } (step: how many of its kind before it)
+-- where each goes: names -> { art, top } (step: how many of its kind before it – kept for the record, not used)
 function A.Places(names)
     local t, count = {}, { side = 0, top = 0 }
     for _, n in ipairs(names) do
@@ -260,8 +265,9 @@ function A.Fit(p, at, art, top)
     else
         p.a:SetSize(short, long); p.b:SetSize(short, long)
         p.a:SetTexCoord(0, 1, 0, 1); p.b:SetTexCoord(1, 0, 0, 1)
-        p.a:SetPoint("RIGHT", at, "CENTER", -R, 0)
-        p.b:SetPoint("LEFT", at, "CENTER", R, 0)
+        local out = R + (A.OUT[art] and short * 0.4 or 0)   -- (the flame ones: outside the others)
+        p.a:SetPoint("RIGHT", at, "CENTER", -out, 0)
+        p.b:SetPoint("LEFT", at, "CENTER", out, 0)
         p.b:Show()
     end
     p.a:Show()
