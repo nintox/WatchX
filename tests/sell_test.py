@@ -164,6 +164,27 @@ ex('tick(400, 30); hear("WTB port to SW pls", "Moms Mistake-Forever"); tick(0.2,
 check(ev('NS.Sell.Find("Moms Mistake") == nil'), "…asks again: not listed")
 ex('NS.Sell.SetBlocked("Moms Mistake", false)')
 
+# 11c) what they wrote: on the panel's tooltip and the ledger's; the money (trades in, runes out); Don't sell to in the ledger
+ex('hear("WTB port to SW, 1g ok?", "Hanne Lie-Forever"); tick(0.2, 0.1)')
+w = ev('table.concat(NS.Sell.SaidLines(NS.Sell.Find("Hanne Lie").b), " / ")')
+check("WTB port to SW, 1g ok?" in str(w), "what they wrote: kept for the tooltips (%s)" % w)
+ex('NS.Sell.Bought(2, 20)')
+c = ev('NS.Sell.Cash()[#NS.Sell.Cash()]')
+check(c is not None and c.c == -40000 and "20 Rune of Portals" in str(c.n), "20 Runes of Portals bought: -4g in the money")
+ex('NS.Sell.Bought(1, 5)')
+check(ev('NS.Sell.Cash()[#NS.Sell.Cash()].c') == -40000, "…something else bought: not in it")
+ex('NS.Sell.ShowBook(true)')
+cash = ev('table.concat(NS.Sell.LowerLines("cash"), " || ")')
+print("    money:", cash)
+check("Today:" in str(cash) and "-4g" in str(cash) and "Rune of Portals" in str(cash), "the ledger's Money: today's in and out, each line")
+check(any(("Kari" in str(cash) and "+" in str(cash)) for _ in [0]), "…the gold a buyer traded you (Kari)")
+ex('NS.Sell.SetBlocked("Sly Fox", "didn\'t pay")')
+blk = ev('table.concat(NS.Sell.LowerLines("block"), " || ")')
+check("Sly Fox" in str(blk) and "didn't pay" in str(blk), "the ledger's Don't sell to: who and why (%s)" % blk)
+ex('WatchXSellBook.tabs[2]:GetScript("OnClick")(WatchXSellBook.tabs[2])')
+check(ev('WatchXSellBook.view') == "cash" and "Today:" in str(ev('WatchXSellBook.lines[1]:GetText()')), "the MONEY tab: the money in the list")
+ex('WatchXSellBook.tabs[1]:GetScript("OnClick")(WatchXSellBook.tabs[1]); NS.Sell.SetBlocked("Sly Fox", false); NS.Sell.ShowBook(false)')
+
 # 12) a vendor with Runes of Portals: its price noted; the runes in your bags on the panel
 ex('fire("MERCHANT_SHOW")')
 check(ev('NS.db.sellRune') == 2000, "a vendor's Rune of Portals: 20s noted")

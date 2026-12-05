@@ -344,10 +344,43 @@ local function Day(t)
 end
 P.Day = Day
 -- a line of chat as plain words: no links' codes, no colours, not too long
-local function Clean(msg)
+local function Clean(msg, max)
+    max = max or 90
     msg = tostring(msg or ""):gsub("|H[^|]*|h(.-)|h", "%1"):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):gsub("|", "/")
-    return #msg > 90 and (msg:sub(1, 88) .. "…") or msg
+    return #msg > max and (msg:sub(1, max - 2) .. "…") or msg
 end
+-- what they wrote (their lines to you or in chat, newest last – at most 4): for the tooltips
+local function Said(b, msg, whisper)
+    local w = (whisper and "(whisper) " or "") .. Clean(msg, 180)
+    b.said = type(b.said) == "table" and b.said or {}
+    if b.said[#b.said] ~= w then b.said[#b.said + 1] = w end
+    while #b.said > 4 do table.remove(b.said, 1) end
+end
+local function SaidLines(b)
+    local out = {}
+    for _, w in ipairs(b and type(b.said) == "table" and b.said or (b and b.ask and { b.ask } or {})) do
+        out[#out + 1] = "|cffd8d8d8\"" .. w .. "\"|r"
+    end
+    return out
+end
+P.SaidLines = SaidLines
+-- the money: { t, c (in: more than 0, out: less), n (who or what), x (more) }, newest last – sales, gold given back,
+-- runes bought
+local CASH_MAX = 500
+function P.Cash()
+    local d = db()
+    if not d then return {} end
+    if type(d.sellCash) ~= "table" then d.sellCash = {} end
+    return d.sellCash
+end
+local function Cash(c, n, x)
+    c = math.floor(tonumber(c) or 0)
+    if c == 0 or not db() then return end
+    local list = P.Cash()
+    list[#list + 1] = { t = time and time() or 0, c = c, n = n, x = x }
+    while #list > CASH_MAX do table.remove(list, 1) end
+end
+P.AddCash = Cash
 function P.Book()
     local d = db()
     if not d then return {} end
@@ -539,6 +572,7 @@ function P.Heard(msg, sender, whisper)
     b.at, b.full = Now(), sender
     if moved then b.d = town end
     if new then b.ask = Clean(msg) end
+    Said(b, msg, whisper)
     if new or moved then Note("ask", sender, { d = e.town, x = Clean(msg), w = whisper or nil }) end
     P.Auto(e)
     P.Refresh()
@@ -588,6 +622,8 @@ function P.Paid(name, copper, gave)
     end
     if b or P.on then
         Note("trade", name, { c = copper > 0 and copper or nil, g = gave > 0 and gave or nil, x = (not b) and "not a buyer" or nil })
+        if copper > 0 then Cash(copper, Short(name), b and (b.d and ("Portal: " .. b.d) or "a buyer") or "a trade – not a buyer") end
+        if gave > 0 then Cash(-gave, Short(name), "you gave them") end
     end
     if copper <= 0 then return end
     local sale
@@ -667,10 +703,12 @@ local function RowTip(self)
     if not e then return end
     local K = ns.Kit
     local spell = e.town and P.Learned()[e.town]
-    K.Tip(self, Short(e.name) .. "  ›  " .. (e.town or "where to?"),
-        spell and ("Click: " .. (SpellName(spell) or ("Portal: " .. e.town))) or "They haven't said where to yet.",
-        "Right-click: invite, the price again, take it off, don't sell to them",
-        e.paid and ("|cffffd100Paid " .. P.Money(e.paid) .. "|r") or nil)
+    local lines = { spell and ("Click: " .. (SpellName(spell) or ("Portal: " .. e.town))) or "They haven't said where to yet." }
+    local said = SaidLines(e.b)
+    if #said > 0 then lines[#lines + 1] = "|cffffd100They wrote:|r"; for _, w in ipairs(said) do lines[#lines + 1] = w end end
+    if e.paid then lines[#lines + 1] = "|cffffd100Paid " .. P.Money(e.paid) .. "|r" end
+    lines[#lines + 1] = "|cff9d9d9dRight-click: invite, the price again, take it off, don't sell to them|r"
+    K.Tip(self, Short(e.name) .. "  ›  " .. (e.town or "where to?"), unpack(lines))
 end
 local function RowMenu(self)
     local e = self.e
@@ -969,6 +1007,26 @@ local function TradeMoney()
     if P.BookRefresh then P.BookRefresh() end
 end
 function P.Trading() return trade end
+-- Runes of Portals bought (by hand or by Restock): their cost, money out
+function P.Bought(i, qty)
+    if not Mage() or tonumber(Call(GetMerchantItemID, i)) ~= RUNE then return end
+    local price, stack
+    local info = C_MerchantFrame and C_MerchantFrame.GetItemInfo and Call(C_MerchantFrame.GetItemInfo, i)
+    if type(info) == "table" then price, stack = Plain(info.price), Plain(info.stackCount)
+    elseif GetMerchantItemInfo then
+        local ok, _, _, p, q = pcall(GetMerchantItemInfo, i)
+        if ok then price, stack = Plain(p), Plain(q) end
+    end
+    price, stack = tonumber(price), math.max(1, tonumber(stack) or 1)
+    qty = tonumber(qty) or stack
+    if not price or price <= 0 or qty <= 0 then return end
+    local cost = math.floor(price / stack * qty + 0.5)
+    Cash(-cost, qty .. " Rune of Portals", "from a vendor")
+    Note("rune", nil, { c = cost, x = qty })
+end
+if hooksecurefunc and BuyMerchantItem then
+    hooksecurefunc("BuyMerchantItem", function(i, qty) if ns.Safe then ns.Safe("portal seller", P.Bought, i, qty) else P.Bought(i, qty) end end)
+end
 -- the vendor's price for one Rune of Portals
 local function RunePrice()
     local n = tonumber(Call(GetMerchantNumItems)) or 0
@@ -1080,6 +1138,7 @@ local function EventText(v)
     elseif k == "unmark" then t = n .. " |cff9d9d9dnot paid after all (by you)|r"
     elseif k == "drop" then t = n .. " |cff9d9d9dtaken off the list|r"
     elseif k == "block" then t = n .. " |cffff6060on Don't sell to|r" .. (v.x and ("  |cff9d9d9d– " .. v.x .. "|r") or "")
+    elseif k == "rune" then t = "Bought " .. tostring(v.x or "?") .. " Rune of Portals  |cffff6060-" .. P.Money(v.c or 0) .. "|r"
     else t = tostring(k) end
     return t .. (v.test and "  |cffffd100(test)|r" or "")
 end
@@ -1092,14 +1151,17 @@ local function CustomerTip(self)
     if b.told then steps[#steps + 1] = "whispered" end
     if b.inv then steps[#steps + 1] = "invited" end
     if b.grp then steps[#steps + 1] = "in your group" elseif b.left then steps[#steps + 1] = "left your group" end
-    K.Tip(self, tostring(b.n) .. "  ›  " .. (b.d or "where to?") .. (b.fake and "  |cffffd100(test)|r" or ""),
-        "Asked " .. Clock(b.t0) .. (b.ask and (": |cff9d9d9d\"" .. b.ask .. "\"|r") or ""),
-        #steps > 0 and table.concat(steps, " · ") or nil,
-        b.cast and ("|cff80c0ffPortal " .. Clock(b.cast) .. "|r") or "No portal yet.",
-        ((b.c or 0) > 0 and ("|cffffd100Paid " .. P.Money(b.c) .. (b.mark and " (by your word)" or " (a trade)") .. "|r"))
-            or (b.mark and "|cffffd100Paid (by your word)|r") or "|cffff9040No payment seen.|r",
-        (b.back or 0) > 0 and ("|cffff6060You gave them " .. P.Money(b.back) .. "|r") or nil,
-        "|cff999999Right-click: paid / not paid, don't sell to, take it off the ledger|r")
+    local lines = { "Asked " .. Clock(b.t0) .. " – |cffffd100they wrote:|r" }
+    for _, w in ipairs(SaidLines(b)) do lines[#lines + 1] = w end
+    if #lines == 1 then lines[1] = "Asked " .. Clock(b.t0) end
+    if #steps > 0 then lines[#lines + 1] = table.concat(steps, " · ") end
+    lines[#lines + 1] = b.cast and ("|cff80c0ffPortal " .. Clock(b.cast) .. "|r") or "No portal yet."
+    lines[#lines + 1] = ((b.c or 0) > 0 and ("|cffffd100Paid " .. P.Money(b.c) .. (b.mark and " (by your word)" or " (a trade)") .. "|r"))
+        or (b.mark and "|cffffd100Paid (by your word)|r") or "|cffff9040No payment seen.|r"
+    if (b.back or 0) > 0 then lines[#lines + 1] = "|cffff6060You gave them " .. P.Money(b.back) .. "|r" end
+    if P.Blocked(b.full or b.n) then lines[#lines + 1] = "|cffff6060On Don't sell to|r" end
+    lines[#lines + 1] = "|cff999999Right-click: paid / not paid, don't sell to, take it off the ledger|r"
+    K.Tip(self, tostring(b.n) .. "  ›  " .. (b.d or "where to?") .. (b.fake and "  |cffffd100(test)|r" or ""), unpack(lines))
 end
 local function CustomerMenu(self)
     local b = self.b
@@ -1232,7 +1294,21 @@ local function BuildBook()
     f.more:SetPoint("TOPRIGHT", list, "BOTTOMRIGHT", -4, -2)
     -- what happened: newest first
     local ly = -114 - CROWS * CROW_H - 18
-    Heading(f, "WHAT HAPPENED", ly)
+    f.view = "log"
+    f.tabs = {}
+    local tx = 18
+    for _, t in ipairs({ { "log", "WHAT HAPPENED" }, { "cash", "MONEY" }, { "block", "DON'T SELL TO" } }) do
+        local b = CreateFrame("Button", nil, f)
+        b.fs = b:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+        b.fs:SetPoint("LEFT")
+        b.fs:SetText(t[2])
+        b:SetSize((b.fs:GetStringWidth() or 90) + 4, 18)
+        b:SetPoint("TOPLEFT", f, "TOPLEFT", tx, ly + 3)
+        tx = tx + (b.fs:GetStringWidth() or 90) + 22
+        b.key = t[1]
+        b:SetScript("OnClick", function(self) f.view = self.key; lTop = 0; P.BookRefresh() end)
+        f.tabs[#f.tabs + 1] = b
+    end
     f.lines = {}
     local log = CreateFrame("Frame", nil, f)
     log:SetPoint("TOPLEFT", f, "TOPLEFT", 12, ly - 20)
@@ -1290,6 +1366,9 @@ function P.BookRefresh()
         end
     end
     local sum = { ("Today: %d ported · %s in"):format(ported, P.Money(math.max(0, got))) }
+    local runes = 0
+    for _, v in ipairs(P.Cash()) do if (v.c or 0) < 0 and v.x == "from a vendor" and Day(v.t) == Day(now) then runes = runes - v.c end end
+    if runes > 0 then sum[1] = sum[1] .. " · |cffff6060-" .. P.Money(runes) .. "|r runes" end
     if unpaid > 0 then sum[#sum + 1] = "|cffff5050" .. unpaid .. " ported, not paid|r" end
     if owed > 0 then sum[#sum + 1] = "|cffffd100" .. owed .. " paid, no portal yet|r" end
     if waiting > 0 then sum[#sum + 1] = waiting .. " waiting" end
@@ -1327,15 +1406,57 @@ function P.BookRefresh()
     win.none:SetShown(#list == 0)
     local below = #list - cTop - CROWS
     win.more:SetText((cTop > 0 or below > 0) and (("%d–%d of %d · wheel"):format(cTop + 1, math.min(#list, cTop + CROWS), #list)) or "")
-    -- what happened
-    local ev = P.Events()
-    lTop = math.min(lTop, math.max(0, #ev - LROWS))
+    -- the lower part: what happened, the money, your Don't sell to
+    local E = ns.Kit.EDGE
+    for _, tb in ipairs(win.tabs) do
+        if tb.key == win.view then tb.fs:SetTextColor(E[1], E[2], E[3]) else tb.fs:SetTextColor(0.5, 0.5, 0.5) end
+    end
+    local lines = P.LowerLines(win.view)
+    lTop = math.min(lTop, math.max(0, #lines - LROWS))
     for i, l in ipairs(win.lines) do
-        local v = ev[#ev - lTop - i + 1]
-        l:SetText(v and ("|cff9d9d9d" .. Clock(v.t) .. "|r  " .. EventText(v)) or (i == 1 and "|cff999999Nothing yet.|r" or ""))
+        l:SetText(lines[lTop + i] or (i == 1 and "|cff999999Nothing yet.|r" or ""))
     end
     win.go:SetText(P.on and "Stop selling" or "Start selling")
     win.go:SetEnabled(Mage() and (Enabled() or P.on))
+end
+-- the lines of the ledger's lower part, top first: "log" (what happened, newest first), "cash" (the totals, then
+-- every gold in and out, newest first), "block" (your Don't sell to, newest first)
+function P.LowerLines(view)
+    local out = {}
+    if view == "cash" then
+        local cash, today = P.Cash(), Day(Now())
+        local tin, tout, ain, aout = 0, 0, 0, 0
+        for _, v in ipairs(cash) do
+            local c = v.c or 0
+            if c > 0 then ain = ain + c else aout = aout - c end
+            if Day(v.t) == today then if c > 0 then tin = tin + c else tout = tout - c end end
+        end
+        local function Net(a, b) local n = a - b return (n >= 0 and "|cff40ff40+" or "|cffff6060-") .. P.Money(math.abs(n)) .. "|r" end
+        out[1] = ("Today: |cffffd100+%s|r in · |cffff6060-%s|r out · %s"):format(P.Money(tin), P.Money(tout), Net(tin, tout))
+        out[2] = ("All: |cffffd100+%s|r in · |cffff6060-%s|r out · %s"):format(P.Money(ain), P.Money(aout), Net(ain, aout))
+        for i = #cash, 1, -1 do
+            local v = cash[i]
+            local c = v.c or 0
+            out[#out + 1] = "|cff9d9d9d" .. (date and tostring(date("%d.%m %H:%M", v.t or 0)) or "") .. "|r  "
+                .. (c > 0 and ("|cffffd100+" .. P.Money(c) .. "|r") or ("|cffff6060-" .. P.Money(-c) .. "|r"))
+                .. "  " .. tostring(v.n or "") .. (v.x and ("  |cff9d9d9d– " .. v.x .. "|r") or "")
+        end
+        if #cash == 0 then out[3] = "|cff999999No gold in or out yet – trades with buyers and Runes of Portals bought show here.|r" end
+    elseif view == "block" then
+        local list = {}
+        for _, v in pairs(P.Block()) do if type(v) == "table" then list[#list + 1] = v end end
+        table.sort(list, function(a, b) return (a.t or 0) > (b.t or 0) end)
+        for _, v in ipairs(list) do
+            out[#out + 1] = "|cffff6060" .. tostring(v.name or "?") .. "|r" .. (v.why and ("  |cff9d9d9d– " .. v.why .. "|r") or "")
+                .. ((v.t or 0) > 0 and date and ("  |cff9d9d9d· " .. tostring(date("%d.%m.%Y", v.t)) .. "|r") or "")
+        end
+        if #list == 0 then out[1] = "|cff999999No one – right-click a buyer: Don't sell to.|r"
+        else out[#out + 1] = "|cff999999Take one off: Settings > Portal seller.|r" end
+    else
+        local ev = P.Events()
+        for i = #ev, 1, -1 do out[#out + 1] = "|cff9d9d9d" .. Clock(ev[i].t) .. "|r  " .. EventText(ev[i]) end
+    end
+    return out
 end
 -- open (show = true), or open / close
 function P.ShowBook(show)

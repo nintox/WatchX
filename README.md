@@ -69,7 +69,7 @@ alerts on your phone. `/wx`
 ## Mages
 - **Teleports and portals** – all of them on one button, the Liminal Passage scroll too
 - **Portal seller** – *Sell portals* in the teleports list: hears who wants one, whispers your price, invites; a
-  ledger of every sale
+  ledger of every sale, the gold in and out (runes too), your Don't sell to, and what each buyer wrote
 - **Scrolls** – every *Scroll: …* in your bags marked purple; right-click: Comprehend Scroll in one click
 - **Lockboxes** – rogues: right-click a locked box in your bags: Pick Lock in one click
 
