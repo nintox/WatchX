@@ -324,7 +324,7 @@ function A.Clock(f, p, t0, dur)
         local ok, d = pcall(C_DurationUtil.CreateDuration)
         if ok and d and pcall(d.SetTimeFromStart, d, t0, dur) then
             local dir = Enum and Enum.StatusBarTimerDirection and Enum.StatusBarTimerDirection.RemainingTime or 1
-            timed = pcall(c.bar.SetTimerDuration, c.bar, d, 0, dir) and true or false
+            timed = pcall(c.bar.SetTimerDuration, c.bar, d, A.Smooth(), dir) and true or false
         end
     end
     local fill = c.bar.GetStatusBarTexture and c.bar:GetStatusBarTexture()
@@ -336,6 +336,10 @@ function A.Clock(f, p, t0, dur)
     A.Shade(p, c.dim, timed)
     if timed and not p.b:IsShown() then c.dim.b:Hide() end
     c.timed = timed
+end
+-- the bar eased toward the time left each frame by the game (not snapped from step to step): a smooth count down
+function A.Smooth()
+    return Enum and Enum.StatusBarInterpolation and Enum.StatusBarInterpolation.ExponentialEaseOut or 1
 end
 function A.Wear(f, at, name, place, size, lit, count, t0, dur)
     if not f.wxArt then f.wxArt = A.Pieces(f) end

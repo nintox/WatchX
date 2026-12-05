@@ -21383,7 +21383,8 @@ do (function()
         if face.tbar then
             local want = TimeMode() ~= "off" and b.SetDurationBar and face.timeOk ~= false
             if want and not face.timed then
-                local ok = pcall(b.SetDurationBar, b, face.tbar, { direction = Enum and Enum.StatusBarTimerDirection and Enum.StatusBarTimerDirection.RemainingTime or 1 })
+                local ok = pcall(b.SetDurationBar, b, face.tbar, { direction = Enum and Enum.StatusBarTimerDirection and Enum.StatusBarTimerDirection.RemainingTime or 1,
+                    interpolation = ns.ProcArt.Smooth() })   -- (eased each frame by the game: smooth, not in steps)
                 face.timed, face.timeOk = ok or nil, ok
             elseif not want and face.timed then
                 if b.ClearDurationBar then pcall(b.ClearDurationBar, b) end
