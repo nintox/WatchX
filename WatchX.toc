@@ -31,6 +31,7 @@ Liminal.lua
 CombatFlow.lua
 EnemyCds.lua
 Restock.lua
+ProcArt.lua
 Profiles.lua
 DarkGame.lua
 GameWindows.lua

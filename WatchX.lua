@@ -6509,6 +6509,8 @@ local function OnSlash(input)
         if sub == "add" and what ~= "" then ns.AddCustomPotion(what)
         elseif (sub == "remove" or sub == "delete") and what ~= "" then ns.RemoveCustomPotion(what)
         else Print("Potions watched: " .. ns.PotionListText()) Print("/wx potion add Name: seconds · /wx potion remove Name") end
+    elseif cmd == "procart" then
+        if ns.ProcArt then ns.ProcArt.Test() else Print("ProcArt.lua isn't loaded – log out and in again.") end
     elseif cmd == "scroll" or cmd == "scrolls" or cmd == "comprehend" then
         if ns.ScrollDebug then ns.ScrollDebug() else Print("Scrolls.lua isn't loaded – log out and in again (a /reload doesn't load new files).") end
     elseif cmd == "rebuff" then
