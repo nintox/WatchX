@@ -20927,7 +20927,8 @@ do (function()
             local places
             if PA then   -- (the game's proc art: each in its own place round the spot – the list's order, then the rest)
                 local names = {}
-                for _, w in ipairs(ns.ProcWatch and ns.ProcWatch() or {}) do if SpotOf(w.name) == s then names[#names + 1] = w.name end end
+                local off = type(d.procOff) == "table" and d.procOff or {}
+                for _, w in ipairs(ns.ProcWatch and ns.ProcWatch() or {}) do if SpotOf(w.name) == s and not off[w.name] then names[#names + 1] = w.name end end
                 for _, e in ipairs(list) do names[#names + 1] = e.name end
                 places = PA.Places(names)
             end
@@ -21469,7 +21470,8 @@ do (function()
         if PA then
             for s = 1, 2 do
                 local names = {}
-                for _, w in ipairs(list) do if SpotOf(w.name) == s then names[#names + 1] = w.name end end
+                local off = type(db().procOff) == "table" and db().procOff or {}
+                for _, w in ipairs(list) do if SpotOf(w.name) == s and not off[w.name] then names[#names + 1] = w.name end end
                 places[s] = PA.Places(names)
             end
         end
@@ -21721,21 +21723,23 @@ do (function()
     -- examples to place: two of your class's in spot 1, and one in spot 2 when something goes there
     local function Examples()
         local t, seen = {}, {}
+        local off = type(db().procOff) == "table" and db().procOff or {}
         for _, w in ipairs(Watch()) do
-            if not seen[w.name] and SpotOf(w.name) == 1 then seen[w.name] = true; t[#t + 1] = w end
-            if #t == 3 then break end
+            if not seen[w.name] and not off[w.name] and SpotOf(w.name) == 1 then seen[w.name] = true; t[#t + 1] = w end
+            if #t == ((ns.ProcArt and ns.ProcArt.On()) and 6 or 3) then break end   -- (the art: every one, to see each picture)
         end
         if #t == 0 then t = { { name = "Clearcasting", icon = 12536 } } end
         return t
     end
     local function Example2()
-        for _, w in ipairs(Watch()) do if SpotOf(w.name) == 2 then return w end end
+        local off = type(db().procOff) == "table" and db().procOff or {}
+        for _, w in ipairs(Watch()) do if SpotOf(w.name) == 2 and not off[w.name] then return w end end
         return { name = "Spot 2", icon = 12536 }
     end
     function ns.ProcsMove(on)
         if on then
             if not On() then return end
-            for _, k in ipairs({ "pv1", "pv2", "pv3", "pvB" }) do Drop(k) end   -- (the page's examples make way)
+            for _, k in ipairs({ "pv1", "pv2", "pv3", "pv4", "pv5", "pv6", "pvB" }) do Drop(k) end   -- (the page's examples make way)
             for i, w in ipairs(Examples()) do Show("ex" .. i, w.name, EntryIcon(w), w.press, i == 2 and 2 or nil, true, 1, nil, i) end
             if Uses2() then local w = Example2(); Show("exB", w.name, EntryIcon(w), w.press, nil, true, 2, nil, 1) end
             Paint()
@@ -21749,7 +21753,7 @@ do (function()
                 f:EnableMouse(false)
                 f:EnableMouseWheel(false)
             end
-            for _, k in ipairs({ "ex1", "ex2", "ex3", "exB" }) do Drop(k) end
+            for _, k in ipairs({ "ex1", "ex2", "ex3", "ex4", "ex5", "ex6", "exB" }) do Drop(k) end
             if frames[1] then Paint() end
         end
     end
@@ -21770,7 +21774,7 @@ do (function()
             local w = Example2()
             C_Timer.After(1.8, function() Show("demoB", w.name, EntryIcon(w), w.press, nil, true, 2, nil, 1, true) end)
         end
-        C_Timer.After(6, function() for _, k in ipairs({ "demo1", "demo2", "demo3", "demoB" }) do Drop(k) end end)
+        C_Timer.After(6, function() for _, k in ipairs({ "demo1", "demo2", "demo3", "demo4", "demo5", "demo6", "demoB" }) do Drop(k) end end)
     end
     -- while the Class procs page is open: the examples where they'd be, numbered 1, 2, 3 in the order they line up –
     -- a change on the page (space between, size, which way) shows at once
@@ -21786,7 +21790,7 @@ do (function()
             end
             if Uses2() then local w = Example2(); Show("pvB", w.name, EntryIcon(w), w.press, nil, true, 2, nil, 1, true) end
         else
-            for _, k in ipairs({ "pv1", "pv2", "pv3", "pvB" }) do Drop(k) end
+            for _, k in ipairs({ "pv1", "pv2", "pv3", "pv4", "pv5", "pv6", "pvB" }) do Drop(k) end
         end
     end
     -- the look: "art" (the game's proc art round you) or icons; spot 1 not placed by you yet: to where that look
@@ -21949,7 +21953,7 @@ do (function()
             function(v) db().procs = v; ns.Safe("procs", ns.ProcScan) end)
         choice("Look", "the game's own patterns round you (spot 1 on yourself), or WatchX's icons",
             { { "icons", "Icons" }, { "art", "The game's proc art" } },
-            function() return db().procLook == "art" and "art" or "icons" end, function(v) ns.ProcLookSet(v) end)
+            function() return db().procLook == "art" and "art" or "icons" end, function(v) ns.ProcLookSet(v); if page.list then page.list() end end)
         check("Glow round the icon", "a quiet gold light that breathes in and round it",
             function() return db().procGlow ~= false end, function(v) db().procGlow = v; ns.ProcLayout() end)
         check("Name beside the icon", "\"Fingers of Frost\" and what to press (» Ice Lance) – off: just the icon",
@@ -22036,6 +22040,8 @@ do (function()
             y = y - 28
         end
         stepper("Size", "28 – 96", "procSize", 52, 4, 28, 96, " px")
+        stepper("Proc art size", "the game's proc art: bigger or smaller than the size above", "procArtSize", 100, 10, 50, 200, " %")
+        stepper("Proc art distance", "the game's proc art: how far out from you", "procArtGap", 0, 5, -40, 160, " px")
         stepper("Space between", "how close – below 0 their edges overlap; the examples show it while this page is open",
             "procGap", 8, 2, -8, 80, " px")
         choice("Time left", "on each icon – the game counts it down, in a fight too",
@@ -22087,6 +22093,8 @@ do (function()
             r.spot = Button(page, "Spot 1", 64, 20)
             r.x = Button(page, "x", 24, 20)
             r.x:SetPoint("LEFT", r.spot, "RIGHT", 6, 0)
+            r.pic = Button(page, "", 130, 20)   -- (the game's proc art: which picture)
+            r.pic:SetPoint("RIGHT", r.spot, "LEFT", -6, 0)
             r.name = page:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
             r.name:SetPoint("LEFT", r.icon, "RIGHT", 4, 0)
             r.name:SetPoint("RIGHT", r.spot, "LEFT", -8, 0)
@@ -22124,11 +22132,26 @@ do (function()
                     r.x:SetShown(w.own ~= nil)
                     r.x:SetScript("OnClick", function() ns.RemoveProcBuff(nm); list() end)
                     for _, o in ipairs({ r.cb, r.icon, r.spot, r.name }) do o:Show() end
+                    local PA = ns.ProcArt and ns.ProcArt.On() and ns.ProcArt
+                    r.pic:SetShown(PA and true or false)
+                    r.name:SetPoint("RIGHT", PA and r.pic or r.spot, "LEFT", -8, 0)
+                    if PA then
+                        r.pic:SetText(PA.ArtOf(nm):gsub("_", " "))
+                        r.pic:SetScript("OnClick", function()
+                            PA.Pick(nm, function(art)
+                                db().procArtFor = type(db().procArtFor) == "table" and db().procArtFor or {}
+                                db().procArtFor[nm] = art
+                                list()
+                                ns.Safe("procs", ns.ProcScan)   -- (a side one for a top one: the places again)
+                                ns.ProcLayout()
+                            end)
+                        end)
+                    end
                 end
             end
             for i = n + 1, #rows do
                 local r = rows[i]
-                for _, o in ipairs({ r.cb, r.icon, r.spot, r.x, r.name }) do o:Hide() end
+                for _, o in ipairs({ r.cb, r.icon, r.spot, r.x, r.name, r.pic }) do o:Hide() end
             end
             if n == 0 then n = 1 end
             page.noneText = page.noneText or page:CreateFontString(nil, "OVERLAY", "GameFontDisable")
@@ -22140,6 +22163,7 @@ do (function()
             page:SetHeight(math.max(200, page.contentH))
         end
         refresh[#refresh + 1] = list
+        page.list = list
         list()
         page:SetScript("OnShow", function() for _, fn in ipairs(refresh) do fn() end; ns.ProcsPreview(true) end)
         page:SetScript("OnHide", function() ns.ProcsPreview(false) end)
@@ -22696,7 +22720,7 @@ do (function()
         { v = "2.50.0", items = {
             { "Restock at vendors", "Talk to a vendor and WatchX lists what you're short of with the total price – click Buy – up to the max you set for your bags, never more: your class's reagents (Rune of Teleportation, Arcane Powder, Holy Candle, seeds, Ankh, Flash Powder …) and anything you add – drop an item on the page (arrows, food, vials …). Never more than Spend at most a visit. It's off until you switch it on: Settings > Restock.",
               "Interface\\Icons\\INV_Misc_Bag_10", function() if ns.OpenWindow then ns.OpenWindow("restock") end end },
-            { "Class procs: the game's proc art", "Your procs can show as the game's own patterns round you – Fingers of Frost's ice on both sides, Brain Freeze above, Nightfall, Sudden Death, Arcane Missiles … – instead of icons, in a fight too. Settings > Procs & cooldowns > Look: The game's proc art (or in the setup guide). They gather round spot 1: it moves onto you; drag it in Unlock, the wheel for their size.",
+            { "Class procs: the game's proc art", "Your procs can show as the game's own patterns round you – Fingers of Frost's ice on both sides, Brain Freeze above, Nightfall, Sudden Death, Arcane Missiles … – instead of icons, in a fight too. Settings > Procs & cooldowns > Look: The game's proc art (or in the setup guide). They gather round spot 1: it moves onto you; drag it in Unlock. On the page: Proc art size and distance, a Picture button by each proc to pick its pattern yourself, and the ticks under What shows for which procs show at all.",
               "Interface\\Icons\\Spell_Frost_FrostShock", function() if ns.OpenProcSettings then ns.OpenProcSettings() end end },
             { "Liminal Passage: find the town, a chat, a friendlier whisper", "A chat on the right of the window: your whisper and their answer as bubbles – write back in its box (click a name for your talk with them). A house by the ones in the town itself, a speech bubble by the ones who answered. Where to: type a town or a zone and the list shows only those (Enter: the first). The towns are sorted by land – the cities and Forever's new lands, the Eastern Kingdoms, Kalimdor – A to Z, a neutral one marked. The whisper sounds like a person now, a little different each time; write your own under Your whisper in the window. Right-click someone in your group: Liminal Passage is first in the menu, set apart from Avoid; and the window's Passage button finds them by any name the game gives them.",
               "Interface\\Icons\\INV_Scroll_05", function() if ns.Liminal then ns.Liminal.Open() end end },

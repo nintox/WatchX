@@ -123,6 +123,9 @@ local function Build()
             K.Tip(self, self.full and self.full:gsub("_", " ") or "", "File " .. tostring(A.ID[self.full]))
         end)
         c:SetScript("OnLeave", GameTooltip_Hide)
+        c:SetScript("OnClick", function(self)   -- (picking one for a proc: that one)
+            if win.pick and self.full then local done = win.pick; win.pick = nil; win:Hide(); done(self.full) end
+        end)
         win.cells[i] = c
     end
     win.prev = K.Button(win, "< Back", 90, 22, function() page = math.max(1, page - 1); Paint() end)
@@ -131,12 +134,22 @@ local function Build()
     win.next:SetPoint("BOTTOMRIGHT", win, "BOTTOMRIGHT", -18, 16)
     win.pageText = win:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     win.pageText:SetPoint("BOTTOM", win, "BOTTOM", 0, 22)
+    win.std = K.Button(win, "Standard", 90, 22, function()   -- (picking: back to the one WatchX picked)
+        if win.pick then local done = win.pick; win.pick = nil; win:Hide(); done(nil) end
+    end)
+    win.std:SetPoint("LEFT", win.prev, "RIGHT", 8, 0)
+    win.std:Hide()
+    win.hint = hint
+    win:HookScript("OnHide", function() win.pick = nil end)
     win:Hide()
 end
 -- /wx procart: the window, and in chat the procs the game has shown you
 function A.Test()
     if not win then Build() end
     page = 1
+    win.pick = nil
+    win.std:Hide()
+    win.hint:SetText("A picture: your client has it. Blank: it hasn't. The small number is the picture's file in the game.")
     win:Show()
     Paint()
     local P = ns.Print or print
@@ -149,6 +162,18 @@ function A.Test()
     P("Proc art the game has shown you: " .. (#seen > 0 and table.concat(seen, ", ") or "none yet – get a proc (Clearcasting …), then /wx procart again"))
 end
 function A.Page(n) page = n; if win then Paint() end end   -- (tests)
+-- pick a picture for a proc: the window, a click on one – done(art) (nil: Standard, the one WatchX picked)
+function A.Pick(name, done)
+    if not win then Build() end
+    local cur = A.ArtOf(name)
+    page = 1
+    for i, n in ipairs(A.NAMES) do if n == cur then page = math.floor((i - 1) / PER) + 1 end end
+    win:Show()
+    win.pick = done
+    win.std:Show()
+    win.hint:SetText(("|cffffd100%s|r: click a picture for it – now %s. Standard: the one WatchX picked."):format(tostring(name), cur:gsub("_", " ")))
+    Paint()
+end
 
 -- ---------------------------------------------------------------- the class procs' look: the game's proc art
 -- Settings > Procs & cooldowns > Look: "The game's proc art" – each proc as the game's own pattern round the spot
@@ -180,6 +205,8 @@ function A.On() return ns.db ~= nil and ns.db.procLook == "art" end
 -- a proc's picture: its own, else one of the plain arcs (the same one each time for the same name)
 function A.ArtOf(name)
     name = tostring(name or "")
+    local mine = ns.db and type(ns.db.procArtFor) == "table" and ns.db.procArtFor[name]
+    if mine and A.ID[mine] then return mine end   -- (the one you picked)
     if A.FOR[name] then return A.FOR[name] end
     local n = 0
     for i = 1, #name do n = n + name:byte(i) end
@@ -217,8 +244,11 @@ end
 -- put them round `at` (the spot): size is the procs' size (52 as standard)
 function A.Fit(p, at, art, top, step, size)
     step, size = tonumber(step) or 0, tonumber(size) or 52
-    local H = size * 3.2
-    local W, R = H / 2, size * 0.9
+    local d = ns.db or {}
+    local scale = math.max(50, math.min(200, tonumber(d.procArtSize) or 100)) / 100   -- (Proc art size)
+    local H = size * 3.2 * scale
+    local W = H / 2
+    local R = size * 0.9 + math.max(-40, math.min(160, tonumber(d.procArtGap) or 0))   -- (how far out from you)
     local id = A.ID[art] or A.ID.GenericArc_05
     p.a:SetTexture(id); p.b:SetTexture(id)
     p.a:ClearAllPoints(); p.b:ClearAllPoints()
@@ -260,12 +290,14 @@ function A.Wear(f, at, name, place, size, lit)
     if art then
         A.Fit(p, at, place.art, place.top, place.step, size)
         f.count:SetPoint("CENTER", p.a, "CENTER", 0, 0)
+        if f.order then f.order:ClearAllPoints(); f.order:SetPoint("BOTTOM", f.count, "TOP", 0, 2) end
         if place.top then f.name:SetPoint("BOTTOM", p.a, "TOP", 0, 2) else f.name:SetPoint("TOP", p.a, "BOTTOM", 0, -2) end
         A.Pulse(p, lit ~= false)
     else
         p.a:Hide(); p.b:Hide()
         A.Pulse(p, false)
         f.count:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -3, 4)
+        if f.order then f.order:ClearAllPoints(); f.order:SetPoint("TOPLEFT", f, "TOPLEFT", 4, -3) end
         f.name:SetPoint("TOP", f, "BOTTOM", 0, -9)
     end
 end

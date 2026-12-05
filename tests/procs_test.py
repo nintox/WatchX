@@ -342,9 +342,25 @@ check(ev('artg(400670).b.wxFace.p.b:IsShown() and artg(400670).b.shownAnims == 2
 check(ev('artg(122) ~= nil and artg(122).filter == "HARMFUL" and artg(122).b.wxFace.p.a:GetTexture() == 449488 and not artg(122).b.wxFace.p.b:IsShown()'),
       "Frost Nova on your target: Brain Freeze, above")
 check(ev('(select(4, WatchXProc:GetPoint()))') == 0, "spot 1 not placed by you: onto you")
+h0 = ev('artg(400670).b.wxFace.p.a:GetHeight()')
+ex('NS.db.procArtSize = 200; NS.ProcLayout()')
+check(abs(ev('artg(400670).b.wxFace.p.a:GetHeight()') - 2 * h0) < 0.01, "Proc art size 200 %%: twice as big (%s -> %s)" % (h0, ev('artg(400670).b.wxFace.p.a:GetHeight()')))
+ex('NS.db.procArtSize = nil; NS.ProcLayout()')
+ex('PICKED = "-"; NS.ProcArt.Pick("Fingers of Frost", function(a) PICKED = a end)')
+check(ev('WatchXProcArt:IsShown() and WatchXProcArt.std:IsShown()') and "Fingers of Frost" in str(ev('WatchXProcArt.hint:GetText()')),
+      "Picture for a proc: the pictures to pick from, Standard too")
+ex('WatchXProcArt.cells[9]:GetScript("OnClick")(WatchXProcArt.cells[9])')
+check(ev('PICKED') == "Sword_and_Board" and not ev('WatchXProcArt:IsShown()'), "a click: that one, the window closes: " + str(ev('PICKED')))
+ex('NS.db.procArtFor = { ["Fingers of Frost"] = "Sword_and_Board" }; NS.ProcScan(); NS.ProcLayout()')
+check(ev('artg(400670).b.wxFace.p.a:GetTexture()') == 449494 and not ev('artg(400670).b.wxFace.p.b:IsShown()'),
+      "picked: Fingers of Frost shows Sword and Board (a top one: above)")
+ex('NS.db.procArtFor = nil; NS.ProcScan(); NS.ProcLayout()')
 ex('BUFF[400625] = 3; fire("UNIT_AURA", "player"); tick(0.3, 0.1)')
 check("Heating Up" in ev('up()') and ev('NS.ProcSlot(1).wxArt.a:GetTexture()') == 449490 and not ev('NS.ProcSlot(1).icon:IsShown()'),
       "Heating Up at 3 (shown by WatchX): Hot Streak's picture, no icon")
+ex('BUFF[400625] = nil; fire("UNIT_AURA", "player"); tick(0.3, 0.1); NS.ProcsDemo(); tick(4, 0.1)')
+check("Fingers of Frost" in ev('up()') and "Frost Nova / Freeze" in ev('up()'), "the test with the art: every one of yours, the frost ones too: " + str(ev('up()')))
+ex('tick(4, 0.5); BUFF[400625] = 3; fire("UNIT_AURA", "player"); tick(0.3, 0.1)')
 ex('NS.ProcLookSet("icons"); fire("UNIT_AURA", "player"); tick(0.3, 0.1)')
 check(ev('artg(400670).enabled') == False and ev('NS.ProcSlot(1).icon:IsShown()') and not ev('NS.ProcSlot(1).wxArt.a:IsShown()'),
       "back to icons: the art groups off, the icon back")
