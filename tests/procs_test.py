@@ -393,6 +393,8 @@ check("Fingers of Frost" in ev('up()') and "Frost Nova / Freeze" in ev('up()') a
 S1 = 'NS.ProcSlot(1).wxTime'
 check(ev('%s ~= nil and %s.timed and %s.bar.__timer.d == 4 and %s.L.__clips' % (S1, S1, S1, S1)) and ev('%s.dim.a:IsShown()' % S1),
       "the Test counts down too: a duration of WatchX's own (the round's 4 s) on the hidden bar, the pictures cut to it")
+ex('T1 = %s.bar.__timer; NS.ProcLayout()' % S1)
+check(ev('%s.bar.__timer == T1' % S1), "a redraw while it runs: left to run, not started over (it stuttered)")
 ex('FS = NS.ProcSlot(1); NS.ProcArt.Wear(FS, WatchXProc, "Fingers of Frost", { art = "Frozen_Fingers" }, 44, true, 1)')
 check(ev('FS.wxArt.a:IsShown() and not FS.wxArt.b:IsShown() and not FS.count:IsShown()'), "Fingers of Frost, 1 stack: the left one alone, no number")
 ex('NS.ProcArt.Wear(FS, WatchXProc, "Fingers of Frost", { art = "Frozen_Fingers" }, 44, true, 2)')

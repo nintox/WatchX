@@ -320,11 +320,14 @@ function A.Clock(f, p, t0, dur)
     c.bar:SetPoint("TOPLEFT", p.a, "TOPLEFT")
     c.bar:SetPoint("BOTTOMRIGHT", p.top and p.a or p.b, "BOTTOMRIGHT")
     local timed = false
-    if on and C_DurationUtil and C_DurationUtil.CreateDuration and c.bar.SetTimerDuration then
+    if on and c.timed and c.t0 == t0 and c.dur == dur then
+        timed = true   -- (running already: left to run – set again on each redraw it started over, and stuttered)
+    elseif on and C_DurationUtil and C_DurationUtil.CreateDuration and c.bar.SetTimerDuration then
         local ok, d = pcall(C_DurationUtil.CreateDuration)
         if ok and d and pcall(d.SetTimeFromStart, d, t0, dur) then
             local dir = Enum and Enum.StatusBarTimerDirection and Enum.StatusBarTimerDirection.RemainingTime or 1
-            timed = pcall(c.bar.SetTimerDuration, c.bar, d, A.Smooth(), dir) and true or false
+            local now = Enum and Enum.StatusBarInterpolation and Enum.StatusBarInterpolation.Immediate or 0
+            timed = pcall(c.bar.SetTimerDuration, c.bar, d, now, dir) and true or false
         end
     end
     local fill = c.bar.GetStatusBarTexture and c.bar:GetStatusBarTexture()
@@ -335,7 +338,7 @@ function A.Clock(f, p, t0, dur)
     end
     A.Shade(p, c.dim, timed)
     if timed and not p.b:IsShown() then c.dim.b:Hide() end
-    c.timed = timed
+    c.timed, c.t0, c.dur = timed, timed and t0 or nil, timed and dur or nil
 end
 -- the bar eased toward the time left each frame by the game (not snapped from step to step): a smooth count down
 function A.Smooth()
