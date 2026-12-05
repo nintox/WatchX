@@ -269,7 +269,36 @@ function F.PlateGone(unit)
     if not (lane and lane.onPlates and lane.onPlates > 0) then return end
     local ok, plate = pcall(C_NamePlate.GetNamePlateForUnit, unit)
     if not ok or not plate then return end
-    for l in pairs(lane.busy) do if l.plate == plate then Finish(l) end end
+    local pin
+    for l in pairs(lane.busy) do
+        if l.plate == plate then
+            pin = pin or F.Pin(plate)
+            if pin then   -- (the killing blow too: left to rise and fade where the mob fell, not gone with its nameplate)
+                l.plate = nil; lane.onPlates = math.max(0, (lane.onPlates or 1) - 1)
+                l.anchor, l.rel = pin, "CENTER"
+                l:ClearAllPoints()
+                Place(l, GetTime() - l.t0)
+            else
+                Finish(l)
+            end
+        end
+    end
+end
+-- where a nameplate's top was, on the screen: a spot of our own the lines on it go on from (a few, taken in turn)
+F.pins, F.pinN = {}, 0
+function F.Pin(plate)
+    local ok, x, top = pcall(function() local cx = plate:GetCenter(); return cx, plate:GetTop() end)
+    local es = ok and plate.GetEffectiveScale and plate:GetEffectiveScale()
+    x, top, es = Plain(x), Plain(top), Plain(es)
+    if type(x) ~= "number" or type(top) ~= "number" or type(es) ~= "number" then return nil end
+    F.pinN = F.pinN % 6 + 1
+    local pin = F.pins[F.pinN]
+    if not pin then pin = CreateFrame("Frame", nil, UIParent); pin:SetSize(1, 1); F.pins[F.pinN] = pin end
+    local u = Plain(UIParent:GetEffectiveScale())
+    if type(u) ~= "number" or u <= 0 then u = 1 end
+    pin:ClearAllPoints()
+    pin:SetPoint("CENTER", UIParent, "BOTTOMLEFT", x * es / u, top * es / u)
+    return pin
 end
 
 -- The icon and the words side by side, the two centred on the line – both placed on the line itself (a hidden number's

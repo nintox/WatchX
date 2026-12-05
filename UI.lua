@@ -22862,6 +22862,8 @@ end)() end
 do (function()
     local NEWS = {   -- newest first
         { v = "2.50.1", items = {
+            { "Combat text: the killing blow stays up", "Your last hit on a mob or a player that dies no longer vanishes with its nameplate: your numbers over it stay where it fell, rising and fading as the others do.",
+              "Interface\\Icons\\Ability_Warrior_Decisivestrike", function() if ns.OpenWindow then ns.OpenWindow("flow") end end },
             { "Combat text: each part its own size", "Hits on you bigger or smaller than your own, without changing yours: Settings > Combat text, under Text size – Size: to you, Size: from you, Size: what you get (50 – 200 %). The same as the wheel on each part in Unlock bars. And a crit on you its own size too: Crits: to you (down to 100 % – as big as a hit, no pop).",
               "Interface\\Icons\\INV_Misc_Spyglass_02", function() if ns.OpenWindow then ns.OpenWindow("flow") end end },
             { "Combat text: others' hits stay theirs", "Out of a group, everyone's hits on your target showed as yours – in PvP too. Now, when others may hit it – an enemy player, a mob another player has tagged, or one fighting another player – only yours show, as in a group: just after your cast, your DoTs' ticks, your swings. Want them all? Settings > Combat text: Others' hits too.",
