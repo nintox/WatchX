@@ -264,12 +264,19 @@ function F.PlateOf(unit)
     return plate
 end
 -- a nameplate gone (the mob out of sight, dead): the lines on it with it
+-- Your target's: where it fell kept a moment, for the killing blow the game tells of just after its nameplate goes
 function F.PlateGone(unit)
     local lane = lanes.out
-    if not (lane and lane.onPlates and lane.onPlates > 0) then return end
+    local mine = Opt("flowOnTarget") == true and Plain(UnitIsUnit(unit, "target")) == true
+    if not (mine or (lane and lane.onPlates and lane.onPlates > 0)) then return end
     local ok, plate = pcall(C_NamePlate.GetNamePlateForUnit, unit)
     if not ok or not plate then return end
     local pin
+    if mine then
+        pin = F.Pin(plate)
+        F.fell = pin and { pin = pin, at = GetTime(), guid = Plain(UnitGUID(unit)) } or nil
+    end
+    if not lane then return end
     for l in pairs(lane.busy) do
         if l.plate == plate then
             pin = pin or F.Pin(plate)
@@ -286,6 +293,14 @@ function F.PlateGone(unit)
     end
 end
 F.HOLD = 0.25
+-- where your target fell, if just now (and it's still the one you have, or none): the killing blow goes there
+function F.Fell()
+    local f = F.fell
+    if not f or GetTime() - f.at > 1.5 then return nil end
+    local g = Plain(UnitGUID("target"))
+    if g and f.guid and g ~= f.guid then return nil end
+    return f.pin
+end
 -- where a nameplate's top was, on the screen: a spot of our own the lines on it go on from (a few, taken in turn)
 F.pins, F.pinN = {}, 0
 function F.Pin(plate)
@@ -364,13 +379,15 @@ function F.Add(k, o)
     -- as far as needed, so the order reads from the top: the first, then the next … the last at the bottom
     local now, h = GetTime(), size + 6
     local plate = k == "out" and Opt("flowOnTarget") == true and (o.plate or F.PlateOf(o.unit or "target")) or nil
+    local fell = not plate and k == "out" and Opt("flowOnTarget") == true and (o.unit or "target") == "target" and F.Fell()
     if l.plate then lane.onPlates = math.max(0, (lane.onPlates or 1) - 1) end
     l.plate = plate
-    local anchor = plate or lane
+    local anchor = plate or fell or lane
     if plate then lane.onPlates = (lane.onPlates or 0) + 1 end
     l.anchor, l.rel = anchor, plate and "TOP" or "CENTER"
-    l.y0 = plate and (h * 0.5 - 8) or 0   -- (on a nameplate: from its top edge, rising a little – the game's own way)
-    l.vy = def.rise * (plate and 0.45 or 1) / def.dur   -- (all as fast: none overtakes another)
+    local over = plate or fell
+    l.y0 = over and (h * 0.5 - 8) or 0   -- (on a nameplate: from its top edge, rising a little – the game's own way)
+    l.vy = def.rise * (over and 0.45 or 1) / def.dur   -- (all as fast: none overtakes another)
     -- another mob than your target: scattered to a side and drifting out a little, as the game's own do – mobs in a
     -- heap (their nameplates on each other) don't put their numbers on each other; your target's: one column
     l.x0, l.vx = 0, 0
@@ -384,6 +401,7 @@ function F.Add(k, o)
     l.dur = def.dur * (o.big and 1.25 or 1)   -- (a crit stays a little longer)
     l.fadeT = math.min(0.7, l.dur / 3)
     l.fadeAt = l.dur - l.fadeT
+    if fell then l.dur, l.fadeAt = l.dur + F.HOLD, l.fadeAt + F.HOLD end
     local low, lowY
     for i = 1, nLive do
         local m = live[i]
@@ -1803,7 +1821,7 @@ ev:SetScript("OnEvent", function(_, e, a1, a2, a3, a4, a5)
         if a1 == "player" and Opt("flowAuras") == true then ns.Safe("combat text", F.Auras, a2)
         elseif a1 == "target" and Opt("flowOut") ~= false then ns.Safe("combat text", F.TargetAuras, a2) end
     elseif e == "NAME_PLATE_UNIT_REMOVED" then
-        if lanes.out and lanes.out.onPlates and lanes.out.onPlates > 0 then ns.Safe("combat text", F.PlateGone, a1) end
+        ns.Safe("combat text", F.PlateGone, a1)
         if a1 == F.petUnit then F.petUnit = nil; pw:UnregisterEvent("UNIT_COMBAT"); C_Timer.After(0, function() ns.Safe("combat text", F.PetWatch) end) end
     elseif e == "PLAYER_TARGET_CHANGED" then
         if Opt("flowOut") ~= false then ns.Safe("combat text", F.ScanTarget); ns.Safe("combat text", F.PetWatch) end
