@@ -20744,7 +20744,8 @@ do (function()
     local SlideIn, InGroup
     local SPOTS = {
         -- spot 1 to the right of you, lining up downwards; spot 2 above you, from the middle out
-        { name = "WatchXProc",  point = "procPoint",  scale = "procScale",  grow = "procGrow",  growDef = "down", def = { "CENTER", "CENTER", 220, 40 } },
+        { name = "WatchXProc",  point = "procPoint",  scale = "procScale",  grow = "procGrow",  growDef = "down", def = { "CENTER", "CENTER", 220, 40 },
+          artDef = { "CENTER", "CENTER", 0, -20 } },   -- (the game's proc art: round you)
         { name = "WatchXProc2", point = "procPoint2", scale = "procScale2", grow = "procGrow2", growDef = "center", def = { "CENTER", "CENTER", 0, 160 } },
     }
     local frames, slots, active = {}, { {}, {} }, {}   -- active: { key, name, icon, press, count, spot } as they came up
@@ -20765,7 +20766,7 @@ do (function()
         f:SetClampedToScreen(true)
         f:SetMovable(true)
         f:SetScale(ClampScale(db()[S.scale]))
-        LoadPoint(f, S.point, S.def)
+        LoadPoint(f, S.point, (S.artDef and ns.ProcArt and ns.ProcArt.On()) and S.artDef or S.def)
         f.bg = f:CreateTexture(nil, "BACKGROUND")   -- only while unlocked: something to grab
         f.bg:SetAllPoints()
         f.bg:SetColorTexture(0, 0, 0, 0.45)
@@ -20922,6 +20923,14 @@ do (function()
                 list = r
             end
             local need = #list > 0 or (moving and On() and (s == 1 or Uses2())) or (ns.ProcBoxes and ns.ProcBoxes(s))
+            local PA = ns.ProcArt and ns.ProcArt.On() and ns.ProcArt
+            local places
+            if PA then   -- (the game's proc art: each in its own place round the spot – the list's order, then the rest)
+                local names = {}
+                for _, w in ipairs(ns.ProcWatch and ns.ProcWatch() or {}) do if SpotOf(w.name) == s then names[#names + 1] = w.name end end
+                for _, e in ipairs(list) do names[#names + 1] = e.name end
+                places = PA.Places(names)
+            end
             if need or frames[s] then
                 local box = Frame(s)
                 box:SetSize(size + 12, size + 12)
@@ -20940,6 +20949,7 @@ do (function()
                         elseif grow == "down" then y = -k * step
                         elseif grow == "up" then y = k * step
                         else x = (k - (n - 1) / 2) * step end
+                        if places then x, y = 0, 0 end
                         f:ClearAllPoints()
                         f:SetPoint("CENTER", box, "CENTER", x, y)
                         f:SetSize(size, size)
@@ -20950,11 +20960,12 @@ do (function()
                         f.name:SetText(e.name); f.name:SetShown(text)
                         f.press:SetText(e.press and ("» " .. e.press) or ""); f.press:SetShown(text)
                         f.glow:SetShown(lit); f.glow2:SetShown(lit)
+                        if ns.ProcArt and (places or f.wxArt) and not e.box then ns.ProcArt.Wear(f, box, e.name, places and places[e.name], size, lit) end
                         f:SetAlpha(Alpha())
                         f.order:SetText(e.order and tostring(e.order) or ""); f.order:SetShown(e.order ~= nil)
                         SlideTo(f.pop, s, Alpha())
                         if not e.box then f:Show() end   -- (the game shows its own while the buff is on)
-                        for _, g in ipairs(f.pulses) do if lit and not g:IsPlaying() then g:Play() elseif not lit then g:Stop() end end
+                        for _, g in ipairs(f.pulses) do if lit and not places and not g:IsPlaying() then g:Play() elseif not lit or places then g:Stop() end end
                     elseif slots[s][i] then
                         slots[s][i]:Hide()
                         slots[s][i].key = nil
@@ -21165,13 +21176,15 @@ do (function()
         end
         return watch
     end
+    ns.ProcWatch = Watch
     -- In a fight Forever hides your buffs from addons – the game still shows them itself, in its AuraContainer (as
     -- SpellActivationOverlay and ForeverAuras do). Each spot gets one of the game's aura groups for your procs, and one
     -- for Frost Nova / Freeze on your target: the game puts up a button for each one that's on – with its own icon,
     -- close together the way the spot grows – and WatchX dresses each in its look, the game writing its stacks and
     -- time left on it. WatchX can't see them (secret) and doesn't need to.
     -- On unless switched off (/wx procs fight, or the tick on the page).
-    local BOX = { boxes = {}, groups = {}, buttons = {} }   -- boxes / groups: unit .. spot -> container / { key, on }
+    local BOX = { boxes = {}, groups = {}, buttons = {}, art = {} }   -- boxes / groups: unit .. spot -> container / { key, on }
+    -- (art: with the game's proc art, one of the game's groups for each proc – so each button knows its picture)
     local GROUP = "procs"
     local boxReady
     function ns.ProcSlotsOn(v)
@@ -21210,6 +21223,7 @@ do (function()
     end
     function ns.ProcBoxes(s)
         for k, g in pairs(BOX.groups) do if g.on and k:sub(-1) == tostring(s) then return true end end
+        for _, g in pairs(BOX.art) do if g.on and g.s == s then return true end end
         return false
     end
     local function Sizes()
@@ -21335,6 +21349,99 @@ do (function()
         pcall(c.SetAuraGroupEnabled, c, GROUP, on)
         if on then pcall(c.Show, c) else pcall(c.Hide, c) end
     end
+    -- the game's proc art in a fight: the game's button for one proc (it shows it while the proc is on), WatchX's
+    -- picture for that proc round the spot, the stacks the game writes on it
+    function BOX.ArtFace(b, g)
+        local face = b.wxFace
+        if not face then return end
+        local size = Sizes()
+        pcall(b.SetSize, b, size, size)
+        ns.ProcArt.Fit(face.p, Frame(g.s), ns.ProcArt.ArtOf(g.name), g.top, g.step, size)
+        face.count:ClearAllPoints()
+        face.count:SetPoint("CENTER", face.p.a, "CENTER", 0, 0)
+        if not g.gamePlays then ns.ProcArt.Pulse(face.p, db().procGlow ~= false) end
+    end
+    function BOX.ArtButton(b, g)
+        if type(b) ~= "table" or b.wxFace then return end
+        pcall(b.EnableMouse, b, false)
+        local face = CreateFrame("Frame", nil, b)
+        face:SetAllPoints(b)
+        face.p = ns.ProcArt.Pieces(face)
+        face.count = face:CreateFontString(nil, "OVERLAY", "NumberFontNormalLarge")
+        local cf = face.count:GetFont()
+        if cf then face.count:SetFont(cf, 20, "OUTLINE") end
+        face.count:SetText("")
+        if b.SetApplicationCount then pcall(b.SetApplicationCount, b, face.count) end
+        b.wxFace = face
+        if b.AddAuraShownAnimation then   -- (the game plays the breath while it's shown: it runs no scripts of ours)
+            local all = true
+            for _, ag in ipairs(face.p.anims) do if not pcall(b.AddAuraShownAnimation, b, ag) then all = false end end
+            g.gamePlays = all
+        end
+        g.buttons[#g.buttons + 1] = b
+        BOX.ArtFace(b, g)
+    end
+    -- want: { { w, s, place } } – one group each, on; the rest off
+    function BOX.ArtSync(want)
+        local seen = {}
+        for _, x in ipairs(want) do
+            local w, s = x.w, x.s
+            local unit = w.aura and "target" or "player"
+            local k = unit .. "|" .. w.key
+            seen[k] = true
+            local set, key = {}, table.concat(w.ids, ",")
+            for _, id in ipairs(w.ids) do set[id] = true end
+            local g = BOX.art[k]
+            if not g then
+                local ok, c = pcall(CreateFrame, "AuraContainer", nil, Frame(s), "CustomAuraContainerTemplate")
+                if ok and type(c) == "table" and type(c.AddAuraGroup) == "function" then
+                    pcall(c.SetUnit, c, unit)
+                    if CustomAuraContainerAuraProcessingPolicy then
+                        pcall(c.SetAuraProcessingPolicy, c, CustomAuraContainerAuraProcessingPolicy.None)
+                    end
+                    pcall(c.SetEnabled, c, true)
+                    local ng = { c = c, s = s, name = w.name, buttons = {}, on = false, top = x.place.top, step = x.place.step }
+                    local ok2, err = pcall(c.AddAuraGroup, c, GROUP, unit == "target" and "HARMFUL" or "HELPFUL", {
+                        maxFrameCount = 1,
+                        candidateFilters = { includeSpellIDs = set },
+                        initializeFrame = function(b) ns.Safe("procs", BOX.ArtButton, b, ng) end,
+                    })
+                    if ok2 then ng.key = key; BOX.art[k] = ng; g = ng else BOX.why = "an art group: " .. tostring(err) end
+                else
+                    BOX.why = "an art container: " .. tostring(c)
+                    BOX.art[k] = false
+                end
+            elseif g and g.key ~= key then
+                pcall(g.c.SetAuraGroupCandidateFilters, g.c, GROUP, { includeSpellIDs = set })
+                g.key = key
+            end
+            if g then
+                local size = Sizes()
+                g.s, g.top, g.step = s, x.place.top, x.place.step
+                pcall(function()
+                    g.c:SetParent(Frame(s))
+                    g.c:ClearAllPoints()
+                    g.c:SetPoint("CENTER", Frame(s), "CENTER", 0, 0)
+                end)
+                pcall(g.c.SetAuraGroupLayout, g.c, GROUP, { elementWidth = size, elementHeight = size, elementSpacing = 0, lineSpacing = 0 })
+                pcall(g.c.SetAlpha, g.c, Alpha())
+                if not g.on then
+                    g.on = true
+                    pcall(g.c.SetAuraGroupEnabled, g.c, GROUP, true)
+                    pcall(g.c.Show, g.c)
+                end
+                for _, b in ipairs(g.buttons) do BOX.ArtFace(b, g) end
+                w.inBox = true
+            end
+        end
+        for k, g in pairs(BOX.art) do
+            if g and g.on and not seen[k] then
+                g.on = false
+                pcall(g.c.SetAuraGroupEnabled, g.c, GROUP, false)
+                pcall(g.c.Hide, g.c)
+            end
+        end
+    end
     -- a change on the page: the groups' flow, size, light, name and how see-through, again (out of a fight)
     function ns.ProcBoxLook()
         if InCombatLockdown() then return end
@@ -21342,6 +21449,12 @@ do (function()
             if c then BoxLayout(c, tonumber(k:sub(-1)), k:sub(1, -2)) end
         end
         for _, e in ipairs(BOX.buttons) do BoxLook(e) end
+        for _, g in pairs(BOX.art) do
+            if g then
+                pcall(g.c.SetAlpha, g.c, Alpha())
+                for _, b in ipairs(g.buttons) do ns.Safe("procs", BOX.ArtFace, b, g) end
+            end
+        end
     end
     -- the groups wanted now: the proc buffs with their spell IDs (not one shown only from so many stacks – the game
     -- can't be told that), not ticked off, not an ordinary long buff; each in its spot. Made and changed out of a
@@ -21350,13 +21463,26 @@ do (function()
         if InCombatLockdown() then return end
         local list = Watch()
         for _, w in ipairs(list) do w.inBox = nil end
-        local sets, members = {}, {}
+        local sets, members, artWant = {}, {}, {}
+        local PA = ns.ProcArt and ns.ProcArt.On() and ns.ProcArt
+        local places = {}
+        if PA then
+            for s = 1, 2 do
+                local names = {}
+                for _, w in ipairs(list) do if SpotOf(w.name) == s then names[#names + 1] = w.name end end
+                places[s] = PA.Places(names)
+            end
+        end
         if BoxReady() and On() then
             local off = type(db().procOff) == "table" and db().procOff or {}
             for _, w in ipairs(list) do
-                if w.ids and #w.ids > 0 and not w.stacks and (not w.reactive or w.aura) and not off[w.name]
+                local fit = w.ids and #w.ids > 0 and not w.stacks and (not w.reactive or w.aura) and not off[w.name]
                         and not (w.own and w.aura)   -- (your own on the target may be its buff: not in the harmful group)
-                        and not (not w.own and not w.aura and LongBuff(w.name, w.ids[1])) then
+                        and not (not w.own and not w.aura and LongBuff(w.name, w.ids[1]))
+                if fit and PA then   -- (the game's proc art: a group of its own)
+                    local s = SpotOf(w.name)
+                    artWant[#artWant + 1] = { w = w, s = s, place = places[s][w.name] }
+                elseif fit then
                     local k = (w.aura and "target" or "player") .. SpotOf(w.name)
                     sets[k] = sets[k] or {}
                     members[k] = members[k] or {}
@@ -21398,12 +21524,15 @@ do (function()
                 end
             end
         end
+        if PA or next(BOX.art) then BOX.ArtSync(artWant) end
         for _, e in ipairs(BOX.buttons) do BoxLook(e) end   -- (a change made in a fight: now on them too)
-        if next(BOX.groups) then Paint() end   -- (the spot holding them shown – they show only inside it)
+        if next(BOX.groups) or next(BOX.art) then Paint() end   -- (the spot holding them shown – they show only inside it)
     end
     -- shown by one of the game's groups? (asked of the groups themselves – right even when the list was made anew)
     function InGroup(w)
         if not (w and w.ids and w.ids[1]) or not BoxReady() then return false end
+        local art = BOX.art[(w.aura and "target" or "player") .. "|" .. tostring(w.key)]
+        if art and art.on then return true end
         local g = BOX.groups[(w.aura and "target" or "player") .. SpotOf(w.name)]
         return g ~= nil and g.on == true and g.set ~= nil and g.set[w.ids[1]] == true
     end
@@ -21660,6 +21789,15 @@ do (function()
             for _, k in ipairs({ "pv1", "pv2", "pv3", "pvB" }) do Drop(k) end
         end
     end
+    -- the look: "art" (the game's proc art round you) or icons; spot 1 not placed by you yet: to where that look
+    -- wants it (on you for the art, beside you for icons)
+    function ns.ProcLookSet(v)
+        db().procLook = (v == "art") and "art" or nil
+        local S = SPOTS[1]
+        if db()[S.point] == nil and frames[1] then LoadPoint(frames[1], S.point, v == "art" and S.artDef or S.def) end
+        ns.Safe("procs", Scan)
+        ns.ProcLayout()
+    end
     -- /wx procs why: what WatchX sees – what's on the screen and why, your buffs now (name, ID, how long), what each
     -- watched one says, and what the game lit up lately. Typed in a fight with a proc up, it shows that proc's ID.
     function ns.ProcsWhy()
@@ -21809,6 +21947,9 @@ do (function()
         heading("SHOW")
         check("Class procs", "a glowing icon for each proc or buff that's up", function() return db().procs ~= false end,
             function(v) db().procs = v; ns.Safe("procs", ns.ProcScan) end)
+        choice("Look", "the game's own patterns round you (spot 1 on yourself), or WatchX's icons",
+            { { "icons", "Icons" }, { "art", "The game's proc art" } },
+            function() return db().procLook == "art" and "art" or "icons" end, function(v) ns.ProcLookSet(v) end)
         check("Glow round the icon", "a quiet gold light that breathes in and round it",
             function() return db().procGlow ~= false end, function(v) db().procGlow = v; ns.ProcLayout() end)
         check("Name beside the icon", "\"Fingers of Frost\" and what to press (» Ice Lance) – off: just the icon",
@@ -21822,7 +21963,7 @@ do (function()
         local back = Button(page, "Put them back", 120, 22, function()
             for s, S in ipairs(SPOTS) do
                 db()[S.point] = nil
-                if frames[s] then LoadPoint(frames[s], S.point, S.def) end
+                if frames[s] then LoadPoint(frames[s], S.point, (S.artDef and ns.ProcArt and ns.ProcArt.On()) and S.artDef or S.def) end
             end
         end)
         back:SetPoint("LEFT", test, "RIGHT", 8, 0)
@@ -22251,6 +22392,8 @@ do (function()
           ticks = {
             Tick("Class procs", "Overpower, Fingers of Frost, Clearcasting …", function() return db().procs ~= false end,
                 function(v) db().procs = v; if ns.ProcScan then ns.Safe("procs", ns.ProcScan) end end),
+            Tick("The game's proc art", "the game's own patterns round you, instead of icons", function() return db().procLook == "art" end,
+                function(v) if ns.ProcLookSet then ns.ProcLookSet(v and "art" or nil) else db().procLook = v and "art" or nil end end),
             Tick("Cooldown ready", "a cooldown back: its icon mid-screen", function() return db().cdPulse ~= false end,
                 function(v) db().cdPulse = v; if ns.RefreshCdPulse then ns.RefreshCdPulse() end end),
             Tick("Combo points on your target", "on its nameplate – players and mobs", function() return db().plateCombo ~= false end,
@@ -22553,6 +22696,8 @@ do (function()
         { v = "2.50.0", items = {
             { "Restock at vendors", "Talk to a vendor and WatchX lists what you're short of with the total price – click Buy – up to the max you set for your bags, never more: your class's reagents (Rune of Teleportation, Arcane Powder, Holy Candle, seeds, Ankh, Flash Powder …) and anything you add – drop an item on the page (arrows, food, vials …). Never more than Spend at most a visit. It's off until you switch it on: Settings > Restock.",
               "Interface\\Icons\\INV_Misc_Bag_10", function() if ns.OpenWindow then ns.OpenWindow("restock") end end },
+            { "Class procs: the game's proc art", "Your procs can show as the game's own patterns round you – Fingers of Frost's ice on both sides, Brain Freeze above, Nightfall, Sudden Death, Arcane Missiles … – instead of icons, in a fight too. Settings > Procs & cooldowns > Look: The game's proc art (or in the setup guide). They gather round spot 1: it moves onto you; drag it in Unlock, the wheel for their size.",
+              "Interface\\Icons\\Spell_Frost_FrostShock", function() if ns.OpenProcSettings then ns.OpenProcSettings() end end },
             { "Liminal Passage: find the town, a chat, a friendlier whisper", "A chat on the right of the window: your whisper and their answer as bubbles – write back in its box (click a name for your talk with them). A house by the ones in the town itself, a speech bubble by the ones who answered. Where to: type a town or a zone and the list shows only those (Enter: the first). The towns are sorted by land – the cities and Forever's new lands, the Eastern Kingdoms, Kalimdor – A to Z, a neutral one marked. The whisper sounds like a person now, a little different each time; write your own under Your whisper in the window. Right-click someone in your group: Liminal Passage is first in the menu, set apart from Avoid; and the window's Passage button finds them by any name the game gives them.",
               "Interface\\Icons\\INV_Scroll_05", function() if ns.Liminal then ns.Liminal.Open() end end },
             { "Portal ledger: the money, Don't sell to, their words", "Hover a buyer – on the panel or in the ledger – and see what they wrote. The ledger's lower part has three tabs: What happened, Money (every gold in from buyers and out for Runes of Portals, today's and all of it, with the net) and Don't sell to (who and why).",

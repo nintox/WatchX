@@ -149,3 +149,123 @@ function A.Test()
     P("Proc art the game has shown you: " .. (#seen > 0 and table.concat(seen, ", ") or "none yet – get a proc (Clearcasting …), then /wx procart again"))
 end
 function A.Page(n) page = n; if win then Paint() end end   -- (tests)
+
+-- ---------------------------------------------------------------- the class procs' look: the game's proc art
+-- Settings > Procs & cooldowns > Look: "The game's proc art" – each proc as the game's own pattern round the spot
+-- (put spot 1 on yourself in Unlock) instead of an icon: a side one on both sides (the right one mirrored), a top one
+-- above. Two of the same kind: the later one a little further out, so they don't sit on top of each other.
+-- (the ones drawn for the top: the rest are for the sides)
+A.TOP = { Blood_Surge = true, Brain_Freeze = true, Focus_Fire = true, GenericTop_01 = true, GenericTop_02 = true,
+    Grand_Crusader = true, Maelstrom_Weapon = true, Maelstrom_Weapon_1 = true, Maelstrom_Weapon_2 = true,
+    Maelstrom_Weapon_3 = true, Maelstrom_Weapon_4 = true, Sword_and_Board = true }
+-- each proc's picture (the game's own where there is one)
+A.FOR = {
+    Execute = "Sudden_Death", Overpower = "Blood_Surge", Revenge = "Grand_Crusader", ["Victory Rush"] = "GenericArc_01",
+    Bloodthrill = "GenericArc_04",
+    Riposte = "GenericArc_02", Shank = "GenericArc_06", ["Remorseless Attacks"] = "GenericTop_01",
+    Counterattack = "GenericArc_03", ["Mongoose Bite"] = "GenericArc_04", ["Rapid Killing"] = "Focus_Fire",
+    ["Quick Shots"] = "Lock_and_Load",
+    ["Missile Barrage"] = "Arcane_Missiles", ["Heating Up"] = "Hot_Streak", ["Fingers of Frost"] = "Frozen_Fingers",
+    ["Frost Nova / Freeze"] = "Brain_Freeze",
+    ["Hammer of Wrath"] = "GenericArc_01", Exorcism = "Art_of_War", ["Infusion of Light"] = "GenericTop_01",
+    ["Unsealed Wrath"] = "Grand_Crusader",
+    ["Focused Casting"] = "GenericArc_06", ["Searing Light"] = "GenericTop_01",
+    ["Maelstrom Weapon"] = "Maelstrom_Weapon",
+    ["Shadow Trance"] = "Nightfall", Decimation = "Imp_Empowerment",
+    Eclipse = "Eclipse_Sun", ["Nature's Grace"] = "GenericTop_01",
+    Revelation = "GenericTop_02", Clearcasting = "GenericArc_05",
+}
+local SPARE = { "GenericArc_01", "GenericArc_02", "GenericArc_03", "GenericArc_04", "GenericArc_05", "GenericArc_06" }
+function A.On() return ns.db ~= nil and ns.db.procLook == "art" end
+-- a proc's picture: its own, else one of the plain arcs (the same one each time for the same name)
+function A.ArtOf(name)
+    name = tostring(name or "")
+    if A.FOR[name] then return A.FOR[name] end
+    local n = 0
+    for i = 1, #name do n = n + name:byte(i) end
+    return SPARE[n % #SPARE + 1]
+end
+-- where each goes: names in the order they're listed -> { art, top, step } (step: how many of its kind before it)
+function A.Places(names)
+    local t, count = {}, { side = 0, top = 0 }
+    for _, n in ipairs(names) do
+        if not t[n] then
+            local art = A.ArtOf(n)
+            local kind = A.TOP[art] and "top" or "side"
+            t[n] = { art = art, top = kind == "top", step = count[kind] }
+            count[kind] = count[kind] + 1
+        end
+    end
+    return t
+end
+-- the two pictures (left and right, or the top one) on a frame, each breathing slowly (the game's animation)
+function A.Pieces(parent)
+    local p = { anims = {} }
+    for _, k in ipairs({ "a", "b" }) do
+        local t = parent:CreateTexture(nil, "ARTWORK", nil, 3)
+        t:SetBlendMode("ADD")
+        t:Hide()
+        local ag = t:CreateAnimationGroup()
+        ag:SetLooping("BOUNCE")
+        local x = ag:CreateAnimation("Alpha")
+        x:SetFromAlpha(1); x:SetToAlpha(0.6); x:SetDuration(0.9)
+        if x.SetSmoothing then x:SetSmoothing("IN_OUT") end
+        p[k], p.anims[#p.anims + 1] = t, ag
+    end
+    return p
+end
+-- put them round `at` (the spot): size is the procs' size (52 as standard)
+function A.Fit(p, at, art, top, step, size)
+    step, size = tonumber(step) or 0, tonumber(size) or 52
+    local H = size * 3.2
+    local W, R = H / 2, size * 0.9
+    local id = A.ID[art] or A.ID.GenericArc_05
+    p.a:SetTexture(id); p.b:SetTexture(id)
+    p.a:ClearAllPoints(); p.b:ClearAllPoints()
+    if top then
+        p.a:SetSize(H, W)
+        p.a:SetTexCoord(0, 1, 0, 1)
+        p.a:SetPoint("BOTTOM", at, "CENTER", 0, R + step * W * 0.45)
+        p.b:Hide()
+    else
+        local out = R + step * W * 0.55
+        p.a:SetSize(W, H); p.b:SetSize(W, H)
+        p.a:SetTexCoord(0, 1, 0, 1); p.b:SetTexCoord(1, 0, 0, 1)
+        p.a:SetPoint("RIGHT", at, "CENTER", -out, 0)
+        p.b:SetPoint("LEFT", at, "CENTER", out, 0)
+        p.b:Show()
+    end
+    p.a:Show()
+    p.art, p.top = art, top
+end
+function A.Pulse(p, on)
+    for _, g in ipairs(p.anims) do
+        if on and not g:IsPlaying() then g:Play() elseif not on then g:Stop() end
+    end
+end
+-- one of WatchX's proc frames (Dress'd: icon, edge, glow …) worn as the art, or back as an icon
+function A.Wear(f, at, name, place, size, lit)
+    if not f.wxArt then f.wxArt = A.Pieces(f) end
+    local p = f.wxArt
+    local art = place ~= nil
+    f.shadow:SetShown(not art); f.icon:SetShown(not art)
+    if art then f.glow:Hide(); f.glow2:Hide() end
+    if f.edge.GetBackdropBorderColor and f.wxEdge == nil then f.wxEdge = { f.edge:GetBackdropBorderColor() } end
+    if f.edge.SetBackdropBorderColor and f.wxEdge then
+        local e = f.wxEdge
+        pcall(f.edge.SetBackdropBorderColor, f.edge, e[1], e[2], e[3], art and 0 or (e[4] or 1))
+    end
+    f.count:ClearAllPoints()
+    f.name:ClearAllPoints()
+    if art then
+        A.Fit(p, at, place.art, place.top, place.step, size)
+        f.count:SetPoint("CENTER", p.a, "CENTER", 0, 0)
+        if place.top then f.name:SetPoint("BOTTOM", p.a, "TOP", 0, 2) else f.name:SetPoint("TOP", p.a, "BOTTOM", 0, -2) end
+        A.Pulse(p, lit ~= false)
+    else
+        p.a:Hide(); p.b:Hide()
+        A.Pulse(p, false)
+        f.count:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -3, 4)
+        f.name:SetPoint("TOP", f, "BOTTOM", 0, -9)
+    end
+end

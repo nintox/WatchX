@@ -318,6 +318,38 @@ ex('fire("UNIT_AURA", "target", { updatedAuraInstanceIDs = { 302 } })')
 check("target 12494" in ev('table.concat(NS.AuraHeldList(), ",")'), "an update the game answers nil for in a fight: still held")
 ex('C_UnitAuras.GetAuraDataByAuraInstanceID = oInst; fire("PLAYER_TARGET_CHANGED")')
 ex('COMBAT = false; C_UnitAuras.GetPlayerAuraBySpellID = oGet2 or C_UnitAuras.GetPlayerAuraBySpellID; tick(0.3, 0.1)')
+# the game's proc art: each proc its own group of the game's (so its button knows its picture), the pictures round
+# the spot; the ones WatchX shows itself (Heating Up at 3) wear it too; back to icons: the groups off, the icon back
+ex(r"""
+ARTG = {}
+local oCF2 = CreateFrame
+CreateFrame = function(kind, ...)
+    local f = oCF2(kind, ...)
+    if kind == "AuraContainer" then
+        local oA = f.AddAuraGroup
+        f.AddAuraGroup = function(self, key, filter, o) oA(self, key, filter, o); ARTG[#ARTG + 1] = self.g end
+    end
+    return f
+end
+function artg(id) for _, g in ipairs(ARTG) do if g.ids[id] then return g end end end
+""")
+ex('NS.db.procPoint = nil; NS.ProcLookSet("art"); fire("UNIT_AURA", "player"); tick(0.3, 0.1)')
+check(ev('artg(400670) ~= nil and artg(400589) ~= nil and artg(400670) ~= artg(400589) and artg(400670).max == 1 and artg(400670).enabled == true'),
+      "the game's proc art: Fingers of Frost and Missile Barrage each in a group of their own")
+check(ev('artg(400670).b.wxFace.p.a:GetTexture()') == 449489 and ev('artg(400589).b.wxFace.p.a:GetTexture()') == 449486,
+      "each button: its own picture (Frozen Fingers, Arcane Missiles)")
+check(ev('artg(400670).b.wxFace.p.b:IsShown() and artg(400670).b.shownAnims == 2'), "a side one on both sides, breathing (the game plays it)")
+check(ev('artg(122) ~= nil and artg(122).filter == "HARMFUL" and artg(122).b.wxFace.p.a:GetTexture() == 449488 and not artg(122).b.wxFace.p.b:IsShown()'),
+      "Frost Nova on your target: Brain Freeze, above")
+check(ev('(select(4, WatchXProc:GetPoint()))') == 0, "spot 1 not placed by you: onto you")
+ex('BUFF[400625] = 3; fire("UNIT_AURA", "player"); tick(0.3, 0.1)')
+check("Heating Up" in ev('up()') and ev('NS.ProcSlot(1).wxArt.a:GetTexture()') == 449490 and not ev('NS.ProcSlot(1).icon:IsShown()'),
+      "Heating Up at 3 (shown by WatchX): Hot Streak's picture, no icon")
+ex('NS.ProcLookSet("icons"); fire("UNIT_AURA", "player"); tick(0.3, 0.1)')
+check(ev('artg(400670).enabled') == False and ev('NS.ProcSlot(1).icon:IsShown()') and not ev('NS.ProcSlot(1).wxArt.a:IsShown()'),
+      "back to icons: the art groups off, the icon back")
+check(ev('(select(4, WatchXProc:GetPoint()))') == 220, "and spot 1 beside you again")
+ex('BUFF[400625] = nil; fire("UNIT_AURA", "player"); tick(0.3, 0.1)')
 serrs = list(ev('SAFEERRS').values())
 check(len(serrs) == 0, "no errors caught by WatchX either " + (str(serrs[0])[:300] if serrs else ""))
 errs = errors(ev)

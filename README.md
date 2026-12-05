@@ -44,7 +44,7 @@ alerts on your phone. `/wx`
 - **Cast bar** – with latency, in many styles
 - **Swing and wand timer**
 - **Shield** – how much your shields still soak up
-- **Class procs** – Overpower, Clearcasting, Fingers of Frost … and your own
+- **Class procs** – Overpower, Clearcasting, Fingers of Frost … and your own; as icons or as the game's own proc art round you
 - **Cooldown ready** – a cooldown back, mid-screen
 - **Combo points** – on your target's nameplate, or with your bars
 - **Druid mana** – in bear and cat form
