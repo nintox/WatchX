@@ -69,6 +69,9 @@ cases = [
     ("WTB |cffffffff|Hitem:17032::::|h[Rune of Portals]|h|r", False, False, None),
     ("port to if?", True, True, "Ironforge"),
     ("SW port from IF please", False, True, "Stormwind"),
+    ("LFW [Tailoring] \\ [Enchanting]  your mats+fee. Portals. 55lvl water. SW. /w [inv] if you need something", False, False, None),
+    ("LFW portals, cheap, /w me", False, False, None),
+    ("need port to IF, will tip", False, True, "Ironforge"),
 ]
 for msg, wh, req, town in cases:
     got = parse(msg, wh)

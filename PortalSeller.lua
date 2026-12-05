@@ -43,7 +43,8 @@ local BESIDE = { to = true, port = true, portal = true, tp = true, pls = true, p
 local WANT = { "wtb", "lf", "lfm", "need", "needs", "needed", "anyone", "anybody", "any", "someone", "somebody", "pls",
     "plz", "please", "buying", "buy", "want", "wanna", "looking" }
 local PORT = { "port", "portal", "tp", "mageport" }
-local AD = { "wts", "selling", "sell", "sale", "service", "services", "rune", "runes" }   -- another mage's ad; the reagent
+local AD = { "wts", "selling", "sell", "sale", "service", "services", "rune", "runes",
+    "lfw", "mats", "fee", "fees", "offering", "providing", "cheap" }   -- another mage's ad; the reagent
 
 local function db() return ns.db end
 local function Plain(v)
