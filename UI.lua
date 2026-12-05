@@ -20969,7 +20969,7 @@ do (function()
                         f.name:SetText(e.name); f.name:SetShown(text)
                         f.press:SetText(e.press and ("» " .. e.press) or ""); f.press:SetShown(text)
                         f.glow:SetShown(lit); f.glow2:SetShown(lit)
-                        if ns.ProcArt and (places or f.wxArt) and not e.box then ns.ProcArt.Wear(f, box, e.name, places and places[e.name], size, lit) end
+                        if ns.ProcArt and (places or f.wxArt) and not e.box then ns.ProcArt.Wear(f, box, e.name, places and places[e.name], size, lit, e.count) end
                         f:SetAlpha(Alpha())
                         f.order:SetText(e.order and tostring(e.order) or ""); f.order:SetShown(e.order ~= nil and not places)
                         SlideTo(f.pop, s, Alpha())
@@ -21365,9 +21365,24 @@ do (function()
         if not face then return end
         local size = Sizes()
         pcall(b.SetSize, b, size, size)
-        ns.ProcArt.Fit(face.p, Frame(g.s), ns.ProcArt.ArtOf(g.name), g.top)
+        local art = ns.ProcArt.ArtOf(g.name)
+        ns.ProcArt.Fit(face.p, Frame(g.s), art, g.top)
         face.count:ClearAllPoints()
         face.count:SetPoint("CENTER", face.p.a, "CENTER", 0, 0)
+        -- one stack: the left one alone, two: both, no number (Fingers of Frost) – the game shows the right one's bar
+        -- from 2 stacks (we can't read them in a fight); the rest: both sides always, and their stacks
+        local half = ns.ProcArt.HALF[art] and not g.top and face.bar and b.SetApplicationBar and true or false
+        if face.bar and b.SetApplicationBar then
+            local ok = pcall(b.SetApplicationBar, b, face.bar, { minApplications = half and 2 or 0, maxApplications = 2 })
+            if not ok then half = false end   -- (the game wouldn't: both sides and the number, as before)
+        end
+        if half ~= face.half then
+            face.half = half
+            if half then
+                if b.ClearApplicationCount then pcall(b.ClearApplicationCount, b) end
+                pcall(face.count.SetText, face.count, "")
+            elseif b.SetApplicationCount then pcall(b.SetApplicationCount, b, face.count) end
+        end
         if not g.gamePlays then ns.ProcArt.Pulse(face.p, db().procGlow ~= false) end
     end
     function BOX.ArtButton(b, g)
@@ -21380,6 +21395,11 @@ do (function()
         local face = CreateFrame("Frame", nil, b)
         face:SetAllPoints(b)
         face.p = ns.ProcArt.Pieces(face)
+        local bar = CreateFrame("StatusBar", nil, face)   -- (the right one in it: shown by the game from 2 stacks, when asked)
+        bar:SetAllPoints(face)
+        if bar.SetStatusBarTexture then pcall(bar.SetStatusBarTexture, bar, "Interface\\Buttons\\WHITE8x8") end
+        if bar.SetStatusBarColor then pcall(bar.SetStatusBarColor, bar, 0, 0, 0, 0) end
+        if face.p.b.SetParent then face.p.b:SetParent(bar); face.bar = bar end
         face.count = face:CreateFontString(nil, "OVERLAY", "NumberFontNormalLarge")
         local cf = face.count:GetFont()
         if cf then face.count:SetFont(cf, 20, "OUTLINE") end
@@ -22771,7 +22791,7 @@ do (function()
         { v = "2.50.0", items = {
             { "Restock at vendors", "Talk to a vendor and WatchX lists what you're short of with the total price – click Buy – up to the max you set for your bags, never more: your class's reagents (Rune of Teleportation, Arcane Powder, Holy Candle, seeds, Ankh, Flash Powder …) and anything you add – drop an item on the page (arrows, food, vials …). Never more than Spend at most a visit. It's off until you switch it on: Settings > Restock.",
               "Interface\\Icons\\INV_Misc_Bag_10", function() if ns.OpenWindow then ns.OpenWindow("restock") end end },
-            { "Class procs: the game's proc art", "Your procs can show as the game's own patterns round you – Fingers of Frost's ice on both sides, Brain Freeze above, Nightfall, Sudden Death, Arcane Missiles … – instead of icons, in a fight too. Settings > Procs & cooldowns > Look: The game's proc art (or in the setup guide). As the game does it: in the middle of the screen, a side one on both sides, a top one above (its own place, apart from the icons' – move it in Unlock if you like). On the page: Proc art size and distance, a Picture button by each proc to pick its pattern yourself, and the ticks under What shows for which procs show at all. Test goes round all of yours, one in each place at a time; Unlock shows one in each place – the procs you've had last – round Class procs: their middle, the handle to move them by.",
+            { "Class procs: the game's proc art", "Your procs can show as the game's own patterns round you – Fingers of Frost's ice on both sides, Brain Freeze above, Nightfall, Sudden Death, Arcane Missiles … – instead of icons, in a fight too. Settings > Procs & cooldowns > Look: The game's proc art (or in the setup guide). As the game does it: in the middle of the screen, a side one on both sides, a top one above (its own place, apart from the icons' – move it in Unlock if you like). On the page: Proc art size and distance, a Picture button by each proc to pick its pattern yourself, and the ticks under What shows for which procs show at all. Fingers of Frost as the game: one stack the left one alone, two both sides, no number. Test goes round all of yours, one in each place at a time; Unlock shows one in each place – the procs you've had last – round Class procs: their middle, the handle to move them by.",
               "Interface\\Icons\\Spell_Frost_FrostShock", function() if ns.OpenProcSettings then ns.OpenProcSettings() end end },
             { "Liminal Passage: thanks & leave by itself", "Used the scroll on one you asked? Once you're there, WatchX thanks them in a whisper and leaves their group for you – no button to press. The tick Thanks & leave when there, in the window (on at first). Passage now targets them first – the scroll goes to your target – and long names fit their buttons (Passage, and the town: Light's Hope Chapel alone when its zone has no room).",
               "Interface\\Icons\\INV_Scroll_05", function() if ns.Liminal then ns.Liminal.Open() end end },

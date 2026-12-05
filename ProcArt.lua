@@ -188,6 +188,8 @@ A.TOP = { Blood_Surge = true, Brain_Freeze = true, Focus_Fire = true, GenericTop
 A.OUT = { Hot_Streak = true, Imp_Empowerment = true, Imp_Empowerment_Green = true, Molten_Core = true,
     Molten_Core_Green = true, Backlash = true, Backlash_Green = true, Sudden_Death = true, Art_of_War = true,
     Lock_and_Load = true, Killing_Machine = true }
+-- one stack: the left one alone; two: both sides – no number (Fingers of Frost, as the game)
+A.HALF = { Frozen_Fingers = true }
 -- each proc's picture (the game's own where there is one)
 A.FOR = {
     Execute = "Sudden_Death", Overpower = "Blood_Surge", Revenge = "Grand_Crusader", ["Victory Rush"] = "GenericArc_01",
@@ -279,7 +281,7 @@ function A.Pulse(p, on)
     end
 end
 -- one of WatchX's proc frames (Dress'd: icon, edge, glow …) worn as the art, or back as an icon
-function A.Wear(f, at, name, place, size, lit)
+function A.Wear(f, at, name, place, size, lit, count)
     if not f.wxArt then f.wxArt = A.Pieces(f) end
     local p = f.wxArt
     local art = place ~= nil
@@ -298,8 +300,12 @@ function A.Wear(f, at, name, place, size, lit)
         f.count:SetPoint("CENTER", p.a, "CENTER", 0, 0)
         if f.order then f.order:ClearAllPoints(); f.order:SetPoint("BOTTOM", f.count, "TOP", 0, 2) end
         if place.top then f.name:SetPoint("BOTTOM", p.a, "TOP", 0, 2) else f.name:SetPoint("TOP", p.a, "BOTTOM", 0, -2) end
+        local half = A.HALF[place.art] and not place.top
+        if half then p.b:SetShown((tonumber(count) or 1) >= 2) end
+        f.count:SetShown(not half)
         A.Pulse(p, lit ~= false)
     else
+        f.count:Show()
         p.a:Hide(); p.b:Hide()
         A.Pulse(p, false)
         f.count:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -3, 4)

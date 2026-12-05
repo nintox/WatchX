@@ -237,6 +237,8 @@ CreateFrame = function(kind, name, parent, tmpl)
             local b = oCF("Button", nil, self)
             b.SetIcon = function(_, tex) b.gotIcon = tex end
             b.SetApplicationCount = function(_, fs) b.gotCount = fs end
+            b.ClearApplicationCount = function() b.gotCount = nil end
+            b.SetApplicationBar = function(_, bar, o) b.bar, b.barMin = bar, o.minApplications end
             b.SetDurationText = function(_, fs) b.gotTime = fs end
             b.SetDurationCooldown = function(_, cd) b.gotCd = cd end
             b.SetSpellName = function(_, fs) b.gotName = fs end
@@ -339,6 +341,9 @@ check(ev('artg(400670) ~= nil and artg(400589) ~= nil and artg(400670) ~= artg(4
 check(ev('artg(400670).b.wxFace.p.a:GetTexture()') == 449489 and ev('artg(400589).b.wxFace.p.a:GetTexture()') == 449486,
       "each button: its own picture (Frozen Fingers, Arcane Missiles)")
 check(ev('artg(400670).b.wxFace.p.b:IsShown() and artg(400670).b.shownAnims == 2'), "a side one on both sides, breathing (the game plays it)")
+check(ev('artg(400670).b.barMin') == 2 and ev('artg(400670).b.wxFace.p.b:GetParent() == artg(400670).b.bar') and ev('artg(400670).b.gotCount == nil'),
+      "Fingers of Frost in a fight: the right one shown by the game from 2 stacks, no number")
+check(ev('artg(400589).b.barMin') == 0 and ev('artg(400589).b.gotCount ~= nil'), "Missile Barrage: both sides always, its stacks as they are")
 check(ev('artg(122) ~= nil and artg(122).filter == "HARMFUL" and artg(122).b.wxFace.p.a:GetTexture() == 449488 and not artg(122).b.wxFace.p.b:IsShown()'),
       "Frost Nova on your target: Brain Freeze, above")
 check(ev('(select(4, WatchXProc:GetPoint()))') == 0 and ev('(select(5, WatchXProc:GetPoint()))') == 0, "the art: the middle of the screen, as the game – even with the icons' spot placed (its own place)")
@@ -365,6 +370,12 @@ ex('NS.db.procArtFor = nil; NS.ProcScan(); NS.ProcLayout()')
 ex('BUFF[400625] = 3; fire("UNIT_AURA", "player"); tick(0.3, 0.1)')
 check("Heating Up" in ev('up()') and ev('NS.ProcSlot(1).wxArt.a:GetTexture()') == 449490 and not ev('NS.ProcSlot(1).icon:IsShown()'),
       "Heating Up at 3 (shown by WatchX): Hot Streak's picture, no icon")
+ex('FS = NS.ProcSlot(1); NS.ProcArt.Wear(FS, WatchXProc, "Fingers of Frost", { art = "Frozen_Fingers" }, 44, true, 1)')
+check(ev('FS.wxArt.a:IsShown() and not FS.wxArt.b:IsShown() and not FS.count:IsShown()'), "Fingers of Frost, 1 stack: the left one alone, no number")
+ex('NS.ProcArt.Wear(FS, WatchXProc, "Fingers of Frost", { art = "Frozen_Fingers" }, 44, true, 2)')
+check(ev('FS.wxArt.b:IsShown() and not FS.count:IsShown()'), "2 stacks: both sides, no number")
+ex('NS.ProcArt.Wear(FS, WatchXProc, "Heating Up", { art = "Hot_Streak" }, 44, true, 3)')
+check(ev('FS.wxArt.b:IsShown() and FS.count:IsShown()'), "another one: both sides, its stacks shown")
 ex('NS.db.procHad = { ["Missile Barrage"] = 100, ["Fingers of Frost"] = 200 }')
 ex('BUFF[400625] = nil; fire("UNIT_AURA", "player"); tick(0.3, 0.1); NS.ProcsDemo(); tick(1, 0.1)')
 check("Fingers of Frost" in ev('up()') and "Frost Nova / Freeze" in ev('up()') and "Missile Barrage" not in ev('up()'),
