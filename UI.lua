@@ -18753,6 +18753,9 @@ do (function()
         root:CreateTitle("WatchX")
         local avoid = r and r.avoid
         local hostile = unit and UnitCanAttack("player", unit) == true
+        -- one in your group: Liminal Passage to them first (Liminal.lua – a secure button over the entry), apart from
+        -- the rest – a slip onto Avoid shouldn't be one row away
+        if unit and not hostile and ns.Liminal and ns.Liminal.MenuEntry and ns.Liminal.MenuEntry(root, unit) then root:CreateDivider() end
         -- Avoid: friendly players (who you'd group with) – not an enemy, unless already on it (to take them off)
         local enemy = hostile or (not unit and r and ns.IsEnemyRecord(key, r))
         if avoid or not enemy then
@@ -18769,8 +18772,6 @@ do (function()
                 ns.SetKOS(key, not (r and r.kos))
             end)
         end
-        -- one in your group: Liminal Passage to them (Liminal.lua – a secure button over the entry)
-        if unit and not hostile and ns.Liminal and ns.Liminal.MenuEntry then ns.Liminal.MenuEntry(root, unit) end
     end
     for _, tag in ipairs({ "MENU_UNIT_PLAYER", "MENU_UNIT_TARGET", "MENU_UNIT_PARTY", "MENU_UNIT_RAID_PLAYER",
             "MENU_UNIT_FRIEND", "MENU_UNIT_FOCUS", "MENU_UNIT_ENEMY_PLAYER", "MENU_UNIT_COMMUNITIES_GUILD_MEMBER" }) do
@@ -22552,7 +22553,7 @@ do (function()
         { v = "2.50.0", items = {
             { "Restock at vendors", "Talk to a vendor and WatchX lists what you're short of with the total price – click Buy – up to the max you set for your bags, never more: your class's reagents (Rune of Teleportation, Arcane Powder, Holy Candle, seeds, Ankh, Flash Powder …) and anything you add – drop an item on the page (arrows, food, vials …). Never more than Spend at most a visit. It's off until you switch it on: Settings > Restock.",
               "Interface\\Icons\\INV_Misc_Bag_10", function() if ns.OpenWindow then ns.OpenWindow("restock") end end },
-            { "Liminal Passage: find the town, a chat, a friendlier whisper", "A chat on the right of the window: your whisper and their answer as bubbles – write back in its box (click a name for your talk with them). A house by the ones in the town itself, a speech bubble by the ones who answered. Where to: type a town or a zone and the list shows only those (Enter: the first). The towns are sorted by land – the cities and Forever's new lands, the Eastern Kingdoms, Kalimdor – A to Z, a neutral one marked. The whisper sounds like a person now, a little different each time; write your own under Your whisper in the window.",
+            { "Liminal Passage: find the town, a chat, a friendlier whisper", "A chat on the right of the window: your whisper and their answer as bubbles – write back in its box (click a name for your talk with them). A house by the ones in the town itself, a speech bubble by the ones who answered. Where to: type a town or a zone and the list shows only those (Enter: the first). The towns are sorted by land – the cities and Forever's new lands, the Eastern Kingdoms, Kalimdor – A to Z, a neutral one marked. The whisper sounds like a person now, a little different each time; write your own under Your whisper in the window. Right-click someone in your group: Liminal Passage is first in the menu, set apart from Avoid; and the window's Passage button finds them by any name the game gives them.",
               "Interface\\Icons\\INV_Scroll_05", function() if ns.Liminal then ns.Liminal.Open() end end },
             { "Portal ledger: the money, Don't sell to, their words", "Hover a buyer – on the panel or in the ledger – and see what they wrote. The ledger's lower part has three tabs: What happened, Money (every gold in from buyers and out for Runes of Portals, today's and all of it, with the net) and Don't sell to (who and why).",
               "Interface\\Icons\\INV_Misc_Coin_02", function() if ns.SellBook then ns.SellBook() end end },

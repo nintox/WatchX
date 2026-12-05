@@ -300,12 +300,27 @@ function L.Invited(from)
 end
 
 -- ---------------------------------------------------------------- in their group: the scroll on them
+-- one you asked, by any name the game gives them: "Ivoka" in your group may be "Ivoka Soul" in /who (Forever's names)
+local function First(n) return (Key(n):match("^%S+")) end
+function L.AskedAs(...)
+    for i = 1, select("#", ...) do
+        local nm = select(i, ...)
+        if type(nm) == "string" and nm ~= "" then
+            if L.Asked(nm) then return L.Asked(nm).name or nm end
+            for _, a in pairs(L.asked) do
+                if a.name and time() - a.at < ASK_AGAIN and First(a.name) == First(nm) then return a.name end
+            end
+        end
+    end
+end
 function L.FindTarget()
     L.target = nil
     for p = 1, 4 do
         local u = "party" .. p
-        local nm = Call(UnitName, u)
-        if type(nm) == "string" and nm ~= "" and L.Asked(nm) then L.target = { unit = u, name = nm } break end
+        local guid = Call(UnitGUID, u)
+        local gname = guid and GetPlayerInfoByGUID and select(7, pcall(GetPlayerInfoByGUID, guid))
+        local who = L.AskedAs(Call(UnitName, u), Call(GetUnitName, u, true), Plain(gname))
+        if who then L.target = { unit = u, name = who } break end
     end
     L.PlacePass()
     L.Paint()
@@ -422,7 +437,7 @@ function L.MenuEntry(root, unit)
     local _, display = ns.PlayerKey and ns.PlayerKey(unit)
     local name = display or Plain(UnitName(unit)) or "them"
     local icon = sc.icon and ("|T" .. sc.icon .. ":14:14:0:0|t ") or ""
-    local b = root:CreateButton(icon .. "Liminal Passage to " .. Short((name:gsub(" ", "-"))), function()
+    local b = root:CreateButton(icon .. "Liminal Passage to " .. Short(name), function()
         Say("Liminal Passage: the click didn't reach the scroll – right-click them and try again (not in a fight).")
     end)
     if b and b.AddInitializer then

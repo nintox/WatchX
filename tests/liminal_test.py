@@ -132,6 +132,11 @@ check(ev('WatchXLiminalPass.__tmpl') == "SecureActionButtonTemplate" and ev('Wat
 check("Anna" in str(ev('WatchXLiminalPass:GetText()')), "it says to whom")
 check(ev('WatchXLiminalPass:GetParent() == UIParent'), "not in the window (a secure frame would lock it in a fight)")
 check(ev('WatchXLiminal.thanks:IsShown()'), "Thanks & leave is there")
+# Forever's names: "Ivoka" in your group, "Ivoka Soul" when asked – the same one
+ex('L.asked["ivoka soul"] = { at = time(), name = "Ivoka Soul" }; PARTY = { party1 = "Ivoka" }; fire("GROUP_ROSTER_UPDATE")')
+check(ev('L.target and L.target.name') == "Ivoka Soul" and ev('WatchXLiminalPass:IsShown()') and "Ivoka" in str(ev('WatchXLiminalPass:GetText()')),
+      "asked as Ivoka Soul, in your group as Ivoka: found – the Passage button")
+ex('L.asked["ivoka soul"] = nil; PARTY = { party1 = "Anna" }; fire("GROUP_ROSTER_UPDATE")')
 ex('SCROLL = nil; L.PlacePass()')
 check(not ev('WatchXLiminalPass:IsShown()'), "no scroll in your bags: no button")
 ex('SCROLL = { id = 990001, name = "Scroll of Liminal Passage", count = 3 }')
