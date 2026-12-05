@@ -5,20 +5,25 @@ local _, ns = ...
 local A = {}
 ns.ProcArt = A
 
-local DIR = "Interface\\SpellActivationOverlay\\"
--- every name seen in the game's proc art (classic and newer), some spelt two ways: the test shows which are there
+local DIR = "Textures\\SpellActivationOverlays\\"          -- (where the client keeps them: Backlash is file 460830)
+local OLD = "Interface\\SpellActivationOverlay\\"          -- (the other place a name might be)
+A.DIR = DIR
+-- the names of the game's proc art pictures (classic and newer): the test shows which your client has
 A.NAMES = {
-    "Arcane_Missiles", "Art_of_War", "Backlash", "Bandits_Guile", "Berserk", "Blood_Surge", "Brain_Freeze",
-    "Clearcasting", "Daybreak", "Dark_Tiger", "Dark_Transformation", "Demonic_Core", "Denounce",
-    "Echo_of_the_Elements", "Eclipse_Moon", "Eclipse_Sun", "Feral_OmenOfClarity", "Focus_Fire", "Frozen_Fingers",
-    "Fulmination", "Fury_of_Stormrage", "GenericArc_01", "GenericArc_02", "GenericArc_03", "GenericArc_04",
-    "GenericArc_05", "GenericArc_06", "GenericTop_01", "GenericTop_02", "Generic_Arc_01", "Generic_Top_01",
-    "Grand_Crusader", "Hand_of_Light", "Hot_Streak", "Imp_Empowerment", "Impact", "Killing_Machine",
-    "Lock_and_Load", "Maelstrom_Weapon", "Master_Marksman", "Missile_Barrage", "Molten_Core", "Monk_Ox",
-    "Monk_Ox_2", "Monk_Serpent", "Monk_Tiger", "Natures_Grace", "Necropolis", "Nightfall", "Omen_of_Clarity",
-    "Predatory_Swiftness", "Raging_Blow", "Rime", "Serendipity", "Shadow_of_Death", "Shadow_Trance",
-    "Shooting_Stars", "Sudden_Death", "Sudden_Doom", "Surge_of_Darkness", "Surge_of_Light", "Sword_and_Board",
-    "Thrill_of_the_Hunt", "Tooth_and_Claw", "Ultimatum", "White_Tiger",
+    "Arcane_Missiles", "Arcane_Missiles_1", "Arcane_Missiles_2", "Arcane_Missiles_3", "Art_of_War", "Backlash",
+    "Backlash_Green", "Bandits_Guile", "Berserk", "Blood_Boil", "Blood_Surge", "Brain_Freeze", "Dark_Tiger",
+    "Dark_Transformation", "Daybreak", "Demonic_Core", "Demonic_Core_Vertical", "Denounce", "Echo_of_the_Elements",
+    "Eclipse_Moon", "Eclipse_Sun", "Feral_OmenOfClarity", "Focus_Fire", "Frozen_Fingers", "Fulmination",
+    "Fury_of_Stormrage", "GenericArc_01", "GenericArc_02", "GenericArc_03", "GenericArc_04", "GenericArc_05",
+    "GenericArc_06", "GenericTop_01", "GenericTop_02", "Grand_Crusader", "Hand_of_Light", "High_Tide", "Hot_Streak",
+    "Imp_Empowerment", "Imp_Empowerment_Green", "Impact", "Killing_Machine", "Lock_and_Load", "Maelstrom_Weapon",
+    "Maelstrom_Weapon_1", "Maelstrom_Weapon_2", "Maelstrom_Weapon_3", "Maelstrom_Weapon_4", "Master_Marksman",
+    "Molten_Core", "Molten_Core_Green", "Monk_BlackoutKick", "Monk_Ox", "Monk_Ox_2", "Monk_Ox_3", "Monk_Serpent",
+    "Monk_Tiger", "Monk_TigerPalm", "Natures_Grace", "Necropolis", "Nightfall", "Predatory_Swiftness",
+    "Predatory_Swiftness_Green", "Raging_Blow", "Rime", "Serendipity", "Shadow_of_Death", "Shadow_Word_Insanity",
+    "Shooting_Stars", "Slice_and_Dice", "Sudden_Death", "Sudden_Doom", "Surge_of_Darkness", "Surge_of_Light",
+    "Sword_and_Board", "Thrill_of_the_Hunt_1", "Thrill_of_the_Hunt_2", "Thrill_of_the_Hunt_3", "Tooth_and_Claw",
+    "Ultimatum", "White_Tiger",
 }
 local COLS, ROWS, CELL = 6, 4, 104
 local PER = COLS * ROWS
@@ -32,10 +37,25 @@ function A.Has(name)
         if ok and type(info) == "table" then return "atlas" end
     end
     if GetFileIDFromPath then
-        local ok, id = pcall(GetFileIDFromPath, DIR .. name)
-        if ok and tonumber(id) and tonumber(id) > 0 then return "file" end
+        for _, dir in ipairs({ DIR, OLD }) do
+            local ok, id = pcall(GetFileIDFromPath, dir .. name)
+            if ok and tonumber(id) and tonumber(id) > 0 then return "file", dir, tonumber(id) end
+        end
     end
     return nil
+end
+-- the game's own proc shown on you: its picture's file number, kept (/wx procart lists them) – the way to know the
+-- ones a name doesn't find
+do
+    local f = CreateFrame("Frame")
+    pcall(f.RegisterEvent, f, "SPELL_ACTIVATION_OVERLAY_SHOW")
+    f:SetScript("OnEvent", function(_, _, spellID, file)
+        spellID, file = tonumber(spellID), file
+        if issecretvalue and (issecretvalue(spellID) or issecretvalue(file)) then return end
+        if not (spellID and file) or not ns.db then return end
+        if type(ns.db.procArtSeen) ~= "table" then ns.db.procArtSeen = {} end
+        ns.db.procArtSeen[spellID] = file
+    end)
 end
 
 local win, page = nil, 1
@@ -45,9 +65,10 @@ local function Paint()
     for i, c in ipairs(win.cells) do
         local name = A.NAMES[first + i]
         if name then
-            local has = A.Has(name)
+            local has, dir = A.Has(name)
             c.tex:SetTexture(nil)
-            if has == "atlas" and c.tex.SetAtlas then pcall(c.tex.SetAtlas, c.tex, name) else c.tex:SetTexture(DIR .. name) end
+            if has == "atlas" and c.tex.SetAtlas then pcall(c.tex.SetAtlas, c.tex, name) else c.tex:SetTexture((dir or DIR) .. name) end
+            c.dir = dir or DIR
             c.tex:SetVertexColor(1, 1, 1, 1)
             c.name:SetText((has and "|cff40ff40" or "|cffaaaaaa") .. name:gsub("_", " ") .. "|r")
             c.kind:SetText(has == "atlas" and "atlas" or has == "file" and "file" or "")
@@ -103,7 +124,7 @@ local function Build()
         c.kind = c:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
         c.kind:SetPoint("TOPRIGHT", c, "TOPRIGHT", -3, -3)
         c:SetScript("OnEnter", function(self)
-            K.Tip(self, self.full and self.full:gsub("_", " ") or "", DIR .. tostring(self.full),
+            K.Tip(self, self.full and self.full:gsub("_", " ") or "", tostring(self.dir or DIR) .. tostring(self.full),
                 A.Has(self.full) and "|cff40ff40The game says it has it.|r" or "|cffaaaaaaThe game doesn't say – the picture tells.|r")
         end)
         c:SetScript("OnLeave", GameTooltip_Hide)
@@ -128,5 +149,11 @@ function A.Test()
     local P = ns.Print or print
     P(("Proc art: the game says it has %d of %d names%s"):format(#yes, #A.NAMES, #yes > 0 and (": " .. table.concat(yes, ", ")) or
         " (it may not say – the pictures in the window tell)"))
+    local seen = {}
+    for id, file in pairs(type(ns.db and ns.db.procArtSeen) == "table" and ns.db.procArtSeen or {}) do
+        local n = C_Spell and C_Spell.GetSpellName and C_Spell.GetSpellName(id)
+        seen[#seen + 1] = tostring(n or id) .. " = " .. tostring(file)
+    end
+    P("Proc art the game has shown you: " .. (#seen > 0 and table.concat(seen, ", ") or "none yet – get a proc (Clearcasting …), then /wx procart again"))
 end
 function A.Page(n) page = n; if win then Paint() end end   -- (tests)
