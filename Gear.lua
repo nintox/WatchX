@@ -304,11 +304,33 @@ function G.Find(name)
     name = tostring(name or ""):lower()
     for _, s in ipairs(G.Sets()) do if s.name:lower() == name then return s end end
 end
--- the game's window for them: Character, its Equipment Manager
+-- the game's window for them: Character, its Equipment Manager. A character window of another addon's (its own side
+-- tabs, in its own order): its button for that tab; else the game's tab that shows that pane (found by it, not by a
+-- number – the order isn't the same everywhere)
+local function ManagerShown()
+    local p = (PaperDollFrame and PaperDollFrame.EquipmentManagerPane) or _G.PaperDollEquipmentManagerPane
+    return p ~= nil and p:IsVisible()
+end
 function G.OpenManager()
     if CharacterFrame and not CharacterFrame:IsShown() and ToggleCharacter then pcall(ToggleCharacter, "PaperDollFrame") end
-    if PaperDollFrame_SetSidebar and PaperDollFrame then pcall(PaperDollFrame_SetSidebar, PaperDollFrame, 3)
-    elseif GearManagerToggleButton and GearManagerToggleButton.Click then pcall(GearManagerToggleButton.Click, GearManagerToggleButton) end
+    local quick = _G.ForeverClassicUIEquipmentQuick
+    if quick and quick:GetScript("OnClick") then pcall(quick:GetScript("OnClick"), quick, "LeftButton") return end
+    if ManagerShown() then return end
+    if PaperDollFrame_SetSidebar and PaperDollFrame then
+        local bars = type(PAPERDOLL_SIDEBARS) == "table" and PAPERDOLL_SIDEBARS or {}
+        for i, sb in ipairs(bars) do
+            if type(sb) == "table" and (sb.frame == "PaperDollEquipmentManagerPane" or sb.frame == "EquipmentManagerPane") then
+                pcall(PaperDollFrame_SetSidebar, PaperDollFrame, i)
+                if ManagerShown() then return end
+            end
+        end
+        for i = 1, math.max(#bars, 3) do
+            pcall(PaperDollFrame_SetSidebar, PaperDollFrame, i)
+            if ManagerShown() then return end
+        end
+    elseif GearManagerToggleButton and GearManagerToggleButton.Click then
+        pcall(GearManagerToggleButton.Click, GearManagerToggleButton)
+    end
 end
 -- the slots in order (weapons first: the main hand before the off hand – a two-hander takes both)
 local WEAR_ORDER = { 16, 17, 18, 1, 2, 3, 15, 5, 9, 10, 6, 7, 8, 11, 12, 13, 14 }
@@ -1247,7 +1269,7 @@ function ns.BuildGearSettings()
     end
     page.on = switch("Gear & trinkets", "the bars below, the sets, the queue  ·  Shift-right-click a button: here",
         function() return G.On() end, G.Set)
-    page.bar = switch("Gear bar", "a button for each slot ticked below – click: use it · hover: swap it  ·  first: your sets",
+    page.bar = switch("Gear bar", "a button for each slot ticked below – click: use it · hover: swap it",
         function() return Opt("gearBar") ~= false end, function(v) G.SetOpt("gearBar", v) end)
     page.active = switch("Trinkets you wear", "your two trinkets – click: use it (in a fight too) · hover: swap it",
         function() return Opt("gearActive") ~= false end, function(v) G.SetOpt("gearActive", v) end)

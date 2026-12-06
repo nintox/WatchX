@@ -230,6 +230,10 @@ check(ev('WatchXGearSlot2 and WatchXGearSlot2:IsShown()'), "…ticked: its butto
 ex('local cb = WatchXGearOptions.slotTicks[2]; cb:SetChecked(false); cb:GetScript("OnClick")(cb)')
 check(not ev('WatchXGearSlot2:IsShown()'), "…unticked: gone")
 check(ev('WatchXGearOptions.manager ~= nil'), "…your sets listed, a button for the game's Equipment Manager")
+ex('QUICKED = nil; ForeverClassicUIEquipmentQuick = CreateFrame("Button"); ForeverClassicUIEquipmentQuick:SetScript("OnClick", function() QUICKED = true end); WatchXGearOptions.manager:GetScript("OnClick")(WatchXGearOptions.manager)')
+check(ev('QUICKED') == True, "…its button: the Equipment Manager tab of a character window made over by another addon")
+ex('ForeverClassicUIEquipmentQuick = nil; PANE = CreateFrame("Frame"); PANE:Hide(); PaperDollFrame = CreateFrame("Frame"); PaperDollFrame.EquipmentManagerPane = PANE; PAPERDOLL_SIDEBARS = { { frame = "CharacterStatsPane" }, { frame = "PaperDollEquipmentManagerPane" }, { frame = "PaperDollTitlesPane" } }; PICKED = nil; PaperDollFrame_SetSidebar = function(_, i) PICKED = i; PANE:SetShown(i == 2) end; NS.Gear.OpenManager()')
+check(ev('PICKED') == 2, "…or the game's own: the tab that shows it, not tab 3 (titles here)")
 # short tooltips: no item tooltip (other addons, comparing) – the name, a click's hint
 ex('NS.Gear.Layout(); NS.Gear.Paint(); TIPITEM = nil; local b = WatchXGearAll.btns[1]; b:GetScript("OnEnter")(b)')
 check(ev('TIPITEM') is None and ev('GameTooltip:IsShown()'), "a trinket's tooltip: short – no item tooltip")
