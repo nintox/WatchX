@@ -290,8 +290,7 @@ function G.Sets()
             end
         end
     end
-    table.sort(out, function(x, y) return x.name:lower() < y.name:lower() end)
-    G.setCache = out
+    G.setCache = out   -- (in the game's own order: as its Equipment Manager lists them)
     return out
 end
 function G.SetNames()
@@ -1006,6 +1005,7 @@ function G.ShowFly(owner, slot, sets)
     for i, b in ipairs(f.btns) do
         if i > #list then break end
         local c, r = (i - 1) % per, math.floor((i - 1) / per)
+        if sets and up then r = rows - 1 - r end   -- (your sets read top-down, as in the Equipment Manager)
         b:ClearAllPoints()
         b:SetPoint(up and "BOTTOMLEFT" or "TOPLEFT", f, up and "BOTTOMLEFT" or "TOPLEFT", c * (size + gap), (up and 1 or -1) * r * (size + gap))
     end
