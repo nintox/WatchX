@@ -933,10 +933,16 @@ local function Tools()
     tools.tips:SetWidth(96)
     tools.tips:SetPoint("TOPRIGHT", tools, "TOPRIGHT", -PAD, y)
     y = y - ROW - 4
-    tools.reset = K.Button(tools, "Reset", W - 2 * PAD, 20, function() G.ResetLook(tools.f) end)
-    tools.reset:SetPoint("TOPLEFT", tools, "TOPLEFT", PAD, y)
+    -- Center: its middle on the screen's (as high as it is) · Reset: its size, space and row as your action buttons
+    local half = (W - 2 * PAD - 4) / 2
+    tools.center = K.Button(tools, "Center", half, 20, function()
+        if ns.CenterOne and tools.f then ns.CenterOne(tools.f); G.ShowTools(tools.f) end
+    end)
+    tools.center:SetPoint("TOPLEFT", tools, "TOPLEFT", PAD, y)
+    tools.reset = K.Button(tools, "Reset", half, 20, function() G.ResetLook(tools.f) end)
+    tools.reset:SetPoint("LEFT", tools.center, "RIGHT", 4, 0)
     tools.hint = tools:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-    tools.hint:SetPoint("TOPLEFT", tools.reset, "BOTTOMLEFT", 0, -6)
+    tools.hint:SetPoint("TOPLEFT", tools.center, "BOTTOMLEFT", 0, -6)
     tools.hint:SetWidth(W - 2 * PAD)
     tools.hint:SetJustifyH("LEFT")
     tools.hint:SetText("Grey: as your action buttons")

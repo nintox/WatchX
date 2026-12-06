@@ -242,6 +242,19 @@ ex('WatchXGearTrinkets.box:GetScript("OnMouseWheel")(WatchXGearTrinkets.box, 1)'
 check(ev('NS.db.gearActiveSize') == 48, "…the wheel: its size")
 ex('PICK(WatchXGearTools.tips, "The game")')
 check(ev('NS.db.gearTips') == "full", "…its tooltips: picked from short, the game's, none")
+# (here: its edges where its point says – the harness's own are fixed)
+ex('''local f = WatchXGearTrinkets
+local function at() local _, _, _, x, y = f:GetPoint(); return UIParent:GetWidth() / 2 + (x or 0), UIParent:GetHeight() / 2 + (y or 0) end
+f.GetLeft = function() return at() - 50 end; f.GetRight = function() return at() + 50 end
+f.GetTop = function() return select(2, at()) + 10 end; f.GetBottom = function() return select(2, at()) - 10 end
+f.GetCenter = function() return at() end''')
+ex('WatchXGearTrinkets:ClearAllPoints(); WatchXGearTrinkets:SetPoint("CENTER", UIParent, "CENTER", -300, -120); WatchXGearTools.center:GetScript("OnClick")(WatchXGearTools.center)')
+check(ev('WatchXGearTools.center:GetText()') == "Center" and abs((ev('WatchXGearTrinkets:GetLeft()') + ev('WatchXGearTrinkets:GetRight()')) / 2 - ev('UIParent:GetWidth()') / 2) < 1,
+      "…Center: to the middle of the screen")
+check(ev('select(5, WatchXGearTrinkets:GetPoint())') == -120 and ev('NS.db.gearActivePoint[4]') == -120 and abs(ev('NS.db.gearActivePoint[3]')) < 1, "…as high as it was, and saved")
+ex('NS.StopMove(); tick(0.2, 0.1); NS.StartMove(); tick(0.2, 0.1)')
+check(abs((ev('WatchXGearTrinkets:GetLeft()') + ev('WatchXGearTrinkets:GetRight()')) / 2 - ev('UIParent:GetWidth()') / 2) < 1, "…and kept there")
+ex('WatchXGearTrinkets.box:GetScript("OnEnter")(WatchXGearTrinkets.box)')
 ex('NS.db.gearTips = nil; WatchXGearTools.reset:GetScript("OnClick")(WatchXGearTools.reset)')
 check(ev('NS.db.gearActiveSize') is None and ev('NS.db.gearActiveCols') is None and ev('WatchXGearTrinket1:GetWidth()') == 44, "…Reset: as your action buttons")
 ex('NS.StopMove(); tick(0.2, 0.1)')
