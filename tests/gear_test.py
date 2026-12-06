@@ -46,6 +46,11 @@ function IsMounted() return MOUNTED end
 function CanDualWield() return true end
 BUFFS = {}
 function IsShiftKeyDown() return false end
+function IsAltKeyDown() return false end
+function IsControlKeyDown() return false end
+BINDS = {}
+function ClearOverrideBindings() BINDS = {} end
+function SetOverrideBindingClick(_, _, key, name) BINDS[key] = name end
 '''
 lua, ex, ev = load(STUBS)
 ex(r'''
@@ -54,6 +59,8 @@ C_Item.GetItemNameByID = function(id) return ITEMS[id] and ITEMS[id][1] end
 C_Item.GetItemIconByID = function(id) return "icon" .. id end
 C_Item.GetItemCooldown = function(id) local c = CD[id] if c then return c[1], c[2], 1 end return 0, 0, 1 end
 C_Item.GetItemSpell = function(id) if id == 101 then return "Earthstrike", 25891 end end
+GameTooltip.SetItemByID = function() TIPITEM = true end
+GameTooltip.SetInventoryItem = function() TIPITEM = true end
 C_UnitAuras = C_UnitAuras or {}
 C_UnitAuras.GetAuraDataBySpellName = function(u, n) if BUFFS[n] then return { name = n } end end
 ''')
@@ -78,9 +85,16 @@ check(ev('NS.Gear.Size()') == 53 and ev('(select(4, WatchXGearTrinket2:GetPoint(
 ex('for i = 1, 3 do _G["ActionButton" .. i].W = 40; _G["ActionButton" .. i].L = 400 + (i - 1) * 42 end; NS.Gear.Layout()')
 check(ev('NS.Gear.Size()') == 40 and ev('(select(4, WatchXGearTrinket2:GetPoint(1)))') == 42, "…buttons packed tight (their edge inside): the button itself, their step")
 ex('for i = 1, 3 do _G["ActionButton" .. i].W = 36; _G["ActionButton" .. i].L = 400 + (i - 1) * 50 end')
-ex('NS.db.gearSize = 38; NS.Gear.Layout()')
-check(ev('WatchXGearTrinket1:GetWidth()') == 38, "…its own size from the settings")
-ex('NS.db.gearSize = nil; NS.Gear.Layout()')
+ex('NS.db.gearActiveSize = 38; NS.Gear.Layout()')
+check(ev('WatchXGearTrinket1:GetWidth()') == 38 and ev('WatchXGearSlot1:GetWidth()') == 44, "…each bar its own size: your trinkets smaller, the gear bar as it was")
+ex('NS.db.gearActiveGap = 0; NS.Gear.Layout()')
+check(ev('(select(4, WatchXGearTrinket2:GetPoint(1)))') == 38, "…its own spacing: edge to edge")
+ex('NS.db.gearActiveCols = 1; NS.Gear.Layout()')
+check(ev('(select(4, WatchXGearTrinket2:GetPoint(1)))') == 0 and ev('(select(5, WatchXGearTrinket2:GetPoint(1)))') == -38, "…one in a row: one over the other")
+ex('NS.db.gearActiveSize = nil; NS.db.gearActiveGap = nil; NS.db.gearActiveCols = nil; NS.db.gearSize = 40; NS.db.gearCols = 4; NS.Gear.Layout()')
+check(ev('NS.db.gearBarSize') == 40 and ev('NS.db.gearAllSize') == 40 and ev('NS.db.gearAllCols') == 4 and ev('NS.db.gearSize') is None,
+      "the one size from before: each bar's own now")
+ex('NS.db.gearBarSize = nil; NS.db.gearActiveSize = nil; NS.db.gearAllSize = nil; NS.db.gearAllCols = nil; NS.Gear.Layout()')
 # let go near your action bar: in its grid, a row over it, each button on one of theirs
 ex('NS.Gear.Layout(); WatchXGearTrinkets:ClearAllPoints(); WatchXGearTrinkets.GetLeft = function() return 459 end; WatchXGearTrinkets.GetTop = function() return 151 end; WatchXGearTrinkets:SetScale(1)')
 check(ev('NS.Gear.SnapGrid(WatchXGearTrinkets)') == True, "let go by your action bar: into its grid")
@@ -180,7 +194,36 @@ check(ev('WatchXGearSlot2 and WatchXGearSlot2:IsShown()'), "…ticked: its butto
 ex('local cb = WatchXGearOptions.slotTicks[2]; cb:SetChecked(false); cb:GetScript("OnClick")(cb)')
 check(not ev('WatchXGearSlot2:IsShown()'), "…unticked: gone")
 ex('WatchXGearSetName:SetText("Arena"); WatchXGearOptions.saveSet:GetScript("OnClick")(WatchXGearOptions.saveSet)')
-check(ev('NS.Gear.Char().sets.Arena ~= nil'), "…a name and Save what I wear: a set")
+check(ev('NS.Gear.Char().sets.Arena ~= nil') and ev('NS.Gear.Char().sets.Arena.picked') == True, "…a name and Save: a set")
+# the editor: a slot left out, another item for one, a key
+ex('NS.Gear.Equip(301, 1); tick(0.5, 0.1); WatchXGearOptions:Hide(); NS.OpenWindow("gear")')
+ex('local E = WatchXGearOptions.editor; E.Fresh(); E.btn[16]:GetScript("OnClick")(E.btn[16], "LeftButton")')
+check(not ev('WatchXGearOptions.editor.on[16]') and ev('WatchXGearOptions.editor.on[1]'), "the editor: click a slot – left out of the set")
+ex('local E = WatchXGearOptions.editor; E.btn[1]:GetScript("OnClick")(E.btn[1], "RightButton")')
+rows = [str(ev('WatchXMenu.buttons[%d]:GetText()' % i)) for i in range(1, int(ev('#WatchXMenu.buttons')) + 1) if ev('WatchXMenu.buttons[%d]:IsShown()' % i)]
+check(any("Lionheart Helm" in r and "worn" in r for r in rows) and any("Goblin Rocket Helmet" in r for r in rows), "…right-click: what you wear and carry for it (%s)" % rows)
+ex('for i = 1, #WatchXMenu.buttons do local b = WatchXMenu.buttons[i]; if b:IsShown() and tostring(b:GetText()):find("Goblin", 1, true) then b:GetScript("OnClick")(b) break end end')
+check(ev('WatchXGearOptions.editor.items[1]') == 302, "…another helmet picked for the set")
+ex('local E = WatchXGearOptions.editor; E.keyB:GetScript("OnClick")(E.keyB, "LeftButton"); E.keyB:GetScript("OnKeyDown")(E.keyB, "F5")')
+ex('WatchXGearSetName:SetText("Rocket"); WatchXGearOptions.saveSet:GetScript("OnClick")(WatchXGearOptions.saveSet)')
+st = 'NS.Gear.Char().sets.Rocket'
+check(ev(st + '.items[1]') == 302 and ev(st + '.items[16]') is None and ev(st + '.key') == "F5", "…saved: its slots only, the helmet chosen, a key")
+check(ev('BINDS and BINDS.F5') == "WatchXGearKey1", "…the key wears it (%s)" % ev('BINDS and BINDS.F5'))
+ex('W16 = WORN[16]; _G[BINDS.F5]:GetScript("OnClick")(_G[BINDS.F5]); tick(1, 0.1)')
+check(ev('WORN[1]') == 302 and ev('WORN[16]') == ev('W16'), "…pressed: the helmet on, the weapon left alone (not in the set)")
+ex('CHATLINES = {}; NS.Gear.Wear("Rocket")')
+said = " ".join(str(v) for v in ev('CHATLINES').values()) if ev('CHATLINES') else ""
+check("already" in said, "worn again: says you wear it already (%s)" % said)
+ex('NS.Gear.Delete("Rocket")')
+check(ev('BINDS.F5') is None, "deleted: its key let go")
+# short tooltips: no item tooltip (other addons, comparing) – the name, a click's hint
+ex('NS.Gear.Layout(); NS.Gear.Paint(); TIPITEM = nil; local b = WatchXGearAll.btns[1]; b:GetScript("OnEnter")(b)')
+check(ev('TIPITEM') is None and ev('GameTooltip:IsShown()'), "a trinket's tooltip: short – no item tooltip")
+ex('NS.db.gearTips = "full"; TIPITEM = nil; local b = WatchXGearAll.btns[1]; b:GetScript("OnEnter")(b)')
+check(ev('TIPITEM') == True, "…the game's own if you want it")
+ex('NS.db.gearTips = "off"; GameTooltip:Hide(); local b = WatchXGearAll.btns[1]; b:GetScript("OnEnter")(b)')
+check(not ev('GameTooltip:IsShown()'), "…or none")
+ex('NS.db.gearTips = nil')
 ex('NS.Gear.SetOpt("gearAll", false)')
 check(not ev('WatchXGearAll:IsShown()'), "All your trinkets off: hidden")
 ex('NS.Gear.Set(false)')
