@@ -132,7 +132,7 @@ ex('click(WatchXPortsMenu.find)')
 check(ev('WatchXLiminal ~= nil and WatchXLiminal:IsShown()') and not ev('menuShown()'), "…it opens the Liminal Passage window, the list shut")
 ex('WatchXLiminal:Hide()')
 ex('PARTY = {}; reopen()')
-check(ev('scrollCells()') == "item:990001@nil=No party", "no party: the scroll alone (it says join one)")
+check(ev("scrollCells()") == "item:990001@nil=|cff999999No party|r", "no party: the scroll alone (it says join one)")
 ex('if menuShown() then NS.TogglePorts() end; KNOWN = {}; fire("SPELLS_CHANGED"); tick(1, 0.25)')
 check(ev('WatchXPorts:IsShown()'), "no teleports learnt, but the scroll in your bags: the button")
 # Sell portals: under the portals, one click starts selling, again stops; none without a portal, none with the seller off

@@ -19228,15 +19228,20 @@ do (function()
         b:RegisterForClicks("AnyUp")
         b:SetAttribute("useOnKeyDown", false)
         b:SetAttribute("type", "spell")
+        -- a thin gold edge, a dark line inside it, the icon; under the mouse the game's own action-button light
         b.border = b:CreateTexture(nil, "BACKGROUND")
         b.border:SetPoint("TOPLEFT", -2, 2); b.border:SetPoint("BOTTOMRIGHT", 2, -2)
-        b.border:SetColorTexture(EDGE[1] * 0.6, EDGE[2] * 0.6, EDGE[3] * 0.6, 1)
+        b.border:SetColorTexture(EDGE[1], EDGE[2], EDGE[3], 0.95)
+        b.inner = b:CreateTexture(nil, "BACKGROUND", nil, 1)
+        b.inner:SetPoint("TOPLEFT", -1, 1); b.inner:SetPoint("BOTTOMRIGHT", 1, -1)
+        b.inner:SetColorTexture(0, 0, 0, 1)
         b.icon = b:CreateTexture(nil, "ARTWORK")
         b.icon:SetAllPoints()
         b.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
         local hl = b:CreateTexture(nil, "HIGHLIGHT")
         hl:SetAllPoints()
-        hl:SetColorTexture(1, 1, 1, 0.2)
+        hl:SetTexture("Interface\\Buttons\\ButtonHilight-Square")
+        hl:SetBlendMode("ADD")
         b.town = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
         b.town:SetPoint("TOP", b, "BOTTOM", 0, -3)
         b.town:SetWidth(CELL - 4)
@@ -19274,13 +19279,22 @@ do (function()
             self:StopMovingOrSizing()
             if not InCombatLockdown() then ns.Safe("ports", Dropped) end
         end)
-        if Backdrop(menu, TOOLTIP_LOOK) then
-            menu:SetBackdropColor(0.06, 0.05, 0.04, 0.95)
+        -- solid and dark (nothing shows through), the gold edge; each row's name in the title font, a line under it
+        if Backdrop(menu, { bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
+                edgeSize = 12, insets = { left = 3, right = 3, top = 3, bottom = 3 } }) then
+            menu:SetBackdropColor(ns.Tone(0.05, 0.045, 0.04, 0.97))
             menu:SetBackdropBorderColor(EDGE[1], EDGE[2], EDGE[3], 1)
         end
-        menu.heads = {}
+        menu.heads, menu.lines = {}, {}
         for _, k in ipairs({ "tele", "portal", "scroll" }) do
-            menu.heads[k] = menu:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+            local h = menu:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+            ns.TitleFont(h, 13)
+            h:SetTextColor(ACCENT[1], ACCENT[2], ACCENT[3])
+            menu.heads[k] = h
+            local l = menu:CreateTexture(nil, "ARTWORK")
+            l:SetColorTexture(ACCENT[1], ACCENT[2], ACCENT[3], 0.25)
+            l:SetHeight(1)
+            menu.lines[k] = l
         end
         -- under the scroll: someone resting where you want to go, asked for a moment in their group (Liminal.lua)
         menu.find = FlatButton(menu, "Find someone there \194\187", 160, 20, function()
@@ -19398,11 +19412,12 @@ do (function()
                     if type(nm) == "string" and nm ~= "" then list[#list + 1] = { scroll = sc, unit = u, town = nm } end
                 end
             end
-            if #list == 0 then list[1] = { scroll = sc, town = "No party" } end
+            if #list == 0 then list[1] = { scroll = sc, town = "|cff999999No party|r" } end
             rows[#rows + 1] = { key = "scroll", list = list, head = sc.name, count = sc.count }
         end
-        local most, i, y = 0, 0, -10
+        local most, i, y = 0, 0, -11
         for _, h in pairs(menu.heads) do h:Hide() end
+        for _, l in pairs(menu.lines) do l:Hide() end
         for _, r in ipairs(rows) do
             most = math.max(most, #r.list)
             local h, n = menu.heads[r.key], RUNES[r.key] and Count(RUNES[r.key]) or 0
@@ -19411,7 +19426,12 @@ do (function()
             h:ClearAllPoints()
             h:SetPoint("TOPLEFT", menu, "TOPLEFT", 12, y)
             h:Show()
-            y = y - 20
+            local l = menu.lines[r.key]
+            l:ClearAllPoints()
+            l:SetPoint("TOPLEFT", menu, "TOPLEFT", 10, y - 17)
+            l:SetPoint("TOPRIGHT", menu, "TOPRIGHT", -10, y - 17)
+            l:Show()
+            y = y - 26
             for k, sp in ipairs(r.list) do
                 i = i + 1
                 local b = menu.cells[i] or Cell(i)
@@ -19454,7 +19474,9 @@ do (function()
         for j = i + 1, #menu.cells do menu.cells[j]:Hide() end
         menu.none:SetShown(#rows == 0)
         if #rows == 0 then y = -38 end
-        menu:SetSize(math.max(#rows == 0 and 250 or (menu.find:IsShown() or menu.sell:IsShown()) and 180 or 150, most * CELL + 16), -y + 4)
+        menu:SetSize(math.max(#rows == 0 and 250 or (menu.find:IsShown() or menu.sell:IsShown()) and 180 or 150, most * CELL + 16), -y + 6)
+        menu.sell:SetWidth(menu:GetWidth() - 20)   -- (the buttons as wide as the rows)
+        menu.find:SetWidth(menu:GetWidth() - 20)
         Place(from)
         menu:Show()
     end
@@ -23205,7 +23227,7 @@ do (function()
               "Interface\\Icons\\INV_Wand_07", function() if ns.SetCastWand then ns.SetCastWand(true) end; ns.OpenWindow("castbar") end },
             { "Combat text: the game's own numbers, if you like", "Your hits on a mob can now also be the game's own numbers – landing with the bolt, the killing blow too – with the spell's icon rising beside each. WatchX's own numbers over your target stay the first choice. Chosen, the game's numbers are switched on for you at every login, on every PC (they turned off on a new one), and kept as your choice. Settings > Combat text: Your hits on a mob; Icon beside the number moves the icon.",
               "Interface\\Icons\\Ability_Hunter_SniperShot", function() if ns.Flow then ns.Flow.SetWhere("game"); if not ns.Flow.On() then ns.Flow.Set(true) end ns.OpenWindow("flow") end end },
-            { "Settings: every choice from a list", "A choice in the settings – a frame, a look, where something shows, your tooltips – is now one button: click it and they're all listed, the one in use ticked; pick one. A button with » only ever takes you to another page. Things that were on the first page twice are on their own page only.",
+            { "Settings: every choice from a list", "A choice in the settings – a frame, a look, where something shows, your tooltips – is now a drop-down: what's chosen in a dark field, the game's own arrow beside it – click it and they're all listed, the one in use ticked; pick one. A button with » only ever takes you to another page. Things that were on the first page twice are on their own page only, and every hint says plainly what it does. The teleports & portals list got the same care: solid, gold edges, a line under each row's name.",
               "Interface\\Icons\\INV_Misc_Note_01", function() if ns.OpenSettings then ns.OpenSettings() end end },
             { "Unlock bars: the settings out of the way", "Unlock bars in the settings and the window shrinks to its top line and fades while you move things – point at it to see it in full. Lock bars, and it's back as it was.",
               "Interface\\Icons\\INV_Misc_Key_03", function() if ns.OpenSettings then ns.OpenSettings() end end },
