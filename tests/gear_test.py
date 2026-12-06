@@ -179,8 +179,8 @@ check(ev('WORN[13]') == 104, "…its buff gone: the next ready one goes on (once
 ex('CD[104] = { GetTime(), 120 }; tick(1.2, 0.2); tick(0.5, 0.1)')
 check(ev('WORN[13]') == 104, "the next one used too, none ready: no swap")
 ex('NS.Gear.SetAuto(13, false); CD = {}')
-ex('local b; for _, x in ipairs(WatchXGearAll.btns) do if x.id == 101 then b = x end end; SHIFT = true; IsShiftKeyDown = function() return true end; b:GetScript("OnClick")(b, "RightButton"); IsShiftKeyDown = function() return false end')
-check(ev('NS.Gear.InQueue(14, 101)') == 1, "Shift-right-click a trinket: in the right slot's queue")
+ex('local b; for _, x in ipairs(WatchXGearAll.btns) do if x.id == 101 then b = x end end; IsControlKeyDown = function() return true end; b:GetScript("OnClick")(b, "RightButton"); IsControlKeyDown = function() return false end')
+check(ev('NS.Gear.InQueue(14, 101)') == 1, "Ctrl-right-click a trinket: in the right slot's queue")
 check("R1" in str(ev('(function() for _, x in ipairs(WatchXGearAll.btns) do if x.id == 101 then return x.badge:GetText() end end end)()')), "…its number shown on it")
 
 # a mount: the carrot on, what you wore back after
@@ -213,6 +213,14 @@ check(ev('NS.db.gearActiveSize') is None and ev('NS.db.gearActiveCols') is None 
 ex('NS.StopMove(); tick(0.2, 0.1)')
 check(not ev('WatchXGearBar.box:IsShown()') and not ev('WatchXGearTools:IsShown()'), "locked: the boxes away")
 
+# Shift-right-click any of their buttons: the settings (a trinket you wear: not used)
+ex('if WatchXGearOptions then WatchXGearOptions:Hide() end; IsShiftKeyDown = function() return true end; local b = WatchXGearAll.btns[1]; W13 = WORN[13]; b:GetScript("OnClick")(b, "RightButton"); IsShiftKeyDown = function() return false end; tick(0.5, 0.1)')
+check(ev('WatchXGearOptions and WatchXGearOptions:IsShown()') and ev('WORN[14]') != ev('W13'), "Shift-right-click a trinket: Settings > Gear & trinkets (nothing swapped)")
+check(ev('WatchXGearTrinket1:GetAttribute("shift-type2")') == "macro" and ev('WatchXGearTrinket1:GetAttribute("shift-macrotext2")') == "",
+      "…on a trinket you wear: not used either")
+ex('WatchXGearOptions:Hide(); IsShiftKeyDown = function() return true end; WatchXGearTrinket1:GetScript("OnClick")(WatchXGearTrinket1, "RightButton", false); IsShiftKeyDown = function() return false end')
+check(ev('WatchXGearOptions:IsShown()'), "…its settings open")
+ex('WatchXGearOptions:Hide()')
 # the settings page
 ex('NS.OpenWindow("gear")')
 check(ev('WatchXGearOptions and WatchXGearOptions:IsShown()'), "its page: Settings > Gear & trinkets")

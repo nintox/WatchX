@@ -3,7 +3,8 @@
 --     helm …); hover it: what you carry for that slot – click one to wear it.
 --   Trinkets you wear: your two trinkets – click to use them (in a fight too); hover: the others to swap in.
 --   All your trinkets: every trinket you have, always open, where you put it – left-click: in your left trinket slot,
---     right-click: in your right one. Shift-click: in (or out of) that slot's queue.
+--     right-click: in your right one. Ctrl-click: in (or out of) that slot's queue.
+--   Shift-right-click any of their buttons: Settings > Gear & trinkets.
 --   Gear sets: the game's own (made in its Equipment Manager) as buttons on the screen – click one to wear it.
 --   Trinket queue: when the trinket you wear is used (on its cooldown), the next one in its slot's queue that's ready
 --     goes on – out of a fight, only for a slot you switch it on for.
@@ -766,6 +767,15 @@ function G.ShowTools(f)
     t:Show()
 end
 
+-- Shift-right-click on any of the buttons: their settings
+function G.ToSettings(btn)
+    if btn == "RightButton" and IsShiftKeyDown() then
+        GameTooltip:Hide()
+        ns.OpenWindow("gear")
+        return true
+    end
+end
+
 -- what you carry for a slot, over (or under) its button: click one to wear it
 local fly
 local function Fly()
@@ -799,6 +809,7 @@ function G.ShowFly(owner, slot)
             Skin(b)
             b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
             b:SetScript("OnClick", function(self, btn)
+                if G.ToSettings(btn) then f:Hide() return end
                 local s = self.slot
                 if (s == 13 or s == 14) and btn == "RightButton" then s = G.PAIR[s] end
                 G.Equip(self.id, s)
@@ -847,6 +858,10 @@ local function SlotButton(parent, slot, name)
     b:RegisterForClicks("AnyUp", "AnyDown")   -- (both: the game's "cast on key down" setting takes one of them)
     b:SetAttribute("type", "item")
     b:SetAttribute("item", tostring(slot))
+    -- Shift-right-click: not used – the settings open instead (an empty macro: nothing for the game to do)
+    b:SetAttribute("shift-type2", "macro")
+    b:SetAttribute("shift-macrotext2", "")
+    b:HookScript("OnClick", function(_, btn, down) if not down then G.ToSettings(btn) end end)
     b.slot = slot
     Skin(b, true)
     b:HookScript("OnEnter", function(self)
@@ -916,6 +931,7 @@ local function SetButton(i)
     b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     b:SetScript("OnClick", function(self, btn)
         if ns.IsMoving and ns.IsMoving() then return end
+        if G.ToSettings(btn) then return end
         if btn == "RightButton" then G.OpenManager() return end
         if self.set then G.Wear(self.set.name) end
     end)
@@ -952,15 +968,16 @@ local function BuildActive()
     active.btns = { SlotButton(active, 13, "WatchXGearTrinket1"), SlotButton(active, 14, "WatchXGearTrinket2") }
     return active
 end
--- all your trinkets: left-click the left slot, right-click the right one; Shift: that slot's queue
+-- all your trinkets: left-click the left slot, right-click the right one; Ctrl: that slot's queue
 local function GridButton(i)
     local b = CreateFrame("Button", nil, all)
     Skin(b)
     b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     b:SetScript("OnClick", function(self, btn)
         if not self.id or (ns.IsMoving and ns.IsMoving()) then return end
+        if G.ToSettings(btn) then return end
         local slot = btn == "RightButton" and 14 or 13
-        if IsShiftKeyDown() then G.ToggleQueue(slot, self.id) return end
+        if IsControlKeyDown() then G.ToggleQueue(slot, self.id) return end
         G.Equip(self.id, slot)
     end)
     b:SetScript("OnEnter", function(self)
@@ -977,7 +994,7 @@ local function GridButton(i)
             end
         end
         lines[#lines + 1] = { "Left-click: left slot · right-click: right" }
-        lines[#lines + 1] = { "Shift-click: that slot's queue" }
+        lines[#lines + 1] = { "Ctrl-click: that slot's queue · Shift-right: settings" }
         G.Tip(self, "ANCHOR_LEFT", self.id, w, lines)
     end)
     b:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -1228,13 +1245,13 @@ function ns.BuildGearSettings()
         y = y - rowH
         return cb
     end
-    page.on = switch("Gear & trinkets", "the bars below, the sets, the queue  ·  Unlock bars: move and size each",
+    page.on = switch("Gear & trinkets", "the bars below, the sets, the queue  ·  Shift-right-click a button: here",
         function() return G.On() end, G.Set)
     page.bar = switch("Gear bar", "a button for each slot ticked below – click: use it · hover: swap it  ·  first: your sets",
         function() return Opt("gearBar") ~= false end, function(v) G.SetOpt("gearBar", v) end)
     page.active = switch("Trinkets you wear", "your two trinkets – click: use it (in a fight too) · hover: swap it",
         function() return Opt("gearActive") ~= false end, function(v) G.SetOpt("gearActive", v) end)
-    page.all = switch("All your trinkets", "always open – left-click: left slot · right-click: right slot · Shift: its queue",
+    page.all = switch("All your trinkets", "always open – left-click: left slot · right-click: right slot · Ctrl: its queue",
         function() return Opt("gearAll") ~= false end, function(v) G.SetOpt("gearAll", v) end)
     page.sets = switch("Gear sets", "a button for each of the game's sets (Character > Equipment Manager) – click: wear it",
         function() return Opt("gearSets") ~= false end, function(v) G.SetOpt("gearSets", v) end)
@@ -1452,7 +1469,7 @@ function ns.BuildGearSettings()
             most = math.max(most, #q)
         end
         y2 = rowsY - most * 24 - 30
-        Text(2, "Or Shift-click a trinket on All your trinkets: left – the left slot's queue, right – the right one's. "
+        Text(2, "Or Ctrl-click a trinket on All your trinkets: left – the left slot's queue, right – the right one's. "
             .. "One you use stays on while its buff lasts.", L + 4, y2)
         y2 = y2 - 30
         -- on a mount
