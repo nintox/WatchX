@@ -84,7 +84,7 @@ local NAME_KEEP = { "icon", "portrait", "cooldown", "flash", "glow", "highlight"
     "model", "checked", "mask", "shadow", "alert", "reticle", "newaction", "autocast", "statustexture", "fill", "rested",
     "exhaustion", "picture", "image", "splash", "preview", "thumbnail", "illustration", "parchment", "paper",
     "stationery", "leader", "pvp", "restloop", "threat", "aggro", "selection", "classcolor", "reputationcolor", "level",
-    "coin", "money" }
+    "coin", "money", "wheel", "swatch" }
 -- … a frame of these isn't gone into at all
 local FRAME_KEEP = { "glow", "flash", "alert", "anim", "cooldown", "portrait", "model", "classpower", "combopoint",
     "powerbar", "runeframe", "totem", "essence", "harmony", "charges", "alternatepower", "nameplate", "scrollcontainer",
@@ -281,7 +281,8 @@ local function KeepFrame(f, parent)
     if f.IsForbidden and f:IsForbidden() then return true end
     local kind = f.GetObjectType and f:GetObjectType()
     if kind == "Model" or kind == "PlayerModel" or kind == "DressUpModel" or kind == "CinematicModel" or kind == "TabardModel"
-        or kind == "ModelScene" or kind == "Cooldown" or kind == "MovieFrame" or kind == "Minimap" then return true end
+        or kind == "ModelScene" or kind == "Cooldown" or kind == "MovieFrame" or kind == "Minimap"
+        or kind == "ColorSelect" then return true end   -- (the colour picker's wheel and its brightness: their colours)
     local name = f.GetName and f:GetName()
     if Secret(name) then return true end
     if type(name) == "string" then

@@ -107,6 +107,14 @@ TAB_TEX = tex(tab, nil, nil, 130841); tab.__nt = TAB_TEX
 -- the minimap's mail and calendar (the game's art – but symbols): kept
 MAIL_TEX = tex(MinimapCluster, "MailFrame", "UI-HUD-Minimap-Mail-Up")
 CAL_TEX = tex(MinimapCluster, "CalendarButton", "UI-HUD-Calendar-1-Up")
+-- the colour picker (closed now): its edge grey, its wheel and brightness in colour (the colour wheel came out grey)
+ColorPickerFrame = frame("Frame", "ColorPickerFrame", UIParent); ColorPickerFrame:Hide()
+CP_EDGE = tex(frame("Frame", nil, ColorPickerFrame, "Border"), "TopEdge", "UI-Frame-Metal-EdgeTop")
+local cpc = frame("Frame", nil, ColorPickerFrame, "Content")
+local sel = frame("ColorSelect", nil, cpc, "ColorPicker")
+CP_WHEEL = tex(sel, "Wheel", nil, 131080, "ARTWORK", 128, 128)
+CP_VALUE = tex(sel, "Value", nil, 131081, "ARTWORK", 32, 128)
+CP_SWATCH = tex(cpc, "ColorSwatchCurrent", nil, 131082, "ARTWORK", 47, 25)
 -- the game's names are its own; an addon's aren't
 function issecurevariable(name) name = tostring(name) return not (name:find("^LibDBIcon") or name:find("^SomeAddon")) end
 FOCI = nil
@@ -151,6 +159,10 @@ check(not grey("XP_OWN"), "…and stays so")
 # 3) a window: grey as it opens – its portrait, the model, a big picture and parchment kept
 check(not grey("WIN_EDGE"), "the character window, closed: not yet")
 ex('CharacterFrame:Show(); QuestFrame:Show(); tick(0.3, 0.05)')
+ex('ColorPickerFrame:Show(); tick(0.3, 0.05)')
+check(grey("CP_EDGE"), "the colour picker: its edge grey")
+check(plain("CP_WHEEL") and plain("CP_VALUE") and plain("CP_SWATCH"), "…its colour wheel, brightness and colours in colour (not grey)")
+ex('ColorPickerFrame:Hide()')
 check(grey("WIN_EDGE") and grey("WIN_CORNER"), "opened: its edge and its corner (round the portrait) grey")
 check(not grey("WIN_PORTRAIT") and not grey("MODEL_TEX") and not grey("WIN_BG"), "…its portrait, the 3D model, the big background kept")
 check(grey("Q_EDGE") and not grey("Q_PARCH") and not grey("Q_PAGE"), "a quest giver's window: the edge grey, the parchment kept (atlas and page)")
