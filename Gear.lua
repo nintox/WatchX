@@ -1450,7 +1450,7 @@ function ns.BuildGearSettings()
         y = y - rowH
         return cb
     end
-    page.on = switch("Gear & trinkets", "the bars below, the sets, the queue  ·  Shift-right-click a button: here",
+    page.on = switch("Gear & trinkets", "the gear bars, your sets, the trinket queue  ·  Shift-right-click a gear button: this page",
         function() return G.On() end, G.Set)
     page.bar = switch("Gear bar", "a button for each slot ticked below – click: use it · hover: swap it",
         function() return Opt("gearBar") ~= false end, function(v) G.SetOpt("gearBar", v) end)
@@ -1518,7 +1518,7 @@ function ns.BuildGearSettings()
         end
         local h2 = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
         h2:SetPoint("LEFT", tb, "RIGHT", 10, 0)
-        h2:SetText("untick one: off All your trinkets and the swap lists · or Alt-click it there")
+        h2:SetText("which trinkets are on All your trinkets and the swap lists – or Alt-click one there")
         y = y - 30
     end
     heading("GEAR BAR SLOTS  |cff999999(a button for each – your trinkets have their own bar)|r")
@@ -1605,7 +1605,7 @@ function ns.BuildGearSettings()
         auto[slot]:SetScript("OnClick", function(self) G.SetAuto(slot, self:GetChecked() and true or false) end)
         auto[slot].text = page:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
         auto[slot].text:SetPoint("LEFT", auto[slot], "RIGHT", 2, 0)
-        auto[slot].text:SetText(slot == 13 and "Swap the left trinket by its queue" or "Swap the right trinket by its queue")
+        auto[slot].text:SetText(slot == 13 and "Left trinket follows its queue" or "Right trinket follows its queue")
         addQ[slot] = K.Button(page, "Add a trinket", 110, 20, function(self)
             local items = {}
             for _, id in ipairs(G.Trinkets()) do
@@ -1652,7 +1652,7 @@ function ns.BuildGearSettings()
         end
         manager:ClearAllPoints(); manager:SetPoint("TOPLEFT", page, "TOPLEFT", L + 4, y2 - 2)
         y2 = y2 - 30
-        Text(1, (not G.HasSets() and "This client has no gear sets. "
+        Text(1, (not G.HasSets() and "This game has no gear sets. "
             or #list == 0 and "None yet. Make them in the game's own window: Character (C) > Equipment Manager – put on what you want, New Set, a name and an icon. "
             or "Make and change them in the game's window: Character (C) > Equipment Manager. ")
             .. "Hover the Gear sets button on the screen for all of them, or |cffffd100/wx gear <name>|r.", L + 4, y2)

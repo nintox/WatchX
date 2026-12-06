@@ -2379,14 +2379,14 @@ local function BuildSettings()
     module("Wand timer", "your next wand shot (a hunter's: Auto Shot)",
         function() return db().wandTimer ~= false end, function(v) db().wandTimer = v; if ns.RefreshSwing then ns.RefreshSwing() end end,
         function() ns.OpenSwingSettings() end)
-    module("Shield (absorbs)", "how much your shields still soak up – PW: Shield, Ice Barrier, Mana Shield, wards, potions",
+    module("Shield (absorbs)", "how much your shields still soak up – Power Word: Shield, Ice Barrier, Mana Shield, wards, potions",
         function() return db().shieldBar ~= false end, function(v) db().shieldBar = v; if ns.UpdateShield then ns.UpdateShield() end end,
         function() ns.OpenShieldSettings() end)
     module("Range to your target", "melee, yards, can they reach you (a friend: your heals)",
         function() return db().plateRange ~= false end, function(v) db().plateRange = v; if ns.StartRange then ns.StartRange() end end,
         function() ns.OpenRangeSettings() end)
 
-    module("Combat text", "hits, heals, loot, XP, reputation, honor and your DPS rising mid-screen, with icons – in place of the game's own  ·  /wx flow",
+    module("Combat text", "hits, heals, loot, XP, honor and your DPS rising mid-screen, with icons – in place of the game's own  ·  /wx flow",
         function() return db().flowOn == true end, function(v) if ns.Flow then ns.Flow.Set(v) end end,
         function() ns.OpenWindow("flow") end)
     module("Gear & trinkets", "your gear and trinkets on bars – swap with a click, sets, a trinket queue, riding gear  ·  /wx gear",
@@ -2403,13 +2403,13 @@ local function BuildSettings()
     module("Cooldown ready", "a cooldown back: its icon mid-screen, fading  ·  /wx pulse to test",
         function() return db().cdPulse ~= false end, function(v) db().cdPulse = v; if ns.RefreshCdPulse then ns.RefreshCdPulse() end end,
         function() ns.OpenProcSettings() end)
-    module("Eating & drinking timer", "the food or drink you're on, mid-screen: time left, how much health / mana you'll get  ·  the Health & power bar can show that too",
+    module("Eating & drinking timer", "mid-screen while you eat or drink: time left, the health / mana you'll get  ·  the Health & power bar shows it too",
         function() return db().eatTimer ~= false end, function(v) db().eatTimer = v; if ns.RefreshEating then ns.RefreshEating() end end)
-    module("Well Fed timer", "a food that makes you Well Fed (or gives more kill XP): \"Well Fed in 7s\" while you eat it – with the eating timer off too",
+    module("Well Fed timer", "\"Well Fed in 7s\" while you eat a Well Fed or XP food – also with the eating timer off",
         function() return db().eatFedTimer ~= false end, function(v) db().eatFedTimer = v; if ns.RefreshEating then ns.RefreshEating() end end)
 
     section("YOUR CLASS")
-    module("Class procs", "big text and icon: Overpower, Revenge, Execute, Clearcasting, Shadow Trance …  ·  /wx procs",
+    module("Class procs", "a big icon mid-screen when a proc lights up – Overpower, Revenge, Execute, Clearcasting, Shadow Trance …  ·  /wx procs",
         function() return db().procs ~= false end,
         function(v) db().procs = v; if ns.ProcScan then ns.Safe("procs", ns.ProcScan) end end, function() ns.OpenProcSettings() end)
     module("Right-click scrolls (mage)", "a \"Scroll: …\" in your bags: right-click casts Comprehend Scroll on it",
@@ -2418,7 +2418,7 @@ local function BuildSettings()
         function() return db().scrollMark ~= false end, function(v) db().scrollMark = v; if ns.MarkScrolls then ns.Safe("scrolls", ns.MarkScrolls) end end)
     module("Right-click lockboxes (rogue)", "a locked box in your bags: right-click casts Pick Lock on it – then right-click opens it",
         function() return db().pickLockClick ~= false end, function(v) db().pickLockClick = v end)
-    module("Teleports & portals (mage)", "a button: click it for all of yours  ·  /wx ports macro – one for your bars",
+    module("Teleports & portals (mage)", "a button with all your teleports and portals – click one to cast it  ·  /wx ports macro: one for your bars",
         function() return db().portsButton ~= false end, function(v) db().portsButton = v; if ns.RefreshPorts then ns.RefreshPorts() end end)
     module("Restock at vendors", "your reagents, poisons and your own – bought up to your max  ·  /wx restock",
         function() return db().restockOn == true end, function(v) db().restockOn = v end,
@@ -2434,10 +2434,10 @@ local function BuildSettings()
     module("Class icons on nameplates", "class, healers and KOS over enemy players",
         function() return db().plateIcons == true end, function(v) db().plateIcons = v; ns.UpdatePlates() end,
         function() ns.OpenNearbySettings("plates") end)
-    module("Enemy cooldowns", "a bar of the ones enemy players have used, each until it's back  ·  /wx cds",
+    module("Enemy cooldowns", "a bar of the big cooldowns enemy players have used (Blind, Ice Block …), each until it's back  ·  /wx cds",
         function() return db().enemyCds ~= false end, function(v) if ns.EnemyCds then ns.EnemyCds.Set(v) else db().enemyCds = v end end,
         function() ns.OpenWindow("enemycds") end)
-    module("WANTED bounties", "shared with your guild and friends – reward and note",
+    module("WANTED bounties", "a reward on an enemy player's head, with a note – shared with your guild and friends",
         function() return db().wantedOn ~= false end, function(v) db().wantedOn = v end,
         function() ns.OpenNearbySettings("kos") end)
     module("PvP planner bar", "a bar with your rank and the battlegrounds left for your gear – click it: the planner  ·  /wx plan",
@@ -2445,11 +2445,11 @@ local function BuildSettings()
         function() ns.OpenWindow("planner") end)
 
     section("LEVELING")
-    module("XP boosts", "rested, XP food, sleeping bag – below max level",
+    module("XP boosts", "icons for rested, XP food, the sleeping bag … – what you have and what you could use, below max level",
         function() return db().levelHelper ~= false end,
         function(v) db().levelHelper = v; if ns.RefreshLevel then ns.RefreshLevel() end end,
         function() ns.OpenLevelSettings() end)
-    module("Buff warnings", "before and when a buff runs out",
+    module("Buff warnings", "a warning mid-screen before a buff runs out, and when it has",
         function() return db().buffWarn ~= false end, function(v) db().buffWarn = v end,
         function() ns.OpenBuffSettings() end)
     module("Rebuff icons", "an icon for each of your own buffs you're missing – click it to cast",
@@ -2466,11 +2466,11 @@ local function BuildSettings()
         function() if ns.Liminal then ns.Liminal.Open() end end, function() return "Open" end)
 
     section("ALERTS & SCAN")
-    module("Rare scan", "rare mobs and the names you add – a big target button when one is up  ·  its page: spots on the map, alerts on any enemy player",
+    module("Rare scan", "rare mobs and the names you add – a big target button when one is up",
         function() return db().scanOn ~= false end, function(v) ns.SetScan(v) end, openAlerts)
-    module("Attacked while idle or AFK", "phone alert",
+    module("Attacked while idle or AFK", "a phone alert when something attacks you while you're idle or away",
         function() return db().attackAlert end, function(v) db().attackAlert = v end)
-    module("AFK logout warning", "a phone alert 5 min before",
+    module("AFK logout warning", "a phone alert 5 min before the game logs you out for being away",
         function() return db().afkWarn end, function(v) db().afkWarn = v end)
 
     section("GUILD")
@@ -2478,7 +2478,7 @@ local function BuildSettings()
         function() return db().guildMap ~= false end, function(v) if ns.SetGuildMap then ns.SetGuildMap(v) else db().guildMap = v end end,
         function() ns.OpenWindow("guildmap") end)
 
-    section("OTHER")
+    section("MINIMAP & THE GAME")
     module("WatchX's minimap button", "click: the Enemies window  ·  right-click: the settings",
         function() return not db().minimap.hide end, function(v) ns.SetMinimapShown(v) end)
     module("Minimap buttons in one", "the other addons' minimap buttons gathered in one (WatchX's icon on the minimap): click it – they open beside it · right-click: settings  ·  Shift-drag one out: back on the minimap; Shift-drag it onto the panel: in again",
@@ -2486,7 +2486,7 @@ local function BuildSettings()
     module("Move the game's windows", "drag Character, the quest log, a vendor … by the title – they stay  ·  Shift-right-click: back  ·  /wx snapback",
         function() return db().moveWindows == true end, function(v) if ns.SetMoveWindows then ns.SetMoveWindows(v) else db().moveWindows = v end end,
         function() if ns.SnapBackWindows then ns.SnapBackWindows() end end, function() return "Snap back" end)
-    module("The game's settings follow you", "the game's own combat text, nameplates, names, camera, auto loot … the same on all your PCs – kept with WatchX's, so the cloud sync takes them",
+    module("The game's settings follow you", "the game's own options – combat text, nameplates, names, camera, auto loot … – the same on all your PCs",
         function() return db().gameSync ~= false end, function(v) if ns.GameSync then ns.GameSync.Set(v) else db().gameSync = v end end)
 
 
@@ -2674,9 +2674,9 @@ local function BuildSettings()
     o:SetHeight(-y + 70)   -- the whole page, for the scroll bar
 
     -- the second page: the rare scan and how alerts look
-    local alertsPage = NewPage(nil, "Alerts & scan", "Alerts & scan", "the rare scan, the mini bar and the red alert")
-    section("ON / OFF & PROFILE")
-    check("Rare scan", "rare mobs and the names you watch",
+    local alertsPage = NewPage(nil, "Alerts & scan", "Alerts & scan", "the rare scan, what it watches and how it alerts you")
+    section("SCAN & ALERT PROFILE")
+    check("Rare scan", "looks for rare mobs and the names you add – an alert when one is near",
         function() return db().scanOn ~= false end, function(v) ns.SetScan(v) end)
     do
         -- alert profiles: what you watch and how you're alerted, one set each – Camping, Leveling, PvP …
@@ -2694,13 +2694,13 @@ local function BuildSettings()
         profileLabels[#profileLabels + 1] = function(name) ns.DropText(pb, name) end
         local ph = o:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
         ph:SetPoint("LEFT", pb, "RIGHT", 10, 0)
-        ph:SetText("what you watch and how you're alerted")
+        ph:SetText("a saved set of this page – Camping, Leveling, PvP … – switch or make one")
         y = y - 30
     end
-    section("RARE SCAN")
-    check("Alert on any enemy player", "outside instances",
+    section("WHAT IT WATCHES")
+    check("Alert on any enemy player", "an alert when any enemy player shows up – not in instances",
         function() return db().enemyPlayers end, function(v) ns.SetEnemyPlayers(v) end)
-    check("Alert on any friendly player", "not in cities",
+    check("Alert on any friendly player", "an alert when any friendly player shows up – not in cities",
         function() return db().friendlyPlayers end, function(v) ns.SetFriendlyPlayers(v) end, true)
     y = y - 4
     -- The watch list: type a name and press Add (or target something and press Add target). Every name
@@ -2851,21 +2851,21 @@ local function BuildSettings()
     end
 
     section("ALERTS")
-    check("Phone alerts", "ntfy / Discord – your links: WatchX page, Phone",
+    check("Phone alerts", "each alert to your phone – set it up under Phone on the WatchX page",
         function() return db().whisper end, function(v) db().whisper = v end)
-    check("Instant alerts", "with a screenshot",
+    check("Instant alerts", "a screenshot to your phone within a second – set up under Phone on the WatchX page",
         function() return db().instant ~= false end, function(v) db().instant = v; db().instantOK = nil end, true)
     check("Alert when it dies", "a watched mob is killed",
         function() return db().notifyDeath end, function(v) db().notifyDeath = v end)
-    check("Sound", "raid warning",
+    check("Alert sound", "the raid-warning sound with each alert",
         function() return db().sound end, function(v) db().sound = v end, true)
 
     section("DISPLAY")
-    check("Mini bar", "status on screen",
+    check("Mini bar", "a small bar: what the scan watches and what it finds",
         function() return db().show end, function(v) ns.SetMiniShown(v) end)
     check("…only on alerts", "hidden until one comes",
         function() return db().miniQuiet end, function(v) db().miniQuiet = v end, true)
-    check("Auto-hide", "when nothing is watched",
+    check("Auto-hide", "the mini bar hides when nothing is watched",
         function() return db().hideIdle end, function(v) db().hideIdle = v end)
     check("Red alert where the mini bar is", "off: its own place (Unlock bars)",
         function() return db().alertSame ~= false end, function(v) db().alertSame = v end, true)
@@ -5633,7 +5633,7 @@ function ns.BuildNearbySettings()
         end
         local h2 = o:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
         h2:SetPoint("LEFT", P.titleSlots[ns.TITLE_SLOTS + 1], "RIGHT", 10, 0)
-        h2:SetText("click one: another button – or right-click it on the list")
+        h2:SetText("click a slot to pick its button – or right-click it on the list")
         y = y - 32
     end
     P.max = stepper("Max players shown", "3 – 20 · the newest first", function() return ns.NearbyMax() end, function(d)
@@ -5856,7 +5856,7 @@ function ns.BuildNearbySettings()
     y = y - (help:GetStringHeight() or 200) - 12
 
     -- ===== Nameplates
-    NewSub("plates", "WatchXPlateOptions", "Nameplates", "icons over players' heads – works without the list")
+    NewSub("plates", "WatchXPlateOptions", "Nameplates", "icons over players' heads – works without the Enemies list")
     heading("NAMEPLATE ICONS")
     check("Nameplates from farther away", "enemy nameplates out as far as the game allows – the Enemies list and the warnings see them sooner",
         function() return db().plateFar ~= false end, function(v) db().plateFar = v; ns.Safe("far plates", ns.FarPlates) end)
@@ -5990,7 +5990,7 @@ function ns.BuildNearbySettings()
     -- ===== Combo points (Your class): one page for them – on your target's nameplate and with your health & power
     NewSub("combo", "WatchXComboOptions", "Combo points", "rogues and druids – on your target's nameplate and with your bars")
     heading("WHERE THEY SHOW")
-    check("On your target's nameplate", "pips under your target's nameplate (players and mobs)",
+    check("On your target's nameplate", "combo points under your target's nameplate (players and mobs)",
         function() return db().plateCombo ~= false end, function(v) db().plateCombo = v; if ns.UpdateCombo then ns.UpdateCombo() end end)
     do   -- on the nameplate: below its bar (down under the cast bar while it casts) or above its name – a click: the other;
         -- then up / down and left / right by hand. Each click shows them on your target for a moment (all five lit).
@@ -6018,10 +6018,10 @@ function ns.BuildNearbySettings()
                 if ns.ComboPeek then ns.ComboPeek() end
             end
         end
-        P.plateUp = stepper("…up / down", "2 at a time – shown on your target", function() return Px(db().plateComboY) end, nudge("plateComboY"))
+        P.plateUp = stepper("…up / down", "2 px a click – shown on your target", function() return Px(db().plateComboY) end, nudge("plateComboY"))
         P.plateSide = stepper("…left / right", "0: where it goes by itself", function() return Px(db().plateComboX) end, nudge("plateComboX"))
     end
-    check("With your health & power", "pips with those bars mid-screen (Your bars › Health & power switched on)",
+    check("With your health & power", "combo points with those bars mid-screen (Your bars › Health & power switched on)",
         function() return db().resCombo == true end, function(v) db().resCombo = v; if ns.RefreshResources then ns.RefreshResources() end end)
     do   -- with your bars: under them or on top (a click: the other)
         local NAMES = { under = "Under", top = "On top" }
@@ -6057,7 +6057,7 @@ function ns.BuildNearbySettings()
     heading("KILL ON SIGHT")
     check("Share my KOS list", "your KOS list, kills and deaths (Killboard) – to the guild and friends below",
         function() return db().kosShare ~= false end, function(v) db().kosShare = v end)
-    check("Take KOS from them", "their KOS players become yours, marked who from – take one off and it stays off",
+    check("Take their KOS lists", "their KOS players become yours, marked who from – take one off and it stays off",
         function() return db().kosTake ~= false end, function(v) db().kosTake = v end)
     check("    with my guild", "send to and take from guild members",
         function() return db().kosGuild ~= false end, function(v) db().kosGuild = v end)
@@ -6172,7 +6172,7 @@ function ns.BuildNearbySettings()
     y = chipTop - math.ceil(CHIP_MAX / 3) * CH - 6
 
     heading("WANTED – BOUNTIES")
-    check("Share with my guild", "send and get bounties in guild",
+    check("Share with my guild", "send to and take from your guild",
         function() return db().wantedGuild ~= false end, function(v) db().wantedGuild = v end)
     check("Share with my friends", "online friends who run WatchX",
         function() return db().wantedFriends ~= false end, function(v) db().wantedFriends = v end)
@@ -6211,7 +6211,7 @@ function ns.BuildNearbySettings()
     check("Mark their chat lines", "a red [Avoid] in front: say, yell, whispers, channels, group, guild",
         function() return db().avoidChat ~= false end, function(v) db().avoidChat = v end)
     y = y - 4
-    addRow("Avoid player", "Name: note (Bob Smith: ninja looter)", function(t)
+    addRow("Avoid player", "Name: note (Bob: ninja looter)", function(t)
         local name, noteText = t:match("^([^:]+):%s*(.*)$")
         if not ns.SetAvoid(name or t, true, noteText) then ns.Print("That isn't a player name: " .. (name or t)) return false end
         if ns.RefreshAvoidCount then ns.RefreshAvoidCount() end
@@ -11515,7 +11515,7 @@ function ns.BuildLevelSettings()
         checks[#checks + 1] = cb
         y = y - rowH
     end
-    check("Show the XP boosts icons", "on every character below level " .. ns.MaxLevel(),
+    check("XP boost icons", "on every character below level " .. ns.MaxLevel(),
         function() return db().levelHelper ~= false end, function(v) db().levelHelper = v end)
     check("Only what's missing", "hides what you have and the grey tips (and the icons when all is set)",
         function() return db().levelMissing == true end, function(v) db().levelMissing = v end)
@@ -11534,7 +11534,7 @@ function ns.BuildLevelSettings()
         function(v) db().xpBarAttach = v; ns.RefreshXPBar(); if ns.AttachNearby then ns.AttachNearby() end end)
     check("Quests on the game's XP bar", "the one at the bottom: ready to hand in (gold), in progress (faint) – and WatchX's lines when you hover it",
         function() return db().blizzXPBar ~= false end, function(v) db().blizzXPBar = v; ns.RefreshXPBar() end)
-    check("XP an hour on the XP bar", "Shift-click the bar: count again from now (to see what a farming spot gives)",
+    check("XP an hour on the XP bar", "your XP an hour on the bar – Shift-click it: count again from now (what a farming spot gives)",
         function() return db().xpRateOnBar ~= false end, function(v) db().xpRateOnBar = v; ns.RefreshXPBar() end)
     check("Hide in combat", "the icons (the XP bar stays)",
         function() return db().levelHideCombat ~= false end, function(v) db().levelHideCombat = v end)
@@ -11638,7 +11638,7 @@ function ns.BuildBuffSettings()
     splus:SetPoint("LEFT", soonVal, "RIGHT", 6, 0)
     local soonHint = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     soonHint:SetPoint("LEFT", splus, "RIGHT", 8, 0)
-    soonHint:SetText("off = only when it's gone")
+    soonHint:SetText("off: only when it's gone")
     y = y - 28
     check("Warn when it has run out", nil,
         function() return db().buffGone ~= false end, function(v) db().buffGone = v end)
@@ -13104,7 +13104,7 @@ do (function()
             checks[#checks + 1] = cb
             y = y - rowH
         end
-        check("Show rebuff icons", nil, function() return db().rebuffOn ~= false end, function(v) db().rebuffOn = v end)
+        check("Show rebuff icons", "an icon for each of your own buffs you're missing – click it to cast", function() return db().rebuffOn ~= false end, function(v) db().rebuffOn = v end)
         check("In a column", "off: in a row (saved per character)", function() return db().rebuffVertical == true end, function(v) db().rebuffVertical = v end)
         check("Also the ones you have", "dimmed, with a green edge", function() return db().rebuffAll == true end, function(v) db().rebuffAll = v end)
         check("Always show the weapon icons", "main hand and off hand: the poison on it, faded, with its minutes left",
@@ -14106,7 +14106,7 @@ do (function()
         heading("BARS")
         check("Swing timer", "your melee swings – one bar with a two-hander", "swingTimer", true)
         check("Off-hand bar", "a weapon in each hand: a second bar for the off hand", "swingOffhand", true)
-        check("Wand timer", "on a bar of their own (a hunter: Auto Shot)  ·  or in the cast bar: Cast bar > Wand shots", "wandTimer", true)
+        check("Wand timer", "your next wand shot (a hunter: Auto Shot) on a bar of its own  ·  or in the cast bar: the Cast bar page", "wandTimer", true)
         check("Hide the game's own swing bar", "while WatchX's is on – put back when you switch WatchX's off", "swingHideBlizz", true)
         heading("LOOK")
         refresh[#refresh + 1] = ns.BarFontRow(page, L + 4, CTRL, y); y = y - 27   -- (one font for all the bars)
@@ -14150,7 +14150,7 @@ do (function()
             "|cffffd100HOW IT KNOWS|r",
             "WoW Forever tells addons when each of your swings and shots goes and how long the next one takes "
                 .. "(haste, parries and all) – the bars run on that, exact. The game's own swing bar shows the same: "
-                .. "WatchX hides it while its bars are on (untick above to keep both).",
+                .. "WatchX hides it while its bars are on (switch it off above to keep both).",
             "|cff808080/wx swing – a test  ·  /wx swing why – what the game told it lately|r",
         }, "\n"))
         page:SetScript("OnShow", function() for _, fn in ipairs(refresh) do fn() end; ns.SwingPreview(true) end)
@@ -14917,14 +14917,14 @@ do (function()
         heading("CAST BAR")
         check("Cast bar", "your own casts and channels, mid-screen", "castBar", false)
         check("Hide the game's cast bar", "while WatchX's is on – back when you switch it off", "castHideBlizz", true)
-        check("Wand shots", "while you shoot your wand it fills to your next shot, in its own colour (a hunter: Auto Shot) – the wand's own bar off meanwhile", "castWand", false)
+        check("Wand shots", "the cast bar times your wand shots too, in their own colour (a hunter: Auto Shot) – the wand's own bar off meanwhile", "castWand", false)
             :SetScript("OnClick", function(self) ns.SetCastWand(self:GetChecked() and true or false); changed() end)
-        heading("ON IT")
+        heading("ON THE BAR")
         check("Icon", "the spell's icon beside the bar", "castIconShow", true)
         check("Spell name", nil, "castName", true)
         check("Time", "what's left", "castTime", true)
         check("Total time too", "\"1.2 / 2.5\"", "castTotal", true)
-        check("Latency", "red at the end: from sending the cast to the server starting it – cast the next one there", "castLag", true)
+        check("Latency", "a red end on the bar: your latency – start your next cast when the fill reaches it", "castLag", true)
         check("Latency in ms", "under the bar", "castLagText", false)
         heading("LOOK")
         refresh[#refresh + 1] = ns.BarFontRow(page, L + 4, CTRL, y); y = y - 27   -- (one font for all the bars)
@@ -14947,8 +14947,8 @@ do (function()
             "the edge round the bar")
         cycle("Style", "castFX", STYLE_NAMES, STYLES, Style,
             "how the bar looks – Blizzard: the game's new cast bar")
-        stepper("Background", "0%: just the bar", "castBg", 0.9, 0.1, 0, 1, function(v) return Pct(v) end)
-        stepper("Opacity", "how see-through the whole thing is", "castAlpha", 1, 0.1, 0.1, 1, function(v) return Pct(v) end)
+        stepper("Background", "the dark box behind the bar – 0%: none", "castBg", 0.9, 0.1, 0, 1, function(v) return Pct(v) end)
+        stepper("Opacity", "100%: solid · lower: see-through", "castAlpha", 1, 0.1, 0.1, 1, function(v) return Pct(v) end)
         -- the colours: a swatch each to click (the game's colour picker)
         local function swatch(label, key, x)
             local b = CreateFrame("Button", nil, page)
@@ -17018,7 +17018,7 @@ do (function()
         end
 
         heading("SHOW")
-        check("Range to your target", "the box – an enemy, or a friendly player", "plateRange", true,
+        check("Range to your target", "a small box with how far your target is – an enemy or a friendly player", "plateRange", true,
             function(v) db().plateRange = v; Start() end)
         check("Can they reach you", "the second line: melee, Charge / Intercept, a hunter's shots, a caster's spells", "rangeTheirs", true)
         check("Their class first", "a player's class, in its colour: \"Warrior  Charge range\"", "rangeClass", true)
@@ -18458,7 +18458,7 @@ do (function()
             y = y - 27
         end
         check("Show it with no shield", "an empty bar while you have none – off: only when a shield is up", "shieldAlways", false)
-        check("Names on the bar", "Power Word: Shield + Ice Barrier", "shieldNames", true)
+        check("Names on the bar", "the shields' names on it – Power Word: Shield + Ice Barrier", "shieldNames", true)
         check("The amount", "how much is left", "shieldAmount", true)
         check("Icon", "the shield's icon beside the bar", "shieldIcon", true)
         check("Time left", "how long the shield lasts, on its icon – the seconds and a dark sweep", "shieldTimer", true)
@@ -18496,13 +18496,13 @@ do (function()
             refresh[#refresh + 1] = function() b.Paint() end
             y = y - 27
         end
-        stepper("Background", "0%: just the bar", "shieldBg", 0.85, 0.1, 0, 1, function(v) return Pct(v) end)
+        stepper("Background", "the dark box behind the bar – 0%: none", "shieldBg", 0.85, 0.1, 0, 1, function(v) return Pct(v) end)
         stepper("Width", "80 – 400", "shieldWidth", 180, 20, 80, 400, int)
         stepper("Height", "normal 18", "shieldHeight", 18, 2, 8, 40, int)
         stepper("Size", "or the wheel over it, unlocked", "shieldScale", 1, 0.1, 0.6, 3, function(v) return Pct(v) end)
         check("Upright", "a standing bar (the width is its height), the amount under it", "shieldVertical", false)
-        stepper("Segments", "0: one smooth bar", "shieldSegments", 0, 5, 0, 40, int)
-        stepper("Opacity", "how see-through the whole thing is", "shieldAlpha", 1, 0.1, 0.1, 1, function(v) return Pct(v) end)
+        stepper("Segments", "splits the bar into equal blocks – 0: one smooth bar", "shieldSegments", 0, 5, 0, 40, int)
+        stepper("Opacity", "100%: solid · lower: see-through", "shieldAlpha", 1, 0.1, 0.1, 1, function(v) return Pct(v) end)
         do   -- the effect
             local lab = page:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
             lab:SetPoint("TOPLEFT", page, "TOPLEFT", L + 4, y - 4)
@@ -18528,7 +18528,7 @@ do (function()
             ns.PickButton(b, "Bar", { { "matte", NAMES.matte }, { "shiny", NAMES.shiny }, { "flat", NAMES.flat } }, BarLook, function(v) db().shieldTexture = v; changed() end)
             local h = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
             h:SetPoint("LEFT", b, "RIGHT", 10, 0)
-            h:SetText("the bar's texture – with Effect: Plain")
+            h:SetText("the bar's pattern – only with Effect: Plain")
             refresh[#refresh + 1] = function() b.Paint() end
             y = y - 27
         end
@@ -22378,11 +22378,11 @@ do (function()
             function() return db().procLook == "art" and "art" or "icons" end, function(v) ns.ProcLookSet(v); if page.list then page.list() end end)
         check("Glow round the icon", "a quiet gold light that breathes in and round it",
             function() return db().procGlow ~= false end, function(v) db().procGlow = v; ns.ProcLayout() end)
-        check("Name beside the icon", "\"Fingers of Frost\" and what to press (» Ice Lance) – off: just the icon",
+        check("Name beside the icon", "\"Fingers of Frost\" and what to press (Ice Lance) – off: just the icon",
             function() return db().procText == true end, function(v) db().procText = v or nil; ns.ProcLayout() end)
         check("In a fight too", "keep showing them during a fight – off: only out of a fight",
             function() return ns.ProcSlotsOn() end, function(v) ns.ProcSlotsOn(v); ns.Safe("procs", ns.ProcScan) end)
-        check("Buttons the game lights up", "any action button the game makes glow – off by default: it lights up shields too",
+        check("Glowing action buttons", "an action button the game makes glow, here too – off to begin with: it lights up shields too",
             function() return db().procGame == true end, function(v) db().procGame = v or nil end)
         local test = Button(page, "Test", 80, 22, function() ns.ProcsDemo() end)
         test:SetPoint("TOPLEFT", page, "TOPLEFT", L, y - 2)
@@ -22430,7 +22430,7 @@ do (function()
             h:SetText("/wx pulse  ·  Unlock bars (top) to move it")
             y = y - 32
         end
-        heading("HOW THEY LINE UP")
+        heading("PROC ICONS: HOW THEY LINE UP")
         choice("Spot 1 grows", nil, GROW, val("procGrow", "down"))
         choice("Spot 2 grows", "spot 2: for the ones you send there (below)", GROW, val("procGrow2", "center"))
         choice("Order", nil, { { "last", "In turn (newest last)" }, { "first", "Newest first" } }, val("procOrder", "last"))

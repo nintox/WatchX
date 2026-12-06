@@ -800,7 +800,7 @@ function ns.BuildRestockSettings()
     K.Flat(drop, 0.5)
     drop.text = drop:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     drop.text:SetPoint("CENTER")
-    drop.text:SetText("+  Drop an item here to keep it too")
+    drop.text:SetText("+  Drop an item here to restock it too")
     drop:SetScript("OnReceiveDrag", function() ns.Safe("restock", R.AddCursor) end)
     drop:SetScript("OnClick", function() if GetCursorInfo() then ns.Safe("restock", R.AddCursor) end end)
     drop:SetScript("OnEnter", function(self)
@@ -865,7 +865,7 @@ function ns.BuildRestockSettings()
             y = y - 26
         end
         y = y - 8
-        h = Head("own", "YOUR OWN", "anything else a vendor sells")
+        h = Head("own", "YOUR OWN ITEMS", "anything else a vendor sells")
         h:ClearAllPoints(); h:SetPoint("TOPLEFT", page, "TOPLEFT", L, y)
         y = y - 22
         for _, rw in ipairs(all) do

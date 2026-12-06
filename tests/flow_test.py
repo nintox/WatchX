@@ -801,7 +801,7 @@ check('"Combat text: a Test button, and where your hits show"' in ui and '"Comba
 
 check("The game's own off" not in labels, "…no \"The game's own off\" switch (OFF read as on)")
 # In a fight: +Combat / -Combat, the killing blow and dispels, with their sounds – here, with combat text on or off
-for want in ("+Combat / -Combat", "Killing blow", "Dispels", "    what I dispel", "    dispelled off me", "Sound: +Combat", "Sound: killing blow", "Sound: dispelled off you"):
+for want in ("+Combat / -Combat", "Killing blow", "Dispels", "    Your dispels", "    Dispelled off you", "Sound: +Combat", "Sound: killing blow", "Sound: dispelled off you"):
     check(want in labels, "In a fight: " + want.strip())
 check(ev(pg + '.fightTest ~= nil'), "…its Test (+Combat, then -Combat)")
 ex('function switchFor(text) for _, f in ipairs(FRAMES) do if f.nameFS and f.nameFS.GetText and f.nameFS:GetText() == text then return f end end end')

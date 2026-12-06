@@ -1587,7 +1587,7 @@ function ns.BuildPlannerSettings()
     end
 
     heading("SHOW")
-    check("Planner bar", "your rank and how many battlegrounds are left · click it: the planner", "planBar", P.RefreshBar)
+    check("PvP planner bar", "your rank and how many battlegrounds are left · click it: the planner", "planBar", P.RefreshBar)
     check("A line after each battleground", "what it gave you, how many are left, and what you can buy now", "planChat")
     do
         local b = K.Button(page, "Open the planner", 150, 22, function() P.Toggle() end)

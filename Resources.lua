@@ -1333,8 +1333,8 @@ function ns.BuildResourceSettings()
     check("Regen ticks", "a white spark runs to the next mana or energy tick (every 2 seconds)", "resTicks", true)
     check("The 5-second rule", "a blue spark after you spend mana: 5 seconds before your spirit regen is back", "resFSR", true)
     check("What your cast will cost", "while you cast (Frostbolt …): the part of your mana it takes, lit on the bar", "resCost", true)
-    check("While you eat or drink", "how far it still takes you, lit after the fill – 54% » 95%, like the eating timer's icon", "resEat", true)
-    ns.GoRow(page, L + 4, CTRL, y, "Combo points", "combo", "Combo points", "rogues and druids: their own page – Your class")
+    check("While you eat or drink", "lights up how far your food or drink will fill the bar – 54% to 95%", "resEat", true)
+    ns.GoRow(page, L + 4, CTRL, y, "Combo points", "combo", "Combo points", "rogues and druids: on their own page (Your class)")
     y = y - 27
     ns.GoRow(page, L + 4, CTRL, y, "Your shields", "shield", "Shield", "on the health bar, their own bar, or both – its page")
     y = y - 27
@@ -1343,7 +1343,7 @@ function ns.BuildResourceSettings()
     cycle("When", "when the bars show", "resShow", "fight",
         { "fight", "combat", "fade", "always" },
         { fight = "In a fight or not full", combat = "Only in a fight", fade = "Faded out of a fight", always = "Always" })
-    stepper("Faded to", "with When: Faded out of a fight – 10% (almost gone) to 90%", "resFade", 0.3, 0.1, 0.1, 0.9,
+    stepper("Faded to", "how faint the bars get out of a fight (When: Faded) – 10%: almost gone", "resFade", 0.3, 0.1, 0.1, 0.9,
         function(v) return math.floor(v * 100 + 0.5) .. "%" end)
     cycle("Numbers on it", "values on the left (2,340 / 3,000), percent on the right", "resText", "both",
         { "both", "pct", "value", "none" }, { both = "Values and percent", pct = "Percent", value = "Values", none = "None" })
@@ -1356,11 +1356,11 @@ function ns.BuildResourceSettings()
     refresh[#refresh + 1] = ns.BarFontRow(page, L + 4, CTRL, y); y = y - 27   -- (one font for all the bars)
     cycle("Frame", "the edge round the bars", "resFrame", "gold", { "gold", "thin", "none" },
         { gold = "Gold", thin = "Thin", none = "None" })
-    stepper("Background", "0%: just the bars", "resBg", 0.85, 0.1, 0, 1, pct)
-    stepper("Opacity", "how see-through the whole thing is", "resAlpha", 1, 0.1, 0.1, 1, pct)
+    stepper("Background", "the dark box behind the bars – 0%: none", "resBg", 0.85, 0.1, 0, 1, pct)
+    stepper("Opacity", "100%: solid · lower: see-through", "resAlpha", 1, 0.1, 0.1, 1, pct)
     cycle("Effect", "a light in the fill – Plain: none", "resFX", "glow",
         ns.FX_ORDER, ns.FX_NAMES)
-    cycle("Bar", "the bar's texture – with Effect: Plain", "resTexture", "game", { "game", "shiny", "matte", "flat" },
+    cycle("Bar", "the bar's pattern – only with Effect: Plain", "resTexture", "game", { "game", "shiny", "matte", "flat" },
         { game = "The game's", matte = "Matte", shiny = "Shiny", flat = "Flat colour" })
     local function swatch(lab, key, def, hint)
         local l = page:CreateFontString(nil, "OVERLAY", "GameFontHighlight")

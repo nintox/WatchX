@@ -617,7 +617,7 @@ function ns.BuildRankSettings()
     sub:SetPoint("LEFT", title, "RIGHT", 10, -1)
     sub:SetText("a new rank learned: put it on your action bars?")
     local y = -50
-    local cb, _, rowH = ns.SwitchRow(page, L - 4, y + 2, "Suggest new spell ranks",
+    local cb, _, rowH = ns.SwitchRow(page, L - 4, y + 2, "New spell ranks",
         "after a trainer or a new rank: \"Frostbolt Rank 5 › Rank 6?\" – Yes or No (No is remembered)")
     cb:SetScript("OnClick", function(self)
         db().rankCheck = self:GetChecked() and true or false
