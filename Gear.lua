@@ -244,10 +244,71 @@ end
 -- ---------------------------------------------------------------- keys for the two trinkets you wear
 -- Bindings.xml: the game's Key Bindings > AddOns > WatchX – or Settings > Gear & trinkets: Trinket keys (click one,
 -- press the key). A key clicks its "Trinkets you wear" button (the game's own kind: in a fight too); shown on it.
+-- A key presses one of two hidden buttons of the game's own kind (one per trinket slot), never the ones on screen: a
+-- key "clicking" a button the mouse uses, as its left button, left the game thinking a mouse button was held – you
+-- ran by yourself and nothing worked. These take no mouse, are pressed as "Keybind" (no mouse button at all), and act
+-- once a press: on the key going down or coming up, as the game's "cast on key down" says.
 BINDING_HEADER_WATCHX = "WatchX"
-G.KEYCMD = { [13] = "CLICK WatchXGearTrinket1:LeftButton", [14] = "CLICK WatchXGearTrinket2:LeftButton" }
+G.KEYCMD = { [13] = "CLICK WatchXTrinketKey13:Keybind", [14] = "CLICK WatchXTrinketKey14:Keybind" }
+G.OLDKEYCMD = { [13] = "CLICK WatchXGearTrinket1:LeftButton", [14] = "CLICK WatchXGearTrinket2:LeftButton" }   -- (2.51's first)
 _G["BINDING_NAME_" .. G.KEYCMD[13]] = "Use your left trinket"
 _G["BINDING_NAME_" .. G.KEYCMD[14]] = "Use your right trinket"
+local function KeyDown()
+    if not GetCVarBool then return false end
+    local ok, v = pcall(GetCVarBool, "ActionButtonUseKeyDown")
+    return ok and v == true
+end
+function G.KeyButtons()
+    if InCombatLockdown() then return G.keyBtns end
+    G.keyBtns = G.keyBtns or {}
+    local down = KeyDown()
+    for _, slot in ipairs({ 13, 14 }) do
+        local b = G.keyBtns[slot]
+        if not b then
+            b = CreateFrame("Button", "WatchXTrinketKey" .. slot, UIParent, "SecureActionButtonTemplate")
+            b:SetSize(1, 1)
+            b:SetPoint("TOPLEFT", UIParent, "TOPLEFT", -20, 20)   -- (off the screen, nothing on it)
+            b:EnableMouse(false)
+            b:SetAttribute("type", "item")
+            b:SetAttribute("item", tostring(slot))
+            b.slot = slot
+            b:HookScript("PostClick", function(self, btn, isDown)
+                G.lastPress = G.lastPress or {}
+                G.lastPress[self.slot] = { GetTime(), btn, isDown }
+                G.PassiveNote(self.slot)
+            end)
+            G.keyBtns[slot] = b
+        end
+        if b.down ~= down then   -- (one edge only: the game's setting)
+            b.down = down
+            b:RegisterForClicks(down and "AnyDown" or "AnyUp")
+            b:SetAttribute("useOnKeyDown", down)
+        end
+        b:Show()
+    end
+    return G.keyBtns
+end
+-- every key on a command (the game gives them all at once)
+function G.KeysOf(cmd)
+    if not (GetBindingKey and cmd) then return {} end
+    local r = { pcall(GetBindingKey, cmd) }
+    local out = {}
+    if r[1] then for i = 2, #r do if type(r[i]) == "string" and r[i] ~= "" then out[#out + 1] = r[i] end end end
+    return out
+end
+-- the first try's keys onto these (Mouse 4 / 5 on the old ones: moved over)
+function G.MoveOldKeys()
+    if InCombatLockdown() or not (GetBindingKey and SetBinding) then return end
+    local moved = false
+    for slot, old in pairs(G.OLDKEYCMD) do
+        for _ = 1, 8 do   -- (until none is left on it)
+            local keys = G.KeysOf(old)
+            if #keys == 0 then break end
+            for _, k in ipairs(keys) do pcall(SetBinding, k, G.KEYCMD[slot]); moved = true end
+        end
+    end
+    if moved and SaveBindings and GetCurrentBindingSet then pcall(SaveBindings, GetCurrentBindingSet()) end
+end
 function G.Key(slot)
     if not (GetBindingKey and G.KEYCMD[slot]) then return nil end
     local ok, k = pcall(GetBindingKey, G.KEYCMD[slot])
@@ -277,11 +338,8 @@ function G.SetKey(slot, key)
     if InCombatLockdown() then ns.Print("Gear: a key can be set after the fight.") return false end
     local was = type(db().gearKeyWas) == "table" and db().gearKeyWas or {}
     db().gearKeyWas = was
-    local ok, a, b = pcall(GetBindingKey, cmd)
-    if ok then
-        for _, k in ipairs({ a, b }) do
-            if k ~= key then pcall(SetBinding, k, was[k]); was[k] = nil end   -- (back to what it did – or nothing)
-        end
+    for _, k in ipairs(G.KeysOf(cmd)) do
+        if k ~= key then pcall(SetBinding, k, was[k]); was[k] = nil end   -- (back to what it did – or nothing)
     end
     if key then
         local act, nm = G.KeyAction(key)
@@ -307,7 +365,8 @@ function G.FixMoveKeys()
     local fixed = {}
     for k, act in pairs(MOVE) do
         local ok, now = pcall(GetBindingAction, k)
-        if ok and (now == G.KEYCMD[13] or now == G.KEYCMD[14] or (used and now == "" and (k == "W" or k == "S"))) then
+        if ok and (now == G.KEYCMD[13] or now == G.KEYCMD[14] or now == G.OLDKEYCMD[13] or now == G.OLDKEYCMD[14]
+                or (used and now == "" and (k == "W" or k == "S"))) then
             pcall(SetBinding, k, act)
             fixed[#fixed + 1] = k
         end
@@ -1362,11 +1421,7 @@ local function BuildActive()
         b.hotkey = b.frame:CreateFontString(nil, "OVERLAY", "NumberFontNormalSmallGray")
         b.hotkey:SetPoint("TOPRIGHT", b, "TOPRIGHT", -EDGE_PAD - 1, -EDGE_PAD - 2)
         b.hotkey:SetJustifyH("RIGHT")
-        b:HookScript("PostClick", function(self, btn, down)
-            G.lastPress = G.lastPress or {}
-            G.lastPress[self.slot] = { GetTime(), btn, down }
-            if btn == "LeftButton" then G.PassiveNote(self.slot) end
-        end)
+        b:HookScript("PostClick", function(self, btn) if btn == "LeftButton" then G.PassiveNote(self.slot) end end)
     end
     return active
 end
@@ -1417,6 +1472,7 @@ function G.Layout()
     if not db() then return end
     if InCombatLockdown() then G.layoutLater = true return end
     G.layoutLater = nil
+    G.KeyButtons()   -- (the keys' own buttons – and their edge, if "cast on key down" was changed)
     G.Migrate()
     K = K or ns.Kit
     local moving = G.moving
@@ -1455,7 +1511,6 @@ function G.Layout()
         Lay(active, active.btns, 2, G.Cols("active", 2))
         active:Show()
     else
-        if G.Key(13) or G.Key(14) then BuildActive() end   -- (a key on them: there, hidden – the key still uses them)
         if active then active:Hide() end
     end
     -- all your trinkets
@@ -1563,15 +1618,14 @@ function G.KeysReport()
     local ok, down = pcall(GetCVarBool or function() end, "ActionButtonUseKeyDown")
     P("Gear keys: (the game's \"cast on key down\": " .. tostring(ok and down) .. ")")
     for _, slot in ipairs({ 13, 14 }) do
-        local okK, a, b = pcall(GetBindingKey or function() end, G.KEYCMD[slot])
         local keys = {}
-        for _, k in ipairs({ okK and a or nil, okK and b or nil }) do keys[#keys + 1] = k .. " (" .. tostring(select(2, G.KeyAction(k))) .. ")" end
-        local btn = _G[slot == 13 and "WatchXGearTrinket1" or "WatchXGearTrinket2"]
+        for _, k in ipairs(G.KeysOf(G.KEYCMD[slot])) do keys[#keys + 1] = k .. " (" .. tostring(select(2, G.KeyAction(k))) .. ")" end
+        local btn = _G["WatchXTrinketKey" .. slot]
         local last = G.lastPress and G.lastPress[slot]
         local id = Worn(slot)
         P(("  %s: %s · its button: %s · last press: %s · %s"):format(slot == 13 and "Left" or "Right",
             #keys > 0 and table.concat(keys, ", ") or "no key",
-            btn and (btn:IsShown() and "there" or "there, hidden") or "|cffff6060not made|r",
+            btn and ("there, " .. (btn.down and "on key down" or "on key up")) or "|cffff6060not made|r",
             last and (("%.0f s ago (%s, %s)"):format(GetTime() - last[1], tostring(last[2]), last[3] == nil and "-" or (last[3] and "down" or "up"))) or "none",
             id and G.Name(id) or "no trinket"))
     end
@@ -1595,12 +1649,14 @@ end
 pcall(ev.RegisterEvent, ev, "PLAYER_MOUNT_DISPLAY_CHANGED")
 pcall(ev.RegisterEvent, ev, "EQUIPMENT_SETS_CHANGED")
 pcall(ev.RegisterEvent, ev, "UPDATE_BINDINGS")
+pcall(ev.RegisterEvent, ev, "CVAR_UPDATE")
 pcall(ev.RegisterUnitEvent, ev, "UNIT_AURA", "player")
 ev:SetScript("OnEvent", function(_, e)
     if not db() or not G.On() then return end
     K = K or ns.Kit
     if e == "PLAYER_ENTERING_WORLD" then
-        if C_Timer then C_Timer.After(3, function() ns.Safe("gear", G.FixMoveKeys) end) end
+        ns.Safe("gear", G.MoveOldKeys)   -- (at once: Mouse 4 / 5 off the buttons on screen before you press them)
+        if C_Timer then C_Timer.After(3, function() ns.Safe("gear", G.MoveOldKeys); ns.Safe("gear", G.FixMoveKeys) end) end
         G.Scan(); G.mounted = Mounted()
         ns.Safe("gear", G.Layout); G.Tick()
         -- (your action bars put in place a moment after: their size and spacing read again then)
@@ -1625,6 +1681,8 @@ ev:SetScript("OnEvent", function(_, e)
         ns.Safe("gear", G.Mount)
     elseif e == "BAG_UPDATE_COOLDOWN" then
         ns.Safe("gear", G.Paint)
+    elseif e == "CVAR_UPDATE" then   -- ("cast on key down" changed: the keys' buttons on that edge)
+        if not InCombatLockdown() then ns.Safe("gear", G.KeyButtons) end
     elseif e == "UPDATE_BINDINGS" then   -- (a trinket key set or changed: on its button – and the buttons there for it)
         if InCombatLockdown() then G.layoutLater = true else ns.Safe("gear", G.Layout) end
         if ns.RefreshGearPage then ns.RefreshGearPage() end

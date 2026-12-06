@@ -1,6 +1,7 @@
 <Bindings>
-	<!-- WatchX: a key for each trinket you wear (Gear & trinkets – its "Trinkets you wear" buttons). Set them here, in the
-	     game's Key Bindings > AddOns > WatchX, or in WatchX's settings (Gear & trinkets: Trinket keys). -->
-	<Binding name="CLICK WatchXGearTrinket1:LeftButton" header="WATCHX" category="ADDONS"/>
-	<Binding name="CLICK WatchXGearTrinket2:LeftButton" category="ADDONS"/>
+	<!-- WatchX: a key for each trinket you wear. It presses a hidden button of the game's own kind per trinket slot
+	     (Gear.lua: G.KeyButtons) – never a button on screen. Set them here, in the game's Key Bindings > AddOns >
+	     WatchX, or in WatchX's settings (Gear & trinkets: Trinket keys). -->
+	<Binding name="CLICK WatchXTrinketKey13:Keybind" header="WATCHX" category="ADDONS"/>
+	<Binding name="CLICK WatchXTrinketKey14:Keybind" category="ADDONS"/>
 </Bindings>
