@@ -1,8 +1,8 @@
 -- WatchX – Minimap buttons in one: a button of its own on the minimap (WatchX's icon) that gathers the other addons'
 -- minimap buttons (WatchX's own too). Click it: they open beside it, in WatchX's look, a few in a row (closed again
 -- 10 s after the mouse left them); right-click:
--- the settings. All of them to begin with; one you want on the minimap again: Shift-drag it out of there. Shift-drag
--- one on the minimap onto this button: in it again. Ctrl-click: each of them, ticked while it's in here – a click
+-- the settings. All of them to begin with; one you want on the minimap again: Shift-drag it out of there (it follows
+-- the mouse). Shift-drag one on the minimap onto the panel or this button: in it again. Ctrl-click: each of them, ticked while it's in here – a click
 -- moves it, and "Gather them all".
 -- A button another addon has already taken off the minimap is left to that addon.
 local _, ns = ...
@@ -57,7 +57,7 @@ local function Call(b, k, ...)
     if f then return f(b, ...) end
 end
 local BLOCK = { "ClearAllPoints", "SetPoint", "SetParent", "SetScale", "SetAlpha" }
-local panel
+local panel, glow
 function M.Take(b)
     if M.held[b] or not M.IsButton(b) then return false end
     local p = b:GetParent()
@@ -76,10 +76,8 @@ function M.Take(b)
     M.Lift(b)
     M.HoverMark(b)
     if b.RegisterForDrag then b:RegisterForDrag("LeftButton") end
-    b:SetScript("OnDragStart", function(self) if IsShiftKeyDown() then M.dragging = self end end)
-    b:SetScript("OnDragStop", function(self)
-        if M.dragging == self then M.dragging = nil; M.Free(self, true) end
-    end)
+    b:SetScript("OnDragStart", function(self) if IsShiftKeyDown() then M.StartDrag(self) end end)
+    b:SetScript("OnDragStop", function(self) if M.dragging == self then M.StopDrag(self) end end)
     if not b.watxHooked and hooksecurefunc then   -- (shown or hidden by its addon: laid out again)
         b.watxHooked = true
         pcall(hooksecurefunc, b, "Show", function() if M.held[b] then M.Layout() end end)
@@ -115,15 +113,117 @@ function M.Free(b, kept)
     end
     M.Layout()
 end
--- one on the minimap: Shift-drag it onto this button, and it's in again
+-- one on the minimap: Shift-drag it – it follows the mouse, the panel opens – and let go on the panel or this
+-- button: in again (anywhere else: back where it was). Without Shift: its addon's own drag, as before.
 function M.Watch(b)
-    if b.watxWatched or not b.HookScript then return end
+    if b.watxWatched or not b.SetScript then return end
     b.watxWatched = true
-    b:HookScript("OnDragStop", function(self)
-        if M.On() and IsShiftKeyDown() and not M.held[self] and M.button and M.button:IsMouseOver() then
-            M.Gather(self)
-        end
+    local start, stop = b:GetScript("OnDragStart"), b:GetScript("OnDragStop")
+    if not start and b.RegisterForDrag then b:RegisterForDrag("LeftButton") end
+    b:SetScript("OnDragStart", function(self, ...)
+        if M.On() and IsShiftKeyDown() and not M.held[self] then M.StartDrag(self)
+        elseif start then return start(self, ...) end
     end)
+    b:SetScript("OnDragStop", function(self, ...)
+        if M.dragging == self then M.StopDrag(self)
+        elseif stop then return stop(self, ...) end
+    end)
+end
+
+-- ---------------------------------------------------------------- dragged: under the mouse, out or in
+-- (moved only while one is dragged; a line under it says where it goes if you let go here)
+local drag
+local function Dragger()
+    if drag then return drag end
+    drag = CreateFrame("Frame", "WatchXMapDrag", UIParent)
+    drag:SetFrameStrata("TOOLTIP")
+    drag:SetSize(1, 1)
+    drag:EnableMouse(false)
+    drag.text = drag:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    drag.text:SetShadowOffset(1, -1)
+    drag:Hide()
+    drag:SetScript("OnUpdate", function() M.Follow() end)
+    return drag
+end
+-- let go here: in WatchX's button (on its panel, or on the button itself)
+function M.Over()
+    return (panel and panel:IsShown() and panel:IsMouseOver()) or (M.button and M.button:IsMouseOver()) or false
+end
+function M.Follow()
+    local b = M.dragging
+    if not b then if drag then drag:Hide() end return end
+    if IsMouseButtonDown and not IsMouseButtonDown("LeftButton") then M.StopDrag(b) return end   -- (let go unseen)
+    local x, y = GetCursorPosition()
+    local s = b:GetEffectiveScale() or 1
+    if s <= 0 then s = 1 end
+    Call(b, "ClearAllPoints")
+    Call(b, "SetPoint", "CENTER", UIParent, "BOTTOMLEFT", (x or 0) / s, (y or 0) / s)
+    local over, inside = M.Over(), M.held[b] ~= nil
+    local t = drag.text
+    t:ClearAllPoints()
+    t:SetPoint("TOP", b, "BOTTOM", 0, -2)
+    if over then t:SetText(inside and "|cff40ff40Stays in here|r" or "|cff40ff40Into WatchX's button|r")
+    else t:SetText(inside and "|cffffd100Out: on the minimap|r" or "|cffffd100Back where it was|r") end
+end
+function M.StartDrag(b)
+    if M.dragging or not M.On() then return end
+    if glow then glow:Hide() end
+    if GameTooltip and GameTooltip.Hide then GameTooltip:Hide() end
+    local es = b:GetEffectiveScale() or 1
+    if not M.held[b] then   -- (on the minimap: kept as it was, to go back there)
+        local f = { parent = b:GetParent(), points = {}, scale = b:GetScale(), alpha = b:GetAlpha(),
+            strata = b:GetFrameStrata(), level = b:GetFrameLevel(),
+            fixedStrata = b.HasFixedFrameStrata and b:HasFixedFrameStrata() or false,
+            fixedLevel = b.HasFixedFrameLevel and b:HasFixedFrameLevel() or false }
+        for i = 1, b:GetNumPoints() do f.points[i] = { b:GetPoint(i) } end
+        b.watxFrom = f
+        if f.fixedStrata then b:SetFixedFrameStrata(false) end
+        if f.fixedLevel then b:SetFixedFrameLevel(false) end
+        if b.fadeOut and b.fadeOut.Stop then b.fadeOut:Stop() end
+    end
+    M.dragging = b
+    Call(b, "SetParent", UIParent)
+    local us = UIParent:GetEffectiveScale() or 1
+    if us > 0 and es > 0 then Call(b, "SetScale", es / us) end   -- (the same size as it was)
+    Call(b, "SetAlpha", 1)
+    if b.SetFrameStrata then b:SetFrameStrata("TOOLTIP") end
+    local p = M.Panel()
+    if not p:IsShown() then   -- (where to let go of it: shown)
+        M.Layout(); M.Place(); p:Show()
+    end
+    Dragger():Show()
+    M.Follow()
+end
+function M.StopDrag(b)
+    if M.dragging ~= b then return end
+    local over = M.Over()
+    M.dragging = nil
+    if drag then drag:Hide() end
+    if M.held[b] then
+        if over then   -- (let go on the panel: stays in)
+            Call(b, "SetParent", M.Panel()); Call(b, "SetScale", 1); M.Lift(b); M.Layout()
+        else M.Free(b, true) end
+        return
+    end
+    local f = b.watxFrom
+    b.watxFrom = nil
+    if f then   -- (where it was on the minimap, first – in here from there)
+        b:SetParent(f.parent)
+        b:ClearAllPoints()
+        for _, pt in ipairs(f.points) do b:SetPoint(unpack(pt)) end
+        b:SetScale(f.scale or 1)
+        b:SetAlpha(f.alpha or 1)
+        if b.SetFrameStrata and f.strata then b:SetFrameStrata(f.strata) end
+        if f.level and b.SetFrameLevel then b:SetFrameLevel(f.level) end
+        if f.fixedStrata and b.SetFixedFrameStrata then b:SetFixedFrameStrata(true) end
+        if f.fixedLevel and b.SetFixedFrameLevel then b:SetFixedFrameLevel(true) end
+    end
+    if over then
+        M.Gather(b)
+        if panel:IsShown() then M.Place() end
+    else
+        M.Layout()
+    end
 end
 function M.Gather(b)
     local d = db()
@@ -145,7 +245,6 @@ function M.Lift(b)
     Call(b, "SetAlpha", 1)
 end
 -- the one the mouse is on: lit, so you see where you are
-local glow
 function M.HoverMark(b)
     if b.watxGlow or not b.HookScript then return end
     b.watxGlow = true
@@ -231,7 +330,7 @@ function M.Cols() return math.max(1, math.min(12, tonumber(db() and db().mapCols
 function M.Layout()
     local p = M.Panel()
     local shown = {}
-    for _, b in ipairs(M.list) do if b:IsShown() then shown[#shown + 1] = b end end
+    for _, b in ipairs(M.list) do if b:IsShown() and b ~= M.dragging then shown[#shown + 1] = b end end
     local cols = math.min(M.Cols(), math.max(1, #shown))
     for i, b in ipairs(shown) do
         M.Lift(b)
@@ -241,7 +340,7 @@ function M.Layout()
     end
     local rows = math.max(1, math.ceil(#shown / cols))
     p:SetSize(2 * PAD + cols * STEP, 2 * PAD + rows * STEP)
-    if #shown == 0 then p:Hide() end
+    if #shown == 0 and not M.dragging then p:Hide() end
 end
 -- beside the button, on the side with room (left of it on the right of the screen; down from it up high)
 function M.Place()
@@ -308,8 +407,8 @@ function M.Button()
             tt:AddLine("Your minimap buttons: " .. #M.list, 1, 1, 1)
             tt:AddLine("Click: open them · right-click: settings", 0.6, 0.6, 0.6)
             tt:AddLine("Ctrl-click: which ones are in here", 0.6, 0.6, 0.6)
-            tt:AddLine("Shift-drag one out: back on the minimap", 0.6, 0.6, 0.6)
-            tt:AddLine("Shift-drag one onto this button: in again", 0.6, 0.6, 0.6)
+            tt:AddLine("Shift-drag one out of the panel: on the minimap", 0.6, 0.6, 0.6)
+            tt:AddLine("Shift-drag one on the minimap here: in again", 0.6, 0.6, 0.6)
         end,
     })
     if not I:IsRegistered("WatchXButtons") then I:Register("WatchXButtons", obj, d.mapGatherIcon) end

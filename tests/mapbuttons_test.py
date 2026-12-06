@@ -1,6 +1,6 @@
 # Minimap buttons in one: the other addons' minimap buttons gathered in one (a bag on the minimap) – all of them to
-# begin with; click the bag: they open beside it. Shift-drag one out: back on the minimap where it was (kept there);
-# Shift-drag one onto the bag: in again. The game's own and map pins are left alone, so is one another addon took.
+# begin with; click the bag: they open beside it. Shift-drag one out (it follows the mouse): back on the minimap
+# where it was (kept there); Shift-drag one on the minimap onto the panel or the bag: in again. The game's own and map pins are left alone, so is one another addon took.
 # While one's in here its addon can't move it. Off: all of them back.
 import sys
 from harness import load, errors
@@ -16,7 +16,7 @@ function Kid(name, parent)
   if not parent then KIDS[#KIDS + 1] = b end
   return b
 end
-Kid("ZedMinimapButton"); local al = Kid("AlphaMinimapButton")
+local zed = Kid("ZedMinimapButton"); zed:SetScript("OnDragStart", function(s) s.ownDrag = true end); local al = Kid("AlphaMinimapButton")
 -- (the minimap-icon library's: a layer of its own – "fixed": a new one asked for does nothing)
 al.fixed, al.lvl = true, 2
 al.HasFixedFrameLevel = function(s) return s.fixed end; al.SetFixedFrameLevel = function(s, v) s.fixed = v end
@@ -26,6 +26,9 @@ OTHER = CreateFrame("Frame", "SomeoneElsesBox", UIParent)
 Kid("TakenMinimapButton", OTHER)
 function issecurevariable(_, n) return n == "MinimapZoomIn" end
 function IsControlKeyDown() return false end
+CX, CY = 0, 0
+function GetCursorPosition() return CX, CY end
+function IsMouseButtonDown() return true end
 '''
 lua, ex, ev = load(STUBS)
 fails = []
@@ -73,17 +76,55 @@ check(ev('WatchXMapButtons:IsShown()'), "…the mouse off it a while: still open
 ex('tick(3, 0.25)')
 check(not ev('WatchXMapButtons:IsShown()'), "…10 s without the mouse: closed by itself")
 
-# Shift-drag one out: on the minimap again, where it was – and it stays there
-ex('IsShiftKeyDown = function() return true end; local b = ZedMinimapButton; b:GetScript("OnDragStart")(b); b:GetScript("OnDragStop")(b); IsShiftKeyDown = function() return false end')
-check(ev('ZedMinimapButton:GetParent() == Minimap') and ev('(select(4, ZedMinimapButton:GetPoint(1)))') == 50, "Shift-drag one out: back on the minimap where it was")
+# Shift-drag one out of the panel: it follows the mouse; let go on the panel: still in; off it: on the minimap
+P = 'WatchXMapButtons'
+def drag_start(b):
+    ex('IsShiftKeyDown = function() return true end; %s:GetScript("OnDragStart")(%s); IsShiftKeyDown = function() return false end' % (b, b))
+def drag_stop(b):
+    ex('%s:GetScript("OnDragStop")(%s)' % (b, b))
+def over(panel=False, bag=False):
+    ex('%s.IsMouseOver = function() return %s end; NS.MapButtons.button.IsMouseOver = function() return %s end'
+       % (P, "true" if panel else "false", "true" if bag else "false"))
+ex('NS.MapButtons.Toggle()')
+drag_start('ZedMinimapButton')
+check(ev('NS.MapButtons.dragging == ZedMinimapButton') and ev('ZedMinimapButton:GetParent() == UIParent'), "Shift-drag one in the panel: picked up")
+ex('CX, CY = 300, 200; tick(0.1, 0.05)')
+check(ev('(select(4, ZedMinimapButton:GetPoint(1)))') == 300 and ev('(select(5, ZedMinimapButton:GetPoint(1)))') == 200, "…it follows the mouse")
+check(ev('WatchXMapDrag:IsShown()') and "minimap" in str(ev('WatchXMapDrag.text:GetText()')), "…a line under it: where it goes (%s)" % ev('WatchXMapDrag.text:GetText()'))
+over(panel=True); ex('tick(0.1, 0.05)')
+check("Stays in here" in str(ev('WatchXMapDrag.text:GetText()')), "…over the panel: it says it stays in")
+check(ev('(select(4, AlphaMinimapButton:GetPoint(1)))') == 8 + 17, "…the others close the gap while it's out")
+drag_stop('ZedMinimapButton')
+check(ev('ZedMinimapButton:GetParent() == WatchXMapButtons') and ev('NS.MapButtons.held[ZedMinimapButton] ~= nil') and not ev('WatchXMapDrag:IsShown()'),
+      "…let go on the panel: still in, in its place")
+over()
+drag_start('ZedMinimapButton'); ex('CX, CY = 900, 100; tick(0.1, 0.05)'); drag_stop('ZedMinimapButton')
+check(ev('ZedMinimapButton:GetParent() == Minimap') and ev('(select(4, ZedMinimapButton:GetPoint(1)))') == 50, "…let go off it: back on the minimap where it was")
 check(ev('NS.db.mapFree.ZedMinimapButton') == True, "…kept there")
 ex('NS.MapButtons.Scan()')
 check(ev('ZedMinimapButton:GetParent() == Minimap'), "…not gathered again")
 ex('ZedMinimapButton:SetPoint("CENTER", Minimap, "CENTER", 10, 10)')
 check(ev('(select(4, ZedMinimapButton:GetPoint(1)))') == 10, "…its addon moves it again")
-# Shift-drag one onto the bag: in again
-ex('NS.MapButtons.button.IsMouseOver = function() return true end; IsShiftKeyDown = function() return true end; ZedMinimapButton:GetScript("OnDragStop")(ZedMinimapButton); IsShiftKeyDown = function() return false end; NS.MapButtons.button.IsMouseOver = function() return false end')
-check(ev('ZedMinimapButton:GetParent() == WatchXMapButtons') and not ev('NS.db.mapFree.ZedMinimapButton'), "Shift-drag one onto the bag: in again")
+ex('ZedMinimapButton.ownDrag = nil; ZedMinimapButton:GetScript("OnDragStart")(ZedMinimapButton)')
+check(ev('ZedMinimapButton.ownDrag') == True and not ev('NS.MapButtons.dragging'), "…dragged without Shift: its addon's own drag")
+
+# Shift-drag one on the minimap: it follows the mouse, the panel opens; let go anywhere: back; on the panel: in
+ex('%s:Hide()' % P)
+drag_start('ZedMinimapButton')
+check(ev('ZedMinimapButton:GetParent() == UIParent') and ev('%s:IsShown()' % P), "Shift-drag one on the minimap: picked up, the panel opens to let go on")
+ex('CX, CY = 640, 480; tick(0.1, 0.05)')
+check(ev('(select(4, ZedMinimapButton:GetPoint(1)))') == 640 and "where it was" in str(ev('WatchXMapDrag.text:GetText()')), "…it follows the mouse")
+drag_stop('ZedMinimapButton')
+check(ev('ZedMinimapButton:GetParent() == Minimap') and ev('(select(4, ZedMinimapButton:GetPoint(1)))') == 10 and ev('NS.db.mapFree.ZedMinimapButton') == True,
+      "…let go elsewhere: back where it was")
+drag_start('ZedMinimapButton'); over(panel=True); ex('tick(0.1, 0.05)')
+check("Into WatchX" in str(ev('WatchXMapDrag.text:GetText()')), "…over the panel: it says it goes in")
+drag_stop('ZedMinimapButton'); over()
+check(ev('ZedMinimapButton:GetParent() == WatchXMapButtons') and not ev('NS.db.mapFree.ZedMinimapButton'), "…let go on the panel: in again")
+ex('NS.MapButtons.Free(ZedMinimapButton, true)')
+drag_start('ZedMinimapButton'); over(bag=True); drag_stop('ZedMinimapButton'); over()
+check(ev('ZedMinimapButton:GetParent() == WatchXMapButtons') and not ev('NS.db.mapFree.ZedMinimapButton'), "…or on WatchX's button: in again")
+ex('%s:Hide()' % P)
 
 # right-click: which ones – a click moves one; Gather them all
 ex('NS.MapButtons.Menu(UIParent)')
