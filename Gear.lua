@@ -689,44 +689,61 @@ function G.ResetLook(f)
     f:SetScale(1)
     G.SetOpt(Key(f.which, "Size"), nil)
 end
-local TIPS = { short = { "full", "Tooltips: short" }, full = { "off", "Tooltips: the game's" }, off = { "short", "Tooltips: none" } }
+local TIPS = { short = { "full", "Short" }, full = { "off", "The game's" }, off = { "short", "None" } }
+-- a small panel beside the bar (the side with room): its name, then a row for each, the tooltips, Reset
 local tools
 local function Tools()
     if tools then return tools end
     tools = CreateFrame("Frame", "WatchXGearTools", UIParent)
     tools:SetFrameStrata("DIALOG")
     tools:SetClampedToScreen(true)
-    tools:SetHeight(24)
     tools:EnableMouse(true)
-    K.Flat(tools, 0.9)
+    K.Flat(tools, 0.92)
+    local W, PAD, ROW = 168, 10, 22
+    tools:SetWidth(W)
+    tools.title = tools:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    tools.title:SetPoint("TOPLEFT", tools, "TOPLEFT", PAD, -PAD)
+    tools.title:SetPoint("RIGHT", tools, "RIGHT", -PAD, 0)
+    tools.title:SetJustifyH("LEFT")
+    tools.title:SetWordWrap(false)
     tools.val = {}
-    local x = 6
+    local y = -PAD - 20
+    local function row(text)
+        local t = tools:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        t:SetPoint("TOPLEFT", tools, "TOPLEFT", PAD, y - 4)
+        t:SetText(text)
+        return t
+    end
     for _, l in ipairs(LOOKS) do
-        local t = tools:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-        t:SetPoint("LEFT", tools, "LEFT", x, 0)
-        t:SetText(l[2])
-        x = x + t:GetStringWidth() + 4
-        local minus = K.Button(tools, "-", 18, 18, function() G.Nudge(tools.f, l[1], -1) end)
-        minus:SetPoint("LEFT", tools, "LEFT", x, 0)
-        local v = tools:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-        v:SetPoint("LEFT", minus, "RIGHT", 0, 0)
-        v:SetWidth(26)
+        row(l[2])
         local plus = K.Button(tools, "+", 18, 18, function() G.Nudge(tools.f, l[1], 1) end)
-        plus:SetPoint("LEFT", v, "RIGHT", 0, 0)
+        plus:SetPoint("TOPRIGHT", tools, "TOPRIGHT", -PAD, y)
+        local v = tools:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+        v:SetPoint("RIGHT", plus, "LEFT", -2, 0)
+        v:SetWidth(28)
+        v:SetJustifyH("CENTER")
+        local minus = K.Button(tools, "-", 18, 18, function() G.Nudge(tools.f, l[1], -1) end)
+        minus:SetPoint("RIGHT", v, "LEFT", -2, 0)
         tools.val[l[1]] = v
         tools[l[1]] = { minus = minus, plus = plus }
-        x = x + 18 + 26 + 18 + 10
+        y = y - ROW
     end
-    tools.tips = K.Button(tools, "", 124, 18, function()
+    row("Tooltips")
+    tools.tips = K.Button(tools, "", 84, 18, function()
         db().gearTips = TIPS[G.TipMode()][1] ~= "short" and TIPS[G.TipMode()][1] or nil
         G.ShowTools(tools.f)
         if ns.RefreshGearPage then ns.RefreshGearPage() end
     end)
-    tools.tips:SetPoint("LEFT", tools, "LEFT", x, 0)
-    x = x + 124 + 4
-    tools.reset = K.Button(tools, "Reset", 50, 18, function() G.ResetLook(tools.f) end)
-    tools.reset:SetPoint("LEFT", tools, "LEFT", x, 0)
-    tools:SetWidth(x + 56)
+    tools.tips:SetPoint("TOPRIGHT", tools, "TOPRIGHT", -PAD, y)
+    y = y - ROW - 4
+    tools.reset = K.Button(tools, "Reset", W - 2 * PAD, 20, function() G.ResetLook(tools.f) end)
+    tools.reset:SetPoint("TOPLEFT", tools, "TOPLEFT", PAD, y)
+    tools.hint = tools:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    tools.hint:SetPoint("TOPLEFT", tools.reset, "BOTTOMLEFT", 0, -6)
+    tools.hint:SetWidth(W - 2 * PAD)
+    tools.hint:SetJustifyH("LEFT")
+    tools.hint:SetText("Grey: as your action buttons")
+    tools:SetHeight(-y + 20 + 6 + 14 + PAD)
     tools:Hide()
     return tools
 end
@@ -734,16 +751,18 @@ function G.ShowTools(f)
     if not (f and ns.IsMoving and ns.IsMoving() and f:IsShown()) then if tools then tools:Hide() end return end
     local t = Tools()
     t.f = f
+    t.title:SetText(f.title)
     for _, l in ipairs(LOOKS) do
         local own = tonumber(Opt(Key(f.which, l[1]))) ~= nil
         t.val[l[1]]:SetText((own and "" or "|cff9d9d9d") .. LookValue(f, l[1]) .. (own and "" or "|r"))
     end
     ;(K.SetText or t.tips.SetText)(t.tips, TIPS[G.TipMode()][2])
-    t:ClearAllPoints()
-    local low = (f:GetBottom() or 0) * f:GetEffectiveScale() < 60 * UIParent:GetEffectiveScale()
+    -- beside it, on the side with more room; its top with the bar's
     local k = f:GetEffectiveScale() / UIParent:GetEffectiveScale()
-    if low then t:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", (f:GetLeft() or 0) * k, (f:GetTop() or 0) * k + 24)
-    else t:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", (f:GetLeft() or 0) * k, (f:GetBottom() or 0) * k - 4) end
+    local l, r, top = (f:GetLeft() or 0) * k, (f:GetRight() or 0) * k, (f:GetTop() or 0) * k
+    t:ClearAllPoints()
+    if (l + r) / 2 > UIParent:GetWidth() / 2 then t:SetPoint("TOPRIGHT", UIParent, "BOTTOMLEFT", l - 8, top)
+    else t:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", r + 8, top) end
     t:Show()
 end
 
@@ -1020,7 +1039,7 @@ function G.Layout()
     if Want("gearAll") then
         BuildAll()
         local list = G.Trinkets()
-        local n = math.max(#list, moving and 6 or 0)
+        local n = #list > 0 and #list or (moving and 3 or 0)   -- (Unlock with none: a few spots to see it by)
         for i = 1, n do if not all.btns[i] then GridButton(i) end end
         for i, b in ipairs(all.btns) do b:SetShown(i <= n) end
         Lay(all, all.btns, math.max(n, 1), G.Cols("all", n))
