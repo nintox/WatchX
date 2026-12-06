@@ -156,6 +156,58 @@ check(ev('shown()') and "a test" in str(ev('table.concat(CHATLINES, " ")')), "/w
 ex('tick(12, 0.2)')
 err = errors(ev)
 check(not err, "no Lua errors" + ("" if not err else ": " + str(err)))
+# 8) wand shots in it (off to begin with): each shot fills it to the next, in its own colour – the wand's own bar
+# on or off; a spell you cast goes first; stopped: gone
+ex(r'''
+UnitRangedDamage = function(u) return 1.5, 10, 20 end
+C_Spell.GetSpellName = function(id) if id == 5019 then return "Shoot" end if id == 116 then return "Frostbolt" end end
+WatchXCastOptions:Hide()   -- (its page shut: no example on it)
+local box = NS.CastBarFrame(); if box.fade then box.fade:Stop() end; box:Hide(); NS.CastFinish("done"); box:Hide()
+NS.db.castBar = true; NS.db.castFX = "flat"; NS.db.castWand = nil; NS.db.wandTimer = false; NS.RefreshCast(); NS.RefreshSwing()
+fire("START_AUTOREPEAT_SPELL"); fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-3-1-0-7-5019-00w1", 5019); tick(0.2, 0.1)
+''')
+check(not ev('shown()'), "wand shots off (normal): not in the cast bar")
+ex('fire("STOP_AUTOREPEAT_SPELL"); tick(3, 0.1); NS.db.castWand = true; NS.RefreshCast(); fire("START_AUTOREPEAT_SPELL"); fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-3-1-0-7-5019-00w2", 5019); tick(0.5, 0.1)')
+check(ev('shown()') and str(ev('select(2, NS.CastBarFrame()).name:GetText()')) == "Wand", "on: a wand shot fills the cast bar, named Wand")
+check(str(ev('select(2, NS.CastBarFrame()).time:GetText()')).endswith("/ 1.5"), "…to the next shot (your wand's speed: 1.5 s)")
+check(not ev('NS.SwingBars()[3]:IsShown()'), "…the wand's own bar off: not shown (timed all the same)")
+check(ev('(function() local r, g, b = select(2, NS.CastBarFrame()).fill:GetVertexColor(); return math.abs(r - 0.68) < 0.01 and math.abs(b - 1) < 0.01 end)()'), "…in its own colour (purple)")
+ex('fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-3-1-0-7-5019-00w2", 5019)')
+check(ev('shown()') and not ev('NS.CastBarFrame().fade:IsPlaying()'), "the shot's own 'succeeded': not taken for the end of a cast")
+ex('tick(1.3, 0.1)')
+check(ev('shown()') and str(ev('select(2, NS.CastBarFrame()).name:GetText()')) == "Wand" and not ev('NS.CastBarFrame().fade:IsPlaying()'), "still shooting: the next shot runs by itself")
+ex('NS.db.castColors = { wand = { 0.2, 0.9, 0.3 } }; NS.RefreshCast()')
+check(ev('(function() local r, g, b = select(2, NS.CastBarFrame()).fill:GetVertexColor(); return math.abs(r - 0.2) < 0.01 and math.abs(g - 0.9) < 0.01 end)()'), "…its colour yours (Settings: the Wand swatch)")
+ex('NS.db.castColors = nil; NS.RefreshCast()')
+# a spell while shooting: that one goes first
+ex(r'''
+CASTING = { "Frostbolt", 135846, GetTime() * 1000, GetTime() * 1000 + 3000 }
+fire("UNIT_SPELLCAST_START", "player", "Cast-3-1-0-7-116-00w3", 116); tick(0.1, 0.1)
+fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-3-1-0-7-5019-00w4", 5019); tick(0.2, 0.1)
+''')
+check(str(ev('select(2, NS.CastBarFrame()).name:GetText()')) == "Frostbolt", "a spell while you shoot: the spell shows (the shot doesn't take its place)")
+ex('CASTING = nil; fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-3-1-0-7-116-00w3", 116); fire("UNIT_SPELLCAST_STOP", "player", "Cast-3-1-0-7-116-00w3", 116); tick(0.4, 0.1)')
+ex('fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-3-1-0-7-5019-00w5", 5019); tick(0.1, 0.1)')
+check(ev('shown()') and str(ev('select(2, NS.CastBarFrame()).name:GetText()')) == "Wand", "…the next shot after it: Wand again")
+# the game's own time for each shot (PLAYER_SWING, ranged)
+ex('fire("PLAYER_SWING", 1.38, 2); tick(0.1, 0.1)')
+check(str(ev('select(2, NS.CastBarFrame()).time:GetText()')).endswith("/ 1.4"), "the game's own time for a shot (1.38 s)")
+ex('fire("STOP_AUTOREPEAT_SPELL"); tick(0.1, 0.1)')
+check(ev('NS.CastBarFrame().fade:IsPlaying()'), "stopped shooting: gone")
+ex('local box = NS.CastBarFrame(); box.fade:GetScript("OnFinished")(box.fade); tick(3, 0.1)')
+# the wand's own bar on as well: both
+ex('NS.db.wandTimer = nil; NS.RefreshSwing(); fire("START_AUTOREPEAT_SPELL"); fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-3-1-0-7-5019-00w6", 5019); fire("PLAYER_SWING", 1.38, 2); tick(0.2, 0.1)')
+check(ev('shown()') and ev('NS.SwingBars()[3]:IsShown()'), "the wand's own bar on too: both")
+ex('NS.db.castWand = false; NS.RefreshCast(); tick(0.1, 0.1)')
+check(not ev('shown()') and ev('NS.SwingBars()[3]:IsShown()'), "wand shots switched off: out of the cast bar at once, the wand's own bar kept")
+ex('fire("STOP_AUTOREPEAT_SPELL"); tick(3, 0.1); NS.db.castFX = nil; NS.db.castWand = nil')
+# the settings: its switch, the Wand swatch
+ex('NS.OpenCastSettings(); tick(0.2, 0.1)')
+txt = ev('''(function() local out = {} for _, f in ipairs(FRAMES) do local p = f while p and p ~= WatchXCastOptions do p = p.__parent end
+  if p and f.__text then out[#out + 1] = tostring(f.__text) end end return table.concat(out, "|") end)()''')
+check("Wand shots" in txt and "|Wand|" in ("|" + txt + "|"), "Settings > Cast bar: Wand shots, and a Wand colour")
+err = errors(ev)
+check(not err, "no Lua errors" + ("" if not err else ": " + str(err)))
 # unlocked, right-click: hide the swing bar or the wand bar (a caster may want only the wand's), or the cast bar
 ex(r'''
 MENU = nil; NS.ShowMenu = function(a, title, items) MENU = { title = title, items = items } end

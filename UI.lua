@@ -13279,6 +13279,8 @@ do (function()
     local function Plain(v) if issecretvalue and v ~= nil and issecretvalue(v) then return nil end return v end
     local function SwingOn() return demo ~= nil or (db() and db().swingTimer ~= false) end
     local function WandOn() return demo ~= nil or (db() and db().wandTimer ~= false) end
+    -- the shots timed: for the wand's own bar, the cast bar (Settings > Cast bar: Wand shots) or both
+    local function ShotsOn() return WandOn() or (ns.CastWandOn and ns.CastWandOn()) or false end
     local function OffOn() return demo ~= nil or (db() and db().swingOffhand ~= false) end   -- a bar for the off hand
     -- your width / height (Settings > Swing & wand timer)
     -- the frame round each bar: "gold" (WatchX's gold edge, a little outside – like the eating and rebuff icons),
@@ -13475,7 +13477,7 @@ do (function()
     function Tick()
         local now, any = GetTime(), false
         for _, b in ipairs(bars or {}) do
-            if b.ends and b.ends > now then
+            if b.ends and b.ends > now and b:IsShown() then
                 any = true
                 b.left:SetText(("%.1f"):format(b.ends - now))
             elseif not b.example then
@@ -13509,9 +13511,10 @@ do (function()
         b.ends = GetTime() + left
         Place(b, 1 - left / total)
         b.spark:Show()
-        b:Show()
+        if b.key ~= "r" or WandOn() then b:Show() end   -- (the wand's own bar off: timed still, for the cast bar)
         Layout()
         if left <= 0 then Done(b) return end
+        if b.key == "r" and ns.CastWandShot then ns.CastWandShot(shotKind, total, left) end
         if b.ag then
             b.slide:SetOffset(CW * left / total, 0)
             b.slide:SetDuration(left)
@@ -13531,7 +13534,7 @@ do (function()
             local mh, oh = Speeds()
             local s = b.key == "mh" and mh or (OffOn() and oh)
             if autoOn and s and SwingOn() then Run(b, s, s) return end   -- still attacking: the next swing
-        elseif WandOn() and Repeating() then
+        elseif ShotsOn() and Repeating() then
             if native.ranged then Tick() return end
             local s = RangedSpeed()   -- still shooting: the next shot (each shot the game shows sets it right)
             if s then Run(b, s, s) return end
@@ -13585,7 +13588,7 @@ do (function()
     end
     -- a wand shot / Auto Shot went: the next in your ranged speed
     local function Shot(kind)
-        if not WandOn() then return end
+        if not ShotsOn() then return end
         local s = RangedSpeed()
         if not s then return end
         Build()
@@ -13645,7 +13648,7 @@ do (function()
                 Names((kind == 1 or bars[2].ends or (OffOn() and oh)) and true or nil)
                 Run(bars[kind + 1], dur, dur)
             elseif kind == 2 then
-                if not WandOn() then return end
+                if not ShotsOn() then return end
                 native.ranged = true
                 Build()
                 shotAt = GetTime()
@@ -13676,6 +13679,7 @@ do (function()
             repeatOn = false
             local b = bars and bars[3]
             if b and b:IsShown() and not b.ends then Fade(b) end
+            if ns.CastWandStop then ns.CastWandStop() end
         elseif unit ~= "player" then
             return
         elseif e == "UNIT_ATTACK_SPEED" then
@@ -13700,7 +13704,7 @@ do (function()
             if shot then Shot(shot)
             elseif name and NEXT_SWING[name] then Swung(false)
             elseif hadCast then Swung(true)
-            elseif id == nil and a3 ~= nil and Repeating() and WandOn() and not native.ranged then
+            elseif id == nil and a3 ~= nil and Repeating() and ShotsOn() and not native.ranged then
                 -- hidden in a fight: while you shoot, a cast that comes about one shot after the last is the next shot
                 local s = RangedSpeed()
                 if s and GetTime() - shotAt > s * 0.6 then Shot(shotKind) end
@@ -13798,7 +13802,9 @@ do (function()
     function ns.RefreshSwing()
         if not bars then BlizzBar() return end
         for i, b in ipairs(bars) do
-            if not (i == 3 and WandOn() or i == 1 and SwingOn() or i == 2 and SwingOn() and OffOn()) then
+            if i == 3 and not WandOn() and ShotsOn() then
+                b:Hide()   -- (its own bar off; timed still, for the cast bar)
+            elseif not (i == 3 and WandOn() or i == 1 and SwingOn() or i == 2 and SwingOn() and OffOn()) then
                 if b.timer then b.timer:Cancel(); b.timer = nil end
                 if b.ag then b.ag:Stop() end
                 b.ends, b.example = nil, nil
@@ -13952,7 +13958,7 @@ do (function()
         heading("BARS")
         check("Swing timer", "your melee swings – one bar with a two-hander", "swingTimer", true)
         check("Off-hand bar", "a weapon in each hand: a second bar for the off hand", "swingOffhand", true)
-        check("Wand timer", "your wand shots – a hunter's Auto Shot", "wandTimer", true)
+        check("Wand timer", "on a bar of their own (a hunter: Auto Shot)  ·  in the cast bar: Cast bar > Wand shots", "wandTimer", true)
         check("Hide the game's own swing bar", "while WatchX's is on – put back when you switch WatchX's off", "swingHideBlizz", true)
         heading("LOOK")
         refresh[#refresh + 1] = ns.BarFontRow(page, L + 4, CTRL, y); y = y - 27   -- (one font for all the bars)
@@ -14037,7 +14043,7 @@ do (function()
     local box, bar, label, ticker, previewing
     local cur              -- the cast going: { name, icon, dur, start, channel, lag, guid }
     local sent, sentAt = {}, nil   -- castGUID -> when it was sent; the last one sent
-    local COLORS = { cast = { 1, 0.7, 0 }, channel = { 0.35, 0.85, 0.35 }, fail = { 0.9, 0.15, 0.15 } }
+    local COLORS = { cast = { 1, 0.7, 0 }, channel = { 0.35, 0.85, 0.35 }, fail = { 0.9, 0.15, 0.15 }, wand = { 0.68, 0.48, 1 } }
     local function Color(k)   -- (yours from its settings, or the normal one)
         local c = db().castColors and db().castColors[k]
         if type(c) == "table" and c[1] then return c end
@@ -14116,7 +14122,7 @@ do (function()
         Edge(box.iconFrame, box.icon, style)
         box.iconEdge:SetShown(ic > 0 and style == "none")   -- (no frame: a thin line round the icon all the same)
         bar.back:SetColorTexture(ns.Tone(0.08, 0.06, 0.04, math.max(0, math.min(1, tonumber(D().castBg) or 0.9))))
-        Colorize(cur and (cur.channel and "channel" or "cast") or "cast")
+        Colorize(cur and (cur.wand and "wand" or cur.channel and "channel" or "cast") or "cast")
         box:SetAlpha(math.max(0.1, math.min(1, tonumber(D().castAlpha) or 1)))
         bar:ClearAllPoints()
         bar:SetPoint("RIGHT", box, "RIGHT", 0, 0)
@@ -14281,14 +14287,19 @@ do (function()
         bar.spark:SetSize(16, h * 2)
         bar.spark:SetVertexColor(r or 1, g or 1, b or 1, 1)
     end
-    -- its colours in its style; what it does when done: "flash", "fx" (the effect's animations, and a flash), or nil
+    -- its colours in its style; what it does when done: "flash", "fx" (the effect's animations, and a flash), or nil.
+    -- A wand shot: its own colour in every style (the game's cast texture greyed and tinted; an effect in its colour)
     function Colorize(kind)
         local style = Style()
         local col = Color(kind)
+        local wand = kind == "wand"
+        if bar.fill.SetDesaturated then bar.fill:SetDesaturated(false) end
         if style == "blizzard" then
-            local a = AtlasFor(kind)
+            local a = AtlasFor(wand and "cast" or kind)
             if a and pcall(bar.fill.SetAtlas, bar.fill, a, false) then
-                bar.fill:SetVertexColor(1, 1, 1, 1)
+                if wand and bar.fill.SetDesaturated then bar.fill:SetDesaturated(true) end
+                bar.fill:SetVertexColor(wand and math.min(1, col[1] * 1.25) or 1, wand and math.min(1, col[2] * 1.25) or 1,
+                    wand and math.min(1, col[3] * 1.25) or 1, 1)
                 bar.shade:Hide()
                 ns.FXPaint(bar.fx, false)
                 Spark(true)
@@ -14314,7 +14325,7 @@ do (function()
             Spark(false)
             return nil
         end
-        local base, hot, light = ns.FXColors(kind == "fail" and "glow" or style, col)
+        local base, hot, light = ns.FXColors(kind == "fail" and "glow" or wand and "own" or style, col)
         bar.fill:SetTexture("Interface\\Buttons\\WHITE8X8")
         bar.fill:SetVertexColor(1, 1, 1, 1)
         ns.FXGradient(bar.fill, base, hot)
@@ -14357,7 +14368,7 @@ do (function()
         local now = GetTime()
         local done = math.max(0, math.min(1, (now - c.start) / c.dur))
         FXStop()
-        bar.mode = Colorize(c.channel and "channel" or "cast")
+        bar.mode = Colorize(c.wand and "wand" or c.channel and "channel" or "cast")
         if bar.mode == "fx" and bar.heatAg then   -- heating up: from where it is to full
             bar.fx.heat:SetAlpha(done)
             local left = c.dur * (1 - done)
@@ -14402,6 +14413,10 @@ do (function()
             bar.name:SetText(c.why or "Interrupted")
             bar.time:SetText("")
             C_Timer.After(0.7, function() if not cur and box.fade then box.fade:Play() elseif not cur then box:Hide() end end)
+        elseif how == "stop" then   -- (you stopped shooting: that shot never goes – just gone, where it stood)
+            Place((GetTime() - c.start) / c.dur)
+            bar.time:SetText("")
+            if box.fade then box.fade:Play() else box:Hide() end
         else
             Place(c.channel and 0 or 1)
             bar.fx.heat:SetAlpha(1)   -- (done: full heat as it fades)
@@ -14410,6 +14425,44 @@ do (function()
         end
     end
     ns.CastFinish = Finish
+
+    -- Wand shots (Settings > Cast bar, off to begin with): while you shoot your wand – a hunter: Auto Shot – the
+    -- bar fills to the next shot, in its own colour. The swing timer's clock times them (the game's own time for each
+    -- shot, PLAYER_SWING), the wand's own bar on or off. A spell you cast goes first; the next shot after it.
+    local wandTimer
+    function ns.CastWandOn() return On() and D().castWand == true or false end
+    local function WandIcon(kind)
+        local ok, t = pcall(GetInventoryItemTexture, "player", 18)   -- (the wand itself, in the ranged slot)
+        t = ok and Plain(t) or nil
+        if t then return t end
+        if C_Spell and C_Spell.GetSpellTexture then
+            local ok2, t2 = pcall(C_Spell.GetSpellTexture, kind == "Auto Shot" and 75 or 5019)
+            t2 = ok2 and Plain(t2) or nil
+            if t2 then return t2 end
+        end
+        return "Interface\\Icons\\INV_Wand_07"
+    end
+    function ns.CastWandShot(kind, total, left)
+        if not ns.CastWandOn() or not (type(total) == "number" and total > 0) then return end
+        if cur and not cur.wand then return end   -- (a spell going: that one)
+        Build()
+        left = math.max(0, math.min(tonumber(left) or total, total))
+        box.example = nil
+        cur = { name = kind == "Auto Shot" and "Auto Shot" or "Wand", icon = WandIcon(kind), dur = total,
+            start = GetTime() - (total - left), wand = true }
+        local c = cur
+        Run()
+        if wandTimer then wandTimer:Cancel() end
+        wandTimer = C_Timer.NewTimer(left, function()
+            wandTimer = nil
+            if cur == c then ns.Safe("cast bar", Finish, "done") end
+        end)
+    end
+    function ns.CastWandStop()
+        if not (cur and cur.wand) then return end
+        if wandTimer then wandTimer:Cancel(); wandTimer = nil end
+        Finish("stop")
+    end
 
     -- the spell: plain, or read from the cast's GUID ("Cast-3-4170-0-7-<spell>-…") when the game hides it
     local function SpellOf(guid, id)
@@ -14436,6 +14489,7 @@ do (function()
         if not On() then return end
         Build()
         local spell = SpellOf(guid, id)
+        if (spell == 5019 or spell == 75) and ns.CastWandOn() then return end   -- (a shot: the wand shots show it)
         local iname, iicon, ctime = Info(spell)
         local f = channel and UnitChannelInfo or UnitCastingInfo
         local name, tex, s, e
@@ -14497,15 +14551,15 @@ do (function()
             elseif e == "UNIT_SPELLCAST_CHANNEL_START" then Begin(true, a1, a2)
             elseif e == "UNIT_SPELLCAST_DELAYED" or e == "UNIT_SPELLCAST_CHANNEL_UPDATE" then Moved()
             elseif e == "UNIT_SPELLCAST_SUCCEEDED" then
-                if cur and not cur.channel and Mine(a1) then Finish("done") end
+                if cur and not cur.channel and not cur.wand and Mine(a1) then Finish("done") end
                 local g = Plain(a1)
                 if type(g) == "string" then sent[g] = nil end
             elseif e == "UNIT_SPELLCAST_INTERRUPTED" then
-                if cur and Mine(a1) then cur.why = "Interrupted"; Finish("fail") end
+                if cur and not cur.wand and Mine(a1) then cur.why = "Interrupted"; Finish("fail") end
             elseif e == "UNIT_SPELLCAST_FAILED" then
                 if cur and not cur.channel and cur.guid and Plain(a1) == cur.guid then cur.why = "Failed"; Finish("fail") end
             elseif e == "UNIT_SPELLCAST_STOP" then
-                if cur and not cur.channel and Mine(a1) then Finish("done") end
+                if cur and not cur.channel and not cur.wand and Mine(a1) then Finish("done") end
             elseif e == "UNIT_SPELLCAST_CHANNEL_STOP" then
                 if cur and cur.channel then Finish("done") end
             end
@@ -14578,6 +14632,11 @@ do (function()
             return
         end
         Build()
+        if cur and cur.wand and not ns.CastWandOn() then   -- (wand shots switched off: that one goes)
+            cur = nil
+            if ticker then ticker:Cancel(); ticker = nil end
+            box:Hide()
+        end
         Look()
         if cur then Run() elseif moving or previewing then Example(true) end
     end
@@ -14622,11 +14681,16 @@ do (function()
                         cur = { name = "Fireball", icon = "Interface\\Icons\\Spell_Fire_FlameBolt", dur = 3.5, start = GetTime(), lag = 0.12, why = "Interrupted" }
                         Run()
                         C_Timer.After(1.4, function() if cur and cur.name == "Fireball" then Finish("fail") end end)
+                        if ns.CastWandOn() then   -- (then two wand shots)
+                            C_Timer.After(2.6, function() ns.CastWandShot("Wand", 1.6, 1.6) end)
+                            C_Timer.After(4.3, function() ns.CastWandShot("Wand", 1.6, 1.6) end)
+                        end
                     end)
                 end)
             end)
         end)
-        ns.Print("Cast bar: a test – a 2.5 s cast (the red: 120 ms of latency), a 3 s channel, then one interrupted. Unlock bars to move it.")
+        ns.Print("Cast bar: a test – a 2.5 s cast (the red: 120 ms of latency), a 3 s channel, then one interrupted"
+            .. (ns.CastWandOn() and ", and two wand shots" or "") .. ". Unlock bars to move it.")
     end
 
     -- Settings > WatchX > Cast bar
@@ -14685,6 +14749,7 @@ do (function()
         heading("CAST BAR")
         check("Cast bar", "your own casts and channels, mid-screen", "castBar", false)
         check("Hide the game's cast bar", "while WatchX's is on – back when you switch it off", "castHideBlizz", true)
+        check("Wand shots", "while you shoot your wand it fills to your next shot, in its own colour (a hunter: Auto Shot)", "castWand", false)
         heading("ON IT")
         check("Icon", "the spell's icon beside the bar", "castIconShow", true)
         check("Spell name", nil, "castName", true)
@@ -14719,7 +14784,7 @@ do (function()
         local function swatch(label, key, x)
             local b = CreateFrame("Button", nil, page)
             b:SetSize(44, 18)
-            b:SetPoint("TOPLEFT", page, "TOPLEFT", x + 110, y)
+            b:SetPoint("TOPLEFT", page, "TOPLEFT", x + 92, y)
             local e = b:CreateTexture(nil, "BACKGROUND")
             e:SetAllPoints()
             e:SetColorTexture(EDGE[1], EDGE[2], EDGE[3], 0.9)
@@ -14742,7 +14807,8 @@ do (function()
             lab:SetText(label)
             refresh[#refresh + 1] = function() local c = Color(key); fill:SetColorTexture(c[1], c[2], c[3], 1) end
         end
-        swatch("Cast", "cast", L); swatch("Channel", "channel", L + 200); swatch("Interrupted", "fail", L + 400); y = y - 26
+        swatch("Cast", "cast", L); swatch("Channel", "channel", L + 160); swatch("Interrupted", "fail", L + 320)
+        swatch("Wand", "wand", L + 480); y = y - 26
         local normal = Button(page, "Normal colours", 130, 22, function() db().castColors = nil; changed() end)
         normal:SetPoint("TOPLEFT", page, "TOPLEFT", L, y)
         y = y - 30
@@ -14756,7 +14822,7 @@ do (function()
         test:SetPoint("TOPLEFT", page, "TOPLEFT", L, y)
         local th = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
         th:SetPoint("LEFT", test, "RIGHT", 10, 0)
-        th:SetText("a cast, a channel, one interrupted  ·  /wx cast  ·  Unlock bars (top) to move it")
+        th:SetText("a cast, a channel, one interrupted (and wand shots)  ·  /wx cast  ·  Unlock bars (top) to move it")
         y = y - 34
         page:SetScript("OnShow", function() for _, fn in ipairs(refresh) do fn() end; ns.CastPreview(true) end)
         page:SetScript("OnHide", function() ns.CastPreview(false) end)
@@ -22553,6 +22619,8 @@ do (function()
           ticks = {
             Tick("Cast bar", "your casts: icon, time, latency", function() return db().castBar == true end,
                 function(v) db().castBar = v; if ns.RefreshCast then ns.RefreshCast() end end),
+            Tick("…your wand shots in it", "while you shoot your wand the cast bar fills to the next shot, in its own colour (a hunter's: Auto Shot) – with the cast bar on", function() return db().castWand == true end,
+                function(v) db().castWand = v; if ns.RefreshCast then ns.RefreshCast() end end),
             Tick("Swing timer", "your next melee swing", function() return db().swingTimer ~= false end,
                 function(v) db().swingTimer = v; if ns.RefreshSwing then ns.RefreshSwing() end end),
             Tick("Wand timer", "your next wand shot (a hunter's: Auto Shot)", function() return db().wandTimer ~= false end,
@@ -22963,6 +23031,8 @@ end)() end
 do (function()
     local NEWS = {   -- newest first
         { v = "2.51.0", items = {
+            { "Cast bar: your wand shots in it", "Switch on Wand shots (Settings > Cast bar) and while you shoot your wand the cast bar fills to your next shot – a hunter's Auto Shot too – in a colour of its own: purple, or pick yours on the same page (the Wand swatch). A spell you cast goes first, the next shot after it. The wand's own bar (Swing & wand timer) stays as you have it – switch it off there if the cast bar is enough.",
+              "Interface\\Icons\\INV_Wand_07", function() db().castWand = true; if not db().castBar then db().castBar = true end; if ns.RefreshCast then ns.RefreshCast() end; ns.OpenWindow("castbar") end },
             { "Combat text: the game's own numbers, if you like", "Your hits on a mob can now also be the game's own numbers – landing with the bolt, the killing blow too – with the spell's icon rising beside each. WatchX's own numbers over your target stay the first choice. Chosen, the game's numbers are switched on for you at every login, on every PC (they turned off on a new one), and kept as your choice. Settings > Combat text: Your hits on a mob; Icon beside the number moves the icon.",
               "Interface\\Icons\\Ability_Hunter_SniperShot", function() if ns.Flow then ns.Flow.SetWhere("game"); if not ns.Flow.On() then ns.Flow.Set(true) end ns.OpenWindow("flow") end end },
             { "Settings: every choice from a list", "A choice in the settings – a frame, a look, where something shows, your tooltips – is now one button: click it and they're all listed, the one in use ticked; pick one. A button with » only ever takes you to another page. Things that were on the first page twice are on their own page only.",
