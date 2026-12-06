@@ -277,6 +277,7 @@ function G.KeyButtons()
                 G.lastPress[self.slot] = { GetTime(), btn, isDown }
                 if G.logging then G.Say(("  %.2f |cff40ff40%s trinket's key pressed|r (%s)"):format(GetTime() % 100, self.slot == 13 and "left" or "right", isDown and "down" or "up")) end
                 G.PassiveNote(self.slot)
+                G.PressSlot(self.slot)   -- (the trinket's button on screen: pushed in and lit, as an action button)
             end)
             G.keyBtns[slot] = b
         end
@@ -1341,6 +1342,7 @@ local function SlotButton(parent, slot, name)
         if not ((self.slot == 13 or self.slot == 14) and G.AllOpen()) then G.ShowFly(self, self.slot) end
     end)
     b:HookScript("OnLeave", function() G.HideTip() end)
+    b:HookScript("OnMouseDown", function(self, btn) if btn == "LeftButton" then G.Press(self) end end)
     return b
 end
 local function PaintSlot(b)
@@ -1622,6 +1624,41 @@ function G.Move(on)
 end
 ns.GearMove = G.Move
 function G.Frames() return bar, active, all, setbar end   -- (tests)
+
+-- a press – its key or a click: the button pushed in a moment and lit, as the game's own action buttons do
+function G.Press(b)
+    if not (b and b.icon and b.frame) then return end
+    if not b.pushAg then
+        local function region(tex, blend)
+            local t = b.frame:CreateTexture(nil, "ARTWORK")
+            t:SetPoint("TOPLEFT", b.icon, "TOPLEFT"); t:SetPoint("BOTTOMRIGHT", b.icon, "BOTTOMRIGHT")
+            t:SetTexture(tex)
+            if blend then t:SetBlendMode(blend) end
+            t:SetAlpha(0)
+            return t
+        end
+        b.pushT = region("Interface\\Buttons\\UI-Quickslot-Depress")
+        b.litT = region("Interface\\Buttons\\CheckButtonHilight", "ADD")
+        local ag = b.frame:CreateAnimationGroup()
+        for _, x in ipairs({ { b.pushT, 1, 0.12, 0.1 }, { b.litT, 0.9, 0.05, 0.35 } }) do
+            local hold = ag:CreateAnimation("Alpha")
+            hold:SetTarget(x[1]); hold:SetFromAlpha(x[2]); hold:SetToAlpha(x[2]); hold:SetDuration(x[3]); hold:SetOrder(1)
+            local out = ag:CreateAnimation("Alpha")
+            out:SetTarget(x[1]); out:SetFromAlpha(x[2]); out:SetToAlpha(0); out:SetDuration(x[4]); out:SetOrder(2)
+        end
+        b.pushAg = ag
+    end
+    b.pushAg:Stop()
+    b.pushAg:Play()
+end
+-- a trinket's key pressed: its buttons on screen – Trinkets you wear, the gear bar, it among All your trinkets
+function G.PressSlot(slot)
+    local id = Worn(slot)
+    for _, h in ipairs({ active, bar }) do
+        if h and h:IsShown() then for _, b in pairs(h.btns) do if b.slot == slot and b:IsShown() then G.Press(b) end end end
+    end
+    if all and all:IsShown() and id then for _, b in ipairs(all.btns) do if b.id == id and b:IsShown() then G.Press(b) end end end
+end
 
 function G.Set(v)
     db().gearOn = v and true or false
