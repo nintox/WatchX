@@ -19376,6 +19376,7 @@ do (function()
     end
     ns.PortScroll = Scroll
 
+    ns.PORTS_ARC = { 0.6, 0.48, 1 }   -- (the menu's colour: arcane violet – it's no gear or trinket list)
     -- the menu: two rows of the game's secure spell buttons
     local function Cell(i)
         local b = CreateFrame("Button", "WatchXPortsSpell" .. i, menu, "SecureActionButtonTemplate")
@@ -19383,10 +19384,11 @@ do (function()
         b:RegisterForClicks("AnyUp")
         b:SetAttribute("useOnKeyDown", false)
         b:SetAttribute("type", "spell")
-        -- a thin gold edge, a dark line inside it, the icon; under the mouse the game's own action-button light
+        -- a thin violet edge (the menu's arcane colour), a dark line inside it, the icon; under the mouse the game's own
+        -- action-button light
         b.border = b:CreateTexture(nil, "BACKGROUND")
         b.border:SetPoint("TOPLEFT", -2, 2); b.border:SetPoint("BOTTOMRIGHT", 2, -2)
-        b.border:SetColorTexture(EDGE[1], EDGE[2], EDGE[3], 0.95)
+        b.border:SetColorTexture(ns.PORTS_ARC[1], ns.PORTS_ARC[2], ns.PORTS_ARC[3], 0.95)
         b.inner = b:CreateTexture(nil, "BACKGROUND", nil, 1)
         b.inner:SetPoint("TOPLEFT", -1, 1); b.inner:SetPoint("BOTTOMRIGHT", 1, -1)
         b.inner:SetColorTexture(0, 0, 0, 1)
@@ -19434,20 +19436,31 @@ do (function()
             self:StopMovingOrSizing()
             if not InCombatLockdown() then ns.Safe("ports", Dropped) end
         end)
-        -- solid and dark (nothing shows through), the gold edge; each row's name in the title font, a line under it
+        -- the arcane's own colours (not the gold of the gear and trinket lists): solid deep violet (nothing shows
+        -- through), a violet edge, an arcane light along its top; each row's name in the title font, a line under it
+        local ARC, ARC_TEXT = ns.PORTS_ARC, { 0.8, 0.76, 1 }
         if Backdrop(menu, { bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
                 edgeSize = 12, insets = { left = 3, right = 3, top = 3, bottom = 3 } }) then
-            menu:SetBackdropColor(ns.Tone(0.05, 0.045, 0.04, 0.97))
-            menu:SetBackdropBorderColor(EDGE[1], EDGE[2], EDGE[3], 1)
+            menu:SetBackdropColor(0.06, 0.035, 0.12, 0.97)
+            menu:SetBackdropBorderColor(ARC[1], ARC[2], ARC[3], 1)
+        end
+        menu.glow = menu:CreateTexture(nil, "BORDER")
+        menu.glow:SetPoint("TOPLEFT", menu, "TOPLEFT", 3, -3)
+        menu.glow:SetPoint("TOPRIGHT", menu, "TOPRIGHT", -3, -3)
+        menu.glow:SetHeight(46)
+        menu.glow:SetColorTexture(1, 1, 1, 1)
+        if not (CreateColor and menu.glow.SetGradient and pcall(menu.glow.SetGradient, menu.glow, "VERTICAL",
+                CreateColor(ARC[1], ARC[2], ARC[3], 0), CreateColor(ARC[1], ARC[2], ARC[3], 0.2))) then
+            menu.glow:SetColorTexture(ARC[1], ARC[2], ARC[3], 0.08)
         end
         menu.heads, menu.lines = {}, {}
         for _, k in ipairs({ "tele", "portal", "scroll" }) do
             local h = menu:CreateFontString(nil, "OVERLAY", "GameFontNormal")
             ns.TitleFont(h, 13)
-            h:SetTextColor(ACCENT[1], ACCENT[2], ACCENT[3])
+            h:SetTextColor(ARC_TEXT[1], ARC_TEXT[2], ARC_TEXT[3])
             menu.heads[k] = h
             local l = menu:CreateTexture(nil, "ARTWORK")
-            l:SetColorTexture(ACCENT[1], ACCENT[2], ACCENT[3], 0.25)
+            l:SetColorTexture(ARC[1], ARC[2], ARC[3], 0.4)
             l:SetHeight(1)
             menu.lines[k] = l
         end
@@ -23390,7 +23403,7 @@ end)() end
 do (function()
     local NEWS = {   -- newest first
         { v = "2.51.0", items = {
-            { "Gear: tooltips where the game has them, lists straight up", "Point at a gear or trinket button and its tooltip shows where the game puts its own tooltips (its corner, or where you moved it) – no longer over the buttons. What you carry for a slot goes straight up from its button, one over the other. Shift-click one there to hide it from the lists – any slot's, not just trinkets; Settings > Gear & trinkets: In the lists, to show it again.",
+            { "Gear: tooltips where the game has them, lists straight up", "Point at a gear or trinket button and its tooltip shows where the game puts its own tooltips (its corner, or where you moved it) – no longer over the buttons. What you carry for a slot goes straight up from its button, one over the other. Shift-click one there to hide it from the lists – any slot's, not just trinkets; Settings > Gear & trinkets: In the lists, to show it again. A trinket you used and took off keeps its cooldown on it in your bags, and every gear button has the time left written on it (unless the game's own cooldown numbers are on) – you see when it's ready again.",
               "Interface\\Icons\\INV_Chest_Chain_15", function() ns.OpenWindow("gear") end },
             { "Cast bar: a notch for each tick", "Blizzard, Drain Life, Arcane Missiles, Mind Flay, Hurricane, Rain of Fire …: while you channel one, a notch on the cast bar shows where each tick lands. Hit while you channel and it's cut short: the ticks past its new end go. Settings > Cast bar: Channel ticks – /wx cast shows one.",
               "Interface\\Icons\\Spell_Frost_IceStorm", function() ns.OpenWindow("castbar") end },
@@ -23404,7 +23417,7 @@ do (function()
               "Interface\\Icons\\INV_Wand_07", function() if ns.SetCastWand then ns.SetCastWand(true) end; ns.OpenWindow("castbar") end },
             { "Combat text: the game's own numbers, if you like", "Your hits on a mob can now also be the game's own numbers – landing with the bolt, the killing blow too – with the spell's icon rising beside each. WatchX's own numbers over your target stay the first choice. Chosen, the game's numbers are switched on for you at every login, on every PC (they turned off on a new one), and kept as your choice. Settings > Combat text: Your hits on a mob; Icon beside the number moves the icon.",
               "Interface\\Icons\\Ability_Hunter_SniperShot", function() if ns.Flow then ns.Flow.SetWhere("game"); if not ns.Flow.On() then ns.Flow.Set(true) end ns.OpenWindow("flow") end end },
-            { "Settings: every choice from a list", "A choice in the settings – a frame, a look, where something shows, your tooltips – is now a drop-down: what's chosen in a dark field, the game's own arrow beside it – click it and they're all listed, the one in use ticked; pick one. A button with » only ever takes you to another page. Things that were on the first page twice are on their own page only, and every hint says plainly what it does. The teleports & portals list got the same care: solid, gold edges, a line under each row's name.",
+            { "Settings: every choice from a list", "A choice in the settings – a frame, a look, where something shows, your tooltips – is now a drop-down: what's chosen in a dark field, the game's own arrow beside it – click it and they're all listed, the one in use ticked; pick one. A button with » only ever takes you to another page. Things that were on the first page twice are on their own page only, and every hint says plainly what it does. The teleports & portals list got the same care – in the arcane's own violet, so it's never mistaken for a gear or trinket list: solid, violet edges round each icon, a line under each row's name.",
               "Interface\\Icons\\INV_Misc_Note_01", function() if ns.OpenSettings then ns.OpenSettings() end end },
             { "Unlock bars: the settings out of the way", "Unlock bars in the settings and the window shrinks to its top line and fades while you move things – point at it to see it in full. Lock bars, and it's back as it was.",
               "Interface\\Icons\\INV_Misc_Key_03", function() if ns.OpenSettings then ns.OpenSettings() end end },

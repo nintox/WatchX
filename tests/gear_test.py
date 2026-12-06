@@ -327,6 +327,28 @@ ex('NS.Gear.HideTip(); NS.db.gearTips = nil; GameTooltip_SetDefaultAnchor = func
 ex('local b = WatchXGearAll.btns[1]; b:GetScript("OnEnter")(b)')
 check(ev('WatchXGearTip:IsShown()') and ev('(select(3, WatchXGearTip:GetPoint(1))) == "BOTTOMLEFT"'), "…yours at the mouse: by the button, as before")
 ex('NS.Gear.HideTip(); GameTooltip_SetDefaultAnchor = nil')
+# a trinket used, then taken off: its cooldown keeps showing in your bags (the game says nothing for it there) –
+# the time on it too, while the game's own cooldown numbers are off
+ex(r"""
+USED = WORN[13]
+CD[USED] = { GetTime(), 120 }
+fire("BAG_UPDATE_COOLDOWN")
+ITEMCD = C_Item.GetItemCooldown
+C_Item.GetItemCooldown = function(id) return 0, 0, 1 end
+local other; for _, id in ipairs(NS.Gear.Trinkets()) do if id ~= WORN[13] and id ~= WORN[14] then other = id break end end
+NS.Gear.Equip(other, 13); tick(1, 0.1); fire("PLAYER_EQUIPMENT_CHANGED"); fire("BAG_UPDATE_DELAYED"); tick(0.5, 0.1)
+function usedBtn() for _, b in ipairs(WatchXGearAll.btns) do if b:IsShown() and b.id == USED then return b end end end
+""")
+check(ev('WORN[13] ~= USED') and ev('usedBtn() ~= nil'), "(the used one taken off, in your bags)")
+check(ev('usedBtn().cd:IsShown()'), "…its cooldown still shows on All your trinkets")
+t = str(ev('usedBtn().cdText and usedBtn().cdText:GetText()'))
+print("    its time: " + t)
+check(t in ("1:59", "1:58", "2:00"), "…with the time left on it")
+check(ev('(NS.Gear.Left(USED))') > 100, "…and the queue knows it's not ready")
+ex('GetCVarBool = function(k) return k == "countdownForCooldowns" end; NS.Gear.CdTick()')
+check(str(ev('usedBtn().cdText:GetText()')) == "", "the game's own numbers on: not twice")
+ex('GetCVarBool = nil; CD[USED] = nil; C_Item.GetItemCooldown = ITEMCD; NS.Gear.cdSeen[USED] = nil; NS.Gear.Equip(USED, 13); tick(1, 0.1); fire("PLAYER_EQUIPMENT_CHANGED"); fire("BAG_UPDATE_DELAYED"); tick(0.5, 0.1)')
+check(ev('WORN[13] == USED'), "(back on)")
 ex('NS.Gear.SetOpt("gearAll", false)')
 check(not ev('WatchXGearAll:IsShown()'), "All your trinkets off: hidden")
 ex('NS.Gear.Set(false)')

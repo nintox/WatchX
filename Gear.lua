@@ -210,15 +210,29 @@ function G.TrinketsMenu(anchor)
     ns.ShowMenu(anchor, "Your trinkets and what you hid  ·  ticked: in the lists", items)
 end
 
--- time left on an item's cooldown (worn: its slot's; carried: the item's)
+-- time left on an item's cooldown (worn: its slot's; carried: its bag slot's, else the item's). A trinket you take
+-- off keeps counting down in your bags: what was seen while you wore it is kept, for when the game won't say it there
+G.cdSeen = {}   -- item -> { start, duration }
+local function OnCd(s, d) s, d = tonumber(s), tonumber(d) return s ~= nil and d ~= nil and s > 0 and d > 1.5 end
 function G.Left(id, slot)
     local s, d
     if slot then
         local ok, a, b = pcall(GetInventoryItemCooldown, "player", slot)
         if ok then s, d = Plain(a), Plain(b) end
+        if id and OnCd(s, d) then G.cdSeen[id] = { tonumber(s), tonumber(d) }
+        elseif id and tonumber(s) and tonumber(d) then G.cdSeen[id] = nil end   -- (ready: plainly said)
     else
-        local f = (C_Item and C_Item.GetItemCooldown) or (C_Container and C_Container.GetItemCooldown) or GetItemCooldown
-        if f then local ok, a, b = pcall(f, id); if ok then s, d = Plain(a), Plain(b) end end
+        local at = id and InBags(id)
+        if at and C_Container and C_Container.GetContainerItemCooldown then
+            local ok, a, b = pcall(C_Container.GetContainerItemCooldown, at[1], at[2])
+            if ok then s, d = Plain(a), Plain(b) end
+        end
+        if not OnCd(s, d) then
+            local f = (C_Item and C_Item.GetItemCooldown) or (C_Container and C_Container.GetItemCooldown) or GetItemCooldown
+            if f and id then local ok, a, b = pcall(f, id); if ok then s, d = Plain(a), Plain(b) end end
+        end
+        local seen = id and G.cdSeen[id]
+        if not OnCd(s, d) and seen and seen[1] + seen[2] > GetTime() and seen[1] <= GetTime() + 1 then s, d = seen[1], seen[2] end
     end
     s, d = tonumber(s) or 0, tonumber(d) or 0
     if s <= 0 or d <= 1.5 then return 0, 0, 0 end
@@ -770,8 +784,47 @@ function G.Tip(owner, anchor, id, worn, lines, empty)
     if left > 0 then rows[#rows + 1] = { "Cooldown " .. Clock(left), 1, 0.35, 0.35 } end
     G.ShowTip(owner, anchor, rows)
 end
+-- the time left, on the button (when the game's own cooldown numbers are off – Options: Action Bars): written once a
+-- second, only while one is counting down
+local cdBtns, cdTicker = {}, nil
+local function Short(left)
+    left = math.ceil(left)
+    if left >= 3600 then return math.floor(left / 3600) .. "h" end
+    if left >= 60 then return ("%d:%02d"):format(math.floor(left / 60), left % 60) end
+    return tostring(left)
+end
+local function GameNumbers()
+    if not GetCVarBool then return false end
+    local ok, v = pcall(GetCVarBool, "countdownForCooldowns")
+    return ok and v == true
+end
+local function CdText(b)
+    local left = b.cdEnd and (b.cdEnd - GetTime()) or 0
+    if left <= 0 or not b:IsShown() or GameNumbers() then
+        if b.cdText then b.cdText:SetText("") end
+        if left <= 0 or not b:IsShown() then cdBtns[b] = nil end
+        return
+    end
+    if not b.cdText then
+        b.cdText = b.frame:CreateFontString(nil, "OVERLAY", "NumberFontNormal")
+        b.cdText:SetPoint("CENTER", b, "CENTER", 0, 0)
+        if b.cdText.SetShadowOffset then b.cdText:SetShadowColor(0, 0, 0, 1); b.cdText:SetShadowOffset(1, -1) end
+    end
+    b.cdText:SetText(Short(left))
+end
+local function CdTick()
+    for b in pairs(cdBtns) do CdText(b) end
+    if not next(cdBtns) and cdTicker then cdTicker:Cancel(); cdTicker = nil end
+end
+G.CdTick = CdTick   -- (tests)
 local function SetCd(b, s, d)
-    if s and d and s > 0 and d > 1.5 then b.cd:SetCooldown(s, d); b.cd:Show() else b.cd:Hide() end
+    if s and d and s > 0 and d > 1.5 then b.cd:SetCooldown(s, d); b.cd:Show(); b.cdEnd = s + d
+    else b.cd:Hide(); b.cdEnd = nil end
+    if b.cdEnd then cdBtns[b] = true end
+    CdText(b)
+    if next(cdBtns) and not cdTicker and C_Timer and C_Timer.NewTicker then
+        cdTicker = C_Timer.NewTicker(1, function() ns.Safe("gear", CdTick) end)
+    end
 end
 -- a set's button (on the bar, in its list): its icon, its name on it, lit while you wear it
 local function Named(b)
@@ -789,7 +842,7 @@ local function PaintSet(b, set)
     b.name:Show()
     b.icon:SetTexture(set and set.icon or "Interface\\Icons\\INV_Chest_Chain_15")
     b.icon:SetDesaturated(false)
-    b.cd:Hide(); b.tag:SetText(""); b.badge:SetText("")
+    SetCd(b); b.tag:SetText(""); b.badge:SetText("")
     local waits = false
     for slot, id in pairs(set and set.items or {}) do if G.pending[slot] == id then waits = true end end
     b.wait:SetShown(waits)
@@ -1351,7 +1404,7 @@ function G.Paint()
                 end
             elseif b:IsShown() then   -- (Unlock: a spot for one)
                 b.icon:SetTexture("Interface\\Icons\\INV_Misc_QuestionMark")
-                b.tag:SetText(""); b.badge:SetText(""); b.wait:Hide(); b.cd:Hide()
+                b.tag:SetText(""); b.badge:SetText(""); b.wait:Hide(); SetCd(b)
             end
         end
     end
