@@ -38,12 +38,6 @@ ex('MAXD = 41; NS.db.plateFar = false; NS.FarPlates(); NS.db.plateFar = true; NS
 check(ev('CV.nameplateMaxDistance') == "41", "a game whose limit is 41: stays 41")
 ex('MAXD = 1000; NS.FarPlates()')
 check(ev('CV.nameplateMaxDistance') == "100", "one that takes anything: 100")
-ex('NS.OpenWindow("enemies")')
-check(ev('NS.cardsForBtns ~= nil'), "Cards for: a choice on the Enemies list page")
-ex('NS.cardsForBtns.few:GetScript("OnClick")(NS.cardsForBtns.few)')
-check(ev('NS.db.newEnemyCard') == False, "…KOS, WANTED & stealth: no card for the others")
-ex('NS.cardsForBtns.all:GetScript("OnClick")(NS.cardsForBtns.all)')
-check(ev('NS.db.newEnemyCard') == True, "…Every enemy: a card for each")
 check(errors(ev) == [], "no errors: " + str(errors(ev)))
 
 # turned off by you after that: stays off
@@ -79,7 +73,7 @@ ex('NS.db.newEnemyCard = false; WatchXStealthToast:Hide(); tick(4, 0.5); fire("N
 check(ev('card()') == "", "the card switched off: none (the sound still)")
 
 ui = open("../UI.lua", encoding="utf-8").read()
-check('check("Nameplates from farther away"' in ui and 'Tick("Nameplates from farther away"' in ui and 'Tick("A card for every enemy"' in ui and '"Cards for"' in ui, "in the settings and the setup guide")
+check('check("Nameplates from farther away"' in ui and 'Tick("Nameplates from farther away"' in ui and 'Tick("A card for every enemy"' in ui and 'check("A card for every enemy"' in ui, "in the settings and the setup guide")
 check('"Enemies: a card for each – and seen sooner"' in ui, "What's new")
 check(errors(ev) == [], "no errors: " + str(errors(ev)))
 if fails:

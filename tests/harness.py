@@ -226,6 +226,14 @@ function tick(sec, step)
   end
 end
 ERRS = {}
+-- a choice (ns.PickButton): click it, then the row with that text in the list it opens
+function PICK(b, text)
+  b:GetScript("OnClick")(b, "LeftButton")
+  for _, r in ipairs(WatchXMenu and WatchXMenu.buttons or {}) do
+    if r:IsShown() and tostring(r:GetText()):find(text, 1, true) then r:GetScript("OnClick")(r) return true end
+  end
+  return false
+end
 '''
 
 

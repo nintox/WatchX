@@ -843,7 +843,7 @@ function G.ResetLook(f)
     f:SetScale(1)
     G.SetOpt(Key(f.which, "Size"), nil)
 end
-local TIPS = { short = { "full", "Short" }, full = { "off", "The game's" }, off = { "short", "None" } }
+local TIPS = { { "short", "Short" }, { "full", "The game's" }, { "off", "None" } }
 -- a small panel beside the bar (the side with room): its name, then a row for each, the tooltips, Reset
 local tools
 local function Tools()
@@ -883,11 +883,12 @@ local function Tools()
         y = y - ROW
     end
     row("Tooltips")
-    tools.tips = K.Button(tools, "", 84, 18, function()
-        db().gearTips = TIPS[G.TipMode()][1] ~= "short" and TIPS[G.TipMode()][1] or nil
+    tools.tips = K.Button(tools, "", 84, 18)
+    ns.PickButton(tools.tips, "Tooltips", TIPS, G.TipMode, function(v) db().gearTips = v ~= "short" and v or nil end, function()
         G.ShowTools(tools.f)
         if ns.RefreshGearPage then ns.RefreshGearPage() end
     end)
+    tools.tips:SetWidth(96)
     tools.tips:SetPoint("TOPRIGHT", tools, "TOPRIGHT", -PAD, y)
     y = y - ROW - 4
     tools.reset = K.Button(tools, "Reset", W - 2 * PAD, 20, function() G.ResetLook(tools.f) end)
@@ -910,7 +911,7 @@ function G.ShowTools(f)
         local own = tonumber(Opt(Key(f.which, l[1]))) ~= nil
         t.val[l[1]]:SetText((own and "" or "|cff9d9d9d") .. LookValue(f, l[1]) .. (own and "" or "|r"))
     end
-    ;(K.SetText or t.tips.SetText)(t.tips, TIPS[G.TipMode()][2])
+    t.tips.Paint()
     -- beside it, on the side with more room; its top with the bar's
     local k = f:GetEffectiveScale() / UIParent:GetEffectiveScale()
     local l, r, top = (f:GetLeft() or 0) * k, (f:GetRight() or 0) * k, (f:GetTop() or 0) * k
@@ -1439,21 +1440,15 @@ function ns.BuildGearSettings()
         local l = page:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
         l:SetPoint("TOPLEFT", page, "TOPLEFT", L + 4, y - 6)
         l:SetText("Tooltips")
-        page.tips = {}
-        local prev
-        for _, m in ipairs({ { "short", "Short", 70 }, { "full", "The game's", 90 }, { "off", "None", 60 } }) do
-            local b = K.Button(page, m[2], m[3], 20, function()
-                db().gearTips = m[1] ~= "short" and m[1] or nil
-                for _, fn in ipairs(refresh) do fn() end
-            end)
-            if prev then b:SetPoint("LEFT", prev, "RIGHT", 4, 0) else b:SetPoint("TOPLEFT", page, "TOPLEFT", cx[1], y - 3) end
-            prev = b
-            page.tips[m[1]] = b
-            refresh[#refresh + 1] = function() (K.SetText or b.SetText)(b, (G.TipMode() == m[1] and "|cffffd100" or "|cff9d9d9d") .. m[2] .. "|r") end
-        end
+        local prev = K.Button(page, "", 150, 20)
+        prev:SetPoint("TOPLEFT", page, "TOPLEFT", cx[1], y - 3)
+        ns.PickButton(prev, "Tooltips", { { "short", "Short", "name, what it does, cooldown" }, { "full", "The game's" }, { "off", "None" } },
+            G.TipMode, function(v) db().gearTips = v ~= "short" and v or nil end, function() for _, fn in ipairs(refresh) do fn() end end)
+        page.tipsBtn = prev
+        refresh[#refresh + 1] = function() prev.Paint() end
         local h = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
         h:SetPoint("LEFT", prev, "RIGHT", 10, 0)
-        h:SetText("short: its name, what it does, its cooldown")
+        h:SetText("when you point at a button · short: its name, what it does, its cooldown")
         y = y - 30
     end
     heading("GEAR BAR SLOTS  |cff999999(a button for each – your trinkets have their own bar)|r")

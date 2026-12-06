@@ -1250,6 +1250,7 @@ function ns.PickButton(b, title, opts, get, set, after)
         local first = list()[1]
         return first and first[2] or "?"
     end
+    if (b:GetWidth() or 0) < 130 then b:SetWidth(130) end
     function b.Paint() SetButtonText(b, label(get()) .. "  |cff999999v|r") end
     b:SetScript("OnClick", function(self)
         local cur, items = get(), {}
@@ -1687,7 +1688,7 @@ do
         win.lock:SetScript("OnEnter", function(self)
             Tip(self, (ns.IsMoving and ns.IsMoving()) and "Lock bars" or "Unlock bars",
                 "Unlocked, you can drag the bars and icons, and size them by their bottom edge or the wheel. "
-                .. "Drag this window aside if it's in the way.")
+                .. "This window shrinks to this line and fades while you do – point at it to see it, Lock bars to get it back.")
         end)
         win.lock:SetScript("OnLeave", GameTooltip_Hide)
         function ns.PaintLockButton()
@@ -1999,8 +2000,34 @@ do
         SetButtonText(win.min, on and "+" or "-")
         if l and t then SavePoint(win, "settingsPoint") end
     end
+    -- Unlocked from here: the window out of the way – just its top line (Lock bars on it), faded until you point at
+    -- it; locked again: as it was. (Looked at only while unlocked.)
+    function ns.WindowAside(on)
+        if not win then return end
+        if on and win:IsShown() then
+            if not win.minimized then ns.MinimizeWindow(true); win.asideMin = true end
+            win.aside = true
+            win:SetAlpha(0.5)
+            win.asideT = 0
+            win:SetScript("OnUpdate", function(self, el)
+                self.asideT = self.asideT + el
+                if self.asideT < 0.1 then return end
+                self.asideT = 0
+                self:SetAlpha(self:IsMouseOver() and 1 or 0.5)
+            end)
+        elseif not on and win.aside then
+            win.aside = nil
+            win:SetScript("OnUpdate", nil)
+            win:SetAlpha(1)
+            if win.asideMin then
+                win.asideMin = nil
+                if win.minimized then ns.MinimizeWindow(false) end
+            end
+        end
+    end
     function ns.OpenWindow(key)
         if not win then Build() end
+        if win.aside then ns.WindowAside(false) end
         if win.minimized then ns.MinimizeWindow(false) end
         if win.results and win.results:IsShown() then win.results:Hide() end
         if not tabs[key] then key = "main" end
@@ -2175,14 +2202,18 @@ local function BuildSettings()
             if ns.RefreshUI then ns.RefreshUI() end
         end)
         checks[#checks + 1] = cb
-        if open then   -- (its page – or, with btnText, a choice that says what's chosen)
+        if open then   -- (its page – or, with a pick { title, opts, get, set }, a choice that says what's chosen)
             local bt
-            bt = Button(o, btnText and btnText() or "Settings", 80, 20, function()
+            bt = Button(o, type(btnText) == "function" and btnText() or (btnText and "" or "Settings"), 80, 20, function()
                 open()
-                if btnText then SetButtonText(bt, btnText()) end
+                if type(btnText) == "function" then SetButtonText(bt, btnText()) end
             end)
             bt:SetPoint("TOPLEFT", o, "TOPLEFT", L + W - 84, y - 2)
-            if btnText then bt:HookScript("OnShow", function() SetButtonText(bt, btnText()) end) end
+            if type(btnText) == "table" then
+                bt:SetWidth(100)
+                bt:SetPoint("TOPLEFT", o, "TOPLEFT", L + W - 104, y - 2)
+                ns.PickButton(bt, btnText[1], btnText[2], btnText[3], btnText[4])
+            elseif btnText then bt:HookScript("OnShow", function() SetButtonText(bt, btnText()) end) end
         end
         y = y - rowH
     end
@@ -2224,8 +2255,9 @@ local function BuildSettings()
         function() ns.OpenWindow("flow") end)
     module("Low health", "pulsing, amber under 20%, red under 10% – an icon, or the words LOW HEALTH 18%  ·  /wx hp to test",
         function() return db().lowHp ~= false end, function(v) db().lowHp = v; if ns.UpdateLowHP then ns.UpdateLowHP() end end,
-        function() if ns.LowHPStyle then ns.LowHPStyle(db().lowHpStyle == "text" and "icon" or "text") end end,
-        function() return db().lowHpStyle == "text" and "Text  |cff999999»|r" or "Icon  |cff999999»|r" end)
+        function() end,
+        { "Low health shows as", { { "icon", "An icon" }, { "text", "The words" } }, function() return db().lowHpStyle == "text" and "text" or "icon" end,
+          function(v) if ns.LowHPStyle then ns.LowHPStyle(v) else db().lowHpStyle = v end end })
     module("Cooldown ready", "a cooldown back: its icon mid-screen, fading  ·  /wx pulse to test",
         function() return db().cdPulse ~= false end, function(v) db().cdPulse = v; if ns.RefreshCdPulse then ns.RefreshCdPulse() end end,
         function() ns.OpenProcSettings() end)
@@ -2288,13 +2320,8 @@ local function BuildSettings()
         function() if ns.Liminal then ns.Liminal.Open() end end, function() return "Open" end)
 
     section("ALERTS & SCAN")
-    module("Rare scan", "rare mobs and the names you add – a big target button when one is up",
+    module("Rare scan", "rare mobs and the names you add – a big target button when one is up  ·  its page: spots on the map, alerts on any enemy player",
         function() return db().scanOn ~= false end, function(v) ns.SetScan(v) end, openAlerts)
-    module("Spots on the map", "where to stand for the rares you watch",
-        function() return db().mapSpots ~= false end,
-        function(v) db().mapSpots = v; ns.Safe("map pins", ns.UpdateMapPins) end)
-    module("Alert on any enemy player", "phone + the red bar, outside instances",
-        function() return db().enemyPlayers end, function(v) ns.SetEnemyPlayers(v) end, openAlerts)
     module("Attacked while idle or AFK", "phone alert",
         function() return db().attackAlert end, function(v) db().attackAlert = v end)
     module("AFK logout warning", "a phone alert 5 min before",
@@ -2306,7 +2333,7 @@ local function BuildSettings()
         function() ns.OpenWindow("guildmap") end)
 
     section("OTHER")
-    module("Minimap button", "click: the Enemies window  ·  right-click: the settings",
+    module("WatchX's minimap button", "click: the Enemies window  ·  right-click: the settings",
         function() return not db().minimap.hide end, function(v) ns.SetMinimapShown(v) end)
     module("Minimap buttons in one", "the other addons' minimap buttons gathered in one (WatchX's icon on the minimap): click it – they open beside it · right-click: settings  ·  Shift-drag one out: back on the minimap; Shift-drag it onto the panel: in again",
         function() return db().mapGather == true end, function(v) if ns.MapButtons then ns.MapButtons.Set(v) else db().mapGather = v end end)
@@ -2318,24 +2345,20 @@ local function BuildSettings()
 
 
     section("LOOK")
-    do   -- WoW Forever's gold, the old Classic Era UI's silver, or dark (after a reload)
-        local btns = {}
-        local function paint() for _, b in ipairs(btns) do ns.TabState(b, ns.ThemeName() == b.theme) end end
-        local x = L
-        for _, key in ipairs(ns.THEME_ORDER) do
-            local b = Button(o, ns.THEMES[key].label, 160, 24, function() ns.SetTheme(key); paint() end)
-            b.theme = key
-            b:SetPoint("TOPLEFT", o, "TOPLEFT", x, y)
-            x = x + 168
-            btns[#btns + 1] = b
-        end
+    do   -- WoW Forever's gold, the old Classic Era UI's silver, or dark (after a reload) – a choice like the others
+        local lab = o:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+        lab:SetPoint("TOPLEFT", o, "TOPLEFT", L + 2, y - 4)
+        lab:SetText("Look")
+        local b = Button(o, "", 180, 22)
+        b:SetPoint("TOPLEFT", o, "TOPLEFT", L + 130, y - 1)
+        local opts = {}
+        for _, key in ipairs(ns.THEME_ORDER) do opts[#opts + 1] = { key, ns.THEMES[key].label } end
+        ns.PickButton(b, "Look", opts, ns.ThemeName, function(v) ns.SetTheme(v) end)
         local h = o:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-        h:SetPoint("TOPLEFT", o, "TOPLEFT", L + 2, y - 30)
-        h:SetText("the windows, bars and menus · after a reload")
-        ns.lookButtons = btns
-        btns[1]:SetScript("OnShow", paint)
-        paint()
-        y = y - 48
+        h:SetPoint("LEFT", b, "RIGHT", 10, 0)
+        h:SetText("WatchX's windows, bars and menus · after a reload")
+        ns.lookButton = b
+        y = y - 32
     end
     module("WatchX's own icons", "KOS, bounty, kill … in WatchX's own style – in the Enemies window and its list's title  ·  off: the game's icons",
         function() return db().gameIcons ~= true end, function(v)
@@ -5418,19 +5441,15 @@ function ns.BuildNearbySettings()
         function() return db().nearbyShowEmpty == true end, function(v) db().nearbyShowEmpty = v end)
     do   -- the list's title: buttons, ping and fps, or nothing (a click: the next one)
         local NAMES = { buttons = "Buttons", stats = "Ping & fps", none = "Nothing" }
-        local NEXT = { buttons = "stats", stats = "none", none = "buttons" }
         local lab = o:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
         lab:SetPoint("TOPLEFT", o, "TOPLEFT", L + 24, y - 4)
         lab:SetText("In the list's title")
-        local b = FlatButton(o, NAMES.buttons, 110, 20)
+        local b = FlatButton(o, "", 130, 20)
         b:SetPoint("TOPLEFT", o, "TOPLEFT", CTRL, y - 1)
+        ns.PickButton(b, "In the list's title", { { "buttons", NAMES.buttons }, { "stats", NAMES.stats }, { "none", NAMES.none } },
+            ns.NearbyTitleMode, function(v) db().nearbyTitle = v end, function() ns.RefreshUI() end)
         b.get = ns.NearbyTitleMode
-        function b:SetChecked(v) self:SetText(NAMES[v] or NAMES.buttons) end
-        b:SetScript("OnClick", function(self)
-            db().nearbyTitle = NEXT[ns.NearbyTitleMode()] or "buttons"
-            self:SetChecked(ns.NearbyTitleMode())
-            ns.RefreshUI()
-        end)
+        function b:SetChecked() self.Paint() end
         checks[#checks + 1] = b
         local h = o:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
         h:SetPoint("LEFT", b, "RIGHT", 10, 0)
@@ -5495,36 +5514,15 @@ function ns.BuildNearbySettings()
         function() return db().nearbyNoBG ~= false end, function(v) db().nearbyNoBG = v end)
 
     heading("WARNINGS")
-    do   -- the card mid-screen: every new enemy, or only the ones that matter (the rest: in the list alone)
-        local lab = o:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-        lab:SetPoint("TOPLEFT", o, "TOPLEFT", L + 24, y - 4)
-        lab:SetText("Cards for")
-        local all, few
-        local function show()
-            local on = db().newEnemyCard == true
-            SetButtonText(all, (on and "|cffffd100" or "|cff808080") .. "Every enemy|r")
-            SetButtonText(few, (on and "|cff808080" or "|cffffd100") .. "KOS, WANTED & stealth|r")
-        end
-        all = FlatButton(o, "", 100, 20, function() db().newEnemyCard = true; show() end)
-        all:SetPoint("TOPLEFT", o, "TOPLEFT", CTRL, y - 1)
-        few = FlatButton(o, "", 160, 20, function() db().newEnemyCard = false; show() end)
-        few:SetPoint("LEFT", all, "RIGHT", 4, 0)
-        ns.cardsForBtns = { all = all, few = few }   -- (for the tests)
-        local h = o:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-        h:SetPoint("TOPLEFT", o, "TOPLEFT", L + 24, y - 24)
-        h:SetText("the card mid-screen · the others: in the list only")
-        y = y - 44
-        P.steps = P.steps or {}
-        P.steps[#P.steps + 1] = show
-        show()
-    end
+    check("A card for every enemy", "off: only KOS, WANTED and stealth get the card mid-screen – the others are in the list only",
+        function() return db().newEnemyCard == true end, function(v) db().newEnemyCard = v end)
     check("Stealth warning", "a card mid-screen when a player goes into stealth, or a rogue saps you · /wx cards: a test",
         function() return db().stealthWarn ~= false end, function(v) db().stealthWarn = v end)
     check("Guess stealth too", "a rogue's or druid's nameplate gone right after a hidden cast, or close by – can be wrong",
         function() return db().stealthGuess == true end, function(v) db().stealthGuess = v end)
     check("KOS alert", "a red card + sound when a KOS player shows up",
         function() return db().kosAlert ~= false end, function(v) db().kosAlert = v end)
-    check("Warnings on top of the list", "off: top of the screen (Unlock to move)",
+    check("Warnings on top of the list", "off: top of the screen (Unlock bars to move them)",
         function() return db().warnDock == true end, function(v) db().warnDock = v end)
 
     -- a sound for a kind: Name ....... [ Raid warning v ] [>]  (click: the list to pick from; > plays it)
@@ -5855,17 +5853,14 @@ function ns.BuildNearbySettings()
         local lab = o:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
         lab:SetPoint("TOPLEFT", o, "TOPLEFT", L + 24, y - 4)
         lab:SetText("…on the nameplate")
-        local b = FlatButton(o, "", 120, 20)
+        local b = FlatButton(o, "", 140, 20)
         b:SetPoint("TOPLEFT", o, "TOPLEFT", CTRL, y - 1)
-        local function paint() SetButtonText(b, NAMES[Where()] .. "  |cff999999»|r") end
-        b:SetScript("OnClick", function()
-            db().plateComboWhere = Where() == "over" and "under" or "over"
-            paint()
-            if ns.ComboPeek then ns.ComboPeek() end
-        end)
+        ns.PickButton(b, "Combo points on the nameplate", { { "under", NAMES.under }, { "over", NAMES.over } }, Where,
+            function(v) db().plateComboWhere = v end, function() if ns.ComboPeek then ns.ComboPeek() end end)
+        local function paint() b.Paint() end
         local h = o:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
         h:SetPoint("LEFT", b, "RIGHT", 10, 0)
-        h:SetText("below: under its cast bar while it casts")
+        h:SetText("below the bar: under its cast bar while it casts")
         P.plateWhere, P.plateWhereBtn = paint, b
         paint()
         y = y - 27
@@ -5888,14 +5883,11 @@ function ns.BuildNearbySettings()
         local lab = o:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
         lab:SetPoint("TOPLEFT", o, "TOPLEFT", L + 24, y - 4)
         lab:SetText("…where")
-        local b = FlatButton(o, "", 98, 20)
+        local b = FlatButton(o, "", 140, 20)
         b:SetPoint("TOPLEFT", o, "TOPLEFT", CTRL, y - 1)
-        local function paint() SetButtonText(b, NAMES[Where()] .. "  |cff999999»|r") end
-        b:SetScript("OnClick", function()
-            db().resComboWhere = Where() == "top" and "under" or "top"
-            paint()
-            if ns.RefreshResources then ns.RefreshResources() end
-        end)
+        ns.PickButton(b, "Combo points with your bars", { { "under", NAMES.under }, { "top", NAMES.top } }, Where,
+            function(v) db().resComboWhere = v end, function() if ns.RefreshResources then ns.RefreshResources() end end)
+        local function paint() b.Paint() end
         local h = o:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
         h:SetPoint("LEFT", b, "RIGHT", 10, 0)
         h:SetText("under your health & power, or on top of them")
@@ -6707,6 +6699,7 @@ function ns.StartMove(keepWindow)
     if InCombatLockdown() then ns.Print("Not in combat – unlock the bars when the fight is over.") return end
     moving = true
     if ns.CloseWindow and not keepWindow then ns.CloseWindow() end   -- (the settings window would be in the way)
+    if keepWindow and ns.WindowAside then ns.WindowAside(true) end   -- (from the settings: they shrink to their top line, faded)
     ns.MoveHoversOn()
     if ns.PaintLockButton then ns.PaintLockButton() end
     if C_Timer and ns.RaiseWindow then C_Timer.After(0, ns.RaiseWindow) end   -- (the window stays above what unlocking shows)
@@ -6760,6 +6753,7 @@ end
 function ns.StopMove(why)
     if not moving then return end
     moving = false
+    if ns.WindowAside then ns.WindowAside(false) end
     ns.MoveHoversOff()
     if ns.PaintLockButton then ns.PaintLockButton() end
     for _, f in ipairs({ mini, alertSpot or false, ns.levelFrame or false, WatchXRebuff or false }) do   -- (the list and card: NearbyMove)
@@ -13967,17 +13961,16 @@ do (function()
         check("Flat colour", "off: the game's shiny bar", "swingFlat", false)
         do
             local NAMES = { gold = "Gold", thin = "Thin", none = "None" }
-            local NEXT = { gold = "thin", thin = "none", none = "gold" }
             local lab = page:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
             lab:SetPoint("TOPLEFT", page, "TOPLEFT", L + 4, y - 4)
             lab:SetText("Frame")
             local b = FlatButton(page, "", 98, 20)
             b:SetPoint("TOPLEFT", page, "TOPLEFT", CTRL, y - 1)
-            b:SetScript("OnClick", function() db().swingFrame = NEXT[FrameStyle()]; changed() end)
+            ns.PickButton(b, "Frame", { { "gold", NAMES.gold }, { "thin", NAMES.thin }, { "none", NAMES.none } }, FrameStyle, function(v) db().swingFrame = v; changed() end)
             local h = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
             h:SetPoint("LEFT", b, "RIGHT", 10, 0)
-            h:SetText("click: gold (like WatchX's icons) · thin · none")
-            refresh[#refresh + 1] = function() SetButtonText(b, NAMES[FrameStyle()] .. "  |cff999999»|r") end
+            h:SetText("the edge round the bars")
+            refresh[#refresh + 1] = function() b.Paint() end
             y = y - 27
         end
         stepper("Width", "normal 220", "swingWidth", 220, 20, 100, 400, function(v) return tostring(math.floor(v)) end)
@@ -14707,22 +14700,19 @@ do (function()
             lab:SetText(label)
             local b = FlatButton(page, "", 98, 20)
             b:SetPoint("TOPLEFT", page, "TOPLEFT", CTRL, y - 1)
-            b:SetScript("OnClick", function()
-                local cur, at = get(), 1
-                for i, k in ipairs(order) do if k == cur then at = i end end
-                db()[key] = order[at % #order + 1]
-                changed()
-            end)
+            local opts = {}
+            for _, k in ipairs(order) do opts[#opts + 1] = { k, names[k] } end
+            ns.PickButton(b, label, opts, get, function(v) db()[key] = v; changed() end)
             local h = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
             h:SetPoint("LEFT", b, "RIGHT", 10, 0)
             h:SetText(hint)
-            refresh[#refresh + 1] = function() SetButtonText(b, names[get()] .. "  |cff999999»|r") end
+            refresh[#refresh + 1] = function() b.Paint() end
             y = y - 27
         end
         cycle("Frame", "castFrame", { gold = "Gold", thin = "Thin", none = "None" }, { "gold", "thin", "none" }, FrameStyle,
-            "click: gold (like WatchX's others) · thin · none")
+            "the edge round the bar")
         cycle("Style", "castFX", STYLE_NAMES, STYLES, Style,
-            "click: Blizzard (the game's new cast bar) · Solid · Flat · Matte · Shiny · Glow · Ember · Frost · Arcane · Fel · Holy")
+            "how the bar looks – Blizzard: the game's new cast bar")
         stepper("Background", "0%: just the bar", "castBg", 0.9, 0.1, 0, 1, function(v) return Pct(v) end)
         stepper("Opacity", "how see-through the whole thing is", "castAlpha", 1, 0.1, 0.1, 1, function(v) return Pct(v) end)
         -- the colours: a swatch each to click (the game's colour picker)
@@ -16827,17 +16817,16 @@ do (function()
         heading("LOOK")
         do
             local NAMES = { gold = "Gold", thin = "Thin", none = "None" }
-            local NEXT = { gold = "thin", thin = "none", none = "gold" }
             local lab = page:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
             lab:SetPoint("TOPLEFT", page, "TOPLEFT", L + 4, y - 4)
             lab:SetText("Frame")
             local b = FlatButton(page, "", 98, 20)
             b:SetPoint("TOPLEFT", page, "TOPLEFT", CTRL, y - 1)
-            b:SetScript("OnClick", function() db().rangeFrame = NEXT[FrameStyle()]; changed() end)
+            ns.PickButton(b, "Frame", { { "gold", NAMES.gold }, { "thin", NAMES.thin }, { "none", NAMES.none } }, FrameStyle, function(v) db().rangeFrame = v; changed() end)
             local h = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
             h:SetPoint("LEFT", b, "RIGHT", 10, 0)
-            h:SetText("click: gold (like WatchX's others) · thin · none")
-            refresh[#refresh + 1] = function() SetButtonText(b, NAMES[FrameStyle()] .. "  |cff999999»|r") end
+            h:SetText("the edge round it")
+            refresh[#refresh + 1] = function() b.Paint() end
             y = y - 27
         end
         stepper("Background", "0%: just the text", "rangeBg", 0.85, 0.1, 0, 1, function(v) return Pct(v) end)
@@ -18225,23 +18214,18 @@ do (function()
         heading("SHOW")
         check("Shield bar", "how much your shields still soak up", "shieldBar", true)
         do   -- where: its own bar, on the health bar (Health & power) like Blizzard's, or both
-            local NAMES = { bar = "Own bar", health = "Health bar", both = "Both" }
-            local NEXT = { bar = "health", health = "both", both = "bar" }
+            local NAMES = { bar = "Its own bar", health = "On the health bar", both = "Both" }
             local function get() local v = db().shieldWhere return NAMES[v or ""] and v or "bar" end
             local lab = page:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
             lab:SetPoint("TOPLEFT", page, "TOPLEFT", L + 4, y - 4)
             lab:SetText("Where")
             local b = FlatButton(page, "", 98, 20)
             b:SetPoint("TOPLEFT", page, "TOPLEFT", CTRL, y - 1)
-            b:SetScript("OnClick", function()
-                db().shieldWhere = NEXT[get()]
-                changed()
-                if ns.RefreshResources then ns.RefreshResources() end
-            end)
+            ns.PickButton(b, "Where", { { "bar", NAMES.bar }, { "health", NAMES.health }, { "both", NAMES.both } }, get, function(v) db().shieldWhere = v; changed() if ns.RefreshResources then ns.RefreshResources() end end)
             local h = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
             h:SetPoint("LEFT", b, "RIGHT", 10, 0)
-            h:SetText("its own bar · on the health bar like Blizzard's (Health & power on) · both")
-            refresh[#refresh + 1] = function() SetButtonText(b, NAMES[get()] .. "  |cff999999»|r") end
+            h:SetText("its own bar, on the health bar like Blizzard's (Health & power on), or both")
+            refresh[#refresh + 1] = function() b.Paint() end
             y = y - 27
         end
         check("Show it with no shield", "an empty bar while you have none – off: only when a shield is up", "shieldAlways", false)
@@ -18254,35 +18238,33 @@ do (function()
         check("Pulse when it runs out", "the bar pulses in its last 5 seconds", "shieldPulse", true)
         check("Include wards", "shields against one school only – Fire Ward, a protection potion", "shieldWards", true)
         do   -- as lines, or as text
-            local NAMES = { inside = "In the bar", lines = "Lines", text = "Text" }
-            local NEXT = { inside = "lines", lines = "text", text = "inside" }
+            local NAMES = { inside = "In the bar", lines = "A line under it", text = "As text under it" }
             local lab = page:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
             lab:SetPoint("TOPLEFT", page, "TOPLEFT", L + 4, y - 4)
             lab:SetText("Show wards")
             local b = FlatButton(page, "", 98, 20)
             b:SetPoint("TOPLEFT", page, "TOPLEFT", CTRL, y - 1)
-            b:SetScript("OnClick", function() db().shieldWardStyle = NEXT[WardStyle()]; changed() end)
+            ns.PickButton(b, "Show wards", { { "inside", NAMES.inside }, { "lines", NAMES.lines }, { "text", NAMES.text } }, WardStyle, function(v) db().shieldWardStyle = v; changed() end)
             local h = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
             h:SetPoint("LEFT", b, "RIGHT", 10, 0)
-            h:SetText("click: in the bar in its colour (448 +523) · a line under it · or \"+523 Fire\" under it")
-            refresh[#refresh + 1] = function() SetButtonText(b, NAMES[WardStyle()] .. "  |cff999999»|r") end
+            h:SetText("a ward's amount: in the bar (448 +523), a line under it, or \"+523 Fire\" under it")
+            refresh[#refresh + 1] = function() b.Paint() end
             y = y - 27
         end
         heading("LOOK")
         refresh[#refresh + 1] = ns.BarFontRow(page, L + 4, CTRL, y); y = y - 27   -- (one font for all the bars)
         do
             local NAMES = { gold = "Gold", thin = "Thin", none = "None" }
-            local NEXT = { gold = "thin", thin = "none", none = "gold" }
             local lab = page:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
             lab:SetPoint("TOPLEFT", page, "TOPLEFT", L + 4, y - 4)
             lab:SetText("Frame")
             local b = FlatButton(page, "", 98, 20)
             b:SetPoint("TOPLEFT", page, "TOPLEFT", CTRL, y - 1)
-            b:SetScript("OnClick", function() db().shieldFrame = NEXT[FrameStyle()]; changed() end)
+            ns.PickButton(b, "Frame", { { "gold", NAMES.gold }, { "thin", NAMES.thin }, { "none", NAMES.none } }, FrameStyle, function(v) db().shieldFrame = v; changed() end)
             local h = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
             h:SetPoint("LEFT", b, "RIGHT", 10, 0)
-            h:SetText("click: gold (like WatchX's others) · thin · none")
-            refresh[#refresh + 1] = function() SetButtonText(b, NAMES[FrameStyle()] .. "  |cff999999»|r") end
+            h:SetText("the edge round it")
+            refresh[#refresh + 1] = function() b.Paint() end
             y = y - 27
         end
         stepper("Background", "0%: just the bar", "shieldBg", 0.85, 0.1, 0, 1, function(v) return Pct(v) end)
@@ -18298,31 +18280,27 @@ do (function()
             lab:SetText("Effect")
             local b = FlatButton(page, "", 98, 20)
             b:SetPoint("TOPLEFT", page, "TOPLEFT", CTRL, y - 1)
-            b:SetScript("OnClick", function()
-                local cur, at = ns.FXStyle(db().shieldFX), 1
-                for i, k in ipairs(ns.FX_ORDER) do if k == cur then at = i end end
-                db().shieldFX = ns.FX_ORDER[at % #ns.FX_ORDER + 1]
-                changed()
-            end)
+            local opts = {}
+            for _, k in ipairs(ns.FX_ORDER) do opts[#opts + 1] = { k, ns.FX_NAMES[k] } end
+            ns.PickButton(b, "Effect", opts, function() return ns.FXStyle(db().shieldFX) end, function(v) db().shieldFX = v; changed() end)
             local h = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
             h:SetPoint("LEFT", b, "RIGHT", 10, 0)
-            h:SetText("click: Glow (its colours) · Ember · Frost · Arcane · Fel · Holy · Plain – crisp, heating up as it's eaten")
-            refresh[#refresh + 1] = function() SetButtonText(b, ns.FX_NAMES[ns.FXStyle(db().shieldFX)] .. "  |cff999999»|r") end
+            h:SetText("a light in the fill, heating up as it's eaten – Plain: none")
+            refresh[#refresh + 1] = function() b.Paint() end
             y = y - 27
         end
         do   -- the bar's look
-            local NAMES = { matte = "Matte", shiny = "Shiny", flat = "Flat" }
-            local NEXT = { matte = "shiny", shiny = "flat", flat = "matte" }
+            local NAMES = { matte = "Matte", shiny = "Shiny", flat = "Flat colour" }
             local lab = page:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
             lab:SetPoint("TOPLEFT", page, "TOPLEFT", L + 4, y - 4)
             lab:SetText("Bar")
             local b = FlatButton(page, "", 98, 20)
             b:SetPoint("TOPLEFT", page, "TOPLEFT", CTRL, y - 1)
-            b:SetScript("OnClick", function() db().shieldTexture = NEXT[BarLook()]; changed() end)
+            ns.PickButton(b, "Bar", { { "matte", NAMES.matte }, { "shiny", NAMES.shiny }, { "flat", NAMES.flat } }, BarLook, function(v) db().shieldTexture = v; changed() end)
             local h = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
             h:SetPoint("LEFT", b, "RIGHT", 10, 0)
-            h:SetText("Plain only: soft shade · the game's shiny bar · one flat colour")
-            refresh[#refresh + 1] = function() SetButtonText(b, NAMES[BarLook()] .. "  |cff999999»|r") end
+            h:SetText("the bar's texture – with Effect: Plain")
+            refresh[#refresh + 1] = function() b.Paint() end
             y = y - 27
         end
         check("One colour", "off: each shield its own (Power Word: Shield white-gold, Ice Barrier blue, Mana Shield purple)",
@@ -22151,20 +22129,10 @@ do (function()
             local lab = page:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
             lab:SetPoint("TOPLEFT", page, "TOPLEFT", L + 4, y - 3)
             lab:SetText(label)
-            local b
-            b = Button(page, "", 160, 22, function()
-                local cur, at = get(), 1
-                for i, o in ipairs(opts) do if o[1] == cur then at = i end end
-                set(opts[at % #opts + 1][1])
-                ns.ProcLayout()
-                b:GetScript("OnShow")(b)
-            end)
+            local b = Button(page, "", 160, 22)
             b:SetPoint("TOPLEFT", page, "TOPLEFT", L + 170, y)
-            b:SetScript("OnShow", function(self)
-                local cur = get()
-                for _, o in ipairs(opts) do if o[1] == cur then self:SetText(o[2]) return end end
-                self:SetText(opts[1][2])
-            end)
+            ns.PickButton(b, label, opts, get, set, function() ns.ProcLayout() end)
+            b:SetScript("OnShow", function() b.Paint() end)
             if hint then
                 local h = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
                 h:SetPoint("LEFT", b, "RIGHT", 10, 0)
@@ -22275,7 +22243,7 @@ do (function()
         choice("Time left", "on each icon – the game counts it down, in a fight too; the proc art empties toward its middle as it runs out",
             { { "num", "Seconds" }, { "sweep", "A dark sweep" }, { "both", "Both" }, { "off", "Off" } }, TimeMode,
             function(v) db().procTime = (v ~= "num") and v or nil; ns.ProcLayout() end)
-        choice("Opacity", nil, { { 0.85, "A little faded" }, { 1, "Full" }, { 0.7, "Faded" }, { 0.55, "Very faded" } }, val("procAlpha", 0.85))
+        choice("Opacity", nil, { { 1, "Full" }, { 0.85, "A little faded" }, { 0.7, "Faded" }, { 0.55, "Very faded" } }, val("procAlpha", 0.85))
         check("One at a time", "just the newest in each spot – the next shows when it's gone",
             function() return db().procOne == true end, function(v) db().procOne = v or nil; ns.ProcLayout() end)
         heading("YOUR OWN BUFFS")
@@ -22487,6 +22455,12 @@ do (function()
     local function Res() if ns.RefreshResources then ns.RefreshResources() end end
     local function Where(m) return function() return ns.Flow ~= nil and ns.Flow.Where() == m end end
     local function SetWhere(m) return function(v) if v and ns.Flow then ns.Flow.SetWhere(m) end end end   -- (one of three: on stays on)
+    -- where each page's ticks are in the settings later (with more choices there)
+    local AT = { ["The Enemies list"] = "Enemies list", ["Warning cards"] = "Enemies list › Warnings",
+        ["KOS, bounties and the Killboard"] = "KOS & bounties", ["The map"] = "Guild on the map",
+        ["Your bars"] = "WatchX (Your bars) – each its own page", ["Health & power"] = "Health & power", ["Combat text"] = "Combat text",
+        ["Your class"] = "Procs & cooldowns", ["Leveling and more"] = "XP boosts, Buff warnings, Rebuff icons",
+        ["Teleports and portals"] = "WatchX (Your class)", ["Rare scan and phone alerts"] = "Alerts & scan", ["All set"] = "WatchX (Other)" }
     local PAGES = {
         { title = "Welcome to WatchX", logo = true,
           text = "A PvP addon for World of Warcraft: Forever.\n\nWatchX keeps an eye on the players around you, warns you about the ones that matter – kill on sight, bounties, stealth – and shares what you see with your guild and friends.\n\nThis guide takes a minute: one page for each part, with a picture and ticks to switch it on or off. You can change all of it later in the settings.",
@@ -22750,7 +22724,7 @@ do (function()
                   "|cffffd100/wx new|r – what's new (shown once after each update)",
                   "|cffffd100The game's windows|r – drag Character, Talents … where you like · |cffffd100Shift-right-click|r one or |cffffd100/wx snapback|r: back" },
           ticks = {
-            Tick("Minimap button", "click: the Enemies window · right-click: settings", function() return not (db().minimap and db().minimap.hide) end,
+            Tick("WatchX's minimap button", "click: the Enemies window · right-click: settings", function() return not (db().minimap and db().minimap.hide) end,
                 function(v) if ns.SetMinimapShown then ns.SetMinimapShown(v) end end),
             Tick("Minimap buttons in one", "the other addons' minimap buttons in one (WatchX's icon on the minimap)",
                 function() return db().mapGather == true end,
@@ -22863,6 +22837,21 @@ do (function()
         t.hint:SetWidth(RW - 56)   -- (one line, inside the window)
         t.hint:SetJustifyH("LEFT")
         t.hint:SetWordWrap(false)
+        -- pointed at: all of what it does (the line under it may be cut short), and where it is in the settings
+        local function tip(self)
+            local r = self.row or self
+            GameTooltip:SetOwner(r, "ANCHOR_RIGHT")
+            GameTooltip:AddLine(r.label:GetText() or "", 1, 0.82, 0)
+            if (r.hint:GetText() or "") ~= "" then GameTooltip:AddLine(r.hint:GetText(), 1, 1, 1, true) end
+            if r.at then GameTooltip:AddLine("Later: Settings › " .. r.at, 0.6, 0.6, 0.6, true) end
+            GameTooltip:Show()
+        end
+        t:EnableMouse(true)
+        t:SetScript("OnEnter", tip)
+        t:SetScript("OnLeave", GameTooltip_Hide)
+        t.cb.row = t
+        t.cb:HookScript("OnEnter", tip)
+        t.cb:HookScript("OnLeave", GameTooltip_Hide)
         t.cb.onToggle = function(self)
             if self.set then self.set(self:GetChecked() and true or false) end
             -- every tick on the page again: one may change another (a look, where your hits show)
@@ -22904,12 +22893,21 @@ do (function()
             t:SetPoint("TOPLEFT", wz, "TOPLEFT", RX, y)
             t.label:SetText(type(spec[1]) == "function" and spec[1]() or spec[1])   -- (a function: as things are now – Rage on top)
             t.hint:SetText(spec[2] or "")
+            t.at = AT[p.title]
             t.cb.get, t.cb.set = spec[3], spec[4]
             t.cb:SetChecked(spec[3]() and true or false)
             t:Show()
             y = y - step
         end
         for i = nt + 1, #wz.ticks do wz.ticks[i]:Hide() end
+        -- where these are in the settings, with more there
+        if not wz.more then
+            wz.more = wz:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+            wz.more:SetPoint("BOTTOMLEFT", wz, "BOTTOMLEFT", RX, 44)
+            wz.more:SetWidth(RW)
+            wz.more:SetJustifyH("LEFT")
+        end
+        wz.more:SetText(AT[p.title] and nt > 0 and ("Point at a tick for more · later, and more choices: |cffffd100Settings › " .. AT[p.title] .. "|r") or "")
         -- where you are
         local n = #P
         for i, d in ipairs(wz.dots) do
@@ -22967,7 +22965,13 @@ do (function()
         { v = "2.51.0", items = {
             { "Combat text: the game's own numbers, if you like", "Your hits on a mob can now also be the game's own numbers – landing with the bolt, the killing blow too – with the spell's icon rising beside each. WatchX's own numbers over your target stay the first choice. Chosen, the game's numbers are switched on for you at every login, on every PC (they turned off on a new one), and kept as your choice. Settings > Combat text: Your hits on a mob; Icon beside the number moves the icon.",
               "Interface\\Icons\\Ability_Hunter_SniperShot", function() if ns.Flow then ns.Flow.SetWhere("game"); if not ns.Flow.On() then ns.Flow.Set(true) end ns.OpenWindow("flow") end end },
-            { "Warning cards: only the ones that matter", "The card mid-screen can now be for KOS, WANTED and stealth alone – every other enemy goes in the Enemies list only, no card. Settings > Enemies list > Warnings: Cards for – Every enemy, or KOS, WANTED & stealth.",
+            { "Settings: every choice from a list", "A choice in the settings – a frame, a look, where something shows, your tooltips – is now one button: click it and they're all listed, the one in use ticked; pick one. A button with » only ever takes you to another page. Things that were on the first page twice are on their own page only.",
+              "Interface\\Icons\\INV_Misc_Note_01", function() if ns.OpenSettings then ns.OpenSettings() end end },
+            { "Unlock bars: the settings out of the way", "Unlock bars in the settings and the window shrinks to its top line and fades while you move things – point at it to see it in full. Lock bars, and it's back as it was.",
+              "Interface\\Icons\\INV_Misc_Key_03", function() if ns.OpenSettings then ns.OpenSettings() end end },
+            { "Setup guide: more on each tick", "Point at a tick in the setup guide for all of what it does, and where it is in the settings later – each page says where you'll find its ticks, with more choices there.",
+              "Interface\\Icons\\INV_Misc_Book_09", function() if ns.ShowWizard then ns.ShowWizard() end end },
+            { "Warning cards: only the ones that matter", "The card mid-screen can now be for KOS, WANTED and stealth alone – every other enemy goes in the Enemies list only, no card. Settings > Enemies list > Warnings: A card for every enemy – off: only KOS, WANTED and stealth.",
               "Interface\\Icons\\Ability_Stealth", function() if ns.OpenWindow then ns.OpenWindow("enemies") end end },
             { "Minimap buttons in one", "The other addons' minimap buttons – WatchX's too – gathered in one: WatchX's icon on the minimap. Click it and they open beside it, in WatchX's look (closed again 10 s after the mouse leaves them); right-click: the settings; Ctrl-click: which ones and how many in a row. Want one on the minimap again? Shift-drag it out of there – it follows the mouse, and lands on the minimap's edge where you let go (Shift-drag one on the minimap to move it round there too). To put one back in, Shift-drag it on the minimap: the panel opens – let go on it (or on WatchX's icon). Settings > WatchX: Minimap buttons in one (or /wx buttons).",
               "Interface\\AddOns\\WatchX\\Media\\logo", function() if ns.MapButtons then ns.MapButtons.Set(true); ns.MapButtons.Toggle() end end },
