@@ -1,5 +1,6 @@
 -- WatchX – Minimap buttons in one: a button of its own on the minimap (WatchX's icon) that gathers the other addons'
--- minimap buttons (WatchX's own too). Click it: they open beside it, in WatchX's look, a few in a row; right-click:
+-- minimap buttons (WatchX's own too). Click it: they open beside it, in WatchX's look, a few in a row (closed again
+-- 10 s after the mouse left them); right-click:
 -- the settings. All of them to begin with; one you want on the minimap again: Shift-drag it out of there. Shift-drag
 -- one on the minimap onto this button: in it again. Ctrl-click: each of them, ticked while it's in here – a click
 -- moves it, and "Gather them all".
@@ -211,9 +212,20 @@ function M.Panel()
     if ns.Kit then ns.Kit.Flat(panel, 0.92) end
     panel:SetSize(60, 60)
     panel:Hide()
+    -- closes by itself 10 s after the mouse left it (and WatchX's button); only while it's open
+    panel:SetScript("OnShow", function(self) self.idle = 0 end)
+    panel:SetScript("OnUpdate", function(self, el)
+        self.t = (self.t or 0) + el
+        if self.t < 0.25 then return end
+        if self:IsMouseOver() or (M.button and M.button:IsMouseOver()) or M.dragging then self.idle = 0
+        else self.idle = (self.idle or 0) + self.t end
+        self.t = 0
+        if self.idle >= M.CLOSE then self:Hide() end
+    end)
     tinsert(UISpecialFrames, "WatchXMapButtons")   -- (Esc closes it)
     return panel
 end
+M.CLOSE = 10   -- (seconds without the mouse on it: closed)
 local STEP, PAD = 34, 8
 function M.Cols() return math.max(1, math.min(12, tonumber(db() and db().mapCols) or 5)) end
 function M.Layout()

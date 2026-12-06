@@ -66,6 +66,12 @@ ex('NS.db.mapCols = 2; NS.MapButtons.Layout()')
 check(ev('WatchXMapButtons:GetHeight()') == 2 * 8 + 2 * 34, "…two in a row: two rows")
 ex('NS.db.mapCols = nil; NS.MapButtons.Layout(); NS.MapButtons.Toggle()')
 check(not ev('WatchXMapButtons:IsShown()'), "click again: closed")
+ex('NS.MapButtons.Toggle(); WatchXMapButtons.IsMouseOver = function() return true end; tick(12, 0.25)')
+check(ev('WatchXMapButtons:IsShown()'), "the mouse on it: stays open")
+ex('WatchXMapButtons.IsMouseOver = function() return false end; tick(8, 0.25)')
+check(ev('WatchXMapButtons:IsShown()'), "…the mouse off it a while: still open")
+ex('tick(3, 0.25)')
+check(not ev('WatchXMapButtons:IsShown()'), "…10 s without the mouse: closed by itself")
 
 # Shift-drag one out: on the minimap again, where it was – and it stays there
 ex('IsShiftKeyDown = function() return true end; local b = ZedMinimapButton; b:GetScript("OnDragStart")(b); b:GetScript("OnDragStop")(b); IsShiftKeyDown = function() return false end')
