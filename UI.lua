@@ -14242,10 +14242,20 @@ do (function()
     local function Opt(k) return D()[k] ~= false end
     local function W() return math.max(120, math.min(500, tonumber(D().castWidth) or 240)) end
     local function H() return math.max(12, math.min(40, tonumber(D().castHeight) or 20)) end
-    function ns.CastIconSize()
-        if db().castIconShow == false then return 0 end   -- (the icon switched off)
+    -- the spell's icon: "inside" (in the bar, at its left end – as tall as the fill), "beside" (left of the bar, its
+    -- own size) or "none"; in the bar to begin with
+    local function IconWhere()
+        local v = db().castIconWhere
+        if v == "inside" or v == "beside" or v == "none" then return v end
+        if db().castIconShow == false then return "none" end   -- (the old Icon switch, off)
+        return "inside"
+    end
+    ns.CastIconWhere = IconWhere
+    function ns.CastIconSize()   -- beside the bar: its size (0: none); in it or none: 0
+        if IconWhere() ~= "beside" then return 0 end
         return math.max(0, math.min(64, tonumber(db().castIcon) or 24))
     end
+    local function IconOn() return IconWhere() == "inside" or ns.CastIconSize() > 0 end
     local function Secret(v) return issecretvalue and issecretvalue(v) or false end
     local function Plain(v) if Secret(v) then return nil end return v end
     local CW = 0   -- the fill's full width (the bar's inside)
@@ -14260,12 +14270,20 @@ do (function()
     local function Look()
         if not box then return end
         local w, h, ic = W(), H(), ns.CastIconSize()
+        local inside = IconWhere() == "inside"
         local style = FrameStyle()
         local gap = ic > 0 and (style == "gold" and 11 or 5) or 0
         box:SetSize(ic + gap + w, math.max(h, ic))
         box:SetScale(ClampScale(D().castScale))
-        box.icon:SetSize(math.max(1, ic), math.max(1, ic))
-        box.icon:SetShown(ic > 0 and (cur or box.example) and true or false)
+        -- in the bar: on the bar (over its back), its left end, as tall as the fill – the fill starts after it
+        local isz = inside and (h - 4) or ic
+        local iw = inside and (isz + 1) or 0
+        if box.icon.SetParent then box.icon:SetParent(inside and bar or box) end
+        box.icon:SetDrawLayer("ARTWORK", 2)
+        box.icon:ClearAllPoints()
+        if inside then box.icon:SetPoint("LEFT", bar, "LEFT", 2, 0) else box.icon:SetPoint("LEFT", box, "LEFT", 0, 0) end
+        box.icon:SetSize(math.max(1, isz), math.max(1, isz))
+        box.icon:SetShown(IconOn() and (cur or box.example) and true or false)
         box.iconEdge:SetShown(ic > 0)
         box.iconFrame:SetShown(ic > 0)
         Edge(bar.edgeF, bar, style)
@@ -14277,8 +14295,13 @@ do (function()
         bar:ClearAllPoints()
         bar:SetPoint("RIGHT", box, "RIGHT", 0, 0)
         bar:SetSize(w, h)
-        CW = w - 4
+        bar.clip:ClearAllPoints()
+        bar.clip:SetPoint("TOPLEFT", bar, "TOPLEFT", 2 + iw, -2)
+        bar.clip:SetPoint("BOTTOMRIGHT", bar, "BOTTOMRIGHT", -2, 2)
+        CW = w - 4 - iw
         bar.mover:SetSize(CW, h - 4)
+        bar.name:ClearAllPoints()
+        bar.name:SetPoint("LEFT", bar, "LEFT", 6 + iw, 0)
         bar.spark:SetSize(16, h * 2)
         local font = h >= 20 and "GameFontHighlight" or "GameFontHighlightSmall"
         ns.BarFont(bar.name, font); ns.BarFont(bar.time, font)
@@ -14317,7 +14340,9 @@ do (function()
             if button ~= "RightButton" then return end
             ns.ShowMenu(self, "Cast bar", {
                 { "Center  |cff9d9282(left – right; as high as it is)|r", function() ns.CenterOne(self) end },
-                { db().castIconShow == false and "Show its icon" or "Hide its icon", function() db().castIconShow = (db().castIconShow == false) and nil or false; ns.RefreshCast() end },
+                { (IconWhere() == "inside" and ns.PICK_TICK or ns.PICK_NONE) .. "Icon in the bar", function() db().castIconWhere, db().castIconShow = "inside", nil; ns.RefreshCast() end },
+                { (IconWhere() == "beside" and ns.PICK_TICK or ns.PICK_NONE) .. "Icon beside the bar", function() db().castIconWhere, db().castIconShow = "beside", nil; ns.RefreshCast() end },
+                { (IconWhere() == "none" and ns.PICK_TICK or ns.PICK_NONE) .. "No icon", function() db().castIconWhere, db().castIconShow = "none", nil; ns.RefreshCast() end },
                 { "Hide the cast bar", function() db().castBar = false; ns.RefreshCast() end },
                 { "Settings…", function() ns.OpenCastSettings() end },
             })
@@ -14543,7 +14568,7 @@ do (function()
         bar.spark:Show()
         pcall(bar.name.SetText, bar.name, c.name or "")      -- (in a fight it may be hidden: the text takes it)
         if not pcall(box.icon.SetTexture, box.icon, c.icon or 136243) then box.icon:SetTexture(136243) end
-        box.icon:SetShown(ns.CastIconSize() > 0)
+        box.icon:SetShown(IconOn())
         Lag(c)
         box:Show()
         Tick()
@@ -14785,7 +14810,7 @@ do (function()
             bar.name:SetText("Frostbolt")
             bar.time:SetText(Opt("castTotal") and "1.2 / 3.0" or "1.2")
             box.icon:SetTexture("Interface\\Icons\\Spell_Frost_FrostBolt02")
-            box.icon:SetShown(ns.CastIconSize() > 0)
+            box.icon:SetShown(IconOn())
             Lag({ dur = 3, lag = 0.12 })
             if box.fade then box.fade:Stop() end
             box:SetAlpha(math.max(0.1, math.min(1, tonumber(D().castAlpha) or 1)))
@@ -14922,7 +14947,20 @@ do (function()
         check("Wand shots", "the cast bar times your wand shots too, in their own colour (a hunter: Auto Shot) – the wand's own bar off meanwhile", "castWand", false)
             :SetScript("OnClick", function(self) ns.SetCastWand(self:GetChecked() and true or false); changed() end)
         heading("ON THE BAR")
-        check("Icon", "the spell's icon beside the bar", "castIconShow", true)
+        do   -- the icon: in the bar, beside it, or none
+            local lab = page:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+            lab:SetPoint("TOPLEFT", page, "TOPLEFT", L + 4, y - 4)
+            lab:SetText("Icon")
+            local b = FlatButton(page, "", 130, 20)
+            b:SetPoint("TOPLEFT", page, "TOPLEFT", CTRL, y - 1)
+            ns.PickButton(b, "Icon", { { "inside", "In the bar" }, { "beside", "Beside the bar" }, { "none", "None" } }, IconWhere,
+                function(v) db().castIconWhere, db().castIconShow = v, nil; changed() end)
+            local ih = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+            ih:SetPoint("LEFT", b, "RIGHT", 10, 0)
+            ih:SetText("the spell's icon – at the bar's left end, or beside it (its size: below)")
+            refresh[#refresh + 1] = function() b.Paint() end
+            y = y - 27
+        end
         check("Spell name", nil, "castName", true)
         check("Time", "what's left", "castTime", true)
         check("Total time too", "\"1.2 / 2.5\"", "castTotal", true)
@@ -14984,7 +15022,7 @@ do (function()
         normal:SetPoint("TOPLEFT", page, "TOPLEFT", L, y)
         y = y - 30
         heading("SIZE")
-        stepper("Icon size", "0 – 64 (0: none)", "castIcon", 24, 2, 0, 64, function(v) return tostring(math.floor(v)) end)
+        stepper("Icon size", "beside the bar: 0 – 64 · in the bar: as tall as it", "castIcon", 24, 2, 0, 64, function(v) return tostring(math.floor(v)) end)
         stepper("Width", "120 – 500", "castWidth", 240, 20, 120, 500, function(v) return tostring(math.floor(v)) end)
         stepper("Height", "12 – 40", "castHeight", 20, 2, 12, 40, function(v) return tostring(math.floor(v)) end)
         stepper("Size", "or the wheel over it, unlocked", "castScale", 1, 0.1, 0.6, 3, function(v) return Pct(v) end)
@@ -23219,6 +23257,8 @@ end)() end
 do (function()
     local NEWS = {   -- newest first
         { v = "2.51.0", items = {
+            { "Cast bar: the icon in the bar", "The spell's icon sits in the cast bar now, at its left end – as tall as the fill, the fill after it. Rather have it beside the bar, or none? Settings > Cast bar: Icon (or right-click the bar in Unlock bars).",
+              "Interface\\Icons\\Spell_Frost_FrostBolt02", function() ns.OpenWindow("castbar") end },
             { "Settings: on or off at a glance", "The pages on the left have an icon each, and a dot for each part you switch on or off: green – on, grey – off. Point at a page for what it is. Every page's sections look alike now: a gold title with a line under it.",
               "Interface\\Icons\\INV_Misc_Gear_01", function() if ns.OpenSettings then ns.OpenSettings() end end },
             { "Eating, Well Fed and the camp: a switch each", "The eating & drinking timer, the Well Fed timer and the sleeping bag & campfire are three switches now (Settings > WatchX). Switch the eating timer off – the Health & power bar shows what food and drink give – and a Well Fed food still says \"Well Fed in 7s\", the sleeping bag its stacks and the fire its time.",
