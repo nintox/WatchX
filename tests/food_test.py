@@ -33,6 +33,12 @@ print("    food line:", food.replace("\n", " | "))
 check("Chimaerok Chops" in food, "the food's name under the tile")
 check(ev('R.icon.TEX') == 777, "the food's own icon: " + str(ev('R.icon.TEX')))
 check("Well Fed in 8s" in food or "Well Fed in 9s" in food, "buff food: Well Fed in 8 s")
+# the eating timer off: a buff food's tile all the same (the Well Fed timer, its own switch); that off too: none
+ex('NS.db.eatTimer = false; NS.RefreshEating(); tick(0.3)')
+check(ev('WatchXEating:IsShown()') and "Well Fed in" in str(ev('R.food.__text')), "eating timer off: a Well Fed food still shows its Well Fed in …")
+ex('NS.db.eatFedTimer = false; NS.RefreshEating(); tick(0.3)')
+check(not ev('WatchXEating:IsShown()'), "…the Well Fed timer off too: nothing")
+ex('NS.db.eatTimer = nil; NS.db.eatFedTimer = nil; NS.RefreshEating(); tick(0.3)')
 ex('tick(9, 0.25)')
 check("Well Fed!" in str(ev('R.food.__text')), "after 10 s: Well Fed!")
 # plain food, not in the bags any more (the last one): no name, no countdown, the fork and knife

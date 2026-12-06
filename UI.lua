@@ -2261,8 +2261,10 @@ local function BuildSettings()
     module("Cooldown ready", "a cooldown back: its icon mid-screen, fading  ·  /wx pulse to test",
         function() return db().cdPulse ~= false end, function(v) db().cdPulse = v; if ns.RefreshCdPulse then ns.RefreshCdPulse() end end,
         function() ns.OpenProcSettings() end)
-    module("Eating & drinking timer", "time left and how much health / mana you'll get, mid-screen",
+    module("Eating & drinking timer", "the food or drink you're on, mid-screen: time left, how much health / mana you'll get  ·  the Health & power bar can show that too",
         function() return db().eatTimer ~= false end, function(v) db().eatTimer = v; if ns.RefreshEating then ns.RefreshEating() end end)
+    module("Well Fed timer", "a food that makes you Well Fed (or gives more kill XP): \"Well Fed in 7s\" while you eat it – with the eating timer off too",
+        function() return db().eatFedTimer ~= false end, function(v) db().eatFedTimer = v; if ns.RefreshEating then ns.RefreshEating() end end)
 
     section("YOUR CLASS")
     module("Class procs", "big text and icon: Overpower, Revenge, Execute, Clearcasting, Shadow Trance …  ·  /wx procs",
@@ -2315,6 +2317,8 @@ local function BuildSettings()
     module("New spell ranks", "learned a new rank: put it on your action bars? Yes or No (No is remembered)  ·  /wx spells",
         function() return db().rankCheck ~= false end, function(v) db().rankCheck = v; if v and ns.Ranks then ns.Ranks.Check("learn") end end,
         function() ns.OpenWindow("ranks") end)
+    module("Sleeping bag & campfire", "mid-screen while you camp: the sleeping bag's stacks (3/3: get up!) and the campfire's time",
+        function() return db().campTimer ~= false end, function(v) db().campTimer = v; if ns.RefreshEating then ns.RefreshEating() end end)
     module("Liminal Passage", "the scroll to a town: finds someone resting there and asks them for an invite  ·  /wx liminal",
         function() return db().liminalOn ~= false end, function(v) db().liminalOn = v; if not v and WatchXLiminal then WatchXLiminal:Hide() end end,
         function() if ns.Liminal then ns.Liminal.Open() end end, function() return "Open" end)
@@ -8434,7 +8438,10 @@ do
         WatchXAlertSpot = { "Alert", "alerts", own = true, extra = { "Normal size", function() if ns.AlertNormalSize then ns.AlertNormalSize() end end } },
         WatchXLeveling = { "XP boosts", "level", Off("levelHelper", function() if ns.RefreshLevel then ns.RefreshLevel() end end) },
         WatchXXPBar = { "XP bar", "level", Off("xpBar", function() if ns.RefreshXPBar then ns.RefreshXPBar() end end) },
-        WatchXEating = { "Eating & drinking timer", "main", Off("eatTimer", function() if ns.RefreshEating then ns.RefreshEating() end end) },
+        WatchXEating = { "Eating, drinking & camp", "main", function()   -- (all three: the food, Well Fed, the camp)
+            db().eatTimer, db().eatFedTimer, db().campTimer = false, false, false
+            if ns.RefreshEating then ns.Safe("hide", ns.RefreshEating) end
+        end },
         WatchXCombatText = { "+Combat / -Combat", "flow", Off("combatText") },
         WatchXRange = { "Range", "range", Off("plateRange", function() if ns.StartRange then ns.StartRange() end end) },
         WatchXShield = { "Shield", "shield", Off("shieldBar", function() if ns.UpdateShield then ns.UpdateShield() end end) },
@@ -11189,31 +11196,41 @@ do (function()
         end
     end
 
+    -- Three switches, each on its own (Settings > WatchX): the food and drink you're on (eatTimer), a food that gives
+    -- Well Fed or more kill XP – its "Well Fed in 7s" – even with that off (eatFedTimer), and the camp: the sleeping
+    -- bag and the campfire (campTimer). One place on the screen for all of them.
+    local function BuffFood(a)
+        if not (a.src and a.src.sid) then return false end
+        local learned = db().fedFood and db().fedFood[a.src.sid]
+        if learned then return true end
+        local fi = FoodInfo(a)
+        return fi ~= nil and fi.buff == true
+    end
     function Draw()
         if not ns.db then return end
-        if db().eatTimer == false and not moving then
+        local d = db()
+        local eat, fed, camp = d.eatTimer ~= false, d.eatFedTimer ~= false, d.campTimer ~= false
+        local function hide()
             if f then f:Hide() end
             if ft then ft:Hide() end   -- (the "drag to move" label goes with it when you lock)
-            return
         end
+        if not (eat or fed or camp) and not moving then hide() return end
         local list = Find()
-        if #list == 0 and not moving then
-            wipe(seen)
-            if f then f:Hide() end
-            if ft then ft:Hide() end
-            return
-        end
-        if not f then Build() end
+        if #list == 0 then wipe(seen) end
         local lines = {}
         for _, a in ipairs(list) do   -- drink first (the one you sit for), then food
-            if a.kind == "mp" or a.kind == "both" then lines[#lines + 1] = { a, "mp", "mana", "|cff4da6ff" } end
+            if eat and (a.kind == "mp" or a.kind == "both") then lines[#lines + 1] = { a, "mp", "mana", "|cff4da6ff" } end
         end
-        for _, a in ipairs(list) do
-            if a.kind == "hp" or a.kind == "both" then lines[#lines + 1] = { a, "hp", "health", "|cff40ff40" } end
+        for _, a in ipairs(list) do   -- (eating off: a buff food's tile all the same, for its Well Fed)
+            if (a.kind == "hp" or a.kind == "both") and (eat or (fed and BuffFood(a))) then
+                lines[#lines + 1] = { a, "hp", "health", "|cff40ff40" }
+            end
         end
         for _, a in ipairs(list) do   -- the camp: the sleeping bag's next stack, the fire's time
-            if a.kind == "bag" or a.kind == "fire" then lines[#lines + 1] = { a, "camp" } end
+            if camp and (a.kind == "bag" or a.kind == "fire") then lines[#lines + 1] = { a, "camp" } end
         end
+        if #lines == 0 and not moving then hide() return end
+        if not f then Build() end
         if #lines == 0 and moving then   -- unlocked: an example to place it by
             lines[1] = { { left = 20.2 }, "mp", "mana", "|cff4da6ff" }
         end
@@ -22750,8 +22767,12 @@ do (function()
                 function(v) db().rebuffOn = v; if ns.RefreshRebuff then ns.Safe("rebuff icons", ns.RefreshRebuff) end end),
             Tick("Buff warnings", "before a buff runs out", function() return db().buffWarn ~= false end, function(v) db().buffWarn = v end),
             Tick("…with a sound", "off: the warning without a sound", function() return db().buffSound ~= false end, function(v) db().buffSound = v end),
-            Tick("Eating and drinking timer", "time left, what you'll get", function() return db().eatTimer ~= false end,
+            Tick("Eating and drinking timer", "the food or drink you're on: time left, what you'll get", function() return db().eatTimer ~= false end,
                 function(v) db().eatTimer = v; if ns.RefreshEating then ns.RefreshEating() end end),
+            Tick("Well Fed timer", "a food that makes you Well Fed: \"Well Fed in 7s\" – with the eating timer off too", function() return db().eatFedTimer ~= false end,
+                function(v) db().eatFedTimer = v; if ns.RefreshEating then ns.RefreshEating() end end),
+            Tick("Sleeping bag & campfire", "while you camp: the bag's stacks, the fire's time", function() return db().campTimer ~= false end,
+                function(v) db().campTimer = v; if ns.RefreshEating then ns.RefreshEating() end end),
             Tick("New spell ranks", "put them on your bars? Yes or No", function() return db().rankCheck ~= false end,
                 function(v)
                     db().rankCheck = v
@@ -23055,6 +23076,8 @@ end)() end
 do (function()
     local NEWS = {   -- newest first
         { v = "2.51.0", items = {
+            { "Eating, Well Fed and the camp: a switch each", "The eating & drinking timer, the Well Fed timer and the sleeping bag & campfire are three switches now (Settings > WatchX). Switch the eating timer off – the Health & power bar shows what food and drink give – and a Well Fed food still says \"Well Fed in 7s\", the sleeping bag its stacks and the fire its time.",
+              "Interface\\Icons\\INV_Misc_Fork&Knife", function() ns.OpenWindow("main") end },
             { "Cast bar: your wand shots in it", "Switch on Wand shots (Settings > Cast bar) and while you shoot your wand the cast bar fills to your next shot – a hunter's Auto Shot too – in a colour of its own: purple, or pick yours on the same page (the Wand swatch). A spell you cast goes first, the next shot after it. The wand timer's own bar goes off meanwhile – one place for your shots – and is back as it was when you switch Wand shots off.",
               "Interface\\Icons\\INV_Wand_07", function() if ns.SetCastWand then ns.SetCastWand(true) end; ns.OpenWindow("castbar") end },
             { "Combat text: the game's own numbers, if you like", "Your hits on a mob can now also be the game's own numbers – landing with the bolt, the killing blow too – with the spell's icon rising beside each. WatchX's own numbers over your target stay the first choice. Chosen, the game's numbers are switched on for you at every login, on every PC (they turned off on a new one), and kept as your choice. Settings > Combat text: Your hits on a mob; Icon beside the number moves the icon.",

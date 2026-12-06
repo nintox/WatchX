@@ -115,6 +115,14 @@ mt = ev('tentIcon() and tentIcon():GetAttribute("macrotext1")')
 check(d and d.use and d.use.id == 289439 and mt == "/use Pouch of Violet Dust", "picked: a click uses the toy by its name (%s)" % mt)
 ex('TOYS = {}; NS.db.levelPick.tent = nil; NS.LevelDirty()')
 check(not any(o.id == 289439 for o in tentopts()), "not yours (or taken away after the celebration): not in the list")
+# the eating timer off (the Health & power bar shows food and drink): the camp's tile mid-screen all the same –
+# its own switch, Sleeping bag & campfire
+ex('AURAS = { A("Welcoming Campfire", 1289723, 40) }; NS.db.eatTimer = false; NS.RefreshEating(); tick(0.3)')
+check(ev('WatchXEating and WatchXEating:IsShown() and WatchXEating.rows[1]:IsShown()') and "Campfire" in str(ev('WatchXEating.rows[1].pct.__text')),
+      "eating timer off: the campfire still mid-screen")
+ex('NS.db.campTimer = false; NS.RefreshEating(); tick(0.3)')
+check(not ev('WatchXEating:IsShown()'), "…Sleeping bag & campfire off: not")
+ex('NS.db.eatTimer = nil; NS.db.campTimer = nil; NS.RefreshEating()')
 errs = errors(ev)
 check(len(errs) == 0, "no Lua errors " + (str(errs[0])[:300] if errs else ""))
 print("camp:", "ALL PASSED" if not fails else "%d FAILED" % len(fails))
