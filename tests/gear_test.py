@@ -137,6 +137,12 @@ check(ev('WatchXGearTrinket1.wait:IsShown()'), "…the waiting one shown on its 
 ex('COMBAT = false; fire("PLAYER_REGEN_ENABLED"); tick(0.5, 0.1)')
 check(ev('WORN[13]') == 101 and ev('NS.Gear.pending[13]') is None, "the fight over: it goes on")
 
+# a trinket you wear, hovered: its swap list only while All your trinkets is off (on: they're all on screen)
+ex('if WatchXGearFlyout then WatchXGearFlyout:Hide() end; WatchXGearTrinket1:GetScript("OnEnter")(WatchXGearTrinket1)')
+check(ev('WatchXGearAll:IsShown()') and not ev('WatchXGearFlyout and WatchXGearFlyout:IsShown()'), "All your trinkets on: no swap list over a worn trinket")
+ex('NS.Gear.HideTip(); NS.Gear.SetOpt("gearAll", false); WatchXGearTrinket1:GetScript("OnEnter")(WatchXGearTrinket1)')
+check(ev('WatchXGearFlyout:IsShown()'), "…off: hover a worn trinket – its swap list")
+ex('WatchXGearFlyout:Hide(); NS.Gear.HideTip(); NS.Gear.SetOpt("gearAll", true)')
 # hover a slot: what you carry for it – click one to wear it
 ex('NS.Gear.ShowFly(WatchXGearSlot1, 1)')
 check(ev('WatchXGearFlyout:IsShown()') and ev('WatchXGearFlyout.btns[1].id') == 302 and not ev('WatchXGearFlyout.btns[2] and WatchXGearFlyout.btns[2]:IsShown()'),

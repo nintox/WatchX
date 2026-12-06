@@ -1036,7 +1036,8 @@ local function SlotButton(parent, slot, name)
     b:HookScript("OnEnter", function(self)
         if ns.IsMoving and ns.IsMoving() then return end
         G.Tip(self, "ANCHOR_TOP", Worn(self.slot), self.slot, { { "Click: use it" } }, G.SLOTS[self.slot][1] .. ": empty")
-        G.ShowFly(self, self.slot)
+        -- a trinket you wear: its swap list only while All your trinkets is off (on, they're all on screen already)
+        if not ((self.slot == 13 or self.slot == 14) and G.AllOpen()) then G.ShowFly(self, self.slot) end
     end)
     b:HookScript("OnLeave", function() G.HideTip() end)
     return b
@@ -1054,6 +1055,8 @@ end
 
 -- ---------------------------------------------------------------- the three bars
 local bar, active, all, setbar
+-- All your trinkets on screen: every trinket is there already
+function G.AllOpen() return all ~= nil and all:IsShown() and Want("gearAll") end
 local function Lay(holder, btns, n, cols)
     local size, GAP = G.Size(holder.which), G.Gap(holder.which)
     cols = math.max(1, math.min(cols, math.max(1, n)))
@@ -1400,9 +1403,9 @@ function ns.BuildGearSettings()
         function() return G.On() end, G.Set)
     page.bar = switch("Gear bar", "a button for each slot ticked below – click: use it · hover: swap it",
         function() return Opt("gearBar") ~= false end, function(v) G.SetOpt("gearBar", v) end)
-    page.active = switch("Trinkets you wear", "your two trinkets – click: use it (in a fight too) · hover: swap it",
+    page.active = switch("Trinkets you wear", "your two trinkets – click: use it (in a fight too) · hover: swap it (with All your trinkets off)",
         function() return Opt("gearActive") ~= false end, function(v) G.SetOpt("gearActive", v) end)
-    page.all = switch("All your trinkets", "always open – left-click: left slot · right-click: right slot · Ctrl: its queue",
+    page.all = switch("All your trinkets", "always open – left-click: left slot · right-click: right slot · Ctrl: its queue  ·  on: no swap list over the ones you wear",
         function() return Opt("gearAll") ~= false end, function(v) G.SetOpt("gearAll", v) end)
     page.sets = switch("Gear sets", "one button – hover it: your other sets (the game's, Character > Equipment Manager), click one to wear it",
         function() return Opt("gearSets") ~= false end, function(v) G.SetOpt("gearSets", v) end)
