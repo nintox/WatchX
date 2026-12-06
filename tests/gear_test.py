@@ -90,7 +90,7 @@ check(ev('WatchXGearTrinket1:GetAttribute("type")') == "item" and ev('WatchXGear
       "click a slot: the game's own use of what you wear there (in a fight too)")
 check(ev('WatchXGearSlot16:GetAttribute("item")') == "16" and ev('WatchXGearSlot16:GetAttribute("type")') is None
       and ev('WatchXGearTrinket2:GetAttribute("type")') is None,
-      "…but a piece with no Use: (a weapon, Mark of the Chosen) is never used: the game stood still a second each press")
+      "…but a piece with no Use: (a weapon, Mark of the Chosen) is never used: nothing to ask the game for")
 check(ev('NS.Gear.Size()') == 44 and ev('WatchXGearTrinket1:GetWidth()') == 44, "its size: your action buttons' as you see them (36 and their edge: 44)")
 check(ev('(select(4, WatchXGearTrinket2:GetPoint(1)))') == 50, "…as far apart as yours (their step, 50): a row of them lines up with your bar")
 ex('for i = 1, 3 do _G["ActionButton" .. i].W = 45; _G["ActionButton" .. i].L = 400 + (i - 1) * 60 end; NS.Gear.Layout()')

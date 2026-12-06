@@ -379,8 +379,8 @@ function G.FixMoveKeys()
     ns.Print("Gear: " .. table.concat(fixed, ", ") .. " move you again – a trinket key had taken them. Sorry!")
 end
 -- a piece with a Use: (nil: nothing worn there). One without – Carrot on a Stick, Mark of the Chosen – is never
--- "used": asking the game to use what can't be used held the whole game still about a second each press.
--- (Its data not loaded yet, or hidden: as if it had one – the next paint asks again.)
+-- "used": nothing to ask the game for. (Its data not loaded yet, or hidden: as if it had one – the next paint asks
+-- again.) (A hang on Mouse 4 / 5 in a test was a Mac mouse tool turning the side buttons into Back / Forward.)
 function G.HasUse(id)
     if not id then return false end
     local f = (C_Item and C_Item.GetItemSpell) or GetItemSpell
