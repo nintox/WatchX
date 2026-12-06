@@ -13958,7 +13958,7 @@ do (function()
         heading("BARS")
         check("Swing timer", "your melee swings – one bar with a two-hander", "swingTimer", true)
         check("Off-hand bar", "a weapon in each hand: a second bar for the off hand", "swingOffhand", true)
-        check("Wand timer", "on a bar of their own (a hunter: Auto Shot)  ·  in the cast bar: Cast bar > Wand shots", "wandTimer", true)
+        check("Wand timer", "on a bar of their own (a hunter: Auto Shot)  ·  or in the cast bar: Cast bar > Wand shots", "wandTimer", true)
         check("Hide the game's own swing bar", "while WatchX's is on – put back when you switch WatchX's off", "swingHideBlizz", true)
         heading("LOOK")
         refresh[#refresh + 1] = ns.BarFontRow(page, L + 4, CTRL, y); y = y - 27   -- (one font for all the bars)
@@ -14431,6 +14431,22 @@ do (function()
     -- shot, PLAYER_SWING), the wand's own bar on or off. A spell you cast goes first; the next shot after it.
     local wandTimer
     function ns.CastWandOn() return On() and D().castWand == true or false end
+    -- switched on: the wand's own bar (Swing & wand timer) off meanwhile – one place for them – and the cast bar on;
+    -- switched off: the wand's own bar back as it was
+    function ns.SetCastWand(v)
+        local d = D()
+        if v then
+            if d.castWand ~= true then d.wandTimerWas = d.wandTimer ~= false end
+            d.castWand, d.wandTimer = true, false
+            d.castBar = true
+        else
+            d.castWand = false
+            if d.wandTimerWas then d.wandTimer = nil end
+            d.wandTimerWas = nil
+        end
+        ns.RefreshCast()
+        if ns.RefreshSwing then ns.RefreshSwing() end
+    end
     local function WandIcon(kind)
         local ok, t = pcall(GetInventoryItemTexture, "player", 18)   -- (the wand itself, in the ranged slot)
         t = ok and Plain(t) or nil
@@ -14595,7 +14611,13 @@ do (function()
     end
     ev:RegisterEvent("PLAYER_ENTERING_WORLD")
     ev:HookScript("OnEvent", function(_, e)
-        if e == "PLAYER_ENTERING_WORLD" and C_Timer then C_Timer.After(1, function() ns.Safe("cast bar", BlizzCast) end) end
+        if e ~= "PLAYER_ENTERING_WORLD" then return end
+        local d = db()   -- (Wand shots on from before it took the wand's own bar off: off now, once)
+        if d and d.castWand == true and d.wandTimerWas == nil and d.wandTimer ~= false then
+            d.wandTimer, d.wandTimerWas = false, true
+            if ns.RefreshSwing then ns.RefreshSwing() end
+        end
+        if C_Timer then C_Timer.After(1, function() ns.Safe("cast bar", BlizzCast) end) end
     end)
     ns.CastBlizzBar = BlizzCast
 
@@ -14721,6 +14743,7 @@ do (function()
             cb:SetScript("OnClick", function(self) db()[key] = self:GetChecked() and true or false; changed() end)
             refresh[#refresh + 1] = function() cb:SetChecked(get()) end
             y = y - rowH
+            return cb
         end
         local function stepper(label, hint, key, default, step, lo, hi, fmt)
             local lab = page:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
@@ -14749,7 +14772,8 @@ do (function()
         heading("CAST BAR")
         check("Cast bar", "your own casts and channels, mid-screen", "castBar", false)
         check("Hide the game's cast bar", "while WatchX's is on – back when you switch it off", "castHideBlizz", true)
-        check("Wand shots", "while you shoot your wand it fills to your next shot, in its own colour (a hunter: Auto Shot)", "castWand", false)
+        check("Wand shots", "while you shoot your wand it fills to your next shot, in its own colour (a hunter: Auto Shot) – the wand's own bar off meanwhile", "castWand", false)
+            :SetScript("OnClick", function(self) ns.SetCastWand(self:GetChecked() and true or false); changed() end)
         heading("ON IT")
         check("Icon", "the spell's icon beside the bar", "castIconShow", true)
         check("Spell name", nil, "castName", true)
@@ -22619,8 +22643,8 @@ do (function()
           ticks = {
             Tick("Cast bar", "your casts: icon, time, latency", function() return db().castBar == true end,
                 function(v) db().castBar = v; if ns.RefreshCast then ns.RefreshCast() end end),
-            Tick("…your wand shots in it", "while you shoot your wand the cast bar fills to the next shot, in its own colour (a hunter's: Auto Shot) – with the cast bar on", function() return db().castWand == true end,
-                function(v) db().castWand = v; if ns.RefreshCast then ns.RefreshCast() end end),
+            Tick("…your wand shots in it", "while you shoot your wand the cast bar fills to the next shot, in its own colour (a hunter: Auto Shot) – in place of the wand timer's own bar", function() return db().castWand == true end,
+                function(v) if ns.SetCastWand then ns.SetCastWand(v) else db().castWand = v end end),
             Tick("Swing timer", "your next melee swing", function() return db().swingTimer ~= false end,
                 function(v) db().swingTimer = v; if ns.RefreshSwing then ns.RefreshSwing() end end),
             Tick("Wand timer", "your next wand shot (a hunter's: Auto Shot)", function() return db().wandTimer ~= false end,
@@ -23031,8 +23055,8 @@ end)() end
 do (function()
     local NEWS = {   -- newest first
         { v = "2.51.0", items = {
-            { "Cast bar: your wand shots in it", "Switch on Wand shots (Settings > Cast bar) and while you shoot your wand the cast bar fills to your next shot – a hunter's Auto Shot too – in a colour of its own: purple, or pick yours on the same page (the Wand swatch). A spell you cast goes first, the next shot after it. The wand's own bar (Swing & wand timer) stays as you have it – switch it off there if the cast bar is enough.",
-              "Interface\\Icons\\INV_Wand_07", function() db().castWand = true; if not db().castBar then db().castBar = true end; if ns.RefreshCast then ns.RefreshCast() end; ns.OpenWindow("castbar") end },
+            { "Cast bar: your wand shots in it", "Switch on Wand shots (Settings > Cast bar) and while you shoot your wand the cast bar fills to your next shot – a hunter's Auto Shot too – in a colour of its own: purple, or pick yours on the same page (the Wand swatch). A spell you cast goes first, the next shot after it. The wand timer's own bar goes off meanwhile – one place for your shots – and is back as it was when you switch Wand shots off.",
+              "Interface\\Icons\\INV_Wand_07", function() if ns.SetCastWand then ns.SetCastWand(true) end; ns.OpenWindow("castbar") end },
             { "Combat text: the game's own numbers, if you like", "Your hits on a mob can now also be the game's own numbers – landing with the bolt, the killing blow too – with the spell's icon rising beside each. WatchX's own numbers over your target stay the first choice. Chosen, the game's numbers are switched on for you at every login, on every PC (they turned off on a new one), and kept as your choice. Settings > Combat text: Your hits on a mob; Icon beside the number moves the icon.",
               "Interface\\Icons\\Ability_Hunter_SniperShot", function() if ns.Flow then ns.Flow.SetWhere("game"); if not ns.Flow.On() then ns.Flow.Set(true) end ns.OpenWindow("flow") end end },
             { "Settings: every choice from a list", "A choice in the settings – a frame, a look, where something shows, your tooltips – is now one button: click it and they're all listed, the one in use ticked; pick one. A button with » only ever takes you to another page. Things that were on the first page twice are on their own page only.",

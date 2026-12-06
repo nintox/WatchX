@@ -201,6 +201,15 @@ check(ev('shown()') and ev('NS.SwingBars()[3]:IsShown()'), "the wand's own bar o
 ex('NS.db.castWand = false; NS.RefreshCast(); tick(0.1, 0.1)')
 check(not ev('shown()') and ev('NS.SwingBars()[3]:IsShown()'), "wand shots switched off: out of the cast bar at once, the wand's own bar kept")
 ex('fire("STOP_AUTOREPEAT_SPELL"); tick(3, 0.1); NS.db.castFX = nil; NS.db.castWand = nil')
+# switched on (its switch): the wand's own bar off meanwhile – one place for them; off: back as it was
+ex('NS.db.castWand = nil; NS.db.wandTimer = nil; NS.db.wandTimerWas = nil; NS.SetCastWand(true); NS.StartMove(); tick(0.2, 0.1)')
+check(ev('NS.db.castWand') is True and ev('NS.db.wandTimer') is False, "Wand shots on: the wand timer's own bar off")
+check(not ev('NS.SwingBars()[3]:IsShown()'), "…unlocked: no wand bar of its own to place (the swing bar's only)")
+ex('NS.StopMove(); NS.SetCastWand(false)')
+check(ev('NS.db.castWand') is False and ev('NS.db.wandTimer') is not False, "Wand shots off: the wand's own bar back")
+ex('NS.db.wandTimer = false; NS.SetCastWand(true); NS.SetCastWand(false)')
+check(ev('NS.db.wandTimer') is False, "…as it was (off before: off still)")
+ex('NS.db.wandTimer = nil; NS.db.castWand = nil')
 # the settings: its switch, the Wand swatch
 ex('NS.OpenCastSettings(); tick(0.2, 0.1)')
 txt = ev('''(function() local out = {} for _, f in ipairs(FRAMES) do local p = f while p and p ~= WatchXCastOptions do p = p.__parent end
@@ -222,12 +231,13 @@ check(ev('NS.db.castBar') is False, "right-click the cast bar: hide it")
 ex('NS.StopMove(); NS.db.swingTimer = nil')
 # logging in with it on: the game's cast bar off from the start (it showed both – seen in game)
 lua, ex, ev = load(extra_stubs='''
-WatchXDB = { castBar = true }
+WatchXDB = { castBar = true, castWand = true }
 PlayerCastingBarFrame = CreateFrame("StatusBar", "PlayerCastingBarFrame", UIParent)
 PlayerCastingBarFrame.unit = "player"
 function PlayerCastingBarFrame:SetUnit(u) self.unit = u; if not u then self:Hide() end end
 ''')
 check(ev('PlayerCastingBarFrame.unit') is None, "logged in with WatchX's on: the game's cast bar off from the start")
+check(ev('NS.db.wandTimer') is False and ev('NS.db.wandTimerWas') is True, "Wand shots on from before: the wand's own bar off now (once), back when they're switched off")
 err = errors(ev)
 check(not err, "no Lua errors" + ("" if not err else ": " + str(err)))
 print("castbar:", "ALL PASSED" if not fails else "%d FAILED" % len(fails))
