@@ -553,8 +553,9 @@ local function Skin(b, secure)
     if K.Backdrop(b.frame, { edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border", edgeSize = 12 }) then
         b.frame:SetBackdropBorderColor(K.EDGE[1], K.EDGE[2], K.EDGE[3], 1)
     end
-    b.tag = b.frame:CreateFontString(nil, "OVERLAY", "NumberFontNormalSmall")
-    b.tag:SetPoint("TOPLEFT", b, "TOPLEFT", EDGE_PAD + 1, -EDGE_PAD - 1)
+    b.tag = b.frame:CreateFontString(nil, "OVERLAY", "NumberFontNormal")   -- (L / R: big enough to see, outlined)
+    b.tag:SetPoint("TOPLEFT", b, "TOPLEFT", EDGE_PAD + 2, -EDGE_PAD - 1)
+    if b.tag.SetShadowOffset then b.tag:SetShadowColor(0, 0, 0, 1); b.tag:SetShadowOffset(1, -1) end
     b.badge = b.frame:CreateFontString(nil, "OVERLAY", "NumberFontNormalSmall")
     b.badge:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", -EDGE_PAD - 1, EDGE_PAD + 1)
     b.wait = b.frame:CreateTexture(nil, "OVERLAY")   -- (a swap waiting for the fight to end)
@@ -675,9 +676,11 @@ function G.HideTip()
     if tip then tip:Hide() end
     GameTooltip:Hide()
 end
--- the theme's highlight (gold – silver – light grey) for what you wear
+-- the theme's highlight for what you wear: gold – silver white – white (clear against the dark look's grey edges)
 local function Lit()
-    if ns.Tone then return ns.Tone(1, 0.82, 0.2, 1) end
+    local t = ns.ThemeName and ns.ThemeName()
+    if t == "dark" then return 1, 1, 1, 1 end
+    if t == "era" then return 0.92, 0.94, 1, 1 end
     return 1, 0.82, 0.2, 1
 end
 local function LitHex() local r, g, b = Lit() return ("|cff%02x%02x%02x"):format(r * 255, g * 255, b * 255) end
