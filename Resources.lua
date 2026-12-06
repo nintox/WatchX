@@ -1315,16 +1315,13 @@ function ns.BuildResourceSettings()
         local b = K.Button(page, "", 130, 20)
         b:SetPoint("TOPLEFT", page, "TOPLEFT", CTRL, y - 1)
         local function get() local v = db()[key]; return names[v or ""] and v or default end
-        b:SetScript("OnClick", function()
-            local cur, nextV = get(), order[1]
-            for i, v in ipairs(order) do if v == cur then nextV = order[i % #order + 1] end end
-            db()[key] = nextV
-            changed()
-        end)
+        local opts = {}
+        for _, v in ipairs(order) do opts[#opts + 1] = { v, names[v] } end
+        ns.PickButton(b, lab, opts, get, function(v) db()[key] = v; changed() end)
         local h = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
         h:SetPoint("LEFT", b, "RIGHT", 10, 0)
         h:SetText(hint)
-        refresh[#refresh + 1] = function() b:SetText(names[get()]) end
+        refresh[#refresh + 1] = function() b.Paint() end
         y = y - 27
     end
 
@@ -1344,15 +1341,15 @@ function ns.BuildResourceSettings()
     y = y - 27
     ns.GoRow(page, L + 4, CTRL, y, "Your shields", "shield", "Shield", "on the health bar, their own bar, or both – its page")
     y = y - 27
-    cycle("Order", "which bar goes on top – your health, or your mana (rage, energy)", "resOrder", "hp", { "hp", "mp" },
+    cycle("Order", "which of the two bars is on top", "resOrder", "hp", { "hp", "mp" },
         setmetatable({ hp = "Health on top" }, { __index = function(_, k) if k == "mp" then return R.PowerWord() .. " on top" end end }))
-    cycle("When", "in a fight and when you're not full · only in a fight · faded out of a fight · always", "resShow", "fight",
+    cycle("When", "when the bars show", "resShow", "fight",
         { "fight", "combat", "fade", "always" },
-        { fight = "Fight or not full", combat = "Only in a fight", fade = "Faded out of fight", always = "Always" })
-    stepper("Faded to", "out of a fight, with When: Faded – 10% (almost gone) to 90%", "resFade", 0.3, 0.1, 0.1, 0.9,
+        { fight = "In a fight or not full", combat = "Only in a fight", fade = "Faded out of a fight", always = "Always" })
+    stepper("Faded to", "with When: Faded out of a fight – 10% (almost gone) to 90%", "resFade", 0.3, 0.1, 0.1, 0.9,
         function(v) return math.floor(v * 100 + 0.5) .. "%" end)
-    cycle("Numbers on it", "both: the values on the left (2,340 / 3,000), the % on the right – or one of them", "resText", "both",
-        { "both", "pct", "value", "none" }, { both = "Both", pct = "Percent", value = "Values", none = "None" })
+    cycle("Numbers on it", "values on the left (2,340 / 3,000), percent on the right", "resText", "both",
+        { "both", "pct", "value", "none" }, { both = "Values and percent", pct = "Percent", value = "Values", none = "None" })
     heading("SIZE")
     local function pct(v) return math.floor(v * 100 + 0.5) .. "%" end
     stepper("Width", "80 – 500 · normal 200", "resWidth", 200, 10, 80, 500)
@@ -1360,14 +1357,14 @@ function ns.BuildResourceSettings()
     stepper("Size", "or the wheel over it, unlocked", "resScale", 1, 0.1, 0.6, 3, pct)
     heading("LOOK")
     refresh[#refresh + 1] = ns.BarFontRow(page, L + 4, CTRL, y); y = y - 27   -- (one font for all the bars)
-    cycle("Frame", "gold (like WatchX's others) · thin · none", "resFrame", "gold", { "gold", "thin", "none" },
+    cycle("Frame", "the edge round the bars", "resFrame", "gold", { "gold", "thin", "none" },
         { gold = "Gold", thin = "Thin", none = "None" })
     stepper("Background", "0%: just the bars", "resBg", 0.85, 0.1, 0, 1, pct)
     stepper("Opacity", "how see-through the whole thing is", "resAlpha", 1, 0.1, 0.1, 1, pct)
-    cycle("Effect", "Glow (their colours) · Ember · Frost · Arcane · Fel · Holy · Plain – crisp, bright at its edge", "resFX", "glow",
+    cycle("Effect", "a light in the fill – Plain: none", "resFX", "glow",
         ns.FX_ORDER, ns.FX_NAMES)
-    cycle("Bar", "Plain only: the game's own · a shiny one · soft shade · one flat colour", "resTexture", "game", { "game", "shiny", "matte", "flat" },
-        { game = "Game", matte = "Matte", shiny = "Shiny", flat = "Flat" })
+    cycle("Bar", "the bar's texture – with Effect: Plain", "resTexture", "game", { "game", "shiny", "matte", "flat" },
+        { game = "The game's", matte = "Matte", shiny = "Shiny", flat = "Flat colour" })
     local function swatch(lab, key, def, hint)
         local l = page:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
         l:SetPoint("TOPLEFT", page, "TOPLEFT", L + 4, y - 4)

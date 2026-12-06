@@ -1239,6 +1239,31 @@ function ns.ShowMenu(anchor, title, items)
     menu:Show()
 end
 
+-- A choice, the same everywhere: the button says what's chosen, with a "v"; a click lists them all – the chosen one
+-- ticked – and you pick one. (A button with "»" only ever takes you to another page.)
+-- opts: { { value, "Label", "a short word on it (grey)" }, … } or a function giving them.
+ns.PICK_TICK, ns.PICK_NONE = "|TInterface\\RaidFrame\\ReadyCheck-Ready:14|t ", "|T:14:14|t "
+function ns.PickButton(b, title, opts, get, set, after)
+    local function list() return type(opts) == "function" and opts() or opts end
+    local function label(v)
+        for _, o in ipairs(list()) do if o[1] == v then return o[2] end end
+        local first = list()[1]
+        return first and first[2] or "?"
+    end
+    function b.Paint() SetButtonText(b, label(get()) .. "  |cff999999v|r") end
+    b:SetScript("OnClick", function(self)
+        local cur, items = get(), {}
+        for _, o in ipairs(list()) do
+            items[#items + 1] = { (o[1] == cur and ns.PICK_TICK or ns.PICK_NONE) .. o[2] .. (o[3] and ("  |cff808080" .. o[3] .. "|r") or ""),
+                function() set(o[1]); b.Paint(); if after then after(o[1]) end end }
+        end
+        ns.ShowMenu(self, title, items)
+    end)
+    b:HookScript("OnShow", function() b.Paint() end)
+    b.Paint()
+    return b
+end
+
 -- The menu for one player: KOS, avoid, the guild, a note, forget.
 function ns.EnemyMenu(anchor, key)
     local r = ns.db.enemies[key]
@@ -22461,7 +22486,7 @@ do (function()
     local function Druid() return select(2, UnitClass("player")) == "DRUID" end
     local function Res() if ns.RefreshResources then ns.RefreshResources() end end
     local function Where(m) return function() return ns.Flow ~= nil and ns.Flow.Where() == m end end
-    local function SetWhere(m) return function(v) if v and ns.Flow then ns.Flow.SetWhere(m) end end end   -- (one of two: on stays on)
+    local function SetWhere(m) return function(v) if v and ns.Flow then ns.Flow.SetWhere(m) end end end   -- (one of three: on stays on)
     local PAGES = {
         { title = "Welcome to WatchX", logo = true,
           text = "A PvP addon for World of Warcraft: Forever.\n\nWatchX keeps an eye on the players around you, warns you about the ones that matter – kill on sight, bounties, stealth – and shares what you see with your guild and friends.\n\nThis guide takes a minute: one page for each part, with a picture and ticks to switch it on or off. You can change all of it later in the settings.",
@@ -22603,14 +22628,15 @@ do (function()
                     Res()
                 end) } },
         { title = "Combat text", img = "combat",
-          text = "Your hits, heals, loot, XP, reputation and honor rising on screen, each with its icon – in place of the game's own numbers. Your hits on your target show one of two ways: the game's own numbers over the mob with WatchX's icon beside each, or in a place of your own.\n\nIn a fight too: +Combat / -Combat, a big KILLING BLOW, and a line when a buff is dispelled.",
+          text = "Your hits, heals, loot, XP, reputation and honor rising on screen, each with its icon – in place of the game's own numbers. Your hits on a mob show one of three ways: WatchX's own numbers rising over it (each with its icon), the game's own numbers with WatchX's icon beside each, or in a place of your own.\n\nIn a fight too: +Combat / -Combat, a big KILLING BLOW, and a line when a buff is dispelled.",
           how = { "|cffffd100Settings > Combat text|r – where your hits show, each lane, the font and size",
                   "|cffffd100/wx flow test|r – a test · |cffffd100/wx kb · /wx dispel|r – the others",
                   "|cffffd100Unlock bars|r – move each lane, the wheel sizes it" },
           ticks = {
             Tick("Combat text", "hits, heals, loot, XP with icons – the game's own off", function() return db().flowOn == true end,
                 function(v) if ns.Flow then ns.Flow.Set(v) else db().flowOn = v end end),
-            Tick("…the game's numbers, WatchX's icon", "the game draws your hits over the mob, WatchX the spell's icon by each", Where("game"), SetWhere("game")),
+            Tick("…your hits over your target", "WatchX's numbers rising from the mob, an icon by each", Where("target"), SetWhere("target")),
+            Tick("…the game's numbers", "the game draws your hits over the mob, WatchX the spell's icon by each", Where("game"), SetWhere("game")),
             Tick("…your hits in your own place", "a lane you drag anywhere (Unlock bars)", Where("lane"), SetWhere("lane")),
             Tick("…your pet's hits", "a little smaller, its face beside them", function() return db().flowPet ~= false end,
                 function(v) db().flowPet = v; if ns.Flow and ns.Flow.Refresh then ns.Flow.Refresh() end end),
@@ -22939,7 +22965,7 @@ end)() end
 do (function()
     local NEWS = {   -- newest first
         { v = "2.51.0", items = {
-            { "Combat text: the game's numbers with WatchX's icon", "Your hits on a mob can now be the game's own numbers – landing with the bolt, the killing blow too – with the spell's icon rising beside each. It replaces WatchX's own numbers over your target. Chosen, the game's numbers are switched on for you at every login, on every PC (they turned off on a new one). Settings > Combat text: The game's numbers, WatchX's icon; Icon beside the number moves the icon.",
+            { "Combat text: the game's own numbers, if you like", "Your hits on a mob can now also be the game's own numbers – landing with the bolt, the killing blow too – with the spell's icon rising beside each. WatchX's own numbers over your target stay the first choice. Chosen, the game's numbers are switched on for you at every login, on every PC (they turned off on a new one), and kept as your choice. Settings > Combat text: Your hits on a mob; Icon beside the number moves the icon.",
               "Interface\\Icons\\Ability_Hunter_SniperShot", function() if ns.Flow then ns.Flow.SetWhere("game"); if not ns.Flow.On() then ns.Flow.Set(true) end ns.OpenWindow("flow") end end },
             { "Warning cards: only the ones that matter", "The card mid-screen can now be for KOS, WANTED and stealth alone – every other enemy goes in the Enemies list only, no card. Settings > Enemies list > Warnings: Cards for – Every enemy, or KOS, WANTED & stealth.",
               "Interface\\Icons\\Ability_Stealth", function() if ns.OpenWindow then ns.OpenWindow("enemies") end end },
@@ -23064,7 +23090,7 @@ do (function()
         } },
         { v = "2.48.6", items = {
             { "Combat text: over your target", "Your hits can now rise from your target itself – from its nameplate, like the game's own numbers – with WatchX's twist: each with its icon and its school's colour, fanned out left and right as they rise, crits big in the middle. Settings > Combat text > Over your target (it needs enemy nameplates; without one: the right lane).",
-              "Interface\\Icons\\Ability_Hunter_SniperShot", function() if ns.Flow then ns.Flow.SetWhere("game"); if not ns.Flow.On() then ns.Flow.Set(true) end ns.OpenWindow("flow") end end },
+              "Interface\\Icons\\Ability_Hunter_SniperShot", function() if ns.Flow then ns.Flow.SetWhere("target"); if not ns.Flow.On() then ns.Flow.Set(true) end ns.OpenWindow("flow") end end },
             { "Combat text: your DoTs' ticks", "Damage over time shows each tick, not only the first – in a group too – with the spell's own icon: WatchX keeps an eye on your DoTs on your target. /wx flow why: the next hits the game tells of on your target, and whether they're shown.",
               "Interface\\Icons\\Spell_Shadow_AbominationExplosion", function() if ns.Flow then if not ns.Flow.On() then ns.Flow.Set(true) end ns.Flow.Demo() end end },
         } },

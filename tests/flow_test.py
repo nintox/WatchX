@@ -332,7 +332,6 @@ check(ev('NS.Flow.Lane("out").onPlates') >= 5, "…counted on the plate")
 ex('tick(0.2); fire("NAME_PLATE_UNIT_REMOVED", "nameplate3")')
 check(ev('NS.Flow.Lane("out").onPlates') == 0 and not ev('last("out").line:IsShown()'),
       "its nameplate gone (dead): its icons with it – the game's own number shows the killing blow")
-check(ev('NS.Flow.Fell') is None and ev('NS.Flow.HOLD') is None, "…WatchX's own killing-blow keeping: gone")
 ex('PLATE_ON = false; n = #LOG; hit("target", "WOUND", "", 122, 16)')
 check(ev('#LOG') == ev('n'), "no nameplate: nothing of ours (the game's number alone)")
 ex('PLATE_ON = true; NS.db.flowIcons = false; n = #LOG; hit("target", "WOUND", "", 124, 16)')
@@ -342,9 +341,35 @@ check(ev('select(2, last("out").line:GetPoint(1)) == NS.Flow.Lane("out")') and t
 ex('hit("player", "WOUND", "", 60); NS.Flow.SetWhere("game"); hit("player", "WOUND", "", 61)')
 check(ev('select(2, last("in").line:GetPoint(1)) == NS.Flow.Lane("in")'), "hits on you: their own lane still")
 ex('NS.Flow.SetWhere("lane")')
-ex('NS.db.flowOnTarget = true; NS.Flow.Refresh()')
-check(ev('NS.Flow.Where()') == "game" and ev('NS.db.flowOnTarget') is None, "an old \"Over your target\": the game's numbers with the icon now")
-ex('NS.Flow.SetWhere("lane")')
+ex('NS.db.flowGame = true; NS.db.flowOnTarget = nil; NS.db.flowTargetBack = nil; NS.Flow.Refresh()')
+check(ev('NS.Flow.Where()') == "target" and not ev('NS.db.flowGame'), "once: the game's numbers that had taken its place – WatchX's over your target again")
+ex('NS.Flow.SetWhere("game"); NS.Flow.Refresh()')
+check(ev('NS.Flow.Where()') == "game", "…then the game's numbers chosen: kept (remembered)")
+
+# over your target (the first choice): your hits rise from its nameplate, numbers and icons; no nameplate: the lane
+ex('NS.Flow.SetWhere("target"); clearLanes(); PLATE_ON = true; tick(3); hit("target", "WOUND", "", 120, 16)')
+check(ev('select(2, last("out").line:GetPoint(1)) == PLATE') and txt("out") == "120", "Over your target: your hit – its number – rises from its nameplate")
+ex('clearLanes(); tick(3); for i = 1, 5 do hit("target", "WOUND", "", 200 + i, 1); tick(0.1) end; hit("target", "WOUND", "CRITICAL", 900, 16)')
+spots = [ev('(function(i) local l = LOG[#LOG - 6 + i].line; local z = l.__scale or 1; local x, y = py(l) return x * z .. "," .. y * z .. "," .. l.h end)(%d)' % i).split(",") for i in range(1, 7)]
+xs = set(float(x) for x, _, _ in spots); ys = [float(y) for _, y, _ in spots]; hs = [float(h) for _, _, h in spots]
+check(xs == {0.0}, "…one column, in the middle (%s)" % xs)
+check(all(ys[i] > ys[i + 1] for i in range(5)) and all(ys[i] - ys[i + 1] >= (hs[i] + hs[i + 1]) / 2 for i in range(5)), "…the first on top, the newest at the bottom, never on each other")
+check(ev('(function() local l = NS.Flow.Add("out", { n = 7, icon = 1 }); local _, a = l.icon:GetPoint(1); local _, b = l.fs:GetPoint(1); return a == l and b == l end)()'),
+      "…the icon and the words on the line itself, side by side")
+ex('tick(3); clearLanes(); tick(3); for i = 1, 6 do hit("target", "WOUND", "", 300 + i, 1) end')
+ex('PLATE:SetScale(1); tick(0.2); fire("NAME_PLATE_UNIT_REMOVED", "nameplate3")')
+check(ev('NS.Flow.Lane("out").onPlates') == 0 and ev('last("out").line:IsShown()') and ev('select(2, last("out").line:GetPoint(1)) ~= PLATE'),
+      "its nameplate gone (dead – the killing blow): its lines stay where it was, not gone at once")
+ex('tick(1.75)')
+check(ev('last("out").line:IsShown()'), "…a moment longer than the others (1.95 s after the hit: still up)")
+ex('tick(3)')
+check(not ev('last("out").line:IsShown()') and ev('NS.Flow.Lane("out").n') == 0, "…then gone, their time over")
+ex('tick(3); clearLanes(); PLATE_ON = true; hit("target", "WOUND", "", 130, 16); local oUU = UnitIsUnit; UnitIsUnit = function(a, b) if a == "nameplate3" and b == "target" then return true end return oUU(a, b) end; fire("NAME_PLATE_UNIT_REMOVED", "nameplate3"); UnitIsUnit = oUU; PLATE_ON = false; tick(0.1); hit("target", "WOUND", "", 131, 16)')
+check(ev('select(2, last("out").line:GetPoint(1)) ~= NS.Flow.Lane("out") and select(2, last("out").line:GetPoint(1)) ~= PLATE'),
+      "the killing blow told of just after its nameplate went: where it fell, not in the right lane")
+ex('tick(2); hit("target", "WOUND", "", 132, 16)')
+check(ev('select(2, last("out").line:GetPoint(1)) == NS.Flow.Lane("out")'), "…long after, no nameplate: the right lane")
+ex('PLATE_ON = true; NS.Flow.SetWhere("lane")')
 
 # your pet: its swings and casts on your target – a little smaller, its face beside them; on another mob too
 ex(r'''
@@ -390,7 +415,9 @@ ex('n = #LOG; fire("UNIT_COMBAT", "nameplate5", "WOUND", "", 300, 16)')
 check(ev('#LOG') == ev('n'), "…a frost bolt on it (not its): not shown")
 ex('n = #LOG; fire("UNIT_COMBAT", "nameplate7", "WOUND", "", 61, 1)')
 check(ev('#LOG') == ev('n'), "…another mob's hits: not")
-ex('fire("NAME_PLATE_UNIT_REMOVED", "nameplate5"); C_NamePlate.GetNamePlates = function() return {} end; tick(0.2)')
+ex('NS.Flow.SetWhere("target"); C_NamePlate.GetNamePlateForUnit = (function(o) return function(u) if u == "nameplate5" then return PLATE5 end return o(u) end end)(C_NamePlate.GetNamePlateForUnit); fire("UNIT_COMBAT", "nameplate5", "WOUND", "", 62, 1)')
+check(ev('select(2, last("out").line:GetPoint(1)) == PLATE5'), "…over your target chosen: rising from that mob's nameplate")
+ex('NS.Flow.SetWhere("lane"); fire("NAME_PLATE_UNIT_REMOVED", "nameplate5"); C_NamePlate.GetNamePlates = function() return {} end; tick(0.2)')
 check(ev('NS.Flow.petUnit') is None, "its nameplate gone: not watched")
 ex('PETON = "target"; fire("UNIT_TARGET", "pet")')
 check(ev('NS.Flow.petUnit') is None, "back on your target: heard as your target")
@@ -694,22 +721,22 @@ ex('NS.db.flowAuras = nil; NS.Flow.Set(false)')
 ex('NS.OpenWindow("flow")')
 check(ev('WatchXFlowOptions:IsShown()') and ev('NS.SettingsShown()') == "flow", "Settings > Combat text: its page")
 labels = [str(f.GetText(f)) for f in ev('(function() local t = {} for _, f in ipairs(FRAMES) do if f.__kind == "FontString" and type(f.__text) == "string" then t[#t + 1] = f end end return t end)()').values()]
-for want in ("Text size", "Crits: from you", "Crits: to you", "Size: to you", "Size: from you", "The game's numbers, WatchX's icon", "Icon beside the number", "In your own place", "As your spells land", "Your pet's hits", "Hits and heals on you", "Your hits and heals", "Loot", "Reputation", "After a fight: damage and DPS"):
+for want in ("Text size", "Crits: from you", "Crits: to you", "Size: to you", "Size: from you", "Your hits on a mob", "Icon beside the number", "As your spells land", "Your pet's hits", "Hits and heals on you", "Your hits and heals", "Loot", "Reputation", "After a fight: damage and DPS"):
     check(want in labels, "…a switch: " + want)
 
-# where your hits show: one of two (a click on one: the other off), and the Test button up top showing it
+# where your hits show: one of three, picked from a list (the chosen one ticked), and the Test button up top showing it
 pg = 'WatchXFlowOptions'
-check(ev(pg + '.test ~= nil') and ev('select(5, %s.test:GetPoint(1)) > select(5, %s.where_game:GetPoint(1))' % (pg, pg)),
+check(ev(pg + '.test ~= nil') and ev('select(5, %s.test:GetPoint(1)) > select(5, %s.where:GetPoint(1))' % (pg, pg)),
       "a Test button at the top of the page (over the choice)")
-check(ev(pg + '.where_target == nil'), "WatchX's own numbers over your target: no longer a choice")
-ex(pg + '.where_game:GetScript("OnClick")(' + pg + '.where_game)')
-check(ev('NS.db.flowGame == true') and ev(pg + '.where_game:GetChecked() and not %s.where_lane:GetChecked()' % pg),
-      "The game's numbers: that one on, the other off")
-ex(pg + '.where_lane:GetScript("OnClick")(' + pg + '.where_lane)')
-check(ev('NS.db.flowGame == false') and ev(pg + '.where_lane:GetChecked() and not %s.where_game:GetChecked()' % pg),
-      "In your own place: on, the game's off")
-ex(pg + '.where_lane:SetChecked(false); ' + pg + '.where_lane:GetScript("OnClick")(' + pg + '.where_lane)')
-check(ev(pg + '.where_lane:GetChecked()') and ev('NS.Flow.Where()') == "lane", "…clicked again: stays on (one of two is always on)")
+ex('NS.Flow.SetWhere("target"); ' + pg + '.where.Paint()')
+check("Over your target" in str(ev(pg + '.where:GetText()')), "Your hits on a mob: Over your target, the first choice (%s)" % ev(pg + '.where:GetText()'))
+ex(pg + '.where:GetScript("OnClick")(' + pg + '.where)')
+rows = [str(ev('WatchXMenu.buttons[%d]:GetText()' % i)) for i in range(1, int(ev('#WatchXMenu.buttons')) + 1) if ev('WatchXMenu.buttons[%d]:IsShown()' % i)]
+check(len(rows) == 3 and "ReadyCheck" in rows[0] and "Over your target" in rows[0] and "The game's numbers" in rows[1] and "In your own place" in rows[2],
+      "…a click: the three, the chosen one ticked")
+ex('for i = 1, #WatchXMenu.buttons do local b = WatchXMenu.buttons[i]; if b:IsShown() and tostring(b:GetText()):find("The game", 1, true) then b:GetScript("OnClick")(b) break end end')
+check(ev('NS.db.flowGame == true') and ev('NS.Flow.Where()') == "game" and "The game's numbers" in str(ev(pg + '.where:GetText()')), "…the game's numbers picked: kept, shown on the button")
+ex('NS.Flow.SetWhere("lane")')
 # Test, the game's numbers with no target: a stand-in mob, the icons on it, hits on you in their lane
 ex('NS.Flow.SetWhere("game"); clearLanes(); PLATE_ON = false; LOG = {}; ' + pg + '.test:GetScript("OnClick")(' + pg + '.test); tick(7, 0.1)')
 check(ev('NS.db.flowOn') == True, "Test: combat text on to show it")
@@ -723,6 +750,11 @@ check(not ev('WatchXFlowDummy:IsShown()'), "…the test over: the stand-in gone"
 ex('clearLanes(); PLATE_ON = true; LOG = {}; ' + pg + '.test:GetScript("OnClick")(' + pg + '.test); tick(7, 0.1)')
 outs = list(ev('(function() local t = {} for _, e in ipairs(LOG) do if e.k == "out" then t[#t + 1] = select(2, e.line:GetPoint(1)) == PLATE end end return t end)()').values())
 check(len(outs) >= 6 and all(outs) and not ev('WatchXFlowDummy:IsShown()'), "…a target: on its own nameplate, no stand-in")
+ex('tick(3); NS.Flow.SetWhere("target"); clearLanes(); PLATE_ON = false; LOG = {}; ' + pg + '.test:GetScript("OnClick")(' + pg + '.test); tick(7, 0.1)')
+outs = list(ev('(function() local t = {} for _, e in ipairs(LOG) do if e.k == "out" then t[#t + 1] = select(2, e.line:GetPoint(1)) == WatchXFlowDummy end end return t end)()').values())
+check(len(outs) >= 6 and all(outs) and any(str(ev('LOG[%d].text' % i)) not in ("", "None") for i in range(1, ev('#LOG') + 1) if ev('LOG[%d].k' % i) == "out"),
+      "Over your target, no target: your numbers on a stand-in")
+ex('tick(3, 0.5); PLATE_ON = true')
 ex('NS.Flow.SetWhere("lane"); clearLanes(); LOG = {}; ' + pg + '.test:GetScript("OnClick")(' + pg + '.test); tick(7, 0.1)')
 outs = list(ev('(function() local t = {} for _, e in ipairs(LOG) do if e.k == "out" then t[#t + 1] = select(2, e.line:GetPoint(1)) == NS.Flow.Lane("out") end end return t end)()').values())
 check(len(outs) >= 6 and all(outs), "In your own place: the right lane")
