@@ -5470,14 +5470,35 @@ function ns.BuildNearbySettings()
         function() return db().nearbyNoBG ~= false end, function(v) db().nearbyNoBG = v end)
 
     heading("WARNINGS")
+    do   -- the card mid-screen: every new enemy, or only the ones that matter (the rest: in the list alone)
+        local lab = o:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+        lab:SetPoint("TOPLEFT", o, "TOPLEFT", L + 24, y - 4)
+        lab:SetText("Cards for")
+        local all, few
+        local function show()
+            local on = db().newEnemyCard == true
+            SetButtonText(all, (on and "|cffffd100" or "|cff808080") .. "Every enemy|r")
+            SetButtonText(few, (on and "|cff808080" or "|cffffd100") .. "KOS, WANTED & stealth|r")
+        end
+        all = FlatButton(o, "", 100, 20, function() db().newEnemyCard = true; show() end)
+        all:SetPoint("TOPLEFT", o, "TOPLEFT", CTRL, y - 1)
+        few = FlatButton(o, "", 160, 20, function() db().newEnemyCard = false; show() end)
+        few:SetPoint("LEFT", all, "RIGHT", 4, 0)
+        ns.cardsForBtns = { all = all, few = few }   -- (for the tests)
+        local h = o:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+        h:SetPoint("TOPLEFT", o, "TOPLEFT", L + 24, y - 24)
+        h:SetText("the card mid-screen · the others: in the list only")
+        y = y - 44
+        P.steps = P.steps or {}
+        P.steps[#P.steps + 1] = show
+        show()
+    end
     check("Stealth warning", "a card mid-screen when a player goes into stealth, or a rogue saps you · /wx cards: a test",
         function() return db().stealthWarn ~= false end, function(v) db().stealthWarn = v end)
     check("Guess stealth too", "a rogue's or druid's nameplate gone right after a hidden cast, or close by – can be wrong",
         function() return db().stealthGuess == true end, function(v) db().stealthGuess = v end)
     check("KOS alert", "a red card + sound when a KOS player shows up",
         function() return db().kosAlert ~= false end, function(v) db().kosAlert = v end)
-    check("New enemy card", "\"Enemy player detected!\" for every new enemy, the moment they show up",
-        function() return db().newEnemyCard == true end, function(v) db().newEnemyCard = v end)
     check("Warnings on top of the list", "off: top of the screen (Unlock to move)",
         function() return db().warnDock == true end, function(v) db().warnDock = v end)
 
@@ -22485,7 +22506,7 @@ do (function()
           how = { "|cffffd100Click the card|r – target them (out of a fight)", "|cffffd100/wx cards|r – a test of each card, and what WatchX has seen",
                   "|cffffd100Unlock bars|r (top of the settings) – drag the card where you want it" },
           ticks = {
-            Tick("New enemy card", "every new enemy player, the moment they show up", function() return db().newEnemyCard == true end, function(v) db().newEnemyCard = v end),
+            Tick("A card for every enemy", "off: only KOS, WANTED and stealth – the others in the list", function() return db().newEnemyCard == true end, function(v) db().newEnemyCard = v end),
             Tick("Kill on sight card", "a KOS player shows up", function() return db().kosAlert ~= false end, function(v) db().kosAlert = v end),
             Tick("WANTED card", "a player with a bounty", function() return db().wantedAlert ~= false end, function(v) db().wantedAlert = v end),
             Tick("Stealth card", "someone near you stealths, or a rogue saps you", function() return db().stealthWarn ~= false end, function(v) db().stealthWarn = v end),
@@ -22920,6 +22941,8 @@ do (function()
         { v = "2.51.0", items = {
             { "Combat text: the game's numbers with WatchX's icon", "Your hits on a mob can now be the game's own numbers – landing with the bolt, the killing blow too – with the spell's icon rising beside each. It replaces WatchX's own numbers over your target. Chosen, the game's numbers are switched on for you at every login, on every PC (they turned off on a new one). Settings > Combat text: The game's numbers, WatchX's icon; Icon beside the number moves the icon.",
               "Interface\\Icons\\Ability_Hunter_SniperShot", function() if ns.Flow then ns.Flow.SetWhere("game"); if not ns.Flow.On() then ns.Flow.Set(true) end ns.OpenWindow("flow") end end },
+            { "Warning cards: only the ones that matter", "The card mid-screen can now be for KOS, WANTED and stealth alone – every other enemy goes in the Enemies list only, no card. Settings > Enemies list > Warnings: Cards for – Every enemy, or KOS, WANTED & stealth.",
+              "Interface\\Icons\\Ability_Stealth", function() if ns.OpenWindow then ns.OpenWindow("enemies") end end },
             { "Minimap buttons in one", "The other addons' minimap buttons – WatchX's too – gathered in one: WatchX's icon on the minimap. Click it and they open beside it, in WatchX's look (closed again 10 s after the mouse leaves them); right-click: the settings; Ctrl-click: which ones and how many in a row. Want one on the minimap again? Shift-drag it out of there – it follows the mouse, and lands on the minimap's edge where you let go (Shift-drag one on the minimap to move it round there too). To put one back in, Shift-drag it on the minimap: the panel opens – let go on it (or on WatchX's icon). Settings > WatchX: Minimap buttons in one (or /wx buttons).",
               "Interface\\AddOns\\WatchX\\Media\\logo", function() if ns.MapButtons then ns.MapButtons.Set(true); ns.MapButtons.Toggle() end end },
             { "The game's settings follow you", "The game keeps its own settings – combat text, nameplates, names over heads, camera, auto loot … – on each computer, out of the cloud sync's reach. WatchX now keeps them with its own: on another PC they're set the same at login. Graphics and sound stay each computer's own. Settings > WatchX: The game's settings follow you.",
