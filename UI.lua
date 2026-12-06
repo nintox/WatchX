@@ -6172,6 +6172,8 @@ function ns.BuildNearbySettings()
     y = chipTop - math.ceil(CHIP_MAX / 3) * CH - 6
 
     heading("WANTED – BOUNTIES")
+    check("WANTED bounties", "a reward on an enemy player's head, with a note – shared with your guild and friends",
+        function() return db().wantedOn ~= false end, function(v) db().wantedOn = v end)
     check("Share with my guild", "send to and take from your guild",
         function() return db().wantedGuild ~= false end, function(v) db().wantedGuild = v end)
     check("Share with my friends", "online friends who run WatchX",
@@ -22480,11 +22482,9 @@ do (function()
         eb:SetPoint("TOPLEFT", page, "TOPLEFT", L + 6, y - 2)
         eb:SetAutoFocus(false)
         eb:SetMaxLetters(60)
-        local where
-        where = Button(page, "On me", 110, 22, function()
-            target = not target
-            where:SetText(target and "On my target" or "On me")
-        end)
+        local where = Button(page, "", 130, 22)   -- (a buff on you, or on your target – picked from a list)
+        ns.PickButton(where, "Watch it", { { "me", "On me" }, { "target", "On my target" } },
+            function() return target and "target" or "me" end, function(v) target = v == "target" end)
         where:SetPoint("LEFT", eb, "RIGHT", 8, 0)
         local function add()
             if ns.AddProcBuff(eb:GetText(), target) then eb:SetText(""); if list then list() end end
@@ -22510,7 +22510,7 @@ do (function()
             .. "Have it on you once out of a fight and WatchX knows it in a fight too.")
         y = y - 30
         local _, cls = UnitClass("player")
-        heading("WHAT SHOWS  |cff808080(tick it on or off · Spot 1 / Spot 2: where it shows)|r")
+        heading("WHAT SHOWS")
         local top, rows = y, {}
         local function Row(i)
             if rows[i] then return rows[i] end
@@ -22519,7 +22519,14 @@ do (function()
             r.icon = page:CreateTexture(nil, "ARTWORK")
             r.icon:SetSize(20, 20); r.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
             r.icon:SetPoint("LEFT", r.cb, "RIGHT", 2, 0)
-            r.spot = Button(page, "Spot 1", 64, 20)
+            r.spot = Button(page, "", 130, 20)   -- (where it shows: Spot 1 or Spot 2, picked from a list)
+            ns.PickButton(r.spot, "Where it shows", { { 1, "Spot 1" }, { 2, "Spot 2" } },
+                function() return r.nm and SpotOf(r.nm) or 1 end,
+                function(v)
+                    if not r.nm then return end
+                    db().procSpot = type(db().procSpot) == "table" and db().procSpot or {}
+                    db().procSpot[r.nm] = v == 2 and 2 or nil
+                end, function() ns.ProcLayout() end)
             r.x = Button(page, "x", 24, 20)
             r.x:SetPoint("LEFT", r.spot, "RIGHT", 6, 0)
             r.pic = Button(page, "", 130, 20)   -- (the game's proc art: which picture)
@@ -22540,7 +22547,7 @@ do (function()
                     local r, nm = Row(n), w.name
                     local ry = top - (n - 1) * 28
                     r.cb:ClearAllPoints(); r.cb:SetPoint("TOPLEFT", page, "TOPLEFT", L - 4, ry + 2)
-                    r.spot:ClearAllPoints(); r.spot:SetPoint("TOPLEFT", page, "TOPLEFT", L + 470, ry)
+                    r.spot:ClearAllPoints(); r.spot:SetPoint("TOPLEFT", page, "TOPLEFT", L + 440, ry)
                     r.icon:SetTexture((w.ids and EntryIcon(w)) or Icon(w.icon or nm) or "Interface\\Icons\\INV_Misc_QuestionMark")
                     local hint = w.own and ("your own – " .. (w.own.target and "on your target" or "on you"))
                         or (w.aura and "on your target" or w.reactive and "usable only now" or "a buff")
@@ -22551,13 +22558,8 @@ do (function()
                         db().procOff[nm] = (not self:GetChecked()) or nil
                         ns.Safe("procs", ns.ProcScan)
                     end)
-                    r.spot:SetText("Spot " .. SpotOf(nm))
-                    r.spot:SetScript("OnClick", function(self)
-                        db().procSpot = type(db().procSpot) == "table" and db().procSpot or {}
-                        db().procSpot[nm] = SpotOf(nm) == 1 and 2 or nil
-                        self:SetText("Spot " .. SpotOf(nm))
-                        ns.ProcLayout()
-                    end)
+                    r.nm = nm
+                    r.spot.Paint()
                     r.x:SetShown(w.own ~= nil)
                     r.x:SetScript("OnClick", function() ns.RemoveProcBuff(nm); list() end)
                     for _, o in ipairs({ r.cb, r.icon, r.spot, r.name }) do o:Show() end
@@ -22567,7 +22569,7 @@ do (function()
                     r.x:ClearAllPoints(); r.x:SetPoint("LEFT", PA and r.pic or r.spot, "RIGHT", 6, 0)
                     r.name:SetPoint("RIGHT", r.spot, "LEFT", -8, 0)
                     if PA then
-                        r.pic:SetText(PA.ArtOf(nm):gsub("_", " "))
+                        ns.DropText(r.pic, (PA.ArtOf(nm):gsub("_", " ")))
                         r.pic:SetScript("OnClick", function()
                             PA.Pick(nm, function(art)
                                 db().procArtFor = type(db().procArtFor) == "table" and db().procArtFor or {}
