@@ -44,12 +44,15 @@ alerts on your phone. `/wx`
 - **Cast bar** – with latency, in many styles
 - **Swing and wand timer**
 - **Shield** – how much your shields still soak up
-- **Class procs** – Overpower, Clearcasting, Fingers of Frost … and your own; as icons or as the game's own proc art round you, counting down as they run out
+- **Class procs** – Overpower, Clearcasting, Fingers of Frost … and your own (picked from a list: your racial, your trinkets' and weapons' procs, Crusader, potions); as icons or as the game's own proc art round you, counting down as they run out
 - **Cooldown ready** – a cooldown back, mid-screen
 - **Combo points** – on your target's nameplate, or with your bars
 - **Druid mana** – in bear and cat form
 - **Combat text** – hits, heals, loot, XP, reputation and honor, with icons – your area spells on every mob they
-  hit, each part its own size (`/wx flow`)
+  hit, each part its own size; or the game's own numbers over the mob, with WatchX's spell icon by each (`/wx flow`)
+- **Gear & trinkets** – a gear bar (hover a slot: what you carry for it, click one to wear it), your two trinkets to
+  click, every trinket you have always open (left-click: left slot, right-click: right slot), sets (`/wx gear <name>`),
+  a trinket queue that puts the next ready one on, riding gear while you're mounted
 - **Low health** – a pulsing warning
 - **+Combat / -Combat** – on screen as a fight starts and ends
 - **One font** – for all the bars, from a long list
@@ -65,6 +68,7 @@ alerts on your phone. `/wx`
   set, never more (`/wx restock`); rogues: poisons too – bought ready-made where a vendor sells them, else their reagents and made with a click
 - **Liminal Passage** – find someone resting in a town, and go there with the scroll; once there, a thank-you and out of their group by itself
 - **Move the game's windows** – Character, Talents, the map … where you like; those an NPC opens share one place
+- **The game's settings follow you** – its combat text, nameplates, camera, auto loot … the same on every PC (with the cloud sync)
 
 ## Mages
 - **Teleports and portals** – all of them on one button, the Liminal Passage scroll too

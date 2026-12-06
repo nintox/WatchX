@@ -6398,6 +6398,8 @@ local function OnSlash(input)
         ns.PlateDemo()
     elseif cmd == "hp" or cmd == "health" then
         if ns.LowHPDemo then ns.Safe("low health", ns.LowHPDemo) else Print("Low health isn't loaded – /reload.") end
+    elseif cmd == "gear" and ns.Gear then
+        ns.Safe("gear", ns.Gear.Slash, rest)
     elseif (cmd == "procs" or cmd == "proc") and ns.ProcsDemo then
         if rest == "why" and ns.ProcsWhy then ns.Safe("procs", ns.ProcsWhy)
         elseif rest == "fight" and ns.ProcSlotsOn then

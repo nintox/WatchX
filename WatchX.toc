@@ -30,6 +30,7 @@ PortalSeller.lua
 Liminal.lua
 CombatFlow.lua
 GameSync.lua
+Gear.lua
 EnemyCds.lua
 Restock.lua
 ProcArt.lua

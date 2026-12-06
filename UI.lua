@@ -1571,7 +1571,7 @@ do
     local NAV = {
         { group = "GENERAL" }, { "main", "WatchX" }, { "alerts", "Alerts & scan" },
         { group = "YOUR BARS" }, { "resources", "Health & power" }, { "castbar", "Cast bar" }, { "swing", "Swing & wand timer" },
-        { "shield", "Shield" }, { "range", "Range" }, { "flow", "Combat text" },
+        { "shield", "Shield" }, { "range", "Range" }, { "flow", "Combat text" }, { "gear", "Gear & trinkets" },
         { group = "YOUR CLASS" },
         { "combo", "Combo points", only = function() local _, c = UnitClass("player"); return c == "ROGUE" or c == "DRUID" end },
         { "procs", "Procs & cooldowns" },
@@ -1699,9 +1699,12 @@ do
         vline:SetPoint("BOTTOMRIGHT", nav, "BOTTOMRIGHT", 0, 0)
         win.navButtons = {}
         local y = -32   -- (under the search box – built once the pages' place is made, below)
+        local nPages = 0
+        for _, it in ipairs(NAV) do if not it.group and not (it.only and not it.only()) then nPages = nPages + 1 end end
+        local ROW = nPages > 22 and 19 or 20   -- (more than 22: a line a little closer, so all still fit)
         for _, it in ipairs(NAV) do
             if it.only and not it.only() then   -- (a page for another class: not in the list – the combo points, the portal seller)
-            elseif it.group then   -- (6 groups, up to 22 pages: 20 a line, so all fit under the search and over the "/wx" line)
+            elseif it.group then   -- (6 groups, up to 22 pages: 20 a line – more: 19 – so all fit under the search and over the "/wx" line)
                 y = y - 3
                 local h = nav:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
                 h:SetPoint("TOPLEFT", nav, "TOPLEFT", 12, y)
@@ -1710,7 +1713,7 @@ do
                 y = y - 13
             else
                 local b = CreateFrame("Button", nil, nav)
-                b:SetSize(174, 20)
+                b:SetSize(174, ROW)
                 b:SetPoint("TOPLEFT", nav, "TOPLEFT", 0, y)
                 b.sel = b:CreateTexture(nil, "BACKGROUND")
                 b.sel:SetAllPoints()
@@ -1728,7 +1731,7 @@ do
                 b.key = it[1]
                 b:SetScript("OnClick", function() ns.OpenWindow(it[1]) end)
                 win.navButtons[#win.navButtons + 1] = b
-                y = y - 20
+                y = y - ROW
             end
         end
         local made = nav:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
@@ -2188,6 +2191,9 @@ local function BuildSettings()
     module("Combat text", "hits, heals, loot, XP, reputation, honor and your DPS rising mid-screen, with icons – in place of the game's own  ·  /wx flow",
         function() return db().flowOn == true end, function(v) if ns.Flow then ns.Flow.Set(v) end end,
         function() ns.OpenWindow("flow") end)
+    module("Gear & trinkets", "your gear and trinkets on bars – swap with a click, sets, a trinket queue, riding gear  ·  /wx gear",
+        function() return db().gearOn == true end, function(v) if ns.Gear then ns.Gear.Set(v) else db().gearOn = v end end,
+        function() ns.OpenWindow("gear") end)
     module("Dispels", "a line when you dispel something, and when an enemy dispels a buff off you  ·  /wx dispel to test",
         function() return db().dispels ~= false end, function(v) db().dispels = v end,
         function() ns.OpenWindow("flow") end)
@@ -2704,6 +2710,7 @@ local function BuildSettings()
     if ns.BuildSellSettings then ns.BuildSellSettings() end
     if ns.BuildFlowSettings then ns.BuildFlowSettings() end
     if ns.BuildEnemyCdsSettings then ns.BuildEnemyCdsSettings() end
+    if ns.BuildGearSettings then ns.BuildGearSettings() end
     if ns.BuildRestockSettings then ns.BuildRestockSettings() end
 end
 
@@ -6683,6 +6690,7 @@ function ns.StartMove(keepWindow)
     if ns.CastMove then ns.CastMove(true) end
     if ns.CdPulseMove then ns.CdPulseMove(true) end
     if ns.EnemyCdsMove then ns.EnemyCdsMove(true) end
+    if ns.GearMove then ns.GearMove(true) end
     if ns.FlowMove then ns.FlowMove(true) end
     if ns.RangeMove then ns.RangeMove(true) end
     if ns.ShieldMove then ns.ShieldMove(true) end
@@ -6727,6 +6735,7 @@ function ns.StopMove(why)
     if ns.CastMove then ns.CastMove(false) end
     if ns.CdPulseMove then ns.CdPulseMove(false) end
     if ns.EnemyCdsMove then ns.EnemyCdsMove(false) end
+    if ns.GearMove then ns.GearMove(false) end
     if ns.FlowMove then ns.FlowMove(false) end
     if ns.RangeMove then ns.RangeMove(false) end
     if ns.ShieldMove then ns.ShieldMove(false) end
@@ -8253,7 +8262,7 @@ end
 local SNAP_NAMES = { "WatchXMini", "WatchXNearby", "WatchXStealthToast", "WatchXAlertSpot", "WatchXLeveling", "WatchXXPBar",
     "WatchXEating", "WatchXCombatText", "WatchXSwing", "WatchXCastBar", "WatchXCdPulse", "WatchXRange", "WatchXShield", "WatchXLowHP", "WatchXPorts",
     "WatchXKillingBlow", "WatchXProc", "WatchXProc2", "WatchXRebuff", "WatchXDispels", "WatchXPlanBar", "WatchXResources", "WatchXSell",
-    "WatchXFlowIn", "WatchXFlowOut", "WatchXFlowNote", "WatchXDruidMana", "WatchXEnemyCds" }
+    "WatchXFlowIn", "WatchXFlowOut", "WatchXFlowNote", "WatchXDruidMana", "WatchXEnemyCds", "WatchXGearBar", "WatchXGearTrinkets", "WatchXGearAll" }
 function ns.SnapAdd(f) ns.snapFrames = ns.snapFrames or {}; ns.snapFrames[#ns.snapFrames + 1] = f end
 function ns.Snap(f)
     local l, t, r, b = Rect(f)
@@ -8387,6 +8396,9 @@ do
         WatchXFlowNote = { "Combat text", "flow", Off("flowOn", function() if ns.Flow then ns.Flow.Refresh() end end) },
         WatchXCdPulse = { "Cooldown ready", "procs", Off("cdPulse", function() if ns.RefreshCdPulse then ns.RefreshCdPulse() end end) },
         WatchXEnemyCds = { "Enemy cooldowns", "enemycds", Off("enemyCds", function() if ns.EnemyCds then ns.EnemyCds.Paint() end end) },
+        WatchXGearBar = { "Gear bar", "gear", Off("gearBar", function() if ns.Gear then ns.Gear.Move(true) end end) },
+        WatchXGearTrinkets = { "Trinkets you wear", "gear", Off("gearActive", function() if ns.Gear then ns.Gear.Move(true) end end) },
+        WatchXGearAll = { "All your trinkets", "gear", Off("gearAll", function() if ns.Gear then ns.Gear.Move(true) end end) },
         WatchXPlanBar = { "PvP planner bar", "planner", Off("planBar", function() if ns.RefreshPlanBar then ns.RefreshPlanBar() end end) },
         WatchXResources = { "Health & power", "resources", Off("resBar", function() if ns.RefreshResources then ns.RefreshResources() end end),
             extra = { function()
@@ -22495,6 +22507,7 @@ do (function()
           text = "Small bars for a fight, each where you put it: your casts, your next swing or wand shot, how much your shield still soaks up, the range to your target and theirs to you – and a warning at low health.",
           how = { "|cffffd100Unlock bars|r (top of the settings) – drag them; they line up with each other · the wheel sizes them",
                   "|cffffd100/wx cast · /wx swing · /wx shield · /wx range demo · /wx hp|r – a test of each",
+                  "|cffffd100/wx gear|r – your gear & trinket bars, sets and the trinket queue · |cffffd100/wx gear <set>|r wears one",
                   "|cffffd100Settings > Your bars|r – a page for each: what it shows, its look, its size",
                   "|cffffd100Font|r – one for all of WatchX's bars, on each bar's page · |cffffd100/wx font|r" },
           ticks = {
@@ -22511,7 +22524,9 @@ do (function()
             Tick("Low health", "a pulsing icon – or the words", function() return db().lowHp ~= false end,
                 function(v) db().lowHp = v; if ns.UpdateLowHP then ns.UpdateLowHP() end end),
             Tick("…as text", "LOW HEALTH 18% – the words in place of the icon", function() return db().lowHpStyle == "text" end,
-                function(v) if ns.LowHPStyle then ns.LowHPStyle(v and "text" or "icon") else db().lowHpStyle = v and "text" or nil end end) } },
+                function(v) if ns.LowHPStyle then ns.LowHPStyle(v and "text" or "icon") else db().lowHpStyle = v and "text" or nil end end),
+            Tick("Gear & trinkets", "gear and trinkets on bars: swap with a click, sets, a trinket queue", function() return db().gearOn == true end,
+                function(v) if ns.Gear then ns.Gear.Set(v) else db().gearOn = v end end) } },
         { title = "Health & power", img = "resources",
           text = "Your health and mana mid-screen, where your eyes are in a fight. A white spark runs across the mana bar to the next regen tick (every 2 seconds) – energy too, for rogues and cat druids – and after you spend mana a blue one counts down the 5-second rule. While you cast, what the spell will cost lights up on it.",
           how = { "|cffffd100Unlock bars|r (top of the settings) – drag it, the wheel sizes it; it lines up with the others",
@@ -22884,6 +22899,8 @@ do (function()
               "Interface\\Icons\\Ability_Hunter_SniperShot", function() if ns.Flow then ns.Flow.SetWhere("game"); if not ns.Flow.On() then ns.Flow.Set(true) end ns.OpenWindow("flow") end end },
             { "The game's settings follow you", "The game keeps its own settings – combat text, nameplates, names over heads, camera, auto loot … – on each computer, out of the cloud sync's reach. WatchX now keeps them with its own: on another PC they're set the same at login. Graphics and sound stay each computer's own. Settings > WatchX: The game's settings follow you.",
               "Interface\\Icons\\INV_Misc_Gear_01", function() if ns.OpenSettings then ns.OpenSettings() end end },
+            { "Gear & trinkets", "Swap gear without your bags. A gear bar – a button for each slot you choose: click to use the item, hover for what you carry for it, click one to wear it. Your two trinkets on a bar of their own, and every trinket you have always open: left-click puts one in your left slot, right-click in your right. Sets of what you wear (the gear bar's first button, or /wx gear <name>), a trinket queue that puts the next ready trinket on when you've used yours, and riding gear – a Carrot on a Stick, or a set – while you're mounted. Off to begin with: Settings > Gear & trinkets. Buttons the size of your action buttons; Unlock bars: move and size each.",
+              "Interface\\Icons\\INV_Misc_Bone_ElfSkull_01", function() if ns.Gear then ns.Gear.Set(true) end; if ns.OpenWindow then ns.OpenWindow("gear") end end },
             { "Class procs: your racial, trinkets and weapon procs", "Watch more than your class's procs, picked from a list: Settings > Class procs > Suggestions – your race's own (Blood Fury, Berserking, Stoneform …), what the trinkets and weapons you wear and carry give, Crusader's Holy Strength and other weapon procs, Nightfall on your target, potions like Free Action. A tick shows what's added; click it again to take it away.",
               "Interface\\Icons\\Spell_Holy_BlessingOfStrength", function() if ns.OpenWindow then ns.OpenWindow("procs") end end },
         } },

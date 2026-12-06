@@ -21,7 +21,7 @@ local EXTRA = { "wanted", "exitAt", "exitWhy", "chatlogOn", "sellEvents", "sellB
     "instantOK", "rankKeep", "mapBtnAt", "spyCards", "sendMethod", "winTipSeen", "liminalDest", "levelPick", "locked",
     "rebuffSpots", "rebuffGroupPts", "rebuffPick", "rebuffPickID", "rebuffPoint", "rebuffScale", "rebuffGap",
     "rebuffVertical", "settingsPoint", "liminalPoint", "planWinPoint", "panelPoint", "sellBookPoint", "winPos",
-    "setups", "setupChar", "gameCvars", "gameSync" }
+    "setups", "setupChar", "gameCvars", "gameSync", "gearChars" }
 local account
 local function Account()
     if account then return account end
