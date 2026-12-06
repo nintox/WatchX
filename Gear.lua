@@ -705,6 +705,30 @@ end
 local function SetCd(b, s, d)
     if s and d and s > 0 and d > 1.5 then b.cd:SetCooldown(s, d); b.cd:Show() else b.cd:Hide() end
 end
+-- a set's button (on the bar, in its list): its icon, its name on it, lit while you wear it
+local function Named(b)
+    if b.name then return b.name end
+    b.name = b.frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmallOutline")
+    b.name:SetPoint("BOTTOMLEFT", b, "BOTTOMLEFT", 4, 5)
+    b.name:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", -4, 5)
+    b.name:SetWordWrap(false)
+    return b.name
+end
+local function PaintSet(b, set)
+    K = K or ns.Kit
+    b.set = set
+    Named(b):SetText(set and set.name or "")
+    b.name:Show()
+    b.icon:SetTexture(set and set.icon or "Interface\\Icons\\INV_Chest_Chain_15")
+    b.icon:SetDesaturated(false)
+    b.cd:Hide(); b.tag:SetText(""); b.badge:SetText("")
+    local waits = false
+    for slot, id in pairs(set and set.items or {}) do if G.pending[slot] == id then waits = true end end
+    b.wait:SetShown(waits)
+    if b.frame.SetBackdropBorderColor then
+        if set and G.Wearing(set) then b.frame:SetBackdropBorderColor(Lit()) else b.frame:SetBackdropBorderColor(K.EDGE[1], K.EDGE[2], K.EDGE[3], 1) end
+    end
+end
 
 -- a holder you drag (Unlock bars), its buttons in it; in Unlock a box over it takes the drag (its buttons don't)
 local function Holder(name, point, def, label, which)
@@ -916,9 +940,9 @@ local function Fly()
     end)
     return fly
 end
-function G.ShowFly(owner, slot)
+function G.ShowFly(owner, slot, sets)
     if not owner or (ns.IsMoving and ns.IsMoving()) then return end
-    local list = G.ForSlot(slot)
+    local list = sets or G.ForSlot(slot)
     local f = Fly()
     if #list == 0 then f:Hide() return end
     local which = owner:GetParent() and owner:GetParent().which
@@ -932,23 +956,36 @@ function G.ShowFly(owner, slot)
             b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
             b:SetScript("OnClick", function(self, btn)
                 if G.ToSettings(btn) then f:Hide() return end
+                if self.set then
+                    if btn == "RightButton" then G.OpenManager() else G.Wear(self.set.name) end
+                    f:Hide()
+                    return
+                end
                 local s = self.slot
                 if (s == 13 or s == 14) and btn == "RightButton" then s = G.PAIR[s] end
                 G.Equip(self.id, s)
                 f:Hide()
             end)
             b:SetScript("OnEnter", function(self)
+                if self.set then return end   -- (a set: its name is on it)
                 G.Tip(self, "ANCHOR_RIGHT", self.id, nil, { { (self.slot == 13 or self.slot == 14) and "Left-click: left slot · right-click: right" or "Click: wear it" } })
             end)
             b:SetScript("OnLeave", function() G.HideTip() end)
             f.btns[i] = b
         end
-        b.id, b.slot = id, slot
         b:SetSize(size, size)
-        b.icon:SetTexture(G.Icon(id))
-        local left, s, d = G.Left(id)
-        SetCd(b, left > 0 and s or nil, d)
-        b.tag:SetText(""); b.badge:SetText(""); b.wait:Hide()
+        if sets then
+            b.id, b.slot = nil, nil
+            PaintSet(b, id)
+        else
+            b.id, b.slot, b.set = id, slot, nil
+            if b.name then b.name:Hide() end
+            b.icon:SetTexture(G.Icon(id))
+            if b.frame.SetBackdropBorderColor then b.frame:SetBackdropBorderColor(K.EDGE[1], K.EDGE[2], K.EDGE[3], 1) end
+            local left, s, d = G.Left(id)
+            SetCd(b, left > 0 and s or nil, d)
+            b.tag:SetText(""); b.badge:SetText(""); b.wait:Hide()
+        end
         b:Show()
     end
     for i = #list + 1, #f.btns do f.btns[i]:Hide() end
@@ -1042,14 +1079,12 @@ function G.SetsMenu(anchor)
     items[#items + 1] = { "Make or change sets: the game's Equipment Manager", function() G.OpenManager() end }
     ns.ShowMenu(anchor, "Wear a set", items)
 end
--- your sets on the screen: a button each – click: wear it · right-click: the game's Equipment Manager
+-- your sets on the screen: one button – the set you wear (or wore last); hover: all your sets, click one to wear it
+-- (quick to pick) · click: that set again · right-click: the game's Equipment Manager
 local function SetButton(i)
     local b = CreateFrame("Button", "WatchXGearSet" .. i, setbar)
     Skin(b)
-    b.name = b.frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmallOutline")
-    b.name:SetPoint("BOTTOMLEFT", b, "BOTTOMLEFT", 4, 5)
-    b.name:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", -4, 5)
-    b.name:SetWordWrap(false)
+    Named(b)
     b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     b:SetScript("OnClick", function(self, btn)
         if ns.IsMoving and ns.IsMoving() then return end
@@ -1058,25 +1093,20 @@ local function SetButton(i)
         if self.set then G.Wear(self.set.name) end
     end)
     b:SetScript("OnEnter", function(self)
-        if not self.set or (ns.IsMoving and ns.IsMoving()) or G.TipMode() == "off" then return end
-        local r, g, b = Lit()
-        local rows = { { self.set.name, r, g, b } }
-        if G.Wearing(self.set) then rows[#rows + 1] = { "You wear it", 0.25, 1, 0.25 } end
-        if G.TipMode() == "full" then   -- (its pieces: red, one not in your bags)
-            for _, slot in ipairs(WEAR_ORDER) do
-                local id = self.set.items[slot]
-                if id then
-                    local ok = Has(slot, id) or InBags(id)
-                    rows[#rows + 1] = { "|cff999999" .. G.SLOTS[slot][1] .. ":|r " .. G.Name(id), 1, ok and 1 or 0.3, ok and 1 or 0.3 }
-                end
-            end
-            rows[#rows + 1] = { "Click: wear it · right-click: the game's Equipment Manager", 0.6, 0.6, 0.6 }
-        end
-        G.ShowTip(self, "ANCHOR_TOP", rows)
+        if ns.IsMoving and ns.IsMoving() then return end
+        G.ShowFly(self, nil, G.Sets())
     end)
     b:SetScript("OnLeave", function() G.HideTip() end)
     setbar.btns[i] = b
     return b
+end
+-- the one it shows: the set you wear, else the one you wore last, else your first
+function G.ShownSet()
+    local list = G.Sets()
+    for _, set in ipairs(list) do if G.Wearing(set) then return set end end
+    local last = G.Char().last
+    for _, set in ipairs(list) do if set.name == last then return set end end
+    return list[1]
 end
 local function BuildSetBar()
     if setbar then return setbar end
@@ -1161,11 +1191,10 @@ function G.Layout()
     -- your sets
     if Want("gearSets") then
         BuildSetBar()
-        local n = #G.Sets()
-        if n == 0 and moving then n = 3 end
-        for i = 1, n do if not setbar.btns[i] then SetButton(i) end end
-        for i, b in ipairs(setbar.btns) do b:SetShown(i <= n) end
-        Lay(setbar, setbar.btns, math.max(n, 1), G.Cols("sets", n))
+        local n = (#G.Sets() > 0 or moving) and 1 or 0
+        if not setbar.btns[1] then SetButton(1) end
+        setbar.btns[1]:SetShown(n > 0)
+        Lay(setbar, setbar.btns, 1, 1)
         setbar:SetShown(n > 0)
     elseif setbar then setbar:Hide() end
     -- the two trinkets you wear
@@ -1194,26 +1223,10 @@ function G.Paint()
         for _, b in pairs(bar.btns) do if b:IsShown() then PaintSlot(b) end end
     end
     if setbar and setbar:IsShown() then
-        local list = G.Sets()
-        for i, b in ipairs(setbar.btns) do
-            local set = list[i]
-            b.set = set
-            if set then
-                local on = G.Wearing(set)
-                b.icon:SetTexture(set.icon or "Interface\\Icons\\INV_Chest_Chain_15")
-                b.name:SetText(set.name)
-                b.cd:Hide(); b.tag:SetText(""); b.badge:SetText("")
-                local waits = false
-                for slot, id in pairs(set.items) do if G.pending[slot] == id then waits = true end end
-                b.wait:SetShown(waits)
-                if b.frame.SetBackdropBorderColor then
-                    if on then b.frame:SetBackdropBorderColor(Lit()) else b.frame:SetBackdropBorderColor(K.EDGE[1], K.EDGE[2], K.EDGE[3], 1) end
-                end
-            elseif b:IsShown() then   -- (Unlock: a spot for one)
-                b.icon:SetTexture("Interface\\Icons\\INV_Misc_QuestionMark")
-                b.name:SetText(""); b.tag:SetText(""); b.badge:SetText(""); b.wait:Hide(); b.cd:Hide()
-            end
-        end
+        local b, set = setbar.btns[1], G.ShownSet()
+        PaintSet(b, set)
+        if not set then b.icon:SetTexture("Interface\\Icons\\INV_Misc_QuestionMark") end   -- (Unlock with none: its spot)
+        if fly and fly:IsShown() and fly.owner == b then G.ShowFly(b, nil, G.Sets()) end   -- (its list: what you wear lit)
     end
     if active and active:IsShown() then for _, b in ipairs(active.btns) do PaintSlot(b) end end
     if all and all:IsShown() then
@@ -1375,7 +1388,7 @@ function ns.BuildGearSettings()
         function() return Opt("gearActive") ~= false end, function(v) G.SetOpt("gearActive", v) end)
     page.all = switch("All your trinkets", "always open – left-click: left slot · right-click: right slot · Ctrl: its queue",
         function() return Opt("gearAll") ~= false end, function(v) G.SetOpt("gearAll", v) end)
-    page.sets = switch("Gear sets", "a button for each of the game's sets (Character > Equipment Manager) – click: wear it",
+    page.sets = switch("Gear sets", "one button – hover it: all the game's sets (Character > Equipment Manager), click one to wear it",
         function() return Opt("gearSets") ~= false end, function(v) G.SetOpt("gearSets", v) end)
     do
         local t = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
@@ -1562,7 +1575,7 @@ function ns.BuildGearSettings()
         Text(1, (not G.HasSets() and "This client has no gear sets. "
             or #list == 0 and "None yet. Make them in the game's own window: Character (C) > Equipment Manager – put on what you want, New Set, a name and an icon. "
             or "Make and change them in the game's window: Character (C) > Equipment Manager. ")
-            .. "Each shows up as a button on the screen (Gear sets) and as |cffffd100/wx gear <name>|r.", L + 4, y2)
+            .. "Hover the Gear sets button on the screen for all of them, or |cffffd100/wx gear <name>|r.", L + 4, y2)
         y2 = y2 - 34
         -- the queue
         Head(2, "TRINKET QUEUE  |cff999999(the one you wear used: the next ready one in its queue goes on – out of a fight)|r", y2)

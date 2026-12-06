@@ -84,8 +84,8 @@ check(ev('WatchXGearBar:IsShown() and WatchXGearTrinkets:IsShown() and WatchXGea
 check(ev('WatchXGearSlot16 ~= nil and WatchXGearSlot1:IsShown() and WatchXGearSlot8:IsShown()'),
       "the gear bar: head, weapons, feet …")
 check('RegisterForClicks("AnyUp", "AnyDown")' in open("../Gear.lua").read(), "its buttons: a click works whichever way the game's \"cast on key down\" is set")
-check(ev('WatchXGearSetBar:IsShown() and WatchXGearSet1:IsShown() and WatchXGearSet2:IsShown()') and ev('WatchXGearSet1.name:GetText()') == "PvP",
-      "the game's sets: a button each on the screen, its name on it")
+check(ev('WatchXGearSetBar:IsShown() and WatchXGearSet1:IsShown()') and ev('WatchXGearSet2') is None and ev('WatchXGearSet1.name:GetText()') == "PvP",
+      "the game's sets: one button on the screen, a set's name on it")
 check(ev('WatchXGearSlot16:GetAttribute("type")') == "item" and ev('WatchXGearSlot16:GetAttribute("item")') == "16"
       and ev('WatchXGearTrinket1:GetAttribute("item")') == "13", "click a slot: the game's own use of what you wear there (in a fight too)")
 check(ev('NS.Gear.Size()') == 44 and ev('WatchXGearTrinket1:GetWidth()') == 44, "its size: your action buttons' as you see them (36 and their edge: 44)")
@@ -149,8 +149,12 @@ check(ev('WatchXGearFlyout.btns[1].id') == 201, "your main hand: the two-hander 
 # sets: the game's own – WatchX puts their items on itself (never the game's "wear it", which can close the client)
 ex('NS.Gear.Equip(301, 1); NS.Gear.Equip(103, 13); NS.Gear.Equip(201, 16); tick(1, 0.1)')
 check(ev('WORN[1]') == 301 and ev('WORN[16]') == 201, "(changed)")
-ex('CHATLINES = {}; WatchXGearSet1:GetScript("OnClick")(WatchXGearSet1, "LeftButton"); tick(2, 0.1)')
-check(ev('WORN[1]') == 302 and ev('WORN[13]') == 101 and ev('WORN[16]') == 202 and ev('NS.Gear.Wearing("PvP")'), "click a set: its items on")
+ex('WatchXGearSet1:GetScript("OnEnter")(WatchXGearSet1)')
+names = [str(ev('WatchXGearFlyout.btns[%d].name:GetText()' % i)) for i in (1, 2)]
+check(ev('WatchXGearFlyout:IsShown()') and names == ["PvP", "Ride"], "hover it: all your sets, to pick one quickly (%s)" % names)
+ex('CHATLINES = {}; local b = WatchXGearFlyout.btns[1]; b:GetScript("OnClick")(b, "LeftButton"); tick(2, 0.1)')
+check(ev('WORN[1]') == 302 and ev('WORN[13]') == 101 and ev('WORN[16]') == 202 and ev('NS.Gear.Wearing("PvP")'), "click a set in it: its items on")
+check(not ev('WatchXGearFlyout:IsShown()'), "…the list away")
 check(not ev('USED'), "…put on by WatchX, not the game's own")
 said = " ".join(str(v) for v in ev('CHATLINES').values()) if ev('CHATLINES') else ""
 check("999" not in said and "not in your bags" not in said, "…the slot it leaves alone: not looked for (%s)" % said)
@@ -162,10 +166,12 @@ ex('NS.Gear.Wear("PvP"); tick(1, 0.1)')
 check(ev('WORN[16]') == 202 and ev('WORN[1]') == 301 and ev('NS.Gear.pending[1]') == 302, "a set in a fight: the weapon now, the helmet after")
 ex('COMBAT = false; fire("PLAYER_REGEN_ENABLED"); tick(1, 0.1)')
 check(ev('WORN[1]') == 302, "…after the fight: all of it")
-ex('GSETS[10] = { "Arena", "iconA", { [1] = 301 }, {} }; fire("EQUIPMENT_SETS_CHANGED")')
-check(ev('WatchXGearSet3 and WatchXGearSet3:IsShown()') and ev('WatchXGearSet1.name:GetText()') == "Arena", "a set made in the game: its button on the bar (by name)")
-ex('GSETS[10] = nil; fire("EQUIPMENT_SETS_CHANGED")')
-check(not ev('WatchXGearSet3:IsShown()'), "…deleted there: gone")
+check(ev('WatchXGearSet1.name:GetText()') == "PvP", "the button: the set you wear")
+ex('GSETS[10] = { "Arena", "iconA", { [1] = 301 }, {} }; fire("EQUIPMENT_SETS_CHANGED"); WatchXGearSet1:GetScript("OnEnter")(WatchXGearSet1)')
+check(ev('WatchXGearFlyout.btns[1].name:GetText()') == "Arena" and ev('WatchXGearFlyout.btns[3]:IsShown()'), "a set made in the game: in the list (by name)")
+ex('WatchXGearFlyout:Hide(); GSETS[10] = nil; fire("EQUIPMENT_SETS_CHANGED"); WatchXGearSet1:GetScript("OnEnter")(WatchXGearSet1)')
+check(not ev('WatchXGearFlyout.btns[3]:IsShown()'), "…deleted there: gone")
+ex('WatchXGearFlyout:Hide()')
 
 # the queue: the one you wear used – the next ready one in the queue goes on
 ex('NS.Gear.ToggleQueue(13, 101); NS.Gear.ToggleQueue(13, 104); NS.Gear.SetAuto(13, true)')
