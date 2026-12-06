@@ -1,0 +1,285 @@
+-- WatchX – Minimap buttons in one: a button of its own on the minimap that gathers the other addons' minimap buttons
+-- (WatchX's own too). Click it: they open beside it, in WatchX's look, a few in a row. All of them to begin with; one
+-- you want on the minimap again: Shift-drag it out of there. Shift-drag one on the minimap onto this button: in it
+-- again. Right-click: each of them, ticked while it's in here – a click moves it, and "Gather them all".
+-- A button another addon has already taken off the minimap is left to that addon.
+local _, ns = ...
+local M = {}
+ns.MapButtons = M
+
+local function db() return ns.db end
+local function Plain(v)
+    if issecretvalue and v ~= nil and issecretvalue(v) then return nil end
+    return v
+end
+function M.On() local d = db() return d ~= nil and d.mapGather == true end
+local function Nop() end
+local OWN = "LibDBIcon10_WatchXButtons"   -- (this one: never gathered)
+
+-- ---------------------------------------------------------------- which are minimap buttons
+-- an addon's minimap button: one made with the usual minimap-icon library, or named like one (…MinimapButton,
+-- …_Minimap …); not the game's own, not a map pin (named with a number at the end, or a pin library's)
+local NAMED = { "^LibDBIcon10_", "MinimapButton", "MinimapFrame", "MinimapIcon", "[-_]Minimap[-_]", "Minimap$" }
+local PINS = { "^HandyNotes", "^TomTom", "^HereBeDragons", "^GatherMate", "^pin", "^Pin" }
+local function Name(b)
+    local ok, n = pcall(b.GetName, b)
+    n = ok and Plain(n) or nil
+    return type(n) == "string" and n or nil
+end
+function M.IsButton(b)
+    if type(b) ~= "table" or not b.IsObjectType or not b:IsObjectType("Frame") then return false end
+    local n = Name(b)
+    if not n or n == OWN then return false end
+    if (b.IsForbidden and b:IsForbidden()) or (b.IsProtected and b:IsProtected()) then return false end
+    if issecurevariable and issecurevariable(_G, n) then return false end   -- (the game's own)
+    if n:match("^LibDBIcon10_") then return true end
+    if n:match("%d$") then return false end
+    for _, p in ipairs(PINS) do if n:match(p) then return false end end
+    for _, p in ipairs(NAMED) do if n:match(p) then return true end end
+    return false
+end
+-- its name to show: the addon's, without the library's or "minimap button"
+function M.Label(b)
+    local n = Name(b) or "?"
+    n = n:gsub("^LibDBIcon10_", ""):gsub("_?[Mm]ini[Mm]ap_?[Bb]utton$", ""):gsub("_?[Mm]inimap[Ii]con$", ""):gsub("_?Minimap$", "")
+    return n ~= "" and n or (Name(b) or "?")
+end
+
+-- ---------------------------------------------------------------- gathered: moved by WatchX alone
+M.held, M.list = {}, {}
+-- a frame's own method (the one set on it – to do nothing while it's here – passed by)
+local function Call(b, k, ...)
+    local mt = getmetatable(b)
+    local i = mt and mt.__index
+    local f = type(i) == "table" and i[k] or (type(i) == "function" and i(b, k)) or nil
+    if f then return f(b, ...) end
+end
+local BLOCK = { "ClearAllPoints", "SetPoint", "SetParent", "SetScale", "SetAlpha" }
+local panel
+function M.Take(b)
+    if M.held[b] or not M.IsButton(b) then return false end
+    local p = b:GetParent()
+    if p ~= Minimap and p ~= MinimapBackdrop and p ~= MinimapCluster then return false end   -- (another addon has it)
+    local h = { parent = p, points = {}, scale = b:GetScale(), alpha = b:GetAlpha(), strata = b:GetFrameStrata(),
+        start = b:GetScript("OnDragStart"), stop = b:GetScript("OnDragStop"), own = {} }
+    for i = 1, b:GetNumPoints() do h.points[i] = { b:GetPoint(i) } end
+    for _, k in ipairs(BLOCK) do h.own[k] = rawget(b, k) or false; b[k] = Nop end
+    M.held[b] = h
+    M.list[#M.list + 1] = b
+    Call(b, "SetParent", M.Panel())
+    Call(b, "SetScale", 1)
+    Call(b, "SetAlpha", 1)
+    if b.SetFrameStrata then b:SetFrameStrata("DIALOG") end
+    if b.RegisterForDrag then b:RegisterForDrag("LeftButton") end
+    b:SetScript("OnDragStart", function(self) if IsShiftKeyDown() then M.dragging = self end end)
+    b:SetScript("OnDragStop", function(self)
+        if M.dragging == self then M.dragging = nil; M.Free(self, true) end
+    end)
+    if not b.watxHooked and hooksecurefunc then   -- (shown or hidden by its addon: laid out again)
+        b.watxHooked = true
+        pcall(hooksecurefunc, b, "Show", function() if M.held[b] then M.Layout() end end)
+        pcall(hooksecurefunc, b, "Hide", function() if M.held[b] then M.Layout() end end)
+    end
+    return true
+end
+-- back on the minimap, where it was. kept: it stays there (until you put it back in)
+function M.Free(b, kept)
+    local h = M.held[b]
+    if not h then return end
+    for _, k in ipairs(BLOCK) do if h.own[k] then b[k] = h.own[k] else b[k] = nil end end
+    M.held[b] = nil
+    for i = #M.list, 1, -1 do if M.list[i] == b then table.remove(M.list, i) end end
+    b:SetParent(h.parent)
+    b:ClearAllPoints()
+    for _, pt in ipairs(h.points) do b:SetPoint(unpack(pt)) end
+    b:SetScale(h.scale or 1)
+    b:SetAlpha(h.alpha or 1)
+    if b.SetFrameStrata and h.strata then b:SetFrameStrata(h.strata) end
+    b:SetScript("OnDragStart", h.start)
+    b:SetScript("OnDragStop", h.stop)
+    M.Watch(b)
+    if kept then
+        local d = db()
+        d.mapFree = type(d.mapFree) == "table" and d.mapFree or {}
+        d.mapFree[Name(b) or "?"] = true
+        ns.Print("Minimap buttons: " .. M.Label(b) .. " back on the minimap – Shift-drag it onto the bag button to put it in again.")
+    end
+    M.Layout()
+end
+-- one on the minimap: Shift-drag it onto this button, and it's in again
+function M.Watch(b)
+    if b.watxWatched or not b.HookScript then return end
+    b.watxWatched = true
+    b:HookScript("OnDragStop", function(self)
+        if M.On() and IsShiftKeyDown() and not M.held[self] and M.button and M.button:IsMouseOver() then
+            M.Gather(self)
+        end
+    end)
+end
+function M.Gather(b)
+    local d = db()
+    if type(d.mapFree) == "table" then d.mapFree[Name(b) or "?"] = nil end
+    if M.Take(b) then M.Sort(); M.Layout() end
+end
+
+-- every one not kept on the minimap: in here
+function M.Found()
+    local t, seen = {}, {}
+    local function add(b) if b and not seen[b] and M.IsButton(b) then seen[b] = true; t[#t + 1] = b end end
+    local I = LibStub and LibStub("LibDBIcon-1.0", true)
+    if I and I.GetButtonList then
+        for _, n in ipairs(I:GetButtonList() or {}) do add(I:GetMinimapButton(n)) end
+    end
+    for _, f in ipairs({ Minimap, MinimapBackdrop }) do
+        if f and f.GetChildren then for _, c in ipairs({ f:GetChildren() }) do add(c) end end
+    end
+    for b in pairs(M.held) do add(b) end
+    table.sort(t, function(a, b) return M.Label(a):lower() < M.Label(b):lower() end)
+    return t
+end
+function M.Sort() table.sort(M.list, function(a, b) return M.Label(a):lower() < M.Label(b):lower() end) end
+function M.Scan()
+    if not M.On() then return end
+    local free = type(db().mapFree) == "table" and db().mapFree or {}
+    local n = 0
+    for _, b in ipairs(M.Found()) do
+        if not M.held[b] then
+            if free[Name(b) or "?"] then M.Watch(b)
+            elseif M.Take(b) then n = n + 1 end
+        end
+    end
+    if n > 0 then M.Sort(); M.Layout() end
+    return n
+end
+function M.ReleaseAll()
+    for i = #M.list, 1, -1 do M.Free(M.list[i]) end
+end
+
+-- ---------------------------------------------------------------- where they are: a panel beside the button
+function M.Panel()
+    if panel then return panel end
+    panel = CreateFrame("Frame", "WatchXMapButtons", UIParent)
+    panel:SetFrameStrata("DIALOG")
+    panel:SetClampedToScreen(true)
+    panel:EnableMouse(true)
+    if ns.Kit then ns.Kit.Flat(panel, 0.92) end
+    panel:SetSize(60, 60)
+    panel:Hide()
+    tinsert(UISpecialFrames, "WatchXMapButtons")   -- (Esc closes it)
+    return panel
+end
+local STEP, PAD = 34, 8
+function M.Cols() return math.max(1, math.min(12, tonumber(db() and db().mapCols) or 5)) end
+function M.Layout()
+    local p = M.Panel()
+    local shown = {}
+    for _, b in ipairs(M.list) do if b:IsShown() then shown[#shown + 1] = b end end
+    local cols = math.min(M.Cols(), math.max(1, #shown))
+    for i, b in ipairs(shown) do
+        local c, r = (i - 1) % cols, math.floor((i - 1) / cols)
+        Call(b, "ClearAllPoints")
+        Call(b, "SetPoint", "CENTER", p, "TOPLEFT", PAD + c * STEP + STEP / 2, -PAD - r * STEP - STEP / 2)
+    end
+    local rows = math.max(1, math.ceil(#shown / cols))
+    p:SetSize(2 * PAD + cols * STEP, 2 * PAD + rows * STEP)
+    if #shown == 0 then p:Hide() end
+end
+-- beside the button, on the side with room (left of it on the right of the screen; down from it up high)
+function M.Place()
+    local p, b = M.Panel(), M.button
+    if not b then return end
+    local x, y = b:GetCenter()
+    if not (x and y) then return end
+    local k = b:GetEffectiveScale() / p:GetEffectiveScale()
+    x, y = x * k, y * k
+    local right, high = x > UIParent:GetWidth() / 2, y > UIParent:GetHeight() / 2
+    local h = (b:GetHeight() or 30) * k / 2
+    p:ClearAllPoints()
+    p:SetPoint((high and "TOP" or "BOTTOM") .. (right and "RIGHT" or "LEFT"), UIParent, "BOTTOMLEFT",
+        x + (right and -h or h), y + (high and -h or h))
+end
+function M.Toggle()
+    if not M.On() then return end
+    M.Scan()
+    local p = M.Panel()
+    if p:IsShown() then p:Hide() return end
+    M.Layout()
+    if #M.list == 0 then ns.Print("Minimap buttons: none to gather.") return end
+    M.Place()
+    p:Show()
+end
+
+-- right-click: each one, ticked while it's in here – a click moves it; all of them in again
+function M.Menu(anchor)
+    local items = {}
+    local TICK = "|TInterface\\RaidFrame\\ReadyCheck-Ready:14|t "
+    for _, b in ipairs(M.Found()) do
+        local inside = M.held[b] ~= nil
+        items[#items + 1] = { (inside and TICK or "|T:14:14|t ") .. M.Label(b), function()
+            if M.held[b] then M.Free(b, true) else M.Gather(b) end
+        end }
+    end
+    if #items == 0 then items[1] = { "|cff9d9d9dNone found|r", function() end } end
+    items[#items + 1] = { "", head = true }
+    items[#items + 1] = { "Gather them all", function() if db() then db().mapFree = nil end; M.Scan() end }
+    for _, n in ipairs({ 4, 5, 6, 8 }) do
+        items[#items + 1] = { (M.Cols() == n and TICK or "|T:14:14|t ") .. n .. " in a row", function() db().mapCols = n ~= 5 and n or nil; M.Layout(); if panel:IsShown() then M.Place() end end }
+    end
+    ns.ShowMenu(anchor, "Minimap buttons  ·  ticked: in here", items)
+end
+
+-- ---------------------------------------------------------------- its own button on the minimap
+function M.Button()
+    if M.button then return M.button end
+    local LDB = LibStub and LibStub("LibDataBroker-1.1", true)
+    local I = LibStub and LibStub("LibDBIcon-1.0", true)
+    if not (LDB and I) then return nil end
+    local d = db()
+    d.mapGatherIcon = type(d.mapGatherIcon) == "table" and d.mapGatherIcon or { minimapPos = 200 }
+    local obj = LDB:GetDataObjectByName("WatchXButtons") or LDB:NewDataObject("WatchXButtons", {
+        type = "launcher", text = "Minimap buttons", icon = "Interface\\Icons\\INV_Misc_Bag_10_Blue",
+        OnClick = function(self, btn)
+            if btn == "RightButton" then M.Menu(self) else M.Toggle() end
+        end,
+        OnTooltipShow = function(tt)
+            tt:AddLine("Minimap buttons")
+            tt:AddLine(#M.list .. " in here", 1, 1, 1)
+            tt:AddLine("Click: open · right-click: which ones", 0.6, 0.6, 0.6)
+            tt:AddLine("Shift-drag one out: back on the minimap", 0.6, 0.6, 0.6)
+            tt:AddLine("Shift-drag one onto this button: in again", 0.6, 0.6, 0.6)
+        end,
+    })
+    if not I:IsRegistered("WatchXButtons") then I:Register("WatchXButtons", obj, d.mapGatherIcon) end
+    M.button = I:GetMinimapButton("WatchXButtons")
+    return M.button
+end
+
+function M.Set(v)
+    local d = db()
+    d.mapGather = v and true or false
+    local I = LibStub and LibStub("LibDBIcon-1.0", true)
+    if v then
+        M.Button()
+        if I and I.Show then pcall(I.Show, I, "WatchXButtons") end
+        M.Scan()
+    else
+        if panel then panel:Hide() end
+        M.ReleaseAll()
+        if I and I.Hide and M.button then pcall(I.Hide, I, "WatchXButtons") end
+    end
+end
+
+-- ---------------------------------------------------------------- when: at login, again as addons make theirs
+local ev = CreateFrame("Frame")
+ev:RegisterEvent("PLAYER_ENTERING_WORLD")
+ev:SetScript("OnEvent", function()
+    if not db() or not M.On() or M.started then return end
+    M.started = true
+    ns.Safe("minimap buttons", M.Button)
+    ns.Safe("minimap buttons", M.Scan)
+    for _, s in ipairs({ 2, 6, 15 }) do C_Timer.After(s, function() ns.Safe("minimap buttons", M.Scan) end) end
+    local I = LibStub and LibStub("LibDBIcon-1.0", true)
+    if I and I.RegisterCallback then
+        I.RegisterCallback(M, "LibDBIcon_IconCreated", function() C_Timer.After(0.1, function() ns.Safe("minimap buttons", M.Scan) end) end)
+    end
+end)

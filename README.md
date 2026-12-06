@@ -53,6 +53,8 @@ alerts on your phone. `/wx`
 - **Gear & trinkets** – a gear bar (hover a slot: what you carry for it, click one to wear it), your two trinkets to
   click, every trinket you have always open (left-click: left slot, right-click: right slot), the game's own gear sets as buttons (`/wx gear <name>`),
   a trinket queue that puts the next ready one on, riding gear while you're mounted
+- **Minimap buttons in one** – the other addons' minimap buttons gathered in one bag on the minimap; Shift-drag one
+  out to keep it on the minimap (`/wx buttons`)
 - **Low health** – a pulsing warning
 - **+Combat / -Combat** – on screen as a fight starts and ends
 - **One font** – for all the bars, from a long list

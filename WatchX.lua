@@ -6398,6 +6398,9 @@ local function OnSlash(input)
         ns.PlateDemo()
     elseif cmd == "hp" or cmd == "health" then
         if ns.LowHPDemo then ns.Safe("low health", ns.LowHPDemo) else Print("Low health isn't loaded – /reload.") end
+    elseif cmd == "buttons" and ns.MapButtons then
+        if not ns.MapButtons.On() then ns.MapButtons.Set(true) end
+        ns.Safe("minimap buttons", ns.MapButtons.Toggle)
     elseif cmd == "gear" and ns.Gear then
         ns.Safe("gear", ns.Gear.Slash, rest)
     elseif (cmd == "procs" or cmd == "proc") and ns.ProcsDemo then
