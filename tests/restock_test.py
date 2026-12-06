@@ -203,7 +203,7 @@ ex('C_CurrencyInfo = { GetCoinTextureString = function(c) return "coins:" .. c e
 check(ev('NS.Money(18000)') == "coins:18000", "…the game's own (C_CurrencyInfo) when it has it")
 ex('C_CurrencyInfo = nil')
 ui = open("../UI.lua", encoding="utf-8").read()
-check('module("Restock at vendors"' in ui and 'Tick("Restock at vendors"' in ui and '{ "Restock at vendors"' in ui
+check('module("Restock"' in ui and 'Tick("Restock"' in ui and '{ "Restock at vendors"' in ui
       and '{ "restock", "Restock",' in ui and "Restock at vendors" in open("../README.md", encoding="utf-8").read(),
       "Settings, the setup guide, What's new, README")
 errs = errors(ev)

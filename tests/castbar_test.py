@@ -248,5 +248,82 @@ check(ev('PlayerCastingBarFrame.unit') is None, "logged in with WatchX's on: the
 check(ev('NS.db.wandTimer') is False and ev('NS.db.wandTimerWas') is True, "Wand shots on from before: the wand's own bar off now (once), back when they're switched off")
 err = errors(ev)
 check(not err, "no Lua errors" + ("" if not err else ": " + str(err)))
+# 9) a channel's ticks: a notch where each one lands (Blizzard: 8 – its name finds every rank); cut short, the ones
+# past its new end go; Arcane Missiles: one a second, however many its rank has; off: none
+lua, ex, ev = load(extra_stubs='WatchXDB = { castBar = true }')
+ex(r"""
+CHANNEL = nil
+UnitChannelInfo = function(u) if u == "player" and CHANNEL then return CHANNEL[1], "", CHANNEL[2], CHANNEL[3], CHANNEL[4] end end
+CASTING = nil
+UnitCastingInfo = function(u) if u == "player" and CASTING then return CASTING[1], "", CASTING[2], CASTING[3], CASTING[4] end end
+C_Spell.GetSpellInfo = function(id)
+    if id == 10 or id == 10187 then return { name = "Blizzard", iconID = 1, castTime = 0 } end
+    if id == 5143 or id == 5145 then return { name = "Arcane Missiles", iconID = 1, castTime = 0 } end
+    return { name = "Spell" .. id, iconID = 1, castTime = 1500 } end
+C_Spell.GetSpellName = function(id) return C_Spell.GetSpellInfo(id).name end
+function notches() local _, bar = NS.CastBarFrame(); local xs = {}
+    for _, k in ipairs(bar.notch or {}) do if k:IsShown() then local _, _, _, x = k:GetPoint(1); xs[#xs + 1] = x end end
+    return #xs, table.concat(xs, ",") end
+NS.RefreshCast()
+local now = GetTime() * 1000
+CHANNEL = { "Blizzard", 1, now, now + 8000 }
+fire("UNIT_SPELLCAST_CHANNEL_START", "player", "Cast-3-1-0-7-10187-0001", 10187)
+tick(0.2, 0.1)
+""")
+n, xs = ev('notches()')
+print("    Blizzard notches: %s (%s)" % (n, xs))
+check(n == 7 and xs.split(",")[0] == "191", "Blizzard (rank 7, found by its name): 8 ticks – 7 notches, the first an eighth in from the right")
+ex('CHANNEL[4] = CHANNEL[3] + 5000; fire("UNIT_SPELLCAST_CHANNEL_UPDATE", "player", "Cast-3-1-0-7-10187-0001", 10187); tick(0.1, 0.1)')
+n, xs = ev('notches()')
+print("    cut to 5 s: %s (%s)" % (n, xs))
+check(n == 4 and xs.split(",")[0] == "174", "hit, cut to 5 s: the ticks keep their time – 4 left, spread out")
+ex('CHANNEL = nil; fire("UNIT_SPELLCAST_CHANNEL_STOP", "player", "Cast-3-1-0-7-10187-0001", 10187); tick(1, 0.1)')
+ex(r"""
+local now = GetTime() * 1000
+CHANNEL = { "Arcane Missiles", 1, now, now + 5000 }
+fire("UNIT_SPELLCAST_CHANNEL_START", "player", "Cast-3-1-0-7-5145-0002", 5145)
+tick(0.2, 0.1)
+""")
+check(ev('(notches())') == 4, "Arcane Missiles, 5 s: a tick a second – 4 notches")
+ex('NS.db.castTicks = false; NS.RefreshCast()')
+check(ev('(notches())') == 0, "Channel ticks off: none")
+ex('NS.db.castTicks = nil; NS.RefreshCast()')
+check(ev('(notches())') == 4, "…on again: back")
+ex('fire("UNIT_SPELLCAST_INTERRUPTED", "player", "Cast-3-1-0-7-5145-0002", 5145); CHANNEL = nil')
+check(ev('(notches())') == 0, "interrupted: gone with it")
+ex(r"""
+tick(2, 0.1)
+local now = GetTime() * 1000
+CASTING = { "Spell116", 1, now, now + 2000 }
+fire("UNIT_SPELLCAST_START", "player", "Cast-3-1-0-7-116-0003", 116)
+tick(0.2, 0.1)
+""")
+check(ev('(notches())') == 0, "a cast (not a channel): no notches")
+ex('CASTING = nil; fire("UNIT_SPELLCAST_STOP", "player", "Cast-3-1-0-7-116-0003", 116); tick(1, 0.1)')
+ex('NS.CastDemo(); tick(3.7, 0.1)')
+check(ev('(notches())') == 2, "/wx cast: its channel shows them (3 ticks: 2 notches)")
+check(ev('NS.CAST_TICKS[10]') == 8 and ev('NS.CAST_TICKS[15407]') == 3, "the ticks known: Blizzard 8, Mind Flay 3 …")
+err = errors(ev)
+check(not err, "no Lua errors" + ("" if not err else ": " + str(err)))
+# 10) a new size keeps its middle: the icon from beside the bar (before 2.51) into it, a new width
+lua, ex, ev = load(extra_stubs='WatchXDB = { castBar = true, castPoint = { "TOPLEFT", "CENTER", -150, -200 } }')
+ex('NS.RefreshCast()')
+pt = ev('(function() local p = NS.db.castPoint return p[1] .. "," .. p[3] .. "," .. p[4] end)()')
+print("    point: " + str(pt))
+check(pt == "TOPLEFT,-132.5,-202", "the icon into the bar: the bar's middle where the whole was (17.5 right, 2 down)")
+check(ev('(function() local _, _, _, x, y = WatchXCastBar:GetPoint(1) return x == -132.5 and y == -202 end)()'), "…the bar there now")
+ex('NS.RefreshCast()')
+check(ev('NS.db.castPoint[3]') == -132.5, "…once (no further each time)")
+ex('NS.db.castWidth = 300; NS.RefreshCast()')
+check(ev('NS.db.castPoint[3]') == -162.5, "a new width (240 → 300): grows both ways, its middle kept")
+ex('NS.db.castIconWhere = "beside"; NS.RefreshCast()')
+check(ev('NS.db.castPoint[3]') == -180, "the icon beside it (24 + 11): the whole kept on that middle")
+ex('NS.db.castPoint = { "CENTER", "CENTER", 0, -210 }; WatchXCastBar:ClearAllPoints(); WatchXCastBar:SetPoint("CENTER", UIParent, "CENTER", 0, -210); NS.db.castIconWhere = nil; NS.RefreshCast()')
+check(ev('NS.db.castPoint[3]') == 0 and ev('NS.db.castPoint[4]') == -210, "kept by its middle: nothing to move")
+lua, ex, ev = load(extra_stubs='WatchXDB = { castBar = true, castIconShow = false, castPoint = { "TOPLEFT", "CENTER", -150, -200 } }')
+ex('NS.RefreshCast()')
+check(ev('NS.db.castPoint[3]') == -150, "no icon before: nothing moves")
+err = errors(ev)
+check(not err, "no Lua errors" + ("" if not err else ": " + str(err)))
 print("castbar:", "ALL PASSED" if not fails else "%d FAILED" % len(fails))
 sys.exit(1 if fails else 0)

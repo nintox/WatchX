@@ -2362,7 +2362,7 @@ local function BuildSettings()
     local function openAlerts() ns.OpenAlertSettings() end
 
     section("YOUR BARS")
-    module("Health & power bar", "mid-screen, with the mana / energy ticks and the 5-second rule; combo points  ·  /wx res",
+    module("Health & power", "your health and mana on bars mid-screen: the mana / energy ticks, the 5-second rule, combo points  ·  /wx res",
         function() return db().resBar == true end, function(v) db().resBar = v; if ns.RefreshResources then ns.RefreshResources() end end,
         function() ns.OpenWindow("resources") end)
     if select(2, UnitClass("player")) == "DRUID" then
@@ -2379,10 +2379,10 @@ local function BuildSettings()
     module("Wand timer", "your next wand shot (a hunter's: Auto Shot)",
         function() return db().wandTimer ~= false end, function(v) db().wandTimer = v; if ns.RefreshSwing then ns.RefreshSwing() end end,
         function() ns.OpenSwingSettings() end)
-    module("Shield (absorbs)", "how much your shields still soak up – Power Word: Shield, Ice Barrier, Mana Shield, wards, potions",
+    module("Shield", "a bar: how much your shields still soak up – Power Word: Shield, Ice Barrier, Mana Shield, wards, potions",
         function() return db().shieldBar ~= false end, function(v) db().shieldBar = v; if ns.UpdateShield then ns.UpdateShield() end end,
         function() ns.OpenShieldSettings() end)
-    module("Range to your target", "melee, yards, can they reach you (a friend: your heals)",
+    module("Range", "a small box: how far your target is – melee, yards, can they reach you (a friend: your heals)",
         function() return db().plateRange ~= false end, function(v) db().plateRange = v; if ns.StartRange then ns.StartRange() end end,
         function() ns.OpenRangeSettings() end)
 
@@ -2420,7 +2420,7 @@ local function BuildSettings()
         function() return db().pickLockClick ~= false end, function(v) db().pickLockClick = v end)
     module("Teleports & portals (mage)", "a button with all your teleports and portals – click one to cast it  ·  /wx ports macro: one for your bars",
         function() return db().portsButton ~= false end, function(v) db().portsButton = v; if ns.RefreshPorts then ns.RefreshPorts() end end)
-    module("Restock at vendors", "your reagents, poisons and your own – bought up to your max  ·  /wx restock",
+    module("Restock", "at a vendor: your reagents, poisons and your own items, bought up to your max  ·  /wx restock",
         function() return db().restockOn == true end, function(v) db().restockOn = v end,
         function() ns.OpenWindow("restock") end)
     module("Portal seller (mage)", "who wants a portal, from chat – click one, it's cast; your price whispered  ·  /wx sell",
@@ -2431,7 +2431,7 @@ local function BuildSettings()
     section("PVP")
     module("Enemies list", "the enemy players around you, KOS, avoid list, stealth warnings",
         function() return db().nearby end, function(v) ns.SetNearby(v) end, function() ns.OpenNearbySettings() end)
-    module("Class icons on nameplates", "class, healers and KOS over enemy players",
+    module("Nameplates", "class, healer and KOS icons over enemy players' heads",
         function() return db().plateIcons == true end, function(v) db().plateIcons = v; ns.UpdatePlates() end,
         function() ns.OpenNearbySettings("plates") end)
     module("Enemy cooldowns", "a bar of the big cooldowns enemy players have used (Blind, Ice Block …), each until it's back  ·  /wx cds",
@@ -2456,7 +2456,7 @@ local function BuildSettings()
         function() return db().rebuffOn ~= false end,
         function(v) db().rebuffOn = v; if ns.RefreshRebuff then ns.Safe("rebuff icons", ns.RefreshRebuff) end end,
         function() ns.OpenWindow("rebuff") end)
-    module("New spell ranks", "learned a new rank: put it on your action bars? Yes or No (No is remembered)  ·  /wx spells",
+    module("Spell ranks", "learned a new rank: put it on your action bars? Yes or No (No is remembered)  ·  /wx spells",
         function() return db().rankCheck ~= false end, function(v) db().rankCheck = v; if v and ns.Ranks then ns.Ranks.Check("learn") end end,
         function() ns.OpenWindow("ranks") end)
     module("Sleeping bag & campfire", "mid-screen while you camp: the sleeping bag's stacks (3/3: get up!) and the campfire's time",
@@ -13111,8 +13111,8 @@ do (function()
         check("Also the ones you have", "dimmed, with a green edge", function() return db().rebuffAll == true end, function(v) db().rebuffAll = v end)
         check("Always show the weapon icons", "main hand and off hand: the poison on it, faded, with its minutes left",
             function() return db().rebuffWeaponAlways ~= false end, function(v) db().rebuffWeaponAlways = v end)
-        check("Quiet in cities and inns", "no pulsing while you're resting",
-            function() return db().rebuffRestQuiet == true end, function(v) db().rebuffRestQuiet = v end)
+        check("Pulse in cities and inns too", "off: the icons stay still while you're resting (in a city or an inn)",
+            function() return db().rebuffRestQuiet ~= true end, function(v) db().rebuffRestQuiet = (not v) or nil end)
         check("Show in combat", "off: hidden while you fight",
             function() return db().rebuffCombat ~= false end, function(v) db().rebuffCombat = v end)
         -- size and the gap between the icons; and every icon back in one row
@@ -14266,6 +14266,26 @@ do (function()
         bar.mover:ClearAllPoints()
         bar.mover:SetPoint("LEFT", bar.clip, "LEFT", -CW * (1 - frac), 0)
     end
+    -- A new size keeps its middle where it was – the icon into the bar, a new width …: not just its left edge, so a bar
+    -- you centred stays centred. (Before 2.51 the icon was beside it, in its size: the first time, from that size.)
+    local function KeepMiddle(bw, bh, w, h, style)
+        local d = D()
+        local ow, oh = tonumber(d.castBoxW), tonumber(d.castBoxH)
+        if not ow and d.castIconWhere == nil then
+            local oic = d.castIconShow == false and 0 or math.max(0, math.min(64, tonumber(d.castIcon) or 24))
+            ow, oh = oic + (oic > 0 and (style == "gold" and 11 or 5) or 0) + w, math.max(h, oic)
+        end
+        d.castBoxW, d.castBoxH = bw, bh
+        local pt = d.castPoint
+        if not (ow and oh) or type(pt) ~= "table" or type(pt[1]) ~= "string" or type(pt[3]) ~= "number" then return end
+        local p = pt[1]
+        local dx = p:find("LEFT") and (ow - bw) / 2 or p:find("RIGHT") and (bw - ow) / 2 or 0
+        local dy = p:find("TOP") and (bh - oh) / 2 or p:find("BOTTOM") and (oh - bh) / 2 or 0
+        if math.abs(dx) < 0.01 and math.abs(dy) < 0.01 then return end
+        d.castPoint = { p, pt[2], pt[3] + dx, (pt[4] or 0) + dy }
+        box:ClearAllPoints()
+        box:SetPoint(p, UIParent, pt[2] or p, pt[3] + dx, (pt[4] or 0) + dy)
+    end
     -- its size and look, from the settings
     local function Look()
         if not box then return end
@@ -14274,6 +14294,7 @@ do (function()
         local style = FrameStyle()
         local gap = ic > 0 and (style == "gold" and 11 or 5) or 0
         box:SetSize(ic + gap + w, math.max(h, ic))
+        KeepMiddle(ic + gap + w, math.max(h, ic), w, h, style)
         box:SetScale(ClampScale(D().castScale))
         -- in the bar: on the bar (over its back), its left end, as tall as the fill – the fill starts after it
         local isz = inside and (h - 4) or ic
@@ -14400,6 +14421,11 @@ do (function()
             bar.slide = bar.ag:CreateAnimation("Translation")
             bar.ag:SetScript("OnFinished", function() if cur then Place(cur.channel and 0 or 1) end end)   -- (it'd spring back)
         end
+        -- a channel's ticks: notches over the fill (under the text)
+        bar.tickF = CreateFrame("Frame", nil, bar.clip)
+        bar.tickF:SetAllPoints(bar.clip)
+        bar.tickF:SetFrameLevel((bar.mover:GetFrameLevel() or 1) + 1)
+        bar.notch = {}
         -- done: a short flash over the bar (an animation)
         bar.flash = bar.clip:CreateTexture(nil, "OVERLAY", nil, 3)
         bar.flash:SetAllPoints(bar.clip)
@@ -14528,6 +14554,91 @@ do (function()
         bar.lag:SetWidth(w)
         bar.lagText:SetText(math.floor(c.lag * 1000 + 0.5) .. " ms")
     end
+    -- Channels that tick: one rank of each – its name, in your game's language, finds every rank – and how many ticks;
+    -- or every = a tick each so many seconds, however long it runs (Arcane Missiles' ranks, the bandages)
+    local TICKS = {
+        [10] = 8,                  -- Blizzard
+        [5143] = { every = 1 },    -- Arcane Missiles (3, 4, 5 by rank)
+        [12051] = 4,               -- Evocation
+        [689] = 5,                 -- Drain Life
+        [5138] = 5,                -- Drain Mana
+        [1120] = 5,                -- Drain Soul
+        [755] = 10,                -- Health Funnel
+        [1949] = 15,               -- Hellfire
+        [5740] = 4,                -- Rain of Fire
+        [15407] = 3,               -- Mind Flay
+        [16914] = 10,              -- Hurricane
+        [740] = 5,                 -- Tranquility
+        [1510] = 6,                -- Volley
+        [746] = { every = 1 },     -- First Aid (the bandages)
+        [20577] = 5,               -- Cannibalize
+    }
+    ns.CAST_TICKS = TICKS
+    local tickNames, tickNamesAll
+    local function NameOf(id)
+        if C_Spell and C_Spell.GetSpellName then
+            local ok, n = pcall(C_Spell.GetSpellName, id)
+            n = ok and Plain(n)
+            if type(n) == "string" then return n end
+        end
+        if C_Spell and C_Spell.GetSpellInfo then
+            local ok, i = pcall(C_Spell.GetSpellInfo, id)
+            local n = ok and type(i) == "table" and not Secret(i) and Plain(i.name)
+            if type(n) == "string" then return n end
+        end
+    end
+    -- its ticks and the time between them (0: none known)
+    local function TicksFor(c)
+        if not (c and c.channel and not c.wand and type(c.dur) == "number" and c.dur > 0) then return 0, 0 end
+        local t = type(c.spell) == "number" and TICKS[c.spell]
+        if not t and type(c.name) == "string" and not Secret(c.name) then
+            if not tickNamesAll then
+                tickNames, tickNamesAll = tickNames or {}, true
+                for id, v in pairs(TICKS) do
+                    local n = NameOf(id)
+                    if n then tickNames[n] = v else tickNamesAll = false end
+                end
+            end
+            t = tickNames[c.name]
+        end
+        if type(t) == "table" then
+            local n = math.floor(c.dur / t.every + 0.5)
+            return n, n > 0 and t.every or 0
+        end
+        if type(t) == "number" then return t, c.dur / t end
+        return 0, 0
+    end
+    -- the notches: where each tick lands, the fill running out from the right; cut short (a hit), the ones past its
+    -- new end go – the ticks keep their time
+    local function Notches(c)
+        local n, every = 0, 0
+        if c and c.channel and not c.wand and Opt("castTicks") and (c.ticks or 0) > 1 then n, every = c.ticks, c.every or 0 end
+        local shown = 0
+        for i = 1, n - 1 do
+            local t = i * every
+            if t < c.dur - 0.05 then
+                shown = shown + 1
+                local k = bar.notch[shown]
+                if not k then
+                    k = bar.tickF:CreateTexture(nil, "OVERLAY")
+                    k:SetColorTexture(0, 0, 0, 0.7)
+                    k:SetWidth(2)
+                    k.lit = bar.tickF:CreateTexture(nil, "OVERLAY")
+                    k.lit:SetColorTexture(1, 0.95, 0.8, 0.35)
+                    k.lit:SetWidth(1)
+                    k.lit:SetPoint("TOPLEFT", k, "TOPRIGHT", 0, 0)
+                    k.lit:SetPoint("BOTTOMLEFT", k, "BOTTOMRIGHT", 0, 0)
+                    bar.notch[shown] = k
+                end
+                local x = math.floor(CW * (1 - t / c.dur) + 0.5) - 1
+                k:ClearAllPoints()
+                k:SetPoint("TOPLEFT", bar.tickF, "TOPLEFT", x, 0)
+                k:SetPoint("BOTTOMLEFT", bar.tickF, "BOTTOMLEFT", x, 0)
+                k:Show(); k.lit:Show()
+            end
+        end
+        for i = shown + 1, #bar.notch do bar.notch[i]:Hide(); bar.notch[i].lit:Hide() end
+    end
     -- the time: "1.2 / 2.5" (or just what's left)
     local function Tick()
         local c = cur
@@ -14570,6 +14681,8 @@ do (function()
         if not pcall(box.icon.SetTexture, box.icon, c.icon or 136243) then box.icon:SetTexture(136243) end
         box.icon:SetShown(IconOn())
         Lag(c)
+        if c.channel and c.ticks == nil then c.ticks, c.every = TicksFor(c) end
+        Notches(c)
         box:Show()
         Tick()
         if not ticker and C_Timer and C_Timer.NewTicker then ticker = C_Timer.NewTicker(0.1, function() ns.Safe("cast bar", Tick) end) end
@@ -14582,6 +14695,7 @@ do (function()
         if bar.ag then bar.ag:Stop() end
         FXStop()
         bar.spark:Hide()
+        if how ~= "done" then Notches(nil) end
         if how == "fail" then
             Place(1)
             if Colorize("fail") == "fx" then bar.fx.heat:SetAlpha(0); bar.fx.glow:Hide() end
@@ -14705,7 +14819,7 @@ do (function()
         end
         box.example = nil
         cur = { name = iname or name, icon = iicon or tex, dur = dur, start = start, channel = channel, lag = lag,
-            guid = type(g) == "string" and g or nil }
+            guid = type(g) == "string" and g or nil, spell = spell }
         Run()
     end
     -- pushed back (a hit while casting) or a channel cut short: the game's new times, when it gives them
@@ -14812,6 +14926,7 @@ do (function()
             box.icon:SetTexture("Interface\\Icons\\Spell_Frost_FrostBolt02")
             box.icon:SetShown(IconOn())
             Lag({ dur = 3, lag = 0.12 })
+            Notches(nil)
             if box.fade then box.fade:Stop() end
             box:SetAlpha(math.max(0.1, math.min(1, tonumber(D().castAlpha) or 1)))
             box:Show()
@@ -14870,7 +14985,8 @@ do (function()
         C_Timer.After(2.6, function()
             if cur and cur.name == "Frostbolt" then Finish("done") end
             C_Timer.After(0.6, function()
-                cur = { name = "Arcane Missiles", icon = "Interface\\Icons\\Spell_Nature_StarFall", dur = 3, start = GetTime(), channel = true, lag = 0.12 }
+                cur = { name = "Arcane Missiles", icon = "Interface\\Icons\\Spell_Nature_StarFall", dur = 3, start = GetTime(), channel = true, lag = 0.12,
+                    ticks = 3, every = 1 }
                 Run()
                 C_Timer.After(3.1, function()
                     if cur and cur.channel then Finish("done") end
@@ -14964,6 +15080,7 @@ do (function()
         check("Spell name", nil, "castName", true)
         check("Time", "what's left", "castTime", true)
         check("Total time too", "\"1.2 / 2.5\"", "castTotal", true)
+        check("Channel ticks", "a notch where each tick lands – Blizzard, Drain Life, Arcane Missiles, Mind Flay …  ·  /wx cast shows one", "castTicks", true)
         check("Latency", "a red end on the bar: your latency – start your next cast when the fill reaches it", "castLag", true)
         check("Latency in ms", "under the bar", "castLagText", false)
         heading("LOOK")
@@ -17058,7 +17175,7 @@ do (function()
         end
 
         heading("SHOW")
-        check("Range to your target", "a small box with how far your target is – an enemy or a friendly player", "plateRange", true,
+        check("Show the range box", "a small box with how far your target is – an enemy or a friendly player", "plateRange", true,
             function(v) db().plateRange = v; Start() end)
         check("Can they reach you", "the second line: melee, Charge / Intercept, a hunter's shots, a caster's spells", "rangeTheirs", true)
         check("Their class first", "a player's class, in its colour: \"Warrior  Charge range\"", "rangeClass", true)
@@ -22399,14 +22516,15 @@ do (function()
         sub:SetPoint("LEFT", title, "RIGHT", 10, -1)
         sub:SetText("your class's procs and any buff you pick – where and how you like")
         local y, refresh = -50, {}
+        local host = page   -- (where the rows go: the page, or Cooldown ready's own part – last, under the list)
         local function heading(text)
             y = y - 8
-            local h = ns.SectionHead(page, L, y, text)
+            local h = ns.SectionHead(host, L, y, text)
             y = y - 22
             return h
         end
         local function check(label, hint, get, set)
-            local cb, name, rowH = ns.SwitchRow(page, L - 4, y + 2, label, hint)
+            local cb, name, rowH = ns.SwitchRow(host, L - 4, y + 2, label, hint)
             cb:SetScript("OnClick", function(self) set(self:GetChecked() and true or false) end)
             refresh[#refresh + 1] = function() cb:SetChecked(get()) end
             y = y - rowH
@@ -22414,15 +22532,15 @@ do (function()
         end
         -- a row with a button that steps through its choices
         local function choice(label, hint, opts, get, set)
-            local lab = page:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-            lab:SetPoint("TOPLEFT", page, "TOPLEFT", L + 4, y - 3)
+            local lab = host:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+            lab:SetPoint("TOPLEFT", host, "TOPLEFT", L + 4, y - 3)
             lab:SetText(label)
-            local b = Button(page, "", 160, 22)
-            b:SetPoint("TOPLEFT", page, "TOPLEFT", L + 170, y)
+            local b = Button(host, "", 160, 22)
+            b:SetPoint("TOPLEFT", host, "TOPLEFT", L + 170, y)
             ns.PickButton(b, label, opts, get, set, function() ns.ProcLayout() end)
             b:SetScript("OnShow", function() b.Paint() end)
             if hint then
-                local h = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+                local h = host:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
                 h:SetPoint("LEFT", b, "RIGHT", 10, 0)
                 h:SetText(hint)
             end
@@ -22468,30 +22586,6 @@ do (function()
         snd:SetPoint("TOPLEFT", page, "TOPLEFT", L + 4, y)
         snd:SetText("/wx procs – a test  ·  missing one of your class's? Tell us its name on WatchX's CurseForge page.")
         y = y - 24
-        heading("COOLDOWN READY")
-        check("Cooldown ready", "a cooldown of yours back: its icon mid-screen, growing in and fading",
-            function() return db().cdPulse ~= false end, function(v) db().cdPulse = v; if ns.RefreshCdPulse then ns.RefreshCdPulse() end end)
-        check("Its name under it", nil, function() return db().cdPulseName ~= false end,
-            function(v) db().cdPulseName = v; if ns.RefreshCdPulse then ns.RefreshCdPulse() end end)
-        check("A sound with it", nil, function() return db().cdPulseSound == true end, function(v) db().cdPulseSound = v end)
-        check("A frame round it", "WoW Forever's gold edge – off: just the icon, its light and halo",
-            function() return db().cdPulseFrame == true end, function(v) db().cdPulseFrame = v; if ns.RefreshCdPulse then ns.RefreshCdPulse() end end)
-        choice("Its size", "or the wheel over it, unlocked", { { 40, "Small (40)" }, { 56, "Medium (56)" }, { 72, "Big (72)" }, { 96, "Huge (96)" } },
-            function() return ns.CdPulseSize() end, function(v) db().cdPulseSize = v; if ns.RefreshCdPulse then ns.RefreshCdPulse() end end)
-        choice("It stays", "before it fades", { { 0, "No time" }, { 0.45, "A moment (0.5 s)" }, { 1, "1 s" }, { 2, "2 s" }, { 3, "3 s" } },
-            function() return ns.CdPulseHold() end, function(v) db().cdPulseHold = (v ~= 0.45) and v or nil; if ns.RefreshCdPulse then ns.RefreshCdPulse() end end)
-        choice("Fade-out time", "how long it takes to fade away", { { 0.3, "0.3 s" }, { 0.6, "0.6 s" }, { 1, "1 s" }, { 1.5, "1.5 s" }, { 2.5, "2.5 s" } },
-            function() return ns.CdPulseFade() end, function(v) db().cdPulseFade = (v ~= 0.6) and v or nil; if ns.RefreshCdPulse then ns.RefreshCdPulse() end end)
-        choice("Cooldowns from", "shorter ones aren't shown", { { 3, "3 s" }, { 5, "5 s" }, { 10, "10 s" }, { 20, "20 s" }, { 30, "30 s" } },
-            function() return tonumber(db().cdPulseMin) or 5 end, function(v) db().cdPulseMin = v end)
-        do
-            local t = Button(page, "Test", 80, 22, function() ns.CdPulseDemo() end)
-            t:SetPoint("TOPLEFT", page, "TOPLEFT", L, y)
-            local h = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-            h:SetPoint("LEFT", t, "RIGHT", 10, 0)
-            h:SetText("/wx pulse  ·  Unlock bars (top) to move it")
-            y = y - 32
-        end
         heading("PROC ICONS: HOW THEY LINE UP")
         choice("Spot 1 grows", nil, GROW, val("procGrow", "down"))
         choice("Spot 2 grows", "spot 2: for the ones you send there (below)", GROW, val("procGrow2", "center"))
@@ -22569,6 +22663,40 @@ do (function()
             .. "(on my target) – or |cffffd100Suggestions|r: your racial, your trinkets' and weapons' procs, Crusader, potions. "
             .. "Have it on you once out of a fight and WatchX knows it in a fight too.")
         y = y - 30
+        -- Cooldown ready: a part of its own, last on the page – under the list (it grows when you add a buff)
+        local cdBox = CreateFrame("Frame", nil, page)
+        cdBox:SetSize(10, 10)
+        local cdH
+        do
+            local keepY = y
+            host, y = cdBox, 0
+            heading("COOLDOWN READY")
+            check("Cooldown ready", "a cooldown of yours back: its icon mid-screen, growing in and fading",
+                function() return db().cdPulse ~= false end, function(v) db().cdPulse = v; if ns.RefreshCdPulse then ns.RefreshCdPulse() end end)
+            check("Its name under it", nil, function() return db().cdPulseName ~= false end,
+                function(v) db().cdPulseName = v; if ns.RefreshCdPulse then ns.RefreshCdPulse() end end)
+            check("A sound with it", nil, function() return db().cdPulseSound == true end, function(v) db().cdPulseSound = v end)
+            check("A frame round it", "WoW Forever's gold edge – off: just the icon, its light and halo",
+                function() return db().cdPulseFrame == true end, function(v) db().cdPulseFrame = v; if ns.RefreshCdPulse then ns.RefreshCdPulse() end end)
+            choice("Its size", "or the wheel over it, unlocked", { { 40, "Small (40)" }, { 56, "Medium (56)" }, { 72, "Big (72)" }, { 96, "Huge (96)" } },
+                function() return ns.CdPulseSize() end, function(v) db().cdPulseSize = v; if ns.RefreshCdPulse then ns.RefreshCdPulse() end end)
+            choice("It stays", "before it fades", { { 0, "No time" }, { 0.45, "A moment (0.5 s)" }, { 1, "1 s" }, { 2, "2 s" }, { 3, "3 s" } },
+                function() return ns.CdPulseHold() end, function(v) db().cdPulseHold = (v ~= 0.45) and v or nil; if ns.RefreshCdPulse then ns.RefreshCdPulse() end end)
+            choice("Fade-out time", "how long it takes to fade away", { { 0.3, "0.3 s" }, { 0.6, "0.6 s" }, { 1, "1 s" }, { 1.5, "1.5 s" }, { 2.5, "2.5 s" } },
+                function() return ns.CdPulseFade() end, function(v) db().cdPulseFade = (v ~= 0.6) and v or nil; if ns.RefreshCdPulse then ns.RefreshCdPulse() end end)
+            choice("Cooldowns from", "shorter ones aren't shown", { { 3, "3 s" }, { 5, "5 s" }, { 10, "10 s" }, { 20, "20 s" }, { 30, "30 s" } },
+                function() return tonumber(db().cdPulseMin) or 5 end, function(v) db().cdPulseMin = v end)
+            do
+                local t = Button(host, "Test", 80, 22, function() ns.CdPulseDemo() end)
+                t:SetPoint("TOPLEFT", host, "TOPLEFT", L, y)
+                local h = host:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+                h:SetPoint("LEFT", t, "RIGHT", 10, 0)
+                h:SetText("/wx pulse  ·  Unlock bars (top) to move it")
+                y = y - 32
+            end
+            cdH = -y
+            host, y = page, keepY
+        end
         local _, cls = UnitClass("player")
         heading("WHAT SHOWS")
         local top, rows = y, {}
@@ -22652,7 +22780,10 @@ do (function()
             page.noneText:SetText("None for your " .. tostring(cls or "class"):lower() .. " yet – add your own above; the ones "
                 .. "the game lights up itself still show.")
             page.noneText:SetShown(not next(seen))
-            page.contentH = -(top - n * 28) + 60
+            local bottom = top - n * 28 - 18
+            cdBox:ClearAllPoints()
+            cdBox:SetPoint("TOPLEFT", page, "TOPLEFT", 0, bottom)
+            page.contentH = -bottom + cdH + 40
             page:SetHeight(math.max(200, page.contentH))
         end
         refresh[#refresh + 1] = list
@@ -22841,6 +22972,8 @@ do (function()
           ticks = {
             Tick("Cast bar", "your casts: icon, time, latency", function() return db().castBar == true end,
                 function(v) db().castBar = v; if ns.RefreshCast then ns.RefreshCast() end end),
+            Tick("…ticks on channels", "a notch where each tick lands – Blizzard, Drain Life, Arcane Missiles …", function() return db().castTicks ~= false end,
+                function(v) db().castTicks = v; if ns.RefreshCast then ns.RefreshCast() end end),
             Tick("…your wand shots in it", "while you shoot your wand the cast bar fills to the next shot, in its own colour (a hunter: Auto Shot) – in place of the wand timer's own bar", function() return db().castWand == true end,
                 function(v) if ns.SetCastWand then ns.SetCastWand(v) else db().castWand = v end end),
             Tick("Swing timer", "your next melee swing", function() return db().swingTimer ~= false end,
@@ -22849,7 +22982,7 @@ do (function()
                 function(v) db().wandTimer = v; if ns.RefreshSwing then ns.RefreshSwing() end end),
             Tick("Shield", "Ice Barrier, Power Word: Shield, wards, potions", function() return db().shieldBar ~= false end,
                 function(v) db().shieldBar = v; if ns.UpdateShield then ns.UpdateShield() end end),
-            Tick("Range to your target", "and theirs to you", function() return db().plateRange ~= false end,
+            Tick("Range", "how far your target is – and if they can reach you", function() return db().plateRange ~= false end,
                 function(v) db().plateRange = v; if ns.StartRange then ns.StartRange() end end),
             Tick("Low health", "a pulsing icon – or the words", function() return db().lowHp ~= false end,
                 function(v) db().lowHp = v; if ns.UpdateLowHP then ns.UpdateLowHP() end end),
@@ -22863,7 +22996,7 @@ do (function()
                   "|cffffd100Settings > Health & power|r – which bars, the numbers on them, width and height",
                   "|cffffd100/wx res|r – a test: 10 seconds of it, ticking" },
           ticks = {
-            Tick("Health & power bar", "mid-screen – in a fight, or when you're not full", function() return db().resBar == true end,
+            Tick("Health & power", "your health and mana mid-screen – in a fight, or when you're not full", function() return db().resBar == true end,
                 function(v) db().resBar = v; Res() end),
             Tick(function() return (ns.Res and ns.Res.PowerWord and ns.Res.PowerWord() or "Mana") .. " on top" end,
                 "above your health – off: health on top", function() return db().resOrder == "mp" end,
@@ -22929,7 +23062,7 @@ do (function()
                 function(v) db().plateCombo = v; if ns.UpdateCombo then ns.UpdateCombo() end end, RogueDruid),
             Tick("Combo points with your bars", "under your health & power, or on top", function() return db().resCombo == true end,
                 function(v) db().resCombo = v; Res() end, RogueDruid),
-            Tick("Restock at vendors", "runes, powder, candles, Flash Powder … up to your max", function() return db().restockOn == true end,
+            Tick("Restock", "at a vendor: runes, powder, candles, Flash Powder … up to your max", function() return db().restockOn == true end,
                 function(v) db().restockOn = v end),
             Tick("Right-click lockboxes", "Pick Lock on a locked box in your bags", function() return db().pickLockClick ~= false end,
                 function(v) db().pickLockClick = v end, function() local _, c = UnitClass("player"); return c == "ROGUE" end) } },
@@ -22954,7 +23087,7 @@ do (function()
                 function(v) db().eatFedTimer = v; if ns.RefreshEating then ns.RefreshEating() end end),
             Tick("Sleeping bag & campfire", "while you camp: the bag's stacks, the fire's time", function() return db().campTimer ~= false end,
                 function(v) db().campTimer = v; if ns.RefreshEating then ns.RefreshEating() end end),
-            Tick("New spell ranks", "put them on your bars? Yes or No", function() return db().rankCheck ~= false end,
+            Tick("Spell ranks", "a new rank learned: put it on your bars? Yes or No", function() return db().rankCheck ~= false end,
                 function(v)
                     db().rankCheck = v
                     if v and ns.Ranks and ns.Ranks.Check then ns.Safe("spell ranks", ns.Ranks.Check, "learn") end
@@ -23257,9 +23390,11 @@ end)() end
 do (function()
     local NEWS = {   -- newest first
         { v = "2.51.0", items = {
-            { "Cast bar: the icon in the bar", "The spell's icon sits in the cast bar now, at its left end – as tall as the fill, the fill after it. Rather have it beside the bar, or none? Settings > Cast bar: Icon (or right-click the bar in Unlock bars).",
+            { "Cast bar: a notch for each tick", "Blizzard, Drain Life, Arcane Missiles, Mind Flay, Hurricane, Rain of Fire …: while you channel one, a notch on the cast bar shows where each tick lands. Hit while you channel and it's cut short: the ticks past its new end go. Settings > Cast bar: Channel ticks – /wx cast shows one.",
+              "Interface\\Icons\\Spell_Frost_IceStorm", function() ns.OpenWindow("castbar") end },
+            { "Cast bar: the icon in the bar", "The spell's icon sits in the cast bar now, at its left end – as tall as the fill, the fill after it – and the bar keeps its middle where it was: one you had centred stays centred. A new width or icon keeps its middle too. Rather have the icon beside the bar, or none? Settings > Cast bar: Icon (or right-click the bar in Unlock bars).",
               "Interface\\Icons\\Spell_Frost_FrostBolt02", function() ns.OpenWindow("castbar") end },
-            { "Settings: on or off at a glance", "The pages on the left have an icon each, and a dot for each part you switch on or off: green – on, grey – off. Point at a page for what it is. Every page's sections look alike now: a gold title with a line under it.",
+            { "Settings: on or off at a glance", "The pages on the left have an icon each, and a dot for each part you switch on or off: green – on, grey – off. Point at a page for what it is. Every page's sections look alike now: a gold title with a line under it. Each part has one name – on the first page, on the left, in Unlock bars and in the setup guide: Health & power, Shield, Range, Nameplates, Restock, Spell ranks. Class procs: Cooldown ready is last on its page, after all of the proc icons. Rebuff icons: its quiet switch is now \"Pulse in cities and inns too\" – the same setting, said the way the others are (on: they pulse there too).",
               "Interface\\Icons\\INV_Misc_Gear_01", function() if ns.OpenSettings then ns.OpenSettings() end end },
             { "Eating, Well Fed and the camp: a switch each", "The eating & drinking timer, the Well Fed timer and the sleeping bag & campfire are three switches now (Settings > WatchX). Switch the eating timer off – the Health & power bar shows what food and drink give – and a Well Fed food still says \"Well Fed in 7s\", the sleeping bag its stacks and the fire its time.",
               "Interface\\Icons\\INV_Misc_Fork&Knife", function() ns.OpenWindow("main") end },

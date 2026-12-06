@@ -413,6 +413,16 @@ check(ev('artg(400670).enabled') == False and ev('NS.ProcSlot(1).icon:IsShown()'
       "back to icons: the art groups off, the icon back")
 check(ev('(select(4, WatchXProc:GetPoint()))') == 152, "and spot 1 where the icons were again")
 ex('BUFF[400625] = nil; fire("UNIT_AURA", "player"); tick(0.3, 0.1)')
+# Cooldown ready: last on the page – under the list of what shows (it grows), after everything about the proc icons
+ex('NS.OpenProcSettings()')
+ex(r"""function fs(text) for _, f in ipairs(FRAMES) do if f.__text == text then return f end end end
+function topY(f) local _, _, _, _, y = f:GetPoint(1); local p = f.__parent
+    while p and p ~= WatchXProcOptions do local _, _, _, _, py = p:GetPoint(1); y = y + (py or 0); p = p.__parent end return y end""")
+cd, what, line = ev('topY(fs("COOLDOWN READY"))'), ev('topY(fs("WHAT SHOWS"))'), ev('topY(fs("PROC ICONS: HOW THEY LINE UP"))')
+print("    COOLDOWN READY at %s, WHAT SHOWS at %s, HOW THEY LINE UP at %s" % (cd, what, line))
+check(cd < what < line, "Cooldown ready: last on the page, under the list")
+check(ev('WatchXProcOptions:GetHeight()') >= -cd + 300, "…and the page tall enough for it")
+ex('WatchXProcOptions:Hide(); if WatchXSettings then WatchXSettings:Hide() end')
 serrs = list(ev('SAFEERRS').values())
 check(len(serrs) == 0, "no errors caught by WatchX either " + (str(serrs[0])[:300] if serrs else ""))
 errs = errors(ev)
