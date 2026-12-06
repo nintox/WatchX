@@ -1689,8 +1689,8 @@ do
         { "combo", "Combo points", icon = "Ability_Rogue_SliceDice", on = function() return D().comboGlow ~= false end,
           tip = "Your combo points: where, how big, the glow at five",
           only = function() local _, c = UnitClass("player"); return c == "ROGUE" or c == "DRUID" end },
-        { "procs", "Procs & cooldowns", icon = "Ability_CriticalStrike", on = function() return D().procs ~= false end,
-          tip = "Big text and icon when a proc lights up; a cooldown's icon when it's back" },
+        { "procs", "Procs & cooldowns", icon = "Ability_CriticalStrike", on = function() return D().procs ~= false or D().procBuffs ~= false end,
+          tip = "Big text and icon when a proc lights up; your trinkets' procs and buffs; a cooldown's icon when it's back" },
         { "sell", "Portal seller", icon = "Spell_Arcane_PortalIronForge", on = function() return D().sellOn ~= false end,
           tip = "Who wants a portal, from chat – click one and it's cast, your price whispered",
           only = function() return select(2, UnitClass("player")) == "MAGE" end },
@@ -2412,6 +2412,10 @@ local function BuildSettings()
     module("Class procs", "a big icon mid-screen when a proc lights up – Overpower, Revenge, Execute, Clearcasting, Shadow Trance …  ·  /wx procs",
         function() return db().procs ~= false end,
         function(v) db().procs = v; if ns.ProcScan then ns.Safe("procs", ns.ProcScan) end end, function() ns.OpenProcSettings() end)
+    module("Buffs & procs", "your trinkets' procs (Mark of the Chosen …) and buffs you add, as icons in a place of their own",
+        function() return db().procBuffs ~= false end,
+        function(v) if v then db().procBuffs = nil else db().procBuffs = false end; if ns.ProcRewatch then ns.ProcRewatch() end; if ns.ProcLayout then ns.ProcLayout() end end,
+        function() ns.OpenProcSettings() end)
     module("Right-click scrolls (mage)", "a \"Scroll: …\" in your bags: right-click casts Comprehend Scroll on it",
         function() return db().comprehendClick ~= false end, function(v) db().comprehendClick = v end)
     module("Purple scrolls in your bags", "every \"Scroll: …\" in your bags with a light purple edge – found at a glance",
@@ -8468,7 +8472,7 @@ end
 -- every WatchX element you can move: each lines up with the others on screen (and they with it)
 local SNAP_NAMES = { "WatchXMini", "WatchXNearby", "WatchXStealthToast", "WatchXAlertSpot", "WatchXLeveling", "WatchXXPBar",
     "WatchXEating", "WatchXCombatText", "WatchXSwing", "WatchXCastBar", "WatchXCdPulse", "WatchXRange", "WatchXShield", "WatchXLowHP", "WatchXPorts",
-    "WatchXKillingBlow", "WatchXProc", "WatchXProc2", "WatchXRebuff", "WatchXDispels", "WatchXPlanBar", "WatchXResources", "WatchXSell",
+    "WatchXKillingBlow", "WatchXProc", "WatchXProc2", "WatchXProc3", "WatchXRebuff", "WatchXDispels", "WatchXPlanBar", "WatchXResources", "WatchXSell",
     "WatchXFlowIn", "WatchXFlowOut", "WatchXFlowNote", "WatchXDruidMana", "WatchXEnemyCds", "WatchXGearBar", "WatchXGearTrinkets", "WatchXGearAll", "WatchXGearSetBar" }
 function ns.SnapAdd(f) ns.snapFrames = ns.snapFrames or {}; ns.snapFrames[#ns.snapFrames + 1] = f end
 function ns.Snap(f)
@@ -8598,6 +8602,7 @@ do
         WatchXSell = { "Portal seller", "sell", Off("sellOn", function() if ns.Sell then ns.Sell.SetSelling(false, true) end end) },
         WatchXProc = { "Class procs", "procs", Off("procs") },
         WatchXProc2 = { "Class procs", "procs", Off("procs") },
+        WatchXProc3 = { "Buffs & procs", "procs", Off("procBuffs", function() if ns.ProcScan then ns.ProcScan() end; if ns.ProcLayout then ns.ProcLayout() end end) },
         WatchXRebuff = { "Rebuff icons", "rebuff", Off("rebuffOn") },
         WatchXDispels = { "Dispels", "flow", Off("dispels") },
         WatchXDruidMana = { "Mana in forms", "resources", Off("druidMana", function() if ns.RefreshResources then ns.RefreshResources() end end) },
@@ -21277,18 +21282,46 @@ do (function()
         { name = "WatchXProc",  point = "procPoint",  scale = "procScale",  grow = "procGrow",  growDef = "down", def = { "CENTER", "CENTER", 220, 40 },
           artDef = { "CENTER", "CENTER", 0, 0 } },   -- (the game's proc art: the middle of the screen, as the game)
         { name = "WatchXProc2", point = "procPoint2", scale = "procScale2", grow = "procGrow2", growDef = "center", def = { "CENTER", "CENTER", 0, 160 } },
+        -- Buffs & procs: your own buffs and your trinkets' procs – always icons (with the game's proc art too), left of
+        -- you, lining up to the left
+        { name = "WatchXProc3", point = "procPoint3", scale = "procScale3", grow = "procGrow3", growDef = "left", def = { "CENTER", "CENTER", -220, 40 },
+          buffs = true },
     }
+    SPOTS.buffs = {}   -- (names of your own buffs and your trinkets' procs: they go to Buffs & procs – Watch() fills it)
+    function SPOTS.BuffsOn() return db().procBuffs ~= false end
+    -- a trinket's buff: { name, spell ID } – a few whose buff isn't named as the trinket; riding ones: none
+    SPOTS.GEAR_BUFF = { [17774] = { "Mark of the Chosen", 21970 }, [19288] = { "Aura of the Blue Dragon", 23684 } }
+    SPOTS.GEAR_SKIP = { [11122] = true, [25653] = true, [32481] = true }   -- (Carrot on a Stick, Riding Crop, Charm of Swift Flight)
+    function SPOTS.GearBuff(item)
+        if not item or SPOTS.GEAR_SKIP[item] then return nil end
+        local known = SPOTS.GEAR_BUFF[item]
+        if known then return known[1], known[2] end
+        local f = (C_Item and C_Item.GetItemSpell) or GetItemSpell
+        if f then
+            local ok, nm, sid = pcall(f, item)
+            nm = ok and Plain(nm) or nil
+            if type(nm) == "string" and nm ~= "" then return nm, ok and tonumber(Plain(sid)) or nil end
+        end
+        local ok, n = pcall((C_Item and C_Item.GetItemNameByID) or GetItemInfo or function() end, item)
+        n = ok and Plain(n) or nil
+        if type(n) == "string" and n ~= "" then return n end
+    end
     for _, S in ipairs(SPOTS) do   -- (where it goes: the art its own place – the middle – apart from the icons')
         S.Where = function()
             if S.artDef and ns.ProcArt and ns.ProcArt.On() then return "procPointArt", S.artDef end
             return S.point, S.def
         end
     end
-    local frames, slots, active = {}, { {}, {} }, {}   -- active: { key, name, icon, press, count, spot } as they came up
+    local frames, slots, active = {}, { {}, {}, {} }, {}   -- active: { key, name, icon, press, count, spot } as they came up
+    -- where one goes: your own buffs and your trinkets' procs to Buffs & procs (3) – unless you sent one to spot 1 or 2;
+    -- the rest to spot 1, or 2 if you sent it there; with the game's proc art all of those in the middle (spot 1)
     local function SpotOf(name)
-        if ns.ProcArt and ns.ProcArt.On() then return 1 end   -- (the game's proc art: all in the middle, as the game)
         local t = type(db().procSpot) == "table" and db().procSpot
-        return (t and t[name] == 2) and 2 or 1
+        local pick = t and t[name]
+        local art = ns.ProcArt and ns.ProcArt.On()
+        if SPOTS.buffs[name] and SPOTS.BuffsOn() and pick ~= 1 and not (pick == 2 and not art) then return 3 end
+        if art then return 1 end   -- (the game's proc art: all in the middle, as the game)
+        return (pick == 2) and 2 or 1
     end
     local function Uses2()
         if ns.ProcArt and ns.ProcArt.On() then return false end
@@ -21311,7 +21344,7 @@ do (function()
         f.bg:Hide()
         f.tag = f:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")   -- (unlocked: which spot)
         f.tag:SetPoint("BOTTOM", f, "TOP", 0, 3)
-        f.tag:SetText("Procs – spot " .. s)
+        f.tag:SetText(S.buffs and "Buffs & procs" or ("Procs – spot " .. s))
         f.tag:Hide()
         f:RegisterForDrag("LeftButton")
         ns.MoveHover(f)
@@ -21451,7 +21484,7 @@ do (function()
         local text, lit = d.procText == true, d.procGlow ~= false
         local size = math.max(28, math.min(96, tonumber(d.procSize) or SIZE))
         local gap = Gap()
-        for s = 1, 2 do
+        for s = 1, #SPOTS do
             local list = {}
             for _, e in ipairs(active) do if (e.spot or SpotOf(e.name)) == s then list[#list + 1] = e end end
             if d.procOne and #list > 1 then list = { list[#list] } end   -- one at a time: the newest
@@ -21460,8 +21493,9 @@ do (function()
                 for i = #list, 1, -1 do r[#r + 1] = list[i] end
                 list = r
             end
-            local need = #list > 0 or (moving and On() and (s == 1 or Uses2())) or (ns.ProcBoxes and ns.ProcBoxes(s))
-            local PA = ns.ProcArt and ns.ProcArt.On() and ns.ProcArt
+            local need = #list > 0 or (moving and ((On() and (s == 1 or (s == 2 and Uses2()))) or (s == 3 and SPOTS.BuffsOn())))
+                or (ns.ProcBoxes and ns.ProcBoxes(s))
+            local PA = not SPOTS[s].buffs and ns.ProcArt and ns.ProcArt.On() and ns.ProcArt   -- (Buffs & procs: icons always)
             local places
             if PA then   -- (the game's proc art: each in its own place round the spot – the list's order, then the rest)
                 local names = {}
@@ -21532,7 +21566,7 @@ do (function()
         active[#active + 1] = { key = key, name = name, icon = icon, press = press, count = count, spot = spot, box = box, order = order }
         Paint()
         if not quiet or slide then
-            for s = 1, 2 do for _, f in ipairs(slots[s]) do
+            for s = 1, #SPOTS do for _, f in ipairs(slots[s]) do
                 if f.key == key and f:IsShown() then f.pop:Stop(); f.pop:Play() end
             end end
             if box and box.pop then box.pop:Stop(); box.pop:Play() end
@@ -21675,6 +21709,7 @@ do (function()
         if watch and watchClass == c then return watch end
         watch, watchClass = {}, c
         state, primed = {}, false   -- (a new list: what's up already isn't shouted)
+        SPOTS.buffs = {}
         for _, p in ipairs(PROCS[c] or {}) do
             local kind, n, ids = p[1], p[2], p[3]
             local w = { key = kind .. n, name = n, press = p.press, tex = p.tex, names = p.names }
@@ -21712,6 +21747,28 @@ do (function()
                 local ids = type(own.ids) == "table" and own.ids or {}
                 watch[#watch + 1] = { key = "own" .. own.name, name = own.name, own = own, aura = own.target or nil,
                     icon = ids[1] or own.name, ids = #ids > 0 and ids or nil, check = function() return OwnCheck(own) end }
+                if not own.target then SPOTS.buffs[own.name] = true end
+            end
+        end
+        -- your trinkets' procs, by themselves: the buff of each trinket you wear – its Use:, or (one that lights up by
+        -- itself) the buff named as it is (Mark of the Chosen); the IDs seen on you kept, for a fight
+        if db().procGearOn ~= false then
+            local d = db()
+            d.procGear = type(d.procGear) == "table" and d.procGear or {}
+            for _, slot in ipairs({ 13, 14 }) do
+                local ok, item = pcall(GetInventoryItemID, "player", slot)
+                item = ok and tonumber(Plain(item)) or nil
+                local name, sid = SPOTS.GearBuff(item)
+                if name and not SPOTS.buffs[name] then
+                    local g = d.procGear[name]
+                    if type(g) ~= "table" then g = { name = name, ids = {} }; d.procGear[name] = g end
+                    g.ids = type(g.ids) == "table" and g.ids or {}
+                    if sid then Learn(g, { spellId = sid }) end
+                    local okI, tex = pcall((C_Item and C_Item.GetItemIconByID) or GetItemIcon or function() end, item)
+                    watch[#watch + 1] = { key = "gear" .. name, name = name, gear = item, icon = g.ids[1] or name, ids = g.ids,
+                        tex = okI and Plain(tex) or nil, check = function() return OwnCheck(g) end }
+                    SPOTS.buffs[name] = true
+                end
             end
         end
         return watch
@@ -22089,15 +22146,16 @@ do (function()
                 places[s] = PA.Places(names)
             end
         end
-        if BoxReady() and On() then
+        if BoxReady() and (On() or SPOTS.BuffsOn()) then
             local off = type(db().procOff) == "table" and db().procOff or {}
             for _, w in ipairs(list) do
                 -- (one shown only from so many stacks: with the art, in a group too – the game shows it from them, below;
                 -- not where the game wouldn't take the bar)
                 local fit = w.ids and #w.ids > 0 and (not w.stacks or (PA and not BOX.noBar)) and (not w.reactive or w.aura) and not off[w.name]
+                        and (On() or SPOTS.buffs[w.name] == true)   -- (Class procs off: Buffs & procs' alone)
                         and not (w.own and w.aura)   -- (your own on the target may be its buff: not in the harmful group)
                         and not (not w.own and not w.aura and LongBuff(w.name, w.ids[1]))
-                if fit and PA then   -- (the game's proc art: a group of its own)
+                if fit and PA and SpotOf(w.name) ~= 3 then   -- (the game's proc art: a group of its own; Buffs & procs: icons)
                     local s = SpotOf(w.name)
                     artWant[#artWant + 1] = { w = w, s = s, place = places[s][w.name] }
                 elseif fit then
@@ -22110,7 +22168,7 @@ do (function()
             end
         end
         for _, unit in ipairs({ "player", "target" }) do
-            for s = 1, 2 do
+            for s = 1, #SPOTS do
                 local k = unit .. s
                 local set = sets[k]
                 if set then
@@ -22164,14 +22222,16 @@ do (function()
     end
     local function Scan()
         ns.Safe("procs", BoxSync)
-        if not On() then Clear() return end
+        if not On() and not SPOTS.BuffsOn() then Clear() return end
         local dead = Plain(UnitIsDeadOrGhost("player")) == true
         local foe = Plain(UnitExists("target")) == true and Plain(UnitCanAttack("player", "target")) == true
             and not (UnitIsDead and Plain(UnitIsDead("target")) == true)
         local off = type(db().procOff) == "table" and db().procOff or {}
         for _, w in ipairs(Watch()) do
             if w.known == nil then w.known = not w.reactive or w.aura or Known(w.name) end
-            if InGroup(w) then
+            if not On() and not SPOTS.buffs[w.name] then
+                Drop(w.key)   -- (Class procs off: Buffs & procs' alone)
+            elseif InGroup(w) then
                 Drop(w.key)   -- (the game shows it itself, in its group)
             elseif not w.known or off[w.name] then
                 Drop(w.key)
@@ -22204,7 +22264,7 @@ do (function()
         if not (A and A.GetAuraDataByIndex) or (InCombatLockdown and InCombatLockdown()) then return end
         local byName = {}
         for _, w in ipairs(Watch()) do
-            if w.ids then byName[w.name] = w; for _, nm in ipairs(w.names or {}) do byName[nm] = w end end
+            if w.ids and not w.gear then byName[w.name] = w; for _, nm in ipairs(w.names or {}) do byName[nm] = w end end
         end
         if not next(byName) then return end
         -- (your buffs, then your target's debuffs: Frost Nova …)
@@ -22278,7 +22338,7 @@ do (function()
     for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "SPELL_UPDATE_USABLE", "ACTIONBAR_UPDATE_USABLE", "PLAYER_TARGET_CHANGED",
             "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED", "SPELLS_CHANGED", "PLAYER_DEAD",
             "SPELL_ACTIVATION_OVERLAY_GLOW_SHOW", "SPELL_ACTIVATION_OVERLAY_GLOW_HIDE",
-            "SPELL_ACTIVATION_OVERLAY_SHOW", "SPELL_ACTIVATION_OVERLAY_HIDE" }) do
+            "SPELL_ACTIVATION_OVERLAY_SHOW", "SPELL_ACTIVATION_OVERLAY_HIDE", "PLAYER_EQUIPMENT_CHANGED" }) do
         pcall(ev.RegisterEvent, ev, e)
     end
     if ev.RegisterUnitEvent then pcall(ev.RegisterUnitEvent, ev, "UNIT_AURA", "player", "target") else pcall(ev.RegisterEvent, ev, "UNIT_AURA") end
@@ -22290,11 +22350,19 @@ do (function()
             ns.Safe("procs", LearnLong); ns.Safe("procs", LearnIds)
         end
         if e == "SPELLS_CHANGED" then for _, w in ipairs(watch or {}) do w.known = nil end end
+        -- (another trinket on: its procs watched instead; at login once more, a moment on – the items' names known then)
+        if e == "PLAYER_EQUIPMENT_CHANGED" then
+            if a1 ~= 13 and a1 ~= 14 then return end
+            watch = nil
+        end
+        if e == "PLAYER_ENTERING_WORLD" then C_Timer.After(3, function() watch = nil; Soon() end) end
         if e == "PLAYER_REGEN_DISABLED" then Fight(true) elseif e == "PLAYER_REGEN_ENABLED" then Fight(false) end
         if e == "SPELL_ACTIVATION_OVERLAY_GLOW_SHOW" or e == "SPELL_ACTIVATION_OVERLAY_SHOW" then ns.Safe("procs", Glow, a1, true) return end
         if e == "SPELL_ACTIVATION_OVERLAY_GLOW_HIDE" or e == "SPELL_ACTIVATION_OVERLAY_HIDE" then ns.Safe("procs", Glow, a1, false) return end
         Soon()
     end)
+    -- (a switch on the page: the list made again – your trinkets' procs in it or not, Buffs & procs' or not)
+    function ns.ProcRewatch() watch = nil; Soon() end
     -- add / remove one of your own (a name or a spell ID; on you, or on your target)
     function ns.AddProcBuff(text, target)
         text = ns.Trim(tostring(text or ""))
@@ -22375,17 +22443,31 @@ do (function()
         for _, w in ipairs(Watch()) do if SpotOf(w.name) == 2 and not off[w.name] then return w end end
         return { name = "Spot 2", icon = 12536 }
     end
+    -- Buffs & procs' example: one of yours that goes there, else a buff's picture
+    function SPOTS.Example3()
+        local off = type(db().procOff) == "table" and db().procOff or {}
+        for _, w in ipairs(Watch()) do if SpotOf(w.name) == 3 and not off[w.name] then return w end end
+        return { name = "Buffs & procs", tex = "Interface\\Icons\\Spell_Holy_WordFortitude" }
+    end
+    function SPOTS.Show3(k)   -- (unlocked, the page open, the Test: its example, while the place is on)
+        if not SPOTS.BuffsOn() then return end
+        local w = SPOTS.Example3()
+        Show(k, w.name, EntryIcon(w), nil, nil, true, 3, nil, 1, true)
+    end
     function ns.ProcsMove(on)
         if on then
-            if not On() then return end
-            for _, k in ipairs({ "pv1", "pv2", "pv3", "pv4", "pv5", "pv6", "pvB" }) do Drop(k) end   -- (the page's examples make way)
-            for i, w in ipairs((Examples())) do Show("ex" .. i, w.name, EntryIcon(w), w.press, (i == 2 and not (ns.ProcArt and ns.ProcArt.On())) and 2 or nil, true, 1, nil, i) end
-            if Uses2() then local w = Example2(); Show("exB", w.name, EntryIcon(w), w.press, nil, true, 2, nil, 1) end
+            if not On() and not SPOTS.BuffsOn() then return end
+            for _, k in ipairs({ "pv1", "pv2", "pv3", "pv4", "pv5", "pv6", "pvB", "pvC" }) do Drop(k) end   -- (the page's examples make way)
+            if On() then
+                for i, w in ipairs((Examples())) do Show("ex" .. i, w.name, EntryIcon(w), w.press, (i == 2 and not (ns.ProcArt and ns.ProcArt.On())) and 2 or nil, true, 1, nil, i) end
+                if Uses2() then local w = Example2(); Show("exB", w.name, EntryIcon(w), w.press, nil, true, 2, nil, 1) end
+            end
+            SPOTS.Show3("exC")
             Paint()
             local art = ns.ProcArt and ns.ProcArt.On()   -- (the art: one spot, the middle the pictures go round)
             for s, f in pairs(frames) do
-                f.tag:SetText(art and "Class procs – their middle" or ("Procs – spot " .. s))
-                if art and s ~= 1 then f.bg:Hide(); f.tag:Hide(); f:EnableMouse(false)   -- (the art: one spot, no spot 2)
+                f.tag:SetText(SPOTS[s].buffs and "Buffs & procs" or art and "Class procs – their middle" or ("Procs – spot " .. s))
+                if (art and s == 2) or (SPOTS[s].buffs and not SPOTS.BuffsOn()) then f.bg:Hide(); f.tag:Hide(); f:EnableMouse(false)   -- (the art: no spot 2)
                 elseif f:IsShown() then f.bg:Show(); f.tag:Show(); f:EnableMouse(true); f:EnableMouseWheel(true) end
             end
         else
@@ -22395,7 +22477,7 @@ do (function()
                 f:EnableMouse(false)
                 f:EnableMouseWheel(false)
             end
-            for _, k in ipairs({ "ex1", "ex2", "ex3", "ex4", "ex5", "ex6", "exB" }) do Drop(k) end
+            for _, k in ipairs({ "ex1", "ex2", "ex3", "ex4", "ex5", "ex6", "exB", "exC" }) do Drop(k) end
             if frames[1] then Paint() end
         end
     end
@@ -22421,7 +22503,8 @@ do (function()
                     Paint()
                 end)
             end
-            C_Timer.After(rounds * ROUND, function() for i = 1, 6 do Drop("demo" .. i) end end)
+            SPOTS.Show3("demoC")   -- (Buffs & procs: icons, beside the art)
+            C_Timer.After(rounds * ROUND, function() for i = 1, 6 do Drop("demo" .. i) end; Drop("demoC") end)
             return
         end
         -- one after another, numbered in the order they line up (1, 2, 3), each sliding in
@@ -22434,7 +22517,8 @@ do (function()
             local w = Example2()
             C_Timer.After(1.8, function() Show("demoB", w.name, EntryIcon(w), w.press, nil, true, 2, nil, 1, true) end)
         end
-        C_Timer.After(6, function() for _, k in ipairs({ "demo1", "demo2", "demo3", "demo4", "demo5", "demo6", "demoB" }) do Drop(k) end end)
+        C_Timer.After(1.2, function() SPOTS.Show3("demoC") end)
+        C_Timer.After(6, function() for _, k in ipairs({ "demo1", "demo2", "demo3", "demo4", "demo5", "demo6", "demoB", "demoC" }) do Drop(k) end end)
     end
     -- while the Class procs page is open: the examples where they'd be, numbered 1, 2, 3 in the order they line up –
     -- a change on the page (space between, size, which way) shows at once
@@ -22442,15 +22526,16 @@ do (function()
     function ns.ProcsPreview(on)
         preview = on and true or nil
         if moving then return end
-        if on and On() then
-            for i, w in ipairs((Examples())) do
+        if on and (On() or SPOTS.BuffsOn()) then
+            for i, w in ipairs(On() and (Examples()) or {}) do
                 C_Timer.After((i - 1) * 0.25, function()
                     if preview and not moving then Show("pv" .. i, w.name, EntryIcon(w), w.press, (i == 2 and not (ns.ProcArt and ns.ProcArt.On())) and 2 or nil, true, 1, nil, i, true) end
                 end)
             end
-            if Uses2() then local w = Example2(); Show("pvB", w.name, EntryIcon(w), w.press, nil, true, 2, nil, 1, true) end
+            if On() and Uses2() then local w = Example2(); Show("pvB", w.name, EntryIcon(w), w.press, nil, true, 2, nil, 1, true) end
+            SPOTS.Show3("pvC")
         else
-            for _, k in ipairs({ "pv1", "pv2", "pv3", "pv4", "pv5", "pv6", "pvB" }) do Drop(k) end
+            for _, k in ipairs({ "pv1", "pv2", "pv3", "pv4", "pv5", "pv6", "pvB", "pvC" }) do Drop(k) end
         end
     end
     -- the look: "art" (the game's proc art round you) or icons; spot 1 not placed by you yet: to where that look
@@ -22673,8 +22758,16 @@ do (function()
         choice("Opacity", nil, { { 1, "Full" }, { 0.85, "A little faded" }, { 0.7, "Faded" }, { 0.55, "Very faded" } }, val("procAlpha", 0.85))
         check("One at a time", "just the newest in each spot – the next shows when it's gone",
             function() return db().procOne == true end, function(v) db().procOne = v or nil; ns.ProcLayout() end)
-        heading("YOUR OWN BUFFS")
+        heading("BUFFS & PROCS")
         local list   -- (the rows: last on the page, it grows when you add one)
+        check("Buffs & procs", "your own buffs and your trinkets' procs as icons in a place of their own – with the game's proc art too; move it: Unlock bars",
+            function() return SPOTS.BuffsOn() end,
+            function(v) if v then db().procBuffs = nil else db().procBuffs = false end; ns.ProcRewatch(); ns.ProcLayout(); if list then list() end end)
+        check("Your trinkets' procs", "a trinket you wear lighting up – Mark of the Chosen … – and the buff of one you press, without adding them yourself",
+            function() return db().procGearOn ~= false end,
+            function(v) if v then db().procGearOn = nil else db().procGearOn = false end; ns.ProcRewatch(); C_Timer.After(0.05, function() if list then list() end end) end)
+        choice("Buffs & procs grow", nil, GROW, val("procGrow3", "left"))
+        heading("YOUR OWN BUFFS")
         local target = false
         local eb = CreateFrame("EditBox", "WatchXProcAdd", page, "InputBoxTemplate")
         eb:SetSize(220, 20)
@@ -22752,14 +22845,21 @@ do (function()
             r.icon = page:CreateTexture(nil, "ARTWORK")
             r.icon:SetSize(20, 20); r.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
             r.icon:SetPoint("LEFT", r.cb, "RIGHT", 2, 0)
-            r.spot = Button(page, "", 130, 20)   -- (where it shows: Spot 1 or Spot 2, picked from a list)
-            ns.PickButton(r.spot, "Where it shows", { { 1, "Spot 1" }, { 2, "Spot 2" } },
+            r.spot = Button(page, "", 130, 20)   -- (where it shows: Spot 1, Spot 2 – a buff: Buffs & procs too)
+            ns.PickButton(r.spot, "Where it shows", function()
+                    local art = ns.ProcArt and ns.ProcArt.On()
+                    if r.nm and SPOTS.buffs[r.nm] and SPOTS.BuffsOn() then
+                        return art and { { 3, "Buffs & procs" }, { 1, "Proc art" } } or { { 3, "Buffs & procs" }, { 1, "Spot 1" }, { 2, "Spot 2" } }
+                    end
+                    return { { 1, "Spot 1" }, { 2, "Spot 2" } }
+                end,
                 function() return r.nm and SpotOf(r.nm) or 1 end,
                 function(v)
                     if not r.nm then return end
                     db().procSpot = type(db().procSpot) == "table" and db().procSpot or {}
-                    db().procSpot[r.nm] = v == 2 and 2 or nil
-                end, function() ns.ProcLayout() end)
+                    if SPOTS.buffs[r.nm] and SPOTS.BuffsOn() then db().procSpot[r.nm] = (v == 1 or v == 2) and v or nil   -- (3: as standard)
+                    else db().procSpot[r.nm] = v == 2 and 2 or nil end
+                end, function() ns.Safe("procs", ns.ProcScan); ns.ProcLayout(); if list then list() end end)
             r.x = Button(page, "x", 24, 20)
             r.x:SetPoint("LEFT", r.spot, "RIGHT", 6, 0)
             r.pic = Button(page, "", 130, 20)   -- (the game's proc art: which picture)
@@ -22783,6 +22883,7 @@ do (function()
                     r.spot:ClearAllPoints(); r.spot:SetPoint("TOPLEFT", page, "TOPLEFT", L + 440, ry)
                     r.icon:SetTexture((w.ids and EntryIcon(w)) or Icon(w.icon or nm) or "Interface\\Icons\\INV_Misc_QuestionMark")
                     local hint = w.own and ("your own – " .. (w.own.target and "on your target" or "on you"))
+                        or (w.gear and "your trinket's – by itself")
                         or (w.aura and "on your target" or w.reactive and "usable only now" or "a buff")
                     r.name:SetText(nm .. "  |cff808080" .. hint .. (w.press and (" » " .. w.press) or "") .. "|r")
                     r.cb:SetChecked(not (type(db().procOff) == "table" and db().procOff[nm]))
@@ -22797,9 +22898,13 @@ do (function()
                     r.x:SetScript("OnClick", function() ns.RemoveProcBuff(nm); list() end)
                     for _, o in ipairs({ r.cb, r.icon, r.spot, r.name }) do o:Show() end
                     local PA = ns.ProcArt and ns.ProcArt.On() and ns.ProcArt
-                    r.pic:SetShown(PA and true or false)
-                    r.spot:SetShown(not PA)
-                    r.x:ClearAllPoints(); r.x:SetPoint("LEFT", PA and r.pic or r.spot, "RIGHT", 6, 0)
+                    -- (with the art: a picture to pick – a buff of yours: where it goes too, the picture beside it)
+                    local buff = SPOTS.buffs[nm] and SPOTS.BuffsOn()
+                    r.pic:SetShown(PA and (not buff or SpotOf(nm) == 1) and true or false)
+                    r.spot:SetShown(not PA or buff)
+                    r.pic:ClearAllPoints()
+                    if PA and buff then r.pic:SetPoint("LEFT", r.spot, "RIGHT", 6, 0) else r.pic:SetPoint("LEFT", r.spot, "LEFT", 0, 0) end
+                    r.x:ClearAllPoints(); r.x:SetPoint("LEFT", r.pic:IsShown() and r.pic or r.spot, "RIGHT", 6, 0)
                     r.name:SetPoint("RIGHT", r.spot, "LEFT", -8, 0)
                     if PA then
                         ns.DropText(r.pic, (PA.ArtOf(nm):gsub("_", " ")))
@@ -23101,6 +23206,9 @@ do (function()
                 function(v) db().procs = v; if ns.ProcScan then ns.Safe("procs", ns.ProcScan) end end),
             Tick("The game's proc art", "the game's own patterns round you, counting down, instead of icons", function() return db().procLook == "art" end,
                 function(v) if ns.ProcLookSet then ns.ProcLookSet(v and "art" or nil) else db().procLook = v and "art" or nil end end),
+            Tick("Buffs & procs", "your trinkets' procs (Mark of the Chosen …) and buffs you add, as icons in a place of their own",
+                function() return db().procBuffs ~= false end,
+                function(v) if v then db().procBuffs = nil else db().procBuffs = false end; if ns.ProcRewatch then ns.ProcRewatch() end end),
             Tick("Cooldown ready", "a cooldown back: its icon mid-screen", function() return db().cdPulse ~= false end,
                 function(v) db().cdPulse = v; if ns.RefreshCdPulse then ns.RefreshCdPulse() end end),
             Tick("Combo points on your target", "on its nameplate – players and mobs", function() return db().plateCombo ~= false end,
@@ -23435,6 +23543,8 @@ end)() end
 do (function()
     local NEWS = {   -- newest first
         { v = "2.51.0", items = {
+            { "Buffs & procs: a place of their own", "Your trinkets' procs show by themselves now – Mark of the Chosen lighting up, the buff of a trinket you press – as icons in a place of their own, Buffs & procs, with the time left on each (in a fight too). Buffs you add yourself (Settings > Procs & cooldowns: Your own buffs) go there as well. With the game's proc art your class's procs stay round you, the buffs beside you as icons. Move it in Unlock bars; which way they line up, or send one to another spot: Settings > Procs & cooldowns.",
+              "Interface\\Icons\\INV_Jewelry_Talisman_07", function() if ns.OpenProcSettings then ns.OpenProcSettings() end end },
             { "Gear: a key for each trinket you wear", "Use your left or right trinket with a key: Settings > Gear & trinkets: Trinket keys – click Left or Right and, the mouse still on it, press the key or Mouse 4 / 5 (Shift, Ctrl, Alt with it if you like; Esc: never mind; right-click: no key). A key that already does something – W walks – is only taken when you press it twice, and gets its job back when you take it off the trinket. /wx gear keys: what each key does now. Or the game's own Key Bindings > AddOns > WatchX. The key shows on the trinket's button, as on your action bars, and works in a fight – with the Trinkets you wear bar hidden too. Mouse 4 / 5 (the side buttons) are fine: a key presses a hidden button of its own, never one the mouse uses. A trinket with no Use: (Carrot on a Stick, Mark of the Chosen – what it does, it does by itself) isn't pressed at all, by its key or a click – there's nothing to ask the game for.",
               "Interface\\Icons\\INV_Misc_Key_03", function() ns.OpenWindow("gear") end },
             { "Gear: tooltips where the game has them, lists straight up", "Point at a gear or trinket button and its tooltip shows where the game puts its own tooltips (its corner, or where you moved it) – no longer over the buttons. What you carry for a slot goes straight up from its button, one over the other. Shift-click one there to hide it from the lists – any slot's, not just trinkets; Settings > Gear & trinkets: In the lists, to show it again. A trinket you used and took off keeps its cooldown on it in your bags, and every gear button has the time left written on it (unless the game's own cooldown numbers are on) – you see when it's ready again. On All your trinkets each one keeps its place (by name), worn or not: swap and nothing moves – L and R just move with them.",

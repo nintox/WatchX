@@ -116,19 +116,21 @@ ex('NS.db.procs = nil; BUFF[12536] = nil; fire("UNIT_AURA", "player"); tick(0.2,
 ex('CHATLINES = {}; SlashCmdList.WATCHX("procs"); tick(1, 0.1)')
 check(ev('up()') == "Missile Barrage + Clearcasting" and any("Class procs" in str(l) for l in ev('CHATLINES').values()), "/wx procs: one after another: " + str(ev('up()')))
 ex('tick(0.5, 0.1)')
-check(ev('#NS.ProcActive()') == 3 and ev('NS.ProcSlot(1).order:GetText()') == "1" and ev('NS.ProcSlot(3).order:GetText()') == "3",
+check(ev('#NS.ProcActive(1)') == 3 and ev('NS.ProcSlot(1).order:GetText()') == "1" and ev('NS.ProcSlot(3).order:GetText()') == "3",
       "…three, numbered 1, 2, 3 in the order they line up")
 check(ev('NS.ProcSlot(3).pop:IsPlaying()'), "each slides in")
 ex('tick(5, 0.25)')
 check(ev('up()') == "", "the test ends")
 ex('NS.StartMove(true)')
-check(ev('WatchXProc:IsShown()') and ev('#NS.ProcActive()') == 3 and ev('NS.ProcSlot(2).order:GetText()') == "2", "unlocked: three numbered examples to place")
+check(ev('WatchXProc:IsShown()') and ev('#NS.ProcActive(1)') == 3 and ev('NS.ProcSlot(2).order:GetText()') == "2", "unlocked: three numbered examples to place")
+check(ev('WatchXProc3 and WatchXProc3:IsShown() and WatchXProc3.bg:IsShown()') and ev('WatchXProc3.tag:GetText()') == "Buffs & procs",
+      "…and Buffs & procs, to place too")
 ex('NS.StopMove()')
 check(ev('not WatchXProc:IsShown()'), "locked: gone")
 ex('NS.OpenProcSettings()')
 check(ev('WatchXProcOptions and WatchXProcOptions:IsShown()'), "its page opens (General > Class procs)")
 ex('tick(1, 0.1)')
-check(ev('#NS.ProcActive()') == 3 and ev('NS.ProcSlot(1).order:GetText()') == "1", "while it's open: three numbered examples where they'd be")
+check(ev('#NS.ProcActive(1)') == 3 and ev('NS.ProcSlot(1).order:GetText()') == "1", "while it's open: three numbered examples where they'd be")
 x0 = ev('({NS.ProcSlot(3):GetPoint()})[5]')
 ex('NS.db.procGap = 30; NS.ProcLayout()')
 x1 = ev('({NS.ProcSlot(3):GetPoint()})[5]')
@@ -137,6 +139,8 @@ ex('NS.db.procGap = nil; NS.ProcLayout(); WatchXProcOptions:Hide(); if WatchXSet
 check(ev('#NS.ProcActive()') == 0, "page closed: the examples gone")
 
 # your own buffs: by name (the ID learnt out of a fight), then by ID in a fight; on your target too
+# (Buffs & procs off here: then they go to spot 1 or 2, as before it came)
+ex('NS.db.procBuffs = false')
 ex(r"""
 NAMED = {}
 C_UnitAuras.GetAuraDataBySpellName = function(u, n, f) local a = NAMED[u .. "|" .. n .. "|" .. f]; if a then return a end end
@@ -185,7 +189,64 @@ check(ev('WatchXProcAdd ~= nil'), "the page: a box to add your own")
 ex('WatchXProcOptions:Hide(); if WatchXSettings then WatchXSettings:Hide() end')
 ex('NS.RemoveProcBuff("Bloodlust"); tick(0.2, 0.1)')
 check(ev('up()') == "Power Word: Shield" and ev('#NS.db.procCustom') == 2, "removed: gone")
-ex('if WatchXSettings then WatchXSettings:Hide() end; BUFF[10901] = nil; NS.db.procCustom = nil; NS.db.procSpot = nil; fire("SPELLS_CHANGED"); tick(0.2, 0.1)')
+ex('if WatchXSettings then WatchXSettings:Hide() end; BUFF[10901] = nil; NS.db.procCustom = nil; NS.db.procSpot = nil; NS.db.procBuffs = nil; fire("SPELLS_CHANGED"); tick(0.2, 0.1)')
+# Buffs & procs: your own buffs and your trinkets' procs – icons in a place of their own, the game's proc art or not
+ex(r"""
+function up3() if not (WatchXProc3 and WatchXProc3:IsShown()) then return "" end return table.concat(NS.ProcActive(3), " + ") end
+NAMED = {}
+C_UnitAuras.GetAuraDataBySpellName = function(u, n, f) local a = NAMED[u .. "|" .. n .. "|" .. f]; if a then return a end end
+""")
+ex('NS.AddProcBuff("Power Word: Shield"); NAMED["player|Power Word: Shield|HELPFUL"] = { spellId = 10901, applications = 0 }; fire("UNIT_AURA", "player"); tick(0.2, 0.1)')
+check(ev('up3()') == "Power Word: Shield" and ev('#NS.ProcActive(1)') == 0, "your own buff: in Buffs & procs, not with your class's procs: " + str(ev('up3()')))
+check(ev('({WatchXProc3:GetPoint()})[4]') < 0, "as standard: left of you")
+ex('NS.db.procLook = "art"; NS.ProcLayout()')
+check(ev('up3()') == "Power Word: Shield" and not ev('NS.ProcSlot(1, 3).wxArt'), "with the game's proc art: still an icon, in its own place")
+ex('NS.db.procLook = nil; NS.ProcLayout()')
+ex('NS.db.procSpot = { ["Power Word: Shield"] = 1 }; NS.ProcLayout()')
+check(ev('table.concat(NS.ProcActive(1), ",")') == "Power Word: Shield" and ev('up3()') == "", "sent to spot 1 (on the page): there instead")
+ex('NS.db.procSpot = nil; NS.db.procBuffs = false; NS.ProcLayout()')
+check(ev('table.concat(NS.ProcActive(1), ",")') == "Power Word: Shield", "Buffs & procs off: in spot 1, as before")
+ex('NS.db.procBuffs = nil; NS.db.procs = false; NS.ProcLayout(); fire("UNIT_AURA", "player"); tick(0.2, 0.1)')
+check(ev('up3()') == "Power Word: Shield", "Class procs off: Buffs & procs still shows yours")
+ex('NS.StartMove(true)')
+check(ev('WatchXProc3:IsShown() and WatchXProc3.bg:IsShown()') and not ev('WatchXProc:IsShown()'), "…and is there to place, alone")
+ex('NS.StopMove(); NS.db.procs = nil')
+ex('NAMED = {}; NS.RemoveProcBuff("Power Word: Shield"); NS.db.procCustom = nil; tick(0.2, 0.1)')
+# a trinket's proc, by itself: Mark of the Chosen (no Use:: its buff named as it is) – its ID learnt, then in a fight
+ex(r"""
+WORNP = { [13] = 17774, [14] = 11122 }
+GetInventoryItemID = function(u, s) return WORNP[s] end
+C_Item.GetItemNameByID = function(id) return ({ [17774] = "Mark of the Chosen", [11122] = "Carrot on a Stick", [21180] = "Earthstrike" })[id] end
+C_Item.GetItemSpell = function(id) if id == 21180 then return "Earthstrike", 25891 end end
+fire("PLAYER_EQUIPMENT_CHANGED", 13); tick(0.2, 0.1)
+""")
+names = ev('(function() local t = {} for _, w in ipairs(NS.ProcWatch()) do if w.gear then t[#t + 1] = w.name end end return table.concat(t, ",") end)()')
+check(names == "Mark of the Chosen", "your trinkets' procs watched: Mark of the Chosen (Carrot on a Stick: none) – " + str(names))
+ex('NAMED["player|Mark of the Chosen|HELPFUL"] = { spellId = 1321970, applications = 0 }; fire("UNIT_AURA", "player"); tick(0.2, 0.1)')
+check(ev('up3()') == "Mark of the Chosen", "it lights up: shown in Buffs & procs – " + str(ev('up3()')))
+check(1321970 in list(ev('NS.db.procGear["Mark of the Chosen"].ids').values()), "…Forever's ID for it learnt (kept)")
+ex('NAMED = {}; fire("UNIT_AURA", "player"); tick(0.2, 0.1)')
+check(ev('up3()') == "", "…gone when it runs out")
+ex('fire("PLAYER_REGEN_DISABLED"); BUFF[1321970] = true; tick(0.6, 0.1)')
+check(ev('up3()') == "Mark of the Chosen", "…in a fight too, by that ID")
+ex('BUFF[1321970] = nil; tick(0.6, 0.1); fire("PLAYER_REGEN_ENABLED")')
+# a trinket you press: its Use:'s buff
+ex('WORNP[14] = 21180; fire("PLAYER_EQUIPMENT_CHANGED", 14); tick(0.2, 0.1); BUFF[25891] = true; fire("UNIT_AURA", "player"); tick(0.2, 0.1)')
+check(ev('up3()') == "Earthstrike", "a trinket you press: its buff shown (by its Use:'s ID) – " + str(ev('up3()')))
+ex('BUFF[25891] = nil; fire("UNIT_AURA", "player"); tick(0.2, 0.1)')
+ex('NS.db.procGearOn = false; NS.ProcRewatch(); tick(0.2, 0.1); BUFF[25891] = true; fire("UNIT_AURA", "player"); tick(0.2, 0.1)')
+check(ev('up3()') == "", "Your trinkets' procs off: not watched")
+ex('BUFF[25891] = nil; NS.db.procGearOn = nil; NS.ProcRewatch(); tick(0.2, 0.1)')
+ex('NS.db.procGearOn = nil; NS.ProcRewatch(); tick(0.2, 0.1)')
+ex('NS.OpenProcSettings(); tick(0.2, 0.1)')
+ex('for _, f in ipairs(FRAMES) do if f.nameFS and f.nameFS:GetText() == "Your trinkets\' procs" then GSW = f end end; GSW:SetChecked(false); GSW:GetScript("OnClick")(GSW)')
+check(ev('NS.db.procGearOn') == False, "its switch on the page: off")
+ex('GSW:SetChecked(true); GSW:GetScript("OnClick")(GSW)')
+check(ev('NS.db.procGearOn') is None, "…and on again")
+page = ev('(function() local t = {} for _, f in ipairs(FRAMES) do if type(f.__text) == "string" and f.__text:find("Mark of the Chosen") then t[#t + 1] = f.__text end end return table.concat(t, "|") end)()') or ""
+check("Mark of the Chosen" in page and "your trinket's" in page, "the page: your trinket's proc in the list, to tick off")
+ex('WatchXProcOptions:Hide(); if WatchXSettings then WatchXSettings:Hide() end')
+ex('WORNP = {}; fire("PLAYER_EQUIPMENT_CHANGED", 13); fire("PLAYER_EQUIPMENT_CHANGED", 14); NS.db.procGear = nil; GetInventoryItemID = nil; tick(0.2, 0.1)')
 ex('CHATLINES = {}; NS.db.procGame = true; fire("SPELL_ACTIVATION_OVERLAY_GLOW_SHOW", 99); SlashCmdList.WATCHX("procs why")')
 why = " | ".join(str(l) for l in ev('CHATLINES').values())
 print("    why:", why[:400])
