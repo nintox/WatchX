@@ -409,6 +409,24 @@ check(str(ev('WatchXGearTrinket1.hotkey:GetText()')) == "M4", "Mouse 4 on the le
 ex('CHATLINES = {}; local b = WatchXTrinketKey13; b:GetScript("PostClick")(b, "Keybind", true); NS.Gear.KeysReport()')
 said = " ".join(str(v) for v in ev('CHATLINES').values()) if ev('CHATLINES') else ""
 check("BUTTON4" in said and "last press" in said and "down" in said, "/wx gear keys: each key, its button, the last press that reached it")
+ex('CHATLINES = {}; SlashCmdList.WATCHX("gear keylog"); WatchXKeyLog:GetScript("OnKeyDown")(WatchXKeyLog, "LEFT"); WatchXKeyLog:GetScript("OnEvent")(WatchXKeyLog, "GLOBAL_MOUSE_DOWN", "Button4"); WatchXKeyLog:GetScript("OnEvent")(WatchXKeyLog, "MODIFIER_STATE_CHANGED", "LALT", 1); WatchXKeyLog:GetScript("OnEvent")(WatchXKeyLog, "PLAYER_STARTED_MOVING")')
+said = " ".join(str(v) for v in ev('CHATLINES').values()) if ev('CHATLINES') else ""
+check("key log" in said and "LEFT" in said and "Button4" in said and "LALT" in said and "Mouse 4 does:" in said and "start moving" in said,
+      "/wx gear keylog: what Mouse 4 does, then every key, mouse button and modifier the game gets, and when you start moving")
+ex('local E = WatchXKeyLog:GetScript("OnEvent"); E(WatchXKeyLog, "UNIT_SPELLCAST_SUCCEEDED", "player", "guid", 1234); E(WatchXKeyLog, "PLAYER_CONTROL_LOST"); E(WatchXKeyLog, "LOSS_OF_CONTROL_ADDED")')
+ex('local b = WatchXGearTrinket1; b:GetScript("OnClick")(b, "LeftButton", true)')
+said = " ".join(str(v) for v in ev('CHATLINES').values()) if ev('CHATLINES') else ""
+check("you cast" in said and "Spell1234" in said and "took control" in said and "lost control" in said,
+      "…the spells you cast and the game taking control from you")
+check("Trinket" in said and "clicked" in said and "LeftButton" in said, "…a click on a trinket you wear")
+ex('CHATLINES = {}; WatchXKeyLog:GetScript("OnUpdate")(WatchXKeyLog, 9.6)')
+said = " ".join(str(v) for v in ev('CHATLINES').values()) if ev('CHATLINES') else ""
+check("stood still for 9.6 s" in said, "…a moment the game itself stood still")
+ex('CHATLINES = {}; tick(26, 0.1)')
+said = " ".join(str(v) for v in ev('CHATLINES').values()) if ev('CHATLINES') else ""
+check("log is over" in said and "longest call" in said and "not WatchX" in said, "…for 25 s, then WatchX's own longest call in it")
+check(not ev('WatchXKeyLog:IsShown()'), "…and then its frame rests")
+
 check(ev('_G["BINDING_NAME_CLICK WatchXTrinketKey13:Keybind"]') == "Use your left trinket" and ev('BINDING_HEADER_WATCHX') == "WatchX",
       "the game's Key Bindings: WatchX – Use your left / right trinket")
 bx = open("../Bindings.xml", encoding="utf-8").read()

@@ -13883,7 +13883,8 @@ do (function()
         local cur = GetCVar("showSwingTimer")
         if cur == nil then return end   -- (a client without it)
         local d = db()
-        local want = (d.swingTimer ~= false or d.wandTimer ~= false) and d.swingHideBlizz ~= false
+        local want = (d.swingTimer ~= false or d.wandTimer ~= false or (ns.CastWandOn and ns.CastWandOn()))
+            and d.swingHideBlizz ~= false   -- (your shots in the cast bar count: the game's Ranged bar off too)
         if InCombatLockdown and InCombatLockdown() then return end
         if want and cur ~= "0" then
             if pcall(SetCVar, "showSwingTimer", "0") then d.blizzSwingWas = cur end
@@ -14937,6 +14938,7 @@ do (function()
     end
     function ns.RefreshCast()
         BlizzCast()
+        if ns.SwingBlizzBar then ns.SwingBlizzBar() end   -- (the game's Ranged bar: off while your shots are in here)
         if not On() then
             cur = nil
             if ticker then ticker:Cancel(); ticker = nil end
@@ -23415,7 +23417,7 @@ do (function()
               "Interface\\Icons\\INV_Misc_Gear_01", function() if ns.OpenSettings then ns.OpenSettings() end end },
             { "Eating, Well Fed and the camp: a switch each", "The eating & drinking timer, the Well Fed timer and the sleeping bag & campfire are three switches now (Settings > WatchX). Switch the eating timer off – the Health & power bar shows what food and drink give – and a Well Fed food still says \"Well Fed in 7s\", the sleeping bag its stacks and the fire its time.",
               "Interface\\Icons\\INV_Misc_Fork&Knife", function() ns.OpenWindow("main") end },
-            { "Cast bar: your wand shots in it", "Switch on Wand shots (Settings > Cast bar) and while you shoot your wand the cast bar fills to your next shot – a hunter's Auto Shot too – in a colour of its own: purple, or pick yours on the same page (the Wand swatch). A spell you cast goes first, the next shot after it. The wand timer's own bar goes off meanwhile – one place for your shots – and is back as it was when you switch Wand shots off.",
+            { "Cast bar: your wand shots in it", "Switch on Wand shots (Settings > Cast bar) and while you shoot your wand the cast bar fills to your next shot – a hunter's Auto Shot too – in a colour of its own: purple, or pick yours on the same page (the Wand swatch). A spell you cast goes first, the next shot after it. The wand timer's own bar goes off meanwhile – one place for your shots – and so does the game's own Ranged bar; both are back as they were when you switch Wand shots off.",
               "Interface\\Icons\\INV_Wand_07", function() if ns.SetCastWand then ns.SetCastWand(true) end; ns.OpenWindow("castbar") end },
             { "Combat text: the game's own numbers, if you like", "Your hits on a mob can now also be the game's own numbers – landing with the bolt, the killing blow too – with the spell's icon rising beside each. WatchX's own numbers over your target stay the first choice. Chosen, the game's numbers are switched on for you at every login, on every PC (they turned off on a new one), and kept as your choice. Settings > Combat text: Your hits on a mob; Icon beside the number moves the icon.",
               "Interface\\Icons\\Ability_Hunter_SniperShot", function() if ns.Flow then ns.Flow.SetWhere("game"); if not ns.Flow.On() then ns.Flow.Set(true) end ns.OpenWindow("flow") end end },

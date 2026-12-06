@@ -275,6 +275,7 @@ function G.KeyButtons()
             b:HookScript("PostClick", function(self, btn, isDown)
                 G.lastPress = G.lastPress or {}
                 G.lastPress[self.slot] = { GetTime(), btn, isDown }
+                if G.logging then ns.Print(("  %.2f |cff40ff40%s trinket's key pressed|r (%s)"):format(GetTime() % 100, self.slot == 13 and "left" or "right", isDown and "down" or "up")) end
                 G.PassiveNote(self.slot)
             end)
             G.keyBtns[slot] = b
@@ -1309,7 +1310,10 @@ local function SlotButton(parent, slot, name)
     -- Shift-right-click: not used – the settings open instead (an empty macro: nothing for the game to do)
     b:SetAttribute("shift-type2", "macro")
     b:SetAttribute("shift-macrotext2", "")
-    b:HookScript("OnClick", function(_, btn, down) if not down then G.ToSettings(btn) end end)
+    b:HookScript("OnClick", function(self, btn, down)
+        if G.logging then ns.Print(("  %.2f |cff40ff40%s clicked|r (%s, %s)"):format(GetTime() % 100, G.SLOTS[self.slot][1], tostring(btn), down and "down" or "up")) end
+        if not down then G.ToSettings(btn) end
+    end)
     b.slot = slot
     Skin(b, true)
     b:HookScript("OnEnter", function(self)
@@ -1631,11 +1635,96 @@ function G.KeysReport()
     end
 end
 
--- /wx gear [name | sets | keys]
+-- /wx gear keylog: for 25 s, every key and mouse button the game gets – down and up – Shift / Ctrl / Alt / Cmd held
+-- and let go, when a trinket's button is pressed, the spells you cast, the game taking control from you (a fear, a
+-- stun …), you starting and stopping to move, and any moment the game itself stood still (no frame drawn) – then
+-- WatchX's own longest call in that time. To see what really happens when a trinket is pressed.
+G.LOG_S = 25
+local function Name(id)
+    local f = C_Spell and C_Spell.GetSpellName or GetSpellInfo
+    local ok, n = pcall(f or function() end, id)
+    if not ok or n == nil or (issecretvalue and issecretvalue(n)) then return "a spell" end
+    return tostring(n)
+end
+function G.KeyLog()
+    if InCombatLockdown() then ns.Print("Gear: the key log – after the fight.") return end
+    local P = ns.Print
+    local function T() return ("  %.2f "):format(GetTime() % 100) end
+    local f = G.logF
+    if not f then
+        f = CreateFrame("Frame", "WatchXKeyLog", UIParent)
+        f:SetScript("OnKeyDown", function(_, k) P(T() .. "|cffffd100key down|r " .. tostring(k)) end)
+        f:SetScript("OnKeyUp", function(_, k) P(T() .. "key up " .. tostring(k)) end)
+        f:SetScript("OnEvent", function(_, e, a, b, c)
+            local t = T()
+            if e == "GLOBAL_MOUSE_DOWN" then P(t .. "|cff80c0ffmouse down|r " .. tostring(a))
+            elseif e == "GLOBAL_MOUSE_UP" then P(t .. "mouse up " .. tostring(a))
+            elseif e == "MODIFIER_STATE_CHANGED" then P(t .. tostring(a) .. (b == 1 and " |cffff8040held|r" or " let go"))
+            elseif e == "PLAYER_STARTED_MOVING" then P(t .. "|cffff6060you start moving|r")
+            elseif e == "PLAYER_STOPPED_MOVING" then P(t .. "you stop")
+            elseif e == "PLAYER_CONTROL_LOST" then P(t .. "|cffff4040the game took control from you|r")
+            elseif e == "PLAYER_CONTROL_GAINED" then P(t .. "|cff40ff40you have control again|r")
+            elseif e == "LOSS_OF_CONTROL_ADDED" or e == "LOSS_OF_CONTROL_UPDATE" then
+                local what = "?"
+                local get = C_LossOfControl and C_LossOfControl.GetActiveLossOfControlData
+                local ok, d = pcall(get or function() end, 1)
+                if ok and type(d) == "table" then
+                    local txt, sid = d.displayText, d.spellID
+                    if txt ~= nil and not (issecretvalue and issecretvalue(txt)) then what = tostring(txt) end
+                    if sid ~= nil and not (issecretvalue and issecretvalue(sid)) then what = what .. " (" .. Name(sid) .. ")" end
+                end
+                if e == "LOSS_OF_CONTROL_ADDED" then P(t .. "|cffff4040you lost control:|r " .. what) end
+            elseif e == "UNIT_SPELLCAST_SUCCEEDED" or e == "UNIT_SPELLCAST_START" or e == "UNIT_SPELLCAST_CHANNEL_START" then
+                local sid = c
+                local n = (sid ~= nil and not (issecretvalue and issecretvalue(sid))) and Name(sid) or "a spell"
+                P(t .. (e == "UNIT_SPELLCAST_SUCCEEDED" and "you cast " or "you begin ") .. "|cffffd100" .. n .. "|r")
+            end
+        end)
+        -- a frame that took long: the game stood still (only while the log runs)
+        f:SetScript("OnUpdate", function(_, el)
+            if el > 0.25 then P(("  %.2f |cffff4040the game stood still for %.1f s|r"):format(GetTime() % 100, el)) end
+        end)
+        G.logF = f
+    end
+    f:EnableKeyboard(true)
+    if f.SetPropagateKeyboardInput then pcall(f.SetPropagateKeyboardInput, f, true) end   -- (every key still does its job)
+    for _, e in ipairs({ "GLOBAL_MOUSE_DOWN", "GLOBAL_MOUSE_UP", "MODIFIER_STATE_CHANGED", "PLAYER_STARTED_MOVING",
+        "PLAYER_STOPPED_MOVING", "PLAYER_CONTROL_LOST", "PLAYER_CONTROL_GAINED", "LOSS_OF_CONTROL_ADDED" }) do
+        pcall(f.RegisterEvent, f, e)
+    end
+    for _, e in ipairs({ "UNIT_SPELLCAST_SUCCEEDED", "UNIT_SPELLCAST_START", "UNIT_SPELLCAST_CHANNEL_START" }) do
+        if not pcall(f.RegisterUnitEvent, f, e, "player") then pcall(f.RegisterEvent, f, e) end
+    end
+    f:Show()
+    G.logging = true
+    -- WatchX's own longest call: counted afresh for these seconds (the all-time one kept)
+    local C = ns.cpu or {}
+    local keepMax, keepLabel = C.max or 0, C.maxLabel
+    C.max, C.maxLabel = 0, nil
+    local b4, b5 = select(2, G.KeyAction("BUTTON4")), select(2, G.KeyAction("BUTTON5"))
+    P(("Gear: the key log, %d s – press your trinket once (its key or a click), then wait. Mouse 4 does: %s · Mouse 5: %s")
+        :format(G.LOG_S, tostring(b4 or "nothing"), tostring(b5 or "nothing")))
+    local token = {}
+    G.logToken = token
+    C_Timer.After(G.LOG_S, function()
+        if G.logToken ~= token then return end
+        f:EnableKeyboard(false)
+        f:UnregisterAllEvents()
+        f:Hide()
+        G.logging = nil
+        local ms, label = C.max or 0, C.maxLabel
+        P(("Gear: the key log is over. WatchX's longest call in it: |cffffd100%.1f ms|r (%s)%s"):format(ms, tostring(label or "none"),
+            ms > 1000 and " – |cffff4040that's WatchX holding the game: send this to " .. tostring(ns.AUTHOR) .. "|r" or " – not WatchX holding the game"))
+        if keepMax > ms then C.max, C.maxLabel = keepMax, keepLabel end
+    end)
+end
+
+-- /wx gear [name | sets | keys | keylog]
 function G.Slash(rest)
     rest = ns.Trim and ns.Trim(tostring(rest or "")) or tostring(rest or "")
     if rest == "" then ns.OpenWindow("gear") return end
     if rest:lower() == "keys" then G.KeysReport() return end
+    if rest:lower() == "keylog" then G.KeyLog() return end
     if rest:lower() == "sets" or rest:lower():match("^save") then G.OpenManager() return end
     G.Wear(rest)
 end
