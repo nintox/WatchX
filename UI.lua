@@ -23001,7 +23001,7 @@ do (function()
                 function(v) db().lowHp = v; if ns.UpdateLowHP then ns.UpdateLowHP() end end),
             Tick("…as text", "LOW HEALTH 18% – the words in place of the icon", function() return db().lowHpStyle == "text" end,
                 function(v) if ns.LowHPStyle then ns.LowHPStyle(v and "text" or "icon") else db().lowHpStyle = v and "text" or nil end end),
-            Tick("Gear & trinkets", "gear and trinkets on bars: swap with a click, sets, a trinket queue", function() return db().gearOn == true end,
+            Tick("Gear & trinkets", "gear and trinkets on bars: swap with a click, sets, a trinket queue, a key for each trinket", function() return db().gearOn == true end,
                 function(v) if ns.Gear then ns.Gear.Set(v) else db().gearOn = v end end) } },
         { title = "Health & power", img = "resources",
           text = "Your health and mana mid-screen, where your eyes are in a fight. A white spark runs across the mana bar to the next regen tick (every 2 seconds) – energy too, for rogues and cat druids – and after you spend mana a blue one counts down the 5-second rule. While you cast, what the spell will cost lights up on it.",
@@ -23403,6 +23403,8 @@ end)() end
 do (function()
     local NEWS = {   -- newest first
         { v = "2.51.0", items = {
+            { "Gear: a key for each trinket you wear", "Use your left or right trinket with a key: Settings > Gear & trinkets: Trinket keys – click Left or Right, press the key (Shift, Ctrl, Alt with it if you like; Esc: never mind; right-click: no key). Or the game's own Key Bindings > AddOns > WatchX. The key shows on the trinket's button, as on your action bars, and works in a fight – with the Trinkets you wear bar hidden too.",
+              "Interface\\Icons\\INV_Misc_Key_03", function() ns.OpenWindow("gear") end },
             { "Gear: tooltips where the game has them, lists straight up", "Point at a gear or trinket button and its tooltip shows where the game puts its own tooltips (its corner, or where you moved it) – no longer over the buttons. What you carry for a slot goes straight up from its button, one over the other. Shift-click one there to hide it from the lists – any slot's, not just trinkets; Settings > Gear & trinkets: In the lists, to show it again. A trinket you used and took off keeps its cooldown on it in your bags, and every gear button has the time left written on it (unless the game's own cooldown numbers are on) – you see when it's ready again. On All your trinkets each one keeps its place (by name), worn or not: swap and nothing moves – L and R just move with them.",
               "Interface\\Icons\\INV_Chest_Chain_15", function() ns.OpenWindow("gear") end },
             { "Cast bar: a notch for each tick", "Blizzard, Drain Life, Arcane Missiles, Mind Flay, Hurricane, Rain of Fire …: while you channel one, a notch on the cast bar shows where each tick lands. Hit while you channel and it's cut short: the ticks past its new end go. Settings > Cast bar: Channel ticks – /wx cast shows one.",

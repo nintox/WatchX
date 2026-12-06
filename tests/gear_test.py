@@ -357,6 +357,42 @@ ex('GetCVarBool = function(k) return k == "countdownForCooldowns" end; NS.Gear.C
 check(str(ev('usedBtn().cdText:GetText()')) == "", "the game's own numbers on: not twice")
 ex('GetCVarBool = nil; CD[USED] = nil; C_Item.GetItemCooldown = ITEMCD; NS.Gear.cdSeen[USED] = nil; NS.Gear.Equip(USED, 13); tick(1, 0.1); fire("PLAYER_EQUIPMENT_CHANGED"); fire("BAG_UPDATE_DELAYED"); tick(0.5, 0.1)')
 check(ev('WORN[13] == USED'), "(back on)")
+# a key for each trinket you wear: Settings – click, press the key (a modifier alone waits for the key with it);
+# shown on its button; what had the key said; right-click: none. The game's Key Bindings has them too (Bindings.xml).
+ex(r"""
+BINDS = {}
+GetBindingKey = function(cmd) for k, c in pairs(BINDS) do if c == cmd then return k end end end
+SetBinding = function(k, c) if k then BINDS[k] = c end return true end
+GetBindingAction = function(k) return BINDS[k] or "" end
+GetBindingText = function(a) return a == "JUMP" and "Jump" or a end
+SAVED = nil; SaveBindings = function() SAVED = true end; GetCurrentBindingSet = function() return 2 end
+BINDS["F"] = "JUMP"
+NS.OpenWindow("gear")
+local kb = WatchXGearOptions.keyBtns[1]
+kb:GetScript("OnClick")(kb, "LeftButton")
+""")
+check("press a key" in str(ev('WatchXGearOptions.keyBtns[1]:GetText()')), "Trinket keys: click Left – press a key…")
+ex('local kb = WatchXGearOptions.keyBtns[1]; kb:GetScript("OnKeyDown")(kb, "LSHIFT")')
+check("press a key" in str(ev('WatchXGearOptions.keyBtns[1]:GetText()')), "…Shift alone: still waiting")
+ex('CHATLINES = {}; local kb = WatchXGearOptions.keyBtns[1]; kb:GetScript("OnKeyDown")(kb, "F")')
+check(ev('BINDS["F"]') == "CLICK WatchXGearTrinket1:LeftButton" and ev('SAVED') is True, "…F: your left trinket's key (saved)")
+check("Left: " in str(ev('WatchXGearOptions.keyBtns[1]:GetText()')) and "F" in str(ev('WatchXGearOptions.keyBtns[1]:GetText()')), "…the button says it")
+check(str(ev('WatchXGearTrinket1.hotkey:GetText()')) == "F", "…and it's on the trinket's button")
+said = " ".join(str(v) for v in ev('CHATLINES').values()) if ev('CHATLINES') else ""
+check("F was Jump" in said and "left trinket" in said, "…what F was: said (%s)" % said[:120])
+ex('IsShiftKeyDown = function() return true end; local kb = WatchXGearOptions.keyBtns[2]; kb:GetScript("OnClick")(kb, "LeftButton"); kb:GetScript("OnKeyDown")(kb, "2"); IsShiftKeyDown = function() return false end')
+check(ev('BINDS["SHIFT-2"]') == "CLICK WatchXGearTrinket2:LeftButton" and str(ev('WatchXGearTrinket2.hotkey:GetText()')) == "s2", "Shift-2 for the right one – on it: s2")
+ex('local kb = WatchXGearOptions.keyBtns[1]; kb:GetScript("OnClick")(kb, "LeftButton"); kb:GetScript("OnKeyDown")(kb, "ESCAPE")')
+check(ev('BINDS["F"]') == "CLICK WatchXGearTrinket1:LeftButton" and "press" not in str(ev('WatchXGearOptions.keyBtns[1]:GetText()')), "Esc: never mind – the key kept")
+ex('local kb = WatchXGearOptions.keyBtns[1]; kb:GetScript("OnClick")(kb, "RightButton")')
+check(ev('BINDS["F"]') is None and str(ev('WatchXGearTrinket1.hotkey:GetText()')) == "" and "none" in str(ev('WatchXGearOptions.keyBtns[1]:GetText()')), "right-click: no key")
+check(ev('_G["BINDING_NAME_CLICK WatchXGearTrinket1:LeftButton"]') == "Use your left trinket" and ev('BINDING_HEADER_WATCHX') == "WatchX",
+      "the game's Key Bindings: WatchX – Use your left / right trinket")
+bx = open("../Bindings.xml", encoding="utf-8").read()
+check('CLICK WatchXGearTrinket1:LeftButton' in bx and 'CLICK WatchXGearTrinket2:LeftButton' in bx, "…in Bindings.xml")
+ex('NS.Gear.SetOpt("gearActive", false)')
+check(ev('WatchXGearTrinket2 ~= nil') and not ev('WatchXGearTrinkets:IsShown()'), "Trinkets you wear off: the key still has its button (hidden)")
+ex('NS.Gear.SetOpt("gearActive", true); BINDS = {}; WatchXGearOptions:Hide(); if WatchXSettings then WatchXSettings:Hide() end')
 ex('NS.Gear.SetOpt("gearAll", false)')
 check(not ev('WatchXGearAll:IsShown()'), "All your trinkets off: hidden")
 ex('NS.Gear.Set(false)')

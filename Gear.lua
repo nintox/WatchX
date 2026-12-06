@@ -241,6 +241,46 @@ function G.Left(id, slot)
     return math.max(0, s + d - GetTime()), s, d
 end
 
+-- ---------------------------------------------------------------- keys for the two trinkets you wear
+-- Bindings.xml: the game's Key Bindings > AddOns > WatchX – or Settings > Gear & trinkets: Trinket keys (click one,
+-- press the key). A key clicks its "Trinkets you wear" button (the game's own kind: in a fight too); shown on it.
+BINDING_HEADER_WATCHX = "WatchX"
+G.KEYCMD = { [13] = "CLICK WatchXGearTrinket1:LeftButton", [14] = "CLICK WatchXGearTrinket2:LeftButton" }
+_G["BINDING_NAME_" .. G.KEYCMD[13]] = "Use your left trinket"
+_G["BINDING_NAME_" .. G.KEYCMD[14]] = "Use your right trinket"
+function G.Key(slot)
+    if not (GetBindingKey and G.KEYCMD[slot]) then return nil end
+    local ok, k = pcall(GetBindingKey, G.KEYCMD[slot])
+    return ok and type(k) == "string" and k ~= "" and k or nil
+end
+-- short, as on the game's action buttons: SHIFT-F → sF, BUTTON4 → M4
+function G.ShortKey(k)
+    if type(k) ~= "string" then return nil end
+    k = k:gsub("ALT%-", "a"):gsub("CTRL%-", "c"):gsub("SHIFT%-", "s"):gsub("MOUSEWHEELUP", "MwU"):gsub("MOUSEWHEELDOWN", "MwD")
+        :gsub("BUTTON", "M"):gsub("NUMPAD", "N")
+    return k
+end
+-- key: "F", "SHIFT-2" … (nil: no key). Out of a fight only (the game's rule); what had the key is said.
+function G.SetKey(slot, key)
+    local cmd = G.KEYCMD[slot]
+    if not (cmd and SetBinding) then return false end
+    if InCombatLockdown() then ns.Print("Gear: a key can be set after the fight.") return false end
+    local ok, a, b = pcall(GetBindingKey, cmd)
+    if ok then for _, k in ipairs({ a, b }) do pcall(SetBinding, k, nil) end end
+    if key then
+        local okA, was = pcall(GetBindingAction, key)
+        if okA and type(was) == "string" and was ~= "" and was ~= cmd then
+            local okT, nm = false, nil
+            if GetBindingText then okT, nm = pcall(GetBindingText, was, "BINDING_NAME_") end
+            ns.Print(("Gear: %s was %s – now your %s trinket."):format(key, tostring(okT and nm or was), slot == 13 and "left" or "right"))
+        end
+        pcall(SetBinding, key, cmd)
+    end
+    if SaveBindings and GetCurrentBindingSet then pcall(SaveBindings, GetCurrentBindingSet()) end
+    G.Layout()
+    return true
+end
+
 -- ---------------------------------------------------------------- wearing: one swap at a time, the game's locks let go
 G.todo, G.pending = {}, {}
 local function Locked(slot)
@@ -1181,6 +1221,7 @@ local function PaintSlot(b)
     if not id and not want then b.icon:SetTexture("Interface\\PaperDoll\\UI-Backpack-EmptySlot") end
     local _, s, d = G.Left(id, b.slot)
     SetCd(b, s, d)
+    if b.hotkey then b.hotkey:SetText(G.ShortKey(G.Key(b.slot)) or "") end
 end
 
 -- ---------------------------------------------------------------- the three bars
@@ -1267,6 +1308,11 @@ local function BuildActive()
     if active then return active end
     active = Holder("WatchXGearTrinkets", "gearActivePoint", { "BOTTOM", "BOTTOM", 0, 140 }, "Trinkets you wear", "active")
     active.btns = { SlotButton(active, 13, "WatchXGearTrinket1"), SlotButton(active, 14, "WatchXGearTrinket2") }
+    for _, b in ipairs(active.btns) do   -- (its key, top right – as on the game's action buttons)
+        b.hotkey = b.frame:CreateFontString(nil, "OVERLAY", "NumberFontNormalSmallGray")
+        b.hotkey:SetPoint("TOPRIGHT", b, "TOPRIGHT", -EDGE_PAD - 1, -EDGE_PAD - 2)
+        b.hotkey:SetJustifyH("RIGHT")
+    end
     return active
 end
 -- all your trinkets: left-click the left slot, right-click the right one; Ctrl: that slot's queue
@@ -1353,7 +1399,10 @@ function G.Layout()
         BuildActive()
         Lay(active, active.btns, 2, G.Cols("active", 2))
         active:Show()
-    elseif active then active:Hide() end
+    else
+        if G.Key(13) or G.Key(14) then BuildActive() end   -- (a key on them: there, hidden – the key still uses them)
+        if active then active:Hide() end
+    end
     -- all your trinkets
     if Want("gearAll") then
         BuildAll()
@@ -1469,6 +1518,7 @@ for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "BAG_UPDATE_DELAYED", "PLAYER_EQUI
 end
 pcall(ev.RegisterEvent, ev, "PLAYER_MOUNT_DISPLAY_CHANGED")
 pcall(ev.RegisterEvent, ev, "EQUIPMENT_SETS_CHANGED")
+pcall(ev.RegisterEvent, ev, "UPDATE_BINDINGS")
 pcall(ev.RegisterUnitEvent, ev, "UNIT_AURA", "player")
 ev:SetScript("OnEvent", function(_, e)
     if not db() or not G.On() then return end
@@ -1498,6 +1548,9 @@ ev:SetScript("OnEvent", function(_, e)
         ns.Safe("gear", G.Mount)
     elseif e == "BAG_UPDATE_COOLDOWN" then
         ns.Safe("gear", G.Paint)
+    elseif e == "UPDATE_BINDINGS" then   -- (a trinket key set or changed: on its button – and the buttons there for it)
+        if InCombatLockdown() then G.layoutLater = true else ns.Safe("gear", G.Layout) end
+        if ns.RefreshGearPage then ns.RefreshGearPage() end
     elseif e == "PLAYER_UNGHOST" or e == "PLAYER_ALIVE" then
         ns.Safe("gear", G.Run)
     elseif e == "PLAYER_MOUNT_DISPLAY_CHANGED" or e == "UNIT_AURA" then
@@ -1598,6 +1651,64 @@ function ns.BuildGearSettings()
         local h2 = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
         h2:SetPoint("LEFT", tb, "RIGHT", 10, 0)
         h2:SetText("what's on All your trinkets and the swap lists – Shift-click one there to hide it")
+        y = y - 30
+        -- a key for each trinket you wear: click, then press the key (Esc: never mind) · right-click: no key
+        local l3 = page:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+        l3:SetPoint("TOPLEFT", page, "TOPLEFT", L + 4, y - 6)
+        l3:SetText("Trinket keys")
+        local MODS = { LSHIFT = 1, RSHIFT = 1, LCTRL = 1, RCTRL = 1, LALT = 1, RALT = 1, LMETA = 1, RMETA = 1 }
+        local MOUSE = { MiddleButton = "BUTTON3", Button4 = "BUTTON4", Button5 = "BUTTON5" }
+        page.keyBtns = {}
+        for i, slot in ipairs({ 13, 14 }) do
+            local kb = K.Button(page, "", 150, 20)
+            kb:SetPoint("TOPLEFT", page, "TOPLEFT", cx[1] + (i - 1) * 158, y - 3)
+            kb:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+            local side = slot == 13 and "Left" or "Right"
+            local function paint()
+                local k = G.Key(slot)
+                K.SetText(kb, kb.waiting and (side .. ": |cffffd100press a key…|r")
+                    or (side .. ": " .. (k and ("|cffffffff" .. k .. "|r") or "|cff9d9d9dnone|r")))
+            end
+            local function stop()
+                kb.waiting = nil
+                kb:EnableKeyboard(false)
+                if kb.SetPropagateKeyboardInput then pcall(kb.SetPropagateKeyboardInput, kb, true) end
+                paint()
+            end
+            local function set(key)
+                stop()
+                G.SetKey(slot, key)
+                for _, fn in ipairs(refresh) do fn() end
+            end
+            kb:SetScript("OnClick", function(self, btn)
+                if btn == "RightButton" then set(nil) return end
+                if InCombatLockdown() then ns.Print("Gear: a key can be set after the fight.") return end
+                if self.waiting then stop() return end
+                for _, o in ipairs(page.keyBtns) do if o ~= self and o.waiting then o.stop() end end
+                self.waiting = true
+                self:EnableKeyboard(true)
+                if self.SetPropagateKeyboardInput then pcall(self.SetPropagateKeyboardInput, self, false) end
+                paint()
+            end)
+            kb:SetScript("OnKeyDown", function(self, key)
+                if not self.waiting then return end
+                if key == "ESCAPE" then stop() return end
+                if MODS[key] then return end   -- (a modifier alone: waits for the key with it)
+                set((IsAltKeyDown() and "ALT-" or "") .. (IsControlKeyDown() and "CTRL-" or "") .. (IsShiftKeyDown() and "SHIFT-" or "") .. key)
+            end)
+            kb:HookScript("OnMouseDown", function(self, btn)
+                if self.waiting and MOUSE[btn] then
+                    set((IsAltKeyDown() and "ALT-" or "") .. (IsControlKeyDown() and "CTRL-" or "") .. (IsShiftKeyDown() and "SHIFT-" or "") .. MOUSE[btn])
+                end
+            end)
+            kb:SetScript("OnHide", function(self) if self.waiting then stop() end end)
+            kb.stop, kb.slot = stop, slot
+            page.keyBtns[i] = kb
+            refresh[#refresh + 1] = paint
+        end
+        local h3 = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+        h3:SetPoint("LEFT", page.keyBtns[2], "RIGHT", 10, 0)
+        h3:SetText("click, then press the key · right-click: none")
         y = y - 30
     end
     heading("GEAR BAR SLOTS  |cff999999(a button for each – your trinkets have their own bar)|r")
