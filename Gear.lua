@@ -143,7 +143,8 @@ function G.ForSlot(slot)
     local dual = slot ~= 17 or (CanDualWield and select(2, pcall(CanDualWield)) == true) or not CanDualWield
     for id in pairs(G.bags) do
         local loc = Loc(id)
-        if loc and fits[loc] and (slot ~= 17 or loc ~= "INVTYPE_WEAPON" or dual) then out[#out + 1] = id end
+        if loc and fits[loc] and (slot ~= 17 or loc ~= "INVTYPE_WEAPON" or dual)
+                and not ((slot == 13 or slot == 14) and G.Hidden(id)) then out[#out + 1] = id end
     end
     table.sort(out, function(a, b) return G.Name(a) < G.Name(b) end)
     return out
@@ -164,6 +165,47 @@ function G.Trinkets()
     for _, id in ipairs(bag) do t[#t + 1] = id end
     G.list = t
     return t
+end
+-- trinkets you'd rather not see (this character's): kept off All your trinkets and out of the swap lists – Alt-click
+-- one there, or untick it in the settings. Worn, it's still on Trinkets you wear.
+G.hideV = 0
+function G.Hidden(id) local h = G.Char().hide return type(h) == "table" and h[id] == true end
+function G.SetHidden(id, v)
+    if not id then return end
+    local c = G.Char()
+    c.hide = type(c.hide) == "table" and c.hide or {}
+    c.hideName = type(c.hideName) == "table" and c.hideName or {}
+    c.hide[id] = v and true or nil
+    c.hideName[id] = v and G.Name(id) or nil   -- (its name for the settings' list, carried or not)
+    G.hideV = G.hideV + 1
+    G.Layout()
+    if ns.RefreshGearPage then ns.RefreshGearPage() end
+end
+-- Alt-click: hidden, and said how to get it back
+function G.HideOne(id)
+    G.SetHidden(id, true)
+    ns.Print("Gear: " .. G.Name(id) .. " hidden from your trinket lists – Settings > Gear & trinkets: Trinkets in the lists, to show it again.")
+end
+function G.ShownTrinkets()
+    local list = G.Trinkets()
+    if G.shown and G.shown.of == list and G.shown.v == G.hideV then return G.shown end
+    local out = { of = list, v = G.hideV }
+    for _, id in ipairs(list) do if not G.Hidden(id) then out[#out + 1] = id end end
+    G.shown = out
+    return out
+end
+-- the settings' list: every trinket you have, and the hidden ones you don't carry now – ticked: shown
+function G.TrinketsMenu(anchor)
+    local items, seen = {}, {}
+    local function row(id, name)
+        seen[id] = true
+        items[#items + 1] = { (G.Hidden(id) and ns.PICK_NONE or ns.PICK_TICK) .. "|T" .. tostring(G.Icon(id)) .. ":14:14:0:0:64:64:5:59:5:59|t " .. (name or G.Name(id)),
+            function() G.SetHidden(id, not G.Hidden(id)); G.TrinketsMenu(anchor) end }
+    end
+    for _, id in ipairs(G.Trinkets()) do row(id) end
+    for id, name in pairs(G.Char().hideName or {}) do if not seen[id] then row(id, name .. "  |cff808080(not with you)|r") end end
+    if #items == 0 then items[1] = { "|cff9d9d9dNo trinkets yet|r", function() end } end
+    ns.ShowMenu(anchor, "Your trinkets  ·  ticked: in the lists", items)
 end
 
 -- time left on an item's cooldown (worn: its slot's; carried: the item's)
@@ -970,13 +1012,16 @@ function G.ShowFly(owner, slot, sets)
                     return
                 end
                 local s = self.slot
+                if (s == 13 or s == 14) and IsAltKeyDown() then G.HideOne(self.id); f:Hide() return end
                 if (s == 13 or s == 14) and btn == "RightButton" then s = G.PAIR[s] end
                 G.Equip(self.id, s)
                 f:Hide()
             end)
             b:SetScript("OnEnter", function(self)
                 if self.set then return end   -- (a set: its name is on it)
-                G.Tip(self, "ANCHOR_RIGHT", self.id, nil, { { (self.slot == 13 or self.slot == 14) and "Left-click: left slot · right-click: right" or "Click: wear it" } })
+                local tr = self.slot == 13 or self.slot == 14
+                G.Tip(self, "ANCHOR_RIGHT", self.id, nil, { { tr and "Left-click: left slot · right-click: right" or "Click: wear it" },
+                    tr and { "Alt-click: hide it from these lists" } or nil })
             end)
             b:SetScript("OnLeave", function() G.HideTip() end)
             f.btns[i] = b
@@ -1148,6 +1193,7 @@ local function GridButton(i)
         if not self.id or (ns.IsMoving and ns.IsMoving()) then return end
         if G.ToSettings(btn) then return end
         local slot = btn == "RightButton" and 14 or 13
+        if IsAltKeyDown() then G.HideOne(self.id) return end
         if IsControlKeyDown() then G.ToggleQueue(slot, self.id) return end
         G.Equip(self.id, slot)
     end)
@@ -1165,7 +1211,8 @@ local function GridButton(i)
             end
         end
         lines[#lines + 1] = { "Left-click: left slot · right-click: right" }
-        lines[#lines + 1] = { "Ctrl-click: that slot's queue · Shift-right: settings" }
+        lines[#lines + 1] = { "Ctrl-click: that slot's queue · Alt-click: hide it" }
+        lines[#lines + 1] = { "Shift-right-click: settings" }
         G.Tip(self, "ANCHOR_LEFT", self.id, w, lines)
     end)
     b:SetScript("OnLeave", function() G.HideTip() end)
@@ -1225,7 +1272,7 @@ function G.Layout()
     -- all your trinkets
     if Want("gearAll") then
         BuildAll()
-        local list = G.Trinkets()
+        local list = G.ShownTrinkets()
         local n = #list > 0 and #list or (moving and 3 or 0)   -- (Unlock with none: a few spots to see it by)
         for i = 1, n do if not all.btns[i] then GridButton(i) end end
         for i, b in ipairs(all.btns) do b:SetShown(i <= n) end
@@ -1249,7 +1296,7 @@ function G.Paint()
     end
     if active and active:IsShown() then for _, b in ipairs(active.btns) do PaintSlot(b) end end
     if all and all:IsShown() then
-        local list = G.Trinkets()
+        local list = G.ShownTrinkets()
         local w13, w14 = Worn(13), Worn(14)
         local p13, p14 = G.pending[13], G.pending[14]
         for i, b in ipairs(all.btns) do
@@ -1349,7 +1396,7 @@ ev:SetScript("OnEvent", function(_, e)
     elseif e == "BAG_UPDATE_DELAYED" or e == "GET_ITEM_INFO_RECEIVED" then
         if G.busy then return end
         G.Scan()
-        if all and Want("gearAll") and #G.Trinkets() ~= (all.n or -1) then all.n = #G.Trinkets(); ns.Safe("gear", G.Layout)
+        if all and Want("gearAll") and #G.ShownTrinkets() ~= (all.n or -1) then all.n = #G.ShownTrinkets(); ns.Safe("gear", G.Layout)
         else ns.Safe("gear", G.Paint) end
     elseif e == "EQUIPMENT_SETS_CHANGED" then
         G.setCache = nil
@@ -1452,6 +1499,22 @@ function ns.BuildGearSettings()
         local h = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
         h:SetPoint("LEFT", prev, "RIGHT", 10, 0)
         h:SetText("when you point at a button · short: its name, what it does, its cooldown")
+        y = y - 30
+        -- which trinkets are in the lists (All your trinkets, the swap lists): a list, ticked – a click hides or shows one
+        local l2 = page:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+        l2:SetPoint("TOPLEFT", page, "TOPLEFT", L + 4, y - 6)
+        l2:SetText("Trinkets in the lists")
+        local tb = K.Button(page, "", 150, 20, function(self) G.TrinketsMenu(self) end)
+        tb:SetPoint("TOPLEFT", page, "TOPLEFT", cx[1], y - 3)
+        page.trinketsBtn = tb
+        refresh[#refresh + 1] = function()
+            local hid = 0
+            for _ in pairs(G.Char().hide or {}) do hid = hid + 1 end
+            ;(K.SetText or tb.SetText)(tb, (hid > 0 and (hid .. " hidden") or "All shown") .. "  |cff999999v|r")
+        end
+        local h2 = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+        h2:SetPoint("LEFT", tb, "RIGHT", 10, 0)
+        h2:SetText("untick one: off All your trinkets and the swap lists · or Alt-click it there")
         y = y - 30
     end
     heading("GEAR BAR SLOTS  |cff999999(a button for each – your trinkets have their own bar)|r")

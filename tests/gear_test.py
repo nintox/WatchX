@@ -143,6 +143,22 @@ check(ev('WatchXGearAll:IsShown()') and not ev('WatchXGearFlyout and WatchXGearF
 ex('NS.Gear.HideTip(); NS.Gear.SetOpt("gearAll", false); WatchXGearTrinket1:GetScript("OnEnter")(WatchXGearTrinket1)')
 check(ev('WatchXGearFlyout:IsShown()'), "…off: hover a worn trinket – its swap list")
 ex('WatchXGearFlyout:Hide(); NS.Gear.HideTip(); NS.Gear.SetOpt("gearAll", true)')
+# a trinket you'd rather not see: Alt-click it – off All your trinkets and the swap lists; the settings' list shows it
+ex('HID = NS.Gear.ShownTrinkets()[#NS.Gear.ShownTrinkets()]; N0 = #NS.Gear.ShownTrinkets(); NS.Gear.Layout()')
+ex('IsAltKeyDown = function() return true end; for _, b in ipairs(WatchXGearAll.btns) do if b.id == HID then b:GetScript("OnClick")(b, "LeftButton") end end; IsAltKeyDown = function() return false end')
+check(ev('NS.Gear.Hidden(HID)') and ev('#NS.Gear.ShownTrinkets()') == ev('N0') - 1, "Alt-click one on All your trinkets: hidden (this character's)")
+check(ev('(function() for _, b in ipairs(WatchXGearAll.btns) do if b:IsShown() and b.id == HID then return true end end return false end)()') is False,
+      "…off the bar")
+check(ev('(function() for _, id in ipairs(NS.Gear.ForSlot(13)) do if id == HID then return true end end return false end)()') is False, "…and out of the swap lists")
+check(ev('NS.Gear.Trinkets()[#NS.Gear.Trinkets()] == HID'), "…still yours (the queue can have it)")
+ex('NS.OpenWindow("gear")')
+check("1 hidden" in str(ev('WatchXGearOptions.trinketsBtn:GetText()')), "the settings: Trinkets in the lists – 1 hidden (%s)" % ev('WatchXGearOptions.trinketsBtn:GetText()'))
+ex('NS.Gear.TrinketsMenu(UIParent)')
+rows = [str(ev('WatchXMenu.buttons[%d]:GetText()' % i)) for i in range(1, int(ev('#WatchXMenu.buttons')) + 1) if ev('WatchXMenu.buttons[%d]:IsShown()' % i)]
+check(len(rows) == ev('#NS.Gear.Trinkets()') and sum("ReadyCheck" in r for r in rows) == len(rows) - 1, "…its list: every trinket, ticked but the hidden one")
+ex('local name = NS.Gear.Name(HID); for i = 1, #WatchXMenu.buttons do local b = WatchXMenu.buttons[i]; if b:IsShown() and tostring(b:GetText()):find(name, 1, true) then b:GetScript("OnClick")(b) break end end')
+check(not ev('NS.Gear.Hidden(HID)') and ev('#NS.Gear.ShownTrinkets()') == ev('N0'), "…ticked again: back in the lists")
+ex('WatchXMenu:Hide()')
 # hover a slot: what you carry for it – click one to wear it
 ex('NS.Gear.ShowFly(WatchXGearSlot1, 1)')
 check(ev('WatchXGearFlyout:IsShown()') and ev('WatchXGearFlyout.btns[1].id') == 302 and not ev('WatchXGearFlyout.btns[2] and WatchXGearFlyout.btns[2]:IsShown()'),
