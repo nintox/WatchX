@@ -586,20 +586,60 @@ function G.TipMode()
     local m = Opt("gearTips")
     return (m == "full" or m == "off") and m or "short"
 end
--- id: the item (nil: the slot's empty) · worn: the slot it's worn in · lines: { text, r, g, b } after it
-function G.Tip(owner, anchor, id, worn, lines, empty, always)
+-- what an item does: its "Use:", "Equip:" and "Chance on hit:" lines – read from the game's tooltip text for it
+-- (nothing shown, so no other addon adds to it), else its Use: spell's own words. Kept by item once read.
+G.fx = {}
+local function Starts(t)
+    for _, k in ipairs({ ITEM_SPELL_TRIGGER_ONUSE or "Use:", ITEM_SPELL_TRIGGER_ONEQUIP or "Equip:", ITEM_SPELL_TRIGGER_ONPROC or "Chance on hit:" }) do
+        if t:sub(1, #k) == k then return true end
+    end
+end
+function G.Effects(id, worn)
+    if not id then return {} end
+    if G.fx[id] then return G.fx[id] end
+    local out = {}
+    local T = C_TooltipInfo
+    local ok, data = false, nil
+    if T and worn and T.GetInventoryItem then ok, data = pcall(T.GetInventoryItem, "player", worn) end
+    if not (ok and type(data) == "table") and T and T.GetItemByID then ok, data = pcall(T.GetItemByID, id) end
+    if ok and type(data) == "table" and type(data.lines) == "table" then
+        for _, line in ipairs(data.lines) do
+            local t = type(line) == "table" and Plain(line.leftText) or nil
+            if type(t) == "string" and Starts(t) then out[#out + 1] = t end
+        end
+    end
+    if #out == 0 then
+        local f = (C_Item and C_Item.GetItemSpell) or GetItemSpell
+        local desc = (C_Spell and C_Spell.GetSpellDescription) or GetSpellDescription
+        local okS, _, sid = false, nil, nil
+        if f then okS, _, sid = pcall(f, id) end
+        sid = okS and tonumber(Plain(sid)) or nil
+        if sid and desc then
+            local okD, d = pcall(desc, sid)
+            d = okD and Plain(d) or nil
+            if type(d) == "string" and d ~= "" then out[1] = (ITEM_SPELL_TRIGGER_ONUSE or "Use:") .. " " .. d end
+        end
+    end
+    if #out > 0 then G.fx[id] = out end   -- (none yet: the game may not have it yet – asked again next time)
+    return out
+end
+-- id: the item (nil: the slot's empty) · worn: the slot it's worn in · lines: { text, r, g, b } after it.
+-- Short: the item itself – its name, what it does, its cooldown (no clicks, no price, no sets). The game's: its own
+-- tooltip and what a click does. None: nothing.
+function G.Tip(owner, anchor, id, worn, lines, empty)
     local mode = G.TipMode()
-    if mode == "off" then if not always then return end mode = "short" end
+    if mode == "off" then return end
     GameTooltip:SetOwner(owner, anchor)
     if mode == "full" and id then
         if worn then pcall(GameTooltip.SetInventoryItem, GameTooltip, "player", worn)
         else pcall(GameTooltip.SetItemByID, GameTooltip, id) end
+        for _, l in ipairs(lines or {}) do GameTooltip:AddLine(l[1], l[2] or 0.6, l[3] or 0.6, l[4] or 0.6) end
     else
         if id then GameTooltip:SetText(G.Name(id), Quality(id)) else GameTooltip:SetText(empty or "Empty", 0.6, 0.6, 0.6) end
+        for _, t in ipairs(G.Effects(id, worn)) do GameTooltip:AddLine(t, 0.12, 1, 0.12, true) end
         local left = id and G.Left(id, worn) or 0
         if left > 0 then GameTooltip:AddLine("Cooldown " .. Clock(left), 1, 0.35, 0.35) end
     end
-    for _, l in ipairs(lines or {}) do GameTooltip:AddLine(l[1], l[2] or 0.6, l[3] or 0.6, l[4] or 0.6) end
     GameTooltip:Show()
 end
 local function SetCd(b, s, d)
@@ -1325,7 +1365,7 @@ function ns.BuildGearSettings()
         end
         local h = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
         h:SetPoint("LEFT", prev, "RIGHT", 10, 0)
-        h:SetText("short: name, cooldown, clicks")
+        h:SetText("short: its name, what it does, its cooldown")
         y = y - 30
     end
     heading("GEAR BAR SLOTS  |cff999999(a button for each – your trinkets have their own bar)|r")

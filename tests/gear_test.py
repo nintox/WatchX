@@ -235,8 +235,14 @@ check(ev('QUICKED') == True, "…its button: the Equipment Manager tab of a char
 ex('ForeverClassicUIEquipmentQuick = nil; PANE = CreateFrame("Frame"); PANE:Hide(); PaperDollFrame = CreateFrame("Frame"); PaperDollFrame.EquipmentManagerPane = PANE; PAPERDOLL_SIDEBARS = { { frame = "CharacterStatsPane" }, { frame = "PaperDollEquipmentManagerPane" }, { frame = "PaperDollTitlesPane" } }; PICKED = nil; PaperDollFrame_SetSidebar = function(_, i) PICKED = i; PANE:SetShown(i == 2) end; NS.Gear.OpenManager()')
 check(ev('PICKED') == 2, "…or the game's own: the tab that shows it, not tab 3 (titles here)")
 # short tooltips: no item tooltip (other addons, comparing) – the name, a click's hint
+ex('''C_TooltipInfo.GetInventoryItem = function(_, slot) return { lines = { { leftText = "Earthstrike" }, { leftText = "Soulbound" }, { leftText = "Trinket" },
+    { leftText = "Use: Increases your melee and ranged attack power by 280. (2 Min Cooldown)" }, { leftText = "Equipment Sets: test" }, { leftText = "Sell Price:" } } } end
+TIPLINES = {}; GameTooltip.AddLine = function(_, t) TIPLINES[#TIPLINES + 1] = t end''')
 ex('NS.Gear.Layout(); NS.Gear.Paint(); TIPITEM = nil; local b = WatchXGearAll.btns[1]; b:GetScript("OnEnter")(b)')
 check(ev('TIPITEM') is None and ev('GameTooltip:IsShown()'), "a trinket's tooltip: short – no item tooltip")
+tl = [str(v) for v in ev('TIPLINES').values()]
+check(any(t.startswith("Use: Increases") for t in tl) and not any("Sell" in t or "Soulbound" in t or "Sets" in t or "click" in t.lower() for t in tl),
+      "…just what it does (its Use: line) – no soulbound, price, sets or clicks (%s)" % tl)
 ex('NS.db.gearTips = "full"; TIPITEM = nil; local b = WatchXGearAll.btns[1]; b:GetScript("OnEnter")(b)')
 check(ev('TIPITEM') == True, "…the game's own if you want it")
 ex('NS.db.gearTips = "off"; GameTooltip:Hide(); local b = WatchXGearAll.btns[1]; b:GetScript("OnEnter")(b)')
