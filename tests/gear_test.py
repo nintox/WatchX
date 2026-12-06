@@ -239,14 +239,15 @@ ex('''C_TooltipInfo.GetInventoryItem = function(_, slot) return { lines = { { le
     { leftText = "Use: Increases your melee and ranged attack power by 280. (2 Min Cooldown)" }, { leftText = "Equipment Sets: test" }, { leftText = "Sell Price:" } } } end
 TIPLINES = {}; GameTooltip.AddLine = function(_, t) TIPLINES[#TIPLINES + 1] = t end''')
 ex('NS.Gear.Layout(); NS.Gear.Paint(); TIPITEM = nil; local b = WatchXGearAll.btns[1]; b:GetScript("OnEnter")(b)')
-check(ev('TIPITEM') is None and ev('GameTooltip:IsShown()'), "a trinket's tooltip: short – no item tooltip")
-tl = [str(v) for v in ev('TIPLINES').values()]
+check(ev('TIPITEM') is None and ev('WatchXGearTip and WatchXGearTip:IsShown()') and not ev('GameTooltip:IsShown()'),
+      "a trinket's tooltip: short – WatchX's own, in its look (not the game's, no item tooltip)")
+tl = [str(ev('WatchXGearTip.fs[%d]:GetText()' % i)) for i in range(2, int(ev('#WatchXGearTip.fs')) + 1) if ev('WatchXGearTip.fs[%d]:IsShown()' % i)]
 check(any(t.startswith("Use: Increases") for t in tl) and not any("Sell" in t or "Soulbound" in t or "Sets" in t or "click" in t.lower() for t in tl),
       "…just what it does (its Use: line) – no soulbound, price, sets or clicks (%s)" % tl)
 ex('NS.db.gearTips = "full"; TIPITEM = nil; local b = WatchXGearAll.btns[1]; b:GetScript("OnEnter")(b)')
 check(ev('TIPITEM') == True, "…the game's own if you want it")
-ex('NS.db.gearTips = "off"; GameTooltip:Hide(); local b = WatchXGearAll.btns[1]; b:GetScript("OnEnter")(b)')
-check(not ev('GameTooltip:IsShown()'), "…or none")
+ex('NS.db.gearTips = "off"; NS.Gear.HideTip(); local b = WatchXGearAll.btns[1]; b:GetScript("OnEnter")(b)')
+check(not ev('GameTooltip:IsShown()') and not ev('WatchXGearTip:IsShown()'), "…or none")
 ex('NS.db.gearTips = nil')
 ex('NS.Gear.SetOpt("gearAll", false)')
 check(not ev('WatchXGearAll:IsShown()'), "All your trinkets off: hidden")

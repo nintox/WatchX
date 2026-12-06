@@ -623,24 +623,84 @@ function G.Effects(id, worn)
     if #out > 0 then G.fx[id] = out end   -- (none yet: the game may not have it yet – asked again next time)
     return out
 end
+-- WatchX's own small tooltip, in its look (gold, silver or black, as the theme): rows { text, r, g, b, wrap }, the
+-- first its title. Placed by the button's spot on the screen (not anchored to it: some are the game's guarded kind).
+local tip
+function G.ShowTip(owner, anchor, rows)
+    K = K or ns.Kit
+    if not tip then
+        tip = CreateFrame("Frame", "WatchXGearTip", UIParent)
+        tip:SetFrameStrata("TOOLTIP")
+        tip:SetClampedToScreen(true)
+        K.Flat(tip, 0.96)
+        tip.fs = {}
+    end
+    local PAD, MAXW = 9, 260
+    local w = 0
+    for i, r in ipairs(rows) do
+        local f = tip.fs[i]
+        if not f then
+            f = tip:CreateFontString(nil, "OVERLAY", i == 1 and "GameTooltipHeaderText" or "GameTooltipText")
+            f:SetJustifyH("LEFT")
+            tip.fs[i] = f
+        end
+        f:SetWidth(0)
+        f:SetWordWrap(r[5] and true or false)
+        f:SetText(r[1])
+        f:SetTextColor(r[2] or 1, r[3] or 1, r[4] or 1)
+        local sw = f:GetStringWidth() or 0
+        w = math.max(w, r[5] and math.min(sw, MAXW) or sw)
+        f:Show()
+    end
+    for i = #rows + 1, #tip.fs do tip.fs[i]:Hide() end
+    w = math.max(w, 60)
+    local y = -PAD
+    for i = 1, #rows do
+        local f = tip.fs[i]
+        f:SetWidth(w)
+        f:ClearAllPoints()
+        f:SetPoint("TOPLEFT", tip, "TOPLEFT", PAD, y)
+        y = y - (f:GetStringHeight() or 12) - (i == 1 and 4 or 2)
+    end
+    tip:SetSize(w + 2 * PAD, -y + PAD - 2)
+    local k = owner:GetEffectiveScale() / tip:GetEffectiveScale()
+    local l, r, t = (owner:GetLeft() or 0) * k, (owner:GetRight() or 0) * k, (owner:GetTop() or 0) * k
+    tip:ClearAllPoints()
+    if anchor == "ANCHOR_LEFT" then tip:SetPoint("BOTTOMRIGHT", UIParent, "BOTTOMLEFT", l, t + 2)
+    elseif anchor == "ANCHOR_RIGHT" then tip:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", r, t + 2)
+    else tip:SetPoint("BOTTOM", UIParent, "BOTTOMLEFT", (l + r) / 2, t + 4) end
+    tip:Show()
+end
+function G.HideTip()
+    if tip then tip:Hide() end
+    GameTooltip:Hide()
+end
+-- the theme's highlight (gold – silver – light grey) for what you wear
+local function Lit()
+    if ns.Tone then return ns.Tone(1, 0.82, 0.2, 1) end
+    return 1, 0.82, 0.2, 1
+end
+local function LitHex() local r, g, b = Lit() return ("|cff%02x%02x%02x"):format(r * 255, g * 255, b * 255) end
 -- id: the item (nil: the slot's empty) · worn: the slot it's worn in · lines: { text, r, g, b } after it.
 -- Short: the item itself – its name, what it does, its cooldown (no clicks, no price, no sets). The game's: its own
 -- tooltip and what a click does. None: nothing.
 function G.Tip(owner, anchor, id, worn, lines, empty)
     local mode = G.TipMode()
     if mode == "off" then return end
-    GameTooltip:SetOwner(owner, anchor)
     if mode == "full" and id then
+        GameTooltip:SetOwner(owner, anchor)
         if worn then pcall(GameTooltip.SetInventoryItem, GameTooltip, "player", worn)
         else pcall(GameTooltip.SetItemByID, GameTooltip, id) end
         for _, l in ipairs(lines or {}) do GameTooltip:AddLine(l[1], l[2] or 0.6, l[3] or 0.6, l[4] or 0.6) end
-    else
-        if id then GameTooltip:SetText(G.Name(id), Quality(id)) else GameTooltip:SetText(empty or "Empty", 0.6, 0.6, 0.6) end
-        for _, t in ipairs(G.Effects(id, worn)) do GameTooltip:AddLine(t, 0.12, 1, 0.12, true) end
-        local left = id and G.Left(id, worn) or 0
-        if left > 0 then GameTooltip:AddLine("Cooldown " .. Clock(left), 1, 0.35, 0.35) end
+        GameTooltip:Show()
+        return
     end
-    GameTooltip:Show()
+    local rows = {}
+    if id then local r, g, b = Quality(id); rows[1] = { G.Name(id), r, g, b } else rows[1] = { empty or "Empty", 0.6, 0.6, 0.6 } end
+    for _, t in ipairs(G.Effects(id, worn)) do rows[#rows + 1] = { t, 0.12, 1, 0.12, true } end
+    local left = id and G.Left(id, worn) or 0
+    if left > 0 then rows[#rows + 1] = { "Cooldown " .. Clock(left), 1, 0.35, 0.35 } end
+    G.ShowTip(owner, anchor, rows)
 end
 local function SetCd(b, s, d)
     if s and d and s > 0 and d > 1.5 then b.cd:SetCooldown(s, d); b.cd:Show() else b.cd:Hide() end
@@ -832,7 +892,7 @@ end
 -- Shift-right-click on any of the buttons: their settings
 function G.ToSettings(btn)
     if btn == "RightButton" and IsShiftKeyDown() then
-        GameTooltip:Hide()
+        G.HideTip()
         ns.OpenWindow("gear")
         return true
     end
@@ -880,7 +940,7 @@ function G.ShowFly(owner, slot)
             b:SetScript("OnEnter", function(self)
                 G.Tip(self, "ANCHOR_RIGHT", self.id, nil, { { (self.slot == 13 or self.slot == 14) and "Left-click: left slot · right-click: right" or "Click: wear it" } })
             end)
-            b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+            b:SetScript("OnLeave", function() G.HideTip() end)
             f.btns[i] = b
         end
         b.id, b.slot = id, slot
@@ -931,7 +991,7 @@ local function SlotButton(parent, slot, name)
         G.Tip(self, "ANCHOR_TOP", Worn(self.slot), self.slot, { { "Click: use it" } }, G.SLOTS[self.slot][1] .. ": empty")
         G.ShowFly(self, self.slot)
     end)
-    b:HookScript("OnLeave", function() GameTooltip:Hide() end)
+    b:HookScript("OnLeave", function() G.HideTip() end)
     return b
 end
 local function PaintSlot(b)
@@ -999,22 +1059,22 @@ local function SetButton(i)
     end)
     b:SetScript("OnEnter", function(self)
         if not self.set or (ns.IsMoving and ns.IsMoving()) or G.TipMode() == "off" then return end
-        GameTooltip:SetOwner(self, "ANCHOR_TOP")
-        GameTooltip:SetText(self.set.name, 1, 0.82, 0)
-        if G.Wearing(self.set) then GameTooltip:AddLine("You wear it", 0.25, 1, 0.25) end
-        if G.TipMode() == "full" then
+        local r, g, b = Lit()
+        local rows = { { self.set.name, r, g, b } }
+        if G.Wearing(self.set) then rows[#rows + 1] = { "You wear it", 0.25, 1, 0.25 } end
+        if G.TipMode() == "full" then   -- (its pieces: red, one not in your bags)
             for _, slot in ipairs(WEAR_ORDER) do
                 local id = self.set.items[slot]
                 if id then
                     local ok = Has(slot, id) or InBags(id)
-                    GameTooltip:AddDoubleLine(G.SLOTS[slot][1], G.Name(id), 0.6, 0.6, 0.6, 1, ok and 1 or 0.3, ok and 1 or 0.3)
+                    rows[#rows + 1] = { "|cff999999" .. G.SLOTS[slot][1] .. ":|r " .. G.Name(id), 1, ok and 1 or 0.3, ok and 1 or 0.3 }
                 end
             end
+            rows[#rows + 1] = { "Click: wear it · right-click: the game's Equipment Manager", 0.6, 0.6, 0.6 }
         end
-        GameTooltip:AddLine("Click: wear it · right-click: the game's Equipment Manager", 0.6, 0.6, 0.6)
-        GameTooltip:Show()
+        G.ShowTip(self, "ANCHOR_TOP", rows)
     end)
-    b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    b:SetScript("OnLeave", function() G.HideTip() end)
     setbar.btns[i] = b
     return b
 end
@@ -1059,7 +1119,7 @@ local function GridButton(i)
         lines[#lines + 1] = { "Ctrl-click: that slot's queue · Shift-right: settings" }
         G.Tip(self, "ANCHOR_LEFT", self.id, w, lines)
     end)
-    b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    b:SetScript("OnLeave", function() G.HideTip() end)
     all.btns[i] = b
     return b
 end
@@ -1147,7 +1207,7 @@ function G.Paint()
                 for slot, id in pairs(set.items) do if G.pending[slot] == id then waits = true end end
                 b.wait:SetShown(waits)
                 if b.frame.SetBackdropBorderColor then
-                    if on then b.frame:SetBackdropBorderColor(0.25, 1, 0.25, 1) else b.frame:SetBackdropBorderColor(K.EDGE[1], K.EDGE[2], K.EDGE[3], 1) end
+                    if on then b.frame:SetBackdropBorderColor(Lit()) else b.frame:SetBackdropBorderColor(K.EDGE[1], K.EDGE[2], K.EDGE[3], 1) end
                 end
             elseif b:IsShown() then   -- (Unlock: a spot for one)
                 b.icon:SetTexture("Interface\\Icons\\INV_Misc_QuestionMark")
@@ -1166,7 +1226,7 @@ function G.Paint()
             if id then
                 b.icon:SetTexture(G.Icon(id))
                 b.icon:SetDesaturated(false)
-                b.tag:SetText(id == w13 and "|cffffd100L|r" or id == w14 and "|cffffd100R|r" or "")
+                b.tag:SetText(id == w13 and (LitHex() .. "L|r") or id == w14 and (LitHex() .. "R|r") or "")
                 local q13, q14 = G.InQueue(13, id), G.InQueue(14, id)
                 -- (its place in a slot's queue: L1 – first in the left one's; grey while that slot's swapping is off)
                 local c13 = G.AutoOn(13) and "|cff80c0ff" or "|cff8a8a8a"
@@ -1177,7 +1237,7 @@ function G.Paint()
                 if id == w13 then left, s, d = G.Left(id, 13) elseif id == w14 then left, s, d = G.Left(id, 14) else left, s, d = G.Left(id) end
                 SetCd(b, s, d)
                 if b.frame.SetBackdropBorderColor then
-                    if id == w13 or id == w14 then b.frame:SetBackdropBorderColor(1, 0.82, 0.2, 1)
+                    if id == w13 or id == w14 then b.frame:SetBackdropBorderColor(Lit())
                     else b.frame:SetBackdropBorderColor(K.EDGE[1], K.EDGE[2], K.EDGE[3], 1) end
                 end
             elseif b:IsShown() then   -- (Unlock: a spot for one)
