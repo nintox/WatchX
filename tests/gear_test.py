@@ -167,6 +167,26 @@ ex('local b = WatchXGearFlyout.btns[1]; b:GetScript("OnClick")(b, "LeftButton");
 check(ev('WORN[1]') == 302 and not ev('WatchXGearFlyout:IsShown()'), "…clicked: worn")
 ex('NS.Gear.ShowFly(WatchXGearSlot16, 16)')
 check(ev('WatchXGearFlyout.btns[1].id') == 201, "your main hand: the two-hander you took off")
+# Shift-click one in a swap list: hidden from the lists (any slot's) – the list stays, without it; the settings show it
+ex('IsShiftKeyDown = function() return true end; local b = WatchXGearFlyout.btns[1]; b:GetScript("OnClick")(b, "LeftButton"); IsShiftKeyDown = function() return false end')
+check(ev('NS.Gear.Hidden(201)') and ev('(function() for _, id in ipairs(NS.Gear.ForSlot(16)) do if id == 201 then return true end end return false end)()') is False,
+      "Shift-click the two-hander in the list: hidden from your main hand's list")
+ex('NS.Gear.TrinketsMenu(UIParent)')
+rows = [str(ev('WatchXMenu.buttons[%d]:GetText()' % i)) for i in range(1, int(ev('#WatchXMenu.buttons')) + 1) if ev('WatchXMenu.buttons[%d]:IsShown()' % i)]
+nm = str(ev('NS.Gear.Name(201)'))
+check(any(nm in r and "ReadyCheck" not in r and "not with you" not in r for r in rows), "…the settings' list has it, unticked (with you)")
+ex('local name = NS.Gear.Name(201); for i = 1, #WatchXMenu.buttons do local b = WatchXMenu.buttons[i]; if b:IsShown() and tostring(b:GetText()):find(name, 1, true) then b:GetScript("OnClick")(b) break end end; WatchXMenu:Hide()')
+check(not ev('NS.Gear.Hidden(201)'), "…ticked: back")
+ex('WatchXGearFlyout:Hide()')
+# the list goes straight up from its button, one over the other (not to the side)
+ex('NS.Gear.SetOpt("gearAll", false); NS.Gear.ShowFly(WatchXGearTrinket1, 13)')
+n = int(ev('(function() local n = 0 for _, b in ipairs(WatchXGearFlyout.btns) do if b:IsShown() then n = n + 1 end end return n end)()'))
+pts = [ev('(function() local _, _, _, x, y = WatchXGearFlyout.btns[%d]:GetPoint(1) return x .. "," .. y end)()' % i) for i in range(1, n + 1)]
+print("    %d in the list: %s" % (n, pts))
+check(n >= 2 and all(p.split(",")[0] == "0" for p in pts) and all(float(pts[i].split(",")[1]) > float(pts[i - 1].split(",")[1]) for i in range(1, n)),
+      "a swap list: one column, up from its button")
+check(ev('WatchXGearFlyout:GetWidth()') == ev('WatchXGearFlyout.btns[1]:GetWidth()'), "…as wide as one button")
+ex('WatchXGearFlyout:Hide(); NS.Gear.HideTip(); NS.Gear.SetOpt("gearAll", true)')
 
 # sets: the game's own – WatchX puts their items on itself (never the game's "wear it", which can close the client)
 ex('NS.Gear.Equip(301, 1); NS.Gear.Equip(103, 13); NS.Gear.Equip(201, 16); tick(1, 0.1)')
@@ -296,6 +316,17 @@ check(ev('TIPITEM') == True, "…the game's own if you want it")
 ex('NS.db.gearTips = "off"; NS.Gear.HideTip(); local b = WatchXGearAll.btns[1]; b:GetScript("OnEnter")(b)')
 check(not ev('GameTooltip:IsShown()') and not ev('WatchXGearTip:IsShown()'), "…or none")
 ex('NS.db.gearTips = nil')
+# the tooltip where the game puts its own (its corner, or where you moved it) – not over the buttons
+ex('GameTooltip_SetDefaultAnchor = function(t, p) t:SetOwner(p, "ANCHOR_NONE"); t:ClearAllPoints(); t:SetPoint("BOTTOMRIGHT", UIParent, "BOTTOMRIGHT", -80, 120) end')
+ex('NS.Gear.HideTip(); local b = WatchXGearAll.btns[1]; b:GetScript("OnEnter")(b)')
+check(ev('(function() local p, rel, rp, x, y = WatchXGearTip:GetPoint(1) return p == "BOTTOMRIGHT" and rel == UIParent and rp == "BOTTOMRIGHT" and x == -80 and y == 120 end)()'),
+      "the short tooltip: where the game puts its tooltips")
+ex('NS.Gear.HideTip(); NS.db.gearTips = "full"; local b = WatchXGearAll.btns[1]; b:GetScript("OnEnter")(b)')
+check(ev('(select(1, GameTooltip:GetPoint(1)))') == "BOTTOMRIGHT", "…the game's own too")
+ex('NS.Gear.HideTip(); NS.db.gearTips = nil; GameTooltip_SetDefaultAnchor = function(t, p) t:SetOwner(p, "ANCHOR_CURSOR"); t:ClearAllPoints() end')
+ex('local b = WatchXGearAll.btns[1]; b:GetScript("OnEnter")(b)')
+check(ev('WatchXGearTip:IsShown()') and ev('(select(3, WatchXGearTip:GetPoint(1))) == "BOTTOMLEFT"'), "…yours at the mouse: by the button, as before")
+ex('NS.Gear.HideTip(); GameTooltip_SetDefaultAnchor = nil')
 ex('NS.Gear.SetOpt("gearAll", false)')
 check(not ev('WatchXGearAll:IsShown()'), "All your trinkets off: hidden")
 ex('NS.Gear.Set(false)')

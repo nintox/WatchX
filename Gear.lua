@@ -144,7 +144,7 @@ function G.ForSlot(slot)
     for id in pairs(G.bags) do
         local loc = Loc(id)
         if loc and fits[loc] and (slot ~= 17 or loc ~= "INVTYPE_WEAPON" or dual)
-                and not ((slot == 13 or slot == 14) and G.Hidden(id)) then out[#out + 1] = id end
+                and not G.Hidden(id) then out[#out + 1] = id end
     end
     table.sort(out, function(a, b) return G.Name(a) < G.Name(b) end)
     return out
@@ -166,8 +166,8 @@ function G.Trinkets()
     G.list = t
     return t
 end
--- trinkets you'd rather not see (this character's): kept off All your trinkets and out of the swap lists – Alt-click
--- one there, or untick it in the settings. Worn, it's still on Trinkets you wear.
+-- items you'd rather not see (this character's): kept off All your trinkets and out of the swap lists – Shift-click
+-- one there (or Alt-click), or untick it in the settings. Worn, it's still on its button.
 G.hideV = 0
 function G.Hidden(id) local h = G.Char().hide return type(h) == "table" and h[id] == true end
 function G.SetHidden(id, v)
@@ -181,10 +181,10 @@ function G.SetHidden(id, v)
     G.Layout()
     if ns.RefreshGearPage then ns.RefreshGearPage() end
 end
--- Alt-click: hidden, and said how to get it back
+-- Shift-click (or Alt-click) in a list: hidden, and said how to get it back
 function G.HideOne(id)
     G.SetHidden(id, true)
-    ns.Print("Gear: " .. G.Name(id) .. " hidden from your trinket lists – Settings > Gear & trinkets: Trinkets in the lists, to show it again.")
+    ns.Print("Gear: " .. G.Name(id) .. " hidden from your swap lists – Settings > Gear & trinkets: In the lists, to show it again.")
 end
 function G.ShownTrinkets()
     local list = G.Trinkets()
@@ -203,9 +203,11 @@ function G.TrinketsMenu(anchor)
             function() G.SetHidden(id, not G.Hidden(id)); G.TrinketsMenu(anchor) end }
     end
     for _, id in ipairs(G.Trinkets()) do row(id) end
-    for id, name in pairs(G.Char().hideName or {}) do if not seen[id] then row(id, name .. "  |cff808080(not with you)|r") end end
+    for id, name in pairs(G.Char().hideName or {}) do   -- (the rest you hid: any slot's, with you or not)
+        if not seen[id] then row(id, name .. (G.bags[id] and "" or "  |cff808080(not with you)|r")) end
+    end
     if #items == 0 then items[1] = { "|cff9d9d9dNo trinkets yet|r", function() end } end
-    ns.ShowMenu(anchor, "Your trinkets  ·  ticked: in the lists", items)
+    ns.ShowMenu(anchor, "Your trinkets and what you hid  ·  ticked: in the lists", items)
 end
 
 -- time left on an item's cooldown (worn: its slot's; carried: the item's)
@@ -665,6 +667,19 @@ function G.Effects(id, worn)
     if #out > 0 then G.fx[id] = out end   -- (none yet: the game may not have it yet – asked again next time)
     return out
 end
+-- Where the game puts its own tooltips – its corner, or where you moved it (Edit Mode): the game places its tooltip
+-- there, and f goes the same place. False when there's no such place (yours follows the mouse): then by the button.
+function G.AtTipSpot(f, owner)
+    if not GameTooltip_SetDefaultAnchor then return false end
+    if not pcall(GameTooltip_SetDefaultAnchor, GameTooltip, owner or UIParent) then return false end
+    local ok, p, rel, rp, x, y = pcall(GameTooltip.GetPoint, GameTooltip, 1)
+    if not (ok and type(p) == "string") then return false end
+    if type(rel) == "string" then rel = _G[rel] end
+    local k = (GameTooltip:GetEffectiveScale() or 1) / (f:GetEffectiveScale() or 1)
+    f:ClearAllPoints()
+    f:SetPoint(p, rel or UIParent, rp or p, (tonumber(x) or 0) * k, (tonumber(y) or 0) * k)
+    return true
+end
 -- WatchX's own small tooltip, in its look (gold, silver or black, as the theme): rows { text, r, g, b, wrap }, the
 -- first its title. Placed by the button's spot on the screen (not anchored to it: some are the game's guarded kind).
 local tip
@@ -705,6 +720,8 @@ function G.ShowTip(owner, anchor, rows)
         y = y - (f:GetStringHeight() or 12) - (i == 1 and 4 or 2)
     end
     tip:SetSize(w + 2 * PAD, -y + PAD - 2)
+    tip:ClearAllPoints()
+    if G.AtTipSpot(tip, owner) then tip:Show() return end
     local k = owner:GetEffectiveScale() / tip:GetEffectiveScale()
     local l, r, t = (owner:GetLeft() or 0) * k, (owner:GetRight() or 0) * k, (owner:GetTop() or 0) * k
     tip:ClearAllPoints()
@@ -737,7 +754,9 @@ function G.Tip(owner, anchor, id, worn, lines, empty)
     local mode = G.TipMode()
     if mode == "off" then return end
     if mode == "full" and id then
-        GameTooltip:SetOwner(owner, anchor)
+        if not (GameTooltip_SetDefaultAnchor and pcall(GameTooltip_SetDefaultAnchor, GameTooltip, owner)) then   -- (the game's place)
+            GameTooltip:SetOwner(owner, anchor)
+        end
         if worn then pcall(GameTooltip.SetInventoryItem, GameTooltip, "player", worn)
         else pcall(GameTooltip.SetItemByID, GameTooltip, id) end
         for _, l in ipairs(lines or {}) do GameTooltip:AddLine(l[1], l[2] or 0.6, l[3] or 0.6, l[4] or 0.6) end
@@ -1018,7 +1037,12 @@ function G.ShowFly(owner, slot, sets)
                     return
                 end
                 local s = self.slot
-                if (s == 13 or s == 14) and IsAltKeyDown() then G.HideOne(self.id); f:Hide() return end
+                if btn == "LeftButton" and (IsShiftKeyDown() or IsAltKeyDown()) then   -- (out of the lists)
+                    G.HideOne(self.id)
+                    G.HideTip()
+                    if f.owner then G.ShowFly(f.owner, s) else f:Hide() end   -- (the list again, without it)
+                    return
+                end
                 if (s == 13 or s == 14) and btn == "RightButton" then s = G.PAIR[s] end
                 G.Equip(self.id, s)
                 f:Hide()
@@ -1027,7 +1051,7 @@ function G.ShowFly(owner, slot, sets)
                 if self.set then return end   -- (a set: its name is on it)
                 local tr = self.slot == 13 or self.slot == 14
                 G.Tip(self, "ANCHOR_RIGHT", self.id, nil, { { tr and "Left-click: left slot · right-click: right" or "Click: wear it" },
-                    tr and { "Alt-click: hide it from these lists" } or nil })
+                    { "Shift-click: hide it from these lists" } })
             end)
             b:SetScript("OnLeave", function() G.HideTip() end)
             f.btns[i] = b
@@ -1048,16 +1072,16 @@ function G.ShowFly(owner, slot, sets)
         b:Show()
     end
     for i = #list + 1, #f.btns do f.btns[i]:Hide() end
-    -- up from a button low on the screen, down from one high up; a row of 6, then the next (your sets: one over the
-    -- other)
-    local per = sets and 1 or math.min(6, #list)
-    local rows = math.ceil(#list / per)
-    f:SetSize(per * (size + gap) - gap, rows * (size + gap) - gap)
+    -- one over the other, straight up from a button low on the screen (down from one high up) – the first nearest it;
+    -- 8 to a column, then the next beside it (your sets read top-down, as in the Equipment Manager)
+    local per = math.min(8, #list)
+    local cols = math.ceil(#list / per)
+    f:SetSize(cols * (size + gap) - gap, per * (size + gap) - gap)
     local up = (owner:GetBottom() or 0) * owner:GetEffectiveScale() < (UIParent:GetHeight() * UIParent:GetEffectiveScale()) / 2
     for i, b in ipairs(f.btns) do
         if i > #list then break end
-        local c, r = (i - 1) % per, math.floor((i - 1) / per)
-        if sets and up then r = rows - 1 - r end   -- (your sets read top-down, as in the Equipment Manager)
+        local c, r = math.floor((i - 1) / per), (i - 1) % per
+        if sets and up then r = per - 1 - r end
         b:ClearAllPoints()
         b:SetPoint(up and "BOTTOMLEFT" or "TOPLEFT", f, up and "BOTTOMLEFT" or "TOPLEFT", c * (size + gap), (up and 1 or -1) * r * (size + gap))
     end
@@ -1199,7 +1223,7 @@ local function GridButton(i)
         if not self.id or (ns.IsMoving and ns.IsMoving()) then return end
         if G.ToSettings(btn) then return end
         local slot = btn == "RightButton" and 14 or 13
-        if IsAltKeyDown() then G.HideOne(self.id) return end
+        if IsAltKeyDown() or (btn == "LeftButton" and IsShiftKeyDown()) then G.HideOne(self.id); G.HideTip() return end
         if IsControlKeyDown() then G.ToggleQueue(slot, self.id) return end
         G.Equip(self.id, slot)
     end)
@@ -1217,7 +1241,7 @@ local function GridButton(i)
             end
         end
         lines[#lines + 1] = { "Left-click: left slot · right-click: right" }
-        lines[#lines + 1] = { "Ctrl-click: that slot's queue · Alt-click: hide it" }
+        lines[#lines + 1] = { "Ctrl-click: that slot's queue · Shift-click: hide it" }
         lines[#lines + 1] = { "Shift-right-click: settings" }
         G.Tip(self, "ANCHOR_LEFT", self.id, w, lines)
     end)
@@ -1507,7 +1531,7 @@ function ns.BuildGearSettings()
         -- which trinkets are in the lists (All your trinkets, the swap lists): a list, ticked – a click hides or shows one
         local l2 = page:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
         l2:SetPoint("TOPLEFT", page, "TOPLEFT", L + 4, y - 6)
-        l2:SetText("Trinkets in the lists")
+        l2:SetText("In the lists")
         local tb = K.Button(page, "", 150, 20, function(self) G.TrinketsMenu(self) end)
         tb:SetPoint("TOPLEFT", page, "TOPLEFT", cx[1], y - 3)
         page.trinketsBtn = tb
@@ -1518,7 +1542,7 @@ function ns.BuildGearSettings()
         end
         local h2 = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
         h2:SetPoint("LEFT", tb, "RIGHT", 10, 0)
-        h2:SetText("which trinkets are on All your trinkets and the swap lists – or Alt-click one there")
+        h2:SetText("what's on All your trinkets and the swap lists – Shift-click one there to hide it")
         y = y - 30
     end
     heading("GEAR BAR SLOTS  |cff999999(a button for each – your trinkets have their own bar)|r")
