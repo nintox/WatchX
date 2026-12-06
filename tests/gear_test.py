@@ -114,11 +114,19 @@ ex('WatchXGearTrinkets.GetLeft = function() return 900 end; WatchXGearTrinkets.G
 check(ev('NS.Gear.SnapGrid(WatchXGearTrinkets)') == False, "…far from it: lined up with WatchX's own instead")
 ex('WatchXGearTrinkets.GetLeft = nil; WatchXGearTrinkets.GetTop = nil')
 
-# every trinket you have: worn first (left, right), then your bags'; the ones you wear marked
+# every trinket you have, worn or not, by name – each keeps its place when you swap; the ones you wear marked
+ex(r"""function btnOf(id) for _, b in ipairs(WatchXGearAll.btns) do if b:IsShown() and b.id == id then return b end end end
+function wornBtn() return btnOf(WORN[13]) end""")
 tr = ev('table.concat(NS.Gear.Trinkets(), ",")')
-check(tr == "101,102,11122,104,103", "all your trinkets: worn first, then your bags' by name (%s)" % tr)
-check(ev('#WatchXGearAll.btns') >= 5 and ev('WatchXGearAll.btns[1].tag:GetText()').endswith("L|r") and ev('WatchXGearAll.btns[2].tag:GetText()').endswith("R|r"),
+check(tr == "11122,102,101,104,103", "all your trinkets: by name, worn or not (%s)" % tr)
+check(ev('#WatchXGearAll.btns') >= 5 and ev('btnOf(WORN[13]).tag:GetText()').endswith("L|r") and ev('btnOf(WORN[14]).tag:GetText()').endswith("R|r"),
       "…the one in your left slot marked L, the right one R")
+ex('NS.Gear.Equip(104, 13); tick(1, 0.1); fire("PLAYER_EQUIPMENT_CHANGED"); fire("BAG_UPDATE_DELAYED"); tick(0.5, 0.1)')
+tr2 = ev('table.concat(NS.Gear.ShownTrinkets(), ",")')
+check(ev('WORN[13]') == 104 and tr2 == "11122,102,101,104,103" and ev('WatchXGearAll.btns[4].id') == 104 and ev('WatchXGearAll.btns[4].tag:GetText()').endswith("L|r")
+      and ev('WatchXGearAll.btns[3].tag:GetText()') == "", "swap one in: none moves – the new one marked L where it was, the old one unmarked (%s)" % tr2)
+ex('NS.Gear.Equip(101, 13); tick(1, 0.1); fire("PLAYER_EQUIPMENT_CHANGED"); fire("BAG_UPDATE_DELAYED"); tick(0.5, 0.1)')
+check(ev('WORN[13]') == 101, "(back)")
 check(ev('WatchXGearAll:GetWidth()') == 3 * 44 + 2 * 6, "…three in a row to begin with")
 
 # left-click: in your left slot; right-click: the right one
@@ -305,26 +313,26 @@ check(ev('PICKED') == 2, "…or the game's own: the tab that shows it, not tab 3
 ex('''C_TooltipInfo.GetInventoryItem = function(_, slot) return { lines = { { leftText = "Earthstrike" }, { leftText = "Soulbound" }, { leftText = "Trinket" },
     { leftText = "Use: Increases your melee and ranged attack power by 280. (2 Min Cooldown)" }, { leftText = "Equipment Sets: test" }, { leftText = "Sell Price:" } } } end
 TIPLINES = {}; GameTooltip.AddLine = function(_, t) TIPLINES[#TIPLINES + 1] = t end''')
-ex('NS.Gear.Layout(); NS.Gear.Paint(); TIPITEM = nil; local b = WatchXGearAll.btns[1]; b:GetScript("OnEnter")(b)')
+ex('NS.Gear.Layout(); NS.Gear.Paint(); TIPITEM = nil; local b = wornBtn(); b:GetScript("OnEnter")(b)')
 check(ev('TIPITEM') is None and ev('WatchXGearTip and WatchXGearTip:IsShown()') and not ev('GameTooltip:IsShown()'),
       "a trinket's tooltip: short – WatchX's own, in its look (not the game's, no item tooltip)")
 tl = [str(ev('WatchXGearTip.fs[%d]:GetText()' % i)) for i in range(2, int(ev('#WatchXGearTip.fs')) + 1) if ev('WatchXGearTip.fs[%d]:IsShown()' % i)]
 check(any(t.startswith("Use: Increases") for t in tl) and not any("Sell" in t or "Soulbound" in t or "Sets" in t or "click" in t.lower() for t in tl),
       "…just what it does (its Use: line) – no soulbound, price, sets or clicks (%s)" % tl)
-ex('NS.db.gearTips = "full"; TIPITEM = nil; local b = WatchXGearAll.btns[1]; b:GetScript("OnEnter")(b)')
+ex('NS.db.gearTips = "full"; TIPITEM = nil; local b = wornBtn(); b:GetScript("OnEnter")(b)')
 check(ev('TIPITEM') == True, "…the game's own if you want it")
-ex('NS.db.gearTips = "off"; NS.Gear.HideTip(); local b = WatchXGearAll.btns[1]; b:GetScript("OnEnter")(b)')
+ex('NS.db.gearTips = "off"; NS.Gear.HideTip(); local b = wornBtn(); b:GetScript("OnEnter")(b)')
 check(not ev('GameTooltip:IsShown()') and not ev('WatchXGearTip:IsShown()'), "…or none")
 ex('NS.db.gearTips = nil')
 # the tooltip where the game puts its own (its corner, or where you moved it) – not over the buttons
 ex('GameTooltip_SetDefaultAnchor = function(t, p) t:SetOwner(p, "ANCHOR_NONE"); t:ClearAllPoints(); t:SetPoint("BOTTOMRIGHT", UIParent, "BOTTOMRIGHT", -80, 120) end')
-ex('NS.Gear.HideTip(); local b = WatchXGearAll.btns[1]; b:GetScript("OnEnter")(b)')
+ex('NS.Gear.HideTip(); local b = wornBtn(); b:GetScript("OnEnter")(b)')
 check(ev('(function() local p, rel, rp, x, y = WatchXGearTip:GetPoint(1) return p == "BOTTOMRIGHT" and rel == UIParent and rp == "BOTTOMRIGHT" and x == -80 and y == 120 end)()'),
       "the short tooltip: where the game puts its tooltips")
-ex('NS.Gear.HideTip(); NS.db.gearTips = "full"; local b = WatchXGearAll.btns[1]; b:GetScript("OnEnter")(b)')
+ex('NS.Gear.HideTip(); NS.db.gearTips = "full"; local b = wornBtn(); b:GetScript("OnEnter")(b)')
 check(ev('(select(1, GameTooltip:GetPoint(1)))') == "BOTTOMRIGHT", "…the game's own too")
 ex('NS.Gear.HideTip(); NS.db.gearTips = nil; GameTooltip_SetDefaultAnchor = function(t, p) t:SetOwner(p, "ANCHOR_CURSOR"); t:ClearAllPoints() end')
-ex('local b = WatchXGearAll.btns[1]; b:GetScript("OnEnter")(b)')
+ex('local b = wornBtn(); b:GetScript("OnEnter")(b)')
 check(ev('WatchXGearTip:IsShown()') and ev('(select(3, WatchXGearTip:GetPoint(1))) == "BOTTOMLEFT"'), "…yours at the mouse: by the button, as before")
 ex('NS.Gear.HideTip(); GameTooltip_SetDefaultAnchor = nil')
 # a trinket used, then taken off: its cooldown keeps showing in your bags (the game says nothing for it there) –

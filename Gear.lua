@@ -149,8 +149,8 @@ function G.ForSlot(slot)
     table.sort(out, function(a, b) return G.Name(a) < G.Name(b) end)
     return out
 end
--- every trinket you have: worn ones first (left, right), then your bags' (kept until your bags or gear change: it's
--- asked on every cooldown change, in a fight often)
+-- every trinket you have, worn or in your bags, by name – each keeps its place when you swap (L / R mark the worn
+-- ones). Kept until your bags or gear change: it's asked on every cooldown change, in a fight often.
 function G.Trinkets()
     local w13, w14 = Worn(13), Worn(14)
     if G.list and G.list.w13 == w13 and G.list.w14 == w14 then return G.list end
@@ -159,10 +159,12 @@ function G.Trinkets()
         local id = Worn(s)
         if id and not seen[id] then seen[id] = true; t[#t + 1] = id end
     end
-    local bag = {}
-    for id in pairs(G.bags) do if not seen[id] and Loc(id) == "INVTYPE_TRINKET" then seen[id] = true; bag[#bag + 1] = id end end
-    table.sort(bag, function(a, b) return G.Name(a) < G.Name(b) end)
-    for _, id in ipairs(bag) do t[#t + 1] = id end
+    for id in pairs(G.bags) do if not seen[id] and Loc(id) == "INVTYPE_TRINKET" then seen[id] = true; t[#t + 1] = id end end
+    table.sort(t, function(a, b)
+        local na, nb = G.Name(a), G.Name(b)
+        if na ~= nb then return na < nb end
+        return a < b
+    end)
     G.list = t
     return t
 end
