@@ -86,8 +86,11 @@ check(ev('WatchXGearSlot16 ~= nil and WatchXGearSlot1:IsShown() and WatchXGearSl
 check('RegisterForClicks("AnyUp", "AnyDown")' in open("../Gear.lua").read(), "its buttons: a click works whichever way the game's \"cast on key down\" is set")
 check(ev('WatchXGearSetBar:IsShown() and WatchXGearSet1:IsShown()') and ev('WatchXGearSet2') is None and ev('WatchXGearSet1.name:GetText()') == "PvP",
       "the game's sets: one button on the screen, a set's name on it")
-check(ev('WatchXGearSlot16:GetAttribute("type")') == "item" and ev('WatchXGearSlot16:GetAttribute("item")') == "16"
-      and ev('WatchXGearTrinket1:GetAttribute("item")') == "13", "click a slot: the game's own use of what you wear there (in a fight too)")
+check(ev('WatchXGearTrinket1:GetAttribute("type")') == "item" and ev('WatchXGearTrinket1:GetAttribute("item")') == "13",
+      "click a slot: the game's own use of what you wear there (in a fight too)")
+check(ev('WatchXGearSlot16:GetAttribute("item")') == "16" and ev('WatchXGearSlot16:GetAttribute("type")') is None
+      and ev('WatchXGearTrinket2:GetAttribute("type")') is None,
+      "…but a piece with no Use: (a weapon, Mark of the Chosen) is never used: the game stood still a second each press")
 check(ev('NS.Gear.Size()') == 44 and ev('WatchXGearTrinket1:GetWidth()') == 44, "its size: your action buttons' as you see them (36 and their edge: 44)")
 check(ev('(select(4, WatchXGearTrinket2:GetPoint(1)))') == 50, "…as far apart as yours (their step, 50): a row of them lines up with your bar")
 ex('for i = 1, 3 do _G["ActionButton" .. i].W = 45; _G["ActionButton" .. i].L = 400 + (i - 1) * 60 end; NS.Gear.Layout()')
@@ -436,8 +439,16 @@ bx = open("../Bindings.xml", encoding="utf-8").read()
 check('CLICK WatchXTrinketKey13:Keybind' in bx and 'CLICK WatchXTrinketKey14:Keybind' in bx, "…in Bindings.xml")
 # the keys press their own hidden buttons – never the ones on screen (a key "clicking" one the mouse uses, as its left
 # button, left the game thinking a mouse button was held: you ran by yourself); no mouse on them, one edge a press
-check(ev('WatchXTrinketKey13:GetAttribute("type")') == "item" and ev('WatchXTrinketKey13:GetAttribute("item")') == "13"
-      and ev('WatchXTrinketKey14:GetAttribute("item")') == "14", "the keys' own buttons: use slot 13 / 14")
+check(ev('WatchXTrinketKey13:GetAttribute("item")') == "13" and ev('WatchXTrinketKey14:GetAttribute("item")') == "14",
+      "the keys' own buttons: use slot 13 / 14")
+ex('KW13, KW14 = WORN[13], WORN[14]; WORN[13], WORN[14] = 101, 102; NS.Gear.Paint()')
+check(ev('WatchXTrinketKey13:GetAttribute("type")') == "item" and ev('WatchXTrinketKey14:GetAttribute("type")') is None,
+      "…the one with a Use: used, the passive one not at all (its key does nothing)")
+ex('COMBAT = true; WORN[14] = 101; NS.Gear.Paint()')
+check(ev('WatchXTrinketKey14:GetAttribute("type")') is None, "…not changed in a fight (nothing is put on in one)")
+ex('COMBAT = false; NS.Gear.Paint()')
+check(ev('WatchXTrinketKey14:GetAttribute("type")') == "item", "…another trinket on with a Use: – its key uses it")
+ex('WORN[13], WORN[14] = KW13, KW14; NS.Gear.Paint()')
 check(ev('WatchXTrinketKey13:IsMouseEnabled()') in (False, None), "…the mouse can't touch them")
 ex('NS.Gear.SetOpt("gearActive", false)')
 check(ev('WatchXTrinketKey14 ~= nil') and not ev('WatchXGearTrinkets:IsShown()'), "Trinkets you wear off: the keys still work (their own buttons)")

@@ -280,6 +280,7 @@ function G.KeyButtons()
             end)
             G.keyBtns[slot] = b
         end
+        G.SetUse(b)
         if b.down ~= down then   -- (one edge only: the game's setting)
             b.down = down
             b:RegisterForClicks(down and "AnyDown" or "AnyUp")
@@ -377,16 +378,32 @@ function G.FixMoveKeys()
     if SaveBindings and GetCurrentBindingSet then pcall(SaveBindings, GetCurrentBindingSet()) end
     ns.Print("Gear: " .. table.concat(fixed, ", ") .. " move you again – a trinket key had taken them. Sorry!")
 end
+-- a piece with a Use: (nil: nothing worn there). One without – Carrot on a Stick, Mark of the Chosen – is never
+-- "used": asking the game to use what can't be used held the whole game still about a second each press.
+-- (Its data not loaded yet, or hidden: as if it had one – the next paint asks again.)
+function G.HasUse(id)
+    if not id then return false end
+    local f = (C_Item and C_Item.GetItemSpell) or GetItemSpell
+    if not f then return true end
+    local ok, nm, sid = pcall(f, id)
+    if not ok or (issecretvalue and (issecretvalue(nm) or issecretvalue(sid))) then return true end
+    if nm or sid then return true end
+    local gi = (C_Item and C_Item.GetItemInfo) or GetItemInfo
+    local ok2, name = pcall(gi or function() end, id)
+    return not (ok2 and name ~= nil)
+end
+-- a button (on screen or a key's): uses its slot's piece only when that has a Use: – out of a fight (none
+-- is put on in one)
+function G.SetUse(b)
+    if not (b and b.slot and b.SetAttribute) or InCombatLockdown() then return end
+    local want = G.HasUse(Worn(b.slot)) and "item" or nil
+    if b:GetAttribute("type") ~= want then b:SetAttribute("type", want) end
+end
 -- a trinket with no Use: – pressing it (its key or a click) does nothing: said once
 G.passiveSaid = {}
 function G.PassiveNote(slot)
     local id = Worn(slot)
-    if not id or G.passiveSaid[id] then return end
-    local f = (C_Item and C_Item.GetItemSpell) or GetItemSpell
-    if not f then return end
-    local ok, nm, sid = pcall(f, id)
-    if not ok or (issecretvalue and (issecretvalue(nm) or issecretvalue(sid))) then return end
-    if nm or sid then return end   -- (it has one)
+    if not id or G.passiveSaid[id] or G.HasUse(id) then return end
     G.passiveSaid[id] = true
     ns.Print("Gear: " .. G.Name(id) .. " has no Use: – nothing to press (what it does, it does by itself).")
 end
@@ -1318,7 +1335,8 @@ local function SlotButton(parent, slot, name)
     Skin(b, true)
     b:HookScript("OnEnter", function(self)
         if ns.IsMoving and ns.IsMoving() then return end
-        G.Tip(self, "ANCHOR_TOP", Worn(self.slot), self.slot, { { "Click: use it" } }, G.SLOTS[self.slot][1] .. ": empty")
+        G.Tip(self, "ANCHOR_TOP", Worn(self.slot), self.slot,
+            { { G.HasUse(Worn(self.slot)) and "Click: use it" or "No Use: – nothing to click" } }, G.SLOTS[self.slot][1] .. ": empty")
         -- a trinket you wear: its swap list only while All your trinkets is off (on, they're all on screen already)
         if not ((self.slot == 13 or self.slot == 14) and G.AllOpen()) then G.ShowFly(self, self.slot) end
     end)
@@ -1334,6 +1352,7 @@ local function PaintSlot(b)
     if not id and not want then b.icon:SetTexture("Interface\\PaperDoll\\UI-Backpack-EmptySlot") end
     local _, s, d = G.Left(id, b.slot)
     SetCd(b, s, d)
+    G.SetUse(b)
     if b.hotkey then b.hotkey:SetText(G.ShortKey(G.Key(b.slot)) or "") end
 end
 
@@ -1533,6 +1552,7 @@ end
 function G.Paint()
     if not db() then return end
     K = K or ns.Kit
+    for _, kb in pairs(G.keyBtns or {}) do G.SetUse(kb) end   -- (the keys: another trinket on, its Use: or none)
     if bar and bar:IsShown() then
         for _, b in pairs(bar.btns) do if b:IsShown() then PaintSlot(b) end end
     end
