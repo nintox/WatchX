@@ -33,6 +33,7 @@ GameSync.lua
 EnemyCds.lua
 Restock.lua
 ProcArt.lua
+ProcSuggest.lua
 Profiles.lua
 DarkGame.lua
 GameWindows.lua

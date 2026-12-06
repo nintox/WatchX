@@ -22222,13 +22222,20 @@ do (function()
         eb:SetScript("OnEscapePressed", function(self) self:SetText(""); self:ClearFocus() end)
         local addB = Button(page, "Add", 60, 22, add)
         addB:SetPoint("LEFT", where, "RIGHT", 6, 0)
+        -- or picked from a list: your race's, your trinkets' and weapons', weapon enchants, potions
+        local sug = Button(page, "Suggestions", 110, 22, function(self)
+            if ns.ProcSuggest then ns.ProcSuggest.Menu(self, function() if list then list() end end) end
+        end)
+        sug:SetPoint("LEFT", addB, "RIGHT", 6, 0)
+        page.procSuggest = sug
         y = y - 26
         local note = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
         note:SetPoint("TOPLEFT", page, "TOPLEFT", L + 4, y)
         note:SetWidth(600)
         note:SetJustifyH("LEFT")
         note:SetText("Its name or spell ID, e.g. |cffffd100Power Word: Shield|r, |cffffd100Bloodlust|r or |cffffd100Hunter's Mark|r "
-            .. "(on my target). Have it on you once out of a fight and WatchX knows it in a fight too.")
+            .. "(on my target) – or |cffffd100Suggestions|r: your racial, your trinkets' and weapons' procs, Crusader, potions. "
+            .. "Have it on you once out of a fight and WatchX knows it in a fight too.")
         y = y - 30
         local _, cls = UnitClass("player")
         heading("WHAT SHOWS  |cff808080(tick it on or off · Spot 1 / Spot 2: where it shows)|r")
@@ -22561,6 +22568,7 @@ do (function()
         { title = "Your class", img = "combat",
           text = "Your class's own helpers: a glowing icon when a proc comes up – Overpower, Clearcasting, Fingers of Frost … – and a cooldown's icon when it's ready again.\n\nRestock: at a vendor, your reagents bought up to the amount you keep – runes, powder, candles, seeds, Flash Powder, anything you add – and a rogue's poisons made with a click.\n\nRogues and druids: your combo points on your target's nameplate, and with your health & power bar if you like. Rogues: right-click a locked box in your bags to pick it.",
           how = { "|cffffd100/wx procs · /wx pulse|r – a test of each",
+                  "|cffffd100Settings > Class procs > Suggestions|r – your racial, trinkets, Crusader, potions",
                   "|cffffd100Settings > Procs & cooldowns|r – the sound, the size, the look",
                   "|cffffd100Settings > Combo points|r – above the name or under the bar, colours",
                   "|cffffd100Settings > Restock|r – how many of each to keep, your own items, a rogue's poisons" },
@@ -22876,6 +22884,8 @@ do (function()
               "Interface\\Icons\\Ability_Hunter_SniperShot", function() if ns.Flow then ns.Flow.SetWhere("game"); if not ns.Flow.On() then ns.Flow.Set(true) end ns.OpenWindow("flow") end end },
             { "The game's settings follow you", "The game keeps its own settings – combat text, nameplates, names over heads, camera, auto loot … – on each computer, out of the cloud sync's reach. WatchX now keeps them with its own: on another PC they're set the same at login. Graphics and sound stay each computer's own. Settings > WatchX: The game's settings follow you.",
               "Interface\\Icons\\INV_Misc_Gear_01", function() if ns.OpenSettings then ns.OpenSettings() end end },
+            { "Class procs: your racial, trinkets and weapon procs", "Watch more than your class's procs, picked from a list: Settings > Class procs > Suggestions – your race's own (Blood Fury, Berserking, Stoneform …), what the trinkets and weapons you wear and carry give, Crusader's Holy Strength and other weapon procs, Nightfall on your target, potions like Free Action. A tick shows what's added; click it again to take it away.",
+              "Interface\\Icons\\Spell_Holy_BlessingOfStrength", function() if ns.OpenWindow then ns.OpenWindow("procs") end end },
         } },
         { v = "2.50.1", items = {
             { "Combat text: the killing blow stays up", "Your last hit on a mob or a player that dies no longer vanishes with its nameplate: your numbers over it stay where it fell, rising and fading as the others do.",
