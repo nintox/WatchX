@@ -1,7 +1,8 @@
--- WatchX – Minimap buttons in one: a button of its own on the minimap that gathers the other addons' minimap buttons
--- (WatchX's own too). Click it: they open beside it, in WatchX's look, a few in a row. All of them to begin with; one
--- you want on the minimap again: Shift-drag it out of there. Shift-drag one on the minimap onto this button: in it
--- again. Right-click: each of them, ticked while it's in here – a click moves it, and "Gather them all".
+-- WatchX – Minimap buttons in one: a button of its own on the minimap (WatchX's icon) that gathers the other addons'
+-- minimap buttons (WatchX's own too). Click it: they open beside it, in WatchX's look, a few in a row; right-click:
+-- the settings. All of them to begin with; one you want on the minimap again: Shift-drag it out of there. Shift-drag
+-- one on the minimap onto this button: in it again. Ctrl-click: each of them, ticked while it's in here – a click
+-- moves it, and "Gather them all".
 -- A button another addon has already taken off the minimap is left to that addon.
 local _, ns = ...
 local M = {}
@@ -60,7 +61,7 @@ function M.Take(b)
     if M.held[b] or not M.IsButton(b) then return false end
     local p = b:GetParent()
     if p ~= Minimap and p ~= MinimapBackdrop and p ~= MinimapCluster then return false end   -- (another addon has it)
-    local h = { parent = p, points = {}, scale = b:GetScale(), alpha = b:GetAlpha(), strata = b:GetFrameStrata(),
+    local h = { parent = p, points = {}, scale = b:GetScale(), alpha = b:GetAlpha(), strata = b:GetFrameStrata(), level = b:GetFrameLevel(),
         start = b:GetScript("OnDragStart"), stop = b:GetScript("OnDragStop"), own = {} }
     for i = 1, b:GetNumPoints() do h.points[i] = { b:GetPoint(i) } end
     for _, k in ipairs(BLOCK) do h.own[k] = rawget(b, k) or false; b[k] = Nop end
@@ -70,6 +71,7 @@ function M.Take(b)
     Call(b, "SetScale", 1)
     Call(b, "SetAlpha", 1)
     if b.SetFrameStrata then b:SetFrameStrata("DIALOG") end
+    M.Lift(b)
     if b.RegisterForDrag then b:RegisterForDrag("LeftButton") end
     b:SetScript("OnDragStart", function(self) if IsShiftKeyDown() then M.dragging = self end end)
     b:SetScript("OnDragStop", function(self)
@@ -95,6 +97,7 @@ function M.Free(b, kept)
     b:SetScale(h.scale or 1)
     b:SetAlpha(h.alpha or 1)
     if b.SetFrameStrata and h.strata then b:SetFrameStrata(h.strata) end
+    if h.level and b.SetFrameLevel then b:SetFrameLevel(h.level) end
     b:SetScript("OnDragStart", h.start)
     b:SetScript("OnDragStop", h.stop)
     M.Watch(b)
@@ -102,7 +105,7 @@ function M.Free(b, kept)
         local d = db()
         d.mapFree = type(d.mapFree) == "table" and d.mapFree or {}
         d.mapFree[Name(b) or "?"] = true
-        ns.Print("Minimap buttons: " .. M.Label(b) .. " back on the minimap – Shift-drag it onto the bag button to put it in again.")
+        ns.Print("Minimap buttons: " .. M.Label(b) .. " back on the minimap – Shift-drag it onto WatchX's button to put it in again.")
     end
     M.Layout()
 end
@@ -120,6 +123,14 @@ function M.Gather(b)
     local d = db()
     if type(d.mapFree) == "table" then d.mapFree[Name(b) or "?"] = nil end
     if M.Take(b) then M.Sort(); M.Layout() end
+end
+
+-- over the panel's background, not under it (there they looked grey), and not faded (an icon that fades out until
+-- you point at the minimap: shown in full here)
+function M.Lift(b)
+    if b.SetFrameLevel then b:SetFrameLevel(M.Panel():GetFrameLevel() + 5) end
+    if b.fadeOut and b.fadeOut.Stop then b.fadeOut:Stop() end
+    Call(b, "SetAlpha", 1)
 end
 
 -- every one not kept on the minimap: in here
@@ -176,6 +187,7 @@ function M.Layout()
     for _, b in ipairs(M.list) do if b:IsShown() then shown[#shown + 1] = b end end
     local cols = math.min(M.Cols(), math.max(1, #shown))
     for i, b in ipairs(shown) do
+        M.Lift(b)
         local c, r = (i - 1) % cols, math.floor((i - 1) / cols)
         Call(b, "ClearAllPoints")
         Call(b, "SetPoint", "CENTER", p, "TOPLEFT", PAD + c * STEP + STEP / 2, -PAD - r * STEP - STEP / 2)
@@ -237,14 +249,18 @@ function M.Button()
     local d = db()
     d.mapGatherIcon = type(d.mapGatherIcon) == "table" and d.mapGatherIcon or { minimapPos = 200 }
     local obj = LDB:GetDataObjectByName("WatchXButtons") or LDB:NewDataObject("WatchXButtons", {
-        type = "launcher", text = "Minimap buttons", icon = "Interface\\Icons\\INV_Misc_Bag_10_Blue",
+        type = "launcher", text = "WatchX", icon = "Interface\\AddOns\\WatchX\\Media\\logo",
         OnClick = function(self, btn)
-            if btn == "RightButton" then M.Menu(self) else M.Toggle() end
+            if IsControlKeyDown() then M.Menu(self)
+            elseif btn == "RightButton" then
+                if ns.ToggleSettings then ns.ToggleSettings("main") elseif ns.OpenSettings then ns.OpenSettings() end
+            else M.Toggle() end
         end,
         OnTooltipShow = function(tt)
-            tt:AddLine("Minimap buttons")
-            tt:AddLine(#M.list .. " in here", 1, 1, 1)
-            tt:AddLine("Click: open · right-click: which ones", 0.6, 0.6, 0.6)
+            tt:AddLine("WatchX")
+            tt:AddLine("Your minimap buttons: " .. #M.list, 1, 1, 1)
+            tt:AddLine("Click: open them · right-click: settings", 0.6, 0.6, 0.6)
+            tt:AddLine("Ctrl-click: which ones are in here", 0.6, 0.6, 0.6)
             tt:AddLine("Shift-drag one out: back on the minimap", 0.6, 0.6, 0.6)
             tt:AddLine("Shift-drag one onto this button: in again", 0.6, 0.6, 0.6)
         end,

@@ -2283,7 +2283,7 @@ local function BuildSettings()
     section("OTHER")
     module("Minimap button", "click: the Enemies window  ·  right-click: the settings",
         function() return not db().minimap.hide end, function(v) ns.SetMinimapShown(v) end)
-    module("Minimap buttons in one", "the other addons' minimap buttons gathered in one (a bag on the minimap): click it – they open beside it  ·  Shift-drag one out: back on the minimap  ·  /wx buttons",
+    module("Minimap buttons in one", "the other addons' minimap buttons gathered in one (WatchX's icon on the minimap): click it – they open beside it · right-click: settings  ·  Shift-drag one out: back on the minimap",
         function() return db().mapGather == true end, function(v) if ns.MapButtons then ns.MapButtons.Set(v) else db().mapGather = v end end)
     module("Move the game's windows", "drag Character, the quest log, a vendor … by the title – they stay  ·  Shift-right-click: back  ·  /wx snapback",
         function() return db().moveWindows == true end, function(v) if ns.SetMoveWindows then ns.SetMoveWindows(v) else db().moveWindows = v end end,
@@ -22705,7 +22705,7 @@ do (function()
           ticks = {
             Tick("Minimap button", "click: the Enemies window · right-click: settings", function() return not (db().minimap and db().minimap.hide) end,
                 function(v) if ns.SetMinimapShown then ns.SetMinimapShown(v) end end),
-            Tick("Minimap buttons in one", "the other addons' minimap buttons in one bag on the minimap",
+            Tick("Minimap buttons in one", "the other addons' minimap buttons in one (WatchX's icon on the minimap)",
                 function() return db().mapGather == true end,
                 function(v) if ns.MapButtons then ns.MapButtons.Set(v) else db().mapGather = v end end),
             Tick("Move the game's windows", "drag Character, Talents … by the title – they stay",
@@ -22920,8 +22920,8 @@ do (function()
         { v = "2.51.0", items = {
             { "Combat text: the game's numbers with WatchX's icon", "Your hits on a mob can now be the game's own numbers – landing with the bolt, the killing blow too – with the spell's icon rising beside each. It replaces WatchX's own numbers over your target. Chosen, the game's numbers are switched on for you at every login, on every PC (they turned off on a new one). Settings > Combat text: The game's numbers, WatchX's icon; Icon beside the number moves the icon.",
               "Interface\\Icons\\Ability_Hunter_SniperShot", function() if ns.Flow then ns.Flow.SetWhere("game"); if not ns.Flow.On() then ns.Flow.Set(true) end ns.OpenWindow("flow") end end },
-            { "Minimap buttons in one", "The other addons' minimap buttons – WatchX's too – gathered in one: a bag on the minimap. Click it and they open beside it, in WatchX's look; right-click for which ones and how many in a row. Want one on the minimap again? Shift-drag it out. Shift-drag one onto the bag to put it back in. Settings > WatchX: Minimap buttons in one (or /wx buttons).",
-              "Interface\\Icons\\INV_Misc_Bag_10_Blue", function() if ns.MapButtons then ns.MapButtons.Set(true); ns.MapButtons.Toggle() end end },
+            { "Minimap buttons in one", "The other addons' minimap buttons – WatchX's too – gathered in one: WatchX's icon on the minimap. Click it and they open beside it, in WatchX's look; right-click: the settings; Ctrl-click: which ones and how many in a row. Want one on the minimap again? Shift-drag it out. Shift-drag one onto WatchX's icon to put it back in. Settings > WatchX: Minimap buttons in one (or /wx buttons).",
+              "Interface\\AddOns\\WatchX\\Media\\logo", function() if ns.MapButtons then ns.MapButtons.Set(true); ns.MapButtons.Toggle() end end },
             { "The game's settings follow you", "The game keeps its own settings – combat text, nameplates, names over heads, camera, auto loot … – on each computer, out of the cloud sync's reach. WatchX now keeps them with its own: on another PC they're set the same at login. Graphics and sound stay each computer's own. Settings > WatchX: The game's settings follow you.",
               "Interface\\Icons\\INV_Misc_Gear_01", function() if ns.OpenSettings then ns.OpenSettings() end end },
             { "Gear & trinkets", "Swap gear without your bags. A gear bar – a button for each slot you choose: click to use the item, hover for what you carry for it, click one to wear it. Your two trinkets on a bar of their own, and every trinket you have always open: left-click puts one in your left slot, right-click in your right, Ctrl-click: that slot's queue. Shift-right-click any of their buttons: their settings. Your gear sets – the game's own, made in its Equipment Manager (Character) and kept by the game on every PC – on one button on the screen: hover it for all of them, click one to wear it (or /wx gear <name>). A trinket queue that puts the next ready trinket on when you've used yours, and riding gear – a Carrot on a Stick, or a set – while you're mounted. Off to begin with: Settings > Gear & trinkets. Buttons the size of your action buttons, as far apart; in Unlock bars point at a bar for its own size, space and how many in a row, and short tooltips (no big item tooltip) or none.",

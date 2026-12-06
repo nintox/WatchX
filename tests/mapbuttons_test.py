@@ -20,6 +20,7 @@ Kid("ZedMinimapButton"); Kid("AlphaMinimapButton"); Kid("HandyNotesPin12"); Kid(
 OTHER = CreateFrame("Frame", "SomeoneElsesBox", UIParent)
 Kid("TakenMinimapButton", OTHER)
 function issecurevariable(_, n) return n == "MinimapZoomIn" end
+function IsControlKeyDown() return false end
 '''
 lua, ex, ev = load(STUBS)
 fails = []
@@ -45,6 +46,14 @@ check(ev('NS.MapButtons.button ~= nil') and ev('NS.MapButtons.button:GetName()')
 check(not ev('NS.MapButtons.IsButton(NS.MapButtons.button)'), "…never gathered itself")
 ex('NS.MapButtons.Toggle()')
 check(ev('WatchXMapButtons:IsShown()'), "click it: they open")
+check(ev('AlphaMinimapButton:GetFrameLevel() > WatchXMapButtons:GetFrameLevel()'), "…over the panel's background (not greyed under it)")
+obj = 'LibStub("LibDataBroker-1.1"):GetDataObjectByName("WatchXButtons")'
+check(ev(obj + '.icon') == "Interface\\AddOns\\WatchX\\Media\\logo", "…WatchX's own icon")
+ex('SETTINGS = nil; NS.ToggleSettings = function(k) SETTINGS = k end; ' + obj + '.OnClick(UIParent, "RightButton")')
+check(ev('SETTINGS') == "main", "right-click it: the settings")
+ex('IsControlKeyDown = function() return true end; ' + obj + '.OnClick(UIParent, "LeftButton"); IsControlKeyDown = function() return false end')
+check(ev('WatchXMenu and WatchXMenu:IsShown()'), "Ctrl-click: which ones are in it")
+ex('WatchXMenu:Hide()')
 check(ev('WatchXMapButtons:GetWidth()') == 2 * 8 + 3 * 34, "…side by side (%s)" % ev('WatchXMapButtons:GetWidth()'))
 ex('NS.db.mapCols = 2; NS.MapButtons.Layout()')
 check(ev('WatchXMapButtons:GetHeight()') == 2 * 8 + 2 * 34, "…two in a row: two rows")
