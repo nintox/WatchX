@@ -33,9 +33,9 @@ function PickupInventoryItem(s)
 end
 C_Container.PickupContainerItem = function(b, s) PICKS[#PICKS + 1] = "bag" .. s; CURSOR = { id = BAGS[s], from = "bag", slot = s } end
 C_Container.GetContainerItemInfo = function(b, s) if b == 0 and BAGS[s] then return { itemID = BAGS[s] } end if b == 0 then return nil end end
--- two action buttons on screen: 44 wide (an icon of 36, its edge), 6 apart
+-- three action buttons on screen: 36 wide, their edges drawn 4 outside (44 seen), 14 apart (6 between the edges)
 function FakeButton(name, l, t, w)
-  local b = CreateFrame("Button", name, UIParent); b:Show(); b.W = w or 44; b.L = l; b.T = t
+  local b = CreateFrame("Button", name, UIParent); b:Show(); b.W = w or 36; b.L = l; b.T = t
   b.GetLeft = function(s) return s.L end; b.GetRight = function(s) return s.L + s.W end
   b.GetTop = function(s) return s.T end; b.GetBottom = function(s) return s.T - s.W end
   return b
@@ -71,19 +71,21 @@ check(ev('WatchXGearSlot16 ~= nil and WatchXGearSlot1:IsShown() and WatchXGearSl
       "the gear bar: the Sets button, then head, weapons, feet …")
 check(ev('WatchXGearSlot16:GetAttribute("type")') == "item" and ev('WatchXGearSlot16:GetAttribute("item")') == "16"
       and ev('WatchXGearTrinket1:GetAttribute("item")') == "13", "click a slot: the game's own use of what you wear there (in a fight too)")
-check(ev('NS.Gear.Size()') == 44 and ev('WatchXGearTrinket1:GetWidth()') == 44, "its size: your action buttons' as on screen (44, edge and all)")
-check(ev('(select(4, WatchXGearTrinket2:GetPoint(1)))') == 50, "…as far apart as yours (6): a row of them lines up with your bar")
-ex('for i = 1, 3 do _G["ActionButton" .. i].W = 52; _G["ActionButton" .. i].L = 400 + (i - 1) * 56 end; NS.Gear.Layout()')
-check(ev('NS.Gear.Size()') == 52 and ev('(select(4, WatchXGearTrinket2:GetPoint(1)))') == 56, "…bigger action buttons, further apart: the same")
-ex('for i = 1, 3 do _G["ActionButton" .. i].W = 44; _G["ActionButton" .. i].L = 400 + (i - 1) * 50 end')
+check(ev('NS.Gear.Size()') == 44 and ev('WatchXGearTrinket1:GetWidth()') == 44, "its size: your action buttons' as you see them (36 and their edge: 44)")
+check(ev('(select(4, WatchXGearTrinket2:GetPoint(1)))') == 50, "…as far apart as yours (their step, 50): a row of them lines up with your bar")
+ex('for i = 1, 3 do _G["ActionButton" .. i].W = 45; _G["ActionButton" .. i].L = 400 + (i - 1) * 60 end; NS.Gear.Layout()')
+check(ev('NS.Gear.Size()') == 53 and ev('(select(4, WatchXGearTrinket2:GetPoint(1)))') == 60, "…bigger action buttons, further apart: the same")
+ex('for i = 1, 3 do _G["ActionButton" .. i].W = 40; _G["ActionButton" .. i].L = 400 + (i - 1) * 42 end; NS.Gear.Layout()')
+check(ev('NS.Gear.Size()') == 40 and ev('(select(4, WatchXGearTrinket2:GetPoint(1)))') == 42, "…buttons packed tight (their edge inside): the button itself, their step")
+ex('for i = 1, 3 do _G["ActionButton" .. i].W = 36; _G["ActionButton" .. i].L = 400 + (i - 1) * 50 end')
 ex('NS.db.gearSize = 38; NS.Gear.Layout()')
 check(ev('WatchXGearTrinket1:GetWidth()') == 38, "…its own size from the settings")
 ex('NS.db.gearSize = nil; NS.Gear.Layout()')
 # let go near your action bar: in its grid, a row over it, each button on one of theirs
-ex('WatchXGearTrinkets:ClearAllPoints(); WatchXGearTrinkets.GetLeft = function() return 463 end; WatchXGearTrinkets.GetTop = function() return 147 end; WatchXGearTrinkets:SetScale(1)')
+ex('NS.Gear.Layout(); WatchXGearTrinkets:ClearAllPoints(); WatchXGearTrinkets.GetLeft = function() return 459 end; WatchXGearTrinkets.GetTop = function() return 151 end; WatchXGearTrinkets:SetScale(1)')
 check(ev('NS.Gear.SnapGrid(WatchXGearTrinkets)') == True, "let go by your action bar: into its grid")
 pt = ev('(function() local p, rel, rp, x, y = WatchXGearTrinkets:GetPoint(1) return p .. "," .. rp .. "," .. x .. "," .. y end)()')
-check(pt == "TOPLEFT,BOTTOMLEFT,450,150", "…a row over it, its first button over their second (%s)" % pt)
+check(pt == "TOPLEFT,BOTTOMLEFT,446,154", "…a row over it, its first button over their second, edge on edge (%s)" % pt)
 ex('WatchXGearTrinkets.GetLeft = function() return 900 end; WatchXGearTrinkets.GetTop = function() return 600 end')
 check(ev('NS.Gear.SnapGrid(WatchXGearTrinkets)') == False, "…far from it: lined up with WatchX's own instead")
 ex('WatchXGearTrinkets.GetLeft = nil; WatchXGearTrinkets.GetTop = nil')

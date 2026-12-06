@@ -422,15 +422,19 @@ function G.Mount()
 end
 
 -- ---------------------------------------------------------------- the buttons
--- Your action buttons as they are on screen – each button's box (its edge and all) and the gap between two: the
--- buttons here the same, so a row of them lines up with your bars. None to be seen: 44 (an icon of 36), 4 apart.
+-- Your action buttons as they are on screen: the game's button is the icon, its edge drawn round it, 4 outside (an
+-- icon of 36: 44 seen – as the teleports button). Each button here is that box, edge and all, and as far from the
+-- next as theirs (their step), so a row of them sits exactly over a row of yours. Buttons packed tighter than their
+-- edges (an edge inside the button): the button itself. None to be seen: 44, 4 apart.
+G.OUT = 4
 function G.Grid()
     local ok, bw, _, gx = false, nil, nil, nil
     if ns.ActionGrid then ok, bw, _, gx = pcall(ns.ActionGrid) end
     if ok and type(bw) == "number" and bw >= 16 then
-        G.grid = { bw, gx or 4 }
+        local out = (gx or 0) >= 2 * G.OUT and G.OUT or 0
+        G.grid = { bw + 2 * out, (gx or 4) - 2 * out, out }
     end
-    return G.grid and G.grid[1] or 44, G.grid and G.grid[2] or 4
+    return G.grid and G.grid[1] or 44, G.grid and G.grid[2] or 4, G.grid and G.grid[3] or 0
 end
 function G.Base() return math.floor(G.Grid() + 0.5) end
 function G.Size()   -- (a button's box: the icon and its edge)
@@ -438,10 +442,9 @@ function G.Size()   -- (a button's box: the icon and its edge)
     if v then return math.max(24, math.min(80, v)) end
     return (G.Grid())
 end
-function G.Gap()
-    if tonumber(Opt("gearSize")) then return 4 end   -- (a size of your own: WatchX's own spacing)
+function G.Gap()   -- (a size of your own too: your bars' spacing between the edges)
     local _, g = G.Grid()
-    return g
+    return math.max(0, g)
 end
 local EDGE_PAD = 4   -- (each button: the icon and an edge of 4 round it, as the teleports button)
 
@@ -523,11 +526,12 @@ function G.SnapGrid(f)
     if not ns.ActionGrid then return false end
     local ok, bw, bh, gx, list = pcall(ns.ActionGrid)
     if not ok or not bw or type(list) ~= "table" then return false end
+    local _, _, out = G.Grid()
     local sc = f:GetScale() or 1
-    if math.abs(G.Size() * sc - bw) > 1.5 then return false end   -- (sized by the wheel: not their size)
+    if math.abs(G.Size() * sc - (bw + 2 * out)) > 1.5 then return false end   -- (sized by the wheel: not their size)
     local l, t = f:GetLeft(), f:GetTop()
     if not (l and t) then return false end
-    l, t = l * sc, t * sc
+    l, t = l * sc + out, t * sc - out   -- (where its first button's icon is: the game's button's place)
     local sx, sy = bw + gx, bh + gx
     local near, nd
     for _, o in ipairs(list) do
@@ -540,7 +544,7 @@ function G.SnapGrid(f)
     local nl = near[1] + math.floor((l - near[1]) / sx + 0.5) * sx
     local nt = near[2] + math.floor((t - near[2]) / sy + 0.5) * sy
     f:ClearAllPoints()
-    f:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", nl / sc, nt / sc)
+    f:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", (nl - out) / sc, (nt + out) / sc)
     return true
 end
 function G.Label(f)
@@ -967,13 +971,13 @@ function ns.BuildGearSettings()
         y = y - rowH
         return cb
     end
-    page.on = switch("Gear & trinkets", "the bars below, the sets, the queue  ·  Unlock bars: move each, the wheel: its size",
+    page.on = switch("Gear & trinkets", "the bars below, the sets, the queue  ·  Unlock bars: move and size each",
         function() return G.On() end, G.Set)
-    page.bar = switch("Gear bar", "a button for each slot you tick below: click it to use the item, hover it: what you carry for it – click one to wear it  ·  first: your sets",
+    page.bar = switch("Gear bar", "a button for each slot ticked below – click: use it · hover: swap it  ·  first: your sets",
         function() return Opt("gearBar") ~= false end, function(v) G.SetOpt("gearBar", v) end)
-    page.active = switch("Trinkets you wear", "your two trinkets: click to use them (in a fight too)  ·  hover one: the others to swap in",
+    page.active = switch("Trinkets you wear", "your two trinkets – click: use it (in a fight too) · hover: swap it",
         function() return Opt("gearActive") ~= false end, function(v) G.SetOpt("gearActive", v) end)
-    page.all = switch("All your trinkets", "every one you have, always open – left-click: your left slot, right-click: your right one  ·  Shift-click: its queue",
+    page.all = switch("All your trinkets", "always open – left-click: left slot · right-click: right slot · Shift: its queue",
         function() return Opt("gearAll") ~= false end, function(v) G.SetOpt("gearAll", v) end)
     local function stepper(lab, hint, get, set, step, lo, hi, fmt)
         local l = page:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
@@ -997,10 +1001,10 @@ function ns.BuildGearSettings()
         y = y - 27
         return minus, plus
     end
-    page.sizeMinus, page.sizePlus = stepper("Button size", "normal: as your action buttons, as far apart  ·  each bar its own: Unlock bars, the wheel",
-        function() return math.floor(G.Size() + 0.5) end, function(v) G.SetOpt("gearSize", v == G.Base() and nil or v) end, 2, 24, 80,
+    page.sizeMinus, page.sizePlus = stepper("Button size", "normal: as your action buttons, as far apart",
+        function() return math.floor(G.Size() + 0.5) end, function(v) G.SetOpt("gearSize", math.abs(v - G.Base()) <= 1 and nil or v) end, 2, 24, 80,
         function(v) return v .. " px" .. (tonumber(Opt("gearSize")) and "" or "  |cff999999(as yours)|r") end)
-    stepper("Trinkets in a row", "All your trinkets: how many side by side · normal 3", function() return tonumber(Opt("gearCols")) or 3 end,
+    stepper("Trinkets in a row", "All your trinkets, side by side · normal 3", function() return tonumber(Opt("gearCols")) or 3 end,
         function(v) G.SetOpt("gearCols", v ~= 3 and v or nil) end, 1, 1, 12)
     heading("GEAR BAR SLOTS  |cff999999(a button for each – your trinkets have their own bar)|r")
     do
