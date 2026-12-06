@@ -1439,9 +1439,7 @@ function ns.BuildGearSettings()
     sub:SetPoint("LEFT", title, "RIGHT", 10, -1)
     sub:SetText("swap gear and trinkets without your bags · your sets · a trinket queue")
     local function heading(t)
-        local h = page:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-        h:SetPoint("TOPLEFT", page, "TOPLEFT", L, y - 8)
-        h:SetText(t)
+        local h = ns.SectionHead(page, L, y - 8, t)
         y = y - 28
         return h
     end
@@ -1589,7 +1587,7 @@ function ns.BuildGearSettings()
     local heads, texts = {}, {}
     local function Head(i, text, hy)
         local h = heads[i]
-        if not h then h = page:CreateFontString(nil, "OVERLAY", "GameFontNormal"); heads[i] = h end
+        if not h then h = ns.SectionHead(page); heads[i] = h end
         h:ClearAllPoints(); h:SetPoint("TOPLEFT", page, "TOPLEFT", L, hy - 8); h:SetText(text); h:Show()
     end
     local function Text(i, text, x, ty, font)

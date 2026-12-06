@@ -630,10 +630,7 @@ function ns.BuildRankSettings()
     nh:SetPoint("LEFT", now, "RIGHT", 10, 0)
     nh:SetText("or /wx spells  ·  /wx spells why – what it sees on your bars, spell by spell")
     y = y - 40
-    local head = page:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-    head:SetPoint("TOPLEFT", page, "TOPLEFT", L, y)
-    head:SetText("RANKS YOU SAID NO TO  (this character)")
-    head:SetTextColor(EDGE[1], EDGE[2], EDGE[3])
+    local head = ns.SectionHead(page, L, y, "RANKS YOU SAID NO TO  (this character)")
     y = y - 24
     local listTop = y
     local rows, empty = {}, page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")

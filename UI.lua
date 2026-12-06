@@ -544,7 +544,10 @@ function ns.Switch(parent)
     function cb:SetChecked(v) setChecked(self, v); Paint(self) end
     function cb:Enable() enable(self); Paint(self) end
     function cb:Disable() disable(self); Paint(self) end
-    cb:SetScript("PostClick", Paint)   -- (a click: after the page's own OnClick)
+    cb:SetScript("PostClick", function(self)   -- (a click: after the page's own OnClick – and the dots in the page list)
+        Paint(self)
+        if ns.PaintNav then ns.PaintNav() end
+    end)
     Paint(cb)
     return cb
 end
@@ -597,6 +600,27 @@ function ns.Card(o, x, y, w, title)
     end
     function c:Close(bottom) self.bg:SetHeight(math.max(20, self.top - bottom + 6)) end
     return c
+end
+
+-- A section's title on a settings page – the same on every page: the title font in gold, a thin line under it.
+-- (Hidden or shown, its line goes with it.)
+function ns.SectionHead(page, x, y, text, w)
+    local h = page:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    ns.TitleFont(h, 13)
+    h:SetTextColor(ACCENT[1], ACCENT[2], ACCENT[3])
+    if x then h:SetPoint("TOPLEFT", page, "TOPLEFT", x, y) end
+    if text then h:SetText(text) end
+    local line = page:CreateTexture(nil, "ARTWORK")
+    line:SetColorTexture(ACCENT[1], ACCENT[2], ACCENT[3], 0.22)
+    line:SetHeight(1)
+    line:SetPoint("TOPLEFT", h, "BOTTOMLEFT", 0, -3)
+    line:SetWidth(w or 600)
+    h.line = line
+    local show, hide, setShown = h.Show, h.Hide, h.SetShown
+    function h:Show() show(self); line:Show() end
+    function h:Hide() hide(self); line:Hide() end
+    function h:SetShown(v) setShown(self, v); line:SetShown(v and true or false) end
+    return h
 end
 
 -- A line in a drop-down menu: plain text that lights up under the mouse, like Blizzard's menus.
@@ -1594,22 +1618,76 @@ end
 do
     local win, content
     local tabs = {}
+    -- each page: its icon, and (a part you switch on or off) a dot – green: on, grey: off – and what it is, when you
+    -- point at it
+    local function D() return ns.db or {} end
     local NAV = {
-        { group = "GENERAL" }, { "main", "WatchX" }, { "alerts", "Alerts & scan" },
-        { group = "YOUR BARS" }, { "resources", "Health & power" }, { "castbar", "Cast bar" }, { "swing", "Swing & wand timer" },
-        { "shield", "Shield" }, { "range", "Range" }, { "flow", "Combat text" }, { "gear", "Gear & trinkets" },
+        { group = "GENERAL" },
+        { "main", "WatchX", icon = LOGO, tip = "Every part of WatchX on one page, each with its switch – and the look, sizes, phone alerts" },
+        { "alerts", "Alerts & scan", icon = "INV_Misc_Spyglass_03", on = function() return D().scanOn ~= false end,
+          tip = "The rare scan (rares and names you add), alerts on your screen and phone, sounds" },
+        { group = "YOUR BARS" },
+        { "resources", "Health & power", icon = "INV_Potion_51", on = function() return D().resBar == true end,
+          tip = "Your health and mana mid-screen: the mana tick, the 5-second rule, what a spell will cost" },
+        { "castbar", "Cast bar", icon = "Spell_Frost_FrostBolt02", on = function() return D().castBar == true end,
+          tip = "Your casts: icon, name, time and latency – and your wand shots, if you like" },
+        { "swing", "Swing & wand timer", icon = "INV_Sword_04", on = function() return D().swingTimer ~= false or D().wandTimer ~= false end,
+          tip = "Your next melee swing and wand shot, on thin bars mid-screen" },
+        { "shield", "Shield", icon = "Spell_Holy_PowerWordShield", on = function() return D().shieldBar ~= false end,
+          tip = "How much your shields still soak up – Power Word: Shield, Ice Barrier, wards, potions" },
+        { "range", "Range", icon = "Ability_Hunter_SniperShot", on = function() return D().plateRange ~= false end,
+          tip = "How far your target is – melee, yards – and if they can reach you" },
+        { "flow", "Combat text", icon = "Ability_Rogue_Eviscerate", on = function() return D().flowOn == true end,
+          tip = "Your hits, heals, loot, XP and honor rising mid-screen, with icons" },
+        { "gear", "Gear & trinkets", icon = "INV_Chest_Chain_15", on = function() return D().gearOn == true end,
+          tip = "Your gear and trinkets on bars: swap with a click, your sets, a trinket queue" },
         { group = "YOUR CLASS" },
-        { "combo", "Combo points", only = function() local _, c = UnitClass("player"); return c == "ROGUE" or c == "DRUID" end },
-        { "procs", "Procs & cooldowns" },
-        { "sell", "Portal seller", only = function() return select(2, UnitClass("player")) == "MAGE" end },
-        { "restock", "Restock" },
-        { group = "PVP" }, { "enemies", "Enemies list" }, { "plates", "Nameplates" }, { "enemycds", "Enemy cooldowns" },
-        { "kos", "KOS & bounties" },
-        { "planner", "PvP planner" }, { "avoid", "Avoid list" },
-        { group = "LEVELING" }, { "level", "XP boosts" }, { "buffs", "Buff warnings" }, { "rebuff", "Rebuff icons" },
-        { "ranks", "Spell ranks" },
-        { group = "GUILD" }, { "guildmap", "Guild on the map" },
+        { "combo", "Combo points", icon = "Ability_Rogue_SliceDice", on = function() return D().comboGlow ~= false end,
+          tip = "Your combo points: where, how big, the glow at five",
+          only = function() local _, c = UnitClass("player"); return c == "ROGUE" or c == "DRUID" end },
+        { "procs", "Procs & cooldowns", icon = "Ability_CriticalStrike", on = function() return D().procs ~= false end,
+          tip = "Big text and icon when a proc lights up; a cooldown's icon when it's back" },
+        { "sell", "Portal seller", icon = "Spell_Arcane_PortalIronForge", on = function() return D().sellOn ~= false end,
+          tip = "Who wants a portal, from chat – click one and it's cast, your price whispered",
+          only = function() return select(2, UnitClass("player")) == "MAGE" end },
+        { "restock", "Restock", icon = "INV_Misc_Bag_10", on = function() return D().restockOn == true end,
+          tip = "Your reagents, poisons and more, bought up to your max at a vendor" },
+        { group = "PVP" },
+        { "enemies", "Enemies list", icon = "INV_BannerPVP_02", on = function() return D().nearby and true or false end,
+          tip = "The enemy players around you, the warning cards, stealth" },
+        { "plates", "Nameplates", icon = "INV_Misc_Head_Human_01", on = function() return D().plateIcons == true end,
+          tip = "Class, healer and KOS icons over enemy players' nameplates" },
+        { "enemycds", "Enemy cooldowns", icon = "INV_Misc_PocketWatch_01", on = function() return D().enemyCds ~= false end,
+          tip = "The big cooldowns enemy players have used, each until it's back" },
+        { "kos", "KOS & bounties", icon = "INV_Misc_Bone_HumanSkull_01",
+          tip = "Kill on sight, WANTED bounties shared with your guild and friends, the Killboard" },
+        { "planner", "PvP planner", icon = "INV_Misc_Note_01", tip = "Your PvP gear and what you still need for it" },
+        { "avoid", "Avoid list", icon = "Ability_Rogue_Sprint", tip = "Players you'd rather not meet – warned when they're near" },
+        { group = "LEVELING" },
+        { "level", "XP boosts", icon = "Spell_Nature_Sleep", on = function() return D().levelHelper ~= false end,
+          tip = "Rested, XP food, the sleeping bag and more – below max level" },
+        { "buffs", "Buff warnings", icon = "Spell_Holy_BorrowedTime", on = function() return D().buffWarn ~= false end,
+          tip = "A warning before and when a buff runs out" },
+        { "rebuff", "Rebuff icons", icon = "Spell_Frost_FrostArmor02", on = function() return D().rebuffOn ~= false end,
+          tip = "An icon for each of your own buffs you're missing – click it to cast" },
+        { "ranks", "Spell ranks", icon = "INV_Misc_Book_09", on = function() return D().rankCheck ~= false end,
+          tip = "A new rank learned: put it on your action bars?" },
+        { group = "GUILD" },
+        { "guildmap", "Guild on the map", icon = "INV_Misc_Map_01", on = function() return D().guildMap ~= false end,
+          tip = "Guild members with WatchX as dots on your map, and you on theirs" },
     }
+    local DOT_ON, DOT_OFF = "Interface\\COMMON\\Indicator-Green", "Interface\\COMMON\\Indicator-Gray"
+    -- the dots, as things are now (the window opened, a page shown, any switch clicked)
+    function ns.PaintNav()
+        if not (win and win.navButtons) then return end
+        for _, b in ipairs(win.navButtons) do
+            if b.on and b.dot then
+                local ok, v = pcall(b.on)
+                b.dot:SetTexture((ok and v) and DOT_ON or DOT_OFF)
+                b.isOn = ok and v and true or false
+            end
+        end
+    end
     -- scrolls: the page has no scroll frame of its own – it's put in one here; page.contentH is how tall it is
     local holder = {}   -- page -> the scroll frame it sits in (those pages only)
     function ns.AddTab(key, page, scrolls)
@@ -1751,11 +1829,30 @@ do
                 local hl = b:CreateTexture(nil, "HIGHLIGHT")
                 hl:SetAllPoints()
                 hl:SetColorTexture(1, 1, 1, 0.06)
+                b.icon = b:CreateTexture(nil, "ARTWORK")
+                b.icon:SetSize(15, 15)
+                b.icon:SetPoint("LEFT", b, "LEFT", 13, 0)
+                if it.icon == LOGO then b.icon:SetTexture(LOGO)
+                else
+                    b.icon:SetTexture("Interface\\Icons\\" .. it.icon)
+                    b.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+                end
                 b.text = b:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-                b.text:SetPoint("LEFT", b, "LEFT", 20, 0)
+                b.text:SetPoint("LEFT", b.icon, "RIGHT", 7, 0)
                 b.text:SetText(it[2])
                 b.key = it[1]
+                if it.on then   -- (a part with a switch: on or off at a glance)
+                    b.on = it.on
+                    b.dot = b:CreateTexture(nil, "OVERLAY")
+                    b.dot:SetSize(12, 12)
+                    b.dot:SetPoint("RIGHT", b, "RIGHT", -8, 0)
+                end
                 b:SetScript("OnClick", function() ns.OpenWindow(it[1]) end)
+                b:SetScript("OnEnter", function(self)
+                    local state = self.on and (self.isOn and "|cff40ff40On|r" or "|cff999999Off – its switch is at the top of its page|r") or nil
+                    Tip(self, it[2], it.tip .. (state and ("\n" .. state) or ""))
+                end)
+                b:SetScript("OnLeave", GameTooltip_Hide)
                 win.navButtons[#win.navButtons + 1] = b
                 y = y - ROW
             end
@@ -2057,6 +2154,7 @@ do
             b.bar:SetShown(on)
             b.text:SetFontObject(on and "GameFontNormal" or "GameFontHighlight")
         end
+        ns.PaintNav()
         win.current = key
         win:Show()
         if win.Raise then win:Raise() end
@@ -11466,16 +11564,8 @@ function ns.BuildBuffSettings()
     end
     local function heading(text)
         y = y - 8
-        local h = page:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-        h:SetPoint("TOPLEFT", page, "TOPLEFT", L - 4, y)
-        h:SetText(text)
-        h:SetTextColor(ACCENT[1], ACCENT[2], ACCENT[3])
-        local line = page:CreateTexture(nil, "ARTWORK")
-        line:SetColorTexture(ACCENT[1], ACCENT[2], ACCENT[3], 0.3)
-        line:SetHeight(1)
-        line:SetPoint("LEFT", h, "RIGHT", 8, 0)
-        line:SetPoint("RIGHT", page, "TOPLEFT", L + W, 0)
-        y = y - 20
+        ns.SectionHead(page, L, y, text, W)
+        y = y - 22
     end
     local function groups() local d = db(); if type(d.buffGroups) ~= "table" then d.buffGroups = {} end return d.buffGroups end
 
@@ -13904,10 +13994,7 @@ do (function()
         local function changed() ns.RefreshSwing(); for _, fn in ipairs(refresh) do fn() end end
         local function heading(text)
             y = y - 8
-            local h = page:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-            h:SetPoint("TOPLEFT", page, "TOPLEFT", L, y)
-            h:SetText(text)
-            h:SetTextColor(EDGE[1], EDGE[2], EDGE[3])
+            local h = ns.SectionHead(page, L, y, text)
             y = y - 22
         end
         local function check(label, hint, key, default)
@@ -14748,10 +14835,7 @@ do (function()
         local function changed() ns.RefreshCast(); for _, fn in ipairs(refresh) do fn() end end
         local function heading(text)
             y = y - 8
-            local h = page:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-            h:SetPoint("TOPLEFT", page, "TOPLEFT", L, y)
-            h:SetText(text)
-            h:SetTextColor(EDGE[1], EDGE[2], EDGE[3])
+            local h = ns.SectionHead(page, L, y, text)
             y = y - 22
         end
         local function check(label, hint, key, default)
@@ -16850,10 +16934,7 @@ do (function()
         end
         local function heading(text)
             y = y - 8
-            local h = page:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-            h:SetPoint("TOPLEFT", page, "TOPLEFT", L, y)
-            h:SetText(text)
-            h:SetTextColor(EDGE[1], EDGE[2], EDGE[3])
+            local h = ns.SectionHead(page, L, y, text)
             y = y - 22
         end
         local function check(label, hint, key, default, onSet)
@@ -18279,10 +18360,7 @@ do (function()
         end
         local function heading(text)
             y = y - 8
-            local h = page:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-            h:SetPoint("TOPLEFT", page, "TOPLEFT", L, y)
-            h:SetText(text)
-            h:SetTextColor(EDGE[1], EDGE[2], EDGE[3])
+            local h = ns.SectionHead(page, L, y, text)
             y = y - 22
         end
         local function check(label, hint, key, default)
@@ -22217,10 +22295,7 @@ do (function()
         local y, refresh = -50, {}
         local function heading(text)
             y = y - 8
-            local h = page:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-            h:SetPoint("TOPLEFT", page, "TOPLEFT", L, y)
-            h:SetText(text)
-            h:SetTextColor(EDGE[1], EDGE[2], EDGE[3])
+            local h = ns.SectionHead(page, L, y, text)
             y = y - 22
             return h
         end

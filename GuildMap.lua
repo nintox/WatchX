@@ -905,10 +905,7 @@ function ns.BuildGuildMapSettings()
     check("Who's online on the map", "a button on the world map: your guild and friends online with WatchX – click a name, the map turns to them",
         "whoButton", function() ns.Safe("who's online", G.Who.Button) end)
     y = y - 8
-    local head = page:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-    head:SetPoint("TOPLEFT", page, "TOPLEFT", L, y)
-    head:SetText("SHARING NOW")
-    head:SetTextColor(EDGE[1], EDGE[2], EDGE[3])
+    local head = ns.SectionHead(page, L, y, "SHARING NOW")
     y = y - 22
     local list = page:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
     list:SetPoint("TOPLEFT", page, "TOPLEFT", L + 4, y)

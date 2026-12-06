@@ -1277,10 +1277,7 @@ function ns.BuildResourceSettings()
     end
     local function heading(text)
         y = y - 8
-        local h = page:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-        h:SetPoint("TOPLEFT", page, "TOPLEFT", L, y)
-        h:SetText(text)
-        h:SetTextColor(EDGE[1], EDGE[2], EDGE[3])
+        local h = ns.SectionHead(page, L, y, text)
         y = y - 22
     end
     local function check(lab, hint, key, default)

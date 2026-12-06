@@ -1516,10 +1516,7 @@ function ns.BuildSellSettings()
     end
     local function heading(text)
         y = y - 8
-        local h = page:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-        h:SetPoint("TOPLEFT", page, "TOPLEFT", L, y)
-        h:SetText(text)
-        h:SetTextColor(EDGE[1], EDGE[2], EDGE[3])
+        local h = ns.SectionHead(page, L, y, text)
         y = y - 22
         return h
     end
@@ -1609,9 +1606,7 @@ function ns.BuildSellSettings()
     local blockTop = y
     local blockRows, blockEmpty = {}, page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     blockEmpty:SetText("No one yet. Players on this list are never whispered or invited.")
-    local salesHead = page:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-    salesHead:SetText("SALES")
-    salesHead:SetTextColor(EDGE[1], EDGE[2], EDGE[3])
+    local salesHead = ns.SectionHead(page, nil, nil, "SALES")
     local sales = page:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
     sales:SetWidth(600)
     sales:SetJustifyH("LEFT")

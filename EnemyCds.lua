@@ -715,10 +715,7 @@ function ns.BuildEnemyCdsSettings()
     end
     -- which ones: every one WatchX knows, by class (a click on a class: all of it), and any other
     y = y - 8
-    local wh = page:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-    wh:SetPoint("TOPLEFT", page, "TOPLEFT", L, y)
-    wh:SetText("WHICH COOLDOWNS")
-    wh:SetTextColor(EDGE[1], EDGE[2], EDGE[3])
+    local wh = ns.SectionHead(page, L, y, "WHICH COOLDOWNS")
     local whHint = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     whHint:SetPoint("LEFT", wh, "RIGHT", 10, 0)
     whHint:SetText("on the bar and their nameplates · click a class: all of it · click a time: your own")
@@ -795,10 +792,7 @@ function ns.BuildEnemyCdsSettings()
     end
     own("Any other spell with a cooldown", "one that isn't in the list above – with the game's own time for it", "enemyCdsOthers")
     y = y - 8
-    local h = page:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-    h:SetPoint("TOPLEFT", page, "TOPLEFT", L, y)
-    h:SetText("WHAT WATCHX CAN SEE")
-    h:SetTextColor(EDGE[1], EDGE[2], EDGE[3])
+    local h = ns.SectionHead(page, L, y, "WHAT WATCHX CAN SEE")
     y = y - 22
     local note = page:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     note:SetPoint("TOPLEFT", page, "TOPLEFT", L + 4, y)

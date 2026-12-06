@@ -66,5 +66,23 @@ check(ev('WatchXSettings:GetAlpha()') < 1, "…the mouse off it: faded again")
 ex('WatchXSettings.lock:GetScript("OnClick")(WatchXSettings.lock)')
 check(not ev('NS.IsMoving()') and ev('WatchXSettings:GetHeight()') == 660 and ev('WatchXSettings:GetAlpha()') == 1 and ev('WatchXSettings:GetScript("OnUpdate")') is None,
       "Lock bars: the window back as it was")
+# the page list: an icon on each, a dot on each part with a switch (green on, grey off) – kept as things are
+ex('NS.OpenWindow("castbar")')
+check(ev('(function() for _, b in ipairs(WatchXSettings.navButtons) do if not b.icon:GetTexture() then return false end end return true end)()'),
+      "the page list: an icon on every page")
+ex('function NAVB(k) for _, b in ipairs(WatchXSettings.navButtons) do if b.key == k then return b end end end')
+check(ev('NAVB("castbar").dot ~= nil') and ev('NAVB("main").dot == nil'), "…a dot on a part with a switch (not on the WatchX page)")
+ex('NS.db.castBar = false; NS.PaintNav()')
+check("Gray" in str(ev('NAVB("castbar").dot:GetTexture()')), "…the cast bar off: grey")
+ex('''local cb
+for _, f in ipairs(FRAMES) do
+  local p = f.__parent
+  while p and p ~= WatchXCastOptions do p = p.__parent end
+  if p and f.__kind == "CheckButton" and not cb then cb = f end
+end
+cb:SetChecked(true); cb:GetScript("OnClick")(cb); cb:GetScript("PostClick")(cb)''')
+check(ev('NS.db.castBar') is True and "Green" in str(ev('NAVB("castbar").dot:GetTexture()')), "…switched on on its page: green at once")
+ex('NAVB("castbar"):GetScript("OnEnter")(NAVB("castbar"))')
+check(errors(ev) == [], "…pointing at it: what the page is, and on or off")
 print("settings clicks:", "ALL PASSED" if not fails else "%d FAILED" % len(fails))
 sys.exit(1 if fails else 0)

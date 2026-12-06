@@ -780,8 +780,7 @@ function ns.BuildRestockSettings()
     local function Head(k, text, hint)
         local h = heads[k]
         if not h then
-            h = page:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-            h:SetTextColor(EDGE[1], EDGE[2], EDGE[3])
+            h = ns.SectionHead(page)
             h.hint = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
             h.hint:SetPoint("LEFT", h, "RIGHT", 10, 0)
             h.max = page:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")   -- (over the numbers)
