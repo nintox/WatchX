@@ -149,9 +149,11 @@ check(ev('WatchXGearFlyout.btns[1].id') == 201, "your main hand: the two-hander 
 # sets: the game's own – WatchX puts their items on itself (never the game's "wear it", which can close the client)
 ex('NS.Gear.Equip(301, 1); NS.Gear.Equip(103, 13); NS.Gear.Equip(201, 16); tick(1, 0.1)')
 check(ev('WORN[1]') == 301 and ev('WORN[16]') == 201, "(changed)")
-ex('WatchXGearSet1:GetScript("OnEnter")(WatchXGearSet1)')
-names = [str(ev('WatchXGearFlyout.btns[%d].name:GetText()' % i)) for i in (1, 2)]
-check(ev('WatchXGearFlyout:IsShown()') and names == ["PvP", "Ride"], "hover it: all your sets, to pick one quickly (%s)" % names)
+ex('NS.Gear.Char().last = "Ride"; NS.Gear.Paint(); WatchXGearSet1:GetScript("OnEnter")(WatchXGearSet1)')
+check(ev('WatchXGearSet1.name:GetText()') == "Ride" and ev('WatchXGearFlyout:IsShown()') and ev('WatchXGearFlyout.btns[1].name:GetText()') == "PvP"
+      and not ev('WatchXGearFlyout.btns[2] and WatchXGearFlyout.btns[2]:IsShown()'), "hover it: your other sets, to pick one quickly (not the one on it)")
+ex('NS.Gear.ShowFly(WatchXGearSet1, nil, NS.Gear.Sets())')
+check(ev('(select(4, WatchXGearFlyout.btns[2]:GetPoint(1)))') == 0 and ev('(select(5, WatchXGearFlyout.btns[2]:GetPoint(1)))') > 0, "…one over the other, upward")
 ex('CHATLINES = {}; local b = WatchXGearFlyout.btns[1]; b:GetScript("OnClick")(b, "LeftButton"); tick(2, 0.1)')
 check(ev('WORN[1]') == 302 and ev('WORN[13]') == 101 and ev('WORN[16]') == 202 and ev('NS.Gear.Wearing("PvP")'), "click a set in it: its items on")
 check(not ev('WatchXGearFlyout:IsShown()'), "…the list away")
@@ -168,9 +170,9 @@ ex('COMBAT = false; fire("PLAYER_REGEN_ENABLED"); tick(1, 0.1)')
 check(ev('WORN[1]') == 302, "…after the fight: all of it")
 check(ev('WatchXGearSet1.name:GetText()') == "PvP", "the button: the set you wear")
 ex('GSETS[10] = { "Arena", "iconA", { [1] = 301 }, {} }; fire("EQUIPMENT_SETS_CHANGED"); WatchXGearSet1:GetScript("OnEnter")(WatchXGearSet1)')
-check(ev('WatchXGearFlyout.btns[1].name:GetText()') == "Arena" and ev('WatchXGearFlyout.btns[3]:IsShown()'), "a set made in the game: in the list (by name)")
+check(ev('WatchXGearFlyout.btns[1].name:GetText()') == "Arena" and ev('WatchXGearFlyout.btns[2]:IsShown()'), "a set made in the game: in the list (by name)")
 ex('WatchXGearFlyout:Hide(); GSETS[10] = nil; fire("EQUIPMENT_SETS_CHANGED"); WatchXGearSet1:GetScript("OnEnter")(WatchXGearSet1)')
-check(not ev('WatchXGearFlyout.btns[3]:IsShown()'), "…deleted there: gone")
+check(not ev('WatchXGearFlyout.btns[2]:IsShown()'), "…deleted there: gone")
 ex('WatchXGearFlyout:Hide()')
 
 # the queue: the one you wear used – the next ready one in the queue goes on

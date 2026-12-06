@@ -989,8 +989,9 @@ function G.ShowFly(owner, slot, sets)
         b:Show()
     end
     for i = #list + 1, #f.btns do f.btns[i]:Hide() end
-    -- up from a button low on the screen, down from one high up; a row of 6, then the next
-    local per = math.min(6, #list)
+    -- up from a button low on the screen, down from one high up; a row of 6, then the next (your sets: one over the
+    -- other)
+    local per = sets and 1 or math.min(6, #list)
     local rows = math.ceil(#list / per)
     f:SetSize(per * (size + gap) - gap, rows * (size + gap) - gap)
     local up = (owner:GetBottom() or 0) * owner:GetEffectiveScale() < (UIParent:GetHeight() * UIParent:GetEffectiveScale()) / 2
@@ -1094,11 +1095,17 @@ local function SetButton(i)
     end)
     b:SetScript("OnEnter", function(self)
         if ns.IsMoving and ns.IsMoving() then return end
-        G.ShowFly(self, nil, G.Sets())
+        G.ShowFly(self, nil, G.OtherSets())
     end)
     b:SetScript("OnLeave", function() G.HideTip() end)
     setbar.btns[i] = b
     return b
+end
+-- the list on hover: your sets but the one on the button
+function G.OtherSets()
+    local shown, t = G.ShownSet(), {}
+    for _, set in ipairs(G.Sets()) do if set ~= shown then t[#t + 1] = set end end
+    return t
 end
 -- the one it shows: the set you wear, else the one you wore last, else your first
 function G.ShownSet()
@@ -1226,7 +1233,7 @@ function G.Paint()
         local b, set = setbar.btns[1], G.ShownSet()
         PaintSet(b, set)
         if not set then b.icon:SetTexture("Interface\\Icons\\INV_Misc_QuestionMark") end   -- (Unlock with none: its spot)
-        if fly and fly:IsShown() and fly.owner == b then G.ShowFly(b, nil, G.Sets()) end   -- (its list: what you wear lit)
+        if fly and fly:IsShown() and fly.owner == b then G.ShowFly(b, nil, G.OtherSets()) end   -- (its list: the others)
     end
     if active and active:IsShown() then for _, b in ipairs(active.btns) do PaintSlot(b) end end
     if all and all:IsShown() then
@@ -1388,7 +1395,7 @@ function ns.BuildGearSettings()
         function() return Opt("gearActive") ~= false end, function(v) G.SetOpt("gearActive", v) end)
     page.all = switch("All your trinkets", "always open – left-click: left slot · right-click: right slot · Ctrl: its queue",
         function() return Opt("gearAll") ~= false end, function(v) G.SetOpt("gearAll", v) end)
-    page.sets = switch("Gear sets", "one button – hover it: all the game's sets (Character > Equipment Manager), click one to wear it",
+    page.sets = switch("Gear sets", "one button – hover it: your other sets (the game's, Character > Equipment Manager), click one to wear it",
         function() return Opt("gearSets") ~= false end, function(v) G.SetOpt("gearSets", v) end)
     do
         local t = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
