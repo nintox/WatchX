@@ -1760,7 +1760,7 @@ function ns.BuildFlowSettings()
         local h = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
         h:SetPoint("LEFT", b, "RIGHT", 10, 0)
         h:SetText("normal: like the bars")
-        refresh[#refresh + 1] = function() (K.SetText or b.SetText)(b, F.FontName() .. "  |cff999999v|r") end
+        refresh[#refresh + 1] = function() ns.DropText(b, F.FontName()) end
         page.font = b
         y = y - 27
     end

@@ -425,6 +425,50 @@ function ns.StyleButton(b)
     if b.SetPushedTextOffset then b:SetPushedTextOffset(1, -1) end
     return b
 end
+-- A choice of several (a drop-down): a dark field with what's chosen – white, on the left – and the game's own
+-- drop-down arrow on the right; a click lists them all, the one in use ticked (ns.ShowMenu). Every list button in
+-- WatchX looks like this, so a choice never looks like a button that does something.
+function ns.DropLook(b)
+    if b.dropArt then return b end
+    b.dropArt = true
+    if b.SetBackdropColor then
+        b:SetBackdropColor(ns.Tone(0.035, 0.03, 0.025, 0.96))
+        b:SetBackdropBorderColor(EDGE[1], EDGE[2], EDGE[3], 0.6)
+    end
+    local h = math.max(16, tonumber(b:GetHeight()) or 20)
+    local a = b:CreateTexture(nil, "OVERLAY")
+    a:SetTexture("Interface\\ChatFrame\\UI-ChatIcon-ScrollDown-Up")
+    a:SetSize(h + 2, h + 2)
+    a:SetPoint("RIGHT", b, "RIGHT", 1, 0)
+    b.arrow = a
+    local lit = b:CreateTexture(nil, "HIGHLIGHT")
+    lit:SetTexture("Interface\\Buttons\\UI-Common-MouseHilight")
+    lit:SetBlendMode("ADD")
+    lit:SetAllPoints(a)
+    b:HookScript("OnMouseDown", function(self) if self:IsEnabled() then a:SetTexture("Interface\\ChatFrame\\UI-ChatIcon-ScrollDown-Down") end end)
+    b:HookScript("OnMouseUp", function() a:SetTexture("Interface\\ChatFrame\\UI-ChatIcon-ScrollDown-Up") end)
+    return b
+end
+-- what's chosen, in the field (too long: the small font, then cut with "…")
+function ns.DropText(b, text)
+    ns.DropLook(b)
+    b:SetNormalFontObject("GameFontHighlight")
+    b:SetHighlightFontObject("GameFontHighlight")
+    b:SetDisabledFontObject("GameFontDisable")
+    b:SetText(text)
+    local fs = b:GetFontString()
+    if not fs then return end
+    fs:ClearAllPoints()
+    fs:SetPoint("LEFT", b, "LEFT", 8, 0)
+    fs:SetPoint("RIGHT", b.arrow, "LEFT", 0, 0)
+    fs:SetJustifyH("LEFT")
+    if fs.SetWordWrap then fs:SetWordWrap(false) end
+    if (fs:GetStringWidth() or 0) > (b:GetWidth() or 0) - (b.arrow:GetWidth() or 20) - 10 then
+        b:SetNormalFontObject("GameFontHighlightSmall")
+        b:SetHighlightFontObject("GameFontHighlightSmall")
+        b:SetDisabledFontObject("GameFontDisableSmall")
+    end
+end
 local function Button(parent, text, w, h, onClick)
     local b = ns.StyleButton(CreateFrame("Button", nil, parent))
     b:SetSize(w, h or 24)
@@ -1160,7 +1204,7 @@ function ns.BarFontRow(page, x, ctrl, y)
     local h = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     h:SetPoint("LEFT", b, "RIGHT", 10, 0)
     h:SetText("the words on all WatchX's bars · /wx font")
-    local function Refresh() SetButtonText(b, ns.BarFontName() .. "  |cff999999v|r") end
+    local function Refresh() ns.DropText(b, ns.BarFontName()) end
     b:SetScript("OnClick", function(self) ns.ToggleFontMenu(self) end)
     ns.barFontRows = ns.barFontRows or {}
     table.insert(ns.barFontRows, Refresh)
@@ -1275,7 +1319,7 @@ function ns.PickButton(b, title, opts, get, set, after)
         return first and first[2] or "?"
     end
     if (b:GetWidth() or 0) < 130 then b:SetWidth(130) end
-    function b.Paint() SetButtonText(b, label(get()) .. "  |cff999999v|r") end
+    function b.Paint() ns.DropText(b, label(get())) end
     b:SetScript("OnClick", function(self)
         local cur, items = get(), {}
         for _, o in ipairs(list()) do
@@ -2647,7 +2691,7 @@ local function BuildSettings()
                 .. "Everything else (bars, PvP, leveling) is the same in every profile.")
         end)
         pb:SetScript("OnLeave", GameTooltip_Hide)
-        profileLabels[#profileLabels + 1] = function(name) SetButtonText(pb, name .. "  |cff999999v|r") end
+        profileLabels[#profileLabels + 1] = function(name) ns.DropText(pb, name) end
         local ph = o:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
         ph:SetPoint("LEFT", pb, "RIGHT", 10, 0)
         ph:SetText("what you watch and how you're alerted")
@@ -5638,7 +5682,7 @@ function ns.BuildNearbySettings()
         b:SetPoint("TOPLEFT", o, "TOPLEFT", CTRL, y - 1)
         function b.Paint()
             local cur = ns.SoundChoice(kind)
-            SetButtonText(b, (cur == "off" and "|cff808080Off|r" or ns.SoundLabel(cur)) .. "  |cff999999v|r")
+            ns.DropText(b, cur == "off" and "|cff808080Off|r" or ns.SoundLabel(cur))
         end
         b:SetScript("OnClick", function(self) ns.ToggleSoundMenu(self, kind, b.Paint) end)
         local play = FlatButton(o, ">", 24, 20, function() ns.TrySound(ns.SoundChoice(kind)) end)
@@ -7839,7 +7883,7 @@ function ns.SoundRow(page, x, ctrl, y, kind, label, hint)
     b:SetPoint("TOPLEFT", page, "TOPLEFT", ctrl, y - 1)
     function b.Paint()
         local cur = ns.SoundChoice(kind)
-        SetButtonText(b, (cur == "off" and "|cff808080Off|r" or ns.SoundLabel(cur)) .. "  |cff999999v|r")
+        ns.DropText(b, cur == "off" and "|cff808080Off|r" or ns.SoundLabel(cur))
     end
     b:SetScript("OnClick", function(self) ns.ToggleSoundMenu(self, kind, b.Paint) end)
     local play = FlatButton(page, ">", 24, 20, function() ns.TrySound(ns.SoundChoice(kind)) end)
@@ -23151,6 +23195,8 @@ end)() end
 do (function()
     local NEWS = {   -- newest first
         { v = "2.51.0", items = {
+            { "Settings: on or off at a glance", "The pages on the left have an icon each, and a dot for each part you switch on or off: green – on, grey – off. Point at a page for what it is. Every page's sections look alike now: a gold title with a line under it.",
+              "Interface\\Icons\\INV_Misc_Gear_01", function() if ns.OpenSettings then ns.OpenSettings() end end },
             { "Eating, Well Fed and the camp: a switch each", "The eating & drinking timer, the Well Fed timer and the sleeping bag & campfire are three switches now (Settings > WatchX). Switch the eating timer off – the Health & power bar shows what food and drink give – and a Well Fed food still says \"Well Fed in 7s\", the sleeping bag its stacks and the fire its time.",
               "Interface\\Icons\\INV_Misc_Fork&Knife", function() ns.OpenWindow("main") end },
             { "Cast bar: your wand shots in it", "Switch on Wand shots (Settings > Cast bar) and while you shoot your wand the cast bar fills to your next shot – a hunter's Auto Shot too – in a colour of its own: purple, or pick yours on the same page (the Wand swatch). A spell you cast goes first, the next shot after it. The wand timer's own bar goes off meanwhile – one place for your shots – and is back as it was when you switch Wand shots off.",

@@ -1514,7 +1514,7 @@ function ns.BuildGearSettings()
         refresh[#refresh + 1] = function()
             local hid = 0
             for _ in pairs(G.Char().hide or {}) do hid = hid + 1 end
-            ;(K.SetText or tb.SetText)(tb, (hid > 0 and (hid .. " hidden") or "All shown") .. "  |cff999999v|r")
+            ns.DropText(tb, hid > 0 and (hid .. " hidden") or "All shown")
         end
         local h2 = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
         h2:SetPoint("LEFT", tb, "RIGHT", 10, 0)
@@ -1694,7 +1694,7 @@ function ns.BuildGearSettings()
         mountCb:SetChecked(Opt("gearMount") == true)
         mountWhat:ClearAllPoints(); mountWhat:SetPoint("LEFT", mountCb.text, "RIGHT", 16, 0)
         local ms = G.Char().mountSet;
-        (K.SetText or mountWhat.SetText)(mountWhat, (ms and ("Set: " .. ms) or "Carrot on a Stick") .. "  |cff999999v|r")
+        ns.DropText(mountWhat, ms and ("Set: " .. ms) or "Carrot on a Stick")
         y2 = y2 - 26
         Text(3, "A set: its hands, feet and trinkets (riding gloves, spurs, a carrot) – the rest stays. What you wore before goes back on when you get off (after a fight, if you're in one).", L + 4, y2)
         y2 = y2 - 30
