@@ -8256,6 +8256,23 @@ function ns.SnapToButtons(f, scaleKey)
     f:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", x / sc, y / sc)
     return true
 end
+-- Your action buttons' size and spacing, as on screen (the first one seen with a neighbour in its row – the main bar
+-- first): width, height, the gap between two, and every button's { left, top, right, bottom }. WatchX's own rows of
+-- buttons (Gear & trinkets) take it, so they line up with them.
+function ns.ActionGrid()
+    local list = BarButtons(nil)
+    for _, a in ipairs(list) do
+        local bw, bh = a[3] - a[1], a[2] - a[4]
+        local gx
+        for _, o in ipairs(list) do
+            if o ~= a and math.abs(o[2] - a[2]) < 2 and o[1] >= a[3] - 1 then
+                local g = o[1] - a[3]
+                if g < bw and (not gx or g < gx) then gx = g end
+            end
+        end
+        if gx and bw >= 16 then return bw, bh, math.max(0, gx), list end
+    end
+end
 end
 
 -- every WatchX element you can move: each lines up with the others on screen (and they with it)

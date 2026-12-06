@@ -422,24 +422,27 @@ function G.Mount()
 end
 
 -- ---------------------------------------------------------------- the buttons
--- the size of your action buttons (the icon): the game's own first button, as it is on screen; 36 when there's none
-function G.Base()
-    local b = _G.ActionButton1 or _G.MainActionBarButton1
-    if b and b.GetWidth then
-        local ok, w, es, us = pcall(function() return b:GetWidth(), b:GetEffectiveScale(), UIParent:GetEffectiveScale() end)
-        w, es, us = ok and Plain(w), ok and Plain(es), ok and Plain(us)
-        if type(w) == "number" and w > 10 and type(es) == "number" and type(us) == "number" and us > 0 then
-            return math.floor(w * es / us + 0.5)
-        end
+-- Your action buttons as they are on screen – each button's box (its edge and all) and the gap between two: the
+-- buttons here the same, so a row of them lines up with your bars. None to be seen: 44 (an icon of 36), 4 apart.
+function G.Grid()
+    local ok, bw, _, gx = false, nil, nil, nil
+    if ns.ActionGrid then ok, bw, _, gx = pcall(ns.ActionGrid) end
+    if ok and type(bw) == "number" and bw >= 16 then
+        G.grid = { bw, gx or 4 }
     end
-    return 36
+    return G.grid and G.grid[1] or 44, G.grid and G.grid[2] or 4
 end
-function G.Size()
+function G.Base() return math.floor(G.Grid() + 0.5) end
+function G.Size()   -- (a button's box: the icon and its edge)
     local v = tonumber(Opt("gearSize"))
-    if v then return math.max(20, math.min(72, v)) end
-    return G.Base()
+    if v then return math.max(24, math.min(80, v)) end
+    return (G.Grid())
 end
-local GAP = 4
+function G.Gap()
+    if tonumber(Opt("gearSize")) then return 4 end   -- (a size of your own: WatchX's own spacing)
+    local _, g = G.Grid()
+    return g
+end
 local EDGE_PAD = 4   -- (each button: the icon and an edge of 4 round it, as the teleports button)
 
 local K
@@ -499,7 +502,8 @@ local function Holder(name, point, def, label)
         if not self.dragging then return end
         self.dragging = nil
         self:StopMovingOrSizing()
-        if ns.Snap then ns.Snap(self) end
+        -- near your action bars: in their grid (a button's width and their gap apart); else lined up with the others
+        if not G.SnapGrid(self) and ns.Snap then ns.Snap(self) end
         K.SavePoint(self, point)
     end)
     f.box:SetScript("OnDragStart", function() f:GetScript("OnDragStart")(f) end)
@@ -512,6 +516,32 @@ local function Holder(name, point, def, label)
         G.Label(f)
     end)
     return f
+end
+-- let go near your action buttons (its buttons their size): its first button onto their grid – in a row of theirs, or
+-- one over or under, each button on one of theirs. True if it did.
+function G.SnapGrid(f)
+    if not ns.ActionGrid then return false end
+    local ok, bw, bh, gx, list = pcall(ns.ActionGrid)
+    if not ok or not bw or type(list) ~= "table" then return false end
+    local sc = f:GetScale() or 1
+    if math.abs(G.Size() * sc - bw) > 1.5 then return false end   -- (sized by the wheel: not their size)
+    local l, t = f:GetLeft(), f:GetTop()
+    if not (l and t) then return false end
+    l, t = l * sc, t * sc
+    local sx, sy = bw + gx, bh + gx
+    local near, nd
+    for _, o in ipairs(list) do
+        if math.abs((o[3] - o[1]) - bw) < 1.5 then
+            local d = math.max(math.abs(o[1] - l), math.abs(o[2] - t))
+            if not nd or d < nd then near, nd = o, d end
+        end
+    end
+    if not near or nd > math.max(sx, sy) * 1.6 then return false end
+    local nl = near[1] + math.floor((l - near[1]) / sx + 0.5) * sx
+    local nt = near[2] + math.floor((t - near[2]) / sy + 0.5) * sy
+    f:ClearAllPoints()
+    f:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", nl / sc, nt / sc)
+    return true
 end
 function G.Label(f)
     if f and f.label then
@@ -542,7 +572,7 @@ function G.ShowFly(owner, slot)
     local list = G.ForSlot(slot)
     local f = Fly()
     if #list == 0 then f:Hide() return end
-    local size = G.Size() + EDGE_PAD * 2
+    local size = G.Size()
     f:SetScale(owner:GetEffectiveScale() / UIParent:GetEffectiveScale())
     for i, id in ipairs(list) do
         local b = f.btns[i]
@@ -630,7 +660,7 @@ end
 -- ---------------------------------------------------------------- the three bars
 local bar, active, all, sets
 local function Lay(holder, btns, n, cols)
-    local size = G.Size() + EDGE_PAD * 2
+    local size, GAP = G.Size(), G.Gap()
     cols = math.max(1, math.min(cols, math.max(1, n)))
     local rows = math.max(1, math.ceil(n / cols))
     for i, b in ipairs(btns) do
@@ -886,6 +916,8 @@ ev:SetScript("OnEvent", function(_, e)
     if e == "PLAYER_ENTERING_WORLD" then
         G.Scan(); G.mounted = Mounted()
         ns.Safe("gear", G.Layout); G.Tick()
+        -- (your action bars put in place a moment after: their size and spacing read again then)
+        C_Timer.After(2, function() if G.On() then ns.Safe("gear", G.Layout) end end)
     elseif e == "BAG_UPDATE_DELAYED" or e == "GET_ITEM_INFO_RECEIVED" then
         if G.busy then return end
         G.Scan()
@@ -965,8 +997,9 @@ function ns.BuildGearSettings()
         y = y - 27
         return minus, plus
     end
-    page.sizeMinus, page.sizePlus = stepper("Button size", "normal: as your action buttons (" .. G.Base() .. " px)  ·  each bar its own: Unlock bars, the wheel",
-        G.Size, function(v) G.SetOpt("gearSize", v == G.Base() and nil or v) end, 2, 20, 72, function(v) return v .. " px" end)
+    page.sizeMinus, page.sizePlus = stepper("Button size", "normal: as your action buttons, as far apart  ·  each bar its own: Unlock bars, the wheel",
+        function() return math.floor(G.Size() + 0.5) end, function(v) G.SetOpt("gearSize", v == G.Base() and nil or v) end, 2, 24, 80,
+        function(v) return v .. " px" .. (tonumber(Opt("gearSize")) and "" or "  |cff999999(as yours)|r") end)
     stepper("Trinkets in a row", "All your trinkets: how many side by side · normal 3", function() return tonumber(Opt("gearCols")) or 3 end,
         function(v) G.SetOpt("gearCols", v ~= 3 and v or nil) end, 1, 1, 12)
     heading("GEAR BAR SLOTS  |cff999999(a button for each – your trinkets have their own bar)|r")
