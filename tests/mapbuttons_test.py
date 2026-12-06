@@ -16,7 +16,12 @@ function Kid(name, parent)
   if not parent then KIDS[#KIDS + 1] = b end
   return b
 end
-Kid("ZedMinimapButton"); Kid("AlphaMinimapButton"); Kid("HandyNotesPin12"); Kid("MinimapZoomIn"); Kid("Beta_Minimap")
+Kid("ZedMinimapButton"); local al = Kid("AlphaMinimapButton")
+-- (the minimap-icon library's: a layer of its own – "fixed": a new one asked for does nothing)
+al.fixed, al.lvl = true, 2
+al.HasFixedFrameLevel = function(s) return s.fixed end; al.SetFixedFrameLevel = function(s, v) s.fixed = v end
+al.SetFrameLevel = function(s, l) if not s.fixed then s.lvl = l end end; al.GetFrameLevel = function(s) return s.lvl end
+ Kid("HandyNotesPin12"); Kid("MinimapZoomIn"); Kid("Beta_Minimap")
 OTHER = CreateFrame("Frame", "SomeoneElsesBox", UIParent)
 Kid("TakenMinimapButton", OTHER)
 function issecurevariable(_, n) return n == "MinimapZoomIn" end
@@ -46,7 +51,9 @@ check(ev('NS.MapButtons.button ~= nil') and ev('NS.MapButtons.button:GetName()')
 check(not ev('NS.MapButtons.IsButton(NS.MapButtons.button)'), "…never gathered itself")
 ex('NS.MapButtons.Toggle()')
 check(ev('WatchXMapButtons:IsShown()'), "click it: they open")
-check(ev('AlphaMinimapButton:GetFrameLevel() > WatchXMapButtons:GetFrameLevel()'), "…over the panel's background (not greyed under it)")
+check(ev('AlphaMinimapButton:GetFrameLevel() > WatchXMapButtons:GetFrameLevel()'), "…over the panel's background (not greyed or covered by it) – a layer of its own let go of")
+ex('AlphaMinimapButton:GetScript("OnEnter")(AlphaMinimapButton)')
+check(ev('AlphaMinimapButton.watxGlow') == True, "…pointed at: lit")
 obj = 'LibStub("LibDataBroker-1.1"):GetDataObjectByName("WatchXButtons")'
 check(ev(obj + '.icon') == "Interface\\AddOns\\WatchX\\Media\\logo", "…WatchX's own icon")
 ex('SETTINGS = nil; NS.ToggleSettings = function(k) SETTINGS = k end; ' + obj + '.OnClick(UIParent, "RightButton")')
@@ -84,6 +91,7 @@ check(ev('AlphaMinimapButton:GetParent() == WatchXMapButtons') and ev('NS.db.map
 # off: all of them back where they were
 ex('NS.MapButtons.Set(false)')
 check(ev('AlphaMinimapButton:GetParent() == Minimap') and ev('Beta_Minimap:GetParent() == Minimap') and ev('#NS.MapButtons.list') == 0, "off: every one back on the minimap")
+check(ev('AlphaMinimapButton.fixed') == True and ev('AlphaMinimapButton:GetFrameLevel()') < 5, "…its own layer again")
 ex('Beta_Minimap:SetPoint("CENTER", Minimap, "CENTER", 7, 7)')
 check(ev('(select(4, Beta_Minimap:GetPoint(1)))') == 7, "…their addons move them again")
 

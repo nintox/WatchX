@@ -62,6 +62,8 @@ function M.Take(b)
     local p = b:GetParent()
     if p ~= Minimap and p ~= MinimapBackdrop and p ~= MinimapCluster then return false end   -- (another addon has it)
     local h = { parent = p, points = {}, scale = b:GetScale(), alpha = b:GetAlpha(), strata = b:GetFrameStrata(), level = b:GetFrameLevel(),
+        fixedStrata = b.HasFixedFrameStrata and b:HasFixedFrameStrata() or false, fixedLevel = b.HasFixedFrameLevel and b:HasFixedFrameLevel() or false,
+        mouseover = b.showOnMouseover,
         start = b:GetScript("OnDragStart"), stop = b:GetScript("OnDragStop"), own = {} }
     for i = 1, b:GetNumPoints() do h.points[i] = { b:GetPoint(i) } end
     for _, k in ipairs(BLOCK) do h.own[k] = rawget(b, k) or false; b[k] = Nop end
@@ -70,8 +72,8 @@ function M.Take(b)
     Call(b, "SetParent", M.Panel())
     Call(b, "SetScale", 1)
     Call(b, "SetAlpha", 1)
-    if b.SetFrameStrata then b:SetFrameStrata("DIALOG") end
     M.Lift(b)
+    M.HoverMark(b)
     if b.RegisterForDrag then b:RegisterForDrag("LeftButton") end
     b:SetScript("OnDragStart", function(self) if IsShiftKeyDown() then M.dragging = self end end)
     b:SetScript("OnDragStop", function(self)
@@ -98,6 +100,9 @@ function M.Free(b, kept)
     b:SetAlpha(h.alpha or 1)
     if b.SetFrameStrata and h.strata then b:SetFrameStrata(h.strata) end
     if h.level and b.SetFrameLevel then b:SetFrameLevel(h.level) end
+    if h.fixedStrata and b.SetFixedFrameStrata then b:SetFixedFrameStrata(true) end
+    if h.fixedLevel and b.SetFixedFrameLevel then b:SetFixedFrameLevel(true) end
+    b.showOnMouseover = h.mouseover
     b:SetScript("OnDragStart", h.start)
     b:SetScript("OnDragStop", h.stop)
     M.Watch(b)
@@ -127,10 +132,40 @@ end
 
 -- over the panel's background, not under it (there they looked grey), and not faded (an icon that fades out until
 -- you point at the minimap: shown in full here)
+-- (many keep a layer of their own – "fixed": the game won't move them over anything – let go of while it's here)
 function M.Lift(b)
-    if b.SetFrameLevel then b:SetFrameLevel(M.Panel():GetFrameLevel() + 5) end
+    local p = M.Panel()
+    if b.HasFixedFrameStrata and b:HasFixedFrameStrata() then b:SetFixedFrameStrata(false) end
+    if b.HasFixedFrameLevel and b:HasFixedFrameLevel() then b:SetFixedFrameLevel(false) end
+    if b.SetFrameStrata then b:SetFrameStrata(p:GetFrameStrata()) end
+    if b.SetFrameLevel then b:SetFrameLevel(p:GetFrameLevel() + 5) end
+    b.showOnMouseover = false
     if b.fadeOut and b.fadeOut.Stop then b.fadeOut:Stop() end
     Call(b, "SetAlpha", 1)
+end
+-- the one the mouse is on: lit, so you see where you are
+local glow
+function M.HoverMark(b)
+    if b.watxGlow or not b.HookScript then return end
+    b.watxGlow = true
+    b:HookScript("OnEnter", function(self)
+        if not M.held[self] then return end
+        if not glow then
+            glow = CreateFrame("Frame", nil, M.Panel())
+            glow.tex = glow:CreateTexture(nil, "OVERLAY")
+            glow.tex:SetAllPoints()
+            glow.tex:SetTexture("Interface\\Buttons\\ButtonHilight-Square")
+            glow.tex:SetBlendMode("ADD")
+            glow:EnableMouse(false)
+        end
+        glow:SetFrameStrata(M.Panel():GetFrameStrata())
+        glow:SetFrameLevel(self:GetFrameLevel() + 10)
+        glow:ClearAllPoints()
+        glow:SetPoint("TOPLEFT", self, "TOPLEFT", 1, -1)
+        glow:SetPoint("BOTTOMRIGHT", self, "BOTTOMRIGHT", -1, 1)
+        glow:Show()
+    end)
+    b:HookScript("OnLeave", function() if glow then glow:Hide() end end)
 end
 
 -- every one not kept on the minimap: in here
