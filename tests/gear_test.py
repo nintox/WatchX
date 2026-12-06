@@ -426,6 +426,9 @@ ex('CHATLINES = {}; tick(26, 0.1)')
 said = " ".join(str(v) for v in ev('CHATLINES').values()) if ev('CHATLINES') else ""
 check("log is over" in said and "longest call" in said and "not WatchX" in said, "…for 25 s, then WatchX's own longest call in it")
 check(not ev('WatchXKeyLog:IsShown()'), "…and then its frame rests")
+kept = " ".join(str(v) for v in ev('NS.db.keyLog').values())
+check("key log" in kept and "Spell1234" in kept and "stood still" in kept and "longest call" in kept and "|c" not in kept,
+      "…every line kept with WatchX's settings, without colours (read after a /reload)")
 
 check(ev('_G["BINDING_NAME_CLICK WatchXTrinketKey13:Keybind"]') == "Use your left trinket" and ev('BINDING_HEADER_WATCHX') == "WatchX",
       "the game's Key Bindings: WatchX – Use your left / right trinket")

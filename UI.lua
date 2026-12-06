@@ -13878,14 +13878,44 @@ do (function()
 
     -- The game's own swing bar (Options: showSwingTimer): hidden while WatchX's bars are on (if you like – a tick in
     -- Settings), and put back as it was when you switch WatchX's off. A fight: done after it.
+    -- the game's bars themselves (Main Hand, Off Hand, Ranged): hidden too – the setting alone left them on screen
+    -- until the next login. One the game shows again meanwhile goes again; put back as they were when it's off.
+    local GAME_SWING = { "SwingTimerMainHandFrame", "SwingTimerOffHandFrame", "SwingTimerRangedFrame" }
+    local gameHid, gameWasShown = false, {}
+    local function GameBars(hide)
+        gameHid = false   -- (put back: its own OnShow mustn't hide it again)
+        for _, n in ipairs(GAME_SWING) do
+            local f = _G[n]
+            if type(f) == "table" and f.Hide and f.HookScript then
+                if not f.wxSwingHook then
+                    f.wxSwingHook = true
+                    f:HookScript("OnShow", function(self)
+                        if gameHid and not (InCombatLockdown() and self.IsProtected and self:IsProtected()) then pcall(self.Hide, self) end
+                    end)
+                end
+                if hide then
+                    if not f.wxSwingHid then f.wxSwingHid = true; gameWasShown[n] = f:IsShown() and true or nil end
+                    pcall(f.Hide, f)
+                elseif f.wxSwingHid then
+                    f.wxSwingHid = nil
+                    if gameWasShown[n] then pcall(f.Show, f) end
+                    gameWasShown[n] = nil
+                end
+            end
+        end
+        gameHid = hide and true or false
+    end
+    ns.SwingGameBars = GameBars   -- (tests)
     function BlizzBar()
-        if not db() or not GetCVar or not SetCVar then return end
-        local cur = GetCVar("showSwingTimer")
-        if cur == nil then return end   -- (a client without it)
+        if not db() then return end
         local d = db()
         local want = (d.swingTimer ~= false or d.wandTimer ~= false or (ns.CastWandOn and ns.CastWandOn()))
             and d.swingHideBlizz ~= false   -- (your shots in the cast bar count: the game's Ranged bar off too)
         if InCombatLockdown and InCombatLockdown() then return end
+        if want or gameHid then GameBars(want) end
+        if not GetCVar or not SetCVar then return end
+        local cur = GetCVar("showSwingTimer")
+        if cur == nil then return end   -- (a client without it)
         if want and cur ~= "0" then
             if pcall(SetCVar, "showSwingTimer", "0") then d.blizzSwingWas = cur end
         elseif not want and d.blizzSwingWas then

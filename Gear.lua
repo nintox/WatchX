@@ -275,7 +275,7 @@ function G.KeyButtons()
             b:HookScript("PostClick", function(self, btn, isDown)
                 G.lastPress = G.lastPress or {}
                 G.lastPress[self.slot] = { GetTime(), btn, isDown }
-                if G.logging then ns.Print(("  %.2f |cff40ff40%s trinket's key pressed|r (%s)"):format(GetTime() % 100, self.slot == 13 and "left" or "right", isDown and "down" or "up")) end
+                if G.logging then G.Say(("  %.2f |cff40ff40%s trinket's key pressed|r (%s)"):format(GetTime() % 100, self.slot == 13 and "left" or "right", isDown and "down" or "up")) end
                 G.PassiveNote(self.slot)
             end)
             G.keyBtns[slot] = b
@@ -1311,7 +1311,7 @@ local function SlotButton(parent, slot, name)
     b:SetAttribute("shift-type2", "macro")
     b:SetAttribute("shift-macrotext2", "")
     b:HookScript("OnClick", function(self, btn, down)
-        if G.logging then ns.Print(("  %.2f |cff40ff40%s clicked|r (%s, %s)"):format(GetTime() % 100, G.SLOTS[self.slot][1], tostring(btn), down and "down" or "up")) end
+        if G.logging then G.Say(("  %.2f |cff40ff40%s clicked|r (%s, %s)"):format(GetTime() % 100, G.SLOTS[self.slot][1], tostring(btn), down and "down" or "up")) end
         if not down then G.ToSettings(btn) end
     end)
     b.slot = slot
@@ -1640,6 +1640,12 @@ end
 -- stun …), you starting and stopping to move, and any moment the game itself stood still (no frame drawn) – then
 -- WatchX's own longest call in that time. To see what really happens when a trinket is pressed.
 G.LOG_S = 25
+-- each line in the chat, and kept with WatchX's settings (the last log only) – read after a /reload
+function G.Say(text)
+    ns.Print(text)
+    local d = ns.db
+    if G.logging ~= nil and d and type(d.keyLog) == "table" and #d.keyLog < 400 then d.keyLog[#d.keyLog + 1] = (tostring(text):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")) end
+end
 local function Name(id)
     local f = C_Spell and C_Spell.GetSpellName or GetSpellInfo
     local ok, n = pcall(f or function() end, id)
@@ -1648,7 +1654,7 @@ local function Name(id)
 end
 function G.KeyLog()
     if InCombatLockdown() then ns.Print("Gear: the key log – after the fight.") return end
-    local P = ns.Print
+    local P = G.Say
     local function T() return ("  %.2f "):format(GetTime() % 100) end
     local f = G.logF
     if not f then
@@ -1697,6 +1703,7 @@ function G.KeyLog()
     end
     f:Show()
     G.logging = true
+    if ns.db then ns.db.keyLog = { date("%Y-%m-%d %H:%M:%S") .. " key log" } end
     -- WatchX's own longest call: counted afresh for these seconds (the all-time one kept)
     local C = ns.cpu or {}
     local keepMax, keepLabel = C.max or 0, C.maxLabel
@@ -1711,10 +1718,10 @@ function G.KeyLog()
         f:EnableKeyboard(false)
         f:UnregisterAllEvents()
         f:Hide()
-        G.logging = nil
         local ms, label = C.max or 0, C.maxLabel
         P(("Gear: the key log is over. WatchX's longest call in it: |cffffd100%.1f ms|r (%s)%s"):format(ms, tostring(label or "none"),
             ms > 1000 and " – |cffff4040that's WatchX holding the game: send this to " .. tostring(ns.AUTHOR) .. "|r" or " – not WatchX holding the game"))
+        G.logging = nil
         if keepMax > ms then C.max, C.maxLabel = keepMax, keepLabel end
     end)
 end
