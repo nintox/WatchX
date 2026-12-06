@@ -2280,6 +2280,8 @@ local function BuildSettings()
     module("Move the game's windows", "drag Character, the quest log, a vendor … by the title – they stay  ·  Shift-right-click: back  ·  /wx snapback",
         function() return db().moveWindows == true end, function(v) if ns.SetMoveWindows then ns.SetMoveWindows(v) else db().moveWindows = v end end,
         function() if ns.SnapBackWindows then ns.SnapBackWindows() end end, function() return "Snap back" end)
+    module("The game's settings follow you", "the game's own combat text, nameplates, names, camera, auto loot … the same on all your PCs – kept with WatchX's, so the cloud sync takes them",
+        function() return db().gameSync ~= false end, function(v) if ns.GameSync then ns.GameSync.Set(v) else db().gameSync = v end end)
 
 
     section("LOOK")
@@ -22399,7 +22401,7 @@ do (function()
     local function Druid() return select(2, UnitClass("player")) == "DRUID" end
     local function Res() if ns.RefreshResources then ns.RefreshResources() end end
     local function Where(m) return function() return ns.Flow ~= nil and ns.Flow.Where() == m end end
-    local function SetWhere(m) return function(v) if v and ns.Flow then ns.Flow.SetWhere(m) end end end   -- (one of three: on stays on)
+    local function SetWhere(m) return function(v) if v and ns.Flow then ns.Flow.SetWhere(m) end end end   -- (one of two: on stays on)
     local PAGES = {
         { title = "Welcome to WatchX", logo = true,
           text = "A PvP addon for World of Warcraft: Forever.\n\nWatchX keeps an eye on the players around you, warns you about the ones that matter – kill on sight, bounties, stealth – and shares what you see with your guild and friends.\n\nThis guide takes a minute: one page for each part, with a picture and ticks to switch it on or off. You can change all of it later in the settings.",
@@ -22538,16 +22540,15 @@ do (function()
                     Res()
                 end) } },
         { title = "Combat text", img = "combat",
-          text = "Your hits, heals, loot, XP, reputation and honor rising on screen, each with its icon – in place of the game's own numbers. Your hits on your target show one of three ways: over it, in a place of your own, or as the game's own numbers.\n\nIn a fight too: +Combat / -Combat, a big KILLING BLOW, and a line when a buff is dispelled.",
+          text = "Your hits, heals, loot, XP, reputation and honor rising on screen, each with its icon – in place of the game's own numbers. Your hits on your target show one of two ways: the game's own numbers over the mob with WatchX's icon beside each, or in a place of your own.\n\nIn a fight too: +Combat / -Combat, a big KILLING BLOW, and a line when a buff is dispelled.",
           how = { "|cffffd100Settings > Combat text|r – where your hits show, each lane, the font and size",
                   "|cffffd100/wx flow test|r – a test · |cffffd100/wx kb · /wx dispel|r – the others",
                   "|cffffd100Unlock bars|r – move each lane, the wheel sizes it" },
           ticks = {
             Tick("Combat text", "hits, heals, loot, XP with icons – the game's own off", function() return db().flowOn == true end,
                 function(v) if ns.Flow then ns.Flow.Set(v) else db().flowOn = v end end),
-            Tick("…your hits over your target", "rising from the mob, an icon by each number", Where("target"), SetWhere("target")),
+            Tick("…the game's numbers, WatchX's icon", "the game draws your hits over the mob, WatchX the spell's icon by each", Where("game"), SetWhere("game")),
             Tick("…your hits in your own place", "a lane you drag anywhere (Unlock bars)", Where("lane"), SetWhere("lane")),
-            Tick("…the game's numbers (no icons)", "the game draws your hits – WatchX the rest", Where("game"), SetWhere("game")),
             Tick("…your pet's hits", "a little smaller, its face beside them", function() return db().flowPet ~= false end,
                 function(v) db().flowPet = v; if ns.Flow and ns.Flow.Refresh then ns.Flow.Refresh() end end),
             Tick("…your hits on other mobs too", "area spells and cleaves: each mob they hit", function() return db().flowAoe ~= false end,
@@ -22663,7 +22664,10 @@ do (function()
                 function(v) if ns.SetMinimapShown then ns.SetMinimapShown(v) end end),
             Tick("Move the game's windows", "drag Character, Talents … by the title – they stay",
                 function() return db().moveWindows == true end,
-                function(v) if ns.SetMoveWindows then ns.SetMoveWindows(v) else db().moveWindows = v end end) } },
+                function(v) if ns.SetMoveWindows then ns.SetMoveWindows(v) else db().moveWindows = v end end),
+            Tick("The game's settings follow you", "combat text, nameplates, camera … the same on all your PCs",
+                function() return db().gameSync ~= false end,
+                function(v) if ns.GameSync then ns.GameSync.Set(v) else db().gameSync = v end end) } },
     }
     ns.WizardPages = function() return PAGES end   -- (a test: every part of the settings has its tick here)
     local function Pages()
@@ -22867,6 +22871,12 @@ end)() end
 -- Every new feature gets a line here, and a tick in the setup guide.
 do (function()
     local NEWS = {   -- newest first
+        { v = "2.51.0", items = {
+            { "Combat text: the game's numbers with WatchX's icon", "Your hits on a mob can now be the game's own numbers – landing with the bolt, the killing blow too – with the spell's icon rising beside each. It replaces WatchX's own numbers over your target. Chosen, the game's numbers are switched on for you at every login, on every PC (they turned off on a new one). Settings > Combat text: The game's numbers, WatchX's icon; Icon beside the number moves the icon.",
+              "Interface\\Icons\\Ability_Hunter_SniperShot", function() if ns.Flow then ns.Flow.SetWhere("game"); if not ns.Flow.On() then ns.Flow.Set(true) end ns.OpenWindow("flow") end end },
+            { "The game's settings follow you", "The game keeps its own settings – combat text, nameplates, names over heads, camera, auto loot … – on each computer, out of the cloud sync's reach. WatchX now keeps them with its own: on another PC they're set the same at login. Graphics and sound stay each computer's own. Settings > WatchX: The game's settings follow you.",
+              "Interface\\Icons\\INV_Misc_Gear_01", function() if ns.OpenSettings then ns.OpenSettings() end end },
+        } },
         { v = "2.50.1", items = {
             { "Combat text: the killing blow stays up", "Your last hit on a mob or a player that dies no longer vanishes with its nameplate: your numbers over it stay where it fell, rising and fading as the others do.",
               "Interface\\Icons\\Ability_Warrior_Decisivestrike", function() if ns.OpenWindow then ns.OpenWindow("flow") end end },
@@ -22979,7 +22989,7 @@ do (function()
         } },
         { v = "2.48.6", items = {
             { "Combat text: over your target", "Your hits can now rise from your target itself – from its nameplate, like the game's own numbers – with WatchX's twist: each with its icon and its school's colour, fanned out left and right as they rise, crits big in the middle. Settings > Combat text > Over your target (it needs enemy nameplates; without one: the right lane).",
-              "Interface\\Icons\\Ability_Hunter_SniperShot", function() if ns.Flow then ns.db.flowOnTarget = true; if not ns.Flow.On() then ns.Flow.Set(true) end ns.OpenWindow("flow") end end },
+              "Interface\\Icons\\Ability_Hunter_SniperShot", function() if ns.Flow then ns.Flow.SetWhere("game"); if not ns.Flow.On() then ns.Flow.Set(true) end ns.OpenWindow("flow") end end },
             { "Combat text: your DoTs' ticks", "Damage over time shows each tick, not only the first – in a group too – with the spell's own icon: WatchX keeps an eye on your DoTs on your target. /wx flow why: the next hits the game tells of on your target, and whether they're shown.",
               "Interface\\Icons\\Spell_Shadow_AbominationExplosion", function() if ns.Flow then if not ns.Flow.On() then ns.Flow.Set(true) end ns.Flow.Demo() end end },
         } },

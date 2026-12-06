@@ -22,7 +22,7 @@ local function Plain(v)
 end
 F.DEF = { flowOn = false, flowBlizz = true, flowIn = true, flowPower = true, flowMiss = true, flowAuras = false,
     flowOut = true, flowGroupAll = false, flowSummary = true, flowNote = true, flowLoot = true, flowMoney = true,
-    flowXP = true, flowRep = true, flowHonor = true, flowSkill = true, flowIcons = true, flowOnTarget = false, flowPet = true, flowAoe = true, flowLand = true, flowGame = false, flowSize = 18, flowCrit = 1.75 }
+    flowXP = true, flowRep = true, flowHonor = true, flowSkill = true, flowIcons = true, flowPet = true, flowAoe = true, flowLand = true, flowGame = false, flowSize = 18, flowCrit = 1.75 }
 local function Opt(k)
     local d = db()
     local v = d and d[k]
@@ -32,18 +32,27 @@ end
 local function On() return Opt("flowOn") == true end
 F.On = On
 local function Want(k) return On() and Opt(k) ~= false end
--- Where your hits show – one of three: over your target (WatchX's own, each icon beside its number), in your own place
--- (the right lane, anywhere you drag it), or the game's own numbers over the mob (they land with the bolt; no icons)
+-- Where your hits show – one of two: in your own place (the right lane, anywhere you drag it), or the game's own
+-- numbers over the mob (they land with the bolt) with WatchX's icon of the spell beside them. (WatchX's own numbers over
+-- your target are gone: an old "over your target" is the game's numbers and the icon now.)
 function F.Where()
-    if Opt("flowGame") == true then return "game" end
-    return Opt("flowOnTarget") == true and "target" or "lane"
+    local d = db()
+    if d and d.flowOnTarget ~= nil then
+        if d.flowOnTarget == true then d.flowGame = true end
+        d.flowOnTarget = nil
+    end
+    return Opt("flowGame") == true and "game" or "lane"
 end
 function F.SetWhere(m)
     local d = db()
     d.flowGame = m == "game"
-    d.flowOnTarget = m == "target"
+    d.flowOnTarget = nil
     F.Refresh()
 end
+-- the game's numbers chosen: WatchX's icon by each (Icons off: the game's numbers alone)
+function F.GameIcons() return Opt("flowGame") == true and Opt("flowIcons") ~= false end
+-- how far left of the mob's middle the icon rises (Settings: Icon beside the number) – the game's number is in the middle
+function F.IconSide() return math.max(0, math.min(120, tonumber(Opt("flowIconSide")) or 40)) end
 local function Big(n)
     n = math.floor(n + 0.5)
     if BreakUpLargeNumbers then local ok, s = pcall(BreakUpLargeNumbers, n); if ok and s then return s end end
@@ -252,8 +261,8 @@ function F.Label(f)
     f.label:Set(f, "|cffffd100" .. F.LANES[f.key].title .. "|r · drag to move · wheel: size (" .. math.floor(Scale(f.key) * 100 + 0.5) .. "%)")
 end
 
--- Over your target: your hits rise from its nameplate (not one the game keeps from addons), one over the other – the
--- newest at the bottom, the older ones pushed up – crits big. No nameplate: the lane.
+-- The game's numbers chosen: your spell's icon rises from the mob's nameplate (not one the game keeps from addons) as
+-- the game's number does, one over the other – the newest at the bottom – a crit's big. No nameplate: none.
 function F.PlateOf(unit)
     if not (C_NamePlate and C_NamePlate.GetNamePlateForUnit) then return end
     local ok, plate = pcall(C_NamePlate.GetNamePlateForUnit, unit or "target")
@@ -263,59 +272,16 @@ function F.PlateOf(unit)
     if plate.IsShown and not plate:IsShown() then return end
     return plate
 end
--- a nameplate gone (the mob out of sight, dead): the lines on it with it
--- Your target's: where it fell kept a moment, for the killing blow the game tells of just after its nameplate goes
+-- a nameplate gone (the mob out of sight, dead): the icons on it with it (the game's own numbers see to the killing
+-- blow)
 function F.PlateGone(unit)
     local lane = lanes.out
-    local mine = Opt("flowOnTarget") == true and Plain(UnitIsUnit(unit, "target")) == true
-    if not (mine or (lane and lane.onPlates and lane.onPlates > 0)) then return end
+    if not (lane and lane.onPlates and lane.onPlates > 0) then return end
     local ok, plate = pcall(C_NamePlate.GetNamePlateForUnit, unit)
     if not ok or not plate then return end
-    local pin
-    if mine then
-        pin = F.Pin(plate)
-        F.fell = pin and { pin = pin, at = GetTime(), guid = Plain(UnitGUID(unit)) } or nil
-    end
-    if not lane then return end
     for l in pairs(lane.busy) do
-        if l.plate == plate then
-            pin = pin or F.Pin(plate)
-            if pin then   -- (the killing blow too: left to rise and fade where the mob fell, not gone with its nameplate)
-                l.plate = nil; lane.onPlates = math.max(0, (lane.onPlates or 1) - 1)
-                l.anchor, l.rel = pin, "CENTER"
-                l.dur, l.fadeAt = l.dur + F.HOLD, l.fadeAt + F.HOLD   -- (a moment longer before it fades: the last one seen)
-                l:ClearAllPoints()
-                Place(l, GetTime() - l.t0)
-            else
-                Finish(l)
-            end
-        end
+        if l.plate == plate then Finish(l) end
     end
-end
-F.HOLD = 0.25
--- where your target fell, if just now (and it's still the one you have, or none): the killing blow goes there
-function F.Fell()
-    local f = F.fell
-    if not f or GetTime() - f.at > 1.5 then return nil end
-    local g = Plain(UnitGUID("target"))
-    if g and f.guid and g ~= f.guid then return nil end
-    return f.pin
-end
--- where a nameplate's top was, on the screen: a spot of our own the lines on it go on from (a few, taken in turn)
-F.pins, F.pinN = {}, 0
-function F.Pin(plate)
-    local ok, x, top = pcall(function() local cx = plate:GetCenter(); return cx, plate:GetTop() end)
-    local es = ok and plate.GetEffectiveScale and plate:GetEffectiveScale()
-    x, top, es = Plain(x), Plain(top), Plain(es)
-    if type(x) ~= "number" or type(top) ~= "number" or type(es) ~= "number" then return nil end
-    F.pinN = F.pinN % 6 + 1
-    local pin = F.pins[F.pinN]
-    if not pin then pin = CreateFrame("Frame", nil, UIParent); pin:SetSize(1, 1); F.pins[F.pinN] = pin end
-    local u = Plain(UIParent:GetEffectiveScale())
-    if type(u) ~= "number" or u <= 0 then u = 1 end
-    pin:ClearAllPoints()
-    pin:SetPoint("CENTER", UIParent, "BOTTOMLEFT", x * es / u, top * es / u)
-    return pin
 end
 
 -- The icon and the words side by side, the two centred on the line – both placed on the line itself (a hidden number's
@@ -333,7 +299,8 @@ function F.Layout(l, plain, icon, size)
 end
 
 -- A line in a lane: o = { text | pre, n (a number – hidden ones too), post; rgb; icon (portrait: a unit's face); big;
--- small; unit (over your target: whose nameplate – your target's unless said); plate (the Test's stand-in) }. Each new
+-- small; only (just the icon, over the mob: by the game's own number); unit (whose nameplate – your target's unless
+-- said); plate (the Test's stand-in) }. Each new
 -- line starts at the bottom and pushes the ones still up over it, so they never sit on each other. Returns the line.
 function F.Add(k, o)
     if not LaneOn(k) then return nil end
@@ -349,7 +316,10 @@ function F.Add(k, o)
     local fk = (F.FontKey() or "bars") .. ":" .. (ns.BarFontKey and ns.BarFontKey() or "")
     if l.size ~= size or l.fontKey ~= fk then Font(l.fs, size); l.size, l.fontKey = size, fk end
     local shown, plain
-    if o.text then
+    if o.only then
+        l.fs:SetText("")
+        shown, plain = true, true
+    elseif o.text then
         l.fs:SetText(o.text)
         shown, plain = true, true
     else
@@ -378,19 +348,20 @@ function F.Add(k, o)
     -- where it starts: at the bottom – the newest always there – and the ones still up over the same place pushed up
     -- as far as needed, so the order reads from the top: the first, then the next … the last at the bottom
     local now, h = GetTime(), size + 6
-    local plate = k == "out" and Opt("flowOnTarget") == true and (o.plate or F.PlateOf(o.unit or "target")) or nil
-    local fell = not plate and k == "out" and Opt("flowOnTarget") == true and (o.unit or "target") == "target" and F.Fell()
+    local plate = o.only and (o.plate or F.PlateOf(o.unit or "target")) or nil
+    if o.only and not plate then lane.free[#lane.free + 1] = l return nil end   -- (no nameplate: the game's number alone)
     if l.plate then lane.onPlates = math.max(0, (lane.onPlates or 1) - 1) end
     l.plate = plate
-    local anchor = plate or fell or lane
+    local anchor = plate or lane
     if plate then lane.onPlates = (lane.onPlates or 0) + 1 end
     l.anchor, l.rel = anchor, plate and "TOP" or "CENTER"
-    local over = plate or fell
+    local over = plate
     l.y0 = over and (h * 0.5 - 8) or 0   -- (on a nameplate: from its top edge, rising a little – the game's own way)
     l.vy = def.rise * (over and 0.45 or 1) / def.dur   -- (all as fast: none overtakes another)
     -- another mob than your target: scattered to a side and drifting out a little, as the game's own do – mobs in a
     -- heap (their nameplates on each other) don't put their numbers on each other; your target's: one column
     l.x0, l.vx = 0, 0
+    if plate then l.x0 = -F.IconSide() end   -- (beside the game's number, not on it)
     if plate and o.unit and o.unit ~= "target" then
         local side = math.random() < 0.5 and -1 or 1
         l.x0 = side * (8 + math.random() * 34)
@@ -401,7 +372,6 @@ function F.Add(k, o)
     l.dur = def.dur * (o.big and 1.25 or 1)   -- (a crit stays a little longer)
     l.fadeT = math.min(0.7, l.dur / 3)
     l.fadeAt = l.dur - l.fadeT
-    if fell then l.dur, l.fadeAt = l.dur + F.HOLD, l.fadeAt + F.HOLD end
     local low, lowY
     for i = 1, nLive do
         local m = live[i]
@@ -886,13 +856,20 @@ function F.Combat(unit, action, flag, amount, school)
     end
     if unit ~= "target" or Opt("flowOut") == false then return end
     if Plain(UnitIsUnit("target", "player")) == true then return end   -- (you: the lane to you has it)
-    if Opt("flowGame") == true then   -- (the game's own numbers on your target: it draws them; your damage still summed)
-        if action == "WOUND" then
-            local mine, _, why, pet = F.Mine(school)
+    if Opt("flowGame") == true then   -- (the game's own numbers on your target: it draws them, WatchX the spell's icon by
+        -- each – as the bolt lands, the game's number with it; your damage still summed)
+        if action == "WOUND" or MISSES[action] then
+            local mine, icon, why, pet, wait = F.Mine(school)
             F.Why("target", action, amount, school, mine and "the game's own number shows it" or why)
             local v = Plain(amount)
-            if mine and F.fight.start and type(v) == "number" then
+            if action == "WOUND" and mine and F.fight.start and type(v) == "number" then
                 if pet then F.fight.pet = (F.fight.pet or 0) + v else F.fight.dmg = F.fight.dmg + v end
+            end
+            if mine and not pet and F.GameIcons() then
+                local crit = action == "WOUND" and (flag == "CRITICAL" or flag == "CRUSHING")
+                local sc = F.SCHOOL[school or 1]
+                icon = icon or (action == "WOUND" and sc and Icon(sc[4])) or nil
+                if icon then F.Later(wait, "out", { only = true, icon = icon, big = crit, small = action ~= "WOUND" }) end
             end
         end
         return
@@ -981,7 +958,7 @@ end
 -- group, others' hits on those are left out. Over your target: each rises from its own mob; else the right lane.
 F.lastHarm = nil   -- { id, icon, at, travel }: your last harmful cast
 function F.AoeOn()
-    return On() and Opt("flowOut") ~= false and Opt("flowGame") ~= true and Opt("flowAoe") ~= false
+    return On() and Opt("flowOut") ~= false and (Opt("flowGame") ~= true or F.GameIcons()) and Opt("flowAoe") ~= false
 end
 local function Threat(unit)   -- has it you on its threat list (a mob you're fighting)?
     if not UnitThreatSituation then return false end
@@ -1015,6 +992,14 @@ function F.AoeCombat(unit, action, flag, amount, school)
     local mine, icon, why = F.AoeMine(unit, school)
     F.Why(unit, action, amount, school, why)
     if not mine then return end
+    if Opt("flowGame") == true then   -- (the game's numbers: just the icon by each, on its mob)
+        local v = Plain(amount)
+        if action == "WOUND" and F.fight.start and type(v) == "number" then F.fight.dmg = F.fight.dmg + v end
+        local sc = F.SCHOOL[school or 1]
+        icon = icon or (action == "WOUND" and sc and Icon(sc[4])) or nil
+        if icon then F.Add("out", { only = true, icon = icon, small = true, unit = unit }) end
+        return
+    end
     if action == "WOUND" then
         local crit = flag == "CRITICAL" or flag == "CRUSHING"
         local sc = F.SCHOOL[school or 1]
@@ -1363,20 +1348,19 @@ function F.Blizz()
     -- An old "The game's own off" unticked no longer counts: the switch is gone, it was too easy to read the wrong way)
     local off = On()
     if off then
-        -- "The game's own numbers on your target": those left to the game (they land with the bolt) – only the words
-        -- over you off; one WatchX had switched off before: back as it was
+        -- "The game's numbers": those the game's, and switched ON – each login, on every PC (the game keeps them per
+        -- computer: a new one, or one where they were off, had none) – only the words over you off. What it was before
+        -- is kept, to put back when WatchX's combat text goes off.
         local game = Opt("flowGame") == true
         d.flowWas = type(d.flowWas) == "table" and d.flowWas or {}
         for _, base in ipairs(F.CVARS) do
             local mine = base == "enableFloatingCombatText" or not game
+            local want = mine and "0" or "1"
             for _, k in ipairs({ base, base .. "_v2" }) do
                 local v = GameHas(k)
-                if v and mine then
+                if v and v ~= want then
                     if d.flowWas[k] == nil then d.flowWas[k] = v end
-                    if v ~= "0" then pcall(SetCVar, k, "0") end
-                elseif v and d.flowWas[k] ~= nil then
-                    pcall(SetCVar, k, d.flowWas[k])
-                    d.flowWas[k] = nil
+                    pcall(SetCVar, k, want)
                 end
             end
         end
@@ -1403,6 +1387,7 @@ end
 
 -- ---------------------------------------------------------------- on, off, unlocked, a test
 function F.Refresh()
+    F.Where()   -- (an old "over your target": the game's numbers and the icon now)
     F.PetWatch()
     if F.HearFoes then F.HearFoes() end
     if F.HearAoe then F.HearAoe() end
@@ -1446,12 +1431,13 @@ ns.FlowMove = F.Move
 function F.Sample()
     if not On() then return end
     local s = F.SCHOOL
-    local P = F.Where() == "target" and Opt("flowOut") ~= false and F.TestPlate(4) or nil   -- (over your target: there)
-    F.Add("out", { n = 482, rgb = { s[16][1], s[16][2], s[16][3] }, icon = Icon("Spell_Frost_FrostBolt02"), plate = P })
+    local P = F.GameIcons() and Opt("flowOut") ~= false and F.TestPlate(4) or nil   -- (the game's numbers: the icons there)
+    local G = F.Where() == "game" or nil
+    F.Add("out", { n = 482, rgb = { s[16][1], s[16][2], s[16][3] }, icon = Icon("Spell_Frost_FrostBolt02"), plate = P, only = G })
     F.Add("in", { pre = "-", n = 213, rgb = F.C.hurt, icon = MELEE })
     if C_Timer then
         C_Timer.After(0.35, function()
-            ns.Safe("combat text", F.Add, "out", { n = 1206, post = "!", rgb = F.C.crit, big = true, icon = Icon("Spell_Fire_FlameBolt"), plate = P })
+            ns.Safe("combat text", F.Add, "out", { n = 1206, post = "!", rgb = F.C.crit, big = true, icon = Icon("Spell_Fire_FlameBolt"), plate = P, only = G })
             ns.Safe("combat text", F.Add, "in", { pre = "-", n = 480, rgb = F.C.hurtCrit, big = true, icon = Icon("Spell_Fire_FlameBolt") })
         end)
     end
@@ -1495,15 +1481,18 @@ function F.TestPlate(hold)
     C_Timer.After(hold or 8, function() if d.token == token then d:Hide() end end)
     return d
 end
--- /wx flow test and the Test button: a little of each, one after another – your hits where you chose (over your
--- target: on it, or on a stand-in; the game's own numbers: none of ours), hits on you, what you get
+-- /wx flow test and the Test button: a little of each, one after another – your hits where you chose (the game's own
+-- numbers: just WatchX's icons, on your target or a stand-in), hits on you, what you get
 function F.Demo()
     if not On() then ns.Print("Combat text is off – Settings > Combat text, or /wx flow on.") return end
     local C, s = F.C, F.SCHOOL
     local where = F.Where()
-    local P = where == "target" and Opt("flowOut") ~= false and F.TestPlate(7.5) or nil
+    local P = F.GameIcons() and Opt("flowOut") ~= false and F.TestPlate(7.5) or nil
     local function out(o)
-        if where == "game" then return end
+        if where == "game" then
+            if not P or not o.icon then return end
+            o.only = true
+        end
         o.plate = P
         F.Add("out", o)
         local d = F.dummy
@@ -1530,11 +1519,10 @@ function F.Demo()
         function() F.Add("note", { text = "4 120 damage  ·  156 DPS  ·  0:26", rgb = C.sum, icon = Icon("Ability_DualWield") }) end,
     }
     for i, fn in ipairs(steps) do C_Timer.After((i - 1) * 0.35, function() ns.Safe("combat text", fn) end) end
-    if where == "target" then
-        ns.Print("Combat text: a test – your hits over " .. ((P and P ~= F.dummy) and "your target" or "a stand-in target (target a mob to see them on it)")
+    if where == "game" then
+        ns.Print("Combat text: a test – your hits are the game's own numbers over the mob, WatchX's icon by each"
+            .. (P and (P ~= F.dummy and " (on your target)" or " (on a stand-in: target a mob and hit it to see the game's numbers too)") or "")
             .. ", hits on you on the left, what you get on top.")
-    elseif where == "game" then
-        ns.Print("Combat text: a test – your hits are the game's own over the mob (Settings > Combat text), hits on you on the left, what you get on top.")
     else
         ns.Print("Combat text: a test – to you on the left, from you on the right, what you get on top. Unlock bars to move each, the wheel for its size.")
     end
@@ -1603,7 +1591,7 @@ function ns.BuildFlowSettings()
     th:SetPoint("LEFT", test, "RIGHT", 10, 0)
     th:SetText("how it looks where you chose: hits, a crit, a DoT, your pet, hits on you, loot  ·  /wx flow test")
     y = y - 34
-    heading("WHERE YOUR HITS SHOW  |cff999999(one of three – Test to see each)|r")
+    heading("WHERE YOUR HITS SHOW  |cff999999(one of two – Test to see each)|r")
     local function where(m, lab, hint)
         local cb, _, rowH = ns.SwitchRow(page, L - 4, y + 2, lab, hint)
         cb:SetScript("OnClick", function() F.SetWhere(m) end)   -- (the one that's on, clicked: stays on)
@@ -1611,9 +1599,9 @@ function ns.BuildFlowSettings()
         page["where_" .. m] = cb
         y = y - rowH
     end
-    where("target", "Over your target", "rising from the mob like the game's own, newest at the bottom, an icon by each number  ·  nameplates (V)")
+    where("game", "The game's numbers, WatchX's icon", "the game's own numbers over the mob – exactly as the bolt lands, the killing blow too – "
+        .. "and the spell's icon rising beside each  ·  nameplates (V)  ·  switched on for you on every PC")
     where("lane", "In your own place", "the right lane – anywhere you like: Unlock bars, drag it; the wheel: its size")
-    where("game", "The game's numbers (no icons)", "the game's own damage numbers over the mob, as without WatchX – exactly as the bolt lands; WatchX the rest")
     heading("TO YOU  |cff999999(the left lane)|r")
     check("Hits and heals on you", "hits in red (crits big) – the school's icon, heals in green", "flowIn")
     check("Mana, rage and energy", "what you get – in your power's colour", "flowPower")
@@ -1669,7 +1657,7 @@ function ns.BuildFlowSettings()
         y = y - 34
     end
     heading("LOOK")
-    check("Icons", "beside each line", "flowIcons")
+    check("Icons", "beside each line – and by the game's numbers over the mob, when those are chosen", "flowIcons")
     local function stepper(lab, hint, key, def, step, lo, hi, fmt, getf, setf)
         local l = page:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
         l:SetPoint("TOPLEFT", page, "TOPLEFT", L + 4, y - 4)
@@ -1713,11 +1701,13 @@ function ns.BuildFlowSettings()
     stepper("Text size", "10 – 40 · normal 18 – all of it; each part its own size below", "flowSize", 18, 2, 10, 40)
     local function pct(v) return math.floor(v * 100 + 0.5) .. "%" end
     for _, s in ipairs({ { "in", "Size: to you", "hits and heals on you (left) · normal 100%" },
-        { "out", "Size: from you", "your hits, over your target or in their own place · normal 100%" },
+        { "out", "Size: from you", "your hits in their own place – the icons by the game's numbers too · normal 100%" },
         { "note", "Size: what you get", "loot, XP, money … (top) · normal 100%  ·  also: Unlock bars, the wheel" } }) do
         stepper(s[2], s[3], nil, 1, 0.1, 0.5, 2, pct, function() return F.LaneScale(s[1]) end, function(v) F.SetLaneScale(s[1], v) end)
     end
     stepper("Crits: from you", "how much bigger your crit is, with a pop · normal 175%", "flowCrit", 1.75, 0.15, 1.2, 2.6, pct)
+    stepper("Icon beside the number", "the game's numbers: how far left of the mob's middle its icon rises · normal 40 px", nil, 40, 5, 0, 120,
+        function(v) return v .. " px" end, F.IconSide, function(v) db().flowIconSide = v end)
     stepper("Crits: to you", "a crit on you (left) · 100%: as big as a hit, no pop · normal: as yours", nil, 1.75, 0.15, 1, 2.6, pct,
         function() return F.CRIT("in") end, function(v) db().flowCritIn = v end)
     local key = page:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
