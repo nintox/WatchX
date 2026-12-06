@@ -375,7 +375,10 @@ check("press a key" in str(ev('WatchXGearOptions.keyBtns[1]:GetText()')), "Trink
 ex('local kb = WatchXGearOptions.keyBtns[1]; kb:GetScript("OnKeyDown")(kb, "LSHIFT")')
 check("press a key" in str(ev('WatchXGearOptions.keyBtns[1]:GetText()')), "…Shift alone: still waiting")
 ex('CHATLINES = {}; local kb = WatchXGearOptions.keyBtns[1]; kb:GetScript("OnKeyDown")(kb, "F")')
-check(ev('BINDS["F"]') == "CLICK WatchXGearTrinket1:LeftButton" and ev('SAVED') is True, "…F: your left trinket's key (saved)")
+check(ev('BINDS["F"]') == "JUMP" and "F again?" in str(ev('WatchXGearOptions.keyBtns[1]:GetText()')),
+      "…F (Jump): not taken by mistake – press it again?")
+ex('local kb = WatchXGearOptions.keyBtns[1]; kb:GetScript("OnKeyDown")(kb, "F")')
+check(ev('BINDS["F"]') == "CLICK WatchXGearTrinket1:LeftButton" and ev('SAVED') is True, "…again: your left trinket's key (saved)")
 check("Left: " in str(ev('WatchXGearOptions.keyBtns[1]:GetText()')) and "F" in str(ev('WatchXGearOptions.keyBtns[1]:GetText()')), "…the button says it")
 check(str(ev('WatchXGearTrinket1.hotkey:GetText()')) == "F", "…and it's on the trinket's button")
 said = " ".join(str(v) for v in ev('CHATLINES').values()) if ev('CHATLINES') else ""
@@ -385,7 +388,25 @@ check(ev('BINDS["SHIFT-2"]') == "CLICK WatchXGearTrinket2:LeftButton" and str(ev
 ex('local kb = WatchXGearOptions.keyBtns[1]; kb:GetScript("OnClick")(kb, "LeftButton"); kb:GetScript("OnKeyDown")(kb, "ESCAPE")')
 check(ev('BINDS["F"]') == "CLICK WatchXGearTrinket1:LeftButton" and "press" not in str(ev('WatchXGearOptions.keyBtns[1]:GetText()')), "Esc: never mind – the key kept")
 ex('local kb = WatchXGearOptions.keyBtns[1]; kb:GetScript("OnClick")(kb, "RightButton")')
-check(ev('BINDS["F"]') is None and str(ev('WatchXGearTrinket1.hotkey:GetText()')) == "" and "none" in str(ev('WatchXGearOptions.keyBtns[1]:GetText()')), "right-click: no key")
+check(ev('BINDS["F"]') == "JUMP" and str(ev('WatchXGearTrinket1.hotkey:GetText()')) == "" and "none" in str(ev('WatchXGearOptions.keyBtns[1]:GetText()')),
+      "right-click: no key – and F jumps again")
+# waiting only while the mouse is on it: W pressed after it left walks, as always
+ex('local kb = WatchXGearOptions.keyBtns[1]; kb:GetScript("OnClick")(kb, "LeftButton"); kb:GetScript("OnLeave")(kb)')
+check("press" not in str(ev('WatchXGearOptions.keyBtns[1]:GetText()')) and not ev('WatchXGearOptions.keyBtns[1].waiting'), "the mouse off the button: no longer waiting")
+# 2.51's first try: W and S taken (or left doing nothing) – back to walking, once
+ex(r"""BINDS = { W = "CLICK WatchXGearTrinket1:LeftButton", BUTTON4 = "CLICK WatchXGearTrinket1:LeftButton", BUTTON5 = "CLICK WatchXGearTrinket2:LeftButton", A = "TURNLEFT" }
+NS.db.gearKeyFix = nil; CHATLINES = {}; NS.Gear.FixMoveKeys()""")
+check(ev('BINDS.W') == "MOVEFORWARD" and ev('BINDS.S') == "MOVEBACKWARD" and ev('BINDS.A') == "TURNLEFT" and ev('BINDS.BUTTON4') == "CLICK WatchXGearTrinket1:LeftButton",
+      "W (on a trinket) and S (nothing) move you again; the trinkets keep Mouse 4 / 5")
+ex('BINDS.W = nil; NS.Gear.FixMoveKeys()')
+check(ev('BINDS.W') is None, "…once only")
+ex('BINDS = { BUTTON4 = "CLICK WatchXGearTrinket1:LeftButton" }')
+check(str(ev('WatchXGearTrinket1.hotkey:GetText()')) in ("", "M4"), "(Mouse 4 on it)")
+ex('NS.Gear.Paint()')
+check(str(ev('WatchXGearTrinket1.hotkey:GetText()')) == "M4", "Mouse 4 on the left trinket: M4 on its button")
+ex('CHATLINES = {}; local b = WatchXGearTrinket1; b:GetScript("PostClick")(b, "LeftButton", true); NS.Gear.KeysReport()')
+said = " ".join(str(v) for v in ev('CHATLINES').values()) if ev('CHATLINES') else ""
+check("BUTTON4" in said and "last press" in said and "down" in said, "/wx gear keys: each key, its button, the last press that reached it")
 check(ev('_G["BINDING_NAME_CLICK WatchXGearTrinket1:LeftButton"]') == "Use your left trinket" and ev('BINDING_HEADER_WATCHX') == "WatchX",
       "the game's Key Bindings: WatchX – Use your left / right trinket")
 bx = open("../Bindings.xml", encoding="utf-8").read()

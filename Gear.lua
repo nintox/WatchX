@@ -260,25 +260,75 @@ function G.ShortKey(k)
         :gsub("BUTTON", "M"):gsub("NUMPAD", "N")
     return k
 end
--- key: "F", "SHIFT-2" … (nil: no key). Out of a fight only (the game's rule); what had the key is said.
+-- what a key does now, in words ("Move Forward"), or nil: nothing
+function G.KeyAction(key)
+    if not (key and GetBindingAction) then return nil end
+    local ok, act = pcall(GetBindingAction, key)
+    if not (ok and type(act) == "string" and act ~= "") then return nil end
+    local okT, nm = false, nil
+    if GetBindingText then okT, nm = pcall(GetBindingText, act, "BINDING_NAME_") end
+    return act, (okT and type(nm) == "string" and nm ~= "") and nm or act
+end
+-- key: "F", "SHIFT-2" … (nil: no key). Out of a fight only (the game's rule). A key that did something else is
+-- said, and remembered: taken off the trinket later, it does that again (W walks again).
 function G.SetKey(slot, key)
     local cmd = G.KEYCMD[slot]
     if not (cmd and SetBinding) then return false end
     if InCombatLockdown() then ns.Print("Gear: a key can be set after the fight.") return false end
+    local was = type(db().gearKeyWas) == "table" and db().gearKeyWas or {}
+    db().gearKeyWas = was
     local ok, a, b = pcall(GetBindingKey, cmd)
-    if ok then for _, k in ipairs({ a, b }) do pcall(SetBinding, k, nil) end end
+    if ok then
+        for _, k in ipairs({ a, b }) do
+            if k ~= key then pcall(SetBinding, k, was[k]); was[k] = nil end   -- (back to what it did – or nothing)
+        end
+    end
     if key then
-        local okA, was = pcall(GetBindingAction, key)
-        if okA and type(was) == "string" and was ~= "" and was ~= cmd then
-            local okT, nm = false, nil
-            if GetBindingText then okT, nm = pcall(GetBindingText, was, "BINDING_NAME_") end
-            ns.Print(("Gear: %s was %s – now your %s trinket."):format(key, tostring(okT and nm or was), slot == 13 and "left" or "right"))
+        local act, nm = G.KeyAction(key)
+        if act and act ~= cmd and act ~= G.KEYCMD[13] and act ~= G.KEYCMD[14] then
+            was[key] = act
+            ns.Print(("Gear: %s was %s – now your %s trinket (take it off and it's %s again)."):format(key, nm, slot == 13 and "left" or "right", nm))
         end
         pcall(SetBinding, key, cmd)
     end
     if SaveBindings and GetCurrentBindingSet then pcall(SaveBindings, GetCurrentBindingSet()) end
     G.Layout()
     return true
+end
+
+-- (2.51's first try took the keys you pressed while it waited – W and S – and left them doing nothing when you
+-- picked others: once, the keys that move you back to moving you, if a trinket has them or they do nothing now)
+function G.FixMoveKeys()
+    local d = db()
+    if not d or d.gearKeyFix or InCombatLockdown() or not (GetBindingAction and SetBinding) then return end
+    d.gearKeyFix = 1
+    local MOVE = { W = "MOVEFORWARD", S = "MOVEBACKWARD", A = "TURNLEFT", D = "TURNRIGHT", Q = "STRAFELEFT", E = "STRAFERIGHT", SPACE = "JUMP" }
+    local used = G.Key(13) or G.Key(14)
+    local fixed = {}
+    for k, act in pairs(MOVE) do
+        local ok, now = pcall(GetBindingAction, k)
+        if ok and (now == G.KEYCMD[13] or now == G.KEYCMD[14] or (used and now == "" and (k == "W" or k == "S"))) then
+            pcall(SetBinding, k, act)
+            fixed[#fixed + 1] = k
+        end
+    end
+    if #fixed == 0 then return end
+    table.sort(fixed)
+    if SaveBindings and GetCurrentBindingSet then pcall(SaveBindings, GetCurrentBindingSet()) end
+    ns.Print("Gear: " .. table.concat(fixed, ", ") .. " move you again – a trinket key had taken them. Sorry!")
+end
+-- a trinket with no Use: – pressing it (its key or a click) does nothing: said once
+G.passiveSaid = {}
+function G.PassiveNote(slot)
+    local id = Worn(slot)
+    if not id or G.passiveSaid[id] then return end
+    local f = (C_Item and C_Item.GetItemSpell) or GetItemSpell
+    if not f then return end
+    local ok, nm, sid = pcall(f, id)
+    if not ok or (issecretvalue and (issecretvalue(nm) or issecretvalue(sid))) then return end
+    if nm or sid then return end   -- (it has one)
+    G.passiveSaid[id] = true
+    ns.Print("Gear: " .. G.Name(id) .. " has no Use: – nothing to press (what it does, it does by itself).")
 end
 
 -- ---------------------------------------------------------------- wearing: one swap at a time, the game's locks let go
@@ -1312,6 +1362,11 @@ local function BuildActive()
         b.hotkey = b.frame:CreateFontString(nil, "OVERLAY", "NumberFontNormalSmallGray")
         b.hotkey:SetPoint("TOPRIGHT", b, "TOPRIGHT", -EDGE_PAD - 1, -EDGE_PAD - 2)
         b.hotkey:SetJustifyH("RIGHT")
+        b:HookScript("PostClick", function(self, btn, down)
+            G.lastPress = G.lastPress or {}
+            G.lastPress[self.slot] = { GetTime(), btn, down }
+            if btn == "LeftButton" then G.PassiveNote(self.slot) end
+        end)
     end
     return active
 end
@@ -1502,10 +1557,31 @@ function G.SetOpt(k, v)
     if ns.IsMoving and ns.IsMoving() then G.Move(true) end
 end
 
--- /wx gear [name | sets]
+-- /wx gear keys: the trinket keys as the game has them – each key, what it does, the last press that reached its button
+function G.KeysReport()
+    local P = ns.Print
+    local ok, down = pcall(GetCVarBool or function() end, "ActionButtonUseKeyDown")
+    P("Gear keys: (the game's \"cast on key down\": " .. tostring(ok and down) .. ")")
+    for _, slot in ipairs({ 13, 14 }) do
+        local okK, a, b = pcall(GetBindingKey or function() end, G.KEYCMD[slot])
+        local keys = {}
+        for _, k in ipairs({ okK and a or nil, okK and b or nil }) do keys[#keys + 1] = k .. " (" .. tostring(select(2, G.KeyAction(k))) .. ")" end
+        local btn = _G[slot == 13 and "WatchXGearTrinket1" or "WatchXGearTrinket2"]
+        local last = G.lastPress and G.lastPress[slot]
+        local id = Worn(slot)
+        P(("  %s: %s · its button: %s · last press: %s · %s"):format(slot == 13 and "Left" or "Right",
+            #keys > 0 and table.concat(keys, ", ") or "no key",
+            btn and (btn:IsShown() and "there" or "there, hidden") or "|cffff6060not made|r",
+            last and (("%.0f s ago (%s, %s)"):format(GetTime() - last[1], tostring(last[2]), last[3] == nil and "-" or (last[3] and "down" or "up"))) or "none",
+            id and G.Name(id) or "no trinket"))
+    end
+end
+
+-- /wx gear [name | sets | keys]
 function G.Slash(rest)
     rest = ns.Trim and ns.Trim(tostring(rest or "")) or tostring(rest or "")
     if rest == "" then ns.OpenWindow("gear") return end
+    if rest:lower() == "keys" then G.KeysReport() return end
     if rest:lower() == "sets" or rest:lower():match("^save") then G.OpenManager() return end
     G.Wear(rest)
 end
@@ -1524,6 +1600,7 @@ ev:SetScript("OnEvent", function(_, e)
     if not db() or not G.On() then return end
     K = K or ns.Kit
     if e == "PLAYER_ENTERING_WORLD" then
+        if C_Timer then C_Timer.After(3, function() ns.Safe("gear", G.FixMoveKeys) end) end
         G.Scan(); G.mounted = Mounted()
         ns.Safe("gear", G.Layout); G.Tick()
         -- (your action bars put in place a moment after: their size and spacing read again then)
@@ -1666,16 +1743,29 @@ function ns.BuildGearSettings()
             local side = slot == 13 and "Left" or "Right"
             local function paint()
                 local k = G.Key(slot)
-                K.SetText(kb, kb.waiting and (side .. ": |cffffd100press a key…|r")
-                    or (side .. ": " .. (k and ("|cffffffff" .. k .. "|r") or "|cff9d9d9dnone|r")))
+                if kb.sure then K.SetText(kb, side .. ": |cffff8040" .. kb.sure .. " again?|r")
+                elseif kb.waiting then K.SetText(kb, side .. ": |cffffd100press a key…|r")
+                else K.SetText(kb, side .. ": " .. (k and ("|cffffffff" .. k .. "|r") or "|cff9d9d9dnone|r")) end
             end
             local function stop()
-                kb.waiting = nil
+                kb.waiting, kb.sure = nil, nil
                 kb:EnableKeyboard(false)
                 if kb.SetPropagateKeyboardInput then pcall(kb.SetPropagateKeyboardInput, kb, true) end
                 paint()
             end
+            -- a key that already does something (W: Move Forward): only when pressed twice – never by mistake
             local function set(key)
+                local act, nm = G.KeyAction(key)
+                if act and act ~= G.KEYCMD[13] and act ~= G.KEYCMD[14] and kb.sure ~= key then
+                    kb.sure = key
+                    paint()
+                    GameTooltip:SetOwner(kb, "ANCHOR_TOP")
+                    GameTooltip:SetText(key .. " is " .. nm, 1, 0.5, 0.25)
+                    GameTooltip:AddLine("Press it again to make it your " .. side:lower() .. " trinket's key instead – or press another key.", 1, 1, 1, true)
+                    GameTooltip:Show()
+                    return
+                end
+                GameTooltip:Hide()
                 stop()
                 G.SetKey(slot, key)
                 for _, fn in ipairs(refresh) do fn() end
@@ -1702,13 +1792,22 @@ function ns.BuildGearSettings()
                 end
             end)
             kb:SetScript("OnHide", function(self) if self.waiting then stop() end end)
+            -- waiting only while the mouse is on it: the keys you move with stay yours
+            kb:HookScript("OnLeave", function(self) if self.waiting then stop(); GameTooltip:Hide() end end)
+            kb:HookScript("OnEnter", function(self)
+                if self.waiting then return end
+                GameTooltip:SetOwner(self, "ANCHOR_TOP")
+                GameTooltip:SetText((slot == 13 and "Left" or "Right") .. " trinket's key")
+                GameTooltip:AddLine("Click, then – with the mouse still on this button – press the key, or Mouse 4 / 5. Esc: never mind. Right-click: no key.", 1, 1, 1, true)
+                GameTooltip:Show()
+            end)
             kb.stop, kb.slot = stop, slot
             page.keyBtns[i] = kb
             refresh[#refresh + 1] = paint
         end
         local h3 = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
         h3:SetPoint("LEFT", page.keyBtns[2], "RIGHT", 10, 0)
-        h3:SetText("click, then press the key · right-click: none")
+        h3:SetText("click, then press the key – the mouse on it · right-click: none")
         y = y - 30
     end
     heading("GEAR BAR SLOTS  |cff999999(a button for each – your trinkets have their own bar)|r")
