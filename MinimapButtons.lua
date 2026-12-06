@@ -2,7 +2,7 @@
 -- minimap buttons (WatchX's own too). Click it: they open beside it, in WatchX's look, a few in a row (closed again
 -- 10 s after the mouse left them); right-click:
 -- the settings. All of them to begin with; one you want on the minimap again: Shift-drag it out of there (it follows
--- the mouse). Shift-drag one on the minimap onto the panel or this button: in it again. Ctrl-click: each of them, ticked while it's in here – a click
+-- the mouse; on the minimap where you let go). Shift-drag one on the minimap onto the panel or this button: in it again. Ctrl-click: each of them, ticked while it's in here – a click
 -- moves it, and "Gather them all".
 -- A button another addon has already taken off the minimap is left to that addon.
 local _, ns = ...
@@ -130,6 +130,51 @@ function M.Watch(b)
     end)
 end
 
+-- ---------------------------------------------------------------- on the minimap: where you let go of it
+-- the way from the minimap's middle to the mouse (in degrees, as the minimap-icon library keeps it)
+function M.CursorAngle()
+    if not (Minimap and Minimap.GetCenter) then return nil end
+    local mx, my = Minimap:GetCenter()
+    if not (mx and my) then return nil end
+    local px, py = GetCursorPosition()
+    local s = Minimap:GetEffectiveScale() or 1
+    if s <= 0 then s = 1 end
+    local atan2 = math.atan2 or math.atan
+    return math.deg(atan2((py or 0) / s - my, (px or 0) / s - mx)) % 360
+end
+-- round the minimap's edge to that side: the library's own way for its buttons (kept by their addon); another one
+-- as far out as it was (kept by WatchX, set again at login)
+function M.PutAt(b, a)
+    if not a then return end
+    local I = LibStub and LibStub("LibDBIcon-1.0", true)
+    local n = Name(b) or "?"
+    if n:match("^LibDBIcon10_") and I and I.SetButtonToPosition then
+        if type(b.db) == "table" then b.db.minimapPos = a else b.minimapPos = a end
+        pcall(I.SetButtonToPosition, I, b, a)
+        return
+    end
+    local r
+    local mx, my = Minimap:GetCenter()
+    local bx, by = b:GetCenter()
+    local ms, bs = Minimap:GetEffectiveScale() or 1, b:GetEffectiveScale() or 1
+    if mx and bx and ms > 0 then
+        local dx, dy = bx * bs / ms - mx, by * bs / ms - my
+        r = math.sqrt(dx * dx + dy * dy)
+    end
+    if not r or r < 10 then r = (Minimap:GetWidth() or 140) / 2 + 10 end
+    local d = db()
+    d.mapSpot = type(d.mapSpot) == "table" and d.mapSpot or {}
+    d.mapSpot[n] = { a = a, r = r }
+    M.Spot(b, a, r)
+end
+function M.Spot(b, a, r)
+    local ms, bs = Minimap:GetEffectiveScale() or 1, b:GetEffectiveScale() or 1
+    local k = bs > 0 and ms / bs or 1
+    local rad = math.rad(a)
+    b:ClearAllPoints()
+    b:SetPoint("CENTER", Minimap, "CENTER", r * math.cos(rad) * k, r * math.sin(rad) * k)
+end
+
 -- ---------------------------------------------------------------- dragged: under the mouse, out or in
 -- (moved only while one is dragged; a line under it says where it goes if you let go here)
 local drag
@@ -163,7 +208,7 @@ function M.Follow()
     t:ClearAllPoints()
     t:SetPoint("TOP", b, "BOTTOM", 0, -2)
     if over then t:SetText(inside and "|cff40ff40Stays in here|r" or "|cff40ff40Into WatchX's button|r")
-    else t:SetText(inside and "|cffffd100Out: on the minimap|r" or "|cffffd100Back where it was|r") end
+    else t:SetText("|cffffd100On the minimap, here|r") end
 end
 function M.StartDrag(b)
     if M.dragging or not M.On() then return end
@@ -202,9 +247,14 @@ function M.StopDrag(b)
     if M.held[b] then
         if over then   -- (let go on the panel: stays in)
             Call(b, "SetParent", M.Panel()); Call(b, "SetScale", 1); M.Lift(b); M.Layout()
-        else M.Free(b, true) end
+        else
+            local a = M.CursorAngle()
+            M.Free(b, true)
+            M.PutAt(b, a)
+        end
         return
     end
+    local a = not over and M.CursorAngle() or nil
     local f = b.watxFrom
     b.watxFrom = nil
     if f then   -- (where it was on the minimap, first – in here from there)
@@ -222,6 +272,7 @@ function M.StopDrag(b)
         M.Gather(b)
         if panel:IsShown() then M.Place() end
     else
+        M.PutAt(b, a)
         M.Layout()
     end
 end
@@ -290,7 +341,12 @@ function M.Scan()
     local n = 0
     for _, b in ipairs(M.Found()) do
         if not M.held[b] then
-            if free[Name(b) or "?"] then M.Watch(b)
+            if free[Name(b) or "?"] then
+                M.Watch(b)
+                local sp = type(db().mapSpot) == "table" and db().mapSpot[Name(b) or "?"]
+                if sp and not b.watxSpot and not (Name(b) or ""):match("^LibDBIcon10_") then
+                    b.watxSpot = true; M.Spot(b, sp.a, sp.r)
+                end
             elseif M.Take(b) then n = n + 1 end
         end
     end
