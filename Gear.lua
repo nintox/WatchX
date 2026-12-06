@@ -4,7 +4,7 @@
 --   Trinkets you wear: your two trinkets – click to use them (in a fight too); hover: the others to swap in.
 --   All your trinkets: every trinket you have, always open, where you put it – left-click: in your left trinket slot,
 --     right-click: in your right one. Shift-click: in (or out of) that slot's queue.
---   Sets: what you wear saved under a name, worn again with a click (the Sets button, Settings, /wx gear <name>).
+--   Gear sets: the game's own (made in its Equipment Manager) as buttons on the screen – click one to wear it.
 --   Trinket queue: when the trinket you wear is used (on its cooldown), the next one in its slot's queue that's ready
 --     goes on – out of a fight, only for a slot you switch it on for.
 --   When you mount: a set of your own (riding gloves, spurs …), or a Carrot on a Stick, worn while you ride; what you
@@ -12,7 +12,8 @@
 -- The game won't change armour or trinkets in a fight (weapons it will): a swap then waits until the fight is over,
 -- shown on its button. In a fight Forever hides what's in your bags from addons: the lists come from the last look
 -- out of one (nothing in your bags changes in a fight but what WatchX swaps itself).
--- Buttons are the size of your action buttons to begin with: Settings > Gear & trinkets (or Unlock bars, the wheel).
+-- Buttons are the size of your action buttons to begin with; Unlock bars: point at a bar for its own size, space
+-- between and how many in a row.
 local _, ns = ...
 local G = {}
 ns.Gear = G
@@ -22,7 +23,7 @@ local function Plain(v)
     if issecretvalue and v ~= nil and issecretvalue(v) then return nil end
     return v
 end
-G.DEF = { gearOn = false, gearBar = true, gearActive = true, gearAll = true, gearMount = false, gearTips = "short" }
+G.DEF = { gearOn = false, gearBar = true, gearActive = true, gearAll = true, gearMount = false, gearTips = "short", gearSets = true }
 local function Opt(k)
     local d = db()
     local v = d and d[k]
@@ -256,102 +257,71 @@ function G.AfterFight()
     G.Paint()
 end
 
--- ---------------------------------------------------------------- sets
-function G.SetNames()
-    local t = {}
-    for name in pairs(G.Char().sets) do t[#t + 1] = name end
-    table.sort(t, function(a, b) return a:lower() < b:lower() end)
-    return t
-end
-function G.Save(name)
-    name = ns.Trim and ns.Trim(tostring(name or "")) or tostring(name or "")
-    if name == "" then return false end
-    local items = {}
-    for slot in pairs(G.SLOTS) do items[slot] = Worn(slot) end
-    local old = G.Char().sets[name]
-    G.Char().sets[name] = { items = items, icon = old and old.icon or G.AutoIcon(items), key = old and old.key, picked = old and old.picked }
-    ns.Print("Gear: what you wear saved as |cffffd100" .. name .. "|r – /wx gear " .. name .. " wears it.")
-    G.Paint()
-    if ns.RefreshGearPage then ns.RefreshGearPage() end
-    return true
-end
-function G.AutoIcon(items)
-    for _, slot in ipairs({ 16, 5, 1, 18, 13 }) do
-        local t = items[slot] and G.Icon(items[slot])
-        if t then return t end
-    end
-    for _, id in pairs(items) do local t = G.Icon(id) if t then return t end end
-    return "Interface\\Icons\\INV_Chest_Chain"
-end
--- a set from the editor: only the slots you ticked, each with the item you chose (what you wear, or another) – a
--- slot left out isn't touched when you wear it
-function G.SaveSet(name, items, icon, key)
-    name = ns.Trim and ns.Trim(tostring(name or "")) or tostring(name or "")
-    if name == "" then ns.Print("Gear: give the set a name first.") return false end
-    local t = {}
-    for slot, id in pairs(items or {}) do if G.SLOTS[tonumber(slot)] and tonumber(id) then t[tonumber(slot)] = tonumber(id) end end
-    if not next(t) then ns.Print("Gear: tick a slot or more for the set first.") return false end
-    local real = G.Find(name)
-    if real and real ~= name then G.Char().sets[real] = nil end   -- (the same name, its letters bigger or smaller)
-    G.Char().sets[name] = { items = t, icon = icon or G.AutoIcon(t), key = key, picked = true }
-    G.SetKey(name, key)
-    ns.Print("Gear: set |cffffd100" .. name .. "|r saved.")
-    G.Paint()
-    if ns.RefreshGearPage then ns.RefreshGearPage() end
-    return true
-end
-function G.Delete(name)
-    G.Char().sets[name] = nil
-    local c = G.Char()
-    if c.mountSet == name then c.mountSet = nil end
-    if c.last == name then c.last = nil end
-    G.Bind()
-    G.Paint()
-    if ns.RefreshGearPage then ns.RefreshGearPage() end
-end
--- a key that wears a set (one set a key: another that had it lets go of it)
-function G.SetKey(name, key)
-    if key == "" then key = nil end
-    for n, set in pairs(G.Char().sets) do
-        if n == name then set.key = key elseif key and set.key == key then set.key = nil end
-    end
-    G.Bind()
-end
-local keyOwner
-function G.Bind()
-    if not (SetOverrideBindingClick and ClearOverrideBindings) or not db() then return end
-    if InCombatLockdown() then G.bindLater = true return end   -- (the game's keys can't change in a fight)
-    G.bindLater = nil
-    keyOwner = keyOwner or CreateFrame("Frame", "WatchXGearKeys", UIParent)
-    ClearOverrideBindings(keyOwner)
-    if not G.On() then return end
-    local i = 0
-    for _, n in ipairs(G.SetNames()) do
-        local key = G.Char().sets[n].key
-        if type(key) == "string" and key ~= "" then
-            i = i + 1
-            local b = _G["WatchXGearKey" .. i] or CreateFrame("Button", "WatchXGearKey" .. i, keyOwner)
-            b.set = n
-            b:SetScript("OnClick", function(self) G.Wear(self.set) end)
-            pcall(SetOverrideBindingClick, keyOwner, false, key, b:GetName())
+-- ---------------------------------------------------------------- sets: the game's own
+-- Made and changed in the game's own window (Character > Equipment Manager): kept by the game, so on every PC, and
+-- known to other addons. WatchX reads each set's items (and the slots it leaves alone) and puts them on itself, one
+-- piece at a time as it swaps a trinket (armour after a fight; weapons at once) – the game's own "wear this set" looks
+-- up where each item lies, which can close the Forever client.
+local function E() return C_EquipmentSet end
+function G.HasSets() local e = E() return e ~= nil and e.GetEquipmentSetIDs ~= nil and e.GetItemIDs ~= nil end
+-- { { id, name, icon, items = { [slot] = itemID } }, … } by name (kept until the game says they changed)
+function G.Sets()
+    if G.setCache then return G.setCache end
+    local out = {}
+    local e = E()
+    if G.HasSets() then
+        local ok, ids = pcall(e.GetEquipmentSetIDs)
+        for _, sid in ipairs(ok and type(ids) == "table" and ids or {}) do
+            local okI, name, icon = false, nil, nil
+            if e.GetEquipmentSetInfo then okI, name, icon = pcall(e.GetEquipmentSetInfo, sid) end
+            name = okI and Plain(name) or nil
+            if type(name) == "string" and name ~= "" then
+                local okT, t = pcall(e.GetItemIDs, sid)
+                local okG, ign = false, nil
+                if e.GetIgnoredSlots then okG, ign = pcall(e.GetIgnoredSlots, sid) end
+                ign = okG and type(ign) == "table" and ign or {}
+                local items = {}
+                for slot in pairs(G.SLOTS) do
+                    local id = okT and type(t) == "table" and tonumber(Plain(t[slot])) or nil
+                    if id and id > 0 and not Plain(ign[slot]) then items[slot] = id end
+                end
+                out[#out + 1] = { id = sid, name = name, icon = Plain(icon), items = items }
+            end
         end
     end
+    table.sort(out, function(x, y) return x.name:lower() < y.name:lower() end)
+    G.setCache = out
+    return out
 end
--- its name, any case
+function G.SetNames()
+    local t = {}
+    for _, s in ipairs(G.Sets()) do t[#t + 1] = s.name end
+    return t
+end
+-- a set by its name, any case
 function G.Find(name)
     name = tostring(name or ""):lower()
-    for n in pairs(G.Char().sets) do if n:lower() == name then return n end end
+    for _, s in ipairs(G.Sets()) do if s.name:lower() == name then return s end end
+end
+-- the game's window for them: Character, its Equipment Manager
+function G.OpenManager()
+    if CharacterFrame and not CharacterFrame:IsShown() and ToggleCharacter then pcall(ToggleCharacter, "PaperDollFrame") end
+    if PaperDollFrame_SetSidebar and PaperDollFrame then pcall(PaperDollFrame_SetSidebar, PaperDollFrame, 3)
+    elseif GearManagerToggleButton and GearManagerToggleButton.Click then pcall(GearManagerToggleButton.Click, GearManagerToggleButton) end
 end
 -- the slots in order (weapons first: the main hand before the off hand – a two-hander takes both)
 local WEAR_ORDER = { 16, 17, 18, 1, 2, 3, 15, 5, 9, 10, 6, 7, 8, 11, 12, 13, 14 }
+local function Has(slot, id) return Worn(slot) == id or (G.PAIR[slot] and Worn(G.PAIR[slot]) == id) end
 function G.Wear(name, quiet)
     if not InCombatLockdown() and not G.busy then G.Scan() end   -- (the module off: its bags not looked at yet)
-    local n = G.Find(name)
-    local set = n and G.Char().sets[n]
-    if not set then ns.Print("Gear: no set called \"" .. tostring(name) .. "\" – Settings > Gear & trinkets.") return false end
+    local set = type(name) == "table" and name or G.Find(name)
+    if not set then
+        ns.Print("Gear: no set called \"" .. tostring(name) .. "\" – make one in the game's Equipment Manager (Character).")
+        return false
+    end
     local waits, moves, missing = 0, 0, {}
     for _, slot in ipairs(WEAR_ORDER) do
-        local id = set.items and tonumber(set.items[slot])
+        local id = set.items[slot]
         if id and Worn(slot) ~= id then
             if not InBags(id) and Worn(G.PAIR[slot] or 0) ~= id then
                 missing[#missing + 1] = G.Name(id)
@@ -362,24 +332,25 @@ function G.Wear(name, quiet)
             end
         end
     end
-    G.Char().last = n
+    G.Char().last = set.name
     G.Paint()
     if ns.RefreshGearPage then ns.RefreshGearPage() end
     if not quiet then
         if moves == 0 and #missing == 0 then
-            ns.Print("Gear: you wear |cffffd100" .. n .. "|r already.")
-        else
-            ns.Print("Gear: wearing |cffffd100" .. n .. "|r" .. (waits > 0 and (" – " .. waits .. " piece" .. (waits > 1 and "s" or "") .. " when the fight is over.") or "."))
+            ns.Print("Gear: you wear |cffffd100" .. set.name .. "|r already.")
+        elseif moves > 0 then
+            ns.Print("Gear: wearing |cffffd100" .. set.name .. "|r" .. (waits > 0 and (" – " .. waits .. " piece" .. (waits > 1 and "s" or "") .. " when the fight is over.") or "."))
         end
-        if #missing > 0 then ns.Print("Gear: not in your bags – " .. table.concat(missing, ", ") .. ".") end
+        if #missing > 0 then ns.Print("Gear: " .. set.name .. " – not in your bags: " .. table.concat(missing, ", ") .. ".") end
     end
     return true
 end
--- is a set what you wear now?
-function G.Wearing(name)
-    local set = G.Char().sets[name]
-    if not set then return false end
-    for slot, id in pairs(set.items or {}) do if tonumber(id) and Worn(tonumber(slot)) ~= tonumber(id) then return false end end
+-- is a set what you wear now? (a ring or trinket in the other slot of the two counts)
+function G.Wearing(set)
+    set = type(set) == "table" and set or G.Find(set)
+    if not set or not next(set.items) then return false end
+    for slot, id in pairs(set.items) do if not Has(slot, id) and not G.pending[slot] then return false end end
+    for slot, id in pairs(set.items) do if G.pending[slot] and G.pending[slot] ~= id then return false end end
     return true
 end
 
@@ -451,14 +422,11 @@ end
 G.RIDE = { 8, 10, 13, 14 }
 function G.MountItems()
     local c = G.Char()
-    local set = c.mountSet and c.sets[c.mountSet]
+    local set = c.mountSet and G.Find(c.mountSet)
     local t = {}
-    if set and set.picked then   -- (made in the editor: the slots you ticked, all of them)
-        for slot, id in pairs(set.items or {}) do if tonumber(id) then t[tonumber(slot)] = tonumber(id) end end
-    elseif set then
+    if set then
         for _, slot in ipairs(G.RIDE) do
-            local id = set.items and tonumber(set.items[slot])
-            if id then t[slot] = id end
+            if set.items[slot] then t[slot] = set.items[slot] end
         end
     elseif InBags(G.CARROT) or Worn(13) == G.CARROT or Worn(14) == G.CARROT then
         t[Worn(13) == G.CARROT and 13 or 14] = G.CARROT
@@ -512,7 +480,7 @@ function G.BaseGap() local _, g = G.Grid() return math.max(0, math.floor(g + 0.5
 -- each of the three its own look: its buttons' size, the space between them, how many in a row (the rows follow).
 -- Not set: your action buttons' size and spacing; the gear bar all in one row, your two trinkets side by side,
 -- all your trinkets three in a row.
-G.LOOK = { bar = "gearBar", active = "gearActive", all = "gearAll" }
+G.LOOK = { bar = "gearBar", active = "gearActive", all = "gearAll", sets = "gearSets" }
 G.COLS = { active = 2, all = 3 }
 local function Key(which, k) return (G.LOOK[which] or "gearBar") .. k end
 function G.Migrate()   -- (one size, one row length for all of them, from before)
@@ -648,10 +616,10 @@ local function Holder(name, point, def, label, which)
     f.box:EnableMouseWheel(true)
     f.box:SetScript("OnMouseWheel", function(_, delta)
         if not (ns.IsMoving and ns.IsMoving()) or InCombatLockdown() then return end
-        K.Rescale(f, point .. "Scale", delta)
-        K.SavePoint(f, point)
-        G.Label(f)
+        local k = IsShiftKeyDown() and "Gap" or IsControlKeyDown() and "Cols" or "Size"
+        G.Nudge(f, k, delta > 0 and 1 or -1)
     end)
+    f.box:HookScript("OnEnter", function() G.ShowTools(f) end)
     return f
 end
 -- let go near your action buttons (its buttons their size): its first button onto their grid – in a row of theirs, or
@@ -683,8 +651,100 @@ function G.SnapGrid(f)
 end
 function G.Label(f)
     if f and f.label then
-        f.label:Set(f, "|cffffd100" .. f.title .. "|r · drag to move · wheel: size (" .. math.floor(f:GetScale() * 100 + 0.5) .. "%)")
+        f.label:Set(f, "|cffffd100" .. f.title .. "|r · drag to move · wheel: size · Shift-wheel: space · Ctrl-wheel: in a row")
     end
+end
+
+-- Unlock bars: under the bar you point at, its look – its buttons' size, the space between them, how many in a row
+-- (the rows follow), the tooltips – and Reset (as your action buttons). Not set: grey.
+local LOOKS = { { "Size", "Size", 2 }, { "Gap", "Space", 1 }, { "Cols", "In a row", 1 } }
+local function LookValue(f, k)
+    local w = f.which
+    if k == "Size" then return math.floor(G.Size(w) + 0.5) end
+    if k == "Gap" then return math.floor(G.Gap(w) + 0.5) end
+    local n = math.max(1, f.count or 1)
+    return math.min(G.Cols(w, n), n)
+end
+function G.Nudge(f, k, dir)
+    if InCombatLockdown() then return end
+    local w, n = f.which, math.max(1, f.count or 1)
+    local step = k == "Size" and 2 or 1
+    local v = LookValue(f, k) + dir * step
+    if k == "Size" then
+        v = math.max(24, math.min(80, v))
+        if math.abs(v - G.Base()) <= 1 then v = nil end
+    elseif k == "Gap" then
+        v = math.max(0, math.min(40, v))
+        if v == G.BaseGap() then v = nil end
+    else
+        v = math.max(1, math.min(n, v))
+        if v == (G.COLS[w] or n) then v = nil end
+    end
+    G.SetOpt(Key(w, k), v)
+end
+function G.ResetLook(f)
+    if InCombatLockdown() then return end
+    for _, l in ipairs(LOOKS) do db()[Key(f.which, l[1])] = nil end
+    db()[f.pointKey .. "Scale"] = nil
+    f:SetScale(1)
+    G.SetOpt(Key(f.which, "Size"), nil)
+end
+local TIPS = { short = { "full", "Tooltips: short" }, full = { "off", "Tooltips: the game's" }, off = { "short", "Tooltips: none" } }
+local tools
+local function Tools()
+    if tools then return tools end
+    tools = CreateFrame("Frame", "WatchXGearTools", UIParent)
+    tools:SetFrameStrata("DIALOG")
+    tools:SetClampedToScreen(true)
+    tools:SetHeight(24)
+    tools:EnableMouse(true)
+    K.Flat(tools, 0.9)
+    tools.val = {}
+    local x = 6
+    for _, l in ipairs(LOOKS) do
+        local t = tools:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+        t:SetPoint("LEFT", tools, "LEFT", x, 0)
+        t:SetText(l[2])
+        x = x + t:GetStringWidth() + 4
+        local minus = K.Button(tools, "-", 18, 18, function() G.Nudge(tools.f, l[1], -1) end)
+        minus:SetPoint("LEFT", tools, "LEFT", x, 0)
+        local v = tools:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        v:SetPoint("LEFT", minus, "RIGHT", 0, 0)
+        v:SetWidth(26)
+        local plus = K.Button(tools, "+", 18, 18, function() G.Nudge(tools.f, l[1], 1) end)
+        plus:SetPoint("LEFT", v, "RIGHT", 0, 0)
+        tools.val[l[1]] = v
+        tools[l[1]] = { minus = minus, plus = plus }
+        x = x + 18 + 26 + 18 + 10
+    end
+    tools.tips = K.Button(tools, "", 124, 18, function()
+        db().gearTips = TIPS[G.TipMode()][1] ~= "short" and TIPS[G.TipMode()][1] or nil
+        G.ShowTools(tools.f)
+        if ns.RefreshGearPage then ns.RefreshGearPage() end
+    end)
+    tools.tips:SetPoint("LEFT", tools, "LEFT", x, 0)
+    x = x + 124 + 4
+    tools.reset = K.Button(tools, "Reset", 50, 18, function() G.ResetLook(tools.f) end)
+    tools.reset:SetPoint("LEFT", tools, "LEFT", x, 0)
+    tools:SetWidth(x + 56)
+    tools:Hide()
+    return tools
+end
+function G.ShowTools(f)
+    if not (f and ns.IsMoving and ns.IsMoving() and f:IsShown()) then if tools then tools:Hide() end return end
+    local t = Tools()
+    t.f = f
+    for _, l in ipairs(LOOKS) do
+        local own = tonumber(Opt(Key(f.which, l[1]))) ~= nil
+        t.val[l[1]]:SetText((own and "" or "|cff9d9d9d") .. LookValue(f, l[1]) .. (own and "" or "|r"))
+    end
+    ;(K.SetText or t.tips.SetText)(t.tips, TIPS[G.TipMode()][2])
+    t:ClearAllPoints()
+    local low = (f:GetBottom() or 0) * f:GetEffectiveScale() < 60 * UIParent:GetEffectiveScale()
+    local k = f:GetEffectiveScale() / UIParent:GetEffectiveScale()
+    if low then t:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", (f:GetLeft() or 0) * k, (f:GetTop() or 0) * k + 24)
+    else t:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", (f:GetLeft() or 0) * k, (f:GetBottom() or 0) * k - 4) end
+    t:Show()
 end
 
 -- what you carry for a slot, over (or under) its button: click one to wear it
@@ -765,7 +825,7 @@ end
 -- a button for a slot you wear: the game's own kind (click: use it – in a fight too); hover: what to swap in
 local function SlotButton(parent, slot, name)
     local b = CreateFrame("Button", name, parent, "SecureActionButtonTemplate")
-    b:RegisterForClicks("AnyUp")
+    b:RegisterForClicks("AnyUp", "AnyDown")   -- (both: the game's "cast on key down" setting takes one of them)
     b:SetAttribute("type", "item")
     b:SetAttribute("item", tostring(slot))
     b.slot = slot
@@ -790,7 +850,7 @@ local function PaintSlot(b)
 end
 
 -- ---------------------------------------------------------------- the three bars
-local bar, active, all, sets
+local bar, active, all, setbar
 local function Lay(holder, btns, n, cols)
     local size, GAP = G.Size(holder.which), G.Gap(holder.which)
     cols = math.max(1, math.min(cols, math.max(1, n)))
@@ -804,65 +864,69 @@ local function Lay(holder, btns, n, cols)
         end
     end
     holder:SetSize(math.max(size, cols * (size + GAP) - GAP), math.max(size, rows * (size + GAP) - GAP))
+    holder.count = n
 end
 
--- the gear bar: the Sets button first, then a button for each slot you chose
+-- the gear bar: a button for each slot you chose
 local function BuildBar()
     if bar then return bar end
     bar = Holder("WatchXGearBar", "gearBarPoint", { "BOTTOM", "BOTTOM", -260, 140 }, "Gear bar", "bar")
     bar.btns = {}
-    sets = CreateFrame("Button", "WatchXGearSets", bar)
-    Skin(sets)
-    sets.icon:SetTexture("Interface\\Icons\\INV_Chest_Chain_15")
-    sets:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-    sets:SetScript("OnClick", function(self, btn)
-        if btn == "RightButton" then ns.OpenWindow("gear") return end
-        G.SetsMenu(self)
-    end)
-    sets:SetScript("OnEnter", function(self)
-        GameTooltip:SetOwner(self, "ANCHOR_TOP")
-        GameTooltip:SetText("Gear sets")
-        local c = G.Char()
-        GameTooltip:AddLine(c.last and ("Last worn: " .. c.last) or "None worn yet", 1, 1, 1)
-        GameTooltip:AddLine("Click: wear one · right-click: your sets (save, delete)", 0.6, 0.6, 0.6, true)
-        GameTooltip:Show()
-    end)
-    sets:SetScript("OnLeave", function() GameTooltip:Hide() end)
     return bar
 end
+-- a menu of your sets (the settings' Wear a set …)
 function G.SetsMenu(anchor)
     local items = {}
-    for _, n in ipairs(G.SetNames()) do
-        local s = G.Char().sets[n]
-        local tick = G.Wearing(n) and "|TInterface\\RaidFrame\\ReadyCheck-Ready:14|t " or ""
-        items[#items + 1] = { tick .. "|T" .. tostring(s.icon) .. ":14:14:0:0:64:64:5:59:5:59|t " .. n, function() G.Wear(n) end }
+    for _, set in ipairs(G.Sets()) do
+        local tick = G.Wearing(set) and "|TInterface\\RaidFrame\\ReadyCheck-Ready:14|t " or ""
+        items[#items + 1] = { tick .. "|T" .. tostring(set.icon) .. ":14:14:0:0:64:64:5:59:5:59|t " .. set.name, function() G.Wear(set.name) end }
     end
     if #items == 0 then items[#items + 1] = { "|cff9d9d9dNo sets yet|r", function() end } end
     items[#items + 1] = { "", head = true }
-    items[#items + 1] = { "Save what I wear …", function() G.AskSave() end }
-    items[#items + 1] = { "Your sets (settings)", function() ns.OpenWindow("gear") end }
+    items[#items + 1] = { "Make or change sets: the game's Equipment Manager", function() G.OpenManager() end }
     ns.ShowMenu(anchor, "Wear a set", items)
 end
-StaticPopupDialogs["WATCHX_GEARSAVE"] = {
-    text = "Save what you wear as a set – its name:",
-    button1 = SAVE or "Save", button2 = CANCEL,
-    hasEditBox = true, maxLetters = 24,
-    OnShow = function(self)
-        local e = self.editBox or self.EditBox or (self.GetEditBox and self:GetEditBox())
-        if e then e:SetText(G.Char().last or ""); e:HighlightText() end
-    end,
-    OnAccept = function(self)
-        local e = self.editBox or self.EditBox or (self.GetEditBox and self:GetEditBox())
-        if e then G.Save(e:GetText()) end
-    end,
-    EditBoxOnEnterPressed = function(self)
-        G.Save(self:GetText())
-        self:GetParent():Hide()
-    end,
-    EditBoxOnEscapePressed = function(self) self:GetParent():Hide() end,
-    timeout = 0, whileDead = true, hideOnEscape = true, preferredIndex = 3,
-}
-function G.AskSave() StaticPopup_Show("WATCHX_GEARSAVE") end
+-- your sets on the screen: a button each – click: wear it · right-click: the game's Equipment Manager
+local function SetButton(i)
+    local b = CreateFrame("Button", "WatchXGearSet" .. i, setbar)
+    Skin(b)
+    b.name = b.frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmallOutline")
+    b.name:SetPoint("BOTTOMLEFT", b, "BOTTOMLEFT", 4, 5)
+    b.name:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", -4, 5)
+    b.name:SetWordWrap(false)
+    b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    b:SetScript("OnClick", function(self, btn)
+        if ns.IsMoving and ns.IsMoving() then return end
+        if btn == "RightButton" then G.OpenManager() return end
+        if self.set then G.Wear(self.set.name) end
+    end)
+    b:SetScript("OnEnter", function(self)
+        if not self.set or (ns.IsMoving and ns.IsMoving()) or G.TipMode() == "off" then return end
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        GameTooltip:SetText(self.set.name, 1, 0.82, 0)
+        if G.Wearing(self.set) then GameTooltip:AddLine("You wear it", 0.25, 1, 0.25) end
+        if G.TipMode() == "full" then
+            for _, slot in ipairs(WEAR_ORDER) do
+                local id = self.set.items[slot]
+                if id then
+                    local ok = Has(slot, id) or InBags(id)
+                    GameTooltip:AddDoubleLine(G.SLOTS[slot][1], G.Name(id), 0.6, 0.6, 0.6, 1, ok and 1 or 0.3, ok and 1 or 0.3)
+                end
+            end
+        end
+        GameTooltip:AddLine("Click: wear it · right-click: the game's Equipment Manager", 0.6, 0.6, 0.6)
+        GameTooltip:Show()
+    end)
+    b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    setbar.btns[i] = b
+    return b
+end
+local function BuildSetBar()
+    if setbar then return setbar end
+    setbar = Holder("WatchXGearSetBar", "gearSetsPoint", { "BOTTOM", "BOTTOM", -260, 200 }, "Gear sets", "sets")
+    setbar.btns = {}
+    return setbar
+end
 local function BuildActive()
     if active then return active end
     active = Holder("WatchXGearTrinkets", "gearActivePoint", { "BOTTOM", "BOTTOM", 0, 140 }, "Trinkets you wear", "active")
@@ -921,7 +985,7 @@ function G.Layout()
         BuildBar()
         local n = 0
         local slots = G.BarSlots()
-        local list = { sets }
+        local list = {}
         for i, slot in ipairs(slots) do
             local b = bar.btns[slot]
             if not b then b = SlotButton(bar, slot, "WatchXGearSlot" .. slot); bar.btns[slot] = b end
@@ -933,10 +997,19 @@ function G.Layout()
             b:SetShown(on)
         end
         n = #list
-        Lay(bar, list, n, G.Cols("bar", n))
-        sets:Show()
-        bar:Show()
+        Lay(bar, list, math.max(n, 1), G.Cols("bar", n))
+        bar:SetShown(n > 0)
     elseif bar then bar:Hide() end
+    -- your sets
+    if Want("gearSets") then
+        BuildSetBar()
+        local n = #G.Sets()
+        if n == 0 and moving then n = 3 end
+        for i = 1, n do if not setbar.btns[i] then SetButton(i) end end
+        for i, b in ipairs(setbar.btns) do b:SetShown(i <= n) end
+        Lay(setbar, setbar.btns, math.max(n, 1), G.Cols("sets", n))
+        setbar:SetShown(n > 0)
+    elseif setbar then setbar:Hide() end
     -- the two trinkets you wear
     if Want("gearActive") then
         BuildActive()
@@ -961,10 +1034,28 @@ function G.Paint()
     K = K or ns.Kit
     if bar and bar:IsShown() then
         for _, b in pairs(bar.btns) do if b:IsShown() then PaintSlot(b) end end
-        local last = G.Char().last
-        local s = last and G.Char().sets[last]
-        sets.icon:SetTexture(s and s.icon or "Interface\\Icons\\INV_Chest_Chain_15")
-        sets.tag:SetText("")
+    end
+    if setbar and setbar:IsShown() then
+        local list = G.Sets()
+        for i, b in ipairs(setbar.btns) do
+            local set = list[i]
+            b.set = set
+            if set then
+                local on = G.Wearing(set)
+                b.icon:SetTexture(set.icon or "Interface\\Icons\\INV_Chest_Chain_15")
+                b.name:SetText(set.name)
+                b.cd:Hide(); b.tag:SetText(""); b.badge:SetText("")
+                local waits = false
+                for slot, id in pairs(set.items) do if G.pending[slot] == id then waits = true end end
+                b.wait:SetShown(waits)
+                if b.frame.SetBackdropBorderColor then
+                    if on then b.frame:SetBackdropBorderColor(0.25, 1, 0.25, 1) else b.frame:SetBackdropBorderColor(K.EDGE[1], K.EDGE[2], K.EDGE[3], 1) end
+                end
+            elseif b:IsShown() then   -- (Unlock: a spot for one)
+                b.icon:SetTexture("Interface\\Icons\\INV_Misc_QuestionMark")
+                b.name:SetText(""); b.tag:SetText(""); b.badge:SetText(""); b.wait:Hide(); b.cd:Hide()
+            end
+        end
     end
     if active and active:IsShown() then for _, b in ipairs(active.btns) do PaintSlot(b) end end
     if all and all:IsShown() then
@@ -1006,7 +1097,7 @@ function G.Move(on)
     if on and InCombatLockdown() then return end
     G.moving = on
     G.Layout()
-    for _, f in ipairs({ bar, active, all }) do
+    for _, f in ipairs({ bar, active, all, setbar }) do
         if f and f:IsShown() then
             f.box:SetShown(on)
             if on then
@@ -1021,16 +1112,17 @@ function G.Move(on)
             if f.label then f.label:Hide() end
         end
     end
+    if on and tools and tools:IsShown() and tools.f then G.ShowTools(tools.f)   -- (its numbers now)
+    elseif tools then tools:Hide() end
 end
 ns.GearMove = G.Move
-function G.Frames() return bar, active, all end   -- (tests)
+function G.Frames() return bar, active, all, setbar end   -- (tests)
 
 function G.Set(v)
     db().gearOn = v and true or false
     if v then G.Scan() end
     G.Layout()
     G.Tick()
-    G.Bind()
     if ns.RefreshGearPage then ns.RefreshGearPage() end
 end
 function G.SetOpt(k, v)
@@ -1039,12 +1131,11 @@ function G.SetOpt(k, v)
     if ns.IsMoving and ns.IsMoving() then G.Move(true) end
 end
 
--- /wx gear [name | save <name>]
+-- /wx gear [name | sets]
 function G.Slash(rest)
     rest = ns.Trim and ns.Trim(tostring(rest or "")) or tostring(rest or "")
     if rest == "" then ns.OpenWindow("gear") return end
-    local name = rest:match("^save%s+(.+)$")
-    if name then G.Save(name) return end
+    if rest:lower() == "sets" or rest:lower():match("^save") then G.OpenManager() return end
     G.Wear(rest)
 end
 
@@ -1055,13 +1146,14 @@ for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "BAG_UPDATE_DELAYED", "PLAYER_EQUI
     pcall(ev.RegisterEvent, ev, e)
 end
 pcall(ev.RegisterEvent, ev, "PLAYER_MOUNT_DISPLAY_CHANGED")
+pcall(ev.RegisterEvent, ev, "EQUIPMENT_SETS_CHANGED")
 pcall(ev.RegisterUnitEvent, ev, "UNIT_AURA", "player")
 ev:SetScript("OnEvent", function(_, e)
     if not db() or not G.On() then return end
     K = K or ns.Kit
     if e == "PLAYER_ENTERING_WORLD" then
         G.Scan(); G.mounted = Mounted()
-        ns.Safe("gear", G.Layout); G.Tick(); ns.Safe("gear", G.Bind)
+        ns.Safe("gear", G.Layout); G.Tick()
         -- (your action bars put in place a moment after: their size and spacing read again then)
         C_Timer.After(2, function() if G.On() then ns.Safe("gear", G.Layout) end end)
     elseif e == "BAG_UPDATE_DELAYED" or e == "GET_ITEM_INFO_RECEIVED" then
@@ -1069,6 +1161,10 @@ ev:SetScript("OnEvent", function(_, e)
         G.Scan()
         if all and Want("gearAll") and #G.Trinkets() ~= (all.n or -1) then all.n = #G.Trinkets(); ns.Safe("gear", G.Layout)
         else ns.Safe("gear", G.Paint) end
+    elseif e == "EQUIPMENT_SETS_CHANGED" then
+        G.setCache = nil
+        ns.Safe("gear", G.Layout)
+        if ns.RefreshGearPage then ns.RefreshGearPage() end
     elseif e == "PLAYER_EQUIPMENT_CHANGED" then
         if not G.busy then G.Scan() end
         ns.Safe("gear", G.Paint)
@@ -1076,7 +1172,6 @@ ev:SetScript("OnEvent", function(_, e)
         G.Scan()   -- (the last look before the bags are hidden)
     elseif e == "PLAYER_REGEN_ENABLED" then
         if G.layoutLater then ns.Safe("gear", G.Layout) end
-        if G.bindLater then ns.Safe("gear", G.Bind) end
         ns.Safe("gear", G.AfterFight)
         ns.Safe("gear", G.Mount)
     elseif e == "BAG_UPDATE_COOLDOWN" then
@@ -1087,218 +1182,6 @@ ev:SetScript("OnEvent", function(_, e)
         if Opt("gearMount") == true and Mounted() ~= (G.mounted or false) then ns.Safe("gear", G.Mount) end
     end
 end)
-
--- ---------------------------------------------------------------- the set editor (on the page)
--- A paper doll: each slot's item – what you wear, or the set's – ticked in the set or left out (dim). Click a slot:
--- in or out · right-click: another item you carry for it. Beside it: its name, its icon, a key that wears it.
-local DOLL = { { 1, 2, 3, 15, 5, 9 }, { 10, 6, 7, 8, 11, 12, 13, 14 }, { 16, 17, 18 } }
-local EMPTY = { [1] = "Head", [2] = "Neck", [3] = "Shoulder", [15] = "Chest", [5] = "Chest", [9] = "Wrists", [10] = "Hands",
-    [6] = "Waist", [7] = "Legs", [8] = "Feet", [11] = "Finger", [12] = "Finger", [13] = "Trinket", [14] = "Trinket",
-    [16] = "MainHand", [17] = "SecondaryHand", [18] = "Ranged" }
-local ICONS = { "Interface\\Icons\\INV_Chest_Chain_15", "Interface\\Icons\\Ability_Mount_RidingHorse",
-    "Interface\\Icons\\INV_BannerPVP_02", "Interface\\Icons\\INV_BannerPVP_01", "Interface\\Icons\\Spell_Fire_FireArmor",
-    "Interface\\Icons\\Spell_Frost_FrostArmor02", "Interface\\Icons\\Spell_Nature_ResistNature", "Interface\\Icons\\Spell_Shadow_AntiShadow",
-    "Interface\\Icons\\INV_Misc_Bag_10", "Interface\\Icons\\Trade_Fishing" }
-local MODS = { LSHIFT = true, RSHIFT = true, LCTRL = true, RCTRL = true, LALT = true, RALT = true, UNKNOWN = true }
-function G.BuildEditor(page, refresh)
-    local ED = { items = {}, on = {}, btn = {} }
-    page.editor = ED
-    local function again() for _, fn in ipairs(refresh) do ns.Safe("gear", fn) end end
-    -- what you wear (every slot you have something in); keep: the name, icon and key stay
-    function ED.Fresh(keep)
-        if not keep then ED.name, ED.icon, ED.key, ED.touched = nil, nil, nil, nil end
-        for slot in pairs(G.SLOTS) do ED.items[slot] = Worn(slot); ED.on[slot] = Worn(slot) ~= nil end
-        if not keep then ED.eb:SetText("") end
-        again()
-    end
-    function ED.Load(n)
-        local set = G.Char().sets[n]
-        if not set then return end
-        ED.name, ED.icon, ED.key, ED.touched = n, set.icon, set.key, true
-        for slot in pairs(G.SLOTS) do
-            local id = set.items and tonumber(set.items[slot])
-            ED.items[slot] = id or Worn(slot)
-            ED.on[slot] = id ~= nil
-        end
-        ED.eb:SetText(n)
-        again()
-    end
-    function ED.Items()
-        local t = {}
-        for slot in pairs(G.SLOTS) do if ED.on[slot] and ED.items[slot] then t[slot] = ED.items[slot] end end
-        return t
-    end
-    function ED.Save()
-        local name = ED.eb:GetText()
-        if G.SaveSet(name, ED.Items(), ED.icon, ED.key) then
-            ED.name = G.Find(name)
-            ED.touched = true
-        end
-        ED.eb:ClearFocus()
-        again()
-    end
-    -- the slots
-    for slot in pairs(G.SLOTS) do
-        local b = CreateFrame("Button", nil, page)
-        b:SetSize(32, 32)
-        b.icon = b:CreateTexture(nil, "ARTWORK")
-        b.icon:SetAllPoints()
-        b.edge = CreateFrame("Frame", nil, b)
-        b.edge:SetPoint("TOPLEFT", -3, 3); b.edge:SetPoint("BOTTOMRIGHT", 3, -3)
-        if K.Backdrop(b.edge, { edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border", edgeSize = 10 }) then
-            b.edge:SetBackdropBorderColor(K.EDGE[1], K.EDGE[2], K.EDGE[3], 1)
-        end
-        local hl = b:CreateTexture(nil, "HIGHLIGHT")
-        hl:SetAllPoints()
-        hl:SetColorTexture(1, 1, 1, 0.15)
-        b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-        b:SetScript("OnClick", function(self, btn)
-            ED.touched = true
-            if btn ~= "RightButton" then
-                ED.on[slot] = not ED.on[slot] and ED.items[slot] ~= nil
-                again()
-                return
-            end
-            local items, seen = {}, {}
-            local function add(id, note)
-                if not id or seen[id] then return end
-                seen[id] = true
-                items[#items + 1] = { "|T" .. tostring(G.Icon(id)) .. ":14:14:0:0:64:64:5:59:5:59|t " .. G.Name(id) .. (note or ""),
-                    function() ED.items[slot] = id; ED.on[slot] = true; again() end }
-            end
-            add(Worn(slot), "  |cff9d9d9d(worn)|r")
-            local other = G.PAIR[slot] and Worn(G.PAIR[slot])
-            if other and G.SLOTS[slot][2][Loc(other) or ""] then add(other, "  |cff9d9d9d(worn)|r") end
-            for _, id in ipairs(G.ForSlot(slot)) do add(id) end
-            items[#items + 1] = { "|cff9d9d9dLeave it out of the set|r", function() ED.on[slot] = false; again() end }
-            ns.ShowMenu(self, G.SLOTS[slot][1], items)
-        end)
-        b:SetScript("OnEnter", function(self)
-            G.Tip(self, "ANCHOR_RIGHT", ED.items[slot], nil, {
-                { ED.on[slot] and "In the set · click: leave it out" or "Left out · click: put it in", 1, 0.82, 0 },
-                { "Right-click: another item for it" } }, G.SLOTS[slot][1] .. ": empty", true)
-        end)
-        b:SetScript("OnLeave", function() GameTooltip:Hide() end)
-        ED.btn[slot] = b
-    end
-    -- its name, icon, buttons, key
-    local eb = CreateFrame("EditBox", "WatchXGearSetName", page, "InputBoxTemplate")
-    eb:SetSize(160, 20)
-    eb:SetAutoFocus(false)
-    eb:SetMaxLetters(24)
-    eb:SetScript("OnEnterPressed", function() ED.Save() end)
-    eb:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
-    ED.eb = eb
-    local nameL = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-    nameL:SetPoint("BOTTOMLEFT", eb, "TOPLEFT", -4, 2)
-    nameL:SetText("Its name")
-    local iconB = CreateFrame("Button", nil, page)
-    iconB:SetSize(32, 32)
-    iconB.tex = iconB:CreateTexture(nil, "ARTWORK")
-    iconB.tex:SetAllPoints()
-    iconB:SetPoint("LEFT", eb, "RIGHT", 12, 0)
-    iconB:SetScript("OnClick", function(self)
-        local items, seen = { { "|cff9d9d9dAs its items (its weapon, chest …)|r", function() ED.icon = nil; again() end } }, {}
-        for _, slot in ipairs({ 16, 17, 18, 1, 5, 3, 15, 10, 8, 13, 14 }) do
-            local t = ED.on[slot] and ED.items[slot] and G.Icon(ED.items[slot])
-            if t and not seen[t] then seen[t] = true; items[#items + 1] = { "|T" .. t .. ":16|t " .. G.Name(ED.items[slot]), function() ED.icon = t; again() end } end
-        end
-        for _, t in ipairs(ICONS) do
-            if not seen[t] then items[#items + 1] = { "|T" .. t .. ":16|t", function() ED.icon = t; again() end } end
-        end
-        ns.ShowMenu(self, "Its icon", items)
-    end)
-    iconB:SetScript("OnEnter", function(self)
-        GameTooltip:SetOwner(self, "ANCHOR_RIGHT"); GameTooltip:SetText("Its icon – click to choose"); GameTooltip:Show()
-    end)
-    iconB:SetScript("OnLeave", function() GameTooltip:Hide() end)
-    ED.iconB = iconB
-    ED.saveB = K.Button(page, "Save", 64, 22, function() ED.Save() end)
-    ED.wearB = K.Button(page, "Wear", 64, 22, function()
-        if ED.name and G.Char().sets[ED.name] then G.Wear(ED.name) return end
-        for slot, id in pairs(ED.Items()) do G.Equip(id, slot, true) end   -- (not saved yet: its items anyway)
-    end)
-    ED.delB = K.Button(page, "Delete", 64, 22, function()
-        local n = ED.name or G.Find(eb:GetText())
-        if n then G.Delete(n) end
-        ED.Fresh()
-    end)
-    ED.newB = K.Button(page, "New", 64, 22, function() ED.Fresh() end)
-    -- a key: click, then press it (Esc: none) · right-click: none
-    local keyB = K.Button(page, "", 134, 22)
-    keyB:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-    local function stop()
-        keyB.wait = nil
-        keyB:EnableKeyboard(false)
-        again()
-    end
-    local function setKey(k)
-        ED.key = k
-        ED.touched = true
-        if ED.name and G.Char().sets[ED.name] then G.SetKey(ED.name, k) end
-        stop()
-    end
-    keyB:SetScript("OnClick", function(self, btn)
-        if btn == "RightButton" then setKey(nil) return end
-        if InCombatLockdown() then ns.Print("Gear: keys can't change in a fight.") return end
-        self.wait = true
-        self:EnableKeyboard(true)
-        if self.SetPropagateKeyboardInput then pcall(self.SetPropagateKeyboardInput, self, false) end
-        again()
-    end)
-    keyB:SetScript("OnKeyDown", function(self, key)
-        if not self.wait or MODS[key] then return end
-        if key == "ESCAPE" then setKey(nil) return end
-        setKey((IsAltKeyDown() and "ALT-" or "") .. (IsControlKeyDown() and "CTRL-" or "") .. (IsShiftKeyDown() and "SHIFT-" or "") .. key)
-    end)
-    keyB:SetScript("OnHide", function(self) if self.wait then stop() end end)
-    ED.keyB = keyB
-    local hint = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-    hint:SetJustifyH("LEFT")
-    hint:SetWidth(240)
-    hint:SetText("Click a slot: in the set or left out (dim) – one left out isn't touched when you wear it. "
-        .. "Right-click: another item you carry for it.\n\nKey: click it, press the key that wears the set (right-click: none).")
-    ED.hint = hint
-    page.setName, page.saveSet = eb, ED.saveB
-    -- its look now
-    refresh[#refresh + 1] = function()
-        for slot, b in pairs(ED.btn) do
-            local id = ED.items[slot]
-            b.icon:SetTexture(id and G.Icon(id) or ("Interface\\PaperDoll\\UI-PaperDoll-Slot-" .. EMPTY[slot]))
-            b.icon:SetDesaturated(not ED.on[slot])
-            b.icon:SetAlpha(ED.on[slot] and 1 or 0.35)
-            if b.edge.SetBackdropBorderColor then
-                if ED.on[slot] then b.edge:SetBackdropBorderColor(1, 0.82, 0.2, 1) else b.edge:SetBackdropBorderColor(K.EDGE[1], K.EDGE[2], K.EDGE[3], 0.6) end
-            end
-        end
-        iconB.tex:SetTexture(ED.icon or G.AutoIcon(ED.Items()))
-        ;(K.SetText or keyB.SetText)(keyB, keyB.wait and "|cffffd100Press a key …|r" or ("Key: " .. (ED.key or "|cff9d9d9dnone|r")))
-    end
-    -- put in place from (x, y): returns where the page goes on under it
-    function ED.Place(x, y)
-        local STEP = 38
-        for col, list in ipairs(DOLL) do
-            for i, slot in ipairs(list) do
-                local b = ED.btn[slot]
-                b:ClearAllPoints()
-                if col == 1 then b:SetPoint("TOPLEFT", page, "TOPLEFT", x + 4, y - (i - 1) * STEP)
-                elseif col == 2 then b:SetPoint("TOPLEFT", page, "TOPLEFT", x + 340, y - (i - 1) * STEP)
-                else b:SetPoint("TOPLEFT", page, "TOPLEFT", x + 130 + (i - 1) * STEP, y - 7 * STEP) end
-            end
-        end
-        local mx = x + 56
-        eb:ClearAllPoints(); eb:SetPoint("TOPLEFT", page, "TOPLEFT", mx + 6, y - 18)
-        ED.saveB:ClearAllPoints(); ED.saveB:SetPoint("TOPLEFT", page, "TOPLEFT", mx, y - 50)
-        ED.wearB:ClearAllPoints(); ED.wearB:SetPoint("LEFT", ED.saveB, "RIGHT", 4, 0)
-        ED.delB:ClearAllPoints(); ED.delB:SetPoint("LEFT", ED.wearB, "RIGHT", 4, 0)
-        ED.newB:ClearAllPoints(); ED.newB:SetPoint("TOPLEFT", ED.saveB, "BOTTOMLEFT", 0, -6)
-        keyB:ClearAllPoints(); keyB:SetPoint("LEFT", ED.newB, "RIGHT", 4, 0)
-        hint:ClearAllPoints(); hint:SetPoint("TOPLEFT", page, "TOPLEFT", mx + 2, y - 114)
-        return y - 8 * STEP - 6
-    end
-    ED.Fresh(true)
-    return ED
-end
 
 -- ---------------------------------------------------------------- its page (Your bars > Gear & trinkets)
 function ns.BuildGearSettings()
@@ -1311,7 +1194,7 @@ function ns.BuildGearSettings()
     title:SetText("Gear & trinkets")
     local sub = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     sub:SetPoint("LEFT", title, "RIGHT", 10, -1)
-    sub:SetText("swap gear and trinkets without your bags · sets · a trinket queue")
+    sub:SetText("swap gear and trinkets without your bags · your sets · a trinket queue")
     local function heading(t)
         local h = page:CreateFontString(nil, "OVERLAY", "GameFontNormal")
         h:SetPoint("TOPLEFT", page, "TOPLEFT", L, y - 8)
@@ -1334,6 +1217,14 @@ function ns.BuildGearSettings()
         function() return Opt("gearActive") ~= false end, function(v) G.SetOpt("gearActive", v) end)
     page.all = switch("All your trinkets", "always open – left-click: left slot · right-click: right slot · Shift: its queue",
         function() return Opt("gearAll") ~= false end, function(v) G.SetOpt("gearAll", v) end)
+    page.sets = switch("Gear sets", "a button for each of the game's sets (Character > Equipment Manager) – click: wear it",
+        function() return Opt("gearSets") ~= false end, function(v) G.SetOpt("gearSets", v) end)
+    do
+        local t = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+        t:SetPoint("TOPLEFT", page, "TOPLEFT", L + 4, y - 2)
+        t:SetText("Size, space and how many in a row: |cffffd100Unlock bars|r – point at a bar.")
+        y = y - 22
+    end
     local function stepper(lab, hint, get, set, step, lo, hi, fmt)
         local l = page:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
         l:SetPoint("TOPLEFT", page, "TOPLEFT", L + 4, y - 4)
@@ -1356,54 +1247,8 @@ function ns.BuildGearSettings()
         y = y - 27
         return minus, plus
     end
-    -- each bar's own look: its buttons' size, the space between them, how many in a row (the rows follow)
-    heading("HOW THEY LOOK  |cff999999(grey: as your action buttons · - or +: your own)|r")
     do
-        local cx = { 190, 320, 450 }
-        for i, t in ipairs({ "Button size", "Space between", "In a row" }) do
-            local h = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-            h:SetPoint("TOPLEFT", page, "TOPLEFT", cx[i], y + 6)
-            h:SetText(t)
-        end
-        y = y - 12
-        local function mini(x, get, set, step, lo, hi, own)
-            local val = page:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-            local function go(dv)
-                local top = type(hi) == "function" and hi() or hi
-                set(math.max(lo, math.min(top, get() + dv)))
-                for _, fn in ipairs(refresh) do fn() end
-            end
-            local minus = K.Button(page, "-", 20, 20, function() go(-step) end)
-            minus:SetPoint("TOPLEFT", page, "TOPLEFT", x, y - 1)
-            val:SetPoint("LEFT", minus, "RIGHT", 2, 0)
-            val:SetWidth(40)
-            local plus = K.Button(page, "+", 20, 20, function() go(step) end)
-            plus:SetPoint("LEFT", val, "RIGHT", 2, 0)
-            refresh[#refresh + 1] = function() val:SetText(own() and tostring(get()) or ("|cff9d9d9d" .. get() .. "|r")) end
-            return { minus = minus, plus = plus, val = val }
-        end
-        page.look = {}
-        for _, w in ipairs({ { "bar", "Gear bar" }, { "active", "Trinkets you wear" }, { "all", "All your trinkets" } }) do
-            local which = w[1]
-            local l = page:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-            l:SetPoint("TOPLEFT", page, "TOPLEFT", L + 4, y - 4)
-            l:SetText(w[2])
-            local function count()
-                if which == "active" then return 2 elseif which == "all" then return math.max(1, #G.Trinkets()) end
-                return #G.BarSlots() + 1
-            end
-            local function own(k) return function() return tonumber(Opt(Key(which, k))) ~= nil end end
-            page.look[which] = {
-                size = mini(cx[1], function() return math.floor(G.Size(which) + 0.5) end,
-                    function(v) G.SetOpt(Key(which, "Size"), math.abs(v - G.Base()) > 1 and v or nil) end, 2, 24, 80, own("Size")),
-                gap = mini(cx[2], function() return math.floor(G.Gap(which) + 0.5) end,
-                    function(v) G.SetOpt(Key(which, "Gap"), v ~= G.BaseGap() and v or nil) end, 1, 0, 40, own("Gap")),
-                cols = mini(cx[3], function() return math.min(G.Cols(which, count()), count()) end,
-                    function(v) G.SetOpt(Key(which, "Cols"), v ~= (G.COLS[which] or count()) and v or nil) end, 1, 1,
-                    function() return which == "all" and 16 or count() end, own("Cols")),
-            }
-            y = y - 26
-        end
+        local cx = { 190 }
         -- the tooltips: short (no item tooltip for other addons to fill), the game's own, or none
         local l = page:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
         l:SetPoint("TOPLEFT", page, "TOPLEFT", L + 4, y - 6)
@@ -1499,7 +1344,8 @@ function ns.BuildGearSettings()
         if not t then t = page:CreateFontString(nil, "OVERLAY", font or "GameFontDisableSmall"); t:SetJustifyH("LEFT"); t:SetWidth(600); texts[i] = t end
         t:ClearAllPoints(); t:SetPoint("TOPLEFT", page, "TOPLEFT", x, ty); t:SetText(text); t:Show()
     end
-    local ED = G.BuildEditor(page, refresh)
+    local manager = K.Button(page, "Open the game's Equipment Manager", 250, 22, function() G.OpenManager() end)
+    page.manager = manager
     -- the queue's own switches (each character's) and Add buttons
     local auto, addQ = {}, {}
     for i, slot in ipairs({ 13, 14 }) do
@@ -1542,24 +1388,24 @@ function ns.BuildGearSettings()
         for _, h in ipairs(heads) do h:Hide() end
         for _, t in ipairs(texts) do t:Hide() end
         local y2 = top
-        -- sets: the editor, then each set
-        Head(1, "SETS  |cff999999(each character its own – like profiles for your gear)|r", y2)
-        y2 = ED.Place(L + 4, y2 - 30)
-        local names = G.SetNames()
-        for _, n in ipairs(names) do
-            local s = G.Char().sets[n]
-            local mark = (ED.name == n and "|cffffd100> |r" or "") .. (G.Wearing(n) and "|cff40ff40" or "") .. n .. "|r"
-                .. (s.key and ("  |cff9d9d9d" .. s.key .. "|r") or "")
-            RowAt(Row(), L + 4, y2, s.icon, mark, {
-                { "Wear", function() G.Wear(n) end, 60 },
-                { "Edit", function() ED.Load(n) end, 50 },
-                { "x", function() G.Delete(n); if ED.name == n then ED.Fresh() end end, 24 } })
-            pool.rows[pool.n].name:SetWidth(220)
+        -- sets: the game's own, each with Wear
+        Head(1, "GEAR SETS  |cff999999(the game's own – kept by the game, on every PC)|r", y2)
+        y2 = y2 - 30
+        local list = G.Sets()
+        for _, set in ipairs(list) do
+            local on = G.Wearing(set)
+            RowAt(Row(), L + 4, y2, set.icon, (on and "|cff40ff40" or "") .. set.name .. (on and "|r  |cff9d9d9d(you wear it)|r" or ""), {
+                { "Wear", function() G.Wear(set.name) end, 60 } })
+            pool.rows[pool.n].name:SetWidth(260)
             y2 = y2 - 26
         end
-        Text(1, #names == 0 and "None yet – put on what you want (or pick items above), give it a name, Save. The Sets button on the gear bar wears one, so does a key, or |cffffd100/wx gear <name>|r."
-            or "Green: what you wear now. |cffffd100/wx gear <name>|r wears one too (a macro). Armour and trinkets wait for the end of a fight; weapons go on at once.", L + 4, y2 - 2)
+        manager:ClearAllPoints(); manager:SetPoint("TOPLEFT", page, "TOPLEFT", L + 4, y2 - 2)
         y2 = y2 - 30
+        Text(1, (not G.HasSets() and "This client has no gear sets. "
+            or #list == 0 and "None yet. Make them in the game's own window: Character (C) > Equipment Manager – put on what you want, New Set, a name and an icon. "
+            or "Make and change them in the game's window: Character (C) > Equipment Manager. ")
+            .. "Each shows up as a button on the screen (Gear sets) and as |cffffd100/wx gear <name>|r.", L + 4, y2)
+        y2 = y2 - 34
         -- the queue
         Head(2, "TRINKET QUEUE  |cff999999(the one you wear used: the next ready one in its queue goes on – out of a fight)|r", y2)
         y2 = y2 - 30
@@ -1613,7 +1459,6 @@ function ns.BuildGearSettings()
     ns.RefreshGearPage = function() if page:IsShown() then for _, fn in ipairs(refresh) do ns.Safe("gear", fn) end end end
     page:SetScript("OnShow", function()
         if G.On() then G.Scan() end
-        if not ED.name and not ED.touched then ED.Fresh(true) end
         for _, fn in ipairs(refresh) do ns.Safe("gear", fn) end
     end)
     Lower()

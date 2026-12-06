@@ -8279,7 +8279,7 @@ end
 local SNAP_NAMES = { "WatchXMini", "WatchXNearby", "WatchXStealthToast", "WatchXAlertSpot", "WatchXLeveling", "WatchXXPBar",
     "WatchXEating", "WatchXCombatText", "WatchXSwing", "WatchXCastBar", "WatchXCdPulse", "WatchXRange", "WatchXShield", "WatchXLowHP", "WatchXPorts",
     "WatchXKillingBlow", "WatchXProc", "WatchXProc2", "WatchXRebuff", "WatchXDispels", "WatchXPlanBar", "WatchXResources", "WatchXSell",
-    "WatchXFlowIn", "WatchXFlowOut", "WatchXFlowNote", "WatchXDruidMana", "WatchXEnemyCds", "WatchXGearBar", "WatchXGearTrinkets", "WatchXGearAll" }
+    "WatchXFlowIn", "WatchXFlowOut", "WatchXFlowNote", "WatchXDruidMana", "WatchXEnemyCds", "WatchXGearBar", "WatchXGearTrinkets", "WatchXGearAll", "WatchXGearSetBar" }
 function ns.SnapAdd(f) ns.snapFrames = ns.snapFrames or {}; ns.snapFrames[#ns.snapFrames + 1] = f end
 function ns.Snap(f)
     local l, t, r, b = Rect(f)
@@ -8416,6 +8416,7 @@ do
         WatchXGearBar = { "Gear bar", "gear", Off("gearBar", function() if ns.Gear then ns.Gear.Move(true) end end) },
         WatchXGearTrinkets = { "Trinkets you wear", "gear", Off("gearActive", function() if ns.Gear then ns.Gear.Move(true) end end) },
         WatchXGearAll = { "All your trinkets", "gear", Off("gearAll", function() if ns.Gear then ns.Gear.Move(true) end end) },
+        WatchXGearSetBar = { "Gear sets", "gear", Off("gearSets", function() if ns.Gear then ns.Gear.Move(true) end end) },
         WatchXPlanBar = { "PvP planner bar", "planner", Off("planBar", function() if ns.RefreshPlanBar then ns.RefreshPlanBar() end end) },
         WatchXResources = { "Health & power", "resources", Off("resBar", function() if ns.RefreshResources then ns.RefreshResources() end end),
             extra = { function()
@@ -22916,7 +22917,7 @@ do (function()
               "Interface\\Icons\\Ability_Hunter_SniperShot", function() if ns.Flow then ns.Flow.SetWhere("game"); if not ns.Flow.On() then ns.Flow.Set(true) end ns.OpenWindow("flow") end end },
             { "The game's settings follow you", "The game keeps its own settings – combat text, nameplates, names over heads, camera, auto loot … – on each computer, out of the cloud sync's reach. WatchX now keeps them with its own: on another PC they're set the same at login. Graphics and sound stay each computer's own. Settings > WatchX: The game's settings follow you.",
               "Interface\\Icons\\INV_Misc_Gear_01", function() if ns.OpenSettings then ns.OpenSettings() end end },
-            { "Gear & trinkets", "Swap gear without your bags. A gear bar – a button for each slot you choose: click to use the item, hover for what you carry for it, click one to wear it. Your two trinkets on a bar of their own, and every trinket you have always open: left-click puts one in your left slot, right-click in your right. Sets like profiles for your gear, made in a paper doll in the settings: tick the slots that belong to it, right-click one for another item you carry, its own icon and a key that wears it (or the gear bar's first button, or /wx gear <name>); a trinket queue that puts the next ready trinket on when you've used yours, and riding gear – a Carrot on a Stick, or a set – while you're mounted. Off to begin with: Settings > Gear & trinkets. Buttons the size of your action buttons, as far apart – each bar its own size, spacing and buttons in a row if you like, and short tooltips (no big item tooltip). Unlock bars: move each.",
+            { "Gear & trinkets", "Swap gear without your bags. A gear bar – a button for each slot you choose: click to use the item, hover for what you carry for it, click one to wear it. Your two trinkets on a bar of their own, and every trinket you have always open: left-click puts one in your left slot, right-click in your right. Your gear sets – the game's own, made in its Equipment Manager (Character) and kept by the game on every PC – as buttons on the screen: click one to wear it (or /wx gear <name>). A trinket queue that puts the next ready trinket on when you've used yours, and riding gear – a Carrot on a Stick, or a set – while you're mounted. Off to begin with: Settings > Gear & trinkets. Buttons the size of your action buttons, as far apart; in Unlock bars point at a bar for its own size, space and how many in a row, and short tooltips (no big item tooltip) or none.",
               "Interface\\Icons\\INV_Misc_Bone_ElfSkull_01", function() if ns.Gear then ns.Gear.Set(true) end; if ns.OpenWindow then ns.OpenWindow("gear") end end },
             { "Class procs: your racial, trinkets and weapon procs", "Watch more than your class's procs, picked from a list: Settings > Class procs > Suggestions – your race's own (Blood Fury, Berserking, Stoneform …), what the trinkets and weapons you wear and carry give, Crusader's Holy Strength and other weapon procs, Nightfall on your target, potions like Free Action. A tick shows what's added; click it again to take it away.",
               "Interface\\Icons\\Spell_Holy_BlessingOfStrength", function() if ns.OpenWindow then ns.OpenWindow("procs") end end },

@@ -51,7 +51,7 @@ alerts on your phone. `/wx`
 - **Combat text** – hits, heals, loot, XP, reputation and honor, with icons – your area spells on every mob they
   hit, each part its own size; or the game's own numbers over the mob, with WatchX's spell icon by each (`/wx flow`)
 - **Gear & trinkets** – a gear bar (hover a slot: what you carry for it, click one to wear it), your two trinkets to
-  click, every trinket you have always open (left-click: left slot, right-click: right slot), sets (`/wx gear <name>`),
+  click, every trinket you have always open (left-click: left slot, right-click: right slot), the game's own gear sets as buttons (`/wx gear <name>`),
   a trinket queue that puts the next ready one on, riding gear while you're mounted
 - **Low health** – a pulsing warning
 - **+Combat / -Combat** – on screen as a fight starts and ends
