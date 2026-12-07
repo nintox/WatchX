@@ -23542,6 +23542,10 @@ end)() end
 -- Every new feature gets a line here, and a tick in the setup guide.
 do (function()
     local NEWS = {   -- newest first
+        { v = "2.51.1", items = {
+            { "Dark look: Trade pressed shows", "With the Dark look the green light on the trade window – your side once you've pressed Trade, theirs once they have – keeps its green, so you see at a glance who has accepted. Every other light of the game's kept the same way.",
+              "Interface\\Icons\\INV_Misc_Coin_01", function() if ns.OpenSettings then ns.OpenSettings() end end },
+        } },
         { v = "2.51.0", items = {
             { "Buffs & procs: a place of their own", "Your trinkets' procs show by themselves now – Mark of the Chosen lighting up, the buff of a trinket you press – as icons in a place of their own, Buffs & procs, with the time left on each (in a fight too). Buffs you add yourself (Settings > Procs & cooldowns: Your own buffs) go there as well. With the game's proc art your class's procs stay round you, the buffs beside you as icons. Move it in Unlock bars; which way they line up, or send one to another spot: Settings > Procs & cooldowns.",
               "Interface\\Icons\\INV_Jewelry_Talisman_07", function() if ns.OpenProcSettings then ns.OpenProcSettings() end end },

@@ -86,7 +86,7 @@ local NAME_KEEP = { "icon", "portrait", "cooldown", "flash", "glow", "highlight"
     "stationery", "leader", "pvp", "restloop", "threat", "aggro", "selection", "classcolor", "reputationcolor", "level",
     "coin", "money", "wheel", "swatch" }
 -- … a frame of these isn't gone into at all
-local FRAME_KEEP = { "glow", "flash", "alert", "anim", "cooldown", "portrait", "model", "classpower", "combopoint",
+local FRAME_KEEP = { "glow", "flash", "highlight", "alert", "anim", "cooldown", "portrait", "model", "classpower", "combopoint",
     "powerbar", "runeframe", "totem", "essence", "harmony", "charges", "alternatepower", "nameplate", "scrollcontainer",
     "canvas", "spellactivation", "restloop", "threat", "aggro" }
 -- The game's frame art by its atlas: these families take the grey (even an "iconframe" or "portraiton" – the edge round
@@ -106,7 +106,7 @@ local ATLAS_KEEP = { "icon", "portrait", "glow", "highlight", "flash", "mask", "
     "nameplate", "achievement", "petbattle", "honor", "faction", "banner", "crest", "emblem", "background", "button",
     "calendar", "eye", "sort", "exit", "close" }
 -- a picture file: kept with one of these in its path
-local FILE_KEEP = { "icons", "icon", "portrait", "parchment", "paper", "questbg", "questframe\\ui%-questdetails",
+local FILE_KEEP = { "icons", "icon", "portrait", "highlight", "parchment", "paper", "questbg", "questframe\\ui%-questdetails",
     "stationery", "itemtextframe", "book", "talentframe", "worldmap", "taxi", "loadingscreen", "glues", "pictures",
     "statusbar", "spellbook%-page", "moneyframe", "white8x8", "achievement", "bossframe", "lfgframe", "pvpframe",
     "encounterjournal", "backgrounds", "tooltip" }
