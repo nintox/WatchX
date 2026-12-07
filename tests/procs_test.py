@@ -234,19 +234,47 @@ ex('BUFF[1321970] = nil; tick(0.6, 0.1); fire("PLAYER_REGEN_ENABLED")')
 ex('WORNP[14] = 21180; fire("PLAYER_EQUIPMENT_CHANGED", 14); tick(0.2, 0.1); BUFF[25891] = true; fire("UNIT_AURA", "player"); tick(0.2, 0.1)')
 check(ev('up3()') == "Earthstrike", "a trinket you press: its buff shown (by its Use:'s ID) – " + str(ev('up3()')))
 ex('BUFF[25891] = nil; fire("UNIT_AURA", "player"); tick(0.2, 0.1)')
+# your weapon's procs by themselves: its Chance on hit: (Felstriker) and its enchant's (Crusader: Holy Strength) – and your race's own
+ex(r"""
+WORNP[16] = 12590; WORNP[17] = 9999
+C_Item.GetItemNameByID = function(id) return ({ [17774] = "Mark of the Chosen", [11122] = "Carrot on a Stick", [21180] = "Earthstrike", [12590] = "Felstriker", [9999] = "Big Sword" })[id] end
+GetInventoryItemLink = function(u, s) if s == 16 then return "|cff0070dd|Hitem:12590:1900:0:0:0:0:0:0:60:0:0:0:0|h[Felstriker]|h|r" end if s == 17 then return "|cffffffff|Hitem:9999::::::::60:::::|h[Big Sword]|h|r" end end
+oRace = UnitRace; UnitRace = function() return "Orc", "Orc" end
+fire("PLAYER_EQUIPMENT_CHANGED", 16); tick(0.2, 0.1)
+""")
+gear = ev('(function() local t = {} for _, w in ipairs(NS.ProcWatch()) do if w.gear then t[#t + 1] = w.name .. "=" .. tostring(w.gear) end end return table.concat(t, ",") end)()') or ""
+print("    watched:", gear)
+check("Felstriker=weapon" in gear and "Holy Strength=weapon" in gear, "a weapon swapped in: its proc and its Crusader's watched – " + gear)
+check("Big Sword" not in gear, "…a weapon with no proc: not watched by its name")
+check("Blood Fury=race" in gear and "Cannibalize" not in gear, "your race's own: Blood Fury (an Orc)")
+for bid, nm in ((16551, "Felstriker"), (20007, "Holy Strength"), (20572, "Blood Fury")):
+    ex('BUFF[%d] = true; fire("UNIT_AURA", "player"); tick(0.2, 0.1)' % bid)
+    check(ev('up3()') == nm, "%s lights up: shown in Buffs & procs – %s" % (nm, ev('up3()')))
+    ex('BUFF[%d] = nil; fire("UNIT_AURA", "player"); tick(0.2, 0.1)' % bid)
+ex('fire("PLAYER_REGEN_DISABLED"); BUFF[20007] = true; tick(0.6, 0.1)')
+check(ev('up3()') == "Holy Strength", "…in a fight too, by its ID")
+ex('BUFF[20007] = nil; tick(0.6, 0.1); fire("PLAYER_REGEN_ENABLED")')
+ex('NS.db.procRaceOn = false; NS.ProcRewatch(); tick(0.2, 0.1); BUFF[20572] = true; fire("UNIT_AURA", "player"); tick(0.2, 0.1)')
+check(ev('up3()') == "", "Your race's own off: not watched")
+ex('BUFF[20572] = nil; NS.db.procRaceOn = nil; NS.ProcRewatch(); tick(0.2, 0.1)')
 ex('NS.db.procGearOn = false; NS.ProcRewatch(); tick(0.2, 0.1); BUFF[25891] = true; fire("UNIT_AURA", "player"); tick(0.2, 0.1)')
 check(ev('up3()') == "", "Your trinkets' procs off: not watched")
 ex('BUFF[25891] = nil; NS.db.procGearOn = nil; NS.ProcRewatch(); tick(0.2, 0.1)')
 ex('NS.db.procGearOn = nil; NS.ProcRewatch(); tick(0.2, 0.1)')
 ex('NS.OpenProcSettings(); tick(0.2, 0.1)')
-ex('for _, f in ipairs(FRAMES) do if f.nameFS and f.nameFS:GetText() == "Your trinkets\' procs" then GSW = f end end; GSW:SetChecked(false); GSW:GetScript("OnClick")(GSW)')
+ex('for _, f in ipairs(FRAMES) do if f.nameFS and f.nameFS:GetText() == "Your gear\'s procs" then GSW = f end end; GSW:SetChecked(false); GSW:GetScript("OnClick")(GSW)')
 check(ev('NS.db.procGearOn') == False, "its switch on the page: off")
 ex('GSW:SetChecked(true); GSW:GetScript("OnClick")(GSW)')
 check(ev('NS.db.procGearOn') is None, "…and on again")
 page = ev('(function() local t = {} for _, f in ipairs(FRAMES) do if type(f.__text) == "string" and f.__text:find("Mark of the Chosen") then t[#t + 1] = f.__text end end return table.concat(t, "|") end)()') or ""
 check("Mark of the Chosen" in page and "your trinket's" in page, "the page: your trinket's proc in the list, to tick off")
+page = ev('(function() local t = {} for _, f in ipairs(FRAMES) do if type(f.__text) == "string" and (f.__text:find("your weapon") or f.__text:find("your race")) then t[#t + 1] = f.__text end end return table.concat(t, "|") end)()') or ""
+check("your weapon's" in page and "your race's" in page, "…and your weapon's and your race's")
+ex('for _, f in ipairs(FRAMES) do if f.nameFS and f.nameFS:GetText() == "Your race\'s own" then RSW = f end end; RSW:SetChecked(false); RSW:GetScript("OnClick")(RSW)')
+check(ev('NS.db.procRaceOn') == False, "Your race's own: a switch on the page")
+ex('RSW:SetChecked(true); RSW:GetScript("OnClick")(RSW)')
 ex('WatchXProcOptions:Hide(); if WatchXSettings then WatchXSettings:Hide() end')
-ex('WORNP = {}; fire("PLAYER_EQUIPMENT_CHANGED", 13); fire("PLAYER_EQUIPMENT_CHANGED", 14); NS.db.procGear = nil; GetInventoryItemID = nil; tick(0.2, 0.1)')
+ex('WORNP = {}; fire("PLAYER_EQUIPMENT_CHANGED", 13); fire("PLAYER_EQUIPMENT_CHANGED", 14); NS.db.procGear = nil; GetInventoryItemID = nil; GetInventoryItemLink = nil; UnitRace = oRace; tick(0.2, 0.1)')
 ex('CHATLINES = {}; NS.db.procGame = true; fire("SPELL_ACTIVATION_OVERLAY_GLOW_SHOW", 99); SlashCmdList.WATCHX("procs why")')
 why = " | ".join(str(l) for l in ev('CHATLINES').values())
 print("    why:", why[:400])

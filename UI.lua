@@ -2412,7 +2412,7 @@ local function BuildSettings()
     module("Class procs", "a big icon mid-screen when a proc lights up – Overpower, Revenge, Execute, Clearcasting, Shadow Trance …  ·  /wx procs",
         function() return db().procs ~= false end,
         function(v) db().procs = v; if ns.ProcScan then ns.Safe("procs", ns.ProcScan) end end, function() ns.OpenProcSettings() end)
-    module("Buffs & procs", "your trinkets' procs (Mark of the Chosen …) and buffs you add, as icons in a place of their own",
+    module("Buffs & procs", "your gear's procs (Mark of the Chosen, Crusader …), your race's own and buffs you add, as icons in a place of their own",
         function() return db().procBuffs ~= false end,
         function(v) if v then db().procBuffs = nil else db().procBuffs = false end; if ns.ProcRewatch then ns.ProcRewatch() end; if ns.ProcLayout then ns.ProcLayout() end end,
         function() ns.OpenProcSettings() end)
@@ -21290,9 +21290,12 @@ do (function()
     SPOTS.buffs = {}   -- (names of your own buffs and your trinkets' procs: they go to Buffs & procs – Watch() fills it)
     function SPOTS.BuffsOn() return db().procBuffs ~= false end
     -- a trinket's buff: { name, spell ID } – a few whose buff isn't named as the trinket; riding ones: none
-    SPOTS.GEAR_BUFF = { [17774] = { "Mark of the Chosen", 21970 }, [19288] = { "Aura of the Blue Dragon", 23684 } }
-    SPOTS.GEAR_SKIP = { [11122] = true, [25653] = true, [32481] = true }   -- (Carrot on a Stick, Riding Crop, Charm of Swift Flight)
-    function SPOTS.GearBuff(item)
+    SPOTS.GEAR_BUFF = { [17774] = { "Mark of the Chosen", 21970 }, [19288] = { "Aura of the Blue Dragon", 23684 },
+        [17112] = { "Haste", 21165 }, [12590] = { "Felstriker", 16551 } }   -- (Empyrean Demolisher, Felstriker)
+    -- (Carrot on a Stick, Riding Crop, Charm of Swift Flight; Nightfall, Annihilator – theirs land on your target)
+    SPOTS.GEAR_SKIP = { [11122] = true, [25653] = true, [32481] = true, [19169] = true, [12798] = true }
+    -- (weapon: its Chance on hit:'s buff only – a weapon's name is never its buff's)
+    function SPOTS.GearBuff(item, weapon)
         if not item or SPOTS.GEAR_SKIP[item] then return nil end
         local known = SPOTS.GEAR_BUFF[item]
         if known then return known[1], known[2] end
@@ -21302,9 +21305,29 @@ do (function()
             nm = ok and Plain(nm) or nil
             if type(nm) == "string" and nm ~= "" then return nm, ok and tonumber(Plain(sid)) or nil end
         end
+        if weapon then return nil end
         local ok, n = pcall((C_Item and C_Item.GetItemNameByID) or GetItemInfo or function() end, item)
         n = ok and Plain(n) or nil
         if type(n) == "string" and n ~= "" then return n end
+    end
+    -- a weapon's enchant that lights up on you: { buff, spell ID } by the enchant's number in the item's link
+    SPOTS.ENCHANT = { [1900] = { "Holy Strength", 20007 } }   -- (Crusader)
+    function SPOTS.EnchantBuff(slot)
+        local ok, link = pcall(GetInventoryItemLink or function() end, "player", slot)
+        link = ok and Plain(link) or nil
+        if type(link) ~= "string" then return nil end
+        local e = SPOTS.ENCHANT[tonumber(link:match("item:%-?%d+:(%-?%d+)") or "")]
+        if e then return e[1], e[2] end
+    end
+    -- your race's own that you light up (Blood Fury, Berserking, Stoneform …): { name, spell ID or nil }
+    function SPOTS.Racials()
+        local ok, _, race = pcall(UnitRace or function() end, "player")
+        local list = ok and ns.ProcSuggest and ns.ProcSuggest.RACE and ns.ProcSuggest.RACE[Plain(race) or ""]
+        local out = {}
+        for _, r in ipairs(list or {}) do
+            if r[1] ~= "Cannibalize" then out[#out + 1] = r end   -- (a channel, not something that lights up)
+        end
+        return out
     end
     for _, S in ipairs(SPOTS) do   -- (where it goes: the art its own place – the middle – apart from the icons')
         S.Where = function()
@@ -21750,26 +21773,39 @@ do (function()
                 if not own.target then SPOTS.buffs[own.name] = true end
             end
         end
-        -- your trinkets' procs, by themselves: the buff of each trinket you wear – its Use:, or (one that lights up by
-        -- itself) the buff named as it is (Mark of the Chosen); the IDs seen on you kept, for a fight
-        if db().procGearOn ~= false then
-            local d = db()
-            d.procGear = type(d.procGear) == "table" and d.procGear or {}
-            for _, slot in ipairs({ 13, 14 }) do
+        -- by themselves: your gear's procs – the buff of each trinket you wear (its Use:, or one that lights up by
+        -- itself: the buff named as it is – Mark of the Chosen), each weapon's Chance on hit: and its enchant's
+        -- (Crusader's Holy Strength) – and your race's own (Blood Fury, Berserking …); the IDs seen on you kept, for a fight
+        local d = db()
+        d.procGear = type(d.procGear) == "table" and d.procGear or {}
+        local function auto(name, sid, tex, from)
+            if not name or SPOTS.buffs[name] then return end
+            local g = d.procGear[name]
+            if type(g) ~= "table" then g = { name = name, ids = {} }; d.procGear[name] = g end
+            g.ids = type(g.ids) == "table" and g.ids or {}
+            if sid then Learn(g, { spellId = sid }) end
+            if from == "race" then for _, x in ipairs(MoreIds(name, {}, true)) do Learn(g, { spellId = x }) end end   -- (yours: its ID in your spellbook)
+            watch[#watch + 1] = { key = "gear" .. name, name = name, gear = from, icon = g.ids[1] or name, ids = g.ids,
+                tex = tex, check = function() return OwnCheck(g) end }
+            SPOTS.buffs[name] = true
+        end
+        if d.procGearOn ~= false then
+            for _, slot in ipairs({ 13, 14, 16, 17, 18 }) do
                 local ok, item = pcall(GetInventoryItemID, "player", slot)
                 item = ok and tonumber(Plain(item)) or nil
-                local name, sid = SPOTS.GearBuff(item)
-                if name and not SPOTS.buffs[name] then
-                    local g = d.procGear[name]
-                    if type(g) ~= "table" then g = { name = name, ids = {} }; d.procGear[name] = g end
-                    g.ids = type(g.ids) == "table" and g.ids or {}
-                    if sid then Learn(g, { spellId = sid }) end
-                    local okI, tex = pcall((C_Item and C_Item.GetItemIconByID) or GetItemIcon or function() end, item)
-                    watch[#watch + 1] = { key = "gear" .. name, name = name, gear = item, icon = g.ids[1] or name, ids = g.ids,
-                        tex = okI and Plain(tex) or nil, check = function() return OwnCheck(g) end }
-                    SPOTS.buffs[name] = true
+                local okI, tex = pcall((C_Item and C_Item.GetItemIconByID) or GetItemIcon or function() end, item)
+                tex = item and okI and Plain(tex) or nil
+                local from = slot >= 16 and "weapon" or "trinket"
+                local name, sid = SPOTS.GearBuff(item, slot >= 16)
+                if name then auto(name, sid, tex, from) end
+                if slot >= 16 then
+                    local en, eid = SPOTS.EnchantBuff(slot)
+                    auto(en, eid, nil, "weapon")
                 end
             end
+        end
+        if d.procRaceOn ~= false then
+            for _, r in ipairs(SPOTS.Racials()) do auto(r[1], r[2], nil, "race") end
         end
         return watch
     end
@@ -22352,7 +22388,7 @@ do (function()
         if e == "SPELLS_CHANGED" then for _, w in ipairs(watch or {}) do w.known = nil end end
         -- (another trinket on: its procs watched instead; at login once more, a moment on – the items' names known then)
         if e == "PLAYER_EQUIPMENT_CHANGED" then
-            if a1 ~= 13 and a1 ~= 14 then return end
+            if a1 ~= 13 and a1 ~= 14 and a1 ~= 16 and a1 ~= 17 and a1 ~= 18 then return end
             watch = nil
         end
         if e == "PLAYER_ENTERING_WORLD" then C_Timer.After(3, function() watch = nil; Soon() end) end
@@ -22760,12 +22796,15 @@ do (function()
             function() return db().procOne == true end, function(v) db().procOne = v or nil; ns.ProcLayout() end)
         heading("BUFFS & PROCS")
         local list   -- (the rows: last on the page, it grows when you add one)
-        check("Buffs & procs", "your own buffs and your trinkets' procs as icons in a place of their own – with the game's proc art too; move it: Unlock bars",
+        check("Buffs & procs", "your own buffs, your gear's procs and your race's own as icons in a place of their own – with the game's proc art too; move it: Unlock bars",
             function() return SPOTS.BuffsOn() end,
             function(v) if v then db().procBuffs = nil else db().procBuffs = false end; ns.ProcRewatch(); ns.ProcLayout(); if list then list() end end)
-        check("Your trinkets' procs", "a trinket you wear lighting up – Mark of the Chosen … – and the buff of one you press, without adding them yourself",
+        check("Your gear's procs", "a trinket you wear lighting up – Mark of the Chosen … – the buff of one you press, and your weapon's: its Chance on hit: (Felstriker …) and its enchant's (Crusader's Holy Strength) – without adding them yourself",
             function() return db().procGearOn ~= false end,
             function(v) if v then db().procGearOn = nil else db().procGearOn = false end; ns.ProcRewatch(); C_Timer.After(0.05, function() if list then list() end end) end)
+        check("Your race's own", "Blood Fury, Berserking, Stoneform … – the one your race has, while it's on you",
+            function() return db().procRaceOn ~= false end,
+            function(v) if v then db().procRaceOn = nil else db().procRaceOn = false end; ns.ProcRewatch(); C_Timer.After(0.05, function() if list then list() end end) end)
         choice("Buffs & procs grow", nil, GROW, val("procGrow3", "left"))
         heading("YOUR OWN BUFFS")
         local target = false
@@ -22883,7 +22922,7 @@ do (function()
                     r.spot:ClearAllPoints(); r.spot:SetPoint("TOPLEFT", page, "TOPLEFT", L + 440, ry)
                     r.icon:SetTexture((w.ids and EntryIcon(w)) or Icon(w.icon or nm) or "Interface\\Icons\\INV_Misc_QuestionMark")
                     local hint = w.own and ("your own – " .. (w.own.target and "on your target" or "on you"))
-                        or (w.gear and "your trinket's – by itself")
+                        or (w.gear and ((w.gear == "race" and "your race's" or w.gear == "weapon" and "your weapon's" or "your trinket's") .. " – by itself"))
                         or (w.aura and "on your target" or w.reactive and "usable only now" or "a buff")
                     r.name:SetText(nm .. "  |cff808080" .. hint .. (w.press and (" » " .. w.press) or "") .. "|r")
                     r.cb:SetChecked(not (type(db().procOff) == "table" and db().procOff[nm]))
@@ -23206,7 +23245,7 @@ do (function()
                 function(v) db().procs = v; if ns.ProcScan then ns.Safe("procs", ns.ProcScan) end end),
             Tick("The game's proc art", "the game's own patterns round you, counting down, instead of icons", function() return db().procLook == "art" end,
                 function(v) if ns.ProcLookSet then ns.ProcLookSet(v and "art" or nil) else db().procLook = v and "art" or nil end end),
-            Tick("Buffs & procs", "your trinkets' procs (Mark of the Chosen …) and buffs you add, as icons in a place of their own",
+            Tick("Buffs & procs", "your gear's procs (Mark of the Chosen, Crusader …), your race's own and buffs you add, as icons in a place of their own",
                 function() return db().procBuffs ~= false end,
                 function(v) if v then db().procBuffs = nil else db().procBuffs = false end; if ns.ProcRewatch then ns.ProcRewatch() end end),
             Tick("Cooldown ready", "a cooldown back: its icon mid-screen", function() return db().cdPulse ~= false end,
@@ -23543,6 +23582,8 @@ end)() end
 do (function()
     local NEWS = {   -- newest first
         { v = "2.51.1", items = {
+            { "Buffs & procs: your weapons and your race too", "Buffs & procs shows more by itself now: your weapon's procs – its Chance on hit: (Felstriker, Empyrean Demolisher's Haste …) and its enchant's (Crusader's Holy Strength) – and your race's own (Blood Fury, Berserking, Stoneform, Will of the Forsaken …) while it's on you, each with its time left, in a fight too. Nothing to add yourself; swap a weapon and its procs follow. Switch them off one by one: Settings > Procs & cooldowns: Your gear's procs, Your race's own.",
+              "Interface\\Icons\\Spell_Holy_BlessingOfStrength", function() if ns.OpenProcSettings then ns.OpenProcSettings() end end },
             { "Gear: off the mount, always what you wore", "Carrot on a Stick (or your riding set) on when you mount – and off it, the trinket you wore before back on every time: also when you're up again before the swap back was done, and when a loading screen (a portal, an instance's door) took you off the mount.",
               "Interface\\Icons\\INV_Misc_Food_54", function() ns.OpenWindow("gear") end },
             { "Dark look: what you picked shows", "With the Dark look the game's lights keep their colour: the green on the trade window – your side once you've pressed Trade, theirs once they have – and the light on the set you picked in the Equipment Manager (and anything else picked in a list), so you see at a glance what's chosen.",
