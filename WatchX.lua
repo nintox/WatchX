@@ -6411,6 +6411,8 @@ local function OnSlash(input)
         if ns.ShowExport then ns.ShowExport(cmd == "import") end
     elseif (cmd == "plates" or cmd == "plate" or cmd == "nameplates") and rest == "test" and ns.PlateDemo then
         ns.PlateDemo()
+    elseif cmd == "bags" or cmd == "bag" then
+        if ns.BagsSlash then ns.Safe("bags", ns.BagsSlash) end
     elseif cmd == "hp" or cmd == "health" then
         if ns.LowHPDemo then ns.Safe("low health", ns.LowHPDemo) else Print("Low health isn't loaded – /reload.") end
     elseif cmd == "buttons" and ns.MapButtons then
