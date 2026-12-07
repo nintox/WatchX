@@ -123,6 +123,31 @@ ex('CHATLINES = {}; SlashCmdList.WATCHX("bags")')
 check(ev('said("another addon")') and not ev('said("ClassicUI")'), "…/wx bags says so (without its name)")
 ex('LOADED.ClassicUIForever = nil; NS.GameWin.Recheck()')
 
+# 8) no Unlock: the bag itself held and dragged – the bags go there and stay; a click alone moves nothing; an item
+# carried: no move
+ex('NS.BagsSet(true); NS.db.bagPoint = nil; CloseAllBags(); OpenAllBags()')
+check(ev('on(%s)' % B) == "UIParent BOTTOMRIGHT BOTTOMRIGHT", "(never moved: the game's place)")
+ex('%s:GetScript("OnMouseDown")(%s, "LeftButton"); %s:GetScript("OnMouseUp")(%s, "LeftButton")' % (B, B, B, B))
+check(ev('NS.db.bagPoint') is None and ev('on(%s)' % B) == "UIParent BOTTOMRIGHT BOTTOMRIGHT", "a click on the bag (no move): nothing kept, the game's place")
+ex(r'''
+CHATLINES = {}
+%s:GetScript("OnMouseDown")(%s, "LeftButton")
+WatchXBags:ClearAllPoints(); WatchXBags:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", 200, 800)
+%s:GetScript("OnMouseUp")(%s, "LeftButton")
+''' % (B, B, B, B))
+l, r, t, b = ev('{ BoxOf(%s) }' % B).values()
+pt = ev('NS.db.bagPoint')
+check((l, r, t, b) == (200, 500, 800, 400) and pt is not None and pt[1] == "BOTTOMRIGHT" and not ev('WatchXBags:IsShown()'),
+      "dragged by itself (no Unlock): the bags there, the place kept (%s %s %s %s)" % (l, r, t, b))
+check(ev('said("they open there now")'), "…says so the first time")
+ex('CloseAllBags(); OpenAllBags()')
+l, r, t, b = ev('{ BoxOf(%s) }' % B).values()
+check((l, r, t, b) == (200, 500, 800, 400), "…opened again: there")
+ex('CursorHasItem = function() return true end; %s:GetScript("OnMouseDown")(%s, "LeftButton")' % (B, B))
+check(not ev('WatchXBags:IsShown()'), "an item carried: not a move")
+ex('CursorHasItem = nil; NS.BagsSet(false); %s:GetScript("OnMouseDown")(%s, "LeftButton")' % (B, B))
+check(not ev('WatchXBags:IsShown()') and ev('on(%s)' % B) == "UIParent BOTTOMRIGHT BOTTOMRIGHT", "off: the bag isn't moved by holding it")
+
 errs = errors(ev)
 check(len(errs) == 0, "no Lua errors " + (str(errs[0])[:400] if errs else ""))
 serrs = list(ev('SAFEERRS').values()) if ev('SAFEERRS') else []

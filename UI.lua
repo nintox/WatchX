@@ -2490,7 +2490,7 @@ local function BuildSettings()
     module("Move the game's windows", "drag Character, the quest log, a vendor … by the title – they stay  ·  Shift-right-click: back  ·  /wx snapback",
         function() return db().moveWindows == true end, function(v) if ns.SetMoveWindows then ns.SetMoveWindows(v) else db().moveWindows = v end end,
         function() if ns.SnapBackWindows then ns.SnapBackWindows() end end, function() return "Snap back" end)
-    module("Bags where you put them", "the game's own bags: drag them anywhere in Unlock bars – they open there  ·  /wx bags",
+    module("Bags where you put them", "the game's own bags: drag one by its title anywhere – or in Unlock bars – they open there  ·  /wx bags",
         function() return db().bagMove == true end, function(v) if ns.BagsSet then ns.BagsSet(v) else db().bagMove = v end end)
     module("The game's settings follow you", "the game's own options – combat text, nameplates, names, camera, auto loot … – the same on all your PCs",
         function() return db().gameSync ~= false end, function(v) if ns.GameSync then ns.GameSync.Set(v) else db().gameSync = v end end)
@@ -19234,7 +19234,8 @@ do (function()
 end)() end
 
 -- The game's own bags where you put them: the first one open (the one bag, or the backpack with the others hung on it
--- by the game) hangs on a box of WatchX's – dragged in Unlock bars, the bags going with it, lined up like the rest.
+-- by the game) hangs on a box of WatchX's – dragged in Unlock bars, the bags going with it, lined up like the rest; or
+-- the bag itself dragged any time (its title, its edge – not a slot), the box moved under it.
 -- The game places them as they open: that one's place set again then – nothing else, nothing every frame. Off, or
 -- never moved: the game's own place.
 do (function()
@@ -19299,8 +19300,8 @@ do (function()
         box:Hide()
     end
     -- the first bag on the box (saved, or being placed now)
-    local function Place()
-        if not (On() and (moving or db().bagPoint)) then return end
+    local function Place(force)
+        if not (On() and (force or moving or db().bagPoint)) then return end
         if not box then Build() end
         local first = Bags()[1]
         if not first then return end
@@ -19311,15 +19312,15 @@ do (function()
         first:SetPoint("BOTTOMRIGHT", box, "BOTTOMRIGHT", 0, 0)
     end
     ns.PlaceBags = Place
-    -- unlocked: the box as big as the bags open, over them (never moved: where the game has them)
-    local function Fit()
+    -- the box as big as the bags open, under them (never moved: where the game has them)
+    local function Fit(force)
         local list = Bags()
         if not list[1] then return end
         if not db().bagPoint and (select(2, list[1]:GetPoint(1))) ~= box then
             local _, r, _, b = Edges(list[1])
             if r then ByCorner(r, b) end
         end
-        Place()
+        Place(force)
         local right, bottom = box:GetRight(), box:GetBottom()
         if not (right and bottom) then return end
         local left, top = right, bottom
@@ -19328,6 +19329,51 @@ do (function()
             if l then left, top = math.min(left, l), math.max(top, t) end
         end
         box:SetSize(math.max(60, right - left), math.max(60, top - bottom))
+    end
+    -- the bag itself held (no Unlock): the box under it moves, the bags with it – a click alone moves nothing
+    local held
+    local function Hold(_, button)
+        if button ~= "LeftButton" or moving or held or not On() or not Bags()[1] then return end
+        if CursorHasItem and CursorHasItem() then return end   -- (an item carried: put down, not a move)
+        if not box then Build() end
+        Fit(true)
+        local r, b = box:GetRight(), box:GetBottom()
+        if not (r and b) then return end
+        held = { r, b }
+        box:SetAlpha(0)
+        box:Show()
+        box:StartMoving()
+    end
+    local function Let()
+        if not held then return end
+        local from = held
+        held = nil
+        box:StopMovingOrSizing()
+        local r, b = box:GetRight(), box:GetBottom()
+        box:Hide()
+        box:SetAlpha(1)
+        if not (r and b) or (math.abs(r - from[1]) < 2 and math.abs(b - from[2]) < 2) then   -- (a click, not a move)
+            ByCorner(from[1], from[2])
+            if not db().bagPoint and type(UpdateContainerFrameAnchors) == "function" then pcall(UpdateContainerFrameAnchors) end
+            return
+        end
+        ByCorner(r, b)
+        SavePoint(box, "bagPoint")
+        if not db().bagTipSeen then
+            db().bagTipSeen = true
+            ns.Print("Bags moved – they open there now. Back where the game has them: Settings > WatchX – Bags where you put them, off.")
+        end
+    end
+    ns.BagsHold, ns.BagsLet = Hold, Let   -- (tests)
+    for _, n in ipairs({ "ContainerFrameCombinedBags", "ContainerFrame1", "ContainerFrame2", "ContainerFrame3", "ContainerFrame4",
+        "ContainerFrame5", "ContainerFrame6", "ContainerFrame7", "ContainerFrame8", "ContainerFrame9", "ContainerFrame10",
+        "ContainerFrame11", "ContainerFrame12", "ContainerFrame13" }) do
+        local f = _G[n]
+        if type(f) == "table" and f.HookScript then
+            pcall(f.HookScript, f, "OnMouseDown", Hold)
+            pcall(f.HookScript, f, "OnMouseUp", function(_, button) if button == "LeftButton" then Let() end end)
+            pcall(f.HookScript, f, "OnHide", Let)   -- (shut while held)
+        end
     end
     function ns.BagsMove(on)
         if on then
@@ -19364,7 +19410,7 @@ do (function()
         if Other() then ns.Print("Bags: another addon places the game's windows and bags already – WatchX leaves them to it.") return end
         if not On() then ns.BagsSet(true) end
         if not moving then ns.StartMove() else ns.BagsMove(true) end
-        ns.Print("Bags: drag them where you want them, then press Lock (or /wx lock). Off: Settings > WatchX – Bags where you put them.")
+        ns.Print("Bags: drag them where you want them, then press Lock (or /wx lock) – or any time, drag one by its title. Off: Settings > WatchX – Bags where you put them.")
     end
     if hooksecurefunc and type(UpdateContainerFrameAnchors) == "function" then
         hooksecurefunc("UpdateContainerFrameAnchors", function() if On() then ns.Safe("bags", Place) end end)
@@ -23495,7 +23541,7 @@ do (function()
             Tick("Move the game's windows", "drag Character, Talents … by the title – they stay",
                 function() return db().moveWindows == true end,
                 function(v) if ns.SetMoveWindows then ns.SetMoveWindows(v) else db().moveWindows = v end end),
-            Tick("Bags where you put them", "the game's own bags: drag them anywhere in Unlock bars",
+            Tick("Bags where you put them", "the game's own bags: drag one by its title anywhere – they open there",
                 function() return db().bagMove == true end, function(v) if ns.BagsSet then ns.BagsSet(v) else db().bagMove = v end end),
             Tick("The game's settings follow you", "combat text, nameplates, camera … the same on all your PCs",
                 function() return db().gameSync ~= false end,
@@ -23732,7 +23778,7 @@ do (function()
               "Interface\\Icons\\INV_Misc_Bag_08", function() if ns.OpenSettings then ns.OpenSettings() end end },
             { "Stealth warning: no false ones", "A rogue's or druid's nameplate gone close by no longer counts as a stealth – it was one taking a flight, right by the flight master, every time. Instead WatchX looks for their Stealth, Prowl, Vanish or Shadowmeld itself on their nameplate: as it goes on, or there already as their nameplate comes (one you see in stealth close by) – not a guess. Once in 30 seconds for the same player.",
               "Interface\\Icons\\Ability_Stealth", function() if ns.CardsTest then ns.CardsTest() end end },
-            { "Bags where you put them", "The game's own bags can go anywhere on the screen: Unlock bars and drag them – they open there from then on, lined up with the rest like any bar. The one bag or the backpack with the others above it, as the game stacks them. Off in Settings > WatchX (Bags where you put them): the game's own place again. /wx bags: on, the bags open, unlocked – drag them.",
+            { "Bags where you put them", "The game's own bags can go anywhere on the screen: drag one by its title (or its edge) – or Unlock bars and drag them, lined up with the rest like any bar. They open there from then on. The one bag or the backpack with the others above it, as the game stacks them. Off in Settings > WatchX (Bags where you put them): the game's own place again. /wx bags: on, the bags open, unlocked – drag them.",
               "Interface\\Icons\\INV_Misc_Bag_10", function() if ns.BagsSlash then ns.BagsSlash() end end },
         } },
         { v = "2.51.3", items = {
