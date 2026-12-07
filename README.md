@@ -32,7 +32,7 @@ alerts on your phone. `/wx`
 - **Nameplate icons** – class, healers, KOS, potions, stances and cooldowns
 - **Enemy cooldowns** – a bar of what they've used (Ice Block, Blind, Kick …) until it's back; pick which ones, their
   time (talents) and how long they stay
-- **Range to your target** – one block in its colour: blue melee, green in range, red dead zone (a hunter), grey out of range – the yards on it, and whether they can reach you; red on your action buttons and the cast bar when your target is out of reach
+- **Range to your target** – one block in its colour: blue melee, green in range, red dead zone (a hunter), grey out of range – the yards on it (your spells' reach and items', finer for every class), and whether they can reach you; red on your action buttons and the cast bar when your target is out of reach
 - **Killing blow** – big on screen when the kill is yours
 - **Dispels** – what you dispelled, and what an enemy dispelled off you
 - **PvP planner** – your rank gear: what it costs, what you have, battlegrounds left (`/wx plan`)

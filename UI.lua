@@ -16705,6 +16705,57 @@ do (function()
         if no then return false end
         return nil
     end
+    -- Item checks: the game answers "is your target within this item's reach?" for any item it knows – none carried,
+    -- none used. Items with a use on a target, each its reach as the game has it (read from the item's spell – no yards
+    -- written down here), add their steps to your spells' – the same for every class. Your enemies only (the game
+    -- allows it in a fight for them, not for friends). One the game hasn't loaded: asked for once, its step there
+    -- when it comes; one it doesn't have: left out.
+    ns.RANGE_ITEMS = { 835, 1191, 2091, 4388, 4941, 7734, 10645, 10716, 18640, 18904,   -- (in the game from the start)
+        37727, 63427, 34368, 33278, 32321, 33069, 24268, 41509, 24269, 28767, 23836, 32825, 37887, 35278, 33119 }
+    local itemBands, itemWait = nil, {}   -- the items by reach; item -> true (asked for) / false (came, or never will)
+    local function ItemBands()
+        if itemBands then return itemBands end
+        local C = C_Item
+        itemBands = {}
+        if not ((C and C.IsItemInRange) or IsItemInRange) then return itemBands end
+        local byMax = {}
+        for _, id in ipairs(ns.RANGE_ITEMS) do
+            local cached = true
+            if C and C.IsItemDataCachedByID then local ok, v = pcall(C.IsItemDataCachedByID, id); cached = ok and Plain(v) == true end
+            if not cached then
+                if itemWait[id] == nil and C and C.RequestLoadItemDataByID then itemWait[id] = true; pcall(C.RequestLoadItemDataByID, id) end
+            else
+                local f = (C and C.GetItemSpell) or GetItemSpell
+                local sid
+                if f then local ok, _, v = pcall(f, id); sid = ok and tonumber(Plain(v)) or nil end
+                local nm, maxR, minR
+                if sid then nm, maxR, minR = Info(sid) end
+                if maxR and maxR > 0 and maxR <= 100 and (minR or 0) == 0 then
+                    local k = math.floor(maxR + 0.5)
+                    local b = byMax[k]
+                    if not b then b = { max = maxR, items = {}, at = 1 }; byMax[k] = b; itemBands[#itemBands + 1] = b end
+                    b.items[#b.items + 1] = id
+                end
+            end
+        end
+        table.sort(itemBands, function(a, b) return a.max < b.max end)
+        return itemBands
+    end
+    ns.RangeItemBands = function() return ItemBands() end   -- (tests)
+    function ns.RangeItemLoaded(id)   -- (the game loaded one asked for: the steps made again)
+        id = tonumber(id)
+        if id and itemWait[id] then itemWait[id] = false; itemBands = nil end
+    end
+    -- one reach's answer: true, false, nil (that item can't say for this target – another of the same reach next time)
+    local function ItemIn(b)
+        local f = (C_Item and C_Item.IsItemInRange) or IsItemInRange
+        local id = b.items[b.at] or b.items[1]
+        local ok, v = pcall(f, id, "target")
+        if ok then v = Plain(v) else v = nil end
+        if v == true or v == 1 then return true elseif v == false or v == 0 then return false end
+        if #b.items > 1 then b.at = b.at % #b.items + 1 end
+        return nil
+    end
     local checking
     local swingRange = {}   -- what the game's PLAYER_SWING_RANGE_UPDATE said (main hand)
     local ATTACK = { id = 6603, name = "Attack", max = 5, min = 0 }
@@ -16802,6 +16853,7 @@ do (function()
             if e then lo, hi = e, e end
             return nil, lo, hi, reach, true
         end
+        local said = {}   -- (a reach your spells answered: no item asked for it)
         for _, r in ipairs(ranges) do
             local v = InRange(r)
             if v == true then
@@ -16810,6 +16862,17 @@ do (function()
                 if not reach or r.max > reach.max then reach = r end
             elseif v == false and r.min == 0 then
                 lo = math.max(lo, r.max)
+            end
+            if v ~= nil and r.min == 0 then said[math.floor(r.max + 0.5)] = true end
+        end
+        -- the items' steps between them (an enemy only; one that disagrees with your spells left out)
+        if Plain(UnitCanAttack("player", "target")) == true then
+            for _, b in ipairs(ItemBands()) do
+                if not said[math.floor(b.max + 0.5)] then
+                    local v = ItemIn(b)
+                    if v == true and b.max >= lo then hi = hi and math.min(hi, b.max) or b.max
+                    elseif v == false and (not hi or b.max < hi) then lo = math.max(lo, b.max) end
+                end
             end
         end
         local near = Near()
@@ -17439,7 +17502,8 @@ do (function()
                 .. "the Block look: blue, green, red, grey.  Theirs: |cffff5050they can|r · "
                 .. "|cffff9933maybe|r · |cff40ff40they can't|r.",
             "|cffffd100HOW IT KNOWS|r",
-            "Addons can't read the distance: the yards come from your own spells' ranges, melee from your weapon "
+            "Addons can't read the distance: the yards come from your own spells' ranges and items' (the game says if your "
+                .. "target's within an item's reach – none carried, none used; enemies only), melee from your weapon "
                 .. "(and the game's swing range while you attack), and them hitting you – or going quiet – from what "
                 .. "hits you. A warlock or mage without melee spells gets more \"?\" until something hits.",
             "|cff808080/wx range demo – every case  ·  /wx range – what the game answers  ·  /wx range attach | free|r",
@@ -17479,6 +17543,14 @@ do (function()
                 table.concat(each, ", "), show(InRange(r))))
         end
         if #ranges == 0 then P("  No spells of yours with a range found.") end
+        local items = {}
+        for _, b in ipairs(ItemBands()) do
+            local f = (C_Item and C_Item.IsItemInRange) or IsItemInRange
+            local ok, v = pcall(f, b.items[b.at] or b.items[1], "target")
+            items[#items + 1] = math.floor(b.max + 0.5) .. " " .. (ok and show(v) or "error")
+        end
+        P("  Item checks (yd): " .. (#items > 0 and table.concat(items, ", ") or "none yet (the game loads them as you log in)")
+            .. (HasTarget() and Friendly() and " – not for a friend" or ""))
         local text, melee, lo, hi = ns.RangeText()
         P("  Shown: " .. tostring(text) .. " · " .. tostring(ns.TheirReach(melee, lo, hi)))
     end
@@ -17488,7 +17560,10 @@ do (function()
         pcall(ev.RegisterEvent, ev, e)
     end
     if ev.RegisterUnitEvent then pcall(ev.RegisterUnitEvent, ev, "UNIT_COMBAT", "player") else pcall(ev.RegisterEvent, ev, "UNIT_COMBAT") end
+    pcall(ev.RegisterEvent, ev, "ITEM_DATA_LOAD_RESULT")
+    pcall(ev.RegisterEvent, ev, "GET_ITEM_INFO_RECEIVED")
     ev:SetScript("OnEvent", function(_, e, ...)
+        if e == "ITEM_DATA_LOAD_RESULT" or e == "GET_ITEM_INFO_RECEIVED" then ns.RangeItemLoaded((...)) return end
         if e == "UNIT_COMBAT" then
             if not (fr and fr:IsShown()) then return end
             ns.Safe("range", ns.RangeHit, ...)
@@ -17500,7 +17575,7 @@ do (function()
             if fr and fr:IsShown() then ns.Safe("range", Update) end
             return
         end
-        if e == "SPELLS_CHANGED" then ranges = nil end
+        if e == "SPELLS_CHANGED" then ranges, itemBands = nil, nil end
         if (e == "PLAYER_TARGET_CHANGED" or e == "UI_SCALE_CHANGED" or e == "DISPLAY_SIZE_CHANGED") and fr and fr.attached and C_Timer then
             C_Timer.After(0, function() if fr and fr.attached and not fr.dragging then ns.Safe("range", ns.RangePlace) end end)
         end
@@ -23933,7 +24008,7 @@ do (function()
         { v = "2.51.4", items = {
             { "Range: red when you can't reach", "Your action buttons: one whose spell can't reach your target – the one you hit or shoot at – has its icon red, not just its key (the game's own answer for each button, as it changes – nothing each frame). And the cast bar: your target running out of the spell's reach while you cast at it – red over the bar and its icon, gone as it comes back in reach (a cast at someone else – a mouseover, your focus – not). Each its own switch: Settings > Range (Red on your action buttons), Settings > Cast bar (Red when out of range).",
               "Interface\\Icons\\Ability_Hunter_SniperShot", function() if ns.OpenRangeSettings then ns.OpenRangeSettings() end end },
-            { "Range: one block, its colour says it", "The range box is one block in your reach's colour, the words and the yards big on it: blue MELEE RANGE, green IN RANGE (you can cast or shoot), red DEAD ZONE, grey OUT OF RANGE – and whether they can reach you in a dark strip under it. A hunter: in range only where your shots reach (not Hunter's Mark's 100 yards), and the dead zone – too close to shoot, too far to hit – when your target's that close (it's hitting you, or within your shots' reach while they can't). The old look, in WatchX's frame, is Classic: Settings > Range > Look.",
+            { "Range: one block, its colour says it", "The range box is one block in your reach's colour, the words and the yards big on it: blue MELEE RANGE, green IN RANGE (you can cast or shoot), red DEAD ZONE, grey OUT OF RANGE – and whether they can reach you in a dark strip under it. A hunter: in range only where your shots reach (not Hunter's Mark's 100 yards), and the dead zone – too close to shoot, too far to hit – when your target's that close (it's hitting you, or within your shots' reach while they can't). The old look, in WatchX's frame, is Classic: Settings > Range > Look. And the yards are finer, the same for every class: besides your spells' reach the game is asked whether your target's within reach of a handful of items (none carried, none used – their reach as the game has it), in a fight too for an enemy – \"10–15 yd\" where it said \"5–20\", and a hunter's dead zone sure in a fight. /wx range shows what each says.",
               "Interface\\Icons\\INV_Misc_Spyglass_03", function() if ns.RangeDemo then ns.RangeDemo() end end },
             { "Trinket ready: its icon mid-screen", "A trinket you wear off its cooldown: its icon mid-screen, as Cooldown ready's, with its name – the moment it's back, in a fight too, with the gear bars off too. Not for the 30 seconds after you put one on, nor one you took off meanwhile. Tick 30 seconds before too (its icon then as well, \"– 30 s\" with its name) and a line in chat (Ready: and its link – only you see it). Settings > Gear & trinkets: Trinket ready.",
               "Interface\\Icons\\INV_Jewelry_Talisman_07", function() if ns.OpenWindow then ns.OpenWindow("gear") end end },

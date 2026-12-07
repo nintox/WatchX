@@ -140,6 +140,48 @@ check(ev('NS.db.rangeLook') == "classic", "its settings: Look – Classic picked
 ex('PICK(WatchXRangeOptions.look, "Block")')
 check(ev('NS.db.rangeLook') is None, "…Block: nothing kept")
 
+# 7) item checks: an item's reach (its spell's, as the game has it) adds a step between your spells' – enemies only
+ex(r'''
+ITEMSPELL = { [835] = 9001, [1191] = 9002, [2091] = 9003 }
+ITEMRANGE = { [9001] = { 25, 0 }, [9002] = { 10, 0 }, [9003] = { 30, 8 } }
+CACHED = { [835] = true, [2091] = true }
+ASKED, ITEMCALLS = {}, 0
+local oInfo = C_Spell.GetSpellInfo
+C_Spell.GetSpellInfo = function(id) local r = ITEMRANGE[id] if r then return { name = "Item spell " .. id, maxRange = r[1], minRange = r[2] } end return oInfo(id) end
+C_Item.IsItemDataCachedByID = function(id) return CACHED[id] == true end
+C_Item.RequestLoadItemDataByID = function(id) ASKED[id] = true end
+C_Item.GetItemSpell = function(id) if CACHED[id] and ITEMSPELL[id] then return "x", ITEMSPELL[id] end end
+C_Item.IsItemInRange = function(id, u) ITEMCALLS = ITEMCALLS + 1 if u ~= "target" or not TARGET then return nil end
+  local r = ITEMRANGE[ITEMSPELL[id] or 0] if not r then return nil end return DIST <= r[1] end
+''')
+ex('DIST = 12; fire("SPELLS_CHANGED"); NS.UpdateRange()')
+bands = ev('(function() local t = {} for _, b in ipairs(NS.RangeItemBands()) do t[#t + 1] = b.max end return table.concat(t, ",") end)()')
+check(bands == "25", "the items' reaches, read from the game: 25 (one with a least range left out; one not loaded yet) – " + str(bands))
+check(ev('ASKED[1191] == true'), "…one the game hasn't loaded: asked for")
+ex('CACHED[1191] = true; fire("ITEM_DATA_LOAD_RESULT", 1191, true); NS.UpdateRange()')
+bands = ev('(function() local t = {} for _, b in ipairs(NS.RangeItemBands()) do t[#t + 1] = b.max end return table.concat(t, ",") end)()')
+check(bands == "10,25", "…loaded: its step there – " + str(bands))
+ex('NS.UpdateRange()')
+print("    12 yd: " + ev('blk()'))
+check("10–20 yd" in ev('blk()'), "12 yd: 10–20 yd (the 10 yd item's no, Fire Blast's yes) – " + ev('blk()'))
+ex('DIST = 22; NS.UpdateRange()')
+check("20–25 yd" in ev('blk()'), "22 yd: 20–25 yd (the 25 yd item's yes between Fire Blast and Frostbolt) – " + ev('blk()'))
+ex('DIST = 22; UnitCanAttack = function() return false end; UnitIsPlayer = function(u) return true end; ITEMCALLS = 0; NS.UpdateRange()')
+check(ev('ITEMCALLS') == 0, "a friend: no item asked (the game blocks it in a fight)")
+ex('UnitCanAttack = function(a, u) return u == "target" end')
+# a hunter in a fight: an item's 10 yards say it's close – the dead zone without it hitting you
+ex(r'''
+UnitClass = function(u) if u == "player" then return "Hunter", "HUNTER" end return "Warrior", "WARRIOR" end
+local oIn2 = C_Spell.IsSpellInRange
+C_Spell.IsSpellInRange = function(id, u) if id == 75 and u == "target" then return DIST >= 8 and DIST <= 35 end if id == 1 then return nil end return oIn2(id, u) end
+InCombatLockdown = function() return true end
+''')
+ex('DIST = 6; NS.hitByTarget = nil; NS.UpdateRange()')
+check(ev('blk()').startswith("DEAD ZONE"), "a hunter in a fight, 6 yd, not hit: the 10 yd item says it's close – DEAD ZONE – " + ev('blk()'))
+ex('DIST = 50; NS.UpdateRange()')
+check(ev('blk()').startswith("OUT OF RANGE"), "…50 yd: OUT OF RANGE – " + ev('blk()'))
+ex('InCombatLockdown = function() return false end; UnitClass = function(u) return "Mage", "MAGE" end; DIST = 15')
+
 errs = errors(ev)
 check(len(errs) == 0, "no Lua errors " + (str(errs[0])[:400] if errs else ""))
 print("range colours:", "ALL PASSED" if not fails else "%d FAILED" % len(fails))
