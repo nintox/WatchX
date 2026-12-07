@@ -37,5 +37,6 @@ Restock.lua
 ProcArt.lua
 ProcSuggest.lua
 Profiles.lua
+DarkList.lua
 DarkGame.lua
 GameWindows.lua

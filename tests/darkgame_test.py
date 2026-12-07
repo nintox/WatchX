@@ -6,7 +6,7 @@ import sys
 from harness import load, errors
 
 STUBS = r'''
-WatchXDB = { theme = "dark", wizardSeen = true }
+WatchXDB = { theme = "dark", wizardSeen = true, darkWalk = true }   -- (the frames searched: the rules; the list – darklist_test)
 -- a real post-hook (the game's way): the hooked one runs, then the hook with the same arguments
 function hooksecurefunc(a, b, c)
     local t, k, fn = a, b, c
@@ -76,6 +76,12 @@ LDB_ICON = tex(lb, "icon", nil, "Interface\\Icons\\INV_Misc_Book_09")
 -- the micro menu: the frame round its buttons (it stayed brown)
 MicroMenuContainer = frame("Frame", "MicroMenuContainer", UIParent)
 MICRO_EDGE = tex(MicroMenuContainer, "Background", nil, "Interface\\MainMenuBar\\UI-MicroMenu-Frame", "BACKGROUND", 330, 44)
+-- its buttons: their backgrounds grey, their symbols in colour (a picture file or an atlas, any size – they went grey)
+local mb = frame("Button", "ProfessionMicroButton", MicroMenuContainer); mb.__w, mb.__h = 28, 58
+MB_BG = tex(mb, "Background", "UI-HUD-MicroMenu-ButtonBG-Up", nil, "BACKGROUND", 28, 58)
+MB_ICON = tex(mb, nil, nil, "Interface\\Buttons\\UI-MicroButton-Professions-Up", "ARTWORK", 28, 58); mb.__nt = MB_ICON
+local qb = frame("Button", "QuestLogMicroButton", MicroMenuContainer); qb.__w, qb.__h = 32, 41
+MB_ICON2 = tex(qb, nil, "UI-HUD-MicroMenu-Questlog-Up", nil, "ARTWORK", 32, 41); qb.__nt = MB_ICON2
 -- a bag's button outside the bags' bar (this client): its gold edge (it stayed gold), its icon kept
 local bag = frame("Button", "CharacterBag0Slot", UIParent)
 BAGBTN_EDGE = tex(bag, "NormalTexture", "bag-border", nil, "ARTWORK", 30, 30)
@@ -171,7 +177,7 @@ def plain(n): return ev('plain(%s)' % n)
 check(ev('NS.DarkGame.On()'), "the Dark look: the whole game dark – on by itself")
 for n, what in [("P_FRAME", "the player frame's ring"), ("T_FRAME", "the target's ring"), ("GRYPHON", "the action bar's gryphon"),
                 ("AB_BORDER", "an action button's edge"), ("MM_BORDER", "the minimap's edge"),
-                ("XP_ART", "the XP bar's frame"), ("MICRO_EDGE", "the micro menu's frame"), ("BAGBTN_EDGE", "a bag button's edge"), ("XP_DIV", "the XP bar's divider (no name, the game's atlas)")]:
+                ("XP_ART", "the XP bar's frame"), ("MICRO_EDGE", "the micro menu's frame"), ("MB_BG", "a micro menu button's background"), ("BAGBTN_EDGE", "a bag button's edge"), ("XP_DIV", "the XP bar's divider (no name, the game's atlas)")]:
     check(grey(n), "grey: " + what)
 # after a loading screen: all of it at once, behind it (nothing left for later)
 ex('NS.DarkGame.Restore(); fire("PLAYER_ENTERING_WORLD", false, true)')
@@ -187,7 +193,8 @@ check(grey("P_FRAME") and grey("GRYPHON") and grey("MICRO_EDGE"), "…a /reload:
 # 2) what keeps its colour
 for n, what in [("P_PORTRAIT", "the portrait"), ("P_STATUS", "the resting glow"), ("P_FILL", "the health bar's fill"),
                 ("P_HBG", "a colour (no picture)"), ("CP_TEX", "combo points"), ("T_REP", "the target's reaction colour (the game's)"),
-                ("AB_ICON", "a spell's icon"), ("BAGBTN_ICON", "a bag's picture"), ("AB_HL", "the highlight"), ("AB_FLASH", "the flash"),
+                ("AB_ICON", "a spell's icon"), ("MB_ICON", "a micro menu button's symbol (a picture file)"),
+                ("MB_ICON2", "a micro menu button's symbol (an atlas)"), ("BAGBTN_ICON", "a bag's picture"), ("AB_HL", "the highlight"), ("AB_FLASH", "the flash"),
                 ("AB_EQUIP", "an equipped item's green edge"), ("CD_TEX", "the cooldown"), ("LDB_ICON", "an addon button's icon"),
                 ("LDB_BORDER", "an addon's minimap button (its ring too)"), ("OTHER", "another addon's frame"),
                 ("XP_SEG", "WatchX's quest colour on the game's XP bar (plain white, coloured by a gradient)"),

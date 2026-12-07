@@ -11,3 +11,4 @@ ignore:
   - Media/make_masks.py
   - .github
   - tests
+  - tools

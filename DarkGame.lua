@@ -97,11 +97,13 @@ local NAME_KEEP = { "icon", "portrait", "cooldown", "flash", "glow", "highlight"
     "model", "checked", "mask", "shadow", "alert", "reticle", "newaction", "autocast", "statustexture", "fill", "rested",
     "exhaustion", "picture", "image", "splash", "preview", "thumbnail", "illustration", "parchment", "paper",
     "stationery", "leader", "pvp", "restloop", "threat", "aggro", "selection", "selected", "classcolor", "reputationcolor", "level",
-    "coin", "money", "wheel", "swatch" }
+    "coin", "money", "wheel", "swatch", "absorb", "isdead", "disconnect", "readycheck", "earned", "check%s", "^class%s",
+    "flare", "pulse", "flakes", "charged", "watermark", "marker", "alarm", "invites", "emblem", "tabard" }
 -- … a frame of these isn't gone into at all
 local FRAME_KEEP = { "glow", "flash", "highlight", "alert", "anim", "cooldown", "portrait", "model", "classpower", "combopoint",
     "powerbar", "runeframe", "totem", "essence", "harmony", "charges", "alternatepower", "nameplate", "scrollcontainer",
-    "canvas", "spellactivation", "restloop", "threat", "aggro" }
+    "canvas", "spellactivation", "restloop", "threat", "aggro", "autocast", "jumphint", "spinner", "availabletrait",
+    "comboframe", "readycheck" }
 -- The game's frame art by its atlas: these families take the grey (even an "iconframe" or "portraiton" – the edge round
 -- an icon, a unit frame's ring) …
 local FAMILY = { "^ui%-hud%-actionbar%-", "^ui%-hud%-unitframe%-", "^ui%-frame%-", "^uiframe%-", "^ui%-hud%-minimap%-",
@@ -117,12 +119,12 @@ local ATLAS_KEEP = { "icon", "portrait", "glow", "highlight", "selected", "flash
     "campaign", "fill", "parchment", "paper", "questbg", "questdetail", "stationery", "book", "talents%-background",
     "talents%-node", "^spec%-", "^ui%-ej%-", "map", "coin", "class", "role", "combo", "rune", "status", "bar%-",
     "nameplate", "achievement", "petbattle", "honor", "faction", "banner", "crest", "emblem", "background", "button",
-    "calendar", "eye", "sort", "exit", "close" }
+    "calendar", "eye", "sort", "exit", "close", "micromenu" }
 -- a picture file: kept with one of these in its path
 local FILE_KEEP = { "icons", "icon", "portrait", "highlight", "parchment", "paper", "questbg", "questframe\\ui%-questdetails",
     "stationery", "itemtextframe", "book", "talentframe", "worldmap", "taxi", "loadingscreen", "glues", "pictures",
     "statusbar", "spellbook%-page", "moneyframe", "white8x8", "achievement", "bossframe", "lfgframe", "pvpframe",
-    "encounterjournal", "backgrounds", "tooltip" }
+    "encounterjournal", "backgrounds", "tooltip", "microbutton", "readycheck" }
 
 local function Listed(s, list)
     for i = 1, #list do
@@ -217,6 +219,11 @@ function D.Why(t, parent)
     if parent then
         if parent.IsObjectType and parent:IsObjectType("StatusBar") and parent:GetStatusBarTexture() == t then return "a bar's fill" end
         if parent.GetCheckedTexture and parent:GetCheckedTexture() == t then return "checked" end
+    end
+    -- (a micro menu button's own picture – its symbol, whatever it's drawn with; its background takes the grey)
+    if parent and State(parent, t) then
+        local pn = parent.GetName and parent:GetName()
+        if type(pn) == "string" and not Secret(pn) and pn:find("MicroButton$") then return "a menu button's symbol" end
     end
     local atlas, family = t.GetAtlas and t:GetAtlas(), false
     if Secret(atlas) then return "secret" end
@@ -415,27 +422,102 @@ function D.Queue(f, now)
     Push(f, 0)
     Kick()
 end
-local function OnShow(self) D.Queue(self) end
-local function Hook(f)
-    if type(f) ~= "table" or hooked[f] or not f.HookScript then return end
-    hooked[f] = true
-    pcall(f.HookScript, f, "OnShow", OnShow)
-end
 -- how many frames one holds (a new one built: gone through again)
 local function Kids(f)
     local c = f.GetNumChildren and f:GetNumChildren()
     if type(c) ~= "number" or Secret(c) then c = select("#", f:GetChildren()) end
     return c
 end
+
+-- ---------------------------------------------------------------- the list (DarkList.lua)
+-- Each grey picture of the game's frames by its place, recorded in the game (/wx dark record) – the way a hand-written
+-- list says it: gone to directly, no frame searched. Each is still judged as it's met (an icon in its place now:
+-- kept) and then watches itself. What the list hasn't got (a window never recorded, a frame it never met) is searched
+-- as before. Not used while recording (then all is searched, to find more), nor with darkWalk set.
+local done = {}   -- a root of the list -> all of its pictures found (a window not loaded yet, rows not built: not yet)
+local tried = {}  -- a root of the list -> gone to once (a new one – a window just loaded – is gone to at once)
+local rootOf = setmetatable({}, weak)   -- a hooked window -> its name in the list
+function D.List()
+    local L = ns.DARK_LIST
+    if D.recording or type(L) ~= "table" or (db() and db().darkWalk == true) then return nil end
+    return L
+end
+local function Apply(node, obj)
+    local missing, regs, frames = 0, nil, nil
+    for k, v in pairs(node) do
+        local o
+        if type(k) == "number" then
+            if k < 0 then regs = regs or { obj:GetRegions() }; o = regs[-k]
+            else frames = frames or { obj:GetChildren() }; o = frames[k] end
+        else
+            o = rawget(obj, k)
+        end
+        if type(o) ~= "table" or (o.IsForbidden and o:IsForbidden()) then
+            missing = missing + 1
+        elseif type(v) == "table" then
+            missing = missing + Apply(v, o)
+        elseif o.GetObjectType and o:GetObjectType() == "Texture" then
+            pcall(Consider, o, o:GetParent())
+        end
+    end
+    return missing
+end
+function D.ApplyRoot(name, node)
+    local obj = rawget(_G, name)
+    if type(obj) ~= "table" then return false end
+    tried[name] = true
+    if type(node) == "table" then
+        local ok, miss = pcall(Apply, node, obj)
+        done[name] = (ok and miss == 0) or nil
+    else
+        if obj.GetObjectType and obj:GetObjectType() == "Texture" then pcall(Consider, obj, obj:GetParent()) end
+        done[name] = true
+    end
+    return true
+end
+-- every root of the list that's there now and not all found yet – "shown": those on screen (a window opened),
+-- "new": those not gone to before (a window's addon just loaded)
+function D.ApplyList(which)
+    local L = D.List()
+    if not L or not D.On() then return end
+    for name, node in pairs(L) do
+        if not done[name] and not (which == "new" and tried[name]) then
+            local obj = rawget(_G, name)
+            if type(obj) == "table" and (which ~= "shown" or not obj.IsVisible or obj:IsVisible()) then D.ApplyRoot(name, node) end
+        end
+    end
+end
+local soon = false
+function D.ListSoon()   -- (next frame: the window has built its rows by then)
+    if soon then return end
+    soon = true
+    C_Timer.After(0, function() soon = false; ns.Safe("dark game", D.ApplyList, "shown") end)
+end
+-- a window opened: by the list if it has it, else searched
+local function Opened(f, name)
+    local L = D.List()
+    if L and type(name) == "string" and L[name] ~= nil then D.ListSoon() else D.Queue(f) end
+end
+local function OnShow(self) Opened(self, rootOf[self]) end
+local function Hook(f, name)
+    if type(f) ~= "table" or not f.HookScript then return end
+    if name then rootOf[f] = name end
+    if hooked[f] then return end
+    hooked[f] = true
+    pcall(f.HookScript, f, "OnShow", OnShow)
+end
 -- every root, and the windows open now – the last queued is gone through first: the windows, then the roots from
--- the top of the list (your action bars first, chat last)
+-- the top of the list (your action bars first, chat last). With the list: all of it from there, at once – only a
+-- root it hasn't got at all is searched.
 function D.All()
     if not D.On() then return end
+    local L = D.List()
     for _, path in ipairs(WINDOWS) do
         local f = Resolve(path)
         if f then
-            Hook(f)
-            if f.IsShown and f:IsShown() then D.Queue(f, true) end
+            local name = path:match("^[^%.]+")
+            Hook(f, name)
+            if f.IsShown and f:IsShown() and not (L and L[name] ~= nil) then D.Queue(f, true) end
         end
     end
     for i = #ROOTS, 1, -1 do
@@ -443,15 +525,18 @@ function D.All()
         if f then
             local ok, c = pcall(Kids, f)
             kids[f] = ok and c or nil
-            D.Queue(f, true)
+            if not (L and L[ROOTS[i]:match("^[^%.]+")] ~= nil) then D.Queue(f, true) end
         end
     end
+    if L then D.ApplyList() end
 end
 -- every picture back as it was
 function D.Restore()
     n = 0
     wipe(queued)
     wipe(walked)
+    wipe(done)
+    wipe(tried)
     for t in pairs(tinted) do pcall(Untint, t) end
 end
 function D.Count() local c = 0 for _ in pairs(tinted) do c = c + 1 end return c end
@@ -478,7 +563,7 @@ end
 -- of the bar, a form: the pictures already grey watch themselves. Only a frame the game may build more in (a party
 -- member, a new bar, a chat window) is looked at as it changes – and gone through only when it holds a new frame.
 local AFTER = {
-    GROUP_ROSTER_UPDATE = { "PartyFrame" },
+    GROUP_ROSTER_UPDATE = { "PartyFrame", "CompactPartyFrame", "CompactRaidFrameContainer" },
     PLAYER_LEVEL_UP = { "StatusTrackingBarManager", "MainStatusTrackingBarContainer", "SecondaryStatusTrackingBarContainer" },
     UPDATE_FACTION = { "StatusTrackingBarManager", "MainStatusTrackingBarContainer", "SecondaryStatusTrackingBarContainer" },
     UPDATE_CHAT_WINDOWS = { "GeneralDockManager" },
@@ -510,18 +595,24 @@ ev:SetScript("OnEvent", function(_, event, a1, a2)
         D.fresh = false
         D.rushTo = GetTime() + RUSH_S
         ns.Safe("dark game", D.All)
-    elseif event == "ADDON_LOADED" then   -- (a window of the game's that loads late: hooked now)
+    elseif event == "ADDON_LOADED" then   -- (a window of the game's that loads late: hooked now – from the list at once)
         if type(a1) == "string" and a1:find("^Blizzard_") then
-            for _, path in ipairs(WINDOWS) do Hook(Resolve(path)) end
+            for _, path in ipairs(WINDOWS) do Hook(Resolve(path), path:match("^[^%.]+")) end
+            ns.Safe("dark game", D.ApplyList, "new")
         end
     else
+        local L, more = D.List(), false
         for _, path in ipairs(AFTER[event]) do
             local f = Resolve(path)
             if f then
                 local ok, c = pcall(Kids, f)
-                if ok and c ~= kids[f] then kids[f] = c; D.Queue(f, true) end
+                if ok and c ~= kids[f] then
+                    kids[f] = c
+                    if L and L[path] ~= nil then done[path], tried[path] = nil, nil; more = true else D.Queue(f, true) end
+                end
             end
         end
+        if more then ns.Safe("dark game", D.ApplyList, "new") end
     end
 end)
 -- a window opened the usual way (the game's, not an addon's)
@@ -531,7 +622,7 @@ local function Blizz(f)
     return not issecurevariable or issecurevariable(name) == true
 end
 if hooksecurefunc then
-    pcall(hooksecurefunc, "ShowUIPanel", function(f) if D.On() and Blizz(f) then D.Queue(f) end end)
+    pcall(hooksecurefunc, "ShowUIPanel", function(f) if D.On() and Blizz(f) then Opened(f, f:GetName()) end end)
 end
 
 -- ---------------------------------------------------------------- /wx dark here: the frame under your mouse
