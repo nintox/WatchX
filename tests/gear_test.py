@@ -290,6 +290,26 @@ check(ev('WORN[14]') == ev('W14'), "nothing kept for the slot (on with the carro
 # logged in with the carrot on, off the mount, nothing kept: the same, a moment after the loading screen
 ex('MOUNTED = true; fire("PLAYER_MOUNT_DISPLAY_CHANGED"); tick(0.5, 0.1); NS.Gear.Char().before = nil; MOUNTED = false; NS.Gear.mounted = false; fire("PLAYER_ENTERING_WORLD"); tick(3, 0.1)')
 check(ev('WORN[14]') == ev('W14'), "logged in off the mount with the carrot on, nothing kept: the trinket you wore off a mount back – " + str(ev('WORN[14]')))
+# got off by casting a spell, a fight straight after: the game didn't take the swap back – the fight longer than any
+# look a moment after; the trinket you wore back after the fight (also when you're casting again as it ends)
+ex('REALPICK = PickupInventoryItem; PickupInventoryItem = function(s) if REFUSE and CURSOR then PICKS[#PICKS + 1] = "inv" .. s; CURSOR = nil return end return REALPICK(s) end')
+ex('W14 = WORN[14]; MOUNTED = true; fire("PLAYER_MOUNT_DISPLAY_CHANGED"); tick(0.5, 0.1)')
+check(ev('WORN[14]') == 11122, "(on the mount: the carrot)")
+ex('REFUSE = true; MOUNTED = false; fire("UNIT_AURA", "player"); tick(0.3, 0.1); COMBAT = true; fire("PLAYER_REGEN_DISABLED"); tick(15, 0.1)')
+check(ev('WORN[14]') == 11122, "(got off by casting – the swap back not taken – a fight straight after: the carrot on in it)")
+ex('COMBAT = false; fire("PLAYER_REGEN_ENABLED"); tick(1, 0.1); REFUSE = false; tick(5, 0.1)')
+check(ev('WORN[14]') == ev('W14'), "…the fight over (casting again as it ended): the trinket you wore back – " + str(ev('WORN[14]')))
+check(ev('NS.Gear.Char().before') is None, "…and nothing left waiting")
+# the same, and you put another trinket on there yourself meanwhile: yours – not swapped back
+ex('MOUNTED = true; fire("PLAYER_MOUNT_DISPLAY_CHANGED"); tick(0.5, 0.1); REFUSE = true; MOUNTED = false; fire("UNIT_AURA", "player"); tick(0.3, 0.1); REFUSE = false')
+ex('for k, v in pairs(BAGS) do if v ~= W14 and v ~= 11122 and ITEMS[v] and ITEMS[v][2] == "INVTYPE_TRINKET" and v ~= WORN[13] then MINE = v; BAGS[k] = WORN[14]; WORN[14] = v; break end end; NS.Gear.Scan(); fire("PLAYER_EQUIPMENT_CHANGED", 14); tick(6, 0.1)')
+check(ev('MINE') is not None and ev('WORN[14]') == ev('MINE'), "…you put another on there yourself meanwhile: yours, not swapped back – " + str(ev('WORN[14]')))
+ex('NS.Gear.Equip(W14, 14, true); tick(0.5, 0.1)')
+# what you last wore there off a mount is in your left slot now: the carrot not swapped over into the left slot
+ex('W13 = WORN[13]; MOUNTED = true; fire("PLAYER_MOUNT_DISPLAY_CHANGED"); tick(0.5, 0.1); NS.Gear.Char().before = nil; NS.Gear.Char().offMount[14] = W13; MOUNTED = false; fire("PLAYER_MOUNT_DISPLAY_CHANGED"); tick(6, 0.1)')
+check(ev('WORN[13]') == ev('W13'), "what you wore there is in the left slot now: the carrot not moved over there – " + str(ev('WORN[13]')))
+ex('NS.Gear.Char().offMount[14] = W14; NS.Gear.PutBack(); tick(0.5, 0.1)')
+check(ev('WORN[14]') == ev('W14'), "(and back as it was)")
 ex('NS.db.gearMount = false')
 
 # Unlock bars: each one, a box to drag, a few spots on All your trinkets
