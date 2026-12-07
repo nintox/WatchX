@@ -189,14 +189,37 @@ check(any(nm in r and "ReadyCheck" not in r and "not with you" not in r for r in
 ex('local name = NS.Gear.Name(201); for i = 1, #WatchXMenu.buttons do local b = WatchXMenu.buttons[i]; if b:IsShown() and tostring(b:GetText()):find(name, 1, true) then b:GetScript("OnClick")(b) break end end; WatchXMenu:Hide()')
 check(not ev('NS.Gear.Hidden(201)'), "…ticked: back")
 ex('WatchXGearFlyout:Hide()')
-# the list goes straight up from its button, one over the other (not to the side)
-ex('NS.Gear.SetOpt("gearAll", false); NS.Gear.ShowFly(WatchXGearTrinket1, 13)')
+# a trinket you wear (All your trinkets off): every trinket in your bags as a grid over its bar – in a row, the first
+# row nearest the bar, its left with the bar's; the same from either of the two; open while the mouse is on the bar
+ex('W13, W14 = WORN[13], WORN[14]; NS.Gear.SetOpt("gearAll", false); NS.Gear.ShowFly(WatchXGearTrinket1, 13)')
 n = int(ev('(function() local n = 0 for _, b in ipairs(WatchXGearFlyout.btns) do if b:IsShown() then n = n + 1 end end return n end)()'))
-pts = [ev('(function() local _, _, _, x, y = WatchXGearFlyout.btns[%d]:GetPoint(1) return x .. "," .. y end)()' % i) for i in range(1, n + 1)]
+def flypts(n): return [ev('(function() local _, _, _, x, y = WatchXGearFlyout.btns[%d]:GetPoint(1) return x .. "," .. y end)()' % i) for i in range(1, n + 1)]
+pts = flypts(n)
 print("    %d in the list: %s" % (n, pts))
-check(n >= 2 and all(p.split(",")[0] == "0" for p in pts) and all(float(pts[i].split(",")[1]) > float(pts[i - 1].split(",")[1]) for i in range(1, n)),
-      "a swap list: one column, up from its button")
-check(ev('WatchXGearFlyout:GetWidth()') == ev('WatchXGearFlyout.btns[1]:GetWidth()'), "…as wide as one button")
+check(n >= 2 and all(p.split(",")[1] == "0" for p in pts) and all(float(pts[i].split(",")[0]) > float(pts[i - 1].split(",")[0]) for i in range(1, n)),
+      "your trinkets: a row over the bar (a grid) – " + str(pts))
+check(ev('WatchXGearFlyout.owner == WatchXGearTrinkets'), "…open while the mouse is on the bar (either trinket) or on it")
+check(ev('(select(2, WatchXGearFlyout:GetPoint(1))) == UIParent') and ev('(select(1, WatchXGearFlyout:GetPoint(1)))') == "BOTTOMLEFT", "…over the bar (it's low on the screen)")
+ex('NS.Gear.MENU_COLS = 2; NS.Gear.ShowFly(WatchXGearTrinket1, 13)')
+pts = flypts(n)
+check(n < 3 or pts[2] == "0,50", "…more than a row's worth: the next row further from the bar – " + str(pts))
+ex('NS.Gear.MENU_COLS = 5; NS.Gear.ShowFly(WatchXGearTrinket1, 13)')
+ex('local b = WatchXGearFlyout.btns[1]; MENUID = b.id; b:GetScript("OnClick")(b, "RightButton"); tick(0.5, 0.1)')
+check(ev('WORN[14]') == ev('MENUID'), "…from the left trinket's: right-click – into your right slot")
+ex('NS.Gear.ShowFly(WatchXGearTrinket2, 14); local b = WatchXGearFlyout.btns[1]; MENUID = b.id; b:GetScript("OnClick")(b, "LeftButton"); tick(0.5, 0.1)')
+check(ev('WORN[13]') == ev('MENUID'), "…from the right trinket's: left-click – into your left slot")
+ex('NS.Gear.Equip(W13, 13); tick(0.5, 0.1); NS.Gear.Equip(W14, 14); tick(0.5, 0.1)')
+check(ev('WORN[13]') == ev('W13') and ev('WORN[14]') == ev('W14'), "(and back as they were)")
+# its tip: under the button when the list goes up (over it, it hid the list)
+ex('NS.db.gearTips = "short"; local b = WatchXGearTrinket1; b:GetScript("OnEnter")(b)')
+check(ev('WatchXGearTip and WatchXGearTip:IsShown() and (select(1, WatchXGearTip:GetPoint(1)))') == "TOP", "the worn trinket's tip: under it – the list over it shows")
+ex('NS.Gear.HideTip(); NS.db.gearTips = nil')
+# another slot's list (the gear bar): straight up from its button, one over the other
+if ev('WatchXGearSlot1 ~= nil') and int(ev('#NS.Gear.ForSlot(1)')) >= 1:
+    ex('NS.Gear.ShowFly(WatchXGearSlot1, 1)')
+    m = int(ev('#NS.Gear.ForSlot(1)'))
+    pts = flypts(m)
+    check(all(p.split(",")[0] == "0" for p in pts) and ev('WatchXGearFlyout.owner == WatchXGearSlot1'), "another slot's list: one column up from its button – " + str(pts))
 ex('WatchXGearFlyout:Hide(); NS.Gear.HideTip(); NS.Gear.SetOpt("gearAll", true)')
 
 # sets: the game's own – WatchX puts their items on itself (never the game's "wear it", which can close the client)

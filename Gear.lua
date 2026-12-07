@@ -1,7 +1,8 @@
 -- WatchX – Gear & trinkets: swap gear and trinkets without opening your bags.
 --   Gear bar: a button for each slot you choose (Head, weapons, Feet …): click it to use the item (an engineering
 --     helm …); hover it: what you carry for that slot – click one to wear it.
---   Trinkets you wear: your two trinkets – click to use them (in a fight too); hover: the others to swap in.
+--   Trinkets you wear: your two trinkets – click to use them (in a fight too); hover: every other trinket you carry, a
+--   grid over the bar – left-click: your left slot, right-click: your right (with All your trinkets off).
 --   All your trinkets: every trinket you have, always open, where you put it – left-click: in your left trinket slot,
 --     right-click: in your right one. Ctrl-click: in (or out of) that slot's queue.
 --   Shift-right-click any of their buttons: Settings > Gear & trinkets.
@@ -1056,6 +1057,7 @@ function G.ShowTip(owner, anchor, rows)
     tip:ClearAllPoints()
     if anchor == "ANCHOR_LEFT" then tip:SetPoint("BOTTOMRIGHT", UIParent, "BOTTOMLEFT", l, t + 2)
     elseif anchor == "ANCHOR_RIGHT" then tip:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", r, t + 2)
+    elseif anchor == "ANCHOR_BOTTOM" then tip:SetPoint("TOP", UIParent, "BOTTOMLEFT", (l + r) / 2, (owner:GetBottom() or 0) * k - 4)
     else tip:SetPoint("BOTTOM", UIParent, "BOTTOMLEFT", (l + r) / 2, t + 4) end
     tip:Show()
 end
@@ -1396,12 +1398,23 @@ local function Fly()
     end)
     return fly
 end
+-- which way a button's list opens: up from one low on the screen, down from one high up (its tooltip the other way)
+function G.FlyUp(owner)
+    return (owner:GetBottom() or 0) * owner:GetEffectiveScale() < (UIParent:GetHeight() * UIParent:GetEffectiveScale()) / 2
+end
+G.MENU_COLS = 5   -- (your trinkets over the bar: this many in a row, the rows going away from it)
 function G.ShowFly(owner, slot, sets)
     if not owner or (ns.IsMoving and ns.IsMoving()) then return end
     local list = sets or G.ForSlot(slot)
     local f = Fly()
+    f.again = { owner, slot, sets }
     if #list == 0 then f:Hide() return end
-    local which = owner:GetParent() and owner:GetParent().which
+    f.menu = nil
+    -- a trinket you wear: every trinket in your bags, a grid over its bar (under it, the bar high up) – left-click: your
+    -- left slot, right-click: your right, whichever of the two you came from; open while the mouse is on the bar or it
+    local holder = owner:GetParent()
+    local menu = not sets and (slot == 13 or slot == 14) and holder ~= nil and holder.GetLeft ~= nil
+    local which = holder and holder.which
     local size, gap = G.Size(which), math.min(G.Gap(which), 6)
     f:SetScale(owner:GetEffectiveScale() / UIParent:GetEffectiveScale())
     for i, id in ipairs(list) do
@@ -1421,17 +1434,18 @@ function G.ShowFly(owner, slot, sets)
                 if btn == "LeftButton" and (IsShiftKeyDown() or IsAltKeyDown()) then   -- (out of the lists)
                     G.HideOne(self.id)
                     G.HideTip()
-                    if f.owner then G.ShowFly(f.owner, s) else f:Hide() end   -- (the list again, without it)
+                    if f.again then G.ShowFly(f.again[1], f.again[2], f.again[3]) else f:Hide() end   -- (the list again, without it)
                     return
                 end
-                if (s == 13 or s == 14) and btn == "RightButton" then s = G.PAIR[s] end
+                if s == 13 or s == 14 then s = btn == "RightButton" and 14 or 13 end   -- (left: left slot · right: right)
                 G.Equip(self.id, s)
                 f:Hide()
             end)
             b:SetScript("OnEnter", function(self)
                 if self.set then return end   -- (a set: its name is on it)
                 local tr = self.slot == 13 or self.slot == 14
-                G.Tip(self, "ANCHOR_RIGHT", self.id, nil, { { tr and "Left-click: left slot · right-click: right" or "Click: wear it" },
+                -- (the grid: its tip beside it, not over its next ones)
+                G.Tip(f.menu and f or self, "ANCHOR_RIGHT", self.id, nil, { { tr and "Left-click: left slot · right-click: right" or "Click: wear it" },
                     { "Shift-click: hide it from these lists" } })
             end)
             b:SetScript("OnLeave", function() G.HideTip() end)
@@ -1453,12 +1467,32 @@ function G.ShowFly(owner, slot, sets)
         b:Show()
     end
     for i = #list + 1, #f.btns do f.btns[i]:Hide() end
+    local up = G.FlyUp(owner)
+    if menu then
+        local cols = math.min(G.MENU_COLS, #list)
+        local rows = math.ceil(#list / cols)
+        f:SetSize(cols * (size + gap) - gap, rows * (size + gap) - gap)
+        for i, b in ipairs(f.btns) do
+            if i > #list then break end
+            local c, r = (i - 1) % cols, math.floor((i - 1) / cols)
+            b:ClearAllPoints()
+            b:SetPoint(up and "BOTTOMLEFT" or "TOPLEFT", f, up and "BOTTOMLEFT" or "TOPLEFT", c * (size + gap), (up and 1 or -1) * r * (size + gap))
+        end
+        local k = holder:GetEffectiveScale() / f:GetEffectiveScale()
+        local l, t, bt = holder:GetLeft() or 0, holder:GetTop() or 0, holder:GetBottom() or 0
+        f:ClearAllPoints()
+        if up then f:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", l * k, t * k + 4)
+        else f:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", l * k, bt * k - 4) end
+        f.owner, f.menu = holder, true
+        f.t = 0
+        f:Show()
+        return
+    end
     -- one over the other, straight up from a button low on the screen (down from one high up) – the first nearest it;
     -- 8 to a column, then the next beside it (your sets read top-down, as in the Equipment Manager)
     local per = math.min(8, #list)
     local cols = math.ceil(#list / per)
     f:SetSize(cols * (size + gap) - gap, per * (size + gap) - gap)
-    local up = (owner:GetBottom() or 0) * owner:GetEffectiveScale() < (UIParent:GetHeight() * UIParent:GetEffectiveScale()) / 2
     for i, b in ipairs(f.btns) do
         if i > #list then break end
         local c, r = math.floor((i - 1) / per), (i - 1) % per
@@ -1494,7 +1528,8 @@ local function SlotButton(parent, slot, name)
     Skin(b, true)
     b:HookScript("OnEnter", function(self)
         if ns.IsMoving and ns.IsMoving() then return end
-        G.Tip(self, "ANCHOR_TOP", Worn(self.slot), self.slot,
+        -- (its tip the other way from its list – over it, it hid the list)
+        G.Tip(self, G.FlyUp(self) and "ANCHOR_BOTTOM" or "ANCHOR_TOP", Worn(self.slot), self.slot,
             { { G.HasUse(Worn(self.slot)) and "Click: use it" or "No Use: – nothing to click" } }, G.SLOTS[self.slot][1] .. ": empty")
         -- a trinket you wear: its swap list only while All your trinkets is off (on, they're all on screen already)
         if not ((self.slot == 13 or self.slot == 14) and G.AllOpen()) then G.ShowFly(self, self.slot) end
@@ -2043,7 +2078,7 @@ function ns.BuildGearSettings()
         function() return G.On() end, G.Set)
     page.bar = switch("Gear bar", "a button for each slot ticked below – click: use it · hover: swap it",
         function() return Opt("gearBar") ~= false end, function(v) G.SetOpt("gearBar", v) end)
-    page.active = switch("Trinkets you wear", "your two trinkets – click: use it (in a fight too) · hover: swap it (with All your trinkets off)",
+    page.active = switch("Trinkets you wear", "your two trinkets – click: use it (in a fight too) · hover: all your others over it – left-click: left slot, right-click: right (with All your trinkets off)",
         function() return Opt("gearActive") ~= false end, function(v) G.SetOpt("gearActive", v) end)
     page.all = switch("All your trinkets", "always open – left-click: left slot · right-click: right slot · Ctrl: its queue  ·  on: no swap list over the ones you wear",
         function() return Opt("gearAll") ~= false end, function(v) G.SetOpt("gearAll", v) end)
