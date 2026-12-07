@@ -52,7 +52,8 @@ alerts on your phone. `/wx`
   hit, each part its own size; or the game's own numbers over the mob, with WatchX's spell icon by each (`/wx flow`)
 - **Gear & trinkets** – a gear bar (hover a slot: what you carry for it, click one to wear it), your two trinkets to
   click (hover: all your others in a grid over them – where, how many in a row and its size yours to pick), every trinket you have always open (left-click: left slot, right-click: right slot), the game's own gear sets as buttons (`/wx gear <name>`),
-  a trinket queue that puts the next ready one on, riding gear while you're mounted
+  a trinket queue that puts the next ready one on, riding gear while you're mounted; a trinket you wear ready again: its
+  icon mid-screen (30 s before too, a line in chat – yours to tick); big cooldown numbers on the buttons; lists only with Shift
   (not on a flying mount where you can fly)
 - **Minimap buttons in one** – the other addons' minimap buttons gathered in one (WatchX's icon on the minimap); Shift-drag one
   out to keep it on the minimap, or back onto the panel to put it in again (`/wx buttons`)

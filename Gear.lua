@@ -242,6 +242,64 @@ function G.Left(id, slot)
     return math.max(0, s + d - GetTime()), s, d
 end
 
+-- ---------------------------------------------------------------- a trinket you wear ready again
+-- Off its cooldown (one of more than 30 s: not the 30 s after you put one on, nor the short one the other's use gives
+-- it): its icon mid-screen, as Cooldown ready's – yours to tick: 30 seconds before too, and a line in chat. A timer
+-- for its end, set as its cooldown starts: nothing each frame. With the bars off too (Gear & trinkets off as well).
+G.READY_MIN, G.READY_SOON = 30.5, 30
+G.ready = {}   -- slot -> { id, at } (the cooldown it waits for)
+G.DEF.gearReady = true
+function G.ReadyOn() return Opt("gearReady") ~= false end
+function G.ReadyAny() return G.ReadyOn() or Opt("gearReadyChat") == true end
+function G.ReadySay(slot, id, soon)
+    local name, icon = G.Name(id), G.Icon(id)
+    if G.ReadyOn() and (not soon or Opt("gearReadySoon") == true) then
+        local e = { name = soon and (name .. "  |cffffffff– 30 s|r") or name, icon = icon }
+        if ns.CdPulseShow then ns.CdPulseShow(e) elseif ns.Notice then ns.Notice(e.name .. " ready") end
+    end
+    if Opt("gearReadyChat") == true and (not soon or Opt("gearReadySoon") == true) then
+        local ok, link = pcall(GetInventoryItemLink, "player", slot)
+        link = ok and Plain(link) or nil
+        ns.Print((soon and "|cffffd100In 30 s:|r " or "|cff40ff40Ready:|r ") .. (type(link) == "string" and link or name))
+    end
+end
+local function ReadyAt(slot, r, soon)
+    if G.ready[slot] ~= r then return end   -- (another cooldown since, or none)
+    if Worn(slot) ~= r.id then G.ready[slot] = nil return end   -- (taken off meanwhile)
+    if soon then ns.Safe("trinket ready", G.ReadySay, slot, r.id, true) return end
+    local left = G.Left(r.id, slot)
+    G.ready[slot] = nil
+    if left > 0.5 then G.WatchReady() return end   -- (longer than it said: wait again)
+    ns.Safe("trinket ready", G.ReadySay, slot, r.id, false)
+end
+function G.WatchReady()
+    if not db() or not G.ReadyAny() then G.ready = {} return end
+    for _, slot in ipairs({ 13, 14 }) do
+        local id = Worn(slot)
+        local left, s, d = 0, 0, 0
+        if id then left, s, d = G.Left(id, slot) end
+        local r = G.ready[slot]
+        if left > 0 and d > G.READY_MIN then
+            local at = s + d
+            if not (r and r.id == id and math.abs(r.at - at) < 0.5) then
+                r = { id = id, at = at }
+                G.ready[slot] = r
+                C_Timer.After(left + 0.05, function() ReadyAt(slot, r, false) end)
+                if left > G.READY_SOON + 1 then C_Timer.After(left - G.READY_SOON, function() ReadyAt(slot, r, true) end) end
+            end
+        elseif r and (r.id ~= id or (left <= 0 and s == 0 and r.at - GetTime() > 1 and not InCombatLockdown())) then
+            G.ready[slot] = nil   -- (taken off, or its cooldown plainly gone – a reset: no word)
+        end
+    end
+end
+do
+    local rf = CreateFrame("Frame")
+    for _, e in ipairs({ "BAG_UPDATE_COOLDOWN", "PLAYER_EQUIPMENT_CHANGED", "PLAYER_ENTERING_WORLD", "PLAYER_REGEN_ENABLED" }) do
+        pcall(rf.RegisterEvent, rf, e)
+    end
+    rf:SetScript("OnEvent", function() ns.Safe("trinket ready", G.WatchReady) end)
+end
+
 -- ---------------------------------------------------------------- keys for the two trinkets you wear
 -- Bindings.xml: the game's Key Bindings > AddOns > WatchX – or Settings > Gear & trinkets: Trinket keys (click one,
 -- press the key). A key clicks its "Trinkets you wear" button (the game's own kind: in a fight too); shown on it.
@@ -1104,12 +1162,16 @@ end
 -- the time left, on the button (when the game's own cooldown numbers are off – Options: Action Bars): written once a
 -- second, only while one is counting down
 local cdBtns, cdTicker = {}, nil
-local function Short(left)
+local function Short(left, big)
     left = math.ceil(left)
     if left >= 3600 then return math.floor(left / 3600) .. "h" end
+    if big and left >= 60 then return math.ceil(left / 60) .. "m" end   -- (big: short enough to fit the button)
     if left >= 60 then return ("%d:%02d"):format(math.floor(left / 60), left % 60) end
     return tostring(left)
 end
+-- Big cooldown numbers (Settings > Gear & trinkets): the time left large in the middle of each button – the game's
+-- small numbers off on them; gold in its last 10 seconds
+function G.BigCd() return Opt("gearBigCd") == true end
 local function GameNumbers()
     if not GetCVarBool then return false end
     local ok, v = pcall(GetCVarBool, "countdownForCooldowns")
@@ -1117,7 +1179,9 @@ local function GameNumbers()
 end
 local function CdText(b)
     local left = b.cdEnd and (b.cdEnd - GetTime()) or 0
-    if left <= 0 or not b:IsShown() or GameNumbers() then
+    local big = G.BigCd()
+    if b.bigCd ~= big and b.cd and b.cd.SetHideCountdownNumbers then b.cd:SetHideCountdownNumbers(big); b.bigCd = big end
+    if left <= 0 or not b:IsShown() or (GameNumbers() and not big) then
         if b.cdText then b.cdText:SetText("") end
         if left <= 0 or not b:IsShown() then cdBtns[b] = nil end
         return
@@ -1126,8 +1190,15 @@ local function CdText(b)
         b.cdText = b.frame:CreateFontString(nil, "OVERLAY", "NumberFontNormal")
         b.cdText:SetPoint("CENTER", b, "CENTER", 0, 0)
         if b.cdText.SetShadowOffset then b.cdText:SetShadowColor(0, 0, 0, 1); b.cdText:SetShadowOffset(1, -1) end
+        b.cdFont = { b.cdText:GetFont() }
     end
-    b.cdText:SetText(Short(left))
+    local size = big and math.max(10, math.floor(((b:GetWidth() or 36) - 2 * EDGE_PAD) * 0.5 + 0.5)) or 0
+    if b.cdSize ~= size and b.cdFont and b.cdFont[1] then
+        b.cdSize = size
+        if big then b.cdText:SetFont(b.cdFont[1], size, "THICKOUTLINE") else b.cdText:SetFont(b.cdFont[1], b.cdFont[2], b.cdFont[3]) end
+    end
+    if big and left <= 10 then b.cdText:SetTextColor(1, 0.82, 0) else b.cdText:SetTextColor(1, 1, 1) end
+    b.cdText:SetText(Short(left, big))
 end
 local function CdTick()
     for b in pairs(cdBtns) do CdText(b) end
@@ -1399,6 +1470,16 @@ local function Fly()
     end)
     return fly
 end
+-- Lists only with Shift (Settings > Gear & trinkets): a slot's list and the trinket menu open only while you hold
+-- Shift – press it with the mouse on the button and it opens then (passing over the bar opens nothing)
+function G.ListNow() return Opt("gearMenuShift") ~= true or (IsShiftKeyDown and IsShiftKeyDown()) and true or false end
+function G.ShiftDown()
+    local b = G.hover
+    if Opt("gearMenuShift") ~= true or not (b and b.slot and b:IsShown() and b:IsMouseOver()) or not G.ListNow() then return end
+    if (b.slot == 13 or b.slot == 14) and G.AllOpen() then return end
+    if fly and fly:IsShown() and fly.again and fly.again[1] == b then return end
+    G.ShowFly(b, b.slot)
+end
 -- a look at the trinket menu from the settings: open over the bar a few seconds (the bar on, All your trinkets off)
 function G.MenuPreview()
     local _, act = G.Frames()   -- (the bars are made further down)
@@ -1415,7 +1496,7 @@ end
 function G.FlyUp(owner)
     return (owner:GetBottom() or 0) * owner:GetEffectiveScale() < (UIParent:GetHeight() * UIParent:GetEffectiveScale()) / 2
 end
-G.MENU_COLS = 5   -- (your trinkets over the bar: this many in a row, the rows going away from it)
+G.MENU_COLS = 2   -- (your trinkets over the bar: this many in a row, the rows going away from it)
 -- the trinket menu's look (Settings > Gear & trinkets): where – over or under the bar by its place on the screen
 -- ("auto"), over, under, left or right of it; how many in a row (1: straight up); its size against the bar's buttons
 G.MENU_WHERE = { "auto", "up", "down", "left", "right" }
@@ -1575,9 +1656,10 @@ local function SlotButton(parent, slot, name)
         G.Tip(self, up and "ANCHOR_BOTTOM" or "ANCHOR_TOP", Worn(self.slot), self.slot,
             { { G.HasUse(Worn(self.slot)) and "Click: use it" or "No Use: – nothing to click" } }, G.SLOTS[self.slot][1] .. ": empty")
         -- a trinket you wear: its swap list only while All your trinkets is off (on, they're all on screen already)
-        if not ((self.slot == 13 or self.slot == 14) and G.AllOpen()) then G.ShowFly(self, self.slot) end
+        G.hover = self
+        if not ((self.slot == 13 or self.slot == 14) and G.AllOpen()) and G.ListNow() then G.ShowFly(self, self.slot) end
     end)
-    b:HookScript("OnLeave", function() G.HideTip() end)
+    b:HookScript("OnLeave", function(self) G.HideTip(); if G.hover == self then G.hover = nil end end)
     b:HookScript("OnMouseDown", function(self, btn) if btn == "LeftButton" then G.Press(self) end end)
     return b
 end
@@ -2043,6 +2125,7 @@ pcall(ev.RegisterEvent, ev, "PLAYER_MOUNT_DISPLAY_CHANGED")
 pcall(ev.RegisterEvent, ev, "EQUIPMENT_SETS_CHANGED")
 pcall(ev.RegisterEvent, ev, "UPDATE_BINDINGS")
 pcall(ev.RegisterEvent, ev, "CVAR_UPDATE")
+pcall(ev.RegisterEvent, ev, "MODIFIER_STATE_CHANGED")
 pcall(ev.RegisterUnitEvent, ev, "UNIT_AURA", "player")
 ev:SetScript("OnEvent", function(_, e, a1)
     if not db() or not G.On() then return end
@@ -2079,6 +2162,8 @@ ev:SetScript("OnEvent", function(_, e, a1)
         end
     elseif e == "BAG_UPDATE_COOLDOWN" then
         ns.Safe("gear", G.Paint)
+    elseif e == "MODIFIER_STATE_CHANGED" then   -- (Shift with the mouse on a button: its list, with Lists only with Shift)
+        if G.hover and (a1 == "LSHIFT" or a1 == "RSHIFT") then ns.Safe("gear", G.ShiftDown) end
     elseif e == "CVAR_UPDATE" then   -- ("cast on key down" changed: the keys' buttons on that edge)
         if not InCombatLockdown() then ns.Safe("gear", G.KeyButtons) end
     elseif e == "UPDATE_BINDINGS" then   -- (a trinket key set or changed: on its button – and the buttons there for it)
@@ -2207,7 +2292,7 @@ function ns.BuildGearSettings()
         cb:SetPoint("LEFT", wb, "RIGHT", 8, 0)
         local colOpts = {}
         for _, n in ipairs({ 1, 2, 3, 4, 5, 6, 8, 10 }) do
-            colOpts[#colOpts + 1] = { n, n .. " in a row", n == 1 and "one over the other" or (n == G.MENU_COLS and "(as it was)" or nil) }
+            colOpts[#colOpts + 1] = { n, n .. " in a row", n == 1 and "one over the other" or (n == G.MENU_COLS and "(to begin with)" or nil) }
         end
         ns.PickButton(cb, "Trinket menu: in a row", colOpts, G.MenuCols,
             function(v) db().gearMenuCols = v ~= G.MENU_COLS and v or nil end, again)
@@ -2231,6 +2316,8 @@ function ns.BuildGearSettings()
         h5:SetPoint("LEFT", sb, "RIGHT", 10, 0)
         h5:SetText("its buttons against the bar's – point at a trinket you wear to open it (All your trinkets off)")
         y = y - 30
+        page.menuShift = switch("Lists only with Shift", "the trinket menu and the gear bar's lists open only while you hold Shift – press it with the mouse on the button",
+            function() return Opt("gearMenuShift") == true end, function(v) db().gearMenuShift = v or nil end)
         -- a key for each trinket you wear: click, then press the key (Esc: never mind) · right-click: no key
         local l3 = page:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
         l3:SetPoint("TOPLEFT", page, "TOPLEFT", L + 4, y - 6)
@@ -2295,23 +2382,26 @@ function ns.BuildGearSettings()
             end)
             kb:SetScript("OnHide", function(self) if self.waiting then stop() end end)
             -- waiting only while the mouse is on it: the keys you move with stay yours
+            -- (no tip on it: it lay over the rows round it every time the mouse passed – the line beside says how)
             kb:HookScript("OnLeave", function(self) if self.waiting then stop(); GameTooltip:Hide() end end)
-            kb:HookScript("OnEnter", function(self)
-                if self.waiting then return end
-                GameTooltip:SetOwner(self, "ANCHOR_TOP")
-                GameTooltip:SetText((slot == 13 and "Left" or "Right") .. " trinket's key")
-                GameTooltip:AddLine("Click, then – with the mouse still on this button – press the key, or Mouse 4 / 5. Esc: never mind. Right-click: no key.", 1, 1, 1, true)
-                GameTooltip:Show()
-            end)
             kb.stop, kb.slot = stop, slot
             page.keyBtns[i] = kb
             refresh[#refresh + 1] = paint
         end
         local h3 = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
         h3:SetPoint("LEFT", page.keyBtns[2], "RIGHT", 10, 0)
-        h3:SetText("click, then press the key – the mouse on it · right-click: none")
+        h3:SetText("click, then press the key (or Mouse 4 / 5) – the mouse on it · Esc: never mind · right-click: none")
         y = y - 30
     end
+    -- a trinket you wear ready again; the time left on the buttons, big
+    page.ready = switch("Trinket ready", "a trinket you wear off its cooldown: its icon mid-screen, as Cooldown ready's – with the bars off too",
+        function() return G.ReadyOn() end, function(v) db().gearReady = v; G.WatchReady() end)
+    page.readySoon = switch("…30 seconds before too", "its icon then as well, \"– 30 s\" with its name: time to get ready",
+        function() return Opt("gearReadySoon") == true end, function(v) db().gearReadySoon = v or nil; G.WatchReady() end, L + 16)
+    page.readyChat = switch("…a line in chat", "\"Ready: [its link]\" in your chat – only you see it",
+        function() return Opt("gearReadyChat") == true end, function(v) db().gearReadyChat = v or nil; G.WatchReady() end, L + 16)
+    page.bigCd = switch("Big cooldown numbers", "the time left large in the middle of each gear and trinket button (2m, then seconds – gold the last 10) · the game's small ones off on them",
+        function() return G.BigCd() end, function(v) db().gearBigCd = v or nil; ns.Safe("gear", G.Paint) end)
     heading("GEAR BAR SLOTS  |cff999999(a button for each – your trinkets have their own bar)|r")
     do
         local col = 0
