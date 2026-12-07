@@ -23780,6 +23780,8 @@ do (function()
               "Interface\\Icons\\Ability_Stealth", function() if ns.CardsTest then ns.CardsTest() end end },
             { "Bags where you put them", "The game's own bags can go anywhere on the screen: drag one by its title (or its edge) – or Unlock bars and drag them, lined up with the rest like any bar. They open there from then on. The one bag or the backpack with the others above it, as the game stacks them. Off in Settings > WatchX (Bags where you put them): the game's own place again. /wx bags: on, the bags open, unlocked – drag them.",
               "Interface\\Icons\\INV_Misc_Bag_10", function() if ns.BagsSlash then ns.BagsSlash() end end },
+            { "Riding gear: the carrot comes off", "Off the mount, the trinket you wore goes back on every time: when the game still says you're mounted a moment after you got off, and when the swap back didn't take (it's tried again). Got on with the carrot on already? What you last wore there off a mount goes back.",
+              "Interface\\Icons\\INV_Misc_Food_54", function() if ns.OpenWindow then ns.OpenWindow("gear") end end },
         } },
         { v = "2.51.3", items = {
             { "The whole game dark: faster, and the bags and micro menu too", "With the Dark look the game's frames are dark the moment a loading screen or /reload is over – the work is done while it's still up, hidden behind it – instead of going dark bit by bit over several seconds. It only greys the game's own pictures (nothing new to load), and once through, nothing runs in the background. The frame round the micro menu's buttons and your bags' buttons (their gold edges) take the grey now too.",

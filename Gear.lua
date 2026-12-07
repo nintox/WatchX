@@ -701,12 +701,44 @@ local function Mounted()
     local ok, v = pcall(IsMounted)
     return ok and Plain(v) == true
 end
+-- what you wear off a mount in each riding slot (not its riding piece): what goes back on if nothing was kept for it
+-- (you got on with the carrot on already, or a swap back that never happened)
+function G.NoteOff(slot, getting)
+    if not getting and (G.mounted or Mounted()) then return end   -- (getting on: what you wore up to now)
+    local ride = G.MountItems()
+    for _, s in ipairs(slot and { slot } or G.RIDE) do
+        local id = Worn(s)
+        if id and id ~= ride[s] and id ~= G.CARROT then
+            local c = G.Char()
+            c.offMount = type(c.offMount) == "table" and c.offMount or {}
+            c.offMount[s] = id
+        end
+    end
+end
+-- off the mount: what was kept for each riding slot back on – or, nothing kept, what you last wore there off a
+-- mount. Kept till it's on (a swap that didn't happen: tried again).
+function G.PutBack()
+    local c = G.Char()
+    c.before = type(c.before) == "table" and c.before or {}
+    local off = type(c.offMount) == "table" and c.offMount or {}
+    for slot, rid in pairs(G.MountItems()) do
+        if c.before[slot] == nil and (G.Queued(slot) or Worn(slot)) == rid and off[slot] and off[slot] ~= rid then
+            c.before[slot] = off[slot]
+        end
+    end
+    for slot, id in pairs(c.before) do
+        if not id or Worn(slot) == id then c.before[slot] = nil else G.Equip(id, slot, true) end
+    end
+    if not next(c.before) then c.before = nil end
+end
 -- off the mount through a loading screen (a portal, an instance's door), or logged out on it and in without: what
 -- you wore before the ride back on (a moment after the loading screen, your bags read by then)
 function G.Unmounted()
     if not Want("gearMount") or Mounted() then return end
     local c = G.Char()
-    if type(c.before) ~= "table" or not next(c.before) then return end
+    local riding = false
+    for slot, rid in pairs(G.MountItems()) do if Worn(slot) == rid then riding = true end end
+    if not riding and (type(c.before) ~= "table" or not next(c.before)) then G.NoteOff() return end
     G.mounted = true
     G.Mount()
 end
@@ -719,6 +751,7 @@ function G.Mount()
     if now then
         -- what you wear (or what's on its way – up again before the last ride's were back on) is kept for after; a
         -- slot already in its riding piece keeps what was kept for it (that ride's, not put back yet)
+        G.NoteOff(nil, true)
         c.before = type(c.before) == "table" and c.before or {}
         for slot, id in pairs(G.MountItems()) do
             local cur = G.Queued(slot) or Worn(slot)
@@ -727,11 +760,33 @@ function G.Mount()
                 G.Equip(id, slot, true)
             end
         end
-    elseif type(c.before) == "table" then
-        for slot, id in pairs(c.before) do
-            if id then G.Equip(id, slot, true) end
+    else
+        G.PutBack()
+        -- (looked at again a moment after: a swap the game didn't take – then let go, what you put on is yours)
+        G.backTry = (G.backTry or 0) + 1
+        local try = G.backTry
+        if C_Timer then
+            for _, sec in ipairs({ 2, 5 }) do
+                C_Timer.After(sec, function()
+                    if try ~= G.backTry or G.mounted or Mounted() or InCombatLockdown() then return end
+                    ns.Safe("gear", G.PutBack)
+                end)
+            end
+            C_Timer.After(10, function()
+                if try == G.backTry and not G.mounted and not InCombatLockdown() then G.Char().before = nil end
+            end)
         end
-        c.before = nil
+    end
+end
+-- the game may still say "mounted" a moment after you got off (and say nothing more): looked at again then
+function G.MountSoon()
+    if G.mountSoon or not C_Timer then return end
+    G.mountSoon = true
+    for _, sec in ipairs({ 0.5, 1.5 }) do
+        C_Timer.After(sec, function()
+            if sec == 1.5 then G.mountSoon = nil end
+            if Opt("gearMount") == true and G.On() and Mounted() ~= (G.mounted or false) then ns.Safe("gear", G.Mount) end
+        end)
     end
 end
 
@@ -1829,7 +1884,7 @@ pcall(ev.RegisterEvent, ev, "EQUIPMENT_SETS_CHANGED")
 pcall(ev.RegisterEvent, ev, "UPDATE_BINDINGS")
 pcall(ev.RegisterEvent, ev, "CVAR_UPDATE")
 pcall(ev.RegisterUnitEvent, ev, "UNIT_AURA", "player")
-ev:SetScript("OnEvent", function(_, e)
+ev:SetScript("OnEvent", function(_, e, a1)
     if not db() or not G.On() then return end
     K = K or ns.Kit
     if e == "PLAYER_ENTERING_WORLD" then
@@ -1850,6 +1905,7 @@ ev:SetScript("OnEvent", function(_, e)
         if ns.RefreshGearPage then ns.RefreshGearPage() end
     elseif e == "PLAYER_EQUIPMENT_CHANGED" then
         if not G.busy then G.Scan() end
+        if Opt("gearMount") == true and not G.mounted then ns.Safe("gear", G.NoteOff, tonumber(a1)) end
         ns.Safe("gear", G.Paint)
     elseif e == "PLAYER_REGEN_DISABLED" then
         G.Scan()   -- (the last look before the bags are hidden)
@@ -1867,7 +1923,9 @@ ev:SetScript("OnEvent", function(_, e)
     elseif e == "PLAYER_UNGHOST" or e == "PLAYER_ALIVE" then
         ns.Safe("gear", G.Run)
     elseif e == "PLAYER_MOUNT_DISPLAY_CHANGED" or e == "UNIT_AURA" then
-        if Opt("gearMount") == true and Mounted() ~= (G.mounted or false) then ns.Safe("gear", G.Mount) end
+        if Opt("gearMount") ~= true then return end
+        if Mounted() ~= (G.mounted or false) then ns.Safe("gear", G.Mount) end
+        if G.mounted then G.MountSoon() end   -- (still mounted, the game says: again in a moment)
     end
 end)
 

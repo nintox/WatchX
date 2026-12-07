@@ -271,6 +271,25 @@ ex('W13 = WORN[13]; NS.Gear.Char().mountSet = "Ride"; MOUNTED = true; fire("UNIT
 check(ev('WORN[13]') == 11122 and ev('WORN[1]') == 302, "a riding set of your own: its trinket on the mount – its helmet not (riding pieces only)")
 ex('MOUNTED = false; fire("UNIT_AURA", "player"); tick(1, 0.1)')
 check(ev('WORN[13]') == ev('W13'), "…and taken off after")
+ex('NS.Gear.Char().mountSet = nil; tick(0.5, 0.1)')
+# the game still says "mounted" as you get off (and nothing more after): looked at again a moment later – back on
+ex('W14 = WORN[14]; MOUNTED = true; fire("PLAYER_MOUNT_DISPLAY_CHANGED"); tick(0.5, 0.1)')
+check(ev('WORN[14]') == 11122, "(on the mount: the carrot)")
+ex('fire("PLAYER_MOUNT_DISPLAY_CHANGED"); fire("UNIT_AURA", "player"); MOUNTED = false; tick(2.5, 0.1)')
+check(ev('WORN[14]') == ev('W14'), "off, the game saying \"mounted\" a moment too long: the trinket you wore back all the same – " + str(ev('WORN[14]')))
+# the swap back not taken (the trinket not found just then): tried again a moment after
+ex('MOUNTED = true; fire("PLAYER_MOUNT_DISPLAY_CHANGED"); tick(0.5, 0.1)')
+ex('for k, v in pairs(BAGS) do if v == W14 then HID = k end end; BAGS[HID] = nil; NS.Gear.Scan(); MOUNTED = false; fire("PLAYER_MOUNT_DISPLAY_CHANGED"); tick(0.5, 0.1)')
+check(ev('WORN[14]') == 11122, "(off it, the trinket not there just then: the carrot still on)")
+ex('BAGS[HID] = W14; NS.Gear.Scan(); tick(6, 0.1)')
+check(ev('WORN[14]') == ev('W14'), "…tried again a moment after: the trinket back on – " + str(ev('WORN[14]')))
+check(ev('NS.Gear.Char().before') is None, "…and nothing left waiting")
+# what was kept lost (the carrot on already as you got on): what you last wore there off a mount goes back
+ex('MOUNTED = true; fire("PLAYER_MOUNT_DISPLAY_CHANGED"); tick(0.5, 0.1); NS.Gear.Char().before = nil; MOUNTED = false; fire("PLAYER_MOUNT_DISPLAY_CHANGED"); tick(0.5, 0.1)')
+check(ev('WORN[14]') == ev('W14'), "nothing kept for the slot (on with the carrot already): what you last wore there off a mount back – " + str(ev('WORN[14]')))
+# logged in with the carrot on, off the mount, nothing kept: the same, a moment after the loading screen
+ex('MOUNTED = true; fire("PLAYER_MOUNT_DISPLAY_CHANGED"); tick(0.5, 0.1); NS.Gear.Char().before = nil; MOUNTED = false; NS.Gear.mounted = false; fire("PLAYER_ENTERING_WORLD"); tick(3, 0.1)')
+check(ev('WORN[14]') == ev('W14'), "logged in off the mount with the carrot on, nothing kept: the trinket you wore off a mount back – " + str(ev('WORN[14]')))
 ex('NS.db.gearMount = false')
 
 # Unlock bars: each one, a box to drag, a few spots on All your trinkets
