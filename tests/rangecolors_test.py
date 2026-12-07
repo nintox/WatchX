@@ -152,6 +152,22 @@ ex('WatchXRange.attached = nil; NS.RangePlace(); DIST = 15; NS.UpdateRange()')
 check(ev('WatchXRange.big.__size') == 15, "where you put it: full size, the box as wide as they need")
 ex('WatchXRange.big.SetFont = nil')
 
+# on the target frame, measured: the block's colour right over the bars you see, side to side (the health bar's frame
+# reaches 3.5 past them each side – the game masks the rest – and the block's colour is 2 in from its own edge)
+ex(r'''
+TargetFrame = CreateFrame("Frame", "TargetFrame", UIParent); TargetFrame.healthbar = CreateFrame("StatusBar", nil, TargetFrame)
+local hb = TargetFrame.healthbar
+hb.GetLeft = function() return 100 end; hb.GetRight = function() return 300 end
+hb.GetTop = function() return 500 end; hb.GetHeight = function() return 20 end
+NS.db.rangeAttach = true; NS.RangePlace(); NS.UpdateRange()
+local x = select(4, WatchXRange:GetPoint(1))
+BLOCK_L = x + select(4, WatchXRange.fill:GetPoint(1))
+BLOCK_R = x + WatchXRange:GetWidth() + select(4, WatchXRange.fill:GetPoint(2))
+''')
+check(ev('BLOCK_L') == 103.5 and ev('BLOCK_R') == 296.5,
+      "on the target frame: the block's sides right over its bars (103.5–296.5) – %s–%s" % (ev('BLOCK_L'), ev('BLOCK_R')))
+ex('NS.db.rangeAttach = nil; NS.RangePlace(); NS.UpdateRange()')
+
 # 7) item checks: an item's reach (its spell's, as the game has it) adds a step between your spells' – enemies only
 ex(r'''
 ITEMSPELL = { [835] = 9001, [1191] = 9002, [2091] = 9003 }

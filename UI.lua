@@ -17074,6 +17074,9 @@ do (function()
         return "|cffffd100Range|r · " .. (fr.attached and "on the target frame (drag: put it elsewhere)" or "drag to move")
             .. " · wheel: size (" .. Pct(fr:GetScale()) .. ")"
     end
+    -- the target frame's bars as you see them: its health bar's frame reaches past its art (the game masks the rest
+    -- off) – the name bar and the health show this many of its units in from each side (measured in game)
+    ns.RANGE_BAR_INSET = 3.5
     -- where it sits: flush on top of the target frame (as wide as its name bar), or where you put it
     function ns.RangePlace()
         if not fr then return end
@@ -17098,10 +17101,15 @@ do (function()
                 local up   -- screen pixels above the bar's top: the name's top and the rest of its bar's edge
                 if nTop and nes and nTop * nes > hbTop * hes then up = nTop * nes - hbTop * hes + 9 * es
                 else up = (Get(hb, "GetHeight") or 12) * hes + 12 * es end   -- (not laid out yet: a bar's height up)
-                local x, y = hbL * hes - 3 * es, hbTop * hes + up + nudge * es
+                -- the bars' edges on the screen; the block's colour (2 in from its own edge) right over them, side
+                -- to side – Classic's edge just round them
+                local inset = ns.RANGE_BAR_INSET
+                local inL, inR = (hbL + inset) * hes, (hbR - inset) * hes
+                if inR - inL < 40 * es then inL, inR = hbL * hes, hbR * hes end   -- (a bar too small for it: its own edges)
+                local x, y = inL - 2 * es, hbTop * hes + up + nudge * es
                 fr:ClearAllPoints()
                 fr:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", x / es, y / es)
-                fr:SetWidth(((hbR - hbL) * hes + 6 * es) / es)
+                fr:SetWidth((inR - inL + 4 * es) / es)
             else
                 local tl, tt, tr, tes = Get(tf, "GetLeft"), Get(tf, "GetTop"), Get(tf, "GetRight"), Get(tf, "GetEffectiveScale")
                 if tl and tt and tr and tes then
@@ -24029,7 +24037,7 @@ do (function()
               "Interface\\Icons\\INV_Misc_Food_64", function() if ns.OpenSettings then ns.OpenSettings() end end },
             { "Range: red when you can't reach", "Your action buttons: one whose spell can't reach your target – the one you hit or shoot at – has its icon red, not just its key (the game's own answer for each button, as it changes – nothing each frame). And the cast bar: your target running out of the spell's reach while you cast at it – red over the bar and its icon, gone as it comes back in reach (a cast at someone else – a mouseover, your focus – not). Each its own switch: Settings > Range (Red on your action buttons), Settings > Cast bar (Red when out of range).",
               "Interface\\Icons\\Ability_Hunter_SniperShot", function() if ns.OpenRangeSettings then ns.OpenRangeSettings() end end },
-            { "Range: one block, its colour says it", "The range box is one block in your reach's colour, the words and the yards big on it: blue MELEE RANGE, green IN RANGE (you can cast or shoot), red DEAD ZONE, grey OUT OF RANGE – and whether they can reach you in a dark strip under it. A hunter: in range only where your shots reach (not Hunter's Mark's 100 yards), and the dead zone – too close to shoot, too far to hit – when your target's that close (it's hitting you, or within your shots' reach while they can't). The old look, in WatchX's frame, is Classic: Settings > Range > Look. And the yards are finer, the same for every class: besides your spells' reach the game is asked whether your target's within reach of a handful of items (none carried, none used – their reach as the game has it), in a fight too for an enemy – \"10–15 yd\" where it said \"5–20\", and a hunter's dead zone sure in a fight. /wx range shows what each says.",
+            { "Range: one block, its colour says it", "The range box is one block in your reach's colour, the words and the yards big on it: blue MELEE RANGE, green IN RANGE (you can cast or shoot), red DEAD ZONE, grey OUT OF RANGE – and whether they can reach you in a dark strip under it. A hunter: in range only where your shots reach (not Hunter's Mark's 100 yards), and the dead zone – too close to shoot, too far to hit – when your target's that close (it's hitting you, or within your shots' reach while they can't). The old look, in WatchX's frame, is Classic: Settings > Range > Look. And the yards are finer, the same for every class: besides your spells' reach the game is asked whether your target's within reach of a handful of items (none carried, none used – their reach as the game has it), in a fight too for an enemy – \"10–15 yd\" where it said \"5–20\", and a hunter's dead zone sure in a fight. /wx range shows what each says. On the target frame the block is exactly as wide as its bars, its sides right over theirs.",
               "Interface\\Icons\\INV_Misc_Spyglass_03", function() if ns.RangeDemo then ns.RangeDemo() end end },
             { "Trinket ready: its icon mid-screen", "A trinket you wear off its cooldown: its icon mid-screen, as Cooldown ready's, with its name – the moment it's back, in a fight too, with the gear bars off too. Not for the 30 seconds after you put one on, nor one you took off meanwhile. Tick 30 seconds before too (its icon then as well, \"– 30 s\" with its name) and a line in chat (Ready: and its link – only you see it). Settings > Gear & trinkets: Trinket ready.",
               "Interface\\Icons\\INV_Jewelry_Talisman_07", function() if ns.OpenWindow then ns.OpenWindow("gear") end end },
