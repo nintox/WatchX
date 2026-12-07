@@ -94,8 +94,11 @@ end)()''')
 print("    the list: %s (pictures, wrong entries, the player frame's ring)" % stats)
 n, bad, ring = stats.split()
 check(int(n) > 5000 and int(bad) == 0 and ring == "1", "DarkList.lua: over 5000 pictures, all in form, the player frame's ring in it")
+check("L.ContainerFrameCombinedBags=" in open("../DarkList.lua", encoding="utf-8").read() and "L.BankFrame=" in open("../DarkList.lua", encoding="utf-8").read(),
+      "…the game's own bags and bank in it")
 src = open("../DarkList.lua", encoding="utf-8").read()
-for word in ["ReadyCheck", "AutoCastOverlay", "AbsorbOverlay", "isDead", "Disconnect", "JumpHint", "AvailableTraitFrame"]:
+for word in ["ReadyCheck", "AutoCastOverlay", "AbsorbOverlay", "isDead", "Disconnect", "JumpHint", "AvailableTraitFrame",
+             "BattlepayItemTexture"]:
     check(word not in src, "…no %s (keeps its colour)" % word)
 check("ProfessionMicroButton={" not in src or "ProfessionMicroButton={[-" not in src, "…no micro menu button's symbol")
 
