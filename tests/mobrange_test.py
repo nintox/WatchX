@@ -1,8 +1,9 @@
-# Ranged mobs marked: a small mark before a mob's name on its nameplate (no name: left of its health bar – right of
-# it the game has its own marks) when it fights from afar – a bow (shoots, throws), a
-# bolt (casts). Known by its kind (the game's caster class), its name (whole words: Archer, Geomancer … – not the "seer"
-# in Overseer), or once seen with a cast bar or shooting – kept by its NPC ID (every one of its kind, all characters);
-# a paladin mob's cast (a heal) doesn't count; a melee mob: no mark. Players, pets and friendly ones: never. Not
+# Ranged mobs marked: a small mark right in front of a mob's name on its nameplate, on its line (no name: left of its
+# health bar – right of it the game has its own marks) when it fights from afar – WatchX's own: an amber sight (shoots,
+# throws), a violet spark (casts). Known by its kind (the game's caster class), its name (whole words: Archer,
+# Geomancer … – not the "seer" in Overseer), or once seen shooting or casting a spell at you from afar – kept by its
+# NPC ID (every one of its kind, all characters); not: a roar, a bite, a heal or buff at its side, a cast the game
+# hides (no guess – a Diemetradon was taken for a bow); a melee mob: no mark. Players, pets and friendly ones: never. Not
 # listened to in battlegrounds. In a fight the game can hide who a mob is: what its nameplate said as it came is used
 # (its cast still learned). Off: every mark gone. /wx ranged: what they mean, what this session saw; forget: gone.
 import sys
@@ -23,6 +24,9 @@ UNITS = {
     nameplate10 = { guid = "Creature-0-1-2-3-900-0010", name = "Gnoll Geomancer", class = "WARRIOR" },
     nameplate11 = { guid = "Creature-0-1-2-3-1100-0011", name = "Dunemaul Enforcer", class = "WARRIOR" },
 }
+UNITS.nameplate12 = { guid = "Creature-0-1-2-3-9163-0012", name = "Diemetradon", class = "WARRIOR" }
+UNITS.nameplate13 = { guid = "Creature-0-1-2-3-1300-0013", name = "Shadowmaw Panther", class = "WARRIOR" }
+UNITS.nameplate14 = { guid = "Creature-0-1-2-3-1400-0014", name = "Bloodscalp Berserker", class = "WARRIOR" }
 -- in a fight the game can hide who a mob is (hidden = true): every answer about it a secret
 HID = {}; SECRET[HID] = true; SECRET["hidden-guid"] = true; SECRET["hidden-name"] = true
 local baseGUID, baseName, baseClass = UnitGUID, UnitName, UnitClass
@@ -43,9 +47,14 @@ for u in pairs(UNITS) do
 end
 C_NamePlate = { GetNamePlateForUnit = function(u) return PLATES[u] end,
     GetNamePlates = function() local t = {} for _, p in pairs(PLATES) do t[#t + 1] = p end return t end }
--- spells by ID: a shot and a fireball
-local SPELLS = { [6660] = "Shoot", [133] = "Fireball", [635] = "Holy Light", [78] = "Heroic Strike" }
+-- spells by ID: a shot and a fireball, a heal, a melee hit; a roar (on itself), a bite with a cast bar, a buff at its side
+local SPELLS = { [6660] = "Shoot", [133] = "Fireball", [635] = "Holy Light", [78] = "Heroic Strike", [5781] = "Threatening Growl",
+    [3604] = "Tendon Rip", [6742] = "Bloodlust" }
+local REACH = { [6660] = 30, [133] = 35, [635] = 40, [78] = 5, [5781] = 0, [3604] = 5, [6742] = 30 }
+local HARM = { [6660] = true, [133] = true, [635] = false, [78] = true, [5781] = true, [3604] = true, [6742] = false }
 C_Spell.GetSpellName = function(id) return SPELLS[id] end
+C_Spell.GetSpellInfo = function(id) if SPELLS[id] then return { name = SPELLS[id], minRange = 0, maxRange = REACH[id] } end end
+C_Spell.IsSpellHarmful = function(id) return HARM[id] end
 '''
 lua, ex, ev = load(STUBS)
 fails = []
@@ -78,6 +87,25 @@ p = ev('{ markOf("nameplate10"):GetPoint(1) }')
 check(p[1] == "RIGHT" and p[3] == "LEFT" and ev('select(2, markOf("nameplate10"):GetPoint(1)) == PLATES.nameplate10.UnitFrame.healthBar'),
       "…a nameplate with no name: left of its health bar")
 
+# 1b) right in front of its name's words, on their line (the name's box is the bar's width, its words in its middle);
+# WatchX's own marks, not a game icon
+ex('fire("NAME_PLATE_UNIT_REMOVED", "nameplate3"); PLATES.nameplate3.UnitFrame.name:SetText("Riverpaw Archer"); fire("NAME_PLATE_UNIT_ADDED", "nameplate3")')
+p = ev('{ markOf("nameplate3"):GetPoint(1) }')
+check(p[1] == "RIGHT" and p[3] == "CENTER" and abs(p[4] - (-(15 * 6) / 2 - 3)) < 0.01 and p[5] == 0,
+      "its name's words in the middle: right in front of them, on their line – " + str(list(p.values())[2:]))
+check("WatchX\\Media\\Icons\\ranged" in str(ev('markOf("nameplate3").icon:GetTexture()')), "…WatchX's own mark (an amber sight), not a game icon")
+check("WatchX\\Media\\Icons\\caster" in str(ev('markOf("nameplate2").icon:GetTexture()')), "…a caster's: WatchX's violet spark")
+ex('local n = PLATES.nameplate3.UnitFrame.name; n.GetJustifyH = function() return "LEFT" end; NS.MobRange.Show("nameplate3")')
+p = ev('{ markOf("nameplate3"):GetPoint(1) }')
+check(p[1] == "RIGHT" and p[3] == "LEFT", "…its words from the left: before the box's left edge")
+ex('local n = PLATES.nameplate3.UnitFrame.name; n.GetJustifyH = nil; n:SetText("Riverpaw Archer of the Very Long Name"); NS.MobRange.Show("nameplate3")')
+p = ev('{ markOf("nameplate3"):GetPoint(1) }')
+check(p[3] == "CENTER" and abs(p[4] - (-100 / 2 - 3)) < 0.01, "…a name wider than its box (cut by the game): before the box")
+ex('local n = PLATES.nameplate3.UnitFrame.name; n.GetStringWidth = function() return HID end; NS.MobRange.Show("nameplate3")')
+p = ev('{ markOf("nameplate3"):GetPoint(1) }')
+check(p[3] == "LEFT", "…its width hidden by the game: before the box's left edge")
+ex('local n = PLATES.nameplate3.UnitFrame.name; n.GetStringWidth = nil; n:SetText("Riverpaw Archer"); NS.MobRange.Show("nameplate3")')
+
 # 2) seen with a cast bar: a Shoot – a bow; a Fireball – a bolt; kept for its kind (another of them: marked at once)
 ex('fire("UNIT_SPELLCAST_START", "nameplate1", "Cast-3-1-0-7-6660-0001", 6660)')
 check(mark("nameplate1") == "bow", "a Defias Pathstalker seen casting Shoot: a bow at once")
@@ -97,6 +125,24 @@ ex('UNITS.nameplate11.hidden = true; fire("UNIT_SPELLCAST_START", "nameplate11",
 check(ev('NS.db.mobRanged[1100]') == "cast" and mark("nameplate11") == "cast",
       "in a fight, who it is hidden: its Fireball still learned (by its nameplate) – a bolt (%s)" % mark("nameplate11"))
 ex('UNITS.nameplate11.hidden = nil')
+
+# 2c) a beast's cast the game hides (in a fight: the spell and the cast's GUID both hidden): nothing learned, no mark
+# (it was taken for a shot – every Diemetradon a bow); a roar on itself, a bite with a cast bar: no mark; a buff at
+# its side: no mark
+add("nameplate12", "nameplate13", "nameplate14")
+ex('SECRET[5781] = true; SECRET["Cast-3-1-0-7-5781-0012"] = true; fire("UNIT_SPELLCAST_START", "nameplate12", "Cast-3-1-0-7-5781-0012", 5781)')
+check(mark("nameplate12") == "none" and ev('NS.db.mobRanged[9163]') is None, "a Diemetradon's cast, hidden by the game: nothing learned, no mark (%s)" % mark("nameplate12"))
+ex('SECRET[5781] = nil; SECRET["Cast-3-1-0-7-5781-0012"] = nil; fire("UNIT_SPELLCAST_START", "nameplate12", "Cast-3-1-0-7-5781-0013", 5781)')
+check(mark("nameplate12") == "none" and ev('NS.db.mobRanged[9163]') is None, "…its Threatening Growl seen (on itself): no mark")
+ex('fire("UNIT_SPELLCAST_START", "nameplate13", "Cast-3-1-0-7-3604-0014", 3604)')
+check(mark("nameplate13") == "none", "a panther's Tendon Rip with a cast bar (at arm's length): no mark")
+ex('fire("UNIT_SPELLCAST_START", "nameplate14", "Cast-3-1-0-7-6742-0015", 6742)')
+check(mark("nameplate14") == "none", "a Berserker's Bloodlust on a friend (a buff, not at you): no mark")
+# learned the old way (a Diemetradon a bow): forgotten once, as you log in with this version
+ex('NS.db.mobRangedV = nil; NS.db.mobRanged = { [9163] = "bow" }; fire("NAME_PLATE_UNIT_ADDED", "nameplate12")')
+check(mark("nameplate12") == "none" and ev('NS.db.mobRangedV') == 2 and ev('NS.db.mobRanged[9163]') is None, "learned before (a Diemetradon a bow): forgotten once")
+ex('NS.db.mobRanged[100] = "bow"; NS.db.mobRanged[1100] = "cast"; NS.MobRange.Refresh()')
+check(ev('NS.db.mobRanged[100]') == "bow", "…once only: learned since, kept")
 
 # 3) a paladin mob's cast (a heal): no mark; an instant melee hit: no mark; an instant shot: a bow
 ex('fire("UNIT_SPELLCAST_START", "nameplate7", "Cast-3-1-0-7-635-0003", 635)')

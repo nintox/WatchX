@@ -5886,7 +5886,7 @@ function ns.BuildNearbySettings()
         function() return db().plateClassSide ~= false end, function(v) db().plateClassSide = v; ns.UpdatePlates() end)
     check("Hide the game's buffs on enemy players", "the game's buff icons left of their health bar (Arcane Intellect …) – mobs and friends keep them",
         function() return db().plateHideBuffs == true end, function(v) db().plateHideBuffs = v; ns.UpdatePlates() end)
-    check("Ranged mobs marked", "a bow (shoots, throws) or a bolt (casts) before a mob's name on its nameplate – the ones that won't come to you  ·  /wx ranged",
+    check("Ranged mobs marked", "an amber sight (shoots, throws) or a violet spark (casts) right before a mob's name on its nameplate – the ones that won't come to you  ·  /wx ranged",
         function() return db().mobRange ~= false end, function(v) if ns.MobRange then ns.MobRange.Set(v) else db().mobRange = v end end)
     P.size = stepper("Icon size", "12 – 40 · normal 22", function() return ns.PlateSize() end, function(d)
         db().plateSize = math.max(12, math.min(40, ns.PlateSize() + d * 2)); ns.UpdatePlates()
@@ -23549,7 +23549,7 @@ do (function()
                 function() return db().bagMove == true end, function(v) if ns.BagsSet then ns.BagsSet(v) else db().bagMove = v end end),
             Tick("Gear sets in your bags", "the set's icon on its items, its name in their tooltip – a vendor asks before one's sold",
                 function() return db().bagSets ~= false end, function(v) if ns.BagSets then ns.BagSets.Set(v) else db().bagSets = v end end),
-            Tick("Ranged mobs marked", "a bow or a bolt by a mob's nameplate when it fights from afar",
+            Tick("Ranged mobs marked", "an amber sight or a violet spark before a mob's name when it fights from afar",
                 function() return db().mobRange ~= false end, function(v) if ns.MobRange then ns.MobRange.Set(v) else db().mobRange = v end end),
             Tick("The game's settings follow you", "combat text, nameplates, camera … the same on all your PCs",
                 function() return db().gameSync ~= false end,
@@ -23796,7 +23796,7 @@ do (function()
               "Interface\\Icons\\INV_Misc_Book_08", function() if ns.OpenWindow then ns.OpenWindow("level") end end },
             { "Gear sets in your bags", "An item in one of your gear sets (Character > Equipment Manager) has the set's icon on its bag slot – +1 with it when it's in more – and the sets' names in its tooltip. At a vendor a right-click on one asks first: Sell it? It's in your gear set pvp. Sell, and you're told – the vendor's Buyback tab has it back. And with the Dark look the gear set you pick in the Equipment Manager has its colour and a warm light on it. Off in Settings > Gear & trinkets.",
               "Interface\\Icons\\INV_Chest_Chain_15", function() if ns.OpenWindow then ns.OpenWindow("gear") end end },
-            { "Ranged mobs marked", "A small mark before a mob's name on its nameplate when it fights from afar – a bow for one that shoots or throws, a bolt for one that casts – the ones that won't come to you when you pull. WatchX knows them by their kind (the game's casters), their name (Archer, Mystic, Necromancer …) or once it's seen one cast – then every one of its kind, on all your characters. Off in Settings > Nameplates. /wx ranged forget: what it learned, gone.",
+            { "Ranged mobs marked", "A small mark of WatchX's own right before a mob's name on its nameplate, on its line, when it fights from afar – an amber sight for one that shoots or throws, a violet spark for one that casts – the ones that won't come to you when you pull. WatchX knows them by their kind (the game's casters), their name (Archer, Mystic, Necromancer …) or once it's seen one shoot, or cast a spell at you from afar – then every one of its kind, on all your characters. Never from a roar, a breath, a bite, a heal or buff at its side, or a cast the game hides (no guess – a beast like a Diemetradon was taken for a shooter; what it learned that way is forgotten once). Off in Settings > Nameplates. /wx ranged forget: what it learned, gone.",
               "Interface\\Icons\\INV_Weapon_Bow_07", function() if ns.OpenNearbySettings then ns.OpenNearbySettings("plates") end end },
             { "Cooldown ready: never left on screen", "The cooldown icon mid-screen goes at its time every time – the game could stop its fade half way (the screen hidden a moment, its settings opened while one showed) and the icon stayed there till a /reload, every cooldown after it waiting behind it.",
               "Interface\\Icons\\Spell_Frost_FrostNova", function() if ns.CdPulseDemo then ns.CdPulseDemo() end end },

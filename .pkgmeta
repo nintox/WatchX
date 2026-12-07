@@ -9,6 +9,7 @@ ignore:
   - Media/make_logo.py
   - Media/make_icons.py
   - Media/make_masks.py
+  - Media/make_marks.py
   - .github
   - tests
   - tools

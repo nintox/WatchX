@@ -1,20 +1,22 @@
--- WatchX – Ranged mobs marked: a small mark before a mob's name on its nameplate when it fights from afar – a bow for
--- one that shoots or throws, a bolt for one that casts – the ones that won't come to you when you pull. (Not right of
--- the health bar: the game's own marks sit there.)
+-- WatchX – Ranged mobs marked: a small mark right in front of a mob's name on its nameplate, on its line, when it fights
+-- from afar – WatchX's own: an amber sight for one that shoots or throws, a violet spark for one that casts – the ones
+-- that won't come to you when you pull. (Not right of the health bar: the game's own marks sit there.)
 -- The game has no "ranged" on a mob, so WatchX goes by what it can see:
 --   its kind – a mob the game makes a caster (its class: mage) is one from the start;
 --   its name – Archer, Rifleman, Mystic, Shaman, Necromancer …;
---   what it does – one seen with a cast bar (Shoot, Fireball …) or shooting is marked from then on, and every one of
---   its kind after (kept by its NPC ID, for all your characters). A paladin mob's cast is a heal at your side: not.
+--   what it does – one seen shooting or throwing, or casting a spell at you from afar (Shoot, Fireball … – one that
+--   reaches 15 yards or more) is marked from then on, and every one of its kind after (kept by its NPC ID, for all
+--   your characters). Not: a roar, a breath, a stomp, a bite (on itself or at arm's length), a heal or a buff at its
+--   side – nor a cast the game hides (what it was can't be told: no guess).
 --   In a fight the game can hide who a mob is (its GUID, its name): what its nameplate said as it came is used then.
 -- Light: once as a nameplate comes; a cast looked at only for a mob not known yet; nothing in battlegrounds and arenas.
 local _, ns = ...
 local M = {}
 ns.MobRange = M
 
-local BOW = "Interface\\Icons\\INV_Weapon_Bow_07"
-local CAST = "Interface\\Icons\\Spell_Fire_FlameBolt"
-local SIZE = 14
+local BOW = "Interface\\AddOns\\WatchX\\Media\\Icons\\ranged"    -- (WatchX's own: an amber sight – not a game icon)
+local CAST = "Interface\\AddOns\\WatchX\\Media\\Icons\\caster"   -- (a violet spark)
+local SIZE = 15
 
 -- (whole words of a mob's name, lower case)
 local BOW_WORDS = { "archer", "bowman", "rifleman", "gunner", "marksman", "sharpshooter", "sniper", "thrower",
@@ -39,7 +41,9 @@ local function On() return ns.db and ns.db.mobRange ~= false end
 local function Learned()
     local d = ns.db
     if not d then return {} end
-    if type(d.mobRanged) ~= "table" then d.mobRanged = {} end
+    -- (learned before 2.51.4 – a hidden cast bar on a melee mob was taken for a shot, a beast's roar for a spell:
+    -- forgotten once, learned again the stricter way)
+    if type(d.mobRanged) ~= "table" or d.mobRangedV ~= 2 then d.mobRanged, d.mobRangedV = {}, 2 end
     return d.mobRanged
 end
 
@@ -142,15 +146,38 @@ local function Mark(plate)
     f = CreateFrame("Frame", nil, plate)
     f:SetSize(SIZE, SIZE)
     pcall(f.SetFrameLevel, f, (plate:GetFrameLevel() or 0) + 20)
-    f.edge = f:CreateTexture(nil, "BACKGROUND")
-    f.edge:SetPoint("TOPLEFT", f, "TOPLEFT", -1, 1)
-    f.edge:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", 1, -1)
-    f.edge:SetColorTexture(0, 0, 0, 0.9)
     f.icon = f:CreateTexture(nil, "ARTWORK")
     f.icon:SetAllPoints()
-    f.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
     marks[plate] = f
     return f
+end
+-- right in front of its name's words, on their line: the name's box is as wide as the bar, its words in its middle –
+-- so from the words' width (its name hidden by the game: the box's left edge)
+local function Place(f, name, bar, plate)
+    local w
+    if name then
+        local ok, sw = pcall(name.GetStringWidth, name)
+        w = ok and tonumber(Plain(sw)) or nil
+        local okB, bw = pcall(name.GetWidth, name)
+        bw = okB and tonumber(Plain(bw)) or nil
+        if w and bw and bw > 0 and w > bw then w = bw end
+    end
+    local j = "CENTER"
+    if name and name.GetJustifyH then
+        local ok, v = pcall(name.GetJustifyH, name)
+        if ok and type(Plain(v)) == "string" then j = Plain(v) end
+    end
+    local at = name and ((w and w > 0) and (j .. math.floor(w + 0.5)) or "edge") or (bar and "bar") or "plate"
+    if f.on == (name or bar or plate) and f.at == at then return end
+    f.on, f.at = name or bar or plate, at
+    f:ClearAllPoints()
+    if name and w and w > 0 then
+        if j == "LEFT" then f:SetPoint("RIGHT", name, "LEFT", -3, 0)
+        elseif j == "RIGHT" then f:SetPoint("RIGHT", name, "RIGHT", -w - 3, 0)
+        else f:SetPoint("RIGHT", name, "CENTER", -w / 2 - 3, 0) end
+    elseif name then f:SetPoint("RIGHT", name, "LEFT", -3, 0)
+    elseif bar then f:SetPoint("RIGHT", bar, "LEFT", -4, 0)
+    else f:SetPoint("RIGHT", plate, "CENTER", -60, 0) end
 end
 
 -- a nameplate: its mark, or none
@@ -169,14 +196,7 @@ function M.Show(unit)
     local uf = type(plate.UnitFrame) == "table" and plate.UnitFrame or nil
     local name = uf and ((type(uf.name) == "table" and uf.name) or (type(uf.Name) == "table" and uf.Name)) or nil
     local bar = uf and ((type(uf.healthBar) == "table" and uf.healthBar) or (type(uf.HealthBar) == "table" and uf.HealthBar)) or nil
-    local on = name or bar or plate
-    if f.on ~= on then
-        f.on = on
-        f:ClearAllPoints()
-        if name then f:SetPoint("RIGHT", name, "LEFT", -3, 0)
-        elseif bar then f:SetPoint("RIGHT", bar, "LEFT", -4, 0)
-        else f:SetPoint("RIGHT", plate, "CENTER", -60, 0) end
-    end
+    Place(f, name, bar, plate)
     f.kind = kind
     f.icon:SetTexture(kind == "bow" and BOW or CAST)
     f:Show()
@@ -197,18 +217,43 @@ function M.Refresh()
     end
 end
 
-local function SpellName(spellID, castGUID)
+local function SpellID(spellID, castGUID)
     local id = Plain(spellID)
     if type(id) ~= "number" then   -- (hidden: read from the cast's GUID, "Cast-3-4170-0-7-<spell>-…")
         local g = Plain(castGUID)
         id = type(g) == "string" and tonumber(g:match("^Cast%-%d+%-%d+%-%d+%-%d+%-(%d+)%-")) or nil
     end
+    return id
+end
+local function SpellName(id)
     if not id then return nil end
     local get = (C_Spell and C_Spell.GetSpellName) or GetSpellInfo
     local ok, n = pcall(get or function() end, id)
     n = ok and Plain(n)
     return type(n) == "string" and n or nil
 end
+-- how far the spell reaches (yards; nil: not known) – a shot or a bolt 20 and more; a bite, a roar, a breath, a stomp
+-- (on itself, or at arm's length) 0 to 10
+local function Reach(id)
+    local r
+    if C_Spell and C_Spell.GetSpellInfo then
+        local ok, info = pcall(C_Spell.GetSpellInfo, id)
+        r = ok and type(info) == "table" and Plain(info.maxRange) or nil
+    elseif GetSpellInfo then
+        local ok, _, _, _, _, _, maxR = pcall(GetSpellInfo, id)
+        r = ok and Plain(maxR) or nil
+    end
+    return tonumber(r)
+end
+-- a spell at you (not a heal or a buff at its side): true / false – nil: not known
+local function Harmful(id)
+    if not (C_Spell and C_Spell.IsSpellHarmful) then return nil end
+    local ok, v = pcall(C_Spell.IsSpellHarmful, id)
+    v = ok and Plain(v)
+    if type(v) == "boolean" then return v end
+    return nil
+end
+M.FAR = 15
 local function Shot(name)
     local s = name:lower()
     return s:find("shoot") or s:find("shot") or s:find("throw")
@@ -224,13 +269,20 @@ function M.Cast(unit, spellID, castGUID, bar)
         return
     end
     if Learned()[key] then return end
-    local name = SpellName(spellID, castGUID)
+    -- only what can be seen: the spell itself (hidden – nothing learned: a guess took a beast's cast bar for a shot),
+    -- and that it reaches far (a roar, a breath, a stomp, a bite – on itself or at arm's length – don't) and is at you
+    local id = SpellID(spellID, castGUID)
+    local name = SpellName(id)
+    if not name then return end
+    local far = Reach(id)
+    if far and far < M.FAR then return end
+    if Harmful(id) == false then return end   -- (a heal or a buff, at its side)
     local kind
-    if name and Shot(name) then kind = "bow"
+    if Shot(name) then kind = "bow"
     elseif bar then
-        local class = Class(unit)
-        if class == "PALADIN" then return end   -- (a heal, at your side)
-        if name then kind = "cast" else kind = (class == "WARRIOR" or class == "ROGUE") and "bow" or "cast" end
+        if Class(unit) == "PALADIN" then return end   -- (a heal, at your side)
+        if not far then return end   -- (how far it reaches not known: not taken for a spell from afar)
+        kind = "cast"
     end
     if not kind then return end
     Learned()[key] = kind
@@ -284,13 +336,19 @@ function M.Slash(rest, say)
         st.hidden > 0 and (" – %d the game hid who cast"):format(st.hidden) or ""))
 end
 
-for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "NAME_PLATE_UNIT_ADDED", "NAME_PLATE_UNIT_REMOVED" }) do
+for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "NAME_PLATE_UNIT_ADDED", "NAME_PLATE_UNIT_REMOVED", "PLAYER_TARGET_CHANGED" }) do
     pcall(ev.RegisterEvent, ev, e)
 end
 ev:SetScript("OnEvent", function(_, e, unit, a2, a3)
     if e == "NAME_PLATE_UNIT_ADDED" then
         if type(unit) == "string" then ns.Safe("ranged mobs", Note, unit) end
-        if On() then ns.Safe("ranged mobs", M.Show, unit) else M.Hide(unit) end
+        if On() then
+            ns.Safe("ranged mobs", M.Show, unit)
+            -- (the game may write its name just after us: in front of its words once they're there)
+            if C_Timer then C_Timer.After(0, function() if On() then ns.Safe("ranged mobs", M.Show, unit) end end) end
+        else M.Hide(unit) end
+    elseif e == "PLAYER_TARGET_CHANGED" then   -- (a target's name can grow: in front of it again)
+        if On() then ns.Safe("ranged mobs", M.Refresh) end
     elseif e == "NAME_PLATE_UNIT_REMOVED" then
         if type(unit) == "string" then seen[unit] = nil end
         M.Hide(unit)
