@@ -10825,16 +10825,13 @@ do (function()
                 if ex and ex > 0 and dur and dur > 0 then s.fedAt = math.max(s.fedAt or 0, ex - dur) end
             end
         end
-        -- it came while you ate: that food gives a buff, after that many seconds (learned, kept for next time)
+        -- it came while you ate: that food gives a buff, after that many seconds – kept with the food you ate (by the
+        -- item, below: the "Food" buff itself is the same for many foods, plain ones too)
         if s.fedAt then
             for _, e in ipairs(s.list) do
                 if (e.kind == "hp" or e.kind == "both") and e.sid and e.ex and e.dur and e.dur > 0 then
                     local wait = s.fedAt - (e.ex - e.dur)
-                    if wait > 1 and wait <= e.dur + 1 then
-                        local d = db()
-                        d.fedFood = d.fedFood or {}
-                        d.fedFood[e.sid] = math.floor(wait + 0.5)
-                    end
+                    if wait > 1 and wait <= e.dur + 1 then e.fedWait = math.floor(wait + 0.5) end
                 end
             end
         end
@@ -10961,6 +10958,7 @@ do (function()
         end
         local sure = c.id ~= nil
         if not c.id then c.id = bySid[1] end
+        c.sure = sure or (#bySid == 1 and not next(byName))   -- (the one item that casts it: that one)
         -- not sure yet (the bags tell a moment after it starts): looked at again shortly
         if not sure and GetTime() - at < 4 then c.unsure = true end
         local text = c.id and ns.ItemTooltipText and ns.ItemTooltipText(c.id)
@@ -10986,6 +10984,19 @@ do (function()
         c.buff = text:find("well fed", 1, true) ~= nil or text:find("experience gained from kills", 1, true) ~= nil
             or text:find("experience from kills", 1, true) ~= nil
         return c
+    end
+
+    -- a food that makes you Well Fed though its text doesn't say (an XP food on Forever): learned as it does – by the
+    -- item you ate, only when it's sure which one – and its wait. (Learned by the "Food" buff before: that buff is
+    -- many foods' – plain ones were taken for buff food. Those are forgotten.)
+    local function LearnedWait(a, fi)
+        local d = db()
+        if not (fi and fi.id) then return nil end
+        if fi.sure and a.src and a.src.fedWait then
+            d.fedItems = d.fedItems or {}
+            d.fedItems[fi.id] = a.src.fedWait
+        end
+        return d.fedItems and d.fedItems[fi.id]
     end
 
     local function Find()
@@ -11189,7 +11200,7 @@ do (function()
         local foodLine = ""
         if fi and not (a.kind == "both" and what == "mp") then   -- (food & drink: said once, on the food)
             foodLine = fi.name and ("|cffdddddd" .. fi.name .. "|r") or ""
-            local learned = db().fedFood and a.src.sid and db().fedFood[a.src.sid]
+            local learned = LearnedWait(a, fi)
             if (fi.buff or learned) and a.dur and a.left then
                 local ate = a.dur - a.left
                 local fed = scan and scan.fedAt and scan.fedAt >= GetTime() - ate - 1   -- (it came while you ate this)
@@ -11357,15 +11368,15 @@ do (function()
     -- bag and the campfire (campTimer). One place on the screen for all of them.
     local function BuffFood(a)
         if not (a.src and a.src.sid) then return false end
-        local learned = db().fedFood and db().fedFood[a.src.sid]
-        if learned then return true end
         local fi = FoodInfo(a)
-        return fi ~= nil and fi.buff == true
+        if not fi then return false end
+        return fi.buff == true or LearnedWait(a, fi) ~= nil
     end
     function Draw()
         if not ns.db then return end
         local d = db()
         local eat, fed, camp = d.eatTimer ~= false, d.eatFedTimer ~= false, d.campTimer ~= false
+        if d.fedFood ~= nil then d.fedFood = nil end   -- (learned by the "Food" buff: not to be trusted – see LearnedWait)
         local function hide()
             if f then f:Hide() end
             if ft then ft:Hide() end   -- (the "drag to move" label goes with it when you lock)
@@ -23809,6 +23820,8 @@ do (function()
               "Interface\\Icons\\INV_Chest_Chain_15", function() if ns.OpenWindow then ns.OpenWindow("gear") end end },
             { "Ranged mobs marked", "A small mark right of a mob's nameplate when it fights from afar – a bow for one that shoots or throws, a bolt for one that casts – the ones that won't come to you when you pull. WatchX knows them by their kind (the game's casters), their name (Archer, Mystic, Necromancer …) or once it's seen one cast – then every one of its kind, on all your characters. Off in Settings > Nameplates. /wx ranged forget: what it learned, gone.",
               "Interface\\Icons\\INV_Weapon_Bow_07", function() if ns.OpenNearbySettings then ns.OpenNearbySettings("plates") end end },
+            { "Eating: plain food isn't buff food", "With the eating timer off and the Well Fed timer on, only food that gives Well Fed shows – a plain one (Conjured Sourdough) no longer comes up as buff food. WatchX had learned Well Fed by the game's \"Food\" buff, which plain foods share; now it learns it by the food you ate, and what it had learned the old way is gone.",
+              "Interface\\Icons\\Spell_Misc_Food", function() if ns.OpenSettings then ns.OpenSettings() end end },
         } },
         { v = "2.51.3", items = {
             { "The whole game dark: faster, and the bags and micro menu too", "With the Dark look the game's frames are dark the moment a loading screen or /reload is over – the work is done while it's still up, hidden behind it – instead of going dark bit by bit over several seconds. It only greys the game's own pictures (nothing new to load), and once through, nothing runs in the background. The frame round the micro menu's buttons and your bags' buttons (their gold edges) take the grey now too.",

@@ -78,7 +78,8 @@ tick(6.7, 0.25)
 AURAS[2] = { name = "Well Fed", spellId = 1248406, icon = 2, expirationTime = T + 900, duration = 900 }
 fire("UNIT_AURA", "player"); NS.RefreshEating(); tick(0.3)
 """)
-check(ev('NS.db.fedFood and NS.db.fedFood[666]') == 7, "learned: that food gives Well Fed after 7 s (%s)" % ev('NS.db.fedFood and NS.db.fedFood[666]'))
+check(ev('NS.db.fedItems and NS.db.fedItems[30002]') == 7, "learned: that food gives Well Fed after 7 s (%s)" % ev('NS.db.fedItems and NS.db.fedItems[30002]'))
+check(ev('NS.db.fedFood') is None, "…kept with the food (the item), not the \"Food\" buff many foods share")
 check("Well Fed!" in str(ev('R.food.__text')), "and it says Well Fed! the moment it comes")
 ex(r"""
 AURAS = { { name = "Food", spellId = 666, icon = 1, expirationTime = T + 30, duration = 30 } }
@@ -86,6 +87,26 @@ fire("UNIT_AURA", "player"); NS.RefreshEating(); tick(0.3)
 """)
 food2 = str(ev('R.food.__text'))
 check("Well Fed in 7s" in food2, "next time: Well Fed in 7s from the start: " + food2.replace("\n", " | "))
+# a plain food with the same "Food" buff (Conjured Sourdough): not taken for the buff food – no Well Fed, and with the
+# eating timer off no tile at all
+ex(r"""
+BAG = { [5] = 30002, [6] = 30003 }
+local oGSp, oNmp = C_Item.GetItemSpell, C_Item.GetItemNameByID
+C_Item.GetItemSpell = function(id) if id == 30003 then return "Food", 666 end return oGSp(id) end
+C_Item.GetItemNameByID = function(id) if id == 30003 then return "Conjured Sourdough" end return oNmp(id) end
+tick(10)
+NS.NoteUsedItem(30003)
+AURAS = { { name = "Food", spellId = 666, icon = 1, expirationTime = GetTime() + 30, duration = 30 } }
+fire("UNIT_AURA", "player"); NS.RefreshEating(); tick(0.3)
+""")
+plain = str(ev('WatchXEating.rows[1].food.__text'))
+check("Conjured Sourdough" in plain and "Well Fed" not in plain, "a plain food with the same Food buff: its name, no Well Fed: " + plain.replace("\n", " | "))
+ex('NS.db.eatTimer = false; NS.RefreshEating(); tick(0.3)')
+check(not ev('WatchXEating:IsShown()'), "…the eating timer off: no tile for it (only buff food shows then)")
+ex('NS.db.eatTimer = nil; NS.RefreshEating(); tick(0.3)')
+# learned the old way (by the "Food" buff): forgotten
+ex('NS.db.fedFood = { [666] = 10 }; NS.RefreshEating(); tick(0.3)')
+check(ev('NS.db.fedFood') is None, "learned the old way (by the Food buff, many foods' – plain ones too): forgotten")
 # two waters with the same "Drink" spell: the icon of the one you used, not the first in your bags
 ex(r"""
 BAG = { [1] = 159, [2] = 5350 }
