@@ -737,16 +737,25 @@ function D.Record()
         .. "auction house, quests, groups, PvP, friends, guild, map, the game menu, settings), then /wx dark record again.")
 end
 
--- /wx dark plate: every picture of the target's name plate (its place, art, layer, colour, size) written down – to
+-- /wx dark plate: every picture of the target's name plate (or the first shown) (its place, art, layer, colour, size) written down – to
 -- see what makes its edge before the plates are taken in. Kept in the saved settings (written as you /reload).
 function D.Plate()
     local say = ns.Print or print
+    if not db() then return end
+    -- the target's plate, or else the first one shown
     local ok, plate = pcall(function() return C_NamePlate and C_NamePlate.GetNamePlateForUnit and C_NamePlate.GetNamePlateForUnit("target") end)
-    if not ok or type(plate) ~= "table" or not db() then
-        say("Dark: target someone whose name plate shows, then /wx dark plate.")
+    local okAll, all = pcall(function() return C_NamePlate and C_NamePlate.GetNamePlates and C_NamePlate.GetNamePlates() end)
+    local count = (okAll and type(all) == "table") and #all or 0
+    local from = "target"
+    if not ok or type(plate) ~= "table" then
+        plate, from = (okAll and type(all) == "table") and all[1] or nil, "the first shown"
+    end
+    local out = { ("from %s · %d plates shown · target's plate: %s"):format(from, count, ok and tostring(plate ~= nil and from == "target") or "error") }
+    db().darkPlate = out
+    if type(plate) ~= "table" then
+        say("Dark: no name plate shown – stand where name plates show (V), then /wx dark plate.")
         return
     end
-    local out = {}
     local function S(v) if Secret(v) then return "secret" end return tostring(v) end
     local function Walk(f, path, depth)
         if depth > 10 or #out >= 300 or type(f) ~= "table" then return end
@@ -779,8 +788,8 @@ function D.Plate()
     end
     local name = plate.GetName and plate:GetName()
     Walk(plate, (type(name) == "string" and not Secret(name)) and name or "plate", 0)
-    db().darkPlate = out
-    say(("Dark: %d pictures of the target's name plate written down – /reload to save them."):format(#out))
+    say(("Dark: %d pictures of %s name plate written down – /reload to save them."):format(#out - 1,
+        from == "target" and "the target's" or "a"))
 end
 
 -- /wx dark: on / off · /wx dark on|off · /wx dark here · /wx dark record · /wx dark plate

@@ -321,7 +321,7 @@ check(ev('said("pictures recorded")') and ev('NS.db.darkRecording') is None, "/w
 
 # 13) /wx dark plate: every picture of the target's name plate written down (no target: says what to do)
 ex('CHATLINES = {}; SlashCmdList.WATCHX("dark plate")')
-check(ev('said("target someone")'), "/wx dark plate, no plate: says to target someone")
+check(ev('said("no name plate shown")') and "0 plates shown" in str(list((ev('NS.db.darkPlate') or {}).values())), "/wx dark plate, no plate: says so, and writes that down")
 ex(r"""
 NamePlate1 = CreateFrame("Frame", "NamePlate1", UIParent)
 local uf = CreateFrame("Frame", nil, NamePlate1); uf.__key = "UnitFrame"; NamePlate1.UnitFrame = uf
@@ -334,10 +334,13 @@ CHATLINES = {}; SlashCmdList.WATCHX("dark plate")
 lines = ev('NS.db.darkPlate') or {}
 lines = [lines[k] for k in sorted(lines)] if hasattr(lines, "keys") else list(lines)
 print("    " + "\n    ".join(str(l) for l in lines))
-check(ev('said("2 pictures")') and any(str(l).startswith("NamePlate1.UnitFrame.healthBar.border | atlas nameplates-border | OVERLAY") for l in lines)
+check(ev('said("2 pictures of the target")') and any(str(l).startswith("NamePlate1.UnitFrame.healthBar.border | atlas nameplates-border | OVERLAY") for l in lines)
       and any(str(l).startswith("NamePlate1.UnitFrame#1 | file Interface\\Tooltips\\Nameplate-Border") for l in lines),
       "/wx dark plate: each picture of the target's plate by its place, its art, its layer")
-ex('C_NamePlate.GetNamePlateForUnit = function() return nil end')
+ex('C_NamePlate.GetNamePlateForUnit = function() return nil end; C_NamePlate.GetNamePlates = function() return { NamePlate1 } end; CHATLINES = {}; SlashCmdList.WATCHX("dark plate")')
+print("    " + "\n    ".join(str(v) for v in (ev("NS.db.darkPlate") or {}).values()))
+check(ev('said("pictures of a name plate")'), "/wx dark plate, no target: the first plate shown")
+ex('C_NamePlate.GetNamePlates = function() return {} end')
 
 errs = errors(ev)
 check(len(errs) == 0, "no Lua errors " + (str(errs[0])[:400] if errs else ""))
