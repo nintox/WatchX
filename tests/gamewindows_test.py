@@ -250,6 +250,14 @@ check(ev2('Pt(CharacterFrame)') == "1 BOTTOMLEFT 500 900", "after a reload: wher
 ex2('CharacterFrame:Show(); GamePlace(CharacterFrame)')
 check(ev2('Pt(CharacterFrame)') == "1 BOTTOMLEFT 500 900", "…the game opening it: still there")
 
+# /wx windows dump: the map's parts and where they are, written into the saved settings
+ex('MAX = false; CHATLINES = CHATLINES or {}; SlashCmdList.WATCHX("windows dump")')
+dump = ev('NS.db.winDump')
+dump = [str(dump[k]) for k in sorted(dump)] if dump else []
+print("    " + "\n    ".join(dump[:3]))
+check(len(dump) >= 2 and dump[0].startswith("WorldMapFrame |") and any(l.startswith("WatchX strip |") for l in dump),
+      "/wx windows dump: the map's parts, with WatchX's strip, written down")
+
 errs = errors(ev) + errors(ev2)
 check(len(errs) == 0, "no Lua errors " + (str(errs[0])[:300] if errs else ""))
 if fails:

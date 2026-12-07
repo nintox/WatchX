@@ -391,11 +391,57 @@ function G.Here()
     Say("  taken" .. (Saved(win) and " · moved" or " · where the game puts it") .. " · title strip: "
         .. (g and (g:IsShown() and "yes" or "hidden") or "none (narrow)") .. (#why > 0 and (" · " .. table.concat(why, " · ")) or ""))
 end
+-- /wx windows dump: where the map (or the window under the mouse) and its parts are – its frames two deep, each
+-- one's edges, shown, mouse, its first picture – written into the saved settings (to see where its title bar is)
+function G.Dump()
+    local d = db()
+    if not d then return end
+    local foci = GetMouseFoci and GetMouseFoci()
+    local f = (type(foci) == "table" and foci[1]) or (GetMouseFocus and GetMouseFocus())
+    local win
+    local p = f
+    for _ = 1, 25 do
+        if type(p) ~= "table" or p == UIParent then break end
+        if taken[p] then win = p end
+        p = p.GetParent and p:GetParent()
+    end
+    win = win or _G.WorldMapFrame
+    if type(win) ~= "table" then Say("Windows: open the window, hold the mouse over it, then /wx windows dump.") return end
+    local out = {}
+    local function N(v) v = Plain(v) return v and math.floor(v + 0.5) or "?" end
+    local function Line(fr, path)
+        local okE, l, r, t, b = pcall(function() return fr:GetLeft(), fr:GetRight(), fr:GetTop(), fr:GetBottom() end)
+        local pic = ""
+        if fr.GetRegions then
+            for _, rg in ipairs({ fr:GetRegions() }) do
+                if rg.GetObjectType and rg:GetObjectType() == "Texture" then
+                    local a = Plain(rg:GetAtlas()); local file = Plain(rg:GetTexture())
+                    pic = " | " .. tostring(a and a ~= "" and a or file)
+                    break
+                end
+            end
+        end
+        out[#out + 1] = ("%s | %s,%s,%s,%s | %s%s%s"):format(path, okE and N(l) or "?", okE and N(r) or "?", okE and N(t) or "?",
+            okE and N(b) or "?", Plain(fr:IsShown()) and "shown" or "hidden",
+            (fr.IsMouseEnabled and Plain(fr:IsMouseEnabled())) and " | mouse" or "", pic)
+    end
+    local function Walk(fr, path, depth)
+        if #out >= 200 then return end
+        Line(fr, path)
+        if depth >= 2 or not fr.GetChildren then return end
+        for i, c in ipairs({ fr:GetChildren() }) do Walk(c, path .. "/" .. Label(c) .. "@" .. i, depth + 1) end
+    end
+    Walk(win, Label(win), 0)
+    if grips[win] then Line(grips[win], "WatchX strip") end
+    d.winDump = out
+    Say(("Windows: %d parts of %s written down – /reload to save them."):format(#out, Label(win)))
+end
 -- /wx snapback: every window back · /wx windows [on|off]: moving them on or off
 function G.Command(rest, cmd)
     rest = (rest or ""):lower()
     if cmd == "windows" or cmd == "window" then
         if rest == "here" or rest == "why" then G.Here() return end
+        if rest == "dump" then G.Dump() return end
         if rest == "on" or rest == "off" then ns.SetMoveWindows(rest == "on")
         else ns.SetMoveWindows(not (db() and db().moveWindows == true)) end
         local on = db() and db().moveWindows == true
