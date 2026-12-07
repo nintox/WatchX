@@ -161,6 +161,11 @@ for n, what in [("P_FRAME", "the player frame's ring"), ("T_FRAME", "the target'
                 ("AB_BORDER", "an action button's edge"), ("MM_BORDER", "the minimap's edge"),
                 ("XP_ART", "the XP bar's frame"), ("MICRO_EDGE", "the micro menu's frame"), ("BAGBTN_EDGE", "a bag button's edge"), ("XP_DIV", "the XP bar's divider (no name, the game's atlas)")]:
     check(grey(n), "grey: " + what)
+# after a loading screen: all of it at once, behind it (nothing left for later)
+ex('NS.DarkGame.Restore(); fire("PLAYER_ENTERING_WORLD", false, true)')
+check(grey("P_FRAME") and grey("GRYPHON") and grey("AB_BORDER") and grey("MICRO_EDGE") and grey("BAGBTN_EDGE") and grey("MM_BORDER"),
+      "a loading screen: dark at once, while it's still up – no time passed")
+ex('fire("LOADING_SCREEN_DISABLED"); tick(4, 0.1)')
 # 2) what keeps its colour
 for n, what in [("P_PORTRAIT", "the portrait"), ("P_STATUS", "the resting glow"), ("P_FILL", "the health bar's fill"),
                 ("P_HBG", "a colour (no picture)"), ("CP_TEX", "combo points"), ("T_REP", "the target's reaction colour (the game's)"),

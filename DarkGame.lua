@@ -11,7 +11,9 @@ ns.DarkGame = D
 
 local SHADE = { 0.36, 0.36, 0.375 }          -- the grey: the art's own light and shade, about a third as bright
 local BUDGET, DEPTH, AGAIN, BIG = 1.0, 14, 0.5, 200
--- (right after a loading screen: 6 ms a frame for a few seconds – the whole screen dark at once, not bit by bit)
+-- (the first time through, all in one go while the loading screen is still up – the game says you're in the world
+-- before it takes it away – so the screen is dark as it shows, the work hidden behind it; after: 6 ms a frame for a
+-- few seconds for what the game builds late)
 local RUSH, RUSH_S = 6.0, 4
 local weak = { __mode = "k" }
 local tinted = setmetatable({}, weak)        -- picture -> was it greyed by the game (to put it back)
@@ -325,11 +327,12 @@ local function Walk(f, depth)
     if depth < DEPTH then Children(f, depth + 1, f:GetChildren()) end
 end
 
--- a little each frame drawn (a frame's worth of work: BUDGET ms), the rest on the next
-function D.Work()
+-- a little each frame drawn (a frame's worth of work: BUDGET ms), the rest on the next – all of it at once when asked
+-- (behind the loading screen)
+function D.Work(all)
     running = false
     if not D.On() then n = 0; wipe(queued) return end
-    local stop = debugprofilestop() + ((D.rushTo and GetTime() < D.rushTo) and RUSH or BUDGET)
+    local stop = (all == true) and math.huge or (debugprofilestop() + ((D.rushTo and GetTime() < D.rushTo) and RUSH or BUDGET))
     while n > 0 do
         local f, depth = stackF[n], stackD[n]
         stackF[n], stackD[n] = nil, nil
@@ -422,17 +425,19 @@ local AFTER = {
 local ev = CreateFrame("Frame")
 for e in pairs(AFTER) do pcall(ev.RegisterEvent, ev, e) end
 ev:RegisterEvent("PLAYER_ENTERING_WORLD")
+pcall(ev.RegisterEvent, ev, "LOADING_SCREEN_DISABLED")
 ev:RegisterEvent("ADDON_LOADED")
 ev:SetScript("OnEvent", function(_, event, a1)
     if not D.On() then return end
     if event == "PLAYER_ENTERING_WORLD" then
-        -- (a moment after the loading screen, faster for a few seconds; once more a little later – a bar the game
-        -- built late)
+        -- (all of it now, behind the loading screen; again as it goes and a little later – faster for a few seconds –
+        -- for a bar the game built late)
         D.rushTo = GetTime() + RUSH_S
-        if C_Timer and C_Timer.After then
-            C_Timer.After(0.2, function() ns.Safe("dark game", D.All) end)
-            C_Timer.After(3, function() ns.Safe("dark game", D.All) end)
-        end
+        ns.Safe("dark game", function() D.All(); D.Work(true) end)
+        if C_Timer and C_Timer.After then C_Timer.After(3, function() ns.Safe("dark game", D.All) end) end
+    elseif event == "LOADING_SCREEN_DISABLED" then
+        D.rushTo = GetTime() + RUSH_S
+        ns.Safe("dark game", D.All)
     elseif event == "ADDON_LOADED" then   -- (a window of the game's that loads late: hooked now)
         if type(a1) == "string" and a1:find("^Blizzard_") then
             for _, path in ipairs(WINDOWS) do Hook(Resolve(path)) end

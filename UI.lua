@@ -23582,7 +23582,7 @@ end)() end
 do (function()
     local NEWS = {   -- newest first
         { v = "2.51.3", items = {
-            { "The whole game dark: faster, and the bags and micro menu too", "With the Dark look the game's frames go dark at once after a loading screen or /reload – your action bars first – instead of bit by bit over several seconds. The frame round the micro menu's buttons and your bags' buttons (their gold edges) take the grey now too.",
+            { "The whole game dark: faster, and the bags and micro menu too", "With the Dark look the game's frames are dark the moment a loading screen or /reload is over – the work is done while it's still up, hidden behind it – instead of going dark bit by bit over several seconds. It only greys the game's own pictures (nothing new to load), and once through, nothing runs in the background. The frame round the micro menu's buttons and your bags' buttons (their gold edges) take the grey now too.",
               "Interface\\Icons\\INV_Misc_Bag_08", function() if ns.OpenSettings then ns.OpenSettings() end end },
         } },
         { v = "2.51.2", items = {
