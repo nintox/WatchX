@@ -319,6 +319,26 @@ check(ev('NS.DarkGame.Path(LDB_BORDER)') is None or "LibDBIcon10_Questie.border"
 ex('CHATLINES = {}; SlashCmdList.WATCHX("dark record")')
 check(ev('said("pictures recorded")') and ev('NS.db.darkRecording') is None, "/wx dark record again: stopped, how many – /reload to save")
 
+# 13) /wx dark plate: every picture of the target's name plate written down (no target: says what to do)
+ex('CHATLINES = {}; SlashCmdList.WATCHX("dark plate")')
+check(ev('said("target someone")'), "/wx dark plate, no plate: says to target someone")
+ex(r"""
+NamePlate1 = CreateFrame("Frame", "NamePlate1", UIParent)
+local uf = CreateFrame("Frame", nil, NamePlate1); uf.__key = "UnitFrame"; NamePlate1.UnitFrame = uf
+local hb = CreateFrame("StatusBar", nil, uf); hb.__key = "healthBar"; uf.healthBar = hb
+local b = hb:CreateTexture(); b.__key = "border"; hb.border = b; b:SetAtlas("nameplates-border"); b:SetDrawLayer("OVERLAY")
+local l = uf:CreateTexture(); l:SetTexture("Interface\\Tooltips\\Nameplate-Border"); l:SetDrawLayer("ARTWORK")
+C_NamePlate.GetNamePlateForUnit = function(u) if u == "target" then return NamePlate1 end end
+CHATLINES = {}; SlashCmdList.WATCHX("dark plate")
+""")
+lines = ev('NS.db.darkPlate') or {}
+lines = [lines[k] for k in sorted(lines)] if hasattr(lines, "keys") else list(lines)
+print("    " + "\n    ".join(str(l) for l in lines))
+check(ev('said("2 pictures")') and any(str(l).startswith("NamePlate1.UnitFrame.healthBar.border | atlas nameplates-border | OVERLAY") for l in lines)
+      and any(str(l).startswith("NamePlate1.UnitFrame#1 | file Interface\\Tooltips\\Nameplate-Border") for l in lines),
+      "/wx dark plate: each picture of the target's plate by its place, its art, its layer")
+ex('C_NamePlate.GetNamePlateForUnit = function() return nil end')
+
 errs = errors(ev)
 check(len(errs) == 0, "no Lua errors " + (str(errs[0])[:400] if errs else ""))
 serrs = list(ev('SAFEERRS').values()) if ev('SAFEERRS') else []

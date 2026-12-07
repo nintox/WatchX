@@ -737,11 +737,58 @@ function D.Record()
         .. "auction house, quests, groups, PvP, friends, guild, map, the game menu, settings), then /wx dark record again.")
 end
 
--- /wx dark: on / off · /wx dark on|off · /wx dark here · /wx dark record
+-- /wx dark plate: every picture of the target's name plate (its place, art, layer, colour, size) written down – to
+-- see what makes its edge before the plates are taken in. Kept in the saved settings (written as you /reload).
+function D.Plate()
+    local say = ns.Print or print
+    local ok, plate = pcall(function() return C_NamePlate and C_NamePlate.GetNamePlateForUnit and C_NamePlate.GetNamePlateForUnit("target") end)
+    if not ok or type(plate) ~= "table" or not db() then
+        say("Dark: target someone whose name plate shows, then /wx dark plate.")
+        return
+    end
+    local out = {}
+    local function S(v) if Secret(v) then return "secret" end return tostring(v) end
+    local function Walk(f, path, depth)
+        if depth > 10 or #out >= 300 or type(f) ~= "table" then return end
+        local regs = f.GetRegions and { f:GetRegions() } or {}
+        for i, t in ipairs(regs) do
+            local kind = t.GetObjectType and t:GetObjectType()
+            if kind == "Texture" then
+                local key = t.GetParentKey and t:GetParentKey()
+                local okA, atlas = pcall(t.GetAtlas, t)
+                local okF, file = pcall(t.GetTexture, t)
+                local okC, r, g, b = pcall(t.GetVertexColor, t)
+                local okS, w, h = pcall(t.GetSize, t)
+                local okV, shown = pcall(t.IsShown, t)
+                local okW, why = pcall(D.Why, t, f)
+                local what = (okA and atlas and not Secret(atlas) and atlas ~= "") and ("atlas " .. atlas) or ("file " .. (okF and S(file) or "?"))
+                local col = (okC and not Secret(r, g, b) and r) and ("%.2f %.2f %.2f"):format(r, g, b) or "secret"
+                local size = (okS and not Secret(w, h) and w) and ("%.0fx%.0f"):format(w, h) or "?"
+                out[#out + 1] = ("%s%s | %s | %s | %s | %s%s%s"):format(path,
+                    (type(key) == "string" and not Secret(key)) and ("." .. key) or ("#" .. i), what,
+                    S(t.GetDrawLayer and t:GetDrawLayer()), col, size,
+                    (okV and not Secret(shown) and shown == false) and " | hidden" or "",
+                    tinted[t] ~= nil and " | grey" or (okW and why) and (" | kept: " .. tostring(why)) or "")
+            end
+        end
+        local kidsOf = f.GetChildren and { f:GetChildren() } or {}
+        for i, c in ipairs(kidsOf) do
+            local key = c.GetParentKey and c:GetParentKey()
+            Walk(c, path .. ((type(key) == "string" and not Secret(key)) and ("." .. key) or ("@" .. i)), depth + 1)
+        end
+    end
+    local name = plate.GetName and plate:GetName()
+    Walk(plate, (type(name) == "string" and not Secret(name)) and name or "plate", 0)
+    db().darkPlate = out
+    say(("Dark: %d pictures of the target's name plate written down – /reload to save them."):format(#out))
+end
+
+-- /wx dark: on / off · /wx dark on|off · /wx dark here · /wx dark record · /wx dark plate
 function D.Command(rest)
     rest = (rest or ""):lower()
     if rest == "here" or rest == "why" then D.Here() return end
     if rest == "record" then D.Record() return end
+    if rest == "plate" then D.Plate() return end
     local v
     if rest == "on" then v = true elseif rest == "off" then v = false else v = db() and db().darkGame == false end
     ns.SetDarkGame(v)
