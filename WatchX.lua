@@ -1446,7 +1446,25 @@ function SF.Maybe(unit)
     if not what then return end
     if what == "Stealth" and Plain(UnitAffectingCombat(unit)) == true then what = "Vanish" end
     local key = (unit:find("^nameplate") and plateKeys[unit]) or NoteNearby(unit)
-    if key then SF.pend[unit] = { key = key, at = GetTime(), what = what } end
+    -- a druid: Prowl only from Cat Form, seen on him – his nameplate goes and comes as he shifts, and a hidden cast
+    -- then is the shift itself (a moonkin was taken for a Prowl)
+    if class == "DRUID" and SF.Form(unit, key) ~= "Cat" then return end
+    if key then SF.pend[unit] = { key = key, at = GetTime(), what = what, druid = class == "DRUID" } end
+end
+-- a druid's form: the one WatchX saw him take, else read off his buffs now (out of a fight the game shows them)
+function SF.Form(unit, key)
+    local s = key and ns.stances and ns.stances[key]
+    local forms = ns.DRUID_FORMS or {}
+    if s and forms[s.st] == true then return s.st end
+    local get = C_UnitAuras and C_UnitAuras.GetBuffDataByIndex
+    if not get then return nil end
+    for i = 1, 40 do
+        local ok, a = pcall(get, unit, i)
+        if not ok or type(a) ~= "table" then break end
+        local f = forms[Plain(a.name) or ""] or forms[Plain(a.spellId) or 0]
+        if type(f) == "string" then return f end
+    end
+    return nil
 end
 
 -- The nameplate (or the target) went: right after such a cast, alive = stealthed.
@@ -1466,7 +1484,7 @@ function SF.InSight(key)
     end
     return false
 end
-SF.CONFIRM = 0.4
+SF.CONFIRM, SF.CONFIRM_DRUID = 0.4, 1.5   -- (a druid's nameplate is gone a while as he shifts)
 SF.shown = {}   -- key -> when its card came (not by a cast): back in sight right after, it goes again
 function ns.StealthGone(unit, still)
     local p = SF.pend[unit]
@@ -1479,7 +1497,7 @@ function ns.StealthGone(unit, still)
     if GetTime() - p.at > SF.GONE then return end
     local key, what = p.key, p.what
     -- a moment later: still there (a flicker)? then not
-    C_Timer.After(SF.CONFIRM, function()
+    C_Timer.After(p.druid and SF.CONFIRM_DRUID or SF.CONFIRM, function()
         ns.Safe("stealth", function()
             if SF.InSight(key) then ns.cardSeen.flicker = (ns.cardSeen.flicker or 0) + 1 return end
             ns.cardSeen.stealthPlate = ns.cardSeen.stealthPlate + 1
@@ -5598,6 +5616,12 @@ local function CheckUnit(unit, source)
                 SF.shown[key] = nil
                 ns.cardSeen.flicker = (ns.cardSeen.flicker or 0) + 1
                 if ns.StealthRetract then ns.Safe("stealth card", ns.StealthRetract, key) end
+                -- (the list's STEALTH gone too, and the line in chat put right)
+                local e = ns.nearby[key]
+                if e and e.stealth then
+                    e.stealth, e.stealthHow = nil, nil
+                    Print(e.name .. " is back in sight – not in stealth after all.")
+                end
             end
         end
     end

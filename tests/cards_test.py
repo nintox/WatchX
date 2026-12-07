@@ -29,6 +29,7 @@ function card()
   return (t.head:GetText() or "") .. " | " .. (t.name:GetText() or "")
 end
 function hide() if _G.WatchXStealthToast then _G.WatchXStealthToast:Hide() end end
+function said(s) for _, l in ipairs(CHATLINES) do if tostring(l):find(s, 1, true) then return true end end return false end
 NS.db.nearby = true
 NS.db.kosAlert = true; NS.db.wantedAlert = true; NS.db.stealthWarn = true; NS.db.stealthGuess = true   -- (the guesses on: tested below; off is normal)
 NS.SetKOS("Kessa-Shade", true)
@@ -205,8 +206,51 @@ fire("UNIT_SPELLCAST_SUCCEEDED", "nameplate18", "Cast-8", id); tick(0.2); gone("
 check(ev('card()').startswith("Stealthed"), "a rogue's plate gone right after a hidden cast ('Guess' on): the card…")
 ex('plate("nameplate19", "Back", "Rogue", "ROGUE"); fire("NAME_PLATE_UNIT_ADDED", "nameplate19"); tick(0.2, 0.1)')
 check(ev('card()') == "", "…and back on a plate 2 s later: not stealthed after all – the card goes again")
+check(ev('NS.nearby["Back-Rogue"].stealth') is None and ev('said("back in sight")'), "…STEALTH off the list too, and chat says so")
 ex('gone("nameplate19")')
 ex('CheckInteractDistance = nil; hide(); tick(10)')
+# a moonkin (his nameplate goes and comes as he shifts – the hidden cast is the shift): no Prowl guessed – not in Cat
+# Form. No card, no line, no STEALTH in the list
+ex(r'''
+plate("nameplate30", "Moo", "Vin", "DRUID"); fire("NAME_PLATE_UNIT_ADDED", "nameplate30"); hide(); tick(6)
+fire("UNIT_AURA", "nameplate30", { addedAuras = { { spellId = 24858, name = "Moonkin Form", isHelpful = true, auraInstanceID = 30 } } }); tick(0.1)
+CHATLINES = {}
+local id = {} SECRET[id] = true
+fire("UNIT_SPELLCAST_SUCCEEDED", "nameplate30", "Cast-30", id); tick(0.2); gone("nameplate30"); tick(2, 0.1)
+''')
+check(ev('card()') == "" and not ev('said("Stealthed")') and ev('NS.nearby["Moo-Vin"].stealth') is None,
+      "a moonkin's plate gone after a hidden cast (his shift): no Prowl – no card, no line, no STEALTH in the list")
+ex('hide(); tick(10)')
+# a druid in caster form (no form seen): the same
+ex(r'''
+plate("nameplate34", "Leaf", "Heal", "DRUID"); fire("NAME_PLATE_UNIT_ADDED", "nameplate34"); hide(); tick(6)
+CHATLINES = {}
+local id = {} SECRET[id] = true
+fire("UNIT_SPELLCAST_SUCCEEDED", "nameplate34", "Cast-34", id); tick(0.2); gone("nameplate34"); tick(2, 0.1)
+''')
+check(ev('card()') == "" and not ev('said("Stealthed")'), "a druid in no form seen (caster form): no Prowl guessed")
+ex('hide(); tick(10)')
+# in Cat Form: a hidden cast and his plate gone (and not back): Prowl guessed
+ex(r'''
+plate("nameplate31", "Cat", "Paw", "DRUID"); fire("NAME_PLATE_UNIT_ADDED", "nameplate31"); hide(); tick(6)
+fire("UNIT_AURA", "nameplate31", { addedAuras = { { spellId = 768, name = "Cat Form", isHelpful = true, auraInstanceID = 31 } } }); tick(0.1)
+local id = {} SECRET[id] = true
+fire("UNIT_SPELLCAST_SUCCEEDED", "nameplate31", "Cast-31", id); tick(0.2); gone("nameplate31"); tick(2, 0.1)
+''')
+check(ev('card()').startswith("Stealthed") and "Cat Paw" in ev('card()'), "a druid in Cat Form, his plate gone after a hidden cast: Prowl guessed (%s)" % ev('card()'))
+ex('hide(); tick(10)')
+# in Cat Form, his plate back a second later (he shifted out): no card, no line – a druid gets a longer look
+ex(r'''
+plate("nameplate32", "Shift", "Er", "DRUID"); fire("NAME_PLATE_UNIT_ADDED", "nameplate32"); hide(); tick(6)
+fire("UNIT_AURA", "nameplate32", { addedAuras = { { spellId = 768, name = "Cat Form", isHelpful = true, auraInstanceID = 32 } } }); tick(0.1)
+CHATLINES = {}
+local id = {} SECRET[id] = true
+fire("UNIT_SPELLCAST_SUCCEEDED", "nameplate32", "Cast-32", id); tick(0.2)
+fire("NAME_PLATE_UNIT_REMOVED", "nameplate32"); ENEMY["nameplate32"] = nil; tick(1, 0.1)
+plate("nameplate33", "Shift", "Er", "DRUID"); fire("NAME_PLATE_UNIT_ADDED", "nameplate33"); tick(1.5, 0.1)
+''')
+check(ev('card()') == "" and not ev('said("Stealthed")'), "a cat druid's plate back a second later (a shift): no card, no line")
+ex('gone("nameplate33"); hide(); tick(10)')
 
 # normal: no guessing – a rogue's plate gone right after a hidden cast is no stealth card; a named one is
 ex(r'''
