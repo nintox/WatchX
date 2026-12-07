@@ -23543,6 +23543,8 @@ end)() end
 do (function()
     local NEWS = {   -- newest first
         { v = "2.51.1", items = {
+            { "Gear: off the mount, always what you wore", "Carrot on a Stick (or your riding set) on when you mount – and off it, the trinket you wore before back on every time: also when you're up again before the swap back was done, and when a loading screen (a portal, an instance's door) took you off the mount.",
+              "Interface\\Icons\\INV_Misc_Food_54", function() ns.OpenWindow("gear") end },
             { "Dark look: what you picked shows", "With the Dark look the game's lights keep their colour: the green on the trade window – your side once you've pressed Trade, theirs once they have – and the light on the set you picked in the Equipment Manager (and anything else picked in a list), so you see at a glance what's chosen.",
               "Interface\\Icons\\INV_Misc_Coin_01", function() if ns.OpenSettings then ns.OpenSettings() end end },
         } },

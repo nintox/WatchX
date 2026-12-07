@@ -420,7 +420,13 @@ end
 function G.Equip(id, slot, quiet)
     id, slot = tonumber(id), tonumber(slot)
     if not (id and slot) then return false end
-    if Worn(slot) == id then G.pending[slot] = nil; G.Paint() return true end
+    local swapping = G.running and G.running.slot == slot and G.running.id ~= id   -- (another going on there right now)
+    if Worn(slot) == id and not swapping then   -- (worn already: anything else on its way to that slot called off)
+        G.pending[slot] = nil
+        for i = #G.todo, 1, -1 do if G.todo[i].slot == slot then table.remove(G.todo, i) end end
+        G.Paint()
+        return true
+    end
     if InCombatLockdown() and not WEAPON[slot] then
         G.pending[slot] = id
         if not quiet then ns.Print("Gear: " .. G.Name(id) .. " goes on when the fight is over.") end
@@ -432,6 +438,12 @@ function G.Equip(id, slot, quiet)
     G.todo[#G.todo + 1] = { id = id, slot = slot }
     G.Run()
     return true
+end
+-- what's on its way to a slot: being put on now, waiting its turn, or waiting for the fight to end (nil: nothing)
+function G.Queued(slot)
+    for i = #G.todo, 1, -1 do if G.todo[i].slot == slot then return G.todo[i].id end end
+    if G.pending[slot] then return G.pending[slot] end
+    if G.running and G.running.slot == slot then return G.running.id end
 end
 function G.Run()
     if G.busy or #G.todo == 0 then return end
@@ -461,11 +473,12 @@ function G.Run()
     end
     if ClearCursor and CursorHasItem and CursorHasItem() then ClearCursor() end   -- (the game said no: nothing left in your hand)
     G.busy = true
+    G.running = { id = id, slot = slot }
     local tries = 0
     local function wait()
         tries = tries + 1
         if tries < 30 and Locked(slot) then C_Timer.After(0.1, wait) return end
-        G.busy = nil
+        G.busy, G.running = nil, nil
         G.Run()
         if #G.todo == 0 then G.Scan(); G.Paint() end
     end
@@ -688,6 +701,15 @@ local function Mounted()
     local ok, v = pcall(IsMounted)
     return ok and Plain(v) == true
 end
+-- off the mount through a loading screen (a portal, an instance's door), or logged out on it and in without: what
+-- you wore before the ride back on (a moment after the loading screen, your bags read by then)
+function G.Unmounted()
+    if not Want("gearMount") or Mounted() then return end
+    local c = G.Char()
+    if type(c.before) ~= "table" or not next(c.before) then return end
+    G.mounted = true
+    G.Mount()
+end
 function G.Mount()
     if not Want("gearMount") then G.mounted = Mounted() return end
     local now = Mounted()
@@ -695,10 +717,13 @@ function G.Mount()
     G.mounted = now
     local c = G.Char()
     if now then
-        c.before = {}
+        -- what you wear (or what's on its way – up again before the last ride's were back on) is kept for after; a
+        -- slot already in its riding piece keeps what was kept for it (that ride's, not put back yet)
+        c.before = type(c.before) == "table" and c.before or {}
         for slot, id in pairs(G.MountItems()) do
-            if Worn(slot) ~= id then
-                c.before[slot] = Worn(slot) or false
+            local cur = G.Queued(slot) or Worn(slot)
+            if cur ~= id then
+                c.before[slot] = cur or false
                 G.Equip(id, slot, true)
             end
         end
@@ -1813,7 +1838,7 @@ ev:SetScript("OnEvent", function(_, e)
         G.Scan(); G.mounted = Mounted()
         ns.Safe("gear", G.Layout); G.Tick()
         -- (your action bars put in place a moment after: their size and spacing read again then)
-        C_Timer.After(2, function() if G.On() then ns.Safe("gear", G.Layout) end end)
+        C_Timer.After(2, function() if G.On() then ns.Safe("gear", G.Layout); ns.Safe("gear", G.Unmounted) end end)
     elseif e == "BAG_UPDATE_DELAYED" or e == "GET_ITEM_INFO_RECEIVED" then
         if G.busy then return end
         G.Scan()
