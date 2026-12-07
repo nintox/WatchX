@@ -32,6 +32,21 @@ check(not ev('NS.db.xpBuffs[1461]') and ev('NS.levelBonus.food') == 0, "Arcane I
 ex('NS.db.xpBuffs = {}; AURAS = {}; look(2); NS.foodUsedAt = GetTime(); AURAS = { A("Food", 433, 20, 0, 20) }; look(2)')
 ex('AURAS = { A("Food", 433, 10, 0, 20), A("Arcane Intellect", 1461, 1800, 0, 1800) }; look(3)')
 check(not ev('NS.db.xpBuffs[1461]'), "Arcane Intellect cast while eating: not learned")
+# Might of Stormwind (an hour): ticking under 21 minutes left while you eat isn't a new buff – not learned; one learned
+# so before is forgotten, and Well Fed isn't shown with its time
+ex('NS.db.xpBuffs = {}; AURAS = { A("Might of Stormwind", 460939, 1265, 0, 3600) }; look(2); NS.foodUsedAt = GetTime()')
+ex('AURAS = { A("Might of Stormwind", 460939, 1262, 0, 3600), A("Food", 433, 20, 0, 20) }; look(2)')
+ex('AURAS = { A("Might of Stormwind", 460939, 1250, 0, 3600), A("Food", 433, 8, 0, 20) }; look(3)')
+check(not ev('NS.db.xpBuffs[460939]'), "an hour's buff ticking under 21 minutes while you eat: not learned as the food's")
+ex('NS.db.xpBuffs = { [460939] = "Might of Stormwind" }; AURAS = { A("Might of Stormwind", 460939, 1200, 0, 3600) }; look(3)')
+check(not ev('NS.db.xpBuffs[460939]') and ev('NS.levelBonus.food') == 0, "Might of Stormwind learned by mistake: forgotten, not Well Fed")
+# an hour's buff whose text says more XP from kills: not the food's Well Fed either
+ex('oDesc = C_Spell.GetSpellDescription; C_Spell.GetSpellDescription = function(id) if id == 460940 then return "Experience gained from kills increased by 10%." end return oDesc and oDesc(id) end')
+ex('AURAS = { A("City Blessing", 460940, 3000, 0, 3600) }; look(3)')
+check(ev('NS.levelBonus.food') == 0, "an hour's XP-from-kills buff: not Well Fed")
+ex('AURAS = { A("Savory Stew", 460941, 880, 0, 900) }; C_Spell.GetSpellDescription = function(id) if id == 460941 then return "Experience gained from kills increased by 5%." end end; look(3)')
+check(ev('NS.levelBonus.food') == 5, "…a 15-min one that says it: still Well Fed")
+ex('C_Spell.GetSpellDescription = oDesc')
 errs = errors(ev)
 check(len(errs) == 0, "no Lua errors " + (str(errs[0])[:300] if errs else ""))
 print("xp food:", "ALL PASSED" if not fails else "%d FAILED" % len(fails))

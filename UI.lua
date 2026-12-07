@@ -23581,6 +23581,10 @@ end)() end
 -- Every new feature gets a line here, and a tick in the setup guide.
 do (function()
     local NEWS = {   -- newest first
+        { v = "2.51.2", items = {
+            { "Well Fed: only your food's", "A long buff – Might of Stormwind's hour – no longer passes for your XP food's Well Fed: WatchX said you were fed (and showed that buff's time) when you weren't. A buff counts as your food's only when it lasts about as long as one (up to 21 minutes in all), not because it had that little left while you ate. One learned wrongly before is forgotten the next time it's on you.",
+              "Interface\\Icons\\Spell_Misc_Food", function() if ns.OpenSettings then ns.OpenSettings() end end },
+        } },
         { v = "2.51.1", items = {
             { "Buffs & procs: your weapons and your race too", "Buffs & procs shows more by itself now: your weapon's procs – its Chance on hit: (Felstriker, Empyrean Demolisher's Haste …) and its enchant's (Crusader's Holy Strength) – and your race's own (Blood Fury, Berserking, Stoneform, Will of the Forsaken …) while it's on you, each with its time left, in a fight too. Nothing to add yourself; swap a weapon and its procs follow. Switch them off one by one: Settings > Procs & cooldowns: Your gear's procs, Your race's own.",
               "Interface\\Icons\\Spell_Holy_BlessingOfStrength", function() if ns.OpenProcSettings then ns.OpenProcSettings() end end },

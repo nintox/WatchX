@@ -2268,7 +2268,8 @@ local CAMP_FEATURES = {
 }
 local WELL_FED, BOOSTED_REST, WELL_RESTED = 1243969, 1229451, 429959
 -- not an XP food's buff, whatever came while you ate: a class buff (Arcane Intellect cast while eating was learned
--- as one), a spell of your own, or a buff of over 20 minutes (Well Fed lasts about 15)
+-- as one), a spell of your own, or a buff that lasts over 21 minutes in all (Well Fed lasts about 15) – Might of
+-- Stormwind's hour ticked under 21 minutes left while you ate and was learned as one, its time shown as Well Fed's
 ns.CLASS_BUFFS = {
     ["Arcane Intellect"] = true, ["Arcane Brilliance"] = true, ["Power Word: Fortitude"] = true,
     ["Prayer of Fortitude"] = true, ["Mark of the Wild"] = true, ["Gift of the Wild"] = true, ["Thorns"] = true,
@@ -2279,7 +2280,8 @@ ns.CLASS_BUFFS = {
     ["Water Breathing"] = true, ["Lightning Shield"] = true, ["Mana Shield"] = true, ["Ice Barrier"] = true,
     ["Trueshot Aura"] = true, ["Righteous Fury"] = true,
 }
-function ns.NotFoodBuff(sid, name)
+function ns.NotFoodBuff(sid, name, full)
+    if type(full) == "number" and full > 1260 then return true end
     if type(name) == "string" and (ns.CLASS_BUFFS[name] or name:find("^Blessing of") or name:find("^Greater Blessing of")) then
         return true
     end
@@ -2390,19 +2392,21 @@ local function ReadAuras()
     end
     for _, filter in ipairs({ "HELPFUL", "HARMFUL" }) do
         for i = 1, 40 do
-            local name, count, expires, sid, inst
+            local name, count, expires, sid, inst, full
             if C_UnitAuras and C_UnitAuras.GetAuraDataByIndex then
                 local ok, a = pcall(C_UnitAuras.GetAuraDataByIndex, "player", i, filter)
                 if not ok or type(a) ~= "table" then break end
-                name, count, expires, sid, inst = a.name, a.applications, a.expirationTime, a.spellId, Plain(a.auraInstanceID)
+                name, count, expires, sid, inst, full = a.name, a.applications, a.expirationTime, a.spellId, Plain(a.auraInstanceID), a.duration
             elseif UnitAura then
-                local ok, n, _, c, _, _, e, _, _, _, s = pcall(UnitAura, "player", i, filter)
+                local ok, n, _, c, _, d, e, _, _, _, s = pcall(UnitAura, "player", i, filter)
                 if not ok or n == nil then break end
-                name, count, expires, sid = n, c, e, s
+                name, count, expires, sid, full = n, c, e, s, d
             else
                 break
             end
             name, count, expires, sid = Plain(name), Plain(count), Plain(expires), Plain(sid)
+            full = tonumber(Plain(full))   -- (how long it lasts in all; nil: not known)
+            if full and full <= 0 then full = nil end
             if name == nil and sid == nil then found.unreadable = true end   -- there, but hidden (secret): an unsure read
             if filter == "HELPFUL" and type(name) == "string" and name:lower():find("campfire", 1, true) then
                 found.campfire = true   -- e.g. Welcoming Campfire: there's a fire close by
@@ -2423,22 +2427,23 @@ local function ReadAuras()
                 found.eating = true     -- sitting and eating: the new Well Fed comes after 10 seconds
             end
             local learned = filter == "HELPFUL" and sid and type(db.xpBuffs) == "table" and db.xpBuffs[sid]
-            if learned and ns.NotFoodBuff(sid, type(name) == "string" and name or learned) then
+            if learned and ns.NotFoodBuff(sid, type(name) == "string" and name or learned, full) then
                 db.xpBuffs[sid] = nil   -- (learned by mistake – Arcane Intellect cast while you ate)
                 learned = nil
             end
             local id = (AURA_NAMES[sid] and sid) or (type(name) == "string" and byName[name]) or (learned and WELL_FED)
-            -- buffs of 5–21 minutes (a food's Well Fed is one; not a class buff): what came new while you ate is learned (CheckBoosts)
+            -- buffs of 5–21 minutes in all (a food's Well Fed is one; not a class buff): what came new while you ate is
+            -- learned (CheckBoosts) – by how long it lasts, not what's left (an hour's buff ticks under 21 minutes too)
             if filter == "HELPFUL" and sid and type(expires) == "number" and expires > 0 then
-                local dur = expires - GetTime()
-                if dur >= 300 and dur <= 1260 and not ns.NotFoodBuff(sid, name) then
+                local dur = full or (expires - GetTime())
+                if dur >= 300 and dur <= 1260 and not ns.NotFoodBuff(sid, name, full) then
                     found.long = found.long or {}; found.long[sid] = type(name) == "string" and name or tostring(sid)
                 end
             end
             if filter == "HELPFUL" and AuraIsXP and id ~= WELL_RESTED and sid ~= WELL_FED and not learned then
                 local xp = AuraIsXP(i, sid, name)
                 if id == WELL_FED and xp == false then id = nil          -- stat food's Well Fed
-                elseif not id and xp == "kill" then id = WELL_FED end    -- an XP-from-kills buff by another name
+                elseif not id and xp == "kill" and not (full and full > 1260) then id = WELL_FED end   -- an XP-from-kills buff by another name (a food's: not an hour's)
             end
             if id and not found[id] then
                 local left = (type(expires) == "number" and expires > 0) and math.max(0, expires - GetTime()) or nil
