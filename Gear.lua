@@ -1394,20 +1394,51 @@ local function Fly()
         self.t = (self.t or 0) + el
         if self.t < 0.2 then return end
         self.t = 0
+        if self.holdTo and GetTime() < self.holdTo then return end   -- (a look at it from the settings: a few seconds)
         if not (self:IsMouseOver() or (self.owner and self.owner:IsMouseOver())) then self:Hide() end
     end)
     return fly
+end
+-- a look at the trinket menu from the settings: open over the bar a few seconds (the bar on, All your trinkets off)
+function G.MenuPreview()
+    local _, act = G.Frames()   -- (the bars are made further down)
+    if InCombatLockdown() or not (act and act:IsShown()) or G.AllOpen() then return false end
+    local b = act.btns and act.btns[1]
+    if not b then return false end
+    G.ShowFly(b, 13)
+    local f = Fly()
+    if not f:IsShown() then return false end
+    f.holdTo = GetTime() + 3
+    return true
 end
 -- which way a button's list opens: up from one low on the screen, down from one high up (its tooltip the other way)
 function G.FlyUp(owner)
     return (owner:GetBottom() or 0) * owner:GetEffectiveScale() < (UIParent:GetHeight() * UIParent:GetEffectiveScale()) / 2
 end
 G.MENU_COLS = 5   -- (your trinkets over the bar: this many in a row, the rows going away from it)
+-- the trinket menu's look (Settings > Gear & trinkets): where – over or under the bar by its place on the screen
+-- ("auto"), over, under, left or right of it; how many in a row (1: straight up); its size against the bar's buttons
+G.MENU_WHERE = { "auto", "up", "down", "left", "right" }
+function G.MenuWhere()
+    local v = Opt("gearMenuWhere")
+    for _, w in ipairs(G.MENU_WHERE) do if v == w then return v end end
+    return "auto"
+end
+function G.MenuCols() local n = tonumber(Opt("gearMenuCols")) return n and math.max(1, math.min(10, math.floor(n))) or G.MENU_COLS end
+function G.MenuScale() local n = tonumber(Opt("gearMenuScale")) return n and math.max(0.5, math.min(2, n)) or 1 end
+-- its rows go up (from the bar's top, or beside it from its bottom) – or down
+function G.MenuUp(owner)
+    local w = G.MenuWhere()
+    if w == "up" then return true end
+    if w == "down" then return false end
+    return G.FlyUp(owner)
+end
 function G.ShowFly(owner, slot, sets)
     if not owner or (ns.IsMoving and ns.IsMoving()) then return end
     local list = sets or G.ForSlot(slot)
     local f = Fly()
     f.again = { owner, slot, sets }
+    f.holdTo = nil
     if #list == 0 then f:Hide() return end
     f.menu = nil
     -- a trinket you wear: every trinket in your bags, a grid over its bar (under it, the bar high up) – left-click: your
@@ -1416,6 +1447,7 @@ function G.ShowFly(owner, slot, sets)
     local menu = not sets and (slot == 13 or slot == 14) and holder ~= nil and holder.GetLeft ~= nil
     local which = holder and holder.which
     local size, gap = G.Size(which), math.min(G.Gap(which), 6)
+    if menu then size = math.floor(size * G.MenuScale() + 0.5) end
     f:SetScale(owner:GetEffectiveScale() / UIParent:GetEffectiveScale())
     for i, id in ipairs(list) do
         local b = f.btns[i]
@@ -1469,20 +1501,29 @@ function G.ShowFly(owner, slot, sets)
     for i = #list + 1, #f.btns do f.btns[i]:Hide() end
     local up = G.FlyUp(owner)
     if menu then
-        local cols = math.min(G.MENU_COLS, #list)
+        -- over / under the bar: its left with the bar's, the first row nearest it; left / right of it: level with the
+        -- bar (its bottom, the rows going up – or its top, going down), the first one nearest the bar
+        local where = G.MenuWhere()
+        up = G.MenuUp(owner)
+        local side = where == "left" or where == "right"
+        local cols = math.min(G.MenuCols(), #list)
         local rows = math.ceil(#list / cols)
         f:SetSize(cols * (size + gap) - gap, rows * (size + gap) - gap)
         for i, b in ipairs(f.btns) do
             if i > #list then break end
             local c, r = (i - 1) % cols, math.floor((i - 1) / cols)
+            if where == "left" then c = cols - 1 - c end
             b:ClearAllPoints()
             b:SetPoint(up and "BOTTOMLEFT" or "TOPLEFT", f, up and "BOTTOMLEFT" or "TOPLEFT", c * (size + gap), (up and 1 or -1) * r * (size + gap))
         end
         local k = holder:GetEffectiveScale() / f:GetEffectiveScale()
-        local l, t, bt = holder:GetLeft() or 0, holder:GetTop() or 0, holder:GetBottom() or 0
+        local l, r, t, bt = holder:GetLeft() or 0, holder:GetRight() or 0, holder:GetTop() or 0, holder:GetBottom() or 0
         f:ClearAllPoints()
-        if up then f:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", l * k, t * k + 4)
+        if where == "right" then f:SetPoint(up and "BOTTOMLEFT" or "TOPLEFT", UIParent, "BOTTOMLEFT", r * k + 4, (up and bt or t) * k)
+        elseif where == "left" then f:SetPoint(up and "BOTTOMRIGHT" or "TOPRIGHT", UIParent, "BOTTOMLEFT", l * k - 4, (up and bt or t) * k)
+        elseif up then f:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", l * k, t * k + 4)
         else f:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", l * k, bt * k - 4) end
+        f.side = side
         f.owner, f.menu = holder, true
         f.t = 0
         f:Show()
@@ -1529,7 +1570,9 @@ local function SlotButton(parent, slot, name)
     b:HookScript("OnEnter", function(self)
         if ns.IsMoving and ns.IsMoving() then return end
         -- (its tip the other way from its list – over it, it hid the list)
-        G.Tip(self, G.FlyUp(self) and "ANCHOR_BOTTOM" or "ANCHOR_TOP", Worn(self.slot), self.slot,
+        local up
+        if self.slot == 13 or self.slot == 14 then up = not G.AllOpen() and G.MenuUp(self) else up = G.FlyUp(self) end
+        G.Tip(self, up and "ANCHOR_BOTTOM" or "ANCHOR_TOP", Worn(self.slot), self.slot,
             { { G.HasUse(Worn(self.slot)) and "Click: use it" or "No Use: – nothing to click" } }, G.SLOTS[self.slot][1] .. ": empty")
         -- a trinket you wear: its swap list only while All your trinkets is off (on, they're all on screen already)
         if not ((self.slot == 13 or self.slot == 14) and G.AllOpen()) then G.ShowFly(self, self.slot) end
@@ -2145,6 +2188,48 @@ function ns.BuildGearSettings()
         local h2 = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
         h2:SetPoint("LEFT", tb, "RIGHT", 10, 0)
         h2:SetText("what's on All your trinkets and the swap lists – Shift-click one there to hide it")
+        y = y - 30
+        -- the menu over Trinkets you wear (All your trinkets off): where, how many in a row, its size – a look as you pick
+        local function again() for _, fn in ipairs(refresh) do fn() end; G.MenuPreview() end
+        local l4 = page:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+        l4:SetPoint("TOPLEFT", page, "TOPLEFT", L + 4, y - 6)
+        l4:SetText("Trinket menu")
+        local wb = K.Button(page, "", 150, 20)
+        wb:SetPoint("TOPLEFT", page, "TOPLEFT", cx[1], y - 3)
+        ns.PickButton(wb, "Trinket menu: where", {
+            { "auto", "Over or under", "over the bar low on the screen, under it high up" },
+            { "up", "Over the bar" }, { "down", "Under the bar" },
+            { "left", "Left of the bar" }, { "right", "Right of the bar" } },
+            G.MenuWhere, function(v) db().gearMenuWhere = v ~= "auto" and v or nil end, again)
+        page.menuWhere = wb
+        refresh[#refresh + 1] = function() wb.Paint() end
+        local cb = K.Button(page, "", 150, 20)
+        cb:SetPoint("LEFT", wb, "RIGHT", 8, 0)
+        local colOpts = {}
+        for _, n in ipairs({ 1, 2, 3, 4, 5, 6, 8, 10 }) do
+            colOpts[#colOpts + 1] = { n, n .. " in a row", n == 1 and "one over the other" or (n == G.MENU_COLS and "(as it was)" or nil) }
+        end
+        ns.PickButton(cb, "Trinket menu: in a row", colOpts, G.MenuCols,
+            function(v) db().gearMenuCols = v ~= G.MENU_COLS and v or nil end, again)
+        page.menuCols = cb
+        refresh[#refresh + 1] = function() cb.Paint() end
+        y = y - 30
+        local l5 = page:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+        l5:SetPoint("TOPLEFT", page, "TOPLEFT", L + 4, y - 6)
+        l5:SetText("Its size")
+        local sb = K.Button(page, "", 150, 20)
+        sb:SetPoint("TOPLEFT", page, "TOPLEFT", cx[1], y - 3)
+        local sizeOpts = {}
+        for _, v in ipairs({ 0.6, 0.7, 0.8, 0.9, 1, 1.15, 1.3, 1.5 }) do
+            sizeOpts[#sizeOpts + 1] = { v, v == 1 and "As the bar" or (math.floor(v * 100 + 0.5) .. "%") }
+        end
+        ns.PickButton(sb, "Trinket menu: size", sizeOpts, G.MenuScale,
+            function(v) db().gearMenuScale = v ~= 1 and v or nil end, again)
+        page.menuSize = sb
+        refresh[#refresh + 1] = function() sb.Paint() end
+        local h5 = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+        h5:SetPoint("LEFT", sb, "RIGHT", 10, 0)
+        h5:SetText("its buttons against the bar's – point at a trinket you wear to open it (All your trinkets off)")
         y = y - 30
         -- a key for each trinket you wear: click, then press the key (Esc: never mind) · right-click: no key
         local l3 = page:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
