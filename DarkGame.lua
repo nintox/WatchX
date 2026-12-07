@@ -1,6 +1,6 @@
 -- The whole game dark: with WatchX's Dark look the game's own frames take its grey too – the action bars, the unit
--- frames and cast bars, the minimap, chat, bags, the quest tracker and the windows (character, spellbook, merchant,
--- mail …), like a dark-mode addon. Icons, portraits, health and mana, class and item-quality colours, glows, parchment
+-- frames and cast bars, the name plates' edges, the minimap, chat, bags, the quest tracker and the windows (character,
+-- spellbook, merchant, mail …), like a dark-mode addon. Icons, portraits, health and mana, class and item-quality colours, glows, parchment
 -- pages, maps and pictures keep theirs.
 -- Only a picture's colour is changed – never a frame's place, size, script or what it shows – so a fight is no matter.
 -- Switched off, each one is put back as it was (no reload). The frames are gone through once, as you log in or
@@ -346,6 +346,64 @@ function Watch(t)
     pcall(hooksecurefunc, t, "SetAtlas", Repicture)
     pcall(hooksecurefunc, t, "SetTexture", Repicture)
 end
+
+-- ---------------------------------------------------------------- the game's name plates
+-- The edge round a plate's health bar, its level box, its cast bar's edge – each greyed whatever its name says (the
+-- rules would keep "a bar's"). The bars, the target's yellow edge, icons and marks keep theirs. The game shows the
+-- same plates again and again: each greyed once, the first time it's shown – then nothing (a table looked at).
+local PLATE = { { "HealthBarsContainer", "healthBar", "bgTexture" }, { "PlayerLevelDiffFrame", "playerLevelDiffIcon" },
+    { "CastBarsContainer", "castBar", "Background" }, { "CastBarsContainer", "castBar", "Border" } }
+local plated = setmetatable({}, weak)       -- a plate's unit frame -> its pictures greyed
+local plateArt = setmetatable({}, weak)     -- picture -> one of a plate's (its own hooks)
+-- the game puts one back (white, or not grey): grey again at once; a colour of its own it keeps (its greying as it was)
+local function PlateBack(t)
+    if busy or not D.On() then return end
+    local r, g, b = t:GetVertexColor()
+    if Secret(r, g, b) then return end
+    local shade = Near(r, SHADE[1]) and Near(g, SHADE[2]) and Near(b, SHADE[3])
+    if shade and t:IsDesaturated() then return end
+    if shade or ((r or 0) >= 0.9 and (g or 0) >= 0.9 and (b or 0) >= 0.9) then
+        if tinted[t] == nil then tinted[t] = t:IsDesaturated() and true or false end
+        Tint(t)
+    elseif tinted[t] ~= nil then
+        Desat(t, tinted[t] == true)
+        tinted[t] = nil
+    end
+end
+local function PlatePaint(plate)
+    local uf = type(plate) == "table" and rawget(plate, "UnitFrame")
+    if type(uf) ~= "table" or plated[uf] or (uf.IsForbidden and uf:IsForbidden()) then return end
+    plated[uf] = true
+    for _, path in ipairs(PLATE) do
+        local o = uf
+        for _, k in ipairs(path) do o = type(o) == "table" and rawget(o, k) or nil end
+        if type(o) == "table" and o.GetObjectType and o:GetObjectType() == "Texture" and not own[o] then
+            if tinted[o] == nil then tinted[o] = o:IsDesaturated() and true or false end
+            Tint(o)
+            if not plateArt[o] and hooksecurefunc then
+                plateArt[o] = true
+                pcall(hooksecurefunc, o, "SetVertexColor", PlateBack)
+                pcall(hooksecurefunc, o, "SetDesaturated", PlateBack)
+                pcall(hooksecurefunc, o, "SetAtlas", PlateBack)
+                pcall(hooksecurefunc, o, "SetTexture", PlateBack)
+            end
+        end
+    end
+end
+-- a plate shown: greyed if it's new (in a fight too – a lookup, once a plate's done)
+function D.PlateShown(unit)
+    local ok, plate = pcall(C_NamePlate.GetNamePlateForUnit, unit)
+    if not ok or type(plate) ~= "table" then return end
+    local uf = rawget(plate, "UnitFrame")
+    if type(uf) == "table" and not plated[uf] then ns.Safe("dark game", PlatePaint, plate) end
+end
+-- every plate shown now
+function D.Plates()
+    if not (C_NamePlate and C_NamePlate.GetNamePlates) then return end
+    local ok, all = pcall(C_NamePlate.GetNamePlates)
+    if not ok or type(all) ~= "table" then return end
+    for _, plate in ipairs(all) do PlatePaint(plate) end
+end
 local function KeepFrame(f, parent)
     if f.IsForbidden and f:IsForbidden() then return true end
     local kind = f.GetObjectType and f:GetObjectType()
@@ -529,6 +587,7 @@ function D.All()
         end
     end
     if L then D.ApplyList() end
+    D.Plates()
 end
 -- every picture back as it was
 function D.Restore()
@@ -537,6 +596,7 @@ function D.Restore()
     wipe(walked)
     wipe(done)
     wipe(tried)
+    wipe(plated)
     for t in pairs(tinted) do pcall(Untint, t) end
 end
 function D.Count() local c = 0 for _ in pairs(tinted) do c = c + 1 end return c end
@@ -573,6 +633,7 @@ for e in pairs(AFTER) do pcall(ev.RegisterEvent, ev, e) end
 ev:RegisterEvent("PLAYER_ENTERING_WORLD")
 pcall(ev.RegisterEvent, ev, "LOADING_SCREEN_DISABLED")
 ev:RegisterEvent("ADDON_LOADED")
+pcall(ev.RegisterEvent, ev, "NAME_PLATE_UNIT_ADDED")
 ev:SetScript("OnEvent", function(_, event, a1, a2)
     if event == "PLAYER_ENTERING_WORLD" then
         -- only as you log in or /reload (the first time, if the game doesn't say which): any other loading screen keeps
@@ -590,6 +651,7 @@ ev:SetScript("OnEvent", function(_, event, a1, a2)
         return
     end
     if not D.On() then return end
+    if event == "NAME_PLATE_UNIT_ADDED" then D.PlateShown(a1) return end
     if event == "LOADING_SCREEN_DISABLED" then
         if not D.fresh then return end
         D.fresh = false
@@ -730,7 +792,7 @@ function D.Record()
     if not D.On() then say("Dark: with the Dark look and the whole game dark on (/wx dark on).") return end
     if type(db().darkRecord) ~= "table" then db().darkRecord = {} end
     D.recording, db().darkRecording = true, true
-    for t in pairs(tinted) do Note(t, "grey") end
+    for t in pairs(tinted) do if not plateArt[t] then Note(t, "grey") end end
     for t in pairs(watched) do if tinted[t] == nil then Note(t, "watch") end end
     D.All()
     say("Dark: recording – open every window you use (character, spellbook, talents, bags, bank, mail, merchant, "
@@ -739,6 +801,41 @@ end
 
 -- /wx dark plate: every picture of the target's name plate (or the first shown) (its place, art, layer, colour, size) written down – to
 -- see what makes its edge before the plates are taken in. Kept in the saved settings (written as you /reload).
+-- one line for a picture: its place, its art, its layer, its colour, its size, grey or why kept
+local function Str(v) if Secret(v) then return "secret" end return tostring(v) end
+local function Line(t, f, label)
+    local okA, atlas = pcall(t.GetAtlas, t)
+    local okF, file = pcall(t.GetTexture, t)
+    local okC, r, g, b = pcall(t.GetVertexColor, t)
+    local okS, w, h = pcall(t.GetSize, t)
+    local okV, shown = pcall(t.IsShown, t)
+    local okW, why = pcall(D.Why, t, f)
+    local what = (okA and atlas and not Secret(atlas) and atlas ~= "") and ("atlas " .. atlas) or ("file " .. (okF and Str(file) or "?"))
+    local col = (okC and not Secret(r, g, b) and r) and ("%.2f %.2f %.2f"):format(r, g, b) or "secret"
+    local size = (okS and not Secret(w, h) and w) and ("%.0fx%.0f"):format(w, h) or "?"
+    return ("%s | %s | %s | %s | %s%s%s"):format(label, what, Str(t.GetDrawLayer and t:GetDrawLayer()), col, size,
+        (okV and not Secret(shown) and shown == false) and " | hidden" or "",
+        tinted[t] ~= nil and " | grey" or (okW and why) and (" | kept: " .. tostring(why)) or "")
+end
+-- every picture of a frame and the frames in it (but those skip says no to), up to cap lines
+local function DumpWalk(out, f, path, depth, cap, skip)
+    if depth > 10 or #out >= cap or type(f) ~= "table" then return end
+    local regs = f.GetRegions and { f:GetRegions() } or {}
+    for i, t in ipairs(regs) do
+        if #out >= cap then return end
+        if t.GetObjectType and t:GetObjectType() == "Texture" then
+            local key = t.GetParentKey and t:GetParentKey()
+            out[#out + 1] = Line(t, f, path .. ((type(key) == "string" and not Secret(key)) and ("." .. key) or ("#" .. i)))
+        end
+    end
+    local kidsOf = f.GetChildren and { f:GetChildren() } or {}
+    for i, c in ipairs(kidsOf) do
+        if not (skip and skip(c, f)) then
+            local key = c.GetParentKey and c:GetParentKey()
+            DumpWalk(out, c, path .. ((type(key) == "string" and not Secret(key)) and ("." .. key) or ("@" .. i)), depth + 1, cap, skip)
+        end
+    end
+end
 function D.Plate()
     local say = ns.Print or print
     if not db() then return end
@@ -756,48 +853,54 @@ function D.Plate()
         say("Dark: no name plate shown – stand where name plates show (V), then /wx dark plate.")
         return
     end
-    local function S(v) if Secret(v) then return "secret" end return tostring(v) end
-    local function Walk(f, path, depth)
-        if depth > 10 or #out >= 300 or type(f) ~= "table" then return end
-        local regs = f.GetRegions and { f:GetRegions() } or {}
-        for i, t in ipairs(regs) do
-            local kind = t.GetObjectType and t:GetObjectType()
-            if kind == "Texture" then
-                local key = t.GetParentKey and t:GetParentKey()
-                local okA, atlas = pcall(t.GetAtlas, t)
-                local okF, file = pcall(t.GetTexture, t)
-                local okC, r, g, b = pcall(t.GetVertexColor, t)
-                local okS, w, h = pcall(t.GetSize, t)
-                local okV, shown = pcall(t.IsShown, t)
-                local okW, why = pcall(D.Why, t, f)
-                local what = (okA and atlas and not Secret(atlas) and atlas ~= "") and ("atlas " .. atlas) or ("file " .. (okF and S(file) or "?"))
-                local col = (okC and not Secret(r, g, b) and r) and ("%.2f %.2f %.2f"):format(r, g, b) or "secret"
-                local size = (okS and not Secret(w, h) and w) and ("%.0fx%.0f"):format(w, h) or "?"
-                out[#out + 1] = ("%s%s | %s | %s | %s | %s%s%s"):format(path,
-                    (type(key) == "string" and not Secret(key)) and ("." .. key) or ("#" .. i), what,
-                    S(t.GetDrawLayer and t:GetDrawLayer()), col, size,
-                    (okV and not Secret(shown) and shown == false) and " | hidden" or "",
-                    tinted[t] ~= nil and " | grey" or (okW and why) and (" | kept: " .. tostring(why)) or "")
-            end
-        end
-        local kidsOf = f.GetChildren and { f:GetChildren() } or {}
-        for i, c in ipairs(kidsOf) do
-            local key = c.GetParentKey and c:GetParentKey()
-            Walk(c, path .. ((type(key) == "string" and not Secret(key)) and ("." .. key) or ("@" .. i)), depth + 1)
-        end
-    end
     local name = plate.GetName and plate:GetName()
-    Walk(plate, (type(name) == "string" and not Secret(name)) and name or "plate", 0)
+    DumpWalk(out, plate, (type(name) == "string" and not Secret(name)) and name or "plate", 0, 300)
     say(("Dark: %d pictures of %s name plate written down – /reload to save them."):format(#out - 1,
         from == "target" and "the target's" or "a"))
 end
+-- /wx dark map: every picture of the game's minimap (its ring, the north arrow, the buttons round it) written down –
+-- not the addons' buttons, not the map's pins
+function D.Map()
+    local say = ns.Print or print
+    if not db() then return end
+    local out = {}
+    local function Skip(c, parent)
+        local name = c.GetName and c:GetName()
+        if type(name) == "string" and not Secret(name) then
+            return issecurevariable ~= nil and issecurevariable(name) ~= true   -- (an addon's)
+        end
+        local key = c.GetParentKey and c:GetParentKey()
+        return parent == rawget(_G, "Minimap") and not (type(key) == "string" and not Secret(key))   -- (a pin)
+    end
+    local function Inside(f, top)
+        local p = f
+        for _ = 1, 20 do if p == nil then return false end if p == top then return true end p = p.GetParent and p:GetParent() end
+        return false
+    end
+    local cluster = rawget(_G, "MinimapCluster")
+    if type(cluster) == "table" then DumpWalk(out, cluster, "MinimapCluster", 0, 500, Skip) end
+    for _, n in ipairs({ "MinimapBackdrop", "GameTimeFrame", "TimeManagerClockButton" }) do
+        local f = rawget(_G, n)
+        if type(f) == "table" and not (type(cluster) == "table" and Inside(f, cluster)) then DumpWalk(out, f, n, 0, 500, Skip) end
+    end
+    for _, n in ipairs({ "MinimapCompassTexture", "MinimapCompassTextureUnderlay", "MinimapNorthTag" }) do
+        local t = rawget(_G, n)
+        if type(t) == "table" and t.GetObjectType and t:GetObjectType() == "Texture" then
+            local parent = t:GetParent()
+            out[#out + 1] = Line(t, parent, n) .. " | in " .. tostring(D.Path(parent) or "?")
+        end
+    end
+    db().darkMap = out
+    say(("Dark: %d pictures of the minimap written down – /reload to save them."):format(#out))
+end
 
--- /wx dark: on / off · /wx dark on|off · /wx dark here · /wx dark record · /wx dark plate
+-- /wx dark: on / off · /wx dark on|off · /wx dark here · /wx dark record · /wx dark plate · /wx dark map
 function D.Command(rest)
     rest = (rest or ""):lower()
     if rest == "here" or rest == "why" then D.Here() return end
     if rest == "record" then D.Record() return end
     if rest == "plate" then D.Plate() return end
+    if rest == "map" then D.Map() return end
     local v
     if rest == "on" then v = true elseif rest == "off" then v = false else v = db() and db().darkGame == false end
     ns.SetDarkGame(v)

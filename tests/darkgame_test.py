@@ -342,6 +342,66 @@ print("    " + "\n    ".join(str(v) for v in (ev("NS.db.darkPlate") or {}).value
 check(ev('said("pictures of a name plate")'), "/wx dark plate, no target: the first plate shown")
 ex('C_NamePlate.GetNamePlates = function() return {} end')
 
+# 14) the game's name plates: the edge round the health bar, the level box, the cast bar's edge grey – the bar, the
+# target's yellow edge, the raid mark keep theirs; each plate once (shown again: nothing done); the game puts one
+# back: grey again; off: back; on: grey again
+ex(r"""
+NamePlate2 = CreateFrame("Frame", "NamePlate2", UIParent)
+local uf = CreateFrame("Frame", nil, NamePlate2); uf.__key = "UnitFrame"; NamePlate2.UnitFrame = uf
+local hc = CreateFrame("Frame", nil, uf); hc.__key = "HealthBarsContainer"; uf.HealthBarsContainer = hc
+local hb = CreateFrame("StatusBar", nil, hc); hb.__key = "healthBar"; hc.healthBar = hb
+local function T(parent, key, atlas, file, layer) local t = parent:CreateTexture(); t.__key = key; parent[key] = t
+    if atlas then t:SetAtlas(atlas) end if file then t:SetTexture(file) end t:SetDrawLayer(layer or "ARTWORK") return t end
+PL_BG = T(hb, "bgTexture", "UI-HUD-CoolDownManager-Bar-BG", nil, "BACKGROUND")
+PL_FILL = T(hb, "barTexture", "UI-HUD-CoolDownManager-Bar"); PL_FILL:SetVertexColor(0, 1, 0)
+PL_SEL = T(hb, "selectedBorder", "UI-HUD-CoolDownManager-Selected-yellow", nil, "OVERLAY")
+local lv = CreateFrame("Frame", nil, uf); lv.__key = "PlayerLevelDiffFrame"; uf.PlayerLevelDiffFrame = lv
+PL_LEVEL = T(lv, "playerLevelDiffIcon", "UI-HUD-Nameplates-LevelIndicator", nil, "BACKGROUND")
+local cc = CreateFrame("Frame", nil, uf); cc.__key = "CastBarsContainer"; uf.CastBarsContainer = cc
+local cb = CreateFrame("StatusBar", nil, cc); cb.__key = "castBar"; cc.castBar = cb
+PL_CAST = T(cb, "Border", nil, 1026164, "OVERLAY")
+PL_SHIELD = T(cb, "BorderShield", "nameplates-InterruptShield", nil, "OVERLAY")
+local rt = CreateFrame("Frame", nil, uf); rt.__key = "RaidTargetFrame"; uf.RaidTargetFrame = rt
+PL_MARK = T(rt, "RaidTargetIcon", nil, 137009)
+C_NamePlate.GetNamePlateForUnit = function(u) if u == "nameplate2" then return NamePlate2 end end
+fire("NAME_PLATE_UNIT_ADDED", "nameplate2")
+""")
+check(grey("PL_BG") and grey("PL_LEVEL") and grey("PL_CAST"), "a name plate shown: the edge round its bar, its level box, its cast bar's edge grey")
+r, g, b = ev('{PL_FILL:GetVertexColor()}').values()
+check((r, g, b) == (0, 1, 0) and not ev('PL_FILL.__desat') and plain("PL_SEL") and plain("PL_SHIELD") and plain("PL_MARK"),
+      "…its bar (green), the target's yellow edge, the shield, the raid mark keep theirs")
+ex('PL_N = 0; local o = PL_BG.SetDesaturated; PL_BG.SetDesaturated = function(...) PL_N = PL_N + 1; return o(...) end; fire("NAME_PLATE_UNIT_ADDED", "nameplate2")')
+check(ev('PL_N') == 0, "the same plate shown again: nothing done")
+ex('PL_BG:SetVertexColor(1, 1, 1); PL_LEVEL:SetAtlas("UI-HUD-Nameplates-LevelIndicator"); PL_LEVEL:SetDesaturated(false)')
+check(grey("PL_BG") and grey("PL_LEVEL"), "the game puts its edge back white, its level box anew: grey again at once")
+ex('PL_BG:SetVertexColor(1, 0, 0)')
+r, g, b = ev('{PL_BG:GetVertexColor()}').values()
+check((r, g, b) == (1, 0, 0) and not ev('PL_BG.__desat'), "…a colour of the game's own: kept (not greyed)")
+ex('PL_BG:SetVertexColor(1, 1, 1)')
+check(grey("PL_BG"), "…white again after: grey again")
+ex('PL_BG:SetVertexColor(1, 1, 1); C_NamePlate.GetNamePlates = function() return { NamePlate2 } end; SlashCmdList.WATCHX("dark off")')
+check(plain("PL_BG") and plain("PL_LEVEL") and plain("PL_CAST"), "/wx dark off: the plates back")
+ex('PL_BG:SetVertexColor(1, 1, 1)')
+check(plain("PL_BG"), "…and left alone then")
+ex('SlashCmdList.WATCHX("dark on")')
+check(grey("PL_BG") and grey("PL_LEVEL") and grey("PL_CAST"), "/wx dark on: the plates shown grey again")
+ex('C_NamePlate.GetNamePlates = function() return {} end')
+
+# 15) /wx dark map: every picture of the minimap written down – the ring, a global compass picture (with where it is),
+# not an addon's button
+ex(r"""
+MinimapCompassTexture = MinimapCluster:CreateTexture(); MinimapCompassTexture.__name = "MinimapCompassTexture"
+MinimapCompassTexture:SetAtlas("ui-hud-minimap-frame"); MinimapCompassTexture:SetDrawLayer("OVERLAY")
+CHATLINES = {}; SlashCmdList.WATCHX("dark map")
+""")
+m = ev('NS.db.darkMap') or {}
+m = [str(m[k]) for k in sorted(m)] if hasattr(m, "keys") else []
+print("    " + "\n    ".join(m[:6]))
+check(ev('said("pictures of the minimap")') and any(l.startswith("MinimapCluster.BorderTop | atlas UI-HUD-Minimap-Frame-Top") for l in m)
+      and any(l.startswith("MinimapCompassTexture | atlas ui-hud-minimap-frame") and "| in MinimapCluster" in l for l in m),
+      "/wx dark map: the minimap's pictures, a global one with where it is")
+check(not any("LibDBIcon10_Questie" in l or "TrackingBorder" in l for l in m), "…not an addon's button")
+
 errs = errors(ev)
 check(len(errs) == 0, "no Lua errors " + (str(errs[0])[:400] if errs else ""))
 serrs = list(ev('SAFEERRS').values()) if ev('SAFEERRS') else []
