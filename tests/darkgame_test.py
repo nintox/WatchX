@@ -166,6 +166,12 @@ ex('NS.DarkGame.Restore(); fire("PLAYER_ENTERING_WORLD", false, true)')
 check(grey("P_FRAME") and grey("GRYPHON") and grey("AB_BORDER") and grey("MICRO_EDGE") and grey("BAGBTN_EDGE") and grey("MM_BORDER"),
       "a loading screen: dark at once, while it's still up – no time passed")
 ex('fire("LOADING_SCREEN_DISABLED"); tick(4, 0.1)')
+# a loading screen after that (an instance, a portal): nothing gone through at all – the frames stay as they were
+ex('NS.DarkGame.Restore(); fire("PLAYER_ENTERING_WORLD", false, false); fire("LOADING_SCREEN_DISABLED"); tick(4, 0.1)')
+check(plain("P_FRAME") and plain("GRYPHON") and plain("AB_BORDER") and plain("MICRO_EDGE") and plain("MM_BORDER"),
+      "an instance's loading screen: no work at all (not at once, not as it goes, not at 3 s)")
+ex('fire("PLAYER_ENTERING_WORLD", false, true); fire("LOADING_SCREEN_DISABLED"); tick(4, 0.1)')
+check(grey("P_FRAME") and grey("GRYPHON") and grey("MICRO_EDGE"), "…a /reload: dark again")
 # 2) what keeps its colour
 for n, what in [("P_PORTRAIT", "the portrait"), ("P_STATUS", "the resting glow"), ("P_FILL", "the health bar's fill"),
                 ("P_HBG", "a colour (no picture)"), ("CP_TEX", "combo points"), ("T_REP", "the target's reaction colour (the game's)"),

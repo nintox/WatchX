@@ -11,9 +11,10 @@ ns.DarkGame = D
 
 local SHADE = { 0.36, 0.36, 0.375 }          -- the grey: the art's own light and shade, about a third as bright
 local BUDGET, DEPTH, AGAIN, BIG = 1.0, 14, 0.5, 200
--- (the first time through, all in one go while the loading screen is still up – the game says you're in the world
--- before it takes it away – so the screen is dark as it shows, the work hidden behind it; after: 6 ms a frame for a
--- few seconds for what the game builds late)
+-- (once: as you log in or /reload – the game's frames are new then – all in one go while the loading screen is still
+-- up – the game says you're in the world before it takes it away – so the screen is dark as it shows, the work hidden
+-- behind it; after: 6 ms a frame for a few seconds for what the game builds late. A loading screen after that – an
+-- instance, a portal – keeps the frames as they were, dark already: nothing is done then)
 local RUSH, RUSH_S = 6.0, 4
 local weak = { __mode = "k" }
 local tinted = setmetatable({}, weak)        -- picture -> was it greyed by the game (to put it back)
@@ -421,21 +422,32 @@ local AFTER = {
     PLAYER_LEVEL_UP = { "StatusTrackingBarManager", "MainStatusTrackingBarContainer", "PlayerFrame" },
     UPDATE_FACTION = { "StatusTrackingBarManager", "SecondaryStatusTrackingBarContainer" },
     UPDATE_CHAT_WINDOWS = { "GeneralDockManager" },
+    INSTANCE_ENCOUNTER_ENGAGE_UNIT = { "BossTargetFrameContainer" },
 }
 local ev = CreateFrame("Frame")
 for e in pairs(AFTER) do pcall(ev.RegisterEvent, ev, e) end
 ev:RegisterEvent("PLAYER_ENTERING_WORLD")
 pcall(ev.RegisterEvent, ev, "LOADING_SCREEN_DISABLED")
 ev:RegisterEvent("ADDON_LOADED")
-ev:SetScript("OnEvent", function(_, event, a1)
-    if not D.On() then return end
+ev:SetScript("OnEvent", function(_, event, a1, a2)
     if event == "PLAYER_ENTERING_WORLD" then
+        -- only as you log in or /reload (the first time, if the game doesn't say which): any other loading screen keeps
+        -- the frames as they were – dark already – so nothing is done then
+        local first = not D.entered
+        D.entered = true
+        if not (a1 == true or a2 == true or first) or not D.On() then return end
         -- (all of it now, behind the loading screen; again as it goes and a little later – faster for a few seconds –
         -- for a bar the game built late)
+        D.fresh = true
         D.rushTo = GetTime() + RUSH_S
         ns.Safe("dark game", function() D.All(); D.Work(true) end)
         if C_Timer and C_Timer.After then C_Timer.After(3, function() ns.Safe("dark game", D.All) end) end
-    elseif event == "LOADING_SCREEN_DISABLED" then
+        return
+    end
+    if not D.On() then return end
+    if event == "LOADING_SCREEN_DISABLED" then
+        if not D.fresh then return end
+        D.fresh = false
         D.rushTo = GetTime() + RUSH_S
         ns.Safe("dark game", D.All)
     elseif event == "ADDON_LOADED" then   -- (a window of the game's that loads late: hooked now)
