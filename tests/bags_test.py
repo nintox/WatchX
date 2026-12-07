@@ -1,7 +1,7 @@
-# The game's own bags where you put them: off (the start) – the game's own place; /wx bags: on, the bags open,
-# unlocked, a box over them that they hang on – dragged, they go with it; let go: lined up, kept by its bottom right
-# corner; locked: the bags shut again (WatchX opened them), and from then on they open there – the game places them,
-# WatchX puts the first one on the box. Off: the game's place again (the place kept, for on again).
+# The game's own bags where you put them: off (the start) – the game's own place; /wx bags: on, the bags open, says to
+# drag one by its title. Not in Unlock bars (a box over every bag open lay over the screen). Dragged by its title: they
+# go there, and from then on they open there – the game places them, WatchX puts the first one on a box it never
+# shows. Off: the game's place again (the place kept, for on again).
 import sys
 from harness import load, errors
 
@@ -72,41 +72,36 @@ ex('OpenAllBags()')
 check(ev('NS.db.bagMove') is not True and ev('on(%s)' % B) == "UIParent BOTTOMRIGHT BOTTOMRIGHT", "off (the start): the bags in the game's own place")
 ex('CloseAllBags()')
 
-# 2) /wx bags: on, the bags open, unlocked – a box over them, the bag on it, no jump
+# 2) /wx bags: on, the bags open – says to drag one by its title; nothing over them
 ex('CHATLINES = {}; SlashCmdList.WATCHX("bags")')
-check(ev('NS.db.bagMove') is True and ev('%s:IsShown()' % B) and ev('WatchXBags and WatchXBags:IsShown()'), "/wx bags: on, the bags open, a box to drag")
-check(ev('said("drag them")'), "…and says what to do")
-check(ev('on(%s)' % B) == "WatchXBags BOTTOMRIGHT BOTTOMRIGHT", "…the bag hangs on the box")
-l, r, t, b = ev('{ BoxOf(%s) }' % B).values()
-print("    the bag: %s %s %s %s" % (l, r, t, b))
-check((l, r, t, b) == (1520, 1820, 500, 100), "…right where the game had it (no jump)")
-check(ev('WatchXBags:GetWidth()') == 300 and ev('WatchXBags:GetHeight()') == 400, "…the box as big as the bag")
+check(ev('NS.db.bagMove') is True and ev('%s:IsShown()' % B) and not ev('WatchXBags and WatchXBags:IsShown()'), "/wx bags: on, the bags open – nothing over them")
+check(ev('said("drag one by its title")'), "…and says what to do")
+check(ev('on(%s)' % B) == "UIParent BOTTOMRIGHT BOTTOMRIGHT", "…never moved: still the game's place (no jump)")
 
-# 3) dragged: the bag goes with it; let go: lined up, kept by its bottom right corner
-ex(r'''
-WatchXBags:GetScript("OnDragStart")(WatchXBags)
-WatchXBags:ClearAllPoints(); WatchXBags:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", 400, 900)
-WatchXBags:GetScript("OnDragStop")(WatchXBags)
-''')
-l, r, t, b = ev('{ BoxOf(%s) }' % B).values()
-check((l, r, t, b) == (400, 700, 900, 500), "dragged and let go: the bag went with it (%s %s %s %s)" % (l, r, t, b))
-pt = ev('NS.db.bagPoint')
-pt = list(pt.values()) if pt else []
-print("    kept:", pt)
-check(ev('SNAPPED') == 1 and pt[:2] == ["BOTTOMRIGHT", "CENTER"] and pt[2] == 700 - 960 and pt[3] == 500 - 540,
-      "…lined up, kept by its bottom right corner (against the middle)")
-
-# 4) locked: the bags shut again (WatchX opened them); opened later: there
+# 3) Unlock bars: no box over the bags (as big as every bag open, it lay over the screen) – the bags left as they are
+ex('NS.StartMove(); tick(0.3, 0.1)')
+check(not ev('WatchXBags and WatchXBags:IsShown()'), "Unlock bars: no box over the bags")
+check(ev('on(%s)' % B) == "UIParent BOTTOMRIGHT BOTTOMRIGHT", "…the bags left where the game has them")
 ex('NS.StopMove()')
-check(not ev('%s:IsShown()' % B) and not ev('WatchXBags:IsShown()'), "locked: the box gone, the bags shut again (WatchX opened them)")
-ex('OpenAllBags()')
+check(ev('%s:IsShown()' % B), "…locked again: the bags still open (you opened them)")
+
+# 4) dragged by its title: the bags there; shut and opened later: there (the game places them, WatchX puts the first
+# on the box); unlocked again: still there, nothing over them
+ex(r'''
+%s:GetScript("OnMouseDown")(%s, "LeftButton")
+WatchXBags:ClearAllPoints(); WatchXBags:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", 400, 900)
+%s:GetScript("OnMouseUp")(%s, "LeftButton")
+''' % (B, B, B, B))
+l, r, t, b = ev('{ BoxOf(%s) }' % B).values()
+check((l, r, t, b) == (400, 700, 900, 500), "dragged by its title: the bag went there (%s %s %s %s)" % (l, r, t, b))
+ex('CloseAllBags(); OpenAllBags()')
 l, r, t, b = ev('{ BoxOf(%s) }' % B).values()
 check(ev('on(%s)' % B) == "WatchXBags BOTTOMRIGHT BOTTOMRIGHT" and (l, r, t, b) == (400, 700, 900, 500),
       "the bags opened later: where you put them (the game places them, WatchX puts them on the box)")
-
-# 5) unlocked with the bags open: left open after
-ex('NS.StartMove(); NS.StopMove()')
-check(ev('%s:IsShown()' % B), "unlocked and locked with the bags open: left open")
+ex('NS.StartMove(); tick(0.3, 0.1)')
+l, r, t, b = ev('{ BoxOf(%s) }' % B).values()
+check(not ev('WatchXBags:IsShown()') and (l, r, t, b) == (400, 700, 900, 500), "unlocked: still there, nothing over them")
+ex('NS.StopMove()')
 
 # 6) off: the game's place at once; opened again: still the game's; the place kept; on: there again
 ex('NS.BagsSet(false)')
@@ -125,7 +120,7 @@ ex('LOADED.ClassicUIForever = nil; NS.GameWin.Recheck()')
 
 # 8) no Unlock: the bag itself held and dragged – the bags go there and stay; a click alone moves nothing; an item
 # carried: no move
-ex('NS.BagsSet(true); NS.db.bagPoint = nil; CloseAllBags(); OpenAllBags()')
+ex('NS.BagsSet(true); NS.db.bagPoint = nil; NS.db.bagTipSeen = nil; CloseAllBags(); OpenAllBags()')
 check(ev('on(%s)' % B) == "UIParent BOTTOMRIGHT BOTTOMRIGHT", "(never moved: the game's place)")
 ex('%s:GetScript("OnMouseDown")(%s, "LeftButton"); %s:GetScript("OnMouseUp")(%s, "LeftButton")' % (B, B, B, B))
 check(ev('NS.db.bagPoint') is None and ev('on(%s)' % B) == "UIParent BOTTOMRIGHT BOTTOMRIGHT", "a click on the bag (no move): nothing kept, the game's place")
