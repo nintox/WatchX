@@ -258,6 +258,36 @@ print("    " + "\n    ".join(dump[:3]))
 check(len(dump) >= 2 and dump[0].startswith("WorldMapFrame |") and any(l.startswith("WatchX strip |") for l in dump),
       "/wx windows dump: the map's parts, with WatchX's strip, written down")
 
+# the map's title bar lower down (empty space above it – Forever's map): the strip on that bar, beside the close
+# button, in its widest stretch free of buttons (the map's own button there stays a button)
+ex(r"""
+function methods:GetChildren() local t = {} for _, c in ipairs(FRAMES) do if c.__parent == self and c.GetChildren then t[#t + 1] = c end end return unpack(t) end
+function methods:EnableMouse(v) self.__mouse = v and true or false end
+function methods:IsMouseEnabled() return self.__mouse == true end
+function Rect(f, l, r, t, b) f.GetLeft = function() return l end; f.GetRight = function() return r end; f.GetTop = function() return t end
+    f.GetBottom = function() return b end; f.GetEffectiveScale = function() return 1 end end
+MAX = false
+local W = WorldMapFrame
+W:Hide(); Rect(W, 348, 1383, 756, 222)
+local close = NewFrame("Button", "WorldMapFrameCloseButton", W); Rect(close, 1358, 1378, 710, 690); close:Show(); close:EnableMouse(true)
+local btn = NewFrame("Button", nil, W); Rect(btn, 1023, 1043, 710, 690); btn:Show(); btn:EnableMouse(true)
+local side = NewFrame("Frame", nil, W); Rect(side, 1050, 1380, 731, 225); side:Show(); side:EnableMouse(true)
+local canvas = NewFrame("Frame", nil, W); Rect(canvas, 350, 1047, 689, 224); canvas:Show(); canvas:EnableMouse(true)
+local text = NewFrame("Frame", nil, W); Rect(text, 394, 583, 710, 690); text:Show()
+W:Show()
+""")
+pts = ev('(function() local g = NS.GameWin.Grip(WorldMapFrame); local o = {} for _, p in ipairs(g.__points) do o[#o + 1] = p[1] .. " " .. p[3] .. " " .. p[4] .. " " .. p[5] end return table.concat(o, " · ") end)()')
+print("    the strip: " + str(pts))
+check(pts == "TOPLEFT TOPLEFT 60 -44 · BOTTOMRIGHT TOPLEFT 675 -68",
+      "the map's title bar lower down: the strip on it (beside the close button), left of the map's own button there")
+ex(r"""
+local W = WorldMapFrame
+local close = WorldMapFrameCloseButton; Rect(close, 1358, 1378, 754, 734)
+W:Hide(); W:Show()
+""")
+pts = ev('(function() local g = NS.GameWin.Grip(WorldMapFrame); local o = {} for _, p in ipairs(g.__points) do o[#o + 1] = p[1] .. " " .. p[3] .. " " .. p[4] .. " " .. p[5] end return table.concat(o, " · ") end)()')
+check(pts == "TOPLEFT TOPLEFT 60 0 · BOTTOMRIGHT TOPRIGHT -90 -24", "a window with its title bar at its top: the strip over its top, as ever (%s)" % pts)
+
 errs = errors(ev) + errors(ev2)
 check(len(errs) == 0, "no Lua errors " + (str(errs[0])[:300] if errs else ""))
 if fails:

@@ -44,6 +44,7 @@ local dragging = setmetatable({}, weak) -- window -> where it was when the mouse
 local backAfter = setmetatable({}, weak) -- window -> to the game's place when the fight is over
 local grips = setmetatable({}, weak)     -- window -> its title bar strip
 local BackShown                          -- (below: the strip's back button shown or not)
+local Lay                                -- (below: the strip's place)
 local placing = false                    -- (our own SetPoint: not the game's)
 local waiting = false                    -- something to do when the fight is over
 local warned = false
@@ -165,7 +166,12 @@ local function Placed(f, point, ...)
     if G.On() and Saved(f) and not Full(f) and not dragging[f] then   -- (held by the mouse now: left to it)
         if OneAnchor(f) then Put(f) else Back(f) end   -- (sized by two anchors now: the game's, whole)
     end
-    if grips[f] then grips[f]:SetShown(G.On() and not Full(f)) end   -- (the map: full screen now, or not)
+    if grips[f] then
+        grips[f]:SetShown(G.On() and not Full(f))   -- (the map: full screen now, or not)
+        if grips[f]:IsShown() and C_Timer then   -- (laid out anew: its title bar may sit elsewhere now)
+            C_Timer.After(0.05, function() if grips[f] and grips[f]:IsShown() then pcall(Lay, f, grips[f]) end end)
+        end
+    end
 end
 local function DragStart(f)
     if not G.On() or dragging[f] then return end
@@ -212,6 +218,62 @@ function BackShown(f)
     if g and g.back then g.back:SetShown(G.On() and Saved(f) ~= nil and not Full(f)) end
 end
 G.BackShown = BackShown
+-- the strip's place: over the top of the window – or, where its title bar sits lower (empty space above it: the map),
+-- on that bar, beside its close button, in the widest stretch free of what takes the mouse there (a button stays a
+-- button)
+local function CloseOf(f)
+    local c = rawget(f, "CloseButton")
+    local b = rawget(f, "BorderFrame")
+    if type(c) ~= "table" and type(b) == "table" then c = rawget(b, "CloseButton") end
+    local n = Plain(f:GetName())
+    if type(c) ~= "table" and type(n) == "string" then c = rawget(_G, n .. "CloseButton") end
+    return type(c) == "table" and c.GetTop and c or nil
+end
+function Lay(f, g)
+    g:ClearAllPoints()
+    g:SetPoint("TOPLEFT", f, "TOPLEFT", GRIP_LEFT, 0)
+    g:SetPoint("BOTTOMRIGHT", f, "TOPRIGHT", -GRIP_RIGHT, -GRIP_H)
+    local c = CloseOf(f)
+    if not c or not Plain(c:IsShown()) then return end
+    local ft, fl = Plain(f:GetTop()), Plain(f:GetLeft())
+    local ct, cb, cl = Plain(c:GetTop()), Plain(c:GetBottom()), Plain(c:GetLeft())
+    if not (ft and fl and ct and cb and cl) then return end
+    local fs, cs = Plain(f:GetEffectiveScale()), Plain(c:GetEffectiveScale())
+    if not (fs and cs) or math.abs(fs - cs) > 0.01 then return end
+    if ft - ct < GRIP_H / 2 then return end   -- (its title bar at its top: over that, as ever)
+    local mid = (ct + cb) / 2
+    local top, bottom = math.max(ct, mid + GRIP_H / 2), math.min(cb, mid - GRIP_H / 2)
+    local x0, x1 = fl + GRIP_LEFT, cl - 4
+    local blocks, seen = {}, 0
+    local function Walk(fr, depth)
+        for _, ch in ipairs({ fr:GetChildren() }) do
+            seen = seen + 1
+            if seen > 400 then return end
+            if ch ~= g and Plain(ch:IsShown()) then
+                if Plain(ch:IsMouseEnabled()) then
+                    local l, r, t, b = Plain(ch:GetLeft()), Plain(ch:GetRight()), Plain(ch:GetTop()), Plain(ch:GetBottom())
+                    if l and r and t and b and math.min(t, top) - math.max(b, bottom) > (top - bottom) / 2 and r > x0 and l < x1 then
+                        blocks[#blocks + 1] = { l, r }
+                    end
+                end
+                if depth < 4 then Walk(ch, depth + 1) end
+            end
+        end
+    end
+    Walk(f, 1)
+    table.sort(blocks, function(a, b) return a[1] < b[1] end)
+    local bestL, bestR, at = x0, x0, x0
+    for _, bl in ipairs(blocks) do
+        if bl[1] - at > bestR - bestL then bestL, bestR = at, bl[1] end
+        at = math.max(at, bl[2])
+    end
+    if x1 - at > bestR - bestL then bestL, bestR = at, x1 end
+    if bestR - bestL < 40 then return end
+    g:ClearAllPoints()
+    g:SetPoint("TOPLEFT", f, "TOPLEFT", bestL - fl, top - ft)
+    g:SetPoint("BOTTOMRIGHT", f, "TOPLEFT", bestR - fl, bottom - ft)
+end
+G.Lay = Lay
 -- the strip over its title bar (shown while on; not on the full-screen map)
 local function Grip(f)
     local g = grips[f]
@@ -222,8 +284,6 @@ local function Grip(f)
         if not ok or not made then return end
         g = made
         grips[f] = g
-        g:SetPoint("TOPLEFT", f, "TOPLEFT", GRIP_LEFT, 0)
-        g:SetPoint("BOTTOMRIGHT", f, "TOPRIGHT", -GRIP_RIGHT, -GRIP_H)
         g:EnableMouse(true)
         g:RegisterForDrag("LeftButton")
         g:SetScript("OnMouseDown", function(_, button) MouseDown(f, button) end)
@@ -251,6 +311,8 @@ local function Grip(f)
     end
     local lv = Plain(f:GetFrameLevel())
     if lv then pcall(g.SetFrameLevel, g, math.min(9000, lv + GRIP_LIFT)) end   -- (above what fills the window)
+    pcall(Lay, f, g)
+    if C_Timer then C_Timer.After(0.05, function() if g:IsShown() then pcall(Lay, f, g) end end) end   -- (laid out by then)
     g:SetShown(G.On() and not Full(f))
     BackShown(f)
 end
