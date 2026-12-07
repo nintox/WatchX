@@ -5668,7 +5668,7 @@ function ns.BuildNearbySettings()
         function() return db().newEnemyCard == true end, function(v) db().newEnemyCard = v end)
     check("Stealth warning", "a card mid-screen when a player goes into stealth, or a rogue saps you · /wx cards: a test",
         function() return db().stealthWarn ~= false end, function(v) db().stealthWarn = v end)
-    check("Guess stealth too", "a rogue's or druid's nameplate gone right after a hidden cast, or close by – can be wrong",
+    check("Guess stealth too", "a rogue's or druid's nameplate gone right after a hidden cast – can be wrong",
         function() return db().stealthGuess == true end, function(v) db().stealthGuess = v end)
     check("KOS alert", "a red card + sound when a KOS player shows up",
         function() return db().kosAlert ~= false end, function(v) db().kosAlert = v end)
@@ -8265,10 +8265,10 @@ function ns.CardsTest()
     local function Names(t) return (t and #t > 0) and (" (" .. table.concat(t, ", ") .. ")") or "" end
     ns.Print(("This session: %d enemy players seen · KOS %d%s · WANTED %d%s · stealths %d%s"):format(
         s.enemies or 0, s.kos and #s.kos or 0, Names(s.kos), s.wanted and #s.wanted or 0, Names(s.wanted),
-        s.stealth or 0, ((s.stealthPlate or 0) + (s.stealthNear or 0)) > 0 and (" (" .. (s.stealthPlate or 0) .. " after a hidden cast, "
-            .. (s.stealthNear or 0) .. " close by)") or ""))
+        s.stealth or 0, ((s.stealthPlate or 0) + (s.stealthBuff or 0)) > 0 and (" (" .. (s.stealthBuff or 0) .. " by their buff, "
+            .. (s.stealthPlate or 0) .. " after a hidden cast)") or ""))
     ns.Print(("Casts the game told of around you: %d · their spell hidden: %d · read from the cast instead: %d"):format(s.casts or 0, s.hidden or 0, s.fromGuid or 0)
-        .. ((s.casts or 0) == 0 and " |cffaaaaaa(none: stealth is seen only when one goes close by)|r" or ""))
+        .. ((s.casts or 0) == 0 and " |cffaaaaaa(none: a stealth is seen by its buff then)|r" or ""))
     -- what can be read of an enemy's cast: its spell plainly, from the cast's GUID, or nothing – out of a fight and in one
     local function Row(w) return ("%d plain · %d from the cast · %d hidden"):format(s["plain" .. w] or 0, s["guid" .. w] or 0, s["hidden" .. w] or 0) end
     ns.Print("Enemy casts, out of a fight: " .. Row("Calm") .. "  |  in a fight: " .. Row("Fight"))
@@ -23584,6 +23584,8 @@ do (function()
         { v = "2.51.4", items = {
             { "The whole game dark: no work in a fight or on a loading screen", "With the Dark look the game's frames are gone through once – as you log in or /reload, hidden behind the loading screen – and a window as you open it. Not again on every loading screen after (an instance, a battleground, a portal), and never in a fight: no more going through the target frame on every new target, or the bars on every page or form. Instead each grey picture watches itself: when the game puts one back gold or gives it another picture (an elite's dragon), that one alone is dark again at once. No stutter in PvP, and no gold edge flashing back either.",
               "Interface\\Icons\\INV_Misc_Bag_08", function() if ns.OpenSettings then ns.OpenSettings() end end },
+            { "Stealth warning: no false ones", "A rogue's or druid's nameplate gone close by no longer counts as a stealth – it was one taking a flight, right by the flight master, every time. Instead WatchX looks for their Stealth, Prowl, Vanish or Shadowmeld itself on their nameplate: as it goes on, or there already as their nameplate comes (one you see in stealth close by) – not a guess. Once in 30 seconds for the same player.",
+              "Interface\\Icons\\Ability_Stealth", function() if ns.CardsTest then ns.CardsTest() end end },
         } },
         { v = "2.51.3", items = {
             { "The whole game dark: faster, and the bags and micro menu too", "With the Dark look the game's frames are dark the moment a loading screen or /reload is over – the work is done while it's still up, hidden behind it – instead of going dark bit by bit over several seconds. It only greys the game's own pictures (nothing new to load), and once through, nothing runs in the background. The frame round the micro menu's buttons and your bags' buttons (their gold edges) take the grey now too.",

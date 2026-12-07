@@ -159,28 +159,50 @@ check(ev('card()') == "", "back after 20 s: not again")
 ex('hide(); gone("nameplate9"); tick(65, 5); plate("nameplate9", "Neb", "Rij", "ROGUE"); fire("NAME_PLATE_UNIT_ADDED", "nameplate9")')
 check(ev('card()').startswith("Kill on sight!"), "back after a minute out of sight: the KOS card again")
 ex('hide(); gone("nameplate9"); tick(10)')
-# 11) no casts told at all: a rogue close by (about 10 yards) whose nameplate goes within a second – stealthed
+# 11) no casts told at all: a rogue close by whose nameplate goes – no card (it was one taking a flight, right by the
+# flight master, every time in game); their Stealth buff the game tells of: the card (no guess)
 ex(r'''
 NEAR = {}
 CheckInteractDistance = function(u, i) return i == 2 and NEAR[u] or false end
+C_NamePlate.GetNamePlateForUnit = function(u) if ENEMY[u] then return CreateFrame("Frame", nil, UIParent) end end
 plate("nameplate10", "Close", "Rogue", "ROGUE"); NEAR["nameplate10"] = true
 fire("NAME_PLATE_UNIT_ADDED", "nameplate10"); hide(); tick(0.5, 0.1)
 gone("nameplate10")
-tick(1, 0.1)   -- (close by, no cast heard: the card a little later – 1.2 s – in case they're back at once)
+tick(2, 0.1)
 ''')
-check(ev('card()').startswith("Stealthed player detected!") and "Close Rogue" in ev('card()'), "a rogue close by gone at once (no cast heard): stealthed")
-ex('hide(); tick(10); plate("nameplate11", "Far", "Rogue", "ROGUE"); NEAR["nameplate11"] = false; fire("NAME_PLATE_UNIT_ADDED", "nameplate11"); hide(); tick(0.5, 0.1); gone("nameplate11")')
-check(ev('card()') == "", "one further off gone (out of range): nothing")
-ex('hide(); tick(10); plate("nameplate12", "Slow", "Rogue", "ROGUE"); NEAR["nameplate12"] = true; fire("NAME_PLATE_UNIT_ADDED", "nameplate12"); hide(); NEAR["nameplate12"] = false; tick(3, 0.5); gone("nameplate12")')
-check(ev('card()') == "", "close a while ago, gone later (walked off): nothing")
-ex('hide(); tick(10); plate("nameplate13", "Big", "Warrior", "WARRIOR"); NEAR["nameplate13"] = true; fire("NAME_PLATE_UNIT_ADDED", "nameplate13"); hide(); tick(0.5, 0.1); gone("nameplate13")')
-check(ev('card()') == "", "a warrior can't stealth: nothing")
-# in a town or an inn (floors, walls – one floor down in Booty Bay's inn, seen in game): not guessed from the plate
-ex('IsResting = function() return true end; hide(); tick(10); plate("nameplate17", "Inn", "Rogue", "ROGUE"); NEAR["nameplate17"] = true; fire("NAME_PLATE_UNIT_ADDED", "nameplate17"); hide(); tick(0.5, 0.1); gone("nameplate17"); tick(1.5, 0.1); IsResting = function() return false end')
-check(ev('card()') == "", "in a town or inn, a rogue close by gone (no cast heard): no card – floors take plates away there")
-# the card came, and they're back on a plate right after (not stealthed after all): the card goes again
-ex('hide(); tick(10); plate("nameplate18", "Back", "Rogue", "ROGUE"); NEAR["nameplate18"] = true; fire("NAME_PLATE_UNIT_ADDED", "nameplate18"); hide(); tick(0.5, 0.1); gone("nameplate18"); tick(1.5, 0.1)')
-check(ev('card()').startswith("Stealthed"), "a rogue close by gone: the card…")
+check(ev('card()') == "", "a rogue close by gone (no cast heard, no buff seen): no card – one taking a flight goes the same way")
+ex('hide(); tick(10); plate("nameplate11", "Sneaky", "Rogue", "ROGUE"); fire("NAME_PLATE_UNIT_ADDED", "nameplate11"); hide(); tick(6)')
+ex('fire("UNIT_AURA", "nameplate11", { addedAuras = { { spellId = 1787, name = "Stealth", isHelpful = true, auraInstanceID = 7 } } }); tick(0.1)')
+check(ev('card()').startswith("Stealthed player detected!") and "Sneaky Rogue" in ev('card()'), "their Stealth buff on the nameplate: the card at once")
+ex('gone("nameplate11"); hide(); tick(5); plate("nameplate11", "Sneaky", "Rogue", "ROGUE"); fire("NAME_PLATE_UNIT_ADDED", "nameplate11")')
+ex('fire("UNIT_AURA", "nameplate11", { addedAuras = { { spellId = 1787, name = "Stealth", isHelpful = true, auraInstanceID = 8 } } }); tick(0.1)')
+check(ev('card()') == "", "…the same one again within 30 s: not again")
+ex('gone("nameplate11"); hide(); tick(10)')
+# a druid's Prowl by its name (another rank), a night elf's Shadowmeld; a friend's: nothing
+ex('plate("nameplate12", "Kitty", "Paws", "DRUID"); fire("NAME_PLATE_UNIT_ADDED", "nameplate12"); hide(); tick(6)')
+ex('fire("UNIT_AURA", "nameplate12", { addedAuras = { { spellId = 99999, name = "Prowl", isHelpful = true } } }); tick(0.1)')
+check(ev('card()').startswith("Stealthed") and "Kitty Paws" in ev('card()'), "a druid's Prowl (by its name): the card")
+ex('gone("nameplate12"); hide(); tick(10)')
+ex('plate("nameplate13", "Big", "Warrior", "WARRIOR"); fire("NAME_PLATE_UNIT_ADDED", "nameplate13"); hide(); tick(6); fire("UNIT_AURA", "nameplate13", { addedAuras = { { spellId = 6673, name = "Battle Shout", isHelpful = true } } }); tick(0.1)')
+check(ev('card()') == "", "another buff: nothing")
+ex('gone("nameplate13"); hide(); tick(10)')
+# one in stealth you see close by: the buff there as their nameplate comes
+ex(r'''
+local oGet, oRace = C_UnitAuras.GetBuffDataByIndex, UnitRace
+C_UnitAuras.GetBuffDataByIndex = function(u, i) if u == "nameplate14" and i == 1 then return { spellId = 20580, name = "Shadowmeld" } end return nil end
+UnitRace = function(u) if u == "nameplate14" then return "Night Elf", "NightElf" end return oRace(u) end   -- (the game's: its name, then its file)
+plate("nameplate14", "Tree", "Hugger", "WARRIOR", "NightElf"); fire("NAME_PLATE_UNIT_ADDED", "nameplate14"); tick(0.1)
+C_UnitAuras.GetBuffDataByIndex, UnitRace = oGet, oRace
+''')
+check(ev('card()').startswith("Stealthed") and "Tree Hugger" in ev('card()'), "a night elf seen in Shadowmeld as the plate comes: the card")
+ex('gone("nameplate14"); hide(); tick(10)')
+# the card from a guess came, and they're back on a plate right after (not stealthed after all): the card goes again
+ex(r'''
+plate("nameplate18", "Back", "Rogue", "ROGUE"); fire("NAME_PLATE_UNIT_ADDED", "nameplate18"); hide(); tick(6)
+local id = {} SECRET[id] = true
+fire("UNIT_SPELLCAST_SUCCEEDED", "nameplate18", "Cast-8", id); tick(0.2); gone("nameplate18"); tick(1, 0.1)
+''')
+check(ev('card()').startswith("Stealthed"), "a rogue's plate gone right after a hidden cast ('Guess' on): the card…")
 ex('plate("nameplate19", "Back", "Rogue", "ROGUE"); fire("NAME_PLATE_UNIT_ADDED", "nameplate19"); tick(0.2, 0.1)')
 check(ev('card()') == "", "…and back on a plate 2 s later: not stealthed after all – the card goes again")
 ex('gone("nameplate19")')
@@ -209,7 +231,7 @@ ex('tick(3.6)')
 check(ev('card()').startswith("Stealthed"), "then stealth")
 said = "\n".join(str(ev('CHATLINES[%d]' % i)) for i in range(max(1, int(ev('#CHATLINES')) - 3), int(ev('#CHATLINES')) + 1))
 print("    " + said.replace("\n", "\n    "))
-check("This session:" in said and "close by" in said and "Casts the game told of" in said, "/wx cards: what was seen this session, and the casts the game told of")
+check("This session:" in said and "by their buff" in said and "Casts the game told of" in said, "/wx cards: what was seen this session, and the casts the game told of")
 
 err = errors(ev)
 check(not err, "no Lua errors" + ("" if not err else ": " + str(err)))
