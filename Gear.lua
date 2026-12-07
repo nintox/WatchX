@@ -1101,6 +1101,7 @@ local function PaintSet(b, set)
     end
 end
 
+local tools   -- (the look panel in Unlock bars – below)
 -- a holder you drag (Unlock bars), its buttons in it; in Unlock a box over it takes the drag (its buttons don't)
 local function Holder(name, point, def, label, which)
     local f = CreateFrame("Frame", name, UIParent)
@@ -1120,7 +1121,13 @@ local function Holder(name, point, def, label, which)
     f.box:RegisterForDrag("LeftButton")
     f.box:Hide()
     if ns.MoveHover then ns.MoveHover(f.box) end
-    f:SetScript("OnDragStart", function(self) if ns.IsMoving and ns.IsMoving() and not InCombatLockdown() then self.dragging = true; self:StartMoving() end end)
+    f:SetScript("OnDragStart", function(self)
+        if ns.IsMoving and ns.IsMoving() and not InCombatLockdown() then
+            self.dragging = true
+            if tools then tools:Hide() end   -- (out of the way while it moves – back beside it where it lands)
+            self:StartMoving()
+        end
+    end)
     f:SetScript("OnDragStop", function(self)
         if not self.dragging then return end
         self.dragging = nil
@@ -1128,6 +1135,7 @@ local function Holder(name, point, def, label, which)
         -- near your action bars: in their grid (a button's width and their gap apart); else lined up with the others
         if not G.SnapGrid(self) and ns.Snap then ns.Snap(self) end
         K.SavePoint(self, point)
+        G.ShowTools(self)
     end)
     f.box:SetScript("OnDragStart", function() f:GetScript("OnDragStart")(f) end)
     f.box:SetScript("OnDragStop", function() f:GetScript("OnDragStop")(f) end)
@@ -1209,7 +1217,6 @@ function G.ResetLook(f)
 end
 local TIPS = { { "short", "Short" }, { "full", "The game's" }, { "off", "None" } }
 -- a small panel beside the bar (the side with room): its name, then a row for each, the tooltips, Reset
-local tools
 local function Tools()
     if tools then return tools end
     tools = CreateFrame("Frame", "WatchXGearTools", UIParent)
@@ -1282,12 +1289,18 @@ function G.ShowTools(f)
         t.val[l[1]]:SetText((own and "" or "|cff9d9d9d") .. LookValue(f, l[1]) .. (own and "" or "|r"))
     end
     t.tips.Paint()
-    -- beside it, on the side with more room; its top with the bar's
+    -- beside it, its top with the bar's: on the side with more room – the other if that one hasn't room for it (by the
+    -- screen's edge); neither (a wide bar): over it, or under it – never on the bar
     local k = f:GetEffectiveScale() / UIParent:GetEffectiveScale()
-    local l, r, top = (f:GetLeft() or 0) * k, (f:GetRight() or 0) * k, (f:GetTop() or 0) * k
+    local l, r, top, bottom = (f:GetLeft() or 0) * k, (f:GetRight() or 0) * k, (f:GetTop() or 0) * k, (f:GetBottom() or 0) * k
+    local sw, sh, w, h = UIParent:GetWidth(), UIParent:GetHeight(), t:GetWidth(), t:GetHeight()
+    local leftOK, rightOK = l - 8 >= w, sw - r - 8 >= w
+    local wantLeft = (l + r) / 2 > sw / 2
     t:ClearAllPoints()
-    if (l + r) / 2 > UIParent:GetWidth() / 2 then t:SetPoint("TOPRIGHT", UIParent, "BOTTOMLEFT", l - 8, top)
-    else t:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", r + 8, top) end
+    if leftOK and (wantLeft or not rightOK) then t:SetPoint("TOPRIGHT", UIParent, "BOTTOMLEFT", l - 8, top)
+    elseif rightOK then t:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", r + 8, top)
+    elseif sh - top - 8 >= h then t:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", math.max(0, math.min(l, sw - w)), top + 8)
+    else t:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", math.max(0, math.min(l, sw - w)), bottom - 8) end
     t:Show()
 end
 

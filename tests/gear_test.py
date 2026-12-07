@@ -308,10 +308,37 @@ ex('PICK(WatchXGearTools.tips, "The game")')
 check(ev('NS.db.gearTips') == "full", "…its tooltips: picked from short, the game's, none")
 # (here: its edges where its point says – the harness's own are fixed)
 ex('''local f = WatchXGearTrinkets
-local function at() local _, _, _, x, y = f:GetPoint(); return UIParent:GetWidth() / 2 + (x or 0), UIParent:GetHeight() / 2 + (y or 0) end
+local function at()   -- its middle, from its point on the screen (any corner, any of the screen's)
+  local p, _, rp, x, y = f:GetPoint(); p, rp = p or "CENTER", rp or "CENTER"
+  local W, H = UIParent:GetWidth(), UIParent:GetHeight()
+  local ax = rp:find("LEFT") and 0 or rp:find("RIGHT") and W or W / 2
+  local ay = rp:find("BOTTOM") and 0 or rp:find("TOP") and H or H / 2
+  return ax + (x or 0) + (p:find("LEFT") and 50 or p:find("RIGHT") and -50 or 0), ay + (y or 0) + (p:find("BOTTOM") and 10 or p:find("TOP") and -10 or 0)
+end
 f.GetLeft = function() return at() - 50 end; f.GetRight = function() return at() + 50 end
 f.GetTop = function() return select(2, at()) + 10 end; f.GetBottom = function() return select(2, at()) - 10 end
 f.GetCenter = function() return at() end''')
+# dragged: the panel out of the way while it moves, beside it again where it lands – never on it
+ex('''function toolsBox()
+  local t = WatchXGearTools; local p, _, _, x, y = t:GetPoint(1); local w, h = t:GetWidth(), t:GetHeight()
+  local L = p:find("RIGHT") and x - w or x; local B = p:find("TOP") and y - h or y
+  return L, L + w, B + h, B
+end
+function onBar() local l, r, t, b = toolsBox(); local f = WatchXGearTrinkets
+  return l < f:GetRight() and r > f:GetLeft() and b < f:GetTop() and t > f:GetBottom() end
+function dragTo(x, y) local f = WatchXGearTrinkets; f.box:GetScript("OnDragStart")(f.box); MIDDRAG = WatchXGearTools:IsShown()
+  f:ClearAllPoints(); f:SetPoint("CENTER", UIParent, "CENTER", x, y); f.box:GetScript("OnDragStop")(f.box) end''')
+ex('WatchXGearTrinkets.box:GetScript("OnEnter")(WatchXGearTrinkets.box); dragTo(500, 0)')
+check(not ev('MIDDRAG'), "dragged: the panel away while it moves")
+check(ev('WatchXGearTools:IsShown()') and not ev('onBar()') and abs(ev('(select(2, toolsBox()))') - (ev('WatchXGearTrinkets:GetLeft()') - 8)) < 1,
+      "…let go: beside it again, on the side with room (left) – not on it (%s)" % list(ev('{ toolsBox() }').values()))
+ex('dragTo(-905, 0)')
+check(not ev('onBar()') and ev('(toolsBox())') >= ev('WatchXGearTrinkets:GetRight()'), "by the screen's left edge: on its right")
+ex('dragTo(905, 0)')
+check(not ev('onBar()') and ev('(select(2, toolsBox()))') <= ev('WatchXGearTrinkets:GetLeft()'), "by the screen's right edge: on its left")
+ex('local f = WatchXGearTrinkets; WIDE = { f.GetLeft, f.GetRight }; f.GetLeft = function() return 100 end; f.GetRight = function() return 1820 end; dragTo(0, -300)')
+check(not ev('onBar()') and ev('(select(4, toolsBox()))') >= ev('WatchXGearTrinkets:GetTop()'), "a bar as wide as the screen: over it")
+ex('local f = WatchXGearTrinkets; f.GetLeft, f.GetRight = WIDE[1], WIDE[2]')
 ex('WatchXGearTrinkets:ClearAllPoints(); WatchXGearTrinkets:SetPoint("CENTER", UIParent, "CENTER", -300, -120); WatchXGearTools.center:GetScript("OnClick")(WatchXGearTools.center)')
 check(ev('WatchXGearTools.center:GetText()') == "Center" and abs((ev('WatchXGearTrinkets:GetLeft()') + ev('WatchXGearTrinkets:GetRight()')) / 2 - ev('UIParent:GetWidth()') / 2) < 1,
       "…Center: to the middle of the screen")
