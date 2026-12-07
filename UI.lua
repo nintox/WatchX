@@ -14250,6 +14250,7 @@ do (function()
     local box, bar, label, ticker, previewing
     local cur              -- the cast going: { name, icon, dur, start, channel, lag, guid }
     local sent, sentAt = {}, nil   -- castGUID -> when it was sent; the last one sent
+    local sentTo = {}              -- castGUID -> who it was cast at (its name, as the game sent it)
     local COLORS = { cast = { 1, 0.7, 0 }, channel = { 0.35, 0.85, 0.35 }, fail = { 0.9, 0.15, 0.15 }, wand = { 0.68, 0.48, 1 } }
     local function Color(k)   -- (yours from its settings, or the normal one)
         local c = db().castColors and db().castColors[k]
@@ -14357,6 +14358,7 @@ do (function()
         local isz = inside and (h - 4) or ic
         local iw = inside and (isz + 1) or 0
         if box.icon.SetParent then box.icon:SetParent(inside and bar or box) end
+        if box.iconRed and box.iconRed.SetParent then box.iconRed:SetParent(inside and bar or box) end   -- (its red with it)
         box.icon:SetDrawLayer("ARTWORK", 2)
         box.icon:ClearAllPoints()
         if inside then box.icon:SetPoint("LEFT", bar, "LEFT", 2, 0) else box.icon:SetPoint("LEFT", box, "LEFT", 0, 0) end
@@ -14483,6 +14485,17 @@ do (function()
         bar.tickF:SetAllPoints(bar.clip)
         bar.tickF:SetFrameLevel((bar.mover:GetFrameLevel() or 1) + 1)
         bar.notch = {}
+        -- your target out of the spell's reach while you cast at it: red over the bar, and over its icon
+        bar.oor = bar.tickF:CreateTexture(nil, "OVERLAY", nil, 7)
+        bar.oor:SetAllPoints(bar.clip)
+        bar.oor:SetColorTexture(0.9, 0.08, 0.08, 0.55)
+        bar.oor:Hide()
+        box.iconRed = box:CreateTexture(nil, "OVERLAY")
+        box.iconRed:SetAllPoints(box.icon)
+        box.iconRed:SetTexture("Interface\\Buttons\\WHITE8X8")
+        box.iconRed:SetVertexColor(1, 0.22, 0.22, 1)
+        box.iconRed:SetBlendMode("MOD")
+        box.iconRed:Hide()
         -- done: a short flash over the bar (an animation)
         bar.flash = bar.clip:CreateTexture(nil, "OVERLAY", nil, 3)
         bar.flash:SetAllPoints(bar.clip)
@@ -14696,6 +14709,36 @@ do (function()
         end
         for i = shown + 1, #bar.notch do bar.notch[i]:Hide(); bar.notch[i].lit:Hide() end
     end
+    -- Red when out of range (its settings): does the spell reach your target, cast at it – true, false, nil (can't
+    -- tell: no target, cast at someone else, a spell without a range) or the game's hidden answer in a fight
+    local function InReach(c)
+        if not (c and c.spell) or c.wand or D().castRange == false then return nil end
+        if Plain(UnitExists("target")) ~= true then return nil end
+        if type(c.to) == "string" and c.to ~= "" then   -- (cast at someone else – a mouseover, your focus: not your target)
+            local n = Plain(UnitName("target"))
+            if type(n) == "string" and c.to:match("^[^%-]+") ~= n then return nil end
+        end
+        if not (C_Spell and C_Spell.IsSpellInRange) then return nil end
+        local ok, v = pcall(C_Spell.IsSpellInRange, c.spell, "target")
+        if not ok then return nil end
+        if v == 1 then return true elseif v == 0 then return false end
+        return v
+    end
+    ns.CastInReach = function() return InReach(cur) end   -- (tests)
+    local function Reach(c)
+        if not (bar and bar.oor) then return end
+        local v = InReach(c)
+        if Secret(v) then   -- (hidden in a fight: shown by it as the game allows)
+            if bar.oor.SetAlphaFromBoolean then
+                bar.oor:SetAlphaFromBoolean(v, 0, 1); bar.oor:Show()
+                box.iconRed:SetAlphaFromBoolean(v, 0, 1); box.iconRed:SetShown(box.icon:IsShown())
+            else bar.oor:Hide(); box.iconRed:Hide() end
+            return
+        end
+        bar.oor:SetAlpha(1); box.iconRed:SetAlpha(1)
+        bar.oor:SetShown(v == false)
+        box.iconRed:SetShown(v == false and box.icon:IsShown())
+    end
     -- the time: "1.2 / 2.5" (or just what's left)
     local function Tick()
         local c = cur
@@ -14705,6 +14748,7 @@ do (function()
         end
         local left = math.max(0, c.start + c.dur - GetTime())
         bar.time:SetText(Opt("castTotal") and ("%.1f / %.1f"):format(left, c.dur) or ("%.1f"):format(left))
+        Reach(c)
     end
     local function Run()
         local c = cur
@@ -14749,6 +14793,7 @@ do (function()
         if not c then return end
         cur = nil
         if ticker then ticker:Cancel(); ticker = nil end
+        Reach(nil)
         if bar.ag then bar.ag:Stop() end
         FXStop()
         bar.spark:Hide()
@@ -14876,7 +14921,7 @@ do (function()
         end
         box.example = nil
         cur = { name = iname or name, icon = iicon or tex, dur = dur, start = start, channel = channel, lag = lag,
-            guid = type(g) == "string" and g or nil, spell = spell }
+            guid = type(g) == "string" and g or nil, spell = spell, to = type(g) == "string" and sentTo[g] or nil }
         Run()
     end
     -- pushed back (a hit while casting) or a channel cut short: the game's new times, when it gives them
@@ -14906,7 +14951,7 @@ do (function()
             if e == "UNIT_SPELLCAST_SENT" then   -- (unit, target, castGUID, spellID)
                 local g = Plain(a2)
                 sentAt = GetTime()
-                if type(g) == "string" then sent[g] = sentAt end
+                if type(g) == "string" then sent[g] = sentAt; sentTo[g] = Plain(a1) end
             elseif not On() then
                 if cur then cur = nil; if box then box:Hide() end end
             elseif e == "UNIT_SPELLCAST_START" then Begin(false, a1, a2)
@@ -14915,7 +14960,7 @@ do (function()
             elseif e == "UNIT_SPELLCAST_SUCCEEDED" then
                 if cur and not cur.channel and not cur.wand and Mine(a1) then Finish("done") end
                 local g = Plain(a1)
-                if type(g) == "string" then sent[g] = nil end
+                if type(g) == "string" then sent[g] = nil; sentTo[g] = nil end
             elseif e == "UNIT_SPELLCAST_INTERRUPTED" then
                 if cur and not cur.wand and Mine(a1) then cur.why = "Interrupted"; Finish("fail") end
             elseif e == "UNIT_SPELLCAST_FAILED" then
@@ -15118,6 +15163,7 @@ do (function()
         heading("CAST BAR")
         check("Cast bar", "your own casts and channels, mid-screen", "castBar", false)
         check("Hide the game's cast bar", "while WatchX's is on – back when you switch it off", "castHideBlizz", true)
+        check("Red when out of range", "your target out of the spell's reach while you cast at it: red over the bar and its icon", "castRange", true)
         check("Wand shots", "the cast bar times your wand shots too, in their own colour (a hunter: Auto Shot) – the wand's own bar off meanwhile", "castWand", false)
             :SetScript("OnClick", function(self) ns.SetCastWand(self:GetChecked() and true or false); changed() end)
         heading("ON THE BAR")
@@ -16989,19 +17035,24 @@ do (function()
         if fr then shown = nil; ns.RangePlace() end
         if ns.UpdateRange then ns.Safe("range", ns.UpdateRange) end
     end
-    -- its look: the frame (gold like WatchX's others, thin, none) and how dark the background is
+    -- its look: Clean (dark, a thin line on top in your reach's colour, the yards big – green near, red far) or
+    -- Classic (WatchX's frame round two lines); the frame (gold like WatchX's others, thin, none – Classic's) and how
+    -- dark the background is
+    function ns.RangeClean() return db().rangeLook ~= "classic" end
     local function FrameStyle()
         local f = db().rangeFrame
         return (f == "thin" or f == "none") and f or "gold"
     end
     function ns.RangeLook()
         if not fr then return end
-        local style, bg = FrameStyle(), tonumber(db().rangeBg) or 0.85
+        local clean = ns.RangeClean()
+        local style, bg = clean and "none" or FrameStyle(), tonumber(db().rangeBg) or 0.85
         local edge = style ~= "none" and "Interface\\Tooltips\\UI-Tooltip-Border" or nil
         local inset = style == "gold" and 3 or style == "thin" and 2 or 0
         if Backdrop(fr, { bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = edge, edgeSize = style == "gold" and 12 or 8,
                 insets = { left = inset, right = inset, top = inset, bottom = inset } }) then
-            fr:SetBackdropColor(0.06, 0.05, 0.04, math.max(0, math.min(1, bg)))
+            if clean then fr:SetBackdropColor(0.02, 0.025, 0.035, math.max(0, math.min(1, bg)))
+            else fr:SetBackdropColor(0.06, 0.05, 0.04, math.max(0, math.min(1, bg))) end
             if edge then fr:SetBackdropBorderColor(EDGE[1], EDGE[2], EDGE[3], style == "gold" and 1 or 0.9) end
         end
         fr:SetScale(ClampScale(db().rangeScale))
@@ -17019,6 +17070,15 @@ do (function()
         fr.you:SetPoint("TOP", fr, "TOP", 0, -7)
         fr.them = fr:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
         fr.them:SetPoint("TOP", fr.you, "BOTTOM", 0, -3)
+        -- the Clean look's: a line on top, your reach small, the yards big
+        fr.line = fr:CreateTexture(nil, "ARTWORK")
+        fr.line:SetPoint("TOPLEFT", fr, "TOPLEFT", 0, 0); fr.line:SetPoint("TOPRIGHT", fr, "TOPRIGHT", 0, 0)
+        fr.line:SetHeight(2)
+        fr.line:Hide()
+        fr.cap = fr:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+        fr.cap:Hide()
+        fr.big = fr:CreateFontString(nil, "OVERLAY", "GameFontHighlightLarge")
+        fr.big:Hide()
         fr:RegisterForDrag("LeftButton")
         ns.MoveHover(fr)
         fr:SetScript("OnDragStart", function(self) if moving then self.dragging = true; self:StartMoving() end end)
@@ -17044,17 +17104,75 @@ do (function()
         fr:Hide()
         ns.RangeLook()
     end
+    -- your reach's line in its parts: its colour, its word ("In range") and the yards ("8–20 yd")
+    function ns.RangeParts(you)
+        if type(you) ~= "string" then return nil end
+        local col, word, rest = you:match("^|c(%x%x%x%x%x%x%x%x)(.-)|r%s*(.*)$")
+        if not col then return nil end
+        local y = rest:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
+        return col, word, (y:match("^%s*(.-)%s*$"))
+    end
+    -- the yards' colour: green near, yellow at 20, orange at 30, red past 40 – by the far end of what it says
+    local DIST = { { 5, { 0.3, 1, 0.3 } }, { 10, { 0.65, 1, 0.3 } }, { 20, { 1, 0.85, 0.2 } }, { 30, { 1, 0.6, 0.15 } }, { 40, { 1, 0.32, 0.32 } } }
+    function ns.RangeDistColor(yards)
+        local far
+        for n in tostring(yards or ""):gmatch("%d+") do far = math.max(far or 0, tonumber(n)) end
+        if not far then return 0.87, 0.87, 0.87 end
+        if tostring(yards):find(">", 1, true) then far = far + 10 end   -- ("> 30 yd": past it)
+        if far <= DIST[1][1] then local c = DIST[1][2] return c[1], c[2], c[3] end
+        for i = 2, #DIST do
+            local a, b = DIST[i - 1], DIST[i]
+            if far <= b[1] then
+                local t = (far - a[1]) / (b[1] - a[1])
+                return a[2][1] + (b[2][1] - a[2][1]) * t, a[2][2] + (b[2][2] - a[2][2]) * t, a[2][3] + (b[2][3] - a[2][3]) * t
+            end
+        end
+        local c = DIST[#DIST][2]
+        return c[1], c[2], c[3]
+    end
     local function Paint(you, them)
         if not fr then Build() end
-        local key = tostring(you) .. "|" .. tostring(them)
+        local clean = ns.RangeClean()
+        local key = (clean and "c|" or "") .. tostring(you) .. "|" .. tostring(them)
         if shown == key then return end
         shown = key
-        fr.you:SetText(you or (GREY .. "–|r"))
         fr.them:SetText(them or "")
         fr.them:SetShown(them ~= nil)
-        local w = math.max(fr.you:GetStringWidth() or 0, them and fr.them:GetStringWidth() or 0)
-        if fr.attached then fr:SetHeight(them and 38 or 24)   -- (on the target frame: as wide as its name bar)
-        else fr:SetSize(math.max(120, w + 24), them and 38 or 24) end
+        fr.you:SetText(you or (GREY .. "–|r"))   -- (Clean: kept, hidden – the same words)
+        fr.you:SetShown(not clean)
+        fr.line:SetShown(clean); fr.big:SetShown(clean)
+        if not clean then
+            fr.cap:Hide()
+            local w = math.max(fr.you:GetStringWidth() or 0, them and fr.them:GetStringWidth() or 0)
+            fr.them:ClearAllPoints(); fr.them:SetPoint("TOP", fr.you, "BOTTOM", 0, -3)
+            if fr.attached then fr:SetHeight(them and 38 or 24)   -- (on the target frame: as wide as its name bar)
+            else fr:SetSize(math.max(120, w + 24), them and 38 or 24) end
+            return
+        end
+        -- Clean: a thin line on top in your reach's colour, your reach small over the yards – big, green near to red
+        -- far – and theirs under them
+        local col, word, yards = ns.RangeParts(you)
+        local r, g, b = 0.87, 0.87, 0.87
+        if col then r, g, b = tonumber(col:sub(3, 4), 16) / 255, tonumber(col:sub(5, 6), 16) / 255, tonumber(col:sub(7, 8), 16) / 255 end
+        fr.line:SetColorTexture(r, g, b, 1)
+        local h = 8
+        fr.cap:ClearAllPoints(); fr.big:ClearAllPoints(); fr.them:ClearAllPoints()
+        if yards and yards ~= "" then
+            fr.cap:SetText((word or ""):upper()); fr.cap:SetTextColor(r, g, b); fr.cap:Show()
+            fr.cap:SetPoint("TOP", fr, "TOP", 0, -h)
+            h = h + 12
+            fr.big:SetText(yards); fr.big:SetTextColor(ns.RangeDistColor(yards))
+        else
+            fr.cap:Hide()
+            fr.big:SetText(word or "–"); fr.big:SetTextColor(r, g, b)
+        end
+        fr.big:SetPoint("TOP", fr, "TOP", 0, -h)
+        h = h + 18
+        if them then fr.them:SetPoint("TOP", fr, "TOP", 0, -h - 2); h = h + 15 end
+        h = h + 7
+        local w = math.max(fr.big:GetStringWidth() or 0, fr.cap:IsShown() and fr.cap:GetStringWidth() or 0, them and fr.them:GetStringWidth() or 0)
+        if fr.attached then fr:SetHeight(h)
+        else fr:SetSize(math.max(110, w + 28), h) end
     end
     local function Stop()
         if ticker then ticker:Cancel(); ticker = nil end
@@ -17239,6 +17357,8 @@ do (function()
         check("Their class first", "a player's class, in its colour: \"Warrior  Charge range\"", "rangeClass", true)
         check("Yards", "\"0–5 yd\", \"20–30 yd\" – worked out from your spells' ranges", "rangeYards", true)
         check("Friendly players", "can your heals and buffs reach them (the exact yards in your group)", "rangeFriends", true)
+        check("Red on your action buttons", "a button whose spell can't reach your target: its icon red – not just its key", "rangeButtons", true,
+            function(v) if ns.ActionRange then ns.ActionRange.Set(v) else db().rangeButtons = v end end)
         heading("PLACE")
         check("On top of the target frame", "flush above its name bar, as wide as it – off: where you put it (Unlock bars)",
             "rangeAttach", false, function(v) ns.SetRangeAttach(v) end)
@@ -17262,6 +17382,23 @@ do (function()
             y = y - 27
         end
         heading("LOOK")
+        do   -- Clean or Classic
+            local lab = page:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+            lab:SetPoint("TOPLEFT", page, "TOPLEFT", L + 4, y - 4)
+            lab:SetText("Look")
+            local b = FlatButton(page, "", 98, 20)
+            b:SetPoint("TOPLEFT", page, "TOPLEFT", CTRL, y - 1)
+            ns.PickButton(b, "Look", { { "clean", "Clean", "dark, a line on top, the yards big – green near, red far" },
+                    { "classic", "Classic", "WatchX's frame round two lines" } },
+                function() return ns.RangeClean() and "clean" or "classic" end,
+                function(v) db().rangeLook = v ~= "clean" and v or nil; changed() end)
+            page.look = b
+            local h = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+            h:SetPoint("LEFT", b, "RIGHT", 10, 0)
+            h:SetText("Clean: a line on top in your reach's colour, the yards big · Classic: in WatchX's frame")
+            refresh[#refresh + 1] = function() b.Paint() end
+            y = y - 27
+        end
         do
             local NAMES = { gold = "Gold", thin = "Thin", none = "None" }
             local lab = page:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
@@ -17272,7 +17409,7 @@ do (function()
             ns.PickButton(b, "Frame", { { "gold", NAMES.gold }, { "thin", NAMES.thin }, { "none", NAMES.none } }, FrameStyle, function(v) db().rangeFrame = v; changed() end)
             local h = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
             h:SetPoint("LEFT", b, "RIGHT", 10, 0)
-            h:SetText("the edge round it")
+            h:SetText("the edge round it (Classic)")
             refresh[#refresh + 1] = function() b.Paint() end
             y = y - 27
         end
@@ -23444,6 +23581,8 @@ do (function()
                 function(v) db().cdPulse = v; if ns.RefreshCdPulse then ns.RefreshCdPulse() end end),
             Tick("Trinket ready", "a trinket you wear off its cooldown: its icon mid-screen – with the gear bars off too", function() return db().gearReady ~= false end,
                 function(v) db().gearReady = v; if ns.Gear and ns.Gear.WatchReady then ns.Gear.WatchReady() end end),
+            Tick("Red on your action buttons", "a button whose spell can't reach your target: its icon red", function() return db().rangeButtons ~= false end,
+                function(v) if ns.ActionRange then ns.ActionRange.Set(v) else db().rangeButtons = v end end),
             Tick("Combo points on your target", "on its nameplate – players and mobs", function() return db().plateCombo ~= false end,
                 function(v) db().plateCombo = v; if ns.UpdateCombo then ns.UpdateCombo() end end, RogueDruid),
             Tick("Combo points with your bars", "under your health & power, or on top", function() return db().resCombo == true end,
@@ -23784,6 +23923,10 @@ end)() end
 do (function()
     local NEWS = {   -- newest first
         { v = "2.51.4", items = {
+            { "Range: red when you can't reach", "Your action buttons: one whose spell can't reach your target – the one you hit or shoot at – has its icon red, not just its key (the game's own answer for each button, as it changes – nothing each frame). And the cast bar: your target running out of the spell's reach while you cast at it – red over the bar and its icon, gone as it comes back in reach (a cast at someone else – a mouseover, your focus – not). Each its own switch: Settings > Range (Red on your action buttons), Settings > Cast bar (Red when out of range).",
+              "Interface\\Icons\\Ability_Hunter_SniperShot", function() if ns.OpenRangeSettings then ns.OpenRangeSettings() end end },
+            { "Range: a clean look", "The range box has a new look: dark, a thin line on top in your reach's colour (green melee, gold in range, red out of it), your reach small over the yards – big, and coloured by how far: green near, yellow at 20, orange at 30, red past 40 – and whether they can reach you under them. The old one, in WatchX's frame, is Classic: Settings > Range > Look.",
+              "Interface\\Icons\\INV_Misc_Spyglass_03", function() if ns.RangeDemo then ns.RangeDemo() end end },
             { "Trinket ready: its icon mid-screen", "A trinket you wear off its cooldown: its icon mid-screen, as Cooldown ready's, with its name – the moment it's back, in a fight too, with the gear bars off too. Not for the 30 seconds after you put one on, nor one you took off meanwhile. Tick 30 seconds before too (its icon then as well, \"– 30 s\" with its name) and a line in chat (Ready: and its link – only you see it). Settings > Gear & trinkets: Trinket ready.",
               "Interface\\Icons\\INV_Jewelry_Talisman_07", function() if ns.OpenWindow then ns.OpenWindow("gear") end end },
             { "Gear & trinkets: big numbers, lists with Shift", "Big cooldown numbers: the time left large in the middle of each gear and trinket button – 2m, then the seconds, gold the last 10 – the game's small ones off on them. Lists only with Shift: the trinket menu and the gear bar's lists open only while you hold Shift (press it with the mouse on the button) – passing over the bar opens nothing. And on the settings page the Trinket keys' tip no longer lies over the rows round it each time the mouse passes – the line beside them says how.",
