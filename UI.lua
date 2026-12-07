@@ -20984,7 +20984,7 @@ end)() end
 -- cooldown frame says when). Nothing each frame; the pulse is the game's animation. Moves with Unlock bars.
 do (function()
     local fr, label, previewing
-    local queue, playing = {}, false
+    local queue, playing, shown = {}, false, 0
     local watch = {}   -- spell id -> { at, known, timer, cd }
     local function On() return db() and db().cdPulse ~= false end
     local function Secret(v) return issecretvalue and v ~= nil and issecretvalue(v) or false end
@@ -21094,20 +21094,24 @@ do (function()
             A(1, 0, 1, 0.12); S(1, 0.6, 1, 0.12)
             fr.holdA = A(2, 1, 1, 0.45)
             fr.outA, fr.outS = A(3, 1, 0, 0.6), S(3, 1, 1.2, 0.6)
-            ag:SetScript("OnFinished", function()
-                playing = false
-                if not (moving or previewing) then fr:Hide() end
-                if #queue > 0 then
-                    local e = table.remove(queue, 1)
-                    C_Timer.After(0.05, function() ns.Safe("cooldown ready", ns.CdPulseShow, e) end)
-                end
-            end)
+            ag:SetScript("OnFinished", function() ns.Safe("cooldown ready", ns.CdPulseDone) end)
             fr.ag = ag
         end
         fr:Hide()
         Look()
     end
     ns.CdPulseFrame = function() return fr end   -- (tests)
+    -- a pulse over: gone, the next one after it
+    function ns.CdPulseDone()
+        playing = false
+        if not fr then return end
+        if fr.ag and fr.ag:IsPlaying() then fr.ag:Stop() end
+        if not (moving or previewing) then fr:Hide() end
+        if #queue > 0 then
+            local e = table.remove(queue, 1)
+            C_Timer.After(0.05, function() ns.Safe("cooldown ready", ns.CdPulseShow, e) end)
+        end
+    end
     -- one pulse: { name, icon } – one after another
     function ns.CdPulseShow(e)
         Build(); Look()
@@ -21121,8 +21125,14 @@ do (function()
         fr:SetAlpha(1)
         fr:Show()
         playing = true
-        if fr.ag then fr.ag:Stop(); fr.ag:Play()
-        else C_Timer.After(1.2, function() playing = false; if not (moving or previewing) then fr:Hide() end end) end
+        if fr.ag then fr.ag:Stop(); fr.ag:Play() end
+        -- (gone at its time all the same: the game can stop its animation half way and never say it's done – the
+        -- screen hidden a moment – and the icon stayed till a /reload, every pulse after it waiting behind it)
+        shown = shown + 1
+        local n = shown
+        C_Timer.After(0.12 + ns.CdPulseHold() + ns.CdPulseFade() + 0.4, function()
+            if n == shown and playing then ns.Safe("cooldown ready", ns.CdPulseDone) end
+        end)
         if db().cdPulseSound == true and PlaySound and SOUNDKIT then pcall(PlaySound, SOUNDKIT.UI_COOLDOWN_READY or SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON, "Master") end
     end
     local function Info(id)
@@ -21261,6 +21271,7 @@ do (function()
         if on and On() then
             Build(); Look()
             if fr.ag then fr.ag:Stop() end
+            playing = false; wipe(queue)   -- (one showing as you open its settings: the example in its place)
             fr.icon:SetTexture("Interface\\Icons\\Spell_Frost_FrostNova")
             fr.name:SetText("Frost Nova")
             fr:SetAlpha(1)
@@ -21289,7 +21300,8 @@ do (function()
     function ns.RefreshCdPulse()
         if not On() then
             for id in pairs(watch) do Unwatch(id) end
-            if fr then fr:Hide() end
+            playing = false; wipe(queue)
+            if fr then if fr.ag then fr.ag:Stop() end; fr:Hide() end
             return
         end
         Look()
@@ -23820,6 +23832,8 @@ do (function()
               "Interface\\Icons\\INV_Chest_Chain_15", function() if ns.OpenWindow then ns.OpenWindow("gear") end end },
             { "Ranged mobs marked", "A small mark right of a mob's nameplate when it fights from afar – a bow for one that shoots or throws, a bolt for one that casts – the ones that won't come to you when you pull. WatchX knows them by their kind (the game's casters), their name (Archer, Mystic, Necromancer …) or once it's seen one cast – then every one of its kind, on all your characters. Off in Settings > Nameplates. /wx ranged forget: what it learned, gone.",
               "Interface\\Icons\\INV_Weapon_Bow_07", function() if ns.OpenNearbySettings then ns.OpenNearbySettings("plates") end end },
+            { "Cooldown ready: never left on screen", "The cooldown icon mid-screen goes at its time every time – the game could stop its fade half way (the screen hidden a moment, its settings opened while one showed) and the icon stayed there till a /reload, every cooldown after it waiting behind it.",
+              "Interface\\Icons\\Spell_Frost_FrostNova", function() if ns.CdPulseDemo then ns.CdPulseDemo() end end },
             { "Eating: plain food isn't buff food", "With the eating timer off and the Well Fed timer on, only food that gives Well Fed shows – a plain one (Conjured Sourdough) no longer comes up as buff food. WatchX had learned Well Fed by the game's \"Food\" buff, which plain foods share; now it learns it by the food you ate, and what it had learned the old way is gone.",
               "Interface\\Icons\\Spell_Misc_Food", function() if ns.OpenSettings then ns.OpenSettings() end end },
         } },

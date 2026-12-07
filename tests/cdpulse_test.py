@@ -80,6 +80,19 @@ check(ev('NS.CdPulseWatching()[1784] ~= nil'), "…out of stealth: its cooldown 
 ex('tick(10.5, 0.5)')
 check(ev('pulse()') == "Stealth", "…10 s after coming out: 'Stealth' ready")
 ex('finish()')
+# 5b) the game stops its animation half way and never says it's done (the screen hidden a moment): gone at its time
+# all the same – not there till a /reload – and the next one shows
+ex('NS.CdPulseShow({ name = "C", icon = 3 }); NS.CdPulseFrame().ag:Stop(); tick(3, 0.1)')
+check(not ev('NS.CdPulseFrame():IsShown()'), "its animation stopped half way: gone at its time all the same")
+ex('NS.CdPulseShow({ name = "D", icon = 4 })')
+check(ev('pulse()') == "D", "…and the next one shows (%s)" % ev('pulse()'))
+ex('finish()')
+# 5c) its settings opened while one shows, and closed: the example gone after – not left there
+ex('NS.CdPulseShow({ name = "E", icon = 5 }); NS.CdPulsePreview(true); NS.CdPulsePreview(false); tick(3, 0.1)')
+check(not ev('NS.CdPulseFrame():IsShown()'), "its settings opened and closed while one showed: nothing left on screen")
+ex('NS.CdPulseShow({ name = "F", icon = 6 })')
+check(ev('pulse()') == "F", "…and the next one shows (%s)" % ev('pulse()'))
+ex('finish()')
 # 6) off: nothing
 ex('NS.db.cdPulse = false; CD[122] = { GetTime(), 25 }; cast(122); tick(26, 1)')
 check(ev('pulse()') == "", "switched off: nothing")
