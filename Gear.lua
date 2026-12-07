@@ -1976,6 +1976,8 @@ function ns.BuildGearSettings()
         function() return Opt("gearAll") ~= false end, function(v) G.SetOpt("gearAll", v) end)
     page.sets = switch("Gear sets", "one button – hover it: your other sets (the game's, Character > Equipment Manager), click one to wear it",
         function() return Opt("gearSets") ~= false end, function(v) G.SetOpt("gearSets", v) end)
+    page.bagSets = switch("Gear sets in your bags", "the set's icon on its items in your bags, its name in their tooltip – a vendor asks before one's sold  ·  with the bars off too",
+        function() return db().bagSets ~= false end, function(v) if ns.BagSets then ns.BagSets.Set(v) else db().bagSets = v end end)
     do
         local t = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
         t:SetPoint("TOPLEFT", page, "TOPLEFT", L + 4, y - 2)

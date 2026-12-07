@@ -42,3 +42,4 @@ DarkGame.lua
 GameWindows.lua
 QuestZones.lua
 MobRange.lua
+BagSets.lua

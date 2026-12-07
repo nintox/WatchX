@@ -56,6 +56,7 @@ alerts on your phone. `/wx`
 - **Minimap buttons in one** – the other addons' minimap buttons gathered in one (WatchX's icon on the minimap); Shift-drag one
   out to keep it on the minimap, or back onto the panel to put it in again (`/wx buttons`)
 - **Low health** – a pulsing warning
+- **Gear sets in your bags** – the set's icon on its items, its name in their tooltip; a vendor asks before one's sold
 - **Bags where you put them** – the game's own bags anywhere on the screen: drag one by its title, or in Unlock bars (`/wx bags`)
 - **+Combat / -Combat** – on screen as a fight starts and ends
 - **One font** – for all the bars, from a long list
