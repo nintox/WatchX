@@ -98,7 +98,8 @@ local NAME_KEEP = { "icon", "portrait", "cooldown", "flash", "glow", "highlight"
     "exhaustion", "picture", "image", "splash", "preview", "thumbnail", "illustration", "parchment", "paper",
     "stationery", "leader", "pvp", "restloop", "threat", "aggro", "selection", "selected", "classcolor", "reputationcolor", "level",
     "coin", "money", "wheel", "swatch", "absorb", "isdead", "disconnect", "readycheck", "earned", "check%s", "^class%s",
-    "flare", "pulse", "flakes", "charged", "watermark", "marker", "alarm", "invites", "emblem", "tabard", "battlepay" }
+    "flare", "pulse", "flakes", "charged", "watermark", "marker", "alarm", "invites", "emblem", "tabard", "battlepay",
+    "material[tb]" }   -- (a quest's or book's page – bronze, stone, marble: its four pieces alike, as parchment)
 -- … a frame of these isn't gone into at all
 local FRAME_KEEP = { "glow", "flash", "highlight", "alert", "anim", "cooldown", "portrait", "model", "classpower", "combopoint",
     "powerbar", "runeframe", "totem", "essence", "harmony", "charges", "alternatepower", "nameplate", "scrollcontainer",
