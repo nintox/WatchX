@@ -78,6 +78,12 @@ TR_LIGHT = thp:CreateTexture(); TR_LIGHT.__name = "TradeHighlightPlayerTop"; TR_
 TR_LIGHT:SetDrawLayer("BACKGROUND"); TR_LIGHT.__w, TR_LIGHT.__h = 170, 14
 local thr = frame("Frame", "TradeHighlightRecipient", TradeFrame)
 TR_THEIRS = thr:CreateTexture(); TR_THEIRS.__name = "TradeHighlightRecipientMiddle"; TR_THEIRS:SetTexture("Interface\\TradeFrame\\UI-TradeFrame-Highlight")
+-- the Equipment Manager in it: a set's button – its edge grey, the light on the one you picked kept
+local pane = frame("Frame", nil, CharacterFrame, "EquipmentManagerPane")
+local setb = frame("Button", nil, pane); setb.__w, setb.__h = 169, 46
+SET_BG = tex(setb, "BgMiddle", "Char-Stat-Middle")
+SET_PICKED = tex(setb, "SelectedBar", nil, 136245)
+SET_PICKED2 = tex(setb, nil, "Options_List_Selected")
 QuestFrame = frame("Frame", "QuestFrame", UIParent); QuestFrame:Hide()
 Q_EDGE = tex(QuestFrame, "TopEdge", "UI-Frame-Metal-EdgeTop")
 Q_PARCH = tex(QuestFrame, "Background", "QuestBG-Parchment", nil, "BACKGROUND", 300, 400)
@@ -173,6 +179,7 @@ check(plain("CP_WHEEL") and plain("CP_VALUE") and plain("CP_SWATCH"), "…its co
 ex('ColorPickerFrame:Hide()')
 check(grey("WIN_EDGE") and grey("WIN_CORNER"), "opened: its edge and its corner (round the portrait) grey")
 check(not grey("WIN_PORTRAIT") and not grey("MODEL_TEX") and not grey("WIN_BG"), "…its portrait, the 3D model, the big background kept")
+check(not grey("SET_PICKED") and not grey("SET_PICKED2"), "the Equipment Manager: the light on the set you picked kept (its key, an atlas)")
 check(grey("Q_EDGE") and not grey("Q_PARCH") and not grey("Q_PAGE"), "a quest giver's window: the edge grey, the parchment kept (atlas and page)")
 ex('TradeFrame:Show(); tick(0.3, 0.05)')
 check(grey("TR_EDGE") and not grey("TR_LIGHT") and not grey("TR_THEIRS"),

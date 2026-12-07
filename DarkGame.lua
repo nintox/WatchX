@@ -83,7 +83,7 @@ end
 local NAME_KEEP = { "icon", "portrait", "cooldown", "flash", "glow", "highlight", "spark", "shine", "sheen", "swipe",
     "model", "checked", "mask", "shadow", "alert", "reticle", "newaction", "autocast", "statustexture", "fill", "rested",
     "exhaustion", "picture", "image", "splash", "preview", "thumbnail", "illustration", "parchment", "paper",
-    "stationery", "leader", "pvp", "restloop", "threat", "aggro", "selection", "classcolor", "reputationcolor", "level",
+    "stationery", "leader", "pvp", "restloop", "threat", "aggro", "selection", "selected", "classcolor", "reputationcolor", "level",
     "coin", "money", "wheel", "swatch" }
 -- … a frame of these isn't gone into at all
 local FRAME_KEEP = { "glow", "flash", "highlight", "alert", "anim", "cooldown", "portrait", "model", "classpower", "combopoint",
@@ -96,10 +96,10 @@ local FAMILY = { "^ui%-hud%-actionbar%-", "^ui%-hud%-unitframe%-", "^ui%-frame%-
     "^minimal%-scrollbar", "^chatframe%-", "^ui%-character%-info%-", "^options_", "^questlog%-frame", "^ui%-questtracker",
     "^bag%-", "^ui%-panel", "^auctionhouse%-", "^professions%-", "^ui%-hud%-micromenu%-buttonbg", "^chatbubble" }
 -- … unless they're a glow, a fill, a state's light
-local NEVER = { "glow", "highlight", "mouseover", "hover", "flash", "mask", "shadow", "fill", "status", "spark",
+local NEVER = { "glow", "highlight", "selected", "mouseover", "hover", "flash", "mask", "shadow", "fill", "status", "spark",
     "flipbook", "anim", "pulse", "%-bar%-", "mail", "tracking", "calendar", "craftingorder", "eye" }
 -- any other atlas keeps its colour with one of these in its name; the rest take the grey
-local ATLAS_KEEP = { "icon", "portrait", "glow", "highlight", "flash", "mask", "shadow", "shine", "sheen", "spark",
+local ATLAS_KEEP = { "icon", "portrait", "glow", "highlight", "selected", "flash", "mask", "shadow", "shine", "sheen", "spark",
     "particle", "swirl", "poi", "waypoint", "splash", "preview", "thumbnail", "illustration", "tutorial", "loadingscreen",
     "campaign", "fill", "parchment", "paper", "questbg", "questdetail", "stationery", "book", "talents%-background",
     "talents%-node", "^spec%-", "^ui%-ej%-", "map", "coin", "class", "role", "combo", "rune", "status", "bar%-",
