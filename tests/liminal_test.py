@@ -305,7 +305,7 @@ ui = open("../UI.lua", encoding="utf-8").read()
 check('module("Liminal Passage"' in ui, "a line of its own on the main page")
 check('Tick("Liminal Passage helper"' in ui and "/wx liminal|r" in ui, "the setup guide: a tick and a how-line")
 check('"Liminal Passage: someone to go to"' in ui, "What's new")
-check("liminal [town]" in open("../WatchX.lua", encoding="utf-8").read(), "/wx help names it")
+check("liminal [town" in open("../WatchX.lua", encoding="utf-8").read(), "/wx help names it")
 check("Liminal.lua" in open("../WatchX.toc", encoding="utf-8").read(), "in the toc")
 
 check(errors(ev) == [], "no errors: " + str(errors(ev)))

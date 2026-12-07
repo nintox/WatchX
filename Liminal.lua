@@ -440,6 +440,93 @@ function L.PlacePass()
     else pass:SetPoint("CENTER", UIParent, "CENTER", 0, -150) end
     pass:Show()
 end
+-- ---------------------------------------------------------------- where the one in your group is: on the world map
+-- Map (on their row): the world map opened to their zone, a green ring pulsing on their spot a few seconds with their
+-- name under it (the game's own dot for your group is there too). Their spot not given (another continent, an
+-- instance): their zone; not even that: the town's you're going to. Not in a fight (the map's pins are guarded then).
+local mapPin, pinAt
+local function Pins() return LibStub and LibStub("HereBeDragons-Pins-2.0", true) end
+function L.MapPin()
+    if mapPin then return mapPin end
+    mapPin = CreateFrame("Frame", "WatchXLiminalMapPin", UIParent)
+    mapPin:SetSize(14, 14)
+    local ring = mapPin:CreateTexture(nil, "OVERLAY")
+    ring:SetTexture("Interface\\CharacterFrame\\TempPortraitAlphaMask")
+    ring:SetPoint("CENTER")
+    ring:SetSize(18, 18)
+    ring:SetBlendMode("ADD")
+    ring:SetVertexColor(0.25, 1, 0.35)
+    mapPin.ring = ring
+    mapPin.label = mapPin:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    local font = mapPin.label:GetFont()
+    if font then mapPin.label:SetFont(font, 11, "OUTLINE") end
+    mapPin.label:SetPoint("TOP", mapPin, "BOTTOM", 0, -4)
+    mapPin.label:SetTextColor(0.25, 1, 0.35)
+    if ring.CreateAnimationGroup then
+        local ag = ring:CreateAnimationGroup()
+        ag:SetLooping("REPEAT")
+        local sc = ag:CreateAnimation("Scale")
+        if sc.SetScaleFrom then sc:SetScaleFrom(1, 1); sc:SetScaleTo(2.5, 2.5) else pcall(sc.SetScale, sc, 2.5, 2.5) end
+        sc:SetDuration(1)
+        local al = ag:CreateAnimation("Alpha")
+        al:SetFromAlpha(0.9); al:SetToAlpha(0.1); al:SetDuration(1)
+        mapPin.ag = ag
+    end
+    mapPin:Hide()
+    return mapPin
+end
+function L.Unpin()
+    pinAt = nil
+    if not mapPin then return end
+    if mapPin.ag then mapPin.ag:Stop() end
+    local P = Pins()
+    if P then pcall(P.RemoveWorldMapIcon, P, "WatchX-liminal", mapPin) end
+    mapPin:Hide()
+end
+function L.MapShown() return mapPin ~= nil and pinAt ~= nil end   -- (tests)
+function L.ShowOnMap()
+    local t = L.target
+    if not t then return end
+    local who = Short(t.name)
+    if Fight() then note = who .. " on the map: after the fight."; L.Paint() return end
+    local m = Call(C_Map and C_Map.GetBestMapForUnit, t.unit)
+    local x, y
+    if type(m) == "number" and m > 0 then
+        local pos = C_Map.GetPlayerMapPosition and Call(C_Map.GetPlayerMapPosition, m, t.unit)
+        if type(pos) == "table" and pos.GetXY then
+            local ok, px, py = pcall(pos.GetXY, pos)
+            if ok then x, y = Plain(px), Plain(py) end
+        end
+    else
+        m = nil
+        local d, Who = L.Dest(), ns.GuildMap and ns.GuildMap.Who
+        if d and Who and Who.ZoneMap then m = Who.ZoneMap(d[2]) end
+    end
+    if not m then note = who .. ": where they are isn't known."; L.Paint() return end
+    local info = C_Map and C_Map.GetMapInfo and Call(C_Map.GetMapInfo, m)
+    local zone = type(info) == "table" and Plain(info.name) or "their zone"
+    if not (WorldMapFrame and WorldMapFrame:IsShown()) then
+        if type(OpenWorldMap) == "function" then pcall(OpenWorldMap, m)
+        elseif type(ToggleWorldMap) == "function" then pcall(ToggleWorldMap) end
+    end
+    if ns.TurnMap then ns.TurnMap(m) end
+    L.Unpin()
+    local P = Pins()
+    if type(x) == "number" and type(y) == "number" and (x > 0 or y > 0) and P then
+        local p = L.MapPin()
+        p.label:SetText(who)
+        pcall(P.AddWorldMapIconMap, P, "WatchX-liminal", p, m, x, y, HBD_PINS_WORLDMAP_SHOW_CONTINENT or 2)
+        if p.ag then p.ag:Play() end
+        local at = GetTime()
+        pinAt = at
+        C_Timer.After(12, function() if pinAt == at then ns.Safe("liminal", L.Unpin) end end)
+        note = who .. " on the map: " .. zone .. ", the green ring."
+    else
+        note = who .. " on the map: somewhere in " .. zone .. " (their spot isn't given)."
+    end
+    L.Paint()
+end
+
 -- ---------------------------------------------------------------- right-click one in your group: Passage to them
 -- The game's right-click menu can't use an item (that's the game's own, protected), so its "Liminal Passage" entry gets
 -- a secure button of WatchX's laid over it: the click is on that – the game's own item use, the scroll on them. Out of a
@@ -651,6 +738,11 @@ local function Row(i)
     r.state:SetWordWrap(false)
     r.ask = K.Button(r, "Ask", 50, 16, function() if r.e then L.Ask(r.e) end end)
     r.ask:SetPoint("RIGHT", r, "RIGHT", 0, 0)
+    r.map = K.Button(r, "Map", 50, 16, function() L.ShowOnMap() end)   -- (in your group: where they are)
+    r.map:SetPoint("RIGHT", r, "RIGHT", 0, 0)
+    r.map:SetScript("OnEnter", function(self) K.Tip(self, "Map", "Where they are: the world map opened to their zone, a green ring on their spot.") end)
+    r.map:SetScript("OnLeave", GameTooltip_Hide)
+    r.map:Hide()
     r:EnableMouse(true)
     r:SetScript("OnEnter", function(self)
         if not self.e then return end
@@ -700,7 +792,8 @@ function L.Paint()
                 or a and ("asked " .. Ago(a.at))
                 or (e.area and ((e.inTown and "|cffffd100" or "|cff9d9d9d") .. e.area .. "|r"))
                 or (e.guild and ("<" .. e.guild .. ">") or ""))
-            r.ask:SetShown(not a)
+            r.ask:SetShown(not a and not inGroup)
+            r.map:SetShown(inGroup and true or false)
             r.home:SetShown(e.inTown and true or false)
             r.talk:SetShown((a and a.reply) and true or false)
             r:Show()
@@ -969,6 +1062,10 @@ function L.Toggle()
 end
 function L.Command(rest)
     rest = (rest or ""):lower()
+    if rest == "map" then   -- (/wx liminal map: the one in your group on the map)
+        if L.target then L.ShowOnMap() if note then Say("Liminal Passage: " .. note) end else Say("Liminal Passage: nobody you asked is in your group.") end
+        return
+    end
     if rest ~= "" then
         for _, t in ipairs(L.Towns()) do
             if t[1]:lower():find(rest, 1, true) == 1 or t[2]:lower():find(rest, 1, true) == 1 then

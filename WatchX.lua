@@ -6692,7 +6692,7 @@ local function OnSlash(input)
         Print("  PvP: enemies [on|off|test] · cards · standings · me · kos · death · wanted [name: reward] · avoid [name: note] · plan · stance · plates test · cds [on|off]")
         Print("  Bars: res · cast · swing · shield [why] · range [demo|attach|free] · hp · procs · pulse · dispel · kb · flow [on|off|test|why] · font · size <percent>")
         Print("  Leveling: xp · buffs [name|test] · rebuff · spells")
-        Print("  Map & guild: guild [on|off|show|hide] · online · ports [macro] · sell [log|test] · liminal [town] · scroll")
+        Print("  Map & guild: guild [on|off|show|hide] · online · ports [macro] · sell [log|test] · liminal [town|map] · scroll")
         Print("  Rare scan: add <name> · remove <name> · list · rares · profile [name] · respawn <min> [name] · test")
         Print("  Other: unlock · lock · minimap · mini · dark · snapback · export · log [previous] · reset")
     end

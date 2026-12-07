@@ -73,7 +73,8 @@ alerts on your phone. `/wx`
 - **New spell ranks** – put on your action bars for you
 - **Restock at vendors** – runes, powder, candles, seeds, Flash Powder and anything you add, bought up to the max you
   set, never more (`/wx restock`); rogues: poisons too – bought ready-made where a vendor sells them, else their reagents and made with a click
-- **Liminal Passage** – find someone resting in a town, and go there with the scroll; once there, a thank-you and out of their group by itself
+- **Liminal Passage** – find someone resting in a town, and go there with the scroll; once there, a thank-you and out of their group by itself;
+  Map on the row of the one in your group: where they are on the world map (`/wx liminal map`)
 - **Move the game's windows** – Character, Talents, the map … where you like; those an NPC opens share one place
 - **The game's settings follow you** – its combat text, nameplates, camera, auto loot … the same on every PC (with the cloud sync)
 
