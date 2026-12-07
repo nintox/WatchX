@@ -101,6 +101,17 @@ ex('NS.db.gearBigCd = nil; NS.Gear.Paint()')
 check(ev(b + '.bigCd') is False and ev(b + '.cdText:GetText()') == "", "off: the game's own numbers again (theirs on: none of WatchX's)")
 ex('GetCVarBool = function() return false end; CD[101] = nil')
 
+# 10) Stop your cast: a trinket pressed mid-cast stops the cast and is used at once (on to begin with); off: the game's
+# plain use (it waits out your cast)
+ex('NS.db.gearOn = true; CD[101] = nil; NS.Gear.Layout(); NS.Gear.KeyButtons()')
+check(ev('WatchXGearTrinket1:GetAttribute("type")') == "macro" and ev('WatchXGearTrinket1:GetAttribute("macrotext")') == "/stopcasting\n/use 13"
+      and ev('WatchXTrinketKey13:GetAttribute("macrotext")') == "/stopcasting\n/use 13", "Stop your cast (to begin with): its button and its key stop the cast, then use it")
+ex('NS.OpenWindow("gear"); local c = WatchXGearOptions.stopCast; c:SetChecked(false); c:GetScript("OnClick")(c); WatchXGearOptions:Hide()')
+check(ev('NS.db.gearStopCast') is False and ev('WatchXGearTrinket1:GetAttribute("type")') == "item" and ev('WatchXGearTrinket1:GetAttribute("macrotext")') is None
+      and ev('WatchXTrinketKey13:GetAttribute("type")') == "item", "…off: the game's plain use, button and key")
+ex('NS.db.gearStopCast = nil; NS.Gear.Layout(); NS.Gear.KeyButtons()')
+check(ev('WatchXGearTrinket1:GetAttribute("type")') == "macro", "…on again")
+
 errs = errors(ev)
 check(len(errs) == 0, "no Lua errors " + (str(errs[0])[:400] if errs else ""))
 print("trinket ready:", "ALL PASSED" if not fails else "%d FAILED" % len(fails))

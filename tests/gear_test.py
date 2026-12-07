@@ -86,8 +86,8 @@ check(ev('WatchXGearSlot16 ~= nil and WatchXGearSlot1:IsShown() and WatchXGearSl
 check('RegisterForClicks("AnyUp", "AnyDown")' in open("../Gear.lua").read(), "its buttons: a click works whichever way the game's \"cast on key down\" is set")
 check(ev('WatchXGearSetBar:IsShown() and WatchXGearSet1:IsShown()') and ev('WatchXGearSet2') is None and ev('WatchXGearSet1.name:GetText()') == "PvP",
       "the game's sets: one button on the screen, a set's name on it")
-check(ev('WatchXGearTrinket1:GetAttribute("type")') == "item" and ev('WatchXGearTrinket1:GetAttribute("item")') == "13",
-      "click a slot: the game's own use of what you wear there (in a fight too)")
+check(ev('WatchXGearTrinket1:GetAttribute("type")') == "macro" and ev('WatchXGearTrinket1:GetAttribute("macrotext")') == "/stopcasting\n/use 13",
+      "click a slot: the game's own use of what you wear there (in a fight too) – your cast stopped first")
 check(ev('WatchXGearSlot16:GetAttribute("item")') == "16" and ev('WatchXGearSlot16:GetAttribute("type")') is None
       and ev('WatchXGearTrinket2:GetAttribute("type")') is None,
       "…but a piece with no Use: (a weapon, Mark of the Chosen) is never used: nothing to ask the game for")
@@ -604,12 +604,14 @@ check('CLICK WatchXTrinketKey13:Keybind' in bx and 'CLICK WatchXTrinketKey14:Key
 check(ev('WatchXTrinketKey13:GetAttribute("item")') == "13" and ev('WatchXTrinketKey14:GetAttribute("item")') == "14",
       "the keys' own buttons: use slot 13 / 14")
 ex('KW13, KW14 = WORN[13], WORN[14]; WORN[13], WORN[14] = 101, 102; NS.Gear.Paint()')
-check(ev('WatchXTrinketKey13:GetAttribute("type")') == "item" and ev('WatchXTrinketKey14:GetAttribute("type")') is None,
+check(ev('WatchXTrinketKey13:GetAttribute("type")') == "macro" and ev('WatchXTrinketKey13:GetAttribute("macrotext")') == "/stopcasting\n/use 13"
+      and ev('WatchXTrinketKey14:GetAttribute("type")') is None,
       "…the one with a Use: used, the passive one not at all (its key does nothing)")
 ex('COMBAT = true; WORN[14] = 101; NS.Gear.Paint()')
 check(ev('WatchXTrinketKey14:GetAttribute("type")') is None, "…not changed in a fight (nothing is put on in one)")
 ex('COMBAT = false; NS.Gear.Paint()')
-check(ev('WatchXTrinketKey14:GetAttribute("type")') == "item", "…another trinket on with a Use: – its key uses it")
+check(ev('WatchXTrinketKey14:GetAttribute("type")') == "macro" and ev('WatchXTrinketKey14:GetAttribute("macrotext")') == "/stopcasting\n/use 14",
+      "…another trinket on with a Use: – its key uses it")
 ex('WORN[13], WORN[14] = KW13, KW14; NS.Gear.Paint()')
 check(ev('WatchXTrinketKey13:IsMouseEnabled()') in (False, None), "…the mouse can't touch them")
 ex('local b = WatchXTrinketKey13; b:GetScript("PostClick")(b, "Keybind", true)')

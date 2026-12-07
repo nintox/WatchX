@@ -2520,18 +2520,28 @@ local function ReadAuras()
                 db.xpBuffs[sid] = nil   -- (learned by mistake – Arcane Intellect cast while you ate)
                 learned = nil
             end
+            -- a stat food's Well Fed ("Stamina and Spirit increased by 12" – Clamlette Surprise) is never your XP
+            -- food's: one learned so by mistake is forgotten
+            if learned and AuraIsXP and AuraIsXP(i, sid, name) == false and ns.auraStat[sid] then
+                db.xpBuffs[sid] = nil
+                learned = nil
+            end
             local id = (AURA_NAMES[sid] and sid) or (type(name) == "string" and byName[name]) or (learned and WELL_FED)
             -- buffs of 5–21 minutes in all (a food's Well Fed is one; not a class buff): what came new while you ate is
             -- learned (CheckBoosts) – by how long it lasts, not what's left (an hour's buff ticks under 21 minutes too)
             if filter == "HELPFUL" and sid and type(expires) == "number" and expires > 0 then
                 local dur = full or (expires - GetTime())
-                if dur >= 300 and dur <= 1260 and not ns.NotFoodBuff(sid, name, full) then
+                if dur >= 300 and dur <= 1260 and not ns.NotFoodBuff(sid, name, full)
+                        and not (AuraIsXP and AuraIsXP(i, sid, name) == false and ns.auraStat[sid]) then
                     found.long = found.long or {}; found.long[sid] = type(name) == "string" and name or tostring(sid)
                 end
             end
             if filter == "HELPFUL" and AuraIsXP and id ~= WELL_RESTED and sid ~= WELL_FED and not learned then
                 local xp = AuraIsXP(i, sid, name)
-                if id == WELL_FED and xp == false then id = nil          -- stat food's Well Fed
+                -- a "Well Fed" that isn't the XP food's own: only when its words say XP from kills – a stat food's
+                -- ("Stamina and Spirit increased by 12") or one whose words can't be read isn't (it was taken for it:
+                -- "Well Fed – +5% XP from kills" after Clamlette Surprise)
+                if id == WELL_FED and xp ~= "kill" then id = nil
                 elseif not id and xp == "kill" and not (full and full > 1260) then id = WELL_FED end   -- an XP-from-kills buff by another name (a food's: not an hour's)
             end
             if id and not found[id] then
@@ -2694,6 +2704,7 @@ end
 
 -- A buff's text: its tooltip, or its spell's description. Cached per spell (it doesn't change).
 local auraXPCache = {}
+ns.auraStat = {}   -- spell (or name) -> true: its words give stats, not XP (a stat food's Well Fed)
 AuraIsXP = function(index, sid, name)
     local key = sid or name
     if key == nil then return nil end
@@ -2723,6 +2734,10 @@ AuraIsXP = function(index, sid, name)
     local yes = IsXPText(body)
     if yes then yes = body:lower():find("kill", 1, true) and "kill" or "rest" end
     auraXPCache[key] = yes
+    local lb = body:lower()
+    ns.auraStat[key] = (not yes and lb:find("increase", 1, true) and (lb:find("stamina", 1, true) or lb:find("spirit", 1, true)
+        or lb:find("strength", 1, true) or lb:find("agility", 1, true) or lb:find("intellect", 1, true) or lb:find("attack power", 1, true)
+        or lb:find("spell", 1, true) or lb:find("mana", 1, true) or lb:find("critical", 1, true) or lb:find("damage", 1, true))) and true or nil
     return yes
 end
 

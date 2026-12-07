@@ -453,10 +453,17 @@ function G.HasUse(id)
     return not (ok2 and name ~= nil)
 end
 -- a button (on screen or a key's): uses its slot's piece only when that has a Use: – out of a fight (none
--- is put on in one)
+-- is put on in one). Stop your cast (Settings > Gear & trinkets, on to begin with): pressed mid-cast, the cast is
+-- stopped and the piece used at once – the game won't use one while you cast ("Another action is in progress"):
+-- the game's own /stopcasting, then /use, as one press
+function G.StopCast() return Opt("gearStopCast") ~= false end
 function G.SetUse(b)
     if not (b and b.slot and b.SetAttribute) or InCombatLockdown() then return end
-    local want = G.HasUse(Worn(b.slot)) and "item" or nil
+    local use = G.HasUse(Worn(b.slot))
+    local stop = use and G.StopCast()
+    local want = use and (stop and "macro" or "item") or nil
+    local text = stop and ("/stopcasting\n/use " .. b.slot) or nil
+    if b:GetAttribute("macrotext") ~= text then b:SetAttribute("macrotext", text) end
     if b:GetAttribute("type") ~= want then b:SetAttribute("type", want) end
 end
 -- a trinket with no Use: – pressing it (its key or a click) does nothing: said once
@@ -2400,6 +2407,11 @@ function ns.BuildGearSettings()
         function() return Opt("gearReadySoon") == true end, function(v) db().gearReadySoon = v or nil; G.WatchReady() end, L + 16)
     page.readyChat = switch("…a line in chat", "\"Ready: [its link]\" in your chat – only you see it",
         function() return Opt("gearReadyChat") == true end, function(v) db().gearReadyChat = v or nil; G.WatchReady() end, L + 16)
+    page.stopCast = switch("Stop your cast", "a trinket (or a gear piece's Use:) pressed mid-cast: the cast stopped and it used at once – click or key",
+        function() return G.StopCast() end, function(v)
+            db().gearStopCast = v
+            if InCombatLockdown() then G.layoutLater = true else ns.Safe("gear", G.Layout); ns.Safe("gear", G.KeyButtons) end
+        end)
     page.bigCd = switch("Big cooldown numbers", "the time left large in the middle of each gear and trinket button (2m, then seconds – gold the last 10) · the game's small ones off on them",
         function() return G.BigCd() end, function(v) db().gearBigCd = v or nil; ns.Safe("gear", G.Paint) end)
     heading("GEAR BAR SLOTS  |cff999999(a button for each – your trinkets have their own bar)|r")

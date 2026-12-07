@@ -47,6 +47,26 @@ check(ev('NS.levelBonus.food') == 0, "an hour's XP-from-kills buff: not Well Fed
 ex('AURAS = { A("Savory Stew", 460941, 880, 0, 900) }; C_Spell.GetSpellDescription = function(id) if id == 460941 then return "Experience gained from kills increased by 5%." end end; look(3)')
 check(ev('NS.levelBonus.food') == 5, "…a 15-min one that says it: still Well Fed")
 ex('C_Spell.GetSpellDescription = oDesc')
+# a stat food's Well Fed (Clamlette Surprise: "Stamina and Spirit increased by 12"): not your XP food's – no
+# "+5% XP from kills" as you eat it, not learned (eaten through the food icon or not); one learned so: forgotten
+ex(r'''
+DONES = {}; local oDone = NS.Done; NS.Done = function(m, ...) DONES[#DONES + 1] = m return oDone(m, ...) end
+function saidXP() for _, m in ipairs(DONES) do if tostring(m):find("XP from kills", 1, true) then return true end end return false end
+C_Spell.GetSpellDescription = function(id) if id == 24870 then return "Stamina and Spirit increased by 12." end return oDesc and oDesc(id) end
+NS.db.xpBuffs = {}; AURAS = {}; look(2)
+NS.foodUsedAt = GetTime(); AURAS = { A("Food", 433, 20, 0, 20) }; look(2)
+AURAS = { A("Food", 433, 8, 0, 20), A("Well Fed", 24870, 900, 0, 900) }; look(3)
+AURAS = { A("Well Fed", 24870, 890, 0, 900) }; look(3)
+''')
+check(not ev('saidXP()'), "a stat food's Well Fed while you eat: no \"+5% XP from kills\"")
+check(ev('NS.levelBonus.food') == 0 and not ev('NS.db.xpBuffs[24870]'), "…not your XP food's Well Fed, not learned as it")
+ex('NS.db.xpBuffs = { [24870] = "Well Fed" }; AURAS = { A("Well Fed", 24870, 880, 0, 900) }; look(3)')
+check(not ev('NS.db.xpBuffs[24870]') and ev('NS.levelBonus.food') == 0, "…one learned so before: forgotten")
+ex('C_Spell.GetSpellDescription = oDesc; AURAS = { A("Well Fed", 24871, 880, 0, 900) }; look(3)')
+check(ev('NS.levelBonus.food') == 0, "a \"Well Fed\" whose words can't be read (not the XP food's own buff): not taken for it")
+ex('AURAS = { A("Well Fed", 1243969, 880, 0, 900) }; look(3)')
+check(ev('NS.levelBonus.food') == 5, "the XP food's own Well Fed: +5%")
+ex('AURAS = {}; look(2)')
 errs = errors(ev)
 check(len(errs) == 0, "no Lua errors " + (str(errs[0])[:300] if errs else ""))
 print("xp food:", "ALL PASSED" if not fails else "%d FAILED" % len(fails))
