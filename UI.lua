@@ -10381,7 +10381,9 @@ end
             if ns.DarkKeep then   -- (the whole game dark: these keep their colours – they're WatchX's, not the game's art)
                 ns.DarkKeep(blizz.done); ns.DarkKeep(blizz.todo); ns.DarkKeep(blizz.rest); ns.DarkKeep(blizz.tint)
             end
-            for _, fr in ipairs({ bar, sb, cont }) do
+            local frs = { bar, sb, cont }
+            for i = 1, 3 do
+                local fr = frs[i]
                 if fr and fr.HookScript then
                     pcall(fr.HookScript, fr, "OnEnter", function(self) ns.Safe("xp bar", BlizzTip, self) end)
                 end
@@ -23786,7 +23788,7 @@ do (function()
               "Interface\\Icons\\Ability_Stealth", function() if ns.CardsTest then ns.CardsTest() end end },
             { "Bags where you put them", "The game's own bags can go anywhere on the screen: drag one by its title (or its edge) – they open there from then on. The one bag or the backpack with the others above it, as the game stacks them. Not in Unlock bars (a box the size of every bag open lay over the screen there). Off in Settings > WatchX (Bags where you put them): the game's own place again. /wx bags: on, the bags open – drag one.",
               "Interface\\Icons\\INV_Misc_Bag_10", function() if ns.BagsSlash then ns.BagsSlash() end end },
-            { "Riding gear: the carrot comes off", "Off the mount, the trinket you wore goes back on every time: when the game still says you're mounted a moment after you got off, and when the swap back didn't take (it's tried again). Got off by casting with a fight straight after – the game says no to the swap then – it goes back on when the fight is over; put another trinket on yourself meanwhile and that one stays. Got on with the carrot on already? What you last wore there off a mount goes back.",
+            { "Riding gear: the carrot comes off", "Off the mount, the trinket you wore goes back on every time: when the game still says you're mounted a moment after you got off, and when the swap back didn't take (it's tried again). Got off by casting with a fight straight after – the game says no to the swap then – it goes back on when the fight is over; put another trinket on yourself meanwhile and that one stays. Got on with the carrot on already? What you last wore there off a mount goes back. And on a flying mount where you can fly, no carrot (or riding gear) at all – it does nothing up there; one still on from the ride before comes off.",
               "Interface\\Icons\\INV_Misc_Food_54", function() if ns.OpenWindow then ns.OpenWindow("gear") end end },
             { "Procs under your bags, the map's strip on its title", "A proc or trinket icon no longer covers a bag or window you open – it sits under them (above while unlocked, to place it). And with Move the game's windows on, the map's strip to drag it by – and its back arrow – sit on its title bar, beside the close button, not floating above it. And in Unlock bars the trinket bars' panel (size, space, in a row) moves out of the way while you drag one, and sits beside it again where you let go – never on it.",
               "Interface\\Icons\\INV_Misc_Map_01", function() if ns.OpenSettings then ns.OpenSettings() end end },
@@ -23798,6 +23800,8 @@ do (function()
               "Interface\\Icons\\INV_Weapon_Bow_07", function() if ns.OpenNearbySettings then ns.OpenNearbySettings("plates") end end },
             { "Cooldown ready: never left on screen", "The cooldown icon mid-screen goes at its time every time – the game could stop its fade half way (the screen hidden a moment, its settings opened while one showed) and the icon stayed there till a /reload, every cooldown after it waiting behind it.",
               "Interface\\Icons\\Spell_Frost_FrostNova", function() if ns.CdPulseDemo then ns.CdPulseDemo() end end },
+            { "Gear bars: each moves in Unlock bars", "With Trinkets you wear off, All your trinkets and Gear sets had no box to drag in Unlock bars – they couldn't be moved. Now each bar you have on moves, whichever others are off. And a trinket's key pushes in its button on the gear bar with Trinkets you wear off too.",
+              "Interface\\Icons\\INV_Jewelry_Talisman_07", function() if ns.StartMove then ns.StartMove() end end },
             { "Raid warnings: no more errors", "WatchX's warnings mid-screen (a rare, a buff run out …) are a line of its own now, in the same place and the same look – not put on the game's raid warning frame. Put there, the next real raid warning could break in the game's own code (\"secret number value … tainted by WatchX\").",
               "Interface\\Icons\\INV_Misc_Note_01", function() if ns.Notice then ns.Notice("A WatchX warning looks like this", { r = 1, g = 0.82, b = 0 }) end end },
             { "Eating: plain food isn't buff food", "With the eating timer off and the Well Fed timer on, only food that gives Well Fed shows – a plain one (Conjured Sourdough) no longer comes up as buff food. WatchX had learned Well Fed by the game's \"Food\" buff, which plain foods share; now it learns it by the food you ate, and what it had learned the old way is gone.",

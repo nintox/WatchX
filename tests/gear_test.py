@@ -253,6 +253,28 @@ ex('W14 = WORN[14]; NS.db.gearMount = true; MOUNTED = true; fire("PLAYER_MOUNT_D
 check(ev('WORN[14]') == 11122, "mounted: the Carrot on a Stick in your right slot")
 ex('MOUNTED = false; fire("PLAYER_MOUNT_DISPLAY_CHANGED"); tick(0.5, 0.1)')
 check(ev('WORN[14]') == ev('W14'), "off it: the trinket you wore back")
+# a flying mount where you can fly: no carrot; where you can't (it runs on the ground): the carrot as on any mount
+ex('''MOUNTSPELL = { [32242] = 7, [458] = 8 }; MOUNTKIND = { [7] = 248, [8] = 230 }; FLYABLE = true
+C_MountJournal = { GetMountFromSpell = function(s) return MOUNTSPELL[s] end, GetMountInfoExtraByID = function(id) return 1, "", "", false, MOUNTKIND[id] end }
+function IsFlyableArea() return FLYABLE end
+function ride(spell) AURAS = { { name = "Mount", spellId = spell } }; MOUNTED = true; fire("PLAYER_MOUNT_DISPLAY_CHANGED"); tick(0.5, 0.1) end
+function off() AURAS = {}; MOUNTED = false; fire("PLAYER_MOUNT_DISPLAY_CHANGED"); tick(6, 0.1) end''')
+ex('ride(32242)')
+check(ev('WORN[14]') == ev('W14'), "a flying mount where you can fly: no carrot – " + str(ev('WORN[14]')))
+ex('off()')
+check(ev('WORN[14]') == ev('W14') and ev('NS.Gear.Char().before') is None, "…off it: nothing to put back")
+ex('FLYABLE = false; ride(32242)')
+check(ev('WORN[14]') == 11122, "a flying mount where you can't fly (on the ground): the carrot on")
+ex('off(); FLYABLE = true')
+check(ev('WORN[14]') == ev('W14'), "…off it: the trinket you wore back")
+ex('ride(458)')
+check(ev('WORN[14]') == 11122, "a ground mount where you can fly: the carrot on")
+ex('off()')
+# the carrot still on from a ground ride (back on wasn't taken yet), up on a flying one: off again
+ex('ride(458); AURAS = {}; MOUNTED = false; fire("PLAYER_MOUNT_DISPLAY_CHANGED"); ride(32242)')
+check(ev('WORN[14]') == ev('W14'), "the carrot still on from a ground ride, up on a flying one: your trinket back on – " + str(ev('WORN[14]')))
+ex('off(); C_MountJournal = nil; AURAS = {}')
+check(ev('WORN[14]') == ev('W14'), "(and off: as it was)")
 # up again before what you wore was back on: still that one after the next ride (not the carrot kept)
 ex('MOUNTED = true; fire("PLAYER_MOUNT_DISPLAY_CHANGED"); tick(0.5, 0.1); NS.Gear.busy = true; MOUNTED = false; fire("PLAYER_MOUNT_DISPLAY_CHANGED"); MOUNTED = true; fire("PLAYER_MOUNT_DISPLAY_CHANGED"); NS.Gear.busy = nil; NS.Gear.Run(); tick(0.5, 0.1)')
 check(ev('WORN[14]') == 11122, "off and straight on again (the swap back not done): the carrot on")

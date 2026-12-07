@@ -701,6 +701,49 @@ local function Mounted()
     local ok, v = pcall(IsMounted)
     return ok and Plain(v) == true
 end
+-- on a flying mount where you can fly: no riding gear put on (the carrot, spurs, riding gloves are for the ground). The
+-- mount from your mount's buff (else the one the game says is out), its kind from the game's mount list; can't tell:
+-- not flying. A flying mount where you can't fly runs on the ground – riding gear on, as with any other.
+G.FLY_TYPES = { [247] = true, [248] = true, [398] = true, [402] = true, [407] = true, [424] = true, [437] = true }
+function G.MountID()
+    local J = C_MountJournal
+    if not J then return nil end
+    local get = C_UnitAuras and C_UnitAuras.GetAuraDataByIndex
+    if J.GetMountFromSpell and get then
+        for i = 1, 40 do
+            local ok, a = pcall(get, "player", i, "HELPFUL")
+            if not ok or type(a) ~= "table" then break end
+            local sid = Plain(a.spellId)
+            if type(sid) == "number" then
+                local ok2, mid = pcall(J.GetMountFromSpell, sid)
+                mid = ok2 and Plain(mid) or nil
+                if type(mid) == "number" and mid > 0 then return mid end
+            end
+        end
+    end
+    if J.GetMountIDs and J.GetMountInfoByID then
+        local ok, ids = pcall(J.GetMountIDs)
+        for _, mid in ipairs(ok and type(ids) == "table" and ids or {}) do
+            local ok2, _, _, _, out = pcall(J.GetMountInfoByID, mid)
+            if ok2 and Plain(out) == true then return mid end
+        end
+    end
+    return nil
+end
+function G.FlyingMount()
+    local J = C_MountJournal
+    local mid = G.MountID()
+    if not (mid and J and J.GetMountInfoExtraByID) then return false end
+    local ok, _, _, _, _, kind = pcall(J.GetMountInfoExtraByID, mid)
+    if not (ok and G.FLY_TYPES[Plain(kind) or 0]) then return false end
+    local function Yes(fn)
+        if type(fn) ~= "function" then return nil end
+        local ok2, v = pcall(fn)
+        return ok2 and Plain(v) == true
+    end
+    if type(IsFlyableArea) ~= "function" and type(IsAdvancedFlyableArea) ~= "function" then return true end
+    return Yes(IsFlyableArea) or Yes(IsAdvancedFlyableArea) or false
+end
 -- what you wear off a mount in each riding slot (not its riding piece): what goes back on if nothing was kept for it
 -- (you got on with the carrot on already, or a swap back that never happened)
 function G.NoteOff(slot, getting)
@@ -783,6 +826,10 @@ function G.Mount()
         -- what you wear (or what's on its way – up again before the last ride's were back on) is kept for after; a
         -- slot already in its riding piece keeps what was kept for it (that ride's, not put back yet)
         G.NoteOff(nil, true)
+        if G.FlyingMount() then   -- (flying: none of it does anything up there – a riding piece still on from the last ride: off)
+            if G.RideLeft() then G.PutBack() end
+            return
+        end
         c.before = type(c.before) == "table" and c.before or {}
         for slot, id in pairs(G.MountItems()) do
             local cur = G.Queued(slot) or Worn(slot)
@@ -1715,7 +1762,9 @@ function G.Move(on)
     if on and InCombatLockdown() then return end
     G.moving = on
     G.Layout()
-    for _, f in ipairs({ bar, active, all, setbar }) do
+    local frames = { bar, active, all, setbar }
+    for i = 1, 4 do   -- (not ipairs: one never built – its bar off – would end the list there, and the rest not move)
+        local f = frames[i]
         if f and f:IsShown() then
             f.box:SetShown(on)
             if on then
@@ -1765,7 +1814,9 @@ end
 -- a trinket's key pressed: its buttons on screen – Trinkets you wear, the gear bar, it among All your trinkets
 function G.PressSlot(slot)
     local id = Worn(slot)
-    for _, h in ipairs({ active, bar }) do
+    local holders = { active, bar }
+    for i = 1, 2 do
+        local h = holders[i]
         if h and h:IsShown() then for _, b in pairs(h.btns) do if b.slot == slot and b:IsShown() then G.Press(b) end end end
     end
     if all and all:IsShown() and id then for _, b in ipairs(all.btns) do if b.id == id and b:IsShown() then G.Press(b) end end end
