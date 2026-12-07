@@ -62,7 +62,7 @@ alerts on your phone. `/wx`
 
 ## Leveling and more
 - **XP bar** – time to level, rested and quest XP
-- **Quest log by zone** – each zone in the quest log: its quests and their XP, ready to hand in / in all (green: one to hand in); every zone shut until you open it
+- **Quest log by zone** – your quests of the most at the top of the quest log (18/25); each zone in it: its quests and their XP, ready to hand in / in all (green: one to hand in); every zone shut until you open it
 - **Ranged mobs marked** – a bow or a bolt by a mob's nameplate when it fights from afar (`/wx ranged`)
 - **XP boosts** – rested, XP food, sleeping bag, campfire (Pouch of Violet Dust too, from your bags or Toy Box)
 - **Rebuff icons** – the buffs you're missing: click to cast (rogues: poisons)

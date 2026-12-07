@@ -11550,7 +11550,7 @@ function ns.BuildLevelSettings()
         function() return db().blizzXPBar ~= false end, function(v) db().blizzXPBar = v; ns.RefreshXPBar() end)
     check("XP an hour on the XP bar", "your XP an hour on the bar – Shift-click it: count again from now (what a farming spot gives)",
         function() return db().xpRateOnBar ~= false end, function(v) db().xpRateOnBar = v; ns.RefreshXPBar() end)
-    check("Quest log: XP by zone", "each zone in the quest log: its quests, then XP ready to hand in / XP in all – green: one there to hand in",
+    check("Quest log: XP by zone", "at its top: your quests of the most (18/25) · each zone: its quests, then XP ready to hand in / in all – green: one to hand in",
         function() return db().questZones ~= false end, function(v) if ns.QuestZones then ns.QuestZones.Set(v) else db().questZones = v end end)
     check("Quest log: zones shut until you open them", "every zone shut as you log in, a new one as it comes – open the ones you want",
         function() return db().questShut ~= false end, function(v) if ns.QuestZones then ns.QuestZones.SetShut(v) else db().questShut = v end end)
@@ -23340,7 +23340,7 @@ do (function()
                   "|cffffd100Every one's last spot|r – all of them, however old (on that button)",
                   "|cffffd100/wx guild|r – who in your guild shares where they are · |cffffd100Settings > Guild on the map|r",
                   "|cffffd100Who's online|r – the button beside it: your guild and friends with WatchX, a search on top; click a name, the map turns to them · |cffffd100/wx online|r",
-                  "|cffffd100The quest log|r (on the map) – each zone: its quests, XP ready to hand in / in all (green: one to hand in)" },
+                  "|cffffd100The quest log|r (on the map) – your quests of the most at its top; each zone: its quests, XP ready to hand in / in all (green: one to hand in)" },
           ticks = {
             Tick("KOS and WANTED on the map", "world map and minimap", function() return db().kosMap ~= false end,
                 function(v) db().kosMap = v; if ns.RefreshSeenPins then ns.RefreshSeenPins() end end),
@@ -23350,7 +23350,7 @@ do (function()
                 function(v) if ns.SetGuildShare then ns.SetGuildShare(v) else db().guildShare = v end end),
             Tick("Who's online on the map", "guild and friends with WatchX – click a name: go there", function() return db().whoButton ~= false end,
                 function(v) if ns.SetWhoButton then ns.SetWhoButton(v) else db().whoButton = v end end),
-            Tick("Quest log: XP by zone", "each zone: its quests, XP ready to hand in / in all – green: one to hand in",
+            Tick("Quest log: XP by zone", "your quests of the most (18/25) · each zone: its quests, XP ready / in all",
                 function() return db().questZones ~= false end, function(v) if ns.QuestZones then ns.QuestZones.Set(v) else db().questZones = v end end),
             Tick("…zones shut until you open them", "every zone shut as you log in, a new one as it comes",
                 function() return db().questShut ~= false end, function(v) if ns.QuestZones then ns.QuestZones.SetShut(v) else db().questShut = v end end) } },
@@ -23801,7 +23801,7 @@ do (function()
               "Interface\\Icons\\INV_Misc_Food_54", function() if ns.OpenWindow then ns.OpenWindow("gear") end end },
             { "Procs under your bags, the map's strip on its title", "A proc or trinket icon no longer covers a bag or window you open – it sits under them (above while unlocked, to place it). And with Move the game's windows on, the map's strip to drag it by – and its back arrow – sit on its title bar, beside the close button, not floating above it.",
               "Interface\\Icons\\INV_Misc_Map_01", function() if ns.OpenSettings then ns.OpenSettings() end end },
-            { "The quest log by zone", "Each zone in the game's quest log (on the map) says what's in it: how many quests, then the XP of those ready to hand in and of all of them – 5 quests · 3.2k/9.6k – green when one there is ready to hand in. And every zone is shut as you log in, a new one too as it comes: open the ones you want. Each on its own in Settings > XP boosts.",
+            { "The quest log by zone", "The game's quest log (on the map) says at its top how many quests you have of the most you can – Quests: 18/25, orange with 3 places or fewer left, red when it's full. And each zone in it says what's in it: how many quests, then the XP of those ready to hand in and of all of them – 5 quests · 3.2k/9.6k – green when one there is ready to hand in. And every zone is shut as you log in, a new one too as it comes: open the ones you want. Each on its own in Settings > XP boosts.",
               "Interface\\Icons\\INV_Misc_Book_08", function() if ns.OpenWindow then ns.OpenWindow("level") end end },
             { "Ranged mobs marked", "A small mark right of a mob's nameplate when it fights from afar – a bow for one that shoots or throws, a bolt for one that casts – the ones that won't come to you when you pull. WatchX knows them by their kind (the game's casters), their name (Archer, Mystic, Necromancer …) or once it's seen one cast – then every one of its kind, on all your characters. Off in Settings > Nameplates. /wx ranged forget: what it learned, gone.",
               "Interface\\Icons\\INV_Weapon_Bow_07", function() if ns.OpenNearbySettings then ns.OpenNearbySettings("plates") end end },

@@ -1,4 +1,6 @@
-# The quest log by zone: each zone's header in the game's quest log says its quests, then the XP of those ready to
+# The quest log by zone: at its top the quests you have of the most you can (the game's own count, shown always –
+# else WatchX's own on the search row): "Quests: 3/25", orange with 3 places or fewer left, red when full; an area's
+# task doesn't count. Each zone's header in the game's quest log says its quests, then the XP of those ready to
 # hand in / of all of them – "2 quests · 450/1.7k" – green when one there is ready to hand in (a quest with nothing to
 # do counts as ready); at max level (no XP) just the quests. Every zone shut as you log in (from the bottom), a new one
 # as it comes – one you opened stays open; never in a fight (after it). Each off on its own.
@@ -27,7 +29,8 @@ C_QuestLog = {
     GetNumQuestLogEntries = function() return #LOG end,
     GetInfo = function(i) local e = LOG[i]; if not e then return nil end
         return { isHeader = e.isHeader or false, title = e.title or ("Quest " .. tostring(e.questID)), questID = e.questID or 0,
-                 isCollapsed = e.isCollapsed or false, isHidden = false } end,
+                 isCollapsed = e.isCollapsed or false, isHidden = false, isTask = e.isTask or false } end,
+    GetMaxNumQuestsCanAccept = function() return MAXQ end,
     IsComplete = function(id) return DONE[id] == true end,
     IsFailed = function() return false end,
     GetNumQuestObjectives = function(id) return GOALS[id] or 1 end,
@@ -55,6 +58,9 @@ function QuestLogQuests_Update()
     end end
 end
 HEADERS = {}
+MAXQ = 25
+-- the game's own count (hidden until the log is nearly full)
+QuestLogCount = CreateFrame("Frame", "QuestLogCount", QuestScrollFrame); QuestLogCount.Text = QuestLogCount:CreateFontString(); QuestLogCount:Hide()
 '''
 lua, ex, ev = load(STUBS)
 fails = []
@@ -84,6 +90,19 @@ check(ev('select(2, HEADERS[4].wxZone:GetPoint(1)) == HEADERS[4]'), "…a +/- on
 check(ev('(function() for i = 1, HEADERS[1].ButtonText:GetNumPoints() do local p, r = HEADERS[1].ButtonText:GetPoint(i) if p == "RIGHT" and r == HEADERS[1].wxZone then return true end end end)()'),
       "…the zone's name ends where the line starts")
 
+# 2b) the quests in all, of the most: in the game's own count, shown
+check(ev('QuestLogCount:IsShown()') and ev('QuestLogCount.Text:GetText()') == "Quests: |cffffffff3|r/25", "the top: Quests: 3/25 – in the game's own count, shown")
+ex('table.insert(LOG, 3, { questID = 13, isTask = true }); QuestLogQuests_Update()')
+check(ev('QuestLogCount.Text:GetText()') == "Quests: |cffffffff3|r/25", "…an area's task doesn't take a place")
+ex('table.remove(LOG, 3); MAXQ = 6; QuestLogQuests_Update()')
+check(ev('QuestLogCount.Text:GetText()') == "Quests: |cffffa5003|r/6", "…3 places left: orange")
+ex('MAXQ = 3; QuestLogQuests_Update()')
+check(ev('QuestLogCount.Text:GetText()') == "Quests: |cffff40403|r/3", "…full: red")
+ex('MAXQ = 25; SAVEDCOUNT = QuestLogCount; QuestLogCount = nil; QuestLogQuests_Update()')
+check(ev('(function() for _, f in ipairs(FRAMES) do if f.__parent == QuestScrollFrame and f.__kind == "FontString" and f:IsShown() and f:GetText() == "Quests: |cffffffff3|r/25" then return true end end end)()'),
+      "no count in the game: WatchX's own, at the top of the list")
+ex('QuestLogCount = SAVEDCOUNT; QuestLogQuests_Update()')
+
 # 3) you open a zone: it stays open as the log changes
 ex('LOG[1].isCollapsed = false; SHUT = {}; fire("QUEST_LOG_UPDATE"); tick(1, 0.1)')
 check(not shut(1) and len(ev('SHUT')) == 0, "a zone you opened: stays open as the log changes")
@@ -109,6 +128,8 @@ check(tag(1) == "|cff40ff402 quests|r", "no XP (max level): just the quests")
 # 8) off: the lines gone; zones not shut
 ex('NS.QuestZones.Set(false); QuestLogQuests_Update()')
 check(not tag(1) and not tag(4), "XP by zone off: the lines gone")
+ex('QuestLogCount:Hide(); QuestLogQuests_Update()')
+check(not ev('QuestLogCount:IsShown()'), "…the game's count left as the game has it")
 ex('NS.QuestZones.SetShut(false); table.insert(LOG, { isHeader = true, title = "Wetlands" }); table.insert(LOG, { questID = 51 }); fire("QUEST_LOG_UPDATE"); tick(1, 0.1)')
 check(not shut(10), "zones shut off: a new zone left open")
 ex('NS.QuestZones.SetShut(true)')

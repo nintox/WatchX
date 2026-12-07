@@ -1,6 +1,6 @@
--- WatchX – The quest log by zone. Each zone's header in the game's quest log (on the map) says what's in it: how many
--- quests, then the XP of those ready to hand in and of all of them – "5 quests · 3.2k/9.6k" – green when one there is
--- ready to hand in. And the zones shut: every one as you log in, a new one as it comes – open the ones you want (the
+-- WatchX – The quest log by zone. Its top says how many quests you have of the most you can – "Quests: 18/25", orange
+-- with 3 places or fewer left, red when it's full. Each zone's header says what's in it: how many quests, then the XP of
+-- those ready to hand in and of all of them – "5 quests · 3.2k/9.6k" – green when one there is ready to hand in. And the zones shut: every one as you log in, a new one as it comes – open the ones you want (the
 -- game keeps them as you leave them).
 -- Light: the numbers only while the quest log is open (on the game's own refresh of it); the shutting on the quest
 -- log's news, once for a burst of it – never in a fight (after it).
@@ -41,11 +41,12 @@ local function Ready(id)
     return false
 end
 
--- each zone in the log: its quests, their XP, those ready to hand in – by the header's place in the log, and by name
+-- each zone in the log: its quests, their XP, those ready to hand in – by the header's place in the log, and by name;
+-- and the quests in all (those that take a place in the log: not a hidden one, not an area's task)
 function Z.Count()
-    local byIndex, byTitle = {}, {}
+    local byIndex, byTitle, total = {}, {}, 0
     local C = C_QuestLog
-    if not (C and C.GetNumQuestLogEntries and C.GetInfo) then return byIndex, byTitle end
+    if not (C and C.GetNumQuestLogEntries and C.GetInfo) then return byIndex, byTitle, nil end
     local cur
     for i = 1, N(C.GetNumQuestLogEntries()) or 0 do
         local ok, info = pcall(C.GetInfo, i)
@@ -55,9 +56,10 @@ function Z.Count()
                 byIndex[i] = cur
                 local t = Plain(info.title)
                 if type(t) == "string" then byTitle[t] = cur end
-            elseif cur and not info.isHidden then
+            elseif not info.isHidden then
                 local id = N(info.questID)
-                if id then
+                if id and not info.isTask then total = total + 1 end
+                if id and cur then
                     local xp = 0
                     if GetQuestLogRewardXP then
                         local okx, v = pcall(GetQuestLogRewardXP, id)
@@ -69,7 +71,28 @@ function Z.Count()
             end
         end
     end
-    return byIndex, byTitle
+    return byIndex, byTitle, total
+end
+
+-- the most quests the log takes
+function Z.Max()
+    local C = C_QuestLog or {}
+    for _, f in ipairs({ C.GetMaxNumQuestsCanAccept or false, C.GetMaxNumQuests or false }) do
+        if f then
+            local ok, m = pcall(f)
+            m = ok and N(m)
+            if m and m > 0 then return m end
+        end
+    end
+    local m = N(MAX_QUESTS) or N(MAX_QUESTLOG_QUESTS)
+    return m and m > 0 and m or nil
+end
+-- "Quests: 18/25" – the number white; orange with 3 places or fewer left; red when it's full
+function Z.TotalText(n, max)
+    if not n then return nil end
+    if not max then return "Quests: |cffffffff" .. n .. "|r" end
+    local c = n >= max and "|cffff4040" or (max - n <= 3) and "|cffffa500" or "|cffffffff"
+    return ("Quests: %s%d|r/%d"):format(c, n, max)
 end
 
 local function K(v)
@@ -91,14 +114,64 @@ local function Label(button)
     return type(fs) == "table" and fs or nil
 end
 
+-- the quests in all, at the top of the list: in the game's own count (it shows it only near the most, if at all –
+-- shown always), else on the search box's row, at its right end
+local own   -- (WatchX's own, when the game has no count)
+local function CountFrame()
+    local f = _G.QuestLogCount
+    if type(f) ~= "table" and type(QuestScrollFrame) == "table" then f = QuestScrollFrame.QuestLogCount end
+    return type(f) == "table" and f.Show and f or nil
+end
+local function TextOf(f)
+    if type(f.Text) == "table" and f.Text.SetText then return f.Text end
+    if f.GetRegions then
+        for _, r in ipairs({ f:GetRegions() }) do
+            if r.GetObjectType and r:GetObjectType() == "FontString" then return r end
+        end
+    end
+    if not f.wxText then
+        f.wxText = f:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+        f.wxText:SetPoint("CENTER", f, "CENTER", 0, 0)
+    end
+    return f.wxText
+end
+function Z.Total(text)
+    local sf = QuestScrollFrame
+    if type(sf) ~= "table" then return end
+    local f = CountFrame()
+    if f then
+        if own then own:Hide() end
+        if not text then return end   -- (off: the game's own as the game has it)
+        if not f:IsShown() then f:Show() end
+        if (f:GetAlpha() or 1) < 1 then f:SetAlpha(1) end
+        TextOf(f):SetText(text)
+        return
+    end
+    if not text then if own then own:Hide() end return end
+    if not own then
+        own = sf:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+        own:SetJustifyH("RIGHT")
+        -- the search box's row (above the list): its middle; at the right end – left of the filter button if it's there
+        local sb, dd = type(sf.SearchBox) == "table" and sf.SearchBox or nil, type(sf.SettingsDropdown) == "table" and sf.SettingsDropdown or nil
+        local ok, p = pcall(function() return dd and dd:GetPoint(1) end)
+        if dd and ok and type(p) == "string" and p:find("RIGHT") then own:SetPoint("RIGHT", dd, "LEFT", -6, 0)
+        elseif sb then own:SetPoint("LEFT", sb, "RIGHT", dd and 30 or 8, 0)
+        else own:SetPoint("BOTTOMRIGHT", sf, "TOPRIGHT", -6, 10) end
+    end
+    own:SetText(text)
+    own:Show()
+end
+
 -- the zones' headers in the quest log: each its line, right of its name (left of the game's +/- when it's there)
 function Z.Paint()
     local sf = QuestScrollFrame
-    local pool = type(sf) == "table" and sf.headerFramePool
-    if not (type(pool) == "table" and pool.EnumerateActive) then return end
+    if type(sf) ~= "table" then return end
     local on = Z.On()
-    local byIndex, byTitle = {}, {}
-    if on then byIndex, byTitle = Z.Count() end
+    local byIndex, byTitle, total = {}, {}, nil
+    if on then byIndex, byTitle, total = Z.Count() end
+    Z.Total(on and Z.TotalText(total, Z.Max()) or nil)
+    local pool = sf.headerFramePool
+    if not (type(pool) == "table" and pool.EnumerateActive) then return end
     for button in pool:EnumerateActive() do
         local label, s = Label(button), nil
         if on then
@@ -135,6 +208,60 @@ function Z.Paint()
             tag:SetShown(text ~= nil)
         end
     end
+end
+
+-- /wx quests dump: where the quest log's top parts are (the map open on the quest log) – into the saved settings
+-- (questDump), to place the count by
+function Z.Dump(say)
+    local out = {}
+    local function R(v) v = N(v) return v and math.floor(v + 0.5) or "?" end
+    local function Line(name, f)
+        if type(f) ~= "table" then out[#out + 1] = name .. " | none" return end
+        local ok, l, r, t, b = pcall(function() return f:GetLeft(), f:GetRight(), f:GetTop(), f:GetBottom() end)
+        local pts = {}
+        for i = 1, (f.GetNumPoints and f:GetNumPoints() or 0) do
+            local okP, p, rel, rp, x, y = pcall(f.GetPoint, f, i)
+            if okP then
+                local rn = type(rel) == "table" and (rel.GetName and Plain(rel:GetName()) or (rel == f:GetParent() and "parent")
+                    or (rel.GetParentKey and Plain(rel:GetParentKey())) or (rel.GetObjectType and rel:GetObjectType())) or tostring(rel)
+                pts[#pts + 1] = ("%s %s %s %s %s"):format(tostring(p), tostring(rn), tostring(rp), R(x), R(y))
+            end
+        end
+        local text = ""
+        if f.GetObjectType and f:GetObjectType() == "FontString" then text = " | \"" .. tostring(Plain(f:GetText())) .. "\"" end
+        out[#out + 1] = ("%s | %s,%s,%s,%s | %s | alpha %s%s | %s"):format(name, ok and R(l) or "?", ok and R(r) or "?", ok and R(t) or "?",
+            ok and R(b) or "?", Plain(f:IsShown()) and "shown" or "hidden", tostring(Plain(f:GetAlpha())), text, table.concat(pts, " · "))
+    end
+    local sf = QuestScrollFrame
+    Line("QuestMapFrame", QuestMapFrame)
+    Line("QuestsFrame", QuestMapFrame and QuestMapFrame.QuestsFrame)
+    Line("QuestScrollFrame", sf)
+    if type(sf) == "table" then
+        Line("SearchBox", sf.SearchBox)
+        Line("SettingsDropdown", sf.SettingsDropdown)
+        Line("BorderFrame", sf.BorderFrame)
+        Line("Contents", sf.Contents)
+        if type(sf.Contents) == "table" then Line("StoryHeader", sf.Contents.StoryHeader) end
+    end
+    local c = CountFrame()
+    Line("QuestLogCount", c)
+    if c then Line("QuestLogCount text", TextOf(c)) end
+    Line("WatchX count", own)
+    local pool = type(sf) == "table" and sf.headerFramePool
+    local n = 0
+    if type(pool) == "table" and pool.EnumerateActive then
+        for b in pool:EnumerateActive() do
+            n = n + 1
+            if n <= 2 then
+                Line("header " .. n, b)
+                Line("header " .. n .. " text", Label(b))
+                Line("header " .. n .. " +/-", b.CollapseButton)
+                Line("header " .. n .. " WatchX", b.wxZone)
+            end
+        end
+    end
+    db().questDump = out
+    say(("Quest log: %d lines written – /reload, then the saved settings (questDump)."):format(#out))
 end
 
 -- ---------------------------------------------------------------- every zone shut until you open it

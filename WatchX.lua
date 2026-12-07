@@ -6413,6 +6413,8 @@ local function OnSlash(input)
         ns.PlateDemo()
     elseif cmd == "bags" or cmd == "bag" then
         if ns.BagsSlash then ns.Safe("bags", ns.BagsSlash) end
+    elseif (cmd == "quests" or cmd == "quest") and rest == "dump" then
+        if ns.QuestZones then ns.Safe("quest zones", ns.QuestZones.Dump, Print) end
     elseif cmd == "ranged" then
         if ns.MobRange then ns.Safe("ranged mobs", ns.MobRange.Slash, rest, Print) end
     elseif cmd == "hp" or cmd == "health" then
