@@ -402,6 +402,44 @@ check(ev('said("pictures of the minimap")') and any(l.startswith("MinimapCluster
       "/wx dark map: the minimap's pictures, a global one with where it is")
 check(not any("LibDBIcon10_Questie" in l or "TrackingBorder" in l for l in m), "…not an addon's button")
 
+# 16) the minimap: the sun (its day cycle) and the zoom buttons keep their colours, the ring round the sun grey
+check(ev('NS.DarkGame.AtlasKind("UI-HUD-Minimap-DayCycle")') == "daycycle" and ev('NS.DarkGame.AtlasKind("UI-HUD-Minimap-Zoom-In")') == "zoom"
+      and ev('NS.DarkGame.AtlasKind("UI-HUD-Minimap-Zoom-Out-Down")') == "zoom" and ev('NS.DarkGame.AtlasKind("UI-HUD-Minimap-Frame-Cycle")') == "frame",
+      "the minimap's sun and zoom buttons keep their colours; the ring round the sun grey")
+
+# 17) the minimap's north arrow: the ring grey, the strip above it (the arrow's tip) laid over in its own colour –
+# WatchX's own, never greyed; not with a turning minimap; off: gone, on: back
+ex(r"""
+function methods:SetTexCoord(...) self.__tc = { ... } end
+C_Texture = { GetAtlasInfo = function(a) if a == "UI-HUD-Minimap-Frame" then
+    return { width = 215, height = 226, leftTexCoord = 0.1, rightTexCoord = 0.5, topTexCoord = 0.2, bottomTexCoord = 0.6 } end end }
+MinimapBackdrop = CreateFrame("Frame", "MinimapBackdrop", MinimapCluster)
+MinimapCompassTexture = MinimapBackdrop:CreateTexture(); MinimapCompassTexture.__name = "MinimapCompassTexture"
+MinimapCompassTexture:SetAtlas("UI-HUD-Minimap-Frame"); MinimapCompassTexture:SetDrawLayer("OVERLAY", 2)
+MinimapCompassTexture.__w, MinimapCompassTexture.__h = 253, 253
+NS.DarkGame.All(); tick(0.5, 0.05)
+""")
+check(grey("MinimapCompassTexture"), "the minimap's ring (its north arrow in it): grey")
+n = ev('NS.DarkGame.north')
+tc = ev('{ unpack(NS.DarkGame.north.__tc) }')
+tc = list(tc.values()) if tc else []
+f = 11 / 226
+check(n is not None and ev('NS.DarkGame.north:IsShown()') and len(tc) == 4 and abs(tc[3] - (0.2 + 0.4 * f)) < 1e-6 and tc[0] == 0.1 and tc[1] == 0.5 and tc[2] == 0.2
+      and abs(ev('NS.DarkGame.north:GetHeight()') - 253 * f) < 1e-6 and ev('NS.DarkGame.north:GetAtlas()') == "UI-HUD-Minimap-Frame"
+      and ev('select(2, NS.DarkGame.north:GetDrawLayer())') == 3,
+      "…its north arrow: the strip above the ring laid over it (%s)" % [round(x, 3) for x in tc])
+check(plain("NS.DarkGame.north") and ev('NS.DarkGame.Why(NS.DarkGame.north, MinimapBackdrop)') == "WatchX's own", "…in its own colour, WatchX's own (never greyed)")
+ex('local g = GetCVar; GetCVar = function(k) if k == "rotateMinimap" then return "1" end return g(k) end; fire("CVAR_UPDATE", "rotateMinimap")')
+check(not ev('NS.DarkGame.north:IsShown()'), "a turning minimap: no arrow laid over (the ring turns)")
+ex('GetCVar = function(k) if k == "rotateMinimap" then return "0" end return nil end; fire("CVAR_UPDATE", "rotateMinimap")')
+check(ev('NS.DarkGame.north:IsShown()'), "…back to still: the arrow again")
+ex('MinimapCompassTexture:Hide()')
+check(not ev('NS.DarkGame.north:IsShown()'), "…the ring hidden: the arrow too")
+ex('MinimapCompassTexture:Show(); SlashCmdList.WATCHX("dark off")')
+check(not ev('NS.DarkGame.north:IsShown()') and plain("MinimapCompassTexture"), "/wx dark off: the ring back, no arrow laid over")
+ex('SlashCmdList.WATCHX("dark on"); tick(0.5, 0.05)')
+check(ev('NS.DarkGame.north:IsShown()') and grey("MinimapCompassTexture"), "/wx dark on: grey ring, the arrow in its colour again")
+
 errs = errors(ev)
 check(len(errs) == 0, "no Lua errors " + (str(errs[0])[:400] if errs else ""))
 serrs = list(ev('SAFEERRS').values()) if ev('SAFEERRS') else []

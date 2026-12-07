@@ -112,7 +112,7 @@ local FAMILY = { "^ui%-hud%-actionbar%-", "^ui%-hud%-unitframe%-", "^ui%-frame%-
     "^bag%-", "^ui%-panel", "^auctionhouse%-", "^professions%-", "^ui%-hud%-micromenu%-buttonbg", "^chatbubble" }
 -- … unless they're a glow, a fill, a state's light
 local NEVER = { "glow", "highlight", "selected", "mouseover", "hover", "flash", "mask", "shadow", "fill", "status", "spark",
-    "flipbook", "anim", "pulse", "%-bar%-", "mail", "tracking", "calendar", "craftingorder", "eye" }
+    "flipbook", "anim", "pulse", "%-bar%-", "mail", "tracking", "calendar", "craftingorder", "eye", "daycycle", "zoom" }
 -- any other atlas keeps its colour with one of these in its name; the rest take the grey
 local ATLAS_KEEP = { "icon", "portrait", "glow", "highlight", "selected", "flash", "mask", "shadow", "shine", "sheen", "spark",
     "particle", "swirl", "poi", "waypoint", "splash", "preview", "thumbnail", "illustration", "tutorial", "loadingscreen",
@@ -390,6 +390,46 @@ local function PlatePaint(plate)
         end
     end
 end
+-- ---------------------------------------------------------------- the minimap's north arrow
+-- The ring round the minimap is one picture, its north arrow on top: the ring grey, the arrow in its own colour – a
+-- copy of only the strip above the ring (the arrow's tip: nothing else is drawn there) laid over it, WatchX's own.
+-- Not with a turning minimap (the ring turns then).
+local north
+function D.North()
+    local c = rawget(_G, "MinimapCompassTexture")
+    local atlas = type(c) == "table" and c.GetAtlas and c:GetAtlas()
+    local info, w, h
+    if D.On() and type(atlas) == "string" and not Secret(atlas) and atlas ~= "" and c:IsShown()
+        and not (GetCVar and GetCVar("rotateMinimap") == "1") and C_Texture and C_Texture.GetAtlasInfo then
+        local ok, i = pcall(C_Texture.GetAtlasInfo, atlas)
+        info = ok and type(i) == "table" and i or nil
+        w, h = info and tonumber(info.width), info and tonumber(info.height)
+    end
+    if not (w and h and h > w and info.topTexCoord and info.bottomTexCoord) then
+        if north then north:Hide() end
+        return
+    end
+    local f = (h - w) / h
+    if not north then
+        north = c:GetParent():CreateTexture(nil, "OVERLAY")
+        own[north] = true
+        D.north = north
+        for _, m in ipairs({ "Show", "Hide", "SetShown" }) do
+            pcall(hooksecurefunc, c, m, function() if not busy then ns.Safe("dark game", D.North) end end)
+        end
+    end
+    local layer, sub = c:GetDrawLayer()
+    north:SetDrawLayer(layer or "OVERLAY", math.min(7, (tonumber(sub) or 0) + 1))
+    north:SetAtlas(atlas)
+    local top, bottom = info.topTexCoord, info.bottomTexCoord
+    north:SetTexCoord(info.leftTexCoord or 0, info.rightTexCoord or 1, top, top + (bottom - top) * f)
+    north:ClearAllPoints()
+    north:SetPoint("TOPLEFT", c, "TOPLEFT")
+    north:SetPoint("TOPRIGHT", c, "TOPRIGHT")
+    north:SetHeight(c:GetHeight() * f)
+    north:Show()
+end
+
 -- a plate shown: greyed if it's new (in a fight too – a lookup, once a plate's done)
 function D.PlateShown(unit)
     local ok, plate = pcall(C_NamePlate.GetNamePlateForUnit, unit)
@@ -588,6 +628,7 @@ function D.All()
     end
     if L then D.ApplyList() end
     D.Plates()
+    D.North()
 end
 -- every picture back as it was
 function D.Restore()
@@ -597,6 +638,7 @@ function D.Restore()
     wipe(done)
     wipe(tried)
     wipe(plated)
+    if north then north:Hide() end
     for t in pairs(tinted) do pcall(Untint, t) end
 end
 function D.Count() local c = 0 for _ in pairs(tinted) do c = c + 1 end return c end
@@ -634,6 +676,7 @@ ev:RegisterEvent("PLAYER_ENTERING_WORLD")
 pcall(ev.RegisterEvent, ev, "LOADING_SCREEN_DISABLED")
 ev:RegisterEvent("ADDON_LOADED")
 pcall(ev.RegisterEvent, ev, "NAME_PLATE_UNIT_ADDED")
+pcall(ev.RegisterEvent, ev, "CVAR_UPDATE")
 ev:SetScript("OnEvent", function(_, event, a1, a2)
     if event == "PLAYER_ENTERING_WORLD" then
         -- only as you log in or /reload (the first time, if the game doesn't say which): any other loading screen keeps
@@ -652,6 +695,10 @@ ev:SetScript("OnEvent", function(_, event, a1, a2)
     end
     if not D.On() then return end
     if event == "NAME_PLATE_UNIT_ADDED" then D.PlateShown(a1) return end
+    if event == "CVAR_UPDATE" then   -- (the minimap set to turn, or not: the north arrow)
+        if type(a1) == "string" and not Secret(a1) and a1:lower():find("rotate") then ns.Safe("dark game", D.North) end
+        return
+    end
     if event == "LOADING_SCREEN_DISABLED" then
         if not D.fresh then return end
         D.fresh = false
