@@ -17119,6 +17119,7 @@ do (function()
             fr:ClearAllPoints()
             LoadPoint(fr, "rangePoint", { "CENTER", "CENTER", 0, -120 })
         end
+        shown = nil   -- (its width may be new: the words fitted to it again)
     end
     function ns.SetRangeAttach(on)
         db().rangeAttach = on and true or false
@@ -17174,6 +17175,7 @@ do (function()
         fr.big:SetPoint("CENTER", fr.fill, "CENTER", 0, 0)
         do local file = fr.big:GetFont(); if file then fr.big:SetFont(file, 15, "OUTLINE") end end
         fr.big:SetWordWrap(false)
+        fr.themSize = select(2, fr.them:GetFont()) or 10
         fr.big:Hide()
         fr:RegisterForDrag("LeftButton")
         ns.MoveHover(fr)
@@ -17213,6 +17215,16 @@ do (function()
     ns.RANGE_BLOCK = { ["Melee"] = { "MELEE RANGE", 0.13, 0.40, 0.85 }, ["In range"] = { "IN RANGE", 0.09, 0.58, 0.15 },
         ["Dead zone"] = { "DEAD ZONE", 0.74, 0.09, 0.09 }, ["Out of range"] = { "OUT OF RANGE", 0.30, 0.30, 0.30 },
         ["Distance"] = { "DISTANCE", 0.30, 0.30, 0.30 } }
+    -- a text no wider than its room: its size made smaller till it fits (on the target frame the box is as wide as
+    -- its name bar – "IN RANGE  28–30 yd" ran out over its sides)
+    local function FitText(fs, base, room)
+        local file, _, flags = fs:GetFont()
+        if not file then return end
+        fs:SetFont(file, base, flags)
+        local w = fs:GetStringWidth() or 0
+        if room and w > room and w > 0 then fs:SetFont(file, math.max(8, math.floor(base * room / w)), flags) end
+    end
+    ns.RangeFitText = FitText   -- (tests)
     local function Paint(you, them)
         if not fr then Build() end
         local block = ns.RangeBlock()
@@ -17227,6 +17239,7 @@ do (function()
         fr.them:ClearAllPoints()
         if not block then
             fr.strip:Hide()
+            FitText(fr.them, fr.themSize or 10, nil)
             local w = math.max(fr.you:GetStringWidth() or 0, them and fr.them:GetStringWidth() or 0)
             fr.them:SetPoint("TOP", fr.you, "BOTTOM", 0, -3)
             if fr.attached then fr:SetHeight(them and 38 or 24)   -- (on the target frame: as wide as its name bar)
@@ -17240,6 +17253,10 @@ do (function()
         local h = 32
         fr.strip:SetShown(them ~= nil)
         if them then fr.them:SetPoint("CENTER", fr.strip, "CENTER", 0, 0); h = h + 18 end
+        -- on the target frame: its width is the name bar's – the words made smaller to fit; else the box fits them
+        local room = fr.attached and math.max(20, (fr:GetWidth() or 200) - 14) or nil
+        FitText(fr.big, 15, room)
+        FitText(fr.them, fr.themSize or 10, room)
         local w = math.max(fr.big:GetStringWidth() or 0, them and fr.them:GetStringWidth() or 0)
         if fr.attached then fr:SetHeight(h)
         else fr:SetSize(math.max(200, w + 30), h) end

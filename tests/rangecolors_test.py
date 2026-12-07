@@ -140,6 +140,18 @@ check(ev('NS.db.rangeLook') == "classic", "its settings: Look – Classic picked
 ex('PICK(WatchXRangeOptions.look, "Block")')
 check(ev('NS.db.rangeLook') is None, "…Block: nothing kept")
 
+# on the target frame (its width the name bar's): the words made smaller to fit, not out over its sides
+ex(r'''
+WatchXRange.big.SetFont = function(self, f, size, fl) self.__size = size end
+WatchXRange.attached = true; WatchXRange:SetWidth(150)
+''')
+ex('DIST = 25; NS.UpdateRange()')
+print("    on the target frame: %s at %s" % (ev('blk()'), ev('WatchXRange.big.__size')))
+check(ev('WatchXRange.big.__size') < 15 and ev('WatchXRange:GetWidth()') == 150, "on the target frame: its words smaller to fit its width (%s)" % ev('WatchXRange.big.__size'))
+ex('WatchXRange.attached = nil; NS.RangePlace(); DIST = 15; NS.UpdateRange()')
+check(ev('WatchXRange.big.__size') == 15, "where you put it: full size, the box as wide as they need")
+ex('WatchXRange.big.SetFont = nil')
+
 # 7) item checks: an item's reach (its spell's, as the game has it) adds a step between your spells' – enemies only
 ex(r'''
 ITEMSPELL = { [835] = 9001, [1191] = 9002, [2091] = 9003 }
