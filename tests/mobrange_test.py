@@ -1,0 +1,129 @@
+# Ranged mobs marked: a small mark right of a mob's nameplate when it fights from afar – a bow (shoots, throws), a
+# bolt (casts). Known by its kind (the game's caster class), its name (whole words: Archer, Geomancer … – not the "seer"
+# in Overseer), or once seen with a cast bar or shooting – kept by its NPC ID (every one of its kind, all characters);
+# a paladin mob's cast (a heal) doesn't count; a melee mob: no mark. Players, pets and friendly ones: never. Not
+# listened to in battlegrounds. Off: every mark gone. /wx ranged: what they mean; forget: what was learned, gone.
+import sys
+from harness import load, errors
+
+STUBS = r'''
+-- the mobs (nameplate units): GUID, name, class – and what kind of unit
+UNITS = {
+    nameplate1 = { guid = "Creature-0-1-2-3-100-0001", name = "Defias Pathstalker", class = "WARRIOR" },
+    nameplate2 = { guid = "Creature-0-1-2-3-200-0002", name = "Kobold Tunneler", class = "MAGE" },
+    nameplate3 = { guid = "Creature-0-1-2-3-300-0003", name = "Riverpaw Archer", class = "WARRIOR" },
+    nameplate4 = { guid = "Player-1-0002", name = "Gankalot", class = "ROGUE", player = true },
+    nameplate5 = { guid = "Creature-0-1-2-3-500-0005", name = "Stormwind Guard", class = "WARRIOR", friend = true },
+    nameplate6 = { guid = "Creature-0-1-2-3-600-0006", name = "Defias Overseer", class = "WARRIOR" },
+    nameplate7 = { guid = "Creature-0-1-2-3-700-0007", name = "Scarlet Paladin", class = "PALADIN" },
+    nameplate8 = { guid = "Creature-0-1-2-3-800-0008", name = "Murloc Forager", class = "WARRIOR" },
+    nameplate9 = { guid = "Creature-0-1-2-3-100-0009", name = "Defias Pathstalker", class = "WARRIOR" },
+    nameplate10 = { guid = "Creature-0-1-2-3-900-0010", name = "Gnoll Geomancer", class = "WARRIOR" },
+}
+local baseGUID, baseName, baseClass = UnitGUID, UnitName, UnitClass
+function UnitGUID(u) local d = UNITS[u] if d then return d.guid end return baseGUID(u) end
+function UnitName(u) local d = UNITS[u] if d then return d.name end return baseName(u) end
+function UnitClass(u) local d = UNITS[u] if d then return d.class, d.class end return baseClass(u) end
+function UnitIsPlayer(u) local d = UNITS[u] return d and d.player or false end
+function UnitPlayerControlled(u) local d = UNITS[u] return d and d.player or false end
+function UnitCanAttack(a, u) local d = UNITS[u] return d ~= nil and not d.friend end
+-- their nameplates: a health bar on each
+PLATES = {}
+for u in pairs(UNITS) do
+    local p = CreateFrame("Frame", nil, UIParent)
+    p.namePlateUnitToken = u
+    p.UnitFrame = CreateFrame("Frame", nil, p); p.UnitFrame.healthBar = CreateFrame("StatusBar", nil, p.UnitFrame)
+    PLATES[u] = p
+end
+C_NamePlate = { GetNamePlateForUnit = function(u) return PLATES[u] end,
+    GetNamePlates = function() local t = {} for _, p in pairs(PLATES) do t[#t + 1] = p end return t end }
+-- spells by ID: a shot and a fireball
+local SPELLS = { [6660] = "Shoot", [133] = "Fireball", [635] = "Holy Light", [78] = "Heroic Strike" }
+C_Spell.GetSpellName = function(id) return SPELLS[id] end
+'''
+lua, ex, ev = load(STUBS)
+fails = []
+def check(cond, what):
+    print(("ok   " if cond else "FAIL ") + what)
+    if not cond: fails.append(what)
+
+ex(r'''
+function mark(u) local f for _, c in ipairs(FRAMES) do if c.__parent == PLATES[u] and c.icon then f = c end end
+    if f and f:IsShown() then return f.kind end return "none" end
+function said(s) for _, l in ipairs(CHATLINES) do if tostring(l):find(s, 1, true) then return true end end return false end
+''')
+def mark(u): return ev('mark("%s")' % u)
+def add(*us):
+    for u in us: ex('fire("NAME_PLATE_UNIT_ADDED", "%s")' % u)
+
+# 1) as their nameplates come: by kind and by name
+add(*["nameplate%d" % i for i in range(1, 11)])
+check(mark("nameplate2") == "cast", "a mob of the caster kind (class mage): a bolt at once")
+check(mark("nameplate3") == "bow", "\"Riverpaw Archer\": a bow (its name)")
+check(mark("nameplate10") == "cast", "\"Gnoll Geomancer\": a bolt (its name)")
+check(mark("nameplate1") == "none" and mark("nameplate8") == "none", "a melee mob (not known): no mark")
+check(mark("nameplate6") == "none", "\"Defias Overseer\": no mark (a whole word – not the seer in Overseer)")
+check(mark("nameplate4") == "none" and mark("nameplate5") == "none", "a player, a friendly guard: never")
+p = ev('{ (function() for _, c in ipairs(FRAMES) do if c.__parent == PLATES.nameplate3 and c.icon then return c:GetPoint(1) end end end)() }')
+check(p[1] == "LEFT" and p[3] == "RIGHT" and ev('select(2, (function() for _, c in ipairs(FRAMES) do if c.__parent == PLATES.nameplate3 and c.icon then return c end end end)():GetPoint(1)) == PLATES.nameplate3.UnitFrame.healthBar'),
+      "…right of the health bar")
+
+# 2) seen with a cast bar: a Shoot – a bow; a Fireball – a bolt; kept for its kind (another of them: marked at once)
+ex('fire("UNIT_SPELLCAST_START", "nameplate1", "Cast-3-1-0-7-6660-0001", 6660)')
+check(mark("nameplate1") == "bow", "a Defias Pathstalker seen casting Shoot: a bow at once")
+check(mark("nameplate9") == "none", "(another one already up: when its nameplate comes again)")
+add("nameplate9")
+check(mark("nameplate9") == "bow", "…another of its kind: a bow too (kept by its NPC ID)")
+check(ev('NS.db.mobRanged[100]') == "bow", "…kept for all your characters")
+# the spell hidden: read from the cast's GUID
+ex('SECRET[133] = true; fire("UNIT_SPELLCAST_START", "nameplate8", "Cast-3-1-0-7-133-0002", 133); SECRET[133] = nil')
+check(mark("nameplate8") == "cast", "a Murloc Forager seen casting a Fireball (the spell hidden, read from the cast): a bolt")
+
+# 3) a paladin mob's cast (a heal): no mark; an instant melee hit: no mark; an instant shot: a bow
+ex('fire("UNIT_SPELLCAST_START", "nameplate7", "Cast-3-1-0-7-635-0003", 635)')
+check(mark("nameplate7") == "none", "a paladin mob's Holy Light (at your side): no mark")
+ex('fire("UNIT_SPELLCAST_SUCCEEDED", "nameplate6", "Cast-3-1-0-7-78-0004", 78)')
+check(mark("nameplate6") == "none", "an instant Heroic Strike: no mark")
+ex('fire("UNIT_SPELLCAST_SUCCEEDED", "nameplate6", "Cast-3-1-0-7-6660-0005", 6660)')
+check(mark("nameplate6") == "bow", "an instant Shoot: a bow")
+
+# 4) a player's cast: not looked at
+ex('fire("UNIT_SPELLCAST_START", "nameplate4", "Cast-3-1-0-7-133-0006", 133)')
+check(mark("nameplate4") == "none" and ev('NS.db.mobRanged["Gankalot"]') is None, "a player's cast: not looked at")
+
+# 5) a nameplate gone, its plate used for a player: no mark left over
+ex('fire("NAME_PLATE_UNIT_REMOVED", "nameplate3")')
+check(mark("nameplate3") == "none", "a nameplate gone: its mark gone")
+
+# 6) off: every mark gone, nothing learned; on: back
+ex('NS.MobRange.Set(false)')
+check(all(mark("nameplate%d" % i) == "none" for i in range(1, 11)), "off: every mark gone")
+ex('fire("UNIT_SPELLCAST_START", "nameplate2", "Cast-3-1-0-7-133-0007", 133)')
+check(ev('NS.db.mobRanged[200]') is None, "…and nothing learned")
+ex('NS.MobRange.Set(true)')
+check(mark("nameplate2") == "cast" and mark("nameplate1") == "bow", "on: the marks back")
+
+# 7) a battleground: the casts not listened to
+ex('IsInInstance = function() return true, "pvp" end; fire("PLAYER_ENTERING_WORLD", false, false)')
+ex('fire("UNIT_SPELLCAST_START", "nameplate8", "Cast-3-1-0-7-6660-0008", 6660); fire("UNIT_SPELLCAST_START", "nameplate6", "Cast-3-1-0-7-133-0009", 133)')
+check(ev('NS.db.mobRanged[600]') == "bow", "(learned before)")
+ex('NS.db.mobRanged[600] = nil; fire("UNIT_SPELLCAST_START", "nameplate6", "Cast-3-1-0-7-133-0009", 133)')
+check(ev('NS.db.mobRanged[600]') is None, "in a battleground: the casts not listened to")
+ex('IsInInstance = function() return false, "none" end; fire("PLAYER_ENTERING_WORLD", false, false)')
+
+# 8) /wx ranged: what they mean; forget
+ex('CHATLINES = {}; SlashCmdList.WATCHX("ranged")')
+check(ev('said("shoots or throws")') and ev('said("on")'), "/wx ranged: what the marks mean, on")
+ex('CHATLINES = {}; SlashCmdList.WATCHX("ranged forget")')
+check(ev('said("forgotten")') and ev('next(NS.db.mobRanged) == nil'), "/wx ranged forget: what was learned, gone")
+check(mark("nameplate1") == "none" and mark("nameplate2") == "cast", "…the learned marks gone, the kind's and name's kept")
+ex('SlashCmdList.WATCHX("ranged off")')
+check(ev('NS.db.mobRange') is False and mark("nameplate2") == "none", "/wx ranged off")
+ex('SlashCmdList.WATCHX("ranged on")')
+
+errs = errors(ev)
+check(len(errs) == 0, "no Lua errors " + (str(errs[0])[:400] if errs else ""))
+serrs = list(ev('SAFEERRS').values()) if ev('SAFEERRS') else []
+check(len(serrs) == 0, "no errors caught by WatchX " + (str(serrs[0])[:300] if serrs else ""))
+print("ranged mobs:", "ALL PASSED" if not fails else "%d FAILED" % len(fails))
+sys.exit(1 if fails else 0)

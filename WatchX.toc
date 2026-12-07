@@ -40,3 +40,5 @@ Profiles.lua
 DarkList.lua
 DarkGame.lua
 GameWindows.lua
+QuestZones.lua
+MobRange.lua

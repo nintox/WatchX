@@ -1,0 +1,122 @@
+# The quest log by zone: each zone's header in the game's quest log says its quests, then the XP of those ready to
+# hand in / of all of them – "2 quests · 450/1.7k" – green when one there is ready to hand in (a quest with nothing to
+# do counts as ready); at max level (no XP) just the quests. Every zone shut as you log in (from the bottom), a new one
+# as it comes – one you opened stays open; never in a fight (after it). Each off on its own.
+import sys
+from harness import load, errors
+
+STUBS = r'''
+function hooksecurefunc(a, b, c)
+    local t, k, fn = a, b, c
+    if type(a) == "string" then t, k, fn = _G, a, b end
+    local orig = type(t) == "table" and t[k]
+    if type(orig) ~= "function" then return end
+    t[k] = function(...) local r = { orig(...) }; fn(...); return unpack(r) end
+end
+-- the log: Elwynn (a quest done, one not), Westfall (one with nothing to do: ready), …
+LOG = {
+    { isHeader = true, title = "Elwynn Forest" },
+    { questID = 11 }, { questID = 12 },
+    { isHeader = true, title = "Westfall" },
+    { questID = 21 },
+}
+XP = { [11] = 450, [12] = 1200, [21] = 2700, [31] = 900 }
+DONE = { [11] = true }
+GOALS = { [11] = 1, [12] = 2, [21] = 0, [31] = 1 }
+C_QuestLog = {
+    GetNumQuestLogEntries = function() return #LOG end,
+    GetInfo = function(i) local e = LOG[i]; if not e then return nil end
+        return { isHeader = e.isHeader or false, title = e.title or ("Quest " .. tostring(e.questID)), questID = e.questID or 0,
+                 isCollapsed = e.isCollapsed or false, isHidden = false } end,
+    IsComplete = function(id) return DONE[id] == true end,
+    IsFailed = function() return false end,
+    GetNumQuestObjectives = function(id) return GOALS[id] or 1 end,
+}
+function GetQuestLogRewardXP(id) return XP[id] or 0 end
+SHUT = {}
+function CollapseQuestHeader(i) SHUT[#SHUT + 1] = i; LOG[i].isCollapsed = true end
+-- the quest log's list: a header button for each zone (the game's pool)
+QuestScrollFrame = CreateFrame("Frame", "QuestScrollFrame", UIParent)
+local active = {}
+QuestScrollFrame.headerFramePool = { EnumerateActive = function() local i = 0 return function() i = i + 1 return active[i] end end }
+function QuestLogQuests_Update()
+    for i = #active, 1, -1 do active[i] = nil end
+    for i, e in ipairs(LOG) do if e.isHeader then
+        local b = HEADERS[i]
+        if not b then
+            b = CreateFrame("Button", nil, QuestScrollFrame)
+            b.ButtonText = b:CreateFontString(); b.ButtonText:SetPoint("LEFT", b, "LEFT", 20, 0)
+            b.CollapseButton = CreateFrame("Button", nil, b); b.CollapseButton:SetPoint("RIGHT", b, "RIGHT", -4, 0)
+            HEADERS[i] = b
+        end
+        b.questLogIndex = i
+        b.ButtonText:SetText(e.title)
+        active[#active + 1] = b
+    end end
+end
+HEADERS = {}
+'''
+lua, ex, ev = load(STUBS)
+fails = []
+def check(cond, what):
+    print(("ok   " if cond else "FAIL ") + what)
+    if not cond: fails.append(what)
+
+def shut(i): return ev('LOG[%d].isCollapsed == true' % i)
+def tag(i): return ev('HEADERS[%d] and HEADERS[%d].wxZone and HEADERS[%d].wxZone:IsShown() and HEADERS[%d].wxZone:GetText()' % (i, i, i, i))
+
+# 1) logged in: every zone shut, from the bottom up
+check(shut(1) and shut(4), "logged in: every zone shut")
+check(list(ev('SHUT').values()) == [4, 1], "…from the bottom up (the ones above keep their place)")
+
+# 2) the quest log shown: each zone's line
+ex('QuestLogQuests_Update()')
+print("    Elwynn: %r · Westfall: %r" % (tag(1), tag(4)))
+check(tag(1) == "|cff40ff402 quests  ·  450/1.7k|r", "Elwynn: 2 quests, 450 of 1.7k XP ready – green (one done)")
+check(tag(4) == "|cff40ff401 quest  ·  2.7k/2.7k|r", "Westfall: a quest with nothing to do counts as ready – green")
+DONE_NONE = 'GOALS[21] = 1; QuestLogQuests_Update()'
+ex(DONE_NONE)
+check(tag(4) == "|cffc8c8c81 quest  ·  0/2.7k|r", "…none ready: grey, 0 of 2.7k")
+p = ev('{ HEADERS[1].wxZone:GetPoint(1) }')
+check(p[1] == "RIGHT" and ev('select(2, HEADERS[1].wxZone:GetPoint(1)) == HEADERS[1].CollapseButton'), "the line left of the game's +/-")
+ex('HEADERS[4].CollapseButton:ClearAllPoints(); HEADERS[4].CollapseButton:SetPoint("LEFT", HEADERS[4], "LEFT", 2, 0); HEADERS[4].wxZone.by = nil; QuestLogQuests_Update()')
+check(ev('select(2, HEADERS[4].wxZone:GetPoint(1)) == HEADERS[4]'), "…a +/- on the left (another look): the line by the right edge")
+check(ev('(function() for i = 1, HEADERS[1].ButtonText:GetNumPoints() do local p, r = HEADERS[1].ButtonText:GetPoint(i) if p == "RIGHT" and r == HEADERS[1].wxZone then return true end end end)()'),
+      "…the zone's name ends where the line starts")
+
+# 3) you open a zone: it stays open as the log changes
+ex('LOG[1].isCollapsed = false; SHUT = {}; fire("QUEST_LOG_UPDATE"); tick(1, 0.1)')
+check(not shut(1) and len(ev('SHUT')) == 0, "a zone you opened: stays open as the log changes")
+
+# 4) a new zone: shut as it comes; the open one left open
+ex('table.insert(LOG, { isHeader = true, title = "Redridge Mountains" }); table.insert(LOG, { questID = 31 }); fire("QUEST_LOG_UPDATE"); tick(1, 0.1)')
+check(shut(6) and not shut(1), "a new zone: shut as it comes – the one you opened left open")
+
+# 5) in a fight: not then – after it
+ex('COMBAT = true; table.insert(LOG, { isHeader = true, title = "Duskwood" }); table.insert(LOG, { questID = 41 }); fire("QUEST_LOG_UPDATE"); tick(1, 0.1)')
+check(not shut(8), "in a fight: a new zone left as it is")
+ex('COMBAT = false; fire("PLAYER_REGEN_ENABLED"); tick(1, 0.1)')
+check(shut(8), "…shut after the fight")
+
+# 6) a /reload: as they were (nothing shut)
+ex('LOG[4].isCollapsed = false; SHUT = {}; fire("PLAYER_ENTERING_WORLD", false, true); tick(1, 0.1)')
+check(not shut(4) and len(ev('SHUT')) == 0, "a /reload: the zones as they were")
+
+# 7) at max level (no XP): just the quests
+ex('XP = {}; QuestLogQuests_Update()')
+check(tag(1) == "|cff40ff402 quests|r", "no XP (max level): just the quests")
+
+# 8) off: the lines gone; zones not shut
+ex('NS.QuestZones.Set(false); QuestLogQuests_Update()')
+check(not tag(1) and not tag(4), "XP by zone off: the lines gone")
+ex('NS.QuestZones.SetShut(false); table.insert(LOG, { isHeader = true, title = "Wetlands" }); table.insert(LOG, { questID = 51 }); fire("QUEST_LOG_UPDATE"); tick(1, 0.1)')
+check(not shut(10), "zones shut off: a new zone left open")
+ex('NS.QuestZones.SetShut(true)')
+check(shut(1) and shut(4) and shut(10), "…on again: every zone shut at once")
+
+errs = errors(ev)
+check(len(errs) == 0, "no Lua errors " + (str(errs[0])[:400] if errs else ""))
+serrs = list(ev('SAFEERRS').values()) if ev('SAFEERRS') else []
+check(len(serrs) == 0, "no errors caught by WatchX " + (str(serrs[0])[:300] if serrs else ""))
+print("quest zones:", "ALL PASSED" if not fails else "%d FAILED" % len(fails))
+sys.exit(1 if fails else 0)

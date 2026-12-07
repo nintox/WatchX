@@ -5886,6 +5886,8 @@ function ns.BuildNearbySettings()
         function() return db().plateClassSide ~= false end, function(v) db().plateClassSide = v; ns.UpdatePlates() end)
     check("Hide the game's buffs on enemy players", "the game's buff icons left of their health bar (Arcane Intellect …) – mobs and friends keep them",
         function() return db().plateHideBuffs == true end, function(v) db().plateHideBuffs = v; ns.UpdatePlates() end)
+    check("Ranged mobs marked", "a bow (shoots, throws) or a bolt (casts) right of a mob's nameplate – the ones that won't come to you  ·  /wx ranged",
+        function() return db().mobRange ~= false end, function(v) if ns.MobRange then ns.MobRange.Set(v) else db().mobRange = v end end)
     P.size = stepper("Icon size", "12 – 40 · normal 22", function() return ns.PlateSize() end, function(d)
         db().plateSize = math.max(12, math.min(40, ns.PlateSize() + d * 2)); ns.UpdatePlates()
     end)
@@ -11548,6 +11550,10 @@ function ns.BuildLevelSettings()
         function() return db().blizzXPBar ~= false end, function(v) db().blizzXPBar = v; ns.RefreshXPBar() end)
     check("XP an hour on the XP bar", "your XP an hour on the bar – Shift-click it: count again from now (what a farming spot gives)",
         function() return db().xpRateOnBar ~= false end, function(v) db().xpRateOnBar = v; ns.RefreshXPBar() end)
+    check("Quest log: XP by zone", "each zone in the quest log: its quests, then XP ready to hand in / XP in all – green: one there to hand in",
+        function() return db().questZones ~= false end, function(v) if ns.QuestZones then ns.QuestZones.Set(v) else db().questZones = v end end)
+    check("Quest log: zones shut until you open them", "every zone shut as you log in, a new one as it comes – open the ones you want",
+        function() return db().questShut ~= false end, function(v) if ns.QuestZones then ns.QuestZones.SetShut(v) else db().questShut = v end end)
     check("Hide in combat", "the icons (the XP bar stays)",
         function() return db().levelHideCombat ~= false end, function(v) db().levelHideCombat = v end)
     check("Hide in dungeons and raids", nil,
@@ -23333,7 +23339,8 @@ do (function()
           how = { "|cffffd100The WatchX button on the world map|r (top right) – how many are on it; click: what's shown",
                   "|cffffd100Every one's last spot|r – all of them, however old (on that button)",
                   "|cffffd100/wx guild|r – who in your guild shares where they are · |cffffd100Settings > Guild on the map|r",
-                  "|cffffd100Who's online|r – the button beside it: your guild and friends with WatchX, a search on top; click a name, the map turns to them · |cffffd100/wx online|r" },
+                  "|cffffd100Who's online|r – the button beside it: your guild and friends with WatchX, a search on top; click a name, the map turns to them · |cffffd100/wx online|r",
+                  "|cffffd100The quest log|r (on the map) – each zone: its quests, XP ready to hand in / in all (green: one to hand in)" },
           ticks = {
             Tick("KOS and WANTED on the map", "world map and minimap", function() return db().kosMap ~= false end,
                 function(v) db().kosMap = v; if ns.RefreshSeenPins then ns.RefreshSeenPins() end end),
@@ -23342,7 +23349,11 @@ do (function()
             Tick("…share my position", "your guild sees where you are – off: you still see theirs", function() return db().guildShare ~= false end,
                 function(v) if ns.SetGuildShare then ns.SetGuildShare(v) else db().guildShare = v end end),
             Tick("Who's online on the map", "guild and friends with WatchX – click a name: go there", function() return db().whoButton ~= false end,
-                function(v) if ns.SetWhoButton then ns.SetWhoButton(v) else db().whoButton = v end end) } },
+                function(v) if ns.SetWhoButton then ns.SetWhoButton(v) else db().whoButton = v end end),
+            Tick("Quest log: XP by zone", "each zone: its quests, XP ready to hand in / in all – green: one to hand in",
+                function() return db().questZones ~= false end, function(v) if ns.QuestZones then ns.QuestZones.Set(v) else db().questZones = v end end),
+            Tick("…zones shut until you open them", "every zone shut as you log in, a new one as it comes",
+                function() return db().questShut ~= false end, function(v) if ns.QuestZones then ns.QuestZones.SetShut(v) else db().questShut = v end end) } },
         { title = "Your bars", img = "combat",
           text = "Small bars for a fight, each where you put it: your casts, your next swing or wand shot, how much your shield still soaks up, the range to your target and theirs to you – and a warning at low health.",
           how = { "|cffffd100Unlock bars|r (top of the settings) – drag them; they line up with each other · the wheel sizes them",
@@ -23534,7 +23545,8 @@ do (function()
                   "|cffffd100/wx cards|r – the warning cards · |cffffd100/wx setup|r – this guide again",
                   "|cffffd100/wx new|r – what's new (shown once after each update)",
                   "|cffffd100The game's windows|r – drag Character, Talents … where you like · |cffffd100Shift-right-click|r one or |cffffd100/wx snapback|r: back",
-                  "|cffffd100/wx bags|r – the game's bags open, unlocked: drag them where you want them" },
+                  "|cffffd100/wx bags|r – the game's bags open, unlocked: drag them where you want them",
+                  "|cffffd100/wx ranged|r – what the ranged mobs' marks mean · |cffffd100/wx ranged forget|r – what WatchX learned of them, gone" },
           ticks = {
             Tick("WatchX's minimap button", "click: the Enemies window · right-click: settings", function() return not (db().minimap and db().minimap.hide) end,
                 function(v) if ns.SetMinimapShown then ns.SetMinimapShown(v) end end),
@@ -23546,6 +23558,8 @@ do (function()
                 function(v) if ns.SetMoveWindows then ns.SetMoveWindows(v) else db().moveWindows = v end end),
             Tick("Bags where you put them", "the game's own bags: drag one by its title anywhere – they open there",
                 function() return db().bagMove == true end, function(v) if ns.BagsSet then ns.BagsSet(v) else db().bagMove = v end end),
+            Tick("Ranged mobs marked", "a bow or a bolt by a mob's nameplate when it fights from afar",
+                function() return db().mobRange ~= false end, function(v) if ns.MobRange then ns.MobRange.Set(v) else db().mobRange = v end end),
             Tick("The game's settings follow you", "combat text, nameplates, camera … the same on all your PCs",
                 function() return db().gameSync ~= false end,
                 function(v) if ns.GameSync then ns.GameSync.Set(v) else db().gameSync = v end end) } },
@@ -23787,6 +23801,10 @@ do (function()
               "Interface\\Icons\\INV_Misc_Food_54", function() if ns.OpenWindow then ns.OpenWindow("gear") end end },
             { "Procs under your bags, the map's strip on its title", "A proc or trinket icon no longer covers a bag or window you open – it sits under them (above while unlocked, to place it). And with Move the game's windows on, the map's strip to drag it by – and its back arrow – sit on its title bar, beside the close button, not floating above it.",
               "Interface\\Icons\\INV_Misc_Map_01", function() if ns.OpenSettings then ns.OpenSettings() end end },
+            { "The quest log by zone", "Each zone in the game's quest log (on the map) says what's in it: how many quests, then the XP of those ready to hand in and of all of them – 5 quests · 3.2k/9.6k – green when one there is ready to hand in. And every zone is shut as you log in, a new one too as it comes: open the ones you want. Each on its own in Settings > XP boosts.",
+              "Interface\\Icons\\INV_Misc_Book_08", function() if ns.OpenWindow then ns.OpenWindow("level") end end },
+            { "Ranged mobs marked", "A small mark right of a mob's nameplate when it fights from afar – a bow for one that shoots or throws, a bolt for one that casts – the ones that won't come to you when you pull. WatchX knows them by their kind (the game's casters), their name (Archer, Mystic, Necromancer …) or once it's seen one cast – then every one of its kind, on all your characters. Off in Settings > Nameplates. /wx ranged forget: what it learned, gone.",
+              "Interface\\Icons\\INV_Weapon_Bow_07", function() if ns.OpenNearbySettings then ns.OpenNearbySettings("plates") end end },
         } },
         { v = "2.51.3", items = {
             { "The whole game dark: faster, and the bags and micro menu too", "With the Dark look the game's frames are dark the moment a loading screen or /reload is over – the work is done while it's still up, hidden behind it – instead of going dark bit by bit over several seconds. It only greys the game's own pictures (nothing new to load), and once through, nothing runs in the background. The frame round the micro menu's buttons and your bags' buttons (their gold edges) take the grey now too.",
