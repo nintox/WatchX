@@ -3,8 +3,10 @@
 -- mail …), like a dark-mode addon. Icons, portraits, health and mana, class and item-quality colours, glows, parchment
 -- pages, maps and pictures keep theirs.
 -- Only a picture's colour is changed – never a frame's place, size, script or what it shows – so a fight is no matter.
--- Switched off, each one is put back as it was (no reload). The work is spread out: a little each frame drawn, never
--- a long stop, and nothing at all while it's off. /wx dark here: what WatchX made of the frame under your mouse.
+-- Switched off, each one is put back as it was (no reload). The frames are gone through once, as you log in or
+-- /reload (behind the loading screen), and a window as it opens – never in a fight: after that each grey picture
+-- watches itself – the game puts it back white, greys it no more or gives it another picture: that one alone, at once.
+-- Nothing at all while it's off. /wx dark here: what WatchX made of the frame under your mouse.
 local _, ns = ...
 local D = {}
 ns.DarkGame = D
@@ -25,7 +27,10 @@ local walked = setmetatable({}, weak)        -- frame -> when it was last gone t
 local hooked = setmetatable({}, weak)
 local stackF, stackD, n = {}, {}, 0          -- what's left to go through (a frame, how deep)
 local queued = setmetatable({}, weak)
+local watched = setmetatable({}, weak)       -- picture -> its own changes hooked
+local kids = setmetatable({}, weak)          -- frame -> how many frames it held when last gone through
 local running = false
+local busy = false                           -- (WatchX's own change: not one of the game's)
 local isSecret = type(issecretvalue) == "function" and issecretvalue or nil
 
 local function db() return ns.db end
@@ -256,34 +261,81 @@ function D.Why(t, parent)
 end
 
 -- ---------------------------------------------------------------- grey, and back
-local function Tint(t)
-    t:SetDesaturated(true)
-    t:SetVertexColor(SHADE[1], SHADE[2], SHADE[3])
+local function Desat(t, v)
+    local was = busy
+    busy = true
+    pcall(t.SetDesaturated, t, v)
+    busy = was
 end
+local function Paint(t, desat, r, g, b)
+    local was = busy
+    busy = true
+    pcall(t.SetDesaturated, t, desat)
+    pcall(t.SetVertexColor, t, r, g, b)
+    busy = was
+end
+local function Tint(t) Paint(t, true, SHADE[1], SHADE[2], SHADE[3]) end
 local function Untint(t)
     local was = tinted[t]
     tinted[t] = nil
-    t:SetDesaturated(was == true)
-    t:SetVertexColor(1, 1, 1)
+    Paint(t, was == true, 1, 1, 1)
 end
 local function Near(a, b) return math.abs((tonumber(a) or 0) - b) < 0.02 end
+-- kept now, but for a reason the game can change (its colour, its greying, no picture yet): watched too
+local CHANGES = { ["coloured by the game"] = true, ["greyed by the game"] = true, ["a colour, no picture"] = true }
+local Watch
 local function Consider(t, parent)
     if tinted[t] ~= nil then   -- (greyed before: still? The game may have put it back white, or coloured it)
         local r, g, b = t:GetVertexColor()
         if Secret(r, g, b) then return end
         if Near(r, SHADE[1]) and Near(g, SHADE[2]) and Near(b, SHADE[3]) then
-            if not t:IsDesaturated() then t:SetDesaturated(true) end
+            if not t:IsDesaturated() then Desat(t, true) end
         elseif (r or 0) >= 0.9 and (g or 0) >= 0.9 and (b or 0) >= 0.9 then
             if D.Why(t, parent) then Untint(t) else Tint(t) end
         else
-            tinted[t] = nil   -- (the game's colour now: its own)
+            Desat(t, tinted[t] == true)   -- (the game's colour now: its own – and its greying as it was)
+            tinted[t] = nil
         end
         return
     end
-    if D.Why(t, parent) == nil then
+    local why = D.Why(t, parent)
+    if why == nil then
         tinted[t] = t:IsDesaturated() and true or false
         Tint(t)
+        Watch(t)
+    elseif CHANGES[why] then
+        Watch(t)
     end
+end
+-- The game changes a picture it greyed (in a fight too): that one alone, at once – no frame gone through again.
+-- Its colour or greying: as it should be again; another picture in it: judged anew.
+local function Recolour(t)
+    if busy or not D.On() then return end
+    busy = true
+    pcall(Consider, t, t:GetParent())
+    busy = false
+end
+local function Judge(t)
+    local parent = t:GetParent()
+    if tinted[t] ~= nil then
+        if D.Why(t, parent) then Untint(t) else Tint(t) end
+    else
+        Consider(t, parent)
+    end
+end
+local function Repicture(t)
+    if busy or not D.On() then return end
+    busy = true
+    pcall(Judge, t)
+    busy = false
+end
+function Watch(t)
+    if watched[t] or not hooksecurefunc then return end
+    watched[t] = true
+    pcall(hooksecurefunc, t, "SetVertexColor", Recolour)
+    pcall(hooksecurefunc, t, "SetDesaturated", Recolour)
+    pcall(hooksecurefunc, t, "SetAtlas", Repicture)
+    pcall(hooksecurefunc, t, "SetTexture", Repicture)
 end
 local function KeepFrame(f, parent)
     if f.IsForbidden and f:IsForbidden() then return true end
@@ -367,6 +419,12 @@ local function Hook(f)
     hooked[f] = true
     pcall(f.HookScript, f, "OnShow", OnShow)
 end
+-- how many frames one holds (a new one built: gone through again)
+local function Kids(f)
+    local c = f.GetNumChildren and f:GetNumChildren()
+    if type(c) ~= "number" or Secret(c) then c = select("#", f:GetChildren()) end
+    return c
+end
 -- every root, and the windows open now – the last queued is gone through first: the windows, then the roots from
 -- the top of the list (your action bars first, chat last)
 function D.All()
@@ -378,7 +436,14 @@ function D.All()
             if f.IsShown and f:IsShown() then D.Queue(f, true) end
         end
     end
-    for i = #ROOTS, 1, -1 do D.Queue(Resolve(ROOTS[i]), true) end
+    for i = #ROOTS, 1, -1 do
+        local f = Resolve(ROOTS[i])
+        if f then
+            local ok, c = pcall(Kids, f)
+            kids[f] = ok and c or nil
+            D.Queue(f, true)
+        end
+    end
 end
 -- every picture back as it was
 function D.Restore()
@@ -407,22 +472,14 @@ function ns.SetDarkGame(v)
 end
 
 -- ---------------------------------------------------------------- when
--- Bars, unit frames: as they change (a new target, a party, a page of the bar). Windows: as they open.
+-- Once as you log in or /reload; a window as it opens. In play nothing is gone through again – a new target, a page
+-- of the bar, a form: the pictures already grey watch themselves. Only a frame the game may build more in (a party
+-- member, a new bar, a chat window) is looked at as it changes – and gone through only when it holds a new frame.
 local AFTER = {
-    PLAYER_TARGET_CHANGED = { "TargetFrame", "TargetFrameToT", "TargetFrameSpellBar" },
-    PLAYER_FOCUS_CHANGED = { "FocusFrame", "FocusFrameToT", "FocusFrameSpellBar" },
     GROUP_ROSTER_UPDATE = { "PartyFrame" },
-    UNIT_PET = { "PetFrame", "PetActionBar" },
-    ACTIONBAR_PAGE_CHANGED = { "MainActionBar", "MainMenuBar" },
-    ACTIONBAR_SLOT_CHANGED = { "MainActionBar", "MainMenuBar", "MultiBarBottomLeft", "MultiBarBottomRight", "MultiBarRight",
-        "MultiBarLeft", "MultiBar5", "MultiBar6", "MultiBar7" },
-    UPDATE_BONUS_ACTIONBAR = { "MainActionBar", "MainMenuBar" },
-    UPDATE_SHAPESHIFT_FORMS = { "StanceBar" },
-    PET_BAR_UPDATE = { "PetActionBar" },
-    PLAYER_LEVEL_UP = { "StatusTrackingBarManager", "MainStatusTrackingBarContainer", "PlayerFrame" },
-    UPDATE_FACTION = { "StatusTrackingBarManager", "SecondaryStatusTrackingBarContainer" },
+    PLAYER_LEVEL_UP = { "StatusTrackingBarManager", "MainStatusTrackingBarContainer", "SecondaryStatusTrackingBarContainer" },
+    UPDATE_FACTION = { "StatusTrackingBarManager", "MainStatusTrackingBarContainer", "SecondaryStatusTrackingBarContainer" },
     UPDATE_CHAT_WINDOWS = { "GeneralDockManager" },
-    INSTANCE_ENCOUNTER_ENGAGE_UNIT = { "BossTargetFrameContainer" },
 }
 local ev = CreateFrame("Frame")
 for e in pairs(AFTER) do pcall(ev.RegisterEvent, ev, e) end
@@ -454,10 +511,14 @@ ev:SetScript("OnEvent", function(_, event, a1, a2)
         if type(a1) == "string" and a1:find("^Blizzard_") then
             for _, path in ipairs(WINDOWS) do Hook(Resolve(path)) end
         end
-    elseif event == "UNIT_PET" and a1 ~= "player" then
-        return
     else
-        for _, path in ipairs(AFTER[event]) do D.Queue(Resolve(path)) end
+        for _, path in ipairs(AFTER[event]) do
+            local f = Resolve(path)
+            if f then
+                local ok, c = pcall(Kids, f)
+                if ok and c ~= kids[f] then kids[f] = c; D.Queue(f, true) end
+            end
+        end
     end
 end)
 -- a window opened the usual way (the game's, not an addon's)

@@ -23582,7 +23582,7 @@ end)() end
 do (function()
     local NEWS = {   -- newest first
         { v = "2.51.4", items = {
-            { "The whole game dark: nothing on a loading screen", "With the Dark look the game's frames are darkened once, as you log in or /reload – not again on every loading screen after (an instance, a battleground, a portal): the frames stay as they were, dark already, so there's no work and no stutter as you come out of one. Only what changes after – a new target, your party, a boss, a window you open – is darkened then, that frame alone.",
+            { "The whole game dark: no work in a fight or on a loading screen", "With the Dark look the game's frames are gone through once – as you log in or /reload, hidden behind the loading screen – and a window as you open it. Not again on every loading screen after (an instance, a battleground, a portal), and never in a fight: no more going through the target frame on every new target, or the bars on every page or form. Instead each grey picture watches itself: when the game puts one back gold or gives it another picture (an elite's dragon), that one alone is dark again at once. No stutter in PvP, and no gold edge flashing back either.",
               "Interface\\Icons\\INV_Misc_Bag_08", function() if ns.OpenSettings then ns.OpenSettings() end end },
         } },
         { v = "2.51.3", items = {

@@ -7,6 +7,14 @@ from harness import load, errors
 
 STUBS = r'''
 WatchXDB = { theme = "dark", wizardSeen = true }
+-- a real post-hook (the game's way): the hooked one runs, then the hook with the same arguments
+function hooksecurefunc(a, b, c)
+    local t, k, fn = a, b, c
+    if type(a) == "string" then t, k, fn = _G, a, b end
+    local orig = type(t) == "table" and t[k]
+    if type(orig) ~= "function" then return end
+    t[k] = function(...) local r = { orig(...) }; fn(...); return unpack(r) end
+end
 -- this client gives a picture's number, not its path (the coins here, as in game)
 local FILEID = { ["interface\\moneyframe\\ui-goldicon"] = 237618, ["interface\\moneyframe\\ui-silvericon"] = 237620,
     ["interface\\moneyframe\\ui-coppericon"] = 237617 }
@@ -44,6 +52,10 @@ CP_TEX = tex(cp, "Point1", "ClassOverlay-ComboPoint")
 TargetFrame = frame("Frame", "TargetFrame", UIParent)
 T_FRAME = tex(TargetFrame, "FrameTexture", "UI-HUD-UnitFrame-Target-PortraitOn")
 T_REP = tex(TargetFrame, "ReputationColor", "UI-HUD-UnitFrame-Target-PortraitOn-Type"); T_REP:SetVertexColor(1, 0, 0)
+T_LATE = tex(TargetFrame, "EliteFrame")   -- (empty as you log in: the game gives it its art for an elite)
+-- the party: a member's frame
+PartyFrame = frame("Frame", "PartyFrame", UIParent)
+P1_EDGE = tex(frame("Button", "PartyMemberFrame1", PartyFrame), "Texture", "UI-HUD-UnitFrame-Party-PortraitOn")
 -- the action bar: the gryphon, a button's edge; its icon, highlight, flash, a green (equipped) edge, the cooldown
 MainActionBar = frame("Frame", "MainActionBar", UIParent)
 GRYPHON = tex(MainActionBar, "LeftEndCap", "UI-HUD-ActionBar-Gryphon-Left")
@@ -208,10 +220,32 @@ check(not grey("COIN_TEX") and not grey("COIN_BADGE"), "another addon's coin on 
 check(not grey("SORT_TEX"), "…Clean Up Bags kept – easy to see")
 check(not grey("SYM_TEX"), "…a small symbol button (a picture file) kept")
 check(not grey("MAIL_TEX") and not grey("CAL_TEX"), "the minimap's mail and calendar: kept")
-# 4) the game puts one back white: grey again (when its frame changes); the game colours one: its colour
-ex('P_FRAME:SetVertexColor(1, 1, 1); P_FRAME:SetDesaturated(false); GRYPHON:SetVertexColor(1, 0.2, 0.2); tick(1, 0.1); fire("PLAYER_LEVEL_UP"); fire("ACTIONBAR_PAGE_CHANGED"); tick(0.3, 0.05)')
-check(grey("P_FRAME"), "the game put the player frame's ring back white: grey again")
-check(ev('(GRYPHON:GetVertexColor())') == 1 and ev('(select(2, GRYPHON:GetVertexColor()))') < 0.3, "the game coloured the gryphon: its colour kept")
+# 4) the game changes a grey one (in a fight too): that one alone, at once – no time, no frame gone through
+check(grey("P1_EDGE"), "a party member's frame: grey")
+ex('P_FRAME:SetVertexColor(1, 1, 1); P_FRAME:SetDesaturated(false)')
+check(grey("P_FRAME"), "the game put the player frame's ring back white: grey again at once")
+ex('GRYPHON:SetVertexColor(1, 0.2, 0.2)')
+check(ev('(GRYPHON:GetVertexColor())') == 1 and ev('(select(2, GRYPHON:GetVertexColor()))') < 0.3 and not ev('GRYPHON.__desat'),
+      "the game coloured the gryphon: its colour kept (not greyed)")
+ex('AB_BORDER:SetVertexColor(0.5, 0.5, 1)')
+check(ev('(AB_BORDER:GetVertexColor())') == 0.5 and not ev('AB_BORDER.__desat'), "a button's edge the game made blue (no mana): blue, not greyed")
+ex('AB_BORDER:SetVertexColor(1, 1, 1)')
+check(grey("AB_BORDER"), "…usable again (the game's white): grey at once")
+ex('AB_BORDER:SetAtlas("UI-HUD-ActionBar-IconFrame-Glow")')
+check(plain("AB_BORDER"), "the game puts a glow in a grey one: its colour, at once")
+ex('AB_BORDER:SetAtlas("UI-HUD-ActionBar-IconFrame")')
+check(grey("AB_BORDER"), "…the frame's picture back in it: grey at once")
+check(not grey("T_LATE"), "(an empty picture as you log in: nothing to grey)")
+ex('T_LATE:SetAtlas("UI-HUD-UnitFrame-Target-PortraitOn-Boss-Gold")')
+check(grey("T_LATE"), "…the game gives it the frame's art (an elite target): grey at once")
+# in a fight: a new target, the bar, a form, the party – no frame gone through at all
+ex('T_NEW = TargetFrame:CreateTexture(); T_NEW.__key = "NewEdge"; T_NEW:SetAtlas("UI-HUD-UnitFrame-Target-PortraitOn"); T_NEW:SetDrawLayer("ARTWORK"); T_NEW.__w, T_NEW.__h = 40, 40')
+ex('for i = 1, 20 do fire("PLAYER_TARGET_CHANGED"); fire("PLAYER_FOCUS_CHANGED"); fire("ACTIONBAR_SLOT_CHANGED", 1); fire("ACTIONBAR_PAGE_CHANGED"); fire("UPDATE_SHAPESHIFT_FORMS"); fire("UNIT_PET", "player"); fire("GROUP_ROSTER_UPDATE") end; tick(1, 0.1)')
+check(plain("T_NEW"), "a new target, the bar, a form, a pet, the party (×20): no frame gone through – no work in a fight")
+# a party member's frame the game builds: gone through then
+ex('local m = CreateFrame("Button", "PartyMemberFrame2", PartyFrame); P2_EDGE = m:CreateTexture(); P2_EDGE.__key = "Texture"; P2_EDGE:SetAtlas("UI-HUD-UnitFrame-Party-PortraitOn"); P2_EDGE:SetDrawLayer("ARTWORK"); P2_EDGE.__w, P2_EDGE.__h = 40, 40')
+ex('fire("GROUP_ROSTER_UPDATE"); tick(0.3, 0.05)')
+check(grey("P2_EDGE"), "a party member's frame the game built: gone through as it's there")
 # 5) off: every one back, at once; the one the game coloured left as the game made it
 n_grey = ev('NS.DarkGame.Count()')
 check(n_grey >= 9, "%d pictures grey" % n_grey)
@@ -224,6 +258,8 @@ check(ev('(select(2, GRYPHON:GetVertexColor()))') < 0.3, "…the gryphon the gam
 # 6) a frame changes while it's off: nothing
 ex('fire("PLAYER_TARGET_CHANGED"); tick(1, 0.1)')
 check(plain("T_FRAME"), "off: a new target – nothing greyed")
+ex('P_FRAME:SetVertexColor(1, 1, 1); AB_BORDER:SetAtlas("UI-HUD-ActionBar-IconFrame"); T_LATE:SetAtlas("UI-HUD-UnitFrame-Target-PortraitOn-Boss-Gold")')
+check(plain("P_FRAME") and plain("AB_BORDER") and plain("T_LATE"), "off: the game changes one it greyed before – left as the game made it")
 # 7) on again: grey again
 ex('SlashCmdList.WATCHX("dark on"); tick(0.5, 0.05)')
 check(grey("P_FRAME") and grey("WIN_EDGE") and grey("AB_BORDER"), "/wx dark on: grey again (the open windows too)")
