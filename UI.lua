@@ -21545,7 +21545,8 @@ do (function()
         local S = SPOTS[s]
         local f = CreateFrame("Frame", S.name, UIParent)
         f:SetSize(SIZE + 12, SIZE + 12)
-        f:SetFrameStrata("HIGH")
+        -- (under the game's windows and bags – a proc never covers what you opened; above them while unlocked, to grab)
+        f:SetFrameStrata(moving and "HIGH" or "LOW")
         f:SetClampedToScreen(true)
         f:SetMovable(true)
         f:SetScale(ClampScale(db()[S.scale]))
@@ -22691,6 +22692,7 @@ do (function()
             Paint()
             local art = ns.ProcArt and ns.ProcArt.On()   -- (the art: one spot, the middle the pictures go round)
             for s, f in pairs(frames) do
+                f:SetFrameStrata("HIGH")
                 f.tag:SetText(SPOTS[s].buffs and "Buffs & procs" or art and "Class procs – their middle" or ("Procs – spot " .. s))
                 if (art and s == 2) or (SPOTS[s].buffs and not SPOTS.BuffsOn()) then f.bg:Hide(); f.tag:Hide(); f:EnableMouse(false)   -- (the art: no spot 2)
                 elseif f:IsShown() then f.bg:Show(); f.tag:Show(); f:EnableMouse(true); f:EnableMouseWheel(true) end
@@ -22698,6 +22700,7 @@ do (function()
         else
             for _, f in pairs(frames) do
                 if f.dragging then f.dragging = nil; f:StopMovingOrSizing() end
+                f:SetFrameStrata("LOW")
                 f.bg:Hide(); f.tag:Hide()
                 f:EnableMouse(false)
                 f:EnableMouseWheel(false)
@@ -23782,6 +23785,8 @@ do (function()
               "Interface\\Icons\\INV_Misc_Bag_10", function() if ns.BagsSlash then ns.BagsSlash() end end },
             { "Riding gear: the carrot comes off", "Off the mount, the trinket you wore goes back on every time: when the game still says you're mounted a moment after you got off, and when the swap back didn't take (it's tried again). Got on with the carrot on already? What you last wore there off a mount goes back.",
               "Interface\\Icons\\INV_Misc_Food_54", function() if ns.OpenWindow then ns.OpenWindow("gear") end end },
+            { "Procs under your bags, the map's strip on its title", "A proc or trinket icon no longer covers a bag or window you open – it sits under them (above while unlocked, to place it). And with Move the game's windows on, the map's strip to drag it by – and its back arrow – sit on its title bar, beside the close button, not floating above it.",
+              "Interface\\Icons\\INV_Misc_Map_01", function() if ns.OpenSettings then ns.OpenSettings() end end },
         } },
         { v = "2.51.3", items = {
             { "The whole game dark: faster, and the bags and micro menu too", "With the Dark look the game's frames are dark the moment a loading screen or /reload is over – the work is done while it's still up, hidden behind it – instead of going dark bit by bit over several seconds. It only greys the game's own pictures (nothing new to load), and once through, nothing runs in the background. The frame round the micro menu's buttons and your bags' buttons (their gold edges) take the grey now too.",

@@ -5,6 +5,7 @@ import sys
 from harness import load, errors
 
 lua, ex, ev = load()
+ex('function methods:SetFrameStrata(v) self.__strata = v end; function methods:GetFrameStrata() return self.__strata or "MEDIUM" end')
 fails = []
 def check(cond, what):
     print(("ok   " if cond else "FAIL ") + what)
@@ -514,6 +515,12 @@ check(ev('WatchXProcOptions:GetHeight()') >= -cd + 300, "…and the page tall en
 ex('WatchXProcOptions:Hide(); if WatchXSettings then WatchXSettings:Hide() end')
 serrs = list(ev('SAFEERRS').values())
 check(len(serrs) == 0, "no errors caught by WatchX either " + (str(serrs[0])[:300] if serrs else ""))
+# the proc spots: under the game's windows and bags (a proc never covers a bag you opened) – above them while unlocked
+ex('NS.StartMove(true)')
+check(ev('WatchXProc and WatchXProc:GetFrameStrata()') == "HIGH", "unlocked: the proc spot above everything (to grab it)")
+ex('NS.StopMove()')
+check(ev('WatchXProc:GetFrameStrata()') == "LOW", "locked: under the game's windows and bags")
+
 errs = errors(ev)
 check(len(errs) == 0, "no Lua errors " + (str(errs[0])[:300] if errs else ""))
 print("procs:", "ALL PASSED" if not fails else "%d FAILED" % len(fails))
