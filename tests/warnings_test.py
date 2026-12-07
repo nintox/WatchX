@@ -4,6 +4,8 @@ import sys
 from harness import load, errors
 
 lua, ex, ev = load()
+# WatchX's own mid-screen line (not the game's raid warning frame): every text it shows, here too
+ex('local show = NS.Notice; NS.Notice = function(m, c) WARNS[#WARNS+1] = m; return show(m, c) end')
 fails = []
 def check(cond, what):
     print(("ok   " if cond else "FAIL ") + what)

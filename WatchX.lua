@@ -810,14 +810,75 @@ local function Phone(kind, subject, text)
 end
 ns.Phone = Phone
 
+-- WatchX's own line mid-screen, where the game's raid warnings show (it follows that frame, moved in Edit Mode too) and
+-- like them: 10 s, then it fades. Not the game's frame itself: a line an addon puts there taints it, and the next real
+-- raid warning with a hidden text broke in the game's own code ("secret number value … tainted by WatchX").
+-- Three lines at most, the newest at the bottom; the same text again: that line again, not a second one.
+ns.notice = { lines = {}, fs = {}, HOLD = 10, FADE_IN = 0.2, FADE_OUT = 3, MAX = 3 }
+function ns.NoticeDraw()
+    local N = ns.notice
+    for i, fs in ipairs(N.fs) do
+        local l = N.lines[i]
+        if l then
+            local a = 1
+            if l.t < N.FADE_IN then a = l.t / N.FADE_IN
+            elseif l.t > N.FADE_IN + N.HOLD then a = 1 - (l.t - N.FADE_IN - N.HOLD) / N.FADE_OUT end
+            fs:SetText(l.msg)
+            fs:SetTextColor(l.r, l.g, l.b)
+            fs:SetAlpha(math.max(0, math.min(1, a)))
+            fs:Show()
+        else
+            fs:Hide()
+        end
+    end
+    if #N.lines == 0 then N.f:Hide() end
+end
+function ns.NoticeTick(el)
+    local N = ns.notice
+    for i = #N.lines, 1, -1 do
+        local l = N.lines[i]
+        l.t = l.t + (el or 0)
+        if l.t >= N.FADE_IN + N.HOLD + N.FADE_OUT then table.remove(N.lines, i) end
+    end
+    ns.NoticeDraw()
+end
+function ns.Notice(msg, c)
+    if type(msg) ~= "string" or msg == "" then return end
+    local N = ns.notice
+    if not N.f then
+        local f = CreateFrame("Frame", "WatchXNotice", UIParent)
+        f:SetSize(900, 120)
+        f:SetFrameStrata("HIGH")
+        if RaidWarningFrame then f:SetPoint("TOP", RaidWarningFrame, "TOP", 0, 0)
+        else f:SetPoint("TOP", UIParent, "TOP", 0, -260) end
+        if f.EnableMouse then f:EnableMouse(false) end
+        for i = 1, N.MAX do
+            local fs = f:CreateFontString(nil, "OVERLAY", "GameFontNormalHuge")
+            fs:SetWidth(900)
+            fs:SetJustifyH("CENTER")
+            if i == 1 then fs:SetPoint("TOP", f, "TOP", 0, 0) else fs:SetPoint("TOP", N.fs[i - 1], "BOTTOM", 0, -4) end
+            fs:Hide()
+            N.fs[i] = fs
+        end
+        f:SetScript("OnUpdate", function(_, el) ns.Safe("mid-screen line", ns.NoticeTick, el) end)
+        N.f = f
+    end
+    c = type(c) == "table" and c or { r = 1, g = 0.28, b = 0 }
+    for i, l in ipairs(N.lines) do
+        if l.msg == msg then table.remove(N.lines, i) break end
+    end
+    N.lines[#N.lines + 1] = { msg = msg, r = c.r or 1, g = c.g or 1, b = c.b or 1, t = 0 }
+    while #N.lines > N.MAX do table.remove(N.lines, 1) end
+    N.f:Show()
+    ns.NoticeDraw()
+end
+
 -- msg: shown in game; phoneText (optional): the shorter text for the phone (it carries the name in its title).
 local function Alert(kind, subject, msg, phoneText)
     Print("|cffff4040" .. msg .. "|r")
     Log("alert", kind, subject)
     if db.sound then PlaySound(SOUNDKIT.RAID_WARNING, "Master") end
-    if RaidNotice_AddMessage and RaidWarningFrame then
-        RaidNotice_AddMessage(RaidWarningFrame, msg, ChatTypeInfo["RAID_WARNING"])
-    end
+    ns.Safe("mid-screen line", ns.Notice, msg, ChatTypeInfo and ChatTypeInfo["RAID_WARNING"])
     if FlashClientIcon then FlashClientIcon() end
     Phone(kind, subject, phoneText or msg)
 end
@@ -2798,9 +2859,7 @@ ns.ItemTooltipText = ItemTooltipText   -- (the plain item's text, safely: the ea
 local lastBoost, pendingWarn, fedGone = nil, {}, nil
 local function Warn(msg, kind)
     Print("|cffffd100" .. msg .. "|r")
-    if RaidNotice_AddMessage and RaidWarningFrame then
-        pcall(RaidNotice_AddMessage, RaidWarningFrame, msg, ChatTypeInfo and ChatTypeInfo["RAID_WARNING"] or { r = 1, g = 0.82, b = 0 })
-    end
+    ns.Safe("mid-screen line", ns.Notice, msg, ChatTypeInfo and ChatTypeInfo["RAID_WARNING"] or { r = 1, g = 0.82, b = 0 })
     if kind == "buff" and db and db.buffSound == false then return end
     if PlaySound and SOUNDKIT then pcall(PlaySound, SOUNDKIT.RAID_WARNING, "Master") end
 end
@@ -2808,9 +2867,7 @@ end
 -- Good news (a buff is done): green mid-screen, a softer sound. (On ns: the main chunk is at the locals limit.)
 function ns.Done(msg)
     Print("|cff40ff40" .. msg .. "|r")
-    if RaidNotice_AddMessage and RaidWarningFrame then
-        pcall(RaidNotice_AddMessage, RaidWarningFrame, msg, { r = 0.25, g = 1, b = 0.35 })
-    end
+    ns.Safe("mid-screen line", ns.Notice, msg, { r = 0.25, g = 1, b = 0.35 })
     if db and db.buffSound == false then return end
     local snd = SOUNDKIT and (SOUNDKIT.IG_QUEST_LIST_COMPLETE or SOUNDKIT.RAID_WARNING)
     if PlaySound and snd then pcall(PlaySound, snd, "Master") end

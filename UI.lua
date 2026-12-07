@@ -23798,6 +23798,8 @@ do (function()
               "Interface\\Icons\\INV_Weapon_Bow_07", function() if ns.OpenNearbySettings then ns.OpenNearbySettings("plates") end end },
             { "Cooldown ready: never left on screen", "The cooldown icon mid-screen goes at its time every time – the game could stop its fade half way (the screen hidden a moment, its settings opened while one showed) and the icon stayed there till a /reload, every cooldown after it waiting behind it.",
               "Interface\\Icons\\Spell_Frost_FrostNova", function() if ns.CdPulseDemo then ns.CdPulseDemo() end end },
+            { "Raid warnings: no more errors", "WatchX's warnings mid-screen (a rare, a buff run out …) are a line of its own now, in the same place and the same look – not put on the game's raid warning frame. Put there, the next real raid warning could break in the game's own code (\"secret number value … tainted by WatchX\").",
+              "Interface\\Icons\\INV_Misc_Note_01", function() if ns.Notice then ns.Notice("A WatchX warning looks like this", { r = 1, g = 0.82, b = 0 }) end end },
             { "Eating: plain food isn't buff food", "With the eating timer off and the Well Fed timer on, only food that gives Well Fed shows – a plain one (Conjured Sourdough) no longer comes up as buff food. WatchX had learned Well Fed by the game's \"Food\" buff, which plain foods share; now it learns it by the food you ate, and what it had learned the old way is gone.",
               "Interface\\Icons\\Spell_Misc_Food", function() if ns.OpenSettings then ns.OpenSettings() end end },
         } },
