@@ -16837,7 +16837,26 @@ do (function()
         return ""
     end
     local GREEN, GOLD, ORANGE, RED, GREY = "|cff40ff40", "|cffffd100", "|cffff9933", "|cffff5050", "|cffdddddd"
-    -- your reach: "Melee  0–5 yd" / "In range  8–20 yd" / "Out of range  > 30 yd"
+    -- a hunter: do your shots reach – Auto Shot, else a shot with a least range (Arcane Shot …): true, false, nil (not
+    -- a hunter, or the game won't say). Not Hunter's Mark's 100 yards: in range is where you can shoot.
+    function ns.RangeShot()
+        local okC, _, c = pcall(UnitClass, "player")
+        if not okC or Plain(c) ~= "HUNTER" then return nil end
+        local v = InRangeOne(75, "Auto Shot")
+        if v ~= nil then return v end
+        for _, r in ipairs(ranges or {}) do
+            if r.min > 0 then local w = InRange(r) if w ~= nil then return w end end
+        end
+        return nil
+    end
+    -- your target hit you just now (a melee swing at you – it's on you)
+    local function OnYou()
+        local h = ns.hitByTarget
+        if not h or GetTime() - h.at > 3 then return false end
+        local g = UnitGUID and Plain(UnitGUID("target"))
+        return not (g and h.guid and g ~= h.guid)
+    end
+    -- your reach: "Melee  0–5 yd" / "In range  8–20 yd" / "Dead zone  5–8 yd" / "Out of range  > 30 yd"
     function ns.RangeText()
         local melee, lo, hi, reach, friend = ns.MeasureRange()
         local y = db().rangeYards ~= false and Yards(lo, hi) or ""
@@ -16848,6 +16867,14 @@ do (function()
             return nil
         end
         if melee == true then return GREEN .. "Melee|r  " .. GREY .. (db().rangeYards ~= false and "0–5 yd" or "") .. "|r", melee, lo, hi end
+        -- a hunter: in range where you can shoot; not, but close (within your shots' 35 yards, or it's hitting you):
+        -- the dead zone – too close to shoot, too far to hit
+        local shot = ns.RangeShot()
+        if shot == true then return GOLD .. "In range|r  " .. GREY .. y .. "|r", melee, lo, hi end
+        if shot == false then
+            if lo < 8 and ((hi and hi <= 35) or OnYou()) then return RED .. "Dead zone|r  " .. GREY .. y .. "|r", melee, lo, hi end
+            return RED .. "Out of range|r  " .. GREY .. y .. "|r", melee, lo, hi
+        end
         if reach then return GOLD .. "In range|r  " .. GREY .. y .. "|r", melee, lo, hi end
         if lo > 0 then return RED .. "Out of range|r  " .. GREY .. y .. "|r", melee, lo, hi end
         return nil, melee, lo, hi
@@ -17035,23 +17062,23 @@ do (function()
         if fr then shown = nil; ns.RangePlace() end
         if ns.UpdateRange then ns.Safe("range", ns.UpdateRange) end
     end
-    -- its look: Clean (dark, a thin line on top in your reach's colour, the yards big – green near, red far) or
-    -- Classic (WatchX's frame round two lines); the frame (gold like WatchX's others, thin, none – Classic's) and how
-    -- dark the background is
-    function ns.RangeClean() return db().rangeLook ~= "classic" end
+    -- its look: Block (a block in your reach's colour – MELEE RANGE, IN RANGE, DEAD ZONE, OUT OF RANGE – and the yards,
+    -- big on it; theirs in a dark strip under it) or Classic (WatchX's frame round two lines); the frame (gold like
+    -- WatchX's others, thin, none – Classic's) and how dark the background is
+    function ns.RangeBlock() return db().rangeLook ~= "classic" end
     local function FrameStyle()
         local f = db().rangeFrame
         return (f == "thin" or f == "none") and f or "gold"
     end
     function ns.RangeLook()
         if not fr then return end
-        local clean = ns.RangeClean()
-        local style, bg = clean and "none" or FrameStyle(), tonumber(db().rangeBg) or 0.85
+        local block = ns.RangeBlock()
+        local style, bg = block and "none" or FrameStyle(), tonumber(db().rangeBg) or 0.85
         local edge = style ~= "none" and "Interface\\Tooltips\\UI-Tooltip-Border" or nil
         local inset = style == "gold" and 3 or style == "thin" and 2 or 0
         if Backdrop(fr, { bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = edge, edgeSize = style == "gold" and 12 or 8,
                 insets = { left = inset, right = inset, top = inset, bottom = inset } }) then
-            if clean then fr:SetBackdropColor(0.02, 0.025, 0.035, math.max(0, math.min(1, bg)))
+            if block then fr:SetBackdropColor(0, 0, 0, math.max(0, math.min(1, bg)))
             else fr:SetBackdropColor(0.06, 0.05, 0.04, math.max(0, math.min(1, bg))) end
             if edge then fr:SetBackdropBorderColor(EDGE[1], EDGE[2], EDGE[3], style == "gold" and 1 or 0.9) end
         end
@@ -17070,14 +17097,20 @@ do (function()
         fr.you:SetPoint("TOP", fr, "TOP", 0, -7)
         fr.them = fr:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
         fr.them:SetPoint("TOP", fr.you, "BOTTOM", 0, -3)
-        -- the Clean look's: a line on top, your reach small, the yards big
-        fr.line = fr:CreateTexture(nil, "ARTWORK")
-        fr.line:SetPoint("TOPLEFT", fr, "TOPLEFT", 0, 0); fr.line:SetPoint("TOPRIGHT", fr, "TOPRIGHT", 0, 0)
-        fr.line:SetHeight(2)
-        fr.line:Hide()
-        fr.cap = fr:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-        fr.cap:Hide()
+        -- the Block look's: the block in your reach's colour, its words big on it, a dark strip under it for theirs
+        fr.fill = fr:CreateTexture(nil, "ARTWORK")
+        fr.fill:SetPoint("TOPLEFT", fr, "TOPLEFT", 2, -2); fr.fill:SetPoint("TOPRIGHT", fr, "TOPRIGHT", -2, -2)
+        fr.fill:SetHeight(28)
+        fr.fill:Hide()
+        fr.strip = fr:CreateTexture(nil, "ARTWORK")
+        fr.strip:SetPoint("TOPLEFT", fr.fill, "BOTTOMLEFT", 0, -2); fr.strip:SetPoint("TOPRIGHT", fr.fill, "BOTTOMRIGHT", 0, -2)
+        fr.strip:SetHeight(16)
+        fr.strip:SetColorTexture(0.09, 0.09, 0.09, 1)
+        fr.strip:Hide()
         fr.big = fr:CreateFontString(nil, "OVERLAY", "GameFontHighlightLarge")
+        fr.big:SetPoint("CENTER", fr.fill, "CENTER", 0, 0)
+        do local file = fr.big:GetFont(); if file then fr.big:SetFont(file, 15, "OUTLINE") end end
+        fr.big:SetWordWrap(false)
         fr.big:Hide()
         fr:RegisterForDrag("LeftButton")
         ns.MoveHover(fr)
@@ -17112,67 +17145,41 @@ do (function()
         local y = rest:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
         return col, word, (y:match("^%s*(.-)%s*$"))
     end
-    -- the yards' colour: green near, yellow at 20, orange at 30, red past 40 – by the far end of what it says
-    local DIST = { { 5, { 0.3, 1, 0.3 } }, { 10, { 0.65, 1, 0.3 } }, { 20, { 1, 0.85, 0.2 } }, { 30, { 1, 0.6, 0.15 } }, { 40, { 1, 0.32, 0.32 } } }
-    function ns.RangeDistColor(yards)
-        local far
-        for n in tostring(yards or ""):gmatch("%d+") do far = math.max(far or 0, tonumber(n)) end
-        if not far then return 0.87, 0.87, 0.87 end
-        if tostring(yards):find(">", 1, true) then far = far + 10 end   -- ("> 30 yd": past it)
-        if far <= DIST[1][1] then local c = DIST[1][2] return c[1], c[2], c[3] end
-        for i = 2, #DIST do
-            local a, b = DIST[i - 1], DIST[i]
-            if far <= b[1] then
-                local t = (far - a[1]) / (b[1] - a[1])
-                return a[2][1] + (b[2][1] - a[2][1]) * t, a[2][2] + (b[2][2] - a[2][2]) * t, a[2][3] + (b[2][3] - a[2][3]) * t
-            end
-        end
-        local c = DIST[#DIST][2]
-        return c[1], c[2], c[3]
-    end
+    -- the block's colour by your reach: blue in melee, green in range (cast or shoot), red in a hunter's dead zone (too
+    -- close to shoot, too far to hit), grey out of range
+    ns.RANGE_BLOCK = { ["Melee"] = { "MELEE RANGE", 0.13, 0.40, 0.85 }, ["In range"] = { "IN RANGE", 0.09, 0.58, 0.15 },
+        ["Dead zone"] = { "DEAD ZONE", 0.74, 0.09, 0.09 }, ["Out of range"] = { "OUT OF RANGE", 0.30, 0.30, 0.30 },
+        ["Distance"] = { "DISTANCE", 0.30, 0.30, 0.30 } }
     local function Paint(you, them)
         if not fr then Build() end
-        local clean = ns.RangeClean()
-        local key = (clean and "c|" or "") .. tostring(you) .. "|" .. tostring(them)
+        local block = ns.RangeBlock()
+        local key = (block and "b|" or "") .. tostring(you) .. "|" .. tostring(them)
         if shown == key then return end
         shown = key
         fr.them:SetText(them or "")
         fr.them:SetShown(them ~= nil)
-        fr.you:SetText(you or (GREY .. "–|r"))   -- (Clean: kept, hidden – the same words)
-        fr.you:SetShown(not clean)
-        fr.line:SetShown(clean); fr.big:SetShown(clean)
-        if not clean then
-            fr.cap:Hide()
+        fr.you:SetText(you or (GREY .. "–|r"))   -- (Block: kept, hidden – the same words)
+        fr.you:SetShown(not block)
+        fr.fill:SetShown(block); fr.big:SetShown(block)
+        fr.them:ClearAllPoints()
+        if not block then
+            fr.strip:Hide()
             local w = math.max(fr.you:GetStringWidth() or 0, them and fr.them:GetStringWidth() or 0)
-            fr.them:ClearAllPoints(); fr.them:SetPoint("TOP", fr.you, "BOTTOM", 0, -3)
+            fr.them:SetPoint("TOP", fr.you, "BOTTOM", 0, -3)
             if fr.attached then fr:SetHeight(them and 38 or 24)   -- (on the target frame: as wide as its name bar)
             else fr:SetSize(math.max(120, w + 24), them and 38 or 24) end
             return
         end
-        -- Clean: a thin line on top in your reach's colour, your reach small over the yards – big, green near to red
-        -- far – and theirs under them
-        local col, word, yards = ns.RangeParts(you)
-        local r, g, b = 0.87, 0.87, 0.87
-        if col then r, g, b = tonumber(col:sub(3, 4), 16) / 255, tonumber(col:sub(5, 6), 16) / 255, tonumber(col:sub(7, 8), 16) / 255 end
-        fr.line:SetColorTexture(r, g, b, 1)
-        local h = 8
-        fr.cap:ClearAllPoints(); fr.big:ClearAllPoints(); fr.them:ClearAllPoints()
-        if yards and yards ~= "" then
-            fr.cap:SetText((word or ""):upper()); fr.cap:SetTextColor(r, g, b); fr.cap:Show()
-            fr.cap:SetPoint("TOP", fr, "TOP", 0, -h)
-            h = h + 12
-            fr.big:SetText(yards); fr.big:SetTextColor(ns.RangeDistColor(yards))
-        else
-            fr.cap:Hide()
-            fr.big:SetText(word or "–"); fr.big:SetTextColor(r, g, b)
-        end
-        fr.big:SetPoint("TOP", fr, "TOP", 0, -h)
-        h = h + 18
-        if them then fr.them:SetPoint("TOP", fr, "TOP", 0, -h - 2); h = h + 15 end
-        h = h + 7
-        local w = math.max(fr.big:GetStringWidth() or 0, fr.cap:IsShown() and fr.cap:GetStringWidth() or 0, them and fr.them:GetStringWidth() or 0)
+        local _, word, yards = ns.RangeParts(you)
+        local b = ns.RANGE_BLOCK[word or ""] or { (word or "–"):upper(), 0.30, 0.30, 0.30 }
+        fr.fill:SetColorTexture(b[2], b[3], b[4], 1)
+        fr.big:SetText(b[1] .. ((yards and yards ~= "") and ("  |cffe6e6e6" .. yards .. "|r") or ""))
+        local h = 32
+        fr.strip:SetShown(them ~= nil)
+        if them then fr.them:SetPoint("CENTER", fr.strip, "CENTER", 0, 0); h = h + 18 end
+        local w = math.max(fr.big:GetStringWidth() or 0, them and fr.them:GetStringWidth() or 0)
         if fr.attached then fr:SetHeight(h)
-        else fr:SetSize(math.max(110, w + 28), h) end
+        else fr:SetSize(math.max(200, w + 30), h) end
     end
     local function Stop()
         if ticker then ticker:Cancel(); ticker = nil end
@@ -17388,14 +17395,14 @@ do (function()
             lab:SetText("Look")
             local b = FlatButton(page, "", 98, 20)
             b:SetPoint("TOPLEFT", page, "TOPLEFT", CTRL, y - 1)
-            ns.PickButton(b, "Look", { { "clean", "Clean", "dark, a line on top, the yards big – green near, red far" },
+            ns.PickButton(b, "Look", { { "block", "Block", "a block in its colour – melee, in range, dead zone, out of range – the yards on it" },
                     { "classic", "Classic", "WatchX's frame round two lines" } },
-                function() return ns.RangeClean() and "clean" or "classic" end,
-                function(v) db().rangeLook = v ~= "clean" and v or nil; changed() end)
+                function() return ns.RangeBlock() and "block" or "classic" end,
+                function(v) db().rangeLook = v ~= "block" and v or nil; changed() end)
             page.look = b
             local h = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
             h:SetPoint("LEFT", b, "RIGHT", 10, 0)
-            h:SetText("Clean: a line on top in your reach's colour, the yards big · Classic: in WatchX's frame")
+            h:SetText("Block: blue melee · green in range · red dead zone · grey out of range, the yards on it · Classic: WatchX's frame")
             refresh[#refresh + 1] = function() b.Paint() end
             y = y - 27
         end
@@ -17428,7 +17435,8 @@ do (function()
         help:SetSpacing(4)
         help:SetText(table.concat({
             "|cffffd100THE COLOURS|r",
-            "Your reach: |cff40ff40Melee|r · |cffffd100In range|r · |cffff5050Out of range|r.  Theirs: |cffff5050they can|r · "
+            "Your reach: |cff40ff40Melee|r · |cffffd100In range|r · |cffff5050Dead zone|r (a hunter: too close to shoot) · |cffff5050Out of range|r – "
+                .. "the Block look: blue, green, red, grey.  Theirs: |cffff5050they can|r · "
                 .. "|cffff9933maybe|r · |cff40ff40they can't|r.",
             "|cffffd100HOW IT KNOWS|r",
             "Addons can't read the distance: the yards come from your own spells' ranges, melee from your weapon "
@@ -23925,7 +23933,7 @@ do (function()
         { v = "2.51.4", items = {
             { "Range: red when you can't reach", "Your action buttons: one whose spell can't reach your target – the one you hit or shoot at – has its icon red, not just its key (the game's own answer for each button, as it changes – nothing each frame). And the cast bar: your target running out of the spell's reach while you cast at it – red over the bar and its icon, gone as it comes back in reach (a cast at someone else – a mouseover, your focus – not). Each its own switch: Settings > Range (Red on your action buttons), Settings > Cast bar (Red when out of range).",
               "Interface\\Icons\\Ability_Hunter_SniperShot", function() if ns.OpenRangeSettings then ns.OpenRangeSettings() end end },
-            { "Range: a clean look", "The range box has a new look: dark, a thin line on top in your reach's colour (green melee, gold in range, red out of it), your reach small over the yards – big, and coloured by how far: green near, yellow at 20, orange at 30, red past 40 – and whether they can reach you under them. The old one, in WatchX's frame, is Classic: Settings > Range > Look.",
+            { "Range: one block, its colour says it", "The range box is one block in your reach's colour, the words and the yards big on it: blue MELEE RANGE, green IN RANGE (you can cast or shoot), red DEAD ZONE, grey OUT OF RANGE – and whether they can reach you in a dark strip under it. A hunter: in range only where your shots reach (not Hunter's Mark's 100 yards), and the dead zone – too close to shoot, too far to hit – when your target's that close (it's hitting you, or within your shots' reach while they can't). The old look, in WatchX's frame, is Classic: Settings > Range > Look.",
               "Interface\\Icons\\INV_Misc_Spyglass_03", function() if ns.RangeDemo then ns.RangeDemo() end end },
             { "Trinket ready: its icon mid-screen", "A trinket you wear off its cooldown: its icon mid-screen, as Cooldown ready's, with its name – the moment it's back, in a fight too, with the gear bars off too. Not for the 30 seconds after you put one on, nor one you took off meanwhile. Tick 30 seconds before too (its icon then as well, \"– 30 s\" with its name) and a line in chat (Ready: and its link – only you see it). Settings > Gear & trinkets: Trinket ready.",
               "Interface\\Icons\\INV_Jewelry_Talisman_07", function() if ns.OpenWindow then ns.OpenWindow("gear") end end },

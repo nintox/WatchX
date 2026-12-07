@@ -2,7 +2,8 @@
 # each button – its event, and every button asked again as your target changes); none with no target, nothing when
 # switched off; the game's hidden answer in a fight shown by it. The cast bar: your target going out of the spell's
 # reach while you cast at it – red over the bar and its icon, back as it comes in reach; not for a cast at someone
-# else. The range box's Clean look: a line on top in your reach's colour, the yards big – green near, red far.
+# else. The range box's Block look: a block in your reach's colour (blue melee, green in range, red dead zone, grey out
+# of range), the words and yards on it; a hunter's dead zone.
 from harness import load, errors
 
 lua, ex, ev = load()
@@ -88,7 +89,7 @@ ex('done(G2); NS.db.castRange = false; G3 = cast("Kel", 3); tick(0.3, 0.1)')
 check(not ev('oor()'), "Red when out of range off: never")
 ex('done(G3); NS.db.castRange = nil; REACH = true')
 
-# 6) the range box: Clean (to begin with) – a line on top in your reach's colour, its word small, the yards big
+# 6) the range box: Block (to begin with) – a block in your reach's colour, its words and the yards big on it
 ex(r'''
 DIST = 15
 C_Spell.GetSpellInfo = function(id) if id == 1 then return { name = "Fire Blast", maxRange = 20, minRange = 0 } end
@@ -98,26 +99,46 @@ C_SpellBook = { GetNumSpellBookSkillLines = function() return 1 end,
   GetSpellBookItemInfo = function(i) return { spellID = i, itemType = 1, isPassive = false } end }
 C_Spell.IsSpellHarmful = function(id) return id == 1 or id == 2 end
 C_Spell.IsSpellInRange = function(id, u) if u ~= "target" then return nil end if id == 1 then return DIST <= 20 end if id == 2 then return DIST <= 30 end end
-C_SwingTimer = { EnableRangeCheck = function() end, IsTargetWithinSwingRange = function() return false end }
+C_SwingTimer = { EnableRangeCheck = function() end, IsTargetWithinSwingRange = function() return DIST <= 5 end }
 UnitCanAttack = function(a, u) return u == "target" end
+function blk() local r, g, b = WatchXRange.fill:GetVertexColor() return tostring(WatchXRange.big:GetText()) end
 ''')
 ex('NS.StartRange(); tick(0.3, 0.1)')
 check(ev('WatchXRange ~= nil and WatchXRange:IsShown()'), "the range box shows")
-check(ev('WatchXRange.line:IsShown()') and not ev('WatchXRange.you:IsShown()'), "Clean to begin with: a line on top, the two-line text not")
-cap, big = str(ev('WatchXRange.cap:GetText()')), str(ev('WatchXRange.big:GetText()'))
-print("    clean: %s / %s" % (cap, big))
-check(cap == "IN RANGE" and ev('WatchXRange.cap:IsShown()'), "…your reach small: IN RANGE")
-check(big.endswith("20 yd") and ev('WatchXRange.big:IsShown()'), "…the yards big: " + big)
-check(ev('(select(2, NS.RangeDistColor("0–5 yd")))') > 0.9 and ev('(select(1, NS.RangeDistColor("0–5 yd")))') < 0.5, "…near: green")
-check(ev('(select(1, NS.RangeDistColor("> 30 yd")))') > 0.9 and ev('(select(2, NS.RangeDistColor("> 30 yd")))') < 0.5, "…far (> 30): red")
+check(ev('WatchXRange.fill:IsShown()') and not ev('WatchXRange.you:IsShown()'), "Block to begin with: the block, not the two-line text")
+print("    block: " + ev('blk()'))
+check(ev('blk()').startswith("IN RANGE") and "20 yd" in ev('blk()'), "…in range: IN RANGE and the yards on it – " + ev('blk()'))
+ex('DIST = 3; NS.UpdateRange()')
+check(ev('blk()').startswith("MELEE RANGE"), "…in melee: MELEE RANGE – " + ev('blk()'))
+ex('DIST = 40; NS.UpdateRange()')
+check(ev('blk()').startswith("OUT OF RANGE"), "…too far: OUT OF RANGE – " + ev('blk()'))
+check(ev('NS.RANGE_BLOCK["Melee"][4]') > 0.7 and ev('NS.RANGE_BLOCK["In range"][3]') > 0.5 and ev('NS.RANGE_BLOCK["Dead zone"][2]') > 0.6,
+      "its colours: blue melee, green in range, red dead zone, grey out of range")
+# a hunter: in range only where your shots reach; close but not reaching – they're hitting you – the dead zone
+ex(r'''
+UnitClass = function(u) if u == "player" then return "Hunter", "HUNTER" end return "Warrior", "WARRIOR" end
+local oIn = C_Spell.IsSpellInRange
+C_Spell.IsSpellInRange = function(id, u) if id == 75 and u == "target" then return DIST >= 8 and DIST <= 35 end return oIn(id, u) end
+''')
+ex('DIST = 20; NS.UpdateRange()')
+check(ev('blk()').startswith("IN RANGE"), "a hunter, 20 yd: IN RANGE (Auto Shot reaches) – " + ev('blk()'))
+ex('DIST = 6; NS.hitByTarget = { at = GetTime() }; NS.UpdateRange()')
+check(ev('blk()').startswith("DEAD ZONE"), "…6 yd, it's hitting you, no melee: DEAD ZONE – " + ev('blk()'))
+ex('DIST = 6; NS.hitByTarget = nil; tick(4, 1); NS.UpdateRange()')
+check(ev('blk()').startswith("DEAD ZONE"), "…6 yd, within your Fire Blast's 20 (shots not reaching): DEAD ZONE – " + ev('blk()'))
+ex('DIST = 3; NS.UpdateRange()')
+check(ev('blk()').startswith("MELEE RANGE"), "…3 yd: MELEE RANGE – " + ev('blk()'))
+ex('DIST = 50; NS.UpdateRange()')
+check(ev('blk()').startswith("OUT OF RANGE"), "…50 yd: OUT OF RANGE – " + ev('blk()'))
+ex('UnitClass = function(u) return "Mage", "MAGE" end; DIST = 15')
 ex('NS.db.rangeLook = "classic"; NS.RangeLook(); NS.UpdateRange()')
-check(not ev('WatchXRange.line:IsShown()') and ev('WatchXRange.you:IsShown()') and not ev('WatchXRange.big:IsShown()'), "Classic: WatchX's two lines, no line on top")
+check(not ev('WatchXRange.fill:IsShown()') and ev('WatchXRange.you:IsShown()') and not ev('WatchXRange.big:IsShown()'), "Classic: WatchX's two lines, no block")
 ex('NS.db.rangeLook = nil; NS.RangeLook(); NS.UpdateRange()')
-check(ev('WatchXRange.line:IsShown()'), "Clean again")
+check(ev('WatchXRange.fill:IsShown()'), "Block again")
 ex('PICK(WatchXRangeOptions.look, "Classic")')
 check(ev('NS.db.rangeLook') == "classic", "its settings: Look – Classic picked")
-ex('PICK(WatchXRangeOptions.look, "Clean")')
-check(ev('NS.db.rangeLook') is None, "…Clean: nothing kept")
+ex('PICK(WatchXRangeOptions.look, "Block")')
+check(ev('NS.db.rangeLook') is None, "…Block: nothing kept")
 
 errs = errors(ev)
 check(len(errs) == 0, "no Lua errors " + (str(errs[0])[:400] if errs else ""))
