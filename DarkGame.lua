@@ -204,8 +204,10 @@ local function Symbol(parent)
 end
 
 -- Why a picture keeps its colour – nil: it takes the grey.
+local chosen = setmetatable({}, weak)    -- a picked gear set's card -> true (below)
 function D.Why(t, parent)
     if own[t] then return "WatchX's own" end
+    if chosen[t] then return "the gear set you picked" end
     if t:GetObjectType() ~= "Texture" then return "not a picture" end
     if t:GetDrawLayer() == "HIGHLIGHT" then return "a highlight" end
     local why = named[t]
@@ -604,6 +606,89 @@ local function Hook(f, name)
     hooked[f] = true
     pcall(f.HookScript, f, "OnShow", OnShow)
 end
+-- ---------------------------------------------------------------- the gear sets (Character > Equipment Manager)
+-- Their cards all grey alike, the one you pick wouldn't stand out: its card keeps its colour, a warm light on it – as
+-- you pick it, the one before grey again.
+local setLight = setmetatable({}, weak)   -- a set's row -> WatchX's light on it
+local setRows = setmetatable({}, weak)    -- a row -> its clicks and its selected bar heard
+local setsQueued, setsHooked
+local function SetPane() return (PaperDollFrame and PaperDollFrame.EquipmentManagerPane) or _G.PaperDollEquipmentManagerPane end
+local function Card(row)
+    for _, r in ipairs({ row:GetRegions() }) do
+        if r ~= row.SelectedBar and r ~= row.HighlightBar and not own[r] and r.GetObjectType and r:GetObjectType() == "Texture" then
+            local a = r.GetAtlas and r:GetAtlas()
+            if type(a) == "string" and not Secret(a) and a:lower():find("outfitcard", 1, true) then return r end
+        end
+    end
+end
+local function Picked(pane, row)
+    local id, sel = row.setID, pane.selectedSetID
+    if not Secret(id, sel) and id ~= nil and sel ~= nil then return id == sel end
+    local bar = row.SelectedBar
+    if type(bar) == "table" and bar.IsShown then
+        local shown = bar:IsShown()
+        return not Secret(shown) and shown == true
+    end
+    return false
+end
+function D.SetsSoon()
+    if setsQueued then return end
+    setsQueued = true
+    if C_Timer and C_Timer.After then C_Timer.After(0, function() ns.Safe("dark game", D.Sets) end) else ns.Safe("dark game", D.Sets) end
+end
+function D.Sets()
+    setsQueued = nil
+    local pane = SetPane()
+    if type(pane) ~= "table" then return end
+    if not setsHooked then
+        setsHooked = true
+        if pane.HookScript then pcall(pane.HookScript, pane, "OnShow", D.SetsSoon) end
+        if type(PaperDollEquipmentManagerPane_Update) == "function" then pcall(hooksecurefunc, "PaperDollEquipmentManagerPane_Update", D.SetsSoon) end
+    end
+    local box = pane.ScrollBox
+    if not (type(box) == "table" and box.EnumerateFrames) then return end
+    local on = D.On()
+    for _, row in box:EnumerateFrames() do
+        if not setRows[row] then
+            setRows[row] = true
+            if row.HookScript then pcall(row.HookScript, row, "OnClick", D.SetsSoon) end
+            local bar = row.SelectedBar
+            if type(bar) == "table" then
+                for _, m in ipairs({ "Show", "Hide", "SetShown" }) do pcall(hooksecurefunc, bar, m, D.SetsSoon) end
+            end
+        end
+        local card = Card(row)
+        local pick = on and card ~= nil and Picked(pane, row)
+        if card then
+            if pick and not chosen[card] then
+                chosen[card] = true
+                if tinted[card] ~= nil then Untint(card) end
+            elseif not pick and chosen[card] then
+                chosen[card] = nil
+                if on then Consider(card, row) end
+            end
+        end
+        local light = setLight[row]
+        if pick then
+            if not light then
+                light = row:CreateTexture(nil, "BACKGROUND")
+                own[light] = true
+                light:SetBlendMode("ADD")
+                setLight[row] = light
+            end
+            light:SetAtlas(card:GetAtlas())
+            light:ClearAllPoints()
+            light:SetAllPoints(card)
+            local layer, sub = card:GetDrawLayer()
+            light:SetDrawLayer(layer or "BACKGROUND", math.min(7, (tonumber(sub) or 0) + 1))
+            light:SetVertexColor(1, 0.72, 0.2, 0.55)
+            light:Show()
+        elseif light then
+            light:Hide()
+        end
+    end
+end
+
 -- every root, and the windows open now – the last queued is gone through first: the windows, then the roots from
 -- the top of the list (your action bars first, chat last). With the list: all of it from there, at once – only a
 -- root it hasn't got at all is searched.
@@ -629,6 +714,7 @@ function D.All()
     if L then D.ApplyList() end
     D.Plates()
     D.North()
+    D.Sets()
 end
 -- every picture back as it was
 function D.Restore()
@@ -639,6 +725,8 @@ function D.Restore()
     wipe(tried)
     wipe(plated)
     if north then north:Hide() end
+    wipe(chosen)
+    for _, light in pairs(setLight) do light:Hide() end
     for t in pairs(tinted) do pcall(Untint, t) end
 end
 function D.Count() local c = 0 for _ in pairs(tinted) do c = c + 1 end return c end
