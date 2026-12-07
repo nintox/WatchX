@@ -1,8 +1,10 @@
-# Ranged mobs marked: a small mark right of a mob's nameplate when it fights from afar – a bow (shoots, throws), a
+# Ranged mobs marked: a small mark before a mob's name on its nameplate (no name: left of its health bar – right of
+# it the game has its own marks) when it fights from afar – a bow (shoots, throws), a
 # bolt (casts). Known by its kind (the game's caster class), its name (whole words: Archer, Geomancer … – not the "seer"
 # in Overseer), or once seen with a cast bar or shooting – kept by its NPC ID (every one of its kind, all characters);
 # a paladin mob's cast (a heal) doesn't count; a melee mob: no mark. Players, pets and friendly ones: never. Not
-# listened to in battlegrounds. Off: every mark gone. /wx ranged: what they mean; forget: what was learned, gone.
+# listened to in battlegrounds. In a fight the game can hide who a mob is: what its nameplate said as it came is used
+# (its cast still learned). Off: every mark gone. /wx ranged: what they mean, what this session saw; forget: gone.
 import sys
 from harness import load, errors
 
@@ -19,20 +21,24 @@ UNITS = {
     nameplate8 = { guid = "Creature-0-1-2-3-800-0008", name = "Murloc Forager", class = "WARRIOR" },
     nameplate9 = { guid = "Creature-0-1-2-3-100-0009", name = "Defias Pathstalker", class = "WARRIOR" },
     nameplate10 = { guid = "Creature-0-1-2-3-900-0010", name = "Gnoll Geomancer", class = "WARRIOR" },
+    nameplate11 = { guid = "Creature-0-1-2-3-1100-0011", name = "Dunemaul Enforcer", class = "WARRIOR" },
 }
+-- in a fight the game can hide who a mob is (hidden = true): every answer about it a secret
+HID = {}; SECRET[HID] = true; SECRET["hidden-guid"] = true; SECRET["hidden-name"] = true
 local baseGUID, baseName, baseClass = UnitGUID, UnitName, UnitClass
-function UnitGUID(u) local d = UNITS[u] if d then return d.guid end return baseGUID(u) end
-function UnitName(u) local d = UNITS[u] if d then return d.name end return baseName(u) end
-function UnitClass(u) local d = UNITS[u] if d then return d.class, d.class end return baseClass(u) end
-function UnitIsPlayer(u) local d = UNITS[u] return d and d.player or false end
-function UnitPlayerControlled(u) local d = UNITS[u] return d and d.player or false end
-function UnitCanAttack(a, u) local d = UNITS[u] return d ~= nil and not d.friend end
--- their nameplates: a health bar on each
+function UnitGUID(u) local d = UNITS[u] if d then if d.hidden then return "hidden-guid" end return d.guid end return baseGUID(u) end
+function UnitName(u) local d = UNITS[u] if d then if d.hidden then return "hidden-name" end return d.name end return baseName(u) end
+function UnitClass(u) local d = UNITS[u] if d then if d.hidden then return HID, HID end return d.class, d.class end return baseClass(u) end
+function UnitIsPlayer(u) local d = UNITS[u] if d and d.hidden then return HID end return d and d.player or false end
+function UnitPlayerControlled(u) local d = UNITS[u] if d and d.hidden then return HID end return d and d.player or false end
+function UnitCanAttack(a, u) local d = UNITS[u] if d and d.hidden then return HID end return d ~= nil and not d.friend end
+-- their nameplates: a health bar and a name on each (the Geomancer's: no name)
 PLATES = {}
 for u in pairs(UNITS) do
     local p = CreateFrame("Frame", nil, UIParent)
     p.namePlateUnitToken = u
     p.UnitFrame = CreateFrame("Frame", nil, p); p.UnitFrame.healthBar = CreateFrame("StatusBar", nil, p.UnitFrame)
+    if u ~= "nameplate10" then p.UnitFrame.name = p.UnitFrame:CreateFontString() end
     PLATES[u] = p
 end
 C_NamePlate = { GetNamePlateForUnit = function(u) return PLATES[u] end,
@@ -64,9 +70,13 @@ check(mark("nameplate10") == "cast", "\"Gnoll Geomancer\": a bolt (its name)")
 check(mark("nameplate1") == "none" and mark("nameplate8") == "none", "a melee mob (not known): no mark")
 check(mark("nameplate6") == "none", "\"Defias Overseer\": no mark (a whole word – not the seer in Overseer)")
 check(mark("nameplate4") == "none" and mark("nameplate5") == "none", "a player, a friendly guard: never")
-p = ev('{ (function() for _, c in ipairs(FRAMES) do if c.__parent == PLATES.nameplate3 and c.icon then return c:GetPoint(1) end end end)() }')
-check(p[1] == "LEFT" and p[3] == "RIGHT" and ev('select(2, (function() for _, c in ipairs(FRAMES) do if c.__parent == PLATES.nameplate3 and c.icon then return c end end end)():GetPoint(1)) == PLATES.nameplate3.UnitFrame.healthBar'),
-      "…right of the health bar")
+ex('function markOf(u) for _, c in ipairs(FRAMES) do if c.__parent == PLATES[u] and c.icon then return c end end end')
+p = ev('{ markOf("nameplate3"):GetPoint(1) }')
+check(p[1] == "RIGHT" and p[3] == "LEFT" and ev('select(2, markOf("nameplate3"):GetPoint(1)) == PLATES.nameplate3.UnitFrame.name'),
+      "…before its name (not right of the health bar, where the game has its own marks)")
+p = ev('{ markOf("nameplate10"):GetPoint(1) }')
+check(p[1] == "RIGHT" and p[3] == "LEFT" and ev('select(2, markOf("nameplate10"):GetPoint(1)) == PLATES.nameplate10.UnitFrame.healthBar'),
+      "…a nameplate with no name: left of its health bar")
 
 # 2) seen with a cast bar: a Shoot – a bow; a Fireball – a bolt; kept for its kind (another of them: marked at once)
 ex('fire("UNIT_SPELLCAST_START", "nameplate1", "Cast-3-1-0-7-6660-0001", 6660)')
@@ -78,6 +88,15 @@ check(ev('NS.db.mobRanged[100]') == "bow", "…kept for all your characters")
 # the spell hidden: read from the cast's GUID
 ex('SECRET[133] = true; fire("UNIT_SPELLCAST_START", "nameplate8", "Cast-3-1-0-7-133-0002", 133); SECRET[133] = nil')
 check(mark("nameplate8") == "cast", "a Murloc Forager seen casting a Fireball (the spell hidden, read from the cast): a bolt")
+
+# 2b) in a fight the game hides who a mob is (its GUID, name, class – even that it's no player): its cast still learned,
+# by what its nameplate said as it came – and marked
+add("nameplate11")
+check(mark("nameplate11") == "none", "(a Dunemaul Enforcer: melee by its name)")
+ex('UNITS.nameplate11.hidden = true; fire("UNIT_SPELLCAST_START", "nameplate11", "Cast-3-1-0-7-133-0011", 133)')
+check(ev('NS.db.mobRanged[1100]') == "cast" and mark("nameplate11") == "cast",
+      "in a fight, who it is hidden: its Fireball still learned (by its nameplate) – a bolt (%s)" % mark("nameplate11"))
+ex('UNITS.nameplate11.hidden = nil')
 
 # 3) a paladin mob's cast (a heal): no mark; an instant melee hit: no mark; an instant shot: a bow
 ex('fire("UNIT_SPELLCAST_START", "nameplate7", "Cast-3-1-0-7-635-0003", 635)')
@@ -114,6 +133,7 @@ ex('IsInInstance = function() return false, "none" end; fire("PLAYER_ENTERING_WO
 # 8) /wx ranged: what they mean; forget
 ex('CHATLINES = {}; SlashCmdList.WATCHX("ranged")')
 check(ev('said("shoots or throws")') and ev('said("on")'), "/wx ranged: what the marks mean, on")
+check(ev('said("This session:")') and ev('said("new kinds learned")'), "…and what this session saw (casts seen, kinds learned)")
 ex('CHATLINES = {}; SlashCmdList.WATCHX("ranged forget")')
 check(ev('said("forgotten")') and ev('next(NS.db.mobRanged) == nil'), "/wx ranged forget: what was learned, gone")
 check(mark("nameplate1") == "none" and mark("nameplate2") == "cast", "…the learned marks gone, the kind's and name's kept")

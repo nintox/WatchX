@@ -1,10 +1,12 @@
--- WatchX – Ranged mobs marked: a small mark right of a mob's nameplate when it fights from afar – a bow for one that
--- shoots or throws, a bolt for one that casts – the ones that won't come to you when you pull.
+-- WatchX – Ranged mobs marked: a small mark before a mob's name on its nameplate when it fights from afar – a bow for
+-- one that shoots or throws, a bolt for one that casts – the ones that won't come to you when you pull. (Not right of
+-- the health bar: the game's own marks sit there.)
 -- The game has no "ranged" on a mob, so WatchX goes by what it can see:
 --   its kind – a mob the game makes a caster (its class: mage) is one from the start;
 --   its name – Archer, Rifleman, Mystic, Shaman, Necromancer …;
 --   what it does – one seen with a cast bar (Shoot, Fireball …) or shooting is marked from then on, and every one of
 --   its kind after (kept by its NPC ID, for all your characters). A paladin mob's cast is a heal at your side: not.
+--   In a fight the game can hide who a mob is (its GUID, its name): what its nameplate said as it came is used then.
 -- Light: once as a nameplate comes; a cast looked at only for a mob not known yet; nothing in battlegrounds and arenas.
 local _, ns = ...
 local M = {}
@@ -41,28 +43,49 @@ local function Learned()
     return d.mobRanged
 end
 
--- the mob's kind: its NPC ID (from its GUID) – or its name, when the GUID is hidden
-local function Key(unit)
+-- what a nameplate's unit was as it came (unit token -> { key, mob }): in a fight the game may hide it after
+local seen = {}
+M.stats = { casts = 0, learned = 0, hidden = 0 }   -- (this session: /wx ranged says)
+
+-- the mob's kind: its NPC ID (from its GUID) – what its nameplate said as it came, when the GUID is hidden – or its name
+local function Key(unit, live)
     local ok, g = pcall(UnitGUID, unit)
-    g = ok and Plain(g)
+    g = ok and Plain(g) or nil
     if type(g) == "string" then
         local kind, _, _, _, _, id = strsplit("-", g)
         if kind == "Creature" or kind == "Vehicle" then return tonumber(id) end
         return nil
     end
+    if not live and seen[unit] and seen[unit].key then return seen[unit].key end
     local okN, n = pcall(UnitName, unit)
-    n = okN and Plain(n)
+    n = okN and Plain(n) or nil
     return type(n) == "string" and n ~= "" and n or nil
 end
 
--- a mob you could fight: not a player, not someone's pet
-local function Mob(unit)
+-- a mob you could fight (not a player, not someone's pet): true / false – nil when the game hides it
+local function Live(unit)
     local ok, p = pcall(UnitIsPlayer, unit)
-    if not ok or Plain(p) ~= false then return false end
+    if not ok then return nil end
+    p = Plain(p)
+    if p == nil then return nil end
+    if p then return false end
     local okC, c = pcall(UnitPlayerControlled, unit)
     if okC and Plain(c) == true then return false end
     local okA, a = pcall(UnitCanAttack, "player", unit)
-    return okA and Plain(a) == true
+    if not okA then return nil end
+    a = Plain(a)
+    if a == nil then return nil end
+    return a == true
+end
+local function Mob(unit)
+    local m = Live(unit)
+    if m == nil and seen[unit] then m = seen[unit].mob end
+    return m == true
+end
+-- a nameplate come: what it is, kept while it's up
+local function Note(unit)
+    local m, k = Live(unit), Key(unit, true)
+    seen[unit] = (m ~= nil or k ~= nil) and { mob = m, key = k } or nil
 end
 
 local function Class(unit)
@@ -95,9 +118,10 @@ function M.Kind(unit)
     local key = Key(unit)
     local k = key and Learned()[key]
     if k then return k end
-    if CASTER_CLASS[Class(unit) or ""] then return "cast" end
     local ok, n = pcall(UnitName, unit)
-    n = ok and Plain(n)
+    n = ok and Plain(n) or nil
+    if type(n) == "string" and Learned()[n] then return Learned()[n] end   -- (learned by its name: its GUID hidden then)
+    if CASTER_CLASS[Class(unit) or ""] then return "cast" end
     if type(n) == "string" then return FromName(n) end
     return nil
 end
@@ -140,13 +164,18 @@ function M.Show(unit)
         return
     end
     f = Mark(plate)
-    -- right of the health bar (the class icons of players sit left of it)
+    -- before its name (right of the health bar the game has its own marks – they lay over each other there); no name:
+    -- left of the health bar
     local uf = type(plate.UnitFrame) == "table" and plate.UnitFrame or nil
+    local name = uf and ((type(uf.name) == "table" and uf.name) or (type(uf.Name) == "table" and uf.Name)) or nil
     local bar = uf and ((type(uf.healthBar) == "table" and uf.healthBar) or (type(uf.HealthBar) == "table" and uf.HealthBar)) or nil
-    if f.on ~= (bar or plate) then
-        f.on = bar or plate
+    local on = name or bar or plate
+    if f.on ~= on then
+        f.on = on
         f:ClearAllPoints()
-        if bar then f:SetPoint("LEFT", bar, "RIGHT", 4, 0) else f:SetPoint("LEFT", plate, "CENTER", 60, 0) end
+        if name then f:SetPoint("RIGHT", name, "LEFT", -3, 0)
+        elseif bar then f:SetPoint("RIGHT", bar, "LEFT", -4, 0)
+        else f:SetPoint("RIGHT", plate, "CENTER", -60, 0) end
     end
     f.kind = kind
     f.icon:SetTexture(kind == "bow" and BOW or CAST)
@@ -187,9 +216,14 @@ end
 
 -- a mob's cast: with a cast bar (bar = true), or a shot (instant) – learned once for its kind
 function M.Cast(unit, spellID, castGUID, bar)
-    if not On() or not Mob(unit) then return end
+    if not On() then return end
+    M.stats.casts = M.stats.casts + 1
     local key = Key(unit)
-    if not key or Learned()[key] then return end
+    if not Mob(unit) or not key then
+        if Live(unit) == nil or not key then M.stats.hidden = M.stats.hidden + 1 end
+        return
+    end
+    if Learned()[key] then return end
     local name = SpellName(spellID, castGUID)
     local kind
     if name and Shot(name) then kind = "bow"
@@ -200,6 +234,7 @@ function M.Cast(unit, spellID, castGUID, bar)
     end
     if not kind then return end
     Learned()[key] = kind
+    M.stats.learned = M.stats.learned + 1
     M.Show(unit)
 end
 
@@ -241,9 +276,12 @@ function M.Slash(rest, say)
     end
     local n = 0
     for _ in pairs(Learned()) do n = n + 1 end
-    say("Ranged mobs marked " .. (On() and "|cff40ff40on|r" or "|cffff6060off|r") .. " – right of a mob's nameplate: "
+    say("Ranged mobs marked " .. (On() and "|cff40ff40on|r" or "|cffff6060off|r") .. " – before a mob's name: "
         .. "|T" .. BOW .. ":0|t shoots or throws, |T" .. CAST .. ":0|t casts. Known by its kind, its name, or once seen "
         .. "casting (" .. n .. " kinds so far).  ·  /wx ranged on · off · forget")
+    local st = M.stats
+    say(("  This session: %d mob casts seen, %d new kinds learned%s."):format(st.casts, st.learned,
+        st.hidden > 0 and (" – %d the game hid who cast"):format(st.hidden) or ""))
 end
 
 for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "NAME_PLATE_UNIT_ADDED", "NAME_PLATE_UNIT_REMOVED" }) do
@@ -251,10 +289,17 @@ for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "NAME_PLATE_UNIT_ADDED", "NAME_PLA
 end
 ev:SetScript("OnEvent", function(_, e, unit, a2, a3)
     if e == "NAME_PLATE_UNIT_ADDED" then
+        if type(unit) == "string" then ns.Safe("ranged mobs", Note, unit) end
         if On() then ns.Safe("ranged mobs", M.Show, unit) else M.Hide(unit) end
-    elseif e == "NAME_PLATE_UNIT_REMOVED" then M.Hide(unit)
+    elseif e == "NAME_PLATE_UNIT_REMOVED" then
+        if type(unit) == "string" then seen[unit] = nil end
+        M.Hide(unit)
     elseif e == "PLAYER_ENTERING_WORLD" then Listen()
-    elseif type(unit) == "string" and (unit == "target" or unit:find("^nameplate")) and Plain(UnitIsPlayer(unit)) == false then
-        ns.Safe("ranged mobs", M.Cast, unit, a3, a2, e ~= "UNIT_SPELLCAST_SUCCEEDED")   -- (a player's cast: not even looked at)
+    elseif type(unit) == "string" and (unit == "target" or unit:find("^nameplate")) then
+        -- (a player's cast: not even looked at – hidden who it is: what its nameplate said as it came)
+        local p = Plain(UnitIsPlayer(unit))
+        if p == false or (p == nil and seen[unit] and seen[unit].mob == true) then
+            ns.Safe("ranged mobs", M.Cast, unit, a3, a2, e ~= "UNIT_SPELLCAST_SUCCEEDED")
+        end
     end
 end)
