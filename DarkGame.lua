@@ -283,7 +283,7 @@ end
 local function Near(a, b) return math.abs((tonumber(a) or 0) - b) < 0.02 end
 -- kept now, but for a reason the game can change (its colour, its greying, no picture yet): watched too
 local CHANGES = { ["coloured by the game"] = true, ["greyed by the game"] = true, ["a colour, no picture"] = true }
-local Watch
+local Watch, Note
 local function Consider(t, parent)
     if tinted[t] ~= nil then   -- (greyed before: still? The game may have put it back white, or coloured it)
         local r, g, b = t:GetVertexColor()
@@ -303,8 +303,10 @@ local function Consider(t, parent)
         tinted[t] = t:IsDesaturated() and true or false
         Tint(t)
         Watch(t)
+        if D.recording then Note(t, "grey") end
     elseif CHANGES[why] then
         Watch(t)
+        if D.recording then Note(t, "watch") end
     end
 end
 -- The game changes a picture it greyed (in a fight too): that one alone, at once – no frame gone through again.
@@ -496,6 +498,7 @@ ev:SetScript("OnEvent", function(_, event, a1, a2)
         -- (all of it now, behind the loading screen; again as it goes and a little later – faster for a few seconds –
         -- for a bar the game built late)
         D.fresh = true
+        if db() and db().darkRecording then D.recording = true end
         D.rushTo = GetTime() + RUSH_S
         ns.Safe("dark game", function() D.All(); D.Work(true) end)
         if C_Timer and C_Timer.After then C_Timer.After(3, function() ns.Safe("dark game", D.All) end) end
@@ -588,10 +591,66 @@ function D.Here()
     if lines == 0 then say("  no pictures of its own here") end
 end
 
--- /wx dark: on / off · /wx dark on|off · /wx dark here
+-- ---------------------------------------------------------------- the list (/wx dark record)
+-- Each grey picture's place, the way a hand-written list says it – from a frame with a name, by its keys:
+-- "PlayerFrame.PlayerFrameContainer.FrameTexture"; one without a key by its place: "MainActionBar#3" (its 3rd
+-- picture), "PartyFrame@2" (its 2nd frame). Kept in the saved settings (written as you /reload or log out).
+local function Index(o, ...)
+    for i = 1, select("#", ...) do if select(i, ...) == o then return i end end
+end
+function D.Path(o, depth)
+    depth = depth or 0
+    if type(o) ~= "table" or depth > 24 then return nil end
+    local name = o.GetName and o:GetName()
+    if Secret(name) then return nil end
+    if type(name) == "string" and name ~= "" and _G[name] == o then return name end
+    local parent = o.GetParent and o:GetParent()
+    if type(parent) ~= "table" then return nil end
+    local pp = D.Path(parent, depth + 1)
+    if not pp then return nil end
+    local key = o.GetParentKey and o:GetParentKey()
+    if not Secret(key) and type(key) == "string" and key ~= "" and parent[key] == o then return pp .. "." .. key end
+    if o.GetObjectType and o:GetObjectType() == "Texture" then
+        local i = Index(o, parent:GetRegions())
+        return i and (pp .. "#" .. i) or nil
+    end
+    local i = Index(o, parent:GetChildren())
+    return i and (pp .. "@" .. i) or nil
+end
+function Note(t, kind)
+    local rec = db() and db().darkRecord
+    if type(rec) ~= "table" then return end
+    local ok, p = pcall(D.Path, t)
+    if ok and type(p) == "string" and rec[p] ~= "grey" then rec[p] = kind end
+end
+function D.Recorded()
+    local rec, c = db() and db().darkRecord, 0
+    if type(rec) == "table" then for _ in pairs(rec) do c = c + 1 end end
+    return c
+end
+function D.Record()
+    local say = ns.Print or print
+    if not db() then return end
+    if D.recording then
+        D.recording, db().darkRecording = nil, nil
+        say(("Dark: %d pictures recorded – /reload to save them."):format(D.Recorded()))
+        return
+    end
+    if not D.On() then say("Dark: with the Dark look and the whole game dark on (/wx dark on).") return end
+    if type(db().darkRecord) ~= "table" then db().darkRecord = {} end
+    D.recording, db().darkRecording = true, true
+    for t in pairs(tinted) do Note(t, "grey") end
+    for t in pairs(watched) do if tinted[t] == nil then Note(t, "watch") end end
+    D.All()
+    say("Dark: recording – open every window you use (character, spellbook, talents, bags, bank, mail, merchant, "
+        .. "auction house, quests, groups, PvP, friends, guild, map, the game menu, settings), then /wx dark record again.")
+end
+
+-- /wx dark: on / off · /wx dark on|off · /wx dark here · /wx dark record
 function D.Command(rest)
     rest = (rest or ""):lower()
     if rest == "here" or rest == "why" then D.Here() return end
+    if rest == "record" then D.Record() return end
     local v
     if rest == "on" then v = true elseif rest == "off" then v = false else v = db() and db().darkGame == false end
     ns.SetDarkGame(v)

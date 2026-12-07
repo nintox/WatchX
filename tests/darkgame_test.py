@@ -293,6 +293,25 @@ ex('tick(1, 0.05)')
 full = ev('NS.DarkGame.Count()')
 check(part < full and grey("WIN_EDGE") and grey("P_FRAME"), "spread over frames: %d after one, %d after a few – all of them" % (part, full))
 
+# 12) /wx dark record: each grey picture's place, as a hand-written list says it (kept ones not)
+ex('debugprofilestop = function() return T * 1000 end; CHATLINES = {}; SlashCmdList.WATCHX("dark record")')
+check(ev('said("recording")') and ev('NS.db.darkRecording') == True, "/wx dark record: recording, and says what to open")
+ex('BankFrame = CreateFrame("Frame", "BankFrame", UIParent); BankFrame:Hide(); BANK_EDGE = BankFrame:CreateTexture(); BANK_EDGE.__key = "TopEdge"; BankFrame.TopEdge = BANK_EDGE; BANK_EDGE:SetAtlas("UI-Frame-Metal-EdgeTop"); BANK_EDGE:SetDrawLayer("ARTWORK")')
+ex('NS.DarkGame.All(); tick(0.3, 0.05); BankFrame:Show(); tick(0.5, 0.05)')
+rec = ev('NS.db.darkRecord')
+paths = dict(rec.items()) if rec else {}
+print("    %d recorded, e.g. %s" % (len(paths), sorted(paths)[:4]))
+check(paths.get("PlayerFrame.PlayerFrameContainer.FrameTexture") == "grey", "the player frame's ring: by its keys")
+check(paths.get("CharacterFrame.NineSlice.TopEdge") == "grey", "a window opened before: its edge")
+check(paths.get("BankFrame.TopEdge") == "grey", "a window opened while recording: its edge")
+div = [p for p in paths if p.startswith("MainStatusTrackingBarContainer.StatusBar#")]
+check(len(div) >= 1 and ev('NS.DarkGame.Path(XP_DIV)') in div, "the XP bar's divider (no name, no key): by its place – " + str(div[:2]))
+check("PlayerFrame.PlayerFrameContainer.PlayerPortrait" not in paths and not any("icon" in p.lower() for p in paths),
+      "kept ones (the portrait, icons) not in it")
+check(ev('NS.DarkGame.Path(LDB_BORDER)') is None or "LibDBIcon10_Questie.border" not in paths, "an addon's minimap button not in it")
+ex('CHATLINES = {}; SlashCmdList.WATCHX("dark record")')
+check(ev('said("pictures recorded")') and ev('NS.db.darkRecording') is None, "/wx dark record again: stopped, how many – /reload to save")
+
 errs = errors(ev)
 check(len(errs) == 0, "no Lua errors " + (str(errs[0])[:400] if errs else ""))
 serrs = list(ev('SAFEERRS').values()) if ev('SAFEERRS') else []
