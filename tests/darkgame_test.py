@@ -61,6 +61,13 @@ MM_BORDER = tex(MinimapCluster, "BorderTop", "UI-HUD-Minimap-Frame-Top")
 local lb = frame("Button", "LibDBIcon10_Questie", Minimap)
 LDB_BORDER = tex(lb, "border", nil, "Interface\\Minimap\\MiniMap-TrackingBorder")
 LDB_ICON = tex(lb, "icon", nil, "Interface\\Icons\\INV_Misc_Book_09")
+-- the micro menu: the frame round its buttons (it stayed brown)
+MicroMenuContainer = frame("Frame", "MicroMenuContainer", UIParent)
+MICRO_EDGE = tex(MicroMenuContainer, "Background", nil, "Interface\\MainMenuBar\\UI-MicroMenu-Frame", "BACKGROUND", 330, 44)
+-- a bag's button outside the bags' bar (this client): its gold edge (it stayed gold), its icon kept
+local bag = frame("Button", "CharacterBag0Slot", UIParent)
+BAGBTN_EDGE = tex(bag, "NormalTexture", "bag-border", nil, "ARTWORK", 30, 30)
+BAGBTN_ICON = tex(bag, "icon", nil, 133639, "ARTWORK", 30, 30)
 -- windows (closed now): the character window, a quest giver's – parchment kept
 CharacterFrame = frame("Frame", "CharacterFrame", UIParent); CharacterFrame:Hide()
 local nine = frame("Frame", nil, CharacterFrame, "NineSlice")
@@ -152,12 +159,12 @@ def plain(n): return ev('plain(%s)' % n)
 check(ev('NS.DarkGame.On()'), "the Dark look: the whole game dark – on by itself")
 for n, what in [("P_FRAME", "the player frame's ring"), ("T_FRAME", "the target's ring"), ("GRYPHON", "the action bar's gryphon"),
                 ("AB_BORDER", "an action button's edge"), ("MM_BORDER", "the minimap's edge"),
-                ("XP_ART", "the XP bar's frame"), ("XP_DIV", "the XP bar's divider (no name, the game's atlas)")]:
+                ("XP_ART", "the XP bar's frame"), ("MICRO_EDGE", "the micro menu's frame"), ("BAGBTN_EDGE", "a bag button's edge"), ("XP_DIV", "the XP bar's divider (no name, the game's atlas)")]:
     check(grey(n), "grey: " + what)
 # 2) what keeps its colour
 for n, what in [("P_PORTRAIT", "the portrait"), ("P_STATUS", "the resting glow"), ("P_FILL", "the health bar's fill"),
                 ("P_HBG", "a colour (no picture)"), ("CP_TEX", "combo points"), ("T_REP", "the target's reaction colour (the game's)"),
-                ("AB_ICON", "a spell's icon"), ("AB_HL", "the highlight"), ("AB_FLASH", "the flash"),
+                ("AB_ICON", "a spell's icon"), ("BAGBTN_ICON", "a bag's picture"), ("AB_HL", "the highlight"), ("AB_FLASH", "the flash"),
                 ("AB_EQUIP", "an equipped item's green edge"), ("CD_TEX", "the cooldown"), ("LDB_ICON", "an addon button's icon"),
                 ("LDB_BORDER", "an addon's minimap button (its ring too)"), ("OTHER", "another addon's frame"),
                 ("XP_SEG", "WatchX's quest colour on the game's XP bar (plain white, coloured by a gradient)"),

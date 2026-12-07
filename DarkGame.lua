@@ -11,6 +11,8 @@ ns.DarkGame = D
 
 local SHADE = { 0.36, 0.36, 0.375 }          -- the grey: the art's own light and shade, about a third as bright
 local BUDGET, DEPTH, AGAIN, BIG = 1.0, 14, 0.5, 200
+-- (right after a loading screen: 6 ms a frame for a few seconds – the whole screen dark at once, not bit by bit)
+local RUSH, RUSH_S = 6.0, 4
 local weak = { __mode = "k" }
 local tinted = setmetatable({}, weak)        -- picture -> was it greyed by the game (to put it back)
 local named = setmetatable({}, weak)         -- picture -> why its name keeps its colour, or false
@@ -41,6 +43,9 @@ local ROOTS = {
     "PlayerFrame", "TargetFrame", "FocusFrame", "PetFrame", "PartyFrame", "TargetFrameToT", "FocusFrameToT",
     "BossTargetFrameContainer", "PlayerCastingBarFrame", "PetCastingBarFrame", "TargetFrameSpellBar", "FocusFrameSpellBar",
     "CastingBarFrame",
+    -- the micro menu (its frame round the buttons), the bags' buttons
+    "MicroMenuContainer", "MicroMenu", "MicroButtonAndBagsBar", "KeyRingButton", "MainMenuBarBackpackButton",
+    "CharacterBag0Slot", "CharacterBag1Slot", "CharacterBag2Slot", "CharacterBag3Slot", "CharacterReagentBag0Slot",
     -- the minimap
     "MinimapCluster", "Minimap", "GameTimeFrame", "TimeManagerClockButton", "QueueStatusButton",
     -- chat (and each window's tab, box and buttons, below)
@@ -324,7 +329,7 @@ end
 function D.Work()
     running = false
     if not D.On() then n = 0; wipe(queued) return end
-    local stop = debugprofilestop() + BUDGET
+    local stop = debugprofilestop() + ((D.rushTo and GetTime() < D.rushTo) and RUSH or BUDGET)
     while n > 0 do
         local f, depth = stackF[n], stackD[n]
         stackF[n], stackD[n] = nil, nil
@@ -358,10 +363,10 @@ local function Hook(f)
     hooked[f] = true
     pcall(f.HookScript, f, "OnShow", OnShow)
 end
--- every root, and the windows open now
+-- every root, and the windows open now – the last queued is gone through first: the windows, then the roots from
+-- the top of the list (your action bars first, chat last)
 function D.All()
     if not D.On() then return end
-    for _, path in ipairs(ROOTS) do D.Queue(Resolve(path), true) end
     for _, path in ipairs(WINDOWS) do
         local f = Resolve(path)
         if f then
@@ -369,6 +374,7 @@ function D.All()
             if f.IsShown and f:IsShown() then D.Queue(f, true) end
         end
     end
+    for i = #ROOTS, 1, -1 do D.Queue(Resolve(ROOTS[i]), true) end
 end
 -- every picture back as it was
 function D.Restore()
@@ -420,7 +426,13 @@ ev:RegisterEvent("ADDON_LOADED")
 ev:SetScript("OnEvent", function(_, event, a1)
     if not D.On() then return end
     if event == "PLAYER_ENTERING_WORLD" then
-        if C_Timer and C_Timer.After then C_Timer.After(1, function() ns.Safe("dark game", D.All) end) end
+        -- (a moment after the loading screen, faster for a few seconds; once more a little later – a bar the game
+        -- built late)
+        D.rushTo = GetTime() + RUSH_S
+        if C_Timer and C_Timer.After then
+            C_Timer.After(0.2, function() ns.Safe("dark game", D.All) end)
+            C_Timer.After(3, function() ns.Safe("dark game", D.All) end)
+        end
     elseif event == "ADDON_LOADED" then   -- (a window of the game's that loads late: hooked now)
         if type(a1) == "string" and a1:find("^Blizzard_") then
             for _, path in ipairs(WINDOWS) do Hook(Resolve(path)) end

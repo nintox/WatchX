@@ -23581,6 +23581,10 @@ end)() end
 -- Every new feature gets a line here, and a tick in the setup guide.
 do (function()
     local NEWS = {   -- newest first
+        { v = "2.51.3", items = {
+            { "The whole game dark: faster, and the bags and micro menu too", "With the Dark look the game's frames go dark at once after a loading screen or /reload – your action bars first – instead of bit by bit over several seconds. The frame round the micro menu's buttons and your bags' buttons (their gold edges) take the grey now too.",
+              "Interface\\Icons\\INV_Misc_Bag_08", function() if ns.OpenSettings then ns.OpenSettings() end end },
+        } },
         { v = "2.51.2", items = {
             { "Well Fed: only your food's", "A long buff – Might of Stormwind's hour – no longer passes for your XP food's Well Fed: WatchX said you were fed (and showed that buff's time) when you weren't. A buff counts as your food's only when it lasts about as long as one (up to 21 minutes in all), not because it had that little left while you ate. One learned wrongly before is forgotten the next time it's on you.",
               "Interface\\Icons\\Spell_Misc_Food", function() if ns.OpenSettings then ns.OpenSettings() end end },
