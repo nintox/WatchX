@@ -209,6 +209,32 @@ check(ev('card()') == "", "…and back on a plate 2 s later: not stealthed after
 check(ev('NS.nearby["Back-Rogue"].stealth') is None and ev('said("back in sight")'), "…STEALTH off the list too, and chat says so")
 ex('gone("nameplate19")')
 ex('CheckInteractDistance = nil; hide(); tick(10)')
+# far off (an item of 30 yards' reach says he's beyond it): his plate goes as he walks out of its reach – no guess
+ex(r'''
+ITEMSPELL30 = 9301
+C_Item.IsItemDataCachedByID = function(id) return id == 835 end
+C_Item.GetItemSpell = function(id) if id == 835 then return "Net", ITEMSPELL30 end end
+local oInfo = C_Spell.GetSpellInfo
+C_Spell.GetSpellInfo = function(id) if id == ITEMSPELL30 then return { name = "Net", maxRange = 30, minRange = 0 } end return oInfo and oInfo(id) end
+DISTANCE = {}
+C_Item.IsItemInRange = function(id, u) if id ~= 835 or not DISTANCE[u] then return nil end return DISTANCE[u] <= 30 end
+fire("SPELLS_CHANGED")
+plate("nameplate40", "Far", "Runner", "ROGUE"); fire("NAME_PLATE_UNIT_ADDED", "nameplate40"); hide(); tick(6)
+DISTANCE.nameplate40 = 38
+local id = {} SECRET[id] = true
+fire("UNIT_SPELLCAST_SUCCEEDED", "nameplate40", "Cast-40", id); tick(0.2); gone("nameplate40"); tick(1, 0.1)
+''')
+check(ev('card()') == "" and not ev('said("Far Runner")') and ev('NS.nearby["Far-Runner"].stealth') is None,
+      "a rogue 38 yards off, his plate gone after a hidden cast: no guess – out of its reach, most likely")
+ex(r'''
+hide(); tick(10)
+plate("nameplate41", "Near", "Sneak", "ROGUE"); fire("NAME_PLATE_UNIT_ADDED", "nameplate41"); hide(); tick(6)
+DISTANCE.nameplate41 = 12
+local id = {} SECRET[id] = true
+fire("UNIT_SPELLCAST_SUCCEEDED", "nameplate41", "Cast-41", id); tick(0.2); gone("nameplate41"); tick(1, 0.1)
+''')
+check(ev('card()').startswith("Stealthed"), "…one 12 yards off: the guess as before")
+ex('C_Item.IsItemInRange = nil; hide(); tick(10)')
 # a moonkin (his nameplate goes and comes as he shifts – the hidden cast is the shift): no Prowl guessed – not in Cat
 # Form. No card, no line, no STEALTH in the list
 ex(r'''

@@ -5670,7 +5670,7 @@ function ns.BuildNearbySettings()
         function() return db().newEnemyCard == true end, function(v) db().newEnemyCard = v end)
     check("Stealth warning", "a card mid-screen when a player goes into stealth, or a rogue saps you · /wx cards: a test",
         function() return db().stealthWarn ~= false end, function(v) db().stealthWarn = v end)
-    check("Guess stealth too", "a rogue's (or a druid's in Cat Form) nameplate gone right after a hidden cast – can be wrong",
+    check("Guess stealth too", "a rogue's (or a druid's in Cat Form) nameplate gone right after a hidden cast, under 30 yards off – can be wrong",
         function() return db().stealthGuess == true end, function(v) db().stealthGuess = v end)
     check("KOS alert", "a red card + sound when a KOS player shows up",
         function() return db().kosAlert ~= false end, function(v) db().kosAlert = v end)
@@ -16721,6 +16721,23 @@ do (function()
         return itemBands
     end
     ns.RangeItemBands = function() return ItemBands() end   -- (tests)
+    -- Farther off than about this many yards? An item of about that reach asked of the unit (a nameplate's too): true
+    -- (beyond it), false (within), nil (the game can't say).
+    function ns.UnitBeyond(unit, yards)
+        local f = (C_Item and C_Item.IsItemInRange) or IsItemInRange
+        if not (f and type(unit) == "string") then return nil end
+        local best
+        for _, b in ipairs(ItemBands()) do
+            if math.abs(b.max - yards) <= 5 and (not best or math.abs(b.max - yards) < math.abs(best.max - yards)) then best = b end
+        end
+        if not best then return nil end
+        for _, id in ipairs(best.items) do
+            local ok, v = pcall(f, id, unit)
+            if ok then v = Plain(v) else v = nil end   -- (false kept: beyond it)
+            if v == true or v == 1 then return false elseif v == false or v == 0 then return true end
+        end
+        return nil
+    end
     function ns.RangeItemLoaded(id)   -- (the game loaded one asked for: the steps made again)
         id = tonumber(id)
         if id and itemWait[id] then itemWait[id] = false; itemBands = nil end
@@ -23375,7 +23392,7 @@ do (function()
             Tick("Kill on sight card", "a KOS player shows up", function() return db().kosAlert ~= false end, function(v) db().kosAlert = v end),
             Tick("WANTED card", "a player with a bounty", function() return db().wantedAlert ~= false end, function(v) db().wantedAlert = v end),
             Tick("Stealth card", "someone near you stealths, or a rogue saps you", function() return db().stealthWarn ~= false end, function(v) db().stealthWarn = v end),
-            Tick("…guess it too", "a nameplate gone after a hidden cast – can be wrong", function() return db().stealthGuess == true end, function(v) db().stealthGuess = v end),
+            Tick("…guess it too", "a nameplate gone after a hidden cast, close by – can be wrong", function() return db().stealthGuess == true end, function(v) db().stealthGuess = v end),
             Tick("Sounds", "each card its own (Settings > Enemies list: Sounds)", function() return db().stealthSound ~= false end, function(v) db().stealthSound = v end),
             Tick("Tell my guild what I spot", "a line in guild chat: who, where", function() return db().shareGuild == true end,
                 function(v) db().shareGuild = v end) } },
@@ -23861,6 +23878,8 @@ do (function()
               "Interface\\Icons\\INV_Misc_Head_Human_01", function() if ns.OpenWindow then ns.OpenWindow("plates") end end },
             { "Nameplates: a glow round the icons you want", "Right-click a group in Settings > Nameplates – the class icon, the potions, the cooldowns or the buffs on them: nothing round its icons, an edge, an edge and a glow, or an edge and a pulsing glow. In their normal colours, or gold, red, green, blue or white. The class icon gets a round glow. A potion you've marked important still pulses gold.",
               "Interface\\Icons\\INV_Misc_Head_Human_01", function() if ns.OpenWindow then ns.OpenWindow("plates") end end },
+            { "Guessed stealth: not for one far off", "With \"Guess stealth too\" on, a rogue's nameplate gone right after a hidden cast is a guessed stealth – but not any more when he's more than 30 yards off: there his nameplate goes as he walks out of its reach, and the card was wrong (\"back in sight – not in stealth after all\"). A stealth the game names (its cast or its buff) still gives the card wherever he is.",
+              "Interface\\Icons\\Ability_Stealth" },
             { "The game's stun icon: move it, glow it or hide it", "The game's own icon of a stun, root or silence on them – right of their health bar, its seconds in red – is now in Settings > Nameplates with WatchX's icons: drag it where you want it, the wheel makes it bigger or smaller, right-click: an edge or a (pulsing) glow round it, or hide it. It's the game's own, so it knows in a fight too. Until you move it, it stays where the game puts it.",
               "Interface\\Icons\\Ability_CheapShot", function() if ns.OpenWindow then ns.OpenWindow("plates") end end },
             { "Buffs on them, on their nameplates", "A buff you follow on an enemy player – Blessing of Freedom, Blessing of Protection, Ice Block, Evasion, Barkskin … – shows big on their nameplate, with a glow and the seconds it has left, whoever gave it. In a fight too: the game still tells WatchX of their buffs then. Gone at once when it's dispelled. The game itself shows two of their buffs at most, small. Pick which in Settings > Nameplates.",

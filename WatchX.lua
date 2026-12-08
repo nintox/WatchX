@@ -1511,7 +1511,9 @@ function SF.Maybe(unit)
     -- a druid: Prowl only from Cat Form, seen on him – his nameplate goes and comes as he shifts, and a hidden cast
     -- then is the shift itself (a moonkin was taken for a Prowl)
     if class == "DRUID" and SF.Form(unit, key) ~= "Cat" then return end
-    if key then SF.pend[unit] = { key = key, at = GetTime(), what = what, druid = class == "DRUID" } end
+    -- far off (over 30 yards): his nameplate may go only because he's out of its reach – no guess then
+    local far = ns.UnitBeyond and ns.UnitBeyond(unit, SF.NEAR) == true or nil
+    if key then SF.pend[unit] = { key = key, at = GetTime(), what = what, druid = class == "DRUID", far = far } end
 end
 -- a druid's form: the one WatchX saw him take, else read off his buffs now (out of a fight the game shows them)
 function SF.Form(unit, key)
@@ -1547,6 +1549,7 @@ function SF.InSight(key)
     return false
 end
 SF.CONFIRM, SF.CONFIRM_DRUID = 0.4, 1.5   -- (a druid's nameplate is gone a while as he shifts)
+SF.NEAR = 30   -- a guess only for one closer than this (yards): farther, a nameplate goes as they walk out of its reach
 SF.shown = {}   -- key -> when its card came (not by a cast): back in sight right after, it goes again
 function ns.StealthGone(unit, still)
     local p = SF.pend[unit]
@@ -1557,6 +1560,7 @@ function ns.StealthGone(unit, still)
     if not (db and db.stealthGuess == true) then return end
     if UnitIsDead and Plain(UnitIsDead(unit)) == true then return end
     if GetTime() - p.at > SF.GONE then return end
+    if p.far then ns.cardSeen.far = (ns.cardSeen.far or 0) + 1 return end   -- (out of its reach, most likely)
     local key, what = p.key, p.what
     -- a moment later: still there (a flicker)? then not
     C_Timer.After(p.druid and SF.CONFIRM_DRUID or SF.CONFIRM, function()
