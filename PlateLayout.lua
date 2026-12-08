@@ -1,0 +1,611 @@
+-- WatchX – Nameplate layout: where WatchX's icons go on a nameplate and how big – the class icon, a warrior's stance,
+-- the potions they drink, the cooldowns they've used and the buffs on them. Each group is dragged on a drawn nameplate
+-- in Settings > Nameplates (the game's own parts drawn grey round it, where the game puts them); the wheel over one:
+-- its size; right-click: which way it grows, or back to normal.
+-- And "Buffs on them": a buff you pick (Blessing of Freedom, Ice Block, Evasion …) on an enemy player's nameplate
+-- while it lasts – whoever gave it. From the game's news of their buffs, which comes in a fight too (seen in game);
+-- the news of one going ends it early (a dispel). WatchX.lua keeps them (e.buffs), UI.lua draws them.
+local _, ns = ...
+
+local PL = {}
+ns.PlateLayout = PL
+
+local function db() return ns.db end
+local function Plain(v) if issecretvalue and v ~= nil and issecretvalue(v) then return nil end return v end
+
+-- The game's nameplate (Medium size, its modern look), in its own units: the health bar 206 × 12, its top 38 under
+-- the plate's top (your debuffs on them and their name over it). WatchX's icons hang from the health bar.
+PL.BAR_W, PL.BAR_H, PL.BAR_TOP = 206, 12, 38
+PL.GAP = 3          -- between two icons of a group
+PL.MAX_BUFFS = 4    -- buffs on one nameplate at most
+PL.GROUPS = { "class", "stance", "pots", "cds", "buffs" }
+PL.NAMES = { class = "Class icon", stance = "Warrior's stance", pots = "Potions they drink", cds = "Cooldowns they've used",
+    buffs = "Buffs on them" }
+PL.SAMPLE = { class = 1, stance = 1, pots = 2, cds = 3, buffs = 2 }   -- how many each shows in the editor
+local SIZE = { class = { 12, 48 }, stance = { 10, 48 }, pots = { 10, 48 }, cds = { 10, 48 }, buffs = { 10, 48 } }
+function PL.SizeRange(name) local r = SIZE[name] or SIZE.pots return r[1], r[2] end
+
+-- Where on the health bar a group hangs from: its left, middle or right third, and over, beside or under it.
+PL.POINTS = { TOPLEFT = { -1, 1 }, TOP = { 0, 1 }, TOPRIGHT = { 1, 1 }, LEFT = { -1, 0 }, CENTER = { 0, 0 },
+    RIGHT = { 1, 0 }, BOTTOMLEFT = { -1, -1 }, BOTTOM = { 0, -1 }, BOTTOMRIGHT = { 1, -1 } }
+-- that point, from the bar's middle
+function PL.PointXY(p, w, h)
+    local q = PL.POINTS[p] or PL.POINTS.CENTER
+    return q[1] * (w or PL.BAR_W) / 2, q[2] * (h or PL.BAR_H) / 2
+end
+-- the point a spot (from the bar's middle) hangs from: so it keeps its place on a wider or taller bar
+function PL.PointFor(x, y, w, h)
+    w, h = w or PL.BAR_W, h or PL.BAR_H
+    local hz = (x < -w / 6 and "LEFT") or (x > w / 6 and "RIGHT") or ""
+    local vt = (y > h / 2 and "TOP") or (y < -h / 2 and "BOTTOM") or ""
+    local p = vt .. hz
+    return p ~= "" and p or "CENTER"
+end
+-- the i-th of n icons, from the group's own spot: "l" grows to the left of it, "r" to the right, "c" both ways
+function PL.IconOffset(g, i, n, s)
+    local step = s + PL.GAP
+    if g == "l" then return -(i - 1) * step end
+    if g == "r" then return (i - 1) * step end
+    return (i - ((n or 1) + 1) / 2) * step
+end
+
+-- Where they've been until now – the class icon at the side of the health bar or over the plate, the rows moved up /
+-- down and left / right, the icon's size – the start, and "back to normal".
+function PL.Default(d)
+    d = d or db() or {}
+    local s = math.max(12, math.min(40, tonumber(d.plateSize) or 22))
+    local ps = math.floor(s * 0.72 + 0.5)
+    local ox = math.max(-80, math.min(80, tonumber(d.plateX) or 0))
+    local oy = math.max(-60, math.min(100, tonumber(d.plateY) or 8))
+    local top = PL.BAR_TOP + oy   -- (the plate's top and yours, over the bar's top)
+    local half = (ps + PL.GAP) / 2
+    local t = {}
+    if d.plateClassSide ~= false then   -- left of the bar and up; the stance and the potions in a row over the plate
+        t.class = { p = "TOPLEFT", x = -4 - s / 2, y = 7 + s / 2, s = s, g = "c" }
+        t.stance = { p = "TOP", x = ox - half, y = top + ps / 2, s = ps, g = "l" }
+        t.pots = { p = "TOP", x = ox + half, y = top + ps / 2, s = ps, g = "r" }
+        t.cds = { p = "TOP", x = ox, y = top + ps + 4 + ps / 2, s = ps, g = "c" }
+    else                                -- over the plate: the stance left of it, the potions right, the cooldowns over
+        t.class = { p = "TOP", x = ox, y = top + s / 2, s = s, g = "c" }
+        t.stance = { p = "TOP", x = ox - s / 2 - 4 - ps / 2, y = top + s / 2, s = ps, g = "l" }
+        t.pots = { p = "TOP", x = ox + s / 2 + 4 + ps / 2, y = top + s / 2, s = ps, g = "r" }
+        t.cds = { p = "TOP", x = ox, y = top + s + 4 + ps / 2, s = ps, g = "c" }
+    end
+    -- the buffs: right of the bar, clear of the game's own stun icon there – as big as the class icon
+    t.buffs = { p = "RIGHT", x = 39 + s / 2, y = 0, s = s, g = "r" }
+    return t
+end
+
+-- all five as they are (yours over the start), kept until something changes (read for every nameplate drawn)
+PL.ver = 0
+local cache, ck = nil, {}
+local function Clean(own, def, name)
+    if type(own) ~= "table" then return def end
+    local lo, hi = PL.SizeRange(name)
+    local g = own.g
+    return { p = PL.POINTS[own.p] and own.p or def.p, x = tonumber(own.x) or def.x, y = tonumber(own.y) or def.y,
+        s = math.max(lo, math.min(hi, tonumber(own.s) or def.s)), g = (g == "l" or g == "r" or g == "c") and g or def.g }
+end
+function PL.All()
+    local d = db() or {}
+    local lay = type(d.plateLayout) == "table" and d.plateLayout or nil
+    if cache and ck[1] == d and ck[2] == lay and ck[3] == d.plateSize and ck[4] == d.plateX and ck[5] == d.plateY
+            and ck[6] == d.plateClassSide and ck[7] == PL.ver then
+        return cache
+    end
+    local def, out = PL.Default(d), {}
+    for _, name in ipairs(PL.GROUPS) do out[name] = Clean(lay and lay[name], def[name], name) end
+    cache = out
+    ck[1], ck[2], ck[3], ck[4], ck[5], ck[6], ck[7] = d, lay, d.plateSize, d.plateX, d.plateY, d.plateClassSide, PL.ver
+    return out
+end
+function PL.Get(name) return PL.All()[name] end
+local function Round(v) return math.floor(v * 2 + 0.5) / 2 end
+-- yours for one group (nil: back to normal); every nameplate at once
+function PL.Set(name, L)
+    local d = db()
+    if not d then return end
+    if L then
+        if type(d.plateLayout) ~= "table" then d.plateLayout = {} end
+        d.plateLayout[name] = { p = L.p, x = Round(L.x), y = Round(L.y), s = L.s, g = L.g }
+    elseif type(d.plateLayout) == "table" then
+        d.plateLayout[name] = nil
+        if not next(d.plateLayout) then d.plateLayout = nil end
+    end
+    PL.ver = PL.ver + 1
+    if ns.UpdatePlates then ns.Safe("nameplate icons", ns.UpdatePlates) end
+end
+function PL.ResetAll()
+    local d = db()
+    if d then d.plateLayout = nil end
+    PL.ver = PL.ver + 1
+    if ns.UpdatePlates then ns.Safe("nameplate icons", ns.UpdatePlates) end
+end
+
+-- One icon of a group on a nameplate: from its health bar – or, a nameplate without one (another addon's), from the
+-- plate, where the game's bar would be. Returns the group's place (its size: .s).
+function PL.Place(b, name, i, n, bar, plate)
+    local L = PL.All()[name]
+    local dx = L.x + PL.IconOffset(L.g, i or 1, n or 1, L.s)
+    b:SetSize(L.s, L.s)
+    b:ClearAllPoints()
+    if bar then
+        b:SetPoint("CENTER", bar, L.p, dx, L.y)
+    elseif plate then
+        local px, py = PL.PointXY(L.p)
+        b:SetPoint("CENTER", plate, "TOP", px + dx, py - PL.BAR_TOP - PL.BAR_H / 2 + L.y)
+    end
+    return L
+end
+
+-- ---------------------------------------------------------------- the buffs on them
+-- The ones WatchX knows, by class (by name: every rank is one); those ticked to begin with are the ones that change a
+-- fight most – a stun, a root or a hit that won't work.
+PL.BUFFS = {
+    { "PALADIN", { "Blessing of Freedom", "Blessing of Protection", "Divine Shield", "Divine Protection", "Blessing of Sacrifice" } },
+    { "MAGE", { "Ice Block", "Presence of Mind", "Arcane Power", "Combustion", "Ice Barrier", "Mana Shield" } },
+    { "ROGUE", { "Evasion", "Sprint", "Adrenaline Rush", "Blade Flurry", "Cold Blood" } },
+    { "WARRIOR", { "Berserker Rage", "Recklessness", "Shield Wall", "Retaliation", "Death Wish", "Last Stand", "Sweeping Strikes" } },
+    { "DRUID", { "Barkskin", "Innervate", "Nature's Swiftness", "Dash", "Frenzied Regeneration" } },
+    { "PRIEST", { "Power Infusion", "Fear Ward", "Inner Focus", "Power Word: Shield" } },
+    { "HUNTER", { "Deterrence", "Bestial Wrath", "Rapid Fire" } },
+    { "SHAMAN", { "Elemental Mastery", "Grounding Totem Effect" } },
+    { "WARLOCK", { "Shadow Ward", "Sacrifice" } },
+    { "OTHER", { "Will of the Forsaken", "Stoneform", "Perception", "Berserking", "Blood Fury" } },
+}
+PL.ON = { ["Blessing of Freedom"] = true, ["Blessing of Protection"] = true, ["Divine Shield"] = true,
+    ["Divine Protection"] = true, ["Blessing of Sacrifice"] = true, ["Ice Block"] = true, Evasion = true, Sprint = true,
+    ["Adrenaline Rush"] = true, ["Berserker Rage"] = true, Recklessness = true, ["Shield Wall"] = true, ["Death Wish"] = true,
+    Barkskin = true, Innervate = true, ["Nature's Swiftness"] = true, ["Power Infusion"] = true, Deterrence = true,
+    ["Will of the Forsaken"] = true }
+-- how long each lasts, for one whose time the game doesn't say (classic's, without talents)
+PL.SECS = { ["Blessing of Freedom"] = 10, ["Blessing of Protection"] = 10, ["Divine Shield"] = 12, ["Divine Protection"] = 8,
+    ["Blessing of Sacrifice"] = 30, ["Ice Block"] = 10, ["Presence of Mind"] = 15, ["Arcane Power"] = 15, Combustion = 15,
+    ["Ice Barrier"] = 60, ["Mana Shield"] = 60, Evasion = 15, Sprint = 15, ["Adrenaline Rush"] = 15, ["Blade Flurry"] = 15,
+    ["Cold Blood"] = 15, ["Berserker Rage"] = 10, Recklessness = 15, ["Shield Wall"] = 10, Retaliation = 15,
+    ["Death Wish"] = 30, ["Last Stand"] = 20, ["Sweeping Strikes"] = 10, Barkskin = 15, Innervate = 20,
+    ["Nature's Swiftness"] = 15, Dash = 15, ["Frenzied Regeneration"] = 10, ["Power Infusion"] = 15, ["Fear Ward"] = 600,
+    ["Inner Focus"] = 15, ["Power Word: Shield"] = 30, Deterrence = 10, ["Bestial Wrath"] = 18, ["Rapid Fire"] = 15,
+    ["Elemental Mastery"] = 15, ["Grounding Totem Effect"] = 45, ["Shadow Ward"] = 30, Sacrifice = 30,
+    ["Will of the Forsaken"] = 5, Stoneform = 8, Perception = 20, Berserking = 10, ["Blood Fury"] = 25 }
+local known
+function PL.Known(name)
+    if not known then
+        known = {}
+        for _, g in ipairs(PL.BUFFS) do for _, n in ipairs(g[2]) do known[n] = g[1] end end
+    end
+    return type(name) == "string" and known[name] or nil
+end
+-- one you want on their nameplates: yours (plateBuffsOn[name]), else ticked to begin with
+function PL.Wanted(name)
+    if not PL.Known(name) then return false end
+    local d, own = db(), nil
+    if d and type(d.plateBuffsOn) == "table" then own = d.plateBuffsOn[name] end
+    if own ~= nil then return own == true end
+    return PL.ON[name] == true
+end
+function PL.SetWanted(name, on)
+    local d = db()
+    if not d then return end
+    if type(d.plateBuffsOn) ~= "table" then d.plateBuffsOn = {} end
+    if (PL.ON[name] == true) ~= on then d.plateBuffsOn[name] = on else d.plateBuffsOn[name] = nil end   -- (only what differs from the start)
+    if not next(d.plateBuffsOn) then d.plateBuffsOn = nil end
+    if ns.UpdatePlates then ns.Safe("nameplate icons", ns.UpdatePlates) end
+end
+function PL.On() local d = db() return d ~= nil and d.plateBuffs ~= false end
+function PL.Secs(name) return PL.SECS[name] or 10 end
+-- (WatchX.lua: one to keep – every one WatchX knows, so one you tick later shows at once; the ticked ones are drawn)
+ns.PlateBuffWanted = function(name) return PL.On() and PL.Known(name) ~= nil end
+-- the buffs still on a player, the newest first
+function PL.Active(e)
+    local out, now = {}, GetTime()
+    for _, q in pairs(e and e.buffs or {}) do
+        if q.untilT > now and PL.Wanted(q.label) then out[#out + 1] = q end
+    end
+    table.sort(out, function(a, b) return (a.untilT - a.dur) > (b.untilT - b.dur) end)
+    return out
+end
+-- One buff's icon on a plate: a green edge, a gold glow (gently pulsing – the game's animation), the time it has
+-- left (the game's shade and seconds).
+function PL.BuffIcon(f)
+    local b = CreateFrame("Frame", nil, f)
+    b.icon = b:CreateTexture(nil, "ARTWORK")
+    b.icon:SetAllPoints()
+    b.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    local edge = b:CreateTexture(nil, "BACKGROUND")
+    edge:SetPoint("TOPLEFT", -1, 1); edge:SetPoint("BOTTOMRIGHT", 1, -1)
+    edge:SetColorTexture(0.35, 1, 0.45, 1)
+    b.glow = b:CreateTexture(nil, "BACKGROUND", nil, -1)
+    b.glow:SetTexture("Interface\\Buttons\\UI-ActionButton-Border")
+    b.glow:SetBlendMode("ADD")
+    b.glow:SetVertexColor(1, 0.8, 0.25, 1)
+    b.glow:SetPoint("TOPLEFT", b, "TOPLEFT", -12, 12)
+    b.glow:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", 12, -12)
+    if b.glow.CreateAnimationGroup then
+        local ag = b.glow:CreateAnimationGroup()
+        ag:SetLooping("BOUNCE")
+        local a = ag:CreateAnimation("Alpha")
+        a:SetFromAlpha(1); a:SetToAlpha(0.4); a:SetDuration(0.7)
+        b.glowAnim = ag
+        b:SetScript("OnShow", function() ag:Play() end)
+        b:SetScript("OnHide", function() ag:Stop() end)
+    end
+    local ok, cd = pcall(CreateFrame, "Cooldown", nil, b, "CooldownFrameTemplate")
+    if ok and cd then
+        cd:SetAllPoints()
+        if cd.SetReverse then cd:SetReverse(true) end
+        if cd.SetDrawEdge then cd:SetDrawEdge(false) end
+        if cd.SetCountdownFont then pcall(cd.SetCountdownFont, cd, "NumberFontNormal") end
+        b.cd = cd
+    end
+    return b
+end
+local FALLBACK = { ["Blessing of Freedom"] = "Spell_Holy_SealOfValor", ["Blessing of Protection"] = "Spell_Holy_SealOfProtection",
+    ["Divine Shield"] = "Spell_Holy_DivineIntervention", ["Ice Block"] = "Spell_Frost_Frost", Evasion = "Spell_Shadow_ShadowWard" }
+function PL.Texture(q)
+    local tex
+    if q and q.spell and C_Spell and C_Spell.GetSpellTexture then
+        local ok, t = pcall(C_Spell.GetSpellTexture, q.spell)
+        tex = ok and Plain(t) or nil
+    end
+    return tex or ("Interface\\Icons\\" .. (q and FALLBACK[q.label] or "INV_Misc_QuestionMark"))
+end
+-- a buff on them seen: that plate now, and again when it runs out
+function PL.Seen(q)
+    if not (q and C_Timer) then return end
+    C_Timer.After(math.max(0.2, q.untilT - GetTime() + 0.2), function()
+        if ns.UpdatePlates then ns.Safe("nameplate icons", ns.UpdatePlates) end
+    end)
+end
+
+-- ---------------------------------------------------------------- the editor (Settings > Nameplates)
+local K_UNITS = 1.25     -- one of the game's units, in the editor's pixels
+local BOTTOM_U = 50      -- the bar's middle: this far over the editor's bottom (units)
+local function Copy(L) return { p = L.p, x = L.x, y = L.y, s = L.s, g = L.g } end
+-- a group's box (units, from the bar's middle) for a place: left, right, bottom, top and its own spot
+function PL.Box(L, n)
+    local px, py = PL.PointXY(L.p)
+    local rx, ry = px + L.x, py + L.y
+    local a, b = PL.IconOffset(L.g, 1, n, L.s), PL.IconOffset(L.g, n, n, L.s)
+    if a > b then a, b = b, a end
+    return rx + a - L.s / 2, rx + b + L.s / 2, ry - L.s / 2, ry + L.s / 2, rx, ry
+end
+-- its spot for a box kept where it is, growing g
+local function SpotFor(g, s, left, right)
+    if g == "l" then return right - s / 2 elseif g == "r" then return left + s / 2 end
+    return (left + right) / 2
+end
+-- A group moved to (rx, ry) – its spot, from the bar's middle: the point it hangs from, and (one all left or right of
+-- the bar) the way it grows: away from the bar.
+function PL.MoveTo(L, n, rx, ry)
+    local half = PL.BAR_W / 2
+    if n > 1 then
+        local tmp = { p = "CENTER", x = rx, y = ry, s = L.s, g = L.g }
+        local left, right = PL.Box(tmp, n)
+        local g = (right < -half and "l") or (left > half and "r") or L.g
+        if g ~= L.g then rx = SpotFor(g, L.s, left, right); L.g = g end
+    end
+    L.p = PL.PointFor(rx, ry)
+    local px, py = PL.PointXY(L.p)
+    L.x, L.y = rx - px, ry - py
+    return L
+end
+-- the lines a box snaps to (units): the bar's edges and middle, just beside them, the other groups' edges and middles
+local function Lines(others)
+    local hw, hh = PL.BAR_W / 2, PL.BAR_H / 2
+    local xs = { -hw, 0, hw, -hw - 4, hw + 4 }
+    local ys = { hh, -hh, 0, hh + 4, -hh - 4 }
+    for _, o in ipairs(others) do
+        local l, r, b, t = o[1], o[2], o[3], o[4]
+        xs[#xs + 1] = l; xs[#xs + 1] = r; xs[#xs + 1] = (l + r) / 2; xs[#xs + 1] = l - PL.GAP; xs[#xs + 1] = r + PL.GAP
+        ys[#ys + 1] = b; ys[#ys + 1] = t; ys[#ys + 1] = (b + t) / 2; ys[#ys + 1] = b - 4; ys[#ys + 1] = t + 4
+    end
+    return xs, ys
+end
+-- how far to move a box (its left, middle, right – bottom, middle, top) onto the nearest line, within 3 units
+function PL.Snap(box, others)
+    local xs, ys = Lines(others or {})
+    local bestX, bestY, lineX, lineY
+    local cx, cy = (box[1] + box[2]) / 2, (box[3] + box[4]) / 2
+    for _, v in ipairs({ box[1], cx, box[2] }) do
+        for _, line in ipairs(xs) do
+            local dv = line - v
+            if math.abs(dv) <= 3 and (not bestX or math.abs(dv) < math.abs(bestX)) then bestX, lineX = dv, line end
+        end
+    end
+    for _, v in ipairs({ box[3], cy, box[4] }) do
+        for _, line in ipairs(ys) do
+            local dv = line - v
+            if math.abs(dv) <= 3 and (not bestY or math.abs(dv) < math.abs(bestY)) then bestY, lineY = dv, line end
+        end
+    end
+    return bestX or 0, bestY or 0, lineX, lineY
+end
+
+local SAMPLE_TEX = {
+    class = { "Interface\\TargetingFrame\\UI-Classes-Circles" },
+    stance = { "Interface\\Icons\\Ability_Warrior_DefensiveStance" },
+    pots = { "Interface\\Icons\\INV_Potion_04", "Interface\\Icons\\INV_Potion_95" },
+    cds = { "Interface\\Icons\\Ability_Kick", "Interface\\Icons\\Spell_Shadow_MindSteal", "Interface\\Icons\\Ability_Vanish" },
+    buffs = { "Interface\\Icons\\Spell_Holy_SealOfValor", "Interface\\Icons\\Spell_Holy_SealOfProtection" },
+}
+local EDGES = { stance = { 0.78, 0.66, 0.47 }, pots = { 0.25, 0.85, 1 }, cds = { 1, 0.25, 0.2 }, buffs = { 0.35, 1, 0.45 } }
+
+-- The drawn nameplate and WatchX's groups on it. parent: the settings page; x, y: its top left there; w: its width.
+-- Returns its height and a function that reads the groups again (a profile switched).
+function PL.BuildEditor(parent, x, y, w)
+    local K = ns.Kit
+    local k = K_UNITS
+    local H = 220
+    local area = CreateFrame("Frame", "WatchXPlateEditor", parent)
+    area:SetPoint("TOPLEFT", parent, "TOPLEFT", x, y)
+    area:SetSize(w, H)
+    local bg = area:CreateTexture(nil, "BACKGROUND")
+    bg:SetAllPoints()
+    bg:SetColorTexture(0.03, 0.035, 0.05, 0.92)
+    local OX, OY = w / 2, BOTTOM_U * k
+    local halfW, topU = (w / 2) / k, H / k - BOTTOM_U
+    local function At(obj, ux, uy, uw, uh)
+        obj:ClearAllPoints()
+        obj:SetPoint("CENTER", area, "BOTTOMLEFT", OX + ux * k, OY + uy * k)
+        if uw then obj:SetSize(uw * k, (uh or uw) * k) end
+    end
+    -- the game's own parts, grey: where the game puts them (they can't be moved)
+    local function Square(ux, uy, s, tex, round)
+        local t = area:CreateTexture(nil, "BORDER")
+        t:SetTexture(tex)
+        if not round then t:SetTexCoord(0.08, 0.92, 0.08, 0.92) end
+        if t.SetDesaturated then t:SetDesaturated(true) end
+        t:SetAlpha(0.45)
+        At(t, ux, uy, s)
+        return t
+    end
+    local function Label(text, ux, uy, justify)
+        local fs = area:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+        fs:SetText(text)
+        fs:ClearAllPoints()
+        fs:SetPoint(justify or "CENTER", area, "BOTTOMLEFT", OX + ux * k, OY + uy * k)
+        return fs
+    end
+    local hw, hh = PL.BAR_W / 2, PL.BAR_H / 2
+    local barBg = area:CreateTexture(nil, "BORDER")
+    barBg:SetColorTexture(0.17, 0.06, 0.05, 0.9)
+    At(barBg, 0, 0, PL.BAR_W, PL.BAR_H)
+    local bar = area:CreateTexture(nil, "ARTWORK")
+    bar:SetTexture("Interface\\TargetingFrame\\UI-StatusBar")
+    bar:SetVertexColor(0.75, 0.2, 0.15, 0.85)
+    At(bar, -hw + PL.BAR_W * 0.35, 0, PL.BAR_W * 0.7, PL.BAR_H)
+    local cast = area:CreateTexture(nil, "BORDER")
+    cast:SetColorTexture(0.55, 0.42, 0.15, 0.55)
+    At(cast, 6, -13, PL.BAR_W - 12, 10)
+    Square(-hw + 6, -13, 10, "Interface\\Icons\\Spell_Holy_FlashHeal")
+    local name = area:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    name:SetText("Enemy player")
+    name:SetAlpha(0.6)
+    name:SetPoint("BOTTOMLEFT", area, "BOTTOMLEFT", OX - hw * k, OY + (hh + 2) * k)
+    local deb = { "Ability_Warrior_Sunder", "Ability_ShockWave", "Ability_Rogue_Rupture" }
+    for i, t in ipairs(deb) do Square(-hw + 12.5 + (i - 1) * 25, hh + 14 + 12.5, 24, "Interface\\Icons\\" .. t) end
+    Label("your debuffs on them", -hw + 80, hh + 26.5, "LEFT")
+    Square(-hw - 47 - 12.5, 0, 24, "Interface\\Icons\\Spell_Nature_Regeneration")
+    Square(-hw - 47 - 37.5, 0, 24, "Interface\\Icons\\Spell_Holy_MagicalSentry")
+    Label("the game's buffs (2 at most)", -hw - 72, -19)
+    Square(-hw - 11, 0, 20, "Interface\\TargetingFrame\\UI-RaidTargetingIcon_1", true)
+    Square(hw + 5 + 15, 0, 28, "Interface\\Icons\\Ability_CheapShot")
+    Label("a stun on them", hw + 20, -21)
+    -- a line it snapped to, while dragging
+    local vline, hline = area:CreateTexture(nil, "OVERLAY"), area:CreateTexture(nil, "OVERLAY")
+    vline:SetColorTexture(1, 0.82, 0, 0.6); hline:SetColorTexture(1, 0.82, 0, 0.6)
+    vline:SetSize(1, H); hline:SetSize(w, 1)
+    vline:Hide(); hline:Hide()
+    local status = parent:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    status:SetPoint("TOPLEFT", area, "BOTTOMLEFT", 2, -6)
+    status:SetWidth(w)
+    status:SetJustifyH("LEFT")
+    local HELP = "|cffffd100Drag|r a group where you want it · |cffffd100the wheel|r over it: its size · "
+        .. "|cffffd100right-click|r: which way it grows, or back to normal. Grey: the game's own – they stay where the game puts them."
+    status:SetText(HELP)
+
+    local groups = {}
+    local GROW = { l = "grows to the left", r = "grows to the right", c = "grows from the middle" }
+    local function Say(g)
+        local L = g.L
+        status:SetText(("|cffffd100%s|r – %d px%s · drag to move, the wheel: its size, right-click: more")
+            :format(PL.NAMES[g.name], L.s, PL.SAMPLE[g.name] > 1 and (", " .. GROW[L.g]) or ""))
+    end
+    local function Paint(g)
+        local n = PL.SAMPLE[g.name]
+        local L = g.L
+        local left, right, bottom, top, rx = PL.Box(L, n)
+        At(g, (left + right) / 2, (bottom + top) / 2, right - left, top - bottom)
+        for i = 1, n do
+            local ic = g.icons[i]
+            local off = rx + PL.IconOffset(L.g, i, n, L.s) - (left + right) / 2
+            ic:ClearAllPoints()
+            ic:SetPoint("CENTER", g, "CENTER", off * k, 0)
+            ic:SetSize(L.s * k, L.s * k)
+        end
+        g.box = { left, right, bottom, top }
+    end
+    local function Others(g)
+        local out = {}
+        for _, o in ipairs(groups) do if o ~= g and o.box then out[#out + 1] = o.box end end
+        return out
+    end
+    local function Drag(g)
+        local d = g.drag
+        if not d then return end
+        local cx, cy = GetCursorPosition()
+        local sc = area:GetEffectiveScale() or 1
+        -- the box follows the mouse (its size stays): kept inside the drawing, snapped to a line near it
+        local bx = d.bx + (cx / sc - d.x) / k
+        local by = d.by + (cy / sc - d.y) / k
+        bx = math.max(-halfW + 2 + d.w / 2, math.min(halfW - 2 - d.w / 2, bx))
+        by = math.max(-BOTTOM_U + 2 + d.h / 2, math.min(topU - 2 - d.h / 2, by))
+        local mx, my, lx, ly = PL.Snap({ bx - d.w / 2, bx + d.w / 2, by - d.h / 2, by + d.h / 2 }, Others(g))
+        bx, by = bx + mx, by + my
+        local L = Copy(g.L)
+        g.L = PL.MoveTo(L, PL.SAMPLE[g.name], SpotFor(L.g, L.s, bx - d.w / 2, bx + d.w / 2), by)
+        Paint(g)
+        vline:SetShown(lx ~= nil); hline:SetShown(ly ~= nil)
+        if lx then vline:ClearAllPoints(); vline:SetPoint("CENTER", area, "BOTTOMLEFT", OX + lx * k, H / 2) end
+        if ly then hline:ClearAllPoints(); hline:SetPoint("CENTER", area, "BOTTOMLEFT", w / 2, OY + ly * k) end
+        Say(g)
+    end
+    local function Stop(g)
+        if not g.drag then return end
+        Drag(g)
+        g.drag = nil
+        g:SetScript("OnUpdate", nil)
+        vline:Hide(); hline:Hide()
+        PL.Set(g.name, g.L)
+    end
+    local function Menu(g)
+        local items = {}
+        local function grow(v, text)
+            items[#items + 1] = { ((g.L.g == v) and ns.PICK_TICK or ns.PICK_NONE) .. text, function()
+                local n = PL.SAMPLE[g.name]
+                local left, right, _, _, _, ry = PL.Box(g.L, n)
+                g.L.g = v
+                g.L = PL.MoveTo(g.L, 1, SpotFor(v, g.L.s, left, right), ry)
+                PL.Set(g.name, g.L); Paint(g); Say(g)
+            end }
+        end
+        if PL.SAMPLE[g.name] > 1 then
+            grow("l", "Grows to the left"); grow("c", "Grows from the middle"); grow("r", "Grows to the right")
+        end
+        items[#items + 1] = { "Back to normal", function()
+            PL.Set(g.name, nil); g.L = Copy(PL.Get(g.name)); Paint(g); Say(g)
+        end }
+        ns.ShowMenu(g, PL.NAMES[g.name], items)
+    end
+    for _, gname in ipairs(PL.GROUPS) do
+        local g = CreateFrame("Frame", nil, area)
+        g.name = gname
+        g:SetFrameLevel((area:GetFrameLevel() or 0) + 5)
+        g:EnableMouse(true)
+        if g.EnableMouseWheel then g:EnableMouseWheel(true) end
+        g.edge = {}
+        for _, side in ipairs({ { "TOPLEFT", "TOPRIGHT", true }, { "BOTTOMLEFT", "BOTTOMRIGHT", true },
+                                { "TOPLEFT", "BOTTOMLEFT", false }, { "TOPRIGHT", "BOTTOMRIGHT", false } }) do
+            local line = g:CreateTexture(nil, "OVERLAY")
+            line:SetColorTexture(1, 0.82, 0, 0.35)
+            line:SetPoint(side[1], g, side[1], 0, 0)
+            line:SetPoint(side[2], g, side[2], 0, 0)
+            if side[3] then line:SetHeight(1) else line:SetWidth(1) end
+            g.edge[#g.edge + 1] = line
+        end
+        g.icons = {}
+        for i = 1, PL.SAMPLE[gname] do
+            local ic = CreateFrame("Frame", nil, g)
+            local col = EDGES[gname]
+            if col then
+                local e = ic:CreateTexture(nil, "BACKGROUND")
+                e:SetPoint("TOPLEFT", -1, 1); e:SetPoint("BOTTOMRIGHT", 1, -1)
+                e:SetColorTexture(col[1], col[2], col[3], 1)
+            end
+            ic.tex = ic:CreateTexture(nil, "ARTWORK")
+            ic.tex:SetAllPoints()
+            ic.tex:SetTexture(SAMPLE_TEX[gname][i])
+            if gname == "class" then
+                local c = (CLASS_ICON_TCOORDS and CLASS_ICON_TCOORDS.WARRIOR) or { 0, 0.25, 0, 0.25 }
+                ic.tex:SetTexCoord(c[1], c[2], c[3], c[4])
+            else
+                ic.tex:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+            end
+            g.icons[i] = ic
+        end
+        g:SetScript("OnEnter", function(self)
+            for _, l in ipairs(self.edge) do l:SetColorTexture(1, 0.82, 0, 0.9) end
+            Say(self)
+        end)
+        g:SetScript("OnLeave", function(self)
+            for _, l in ipairs(self.edge) do l:SetColorTexture(1, 0.82, 0, 0.35) end
+            if not self.drag then status:SetText(HELP) end
+        end)
+        g:SetScript("OnMouseDown", function(self, button)
+            if button ~= "LeftButton" then return end
+            local cx, cy = GetCursorPosition()
+            local sc = area:GetEffectiveScale() or 1
+            local left, right, bottom, top = PL.Box(self.L, PL.SAMPLE[self.name])
+            self.drag = { x = cx / sc, y = cy / sc, bx = (left + right) / 2, by = (bottom + top) / 2,
+                w = right - left, h = top - bottom }
+            self:SetScript("OnUpdate", Drag)
+        end)
+        g:SetScript("OnMouseUp", function(self, button)
+            if button == "RightButton" then Menu(self) return end
+            Stop(self)
+        end)
+        g:SetScript("OnHide", Stop)
+        g:SetScript("OnMouseWheel", function(self, delta)
+            local lo, hi = PL.SizeRange(self.name)
+            local s = math.max(lo, math.min(hi, self.L.s + (delta > 0 and 2 or -2)))
+            if s == self.L.s then return end
+            self.L.s = s
+            PL.Set(self.name, self.L)
+            Paint(self); Say(self)
+        end)
+        groups[#groups + 1] = g
+    end
+    local function Refresh()
+        for _, g in ipairs(groups) do g.L = Copy(PL.Get(g.name)); Paint(g) end
+    end
+    Refresh()
+    area.groups, area.Refresh, area.status = groups, Refresh, status
+    -- under it: try it on your target, and all of them back to normal
+    local test = K.Button(parent, "Test on your target", 150, 22, function() if ns.PlateDemo then ns.PlateDemo() end end)
+    test:SetPoint("TOPLEFT", area, "BOTTOMLEFT", 0, -34)
+    local reset = K.Button(parent, "All back to normal", 150, 22, function() PL.ResetAll(); Refresh() end)
+    reset:SetPoint("LEFT", test, "RIGHT", 8, 0)
+    local th = parent:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    th:SetPoint("LEFT", reset, "RIGHT", 10, 0)
+    th:SetText("made-up ones on your target's nameplate for 20 s")
+    area.test, area.reset = test, reset
+    return H + 64, Refresh
+end
+
+-- Which buffs: every one WatchX knows, by class (a click on a class: all of it on or off). Returns its height and a
+-- function that ticks them as they are.
+function PL.BuildChooser(parent, x, y)
+    local refresh, COLS, COLW = {}, 3, 192
+    local y0 = y
+    local function paintAll() for _, fn in ipairs(refresh) do fn() end end
+    for _, g in ipairs(PL.BUFFS) do
+        local cls, names = g[1], g[2]
+        local head = CreateFrame("Button", nil, parent)
+        head:SetPoint("TOPLEFT", parent, "TOPLEFT", x + 4, y)
+        head:SetSize(220, 18)
+        local ht = head:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+        ht:SetPoint("LEFT", head, "LEFT", 0, 0)
+        if cls == "OTHER" then
+            ht:SetText("Racials")
+        else
+            ht:SetText((LOCALIZED_CLASS_NAMES_MALE and LOCALIZED_CLASS_NAMES_MALE[cls]) or cls)
+            local c = RAID_CLASS_COLORS and RAID_CLASS_COLORS[cls]
+            if c then ht:SetTextColor(c.r, c.g, c.b) end
+        end
+        head:SetScript("OnClick", function()
+            local any = false
+            for _, n in ipairs(names) do if PL.Wanted(n) then any = true end end
+            for _, n in ipairs(names) do PL.SetWanted(n, not any) end
+            paintAll()
+        end)
+        head:SetScript("OnEnter", function(self) ns.Kit.Tip(self, ht:GetText(), "Click: all of these off – or on again, when they're all off.") end)
+        head:SetScript("OnLeave", GameTooltip_Hide)
+        y = y - 20
+        for i, n in ipairs(names) do
+            local col, row = (i - 1) % COLS, math.floor((i - 1) / COLS)
+            local cb = ns.CheckBox(parent)
+            cb:SetPoint("TOPLEFT", parent, "TOPLEFT", x + col * COLW, y - row * 22)
+            local t = parent:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+            t:SetPoint("LEFT", cb, "RIGHT", 2, 0)
+            t:SetText(n)
+            cb:SetScript("OnClick", function(self) PL.SetWanted(n, self:GetChecked() and true or false) end)
+            refresh[#refresh + 1] = function() cb:SetChecked(PL.Wanted(n)) end
+            PL.boxes = PL.boxes or {}
+            PL.boxes[n] = cb
+        end
+        y = y - math.ceil(#names / COLS) * 22 - 6
+    end
+    paintAll()
+    return y0 - y, paintAll
+end

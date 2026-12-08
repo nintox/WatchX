@@ -33,6 +33,7 @@ GameSync.lua
 MinimapButtons.lua
 Gear.lua
 EnemyCds.lua
+PlateLayout.lua
 Restock.lua
 ProcArt.lua
 ProcSuggest.lua

@@ -1,5 +1,5 @@
 # The rebuff icons' layout is each character's own (spot, row/column, size, gap, icons placed on their own); a new
-# character starts from another of its class; an export takes them along. Nameplate icons: moved up/down, left/right.
+# character starts from another of its class; an export takes them along. Nameplate icons: your old up/down, left/right kept.
 import sys
 from harness import load, errors
 
@@ -64,11 +64,13 @@ local pe = NS.PaintPlateExtras; NS.PaintPlateExtras = function(f, u, ...) PF = f
 fire("NAME_PLATE_UNIT_ADDED", "nameplate1")
 ''')
 check(ev('PF and PF:IsShown()'), "the class icon on the plate")
-check(ev('select(5, PF:GetPoint())') == 8 and ev('(select(4, PF:GetPoint()))') == 0, "8 above the nameplate by default")
+check(ev('select(2, PF:GetPoint()) == PL'), "a nameplate without the game's health bar: placed from the plate")
+ex('NS.db.plateClassSide = false; NS.UpdatePlates(); X0, Y0 = select(4, PF:GetPoint()), select(5, PF:GetPoint())')
+check(ev('(select(3, PF:GetPoint()))') == "TOP", "…over it, as before")
 ex('NS.db.plateY = 30; NS.db.plateX = -20; NS.UpdatePlates()')
-check(ev('select(5, PF:GetPoint())') == 30 and ev('(select(4, PF:GetPoint()))') == -20, "moved: 30 up, 20 left")
+check(ev('select(5, PF:GetPoint()) - Y0') == 22 and ev('select(4, PF:GetPoint()) - X0') == -20, "your old up / down, left / right kept: 22 up, 20 left")
 ex('NS.db.plateY = 999; NS.UpdatePlates()')
-check(ev('select(5, PF:GetPoint())') == 100, "kept within reach (100 at most)")
+check(ev('select(5, PF:GetPoint()) - Y0') == 92, "kept within reach (100 at most)")
 errs = errors(ev)
 check(len(errs) == 0, "no Lua errors " + (str(errs[0])[:300] if errs else ""))
 print("layout:", "ALL PASSED" if not fails else "%d FAILED" % len(fails))

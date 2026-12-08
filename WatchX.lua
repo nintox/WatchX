@@ -56,7 +56,8 @@ end
 -- Start over: the bars (where they are, their size and look) – or all the settings. What you've gathered stays:
 -- KOS, enemies, bounties, notes, the Killboard, the rare watch list, your phone setup, your profiles.
 do
-local LAYOUT_KEY = { "Point%d?$", "Scale%d?$", "Width$", "Height$", "Size$", "Grow%d?$", "Frame$", "Attach$", "Nudge$", "Gap$", "Vertical$" }
+local LAYOUT_KEY = { "Point%d?$", "Scale%d?$", "Width$", "Height$", "Size$", "Grow%d?$", "Frame$", "Attach$", "Nudge$", "Gap$", "Vertical$",
+    "^plateLayout$" }
 local KEEP = { enemies = true, kosGuilds = true, kosLog = true, mobs = true, watch = true, custom = true, myLog = true, log = true,
     previousLog = true, roles = true, shieldCd = true, shieldIDs = true, recipes = true, playedLevel = true, profiles = true,
     profile = true, wantedGone = true, killingBlows = true, bridgeKey = true, ntfyUrl = true, ntfyToken = true,
@@ -1931,14 +1932,17 @@ do   -- (its own block: the main chunk is at Lua's 200-locals limit)
             end
         end
         local cdSecs = not pot and (db.plateCooldowns ~= false or db.enemyCds ~= false) and ns.CooldownOf(spellID, name) or nil
+        -- a buff on him you want on his nameplate (Blessing of Freedom …): his, whoever gave it – while it lasts
+        local buff = aura and kind ~= "debuff" and Plain(aura.isHelpful) ~= false and ns.PlateBuffWanted
+            and ns.PlateBuffWanted(name) or false
         if cdSecs and aura and kind ~= "debuff" and ns.GIVEN_BUFFS[name] then   -- (a Blessing of Protection on him: his only if he gave it)
             local src = Plain(aura.sourceUnit)
             if not (type(src) == "string" and Plain(UnitIsUnit(src, unit)) == true) then cdSecs = nil end
         end
-        if not (pot or st or cdSecs) then return end
+        if not (pot or st or cdSecs or buff) then return end
         if Plain(UnitIsPlayer(unit)) ~= true or not ns.IsHostilePlayer(unit) then return end
         if st and not IsWarrior(unit) then st = nil end   -- (Charge, Taunt … of a druid's: no stance)
-        if not (pot or st or cdSecs) then return end
+        if not (pot or st or cdSecs or buff) then return end
         local e
         if db.nearby and ns.NearbyHere() then
             local key = NoteNearby(unit)
@@ -1977,6 +1981,22 @@ do   -- (its own block: the main chunk is at Lua's 200-locals limit)
             end
         end
         if st then ns.NoteStance(unit, st, kind or "cast") end
+        if buff then
+            e.buffs = e.buffs or {}
+            for k, q in pairs(e.buffs) do if q.untilT <= now then e.buffs[k] = nil end end
+            local secs = ns.PlateLayout and ns.PlateLayout.Secs(name) or 10
+            local untilT, dur = now + secs, secs
+            if timed then untilT, dur = ax, ad end   -- (the buff's own time)
+            local inst = Plain(aura.auraInstanceID)
+            local old = e.buffs[name]
+            if untilT > now and not (old and old.inst == inst and math.abs(old.untilT - untilT) < 1) then
+                local q = { label = name, spell = spellID, untilT = untilT, dur = dur, inst = inst }
+                e.buffs[name] = q
+                Log("buff", e.name, name)
+                if ns.PlateLayout then ns.PlateLayout.Seen(q) end
+                seen = true
+            end
+        end
         if cdSecs then   -- a cooldown: until it's back (by name: each rank of it is one)
             e.cds = e.cds or {}
             for k, q in pairs(e.cds) do if q.untilT <= now then e.cds[k] = nil end end
@@ -2057,6 +2077,8 @@ do   -- (its own block: the main chunk is at Lua's 200-locals limit)
     -- the game's news of an enemy's buffs: each new one of his (a potion's, a cooldown's) as if he'd been seen casting it
     function ns.TricksFromAuras(unit, info)
         if type(info) ~= "table" then return end
+        local gone = Plain(info.removedAuraInstanceIDs)
+        if type(gone) == "table" and #gone > 0 then ns.PlateBuffsGone(unit, gone) end
         local added = Plain(info.addedAuras)
         if type(added) ~= "table" or #added == 0 then return end
         if Plain(UnitIsPlayer(unit)) ~= true or not ns.IsHostilePlayer(unit) then return end
@@ -2067,6 +2089,24 @@ do   -- (its own block: the main chunk is at Lua's 200-locals limit)
                 ns.StealthAura(unit, id, Plain(a.name))
             end
         end
+    end
+    -- buffs gone from him (the game's news names each by its number): those you follow off his nameplate at once
+    function ns.PlateBuffsGone(unit, gone)
+        if Plain(UnitIsPlayer(unit)) ~= true then return end
+        local key = PlayerKey(unit)
+        if not key then return end
+        local hit = false
+        for _, e in ipairs({ ns.nearby and ns.nearby[key] or false, ns.plateOnly and ns.plateOnly[key] or false }) do
+            if e and e.buffs and next(e.buffs) then
+                for _, inst in ipairs(gone) do
+                    inst = Plain(inst)
+                    if inst ~= nil then
+                        for k, q in pairs(e.buffs) do if q.inst == inst then e.buffs[k] = nil; hit = true end end
+                    end
+                end
+            end
+        end
+        if hit and ns.UpdatePlateUnit then ns.Safe("nameplate icons", ns.UpdatePlateUnit, unit) end
     end
     -- his nameplate came: what's on him already (a potion he drank, an Evasion) – its time run back to when he used it
     function ns.ScanTricks(unit)

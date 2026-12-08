@@ -5874,29 +5874,35 @@ function ns.BuildNearbySettings()
         function() return db().plateHealer ~= false end, function(v) db().plateHealer = v; ns.UpdatePlates() end)
     check("KOS mark", "a red ring and a skull on KOS players and guilds",
         function() return db().plateKOS ~= false end, function(v) db().plateKOS = v; ns.UpdatePlates() end)
-    check("Potions they drink", "Free Action, Invulnerability, Swiftness … right of the icon, while it lasts",
+    check("Potions they drink", "Free Action, Invulnerability, Swiftness … while they last",
         function() return db().platePotions ~= false end, function(v) db().platePotions = v; ns.UpdatePlates() end)
     ns.GoRow(o, L + 24, CTRL, y, "Combo points", "combo", "Combo points", "their own page – Your class")
     y = y - 27
-    check("Warriors' stance, druids' form", "Defensive, Berserker, Cat, Bear … next to the class icon  ·  /wx stance",
+    check("Warriors' stance, druids' form", "Defensive, Berserker, Cat, Bear …  ·  /wx stance",
         function() return db().plateStance ~= false end, function(v) db().plateStance = v; ns.UpdatePlates() end)
-    check("Cooldowns they use", "Blind, Vanish, Ice Block, trinket … over the icon until they're back",
+    check("Cooldowns they use", "Blind, Vanish, Ice Block, trinket … until they're back",
         function() return db().plateCooldowns ~= false end, function(v) db().plateCooldowns = v; ns.UpdatePlates() end)
-    check("Class icon at the side", "left of the health bar instead of above it (above: stance, potions, cooldowns)",
-        function() return db().plateClassSide ~= false end, function(v) db().plateClassSide = v; ns.UpdatePlates() end)
+    check("Buffs on them", "Blessing of Freedom, Ice Block, Evasion … while they last, whoever gave them – the ones ticked below",
+        function() return db().plateBuffs ~= false end, function(v) db().plateBuffs = v; ns.UpdatePlates() end)
     check("Hide the game's buffs on enemy players", "the game's buff icons left of their health bar (Arcane Intellect …) – mobs and friends keep them",
         function() return db().plateHideBuffs == true end, function(v) db().plateHideBuffs = v; ns.UpdatePlates() end)
     check("Ranged mobs marked", "an amber sight (shoots, throws) or a violet spark (casts) right before a mob's name on its nameplate – the ones that won't come to you  ·  /wx ranged",
         function() return db().mobRange ~= false end, function(v) if ns.MobRange then ns.MobRange.Set(v) else db().mobRange = v end end)
-    P.size = stepper("Icon size", "12 – 40 · normal 22", function() return ns.PlateSize() end, function(d)
-        db().plateSize = math.max(12, math.min(40, ns.PlateSize() + d * 2)); ns.UpdatePlates()
-    end)
-    stepper("Up / down", "+ higher · normal 8", function() return (select(2, ns.PlateOffset())) end, function(d)
-        db().plateY = math.max(-60, math.min(100, (select(2, ns.PlateOffset())) + d * 2)); ns.UpdatePlates()
-    end)
-    stepper("Left / right", "+ to the right · normal 0", function() return (ns.PlateOffset()) end, function(d)
-        db().plateX = math.max(-80, math.min(80, (ns.PlateOffset()) + d * 2)); ns.UpdatePlates()
-    end)
+    -- where each group goes and how big: dragged on a drawn nameplate (PlateLayout.lua)
+    heading("WHERE THE ICONS GO")
+    do
+        local h, refresh = ns.PlateLayout.BuildEditor(o, L, y, W)
+        P.size = refresh
+        y = y - h
+    end
+    heading("BUFFS ON THEM")
+    note("Ticked: shown on an enemy player's nameplate while it's on them, whoever gave it – in a fight too. Click a class: all of it on or off.")
+    y = y - 24
+    do
+        local h, refresh = ns.PlateLayout.BuildChooser(o, L, y)
+        P.buffChoice = refresh
+        y = y - h
+    end
     heading("HEALERS")
     note("Friendly players: their talents (inspected). Enemies: a healing-talent spell like Riptide or Wild Growth.")
     y = y - 22
@@ -6254,7 +6260,7 @@ function ns.BuildNearbySettings()
         for _, b in ipairs(P.combatSnd) do b.Paint() end
         if P.comboWhere then P.comboWhere() end
         if P.plateWhere then P.plateWhere(); P.plateUp(); P.plateSide() end
-        P.max(); P.keep(); P.size()
+        P.max(); P.keep(); P.size(); P.buffChoice()
         for _, f in ipairs(P.steps or {}) do f() end
         RefreshKOS()
         ns.RefreshAvoidCount()
@@ -15545,11 +15551,7 @@ local CLASS_COORDS = {   -- Interface\TargetingFrame\UI-Classes-Circles, if the 
     PALADIN = { 0, 0.25, 0.5, 0.75 }, DEATHKNIGHT = { 0.25, 0.49609375, 0.5, 0.75 },
 }
 local PLATE_ICON = 22   -- the size the healer + is drawn for; it's scaled with the icon
-function ns.PlateSize() return math.max(12, math.min(40, tonumber(db().plateSize) or PLATE_ICON)) end
--- where the icons sit: moved from just above the nameplate (others' nameplate addons are taller or shorter)
-function ns.PlateOffset()
-    return math.max(-80, math.min(80, tonumber(db().plateX) or 0)), math.max(-60, math.min(100, tonumber(db().plateY) or 8))
-end
+-- (where each group of icons goes and how big: PlateLayout.lua – Settings > Nameplates, dragged on a drawn nameplate)
 local plateIcons, plateUnits = {}, {}   -- nameplate frame -> icon; nameplate unit -> true while it's up
 
 local function Readable(v)
@@ -15574,7 +15576,6 @@ local function PlateIcon(plate)
     if f then return f end
     f = CreateFrame("Frame", nil, plate)
     f:SetSize(PLATE_ICON, PLATE_ICON)
-    f:SetPoint("BOTTOM", plate, "TOP", ns.PlateOffset())
     pcall(f.SetFrameLevel, f, (plate:GetFrameLevel() or 0) + 20)
     -- KOS: a red disc behind the round class icon (a red ring around it) and a skull on its upper left
     f.kosRing = f:CreateTexture(nil, "BACKGROUND")
@@ -15657,37 +15658,18 @@ local function UpdatePlate(unit, fresh)
         if friendly then ns.Safe("inspect", ns.MaybeInspect, unit) end
     end
     f = PlateIcon(plate)
-    local size = ns.PlateSize()
+    -- where it goes and how big: from the health bar, as you've put it (Settings > Nameplates); the other icons too
+    local uf = type(plate.UnitFrame) == "table" and plate.UnitFrame or nil
+    local under = uf and ((type(uf.healthBar) == "table" and uf.healthBar) or (type(uf.HealthBar) == "table" and uf.HealthBar)) or nil
+    f.under, f.plate = under, plate
+    local size = ns.PlateLayout.Place(f, "class", 1, 1, under, plate).s
     if f.size ~= size then
         f.size = size
-        f:SetSize(size, size)
         f.heal:SetScale(size / PLATE_ICON)
         f.skull:SetSize(math.floor(size * 0.55 + 0.5), math.floor(size * 0.55 + 0.5))
         local edge = math.max(2, math.floor(size / 7 + 0.5))
         f.kosRing:SetPoint("TOPLEFT", f, "TOPLEFT", -edge, edge)
         f.kosRing:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", edge, -edge)
-    end
-    -- the class icon: left of the health bar and up, clear of the game's own icon there (a cast or a cooldown, left
-    -- of the bar) – normal; the row over the plate is then for the stance, potions and cooldowns – or over the plate
-    -- with those round it
-    local ox, oy = ns.PlateOffset()
-    local uf = type(plate.UnitFrame) == "table" and plate.UnitFrame or nil
-    local under = uf and ((type(uf.healthBar) == "table" and uf.healthBar) or (type(uf.HealthBar) == "table" and uf.HealthBar)) or nil
-    local side = d.plateClassSide ~= false and under ~= nil
-    local place = (side and "side" or "top") .. ":" .. ox .. ":" .. oy
-    if f.place ~= place or f.under ~= under then
-        f.place, f.under, f.side = place, under, side
-        f:ClearAllPoints()
-        f.row = f.row or CreateFrame("Frame", nil, f)
-        f.row:SetSize(1, 1)
-        f.row:ClearAllPoints()
-        if side then
-            f:SetPoint("BOTTOMRIGHT", under, "TOPLEFT", -4, 7)
-            f.row:SetPoint("BOTTOM", plate, "TOP", ox, oy)
-        else
-            f:SetPoint("BOTTOM", plate, "TOP", ox, oy)
-            f.row:SetPoint("BOTTOM", f, "BOTTOM", 0, 0)
-        end
     end
     local kos = false
     if hostile and d.plateKOS ~= false then
@@ -15706,17 +15688,17 @@ local function UpdatePlate(unit, fresh)
 end
 ns.UpdatePlateUnit = UpdatePlate
 
--- A potion they drank (its icon right of the class icon, the game's cooldown shade for the time it lasts) and a
--- warrior's stance (its icon on the left). Their own frames, made the first time they're needed.
+-- A potion they drank, a warrior's stance, the cooldowns they've used and the buffs on them you follow: each group
+-- where you've put it (Settings > Nameplates: PlateLayout.lua), from the health bar. Their own frames, made the first
+-- time they're needed.
 function ns.PaintPlateExtras(f, unit, hostile)
     local d = db()
+    local PL = ns.PlateLayout
+    local under, plate = f.under, f.plate or f:GetParent()
     local pkey = Readable(UnitIsPlayer(unit)) == true and ns.PlayerKey(unit) or nil
     local key = hostile and pkey
     local demo = ns.PlateDemoFor(unit)
     local e = demo or (key and ns.nearby and ns.nearby[key]) or (key and ns.plateOnly and ns.plateOnly[key])
-    local size = f.size or PLATE_ICON
-    local ps = math.floor(size * 0.72 + 0.5)
-    local row = {}   -- (the class icon at the side: the stance and the potions in one row over the plate)
     -- the stance: the potion's look with a warrior-brown edge (the list's stance colour) – a friend's too
     local known = pkey and ns.stances and ns.stances[pkey]
     local st = (demo and demo.stance) or (known and known.st) or (e and e.stance)
@@ -15731,10 +15713,8 @@ function ns.PaintPlateExtras(f, unit, hostile)
         end
         if ns.DRUID_FORMS and ns.DRUID_FORMS[st] == true then f.stance.edge:SetColorTexture(1, 0.49, 0.04, 1)   -- (a druid's: orange)
         else f.stance.edge:SetColorTexture(0.78, 0.66, 0.47, 1) end
-        f.stance:SetSize(ps, ps)
         f.stance.icon:SetTexture(ns.STANCE_ICONS and ns.STANCE_ICONS[st] or "Interface\\Icons\\INV_Sword_04")
-        f.stance:ClearAllPoints()
-        if f.side then row[#row + 1] = f.stance else f.stance:SetPoint("RIGHT", f, "LEFT", -4, 0) end
+        PL.Place(f.stance, "stance", 1, 1, under, plate)
         f.stance:Show()
     elseif f.stance then
         f.stance:Hide()
@@ -15742,11 +15722,11 @@ function ns.PaintPlateExtras(f, unit, hostile)
     -- the potions they drank, while they last
     local pots = d.platePotions ~= false and ns.ActivePotions(e) or {}
     f.pots = f.pots or {}
+    local np = math.min(#pots, ns.PlatePotionMax())
     for i = 1, math.max(#pots, #f.pots) do
         local p, b = pots[i], f.pots[i]
-        if p and i <= ns.PlatePotionMax() then
+        if p and i <= np then
             if not b then b = ns.PlatePotIcon(f, i); f.pots[i] = b end
-            b:SetSize(ps, ps)
             local tex = C_Spell and C_Spell.GetSpellTexture and Readable(C_Spell.GetSpellTexture(p.spell))
             b.icon:SetTexture(tex or "Interface\\Icons\\INV_Potion_51")
             if b.cd and b.key ~= p.untilT then b.key = p.untilT; b.cd:SetCooldown(p.untilT - p.dur, p.dur) end
@@ -15755,34 +15735,43 @@ function ns.PaintPlateExtras(f, unit, hostile)
                 b.glow:SetShown(glow)
                 if b.glowAnim then if glow then b.glowAnim:Play() else b.glowAnim:Stop() end end
             end
-            b:ClearAllPoints()
-            if f.side then row[#row + 1] = b
-            elseif i == 1 then b:SetPoint("LEFT", f, "RIGHT", 4, 0)
-            else b:SetPoint("LEFT", f.pots[i - 1], "RIGHT", 3, 0) end
+            PL.Place(b, "pots", i, np, under, plate)
             b:Show()
         elseif b then
             b:Hide()
         end
     end
     f.pot = f.pots[1]
-    for i, b in ipairs(row) do b:SetPoint("BOTTOM", f.row, "BOTTOM", (i - (#row + 1) / 2) * (ps + 3), 0) end
-    -- the cooldowns they've used: a row over those (or over the class icon), newest first, the game's shade until
-    -- each is back
+    -- the cooldowns they've used: newest first, the game's shade until each is back
     local cds = d.plateCooldowns ~= false and ns.ActiveCooldowns(e) or {}
     f.cds = f.cds or {}
     local n = math.min(#cds, ns.PlateCdMax())
-    local up = f.side and (#row > 0 and ps + 4 or 0) or (size + 4)
     for i = 1, math.max(n, #f.cds) do
         local c, b = cds[i], f.cds[i]
         if c and i <= n then
             if not b then b = ns.PlateCdIcon(f); f.cds[i] = b end
-            b:SetSize(ps, ps)
-            b:ClearAllPoints()
-            b:SetPoint("BOTTOM", f.row, "BOTTOM", (i - (n + 1) / 2) * (ps + 3), up)
+            PL.Place(b, "cds", i, n, under, plate)
             local okT, tex = pcall(C_Spell and C_Spell.GetSpellTexture or function() end, c.spell)
             b.icon:SetTexture(okT and Readable(tex) or "Interface\\Icons\\INV_Misc_QuestionMark")
             if b.cd and b.key ~= c.untilT then b.key = c.untilT; b.cd:SetCooldown(c.untilT - c.dur, c.dur) end
             b.spell = c.label
+            b:Show()
+        elseif b then
+            b:Hide()
+        end
+    end
+    -- the buffs on them you follow (Blessing of Freedom, Ice Block …): a glow, the time they have left
+    local buffs = PL.On() and PL.Active(e) or {}
+    f.buffs = f.buffs or {}
+    local nb = math.min(#buffs, PL.MAX_BUFFS)
+    for i = 1, math.max(nb, #f.buffs) do
+        local q, b = buffs[i], f.buffs[i]
+        if q and i <= nb then
+            if not b then b = PL.BuffIcon(f); f.buffs[i] = b end
+            PL.Place(b, "buffs", i, nb, under, plate)
+            b.icon:SetTexture(PL.Texture(q))
+            if b.cd and b.key ~= q.untilT then b.key = q.untilT; b.cd:SetCooldown(q.untilT - q.dur, q.dur) end
+            b.spell = q.label
             b:Show()
         elseif b then
             b:Hide()
@@ -15963,6 +15952,8 @@ function ns.PlateDemo()
     ns.plateDemo.cds = { Blind = { label = "Blind", spell = 2094, untilT = now + 240, dur = 300, at = now - 60 },
         Vanish = { label = "Vanish", spell = 1856, untilT = now + 120, dur = 300, at = now - 180 },
         Kick = { label = "Kick", spell = 1769, untilT = now + 8, dur = 10, at = now - 2 } }
+    ns.plateDemo.buffs = { ["Blessing of Freedom"] = { label = "Blessing of Freedom", spell = 1044, untilT = now + 10, dur = 10 },
+        ["Blessing of Protection"] = { label = "Blessing of Protection", spell = 1022, untilT = now + dur, dur = dur } }
     ns.UpdatePlates()
     if ns.UpdateCombo then ns.Safe("combo points", ns.UpdateCombo) end
     if C_Timer then
@@ -15974,6 +15965,7 @@ function ns.PlateDemo()
                 if ns.UpdateCombo then ns.Safe("combo points", ns.UpdateCombo) end
             end)
         end
+        C_Timer.After(10.2, function() ns.Safe("nameplate icons", ns.UpdatePlates) end)   -- (Blessing of Freedom over)
         C_Timer.After(12.2, function() ns.Safe("nameplate icons", ns.UpdatePlates) end)   -- (Swiftness over)
         C_Timer.After(dur + 0.2, function()
             ns.plateDemo = nil
@@ -15982,7 +15974,7 @@ function ns.PlateDemo()
         end)
     end
     local d = db()
-    P(("A test on %s's nameplate for %d s: potions (Swiftness 12 s, Free Action – it glows) right of the class icon, the stance (Defensive) left of it, cooldowns they've used over it (Kick, Blind, Vanish), combo points under it (1 to 5).")
+    P(("A test on %s's nameplate for %d s: the stance (Defensive), potions (Free Action – it glows, Swiftness 12 s), cooldowns they've used (Kick, Blind, Vanish), buffs on them (Blessing of Freedom 10 s, Blessing of Protection), combo points (1 to 5) – each where you've put it: Settings > Nameplates.")
         :format(ns.plateDemo.name, dur))
     if d.platePotions == false or d.plateStance == false then
         P("|cffff8040Potions or stances are switched off|r (Settings > Nameplates) – those aren't shown.")
@@ -23362,7 +23354,8 @@ do (function()
                   "|cffffd100The buttons in its title|r – right-click one: put another there (Settings always stays)",
                   "|cffffd100Right-click the title, or its gear|r – Unlock bars, to move them all",
                   "|cffffd100Hover a row|r – everything WatchX knows about them",
-                  "|cffffd100/wx cds|r – the enemy cooldowns bar: a test · |cffffd100Settings > Enemy cooldowns|r – which ones, their time, how long they stay" },
+                  "|cffffd100/wx cds|r – the enemy cooldowns bar: a test · |cffffd100Settings > Enemy cooldowns|r – which ones, their time, how long they stay",
+                  "|cffffd100/wx plates test|r – the nameplate icons on your target · |cffffd100Settings > Nameplates|r – drag them where you want them" },
           ticks = {
             Tick("Show the Enemies list", "the enemy players around you", function() return db().nearby end, function(v) ns.SetNearby(v) end),
             Tick("Under the mini bar", "they move and grow together", function() return db().nearbyAttach ~= false end,
@@ -23373,6 +23366,8 @@ do (function()
                 function(v) db().plateIcons = v; if ns.UpdatePlates then ns.UpdatePlates() end end),
             Tick("…over friendly players too", "needs friendly nameplates on (Shift+V)", function() return db().plateFriendly == true end,
                 function(v) db().plateFriendly = v; if ns.UpdatePlates then ns.UpdatePlates() end end),
+            Tick("Buffs on them, on their nameplates", "Blessing of Freedom, Ice Block, Evasion … while they last", function() return db().plateBuffs ~= false end,
+                function(v) db().plateBuffs = v; if ns.UpdatePlates then ns.UpdatePlates() end end),
             Tick("Hide the game's buffs on enemy players", "the icons left of their health bar (Arcane Intellect …)", function() return db().plateHideBuffs == true end,
                 function(v) db().plateHideBuffs = v; if ns.UpdatePlates then ns.UpdatePlates() end end),
             Tick("Nameplates from farther away", "as far as the game allows – you see them sooner", function() return db().plateFar ~= false end,
@@ -23870,6 +23865,10 @@ end)() end
 do (function()
     local NEWS = {   -- newest first
         { v = "2.51.4", items = {
+            { "Nameplates: put the icons where you want", "Settings > Nameplates draws a nameplate with WatchX's icons on it – the class icon, a warrior's stance, the potions they drink, the cooldowns they've used and the buffs on them. Drag each group where you want it, the wheel over it makes it bigger or smaller, right-click: which way it grows, or back to normal. The game's own parts are drawn grey round it, so you see what you'd cover. \"Test on your target\" shows them on a real nameplate.",
+              "Interface\\Icons\\INV_Misc_Head_Human_01", function() if ns.OpenWindow then ns.OpenWindow("plates") end end },
+            { "Buffs on them, on their nameplates", "A buff you follow on an enemy player – Blessing of Freedom, Blessing of Protection, Ice Block, Evasion, Barkskin … – shows big on their nameplate, with a glow and the seconds it has left, whoever gave it. In a fight too: the game still tells WatchX of their buffs then. Gone at once when it's dispelled. The game itself shows two of their buffs at most, small. Pick which in Settings > Nameplates.",
+              "Interface\\Icons\\Spell_Holy_SealOfValor", function() if ns.OpenWindow then ns.OpenWindow("plates") end end },
             { "Trinkets stop your cast", "A trinket pressed while you cast – its button or its key – stops the cast and is used at once, as a /stopcasting macro would: the game won't use one mid-cast otherwise. A gear piece's Use: on the gear bar too (a Goblin Rocket Helmet). Off in Settings > Gear & trinkets (Stop your cast): the game's plain use again.",
               "Interface\\Icons\\INV_Jewelry_TrinketPVP_01", function() if ns.OpenWindow then ns.OpenWindow("gear") end end },
             { "Well Fed: a stat food's isn't XP", "A food that makes you Well Fed with stats (Clamlette Surprise: 12 Stamina and Spirit) no longer passes for your XP food: WatchX said \"Well Fed – +5% XP from kills\" as you ate it. A \"Well Fed\" only counts as the XP one when it is, or its words say so; one learned wrongly before is forgotten.",

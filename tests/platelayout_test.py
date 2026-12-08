@@ -1,0 +1,125 @@
+# Nameplates: the buffs on an enemy player you follow (Blessing of Freedom …) on his nameplate while they last – whoever
+# gave it, in a fight too, gone at once when the game says so; and the drawn nameplate in Settings > Nameplates where
+# each group of WatchX's icons is dragged, sized with the wheel, and turned (which way it grows).
+import sys
+from harness import load, errors
+
+lua, ex, ev = load()
+fails = []
+def check(cond, what):
+    print(("ok   " if cond else "FAIL ") + what)
+    if not cond: fails.append(what)
+
+ex(r'''
+NS.db.nearby = true; NS.db.plateIcons = true; NS.db.plateSize = 30
+ENEMY = { nameplate1 = { "Gorm", "WARRIOR" }, nameplate2 = { "Pala", "PALADIN" } }
+local oN, oC, oE, oP, oA, oG = UnitName, UnitClass, UnitExists, UnitIsPlayer, UnitCanAttack, UnitGUID
+UnitName = function(u) if ENEMY[u] then return ENEMY[u][1], nil end return oN(u) end
+UnitClass = function(u) if ENEMY[u] then return ENEMY[u][2], ENEMY[u][2] end return oC(u) end
+UnitExists = function(u) return ENEMY[u] ~= nil or oE(u) end
+UnitIsPlayer = function(u) return ENEMY[u] ~= nil or oP(u) end
+UnitCanAttack = function(a, u) return ENEMY[u] ~= nil end
+UnitGUID = function(u) if ENEMY[u] then return "Player-1-" .. ENEMY[u][1] end return oG(u) end
+UnitIsUnit = function(a, b) return a == b end
+UnitLevel = function() return 40 end
+SPELLS = { [1044] = "Blessing of Freedom", [1459] = "Arcane Intellect", [1022] = "Blessing of Protection" }
+C_Spell.GetSpellName = function(id) return SPELLS[id] or ("Spell" .. id) end
+C_Spell.GetSpellTexture = function(id) return 5000 + id end
+PLATES = {}
+C_NamePlate.GetNamePlateForUnit = function(u)
+    if not ENEMY[u] then return nil end
+    if not PLATES[u] then
+        local p = CreateFrame("Frame", nil, UIParent)
+        p.UnitFrame = CreateFrame("Frame", nil, p); p.UnitFrame.healthBar = CreateFrame("StatusBar", nil, p.UnitFrame)
+        PLATES[u] = p
+    end
+    return PLATES[u]
+end
+local pe = NS.PaintPlateExtras; NS.PaintPlateExtras = function(f, u, ...) PF = PF or {}; PF[u] = f; return pe(f, u, ...) end
+fire("NAME_PLATE_UNIT_ADDED", "nameplate1"); fire("NAME_PLATE_UNIT_ADDED", "nameplate2")
+function key(u) return (NS.PlayerKey(u)) end
+function aura(u, id, inst, src, dur)
+    local now = GetTime()
+    fire("UNIT_AURA", u, { addedAuras = { { name = SPELLS[id], spellId = id, isHelpful = true, auraInstanceID = inst,
+        sourceUnit = src, duration = dur or 10, expirationTime = now + (dur or 10) } } })
+end
+function gone(u, inst) fire("UNIT_AURA", u, { removedAuraInstanceIDs = { inst } }) end
+function E() return NS.nearby[key("nameplate1")] end
+function B1() return PF.nameplate1.buffs and PF.nameplate1.buffs[1] end
+HB = PLATES.nameplate1.UnitFrame.healthBar
+InCombatLockdown = function() return true end   -- (in a fight: the news of their buffs still comes)
+''')
+
+# 1) Blessing of Freedom on him from a paladin: on his nameplate while it lasts
+ex('aura("nameplate1", 1044, 77, "nameplate2", 10); tick(0.2)')
+check(ev('E() and E().buffs and E().buffs["Blessing of Freedom"] ~= nil'), "Blessing of Freedom on him (from a paladin), in a fight: kept")
+check(ev('B1() and B1():IsShown()'), "…its icon on his nameplate")
+check(ev('B1() and select(2, B1():GetPoint(1)) == HB') and ev('(select(3, B1():GetPoint(1)))') == "RIGHT",
+      "…right of his health bar, normally")
+check(ev('B1().cd and B1().cd.__cd and true or (B1().key ~= nil)'), "…with the time it has left")
+check(ev('B1().icon:GetTexture()') == 5000 + 1044, "…its own icon")
+check(not ev('E().cds and E().cds["Blessing of Freedom"]'), "not his cooldown (he didn't give it)")
+ex('aura("nameplate1", 1459, 78, "nameplate1", 1800); tick(0.2)')
+check(ev('E().buffs["Arcane Intellect"] == nil'), "a buff you don't follow (Arcane Intellect): not kept")
+# 2) dispelled: gone at once
+ex('gone("nameplate1", 77); tick(0.1)')
+check(ev('E().buffs["Blessing of Freedom"] == nil') and not ev('B1():IsShown()'), "the game's news of it going: off his nameplate at once")
+# 3) runs out by itself
+ex('aura("nameplate1", 1044, 79, "nameplate2", 10); tick(0.2)')
+check(ev('B1():IsShown()'), "on again")
+ex('tick(11, 1)')
+check(not ev('B1():IsShown()'), "after its 10 s: gone")
+# 4) unticked, or the switch off: not shown
+ex('NS.PlateLayout.SetWanted("Blessing of Freedom", false); aura("nameplate1", 1044, 80, "nameplate2", 10); tick(0.2)')
+check(not ev('B1():IsShown()'), "unticked in Settings > Nameplates: not shown")
+check(ev('NS.db.plateBuffsOn and NS.db.plateBuffsOn["Blessing of Freedom"]') is False, "…saved as yours")
+ex('NS.PlateLayout.SetWanted("Blessing of Freedom", true)')
+check(ev('NS.db.plateBuffsOn == nil'), "ticked again: back to the start (nothing of yours kept)")
+check(ev('B1():IsShown()'), "…and shown again")
+ex('NS.db.plateBuffs = false; NS.UpdatePlates()')
+check(not ev('B1():IsShown()'), "\"Buffs on them\" off: none")
+ex('NS.db.plateBuffs = nil; NS.UpdatePlates(); gone("nameplate1", 80)')
+
+# 5) the drawn nameplate in Settings > Nameplates
+ex('NS.OpenSettings(); NS.OpenWindow("plates")')
+check(ev('WatchXPlateEditor ~= nil and #WatchXPlateEditor.groups') == 5, "Settings > Nameplates: the drawn nameplate with WatchX's five groups")
+check(ev('NS.PlateLayout.boxes and NS.PlateLayout.boxes["Blessing of Freedom"]:GetChecked()') is True, "…and which buffs, Blessing of Freedom ticked")
+ex(r'''
+function G(name) for _, g in ipairs(WatchXPlateEditor.groups) do if g.name == name then return g end end end
+CX, CY = 0, 0
+GetCursorPosition = function() return CX, CY end
+local g = G("buffs")
+g:GetScript("OnMouseDown")(g, "LeftButton")
+CX = -353.5 * 1.25                           -- the box's middle from 173.5 to -180 (units), left of the bar
+g:GetScript("OnUpdate")(g)
+g:GetScript("OnMouseUp")(g, "LeftButton")
+''')
+L = 'NS.db.plateLayout and NS.db.plateLayout.buffs'
+check(ev(L + ' and ' + L + '.p') == "LEFT" and ev(L + '.g') == "l", "dragged left of the bar: it hangs from the bar's left, grows to the left")
+check(ev(L + '.x') == -60.5 and ev(L + '.y') == 0, "…where it was dropped (%s, %s)" % (ev(L + '.x'), ev(L + '.y')))
+ex('aura("nameplate1", 1044, 81, "nameplate2", 10); tick(0.2)')
+check(ev('(select(3, B1():GetPoint(1)))') == "LEFT" and ev('(select(4, B1():GetPoint(1)))') == -60.5, "on the real nameplate at once")
+ex('local g = G("buffs"); g:GetScript("OnMouseWheel")(g, 1)')
+check(ev(L + '.s') == 32 and ev('B1():GetWidth()') == 32, "the wheel: 2 bigger, on the nameplate too")
+ex('MENU = nil; NS.ShowMenu = function(a, t, items) MENU = items end; local g = G("buffs"); g:GetScript("OnMouseUp")(g, "RightButton")')
+check(ev('MENU and #MENU') == 4, "right-click: which way it grows, or back to normal")
+ex('MENU[2][2]()')
+check(ev(L + '.g') == "c", "…grows from the middle")
+check(abs(ev('G("buffs").box[1]') - (-214.5)) < 0.6, "…the group stays where it is (%s)" % ev('G("buffs").box[1]'))
+ex('MENU[4][2]()')
+check(ev(L) is None, "back to normal: yours gone")
+# snapping: a box near the bar's left edge goes onto it
+check(ev('(NS.PlateLayout.Snap({ -101, -71, 20, 50 }, {}))') == -2, "near the bar's left edge: snapped onto it")
+check(ev('(NS.PlateLayout.Snap({ -90, -60, 20, 50 }, {}))') == 0, "farther: left where it is")
+ex('NS.PlateLayout.Set("cds", { p = "TOP", x = 0, y = 70, s = 20, g = "c" }); WatchXPlateEditor.Refresh()')
+ex('WatchXPlateEditor.reset:GetScript("OnClick")(WatchXPlateEditor.reset)')
+check(ev('NS.db.plateLayout') is None and ev('G("cds").L.y') != 70, "All back to normal")
+# the old settings are where it starts: your old class icon size and up / down
+ex('NS.db.plateSize = 22; NS.db.plateY = 8')
+d = 'NS.PlateLayout.Get("class")'
+check(ev(d + '.p') == "TOPLEFT" and ev(d + '.x') == -15 and ev(d + '.y') == 18 and ev(d + '.s') == 22,
+      "the class icon where it's always been: left of the bar and up, 22")
+errs = errors(ev)
+check(len(errs) == 0, "no Lua errors " + (str(errs[0])[:300] if errs else ""))
+print("plate layout:", "ALL PASSED" if not fails else "%d FAILED" % len(fails))
+sys.exit(1 if fails else 0)
