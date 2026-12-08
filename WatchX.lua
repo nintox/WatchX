@@ -6576,6 +6576,8 @@ local function OnSlash(input)
         else ns.Safe("ports", ns.TogglePorts, WatchXPorts) end
     elseif cmd == "me" then
         if ns.ShowHistory then ns.ShowHistory("me") end
+    elseif cmd == "stun" then   -- what WatchX finds of the game's stun icon on your target's nameplate (PlateLayout.lua)
+        if ns.PlateLayout and ns.PlateLayout.StunReport then ns.Safe("stun icon", ns.PlateLayout.StunReport) end
     elseif cmd == "stance" or cmd == "stances" then   -- what WatchX can see of your target's stance (UI.lua)
         if rest == "watch" and ns.StanceWatch then ns.Safe("stance", ns.StanceWatch)
         elseif ns.StanceReport then ns.Safe("stance", ns.StanceReport) end

@@ -12,6 +12,10 @@ def check(cond, what):
 
 ex(r'''
 NS.db.nearby = true; NS.db.plateIcons = true; NS.db.plateSize = 30
+C_Texture = C_Texture or {}
+C_Texture.GetAtlasInfo = function(a) if a == "UI-HUD-ActionBar-Proc-Loop-Flipbook" then
+    return { file = 4, leftTexCoord = 0.1, rightTexCoord = 0.6, topTexCoord = 0, bottomTexCoord = 0.6 } end end
+NS.PlateLayout.procInfo = nil   -- (asked again: the game has it)
 ENEMY = { nameplate1 = { "Gorm", "WARRIOR" }, nameplate2 = { "Pala", "PALADIN" } }
 local oN, oC, oE, oP, oA, oG = UnitName, UnitClass, UnitExists, UnitIsPlayer, UnitCanAttack, UnitGUID
 UnitName = function(u) if ENEMY[u] then return ENEMY[u][1], nil end return oN(u) end
@@ -120,6 +124,9 @@ check(ev(L) is None, "back to normal: yours gone")
 # round them: an edge, a glow, a pulsing glow – the colour you pick
 ex('aura("nameplate1", 1044, 82, "nameplate2", 10); tick(0.2)')
 check(ev('B1().edge:IsShown() and B1().glow:IsShown() and B1().glowAnim:IsPlaying()'), "the buffs as always: an edge and a pulsing glow")
+check(ev('B1().glow:GetAtlas()') == "UI-HUD-ActionBar-Proc-Loop-Flipbook" and ev('B1().glow.host:GetFrameLevel() > (B1():GetFrameLevel() or 0)'),
+      "…the game's own proc glow (the old button glow isn't in this game), over the icon and its shade")
+ex('local g = B1().glow; g.SetTexCoord = function(self, ...) self.tc = { ... } end; g.GetTexCoord = function(self) return unpack(self.tc or {}) end')
 check(ev('PF.nameplate1.edge == nil or not PF.nameplate1.edge:IsShown()'), "the class icon as always: nothing round it")
 ex('CLICK("class", "An edge and a pulsing glow")')
 check(ev('NS.db.plateLayout.class.fx') == "pulse", "class icon, right-click: an edge and a pulsing glow – kept")
@@ -130,11 +137,14 @@ ex('CLICK("buffs", "Nothing round them")')
 check(not ev('B1().edge:IsShown() or B1().glow:IsShown()') and not ev('B1().glowAnim:IsPlaying()'), "the buffs: nothing round them – no edge, no glow")
 ex('CLICK("buffs", "An edge and a glow"); CLICK("buffs", "Red")')
 check(ev('B1().glow:IsShown()') and not ev('B1().glowAnim:IsPlaying()'), "…an edge and a glow: still, not pulsing")
+check(abs(ev('(select(2, B1().glow:GetTexCoord()))') - 0.2) < 1e-9 and abs(ev('(select(4, B1().glow:GetTexCoord()))') - 0.1) < 1e-9,
+      "…its first picture of the proc glow (5 across, 6 down)")
 check(ev('{B1().edge:GetVertexColor()}') is not None and ev('(B1().edge:GetVertexColor())') == 1 and ev('(select(2, B1().edge:GetVertexColor()))') == 0.25
       and ev('(select(2, B1().glow:GetVertexColor()))') == 0.25, "…red, edge and glow")
 check(ev(L + '.fc') == "red" and ev(L + '.fx') == "glow", "…both kept")
 ex('CLICK("buffs", "Normal – green edge")')
-check(ev('(select(2, B1().edge:GetVertexColor()))') == 1 and ev('(select(2, B1().glow:GetVertexColor()))') == 0.8, "normal colour: green edge, gold glow")
+check(ev('(select(2, B1().edge:GetVertexColor()))') == 1 and ev('(select(3, B1().edge:GetVertexColor()))') == 0.45
+      and ev('(select(2, B1().glow:GetVertexColor()))') == 1, "normal colour: green edge, the glow's own gold")
 ex('CLICK("buffs", "Back to normal"); CLICK("class", "Back to normal"); gone("nameplate1", 82)')
 check(ev(L) is None and ev('NS.db.plateLayout') is None and not ev('PF.nameplate1.edge:IsShown()'), "back to normal: as always")
 # snapping: a box near the bar's left edge goes onto it
@@ -224,6 +234,16 @@ check(ev('NS.db.plateHideCC') is True and ev('LOC:GetAlpha()') == 0 and ev('LIST
 check(ev('G("cc").icons[1]:GetAlpha()') == 0.3, "…faint in the drawing")
 ex('CLICK("cc", "Hide the game\'s stun icon")')
 check(ev('NS.db.plateHideCC') is None and ev('LOC:GetAlpha()') == 1, "…and back")
+ex(r'''
+local o = C_NamePlate.GetNamePlateForUnit
+C_NamePlate.GetNamePlateForUnit = function(u) if u == "target" then return PLATES.nameplate1 end return o(u) end
+SAID = {}; local op = NS.Print; NS.Print = function(m) SAID[#SAID + 1] = m end
+NS.PlateLayout.StunReport()
+NS.Print = op; C_NamePlate.GetNamePlateForUnit = o
+''')
+said = ev('table.concat(SAID, "\\n")') or ""
+check("CrowdControlListFrame" in said and "icons in it: 1" in said and "LossOfControlFrame" in said and "hooked: true" in said,
+      "/wx stun: what WatchX finds of it on your target's nameplate")
 ex('CLICK("cc", "Back to normal")')
 check(ev('(select(1, LOC:GetPoint(1)))') == "LEFT" and ev('select(2, LOC:GetPoint(1)) == PLATES.nameplate1.UnitFrame.HealthBarsContainer')
       and ev('(LOC:GetWidth())') == 30 and ev('LIST:GetScale()') == 1 and not ev('LOC.AuraItemFrame.wxFx:IsShown()'),

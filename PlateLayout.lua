@@ -118,10 +118,86 @@ function PL.Effect(b, name, size, round, own, hot)
     e:SetVertexColor(ec[1], ec[2], ec[3], 1)
     e:SetShown(fx ~= "none")
     local glow, pulse = hot or fx == "glow" or fx == "pulse", hot or fx == "pulse"
-    local g = b.glow
-    if not g and glow then
+    b.pulse = glow and pulse or nil
+    local g = b.glow or (glow and PL.Glow(b, round)) or nil
+    if not g then return end
+    if g.proc then   -- the game's proc glow: half as wide again as the icon, round its edge, over it
+        local o = s * 0.2
+        g:ClearAllPoints()
+        g:SetPoint("TOPLEFT", b, "TOPLEFT", -o, o)
+        g:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", o, -o)
+        -- its own gold, or the colour you picked (on it made grey first)
+        if g.SetDesaturated then g:SetDesaturated(pick ~= nil and fc ~= "gold") end
+        if pick and fc ~= "gold" then g:SetVertexColor(gc[1], gc[2], gc[3], 1) else g:SetVertexColor(1, 1, 1, 1) end
+    else             -- a soft round glow behind the round icon
+        local o = math.max(8, math.floor(s * 0.5 + 0.5))
+        g:ClearAllPoints()
+        g:SetPoint("TOPLEFT", b, "TOPLEFT", -o, o)
+        g:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", o, -o)
+        g:SetVertexColor(gc[1], gc[2], gc[3], 1)
+    end
+    g:SetShown(glow)
+    if g.host then g.host:SetShown(glow) end
+    local ag = b.glowAnim
+    if ag then
+        if b.pulse then
+            if g.proc and g.SetAtlas and not (ag.IsPlaying and ag:IsPlaying()) then g:SetAtlas(PL.PROC) end
+            if not (ag.IsPlaying and ag:IsPlaying()) then ag:Play() end
+        else
+            ag:Stop()
+            if g.SetAlpha then g:SetAlpha(1) end
+            if g.proc then PL.ProcStill(g) end
+        end
+    elseif g.proc then
+        PL.ProcStill(g)
+    end
+end
+-- The glow itself, made once for an icon. Square: the game's own proc glow (the gold round a button that lights up –
+-- its loop, 30 pictures a second, when it pulses; its first picture, still). Round: a soft round glow behind it,
+-- its strength going and coming when it pulses. (The old button-edge glow isn't in this game: it showed nothing.)
+PL.PROC = "UI-HUD-ActionBar-Proc-Loop-Flipbook"
+function PL.ProcInfo()
+    if PL.procInfo == nil then
+        local get = C_Texture and C_Texture.GetAtlasInfo
+        local ok, info = false, nil
+        if get then ok, info = pcall(get, PL.PROC) end
+        PL.procInfo = (ok and type(info) == "table" and info) or false
+    end
+    return PL.procInfo or nil
+end
+-- the proc glow still: its first picture (the atlas is 5 across, 6 down)
+function PL.ProcStill(g)
+    local info = PL.ProcInfo()
+    if not (info and g.SetTexCoord) then return end
+    if g.SetAtlas then g:SetAtlas(PL.PROC) end
+    local l, r = tonumber(info.leftTexCoord) or 0, tonumber(info.rightTexCoord) or 1
+    local t, bt = tonumber(info.topTexCoord) or 0, tonumber(info.bottomTexCoord) or 1
+    g:SetTexCoord(l, l + (r - l) / 5, t, t + (bt - t) / 6)
+end
+function PL.Glow(b, round)
+    local g
+    if not round and PL.ProcInfo() and b.CreateTexture then
+        -- over the icon and its cooldown shade: on a frame of its own, above them
+        local host = CreateFrame("Frame", nil, b)
+        host:SetAllPoints(b)
+        host:SetFrameLevel((tonumber(Plain(b:GetFrameLevel())) or 0) + 4)
+        g = host:CreateTexture(nil, "OVERLAY")
+        g:SetAtlas(PL.PROC)
+        g.proc, g.host = true, host
+        if g.CreateAnimationGroup then
+            local ag = g:CreateAnimationGroup()
+            ag:SetLooping("REPEAT")
+            local fb = ag:CreateAnimation("FlipBook")
+            if fb and fb.SetFlipBookRows then
+                fb:SetFlipBookRows(6); fb:SetFlipBookColumns(5); fb:SetFlipBookFrames(30)
+                fb:SetFlipBookFrameWidth(0); fb:SetFlipBookFrameHeight(0)
+            end
+            if fb and fb.SetDuration then fb:SetDuration(1) end
+            b.glowAnim = ag
+        end
+    else
         g = b:CreateTexture(nil, "BACKGROUND", nil, -3)
-        g:SetTexture(round and "Interface\\Calendar\\EventNotificationGlow" or "Interface\\Buttons\\UI-ActionButton-Border")
+        g:SetTexture("Interface\\Calendar\\EventNotificationGlow")
         g:SetBlendMode("ADD")
         if g.CreateAnimationGroup then
             local ag = g:CreateAnimationGroup()
@@ -130,24 +206,9 @@ function PL.Effect(b, name, size, round, own, hot)
             a:SetFromAlpha(1); a:SetToAlpha(0.4); a:SetDuration(0.7)
             b.glowAnim = ag
         end
-        b.glow = g
     end
-    b.pulse = glow and pulse or nil
-    if not g then return end
-    local o = math.max(8, math.floor(s * 0.5 + 0.5))
-    g:ClearAllPoints()
-    g:SetPoint("TOPLEFT", b, "TOPLEFT", -o, o)
-    g:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", o, -o)
-    g:SetVertexColor(gc[1], gc[2], gc[3], 1)
-    g:SetShown(glow)
-    if b.glowAnim then
-        if b.pulse then
-            if not (b.glowAnim.IsPlaying and b.glowAnim:IsPlaying()) then b.glowAnim:Play() end
-        else
-            b.glowAnim:Stop()
-            if g.SetAlpha then g:SetAlpha(1) end
-        end
-    end
+    b.glow = g
+    return g
 end
 
 -- all five as they are (yours over the start), kept until something changes (read for every nameplate drawn)
@@ -329,21 +390,9 @@ function PL.BuffIcon(f)
     b.edge = b:CreateTexture(nil, "BACKGROUND")
     b.edge:SetPoint("TOPLEFT", -1, 1); b.edge:SetPoint("BOTTOMRIGHT", 1, -1)
     b.edge:SetColorTexture(0.35, 1, 0.45, 1)
-    b.glow = b:CreateTexture(nil, "BACKGROUND", nil, -1)
-    b.glow:SetTexture("Interface\\Buttons\\UI-ActionButton-Border")
-    b.glow:SetBlendMode("ADD")
-    b.glow:SetVertexColor(1, 0.8, 0.25, 1)
-    b.glow:SetPoint("TOPLEFT", b, "TOPLEFT", -12, 12)
-    b.glow:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", 12, -12)
-    if b.glow.CreateAnimationGroup then
-        local ag = b.glow:CreateAnimationGroup()
-        ag:SetLooping("BOUNCE")
-        local a = ag:CreateAnimation("Alpha")
-        a:SetFromAlpha(1); a:SetToAlpha(0.4); a:SetDuration(0.7)
-        b.glowAnim = ag
-        b:SetScript("OnShow", function() if b.pulse then ag:Play() end end)
-        b:SetScript("OnHide", function() ag:Stop() end)
-    end
+    -- (its glow: made by PL.Effect, as picked – and played again as it shows)
+    b:SetScript("OnShow", function() if b.pulse and b.glowAnim then b.glowAnim:Play() end end)
+    b:SetScript("OnHide", function() if b.glowAnim then b.glowAnim:Stop() end end)
     local ok, cd = pcall(CreateFrame, "Cooldown", nil, b, "CooldownFrameTemplate")
     if ok and cd then
         cd:SetAllPoints()
@@ -465,6 +514,54 @@ function PL.GameCC(plate)
         end
     end
     CCEffects(af)
+end
+
+-- /wx stun: what WatchX finds of the game's stun icon on your target's nameplate – its frames, how many icons, the
+-- edge / glow on them, where it is – to see in the game why one isn't as picked
+function PL.StunReport()
+    local say = ns.Print or print
+    local plate = C_NamePlate and C_NamePlate.GetNamePlateForUnit and C_NamePlate.GetNamePlateForUnit("target")
+    if type(plate) ~= "table" then say("Stun icon: no nameplate for your target – target one with its nameplate shown.") return end
+    local uf = type(plate.UnitFrame) == "table" and plate.UnitFrame or nil
+    local af = uf and type(uf.AurasFrame) == "table" and uf.AurasFrame or nil
+    local fx, fc = PL.FxOf("cc")
+    local L = PL.Get("cc")
+    say(("Stun icon – yours: %s, %s, %s%s"):format(fx, fc, L.m and ("moved to " .. L.p .. " " .. L.x .. ", " .. L.y .. ", " .. L.s)
+        or "where the game puts it", (db() or {}).plateHideCC == true and ", hidden" or ""))
+    if not uf then say("  its nameplate has no UnitFrame (another addon's nameplates?)") return end
+    if not af then say("  no AurasFrame on its nameplate: this game's nameplates are made otherwise") return end
+    say(("  hooked: %s · moved now: %s · glow made: %s"):format(tostring(af.wxCC == true), tostring(af.wxMoved == true),
+        tostring(af.wxFxUsed == true)))
+    local function One(label, f)
+        if type(f) ~= "table" then say("  " .. label .. ": none") return end
+        local p, _, rp, x, y = f:GetPoint(1)
+        say(("  %s: %s, alpha %.2f, scale %.2f, %dx%d, at %s %s %s %s"):format(label, f:IsShown() and "shown" or "hidden",
+            tonumber(Plain(f:GetAlpha())) or -1, tonumber(Plain(f:GetScale())) or -1, tonumber(Plain(f:GetWidth())) or -1,
+            tonumber(Plain(f:GetHeight())) or -1, tostring(p), tostring(rp), tostring(Plain(x)), tostring(Plain(y))))
+    end
+    local loc, list = af.LossOfControlFrame, af.CrowdControlListFrame
+    One("a player's (LossOfControlFrame)", loc)
+    if type(loc) == "table" and loc.AuraItemFrame then
+        local it = loc.AuraItemFrame
+        say(("    its icon: %s, our edge/glow: %s"):format(it:IsShown() and "shown" or "hidden",
+            it.wxFx and (it.wxFx:IsShown() and "shown" or "hidden") or "none"))
+    end
+    One("a mob's (CrowdControlListFrame)", list)
+    if type(list) == "table" and list.GetChildren then
+        local kids = { list:GetChildren() }
+        say(("    icons in it: %d"):format(#kids))
+        for i, it in ipairs(kids) do
+            say(("    %d: %s, level %s, %dx%d, our edge/glow: %s"):format(i, it:IsShown() and "shown" or "hidden",
+                tostring(Plain(it:GetFrameLevel())), tonumber(Plain(it:GetWidth())) or -1, tonumber(Plain(it:GetHeight())) or -1,
+                it.wxFx and (it.wxFx:IsShown() and ("shown, level " .. tostring(Plain(it.wxFx:GetFrameLevel()))) or "hidden") or "none"))
+        end
+    end
+    local others = {}
+    for k, v in pairs(af) do
+        if type(k) == "string" and type(v) == "table" and v.GetObjectType and k:find("Frame$") then others[#others + 1] = k end
+    end
+    table.sort(others)
+    say("  its parts: " .. table.concat(others, ", "))
 end
 
 -- ---------------------------------------------------------------- the editor (Settings > Nameplates)

@@ -5886,7 +5886,7 @@ function ns.BuildNearbySettings()
         function() return db().plateBuffs ~= false end, function(v) db().plateBuffs = v; ns.UpdatePlates() end)
     check("Hide the game's buffs on enemy players", "the game's buff icons left of their health bar (Arcane Intellect …) – mobs and friends keep them",
         function() return db().plateHideBuffs == true end, function(v) db().plateHideBuffs = v; ns.UpdatePlates() end)
-    check("Hide the game's stun icon", "a stun, root or silence on them, right of their health bar – or drag it, size it, glow it below",
+    check("Hide the game's stun icon", "a stun, root or silence on them, right of their health bar – or drag it, size it, glow it below  ·  /wx stun",
         function() return db().plateHideCC == true end, function(v) db().plateHideCC = v or nil; ns.UpdatePlates(); if P.size then P.size() end end)
     check("Ranged mobs marked", "an amber sight (shoots, throws) or a violet spark (casts) right before a mob's name on its nameplate – the ones that won't come to you  ·  /wx ranged",
         function() return db().mobRange ~= false end, function(v) if ns.MobRange then ns.MobRange.Set(v) else db().mobRange = v end end)
@@ -16141,21 +16141,7 @@ function ns.PlatePotIcon(f, i)
         if cd.SetCountdownFont then pcall(cd.SetCountdownFont, cd, "NumberFontNormalSmall") end
         b.cd = cd
     end
-    -- an important one: a gold glow round it, gently pulsing (the game's animation, no Lua each frame)
-    b.glow = b:CreateTexture(nil, "BACKGROUND", nil, -1)
-    b.glow:SetTexture("Interface\\Buttons\\UI-ActionButton-Border")
-    b.glow:SetBlendMode("ADD")
-    b.glow:SetVertexColor(1, 0.8, 0.25, 1)
-    b.glow:SetPoint("TOPLEFT", b, "TOPLEFT", -12, 12)
-    b.glow:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", 12, -12)
-    b.glow:Hide()
-    if b.glow.CreateAnimationGroup then
-        local ag = b.glow:CreateAnimationGroup()
-        ag:SetLooping("BOUNCE")
-        local a = ag:CreateAnimation("Alpha")
-        a:SetFromAlpha(1); a:SetToAlpha(0.4); a:SetDuration(0.7)
-        b.glowAnim = ag
-    end
+    -- an important one: a glow round it, pulsing (PL.Effect makes it, the game's own proc glow)
     return b
 end
 
@@ -23876,7 +23862,7 @@ do (function()
         { v = "2.51.4", items = {
             { "Nameplates: put the icons where you want", "Settings > Nameplates draws a nameplate with WatchX's icons on it – the class icon, the potions they drink, the cooldowns they've used and the buffs on them. Drag each group where you want it: put beside another, it sits right beside it, level with it. The wheel over it makes it bigger or smaller, right-click: a glow round it, its colour, which way it grows, or back to normal. The game's own parts are drawn grey round it, so you see what you'd cover. \"Test on your target\" shows them on a real nameplate. A warrior's stance and a druid's form now show on their class icon itself – a small round icon on its top right quarter, so you see the class and the stance at once.",
               "Interface\\Icons\\INV_Misc_Head_Human_01", function() if ns.OpenWindow then ns.OpenWindow("plates") end end },
-            { "Nameplates: a glow round the icons you want", "Right-click a group in Settings > Nameplates – the class icon, the potions, the cooldowns or the buffs on them: nothing round its icons, an edge, an edge and a glow, or an edge and a pulsing glow. In their normal colours, or gold, red, green, blue or white. The class icon gets a round glow. A potion you've marked important still pulses gold.",
+            { "Nameplates: a glow round the icons you want", "Right-click a group in Settings > Nameplates – the class icon, the potions, the cooldowns or the buffs on them: nothing round its icons, an edge, an edge and a glow, or an edge and a pulsing glow. In their normal colours, or gold, red, green, blue or white. The glow is the game's own – the gold round a button that lights up, moving when it pulses; the class icon gets a soft round one. (The glow WatchX used till now – on the buffs, an important potion – isn't in this game, so it never showed.) A potion you've marked important still pulses gold.",
               "Interface\\Icons\\INV_Misc_Head_Human_01", function() if ns.OpenWindow then ns.OpenWindow("plates") end end },
             { "Guessed stealth: not for one far off", "With \"Guess stealth too\" on, a rogue's nameplate gone right after a hidden cast is a guessed stealth – but not any more when he's more than 30 yards off: there his nameplate goes as he walks out of its reach, and the card was wrong (\"back in sight – not in stealth after all\"). A stealth the game names (its cast or its buff) still gives the card wherever he is.",
               "Interface\\Icons\\Ability_Stealth" },
