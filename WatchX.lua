@@ -286,6 +286,44 @@ function ns.Timed(fn, label)
     end
 end
 
+-- Glows this game has. (The old button glow – Interface\\Buttons\\UI-ActionButton-Border – isn't in it: it drew nothing.)
+-- ns.GlowSoft(t): a soft round glow, added light – a halo behind an icon, sized by its caller.
+-- ns.GlowStill(t, w, h): a still glow round a square icon w × h, in the game's own gold (the glow round a button it
+-- points you to), else a soft one; tinted (made grey first) when r, g, b are given.
+ns.GLOW_ALT = "UI-HUD-RotationHelper-ProcAltGlow"
+ns.atlasInfo = {}   -- name -> the game's info, or false (it hasn't that one)
+function ns.AtlasInfo(name)
+    local atlasInfo = ns.atlasInfo
+    if atlasInfo[name] == nil then
+        local get = C_Texture and C_Texture.GetAtlasInfo
+        local ok, info = false, nil
+        if get then ok, info = pcall(get, name) end
+        atlasInfo[name] = (ok and type(info) == "table" and info) or false
+    end
+    return atlasInfo[name] or nil
+end
+function ns.GlowSoft(t)
+    t:SetTexture("Interface\\Calendar\\EventNotificationGlow")
+    t:SetBlendMode("ADD")
+end
+function ns.GlowStill(t, w, h, r, g, b, a)
+    local info = ns.AtlasInfo(ns.GLOW_ALT)
+    w, h = tonumber(w) or 36, tonumber(h) or tonumber(w) or 36
+    if info and t.SetAtlas then
+        t:SetAtlas(ns.GLOW_ALT)
+        t:SetBlendMode("BLEND")
+        -- its own size is for a button of 45: as much bigger as the icon is
+        t:SetSize((tonumber(info.width) or 64) * w / 45, (tonumber(info.height) or 64) * h / 45)
+        if t.SetDesaturated then t:SetDesaturated(r ~= nil) end
+        t:SetVertexColor(r or 1, g or 1, b or 1, a or 1)
+        return true
+    end
+    ns.GlowSoft(t)
+    t:SetSize(w * 1.9, h * 1.9)
+    t:SetVertexColor(r or 1, g or 0.8, b or 0.25, a or 1)
+    return false
+end
+
 function ns.Safe(label, fn, ...)
     local C = ns.cpu
     local top = C.clock and C.depth == 0

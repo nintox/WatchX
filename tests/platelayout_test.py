@@ -13,9 +13,11 @@ def check(cond, what):
 ex(r'''
 NS.db.nearby = true; NS.db.plateIcons = true; NS.db.plateSize = 30
 C_Texture = C_Texture or {}
-C_Texture.GetAtlasInfo = function(a) if a == "UI-HUD-ActionBar-Proc-Loop-Flipbook" then
-    return { file = 4, leftTexCoord = 0.1, rightTexCoord = 0.6, topTexCoord = 0, bottomTexCoord = 0.6 } end end
-NS.PlateLayout.procInfo = nil   -- (asked again: the game has it)
+C_Texture.GetAtlasInfo = function(a)
+    if a == "UI-HUD-ActionBar-Proc-Loop-Flipbook" then return { file = 4, leftTexCoord = 0.1, rightTexCoord = 0.6, topTexCoord = 0, bottomTexCoord = 0.6 } end
+    if a == "UI-HUD-RotationHelper-ProcAltGlow" then return { file = 5, width = 72, height = 72 } end
+end
+NS.atlasInfo = {}   -- (asked again: the game has them)
 ENEMY = { nameplate1 = { "Gorm", "WARRIOR" }, nameplate2 = { "Pala", "PALADIN" } }
 local oN, oC, oE, oP, oA, oG = UnitName, UnitClass, UnitExists, UnitIsPlayer, UnitCanAttack, UnitGUID
 UnitName = function(u) if ENEMY[u] then return ENEMY[u][1], nil end return oN(u) end
@@ -123,10 +125,9 @@ ex('CLICK("buffs", "Back to normal")')
 check(ev(L) is None, "back to normal: yours gone")
 # round them: an edge, a glow, a pulsing glow – the colour you pick
 ex('aura("nameplate1", 1044, 82, "nameplate2", 10); tick(0.2)')
-check(ev('B1().edge:IsShown() and B1().glow:IsShown() and B1().glowAnim:IsPlaying()'), "the buffs as always: an edge and a pulsing glow")
+check(ev('B1().edge:IsShown() and B1().glow:IsShown() and B1().glowAnim:IsPlaying() and not B1().glow.still:IsShown()'), "the buffs as always: an edge and a pulsing glow")
 check(ev('B1().glow:GetAtlas()') == "UI-HUD-ActionBar-Proc-Loop-Flipbook" and ev('B1().glow.host:GetFrameLevel() > (B1():GetFrameLevel() or 0)'),
       "…the game's own proc glow (the old button glow isn't in this game), over the icon and its shade")
-ex('local g = B1().glow; g.SetTexCoord = function(self, ...) self.tc = { ... } end; g.GetTexCoord = function(self) return unpack(self.tc or {}) end')
 check(ev('PF.nameplate1.edge == nil or not PF.nameplate1.edge:IsShown()'), "the class icon as always: nothing round it")
 ex('CLICK("class", "An edge and a pulsing glow")')
 check(ev('NS.db.plateLayout.class.fx') == "pulse", "class icon, right-click: an edge and a pulsing glow – kept")
@@ -134,13 +135,13 @@ check(ev('PF.nameplate1.edge:IsShown() and PF.nameplate1.glow:IsShown() and PF.n
 check(ev('PF.nameplate1.glow:GetTexture()') == "Interface\\Calendar\\EventNotificationGlow", "…a round glow round the round icon")
 check(ev('G("class").icons[1].glow and G("class").icons[1].glow:IsShown()'), "…and on the drawn one")
 ex('CLICK("buffs", "Nothing round them")')
-check(not ev('B1().edge:IsShown() or B1().glow:IsShown()') and not ev('B1().glowAnim:IsPlaying()'), "the buffs: nothing round them – no edge, no glow")
+check(not ev('B1().edge:IsShown() or B1().glow:IsShown() or B1().glow.still:IsShown()') and not ev('B1().glowAnim:IsPlaying()'), "the buffs: nothing round them – no edge, no glow")
 ex('CLICK("buffs", "An edge and a glow"); CLICK("buffs", "Red")')
-check(ev('B1().glow:IsShown()') and not ev('B1().glowAnim:IsPlaying()'), "…an edge and a glow: still, not pulsing")
-check(abs(ev('(select(2, B1().glow:GetTexCoord()))') - 0.2) < 1e-9 and abs(ev('(select(4, B1().glow:GetTexCoord()))') - 0.1) < 1e-9,
-      "…its first picture of the proc glow (5 across, 6 down)")
+check(ev('B1().glow.still:IsShown()') and not ev('B1().glowAnim:IsPlaying()'), "…an edge and a glow: still, not pulsing")
+check(ev('B1().glow.still:IsShown() and not B1().glow:IsShown()') and ev('B1().glow.still:GetAtlas()') == "UI-HUD-RotationHelper-ProcAltGlow"
+      and ev('(B1().glow.still:GetWidth())') == 48, "…the game's still glow round a button (not a picture of the moving one), as much bigger as the icon (%s)" % ev('(B1().glow.still:GetWidth())'))
 check(ev('{B1().edge:GetVertexColor()}') is not None and ev('(B1().edge:GetVertexColor())') == 1 and ev('(select(2, B1().edge:GetVertexColor()))') == 0.25
-      and ev('(select(2, B1().glow:GetVertexColor()))') == 0.25, "…red, edge and glow")
+      and ev('(select(2, B1().glow:GetVertexColor()))') == 0.25 and ev('(select(2, B1().glow.still:GetVertexColor()))') == 0.25, "…red, edge and glow")
 check(ev(L + '.fc') == "red" and ev(L + '.fx') == "glow", "…both kept")
 ex('CLICK("buffs", "Normal – green edge")')
 check(ev('(select(2, B1().edge:GetVertexColor()))') == 1 and ev('(select(3, B1().edge:GetVertexColor()))') == 0.45
@@ -253,6 +254,12 @@ ex('NS.db.plateSize = 22; NS.db.plateY = 8')
 d = 'NS.PlateLayout.Get("class")'
 check(ev(d + '.p') == "TOPLEFT" and ev(d + '.x') == -15 and ev(d + '.y') == 18 and ev(d + '.s') == 22,
       "the class icon where it's always been: left of the bar and up, 22")
+# the old button glow isn't in this game (it drew nothing): no glow of WatchX's uses it any more
+import glob, os, re
+here = os.path.dirname(os.path.abspath(__file__))
+users = [os.path.basename(f) for f in glob.glob(os.path.join(here, "..", "*.lua"))
+         if re.search(r'SetTexture\("Interface\\\\Buttons\\\\UI-ActionButton-Border"', open(f, encoding="utf-8", errors="replace").read())]
+check(users == [], "no glow drawn with the old button glow (it isn't in this game): %s" % (users or "none"))
 errs = errors(ev)
 check(len(errs) == 0, "no Lua errors " + (str(errs[0])[:300] if errs else ""))
 print("plate layout:", "ALL PASSED" if not fails else "%d FAILED" % len(fails))

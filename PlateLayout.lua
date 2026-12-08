@@ -121,59 +121,45 @@ function PL.Effect(b, name, size, round, own, hot)
     b.pulse = glow and pulse or nil
     local g = b.glow or (glow and PL.Glow(b, round)) or nil
     if not g then return end
-    if g.proc then   -- the game's proc glow: half as wide again as the icon, round its edge, over it
+    local tint = pick ~= nil and fc ~= "gold"
+    if g.proc then
+        -- moving: the game's proc glow (half as wide again as the icon, round its edge, over it); still: the game's
+        -- still glow round a button – each in its own gold, or the colour you picked (made grey first)
         local o = s * 0.2
         g:ClearAllPoints()
         g:SetPoint("TOPLEFT", b, "TOPLEFT", -o, o)
         g:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", o, -o)
-        -- its own gold, or the colour you picked (on it made grey first)
-        if g.SetDesaturated then g:SetDesaturated(pick ~= nil and fc ~= "gold") end
-        if pick and fc ~= "gold" then g:SetVertexColor(gc[1], gc[2], gc[3], 1) else g:SetVertexColor(1, 1, 1, 1) end
+        if g.SetDesaturated then g:SetDesaturated(tint) end
+        if tint then g:SetVertexColor(gc[1], gc[2], gc[3], 1) else g:SetVertexColor(1, 1, 1, 1) end
+        g.still:ClearAllPoints()
+        g.still:SetPoint("CENTER", b, "CENTER", 0, 0)
+        ns.GlowStill(g.still, s, s, tint and gc[1] or nil, tint and gc[2] or nil, tint and gc[3] or nil)
+        g:SetShown(glow and b.pulse == true)
+        g.still:SetShown(glow and not b.pulse)
+        g.host:SetShown(glow)
     else             -- a soft round glow behind the round icon
         local o = math.max(8, math.floor(s * 0.5 + 0.5))
         g:ClearAllPoints()
         g:SetPoint("TOPLEFT", b, "TOPLEFT", -o, o)
         g:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", o, -o)
         g:SetVertexColor(gc[1], gc[2], gc[3], 1)
+        g:SetShown(glow)
     end
-    g:SetShown(glow)
-    if g.host then g.host:SetShown(glow) end
     local ag = b.glowAnim
     if ag then
         if b.pulse then
-            if g.proc and g.SetAtlas and not (ag.IsPlaying and ag:IsPlaying()) then g:SetAtlas(PL.PROC) end
             if not (ag.IsPlaying and ag:IsPlaying()) then ag:Play() end
         else
             ag:Stop()
             if g.SetAlpha then g:SetAlpha(1) end
-            if g.proc then PL.ProcStill(g) end
         end
-    elseif g.proc then
-        PL.ProcStill(g)
     end
 end
 -- The glow itself, made once for an icon. Square: the game's own proc glow (the gold round a button that lights up –
--- its loop, 30 pictures a second, when it pulses; its first picture, still). Round: a soft round glow behind it,
--- its strength going and coming when it pulses. (The old button-edge glow isn't in this game: it showed nothing.)
+-- its loop, 30 pictures a second) when it pulses, the game's still glow round a button when not; round: a soft round
+-- glow behind it, its strength going and coming when it pulses.
 PL.PROC = "UI-HUD-ActionBar-Proc-Loop-Flipbook"
-function PL.ProcInfo()
-    if PL.procInfo == nil then
-        local get = C_Texture and C_Texture.GetAtlasInfo
-        local ok, info = false, nil
-        if get then ok, info = pcall(get, PL.PROC) end
-        PL.procInfo = (ok and type(info) == "table" and info) or false
-    end
-    return PL.procInfo or nil
-end
--- the proc glow still: its first picture (the atlas is 5 across, 6 down)
-function PL.ProcStill(g)
-    local info = PL.ProcInfo()
-    if not (info and g.SetTexCoord) then return end
-    if g.SetAtlas then g:SetAtlas(PL.PROC) end
-    local l, r = tonumber(info.leftTexCoord) or 0, tonumber(info.rightTexCoord) or 1
-    local t, bt = tonumber(info.topTexCoord) or 0, tonumber(info.bottomTexCoord) or 1
-    g:SetTexCoord(l, l + (r - l) / 5, t, t + (bt - t) / 6)
-end
+function PL.ProcInfo() return ns.AtlasInfo and ns.AtlasInfo(PL.PROC) or nil end
 function PL.Glow(b, round)
     local g
     if not round and PL.ProcInfo() and b.CreateTexture then
@@ -184,6 +170,7 @@ function PL.Glow(b, round)
         g = host:CreateTexture(nil, "OVERLAY")
         g:SetAtlas(PL.PROC)
         g.proc, g.host = true, host
+        g.still = host:CreateTexture(nil, "OVERLAY")
         if g.CreateAnimationGroup then
             local ag = g:CreateAnimationGroup()
             ag:SetLooping("REPEAT")
@@ -197,8 +184,7 @@ function PL.Glow(b, round)
         end
     else
         g = b:CreateTexture(nil, "BACKGROUND", nil, -3)
-        g:SetTexture("Interface\\Calendar\\EventNotificationGlow")
-        g:SetBlendMode("ADD")
+        ns.GlowSoft(g)
         if g.CreateAnimationGroup then
             local ag = g:CreateAnimationGroup()
             ag:SetLooping("BOUNCE")

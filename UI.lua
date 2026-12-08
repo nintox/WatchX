@@ -19080,17 +19080,13 @@ do (function()
         body:SetAllPoints()
         -- a wide soft halo behind, a tighter glow on the icon, a thick coloured edge
         f.halo = body:CreateTexture(nil, "BACKGROUND", nil, -1)
-        f.halo:SetTexture("Interface\\Buttons\\UI-ActionButton-Border")
-        f.halo:SetBlendMode("ADD")
+        ns.GlowSoft(f.halo)
         f.halo:SetVertexColor(r, g, b, 0.55)
         f.halo:SetPoint("CENTER")
         f.halo:SetSize(150, 150)
         f.glow = body:CreateTexture(nil, "BACKGROUND")
-        f.glow:SetTexture("Interface\\Buttons\\UI-ActionButton-Border")
-        f.glow:SetBlendMode("ADD")
-        f.glow:SetVertexColor(r, g, b, 1)
         f.glow:SetPoint("CENTER")
-        f.glow:SetSize(108, 108)
+        ns.GlowStill(f.glow, 56, 56, r, g, b, 1)   -- (round its edge: the icon and 4 each side)
         f.icon = body:CreateTexture(nil, "ARTWORK")
         f.icon:SetTexture("Interface\\Icons\\Spell_Holy_SealOfSacrifice")
         f.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
@@ -21087,8 +21083,7 @@ do (function()
             if not ns.FXGradient(t, { 0, 0, 0 }, { 0, 0, 0 }, side[5], side[6] and 0.65 or 0, side[6] and 0 or 0.65) then t:SetVertexColor(0, 0, 0, 0.3) end
         end
         fr.halo = fr:CreateTexture(nil, "BACKGROUND", nil, 1)
-        fr.halo:SetTexture("Interface\\Buttons\\UI-ActionButton-Border")
-        fr.halo:SetBlendMode("ADD")
+        ns.GlowSoft(fr.halo)
         fr.halo:SetVertexColor(math.min(1, EDGE[1] + 0.15), math.min(1, EDGE[2] + 0.12), EDGE[3], 0.55)
         fr.halo:SetPoint("CENTER")
         fr.icon = fr:CreateTexture(nil, "ARTWORK")
@@ -21685,8 +21680,7 @@ do (function()
         f.icon:SetAllPoints()
         f.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
         f.glow = f:CreateTexture(nil, "BACKGROUND", nil, 1)   -- the halo
-        f.glow:SetTexture("Interface\\Buttons\\UI-ActionButton-Border")
-        f.glow:SetBlendMode("ADD")
+        ns.GlowSoft(f.glow)
         f.glow:SetVertexColor(EDGE[1] + 0.15, EDGE[2] + 0.12, EDGE[3], 0.55)
         f.glow:SetPoint("CENTER")
         f.glow:SetSize(SIZE * 1.75, SIZE * 1.75)
@@ -23862,7 +23856,7 @@ do (function()
         { v = "2.51.4", items = {
             { "Nameplates: put the icons where you want", "Settings > Nameplates draws a nameplate with WatchX's icons on it – the class icon, the potions they drink, the cooldowns they've used and the buffs on them. Drag each group where you want it: put beside another, it sits right beside it, level with it. The wheel over it makes it bigger or smaller, right-click: a glow round it, its colour, which way it grows, or back to normal. The game's own parts are drawn grey round it, so you see what you'd cover. \"Test on your target\" shows them on a real nameplate. A warrior's stance and a druid's form now show on their class icon itself – a small round icon on its top right quarter, so you see the class and the stance at once.",
               "Interface\\Icons\\INV_Misc_Head_Human_01", function() if ns.OpenWindow then ns.OpenWindow("plates") end end },
-            { "Nameplates: a glow round the icons you want", "Right-click a group in Settings > Nameplates – the class icon, the potions, the cooldowns or the buffs on them: nothing round its icons, an edge, an edge and a glow, or an edge and a pulsing glow. In their normal colours, or gold, red, green, blue or white. The glow is the game's own – the gold round a button that lights up, moving when it pulses; the class icon gets a soft round one. (The glow WatchX used till now – on the buffs, an important potion – isn't in this game, so it never showed.) A potion you've marked important still pulses gold.",
+            { "Nameplates: a glow round the icons you want", "Right-click a group in Settings > Nameplates – the class icon, the potions, the cooldowns or the buffs on them: nothing round its icons, an edge, an edge and a glow, or an edge and a pulsing glow. In their normal colours, or gold, red, green, blue or white. The glow is the game's own: when it pulses, the moving gold round a button that lights up; still, the quiet gold round a button the game points you to. The class icon gets a soft round one. (The glow WatchX used till now isn't in this game, so it never showed – on the buffs, an important potion, and also the halo round the low health warning, the cooldown pulse and the procs' icons: those glow now too.) A potion you've marked important still pulses gold.",
               "Interface\\Icons\\INV_Misc_Head_Human_01", function() if ns.OpenWindow then ns.OpenWindow("plates") end end },
             { "Guessed stealth: not for one far off", "With \"Guess stealth too\" on, a rogue's nameplate gone right after a hidden cast is a guessed stealth – but not any more when he's more than 30 yards off: there his nameplate goes as he walks out of its reach, and the card was wrong (\"back in sight – not in stealth after all\"). A stealth the game names (its cast or its buff) still gives the card wherever he is.",
               "Interface\\Icons\\Ability_Stealth" },
