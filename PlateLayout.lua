@@ -275,9 +275,16 @@ local function SpotFor(g, s, left, right)
     if g == "l" then return right - s / 2 elseif g == "r" then return left + s / 2 end
     return (left + right) / 2
 end
+-- a point's two halves: over / under ("TOP", "BOTTOM", "") and left / right ("LEFT", "RIGHT", "")
+function PL.Parts(p)
+    p = p or "CENTER"
+    return p:match("^TOP") or p:match("^BOTTOM") or "", p:match("LEFT$") or p:match("RIGHT$") or ""
+end
+local function Join(vt, hz) local p = vt .. hz return p ~= "" and p or "CENTER" end
 -- A group moved to (rx, ry) – its spot, from the bar's middle: the point it hangs from, and (one all left or right of
--- the bar) the way it grows: away from the bar.
-function PL.MoveTo(L, n, rx, ry)
+-- the bar) the way it grows: away from the bar. hz / vt: that half of the point given (the group it's put beside
+-- hangs from it: on a wider or narrower bar in the game they move together, still side by side).
+function PL.MoveTo(L, n, rx, ry, hz, vt)
     local half = PL.BAR_W / 2
     if n > 1 then
         local tmp = { p = "CENTER", x = rx, y = ry, s = L.s, g = L.g }
@@ -285,41 +292,53 @@ function PL.MoveTo(L, n, rx, ry)
         local g = (right < -half and "l") or (left > half and "r") or L.g
         if g ~= L.g then rx = SpotFor(g, L.s, left, right); L.g = g end
     end
-    L.p = PL.PointFor(rx, ry)
+    local v0, h0 = PL.Parts(PL.PointFor(rx, ry))
+    L.p = Join(vt or v0, hz or h0)
     local px, py = PL.PointXY(L.p)
     L.x, L.y = rx - px, ry - py
     return L
 end
--- the lines a box snaps to (units): the bar's edges and middle, just beside them, the other groups' edges and middles
-local function Lines(others)
-    local hw, hh = PL.BAR_W / 2, PL.BAR_H / 2
-    local xs = { -hw, 0, hw, -hw - 4, hw + 4 }
-    local ys = { hh, -hh, 0, hh + 4, -hh - 4 }
-    for _, o in ipairs(others) do
-        local l, r, b, t = o[1], o[2], o[3], o[4]
-        xs[#xs + 1] = l; xs[#xs + 1] = r; xs[#xs + 1] = (l + r) / 2; xs[#xs + 1] = l - PL.GAP; xs[#xs + 1] = r + PL.GAP
-        ys[#ys + 1] = b; ys[#ys + 1] = t; ys[#ys + 1] = (b + t) / 2; ys[#ys + 1] = b - 4; ys[#ys + 1] = t + 4
-    end
-    return xs, ys
-end
--- how far to move a box (its left, middle, right – bottom, middle, top) onto the nearest line, within 3 units
+-- How far to move a box (left, right, bottom, top – units from the bar's middle) to sit just right: its left on a
+-- near group's left, its middle on its middle … or just beside it (the gap between two icons) or a row over or under it
+-- (4) – only a group it's next to, not one across the bar. The bar the same way (its edges and middle, just beside it,
+-- just over or under it). The nearest within 5 units; nothing near: its corner on whole units.
+-- Returns the move, the lines it went to (drawn while dragging) and the group it went to on each axis (others[i]).
+PL.ROWGAP = 4
+local SNAP, NEAR = 5, 12
 function PL.Snap(box, others)
-    local xs, ys = Lines(others or {})
-    local bestX, bestY, lineX, lineY
-    local cx, cy = (box[1] + box[2]) / 2, (box[3] + box[4]) / 2
-    for _, v in ipairs({ box[1], cx, box[2] }) do
-        for _, line in ipairs(xs) do
-            local dv = line - v
-            if math.abs(dv) <= 3 and (not bestX or math.abs(dv) < math.abs(bestX)) then bestX, lineX = dv, line end
+    local l, r, b, t = box[1], box[2], box[3], box[4]
+    local cx, cy = (l + r) / 2, (b + t) / 2
+    local hw, hh = PL.BAR_W / 2, PL.BAR_H / 2
+    local xs = { { l, -hw }, { r, hw }, { cx, 0 } }
+    local ys = { { cy, 0 } }
+    if b < hh and t > -hh then xs[#xs + 1] = { r, -hw - 4 }; xs[#xs + 1] = { l, hw + 4 } end   -- (beside the bar)
+    if l < hw and r > -hw then ys[#ys + 1] = { b, hh + PL.ROWGAP }; ys[#ys + 1] = { t, -hh - PL.ROWGAP } end   -- (over / under it)
+    for i, o in ipairs(others or {}) do
+        local ol, orr, ob, ot = o[1], o[2], o[3], o[4]
+        local vgap = math.max(ob - t, b - ot)    -- (under 0: side by side)
+        local hgap = math.max(ol - r, l - orr)   -- (under 0: one over the other)
+        if vgap <= NEAR then
+            xs[#xs + 1] = { l, ol, i }; xs[#xs + 1] = { r, orr, i }; xs[#xs + 1] = { cx, (ol + orr) / 2, i }
+            if vgap < 0 then xs[#xs + 1] = { l, orr + PL.GAP, i }; xs[#xs + 1] = { r, ol - PL.GAP, i } end
+        end
+        if hgap <= NEAR then
+            ys[#ys + 1] = { b, ob, i }; ys[#ys + 1] = { t, ot, i }; ys[#ys + 1] = { cy, (ob + ot) / 2, i }
+            if hgap < 0 then ys[#ys + 1] = { b, ot + PL.ROWGAP, i }; ys[#ys + 1] = { t, ob - PL.ROWGAP, i } end
         end
     end
-    for _, v in ipairs({ box[3], cy, box[4] }) do
-        for _, line in ipairs(ys) do
-            local dv = line - v
-            if math.abs(dv) <= 3 and (not bestY or math.abs(dv) < math.abs(bestY)) then bestY, lineY = dv, line end
+    local function Best(list)
+        local d, line, who
+        for _, q in ipairs(list) do
+            local dv = q[2] - q[1]
+            if math.abs(dv) <= SNAP and (not d or math.abs(dv) < math.abs(d) - 0.01) then d, line, who = dv, q[2], q[3] end
         end
+        return d, line, who
     end
-    return bestX or 0, bestY or 0, lineX, lineY
+    local dx, lx, ox = Best(xs)
+    local dy, ly, oy = Best(ys)
+    if not dx then dx = math.floor(l + 0.5) - l end
+    if not dy then dy = math.floor(b + 0.5) - b end
+    return dx, dy, lx, ly, ox, oy
 end
 
 local SAMPLE_TEX = {
@@ -428,7 +447,9 @@ function PL.BuildEditor(parent, x, y, w)
     end
     local function Others(g)
         local out = {}
-        for _, o in ipairs(groups) do if o ~= g and o.box then out[#out + 1] = o.box end end
+        for _, o in ipairs(groups) do
+            if o ~= g and o.box then out[#out + 1] = { o.box[1], o.box[2], o.box[3], o.box[4], p = o.L.p } end
+        end
         return out
     end
     local function Drag(g)
@@ -441,10 +462,14 @@ function PL.BuildEditor(parent, x, y, w)
         local by = d.by + (cy / sc - d.y) / k
         bx = math.max(-halfW + 2 + d.w / 2, math.min(halfW - 2 - d.w / 2, bx))
         by = math.max(-BOTTOM_U + 2 + d.h / 2, math.min(topU - 2 - d.h / 2, by))
-        local mx, my, lx, ly = PL.Snap({ bx - d.w / 2, bx + d.w / 2, by - d.h / 2, by + d.h / 2 }, Others(g))
+        local others = Others(g)
+        local mx, my, lx, ly, ox, oy = PL.Snap({ bx - d.w / 2, bx + d.w / 2, by - d.h / 2, by + d.h / 2 }, others)
         bx, by = bx + mx, by + my
+        -- beside or over another group: hung from the same point as it (left / right from its x, over / under from its y)
+        local hz = ox and select(2, PL.Parts(others[ox].p)) or nil
+        local vt = oy and (PL.Parts(others[oy].p)) or nil
         local L = Copy(g.L)
-        g.L = PL.MoveTo(L, PL.SAMPLE[g.name], SpotFor(L.g, L.s, bx - d.w / 2, bx + d.w / 2), by)
+        g.L = PL.MoveTo(L, PL.SAMPLE[g.name], SpotFor(L.g, L.s, bx - d.w / 2, bx + d.w / 2), by, hz, vt)
         Paint(g)
         vline:SetShown(lx ~= nil); hline:SetShown(ly ~= nil)
         if lx then vline:ClearAllPoints(); vline:SetPoint("CENTER", area, "BOTTOMLEFT", OX + lx * k, H / 2) end
@@ -458,6 +483,8 @@ function PL.BuildEditor(parent, x, y, w)
         g:SetScript("OnUpdate", nil)
         vline:Hide(); hline:Hide()
         PL.Set(g.name, g.L)
+        g.L = Copy(PL.Get(g.name))   -- (as it's kept)
+        Paint(g)
     end
     local function Menu(g)
         local items = {}
