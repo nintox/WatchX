@@ -288,7 +288,7 @@ ns.TITLE_BTNS = {
     { key = "setup", name = "Setup guide", tex = "Interface\\Icons\\INV_Misc_Book_09", tip = "a page for each part of WatchX, with ticks  ·  /wx setup",
       run = function() if ns.ShowWizard then ns.ShowWizard() end end },
 }
-ns.TITLE_SETTINGS = { key = "settings", name = "Settings", ic = "gear", tip = "WatchX's settings  ·  /wx", run = function() ns.ToggleSettings("main") end }
+ns.TITLE_SETTINGS = { key = "settings", name = "Settings", ic = "gear", tip = "WatchX's settings  ·  /wx", run = function() ns.ToggleSettings() end }
 ns.TITLE_SLOTS = 4
 function ns.TitleBtnSpec(k)
     if k == "settings" then return ns.TITLE_SETTINGS end
@@ -2007,6 +2007,7 @@ do
         win:HookScript("OnHide", function()   -- (shut: read again next time – what the pages say changes)
             win.index = nil
             box:ClearFocus()
+            if ns.KeepSettingsPlace then ns.KeepSettingsPlace() end   -- (where you were: opened there next time)
         end)
     end
     -- every line the pages show (labels, hints, headings), once: { key, title, text, low, obj, n }
@@ -2094,6 +2095,7 @@ do
         ns.OpenWindow(e.key)
         local obj = e.obj
         if not obj then return end
+        win.scrollTok = (win.scrollTok or 0) + 1   -- (to that line, not where you were)
         C_Timer.After(0, function()
             local sf, p = nil, obj:GetParent()
             while p and p ~= UIParent and p ~= content do
@@ -2166,8 +2168,50 @@ do
             end
         end
     end
+    -- the page's scroll frame: its own, or the one it's put in here
+    local function ScrollOf(page)
+        if not page then return nil end
+        if holder[page] then return holder[page] end
+        if page.wxScroll == nil then
+            page.wxScroll = false
+            for _, c in ipairs({ page:GetChildren() }) do
+                if c.GetObjectType and c:GetObjectType() == "ScrollFrame" then page.wxScroll = c break end
+            end
+        end
+        return page.wxScroll or nil
+    end
+    local function ScrollTo(sf, v)
+        v = math.max(0, math.min(tonumber(sf:GetVerticalScrollRange()) or 0, tonumber(v) or 0))
+        if sf.ScrollBar and sf.ScrollBar.SetValue then sf.ScrollBar:SetValue(v) else sf:SetVerticalScroll(v) end
+    end
+    -- Where you were – the page and how far down it – kept as you leave it (another page, or the window shut), and
+    -- opened there again next time, after a reload too ("Settings open where you left them").
+    local function Resume() local d = db() return d ~= nil and d.settingsResume ~= false end
+    local function KeepPlace()
+        local d, key = db(), win and win.current
+        if not (d and key and tabs[key]) then return end
+        d.settingsLast = key
+        local sf = ScrollOf(tabs[key])
+        if sf then
+            d.settingsScroll = type(d.settingsScroll) == "table" and d.settingsScroll or {}
+            d.settingsScroll[key] = math.floor((tonumber(sf:GetVerticalScroll()) or 0) + 0.5)
+        end
+    end
+    -- the page to open the settings on: the one you were on, else the first
+    function ns.LastSettingsPage()
+        local d = db()
+        local k = Resume() and d.settingsLast or nil
+        if not (k and tabs[k]) then return "main" end
+        for _, it in ipairs(NAV) do   -- (a page for another class – the profile's from your rogue: the first)
+            if it[1] == k and it.only and not it.only() then return "main" end
+        end
+        return k
+    end
+    function ns.OpenSettingsLast() ns.OpenWindow(ns.LastSettingsPage()) end
+    ns.KeepSettingsPlace = KeepPlace
     function ns.OpenWindow(key)
         if not win then Build() end
+        if win:IsShown() and win.current and win.current ~= key then KeepPlace() end   -- (leaving that page)
         if win.aside then ns.WindowAside(false) end
         if win.minimized then ns.MinimizeWindow(false) end
         if win.results and win.results:IsShown() then win.results:Hide() end
@@ -2187,7 +2231,6 @@ do
                 page:SetAllPoints(content)
             else
                 h:Show()
-                if h.SetVerticalScroll then h:SetVerticalScroll(0) end
             end
             page:Hide()
             page:Show()   -- (its OnShow fills it in)
@@ -2202,6 +2245,17 @@ do
         win.current = key
         win:Show()
         if win.Raise then win:Raise() end
+        -- as far down as you were on it (at the top if you'd rather) – again a moment later, once it has its height
+        local d = db()
+        local sf = ScrollOf(page)
+        if sf then
+            local want = Resume() and type(d.settingsScroll) == "table" and tonumber(d.settingsScroll[key]) or 0
+            ScrollTo(sf, want)
+            local tok = (win.scrollTok or 0) + 1
+            win.scrollTok = tok   -- (a jump to a line, after: it wins)
+            if C_Timer then C_Timer.After(0, function() if win.scrollTok == tok and win.current == key and win:IsShown() then ScrollTo(sf, want) end end) end
+        end
+        if d then d.settingsLast = key end
     end
     function ns.SettingsShown() return win and win:IsShown() and win.current or nil end
     function ns.CloseWindow() if win then win:Hide() end end
@@ -2227,7 +2281,7 @@ do
         d:SetSpacing(4)
         d:SetText("PvP: the enemies around you, KOS and bounties, stealth warnings.\n"
             .. "A rare scan, XP boosts, buff warnings and rebuff icons – and alerts on your phone.")
-        local open = Button(land, "Open WatchX settings", 240, 30, function() ns.OpenWindow("main") end)
+        local open = Button(land, "Open WatchX settings", 240, 30, function() ns.OpenSettingsLast() end)
         open:SetPoint("TOP", d, "BOTTOM", 0, -24)
         local h = land:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
         h:SetPoint("TOP", open, "BOTTOM", 0, -12)
@@ -2494,6 +2548,8 @@ local function BuildSettings()
         function() return db().bagMove == true end, function(v) if ns.BagsSet then ns.BagsSet(v) else db().bagMove = v end end)
     module("The game's settings follow you", "the game's own options – combat text, nameplates, names, camera, auto loot … – the same on all your PCs",
         function() return db().gameSync ~= false end, function(v) if ns.GameSync then ns.GameSync.Set(v) else db().gameSync = v end end)
+    module("Settings open where you left them", "the page you were on, as far down as you were – after a reload too  ·  off: the first page, at the top",
+        function() return db().settingsResume ~= false end, function(v) db().settingsResume = v end)
 
 
     section("LOOK")
@@ -6270,9 +6326,11 @@ function ns.BuildNearbySettings()
 end
 
 -- (the old WatchX panel is gone: its things are in the settings window) – key: the page to open
+-- key: that page – none: where you were (the gear, /wx, the minimap button)
 function ns.ToggleSettings(key)
-    if ns.SettingsShown and ns.SettingsShown() == (key or "main") then ns.CloseWindow() return end
-    ns.OpenWindow(key or "main")
+    key = key or (ns.LastSettingsPage and ns.LastSettingsPage()) or "main"
+    if ns.SettingsShown and ns.SettingsShown() == key then ns.CloseWindow() return end
+    ns.OpenWindow(key)
 end
 function ns.TogglePanel() ns.ToggleSettings("alerts") end   -- (the mini bar's click)
 
@@ -6623,7 +6681,7 @@ local function BuildMini()
             return
         end
         if button == "RightButton" then
-            if IsShiftKeyDown() then ns.SetMiniShown(false) else ns.OpenSettings() end
+            if IsShiftKeyDown() then ns.SetMiniShown(false) else ns.OpenSettingsLast() end
         else
             ns.TogglePanel()
         end
@@ -9079,7 +9137,7 @@ local function BuildHelp()
     local bw = 120
     local b1 = Button(f, "Unlock bars", bw, 24, function() f:Hide(); ns.StartMove() end)
     b1:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", PAD, PAD)
-    local b2 = Button(f, "Settings", bw, 24, function() f:Hide(); ns.OpenSettings() end)
+    local b2 = Button(f, "Settings", bw, 24, function() f:Hide(); ns.OpenSettingsLast() end)
     b2:SetPoint("LEFT", b1, "RIGHT", 8, 0)
     local b3 = Button(f, "Send test", bw, 24, function() ns.SendTest() end)
     b3:SetPoint("LEFT", b2, "RIGHT", 8, 0)
@@ -9127,7 +9185,7 @@ local function InitMinimap()
         OnClick = function(_, button)
             if IsShiftKeyDown() then ns.ShowHelp()
             elseif IsControlKeyDown() and ns.TogglePlanner then ns.TogglePlanner()
-            elseif button == "RightButton" then ns.ToggleSettings("main")
+            elseif button == "RightButton" then ns.ToggleSettings()
             else ns.ToggleHistory() end
         end,
         OnTooltipShow = function(tt)
@@ -23333,7 +23391,9 @@ do (function()
             Tick("…the whole game dark too", "with the Dark look: the game's own frames grey too", function() return db().darkGame ~= false end,
                 function(v) if ns.SetDarkGame then ns.SetDarkGame(v) else db().darkGame = v end end),
             Tick("WatchX's own icons", "KOS, bounty, kill … in WatchX's style – off: the game's", function() return db().gameIcons ~= true end,
-                function(v) db().gameIcons = (not v) or nil; ns.UseIcons(); if ns.RefreshHistory then ns.RefreshHistory() end end) } },
+                function(v) db().gameIcons = (not v) or nil; ns.UseIcons(); if ns.RefreshHistory then ns.RefreshHistory() end end),
+            Tick("Settings open where you left them", "the page you were on, as far down – after a reload too", function() return db().settingsResume ~= false end,
+                function(v) db().settingsResume = v end) } },
         { title = "The Enemies list", img = "enemies",
           text = "Every enemy player around you, newest first, in their class colour: who has you targeted, who went into stealth, healers, the potions they drink. KOS and WANTED in front of the name. And a bar of the cooldowns they've used – Ice Block, Blind, Kick … – each until it's back.",
           how = { "|cffffd100Click a row|r – target that player · |cffffd100right-click|r – KOS, note, bounty",
@@ -23858,6 +23918,8 @@ do (function()
               "Interface\\Icons\\INV_Misc_Head_Human_01", function() if ns.OpenWindow then ns.OpenWindow("plates") end end },
             { "Nameplates: a glow round the icons you want", "Right-click a group in Settings > Nameplates – the class icon, the potions, the cooldowns or the buffs on them: nothing round its icons, an edge, an edge and a glow, or an edge and a pulsing glow. In their normal colours, or gold, red, green, blue or white. The glow is the game's own: when it pulses, the moving gold round a button that lights up; still, the quiet gold round a button the game points you to. The class icon gets a soft round one. (The glow WatchX used till now isn't in this game, so it never showed – on the buffs, an important potion, and also the halo round the low health warning, the cooldown pulse and the procs' icons: those glow now too.) A potion you've marked important still pulses gold.",
               "Interface\\Icons\\INV_Misc_Head_Human_01", function() if ns.OpenWindow then ns.OpenWindow("plates") end end },
+            { "Settings open where you left them", "The settings open on the page you were on, scrolled as far down as you were – after a reload too – so you don't have to find it again. /wx, the gear in the Enemies list's title, the minimap button and /wx settings all do. A link to a page (in What's new, a search) still opens that page. Off (Settings > Minimap & the game): the first page, at the top.",
+              "Interface\\Icons\\INV_Misc_Gear_01", function() if ns.OpenSettingsLast then ns.OpenSettingsLast() end end },
             { "Guessed stealth: not for one far off", "With \"Guess stealth too\" on, a rogue's nameplate gone right after a hidden cast is a guessed stealth – but not any more when he's more than 30 yards off: there his nameplate goes as he walks out of its reach, and the card was wrong (\"back in sight – not in stealth after all\"). A stealth the game names (its cast or its buff) still gives the card wherever he is.",
               "Interface\\Icons\\Ability_Stealth" },
             { "The game's stun icon: move it, glow it or hide it", "The game's own icon of a stun, root or silence on them – right of their health bar, its seconds in red – is now in Settings > Nameplates with WatchX's icons: drag it where you want it, the wheel makes it bigger or smaller, right-click: an edge or a (pulsing) glow round it, or hide it. It's the game's own, so it knows in a fight too. Until you move it, it stays where the game puts it.",

@@ -11,7 +11,7 @@ alerts on your phone. `/wx`
 ## Getting started
 - **Setup guide** – opens on your first login: a page for each part, ticks to switch it on or off (`/wx setup`)
 - **What's new** – shown once after each update (`/wx new`)
-- **Settings** – one window, with a search box (`/wx`, `/wx find <words>`)
+- **Settings** – one window, with a search box (`/wx`, `/wx find <words>`); it opens where you left it – the page and how far down
 - **Profiles** – each character has its own; copy one, share one, or start from scratch
 - **Unlock bars** – drag anything, the wheel sizes it, bars line up with each other
 - **Ready to play** – a new install puts every bar round the middle of the screen

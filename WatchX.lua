@@ -6433,9 +6433,9 @@ local function OnSlash(input)
     end
 
     if cmd == "" then
-        if ns.ToggleSettings then ns.ToggleSettings("main") end
+        if ns.ToggleSettings then ns.ToggleSettings() end   -- (where you were)
     elseif cmd == "settings" or cmd == "options" or cmd == "config" then
-        if ns.OpenSettings then ns.OpenSettings() end
+        if ns.OpenSettingsLast then ns.OpenSettingsLast() elseif ns.OpenSettings then ns.OpenSettings() end
     elseif cmd == "help" or cmd == "howto" then
         if ns.ShowHelp then ns.ShowHelp() end
     elseif cmd == "test" then

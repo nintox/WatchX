@@ -455,7 +455,7 @@ function M.Button()
         OnClick = function(self, btn)
             if IsControlKeyDown() then M.Menu(self)
             elseif btn == "RightButton" then
-                if ns.ToggleSettings then ns.ToggleSettings("main") elseif ns.OpenSettings then ns.OpenSettings() end
+                if ns.ToggleSettings then ns.ToggleSettings() elseif ns.OpenSettings then ns.OpenSettings() end
             else M.Toggle() end
         end,
         OnTooltipShow = function(tt)
