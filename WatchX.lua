@@ -271,6 +271,19 @@ function ns.cpu.Spent(label, dt, kb)
     if dt > 4 then C.spikes = C.spikes + 1 end
     if kb and kb > 0 then C.kb = C.kb + kb end
 end
+-- The game's own measure of every addon and of itself (counted since login): pictures over 50 ms (a stutter you see),
+-- pictures WatchX took over 10 ms of, all addons together over 10 ms. nil: the game hasn't it.
+function ns.GameHitches()
+    local P, E = C_AddOnProfiler, Enum and Enum.AddOnProfilerMetric
+    if not (P and E and P.GetAddOnMetric and E.CountTimeOver10Ms) then return nil end
+    local function N(fn, ...)
+        if not fn then return 0 end
+        local ok, v = pcall(fn, ...)
+        return ok and tonumber(Plain(v)) or 0
+    end
+    return { game = N(P.GetApplicationMetric, E.CountTimeOver50Ms), wx = N(P.GetAddOnMetric, "WatchX", E.CountTimeOver10Ms),
+        all = N(P.GetOverallMetric, E.CountTimeOver10Ms), wxPeak = N(P.GetAddOnMetric, "WatchX", E.PeakTime) }
+end
 function ns.Timed(fn, label)
     label = label or "other"
     return function(...)
@@ -6504,6 +6517,7 @@ local function OnSlash(input)
     elseif (cmd == "mem" or cmd == "memory" or cmd == "cpu") and rest == "reset" then
         local C = ns.cpu
         ns.cpuStart, C.ms, C.by, C.max, C.maxLabel, C.spikes, C.kb = GetTime(), 0, {}, 0, nil, 0, 0
+        C.base = ns.GameHitches()
         Print("CPU clock reset – play a while (best: when it lags), then type /wx mem.")
     elseif cmd == "mem" or cmd == "memory" or cmd == "cpu" then
         -- how much memory WatchX uses right now, and what it keeps between sessions
@@ -6539,6 +6553,21 @@ local function OnSlash(input)
             Print(("Longest single call: %s%.1f ms|r (%s)  ·  calls over 4 ms: %d  ·  garbage made: %.0f KB a second"):format(
                 spikeCol, C.max, C.maxLabel or "-", C.spikes, C.kb / up)
                 .. " |cffaaaaaa(a frame at 120 Hz is 8.3 ms)|r")
+        end
+        -- the game's own measure (every addon's time, the game's): whose the stutter is
+        local h = ns.GameHitches()
+        if h then
+            local b = ns.cpu.base or {}
+            local game, wx, all = h.game - (b.game or 0), h.wx - (b.wx or 0), h.all - (b.all or 0)
+            Print(("The game's measure%s: |cffffd100%d|r stutters (a picture over 50 ms)  ·  WatchX over 10 ms in a picture: |cffffd100%d|r"
+                .. " (longest %.1f ms)  ·  all addons together over 10 ms: %d"):format(ns.cpu.base and " since /wx mem reset" or " since login",
+                game, wx, h.wxPeak, all))
+            local why
+            if wx > 0 then why = "|cffff4040WatchX may be in it|r – send this to " .. tostring(ns.AUTHOR)
+            elseif game == 0 then why = "|cff40ff40no stutter measured|r – type /wx mem again just after one"
+            elseif all == 0 then why = "|cff40ff40not WatchX, not addons|r – the game itself (the world loading, the graphics card, the server)"
+            else why = "|cff40ff40not WatchX|r – another addon" end
+            Print("Whose: " .. why)
         end
         local GetCPU = (C_AddOns and C_AddOns.GetAddOnCPUUsage) or GetAddOnCPUUsage
         if GetCVar("scriptProfile") == "1" and GetCPU then
