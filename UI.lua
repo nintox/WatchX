@@ -5878,7 +5878,7 @@ function ns.BuildNearbySettings()
         function() return db().platePotions ~= false end, function(v) db().platePotions = v; ns.UpdatePlates() end)
     ns.GoRow(o, L + 24, CTRL, y, "Combo points", "combo", "Combo points", "their own page – Your class")
     y = y - 27
-    check("Warriors' stance, druids' form", "Defensive, Berserker, Cat, Bear …  ·  /wx stance",
+    check("Warriors' stance, druids' form", "Defensive, Berserker, Cat, Bear … in their class icon  ·  /wx stance",
         function() return db().plateStance ~= false end, function(v) db().plateStance = v; ns.UpdatePlates() end)
     check("Cooldowns they use", "Blind, Vanish, Ice Block, trinket … until they're back",
         function() return db().plateCooldowns ~= false end, function(v) db().plateCooldowns = v; ns.UpdatePlates() end)
@@ -15699,23 +15699,11 @@ function ns.PaintPlateExtras(f, unit, hostile)
     local key = hostile and pkey
     local demo = ns.PlateDemoFor(unit)
     local e = demo or (key and ns.nearby and ns.nearby[key]) or (key and ns.plateOnly and ns.plateOnly[key])
-    -- the stance: the potion's look with a warrior-brown edge (the list's stance colour) – a friend's too
+    -- the stance (a druid's form): in their class icon itself, round inside its ring – a friend's too
     local known = pkey and ns.stances and ns.stances[pkey]
     local st = (demo and demo.stance) or (known and known.st) or (e and e.stance)
     if d.plateStance ~= false and st then
-        if not f.stance then
-            f.stance = CreateFrame("Frame", nil, f)
-            f.stance.icon = f.stance:CreateTexture(nil, "ARTWORK")
-            f.stance.icon:SetAllPoints()
-            f.stance.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-            f.stance.edge = f.stance:CreateTexture(nil, "BACKGROUND")
-            f.stance.edge:SetPoint("TOPLEFT", -1, 1); f.stance.edge:SetPoint("BOTTOMRIGHT", 1, -1)
-        end
-        if ns.DRUID_FORMS and ns.DRUID_FORMS[st] == true then f.stance.edge:SetColorTexture(1, 0.49, 0.04, 1)   -- (a druid's: orange)
-        else f.stance.edge:SetColorTexture(0.78, 0.66, 0.47, 1) end
-        f.stance.icon:SetTexture(ns.STANCE_ICONS and ns.STANCE_ICONS[st] or "Interface\\Icons\\INV_Sword_04")
-        PL.Place(f.stance, "stance", 1, 1, under, plate)
-        f.stance:Show()
+        f.stance = PL.StanceIn(f, ns.STANCE_ICONS and ns.STANCE_ICONS[st] or "Interface\\Icons\\INV_Sword_04", f, f.size)
     elseif f.stance then
         f.stance:Hide()
     end
@@ -23865,7 +23853,7 @@ end)() end
 do (function()
     local NEWS = {   -- newest first
         { v = "2.51.4", items = {
-            { "Nameplates: put the icons where you want", "Settings > Nameplates draws a nameplate with WatchX's icons on it – the class icon, a warrior's stance, the potions they drink, the cooldowns they've used and the buffs on them. Drag each group where you want it, the wheel over it makes it bigger or smaller, right-click: which way it grows, or back to normal. The game's own parts are drawn grey round it, so you see what you'd cover. \"Test on your target\" shows them on a real nameplate.",
+            { "Nameplates: put the icons where you want", "Settings > Nameplates draws a nameplate with WatchX's icons on it – the class icon, the potions they drink, the cooldowns they've used and the buffs on them. Drag each group where you want it: put beside another, it sits right beside it, level with it. The wheel over it makes it bigger or smaller, right-click: which way it grows, or back to normal. The game's own parts are drawn grey round it, so you see what you'd cover. \"Test on your target\" shows them on a real nameplate. A warrior's stance and a druid's form now show in their class icon itself, round inside its ring.",
               "Interface\\Icons\\INV_Misc_Head_Human_01", function() if ns.OpenWindow then ns.OpenWindow("plates") end end },
             { "Buffs on them, on their nameplates", "A buff you follow on an enemy player – Blessing of Freedom, Blessing of Protection, Ice Block, Evasion, Barkskin … – shows big on their nameplate, with a glow and the seconds it has left, whoever gave it. In a fight too: the game still tells WatchX of their buffs then. Gone at once when it's dispelled. The game itself shows two of their buffs at most, small. Pick which in Settings > Nameplates.",
               "Interface\\Icons\\Spell_Holy_SealOfValor", function() if ns.OpenWindow then ns.OpenWindow("plates") end end },

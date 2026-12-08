@@ -1,5 +1,5 @@
--- WatchX – Nameplate layout: where WatchX's icons go on a nameplate and how big – the class icon, a warrior's stance,
--- the potions they drink, the cooldowns they've used and the buffs on them. Each group is dragged on a drawn nameplate
+-- WatchX – Nameplate layout: where WatchX's icons go on a nameplate and how big – the class icon (a warrior's stance,
+-- a druid's form shows in it), the potions they drink, the cooldowns they've used and the buffs on them. Each group is dragged on a drawn nameplate
 -- in Settings > Nameplates (the game's own parts drawn grey round it, where the game puts them); the wheel over one:
 -- its size; right-click: which way it grows, or back to normal.
 -- And "Buffs on them": a buff you pick (Blessing of Freedom, Ice Block, Evasion …) on an enemy player's nameplate
@@ -18,11 +18,11 @@ local function Plain(v) if issecretvalue and v ~= nil and issecretvalue(v) then 
 PL.BAR_W, PL.BAR_H, PL.BAR_TOP = 206, 12, 38
 PL.GAP = 3          -- between two icons of a group
 PL.MAX_BUFFS = 4    -- buffs on one nameplate at most
-PL.GROUPS = { "class", "stance", "pots", "cds", "buffs" }
-PL.NAMES = { class = "Class icon", stance = "Warrior's stance", pots = "Potions they drink", cds = "Cooldowns they've used",
+PL.GROUPS = { "class", "pots", "cds", "buffs" }
+PL.NAMES = { class = "Class icon – a warrior's stance in it", pots = "Potions they drink", cds = "Cooldowns they've used",
     buffs = "Buffs on them" }
-PL.SAMPLE = { class = 1, stance = 1, pots = 2, cds = 3, buffs = 2 }   -- how many each shows in the editor
-local SIZE = { class = { 12, 48 }, stance = { 10, 48 }, pots = { 10, 48 }, cds = { 10, 48 }, buffs = { 10, 48 } }
+PL.SAMPLE = { class = 1, pots = 2, cds = 3, buffs = 2 }   -- how many each shows in the editor
+local SIZE = { class = { 12, 48 }, pots = { 10, 48 }, cds = { 10, 48 }, buffs = { 10, 48 } }
 function PL.SizeRange(name) local r = SIZE[name] or SIZE.pots return r[1], r[2] end
 
 -- Where on the health bar a group hangs from: its left, middle or right third, and over, beside or under it.
@@ -50,7 +50,8 @@ function PL.IconOffset(g, i, n, s)
 end
 
 -- Where they've been until now – the class icon at the side of the health bar or over the plate, the rows moved up /
--- down and left / right, the icon's size – the start, and "back to normal".
+-- down and left / right, the icon's size – the start, and "back to normal". (The stance has no place of its own: it
+-- shows in the class icon.)
 function PL.Default(d)
     d = d or db() or {}
     local s = math.max(12, math.min(40, tonumber(d.plateSize) or 22))
@@ -58,16 +59,13 @@ function PL.Default(d)
     local ox = math.max(-80, math.min(80, tonumber(d.plateX) or 0))
     local oy = math.max(-60, math.min(100, tonumber(d.plateY) or 8))
     local top = PL.BAR_TOP + oy   -- (the plate's top and yours, over the bar's top)
-    local half = (ps + PL.GAP) / 2
     local t = {}
-    if d.plateClassSide ~= false then   -- left of the bar and up; the stance and the potions in a row over the plate
+    if d.plateClassSide ~= false then   -- left of the bar and up; the potions in a row over the plate
         t.class = { p = "TOPLEFT", x = -4 - s / 2, y = 7 + s / 2, s = s, g = "c" }
-        t.stance = { p = "TOP", x = ox - half, y = top + ps / 2, s = ps, g = "l" }
-        t.pots = { p = "TOP", x = ox + half, y = top + ps / 2, s = ps, g = "r" }
+        t.pots = { p = "TOP", x = ox, y = top + ps / 2, s = ps, g = "c" }
         t.cds = { p = "TOP", x = ox, y = top + ps + 4 + ps / 2, s = ps, g = "c" }
-    else                                -- over the plate: the stance left of it, the potions right, the cooldowns over
+    else                                -- over the plate: the potions right of it, the cooldowns over
         t.class = { p = "TOP", x = ox, y = top + s / 2, s = s, g = "c" }
-        t.stance = { p = "TOP", x = ox - s / 2 - 4 - ps / 2, y = top + s / 2, s = ps, g = "l" }
         t.pots = { p = "TOP", x = ox + s / 2 + 4 + ps / 2, y = top + s / 2, s = ps, g = "r" }
         t.cds = { p = "TOP", x = ox, y = top + s + 4 + ps / 2, s = ps, g = "c" }
     end
@@ -205,6 +203,30 @@ function PL.Active(e)
     table.sort(out, function(a, b) return (a.untilT - a.dur) > (b.untilT - b.dur) end)
     return out
 end
+-- A warrior's stance (a druid's form) in the class icon itself: round, inside its ring (the icon's own, a little in from
+-- its edge). f: the class icon's frame; tex: the stance's icon; over: the class picture it covers; size: its size.
+-- Returns the texture.
+function PL.StanceIn(f, tex, over, size)
+    if not f.stanceTex then
+        local t = f:CreateTexture(nil, "ARTWORK", nil, 2)
+        local m = f.CreateMaskTexture and f:CreateMaskTexture() or nil
+        if m and m.SetTexture and t.AddMaskTexture then
+            m:SetTexture("Interface\\CharacterFrame\\TempPortraitAlphaMask", "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+            m:SetAllPoints(t)
+            t:AddMaskTexture(m)
+        end
+        t.icon = t   -- (its picture: itself)
+        f.stanceTex = t
+    end
+    local t = f.stanceTex
+    local inset = math.max(1, math.floor((tonumber(size) or 0) * 0.13 + 0.5))
+    t:ClearAllPoints()
+    t:SetPoint("TOPLEFT", over or f, "TOPLEFT", inset, -inset)
+    t:SetPoint("BOTTOMRIGHT", over or f, "BOTTOMRIGHT", -inset, inset)
+    t:SetTexture(tex)
+    t:Show()
+    return t
+end
 -- One buff's icon on a plate: a green edge, a gold glow (gently pulsing – the game's animation), the time it has
 -- left (the game's shade and seconds).
 function PL.BuffIcon(f)
@@ -298,10 +320,10 @@ function PL.MoveTo(L, n, rx, ry, hz, vt)
     L.x, L.y = rx - px, ry - py
     return L
 end
--- How far to move a box (left, right, bottom, top – units from the bar's middle) to sit just right: its left on a
--- near group's left, its middle on its middle … or just beside it (the gap between two icons) or a row over or under it
--- (4) – only a group it's next to, not one across the bar. The bar the same way (its edges and middle, just beside it,
--- just over or under it). The nearest within 5 units; nothing near: its corner on whole units.
+-- How far to move a box (left, right, bottom, top – units from the bar's middle) to sit just right. Beside a group
+-- (level with it): the gap between two icons, their middles level. Over or under one: a row's gap (4), its left, right
+-- or middle on the other's. Only a group it's next to, not one across the bar. The bar the same way. The nearest within
+-- 5 units; nothing near: its corner on whole units.
 -- Returns the move, the lines it went to (drawn while dragging) and the group it went to on each axis (others[i]).
 PL.ROWGAP = 4
 local SNAP, NEAR = 5, 12
@@ -315,15 +337,15 @@ function PL.Snap(box, others)
     if l < hw and r > -hw then ys[#ys + 1] = { b, hh + PL.ROWGAP }; ys[#ys + 1] = { t, -hh - PL.ROWGAP } end   -- (over / under it)
     for i, o in ipairs(others or {}) do
         local ol, orr, ob, ot = o[1], o[2], o[3], o[4]
-        local vgap = math.max(ob - t, b - ot)    -- (under 0: side by side)
+        local vgap = math.max(ob - t, b - ot)    -- (under 0: level with it)
         local hgap = math.max(ol - r, l - orr)   -- (under 0: one over the other)
-        if vgap <= NEAR then
-            xs[#xs + 1] = { l, ol, i }; xs[#xs + 1] = { r, orr, i }; xs[#xs + 1] = { cx, (ol + orr) / 2, i }
-            if vgap < 0 then xs[#xs + 1] = { l, orr + PL.GAP, i }; xs[#xs + 1] = { r, ol - PL.GAP, i } end
+        if vgap < 0 and hgap <= NEAR then        -- beside it
+            xs[#xs + 1] = { l, orr + PL.GAP, i }; xs[#xs + 1] = { r, ol - PL.GAP, i }
+            ys[#ys + 1] = { cy, (ob + ot) / 2, i }
         end
-        if hgap <= NEAR then
-            ys[#ys + 1] = { b, ob, i }; ys[#ys + 1] = { t, ot, i }; ys[#ys + 1] = { cy, (ob + ot) / 2, i }
-            if hgap < 0 then ys[#ys + 1] = { b, ot + PL.ROWGAP, i }; ys[#ys + 1] = { t, ob - PL.ROWGAP, i } end
+        if hgap < 0 and vgap <= NEAR then        -- over or under it
+            ys[#ys + 1] = { b, ot + PL.ROWGAP, i }; ys[#ys + 1] = { t, ob - PL.ROWGAP, i }
+            xs[#xs + 1] = { l, ol, i }; xs[#xs + 1] = { r, orr, i }; xs[#xs + 1] = { cx, (ol + orr) / 2, i }
         end
     end
     local function Best(list)
@@ -343,12 +365,11 @@ end
 
 local SAMPLE_TEX = {
     class = { "Interface\\TargetingFrame\\UI-Classes-Circles" },
-    stance = { "Interface\\Icons\\Ability_Warrior_DefensiveStance" },
     pots = { "Interface\\Icons\\INV_Potion_04", "Interface\\Icons\\INV_Potion_95" },
     cds = { "Interface\\Icons\\Ability_Kick", "Interface\\Icons\\Spell_Shadow_MindSteal", "Interface\\Icons\\Ability_Vanish" },
     buffs = { "Interface\\Icons\\Spell_Holy_SealOfValor", "Interface\\Icons\\Spell_Holy_SealOfProtection" },
 }
-local EDGES = { stance = { 0.78, 0.66, 0.47 }, pots = { 0.25, 0.85, 1 }, cds = { 1, 0.25, 0.2 }, buffs = { 0.35, 1, 0.45 } }
+local EDGES = { pots = { 0.25, 0.85, 1 }, cds = { 1, 0.25, 0.2 }, buffs = { 0.35, 1, 0.45 } }
 
 -- The drawn nameplate and WatchX's groups on it. parent: the settings page; x, y: its top left there; w: its width.
 -- Returns its height and a function that reads the groups again (a profile switched).
@@ -442,6 +463,9 @@ function PL.BuildEditor(parent, x, y, w)
             ic:ClearAllPoints()
             ic:SetPoint("CENTER", g, "CENTER", off * k, 0)
             ic:SetSize(L.s * k, L.s * k)
+            if g.name == "class" then   -- (a stance in it, as on a warrior)
+                PL.StanceIn(ic, "Interface\\Icons\\Ability_Warrior_DefensiveStance", ic.tex, L.s * k)
+            end
         end
         g.box = { left, right, bottom, top }
     end

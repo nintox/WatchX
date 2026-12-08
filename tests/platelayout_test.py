@@ -82,8 +82,10 @@ ex('NS.db.plateBuffs = nil; NS.UpdatePlates(); gone("nameplate1", 80)')
 
 # 5) the drawn nameplate in Settings > Nameplates
 ex('NS.OpenSettings(); NS.OpenWindow("plates")')
-check(ev('WatchXPlateEditor ~= nil and #WatchXPlateEditor.groups') == 5, "Settings > Nameplates: the drawn nameplate with WatchX's five groups")
+check(ev('WatchXPlateEditor ~= nil and #WatchXPlateEditor.groups') == 4, "Settings > Nameplates: the drawn nameplate with WatchX's four groups")
 check(ev('NS.PlateLayout.boxes and NS.PlateLayout.boxes["Blessing of Freedom"]:GetChecked()') is True, "…and which buffs, Blessing of Freedom ticked")
+check(ev('(function() for _, g in ipairs(WatchXPlateEditor.groups) do if g.name == "class" then return g.icons[1].stanceTex and g.icons[1].stanceTex:GetTexture() end end end)()')
+      == "Interface\\Icons\\Ability_Warrior_DefensiveStance", "…the class icon with a stance in it, as a warrior's shows")
 ex(r'''
 function G(name) for _, g in ipairs(WatchXPlateEditor.groups) do if g.name == name then return g end end end
 CX, CY = 0, 0

@@ -177,7 +177,7 @@ check(not ev('PF.nameplate4.heal:IsShown()'), "no healer mark on the mob")
 ex('tick(21, 1)')
 check(not ev('PF.nameplate4:IsShown()'), "the mob's: gone after 20 s")
 # where they go: from the health bar, as Settings > Nameplates has them – normal: the class icon left of the bar and up,
-# the stance and the potions in a row over the plate (the stance left of the potions)
+# the potions in a row over the plate; the stance (a druid's form) in the class icon itself
 ex(r"""
 for u, p in pairs(PLATES) do p.UnitFrame = CreateFrame("Frame", nil, p); p.UnitFrame.healthBar = CreateFrame("StatusBar", nil, p.UnitFrame) end
 cast("nameplate1", 6615); cast("nameplate1", 71); tick(0.3); NS.UpdatePlates()
@@ -187,14 +187,15 @@ function AT(f) local p, rel, rp, x, y = f:GetPoint(1) return p, rel, rp, x, y en
 f1 = 'PF.nameplate1'
 check(ev('select(2, AT(%s)) == HB' % f1) and ev('(select(3, AT(%s)))' % f1) == "TOPLEFT" and ev('(select(4, AT(%s)))' % f1) < 0
       and ev('(select(5, AT(%s)))' % f1) > 0, "class icon left of the health bar and up (clear of the game's own icon left of the bar)")
-check(ev('%s.stance:IsShown() and select(2, AT(%s.stance)) == HB and select(3, AT(%s.stance)) == "TOP"' % (f1, f1, f1)), "the stance over the bar's middle")
-check(ev('%s.pots[1]:IsShown() and select(2, AT(%s.pots[1])) == HB and select(3, AT(%s.pots[1])) == "TOP"' % (f1, f1, f1)), "the potion beside it, in that row")
-check(ev('select(4, AT(%s.stance)) < select(4, AT(%s.pots[1]))' % (f1, f1))
-      and ev('select(5, AT(%s.stance)) == select(5, AT(%s.pots[1]))' % (f1, f1)), "…the stance left of the potion, on one line")
+check(ev('%s.stance:IsShown() and select(2, AT(%s.stance)) == %s and (select(3, AT(%s.stance))) == "TOPLEFT"' % (f1, f1, f1, f1))
+      and ev('(select(4, AT(%s.stance)))' % f1) > 0, "the stance in the class icon itself, a little in from its edge")
+check(ev('%s.stance.icon:GetTexture()' % f1) == "Interface\\Icons\\Ability_Warrior_DefensiveStance", "…its icon (Defensive)")
+check(ev('%s.pots[1]:IsShown() and select(2, AT(%s.pots[1])) == HB and select(3, AT(%s.pots[1])) == "TOP"' % (f1, f1, f1))
+      and ev('(select(4, AT(%s.pots[1])))' % f1) == 0, "the potion in the row over the bar's middle")
 check(ev('select(5, AT(%s.pots[1])) > select(5, AT(%s))' % (f1, f1)), "the row over the class icon")
 ex('NS.db.plateClassSide = false; NS.UpdatePlates()')
-check(ev('(select(3, AT(%s)))' % f1) == "TOP" and ev('select(4, AT(%s.stance)) < select(4, AT(%s)) and select(4, AT(%s)) < select(4, AT(%s.pots[1]))' % (f1, f1, f1, f1)),
-      "the old \"over the plate\" kept: the class icon over it, the stance left of it, the potions right")
+check(ev('(select(3, AT(%s)))' % f1) == "TOP" and ev('select(4, AT(%s)) < select(4, AT(%s.pots[1]))' % (f1, f1)),
+      "the old \"over the plate\" kept: the class icon over it, the potions right of it")
 ex('NS.db.plateClassSide = nil')
 ex('NS.PlateLayout.Set("pots", { p = "RIGHT", x = 20, y = 0, s = 30, g = "r" })')
 check(ev('(select(3, AT(%s.pots[1])))' % f1) == "RIGHT" and ev('(select(4, AT(%s.pots[1])))' % f1) == 20 and ev('%s.pots[1]:GetWidth()' % f1) == 30,
