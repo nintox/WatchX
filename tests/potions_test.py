@@ -187,11 +187,12 @@ function AT(f) local p, rel, rp, x, y = f:GetPoint(1) return p, rel, rp, x, y en
 f1 = 'PF.nameplate1'
 check(ev('select(2, AT(%s)) == HB' % f1) and ev('(select(3, AT(%s)))' % f1) == "TOPLEFT" and ev('(select(4, AT(%s)))' % f1) < 0
       and ev('(select(5, AT(%s)))' % f1) > 0, "class icon left of the health bar and up (clear of the game's own icon left of the bar)")
-check(ev('%s.stance:IsShown() and select(2, AT(%s.stance)) == %s.class and (select(3, AT(%s.stance))) == "TOPLEFT"' % (f1, f1, f1, f1))
-      and ev('(select(4, AT(%s.stance)))' % f1) > 0, "the stance in the class icon itself, a little in from its edge")
-check(ev('%s.stance.ring:IsShown() and %s.class:GetAlpha()' % (f1, f1)) == 0, "…round in a ring of the class's colour, the class picture hidden meanwhile")
+check(ev('%s.stance:IsShown() and select(2, AT(%s.stance)) == %s.class and (select(3, AT(%s.stance))) == "TOPRIGHT"' % (f1, f1, f1, f1))
+      and ev('(select(4, AT(%s.stance)))' % f1) < 0 and ev('(select(5, AT(%s.stance)))' % f1) < 0, "the stance on the class icon's top right corner")
+check(ev('%s.stance:GetWidth() * 2' % f1) == ev('%s:GetWidth()' % f1), "…half as wide: a quarter of it (%s of %s)" % (ev('%s.stance:GetWidth()' % f1), ev('%s:GetWidth()' % f1)))
+check(ev('%s.stance.ring:IsShown() and %s.class:IsShown() and %s.class:GetAlpha()' % (f1, f1, f1)) == 1, "…in its ring, the class picture still seen under it")
 ex('NS.db.plateStance = false; NS.UpdatePlates()')
-check(not ev('%s.stance:IsShown() or %s.stance.ring:IsShown()' % (f1, f1)) and ev('%s.class:GetAlpha()' % f1) == 1, "no stance (switched off): the class picture back")
+check(not ev('%s.stance:IsShown() or %s.stance.ring:IsShown()' % (f1, f1)), "no stance (switched off): none on it")
 ex('NS.db.plateStance = nil; NS.UpdatePlates()')
 check(ev('%s.stance.icon:GetTexture()' % f1) == "Interface\\Icons\\Ability_Warrior_DefensiveStance", "…its icon (Defensive)")
 check(ev('%s.pots[1]:IsShown() and select(2, AT(%s.pots[1])) == HB and select(3, AT(%s.pots[1])) == "TOP"' % (f1, f1, f1))

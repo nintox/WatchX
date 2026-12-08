@@ -5878,7 +5878,7 @@ function ns.BuildNearbySettings()
         function() return db().platePotions ~= false end, function(v) db().platePotions = v; ns.UpdatePlates() end)
     ns.GoRow(o, L + 24, CTRL, y, "Combo points", "combo", "Combo points", "their own page – Your class")
     y = y - 27
-    check("Warriors' stance, druids' form", "Defensive, Berserker, Cat, Bear … in their class icon  ·  /wx stance",
+    check("Warriors' stance, druids' form", "Defensive, Berserker, Cat, Bear … on their class icon's corner  ·  /wx stance",
         function() return db().plateStance ~= false end, function(v) db().plateStance = v; ns.UpdatePlates() end)
     check("Cooldowns they use", "Blind, Vanish, Ice Block, trinket … until they're back",
         function() return db().plateCooldowns ~= false end, function(v) db().plateCooldowns = v; ns.UpdatePlates() end)
@@ -15699,15 +15699,14 @@ function ns.PaintPlateExtras(f, unit, hostile)
     local key = hostile and pkey
     local demo = ns.PlateDemoFor(unit)
     local e = demo or (key and ns.nearby and ns.nearby[key]) or (key and ns.plateOnly and ns.plateOnly[key])
-    -- the stance (a druid's form): in their class icon itself – its own icon, round, in a ring of the class's colour –
+    -- the stance (a druid's form): on their class icon – its own icon, small and round, on the top right quarter –
     -- a friend's too
     local known = pkey and ns.stances and ns.stances[pkey]
     local st = (demo and demo.stance) or (known and known.st) or (e and e.stance)
     if d.plateStance ~= false and st then
-        f.stance = PL.StanceIn(f, ns.STANCE_ICONS and ns.STANCE_ICONS[st] or "Interface\\Icons\\INV_Sword_04", f.class, f.size,
-            ns.DRUID_FORMS and ns.DRUID_FORMS[st] == true)
+        f.stance = PL.StanceIn(f, ns.STANCE_ICONS and ns.STANCE_ICONS[st] or "Interface\\Icons\\INV_Sword_04", f.class, f.size)
     elseif f.stance then
-        PL.StanceOff(f, f.class)
+        PL.StanceOff(f)
     end
     -- the potions they drank, while they last
     local pots = d.platePotions ~= false and ns.ActivePotions(e) or {}
@@ -15861,8 +15860,8 @@ function ns.StanceReport()
         .. "or uses an ability only one stance allows (Overpower, Charge, Shield Block, Taunt, Whirlwind, Intercept …)"))
     local d = db()
     if d.plateStance == false then P("|cffff8040Warriors' stance is switched off|r – Settings > Nameplates.") end
-    if hostile and not d.plateIcons then P("|cffff8040Class icon over enemy players is off|r – the stance sits by it (Settings > Nameplates).") end
-    if not hostile and not d.plateFriendly then P("|cffff8040Class icon over friendly players is off|r – the stance sits by it (Settings > Nameplates).") end
+    if hostile and not d.plateIcons then P("|cffff8040Class icon over enemy players is off|r – the stance shows on it (Settings > Nameplates).") end
+    if not hostile and not d.plateFriendly then P("|cffff8040Class icon over friendly players is off|r – the stance shows on it (Settings > Nameplates).") end
     if C_NamePlate and C_NamePlate.GetNamePlateForUnit and not C_NamePlate.GetNamePlateForUnit(u) then
         P("|cffff8040No nameplate on them|r – V shows enemies' nameplates, Shift+V friends'.")
     end
@@ -23855,7 +23854,7 @@ end)() end
 do (function()
     local NEWS = {   -- newest first
         { v = "2.51.4", items = {
-            { "Nameplates: put the icons where you want", "Settings > Nameplates draws a nameplate with WatchX's icons on it – the class icon, the potions they drink, the cooldowns they've used and the buffs on them. Drag each group where you want it: put beside another, it sits right beside it, level with it. The wheel over it makes it bigger or smaller, right-click: which way it grows, or back to normal. The game's own parts are drawn grey round it, so you see what you'd cover. \"Test on your target\" shows them on a real nameplate. A warrior's stance and a druid's form now show in their class icon itself, round inside its ring.",
+            { "Nameplates: put the icons where you want", "Settings > Nameplates draws a nameplate with WatchX's icons on it – the class icon, the potions they drink, the cooldowns they've used and the buffs on them. Drag each group where you want it: put beside another, it sits right beside it, level with it. The wheel over it makes it bigger or smaller, right-click: which way it grows, or back to normal. The game's own parts are drawn grey round it, so you see what you'd cover. \"Test on your target\" shows them on a real nameplate. A warrior's stance and a druid's form now show on their class icon itself – a small round icon on its top right quarter, so you see the class and the stance at once.",
               "Interface\\Icons\\INV_Misc_Head_Human_01", function() if ns.OpenWindow then ns.OpenWindow("plates") end end },
             { "Buffs on them, on their nameplates", "A buff you follow on an enemy player – Blessing of Freedom, Blessing of Protection, Ice Block, Evasion, Barkskin … – shows big on their nameplate, with a glow and the seconds it has left, whoever gave it. In a fight too: the game still tells WatchX of their buffs then. Gone at once when it's dispelled. The game itself shows two of their buffs at most, small. Pick which in Settings > Nameplates.",
               "Interface\\Icons\\Spell_Holy_SealOfValor", function() if ns.OpenWindow then ns.OpenWindow("plates") end end },

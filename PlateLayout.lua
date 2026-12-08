@@ -1,5 +1,5 @@
 -- WatchX – Nameplate layout: where WatchX's icons go on a nameplate and how big – the class icon (a warrior's stance,
--- a druid's form shows in it), the potions they drink, the cooldowns they've used and the buffs on them. Each group is dragged on a drawn nameplate
+-- a druid's form shows on it), the potions they drink, the cooldowns they've used and the buffs on them. Each group is dragged on a drawn nameplate
 -- in Settings > Nameplates (the game's own parts drawn grey round it, where the game puts them); the wheel over one:
 -- its size; right-click: which way it grows, or back to normal.
 -- And "Buffs on them": a buff you pick (Blessing of Freedom, Ice Block, Evasion …) on an enemy player's nameplate
@@ -19,7 +19,7 @@ PL.BAR_W, PL.BAR_H, PL.BAR_TOP = 206, 12, 38
 PL.GAP = 3          -- between two icons of a group
 PL.MAX_BUFFS = 4    -- buffs on one nameplate at most
 PL.GROUPS = { "class", "pots", "cds", "buffs" }
-PL.NAMES = { class = "Class icon – a warrior's stance in it", pots = "Potions they drink", cds = "Cooldowns they've used",
+PL.NAMES = { class = "Class icon – a warrior's stance on it", pots = "Potions they drink", cds = "Cooldowns they've used",
     buffs = "Buffs on them" }
 PL.SAMPLE = { class = 1, pots = 2, cds = 3, buffs = 2 }   -- how many each shows in the editor
 local SIZE = { class = { 12, 48 }, pots = { 10, 48 }, cds = { 10, 48 }, buffs = { 10, 48 } }
@@ -51,7 +51,7 @@ end
 
 -- Where they've been until now – the class icon at the side of the health bar or over the plate, the rows moved up /
 -- down and left / right, the icon's size – the start, and "back to normal". (The stance has no place of its own: it
--- shows in the class icon.)
+-- shows on the class icon.)
 function PL.Default(d)
     d = d or db() or {}
     local s = math.max(12, math.min(40, tonumber(d.plateSize) or 22))
@@ -203,15 +203,16 @@ function PL.Active(e)
     table.sort(out, function(a, b) return (a.untilT - a.dur) > (b.untilT - b.dur) end)
     return out
 end
--- A warrior's stance (a druid's form) in the class icon itself: the stance's own icon, round, in a ring of the class's
--- colour (a warrior's brown, a druid's orange) – the class picture under it hidden meanwhile. f: the class icon's
--- frame; tex: the stance's icon; over: the class picture; size: the icon's size; druid: a druid's form.
+-- A warrior's stance (a druid's form) on the class icon: the stance's own icon, small and round in a dark ring, on
+-- the class picture's top right quarter – the class and the stance seen at once. f: the class icon's frame; tex: the
+-- stance's icon; over: the class picture; size: the icon's size.
 -- Returns the stance's texture (shown); PL.StanceOff takes it away again.
-function PL.StanceIn(f, tex, over, size, druid)
+function PL.StanceIn(f, tex, over, size)
     if not f.stanceTex then
-        local ring = f:CreateTexture(nil, "ARTWORK", nil, 1)
+        local ring = f:CreateTexture(nil, "ARTWORK", nil, 3)
         ring:SetTexture("Interface\\CharacterFrame\\TempPortraitAlphaMask")
-        local t = f:CreateTexture(nil, "ARTWORK", nil, 2)
+        ring:SetVertexColor(0.05, 0.05, 0.05, 1)
+        local t = f:CreateTexture(nil, "ARTWORK", nil, 4)
         t:SetTexCoord(0.08, 0.92, 0.08, 0.92)   -- (without the icon's own edge)
         local m = f.CreateMaskTexture and f:CreateMaskTexture() or nil
         if m and m.SetTexture and t.AddMaskTexture then
@@ -223,22 +224,23 @@ function PL.StanceIn(f, tex, over, size, druid)
         f.stanceTex = t
     end
     local t, ring = f.stanceTex, f.stanceTex.ring
-    local inset = math.max(2, math.floor((tonumber(size) or 0) * 0.1 + 0.5))
-    ring:ClearAllPoints()
-    ring:SetAllPoints(over or f)
-    if druid then ring:SetVertexColor(1, 0.49, 0.04, 1) else ring:SetVertexColor(0.78, 0.61, 0.43, 1) end
+    local s = tonumber(size) or 22
+    local bs = math.max(8, math.floor(s * 0.5 + 0.5))   -- (half as wide: a quarter of the icon)
+    local edge = s >= 30 and 2 or 1
+    local off = math.floor(s * 0.22 + 0.5)
     t:ClearAllPoints()
-    t:SetPoint("TOPLEFT", over or f, "TOPLEFT", inset, -inset)
-    t:SetPoint("BOTTOMRIGHT", over or f, "BOTTOMRIGHT", -inset, inset)
+    t:SetSize(bs, bs)
+    t:SetPoint("CENTER", over or f, "TOPRIGHT", -off, -off)
     t:SetTexture(tex)
-    if over and over.SetAlpha then over:SetAlpha(0) end
+    ring:ClearAllPoints()
+    ring:SetSize(bs + 2 * edge, bs + 2 * edge)
+    ring:SetPoint("CENTER", t, "CENTER", 0, 0)
     ring:Show(); t:Show()
     return t
 end
-function PL.StanceOff(f, over)
+function PL.StanceOff(f)
     if not f.stanceTex then return end
     f.stanceTex:Hide(); f.stanceTex.ring:Hide()
-    if over and over.SetAlpha then over:SetAlpha(1) end
 end
 -- One buff's icon on a plate: a green edge, a gold glow (gently pulsing – the game's animation), the time it has
 -- left (the game's shade and seconds).
@@ -476,7 +478,7 @@ function PL.BuildEditor(parent, x, y, w)
             ic:ClearAllPoints()
             ic:SetPoint("CENTER", g, "CENTER", off * k, 0)
             ic:SetSize(L.s * k, L.s * k)
-            if g.name == "class" then   -- (a stance in it, as on a warrior)
+            if g.name == "class" then   -- (a stance on it, as on a warrior)
                 PL.StanceIn(ic, "Interface\\Icons\\Ability_Warrior_DefensiveStance", ic.tex, L.s * k)
             end
         end
