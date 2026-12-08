@@ -203,29 +203,42 @@ function PL.Active(e)
     table.sort(out, function(a, b) return (a.untilT - a.dur) > (b.untilT - b.dur) end)
     return out
 end
--- A warrior's stance (a druid's form) in the class icon itself: round, inside its ring (the icon's own, a little in from
--- its edge). f: the class icon's frame; tex: the stance's icon; over: the class picture it covers; size: its size.
--- Returns the texture.
-function PL.StanceIn(f, tex, over, size)
+-- A warrior's stance (a druid's form) in the class icon itself: the stance's own icon, round, in a ring of the class's
+-- colour (a warrior's brown, a druid's orange) – the class picture under it hidden meanwhile. f: the class icon's
+-- frame; tex: the stance's icon; over: the class picture; size: the icon's size; druid: a druid's form.
+-- Returns the stance's texture (shown); PL.StanceOff takes it away again.
+function PL.StanceIn(f, tex, over, size, druid)
     if not f.stanceTex then
+        local ring = f:CreateTexture(nil, "ARTWORK", nil, 1)
+        ring:SetTexture("Interface\\CharacterFrame\\TempPortraitAlphaMask")
         local t = f:CreateTexture(nil, "ARTWORK", nil, 2)
+        t:SetTexCoord(0.08, 0.92, 0.08, 0.92)   -- (without the icon's own edge)
         local m = f.CreateMaskTexture and f:CreateMaskTexture() or nil
         if m and m.SetTexture and t.AddMaskTexture then
             m:SetTexture("Interface\\CharacterFrame\\TempPortraitAlphaMask", "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
             m:SetAllPoints(t)
             t:AddMaskTexture(m)
         end
-        t.icon = t   -- (its picture: itself)
+        t.icon, t.ring = t, ring   -- (its picture: itself)
         f.stanceTex = t
     end
-    local t = f.stanceTex
-    local inset = math.max(1, math.floor((tonumber(size) or 0) * 0.13 + 0.5))
+    local t, ring = f.stanceTex, f.stanceTex.ring
+    local inset = math.max(2, math.floor((tonumber(size) or 0) * 0.1 + 0.5))
+    ring:ClearAllPoints()
+    ring:SetAllPoints(over or f)
+    if druid then ring:SetVertexColor(1, 0.49, 0.04, 1) else ring:SetVertexColor(0.78, 0.61, 0.43, 1) end
     t:ClearAllPoints()
     t:SetPoint("TOPLEFT", over or f, "TOPLEFT", inset, -inset)
     t:SetPoint("BOTTOMRIGHT", over or f, "BOTTOMRIGHT", -inset, inset)
     t:SetTexture(tex)
-    t:Show()
+    if over and over.SetAlpha then over:SetAlpha(0) end
+    ring:Show(); t:Show()
     return t
+end
+function PL.StanceOff(f, over)
+    if not f.stanceTex then return end
+    f.stanceTex:Hide(); f.stanceTex.ring:Hide()
+    if over and over.SetAlpha then over:SetAlpha(1) end
 end
 -- One buff's icon on a plate: a green edge, a gold glow (gently pulsing – the game's animation), the time it has
 -- left (the game's shade and seconds).

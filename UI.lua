@@ -15699,13 +15699,15 @@ function ns.PaintPlateExtras(f, unit, hostile)
     local key = hostile and pkey
     local demo = ns.PlateDemoFor(unit)
     local e = demo or (key and ns.nearby and ns.nearby[key]) or (key and ns.plateOnly and ns.plateOnly[key])
-    -- the stance (a druid's form): in their class icon itself, round inside its ring – a friend's too
+    -- the stance (a druid's form): in their class icon itself – its own icon, round, in a ring of the class's colour –
+    -- a friend's too
     local known = pkey and ns.stances and ns.stances[pkey]
     local st = (demo and demo.stance) or (known and known.st) or (e and e.stance)
     if d.plateStance ~= false and st then
-        f.stance = PL.StanceIn(f, ns.STANCE_ICONS and ns.STANCE_ICONS[st] or "Interface\\Icons\\INV_Sword_04", f, f.size)
+        f.stance = PL.StanceIn(f, ns.STANCE_ICONS and ns.STANCE_ICONS[st] or "Interface\\Icons\\INV_Sword_04", f.class, f.size,
+            ns.DRUID_FORMS and ns.DRUID_FORMS[st] == true)
     elseif f.stance then
-        f.stance:Hide()
+        PL.StanceOff(f, f.class)
     end
     -- the potions they drank, while they last
     local pots = d.platePotions ~= false and ns.ActivePotions(e) or {}

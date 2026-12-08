@@ -187,8 +187,12 @@ function AT(f) local p, rel, rp, x, y = f:GetPoint(1) return p, rel, rp, x, y en
 f1 = 'PF.nameplate1'
 check(ev('select(2, AT(%s)) == HB' % f1) and ev('(select(3, AT(%s)))' % f1) == "TOPLEFT" and ev('(select(4, AT(%s)))' % f1) < 0
       and ev('(select(5, AT(%s)))' % f1) > 0, "class icon left of the health bar and up (clear of the game's own icon left of the bar)")
-check(ev('%s.stance:IsShown() and select(2, AT(%s.stance)) == %s and (select(3, AT(%s.stance))) == "TOPLEFT"' % (f1, f1, f1, f1))
+check(ev('%s.stance:IsShown() and select(2, AT(%s.stance)) == %s.class and (select(3, AT(%s.stance))) == "TOPLEFT"' % (f1, f1, f1, f1))
       and ev('(select(4, AT(%s.stance)))' % f1) > 0, "the stance in the class icon itself, a little in from its edge")
+check(ev('%s.stance.ring:IsShown() and %s.class:GetAlpha()' % (f1, f1)) == 0, "…round in a ring of the class's colour, the class picture hidden meanwhile")
+ex('NS.db.plateStance = false; NS.UpdatePlates()')
+check(not ev('%s.stance:IsShown() or %s.stance.ring:IsShown()' % (f1, f1)) and ev('%s.class:GetAlpha()' % f1) == 1, "no stance (switched off): the class picture back")
+ex('NS.db.plateStance = nil; NS.UpdatePlates()')
 check(ev('%s.stance.icon:GetTexture()' % f1) == "Interface\\Icons\\Ability_Warrior_DefensiveStance", "…its icon (Defensive)")
 check(ev('%s.pots[1]:IsShown() and select(2, AT(%s.pots[1])) == HB and select(3, AT(%s.pots[1])) == "TOP"' % (f1, f1, f1))
       and ev('(select(4, AT(%s.pots[1])))' % f1) == 0, "the potion in the row over the bar's middle")
