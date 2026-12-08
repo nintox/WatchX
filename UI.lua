@@ -1680,7 +1680,7 @@ do
         { "shield", "Shield", icon = "Spell_Holy_PowerWordShield", on = function() return D().shieldBar ~= false end,
           tip = "How much your shields still soak up – Power Word: Shield, Ice Barrier, wards, potions" },
         { "range", "Range", icon = "Ability_Hunter_SniperShot", on = function() return D().plateRange ~= false end,
-          tip = "How far your target is – melee, yards – and if they can reach you" },
+          tip = "How far your target is – melee, in range, out of range, and the yards" },
         { "flow", "Combat text", icon = "Ability_Rogue_Eviscerate", on = function() return D().flowOn == true end,
           tip = "Your hits, heals, loot, XP and honor rising mid-screen, with icons" },
         { "gear", "Gear & trinkets", icon = "INV_Chest_Chain_15", on = function() return D().gearOn == true end,
@@ -2382,7 +2382,7 @@ local function BuildSettings()
     module("Shield", "a bar: how much your shields still soak up – Power Word: Shield, Ice Barrier, Mana Shield, wards, potions",
         function() return db().shieldBar ~= false end, function(v) db().shieldBar = v; if ns.UpdateShield then ns.UpdateShield() end end,
         function() ns.OpenShieldSettings() end)
-    module("Range", "a small box: how far your target is – melee, yards, can they reach you (a friend: your heals)",
+    module("Range", "a small box: how far your target is – melee, in range, the yards (a friend: your heals)",
         function() return db().plateRange ~= false end, function(v) db().plateRange = v; if ns.StartRange then ns.StartRange() end end,
         function() ns.OpenRangeSettings() end)
 
@@ -16584,10 +16584,7 @@ do
 end
 
 -- Range to your target (an enemy player or a mob), in a small box you place where you like (Unlock bars):
---   You:  in melee or not, about how many yards, whether your spells reach it.
---   Them: whether they can reach you – by their class: melee, a warrior's Charge (8–25), a hunter's shots (8–35, and the
---         dead zone inside 8), a caster's spells (~30), a paladin's Hammer of Justice (10); a mob: melee, or ~30 when it
---         has mana (a caster). So you see when you're safe after a Frost Nova, while you kite.
+--   in melee or not, about how many yards, whether your spells reach it (a hunter: the dead zone too).
 -- Melee: the game's own swing range (C_SwingTimer). Yards: addons can't read the distance, so your own harmful spells
 -- tell it – each with its range, the ones that reach and the ones that don't put it between two numbers ("8–20 yd").
 -- Looked at 5 times a second while you have such a target (a timer – nothing each frame), gone when you don't.
@@ -16899,7 +16896,7 @@ do (function()
         if lo > 0 then return "> " .. n(lo) .. " yd" end
         return ""
     end
-    local GREEN, GOLD, ORANGE, RED, GREY = "|cff40ff40", "|cffffd100", "|cffff9933", "|cffff5050", "|cffdddddd"
+    local GREEN, GOLD, RED, GREY = "|cff40ff40", "|cffffd100", "|cffff5050", "|cffdddddd"
     -- a hunter: do your shots reach – Auto Shot, else a shot with a least range (Arcane Shot …): true, false, nil (not
     -- a hunter, or the game won't say). Not Hunter's Mark's 100 yards: in range is where you can shoot.
     function ns.RangeShot()
@@ -16942,65 +16939,6 @@ do (function()
         if lo > 0 then return RED .. "Out of range|r  " .. GREY .. y .. "|r", melee, lo, hi end
         return nil, melee, lo, hi
     end
-    -- how far their weapon reaches you: 5 yards, more for the big ones (a Tauren – them or you – an elite, a boss)
-    local function Race(u)
-        if type(UnitRace) ~= "function" then return nil end
-        local ok, a, b = pcall(UnitRace, u)
-        return ok and (Plain(b) or Plain(a)) or nil
-    end
-    function ns.TheirMeleeReach()
-        local r = 5
-        if Plain(UnitIsPlayer("target")) == true then
-            if Race("target") == "Tauren" then r = r + 2 end
-        elseif type(UnitClassification) == "function" then
-            local ok, c = pcall(UnitClassification, "target")
-            c = ok and Plain(c)
-            if c == "worldboss" then r = r + 5 elseif c == "elite" or c == "rareelite" then r = r + 2 end
-        end
-        if Race("player") == "Tauren" then r = r + 2 end
-        return r
-    end
-    local function Moving(u)   -- true / false (nil: the game won't say)
-        if type(GetUnitSpeed) ~= "function" then return nil end
-        local ok, v = pcall(GetUnitSpeed, u)
-        v = ok and Plain(v)
-        if type(v) ~= "number" then return nil end
-        return v > 0
-    end
-    -- the ~3 yards more their weapon gets only while you both run (not when they're frozen, rooted or standing)
-    local function Leeway()
-        return (Moving("player") == true and Moving("target") ~= false) and 3 or 0
-    end
-    -- their weapon: "They can hit you" (red) · "If you both run" (orange: both running, they reach about 3 yards
-    -- more) · "They can hit you?" (orange: can't tell) · nil: out of it
-    local function TheirWeapon(melee, lo, hi)
-        if melee == true then return RED .. "They can hit you|r" end
-        local r = ns.TheirMeleeReach()
-        local run = r + Leeway()
-        if hi and hi <= r then return RED .. "They can hit you|r" end
-        if lo >= run then return nil end
-        if lo >= r then return ORANGE .. "They reach you if you both run|r" end
-        return ORANGE .. "They can hit you?|r"
-    end
-    -- your target hit you (or swung and missed) just now – it's you it's after, and you're in its reach
-    -- "now": it hit you within one of its swings · "earlier": it's hit you, it's still after you, but its weapon has
-    -- gone quiet longer than a swing (you got away) · nil: it hasn't hit you (not this target)
-    local function HitState(lo)
-        local h = ns.hitByTarget
-        local g = UnitGUID and Plain(UnitGUID("target"))
-        if not h or (g and h.guid and g ~= h.guid) then return nil end
-        local ok, speed = pcall(UnitAttackSpeed, "target")
-        speed = ok and tonumber(Plain(speed)) or 2
-        if speed < 1 or speed > 4 then speed = 2 end
-        if GetTime() - h.at <= speed + 0.6 then
-            return lo < ns.TheirMeleeReach() + Leeway() and "now" or nil   -- (not once you're out of it: nova and ran)
-        end
-        local okT, me = pcall(UnitIsUnit, "targettarget", "player")
-        local okC, busy = pcall(UnitAffectingCombat, "target")
-        if okT and Plain(me) == true and okC and Plain(busy) == true then return "earlier" end
-        return nil
-    end
-    local function HitJustNow(lo) return HitState(lo) == "now" end
     local NOTHIT = { HEAL = true, ENERGIZE = true }
     function ns.RangeHit(unit, action, _, _, school)
         if Plain(unit) ~= "player" then return end
@@ -17009,66 +16947,6 @@ do (function()
         local ok, me = pcall(UnitIsUnit, "targettarget", "player")
         if not (ok and Plain(me)) then return end
         ns.hitByTarget = { at = GetTime(), guid = UnitGUID and Plain(UnitGUID("target")) }
-    end
-    -- theirs: can they reach you from there? (red: yes · orange: maybe / a gap-closer · green: no)
-    local function Verdict(melee, lo, hi)
-        if melee == true or HitJustNow(lo or 0) then return RED .. "They can hit you|r" end
-        if melee == nil and not hi and lo <= 0 then return nil end
-        local hit = TheirWeapon(melee, lo, hi)
-        if hit and hit:sub(1, #RED) == RED then return hit end
-        local cls
-        if Plain(UnitIsPlayer("target")) == true then
-            local _, c = UnitClass("target")
-            cls = Plain(c)
-        else
-            local ok, pt = pcall(UnitPowerType, "target")
-            cls = (ok and Plain(pt) == 0) and "CASTERMOB" or "MOB"
-        end
-        -- can't tell from the yards, but it's after you and its weapon's gone quiet: you're out of it
-        if hit and hit:sub(1, #ORANGE) == ORANGE and HitState(lo) == "earlier" then hit = nil end
-        -- it's busy with someone else (your pet): not coming for you
-        local after
-        if Plain(UnitExists("targettarget")) == true then
-            local okM, me = pcall(UnitIsUnit, "targettarget", "player")
-            if not (okM and Plain(me) == true) then
-                local okP, pet = pcall(UnitIsUnit, "targettarget", "pet")
-                after = (okP and Plain(pet) == true) and "pet" or "other"
-            end
-        end
-        if hit and after and hit:sub(1, #ORANGE) == ORANGE then hit = nil end
-        local function span(a, b, inText, edgeText)   -- their reach a–b yards
-            if hi and hi <= b and lo >= a then return RED .. inText .. "|r" end
-            if lo >= b then return GREEN .. "Out of their reach|r" end
-            if hi and hi < a then return GREEN .. (edgeText or "Out of their reach") .. "|r" end
-            return ORANGE .. inText .. "?|r"
-        end
-        local far
-        if cls == "WARRIOR" then   -- (Charge out of a fight, Intercept in one – both 8–25 yards)
-            local ok, busy = pcall(UnitAffectingCombat, "target")
-            far = span(8, 25, (ok and Plain(busy) == true) and "Intercept range" or "Charge range")
-        elseif cls == "HUNTER" then far = span(8, 35, "In their shot range", "Dead zone – they can't shoot")
-        elseif cls == "PALADIN" then far = span(0, 10, "Hammer of Justice range")
-        elseif cls ~= "ROGUE" and cls ~= "MOB" then   -- casters (mage, warlock, priest, druid, shaman), a mob with mana
-            far = span(0, 30, "In their spell range")
-        end
-        if far and far:sub(1, #RED) == RED then return far end
-        if hit then return hit end
-        if far then return far end
-        if melee == false or lo > 0 or HitState(lo) == "earlier" then return GREEN .. "Out of their reach|r" end
-        if after then return GREEN .. (after == "pet" and "Busy with your pet" or "Not after you") .. "|r" end
-        return nil
-    end
-    -- a player: their class first, in its colour ("Warrior  Charge range")
-    function ns.TheirReach(melee, lo, hi)
-        local v = Verdict(melee, lo, hi)
-        if not v or db().rangeClass == false or Plain(UnitIsPlayer("target")) ~= true then return v end
-        local name, c = UnitClass("target")
-        name, c = Plain(name), Plain(c)
-        if type(name) ~= "string" then return v end
-        local col = c and RAID_CLASS_COLORS and RAID_CLASS_COLORS[c]
-        local hex = col and (col.colorStr and ("|c" .. col.colorStr)
-            or ("|cff%02x%02x%02x"):format((col.r or 1) * 255, (col.g or 1) * 255, (col.b or 1) * 255)) or GREY
-        return hex .. name .. "|r  " .. v
     end
     local function Title()
         return "|cffffd100Range|r · " .. (fr.attached and "on the target frame (drag: put it elsewhere)" or "drag to move")
@@ -17167,23 +17045,15 @@ do (function()
         ns.RangePlace()
         fr.you = fr:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
         fr.you:SetPoint("TOP", fr, "TOP", 0, -7)
-        fr.them = fr:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-        fr.them:SetPoint("TOP", fr.you, "BOTTOM", 0, -3)
-        -- the Block look's: the block in your reach's colour, its words big on it, a dark strip under it for theirs
+        -- the Block look's: the block in your reach's colour, its words big on it
         fr.fill = fr:CreateTexture(nil, "ARTWORK")
         fr.fill:SetPoint("TOPLEFT", fr, "TOPLEFT", 2, -2); fr.fill:SetPoint("TOPRIGHT", fr, "TOPRIGHT", -2, -2)
         fr.fill:SetHeight(28)
         fr.fill:Hide()
-        fr.strip = fr:CreateTexture(nil, "ARTWORK")
-        fr.strip:SetPoint("TOPLEFT", fr.fill, "BOTTOMLEFT", 0, -2); fr.strip:SetPoint("TOPRIGHT", fr.fill, "BOTTOMRIGHT", 0, -2)
-        fr.strip:SetHeight(16)
-        fr.strip:SetColorTexture(0.09, 0.09, 0.09, 1)
-        fr.strip:Hide()
         fr.big = fr:CreateFontString(nil, "OVERLAY", "GameFontHighlightLarge")
         fr.big:SetPoint("CENTER", fr.fill, "CENTER", 0, 0)
         do local file = fr.big:GetFont(); if file then fr.big:SetFont(file, 15, "OUTLINE") end end
         fr.big:SetWordWrap(false)
-        fr.themSize = select(2, fr.them:GetFont()) or 10
         fr.big:Hide()
         fr:RegisterForDrag("LeftButton")
         ns.MoveHover(fr)
@@ -17233,41 +17103,31 @@ do (function()
         if room and w > room and w > 0 then fs:SetFont(file, math.max(8, math.floor(base * room / w)), flags) end
     end
     ns.RangeFitText = FitText   -- (tests)
-    local function Paint(you, them)
+    local function Paint(you)
         if not fr then Build() end
         local block = ns.RangeBlock()
-        local key = (block and "b|" or "") .. tostring(you) .. "|" .. tostring(them)
+        local key = (block and "b|" or "") .. tostring(you)
         if shown == key then return end
         shown = key
-        fr.them:SetText(them or "")
-        fr.them:SetShown(them ~= nil)
         fr.you:SetText(you or (GREY .. "–|r"))   -- (Block: kept, hidden – the same words)
         fr.you:SetShown(not block)
         fr.fill:SetShown(block); fr.big:SetShown(block)
-        fr.them:ClearAllPoints()
         if not block then
-            fr.strip:Hide()
-            FitText(fr.them, fr.themSize or 10, nil)
-            local w = math.max(fr.you:GetStringWidth() or 0, them and fr.them:GetStringWidth() or 0)
-            fr.them:SetPoint("TOP", fr.you, "BOTTOM", 0, -3)
-            if fr.attached then fr:SetHeight(them and 38 or 24)   -- (on the target frame: as wide as its name bar)
-            else fr:SetSize(math.max(120, w + 24), them and 38 or 24) end
+            local w = fr.you:GetStringWidth() or 0
+            if fr.attached then fr:SetHeight(24)   -- (on the target frame: as wide as its name bar)
+            else fr:SetSize(math.max(120, w + 24), 24) end
             return
         end
         local _, word, yards = ns.RangeParts(you)
         local b = ns.RANGE_BLOCK[word or ""] or { (word or "–"):upper(), 0.30, 0.30, 0.30 }
         fr.fill:SetColorTexture(b[2], b[3], b[4], 1)
         fr.big:SetText(b[1] .. ((yards and yards ~= "") and ("  |cffe6e6e6" .. yards .. "|r") or ""))
-        local h = 32
-        fr.strip:SetShown(them ~= nil)
-        if them then fr.them:SetPoint("CENTER", fr.strip, "CENTER", 0, 0); h = h + 18 end
         -- on the target frame: its width is the name bar's – the words made smaller to fit; else the box fits them
         local room = fr.attached and math.max(20, (fr:GetWidth() or 200) - 14) or nil
         FitText(fr.big, 15, room)
-        FitText(fr.them, fr.themSize or 10, room)
-        local w = math.max(fr.big:GetStringWidth() or 0, them and fr.them:GetStringWidth() or 0)
-        if fr.attached then fr:SetHeight(h)
-        else fr:SetSize(math.max(200, w + 30), h) end
+        local w = fr.big:GetStringWidth() or 0
+        if fr.attached then fr:SetHeight(32)
+        else fr:SetSize(math.max(200, w + 30), 32) end
     end
     local function Stop()
         if ticker then ticker:Cancel(); ticker = nil end
@@ -17285,8 +17145,7 @@ do (function()
     end
     local demo, preview
     local function Example()
-        Paint(GREEN .. "Melee|r  " .. GREY .. (db().rangeYards ~= false and "0–5 yd" or "") .. "|r",
-            db().rangeTheirs ~= false and ((db().rangeClass ~= false and "|cffc79c6eWarrior|r  " or "") .. RED .. "They can hit you|r") or nil)
+        Paint(GREEN .. "Melee|r  " .. GREY .. (db().rangeYards ~= false and "0–5 yd" or "") .. "|r")
     end
     local function Update()
         if moving or demo then return end
@@ -17294,9 +17153,9 @@ do (function()
             if preview and On() then Example(); fr:Show() return end   -- (the settings page is open: how it looks)
             Stop() return
         end
-        local you, melee, lo, hi = ns.RangeText()
+        local you = ns.RangeText()
         if not you then if fr and fr:IsShown() then fr:Hide() end shown = nil return end
-        Paint(you, (not Friendly() and db().rangeTheirs ~= false) and ns.TheirReach(melee, lo, hi) or nil)
+        Paint(you)
         if not fr:IsShown() then fr:Show() end
     end
     -- while its settings page is open: shown (an example when there's no target), every change at once
@@ -17342,25 +17201,12 @@ do (function()
     function ns.RangeDemo()
         if moving then ns.StopMove() end   -- (unlocked: locked first, then the test – as the swing timer's)
         if not fr then Build() end
-        local function C(token, name)
-            local c = RAID_CLASS_COLORS and RAID_CLASS_COLORS[token]
-            local hex = c and (c.colorStr and ("|c" .. c.colorStr)
-                or ("|cff%02x%02x%02x"):format((c.r or 1) * 255, (c.g or 1) * 255, (c.b or 1) * 255)) or GREY
-            return hex .. name .. "|r  "
-        end
         local function IN(y) return GOLD .. "In range|r  " .. GREY .. y .. "|r" end
         local steps = {
-            { IN("8–20 yd"), C("WARRIOR", "Warrior") .. RED .. "Charge range|r", "a warrior not in a fight, 8–25 yd: he can Charge you" },
-            { IN("8–20 yd"), C("WARRIOR", "Warrior") .. RED .. "Intercept range|r", "the same warrior in a fight: he can Intercept you" },
-            { IN("5–20 yd"), C("WARRIOR", "Warrior") .. ORANGE .. "Intercept range?|r", "5–20 yd: maybe – under 8 yd is too close for it" },
-            { GREEN .. "Melee|r  " .. GREY .. "0–5 yd|r", C("WARRIOR", "Warrior") .. RED .. "They can hit you|r", "in melee" },
-            { RED .. "Out of range|r  " .. GREY .. "> 30 yd|r", C("WARRIOR", "Warrior") .. GREEN .. "Out of their reach|r", "past 25 yd: no Charge, no Intercept" },
-            { IN("5–8 yd"), C("ROGUE", "Rogue") .. ORANGE .. "They reach you if you both run|r", "just out of melee while you both run (~3 yd more)" },
-            { IN("5–20 yd"), C("ROGUE", "Rogue") .. GREEN .. "Out of their reach|r", "you novaed him and walked off" },
-            { IN("5–8 yd"), C("HUNTER", "Hunter") .. GREEN .. "Dead zone – they can't shoot|r", "a hunter, 5–8 yd: too close to shoot, too far to hit" },
-            { IN("20–30 yd"), C("HUNTER", "Hunter") .. RED .. "In their shot range|r", "a hunter, 8–35 yd" },
-            { IN("20–30 yd"), C("MAGE", "Mage") .. RED .. "In their spell range|r", "a caster, within 30 yd" },
-            { IN("0–30 yd"), GREEN .. "Busy with your pet|r", "a mob on your pet" },
+            { GREEN .. "Melee|r  " .. GREY .. "0–5 yd|r", "in melee" },
+            { IN("8–20 yd"), "your spells reach it" },
+            { RED .. "Dead zone|r  " .. GREY .. "5–8 yd|r", "a hunter: too close to shoot, too far to hit" },
+            { RED .. "Out of range|r  " .. GREY .. "> 30 yd|r", "past your longest spell" },
         }
         local P = ns.Print or print
         demo = true
@@ -17379,9 +17225,9 @@ do (function()
                 return
             end
             shown = nil
-            Paint(st[1], st[2])
+            Paint(st[1])
             fr:Show()
-            P(("Range %d/%d: %s"):format(i, #steps, st[3]))
+            P(("Range %d/%d: %s"):format(i, #steps, st[2]))
             C_Timer.After(3, function() ns.Safe("range", Next) end)
         end
         Next()
@@ -17396,7 +17242,7 @@ do (function()
         title:SetText("Range")
         local sub = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
         sub:SetPoint("LEFT", title, "RIGHT", 10, -1)
-        sub:SetText("how far your target is, and can they reach you  ·  the box shows while this page is open")
+        sub:SetText("how far your target is  ·  the box shows while this page is open")
         local y, refresh = -50, {}
         local function changed()
             if fr then ns.RangeLook(); ns.RangePlace() end
@@ -17448,8 +17294,6 @@ do (function()
         heading("SHOW")
         check("Show the range box", "a small box with how far your target is – an enemy or a friendly player", "plateRange", true,
             function(v) db().plateRange = v; Start() end)
-        check("Can they reach you", "the second line: melee, Charge / Intercept, a hunter's shots, a caster's spells", "rangeTheirs", true)
-        check("Their class first", "a player's class, in its colour: \"Warrior  Charge range\"", "rangeClass", true)
         check("Yards", "\"0–5 yd\", \"20–30 yd\" – worked out from your spells' ranges", "rangeYards", true)
         check("Friendly players", "can your heals and buffs reach them (the exact yards in your group)", "rangeFriends", true)
         check("Red on your action buttons", "a button whose spell can't reach your target: its icon red – not just its key", "rangeButtons", true,
@@ -17524,13 +17368,11 @@ do (function()
         help:SetText(table.concat({
             "|cffffd100THE COLOURS|r",
             "Your reach: |cff40ff40Melee|r · |cffffd100In range|r · |cffff5050Dead zone|r (a hunter: too close to shoot) · |cffff5050Out of range|r – "
-                .. "the Block look: blue, green, red, grey.  Theirs: |cffff5050they can|r · "
-                .. "|cffff9933maybe|r · |cff40ff40they can't|r.",
+                .. "the Block look: blue, green, red, grey.",
             "|cffffd100HOW IT KNOWS|r",
             "Addons can't read the distance: the yards come from your own spells' ranges and items' (the game says if your "
                 .. "target's within an item's reach – none carried, none used; enemies only), melee from your weapon "
-                .. "(and the game's swing range while you attack), and them hitting you – or going quiet – from what "
-                .. "hits you. A warlock or mage without melee spells gets more \"?\" until something hits.",
+                .. "(and the game's swing range while you attack).",
             "|cff808080/wx range demo – every case  ·  /wx range – what the game answers  ·  /wx range attach | free|r",
         }, "\n"))
         page:SetScript("OnShow", function() for _, fn in ipairs(refresh) do fn() end; ns.RangePreview(true) end)
@@ -17558,9 +17400,7 @@ do (function()
         P("  Your last swing: " .. (w and (("%.1f s ago (every %.1f s)"):format(GetTime() - w.at, w.dur)) or "none yet")
             .. " · they hit you: " .. (ns.hitByTarget and ("%.1f s ago"):format(GetTime() - ns.hitByTarget.at) or "not yet"))
         P("  Auto attack on: " .. show(Attacking()) .. " · Auto Attack in range: " .. show(InRange(ATTACK)) .. " · melee now: " .. show(Melee()))
-        P("  Within ~10 yd (duel distance): " .. (distLies and "ignored (it said otherwise than your weapon)" or show(Near()))
-            .. " · their weapon reaches: " .. ns.TheirMeleeReach() .. " yd (+3 if you both run) · you're "
-            .. (Moving("player") and "moving" or "standing") .. ", they're " .. (Moving("target") == false and "standing" or Moving("target") and "moving" or "?"))
+        P("  Within ~10 yd (duel distance): " .. (distLies and "ignored (it said otherwise than your weapon)" or show(Near())))
         for _, r in ipairs(ranges) do
             local each = {}
             for _, sp in ipairs(r.all or { r }) do each[#each + 1] = sp.name .. " " .. show(InRangeOne(sp.id, sp.name)) end
@@ -17576,8 +17416,7 @@ do (function()
         end
         P("  Item checks (yd): " .. (#items > 0 and table.concat(items, ", ") or "none yet (the game loads them as you log in)")
             .. (HasTarget() and Friendly() and " – not for a friend" or ""))
-        local text, melee, lo, hi = ns.RangeText()
-        P("  Shown: " .. tostring(text) .. " · " .. tostring(ns.TheirReach(melee, lo, hi)))
+        P("  Shown: " .. tostring((ns.RangeText())))
     end
     local ev = CreateFrame("Frame")
     for _, e in ipairs({ "PLAYER_TARGET_CHANGED", "SPELLS_CHANGED", "PLAYER_ENTERING_WORLD", "PLAYER_SWING_RANGE_UPDATE",
@@ -23608,7 +23447,7 @@ do (function()
                 function(v) db().wandTimer = v; if ns.RefreshSwing then ns.RefreshSwing() end end),
             Tick("Shield", "Ice Barrier, Power Word: Shield, wards, potions", function() return db().shieldBar ~= false end,
                 function(v) db().shieldBar = v; if ns.UpdateShield then ns.UpdateShield() end end),
-            Tick("Range", "how far your target is – and if they can reach you", function() return db().plateRange ~= false end,
+            Tick("Range", "how far your target is – melee, in range, the yards", function() return db().plateRange ~= false end,
                 function(v) db().plateRange = v; if ns.StartRange then ns.StartRange() end end),
             Tick("Low health", "a pulsing icon – or the words", function() return db().lowHp ~= false end,
                 function(v) db().lowHp = v; if ns.UpdateLowHP then ns.UpdateLowHP() end end),
@@ -24037,7 +23876,7 @@ do (function()
               "Interface\\Icons\\INV_Misc_Food_64", function() if ns.OpenSettings then ns.OpenSettings() end end },
             { "Range: red when you can't reach", "Your action buttons: one whose spell can't reach your target – the one you hit or shoot at – has its icon red, not just its key (the game's own answer for each button, as it changes – nothing each frame). And the cast bar: your target running out of the spell's reach while you cast at it – red over the bar and its icon, gone as it comes back in reach (a cast at someone else – a mouseover, your focus – not). Each its own switch: Settings > Range (Red on your action buttons), Settings > Cast bar (Red when out of range).",
               "Interface\\Icons\\Ability_Hunter_SniperShot", function() if ns.OpenRangeSettings then ns.OpenRangeSettings() end end },
-            { "Range: one block, its colour says it", "The range box is one block in your reach's colour, the words and the yards big on it: blue MELEE RANGE, green IN RANGE (you can cast or shoot), red DEAD ZONE, grey OUT OF RANGE – and whether they can reach you in a dark strip under it. A hunter: in range only where your shots reach (not Hunter's Mark's 100 yards), and the dead zone – too close to shoot, too far to hit – when your target's that close (it's hitting you, or within your shots' reach while they can't). The old look, in WatchX's frame, is Classic: Settings > Range > Look. And the yards are finer, the same for every class: besides your spells' reach the game is asked whether your target's within reach of a handful of items (none carried, none used – their reach as the game has it), in a fight too for an enemy – \"10–15 yd\" where it said \"5–20\", and a hunter's dead zone sure in a fight. /wx range shows what each says. On the target frame the block is exactly as wide as its bars, its sides right over theirs.",
+            { "Range: one block, its colour says it", "The range box is one block in your reach's colour, the words and the yards big on it: blue MELEE RANGE, green IN RANGE (you can cast or shoot), red DEAD ZONE, grey OUT OF RANGE – nothing more. The second line, whether they can reach you, is gone: a guess more often than not. A hunter: in range only where your shots reach (not Hunter's Mark's 100 yards), and the dead zone – too close to shoot, too far to hit – when your target's that close (it's hitting you, or within your shots' reach while they can't). The old look, in WatchX's frame, is Classic: Settings > Range > Look. And the yards are finer, the same for every class: besides your spells' reach the game is asked whether your target's within reach of a handful of items (none carried, none used – their reach as the game has it), in a fight too for an enemy – \"10–15 yd\" where it said \"5–20\", and a hunter's dead zone sure in a fight. /wx range shows what each says. On the target frame the block is exactly as wide as its bars, its sides right over theirs.",
               "Interface\\Icons\\INV_Misc_Spyglass_03", function() if ns.RangeDemo then ns.RangeDemo() end end },
             { "Trinket ready: its icon mid-screen", "A trinket you wear off its cooldown: its icon mid-screen, as Cooldown ready's, with its name – the moment it's back, in a fight too, with the gear bars off too. Not for the 30 seconds after you put one on, nor one you took off meanwhile. Tick 30 seconds before too (its icon then as well, \"– 30 s\" with its name) and a line in chat (Ready: and its link – only you see it). Settings > Gear & trinkets: Trinket ready.",
               "Interface\\Icons\\INV_Jewelry_Talisman_07", function() if ns.OpenWindow then ns.OpenWindow("gear") end end },
