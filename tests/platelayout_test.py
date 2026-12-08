@@ -103,13 +103,40 @@ ex('aura("nameplate1", 1044, 81, "nameplate2", 10); tick(0.2)')
 check(ev('(select(3, B1():GetPoint(1)))') == "LEFT" and ev('(select(4, B1():GetPoint(1)))') == -60, "on the real nameplate at once")
 ex('local g = G("buffs"); g:GetScript("OnMouseWheel")(g, 1)')
 check(ev(L + '.s') == 32 and ev('B1():GetWidth()') == 32, "the wheel: 2 bigger, on the nameplate too")
-ex('MENU = nil; NS.ShowMenu = function(a, t, items) MENU = items end; local g = G("buffs"); g:GetScript("OnMouseUp")(g, "RightButton")')
-check(ev('MENU and #MENU') == 4, "right-click: which way it grows, or back to normal")
-ex('MENU[2][2]()')
+ex(r'''
+MENU = nil; NS.ShowMenu = function(a, t, items) MENU = items end
+function RC(name) local g = G(name); g:GetScript("OnMouseUp")(g, "RightButton") end
+function ITEM(text) for _, it in ipairs(MENU or {}) do if not it.head and it[1]:find(text, 1, true) then return it end end end
+function CLICK(name, text) RC(name); local it = ITEM(text); if it then it[2]() return true end end
+RC("buffs")
+''')
+check(ev('ITEM("Grows from the middle") and ITEM("Back to normal") and ITEM("An edge and a glow") and ITEM("Red") and true'),
+      "right-click: a glow round it, its colour, which way it grows, or back to normal")
+ex('CLICK("buffs", "Grows from the middle")')
 check(ev(L + '.g') == "c", "…grows from the middle")
 check(abs(ev('G("buffs").box[1]') - (-214)) < 0.01, "…the group stays where it is (%s)" % ev('G("buffs").box[1]'))
-ex('MENU[4][2]()')
+ex('CLICK("buffs", "Back to normal")')
 check(ev(L) is None, "back to normal: yours gone")
+# round them: an edge, a glow, a pulsing glow – the colour you pick
+ex('aura("nameplate1", 1044, 82, "nameplate2", 10); tick(0.2)')
+check(ev('B1().edge:IsShown() and B1().glow:IsShown() and B1().glowAnim:IsPlaying()'), "the buffs as always: an edge and a pulsing glow")
+check(ev('PF.nameplate1.edge == nil or not PF.nameplate1.edge:IsShown()'), "the class icon as always: nothing round it")
+ex('CLICK("class", "An edge and a pulsing glow")')
+check(ev('NS.db.plateLayout.class.fx') == "pulse", "class icon, right-click: an edge and a pulsing glow – kept")
+check(ev('PF.nameplate1.edge:IsShown() and PF.nameplate1.glow:IsShown() and PF.nameplate1.glowAnim:IsPlaying()'), "…on the real nameplate at once")
+check(ev('PF.nameplate1.glow:GetTexture()') == "Interface\\Calendar\\EventNotificationGlow", "…a round glow round the round icon")
+check(ev('G("class").icons[1].glow and G("class").icons[1].glow:IsShown()'), "…and on the drawn one")
+ex('CLICK("buffs", "Nothing round them")')
+check(not ev('B1().edge:IsShown() or B1().glow:IsShown()') and not ev('B1().glowAnim:IsPlaying()'), "the buffs: nothing round them – no edge, no glow")
+ex('CLICK("buffs", "An edge and a glow"); CLICK("buffs", "Red")')
+check(ev('B1().glow:IsShown()') and not ev('B1().glowAnim:IsPlaying()'), "…an edge and a glow: still, not pulsing")
+check(ev('{B1().edge:GetVertexColor()}') is not None and ev('(B1().edge:GetVertexColor())') == 1 and ev('(select(2, B1().edge:GetVertexColor()))') == 0.25
+      and ev('(select(2, B1().glow:GetVertexColor()))') == 0.25, "…red, edge and glow")
+check(ev(L + '.fc') == "red" and ev(L + '.fx') == "glow", "…both kept")
+ex('CLICK("buffs", "Normal – green edge")')
+check(ev('(select(2, B1().edge:GetVertexColor()))') == 1 and ev('(select(2, B1().glow:GetVertexColor()))') == 0.8, "normal colour: green edge, gold glow")
+ex('CLICK("buffs", "Back to normal"); CLICK("class", "Back to normal"); gone("nameplate1", 82)')
+check(ev(L) is None and ev('NS.db.plateLayout') is None and not ev('PF.nameplate1.edge:IsShown()'), "back to normal: as always")
 # snapping: a box near the bar's left edge goes onto it
 check(ev('(NS.PlateLayout.Snap({ -101, -71, 20, 50 }, {}))') == -2, "near the bar's left edge: snapped onto it")
 check(ev('(NS.PlateLayout.Snap({ -90, -60, 20, 50 }, {}))') == 0, "farther: left where it is")

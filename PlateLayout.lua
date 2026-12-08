@@ -74,6 +74,80 @@ function PL.Default(d)
     return t
 end
 
+-- Round each group's icons (right-click it in Settings > Nameplates): nothing, an edge, an edge and a glow, or an edge
+-- and a pulsing glow (the game's animation, no Lua each frame) – in their normal colours or one you pick.
+PL.FX = { { "none", "Nothing round them" }, { "edge", "An edge" }, { "glow", "An edge and a glow" },
+    { "pulse", "An edge and a pulsing glow" } }
+PL.FX_START = { class = "none", pots = "edge", cds = "edge", buffs = "pulse" }   -- (as they've always looked)
+PL.FC = { { "own" }, { "gold", "Gold", 1, 0.8, 0.25 }, { "red", "Red", 1, 0.25, 0.2 }, { "green", "Green", 0.35, 1, 0.45 },
+    { "blue", "Blue", 0.25, 0.85, 1 }, { "white", "White", 1, 1, 1 } }
+PL.OWN_WORD = { class = "the class's colour", pots = "blue", cds = "red", buffs = "green" }
+PL.FX_OK, PL.FC_OK = {}, {}
+for _, o in ipairs(PL.FX) do PL.FX_OK[o[1]] = true end
+for _, o in ipairs(PL.FC) do PL.FC_OK[o[1]] = true end
+local OWN = { pots = { 0.25, 0.85, 1 }, cds = { 1, 0.25, 0.2 }, buffs = { 0.35, 1, 0.45 } }
+local GOLD = { 1, 0.8, 0.25 }
+local function Picked(v)
+    for _, c in ipairs(PL.FC) do if c[1] == v and c[3] then return { c[3], c[4], c[5] } end end
+end
+-- a group's effect and colour: yours, or as it's always been
+function PL.FxOf(name)
+    local L = PL.Get(name)
+    return (L and L.fx) or PL.FX_START[name] or "edge", (L and L.fc) or "own"
+end
+-- b: one icon; name: its group; size: its size; round: a round picture (the class icon); own: its normal edge colour
+-- (the class's); hot: an important one (a potion you've marked to glow) – a pulsing glow whatever's picked.
+function PL.Effect(b, name, size, round, own, hot)
+    local fx, fc = PL.FxOf(name)
+    local pick = Picked(fc)
+    local ec, gc = pick or own or OWN[name] or GOLD, pick or GOLD
+    local s = tonumber(size) or 22
+    local e = b.edge
+    if not e then
+        e = b:CreateTexture(nil, "BACKGROUND", nil, -2)
+        if round then e:SetTexture("Interface\\CharacterFrame\\TempPortraitAlphaMask") end
+        b.edge = e
+    end
+    local w = round and math.max(1, math.floor(s / 14 + 0.5)) or 1
+    e:ClearAllPoints()
+    e:SetPoint("TOPLEFT", b, "TOPLEFT", -w, w)
+    e:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", w, -w)
+    if not round then e:SetColorTexture(1, 1, 1, 1) end   -- (white, coloured below)
+    e:SetVertexColor(ec[1], ec[2], ec[3], 1)
+    e:SetShown(fx ~= "none")
+    local glow, pulse = hot or fx == "glow" or fx == "pulse", hot or fx == "pulse"
+    local g = b.glow
+    if not g and glow then
+        g = b:CreateTexture(nil, "BACKGROUND", nil, -3)
+        g:SetTexture(round and "Interface\\Calendar\\EventNotificationGlow" or "Interface\\Buttons\\UI-ActionButton-Border")
+        g:SetBlendMode("ADD")
+        if g.CreateAnimationGroup then
+            local ag = g:CreateAnimationGroup()
+            ag:SetLooping("BOUNCE")
+            local a = ag:CreateAnimation("Alpha")
+            a:SetFromAlpha(1); a:SetToAlpha(0.4); a:SetDuration(0.7)
+            b.glowAnim = ag
+        end
+        b.glow = g
+    end
+    b.pulse = glow and pulse or nil
+    if not g then return end
+    local o = math.max(8, math.floor(s * 0.5 + 0.5))
+    g:ClearAllPoints()
+    g:SetPoint("TOPLEFT", b, "TOPLEFT", -o, o)
+    g:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", o, -o)
+    g:SetVertexColor(gc[1], gc[2], gc[3], 1)
+    g:SetShown(glow)
+    if b.glowAnim then
+        if b.pulse then
+            if not (b.glowAnim.IsPlaying and b.glowAnim:IsPlaying()) then b.glowAnim:Play() end
+        else
+            b.glowAnim:Stop()
+            if g.SetAlpha then g:SetAlpha(1) end
+        end
+    end
+end
+
 -- all five as they are (yours over the start), kept until something changes (read for every nameplate drawn)
 PL.ver = 0
 local cache, ck = nil, {}
@@ -82,7 +156,8 @@ local function Clean(own, def, name)
     local lo, hi = PL.SizeRange(name)
     local g = own.g
     return { p = PL.POINTS[own.p] and own.p or def.p, x = tonumber(own.x) or def.x, y = tonumber(own.y) or def.y,
-        s = math.max(lo, math.min(hi, tonumber(own.s) or def.s)), g = (g == "l" or g == "r" or g == "c") and g or def.g }
+        s = math.max(lo, math.min(hi, tonumber(own.s) or def.s)), g = (g == "l" or g == "r" or g == "c") and g or def.g,
+        fx = PL.FX_OK[own.fx] and own.fx or nil, fc = PL.FC_OK[own.fc] and own.fc or nil }
 end
 function PL.All()
     local d = db() or {}
@@ -105,7 +180,7 @@ function PL.Set(name, L)
     if not d then return end
     if L then
         if type(d.plateLayout) ~= "table" then d.plateLayout = {} end
-        d.plateLayout[name] = { p = L.p, x = Round(L.x), y = Round(L.y), s = L.s, g = L.g }
+        d.plateLayout[name] = { p = L.p, x = Round(L.x), y = Round(L.y), s = L.s, g = L.g, fx = L.fx, fc = L.fc }
     elseif type(d.plateLayout) == "table" then
         d.plateLayout[name] = nil
         if not next(d.plateLayout) then d.plateLayout = nil end
@@ -243,15 +318,15 @@ function PL.StanceOff(f)
     f.stanceTex:Hide(); f.stanceTex.ring:Hide()
 end
 -- One buff's icon on a plate: a green edge, a gold glow (gently pulsing – the game's animation), the time it has
--- left (the game's shade and seconds).
+-- left (the game's shade and seconds). PL.Effect sets the edge and glow as picked.
 function PL.BuffIcon(f)
     local b = CreateFrame("Frame", nil, f)
     b.icon = b:CreateTexture(nil, "ARTWORK")
     b.icon:SetAllPoints()
     b.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-    local edge = b:CreateTexture(nil, "BACKGROUND")
-    edge:SetPoint("TOPLEFT", -1, 1); edge:SetPoint("BOTTOMRIGHT", 1, -1)
-    edge:SetColorTexture(0.35, 1, 0.45, 1)
+    b.edge = b:CreateTexture(nil, "BACKGROUND")
+    b.edge:SetPoint("TOPLEFT", -1, 1); b.edge:SetPoint("BOTTOMRIGHT", 1, -1)
+    b.edge:SetColorTexture(0.35, 1, 0.45, 1)
     b.glow = b:CreateTexture(nil, "BACKGROUND", nil, -1)
     b.glow:SetTexture("Interface\\Buttons\\UI-ActionButton-Border")
     b.glow:SetBlendMode("ADD")
@@ -264,7 +339,7 @@ function PL.BuffIcon(f)
         local a = ag:CreateAnimation("Alpha")
         a:SetFromAlpha(1); a:SetToAlpha(0.4); a:SetDuration(0.7)
         b.glowAnim = ag
-        b:SetScript("OnShow", function() ag:Play() end)
+        b:SetScript("OnShow", function() if b.pulse then ag:Play() end end)
         b:SetScript("OnHide", function() ag:Stop() end)
     end
     local ok, cd = pcall(CreateFrame, "Cooldown", nil, b, "CooldownFrameTemplate")
@@ -298,7 +373,7 @@ end
 -- ---------------------------------------------------------------- the editor (Settings > Nameplates)
 local K_UNITS = 1.25     -- one of the game's units, in the editor's pixels
 local BOTTOM_U = 50      -- the bar's middle: this far over the editor's bottom (units)
-local function Copy(L) return { p = L.p, x = L.x, y = L.y, s = L.s, g = L.g } end
+local function Copy(L) return { p = L.p, x = L.x, y = L.y, s = L.s, g = L.g, fx = L.fx, fc = L.fc } end
 -- a group's box (units, from the bar's middle) for a place: left, right, bottom, top and its own spot
 function PL.Box(L, n)
     local px, py = PL.PointXY(L.p)
@@ -384,7 +459,7 @@ local SAMPLE_TEX = {
     cds = { "Interface\\Icons\\Ability_Kick", "Interface\\Icons\\Spell_Shadow_MindSteal", "Interface\\Icons\\Ability_Vanish" },
     buffs = { "Interface\\Icons\\Spell_Holy_SealOfValor", "Interface\\Icons\\Spell_Holy_SealOfProtection" },
 }
-local EDGES = { pots = { 0.25, 0.85, 1 }, cds = { 1, 0.25, 0.2 }, buffs = { 0.35, 1, 0.45 } }
+local WARRIOR = { 0.78, 0.61, 0.43 }
 
 -- The drawn nameplate and WatchX's groups on it. parent: the settings page; x, y: its top left there; w: its width.
 -- Returns its height and a function that reads the groups again (a profile switched).
@@ -457,7 +532,7 @@ function PL.BuildEditor(parent, x, y, w)
     status:SetWidth(w)
     status:SetJustifyH("LEFT")
     local HELP = "|cffffd100Drag|r a group where you want it · |cffffd100the wheel|r over it: its size · "
-        .. "|cffffd100right-click|r: which way it grows, or back to normal. Grey: the game's own – they stay where the game puts them."
+        .. "|cffffd100right-click|r: a glow round it, its colour, which way it grows. Grey: the game's own – they stay where the game puts them."
     status:SetText(HELP)
 
     local groups = {}
@@ -481,6 +556,7 @@ function PL.BuildEditor(parent, x, y, w)
             if g.name == "class" then   -- (a stance on it, as on a warrior)
                 PL.StanceIn(ic, "Interface\\Icons\\Ability_Warrior_DefensiveStance", ic.tex, L.s * k)
             end
+            PL.Effect(ic, g.name, L.s * k, g.name == "class", g.name == "class" and WARRIOR or nil)
         end
         g.box = { left, right, bottom, top }
     end
@@ -527,6 +603,25 @@ function PL.BuildEditor(parent, x, y, w)
     end
     local function Menu(g)
         local items = {}
+        local fx, fc = PL.FxOf(g.name)
+        local function pick(field, v, text)
+            items[#items + 1] = { (((field == "fx" and fx or fc) == v) and ns.PICK_TICK or ns.PICK_NONE) .. text, function()
+                g.L[field] = v
+                PL.Set(g.name, g.L); g.L = Copy(PL.Get(g.name)); Paint(g); Say(g)
+            end }
+        end
+        items[#items + 1] = { "ROUND THEM", head = true }
+        for _, o in ipairs(PL.FX) do pick("fx", o[1], o[2]) end
+        items[#items + 1] = { "COLOUR", head = true }
+        for _, o in ipairs(PL.FC) do
+            if o[1] == "own" then
+                pick("fc", "own", g.name == "class" and "Normal – the class's colour"
+                    or ("Normal – " .. PL.OWN_WORD[g.name] .. " edge, gold glow"))
+            else
+                pick("fc", o[1], ("|cff%02x%02x%02x%s|r"):format(o[3] * 255, o[4] * 255, o[5] * 255, o[2]))
+            end
+        end
+        items[#items + 1] = { "", head = true }
         local function grow(v, text)
             items[#items + 1] = { ((g.L.g == v) and ns.PICK_TICK or ns.PICK_NONE) .. text, function()
                 local n = PL.SAMPLE[g.name]
@@ -563,12 +658,6 @@ function PL.BuildEditor(parent, x, y, w)
         g.icons = {}
         for i = 1, PL.SAMPLE[gname] do
             local ic = CreateFrame("Frame", nil, g)
-            local col = EDGES[gname]
-            if col then
-                local e = ic:CreateTexture(nil, "BACKGROUND")
-                e:SetPoint("TOPLEFT", -1, 1); e:SetPoint("BOTTOMRIGHT", 1, -1)
-                e:SetColorTexture(col[1], col[2], col[3], 1)
-            end
             ic.tex = ic:CreateTexture(nil, "ARTWORK")
             ic.tex:SetAllPoints()
             ic.tex:SetTexture(SAMPLE_TEX[gname][i])

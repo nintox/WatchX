@@ -15633,14 +15633,14 @@ end
 local function UpdatePlate(unit, fresh)
     local plate = PlateFor(unit)
     if not plate then return end
-    local d, coords, friendly, hostile = db(), nil, false, false
+    local d, coords, friendly, hostile, cls = db(), nil, false, false, nil
     if Readable(UnitIsPlayer(unit)) == true and Readable(UnitIsUnit(unit, "player")) ~= true then
         hostile = ns.IsHostilePlayer(unit)
         friendly = not hostile
         if (hostile and d.plateIcons) or (friendly and d.plateFriendly) or ns.PlateDemoFor(unit) then
             local _, class = UnitClass(unit)
             class = Readable(class)
-            if type(class) == "string" then coords = (CLASS_ICON_TCOORDS and CLASS_ICON_TCOORDS[class]) or CLASS_COORDS[class] end
+            if type(class) == "string" then coords = (CLASS_ICON_TCOORDS and CLASS_ICON_TCOORDS[class]) or CLASS_COORDS[class]; cls = class end
         end
     end
     ns.PlateGameBuffs(plate, hostile and d.plateHideBuffs == true)
@@ -15680,6 +15680,8 @@ local function UpdatePlate(unit, fresh)
     f.kosRing:SetShown(kos)
     f.skull:SetShown(kos)
     f.class:SetTexCoord(coords[1], coords[2], coords[3], coords[4])
+    local cc = RAID_CLASS_COLORS and RAID_CLASS_COLORS[cls or "WARRIOR"]
+    ns.PlateLayout.Effect(f, "class", size, true, cc and { cc.r, cc.g, cc.b } or nil)   -- (round it: as picked)
     f.heal:SetShown(isPlayer and d.plateHealer ~= false and ns.IsHealer(ns.PlayerKey(unit), unit) == true)
     if fresh and d.plateStance ~= false then ns.Safe("stance", ns.ScanStance, unit, true) end   -- (friend or foe)
     ns.PaintPlateExtras(f, unit, hostile)
@@ -15719,12 +15721,8 @@ function ns.PaintPlateExtras(f, unit, hostile)
             local tex = C_Spell and C_Spell.GetSpellTexture and Readable(C_Spell.GetSpellTexture(p.spell))
             b.icon:SetTexture(tex or "Interface\\Icons\\INV_Potion_51")
             if b.cd and b.key ~= p.untilT then b.key = p.untilT; b.cd:SetCooldown(p.untilT - p.dur, p.dur) end
-            local glow = ns.PotionGlows(p.label)
-            if glow ~= b.glow:IsShown() then
-                b.glow:SetShown(glow)
-                if b.glowAnim then if glow then b.glowAnim:Play() else b.glowAnim:Stop() end end
-            end
-            PL.Place(b, "pots", i, np, under, plate)
+            -- round it: as picked (Settings > Nameplates, right-click); one you've marked important pulses gold anyway
+            PL.Effect(b, "pots", PL.Place(b, "pots", i, np, under, plate).s, false, nil, ns.PotionGlows(p.label))
             b:Show()
         elseif b then
             b:Hide()
@@ -15739,7 +15737,7 @@ function ns.PaintPlateExtras(f, unit, hostile)
         local c, b = cds[i], f.cds[i]
         if c and i <= n then
             if not b then b = ns.PlateCdIcon(f); f.cds[i] = b end
-            PL.Place(b, "cds", i, n, under, plate)
+            PL.Effect(b, "cds", PL.Place(b, "cds", i, n, under, plate).s)
             local okT, tex = pcall(C_Spell and C_Spell.GetSpellTexture or function() end, c.spell)
             b.icon:SetTexture(okT and Readable(tex) or "Interface\\Icons\\INV_Misc_QuestionMark")
             if b.cd and b.key ~= c.untilT then b.key = c.untilT; b.cd:SetCooldown(c.untilT - c.dur, c.dur) end
@@ -15757,7 +15755,7 @@ function ns.PaintPlateExtras(f, unit, hostile)
         local q, b = buffs[i], f.buffs[i]
         if q and i <= nb then
             if not b then b = PL.BuffIcon(f); f.buffs[i] = b end
-            PL.Place(b, "buffs", i, nb, under, plate)
+            PL.Effect(b, "buffs", PL.Place(b, "buffs", i, nb, under, plate).s)
             b.icon:SetTexture(PL.Texture(q))
             if b.cd and b.key ~= q.untilT then b.key = q.untilT; b.cd:SetCooldown(q.untilT - q.dur, q.dur) end
             b.spell = q.label
@@ -15783,9 +15781,9 @@ function ns.PlateCdIcon(f)
     b.icon = b:CreateTexture(nil, "ARTWORK")
     b.icon:SetAllPoints()
     b.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-    local edge = b:CreateTexture(nil, "BACKGROUND")
-    edge:SetPoint("TOPLEFT", -1, 1); edge:SetPoint("BOTTOMRIGHT", 1, -1)
-    edge:SetColorTexture(1, 0.25, 0.2, 1)
+    b.edge = b:CreateTexture(nil, "BACKGROUND")
+    b.edge:SetPoint("TOPLEFT", -1, 1); b.edge:SetPoint("BOTTOMRIGHT", 1, -1)
+    b.edge:SetColorTexture(1, 0.25, 0.2, 1)
     local ok, cd = pcall(CreateFrame, "Cooldown", nil, b, "CooldownFrameTemplate")
     if ok and cd then
         cd:SetAllPoints()
@@ -16129,9 +16127,9 @@ function ns.PlatePotIcon(f, i)
     b.icon = b:CreateTexture(nil, "ARTWORK")
     b.icon:SetAllPoints()
     b.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-    local edge = b:CreateTexture(nil, "BACKGROUND")
-    edge:SetPoint("TOPLEFT", -1, 1); edge:SetPoint("BOTTOMRIGHT", 1, -1)
-    edge:SetColorTexture(0.25, 0.85, 1, 1)
+    b.edge = b:CreateTexture(nil, "BACKGROUND")
+    b.edge:SetPoint("TOPLEFT", -1, 1); b.edge:SetPoint("BOTTOMRIGHT", 1, -1)
+    b.edge:SetColorTexture(0.25, 0.85, 1, 1)
     local ok, cd = pcall(CreateFrame, "Cooldown", nil, b, "CooldownFrameTemplate")
     if ok and cd then
         cd:SetAllPoints()
@@ -23344,7 +23342,7 @@ do (function()
                   "|cffffd100Right-click the title, or its gear|r – Unlock bars, to move them all",
                   "|cffffd100Hover a row|r – everything WatchX knows about them",
                   "|cffffd100/wx cds|r – the enemy cooldowns bar: a test · |cffffd100Settings > Enemy cooldowns|r – which ones, their time, how long they stay",
-                  "|cffffd100/wx plates test|r – the nameplate icons on your target · |cffffd100Settings > Nameplates|r – drag them where you want them" },
+                  "|cffffd100/wx plates test|r – the nameplate icons on your target · |cffffd100Settings > Nameplates|r – drag them where you want them, right-click one: a glow round it" },
           ticks = {
             Tick("Show the Enemies list", "the enemy players around you", function() return db().nearby end, function(v) ns.SetNearby(v) end),
             Tick("Under the mini bar", "they move and grow together", function() return db().nearbyAttach ~= false end,
@@ -23854,7 +23852,9 @@ end)() end
 do (function()
     local NEWS = {   -- newest first
         { v = "2.51.4", items = {
-            { "Nameplates: put the icons where you want", "Settings > Nameplates draws a nameplate with WatchX's icons on it – the class icon, the potions they drink, the cooldowns they've used and the buffs on them. Drag each group where you want it: put beside another, it sits right beside it, level with it. The wheel over it makes it bigger or smaller, right-click: which way it grows, or back to normal. The game's own parts are drawn grey round it, so you see what you'd cover. \"Test on your target\" shows them on a real nameplate. A warrior's stance and a druid's form now show on their class icon itself – a small round icon on its top right quarter, so you see the class and the stance at once.",
+            { "Nameplates: put the icons where you want", "Settings > Nameplates draws a nameplate with WatchX's icons on it – the class icon, the potions they drink, the cooldowns they've used and the buffs on them. Drag each group where you want it: put beside another, it sits right beside it, level with it. The wheel over it makes it bigger or smaller, right-click: a glow round it, its colour, which way it grows, or back to normal. The game's own parts are drawn grey round it, so you see what you'd cover. \"Test on your target\" shows them on a real nameplate. A warrior's stance and a druid's form now show on their class icon itself – a small round icon on its top right quarter, so you see the class and the stance at once.",
+              "Interface\\Icons\\INV_Misc_Head_Human_01", function() if ns.OpenWindow then ns.OpenWindow("plates") end end },
+            { "Nameplates: a glow round the icons you want", "Right-click a group in Settings > Nameplates – the class icon, the potions, the cooldowns or the buffs on them: nothing round its icons, an edge, an edge and a glow, or an edge and a pulsing glow. In their normal colours, or gold, red, green, blue or white. The class icon gets a round glow. A potion you've marked important still pulses gold.",
               "Interface\\Icons\\INV_Misc_Head_Human_01", function() if ns.OpenWindow then ns.OpenWindow("plates") end end },
             { "Buffs on them, on their nameplates", "A buff you follow on an enemy player – Blessing of Freedom, Blessing of Protection, Ice Block, Evasion, Barkskin … – shows big on their nameplate, with a glow and the seconds it has left, whoever gave it. In a fight too: the game still tells WatchX of their buffs then. Gone at once when it's dispelled. The game itself shows two of their buffs at most, small. Pick which in Settings > Nameplates.",
               "Interface\\Icons\\Spell_Holy_SealOfValor", function() if ns.OpenWindow then ns.OpenWindow("plates") end end },
