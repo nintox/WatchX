@@ -5886,6 +5886,8 @@ function ns.BuildNearbySettings()
         function() return db().plateBuffs ~= false end, function(v) db().plateBuffs = v; ns.UpdatePlates() end)
     check("Hide the game's buffs on enemy players", "the game's buff icons left of their health bar (Arcane Intellect …) – mobs and friends keep them",
         function() return db().plateHideBuffs == true end, function(v) db().plateHideBuffs = v; ns.UpdatePlates() end)
+    check("Hide the game's stun icon", "a stun, root or silence on them, right of their health bar – or drag it, size it, glow it below",
+        function() return db().plateHideCC == true end, function(v) db().plateHideCC = v or nil; ns.UpdatePlates(); if P.size then P.size() end end)
     check("Ranged mobs marked", "an amber sight (shoots, throws) or a violet spark (casts) right before a mob's name on its nameplate – the ones that won't come to you  ·  /wx ranged",
         function() return db().mobRange ~= false end, function(v) if ns.MobRange then ns.MobRange.Set(v) else db().mobRange = v end end)
     -- where each group goes and how big: dragged on a drawn nameplate (PlateLayout.lua)
@@ -15644,6 +15646,7 @@ local function UpdatePlate(unit, fresh)
         end
     end
     ns.PlateGameBuffs(plate, hostile and d.plateHideBuffs == true)
+    ns.Safe("the game's stun icon", ns.PlateLayout.GameCC, plate)   -- (any plate: moved, glowing or hidden as you've chosen)
     local isPlayer = coords ~= nil
     if not coords and ns.PlateDemoFor(unit) then   -- (/wx plates test on a mob: a stand-in icon)
         coords = (CLASS_ICON_TCOORDS and CLASS_ICON_TCOORDS.WARRIOR) or CLASS_COORDS.WARRIOR
@@ -23357,6 +23360,8 @@ do (function()
                 function(v) db().plateBuffs = v; if ns.UpdatePlates then ns.UpdatePlates() end end),
             Tick("Hide the game's buffs on enemy players", "the icons left of their health bar (Arcane Intellect …)", function() return db().plateHideBuffs == true end,
                 function(v) db().plateHideBuffs = v; if ns.UpdatePlates then ns.UpdatePlates() end end),
+            Tick("Hide the game's stun icon", "a stun or root on them, right of their health bar", function() return db().plateHideCC == true end,
+                function(v) db().plateHideCC = v or nil; if ns.UpdatePlates then ns.UpdatePlates() end end),
             Tick("Nameplates from farther away", "as far as the game allows – you see them sooner", function() return db().plateFar ~= false end,
                 function(v) db().plateFar = v; ns.Safe("far plates", ns.FarPlates) end),
             Tick("Enemy cooldowns bar", "the ones they've used – Ice Block, Blind, Kick … – each until it's back", function() return db().enemyCds ~= false end,
@@ -23856,6 +23861,8 @@ do (function()
               "Interface\\Icons\\INV_Misc_Head_Human_01", function() if ns.OpenWindow then ns.OpenWindow("plates") end end },
             { "Nameplates: a glow round the icons you want", "Right-click a group in Settings > Nameplates – the class icon, the potions, the cooldowns or the buffs on them: nothing round its icons, an edge, an edge and a glow, or an edge and a pulsing glow. In their normal colours, or gold, red, green, blue or white. The class icon gets a round glow. A potion you've marked important still pulses gold.",
               "Interface\\Icons\\INV_Misc_Head_Human_01", function() if ns.OpenWindow then ns.OpenWindow("plates") end end },
+            { "The game's stun icon: move it, glow it or hide it", "The game's own icon of a stun, root or silence on them – right of their health bar, its seconds in red – is now in Settings > Nameplates with WatchX's icons: drag it where you want it, the wheel makes it bigger or smaller, right-click: an edge or a (pulsing) glow round it, or hide it. It's the game's own, so it knows in a fight too. Until you move it, it stays where the game puts it.",
+              "Interface\\Icons\\Ability_CheapShot", function() if ns.OpenWindow then ns.OpenWindow("plates") end end },
             { "Buffs on them, on their nameplates", "A buff you follow on an enemy player – Blessing of Freedom, Blessing of Protection, Ice Block, Evasion, Barkskin … – shows big on their nameplate, with a glow and the seconds it has left, whoever gave it. In a fight too: the game still tells WatchX of their buffs then. Gone at once when it's dispelled. The game itself shows two of their buffs at most, small. Pick which in Settings > Nameplates.",
               "Interface\\Icons\\Spell_Holy_SealOfValor", function() if ns.OpenWindow then ns.OpenWindow("plates") end end },
             { "Trinkets stop your cast", "A trinket pressed while you cast – its button or its key – stops the cast and is used at once, as a /stopcasting macro would: the game won't use one mid-cast otherwise. A gear piece's Use: on the gear bar too (a Goblin Rocket Helmet). Off in Settings > Gear & trinkets (Stop your cast): the game's plain use again.",

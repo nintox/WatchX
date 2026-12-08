@@ -29,7 +29,7 @@ alerts on your phone. `/wx`
 - **Who killed you** – who was on you, and how much each dealt (`/wx death`)
 - **On the map** – KOS and WANTED players where they were last seen
 - **Tell your party, guild or friends** – a line when you spot a stealther, KOS or WANTED player
-- **Nameplate icons** – class, healers, KOS, potions, stances, cooldowns and the buffs on them (Blessing of Freedom, Ice Block …), each dragged where you want it on a drawn nameplate, with an edge or a (pulsing) glow round them in the colour you pick
+- **Nameplate icons** – class, healers, KOS, potions, stances, cooldowns and the buffs on them (Blessing of Freedom, Ice Block …), each dragged where you want it on a drawn nameplate, with an edge or a (pulsing) glow round them in the colour you pick; the game's own stun icon moved, glowing or hidden too
 - **Enemy cooldowns** – a bar of what they've used (Ice Block, Blind, Kick …) until it's back; pick which ones, their
   time (talents) and how long they stay
 - **Range to your target** – one block in its colour: blue melee, green in range, red dead zone (a hunter), grey out of range – the yards on it (your spells' reach and items', finer for every class); red on your action buttons and the cast bar when your target is out of reach

@@ -82,7 +82,7 @@ ex('NS.db.plateBuffs = nil; NS.UpdatePlates(); gone("nameplate1", 80)')
 
 # 5) the drawn nameplate in Settings > Nameplates
 ex('NS.OpenSettings(); NS.OpenWindow("plates")')
-check(ev('WatchXPlateEditor ~= nil and #WatchXPlateEditor.groups') == 4, "Settings > Nameplates: the drawn nameplate with WatchX's four groups")
+check(ev('WatchXPlateEditor ~= nil and #WatchXPlateEditor.groups') == 5, "Settings > Nameplates: the drawn nameplate with WatchX's four groups and the game's stun icon")
 check(ev('NS.PlateLayout.boxes and NS.PlateLayout.boxes["Blessing of Freedom"]:GetChecked()') is True, "…and which buffs, Blessing of Freedom ticked")
 check(ev('(function() for _, g in ipairs(WatchXPlateEditor.groups) do if g.name == "class" then return g.icons[1].stanceTex and g.icons[1].stanceTex:GetTexture() end end end)()')
       == "Interface\\Icons\\Ability_Warrior_DefensiveStance", "…the class icon with a stance in it, as a warrior's shows")
@@ -159,6 +159,75 @@ ex('NS.PlateLayout.Set("cds", nil); WatchXPlateEditor.Refresh()')
 ex('NS.PlateLayout.Set("cds", { p = "TOP", x = 0, y = 70, s = 20, g = "c" }); WatchXPlateEditor.Refresh()')
 ex('WatchXPlateEditor.reset:GetScript("OnClick")(WatchXPlateEditor.reset)')
 check(ev('NS.db.plateLayout') is None and ev('G("cds").L.y') != 70, "All back to normal")
+# the game's stun icon (its own frames on the plate): left where the game puts it until you move it; then yours, again each
+# time the game places or fills it; an edge / glow behind it; hidden if you choose; back where the game puts it
+ex(r'''
+hooksecurefunc = function(t, name, fn) local o = t[name]; t[name] = function(...) local r = { o(...) }; fn(...); return unpack(r) end end
+local uf = PLATES.nameplate1.UnitFrame
+uf.HealthBarsContainer = CreateFrame("Frame", nil, uf)
+AF = CreateFrame("Frame", nil, uf); uf.AurasFrame = AF
+AF.auraItemScale = 1
+LOC = CreateFrame("Frame", nil, AF); AF.LossOfControlFrame = LOC; LOC:SetSize(30, 30)
+LOC.AuraItemFrame = CreateFrame("Frame", nil, LOC); LOC.AuraItemFrame:SetSize(30, 30); LOC.AuraItemFrame:SetFrameLevel(10)
+LIST = CreateFrame("Frame", nil, AF); AF.CrowdControlListFrame = LIST
+DEBL = CreateFrame("Frame", nil, AF)
+CCI = CreateFrame("Frame", nil, LIST); CCI:SetSize(25, 25); CCI:SetFrameLevel(10)
+CCI:SetParent(LIST)
+LIST.GetChildren = function() if CCI:GetParent() == LIST then return CCI end end
+DEBL.GetChildren = function() if CCI:GetParent() == DEBL then return CCI end end
+function uf:UpdateControlAnchors(off)
+    LIST:ClearAllPoints(); LIST:SetPoint("LEFT", uf.HealthBarsContainer, "RIGHT", 5 + (off or 0), 0)
+    LOC:SetPoint("LEFT", uf.HealthBarsContainer, "RIGHT", 5 + (off or 0), 0)
+end
+function AF:RefreshLossOfControl() LOC:SetScale(1) end
+function AF:RefreshList(lf) end
+uf:UpdateControlAnchors(0)
+NS.UpdatePlates()
+''')
+check(ev('(select(1, LOC:GetPoint(1)))') == "LEFT" and ev('select(2, LOC:GetPoint(1)) == PLATES.nameplate1.UnitFrame.HealthBarsContainer')
+      and ev('LOC:GetAlpha() ~= 0'), "the game's stun icon: where the game puts it, untouched")
+check(ev('#G("cc").icons') == 1 and ev('G("cc").box[1]') == 108, "…in the drawing: right of the bar, as the game has it (%s)" % ev('G("cc").box[1]'))
+ex(r'''
+CX, CY = 0, 0
+local g = G("cc")
+g:GetScript("OnMouseDown")(g, "LeftButton"); g:GetScript("OnMouseUp")(g, "LeftButton")
+''')
+check(ev('NS.db.plateLayout == nil') and ev('(select(1, LOC:GetPoint(1)))') == "LEFT", "a click on it: still the game's place")
+ex(r'''
+local g = G("cc")
+g:GetScript("OnMouseDown")(g, "LeftButton")
+CY = 40 * 1.25
+g:GetScript("OnUpdate")(g)
+g:GetScript("OnMouseUp")(g, "LeftButton")
+''')
+C = 'NS.db.plateLayout.cc'
+check(ev(C + '.m') is True and ev('(G("cc").box[3] + G("cc").box[4]) / 2') == 40, "dragged up: yours (%s)" % ev('(G("cc").box[3] + G("cc").box[4]) / 2'))
+check(ev('(select(1, LOC:GetPoint(1)))') == "CENTER" and ev('select(2, LOC:GetPoint(1)) == HB') and ev('(select(3, LOC:GetPoint(1)))') == ev(C + '.p')
+      and ev('(select(5, LOC:GetPoint(1)))') == ev(C + '.y') and ev('(select(4, LOC:GetPoint(1)))') == ev(C + '.x'), "…the game's icon on a player there at once")
+check(ev('(select(1, LIST:GetPoint(1)))') == "LEFT" and abs(ev('(select(5, LIST:GetPoint(1)))') - ev(C + '.y') / 1.2) < 0.001
+      and abs(ev('(select(4, LIST:GetPoint(1)))') - (ev(C + '.x') - 15) / 1.2) < 0.001 and abs(ev('LIST:GetScale()') - 1.2) < 0.001,
+      "…the ones on a mob too (its first icon's middle there, the game's 25 made 30)")
+ex('PLATES.nameplate1.UnitFrame:UpdateControlAnchors(0)')
+check(ev('(select(1, LOC:GetPoint(1)))') == "CENTER" and ev('LOC:GetNumPoints()') == 1, "the game places it again: yours again at once")
+ex('local g = G("cc"); g:GetScript("OnMouseWheel")(g, 1)')
+check(ev('(LOC:GetWidth())') == 32 and abs(ev('LIST:GetScale()') - 32 / 25) < 0.001, "the wheel: bigger, on the plate too")
+ex('CLICK("cc", "An edge and a pulsing glow")')
+check(ev('LOC.AuraItemFrame.wxFx and LOC.AuraItemFrame.wxFx:IsShown() and LOC.AuraItemFrame.wxFx.glow:IsShown()'), "right-click: a pulsing glow round it")
+check(ev('LOC.AuraItemFrame.wxFx:GetFrameLevel()') == 9, "…behind the icon, shown with it")
+check(ev('CCI.wxFx and CCI.wxFx:IsShown() and CCI.wxFx.edge:IsShown()'), "…a mob's too")
+ex('CCI:SetParent(DEBL); AF:RefreshList(DEBL)')
+check(not ev('CCI.wxFx:IsShown()'), "its icon a debuff now (the game reuses them): no glow on it")
+ex('CCI:SetParent(LIST); AF:RefreshList(LIST)')
+check(ev('CCI.wxFx:IsShown()'), "…a stun again: the glow again")
+ex('CLICK("cc", "Hide the game\'s stun icon")')
+check(ev('NS.db.plateHideCC') is True and ev('LOC:GetAlpha()') == 0 and ev('LIST:GetAlpha()') == 0, "right-click: hide it – gone, on players and mobs")
+check(ev('G("cc").icons[1]:GetAlpha()') == 0.3, "…faint in the drawing")
+ex('CLICK("cc", "Hide the game\'s stun icon")')
+check(ev('NS.db.plateHideCC') is None and ev('LOC:GetAlpha()') == 1, "…and back")
+ex('CLICK("cc", "Back to normal")')
+check(ev('(select(1, LOC:GetPoint(1)))') == "LEFT" and ev('select(2, LOC:GetPoint(1)) == PLATES.nameplate1.UnitFrame.HealthBarsContainer')
+      and ev('(LOC:GetWidth())') == 30 and ev('LIST:GetScale()') == 1 and not ev('LOC.AuraItemFrame.wxFx:IsShown()'),
+      "back to normal: where the game puts it, its size, nothing round it")
 # the old settings are where it starts: your old class icon size and up / down
 ex('NS.db.plateSize = 22; NS.db.plateY = 8')
 d = 'NS.PlateLayout.Get("class")'

@@ -18,11 +18,11 @@ local function Plain(v) if issecretvalue and v ~= nil and issecretvalue(v) then 
 PL.BAR_W, PL.BAR_H, PL.BAR_TOP = 206, 12, 38
 PL.GAP = 3          -- between two icons of a group
 PL.MAX_BUFFS = 4    -- buffs on one nameplate at most
-PL.GROUPS = { "class", "pots", "cds", "buffs" }
+PL.GROUPS = { "class", "pots", "cds", "buffs", "cc" }
 PL.NAMES = { class = "Class icon – a warrior's stance on it", pots = "Potions they drink", cds = "Cooldowns they've used",
-    buffs = "Buffs on them" }
-PL.SAMPLE = { class = 1, pots = 2, cds = 3, buffs = 2 }   -- how many each shows in the editor
-local SIZE = { class = { 12, 48 }, pots = { 10, 48 }, cds = { 10, 48 }, buffs = { 10, 48 } }
+    buffs = "Buffs on them", cc = "The game's stun icon – a stun, root or silence on them" }
+PL.SAMPLE = { class = 1, pots = 2, cds = 3, buffs = 2, cc = 1 }   -- how many each shows in the editor
+local SIZE = { class = { 12, 48 }, pots = { 10, 48 }, cds = { 10, 48 }, buffs = { 10, 48 }, cc = { 16, 48 } }
 function PL.SizeRange(name) local r = SIZE[name] or SIZE.pots return r[1], r[2] end
 
 -- Where on the health bar a group hangs from: its left, middle or right third, and over, beside or under it.
@@ -69,6 +69,8 @@ function PL.Default(d)
         t.pots = { p = "TOP", x = ox + s / 2 + 4 + ps / 2, y = top + s / 2, s = ps, g = "r" }
         t.cds = { p = "TOP", x = ox, y = top + s + 4 + ps / 2, s = ps, g = "c" }
     end
+    -- the game's stun icon: right of the bar, where the game puts it (its 30)
+    t.cc = { p = "RIGHT", x = 5 + 15, y = 0, s = 30, g = "r" }
     -- the buffs: right of the bar, clear of the game's own stun icon there – as big as the class icon
     t.buffs = { p = "RIGHT", x = 39 + s / 2, y = 0, s = s, g = "r" }
     return t
@@ -78,14 +80,14 @@ end
 -- and a pulsing glow (the game's animation, no Lua each frame) – in their normal colours or one you pick.
 PL.FX = { { "none", "Nothing round them" }, { "edge", "An edge" }, { "glow", "An edge and a glow" },
     { "pulse", "An edge and a pulsing glow" } }
-PL.FX_START = { class = "none", pots = "edge", cds = "edge", buffs = "pulse" }   -- (as they've always looked)
+PL.FX_START = { class = "none", pots = "edge", cds = "edge", buffs = "pulse", cc = "none" }   -- (as they've always looked)
 PL.FC = { { "own" }, { "gold", "Gold", 1, 0.8, 0.25 }, { "red", "Red", 1, 0.25, 0.2 }, { "green", "Green", 0.35, 1, 0.45 },
     { "blue", "Blue", 0.25, 0.85, 1 }, { "white", "White", 1, 1, 1 } }
-PL.OWN_WORD = { class = "the class's colour", pots = "blue", cds = "red", buffs = "green" }
+PL.OWN_WORD = { class = "the class's colour", pots = "blue", cds = "red", buffs = "green", cc = "red" }
 PL.FX_OK, PL.FC_OK = {}, {}
 for _, o in ipairs(PL.FX) do PL.FX_OK[o[1]] = true end
 for _, o in ipairs(PL.FC) do PL.FC_OK[o[1]] = true end
-local OWN = { pots = { 0.25, 0.85, 1 }, cds = { 1, 0.25, 0.2 }, buffs = { 0.35, 1, 0.45 } }
+local OWN = { pots = { 0.25, 0.85, 1 }, cds = { 1, 0.25, 0.2 }, buffs = { 0.35, 1, 0.45 }, cc = { 1, 0.25, 0.2 } }
 local GOLD = { 1, 0.8, 0.25 }
 local function Picked(v)
     for _, c in ipairs(PL.FC) do if c[1] == v and c[3] then return { c[3], c[4], c[5] } end end
@@ -157,7 +159,7 @@ local function Clean(own, def, name)
     local g = own.g
     return { p = PL.POINTS[own.p] and own.p or def.p, x = tonumber(own.x) or def.x, y = tonumber(own.y) or def.y,
         s = math.max(lo, math.min(hi, tonumber(own.s) or def.s)), g = (g == "l" or g == "r" or g == "c") and g or def.g,
-        fx = PL.FX_OK[own.fx] and own.fx or nil, fc = PL.FC_OK[own.fc] and own.fc or nil }
+        fx = PL.FX_OK[own.fx] and own.fx or nil, fc = PL.FC_OK[own.fc] and own.fc or nil, m = own.m == true or nil }
 end
 function PL.All()
     local d = db() or {}
@@ -180,7 +182,7 @@ function PL.Set(name, L)
     if not d then return end
     if L then
         if type(d.plateLayout) ~= "table" then d.plateLayout = {} end
-        d.plateLayout[name] = { p = L.p, x = Round(L.x), y = Round(L.y), s = L.s, g = L.g, fx = L.fx, fc = L.fc }
+        d.plateLayout[name] = { p = L.p, x = Round(L.x), y = Round(L.y), s = L.s, g = L.g, fx = L.fx, fc = L.fc, m = L.m }
     elseif type(d.plateLayout) == "table" then
         d.plateLayout[name] = nil
         if not next(d.plateLayout) then d.plateLayout = nil end
@@ -370,10 +372,105 @@ function PL.Seen(q)
     end)
 end
 
+-- ---------------------------------------------------------------- the game's stun icon
+-- The game's own icon of a stun, root or silence on them (a player: one, right of the health bar; a mob: up to two
+-- there) – the only one that knows it in a fight. Left where the game puts it until you drag or size it in Settings >
+-- Nameplates; then moved there, again each time the game places or fills it. Hidden if you choose (Hide the game's
+-- stun icon); an edge or glow round it as picked – behind it, shown with it.
+local function ES(f) return tonumber(f and f.GetEffectiveScale and Plain(f:GetEffectiveScale())) or 1 end
+local function CCFx(item, want)
+    if not (item and item.GetWidth) then return end
+    local fx = item.wxFx
+    if not fx then
+        if not want then return end
+        fx = CreateFrame("Frame", nil, item)
+        fx:SetAllPoints(item)
+        item.wxFx = fx
+    end
+    fx:SetFrameLevel(math.max(0, (tonumber(Plain(item:GetFrameLevel())) or 1) - 1))   -- (behind the icon)
+    fx:SetShown(want)
+    if want then PL.Effect(fx, "cc", tonumber(Plain(item:GetWidth())) or 25) end
+end
+-- its edge / glow, as picked: the one on a player, the ones on a mob
+local function CCEffects(af)
+    local want = (db() or {}).plateHideCC ~= true and PL.FxOf("cc") ~= "none"
+    local loc, list = af.LossOfControlFrame, af.CrowdControlListFrame
+    if loc and loc.AuraItemFrame then CCFx(loc.AuraItemFrame, want) end
+    if list and list.GetChildren and (want or af.wxFxUsed) then
+        for _, it in ipairs({ list:GetChildren() }) do CCFx(it, want) end
+        if want then af.wxFxUsed = true end
+    end
+end
+function PL.GameCC(plate)
+    local uf = type(plate) == "table" and type(plate.UnitFrame) == "table" and plate.UnitFrame or nil
+    local af = uf and type(uf.AurasFrame) == "table" and uf.AurasFrame or nil
+    if not af then return end
+    local loc, list = af.LossOfControlFrame, af.CrowdControlListFrame
+    if not af.wxCC and hooksecurefunc then   -- once: after the game places or fills it, as you've put it again
+        af.wxCC = true
+        local function again() if ns.Safe then ns.Safe("the game's stun icon", PL.GameCC, plate) end end
+        if type(uf.UpdateControlAnchors) == "function" then
+            hooksecurefunc(uf, "UpdateControlAnchors", function()
+                if list and list.GetPoint then af.wxHome = { list:GetPoint(1) } end   -- (where the game puts it)
+                again()
+            end)
+        end
+        if type(af.RefreshLossOfControl) == "function" then hooksecurefunc(af, "RefreshLossOfControl", again) end
+        if type(af.RefreshList) == "function" then
+            hooksecurefunc(af, "RefreshList", function(_, lf)
+                if lf == list then
+                    if af.wxFxUsed or PL.FxOf("cc") ~= "none" then ns.Safe("the game's stun icon", CCEffects, af) end
+                elseif af.wxFxUsed and lf and lf.GetChildren then   -- (one of its icons a debuff now: no glow)
+                    for _, it in ipairs({ lf:GetChildren() }) do if it.wxFx then it.wxFx:Hide() end end
+                end
+            end)
+        end
+    end
+    local d = db() or {}
+    local hide = d.plateHideCC == true
+    for _, f in ipairs({ loc or false, list or false }) do
+        if f and f.SetAlpha then
+            if hide then f:SetAlpha(0); f.wxHidden = true
+            elseif f.wxHidden then f.wxHidden = nil; f:SetAlpha(1) end
+        end
+    end
+    local bar = (type(uf.healthBar) == "table" and uf.healthBar) or (type(uf.HealthBar) == "table" and uf.HealthBar)
+        or (type(uf.HealthBarsContainer) == "table" and uf.HealthBarsContainer) or nil
+    local L = PL.Get("cc")
+    if L.m and bar then   -- yours: where you've put it, as big
+        if not af.wxHome and list and list.GetPoint then af.wxHome = { list:GetPoint(1) } end
+        local bes = ES(bar)
+        if loc and loc.SetPoint then
+            local r = bes / ES(loc)
+            loc:ClearAllPoints()
+            loc:SetPoint("CENTER", bar, L.p, L.x * r, L.y * r)
+            loc:SetSize(L.s * r, L.s * r)
+        end
+        if list and list.SetPoint then   -- (its icons: the game's 25, its scale)
+            local item = 25 * (tonumber(Plain(af.auraItemScale)) or 1)
+            list:SetScale(math.max(0.2, L.s * bes / (item * ES(list.GetParent and list:GetParent() or af))))
+            local r = bes / ES(list)
+            list:ClearAllPoints()
+            list:SetPoint("LEFT", bar, L.p, (L.x - L.s / 2) * r, L.y * r)
+        end
+        af.wxMoved = true
+    elseif af.wxMoved then   -- back where the game puts it
+        af.wxMoved = nil
+        if loc and loc.SetSize then loc:SetSize(30, 30) end
+        if list and list.SetScale then list:SetScale(1) end
+        local h = af.wxHome
+        if h and h[1] then
+            if loc and loc.SetPoint then loc:ClearAllPoints(); loc:SetPoint(h[1], h[2], h[3], h[4], h[5]) end
+            if list and list.SetPoint then list:ClearAllPoints(); list:SetPoint(h[1], h[2], h[3], h[4], h[5]) end
+        end
+    end
+    CCEffects(af)
+end
+
 -- ---------------------------------------------------------------- the editor (Settings > Nameplates)
 local K_UNITS = 1.25     -- one of the game's units, in the editor's pixels
 local BOTTOM_U = 50      -- the bar's middle: this far over the editor's bottom (units)
-local function Copy(L) return { p = L.p, x = L.x, y = L.y, s = L.s, g = L.g, fx = L.fx, fc = L.fc } end
+local function Copy(L) return { p = L.p, x = L.x, y = L.y, s = L.s, g = L.g, fx = L.fx, fc = L.fc, m = L.m } end
 -- a group's box (units, from the bar's middle) for a place: left, right, bottom, top and its own spot
 function PL.Box(L, n)
     local px, py = PL.PointXY(L.p)
@@ -458,6 +555,7 @@ local SAMPLE_TEX = {
     pots = { "Interface\\Icons\\INV_Potion_04", "Interface\\Icons\\INV_Potion_95" },
     cds = { "Interface\\Icons\\Ability_Kick", "Interface\\Icons\\Spell_Shadow_MindSteal", "Interface\\Icons\\Ability_Vanish" },
     buffs = { "Interface\\Icons\\Spell_Holy_SealOfValor", "Interface\\Icons\\Spell_Holy_SealOfProtection" },
+    cc = { "Interface\\Icons\\Ability_CheapShot" },
 }
 local WARRIOR = { 0.78, 0.61, 0.43 }
 
@@ -520,8 +618,6 @@ function PL.BuildEditor(parent, x, y, w)
     Square(-hw - 47 - 37.5, 0, 24, "Interface\\Icons\\Spell_Holy_MagicalSentry")
     Label("the game's buffs (2 at most)", -hw - 72, -19)
     Square(-hw - 11, 0, 20, "Interface\\TargetingFrame\\UI-RaidTargetingIcon_1", true)
-    Square(hw + 5 + 15, 0, 28, "Interface\\Icons\\Ability_CheapShot")
-    Label("a stun on them", hw + 20, -21)
     -- a line it snapped to, while dragging
     local vline, hline = area:CreateTexture(nil, "OVERLAY"), area:CreateTexture(nil, "OVERLAY")
     vline:SetColorTexture(1, 0.82, 0, 0.6); hline:SetColorTexture(1, 0.82, 0, 0.6)
@@ -557,6 +653,7 @@ function PL.BuildEditor(parent, x, y, w)
                 PL.StanceIn(ic, "Interface\\Icons\\Ability_Warrior_DefensiveStance", ic.tex, L.s * k)
             end
             PL.Effect(ic, g.name, L.s * k, g.name == "class", g.name == "class" and WARRIOR or nil)
+            if g.name == "cc" then ic:SetAlpha((db() or {}).plateHideCC == true and 0.3 or 1) end   -- (hidden: faint)
         end
         g.box = { left, right, bottom, top }
     end
@@ -592,11 +689,20 @@ function PL.BuildEditor(parent, x, y, w)
         Say(g)
     end
     local function Stop(g)
-        if not g.drag then return end
-        Drag(g)
+        local d = g.drag
+        if not d then return end
+        local cx, cy = GetCursorPosition()
+        local sc = area:GetEffectiveScale() or 1
         g.drag = nil
         g:SetScript("OnUpdate", nil)
         vline:Hide(); hline:Hide()
+        if math.abs(cx / sc - d.x) < 1 and math.abs(cy / sc - d.y) < 1 then   -- a click: nothing moved
+            g.L = d.was
+            Paint(g)
+            return
+        end
+        g.drag = d; Drag(g); g.drag = nil
+        g.L.m = true
         PL.Set(g.name, g.L)
         g.L = Copy(PL.Get(g.name))   -- (as it's kept)
         Paint(g)
@@ -622,6 +728,15 @@ function PL.BuildEditor(parent, x, y, w)
             end
         end
         items[#items + 1] = { "", head = true }
+        if g.name == "cc" then
+            local hidden = (db() or {}).plateHideCC == true
+            items[#items + 1] = { (hidden and ns.PICK_TICK or ns.PICK_NONE) .. "Hide the game's stun icon", function()
+                local d = db()
+                if d then d.plateHideCC = (not hidden) or nil end
+                if ns.UpdatePlates then ns.Safe("nameplate icons", ns.UpdatePlates) end
+                Paint(g); Say(g)
+            end }
+        end
         local function grow(v, text)
             items[#items + 1] = { ((g.L.g == v) and ns.PICK_TICK or ns.PICK_NONE) .. text, function()
                 local n = PL.SAMPLE[g.name]
@@ -683,7 +798,7 @@ function PL.BuildEditor(parent, x, y, w)
             local sc = area:GetEffectiveScale() or 1
             local left, right, bottom, top = PL.Box(self.L, PL.SAMPLE[self.name])
             self.drag = { x = cx / sc, y = cy / sc, bx = (left + right) / 2, by = (bottom + top) / 2,
-                w = right - left, h = top - bottom }
+                w = right - left, h = top - bottom, was = Copy(self.L) }
             self:SetScript("OnUpdate", Drag)
         end)
         g:SetScript("OnMouseUp", function(self, button)
@@ -696,6 +811,7 @@ function PL.BuildEditor(parent, x, y, w)
             local s = math.max(lo, math.min(hi, self.L.s + (delta > 0 and 2 or -2)))
             if s == self.L.s then return end
             self.L.s = s
+            self.L.m = true   -- (yours now: the game's stun icon moved to it too)
             PL.Set(self.name, self.L)
             Paint(self); Say(self)
         end)
