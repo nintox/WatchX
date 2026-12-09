@@ -249,6 +249,37 @@ ex('CLICK("cc", "Back to normal")')
 check(ev('(select(1, LOC:GetPoint(1)))') == "LEFT" and ev('select(2, LOC:GetPoint(1)) == PLATES.nameplate1.UnitFrame.HealthBarsContainer')
       and ev('(LOC:GetWidth())') == 30 and ev('LIST:GetScale()') == 1 and not ev('LOC.AuraItemFrame.wxFx:IsShown()'),
       "back to normal: where the game puts it, its size, nothing round it")
+# the game won't let its nameplate's frames be measured at times ("Can't measure restricted regions" – an error to
+# whoever asks): no error out of WatchX – not from its hook, not in chat – and the icon still moved, sized and glowing
+ex(r"""
+RAWPOINT, RAWW = LOC.GetPoint, LOC.GetWidth
+local function no() error("Action[FrameMeasurement] failed because[Can't measure restricted regions]: attempted from: Frame:GetPoint().") end
+for _, f in ipairs({ LIST, LOC, CCI, LOC.AuraItemFrame, PLATES.nameplate1.UnitFrame.HealthBarsContainer }) do
+    f.GetPoint = no; f.GetWidth = no; f.GetHeight = no; f.GetEffectiveScale = no; f.GetRect = no
+end
+CHAT = {}; local oa = DEFAULT_CHAT_FRAME.AddMessage
+DEFAULT_CHAT_FRAME.AddMessage = function(self, m, ...) CHAT[#CHAT + 1] = tostring(m) return oa(self, m, ...) end
+OK1, ERR1 = pcall(PLATES.nameplate1.UnitFrame.UpdateControlAnchors, PLATES.nameplate1.UnitFrame, 0)
+""")
+check(ev('OK1') is True, "the game places it, its frames not to be measured: no error out of WatchX's hook (%s)" % ev('ERR1'))
+ex(r"""
+local g = G("cc")
+g:GetScript("OnMouseDown")(g, "LeftButton"); CY = 20 * 1.25; g:GetScript("OnUpdate")(g); g:GetScript("OnMouseUp")(g, "LeftButton")
+CLICK("cc", "An edge and a pulsing glow")
+OK2, ERR2 = pcall(PLATES.nameplate1.UnitFrame.UpdateControlAnchors, PLATES.nameplate1.UnitFrame, 0)
+OK3, ERR3 = pcall(AF.RefreshList, AF, LIST)
+OK4, ERR4 = pcall(AF.RefreshList, AF, DEBL)
+OK5, ERR5 = pcall(NS.PlateLayout.StunReport)
+""")
+check(ev('OK2 and OK3 and OK4 and OK5') is True, "…moved, glowing, filled, /wx stun: no error (%s %s %s %s)" % (ev('ERR2'), ev('ERR3'), ev('ERR4'), ev('ERR5')))
+check(ev('(select(1, RAWPOINT(LOC, 1)))') == "CENTER" and ev('select(2, RAWPOINT(LOC, 1)) == HB') and ev('RAWW(LOC)') == ev(C + '.s'),
+      "…still where you put it, as big (its scale the plate's)")
+check(ev('CCI.wxFx and CCI.wxFx:IsShown() and LOC.AuraItemFrame.wxFx:IsShown()'), "…the glow round it")
+check(not any("error" in str(m) for m in ev('CHAT').values()), "…nothing in chat")
+ex('CLICK("cc", "Back to normal")')
+check(ev('LIST:GetScale()') == 1 and ev('RAWW(LOC)') == 30, "back to normal: its size again, though it can't say where it was")
+for f in ("LIST", "LOC", "CCI", "LOC.AuraItemFrame", "PLATES.nameplate1.UnitFrame.HealthBarsContainer"):
+    ex('for _, k in ipairs({ "GetPoint", "GetWidth", "GetHeight", "GetEffectiveScale", "GetRect" }) do %s[k] = nil end' % f)
 # the old settings are where it starts: your old class icon size and up / down
 ex('NS.db.plateSize = 22; NS.db.plateY = 8')
 d = 'NS.PlateLayout.Get("class")'

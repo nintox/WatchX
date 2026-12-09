@@ -412,7 +412,24 @@ end
 -- there) – the only one that knows it in a fight. Left where the game puts it until you drag or size it in Settings >
 -- Nameplates; then moved there, again each time the game places or fills it. Hidden if you choose (Hide the game's
 -- stun icon); an edge or glow round it as picked – behind it, shown with it.
-local function ES(f) return tonumber(f and f.GetEffectiveScale and Plain(f:GetEffectiveScale())) or 1 end
+-- A nameplate's frames can't always be measured – the game refuses ("restricted regions") and calls it an error:
+-- every look at one through Try, nil when it says no.
+local function Pass(ok, ...) if ok then return ... end return nil end
+local function Try(f, m, ...)
+    local fn = type(f) == "table" and f[m]
+    if type(fn) ~= "function" then return nil end
+    return Pass(pcall(fn, f, ...))
+end
+local function ES(f) return tonumber(Plain(Try(f, "GetEffectiveScale"))) end
+local function Ratio(a, b)   -- (a's scale over b's – the same, as they're on one nameplate, if it can't say)
+    local x, y = ES(a), ES(b)
+    if x and y and y > 0 then return x / y end
+    return 1
+end
+local function Home(list)   -- where the game has put its icons: nil if it won't say
+    local h = { Try(list, "GetPoint", 1) }
+    if h[1] then return h end
+end
 local function CCFx(item, want)
     if not (item and item.GetWidth) then return end
     local fx = item.wxFx
@@ -422,9 +439,9 @@ local function CCFx(item, want)
         fx:SetAllPoints(item)
         item.wxFx = fx
     end
-    fx:SetFrameLevel(math.max(0, (tonumber(Plain(item:GetFrameLevel())) or 1) - 1))   -- (behind the icon)
+    fx:SetFrameLevel(math.max(0, (tonumber(Plain(Try(item, "GetFrameLevel"))) or 1) - 1))   -- (behind the icon)
     fx:SetShown(want)
-    if want then PL.Effect(fx, "cc", tonumber(Plain(item:GetWidth())) or 25) end
+    if want then PL.Effect(fx, "cc", tonumber(Plain(Try(item, "GetWidth"))) or 25) end
 end
 -- its edge / glow, as picked: the one on a player, the ones on a mob
 local function CCEffects(af)
@@ -446,7 +463,7 @@ function PL.GameCC(plate)
         local function again() if ns.Safe then ns.Safe("the game's stun icon", PL.GameCC, plate) end end
         if type(uf.UpdateControlAnchors) == "function" then
             hooksecurefunc(uf, "UpdateControlAnchors", function()
-                if list and list.GetPoint then af.wxHome = { list:GetPoint(1) } end   -- (where the game puts it)
+                af.wxHome = Home(list) or af.wxHome   -- (where the game puts it)
                 again()
             end)
         end
@@ -456,7 +473,7 @@ function PL.GameCC(plate)
                 if lf == list then
                     if af.wxFxUsed or PL.FxOf("cc") ~= "none" then ns.Safe("the game's stun icon", CCEffects, af) end
                 elseif af.wxFxUsed and lf and lf.GetChildren then   -- (one of its icons a debuff now: no glow)
-                    for _, it in ipairs({ lf:GetChildren() }) do if it.wxFx then it.wxFx:Hide() end end
+                    pcall(function() for _, it in ipairs({ lf:GetChildren() }) do if it.wxFx then it.wxFx:Hide() end end end)
                 end
             end)
         end
@@ -473,18 +490,17 @@ function PL.GameCC(plate)
         or (type(uf.HealthBarsContainer) == "table" and uf.HealthBarsContainer) or nil
     local L = PL.Get("cc")
     if L.m and bar then   -- yours: where you've put it, as big
-        if not af.wxHome and list and list.GetPoint then af.wxHome = { list:GetPoint(1) } end
-        local bes = ES(bar)
+        if not af.wxHome then af.wxHome = Home(list) end
         if loc and loc.SetPoint then
-            local r = bes / ES(loc)
+            local r = Ratio(bar, loc)
             loc:ClearAllPoints()
             loc:SetPoint("CENTER", bar, L.p, L.x * r, L.y * r)
             loc:SetSize(L.s * r, L.s * r)
         end
         if list and list.SetPoint then   -- (its icons: the game's 25, its scale)
             local item = 25 * (tonumber(Plain(af.auraItemScale)) or 1)
-            list:SetScale(math.max(0.2, L.s * bes / (item * ES(list.GetParent and list:GetParent() or af))))
-            local r = bes / ES(list)
+            list:SetScale(math.max(0.2, L.s * Ratio(bar, Try(list, "GetParent") or af) / item))
+            local r = Ratio(bar, list)
             list:ClearAllPoints()
             list:SetPoint("LEFT", bar, L.p, (L.x - L.s / 2) * r, L.y * r)
         end
@@ -520,10 +536,10 @@ function PL.StunReport()
         tostring(af.wxFxUsed == true)))
     local function One(label, f)
         if type(f) ~= "table" then say("  " .. label .. ": none") return end
-        local p, _, rp, x, y = f:GetPoint(1)
+        local p, _, rp, x, y = Try(f, "GetPoint", 1)
         say(("  %s: %s, alpha %.2f, scale %.2f, %dx%d, at %s %s %s %s"):format(label, f:IsShown() and "shown" or "hidden",
-            tonumber(Plain(f:GetAlpha())) or -1, tonumber(Plain(f:GetScale())) or -1, tonumber(Plain(f:GetWidth())) or -1,
-            tonumber(Plain(f:GetHeight())) or -1, tostring(p), tostring(rp), tostring(Plain(x)), tostring(Plain(y))))
+            tonumber(Plain(f:GetAlpha())) or -1, tonumber(Plain(f:GetScale())) or -1, tonumber(Plain(Try(f, "GetWidth"))) or -1,
+            tonumber(Plain(Try(f, "GetHeight"))) or -1, p and tostring(p) or "(the game won't say)", tostring(rp), tostring(Plain(x)), tostring(Plain(y))))
     end
     local loc, list = af.LossOfControlFrame, af.CrowdControlListFrame
     One("a player's (LossOfControlFrame)", loc)
@@ -538,7 +554,7 @@ function PL.StunReport()
         say(("    icons in it: %d"):format(#kids))
         for i, it in ipairs(kids) do
             say(("    %d: %s, level %s, %dx%d, our edge/glow: %s"):format(i, it:IsShown() and "shown" or "hidden",
-                tostring(Plain(it:GetFrameLevel())), tonumber(Plain(it:GetWidth())) or -1, tonumber(Plain(it:GetHeight())) or -1,
+                tostring(Plain(Try(it, "GetFrameLevel"))), tonumber(Plain(Try(it, "GetWidth"))) or -1, tonumber(Plain(Try(it, "GetHeight"))) or -1,
                 it.wxFx and (it.wxFx:IsShown() and ("shown, level " .. tostring(Plain(it.wxFx:GetFrameLevel()))) or "hidden") or "none"))
         end
     end

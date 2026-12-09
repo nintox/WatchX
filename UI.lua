@@ -23913,6 +23913,10 @@ end)() end
 -- Every new feature gets a line here, and a tick in the setup guide.
 do (function()
     local NEWS = {   -- newest first
+        { v = "2.51.5", items = {
+            { "Fix: an error as a nameplate shows", "At times the game won't let addons measure a nameplate's frames, and WatchX asked where the game's stun icon was: an error (\"Can't measure restricted regions\"). It doesn't ask then any more – your stun icon stays where you put it, as big, with its glow.",
+              "Interface\\Icons\\Ability_CheapShot", function() if ns.OpenWindow then ns.OpenWindow("plates") end end },
+        } },
         { v = "2.51.4", items = {
             { "Nameplates: put the icons where you want", "Settings > Nameplates draws a nameplate with WatchX's icons on it – the class icon, the potions they drink, the cooldowns they've used and the buffs on them. Drag each group where you want it: put beside another, it sits right beside it, level with it. The wheel over it makes it bigger or smaller, right-click: a glow round it, its colour, which way it grows, or back to normal. The game's own parts are drawn grey round it, so you see what you'd cover. \"Test on your target\" shows them on a real nameplate. A warrior's stance and a druid's form now show on their class icon itself – a small round icon on its top right quarter, so you see the class and the stance at once.",
               "Interface\\Icons\\INV_Misc_Head_Human_01", function() if ns.OpenWindow then ns.OpenWindow("plates") end end },
