@@ -1901,8 +1901,10 @@ local function BuildButton()
     b.badge.text:SetPoint("CENTER", 0, 0)
     b.badge:Hide()
     if ns.MoveHover then ns.MoveHover(b) end
-    b:SetScript("OnDragStart", function(self)
-        if self.unlocked and not Fight() then self.dragging = true; self:StartMoving() end
+    b:SetScript("OnDragStart", function(self)   -- (shift-drag it anywhere – or with Unlock bars)
+        if (self.unlocked or (IsShiftKeyDown and IsShiftKeyDown())) and not Fight() then
+            self.dragging = true; self.tip = nil; GameTooltip:Hide(); self:StartMoving()
+        end
     end)
     b:SetScript("OnDragStop", function(self)
         if not self.dragging then return end
@@ -1949,6 +1951,7 @@ local function BuildButton()
         local gn = g and tonumber(g.unread) or 0
         if gn > 0 and W.GuildTab() then GameTooltip:AddLine(gn .. " new in your guild's chat", 0.25, 1, 0.25) end
         GameTooltip:AddLine("Click: the chat  ·  Right-click: its settings", 0.5, 0.5, 0.5)
+        GameTooltip:AddLine("Shift-drag: move it", 0.5, 0.5, 0.5)
         GameTooltip:Show()
         self.tip = true
     end)
@@ -2204,7 +2207,7 @@ function ns.BuildWhispersSettings()
     end
     page.switches = {
         Switch("whispersOn", "Chat window", "your whispers kept in a window of their own – who, when, a line to write back, emoji  ·  /wx w"),
-        Switch("whispersButton", "…an icon on screen to open it", "with how many whispers are new – move it with Unlock bars  ·  right-click it: here"),
+        Switch("whispersButton", "…an icon on screen to open it", "with how many whispers are new – shift-drag it to move it  ·  right-click it: here"),
         Switch("whispersNote", "…a note on screen for a new whisper", "who and what, a few seconds – click it: the window  ·  move it with Unlock bars"),
         Switch("whispersGuild", "…your guild in it", "a Guild tab: your guild's chat and who's online in it – click one: write to them"),
         Switch("whispersGroup", "…your party's and raid's chat in it", "on top under your guild's while you're in a group – read it, write to them"),
