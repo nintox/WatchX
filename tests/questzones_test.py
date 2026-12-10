@@ -5,7 +5,7 @@
 # do counts as ready); at max level (no XP) just the quests. Every zone shut as you log in (from the bottom), a new one
 # as it comes – one you opened stays open; never in a fight (after it). Each off on its own.
 import sys
-from harness import load, errors
+from harness import load, errors, ROOT
 
 STUBS = r'''
 function hooksecurefunc(a, b, c)
@@ -61,6 +61,15 @@ HEADERS = {}
 MAXQ = 25
 -- the game's own count (hidden until the log is nearly full)
 QuestLogCount = CreateFrame("Frame", "QuestLogCount", QuestScrollFrame); QuestLogCount.Text = QuestLogCount:CreateFontString(); QuestLogCount:Hide()
+-- the search box on the list's top row; who to take a quest to (the game's words for one that's done)
+QuestScrollFrame.SearchBox = CreateFrame("EditBox", nil, QuestScrollFrame)
+QuestScrollFrame.SearchBox:SetPoint("TOPLEFT", QuestScrollFrame, "TOPLEFT", 4, -4)
+WHERE = { [11] = "Return to Marshal McBride in Northshire.", [21] = "Report to Gryan Stoutmantle at Sentinel Hill." }
+function GetQuestLogCompletionText(i) local e = LOG[i] return e and WHERE[e.questID] end
+SHOWN = nil; function QuestMapFrame_ShowQuestDetails(id) SHOWN = id end
+C_SuperTrack = { SetSuperTrackedQuestID = function(id) TRACKED = id end }
+function GetQuestLink(id) return "|cffffff00|Hquest:" .. id .. ":10|h[Quest " .. id .. "]|h|r" end
+function ChatEdit_InsertLink(l) INSERTED = l return true end
 '''
 lua, ex, ev = load(STUBS)
 fails = []
@@ -124,6 +133,54 @@ check(not shut(4) and len(ev('SHUT')) == 0, "a /reload: the zones as they were")
 # 7) at max level (no XP): just the quests
 ex('XP = {}; QuestLogQuests_Update()')
 check(tag(1) == "|cff40ff402 quests|r", "no XP (max level): just the quests")
+
+# 7b) ready to hand in: a gold ? in the search box – pressed, only those, by zone, who to take each to
+ex('XP = { [11] = 450, [12] = 1200, [21] = 2700, [31] = 900 }; GOALS[21] = 0; QuestLogQuests_Update()')
+check(ev('WatchXQuestReadyButton ~= nil and WatchXQuestReadyButton:IsShown()'), "the quest log: a gold ? for the ones ready to hand in")
+check(not ev('WatchXQuestReady ~= nil and WatchXQuestReady:IsShown()'), "…not pressed: the game's list as always")
+ex('WatchXQuestReadyButton:GetScript("OnClick")(WatchXQuestReadyButton)')
+check(ev('WatchXQuestReady:IsShown()') and ev('NS.db.questReadyOnly') is True, "…pressed: WatchX's list over the game's (kept)")
+ex('WatchXQuestReady.list:SetHeight(400); NS.QuestZones.ReadyPaint()')
+def rrows():
+    out = []
+    for i in range(1, 12):
+        if ev('WatchXQuestReady.rows[%d] ~= nil and WatchXQuestReady.rows[%d]:IsShown()' % (i, i)):
+            out.append((str(ev('WatchXQuestReady.rows[%d].name:GetText()' % i)), str(ev('WatchXQuestReady.rows[%d].sub:GetText()' % i))))
+    return out
+rr = rrows()
+names = [n for n, _ in rr]
+check(len(rr) == 4 and "Elwynn Forest" in names[0] and "Quest 11" in names[1] and "Westfall" in names[2] and "Quest 21" in names[3],
+      "…only the ready ones, under their zones (%s)" % names)
+check(not any("Quest 12" in n for n in names), "…one not done yet: not there")
+check(rr[1][1] == "Return to Marshal McBride in Northshire." and "Gryan" in rr[3][1], "…who to take each to")
+ex('WatchXQuestReady.list:SetHeight(60); NS.QuestZones.ReadyPaint()')
+check(len(rrows()) == 2 and "2 more" in str(ev('WatchXQuestReady.more:GetText()')), "…more than fits: the wheel for the rest (%s)" % ev('WatchXQuestReady.more:GetText()'))
+ex('WatchXQuestReady:GetScript("OnMouseWheel")(WatchXQuestReady, -1)')
+check("Westfall" in rrows()[0][0], "…the wheel: on down")
+ex('WatchXQuestReady:GetScript("OnMouseWheel")(WatchXQuestReady, 1); WatchXQuestReady.list:SetHeight(400); NS.QuestZones.ReadyPaint()')
+check("1 ready" in str(ev('WatchXQuestReady.rows[1].right:GetText()')) and "450" in str(ev('WatchXQuestReady.rows[1].right:GetText()')), "…each zone: how many ready, their XP")
+ex('local r = WatchXQuestReady.rows[2]; r:GetScript("OnClick")(r)')
+check(ev('SHOWN') == 11 and ev('TRACKED') == 11, "click one: its page in the log, tracked (the map shows where)")
+ex('IsShiftKeyDown = function() return true end; local r = WatchXQuestReady.rows[2]; r:GetScript("OnClick")(r); IsShiftKeyDown = function() return false end')
+check("Hquest:11" in str(ev('INSERTED')), "…shift-click: its link")
+ex('QuestScrollFrame.SearchBox:SetText("gryan"); QuestScrollFrame.SearchBox:GetScript("OnTextChanged")(QuestScrollFrame.SearchBox, true)')
+names = [n for n, _ in rrows()]
+check(len(names) == 2 and "Westfall" in names[0] and "Quest 21" in names[1], "the search box narrows it – by who to take it to too (%s)" % names)
+ex('QuestScrollFrame.SearchBox:SetText(""); QuestScrollFrame.SearchBox:GetScript("OnTextChanged")(QuestScrollFrame.SearchBox, true)')
+ex('DONE[11] = nil; fire("QUEST_LOG_UPDATE"); tick(1, 0.1)')
+names = [n for n, _ in rrows()]
+check(len(names) == 2 and "Westfall" in names[0], "the log's news: the list again (one no longer ready gone) (%s)" % names)
+ex('GOALS[21] = 1; fire("QUEST_LOG_UPDATE"); tick(1, 0.1)')
+check(len(rrows()) == 0 and ev('WatchXQuestReady.none:IsShown()') and "Nothing ready" in str(ev('WatchXQuestReady.none:GetText()')), "…none ready: said so")
+ex('WatchXQuestReadyButton:GetScript("OnClick")(WatchXQuestReadyButton)')
+check(not ev('WatchXQuestReady:IsShown()') and ev('NS.db.questReadyOnly') is None, "the ? again: all your quests")
+ex('WatchXQuestReadyButton:GetScript("OnClick")(WatchXQuestReadyButton); NS.QuestZones.SetReady(false)')
+check(not ev('WatchXQuestReadyButton:IsShown()') and not ev('WatchXQuestReady:IsShown()'), "off (Settings): no ?, the game's list")
+ex('NS.QuestZones.SetReady(true); NS.QuestZones.SetOnly(false); DONE[11] = true')
+ui = open(ROOT + "UI.lua", encoding="utf-8").read()
+check('Tick("…ready to hand in: only those"' in ui and 'check("Quest log: ready to hand in"' in ui and '"Quest log: only the ones ready to hand in"' in ui,
+      "a tick in the setup guide, a switch in Settings, a line in What's new")
+check("only the ones ready to hand in" in open(ROOT + "README.md", encoding="utf-8").read(), "…and in the README")
 
 # 8) off: the lines gone; zones not shut
 ex('NS.QuestZones.Set(false); QuestLogQuests_Update()')

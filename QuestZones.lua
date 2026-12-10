@@ -19,6 +19,8 @@ local function N(v) return tonumber(Plain(v)) end
 local function db() return ns.db or {} end
 function Z.On() return db().questZones ~= false end
 function Z.ShutOn() return db().questShut ~= false end
+function Z.ReadyOn() return db().questReady ~= false end            -- the "ready ones only" button in the log
+function Z.Only() return Z.ReadyOn() and db().questReadyOnly == true end   -- …pressed: only those
 
 -- ready to hand in: complete – or one with nothing to do ("Report to …": the game never calls it complete); not failed
 local function Ready(id)
@@ -264,10 +266,261 @@ function Z.Dump(say)
     say(("Quest log: %d lines written – /reload, then the saved settings (questDump)."):format(#out))
 end
 
+-- ---------------------------------------------------------------- ready to hand in: only those, by zone
+-- A button on the quest log's search row (a gold "?", left of its settings): pressed, WatchX's own list lies over the
+-- game's – only the quests ready to hand in, under the zones they're in, each with who to take it to (the game's
+-- "Return to …") and its XP. Click one: the game's page of it, and it's tracked – the map shows where to go;
+-- shift-click: its link. The search box narrows it too. Pressed again: the game's list as always. Painted only while
+-- it's shown (the log's own refresh, its news a moment later).
+local function Where(i)   -- (who to take it to: the game's words for a quest that's done)
+    if not GetQuestLogCompletionText then return nil end
+    local ok, t = pcall(GetQuestLogCompletionText, i)
+    t = ok and Plain(t)
+    return type(t) == "string" and t ~= "" and t or nil
+end
+function Z.ReadyList(query)
+    local out = {}
+    local C = C_QuestLog
+    if not (C and C.GetNumQuestLogEntries and C.GetInfo) then return out end
+    query = type(query) == "string" and query:lower():match("^%s*(.-)%s*$") or ""
+    local zone
+    for i = 1, N(C.GetNumQuestLogEntries()) or 0 do
+        local ok, info = pcall(C.GetInfo, i)
+        if ok and type(info) == "table" then
+            if info.isHeader then
+                local t = Plain(info.title)
+                zone = { name = type(t) == "string" and t or "?", quests = {}, xp = 0 }
+            elseif not info.isHidden and not info.isTask then
+                local id = N(info.questID)
+                if id and Ready(id) then
+                    local title = Plain(info.title)
+                    title = type(title) == "string" and title or ("Quest " .. id)
+                    local where = Where(i)
+                    local z = zone or { name = "Other", quests = {}, xp = 0 }
+                    zone = z
+                    local hay = (title .. " " .. z.name .. " " .. (where or "")):lower()
+                    if query == "" or hay:find(query, 1, true) then
+                        local xp = 0
+                        if GetQuestLogRewardXP then
+                            local okx, v = pcall(GetQuestLogRewardXP, id)
+                            xp = okx and N(v) or 0
+                        end
+                        if #z.quests == 0 then out[#out + 1] = z end
+                        z.quests[#z.quests + 1] = { id = id, title = title, where = where, xp = xp, level = N(info.level) }
+                        z.xp = z.xp + xp
+                    end
+                end
+            end
+        end
+    end
+    return out
+end
+
+local readyBtn, panel
+local HEAD_H, QUEST_H = 24, 34
+local function Kit() return ns.Kit end
+local function SearchBox() local sf = QuestScrollFrame return type(sf) == "table" and type(sf.SearchBox) == "table" and sf.SearchBox or nil end
+local function Query() local sb = SearchBox() return sb and sb.GetText and Plain(sb:GetText()) or "" end
+
+local function Open(q)   -- (its page in the log; tracked: the map shows where to take it)
+    if not q then return end
+    if IsShiftKeyDown and IsShiftKeyDown() and GetQuestLink and ChatEdit_InsertLink then
+        local ok, link = pcall(GetQuestLink, q.id)
+        if ok and link then ChatEdit_InsertLink(link) end
+        return
+    end
+    if C_SuperTrack and C_SuperTrack.SetSuperTrackedQuestID then pcall(C_SuperTrack.SetSuperTrackedQuestID, q.id) end
+    if QuestMapFrame_ShowQuestDetails then pcall(QuestMapFrame_ShowQuestDetails, q.id) end
+end
+local function RowTip(self)
+    local q = self.q
+    if not q then return end
+    GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+    GameTooltip:SetText(q.title, 1, 0.82, 0)
+    GameTooltip:AddLine("Ready to hand in", 0.25, 1, 0.25)
+    if q.where then GameTooltip:AddLine(q.where, 1, 1, 1, true) end
+    if q.xp > 0 then GameTooltip:AddLine(K(q.xp) .. " XP", 0.6, 0.6, 1) end
+    GameTooltip:AddLine("Click: its page – the map shows where  ·  Shift-click: its link", 0.5, 0.5, 0.5, true)
+    GameTooltip:Show()
+end
+local function Row(p, i)
+    local r = p.rows[i]
+    if r then return r end
+    r = CreateFrame("Button", nil, p.list)
+    r:SetHeight(QUEST_H)
+    r:SetPoint("LEFT", p.list, "LEFT", 0, 0); r:SetPoint("RIGHT", p.list, "RIGHT", 0, 0)
+    r.bg = r:CreateTexture(nil, "BACKGROUND")
+    r.bg:SetAllPoints()
+    r.hl = r:CreateTexture(nil, "HIGHLIGHT")
+    r.hl:SetAllPoints(); r.hl:SetColorTexture(1, 1, 1, 0.08)
+    r.icon = r:CreateTexture(nil, "ARTWORK")
+    r.icon:SetSize(16, 16)
+    r.icon:SetPoint("TOPLEFT", r, "TOPLEFT", 8, -4)
+    r.icon:SetTexture("Interface\\GossipFrame\\ActiveQuestIcon")
+    r.name = r:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    r.name:SetJustifyH("LEFT"); r.name:SetWordWrap(false)
+    r.right = r:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    r.right:SetJustifyH("RIGHT")
+    r.right:SetPoint("TOPRIGHT", r, "TOPRIGHT", -8, -6)
+    r.sub = r:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    r.sub:SetJustifyH("LEFT"); r.sub:SetWordWrap(false)
+    r.sub:SetPoint("TOPLEFT", r, "TOPLEFT", 30, -20)
+    r.sub:SetPoint("RIGHT", r, "RIGHT", -8, 0)
+    r:RegisterForClicks("LeftButtonUp")
+    r:SetScript("OnClick", function(self) Open(self.q) end)
+    r:SetScript("OnEnter", RowTip)
+    r:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    p.rows[i] = r
+    return r
+end
+local function BuildPanel()
+    local sf = QuestScrollFrame
+    local p = CreateFrame("Frame", "WatchXQuestReady", sf)
+    panel = p
+    local sb = SearchBox()
+    if sb then
+        p:SetPoint("TOPLEFT", sb, "BOTTOMLEFT", -6, -6)
+        p:SetPoint("BOTTOMRIGHT", sf, "BOTTOMRIGHT", 0, 0)
+    else p:SetAllPoints(sf) end
+    p:SetFrameLevel((sf:GetFrameLevel() or 1) + 20)
+    p:EnableMouse(true)
+    p:EnableMouseWheel(true)
+    local bg = p:CreateTexture(nil, "BACKGROUND")
+    bg:SetAllPoints(); bg:SetColorTexture(0.06, 0.05, 0.04, 0.97)
+    p.list = CreateFrame("Frame", nil, p)
+    p.list:SetPoint("TOPLEFT", p, "TOPLEFT", 6, -4)
+    p.list:SetPoint("BOTTOMRIGHT", p, "BOTTOMRIGHT", -6, 4)
+    p.rows = {}
+    p.top = 0
+    p.none = p:CreateFontString(nil, "OVERLAY", "GameFontDisable")
+    p.none:SetPoint("TOP", p, "TOP", 0, -30)
+    p.none:SetWidth(220)
+    p.more = p:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    p.more:SetPoint("BOTTOMRIGHT", p, "BOTTOMRIGHT", -10, 6)
+    p:SetScript("OnMouseWheel", function(self, d)
+        self.top = math.max(0, (self.top or 0) - d * 2)
+        Z.ReadyPaint()
+    end)
+    p:Hide()
+    return p
+end
+-- the list: each zone, then its quests ready to hand in
+function Z.ReadyPaint()
+    if not (panel and panel:IsShown()) then return end
+    local p = panel
+    local zones = Z.ReadyList(Query())
+    local items = {}
+    for _, z in ipairs(zones) do
+        items[#items + 1] = { head = z }
+        for _, q in ipairs(z.quests) do items[#items + 1] = { q = q } end
+    end
+    p.items = items
+    local h = (p.list.GetHeight and p.list:GetHeight()) or 300
+    if not h or h <= 0 then h = 300 end
+    p.top = math.max(0, math.min(p.top or 0, #items - 1))
+    local y, used, shown = 0, 0, 0
+    for i = p.top + 1, #items do
+        local it = items[i]
+        local rh = it.head and HEAD_H or QUEST_H
+        if y + rh > h and shown > 0 then break end
+        shown = shown + 1
+        local r = Row(p, shown)
+        r:ClearAllPoints()
+        r:SetPoint("TOPLEFT", p.list, "TOPLEFT", 0, -y); r:SetPoint("RIGHT", p.list, "RIGHT", 0, 0)
+        r:SetHeight(rh)
+        if it.head then
+            local z = it.head
+            r.q = nil
+            r.bg:SetColorTexture(0.35, 0.25, 0.1, 0.55)
+            r.icon:Hide()
+            r.name:ClearAllPoints(); r.name:SetPoint("LEFT", r, "LEFT", 8, 0); r.name:SetPoint("RIGHT", r.right, "LEFT", -6, 0)
+            r.name:SetText("|cffffffff" .. z.name .. "|r")
+            r.right:ClearAllPoints(); r.right:SetPoint("RIGHT", r, "RIGHT", -8, 0)
+            r.right:SetText("|cff40ff40" .. #z.quests .. " ready" .. (z.xp > 0 and ("  ·  " .. K(z.xp) .. " XP") or "") .. "|r")
+            r.sub:SetText("")
+            r:EnableMouse(false)
+        else
+            local q = it.q
+            r.q = q
+            r.bg:SetColorTexture(0, 0, 0, 0)
+            r.icon:Show()
+            r.name:ClearAllPoints(); r.name:SetPoint("TOPLEFT", r, "TOPLEFT", 30, -4); r.name:SetPoint("RIGHT", r.right, "LEFT", -6, 0)
+            r.name:SetText((q.level and q.level > 0 and ("|cff9d9d9d[" .. q.level .. "]|r ") or "") .. q.title)
+            r.right:ClearAllPoints(); r.right:SetPoint("TOPRIGHT", r, "TOPRIGHT", -8, -6)
+            r.right:SetText(q.xp > 0 and ("|cffc8c8c8" .. K(q.xp) .. "|r") or "")
+            r.sub:SetText(q.where or "|cff808080Ready to hand in|r")
+            r:EnableMouse(true)
+        end
+        r:Show()
+        y = y + rh
+    end
+    for i = shown + 1, #p.rows do p.rows[i]:Hide(); p.rows[i].q = nil end
+    p.none:SetText(Query() ~= "" and "Nothing ready matches your search." or "Nothing ready to hand in yet.\n\n|cff808080The gold ? up top: all your quests again.|r")
+    p.none:SetShown(#items == 0)
+    local left = #items - p.top - shown
+    p.more:SetText(left > 0 and ("|cff808080" .. left .. " more – the wheel|r") or "")
+end
+local function Lit()
+    if not readyBtn then return end
+    local on = Z.Only()
+    readyBtn.icon:SetDesaturated(not on)
+    readyBtn.icon:SetAlpha(on and 1 or 0.6)
+    readyBtn.glow:SetShown(on)
+end
+function Z.SetOnly(v)
+    db().questReadyOnly = v and true or nil
+    Z.ReadyShow()
+end
+-- the button (and the list over the game's when it's pressed): as the quest log shows
+function Z.ReadyShow()
+    local sf = QuestScrollFrame
+    if type(sf) ~= "table" then return end
+    if not readyBtn and Z.ReadyOn() then
+        local b = CreateFrame("Button", "WatchXQuestReadyButton", sf)
+        readyBtn = b
+        b:SetSize(20, 20)
+        local sb, dd = SearchBox(), type(sf.SettingsDropdown) == "table" and sf.SettingsDropdown or nil
+        if sb then b:SetPoint("RIGHT", sb, "RIGHT", -22, 0)   -- (in the search box's right end, left of its clear button)
+        elseif dd then b:SetPoint("RIGHT", dd, "LEFT", -4, 0)
+        else b:SetPoint("TOPRIGHT", sf, "TOPRIGHT", -4, 22) end
+        b:SetFrameLevel(((sb or sf):GetFrameLevel() or 1) + 5)
+        b.glow = b:CreateTexture(nil, "BACKGROUND")
+        b.glow:SetPoint("CENTER"); b.glow:SetSize(26, 26)
+        b.glow:SetTexture("Interface\\CharacterFrame\\TempPortraitAlphaMask")   -- (pressed: a gold disc behind it)
+        b.glow:SetVertexColor(1, 0.82, 0, 0.45)
+        b.icon = b:CreateTexture(nil, "ARTWORK")
+        b.icon:SetAllPoints()
+        b.icon:SetTexture("Interface\\GossipFrame\\ActiveQuestIcon")
+        local hl = b:CreateTexture(nil, "HIGHLIGHT"); hl:SetAllPoints(); hl:SetColorTexture(1, 1, 1, 0.15)
+        b:SetScript("OnClick", function() Z.SetOnly(not Z.Only()) end)
+        b:SetScript("OnEnter", function(self)
+            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+            GameTooltip:SetText(Z.Only() and "Ready to hand in: shown" or "Ready to hand in", 1, 0.82, 0)
+            GameTooltip:AddLine(Z.Only() and "Click: all your quests again" or "Click: only those, by the zone they're in – who to take each to", 1, 1, 1, true)
+            GameTooltip:Show()
+        end)
+        b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+        if sb and sb.HookScript then sb:HookScript("OnTextChanged", function() if panel and panel:IsShown() then panel.top = 0; ns.Safe("quest zones", Z.ReadyPaint) end end) end
+    end
+    if readyBtn then readyBtn:SetShown(Z.ReadyOn()) end
+    Lit()
+    local want = Z.Only()
+    if want and not panel then BuildPanel() end
+    if panel then
+        if want ~= panel:IsShown() then panel.top = 0 end
+        panel:SetShown(want)
+        if want then Z.ReadyPaint() end
+    end
+end
+function Z.SetReady(v)
+    db().questReady = v
+    Z.ReadyShow()
+end
+
 -- ---------------------------------------------------------------- every zone shut until you open it
 local prev    -- the zones last seen in the log (name -> true); nil: not looked at yet since a /reload
 local fresh   -- just logged in: every zone shut, the first time the log has any
-local queued, afterFight
+local queued, afterFight, readyQueued
 
 local function Collapse(i)
     if type(CollapseQuestHeader) == "function" then return pcall(CollapseQuestHeader, i) end
@@ -318,7 +571,7 @@ local hooked
 local function Hook()
     if hooked or type(QuestLogQuests_Update) ~= "function" then return end
     hooked = true
-    hooksecurefunc("QuestLogQuests_Update", function() ns.Safe("quest zones", Z.Paint) end)
+    hooksecurefunc("QuestLogQuests_Update", function() ns.Safe("quest zones", Z.Paint); ns.Safe("quest zones", Z.ReadyShow) end)
 end
 Hook()
 
@@ -327,7 +580,12 @@ for _, e in ipairs({ "PLAYER_LOGIN", "ADDON_LOADED", "PLAYER_ENTERING_WORLD", "Q
     pcall(ev.RegisterEvent, ev, e)
 end
 ev:SetScript("OnEvent", function(_, e, a1, a2)
-    if e == "QUEST_LOG_UPDATE" then Soon()
+    if e == "QUEST_LOG_UPDATE" then
+        Soon()
+        if panel and panel:IsShown() and not readyQueued then   -- (the ready list again, once for a burst)
+            readyQueued = true
+            C_Timer.After(0.3, function() readyQueued = nil; ns.Safe("quest zones", Z.ReadyPaint) end)
+        end
     elseif e == "PLAYER_ENTERING_WORLD" then
         if a1 == true then fresh, prev = true, nil end   -- (logged in: all shut; a /reload: as they were)
         Hook()
