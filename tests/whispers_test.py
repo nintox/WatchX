@@ -416,6 +416,14 @@ ex('NOW = NOW + 5; WatchXWhispers:Hide(); fire("CHAT_MSG_WHISPER", "gz on 60!", 
 TIP = ev('(function() local t = {} local o1, o2, o3 = GameTooltip.AddLine, GameTooltip.AddDoubleLine, GameTooltip.SetText; GameTooltip.AddLine = function(self, s) t[#t + 1] = s end; GameTooltip.AddDoubleLine = function(self, a, b) t[#t + 1] = a .. "|" .. b end; GameTooltip.SetText = function(self, s) t[#t + 1] = s end; WatchXChatButton:GetScript("OnEnter")(WatchXChatButton); GameTooltip.AddLine, GameTooltip.AddDoubleLine, GameTooltip.SetText = o1, o2, o3; return table.concat(t, "\\n") end)()')
 check("new whisper" in TIP and "Sid Vale" in TIP and "gz on 60!" in TIP, "point at the icon: who's written and what (%s)" % TIP.replace("\n", " / "))
 check(ev('WatchXWhisperNote:IsShown() and WatchXWhisperNote.byIcon') is True, "the note pops out of the icon")
+check(not ev('WatchXWhisperNote.icon:IsShown()') and ev('WatchXWhisperNote:GetWidth()') <= ev('W.NOTE_MAX_W'), "…by the icon: no second icon in it, no wider than its words")
+ex('methods.GetUnboundedStringWidth = function(self) return #((self.__text or ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")) * 6 end; NOW = NOW + 5; fire("CHAT_MSG_WHISPER", "ok", "Sid-Vale", "", "", "", "", 0, 0, "", 0, 92, "")')
+w_short = ev('WatchXWhisperNote:GetWidth()')
+check(w_short < 200, "…a short one: a small note, no empty dark (%s wide)" % w_short)
+ex('NOW = NOW + 5; fire("CHAT_MSG_WHISPER", "' + "so here is a very long whisper that goes on and on about the run tonight and who brings what" + '", "Sid-Vale", "", "", "", "", 0, 0, "", 0, 93, "")')
+pv = ev('WatchXWhisperNote.text:GetText()')
+check(pv.endswith("…") and len(pv) <= ev('W.NOTE_PREVIEW') + 3 and ev('WatchXWhisperNote:GetWidth()') == ev('W.NOTE_MAX_W'), "…a long one: a look at it (%s), the note no wider than %s" % (pv, ev('W.NOTE_MAX_W')))
+ex('methods.GetUnboundedStringWidth = nil')
 check("Shift-drag" in TIP, "…and how to move it")
 ex('IsShiftKeyDown = function() return false end; WatchXChatButton.unlocked = nil; NS.db.whispersButtonPoint = nil; WatchXChatButton:GetScript("OnDragStart")(WatchXChatButton)')
 check(not ev('WatchXChatButton.dragging'), "drag the icon (no shift): it stays where it is")
@@ -571,6 +579,44 @@ check(ev('WatchXWhispersOptions.keep ~= nil'), "…how long they're kept")
 check(ev('WatchXWhispersOptions.alpha ~= nil') and ev('WatchXWhispersOptions.noteAt ~= nil'), "…how see-through, where the note shows")
 check(ev('(function() for _, cb in ipairs(WatchXWhispersOptions.switches) do if cb.key == "whispersTwitch" then return true end end end)()') is True, "…Twitch's words: a switch")
 check(ev('(function() for _, cb in ipairs(WatchXWhispersOptions.switches) do if cb.key == "whispersGroup" then return true end end end)()') is True, "…your group's chat: a switch")
+# a key for the chat: the game's Key Bindings (Bindings.xml) or Settings > Chat – click, press the key
+binds = open(ROOT + "Bindings.xml", encoding="utf-8").read()
+check('name="CLICK WatchXChatKey:Keybind"' in binds and ev('_G["BINDING_NAME_CLICK WatchXChatKey:Keybind"]') == "Open / close the chat",
+      "a key for the chat: in the game's Key Bindings > AddOns > WatchX")
+ex('WatchXWhispers:Hide(); WatchXChatKey:GetScript("OnClick")(WatchXChatKey, "Keybind")')
+check(ev('WatchXWhispers:IsShown()'), "…pressed: the chat opens")
+ex('WatchXChatKey:GetScript("OnClick")(WatchXChatKey, "Keybind")')
+check(not ev('WatchXWhispers:IsShown()'), "…again: shut")
+ex(r"""
+BINDS = {}
+GetBindingKey = function(cmd) local out = {} for k, c in pairs(BINDS) do if c == cmd then out[#out + 1] = k end end table.sort(out) return unpack(out) end
+SetBinding = function(k, c) if k then BINDS[k] = c end return true end
+GetBindingAction = function(k) return BINDS[k] or "" end
+GetBindingText = function(a) return a == "MOVEFORWARD" and "Move Forward" or a end
+SAVED = nil; SaveBindings = function() SAVED = true end; GetCurrentBindingSet = function() return 2 end
+BINDS["W"] = "MOVEFORWARD"
+""")
+ex('local kb = WatchXWhispersOptions.key; kb:GetScript("OnClick")(kb, "LeftButton")')
+check("press a key" in str(ev('WatchXWhispersOptions.key:GetText()')), "Settings > Chat: Key – click it: press a key…")
+ex('local kb = WatchXWhispersOptions.key; kb:GetScript("OnKeyDown")(kb, "W")')
+check(ev('BINDS["W"]') == "MOVEFORWARD" and "W again?" in str(ev('WatchXWhispersOptions.key:GetText()')), "…W (you walk with it): not taken by mistake – again?")
+ex('local kb = WatchXWhispersOptions.key; kb:GetScript("OnKeyDown")(kb, "ESCAPE")')
+check(ev('BINDS["W"]') == "MOVEFORWARD" and "none" in str(ev('WatchXWhispersOptions.key:GetText()')), "…Esc: never mind")
+ex('IsShiftKeyDown = function() return true end; local kb = WatchXWhispersOptions.key; kb:GetScript("OnClick")(kb, "LeftButton"); kb:GetScript("OnKeyDown")(kb, "LSHIFT"); kb:GetScript("OnKeyDown")(kb, "C"); IsShiftKeyDown = function() return false end')
+check(ev('BINDS["SHIFT-C"]') == "CLICK WatchXChatKey:Keybind" and ev('SAVED') is True and ev('W.BoundKey()') == "SHIFT-C" and "SHIFT-C" in str(ev('WatchXWhispersOptions.key:GetText()')),
+      "…Shift-C: the chat's key (saved), the button says it")
+ex('CHATLINES = {}; local kb = WatchXWhispersOptions.key; kb:GetScript("OnClick")(kb, "LeftButton"); kb:GetScript("OnKeyDown")(kb, "W"); kb:GetScript("OnKeyDown")(kb, "W")')
+said = " ".join(str(v) for v in ev('CHATLINES').values()) if ev('CHATLINES') else ""
+check(ev('BINDS["W"]') == "CLICK WatchXChatKey:Keybind" and ev('BINDS["SHIFT-C"]') is None and "W was Move Forward" in said,
+      "…W twice: now the chat's (Shift-C let go), what it was said (%s)" % said[:90])
+ex('local kb = WatchXWhispersOptions.key; kb:GetScript("OnClick")(kb, "RightButton")')
+check(ev('BINDS["W"]') == "MOVEFORWARD" and ev('W.BoundKey()') is None and "none" in str(ev('WatchXWhispersOptions.key:GetText()')), "…right-click: no key – W walks again")
+ex('InCombatLockdown = function() return true end; CHATLINES = {}')
+check(ev('W.SetKey("K")') is False and ev('BINDS["K"]') is None, "…not in a fight (the game's rule)")
+ex('InCombatLockdown = function() return false end; W.SetKey("K")')
+TIPK = ev('(function() local t = {} local o = GameTooltip.AddLine; GameTooltip.AddLine = function(self, s) t[#t + 1] = s end; WatchXChatButton:GetScript("OnEnter")(WatchXChatButton); GameTooltip.AddLine = o; return table.concat(t, "\\n") end)()')
+check("Key: K" in TIPK, "the icon's tip: its key")
+ex('W.SetKey(nil)')
 ex('WatchXWhispers:Hide(); WatchXWhispers.gear:GetScript("OnClick")(WatchXWhispers.gear)')
 check(ev('WatchXWhispersOptions:IsShown()'), "the gear in the window: here")
 check(ev('NS.TitleBtnSpec("whispers") ~= nil'), "a title button")

@@ -4,4 +4,6 @@
 	     WatchX, or in WatchX's settings (Gear & trinkets: Trinket keys). -->
 	<Binding name="CLICK WatchXTrinketKey13:Keybind" header="WATCHX" category="ADDONS"/>
 	<Binding name="CLICK WatchXTrinketKey14:Keybind" category="ADDONS"/>
+	<!-- the chat window: open / close (Whispers.lua: a hidden button of its own – Settings > Chat: Key) -->
+	<Binding name="CLICK WatchXChatKey:Keybind" category="ADDONS"/>
 </Bindings>

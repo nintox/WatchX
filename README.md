@@ -82,7 +82,7 @@ alerts on your phone. `/wx`
   dot by each name (a Battle.net friend in WoW: their character's class); the talk on the right with times and dates,
   links as in the game's chat, a line to write back (ready as it opens – just type, Enter sends), emoji and Twitch's words as pictures (`:)` `<3` `KEKW` …), copy a line
   or the whole talk; any size, big at a click, as see-through as you like; an icon on screen with a red number for new
-  whispers – point at it for who's written, shift-drag it anywhere; kept a month or as long as you like (`/wx w`, `/wx w Name`)
+  whispers – point at it for who's written, shift-drag it anywhere; a key for it (Settings > Chat, or Key Bindings); kept a month or as long as you like (`/wx w`, `/wx w Name`)
 - **New spell ranks** – put on your action bars for you
 - **Restock at vendors** – runes, powder, candles, seeds, Flash Powder and anything you add, bought up to the max you
   set, never more (`/wx restock`); rogues: poisons too – bought ready-made where a vendor sells them, else their reagents and made with a click

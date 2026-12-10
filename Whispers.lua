@@ -26,6 +26,8 @@ W.LINES = 200       -- kept with each one
 W.GUILD_LINES = 300 -- of your guild's chat
 W.PEOPLE = 100      -- this many talks at most (the oldest go)
 W.NOTE_SEC = 6      -- the note on screen this long
+W.NOTE_PREVIEW = 40  -- its line: the first this many letters (…)
+W.NOTE_MIN_W, W.NOTE_MAX_W = 130, 260   -- its width: as its words, between these
 W.GUILD = "#guild"  -- (your guild's chat on the left: its key)
 W.GROUP = "#group"  -- (your party's or raid's chat)
 W.ICON = "Interface\\AddOns\\WatchX\\Media\\Icons\\chat"   -- (WatchX's eye with a speech bubble)
@@ -113,6 +115,17 @@ function W.Pretty(s)
 end
 
 -- the words as you'd write them: colours, pictures and links' codes away ([Item] kept)
+-- the first n letters of plain words, "…" if there were more
+function W.Short(s, n)
+    s = tostring(s or "")
+    local out, count = {}, 0
+    for ch in s:gmatch("[%z\1-\127\194-\244][\128-\191]*") do
+        count = count + 1
+        if count > n then return (table.concat(out):gsub("%s+$", "")) .. "…" end
+        out[count] = ch
+    end
+    return s
+end
 function W.Plain(s)
     s = tostring(s or "")
     s = s:gsub("|H.-|h(.-)|h", "%1"):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|cn[^:|]*:", ""):gsub("|r", "")
@@ -1958,6 +1971,121 @@ function W.Toggle()
 end
 function W.Window() return win end
 
+-- ---------------------------------------------------------------- a key for the chat
+-- Bindings.xml: the game's Key Bindings > AddOns > WatchX – or Settings > Chat: Key (click it, press the key). The key
+-- presses a hidden button of its own (no mouse on it), as the key comes up – its letter isn't written into the line
+-- that's ready as the window opens
+W.KEYCMD = "CLICK WatchXChatKey:Keybind"
+_G["BINDING_NAME_" .. W.KEYCMD] = "Open / close the chat"
+do
+    local kb = CreateFrame("Button", "WatchXChatKey", UIParent)
+    kb:SetSize(1, 1)
+    kb:SetPoint("TOPLEFT", UIParent, "TOPLEFT", -20, 20)   -- (off the screen, nothing on it)
+    kb:EnableMouse(false)
+    kb:RegisterForClicks("AnyUp")
+    kb:SetScript("OnClick", function() if W.On() then W.Toggle() end end)
+end
+local function KeysOf(cmd)
+    local G = ns.Gear
+    if G and G.KeysOf then return G.KeysOf(cmd) end
+    if not GetBindingKey then return {} end
+    local r = { pcall(GetBindingKey, cmd) }
+    local out = {}
+    if r[1] then for i = 2, #r do if type(r[i]) == "string" and r[i] ~= "" then out[#out + 1] = r[i] end end end
+    return out
+end
+local function KeyAction(key)
+    local G = ns.Gear
+    if G and G.KeyAction then return G.KeyAction(key) end
+    if not (key and GetBindingAction) then return nil end
+    local ok, act = pcall(GetBindingAction, key)
+    if ok and type(act) == "string" and act ~= "" then return act, act end
+end
+function W.BoundKey() return KeysOf(W.KEYCMD)[1] end
+-- key: "Y", "SHIFT-C" … (nil: none). Out of a fight only (the game's rule). A key that did something else: said,
+-- and it does that again when it's taken off the chat
+function W.SetKey(key)
+    if not SetBinding then return false end
+    if InCombatLockdown and InCombatLockdown() then ns.Print("Chat: a key can be set after the fight.") return false end
+    local was = type(db().whispersKeyWas) == "table" and db().whispersKeyWas or {}
+    db().whispersKeyWas = was
+    for _, k in ipairs(KeysOf(W.KEYCMD)) do
+        if k ~= key then pcall(SetBinding, k, was[k]); was[k] = nil end   -- (back to what it did – or nothing)
+    end
+    if key then
+        local act, nm = KeyAction(key)
+        if act and act ~= W.KEYCMD then
+            was[key] = act
+            ns.Print(("Chat: %s was %s – now it opens the chat (take it off and it's %s again)."):format(key, nm, nm))
+        end
+        pcall(SetBinding, key, W.KEYCMD)
+    end
+    if SaveBindings and GetCurrentBindingSet then pcall(SaveBindings, GetCurrentBindingSet()) end
+    return true
+end
+-- the settings' key button: click, then press the key – the mouse on it (Esc: never mind · right-click: none).
+-- A key that already does something (W: Move Forward) only when pressed twice – never by mistake
+local KEY_MODS = { LSHIFT = 1, RSHIFT = 1, LCTRL = 1, RCTRL = 1, LALT = 1, RALT = 1, LMETA = 1, RMETA = 1 }
+local KEY_MOUSE = { MiddleButton = "BUTTON3", Button4 = "BUTTON4", Button5 = "BUTTON5" }
+local function KeyButton(page, w)
+    local K = Kit()
+    local kb = K.Button(page, "", w, 20)
+    kb:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    function kb.Paint()
+        local k = W.BoundKey()
+        if kb.sure then K.SetText(kb, "|cffff8040" .. kb.sure .. " again?|r")
+        elseif kb.waiting then K.SetText(kb, "|cffffd100press a key…|r")
+        else K.SetText(kb, k and ("|cffffffff" .. k .. "|r") or "|cff9d9d9dnone|r") end
+    end
+    local function stop()
+        kb.waiting, kb.sure = nil, nil
+        kb:EnableKeyboard(false)
+        if kb.SetPropagateKeyboardInput then pcall(kb.SetPropagateKeyboardInput, kb, true) end
+        kb.Paint()
+    end
+    local function set(key)
+        local act, nm = KeyAction(key)
+        if key and act and act ~= W.KEYCMD and kb.sure ~= key then
+            kb.sure = key
+            kb.Paint()
+            GameTooltip:SetOwner(kb, "ANCHOR_TOP")
+            GameTooltip:SetText(key .. " is " .. tostring(nm), 1, 0.5, 0.25)
+            GameTooltip:AddLine("Press it again to make it the chat's key instead – or press another key.", 1, 1, 1, true)
+            GameTooltip:Show()
+            return
+        end
+        GameTooltip:Hide()
+        stop()
+        W.SetKey(key)
+        kb.Paint()
+    end
+    local function Down(f) return f and f() and true or false end
+    local function Mods() return (Down(IsAltKeyDown) and "ALT-" or "") .. (Down(IsControlKeyDown) and "CTRL-" or "") .. (Down(IsShiftKeyDown) and "SHIFT-" or "") end
+    kb:SetScript("OnClick", function(self, btn)
+        if btn == "RightButton" then set(nil) return end
+        if InCombatLockdown and InCombatLockdown() then ns.Print("Chat: a key can be set after the fight.") return end
+        if self.waiting then stop() return end
+        self.waiting = true
+        self:EnableKeyboard(true)
+        if self.SetPropagateKeyboardInput then pcall(self.SetPropagateKeyboardInput, self, false) end
+        self.Paint()
+    end)
+    kb:SetScript("OnKeyDown", function(self, key)
+        if not self.waiting then return end
+        if key == "ESCAPE" then stop() return end
+        if KEY_MODS[key] then return end   -- (a modifier alone: waits for the key with it)
+        set(Mods() .. key)
+    end)
+    kb:HookScript("OnMouseDown", function(self, btn)
+        if self.waiting and KEY_MOUSE[btn] then set(Mods() .. KEY_MOUSE[btn]) end
+    end)
+    kb:SetScript("OnHide", function(self) if self.waiting then stop() end end)
+    kb:HookScript("OnLeave", function(self) if self.waiting then stop(); GameTooltip:Hide() end end)   -- (waiting only while the mouse is on it: your keys stay yours)
+    kb.stop = stop
+    kb.Paint()
+    return kb
+end
+
 -- (only a key of the game's own table: StaticPopupDialogs itself written anew is the game's no longer – tainted,
 -- Esc then blocked from stopping a cast)
 StaticPopupDialogs["WATCHX_WHISPERS_FORGET"] = {
@@ -2050,7 +2178,8 @@ local function BuildButton()
         local gn = g and tonumber(g.unread) or 0
         if gn > 0 and W.GuildTab() then GameTooltip:AddLine(gn .. " new in your guild's chat", 0.25, 1, 0.25) end
         GameTooltip:AddLine("Click: the chat  ·  Right-click: its settings", 0.5, 0.5, 0.5)
-        GameTooltip:AddLine("Shift-drag: move it", 0.5, 0.5, 0.5)
+        local key = W.BoundKey()
+        GameTooltip:AddLine("Shift-drag: move it" .. (key and ("  ·  Key: " .. key) or ""), 0.5, 0.5, 0.5)
         GameTooltip:Show()
         self.tip = true
     end)
@@ -2153,12 +2282,23 @@ local function PlaceNote()
         Kit().LoadPoint(note, "whispersNotePoint", { "BOTTOMLEFT", "BOTTOMLEFT", 48, 222 })
     end
 end
+local function Wide(fs)
+    local f = fs.GetUnboundedStringWidth or fs.GetStringWidth
+    local ok, w = pcall(f, fs)
+    return ok and tonumber(w) or 0
+end
 local function ShowNote(k, head, text)
     if not note then BuildNote() end
     PlaceNote()
     note.k = k
+    local x = note.byIcon and 14 or 46   -- (by the icon: no second icon in it)
+    note.icon:SetShown(not note.byIcon)
+    note.head:ClearAllPoints()
+    note.head:SetPoint("TOPLEFT", note, "TOPLEFT", x, -7)
+    note.head:SetPoint("RIGHT", note, "RIGHT", -10, 0)
     note.head:SetText(head)
     note.text:SetText(text)
+    note:SetWidth(math.floor(math.min(W.NOTE_MAX_W, math.max(W.NOTE_MIN_W, math.max(Wide(note.head), Wide(note.text)) + x + 14)) + 0.5))
     note.gen = (note.gen or 0) + 1
     if note.fade.Stop then note.fade:Stop() end
     note:SetAlpha(1)
@@ -2177,7 +2317,8 @@ function W.Note(k, msg)
     if Opt("whispersNote", true) == false or not W.On() then return false end
     local c = W.Find(k)
     local mark = W.Mark(k)
-    ShowNote(k, NameHex(k, c) .. W.Show(k) .. "|r" .. (mark and ("  " .. mark) or "") .. "  |cff808080whispers|r", W.Pretty(msg))
+    ShowNote(k, NameHex(k, c) .. W.Show(k) .. "|r" .. (mark and ("  " .. mark) or "") .. "  |cff808080whispers|r",
+        W.Pretty(W.Short(W.Plain(msg), W.NOTE_PREVIEW)))   -- (a look at it: the rest in the window)
     return true
 end
 function W.NoteFrame() return note end
@@ -2353,6 +2494,16 @@ function ns.BuildWhispersSettings()
     page.noteAt = noteAt
     y = y - 30
     page.sound = ns.SoundRow(page, L + 4, 210, y, "whispers", "Sound", "a new whisper – never in a fight (the game plays its own too)")
+    y = y - 30
+    local keyL = page:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    keyL:SetPoint("TOPLEFT", page, "TOPLEFT", L + 4, y - 4)
+    keyL:SetText("Key")
+    local keyB = KeyButton(page, 150)
+    keyB:SetPoint("TOPLEFT", page, "TOPLEFT", 210, y - 1)
+    page.key = keyB
+    local keyH = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    keyH:SetPoint("LEFT", keyB, "RIGHT", 10, 0)
+    keyH:SetText("opens and shuts it – click, then press the key · Esc: never mind · right-click: none")
     y = y - 34
     local openB = K.Button(page, "Open the chat", 150, 24, function() W.Open() end)
     openB:SetPoint("TOPLEFT", page, "TOPLEFT", L + 4, y)
@@ -2371,6 +2522,7 @@ function ns.BuildWhispersSettings()
     page:SetScript("OnShow", function()
         for _, cb in ipairs(page.switches) do cb:SetChecked(Opt(cb.key, true) ~= false) end
         if page.sound and page.sound.Paint then page.sound.Paint() end
+        if page.key then page.key.Paint() end
         if keep.Paint then keep.Paint() end
         if alpha.Paint then alpha.Paint() end
         if noteAt.Paint then noteAt.Paint() end
