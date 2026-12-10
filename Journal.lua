@@ -416,7 +416,12 @@ function J.MailTake(i)
 end
 
 -- ---------------------------------------------------------------- the window: Dungeons · Gold · Trades
-local W, H, ROWS, ROW_H = 580, 486, 15, 18
+-- One layout for all three: tiles up top with the numbers that matter; then the detail – the gold's in and out side by
+-- side, each kind with its icon and a bar of its share; tables under a header band, every other row a shade lighter.
+local W, H, PAD = 620, 566, 18
+local IW = W - 2 * PAD
+local ROWS, ROW_H, LROWS, LROW_H = 18, 20, 9, 18
+local TILE_Y, TILE_H = -72, 58
 local win
 J.view, J.period, J.top = "runs", "today", 0
 J.PERIODS = { { "today", "Today" }, { "yesterday", "Yesterday" }, { "week", "The last 7 days" }, { "month", "The last 30 days" }, { "all", "All kept" } }
@@ -464,6 +469,19 @@ end
 local function ItemLine(it)
     return J.QualityHex(it.q or J.Quality(it.id)) .. tostring(it.name or ("item " .. tostring(it.id))) .. "|r" .. ((it.n or 1) > 1 and (" ×" .. it.n) or "")
 end
+-- each kind's icon
+J.ICON = { loot = "INV_Misc_Bag_10", vendor = "INV_Misc_Coin_01", repair = "Trade_BlackSmithing", trade = "Achievement_Reputation_01",
+    mail = "INV_Letter_15", ah = "INV_Misc_Coin_02", quest = "INV_Misc_Note_01", flight = "Ability_Mount_Gryphon_01",
+    training = "INV_Misc_Book_11", guildbank = "INV_Shirt_GuildTabard_01", bank = "INV_Misc_Bag_08", barber = "INV_Misc_Comb_02",
+    stable = "Ability_Hunter_BeastCall", talents = "INV_Misc_Book_09", other = "INV_Misc_QuestionMark" }
+function J.Icon(k) return "Interface\\Icons\\" .. (J.ICON[k] or J.ICON.other) end
+local GREEN, RED = { 0.3, 0.85, 0.4 }, { 0.92, 0.36, 0.3 }
+local function Edge() return (ns.Kit and ns.Kit.EDGE) or { 0.8, 0.64, 0.3, 1 } end
+local function Tex(parent, layer, r, g, b, a)
+    local t = parent:CreateTexture(nil, layer or "BACKGROUND")
+    t:SetColorTexture(r, g, b, a)
+    return t
+end
 local function Text(parent, font, x, y, w, justify)
     local t = parent:CreateFontString(nil, "OVERLAY", font or "GameFontHighlightSmall")
     t:SetPoint("TOPLEFT", parent, "TOPLEFT", x, y)
@@ -472,23 +490,78 @@ local function Text(parent, font, x, y, w, justify)
     t:SetWordWrap(false)
     return t
 end
--- rows of columns: { x, width, justify } each – a row's .c[i]; its .data, hovered and right-clicked
-local function Rows(parent, y, cols, onEnter, onMenu, n)
+local function Gold(fs) local e = Edge() fs:SetTextColor(e[1], e[2], e[3]) return fs end
+-- a sunken box: darker than the window, a thin edge in the look's colour
+local function Inset(parent, x, y, w, h)
+    local f = CreateFrame("Frame", nil, parent)
+    f:SetPoint("TOPLEFT", parent, "TOPLEFT", x, y)
+    f:SetSize(w, h)
+    Tex(f, "BACKGROUND", 0, 0, 0, 0.32):SetAllPoints()
+    local e = Edge()
+    for _, s in ipairs({ { "TOPLEFT", "TOPRIGHT" }, { "BOTTOMLEFT", "BOTTOMRIGHT" }, { "TOPLEFT", "BOTTOMLEFT", true }, { "TOPRIGHT", "BOTTOMRIGHT", true } }) do
+        local l = Tex(f, "BORDER", e[1], e[2], e[3], 0.22)
+        l:SetPoint(s[1]); l:SetPoint(s[2])
+        if s[3] then l:SetWidth(1) else l:SetHeight(1) end
+    end
+    return f
+end
+-- the tiles: { key, LABEL } each – .label, .value (big), .sub (small, grey)
+local function Tiles(parent, list)
+    local gap = 8
+    local w = math.floor((IW - gap * (#list - 1)) / #list)
+    local out = {}
+    for i, l in ipairs(list) do
+        local t = Inset(parent, PAD + (i - 1) * (w + gap), TILE_Y, w, TILE_H)
+        t.label = Gold(Text(t, "GameFontNormalSmall", 10, -8, w - 20))
+        t.label:SetText(l[2])
+        t.value = Text(t, "GameFontHighlightLarge", 10, -23, w - 20)
+        t.sub = Text(t, "GameFontDisableSmall", 10, -42, w - 20)
+        t.w = w
+        out[l[1]] = t
+    end
+    return out
+end
+-- a table's header band: { title, x, width, justify } each
+local function Band(parent, y, cols)
+    local b = CreateFrame("Frame", nil, parent)
+    b:SetPoint("TOPLEFT", parent, "TOPLEFT", PAD, y)
+    b:SetSize(IW, 20)
+    local e = Edge()
+    Tex(b, "BACKGROUND", e[1], e[2], e[3], 0.12):SetAllPoints()
+    local line = Tex(b, "BORDER", e[1], e[2], e[3], 0.45)
+    line:SetPoint("BOTTOMLEFT"); line:SetPoint("BOTTOMRIGHT"); line:SetHeight(1)
+    for _, c in ipairs(cols) do
+        local t = Gold(Text(b, "GameFontNormalSmall", c[2], -4, c[3], c[4]))
+        t:SetText(c[1])
+    end
+    return b
+end
+-- a table's rows: { x, width, justify } each a column (r.c[i]); { x, icon = true }: an icon (r.icon)
+local function Rows(parent, y, n, h, cols, onEnter, onMenu)
     local rows = {}
-    for i = 1, n or ROWS do
+    for i = 1, n do
         local r = CreateFrame("Button", nil, parent)
-        r:SetHeight(ROW_H - 1)
-        r:SetPoint("TOPLEFT", parent, "TOPLEFT", 12, y - (i - 1) * ROW_H)
-        r:SetPoint("TOPRIGHT", parent, "TOPRIGHT", -12, y - (i - 1) * ROW_H)
+        r:SetSize(IW, h)
+        r:SetPoint("TOPLEFT", parent, "TOPLEFT", PAD, y - (i - 1) * h)
         r:RegisterForClicks("AnyUp")
-        r.bg = r:CreateTexture(nil, "BACKGROUND")
-        r.bg:SetAllPoints()
-        r.bg:SetColorTexture(1, 1, 1, i % 2 == 0 and 0.035 or 0.06)
-        local hl = r:CreateTexture(nil, "HIGHLIGHT")
-        hl:SetAllPoints()
-        hl:SetColorTexture(1, 1, 1, 0.12)
+        if i % 2 == 0 then Tex(r, "BACKGROUND", 1, 1, 1, 0.035):SetAllPoints() end
+        Tex(r, "HIGHLIGHT", 1, 1, 1, 0.08):SetAllPoints()
         r.c = {}
-        for j, c in ipairs(cols) do r.c[j] = Text(r, "GameFontHighlightSmall", c[1], -3, c[2], c[3]) end
+        for _, c in ipairs(cols) do
+            if c.icon then
+                r.icon = r:CreateTexture(nil, "ARTWORK")
+                r.icon:SetSize(h - 6, h - 6)
+                r.icon:SetPoint("LEFT", r, "LEFT", c[1], 0)
+                r.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+            else
+                local t = r:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+                t:SetPoint("LEFT", r, "LEFT", c[1], 0)
+                t:SetWidth(c[2])
+                t:SetJustifyH(c[3] or "LEFT")
+                t:SetWordWrap(false)
+                r.c[#r.c + 1] = t
+            end
+        end
         if onEnter then r:SetScript("OnEnter", onEnter); r:SetScript("OnLeave", GameTooltip_Hide) end
         if onMenu then r:SetScript("OnClick", function(self, button) if button == "RightButton" and self.data then onMenu(self) end end) end
         r:EnableMouseWheel(true)
@@ -498,21 +571,66 @@ local function Rows(parent, y, cols, onEnter, onMenu, n)
     end
     return rows
 end
-local function Head(parent, text, x, y)
-    local h = parent:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-    h:SetPoint("TOPLEFT", parent, "TOPLEFT", x, y)
-    local E = ns.Kit and ns.Kit.EDGE or { 1, 0.82, 0 }
-    h:SetTextColor(E[1], E[2], E[3])
-    h:SetText(text)
-    return h
-end
-local function Cols(parent, y, list)
-    for _, c in ipairs(list) do
-        local t = Text(parent, "GameFontDisableSmall", 12 + c[2], y, c[3], c[4])
-        t:SetText(c[1])
+-- money in or out: a panel – its title and total, then each kind: icon, name, its share, the amount, a bar of its share
+local SIDE_ROWS, SIDE_RH = 6, 24
+local function Side(parent, x, y, w, title, color)
+    local p = Inset(parent, x, y, w, 26 + SIDE_ROWS * SIDE_RH + 8)
+    p.title = Gold(Text(p, "GameFontNormal", 10, -7, w - 20))
+    p.title:SetText(title)
+    p.total = Text(p, "GameFontHighlight", 10, -7, w - 20, "RIGHT")
+    local e = Edge()
+    local line = Tex(p, "BORDER", e[1], e[2], e[3], 0.25)
+    line:SetPoint("TOPLEFT", p, "TOPLEFT", 8, -26); line:SetPoint("TOPRIGHT", p, "TOPRIGHT", -8, -26); line:SetHeight(1)
+    p.rows = {}
+    local rw = w - 20
+    for i = 1, SIDE_ROWS do
+        local r = CreateFrame("Frame", nil, p)
+        r:SetSize(rw, SIDE_RH)
+        r:SetPoint("TOPLEFT", p, "TOPLEFT", 10, -32 - (i - 1) * SIDE_RH)
+        r.icon = r:CreateTexture(nil, "ARTWORK")
+        r.icon:SetSize(16, 16)
+        r.icon:SetPoint("TOPLEFT", r, "TOPLEFT", 0, -1)
+        r.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+        r.label = Text(r, "GameFontHighlightSmall", 22, -2, rw - 22 - 104)
+        r.amount = Text(r, "GameFontHighlightSmall", rw - 104, -2, 104, "RIGHT")
+        r.track = Tex(r, "BACKGROUND", 1, 1, 1, 0.07)
+        r.track:SetPoint("TOPLEFT", r, "TOPLEFT", 22, -15)
+        r.track:SetSize(rw - 22, 3)
+        r.bar = Tex(r, "ARTWORK", color[1], color[2], color[3], 0.85)
+        r.bar:SetPoint("TOPLEFT", r.track, "TOPLEFT")
+        r.bar:SetSize(1, 3)
+        r.trackW = rw - 22
+        r:Hide()
+        p.rows[i] = r
     end
+    p.none = Text(p, "GameFontDisableSmall", 10, -36, w - 20)
+    return p
 end
-
+local function PaintSide(p, t, sign)
+    local l, total = Sorted(t), 0
+    for _, e in ipairs(l) do total = total + e[2] end
+    if #l > SIDE_ROWS then   -- (the smallest together: everything else)
+        local rest = 0
+        for i = SIDE_ROWS, #l do rest = rest + l[i][2] end
+        for i = #l, SIDE_ROWS, -1 do l[i] = nil end
+        l[SIDE_ROWS] = { "rest", rest }
+    end
+    p.total:SetText(total > 0 and Money(total) or "")
+    for i, r in ipairs(p.rows) do
+        local e = l[i]
+        r.k = e and e[1]
+        if e then
+            local share = total > 0 and e[2] / total or 0
+            r.icon:SetTexture(J.Icon(e[1] == "rest" and "other" or e[1]))
+            r.label:SetText((e[1] == "rest" and "Everything else" or J.Label(e[1], sign)) .. "  |cff808080" .. math.floor(share * 100 + 0.5) .. "%|r")
+            r.amount:SetText(Money(e[2]))
+            r.bar:SetWidth(math.max(1, math.floor(r.trackW * share + 0.5)))
+            r:Show()
+        else r:Hide() end
+    end
+    p.none:SetShown(#l == 0)
+    return total, l[1] and l[1][1]
+end
 local function RunTip(self)
     local r = self.data
     if not r then return end
@@ -592,22 +710,28 @@ local function Build()
     K.CloseX(f)
     f:EnableMouseWheel(true)
     f:SetScript("OnMouseWheel", function(_, d) J.top = math.max(0, J.top - d * 3); J.Paint() end)
-    -- the tabs
+    -- the tabs: the one shown lit, a line under it
     f.tabs = {}
-    local tx = 18
-    for _, t in ipairs({ { "runs", "DUNGEONS" }, { "gold", "GOLD" }, { "trades", "TRADES" } }) do
+    local tx = PAD
+    for _, t in ipairs({ { "runs", "Dungeons" }, { "gold", "Gold" }, { "trades", "Trades" } }) do
         local b = CreateFrame("Button", nil, f)
         b.fs = b:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-        b.fs:SetPoint("LEFT")
+        b.fs:SetPoint("LEFT", b, "LEFT", 2, 0)
         b.fs:SetText(t[2])
-        local w = (b.fs:GetStringWidth() or 80) + 4
-        b:SetSize(w, 18)
-        b:SetPoint("TOPLEFT", f, "TOPLEFT", tx, -40)
-        tx = tx + w + 22
+        local w = (tonumber(b.fs:GetStringWidth()) or 60) + 8
+        b:SetSize(w, 22)
+        b:SetPoint("TOPLEFT", f, "TOPLEFT", tx, -38)
+        b.line = Tex(b, "ARTWORK", 1, 0.82, 0, 1)
+        b.line:SetPoint("BOTTOMLEFT", b, "BOTTOMLEFT", 0, -2); b.line:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", 0, -2); b.line:SetHeight(2)
+        Tex(b, "HIGHLIGHT", 1, 1, 1, 0.06):SetAllPoints()
+        tx = tx + w + 18
         b.key = t[1]
         b:SetScript("OnClick", function(self) J.view = self.key; J.top = 0; J.Paint() end)
         f.tabs[#f.tabs + 1] = b
     end
+    local e = Edge()
+    local strip = Tex(f, "BORDER", e[1], e[2], e[3], 0.3)
+    strip:SetPoint("TOPLEFT", f, "TOPLEFT", PAD, -62); strip:SetPoint("TOPRIGHT", f, "TOPRIGHT", -PAD, -62); strip:SetHeight(1)
     f.views = {}
     for _, k in ipairs({ "runs", "gold", "trades" }) do
         local v = CreateFrame("Frame", nil, f)
@@ -615,64 +739,90 @@ local function Build()
         v:Hide()
         f.views[k] = v
     end
-    -- DUNGEONS: this hour, now, the runs
+    -- DUNGEONS: this hour, the next free, the one you're in, today – then every run
     local v = f.views.runs
-    v.hour = Text(v, "GameFontHighlight", 18, -66, W - 36)
-    v.now = Text(v, "GameFontHighlightSmall", 18, -86, W - 36)
-    Cols(v, -106, { { "Dungeon", 6, 170 }, { "When", 180, 110 }, { "Time", 292, 64 }, { "Gold looted", 358, 80, "RIGHT" },
-        { "Items' worth", 440, 72, "RIGHT" }, { "XP", 494, 56, "RIGHT" } })
-    v.rows = Rows(v, -120, { { 6, 170 }, { 180, 110 }, { 292, 64 }, { 344, 94, "RIGHT" }, { 440, 72, "RIGHT" }, { 494, 56, "RIGHT" } }, RunTip, RunMenu)
-    v.none = Text(v, "GameFontDisableSmall", 24, -124, W - 48)
-    v.none:SetWordWrap(true)
+    v.tiles = Tiles(v, { { "hour", "THIS HOUR" }, { "next", "NEXT ONE FREE" }, { "now", "NOW IN" }, { "today", "TODAY" } })
+    v.pips = {}
+    for i = 1, J.LIMIT do
+        local pip = Tex(v.tiles.hour, "ARTWORK", 1, 1, 1, 0.12)
+        pip:SetSize(9, 9)
+        pip:SetPoint("TOPRIGHT", v.tiles.hour, "TOPRIGHT", -10 - (J.LIMIT - i) * 12, -29)
+        v.pips[i] = pip
+    end
+    local RC = { { "Dungeon", 8, 162 }, { "When", 174, 104 }, { "Time", 280, 64 }, { "Gold looted", 346, 96, "RIGHT" },
+        { "Items' worth", 446, 80, "RIGHT" }, { "XP", 530, 46, "RIGHT" } }
+    Band(v, -142, RC)
+    v.rows = Rows(v, -164, ROWS, ROW_H, { { 8, 162 }, { 174, 104 }, { 280, 64 }, { 346, 96, "RIGHT" }, { 446, 80, "RIGHT" }, { 530, 46, "RIGHT" } }, RunTip, RunMenu)
+    v.none = Text(v, "GameFontDisableSmall", PAD + 8, -172, IW - 16)
     v.none:SetText("No run yet – go into a dungeon: each run shows here, with its time, the gold and items you looted and your XP.")
-    -- GOLD: a period's in and out, gold now, the latest
+    -- GOLD: the period; in, out, net, gold now; each kind in and out; the latest
     v = f.views.gold
     local pick = K.Button(v, "", 170, 22)
-    pick:SetPoint("TOPLEFT", v, "TOPLEFT", 18, -64)
+    pick:SetPoint("TOPRIGHT", v, "TOPRIGHT", -PAD, -38)
     if ns.PickButton then
         ns.PickButton(pick, "Gold in and out", J.PERIODS, function() return J.period end, function(p) J.period = p; J.top = 0 end, function() J.Paint() end)
     end
     v.pick = pick
-    v.have = Text(v, "GameFontHighlightSmall", 200, -69, W - 218, "RIGHT")
-    Head(v, "IN", 18, -98)
-    Head(v, "OUT", 300, -98)
-    v.inn, v.out = {}, {}
-    for i = 1, 9 do
-        v.inn[i] = { Text(v, "GameFontHighlightSmall", 18, -116 - (i - 1) * 15, 170), Text(v, "GameFontHighlightSmall", 188, -116 - (i - 1) * 15, 92, "RIGHT") }
-        v.out[i] = { Text(v, "GameFontHighlightSmall", 300, -116 - (i - 1) * 15, 170), Text(v, "GameFontHighlightSmall", 470, -116 - (i - 1) * 15, 92, "RIGHT") }
-    end
-    v.sumIn = Text(v, "GameFontNormal", 18, -254, 262)
-    v.sumOut = Text(v, "GameFontNormal", 300, -254, 262)
-    v.net = Text(v, "GameFontHighlight", 18, -274, W - 36)
-    Head(v, "LATEST", 18, -302)
-    v.rows = Rows(v, -320, { { 6, 110 }, { 118, 100, "RIGHT" }, { 230, 310 } }, LogTip, nil, 8)
-    v.none = Text(v, "GameFontDisableSmall", 24, -324, W - 48)
+    v.tiles = Tiles(v, { { "in", "IN" }, { "out", "OUT" }, { "net", "NET" }, { "now", "GOLD NOW" } })
+    local half = math.floor((IW - 10) / 2)
+    v.inSide = Side(v, PAD, -142, half, "MONEY IN", GREEN)
+    v.outSide = Side(v, PAD + half + 10, -142, half, "MONEY OUT", RED)
+    v.inSide.none:SetText("Nothing in yet.")
+    v.outSide.none:SetText("Nothing out yet.")
+    v.inn, v.out = v.inSide.rows, v.outSide.rows
+    Band(v, -330, { { "Latest", 8, 118 }, { "What", 152, 280 }, { "Amount", 446, 130, "RIGHT" } })
+    v.rows = Rows(v, -352, LROWS, LROW_H, { { 8, 118 }, { 132, icon = true }, { 152, 288 }, { 446, 130, "RIGHT" } }, LogTip)
+    v.none = Text(v, "GameFontDisableSmall", PAD + 8, -358, IW - 16)
     v.none:SetText("Nothing yet – each change of your gold shows here, and what it was.")
-    -- TRADES: each one, who, the gold and the items
+    -- TRADES: how many, the gold each way, the last – then each one
     v = f.views.trades
-    Cols(v, -66, { { "When", 6, 110 }, { "With", 118, 150 }, { "Gold", 270, 120, "RIGHT" }, { "Items", 400, 150 } })
-    v.rows = Rows(v, -80, { { 6, 110 }, { 118, 150 }, { 270, 120, "RIGHT" }, { 400, 150 } }, TradeTip)
-    v.none = Text(v, "GameFontDisableSmall", 24, -84, W - 48)
+    v.tiles = Tiles(v, { { "count", "TRADES" }, { "got", "GOLD YOU GOT" }, { "gave", "GOLD YOU GAVE" }, { "last", "LAST ONE" } })
+    Band(v, -142, { { "When", 8, 118 }, { "With", 132, 170 }, { "Gold", 306, 160, "RIGHT" }, { "Items", 480, 96 } })
+    v.rows = Rows(v, -164, ROWS, ROW_H, { { 8, 118 }, { 132, 170 }, { 306, 160, "RIGHT" }, { 480, 96 } }, TradeTip)
+    v.none = Text(v, "GameFontDisableSmall", PAD + 8, -172, IW - 16)
     v.none:SetText("No trade yet – each one shows here: who, the gold and the items each way.")
     f.foot = f:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-    f.foot:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 18, 16)
-    f.foot:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -18, 16)
+    f.foot:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", PAD, 16)
+    f.foot:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -PAD, 16)
     f.foot:SetJustifyH("LEFT")
     f:SetScript("OnShow", function() J.Paint() end)
     f:Hide()
     return f
 end
 
+local function Dim(t) return "|cff707070" .. t .. "|r" end
 local function PaintRuns(v)
     local me = J.Me()
+    local T, now = v.tiles, Now()
     local n, free = J.Hour()
-    local col = n >= J.LIMIT and "|cffff4040" or n == J.LIMIT - 1 and "|cffff9040" or "|cff40ff40"
-    v.hour:SetText("This hour: " .. col .. n .. " of " .. J.LIMIT .. "|r dungeons"
-        .. ((n > 0 and free) and ("  ·  " .. (n >= J.LIMIT and "the next one at " or "the oldest counts until ") .. Date(free, "%H:%M")) or "  ·  go ahead")
-        .. "  |cff999999(all your characters)|r")
+    local col = n >= J.LIMIT and RED or n == J.LIMIT - 1 and { 1, 0.6, 0.2 } or GREEN
+    T.hour.value:SetText(n .. " of " .. J.LIMIT)
+    T.hour.value:SetTextColor(col[1], col[2], col[3])
+    T.hour.sub:SetText("on all your characters")
+    for i, pip in ipairs(v.pips) do
+        if i <= n then pip:SetColorTexture(col[1], col[2], col[3], 0.9) else pip:SetColorTexture(1, 1, 1, 0.12) end
+    end
+    if n >= J.LIMIT and free then
+        T.next.value:SetText("|cffff6050" .. Date(free, "%H:%M") .. "|r")
+        T.next.sub:SetText("in " .. Dur(free - now))
+    else
+        T.next.value:SetText("|cff50e070Now|r")
+        T.next.sub:SetText((n > 0 and free) and ("one more free at " .. Date(free, "%H:%M")) or "none yet this hour")
+    end
     local r = J.run
-    v.now:SetText(r and ("|cff40ff40Now:|r " .. tostring(r.n) .. " – " .. Dur(J.Length(r)) .. ", " .. Money(r.g or 0) .. " looted, "
-        .. #(r.items or {}) .. " items") or (Opt("journalRuns", true) and "" or "|cffff9040The dungeon journal is off (Settings > Journal).|r"))
+    if r then
+        T.now.value:SetText(tostring(r.n))
+        T.now.sub:SetText(Dur(J.Length(r)) .. "  ·  " .. Money(r.g or 0))
+    else
+        T.now.value:SetText(Dim("Not in one"))
+        T.now.sub:SetText(Opt("journalRuns", true) and "go into a dungeon or raid" or "|cffff9040off – Settings > Journal|r")
+    end
+    local today, gold, xp = 0, 0, 0
+    for _, x in ipairs((me and me.runs) or {}) do
+        if Day(x.t) == Day(now) then today = today + 1; gold = gold + (x.g or 0); xp = xp + (x.xp or 0) end
+    end
+    T.today.value:SetText(today == 1 and "1 run" or (today .. " runs"))
+    T.today.sub:SetText(Money(gold) .. (xp > 0 and ("  ·  " .. Big(xp) .. " XP") or ""))
     local list = {}
     for i = #((me and me.runs) or {}), 1, -1 do list[#list + 1] = me.runs[i] end
     J.top = math.max(0, math.min(J.top, #list - ROWS))
@@ -681,76 +831,89 @@ local function PaintRuns(v)
         row.data = x
         if x then
             local worth = J.Worth(x)
-            row.c[1]:SetText((x.e and "" or "|cff40ff40") .. tostring(x.n) .. (x.e and "" or "|r"))
+            row.c[1]:SetText((x.e and "" or "|cff50e070") .. tostring(x.n) .. (x.e and "" or "|r"))
             row.c[2]:SetText(When(x.t))
             row.c[3]:SetText(Dur(J.Length(x)))
-            row.c[4]:SetText((x.g or 0) > 0 and Money(x.g) or "|cff666666–|r")
-            row.c[5]:SetText(worth > 0 and Money(worth) or "|cff666666–|r")
-            row.c[6]:SetText((x.xp or 0) > 0 and Big(x.xp) or "|cff666666–|r")
+            row.c[4]:SetText((x.g or 0) > 0 and Money(x.g) or Dim("–"))
+            row.c[5]:SetText(worth > 0 and Money(worth) or Dim("–"))
+            row.c[6]:SetText((x.xp or 0) > 0 and Big(x.xp) or Dim("–"))
             row:Show()
         else row:Hide() end
     end
     v.none:SetShown(#list == 0)
-    return #list > ROWS and "Mouse wheel: more  ·  point at a run: its items  ·  right-click: take it off" or "Point at a run: its items  ·  right-click: take it off"
+    return (#list > ROWS and "Mouse wheel: more  ·  " or "") .. "Point at a run: its items, deaths and XP an hour  ·  right-click: take it off"
 end
+local function PeriodName() for _, p in ipairs(J.PERIODS) do if p[1] == J.period then return p[2] end end return "" end
 local function PaintGold(v)
     local me = J.Me()
+    local T = v.tiles
     if v.pick.Paint then v.pick.Paint() end
+    local inn, out = J.Totals(J.period)
+    local si, topIn = PaintSide(v.inSide, inn, 1)
+    local so, topOut = PaintSide(v.outSide, out, -1)
+    T["in"].value:SetText(Money(si)); T["in"].value:SetTextColor(GREEN[1], GREEN[2], GREEN[3])
+    T["in"].sub:SetText(topIn and topIn ~= "rest" and ("most: " .. J.Label(topIn, 1)) or PeriodName())
+    T.out.value:SetText(Money(so)); T.out.value:SetTextColor(RED[1], RED[2], RED[3])
+    T.out.sub:SetText(topOut and topOut ~= "rest" and ("most: " .. J.Label(topOut, -1)) or PeriodName())
+    T.net.value:SetText(Signed(si - so)); T.net.value:SetTextColor(1, 1, 1)
+    T.net.sub:SetText(PeriodName())
     local all = 0
     local d = db()
     for _, o in pairs(type(d and d.journal) == "table" and d.journal or {}) do if type(o) == "table" then all = all + (tonumber(o.money) or 0) end end
-    v.have:SetText("Gold now: " .. Money(J.money or (me and me.money) or 0) .. "  ·  all your characters: " .. Money(all))
-    local inn, out = J.Totals(J.period)
-    local si, so = 0, 0
-    for side, rows in pairs({ [1] = v.inn, [2] = v.out }) do
-        local l = Sorted(side == 1 and inn or out)
-        for i, pair in ipairs(rows) do
-            local e = l[i]
-            if e then
-                pair[1]:SetText(J.Label(e[1], side == 1 and 1 or -1))
-                pair[2]:SetText(Money(e[2]))
-            else pair[1]:SetText(""); pair[2]:SetText("") end
-        end
-        for _, e in ipairs(l) do if side == 1 then si = si + e[2] else so = so + e[2] end end
-    end
-    v.sumIn:SetText("In: " .. Money(si))
-    v.sumOut:SetText("Out: " .. Money(so))
-    v.net:SetText("Net: " .. Signed(si - so))
+    T.now.value:SetText(Money(J.money or (me and me.money) or 0)); T.now.value:SetTextColor(1, 1, 1)
+    T.now.sub:SetText("all characters: " .. Money(all))
     local list = {}
     for i = #((me and me.log) or {}), 1, -1 do list[#list + 1] = me.log[i] end
-    J.top = math.max(0, math.min(J.top, #list - #v.rows))
+    J.top = math.max(0, math.min(J.top, #list - LROWS))
     for i, row in ipairs(v.rows) do
         local e = list[J.top + i]
         row.data = e
         if e then
             row.c[1]:SetText(When(e.t))
-            row.c[2]:SetText(Signed(e.c))
-            row.c[3]:SetText(J.Label(e.k, e.c) .. (e.x and ("  |cff999999" .. tostring(e.x) .. "|r") or "") .. ((e.n or 1) > 1 and ("  |cff999999×" .. e.n .. "|r") or ""))
+            row.icon:SetTexture(J.Icon(e.k))
+            row.c[2]:SetText(J.Label(e.k, e.c) .. (e.x and ("  |cff999999" .. tostring(e.x) .. "|r") or "") .. ((e.n or 1) > 1 and ("  |cff808080×" .. e.n .. "|r") or ""))
+            row.c[3]:SetText(Signed(e.c))
             row:Show()
         else row:Hide() end
     end
     v.none:SetShown(#list == 0)
-    return Opt("journalGold", true) and "Mouse wheel: more of the latest" or "|cffff9040The gold ledger is off (Settings > Journal).|r"
+    return Opt("journalGold", true) and "Mouse wheel: more of the latest  ·  point at one: when and with whom"
+        or "|cffff9040The gold ledger is off (Settings > Journal).|r"
 end
 local function PaintTrades(v)
     local me = J.Me()
+    local T = v.tiles
+    local trades = (me and me.trades) or {}
+    local got, gave, who = 0, 0, {}
+    for _, t in ipairs(trades) do got = got + (t.gi or 0); gave = gave + (t.go or 0); if t.w then who[t.w] = true end end
+    local people = 0
+    for _ in pairs(who) do people = people + 1 end
+    T.count.value:SetText(#trades)
+    T.count.sub:SetText(people == 1 and "with 1 player" or ("with " .. people .. " players"))
+    T.got.value:SetText(Money(got)); T.got.value:SetTextColor(GREEN[1], GREEN[2], GREEN[3])
+    T.got.sub:SetText("in all your trades")
+    T.gave.value:SetText(Money(gave)); T.gave.value:SetTextColor(RED[1], RED[2], RED[3])
+    T.gave.sub:SetText("in all your trades")
+    local last = trades[#trades]
+    T.last.value:SetText(last and When(last.t) or Dim("None yet"))
+    T.last.sub:SetText(last and ("with " .. tostring(last.w)) or "")
     local list = {}
-    for i = #((me and me.trades) or {}), 1, -1 do list[#list + 1] = me.trades[i] end
+    for i = #trades, 1, -1 do list[#list + 1] = trades[i] end
     J.top = math.max(0, math.min(J.top, #list - ROWS))
     for i, row in ipairs(v.rows) do
         local t = list[J.top + i]
         row.data = t
         if t then
             local g = {}
-            if (t.gi or 0) > 0 then g[#g + 1] = "|cff40ff40+|r" .. Money(t.gi) end
-            if (t.go or 0) > 0 then g[#g + 1] = "|cffff6060-|r" .. Money(t.go) end
+            if (t.gi or 0) > 0 then g[#g + 1] = "|cff50e070+|r" .. Money(t.gi) end
+            if (t.go or 0) > 0 then g[#g + 1] = "|cffff6050-|r" .. Money(t.go) end
             local it = {}
             if #(t.ii or {}) > 0 then it[#it + 1] = "got " .. #t.ii end
             if #(t.io or {}) > 0 then it[#it + 1] = "gave " .. #t.io end
             row.c[1]:SetText(When(t.t))
             row.c[2]:SetText(tostring(t.w))
-            row.c[3]:SetText(#g > 0 and table.concat(g, " ") or "|cff666666–|r")
-            row.c[4]:SetText(#it > 0 and table.concat(it, " · ") or "|cff666666–|r")
+            row.c[3]:SetText(#g > 0 and table.concat(g, "  ") or Dim("–"))
+            row.c[4]:SetText(#it > 0 and table.concat(it, " · ") or Dim("–"))
             row:Show()
         else row:Hide() end
     end
@@ -761,7 +924,8 @@ function J.Paint()
     if not (win and win:IsShown()) then return end
     for _, b in ipairs(win.tabs) do
         local on = b.key == J.view
-        if on then b.fs:SetTextColor(1, 0.82, 0) else b.fs:SetTextColor(0.6, 0.6, 0.6) end
+        if on then b.fs:SetTextColor(1, 0.82, 0) else b.fs:SetTextColor(0.55, 0.55, 0.55) end
+        b.line:SetShown(on)
     end
     for k, v in pairs(win.views) do v:SetShown(k == J.view) end
     local v = win.views[J.view]

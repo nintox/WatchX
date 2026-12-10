@@ -168,7 +168,8 @@ check(ev('#ME().trades') == ev('n0'), "a trade called off: nothing")
 # the window
 ex('J.Show("runs")')
 check(ev('WatchXJournal:IsShown()') and ev('WatchXJournal.views.runs:IsShown()'), "/wx journal: the window, Dungeons")
-check("of 5" in str(ev('WatchXJournal.views.runs.hour:GetText()')), "…this hour up top (%s)" % ev('WatchXJournal.views.runs.hour:GetText()'))
+check("of 5" in str(ev('WatchXJournal.views.runs.tiles.hour.value:GetText()')), "…this hour up top, a tile (%s)" % ev('WatchXJournal.views.runs.tiles.hour.value:GetText()'))
+check(ev('WatchXJournal.views.runs.tiles.next.value:GetText()') and ev('WatchXJournal.views.runs.tiles.today.value:GetText()'), "…the next one free, today's runs")
 names = [str(ev('WatchXJournal.views.runs.rows[%d].c[1]:GetText()' % i)) for i in range(1, 5) if ev('WatchXJournal.views.runs.rows[%d]:IsShown()' % i)]
 check(len(names) == 4 and "Wailing Caverns" in names[0] and "The Deadmines" in names[-1], "…the runs, newest first (%s)" % names)
 ex('local r = WatchXJournal.views.runs.rows[4]; TIP = nil; NS.Kit.Tip = function(o, title, ...) TIP = { title, ... } end; r:GetScript("OnEnter")(r)')
@@ -176,17 +177,24 @@ tip = " | ".join(str(x) for x in ev('TIP').values())
 check("Tunic of Westfall" in tip and "grey" in tip and "Deaths: 1" in tip, "…point at one: its items, the greys, deaths (%s)" % tip[:200])
 ex('J.Show("gold")')
 check(ev('WatchXJournal.views.gold:IsShown()') and not ev('WatchXJournal.views.runs:IsShown()'), "Gold: its view")
-ins = [str(ev('WatchXJournal.views.gold.inn[%d][1]:GetText()' % i)) for i in range(1, 10)]
-outs = [str(ev('WatchXJournal.views.gold.out[%d][1]:GetText()' % i)) for i in range(1, 10)]
-check("Trades" in ins and "Auction house (sold)" in ins and "Sold to vendors" in ins and "Quests" in ins, "…in today, by kind (%s)" % [x for x in ins if x])
-check("Repairs" in outs and "Flights" in outs and "Training" in outs and "Bought from vendors" in outs, "…out today, by kind (%s)" % [x for x in outs if x])
-check("Net:" in str(ev('WatchXJournal.views.gold.net:GetText()')) and "all your characters" in str(ev('WatchXJournal.views.gold.have:GetText()')), "…the net, your gold on all characters")
-check(ev('WatchXJournal.views.gold.rows[1]:IsShown()') and "Trades" in str(ev('WatchXJournal.views.gold.rows[1].c[3]:GetText()')), "…the latest first")
+G = "WatchXJournal.views.gold"
+def side(k):
+    return [str(ev('%s.%s[%d].label:GetText()' % (G, k, i))) for i in range(1, 7) if ev('%s.%s[%d]:IsShown()' % (G, k, i))]
+ins, outs = " | ".join(side("inn")), " | ".join(side("out"))
+check(all(x in ins for x in ("Trades", "Auction house (sold)", "Sold to vendors", "Quests")), "…in today, by kind (%s)" % ins)
+check(all(x in outs for x in ("Repairs", "Flights", "Training", "Bought from vendors")), "…out today, by kind (%s)" % outs)
+check("%" in ins and ev(G + '.inn[1].icon:GetTexture()') and ev(G + '.inn[1].bar:GetWidth()') > 1, "…each with its icon, its share and a bar of it")
+check(ev(G + '.inn[1].bar:GetWidth()') >= ev(G + '.inn[2].bar:GetWidth()') and ev(G + '.inn[1].amount:GetText()'), "…the most first, its amount")
+check(ev(G + '.inSide.total:GetText()') and ev(G + '.tiles["in"].value:GetText()') == ev(G + '.inSide.total:GetText()'), "…its total on top, the same as the IN tile")
+check(ev(G + '.tiles.net.value:GetText()') and "all characters" in str(ev(G + '.tiles.now.sub:GetText()')), "…the net, your gold on all characters")
+check("most:" in str(ev(G + '.tiles["in"].sub:GetText()')), "…where the most came from (%s)" % ev(G + '.tiles["in"].sub:GetText()'))
+check(ev(G + '.rows[1]:IsShown()') and "Trades" in str(ev(G + '.rows[1].c[2]:GetText()')) and "Achievement" in str(ev(G + '.rows[1].icon:GetTexture()')), "…the latest first, with its icon")
 ex('J.period = "yesterday"; J.Paint()')
-check(ev('WatchXJournal.views.gold.inn[1][1]:GetText()') in ("", None) or "Looted" in str(ev('WatchXJournal.views.gold.inn[1][1]:GetText()')),
+check(not ev(G + '.inn[1]:IsShown()') or "Looted" in str(ev(G + '.inn[1].label:GetText()')),
       "yesterday: the dungeon's loot only")
 ex('J.Show("trades")')
 check(ev('WatchXJournal.views.trades.rows[1]:IsShown()') and ev('WatchXJournal.views.trades.rows[1].c[2]:GetText()') == "Bob Smith", "Trades: each one, with whom")
+check("Bob Smith" in str(ev('WatchXJournal.views.trades.tiles.last.sub:GetText()')) and ev('WatchXJournal.views.trades.tiles.count.value:GetText()'), "…up top: how many, the last one")
 ex('SlashCmdList.WATCHX("gold")')
 check(ev('WatchXJournal:IsShown()') and ev('J.view') == "gold", "/wx gold: the window on Gold")
 ex('SlashCmdList.WATCHX("gold")')

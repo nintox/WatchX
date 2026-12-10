@@ -23925,6 +23925,10 @@ end)() end
 -- Every new feature gets a line here, and a tick in the setup guide.
 do (function()
     local NEWS = {   -- newest first
+        { v = "2.52.2", items = {
+            { "Journal: a cleaner look", "The journal (/wx journal) is laid out anew: the numbers that matter in tiles up top – this hour's dungeons and the next one free, gold in, out and net, your trades. Gold in and out side by side, each kind with its icon, its share and a bar of it; the latest and your runs in tidy tables.",
+              "Interface\\Icons\\INV_Misc_Book_11", function() if ns.Journal then ns.Journal.Show("gold") end end },
+        } },
         { v = "2.52.1", items = {
             { "The game's stun icon: its glow round it, not over it", "A glow you picked round the game's stun icon (Settings > Nameplates, right-click it) was drawn over the icon and washed it out – a Polymorph's sheep hard to see. Now it's behind: the glow round its edge, the icon clean.",
               "Interface\\Icons\\Spell_Nature_Polymorph", function() if ns.OpenWindow then ns.OpenWindow("plates") end end },
