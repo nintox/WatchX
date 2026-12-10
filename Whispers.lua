@@ -762,6 +762,29 @@ local BN_HEX = "|cff82c5ff"             -- (Battle.net's blue)
 local ROUND = "Interface\\CharacterFrame\\TempPortraitAlphaMask"   -- (a round white disc)
 local CIRCLES = "Interface\\TargetingFrame\\UI-Classes-Circles"
 local GUILD_ICON = "Interface\\Icons\\INV_Shirt_GuildTabard_01"
+-- Battle.net's own logo, the game's: the first this client has (an atlas, or a file) – none: their letter
+local BN_ATLASES = { "Battlenet-ClientIcon-App", "Battlenet-ClientIcon-BSAp" }
+local BN_FILES = { "Interface\\FriendsFrame\\Battlenet-Battleneticon", "Interface\\ChatFrame\\UI-ChatIcon-Battlenet" }
+local bnLogo
+function W.BNLogo(tex)
+    if bnLogo == nil then
+        bnLogo = false
+        local A = C_Texture and C_Texture.GetAtlasInfo
+        for _, at in ipairs(A and BN_ATLASES or {}) do
+            local ok, info = pcall(A, at)
+            if ok and type(info) == "table" then bnLogo = { atlas = at } break end
+        end
+        for _, file in ipairs((not bnLogo and GetFileIDFromPath) and BN_FILES or {}) do
+            local ok, id = pcall(GetFileIDFromPath, file)
+            if ok and id then bnLogo = { file = file } break end
+        end
+    end
+    if not bnLogo then return false end
+    if tex then
+        if bnLogo.atlas and tex.SetAtlas then tex:SetAtlas(bnLogo.atlas) else tex:SetTexture(bnLogo.file); tex:SetTexCoord(0, 1, 0, 1) end
+    end
+    return true
+end
 local GEAR = "Interface\\AddOns\\WatchX\\Media\\Icons\\gear"
 local STAR_TEX = "Interface\\TargetingFrame\\UI-RaidTargetingIcon_1"
 local STAR = "|T" .. STAR_TEX .. ":12:12|t "
@@ -792,6 +815,8 @@ local function ClassOf(k, c)
     local m = W.Guildmate(k)   -- (offline too)
     return (c and c.class) or (f and f.class) or (m and m.class) or (r and r.class)
 end
+-- a Battle.net friend's class: the character they're on in WoW now
+local function BNClass(fr) return fr and fr.online and fr.inWow and fr.class or nil end
 local function ClassName(cls)
     if not cls then return nil end
     return (LOCALIZED_CLASS_NAMES_MALE and LOCALIZED_CLASS_NAMES_MALE[cls]) or (cls:sub(1, 1) .. cls:sub(2):lower())
@@ -822,6 +847,17 @@ function W.When(t, now)
     if day == Date("%Y-%m-%d", now - 86400) then return "Yesterday" end
     return (Date("%d %b", t):gsub("^0", ""))
 end
+-- a day apart in the talk: "Today · Thu 11 Dec", "Yesterday · Wed 10 Dec", "Mon 8 Dec" (another year: "… 2025")
+function W.DayName(t, now)
+    now = now or Now()
+    t = tonumber(t) or 0
+    local d = (Date("%a %d %b", t):gsub(" 0", " "))
+    if Date("%Y", t) ~= Date("%Y", now) then d = d .. " " .. Date("%Y", t) end
+    local day = Date("%Y-%m-%d", t)
+    if day == Date("%Y-%m-%d", now) then return "Today  ·  " .. d end
+    if day == Date("%Y-%m-%d", now - 86400) then return "Yesterday  ·  " .. d end
+    return d
+end
 local function ChatColor(kind, def)
     local c = ChatTypeInfo and ChatTypeInfo[kind]
     return c and { c.r or 1, c.g or 1, c.b or 1 } or def
@@ -846,11 +882,15 @@ local function MOTD()
     return type(m) == "string" and m ~= "" and m or nil
 end
 -- a Battle.net friend in WoW: "Kari Heal, level 60 · Stormwind"; else online or offline
-local function BNWhere(fr)
+local function BNWhere(fr, long)
     if not fr then return "Battle.net friend" end
     if fr.inWow then
-        return (fr.char and W.Show(fr.char .. ((fr.realm and fr.realm ~= "") and ("-" .. fr.realm) or "")) or "In WoW")
-            .. ((fr.level and fr.level > 0) and (", level " .. fr.level) or "") .. ((fr.area and fr.area ~= "") and ("  ·  " .. fr.area) or "")
+        local cls = BNClass(fr)
+        local char = fr.char and W.Show(fr.char .. ((fr.realm and fr.realm ~= "") and ("-" .. fr.realm) or "")) or "In WoW"
+        return (cls and (Hex(Color(cls)) .. char .. "|r") or char)
+            .. ((fr.level and fr.level > 0) and (", level " .. fr.level) or "")
+            .. ((long and cls) and (" " .. Hex(Color(cls)) .. ClassName(cls) .. "|r") or "")
+            .. ((fr.area and fr.area ~= "") and ("  ·  " .. fr.area) or "")
     end
     return fr.online and "Online on Battle.net" or "Offline"
 end
@@ -901,6 +941,10 @@ local function Avatar(parent, size)
     a.dot:SetSize(d, d)
     a.dot:SetPoint("CENTER", a.ring, "CENTER")
     a.dot:SetTexture(ROUND)
+    a.bn = a:CreateTexture(nil, "OVERLAY", nil, 3)   -- (Battle.net's mark: a friend there, in WoW)
+    a.bn:SetSize(d + 4, d + 4)
+    a.bn:SetPoint("CENTER", a, "TOPLEFT", math.floor(d * 0.4), -math.floor(d * 0.4))
+    a.bn:Hide()
     return a
 end
 local DOT = { wow = { 0.25, 0.9, 0.3 }, bn = { 0.35, 0.65, 1 }, afk = { 1, 0.78, 0.1 }, dnd = { 1, 0.25, 0.25 } }
@@ -908,7 +952,8 @@ local DOT = { wow = { 0.25, 0.9, 0.3 }, bn = { 0.35, 0.65, 1 }, afk = { 1, 0.78,
 local function SetAvatar(a, kind, name, cls, state, off)
     a.icon:SetTexCoord(0, 1, 0, 1)
     a.letter:SetText("")
-    local co = kind == nil and Coords(cls)
+    local co = (kind == nil or kind == "bn") and Coords(cls)
+    a.bn:SetShown(kind == "bn" and co and W.BNLogo(a.bn) or false)
     if kind == "guild" and a.round then
         a.disc:SetVertexColor(0.1, 0.35, 0.12, 1)
         a.icon:SetTexture(GUILD_ICON)
@@ -917,6 +962,9 @@ local function SetAvatar(a, kind, name, cls, state, off)
         a.disc:SetVertexColor(0, 0, 0, 1)
         a.icon:SetTexture(CIRCLES)
         a.icon:SetTexCoord(co[1], co[2], co[3], co[4])
+        a.icon:Show()
+    elseif kind == "bn" and W.BNLogo(a.icon) then   -- (not in WoW: Battle.net's logo)
+        a.disc:SetVertexColor(0.04, 0.12, 0.24, 1)
         a.icon:Show()
     else   -- a disc in their colour, their first letter on it
         local r, g, b = 0.12, 0.36, 0.6
@@ -948,13 +996,14 @@ local function Lines(f, lines, each, whoOf)
         local day = Date("%Y-%m-%d", l.t)
         if day ~= lastDay then
             if lastDay or today ~= day then
-                f.msg:AddMessage("|cff707070— " .. (day == today and "Today" or W.When(l.t)) .. " —|r", 1, 1, 1)
+                f.msg:AddMessage("|cff707070— " .. W.DayName(l.t) .. " —|r", 1, 1, 1)
             end
             lastDay = day
         end
         local n = #f.copy + 1
         f.copy[n] = "[" .. Date("%H:%M", l.t) .. "] " .. ((whoOf and whoOf(l)) or "") .. W.Plain(l.m)
-        each(l, "|Haddon:WatchX:copy:" .. n .. "|h|cff707070" .. Date("%H:%M", l.t) .. "|r|h  ")
+        local marked = W.mark == n   -- (the line in the copy box now: gold, an arrow by it)
+        each(l, "|Haddon:WatchX:copy:" .. n .. "|h" .. (marked and "|cffffd100» " or "|cff707070") .. Date("%H:%M", l.t) .. "|r|h  ")
     end
 end
 local function Words(m) return W.Linkify(W.Pretty(m)) end
@@ -1024,9 +1073,9 @@ local function PaintTalk()
     local nameHex = NameHex(k, c)
     local them, me = ChatColor("WHISPER", { 1, 0.5, 1 }), ChatColor("WHISPER_INFORM", { 1, 0.5, 1 })
     if W.IsBN(k) then
-        SetAvatar(f.av, "bn", k, nil, State(fr), fr and not fr.online)
+        SetAvatar(f.av, "bn", k, BNClass(fr), State(fr), fr and not fr.online)
         f.head:SetText(BN_HEX .. W.Show(k) .. "|r")
-        f.sub:SetText("Battle.net friend  ·  " .. BNWhere(fr))
+        f.sub:SetText("Battle.net friend  ·  " .. BNWhere(fr, true))
         them, me = ChatColor("BN_WHISPER", { 0, 1, 0.96 }), ChatColor("BN_WHISPER_INFORM", { 0, 1, 0.96 })
     else
         local cls = ClassOf(k, c)
@@ -1142,7 +1191,7 @@ local function PaintList(entries)
             elseif e.kind == "talk" then
                 local c = e.c
                 local fr, m = W.Friend(e.k), W.Member(e.k)
-                SetAvatar(row.av, W.IsBN(e.k) and "bn" or nil, e.k, ClassOf(e.k, c), State(fr, m))
+                SetAvatar(row.av, W.IsBN(e.k) and "bn" or nil, e.k, W.IsBN(e.k) and BNClass(fr) or ClassOf(e.k, c), State(fr, m))
                 row.name:SetText(star .. NameHex(e.k, c) .. W.Show(e.k) .. "|r")
                 row.mark:SetText(Tags(e.k) or "")
                 row.when:SetText(W.When(c.last, now))
@@ -1162,7 +1211,7 @@ local function PaintList(entries)
             else   -- a friend
                 local fr = e.f
                 local c = W.Find(fr.name)
-                SetAvatar(row.av, fr.bn and "bn" or nil, fr.name, fr.class, State(fr), not fr.online)
+                SetAvatar(row.av, fr.bn and "bn" or nil, fr.name, fr.bn and BNClass(fr) or fr.class, State(fr), not fr.online)
                 if fr.bn then
                     row.name:SetText(star .. (fr.online and BN_HEX or "|cff808080") .. W.Show(fr.name) .. "|r")
                     row.prev:SetText(BNWhere(fr))
@@ -1333,9 +1382,18 @@ function W.RowMenu(row)
     ns.ShowMenu(row, W.Show(k), items)
 end
 
--- words to copy: in a box, marked – Ctrl+C (the game can't put them on the clipboard itself)
+-- the talk drawn again where you are in it (not down to its end)
+local function Repaint()
+    local m = win and win:IsShown() and win.msg
+    if not m then return end
+    local off = m.GetScrollOffset and m:GetScrollOffset()
+    W.Paint()
+    if off and off > 0 and m.SetScrollOffset then m:SetScrollOffset(off) end
+end
+-- words to copy: in a box, marked – Ctrl+C (the game can't put them on the clipboard itself). line: a line of the
+-- talk (its number) – marked there too while the box is up; Ctrl+C: "Copied", and the box goes
 local copyBox
-function W.Copy(text, title)
+function W.Copy(text, title, line)
     text = tostring(text or "")
     if not copyBox then
         local K = Kit()
@@ -1364,6 +1422,14 @@ function W.Copy(text, title)
         eb:SetFontObject(ChatFontNormal or GameFontHighlight)
         eb:SetWidth(500)
         eb:SetScript("OnEscapePressed", function() c:Hide() end)
+        eb:SetScript("OnKeyDown", function(_, key)   -- (Ctrl+C – Cmd+C on a Mac: copied – said so, then away)
+            if key ~= "C" or not ((IsControlKeyDown and IsControlKeyDown()) or (IsMetaKeyDown and IsMetaKeyDown())) then return end
+            c.hint:SetText("|cff40ff40Copied – paste it where you like|r")
+            c.gen = (c.gen or 0) + 1
+            local gen = c.gen
+            if C_Timer and C_Timer.After then C_Timer.After(0.8, function() if c.gen == gen then c:Hide() end end) end
+        end)
+        c:SetScript("OnHide", function() c.gen = (c.gen or 0) + 1; if W.mark then W.mark = nil; Repaint() end end)
         eb:SetScript("OnTextChanged", function(self, user)   -- (to copy, not to change)
             if user and self:GetText() ~= c.text then self:SetText(c.text); self:HighlightText() end
         end)
@@ -1372,9 +1438,21 @@ function W.Copy(text, title)
         tinsert(UISpecialFrames, "WatchXChatCopy")
     end
     copyBox.text = text
-    copyBox.hint:SetText(title or "Marked – Ctrl+C copies it (Ctrl+A marks it all again)")
+    copyBox.gen = (copyBox.gen or 0) + 1
+    copyBox.hint:SetText(title or (line and "This line, marked – Ctrl+C copies it (or mark a part of it with the mouse)")
+        or "Marked – Ctrl+C copies it (Ctrl+A marks it all again)")
     copyBox.eb:SetText(text)
+    copyBox:ClearAllPoints()
+    if line and win and win:IsShown() then   -- (a line: small, over the talk)
+        copyBox:SetSize(math.max(420, math.min(640, (win.msg:GetWidth() or 500))), 120)
+        copyBox:SetPoint("TOP", win.msg, "TOP", 0, 0)
+    else
+        copyBox:SetSize(560, 320)
+        copyBox:SetPoint("CENTER", UIParent, "CENTER", 0, 80)
+    end
+    copyBox.eb:SetWidth((copyBox:GetWidth() or 560) - 60)
     copyBox:Show()
+    if line ~= W.mark then W.mark = line; Repaint() end
     if copyBox.Raise then copyBox:Raise() end
     copyBox.eb:SetFocus()
     copyBox.eb:HighlightText()
@@ -1398,7 +1476,7 @@ end
 function W.LinkClick(self, link, text, which)
     if type(link) ~= "string" then return end
     local kind, rest = link:match("^addon:WatchX:(%a+):(.*)$")
-    if kind == "copy" then W.Copy(win and win.copy and win.copy[tonumber(rest)] or "") return end
+    if kind == "copy" then W.Copy(win and win.copy and win.copy[tonumber(rest)] or "", nil, tonumber(rest)) return end
     if kind == "url" then W.Copy(rest, "The link, marked – Ctrl+C copies it, then paste it in your browser") return end
     local name = link:match("^player:([^:]+)")
     if name and which ~= "RightButton" then
@@ -1712,7 +1790,9 @@ local function Build()
     f.head:SetPoint("RIGHT", f.invite, "LEFT", -8, 0)
     f.buttons = { f.invite, f.card, f.good }
     -- under them: Favourite (on top of your chats) and Copy (the whole talk)
-    local copyB = K.Button(f, "Copy", 56, 20, function() W.Copy(table.concat(f.copy or {}, "\n")) end)
+    local copyB = K.Button(f, "Copy", 56, 20, function()
+        W.Copy(table.concat(f.copy or {}, "\n"), "The whole talk – mark what you want with the mouse (or all of it: Ctrl+A), Ctrl+C copies it")
+    end)
     copyB:SetPoint("TOPRIGHT", f, "TOPRIGHT", -PAD, -68)
     copyB:HookScript("OnEnter", function(self) ns.Kit.Tip(self, "Copy the talk", "all of it in a box, marked – then Ctrl+C", "one line alone: click its time") end)
     copyB:HookScript("OnLeave", GameTooltip_Hide)

@@ -35,6 +35,8 @@ BNGetNumFriends = function() return #BNFRIENDS end
 C_BattleNet = { GetFriendAccountInfo = function(i) return BNFRIENDS[i] end,
   GetAccountInfoByID = function(id) for _, a in ipairs(BNFRIENDS) do if a.bnetAccountID == id then return a end end end }
 BNET_CLIENT_WOW = "WoW"
+C_Texture = C_Texture or {}
+C_Texture.GetAtlasInfo = function(a) if a == "Battlenet-ClientIcon-App" then return { width = 32, height = 32 } end end
 BN_SENT = {}
 BNSendWhisper = function(id, text) BN_SENT[#BN_SENT + 1] = { id, text } end
 function UnitName(u) if u == "player" then return "Rikerud", "Strand" end return nil end
@@ -239,6 +241,16 @@ ex('enter("sure")')
 check(ev('#BN_SENT') == 1 and ev('BN_SENT[1][1]') == 77 and ev('BN_SENT[1][2]') == "sure", "…Enter: through Battle.net")
 ex('tab("friends")')
 check(ev('row("Mona") ~= nil and row("Mona").av.state') == "wow", "…in the Friends tab, in WoW: a green dot")
+check(ev('row("Mona").av.icon:GetTexture()') == "Interface\\TargetingFrame\\UI-Classes-Circles" and ev('row("Mona").av.bn:IsShown()'),
+      "…in WoW: the class of the character they're on, Battle.net's mark on it")
+ex('W.Open("BN:Mona#1234")')
+sub = ev('WatchXWhispers.sub:GetText()')
+check("mage" in sub.lower() and "Mona" in sub and ev('WatchXWhispers.av.icon:GetTexture()') == "Interface\\TargetingFrame\\UI-Classes-Circles",
+      "…their talk: their character's class up top, its picture (%s)" % sub)
+ex('methods.SetAtlas = function(self, a) self.__atlas = a end; BNFRIENDS[1].gameAccountInfo = { isOnline = true, clientProgram = "App" }; W.friendsAt = nil; W.Paint()')
+check(ev('WatchXWhispers.av.icon.__atlas') == "Battlenet-ClientIcon-App" and ev('WatchXWhispers.av.icon:IsShown()') and ev('WatchXWhispers.av.letter:GetText()') == ""
+      and not ev('WatchXWhispers.av.bn:IsShown()'), "…not in WoW: Battle.net's logo, not a letter")
+ex('BNFRIENDS[1].gameAccountInfo = { isOnline = true, clientProgram = "WoW", characterName = "Mona-Fyr", characterLevel = 55, className = "Mage", areaName = "Tanaris" }; W.friendsAt = nil')
 ex('tab("chats")')
 
 # what the game's chat held already (from before you logged in): in, once
@@ -312,9 +324,17 @@ check("|Haddon:WatchX:copy:" in t, "each line's time: a link to copy it")
 ex('W.LinkClick(WatchXWhispers.msg, "addon:WatchX:copy:1", "", "LeftButton")')
 c = ev('WatchXChatCopyText:GetText()')
 check(ev('WatchXChatCopy:IsShown()') and "ready for ZF?" in c and "Ane: " in c and "|" not in c and "\n" not in c, "a click on a time: that line in a box to copy, as plain words (%s)" % c)
+check(ev('W.mark') == 1 and "|cffffd100» " in ev('talk()') and ev('select(2, WatchXChatCopy:GetSize())') == 120, "…the line marked in the talk (gold, an arrow), the box small")
+ex('IsControlKeyDown = function() return true end; WatchXChatCopyText:GetScript("OnKeyDown")(WatchXChatCopyText, "C"); IsControlKeyDown = function() return false end')
+check("Copied" in ev('WatchXChatCopy.hint:GetText()'), "…Ctrl+C: \"Copied\"")
+ex('tick(1)')
+check(not ev('WatchXChatCopy:IsShown()') and ev('W.mark') is None and "» " not in ev('talk()'), "…then the box away, the line as it was")
+ex('W.LinkClick(WatchXWhispers.msg, "addon:WatchX:copy:1", "", "LeftButton")')
 ex('WatchXChatCopy:Hide(); WatchXWhispers.copyB:GetScript("OnClick")(WatchXWhispers.copyB)')
 c = ev('WatchXChatCopyText:GetText()')
 check(ev('WatchXChatCopy:IsShown()') and "anyone for BRD?" in c and "me!" in c and "\n" in c, "the copy button: the whole talk (%s)" % c[:80])
+check("mark what you want" in ev('WatchXChatCopy.hint:GetText()') and ev('W.mark') is None and ev('select(2, WatchXChatCopy:GetSize())') == 320,
+      "…mark what you want of it with the mouse; no line marked, the big box")
 ex('WatchXChatCopy:Hide()')
 ex('NOW = NOW + 2; fire("CHAT_MSG_GUILD", "guide: https://example.org/bis?x=1 gl", "Bram-Stone", "", "", "", "", 0, 0, "", 0, 70, "Player-1-00CD"); W.Paint()')
 t = ev('talk()')
@@ -381,6 +401,13 @@ ex('local g = W.GuildLog().lines; g[#g + 1] = { t = NOW + 1, m = "4g", w = "Bram
 ex('W.Prune()')
 check(ev('#W.GuildLog().lines') == before, "one already there twice (an older build): once again")
 check(ev('C("Pia-Vik").last') < ev('NOW') - 60, "a talk from the game's chat: when its newest line was – not now")
+
+# the days apart in the talk: with their dates
+d0, d1, d7 = ev('W.DayName(NOW)'), ev('W.DayName(NOW - 86400)'), ev('W.DayName(NOW - 7 * 86400)')
+check(d0.startswith("Today  ·  ") and d1.startswith("Yesterday  ·  ") and len(d0) > 14 and not d7.startswith(("Today", "Yesterday")) and any(ch.isdigit() for ch in d7),
+      "a day apart: Today / Yesterday with its date, older ones their date (%s / %s / %s)" % (d0, d1, d7))
+check(ev('W.DayName(NOW - 400 * 86400)')[-4:].isdigit(), "…another year's: the year too (%s)" % ev('W.DayName(NOW - 400 * 86400)'))
+check(" 0" not in ev('W.DayName(os.time({ year = 2026, month = 12, day = 3, hour = 12 }), os.time({ year = 2026, month = 12, day = 20, hour = 12 }))'), "…no leading nought (3 Dec, not 03 Dec)")
 
 # the icon: WatchX's eye with a bubble; point at it – who's written; the note pops out of it
 check(ev('WatchXChatButton.icon:GetTexture()').endswith("Media\\Icons\\chat"), "the icon: WatchX's own, with a speech bubble")
