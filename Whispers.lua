@@ -1465,7 +1465,7 @@ MakeRow = function(f, i)
         if which == "RightButton" then W.RowMenu(self) return end
         W.sel = self.k
         W.Paint()
-        if (self.kind == "friend" or self.kind == "member") and f.input.SetFocus then f.input:SetFocus() end
+        W.Focus(true)
     end)
     row:SetScript("OnEnter", RowTip)
     row:SetScript("OnLeave", GameTooltip_Hide)
@@ -1561,7 +1561,7 @@ local function Build()
     f.panels = {}
     tinsert(UISpecialFrames, "WatchXWhispers")   -- (Esc shuts it)
     f:SetScript("OnShow", function() W.Paint() end)
-    f:SetScript("OnHide", function() if picker then picker:Hide() end; W.RefreshButton() end)
+    f:SetScript("OnHide", function() if picker then picker:Hide() end; if f.input then f.input:ClearFocus() end; W.RefreshButton() end)
     f:SetScript("OnSizeChanged", function() if f.rows then Layout() end end)
     -- up top: how many new, the settings, big / back, shut
     f.count = f:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
@@ -1659,7 +1659,7 @@ local function Build()
     sb:SetScript("OnEnterPressed", function(self)   -- (one found: theirs)
         self:ClearFocus()
         local found = W.Entries()
-        if #found == 1 then W.sel = found[1].k; W.Paint() end
+        if #found == 1 then W.sel = found[1].k; W.Paint(); W.Focus(true) end
     end)
     f.search = sb
     -- the left: the list
@@ -1743,6 +1743,8 @@ local function Build()
     msg:SetScript("OnHyperlinkClick", function(self, link, text, which) W.LinkClick(self, link, text, which) end)
     msg:SetScript("OnHyperlinkEnter", LinkEnter)
     msg:SetScript("OnHyperlinkLeave", GameTooltip_Hide)
+    msg:EnableMouse(true)
+    msg:SetScript("OnMouseDown", function(_, which) if which == "LeftButton" then W.Focus(true) end end)   -- (a click in the talk: write; before a link's click – a copy box keeps the keys)
     msg:EnableMouseWheel(true)
     msg:SetScript("OnMouseWheel", function(self, d)
         if d > 0 then self:ScrollUp() else self:ScrollDown() end
@@ -1802,7 +1804,10 @@ local function Build()
     input:SetScript("OnEditFocusGained", function(self) self.hint:Hide(); Lit(true) end)
     input:SetScript("OnEditFocusLost", function(self) self.hint:SetShown(self:GetText() == ""); Lit(false) end)
     input:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
-    input:SetScript("OnEnterPressed", function(self) Go(self); self:ClearFocus() end)
+    input:SetScript("OnEnterPressed", function(self)   -- (sent: keep writing – Enter on an empty line, or Esc, lets the keys go)
+        if (self:GetText() or ""):match("^%s*$") then self:SetText(""); self:ClearFocus() return end
+        Go(self)
+    end)
     send:SetScript("OnClick", function() Go(input) end)
     bar:EnableMouse(true)
     bar:SetScript("OnMouseDown", function() input:SetFocus() end)
@@ -1851,7 +1856,21 @@ function W.Open(who)
     win:Show()
     if win.Raise then win:Raise() end
     W.Paint()
-    if type(who) == "string" and who ~= "" and win.input and win.input.SetFocus then win.input:SetFocus() end
+    W.Focus(type(who) == "string" and who ~= "")
+end
+-- the line at the bottom ready: type, Enter sends. Not by itself in a fight (your keys stay yours there) – only when you
+-- asked (clicked a talk, a name)
+function W.Focus(asked)
+    if not (win and win:IsShown() and win.input and win.input.SetFocus) or not W.sel then return false end
+    if Fight() and not asked then return false end
+    win.input:SetFocus()
+    return true
+end
+-- a fight starts: the line lets go of your keys – unless you're writing something
+function W.FightStarts()
+    local i = win and win.input
+    if i and i.HasFocus and i:HasFocus() and (i:GetText() or ""):match("^%s*$") then i:ClearFocus() return true end
+    return false
 end
 function W.Toggle()
     if win and win:IsShown() then win:Hide() return end
@@ -2138,7 +2157,8 @@ local ev = CreateFrame("Frame")
 W.ev = ev
 for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "CHAT_MSG_WHISPER", "CHAT_MSG_WHISPER_INFORM", "CHAT_MSG_AFK", "CHAT_MSG_DND",
     "CHAT_MSG_SYSTEM", "CHAT_MSG_GUILD", "FRIENDLIST_UPDATE", "GUILD_ROSTER_UPDATE", "GUILD_MOTD", "CHAT_MSG_BN_WHISPER",
-    "CHAT_MSG_BN_WHISPER_INFORM", "BN_FRIEND_INFO_CHANGED", "BN_FRIEND_ACCOUNT_ONLINE", "BN_FRIEND_ACCOUNT_OFFLINE", "GROUP_ROSTER_UPDATE" }) do
+    "CHAT_MSG_BN_WHISPER_INFORM", "BN_FRIEND_INFO_CHANGED", "BN_FRIEND_ACCOUNT_ONLINE", "BN_FRIEND_ACCOUNT_OFFLINE", "GROUP_ROSTER_UPDATE",
+    "PLAYER_REGEN_DISABLED" }) do
     pcall(ev.RegisterEvent, ev, e)
 end
 for e in pairs(W.GROUP_EVENTS) do pcall(ev.RegisterEvent, ev, e) end
@@ -2154,6 +2174,7 @@ function W.OnEvent(e, msg, who, _, _, _, flag, _, _, _, _, _, guid, bnID)
     elseif e == "CHAT_MSG_GUILD" then W.AddGuild(who, msg, guid)
     elseif W.GROUP_EVENTS[e] then W.AddGroup(W.GROUP_EVENTS[e], who, msg, guid)
     elseif e == "GROUP_ROSTER_UPDATE" then W.Changed()   -- (only if the window's open)
+    elseif e == "PLAYER_REGEN_DISABLED" then W.FightStarts()
     elseif e == "CHAT_MSG_AFK" or e == "CHAT_MSG_DND" then
         msg = Plain(msg)
         if type(msg) == "string" then W.Add(who, (e == "CHAT_MSG_AFK" and "Away" or "Busy") .. (msg ~= "" and (": " .. msg) or ""), false, nil, true) end

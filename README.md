@@ -80,7 +80,7 @@ alerts on your phone. `/wx`
   Chats (your guild's chat on top, your party's or raid's under it – faded when you aren't in a group, favourites, how many new, KOS / Good / Avoid / Guild),
   Friends (Battle.net too, online first) and Guild (who's online) – a search over them, a round class picture and an online
   dot by each name; the talk on the right with times,
-  links as in the game's chat, a line to write back, emoji and Twitch's words as pictures (`:)` `<3` `KEKW` …), copy a line
+  links as in the game's chat, a line to write back (ready as it opens – just type, Enter sends), emoji and Twitch's words as pictures (`:)` `<3` `KEKW` …), copy a line
   or the whole talk; any size, big at a click, as see-through as you like; an icon on screen with a red number for new
   whispers – point at it for who's written, shift-drag it anywhere; kept a month or as long as you like (`/wx w`, `/wx w Name`)
 - **New spell ranks** – put on your action bars for you
