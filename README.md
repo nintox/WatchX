@@ -19,7 +19,7 @@ alerts on your phone. `/wx`
 
 ## PvP
 - **Enemies list** – the enemy players around you: who targets you, stealth, healers, potions; one gone out of sight
-  turns grey; its title buttons are yours to pick (right-click one)
+  fades; its title buttons are yours to pick (right-click one)
 - **Warning cards** – KOS, WANTED, stealth and sap, each with its own sound
 - **Kill on sight** – players and whole guilds, shared with your guild and friends
 - **WANTED bounties** – gold on a player's head, claimed by the kill, paid at the mailbox

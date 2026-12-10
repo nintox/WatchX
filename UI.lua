@@ -7604,14 +7604,13 @@ local function PaintNearbyRow(r, e, now)
     if e.targetingMe and now - e.targetingMe < 10 then tags = tags .. "|cffff5050> you|r  " end
     local lvl = (e.level and e.level > 0) and tostring(e.level) or "??"
     local info = tags .. lvl .. " " .. ClassName(e.class) .. (near and "" or ("  |cffaaaaaa" .. Ago(now - e.last) .. "|r"))
-    -- near: in its class's colour; gone out of sight (not seen for a while): grey, the whole row
-    local look = (e.class or "") .. (near and "1" or "0")
+    -- in its class's colour; gone out of sight (not seen for a while): the same row, faded (its alpha, at the end)
+    local look = e.class or ""
     if r.look ~= look then
         r.look = look
-        if near then r.bar:SetColorTexture(cr * 0.6, cg * 0.6, cb * 0.6, 0.9)
-        else r.bar:SetColorTexture(0.3, 0.3, 0.3, 0.55) end
-        r.name:SetTextColor(near and 1 or 0.62, near and 1 or 0.62, near and 1 or 0.62)
-        r.info:SetTextColor(near and 1 or 0.62, near and 1 or 0.62, near and 1 or 0.62)
+        r.bar:SetColorTexture(cr * 0.6, cg * 0.6, cb * 0.6, 0.9)
+        r.name:SetTextColor(1, 1, 1)
+        r.info:SetTextColor(1, 1, 1)
     end
     if r.nameText ~= name then r.nameText = name; r.name:SetText(name) end
     if r.infoText ~= info then   -- (never over the name: at most the row less room for a few letters of it)
@@ -7622,7 +7621,8 @@ local function PaintNearbyRow(r, e, now)
         if most > 40 and (r.info:GetStringWidth() or 0) > most then r.info:SetWidth(most) end
     end
     r.shownKey = e.key
-    if r:GetAlpha() ~= 1 then r:SetAlpha(1) end
+    local a = near and 1 or 0.4   -- (alpha: fine in a fight too)
+    if r:GetAlpha() ~= a then r:SetAlpha(a) end
 end
 
 local PlaceToast
@@ -24080,7 +24080,7 @@ do (function()
               "Interface\\Icons\\INV_Misc_Book_11", function() if ns.Journal then ns.Journal.Show("runs") end end },
             { "Ranged mobs' mark: put it where you want", "The mark on a mob that fights from afar – an amber sight (shoots) or a violet spark (casts) – is a group of its own in Settings > Nameplates now: drag it where it fits on your nameplates, the wheel for its size, right-click: back to normal (before its name) or switch it off. \"Test on your target\" shows it too.",
               "Interface\\Icons\\Ability_Hunter_SniperShot", function() if ns.OpenWindow then ns.OpenWindow("plates") end end },
-            { "Enemies list: grey when they're gone", "An enemy who's out of sight a while – no longer near you – has a grey row in the Enemies list, name and all: not their class's colour faded, which could look like someone near. Near: their class's colour, as before.",
+            { "Enemies list: faded when they're gone", "An enemy who's out of sight a while – no longer near you – has a faded row in the Enemies list: their class's colour still, the whole row see-through, so the ones near stand out. Near: as before.",
               "Interface\\Icons\\INV_BannerPVP_02", nil },
             { "Journal: a cleaner look", "The journal (/wx journal) is laid out anew: the numbers that matter in tiles up top – this hour's dungeons and the next one free, gold in, out and net, your trades. Gold in and out side by side, each kind with its icon, its share and a bar of it; the latest and your runs in tidy tables.",
               "Interface\\Icons\\INV_Misc_Book_11", function() if ns.Journal then ns.Journal.Show("gold") end end },
