@@ -64,7 +64,7 @@ local KEEP = { enemies = true, kosGuilds = true, kosLog = true, mobs = true, wat
     discordWebhook = true, discordMention = true, shareFriendNames = true, buffCustom = true, customPotions = true,
     wizardSeen = true, newsSeen = true, helpSeen = true, fedFood = true, xpFoods = true, xpBuffs = true, minimap = true,
     methodFailed = true, pvpPlan = true, pvpSeason = true, setups = true, setupChar = true, poisonRecipes = true,
-    journal = true }
+    journal = true, whispers = true }
 ns.KEEP_KEYS = KEEP   -- (Profiles.lua: none of it is in a profile)
 function ns.ResetLayout()
     local d = ns.db
@@ -6553,6 +6553,11 @@ local function OnSlash(input)
         if ns.Journal then ns.Journal.Toggle("gold") end
     elseif cmd == "trades" then
         if ns.Journal then ns.Journal.Toggle("trades") end
+    elseif cmd == "w" or cmd == "whispers" or cmd == "tell" then
+        -- /wx w: the whispers window · /wx w Name Surname: write to them there
+        if ns.Whispers then
+            if Trim(rest) ~= "" then ns.Whispers.Open(rest) else ns.Whispers.Toggle() end
+        end
     elseif cmd == "help" or cmd == "howto" then
         if ns.ShowHelp then ns.ShowHelp() end
     elseif cmd == "test" then
@@ -6932,7 +6937,7 @@ local function OnSlash(input)
         Print("  Leveling: xp · buffs [name|test] · rebuff · spells")
         Print("  Map & guild: guild [on|off|show|hide] · online · ports [macro] · sell [log|test] · liminal [town|map] · scroll")
         Print("  Rare scan: add <name> · remove <name> · list · rares · profile [name] · respawn <min> [name] · test")
-        Print("  Other: unlock · lock · minimap · mini · dark · snapback · export · log [previous] · reset")
+        Print("  Other: w [name] (whispers) · journal · gold · trades · unlock · lock · minimap · mini · dark · snapback · export · log [previous] · reset")
     end
 end
 SlashCmdList.WATCHX = function(input) ns.Safe("/wx", OnSlash, input) end

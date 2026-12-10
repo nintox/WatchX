@@ -23,14 +23,15 @@ for t in tabs:
         others = [p for k, p in pages.items() if k != t]
         shown = [p for p in others if ev('%s:IsShown()' % p)]
         check(ev('%s:IsShown()' % pages[t]) and not shown, "  only it is shown " + str(shown))
-check(len(list(ev('WatchXSettings.navButtons').values())) == 24, "24 pages in the list for a mage (Combo points: rogues and druids only)")
+check(len(list(ev('WatchXSettings.navButtons').values())) == 25, "25 pages in the list for a mage (Combo points: rogues and druids only)")
 # grouped by what they are: Your bars, Your class
 order = [str(b.text.GetText(b.text)) for b in ev('WatchXSettings.navButtons').values()]
 print("    " + " · ".join(order))
 check(order[2:9] == ["Health & power", "Cast bar", "Swing & wand timer", "Shield", "Range", "Combat text", "Gear & trinkets"], "Your bars: Health & power, Cast bar, Swing & wand timer, Shield, Range, Combat text, Gear & trinkets")
 check(order[9:12] == ["Procs & cooldowns", "Portal seller", "Restock"], "Your class, a mage: Procs & cooldowns, Portal seller, Restock – no Combo points (%s)" % order[9:12])
 heads = [str(f.GetText(f)) for f in ev('(function() local t = {} for _, f in ipairs(FRAMES) do if f.__kind == "FontString" and f.__parent and f.__parent.__parent == WatchXSettings and f.__text and tostring(f.__text):match("^[A-Z ]+$") then t[#t + 1] = f end end return t end)()').values()]
-check(["GENERAL", "YOUR BARS", "YOUR CLASS", "PVP", "LEVELING", "GUILD"] == [h for h in heads if h != "WATCHX"], "the groups: General, Your bars, Your class, PvP, Leveling, Guild – " + str(heads))
+check(["GENERAL", "YOUR BARS", "YOUR CLASS", "PVP", "LEVELING", "GUILD", "CHAT"] == [h for h in heads if h != "WATCHX"], "the groups: General, Your bars, Your class, PvP, Leveling, Guild, Chat – " + str(heads))
+check(order[-1] == "Whispers", "Chat: Whispers, last")
 bottom = ev('(function() local _, _, _, _, y = WatchXSettings.navButtons[#WatchXSettings.navButtons]:GetPoint(1) return y end)()')
 check(bottom - 22 > -(660 - 49 - 6) + 26, "…all of them fit in the window, over the /wx line (last at %s)" % bottom)
 # the PvP pages work

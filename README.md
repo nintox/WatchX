@@ -76,6 +76,8 @@ alerts on your phone. `/wx`
 - **Journal** – each dungeon run: its time, the gold and items you looted (and what they fetch), your XP; how many this hour of the 5
   you're let into and in the last 24 hours, on all your characters (`/wx journal`); every copper in and out by what it was – vendors, repairs, trades, mail,
   the auction house, quests, flights … – and each trade with who and the items (`/wx gold`, `/wx trades`)
+- **Whispers in one window** – who's written to you on the left (unread dot, KOS / Good / Avoid), the talk on the right with times,
+  a line to write back; a note on screen for a new one; kept a week (`/wx w`, `/wx w Name`)
 - **New spell ranks** – put on your action bars for you
 - **Restock at vendors** – runes, powder, candles, seeds, Flash Powder and anything you add, bought up to the max you
   set, never more (`/wx restock`); rogues: poisons too – bought ready-made where a vendor sells them, else their reagents and made with a click
