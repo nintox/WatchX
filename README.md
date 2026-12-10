@@ -77,8 +77,9 @@ alerts on your phone. `/wx`
   you're let into and in the last 24 hours, on all your characters (`/wx journal`); every copper in and out by what it was – vendors, repairs, trades, mail,
   the auction house, quests, flights … – and each trade with who and the items (`/wx gold`, `/wx trades`)
 - **Chat window** – your whispers, your guild's chat and your friends in one window, like a messenger: tabs on the left –
-  Chats (your guild's chat on top, favourites, how many new, KOS / Good / Avoid / Guild), Friends (Battle.net too, online
-  first) and Guild (who's online) – a round class picture and an online dot by each name; the talk on the right with times,
+  Chats (your guild's chat on top, your party's or raid's under it, favourites, how many new, KOS / Good / Avoid / Guild),
+  Friends (Battle.net too, online first) and Guild (who's online) – a search over them, a round class picture and an online
+  dot by each name; the talk on the right with times,
   links as in the game's chat, a line to write back, emoji and Twitch's words as pictures (`:)` `<3` `KEKW` …), copy a line
   or the whole talk; any size, big at a click, as see-through as you like; an icon on screen with a red number for new
   whispers – point at it for who's written; kept a month or as long as you like (`/wx w`, `/wx w Name`)
