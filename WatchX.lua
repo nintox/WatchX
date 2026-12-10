@@ -342,18 +342,29 @@ end
 do   -- (its own block: the file's main chunk is at Lua's 200 locals)
 -- Where an error came from, when its message doesn't say (the game's own: "Attempt to access forbidden object", a
 -- block): the first of WatchX's lines in the stack – read by the error handler, as it's gone once the call returns.
--- "UI.lua:22405" from a stack's text, or nil
-function ns.ErrorAt(st)
+-- "UI.lua:22405" from a stack's text, or nil; skip: one not to give (the handler's own line); n: up to so many, the
+-- way it was called ("UI.lua:22405 < UI.lua:22671 < WatchX.lua:380")
+function ns.ErrorAt(st, skip, n)
     if type(st) ~= "string" then return nil end
-    local file, line = st:match("AddOns[/\\]WatchX[/\\]([%w_/\\]-%.lua)%D-(%d+)")
-    return file and (file:gsub("^.*[/\\]", "") .. ":" .. line) or nil
+    local out = {}
+    for row in st:gmatch("[^\n]+") do   -- (each line's own place – not the "in function <…:355>" after it)
+        local file, line = row:match("AddOns[/\\]WatchX[/\\]([%w_/\\]-%.lua)%D-(%d+)")
+        local at = file and (file:gsub("^.*[/\\]", "") .. ":" .. line)
+        if at and at ~= skip then
+            out[#out + 1] = at
+            if #out >= (n or 1) then break end
+        end
+    end
+    return out[1] and table.concat(out, " < ") or nil
 end
-local errAt
+local errAt, errTrail
 local function Handler(e)
-    errAt = nil
+    errAt, errTrail = nil, nil
     if type(debugstack) == "function" then
-        local ok, st = pcall(debugstack, 2, 12, 0)
-        if ok then errAt = ns.ErrorAt(st) end
+        -- (where this is, and the stack from the one that erred – one line: the same line number, not given)
+        local here, st = debugstack(1, 1, 0), debugstack(2, 16, 0)
+        local skip = ns.ErrorAt(here)
+        errAt, errTrail = ns.ErrorAt(st, skip), ns.ErrorAt(st, skip, 5)
     end
     return e
 end
@@ -370,14 +381,14 @@ function ns.Safe(label, fn, ...)
     local was = ns.running
     ns.running = label   -- (a block from the game names what was running: /wx log)
     local ok, err
-    if withArgs then ok, err = xpcall(fn, Handler, ...) else errAt = nil; ok, err = pcall(fn, ...) end
+    if withArgs then ok, err = xpcall(fn, Handler, ...) else errAt, errTrail = nil, nil; ok, err = pcall(fn, ...) end
     ns.running = was
     if top then C.Spent(label or "other", C.clock() - t0, collectgarbage("count") - m0); C.depth = 0 end
     if not ok then
         err = tostring(err)
         -- (no file and line in it: where, from the stack)
         if errAt and not err:find("WatchX[/\\][%w_/\\]-%.lua:%d+") then err = err .. " (at " .. errAt .. ")" end
-        if Log then Log("error", label, err) end
+        if Log then Log("error", label, err .. (errTrail and (" [" .. errTrail .. "]") or "")) end   -- (/wx log: the way there)
         if not reportedErrors[err] then
             reportedErrors[err] = true
             DEFAULT_CHAT_FRAME:AddMessage("|cff4d85b3WatchX|r: |cffff4040error (" .. label .. "):|r " .. err

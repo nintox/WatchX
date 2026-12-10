@@ -21518,6 +21518,18 @@ end)() end
 do (function()
     local fr
     local function Plain(v) if issecretvalue and v ~= nil and issecretvalue(v) then return nil end return v end
+    -- a field of the game's aura data: its value – or nil, and true, when the game hides it: a secret value, or the
+    -- whole table locked away (forbidden: in a fight the game can hand back one that can't even be read – "Attempt to
+    -- access forbidden object", seen in game with a trinket's buff)
+    local function Index(t, k) return t[k] end
+    local function Field(a, k)
+        if type(a) ~= "table" then return nil end
+        local ok, v = pcall(Index, a, k)
+        if not ok then return nil, true end
+        local p = Plain(v)
+        return p, (p == nil and v ~= nil) or nil
+    end
+    ns.ProcField = Field   -- (tests)
     local function On() return db() and db().procs ~= false end
     -- Forever's procs per class (as SpellActivationOverlay knows them, Nov 2026):
     --   use    – an ability the game says is usable only now (and off its cooldown): spell name
@@ -21605,7 +21617,7 @@ do (function()
             if not ok then a = nil end
             local n
             if a ~= nil then
-                n = type(a) == "table" and tonumber(Plain(a.applications)) or nil
+                n = tonumber((Field(a, "applications")))
             elseif not Fighting() and ok then
                 ns.AuraForget("player", id)   -- (out of a fight its answer is true: not there)
             end
@@ -21635,7 +21647,7 @@ do (function()
                 for _, inst in ipairs(list) do
                     local ok2, a = pcall(A.GetAuraDataByAuraInstanceID, "target", inst)
                     if ok2 and type(a) == "table" then
-                        local id = Plain(a.spellId)
+                        local id = Field(a, "spellId")
                         if want[id] then return true, id end
                         if id == nil then hidden = true end
                     end
@@ -21647,8 +21659,8 @@ do (function()
         for i = 1, 40 do
             local ok, a = pcall(A.GetAuraDataByIndex, "target", i, filter)
             if not ok or type(a) ~= "table" then break end
-            local id = Plain(a.spellId)
-            if id == nil and a.spellId ~= nil then return nil end   -- (hidden)
+            local id, hid = Field(a, "spellId")
+            if hid then return nil end   -- (hidden)
             if want[id] then return true, id end
         end
         return false
@@ -22029,7 +22041,7 @@ do (function()
         if ok and type(a) == "table" then return a end
     end
     local function Learn(c, a)
-        local id = tonumber(Plain(a.spellId))
+        local id = tonumber((Field(a, "spellId")))
         if not id then return end
         c.ids = type(c.ids) == "table" and c.ids or {}
         for _, x in ipairs(c.ids) do if x == id then return end end
@@ -22048,7 +22060,7 @@ do (function()
         if #ids > 0 then v, n = HasBuff(ids) end
         if v then return true, n end
         local a = ByName("player", c.name, "HELPFUL")
-        if a then Learn(c, a); return true, tonumber(Plain(a.applications)) end
+        if a then Learn(c, a); return true, tonumber((Field(a, "applications"))) end
         return v
     end
     -- a proc lasts seconds (Overpower 5, Clearcasting 15): a buff on you that lasts over a minute (Battle Shout, Arcane
@@ -22065,7 +22077,7 @@ do (function()
         for i = 1, 40 do
             local ok, a = pcall(A.GetAuraDataByIndex, "player", i, "HELPFUL")
             if not ok or type(a) ~= "table" then break end
-            local d, n, id = tonumber(Plain(a.duration)), Plain(a.name), tonumber(Plain(a.spellId))
+            local d, n, id = tonumber((Field(a, "duration"))), (Field(a, "name")), tonumber((Field(a, "spellId")))
             if d and d >= 30 then   -- (how long it lasts: a proc from the list is only left out over a minute)
                 if type(n) == "string" then long[n] = d end
                 if id then long[id] = d end
@@ -22098,7 +22110,7 @@ do (function()
             if ok and type(x) == "table" then a = x end
         end
         a = a or ByName("player", name, "HELPFUL")
-        local d = a and tonumber(Plain(a.duration))
+        local d = a and tonumber((Field(a, "duration")))
         if d and d >= 30 then
             long[name] = d
             if id then long[id] = d end
@@ -22727,7 +22739,7 @@ do (function()
             for i = 1, 40 do
                 local ok, a = pcall(A.GetAuraDataByIndex, look[1], i, look[2])
                 if not ok or type(a) ~= "table" then break end
-                local n, id, d = Plain(a.name), tonumber(Plain(a.spellId)), tonumber(Plain(a.duration))
+                local n, id, d = (Field(a, "name")), tonumber((Field(a, "spellId"))), tonumber((Field(a, "duration")))
                 local w = type(n) == "string" and byName[n]
                 if w and (w.aura == true) == look[3] and id and (not d or d <= 60) then
                     local known = false
@@ -23017,8 +23029,8 @@ do (function()
             for i = 1, 40 do
                 local ok, a = pcall(A.GetAuraDataByIndex, "player", i, "HELPFUL")
                 if not ok or type(a) ~= "table" then break end
-                local d = tonumber(Plain(a.duration))
-                buffs[#buffs + 1] = tostring(Plain(a.name) or "(hidden)") .. " " .. tostring(Plain(a.spellId) or "?")
+                local d = tonumber((Field(a, "duration")))
+                buffs[#buffs + 1] = tostring((Field(a, "name")) or "(hidden)") .. " " .. tostring((Field(a, "spellId")) or "?")
                     .. (d and d > 0 and (" " .. math.floor(d) .. "s") or "")
             end
         end
@@ -23031,7 +23043,7 @@ do (function()
             if ok and type(list) == "table" then
                 for _, inst in ipairs(list) do
                     local ok2, a = pcall(A.GetAuraDataByAuraInstanceID, "player", inst)
-                    ids[#ids + 1] = (ok2 and type(a) == "table") and (tostring(Plain(a.name) or "?") .. " " .. tostring(Plain(a.spellId) or "?")) or "?"
+                    ids[#ids + 1] = (ok2 and type(a) == "table") and (tostring((Field(a, "name")) or "?") .. " " .. tostring((Field(a, "spellId")) or "?")) or "?"
                 end
             end
             P("by instance: " .. (ok and type(list) == "table" and (#list .. " – " .. table.concat(ids, ", ")) or "can't ask"))
@@ -24033,7 +24045,7 @@ do (function()
         { v = "2.52.2", items = {
             { "The game's stun icon: past the level again", "The game's stun icon on a nameplate could sit over the level by the bar's end: a click on it in Settings > Nameplates before 2.52.1 had moved it a unit, and from then it was placed by WatchX, by the bar's end. Moved a unit or two like that, it's where the game puts it again – past the level – its glow and colour kept. Moved for real (further, or made bigger): still yours.",
               "Interface\\Icons\\Spell_Frost_FrostNova", function() if ns.OpenWindow then ns.OpenWindow("plates") end end },
-            { "Procs: no error in a fight", "The proc icons could give \"error (procs): Attempt to access forbidden object\": one of the game's own buttons for them, locked away by the game in a fight, was touched. WatchX now leaves a locked one alone. And an error like it – the game's own words, no file or line – now says where in WatchX it came from (\"at UI.lua:…\"), so a screenshot tells it at once.",
+            { "Procs: no error in a fight", "The proc icons could give \"error (procs): Attempt to access forbidden object\" in a fight, many times a second: the game can hand back a buff's data locked away (seen with a trinket's buff, Mark of the Chosen), and WatchX read it. Now a locked one counts as hidden – and the game's own buttons, locked, are left alone too. And an error like it – the game's own words, no file or line – now says where in WatchX it came from (\"at UI.lua:…\"), so a screenshot tells it at once.",
               "Interface\\Icons\\Spell_Frost_FrostBolt02", nil },
             { "Good to play with: a list of your own", "The other way round from Avoid: players you'd gladly group with again – a great healer, a tank who knows the way. Right-click a player (their frame, the target, a name in chat): Good – a note right away, why. They're in the Enemies window's Good tab (beside Avoid) with Invite and Whisper on their card, \"Good to play with\" on their tooltip, and a green [Good] before their chat lines – spot them asking for a group. One list or the other: Good takes them off Avoid. Settings > Avoid & Good · /wx good Name: note.",
               "Interface\\Icons\\Spell_Holy_PrayerOfHealing02", function() if ns.ShowHistory then ns.ShowHistory("good") end end },

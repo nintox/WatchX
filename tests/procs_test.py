@@ -537,5 +537,21 @@ NS.ProcLayout()
 ''')
 said = " ".join(str(l) for l in ev('CHATLINES').values())
 check("forbidden" not in said and "error (procs)" not in said, "a button the game has locked away (forbidden): left alone, no error (%s)" % said[:200])
+# the game's aura data locked away (forbidden: in a fight it can hand back a table that can't even be read – seen in
+# game with a trinket's buff, Mark of the Chosen): read as hidden, no error
+ex(r'''
+FORBA = setmetatable({}, { __index = function() error("Attempt to access forbidden object from code tainted by an AddOn") end })
+local oG = C_UnitAuras.GetPlayerAuraBySpellID
+C_UnitAuras.GetPlayerAuraBySpellID = function(id) return FORBA end
+local oN = C_UnitAuras.GetAuraDataBySpellName
+C_UnitAuras.GetAuraDataBySpellName = function() return FORBA end
+CHATLINES = {}
+fire("PLAYER_REGEN_DISABLED"); fire("UNIT_AURA", "player"); tick(0.6, 0.1); fire("PLAYER_REGEN_ENABLED")
+C_UnitAuras.GetPlayerAuraBySpellID = oG; C_UnitAuras.GetAuraDataBySpellName = oN
+F1, F2 = NS.ProcField(FORBA, "spellId")
+''')
+said = " ".join(str(l) for l in ev('CHATLINES').values())
+check("forbidden" not in said and "error (procs)" not in said, "the game's aura data locked away (forbidden) in a fight: read as hidden, no error (%s)" % said[:200])
+check(ev('F1') is None and ev('F2') is True, "…a field of it: nil, hidden")
 print("procs:", "ALL PASSED" if not fails else "%d FAILED" % len(fails))
 sys.exit(1 if fails else 0)
