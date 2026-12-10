@@ -490,6 +490,7 @@ function W.Friends()
                 local inWow = online and Plain(g.clientProgram) == (BNET_CLIENT_WOW or "WoW")
                 local char = inWow and Plain(g.characterName)
                 list[#list + 1] = { name = "BN:" .. tag, bn = true, acct = Plain(a.bnetAccountID), online = online, inWow = inWow,
+                    gid = inWow and Plain(g.gameAccountID) or nil,
                     char = type(char) == "string" and char ~= "" and char or nil, realm = inWow and Plain(g.realmName) or nil,
                     level = inWow and tonumber(Plain(g.characterLevel)) or nil, class = inWow and ClassFile(Plain(g.className)) or nil,
                     area = inWow and Plain(g.areaName) or nil, afk = Plain(a.isAFK) == true or Plain(g.isGameAFK) == true,
@@ -1030,7 +1031,10 @@ local function PaintTalk()
     local has = k ~= nil
     f.head:SetShown(has); f.sub:SetShown(has); f.bar:SetShown(has); f.av:SetShown(has); f.copyB:SetShown(has)
     f.empty:SetShown(not has)
-    for _, b in ipairs(f.buttons) do b:SetShown(has and not W.IsRoom(k) and not W.IsBN(k)) end
+    local bn = W.IsBN(k)   -- (a Battle.net friend: Invite only – while they're in WoW – in Card's and Good's place)
+    for _, b in ipairs(f.buttons) do b:SetShown(has and not W.IsRoom(k) and (not bn or (b == f.invite and W.BNInvitable(k)))) end
+    f.invite:ClearAllPoints()
+    if bn then f.invite:SetPoint("TOPRIGHT", f, "TOPRIGHT", -PAD, -44) else f.invite:SetPoint("RIGHT", f.card, "LEFT", -4, 0) end
     f.favB:SetShown(has and not W.IsRoom(k))
     if has and not W.IsRoom(k) then ns.Kit.SetText(f.favB, W.IsFav(k) and (STAR .. "|cffffd100Favourite|r") or "Favourite") end
     if not has then return end
@@ -1373,12 +1377,35 @@ local function BuildPicker(f)
     return p
 end
 
+-- a Battle.net friend you can ask into your group: in WoW now
+function W.BNInvitable(k)
+    local fr = W.IsBN(k) and W.Friend(k)
+    return fr and fr.online and fr.inWow and (fr.gid ~= nil or fr.char ~= nil) and true or false
+end
 local function Invite(k)
     local inv = (C_PartyInfo and C_PartyInfo.InviteUnit) or InviteUnit
+    if W.IsBN(k) then   -- (a Battle.net friend: through Battle.net, as the game's friends list does – else their character)
+        local fr = W.Friend(k)
+        if not (fr and fr.inWow) then return false end
+        if fr.gid and BNInviteFriend then return (pcall(BNInviteFriend, fr.gid)) end
+        if fr.char and inv then return (pcall(inv, fr.char)) end
+        return false
+    end
     local c = W.Find(k)
-    if inv and k then pcall(inv, c and c.to or k) end
+    if inv and k then return (pcall(inv, c and c.to or k)) end
+    return false
 end
--- right-click a name: favourite, write, invite, forget
+-- one not on your friends list yet: onto it (the game's own list)
+function W.AddFriend(k)
+    if type(k) ~= "string" or W.IsRoom(k) or W.IsBN(k) then return false end
+    local add = (C_FriendList and C_FriendList.AddFriend) or AddFriend
+    if not add then return false end
+    local c = W.Find(k)
+    local ok = pcall(add, c and c.to or k)
+    W.friendsAt = nil
+    return ok
+end
+-- right-click a name: favourite, write, invite, add friend, forget
 function W.RowMenu(row)
     local k = row.k
     if not k or W.IsRoom(k) or not ns.ShowMenu then return end
@@ -1387,7 +1414,8 @@ function W.RowMenu(row)
         { fav and "Take off favourites" or (STAR .. "|cffffd100Favourite|r – on top of your chats"), function() W.SetFav(k, not fav) end },
         { "Write to them", function() W.sel = k; W.Paint(); if win.input.SetFocus then win.input:SetFocus() end end },
     }
-    if not W.IsBN(k) then items[#items + 1] = { "|cff40ff40Invite|r", function() Invite(k) end } end
+    if not W.IsBN(k) or W.BNInvitable(k) then items[#items + 1] = { "|cff40ff40Invite|r", function() Invite(k) end } end
+    if not W.IsBN(k) and not W.Friend(k) then items[#items + 1] = { "Add friend", function() W.AddFriend(k) end } end
     if row.kind == "talk" then
         items[#items + 1] = { "", head = true }
         items[#items + 1] = { "|cff909090Forget the talk...|r", function() StaticPopup_Show("WATCHX_WHISPERS_FORGET", W.Show(k), nil, k) end }

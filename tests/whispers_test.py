@@ -229,14 +229,29 @@ check(ev('WatchXWhispers:IsShown()'), "…again: open")
 
 # a Battle.net friend: in the Friends tab, their whisper by their BattleTag, written back through Battle.net
 ex('''BNFRIENDS = { { battleTag = "Mona#1234", bnetAccountID = 77, isAFK = false, isDND = false,
-  gameAccountInfo = { isOnline = true, clientProgram = "WoW", characterName = "Mona-Fyr", characterLevel = 55, className = "Mage", areaName = "Tanaris" } } }
-W.friendsAt = nil''')
+  gameAccountInfo = { isOnline = true, clientProgram = "WoW", gameAccountID = 501, characterName = "Mona-Fyr", characterLevel = 55, className = "Mage", areaName = "Tanaris" } } }
+W.friendsAt = nil
+BN_INVITED = nil; BNInviteFriend = function(id) BN_INVITED = id end''')
 ex('NOW = NOW + 5; fire("CHAT_MSG_BN_WHISPER", "duel? :)", "Mona", "", "", "", "", 0, 0, "", 0, 40, "", 77)')
 check(ev('C("BN:Mona#1234") ~= nil and C("BN:Mona#1234").lines[1].m') == "duel? :)", "a Battle.net whisper: kept by their BattleTag")
 ex('W.Open("BN:Mona#1234")')
 check("Mona" in ev('WatchXWhispers.head:GetText()') and "Tanaris" in ev('WatchXWhispers.sub:GetText()') and "Battle.net" in ev('WatchXWhispers.sub:GetText()'),
       "…their name and where up top (%s)" % ev('WatchXWhispers.sub:GetText()'))
-check(not ev('WatchXWhispers.invite:IsShown()'), "…no Invite / Card / Good")
+check(ev('WatchXWhispers.invite:IsShown()') and not ev('WatchXWhispers.card:IsShown()') and not ev('WatchXWhispers.good:IsShown()'),
+      "…in WoW: Invite (no Card / Good)")
+ex('WatchXWhispers.invite:GetScript("OnClick")(WatchXWhispers.invite)')
+check(ev('BN_INVITED') == 501, "…Invite: through Battle.net, to the game account they're on")
+ex('BN_INVITED = nil; MENU = nil; NS.ShowMenu = function(a, t, items) MENU = items end; tab("chats"); click("Mona", "RightButton")')
+inv = ev('(function() for _, it in ipairs(MENU or {}) do if tostring(it[1]):find("Invite") then return it end end end)()')
+check(inv is not None, "…right-click them: Invite in the menu")
+ex('(function() for _, it in ipairs(MENU) do if tostring(it[1]):find("Invite") then it[2]() end end end)()')
+check(ev('BN_INVITED') == 501, "…it asks them in")
+ex('BNFRIENDS[1].gameAccountInfo = { isOnline = true, clientProgram = "App" }; W.friendsAt = nil; MENU = nil; click("Mona", "RightButton")')
+check(ev('(function() for _, it in ipairs(MENU or {}) do if tostring(it[1]):find("Invite") then return true end end return false end)()') is False,
+      "…not in WoW: no Invite")
+ex('W.Open("BN:Mona#1234")')
+check(not ev('WatchXWhispers.invite:IsShown()'), "…nor up top")
+ex('BNFRIENDS[1].gameAccountInfo = { isOnline = true, clientProgram = "WoW", gameAccountID = 501, characterName = "Mona-Fyr", characterLevel = 55, className = "Mage", areaName = "Tanaris" }; W.friendsAt = nil; W.Paint()')
 ex('enter("sure")')
 check(ev('#BN_SENT') == 1 and ev('BN_SENT[1][1]') == 77 and ev('BN_SENT[1][2]') == "sure", "…Enter: through Battle.net")
 ex('tab("friends")')
@@ -309,6 +324,13 @@ check("Copy" in ev('WatchXWhispers.copyB:GetText()'), "…and Copy by it – wor
 ex('WatchXWhispers.favB:GetScript("OnClick")(WatchXWhispers.favB)')
 check(not ev('W.IsFav("Ola-Nord")') and not ev('rows()').split(",")[2].endswith("Ola Nord"), "…click it: no longer a favourite, back in its place")
 ex('MENU = nil; NS.ShowMenu = function(a, t, items) MENU = items end; click("Ola Nord", "RightButton")')
+def menu_has(word): return ev('(function() for _, it in ipairs(MENU or {}) do if tostring(it[1]):find("%s") then return true end end return false end)()' % word) is True
+check(menu_has("Invite") and menu_has("Add friend"), "right-click one who whispered you: Invite, Add friend")
+ex('FRIEND_ADDED = nil; C_FriendList.AddFriend = function(n) FRIEND_ADDED = n end; (function() for _, it in ipairs(MENU) do if tostring(it[1]):find("Add friend") then it[2]() end end end)()')
+check(ev('FRIEND_ADDED') == "Ola-Nord", "…Add friend: onto the game's friends list (%s)" % ev('FRIEND_ADDED'))
+ex('MENU = nil; tab("friends"); click("Tor Tank", "RightButton"); tab("chats")')
+check(menu_has("Invite") and not menu_has("Add friend"), "…a friend already: Invite, no Add friend")
+ex('MENU = nil; click("Ola Nord", "RightButton")')
 check(ev('MENU ~= nil and MENU[1][1]:find("Favourite") ~= nil'), "right-click a name: Favourite first in its menu")
 ex('MENU[1][2]()')
 check(ev('W.IsFav("Ola-Nord")') is True, "…a click: a favourite")
