@@ -189,6 +189,15 @@ check(len(names) == 4 and "Wailing Caverns" in names[0] and "The Deadmines" in n
 ex('local r = WatchXJournal.views.runs.rows[4]; TIP = nil; NS.Kit.Tip = function(o, title, ...) TIP = { title, ... } end; r:GetScript("OnEnter")(r)')
 tip = " | ".join(str(x) for x in ev('TIP').values())
 check("Tunic of Westfall" in tip and "grey" in tip and "Deaths: 1" in tip, "…point at one: its items, the greys, deaths (%s)" % tip[:200])
+check(ev('(J.PerHour({ t = 1000, e = 4600, g = 36000, items = {} }))') == 36000 and ev('select(2, J.PerHour({ t = 1000, e = 2800, g = 10000, items = { { v = 5000, n = 2, q = 2 } } }))') == 40000,
+      "gold an hour in a run: looted, and with its items' worth")
+check(ev('J.PerHour({ t = 1000, e = 1200, g = 500, items = {} })') is None, "…under 5 minutes in it: too soon to say")
+ex('local r = WatchXJournal.views.runs.rows[1]; r.data = { n = "Scholomance", t = time() - 3600, e = time(), g = 36000, items = {}, xp = 0, dead = 0 }; TIP = nil; r:GetScript("OnEnter")(r)')
+tip = " | ".join(str(x) for x in ev('TIP').values())
+check("an hour" in tip and "In all" in tip, "…point at one: its gold an hour, in all with the items (%s)" % tip[:220])
+ex('J.run = { n = "Scholomance", t = time() - 1800, g = 50000, items = {} }; J.Paint()')
+check("an hour" in str(ev('WatchXJournal.views.runs.tiles.now.sub:GetText()')), "…in one now: its gold an hour in the NOW IN tile (%s)" % ev('WatchXJournal.views.runs.tiles.now.sub:GetText()'))
+ex('J.run = nil; J.Paint()')
 ex('J.Show("gold")')
 check(ev('WatchXJournal.views.gold:IsShown()') and not ev('WatchXJournal.views.runs:IsShown()'), "Gold: its view")
 G = "WatchXJournal.views.gold"

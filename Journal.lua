@@ -192,6 +192,13 @@ function J.Summary(r)
 end
 -- how long a run took: in it, not the time out of it
 function J.Length(r) return math.max(0, (r.e or Now()) - (r.t or 0) - (r.out or 0)) end
+-- gold an hour in a run: looted, and with its items' worth at a vendor (nil: under 5 minutes in it – too soon to say)
+function J.PerHour(r)
+    local len = J.Length(r)
+    if len < 300 then return nil end
+    local g, worth = r.g or 0, (J.Worth(r))
+    return g / len * 3600, (g + worth) / len * 3600
+end
 local function Leave(now)
     local r = J.run
     J.run, J.visit = nil, nil
@@ -679,8 +686,10 @@ local function RunTip(self)
     local worth = J.Worth(r)
     local lines = { When(r.t) .. (r.lv and ("  ·  level " .. r.lv) or "") .. (r.e and "" or "  ·  |cff40ff40now|r"),
         "Time in it: " .. Dur(J.Length(r)) .. ((r.out or 0) > 60 and ("  |cff999999(" .. Dur(r.out) .. " out of it)|r") or "") }
-    lines[#lines + 1] = "Gold looted: " .. Money(r.g or 0)
+    local gph, aph = J.PerHour(r)
+    lines[#lines + 1] = "Gold looted: " .. Money(r.g or 0) .. (gph and ("  |cff999999(" .. Money(gph) .. " an hour)|r") or "")
     lines[#lines + 1] = "Items: worth " .. Money(worth) .. " at a vendor"
+    lines[#lines + 1] = "|cffffd100In all: " .. Money((r.g or 0) + worth) .. (aph and ("  –  " .. Money(aph) .. " an hour") or "") .. "|r"
     local grey, greyN, shown = 0, 0, 0
     local merged, order = {}, {}
     for _, it in ipairs(r.items or {}) do
@@ -853,7 +862,8 @@ local function PaintRuns(v)
     local r = J.run
     if r then
         Fit(T.now.value, tostring(r.n))
-        T.now.sub:SetText(Dur(J.Length(r)) .. "  ·  " .. Short(r.g or 0))
+        local _, aph = J.PerHour(r)   -- (gold an hour: looted and the items' worth)
+        T.now.sub:SetText(Dur(J.Length(r)) .. "  ·  " .. Short(r.g or 0) .. (aph and ("  ·  " .. Golds(aph) .. " an hour") or ""))
     else
         Fit(T.now.value, Dim("Not in one"))
         T.now.sub:SetText(Opt("journalRuns", true) and "go into a dungeon or raid" or "|cffff9040off – Settings > Journal|r")

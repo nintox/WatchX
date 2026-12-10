@@ -73,7 +73,7 @@ alerts on your phone. `/wx`
 - **Rebuff icons** – the buffs you're missing: click to cast (rogues: poisons)
 - **Buff warnings** – before a buff runs out
 - **Eating and drinking timer**
-- **Journal** – each dungeon run: its time, the gold and items you looted (and what they fetch), your XP; how many this hour of the 5
+- **Journal** – each dungeon run: its time, the gold and items you looted (and what they fetch), gold an hour, your XP; how many this hour of the 5
   you're let into and in the last 24 hours, on all your characters (`/wx journal`); every copper in and out by what it was – vendors, repairs, trades, mail,
   the auction house, quests, flights … – and each trade with who and the items (`/wx gold`, `/wx trades`)
 - **Chat window** – your whispers, your guild's chat and your friends in one window, like a messenger: tabs on the left –
