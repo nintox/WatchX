@@ -206,6 +206,14 @@ g:GetScript("OnMouseDown")(g, "LeftButton"); g:GetScript("OnMouseUp")(g, "LeftBu
 check(ev('NS.db.plateLayout == nil') and ev('(select(1, LOC:GetPoint(1)))') == "LEFT", "a click on it: still the game's place")
 ex(r'''
 local g = G("cc")
+CX, CY = 0, 0
+g:GetScript("OnMouseDown")(g, "LeftButton"); CX, CY = 2, 2; g:GetScript("OnUpdate")(g); g:GetScript("OnMouseUp")(g, "LeftButton")
+CX, CY = 0, 0
+''')
+check(ev('NS.db.plateLayout == nil') and ev('(select(1, LOC:GetPoint(1)))') == "LEFT",
+      "a click that shakes a little (3 px): still a click – the game's place, not moved by a unit")
+ex(r'''
+local g = G("cc")
 g:GetScript("OnMouseDown")(g, "LeftButton")
 CY = 40 * 1.25
 g:GetScript("OnUpdate")(g)

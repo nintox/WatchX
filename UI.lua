@@ -23928,6 +23928,8 @@ do (function()
         { v = "2.52.1", items = {
             { "The game's stun icon: its glow round it, not over it", "A glow you picked round the game's stun icon (Settings > Nameplates, right-click it) was drawn over the icon and washed it out – a Polymorph's sheep hard to see. Now it's behind: the glow round its edge, the icon clean.",
               "Interface\\Icons\\Spell_Nature_Polymorph", function() if ns.OpenWindow then ns.OpenWindow("plates") end end },
+            { "Nameplates: a click isn't a move", "In Settings > Nameplates a click on a group – or the game's stun icon – that shook a little moved it a unit, and the stun icon was then yours to place: put by the bar's end, over a level shown there. A move is a drag now (4 px or more). Moved by a click before? Right-click it: Back to normal.",
+              "Interface\\Icons\\INV_Misc_Head_Human_01", function() if ns.OpenWindow then ns.OpenWindow("plates") end end },
             { "Liminal Passage: a search shows at the left", "Searching a town in Where to: what it finds is at the left of the list, and the list only as wide as that – not off in its land's column far to the side.",
               "Interface\\Icons\\INV_Scroll_05", function() if ns.Liminal then ns.Liminal.Open() end end },
         } },

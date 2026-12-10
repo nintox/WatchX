@@ -799,7 +799,8 @@ function PL.BuildEditor(parent, x, y, w)
         g.drag = nil
         g:SetScript("OnUpdate", nil)
         vline:Hide(); hline:Hide()
-        if math.abs(cx / sc - d.x) < 1 and math.abs(cy / sc - d.y) < 1 then   -- a click: nothing moved
+        local dx, dy = cx / sc - d.x, cy / sc - d.y
+        if dx * dx + dy * dy < 16 then   -- a click (the hand shaking a little with it too): nothing moved
             g.L = d.was
             Paint(g)
             return
