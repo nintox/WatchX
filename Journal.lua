@@ -62,6 +62,8 @@ J.LABEL = {
     other = { "Other", "Other" },
 }
 function J.Label(k, c) local t = J.LABEL[k] or J.LABEL.other return t[(tonumber(c) or 0) < 0 and 2 or 1] end
+-- the same, short: without its brackets ("Auction house", not "Auction house (deposits, bids)") – where it says in or out
+function J.Brief(k, c) return (J.Label(k, c):gsub("%s*%b()", "")) end
 
 -- ---------------------------------------------------------------- what's kept: one character's
 function J.Key() return ns.CharKey and ns.CharKey() or "?" end
@@ -466,6 +468,19 @@ local function Signed(c)
     if c < 0 then return "|cffff6060-|r" .. Money(-c) end
     return "|cff40ff40+|r" .. Money(c)
 end
+-- an amount in a tile: gold and silver (copper only under a gold); 1000 gold and more: the gold
+local function Short(c)
+    c = math.floor(math.abs(tonumber(c) or 0))
+    local g = math.floor(c / 10000)
+    if g >= 1000 then return Money(g * 10000) end
+    if g >= 1 then return Money(c - c % 100) end
+    return Money(c)
+end
+-- in a tile's small line: the gold only (under a gold: as it is)
+local function Golds(c)
+    c = math.floor(math.abs(tonumber(c) or 0))
+    return c >= 10000 and Money(c - c % 10000) or Money(c)
+end
 local function ItemLine(it)
     return J.QualityHex(it.q or J.Quality(it.id)) .. tostring(it.name or ("item " .. tostring(it.id))) .. "|r" .. ((it.n or 1) > 1 and (" ×" .. it.n) or "")
 end
@@ -515,11 +530,20 @@ local function Tiles(parent, list)
         t.label = Gold(Text(t, "GameFontNormalSmall", 10, -8, w - 20))
         t.label:SetText(l[2])
         t.value = Text(t, "GameFontHighlightLarge", 10, -23, w - 20)
+        t.value.max = w - 20
         t.sub = Text(t, "GameFontDisableSmall", 10, -42, w - 20)
         t.w = w
         out[l[1]] = t
     end
     return out
+end
+-- a tile's number: big – a size smaller if it won't fit (never cut short); r, g, b: its colour
+local function Fit(fs, text, r, g, b)
+    fs:SetFontObject(GameFontHighlightLarge or "GameFontHighlightLarge")
+    fs:SetText(text)
+    local w = tonumber(fs:GetStringWidth())
+    if w and fs.max and w > fs.max then fs:SetFontObject(GameFontHighlight or "GameFontHighlight") end
+    fs:SetTextColor(r or 1, g or 1, b or 1)
 end
 -- a table's header band: { title, x, width, justify } each
 local function Band(parent, y, cols)
@@ -591,8 +615,12 @@ local function Side(parent, x, y, w, title, color)
         r.icon:SetSize(16, 16)
         r.icon:SetPoint("TOPLEFT", r, "TOPLEFT", 0, -1)
         r.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-        r.label = Text(r, "GameFontHighlightSmall", 22, -2, rw - 22 - 104)
-        r.amount = Text(r, "GameFontHighlightSmall", rw - 104, -2, 104, "RIGHT")
+        r.amount = r:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        r.amount:SetPoint("TOPRIGHT", r, "TOPRIGHT", 0, -2)
+        r.amount:SetJustifyH("RIGHT")
+        r.amount:SetWordWrap(false)
+        r.label = Text(r, "GameFontHighlightSmall", 22, -2)
+        r.label:SetPoint("TOPRIGHT", r.amount, "TOPLEFT", -8, 0)
         r.track = Tex(r, "BACKGROUND", 1, 1, 1, 0.07)
         r.track:SetPoint("TOPLEFT", r, "TOPLEFT", 22, -15)
         r.track:SetSize(rw - 22, 3)
@@ -622,7 +650,7 @@ local function PaintSide(p, t, sign)
         if e then
             local share = total > 0 and e[2] / total or 0
             r.icon:SetTexture(J.Icon(e[1] == "rest" and "other" or e[1]))
-            r.label:SetText((e[1] == "rest" and "Everything else" or J.Label(e[1], sign)) .. "  |cff808080" .. math.floor(share * 100 + 0.5) .. "%|r")
+            r.label:SetText((e[1] == "rest" and "Everything else" or J.Brief(e[1], sign)) .. "  |cff808080" .. math.floor(share * 100 + 0.5) .. "%|r")
             r.amount:SetText(Money(e[2]))
             r.bar:SetWidth(math.max(1, math.floor(r.trackW * share + 0.5)))
             r:Show()
@@ -796,33 +824,32 @@ local function PaintRuns(v)
     local T, now = v.tiles, Now()
     local n, free = J.Hour()
     local col = n >= J.LIMIT and RED or n == J.LIMIT - 1 and { 1, 0.6, 0.2 } or GREEN
-    T.hour.value:SetText(n .. " of " .. J.LIMIT)
-    T.hour.value:SetTextColor(col[1], col[2], col[3])
+    Fit(T.hour.value, n .. " of " .. J.LIMIT, col[1], col[2], col[3])
     T.hour.sub:SetText("on all your characters")
     for i, pip in ipairs(v.pips) do
         if i <= n then pip:SetColorTexture(col[1], col[2], col[3], 0.9) else pip:SetColorTexture(1, 1, 1, 0.12) end
     end
     if n >= J.LIMIT and free then
-        T.next.value:SetText("|cffff6050" .. Date(free, "%H:%M") .. "|r")
+        Fit(T.next.value, "|cffff6050" .. Date(free, "%H:%M") .. "|r")
         T.next.sub:SetText("in " .. Dur(free - now))
     else
-        T.next.value:SetText("|cff50e070Now|r")
+        Fit(T.next.value, "|cff50e070Now|r")
         T.next.sub:SetText((n > 0 and free) and ("one more free at " .. Date(free, "%H:%M")) or "none yet this hour")
     end
     local r = J.run
     if r then
-        T.now.value:SetText(tostring(r.n))
-        T.now.sub:SetText(Dur(J.Length(r)) .. "  ·  " .. Money(r.g or 0))
+        Fit(T.now.value, tostring(r.n))
+        T.now.sub:SetText(Dur(J.Length(r)) .. "  ·  " .. Short(r.g or 0))
     else
-        T.now.value:SetText(Dim("Not in one"))
+        Fit(T.now.value, Dim("Not in one"))
         T.now.sub:SetText(Opt("journalRuns", true) and "go into a dungeon or raid" or "|cffff9040off – Settings > Journal|r")
     end
     local today, gold, xp = 0, 0, 0
     for _, x in ipairs((me and me.runs) or {}) do
         if Day(x.t) == Day(now) then today = today + 1; gold = gold + (x.g or 0); xp = xp + (x.xp or 0) end
     end
-    T.today.value:SetText(today == 1 and "1 run" or (today .. " runs"))
-    T.today.sub:SetText(Money(gold) .. (xp > 0 and ("  ·  " .. Big(xp) .. " XP") or ""))
+    Fit(T.today.value, today == 1 and "1 run" or (today .. " runs"))
+    T.today.sub:SetText(Golds(gold) .. (xp > 0 and ("  ·  " .. Big(xp) .. " XP") or ""))
     local list = {}
     for i = #((me and me.runs) or {}), 1, -1 do list[#list + 1] = me.runs[i] end
     J.top = math.max(0, math.min(J.top, #list - ROWS))
@@ -851,17 +878,17 @@ local function PaintGold(v)
     local inn, out = J.Totals(J.period)
     local si, topIn = PaintSide(v.inSide, inn, 1)
     local so, topOut = PaintSide(v.outSide, out, -1)
-    T["in"].value:SetText(Money(si)); T["in"].value:SetTextColor(GREEN[1], GREEN[2], GREEN[3])
-    T["in"].sub:SetText(topIn and topIn ~= "rest" and ("most: " .. J.Label(topIn, 1)) or PeriodName())
-    T.out.value:SetText(Money(so)); T.out.value:SetTextColor(RED[1], RED[2], RED[3])
-    T.out.sub:SetText(topOut and topOut ~= "rest" and ("most: " .. J.Label(topOut, -1)) or PeriodName())
-    T.net.value:SetText(Signed(si - so)); T.net.value:SetTextColor(1, 1, 1)
+    Fit(T["in"].value, Short(si), GREEN[1], GREEN[2], GREEN[3])
+    T["in"].sub:SetText(topIn and topIn ~= "rest" and ("most: " .. J.Brief(topIn, 1)) or PeriodName())
+    Fit(T.out.value, Short(so), RED[1], RED[2], RED[3])
+    T.out.sub:SetText(topOut and topOut ~= "rest" and ("most: " .. J.Brief(topOut, -1)) or PeriodName())
+    Fit(T.net.value, (si - so < 0 and "|cffff6060-|r" or "|cff40ff40+|r") .. Short(si - so))
     T.net.sub:SetText(PeriodName())
     local all = 0
     local d = db()
     for _, o in pairs(type(d and d.journal) == "table" and d.journal or {}) do if type(o) == "table" then all = all + (tonumber(o.money) or 0) end end
-    T.now.value:SetText(Money(J.money or (me and me.money) or 0)); T.now.value:SetTextColor(1, 1, 1)
-    T.now.sub:SetText("all characters: " .. Money(all))
+    Fit(T.now.value, Short(J.money or (me and me.money) or 0))
+    T.now.sub:SetText("all characters: " .. Golds(all))
     local list = {}
     for i = #((me and me.log) or {}), 1, -1 do list[#list + 1] = me.log[i] end
     J.top = math.max(0, math.min(J.top, #list - LROWS))
@@ -888,14 +915,14 @@ local function PaintTrades(v)
     for _, t in ipairs(trades) do got = got + (t.gi or 0); gave = gave + (t.go or 0); if t.w then who[t.w] = true end end
     local people = 0
     for _ in pairs(who) do people = people + 1 end
-    T.count.value:SetText(#trades)
+    Fit(T.count.value, tostring(#trades))
     T.count.sub:SetText(people == 1 and "with 1 player" or ("with " .. people .. " players"))
-    T.got.value:SetText(Money(got)); T.got.value:SetTextColor(GREEN[1], GREEN[2], GREEN[3])
+    Fit(T.got.value, Short(got), GREEN[1], GREEN[2], GREEN[3])
     T.got.sub:SetText("in all your trades")
-    T.gave.value:SetText(Money(gave)); T.gave.value:SetTextColor(RED[1], RED[2], RED[3])
+    Fit(T.gave.value, Short(gave), RED[1], RED[2], RED[3])
     T.gave.sub:SetText("in all your trades")
     local last = trades[#trades]
-    T.last.value:SetText(last and When(last.t) or Dim("None yet"))
+    Fit(T.last.value, last and When(last.t) or Dim("None yet"))
     T.last.sub:SetText(last and ("with " .. tostring(last.w)) or "")
     local list = {}
     for i = #trades, 1, -1 do list[#list + 1] = trades[i] end
