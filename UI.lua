@@ -23931,6 +23931,8 @@ end)() end
 do (function()
     local NEWS = {   -- newest first
         { v = "2.52.2", items = {
+            { "Journal: dungeons in the last 24 hours", "The journal's Dungeons shows how many runs in the last 24 hours on all your characters – the gold looted in them and the XP – beside this hour's of 5. And the line in the chat as you go in says it too: \"dungeon 2 of 5 this hour · 7 in 24 hours\".",
+              "Interface\\Icons\\INV_Misc_Book_11", function() if ns.Journal then ns.Journal.Show("runs") end end },
             { "Ranged mobs' mark: put it where you want", "The mark on a mob that fights from afar – an amber sight (shoots) or a violet spark (casts) – is a group of its own in Settings > Nameplates now: drag it where it fits on your nameplates, the wheel for its size, right-click: back to normal (before its name) or switch it off. \"Test on your target\" shows it too.",
               "Interface\\Icons\\Ability_Hunter_SniperShot", function() if ns.OpenWindow then ns.OpenWindow("plates") end end },
             { "Enemies list: grey when they're gone", "An enemy who's out of sight a while – no longer near you – has a grey row in the Enemies list, name and all: not their class's colour faded, which could look like someone near. Near: their class's colour, as before.",

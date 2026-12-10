@@ -139,6 +139,20 @@ function J.Hour(now)
     end
     return n, oldest and (oldest + J.HOUR) or nil
 end
+-- the last 24 hours, all your characters: how many runs, the gold looted in them and the XP
+J.DAY = 86400
+function J.Day24(now)
+    now = now or Now()
+    local n, g, xp = 0, 0, 0
+    local d = db()
+    for _, me in pairs(type(d and d.journal) == "table" and d.journal or {}) do
+        for _, r in ipairs(type(me) == "table" and type(me.runs) == "table" and me.runs or {}) do
+            local t = tonumber(r.t) or 0
+            if now - t < J.DAY and now >= t then n = n + 1; g = g + (tonumber(r.g) or 0); xp = xp + (tonumber(r.xp) or 0) end
+        end
+    end
+    return n, g, xp
+end
 local function Snap(r) return { g = r.g or 0, xp = r.xp or 0, dead = r.dead or 0, items = #(r.items or {}), e = r.e, out = r.out or 0 } end
 local function Counted(r)
     if not Opt("journalCount", true) then return end
@@ -149,7 +163,7 @@ local function Counted(r)
     elseif n == J.LIMIT - 1 then
         line = line .. "  |cffff9040– one more this hour|r"
     end
-    Print(line)
+    Print(line .. "  |cff999999· " .. J.Day24() .. " in 24 hours|r")
 end
 local function Begin(name, kind, id, now)
     local me = J.Me()
@@ -769,7 +783,7 @@ local function Build()
     end
     -- DUNGEONS: this hour, the next free, the one you're in, today – then every run
     local v = f.views.runs
-    v.tiles = Tiles(v, { { "hour", "THIS HOUR" }, { "next", "NEXT ONE FREE" }, { "now", "NOW IN" }, { "today", "TODAY" } })
+    v.tiles = Tiles(v, { { "hour", "THIS HOUR" }, { "next", "NEXT ONE FREE" }, { "now", "NOW IN" }, { "day", "LAST 24 HOURS" } })
     v.pips = {}
     for i = 1, J.LIMIT do
         local pip = Tex(v.tiles.hour, "ARTWORK", 1, 1, 1, 0.12)
@@ -844,12 +858,10 @@ local function PaintRuns(v)
         Fit(T.now.value, Dim("Not in one"))
         T.now.sub:SetText(Opt("journalRuns", true) and "go into a dungeon or raid" or "|cffff9040off – Settings > Journal|r")
     end
-    local today, gold, xp = 0, 0, 0
-    for _, x in ipairs((me and me.runs) or {}) do
-        if Day(x.t) == Day(now) then today = today + 1; gold = gold + (x.g or 0); xp = xp + (x.xp or 0) end
-    end
-    Fit(T.today.value, today == 1 and "1 run" or (today .. " runs"))
-    T.today.sub:SetText(Golds(gold) .. (xp > 0 and ("  ·  " .. Big(xp) .. " XP") or ""))
+    -- the last 24 hours, all your characters (as the hour): how many, the gold looted, the XP
+    local day, gold, xp = J.Day24(now)
+    Fit(T.day.value, day == 1 and "1 run" or (day .. " runs"))
+    T.day.sub:SetText(day == 0 and "on all your characters" or (Golds(gold) .. (xp > 0 and ("  ·  " .. Big(xp) .. " XP") or "")))
     local list = {}
     for i = #((me and me.runs) or {}), 1, -1 do list[#list + 1] = me.runs[i] end
     J.top = math.max(0, math.min(J.top, #list - ROWS))
@@ -1085,7 +1097,7 @@ function ns.BuildJournalSettings()
     end
     page.switches = {
         Switch("journalRuns", "Dungeon journal", "each dungeon or raid run: its time, the gold and items you looted, your XP – and how many this hour of the 5 the game lets you into  ·  /wx journal"),
-        Switch("journalCount", "…how many this hour, as you go in", "a line in the chat: \"Deadmines – dungeon 2 of 5 this hour\" – at the 5th, when the next one's free"),
+        Switch("journalCount", "…how many this hour, as you go in", "a line in the chat: \"Deadmines – dungeon 2 of 5 this hour · 7 in 24 hours\" – at the 5th, when the next one's free"),
         Switch("journalSay", "…what a run brought, as you leave", "a line in the chat: its time, the gold you looted, what the items fetch, your XP"),
         Switch("journalGold", "Gold ledger", "every change of your gold and what it was – vendors, repairs, trades, the mail, the auction house, quests, flights … – by day; each trade with who and the items  ·  /wx gold"),
     }
