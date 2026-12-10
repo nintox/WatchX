@@ -769,7 +769,6 @@ local ROUND = "Interface\\CharacterFrame\\TempPortraitAlphaMask"   -- (a round w
 local CIRCLES = "Interface\\TargetingFrame\\UI-Classes-Circles"
 local GUILD_ICON = "Interface\\Icons\\INV_Shirt_GuildTabard_01"
 local GEAR = "Interface\\AddOns\\WatchX\\Media\\Icons\\gear"
-local NOTE_TEX = "Interface\\AddOns\\WatchX\\Media\\Icons\\note"
 local STAR_TEX = "Interface\\TargetingFrame\\UI-RaidTargetingIcon_1"
 local STAR = "|T" .. STAR_TEX .. ":12:12|t "
 local GAP = 8                           -- (between your guild's chat, fast on top, and the rest)
@@ -982,7 +981,7 @@ local function PaintTalk()
     f.empty:SetShown(not has)
     for _, b in ipairs(f.buttons) do b:SetShown(has and not W.IsRoom(k) and not W.IsBN(k)) end
     f.favB:SetShown(has and not W.IsRoom(k))
-    if has and not W.IsRoom(k) then f.favB.icon:SetDesaturated(not W.IsFav(k)); f.favB.icon:SetAlpha(W.IsFav(k) and 1 or 0.5) end
+    if has and not W.IsRoom(k) then ns.Kit.SetText(f.favB, W.IsFav(k) and (STAR .. "|cffffd100Favourite|r") or "Favourite") end
     if not has then return end
     if k == W.GROUP then   -- your party's or raid's chat: each line in its own colour (a raid warning's red …)
         local g = W.GroupLog() or { lines = {} }
@@ -1701,7 +1700,7 @@ local function Build()
     f.head:SetJustifyH("LEFT"); f.head:SetWordWrap(false)
     f.sub = f:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     f.sub:SetPoint("TOPLEFT", f.head, "BOTTOMLEFT", 0, -4)
-    f.sub:SetPoint("RIGHT", f, "RIGHT", -(PAD + 56), 0)
+    f.sub:SetPoint("RIGHT", f, "RIGHT", -(PAD + 164), 0)
     f.sub:SetJustifyH("LEFT"); f.sub:SetWordWrap(false)
     f.invite = K.Button(f, "|cff40ff40Invite|r", 56, 20, function() if W.sel then Invite(W.sel) end end)
     f.card = K.Button(f, "Card", 50, 20, function()
@@ -1719,23 +1718,21 @@ local function Build()
     f.invite:SetPoint("RIGHT", f.card, "LEFT", -4, 0)
     f.head:SetPoint("RIGHT", f.invite, "LEFT", -8, 0)
     f.buttons = { f.invite, f.card, f.good }
-    -- under them: copy the talk, the star (a favourite)
-    local copyB = IconButton(f, function() return "Copy the talk", "all of it in a box, marked – Ctrl+C", "a line alone: click its time" end)
-    copyB:SetPoint("TOPRIGHT", f, "TOPRIGHT", -PAD, -66)
-    copyB.icon = copyB:CreateTexture(nil, "ARTWORK")
-    copyB.icon:SetSize(16, 16); copyB.icon:SetPoint("CENTER")
-    copyB.icon:SetTexture(NOTE_TEX)
-    copyB:SetScript("OnClick", function() W.Copy(table.concat(f.copy or {}, "\n")) end)
+    -- under them: Favourite (on top of your chats) and Copy (the whole talk)
+    local copyB = K.Button(f, "Copy", 56, 20, function() W.Copy(table.concat(f.copy or {}, "\n")) end)
+    copyB:SetPoint("TOPRIGHT", f, "TOPRIGHT", -PAD, -68)
+    copyB:HookScript("OnEnter", function(self) ns.Kit.Tip(self, "Copy the talk", "all of it in a box, marked – then Ctrl+C", "one line alone: click its time") end)
+    copyB:HookScript("OnLeave", GameTooltip_Hide)
     f.copyB = copyB
-    local favB = IconButton(f, function()
-        local on = W.sel and W.IsFav(W.sel)
-        return on and "A favourite – click: no longer" or "Favourite", "on top of your chats, a star by the name, kept however old"
+    local favB = K.Button(f, "Favourite", 96, 20, function()
+        if W.sel and not W.IsRoom(W.sel) then W.SetFav(W.sel, not W.IsFav(W.sel)); W.Paint() end
     end)
     favB:SetPoint("RIGHT", copyB, "LEFT", -4, 0)
-    favB.icon = favB:CreateTexture(nil, "ARTWORK")
-    favB.icon:SetSize(16, 16); favB.icon:SetPoint("CENTER")
-    favB.icon:SetTexture(STAR_TEX)
-    favB:SetScript("OnClick", function() if W.sel and not W.IsRoom(W.sel) then W.SetFav(W.sel, not W.IsFav(W.sel)); W.Paint() end end)
+    favB:HookScript("OnEnter", function(self)
+        local on = W.sel and W.IsFav(W.sel)
+        ns.Kit.Tip(self, on and "A favourite – click: no longer" or "Favourite", "on top of your chats with a star by the name, kept however old")
+    end)
+    favB:HookScript("OnLeave", GameTooltip_Hide)
     f.favB = favB
     local msgBg = Tex(f, "BACKGROUND", 0, 0, 0, 0.2, 2)
     msgBg:SetPoint("TOPLEFT", f, "TOPLEFT", RX, -88)
