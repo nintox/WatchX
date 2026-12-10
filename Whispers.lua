@@ -383,14 +383,8 @@ function W.AddGroup(kind, who, msg, guid)
     return g
 end
 function W.InGroup() return (IsInGroup and IsInGroup()) and true or false end
--- your group's chat on the left: while you're in one (or an hour after its last line)
-function W.GroupTab()
-    if not W.GroupOn() then return false end
-    if W.InGroup() then return true end
-    local g = W.GroupLog()
-    local last = g and g.lines[#g.lines]
-    return last ~= nil and Now() - (tonumber(last.t) or 0) < 3600
-end
+-- your group's chat on the left, under your guild's: always (out of a group, faded)
+function W.GroupTab() return W.GroupOn() end
 -- where a line to your group goes: an instance's group (a dungeon finder's, a battleground's), a raid, a party
 function W.GroupChannel()
     local inst = LE_PARTY_CATEGORY_INSTANCE and IsInGroup and IsInGroup(LE_PARTY_CATEGORY_INSTANCE)
@@ -839,14 +833,9 @@ local function GuildName()
 end
 -- your group: "Raid", "Party" or "Instance" (a dungeon finder's, a battleground's) – out of one: as its last line was
 local function GroupKind()
-    if W.InGroup() then
-        local ch = W.GroupChannel()
-        return ch == "INSTANCE_CHAT" and "Instance" or ch == "RAID" and "Raid" or "Party"
-    end
-    local g = W.GroupLog()
-    local last = g and g.lines[#g.lines]
-    local c = last and tostring(last.c or "") or ""
-    return c:find("^RAID") and "Raid" or c:find("^INSTANCE") and "Instance" or "Party"
+    if not W.InGroup() then return "Party / Raid" end
+    local ch = W.GroupChannel()
+    return ch == "INSTANCE_CHAT" and "Instance" or ch == "RAID" and "Raid" or "Party"
 end
 local GROUP_HEX = { Party = "|cffaaaaff", Raid = "|cffff7f00", Instance = "|cffff7f00" }
 local function GroupHex() return GROUP_HEX[GroupKind()] or "|cffaaaaff" end
@@ -933,7 +922,7 @@ local function SetAvatar(a, kind, name, cls, state, off)
         local r, g, b = 0.12, 0.36, 0.6
         if kind == "guild" then r, g, b = 0.12, 0.42, 0.16
         elseif kind == "group" then
-            if name == "Party" then r, g, b = 0.24, 0.26, 0.6 else r, g, b = 0.6, 0.3, 0.04 end
+            if name == "Raid" or name == "Instance" then r, g, b = 0.6, 0.3, 0.04 else r, g, b = 0.24, 0.26, 0.6 end
         elseif kind ~= "bn" then
             if cls then r, g, b = Color(cls); r, g, b = r * 0.55, g * 0.55, b * 0.55 else r, g, b = 0.32, 0.28, 0.22 end
         end
@@ -994,7 +983,7 @@ local function PaintTalk()
             f.sub:SetText("Your " .. name:lower() .. "'s chat" .. (n > 0 and ("  ·  " .. n .. " in it") or ""))
             f.input.hint:SetText("Write to your " .. name:lower() .. " – Enter sends it")
         else
-            f.sub:SetText("You aren't in a group now – what was said")
+            f.sub:SetText("You aren't in a group" .. (#g.lines > 0 and " – what was said before" or ""))
             f.input.hint:SetText("Not in a group – join one to write here")
         end
         local cls = g.cls or {}
@@ -1139,15 +1128,16 @@ local function PaintList(entries)
                 row.when:SetText(last and W.When(last.t, now) or "")
                 row.prev:SetText(last and W.Pretty((last.me and "You" or (W.Show(last.w):match("^(%S+)") or "?")) .. ": " .. tostring(last.m)) or "Your guild's chat")
                 n = tonumber(g.unread) or 0
-            elseif e.kind == "group" then
+            elseif e.kind == "group" then   -- (out of a group: faded – "Not in a group", or its last line an hour on)
                 local g = W.GroupLog() or { lines = {} }
-                local name = GroupKind()
-                SetAvatar(row.av, "group", name)
-                row.name:SetText(GroupHex() .. name .. "|r")
+                local name, inGroup = GroupKind(), W.InGroup()
+                SetAvatar(row.av, "group", name, nil, nil, not inGroup)
+                row.name:SetText((inGroup and GroupHex() or "|cff8a8aa8") .. name .. "|r")
                 local last = g.lines[#g.lines]
+                if last and not inGroup and now - (tonumber(last.t) or 0) >= 3600 then last = nil end
                 row.when:SetText(last and W.When(last.t, now) or "")
                 row.prev:SetText(last and W.Pretty((last.me and "You" or (W.Show(last.w):match("^(%S+)") or "?")) .. ": " .. tostring(last.m))
-                    or ("Your " .. name:lower() .. "'s chat"))
+                    or (inGroup and ("Your " .. name:lower() .. "'s chat") or "Not in a group"))
                 n = tonumber(g.unread) or 0
             elseif e.kind == "talk" then
                 local c = e.c
@@ -1198,7 +1188,7 @@ local function PaintList(entries)
         or W.tab == "guild" and "Nobody else in your guild is online."
         or "No whispers yet – when someone whispers you, or you them, they're here.")
     if f.search and not f.search:HasFocus() then
-        f.search.hint:SetText(W.tab == "guild" and "Search your guild – a name, class, zone, rank"
+        f.search.hint:SetText(W.tab == "guild" and "Name, class, zone, rank…"
             or W.tab == "friends" and "Search your friends" or "Search your chats")
     end
     if W.query then f.none:SetText("Nobody found – a name" .. (W.tab == "guild" and ", a class, a zone, a rank or a level" or "") .. ".") end
@@ -1644,6 +1634,9 @@ local function Build()
     sb.icon:SetVertexColor(0.7, 0.7, 0.7)
     sb.hint = sb:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     sb.hint:SetPoint("LEFT", sb, "LEFT", 24, 0)
+    sb.hint:SetPoint("RIGHT", sb, "RIGHT", -22, 0)   -- (kept inside the box: cut, not over the edge)
+    sb.hint:SetJustifyH("LEFT")
+    sb.hint:SetWordWrap(false)
     sb.hint:SetText("Search")
     sb.clear = CreateFrame("Button", nil, sb)
     sb.clear:SetSize(14, 14)
@@ -1796,6 +1789,9 @@ local function Build()
     input:SetMaxLetters(255)
     input.hint = input:CreateFontString(nil, "OVERLAY", "GameFontDisable")
     input.hint:SetPoint("LEFT", input, "LEFT", 0, 0)
+    input.hint:SetPoint("RIGHT", input, "RIGHT", 0, 0)
+    input.hint:SetJustifyH("LEFT")
+    input.hint:SetWordWrap(false)
     input.hint:SetText("Write here – Enter sends it")
     local function Go(self)
         local text = self:GetText()
