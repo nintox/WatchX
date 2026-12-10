@@ -163,10 +163,11 @@ function PL.ProcInfo() return ns.AtlasInfo and ns.AtlasInfo(PL.PROC) or nil end
 function PL.Glow(b, round)
     local g
     if not round and PL.ProcInfo() and b.CreateTexture then
-        -- over the icon and its cooldown shade: on a frame of its own, above them
+        -- over the icon and its cooldown shade: on a frame of its own, above them – or, round the game's own icon
+        -- (b.glowUnder), behind it: only the glow round its edge shows, the icon itself clean
         local host = CreateFrame("Frame", nil, b)
         host:SetAllPoints(b)
-        host:SetFrameLevel((tonumber(Plain(b:GetFrameLevel())) or 0) + 4)
+        host:SetFrameLevel((tonumber(Plain(b:GetFrameLevel())) or 0) + (b.glowUnder and 0 or 4))
         g = host:CreateTexture(nil, "OVERLAY")
         g:SetAtlas(PL.PROC)
         g.proc, g.host = true, host
@@ -437,11 +438,14 @@ local function CCFx(item, want)
         if not want then return end
         fx = CreateFrame("Frame", nil, item)
         fx:SetAllPoints(item)
+        fx.glowUnder = true   -- (its glow behind the game's icon too, not over it)
         item.wxFx = fx
     end
-    fx:SetFrameLevel(math.max(0, (tonumber(Plain(Try(item, "GetFrameLevel"))) or 1) - 1))   -- (behind the icon)
+    local lv = math.max(0, (tonumber(Plain(Try(item, "GetFrameLevel"))) or 1) - 1)
+    fx:SetFrameLevel(lv)   -- (behind the icon)
     fx:SetShown(want)
     if want then PL.Effect(fx, "cc", tonumber(Plain(Try(item, "GetWidth"))) or 25) end
+    if fx.glow and fx.glow.host then fx.glow.host:SetFrameLevel(lv) end
 end
 -- its edge / glow, as picked: the one on a player, the ones on a mob
 local function CCEffects(af)

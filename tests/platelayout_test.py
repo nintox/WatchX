@@ -225,6 +225,10 @@ check(ev('(LOC:GetWidth())') == 32 and abs(ev('LIST:GetScale()') - 32 / 25) < 0.
 ex('CLICK("cc", "An edge and a pulsing glow")')
 check(ev('LOC.AuraItemFrame.wxFx and LOC.AuraItemFrame.wxFx:IsShown() and LOC.AuraItemFrame.wxFx.glow:IsShown()'), "right-click: a pulsing glow round it")
 check(ev('LOC.AuraItemFrame.wxFx:GetFrameLevel()') == 9, "…behind the icon, shown with it")
+check(ev('LOC.AuraItemFrame.wxFx.glow.host:GetFrameLevel()') < ev('LOC.AuraItemFrame:GetFrameLevel()'),
+      "…its glow behind the game's icon too, not over it (the icon clean, the glow round its edge)")
+check(ev('G("pots").icons[1].glow == nil or G("pots").icons[1].glow.host == nil or G("pots").icons[1].glow.host:GetFrameLevel() > G("pots").icons[1]:GetFrameLevel()'),
+      "…WatchX's own icons: the glow over them, as on your action bars")
 check(ev('CCI.wxFx and CCI.wxFx:IsShown() and CCI.wxFx.edge:IsShown()'), "…a mob's too")
 ex('CCI:SetParent(DEBL); AF:RefreshList(DEBL)')
 check(not ev('CCI.wxFx:IsShown()'), "its icon a debuff now (the game reuses them): no glow on it")

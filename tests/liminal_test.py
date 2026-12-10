@@ -258,6 +258,10 @@ ek = str(ev('(function() local c = L.TownColumns("")[2]; local o = {} for _, t i
 check(ek == sorted(ek) and "Booty Bay" in ek and "Goldshire" in ek, "each land A to Z: " + ",".join(ek[:5]) + " …")
 ex('L.menu.box:SetText("boot"); L.menu.box:GetScript("OnTextChanged")(L.menu.box)')
 check(ev(SHOWN) == "Booty Bay", "search \"boot\": Booty Bay only (%s)" % ev(SHOWN))
+ex('L.menu.box:SetText("gad"); L.menu.box:GetScript("OnTextChanged")(L.menu.box)')
+check(ev(SHOWN) == "Gadgetzan" and ev('(select(4, L.menu.rows[1]:GetPoint(1)))') == 8 and ev('WatchXLiminalTowns:GetWidth()') < 500,
+      "search \"gad\": Gadgetzan at the left, the list narrow – not off in Kalimdor's column (x %s, %s wide)"
+      % (ev('(select(4, L.menu.rows[1]:GetPoint(1)))'), ev('WatchXLiminalTowns:GetWidth()')))
 ex('L.menu.box:SetText("riverglades"); L.menu.box:GetScript("OnTextChanged")(L.menu.box)')
 check(set(str(ev(SHOWN)).split(",")) == {"Powderfuse Port", "Farholde Keep"}, "a zone: its towns (%s)" % ev(SHOWN))
 ex('L.menu.box:GetScript("OnEnterPressed")(L.menu.box)')

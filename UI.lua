@@ -23925,6 +23925,12 @@ end)() end
 -- Every new feature gets a line here, and a tick in the setup guide.
 do (function()
     local NEWS = {   -- newest first
+        { v = "2.52.1", items = {
+            { "The game's stun icon: its glow round it, not over it", "A glow you picked round the game's stun icon (Settings > Nameplates, right-click it) was drawn over the icon and washed it out – a Polymorph's sheep hard to see. Now it's behind: the glow round its edge, the icon clean.",
+              "Interface\\Icons\\Spell_Nature_Polymorph", function() if ns.OpenWindow then ns.OpenWindow("plates") end end },
+            { "Liminal Passage: a search shows at the left", "Searching a town in Where to: what it finds is at the left of the list, and the list only as wide as that – not off in its land's column far to the side.",
+              "Interface\\Icons\\INV_Scroll_05", function() if ns.Liminal then ns.Liminal.Open() end end },
+        } },
         { v = "2.52.0", items = {
             { "Journal: your dungeon runs", "Each dungeon or raid run in a list: when, how long, the gold you looted, what the items fetch at a vendor, your XP – point at one for its items, its deaths, XP an hour. Back in the same one (a corpse run, out to a vendor) it goes on; reset – the mobs in it say so – or an hour later, it's a new run. Up top: how many this hour of the 5 the game lets you into, on all your characters, and when the next one's free; a line in the chat as you go in (\"Deadmines – dungeon 2 of 5 this hour\") and what the run brought as you leave. /wx journal, or a button in the Enemies list's title.",
               "Interface\\Icons\\INV_Misc_Book_11", function() if ns.Journal then ns.Journal.Show("runs") end end },

@@ -847,7 +847,13 @@ end
 local function FillTowns(m)
     local A, COL_W, RH, TOP = ns.Kit.ACCENT, 200, 18, 38
     local cur = db().liminalDest
-    local cols = L.TownColumns(m.box:GetText())
+    local find = (m.box:GetText() or ""):gsub("^%s+", "")
+    local cols = L.TownColumns(find)
+    if find ~= "" then   -- (a search: what it finds from the left, the list only as wide as that – not off at its land's column)
+        local packed = {}
+        for _, l in ipairs(cols) do if #l > 0 then packed[#packed + 1] = l end end
+        cols = packed
+    end
     local nr, nh, most, first = 0, 0, 0, nil
     for c, list in ipairs(cols) do
         for i, t in ipairs(list) do
@@ -896,7 +902,10 @@ local function FillTowns(m)
     for i = nh + 1, #m.heads do m.heads[i]:Hide() end
     m.first = first
     m.none:SetShown(nr == 0)
-    m:SetSize(16 + 3 * COL_W, TOP + 8 + math.max(1, most) * RH + 6)
+    if m.hint then m.hint:SetText(find ~= "" and "Enter: the first" or "Search a town or zone – Enter: the first  ·  |cff7fbfff·|r neutral") end
+    local need = 16 + 220 + 10 + (tonumber(m.hint and m.hint:GetStringWidth()) or 0) + 16   -- (the search box and its words)
+    m:SetSize(math.max(16 + math.max(1, #cols) * COL_W, find ~= "" and need or 0, find ~= "" and 0 or 16 + 3 * COL_W),
+        TOP + 8 + math.max(1, most) * RH + 6)
 end
 function L.TownMenu(anchor)
     local m = L.menu
@@ -923,6 +932,7 @@ function L.TownMenu(anchor)
         local hint = m:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
         hint:SetPoint("LEFT", m.box, "RIGHT", 10, 0)
         hint:SetText("Search a town or zone – Enter: the first  ·  |cff7fbfff·|r neutral")
+        m.hint = hint
         m.none = m:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
         m.none:SetPoint("TOPLEFT", m, "TOPLEFT", 16, -42)
         m.none:SetText("No town by that name.")
