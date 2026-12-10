@@ -46,7 +46,7 @@ def check(cond, what):
 
 ex(r'''
 NOW = 1765400000
-time = function() return NOW end
+time = function(t) if type(t) == "table" then return os.time(t) end return NOW end
 date = function(fmt, t) return os.date(fmt, t or NOW) end
 SAFEERRS = {}
 local oAdd = DEFAULT_CHAT_FRAME.AddMessage
@@ -129,7 +129,9 @@ r = ev('rows()')
 check(r == "Night Watch*,Ola Nord,Kari Heal", "Chats: your guild's chat on top (one new), the talks newest first (%s)" % r)
 check(ev('ASKED_ROSTER') is not None and ev('ASKED_ROSTER') >= 1, "…your guild's list asked for, fresh")
 tabs = ev('(function() local t = {} for _, b in ipairs(WatchXWhispers.tabs) do if b:IsShown() then t[#t + 1] = bare(b.fs:GetText()) end end return table.concat(t, ",") end)()')
-check(tabs == "Chats,Guild  2,Friends  2", "the tabs: Chats, Guild (2 others online), Friends (2 online) (%s)" % tabs)
+check(tabs == "Chats,Friends  2,Guild  2", "the tabs: Chats, Friends (2 online), Guild (2 others online) (%s)" % tabs)
+check(ev('WatchXWhispers.rows[1].k') == "#guild" and ev('WatchXWhispers.pinLine:IsShown()') and ev('WatchXWhispers.rows[1].tint:IsShown()'),
+      "your guild's chat fast on top: its own green tint, a line under it")
 check(ev('W.sel') == "Ola-Nord", "…on the newest talk")
 ex('click("Kari Heal")')
 t = ev('talk()')
@@ -198,7 +200,8 @@ ex('tab("chats")')
 # your guild: read it, write to it
 ex('click("Night Watch")')
 t = ev('talk()')
-check(ev('W.sel') == "#guild" and "anyone for BRD?" in t and "Bram|r: " in t and "You|r: me!" in t, "a click on your guild: its chat (%s)" % t)
+check(ev('W.sel') == "#guild" and "anyone for BRD?" in t and "|Hplayer:Bram-Stone|h" in t and "Bram|r|h: " in t and "You|r: me!" in t,
+      "a click on your guild: its chat – each name a link (%s)" % t)
 check(ev('W.GuildLog().unread') == 0, "…read")
 check("Night Watch" in ev('WatchXWhispers.head:GetText()') and "12 online" in ev('WatchXWhispers.sub:GetText()'), "…its name, how many online")
 check(not ev('WatchXWhispers.invite:IsShown()'), "…no Invite / Card / Good for it")
@@ -268,6 +271,102 @@ ex('NS.db.whispersAlpha = 0.6; W.ApplyAlpha()')
 check(ev('WatchXWhispers.alpha') == 0.6, "60 %: the background as see-through")
 ex('NS.db.whispersAlpha = nil; W.ApplyAlpha()')
 
+# guild members who whisper you: marked Guild – one offline too
+ex('NOW = NOW + 5; W.rosterAt = nil; fire("CHAT_MSG_WHISPER", "u coming?", "Old-Timer", "", "", "", "", 0, 0, "", 0, 60, "")')
+ex('NOW = NOW + 1; fire("CHAT_MSG_WHISPER", "ty for the tank", "Bram-Stone", "", "", "", "", 0, 0, "", 0, 61, "Player-1-00CD")')
+ex('W.Paint()')
+check("Guild" in (ev('row("Old Timer").mark:GetText()') or "") and "Guild" in (ev('row("Bram Stone").mark:GetText()') or ""),
+      "one in your guild whispers you: Guild by the name – online or not")
+check("Guild" not in (ev('row("Ola Nord").mark:GetText()') or ""), "…not by one who isn't")
+ex('click("Old Timer")')
+check("Member" in ev('WatchXWhispers.sub:GetText()') and "offline" in ev('WatchXWhispers.sub:GetText()') and "Guild" in ev('WatchXWhispers.head:GetText()'),
+      "…up top: their rank (offline) (%s)" % ev('WatchXWhispers.sub:GetText()'))
+
+# newest first by when they last wrote; favourites on top (under your guild's chat), a star by the name
+order = ev('rows()').split(",")
+order = [o.rstrip("*") for o in order]
+check(order[0] == "Night Watch" and order[1] == "Bram Stone" and order[2] == "Old Timer", "newest first, under your guild's chat (%s)" % order)
+ex('W.SetFav("Ola-Nord", true); W.Paint()')
+order = ev('rows()').split(",")
+check(order[1].endswith("Ola Nord") and "RaidTargetingIcon_1" in ev('row("Ola Nord").name:GetText()'), "a favourite: on top of your chats, a star by the name (%s)" % order[:3])
+ex('click("Ola Nord")')
+check(ev('WatchXWhispers.favB:IsShown()') and not ev('WatchXWhispers.favB.icon:IsDesaturated()'), "…the star up top lit")
+ex('WatchXWhispers.favB:GetScript("OnClick")(WatchXWhispers.favB)')
+check(not ev('W.IsFav("Ola-Nord")') and not ev('rows()').split(",")[1].endswith("Ola Nord"), "…click it: no longer a favourite, back in its place")
+ex('MENU = nil; NS.ShowMenu = function(a, t, items) MENU = items end; click("Ola Nord", "RightButton")')
+check(ev('MENU ~= nil and MENU[1][1]:find("Favourite") ~= nil'), "right-click a name: Favourite first in its menu")
+ex('MENU[1][2]()')
+check(ev('W.IsFav("Ola-Nord")') is True, "…a click: a favourite")
+ex('W.SetFav("Tor-Tank", true)')
+check(ev('C("Tor-Tank") ~= nil and W.IsFav("Tor-Tank")') is True, "a friend with no talk yet: a favourite all the same")
+ex('NS.db.whispersKeep = "always"; NOW = NOW + 40 * 86400; W.Prune(); NOW = NOW - 40 * 86400; NS.db.whispersKeep = nil')
+check(ev('C("Tor-Tank") ~= nil'), "…kept however old")
+
+# copy: a line's time – that line; the button – the whole talk; links
+ex('click("Night Watch")')
+t = ev('talk()')
+check("|Haddon:WatchX:copy:" in t, "each line's time: a link to copy it")
+ex('W.LinkClick(WatchXWhispers.msg, "addon:WatchX:copy:1", "", "LeftButton")')
+c = ev('WatchXChatCopyText:GetText()')
+check(ev('WatchXChatCopy:IsShown()') and "ready for ZF?" in c and "Ane: " in c and "|" not in c and "\n" not in c, "a click on a time: that line in a box to copy, as plain words (%s)" % c)
+ex('WatchXChatCopy:Hide(); WatchXWhispers.copyB:GetScript("OnClick")(WatchXWhispers.copyB)')
+c = ev('WatchXChatCopyText:GetText()')
+check(ev('WatchXChatCopy:IsShown()') and "anyone for BRD?" in c and "me!" in c and "\n" in c, "the copy button: the whole talk (%s)" % c[:80])
+ex('WatchXChatCopy:Hide()')
+ex('NOW = NOW + 2; fire("CHAT_MSG_GUILD", "guide: https://example.org/bis?x=1 gl", "Bram-Stone", "", "", "", "", 0, 0, "", 0, 70, "Player-1-00CD"); W.Paint()')
+t = ev('talk()')
+check("|Haddon:WatchX:url:https://example.org/bis?x=1|h[https://example.org/bis?x=1]|h" in t, "a web address: blue, a link")
+ex('W.LinkClick(WatchXWhispers.msg, "addon:WatchX:url:https://example.org/bis?x=1", "", "LeftButton")')
+check(ev('WatchXChatCopyText:GetText()') == "https://example.org/bis?x=1", "…click it: the address to copy")
+ex('WatchXChatCopy:Hide(); W.LinkClick(WatchXWhispers.msg, "player:Bram-Stone", "", "LeftButton")')
+check(ev('W.sel') == "Bram-Stone", "a click on a name in the talk: write to them")
+ex('ITEMREF = nil; SetItemRef = function(l, t, b) ITEMREF = l end; W.LinkClick(WatchXWhispers.msg, "item:19019", "|cffff8000|Hitem:19019|h[Thunderfury]|h|r", "LeftButton")')
+check(ev('ITEMREF') == "item:19019", "an item's link: the game shows it")
+ex('FOCUS = nil; methods.SetFocus = function(self) FOCUS = self end; methods.HasFocus = function(self) return FOCUS == self end')
+ex('methods.ClearFocus = function(self) if FOCUS == self then FOCUS = nil end end; IsShiftKeyDown = function() return true end; WatchXWhispersInput:SetText("")')
+ex('W.LinkClick(WatchXWhispers.msg, "item:19019", "|cffff8000|Hitem:19019|h[Thunderfury]|h|r", "LeftButton"); IsShiftKeyDown = function() return false end')
+check(ev('WatchXWhispersInput:GetText()') == "|cffff8000|Hitem:19019|h[Thunderfury]|h|r", "shift-click an item's link: it into your line")
+ex('WatchXWhispersInput:SetText(""); WatchXWhispersInput:SetFocus()')
+check(ev('W.InsertLink("|cff1eff00|Hitem:2589|h[Linen Cloth]|h|r")') is True and "Linen Cloth" in ev('WatchXWhispersInput:GetText()'),
+      "an item shift-clicked in your bags while you write: into your line")
+ex('WatchXWhispersInput:ClearFocus(); WatchXWhispersInput:SetText("")')
+check(ev('W.InsertLink("x")') is False, "…not while you aren't writing in it")
+tipped = ev('(function() local got; local o = GameTooltip.SetHyperlink; GameTooltip.SetHyperlink = function(self, l) got = l end; WatchXWhispers.msg:GetScript("OnHyperlinkEnter")(WatchXWhispers.msg, "item:19019", "x"); GameTooltip.SetHyperlink = o; return got end)()')
+check(tipped == "item:19019", "point at an item's link: its tooltip")
+
+# Twitch's words as pictures (case as on Twitch) – switch them off: words
+p = ev('W.Pretty("KEKW Kappa ez EZ monkaS!")')
+check(p.count("|T") == 4 and "Emoji\\1f923" in p and "Emoji\\1f60f" in p and " ez " in p, "KEKW, Kappa, EZ, monkaS as pictures – \"ez\" left (%s)" % p)
+codes = list(ev('(function() local t = {} for i, e in ipairs(W.TWITCH) do t[i] = e[1] end return t end)()').values())
+check(all(os.path.exists(ROOT + "Media/Emoji/%s.tga" % c) for c in codes), "every Twitch word's picture there")
+ex('NS.db.whispersTwitch = false')
+check("|T" not in ev('W.Pretty("KEKW Kappa")'), "switched off: the words as they are")
+ex('NS.db.whispersTwitch = nil')
+
+# the same guild line seen as it came and in the game's chat ("4g " / "4g"): once; times from the lines
+ex('NOW = NOW + 3; fire("CHAT_MSG_GUILD", "4g ", "Bram Stone", "", "", "", "", 0, 0, "", 0, 80, "Player-1-00CD")')
+check(ev('W.GuildLog().lines[#W.GuildLog().lines].m') == "4g", "kept without the space after it")
+ex('CHATHELD = { "[" .. date("%H:%M:%S", NOW) .. "] |Hplayer:Bram Stone:81:GUILD|h[Bram]|h: 4g", "|Hplayer:Nils-Fe:82:WHISPER|h[Nils]|h whispers: no time on me" }')
+before = ev('#W.GuildLog().lines')
+ex('W.Backfill(true)')
+check(ev('#W.GuildLog().lines') == before, "…in the game's chat again: not twice")
+check(ev('C("Nils-Fe")') is None, "a line without its time in front: left out (it'd be put at now)")
+ex('local g = W.GuildLog().lines; g[#g + 1] = { t = NOW + 1, m = "4g", w = "Bram-Stone" }')
+ex('W.Prune()')
+check(ev('#W.GuildLog().lines') == before, "one already there twice (an older build): once again")
+check(ev('C("Pia-Vik").last') < ev('NOW') - 60, "a talk from the game's chat: when its newest line was – not now")
+
+# the icon: WatchX's eye with a bubble; point at it – who's written; the note pops out of it
+check(ev('WatchXChatButton.icon:GetTexture()').endswith("Media\\Icons\\chat"), "the icon: WatchX's own, with a speech bubble")
+check(os.path.exists(ROOT + "Media/Icons/chat.tga"), "…its picture there")
+ex('NOW = NOW + 5; WatchXWhispers:Hide(); fire("CHAT_MSG_WHISPER", "gz on 60!", "Sid-Vale", "", "", "", "", 0, 0, "", 0, 90, "")')
+TIP = ev('(function() local t = {} local o1, o2, o3 = GameTooltip.AddLine, GameTooltip.AddDoubleLine, GameTooltip.SetText; GameTooltip.AddLine = function(self, s) t[#t + 1] = s end; GameTooltip.AddDoubleLine = function(self, a, b) t[#t + 1] = a .. "|" .. b end; GameTooltip.SetText = function(self, s) t[#t + 1] = s end; WatchXChatButton:GetScript("OnEnter")(WatchXChatButton); GameTooltip.AddLine, GameTooltip.AddDoubleLine, GameTooltip.SetText = o1, o2, o3; return table.concat(t, "\\n") end)()')
+check("new whisper" in TIP and "Sid Vale" in TIP and "gz on 60!" in TIP, "point at the icon: who's written and what (%s)" % TIP.replace("\n", " / "))
+check(ev('WatchXWhisperNote:IsShown() and WatchXWhisperNote.byIcon') is True, "the note pops out of the icon")
+ex('NS.db.whispersNoteAt = "own"; WatchXWhisperNote:Hide(); NOW = NOW + 5; fire("CHAT_MSG_WHISPER", "hello?", "Sid-Vale", "", "", "", "", 0, 0, "", 0, 91, "")')
+check(ev('WatchXWhisperNote:IsShown()') and not ev('WatchXWhisperNote.byIcon'), "…or in its own place (Settings > Chat)")
+ex('NS.db.whispersNoteAt = nil; WatchXWhisperNote:Hide()')
+
 # KOS / Good / Avoid by the name
 ex('NS.SetGood("Kari Heal", true); NS.SetKOS("Sid-Vale", true)')
 check("Good" in (ev('(W.Mark("Kari-Heal"))') or ""), "Good by Kari's name")
@@ -299,6 +398,7 @@ ex('NS.db.whispersOn = false; fire("CHAT_MSG_WHISPER", "hey", "Off-Person", "", 
 check(ev('C("Off-Person")') is None, "switched off: nothing kept")
 ex('W.RefreshButton()')
 check(not ev('WatchXChatButton:IsShown()'), "…no icon")
+G0 = ev('#W.GuildLog().lines')
 ex('NS.db.whispersOn = nil; NS.db.whispersGuild = false; fire("CHAT_MSG_GUILD", "x", "Bram-Stone", "", "", "", "", 0, 0, "", 0, 22, "")')
 check(ev('#W.GuildLog().lines') == G0, "your guild's chat switched off: not kept")
 ex('NS.db.whispersGuild = nil; W.RefreshButton()')
@@ -342,7 +442,8 @@ check(not ev('WatchXWhisperNote:IsShown()') and not ev('WatchXChatButton.unlocke
 ex('NS.OpenWindow("whispers")')
 check(ev('WatchXWhispersOptions ~= nil and WatchXWhispersOptions:IsShown()'), "Settings > Chat")
 check(ev('WatchXWhispersOptions.keep ~= nil'), "…how long they're kept")
-check(ev('WatchXWhispersOptions.alpha ~= nil'), "…how see-through")
+check(ev('WatchXWhispersOptions.alpha ~= nil') and ev('WatchXWhispersOptions.noteAt ~= nil'), "…how see-through, where the note shows")
+check(ev('(function() for _, cb in ipairs(WatchXWhispersOptions.switches) do if cb.key == "whispersTwitch" then return true end end end)()') is True, "…Twitch's words: a switch")
 ex('WatchXWhispers:Hide(); WatchXWhispers.gear:GetScript("OnClick")(WatchXWhispers.gear)')
 check(ev('WatchXWhispersOptions:IsShown()'), "the gear in the window: here")
 check(ev('NS.TitleBtnSpec("whispers") ~= nil'), "a title button")
