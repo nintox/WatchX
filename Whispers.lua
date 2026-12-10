@@ -68,7 +68,7 @@ local function U8(cp)
     return string.char(0xF0 + math.floor(cp / 0x40000), 0x80 + math.floor(cp / 0x1000) % 0x40, 0x80 + math.floor(cp / 0x40) % 0x40, 0x80 + cp % 0x40)
 end
 local CODE, UNI = {}, {}
-function W.EmojiTex(cp, size) return ("|T%s%s:%d:%d|t"):format(W.EMOJI_PATH, cp, size or 16, size or 16) end
+function W.EmojiTex(cp, size) return ("|T%s%s:%d:%d|t"):format(W.EMOJI_PATH, cp, size or 0, size or 0) end   -- (0: as tall as the words)
 for _, e in ipairs(W.EMOJI) do
     local tex = W.EmojiTex(e[1])
     for i = 2, #e do CODE[e[i]] = tex end
@@ -1645,6 +1645,47 @@ function W.ApplyAlpha()
     for _, p in ipairs(f.panels) do p[1]:SetColorTexture(0, 0, 0, p[2] * a) end
     f.alpha = a
 end
+-- the talk's words (and the line you write in): the game's chat font at its size – or a font and size you pick
+-- (Settings > Chat; the fonts: WatchX's list, each written in itself)
+W.FONT_SIZES = { { 0, "As the game's chat" }, { 11, "11" }, { 12, "12" }, { 13, "13" }, { 14, "14" }, { 15, "15" }, { 16, "16" },
+    { 18, "18" }, { 20, "20" }, { 22, "22" } }
+local function ChatFontOf()
+    local o = ChatFontNormal or GameFontHighlight
+    local ok, file, size, flags = false, nil, nil, nil
+    if type(o) == "table" and o.GetFont then ok, file, size, flags = pcall(o.GetFont, o) end
+    if ok and type(file) == "string" and file ~= "" then return file, tonumber(size) or 14, flags or "" end
+    return STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF", 14, ""
+end
+function W.FontKey()
+    local k = db() and db().whispersFont
+    return (k and ns.BarFontEntry and ns.BarFontEntry(k)) and k or nil
+end
+function W.FontSize() return tonumber(db() and db().whispersFontSize) or 0 end
+function W.FontName() local k = W.FontKey() return k and ns.BarFontName(k) or "The game's chat font" end
+function W.ApplyFont()
+    local f = win
+    if not f then return end
+    local file, size, flags = ChatFontOf()
+    local k = W.FontKey()
+    if k then file = ns.BarFontFile(ns.BarFontEntry(k)) or file end
+    if W.FontSize() > 0 then size = W.FontSize() end
+    for _, fs in ipairs({ f.msg, f.input }) do
+        if fs and fs.SetFont then
+            local ok, set = pcall(fs.SetFont, fs, file, size, flags)
+            if not ok or set == false then pcall(fs.SetFont, fs, ChatFontOf()) end   -- (one this client lacks: the game's)
+        end
+    end
+    f.fontFile, f.fontSize = file, size
+end
+function W.SetFont(k)
+    db().whispersFont = (k ~= "bars" and k) or nil   -- ("bars": the list's first line – the game's chat font)
+    W.ApplyFont()
+    if W.fontRow then W.fontRow() end
+end
+function W.SetFontSize(v)
+    db().whispersFontSize = (tonumber(v) or 0) > 0 and tonumber(v) or nil
+    W.ApplyFont()
+end
 -- the square by the X: as big as the screen allows (a little room round it) – and back
 function W.Maximize(on)
     local f = win
@@ -1985,6 +2026,7 @@ local function Build()
     f.empty:SetText("When someone whispers you, or you them, the talk is here.\n\n"
         .. "|cffffd100/wx w Name|r – write to someone · |cffffd100Guild|r, |cffffd100Friends|r – click one to write")
     W.ApplyAlpha()
+    W.ApplyFont()
     W.PassRight()
     Layout()
     f:Hide()
@@ -2559,6 +2601,24 @@ function ns.BuildWhispersSettings()
     ah:SetText("how see-through the window is · drag its corner to size it, the square by the X: big")
     page.alpha = alpha
     y = y - 30
+    local flab = page:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    flab:SetPoint("TOPLEFT", page, "TOPLEFT", L + 4, y - 4)
+    flab:SetText("Font")
+    local fontB = K.Button(page, "", 150, 20, function(self)
+        ns.ToggleFontMenu(self, { get = function() return W.FontKey() or "bars" end, set = W.SetFont,
+            follow = "The game's chat font", followEntry = { key = "chat", file = (ChatFontOf()), plus = 0 }, sample = "hey :)" })
+    end)
+    fontB:SetPoint("TOPLEFT", page, "TOPLEFT", 210, y - 1)
+    local sizeB = K.Button(page, "", 120, 20)
+    sizeB:SetPoint("LEFT", fontB, "RIGHT", 6, 0)
+    ns.PickButton(sizeB, "The words' size", W.FONT_SIZES, function() return W.FontSize() end, function(v) W.SetFontSize(v) end)
+    local fh = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    fh:SetPoint("LEFT", sizeB, "RIGHT", 10, 0)
+    fh:SetText("the talk's words and your line – its size")
+    W.fontRow = function() if ns.DropText then ns.DropText(fontB, W.FontName()) else K.SetText(fontB, W.FontName()) end end
+    W.fontRow()
+    page.font, page.fontSize = fontB, sizeB
+    y = y - 30
     local nlab = page:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
     nlab:SetPoint("TOPLEFT", page, "TOPLEFT", L + 4, y - 4)
     nlab:SetText("The note for a new one")
@@ -2603,6 +2663,8 @@ function ns.BuildWhispersSettings()
         if page.key then page.key.Paint() end
         if keep.Paint then keep.Paint() end
         if alpha.Paint then alpha.Paint() end
+        if sizeB.Paint then sizeB.Paint() end
+        if W.fontRow then W.fontRow() end
         if noteAt.Paint then noteAt.Paint() end
     end)
     ns.AddTab("whispers", page, true)
