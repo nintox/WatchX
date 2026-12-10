@@ -337,6 +337,7 @@ CreateFrame = function(kind, name, parent, tmpl)
             b.AddAuraAssignedAnimation = function(_, g) b.slideAnim = g end
             b.AddAuraShownAnimation = function(_, g) b.shownAnims = (b.shownAnims or 0) + 1 end
             g.b = b
+            g.init = o.initializeFrame
             o.initializeFrame(b)
         end
         f.SetAuraGroupEnabled = function(self, key, on) self.g.enabled = on end
@@ -523,5 +524,18 @@ check(ev('WatchXProc:GetFrameStrata()') == "LOW", "locked: under the game's wind
 
 errs = errors(ev)
 check(len(errs) == 0, "no Lua errors " + (str(errs[0])[:300] if errs else ""))
+# one of the game's buttons it has locked away (forbidden – any touch an error, "Attempt to access forbidden object"):
+# left alone, no error – given to WatchX to dress, or looked at again on a change of the page
+ex(r'''
+FORB = setmetatable({}, { __index = function(t, k)
+    if k == "IsForbidden" then return function() return true end end
+    error("Attempt to access forbidden object from code tainted by an AddOn")
+end })
+CHATLINES = {}
+for _, g in pairs(GROUPS) do if g.init then g.init(FORB) end end
+NS.ProcLayout()
+''')
+said = " ".join(str(l) for l in ev('CHATLINES').values())
+check("forbidden" not in said and "error (procs)" not in said, "a button the game has locked away (forbidden): left alone, no error (%s)" % said[:200])
 print("procs:", "ALL PASSED" if not fails else "%d FAILED" % len(fails))
 sys.exit(1 if fails else 0)

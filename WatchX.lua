@@ -339,6 +339,29 @@ function ns.GlowStill(t, w, h, r, g, b, a)
     return false
 end
 
+do   -- (its own block: the file's main chunk is at Lua's 200 locals)
+-- Where an error came from, when its message doesn't say (the game's own: "Attempt to access forbidden object", a
+-- block): the first of WatchX's lines in the stack – read by the error handler, as it's gone once the call returns.
+-- "UI.lua:22405" from a stack's text, or nil
+function ns.ErrorAt(st)
+    if type(st) ~= "string" then return nil end
+    local file, line = st:match("AddOns[/\\]WatchX[/\\]([%w_/\\]-%.lua)%D-(%d+)")
+    return file and (file:gsub("^.*[/\\]", "") .. ":" .. line) or nil
+end
+local errAt
+local function Handler(e)
+    errAt = nil
+    if type(debugstack) == "function" then
+        local ok, st = pcall(debugstack, 2, 12, 0)
+        if ok then errAt = ns.ErrorAt(st) end
+    end
+    return e
+end
+-- the game's xpcall passes the arguments on (Lua 5.1's own doesn't: pcall then)
+local withArgs = (function()
+    local ok, v = pcall(xpcall, function(a) return a end, function(e) return e end, 1)
+    return ok and v == true and select(2, xpcall(function(a) return a end, function(e) return e end, 1)) == 1
+end)()
 function ns.Safe(label, fn, ...)
     local C = ns.cpu
     local top = C.clock and C.depth == 0
@@ -346,11 +369,14 @@ function ns.Safe(label, fn, ...)
     if top then C.depth = 1; t0, m0 = C.clock(), collectgarbage("count") end
     local was = ns.running
     ns.running = label   -- (a block from the game names what was running: /wx log)
-    local ok, err = pcall(fn, ...)
+    local ok, err
+    if withArgs then ok, err = xpcall(fn, Handler, ...) else errAt = nil; ok, err = pcall(fn, ...) end
     ns.running = was
     if top then C.Spent(label or "other", C.clock() - t0, collectgarbage("count") - m0); C.depth = 0 end
     if not ok then
         err = tostring(err)
+        -- (no file and line in it: where, from the stack)
+        if errAt and not err:find("WatchX[/\\][%w_/\\]-%.lua:%d+") then err = err .. " (at " .. errAt .. ")" end
         if Log then Log("error", label, err) end
         if not reportedErrors[err] then
             reportedErrors[err] = true
@@ -359,6 +385,7 @@ function ns.Safe(label, fn, ...)
         end
     end
     return ok
+end
 end
 
 local function Refresh()

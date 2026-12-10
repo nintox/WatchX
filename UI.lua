@@ -22307,7 +22307,16 @@ do (function()
     end
     -- one of the game's buttons, dressed: its own icon (the game sets it), WatchX's gold edge and quiet light, the
     -- stacks and time left the game writes, a dark sweep if wanted, the spell's name if wanted
+    -- one of the game's own buttons WatchX may touch: not one the game has locked away (forbidden – touched, it's an
+    -- error, "Attempt to access forbidden object")
+    local function Open(o)
+        if type(o) ~= "table" then return false end
+        local ok, no = pcall(function() return o.IsForbidden and o:IsForbidden() end)
+        return ok and not no
+    end
+    BOX.Open = Open   -- (tests)
     local function BoxLook(e)
+        if not Open(e.b) then return end
         local d = db()
         local size = Sizes()
         local mode, lit, text = TimeMode(), d.procGlow ~= false, d.procText == true
@@ -22324,7 +22333,7 @@ do (function()
         f.name:SetShown(text)
     end
     local function BoxButton(b, s)
-        if type(b) ~= "table" or b.wxDressed then return end
+        if not Open(b) or b.wxDressed then return end
         b.wxDressed = true
         pcall(b.EnableMouse, b, false)
         local face = CreateFrame("Frame", nil, b)
@@ -22394,6 +22403,7 @@ do (function()
     -- the game's proc art in a fight: the game's button for one proc (it shows it while the proc is on), WatchX's
     -- picture for that proc round the spot, the stacks the game writes on it
     function BOX.ArtFace(b, g)
+        if not Open(b) then return end
         local face = b.wxFace
         if not face then return end
         local size = Sizes()
@@ -22451,7 +22461,7 @@ do (function()
         if not g.gamePlays then ns.ProcArt.Pulse(face.p, db().procGlow ~= false) end
     end
     function BOX.ArtButton(b, g)
-        if type(b) ~= "table" or b.wxFace then return end
+        if not Open(b) or b.wxFace then return end
         if g.name then   -- (the game made a frame for it: yours for real – the examples show these first)
             if type(db().procHad) ~= "table" then db().procHad = {} end
             db().procHad[g.name] = time()
@@ -24021,6 +24031,8 @@ end)() end
 do (function()
     local NEWS = {   -- newest first
         { v = "2.52.2", items = {
+            { "Procs: no error in a fight", "The proc icons could give \"error (procs): Attempt to access forbidden object\": one of the game's own buttons for them, locked away by the game in a fight, was touched. WatchX now leaves a locked one alone. And an error like it – the game's own words, no file or line – now says where in WatchX it came from (\"at UI.lua:…\"), so a screenshot tells it at once.",
+              "Interface\\Icons\\Spell_Frost_FrostBolt02", nil },
             { "Good to play with: a list of your own", "The other way round from Avoid: players you'd gladly group with again – a great healer, a tank who knows the way. Right-click a player (their frame, the target, a name in chat): Good – a note right away, why. They're in the Enemies window's Good tab (beside Avoid) with Invite and Whisper on their card, \"Good to play with\" on their tooltip, and a green [Good] before their chat lines – spot them asking for a group. One list or the other: Good takes them off Avoid. Settings > Avoid & Good · /wx good Name: note.",
               "Interface\\Icons\\Spell_Holy_PrayerOfHealing02", function() if ns.ShowHistory then ns.ShowHistory("good") end end },
             { "Right-click on a name: no error", "Right-clicking a player's name – in chat, on a frame – could give an error from WatchX's part of the game's menu (\"attempt to compare … a secret string value\"): the game hides some names in a fight, and WatchX compared one before seeing it was hidden. Now it looks first: a hidden name gets nothing from WatchX, no error.",
