@@ -145,6 +145,7 @@ local defaults = {
     kosGuilds = {},       -- lower-case guild name -> guild name, KOS
     avoidGroup = true,    -- ... a warning when one of them invites you or is in your group
     avoidChat = true,     -- ... a red [Avoid] before their chat lines
+    goodChat = true,      -- Good to play with: a green [Good] before their chat lines
     wantedOn = true,      -- WANTED: bounties shared with your guild and friends
     wantedGuild = true,   -- ... sent to and taken from the guild
     wantedFriends = true, -- ... and your online friends
@@ -1232,7 +1233,7 @@ end
 function ns.PruneEnemies()
     local list = {}
     for k, r in pairs(db.enemies) do
-        if not (r.kos or r.avoid or r.wanted or r.note or (r.kills or 0) > 0 or (r.deaths or 0) > 0) then list[#list + 1] = { k, r.lastSeen or 0 } end
+        if not (r.kos or r.avoid or r.good or r.wanted or r.note or (r.kills or 0) > 0 or (r.deaths or 0) > 0) then list[#list + 1] = { k, r.lastSeen or 0 } end
     end
     table.sort(list, function(a, b) return a[2] < b[2] end)
     for i = 1, math.floor(#list / 4) do db.enemies[list[i][1]] = nil end
@@ -3857,6 +3858,7 @@ function ns.SetAvoid(name, on, note)
     if not key then return end
     local r = ns.EnemyRecord(key, not db.enemies[key] and ns.ProperName((Trim(name):gsub("%-", " "))) or nil)
     r.avoid = on and true or nil
+    if on and r.good then r.good = nil; ns.GoodChanged() end   -- (one list or the other)
     note = Trim(note or "")
     if note ~= "" then r.note = note end
     ns.AvoidChanged()
@@ -3873,11 +3875,66 @@ function ns.IsEnemyRecord(key, r)
     if key and ns.nearby and ns.nearby[key] then return true end
     if not r then return false end
     if r.kos or r.kosFrom or r.wanted or (r.seen or 0) > 0 or (r.kills or 0) > 0 or (r.deaths or 0) > 0 or (r.kbs or 0) > 0 then return true end
-    return not r.avoid
+    return not (r.avoid or r.good)
 end
 
 function ns.AvoidLine(r)
     return "|cffff8040WatchX: Avoid|r" .. (r.note and ("|cffffb080 – " .. r.note .. "|r") or "")
+end
+
+-- ---------------------------------------------------------------- good to play with
+-- The other way round: players on your side you'd gladly group with again (a good healer, a tank who knows the way) –
+-- a mark on the same player records and notes as Avoid; one list or the other, not both. Shown in their tooltip, the
+-- Enemies window's Good tab (invite them, whisper them) and a green [Good] before their chat lines.
+do   -- (its own block: the file's main chunk is at Lua's 200 locals)
+local goodIndex   -- lower-case key -> key, rebuilt when the list changes
+local function GoodIndex()
+    if not goodIndex then
+        goodIndex = {}
+        for k, r in pairs(db.enemies) do if r.good then goodIndex[k:lower()] = k end end
+    end
+    return goodIndex
+end
+function ns.GoodChanged() goodIndex = nil end
+-- the record for a name ("Shixa Nightblade", with its realm or not; or "Shixa" put on it alone) if it's on the list
+function ns.Good(name)
+    if type(name) ~= "string" or not db then return nil end
+    local idx = GoodIndex()
+    if not next(idx) then return nil end
+    local k = Trim(name):gsub("%s+", "-"):lower()
+    local key = idx[k] or idx[(k:match("^([^%-]+%-[^%-]+)"))] or idx[(k:match("^([^%-]+)"))]
+    return key and db.enemies[key], key
+end
+function ns.SetGood(name, on, note)
+    local key = ns.KeyFromName(name)
+    if not key then return end
+    local r = ns.EnemyRecord(key, not db.enemies[key] and ns.ProperName((Trim(name):gsub("%-", " "))) or nil)
+    r.good = on and true or nil
+    if on and r.avoid then r.avoid = nil; ns.AvoidChanged() end   -- (one list or the other)
+    note = Trim(note or "")
+    if note ~= "" then r.note = note end
+    ns.GoodChanged()
+    Print(on and ("|cff40ff40Good to play with|r: " .. r.name .. (r.note and (" – " .. r.note) or ""))
+        or ("No longer on your good list: " .. r.name))
+    ns.historyDirty, ns.kosDirty = true, true   -- an open History / PvP page follows
+    Refresh()
+    return key
+end
+function ns.GoodLine(r)
+    return "|cff40ff40WatchX: Good to play with|r" .. (r.note and ("|cffa0ffa0 – " .. r.note .. "|r") or "")
+end
+-- their chat lines: a green [Good] in front (say, yell, whispers, channels, group, guild)
+function ns.GoodChatFilter(_, _, msg, author, ...)
+    if db and db.goodChat ~= false and next(GoodIndex()) then
+        local ok, e = pcall(function()
+            local a, m = Plain(author), Plain(msg)
+            if type(a) ~= "string" or type(m) ~= "string" then return nil end
+            return ns.Good(a)
+        end)
+        if ok and e then return false, "|cff40ff40[Good]|r " .. msg, author, ... end
+    end
+    return false, msg, author, ...
+end
 end
 
 -- 2.9.0 kept the list on its own: move it onto the player records.
@@ -3958,6 +4015,7 @@ if CreateFrame then
                              "CHAT_MSG_PARTY_LEADER", "CHAT_MSG_RAID", "CHAT_MSG_RAID_LEADER", "CHAT_MSG_GUILD",
                              "CHAT_MSG_EMOTE", "CHAT_MSG_INSTANCE_CHAT", "CHAT_MSG_INSTANCE_CHAT_LEADER" }) do
             pcall(ChatFrame_AddMessageEventFilter, e, AvoidChatFilter)
+            pcall(ChatFrame_AddMessageEventFilter, e, ns.GoodChatFilter)
         end
     end
 end
@@ -4845,7 +4903,7 @@ end
     function ns.MyStats()
         local s = { kills = 0, deaths = 0, kbs = tonumber(db.killingBlows) or 0, kosKills = 0, won = 0, wonCopper = 0,
             posted = 0, postedCopper = 0, owe = {}, owed = {}, mostKilled = {}, killedBy = {}, kosAdded = 0, notes = 0,
-            avoid = 0, met = 0, guilds = 0, kosGuilds = 0, cards = { kos = 0, wanted = 0, stealth = 0 } }
+            avoid = 0, good = 0, met = 0, guilds = 0, kosGuilds = 0, cards = { kos = 0, wanted = 0, stealth = 0 } }
         local guilds = {}
         for key, r in pairs(db.enemies) do
             s.kills, s.deaths = s.kills + (r.kills or 0), s.deaths + (r.deaths or 0)
@@ -4854,6 +4912,7 @@ end
             if r.kos and not r.kosFrom then s.kosAdded = s.kosAdded + 1 end
             if r.note then s.notes = s.notes + 1 end
             if r.avoid then s.avoid = s.avoid + 1
+            elseif r.good then s.good = s.good + 1
             elseif (r.seen or 0) > 0 then
                 s.met = s.met + 1
                 if r.guild then guilds[r.guild:lower()] = true end
@@ -5087,7 +5146,7 @@ end
         gone[key] = { t = w.t or time(), mine = true, at = time() }
         r.wanted = nil
         -- only here for the bounty (never seen, nothing else on it): gone from History too
-        if not (r.kos or r.avoid or r.note or (r.seen or 0) > 0 or (r.kills or 0) > 0 or (r.deaths or 0) > 0) then
+        if not (r.kos or r.avoid or r.good or r.note or (r.seen or 0) > 0 or (r.kills or 0) > 0 or (r.deaths or 0) > 0) then
             db.enemies[key] = nil
         end
         Print("Bounty taken down: " .. (r.name or key))
@@ -6536,7 +6595,7 @@ local function OnSlash(input)
         local players, notes, logLines = 0, 0, #(db.log or {})
         for _, r in pairs(db.enemies) do
             players = players + 1
-            if r.note or r.kos or r.avoid or r.wanted then notes = notes + 1 end
+            if r.note or r.kos or r.avoid or r.good or r.wanted then notes = notes + 1 end
         end
         Print(("Memory: |cffffd100%s|r |cffaaaaaa(with garbage Lua hasn't cleared yet)|r  ·  players remembered: %d (%d with KOS, avoid, WANTED or a note; the oldest "
             .. "plain ones go after 2000)  ·  log: %d lines (max %d)  ·  rare catalogue: %d mobs"):format(
@@ -6621,6 +6680,12 @@ local function OnSlash(input)
         name = name or rest
         if Trim(name) ~= "" then ns.SetAvoid(name, true, note)
         elseif ns.ShowHistory then ns.ShowHistory("avoid") end
+    elseif cmd == "good" or cmd == "goodlist" then
+        -- /wx good Name Surname: note   (or just /wx good to open the list)
+        local name, note = rest:match("^([^:]+):%s*(.*)$")
+        name = name or rest
+        if Trim(name) ~= "" then ns.SetGood(name, true, note)
+        elseif ns.ShowHistory then ns.ShowHistory("good") end
     elseif cmd == "export" or cmd == "import" or cmd == "backup" then
         if ns.ShowExport then ns.ShowExport(cmd == "import") end
     elseif (cmd == "plates" or cmd == "plate" or cmd == "nameplates") and rest == "test" and ns.PlateDemo then
@@ -6824,7 +6889,7 @@ local function OnSlash(input)
     else   -- (an unknown one, or /wx commands)
         if cmd ~= "commands" and cmd ~= "" then Print("No /wx " .. cmd .. " – these are:") end
         Print("Commands – /wx: the settings · setup: the setup guide · new: what's new · help: how alerts work · find <words>")
-        Print("  PvP: enemies [on|off|test] · cards · standings · me · kos · death · wanted [name: reward] · avoid [name: note] · plan · stance · plates test · cds [on|off]")
+        Print("  PvP: enemies [on|off|test] · cards · standings · me · kos · death · wanted [name: reward] · avoid [name: note] · good [name: note] · plan · stance · plates test · cds [on|off]")
         Print("  Bars: res · cast · swing · shield [why] · range [demo|attach|free] · hp · procs · pulse · dispel · kb · flow [on|off|test|why] · font · size <percent>")
         Print("  Leveling: xp · buffs [name|test] · rebuff · spells")
         Print("  Map & guild: guild [on|off|show|hide] · online · ports [macro] · sell [log|test] · liminal [town|map] · scroll")

@@ -37,6 +37,8 @@ alerts on your phone. `/wx`
 - **Dispels** – what you dispelled, and what an enemy dispelled off you
 - **PvP planner** – your rank gear: what it costs, what you have, battlegrounds left (`/wx plan`)
 - **Avoid list** – players on your side you'd rather not group with
+- **Good list** – the other way round: players you'd gladly play with again – invite or whisper them from their card, a green
+  [Good] before their chat lines (`/wx good Name: note`)
 - **Enemies window** – everyone you've met, KOS, Wanted, Guilds, Notes
 
 ## Your bars

@@ -274,6 +274,7 @@ ns.TITLE_BTNS = {
       run = function() if ns.ShowBounty then ns.ShowBounty() end end },
     { key = "notes", name = "Notes", ic = "note", tip = "the players you wrote a note on", run = function() ns.ShowHistory("notes") end },
     { key = "avoid", name = "Avoid list", ic = "pass", tip = "players on your side you don't want to group with", run = function() ns.ShowHistory("avoid") end },
+    { key = "good", name = "Good list", ic = "friend", tip = "players on your side you'd gladly play with again  ·  /wx good", run = function() ns.ShowHistory("good") end },
     { key = "death", name = "Your last death", ic = "bone", tip = "who was on you, and how much each dealt – in the chat  ·  /wx death",
       run = function() if SlashCmdList and SlashCmdList.WATCHX then SlashCmdList.WATCHX("death") end end },
     { key = "online", name = "Who's online", ic = "friend", tip = "your guild and friends with WatchX, and where – in the chat  ·  /wx online",
@@ -1344,6 +1345,7 @@ function ns.EnemyMenu(anchor, key)
     if not enemy then
         local items = {
             { r.note and "Edit note" or "Add note", function() StaticPopup_Show("WATCHX_NOTE", r.name, nil, key) end },
+            { r.good and "|cffa0ffa0Take off Good|r" or "|cff40ff40Good – good to play with|r", function() ns.SetGood(key, not r.good) end },
             { r.avoid and "|cffffc090Take off Avoid|r" or "|cffff8040Avoid – don't play with|r", function() ns.SetAvoid(key, not r.avoid) end },
             { "", head = true },
             { "|cff909090Forget this player...|r", function() StaticPopup_Show("WATCHX_FORGET", r.name, nil, key) end },
@@ -1382,6 +1384,9 @@ function ns.EnemyMenu(anchor, key)
     items[#items + 1] = { r.note and "Edit note" or "Add note", function() StaticPopup_Show("WATCHX_NOTE", r.name, nil, key) end }
     if r.avoid then   -- (an enemy on it from before: only to take them off)
         items[#items + 1] = { "|cffffc090Take off Avoid|r", function() ns.SetAvoid(key, false) end }
+    end
+    if r.good then
+        items[#items + 1] = { "|cffa0ffa0Take off Good|r", function() ns.SetGood(key, false) end }
     end
 
     -- tell others about this one: who, level, class, guild, KOS / WANTED with the reward, where you are
@@ -1708,7 +1713,7 @@ do
         { "kos", "KOS & bounties", icon = "INV_Misc_Bone_HumanSkull_01",
           tip = "Kill on sight, WANTED bounties shared with your guild and friends, the Killboard" },
         { "planner", "PvP planner", icon = "INV_Misc_Note_01", tip = "Your PvP gear and what you still need for it" },
-        { "avoid", "Avoid list", icon = "Ability_Rogue_Sprint", tip = "Players you'd rather not meet – warned when they're near" },
+        { "avoid", "Avoid & Good", icon = "Ability_Rogue_Sprint", tip = "Players you'd rather not meet – warned when they're near; and the ones you'd gladly play with again" },
         { group = "LEVELING" },
         { "level", "XP boosts", icon = "Spell_Nature_Sleep", on = function() return D().levelHelper ~= false end,
           tip = "Rested, XP food, the sleeping bag and more – below max level" },
@@ -3435,7 +3440,7 @@ local function BuildHistory()
     ns.UseIcons()
     for _, t in ipairs({ { "all", "All players", "head" }, { "kos", "KOS", "skull" }, { "guilds", "Guilds", "tabard" },
             { "wanted", "Wanted", "coin" }, { "notes", "Notes", "note" }, { "standings", "Killboard", "crown" },
-            { "avoid", "|cffff9a40Avoid|r", "pass" }, { "me", "|cffffd100Me|r", "head" } }) do
+            { "avoid", "|cffff9a40Avoid|r", "pass" }, { "good", "|cff40ff40Good|r", "friend" }, { "me", "|cffffd100Me|r", "head" } }) do
         local b = FlatButton(f, t[2], 78, 24, function()
             f.tab = t[1]
             f.backTo, f.guildFilter, f.pcKey = nil, nil, nil
@@ -3444,8 +3449,13 @@ local function BuildHistory()
         ns.StyleTab(b, ns.IC[t[3]][1])
         b.ic = t[3]
         if t[1] == "avoid" then b:SetPoint("TOPRIGHT", f, "TOPRIGHT", -16, -40)   -- your side: apart, at the far end
-        elseif t[1] == "me" then   -- you: beside Avoid, with your own face
+        elseif t[1] == "good" then   -- (your side too: beside Avoid)
             b:SetPoint("RIGHT", f.avoidTab, "LEFT", -4, 0)
+            f.goodTab = b
+            b:SetScript("OnEnter", function(self) Tip(self, "Good", "Players on your side you'd gladly play with again – invite them, whisper them.") end)
+            b:SetScript("OnLeave", GameTooltip_Hide)
+        elseif t[1] == "me" then   -- you: beside Good, with your own face
+            b:SetPoint("RIGHT", f.goodTab, "LEFT", -4, 0)
             if b.icon and SetPortraitTexture and pcall(SetPortraitTexture, b.icon, "player") then b.icon:SetTexCoord(0, 1, 0, 1) end
             b:SetScript("OnEnter", function(self) Tip(self, "Me", "What's happened to you and what you've done – only you see it.") end)
             b:SetScript("OnLeave", GameTooltip_Hide)
@@ -3635,6 +3645,7 @@ function ns.RefreshHistory()
     f.stWanted:SetAlpha(huntersView and 0.5 or 1); f.stHunt:SetAlpha(huntersView and 1 or 0.5)
     f.hint:SetText(guildsTab and "Click a guild: its card  ·  right-click: KOS it, show its players"
         or f.tab == "avoid" and "Click a player: their card  ·  right-click: note, off the list, forget"
+        or f.tab == "good" and "Click a player: their card – invite, whisper  ·  right-click: note, off the list, forget"
         or f.tab == "notes" and "Click a player: their card  ·  right-click: note, KOS, forget"
         or wantedTab and "Click a bounty: its card  ·  right-click: edit, take down, mark paid"
         or huntersView and "Hover: who they've killed, and who's killed them"
@@ -3733,7 +3744,7 @@ function ns.RefreshHistory()
         for key, r in pairs(d.enemies) do
             total = total + 1
             local kos = ns.IsKOS(key, nil, r.guild)
-            local ok = f.tab == "all" or (f.tab == "kos" and kos) or (f.tab == "avoid" and r.avoid) or (f.tab == "wanted" and r.wanted) or (f.tab == "notes" and r.note)
+            local ok = f.tab == "all" or (f.tab == "kos" and kos) or (f.tab == "avoid" and r.avoid) or (f.tab == "good" and r.good) or (f.tab == "wanted" and r.wanted) or (f.tab == "notes" and r.note)
             if ok and ns.ListFilterPasses then ok = ns.ListFilterPasses(f, key, r, kos) end   -- (the Filter button)
             if ok and f.guildFilter and (r.guild or ""):lower() ~= f.guildFilter then ok = false end   -- one guild's players
             if ok and match(r.name, key, r.guild, r.zone, r.note, r.class, r.kosFrom, r.kosBy) then
@@ -3785,7 +3796,7 @@ function ns.RefreshHistory()
         f.lp:Show()
         local shown = ns.RenderListPage(f, items, total)
         local what = guildsTab and "guilds" or wantedTab and "bounties" or "enemy players"
-        local only = ({ kos = "KOS players", notes = "players with a note", avoid = "players you avoid" })[f.tab]
+        local only = ({ kos = "KOS players", notes = "players with a note", avoid = "players you avoid", good = "players good to play with" })[f.tab]
         local head
         if wantedTab then head = #items .. " " .. what
         elseif only then   -- (a part of them: say how many of that, not "of 438")
@@ -4342,7 +4353,7 @@ end
 do
     local ROW, LIST_W = 30, 600
     local SKULL, COIN, BONE, HEAD = ns.IC.skull, ns.IC.coin, ns.IC.bone, ns.IC.head
-    local TABARD, NOTE, SWORDS, PASS = ns.IC.tabard, ns.IC.note, ns.IC.swords, ns.IC.pass
+    local TABARD, NOTE, SWORDS, PASS, FRIEND = ns.IC.tabard, ns.IC.note, ns.IC.swords, ns.IC.pass, ns.IC.friend
     local function Plain(v) if issecretvalue and v ~= nil and issecretvalue(v) then return nil end return v end
     local function Show(name) return ((name or "?"):gsub("%-", " ")) end
     local function Ago(t) return ns.AgoLong and ns.AgoLong(math.max(0, time() - (t or time()))) or "" end
@@ -4373,6 +4384,7 @@ do
             { "Fights", 356, 82, "LEFT", "kills" }, { "Added by", 444, 138, "LEFT", "kosBy" } },
         notes = { { "Player", 34, 180, "LEFT", "name" }, { "Note", 220, 250, "LEFT", "note" }, { "Last seen", 476, 104, "LEFT", "lastSeen" } },
         avoid = { { "Player", 34, 180, "LEFT", "name" }, { "Note", 220, 250, "LEFT", "note" }, { "Last seen", 476, 104, "LEFT", "lastSeen" } },
+        good = { { "Player", 34, 180, "LEFT", "name" }, { "Note", 220, 250, "LEFT", "note" }, { "Last seen", 476, 104, "LEFT", "lastSeen" } },
         wanted = { { "Wanted", 34, 196, "LEFT", "name" }, { "Reward", 236, 92, "LEFT", "reward" }, { "Kills", 334, 76, "LEFT", "claimed" },
             { "Posted by", 416, 74, "LEFT", "by" }, { "Status", 494, 86, "LEFT", "status" } },
         guild = { { "Guild", 34, 200, "LEFT", "name" }, { "Players", 240, 70, "LEFT", "players" }, { "KOS", 314, 60, "LEFT", "kosPlayers" },
@@ -4392,7 +4404,7 @@ do
             end },
         })
     end
-    local KIND = { all = "player", kos = "kos", notes = "notes", avoid = "avoid", wanted = "wanted", guilds = "guild" }
+    local KIND = { all = "player", kos = "kos", notes = "notes", avoid = "avoid", good = "good", wanted = "wanted", guilds = "guild" }
     ns.ListKind = KIND
 
     function ns.BuildListPage(f)
@@ -4644,6 +4656,25 @@ do
             local withNote, today = 0, 0
             for _, r in pairs(d.enemies) do if r.avoid then if r.note then withNote = withNote + 1 end; if (r.lastSeen or 0) >= day then today = today + 1 end end end
             T[3][2], T[4][2] = withNote, today
+        elseif kind == "good" then
+            local good, inGroup, withNote, today = 0, 0, 0, 0
+            for _, r in pairs(d.enemies) do
+                if r.good then
+                    good = good + 1
+                    if r.note then withNote = withNote + 1 end
+                    if (r.lastSeen or 0) >= day then today = today + 1 end
+                end
+            end
+            for p = 1, 4 do
+                local u = "party" .. p
+                if Plain(UnitExists(u)) == true then
+                    local key = ns.PlayerKey(u)
+                    local r = key and d.enemies[key]
+                    if r and r.good then inGroup = inGroup + 1 end
+                end
+            end
+            T = { { FRIEND, "|cff40ff40" .. good .. "|r", "Good to play with" }, { HEAD, inGroup, "In your group now" },
+                { NOTE, withNote, "With a note" }, { SWORDS, today, "Seen today" } }
         else
             T = { { HEAD, total, "Enemies met" }, { SWORDS, seenToday, "Seen today" }, { SKULL, "|cffff3030" .. kos .. "|r", "On KOS" },
                 { COIN, "|cffffa000" .. wanted .. "|r", "WANTED now" } }
@@ -4696,6 +4727,7 @@ do
             badges[#badges + 1] = "|cffffa000WANTED " .. (ns.WantedReward(w) or "") .. "|r" .. (st.limit > 1 and (" |cff9d9282" .. st.kills .. "/" .. st.limit .. "|r") or "")
         end
         if r.avoid then badges[#badges + 1] = "|cffff9a40Avoid|r" end
+        if r.good then badges[#badges + 1] = "|cff40ff40Good to play with|r" end
         if #badges > 0 then L:Line(nil, table.concat(badges, "   ")) end
         L:Head("Seen", TH.head[1], TH.head[2], TH.head[3])
         local a = r.seenAt
@@ -4712,7 +4744,7 @@ do
             for _, u in ipairs(usual) do t[#t + 1] = ns.ShortPlace(u[1]) .. " " .. u[2] .. "×" end
             L:Line(nil, "|cff9d9282Usually|r  " .. table.concat(t, " · "))
         end
-        if not r.avoid then
+        if not (r.avoid or r.good) then
             L:Head("Fights", TH.head[1], TH.head[2], TH.head[3])
             local ev = ns.EnemyEvents and ns.EnemyEvents(key) or {}
             local us, them, me, mine = 0, 0, 0, 0
@@ -4726,7 +4758,19 @@ do
             if (r.kbs or 0) > 0 then L:Line(nil, "|cffffd100Your killing blows: " .. r.kbs .. "|r") end
         end
         if r.note then L:Gap(4); L:Line(nil, "|cffffff99Note: " .. r.note .. "|r") end
-        if r.avoid then
+        if r.good then   -- (one you'd play with: ask them along, or a word first)
+            local who = r.name or Show(key)
+            Buttons(card, { { "|cff40ff40Invite|r", 62, function()
+                    local inv = (C_PartyInfo and C_PartyInfo.InviteUnit) or InviteUnit
+                    if inv then pcall(inv, who) end
+                end },
+                { "Whisper", 68, function()
+                    local tell = (ChatFrameUtil and ChatFrameUtil.SendTell) or ChatFrame_SendTell
+                    if type(tell) == "function" then pcall(tell, who) end
+                end },
+                { "|cffa0ffa0Off Good|r", 72, function() ns.SetGood(key, false) end },
+                { r.note and "Edit note" or "Note", 66, function() StaticPopup_Show("WATCHX_NOTE", r.name, nil, key) end } })
+        elseif r.avoid then
             Buttons(card, { { "|cffffc090Off Avoid|r", 86, function() ns.SetAvoid(key, false) end },
                 { r.note and "Edit note" or "Note", 76, function() StaticPopup_Show("WATCHX_NOTE", r.name, nil, key) end },
                 { "More...", 70, function() ns.EnemyMenu(card.btns[3], key) end } })
@@ -4887,7 +4931,7 @@ do
                     .. ((rec.note and (kind == "player" or kind == "kos")) and (" " .. ns.IT("note")) or ""))
                 r.name:SetTextColor(cr, cg, cb)
                 local line = ns.LvlPrefix(rec.level) .. (rec.race or ClassName(rec.class)) .. (rec.guild and (" · " .. rec.guild) or "")
-                    .. (rec.avoid and "  |cffff9a40AVOID|r" or "")
+                    .. (rec.avoid and "  |cffff9a40AVOID|r" or "") .. (rec.good and "  |cff40ff40GOOD|r" or "")
                 if kind == "wanted" then
                     local w, st = rec.wanted, it.st or ns.WantedState(rec.wanted)
                     r.sub:SetText(w.note or line)
@@ -5503,10 +5547,12 @@ local function TooltipUnit(tip)
     local role, how = ns.Role(key, unit)
     local avoidRec = rec and rec.avoid and rec or (ns.Avoided and ns.Avoided(key)) or nil   -- by full or first name
     local avoid = avoidRec ~= nil
+    local goodRec = not avoid and (rec and rec.good and rec or (ns.Good and ns.Good(key))) or nil
     local ww = ns.Wanted and ns.Wanted(key) or (rec and rec.wanted and ns.db.wantedOn ~= false and rec.wanted)
-    if not rec and not kos and not role and not ww and not avoid then return end
+    if not rec and not kos and not role and not ww and not avoid and not goodRec then return end
     if ww then tip:AddLine("WatchX: " .. ns.WantedLine(ww), 1, 1, 1, true) end
     if avoid then tip:AddLine(ns.AvoidLine(avoidRec), 1, 0.5, 0.25, true) end
+    if goodRec then tip:AddLine(ns.GoodLine(goodRec), 0.25, 1, 0.25, true) end
     if role == "healer" then tip:AddLine("WatchX: healer (" .. tostring(how) .. ")", 0.3, 1, 0.4)
     elseif role == "dps" then tip:AddLine("WatchX: not a healer (" .. tostring(how) .. ")", 0.7, 0.7, 0.7) end
     if kos then
@@ -5518,7 +5564,7 @@ local function TooltipUnit(tip)
             tip:AddLine("WatchX: you killed " .. (rec.kills or 0) .. " · killed you " .. (rec.deaths or 0)
                 .. " · seen " .. (rec.seen or 1) .. "x", 1, 0.82, 0)
         end
-        if rec.note and not avoid then tip:AddLine("Note: " .. rec.note, 1, 1, 0.6, true) end
+        if rec.note and not avoid and not goodRec then tip:AddLine("Note: " .. rec.note, 1, 1, 0.6, true) end
     end
     tip:Show()
 end
@@ -6287,7 +6333,7 @@ function ns.BuildNearbySettings()
     y = y - 36
 
     -- ===== Avoid list: a mark on the same players (and the same notes) as KOS – any player, not just enemies
-    NewSub("avoid", "WatchXAvoidOptions", "Avoid list", "friendly players you don't want to group with – right-click a player: Avoid")
+    NewSub("avoid", "WatchXAvoidOptions", "Avoid & Good", "friendly players you don't want to group with – and the ones you'd gladly play with again")
     heading("AVOID LIST")
     check("Warn when they invite you or are in your group", "mid-screen + sound",
         function() return db().avoidGroup ~= false end, function(v) db().avoidGroup = v end)
@@ -6317,6 +6363,34 @@ function ns.BuildNearbySettings()
             or (n .. (n == 1 and " player" or " players") .. " on your avoid list. Their notes are the same notes as in the Enemies window."))
     end
     y = y - 36
+    -- Good to play with: the other way round – who you'd gladly group with again (one list or the other)
+    heading("GOOD TO PLAY WITH")
+    check("Mark their chat lines", "a green [Good] in front: say, yell, whispers, channels, group, guild – spot them asking for a group",
+        function() return db().goodChat ~= false end, function(v) db().goodChat = v end)
+    y = y - 4
+    addRow("Good player", "Name: note (Kari: great healer)", function(t)
+        local name, noteText = t:match("^([^:]+):%s*(.*)$")
+        if not ns.SetGood(name or t, true, noteText) then ns.Print("That isn't a player name: " .. (name or t)) return false end
+        if ns.RefreshGoodCount then ns.RefreshGoodCount() end
+    end, "Add target", function()
+        local key, full
+        if UnitExists("target") and UnitIsPlayer("target") then key, full = ns.PlayerKey("target") end
+        if not key then ns.Print("Target a player first.") return end
+        ns.EnemyRecord(key, full)
+        ns.SetGood(key, true)
+        StaticPopup_Show("WATCHX_NOTE", full, nil, key)   -- why: a note right away
+        if ns.RefreshGoodCount then ns.RefreshGoodCount() end
+    end)
+    local goodList = Button(o, "Good list...", 120, 22, function() ns.ShowHistory("good") end)
+    goodList:SetPoint("TOPLEFT", o, "TOPLEFT", L + W - 122, y)
+    local goodCount = note("")
+    ns.RefreshGoodCount = function()
+        local n = 0
+        for _, r in pairs(db().enemies) do if r.good then n = n + 1 end end
+        goodCount:SetText(n == 0 and "Nobody yet – right-click a player (their frame, the target, a name in chat): Good. Or add one above."
+            or (n .. (n == 1 and " player" or " players") .. " on your good list – the Enemies window's Good tab: invite them, whisper them."))
+    end
+    y = y - 36
     closeCard()
     o:SetHeight(-y + 30)
 
@@ -6331,6 +6405,7 @@ function ns.BuildNearbySettings()
         for _, f in ipairs(P.steps or {}) do f() end
         RefreshKOS()
         ns.RefreshAvoidCount()
+        ns.RefreshGoodCount()
     end
 end
 
@@ -9423,6 +9498,7 @@ local function RefreshUIInner()
         ns.kosDirty = nil
         if ns.RefreshKOSChips then ns.RefreshKOSChips() end
         if ns.RefreshAvoidCount then ns.RefreshAvoidCount() end
+        if ns.RefreshGoodCount then ns.RefreshGoodCount() end
     end
     if ns.historyDirty then ns.historyDirty = nil; ns.RefreshHistory() end   -- KOS / avoid / forget changed
     local wasShown = TargetShown()
@@ -15478,6 +15554,7 @@ do (function()
                         else
                             mine.kos = mine.kos or r.kos
                             mine.avoid = mine.avoid or r.avoid
+                            if not mine.avoid then mine.good = mine.good or r.good end
                             mine.note = mine.note or r.note
                             mine.kills = math.max(tonumber(mine.kills) or 0, tonumber(r.kills) or 0)
                             mine.deaths = math.max(tonumber(mine.deaths) or 0, tonumber(r.deaths) or 0)
@@ -19562,12 +19639,23 @@ do (function()
         root:CreateDivider()
         root:CreateTitle("WatchX")
         local avoid = r and r.avoid
+        local good = r and r.good
         local hostile = unit and Readable(UnitCanAttack("player", unit)) == true
         -- one in your group: Liminal Passage to them first (Liminal.lua – a secure button over the entry), apart from
         -- the rest – a slip onto Avoid shouldn't be one row away
         if unit and not hostile and ns.Liminal and ns.Liminal.MenuEntry and ns.Liminal.MenuEntry(root, unit) then root:CreateDivider() end
         -- Avoid: friendly players (who you'd group with) – not an enemy, unless already on it (to take them off)
         local enemy = hostile or (not unit and r and ns.IsEnemyRecord(key, r))
+        -- Good: the other way round – one you'd gladly play with again
+        if good or not enemy then
+            root:CreateButton(good and "Take off Good" or "|cff40ff40Good|r – good to play with", function()
+                ns.EnemyRecord(key, full)
+                ns.SetGood(key, not good)
+                if not good then StaticPopup_Show("WATCHX_NOTE", full, nil, key) end   -- why: a note right away
+                if ns.RefreshGoodCount then ns.RefreshGoodCount() end
+                if ns.RefreshAvoidCount then ns.RefreshAvoidCount() end
+            end)
+        end
         if avoid or not enemy then
             root:CreateButton(avoid and "Take off Avoid" or "|cffff8040Avoid|r – don't play with", function()
                 ns.EnemyRecord(key, full)
@@ -23453,7 +23541,7 @@ do (function()
                 function(v) db().shareGuild = v end) } },
         { title = "KOS, bounties and the Killboard", img = "killboard",
           text = "Put players – or whole guilds – on kill on sight, and gold on a player's head (WANTED). Your KOS list and bounties go to your guild and friends who run WatchX, and theirs come to you.\n\nThe Killboard ranks you, your guild and your friends by KOS kills, then bounties.",
-          how = { "|cffffd100Right-click a player|r (their frame, the target, a row) – KOS, Avoid, a note",
+          how = { "|cffffd100Right-click a player|r (their frame, the target, a row) – KOS, Avoid, Good, a note",
                   "|cffffd100The Killboard|r – the crown in the Enemies list's title · or |cffffd100/wx standings|r",
                   "|cffffd100Your own page|r – Me · or |cffffd100/wx me|r  ·  |cffffd100/wx kos|r – who your KOS list reached",
                   "|cffffd100Killed?|r who was on you, and how much each dealt – |cffffd100/wx death|r",
@@ -23464,6 +23552,7 @@ do (function()
             Tick("…take theirs", "their KOS players become yours, marked who from", function() return db().kosTake ~= false end, function(v) db().kosTake = v end),
             Tick("WANTED bounties", "post them, claim them, get paid", function() return db().wantedOn ~= false end, function(v) db().wantedOn = v end),
             Tick("Avoid list", "a warning when one invites you or is in your group", function() return db().avoidGroup ~= false end, function(v) db().avoidGroup = v end),
+            Tick("Good list", "a green [Good] before their chat lines – the ones you'd gladly play with again", function() return db().goodChat ~= false end, function(v) db().goodChat = v end),
             Tick("PvP planner bar", "your rank, the battlegrounds left · click: the planner", function() return db().planBar ~= false end,
                 function(v) db().planBar = v; if ns.RefreshPlanBar then ns.RefreshPlanBar() end end) } },
         { title = "The map", img = "map",
@@ -23932,6 +24021,8 @@ end)() end
 do (function()
     local NEWS = {   -- newest first
         { v = "2.52.2", items = {
+            { "Good to play with: a list of your own", "The other way round from Avoid: players you'd gladly group with again – a great healer, a tank who knows the way. Right-click a player (their frame, the target, a name in chat): Good – a note right away, why. They're in the Enemies window's Good tab (beside Avoid) with Invite and Whisper on their card, \"Good to play with\" on their tooltip, and a green [Good] before their chat lines – spot them asking for a group. One list or the other: Good takes them off Avoid. Settings > Avoid & Good · /wx good Name: note.",
+              "Interface\\Icons\\Spell_Holy_PrayerOfHealing02", function() if ns.ShowHistory then ns.ShowHistory("good") end end },
             { "Right-click on a name: no error", "Right-clicking a player's name – in chat, on a frame – could give an error from WatchX's part of the game's menu (\"attempt to compare … a secret string value\"): the game hides some names in a fight, and WatchX compared one before seeing it was hidden. Now it looks first: a hidden name gets nothing from WatchX, no error.",
               "Interface\\Icons\\INV_Misc_Note_01", nil },
             { "Journal: dungeons in the last 24 hours", "The journal's Dungeons shows how many runs in the last 24 hours on all your characters – the gold looted in them and the XP – beside this hour's of 5. And the line in the chat as you go in says it too: \"dungeon 2 of 5 this hour · 7 in 24 hours\".",
