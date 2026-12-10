@@ -10,6 +10,7 @@ ignore:
   - Media/make_icons.py
   - Media/make_masks.py
   - Media/make_marks.py
+  - Media/make_emoji.py
   - .github
   - tests
   - tools

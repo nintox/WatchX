@@ -237,9 +237,11 @@ end
 '''
 
 
-def load(extra_stubs="", quiet=True):
+def load(extra_stubs="", quiet=True, watch_globals=False):
     """Loads every file of WatchX.toc (libraries that need more of the game may fail – that's reported, not fatal),
-    logs in and runs 40 seconds. Returns (lua, ex, ev)."""
+    logs in and runs 40 seconds. Returns (lua, ex, ev).
+    watch_globals: WatchX's files run with every write to a global seen – one of the game's own (there before
+    WatchX loaded, not WatchX's own WatchX… names) written anew goes in GAME_WRITES (in the game that taints it)."""
     lua = L.LuaRuntime()
     ex, ev = lua.execute, lua.eval
     ex(STUBS)
@@ -249,10 +251,20 @@ def load(extra_stubs="", quiet=True):
     toc = open(ROOT + "WatchX.toc", encoding="utf-8").read().splitlines()
     files = [l.strip() for l in toc if l.strip() and not l.startswith("#") and not l.strip().endswith(".xml")]
     ex("NS={}")
-    run = lua.eval('function(s, n) local f, e = loadstring(s, n) if not f then return e end '
+    ex('''
+    GAME_WRITES = {}
+    local game = {}
+    for k in pairs(_G) do if type(k) == "string" and not k:find("^WatchX") then game[k] = true end end
+    ADDON_ENV = setmetatable({}, { __index = _G, __newindex = function(_, k, v)
+        if game[k] then GAME_WRITES[#GAME_WRITES + 1] = tostring(k) .. " (" .. tostring((debug.getinfo(2, "Sl") or {}).short_src) .. ":" .. tostring((debug.getinfo(2, "l") or {}).currentline) .. ")" end
+        rawset(_G, k, v)
+    end })
+    ''')
+    run = lua.eval('function(s, n, watch) local f, e = loadstring(s, n) if not f then return e end '
+                   'if watch then setfenv(f, ADDON_ENV) end '
                    'local ok, err = pcall(f, "WatchX", NS) if not ok then return err end return "ok" end')
     for f in files:
-        r = run(open(ROOT + f.replace("\\", "/"), encoding="utf-8").read(), f)
+        r = run(open(ROOT + f.replace("\\", "/"), encoding="utf-8").read(), f, watch_globals and not f.startswith("Libs"))
         if not quiet:
             print(f, r)
         if r != "ok" and not f.startswith("Libs"):

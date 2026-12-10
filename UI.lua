@@ -288,7 +288,7 @@ ns.TITLE_BTNS = {
       run = function() if ns.ToggleUnlock then ns.ToggleUnlock() end end },
     { key = "journal", name = "Journal", tex = "Interface\\Icons\\INV_Misc_Book_11", tip = "your dungeon runs, your gold in and out, your trades  ·  /wx journal",
       run = function() if ns.Journal then ns.Journal.Toggle() end end },
-    { key = "whispers", name = "Whispers", tex = "Interface\\Icons\\INV_Letter_15", tip = "your whispers in one window: who, when, write back  ·  /wx w",
+    { key = "whispers", name = "Chat", tex = "Interface\\Icons\\INV_Letter_15", tip = "your whispers, your guild's chat and your friends in one window  ·  /wx w",
       run = function() if ns.Whispers then ns.Whispers.Toggle() end end },
     { key = "setup", name = "Setup guide", tex = "Interface\\Icons\\INV_Misc_Book_09", tip = "a page for each part of WatchX, with ticks  ·  /wx setup",
       run = function() if ns.ShowWizard then ns.ShowWizard() end end },
@@ -1731,8 +1731,8 @@ do
         { "guildmap", "Guild on the map", icon = "INV_Misc_Map_01", on = function() return D().guildMap ~= false end,
           tip = "Guild members with WatchX as dots on your map, and you on theirs" },
         { group = "CHAT" },
-        { "whispers", "Whispers", icon = "INV_Letter_15", on = function() return D().whispersOn ~= false end,
-          tip = "Your whispers in one window: who on the left, the talk on the right, a line to write back" },
+        { "whispers", "Chat", icon = "INV_Letter_15", on = function() return D().whispersOn ~= false end,
+          tip = "Your whispers, your guild's chat and your friends in one window – an icon on screen to open it, emoji" },
     }
     local DOT_ON, DOT_OFF = "Interface\\COMMON\\Indicator-Green", "Interface\\COMMON\\Indicator-Gray"
     -- the dots, as things are now (the window opened, a page shown, any switch clicked)
@@ -2555,9 +2555,9 @@ local function BuildSettings()
         function() ns.OpenWindow("guildmap") end)
 
     section("CHAT")
-    module("Whispers window", "your whispers in one window – who on the left, the talk on the right, Enter to write back; a note on screen for a new one  ·  /wx w",
+    module("Chat window", "your whispers, your guild's chat and your friends in one window – Enter to write, emoji; an icon on screen to open it  ·  /wx w",
         function() return db().whispersOn ~= false end,
-        function(v) db().whispersOn = v; if not v and WatchXWhispers then WatchXWhispers:Hide() end end,
+        function(v) db().whispersOn = v; if not v and WatchXWhispers then WatchXWhispers:Hide() end; if ns.Whispers then ns.Whispers.RefreshButton() end end,
         function() ns.OpenWindow("whispers") end)
 
     section("MINIMAP & THE GAME")
@@ -8646,7 +8646,7 @@ local SNAP_NAMES = { "WatchXMini", "WatchXNearby", "WatchXStealthToast", "WatchX
     "WatchXEating", "WatchXCombatText", "WatchXSwing", "WatchXCastBar", "WatchXCdPulse", "WatchXRange", "WatchXShield", "WatchXLowHP", "WatchXPorts",
     "WatchXKillingBlow", "WatchXProc", "WatchXProc2", "WatchXProc3", "WatchXRebuff", "WatchXDispels", "WatchXPlanBar", "WatchXResources", "WatchXSell",
     "WatchXFlowIn", "WatchXFlowOut", "WatchXFlowNote", "WatchXDruidMana", "WatchXEnemyCds", "WatchXGearBar", "WatchXGearTrinkets", "WatchXGearAll", "WatchXGearSetBar",
-    "WatchXWhisperNote" }
+    "WatchXWhisperNote", "WatchXChatButton" }
 function ns.SnapAdd(f) ns.snapFrames = ns.snapFrames or {}; ns.snapFrames[#ns.snapFrames + 1] = f end
 function ns.Snap(f)
     local l, t, r, b = Rect(f)
@@ -8789,6 +8789,7 @@ do
         WatchXGearAll = { "All your trinkets", "gear", Off("gearAll", function() if ns.Gear then ns.Gear.Move(true) end end) },
         WatchXGearSetBar = { "Gear sets", "gear", Off("gearSets", function() if ns.Gear then ns.Gear.Move(true) end end) },
         WatchXWhisperNote = { "Whisper note", "whispers", Off("whispersNote", function() if WatchXWhisperNote then WatchXWhisperNote:Hide() end end) },
+        WatchXChatButton = { "Chat button", "whispers", Off("whispersButton", function() if ns.Whispers then ns.Whispers.RefreshButton() end end) },
         WatchXPlanBar = { "PvP planner bar", "planner", Off("planBar", function() if ns.RefreshPlanBar then ns.RefreshPlanBar() end end) },
         WatchXResources = { "Health & power", "resources", Off("resBar", function() if ns.RefreshResources then ns.RefreshResources() end end),
             extra = { function()
@@ -23812,12 +23813,14 @@ do (function()
                   "|cffffd100/wx bags|r – the game's bags open, unlocked: drag them where you want them",
                   "|cffffd100/wx ranged|r – what the ranged mobs' marks mean · |cffffd100/wx ranged forget|r – what WatchX learned of them, gone",
                   "|cffffd100/wx journal|r – your dungeon runs · |cffffd100/wx gold|r – your gold in and out · |cffffd100/wx trades|r – your trades",
-                  "|cffffd100/wx w|r – your whispers in one window · |cffffd100/wx w Name|r – write to someone" },
+                  "|cffffd100/wx w|r – the chat: whispers, your guild, your friends · |cffffd100/wx w Name|r – write to someone" },
           ticks = {
             Tick("Journal: dungeons and gold", "each run's time, loot, gold and XP, how many this hour – every copper in and out", function() return db().journalRuns ~= false or db().journalGold ~= false end,
                 function(v) db().journalRuns = v; db().journalGold = v end),
-            Tick("Whispers in a window", "who on the left, the talk on the right, a note on screen for a new one", function() return db().whispersOn ~= false end,
-                function(v) db().whispersOn = v end),
+            Tick("Chat window", "whispers, your guild's chat and your friends in one window, emoji", function() return db().whispersOn ~= false end,
+                function(v) db().whispersOn = v; if ns.Whispers then ns.Whispers.RefreshButton() end end),
+            Tick("…its icon on screen", "click it: the chat – a red number: new whispers", function() return db().whispersButton ~= false end,
+                function(v) db().whispersButton = v; if ns.Whispers then ns.Whispers.RefreshButton() end end),
             Tick("WatchX's minimap button", "click: the Enemies window · right-click: settings", function() return not (db().minimap and db().minimap.hide) end,
                 function(v) if ns.SetMinimapShown then ns.SetMinimapShown(v) end end),
             Tick("Minimap buttons in one", "the other addons' minimap buttons in one (WatchX's icon on the minimap)",
@@ -24063,7 +24066,7 @@ end)() end
 do (function()
     local NEWS = {   -- newest first
         { v = "2.52.2", items = {
-            { "Whispers: one window for them", "Your whispers in a window of their own, like a messenger: who's written on the left – the newest first, a dot for one you haven't read, KOS, Good or Avoid by the name, the last line under it – and the talk on the right, each line with its time, the days apart. Write back in the line at the bottom: Enter sends it. Invite, their card and Good up top; an item link in it, click it. A small note on screen for a new one – click it: the window (move it with Unlock bars) – and a sound if you pick one, never in a fight. Kept a week, 50 lines with each one; they stay in the game's chat too. /wx w · /wx w Name: write to someone · Settings > Whispers.",
+            { "Chat: whispers, your guild and your friends in one window", "Like a messenger: on the left your guild's chat on top, then who you've whispered with – the newest first, a dot for one you haven't read, KOS, Good or Avoid by the name, the last line under it – then your friends, online first. On the right the talk, each line with its time, the days apart; write in the line at the bottom – Enter sends it, a whisper or to your guild. Emoji: :) :D <3 (y) :fire: … show as pictures, or pick one by the line (others read the words). An icon on screen opens it, a red number on it for new whispers; a small note for a new one – move both with Unlock bars. Kept a month (or a week, 3 months, always – Settings > Chat), 200 lines with each one; they stay in the game's chat too. /wx w · /wx w Name: write to someone.",
               "Interface\\Icons\\INV_Letter_15", function() if ns.Whispers then ns.Whispers.Open() end end },
             { "The game's stun icon: past the level again", "The game's stun icon on a nameplate could sit over the level by the bar's end: a click on it in Settings > Nameplates before 2.52.1 had moved it a unit, and from then it was placed by WatchX, by the bar's end. Moved a unit or two like that, it's where the game puts it again – past the level – its glow and colour kept. Moved for real (further, or made bigger): still yours.",
               "Interface\\Icons\\Spell_Frost_FrostNova", function() if ns.OpenWindow then ns.OpenWindow("plates") end end },

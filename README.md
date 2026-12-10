@@ -76,8 +76,9 @@ alerts on your phone. `/wx`
 - **Journal** – each dungeon run: its time, the gold and items you looted (and what they fetch), your XP; how many this hour of the 5
   you're let into and in the last 24 hours, on all your characters (`/wx journal`); every copper in and out by what it was – vendors, repairs, trades, mail,
   the auction house, quests, flights … – and each trade with who and the items (`/wx gold`, `/wx trades`)
-- **Whispers in one window** – who's written to you on the left (unread dot, KOS / Good / Avoid), the talk on the right with times,
-  a line to write back; a note on screen for a new one; kept a week (`/wx w`, `/wx w Name`)
+- **Chat window** – your whispers, your guild's chat and your friends in one window, like a messenger: who on the left (unread dot,
+  KOS / Good / Avoid, friends online first), the talk on the right with times, a line to write back, emoji (`:)` `<3` `:fire:` …);
+  an icon on screen with a red number for new whispers; kept a month or as long as you like (`/wx w`, `/wx w Name`)
 - **New spell ranks** – put on your action bars for you
 - **Restock at vendors** – runes, powder, candles, seeds, Flash Powder and anything you add, bought up to the max you
   set, never more (`/wx restock`); rogues: poisons too – bought ready-made where a vendor sells them, else their reagents and made with a click
@@ -124,6 +125,8 @@ WoW addons can't use the internet, so a small helper (the *bridge*) does it:
 - The PvP planner's gear list (`Data/PvPGear.lua`: item IDs and prices) was gathered from ForeverDungeonJournal's PvP
   data (by Exehn).
 - The bundled fonts (`Media/Fonts`) are under the SIL Open Font License.
+- The chat's emoji (`Media/Emoji`) are from [Twemoji](https://github.com/jdecked/twemoji) – graphics © Twitter, Inc and
+  other contributors, licensed under [CC-BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 
 ## Support
 Like WatchX? [Buy me a coffee](https://buymeacoffee.com/rikerud) ☕
