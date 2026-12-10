@@ -563,6 +563,26 @@ local function LineTime(plain, now)
     if t > now + 60 then t = t - 86400 end   -- (yesterday's)
     return t
 end
+-- a class from the colour of a name in the game's chat ("|cffc69b6dAmi Zdamaru|r": a warrior's) – for those who
+-- wrote before WatchX could ask the game who they are
+local byHex
+function W.ClassOfColour(text)
+    if type(text) ~= "string" or type(RAID_CLASS_COLORS) ~= "table" then return nil end
+    if not byHex or not next(byHex) then
+        byHex = {}
+        for cls, c in pairs(RAID_CLASS_COLORS) do
+            if type(c) == "table" and tonumber(c.r) then
+                if type(c.colorStr) == "string" then byHex[c.colorStr:sub(-6):lower()] = cls end
+                byHex[("%02x%02x%02x"):format(math.floor(c.r * 255 + 0.5), math.floor(c.g * 255 + 0.5), math.floor(c.b * 255 + 0.5))] = cls
+                byHex[("%02x%02x%02x"):format(math.floor(c.r * 255), math.floor(c.g * 255), math.floor(c.b * 255))] = cls
+            end
+        end
+    end
+    for hex in text:gmatch("|c%x%x(%x%x%x%x%x%x)") do
+        local cls = byHex[hex:lower()]
+        if cls then return cls end
+    end
+end
 function W.Backfill(force)
     if (W.filled and not force) or not W.On() or not db() then return 0 end
     W.filled = true
@@ -583,6 +603,11 @@ function W.Backfill(force)
                 local who, kind = nil, nil
                 if type(text) == "string" then who, kind = text:match("|Hplayer:([^:|]+):[^:|]*:(%u+)") end
                 if who and (kind == "GUILD" or kind == "WHISPER") then
+                    local cls = W.ClassOfColour(text:match("|Hplayer:[^|]*|h(.-)|h"))
+                    if cls and kind == "GUILD" then
+                        if type(g.cls) ~= "table" then g.cls = {} end
+                        g.cls[who] = g.cls[who] or cls
+                    end
                     local before, rest = text:match("^(.-)|Hplayer:[^|]*|h.-|h(.*)$")
                     local msg = rest and (rest:gsub("^|r", "")):match("^[^:]*:%s?(.*)$")
                     if msg then   -- (the line's own colour closed at its end: not the message's)
@@ -603,6 +628,7 @@ function W.Backfill(force)
                         else
                             local mine = plain:find(pre, 1, true) or (plain:find("%f[%a]To%f[%A]") and not plain:find("From", 1, true))
                             local c, k = W.Get(who, true)
+                            if c and cls and not c.class then c.class = cls end   -- (a line already there too: its class)
                             if c then
                                 local had = talks[k]
                                 if not had then
@@ -694,7 +720,7 @@ local function Hex(r, g, b) return ("|cff%02x%02x%02x"):format(r * 255, g * 255,
 local function ClassOf(k, c)
     local r = W.Record(k)
     local f = W.Friend(k)
-    local m = W.Member(k)
+    local m = W.Guildmate(k)   -- (offline too)
     return (c and c.class) or (f and f.class) or (m and m.class) or (r and r.class)
 end
 local function ClassName(cls)

@@ -367,6 +367,17 @@ ex('NS.db.whispersNoteAt = "own"; WatchXWhisperNote:Hide(); NOW = NOW + 5; fire(
 check(ev('WatchXWhisperNote:IsShown()') and not ev('WatchXWhisperNote.byIcon'), "…or in its own place (Settings > Chat)")
 ex('NS.db.whispersNoteAt = nil; WatchXWhisperNote:Hide()')
 
+# old talks (from the game's chat, before WatchX knew them): their class from their name's colour there – a round
+# class picture, not a letter; one in your guild, offline: from its list
+ex('RAID_CLASS_COLORS = { PALADIN = { r = 0.96, g = 0.55, b = 0.73, colorStr = "fff48cba" }, WARRIOR = { r = 0.78, g = 0.61, b = 0.43, colorStr = "ffc69b6d" }, MAGE = { r = 0.25, g = 0.78, b = 0.92, colorStr = "ff3fc7eb" } }')
+ex('C("Pia-Vik").class = nil')
+ex('CHATHELD = { "[" .. date("%H:%M:%S", NOW - 30) .. "] |Hplayer:Vera Lux:95:WHISPER|h[|cff8b8b8b46|r:|cfff48cbaVera Lux|r]|h whispers: got a sec?", "[22:48:02] |Hplayer:Pia-Vik:52:WHISPER|h[|cffc69b6dPia|r]|h whispers: got your mail?" }')
+ex("W.Backfill(true); W.Open()")
+check(ev('C("Vera-Lux") ~= nil and C("Vera-Lux").class') == "PALADIN", "a talk from the game's chat: their class from their name's colour (%s)" % ev('C("Vera-Lux") and C("Vera-Lux").class'))
+check(ev('C("Pia-Vik").class') == "WARRIOR", "…one already kept, without a class: it now")
+check(ev('row("Vera Lux") ~= nil and row("Vera Lux").av.icon:IsShown()') and ev('row("Vera Lux").av.letter:GetText()') == "", "…a round class picture, not a letter")
+check(ev('row("Old Timer") ~= nil and row("Old Timer").av.icon:IsShown()'), "one in your guild, offline: their class from its list")
+
 # KOS / Good / Avoid by the name
 ex('NS.SetGood("Kari Heal", true); NS.SetKOS("Sid-Vale", true)')
 check("Good" in (ev('(W.Mark("Kari-Heal"))') or ""), "Good by Kari's name")
