@@ -445,6 +445,22 @@ ex('WatchXWhispers.msg:SetScrollOffset(4); click("Ola Nord")')
 check(ev('WatchXWhispers.msg:GetScrollOffset()') == 0, "another talk: at its end")
 ex('methods.GetScrollOffset = nil; methods.SetScrollOffset = nil; methods.ScrollToBottom = nil; methods.ScrollUp = nil; methods.ScrollDown = nil; methods.GetNumMessages = nil')
 
+# the right button through the window (to turn as you walk) – the names on the left keep theirs; in a fight: after it
+ex('methods.SetPassThroughButtons = function(self, ...) self.__pass = { ... } end; WatchXWhispers.passed = nil; W.PassRight()')
+passed = [ev('(%s.__pass or {})[1]' % f) for f in ("WatchXWhispers", "WatchXWhispers.msg", "WatchXWhispers.bar")]
+check(passed == ["RightButton"] * 3 and ev('WatchXWhispers.rows[1].__pass') is None, "the right button through the window, the talk, the line's bar – not the names (%s)" % passed)
+ex('WatchXWhispers.msg.__pass = nil; InCombatLockdown = function() return true end')
+check(ev('W.PassRight()') is False and ev('WatchXWhispers.msg.__pass') is None, "…in a fight: not then (the game's rule)")
+ex('InCombatLockdown = function() return false end; fire("PLAYER_REGEN_ENABLED")')
+check(ev('WatchXWhispers.msg.__pass[1]') == "RightButton", "…after it")
+ex('methods.SetPassThroughButtons = nil')
+# one Esc: out of the chat – from the line or the search too
+ex('W.Open("#guild"); WatchXWhispersInput:SetFocus(); WatchXWhispersInput:GetScript("OnEscapePressed")(WatchXWhispersInput)')
+check(not ev('WatchXWhispers:IsShown()') and ev('FOCUS') is None, "Esc in the line: the chat shut, the keys back – one Esc")
+ex('W.Open(); WatchXWhispersSearch:SetText("ab"); WatchXWhispersSearch:GetScript("OnEscapePressed")(WatchXWhispersSearch)')
+check(not ev('WatchXWhispers:IsShown()') and ev('WatchXWhispersSearch:GetText()') == "", "…in the search: shut too")
+ex('W.Open()')
+
 # the days apart in the talk: with their dates
 d0, d1, d7 = ev('W.DayName(NOW)'), ev('W.DayName(NOW - 86400)'), ev('W.DayName(NOW - 7 * 86400)')
 check(d0.startswith("Today  ·  ") and d1.startswith("Yesterday  ·  ") and len(d0) > 14 and not d7.startswith(("Today", "Yesterday")) and any(ch.isdigit() for ch in d7),

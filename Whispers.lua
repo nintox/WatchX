@@ -1529,7 +1529,7 @@ local function LinkEnter(self, link)
     elseif kind == "url" then GameTooltip:SetText("Click: copy the link", 1, 1, 1); GameTooltip:AddLine("then paste it in your browser", 0.7, 0.7, 0.7)
     elseif link:find("^player:") then
         GameTooltip:SetText(W.Show(link:match("^player:([^:]+)") or "?"), 1, 0.82, 0)
-        GameTooltip:AddLine("Click: write to them  ·  Right-click: the game's menu", 0.7, 0.7, 0.7)
+        GameTooltip:AddLine("Click: write to them", 0.7, 0.7, 0.7)
     elseif not pcall(GameTooltip.SetHyperlink, GameTooltip, link) then GameTooltip:Hide() return end
     GameTooltip:Show()
 end
@@ -1793,7 +1793,7 @@ local function Build()
     end)
     sb:SetScript("OnEditFocusGained", function(self) self.hint:Hide() end)
     sb:SetScript("OnEditFocusLost", function(self) self.hint:SetShown((self:GetText() or "") == "") end)
-    sb:SetScript("OnEscapePressed", function(self) self:SetText(""); self:ClearFocus() end)
+    sb:SetScript("OnEscapePressed", function(self) self:SetText(""); self:ClearFocus(); f:Hide() end)
     sb:SetScript("OnEnterPressed", function(self)   -- (one found: theirs)
         self:ClearFocus()
         local found = W.Entries()
@@ -1953,7 +1953,7 @@ local function Build()
     input:SetScript("OnTextChanged", function(self) self.hint:SetShown(self:GetText() == "" and not self:HasFocus()) end)
     input:SetScript("OnEditFocusGained", function(self) self.hint:Hide(); Lit(true) end)
     input:SetScript("OnEditFocusLost", function(self) self.hint:SetShown(self:GetText() == ""); Lit(false) end)
-    input:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
+    input:SetScript("OnEscapePressed", function(self) self:ClearFocus(); f:Hide() end)   -- (one Esc: out of the chat)
     input:SetScript("OnEnterPressed", function(self)   -- (sent: keep writing – Enter on an empty line, or Esc, lets the keys go)
         if (self:GetText() or ""):match("^%s*$") then self:SetText(""); self:ClearFocus() return end
         Go(self)
@@ -1985,6 +1985,7 @@ local function Build()
     f.empty:SetText("When someone whispers you, or you them, the talk is here.\n\n"
         .. "|cffffd100/wx w Name|r – write to someone · |cffffd100Guild|r, |cffffd100Friends|r – click one to write")
     W.ApplyAlpha()
+    W.PassRight()
     Layout()
     f:Hide()
 end
@@ -2021,6 +2022,19 @@ function W.FightStarts()
     local i = win and win.input
     if i and i.HasFocus and i:HasFocus() and (i:GetText() or ""):match("^%s*$") then i:ClearFocus() return true end
     return false
+end
+-- right-click through the window: the right button turns you as you walk (the game's) – the window's face, the talk
+-- and the line's bar let it through; the names on the left keep theirs (their menu). Out of a fight only (the game's
+-- rule) – else as it ends
+function W.PassRight()
+    if not win then return false end
+    if InCombatLockdown and InCombatLockdown() then W.passLater = true return false end
+    W.passLater = nil
+    for _, fr in ipairs({ win, win.msg, win.bar }) do
+        if fr and fr.SetPassThroughButtons then pcall(fr.SetPassThroughButtons, fr, "RightButton") end
+    end
+    win.passed = true
+    return true
 end
 function W.Toggle()
     if win and win:IsShown() then win:Hide() return end
@@ -2442,7 +2456,7 @@ W.ev = ev
 for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "CHAT_MSG_WHISPER", "CHAT_MSG_WHISPER_INFORM", "CHAT_MSG_AFK", "CHAT_MSG_DND",
     "CHAT_MSG_SYSTEM", "CHAT_MSG_GUILD", "FRIENDLIST_UPDATE", "GUILD_ROSTER_UPDATE", "GUILD_MOTD", "CHAT_MSG_BN_WHISPER",
     "CHAT_MSG_BN_WHISPER_INFORM", "BN_FRIEND_INFO_CHANGED", "BN_FRIEND_ACCOUNT_ONLINE", "BN_FRIEND_ACCOUNT_OFFLINE", "GROUP_ROSTER_UPDATE",
-    "PLAYER_REGEN_DISABLED" }) do
+    "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED" }) do
     pcall(ev.RegisterEvent, ev, e)
 end
 for e in pairs(W.GROUP_EVENTS) do pcall(ev.RegisterEvent, ev, e) end
@@ -2459,6 +2473,7 @@ function W.OnEvent(e, msg, who, _, _, _, flag, _, _, _, _, _, guid, bnID)
     elseif W.GROUP_EVENTS[e] then W.AddGroup(W.GROUP_EVENTS[e], who, msg, guid)
     elseif e == "GROUP_ROSTER_UPDATE" then W.Changed()   -- (only if the window's open)
     elseif e == "PLAYER_REGEN_DISABLED" then W.FightStarts()
+    elseif e == "PLAYER_REGEN_ENABLED" then if W.passLater then W.PassRight() end
     elseif e == "CHAT_MSG_AFK" or e == "CHAT_MSG_DND" then
         msg = Plain(msg)
         if type(msg) == "string" then W.Add(who, (e == "CHAT_MSG_AFK" and "Away" or "Busy") .. (msg ~= "" and (": " .. msg) or ""), false, nil, true) end
