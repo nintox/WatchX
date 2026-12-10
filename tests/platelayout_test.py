@@ -305,6 +305,18 @@ here = os.path.dirname(os.path.abspath(__file__))
 users = [os.path.basename(f) for f in glob.glob(os.path.join(here, "..", "*.lua"))
          if re.search(r'SetTexture\("Interface\\\\Buttons\\\\UI-ActionButton-Border"', open(f, encoding="utf-8", errors="replace").read())]
 check(users == [], "no glow drawn with the old button glow (it isn't in this game): %s" % (users or "none"))
+# the game's stun icon "moved" a unit or two by a click that shook (before 2.52.1 a click was a move – saved so): not
+# yours, where the game puts it (past a level by the bar's end); its glow and colour kept. Moved for real: yours.
+ex('NS.db.plateLayout = { cc = { p = "RIGHT", x = 21, y = 0, s = 30, m = true, fx = "pulse", fc = "gold" } }; NS.PlateLayout.ver = NS.PlateLayout.ver + 1')
+check(not ev('NS.PlateLayout.Get("cc").m') and ev('NS.PlateLayout.Get("cc").fx') == "pulse" and ev('NS.PlateLayout.Get("cc").fc') == "gold",
+      "the stun icon nudged a unit by a click (saved before 2.52.1): where the game puts it, its gold pulse kept")
+ex('NS.db.plateLayout = { cc = { p = "RIGHT", x = 40, y = 0, s = 30, m = true } }; NS.PlateLayout.ver = NS.PlateLayout.ver + 1')
+check(ev('NS.PlateLayout.Get("cc").m') is True, "…moved 20 units: yours")
+ex('NS.db.plateLayout = { cc = { p = "RIGHT", x = 21, y = 0, s = 36, m = true } }; NS.PlateLayout.ver = NS.PlateLayout.ver + 1')
+check(ev('NS.PlateLayout.Get("cc").m') is True, "…made bigger: yours")
+ex('NS.db.plateLayout = { buffs = { p = "RIGHT", x = 51, y = 0, s = 22, m = true } }; NS.PlateLayout.ver = NS.PlateLayout.ver + 1')
+check(ev('NS.PlateLayout.Get("buffs").x') == 51 and ev('NS.PlateLayout.Get("buffs").m') is True, "…another group a unit or two from its spot: as you put it")
+ex('NS.db.plateLayout = nil; NS.PlateLayout.ver = NS.PlateLayout.ver + 1')
 errs = errors(ev)
 check(len(errs) == 0, "no Lua errors " + (str(errs[0])[:300] if errs else ""))
 print("plate layout:", "ALL PASSED" if not fails else "%d FAILED" % len(fails))

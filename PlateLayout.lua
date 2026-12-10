@@ -204,13 +204,22 @@ end
 -- all five as they are (yours over the start), kept until something changes (read for every nameplate drawn)
 PL.ver = 0
 local cache, ck = nil, {}
+-- The game's stun icon "moved" a unit or two from its place, as big as ever: a click that shook a little (before 2.52.1
+-- a click was a move) – not put there by you: where the game puts it again (past a level shown by the bar's end), its
+-- glow and colour kept.
+function PL.Nudged(name, own, def)
+    if name ~= "cc" or own.m ~= true or own.p ~= def.p then return false end
+    local x, y, s = tonumber(own.x), tonumber(own.y), tonumber(own.s)
+    return x ~= nil and y ~= nil and s == def.s and math.abs(x - def.x) <= 2 and math.abs(y - def.y) <= 2
+end
 local function Clean(own, def, name)
     if type(own) ~= "table" then return def end
     local lo, hi = PL.SizeRange(name)
     local g = own.g
     return { p = PL.POINTS[own.p] and own.p or def.p, x = tonumber(own.x) or def.x, y = tonumber(own.y) or def.y,
         s = math.max(lo, math.min(hi, tonumber(own.s) or def.s)), g = (g == "l" or g == "r" or g == "c") and g or def.g,
-        fx = PL.FX_OK[own.fx] and own.fx or nil, fc = PL.FC_OK[own.fc] and own.fc or nil, m = own.m == true or nil }
+        fx = PL.FX_OK[own.fx] and own.fx or nil, fc = PL.FC_OK[own.fc] and own.fc or nil,
+        m = (own.m == true and not PL.Nudged(name, own, def)) or nil }
 end
 function PL.All()
     local d = db() or {}

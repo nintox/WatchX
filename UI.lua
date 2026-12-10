@@ -24031,6 +24031,8 @@ end)() end
 do (function()
     local NEWS = {   -- newest first
         { v = "2.52.2", items = {
+            { "The game's stun icon: past the level again", "The game's stun icon on a nameplate could sit over the level by the bar's end: a click on it in Settings > Nameplates before 2.52.1 had moved it a unit, and from then it was placed by WatchX, by the bar's end. Moved a unit or two like that, it's where the game puts it again – past the level – its glow and colour kept. Moved for real (further, or made bigger): still yours.",
+              "Interface\\Icons\\Spell_Frost_FrostNova", function() if ns.OpenWindow then ns.OpenWindow("plates") end end },
             { "Procs: no error in a fight", "The proc icons could give \"error (procs): Attempt to access forbidden object\": one of the game's own buttons for them, locked away by the game in a fight, was touched. WatchX now leaves a locked one alone. And an error like it – the game's own words, no file or line – now says where in WatchX it came from (\"at UI.lua:…\"), so a screenshot tells it at once.",
               "Interface\\Icons\\Spell_Frost_FrostBolt02", nil },
             { "Good to play with: a list of your own", "The other way round from Avoid: players you'd gladly group with again – a great healer, a tank who knows the way. Right-click a player (their frame, the target, a name in chat): Good – a note right away, why. They're in the Enemies window's Good tab (beside Avoid) with Invite and Whisper on their card, \"Good to play with\" on their tooltip, and a green [Good] before their chat lines – spot them asking for a group. One list or the other: Good takes them off Avoid. Settings > Avoid & Good · /wx good Name: note.",
