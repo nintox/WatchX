@@ -65,6 +65,19 @@ print("    game, chat name:", g)
 check("Avoid" not in g, "a name in chat that's a known enemy: no Avoid")
 g = str(ev('gamemenu({ name = "Nobody", server = "Known" })'))
 check("Avoid" in g, "a name in chat nobody knows: Avoid (friendly players are who you'd meet there)")
+# a name the game gives hidden (a secret – in a fight; not even to be compared with ""): nothing added, no error
+ex('SECRET["Hidden Name"] = true; SECRET["Hidden Realm"] = true')
+g = str(ev('gamemenu({ name = "Hidden Name", server = "Hidden Realm" })'))
+check(g == "", "a hidden (secret) name in chat: nothing added, no error (%s)" % g)
+ex('SECRET.target = true; HOSTILE.target = true; HOSTILE.targetname = "Icu"')
+g = str(ev('gamemenu({ unit = "target" })'))
+check(g == "", "…a hidden unit: nothing either (%s)" % g)
+ex('SECRET.target = nil')
+import re
+src = open("../UI.lua", encoding="utf-8").read()
+body = src[src.index("local function KeyOf(ctx)"):src.index("local function Add(owner, root, ctx)")]
+check('name == ""' in body and "Readable(ctx.name)" in body and body.index("Readable(ctx.name)") < body.index('name == ""'),
+      "…the name made readable before it's compared (the game stops a hidden one being compared: the error in game)")
 errs = errors(ev)
 check(len(errs) == 0, "no Lua errors " + (str(errs[0])[:300] if errs else ""))
 print("menus:", "ALL PASSED" if not fails else "%d FAILED" % len(fails))

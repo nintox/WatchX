@@ -19543,13 +19543,14 @@ do (function()
     if not (Menu and Menu.ModifyMenu) then return end
     local function KeyOf(ctx)
         if type(ctx) ~= "table" then return nil end
-        local unit = ctx.unit
-        if unit and UnitExists(unit) and UnitIsPlayer(unit) then
+        local unit = Readable(ctx.unit)
+        if type(unit) == "string" and Readable(UnitExists(unit)) and Readable(UnitIsPlayer(unit)) then
             local key, full = ns.PlayerKey(unit)
             if key then return key, full, unit end
         end
-        local name, server = ctx.name, ctx.server
-        if type(name) ~= "string" or name == "" or (issecretvalue and issecretvalue(name)) then return nil end
+        -- a name (from chat): the game can give it hidden (a secret – not even to be compared): nothing then
+        local name, server = Readable(ctx.name), Readable(ctx.server)
+        if type(name) ~= "string" or name == "" then return nil end
         if not name:find("-", 1, true) and type(server) == "string" and server ~= "" then name = name .. "-" .. server end
         local key = ns.KeyFromName((name:gsub("%-", " ")))
         return key, (name:gsub("%-", " "))   -- (gsub's count would have come back as the unit)
@@ -19561,7 +19562,7 @@ do (function()
         root:CreateDivider()
         root:CreateTitle("WatchX")
         local avoid = r and r.avoid
-        local hostile = unit and UnitCanAttack("player", unit) == true
+        local hostile = unit and Readable(UnitCanAttack("player", unit)) == true
         -- one in your group: Liminal Passage to them first (Liminal.lua – a secure button over the entry), apart from
         -- the rest – a slip onto Avoid shouldn't be one row away
         if unit and not hostile and ns.Liminal and ns.Liminal.MenuEntry and ns.Liminal.MenuEntry(root, unit) then root:CreateDivider() end
@@ -23931,6 +23932,8 @@ end)() end
 do (function()
     local NEWS = {   -- newest first
         { v = "2.52.2", items = {
+            { "Right-click on a name: no error", "Right-clicking a player's name – in chat, on a frame – could give an error from WatchX's part of the game's menu (\"attempt to compare … a secret string value\"): the game hides some names in a fight, and WatchX compared one before seeing it was hidden. Now it looks first: a hidden name gets nothing from WatchX, no error.",
+              "Interface\\Icons\\INV_Misc_Note_01", nil },
             { "Journal: dungeons in the last 24 hours", "The journal's Dungeons shows how many runs in the last 24 hours on all your characters – the gold looted in them and the XP – beside this hour's of 5. And the line in the chat as you go in says it too: \"dungeon 2 of 5 this hour · 7 in 24 hours\".",
               "Interface\\Icons\\INV_Misc_Book_11", function() if ns.Journal then ns.Journal.Show("runs") end end },
             { "Ranged mobs' mark: put it where you want", "The mark on a mob that fights from afar – an amber sight (shoots) or a violet spark (casts) – is a group of its own in Settings > Nameplates now: drag it where it fits on your nameplates, the wheel for its size, right-click: back to normal (before its name) or switch it off. \"Test on your target\" shows it too.",
