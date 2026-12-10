@@ -285,6 +285,8 @@ ns.TITLE_BTNS = {
       run = function() if ns.SellToggle then ns.SellToggle() end end },
     { key = "unlock", name = "Unlock bars", tex = "Interface\\Icons\\INV_Misc_Key_03", tip = "drag WatchX's bars where you want them – click again: locked",
       run = function() if ns.ToggleUnlock then ns.ToggleUnlock() end end },
+    { key = "journal", name = "Journal", tex = "Interface\\Icons\\INV_Misc_Book_11", tip = "your dungeon runs, your gold in and out, your trades  ·  /wx journal",
+      run = function() if ns.Journal then ns.Journal.Toggle() end end },
     { key = "setup", name = "Setup guide", tex = "Interface\\Icons\\INV_Misc_Book_09", tip = "a page for each part of WatchX, with ticks  ·  /wx setup",
       run = function() if ns.ShowWizard then ns.ShowWizard() end end },
 }
@@ -1716,6 +1718,8 @@ do
           tip = "An icon for each of your own buffs you're missing – click it to cast" },
         { "ranks", "Spell ranks", icon = "INV_Misc_Book_09", on = function() return D().rankCheck ~= false end,
           tip = "A new rank learned: put it on your action bars?" },
+        { "journal", "Journal", icon = "INV_Misc_Book_11", on = function() return D().journalRuns ~= false or D().journalGold ~= false end,
+          tip = "Your dungeon runs – time, loot, gold, XP, how many this hour – and every copper in and out" },
         { group = "GUILD" },
         { "guildmap", "Guild on the map", icon = "INV_Misc_Map_01", on = function() return D().guildMap ~= false end,
           tip = "Guild members with WatchX as dots on your map, and you on theirs" },
@@ -1849,7 +1853,7 @@ do
         local y = -32   -- (under the search box – built once the pages' place is made, below)
         local nPages = 0
         for _, it in ipairs(NAV) do if not it.group and not (it.only and not it.only()) then nPages = nPages + 1 end end
-        local ROW = nPages > 22 and 19 or 20   -- (more than 22: a line a little closer, so all still fit)
+        local ROW = nPages > 23 and 18 or nPages > 22 and 19 or 20   -- (more than 22: a line a little closer, so all still fit)
         for _, it in ipairs(NAV) do
             if it.only and not it.only() then   -- (a page for another class: not in the list – the combo points, the portal seller)
             elseif it.group then   -- (6 groups, up to 22 pages: 20 a line – more: 19 – so all fit under the search and over the "/wx" line)
@@ -2519,6 +2523,10 @@ local function BuildSettings()
         function() ns.OpenWindow("ranks") end)
     module("Sleeping bag & campfire", "mid-screen while you camp: the sleeping bag's stacks (3/3: get up!) and the campfire's time",
         function() return db().campTimer ~= false end, function(v) db().campTimer = v; if ns.RefreshEating then ns.RefreshEating() end end)
+    module("Journal", "your dungeon runs – time, gold and items looted, XP, how many this hour of 5 – and every copper in and out, trades too  ·  /wx journal",
+        function() return db().journalRuns ~= false or db().journalGold ~= false end,
+        function(v) db().journalRuns = v; db().journalGold = v; if ns.Journal then ns.Safe("journal", ns.Journal.Check) end end,
+        function() ns.OpenWindow("journal") end)
     module("Liminal Passage", "the scroll to a town: finds someone resting there and asks them for an invite  ·  /wx liminal",
         function() return db().liminalOn ~= false end, function(v) db().liminalOn = v; if not v and WatchXLiminal then WatchXLiminal:Hide() end end,
         function() if ns.Liminal then ns.Liminal.Open() end end, function() return "Open" end)
@@ -2970,6 +2978,7 @@ local function BuildSettings()
     if ns.BuildEnemyCdsSettings then ns.BuildEnemyCdsSettings() end
     if ns.BuildGearSettings then ns.BuildGearSettings() end
     if ns.BuildRestockSettings then ns.BuildRestockSettings() end
+    if ns.BuildJournalSettings then ns.BuildJournalSettings() end
 end
 
 -- ---------------------------------------------------------------- rare catalogue
@@ -23667,8 +23676,11 @@ do (function()
                   "|cffffd100/wx new|r – what's new (shown once after each update)",
                   "|cffffd100The game's windows|r – drag Character, Talents … where you like · |cffffd100Shift-right-click|r one or |cffffd100/wx snapback|r: back",
                   "|cffffd100/wx bags|r – the game's bags open, unlocked: drag them where you want them",
-                  "|cffffd100/wx ranged|r – what the ranged mobs' marks mean · |cffffd100/wx ranged forget|r – what WatchX learned of them, gone" },
+                  "|cffffd100/wx ranged|r – what the ranged mobs' marks mean · |cffffd100/wx ranged forget|r – what WatchX learned of them, gone",
+                  "|cffffd100/wx journal|r – your dungeon runs · |cffffd100/wx gold|r – your gold in and out · |cffffd100/wx trades|r – your trades" },
           ticks = {
+            Tick("Journal: dungeons and gold", "each run's time, loot, gold and XP, how many this hour – every copper in and out", function() return db().journalRuns ~= false or db().journalGold ~= false end,
+                function(v) db().journalRuns = v; db().journalGold = v end),
             Tick("WatchX's minimap button", "click: the Enemies window · right-click: settings", function() return not (db().minimap and db().minimap.hide) end,
                 function(v) if ns.SetMinimapShown then ns.SetMinimapShown(v) end end),
             Tick("Minimap buttons in one", "the other addons' minimap buttons in one (WatchX's icon on the minimap)",
@@ -23913,6 +23925,12 @@ end)() end
 -- Every new feature gets a line here, and a tick in the setup guide.
 do (function()
     local NEWS = {   -- newest first
+        { v = "2.52.0", items = {
+            { "Journal: your dungeon runs", "Each dungeon or raid run in a list: when, how long, the gold you looted, what the items fetch at a vendor, your XP – point at one for its items, its deaths, XP an hour. Back in the same one (a corpse run, out to a vendor) it goes on; reset – the mobs in it say so – or an hour later, it's a new run. Up top: how many this hour of the 5 the game lets you into, on all your characters, and when the next one's free; a line in the chat as you go in (\"Deadmines – dungeon 2 of 5 this hour\") and what the run brought as you leave. /wx journal, or a button in the Enemies list's title.",
+              "Interface\\Icons\\INV_Misc_Book_11", function() if ns.Journal then ns.Journal.Show("runs") end end },
+            { "Journal: every copper in and out", "Each change of your gold, and what it was – looted, sold to or bought from vendors, repairs, trades, the mail, the auction house, quests, flights, training, the guild bank … – today, yesterday, the last 7 or 30 days: in, out and the net; the latest list; your gold on all your characters. Each trade too: who, the gold and the items each way. /wx gold · /wx trades. Settings > Journal to switch each part off.",
+              "Interface\\Icons\\INV_Misc_Coin_02", function() if ns.Journal then ns.Journal.Show("gold") end end },
+        } },
         { v = "2.51.5", items = {
             { "Fix: an error as a nameplate shows", "At times the game won't let addons measure a nameplate's frames, and WatchX asked where the game's stun icon was: an error (\"Can't measure restricted regions\"). It doesn't ask then any more – your stun icon stays where you put it, as big, with its glow.",
               "Interface\\Icons\\Ability_CheapShot", function() if ns.OpenWindow then ns.OpenWindow("plates") end end },

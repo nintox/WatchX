@@ -71,6 +71,9 @@ alerts on your phone. `/wx`
 - **Rebuff icons** – the buffs you're missing: click to cast (rogues: poisons)
 - **Buff warnings** – before a buff runs out
 - **Eating and drinking timer**
+- **Journal** – each dungeon run: its time, the gold and items you looted (and what they fetch), your XP; how many this hour of the 5
+  you're let into, on all your characters (`/wx journal`); every copper in and out by what it was – vendors, repairs, trades, mail,
+  the auction house, quests, flights … – and each trade with who and the items (`/wx gold`, `/wx trades`)
 - **New spell ranks** – put on your action bars for you
 - **Restock at vendors** – runes, powder, candles, seeds, Flash Powder and anything you add, bought up to the max you
   set, never more (`/wx restock`); rogues: poisons too – bought ready-made where a vendor sells them, else their reagents and made with a click

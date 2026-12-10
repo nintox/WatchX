@@ -63,7 +63,8 @@ local KEEP = { enemies = true, kosGuilds = true, kosLog = true, mobs = true, wat
     profile = true, wantedGone = true, killingBlows = true, bridgeKey = true, ntfyUrl = true, ntfyToken = true,
     discordWebhook = true, discordMention = true, shareFriendNames = true, buffCustom = true, customPotions = true,
     wizardSeen = true, newsSeen = true, helpSeen = true, fedFood = true, xpFoods = true, xpBuffs = true, minimap = true,
-    methodFailed = true, pvpPlan = true, pvpSeason = true, setups = true, setupChar = true, poisonRecipes = true }
+    methodFailed = true, pvpPlan = true, pvpSeason = true, setups = true, setupChar = true, poisonRecipes = true,
+    journal = true }
 ns.KEEP_KEYS = KEEP   -- (Profiles.lua: none of it is in a profile)
 function ns.ResetLayout()
     local d = ns.db
@@ -6449,6 +6450,12 @@ local function OnSlash(input)
         if ns.ToggleSettings then ns.ToggleSettings() end   -- (where you were)
     elseif cmd == "settings" or cmd == "options" or cmd == "config" then
         if ns.OpenSettingsLast then ns.OpenSettingsLast() elseif ns.OpenSettings then ns.OpenSettings() end
+    elseif cmd == "journal" or cmd == "dungeons" or cmd == "runs" then
+        if ns.Journal then ns.Journal.Toggle("runs") end
+    elseif cmd == "gold" or cmd == "ledger" then
+        if ns.Journal then ns.Journal.Toggle("gold") end
+    elseif cmd == "trades" then
+        if ns.Journal then ns.Journal.Toggle("trades") end
     elseif cmd == "help" or cmd == "howto" then
         if ns.ShowHelp then ns.ShowHelp() end
     elseif cmd == "test" then
