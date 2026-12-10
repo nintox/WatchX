@@ -18,8 +18,8 @@ alerts on your phone. `/wx`
 - **Three looks** – Forever's gold, Classic Era's silver, or Dark (the whole game dark too, if you like)
 
 ## PvP
-- **Enemies list** – the enemy players around you: who targets you, stealth, healers, potions; its title buttons are
-  yours to pick (right-click one)
+- **Enemies list** – the enemy players around you: who targets you, stealth, healers, potions; one gone out of sight
+  turns grey; its title buttons are yours to pick (right-click one)
 - **Warning cards** – KOS, WANTED, stealth and sap, each with its own sound
 - **Kill on sight** – players and whole guilds, shared with your guild and friends
 - **WANTED bounties** – gold on a player's head, claimed by the kill, paid at the mailbox
@@ -66,7 +66,7 @@ alerts on your phone. `/wx`
 ## Leveling and more
 - **XP bar** – time to level, rested and quest XP
 - **Quest log by zone** – your quests of the most at the top of the quest log (18/25); each zone in it: its quests and their XP, ready to hand in / in all (green: one to hand in); every zone shut until you open it
-- **Ranged mobs marked** – an amber sight (shoots) or a violet spark (casts) right before a mob's name when it fights from afar (`/wx ranged`)
+- **Ranged mobs marked** – an amber sight (shoots) or a violet spark (casts) right before a mob's name when it fights from afar – or drag it where you want it in Settings > Nameplates (`/wx ranged`)
 - **XP boosts** – rested, XP food, sleeping bag, campfire (Pouch of Violet Dust too, from your bags or Toy Box)
 - **Rebuff icons** – the buffs you're missing: click to cast (rogues: poisons)
 - **Buff warnings** – before a buff runs out

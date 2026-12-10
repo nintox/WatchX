@@ -88,7 +88,9 @@ ex('NS.db.plateBuffs = nil; NS.UpdatePlates(); gone("nameplate1", 80)')
 
 # 5) the drawn nameplate in Settings > Nameplates
 ex('NS.OpenSettings(); NS.OpenWindow("plates")')
-check(ev('WatchXPlateEditor ~= nil and #WatchXPlateEditor.groups') == 5, "Settings > Nameplates: the drawn nameplate with WatchX's four groups and the game's stun icon")
+check(ev('WatchXPlateEditor ~= nil and #WatchXPlateEditor.groups') == 6, "Settings > Nameplates: the drawn nameplate with WatchX's four groups, the game's stun icon and the ranged mobs' mark")
+check("caster" in str(ev('(function() for _, g in ipairs(WatchXPlateEditor.groups) do if g.name == "ranged" then return g.icons[1].tex:GetTexture() end end end)()')),
+      "…the ranged mark: WatchX's violet spark, to drag like the others")
 check(ev('NS.PlateLayout.boxes and NS.PlateLayout.boxes["Blessing of Freedom"]:GetChecked()') is True, "…and which buffs, Blessing of Freedom ticked")
 check(ev('(function() for _, g in ipairs(WatchXPlateEditor.groups) do if g.name == "class" then return g.icons[1].stanceTex and g.icons[1].stanceTex:GetTexture() end end end)()')
       == "Interface\\Icons\\Ability_Warrior_DefensiveStance", "…the class icon with a stance in it, as a warrior's shows")

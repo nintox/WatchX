@@ -18,11 +18,12 @@ local function Plain(v) if issecretvalue and v ~= nil and issecretvalue(v) then 
 PL.BAR_W, PL.BAR_H, PL.BAR_TOP = 206, 12, 38
 PL.GAP = 3          -- between two icons of a group
 PL.MAX_BUFFS = 4    -- buffs on one nameplate at most
-PL.GROUPS = { "class", "pots", "cds", "buffs", "cc" }
+PL.GROUPS = { "class", "pots", "cds", "buffs", "cc", "ranged" }
 PL.NAMES = { class = "Class icon – a warrior's stance on it", pots = "Potions they drink", cds = "Cooldowns they've used",
-    buffs = "Buffs on them", cc = "The game's stun icon – a stun, root or silence on them" }
-PL.SAMPLE = { class = 1, pots = 2, cds = 3, buffs = 2, cc = 1 }   -- how many each shows in the editor
-local SIZE = { class = { 12, 48 }, pots = { 10, 48 }, cds = { 10, 48 }, buffs = { 10, 48 }, cc = { 16, 48 } }
+    buffs = "Buffs on them", cc = "The game's stun icon – a stun, root or silence on them",
+    ranged = "Ranged mobs' mark – amber: it shoots, violet: it casts" }
+PL.SAMPLE = { class = 1, pots = 2, cds = 3, buffs = 2, cc = 1, ranged = 1 }   -- how many each shows in the editor
+local SIZE = { class = { 12, 48 }, pots = { 10, 48 }, cds = { 10, 48 }, buffs = { 10, 48 }, cc = { 16, 48 }, ranged = { 10, 40 } }
 function PL.SizeRange(name) local r = SIZE[name] or SIZE.pots return r[1], r[2] end
 
 -- Where on the health bar a group hangs from: its left, middle or right third, and over, beside or under it.
@@ -73,6 +74,8 @@ function PL.Default(d)
     t.cc = { p = "RIGHT", x = 5 + 15, y = 0, s = 30, g = "r" }
     -- the buffs: right of the bar, clear of the game's own stun icon there – as big as the class icon
     t.buffs = { p = "RIGHT", x = 39 + s / 2, y = 0, s = s, g = "r" }
+    -- a ranged mob's mark: right before its name, on the name's line (its 15) – until you move it (then from the bar)
+    t.ranged = { p = "TOPLEFT", x = -10.5, y = 7, s = 15, g = "c" }
     return t
 end
 
@@ -80,10 +83,10 @@ end
 -- and a pulsing glow (the game's animation, no Lua each frame) – in their normal colours or one you pick.
 PL.FX = { { "none", "Nothing round them" }, { "edge", "An edge" }, { "glow", "An edge and a glow" },
     { "pulse", "An edge and a pulsing glow" } }
-PL.FX_START = { class = "none", pots = "edge", cds = "edge", buffs = "pulse", cc = "none" }   -- (as they've always looked)
+PL.FX_START = { class = "none", pots = "edge", cds = "edge", buffs = "pulse", cc = "none", ranged = "none" }   -- (as they've always looked)
 PL.FC = { { "own" }, { "gold", "Gold", 1, 0.8, 0.25 }, { "red", "Red", 1, 0.25, 0.2 }, { "green", "Green", 0.35, 1, 0.45 },
     { "blue", "Blue", 0.25, 0.85, 1 }, { "white", "White", 1, 1, 1 } }
-PL.OWN_WORD = { class = "the class's colour", pots = "blue", cds = "red", buffs = "green", cc = "red" }
+PL.OWN_WORD = { class = "the class's colour", pots = "blue", cds = "red", buffs = "green", cc = "red", ranged = "gold" }
 PL.FX_OK, PL.FC_OK = {}, {}
 for _, o in ipairs(PL.FX) do PL.FX_OK[o[1]] = true end
 for _, o in ipairs(PL.FC) do PL.FC_OK[o[1]] = true end
@@ -235,14 +238,18 @@ function PL.Set(name, L)
         d.plateLayout[name] = nil
         if not next(d.plateLayout) then d.plateLayout = nil end
     end
-    PL.ver = PL.ver + 1
-    if ns.UpdatePlates then ns.Safe("nameplate icons", ns.UpdatePlates) end
+    PL.Changed()
 end
 function PL.ResetAll()
     local d = db()
     if d then d.plateLayout = nil end
+    PL.Changed()
+end
+-- every nameplate at once: WatchX's icons, the ranged mobs' marks
+function PL.Changed()
     PL.ver = PL.ver + 1
     if ns.UpdatePlates then ns.Safe("nameplate icons", ns.UpdatePlates) end
+    if ns.MobRange and ns.MobRange.Refresh then ns.Safe("ranged mobs", ns.MobRange.Refresh) end
 end
 
 -- One icon of a group on a nameplate: from its health bar – or, a nameplate without one (another addon's), from the
@@ -659,6 +666,7 @@ local SAMPLE_TEX = {
     cds = { "Interface\\Icons\\Ability_Kick", "Interface\\Icons\\Spell_Shadow_MindSteal", "Interface\\Icons\\Ability_Vanish" },
     buffs = { "Interface\\Icons\\Spell_Holy_SealOfValor", "Interface\\Icons\\Spell_Holy_SealOfProtection" },
     cc = { "Interface\\Icons\\Ability_CheapShot" },
+    ranged = { "Interface\\AddOns\\WatchX\\Media\\Icons\\caster" },
 }
 local WARRIOR = { 0.78, 0.61, 0.43 }
 
@@ -757,6 +765,7 @@ function PL.BuildEditor(parent, x, y, w)
             end
             PL.Effect(ic, g.name, L.s * k, g.name == "class", g.name == "class" and WARRIOR or nil)
             if g.name == "cc" then ic:SetAlpha((db() or {}).plateHideCC == true and 0.3 or 1) end   -- (hidden: faint)
+            if g.name == "ranged" then ic:SetAlpha((db() or {}).mobRange == false and 0.3 or 1) end   -- (off: faint)
         end
         g.box = { left, right, bottom, top }
     end
@@ -820,18 +829,26 @@ function PL.BuildEditor(parent, x, y, w)
                 PL.Set(g.name, g.L); g.L = Copy(PL.Get(g.name)); Paint(g); Say(g)
             end }
         end
-        items[#items + 1] = { "ROUND THEM", head = true }
-        for _, o in ipairs(PL.FX) do pick("fx", o[1], o[2]) end
-        items[#items + 1] = { "COLOUR", head = true }
-        for _, o in ipairs(PL.FC) do
-            if o[1] == "own" then
-                pick("fc", "own", g.name == "class" and "Normal – the class's colour"
-                    or ("Normal – " .. PL.OWN_WORD[g.name] .. " edge, gold glow"))
-            else
-                pick("fc", o[1], ("|cff%02x%02x%02x%s|r"):format(o[3] * 255, o[4] * 255, o[5] * 255, o[2]))
+        if g.name ~= "ranged" then   -- (the mark is see-through: an edge round it would be a box)
+            items[#items + 1] = { "ROUND THEM", head = true }
+            for _, o in ipairs(PL.FX) do pick("fx", o[1], o[2]) end
+            items[#items + 1] = { "COLOUR", head = true }
+            for _, o in ipairs(PL.FC) do
+                if o[1] == "own" then
+                    pick("fc", "own", g.name == "class" and "Normal – the class's colour"
+                        or ("Normal – " .. PL.OWN_WORD[g.name] .. " edge, gold glow"))
+                else
+                    pick("fc", o[1], ("|cff%02x%02x%02x%s|r"):format(o[3] * 255, o[4] * 255, o[5] * 255, o[2]))
+                end
             end
+            items[#items + 1] = { "", head = true }
+        else
+            local on = (db() or {}).mobRange ~= false
+            items[#items + 1] = { (on and ns.PICK_TICK or ns.PICK_NONE) .. "Mark ranged mobs", function()
+                if ns.MobRange then ns.MobRange.Set(not on) else local d = db() if d then d.mobRange = not on end end
+                Paint(g); Say(g)
+            end }
         end
-        items[#items + 1] = { "", head = true }
         if g.name == "cc" then
             local hidden = (db() or {}).plateHideCC == true
             items[#items + 1] = { (hidden and ns.PICK_TICK or ns.PICK_NONE) .. "Hide the game's stun icon", function()
@@ -861,7 +878,7 @@ function PL.BuildEditor(parent, x, y, w)
     for _, gname in ipairs(PL.GROUPS) do
         local g = CreateFrame("Frame", nil, area)
         g.name = gname
-        g:SetFrameLevel((area:GetFrameLevel() or 0) + 5)
+        g:SetFrameLevel((area:GetFrameLevel() or 0) + (gname == "ranged" and 6 or 5))   -- (the small mark over the class icon: never on one plate together)
         g:EnableMouse(true)
         if g.EnableMouseWheel then g:EnableMouseWheel(true) end
         g.edge = {}
@@ -883,6 +900,8 @@ function PL.BuildEditor(parent, x, y, w)
             if gname == "class" then
                 local c = (CLASS_ICON_TCOORDS and CLASS_ICON_TCOORDS.WARRIOR) or { 0, 0.25, 0, 0.25 }
                 ic.tex:SetTexCoord(c[1], c[2], c[3], c[4])
+            elseif gname == "ranged" then
+                ic.tex:SetTexCoord(0, 1, 0, 1)
             else
                 ic.tex:SetTexCoord(0.08, 0.92, 0.08, 0.92)
             end

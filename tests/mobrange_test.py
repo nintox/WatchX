@@ -191,5 +191,22 @@ errs = errors(ev)
 check(len(errs) == 0, "no Lua errors " + (str(errs[0])[:400] if errs else ""))
 serrs = list(ev('SAFEERRS').values()) if ev('SAFEERRS') else []
 check(len(serrs) == 0, "no errors caught by WatchX " + (str(serrs[0])[:300] if serrs else ""))
+# 9) placed in Settings > Nameplates (a group there): dragged – from the health bar, as big as you made it, on every
+# nameplate at once; back to normal – before its name again
+ex('NS.MobRange.Set(true); NS.MobRange.Show("nameplate3")')
+check(ev('NS.PlateLayout.Get("ranged") ~= nil and NS.PlateLayout.Get("ranged").s') == 15 and ev('select(2, markOf("nameplate3"):GetPoint(1)) == PLATES.nameplate3.UnitFrame.name'),
+      "a group of its own in Settings > Nameplates: not moved – before its name, as it was")
+ex('NS.PlateLayout.Set("ranged", { p = "TOPRIGHT", x = -20, y = 9, s = 22, g = "c", m = true })')
+p = ev('{ markOf("nameplate3"):GetPoint(1) }')
+check(p[1] == "CENTER" and ev('select(2, markOf("nameplate3"):GetPoint(1)) == PLATES.nameplate3.UnitFrame.healthBar') and p[3] == "TOPRIGHT"
+      and p[4] == -20 and p[5] == 9 and ev('markOf("nameplate3"):GetWidth()') == 22, "dragged there: from the health bar, its size – " + str(list(p.values())[2:]))
+check(ev('select(2, markOf("nameplate2"):GetPoint(1)) == PLATES.nameplate2.UnitFrame.healthBar'), "…every nameplate at once")
+ex('NS.PlateLayout.Set("ranged", nil)')
+check(ev('select(2, markOf("nameplate3"):GetPoint(1)) == PLATES.nameplate3.UnitFrame.name') and ev('markOf("nameplate3"):GetWidth()') == 15,
+      "back to normal: before its name again, 15")
+# "Test on your target": a caster's mark on it too
+ex('NS.PlateDemoFor = function(u) return u == "nameplate1" and {} or nil end; NS.MobRange.Show("nameplate1")')
+check(mark("nameplate1") == "cast", "Test on your target: a mark on it too, where you've put it")
+ex('NS.PlateDemoFor = function() return nil end; NS.MobRange.Show("nameplate1")')
 print("ranged mobs:", "ALL PASSED" if not fails else "%d FAILED" % len(fails))
 sys.exit(1 if fails else 0)

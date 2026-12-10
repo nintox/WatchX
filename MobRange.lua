@@ -170,6 +170,7 @@ local function Place(f, name, bar, plate)
     local at = name and ((w and w > 0) and (j .. math.floor(w + 0.5)) or "edge") or (bar and "bar") or "plate"
     if f.on == (name or bar or plate) and f.at == at then return end
     f.on, f.at = name or bar or plate, at
+    f:SetSize(SIZE, SIZE)
     f:ClearAllPoints()
     if name and w and w > 0 then
         if j == "LEFT" then f:SetPoint("RIGHT", name, "LEFT", -3, 0)
@@ -184,7 +185,9 @@ end
 function M.Show(unit)
     local plate = PlateFor(unit)
     if not plate then return end
-    local kind = On() and Mob(unit) and M.Kind(unit) or nil
+    -- ("Test on your target" in Settings > Nameplates: a caster's mark on it too, where you've put it)
+    local demo = On() and ns.PlateDemoFor and ns.PlateDemoFor(unit) and "cast" or nil
+    local kind = demo or (On() and Mob(unit) and M.Kind(unit)) or nil
     local f = marks[plate]
     if not kind then
         if f then f:Hide() end
@@ -196,7 +199,15 @@ function M.Show(unit)
     local uf = type(plate.UnitFrame) == "table" and plate.UnitFrame or nil
     local name = uf and ((type(uf.name) == "table" and uf.name) or (type(uf.Name) == "table" and uf.Name)) or nil
     local bar = uf and ((type(uf.healthBar) == "table" and uf.healthBar) or (type(uf.HealthBar) == "table" and uf.HealthBar)) or nil
-    Place(f, name, bar, plate)
+    -- where you've put it in Settings > Nameplates (dragged or sized: from the health bar) – else before its name
+    local PL = ns.PlateLayout
+    local L = PL and PL.Get and PL.Get("ranged")
+    if L and L.m and (bar or plate) then
+        PL.Place(f, "ranged", 1, 1, bar, plate)
+        f.on, f.at = nil, nil   -- (back to normal: placed by its name again)
+    else
+        Place(f, name, bar, plate)
+    end
     f.kind = kind
     f.icon:SetTexture(kind == "bow" and BOW or CAST)
     f:Show()

@@ -361,5 +361,20 @@ print("    cards:", line[:1])
 check(line and "from debuffs on you and yours" in line[0] and " 1 on them when their plate came" in line[0] and " 2 from debuffs" in line[0], "/wx cards: how they were seen, each way counted")
 errs = errors(ev)
 check(len(errs) == 0, "no Lua errors " + (str(errs[0])[:300] if errs else ""))
+# a row: in its class's colour while they're near; gone out of sight a while – grey, the whole row
+ex(r'''
+function rowOf(k) for _, r in ipairs(WatchXNearby.rows) do if r.shownKey == k and r:IsShown() then return r end end end
+for _, r in ipairs(WatchXNearby.rows) do
+    r.bar.SetColorTexture = function(self, a, b, c, d) self.col = { a, b, c, d } end
+    r.name.SetTextColor = function(self, a, b, c) self.col = { a, b, c } end
+    r.info.SetTextColor = function(self, a, b, c) self.col = { a, b, c } end
+    r.look = nil
+end
+RAID_CLASS_COLORS.DRUID = { r = 1, g = 0.49, b = 0.04 }; NS.nearby["Ren-Kol"] = { key = "Ren-Kol", name = "Ren Kol", class = "DRUID", level = 59, last = time() }; NS.RefreshUI(); tick(1.2)
+''')
+check(ev('rowOf("Ren-Kol") and rowOf("Ren-Kol").bar.col[1] > rowOf("Ren-Kol").bar.col[3] + 0.2'), "near: the row in its class's colour (a druid's orange)")
+ex('NS.nearby["Ren-Kol"].last = time() - 120; NS.RefreshUI(); tick(1.2); R = rowOf("Ren-Kol")')
+check(ev('R and R.bar.col[1] == R.bar.col[2] and R.bar.col[2] == R.bar.col[3]'), "out of sight: the row grey, not its colour faded (%s)" % ev('R and table.concat(R.bar.col, ",")'))
+check(ev('R and R.name.col[1] < 0.7 and R.name.col[1] == R.name.col[3] and R.info.col[1] < 0.7'), "…its name and words grey too")
 print("potions:", "ALL PASSED" if not fails else "%d FAILED" % len(fails))
 sys.exit(1 if fails else 0)
