@@ -424,6 +424,27 @@ ex('W.Prune()')
 check(ev('#W.GuildLog().lines') == before, "one already there twice (an older build): once again")
 check(ev('C("Pia-Vik").last') < ev('NOW') - 60, "a talk from the game's chat: when its newest line was – not now")
 
+# scrolled up in a talk: kept where you were as lines come – "New lines" takes you down
+ex('''methods.GetNumMessages = function(self) return #(self.__msgs or {}) end
+methods.GetScrollOffset = function(self) return self.__off or 0 end
+methods.SetScrollOffset = function(self, o) self.__off = o end
+methods.ScrollToBottom = function(self) self.__off = 0 end
+methods.ScrollUp = function(self) self.__off = (self.__off or 0) + 1 end
+methods.ScrollDown = function(self) self.__off = math.max(0, (self.__off or 0) - 1) end
+W.Open("#guild")''')
+check(ev('WatchXWhispers.msg:GetScrollOffset()') == 0 and not ev('WatchXWhispers.newB:IsShown()'), "a talk opens at its end")
+ex('WatchXWhispers.msg:SetScrollOffset(5); NOW = NOW + 1; fire("CHAT_MSG_GUILD", "anyone up for UBRS?", "Bram-Stone", "", "", "", "", 0, 0, "", 0, 300, ""); tick(0.3)')
+check(ev('WatchXWhispers.msg:GetScrollOffset()') == 6 and ev('WatchXWhispers.newB:IsShown()'), "…scrolled up: someone writes – you stay where you were, \"New lines\" shows")
+ex('WatchXWhispers.newB:GetScript("OnClick")(WatchXWhispers.newB)')
+check(ev('WatchXWhispers.msg:GetScrollOffset()') == 0 and not ev('WatchXWhispers.newB:IsShown()'), "…click it: down to them")
+ex('NOW = NOW + 1; fire("CHAT_MSG_GUILD", "me", "Ane-Lys", "", "", "", "", 0, 0, "", 0, 301, ""); tick(0.3)')
+check(ev('WatchXWhispers.msg:GetScrollOffset()') == 0 and not ev('WatchXWhispers.newB:IsShown()'), "…at the end: a new line, still at the end")
+ex('local m = WatchXWhispers.msg; m:SetScrollOffset(2); NOW = NOW + 1; fire("CHAT_MSG_GUILD", "k", "Ane-Lys", "", "", "", "", 0, 0, "", 0, 302, ""); tick(0.3); m:GetScript("OnMouseWheel")(m, -1); m:GetScript("OnMouseWheel")(m, -1); m:GetScript("OnMouseWheel")(m, -1)')
+check(ev('WatchXWhispers.msg:GetScrollOffset()') == 0 and not ev('WatchXWhispers.newB:IsShown()'), "…the wheel down to the end: the button gone")
+ex('WatchXWhispers.msg:SetScrollOffset(4); click("Ola Nord")')
+check(ev('WatchXWhispers.msg:GetScrollOffset()') == 0, "another talk: at its end")
+ex('methods.GetScrollOffset = nil; methods.SetScrollOffset = nil; methods.ScrollToBottom = nil; methods.ScrollUp = nil; methods.ScrollDown = nil; methods.GetNumMessages = nil')
+
 # the days apart in the talk: with their dates
 d0, d1, d7 = ev('W.DayName(NOW)'), ev('W.DayName(NOW - 86400)'), ev('W.DayName(NOW - 7 * 86400)')
 check(d0.startswith("Today  ·  ") and d1.startswith("Yesterday  ·  ") and len(d0) > 14 and not d7.startswith(("Today", "Yesterday")) and any(ch.isdigit() for ch in d7),
@@ -503,6 +524,8 @@ g = ev('W.GroupLog()')
 check(ev('#W.GroupLog().lines') == 2 and ev('W.GroupLog().lines[1].c') == "PARTY_LEADER" and ev('W.GroupLog().lines[2].me') is True,
       "your party's chat: kept, the leader's line as the leader's, yours as yours")
 check(ev('W.GroupLog().unread') == 1 and ev('badge()') == ev('badge()'), "…one new from them")
+TIPG = ev('(function() local t = {} local o = GameTooltip.AddLine; GameTooltip.AddLine = function(self, s) t[#t + 1] = s end; WatchXChatButton:GetScript("OnEnter")(WatchXChatButton); GameTooltip.AddLine = o; return table.concat(t, "\\n") end)()')
+check("1 new in your party's chat" in TIPG, "…point at the icon: your party's new ones too (%s)" % TIPG.replace("\n", " / "))
 ex('W.Paint()')
 r = ev('rows()').split(",")
 check(r[0] == "Night Watch" and r[1] == "Party*" and ev('WatchXWhispers.rows[2].tint:IsShown()'), "on top under your guild's chat, its own tint (%s)" % r[:3])

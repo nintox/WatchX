@@ -1023,9 +1023,28 @@ end
 local function Words(m) return W.Linkify(W.Pretty(m)) end
 
 -- the talk on the right, again
+-- the talk at its end – or, scrolled up in it, kept where you were as lines come ("New lines" to go down)
+local function Settle(f)
+    local m, keep = f.msg, f.keep
+    f.keep = nil
+    if keep and m.SetScrollOffset then
+        -- (the new lines: after the last one you had – a full log lets its oldest go as one comes, so not by count)
+        local added, copy = 0, f.copy or {}
+        for j = #copy, 1, -1 do if copy[j] == keep.last then added = #copy - j break end end
+        m:SetScrollOffset(keep.off + added)
+        if added > 0 and f.newB then f.newB:Show() end
+        return
+    end
+    if m.ScrollToBottom then m:ScrollToBottom() end
+    if f.newB then f.newB:Hide() end
+end
 local function PaintTalk()
     local f = win
     local k = W.sel
+    local m = f.msg   -- (scrolled up in this same talk: where you were, kept)
+    local off = (f.talkK == k and k ~= nil and m.GetScrollOffset) and (tonumber((m:GetScrollOffset())) or 0) or 0
+    f.keep = off > 0 and { off = off, last = f.copy and f.copy[#f.copy] } or nil
+    f.talkK = k
     f.msg:Clear()
     f.copy = {}
     local has = k ~= nil
@@ -1061,7 +1080,7 @@ local function PaintTalk()
             f.msg:AddMessage(stamp .. lead .. who .. ": " .. Words(l.m), col[1], col[2], col[3])
         end, function(l) return (l.me and "You" or (W.Show(l.w):match("^(%S+)") or "?")) .. ": " end)
         if #g.lines == 0 then f.msg:AddMessage("|cff808080Nothing said in your group yet – what's said shows here.|r", 1, 1, 1) end
-        if f.msg.ScrollToBottom then f.msg:ScrollToBottom() end
+        Settle(f)
         return
     end
     if k == W.GUILD then
@@ -1081,7 +1100,7 @@ local function PaintTalk()
             f.msg:AddMessage(stamp .. who .. ": " .. Words(l.m), col[1], col[2], col[3])
         end, function(l) return (l.me and "You" or (W.Show(l.w):match("^(%S+)") or "?")) .. ": " end)
         if #g.lines == 0 then f.msg:AddMessage("|cff808080Nothing said in your guild yet – what's said shows here.|r", 1, 1, 1) end
-        if f.msg.ScrollToBottom then f.msg:ScrollToBottom() end
+        Settle(f)
         return
     end
     local c = W.Find(k)
@@ -1122,7 +1141,7 @@ local function PaintTalk()
         else f.msg:AddMessage(stamp .. Who(to, nameHex .. first .. "|r") .. ": " .. Words(l.m), them[1], them[2], them[3]) end
     end, function(l) return l.sys and "" or ((l.me and "You" or first) .. ": ") end)
     if not (c and #c.lines > 0) then f.msg:AddMessage("|cff808080No whispers with " .. first .. " yet – write below.|r", 1, 1, 1) end
-    if f.msg.ScrollToBottom then f.msg:ScrollToBottom() end
+    Settle(f)
 end
 
 -- the tabs: Chats (how many new), Friends and Guild (how many online) – as wide as the list, shared out
@@ -1869,8 +1888,18 @@ local function Build()
     msg:EnableMouseWheel(true)
     msg:SetScript("OnMouseWheel", function(self, d)
         if d > 0 then self:ScrollUp() else self:ScrollDown() end
+        if f.newB and (tonumber(self.GetScrollOffset and self:GetScrollOffset()) or 0) == 0 then f.newB:Hide() end
     end)
     f.msg = msg
+    -- new lines below while you read further up: a button down to them
+    local newB = K.Button(f, "|cffffd100New lines|r  |TInterface\\ChatFrame\\UI-ChatIcon-ScrollEnd-Up:16:16|t", 112, 22, function(self)
+        msg:ScrollToBottom()
+        self:Hide()
+    end)
+    newB:SetPoint("BOTTOMRIGHT", msg, "BOTTOMRIGHT", 0, 0)
+    newB:SetFrameLevel((msg:GetFrameLevel() or 1) + 5)
+    newB:Hide()
+    f.newB = newB
     -- the line to write in: a dark bar, its edge lit while you write; the smile (emoji) and Send in it
     local bar = CreateFrame("Frame", nil, f)
     bar:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", RX, BOTTOM)
@@ -2205,6 +2234,12 @@ local function BuildButton()
         local g = W.GuildLog()
         local gn = g and tonumber(g.unread) or 0
         if gn > 0 and W.GuildTab() then GameTooltip:AddLine(gn .. " new in your guild's chat", 0.25, 1, 0.25) end
+        local gr = W.GroupLog()   -- (your party's / raid's: in its colour)
+        local grn = gr and tonumber(gr.unread) or 0
+        if grn > 0 and W.GroupTab() then
+            local name = GroupKind()
+            GameTooltip:AddLine(GroupHex() .. grn .. " new in your " .. (name == "Party / Raid" and "party's or raid's" or (name:lower() .. "'s")) .. " chat|r")
+        end
         GameTooltip:AddLine("Click: the chat  ·  Right-click: its settings", 0.5, 0.5, 0.5)
         local key = W.BoundKey()
         GameTooltip:AddLine("Shift-drag: move it" .. (key and ("  ·  Key: " .. key) or ""), 0.5, 0.5, 0.5)
