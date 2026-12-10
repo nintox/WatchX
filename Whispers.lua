@@ -1066,7 +1066,7 @@ local function PaintTalk()
         n = okN and tonumber(Plain(n)) or 0
         if W.InGroup() then
             f.sub:SetText("Your " .. name:lower() .. "'s chat" .. (n > 0 and ("  ·  " .. n .. " in it") or ""))
-            f.input.hint:SetText("Write to your " .. name:lower() .. " – Enter sends it")
+            f.input.hint:SetText("Enter: write to your " .. name:lower())
         else
             f.sub:SetText("You aren't in a group" .. (#g.lines > 0 and " – what was said before" or ""))
             f.input.hint:SetText("Not in a group – join one to write here")
@@ -1090,7 +1090,7 @@ local function PaintTalk()
         local okN, _, online = pcall(GetNumGuildMembers)
         online = okN and tonumber(Plain(online)) or nil
         f.sub:SetText("Your guild's chat" .. (online and ("  ·  " .. online .. " online") or ""))
-        f.input.hint:SetText("Write to your guild – Enter sends it")
+        f.input.hint:SetText("Enter: write to your guild")
         local col, cls = ChatColor("GUILD", { 0.25, 1, 0.25 }), g.cls or {}
         local motd = MOTD()
         if motd then f.msg:AddMessage("|cff40ff40Message of the day:|r " .. Words(motd), 0.75, 0.75, 0.75) end
@@ -1133,7 +1133,7 @@ local function PaintTalk()
         f.card:SetEnabled(rec ~= nil and ns.ShowPlayerCard ~= nil)
         ns.Kit.SetText(f.good, (rec and rec.good) and "|cffa0ffa0Off Good|r" or "|cff40ff40Good|r")
     end
-    f.input.hint:SetText("Write to " .. first .. " – Enter sends it")
+    f.input.hint:SetText("Enter: write to " .. first)
     local to = c and c.to or k
     Lines(f, c and c.lines or {}, function(l, stamp)
         if l.sys then f.msg:AddMessage(stamp .. "|cffa0a0a0" .. l.m .. "|r", 1, 1, 1)
@@ -1603,7 +1603,6 @@ MakeRow = function(f, i)
         if which == "RightButton" then W.RowMenu(self) return end
         W.sel = self.k
         W.Paint()
-        W.Focus(true)
     end)
     row:SetScript("OnEnter", RowTip)
     row:SetScript("OnLeave", GameTooltip_Hide)
@@ -1739,8 +1738,8 @@ local function Build()
     f.bgRGB = type(r) == "number" and { r, g, b } or { (ns.STONE or {})[1] or 0.1, (ns.STONE or {})[2] or 0.09, (ns.STONE or {})[3] or 0.07 }
     f.panels = {}
     tinsert(UISpecialFrames, "WatchXWhispers")   -- (Esc shuts it)
-    f:SetScript("OnShow", function() W.Paint() end)
-    f:SetScript("OnHide", function() if picker then picker:Hide() end; if f.input then f.input:ClearFocus() end; W.RefreshButton() end)
+    f:SetScript("OnShow", function() W.Paint(); W.BindEnter(true) end)
+    f:SetScript("OnHide", function() if picker then picker:Hide() end; if f.input then f.input:ClearFocus() end; W.BindEnter(false); W.RefreshButton() end)
     f:SetScript("OnSizeChanged", function() if f.rows then Layout() end end)
     -- up top: how many new, the settings, big / back, shut
     f.count = f:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
@@ -1838,7 +1837,7 @@ local function Build()
     sb:SetScript("OnEnterPressed", function(self)   -- (one found: theirs)
         self:ClearFocus()
         local found = W.Entries()
-        if #found == 1 then W.sel = found[1].k; W.Paint(); W.Focus(true) end
+        if #found == 1 then W.sel = found[1].k; W.Paint() end
     end)
     f.search = sb
     -- the left: the list
@@ -1925,7 +1924,6 @@ local function Build()
     msg:SetScript("OnHyperlinkEnter", LinkEnter)
     msg:SetScript("OnHyperlinkLeave", GameTooltip_Hide)
     msg:EnableMouse(true)
-    msg:SetScript("OnMouseDown", function(_, which) if which == "LeftButton" then W.Focus(true) end end)   -- (a click in the talk: write; before a link's click – a copy box keeps the keys)
     msg:EnableMouseWheel(true)
     msg:SetScript("OnMouseWheel", function(self, d)
         if d > 0 then self:ScrollUp() else self:ScrollDown() end
@@ -1985,7 +1983,7 @@ local function Build()
     input.hint:SetPoint("RIGHT", input, "RIGHT", 0, 0)
     input.hint:SetJustifyH("LEFT")
     input.hint:SetWordWrap(false)
-    input.hint:SetText("Write here – Enter sends it")
+    input.hint:SetText("Enter: write here")
     local function Go(self)
         local text = self:GetText()
         local c = W.sel and W.Find(W.sel)
@@ -1995,9 +1993,9 @@ local function Build()
     input:SetScript("OnEditFocusGained", function(self) self.hint:Hide(); Lit(true) end)
     input:SetScript("OnEditFocusLost", function(self) self.hint:SetShown(self:GetText() == ""); Lit(false) end)
     input:SetScript("OnEscapePressed", function(self) self:ClearFocus(); f:Hide() end)   -- (one Esc: out of the chat)
-    input:SetScript("OnEnterPressed", function(self)   -- (sent: keep writing – Enter on an empty line, or Esc, lets the keys go)
-        if (self:GetText() or ""):match("^%s*$") then self:SetText(""); self:ClearFocus() return end
-        Go(self)
+    input:SetScript("OnEnterPressed", function(self)   -- (Enter: sent if you wrote something – then the keys back: you walk again)
+        if (self:GetText() or ""):match("^%s*$") then self:SetText("") else Go(self) end
+        self:ClearFocus()
     end)
     send:SetScript("OnClick", function() Go(input) end)
     bar:EnableMouse(true)
@@ -2032,7 +2030,7 @@ local function Build()
     f:Hide()
 end
 
-function W.Open(who)
+function W.Open(who, write)
     if not win then Build() end
     if C_FriendList and C_FriendList.ShowFriends then pcall(C_FriendList.ShowFriends) end   -- (who's online, fresh)
     W.friendsAt, W.rosterAt = nil, nil
@@ -2049,10 +2047,10 @@ function W.Open(who)
     win:Show()
     if win.Raise then win:Raise() end
     W.Paint()
-    W.Focus(type(who) == "string" and who ~= "")
+    if write then W.Focus(true) end
 end
--- the line at the bottom ready: type, Enter sends. Not by itself in a fight (your keys stay yours there) – only when you
--- asked (clicked a talk, a name)
+-- the line at the bottom ready: type, Enter sends – only when asked (Enter while the window's open, Write to them,
+-- /wx w Name): the keys you move with stay yours till then
 function W.Focus(asked)
     if not (win and win:IsShown() and win.input and win.input.SetFocus) or not W.sel then return false end
     if Fight() and not asked then return false end
@@ -2076,6 +2074,37 @@ function W.PassRight()
         if fr and fr.SetPassThroughButtons then pcall(fr.SetPassThroughButtons, fr, "RightButton") end
     end
     win.passed = true
+    return true
+end
+-- Enter while the window's open: its line (not the game's chat box) – the game's Enter key(s) for the chat, pointed
+-- at a hidden button while the window shows (the game's override, out of a fight only: in one, as it ends). Shut in
+-- a fight and still pointed: Enter opens the game's chat box all the same
+do
+    local eb = CreateFrame("Button", "WatchXChatEnter", UIParent)
+    eb:SetSize(1, 1)
+    eb:SetPoint("TOPLEFT", UIParent, "TOPLEFT", -20, 20)
+    eb:EnableMouse(false)
+    eb:RegisterForClicks("AnyUp")   -- (as the key comes up: the Enter isn't the line's)
+    eb:SetScript("OnClick", function()
+        if win and win:IsShown() then W.Focus(true)
+        elseif ChatFrame_OpenChat then pcall(ChatFrame_OpenChat, "") end
+    end)
+end
+function W.BindEnter(on)
+    if not (win and SetOverrideBindingClick and ClearOverrideBindings) then return false end
+    if InCombatLockdown and InCombatLockdown() then W.enterLater = on and 1 or 0 return false end
+    W.enterLater = nil
+    ClearOverrideBindings(win)
+    if on then
+        local keys = {}
+        if GetBindingKey then
+            local r = { pcall(GetBindingKey, "OPENCHAT") }
+            if r[1] then for i = 2, #r do if type(r[i]) == "string" and r[i] ~= "" then keys[#keys + 1] = r[i] end end end
+        end
+        if #keys == 0 then keys = { "ENTER" } end
+        for _, k in ipairs(keys) do pcall(SetOverrideBindingClick, win, false, k, "WatchXChatEnter") end
+    end
+    win.enterBound = on and true or nil
     return true
 end
 function W.Toggle()
@@ -2515,7 +2544,9 @@ function W.OnEvent(e, msg, who, _, _, _, flag, _, _, _, _, _, guid, bnID)
     elseif W.GROUP_EVENTS[e] then W.AddGroup(W.GROUP_EVENTS[e], who, msg, guid)
     elseif e == "GROUP_ROSTER_UPDATE" then W.Changed()   -- (only if the window's open)
     elseif e == "PLAYER_REGEN_DISABLED" then W.FightStarts()
-    elseif e == "PLAYER_REGEN_ENABLED" then if W.passLater then W.PassRight() end
+    elseif e == "PLAYER_REGEN_ENABLED" then
+        if W.passLater then W.PassRight() end
+        if W.enterLater ~= nil then W.BindEnter(win ~= nil and win:IsShown()) end
     elseif e == "CHAT_MSG_AFK" or e == "CHAT_MSG_DND" then
         msg = Plain(msg)
         if type(msg) == "string" then W.Add(who, (e == "CHAT_MSG_AFK" and "Away" or "Busy") .. (msg ~= "" and (": " .. msg) or ""), false, nil, true) end

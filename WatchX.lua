@@ -6556,7 +6556,7 @@ local function OnSlash(input)
     elseif cmd == "w" or cmd == "whispers" or cmd == "tell" or cmd == "chat" then
         -- /wx w: the chat window · /wx w Name Surname: write to them there
         if ns.Whispers then
-            if Trim(rest) ~= "" then ns.Whispers.Open(rest) else ns.Whispers.Toggle() end
+            if Trim(rest) ~= "" then ns.Whispers.Open(rest, true) else ns.Whispers.Toggle() end
         else Print("The chat is new in this version: quit the game and start it again once – a /reload doesn't load a new file.") end
     elseif cmd == "help" or cmd == "howto" then
         if ns.ShowHelp then ns.ShowHelp() end
