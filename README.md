@@ -76,9 +76,11 @@ alerts on your phone. `/wx`
 - **Journal** – each dungeon run: its time, the gold and items you looted (and what they fetch), your XP; how many this hour of the 5
   you're let into and in the last 24 hours, on all your characters (`/wx journal`); every copper in and out by what it was – vendors, repairs, trades, mail,
   the auction house, quests, flights … – and each trade with who and the items (`/wx gold`, `/wx trades`)
-- **Chat window** – your whispers, your guild's chat and your friends in one window, like a messenger: who on the left (unread dot,
-  KOS / Good / Avoid, friends online first), the talk on the right with times, a line to write back, emoji (`:)` `<3` `:fire:` …);
-  an icon on screen with a red number for new whispers; kept a month or as long as you like (`/wx w`, `/wx w Name`)
+- **Chat window** – your whispers, your guild's chat and your friends in one window, like a messenger: tabs on the left –
+  Chats (how many new, KOS / Good / Avoid), Guild (who's online) and Friends (Battle.net too, online first) – a round class
+  picture and an online dot by each name; the talk on the right with times, a line to write back, emoji (`:)` `<3` `:fire:` …);
+  any size, big at a click, as see-through as you like; an icon on screen with a red number for new whispers; kept a month
+  or as long as you like (`/wx w`, `/wx w Name`)
 - **New spell ranks** – put on your action bars for you
 - **Restock at vendors** – runes, powder, candles, seeds, Flash Powder and anything you add, bought up to the max you
   set, never more (`/wx restock`); rogues: poisons too – bought ready-made where a vendor sells them, else their reagents and made with a click

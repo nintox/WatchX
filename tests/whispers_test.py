@@ -1,10 +1,13 @@
 # The chat: your whispers, your guild's chat and your friends in one window. A whisper in or out is kept (this
-# character's, a month by default, 200 lines each); one not read gets a dot, a red number on the icon on screen and a
-# note (click: the window), a sound only if picked and never in a fight; the window: your guild on top, who (newest
-# first, their class's colour, KOS / Good / Avoid), your friends (online first); the talk with its times, Enter in the
-# line sends a whisper or to your guild; emoji as pictures (the picker by the line); away / not online from the game
-# in the talk; a secret name or the switch off: nothing kept. /wx w [name], Unlock bars (the icon, the note), Settings
-# > Chat (keep: a week … always), the title button, the setup guide, What's new, README.
+# character's, a month by default, 200 lines each); one not read gets a number by the name, a red number on the icon on
+# screen and a note (click: the window), a sound only if picked and never in a fight; the window's tabs: Chats (your
+# guild's chat on top, then who – newest first, their class's colour, KOS / Good / Avoid), Guild (who's online in it:
+# a round class picture, a green dot, away / busy), Friends (yours and Battle.net's, online first, offline faded); the
+# talk with its times, Enter or Send sends a whisper, to your guild or to a Battle.net friend; what the game's chat
+# held already comes in once; emoji as pictures (the picker by the line); away / not online from the game in the
+# talk; a secret name or the switch off: nothing kept. Any size (its corner, kept), big at a click and back, as
+# see-through as picked. /wx w [name], Unlock bars (the icon, the note), Settings > Chat, the title button, the setup
+# guide, What's new, README.
 import os
 from harness import load, errors, ROOT
 
@@ -18,7 +21,22 @@ C_FriendList = { GetNumFriends = function() return #FRIENDS end, GetFriendInfoBy
   ShowFriends = function() SHOWN_FRIENDS = true end }
 GUILDNAME = "Night Watch"
 GetGuildInfo = function(u) return GUILDNAME end
-GetNumGuildMembers = function() return 40, 12 end
+GetNumGuildMembers = function() return #ROSTER, 12 end
+ROSTER = {
+  { "Bram-Stone", "Officer", 1, 60, "Warrior", "Blackrock Depths", "tank", "", true, 0, "WARRIOR" },
+  { "Rikerud-Strand", "Guild Master", 0, 60, "Rogue", "Ironforge", "", "", true, 0, "ROGUE" },
+  { "Ane-Lys", "Member", 4, 42, "Druid", "Ashenvale", "", "", true, 1, "DRUID" },
+  { "Old-Timer", "Member", 4, 60, "Mage", "Stormwind", "", "", false, 0, "MAGE" },
+}
+GetGuildRosterInfo = function(i) local r = ROSTER[i] if r then return unpack(r) end end
+C_GuildInfo = { GuildRoster = function() ASKED_ROSTER = (ASKED_ROSTER or 0) + 1 end }
+BNFRIENDS = {}
+BNGetNumFriends = function() return #BNFRIENDS end
+C_BattleNet = { GetFriendAccountInfo = function(i) return BNFRIENDS[i] end,
+  GetAccountInfoByID = function(id) for _, a in ipairs(BNFRIENDS) do if a.bnetAccountID == id then return a end end end }
+BNET_CLIENT_WOW = "WoW"
+BN_SENT = {}
+BNSendWhisper = function(id, text) BN_SENT[#BN_SENT + 1] = { id, text } end
 function UnitName(u) if u == "player" then return "Rikerud", "Strand" end return nil end
 ''')
 fails = []
@@ -47,7 +65,9 @@ SOUNDKIT.READY_CHECK = 8960
 ERR_CHAT_PLAYER_NOT_FOUND_S = "No player named '%s' is currently playing."
 W = NS.Whispers
 function C(k) return W.All()[k] end
-function rows() local t = {} for _, r in ipairs(WatchXWhispers.rows) do if r:IsShown() then t[#t + 1] = tostring(r.name:GetText()) .. (r.dot:IsShown() and "*" or "") end end return table.concat(t, ",") end
+function bare(s) return (tostring(s):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")) end
+function rows() local t = {} for _, r in ipairs(WatchXWhispers.rows) do if r:IsShown() then t[#t + 1] = bare(r.name:GetText()) .. (r.badge:IsShown() and "*" or "") end end return table.concat(t, ",") end
+function tab(key) for _, b in ipairs(WatchXWhispers.tabs) do if b.key == key then b:GetScript("OnClick")(b) return b end end end
 function row(name) for _, r in ipairs(WatchXWhispers.rows) do if r:IsShown() and tostring(r.name:GetText()):find(name, 1, true) then return r end end end
 function click(name, b) local r = row(name); r:GetScript("OnClick")(r, b or "LeftButton") end
 function enter(text) WatchXWhispersInput:SetText(text); WatchXWhispersInput:GetScript("OnEnterPressed")(WatchXWhispersInput) end
@@ -106,8 +126,10 @@ ex('''FRIENDS = { { name = "Tor-Tank", connected = true, level = 60, className =
 ex('W.friendsAt = nil; W.Open()')
 check(ev('WatchXWhispers:IsShown()') and ev('SHOWN_FRIENDS') is True, "the window opens (your friends asked for, fresh)")
 r = ev('rows()')
-check(r == "Night Watch*,Ola Nord,Kari Heal*,FRIENDS  |cff8080801 online|r,Tor Tank*,Lise Fjell",
-      "…your guild on top, the talks newest first, then your friends online first (%s)" % r)
+check(r == "Night Watch*,Ola Nord,Kari Heal", "Chats: your guild's chat on top (one new), the talks newest first (%s)" % r)
+check(ev('ASKED_ROSTER') is not None and ev('ASKED_ROSTER') >= 1, "…your guild's list asked for, fresh")
+tabs = ev('(function() local t = {} for _, b in ipairs(WatchXWhispers.tabs) do if b:IsShown() then t[#t + 1] = bare(b.fs:GetText()) end end return table.concat(t, ",") end)()')
+check(tabs == "Chats,Guild  2,Friends  2", "the tabs: Chats, Guild (2 others online), Friends (2 online) (%s)" % tabs)
 check(ev('W.sel') == "Ola-Nord", "…on the newest talk")
 ex('click("Kari Heal")')
 t = ev('talk()')
@@ -141,12 +163,37 @@ ex('W.Paint(); enter("ok")')
 check(ev('SENT[#SENT][3]') == "Kari-Heal-Forever", "…a whisper back to her name as the game gave it (%s)" % ev('SENT[#SENT][3]'))
 check(ev('C("Kari-Heal").unread') == 0 and not ev('WatchXWhisperNote:IsShown()'), "her talk shown: read at once, no note")
 
+# Friends: online first, offline faded
+ex('tab("friends")')
+r = ev('rows()')
+check(r == "Kari Heal,Tor Tank,Lise Fjell", "Friends: online first, by name (%s)" % r)
+check(ev('row("Tor Tank").av.state') == "wow" and ev('row("Tor Tank").av:GetAlpha()') == 1, "…a green dot on one online")
+check(ev('row("Lise Fjell").av.state') is None and ev('row("Lise Fjell").av:GetAlpha()') < 0.6, "…one offline: no dot, faded")
 # a friend you've no talk with: click – write to them
 ex('click("Tor Tank")')
 check(ev('W.sel') == "Tor-Tank" and "No whispers with Tor yet" in ev('talk()'), "a click on a friend: an empty talk (%s)" % ev('talk()'))
 check("Orgrimmar" in ev('WatchXWhispers.sub:GetText()'), "…where they are")
 ex('enter("inv?")')
 check(ev('SENT[#SENT][3]') == "Tor-Tank" and ev('SENT[#SENT][2]') == "WHISPER", "…Enter: a whisper to them")
+
+# Guild: who's online (not you, not one offline) – a click: write to them
+ex('tab("guild")')
+r = ev('rows()')
+check(r == "Night Watch,Ane Lys,Bram Stone", "Guild: its chat on top, then who's online by name – not you, not one offline (%s)" % r)
+check(ev('W.sel') == "#guild", "…on its chat")
+check(ev('row("Bram Stone").av.state') == "wow" and ev('row("Ane Lys").av.state') == "afk", "…a green dot – yellow: away")
+check(ev('row("Bram Stone").when:GetText()') == "Officer" and "Blackrock Depths" in ev('row("Bram Stone").prev:GetText()'),
+      "…their rank, level and where")
+check("Emoji" not in ev('rows()') and ev('row("Bram Stone").av.icon:IsShown()'), "…their class's round picture")
+ex('click("Bram Stone")')
+sub = ev('WatchXWhispers.sub:GetText()')
+check(ev('W.sel') == "Bram-Stone" and "Officer" in sub and "Blackrock Depths" in sub and "warrior" in sub.lower(),
+      "a click on Bram: his level, class, where and rank up top (%s)" % sub)
+ex('enter("need a tank?")')
+check(ev('SENT[#SENT][3]') == "Bram-Stone" and ev('SENT[#SENT][2]') == "WHISPER", "…Enter: a whisper to him")
+ex('WatchXWhispersInput:SetText("Send works too"); WatchXWhispers.send:GetScript("OnClick")(WatchXWhispers.send)')
+check(ev('SENT[#SENT][1]') == "Send works too" and ev('WatchXWhispersInput:GetText()') == "", "…Send: the same")
+ex('tab("chats")')
 
 # your guild: read it, write to it
 ex('click("Night Watch")')
@@ -162,7 +209,8 @@ check(ev('SENT[#SENT][2]') == "GUILD" and ev('SENT[#SENT][1]') == "omw :)", "…
 ex('NOW = NOW + 30; fire("CHAT_MSG_WHISPER", "inv pls", "Sid-Vale", "", "", "", "", 0, 0, "", 0, 17, "")')
 ex('tick(0.5)')
 check(ev('C("Sid-Vale").unread') == 1 and ev('WatchXWhisperNote:IsShown()'), "another while it's open: a note, not read")
-check(ev('rows()').split(",")[1] == "Sid Vale*", "…first of the talks, a dot (%s)" % ev('rows()'))
+check(ev('rows()').split(",")[1] == "Sid Vale*", "…first of the talks, how many new by the name (%s)" % ev('rows()'))
+check(ev('row("Sid Vale").badge.text:GetText()') == "1", "…1")
 
 # the note: click it – the window on that talk
 ex('WatchXWhispers:Hide(); WatchXWhisperNote:GetScript("OnClick")(WatchXWhisperNote, "LeftButton")')
@@ -172,6 +220,53 @@ ex('WatchXChatButton:GetScript("OnClick")(WatchXChatButton, "LeftButton")')
 check(not ev('WatchXWhispers:IsShown()'), "a click on the icon: shut")
 ex('WatchXChatButton:GetScript("OnClick")(WatchXChatButton, "LeftButton")')
 check(ev('WatchXWhispers:IsShown()'), "…again: open")
+
+# a Battle.net friend: in the Friends tab, their whisper by their BattleTag, written back through Battle.net
+ex('''BNFRIENDS = { { battleTag = "Mona#1234", bnetAccountID = 77, isAFK = false, isDND = false,
+  gameAccountInfo = { isOnline = true, clientProgram = "WoW", characterName = "Mona-Fyr", characterLevel = 55, className = "Mage", areaName = "Tanaris" } } }
+W.friendsAt = nil''')
+ex('NOW = NOW + 5; fire("CHAT_MSG_BN_WHISPER", "duel? :)", "Mona", "", "", "", "", 0, 0, "", 0, 40, "", 77)')
+check(ev('C("BN:Mona#1234") ~= nil and C("BN:Mona#1234").lines[1].m') == "duel? :)", "a Battle.net whisper: kept by their BattleTag")
+ex('W.Open("BN:Mona#1234")')
+check("Mona" in ev('WatchXWhispers.head:GetText()') and "Tanaris" in ev('WatchXWhispers.sub:GetText()') and "Battle.net" in ev('WatchXWhispers.sub:GetText()'),
+      "…their name and where up top (%s)" % ev('WatchXWhispers.sub:GetText()'))
+check(not ev('WatchXWhispers.invite:IsShown()'), "…no Invite / Card / Good")
+ex('enter("sure")')
+check(ev('#BN_SENT') == 1 and ev('BN_SENT[1][1]') == 77 and ev('BN_SENT[1][2]') == "sure", "…Enter: through Battle.net")
+ex('tab("friends")')
+check(ev('row("Mona") ~= nil and row("Mona").av.state') == "wow", "…in the Friends tab, in WoW: a green dot")
+ex('tab("chats")')
+
+# what the game's chat held already (from before you logged in): in, once
+ex('''ChatFrame1.GetNumMessages = function() return #CHATHELD end
+ChatFrame1.GetMessageInfo = function(self, i) return CHATHELD[i] end
+CHATHELD = {
+  "|cff40ff40[22:47:17] [Guild] |Hplayer:Ane-Lys:51:GUILD|h[Ane]|h: ready for ZF?|r",
+  "[22:48:02] |Hplayer:Pia-Vik:52:WHISPER|h[Pia-Vik]|h whispers: got your mail?",
+  "[22:48:40] To |Hplayer:Pia-Vik:53:WHISPER|h[Pia-Vik]|h: yes thanks",
+  "|Hplayer:Rand-Om:54:CHANNEL|h[Rand]|h: lfg",
+}''')
+n = ev('W.Backfill(true)')
+check(ev('C("Pia-Vik") ~= nil and #C("Pia-Vik").lines') == 2 and ev('C("Pia-Vik").lines[1].m') == "got your mail?" and ev('C("Pia-Vik").lines[2].me') is True,
+      "the game's chat: whispers in and out, in their talk (%s)" % n)
+g = ev('W.GuildLog().lines[#W.GuildLog().lines].m')
+check(any(ev('W.GuildLog().lines[%d].m' % i) == "ready for ZF?" for i in range(1, ev('#W.GuildLog().lines') + 1)), "…your guild's lines too")
+check(ev('W.Backfill(true)') == 0, "…once: not again")
+G0 = ev('#W.GuildLog().lines')
+
+# any size: its corner, kept; big at a click, and back; as see-through as picked
+ex('WatchXWhispers:SetSize(900, 700); WatchXWhispers.grip:GetScript("OnMouseUp")(WatchXWhispers.grip)')
+check(list(ev('NS.db.whispersSize').values()) == [900, 700], "dragged bigger: its size kept")
+check(ev('W.fit') == 15 and ev('#WatchXWhispers.rows') >= 15, "…more names fit on the left (%s)" % ev('W.fit'))
+ex('W.Maximize()')
+check(ev('WatchXWhispers.max') is True and ev('WatchXWhispers:GetWidth()') > 1500 and not ev('WatchXWhispers.grip:IsShown()'),
+      "the square by the X: as big as the screen allows")
+ex('WatchXWhispers.maxB:GetScript("OnClick")(WatchXWhispers.maxB)')
+check(not ev('WatchXWhispers.max') and ev('WatchXWhispers:GetWidth()') == 900 and ev('WatchXWhispers:GetHeight()') == 700, "…again: back to its size")
+check(ev('WatchXWhispers.alpha') == 1, "solid to begin with")
+ex('NS.db.whispersAlpha = 0.6; W.ApplyAlpha()')
+check(ev('WatchXWhispers.alpha') == 0.6, "60 %: the background as see-through")
+ex('NS.db.whispersAlpha = nil; W.ApplyAlpha()')
 
 # KOS / Good / Avoid by the name
 ex('NS.SetGood("Kari Heal", true); NS.SetKOS("Sid-Vale", true)')
@@ -205,14 +300,14 @@ check(ev('C("Off-Person")') is None, "switched off: nothing kept")
 ex('W.RefreshButton()')
 check(not ev('WatchXChatButton:IsShown()'), "…no icon")
 ex('NS.db.whispersOn = nil; NS.db.whispersGuild = false; fire("CHAT_MSG_GUILD", "x", "Bram-Stone", "", "", "", "", 0, 0, "", 0, 22, "")')
-check(ev('#W.GuildLog().lines') == 2, "your guild's chat switched off: not kept")
+check(ev('#W.GuildLog().lines') == G0, "your guild's chat switched off: not kept")
 ex('NS.db.whispersGuild = nil; W.RefreshButton()')
 
 # 200 lines each; a month (a week, 3 months, always)
 ex('for i = 1, 210 do fire("CHAT_MSG_WHISPER", "line " .. i, "Spam-Mer", "", "", "", "", 0, 0, "", 0, 100 + i, "") end')
 check(ev('#C("Spam-Mer").lines') == 200 and ev('C("Spam-Mer").lines[1].m') == "line 11", "200 lines each, the newest")
 ex('NOW = NOW + 8 * 86400; W.Prune()')
-check(ev('C("Spam-Mer")') is not None and ev('#W.GuildLog().lines') == 2, "8 days later: all still kept (a month)")
+check(ev('C("Spam-Mer")') is not None and ev('#W.GuildLog().lines') == G0, "8 days later: all still kept (a month)")
 ex('NS.db.whispersKeep = "week"; W.Prune()')
 check(ev('C("Spam-Mer")') is None and ev('#W.GuildLog().lines') == 0, "kept a week: the older ones gone, your guild's too")
 ex('NS.db.whispersKeep = "always"; fire("CHAT_MSG_WHISPER", "still here", "Kari-Heal", "", "", "", "", 0, 0, "", 0, 300, ""); NOW = NOW + 400 * 86400; W.Prune()')
@@ -247,6 +342,9 @@ check(not ev('WatchXWhisperNote:IsShown()') and not ev('WatchXChatButton.unlocke
 ex('NS.OpenWindow("whispers")')
 check(ev('WatchXWhispersOptions ~= nil and WatchXWhispersOptions:IsShown()'), "Settings > Chat")
 check(ev('WatchXWhispersOptions.keep ~= nil'), "…how long they're kept")
+check(ev('WatchXWhispersOptions.alpha ~= nil'), "…how see-through")
+ex('WatchXWhispers:Hide(); WatchXWhispers.gear:GetScript("OnClick")(WatchXWhispers.gear)')
+check(ev('WatchXWhispersOptions:IsShown()'), "the gear in the window: here")
 check(ev('NS.TitleBtnSpec("whispers") ~= nil'), "a title button")
 ui = open(ROOT + "UI.lua", encoding="utf-8").read()
 check('Tick("Chat window"' in ui and 'Tick("…its icon on screen"' in ui, "ticks in the setup guide")
