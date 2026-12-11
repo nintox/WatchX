@@ -45,6 +45,12 @@ check("Rare scan" not in tt and "No mobs" not in tt and "Click:" in tt, "the min
 ex('SlashCmdList.WATCHX("killboard"); tick(0.3)')
 check(ev('NS.HistoryShown and NS.HistoryShown() or (WatchXHistory and WatchXHistory:IsShown())'), "/wx killboard: the Killboard")
 
+# 6) the phone set up where its alerts are: Alerts & scan (not the first page)
+where = ev('''(function() for _, f in ipairs(FRAMES) do if f.__text == "Send test" or (f.GetText and f:GetText() == "Send test") then
+  local p = f; for i = 1, 8 do p = p and p.GetParent and p:GetParent(); if p == WatchXOptions.alerts then return "alerts" elseif p == WatchXOptions then return "main" end end
+end end return "none" end)()''')
+check(where == "alerts", "the phone's link and Send test: on Alerts & scan, with the phone alerts (%s)" % where)
+
 errs = errors(ev)
 check(not errs, "no Lua errors " + str(errs))
 print("gui:", "ALL PASSED" if not fails else "%d FAILED" % len(fails))

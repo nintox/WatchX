@@ -1669,9 +1669,9 @@ do
     local function D() return ns.db or {} end
     local NAV = {
         { group = "GENERAL" },
-        { "main", "WatchX", icon = LOGO, tip = "Every part of WatchX on one page, each with its switch – and the look, sizes, phone alerts" },
+        { "main", "WatchX", icon = LOGO, tip = "Every part of WatchX on one page, each with its switch – and the look and sizes" },
         { "alerts", "Alerts & scan", icon = "INV_Misc_Spyglass_03", on = function() return D().scanOn ~= false end,
-          tip = "The rare scan (rares and names you add), alerts on your screen and phone, sounds" },
+          tip = "The rare scan (rares and names you add), alerts on your screen and phone – the phone set up here" },
         { group = "PVP" },
         { "enemies", "Enemies list", icon = "INV_BannerPVP_02", on = function() return D().nearby and true or false end,
           tip = "The enemy players around you, the warning cards, stealth" },
@@ -2297,7 +2297,7 @@ do
 end
 
 local function BuildSettings()
-    -- Two pages here: the main one (the modules – PvP first – phone links, general things) and "Alerts & scan"
+    -- Two pages here: the main one (the modules – PvP first – the look, general things) and "Alerts & scan"
     -- (the rare scan and how alerts look). Each scrolls when the window is too small: everything sits on "o",
     -- inside a scroll frame. The helpers below always add to the current "o" and "y".
     local W = 580            -- content width: everything stays inside it
@@ -2327,7 +2327,7 @@ local function BuildSettings()
         o, y = c, -46
         return pg, c
     end
-    local page = NewPage("WatchXOptions", "WatchX", "WatchX", "PvP: the enemies around you, KOS, alerts on your phone")
+    local page = NewPage("WatchXOptions", "WatchX", "WatchX", "PvP: the enemies around you, KOS – every part with its switch")
     local mainO = o
 
     local fields, checks = {}, {}
@@ -2643,56 +2643,7 @@ local function BuildSettings()
         sizeRow("|cffffd100Everything|r", "all", "All of them 10 % bigger or smaller. Also: /wx size 150", true)
     end
 
-    section("PHONE")
-    -- (a bit shorter: room for the "New topic" button – anyone who knows a topic can read it, screenshots too)
-    local ntfyBox = field("ntfyUrl", "ntfy link", "From the ntfy app, e.g. ntfy.sh/your-secret-topic. Anyone who knows the "
-        .. "topic can read its alerts (screenshots too): make it long and secret – \"New topic\" picks one.", nil, nil, W - 130 - 96)
-    local newTopic = Button(o, "New topic", 90, 20, function()
-        local chars, t = "abcdefghijkmnpqrstuvwxyz23456789", {}
-        for i = 1, 16 do local n = math.random(1, #chars); t[i] = chars:sub(n, n) end
-        ntfyBox:SetText("ntfy.sh/wx-" .. table.concat(t))
-        ntfyBox:Store()
-        ns.Print("New ntfy topic: |cffffd100" .. ntfyBox:GetText() .. "|r – subscribe to it in the ntfy app (+, the part "
-            .. "after ntfy.sh/), then Save & reload.")
-    end)
-    newTopic:SetPoint("LEFT", ntfyBox, "RIGHT", 6, 0)
-    y = y - 28
-    field("discordWebhook", "Discord webhook", "Server Settings > Integrations > Webhooks > Copy Webhook URL")
-    y = y - 28
-    field("ntfyToken", "ntfy token", "Optional – only for protected topics", L, 120, 150)
-    field("discordMention", "Mention", "Discord: @here, <@userID> or empty", COL2, 70, W - (COL2 - L) - 80)
-    y = y - 28
-
-    local save = Button(o, "Save & reload", 130, 24, function()
-        for _, e in ipairs(fields) do e:Store() end
-        -- "ntfy.sh/topic" is fine too: https:// is added when it's missing
-        for _, key in ipairs({ "ntfyUrl", "discordWebhook" }) do
-            local v = db()[key]
-            if v ~= "" and not v:match("^%a+://") then db()[key] = "https://" .. v end
-        end
-        for _, e in ipairs(fields) do e:Load() end
-        ns.Print("Saved – reloading so the bridge can read it.")
-        ReloadUI()
-    end)
-    save:SetPoint("TOPLEFT", o, "TOPLEFT", L, y)
-    save:SetScript("OnEnter", function(self)
-        Tip(self, "Save & reload", "WoW only writes settings to disk on a reload – that is when the bridge picks up new links.")
-    end)
-    save:SetScript("OnLeave", GameTooltip_Hide)
-    local test = Button(o, "Send test", 110, 24, function() ns.SendTest() end)
-    test:SetPoint("LEFT", save, "RIGHT", 8, 0)
-    local guide = Button(o, "How it works", 120, 24, function() HideBlizzardMenus(); ns.ShowHelp() end)
-    guide:SetPoint("LEFT", test, "RIGHT", 8, 0)
-    y = y - 34
-
-    local status = o:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    status:SetPoint("TOPLEFT", o, "TOPLEFT", L, y)
-    status:SetWidth(W - 4)
-    status:SetJustifyH("LEFT")
-    status:SetJustifyV("TOP")
-    status:SetSpacing(3)
-    y = y - 52
-    closeCard()
+    local status   -- (the phone's line: under Phone, on the Alerts & scan page – where the phone is set up)
 
     -- Start over: the bars, or all the settings (your lists stay)
     section("START OVER")
@@ -2758,7 +2709,7 @@ local function BuildSettings()
     o:SetHeight(-y + 70)   -- the whole page, for the scroll bar
 
     -- the second page: the rare scan and how alerts look
-    local alertsPage = NewPage(nil, "Alerts & scan", "Alerts & scan", "the rare scan, what it watches and how it alerts you")
+    local alertsPage = NewPage(nil, "Alerts & scan", "Alerts & scan", "the rare scan, what it watches, alerts on your screen and phone")
     section("SCAN & ALERT PROFILE")
     check("Rare scan", "looks for rare mobs and the names you add – an alert when one is near",
         function() return db().scanOn ~= false end, function(v) ns.SetScan(v) end)
@@ -2935,14 +2886,65 @@ local function BuildSettings()
     end
 
     section("ALERTS")
-    check("Phone alerts", "each alert to your phone – set it up under Phone on the WatchX page",
+    check("Phone alerts", "each alert to your phone – set it up under Phone, below",
         function() return db().whisper end, function(v) db().whisper = v end)
-    check("Instant alerts", "a screenshot to your phone within a second – set up under Phone on the WatchX page",
+    check("Instant alerts", "a screenshot to your phone within a second – set up under Phone, below",
         function() return db().instant ~= false end, function(v) db().instant = v; db().instantOK = nil end, true)
     check("Alert when it dies", "a watched mob is killed",
         function() return db().notifyDeath end, function(v) db().notifyDeath = v end)
     check("Alert sound", "the raid-warning sound with each alert",
         function() return db().sound end, function(v) db().sound = v end, true)
+
+    section("PHONE")
+    -- (a bit shorter: room for the "New topic" button – anyone who knows a topic can read it, screenshots too)
+    local ntfyBox = field("ntfyUrl", "ntfy link", "From the ntfy app, e.g. ntfy.sh/your-secret-topic. Anyone who knows the "
+        .. "topic can read its alerts (screenshots too): make it long and secret – \"New topic\" picks one.", nil, nil, W - 130 - 96)
+    local newTopic = Button(o, "New topic", 90, 20, function()
+        local chars, t = "abcdefghijkmnpqrstuvwxyz23456789", {}
+        for i = 1, 16 do local n = math.random(1, #chars); t[i] = chars:sub(n, n) end
+        ntfyBox:SetText("ntfy.sh/wx-" .. table.concat(t))
+        ntfyBox:Store()
+        ns.Print("New ntfy topic: |cffffd100" .. ntfyBox:GetText() .. "|r – subscribe to it in the ntfy app (+, the part "
+            .. "after ntfy.sh/), then Save & reload.")
+    end)
+    newTopic:SetPoint("LEFT", ntfyBox, "RIGHT", 6, 0)
+    y = y - 28
+    field("discordWebhook", "Discord webhook", "Server Settings > Integrations > Webhooks > Copy Webhook URL")
+    y = y - 28
+    field("ntfyToken", "ntfy token", "Optional – only for protected topics", L, 120, 150)
+    field("discordMention", "Mention", "Discord: @here, <@userID> or empty", COL2, 70, W - (COL2 - L) - 80)
+    y = y - 28
+
+    local save = Button(o, "Save & reload", 130, 24, function()
+        for _, e in ipairs(fields) do e:Store() end
+        -- "ntfy.sh/topic" is fine too: https:// is added when it's missing
+        for _, key in ipairs({ "ntfyUrl", "discordWebhook" }) do
+            local v = db()[key]
+            if v ~= "" and not v:match("^%a+://") then db()[key] = "https://" .. v end
+        end
+        for _, e in ipairs(fields) do e:Load() end
+        ns.Print("Saved – reloading so the bridge can read it.")
+        ReloadUI()
+    end)
+    save:SetPoint("TOPLEFT", o, "TOPLEFT", L, y)
+    save:SetScript("OnEnter", function(self)
+        Tip(self, "Save & reload", "WoW only writes settings to disk on a reload – that is when the bridge picks up new links.")
+    end)
+    save:SetScript("OnLeave", GameTooltip_Hide)
+    local test = Button(o, "Send test", 110, 24, function() ns.SendTest() end)
+    test:SetPoint("LEFT", save, "RIGHT", 8, 0)
+    local guide = Button(o, "How it works", 120, 24, function() HideBlizzardMenus(); ns.ShowHelp() end)
+    guide:SetPoint("LEFT", test, "RIGHT", 8, 0)
+    y = y - 34
+
+    status = o:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    status:SetPoint("TOPLEFT", o, "TOPLEFT", L, y)
+    status:SetWidth(W - 4)
+    status:SetJustifyH("LEFT")
+    status:SetJustifyV("TOP")
+    status:SetSpacing(3)
+    y = y - 52
+    closeCard()
 
     section("DISPLAY")
     check("Mini bar", "a small bar: what the scan watches and what it finds",
@@ -9119,7 +9121,7 @@ local HELP = {
         Sub("Anyone who knows the name can read your alerts, so keep it secret."),
         Sub("Your link is then |r" .. Y .. "ntfy.sh/|r" .. G .. "and your topic name."),
         Sub("Discord instead? Server Settings > Integrations > Webhooks > Copy Webhook URL."),
-        Step("2", "Open " .. Y .. "Settings|r, paste the link and press " .. Y .. "Save & reload|r."),
+        Step("2", "Open " .. Y .. "Settings > Alerts & scan|r, paste the link under Phone and press " .. Y .. "Save & reload|r."),
         Step("3", "Download " .. Y .. "WatchX-Bridge.zip|r from " .. Y .. ns.BRIDGE_URL .. "|r, unzip it and"),
         Sub("double-click |r" .. Y .. "Install (Mac)|r" .. G .. " or |r" .. Y .. "Install (Windows)|r" .. G .. ". It finds the game by itself."),
         Sub("Mac: if it won't open, right-click > Open.  Windows: More info > Run anyway."),
@@ -23861,7 +23863,7 @@ do (function()
         { title = "Rare scan and phone alerts", img = "me",
           text = "The rare scan: the rares you pick (" .. #(ns.RARES or {}) .. " to choose from) and the names you add – a big target button when one is up, respawn timers and spots on the map. It's off unless you tick it.\n\nPhone alerts: WoW addons can't reach the internet, so a small helper (the bridge, from GitHub Releases) sends them – an enemy player, a rare, attacked while AFK.",
           how = { "|cffffd100Settings > Alerts & scan|r – the rares and names you watch",
-                  "|cffffd100Settings > WatchX|r – your phone link (ntfy or Discord), and a test" },
+                  "|cffffd100Settings > Alerts & scan|r, Phone – your phone link (ntfy or Discord), and a test" },
           ticks = {
             Tick("Rare scan", "rare mobs and the names you add", function() return db().scanOn ~= false end, function(v) if ns.SetScan then ns.SetScan(v) else db().scanOn = v end end),
             Tick("Spots on the map", "where to stand for the rares you watch", function() return db().mapSpots ~= false end,
@@ -24136,7 +24138,7 @@ end)() end
 do (function()
     local NEWS = {   -- newest first
         { v = "2.52.6", items = {
-            { "Lighter in big fights, Settings easier", "WatchX does much less in a battleground now: a nameplate is drawn again only when something on it changed – once a frame however many ask, its icons moved only when their place changes; the auras of units nothing reads are dropped at once; an enemy seen many times a second is looked up once; the gear buttons are painted once however often your bags' cooldowns change; the marks on ranged mobs look at nothing in a battleground. In Settings PvP comes right after WatchX, Guild and Chat are one group, every module has Settings » by its switch, long hints wrap instead of being cut, and What's new scrolls when there's much in it.",
+            { "Lighter in big fights, Settings easier", "WatchX does much less in a battleground now: a nameplate is drawn again only when something on it changed – once a frame however many ask, its icons moved only when their place changes; the auras of units nothing reads are dropped at once; an enemy seen many times a second is looked up once; the gear buttons are painted once however often your bags' cooldowns change; the marks on ranged mobs look at nothing in a battleground. In Settings PvP comes right after WatchX, Guild and Chat are one group, every module has Settings » by its switch, your phone is set up on Alerts & scan beside its alerts, long hints wrap instead of being cut, and What's new scrolls when there's much in it.",
               "Interface\\Icons\\INV_Misc_PocketWatch_01", function() if ns.OpenWindow then ns.OpenWindow("main") end end },
             { "The silver look beside a classic game", "With an addon that gives the whole game the old classic look, WatchX's own windows, bars and menus take the silver look by themselves (Classic Era – silver), so they match it – no setting to change. Without it: Forever's gold again. A look you chose yourself stays (Settings > WatchX: Look). And /wx mem now lists the heaviest addons lately – each one's time a picture, its longest – so you see what a lag is from.",
               "Interface\\Icons\\INV_Misc_Gem_Pearl_04", function() if ns.OpenWindow then ns.OpenWindow("main") end end },

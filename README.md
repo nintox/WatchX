@@ -129,7 +129,7 @@ alerts on your phone. `/wx`
 WoW addons can't use the internet, so a small helper (the *bridge*) does it:
 1. Download **WatchX-Bridge.zip** from [Releases](https://github.com/nintox/WatchX/releases) and unzip it.
 2. Double-click `Install (Mac).command` or `Install (Windows).bat`: 1 phone alerts, 2 cloud sync, 3 both (4 removes it).
-3. In game: `/wx` → paste your ntfy link and/or Discord webhook → *Save & reload* → *Send test*.
+3. In game: `/wx` → *Alerts & scan* → under Phone, paste your ntfy link and/or Discord webhook → *Save & reload* → *Send test*.
 
 ## Credits
 - The rare catalogue (`Data/Rares.lua`) is generated from the [Questie](https://github.com/Questie/Questie) database
