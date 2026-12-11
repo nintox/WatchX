@@ -80,7 +80,8 @@ alerts on your phone. `/wx`
 - **Chat window** – your whispers, your guild's chat and your friends in one window, like a messenger: tabs on the left –
   Chats (your guild's chat on top with its tabard, your party's or raid's under it with a picture of its own – each a stripe and tint in its colour, apart from the whispers; faded when you aren't in a group, favourites, how many new, KOS / Good / Avoid / Guild),
   Friends (Battle.net too, online first) and Guild (who's online) – a search over them, a round class picture and an online
-  dot by each name (a Battle.net friend in WoW: their character's class); the talk on the right with times and dates,
+  dot by each name (a Battle.net friend in WoW: their character's class); the talk on the right with times and dates, each
+  name as `[60:First Last]` – the level and the whole name in its class's colour, yours in gold (or first names: Settings > Chat),
   links as in the game's chat, a line to write back (Enter: write – the line lit in the talk's colour while you do; Enter again: send – your keys walk you till then), emoji and Twitch's words as pictures (`:)` `<3` `KEKW` …), copy a line
   or the whole talk; any size, big at a click, as see-through as you like, the font and size you like; an icon on screen with a red number for new
   whispers – point at it for who's written, shift-drag it anywhere; it opens on who wrote to you last (one not read first); a key for it, and a reply key – the chat on who wrote last, the line ready (Settings > Chat, or Key Bindings); kept a month or as long as you like (`/wx w`, `/wx w Name`)

@@ -143,7 +143,18 @@ check(ev('WatchXWhispers.rows[1].k') == "#guild" and ev('WatchXWhispers.pinLine:
 check(ev('W.sel') == "Kari-Heal" and ev('(W.LastWriter())') == "Kari-Heal", "…on who wrote to you last (Kari – not Ola, whom you wrote to after)")
 ex('click("Kari Heal")')
 t = ev('talk()')
-check(ev('W.sel') == "Kari-Heal" and "LF tank BRD?" in t and "You:|r 5 min" in t, "a click on Kari: her talk, yours in it (%s)" % t)
+check(ev('W.sel') == "Kari-Heal" and "LF tank BRD?" in t and "|r]: 5 min" in t, "a click on Kari: her talk, yours in it (%s)" % t)
+# names on the lines: [58:Kari Heal] – her level, her whole name in her class's colour (a link); yours: [level:your
+# whole name] in gold, not "You"
+check("|Hplayer:Kari-Heal|h[" in t and "58|r:" in t and "Kari Heal|r]|h: LF tank BRD?" in t, "…each name: [level:the whole name], a link (%s)" % t)
+me = ev('W.Show(W.MyFull())')
+check(("|cffffd100" + me + "|r]: 5 min") in t and "You" not in t, "…yours: your whole name in gold, with your level – not \"You\" (%s)" % me)
+ex('NS.db.whispersFullNames = false; W.Paint()')
+t2 = ev('talk()')
+check("|cffffd100You|r: 5 min" in t2 and "Kari|r|h: LF tank BRD?" in t2 and "[58:" not in t2, "…switched off (Settings > Chat): the first name, \"You\"")
+ex('NS.db.whispersFullNames = nil; W.Paint()')
+check('"Chat: [60:First Last] on every line"' in open(os.path.join(ROOT, "UI.lua"), encoding="utf-8").read()
+      and "`[60:First Last]`" in open(os.path.join(ROOT, "README.md"), encoding="utf-8").read(), "names on the lines: in What's new and the README")
 check("Emoji\\1f642" in t and ":)" not in t, "…her smile a picture")
 check(":" in t.split("\n")[0], "…each line with its time")
 sub = ev('WatchXWhispers.sub:GetText()')
@@ -208,7 +219,7 @@ ex('tab("chats")')
 # your guild: read it, write to it
 ex('click("Night Watch")')
 t = ev('talk()')
-check(ev('W.sel') == "#guild" and "anyone for BRD?" in t and "|Hplayer:Bram-Stone|h" in t and "Bram|r|h: " in t and "You|r: me!" in t,
+check(ev('W.sel') == "#guild" and "anyone for BRD?" in t and "|Hplayer:Bram-Stone|h" in t and "Bram Stone|r]|h: " in t and "|r]: me!" in t,
       "a click on your guild: its chat – each name a link (%s)" % t)
 check(ev('W.GuildLog().unread') == 0, "…read")
 check("Night Watch" in ev('WatchXWhispers.head:GetText()') and "12 online" in ev('WatchXWhispers.sub:GetText()'), "…its name, how many online")
@@ -350,7 +361,7 @@ t = ev('talk()')
 check("|Haddon:WatchX:copy:" in t, "each line's time: a link to copy it")
 ex('W.LinkClick(WatchXWhispers.msg, "addon:WatchX:copy:1", "", "LeftButton")')
 c = ev('WatchXChatCopyText:GetText()')
-check(ev('WatchXChatCopy:IsShown()') and "ready for ZF?" in c and "Ane: " in c and "|" not in c and "\n" not in c, "a click on a time: that line in a box to copy, as plain words (%s)" % c)
+check(ev('WatchXChatCopy:IsShown()') and "ready for ZF?" in c and "[42:Ane Lys]: " in c and "|" not in c and "\n" not in c, "a click on a time: that line in a box to copy, as plain words (%s)" % c)
 check(ev('W.mark') == 1 and "|cffffd100» " in ev('talk()') and ev('select(2, WatchXChatCopy:GetSize())') == 120, "…the line marked in the talk (gold, an arrow), the box small")
 ex('IsControlKeyDown = function() return true end; WatchXChatCopyText:GetScript("OnKeyDown")(WatchXChatCopyText, "C"); IsControlKeyDown = function() return false end')
 check("Copied" in ev('WatchXChatCopy.hint:GetText()'), "…Ctrl+C: \"Copied\"")
@@ -603,7 +614,7 @@ check(ev('(function() local n = 0 for _, r in ipairs(WatchXWhispers.rows) do if 
 ex('methods.SetColorTexture = nil')
 ex('click("Party")')
 t = ev('talk()')
-check(ev('W.sel') == "#group" and "pull in 5" in t and "Emoji" in t and "You|r: rdy" in t and "4 in it" in ev('WatchXWhispers.sub:GetText()'),
+check(ev('W.sel') == "#group" and "pull in 5" in t and "Emoji" in t and "|r]: rdy" in t and "4 in it" in ev('WatchXWhispers.sub:GetText()'),
       "a click: its chat, how many in the group (%s)" % ev('WatchXWhispers.sub:GetText()'))
 check(not ev('WatchXWhispers.invite:IsShown()') and not ev('WatchXWhispers.favB:IsShown()'), "…no Invite / Card / Good, no star")
 ex('enter("omw")')

@@ -879,6 +879,75 @@ local function Who(name, text)
     if type(name) ~= "string" or name == "" or W.IsBN(name) or name:find("[|:]") then return text end
     return "|Hplayer:" .. name .. "|h" .. text .. "|h"
 end
+-- Names on the lines (Settings > Chat): [60:Kari Heal] – the level (in the game's colour for it against yours) and the
+-- whole name in its class's colour; yours the same, in gold, not "You". Off: the first name, "You".
+function W.FullNames() return Opt("whispersFullNames", true) ~= false end
+W.ME_HEX = "|cffffd100"
+-- your name as the others see it: "First-Surname"
+function W.MyFull()
+    if type(ns.myFull) == "string" then return ns.myFull end
+    local ok, n, r = pcall(UnitName, "player")
+    n, r = ok and Plain(n) or nil, ok and Plain(r) or nil
+    if type(n) ~= "string" then return nil end
+    if type(r) == "string" and r ~= "" then return n .. "-" .. r end
+    return n
+end
+-- the levels known now, by name – your group's and your friends' (asked once for a talk shown; your guild's and
+-- WatchX's records looked up by name)
+function W.Levels()
+    local by = {}
+    local function Put(name, lvl)
+        lvl = tonumber(Plain(lvl))
+        if type(name) == "string" and name ~= "" and lvl and lvl > 0 then by[Same(name)] = lvl end
+    end
+    for _, f in ipairs(W.Friends()) do if f.online and not W.IsBN(f.name) then Put(f.name, f.level) end end
+    local okR, raid = pcall(function() return IsInRaid and IsInRaid() end)
+    local pre, n = (okR and raid) and "raid" or "party", (okR and raid) and 40 or 4
+    for i = 1, n do
+        local u = pre .. i
+        local ok, nm, rl = pcall(UnitName, u)
+        nm, rl = ok and Plain(nm) or nil, ok and Plain(rl) or nil
+        if type(nm) == "string" then
+            local okL, lv = pcall(UnitLevel, u)
+            Put((type(rl) == "string" and rl ~= "") and (nm .. "-" .. rl) or nm, okL and lv)
+        end
+    end
+    return by
+end
+function W.LevelOf(name, by)
+    if type(name) ~= "string" then return nil end
+    if ns.IsMe and ns.IsMe(name) then local ok, v = pcall(UnitLevel, "player") v = ok and tonumber(Plain(v)) return v and v > 0 and v or nil end
+    if W.IsBN(name) then return nil end
+    local v = by and by[Same(name)]
+    if v then return v end
+    local m = W.Guildmate(name)
+    if m and m.level and m.level > 0 then return m.level end
+    local r = W.Record(name)
+    v = r and tonumber(r.level)
+    return v and v > 0 and v or nil
+end
+local function LevelHex(lvl)
+    local f = GetQuestDifficultyColor or GetCreatureDifficultyColor
+    if f then
+        local ok, c = pcall(f, lvl)
+        if ok and type(c) == "table" and tonumber(c.r) then return Hex(c.r, c.g, c.b) end
+    end
+    return "|cffffd100"
+end
+-- [60:Kari Heal] (a link: click it – write to them) · plain: for copying
+function W.Tag(name, nameHex, by, plain)
+    local lvl = W.LevelOf(name, by)
+    if plain then return "[" .. (lvl and (lvl .. ":") or "") .. W.Show(name) .. "]" end
+    local inner = "[" .. (lvl and (LevelHex(lvl) .. lvl .. "|r:") or "") .. nameHex .. W.Show(name) .. "|r]"
+    if ns.IsMe and ns.IsMe(name) then return inner end
+    return Who(name, inner)
+end
+-- you on a line: [60:Rikerud Strand] in gold – or "You"
+local function MeTag(by, plain)
+    local me = W.FullNames() and W.MyFull()
+    if not me then return plain and "You" or (W.ME_HEX .. "You|r") end
+    return W.Tag(me, W.ME_HEX, by, plain)
+end
 -- "21:40" today, "Yesterday", "8 Dec" before
 function W.When(t, now)
     now = now or Now()
@@ -1115,13 +1184,16 @@ local function PaintTalk()
             f.input.hint:SetText("Not in a group – join one to write here")
         end
         local cls = g.cls or {}
+        local full = W.FullNames()
+        local by = full and W.Levels() or nil
         Lines(f, g.lines, function(l, stamp)
             local col = ChatColor(l.c or "PARTY", { 0.67, 0.67, 1 })
             local m = not cls[l.w] and W.Guildmate(l.w)
             local lead = (tostring(l.c or ""):find("LEADER") and "|cffffd100*|r" or "") .. (l.c == "RAID_WARNING" and "|cffff4040!|r " or "")
-            local who = l.me and "|cffffd100You|r" or Who(l.w, Hex(Color(cls[l.w] or (m and m.class))) .. (W.Show(l.w):match("^(%S+)") or "?") .. "|r")
+            local hex = Hex(Color(cls[l.w] or (m and m.class)))
+            local who = l.me and MeTag(by) or (full and W.Tag(l.w, hex, by)) or Who(l.w, hex .. (W.Show(l.w):match("^(%S+)") or "?") .. "|r")
             f.msg:AddMessage(stamp .. lead .. who .. ": " .. Words(l.m), col[1], col[2], col[3])
-        end, function(l) return (l.me and "You" or (W.Show(l.w):match("^(%S+)") or "?")) .. ": " end)
+        end, function(l) return (l.me and MeTag(by, true) or (full and W.Tag(l.w, "", by, true)) or (W.Show(l.w):match("^(%S+)") or "?")) .. ": " end)
         if #g.lines == 0 then f.msg:AddMessage("|cff808080Nothing said in your group yet – what's said shows here.|r", 1, 1, 1) end
         Settle(f)
         return
@@ -1137,11 +1209,14 @@ local function PaintTalk()
         local col, cls = ChatColor("GUILD", { 0.25, 1, 0.25 }), g.cls or {}
         local motd = MOTD()
         if motd then f.msg:AddMessage("|cff40ff40Message of the day:|r " .. Words(motd), 0.75, 0.75, 0.75) end
+        local full = W.FullNames()
+        local by = full and W.Levels() or nil
         Lines(f, g.lines, function(l, stamp)
             local m = not cls[l.w] and W.Guildmate(l.w)
-            local who = l.me and "|cffffd100You|r" or Who(l.w, Hex(Color(cls[l.w] or (m and m.class))) .. (W.Show(l.w):match("^(%S+)") or "?") .. "|r")
+            local hex = Hex(Color(cls[l.w] or (m and m.class)))
+            local who = l.me and MeTag(by) or (full and W.Tag(l.w, hex, by)) or Who(l.w, hex .. (W.Show(l.w):match("^(%S+)") or "?") .. "|r")
             f.msg:AddMessage(stamp .. who .. ": " .. Words(l.m), col[1], col[2], col[3])
-        end, function(l) return (l.me and "You" or (W.Show(l.w):match("^(%S+)") or "?")) .. ": " end)
+        end, function(l) return (l.me and MeTag(by, true) or (full and W.Tag(l.w, "", by, true)) or (W.Show(l.w):match("^(%S+)") or "?")) .. ": " end)
         if #g.lines == 0 then f.msg:AddMessage("|cff808080Nothing said in your guild yet – what's said shows here.|r", 1, 1, 1) end
         Settle(f)
         return
@@ -1178,11 +1253,13 @@ local function PaintTalk()
     end
     f.input.hint:SetText("Enter: write to " .. first)
     local to = c and c.to or k
+    local full = W.FullNames()
+    local by = full and W.Levels() or nil
     Lines(f, c and c.lines or {}, function(l, stamp)
         if l.sys then f.msg:AddMessage(stamp .. "|cffa0a0a0" .. l.m .. "|r", 1, 1, 1)
-        elseif l.me then f.msg:AddMessage(stamp .. "|cffffd100You:|r " .. Words(l.m), me[1], me[2], me[3])
-        else f.msg:AddMessage(stamp .. Who(to, nameHex .. first .. "|r") .. ": " .. Words(l.m), them[1], them[2], them[3]) end
-    end, function(l) return l.sys and "" or ((l.me and "You" or first) .. ": ") end)
+        elseif l.me then f.msg:AddMessage(stamp .. MeTag(by) .. ": " .. Words(l.m), me[1], me[2], me[3])
+        else f.msg:AddMessage(stamp .. ((full and W.Tag(to, nameHex, by)) or Who(to, nameHex .. first .. "|r")) .. ": " .. Words(l.m), them[1], them[2], them[3]) end
+    end, function(l) return l.sys and "" or ((l.me and MeTag(by, true) or (full and W.Tag(to, "", by, true)) or first) .. ": ") end)
     if not (c and #c.lines > 0) then f.msg:AddMessage("|cff808080No whispers with " .. first .. " yet – write below.|r", 1, 1, 1) end
     Settle(f)
 end
@@ -2718,6 +2795,7 @@ function ns.BuildWhispersSettings()
         Switch("whispersGuild", "…your guild in it", "a Guild tab: your guild's chat and who's online in it – click one: write to them"),
         Switch("whispersGroup", "…your party's and raid's chat in it", "on top under your guild's while you're in a group – read it, write to them"),
         Switch("whispersFriends", "…your friends in it", "a Friends tab: your friends and Battle.net friends, online first – click one: write to them"),
+        Switch("whispersFullNames", "…names as [60:First Last]", "each line: the level and the whole name in its class's colour – yours too, in gold, not \"You\""),
         Switch("whispersTwitch", "…Twitch's words as pictures", "KEKW, Kappa, Pog, monkaS, Sadge … as the emoji nearest them – others read the words"),
     }
     y = y - 6
