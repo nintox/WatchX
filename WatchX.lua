@@ -640,7 +640,6 @@ local sendingChat, heldBack = false, false
 local pendingMsg
 local lastSend          -- { msg, method, target, at }: to spot "No player named" right after a whisper
 
-function ns.HasPending() return pendingMsg ~= nil end
 
 local function MyRealm()
     local r = GetNormalizedRealmName and GetNormalizedRealmName()
@@ -4414,53 +4413,6 @@ end
         end)
     end
 
-    -- The whole story, for tooltips: posted (by, when, reward, note), claimed (who, when, where), paid.
-    local function Ago(t)
-        local d = math.max(0, time() - (t or time()))
-        if d < 3600 then return math.max(1, math.floor(d / 60)) .. " min ago" end
-        if d < 86400 then return math.floor(d / 3600) .. " h ago" end
-        return math.floor(d / 86400) .. " d ago"
-    end
-    function ns.AddWantedLines(tip, w)
-        if not (tip and w) then return end
-        local rw = ns.WantedReward(w) or "?"
-        local mine, byMe = ns.WantedMine(w), ClaimedByMe(w)
-        tip:AddLine(" ")
-        tip:AddDoubleLine("|cffffa000WANTED|r " .. rw .. (Limit(w) > 1 and (" a kill, " .. Limit(w) .. " kills") or ""),
-            (mine and "by you" or ("by " .. Show(w.by))) .. ", " .. Ago(w.t), 1, 1, 1, 0.7, 0.7, 0.7)
-        if Limit(w) > 1 then
-            local claims = Claims(w)
-            if not IsOpen(w) then tip:AddLine("All " .. Limit(w) .. " kills are in.", 0.6, 0.6, 0.6)
-            elseif not w.forever then tip:AddLine("Ends in " .. math.max(0, math.ceil(((w.t or time()) + OPEN_DAYS * 86400 - time()) / 86400)) .. " days", 0.6, 0.6, 0.6) end
-            if w.note then tip:AddLine("\"" .. w.note .. "\"", 1, 0.85, 0.5, true) end
-            for i = #claims, math.max(1, #claims - 5), -1 do
-                local c = claims[i]
-                tip:AddDoubleLine("|cff40ff40Kill " .. i .. ":|r " .. (IsMe(c.full or c.by) and "you" or Show(c.by)) .. (c.zone and ("  |cff999999" .. c.zone .. "|r") or ""),
-                    (c.paid and "|cff40ff40paid|r  " or "") .. Ago(c.t), 1, 1, 1, 0.7, 0.7, 0.7)
-            end
-            for _, e in ipairs(Debts(w)) do
-                if mine and not IsMe(e.full) then tip:AddLine("You owe " .. Money(e.copper) .. " to " .. Show(e.full) .. " (" .. e.n .. (e.n == 1 and " kill" or " kills") .. ") – a Pay button shows at the mailbox.", 1, 0.5, 0.25, true)
-                elseif not mine and IsMe(e.full) then tip:AddLine(Show(w.by) .. " owes you " .. Money(e.copper) .. " (" .. e.n .. (e.n == 1 and " kill" or " kills") .. ").", 1, 0.82, 0, true) end
-            end
-            return
-        end
-        if not w.claimed then
-            tip:AddLine(w.forever and "No end date – until it's claimed or taken down"
-                or ("Ends in " .. math.max(0, math.ceil(((w.t or time()) + OPEN_DAYS * 86400 - time()) / 86400)) .. " days if nobody claims it"), 0.6, 0.6, 0.6)
-        end
-        if w.note then tip:AddLine("\"" .. w.note .. "\"", 1, 0.85, 0.5, true) end
-        local c = w.claimed
-        if c then
-            tip:AddDoubleLine("|cff40ff40Killed by " .. (byMe and "you" or Show(c.by)) .. "|r", Ago(c.t), 1, 1, 1, 0.7, 0.7, 0.7)
-            if c.zone then tip:AddLine("in " .. c.zone, 0.7, 0.7, 0.7) end
-            if c.t then tip:AddLine(date("%d.%m %H:%M", c.t), 0.5, 0.5, 0.5) end
-            if w.paid then tip:AddDoubleLine("|cff40ff40Paid|r", Ago(w.paid), 1, 1, 1, 0.7, 0.7, 0.7)
-            elseif mine and not byMe then tip:AddLine("You owe " .. rw .. " to " .. Show(c.full or c.by) .. " – a Pay button shows at the mailbox.", 1, 0.5, 0.25, true)
-            elseif byMe and not mine then tip:AddLine(Show(w.by) .. " owes you " .. rw .. ".", 1, 0.82, 0, true)
-            elseif not mine then tip:AddLine("Not paid yet.", 0.7, 0.7, 0.7) end
-        end
-    end
-
     -- ---- sending: to the guild and to each online friend. The game lets a burst through and then about one a
     -- second, so: 8 quickly, then one a second. A sync message that someone else already sent meanwhile is skipped.
     local queue, sender = {}, CreateFrame("Frame")
@@ -5576,7 +5528,6 @@ end
         waxCache, waxAt = out, now
         return out
     end
-    function ns.WatchXGuildReset() waxCache = nil end
     -- runs WatchX? (heard from this session: a hello, an answer, anything of WatchX's – by guild or whisper)
     function ns.HasWatchX(name)
         local seen = ns.waxSeen
@@ -6078,6 +6029,7 @@ end
 -- An alert profile (WatchX > Alerts & scan) is what you watch and how you're alerted: the watch list, the rare scan,
 -- the alerts and when the mini bar shows. Everything else (bars, PvP, leveling) is the same in every profile.
 -- (Profiles saved before 2.30.4 held more: the rest is simply not read from them any more.)
+do   -- (its locals kept to it: WatchX.lua is near Lua's 200 locals)
 local PROFILE_KEYS = { "scanOn", "enemyPlayers", "friendlyPlayers", "attackAlert", "whisper", "instant", "afkWarn",
     "notifyDeath", "sound", "miniQuiet", "hideIdle" }
 local PROFILE_MAX_NAME = 16
@@ -6236,6 +6188,7 @@ do
         if ns.RebuffRelayout then ns.Safe("rebuff icons", ns.RebuffRelayout) end
         return true
     end
+end
 end
 
 -- ---------------------------------------------------------------- attacked
@@ -6464,7 +6417,6 @@ local function OnEvent(_, event, arg1, arg2, ...)
         ns.MigrateAvoid()
         if not db.sellBookOnce then db.sellBookOpen, db.sellBookOnce = nil, true end   -- 2.50.0: the ledger at the start only if ticked again
         if ns.Res and ns.Res.GameLookOnce then ns.Res.GameLookOnce(db) end   -- 2.50.0: Plain on the game's shiny bar
-        for _, r in pairs(db.enemies) do r.healer = nil end   -- 2.3.0 guessed healers from heals; only proof now
         if db.instant ~= false then
             -- the bridge reads the code block from the picture: JPEG at a quality that keeps it sharp
             if GetCVar("screenshotFormat") == "tga" then pcall(SetCVar, "screenshotFormat", "jpeg") end

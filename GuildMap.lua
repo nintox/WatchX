@@ -294,7 +294,6 @@ function ns.SetGuildShare(v)
     if ns.RefreshGuildMapPage then ns.RefreshGuildMapPage() end
     if ns.PaintMapButton then ns.PaintMapButton() end
 end
-function ns.GuildSharing() return Sharing() end
 
 local ev = CreateFrame("Frame")
 for _, e in ipairs({ "CHAT_MSG_ADDON", "PLAYER_ENTERING_WORLD", "PLAYER_GUILD_UPDATE", "GROUP_ROSTER_UPDATE" }) do

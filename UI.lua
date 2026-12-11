@@ -8,7 +8,6 @@
 local _, ns = ...
 
 local PAD = 12
-local PANEL_W = 250
 local MINI_H, TARGET_H = 26, 42   -- the mini bar, and the bar it grows into when something is up
 local BG = { 0.05, 0.045, 0.04, 0.92 }     -- warm near-black
 local EDGE = { 0.80, 0.64, 0.30, 1 }       -- WoW Forever's gold (the unit frame rings)
@@ -388,20 +387,6 @@ local function RedEdge(f)
 end
 
 -- A line of text bound on both sides, so nothing runs out of its field.
-local function Text(parent, font, y, rightInset, leftInset, lines)
-    lines = lines or 1
-    local fs = parent:CreateFontString(nil, "OVERLAY", font)
-    fs:SetPoint("TOPLEFT", parent, "TOPLEFT", leftInset or PAD, y)
-    fs:SetPoint("TOPRIGHT", parent, "TOPRIGHT", -(rightInset or PAD), y)
-    fs:SetJustifyH("LEFT")
-    fs:SetJustifyV("TOP")
-    fs:SetWordWrap(lines > 1)
-    if fs.SetMaxLines then fs:SetMaxLines(lines) end
-    local h = math.ceil((fs:GetLineHeight() or 12) * lines)
-    fs:SetHeight(h)
-    return fs, y - h
-end
-
 -- A button's label stays inside the button: one wider than the button drops to the small font.
 local function SetButtonText(button, text)
     button:SetNormalFontObject("GameFontNormal")
@@ -3228,8 +3213,7 @@ end
 -- and tabs: All, KOS, Notes, Guilds (every guild you've met, with a KOS switch = the guild blacklist).
 local history
 local HIST_MAX = 400
-local function ClassColor(c) return ns.ClassColor(c) end   -- defined with the Nearby list
-local function ClassName(c) return ns.ClassName(c) end
+local ClassColor, ClassName   -- (made with the Nearby list, further down)
 
 -- Who put a player on KOS: "from Bob, 2 d ago" (shared to you), "added by you, 3 h ago", or one of your other
 -- characters. (KOS from before 2.38 has no kosBy: its time isn't known – sharing gave it one when it began.)
@@ -7145,12 +7129,12 @@ local Attached
 local function NearbyScale() return ClampScale(db().nearbyScale) end
 local function NearbyWidth() return math.max(160, db().nearbyWidth or NB_W) end
 
-local function ClassColor(class)
+function ClassColor(class)
     local c = class and RAID_CLASS_COLORS and RAID_CLASS_COLORS[class]
     if c then return c.r, c.g, c.b end
     return 0.55, 0.55, 0.55
 end
-local function ClassName(class)
+function ClassName(class)
     if not class then return "" end
     local n = LOCALIZED_CLASS_NAMES_MALE and LOCALIZED_CLASS_NAMES_MALE[class]
     return n or (class:sub(1, 1) .. class:sub(2):lower())
@@ -9119,7 +9103,7 @@ end
 
 -- ---------------------------------------------------------------- guide
 
-local H, Y, G = "|cff4d85b3", "|cffffd100", "|cffaaaaaa"
+local Y, G = "|cffffd100", "|cffaaaaaa"
 -- The guide: short sections, each a heading with a thin line under it.
 local function Step(n, text) return Y .. n .. "|r   " .. text end
 local function Bullet(text) return G .. "•|r  " .. text end
@@ -9629,8 +9613,6 @@ local LV_H = LV_PAD * 2 + LV_ICON
 local LV_BADGES = { ok = "Interface\\RaidFrame\\ReadyCheck-Ready", todo = "Interface\\RaidFrame\\ReadyCheck-NotReady",
     wait = "Interface\\RaidFrame\\ReadyCheck-Waiting" }
 local LV_COLORS = { ok = { 0.25, 0.9, 0.3 }, todo = { 1, 0.2, 0.2 }, wait = { 1, 0.82, 0 }, info = { 0.4, 0.4, 0.4 } }
-local LV_STATUS = { ok = "|cff40ff40You have it|r", todo = "|cffff6060Missing|r", wait = "|cffffd100Soon|r",
-    info = "|cffaaaaaaWorth getting|r" }
 local lv, lvLabel
 local function LevelScale() return ClampScale(db().levelScale) end
 local function LevelWidth(n) return LV_PAD * 2 + n * LV_ICON + math.max(0, n - 1) * LV_GAP end
