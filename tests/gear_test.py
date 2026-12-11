@@ -484,6 +484,26 @@ check(ev('TIPITEM') is None and ev('WatchXGearTip and WatchXGearTip:IsShown()') 
 tl = [str(ev('WatchXGearTip.fs[%d]:GetText()' % i)) for i in range(2, int(ev('#WatchXGearTip.fs')) + 1) if ev('WatchXGearTip.fs[%d]:IsShown()' % i)]
 check(any(t.startswith("Use: Increases") for t in tl) and not any("Sell" in t or "Soulbound" in t or "Sets" in t or "click" in t.lower() for t in tl),
       "…just what it does (its Use: line) – no soulbound, price, sets or clicks (%s)" % tl)
+# its base stats too: "+9 Stamina", armor, damage with its speed, damage per second – in the game's colour, before what
+# it does; not "(2) Set:", not Durability
+ex('''C_TooltipInfo.GetInventoryItem = function(_, slot) return { lines = { { leftText = "Guardian Talisman" }, { leftText = "Soulbound" }, { leftText = "Trinket" },
+    { leftText = "62 Armor", leftColor = { r = 1, g = 1, b = 1 } }, { leftText = "41 - 77 Damage", rightText = "Speed 2.90" },
+    { leftText = "(20.3 damage per second)" }, { leftText = "+9 Stamina", leftColor = { r = 1, g = 1, b = 1 } },
+    { leftText = "+5 Agility", leftColor = { r = 0.12, g = 1, b = 0.12 } }, { leftText = "Durability 45 / 45" },
+    { leftText = "Use: Reduces the range enemies detect you by 10 yds for 15 sec. (15 Min Cooldown)" },
+    { leftText = "(2) Set: +10 Stamina." }, { leftText = "Sell Price:" } } } end''')
+ex('methods.SetTextColor = function(self, r, g, b) self.__tc = { r, g, b } end; methods.GetTextColor = function(self) local c = self.__tc or { 1, 1, 1 } return c[1], c[2], c[3] end')
+ex('NS.Gear.fx = {}; NS.Gear.HideTip(); local b = wornBtn(); b:GetScript("OnEnter")(b)')
+tl = [str(ev('WatchXGearTip.fs[%d]:GetText()' % i)) for i in range(2, int(ev('#WatchXGearTip.fs')) + 1) if ev('WatchXGearTip.fs[%d]:IsShown()' % i)]
+want = ["62 Armor", "41 - 77 Damage   Speed 2.90", "(20.3 damage per second)", "+9 Stamina", "+5 Agility"]
+check(tl[:5] == want and tl[5].startswith("Use: Reduces"), "a trinket's short tooltip: its base stats too, then what it does (%s)" % tl)
+check(not any("Set:" in t or "Durability" in t or "Soulbound" in t for t in tl), "…no set bonus, durability or soulbound")
+check('"Gear & trinkets: the stats in the tooltip"' in open("../UI.lua", encoding="utf-8").read() and "short tooltips with the item's stats" in open("../README.md", encoding="utf-8").read(),
+      "the stats in the tooltip: in What's new and the README")
+check(ev('(select(2, WatchXGearTip.fs[6]:GetTextColor()))') == 1 and ev('(select(1, WatchXGearTip.fs[6]:GetTextColor()))') < 0.5, "…each in the game's colour (an enchant's green)")
+ex('''C_TooltipInfo.GetInventoryItem = function(_, slot) return { lines = { { leftText = "Earthstrike" }, { leftText = "Soulbound" }, { leftText = "Trinket" },
+    { leftText = "Use: Increases your melee and ranged attack power by 280. (2 Min Cooldown)" }, { leftText = "Equipment Sets: test" }, { leftText = "Sell Price:" } } } end
+NS.Gear.fx = {}''')
 ex('NS.db.gearTips = "full"; TIPITEM = nil; local b = wornBtn(); b:GetScript("OnEnter")(b)')
 check(ev('TIPITEM') == True, "…the game's own if you want it")
 ex('NS.db.gearTips = "off"; NS.Gear.HideTip(); local b = wornBtn(); b:GetScript("OnEnter")(b)')

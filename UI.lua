@@ -24092,6 +24092,8 @@ end)() end
 do (function()
     local NEWS = {   -- newest first
         { v = "2.52.6", items = {
+            { "Gear & trinkets: the stats in the tooltip", "Pointing at a trinket or a gear slot, the short tooltip shows the item's stats now – armor, damage and speed, +9 Stamina, resistances – in the game's colours, above what it does and its cooldown.",
+              "Interface\\Icons\\INV_Jewelry_Talisman_07", function() if ns.OpenWindow then ns.OpenWindow("gear") end end },
             { "Side by side with other addons", "An addon that dresses the game anew (its own bars, windows, quest log) and WatchX now share the work instead of one giving way everywhere. Move the game's windows: the few windows such an addon places itself are left to it – the rest (mail, bank, auction house …) you still move, and all of them if it leaves the game's windows to others. Your bags stay where you put them unless it places them itself. A quest shift-clicked in its quest windows goes into your chat line. Square action icons get a square red when out of reach. Combo points find the target's cast bar on every kind of nameplate, also when the bars are sized apart.",
               "Interface\\Icons\\INV_Misc_EngGizmos_01", function() if ns.OpenWindow then ns.OpenWindow("main") end end },
         } },

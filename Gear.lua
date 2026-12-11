@@ -1033,19 +1033,21 @@ local function Starts(t)
         if t:sub(1, #k) == k then return true end
     end
 end
-function G.Effects(id, worn)
-    if not id then return {} end
-    if G.fx[id] then return G.fx[id] end
-    local out = {}
+-- the game's tooltip lines for it (the one worn: as worn – its enchant, its "of the Bear"), nothing shown
+local function TipLines(id, worn)
     local T = C_TooltipInfo
     local ok, data = false, nil
     if T and worn and T.GetInventoryItem then ok, data = pcall(T.GetInventoryItem, "player", worn) end
     if not (ok and type(data) == "table") and T and T.GetItemByID then ok, data = pcall(T.GetItemByID, id) end
-    if ok and type(data) == "table" and type(data.lines) == "table" then
-        for _, line in ipairs(data.lines) do
-            local t = type(line) == "table" and Plain(line.leftText) or nil
-            if type(t) == "string" and Starts(t) then out[#out + 1] = t end
-        end
+    return ok and type(data) == "table" and type(data.lines) == "table" and data.lines or nil
+end
+function G.Effects(id, worn)
+    if not id then return {} end
+    if G.fx[id] then return G.fx[id] end
+    local out = {}
+    for _, line in ipairs(TipLines(id, worn) or {}) do
+        local t = type(line) == "table" and Plain(line.leftText) or nil
+        if type(t) == "string" and Starts(t) then out[#out + 1] = t end
     end
     if #out == 0 then
         local f = (C_Item and C_Item.GetItemSpell) or GetItemSpell
@@ -1060,6 +1062,28 @@ function G.Effects(id, worn)
         end
     end
     if #out > 0 then G.fx[id] = out end   -- (none yet: the game may not have it yet – asked again next time)
+    return out
+end
+-- its base stats: the game's number lines – armor, block, damage (its speed beside it) and damage per second, "+9
+-- Stamina", "+10 Fire Resistance" – in the game's colour for each ({ text, r, g, b }). Not "(2) Set:", not Durability.
+-- The one worn read each time (another of the same name may be "of the Eagle"); the rest kept by item once read.
+G.st = {}
+local function StatLine(t) return t:match("^[%+%-]?%d") ~= nil or t:match("^%(%d+[%.,]%d") ~= nil end
+function G.Stats(id, worn)
+    if not id then return {} end
+    if not worn and G.st[id] then return G.st[id] end
+    local out = {}
+    for _, line in ipairs(TipLines(id, worn) or {}) do
+        local t = type(line) == "table" and Plain(line.leftText) or nil
+        if type(t) == "string" and StatLine(t) then
+            local rt = Plain(line.rightText)
+            if type(rt) == "string" and rt ~= "" then t = t .. "   " .. rt end   -- (a weapon's speed)
+            local c = type(line.leftColor) == "table" and line.leftColor or nil
+            local r, g, b = c and tonumber(Plain(c.r)), c and tonumber(Plain(c.g)), c and tonumber(Plain(c.b))
+            out[#out + 1] = { t, r or 1, g or 1, b or 1 }
+        end
+    end
+    if #out > 0 and not worn then G.st[id] = out end
     return out
 end
 -- Where the game puts its own tooltips – its corner, or where you moved it (Edit Mode): the game places its tooltip
@@ -1144,7 +1168,7 @@ local function LitEdge()
     return Lit()
 end
 -- id: the item (nil: the slot's empty) · worn: the slot it's worn in · lines: { text, r, g, b } after it.
--- Short: the item itself – its name, what it does, its cooldown (no clicks, no price, no sets). The game's: its own
+-- Short: the item itself – its name, its stats, what it does, its cooldown (no clicks, no price, no sets). The game's: its own
 -- tooltip and what a click does. None: nothing.
 function G.Tip(owner, anchor, id, worn, lines, empty)
     local mode = G.TipMode()
@@ -1161,6 +1185,7 @@ function G.Tip(owner, anchor, id, worn, lines, empty)
     end
     local rows = {}
     if id then local r, g, b = Quality(id); rows[1] = { G.Name(id), r, g, b } else rows[1] = { empty or "Empty", 0.6, 0.6, 0.6 } end
+    for _, s in ipairs(G.Stats(id, worn)) do rows[#rows + 1] = { s[1], s[2], s[3], s[4], true } end
     for _, t in ipairs(G.Effects(id, worn)) do rows[#rows + 1] = { t, 0.12, 1, 0.12, true } end
     local left = id and G.Left(id, worn) or 0
     if left > 0 then rows[#rows + 1] = { "Cooldown " .. Clock(left), 1, 0.35, 0.35 } end
@@ -2263,7 +2288,7 @@ function ns.BuildGearSettings()
         refresh[#refresh + 1] = function() prev.Paint() end
         local h = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
         h:SetPoint("LEFT", prev, "RIGHT", 10, 0)
-        h:SetText("when you point at a button · short: its name, what it does, its cooldown")
+        h:SetText("when you point at a button · short: its name, stats, what it does, its cooldown")
         y = y - 30
         -- which trinkets are in the lists (All your trinkets, the swap lists): a list, ticked – a click hides or shows one
         local l2 = page:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
