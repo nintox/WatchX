@@ -2148,6 +2148,16 @@ function G.Slash(rest)
 end
 
 -- ---------------------------------------------------------------- events
+-- The bags' cooldowns change with every spell you cast (their items share its global cooldown), several times at
+-- once: the buttons painted once, a frame later, however many came.
+function G.PaintSoon()
+    if G.paintSoon then return end
+    G.paintSoon = true
+    C_Timer.After(0, function()
+        G.paintSoon = nil
+        if db() and G.On() then ns.Safe("gear", G.Paint) end
+    end)
+end
 local ev = CreateFrame("Frame")
 for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "BAG_UPDATE_DELAYED", "PLAYER_EQUIPMENT_CHANGED", "PLAYER_REGEN_DISABLED",
     "PLAYER_REGEN_ENABLED", "BAG_UPDATE_COOLDOWN", "PLAYER_UNGHOST", "PLAYER_ALIVE", "GET_ITEM_INFO_RECEIVED" }) do
@@ -2193,7 +2203,7 @@ ev:SetScript("OnEvent", function(_, e, a1)
             ns.Safe("gear", G.PutBack); G.BackSoon()
         end
     elseif e == "BAG_UPDATE_COOLDOWN" then
-        ns.Safe("gear", G.Paint)
+        G.PaintSoon()
     elseif e == "MODIFIER_STATE_CHANGED" then   -- (Shift with the mouse on a button: its list, with Lists only with Shift)
         if G.hover and (a1 == "LSHIFT" or a1 == "RSHIFT") then ns.Safe("gear", G.ShiftDown) end
     elseif e == "CVAR_UPDATE" then   -- ("cast on key down" changed: the keys' buttons on that edge)

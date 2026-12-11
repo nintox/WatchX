@@ -124,8 +124,15 @@ for _, o in ipairs(PL.FX) do PL.FX_OK[o[1]] = true end
 for _, o in ipairs(PL.FC) do PL.FC_OK[o[1]] = true end
 local OWN = { pots = { 0.25, 0.85, 1 }, cds = { 1, 0.25, 0.2 }, buffs = { 0.35, 1, 0.45 }, cc = { 1, 0.25, 0.2 } }
 local GOLD = { 1, 0.8, 0.25 }
+local picked = {}   -- (each colour's three numbers, made once – read for every icon drawn)
 local function Picked(v)
-    for _, c in ipairs(PL.FC) do if c[1] == v and c[3] then return { c[3], c[4], c[5] } end end
+    local p = picked[v]
+    if p == nil then
+        p = false
+        for _, c in ipairs(PL.FC) do if c[1] == v and c[3] then p = { c[3], c[4], c[5] } break end end
+        picked[v] = p
+    end
+    return p or nil
 end
 -- a group's effect and colour: yours, or as it's always been
 function PL.FxOf(name)
@@ -134,11 +141,23 @@ function PL.FxOf(name)
 end
 -- b: one icon; name: its group; size: its size; round: a round picture (the class icon); own: its normal edge colour
 -- (the class's); hot: an important one (a potion you've marked to glow) – a pulsing glow whatever's picked.
+-- Drawn again only when something it's drawn from has changed (the group's place and look, the size, the colour):
+-- nameplates are redrawn many times a second in a fight, the same icon the same way.
 function PL.Effect(b, name, size, round, own, hot)
+    local L, s = PL.Get(name), tonumber(size) or 22
+    local k = b.wxFxKey
+    if k and k[1] == L and k[2] == s and k[3] == round and k[4] == own and k[5] == hot and k[6] == b.glow then
+        return PL.Pulse(b)
+    end
+    PL.Draw(b, name, s, round, own, hot)
+    if not k then k = {}; b.wxFxKey = k end
+    k[1], k[2], k[3], k[4], k[5], k[6] = L, s, round, own, hot, b.glow
+    return PL.Pulse(b)
+end
+function PL.Draw(b, name, s, round, own, hot)
     local fx, fc = PL.FxOf(name)
     local pick = Picked(fc)
     local ec, gc = pick or own or OWN[name] or GOLD, pick or GOLD
-    local s = tonumber(size) or 22
     local e = b.edge
     if not e then
         e = b:CreateTexture(nil, "BACKGROUND", nil, -2)
@@ -180,8 +199,11 @@ function PL.Effect(b, name, size, round, own, hot)
         g:SetVertexColor(gc[1], gc[2], gc[3], 1)
         g:SetShown(glow)
     end
-    local ag = b.glowAnim
-    if ag then
+end
+-- its pulse going (or stopped), as it should be
+function PL.Pulse(b)
+    local ag, g = b.glowAnim, b.glow
+    if ag and g then
         if b.pulse then
             if not (ag.IsPlaying and ag:IsPlaying()) then ag:Play() end
         else
@@ -295,9 +317,15 @@ end
 
 -- One icon of a group on a nameplate: from its health bar – or, a nameplate without one (another addon's), from the
 -- plate, where the game's bar would be. Returns the group's place (its size: .s).
+-- (moved only when it would go somewhere else)
 function PL.Place(b, name, i, n, bar, plate)
     local L = PL.All()[name]
-    local dx = L.x + PL.IconOffset(L.g, i or 1, n or 1, L.s)
+    i, n = i or 1, n or 1
+    local k = b.wxPlace
+    if k and k[1] == L and k[2] == i and k[3] == n and k[4] == bar and k[5] == plate then return L end
+    if not k then k = {}; b.wxPlace = k end
+    k[1], k[2], k[3], k[4], k[5] = L, i, n, bar, plate
+    local dx = L.x + PL.IconOffset(L.g, i, n, L.s)
     b:SetSize(L.s, L.s)
     b:ClearAllPoints()
     if bar then

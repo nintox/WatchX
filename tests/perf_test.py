@@ -130,6 +130,28 @@ COMBAT = true; fire("PLAYER_REGEN_DISABLED")''')
 check(ev('NTICK') == 0, "procs and buff icons off: no look 4 times a second in a fight (%s)" % ev('NTICK'))
 ex('COMBAT = false; fire("PLAYER_REGEN_ENABLED"); NS.db.procs = true; NTICK = 0; COMBAT = true; fire("PLAYER_REGEN_DISABLED"); COMBAT = false; fire("PLAYER_REGEN_ENABLED")')
 check(ev('NTICK') >= 1, "…procs on: looked at in a fight")
+# 13) an icon on a nameplate drawn again just as it was: not moved or coloured again (only when its place or look changes)
+ex('''local PL = NS.PlateLayout
+local b, bar = CreateFrame("Frame", nil, UIParent), CreateFrame("Frame", nil, UIParent)
+NSP = 0; local sp = methods.SetPoint; methods.SetPoint = function(...) NSP = NSP + 1 return sp(...) end
+local function Draw() PL.Effect(b, "buffs", PL.Place(b, "buffs", 1, 2, bar).s) end
+Draw(); FIRST = NSP; NSP = 0
+for i = 1, 5 do Draw() end; AGAIN = NSP; NSP = 0
+NSP = 0; PL.Changed(); Draw(); MOVED = NSP
+NSP = 0; Draw(); PL.Place(b, "buffs", 2, 2, bar); SECOND = NSP
+methods.SetPoint = sp''')
+check(ev('FIRST') > 0 and ev('AGAIN') == 0, "a plate icon drawn again as it was: not moved again (%s, then %s)" % (ev('FIRST'), ev('AGAIN')))
+check(ev('MOVED') > 0 and ev('SECOND') > 0, "…moved when its place changes (%s, %s)" % (ev('MOVED'), ev('SECOND')))
+# 14) your bags' cooldowns changing several times at once (every spell you cast): Gear's buttons painted once
+ex('''NPAINT = 0; local gp = NS.Gear.Paint; NS.Gear.Paint = function(...) NPAINT = NPAINT + 1 return gp(...) end
+NS.db.gearOn = true; for i = 1, 4 do fire("BAG_UPDATE_COOLDOWN") end; BEFORE = NPAINT; tick(0.1); NS.Gear.Paint = gp''')
+check(ev('BEFORE') == 0 and ev('NPAINT') == 1, "bag cooldowns changing 4 times at once: Gear painted once (%s, %s)" % (ev('BEFORE'), ev('NPAINT')))
+# 15) an enemy noted many times in one second (his plate, his auras, his casts): looked up once
+ex('''UnitIsDead = UnitIsDead or function() return false end; tick(2); NREC = 0; local er = NS.EnemyRecord; NS.EnemyRecord = function(...) NREC = NREC + 1 return er(...) end
+for i = 1, 4 do fire("NAME_PLATE_UNIT_ADDED", "nameplate1") end; ONCE = NREC
+tick(1.1); fire("NAME_PLATE_UNIT_ADDED", "nameplate1"); NEXT = NREC; NS.EnemyRecord = er''')
+check(ev('ONCE') == 1, "an enemy seen 4 times in a second: his record looked up once (%s)" % ev('ONCE'))
+check(ev('NEXT') == 2, "…again the next second (%s)" % ev('NEXT'))
 print("    (eating reads in a fight: %s)" % eat_in)
 check(eat_in == 0, "a fight: no buff reads for eating with nothing of it shown")
 

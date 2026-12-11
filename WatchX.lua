@@ -1216,6 +1216,12 @@ local function NoteNearby(unit)
     if e and now - (e.last or 0) > NearbyKeep() then   -- gone a while (the list may not have been looked at): new again
         ns.nearby[key], e = nil, nil
     end
+    -- already noted this second (a battleground: his plate, his auras, his casts – many times a second): the rest of
+    -- it (his guild, race, where you were, KOS) waits for the next
+    if e and e.last == now then
+        if Plain(UnitIsUnit(unit .. "target", "player")) == true then e.targetingMe = now end
+        return key
+    end
     if not e then
         e = { key = key, name = display, first = first, firstSeen = now }
         ns.nearby[key] = e

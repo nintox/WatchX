@@ -205,6 +205,7 @@ function M.Show(unit)
         PL.Place(f, "ranged", 1, 1, bar, plate)
         f.on, f.at = nil, nil   -- (back to normal: placed by its name again)
     else
+        f.wxPlace = nil   -- (placed by its name: PL.Place moves it again next time)
         Place(f, name, bar, plate)
     end
     f.kind = kind
