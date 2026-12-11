@@ -24069,6 +24069,10 @@ end)() end
 -- Every new feature gets a line here, and a tick in the setup guide.
 do (function()
     local NEWS = {   -- newest first
+        { v = "2.52.4", items = {
+            { "Chat: your party and raid stand out", "Your party's or raid's chat on the left has a picture of its own now, as your guild's has its tabard – a party's, and a raid's (or the dungeon finder's group). Both have a stripe in their colour down the left and the row tinted in it – your guild green, a party blue, a raid orange – so they never blend in with the whispers under them.",
+              "Interface\\Icons\\INV_Misc_GroupNeedMore", function() if ns.Whispers then ns.Whispers.Open() end end },
+        } },
         { v = "2.52.3", items = {
             { "Chat: you see when you're writing", "Press Enter in the chat and the line you write in lights up in the talk's colour – a whisper's pink, your guild's green, Battle.net's blue, your party's or raid's – its edge bright and thick, your words in that colour, \"Writing – Enter sends\" while it's empty. Enter again: sent, the line quiet, and W A S D walk you again.",
               "Interface\\Icons\\INV_Letter_15", function() if ns.Whispers then ns.Whispers.Open() end end },

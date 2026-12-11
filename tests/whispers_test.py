@@ -576,6 +576,17 @@ check("1 new in your party's chat" in TIPG, "…point at the icon: your party's 
 ex('W.Paint()')
 r = ev('rows()').split(",")
 check(r[0] == "Night Watch" and r[1] == "Party*" and ev('WatchXWhispers.rows[2].tint:IsShown()'), "on top under your guild's chat, its own tint (%s)" % r[:3])
+# your group's picture, as your guild has its tabard; both a stripe in their colour down the left – never a whisper
+ex('methods.SetColorTexture = function(self, r, g, b, a) self.__ct = { r, g, b, a } end; W.Paint()')
+def ct(x): return [round(v, 2) for v in ev('(function() local c = %s.__ct return { c[1], c[2], c[3], c[4] } end)()' % x).values()]
+check(ev('WatchXWhispers.rows[2].av.icon:GetTexture()') == "Interface\\Icons\\INV_Misc_GroupNeedMore" and ev('WatchXWhispers.rows[2].av.icon:IsShown()')
+      and ev('WatchXWhispers.rows[2].av.letter:GetText()') == "", "…a party's picture (as your guild has its tabard) – not a letter")
+check(ev('WatchXWhispers.rows[2].stripe:IsShown()') and ct('WatchXWhispers.rows[2].stripe') == [0.45, 0.5, 1, 0.95] and ct('WatchXWhispers.rows[2].tint') == [0.45, 0.5, 1, 0.13],
+      "…a party's blue down its left, the row tinted it (%s)" % ct('WatchXWhispers.rows[2].stripe'))
+check(ev('WatchXWhispers.rows[1].stripe:IsShown()') and ct('WatchXWhispers.rows[1].stripe') == [0.25, 0.9, 0.3, 0.95], "…your guild's green down its left")
+check(ev('(function() local n = 0 for _, r in ipairs(WatchXWhispers.rows) do if r:IsShown() and r.kind == "talk" then n = n + 1; if r.stripe:IsShown() or r.tint:IsShown() then return -1 end end end return n end)()') > 0,
+      "…a whisper's row: none – the two stand out from them")
+ex('methods.SetColorTexture = nil')
 ex('click("Party")')
 t = ev('talk()')
 check(ev('W.sel') == "#group" and "pull in 5" in t and "Emoji" in t and "You|r: rdy" in t and "4 in it" in ev('WatchXWhispers.sub:GetText()'),
@@ -585,10 +596,14 @@ ex('enter("omw")')
 check(ev('SENT[#SENT][2]') == "PARTY" and ev('SENT[#SENT][1]') == "omw", "…Enter: to your party")
 ex('INRAID = true; NOW = NOW + 5; fire("CHAT_MSG_RAID_WARNING", "STACK", "Ane-Lys", "", "", "", "", 0, 0, "", 0, 202, ""); W.Paint()')
 check("Raid" in ev('WatchXWhispers.head:GetText()') and "12 in it" in ev('WatchXWhispers.sub:GetText()') and "STACK" in ev('talk()'), "a raid: its name, its warning in it")
+check(ev('WatchXWhispers.av.icon:GetTexture()') == "Interface\\Icons\\INV_Misc_GroupLooking" and ev('WatchXWhispers.rows[2].av.icon:GetTexture()') == "Interface\\Icons\\INV_Misc_GroupLooking",
+      "…a raid's own picture, up top and on the left")
 ex('enter("ok")')
 check(ev('SENT[#SENT][2]') == "RAID", "…Enter: to your raid")
 ex('INGROUP, INRAID = false, false; NOW = NOW + 7200; W.sel = nil; W.Paint()')
 check(ev('row("Party / Raid") ~= nil') and "Not in a group" in ev('row("Party / Raid").prev:GetText()'), "out of a group (an hour after its last line): still there, \"Not in a group\"")
+check(ev('row("Party / Raid").av.icon:GetTexture()') == "Interface\\Icons\\INV_Misc_GroupNeedMore" and ev('row("Party / Raid").av:GetAlpha()') < 0.6
+      and ev('row("Party / Raid").stripe:IsShown()'), "…the party's picture faded, its stripe still there")
 ex('NS.db.whispersGroup = false; INGROUP = true; fire("CHAT_MSG_PARTY", "x", "Ane-Lys", "", "", "", "", 0, 0, "", 0, 203, "")')
 check(ev('#W.GroupLog().lines') == 3 and ev('W.GroupTab()') is False, "switched off: not kept, not there")
 ex('NS.db.whispersGroup = nil; INGROUP = false; NOW = NOW - 7200 - 15')
@@ -778,10 +793,13 @@ news3 = ui[ui.index('{ v = "2.52.3"'):ui.index('{ v = "2.52.2"')]
 check("Chat: opens on who wrote to you last – and a reply key" in news3 and "Reply key" in news3, "What's new 2.52.3: opens on who wrote last, the reply key")
 check("a reply key: Settings > Chat" in ui, "the setup guide: the keys")
 check("Chat: you see when you're writing" in news3, "What's new 2.52.3: the line lit while you write")
+news4 = ui[ui.index('{ v = "2.52.4"'):ui.index('{ v = "2.52.3"')]
+check("Chat: your party and raid stand out" in news4, "What's new 2.52.4: your party's and raid's picture, their stripe")
 readme = open(ROOT + "README.md", encoding="utf-8").read()
 check("Chat window" in readme and "Twemoji" in readme, "README (and the emoji's credit)")
 check("opens on who wrote to you last" in readme and "a reply key" in readme, "README: who wrote last, the reply key")
 check("lit in the talk's colour while you do" in readme, "README: the line lit while you write")
+check("with a picture of its own" in readme, "README: your group's picture")
 codes = list(ev('(function() local t = {} for i, e in ipairs(W.EMOJI) do t[i] = e[1] end return t end)()').values())
 check(os.path.exists(ROOT + "Media/Emoji/LICENSE.txt") and all(os.path.exists(ROOT + "Media/Emoji/%s.tga" % c) for c in codes),
       "every emoji's picture there (%d), and its licence" % len(codes))

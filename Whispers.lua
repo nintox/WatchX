@@ -796,6 +796,13 @@ local BN_HEX = "|cff82c5ff"             -- (Battle.net's blue)
 local ROUND = "Interface\\CharacterFrame\\TempPortraitAlphaMask"   -- (a round white disc)
 local CIRCLES = "Interface\\TargetingFrame\\UI-Classes-Circles"
 local GUILD_ICON = "Interface\\Icons\\INV_Shirt_GuildTabard_01"
+-- your group's picture, as your guild has its tabard: a party's, a raid's (an instance group's – the dungeon finder's)
+local GROUP_ICON = { Party = "Interface\\Icons\\INV_Misc_GroupNeedMore", Raid = "Interface\\Icons\\INV_Misc_GroupLooking",
+    Instance = "Interface\\Icons\\INV_Misc_GroupLooking" }
+W.GROUP_ICON = GROUP_ICON
+-- the guild's and your group's own colour (their rows' stripe and tint): your guild green, a party blue, a raid orange
+local ROOM_RGB = { guild = { 0.25, 0.9, 0.3 }, Party = { 0.45, 0.5, 1 }, Raid = { 1, 0.5, 0 }, Instance = { 1, 0.5, 0 } }
+W.ROOM_RGB = ROOM_RGB
 -- Battle.net's own logo, the game's: the first this client has (an atlas, or a file) – none: their letter
 local BN_ATLASES = { "Battlenet-ClientIcon-App", "Battlenet-ClientIcon-BSAp" }
 local BN_FILES = { "Interface\\FriendsFrame\\Battlenet-Battleneticon", "Interface\\ChatFrame\\UI-ChatIcon-Battlenet" }
@@ -1003,6 +1010,10 @@ local function SetAvatar(a, kind, name, cls, state, off)
     if kind == "guild" and a.round then
         a.disc:SetVertexColor(0.1, 0.35, 0.12, 1)
         a.icon:SetTexture(GUILD_ICON)
+        a.icon:Show()
+    elseif kind == "group" and a.round then   -- (out of a group: the party's, faded)
+        a.disc:SetVertexColor(0.12, 0.14, 0.35, 1)
+        a.icon:SetTexture(GROUP_ICON[name] or GROUP_ICON.Party)
         a.icon:Show()
     elseif co then
         a.disc:SetVertexColor(0, 0, 0, 1)
@@ -1231,8 +1242,15 @@ local function PaintList(entries)
         else
             local on = e.k == W.sel
             row.sel:SetShown(on); row.bar:SetShown(on)
-            row.tint:SetShown(e.kind == "guild" or e.kind == "group")
-            if e.kind == "group" then row.tint:SetColorTexture(0.45, 0.5, 1, 0.07) else row.tint:SetColorTexture(0.25, 0.9, 0.3, 0.07) end
+            -- your guild's and your group's chat: their colour – a stripe on the left, the row tinted (not a whisper's)
+            local room = e.kind == "guild" or e.kind == "group"
+            local rc = ROOM_RGB[e.kind == "guild" and "guild" or GroupKind()] or ROOM_RGB.Party
+            local dim = e.kind == "group" and not W.InGroup()
+            row.tint:SetShown(room); row.stripe:SetShown(room)
+            if room then
+                row.tint:SetColorTexture(rc[1], rc[2], rc[3], dim and 0.05 or 0.13)
+                row.stripe:SetColorTexture(rc[1], rc[2], rc[3], dim and 0.35 or 0.95)
+            end
             row.mark:SetText(""); row.when:SetText(""); row.prev:SetText("")
             row.prev:SetTextColor(0.55, 0.55, 0.55)
             local star = W.IsFav(e.k) and STAR or ""
@@ -1598,9 +1616,13 @@ MakeRow = function(f, i)
     row:SetHeight(ROW_H)
     Place(row, i, f.pins or 0)
     row:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-    row.tint = Tex(row, "BACKGROUND", 0.25, 0.9, 0.3, 0.07, -1)   -- (your guild's chat: a green tint)
+    row.tint = Tex(row, "BACKGROUND", 0.25, 0.9, 0.3, 0.13, -1)   -- (your guild's chat: a green tint – your group's its own)
     row.tint:SetAllPoints()
     row.tint:Hide()
+    row.stripe = Tex(row, "BORDER", 0.25, 0.9, 0.3, 0.95)   -- (their colour down the left – the gold one over it, picked)
+    row.stripe:SetPoint("TOPLEFT", row, "TOPLEFT", 0, 0); row.stripe:SetPoint("BOTTOMLEFT", row, "BOTTOMLEFT", 0, 0)
+    row.stripe:SetWidth(3)
+    row.stripe:Hide()
     row.sel = Tex(row, "BACKGROUND", e[1], e[2], e[3], 0.16)
     row.sel:SetAllPoints()
     row.bar = Tex(row, "ARTWORK", 1, 0.82, 0, 1)
@@ -1889,7 +1911,7 @@ local function Build()
     line:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", PAD + LIST_W + 5, BOTTOM)
     line:SetWidth(1)
     f.rows = {}
-    f.pinLine = Tex(left, "ARTWORK", e[1], e[2], e[3], 0.45)
+    f.pinLine = Tex(left, "ARTWORK", e[1], e[2], e[3], 0.7)
     f.pinLine:SetHeight(1)
     f.pinLine:Hide()
     f.none = f:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
