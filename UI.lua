@@ -24070,6 +24070,8 @@ end)() end
 do (function()
     local NEWS = {   -- newest first
         { v = "2.52.3", items = {
+            { "Chat: you see when you're writing", "Press Enter in the chat and the line you write in lights up in the talk's colour – a whisper's pink, your guild's green, Battle.net's blue, your party's or raid's – its edge bright and thick, your words in that colour, \"Writing – Enter sends\" while it's empty. Enter again: sent, the line quiet, and W A S D walk you again.",
+              "Interface\\Icons\\INV_Letter_15", function() if ns.Whispers then ns.Whispers.Open() end end },
             { "Chat: opens on who wrote to you last – and a reply key", "Open the chat and it's on who wrote to you last – a whisper you haven't read first, or one that came while it was shut (nothing new: where you left it). A reply key too: press it and the chat opens on who wrote last, the line ready to write in – Enter sends. Set it in Settings > Chat: Reply key (click, press the key), or the game's Key Bindings > AddOns > WatchX.",
               "Interface\\Icons\\INV_Letter_15", function() if ns.OpenWindow then ns.OpenWindow("whispers") end end },
         } },

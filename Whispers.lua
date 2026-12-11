@@ -909,6 +909,18 @@ local function GroupKind()
 end
 local GROUP_HEX = { Party = "|cffaaaaff", Raid = "|cffff7f00", Instance = "|cffff7f00" }
 local function GroupHex() return GROUP_HEX[GroupKind()] or "|cffaaaaff" end
+-- the line's colour while you write in it: the talk's own, as the game's chat has it – a whisper pink, Battle.net's
+-- blue, your guild's green, your party's / raid's / instance group's
+function W.WriteColor(k)
+    k = k or W.sel
+    if k == W.GUILD then return ChatColor("GUILD", { 0.25, 1, 0.25 }) end
+    if k == W.GROUP then
+        local ch = W.InGroup() and W.GroupChannel() or "PARTY"
+        return ChatColor(ch, ch == "PARTY" and { 0.67, 0.67, 1 } or { 1, 0.5, 0 })
+    end
+    if W.IsBN(k) then return ChatColor("BN_WHISPER_INFORM", { 0, 1, 0.96 }) end
+    return ChatColor("WHISPER_INFORM", { 1, 0.5, 1 })
+end
 local function MOTD()
     if not GetGuildRosterMOTD then return nil end
     local ok, m = pcall(GetGuildRosterMOTD)
@@ -1339,6 +1351,7 @@ function W.Paint()
     elseif W.sel then local c = W.Find(W.sel); if c then c.unread = 0 end end
     PaintList(entries)
     PaintTalk()
+    if win.bar and win.bar.lit and win.Lit then win.Lit(true) end   -- (another talk while you write: its colour)
     W.RefreshButton()
 end
 -- something changed: the window again a moment later (once, however much changed); the icon's number now
@@ -1975,7 +1988,10 @@ local function Build()
         if side[3] then t:SetHeight(1) else t:SetWidth(1) end
         bar.edges[#bar.edges + 1] = t
     end
-    local function Lit(on) for _, t in ipairs(bar.edges) do t:SetColorTexture(e[1], e[2], e[3], on and 0.9 or 0.35) end end
+    local glow = Tex(bar, "BACKGROUND", 1, 1, 1, 0, 1)   -- (while you write: the talk's colour through the bar)
+    glow:SetAllPoints()
+    glow:Hide()
+    bar.glow = glow
     f.bar = bar
     local send = K.Button(bar, "Send", 54, 22)
     send:SetPoint("RIGHT", bar, "RIGHT", -5, 0)
@@ -2004,12 +2020,35 @@ local function Build()
     input.hint:SetJustifyH("LEFT")
     input.hint:SetWordWrap(false)
     input.hint:SetText("Enter: write here")
+    input.live = input:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")   -- (while you write, nothing yet)
+    input.live:SetPoint("RIGHT", input, "RIGHT", -2, 0)
+    input.live:SetText("Writing – Enter sends")
+    input.live:Hide()
+    -- writing (the keys the chat's): the bar in the talk's colour – its edge thick and bright, the bar tinted, your
+    -- words in it; else its thin quiet edge, white words
+    local function Lit(on)
+        local c = on and W.WriteColor() or e
+        for i, t in ipairs(bar.edges) do
+            t:SetColorTexture(c[1], c[2], c[3], on and 1 or 0.35)
+            if i <= 2 then t:SetHeight(on and 2 or 1) else t:SetWidth(on and 2 or 1) end
+        end
+        glow:SetColorTexture(c[1], c[2], c[3], 0.22)
+        glow:SetShown(on and true or false)
+        input:SetTextColor(on and c[1] or 1, on and c[2] or 1, on and c[3] or 1)
+        input.live:SetTextColor(c[1], c[2], c[3], 0.75)
+        input.live:SetShown((on and input:GetText() == "") and true or false)
+        bar.lit = on and true or nil
+    end
+    f.Lit = Lit
     local function Go(self)
         local text = self:GetText()
         local c = W.sel and W.Find(W.sel)
         if W.Send(c and c.to or W.sel, text) then self:SetText("") end
     end
-    input:SetScript("OnTextChanged", function(self) self.hint:SetShown(self:GetText() == "" and not self:HasFocus()) end)
+    input:SetScript("OnTextChanged", function(self)
+        self.hint:SetShown(self:GetText() == "" and not self:HasFocus())
+        self.live:SetShown(self:GetText() == "" and bar.lit == true)
+    end)
     input:SetScript("OnEditFocusGained", function(self) self.hint:Hide(); Lit(true) end)
     input:SetScript("OnEditFocusLost", function(self) self.hint:SetShown(self:GetText() == ""); Lit(false) end)
     input:SetScript("OnEscapePressed", function(self) self:ClearFocus(); f:Hide() end)   -- (one Esc: out of the chat)

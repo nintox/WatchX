@@ -406,6 +406,29 @@ ex('InCombatLockdown = function() return false end; fire("PLAYER_REGEN_ENABLED")
 check(ev('OVR.ENTER') == "WatchXChatEnter", "…after it: Enter the line's")
 ex('WatchXWhispers:Hide(); W.Open("Kari-Heal", true)')
 check(ev('FOCUS == WatchXWhispersInput'), "/wx w Name (to write to them): the line at once")
+# writing: the line in the talk's colour – its edge thick and bright, the bar tinted, your words in it; else quiet
+ex('''methods.SetColorTexture = function(self, r, g, b, a) self.__ct = { r, g, b, a } end
+methods.SetTextColor = function(self, r, g, b, a) self.__tc = { r, g, b, a } end
+local i = WatchXWhispersInput; i:SetText(""); i:GetScript("OnEditFocusGained")(i)''')
+def col(x): return [round(v, 2) for v in ev('(function() local c = %s return { c[1], c[2], c[3], c[4] or 1 } end)()' % x).values()]
+check(ev('WatchXWhispers.bar.glow:IsShown()') and col('WatchXWhispers.bar.glow.__ct') == [1, 0.5, 1, 0.22],
+      "writing to Kari: the bar tinted a whisper's pink (%s)" % col('WatchXWhispers.bar.glow.__ct'))
+check(col('WatchXWhispers.bar.edges[1].__ct') == [1, 0.5, 1, 1] and ev('WatchXWhispers.bar.edges[1]:GetHeight()') == 2 and ev('WatchXWhispers.bar.edges[3]:GetWidth()') == 2,
+      "…its edge pink, bright and thick")
+check(col('WatchXWhispersInput.__tc')[:3] == [1, 0.5, 1] and ev('WatchXWhispersInput.live:IsShown()') and "Writing" in ev('WatchXWhispersInput.live:GetText()'),
+      "…your words pink, \"Writing – Enter sends\" on the empty line")
+ex('local i = WatchXWhispersInput; i:SetText("hi"); i:GetScript("OnTextChanged")(i)')
+check(not ev('WatchXWhispersInput.live:IsShown()'), "…a word in it: that gone")
+ex('W.sel = W.GUILD; W.Paint()')
+check(col('WatchXWhispers.bar.glow.__ct') == [0.25, 1, 0.25, 0.22] and col('WatchXWhispers.bar.edges[2].__ct') == [0.25, 1, 0.25, 1], "…your guild's chat while writing: its green")
+ex('W.sel = "BN:Mona#1234"; W.Paint()')
+check(col('WatchXWhispers.bar.glow.__ct')[:3] == [0, 1, 0.96], "…a Battle.net friend: Battle.net's blue")
+ex('local i = WatchXWhispersInput; i:SetText(""); FOCUS = nil; i:GetScript("OnEditFocusLost")(i)')
+check(not ev('WatchXWhispers.bar.glow:IsShown()') and col('WatchXWhispers.bar.edges[1].__ct')[3] == 0.35
+      and ev('WatchXWhispers.bar.edges[1]:GetHeight()') == 1 and ev('WatchXWhispers.bar.edges[4]:GetWidth()') == 1
+      and col('WatchXWhispersInput.__tc')[:3] == [1, 1, 1] and not ev('WatchXWhispersInput.live:IsShown()'),
+      "Enter (the keys back): the bar quiet again – a thin dim edge, white words")
+ex('methods.SetColorTexture = nil; methods.SetTextColor = nil; W.sel = "Kari-Heal"')
 ex('WatchXWhispersInput:ClearFocus(); WatchXWhispers:Hide(); W.Open()')
 tipped = ev('(function() local got; local o = GameTooltip.SetHyperlink; GameTooltip.SetHyperlink = function(self, l) got = l end; WatchXWhispers.msg:GetScript("OnHyperlinkEnter")(WatchXWhispers.msg, "item:19019", "x"); GameTooltip.SetHyperlink = o; return got end)()')
 check(tipped == "item:19019", "point at an item's link: its tooltip")
@@ -754,9 +777,11 @@ check('ns.Whispers.Open(who, true)' in ui, "the Good card's Whisper: the window,
 news3 = ui[ui.index('{ v = "2.52.3"'):ui.index('{ v = "2.52.2"')]
 check("Chat: opens on who wrote to you last – and a reply key" in news3 and "Reply key" in news3, "What's new 2.52.3: opens on who wrote last, the reply key")
 check("a reply key: Settings > Chat" in ui, "the setup guide: the keys")
+check("Chat: you see when you're writing" in news3, "What's new 2.52.3: the line lit while you write")
 readme = open(ROOT + "README.md", encoding="utf-8").read()
 check("Chat window" in readme and "Twemoji" in readme, "README (and the emoji's credit)")
 check("opens on who wrote to you last" in readme and "a reply key" in readme, "README: who wrote last, the reply key")
+check("lit in the talk's colour while you do" in readme, "README: the line lit while you write")
 codes = list(ev('(function() local t = {} for i, e in ipairs(W.EMOJI) do t[i] = e[1] end return t end)()').values())
 check(os.path.exists(ROOT + "Media/Emoji/LICENSE.txt") and all(os.path.exists(ROOT + "Media/Emoji/%s.tga" % c) for c in codes),
       "every emoji's picture there (%d), and its licence" % len(codes))
