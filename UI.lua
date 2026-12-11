@@ -1687,6 +1687,17 @@ do
         { "main", "WatchX", icon = LOGO, tip = "Every part of WatchX on one page, each with its switch – and the look, sizes, phone alerts" },
         { "alerts", "Alerts & scan", icon = "INV_Misc_Spyglass_03", on = function() return D().scanOn ~= false end,
           tip = "The rare scan (rares and names you add), alerts on your screen and phone, sounds" },
+        { group = "PVP" },
+        { "enemies", "Enemies list", icon = "INV_BannerPVP_02", on = function() return D().nearby and true or false end,
+          tip = "The enemy players around you, the warning cards, stealth" },
+        { "plates", "Nameplates", icon = "INV_Misc_Head_Human_01", on = function() return D().plateIcons == true end,
+          tip = "Class, healer and KOS icons over enemy players' nameplates" },
+        { "enemycds", "Enemy cooldowns", icon = "INV_Misc_PocketWatch_01", on = function() return D().enemyCds ~= false end,
+          tip = "The big cooldowns enemy players have used, each until it's back" },
+        { "kos", "KOS & bounties", icon = "INV_Misc_Bone_HumanSkull_01",
+          tip = "Kill on sight, WANTED bounties shared with your guild and friends, the Killboard" },
+        { "planner", "PvP planner", icon = "INV_Misc_Note_01", tip = "Your PvP gear and what you still need for it" },
+        { "avoid", "Avoid & Good", icon = "Ability_Rogue_Sprint", tip = "Players you'd rather not meet – warned when they're near; and the ones you'd gladly play with again" },
         { group = "YOUR BARS" },
         { "resources", "Health & power", icon = "INV_Potion_51", on = function() return D().resBar == true end,
           tip = "Your health and mana mid-screen: the mana tick, the 5-second rule, what a spell will cost" },
@@ -1713,17 +1724,6 @@ do
           only = function() return select(2, UnitClass("player")) == "MAGE" end },
         { "restock", "Restock", icon = "INV_Misc_Bag_10", on = function() return D().restockOn == true end,
           tip = "Your reagents, poisons and more, bought up to your max at a vendor" },
-        { group = "PVP" },
-        { "enemies", "Enemies list", icon = "INV_BannerPVP_02", on = function() return D().nearby and true or false end,
-          tip = "The enemy players around you, the warning cards, stealth" },
-        { "plates", "Nameplates", icon = "INV_Misc_Head_Human_01", on = function() return D().plateIcons == true end,
-          tip = "Class, healer and KOS icons over enemy players' nameplates" },
-        { "enemycds", "Enemy cooldowns", icon = "INV_Misc_PocketWatch_01", on = function() return D().enemyCds ~= false end,
-          tip = "The big cooldowns enemy players have used, each until it's back" },
-        { "kos", "KOS & bounties", icon = "INV_Misc_Bone_HumanSkull_01",
-          tip = "Kill on sight, WANTED bounties shared with your guild and friends, the Killboard" },
-        { "planner", "PvP planner", icon = "INV_Misc_Note_01", tip = "Your PvP gear and what you still need for it" },
-        { "avoid", "Avoid & Good", icon = "Ability_Rogue_Sprint", tip = "Players you'd rather not meet – warned when they're near; and the ones you'd gladly play with again" },
         { group = "LEVELING" },
         { "level", "XP boosts", icon = "Spell_Nature_Sleep", on = function() return D().levelHelper ~= false end,
           tip = "Rested, XP food, the sleeping bag and more – below max level" },
@@ -1735,10 +1735,9 @@ do
           tip = "A new rank learned: put it on your action bars?" },
         { "journal", "Journal", icon = "INV_Misc_Book_11", on = function() return D().journalRuns ~= false or D().journalGold ~= false end,
           tip = "Your dungeon runs – time, loot, gold, XP, how many this hour – and every copper in and out" },
-        { group = "GUILD" },
+        { group = "GUILD & CHAT" },
         { "guildmap", "Guild on the map", icon = "INV_Misc_Map_01", on = function() return D().guildMap ~= false end,
           tip = "Guild members with WatchX as dots on your map, and you on theirs" },
-        { group = "CHAT" },
         { "whispers", "Chat", icon = "INV_Letter_15", on = function() return D().whispersOn ~= false end,
           tip = "Your whispers, your guild's chat and your friends in one window – an icon on screen to open it, emoji" },
     }
@@ -1925,7 +1924,7 @@ do
         end
         local made = nav:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
         made:SetPoint("BOTTOMLEFT", nav, "BOTTOMLEFT", 12, 10)
-        made:SetText("/wx · /wx help")
+        made:SetText("/wx setup · /wx commands")
         content = CreateFrame("Frame", nil, win)
         content:SetPoint("TOPLEFT", nav, "TOPRIGHT", 6, -2)
         content:SetPoint("BOTTOMRIGHT", win, "BOTTOMRIGHT", -8, 8)
@@ -2438,6 +2437,22 @@ local function BuildSettings()
     end
     local function openAlerts() ns.OpenAlertSettings() end
 
+    section("PVP")
+    module("Enemies list", "the enemy players around you, KOS, avoid list, stealth warnings",
+        function() return db().nearby end, function(v) ns.SetNearby(v) end, function() ns.OpenNearbySettings() end)
+    module("Nameplates", "class, healer and KOS icons over enemy players' heads",
+        function() return db().plateIcons == true end, function(v) db().plateIcons = v; ns.UpdatePlates() end,
+        function() ns.OpenNearbySettings("plates") end)
+    module("Enemy cooldowns", "a bar of the big cooldowns enemy players have used (Blind, Ice Block …), each until it's back  ·  /wx cds",
+        function() return db().enemyCds ~= false end, function(v) if ns.EnemyCds then ns.EnemyCds.Set(v) else db().enemyCds = v end end,
+        function() ns.OpenWindow("enemycds") end)
+    module("WANTED bounties", "a reward on an enemy player's head, with a note – shared with your guild and friends",
+        function() return db().wantedOn ~= false end, function(v) db().wantedOn = v end,
+        function() ns.OpenNearbySettings("kos") end)
+    module("PvP planner bar", "a bar with your rank and the battlegrounds left for your gear – click it: the planner  ·  /wx plan",
+        function() return db().planBar ~= false end, function(v) db().planBar = v; if ns.RefreshPlanBar then ns.RefreshPlanBar() end end,
+        function() ns.OpenWindow("planner") end)
+
     section("YOUR BARS")
     module("Health & power", "your health and mana on bars mid-screen: the mana / energy ticks, the 5-second rule, combo points  ·  /wx res",
         function() return db().resBar == true end, function(v) db().resBar = v; if ns.RefreshResources then ns.RefreshResources() end end,
@@ -2509,22 +2524,6 @@ local function BuildSettings()
         function(v) db().sellOn = v; if not v and ns.Sell then ns.Sell.SetSelling(false, true) end end,
         function() ns.OpenWindow("sell") end)
 
-    section("PVP")
-    module("Enemies list", "the enemy players around you, KOS, avoid list, stealth warnings",
-        function() return db().nearby end, function(v) ns.SetNearby(v) end, function() ns.OpenNearbySettings() end)
-    module("Nameplates", "class, healer and KOS icons over enemy players' heads",
-        function() return db().plateIcons == true end, function(v) db().plateIcons = v; ns.UpdatePlates() end,
-        function() ns.OpenNearbySettings("plates") end)
-    module("Enemy cooldowns", "a bar of the big cooldowns enemy players have used (Blind, Ice Block …), each until it's back  ·  /wx cds",
-        function() return db().enemyCds ~= false end, function(v) if ns.EnemyCds then ns.EnemyCds.Set(v) else db().enemyCds = v end end,
-        function() ns.OpenWindow("enemycds") end)
-    module("WANTED bounties", "a reward on an enemy player's head, with a note – shared with your guild and friends",
-        function() return db().wantedOn ~= false end, function(v) db().wantedOn = v end,
-        function() ns.OpenNearbySettings("kos") end)
-    module("PvP planner bar", "a bar with your rank and the battlegrounds left for your gear – click it: the planner  ·  /wx plan",
-        function() return db().planBar ~= false end, function(v) db().planBar = v; if ns.RefreshPlanBar then ns.RefreshPlanBar() end end,
-        function() ns.OpenWindow("planner") end)
-
     section("LEVELING")
     module("XP boosts", "icons for rested, XP food, the sleeping bag … – what you have and what you could use, below max level",
         function() return db().levelHelper ~= false end,
@@ -2583,8 +2582,6 @@ local function BuildSettings()
         function() return db().gameSync ~= false end, function(v) if ns.GameSync then ns.GameSync.Set(v) else db().gameSync = v end end)
     module("Clear view", "the game's extras off – weather, fog, the screen's glow, sun shafts, the camera shaking – in raids and battlegrounds too  ·  off: each as it was",
         function() return db().clearView == true end, function(v) if ns.GameSync then ns.GameSync.SetClear(v) else db().clearView = v or nil end end)
-    module("Settings open where you left them", "the page you were on, as far down as you were – after a reload too  ·  off: the first page, at the top",
-        function() return db().settingsResume ~= false end, function(v) db().settingsResume = v end)
 
 
     section("LOOK")
@@ -2599,7 +2596,9 @@ local function BuildSettings()
         ns.PickButton(b, "Look", opts, ns.ThemeName, function(v) ns.SetTheme(v) end)
         local h = o:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
         h:SetPoint("LEFT", b, "RIGHT", 10, 0)
-        h:SetText(ns.ThemeAuto() == "era" and "WatchX's windows, bars and menus · after a reload · silver by itself: the game wears the classic look"
+        h:SetWidth(W - 130 - 180 - 14)   -- (inside the box: two lines at most)
+        h:SetJustifyH("LEFT")
+        h:SetText(ns.ThemeAuto() == "era" and "silver by itself beside the game's classic look · after a reload"
             or "WatchX's windows, bars and menus · after a reload")
         ns.lookButton = b
         y = y - 32
@@ -2612,6 +2611,8 @@ local function BuildSettings()
         end)
     module("The whole game dark too", "with the Dark look: the game's own bars, frames, chat and bags in grey too  ·  /wx dark",
         function() return db().darkGame ~= false end, function(v) if ns.SetDarkGame then ns.SetDarkGame(v) else db().darkGame = v end end)
+    module("Settings open where you left them", "the page you were on, as far down as you were – after a reload too  ·  off: the first page, at the top",
+        function() return db().settingsResume ~= false end, function(v) db().settingsResume = v end)
 
     section("SIZE")
     local sizeTexts = {}
@@ -9310,20 +9311,18 @@ local function InitMinimap()
         end,
         OnTooltipShow = function(tt)
             tt:AddLine("WatchX")
-            tt:AddLine(" ")
-            local any = false
-            if db().scanOn == false then   -- (the scan off – the normal: no rares listed as "not seen")
-                any = true
-                tt:AddLine("Rare scan: off", 0.6, 0.6, 0.6)
-            end
-            for _, mob in ipairs(db().scanOn ~= false and ns.GetMobList() or {}) do
-                if mob.enabled then
-                    any = true
-                    local _, short, detail = ns.GetMobStatus(mob.name)
-                    tt:AddDoubleLine(mob.name, short .. (detail ~= "" and ("|cffaaaaaa · " .. detail .. "|r") or ""), 1, 1, 1)
+            if db().scanOn ~= false then   -- (the rare scan off – the normal: nothing of it said)
+                tt:AddLine(" ")
+                local any = false
+                for _, mob in ipairs(ns.GetMobList()) do
+                    if mob.enabled then
+                        any = true
+                        local _, short, detail = ns.GetMobStatus(mob.name)
+                        tt:AddDoubleLine(mob.name, short .. (detail ~= "" and ("|cffaaaaaa · " .. detail .. "|r") or ""), 1, 1, 1)
+                    end
                 end
+                if not any then tt:AddLine("No mobs watched", 0.6, 0.6, 0.6) end
             end
-            if not any then tt:AddLine("No mobs watched", 0.6, 0.6, 0.6) end
             tt:AddLine(" ")
             tt:AddLine("|cffffd100Click:|r the Enemies window   |cffffd100Right-click:|r settings", 1, 1, 1)
             tt:AddLine("|cffffd100Ctrl-click:|r PvP planner   |cffffd100Shift-click:|r how it works", 1, 1, 1)

@@ -6855,7 +6855,7 @@ local function OnSlash(input)
             .. " · /wx font again: the next · /wx font <name> · all of them: Font, on any bar's page)|r")
     elseif cmd == "plan" or cmd == "planner" or cmd == "honor" then   -- the PvP planner (Planner.lua)
         if ns.PlanCommand then ns.Safe("pvp planner", ns.PlanCommand, rest) end
-    elseif cmd == "standings" or cmd == "ranking" or cmd == "rank" then
+    elseif cmd == "standings" or cmd == "killboard" or cmd == "ranking" or cmd == "rank" then
         if ns.ShowHistory then ns.ShowHistory("standings") end
     elseif cmd == "setup" or cmd == "wizard" or cmd == "guide" then
         if ns.ShowWizard then ns.ShowWizard() end

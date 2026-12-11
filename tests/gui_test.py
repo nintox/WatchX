@@ -27,6 +27,24 @@ check("Settings »" in str(texts) and "Settings," not in (str(texts) + ","), "a 
 pt = ev('''(function() for _, f in ipairs(FRAMES) do if f.Paint and f.GetText and tostring(f:GetText()):find("An icon") or (f.Paint and f.GetText and tostring(f:GetText()):find("The words")) then local p = f.__points[1]; return p and (p[1] .. " " .. p[3]) end end return "none" end)()''')
 check(pt == "TOPRIGHT TOPLEFT", "Low health's choice beside it: by its right edge, inside the box (%s)" % pt)
 
+# 3) the first page: PvP first, then your bars …; "Settings open where you left them" with the look
+heads = ev('''(function() local t = {} for _, f in ipairs(FRAMES) do local s = f.__text and tostring(f.__text)
+  if s == "PVP" or s == "YOUR BARS" or s == "YOUR CLASS" or s == "LOOK" or s == "MINIMAP & THE GAME" or s == "Settings open where you left them" then t[#t + 1] = s end end return table.concat(t, ",") end)()''')
+order = str(heads).split(",")
+check(order.index("PVP") < order.index("YOUR BARS") < order.index("YOUR CLASS"), "the first page: PvP first (%s)" % heads)
+check(order.index("LOOK") < order.index("Settings open where you left them"), "…where the settings open: with the look")
+# 4) the minimap button's tooltip: the rare scan off – nothing of it said
+ex('''TT = {}; local tt = { AddLine = function(self, s) TT[#TT + 1] = tostring(s) end, AddDoubleLine = function(self, a) TT[#TT + 1] = tostring(a) end }
+NS.db.scanOn = false
+local LDB = LibStub and LibStub("LibDataBroker-1.1", true)
+local o = LDB and LDB:GetDataObjectByName("WatchX")
+if o and o.OnTooltipShow then o.OnTooltipShow(tt) end''')
+tt = " | ".join(str(v) for v in ev('TT').values())
+check("Rare scan" not in tt and "No mobs" not in tt and "Click:" in tt, "the minimap tooltip, the scan off: nothing of it (%s)" % tt[:80])
+# 5) /wx killboard: the Killboard
+ex('SlashCmdList.WATCHX("killboard"); tick(0.3)')
+check(ev('NS.HistoryShown and NS.HistoryShown() or (WatchXHistory and WatchXHistory:IsShown())'), "/wx killboard: the Killboard")
+
 errs = errors(ev)
 check(not errs, "no Lua errors " + str(errs))
 print("gui:", "ALL PASSED" if not fails else "%d FAILED" % len(fails))
