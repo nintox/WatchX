@@ -476,14 +476,14 @@ function Z.ReadyShow()
     local sf = QuestScrollFrame
     if type(sf) ~= "table" then return end
     if not readyBtn and Z.ReadyOn() then
-        local b = CreateFrame("Button", "WatchXQuestReadyButton", sf)
+        -- on the search box itself (its child: drawn over it, shown with it – never under the box or its bar)
+        local sb, dd = SearchBox(), type(sf.SettingsDropdown) == "table" and sf.SettingsDropdown or nil
+        local b = CreateFrame("Button", "WatchXQuestReadyButton", sb or sf)
         readyBtn = b
         b:SetSize(20, 20)
-        local sb, dd = SearchBox(), type(sf.SettingsDropdown) == "table" and sf.SettingsDropdown or nil
         if sb then b:SetPoint("RIGHT", sb, "RIGHT", -22, 0)   -- (in the search box's right end, left of its clear button)
         elseif dd then b:SetPoint("RIGHT", dd, "LEFT", -4, 0)
         else b:SetPoint("TOPRIGHT", sf, "TOPRIGHT", -4, 22) end
-        b:SetFrameLevel(((sb or sf):GetFrameLevel() or 1) + 5)
         b.glow = b:CreateTexture(nil, "BACKGROUND")
         b.glow:SetPoint("CENTER"); b.glow:SetSize(26, 26)
         b.glow:SetTexture("Interface\\CharacterFrame\\TempPortraitAlphaMask")   -- (pressed: a gold disc behind it)
@@ -502,7 +502,16 @@ function Z.ReadyShow()
         b:SetScript("OnLeave", function() GameTooltip:Hide() end)
         if sb and sb.HookScript then sb:HookScript("OnTextChanged", function() if panel and panel:IsShown() then panel.top = 0; ns.Safe("quest zones", Z.ReadyPaint) end end) end
     end
-    if readyBtn then readyBtn:SetShown(Z.ReadyOn()) end
+    if readyBtn then
+        readyBtn:SetShown(Z.ReadyOn())
+        -- over the box, as high as it sits now (the game or another addon may raise it or its bar after)
+        local over = readyBtn:GetParent()
+        local okS, st = pcall(over.GetFrameStrata, over)
+        if okS and type(st) == "string" and readyBtn:GetFrameStrata() ~= st then readyBtn:SetFrameStrata(st) end
+        local okL, lv = pcall(over.GetFrameLevel, over)
+        lv = okL and tonumber(lv)
+        if lv and (readyBtn:GetFrameLevel() or 0) <= lv + 4 then readyBtn:SetFrameLevel(lv + 10) end
+    end
     Lit()
     local want = Z.Only()
     if want and not panel then BuildPanel() end

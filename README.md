@@ -77,7 +77,7 @@ alerts on your phone. `/wx`
 - **Journal** – each dungeon run: its time, the gold and items you looted (and what they fetch), gold an hour, your XP; how many this hour of the 5
   you're let into and in the last 24 hours, on all your characters (`/wx journal`); every copper in and out by what it was – vendors, repairs, trades, mail,
   the auction house, quests, flights … – and each trade with who and the items (`/wx gold`, `/wx trades`)
-- **Chat window** – your whispers, your guild's chat and your friends in one window, like a messenger: tabs on the left –
+- **Chat window** – your whispers, your guild's chat and your friends in one window, like a messenger, quick to open: tabs up top –
   Chats (your guild's chat on top with its tabard, your party's or raid's under it with a picture of its own – each a stripe and tint in its colour, apart from the whispers; faded when you aren't in a group, favourites, how many new, KOS / Good / Avoid / Guild),
   Friends (Battle.net too, online first) and Guild (who's online) – a search over them, a round class picture and an online
   dot by each name (a Battle.net friend in WoW: their character's class); the talk on the right with times and dates, each

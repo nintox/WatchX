@@ -24092,6 +24092,10 @@ end)() end
 do (function()
     local NEWS = {   -- newest first
         { v = "2.52.6", items = {
+            { "Chat: snappier, the tabs up top", "The chat opens at once: the window is made a moment after you log in, the chat key and the reply key act as you press them (not as you let go), and a talk with nothing new in it isn't written out again each time your guild's or friends' list changes. The tabs – Chats, Friends, Guild – sit up on the title's row beside \"Chat\", so one more name fits in the list.",
+              "Interface\\Icons\\INV_Letter_15", function() if ns.OpenWindow then ns.OpenWindow("whispers") end end },
+            { "Quest log: the gold ? on top again", "The gold ? for the quests ready to hand in sat under the quest log's search bar. It's on the search box itself now – always drawn over it.",
+              "Interface\\GossipFrame\\ActiveQuestIcon", function() if ns.OpenWindow then ns.OpenWindow("main") end end },
             { "Chat: [60:First Last] on every line", "In the chat window each line has the level and the whole name now – [60:Kari Heal], the name in its class's colour, the level in the game's colour for it. Yours too, in gold – your name and level, not \"You\". The first names as before: Settings > Chat.",
               "Interface\\Icons\\INV_Letter_15", function() if ns.OpenWindow then ns.OpenWindow("whispers") end end },
             { "Gear & trinkets: the stats in the tooltip", "Pointing at a trinket or a gear slot, the short tooltip shows the item's stats now – armor, damage and speed, +9 Stamina, resistances – in the game's colours, above what it does and its cooldown.",

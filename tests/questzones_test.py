@@ -137,6 +137,11 @@ check(tag(1) == "|cff40ff402 quests|r", "no XP (max level): just the quests")
 # 7b) ready to hand in: a gold ? in the search box – pressed, only those, by zone, who to take each to
 ex('XP = { [11] = 450, [12] = 1200, [21] = 2700, [31] = 900 }; GOALS[21] = 0; QuestLogQuests_Update()')
 check(ev('WatchXQuestReadyButton ~= nil and WatchXQuestReadyButton:IsShown()'), "the quest log: a gold ? for the ones ready to hand in")
+check(ev('WatchXQuestReadyButton:GetParent() == QuestScrollFrame.SearchBox and WatchXQuestReadyButton:GetFrameLevel() > QuestScrollFrame.SearchBox:GetFrameLevel()'),
+      "…on the search box itself, drawn over it (never under the box)")
+ex('QuestScrollFrame.SearchBox:SetFrameLevel(40); QuestLogQuests_Update()')
+check(ev('WatchXQuestReadyButton:GetFrameLevel() > 40'), "…the box raised later (the game, another addon): the ? over it again")
+check('"Quest log: the gold ? on top again"' in open("../UI.lua", encoding="utf-8").read(), "the ? on top: in What's new")
 check(not ev('WatchXQuestReady ~= nil and WatchXQuestReady:IsShown()'), "…not pressed: the game's list as always")
 ex('WatchXQuestReadyButton:GetScript("OnClick")(WatchXQuestReadyButton)')
 check(ev('WatchXQuestReady:IsShown()') and ev('NS.db.questReadyOnly') is True, "…pressed: WatchX's list over the game's (kept)")

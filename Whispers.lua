@@ -169,17 +169,30 @@ function W.GuildLog() local me = W.Store() return me and me.guild end
 function W.GroupLog() local me = W.Store() return me and me.group end
 function W.Favs() local me = W.Store() return me and me.fav or {} end
 -- the name as the game gives it ("Kari-Heal", or with the realm after) -> "Kari Heal"
+-- (each worked out once: the same names come again and again – your guild, every line)
+local shown, shownN = {}, 0
 function W.Show(who)
     local s = tostring(who or "?")
-    if s:sub(1, 3) == "BN:" then return (s:sub(4):gsub("#%d+$", "")) end   -- (a Battle.net friend: their BattleTag's name)
-    s = s:match("^([^%-]+%-[^%-]+)%-") or s
-    return (s:gsub("%-", " "))
+    local v = shown[s]
+    if v then return v end
+    if s:sub(1, 3) == "BN:" then v = (s:sub(4):gsub("#%d+$", ""))   -- (a Battle.net friend: their BattleTag's name)
+    else v = ((s:match("^([^%-]+%-[^%-]+)%-") or s):gsub("%-", " ")) end
+    if shownN > 5000 then shown, shownN = {}, 0 end
+    shown[s], shownN = v, shownN + 1
+    return v
 end
 -- a Battle.net friend's talk: "BN:" and their BattleTag
 function W.IsBN(k) return type(k) == "string" and k:sub(1, 3) == "BN:" end
+local same, sameN = {}, 0
 local function Same(name)
-    if W.IsBN(name) then return name:lower() end
-    return (W.Show(name):gsub("%s+", "-"):lower())
+    local v = same[name]
+    if v then return v end
+    if W.IsBN(name) then v = name:lower() else v = (W.Show(name):gsub("%s+", "-"):lower()) end
+    if type(name) == "string" then
+        if sameN > 5000 then same, sameN = {}, 0 end
+        same[name], sameN = v, sameN + 1
+    end
+    return v
 end
 -- their record in WatchX (KOS, Good, Avoid, a note, their class and level), if there is one
 function W.Record(who)
@@ -594,7 +607,9 @@ function W.Roster()
         end
     end
     table.sort(list, function(a, b) return W.Show(a.name):lower() < W.Show(b.name):lower() end)
-    W.roster, W.rosterBy = list, by
+    local n = 0
+    for _ in pairs(by) do n = n + 1 end
+    W.roster, W.rosterBy, W.rosterN = list, by, n
     return list
 end
 -- one in your guild (any way their name is written) – Member: online now
@@ -786,8 +801,8 @@ end
 -- in WoW, blue on Battle.net, yellow away, red busy. On the right the talk, and a line to write in.
 local win, note, button, picker, noteLabel, buttonLabel
 local PAD, LIST_W, ROW_H = 12, 222, 40
-local TABS_Y = -40                      -- the tabs over the list
-local SEARCH_Y = TABS_Y - 30            -- the search under them
+local TABS_Y = -40                      -- under the title: the search (the tabs up on the title's row, beside it)
+local SEARCH_Y = TABS_Y                 -- the search over the list
 local LIST_Y = SEARCH_Y - 28            -- the list under that
 local BOTTOM = 14                       -- room under the list and the line to write in
 local RX = PAD + LIST_W + 12            -- where the right side starts
@@ -1115,7 +1130,25 @@ local function SetAvatar(a, kind, name, cls, state, off)
 end
 
 -- the day apart, before its first line ("— Yesterday —"); each line's time a link: click it – the line to copy
+-- what a talk's lines are made of now: the same – nothing to write again (its lines, the last one, what's known of
+-- the names on them, today, the switches that change how they read)
+function W.TalkSig(k)
+    if not k then return nil end
+    local lines
+    if k == W.GUILD then local g = W.GuildLog(); lines = g and g.lines
+    elseif k == W.GROUP then local g = W.GroupLog(); lines = g and g.lines
+    else local c = W.Find(k); lines = c and c.lines end
+    lines = type(lines) == "table" and lines or {}
+    local last = lines[#lines]
+    local okG, gn = pcall(function() return GetNumGroupMembers and GetNumGroupMembers() end)
+    local fr = 0
+    for _, f in ipairs(W.Friends()) do if f.online then fr = fr + 1 end end
+    return table.concat({ k, #lines, last and tostring(last.t) or "-", last and tostring(last.m) or "-", last and last.me and "1" or "0",
+        tostring(W.mark), W.FullNames() and "1" or "0", W.TwitchOn() and "1" or "0", Date("%Y-%m-%d", Now()),
+        tostring(W.rosterN or 0), tostring(fr), tostring(okG and Plain(gn) or 0) }, "\1")
+end
 local function Lines(f, lines, each, whoOf)
+    if f.same then return end   -- (the same talk, nothing new: its lines as they are)
     local lastDay
     local today = Date("%Y-%m-%d", Now())
     for _, l in ipairs(lines) do
@@ -1139,6 +1172,7 @@ local function Words(m) return W.Linkify(W.Pretty(m)) end
 local function Settle(f)
     local m, keep = f.msg, f.keep
     f.keep = nil
+    if f.same then return end   -- (left as it was: where you were in it too)
     if keep and m.SetScrollOffset then
         -- (the new lines: after the last one you had – a full log lets its oldest go as one comes, so not by count)
         local added, copy = 0, f.copy or {}
@@ -1154,11 +1188,18 @@ local function PaintTalk()
     local f = win
     local k = W.sel
     local m = f.msg   -- (scrolled up in this same talk: where you were, kept)
+    -- the same talk with nothing new in it (the guild's or friends' list changed, the window opened again): its lines
+    -- not written again – only its top
+    local sig = W.TalkSig(k)
+    f.same = sig ~= nil and f.talkSig == sig and f.talkK == k
+    f.talkSig = sig
     local off = (f.talkK == k and k ~= nil and m.GetScrollOffset) and (tonumber((m:GetScrollOffset())) or 0) or 0
     f.keep = off > 0 and { off = off, last = f.copy and f.copy[#f.copy] } or nil
     f.talkK = k
-    f.msg:Clear()
-    f.copy = {}
+    if not f.same then
+        f.msg:Clear()
+        f.copy = {}
+    end
     local has = k ~= nil
     f.head:SetShown(has); f.sub:SetShown(has); f.bar:SetShown(has); f.av:SetShown(has); f.copyB:SetShown(has)
     f.empty:SetShown(not has)
@@ -1194,7 +1235,7 @@ local function PaintTalk()
             local who = l.me and MeTag(by) or (full and W.Tag(l.w, hex, by)) or Who(l.w, hex .. (W.Show(l.w):match("^(%S+)") or "?") .. "|r")
             f.msg:AddMessage(stamp .. lead .. who .. ": " .. Words(l.m), col[1], col[2], col[3])
         end, function(l) return (l.me and MeTag(by, true) or (full and W.Tag(l.w, "", by, true)) or (W.Show(l.w):match("^(%S+)") or "?")) .. ": " end)
-        if #g.lines == 0 then f.msg:AddMessage("|cff808080Nothing said in your group yet – what's said shows here.|r", 1, 1, 1) end
+        if #g.lines == 0 and not f.same then f.msg:AddMessage("|cff808080Nothing said in your group yet – what's said shows here.|r", 1, 1, 1) end
         Settle(f)
         return
     end
@@ -1217,7 +1258,7 @@ local function PaintTalk()
             local who = l.me and MeTag(by) or (full and W.Tag(l.w, hex, by)) or Who(l.w, hex .. (W.Show(l.w):match("^(%S+)") or "?") .. "|r")
             f.msg:AddMessage(stamp .. who .. ": " .. Words(l.m), col[1], col[2], col[3])
         end, function(l) return (l.me and MeTag(by, true) or (full and W.Tag(l.w, "", by, true)) or (W.Show(l.w):match("^(%S+)") or "?")) .. ": " end)
-        if #g.lines == 0 then f.msg:AddMessage("|cff808080Nothing said in your guild yet – what's said shows here.|r", 1, 1, 1) end
+        if #g.lines == 0 and not f.same then f.msg:AddMessage("|cff808080Nothing said in your guild yet – what's said shows here.|r", 1, 1, 1) end
         Settle(f)
         return
     end
@@ -1260,7 +1301,7 @@ local function PaintTalk()
         elseif l.me then f.msg:AddMessage(stamp .. MeTag(by) .. ": " .. Words(l.m), me[1], me[2], me[3])
         else f.msg:AddMessage(stamp .. ((full and W.Tag(to, nameHex, by)) or Who(to, nameHex .. first .. "|r")) .. ": " .. Words(l.m), them[1], them[2], them[3]) end
     end, function(l) return l.sys and "" or ((l.me and MeTag(by, true) or (full and W.Tag(to, "", by, true)) or first) .. ": ") end)
-    if not (c and #c.lines > 0) then f.msg:AddMessage("|cff808080No whispers with " .. first .. " yet – write below.|r", 1, 1, 1) end
+    if not (c and #c.lines > 0) and not f.same then f.msg:AddMessage("|cff808080No whispers with " .. first .. " yet – write below.|r", 1, 1, 1) end
     Settle(f)
 end
 
@@ -1883,8 +1924,7 @@ local function Build()
     f:SetScript("OnHide", function() W.shutAt = Now(); if picker then picker:Hide() end; if f.input then f.input:ClearFocus() end; W.BindEnter(false); W.RefreshButton() end)
     f:SetScript("OnSizeChanged", function() if f.rows then Layout() end end)
     -- up top: how many new, the settings, big / back, shut
-    f.count = f:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    f.count:SetPoint("LEFT", f.plateText or f, f.plateText and "RIGHT" or "TOPLEFT", 10, 0)
+    f.count = f:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")   -- (placed by the tabs, below)
     local close = K.CloseX(f)
     local maxB = IconButton(f, function() return f.max and "Back to its size" or "As big as the screen allows", "Drag its lower right corner: any size" end)
     maxB:SetPoint("RIGHT", close, "LEFT", -2, 0)
@@ -1902,10 +1942,12 @@ local function Build()
     gear:SetScript("OnClick", function() if ns.OpenWindow then ns.OpenWindow("whispers") end end)
     f.gear = gear
     local e = Edge()
-    -- the tabs: Chats, Friends, Guild
+    -- the tabs: Chats, Friends, Guild – up on the title's row, beside it (how many new after them)
     f.tabRow = CreateFrame("Frame", nil, f)
-    f.tabRow:SetPoint("TOPLEFT", f, "TOPLEFT", PAD, TABS_Y)
+    if f.plateText then f.tabRow:SetPoint("LEFT", f.plateText, "RIGHT", 16, 0)
+    else f.tabRow:SetPoint("TOPLEFT", f, "TOPLEFT", PAD + 60, -8) end
     f.tabRow:SetSize(LIST_W, 26)
+    f.count:SetPoint("LEFT", f.tabRow, "RIGHT", 10, 0)
     local tabBg = Tex(f.tabRow, "BACKGROUND", 0, 0, 0, 0.35)
     tabBg:SetAllPoints()
     f.panels[#f.panels + 1] = { tabBg, 0.35 }
@@ -2309,7 +2351,7 @@ local function KeyBtn(name, fn)
     kb:SetSize(1, 1)
     kb:SetPoint("TOPLEFT", UIParent, "TOPLEFT", -20, 20)   -- (off the screen, nothing on it)
     kb:EnableMouse(false)
-    kb:RegisterForClicks("AnyUp")
+    kb:RegisterForClicks("AnyDown")   -- (as the key goes down: at once, as the game's own keys do)
     kb:SetScript("OnClick", fn)
 end
 KeyBtn("WatchXChatKey", function() if W.On() then W.Toggle() end end)
@@ -2754,6 +2796,10 @@ function W.OnEvent(e, msg, who, _, _, _, flag, _, _, _, _, _, guid, bnID)
         W.RefreshButton()
         -- (the chat windows' lines from before you logged in come back a moment after: then in, once)
         if not W.filled and C_Timer and C_Timer.After then C_Timer.After(8, function() ns.Safe("whispers", W.Backfill) end) end
+        -- the window made a moment after you're in (out of a fight), not as you first open it: it opens at once
+        if not win and C_Timer and C_Timer.After then
+            C_Timer.After(4, function() if not win and W.On() and not Fight() then ns.Safe("whispers", Build) end end)
+        end
     end
 end
 ev:SetScript("OnEvent", function(_, ...) ns.Safe("whispers", W.OnEvent, ...) end)

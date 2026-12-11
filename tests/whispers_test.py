@@ -17,6 +17,7 @@ ChatFrameUtil = ChatFrameUtil or {}
 ChatFrameUtil.InsertLink = function(t) return false end
 HOOKS = {}
 hooksecurefunc = function(a, b, c) HOOKS[#HOOKS + 1] = { a, b, c } end
+methods.RegisterForClicks = function(self, ...) self.__clicks = { ... } end
 GetPlayerInfoByGUID = function(g)
   if g == "Player-1-00AB" then return "Priest", "PRIEST", "Human", "Human", 3, "Kari", "Heal" end
   if g == "Player-1-00CD" then return "Warrior", "WARRIOR", "Dwarf", "Dwarf", 2, "Bram", "Stone" end
@@ -84,6 +85,9 @@ check(ev('W ~= nil and W.All() ~= nil'), "the chat: one for this character")
 check(ev('NS.KEEP_KEYS.whispers') is True, "…kept through Start over, out of the profiles")
 check("Whispers.lua" in open(ROOT + "WatchX.toc").read(), "Whispers.lua in the TOC")
 check(ev('WatchXChatButton ~= nil and WatchXChatButton:IsShown()'), "an icon on screen to open it")
+# snappy: the window made a moment after you're in (not as you first open it); its keys act as they go down
+check(ev('WatchXWhispers ~= nil and not WatchXWhispers:IsShown()'), "the window made already, a moment after logging in – it opens at once")
+check(ev('WatchXChatKey.__clicks[1]') == "AnyDown" and ev('WatchXChatReply.__clicks[1]') == "AnyDown", "…the chat key and the reply key act as they go down (not as you let go)")
 check(ev('badge()') is None, "…no number on it: nothing new")
 
 # a whisper in: kept, not read, their class, the note, the number on the icon
@@ -153,6 +157,13 @@ ex('NS.db.whispersFullNames = false; W.Paint()')
 t2 = ev('talk()')
 check("|cffffd100You|r: 5 min" in t2 and "Kari|r|h: LF tank BRD?" in t2 and "[58:" not in t2, "…switched off (Settings > Chat): the first name, \"You\"")
 ex('NS.db.whispersFullNames = nil; W.Paint()')
+# the same talk, nothing new in it (your guild's list, your friends' changed; opened again): its lines not written again
+ex('MSGN = 0; local o = WatchXWhispers.msg.AddMessage; WatchXWhispers.msg.AddMessage = function(self, ...) MSGN = MSGN + 1 return o(self, ...) end')
+ex('W.rosterAt = nil; W.Paint(); WatchXWhispers:Hide(); W.Open()')
+check(ev('MSGN') == 0 and "LF tank BRD?" in ev('talk()'), "the same talk, nothing new: its lines left as they are (none written again)")
+ex('fire("CHAT_MSG_WHISPER", "still need a tank?", "Kari-Heal", "", "", "Kari-Heal", "", 0, 0, "", 0, 12, "Player-1-00AB"); W.Paint()')
+check(ev('MSGN') > 0 and "still need a tank?" in ev('talk()'), "…a new line in it: written again, the new one in")
+ex('WatchXWhispers.msg.AddMessage = nil; table.remove(C("Kari-Heal").lines); W.Paint()')
 check('"Chat: [60:First Last] on every line"' in open(os.path.join(ROOT, "UI.lua"), encoding="utf-8").read()
       and "`[60:First Last]`" in open(os.path.join(ROOT, "README.md"), encoding="utf-8").read(), "names on the lines: in What's new and the README")
 check("Emoji\\1f642" in t and ":)" not in t, "…her smile a picture")
@@ -304,7 +315,12 @@ G0 = ev('#W.GuildLog().lines')
 # any size: its corner, kept; big at a click, and back; as see-through as picked
 ex('WatchXWhispers:SetSize(900, 700); WatchXWhispers.grip:GetScript("OnMouseUp")(WatchXWhispers.grip)')
 check(list(ev('NS.db.whispersSize').values()) == [900, 700], "dragged bigger: its size kept")
-check(ev('W.fit') == 14 and ev('#WatchXWhispers.rows') >= 14, "…more names fit on the left (%s)" % ev('W.fit'))
+check(ev('W.fit') == 15 and ev('#WatchXWhispers.rows') >= 15, "…more names fit on the left (%s)" % ev('W.fit'))
+# the tabs up on the title's row, beside "Chat" (a row more for the list); how many new after them
+check(ev('select(2, WatchXWhispers.tabRow:GetPoint(1)) == WatchXWhispers.plateText') and ev('select(2, WatchXWhispers.count:GetPoint(1)) == WatchXWhispers.tabRow'),
+      "the tabs up beside the title, the new count after them")
+check('"Chat: snappier, the tabs up top"' in open(os.path.join(ROOT, "UI.lua"), encoding="utf-8").read() and "quick to open: tabs up top" in open(os.path.join(ROOT, "README.md"), encoding="utf-8").read(),
+      "snappier, the tabs up top: in What's new and the README")
 ex('W.Maximize()')
 check(ev('WatchXWhispers.max') is True and ev('WatchXWhispers:GetWidth()') > 1500 and not ev('WatchXWhispers.grip:IsShown()'),
       "the square by the X: as big as the screen allows")
