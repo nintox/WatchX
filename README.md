@@ -48,7 +48,7 @@ alerts on your phone. `/wx`
 - **Shield** – how much your shields still soak up
 - **Class procs** – Overpower, Clearcasting, Fingers of Frost … and your own (picked from a list: your racial, your trinkets' and weapons' procs, Crusader, potions); as icons or as the game's own proc art round you, counting down as they run out
 - **Cooldown ready** – a cooldown back, mid-screen
-- **Combo points** – on your target's nameplate, or with your bars
+- **Combo points** – on your target's nameplate, or with your bars; drag them on the drawn nameplate in Settings > Nameplates, by the target's cast bar – right under it they stay put while it casts
 - **Druid mana** – in bear and cat form
 - **Combat text** – hits, heals, loot, XP, reputation and honor, with icons – your area spells on every mob they
   hit, each part its own size; or the game's own numbers over the mob, with WatchX's spell icon by each (`/wx flow`)

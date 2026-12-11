@@ -6146,7 +6146,7 @@ function ns.BuildNearbySettings()
         local function paint() b.Paint() end
         local h = o:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
         h:SetPoint("LEFT", b, "RIGHT", 10, 0)
-        h:SetText("below the bar: under its cast bar while it casts")
+        h:SetText("below the bar: under its cast bar while it casts – drag them by it: Settings > Nameplates")
         P.plateWhere, P.plateWhereBtn = paint, b
         paint()
         y = y - 27
@@ -16572,11 +16572,24 @@ do
     ns.comboHooked = setmetatable({}, { __mode = "k" })
     -- Above the name instead (Settings: …on the nameplate): over the bar by the name's height – no cast to keep clear
     -- there. Up / down and left / right by hand on top of either.
+    -- the game's cast bar there, from the health bar's bottom (down negative), in the strip's units – nil: not known
+    -- (then where the game puts it, PlateLayout's)
+    function ns.ComboCastBand(cb, hb)
+        local function n(f, o) local ok, v = pcall(f, o) if ok and type(v) == "number" and not (issecretvalue and issecretvalue(v)) then return v end end
+        local hbB, cbT, cbB = n(hb.GetBottom, hb), n(cb.GetTop, cb), n(cb.GetBottom, cb)
+        if not (hbB and cbT and cbB) or cbT <= cbB then return nil end
+        local s = (n(cb.GetEffectiveScale, cb) or 1) / (n(holder.GetEffectiveScale, holder) or 1)
+        return (cbT - hbB) * s, (cbB - hbB) * s
+    end
     function ns.ComboPlace()
         local d = db()
         local over = d.plateComboWhere == "over"
         local cb = holder.cast
-        local ref = (not over and cb and cb:IsShown()) and cb or holder.under
+        -- below the bar, in the cast bar's way: under the cast while they cast – put clear of it (lower, or up over
+        -- the bar), it stays where it is
+        local inWay = not over and cb and cb:IsShown() and ns.PlateLayout
+            and ns.PlateLayout.ComboInCast(d, ns.ComboCastBand(cb, holder.under))
+        local ref = inWay and cb or holder.under
         local x, y = tonumber(d.plateComboX) or 0, tonumber(d.plateComboY) or 0
         local key = (over and 1 or 0) * 1e6 + x * 1000 + y   -- (no string per call: this runs on every cast)
         if holder.below == ref and holder.placeKey == key then return end
@@ -24070,6 +24083,8 @@ end)() end
 do (function()
     local NEWS = {   -- newest first
         { v = "2.52.4", items = {
+            { "Combo points: drag them by the cast bar", "Settings > Nameplates: the drawn nameplate has your combo points on it now (a rogue's, a druid's), and the game's cast bar there is named. Drag them where you want them – they snap right under the cast bar, or right under the health bar. Right under the bar they still move down under the cast while the target casts; put them under the cast bar (or up over the bar) and they stay put – no jump. Right-click them: above the name, back to normal.",
+              "Interface\\Icons\\Ability_Rogue_SliceDice", function() if ns.OpenWindow then ns.OpenWindow("plates") end end },
             { "Chat: your party and raid stand out", "Your party's or raid's chat on the left has a picture of its own now, as your guild's has its tabard – a party's, and a raid's (or the dungeon finder's group). Both have a stripe in their colour down the left and the row tinted in it – your guild green, a party blue, a raid orange – so they never blend in with the whispers under them.",
               "Interface\\Icons\\INV_Misc_GroupNeedMore", function() if ns.Whispers then ns.Whispers.Open() end end },
         } },

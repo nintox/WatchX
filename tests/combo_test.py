@@ -19,6 +19,10 @@ UnitExists = function(u) if u == "target" then return TARGET end return oE(u) en
 UnitCanAttack = function(a, u) if u == "target" then return TARGET end return oA(a, u) end
 PLATE = CreateFrame("Frame", nil, UIParent); PLATE.UnitFrame = CreateFrame("Frame", nil, PLATE); PLATE.UnitFrame.healthBar = CreateFrame("StatusBar", nil, PLATE.UnitFrame)
 PLATE.UnitFrame.castBar = CreateFrame("StatusBar", nil, PLATE.UnitFrame); PLATE.UnitFrame.castBar:Hide()   -- the game's, under the health bar
+-- where the game puts its cast bar: 2 under the health bar, 10 high (the health bar's bottom at 480)
+function GEO(p, top, bottom) local hb, cb = p.UnitFrame.healthBar, p.UnitFrame.castBar
+    hb.GetBottom = function() return 480 end; cb.GetTop = function() return 480 - (top or 2) end; cb.GetBottom = function() return 480 - (bottom or 12) end end
+GEO(PLATE)
 C_NamePlate.GetNamePlateForUnit = function(u) if u == "target" and TARGET then return PLATE end end
 function pips() local n, f = 0, 0 for _, b in ipairs(WatchXComboPoints and WatchXComboPoints.pips or {}) do if b:IsShown() then n = n + 1; if (b.__value or b.VAL or 0) >= select(2, b:GetMinMaxValues()) then f = f + 1 end end end return n .. "/" .. f end
 for _, b in ipairs({}) do end
@@ -45,6 +49,7 @@ ex('PLATE.UnitFrame.castBar:Hide()')
 ex(r"""
 PLATE2 = CreateFrame("Frame", nil, UIParent); PLATE2.UnitFrame = CreateFrame("Frame", nil, PLATE2)
 PLATE2.UnitFrame.healthBar = CreateFrame("StatusBar", nil, PLATE2.UnitFrame); PLATE2.UnitFrame.castBar = CreateFrame("StatusBar", nil, PLATE2.UnitFrame)
+GEO(PLATE2)
 C_NamePlate.GetNamePlateForUnit = function(u) if u == "target" and TARGET then return PLATE2 end end
 fire("PLAYER_TARGET_CHANGED")
 """)
@@ -188,6 +193,16 @@ ex('PICK(btn("Above the name"), "Below the bar")')
 check(ev('NS.db.plateComboWhere') == "under" and ev('pt()') == "TOPLEFT,health,BOTTOMLEFT,-7,2", "…below the bar again, the nudge kept (%s)" % ev('pt()'))
 ex('PLATE.UnitFrame.castBar:Show()')
 check(ev('pt()') == "TOPLEFT,cast,BOTTOMLEFT,-7,2", "…a cast: under the cast bar, nudged the same (%s)" % ev('pt()'))
+# put clear of the cast bar (dragged under it in Settings > Nameplates): it stays while they cast – no jump
+ex('PLATE.UnitFrame.castBar:Hide(); NS.db.plateComboX = nil; NS.db.plateComboY = -12; NS.ComboPeek()')
+check(ev('pt()') == "TOPLEFT,health,BOTTOMLEFT,-3,-16", "under the cast bar's place: 16 under the bar (%s)" % ev('pt()'))
+ex('PLATE.UnitFrame.castBar:Show()')
+check(ev('pt()') == "TOPLEFT,health,BOTTOMLEFT,-3,-16", "…they cast: it stays – clear of it already (%s)" % ev('pt()'))
+ex('PLATE.UnitFrame.castBar:Hide(); GEO(PLATE, 2, 20); PLATE.UnitFrame.castBar:Show()')
+check(ev('pt()') == "TOPLEFT,cast,BOTTOMLEFT,-3,-16", "…a taller cast bar (the game's, as measured) in its way: under it, nudged the same (%s)" % ev('pt()'))
+ex('PLATE.UnitFrame.castBar:Hide(); GEO(PLATE); NS.db.plateComboY = 30; PLATE.UnitFrame.castBar:Show()')
+check(ev('pt()').split(",")[1] == "health", "…up over the bar (below the bar, nudged up): stays")
+ex('PLATE.UnitFrame.castBar:Hide(); NS.db.plateComboX = -4; NS.db.plateComboY = 6')
 ex('PLATE.UnitFrame.castBar:Hide(); for i = 1, 40 do click(btn("+", 1)) end')
 check(ev('NS.db.plateComboY') == 60, "…no further than 60")
 ex('for i = 1, 30 do click(btn("-", 1)) end; click(btn("+", 2)); click(btn("+", 2))')

@@ -317,6 +317,44 @@ check(ev('NS.PlateLayout.Get("cc").m') is True, "…made bigger: yours")
 ex('NS.db.plateLayout = { buffs = { p = "RIGHT", x = 51, y = 0, s = 22, m = true } }; NS.PlateLayout.ver = NS.PlateLayout.ver + 1')
 check(ev('NS.PlateLayout.Get("buffs").x') == 51 and ev('NS.PlateLayout.Get("buffs").m') is True, "…another group a unit or two from its spot: as you put it")
 ex('NS.db.plateLayout = nil; NS.PlateLayout.ver = NS.PlateLayout.ver + 1')
+# combo points (a rogue's, a druid's) on the drawn nameplate: dragged by their cast bar (named there) – right under it
+# they stay while the target casts; right under the bar they go down under the cast
+ex('NS.OpenSettings(); NS.OpenWindow("plates"); WatchXPlateEditor.Refresh()')
+check("cast bar" in ev('WatchXPlateEditor.castLabel:GetText()'), "the drawn nameplate: the game's cast bar named (%s)" % ev('WatchXPlateEditor.castLabel:GetText()'))
+check(not ev('WatchXPlateEditor.combo:IsShown()'), "…a mage: no combo points on it")
+ex('''local oC = UnitClass; UnitClass = function(u) if u == "player" then return "Rogue", "ROGUE" end return oC(u) end
+NS.db.plateComboWhere, NS.db.plateComboX, NS.db.plateComboY = nil, nil, nil; WatchXPlateEditor.Refresh()''')
+CB = 'WatchXPlateEditor.combo'
+check(ev(CB + ':IsShown()') and [round(v, 1) for v in ev('{ NS.PlateLayout.ComboBox() }').values()] == [-106, 106, -21, -10],
+      "…a rogue: the combo points, right under the bar (%s)" % list(ev('{ NS.PlateLayout.ComboBox() }').values()))
+check(ev('NS.PlateLayout.ComboInCast()') is True, "…there: in the cast bar's way (down under it while they cast)")
+ex('''local c = WatchXPlateEditor.combo; CX, CY = 0, 0
+c:GetScript("OnMouseDown")(c, "LeftButton"); CX, CY = 3 * 1.25, -10 * 1.25; c:GetScript("OnUpdate")(c); c:GetScript("OnMouseUp")(c, "LeftButton")''')
+check(ev('NS.db.plateComboY') == -12 and ev('NS.db.plateComboX') is None,
+      "dragged down by 10: snapped right under the cast bar (-12), in the middle still (%s, %s)" % (ev('NS.db.plateComboY'), ev('NS.db.plateComboX')))
+check(ev('NS.PlateLayout.ComboInCast()') is False, "…clear of the cast bar now: they stay while it casts")
+ex('local c = WatchXPlateEditor.combo; c:GetScript("OnEnter")(c)')
+check("clear of their cast bar" in ev('WatchXPlateEditor.status:GetText()'), "…pointed at: it says so (%s)" % ev('WatchXPlateEditor.status:GetText()'))
+ex('''local c = WatchXPlateEditor.combo; CX, CY = 0, 0
+c:GetScript("OnMouseDown")(c, "LeftButton"); CX, CY = 20 * 1.25, -30 * 1.25; c:GetScript("OnUpdate")(c); c:GetScript("OnMouseUp")(c, "LeftButton")''')
+check(ev('NS.db.plateComboY') == -42 and ev('NS.db.plateComboX') == 20, "…anywhere: on whole units (20, -42)")
+ex('''local c = WatchXPlateEditor.combo; CX, CY = 0, 0
+c:GetScript("OnMouseDown")(c, "LeftButton"); CX, CY = 1, 1; c:GetScript("OnUpdate")(c); c:GetScript("OnMouseUp")(c, "LeftButton")''')
+check(ev('NS.db.plateComboY') == -42 and ev('NS.db.plateComboX') == 20, "…a click that shakes: nothing moved")
+ex('MENU = nil; NS.ShowMenu = function(a, t, items) MENU = items end; local c = WatchXPlateEditor.combo; c:GetScript("OnMouseUp")(c, "RightButton")')
+def menu(text): return 'for _, it in ipairs(MENU) do if not it.head and it[1]:find(%r, 1, true) then it[2]() end end' % text
+ex(menu("Above the name"))
+check(ev('NS.db.plateComboWhere') == "over" and ev('NS.PlateLayout.ComboInCast()') is False, "right-click: Above the name")
+ex('local c = WatchXPlateEditor.combo; c:GetScript("OnMouseUp")(c, "RightButton"); ' + menu("Back to normal"))
+check(ev('NS.db.plateComboWhere') is None and ev('NS.db.plateComboX') is None and ev('NS.db.plateComboY') is None, "…Back to normal: right under the bar")
+ex('local c = WatchXPlateEditor.combo; c:GetScript("OnMouseUp")(c, "RightButton"); ' + menu("On your target's nameplate"))
+check(ev('NS.db.plateCombo') is False and ev(CB + ':GetAlpha()') < 0.5, "…switched off there: faint")
+ex('NS.db.plateCombo = nil; UnitClass = function() return "Mage", "MAGE" end; WatchXPlateEditor.Refresh()')
+ui = open(os.path.join(here, "..", "UI.lua"), encoding="utf-8").read()
+check("drag them by it: Settings > Nameplates" in ui, "the combo points' page: where to drag them")
+news4 = ui[ui.index('{ v = "2.52.4"'):ui.index('{ v = "2.52.3"')]
+check("Combo points: drag them by the cast bar" in news4, "What's new 2.52.4: the combo points by the cast bar")
+check("by the target's cast bar" in open(os.path.join(here, "..", "README.md"), encoding="utf-8").read(), "README")
 errs = errors(ev)
 check(len(errs) == 0, "no Lua errors " + (str(errs[0])[:300] if errs else ""))
 print("plate layout:", "ALL PASSED" if not fails else "%d FAILED" % len(fails))

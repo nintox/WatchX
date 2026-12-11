@@ -16,6 +16,12 @@ local function Plain(v) if issecretvalue and v ~= nil and issecretvalue(v) then 
 -- The game's nameplate (Medium size, its modern look), in its own units: the health bar 206 × 12, its top 38 under
 -- the plate's top (your debuffs on them and their name over it). WatchX's icons hang from the health bar.
 PL.BAR_W, PL.BAR_H, PL.BAR_TOP = 206, 12, 38
+-- The game's cast bar on it: right under the health bar (this gap, this high) – drawn in the editor; WatchX's combo
+-- points keep clear of it
+PL.CAST_GAP, PL.CAST_H = 2, 10
+-- WatchX's combo points on your target's plate (UI.lua draws them): as wide as the bar and its edge, 11 high – below
+-- the bar 4 under it, or above the name 18 over it; then up / down, left / right by hand (plateComboX / Y, ±60)
+PL.COMBO_H, PL.COMBO_UNDER, PL.COMBO_OVER, PL.COMBO_MAX = 11, 4, 18, 60
 PL.GAP = 3          -- between two icons of a group
 PL.MAX_BUFFS = 4    -- buffs on one nameplate at most
 PL.GROUPS = { "class", "pots", "cds", "buffs", "cc", "ranged" }
@@ -42,6 +48,32 @@ function PL.PointFor(x, y, w, h)
     local p = vt .. hz
     return p ~= "" and p or "CENTER"
 end
+-- the combo points' strip (d: the settings): its left, right, bottom, top in units from the bar's middle
+function PL.ComboBox(d)
+    d = d or db() or {}
+    local x, y = tonumber(d.plateComboX) or 0, tonumber(d.plateComboY) or 0
+    local hw, hh = PL.BAR_W / 2 + 3, PL.BAR_H / 2
+    local bottom, top
+    if d.plateComboWhere == "over" then
+        bottom = hh + PL.COMBO_OVER + y
+        top = bottom + PL.COMBO_H
+    else
+        top = -hh - PL.COMBO_UNDER + y
+        bottom = top - PL.COMBO_H
+    end
+    return -hw + x, hw + x, bottom, top
+end
+-- below the bar, in the cast bar's way? (castTop, castBottom: from the health bar's bottom, down negative – the game's
+-- where it says, else where it goes) Then it moves down under the cast while they cast; put clear of it, it stays.
+function PL.ComboInCast(d, castTop, castBottom)
+    d = d or db() or {}
+    if d.plateComboWhere == "over" then return false end
+    castTop = castTop or -PL.CAST_GAP
+    castBottom = castBottom or -(PL.CAST_GAP + PL.CAST_H)
+    local top = -PL.COMBO_UNDER + (tonumber(d.plateComboY) or 0)
+    return top > castBottom and top - PL.COMBO_H < castTop
+end
+
 -- the i-th of n icons, from the group's own spot: "l" grows to the left of it, "r" to the right, "c" both ways
 function PL.IconOffset(g, i, n, s)
     local step = s + PL.GAP
@@ -723,10 +755,15 @@ function PL.BuildEditor(parent, x, y, w)
     bar:SetTexture("Interface\\TargetingFrame\\UI-StatusBar")
     bar:SetVertexColor(0.75, 0.2, 0.15, 0.85)
     At(bar, -hw + PL.BAR_W * 0.35, 0, PL.BAR_W * 0.7, PL.BAR_H)
+    local castY = -hh - PL.CAST_GAP - PL.CAST_H / 2
     local cast = area:CreateTexture(nil, "BORDER")
     cast:SetColorTexture(0.55, 0.42, 0.15, 0.55)
-    At(cast, 6, -13, PL.BAR_W - 12, 10)
-    Square(-hw + 6, -13, 10, "Interface\\Icons\\Spell_Holy_FlashHeal")
+    At(cast, 6, castY, PL.BAR_W - 12, PL.CAST_H)
+    Square(-hw + 6, castY, PL.CAST_H, "Interface\\Icons\\Spell_Holy_FlashHeal")
+    local castLabel = area:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")   -- (named: the combo points go by it)
+    castLabel:SetText("their cast bar – while they cast")
+    castLabel:SetPoint("CENTER", cast, "CENTER", 0, 0)
+    area.cast, area.castLabel = cast, castLabel
     local name = area:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     name:SetText("Enemy player")
     name:SetAlpha(0.6)
@@ -949,8 +986,146 @@ function PL.BuildEditor(parent, x, y, w)
         end)
         groups[#groups + 1] = g
     end
+    -- WatchX's combo points (a rogue's, a druid's): the strip on your target's plate, dragged by their cast bar – below
+    -- the bar it moves down under the cast while they cast; put clear of it (under it, over the bar) it stays
+    local combo = CreateFrame("Frame", nil, area)
+    combo:SetFrameLevel((area:GetFrameLevel() or 0) + 4)
+    combo:EnableMouse(true)
+    combo.bg = combo:CreateTexture(nil, "BACKGROUND")
+    combo.bg:SetAllPoints()
+    combo.bg:SetColorTexture(0, 0, 0, 0.7)
+    combo.parts, combo.edge = {}, {}
+    for i = 1, 5 do combo.parts[i] = combo:CreateTexture(nil, "ARTWORK") end
+    for _, side in ipairs({ { "TOPLEFT", "TOPRIGHT", true }, { "BOTTOMLEFT", "BOTTOMRIGHT", true },
+                            { "TOPLEFT", "BOTTOMLEFT", false }, { "TOPRIGHT", "BOTTOMRIGHT", false } }) do
+        local line = combo:CreateTexture(nil, "OVERLAY")
+        line:SetColorTexture(1, 0.82, 0, 0.35)
+        line:SetPoint(side[1], combo, side[1], 0, 0)
+        line:SetPoint(side[2], combo, side[2], 0, 0)
+        if side[3] then line:SetHeight(1) else line:SetWidth(1) end
+        combo.edge[#combo.edge + 1] = line
+    end
+    local function ComboClass()
+        local _, c = UnitClass("player")
+        c = Plain(c)
+        return c == "ROGUE" or c == "DRUID"
+    end
+    local function PaintCombo(d)
+        d = d or db() or {}
+        local l, r, b, t = PL.ComboBox(d)
+        At(combo, (l + r) / 2, (b + t) / 2, r - l, t - b)
+        local inset, sep = 1.5, 1.5
+        local pw = ((r - l) - inset * 2 - sep * 4) / 5
+        for i, part in ipairs(combo.parts) do
+            local c = ns.ComboColor and ns.ComboColor(i) or { 1, 0.8, 0.1 }
+            part:SetColorTexture(c[1], c[2], c[3], 1)
+            part:ClearAllPoints()
+            part:SetPoint("TOPLEFT", combo, "TOPLEFT", (inset + (i - 1) * (pw + sep)) * k, -inset * k)
+            part:SetSize(pw * k, (t - b - inset * 2) * k)
+        end
+        combo:SetAlpha(d.plateCombo == false and 0.3 or 1)   -- (switched off: faint)
+        combo.box = { l, r, b, t }
+        combo:SetShown(ComboClass())
+    end
+    local function SayCombo()
+        local d = db() or {}
+        status:SetText("|cffffd100Combo points|r – " .. (d.plateComboWhere == "over" and "above the name"
+            or (PL.ComboInCast(d) and "below the bar: down under their cast bar while they cast" or "clear of their cast bar: they stay put"))
+            .. " · drag to move, right-click: more")
+    end
+    -- dragged: a whole unit at a time, near a line it snaps to – right under the bar (where it goes), under the cast
+    -- bar, in the middle
+    local function ComboDrag(self)
+        local dr = self.drag
+        if not dr then return end
+        local cx, cy = GetCursorPosition()
+        local sc = area:GetEffectiveScale() or 1
+        local d = db() or {}
+        local over = d.plateComboWhere == "over"
+        local x = dr.x0 + (cx / sc - dr.cx) / k
+        local y = dr.y0 + (cy / sc - dr.cy) / k
+        local base = over and (hh + PL.COMBO_OVER + PL.COMBO_H) or (-hh - PL.COMBO_UNDER)   -- (its top at y 0)
+        local lines = { 0, -(PL.CAST_GAP + PL.CAST_H) }   -- (its top right under the bar; right under the cast bar)
+        if over then lines = { 0 } end
+        local snapY
+        for _, ly in ipairs(lines) do
+            if math.abs(y - ly) <= SNAP and (not snapY or math.abs(y - ly) < math.abs(y - snapY)) then snapY = ly end
+        end
+        y = snapY or y
+        if math.abs(x) <= SNAP then x = 0 end
+        x = math.max(-PL.COMBO_MAX, math.min(PL.COMBO_MAX, math.floor(x + 0.5)))
+        y = math.max(-PL.COMBO_MAX, math.min(PL.COMBO_MAX, math.floor(y + 0.5)))
+        d.plateComboX = x ~= 0 and x or nil
+        d.plateComboY = y ~= 0 and y or nil
+        PaintCombo(d)
+        vline:SetShown(x == 0); hline:SetShown(snapY ~= nil)
+        if x == 0 then vline:ClearAllPoints(); vline:SetPoint("CENTER", area, "BOTTOMLEFT", OX, H / 2) end
+        if snapY then hline:ClearAllPoints(); hline:SetPoint("CENTER", area, "BOTTOMLEFT", w / 2, OY + (base + snapY) * k) end
+        SayCombo()
+    end
+    local function ComboShow()   -- (on your target for a moment, if there is one – where they now go)
+        if ns.UpdateCombo then ns.Safe("combo points", ns.UpdateCombo) end
+        if ns.ComboPeek and UnitExists("target") then ns.ComboPeek() end
+    end
+    combo:SetScript("OnEnter", function(self)
+        for _, l in ipairs(self.edge) do l:SetColorTexture(1, 0.82, 0, 0.9) end
+        SayCombo()
+    end)
+    combo:SetScript("OnLeave", function(self)
+        for _, l in ipairs(self.edge) do l:SetColorTexture(1, 0.82, 0, 0.35) end
+        if not self.drag then status:SetText(HELP) end
+    end)
+    combo:SetScript("OnMouseDown", function(self, button)
+        if button ~= "LeftButton" then return end
+        local cx, cy = GetCursorPosition()
+        local sc = area:GetEffectiveScale() or 1
+        local d = db() or {}
+        self.drag = { cx = cx / sc, cy = cy / sc, x0 = tonumber(d.plateComboX) or 0, y0 = tonumber(d.plateComboY) or 0,
+            was = { d.plateComboX, d.plateComboY } }
+        self:SetScript("OnUpdate", ComboDrag)
+    end)
+    local function ComboStop(self)
+        local dr = self.drag
+        if not dr then return end
+        local cx, cy = GetCursorPosition()
+        local sc = area:GetEffectiveScale() or 1
+        self:SetScript("OnUpdate", nil)
+        local dx, dy = cx / sc - dr.cx, cy / sc - dr.cy
+        if dx * dx + dy * dy < 16 then   -- a click (a little shake with it): nothing moved
+            self.drag = nil
+            local d = db()
+            if d then d.plateComboX, d.plateComboY = dr.was[1], dr.was[2] end
+            PaintCombo()
+            vline:Hide(); hline:Hide()
+            return
+        end
+        ComboDrag(self)
+        self.drag = nil
+        vline:Hide(); hline:Hide()
+        ComboShow()
+    end
+    combo:SetScript("OnMouseUp", function(self, button)
+        if button == "RightButton" then
+            local d = db() or {}
+            local over = d.plateComboWhere == "over"
+            local function set(fn) return function() local dd = db() if dd then fn(dd) end PaintCombo(); SayCombo(); ComboShow() end end
+            ns.ShowMenu(self, "Combo points", {
+                { (d.plateCombo ~= false and ns.PICK_TICK or ns.PICK_NONE) .. "On your target's nameplate",
+                    set(function(dd) dd.plateCombo = (dd.plateCombo == false) and nil or false end) },
+                { "", head = true },
+                { ((not over) and ns.PICK_TICK or ns.PICK_NONE) .. "Below the bar", set(function(dd) dd.plateComboWhere = nil end) },
+                { (over and ns.PICK_TICK or ns.PICK_NONE) .. "Above the name", set(function(dd) dd.plateComboWhere = "over" end) },
+                { "Back to normal", set(function(dd) dd.plateComboWhere, dd.plateComboX, dd.plateComboY = nil, nil, nil end) },
+            })
+            return
+        end
+        ComboStop(self)
+    end)
+    combo:SetScript("OnHide", ComboStop)
+    area.combo = combo
     local function Refresh()
         for _, g in ipairs(groups) do g.L = Copy(PL.Get(g.name)); Paint(g) end
+        PaintCombo()
     end
     Refresh()
     area.groups, area.Refresh, area.status = groups, Refresh, status
