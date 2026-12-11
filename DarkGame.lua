@@ -772,6 +772,7 @@ ev:SetScript("OnEvent", function(_, event, a1, a2)
         -- the frames as they were – dark already – so nothing is done then
         local first = not D.entered
         D.entered = true
+        if first then ns.Safe("dark game", D.Tidy) end
         if not (a1 == true or a2 == true or first) or not D.On() then return end
         -- (all of it now, behind the loading screen; again as it goes and a little later – faster for a few seconds –
         -- for a bar the game built late)
@@ -917,17 +918,28 @@ function D.Recorded()
     if type(rec) == "table" then for _ in pairs(rec) do c = c + 1 end end
     return c
 end
+-- a recording, once taken into the list (tools/make_darklist.py keeps it, in tools/darkrecord.txt): out of the saved
+-- settings a week after it stopped – it's big, and they're read at each login and written at each /reload
+local KEEP_RECORD = 7 * 24 * 3600
+function D.Tidy()
+    local d = db()
+    if not d or d.darkRecording or type(d.darkRecord) ~= "table" then return end
+    local done = tonumber(d.darkRecordDone)
+    if done and time() - done < KEEP_RECORD then return end
+    d.darkRecord, d.darkRecordDone = nil, nil
+end
 function D.Record()
     local say = ns.Print or print
     if not db() then return end
     if D.recording then
-        D.recording, db().darkRecording = nil, nil
-        say(("Dark: %d pictures recorded – /reload to save them."):format(D.Recorded()))
+        D.recording, db().darkRecording, db().darkRecordDone = nil, nil, time()
+        say(("Dark: %d pictures recorded – /reload to save them, then tools/make_darklist.py within a week (it keeps them; "
+            .. "the saved settings drop them then)."):format(D.Recorded()))
         return
     end
     if not D.On() then say("Dark: with the Dark look and the whole game dark on (/wx dark on).") return end
     if type(db().darkRecord) ~= "table" then db().darkRecord = {} end
-    D.recording, db().darkRecording = true, true
+    D.recording, db().darkRecording, db().darkRecordDone = true, true, nil
     for t in pairs(tinted) do if not plateArt[t] then Note(t, "grey") end end
     for t in pairs(watched) do if tinted[t] == nil then Note(t, "watch") end end
     D.All()

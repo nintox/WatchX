@@ -3,6 +3,11 @@
 made in the game (/wx dark record, then /reload: WatchXDB.darkRecord in the saved settings).
 
     python3 tools/make_darklist.py "<WoW>/_forever_/WTF/Account/<account>/SavedVariables/WatchX.lua"
+    python3 tools/make_darklist.py            (no recording: the list again from the one kept)
+
+Every recording is kept in tools/darkrecord.txt (a line each: grey or watch, a tab, its place) and a new one added to
+it – so the list only grows. The game drops a recording from its saved settings a week after it stopped (big: read at
+each login, written at each /reload): run this within the week.
 
 A place: a frame with a name, then keys ("PlayerFrame.PlayerFrameContainer.FrameTexture"), a picture by its place
 among its frame's pictures ("#3") or a frame among its frame's frames ("@2"). Written as a tree, each root once:
@@ -37,17 +42,44 @@ def lua_pat(p):
     return re.compile(out)
 
 
-def main(sv_path):
+KEPT = os.path.join(ROOT, "tools", "darkrecord.txt")
+
+
+def load_kept():
+    rec = {}
+    if os.path.exists(KEPT):
+        for line in open(KEPT, encoding="utf-8").read().splitlines():
+            kind, _, path = line.partition("\t")
+            if path and kind in ("grey", "watch"):
+                rec[path] = kind
+    return rec
+
+
+def add(rec, path, kind):
+    if rec.get(path) != "grey":   # (as in the game: grey wins)
+        rec[path] = kind
+
+
+def main(sv_path=None):
     dark = open(os.path.join(ROOT, "DarkGame.lua"), encoding="utf-8").read()
     name_keep = [lua_pat(w) for w in lua_list(dark, "NAME_KEEP")]
     frame_keep = [lua_pat(w) for w in lua_list(dark, "FRAME_KEEP")]
 
-    sv = open(sv_path, encoding="utf-8", errors="replace").read()
-    i = sv.find('["darkRecord"] = {')
-    if i < 0:
-        raise SystemExit("no recording in " + sv_path + " – /wx dark record in the game, then /reload")
-    j = sv.find("\n}", i)
-    rec = re.findall(r'\["((?:[^"\\]|\\.)*)"\] = "(grey|watch)"', sv[i:j])
+    kept = load_kept()
+    before = len(kept)
+    if sv_path:
+        sv = open(sv_path, encoding="utf-8", errors="replace").read()
+        i = sv.find('["darkRecord"] = {')
+        if i < 0:
+            raise SystemExit("no recording in " + sv_path + " – /wx dark record in the game, then /reload")
+        j = sv.find("\n}", i)
+        for path, kind in re.findall(r'\["((?:[^"\\]|\\.)*)"\] = "(grey|watch)"', sv[i:j]):
+            add(kept, path, kind)
+        open(KEPT, "w", encoding="utf-8").write("".join("%s\t%s\n" % (kept[p], p) for p in sorted(kept)))
+        print("kept: %d before · %d now (tools/darkrecord.txt)" % (before, len(kept)))
+    elif not kept:
+        raise SystemExit(__doc__)
+    rec = sorted(kept.items())
 
     def kept(seg, words):
         s = seg.lower() + " "
@@ -110,6 +142,6 @@ def main(sv_path):
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 2:
+    if len(sys.argv) > 2:
         raise SystemExit(__doc__)
-    main(sys.argv[1])
+    main(sys.argv[1] if len(sys.argv) == 2 else None)

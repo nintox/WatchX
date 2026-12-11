@@ -318,6 +318,17 @@ check("PlayerFrame.PlayerFrameContainer.PlayerPortrait" not in paths and not any
 check(ev('NS.DarkGame.Path(LDB_BORDER)') is None or "LibDBIcon10_Questie.border" not in paths, "an addon's minimap button not in it")
 ex('CHATLINES = {}; SlashCmdList.WATCHX("dark record")')
 check(ev('said("pictures recorded")') and ev('NS.db.darkRecording') is None, "/wx dark record again: stopped, how many – /reload to save")
+# the recording out of the saved settings a week after it stopped (the tool keeps it): read and written at each /reload
+check(type(ev('NS.db.darkRecordDone')) in (int, float), "…stopped: when, kept")
+ex('NS.DarkGame.Tidy()')
+check(ev('NS.db.darkRecord') is not None, "…a login within the week: the recording still there (for the tool)")
+ex('NS.db.darkRecordDone = time() - 8 * 24 * 3600; NS.DarkGame.Tidy()')
+check(ev('NS.db.darkRecord') is None and ev('NS.db.darkRecordDone') is None, "…a login after it: gone from the saved settings")
+ex('NS.db.darkRecord = { ["X.Y"] = "grey" }; NS.DarkGame.Tidy()')
+check(ev('NS.db.darkRecord') is None, "…an old one with no date (from before): gone at the next login")
+ex('NS.db.darkRecord = { ["X.Y"] = "grey" }; NS.db.darkRecording = true; NS.DarkGame.Tidy()')
+check(ev('NS.db.darkRecord') is not None, "…recording still: kept")
+ex('NS.db.darkRecording = nil; NS.db.darkRecord = nil')
 
 # 13) /wx dark plate: every picture of the target's name plate written down (no target: says what to do)
 ex('CHATLINES = {}; SlashCmdList.WATCHX("dark plate")')
