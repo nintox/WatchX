@@ -102,8 +102,13 @@ function ns.IsLockedBox(bag, slot, tip)
     return false
 end
 
+-- writing a letter: the mail's Send tab on screen. IsVisible – its own flag stays "shown" once Send Mail was opened,
+-- the mailbox long shut (IsShown said yes till a reload: no right-click on a box or a scroll after one letter)
 local function WritingMail()
-    return SendMailFrame and SendMailFrame.IsShown and SendMailFrame:IsShown() and true or false
+    local f = SendMailFrame
+    if not (f and f.IsVisible) then return false end
+    local ok, v = pcall(f.IsVisible, f)
+    return ok and v == true
 end
 
 local btn

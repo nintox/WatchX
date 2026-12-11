@@ -24082,6 +24082,10 @@ end)() end
 -- Every new feature gets a line here, and a tick in the setup guide.
 do (function()
     local NEWS = {   -- newest first
+        { v = "2.52.5", items = {
+            { "Right-click a lockbox or a scroll: after a letter too", "Once you had opened Send Mail at a mailbox, right-clicking a locked box (a rogue's Pick Lock – Sturdy and Heavy Junkboxes too) or a scroll you can't read did nothing till you reloaded: WatchX still thought you were writing a letter, the mailbox long shut. It looks at whether the mailbox is open now.",
+              "Interface\\Icons\\INV_Misc_Bag_10_Red", function() if ns.OpenWindow then ns.OpenWindow("main") end end },
+        } },
         { v = "2.52.4", items = {
             { "Combo points: drag them by the cast bar", "Settings > Nameplates: the drawn nameplate has your combo points on it now (a rogue's, a druid's), and the game's cast bar there is named. Drag them where you want them – they snap right under the cast bar, or right under the health bar. Right under the bar they still move down under the cast while the target casts; put them under the cast bar (or up over the bar) and they stay put – no jump. Right-click them: above the name, back to normal.",
               "Interface\\Icons\\Ability_Rogue_SliceDice", function() if ns.OpenWindow then ns.OpenWindow("plates") end end },
