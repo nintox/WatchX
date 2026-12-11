@@ -17967,6 +17967,9 @@ do (function()
     end
     -- the ones learnt as shields before (remembered for a fight): looked at again once – a buff that only said "absorb"
     -- in passing (Forever's Frigid Power) is let go, and what was kept of it
+    -- a shield of yours seen cast in a fight by its cooldown starting (the game's news of it doesn't always come –
+    -- seen in game) or by your own cast of it: name -> GetTime() it was cast
+    local castAt = {}
     local checked = false
     local function CheckLearnt()
         if checked then return end
@@ -17991,9 +17994,6 @@ do (function()
     -- a shield's instance the game gave as live in a fight: a nil for that same one then means it's gone (one it never
     -- gave isn't taken as gone – the game may just be hiding it)
     local instTrust = {}
-    -- a shield of yours seen cast in a fight by its cooldown starting (the game's news of it doesn't always come –
-    -- seen in game) or by your own cast of it: name -> GetTime() it was cast
-    local castAt = {}
     local castId = {}   -- name -> the spell id it was cast with (its text says what it holds new)
     local endedAt = {}  -- name -> when the game's combat text said it faded
     local function ShieldsUp()

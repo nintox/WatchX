@@ -224,6 +224,7 @@ local function Plain(v)
     if secret and v ~= nil and secret(v) then return nil end
     return v
 end
+ns.Plain = Plain   -- (one for every file: a hidden value -> nil)
 
 -- An enemy player: one you can attack, or of the other faction even when they aren't PvP flagged (then the
 -- game doesn't call them hostile, but they're still Horde to your Alliance).

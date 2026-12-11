@@ -357,5 +357,20 @@ ex('CHATLINES = {}; SlashCmdList.WATCHX("shield why")')
 check(not ev('#SAFEERRS > 0'), "no errors caught by WatchX either " + (str(ev('SAFEERRS[1]')) if ev('#SAFEERRS > 0') else ""))
 errs = errors(ev)
 check(len(errs) == 0, "no Lua errors " + (str(errs[0])[:300] if errs else ""))
+
+# a buff learnt as a shield before that isn't one (it only said "absorb" in passing): let go at the first look – no error
+lua, ex, ev = load(extra_stubs='WatchXDB = { wizardSeen = true, shieldIDs = { [99001] = true } }')
+ex(r'''
+SAFEERRS = {}
+local oAdd = DEFAULT_CHAT_FRAME.AddMessage
+DEFAULT_CHAT_FRAME.AddMessage = function(self, m) if tostring(m):find("error %(") then SAFEERRS[#SAFEERRS + 1] = m end return oAdd(self, m) end
+local gn = C_Spell.GetSpellName
+C_Spell.GetSpellName = function(id) if id == 99001 then return "Frigid Power" end return gn(id) end
+C_Spell.GetSpellDescription = function(id) if id == 99001 then return "Increases your frost damage by 5%." end return "" end
+C_UnitAuras.GetAuraDataByIndex = function() return nil end
+COMBAT = true; fire("UNIT_AURA", "player"); tick(0.3, 0.1); COMBAT = false
+''')
+check(ev('NS.db.shieldIDs[99001]') is None, "a buff once taken for a shield but not one: let go")
+check(not ev('#SAFEERRS > 0'), "…without an error " + (str(ev('SAFEERRS[1]')) if ev('#SAFEERRS > 0') else ""))
 print("shield:", "ALL PASSED" if not fails else "%d FAILED" % len(fails))
 sys.exit(1 if fails else 0)
