@@ -15,7 +15,8 @@ alerts on your phone. `/wx`
 - **Profiles** – each character has its own; copy one, share one, or start from scratch
 - **Unlock bars** – drag anything, the wheel sizes it, bars line up with each other
 - **Ready to play** – a new install puts every bar round the middle of the screen
-- **Three looks** – Forever's gold, Classic Era's silver, or Dark (the whole game dark too, if you like)
+- **Three looks** – Forever's gold, Classic Era's silver, or Dark (the whole game dark too, if you like); silver by
+  itself when another addon gives the game the classic look
 
 ## PvP
 - **Enemies list** – the enemy players around you: who targets you, stealth, healers, potions; one gone out of sight

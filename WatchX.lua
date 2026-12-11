@@ -286,6 +286,32 @@ function ns.GameHitches()
     return { game = N(P.GetApplicationMetric, E.CountTimeOver50Ms), wx = N(P.GetAddOnMetric, "WatchX", E.CountTimeOver10Ms),
         all = N(P.GetOverallMetric, E.CountTimeOver10Ms), wxPeak = N(P.GetAddOnMetric, "WatchX", E.PeakTime) }
 end
+-- The heaviest addons by the game's own measure: each one's time a picture lately (ms), its longest; an addon in parts
+-- (Name, Name_Bags, …) counted as one. The top n, heaviest first: { name, ms, peak, parts }.
+function ns.HeavyAddOns(n)
+    local P, E = C_AddOnProfiler, Enum and Enum.AddOnProfilerMetric
+    local A = C_AddOns
+    if not (P and E and P.GetAddOnMetric and E.RecentAverageTime and A and A.GetNumAddOns and A.GetAddOnInfo) then return nil end
+    local by, list = {}, {}
+    local okn, count = pcall(A.GetNumAddOns)
+    for i = 1, okn and tonumber(count) or 0 do
+        local ok, name = pcall(A.GetAddOnInfo, i)
+        local okl, on = pcall(A.IsAddOnLoaded, i)
+        if ok and type(name) == "string" and okl and on and not name:find("^Blizzard_") then
+            local oka, ms = pcall(P.GetAddOnMetric, name, E.RecentAverageTime)
+            local okp, peak = pcall(P.GetAddOnMetric, name, E.PeakTime)
+            ms, peak = oka and tonumber(Plain(ms)) or 0, okp and tonumber(Plain(peak)) or 0
+            local key = name:match("^([^_]+)_") or name
+            local e = by[key]
+            if not e then e = { key, 0, 0, 0 }; by[key] = e; list[#list + 1] = e end
+            e[2], e[3], e[4] = e[2] + ms, math.max(e[3], peak), e[4] + 1
+        end
+    end
+    table.sort(list, function(a, b) return a[2] > b[2] end)
+    local out = {}
+    for i = 1, math.min(n or 5, #list) do out[i] = list[i] end
+    return out
+end
 function ns.Timed(fn, label)
     label = label or "other"
     return function(...)
@@ -6677,6 +6703,14 @@ local function OnSlash(input)
             elseif all == 0 then why = "|cff40ff40not WatchX, not addons|r – the game itself (the world loading, the graphics card, the server)"
             else why = "|cff40ff40not WatchX|r – another addon" end
             Print("Whose: " .. why)
+        end
+        local heavy = ns.HeavyAddOns(5)
+        if heavy and #heavy > 0 then
+            local parts = {}
+            for _, e in ipairs(heavy) do
+                parts[#parts + 1] = ("%s%s |cffffd100%.2f ms|r (longest %.1f ms)"):format(e[1], e[4] > 1 and (" ×" .. e[4]) or "", e[2], e[3])
+            end
+            Print("Heaviest addons lately |cffaaaaaa(time a picture – 120 Hz has 8.3 ms)|r: " .. table.concat(parts, "  ·  "))
         end
         local GetCPU = (C_AddOns and C_AddOns.GetAddOnCPUUsage) or GetAddOnCPUUsage
         if GetCVar("scriptProfile") == "1" and GetCPU then

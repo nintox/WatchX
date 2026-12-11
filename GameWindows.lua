@@ -105,6 +105,8 @@ function G.BagsLeftTo()
     if Cui() and Loaded(CUI .. "_ActionBars") and CuiSaid("bagsAboveRow") then return CUI end
     return nil
 end
+-- ClassicUI Forever loaded with its settings: the game wears its classic look (WatchX's own look follows: silver)
+function G.Classic() return Cui() and type(rawget(_G, "ForeverClassicUIDB")) == "table" end
 function G.Recheck() other, cui = nil, nil end   -- (tests)
 function G.On() local d = db(); return d ~= nil and d.moveWindows == true and not G.Other() end
 -- this window: WatchX's to move now (on, and not left to another addon)

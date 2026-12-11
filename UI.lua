@@ -115,7 +115,10 @@ local THEMES = {
 }
 ns.THEME_ORDER = { "forever", "era", "dark" }
 ns.THEMES = THEMES
-function ns.ThemeName() local t = db() and db().theme return THEMES[t or ""] and t or "forever" end
+-- the look when none is chosen: the silver one beside another addon's classic look of the game (it follows it: on
+-- with it, off without), else Forever's gold
+function ns.ThemeAuto() return (ns.GameWin and ns.GameWin.Classic and ns.GameWin.Classic()) and "era" or "forever" end
+function ns.ThemeName() local t = db() and db().theme return THEMES[t or ""] and t or ns.ThemeAuto() end
 function ns.ApplyTheme(name)
     local t = THEMES[name or ""] or THEMES.forever
     TH.name = THEMES[name or ""] and name or "forever"
@@ -780,9 +783,11 @@ StaticPopupDialogs["WATCHX_RELOADLOOK"] = {
 }
 function ns.SetTheme(name, fromWizardPage)
     if not db() then return end
-    name = (ns.THEMES[name or ""] and name ~= "forever") and name or nil
+    name = (ns.THEMES[name or ""] and name ~= ns.ThemeAuto()) and name or nil   -- (the one it takes by itself: none stored)
     if db().theme == name then return end
+    local was = ns.ThemeName()
     db().theme = name
+    if ns.ThemeName() == was then return end
     local dlg = StaticPopup_Show("WATCHX_RELOADLOOK")
     if dlg then dlg.data = fromWizardPage end
 end
@@ -2590,7 +2595,8 @@ local function BuildSettings()
         ns.PickButton(b, "Look", opts, ns.ThemeName, function(v) ns.SetTheme(v) end)
         local h = o:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
         h:SetPoint("LEFT", b, "RIGHT", 10, 0)
-        h:SetText("WatchX's windows, bars and menus · after a reload")
+        h:SetText(ns.ThemeAuto() == "era" and "WatchX's windows, bars and menus · after a reload · silver by itself: the game wears the classic look"
+            or "WatchX's windows, bars and menus · after a reload")
         ns.lookButton = b
         y = y - 32
     end
@@ -23556,7 +23562,7 @@ do (function()
             Tick("Classic Era look", "silver edges, cool black – the old UI's (after a reload)", function() return ns.ThemeName() == "era" end,
                 function(v) ns.SetTheme(v and "era" or "forever", page) end),
             Tick("Dark look", "near black, thin grey edges (after a reload)", function() return ns.ThemeName() == "dark" end,
-                function(v) ns.SetTheme(v and "dark" or "forever", page) end),
+                function(v) ns.SetTheme(v and "dark" or nil, page) end),
             Tick("…the whole game dark too", "with the Dark look: the game's own frames grey too", function() return db().darkGame ~= false end,
                 function(v) if ns.SetDarkGame then ns.SetDarkGame(v) else db().darkGame = v end end),
             Tick("WatchX's own icons", "KOS, bounty, kill … in WatchX's style – off: the game's", function() return db().gameIcons ~= true end,
@@ -24097,6 +24103,8 @@ end)() end
 do (function()
     local NEWS = {   -- newest first
         { v = "2.52.6", items = {
+            { "The silver look beside a classic game", "With an addon that gives the whole game the old classic look, WatchX's own windows, bars and menus take the silver look by themselves (Classic Era – silver), so they match it – no setting to change. Without it: Forever's gold again. A look you chose yourself stays (Settings > WatchX: Look). And /wx mem now lists the heaviest addons lately – each one's time a picture, its longest – so you see what a lag is from.",
+              "Interface\\Icons\\INV_Misc_Gem_Pearl_04", function() if ns.OpenWindow then ns.OpenWindow("main") end end },
             { "Clear view", "Settings > WatchX: Clear view turns the game's extras off – the weather, the fog, the full-screen glow, sun shafts, the screen going grey when you die, the camera shaking – in the open world and in raids and battlegrounds. A clearer look in a fight. Off again: each as it was.",
               "Interface\\Icons\\Spell_Nature_Cyclone", function() if ns.OpenWindow then ns.OpenWindow("main") end end },
             { "Chat: snappier, the tabs up top", "The chat opens at once: the window is made a moment after you log in, the chat key and the reply key act as you press them (not as you let go), and a talk with nothing new in it isn't written out again each time your guild's or friends' list changes. The tabs – Chats, Friends, Guild – sit up on the title's row beside \"Chat\", so one more name fits in the list.",

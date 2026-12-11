@@ -42,6 +42,28 @@ check("since /wx mem reset: |cffffd1000|r stutters" in out and "no stutter measu
 ex('APP = 15')
 out = ev('mem()')
 check("3|r stutters" in out and "not WatchX" in out and "WatchX may" not in out, "…3 more since: not WatchX")
+# the heaviest addons lately: an addon in parts counted as one (its parts summed, its longest), the game's own left out,
+# one not loaded left out, heaviest first
+ex('''
+ADDONS = { "WatchX", "ClassicUIForever", "ClassicUIForever_Bags", "ClassicUIForever_Chat", "Blizzard_Heavy", "Off", "Light" }
+RECENT = { WatchX = 0.05, ClassicUIForever = 0.3, ClassicUIForever_Bags = 0.2, ClassicUIForever_Chat = 0.1, Blizzard_Heavy = 9, Off = 5, Light = 0.01 }
+PEAK = { ClassicUIForever = 2, ClassicUIForever_Bags = 7, ClassicUIForever_Chat = 1 }
+C_AddOns.GetNumAddOns = function() return #ADDONS end
+C_AddOns.GetAddOnInfo = function(i) return ADDONS[i] end
+C_AddOns.IsAddOnLoaded = function(i) return ADDONS[i] ~= "Off" end
+local get = C_AddOnProfiler.GetAddOnMetric
+C_AddOnProfiler.GetAddOnMetric = function(name, m)
+    if m == 1 then return RECENT[name] or 0 elseif m == 4 and PEAK[name] then return PEAK[name] end
+    return get(name, m)
+end
+''')
+out = ev('mem()')
+line = [l for l in out.split("\n") if "Heaviest addons" in l]
+line = line[0] if line else ""
+check("ClassicUIForever ×3 |cffffd1000.60 ms|r (longest 7.0 ms)" in line, "heaviest: an addon in parts as one – summed, its longest (" + line + ")")
+rest = line.split("8.3 ms)|r: ")[-1]
+check(rest.find("ClassicUIForever") == 0 < rest.find("WatchX") < rest.find("Light"), "…heaviest first (" + rest + ")")
+check("Blizzard_" not in line and "Off" not in line, "…the game's own and one not loaded left out")
 ex('C_AddOnProfiler = nil; tick(1)')
 out = ev('mem()')
 check("The game's measure" not in out and "CPU (WatchX's own clock)" in out, "a game without it: WatchX's own clock only")
