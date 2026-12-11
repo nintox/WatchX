@@ -603,23 +603,26 @@ function ns.Switch(parent)
     Paint(cb)
     return cb
 end
--- A setting's row: the switch, its name beside it, what it does under it. Returns the switch, the name and how tall
--- the row is.
+-- A setting's row: the switch, its name beside it, what it does under it – on two lines when it's long (never past
+-- the page's edge: 480 wide when the page doesn't say). Returns the switch, the name and how tall the row is.
 function ns.SwitchRow(parent, x, y, label, hint, width)
+    width = width or 480
     local cb = ns.Switch(parent)
     cb:SetPoint("TOPLEFT", parent, "TOPLEFT", x + 4, y - 3)
     local name = parent:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
     name:SetPoint("TOPLEFT", cb, "TOPRIGHT", 8, -1)
-    if width then name:SetWidth(width); name:SetJustifyH("LEFT"); name:SetWordWrap(false) end
+    name:SetWidth(width); name:SetJustifyH("LEFT"); name:SetWordWrap(false)
     name:SetText(label)
     if hint and hint ~= "" then
         local h = parent:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
         h:SetPoint("TOPLEFT", name, "BOTTOMLEFT", 0, -2)
-        if width then h:SetWidth(width); h:SetJustifyH("LEFT"); h:SetWordWrap(false) end
+        h:SetWidth(width); h:SetJustifyH("LEFT"); h:SetWordWrap(true)
+        if h.SetMaxLines then h:SetMaxLines(2) end
         h:SetText(hint)
         name.hint = h
         cb.nameFS = name
-        return cb, name, 38
+        local two = (tonumber(h:GetStringHeight()) or 0) > 16   -- (a second line: the row that much taller)
+        return cb, name, two and 50 or 38
     end
     cb.nameFS = name
     return cb, name, 30
@@ -2392,6 +2395,7 @@ local function BuildSettings()
     local function check(label, hint, get, set, col2, width)
         if col2 then y = y + lastRowH end   -- (the second column: beside the last one)
         local cb, name, rowH = ns.SwitchRow(o, col2 and COL2 or (L - 4), y + 2, label, hint, (width or (COL2 - L - 40)) - 56)
+        if col2 then rowH = math.max(rowH, lastRowH) end   -- (the row as tall as the taller of the two)
         lastRowH = rowH
         cb.get = get
         cb:SetScript("OnClick", function(self)
@@ -2419,15 +2423,15 @@ local function BuildSettings()
         checks[#checks + 1] = cb
         if open then   -- (its page – or, with a pick { title, opts, get, set }, a choice that says what's chosen)
             local bt
-            bt = Button(o, type(btnText) == "function" and btnText() or (btnText and "" or "Settings"), 80, 20, function()
+            bt = Button(o, type(btnText) == "function" and btnText() or (btnText and "" or "Settings »"), 80, 20, function()
                 open()
                 if type(btnText) == "function" then SetButtonText(bt, btnText()) end
             end)
             bt:SetPoint("TOPLEFT", o, "TOPLEFT", L + W - 84, y - 2)
             if type(btnText) == "table" then
-                bt:SetWidth(100)
-                bt:SetPoint("TOPLEFT", o, "TOPLEFT", L + W - 104, y - 2)
                 ns.PickButton(bt, btnText[1], btnText[2], btnText[3], btnText[4])
+                bt:ClearAllPoints()   -- (its right edge where the Settings buttons' is: the choice sets its own width)
+                bt:SetPoint("TOPRIGHT", o, "TOPLEFT", L + W - 4, y - 2)
             elseif btnText then bt:HookScript("OnShow", function() SetButtonText(bt, btnText()) end) end
         end
         y = y - rowH
@@ -2568,7 +2572,7 @@ local function BuildSettings()
     section("MINIMAP & THE GAME")
     module("WatchX's minimap button", "click: the Enemies window  ·  right-click: the settings",
         function() return not db().minimap.hide end, function(v) ns.SetMinimapShown(v) end)
-    module("Minimap buttons in one", "the other addons' minimap buttons gathered in one (WatchX's icon on the minimap): click it – they open beside it · right-click: settings  ·  Shift-drag one out: back on the minimap; Shift-drag it onto the panel: in again",
+    module("Minimap buttons in one", "the other minimap buttons in one, under WatchX's icon: click it – they open beside it · Shift-drag one out or back in",
         function() return db().mapGather == true end, function(v) if ns.MapButtons then ns.MapButtons.Set(v) else db().mapGather = v end end)
     module("Move the game's windows", "drag Character, the quest log, a vendor … by the title – they stay  ·  Shift-right-click: back  ·  /wx snapback",
         function() return db().moveWindows == true end, function(v) if ns.SetMoveWindows then ns.SetMoveWindows(v) else db().moveWindows = v end end,
@@ -5711,6 +5715,9 @@ function ns.BuildNearbySettings()
         fs:SetWidth(W - 150)
         fs:SetJustifyH("LEFT")
         fs:SetText(text)
+        -- (wrapped onto more lines: what comes after it that much lower – it isn't written over)
+        local h = tonumber(fs:GetStringHeight()) or 12
+        if h > 14 then y = y - (h - 12) end
         return fs
     end
 
@@ -23591,7 +23598,8 @@ do (function()
     local IMG = "Interface\\AddOns\\WatchX\\Media\\Wizard\\"
     local wz, page = nil, 1
     local function Mage() local _, c = UnitClass("player"); return c == "MAGE" end
-    local function Tick(label, hint, get, set, shown) return { label, hint, get, set, shown } end
+    -- at: where it is in the settings, when not on the page's own one (AT)
+    local function Tick(label, hint, get, set, shown, at) return { label, hint, get, set, shown, at } end
     local function RogueDruid() local _, c = UnitClass("player"); return c == "ROGUE" or c == "DRUID" end
     local function Druid() return select(2, UnitClass("player")) == "DRUID" end
     local function Res() if ns.RefreshResources then ns.RefreshResources() end end
@@ -23602,11 +23610,11 @@ do (function()
         ["KOS, bounties and the Killboard"] = "KOS & bounties", ["The map"] = "Guild on the map",
         ["Your bars"] = "WatchX (Your bars) – each its own page", ["Health & power"] = "Health & power", ["Combat text"] = "Combat text",
         ["Your class"] = "Procs & cooldowns", ["Leveling and more"] = "XP boosts, Buff warnings, Rebuff icons",
-        ["Teleports and portals"] = "WatchX (Your class)", ["Rare scan and phone alerts"] = "Alerts & scan", ["All set"] = "WatchX (Other)" }
+        ["Teleports and portals"] = "WatchX (Your class)", ["Rare scan and phone alerts"] = "Alerts & scan", ["All set"] = "WatchX (Minimap & the game)" }
     local PAGES = {
         { title = "Welcome to WatchX", logo = true,
           text = "A PvP addon for World of Warcraft: Forever.\n\nWatchX keeps an eye on the players around you, warns you about the ones that matter – kill on sight, bounties, stealth – and shares what you see with your guild and friends.\n\nThis guide takes a minute: one page for each part, with a picture and ticks to switch it on or off. You can change all of it later in the settings.",
-          how = { "|cffffd100Next|r – go through the parts and pick what you want", "|cffffd100Skip setup|r – keep it as it is: the Enemies list on, the rare scan off",
+          how = { "|cffffd100Start|r – go through the parts and pick what you want", "|cffffd100Skip setup|r – keep it as it is: the Enemies list on, the rare scan off",
                   "|cffffd100/wx setup|r – this guide again, any time", "|cffffd100/wx|r – the settings (a search box on top: |cffffd100/wx find <words>|r)",
                   "|cffffd100The look|r – WoW Forever's gold, the old Classic Era UI's silver, or dark (settings: Look) · |cffffd100/wx dark|r – the whole game dark too, or not" },
           ticks = {
@@ -23690,7 +23698,7 @@ do (function()
                   "|cffffd100The quest log|r (on the map) – your quests of the most at its top; each zone: its quests, XP ready to hand in / in all (green: one to hand in)" },
           ticks = {
             Tick("KOS and WANTED on the map", "world map and minimap", function() return db().kosMap ~= false end,
-                function(v) db().kosMap = v; if ns.RefreshSeenPins then ns.RefreshSeenPins() end end),
+                function(v) db().kosMap = v; if ns.RefreshSeenPins then ns.RefreshSeenPins() end end, nil, "KOS & bounties"),
             Tick("Guild on the map", "guild members with WatchX – not in instances", function() return db().guildMap ~= false end,
                 function(v) if ns.SetGuildMap then ns.SetGuildMap(v) else db().guildMap = v end end),
             Tick("…share my position", "your guild sees where you are – off: you still see theirs", function() return db().guildShare ~= false end,
@@ -23698,11 +23706,11 @@ do (function()
             Tick("Who's online on the map", "guild and friends with WatchX – click a name: go there", function() return db().whoButton ~= false end,
                 function(v) if ns.SetWhoButton then ns.SetWhoButton(v) else db().whoButton = v end end),
             Tick("Quest log: XP by zone", "your quests of the most (18/25) · each zone: its quests, XP ready / in all",
-                function() return db().questZones ~= false end, function(v) if ns.QuestZones then ns.QuestZones.Set(v) else db().questZones = v end end),
+                function() return db().questZones ~= false end, function(v) if ns.QuestZones then ns.QuestZones.Set(v) else db().questZones = v end end, nil, "XP boosts"),
             Tick("…zones shut until you open them", "every zone shut as you log in, a new one as it comes",
-                function() return db().questShut ~= false end, function(v) if ns.QuestZones then ns.QuestZones.SetShut(v) else db().questShut = v end end),
+                function() return db().questShut ~= false end, function(v) if ns.QuestZones then ns.QuestZones.SetShut(v) else db().questShut = v end end, nil, "XP boosts"),
             Tick("…ready to hand in: only those", "a gold ? in the quest log – the ones done, by zone, who to take each to",
-                function() return db().questReady ~= false end, function(v) if ns.QuestZones then ns.QuestZones.SetReady(v) else db().questReady = v end end) } },
+                function() return db().questReady ~= false end, function(v) if ns.QuestZones then ns.QuestZones.SetReady(v) else db().questReady = v end end, nil, "XP boosts") } },
         { title = "Your bars", img = "combat",
           text = "Small bars for a fight, each where you put it: your casts, your next swing or wand shot, how much your shield still soaks up, the range to your target and theirs to you – and a warning at low health.",
           how = { "|cffffd100Unlock bars|r (top of the settings) – drag them; they line up with each other · the wheel sizes them",
@@ -23786,10 +23794,9 @@ do (function()
             Tick("Dispels", "yours, and an enemy's off you", function() return db().dispels ~= false end,
                 function(v) db().dispels = v end) } },
         { title = "Your class", img = "combat",
-          text = "Your class's own helpers: a glowing icon when a proc comes up – Overpower, Clearcasting, Fingers of Frost … – and a cooldown's icon when it's ready again.\n\nRestock: at a vendor, your reagents bought up to the amount you keep – runes, powder, candles, seeds, Flash Powder, anything you add – and a rogue's poisons made with a click.\n\nRogues and druids: your combo points on your target's nameplate, and with your health & power bar if you like. Rogues: right-click a locked box in your bags to pick it.",
+          text = "Your class's own helpers: a glowing icon when a proc comes up – Overpower, Clearcasting, Fingers of Frost … – a cooldown's icon when it's ready again, and your reagents bought at a vendor up to what you keep.",
           how = { "|cffffd100/wx procs · /wx pulse|r – a test of each",
-                  "|cffffd100Settings > Class procs > Suggestions|r – your racial, trinkets, Crusader, potions",
-                  "|cffffd100Settings > Procs & cooldowns|r – the sound, the size, the look",
+                  "|cffffd100Settings > Procs & cooldowns|r – suggestions (your racial, trinkets, potions), the sound, the size, the look",
                   "|cffffd100Settings > Combo points|r – above the name or under the bar, colours",
                   "|cffffd100Settings > Restock|r – how many of each to keep, your own items, a rogue's poisons" },
           ticks = {
@@ -23893,15 +23900,9 @@ do (function()
           how = { "|cffffd100/wx|r – the settings (also Esc > Options > AddOns > WatchX)",
                   "|cffffd100Unlock bars|r (top of the settings) – drag anything where you want it · |cffffd100To the middle|r after a new resolution",
                   "|cffffd100Profile|r (top of the settings) – each character has its own · |cffffd100Copy|r one to start alike, then change what you like",
-                  "|cffffd100Click Enemies|r (the list's title) – the Enemies window",
                   "|cffffd100/wx standings|r – the Killboard · |cffffd100/wx me|r – your page · |cffffd100/wx plan|r – the PvP planner",
-                  "|cffffd100/wx cards|r – the warning cards · |cffffd100/wx setup|r – this guide again",
-                  "|cffffd100/wx new|r – what's new (shown once after each update)",
-                  "|cffffd100The game's windows|r – drag Character, Talents … where you like · |cffffd100Shift-right-click|r one or |cffffd100/wx snapback|r: back",
-                  "|cffffd100/wx bags|r – the game's bags open, unlocked: drag them where you want them",
-                  "|cffffd100/wx ranged|r – what the ranged mobs' marks mean · |cffffd100/wx ranged forget|r – what WatchX learned of them, gone",
-                  "|cffffd100/wx journal|r – your dungeon runs · |cffffd100/wx gold|r – your gold in and out · |cffffd100/wx trades|r – your trades",
-                  "|cffffd100/wx w|r – the chat: whispers, your guild, your friends · |cffffd100/wx w Name|r – write to someone · a key for it, and a reply key: Settings > Chat" },
+                  "|cffffd100/wx w|r – the chat: a key for it, and a reply key: Settings > Chat · |cffffd100/wx setup|r – this guide again",
+                  "|cffffd100/wx commands|r – every command" },
           ticks = {
             Tick("Journal: dungeons and gold", "each run's time, loot, gold and XP, how many this hour – every copper in and out", function() return db().journalRuns ~= false or db().journalGold ~= false end,
                 function(v) db().journalRuns = v; db().journalGold = v end),
@@ -24084,7 +24085,7 @@ do (function()
             t:SetPoint("TOPLEFT", wz, "TOPLEFT", RX, y)
             t.label:SetText(type(spec[1]) == "function" and spec[1]() or spec[1])   -- (a function: as things are now – Rage on top)
             t.hint:SetText(spec[2] or "")
-            t.at = AT[p.title]
+            t.at = spec[6] or AT[p.title]
             t.cb.get, t.cb.set = spec[3], spec[4]
             t.cb:SetChecked(spec[3]() and true or false)
             t:Show()
@@ -24161,7 +24162,7 @@ do (function()
             { "Chat: snappier, the tabs up top", "The chat opens at once: the window is made a moment after you log in, the chat key and the reply key act as you press them (not as you let go), and a talk with nothing new in it isn't written out again each time your guild's or friends' list changes. The tabs – Chats, Friends, Guild – sit up on the title's row beside \"Chat\", so one more name fits in the list.",
               "Interface\\Icons\\INV_Letter_15", function() if ns.OpenWindow then ns.OpenWindow("whispers") end end },
             { "Quest log: the gold ? on top again", "The gold ? for the quests ready to hand in sat under the quest log's search bar. It's on the search box itself now – always drawn over it.",
-              "Interface\\GossipFrame\\ActiveQuestIcon", function() if ns.OpenWindow then ns.OpenWindow("main") end end },
+              "Interface\\GossipFrame\\ActiveQuestIcon", function() if ToggleQuestLog then pcall(ToggleQuestLog) end end },
             { "Chat: [60:First Last] on every line", "In the chat window each line has the level and the whole name now – [60:Kari Heal], the name in its class's colour, the level in the game's colour for it. Yours too, in gold – your name and level, not \"You\". The first names as before: Settings > Chat.",
               "Interface\\Icons\\INV_Letter_15", function() if ns.OpenWindow then ns.OpenWindow("whispers") end end },
             { "Gear & trinkets: the stats in the tooltip", "Pointing at a trinket or a gear slot, the short tooltip shows the item's stats now – armor, damage and speed, +9 Stamina, resistances – in the game's colours, above what it does and its cooldown.",
@@ -24669,6 +24670,13 @@ do (function()
         tinsert(UISpecialFrames, "WatchXNews")
         CloseX(nw, function() nw:Hide() end)
         nw.rows, nw.heads = {}, {}
+        -- the lines scroll when there are more than the screen holds (Got it and the guide stay on it)
+        nw.scroll = CreateFrame("ScrollFrame", nil, nw, "UIPanelScrollFrameTemplate")
+        nw.scroll:SetPoint("TOPLEFT", nw, "TOPLEFT", 20, -50)
+        nw.scroll:SetPoint("BOTTOMRIGHT", nw, "BOTTOMRIGHT", -36, 52)
+        nw.body = CreateFrame("Frame", nil, nw.scroll)
+        nw.body:SetSize(W - 56, 1)
+        nw.scroll:SetScrollChild(nw.body)
         nw.ok = FlatButton(nw, "Got it", 100, 24, function() nw:Hide() end)
         nw.ok:SetPoint("BOTTOMRIGHT", nw, "BOTTOMRIGHT", -20, 16)
         nw.guide = FlatButton(nw, "Setup guide", 110, 24, function() nw:Hide(); if ns.ShowWizard then ns.ShowWizard() end end)
@@ -24686,8 +24694,8 @@ do (function()
     local function Row(i)
         local r = nw.rows[i]
         if r then return r end
-        r = CreateFrame("Frame", nil, nw)
-        r:SetSize(W - 40, 46)
+        r = CreateFrame("Frame", nil, nw.body)
+        r:SetSize(W - 56, 46)
         r.box = ns.KBField(CreateFrame("Frame", nil, r))
         r.box:SetSize(36, 36)
         r.box:SetPoint("TOPLEFT", r, "TOPLEFT", 0, 0)
@@ -24698,24 +24706,25 @@ do (function()
         r.name:SetJustifyH("LEFT")
         r.text = r:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
         r.text:SetPoint("TOPLEFT", r.name, "BOTTOMLEFT", 0, -4)
-        r.text:SetWidth(W - 40 - 46 - 80)
+        r.text:SetWidth(W - 56 - 46 - 80)
         r.text:SetJustifyH("LEFT")
         r.text:SetSpacing(2)
-        r.try = FlatButton(r, "Show", 64, 22, function() if r.fn then ns.Safe("what's new", r.fn) end end)
+        -- (this window shut first: what it opens would be under it)
+        r.try = FlatButton(r, "Show", 64, 22, function() if r.fn then nw:Hide(); ns.Safe("what's new", r.fn) end end)
         r.try:SetPoint("TOPRIGHT", r, "TOPRIGHT", 0, -6)
         nw.rows[i] = r
         return r
     end
     local function Fill(list)
         nw.head:SetText("What's new in WatchX " .. list[1].v)
-        local y, n = -50, 0
+        local y, n = 0, 0
         for _, hd in ipairs(nw.heads) do hd:Hide() end
         for vi, ver in ipairs(list) do
             if #list > 1 then
-                local hd = nw.heads[vi] or nw:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+                local hd = nw.heads[vi] or nw.body:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
                 nw.heads[vi] = hd
                 hd:ClearAllPoints()
-                hd:SetPoint("TOPLEFT", nw, "TOPLEFT", 22, y)
+                hd:SetPoint("TOPLEFT", nw.body, "TOPLEFT", 2, y)
                 hd:SetText("VERSION " .. ver.v)
                 hd:SetTextColor(TH.head[1], TH.head[2], TH.head[3])
                 hd:Show()
@@ -24725,7 +24734,7 @@ do (function()
                 n = n + 1
                 local r = Row(n)
                 r:ClearAllPoints()
-                r:SetPoint("TOPLEFT", nw, "TOPLEFT", 20, y)
+                r:SetPoint("TOPLEFT", nw.body, "TOPLEFT", 0, y)
                 Icon(r.icon, it[3])
                 r.name:SetText(it[1])
                 r.text:SetText(it[2])
@@ -24740,7 +24749,14 @@ do (function()
             y = y - 8
         end
         for i = n + 1, #nw.rows do nw.rows[i]:Hide() end
-        nw:SetHeight(-y + 56)
+        -- as tall as the lines, at most the screen less a margin: more than that scrolls
+        local need = -y
+        nw.body:SetHeight(math.max(1, need))
+        local room = (tonumber(UIParent:GetHeight()) or 768) - 80
+        nw:SetHeight(math.min(need + 50 + 56, room))
+        local bar = nw.scroll.ScrollBar
+        if bar and bar.SetShown then bar:SetShown(need + 106 > room) end
+        nw.scroll:SetVerticalScroll(0)
     end
     -- all: /wx new (the latest, whatever you've seen)
     function ns.ShowNews(list)

@@ -704,6 +704,7 @@ function ns.BuildRankSettings()
         help:ClearAllPoints()
         help:SetPoint("TOPLEFT", page, "TOPLEFT", L + 4, yy - (#ids > 1 and 44 or 10))
         page.contentH = -yy + 240
+        if page:GetHeight() < page.contentH then page:SetHeight(page.contentH) end   -- (grown: it scrolls that far now)
     end
     page:SetScript("OnShow", ns.RefreshRankPage)
     page.contentH = 700   -- (the list can grow: room for it)

@@ -93,6 +93,31 @@ end
 miss = str(ev('missing()'))
 check(miss == "", "every part on the settings' first page has its switch in the setup guide" + (" – missing: " + miss if miss else ""))
 
+# every page's ticks fit above the buttons for each class (its words wrapped as the game would: ~67 letters a line
+# at 376 px, 15 px a line) – a rogue's and a druid's class page have the most
+import math
+H, LIMIT = 548, -(548 - 90)
+for cls in ("ROGUE", "DRUID", "MAGE", "WARRIOR"):
+    ex('UnitClass = function(u) return "%s", "%s" end' % (cls, cls))
+    for i in range(1, int(ev('#NS.WizardPages()')) + 1):
+        title = str(ev('NS.WizardPages()[%d].title' % i))
+        text = str(ev('NS.WizardPages()[%d].text or ""' % i))
+        lines = sum(max(1, math.ceil(len(par) / 67)) for par in text.split("\n"))
+        th = lines * 15
+        nt = int(ev('(function() local n = 0 for _, t in ipairs(NS.WizardPages()[%d].ticks or {}) do if not t[5] or t[5]() then n = n + 1 end end return n end)()' % i))
+        y = -52 - 26 - th - 18
+        step = 38 if nt <= 1 else max(30, min(38, (H - 56 - 34 + y) // (nt - 1)))
+        last = y - (nt - 1) * step if nt else y
+        if last < LIMIT:
+            check(False, "%s, %s: the last tick at %d – under the buttons (%d)" % (cls, title, last, LIMIT))
+check(True, "every page's ticks above the buttons (rogue, druid, mage, warrior)")
+ex('UnitClass = function(u) return "Mage", "MAGE" end')
+# a tick that's on another page of the settings than its page's: that one said
+kos = ev('(function() for _, p in ipairs(NS.WizardPages()) do for _, t in ipairs(p.ticks or {}) do if t[1] == "KOS and WANTED on the map" then return t[6] end end end end)()')
+check(kos == "KOS & bounties", "the map page's KOS tick: later in KOS & bounties (%s)" % kos)
+welcome = str(ev('table.concat(NS.WizardPages()[1].how, " ")'))
+check("Start|r" in welcome and "Next|r" not in welcome, "the welcome page says Start, as its button")
+
 errs = errors(ev)
 check(len(errs) == 0, "no Lua errors " + (str(errs[0])[:300] if errs else ""))
 print("wizard:", "ALL PASSED" if not fails else "%d FAILED" % len(fails))

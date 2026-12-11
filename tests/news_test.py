@@ -20,7 +20,7 @@ ex('if _G.WatchXWizard then WatchXWizard:Hide() end')   # (the harness logged in
 ex('function shown() return _G.WatchXNews and WatchXNews:IsShown() or false end')
 ex('''function names()
   local t = {}
-  for _, f in ipairs(FRAMES) do if f.__parent == _G.WatchXNews and f.name and f.try and f:IsShown() then t[#t + 1] = f.name:GetText() end end
+  for _, f in ipairs(FRAMES) do if (f.__parent == _G.WatchXNews or f.__parent == (_G.WatchXNews and WatchXNews.body)) and f.name and f.try and f:IsShown() then t[#t + 1] = f.name:GetText() end end
   return table.concat(t, ", ")
 end''')
 
@@ -51,8 +51,16 @@ check(ev('shown()'), "the fight over: shown")
 
 # 5) Show on a line: that part (the newest line's own action runs)
 ex('''CLICKED = false; local it = NS.NEWS[1].items[1]; it[4] = function() CLICKED = true end; NS.ShowNews()
-for _, f in ipairs(FRAMES) do if f.__parent == WatchXNews and f.name and f.name:GetText() == it[1] then f.try:GetScript("OnClick")(f.try) end end; tick(1, 0.1)''')
+for _, f in ipairs(FRAMES) do if f.__parent == WatchXNews.body and f.name and f.name:GetText() == it[1] then f.try:GetScript("OnClick")(f.try) end end; tick(1, 0.1)''')
 check(ev('CLICKED') == True, "Show on a line: that part (the newest line's action)")
+ex('''SHOWNAT = nil; local it = NS.NEWS[1].items[1]; it[4] = function() SHOWNAT = WatchXNews:IsShown() end; NS.ShowNews()
+for _, f in ipairs(FRAMES) do if f.__parent == WatchXNews.body and f.name and f.name:GetText() == it[1] then f.try:GetScript("OnClick")(f.try) end end''')
+check(ev('SHOWNAT') == False, "…What's new shut first (what it opens isn't under it)")
+# long lines (three versions' worth): the window no taller than the screen – the lines scroll
+ex('''local gsh = methods.GetStringHeight; methods.GetStringHeight = function() return 160 end
+NS.ShowNews({ NS.NEWS[1], NS.NEWS[2], NS.NEWS[3] }); methods.GetStringHeight = gsh''')
+h, room = ev('WatchXNews:GetHeight()'), ev('UIParent:GetHeight()')
+check(h <= room - 80 and ev('WatchXNews.body:GetHeight()') > h, "long: the window fits the screen (%s of %s), the lines scroll" % (h, room))
 
 # 6) /wx new, and the settings button
 ex('WatchXNews:Hide(); SlashCmdList.WATCHX("new")')

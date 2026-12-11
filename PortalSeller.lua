@@ -1707,6 +1707,7 @@ function ns.BuildSellSettings()
         help:ClearAllPoints()
         help:SetPoint("TOPLEFT", page, "TOPLEFT", L + 4, yy)
         page.contentH = -yy + 200
+        if page:GetHeight() < page.contentH then page:SetHeight(page.contentH) end   -- (grown: it scrolls that far now)
     end
     page:SetScript("OnShow", ns.RefreshSellPage)
     page.contentH = 900
