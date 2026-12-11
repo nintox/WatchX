@@ -17,6 +17,8 @@ alerts on your phone. `/wx`
 - **Ready to play** – a new install puts every bar round the middle of the screen
 - **Three looks** – Forever's gold, Classic Era's silver, or Dark (the whole game dark too, if you like); silver by
   itself when another addon gives the game the classic look
+- **Light in a fight** – in a battleground it does only what shows: nameplates drawn again for what changed, once a
+  frame; `/wx mem` shows what each part of WatchX costs, and the heaviest addons
 
 ## PvP
 - **Enemies list** – the enemy players around you: who targets you, stealth, healers, potions; one gone out of sight
