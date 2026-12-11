@@ -135,7 +135,7 @@ tabs = ev('(function() local t = {} for _, b in ipairs(WatchXWhispers.tabs) do i
 check(tabs == "Chats,Friends  2,Guild  2", "the tabs: Chats, Friends (2 online), Guild (2 others online) (%s)" % tabs)
 check(ev('WatchXWhispers.rows[1].k') == "#guild" and ev('WatchXWhispers.pinLine:IsShown()') and ev('WatchXWhispers.rows[1].tint:IsShown()'),
       "your guild's chat fast on top: its own green tint, a line under it")
-check(ev('W.sel') == "Ola-Nord", "…on the newest talk")
+check(ev('W.sel') == "Kari-Heal" and ev('(W.LastWriter())') == "Kari-Heal", "…on who wrote to you last (Kari – not Ola, whom you wrote to after)")
 ex('click("Kari Heal")')
 t = ev('talk()')
 check(ev('W.sel') == "Kari-Heal" and "LF tank BRD?" in t and "You:|r 5 min" in t, "a click on Kari: her talk, yours in it (%s)" % t)
@@ -686,6 +686,50 @@ ex('InCombatLockdown = function() return false end; W.SetKey("K")')
 TIPK = ev('(function() local t = {} local o = GameTooltip.AddLine; GameTooltip.AddLine = function(self, s) t[#t + 1] = s end; WatchXChatButton:GetScript("OnEnter")(WatchXChatButton); GameTooltip.AddLine = o; return table.concat(t, "\\n") end)()')
 check("Key: K" in TIPK, "the icon's tip: its key")
 ex('W.SetKey(nil)')
+# opened, no one asked for: who wrote to you last – one who wrote while it was shut, one not read first
+ex('WatchXWhispers:Show(); W.tab = "guild"; W.sel = W.GUILD; W.Paint(); NOW = NOW + 5; WatchXWhispers:Hide()')
+ex('NOW = NOW + 5; fire("CHAT_MSG_WHISPER", "u there?", "Lin-Frost", "", "", "", "", 0, 0, "", 0, 91, "")')
+ex('NOW = NOW + 5; fire("CHAT_MSG_WHISPER_INFORM", "omw", "Ola-Nord", "", "", "", "", 0, 0, "", 0, 92, "")')
+ex('W.Open()')
+check(ev('W.sel') == "Lin-Frost" and ev('W.tab') == "chats", "the chat opened (no one asked for): Lin, who wrote while it was shut – not your guild, where you left it")
+check(ev('C("Lin-Frost").unread') == 0, "…read")
+ex('W.tab = "guild"; W.sel = W.GUILD; W.Paint(); NOW = NOW + 5; WatchXWhispers:Hide(); NOW = NOW + 5; W.Open()')
+check(ev('W.sel') == "#guild" and ev('W.tab') == "guild", "…no one new since: where you left it (your guild)")
+ex('WatchXWhispers:Hide(); W.sel = nil; W.Open()')
+check(ev('W.sel') == "Lin-Frost", "…nothing picked: who wrote last (Lin – not Ola, whom you wrote to after)")
+ex('WatchXWhispers:Show(); W.sel = "Kari-Heal"; W.Paint(); NOW = NOW + 5; fire("CHAT_MSG_WHISPER", "inv?", "Sid-Vale", "", "", "", "", 0, 0, "", 0, 93, "")')
+check(ev('W.sel') == "Kari-Heal", "…while it's open: it stays where you are (a new one is only marked)")
+ex('W.tab = "guild"; W.sel = W.GUILD; W.Paint(); WatchXWhispers:Hide(); NOW = NOW + 5')
+ex('fire("CHAT_MSG_WHISPER_INFORM", "1 sec", "Lin-Frost", "", "", "", "", 0, 0, "", 0, 94, "")')
+check(ev('(W.LastWriter())') == "Sid-Vale" and ev('select(3, W.LastWriter())') is True, "…Sid not read: first (Lin's newer talk by yours)")
+ex('W.Open()')
+check(ev('W.sel') == "Sid-Vale", "…opened: Sid's")
+# the reply key: the chat on who wrote to you last, the line ready – in the game's Key Bindings, or Settings > Chat
+check('name="CLICK WatchXChatReply:Keybind"' in binds or 'name="CLICK WatchXChatReply:Keybind"' in open(ROOT + "Bindings.xml", encoding="utf-8").read(),
+      "a reply key: in the game's Key Bindings > AddOns > WatchX")
+check(ev('_G["BINDING_NAME_CLICK WatchXChatReply:Keybind"]') == "Reply to who wrote last", "…its name there")
+ex('NOW = NOW + 5; fire("CHAT_MSG_WHISPER", "hey", "Lin-Frost", "", "", "", "", 0, 0, "", 0, 95, "")')
+ex('WatchXWhispers:Hide(); W.tab = "guild"; W.sel = W.GUILD; FOCUS = nil; WatchXChatReply:GetScript("OnClick")(WatchXChatReply, "Keybind")')
+check(ev('WatchXWhispers:IsShown()') and ev('W.sel') == "Lin-Frost" and ev('W.tab') == "chats" and ev('FOCUS == WatchXWhispersInput'),
+      "…pressed: the chat on Lin (who wrote last), the line ready to write in")
+ex('WatchXWhispersInput:ClearFocus(); FOCUS = nil; WatchXWhispers:Show(); W.sel = "Kari-Heal"; W.Paint(); WatchXChatReply:GetScript("OnClick")(WatchXChatReply, "Keybind")')
+check(ev('WatchXWhispers:IsShown()') and ev('W.sel') == "Lin-Frost" and ev('FOCUS == WatchXWhispersInput'), "…the window open on another: Lin's, the line ready")
+ex('WatchXWhispersInput:ClearFocus(); FOCUS = nil; CHATLINES = {}; local lw = W.LastWriter; W.LastWriter = function() return nil end; R1 = W.Reply(); W.LastWriter = lw')
+said = " ".join(str(v) for v in ev('CHATLINES').values()) if ev('CHATLINES') else ""
+check(ev('R1') is False and "no one has written to you yet" in said and ev('FOCUS') is None, "…no one has written to you yet: said")
+ex('BINDS["R"] = "REPLY"; GetBindingText = function(a) return a == "MOVEFORWARD" and "Move Forward" or a == "REPLY" and "Reply to a whisper" or a end')
+ex('local kb = WatchXWhispersOptions.reply; kb:GetScript("OnClick")(kb, "LeftButton"); kb:GetScript("OnKeyDown")(kb, "R")')
+check(ev('BINDS["R"]') == "REPLY" and "R again?" in str(ev('WatchXWhispersOptions.reply:GetText()')), "Settings > Chat: Reply key – R (the game's reply): again?")
+ex('CHATLINES = {}; local kb = WatchXWhispersOptions.reply; kb:GetScript("OnKeyDown")(kb, "R")')
+said = " ".join(str(v) for v in ev('CHATLINES').values()) if ev('CHATLINES') else ""
+check(ev('BINDS["R"]') == "CLICK WatchXChatReply:Keybind" and ev('W.BoundKey(W.REPLYCMD)') == "R" and ev('W.BoundKey()') is None
+      and "answers who wrote to you last" in said and "R" in str(ev('WatchXWhispersOptions.reply:GetText()')),
+      "…twice: R answers in the chat, the chat's own key untouched (%s)" % said[:90])
+TIPR = ev('(function() local t = {} local o = GameTooltip.AddLine; GameTooltip.AddLine = function(self, s) t[#t + 1] = s end; WatchXChatButton:GetScript("OnEnter")(WatchXChatButton); GameTooltip.AddLine = o; return table.concat(t, "\\n") end)()')
+check("Reply: R" in TIPR, "the icon's tip: the reply key")
+ex('local kb = WatchXWhispersOptions.reply; kb:GetScript("OnClick")(kb, "RightButton")')
+check(ev('BINDS["R"]') == "REPLY" and ev('W.BoundKey(W.REPLYCMD)') is None and "none" in str(ev('WatchXWhispersOptions.reply:GetText()')), "…right-click: none – R the game's reply again")
+ex('WatchXWhispers:Hide()')
 # the talk's font and size: the game's chat font to begin with – pick one, and a size
 ex('methods.SetFont = function(self, file, size, flags) self.__font = { file, size, flags } return true end; W.ApplyFont()')
 check(ev('WatchXWhispers.msg.__font[1]') == "Fonts\\FRIZQT__.TTF" and ev('W.FontName()') == "The game's chat font", "the talk's words: the game's chat font to begin with")
@@ -707,8 +751,12 @@ check('Tick("Chat window"' in ui and 'Tick("…its icon on screen"' in ui, "tick
 news = ui[ui.index('{ v = "2.52.2"'):]
 check(news.index('"Chat: whispers, your guild and your friends in one window"') < news.index('"The game\'s stun icon'), "What's new: at the top of 2.52.2")
 check('ns.Whispers.Open(who, true)' in ui, "the Good card's Whisper: the window, its line ready")
+news3 = ui[ui.index('{ v = "2.52.3"'):ui.index('{ v = "2.52.2"')]
+check("Chat: opens on who wrote to you last – and a reply key" in news3 and "Reply key" in news3, "What's new 2.52.3: opens on who wrote last, the reply key")
+check("a reply key: Settings > Chat" in ui, "the setup guide: the keys")
 readme = open(ROOT + "README.md", encoding="utf-8").read()
 check("Chat window" in readme and "Twemoji" in readme, "README (and the emoji's credit)")
+check("opens on who wrote to you last" in readme and "a reply key" in readme, "README: who wrote last, the reply key")
 codes = list(ev('(function() local t = {} for i, e in ipairs(W.EMOJI) do t[i] = e[1] end return t end)()').values())
 check(os.path.exists(ROOT + "Media/Emoji/LICENSE.txt") and all(os.path.exists(ROOT + "Media/Emoji/%s.tga" % c) for c in codes),
       "every emoji's picture there (%d), and its licence" % len(codes))

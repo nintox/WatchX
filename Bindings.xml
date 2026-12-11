@@ -4,6 +4,8 @@
 	     WatchX, or in WatchX's settings (Gear & trinkets: Trinket keys). -->
 	<Binding name="CLICK WatchXTrinketKey13:Keybind" header="WATCHX" category="ADDONS"/>
 	<Binding name="CLICK WatchXTrinketKey14:Keybind" category="ADDONS"/>
-	<!-- the chat window: open / close (Whispers.lua: a hidden button of its own – Settings > Chat: Key) -->
+	<!-- the chat window: open / close – and answer who wrote last (Whispers.lua: hidden buttons of their own –
+	     Settings > Chat: Key, Reply key) -->
 	<Binding name="CLICK WatchXChatKey:Keybind" category="ADDONS"/>
+	<Binding name="CLICK WatchXChatReply:Keybind" category="ADDONS"/>
 </Bindings>

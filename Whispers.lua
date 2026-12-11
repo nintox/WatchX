@@ -301,6 +301,26 @@ function W.List()
     end)
     return list
 end
+-- who wrote to you last (a whisper – Battle.net too, never yours or the game's word): one not read yet first.
+-- Their talk, when (time()), and whether it's new
+function W.LastWriter()
+    local bestK, bestT, newK, newT
+    for _, e in ipairs(W.List()) do
+        local c = e.c
+        local lines = type(c.lines) == "table" and c.lines or {}
+        for i = #lines, 1, -1 do
+            local l = lines[i]
+            if type(l) == "table" and not l.me and not l.sys then
+                local t = tonumber(l.t) or 0
+                if not bestT or t > bestT then bestK, bestT = e.k, t end
+                if (tonumber(c.unread) or 0) > 0 and (not newT or t > newT) then newK, newT = e.k, t end
+                break
+            end
+        end
+    end
+    if newK then return newK, newT, true end
+    return bestK, bestT, false
+end
 -- whispers not read yet (your guild's chat not counted)
 function W.Unread()
     local n = 0
@@ -1739,7 +1759,7 @@ local function Build()
     f.panels = {}
     tinsert(UISpecialFrames, "WatchXWhispers")   -- (Esc shuts it)
     f:SetScript("OnShow", function() W.Paint(); W.BindEnter(true) end)
-    f:SetScript("OnHide", function() if picker then picker:Hide() end; if f.input then f.input:ClearFocus() end; W.BindEnter(false); W.RefreshButton() end)
+    f:SetScript("OnHide", function() W.shutAt = Now(); if picker then picker:Hide() end; if f.input then f.input:ClearFocus() end; W.BindEnter(false); W.RefreshButton() end)
     f:SetScript("OnSizeChanged", function() if f.rows then Layout() end end)
     -- up top: how many new, the settings, big / back, shut
     f.count = f:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
@@ -2043,6 +2063,12 @@ function W.Open(who, write)
             W.sel = k or W.sel
             if W.tab == "guild" then W.tab = "chats" end
         end
+    else   -- (no one asked for: who wrote to you last – a new one first, or one who wrote while it was shut)
+        local k, t, new = W.LastWriter()
+        if k and (new or not W.sel or (t or 0) > (W.shutAt or 0)) then
+            W.sel = k
+            W.tab = "chats"
+        end
     end
     win:Show()
     if win.Raise then win:Raise() end
@@ -2119,14 +2145,28 @@ function W.Window() return win end
 -- that's ready as the window opens
 W.KEYCMD = "CLICK WatchXChatKey:Keybind"
 _G["BINDING_NAME_" .. W.KEYCMD] = "Open / close the chat"
-do
-    local kb = CreateFrame("Button", "WatchXChatKey", UIParent)
+-- and one to answer: the chat on who wrote to you last, the line ready to write in
+W.REPLYCMD = "CLICK WatchXChatReply:Keybind"
+_G["BINDING_NAME_" .. W.REPLYCMD] = "Reply to who wrote last"
+W.KEYDOES = { [W.KEYCMD] = "opens the chat", [W.REPLYCMD] = "answers who wrote to you last" }
+-- the chat on who wrote to you last, the line ready (no one yet: said)
+function W.Reply()
+    if not W.On() then return false end
+    local k = W.LastWriter()
+    if not k then ns.Print("Chat: no one has written to you yet.") return false end
+    W.Open(k, true)
+    return true
+end
+local function KeyBtn(name, fn)
+    local kb = CreateFrame("Button", name, UIParent)
     kb:SetSize(1, 1)
     kb:SetPoint("TOPLEFT", UIParent, "TOPLEFT", -20, 20)   -- (off the screen, nothing on it)
     kb:EnableMouse(false)
     kb:RegisterForClicks("AnyUp")
-    kb:SetScript("OnClick", function() if W.On() then W.Toggle() end end)
+    kb:SetScript("OnClick", fn)
 end
+KeyBtn("WatchXChatKey", function() if W.On() then W.Toggle() end end)
+KeyBtn("WatchXChatReply", function() W.Reply() end)
 local function KeysOf(cmd)
     local G = ns.Gear
     if G and G.KeysOf then return G.KeysOf(cmd) end
@@ -2143,24 +2183,26 @@ local function KeyAction(key)
     local ok, act = pcall(GetBindingAction, key)
     if ok and type(act) == "string" and act ~= "" then return act, act end
 end
-function W.BoundKey() return KeysOf(W.KEYCMD)[1] end
+-- cmd: W.KEYCMD (open / close – the first) or W.REPLYCMD
+function W.BoundKey(cmd) return KeysOf(cmd or W.KEYCMD)[1] end
 -- key: "Y", "SHIFT-C" … (nil: none). Out of a fight only (the game's rule). A key that did something else: said,
 -- and it does that again when it's taken off the chat
-function W.SetKey(key)
+function W.SetKey(key, cmd)
+    cmd = cmd or W.KEYCMD
     if not SetBinding then return false end
     if InCombatLockdown and InCombatLockdown() then ns.Print("Chat: a key can be set after the fight.") return false end
     local was = type(db().whispersKeyWas) == "table" and db().whispersKeyWas or {}
     db().whispersKeyWas = was
-    for _, k in ipairs(KeysOf(W.KEYCMD)) do
+    for _, k in ipairs(KeysOf(cmd)) do
         if k ~= key then pcall(SetBinding, k, was[k]); was[k] = nil end   -- (back to what it did – or nothing)
     end
     if key then
         local act, nm = KeyAction(key)
-        if act and act ~= W.KEYCMD then
+        if act and act ~= cmd then
             was[key] = act
-            ns.Print(("Chat: %s was %s – now it opens the chat (take it off and it's %s again)."):format(key, nm, nm))
+            ns.Print(("Chat: %s was %s – now it %s (take it off and it's %s again)."):format(key, nm, W.KEYDOES[cmd] or "opens the chat", nm))
         end
-        pcall(SetBinding, key, W.KEYCMD)
+        pcall(SetBinding, key, cmd)
     end
     if SaveBindings and GetCurrentBindingSet then pcall(SaveBindings, GetCurrentBindingSet()) end
     return true
@@ -2169,12 +2211,13 @@ end
 -- A key that already does something (W: Move Forward) only when pressed twice – never by mistake
 local KEY_MODS = { LSHIFT = 1, RSHIFT = 1, LCTRL = 1, RCTRL = 1, LALT = 1, RALT = 1, LMETA = 1, RMETA = 1 }
 local KEY_MOUSE = { MiddleButton = "BUTTON3", Button4 = "BUTTON4", Button5 = "BUTTON5" }
-local function KeyButton(page, w)
+local function KeyButton(page, w, cmd, whose)
+    cmd, whose = cmd or W.KEYCMD, whose or "the chat's key"
     local K = Kit()
     local kb = K.Button(page, "", w, 20)
     kb:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     function kb.Paint()
-        local k = W.BoundKey()
+        local k = W.BoundKey(cmd)
         if kb.sure then K.SetText(kb, "|cffff8040" .. kb.sure .. " again?|r")
         elseif kb.waiting then K.SetText(kb, "|cffffd100press a key…|r")
         else K.SetText(kb, k and ("|cffffffff" .. k .. "|r") or "|cff9d9d9dnone|r") end
@@ -2187,18 +2230,18 @@ local function KeyButton(page, w)
     end
     local function set(key)
         local act, nm = KeyAction(key)
-        if key and act and act ~= W.KEYCMD and kb.sure ~= key then
+        if key and act and act ~= cmd and kb.sure ~= key then
             kb.sure = key
             kb.Paint()
             GameTooltip:SetOwner(kb, "ANCHOR_TOP")
             GameTooltip:SetText(key .. " is " .. tostring(nm), 1, 0.5, 0.25)
-            GameTooltip:AddLine("Press it again to make it the chat's key instead – or press another key.", 1, 1, 1, true)
+            GameTooltip:AddLine("Press it again to make it " .. whose .. " instead – or press another key.", 1, 1, 1, true)
             GameTooltip:Show()
             return
         end
         GameTooltip:Hide()
         stop()
-        W.SetKey(key)
+        W.SetKey(key, cmd)
         kb.Paint()
     end
     local function Down(f) return f and f() and true or false end
@@ -2326,8 +2369,8 @@ local function BuildButton()
             GameTooltip:AddLine(GroupHex() .. grn .. " new in your " .. (name == "Party / Raid" and "party's or raid's" or (name:lower() .. "'s")) .. " chat|r")
         end
         GameTooltip:AddLine("Click: the chat  ·  Right-click: its settings", 0.5, 0.5, 0.5)
-        local key = W.BoundKey()
-        GameTooltip:AddLine("Shift-drag: move it" .. (key and ("  ·  Key: " .. key) or ""), 0.5, 0.5, 0.5)
+        local key, rk = W.BoundKey(), W.BoundKey(W.REPLYCMD)
+        GameTooltip:AddLine("Shift-drag: move it" .. (key and ("  ·  Key: " .. key) or "") .. (rk and ("  ·  Reply: " .. rk) or ""), 0.5, 0.5, 0.5)
         GameTooltip:Show()
         self.tip = true
     end)
@@ -2673,6 +2716,16 @@ function ns.BuildWhispersSettings()
     local keyH = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     keyH:SetPoint("LEFT", keyB, "RIGHT", 10, 0)
     keyH:SetText("opens and shuts it – click, then press the key · Esc: never mind · right-click: none")
+    y = y - 30
+    local repL = page:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    repL:SetPoint("TOPLEFT", page, "TOPLEFT", L + 4, y - 4)
+    repL:SetText("Reply key")
+    local repB = KeyButton(page, 150, W.REPLYCMD, "the reply key")
+    repB:SetPoint("TOPLEFT", page, "TOPLEFT", 210, y - 1)
+    page.reply = repB
+    local repH = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    repH:SetPoint("LEFT", repB, "RIGHT", 10, 0)
+    repH:SetText("write to who wrote to you last – the chat opens on them, the line ready")
     y = y - 34
     local openB = K.Button(page, "Open the chat", 150, 24, function() W.Open() end)
     openB:SetPoint("TOPLEFT", page, "TOPLEFT", L + 4, y)
