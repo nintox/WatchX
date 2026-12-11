@@ -220,10 +220,8 @@ ns.Trim = Trim
 
 -- Forever can hand over secret values (unit names, GUIDs, health); those are skipped.
 local function Plain(v)
-    if type(issecretvalue) == "function" then
-        local ok, s = pcall(issecretvalue, v)
-        if ok and s then return nil end
-    end
+    local secret = issecretvalue
+    if secret and v ~= nil and secret(v) then return nil end
     return v
 end
 
@@ -1886,7 +1884,7 @@ local function SetRole(key, unit, role, how)
     end
     if old and old.role == role then return end
     Log("role", key or unit, role, how)
-    if ns.UpdatePlates then ns.UpdatePlates() end
+    if ns.PlatesSoon then ns.PlatesSoon() end
 end
 
 local function KnownUnit(unit)
@@ -2084,7 +2082,7 @@ do   -- (its own block: the main chunk is at Lua's 200-locals limit)
         local ax, ad = aura and tonumber(Plain(aura.expirationTime)), aura and tonumber(Plain(aura.duration))
         local timed = ax and ad and ax > now and ad > 0
         local start = timed and (ax - ad) or now
-        local seen = false
+        local seen, newPot = false, nil
         if pot then
             e.potions = e.potions or {}   -- (several at once: Free Action and Swiftness …, one each)
             for id, q in pairs(e.potions) do if q.untilT <= now then e.potions[id] = nil end end
@@ -2097,7 +2095,7 @@ do   -- (its own block: the main chunk is at Lua's 200-locals limit)
                     e.potions[spellID], e.potion = p, p   -- (e.potion: the latest)
                     Log("potion", e.name, pot[1])
                     if ns.OnEnemyPotion then ns.Safe("potion sound", ns.OnEnemyPotion, e, p) end
-                    seen = true
+                    seen, newPot = true, p
                 end
             end
         end
@@ -2134,7 +2132,7 @@ do   -- (its own block: the main chunk is at Lua's 200-locals limit)
             ns.cardSeen.tricksBy = by
             by[kind or "cast"] = (by[kind or "cast"] or 0) + 1
         end
-        if ns.OnEnemyTrickSeen then ns.OnEnemyTrickSeen(unit, e) end
+        if seen and ns.OnEnemyTrickSeen then ns.OnEnemyTrickSeen(unit, e, newPot) end   -- (news only: every token brings each one)
     end
     -- A warrior's stance, kept by player (friend or foe – ns.stances[key] = { st, at, how }), and on his Enemies list
     -- entry. A new one: his nameplate shows it at once (quiet: the plate is being drawn already). True: it changed.

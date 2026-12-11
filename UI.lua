@@ -15732,10 +15732,8 @@ local PLATE_ICON = 22   -- the size the healer + is drawn for; it's scaled with 
 local plateIcons, plateUnits = {}, {}   -- nameplate frame -> icon; nameplate unit -> true while it's up
 
 local function Readable(v)
-    if type(issecretvalue) == "function" then
-        local ok, s = pcall(issecretvalue, v)
-        if ok and s then return nil end
-    end
+    local secret = issecretvalue
+    if secret and v ~= nil and secret(v) then return nil end
     return v
 end
 
@@ -15743,8 +15741,11 @@ local function PlateFor(unit)
     if not (C_NamePlate and C_NamePlate.GetNamePlateForUnit) then return end
     local ok, plate = pcall(C_NamePlate.GetNamePlateForUnit, unit)
     if not ok or type(plate) ~= "table" then return end
-    local okF, forbidden = pcall(function() return plate.IsForbidden and plate:IsForbidden() end)
-    if not okF or forbidden then return end
+    local isF = plate.IsForbidden
+    if isF then
+        local okF, forbidden = pcall(isF, plate)
+        if not okF or forbidden then return end
+    end
     return plate
 end
 
@@ -16323,23 +16324,32 @@ function ns.PlatePotIcon(f, i)
     return b
 end
 
--- a potion or a stance just seen: that plate now, the potion's icon away when it's over, the list's row too
-function ns.OnEnemyTrickSeen(unit, e)
+-- a potion, a cooldown or a buff just seen (news, not the same one again): that plate now, the potion's icon away
+-- when it's over, the list's row too
+function ns.OnEnemyTrickSeen(unit, e, newPot)
     if ns.UpdatePlateUnit then ns.Safe("nameplate icons", ns.UpdatePlateUnit, unit) end
     if ns.EnemyCds and e and e.cdLatest then ns.Safe("enemy cooldowns", ns.EnemyCds.Paint) end   -- (the bar)
-    if e and e.potion and C_Timer then
-        C_Timer.After(e.potion.dur + 0.2, function() ns.Safe("nameplate icons", ns.UpdatePlates) end)
-    end
+    if newPot and C_Timer then C_Timer.After(newPot.dur + 0.2, ns.PlatesSoon) end
     local c = e and e.cdLatest
     if c and C_Timer and not c.timed then   -- (its icon away when it's back)
         c.timed = true
-        C_Timer.After(math.max(0.2, c.untilT - GetTime() + 0.2), function() ns.Safe("nameplate icons", ns.UpdatePlates) end)
+        C_Timer.After(math.max(0.2, c.untilT - GetTime() + 0.2), ns.PlatesSoon)
     end
     if ns.RefreshUI then ns.RefreshUI() end
 end
 
 function ns.UpdatePlates()
     for unit in pairs(plateUnits) do UpdatePlate(unit) end
+end
+-- every plate again – once, on the next frame, however many ask in this one (buffs running out, roles learned …)
+do
+    local sweepDue = false
+    local function Sweep() sweepDue = false; ns.Safe("nameplate icons", ns.UpdatePlates) end
+    function ns.PlatesSoon()
+        if sweepDue then return end
+        sweepDue = true
+        if C_Timer and C_Timer.After then C_Timer.After(0, Sweep) else Sweep() end
+    end
 end
 
 local function OnPlateEvent(_, event, unit, info)
@@ -16743,6 +16753,16 @@ do
         if not pcall(ev.RegisterUnitEvent, ev, "UNIT_MAXPOWER", "player") then pcall(ev.RegisterEvent, ev, "UNIT_MAXPOWER") end
         ev:SetScript("OnEvent", function(_, event, unit, kind)
             if (event == "UNIT_POWER_UPDATE" or event == "UNIT_MAXPOWER") and (unit ~= "player" or (kind and kind ~= "COMBO_POINTS")) then return end
+            if (event == "NAME_PLATE_UNIT_ADDED" or event == "NAME_PLATE_UNIT_REMOVED") and not ns.plateDemo then
+                -- (only your target's plate matters: anyone else's coming or going – nothing to do; 40 of them in a
+                -- battleground)
+                local mine = type(unit) == "string" and Readable(UnitIsUnit(unit, "target")) == true
+                if not mine and event == "NAME_PLATE_UNIT_REMOVED" and holder and holder:IsShown() and C_NamePlate then
+                    local ok, p = pcall(C_NamePlate.GetNamePlateForUnit, unit)
+                    mine = ok and p ~= nil and holder:GetParent() == p
+                end
+                if not mine then return end
+            end
             if event == "UNIT_POWER_UPDATE" then ns.Safe("combo points", ns.ComboPointsChanged) end
             ns.Safe("combo points", ns.UpdateCombo)
         end)
@@ -23473,7 +23493,18 @@ local function InitPlates()
     for _, e in ipairs({ "NAME_PLATE_UNIT_ADDED", "NAME_PLATE_UNIT_REMOVED", "UNIT_FACTION", "UNIT_AURA" }) do
         pcall(f.RegisterEvent, f, e)
     end
-    f:SetScript("OnEvent", function(...) ns.Safe("nameplate icons", OnPlateEvent, ...) end)
+    -- UNIT_AURA comes for every unit (a raid's 40, the party, arena, boss …): only the ones read go on – before
+    -- ns.Safe; the party's when not in a raid (in one they come as raidN too)
+    local AURA_UNITS = { player = true, target = true, focus = true }
+    for i = 1, 4 do AURA_UNITS["party" .. i] = "party" end
+    for i = 1, 40 do AURA_UNITS["raid" .. i] = true end
+    f:SetScript("OnEvent", function(self, event, unit, info)
+        if event == "UNIT_AURA" then
+            local want = AURA_UNITS[unit] or plateUnits[unit]
+            if not want or (want == "party" and IsInRaid and IsInRaid()) then return end
+        end
+        ns.Safe("nameplate icons", OnPlateEvent, self, event, unit, info)
+    end)
     -- friendly players wait their turn for an inspect: one is asked every few seconds
     local wait = 0
     local work = ns.Timed(function()

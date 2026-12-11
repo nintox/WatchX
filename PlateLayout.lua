@@ -451,9 +451,7 @@ end
 -- a buff on them seen: that plate now, and again when it runs out
 function PL.Seen(q)
     if not (q and C_Timer) then return end
-    C_Timer.After(math.max(0.2, q.untilT - GetTime() + 0.2), function()
-        if ns.UpdatePlates then ns.Safe("nameplate icons", ns.UpdatePlates) end
-    end)
+    if ns.PlatesSoon then C_Timer.After(math.max(0.2, q.untilT - GetTime() + 0.2), ns.PlatesSoon) end
 end
 
 -- ---------------------------------------------------------------- the game's stun icon

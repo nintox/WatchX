@@ -31,10 +31,8 @@ local CAST_WORDS = { "mage", "magus", "magician", "wizard", "sorcerer", "sorcere
 local CASTER_CLASS = { MAGE = true, PRIEST = true, WARLOCK = true, SHAMAN = true, DRUID = true }
 
 local function Plain(v)
-    if v ~= nil and type(issecretvalue) == "function" then
-        local ok, s = pcall(issecretvalue, v)
-        if not ok or s then return nil end
-    end
+    local secret = issecretvalue
+    if secret and v ~= nil and secret(v) then return nil end
     return v
 end
 local function On() return ns.db and ns.db.mobRange ~= false end
