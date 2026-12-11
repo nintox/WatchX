@@ -198,7 +198,8 @@ function M.Show(unit)
     -- left of the health bar
     local uf = type(plate.UnitFrame) == "table" and plate.UnitFrame or nil
     local name = uf and ((type(uf.name) == "table" and uf.name) or (type(uf.Name) == "table" and uf.Name)) or nil
-    local bar = uf and ((type(uf.healthBar) == "table" and uf.healthBar) or (type(uf.HealthBar) == "table" and uf.HealthBar)) or nil
+    local bar = uf and ((type(uf.healthBar) == "table" and uf.healthBar) or (type(uf.HealthBar) == "table" and uf.HealthBar)
+        or (type(uf.HealthBarsContainer) == "table" and type(uf.HealthBarsContainer.healthBar) == "table" and uf.HealthBarsContainer.healthBar)) or nil
     -- where you've put it in Settings > Nameplates (dragged or sized: from the health bar) – else before its name
     local PL = ns.PlateLayout
     local L = PL and PL.Get and PL.Get("ranged")

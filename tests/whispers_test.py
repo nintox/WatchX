@@ -12,6 +12,11 @@ import os
 from harness import load, errors, ROOT
 
 lua, ex, ev = load(extra_stubs=r'''
+-- the game's newer link way (ChatFrameUtil) – and the hooks put on things noted (still none run)
+ChatFrameUtil = ChatFrameUtil or {}
+ChatFrameUtil.InsertLink = function(t) return false end
+HOOKS = {}
+hooksecurefunc = function(a, b, c) HOOKS[#HOOKS + 1] = { a, b, c } end
 GetPlayerInfoByGUID = function(g)
   if g == "Player-1-00AB" then return "Priest", "PRIEST", "Human", "Human", 3, "Kari", "Heal" end
   if g == "Player-1-00CD" then return "Warrior", "WARRIOR", "Dwarf", "Dwarf", 2, "Bram", "Stone" end
@@ -376,6 +381,15 @@ check(ev('W.InsertLink("|cff1eff00|Hitem:2589|h[Linen Cloth]|h|r")') is True and
       "an item shift-clicked in your bags while you write: into your line")
 ex('WatchXWhispersInput:ClearFocus(); WatchXWhispersInput:SetText("")')
 check(ev('W.InsertLink("x")') is False, "…not while you aren't writing in it")
+# a link put in the game's newer way (another addon's quest window calls it straight): into your line too – a click
+# that goes through both ways (one calls the other): in once
+ex('for _, h in ipairs(HOOKS) do if h[1] == ChatFrameUtil and h[2] == "InsertLink" then UTILHOOK = h[3] end end')
+check(ev('UTILHOOK ~= nil'), "the game's newer link way (other addons' windows): caught too")
+ex('WatchXWhispersInput:SetText(""); WatchXWhispersInput:SetFocus()')
+ex('UTILHOOK("|cffffff00|Hquest:123|h[A Quest]|h|r"); W.InsertLink("|cffffff00|Hquest:123|h[A Quest]|h|r")')
+got = ev('WatchXWhispersInput:GetText()') or ""
+check(got.count("[A Quest]") == 1, "…one click through both ways: in once (%r)" % got)
+ex('WatchXWhispersInput:ClearFocus(); WatchXWhispersInput:SetText("")')
 # the line at the bottom: never takes your keys by itself (W A S D walk) – Enter while the window's open: the line;
 # Enter again: sent (if you wrote something), the keys back
 ex('''OVR = {}; SetOverrideBindingClick = function(owner, prio, key, btn) OVR[key] = btn end

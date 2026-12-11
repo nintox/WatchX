@@ -61,7 +61,8 @@ alerts on your phone. `/wx`
   out to keep it on the minimap, or back onto the panel to put it in again (`/wx buttons`)
 - **Low health** – a pulsing warning
 - **Gear sets in your bags** – the set's icon on its items, its name in their tooltip; a vendor asks before one's sold
-- **Bags where you put them** – the game's own bags anywhere on the screen: drag one by its title (`/wx bags`)
+- **Bags where you put them** – the game's own bags anywhere on the screen: drag one by its title (`/wx bags`); left to
+  another addon only if it places them itself
 - **+Combat / -Combat** – on screen as a fight starts and ends
 - **One font** – for all the bars, from a long list
 
@@ -88,7 +89,8 @@ alerts on your phone. `/wx`
   set, never more (`/wx restock`); rogues: poisons too – bought ready-made where a vendor sells them, else their reagents and made with a click
 - **Liminal Passage** – find someone resting in a town, and go there with the scroll; once there, a thank-you and out of their group by itself;
   Map on the row of the one in your group: where they are on the world map (`/wx liminal map`)
-- **Move the game's windows** – Character, Talents, the map … where you like; those an NPC opens share one place
+- **Move the game's windows** – Character, Talents, the map … where you like; those an NPC opens share one place. Another
+  addon that places a few of them itself keeps those – WatchX moves the rest
 - **The game's settings follow you** – its combat text, nameplates, camera, auto loot … the same on every PC (with the cloud sync)
 
 ## Mages

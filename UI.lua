@@ -15830,7 +15830,8 @@ local function UpdatePlate(unit, fresh)
     f = PlateIcon(plate)
     -- where it goes and how big: from the health bar, as you've put it (Settings > Nameplates); the other icons too
     local uf = type(plate.UnitFrame) == "table" and plate.UnitFrame or nil
-    local under = uf and ((type(uf.healthBar) == "table" and uf.healthBar) or (type(uf.HealthBar) == "table" and uf.HealthBar)) or nil
+    local under = uf and ((type(uf.healthBar) == "table" and uf.healthBar) or (type(uf.HealthBar) == "table" and uf.HealthBar)
+        or (type(uf.HealthBarsContainer) == "table" and type(uf.HealthBarsContainer.healthBar) == "table" and uf.HealthBarsContainer.healthBar)) or nil
     f.under, f.plate = under, plate
     local size = ns.PlateLayout.Place(f, "class", 1, 1, under, plate).s
     if f.size ~= size then
@@ -16578,8 +16579,10 @@ do
         local function n(f, o) local ok, v = pcall(f, o) if ok and type(v) == "number" and not (issecretvalue and issecretvalue(v)) then return v end end
         local hbB, cbT, cbB = n(hb.GetBottom, hb), n(cb.GetTop, cb), n(cb.GetBottom, cb)
         if not (hbB and cbT and cbB) or cbT <= cbB then return nil end
-        local s = (n(cb.GetEffectiveScale, cb) or 1) / (n(holder.GetEffectiveScale, holder) or 1)
-        return (cbT - hbB) * s, (cbB - hbB) * s
+        -- each in its own scale (the bars may be sized apart – another addon's look): on the screen, then the strip's
+        local hs, cs = n(hb.GetEffectiveScale, hb) or 1, n(cb.GetEffectiveScale, cb) or 1
+        local us = n(holder.GetEffectiveScale, holder) or 1
+        return (cbT * cs - hbB * hs) / us, (cbB * cs - hbB * hs) / us
     end
     function ns.ComboPlace()
         local d = db()
@@ -16623,7 +16626,9 @@ do
     end
     function ns.ComboCastBar(plate)
         local uf = plate.UnitFrame
-        local cb = type(uf) == "table" and (uf.castBar or uf.CastBar) or nil
+        local function T(v) return type(v) == "table" and v or nil end
+        local cb = type(uf) == "table" and (T(uf.castBar) or T(uf.CastBar)
+            or (T(uf.CastBarsContainer) and T(uf.CastBarsContainer.castBar))) or nil   -- (the newer plates: in a box)
         if type(cb) ~= "table" or type(cb.IsShown) ~= "function" then return nil end
         if cb.IsForbidden and cb:IsForbidden() then return nil end
         if not ns.comboHooked[cb] then
@@ -16655,7 +16660,10 @@ do
         if not holder then Build() end
         -- under the target's health bar (the plate's own frame, else the plate); while the game's cast bar shows
         -- there, under that one
-        local under = plate.UnitFrame and (plate.UnitFrame.healthBar or plate.UnitFrame.HealthBar) or plate
+        local uf = plate.UnitFrame
+        local function T(v) return type(v) == "table" and v or nil end
+        local under = uf and (T(uf.healthBar) or T(uf.HealthBar)
+            or (T(uf.HealthBarsContainer) and T(uf.HealthBarsContainer.healthBar))) or plate
         if holder.under ~= under then
             holder.under = under
             holder:SetParent(plate)
@@ -19500,10 +19508,11 @@ end)() end
 -- by the game) hangs on a box of WatchX's, never seen – the bag itself dragged any time (its title, its edge – not a
 -- slot), the box moved under it. Not in Unlock bars: the box as big as every bag open lay over the screen there.
 -- The game places them as they open: that one's place set again then – nothing else, nothing every frame. Off, or
--- never moved: the game's own place.
+-- never moved: the game's own place. Another addon that places the bags itself: left to it (one that only nudges
+-- them where the game has them leaves a bag WatchX has moved alone – both fine together).
 do (function()
     local box
-    local function Other() return ns.GameWin and ns.GameWin.Other and ns.GameWin.Other() end
+    local function Other() return ns.GameWin and ns.GameWin.BagsLeftTo and ns.GameWin.BagsLeftTo() end
     local function On() return db() and db().bagMove == true and not Other() end
     -- the bags open now, the first one first
     local function Bags()
@@ -19637,7 +19646,7 @@ do (function()
     -- /wx bags: on, the bags open – drag one by its title
     function ns.BagsSlash()
         if InCombatLockdown() then ns.Print("Bags: after the fight.") return end
-        if Other() then ns.Print("Bags: another addon places the game's windows and bags already – WatchX leaves them to it.") return end
+        if Other() then ns.Print("Bags: another addon places them already – WatchX leaves them to it.") return end
         if not On() then ns.BagsSet(true) end
         if not Bags()[1] and OpenAllBags then pcall(OpenAllBags) end
         ns.Print("Bags: drag one by its title (or its edge) where you want them – they open there from then on. Off: Settings > WatchX – Bags where you put them.")
@@ -24082,6 +24091,10 @@ end)() end
 -- Every new feature gets a line here, and a tick in the setup guide.
 do (function()
     local NEWS = {   -- newest first
+        { v = "2.52.6", items = {
+            { "Side by side with other addons", "An addon that dresses the game anew (its own bars, windows, quest log) and WatchX now share the work instead of one giving way everywhere. Move the game's windows: the few windows such an addon places itself are left to it – the rest (mail, bank, auction house …) you still move, and all of them if it leaves the game's windows to others. Your bags stay where you put them unless it places them itself. A quest shift-clicked in its quest windows goes into your chat line. Square action icons get a square red when out of reach. Combo points find the target's cast bar on every kind of nameplate, also when the bars are sized apart.",
+              "Interface\\Icons\\INV_Misc_EngGizmos_01", function() if ns.OpenWindow then ns.OpenWindow("main") end end },
+        } },
         { v = "2.52.5", items = {
             { "Right-click a lockbox or a scroll: after a letter too", "Once you had opened Send Mail at a mailbox, right-clicking a locked box (a rogue's Pick Lock – Sturdy and Heavy Junkboxes too) or a scroll you can't read did nothing till you reloaded: WatchX still thought you were writing a letter, the mailbox long shut. It looks at whether the mailbox is open now.",
               "Interface\\Icons\\INV_Misc_Bag_10_Red", function() if ns.OpenWindow then ns.OpenWindow("main") end end },

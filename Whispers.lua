@@ -1601,13 +1601,22 @@ function W.LinkClick(self, link, text, which)
     end
     if SetItemRef then pcall(SetItemRef, link, text, which, self) end
 end
--- an item shift-clicked (in your bags, a link …) while you write in the window: it into your line
+-- an item shift-clicked (in your bags, a link …) while you write in the window: it into your line. Both of the game's
+-- ways caught – the old name and ChatFrameUtil's (other addons' windows call that one straight); one click through
+-- both (one calls the other) puts it in once.
+local lastLink, lastLinkAt
 function W.InsertLink(text)
     if type(text) ~= "string" or not (win and win:IsShown() and win.input:HasFocus()) then return false end
+    local now = GetTime and GetTime() or 0
+    if text == lastLink and now == lastLinkAt then return true end   -- (the same click, through the other way)
+    lastLink, lastLinkAt = text, now
     win.input:Insert(text)
     return true
 end
 if hooksecurefunc and ChatEdit_InsertLink then hooksecurefunc("ChatEdit_InsertLink", function(text) W.InsertLink(text) end) end
+if hooksecurefunc and type(ChatFrameUtil) == "table" and type(ChatFrameUtil.InsertLink) == "function" then
+    pcall(hooksecurefunc, ChatFrameUtil, "InsertLink", function(text) W.InsertLink(text) end)
+end
 
 -- a row on the left: their picture, name, the last line (or level and where), when, how many new
 MakeRow = function(f, i)

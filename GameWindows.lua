@@ -4,12 +4,14 @@
 -- it, or Snap back in the settings and /wx snapback for all of them.
 --
 -- Nothing of the game's is replaced, set or called: a window gets SetMovable and its drag (its scripts hooked, not
--- set), and its SetPoint is hooked (hooksecurefunc, as ClassicUI Forever does on this client). The game puts a
+-- set), and its SetPoint is hooked (hooksecurefunc). The game puts a
 -- window in its place each time one opens or closes; right after, the hook puts it back where you left it. No field
 -- is written into the game's frames (weak tables here instead), so the window code stays clean. A window the game
 -- guards (one with spell buttons) can't be moved in a fight: it waits for the fight's end. Off at the start; off
 -- again, the windows are in the game's places at once (where you put them is kept for next time). Another addon
--- that moves the game's windows (ClassicUI Forever, BlizzMove, MoveAny): WatchX leaves them to it.
+-- that moves every window (BlizzMove, MoveAny): WatchX leaves them all to it. ClassicUI Forever places only its few
+-- (Character, Social, the map, the NPC windows …): those are left to it, the rest WatchX's – all of them WatchX's when
+-- it leaves the game's windows to others (its own setting, read). Two never move the same window.
 --
 -- Where to take hold: the window itself, and a strip of WatchX's own over its title bar (left of the close button,
 -- right of the portrait) – Forever's windows are often filled to the edge by what's in them (talents, the map), so
@@ -35,7 +37,12 @@ G.NAMES = NAMES
 local NOT = { GameMenuFrame = true, SettingsPanel = true, InterfaceOptionsFrame = true, VideoOptionsFrame = true,
     KeyBindingFrame = true, CinematicFrame = true, MovieFrame = true, BarberShopFrame = true, StaticPopup1 = true }
 local GRIP_H, GRIP_LEFT, GRIP_RIGHT, GRIP_LIFT = 24, 60, 90, 20   -- the title bar strip: high, kept off each side, above
-local OTHERS = { "ClassicUIForever", "BlizzMove", "MoveAny", "BlizzMoveAll" }
+local OTHERS = { "BlizzMove", "MoveAny", "BlizzMoveAll" }   -- (they move every window: all left to them)
+-- ClassicUI Forever places only these itself (its window list): the rest stay WatchX's
+local CUI = "ClassicUIForever"
+local CUI_WINDOWS = { CharacterFrame = true, ProfessionsFrame = true, ProfessionsBookFrame = true, WorldMapFrame = true,
+    FriendsFrame = true, LFGParentFrame = true, QuestFrame = true, GossipFrame = true, MerchantFrame = true,
+    ClassTrainerFrame = true }
 
 local weak = { __mode = "k" }
 local taken = setmetatable({}, weak)     -- window -> its name (hooked)
@@ -64,8 +71,9 @@ local function Loaded(name)
     local ok, v = pcall(f, name)
     return ok and v and true or false
 end
--- another addon that moves the game's windows (its name), or nil – known for good once logged in
+-- another addon that moves every window of the game's (its name), or nil – known for good once logged in
 local other   -- (nil: not looked yet; false: none)
+local cui     -- ClassicUI Forever loaded (nil: not looked yet)
 function G.Other()
     if other ~= nil then return other or nil end
     local found = false
@@ -73,8 +81,34 @@ function G.Other()
     if IsLoggedIn and IsLoggedIn() then other = found end
     return found or nil
 end
-function G.Recheck() other = nil end   -- (tests)
+local function Cui()
+    if cui ~= nil then return cui end
+    local v = Loaded(CUI)
+    if IsLoggedIn and IsLoggedIn() then cui = v end
+    return v
+end
+-- its own settings (read, never written): it leaves the game's windows to others · bags hung over its bar
+local function CuiSaid(key) local d = rawget(_G, "ForeverClassicUIDB"); return type(d) == "table" and d[key] == true end
+-- the window left to another addon (its name), or nil: one that moves them all – or ClassicUI Forever for the few it
+-- places itself (not when it leaves the game's windows to others: then they're WatchX's too)
+function G.LeftTo(name)
+    local o = G.Other()
+    if o then return o end
+    if type(name) == "string" and CUI_WINDOWS[name] and Cui() and not CuiSaid("leaveGameWindows") then return CUI end
+    return nil
+end
+-- the bags left to another addon (its name), or nil: one that moves them all – or ClassicUI Forever with its bars on
+-- and the bags set over them (otherwise it leaves a bag WatchX has moved where it is)
+function G.BagsLeftTo()
+    local o = G.Other()
+    if o then return o end
+    if Cui() and Loaded(CUI .. "_ActionBars") and CuiSaid("bagsAboveRow") then return CUI end
+    return nil
+end
+function G.Recheck() other, cui = nil, nil end   -- (tests)
 function G.On() local d = db(); return d ~= nil and d.moveWindows == true and not G.Other() end
+-- this window: WatchX's to move now (on, and not left to another addon)
+local function Ours(f) return G.On() and not G.LeftTo(taken[f]) end
 local function Spots() local d = db(); d.winPos = type(d.winPos) == "table" and d.winPos or {}; return d.winPos end
 -- the windows an NPC opens share one place: talk to the smith (where you put it), Browse – the merchant opens there
 -- too, not on the other side; the quest giver, trainer, flight master, stable, bank … the same
@@ -163,18 +197,18 @@ local function Placed(f, point, ...)
     local a = { point, ... }
     a.n = select("#", ...) + 1
     h[point] = a
-    if G.On() and Saved(f) and not Full(f) and not dragging[f] then   -- (held by the mouse now: left to it)
+    if Ours(f) and Saved(f) and not Full(f) and not dragging[f] then   -- (held by the mouse now: left to it)
         if OneAnchor(f) then Put(f) else Back(f) end   -- (sized by two anchors now: the game's, whole)
     end
     if grips[f] then
-        grips[f]:SetShown(G.On() and not Full(f))   -- (the map: full screen now, or not)
+        grips[f]:SetShown(Ours(f) and not Full(f))   -- (the map: full screen now, or not)
         if grips[f]:IsShown() and C_Timer then   -- (laid out anew: its title bar may sit elsewhere now)
             C_Timer.After(0.05, function() if grips[f] and grips[f]:IsShown() then pcall(Lay, f, grips[f]) end end)
         end
     end
 end
 local function DragStart(f)
-    if not G.On() or dragging[f] then return end
+    if not Ours(f) or dragging[f] then return end
     if Locked(f) then
         if not warned then warned = true; Say("Move the game's windows: that one can't move in a fight (the game won't let it).") end
         return
@@ -209,13 +243,13 @@ end
 local function MouseDown(f, button) if button == "LeftButton" then DragStart(f) end end
 local function MouseUp(f, button)
     if button == "LeftButton" then DragStop(f) return end
-    if button == "RightButton" and IsShiftKeyDown and IsShiftKeyDown() and G.On() and Saved(f) then G.SnapBack(f); BackShown(f) end
+    if button == "RightButton" and IsShiftKeyDown and IsShiftKeyDown() and Ours(f) and Saved(f) then G.SnapBack(f); BackShown(f) end
 end
 
 -- the back button at the strip's right end: shown on a window you've moved – a click, back where the game has it
 function BackShown(f)
     local g = grips[f]
-    if g and g.back then g.back:SetShown(G.On() and Saved(f) ~= nil and not Full(f)) end
+    if g and g.back then g.back:SetShown(Ours(f) and Saved(f) ~= nil and not Full(f)) end
 end
 G.BackShown = BackShown
 -- the strip's place: over the top of the window – or, where its title bar sits lower (empty space above it: the map),
@@ -313,7 +347,7 @@ local function Grip(f)
     if lv then pcall(g.SetFrameLevel, g, math.min(9000, lv + GRIP_LIFT)) end   -- (above what fills the window)
     pcall(Lay, f, g)
     if C_Timer then C_Timer.After(0.05, function() if g:IsShown() then pcall(Lay, f, g) end end) end   -- (laid out by then)
-    g:SetShown(G.On() and not Full(f))
+    g:SetShown(Ours(f) and not Full(f))
     BackShown(f)
 end
 G.Grip = function(f) return grips[f] end   -- (tests)
@@ -321,6 +355,7 @@ G.Grip = function(f) return grips[f] end   -- (tests)
 -- a window: hooked once (out of a fight for one the game guards)
 local function Take(f, name)
     if taken[f] then return true end
+    if G.LeftTo(name) then return false end   -- (another addon places this one: left to it)
     if type(f) ~= "table" or not f.SetPoint or not f.HookScript then return false end
     local ok, forbidden = pcall(function() return f.IsForbidden and f:IsForbidden() end)
     if not ok or forbidden then return false end
@@ -403,17 +438,20 @@ function ns.SetMoveWindows(v)
     if not d then return end
     d.moveWindows = v and true or false
     if v then
-        local other = G.Other()
-        if other then
-            Say("Move the game's windows: " .. other .. " moves them already – WatchX leaves them to it.")
+        if G.Other() then
+            Say("Move the game's windows: another addon moves them already – WatchX leaves them to it.")
             return
         end
         G.TakeAll()
-        for f in pairs(taken) do Put(f) end
+        for f in pairs(taken) do if Ours(f) then Put(f) end end
+        if G.LeftTo("CharacterFrame") then
+            Say("Move the game's windows: on – Character, Social, the map and the NPC windows another addon places "
+                .. "already: WatchX leaves those to it, and moves the rest.")
+        end
     else
         for f in pairs(taken) do if Saved(f) then Back(f) end end   -- (where you put them is kept)
     end
-    for f, g in pairs(grips) do g:SetShown(G.On() and not Full(f)); BackShown(f) end
+    for f, g in pairs(grips) do g:SetShown(Ours(f) and not Full(f)); BackShown(f) end
 end
 -- /wx windows here: the window under the mouse – taken or not, and why it won't move
 local function Label(f)
@@ -442,7 +480,9 @@ function G.Here()
     local w = win or top
     Say("Windows – the mouse is on " .. Label(f) .. ", in " .. Label(w) .. (G.On() and "" or "  |cffff6060(off now: /wx windows)|r"))
     if not win then
-        Say("  not taken – " .. (G.Other() and (G.Other() .. " moves the game's windows") or "not one WatchX knows yet"))
+        local n = Label(w)
+        Say("  not taken – " .. (G.LeftTo(n) and "another addon places this one – WatchX leaves it to it"
+            or "not one WatchX knows yet"))
         return
     end
     local why = {}

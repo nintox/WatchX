@@ -33,6 +33,28 @@ local function Icon(b)
     local n = b.GetName and b:GetName()
     return Tex(rawget(b, "icon")) or Tex(rawget(b, "Icon")) or (type(n) == "string" and Tex(_G[n .. "Icon"])) or nil
 end
+-- the icon's own corners: round (the game's mask on it) or square (another addon took the mask off) – the red the same
+A.masked = setmetatable({}, { __mode = "k" })   -- tint -> the mask on it (none: square)
+local function IconMasked(icon, mask)
+    if not (icon and icon.GetNumMaskTextures and icon.GetMaskTexture) then return true end
+    local ok, n = pcall(icon.GetNumMaskTextures, icon)
+    if not ok or type(n) ~= "number" then return true end   -- (can't tell: round, as the game has it)
+    for i = 1, n do
+        local ok2, m = pcall(icon.GetMaskTexture, icon, i)
+        if ok2 and m == mask then return true end
+    end
+    return false
+end
+local function Corners(b, t)
+    local mask = b.IconMask
+    if not (mask and t.AddMaskTexture and t.RemoveMaskTexture) then return end
+    local on = IconMasked(Icon(b), mask) and mask or nil
+    local have = A.masked[t]
+    if have == on then return end
+    if have then pcall(t.RemoveMaskTexture, t, have) end
+    if on then pcall(t.AddMaskTexture, t, on) end
+    A.masked[t] = on
+end
 local function Tint(b)
     local t = A.tint[b]
     if t then return t end
@@ -46,7 +68,7 @@ local function Tint(b)
     t:SetTexture("Interface\\Buttons\\WHITE8X8")
     t:SetVertexColor(A.RED[1], A.RED[2], A.RED[3], 1)
     t:SetBlendMode("MOD")
-    if b.IconMask and t.AddMaskTexture then pcall(t.AddMaskTexture, t, b.IconMask) end   -- (the icon's round corners)
+    Corners(b, t)   -- (the icon's corners)
     t:Hide()
     A.tint[b] = t
     return t
@@ -56,14 +78,14 @@ function A.Paint(b, inRange, checks)
     if not A.On() then local t = A.tint[b]; if t then t:Hide() end return end
     if Secret(inRange) then
         local t = Tint(b)
-        if t and t.SetAlphaFromBoolean then t:SetAlpha(1); t:SetAlphaFromBoolean(inRange, 0, 1); t:Show()
+        if t and t.SetAlphaFromBoolean then Corners(b, t); t:SetAlpha(1); t:SetAlphaFromBoolean(inRange, 0, 1); t:Show()
         elseif t then t:Hide() end
         return
     end
     local out = inRange == false and (Secret(checks) or checks ~= false)
     local t = out and Tint(b) or A.tint[b]
     if not t then return end
-    if out then t:SetAlpha(1); t:Show() else t:Hide() end
+    if out then Corners(b, t); t:SetAlpha(1); t:Show() else t:Hide() end
 end
 local function Action(b)
     local a = b.action

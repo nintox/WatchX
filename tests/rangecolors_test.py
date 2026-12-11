@@ -53,6 +53,20 @@ check(ev('red(1)') and ev('ALPHAB ~= nil and ALPHAB[1] == SB and ALPHAB[2] == 0 
 ex('NS.ActionRange.Set(false); fire("ACTION_RANGE_CHECK_UPDATE", 2, false, true)')
 check(not ev('red(1)') and not ev('red(2)') and not ev('red(3)') and ev('NS.db.rangeButtons') is False, "off: none red")
 ex('NS.ActionRange.Set(true)')
+# the icon's corners: round (the game's mask on it) – the red round too; square (another addon took the mask off) –
+# the red square, the whole icon red
+ex(r'''local b = ActionButton3
+b.IconMask = b:CreateMaskTexture(); b.icon:AddMaskTexture(b.IconMask)
+b.icon.GetNumMaskTextures = function(self) local n = 0 for _ in pairs(self.__masks or {}) do n = n + 1 end return n end
+b.icon.GetMaskTexture = function(self, i) local k = 0 for m in pairs(self.__masks or {}) do k = k + 1 if k == i then return m end end end
+fire("ACTION_RANGE_CHECK_UPDATE", 3, false, true)''')
+masked = 'NS.ActionRange.tint[ActionButton3].__masks ~= nil and NS.ActionRange.tint[ActionButton3].__masks[ActionButton3.IconMask] == true'
+check(ev('red(3)') and ev(masked), "a round icon: the red round too (the icon's mask)")
+ex('fire("ACTION_RANGE_CHECK_UPDATE", 3, true, true); ActionButton3.icon:RemoveMaskTexture(ActionButton3.IconMask); fire("ACTION_RANGE_CHECK_UPDATE", 3, false, true)')
+check(ev('red(3)') and not ev(masked), "a square icon (the mask taken off): the red square – the corners red too")
+ex('fire("ACTION_RANGE_CHECK_UPDATE", 3, true, true); ActionButton3.icon:AddMaskTexture(ActionButton3.IconMask); fire("ACTION_RANGE_CHECK_UPDATE", 3, false, true)')
+check(ev('red(3)') and ev(masked), "…round again: the red round again")
+ex('fire("ACTION_RANGE_CHECK_UPDATE", 3, true, true)')
 # its switch, Settings > Range
 ex('NS.OpenWindow("range")')
 check(ev('WatchXRangeOptions ~= nil'), "the range page")

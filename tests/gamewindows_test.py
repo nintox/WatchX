@@ -21,7 +21,7 @@ function hooksecurefunc(a, b, c)
   end
 end
 OTHER = nil
-C_AddOns.IsAddOnLoaded = function(n) return OTHER == n end
+C_AddOns.IsAddOnLoaded = function(n) return OTHER == n or (type(OTHER) == "table" and OTHER[n] == true) end
 SHIFT = false
 function IsShiftKeyDown() return SHIFT end
 DRAG_X, DRAG_Y = 600, 800
@@ -239,10 +239,26 @@ end)()''')
 check(extra == "", "no field of WatchX's on the game's frames" + (": " + extra if extra else ""))
 check(ev('HOOKED[CharacterFrame].SetPoint and HOOKED[CharacterFrame].ClearAllPoints') == True, "…its SetPoint and ClearAllPoints hooked")
 
-# another addon moves them: left to it
-ex('SlashCmdList["WATCHX"]("windows off"); OTHER = "ClassicUIForever"; NS.GameWin.Recheck(); CHATLINES = {}; GameWindow("MerchantFrame"); NS.SetMoveWindows(true)')
-check(ev('NS.GameWin.Taken(MerchantFrame)') is None and ev('Said("ClassicUIForever moves them already")'), "ClassicUI Forever loaded: left to it, and it says so")
+# another addon that moves every window: all left to it – and it says so, without its name
+ex('SlashCmdList["WATCHX"]("windows off"); OTHER = "BlizzMove"; NS.GameWin.Recheck(); CHATLINES = {}; GameWindow("MerchantFrame"); GameWindow("MailFrame"); NS.SetMoveWindows(true)')
+check(ev('NS.GameWin.Taken(MerchantFrame)') is None and ev('NS.GameWin.Taken(MailFrame)') is None, "an addon that moves every window: all left to it")
+check(ev('Said("another addon moves them already")') and not ev('Said("BlizzMove")'), "…and it says so (without its name)")
 ex('OTHER = nil; NS.GameWin.Recheck()')
+
+# ClassicUI Forever: only the few it places itself are left to it – the rest (mail, bank …) still WatchX's
+ex('SlashCmdList["WATCHX"]("windows off"); OTHER = "ClassicUIForever"; NS.GameWin.Recheck(); CHATLINES = {}; NS.SetMoveWindows(true)')
+check(ev('NS.GameWin.Taken(MerchantFrame)') is None, "ClassicUI Forever loaded: the merchant (one it places) left to it")
+check(ev('NS.GameWin.Taken(MailFrame)') == "MailFrame", "…the mail window (one it doesn't) still moved by WatchX")
+check(ev('Said("another addon places")') and not ev('Said("ClassicUI")'), "…it says which are left (without its name)")
+ex('NS.GameWin.Opened(MerchantFrame)')
+check(ev('NS.GameWin.Taken(MerchantFrame)') is None, "…opened the usual way: still left to it")
+# it leaves the game's windows to others (its own setting): then they're all WatchX's
+ex('ForeverClassicUIDB = { leaveGameWindows = true }; NS.GameWin.Opened(MerchantFrame)')
+check(ev('NS.GameWin.Taken(MerchantFrame)') == "MerchantFrame", "…it leaves the game's windows to others: the merchant WatchX's too")
+ex('OTHER = nil; ForeverClassicUIDB = nil; NS.GameWin.Recheck()')
+ui = open("../UI.lua", encoding="utf-8").read()
+check('"Side by side with other addons"' in ui and "keeps those – WatchX moves the rest" in open("../README.md", encoding="utf-8").read(),
+      "side by side: in What's new and the README")
 
 # a reload: where you left it, from the start
 lua2, ex2, ev2 = load(STUBS + '\nWatchXDB = { moveWindows = true, winPos = { CharacterFrame = { 500, 900 } } }\n')

@@ -62,6 +62,34 @@ C_NamePlate.GetNamePlateForUnit = function(u) if u == "target" and TARGET then r
 fire("PLAYER_TARGET_CHANGED")
 """)
 check(ev('select(2, WatchXComboPoints:GetPoint(1)) == PLATE3.UnitFrame.healthBar'), "a cast bar the game keeps from addons: under the health bar, no error")
+# the newer plates: the bars only in their boxes (no short names) – found there all the same, the cast too
+ex(r"""
+PLATE4 = CreateFrame("Frame", nil, UIParent); PLATE4.UnitFrame = CreateFrame("Frame", nil, PLATE4)
+PLATE4.UnitFrame.HealthBarsContainer = CreateFrame("Frame", nil, PLATE4.UnitFrame)
+PLATE4.UnitFrame.HealthBarsContainer.healthBar = CreateFrame("StatusBar", nil, PLATE4.UnitFrame.HealthBarsContainer)
+PLATE4.UnitFrame.CastBarsContainer = CreateFrame("Frame", nil, PLATE4.UnitFrame)
+PLATE4.UnitFrame.CastBarsContainer.castBar = CreateFrame("StatusBar", nil, PLATE4.UnitFrame.CastBarsContainer)
+PLATE4.UnitFrame.healthBar, PLATE4.UnitFrame.castBar = nil, nil
+local hb4, cb4 = PLATE4.UnitFrame.HealthBarsContainer.healthBar, PLATE4.UnitFrame.CastBarsContainer.castBar
+hb4.GetBottom = function() return 480 end; cb4.GetTop = function() return 478 end; cb4.GetBottom = function() return 468 end
+cb4:Hide()
+C_NamePlate.GetNamePlateForUnit = function(u) if u == "target" and TARGET then return PLATE4 end end
+fire("PLAYER_TARGET_CHANGED")
+""")
+check(ev('select(2, WatchXComboPoints:GetPoint(1)) == PLATE4.UnitFrame.HealthBarsContainer.healthBar'), "the newer plates (bars in boxes): under its health bar")
+ex('PLATE4.UnitFrame.CastBarsContainer.castBar:Show()')
+check(ev('select(2, WatchXComboPoints:GetPoint(1)) == PLATE4.UnitFrame.CastBarsContainer.castBar'), "…they cast: under the cast bar in its box")
+ex('PLATE4.UnitFrame.CastBarsContainer.castBar:Hide()')
+# the bars sized apart (another addon's look: the health bar 1.5 big, the cast bar not): measured on the screen – the
+# cast still found right under the bar, the strip under it
+ex(r"""
+local hb4, cb4 = PLATE4.UnitFrame.HealthBarsContainer.healthBar, PLATE4.UnitFrame.CastBarsContainer.castBar
+hb4.GetEffectiveScale = function() return 1.5 end; hb4.GetBottom = function() return 320 end   -- (480 on the screen)
+cb4.GetEffectiveScale = function() return 1 end
+cb4:Show()
+""")
+check(ev('select(2, WatchXComboPoints:GetPoint(1)) == PLATE4.UnitFrame.CastBarsContainer.castBar'), "the bars sized apart: the cast measured on the screen – the strip under it")
+ex('PLATE4.UnitFrame.CastBarsContainer.castBar:Hide()')
 ex('C_NamePlate.GetNamePlateForUnit = function(u) if u == "target" and TARGET then return PLATE end end; fire("PLAYER_TARGET_CHANGED")')
 check(under() == "health", "back on the first: under its health bar")
 ex('VALS = {} for i, b in ipairs(WatchXComboPoints.pips) do VALS[i] = b:IsShown() end')

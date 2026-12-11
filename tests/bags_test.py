@@ -111,12 +111,21 @@ check(ev('on(%s)' % B) == "UIParent BOTTOMRIGHT BOTTOMRIGHT", "…opened again: 
 ex('NS.BagsSet(true); OpenAllBags()')
 check(ev('on(%s)' % B) == "WatchXBags BOTTOMRIGHT BOTTOMRIGHT", "on again: where you put them")
 
-# 7) another addon that moves the game's windows (and bags): WatchX leaves them to it – not named
-ex('LOADED.ClassicUIForever = true; NS.GameWin.Recheck(); CloseAllBags(); OpenAllBags()')
-check(ev('on(%s)' % B) == "UIParent BOTTOMRIGHT BOTTOMRIGHT", "another addon moves the game's windows: the bags left to it")
+# 7) another addon that moves every window (and the bags): WatchX leaves them to it – not named
+ex('LOADED.BlizzMove = true; NS.GameWin.Recheck(); CloseAllBags(); OpenAllBags()')
+check(ev('on(%s)' % B) == "UIParent BOTTOMRIGHT BOTTOMRIGHT", "another addon moves every window: the bags left to it")
 ex('CHATLINES = {}; SlashCmdList.WATCHX("bags")')
-check(ev('said("another addon")') and not ev('said("ClassicUI")'), "…/wx bags says so (without its name)")
-ex('LOADED.ClassicUIForever = nil; NS.GameWin.Recheck()')
+check(ev('said("another addon")') and not ev('said("BlizzMove")'), "…/wx bags says so (without its name)")
+ex('LOADED.BlizzMove = nil; NS.GameWin.Recheck()')
+# ClassicUI Forever with its bars: it only nudges the bags where the game has them – one WatchX has moved stays
+# WatchX's; with its bags set over its bar (its own setting) it places them itself: left to it
+ex('LOADED.ClassicUIForever = true; LOADED.ClassicUIForever_ActionBars = true; NS.GameWin.Recheck(); CloseAllBags(); OpenAllBags()')
+check(ev('on(%s)' % B) == "WatchXBags BOTTOMRIGHT BOTTOMRIGHT", "ClassicUI Forever's bars on: the bags still where you put them")
+ex('ForeverClassicUIDB = { bagsAboveRow = true }; CloseAllBags(); OpenAllBags()')
+check(ev('on(%s)' % B) == "UIParent BOTTOMRIGHT BOTTOMRIGHT", "…its bags set over its bar: left to it")
+ex('ForeverClassicUIDB = { bagsAboveRow = true }; LOADED.ClassicUIForever_ActionBars = nil; NS.GameWin.Recheck(); CloseAllBags(); OpenAllBags()')
+check(ev('on(%s)' % B) == "WatchXBags BOTTOMRIGHT BOTTOMRIGHT", "…its bars not loaded: nobody else places them – WatchX's")
+ex('LOADED.ClassicUIForever = nil; ForeverClassicUIDB = nil; NS.GameWin.Recheck()')
 
 # 8) no Unlock: the bag itself held and dragged – the bags go there and stay; a click alone moves nothing; an item
 # carried: no move
