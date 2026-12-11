@@ -82,6 +82,7 @@ function G.Kept(k)
     if type(d.flowWas) == "table" and d.flowWas[k] ~= nil then return true end
     if k == "nameplateMaxDistance" and d.plateFarWas ~= nil then return true end
     if k == "showSwingTimer" and d.blizzSwingWas ~= nil then return true end
+    if type(d.clearWas) == "table" and d.clearWas[k] ~= nil then return true end
     return false
 end
 
@@ -120,6 +121,38 @@ function G.Set(v)
     if v then G.Save() end
 end
 
+-- ---------------------------------------------------------------- Clear view
+-- The game's extras off: the weather, the fog, the full-screen glow, sun shafts, the screen's grey when you die and
+-- its nether look, the camera shaking – in the open world and in raids and battlegrounds (the game's own settings for
+-- those). A clearer look in a fight. What each was is kept: off again, each put back. Set at each login while it's on
+-- (the game's graphics choice may set them anew); one this client hasn't got: passed over.
+G.CLEAR = { "weatherDensity", "RAIDweatherDensity", "volumeFog", "RAIDvolumeFog", "volumeFogLevel", "RAIDvolumeFogLevel",
+    "ffxGlow", "sunShafts", "RAIDsunShafts", "ffxDeath", "ffxNether", "ShakeStrengthCamera", "ShakeStrengthUI" }
+function G.ClearOn() local d = db() return d ~= nil and d.clearView == true end
+function G.Clear()
+    local d = db()
+    if not (d and GetCVar and SetCVar) then return 0 end
+    local n = 0
+    if G.ClearOn() then
+        d.clearWas = type(d.clearWas) == "table" and d.clearWas or {}
+        for _, k in ipairs(G.CLEAR) do
+            local cur = Get(k)
+            if cur ~= nil and tonumber(cur) ~= 0 then
+                if d.clearWas[k] == nil then d.clearWas[k] = cur end
+                if pcall(SetCVar, k, "0") then n = n + 1 end
+            end
+        end
+    elseif type(d.clearWas) == "table" then
+        for k, v in pairs(d.clearWas) do pcall(SetCVar, k, v) end
+        d.clearWas = nil
+    end
+    return n
+end
+function G.SetClear(v)
+    db().clearView = v and true or nil
+    G.Clear()
+end
+
 local ev = CreateFrame("Frame")
 ev:RegisterEvent("PLAYER_ENTERING_WORLD")
 ev:RegisterEvent("PLAYER_LOGOUT")
@@ -132,6 +165,7 @@ ev:SetScript("OnEvent", function(_, e)
         if G.done then return end   -- (once a login: a portal's loading screen isn't one)
         G.done = true
         ns.Safe("game settings", G.Apply)
+        ns.Safe("clear view", G.Clear)
     elseif e == "PLAYER_REGEN_ENABLED" and G.later then
         ns.Safe("game settings", G.Apply)
     end

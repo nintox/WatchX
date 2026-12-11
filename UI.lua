@@ -2572,6 +2572,8 @@ local function BuildSettings()
         function() return db().bagMove == true end, function(v) if ns.BagsSet then ns.BagsSet(v) else db().bagMove = v end end)
     module("The game's settings follow you", "the game's own options – combat text, nameplates, names, camera, auto loot … – the same on all your PCs",
         function() return db().gameSync ~= false end, function(v) if ns.GameSync then ns.GameSync.Set(v) else db().gameSync = v end end)
+    module("Clear view", "the game's extras off – weather, fog, the screen's glow, sun shafts, the camera shaking – in raids and battlegrounds too  ·  off: each as it was",
+        function() return db().clearView == true end, function(v) if ns.GameSync then ns.GameSync.SetClear(v) else db().clearView = v or nil end end)
     module("Settings open where you left them", "the page you were on, as far down as you were – after a reload too  ·  off: the first page, at the top",
         function() return db().settingsResume ~= false end, function(v) db().settingsResume = v end)
 
@@ -23559,6 +23561,9 @@ do (function()
                 function(v) if ns.SetDarkGame then ns.SetDarkGame(v) else db().darkGame = v end end),
             Tick("WatchX's own icons", "KOS, bounty, kill … in WatchX's style – off: the game's", function() return db().gameIcons ~= true end,
                 function(v) db().gameIcons = (not v) or nil; ns.UseIcons(); if ns.RefreshHistory then ns.RefreshHistory() end end),
+            Tick("Clear view", "the game's extras off: weather, fog, the screen's glow, sun shafts, the camera shaking",
+                function() return db().clearView == true end,
+                function(v) if ns.GameSync then ns.GameSync.SetClear(v) else db().clearView = v or nil end end),
             Tick("Settings open where you left them", "the page you were on, as far down – after a reload too", function() return db().settingsResume ~= false end,
                 function(v) db().settingsResume = v end) } },
         { title = "The Enemies list", img = "enemies",
@@ -24092,6 +24097,8 @@ end)() end
 do (function()
     local NEWS = {   -- newest first
         { v = "2.52.6", items = {
+            { "Clear view", "Settings > WatchX: Clear view turns the game's extras off – the weather, the fog, the full-screen glow, sun shafts, the screen going grey when you die, the camera shaking – in the open world and in raids and battlegrounds. A clearer look in a fight. Off again: each as it was.",
+              "Interface\\Icons\\Spell_Nature_Cyclone", function() if ns.OpenWindow then ns.OpenWindow("main") end end },
             { "Chat: snappier, the tabs up top", "The chat opens at once: the window is made a moment after you log in, the chat key and the reply key act as you press them (not as you let go), and a talk with nothing new in it isn't written out again each time your guild's or friends' list changes. The tabs – Chats, Friends, Guild – sit up on the title's row beside \"Chat\", so one more name fits in the list.",
               "Interface\\Icons\\INV_Letter_15", function() if ns.OpenWindow then ns.OpenWindow("whispers") end end },
             { "Quest log: the gold ? on top again", "The gold ? for the quests ready to hand in sat under the quest log's search bar. It's on the search box itself now – always drawn over it.",

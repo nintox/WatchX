@@ -92,6 +92,8 @@ alerts on your phone. `/wx`
   Map on the row of the one in your group: where they are on the world map (`/wx liminal map`)
 - **Move the game's windows** – Character, Talents, the map … where you like; those an NPC opens share one place. Another
   addon that places a few of them itself keeps those – WatchX moves the rest
+- **Clear view** – the game's extras off: weather, fog, the screen's glow, sun shafts, the camera shaking (raids and
+  battlegrounds too); off again, each as it was
 - **The game's settings follow you** – its combat text, nameplates, camera, auto loot … the same on every PC (with the cloud sync)
 
 ## Mages

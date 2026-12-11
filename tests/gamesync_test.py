@@ -71,5 +71,36 @@ check('module("The game\'s settings follow you"' in ui and 'Tick("The game\'s se
 
 errs = errors(ev)
 check(len(errs) == 0, "no Lua errors " + (str(errs[0])[:300] if errs else ""))
+
+# Clear view: the game's extras off – weather, fog, the glow, sun shafts, the death/nether looks, the camera shaking –
+# the open world's and raids'/battlegrounds' own; what each was kept, put back when it's off; one the client hasn't
+# got: never touched; at each login while on (the game's graphics choice set them anew)
+CLEAR = r'''
+CV = { weatherDensity = "2", RAIDweatherDensity = "3", volumeFog = "1", volumeFogLevel = "1", RAIDvolumeFogLevel = "3",
+       ffxGlow = "1", sunShafts = "2", RAIDsunShafts = "2", ffxDeath = "1", ShakeStrengthCamera = "1", ShakeStrengthUI = "0",
+       autoLootDefault = "1" }
+GetCVar = function(k) return CV[k] end
+SetCVar = function(k, v) CV[k] = tostring(v) end
+'''
+lua, ex, ev = load(CLEAR)
+check(ev('CV.weatherDensity') == "2" and ev('CV.ffxGlow') == "1" and ev('NS.db.clearView') is None, "Clear view: off at the start – the game's look untouched")
+ex('NS.GameSync.SetClear(true)')
+off = ["weatherDensity", "RAIDweatherDensity", "volumeFog", "volumeFogLevel", "RAIDvolumeFogLevel", "ffxGlow", "sunShafts", "RAIDsunShafts", "ffxDeath", "ShakeStrengthCamera"]
+check(all(ev('CV.%s' % k) == "0" for k in off), "on: weather, fog, glow, sun shafts, the death look, the camera shaking – all off, raids' and battlegrounds' too")
+check(ev('CV.ffxNether') is None and ev('CV.RAIDvolumeFog') is None, "…one this client hasn't got: not set")
+check(ev('CV.autoLootDefault') == "1", "…nothing else touched")
+check(ev('NS.db.clearWas.weatherDensity') == "2" and ev('NS.db.clearWas.RAIDvolumeFogLevel') == "3" and ev('NS.db.clearWas.ShakeStrengthUI') is None,
+      "…what each was kept (one already off: nothing to keep)")
+# the game's graphics choice sets them anew – the next login: off again, what they first were still kept
+ex('CV.weatherDensity = "3"; CV.ffxGlow = "1"; NS.GameSync.done = nil; fire("PLAYER_ENTERING_WORLD")')
+check(ev('CV.weatherDensity') == "0" and ev('CV.ffxGlow') == "0" and ev('NS.db.clearWas.weatherDensity') == "2", "the next login: off again (what they first were kept)")
+ex('NS.GameSync.SetClear(false)')
+check(ev('CV.weatherDensity') == "2" and ev('CV.RAIDweatherDensity') == "3" and ev('CV.volumeFogLevel') == "1" and ev('CV.ffxGlow') == "1"
+      and ev('CV.ShakeStrengthUI') == "0" and ev('NS.db.clearWas') is None and ev('NS.db.clearView') is None, "off again: each as it was")
+ui = open("../UI.lua", encoding="utf-8").read()
+check('module("Clear view"' in ui and 'Tick("Clear view"' in ui and '{ "Clear view", "Settings > WatchX: Clear view' in ui
+      and "**Clear view**" in open("../README.md", encoding="utf-8").read(), "Clear view: in the settings, the setup guide, What's new and the README")
+errs = errors(ev)
+check(len(errs) == 0, "no Lua errors (Clear view) " + (str(errs[0])[:300] if errs else ""))
 print("gamesync:", "ALL PASSED" if not fails else "%d FAILED" % len(fails))
 sys.exit(1 if fails else 0)
