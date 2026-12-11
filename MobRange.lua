@@ -351,6 +351,8 @@ for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "NAME_PLATE_UNIT_ADDED", "NAME_PLA
 end
 ev:SetScript("OnEvent", function(_, e, unit, a2, a3)
     if e == "NAME_PLATE_UNIT_ADDED" then
+        -- (off, or in a battleground or an arena: nothing looked at – a plate there is a player's mostly)
+        if not listening and not ns.plateDemo then M.Hide(unit) return end
         if type(unit) == "string" then ns.Safe("ranged mobs", Note, unit) end
         if On() then
             ns.Safe("ranged mobs", M.Show, unit)
@@ -358,7 +360,7 @@ ev:SetScript("OnEvent", function(_, e, unit, a2, a3)
             if C_Timer then C_Timer.After(0, function() if On() then ns.Safe("ranged mobs", M.Show, unit) end end) end
         else M.Hide(unit) end
     elseif e == "PLAYER_TARGET_CHANGED" then   -- (a target's name can grow: in front of it again)
-        if On() then ns.Safe("ranged mobs", M.Refresh) end
+        if listening and On() then ns.Safe("ranged mobs", M.Refresh) end
     elseif e == "NAME_PLATE_UNIT_REMOVED" then
         if type(unit) == "string" then seen[unit] = nil end
         M.Hide(unit)

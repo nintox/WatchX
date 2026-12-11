@@ -17,8 +17,10 @@ A.BARS = { "ActionButton", "MultiBarBottomLeftButton", "MultiBarBottomRightButto
 A.RED = { 1, 0.22, 0.22 }
 A.tint = {}   -- button -> its red
 
--- every action button of the game's bars there is
+-- every action button of the game's bars there is – looked up once (made again as you log in or a bar changes; the
+-- game's word for one slot comes many times a second in a fight)
 function A.Buttons()
+    if A.list and A.list[1] then return A.list end   -- (none yet: looked again)
     local out = {}
     for _, pre in ipairs(A.BARS) do
         for i = 1, 12 do
@@ -26,6 +28,7 @@ function A.Buttons()
             if b then out[#out + 1] = b end
         end
     end
+    A.list = out
     return out
 end
 local function Tex(t) return type(t) == "table" and t.SetTexture ~= nil and t or nil end
@@ -121,7 +124,7 @@ end
 -- the game's word for one action slot: every button showing it
 function A.Slot(slot, inRange, checks)
     slot = tonumber(slot)
-    if not slot then return end
+    if not slot or not A.On() then return end   -- (off: what was red went with A.All when it was switched off)
     for _, b in ipairs(A.Buttons()) do
         if Action(b) == slot then A.Paint(b, inRange, checks) end
     end
@@ -142,9 +145,11 @@ ev:SetScript("OnEvent", function(_, e, a1, a2, a3)
     if e == "ACTION_RANGE_CHECK_UPDATE" then   -- (slot, isInRange, checksRange)
         ns.Safe("range on buttons", A.Slot, a1, a2, a3)
     elseif e == "PLAYER_ENTERING_WORLD" then
+        A.list = nil
         if A.On() then for _, b in ipairs(A.Buttons()) do Tint(b) end end   -- (made now, out of a fight)
         ns.Safe("range on buttons", A.All)
     elseif not soon then   -- (a moment after: the game's buttons have their new spells then)
+        if e ~= "PLAYER_TARGET_CHANGED" then A.list = nil end
         soon = true
         C_Timer.After(0.05, function() soon = nil; ns.Safe("range on buttons", A.All) end)
     end

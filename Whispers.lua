@@ -1491,8 +1491,10 @@ function W.Paint()
     W.RefreshButton()
 end
 -- something changed: the window again a moment later (once, however much changed); the icon's number now
-function W.Changed()
-    W.RefreshButton()
+-- lists: only who's in your group, your friends or guild changed (a battleground's roster: all the time) – not what's
+-- unread, so the button stays as it is
+function W.Changed(lists)
+    if not lists then W.RefreshButton() end
     if not (win and win:IsShown()) or W.soon then return end
     W.soon = true
     if C_Timer and C_Timer.After then
@@ -2774,7 +2776,7 @@ function W.OnEvent(e, msg, who, _, _, _, flag, _, _, _, _, _, guid, bnID)
     elseif e == "CHAT_MSG_WHISPER_INFORM" then W.Add(who, msg, true, guid)
     elseif e == "CHAT_MSG_GUILD" then W.AddGuild(who, msg, guid)
     elseif W.GROUP_EVENTS[e] then W.AddGroup(W.GROUP_EVENTS[e], who, msg, guid)
-    elseif e == "GROUP_ROSTER_UPDATE" then W.Changed()   -- (only if the window's open)
+    elseif e == "GROUP_ROSTER_UPDATE" then W.Changed(true)   -- (only if the window's open)
     elseif e == "PLAYER_REGEN_DISABLED" then W.FightStarts()
     elseif e == "PLAYER_REGEN_ENABLED" then
         if W.passLater then W.PassRight() end
@@ -2787,10 +2789,10 @@ function W.OnEvent(e, msg, who, _, _, _, flag, _, _, _, _, _, guid, bnID)
         if name then W.Add(name, "Not online – your whisper didn't reach them", false, nil, true) end
     elseif e == "FRIENDLIST_UPDATE" or e == "BN_FRIEND_INFO_CHANGED" or e == "BN_FRIEND_ACCOUNT_ONLINE" or e == "BN_FRIEND_ACCOUNT_OFFLINE" then
         W.friendsAt = nil
-        W.Changed()
+        W.Changed(true)
     elseif e == "GUILD_ROSTER_UPDATE" or e == "GUILD_MOTD" then
         W.rosterAt = nil
-        W.Changed()   -- (only if the window's open: the Guild tab's number too)
+        W.Changed(true)   -- (only if the window's open: the Guild tab's number too)
     elseif e == "PLAYER_ENTERING_WORLD" then
         W.Prune()
         W.RefreshButton()

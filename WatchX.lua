@@ -259,8 +259,9 @@ ns.Log = Log
 local reportedErrors = {}
 -- WatchX's own CPU time: every handler is timed once at its outermost call (debugprofilestop: microsecond clock,
 -- costs next to nothing). /wx mem shows it.
--- Also the longest single call (a lag spike shows there, not in the average), calls over 5 ms, and the memory
--- WatchX's own code allocates (garbage the game has to clear later).
+-- Also the longest single call (a lag spike shows there, not in the average), calls over 5 ms, and – from /wx mem
+-- reset on (ns.cpu.mem: not measured every call otherwise) – the memory WatchX's own code allocates (garbage the
+-- game has to clear later).
 ns.cpu = { ms = 0, by = {}, depth = 0, clock = debugprofilestop, max = 0, spikes = 0, kb = 0 }   -- one table: locals limit
 function ns.cpu.Spent(label, dt, kb)
     local C = ns.cpu
@@ -316,9 +317,9 @@ function ns.Timed(fn, label)
         local C = ns.cpu
         if not C.clock or C.depth > 0 then return fn(...) end
         C.depth = 1
-        local t0, m0 = C.clock(), collectgarbage("count")
+        local t0, m0 = C.clock(), C.mem and collectgarbage("count")
         local ok, a, b, c = pcall(fn, ...)
-        C.Spent(label, C.clock() - t0, collectgarbage("count") - m0)
+        C.Spent(label, C.clock() - t0, m0 and collectgarbage("count") - m0)
         C.depth = 0
         if not ok then error(a, 0) end
         return a, b, c
@@ -401,13 +402,13 @@ function ns.Safe(label, fn, ...)
     local C = ns.cpu
     local top = C.clock and C.depth == 0
     local t0, m0
-    if top then C.depth = 1; t0, m0 = C.clock(), collectgarbage("count") end
+    if top then C.depth = 1; t0, m0 = C.clock(), C.mem and collectgarbage("count") end
     local was = ns.running
     ns.running = label   -- (a block from the game names what was running: /wx log)
     local ok, err
     if withArgs then ok, err = xpcall(fn, Handler, ...) else errAt, errTrail = nil, nil; ok, err = pcall(fn, ...) end
     ns.running = was
-    if top then C.Spent(label or "other", C.clock() - t0, collectgarbage("count") - m0); C.depth = 0 end
+    if top then C.Spent(label or "other", C.clock() - t0, m0 and collectgarbage("count") - m0); C.depth = 0 end
     if not ok then
         err = tostring(err)
         -- (no file and line in it: where, from the stack)
@@ -487,7 +488,7 @@ function ns.RebuildWatch()
 end
 
 local function Resolve(name)
-    return name and watchByLower[name:lower()]
+    return name and next(watchByLower) ~= nil and watchByLower[name:lower()] or nil   -- (an empty list: no lower-cased copy)
 end
 
 local function FindAny(name)
@@ -1706,7 +1707,8 @@ end
 -- their nameplate came: in stealth already? (a rogue, a druid or a night elf only – their buffs looked at once)
 function ns.StealthScan(unit)
     local get = C_UnitAuras and C_UnitAuras.GetBuffDataByIndex
-    if not get or not (db and db.nearby) or Plain(UnitIsPlayer(unit)) ~= true then return end
+    if not get or not (db and db.nearby) or Plain(UnitIsPlayer(unit)) ~= true or not ns.NearbyHere() then return end
+    if not ns.IsHostilePlayer(unit) then return end   -- (a friendly rogue's buffs: not read)
     local _, class = UnitClass(unit)
     local _, race = UnitRace(unit)
     if not (SF.CLASS[Plain(class) or ""] or Plain(race) == "NightElf") then return end
@@ -1835,10 +1837,19 @@ local ROLE_DAYS, ROLE_MAX, REINSPECT = 30, 3000, 24 * 3600
 ns.roles = {}              -- "plate:nameplateN" -> role, for players whose name is hidden (battlegrounds)
 local roleSpells = nil
 
-local function SpellName(id)
-    local n = C_Spell and C_Spell.GetSpellName and Plain(C_Spell.GetSpellName(id))
-    if type(n) ~= "string" and GetSpellInfo then n = Plain((GetSpellInfo(id))) end
-    return type(n) == "string" and n or nil
+local SpellName
+do
+    local known = {}   -- spell id -> its name: asked of the game once (a battleground asks for the same few all the time)
+    function SpellName(id)
+        local key = Plain(id)
+        local n = key ~= nil and known[key]
+        if n then return n end
+        n = C_Spell and C_Spell.GetSpellName and Plain(C_Spell.GetSpellName(id))
+        if type(n) ~= "string" and GetSpellInfo then n = Plain((GetSpellInfo(id))) end
+        if type(n) ~= "string" then return nil end
+        if key ~= nil then known[key] = n end
+        return n
+    end
 end
 ns.SpellName = SpellName
 
@@ -2004,15 +2015,23 @@ do   -- (its own block: the main chunk is at Lua's 200-locals limit)
         ["Immune Fear/Polymorph/Snare"] = 300, ["Immune Fear/Polymorph/Stun"] = 300, ["Immune Root/Snare/Stun"] = 300,
         ["Immune Charm/Fear/Snare"] = 300,
     }
+    local baseCd = {}   -- spell id -> the game's own cooldown for it (or false: none) – it doesn't change
     function ns.CooldownOf(spellID, name)
         local own = ns.EnemyCdTime and ns.EnemyCdTime(name)   -- (your own time for it: Settings > Enemy cooldowns)
         if own then return own end
         local cd = ns.COOLDOWNS[name]
         if not cd then
-            local get = (C_Spell and C_Spell.GetSpellBaseCooldown) or GetSpellBaseCooldown
-            local ok, ms = pcall(get or function() end, spellID)
-            ms = ok and tonumber(Plain(ms))
-            if ms and ms > 0 then cd = ms / 1000 end
+            local key = Plain(spellID)
+            if key ~= nil then cd = baseCd[key] end
+            if cd == nil then
+                local get = (C_Spell and C_Spell.GetSpellBaseCooldown) or GetSpellBaseCooldown
+                local ok, ms = false, nil
+                if get then ok, ms = pcall(get, spellID) end
+                ms = ok and tonumber(Plain(ms))
+                cd = ms and ms > 0 and ms / 1000 or false
+                if ok and key ~= nil then baseCd[key] = cd end
+            end
+            cd = cd or nil
         end
         if not cd then return nil end
         return cd >= math.max(1, tonumber(db.cdMin) or 10) and cd or nil
@@ -2042,7 +2061,7 @@ do   -- (its own block: the main chunk is at Lua's 200-locals limit)
         if kind == "debuff" then name = ns.DEBUFF_OF[name] or name end
         local pot = kind ~= "debuff" and POTIONS[name] or nil
         local st = (not aura or kind == "debuff") and (STANCES[name] or STANCE_OF[name]) or nil   -- (his own doing: his stance)
-        if not pot and kind ~= "debuff" and type(db.customPotions) == "table" then   -- one you added yourself
+        if not pot and kind ~= "debuff" and type(db.customPotions) == "table" and next(db.customPotions) then   -- one you added yourself
             local low = name:lower()
             for _, c in ipairs(db.customPotions) do
                 if c.id == spellID or (type(c.spell) == "string" and c.spell:lower() == low) then
@@ -5978,7 +5997,8 @@ local function OnDeathLine(text)
 end
 
 local function ScanNameplates()
-    if not (C_NamePlate and C_NamePlate.GetNamePlates) or not (ns.IsWatchingAnything() or db.nearby) then return end
+    -- (each second: nothing watched and no Enemies list here – a battleground's – nothing to look for on 40 plates)
+    if not (C_NamePlate and C_NamePlate.GetNamePlates) or not (ns.IsWatchingAnything() or (db.nearby and ns.NearbyHere())) then return end
     local ok, plates = pcall(C_NamePlate.GetNamePlates)
     if not ok or not plates then return end
     for _, plate in ipairs(plates) do
@@ -6649,9 +6669,9 @@ local function OnSlash(input)
         if ns.RefreshUI then ns.RefreshUI() end
     elseif (cmd == "mem" or cmd == "memory" or cmd == "cpu") and rest == "reset" then
         local C = ns.cpu
-        ns.cpuStart, C.ms, C.by, C.max, C.maxLabel, C.spikes, C.kb = GetTime(), 0, {}, 0, nil, 0, 0
+        ns.cpuStart, C.ms, C.by, C.max, C.maxLabel, C.spikes, C.kb, C.mem = GetTime(), 0, {}, 0, nil, 0, 0, true
         C.base = ns.GameHitches()
-        Print("CPU clock reset – play a while (best: when it lags), then type /wx mem.")
+        Print("CPU clock reset (the garbage made measured too) – play a while (best: when it lags), then type /wx mem.")
     elseif cmd == "mem" or cmd == "memory" or cmd == "cpu" then
         -- how much memory WatchX uses right now, and what it keeps between sessions
         local Upd = (C_AddOns and C_AddOns.UpdateAddOnMemoryUsage) or UpdateAddOnMemoryUsage
@@ -6683,8 +6703,9 @@ local function OnSlash(input)
                 .. "  |cffaaaaaa(/wx mem reset: measure from now, without the login)|r") end
             local C = ns.cpu
             local spikeCol = C.max >= 8.3 and "|cffff4040" or C.max >= 2 and "|cffffd100" or "|cff40ff40"
-            Print(("Longest single call: %s%.1f ms|r (%s)  ·  calls over 4 ms: %d  ·  garbage made: %.0f KB a second"):format(
-                spikeCol, C.max, C.maxLabel or "-", C.spikes, C.kb / up)
+            Print(("Longest single call: %s%.1f ms|r (%s)  ·  calls over 4 ms: %d  ·  %s"):format(
+                spikeCol, C.max, C.maxLabel or "-", C.spikes, C.mem and ("garbage made: %.0f KB a second"):format(C.kb / up)
+                or "garbage: /wx mem reset measures it")
                 .. " |cffaaaaaa(a frame at 120 Hz is 8.3 ms)|r")
         end
         -- the game's own measure (every addon's time, the game's): whose the stutter is

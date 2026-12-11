@@ -68,6 +68,71 @@ check(ev('N.combo') == 0, "combo points: someone else's plate – nothing laid o
 ex('TGT = "nameplate1"; fire("NAME_PLATE_UNIT_ADDED", "nameplate1")')
 check(ev('N.combo') == 1, "…your target's plate: laid out")
 
+# 5) a fight: no eating, drinking or camping starts – your buffs not read for it (nothing of it shown); once after
+ex('''NREAD = 0; local g = C_UnitAuras.GetAuraDataByIndex   -- (the eating timer's reads only: the shield's need them)
+C_UnitAuras.GetAuraDataByIndex = function(...) local tb = debug.traceback(); if tb:find("'Scan'") and (tb:find("'Find'") or tb:find("EatingGain")) then NREAD = NREAD + 1 end return g(...) end''')
+ex('COMBAT = true; fire("PLAYER_REGEN_DISABLED"); NREAD = 0; for i = 1, 5 do fire("UNIT_AURA", "player", {}) end; tick(0.5)')
+eat_in = ev('NREAD')
+ex('COMBAT = false; NREAD = 0; fire("PLAYER_REGEN_ENABLED"); tick(0.5)')
+check(ev('NREAD') >= 1, "…after the fight: looked at once (%s reads)" % ev('NREAD'))
+ex('COMBAT = true; NREAD = 0; G1 = NS.Resources and NS.Resources.Gain and NS.Resources.Gain()')
+check(ev('NREAD') == 0, "…the health bar's food gain in a fight: nothing read")
+ex('COMBAT = false')
+
+# 6) a battleground with the Enemies list hidden there and nothing watched: the 40 plates not gone over each second
+ex('''NPL = 0; local gp = C_NamePlate.GetNamePlates
+C_NamePlate.GetNamePlates = function(...) NPL = NPL + 1 return gp(...) end
+IsInInstance = function() return true, "pvp" end; NS.db.nearbyNoBG = true; NS.db.enemyPlayers = false; NS.db.friendlyPlayers = false''')
+ex('NPL = 0; tick(3, 0.25)')
+check(ev('NPL') == 0, "battleground, list hidden, nothing watched: the plates not scanned (%s)" % ev('NPL'))
+# …a friendly rogue's plate there: their buffs not read for stealth
+ex('''NBUFF = 0; C_UnitAuras.GetBuffDataByIndex = function() NBUFF = NBUFF + 1 return nil end
+IsInInstance = function() return false, "none" end
+ENEMY.nameplate3 = { "Ally", "ROGUE" }; local oc = UnitCanAttack; UnitCanAttack = function(a, u) return u ~= "nameplate3" and oc(a, u) end
+NS.StealthScan("nameplate3")''')
+check(ev('NBUFF') == 0, "a friendly rogue: their buffs not read for stealth")
+
+# 7) a spell's name and its base cooldown asked of the game once
+ex('''NNAME, NBASE = 0, 0; local gn = C_Spell.GetSpellName
+C_Spell.GetSpellName = function(id) NNAME = NNAME + 1 return gn(id) end
+C_Spell.GetSpellBaseCooldown = function(id) NBASE = NBASE + 1 return 120000 end
+for i = 1, 5 do NS.SpellName(31224); NS.CooldownOf(31224, "Cloak of Shadows X") end''')
+check(ev('NNAME') == 1 and ev('NBASE') == 1, "a spell's name and base cooldown: asked once for five (%s, %s)" % (ev('NNAME'), ev('NBASE')))
+
+# 8) ns.Safe: no memory reading on every call (only after /wx mem reset)
+ex('''NGC = 0; local cg = collectgarbage; collectgarbage = function(...) NGC = NGC + 1 return cg(...) end
+for i = 1, 10 do NS.Safe("x", function() end) end''')
+check(ev('NGC') == 0, "ns.Safe: no memory reading on each call (%s)" % ev('NGC'))
+ex('SlashCmdList.WATCHX("mem reset"); NGC = 0; NS.Safe("x", function() end)')
+check(ev('NGC') == 2, "…after /wx mem reset: measured")
+ex('NS.cpu.mem = nil; collectgarbage = cg or collectgarbage')
+
+# 9) the chat button: a battleground's roster changing doesn't count your unread whispers again
+ex('''NUNREAD = 0; local un = NS.Whispers.Unread; NS.Whispers.Unread = function(...) NUNREAD = NUNREAD + 1 return un(...) end
+for i = 1, 5 do fire("GROUP_ROSTER_UPDATE") end''')
+check(ev('NUNREAD') == 0, "roster changes: unread not counted again (%s)" % ev('NUNREAD'))
+
+# 10) marks on ranged mobs: nothing in a battleground
+ex('''NMOB = 0; local ms = NS.MobRange.Show; NS.MobRange.Show = function(...) NMOB = NMOB + 1 return ms(...) end
+IsInInstance = function() return true, "pvp" end; NS.db.mobRange = true; fire("PLAYER_ENTERING_WORLD", false, true)
+fire("NAME_PLATE_UNIT_ADDED", "nameplate2"); fire("PLAYER_TARGET_CHANGED"); tick(0.2)
+IsInInstance = function() return false, "none" end''')
+check(ev('NMOB') == 0, "ranged mob marks in a battleground: nothing looked at (%s)" % ev('NMOB'))
+
+# 11) range on action buttons: the buttons looked up once
+ex('CreateFrame("CheckButton", "ActionButton1", UIParent); NS.ActionRange.list = nil')
+check(ev('#NS.ActionRange.Buttons() == 1 and NS.ActionRange.Buttons() == NS.ActionRange.Buttons()'), "the action buttons: one list, kept")
+
+# 12) procs off (and buff icons off): no 4-a-second look in a fight
+ex('''NTICK = 0; local nt = C_Timer.NewTicker; C_Timer.NewTicker = function(d, f) if d == 0.25 then NTICK = NTICK + 1 end return nt(d, f) end
+NS.db.procs = false; NS.db.procBuffs = false
+COMBAT = true; fire("PLAYER_REGEN_DISABLED")''')
+check(ev('NTICK') == 0, "procs and buff icons off: no look 4 times a second in a fight (%s)" % ev('NTICK'))
+ex('COMBAT = false; fire("PLAYER_REGEN_ENABLED"); NS.db.procs = true; NTICK = 0; COMBAT = true; fire("PLAYER_REGEN_DISABLED"); COMBAT = false; fire("PLAYER_REGEN_ENABLED")')
+check(ev('NTICK') >= 1, "…procs on: looked at in a fight")
+print("    (eating reads in a fight: %s)" % eat_in)
+check(eat_in == 0, "a fight: no buff reads for eating with nothing of it shown")
+
 errs = errors(ev)
 check(not errs, "no Lua errors " + str(errs))
 print("perf:", "ALL PASSED" if not fails else "%d FAILED" % len(fails))

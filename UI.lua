@@ -8309,7 +8309,7 @@ do
                           "CHAT_MSG_INSTANCE_CHAT", "CHAT_MSG_INSTANCE_CHAT_LEADER", "CHAT_MSG_WHISPER" }) do pcall(hear.RegisterEvent, hear, ev) end
     hear:SetScript("OnEvent", function(_, _, msg)
         if issecretvalue and msg ~= nil and issecretvalue(msg) then return end   -- (a hidden chat line: can't be read)
-        if type(msg) ~= "string" or msg:sub(1, 8) ~= "WatchX: " then return end
+        if type(msg) ~= "string" or not msg:find("^WatchX: ") then return end   -- (no copy made of every line)
         local head, name = msg:match("^WatchX: (.-) – %[(.-)%]")
         if not (head and name) then return end
         for kind, h in pairs(ns.SPOT_HEAD) do
@@ -11681,10 +11681,16 @@ do (function()
 
     -- Your buffs changed: looked at again on the next tick – or, while nothing shows, once a moment later (a burst
     -- of aura changes in a fight is one look, not dozens).
-    local ev, waiting = CreateFrame("Frame"), false
+    -- In a fight none of it starts (no eating, drinking or camping): with nothing shown, one look after it.
+    local ev, waiting, afterFight = CreateFrame("Frame"), false, false
     if not pcall(ev.RegisterUnitEvent, ev, "UNIT_AURA", "player") then ev:RegisterEvent("UNIT_AURA") end
-    ev:SetScript("OnEvent", function(_, _, unit)
-        if unit ~= "player" then return end
+    ev:RegisterEvent("PLAYER_REGEN_ENABLED")
+    ev:SetScript("OnEvent", function(_, event, unit)
+        if event == "PLAYER_REGEN_ENABLED" then
+            if not afterFight then return end
+            afterFight = false
+        elseif unit ~= "player" then return
+        elseif not (f and f:IsShown()) and InCombatLockdown() then afterFight = true return end
         scan = nil
         if (f and f:IsShown()) or waiting or not C_Timer then return end
         waiting = true
@@ -13631,13 +13637,18 @@ do (function()
     local known = {}   -- the last speeds read plainly (in a fight the game may hide them)
     local shotKind, shotAt = (select(2, UnitClass("player")) == "HUNTER") and "Auto Shot" or "Wand", 0
     local native = { melee = false, ranged = false }   -- the game has told us a swing (PLAYER_SWING): no guessing
-    local log = {}   -- /wx swing why: what the game said lately
-    local function Note(text)
-        table.insert(log, 1, ("%.1f  %s"):format(GetTime() % 1000, text))
-        while #log > 14 do table.remove(log) end
+    -- /wx swing why: what the game said lately – kept as it came (a ring of 14, its tables used again), written out
+    -- only when asked: nothing made on each swing
+    local function Plain(v) if issecretvalue and v ~= nil and issecretvalue(v) then return nil end return v end
+    local log, logAt = {}, 0
+    local function Kept(v) if v ~= nil and Plain(v) == nil then return "hidden" end return v end   -- (hidden: said so)
+    local function Note(e, a, b, c)
+        logAt = logAt % 14 + 1
+        local r = log[logAt] or {}
+        log[logAt] = r
+        r[1], r[2], r[3], r[4], r[5] = GetTime(), e, Kept(a), Kept(b), Kept(c)
     end
 
-    local function Plain(v) if issecretvalue and v ~= nil and issecretvalue(v) then return nil end return v end
     local function SwingOn() return demo ~= nil or (db() and db().swingTimer ~= false) end
     local function WandOn() return demo ~= nil or (db() and db().wandTimer ~= false) end
     -- the shots timed: for the wand's own bar, the cast bar (Settings > Cast bar: Wand shots) or both
@@ -13990,15 +14001,13 @@ do (function()
     end
 
     local function OnEvent(e, unit, a2, a3)
-        if e ~= "UNIT_COMBAT" and (e:find("AUTOREPEAT") or e:find("COMBAT") or unit == "player") then
-            local id = a3 ~= nil and (Plain(a3) or "hidden") or ""
-            Note(e:gsub("^UNIT_SPELLCAST_", ""):gsub("^PLAYER_", "") .. (id ~= "" and ("  " .. tostring(id) .. " " .. (SpellName(Plain(a3)) or "")) or ""))
+        if e == "PLAYER_SWING" or (e ~= "UNIT_COMBAT" and (unit == "player" or e:find("AUTOREPEAT") or e:find("COMBAT"))) then
+            Note(e, unit, a2, a3)
         end
         if demo then return end
         if e == "PLAYER_SWING" then
             -- the game: a swing went, the next in dur seconds (0 main hand, 1 off hand, 2 ranged)
             local dur, kind = Plain(unit), Plain(a2)
-            Note(("SWING  %s s  %s"):format(tostring(dur or "hidden"), tostring(kind or "hidden")))
             if type(dur) ~= "number" or dur <= 0 or dur ~= dur or dur == math.huge then return end
             if kind == 0 or kind == 1 then   -- (a swing that went: you're in melee of who you hit – the range box)
                 ns.meleeSwing = { at = GetTime(), dur = dur, guid = UnitGUID and Plain(UnitGUID("target")) }
@@ -14132,6 +14141,16 @@ do (function()
     end
     ns.SwingBlizzBar = BlizzBar
 
+    -- (a line of it, written out)
+    local function NoteText(r)
+        local e, a, b, c = r[2], r[3], r[4], r[5]
+        if e == "PLAYER_SWING" then
+            return ("%.1f  SWING  %s s  %s"):format(r[1] % 1000, tostring(a or "hidden"), tostring(b or "hidden"))
+        end
+        local id = c ~= nil and c or ""
+        return ("%.1f  %s"):format(r[1] % 1000, e:gsub("^UNIT_SPELLCAST_", ""):gsub("^PLAYER_", "")
+            .. (id ~= "" and ("  " .. tostring(id) .. " " .. (type(c) == "number" and SpellName(c) or "")) or ""))
+    end
     -- /wx swing why: what the game told the timer lately
     function ns.SwingWhy()
         local P = ns.Print or print
@@ -14147,7 +14166,7 @@ do (function()
             native.melee and "|cff40ff40yes|r" or "not yet", native.ranged and "|cff40ff40yes|r" or "not yet",
             tostring(GetCVar and GetCVar("showSwingTimer") or "none")))
         P("Lately (newest first):")
-        for _, l in ipairs(log) do P("  " .. l) end
+        for i = 0, #log - 1 do P("  " .. NoteText(log[(logAt - 1 - i) % #log + 1])) end
         if #log == 0 then P("  nothing yet – attack or shoot something, then /wx swing why") end
     end
 
@@ -22865,6 +22884,7 @@ do (function()
     end
     local ticker
     local function Fight(on)
+        if on and not (On() or SPOTS.BuffsOn()) then return end   -- (both off: nothing to look at in a fight)
         if on and not ticker and C_Timer.NewTicker then
             ticker = C_Timer.NewTicker(0.25, function() ns.Safe("procs", Scan) end)
         elseif not on and ticker then

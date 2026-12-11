@@ -842,12 +842,14 @@ end
 
 -- ---------------------------------------------------------------- what the food and drink will still give
 -- (read at most twice a second: the eating timer's buff list)
+local NONE = {}
 function R.Gain()
+    if InCombatLockdown() or not ns.EatingGain then return NONE end   -- (a fight stops eating and drinking: nothing to read)
     local now = GetTime()
     if R.gainAt and now - R.gainAt < 0.5 then return R.gain end
     R.gainAt = now
-    local ok, g = pcall(ns.EatingGain or function() return {} end)
-    R.gain = ok and type(g) == "table" and g or {}
+    local ok, g = pcall(ns.EatingGain)
+    R.gain = ok and type(g) == "table" and g or NONE
     return R.gain
 end
 -- lit after the fill: as far as it still takes you (the bar's end cuts the rest), pulsing softly; the drink's / the
