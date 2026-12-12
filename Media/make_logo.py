@@ -10,9 +10,9 @@ from PIL import Image, ImageDraw, ImageFilter, ImageChops
 N = 1024
 # each look: its accent and its ground (UI.lua: THEMES and ns.BASES) – the ground's top and bottom (lit from the top),
 # its edge, the outline between the ring and the blades, the blades' two tones and the grips
-BLACK = {"top": (38, 38, 38), "bot": (16, 16, 16), "edge": (70, 70, 70), "outline": (20, 20, 20),
+BLACK = {"top": (38, 38, 38), "bot": (16, 16, 16), "edge": (70, 70, 70), "outline": (20, 20, 20), "bubble": (30, 30, 30),
          "hi": (235, 235, 235), "lo": (160, 160, 160), "grip": (54, 54, 54), "lid": (12, 12, 12), "lid2": (28, 28, 28)}
-SLATE = {"top": (31, 37, 46), "bot": (13, 17, 22), "edge": (58, 68, 82), "outline": (16, 20, 26),
+SLATE = {"top": (31, 37, 46), "bot": (13, 17, 22), "edge": (58, 68, 82), "outline": (16, 20, 26), "bubble": (24, 30, 38),
          "hi": (232, 235, 239), "lo": (152, 161, 172), "grip": (43, 51, 61), "lid": (10, 13, 17), "lid2": (22, 27, 34)}
 LOOKS = {"": ((233, 185, 73), BLACK), "_silver": ((195, 204, 214), BLACK), "_blue": ((111, 183, 232), BLACK),
          "_slate": ((111, 183, 232), SLATE)}
@@ -144,7 +144,7 @@ def logo(accent, g):
 
 
 def chat(final, accent, g):
-    """The logo with a speech bubble on its lower right: the accent's, three dots in the ground's dark."""
+    """The logo with a speech bubble on its lower right: dark like the windows, its edge and three dots in the accent."""
     im = final.copy()
     def bubble(d, grow, fill):
         x0, y0, x1, y1 = 520 - grow, 560 - grow, 1004 + grow, 900 + grow
@@ -154,10 +154,11 @@ def chat(final, accent, g):
     bubble(ImageDraw.Draw(sh), 6, (0, 0, 0, 150))
     im.alpha_composite(sh.filter(ImageFilter.GaussianBlur(18)), (0, 10))
     d = ImageDraw.Draw(im)
-    bubble(d, 22, g["outline"] + (255,))
-    bubble(d, 0, accent + (255,))
+    bubble(d, 34, g["outline"] + (255,))
+    bubble(d, 20, accent + (255,))
+    bubble(d, 0, g["bubble"] + (255,))
     for x in (652, 762, 872):
-        d.ellipse([x - 38, 692, x + 38, 768], fill=g["lid"] + (255,))
+        d.ellipse([x - 36, 694, x + 36, 766], fill=accent + (255,))
     return im
 
 

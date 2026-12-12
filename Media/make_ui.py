@@ -191,7 +191,28 @@ ICONS = {
     "swap": "M7 4v13M3 13l4 4 4-4M17 20V7M21 11l-4-4-4 4",
     "user": "M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2M12 3a4 4 0 1 0 0 8 4 4 0 1 0 0-8z",
     "gift": "M20 12v9H4v-9M2 7h20v5H2zM12 22V7M12 7H7.5a2.5 2.5 0 0 1 0-5C11 2 12 7 12 7zM12 7h4.5a2.5 2.5 0 0 0 0-5C13 2 12 7 12 7z",
+    # the Enemies list's title buttons
+    "crown": "M2.5 7l3 11h13l3-11-5.5 4.5L12 4l-4 7.5zM5.5 21h13",
+    "skull": "M12 3a8 8 0 0 0-5 14.2V20.5h10v-3.3A8 8 0 0 0 12 3zM9 10.5a1.6 1.6 0 1 0 0 3.2 1.6 1.6 0 1 0 0-3.2zM15 10.5a1.6 1.6 0 1 0 0 3.2 1.6 1.6 0 1 0 0-3.2zM10.5 20.5v-2.5M13.5 20.5v-2.5",
+    "coins": "M12 3c4.4 0 8 1.3 8 3s-3.6 3-8 3-8-1.3-8-3 3.6-3 8-3zM4 6v6c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6",
+    "flag": "M5 22V3M5 4h13l-2.5 4.5L18 13H5",
+    "pen": "M16.5 3.5l4 4L8 20H4v-4zM13.5 6.5l4 4",
 }
+
+
+def gear_path(teeth=8, ro=10, ri=7.6, hole=3.2):
+    """A cog: teeth round the outside (straight sides), a hole in the middle."""
+    pts = []
+    step = 2 * math.pi / teeth
+    for k in range(teeth):
+        a = k * step - math.pi / 2
+        for (da, r) in ((-0.30, ri), (-0.17, ro), (0.17, ro), (0.30, ri)):
+            pts.append((12 + r * math.cos(a + da * step * 1.6), 12 + r * math.sin(a + da * step * 1.6)))
+    d = "M" + " L".join("%.2f %.2f" % p for p in pts) + "z"
+    return d + "M12 %.1fa%.1f %.1f 0 1 0 0 %.1f %.1f %.1f 0 1 0 0-%.1fz" % (12 - hole, hole, hole, 2 * hole, hole, hole, 2 * hole)
+
+
+ICONS["gear"] = gear_path()
 
 if __name__ == "__main__":
     import os

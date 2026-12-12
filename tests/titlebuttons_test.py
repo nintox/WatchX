@@ -24,7 +24,7 @@ check(ev('WatchXNearby.stats:GetText()') == "", "no ping and fps then")
 PT = '(function(i) local p, rel, rp, x, y = WatchXNearby.tbtns[i]:GetPoint(1) return table.concat({ p, rel == WatchXNearby and "list" or "?", rp, x, y }, " ") end)'
 # at the line's end, on the list itself; how many are near right after the title ("Enemies 3"), the coin after it
 check(ev(PT + '(5)') == "RIGHT list TOPRIGHT -8 -12", "the settings: at the line's end (%s)" % ev(PT + '(5)'))
-check(ev(PT + '(1)') == "RIGHT list TOPRIGHT -59 -12", "the first: three steps further left (%s)" % ev(PT + '(1)'))
+check(ev(PT + '(1)') == "RIGHT list TOPRIGHT -71 -12", "the first: three steps further left (%s)" % ev(PT + '(1)'))
 CP = '(function(fs) local p, rel, rp, x, y = fs:GetPoint(1) return table.concat({ p, rel == WatchXNearby.title and "title" or rel == WatchXNearby.count and "count" or rel == WatchXNearby and "list" or "?", rp, x, y }, " ") end)'
 check(ev(CP + '(WatchXNearby.count)') == "TOPLEFT title TOPRIGHT 6 0", "the count right after the title, on its line (%s)" % ev(CP + '(WatchXNearby.count)'))
 check(ev(CP + '(WatchXNearby.news)') == "TOPLEFT count TOPRIGHT 6 2", "the bounty coin after the count (%s)" % ev(CP + '(WatchXNearby.news)'))
@@ -45,9 +45,14 @@ ex('NS.db.nearbyTitle = nil; tick(1.5)')
 check(ev(CP + '(WatchXNearby.count)') == "TOPLEFT title TOPRIGHT 6 0", "buttons again: after the title")
 ex('WatchXNearby.GetRight = function() return 400 end; tick(1.5)')
 
-# all four in WatchX's own icons (Media/Icons), the game's when you untick them
+# all four as line icons in the look (Media/UI), grey on black, lit under the mouse; the game's when you untick WatchX's icons
 ICONS = '(function() local t = {} for _, b in ipairs(WatchXNearby.tbtns) do if b:IsShown() then t[#t + 1] = (b.icon:GetTexture() or ""):match("[^\\\\]+$") end end return table.concat(t, ",") end)()'
-check(ev(ICONS) == "banner,crown,head,gear", "WatchX's own icons: banner, crown, head, gear (%s)" % ev(ICONS))
+check(ev(ICONS) == "i_clip,i_crown,i_user,i_gear", "line icons in the look: clipboard, crown, person, cog (%s)" % ev(ICONS))
+check(abs(ev('(WatchXNearby.tbtns[5].icon:GetVertexColor())') - ev('NS.C.muted[1]')) < 0.01, "…grey")
+ex('WatchXNearby.tbtns[5]:GetScript("OnEnter")(WatchXNearby.tbtns[5])')
+check(abs(ev('(WatchXNearby.tbtns[5].icon:GetVertexColor())') - ev('NS.C.text[1]')) < 0.01, "…lit under the mouse")
+ex('WatchXNearby.tbtns[5]:GetScript("OnLeave")(WatchXNearby.tbtns[5])')
+check(abs(ev('(WatchXNearby.tbtns[5].icon:GetVertexColor())') - ev('NS.C.muted[1]')) < 0.01, "…grey again after")
 ex('NS.db.gameIcons = true; NS.UseIcons(); tick(1.5)')
 check(str(ev('WatchXNearby.tbtns[5].icon:GetTexture()')).endswith("INV_Misc_Gear_01"), "the game's icons when you untick them")
 ex('NS.db.gameIcons = nil; NS.UseIcons(); tick(1.5)')
@@ -75,7 +80,7 @@ check(not any("Settings" in n for n in names), "…not the settings (always ther
 check(str(ev('NS.AccentCode()')) + "Killboard" in str(ev('menuRow("Killboard"):GetText()')), "…the one there now marked (in the look's accent)")
 ex('pick("Wanted")')
 check(ev('NS.TitleBtns()[2]') == "wanted" and not ev('WatchXMenu:IsShown()'), "Wanted picked: in the second place")
-check(ev(ICONS) == "banner,coin,head,gear", "…on the list at once (%s)" % ev(ICONS))
+check(ev(ICONS) == "i_clip,i_coins,i_user,i_gear", "…on the list at once (%s)" % ev(ICONS))
 ex('rclick(1); pick("Me")')
 check(ev('NS.TitleBtns()[1]') == "me" and ev('NS.TitleBtns()[3]') == "planner", "one from another place: they swap (%s)" % list(ev('NS.TitleBtns()').values()))
 ex('rclick(1); pick("Nothing here")')
