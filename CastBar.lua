@@ -908,28 +908,15 @@ function ns.BuildCastSettings()
         return cb
     end
     local function stepper(label, hint, key, default, step, lo, hi, fmt)
-        local lab = page:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-        lab:SetPoint("TOPLEFT", page, "TOPLEFT", L + 4, y - 4)
-        lab:SetText(label)
-        local val = page:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+        local right, _, rowH, cy = ns.CtrlRow(page, L - 4, y + 2, label, hint, 108)
         local function get() return tonumber(db()[key]) or default end
-        local function go(d)
-            db()[key] = math.floor(math.max(lo, math.min(hi, get() + d)) * 100 + 0.5) / 100
+        local st = ns.Stepper(page, function(d)
+            db()[key] = math.floor(math.max(lo, math.min(hi, get() + d * step)) * 100 + 0.5) / 100
             changed()
-        end
-        local minus = FlatButton(page, "-", 24, 20, function() go(-step) end)
-        minus:SetPoint("TOPLEFT", page, "TOPLEFT", CTRL, y - 1)
-        val:SetPoint("LEFT", minus, "RIGHT", 2, 0)
-        val:SetWidth(48)
-        local plus = FlatButton(page, "+", 24, 20, function() go(step) end)
-        plus:SetPoint("LEFT", val, "RIGHT", 2, 0)
-        if hint then
-            local h = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-            h:SetPoint("LEFT", plus, "RIGHT", 10, 0)
-            h:SetText(hint)
-        end
-        refresh[#refresh + 1] = function() val:SetText(fmt(get())) end
-        y = y - 27
+        end)
+        st:SetPoint("TOPRIGHT", page, "TOPLEFT", right, cy)
+        refresh[#refresh + 1] = function() st.val:SetText(fmt(get())) end
+        y = y - rowH
     end
     heading("SHOW")
     check("Cast bar", "Your own casts and channels on a bar of their own", "castBar", false)
@@ -939,18 +926,13 @@ function ns.BuildCastSettings()
         :SetScript("OnClick", function(self) ns.SetCastWand(self:GetChecked() and true or false); changed() end)
     heading("ON THE BAR")
     do   -- the icon: in the bar, beside it, or none
-        local lab = page:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-        lab:SetPoint("TOPLEFT", page, "TOPLEFT", L + 4, y - 4)
-        lab:SetText("Icon")
-        local b = FlatButton(page, "", 130, 20)
-        b:SetPoint("TOPLEFT", page, "TOPLEFT", CTRL, y - 1)
+        local right, _, rowH, cy = ns.CtrlRow(page, L - 4, y + 2, "Icon", "The spell's icon, inside the bar or beside it", 180)
+        local b = FlatButton(page, "", 180, 26)
+        b:SetPoint("TOPRIGHT", page, "TOPLEFT", right, cy)
         ns.PickButton(b, "Icon", { { "inside", "In the bar" }, { "beside", "Beside the bar" }, { "none", "None" } }, IconWhere,
             function(v) db().castIconWhere, db().castIconShow = v, nil; changed() end)
-        local ih = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-        ih:SetPoint("LEFT", b, "RIGHT", 10, 0)
-        ih:SetText("The spell's icon, inside the bar or beside it")
         refresh[#refresh + 1] = function() b.Paint() end
-        y = y - 27
+        y = y - rowH
     end
     check("Spell name", nil, "castName", true)
     check("Time", "Seconds left in the cast", "castTime", true)
@@ -959,21 +941,16 @@ function ns.BuildCastSettings()
     check("Latency", "A red end on the bar. Start your next cast when the fill reaches it", "castLag", true)
     check("Latency in ms", "The milliseconds under the bar. Needs Latency on", "castLagText", false)
     heading("LOOK")
-    refresh[#refresh + 1] = ns.BarFontRow(page, L + 4, CTRL, y); y = y - 27   -- (one font for all the bars)
+    do local fn, h = ns.BarFontRow(page, L + 4, CTRL, y); refresh[#refresh + 1] = fn; y = y - h end   -- (one font for all the bars)
     local function cycle(label, key, names, order, get, hint)
-        local lab = page:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-        lab:SetPoint("TOPLEFT", page, "TOPLEFT", L + 4, y - 4)
-        lab:SetText(label)
-        local b = FlatButton(page, "", 98, 20)
-        b:SetPoint("TOPLEFT", page, "TOPLEFT", CTRL, y - 1)
+        local right, _, rowH, cy = ns.CtrlRow(page, L - 4, y + 2, label, hint, 180)
+        local b = FlatButton(page, "", 180, 26)
+        b:SetPoint("TOPRIGHT", page, "TOPLEFT", right, cy)
         local opts = {}
         for _, k in ipairs(order) do opts[#opts + 1] = { k, names[k] } end
         ns.PickButton(b, label, opts, get, function(v) db()[key] = v; changed() end)
-        local h = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-        h:SetPoint("LEFT", b, "RIGHT", 10, 0)
-        h:SetText(hint)
         refresh[#refresh + 1] = function() b.Paint() end
-        y = y - 27
+        y = y - rowH
     end
     cycle("Frame", "castFrame", { gold = "Gold", thin = "Thin", none = "None" }, { "gold", "thin", "none" }, FrameStyle,
         "The edge round the bar")
@@ -983,17 +960,8 @@ function ns.BuildCastSettings()
         "Blizzard looks like the game's own cast bar")
     -- the colours: a swatch each to click (the game's colour picker)
     local function swatch(label, key, x)
-        local b = CreateFrame("Button", nil, page)
-        b:SetSize(44, 18)
-        b:SetPoint("TOPLEFT", page, "TOPLEFT", x + 92, y)
-        local e = b:CreateTexture(nil, "BACKGROUND")
-        e:SetAllPoints()
-        e:SetColorTexture(EDGE[1], EDGE[2], EDGE[3], 0.9)
-        local fill = b:CreateTexture(nil, "ARTWORK")
-        fill:SetPoint("TOPLEFT", 2, -2); fill:SetPoint("BOTTOMRIGHT", -2, 2)
-        local hl = b:CreateTexture(nil, "HIGHLIGHT")
-        hl:SetAllPoints()
-        hl:SetColorTexture(1, 1, 1, 0.2)
+        local b = ns.Swatch(page, 26)
+        b:SetPoint("TOPLEFT", page, "TOPLEFT", x + 92, y - 2)
         b:SetScript("OnClick", function()
             ns.PickColor(Color(key), function(r, g, bl)
                 db().castColors = type(db().castColors) == "table" and db().castColors or {}
@@ -1004,30 +972,31 @@ function ns.BuildCastSettings()
         b:SetScript("OnEnter", function(self) Tip(self, label, "Click to pick a colour") end)
         b:SetScript("OnLeave", GameTooltip_Hide)
         local lab = page:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-        lab:SetPoint("TOPLEFT", page, "TOPLEFT", x + 4, y - 2)
+        lab:SetPoint("TOPLEFT", page, "TOPLEFT", x, y - 8)
         lab:SetText(label)
-        refresh[#refresh + 1] = function() local c = Color(key); fill:SetColorTexture(c[1], c[2], c[3], 1) end
+        refresh[#refresh + 1] = function() local c = Color(key); b:Paint(c[1], c[2], c[3]) end
     end
-    swatch("Cast", "cast", L); swatch("Channel", "channel", L + 160); swatch("Interrupted", "fail", L + 320)
-    swatch("Wand", "wand", L + 480); y = y - 26
-    local normal = Button(page, "Normal colours", 130, 22, function() db().castColors = nil; changed() end)
-    normal:SetPoint("TOPLEFT", page, "TOPLEFT", L, y)
-    local nh = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-    nh:SetPoint("LEFT", normal, "RIGHT", 10, 0)
-    nh:SetText("The Blizzard style and effects like Ember have their own cast colours")
-    y = y - 30
+    do
+        local right, _, rowH, cy = ns.CtrlRow(page, L - 4, y + 2, "Colours",
+            "Click one below to pick it. Blizzard and Ember styles use their own", 130)
+        local normal = Button(page, "Normal colours", 130, 26, function() db().castColors = nil; changed() end)
+        normal:SetPoint("TOPRIGHT", page, "TOPLEFT", right, cy)
+        y = y - rowH
+    end
+    swatch("Cast", "cast", L); swatch("Channel", "channel", L + 150); swatch("Interrupted", "fail", L + 300)
+    swatch("Wand", "wand", L + 450); y = y - 38
     heading("SIZE")
     stepper("Width", "120 to 500", "castWidth", 240, 20, 120, 500, function(v) return tostring(math.floor(v)) end)
     stepper("Height", "12 to 40", "castHeight", 20, 2, 12, 40, function(v) return tostring(math.floor(v)) end)
     stepper("Size", "Or scroll on it while bars are unlocked", "castScale", 1, 0.1, 0.6, 3, function(v) return Pct(v) end)
     stepper("Icon size", "With the icon beside the bar, 0 to 64", "castIcon", 24, 2, 0, 64, function(v) return tostring(math.floor(v)) end)
-    y = y - 6
-    local test = Button(page, "Test", 80, 22, function() ns.CastDemo() end)
-    test:SetPoint("TOPLEFT", page, "TOPLEFT", L, y)
-    local th = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-    th:SetPoint("LEFT", test, "RIGHT", 10, 0)
-    th:SetText("Plays a cast, a channel and an interrupted cast. Move it with Unlock bars at the top")
-    y = y - 34
+    do
+        local right, _, rowH, cy = ns.CtrlRow(page, L - 4, y + 2, "Test",
+            "Plays a cast, a channel and an interrupted cast. Move it with Unlock bars at the top", 90)
+        local test = Button(page, "Test", 90, 26, function() ns.CastDemo() end)
+        test:SetPoint("TOPRIGHT", page, "TOPLEFT", right, cy)
+        y = y - rowH - 6
+    end
     page:SetScript("OnShow", function() for _, fn in ipairs(refresh) do fn() end; ns.CastPreview(true) end)
     page:SetScript("OnHide", function() ns.CastPreview(false) end)
     page.contentH = -y + 40

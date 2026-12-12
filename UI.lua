@@ -780,8 +780,9 @@ function ns.Switch(parent)
     return b
 end
 -- A setting's row: the switch, its name beside it, what it does under it – on two lines when it's long (never past
--- the page's edge: 480 wide when the page doesn't say). Returns the switch, the name and how tall the row is.
-function ns.SwitchRow(parent, x, y, label, hint, width)
+-- the page's edge: 544 wide when the page doesn't say). textW: the text narrower than that (a button between it and
+-- the switch). Returns the switch, the name and how tall the row is.
+function ns.SwitchRow(parent, x, y, label, hint, width, textW)
     width = width or 544   -- (the switch then ends where a page's cards do, 20 in from their edge)
     local cb = ns.Switch(parent)
     cb:SetPoint("TOPLEFT", parent, "TOPLEFT", x + width + 16, y - 4)   -- (on the right, where the row ends)
@@ -789,14 +790,14 @@ function ns.SwitchRow(parent, x, y, label, hint, width)
     name:SetFontObject(ns.FontObj("GameFontHighlight"))
     name.wxFont = true
     name:SetPoint("TOPLEFT", parent, "TOPLEFT", x + 4, y - 3)
-    name:SetWidth(width); name:SetJustifyH("LEFT"); name:SetWordWrap(false)
+    name:SetWidth(textW or width); name:SetJustifyH("LEFT"); name:SetWordWrap(false)
     name:SetText(label)
     if hint and hint ~= "" then
         local h = parent:CreateFontString(nil, "OVERLAY")
         h:SetFontObject(ns.FontObj("GameFontDisableSmall"))
         h.wxFont = true
         h:SetPoint("TOPLEFT", name, "BOTTOMLEFT", 0, -3)
-        h:SetWidth(width); h:SetJustifyH("LEFT"); h:SetWordWrap(true)
+        h:SetWidth(textW or width); h:SetJustifyH("LEFT"); h:SetWordWrap(true)
         if h.SetMaxLines then h:SetMaxLines(2) end
         h:SetText(hint)
         name.hint = h
@@ -806,6 +807,86 @@ function ns.SwitchRow(parent, x, y, label, hint, width)
     end
     cb.nameFS = name
     return cb, name, 30
+end
+-- A setting's row with a control of its own (a drop-down, a stepper, a button): its name and what it does on the
+-- left, the control on the right, ending where a switch does. Returns the x the control's right edge goes at (from
+-- the parent's left), the name, how tall the row is and the y for the control's top (a 26 tall one: then it's
+-- level with the name and what's under it).
+function ns.CtrlRow(parent, x, y, label, hint, ctrlW, width)
+    width = width or 544
+    local right = x + width + 52
+    local room = math.max(120, width + 36 - (ctrlW or 130) - 20)   -- (the text stops 20 short of the control)
+    local name = parent:CreateFontString(nil, "OVERLAY")
+    name:SetFontObject(ns.FontObj("GameFontHighlight"))
+    name.wxFont = true
+    name:SetPoint("TOPLEFT", parent, "TOPLEFT", x + 4, y - (hint and hint ~= "" and 1 or 8))
+    name:SetWidth(room); name:SetJustifyH("LEFT"); name:SetWordWrap(false)
+    name:SetText(label or "")
+    if hint and hint ~= "" then
+        local h = parent:CreateFontString(nil, "OVERLAY")
+        h:SetFontObject(ns.FontObj("GameFontDisableSmall"))
+        h.wxFont = true
+        h:SetPoint("TOPLEFT", name, "BOTTOMLEFT", 0, -3)
+        h:SetWidth(room); h:SetJustifyH("LEFT"); h:SetWordWrap(true)
+        if h.SetMaxLines then h:SetMaxLines(2) end
+        h:SetText(hint)
+        name.hint = h
+        local two = (tonumber(h:GetStringHeight()) or 0) > 16
+        return right, name, two and 52 or 40, y - (two and 11 or 5)
+    end
+    return right, name, 34, y - 3
+end
+-- A number to step: a dark field, − on the left, + on the right, the value between. onStep(-1 or 1) on a click.
+-- (The buttons' own texts are "-" and "+" – out of sight: the icons show – so a test or a macro finds them.)
+function ns.Stepper(parent, onStep, w)
+    local C = ns.C
+    local f = CreateFrame("Frame", nil, parent)
+    f:SetSize(w or 108, 26)
+    local box = ns.RoundBox(f, 6)
+    box:Fill(C.field[1], C.field[2], C.field[3], 1)
+    box:Edge(C.fieldEdge[1], C.fieldEdge[2], C.fieldEdge[3], 1)
+    local function side(text, icon, point, d)
+        local b = CreateFrame("Button", nil, f)
+        b:SetSize(28, 26)
+        b:SetPoint(point, f, point, 0, 0)
+        b:SetNormalFontObject(ns.FontObj("GameFontHighlight"))
+        b.wxBtnFont = true
+        b:SetText(text)
+        local fs = b:GetFontString()
+        if fs then fs:SetAlpha(0); fs.wxFont = true end
+        local i = ns.Icon(b, icon, 12, C.muted, "OVERLAY")
+        i:SetPoint("CENTER", b, "CENTER", 0, 0)
+        local hl = ns.RoundBox(b, 6, "HIGHLIGHT")
+        hl:Fill(1, 1, 1, 0.06)
+        b:SetScript("OnClick", function() onStep(d) end)
+        b.icon = i
+        return b
+    end
+    f.minus = side("-", "minus", "LEFT", -1)
+    f.plus = side("+", "plus", "RIGHT", 1)
+    f.val = f:CreateFontString(nil, "OVERLAY")
+    f.val:SetFontObject(ns.FontObj("GameFontHighlight"))
+    f.val.wxFont = true
+    f.val:SetPoint("LEFT", f.minus, "RIGHT", 0, 0)
+    f.val:SetPoint("RIGHT", f.plus, "LEFT", 0, 0)
+    f.val:SetJustifyH("CENTER")
+    return f
+end
+-- A colour to click (the game's colour picker): a small rounded chip. b:Paint(r, g, b) shows the colour.
+function ns.Swatch(parent, w, h)
+    local C = ns.C
+    local b = CreateFrame("Button", nil, parent)
+    b:SetSize(w or 26, h or w or 26)
+    local edge = ns.RoundBox(b, 6)
+    edge:Fill(C.fieldEdge[1], C.fieldEdge[2], C.fieldEdge[3], 1)
+    local inner = CreateFrame("Frame", nil, b)
+    inner:SetPoint("TOPLEFT", b, "TOPLEFT", 3, -3)
+    inner:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", -3, 3)
+    local fill = ns.RoundBox(inner, 4, "ARTWORK")
+    local hl = ns.RoundBox(b, 6, "HIGHLIGHT")
+    hl:Fill(1, 1, 1, 0.12)
+    function b:Paint(r, g, bl) fill:Fill(r, g, bl, 1) end
+    return b
 end
 
 -- A box around a group of settings on a page: a slightly lighter field with a faint gold edge and its heading at
@@ -1420,21 +1501,17 @@ function ns.ToggleFontMenu(anchor, opts)
     m:Show()
 end
 -- the row on each bar's page (LOOK): "Font  [PT Sans Narrow v]  all WatchX bars" – refresh: its text again
+-- (x: where the page's labels start, 4 in from its switches' rows; returns the refresh and how tall the row is)
 function ns.BarFontRow(page, x, ctrl, y)
-    local lab = page:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-    lab:SetPoint("TOPLEFT", page, "TOPLEFT", x, y - 4)
-    lab:SetText("Font")
-    local b = FlatButton(page, "", 150, 20)
-    b:SetPoint("TOPLEFT", page, "TOPLEFT", ctrl, y - 1)
-    local h = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-    h:SetPoint("LEFT", b, "RIGHT", 10, 0)
-    h:SetText("The text on every WatchX bar")
+    local right, _, rowH, cy = ns.CtrlRow(page, x - 8, y + 2, "Font", "The text on every WatchX bar", 180)
+    local b = FlatButton(page, "", 180, 26)
+    b:SetPoint("TOPRIGHT", page, "TOPLEFT", right, cy)
     local function Refresh() ns.DropText(b, ns.BarFontName()) end
     b:SetScript("OnClick", function(self) ns.ToggleFontMenu(self) end)
     ns.barFontRows = ns.barFontRows or {}
     table.insert(ns.barFontRows, Refresh)
     Refresh()
-    return Refresh
+    return Refresh, rowH
 end
 
 -- A menu goes away with a click anywhere else (not on it or its button), and when what opened it is hidden.

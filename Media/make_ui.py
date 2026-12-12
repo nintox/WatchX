@@ -182,6 +182,7 @@ ICONS = {
     "compass": "M12 3a9 9 0 1 0 0 18 9 9 0 1 0 0-18zM16 8l-2 6-6 2 2-6z",
     "close": "M18 6L6 18M6 6l12 12",
     "minus": "M5 12h14",
+    "plus": "M12 5v14M5 12h14",
     "search": "M11 4a7 7 0 1 0 0 14 7 7 0 1 0 0-14zM21 21l-5-5",
     "chevron": "M6 9l6 6 6-6",
     "check": "M5 12l5 5L20 7",
@@ -199,6 +200,6 @@ if __name__ == "__main__":
     save(disc(8, True), "ring4", 8)
     save(disc(64), "circle", 64)
     for name, d in ICONS.items():
-        big = icon(d, 32, 2.2 if name in ("check", "chevron", "close", "minus") else 1.9)
+        big = icon(d, 32, 2.2 if name in ("check", "chevron", "close", "minus", "plus") else 1.9)
         big.resize((32, 32), Image.LANCZOS).save("%s/i_%s.tga" % (out, name))
     print("made", len(ICONS) + 5, "textures in", out)
