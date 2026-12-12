@@ -26,15 +26,15 @@ check(ev('WatchXMenu ~= nil and WatchXMenu:IsShown() and WatchXMenu.anchor == PI
 ROWS = '(function() local t = {} for _, b in ipairs(WatchXMenu.buttons) do if b:IsShown() then t[#t + 1] = b:GetText() end end return t end)()'
 rows = list(ev(ROWS).values())
 check(len(rows) == 3, "every friend in it (%d)" % len(rows))
-check("Supeboe" in rows[0] and "Check:16" in rows[0], "online first, the one you whisper ticked: " + rows[0][:70])
-check("Bob-Otherrealm" in rows[1] and "CheckBox-Up" in rows[1], "another online, not ticked")
+check("Supeboe" in rows[0] and "ReadyCheck-Ready" in rows[0], "online first, the one you whisper ticked: " + rows[0][:70])
+check("Bob-Otherrealm" in rows[1] and "ReadyCheck" not in rows[1], "another online, not ticked")
 check("Ann" in rows[2] and "|cff808080Ann" in rows[2], "the offline ones after, greyed")
 # a click on Bob: in; the list comes again, Bob ticked
 ex('for _, b in ipairs(WatchXMenu.buttons) do if b:IsShown() and b:GetText():find("Bob") then b:GetScript("OnClick")(b) break end end')
 check(ev('table.concat(NS.db.shareFriendNames, ",")') == "Supeboe,Bob-Otherrealm", "a click: put in (%s)" % ev('table.concat(NS.db.shareFriendNames, ",")'))
 check(ev('WatchXMenu:IsShown()'), "the list opens again, to pick more")
 rows = list(ev(ROWS).values())
-check("Bob-Otherrealm" in rows[1] and "Check:16" in rows[1], "Bob ticked now")
+check("Bob-Otherrealm" in rows[1] and "ReadyCheck-Ready" in rows[1], "Bob ticked now")
 check(ev('WatchXShareFriends:GetText()') == "Supeboe, Bob-Otherrealm", "the names box shows it (%s)" % ev('WatchXShareFriends:GetText()'))
 # again on Supeboe: out
 ex('for _, b in ipairs(WatchXMenu.buttons) do if b:IsShown() and b:GetText():find("Supeboe") then b:GetScript("OnClick")(b) break end end')

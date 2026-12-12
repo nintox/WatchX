@@ -376,8 +376,10 @@ local function Build()
     local x = CloseX(wz, Close)
     wz.step = wz:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     wz.step:SetPoint("RIGHT", x, "LEFT", -8, 0)
-    -- the picture (or the logo), and how to use it under it
-    wz.pic = ns.KBField(CreateFrame("Frame", nil, wz))
+    -- the picture (or the logo), and how to use it under it: each on a card
+    local C = ns.C
+    wz.pic = CreateFrame("Frame", nil, wz)
+    ns.Panel(wz.pic, 6, C.card, C.line)
     wz.pic:SetSize(IMG_W + 4, IMG_H + 4)
     wz.pic:SetPoint("TOPLEFT", wz, "TOPLEFT", 20, -50)
     wz.img = wz.pic:CreateTexture(nil, "ARTWORK")
@@ -386,7 +388,8 @@ local function Build()
     wz.logo:SetSize(150, 150)
     wz.logo:SetPoint("CENTER")
     wz.logo:SetTexture(LOGO)
-    wz.howBox = ns.KBField(CreateFrame("Frame", nil, wz))
+    wz.howBox = CreateFrame("Frame", nil, wz)
+    ns.Panel(wz.howBox, 8, C.card, C.line)
     wz.howBox:SetPoint("TOPLEFT", wz.pic, "BOTTOMLEFT", 0, -10)
     wz.howBox:SetPoint("BOTTOMLEFT", wz, "BOTTOMLEFT", 20, 52)
     wz.howBox:SetWidth(IMG_W + 4)
@@ -402,7 +405,7 @@ local function Build()
     -- what it is, and the ticks
     wz.title = wz:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
     ns.TitleFont(wz.title, 19)
-    wz.title:SetTextColor(1, 0.82, 0)
+    wz.title:SetTextColor(C.text[1], C.text[2], C.text[3])
     wz.title:SetPoint("TOPLEFT", wz, "TOPLEFT", RX, -52)
     wz.title:SetWidth(RW)
     wz.title:SetJustifyH("LEFT")
@@ -431,8 +434,8 @@ local function Build()
     wz.dots = {}
     for i = 1, #PAGES do
         local d = wz:CreateTexture(nil, "ARTWORK")
-        d:SetSize(8, 8)
-        d:SetTexture("Interface\\Buttons\\WHITE8X8")
+        d:SetSize(7, 7)
+        d:SetTexture(ns.UIM .. "circle")
         wz.dots[i] = d
     end
 end
@@ -441,15 +444,22 @@ local function TickRow(i)
     if t then return t end
     t = CreateFrame("Frame", nil, wz)
     t:SetSize(RW, 34)
-    t.cb = ns.OnOff(t)   -- (green ON / red OFF, as on the settings' first page)
-    t.cb:SetPoint("TOPLEFT", t, "TOPLEFT", 0, 0)
-    t.label = t:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-    t.label:SetPoint("TOPLEFT", t.cb, "TOPRIGHT", 8, -3)
-    t.hint = t:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-    t.hint:SetPoint("TOPLEFT", t.label, "BOTTOMLEFT", 0, -2)
-    t.hint:SetWidth(RW - 56)   -- (one line, inside the window)
+    -- as a settings row: the name and what it does on the left, the switch on the right
+    t.cb = ns.OnOff(t)
+    t.cb:SetPoint("TOPRIGHT", t, "TOPRIGHT", 0, -2)
+    t.label = t:CreateFontString(nil, "OVERLAY")
+    t.label:SetFontObject(ns.FontObj("GameFontHighlight"))
+    t.label:SetPoint("TOPLEFT", t, "TOPLEFT", 0, 0)
+    t.label:SetWidth(RW - 52)
+    t.label:SetJustifyH("LEFT")
+    t.label:SetWordWrap(false)
+    t.hint = t:CreateFontString(nil, "OVERLAY")
+    t.hint:SetFontObject(ns.FontObj("GameFontDisableSmall"))
+    t.hint:SetPoint("TOPLEFT", t.label, "BOTTOMLEFT", 0, -3)
+    t.hint:SetWidth(RW - 52)   -- (one line, inside the window)
     t.hint:SetJustifyH("LEFT")
     t.hint:SetWordWrap(false)
+    t.label.wxFont, t.hint.wxFont = true, true
     -- pointed at: all of what it does (the line under it may be cut short), and where it is in the settings
     local function tip(self)
         local r = self.row or self
@@ -489,8 +499,9 @@ function ns.ShowWizardPage()
     else
         wz.img:Hide(); wz.logo:Show()
     end
-    local how = {}
-    for _, l in ipairs(p.how or {}) do how[#how + 1] = "|cffaaaaaa•|r  " .. l end
+    local how, A = {}, ns.C.accent
+    local a = ("|cff%02x%02x%02x"):format(A[1] * 255, A[2] * 255, A[3] * 255)   -- (what to click or type: the look's accent)
+    for _, l in ipairs(p.how or {}) do how[#how + 1] = "|cffaaaaaa•|r  " .. l:gsub("|cffffd100", a) end
     wz.how:SetText(table.concat(how, "\n"))
     -- the ticks under the text
     local th = wz.text:GetStringHeight() or 60
@@ -527,7 +538,8 @@ function ns.ShowWizardPage()
         if i <= n then
             d:ClearAllPoints()
             d:SetPoint("BOTTOM", wz, "BOTTOM", (i - (n + 1) / 2) * 16, 24)
-            if i == page then d:SetVertexColor(1, 0.82, 0, 1) else d:SetVertexColor(ns.Tone(0.4, 0.33, 0.2, 1)) end
+            local c = i == page and A or ns.C.btnEdge   -- (this page in the accent)
+            d:SetVertexColor(c[1], c[2], c[3], 1)
             d:Show()
         else
             d:Hide()

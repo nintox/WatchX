@@ -47,20 +47,19 @@ local function Pin(mini)
     local s = mini and 14 or 20
     f:SetSize(s, s)
     f.ring = f:CreateTexture(nil, "BACKGROUND")
-    f.ring:SetTexture("Interface\\CharacterFrame\\TempPortraitAlphaMask")
+    f.ring:SetTexture(ns.UIM .. "circle")
     f.ring:SetPoint("CENTER")
     f.ring:SetSize(s + 4, s + 4)
     f.ring:SetVertexColor(0, 0, 0, 0.85)
     f.disc = f:CreateTexture(nil, "BORDER")
-    f.disc:SetTexture("Interface\\CharacterFrame\\TempPortraitAlphaMask")
+    f.disc:SetTexture(ns.UIM .. "circle")
     f.disc:SetAllPoints()
     f.icon = f:CreateTexture(nil, "ARTWORK")
     f.icon:SetPoint("CENTER")
     f.icon:SetSize(s - 6, s - 6)
     if not mini then
         f.label = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-        local lf = f.label:GetFont()
-        if lf then f.label:SetFont(lf, 10, "OUTLINE") end
+        ns.Font(f.label, "semibold", 10, "OUTLINE")   -- (the look's font, outlined to read on the map)
         f.label:SetPoint("TOP", f, "BOTTOM", 0, -1)
     end
     f:SetScript("OnEnter", Tip)
@@ -94,7 +93,7 @@ local function Refresh()
                 for _, f in ipairs({ p.world, p.mini }) do
                     f.key = key
                     f.disc:SetVertexColor(cr, cg, cb, 1)
-                    f.icon:SetTexture(kos and "Interface\\TargetingFrame\\UI-TargetingFrame-Skull" or "Interface\\MoneyFrame\\UI-GoldIcon")
+                    ns.SetIC(f.icon, ns.IC[kos and "skull" or "coin"])   -- (WatchX's icons, or the game's: as picked)
                     f:SetAlpha(secs < KEEP and (1 - 0.6 * math.min(1, age)) or 0.4)   -- (older: fainter)
                 end
                 p.world.label:SetText((r.name or key):gsub(" .*$", ""))
@@ -210,7 +209,7 @@ local function MapButton()
     b:SetScript("OnLeave", GameTooltip_Hide)
     b:SetScript("OnClick", function(self)
         local d = db()
-        local CHECK, NONE = "|TInterface\\Buttons\\UI-CheckBox-Check:14:14|t ", "|T:14:14|t "
+        local CHECK, NONE = ns.PICK_TICK or "|TInterface\\Buttons\\UI-CheckBox-Check:14:14|t ", ns.PICK_NONE or "|T:14:14|t "   -- (the menus' own)
         local function Mark(on) return on and CHECK or NONE end
         local function Set(f) return function() f(); GameTooltip_Hide(); ns.RefreshSeenPins() end end
         local all, m = d.kosMapAll == true, ns.MapPinMinutes()
@@ -236,7 +235,7 @@ end
 ns.MapButton = MapButton
 function ns.SeenPins() return shown end
 function ns.RefreshSeenPins() ns.Safe("map pins", Refresh) end
--- One player's last spot, from their card ("on the map »"): a pin that stands out (gold ring, a slow pulse) on the
+-- One player's last spot, from their card ("on the map »"): a pin that stands out (an accent ring, a slow pulse) on the
 -- world map and the minimap for 5 minutes, the game's own map pin too where it has one; the map turned to that
 -- zone if it's open, or when you next open it (opening it from an addon would taint the game's windows: press M)
 local focus, focusFor
@@ -245,7 +244,7 @@ local function FocusPin(mini)
     local s = mini and 18 or 26
     p:SetSize(s, s)
     p.ring:SetSize(s + 10, s + 10)
-    p.ring:SetVertexColor(EDGE[1], EDGE[2], EDGE[3], 1)
+    p.ring:SetVertexColor(ns.C.accent[1], ns.C.accent[2], ns.C.accent[3], 1)   -- (a ring in the look's accent)
     p.icon:SetSize(s - 8, s - 8)
     if p.CreateAnimationGroup then
         local ag = p:CreateAnimationGroup()
@@ -267,7 +266,7 @@ function ns.ShowSeenOnMap(key)
     for _, p in ipairs({ focus.world, focus.mini }) do
         p.key = key
         p.disc:SetVertexColor(cr, cg, cb, 1)
-        p.icon:SetTexture(kos and "Interface\\TargetingFrame\\UI-TargetingFrame-Skull" or "Interface\\MoneyFrame\\UI-GoldIcon")
+        ns.SetIC(p.icon, ns.IC[kos and "skull" or "coin"])
         p:SetAlpha(1)
     end
     if focus.world.label then focus.world.label:SetText((r.name or key):gsub(" .*$", "")); focus.world.label:SetTextColor(cr, cg, cb) end

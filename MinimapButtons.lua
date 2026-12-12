@@ -181,8 +181,9 @@ local function Dragger()
     drag:SetFrameStrata("TOOLTIP")
     drag:SetSize(1, 1)
     drag:EnableMouse(false)
-    drag.text = drag:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    drag.text:SetShadowOffset(1, -1)
+    drag.text = drag:CreateFontString(nil, "OVERLAY")
+    drag.text:SetFontObject(ns.FontObj("GameFontNormalSmall"))
+    drag.text:SetShadowOffset(1, -1)   -- (over the game: a shadow to read it by)
     drag:Hide()
     drag:SetScript("OnUpdate", function() M.Follow() end)
     return drag
@@ -205,7 +206,10 @@ function M.Follow()
     t:ClearAllPoints()
     t:SetPoint("TOP", b, "BOTTOM", 0, -2)
     if over then t:SetText(inside and "|cff40ff40Stays in here|r" or "|cff40ff40Into WatchX's button|r")
-    else t:SetText("|cffffd100On the minimap, here|r") end
+    else
+        local A = ns.C.accent
+        t:SetText(("|cff%02x%02x%02xOn the minimap, here|r"):format(A[1] * 255, A[2] * 255, A[3] * 255))
+    end
 end
 function M.StartDrag(b)
     if M.dragging or not M.On() then return end
@@ -300,10 +304,9 @@ function M.HoverMark(b)
         if not M.held[self] then return end
         if not glow then
             glow = CreateFrame("Frame", nil, M.Panel())
-            glow.tex = glow:CreateTexture(nil, "OVERLAY")
-            glow.tex:SetAllPoints()
-            glow.tex:SetTexture("Interface\\Buttons\\ButtonHilight-Square")
-            glow.tex:SetBlendMode("ADD")
+            glow.box = ns.RoundBox(glow, 6, "OVERLAY")   -- (a faint light and a thin accent edge round it)
+            glow.box:Fill(1, 1, 1, 0.08)
+            glow.box:Edge(ns.C.accent[1], ns.C.accent[2], ns.C.accent[3], 0.9)
             glow:EnableMouse(false)
         end
         glow:SetFrameStrata(M.Panel():GetFrameStrata())
@@ -425,10 +428,10 @@ end
 -- right-click: each one, ticked while it's in here – a click moves it; all of them in again
 function M.Menu(anchor)
     local items = {}
-    local TICK = "|TInterface\\RaidFrame\\ReadyCheck-Ready:14|t "
+    local TICK, NONE = ns.PICK_TICK or "|TInterface\\RaidFrame\\ReadyCheck-Ready:14|t ", ns.PICK_NONE or "|T:14:14|t "   -- (the menus' own)
     for _, b in ipairs(M.Found()) do
         local inside = M.held[b] ~= nil
-        items[#items + 1] = { (inside and TICK or "|T:14:14|t ") .. M.Label(b), function()
+        items[#items + 1] = { (inside and TICK or NONE) .. M.Label(b), function()
             if M.held[b] then M.Free(b, true) else M.Gather(b) end
         end }
     end
@@ -436,7 +439,7 @@ function M.Menu(anchor)
     items[#items + 1] = { "", head = true }
     items[#items + 1] = { "Gather them all", function() if db() then db().mapFree = nil end; M.Scan() end }
     for _, n in ipairs({ 4, 5, 6, 8 }) do
-        items[#items + 1] = { (M.Cols() == n and TICK or "|T:14:14|t ") .. n .. " in a row", function() db().mapCols = n ~= 5 and n or nil; M.Layout(); if panel:IsShown() then M.Place() end end }
+        items[#items + 1] = { (M.Cols() == n and TICK or NONE) .. n .. " in a row", function() db().mapCols = n ~= 5 and n or nil; M.Layout(); if panel:IsShown() then M.Place() end end }
     end
     ns.ShowMenu(anchor, "Minimap buttons  ·  ticked: in here", items)
 end

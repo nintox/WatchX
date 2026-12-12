@@ -1116,7 +1116,9 @@ function G.ShowTip(owner, anchor, rows)
     for i, r in ipairs(rows) do
         local f = tip.fs[i]
         if not f then
-            f = tip:CreateFontString(nil, "OVERLAY", i == 1 and "GameTooltipHeaderText" or "GameTooltipText")
+            f = tip:CreateFontString(nil, "OVERLAY")
+            ns.Font(f, i == 1 and "semibold" or "regular", i == 1 and 13 or 12)   -- (Inter: its name, then its lines)
+            f.wxFont = true
             f:SetJustifyH("LEFT")
             tip.fs[i] = f
         end
@@ -1347,7 +1349,9 @@ function G.SnapGrid(f)
 end
 function G.Label(f)
     if f and f.label then
-        f.label:Set(f, "|cffffd100" .. f.title .. "|r · drag to move · wheel: size · Shift-wheel: space · Ctrl-wheel: in a row")
+        local A = ns.C.accent
+        f.label:Set(f, ("|cff%02x%02x%02x"):format(math.floor(A[1] * 255), math.floor(A[2] * 255), math.floor(A[3] * 255)) .. f.title
+            .. "|r · drag to move · wheel: size · Shift-wheel: space · Ctrl-wheel: in a row")
     end
 end
 
@@ -1393,59 +1397,59 @@ local function Tools()
     tools:SetFrameStrata("DIALOG")
     tools:SetClampedToScreen(true)
     tools:EnableMouse(true)
-    K.Flat(tools, 0.92)
-    local W, PAD, ROW = 168, 10, 22
+    K.Flat(tools, 0.96)
+    local W, PAD, ROW = 212, 12, 30
     tools:SetWidth(W)
-    tools.title = tools:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    tools.title = tools:CreateFontString(nil, "OVERLAY")
+    ns.Font(tools.title, "semibold", 13)
+    tools.title.wxFont = true
+    tools.title:SetTextColor(ns.C.text[1], ns.C.text[2], ns.C.text[3])
     tools.title:SetPoint("TOPLEFT", tools, "TOPLEFT", PAD, -PAD)
     tools.title:SetPoint("RIGHT", tools, "RIGHT", -PAD, 0)
     tools.title:SetJustifyH("LEFT")
     tools.title:SetWordWrap(false)
     tools.val = {}
-    local y = -PAD - 20
+    local y = -PAD - 24
+    -- a row: its name on the left, its control on the right (26 tall)
     local function row(text)
-        local t = tools:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-        t:SetPoint("TOPLEFT", tools, "TOPLEFT", PAD, y - 4)
+        local t = tools:CreateFontString(nil, "OVERLAY")
+        t:SetFontObject(ns.FontObj("GameFontHighlightSmall"))
+        t:SetPoint("LEFT", tools, "TOPLEFT", PAD, y - 13)
         t:SetText(text)
         return t
     end
     for _, l in ipairs(LOOKS) do
         row(l[2])
-        local plus = K.Button(tools, "+", 18, 18, function() G.Nudge(tools.f, l[1], 1) end)
-        plus:SetPoint("TOPRIGHT", tools, "TOPRIGHT", -PAD, y)
-        local v = tools:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-        v:SetPoint("RIGHT", plus, "LEFT", -2, 0)
-        v:SetWidth(28)
-        v:SetJustifyH("CENTER")
-        local minus = K.Button(tools, "-", 18, 18, function() G.Nudge(tools.f, l[1], -1) end)
-        minus:SetPoint("RIGHT", v, "LEFT", -2, 0)
-        tools.val[l[1]] = v
-        tools[l[1]] = { minus = minus, plus = plus }
+        local st = ns.Stepper(tools, function(d) G.Nudge(tools.f, l[1], d) end, 100)
+        st:SetPoint("TOPRIGHT", tools, "TOPRIGHT", -PAD, y)
+        tools.val[l[1]] = st.val
+        tools[l[1]] = { minus = st.minus, plus = st.plus }
         y = y - ROW
     end
     row("Tooltips")
-    tools.tips = K.Button(tools, "", 84, 18)
+    tools.tips = K.Button(tools, "", 100, 26)
     ns.PickButton(tools.tips, "Tooltips", TIPS, G.TipMode, function(v) db().gearTips = v ~= "short" and v or nil end, function()
         G.ShowTools(tools.f)
         if ns.RefreshGearPage then ns.RefreshGearPage() end
     end)
-    tools.tips:SetWidth(96)
+    tools.tips:SetWidth(100)
     tools.tips:SetPoint("TOPRIGHT", tools, "TOPRIGHT", -PAD, y)
-    y = y - ROW - 4
+    y = y - ROW - 6
     -- Center: its middle on the screen's (as high as it is) · Reset: its size, space and row as your action buttons
-    local half = (W - 2 * PAD - 4) / 2
-    tools.center = K.Button(tools, "Center", half, 20, function()
+    local half = (W - 2 * PAD - 8) / 2
+    tools.center = K.Button(tools, "Center", half, 24, function()
         if ns.CenterOne and tools.f then ns.CenterOne(tools.f); G.ShowTools(tools.f) end
     end)
     tools.center:SetPoint("TOPLEFT", tools, "TOPLEFT", PAD, y)
-    tools.reset = K.Button(tools, "Reset", half, 20, function() G.ResetLook(tools.f) end)
-    tools.reset:SetPoint("LEFT", tools.center, "RIGHT", 4, 0)
-    tools.hint = tools:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-    tools.hint:SetPoint("TOPLEFT", tools.center, "BOTTOMLEFT", 0, -6)
+    tools.reset = K.Button(tools, "Reset", half, 24, function() G.ResetLook(tools.f) end)
+    tools.reset:SetPoint("LEFT", tools.center, "RIGHT", 8, 0)
+    tools.hint = tools:CreateFontString(nil, "OVERLAY")
+    tools.hint:SetFontObject(ns.FontObj("GameFontDisableSmall"))
+    tools.hint:SetPoint("TOPLEFT", tools.center, "BOTTOMLEFT", 0, -8)
     tools.hint:SetWidth(W - 2 * PAD)
     tools.hint:SetJustifyH("LEFT")
     tools.hint:SetText("Grey: as your action buttons")
-    tools:SetHeight(-y + 20 + 6 + 14 + PAD)
+    tools:SetHeight(-y + 24 + 8 + 14 + PAD)
     tools:Hide()
     return tools
 end
@@ -1817,7 +1821,7 @@ local function GridButton(i)
         if not self.id or (ns.IsMoving and ns.IsMoving()) then return end
         local w = self.id == Worn(13) and 13 or self.id == Worn(14) and 14 or nil
         local lines = {}
-        if w then lines[#lines + 1] = { w == 13 and "L: in your left trinket slot" or "R: in your right trinket slot", 1, 0.82, 0 } end
+        if w then lines[#lines + 1] = { w == 13 and "L: in your left trinket slot" or "R: in your right trinket slot", ns.C.accent[1], ns.C.accent[2], ns.C.accent[3] } end
         for _, s in ipairs({ 13, 14 }) do
             local q = G.InQueue(s, self.id)
             if q then
@@ -2267,7 +2271,7 @@ function ns.BuildGearSettings()
         function() return Opt("gearSets") ~= false end, function(v) G.SetOpt("gearSets", v) end)
     page.bagSets = switch("Gear sets in your bags", "Marks set items in your bags and asks before you sell one, even with the bars off",
         function() return db().bagSets ~= false end, function(v) if ns.BagSets then ns.BagSets.Set(v) else db().bagSets = v end end)
-    heading("GEAR BAR SLOTS  |cff999999(trinkets have their own bar)|r")
+    heading("GEAR BAR SLOTS  |cff98a1ac(trinkets have their own bar)|r")
     do
         local col = 0
         page.slotTicks = {}
@@ -2276,7 +2280,7 @@ function ns.BuildGearSettings()
             cb:SetSize(24, 24)
             cb:SetPoint("TOPLEFT", page, "TOPLEFT", L + col * 150, y + 2)
             local t = page:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-            t:SetPoint("LEFT", cb, "RIGHT", 2, 0)
+            t:SetPoint("LEFT", cb, "RIGHT", 4, 0)
             t:SetText(G.SLOTS[slot][1])
             cb:SetScript("OnClick", function(self) G.SetBarSlot(slot, self:GetChecked() and true or false) end)
             refresh[#refresh + 1] = function()
@@ -2293,57 +2297,44 @@ function ns.BuildGearSettings()
     heading("LOOK")
     do
         local t = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-        t:SetPoint("TOPLEFT", page, "TOPLEFT", L + 4, y - 2)
-        t:SetText("For size, spacing and buttons in a row, click |cffffd100Unlock bars|r and point at a bar")
-        y = y - 22
+        t:SetPoint("TOPLEFT", page, "TOPLEFT", L, y - 2)
+        local A = ns.C.accent
+        t:SetText("For size, spacing and buttons in a row, click " .. ("|cff%02x%02x%02x"):format(math.floor(A[1] * 255),
+            math.floor(A[2] * 255), math.floor(A[3] * 255)) .. "Unlock bars|r and point at a bar")
+        y = y - 26
+    end
+    -- a row with a control of its own on the right (a drop-down: 180 wide): the right edge and the y for its top
+    local function ctrl(lab, hint, w)
+        local right, _, rowH, cy = ns.CtrlRow(page, L - 4, y + 2, lab, hint, w or 180)
+        y = y - rowH
+        return right, cy
     end
     local function stepper(lab, hint, get, set, step, lo, hi, fmt)
-        local l = page:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-        l:SetPoint("TOPLEFT", page, "TOPLEFT", L + 4, y - 4)
-        l:SetText(lab)
-        local val = page:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-        local function go(dv)
-            set(math.max(lo, math.min(hi, get() + dv)))
+        local right, cy = ctrl(lab, hint, 108)
+        local st = ns.Stepper(page, function(d)
+            set(math.max(lo, math.min(hi, get() + d * step)))
             for _, fn in ipairs(refresh) do fn() end
-        end
-        local minus = K.Button(page, "-", 24, 20, function() go(-step) end)
-        minus:SetPoint("TOPLEFT", page, "TOPLEFT", 220, y - 1)
-        val:SetPoint("LEFT", minus, "RIGHT", 2, 0)
-        val:SetWidth(60)
-        local plus = K.Button(page, "+", 24, 20, function() go(step) end)
-        plus:SetPoint("LEFT", val, "RIGHT", 2, 0)
-        local h = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-        h:SetPoint("LEFT", plus, "RIGHT", 10, 0)
-        h:SetText(hint)
-        refresh[#refresh + 1] = function() val:SetText(fmt and fmt(get()) or tostring(get())) end
-        y = y - 27
-        return minus, plus
+        end)
+        st:SetPoint("TOPRIGHT", page, "TOPLEFT", right, cy)
+        refresh[#refresh + 1] = function() st.val:SetText(fmt and fmt(get()) or tostring(get())) end
+        return st.minus, st.plus
     end
     do
-        local cx = { 190 }
         -- the tooltips: short (no item tooltip for other addons to fill), the game's own, or none
-        local l = page:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-        l:SetPoint("TOPLEFT", page, "TOPLEFT", L + 4, y - 6)
-        l:SetText("Tooltips")
-        local prev = K.Button(page, "", 150, 20)
-        prev:SetPoint("TOPLEFT", page, "TOPLEFT", cx[1], y - 3)
+        local right, cy = ctrl("Tooltips", "What you see when you point at a button")
+        local prev = K.Button(page, "", 180, 26)
+        prev:SetPoint("TOPRIGHT", page, "TOPLEFT", right, cy)
         ns.PickButton(prev, "Tooltips", { { "short", "Short", "name, stats, what it does, cooldown" }, { "full", "The game's" }, { "off", "None" } },
             G.TipMode, function(v) db().gearTips = v ~= "short" and v or nil end, function() for _, fn in ipairs(refresh) do fn() end end)
         page.tipsBtn = prev
         refresh[#refresh + 1] = function() prev.Paint() end
-        local h = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-        h:SetPoint("LEFT", prev, "RIGHT", 10, 0)
-        h:SetText("What you see when you point at a button")
-        y = y - 30
         page.bigCd = switch("Big cooldown numbers", "Large time left on each button, gold in the last 10 seconds",
             function() return G.BigCd() end, function(v) db().gearBigCd = v or nil; ns.Safe("gear", G.Paint) end)
         -- the menu over Trinkets you wear (All your trinkets off): where, how many in a row, its size – a look as you pick
         local function again() for _, fn in ipairs(refresh) do fn() end; G.MenuPreview() end
-        local l4 = page:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-        l4:SetPoint("TOPLEFT", page, "TOPLEFT", L + 4, y - 6)
-        l4:SetText("Trinket menu")
-        local wb = K.Button(page, "", 150, 20)
-        wb:SetPoint("TOPLEFT", page, "TOPLEFT", cx[1], y - 3)
+        local right4, cy4 = ctrl("Trinket menu", "Hover a worn trinket with All your trinkets off")
+        local wb = K.Button(page, "", 180, 26)
+        wb:SetPoint("TOPRIGHT", page, "TOPLEFT", right4, cy4)
         ns.PickButton(wb, "Where the trinket menu opens", {
             { "auto", "Over or under", "by where the bar is on screen" },
             { "up", "Over the bar" }, { "down", "Under the bar" },
@@ -2351,8 +2342,9 @@ function ns.BuildGearSettings()
             G.MenuWhere, function(v) db().gearMenuWhere = v ~= "auto" and v or nil end, again)
         page.menuWhere = wb
         refresh[#refresh + 1] = function() wb.Paint() end
-        local cb = K.Button(page, "", 150, 20)
-        cb:SetPoint("LEFT", wb, "RIGHT", 8, 0)
+        local rightC, cyC = ctrl("Trinkets in a row")
+        local cb = K.Button(page, "", 180, 26)
+        cb:SetPoint("TOPRIGHT", page, "TOPLEFT", rightC, cyC)
         local colOpts = {}
         for _, n in ipairs({ 1, 2, 3, 4, 5, 6, 8, 10 }) do
             colOpts[#colOpts + 1] = { n, n .. " in a row", n == 1 and "one over the other" or (n == G.MENU_COLS and "default" or nil) }
@@ -2361,12 +2353,9 @@ function ns.BuildGearSettings()
             function(v) db().gearMenuCols = v ~= G.MENU_COLS and v or nil end, again)
         page.menuCols = cb
         refresh[#refresh + 1] = function() cb.Paint() end
-        y = y - 30
-        local l5 = page:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-        l5:SetPoint("TOPLEFT", page, "TOPLEFT", L + 4, y - 6)
-        l5:SetText("Trinket menu size")
-        local sb = K.Button(page, "", 150, 20)
-        sb:SetPoint("TOPLEFT", page, "TOPLEFT", cx[1], y - 3)
+        local right5, cy5 = ctrl("Trinket menu size")
+        local sb = K.Button(page, "", 180, 26)
+        sb:SetPoint("TOPRIGHT", page, "TOPLEFT", right5, cy5)
         local sizeOpts = {}
         for _, v in ipairs({ 0.6, 0.7, 0.8, 0.9, 1, 1.15, 1.3, 1.5 }) do
             sizeOpts[#sizeOpts + 1] = { v, v == 1 and "As the bar" or (math.floor(v * 100 + 0.5) .. "%") }
@@ -2375,45 +2364,34 @@ function ns.BuildGearSettings()
             function(v) db().gearMenuScale = v ~= 1 and v or nil end, again)
         page.menuSize = sb
         refresh[#refresh + 1] = function() sb.Paint() end
-        local h5 = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-        h5:SetPoint("LEFT", sb, "RIGHT", 10, 0)
-        h5:SetText("Hover a worn trinket with All your trinkets off")
-        y = y - 30
         heading("SWAPS AND KEYS")
         -- which trinkets are in the lists (All your trinkets, the swap lists): a list, ticked – a click hides or shows one
-        local l2 = page:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-        l2:SetPoint("TOPLEFT", page, "TOPLEFT", L + 4, y - 6)
-        l2:SetText("In the lists")
-        local tb = K.Button(page, "", 150, 20, function(self) G.TrinketsMenu(self) end)
-        tb:SetPoint("TOPLEFT", page, "TOPLEFT", cx[1], y - 3)
+        local right2, cy2 = ctrl("In the lists", "Untick ones you never swap, or Shift-click one on a bar")
+        local tb = K.Button(page, "", 180, 26, function(self) G.TrinketsMenu(self) end)
+        tb:SetPoint("TOPRIGHT", page, "TOPLEFT", right2, cy2)
         page.trinketsBtn = tb
         refresh[#refresh + 1] = function()
             local hid = 0
             for _ in pairs(G.Char().hide or {}) do hid = hid + 1 end
             ns.DropText(tb, hid > 0 and (hid .. " hidden") or "All shown")
         end
-        local h2 = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-        h2:SetPoint("LEFT", tb, "RIGHT", 10, 0)
-        h2:SetText("Untick ones you never swap, or Shift-click one on a bar")
-        y = y - 30
         page.menuShift = switch("Lists only with Shift", "Gear bar and trinket lists open only while you hold Shift over a button",
             function() return Opt("gearMenuShift") == true end, function(v) db().gearMenuShift = v or nil end)
         -- a key for each trinket you wear: click, then press the key (Esc: never mind) · right-click: no key
-        local l3 = page:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-        l3:SetPoint("TOPLEFT", page, "TOPLEFT", L + 4, y - 6)
-        l3:SetText("Trinket keys")
+        local right3, cy3 = ctrl("Trinket keys", "Click, then press a key with the mouse still on it. Right-click clears it", 288)
         local MODS = { LSHIFT = 1, RSHIFT = 1, LCTRL = 1, RCTRL = 1, LALT = 1, RALT = 1, LMETA = 1, RMETA = 1 }
         local MOUSE = { MiddleButton = "BUTTON3", Button4 = "BUTTON4", Button5 = "BUTTON5" }
         page.keyBtns = {}
         for i, slot in ipairs({ 13, 14 }) do
-            local kb = K.Button(page, "", 150, 20)
-            kb:SetPoint("TOPLEFT", page, "TOPLEFT", cx[1] + (i - 1) * 158, y - 3)
+            local kb = K.Button(page, "", 140, 26)
+            kb:SetPoint("TOPRIGHT", page, "TOPLEFT", right3 - (2 - i) * 148, cy3)
             kb:RegisterForClicks("LeftButtonUp", "RightButtonUp")
             local side = slot == 13 and "Left" or "Right"
             local function paint()
                 local k = G.Key(slot)
                 if kb.sure then K.SetText(kb, side .. ": |cffff8040" .. kb.sure .. " again?|r")
-                elseif kb.waiting then K.SetText(kb, side .. ": |cffffd100press a key…|r")
+                elseif kb.waiting then K.SetText(kb, side .. ": " .. ("|cff%02x%02x%02x"):format(math.floor(ns.C.accent[1] * 255),
+                    math.floor(ns.C.accent[2] * 255), math.floor(ns.C.accent[3] * 255)) .. "press a key…|r")
                 else K.SetText(kb, side .. ": " .. (k and ("|cffffffff" .. k .. "|r") or "|cff9d9d9dnone|r")) end
             end
             local function stop()
@@ -2468,10 +2446,6 @@ function ns.BuildGearSettings()
             page.keyBtns[i] = kb
             refresh[#refresh + 1] = paint
         end
-        local h3 = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-        h3:SetPoint("TOPLEFT", page.keyBtns[1], "BOTTOMLEFT", 2, -4)
-        h3:SetText("Click, then press a key with the mouse still on it. Right-click clears it")
-        y = y - 46
     end
     page.stopCast = switch("Stop your cast", "Using a trinket or gear piece mid-cast stops the cast and uses it at once",
         function() return G.StopCast() end, function(v)
@@ -2482,10 +2456,11 @@ function ns.BuildGearSettings()
     heading("ALERTS")
     page.ready = switch("Trinket ready", "Its icon mid-screen when a trinket you wear is ready, even with the bars off",
         function() return G.ReadyOn() end, function(v) db().gearReady = v; G.WatchReady() end)
+    -- (these two in from the left under it, their switches where the others end)
     page.readyChat = switch("…a line in chat", "Its link in your chat, only you see it",
-        function() return Opt("gearReadyChat") == true end, function(v) db().gearReadyChat = v or nil; G.WatchReady() end, L + 16)
+        function() return Opt("gearReadyChat") == true end, function(v) db().gearReadyChat = v or nil; G.WatchReady() end, L + 16, 524)
     page.readySoon = switch("…30 seconds before too", "Also warns you 30 seconds before it's ready",
-        function() return Opt("gearReadySoon") == true end, function(v) db().gearReadySoon = v or nil; G.WatchReady() end, L + 16)
+        function() return Opt("gearReadySoon") == true end, function(v) db().gearReadySoon = v or nil; G.WatchReady() end, L + 16, 524)
     -- the parts below change with what you have: laid out again on each refresh
     local top = y
     local pool = { rows = {}, n = 0 }
@@ -2495,36 +2470,50 @@ function ns.BuildGearSettings()
         if not r then
             r = {}
             r.icon = page:CreateTexture(nil, "ARTWORK")
-            r.icon:SetSize(20, 20)
+            r.icon:SetSize(22, 22)
             r.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-            r.name = page:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+            r.name = page:CreateFontString(nil, "OVERLAY")
+            r.name:SetFontObject(ns.FontObj("GameFontHighlight"))
             r.name:SetJustifyH("LEFT")
             r.name:SetWordWrap(false)
             r.name:SetWidth(170)
             r.b = {}
-            for i = 1, 3 do r.b[i] = K.Button(page, "", 70, 20) end
+            for i = 1, 3 do
+                local b = K.Button(page, "", 70, 24)
+                b.ic = ns.Icon(b, "up", 12, ns.C.muted, "OVERLAY")   -- (^ v x: an arrow or a cross in their place)
+                b.ic:SetPoint("CENTER", b, "CENTER", 0, 0)
+                r.b[i] = b
+            end
             pool.rows[pool.n] = r
         end
         return r
     end
-    local function RowAt(r, x, ry, icon, name, buttons)
-        r.icon:ClearAllPoints(); r.icon:SetPoint("TOPLEFT", page, "TOPLEFT", x, ry); r.icon:SetTexture(icon); r.icon:Show()
-        r.name:ClearAllPoints(); r.name:SetPoint("LEFT", r.icon, "RIGHT", 6, 0); r.name:SetText(name); r.name:Show()
-        local prev
-        for i = 1, 3 do
+    -- a row: its icon and name from x, its buttons ({ text, onClick, width, icon }) ending at right
+    local ARROW = { ["^"] = { "up", 0, 1, 0, 1 }, v = { "up", 0, 1, 1, 0 }, x = { "close", 0, 1, 0, 1 } }
+    local function RowAt(r, x, ry, icon, name, buttons, right)
+        r.icon:ClearAllPoints(); r.icon:SetPoint("TOPLEFT", page, "TOPLEFT", x, ry - 1); r.icon:SetTexture(icon); r.icon:Show()
+        r.name:ClearAllPoints(); r.name:SetPoint("LEFT", r.icon, "RIGHT", 8, 0); r.name:SetText(name); r.name:Show()
+        local bx = right
+        for i = 3, 1, -1 do
             local b, def = r.b[i], buttons[i]
             if def then
                 (K.SetText or b.SetText)(b, def[1])
+                local art = ARROW[def[1]]
+                local fs = b.GetFontString and b:GetFontString()
+                if fs then fs:SetAlpha(art and 0 or 1) end   -- (the text kept for a test or a macro: the icon shows)
+                b.ic:SetShown(art and true or false)
+                if art then b.ic:SetTexture(ns.UIM .. "i_" .. art[1]); b.ic:SetTexCoord(art[2], art[3], art[4], art[5]) end
                 b:SetWidth(def[3] or 70)
                 b:SetScript("OnClick", def[2])
                 b:ClearAllPoints()
-                if prev then b:SetPoint("LEFT", prev, "RIGHT", 4, 0) else b:SetPoint("LEFT", r.name, "RIGHT", 6, 0) end
+                b:SetPoint("TOPRIGHT", page, "TOPLEFT", bx, ry)
+                bx = bx - (def[3] or 70) - 4
                 b:Show()
-                prev = b
             else
                 b:Hide()
             end
         end
+        r.name:SetWidth(math.max(40, bx - 8 - (x + 30)))
     end
     local heads, texts = {}, {}
     local function Head(i, text, hy)
@@ -2534,10 +2523,16 @@ function ns.BuildGearSettings()
     end
     local function Text(i, text, x, ty, font)
         local t = texts[i]
-        if not t then t = page:CreateFontString(nil, "OVERLAY", font or "GameFontDisableSmall"); t:SetJustifyH("LEFT"); t:SetWidth(600); texts[i] = t end
+        if not t then
+            t = page:CreateFontString(nil, "OVERLAY")
+            t:SetFontObject(ns.FontObj(font or "GameFontDisableSmall"))
+            t:SetJustifyH("LEFT"); texts[i] = t
+        end
+        t:SetWidth(588)
         t:ClearAllPoints(); t:SetPoint("TOPLEFT", page, "TOPLEFT", x, ty); t:SetText(text); t:Show()
+        return t
     end
-    local manager = K.Button(page, "Open the game's Equipment Manager", 250, 22, function() G.OpenManager() end)
+    local manager = K.Button(page, "Open the game's Equipment Manager", 250, 26, function() G.OpenManager() end)
     page.manager = manager
     -- the queue's own switches (each character's) and Add buttons
     local auto, addQ = {}, {}
@@ -2546,9 +2541,9 @@ function ns.BuildGearSettings()
         auto[slot]:SetSize(24, 24)
         auto[slot]:SetScript("OnClick", function(self) G.SetAuto(slot, self:GetChecked() and true or false) end)
         auto[slot].text = page:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-        auto[slot].text:SetPoint("LEFT", auto[slot], "RIGHT", 2, 0)
+        auto[slot].text:SetPoint("LEFT", auto[slot], "RIGHT", 4, 0)
         auto[slot].text:SetText(slot == 13 and "Left trinket follows its queue" or "Right trinket follows its queue")
-        addQ[slot] = K.Button(page, "Add a trinket", 110, 20, function(self)
+        addQ[slot] = K.Button(page, "Add a trinket", 120, 24, function(self)
             local items = {}
             for _, id in ipairs(G.Trinkets()) do
                 if not G.InQueue(slot, id) then
@@ -2560,14 +2555,12 @@ function ns.BuildGearSettings()
         end)
     end
     page.auto, page.addQueue = auto, addQ
-    local mountCb = ns.CheckBox(page)
-    mountCb:SetSize(24, 24)
+    -- riding gear: a switch on the right, what goes on just left of it (both moved with the lists above: Lower)
+    local mountCb, mountName = ns.SwitchRow(page, L - 4, 0, "Riding gear when you mount", nil, nil, 300)
     mountCb:SetScript("OnClick", function(self) db().gearMount = self:GetChecked() and true or false; G.mounted = nil; G.Mount() end)
-    mountCb.text = page:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-    mountCb.text:SetPoint("LEFT", mountCb, "RIGHT", 2, 0)
-    mountCb.text:SetText("Riding gear when you mount")
+    mountCb.text = mountName
     -- what goes on: the carrot ("") or one of your sets – a set gone from the game: the carrot, as G.MountItems does
-    local mountWhat = K.Button(page, "", 220, 20)
+    local mountWhat = K.Button(page, "", 220, 26)
     ns.PickButton(mountWhat, "Wear on a mount", function()
         local opts = { { "", "Carrot on a Stick", "right trinket" } }
         for _, n in ipairs(G.SetNames()) do opts[#opts + 1] = { n, "Set: " .. n } end
@@ -2583,64 +2576,70 @@ function ns.BuildGearSettings()
         for _, t in ipairs(texts) do t:Hide() end
         local y2 = top
         -- sets: the game's own, each with Wear
-        Head(1, "GEAR SETS  |cff999999(saved by the game, so they're on every PC)|r", y2)
-        y2 = y2 - 30
+        Head(1, "GEAR SETS  |cff98a1ac(saved by the game, so they're on every PC)|r", y2)
+        y2 = y2 - 28
         local list = G.Sets()
+        local A = ns.C.accent
+        local acc = ("|cff%02x%02x%02x"):format(math.floor(A[1] * 255), math.floor(A[2] * 255), math.floor(A[3] * 255))
         for _, set in ipairs(list) do
             local on = G.Wearing(set)
-            RowAt(Row(), L + 4, y2, set.icon, (on and "|cff40ff40" or "") .. set.name .. (on and "|r  |cff9d9d9d(wearing)|r" or ""), {
-                { "Wear", function() G.Wear(set.name) end, 60 } })
-            pool.rows[pool.n].name:SetWidth(260)
-            y2 = y2 - 26
+            RowAt(Row(), L, y2, set.icon, (on and "|cff40ff40" or "") .. set.name .. (on and "|r  |cff98a1ac(wearing)|r" or ""), {
+                { "Wear", function() G.Wear(set.name) end, 70 } }, L + 592)
+            y2 = y2 - 30
         end
-        manager:ClearAllPoints(); manager:SetPoint("TOPLEFT", page, "TOPLEFT", L + 4, y2 - 2)
-        y2 = y2 - 30
-        Text(1, not G.HasSets() and "This game has no gear sets."
+        -- what to do, and the game's Equipment Manager on the right
+        manager:ClearAllPoints(); manager:SetPoint("TOPRIGHT", page, "TOPLEFT", L + 592, y2 - 2)
+        local t1 = Text(1, not G.HasSets() and "This game has no gear sets."
             or ((#list == 0 and "None yet. Open Character (C) > Equipment Manager, put on the gear you want and click New Set. "
                 or "Make and change them in Character (C) > Equipment Manager. ")
-            .. "To wear one, hover the Gear sets button or type |cffffd100/wx gear <name>|r."), L + 4, y2)
-        y2 = y2 - 34
+            .. "To wear one, hover the Gear sets button or type " .. acc .. "/wx gear <name>|r."), L, y2 - 7)
+        t1:SetWidth(318)
+        -- (its height: as the game measures it, or by its length – about 6.4 px a letter, its colour code left out)
+        local lines = math.max(math.floor((tonumber(t1:GetStringHeight()) or 0) / 14 + 0.5), math.ceil((#(t1:GetText() or "") - 12) * 6.4 / 318))
+        y2 = y2 - math.max(30, lines * 15 + 7) - 22
         -- the queue
-        Head(2, "TRINKET QUEUE  |cff999999(a used trinket makes way for the next ready one)|r", y2)
-        y2 = y2 - 30
+        Head(2, "TRINKET QUEUE  |cff98a1ac(a used trinket makes way for the next ready one)|r", y2)
+        y2 = y2 - 28
+        -- (two columns: the left trinket's, the right's – each 288 wide)
         for i, slot in ipairs({ 13, 14 }) do
-            local x = L + (i - 1) * 300
+            local x = L + (i - 1) * 304
             local cb = auto[slot]
-            cb:ClearAllPoints(); cb:SetPoint("TOPLEFT", page, "TOPLEFT", x - 4, y2 + 2)
+            cb:ClearAllPoints(); cb:SetPoint("TOPLEFT", page, "TOPLEFT", x - 4, y2)
             cb:SetChecked(G.Char()["auto" .. slot] == true)
         end
-        local rowsY = y2 - 28
+        local rowsY = y2 - 32
         local most = 0
         for i, slot in ipairs({ 13, 14 }) do
-            local x, ry = L + (i - 1) * 300, rowsY
+            local x, ry = L + (i - 1) * 304, rowsY
             local q = G.Queue(slot)
             for j, id in ipairs(q) do
                 local jj = j
-                RowAt(Row(), x + 4, ry, G.Icon(id), j .. ". " .. G.Name(id), {
-                    { "^", function() G.MoveQueue(slot, jj, -1) end, 22 },
-                    { "v", function() G.MoveQueue(slot, jj, 1) end, 22 },
-                    { "x", function() G.ToggleQueue(slot, id) end, 22 } })
-                pool.rows[pool.n].name:SetWidth(150)
-                ry = ry - 24
+                RowAt(Row(), x, ry, G.Icon(id), j .. ". " .. G.Name(id), {
+                    { "^", function() G.MoveQueue(slot, jj, -1) end, 24 },
+                    { "v", function() G.MoveQueue(slot, jj, 1) end, 24 },
+                    { "x", function() G.ToggleQueue(slot, id) end, 24 } }, x + 288)
+                ry = ry - 28
             end
-            addQ[slot]:ClearAllPoints(); addQ[slot]:SetPoint("TOPLEFT", page, "TOPLEFT", x + 4, ry - 2)
+            addQ[slot]:ClearAllPoints(); addQ[slot]:SetPoint("TOPLEFT", page, "TOPLEFT", x, ry - 2)
             most = math.max(most, #q)
         end
-        y2 = rowsY - most * 24 - 30
+        y2 = rowsY - most * 28 - 36
         Text(2, "You can also Ctrl-click a trinket on All your trinkets, left-click for the left queue and right-click for the right. "
-            .. "Swaps happen out of a fight, once the used trinket's buff is gone.", L + 4, y2)
-        y2 = y2 - 30
+            .. "Swaps happen out of a fight, once the used trinket's buff is gone.", L, y2)
+        y2 = y2 - 44
         -- on a mount
         Head(3, "ON A MOUNT", y2)
-        y2 = y2 - 30
-        mountCb:ClearAllPoints(); mountCb:SetPoint("TOPLEFT", page, "TOPLEFT", L - 4, y2 + 2)
+        y2 = y2 - 28
+        -- (as ns.SwitchRow lays a row out: the switch where the others end, its name on the left)
+        mountCb:ClearAllPoints(); mountCb:SetPoint("TOPLEFT", page, "TOPLEFT", L - 4 + 560, y2 + 2 - 4)
+        mountCb.text:ClearAllPoints(); mountCb.text:SetPoint("TOPLEFT", page, "TOPLEFT", L, y2 + 2 - 3)
         mountCb:SetChecked(Opt("gearMount") == true)
-        mountWhat:ClearAllPoints(); mountWhat:SetPoint("LEFT", mountCb.text, "RIGHT", 16, 0)
+        mountWhat:ClearAllPoints(); mountWhat:SetPoint("RIGHT", mountCb, "LEFT", -12, 0)
         mountWhat.Paint()
-        y2 = y2 - 26
+        y2 = y2 - 34
         Text(3, "From a set, only its hands, feet and trinkets go on (riding gloves, spurs, a carrot). Your own gear goes back on "
-            .. "when you get off, or after the fight if you're in one. No riding gear on a flying mount where you can fly.", L + 4, y2)
-        y2 = y2 - 30
+            .. "when you get off, or after the fight if you're in one. No riding gear on a flying mount where you can fly.", L, y2)
+        y2 = y2 - 44
         for i = pool.n + 1, #pool.rows do
             local r = pool.rows[i]
             r.icon:Hide(); r.name:Hide()

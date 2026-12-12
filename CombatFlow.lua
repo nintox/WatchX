@@ -1601,7 +1601,6 @@ end
 -- ---------------------------------------------------------------- its page in the settings
 function ns.BuildFlowSettings()
     local K = ns.Kit
-    local EDGE = K.EDGE
     local page = CreateFrame("Frame", "WatchXFlowOptions", UIParent)
     page:Hide()
     local L, y, refresh = 20, -50, {}
@@ -1626,26 +1625,27 @@ function ns.BuildFlowSettings()
         local h = ns.SectionHead(page, L, y, text)
         y = y - 22
     end
+    -- a button: its name and what it does on the left, the button on the right
+    local function action(lab, hint, text, onClick)
+        local right, _, rowH, cy = ns.CtrlRow(page, L - 4, y + 2, lab, hint, 90)
+        local b = K.Button(page, text, 90, 26, onClick)
+        b:SetPoint("TOPRIGHT", page, "TOPLEFT", right, cy)
+        y = y - rowH
+        return b
+    end
+    heading("SHOW")
     check("Combat text", "Replaces the game's combat text, which comes back when you turn this off. Move each part with Unlock bars", "flowOn",
         function() if Opt("flowOn") then F.Money(); F.XP() end end)
     -- the test, up here: what you chose below, as it'll look
-    local test = K.Button(page, "Test", 90, 22, function()
+    page.test = action("Test", "Plays hits, a crit, a DoT, pet hits, hits on you and loot. Turns combat text on if it's off", "Test", function()
         if not On() then F.Set(true) end
         F.Demo()
     end)
-    test:SetPoint("TOPLEFT", page, "TOPLEFT", L + 4, y - 2)
-    page.test = test
-    local th = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-    th:SetPoint("LEFT", test, "RIGHT", 10, 0)
-    th:SetText("Plays hits, a crit, a DoT, pet hits, hits on you and loot. Turns combat text on if it's off")
-    y = y - 34
     heading("WHERE YOUR HITS SHOW")
-    do   -- one of three, kept as you chose it
-        local l = page:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-        l:SetPoint("TOPLEFT", page, "TOPLEFT", L + 4, y - 4)
-        l:SetText("Your hits on a mob")
-        local b = K.Button(page, "", 170, 20)
-        b:SetPoint("TOPLEFT", page, "TOPLEFT", 220, y - 1)
+    do   -- one of three, kept as you chose it (what it does under it: up to three lines, as it changes with the choice)
+        local right, name = ns.CtrlRow(page, L - 4, y + 2, "Your hits on a mob", " ", 180)
+        local b = K.Button(page, "", 180, 26)
+        b:SetPoint("TOPRIGHT", page, "TOPLEFT", right, y - 14)   -- (level with the middle of the name and its lines)
         F.WHERE = {
             { "target", "Over your target", "WatchX's numbers rise from it, with icons" },
             { "game", "The game's numbers", "The game's own numbers, with WatchX's icons" },
@@ -1653,10 +1653,8 @@ function ns.BuildFlowSettings()
         }
         ns.PickButton(b, "Your hits on a mob", F.WHERE, F.Where, F.SetWhere, function() for _, f in ipairs(refresh) do f() end end)
         page.where = b
-        local h = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-        h:SetPoint("TOPLEFT", page, "TOPLEFT", L + 4, y - 24)
-        h:SetWidth(560)
-        h:SetJustifyH("LEFT")
+        local h = name.hint
+        if h.SetMaxLines then h:SetMaxLines(3) end
         refresh[#refresh + 1] = function()
             b.Paint()
             local m = F.Where()
@@ -1664,7 +1662,7 @@ function ns.BuildFlowSettings()
                 or m == "game" and "The game's own numbers over the mob, landing with the bolt, with the spell's icon beside each. WatchX turns them on for you on every PC"
                 or "The right lane, which you can drag anywhere with Unlock bars and size with the mouse wheel")
         end
-        y = y - 46
+        y = y - 68
     end
     heading("TO YOU  |cff999999(the left lane)|r")
     check("Hits and heals on you", "Hits in red with the school's icon, heals in green, crits big", "flowIn")
@@ -1689,44 +1687,28 @@ function ns.BuildFlowSettings()
     heading("LOOK")
     check("Icons", "An icon beside each line, and beside the game's numbers when you use those", "flowIcons")
     local function stepper(lab, hint, key, def, step, lo, hi, fmt, getf, setf)
-        local l = page:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-        l:SetPoint("TOPLEFT", page, "TOPLEFT", L + 4, y - 4)
-        l:SetText(lab)
+        local right, _, rowH, cy = ns.CtrlRow(page, L - 4, y + 2, lab, hint, 108)
         local function get() if getf then return getf() end return tonumber(db()[key]) or def end
-        local val = page:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-        local function go(dv)
-            local v = math.floor(math.max(lo, math.min(hi, get() + dv)) * 100 + 0.5) / 100
+        local st = ns.Stepper(page, function(d)
+            local v = math.floor(math.max(lo, math.min(hi, get() + d * step)) * 100 + 0.5) / 100
             if setf then setf(v) else db()[key] = v end
             for _, fn in ipairs(refresh) do fn() end
             F.Sample()
-        end
-        local minus = K.Button(page, "-", 24, 20, function() go(-step) end)
-        minus:SetPoint("TOPLEFT", page, "TOPLEFT", 220, y - 1)
-        val:SetPoint("LEFT", minus, "RIGHT", 2, 0)
-        val:SetWidth(48)
-        local plus = K.Button(page, "+", 24, 20, function() go(step) end)
-        plus:SetPoint("LEFT", val, "RIGHT", 2, 0)
-        local h = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-        h:SetPoint("LEFT", plus, "RIGHT", 10, 0)
-        h:SetText(hint)
-        refresh[#refresh + 1] = function() val:SetText(fmt and fmt(get()) or tostring(get())) end
-        y = y - 27
+        end)
+        st:SetPoint("TOPRIGHT", page, "TOPLEFT", right, cy)
+        refresh[#refresh + 1] = function() st.val:SetText(fmt and fmt(get()) or tostring(get())) end
+        y = y - rowH
     end
     do   -- Font: like the bars, or its own – the list under it, each written in itself
-        local l = page:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-        l:SetPoint("TOPLEFT", page, "TOPLEFT", L + 4, y - 4)
-        l:SetText("Font")
-        local b = K.Button(page, "", 230, 20, function(self)
+        local right, _, rowH, cy = ns.CtrlRow(page, L - 4, y + 2, "Font", "Like the bars to start with", 230)
+        local b = K.Button(page, "", 230, 26, function(self)
             ns.ToggleFontMenu(self, { get = function() return F.FontKey() or "bars" end, set = F.SetFont,
                 follow = "Like the bars", sample = "-1 206!" })
         end)
-        b:SetPoint("TOPLEFT", page, "TOPLEFT", 220, y - 1)
-        local h = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-        h:SetPoint("LEFT", b, "RIGHT", 10, 0)
-        h:SetText("Like the bars to start with")
+        b:SetPoint("TOPRIGHT", page, "TOPLEFT", right, cy)
         refresh[#refresh + 1] = function() ns.DropText(b, F.FontName()) end
         page.font = b
-        y = y - 27
+        y = y - rowH
     end
     stepper("Text size", "10 to 40, for all three parts", "flowSize", 18, 2, 10, 40)
     local function pct(v) return math.floor(v * 100 + 0.5) .. "%" end
@@ -1740,22 +1722,26 @@ function ns.BuildFlowSettings()
         function() return F.CRIT("in") end, function(v) db().flowCritIn = v end)
     stepper("Icon beside the number", "How far left of the game's number its icon sits", nil, 40, 5, 0, 120,
         function(v) return v .. " px" end, F.IconSide, function(v) db().flowIconSide = v end)
-    local key = page:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-    key:SetPoint("TOPLEFT", page, "TOPLEFT", L + 4, y - 2)
-    key:SetWidth(600)
+    local key = page:CreateFontString(nil, "OVERLAY")
+    key:SetFontObject(ns.FontObj("GameFontHighlight"))   -- (Inter now: their heights right as they're measured)
+    key.wxFont = true
+    key:SetPoint("TOPLEFT", page, "TOPLEFT", L, y - 6)
+    key:SetWidth(592)
     key:SetJustifyH("LEFT")
     key:SetSpacing(4)
     key:SetText("|cffff4040-213 a hit on you|r   |cffff1414-480 a crit|r   |cff4dff66+640 a heal on you|r   |cff8cccffDodge|r\n"
         .. "|cffffffff482 your hit|r   |cffffd126 1 206! your crit|r   |cffff8019fire|r |cff73ccfffrost|r |cffb873ffshadow|r |cff66ff59nature|r   |cff99ff8c+410 your heal|r   |cff9e9e9eResist|r\n"
         .. "|cffb88cffXP|r   |cff66adffreputation|r   |cffff8c33honor|r   |cffffd94dmoney|r   |cff66d9ffskill|r   loot in its quality's colour")
-    y = y - 70
-    local note = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-    note:SetPoint("TOPLEFT", page, "TOPLEFT", L + 4, y)
-    note:SetWidth(600)
+    y = y - 6 - math.max(56, key:GetStringHeight() or 0) - 14
+    local note = page:CreateFontString(nil, "OVERLAY")
+    note:SetFontObject(ns.FontObj("GameFontDisableSmall"))
+    note.wxFont = true
+    note:SetPoint("TOPLEFT", page, "TOPLEFT", L, y)
+    note:SetWidth(592)
     note:SetJustifyH("LEFT")
     note:SetText("WoW Forever gives addons no combat log. What you see comes from what the game reports about you and your target, "
         .. "plus the chat's loot, reputation, honor and skill lines. In a fight the game may hide the numbers from addons, but they still show.")
-    y = y - 40
+    y = y - math.max(44, note:GetStringHeight() or 0) - 10
     -- the fight's other words on screen – their own switches, with combat text on or off (once on the PvP pages)
     heading("IN A FIGHT  |cff999999(on screen, with combat text on or off)|r")
     local function own(lab, hint, key, def, after)   -- (a switch with its own normal: on, or off)
@@ -1765,9 +1751,9 @@ function ns.BuildFlowSettings()
         y = y - rowH
     end
     local function sound(kind, lab, hint)
-        local b = ns.SoundRow(page, L + 4, 220, y, kind, lab, hint)
+        local b, rowH = ns.SoundRow(page, L + 4, 220, y, kind, lab, hint)
         refresh[#refresh + 1] = b.Paint
-        y = y - 27
+        y = y - (rowH or 27)
     end
     own("+Combat / -Combat", "A red +Combat when a fight starts and a green -Combat when it ends. Move it with Unlock bars", "combatText", false)
     sound("combatStart", "Sound: +Combat")
@@ -1779,17 +1765,10 @@ function ns.BuildFlowSettings()
     own("    Dispelled off you", "Which buff an enemy took off you, and who did it", "dispelOffMe", true)
     sound("dispel", "Sound: your dispel")
     sound("dispelled", "Sound: dispelled off you")
-    do
-        local t1 = K.Button(page, "Test", 90, 22, function()
-            if ns.ShowCombatText then ns.ShowCombatText(true); C_Timer.After(2, function() ns.ShowCombatText(false) end) end
-        end)
-        t1:SetPoint("TOPLEFT", page, "TOPLEFT", L + 4, y - 2)
-        page.fightTest = t1
-        local h = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-        h:SetPoint("LEFT", t1, "RIGHT", 10, 0)
-        h:SetText("Shows +Combat, then -Combat. /wx kb and /wx dispel test the others")
-        y = y - 34
-    end
+    page.fightTest = action("Test", "Shows +Combat, then -Combat. /wx kb and /wx dispel test the others", "Test", function()
+        if ns.ShowCombatText then ns.ShowCombatText(true); C_Timer.After(2, function() ns.ShowCombatText(false) end) end
+    end)
+    y = y - 6
     page.contentH = -y + 20
     function ns.RefreshFlowPage()
         if not page:IsShown() then return end

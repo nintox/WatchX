@@ -21,7 +21,12 @@ local FORGET = 180                          -- not heard again in 3 minutes (and
 local PORTAL_UP = 60                        -- a portal stands about a minute
 local TELL_AGAIN, INVITE_AGAIN = 300, 120
 local LOG_MAX, PAID_WITHIN = 100, 600
-local W, ROW_H, TOP = 240, 24, 26
+local W, ROW_H, TOP = 240, 24, 30
+-- the look's accent as a colour code (read as it's drawn: the look is set as the settings load)
+local function AC()
+    local a = ns.C and ns.C.accent or { 1, 0.82, 0 }
+    return ("|cff%02x%02x%02x"):format(math.floor(a[1] * 255), math.floor(a[2] * 255), math.floor(a[3] * 255))
+end
 
 -- the towns your portals go to, by side: name, the classic spell id, what people call it
 local TOWNS = {
@@ -694,7 +699,7 @@ local function Ago(t)
     local s = math.max(0, math.floor(GetTime() - (t or GetTime())))
     return s < 60 and (s .. "s") or (math.floor(s / 60) .. "m")
 end
-local function Title() return "|cffffd100Portal seller|r · drag to move · wheel: size" end
+local function Title() return AC() .. "Portal seller|r · drag to move · wheel: size" end
 local function RowTip(self)
     local e = self.e
     if not e then return end
@@ -702,8 +707,8 @@ local function RowTip(self)
     local spell = e.town and P.Learned()[e.town]
     local lines = { spell and ("Click: " .. (SpellName(spell) or ("Portal: " .. e.town))) or "They haven't said where to yet." }
     local said = SaidLines(e.b)
-    if #said > 0 then lines[#lines + 1] = "|cffffd100They wrote:|r"; for _, w in ipairs(said) do lines[#lines + 1] = w end end
-    if e.paid then lines[#lines + 1] = "|cffffd100Paid " .. P.Money(e.paid) .. "|r" end
+    if #said > 0 then lines[#lines + 1] = AC() .. "They wrote:|r"; for _, w in ipairs(said) do lines[#lines + 1] = w end end
+    if e.paid then lines[#lines + 1] = AC() .. "Paid " .. P.Money(e.paid) .. "|r" end
     lines[#lines + 1] = "|cff9d9d9dRight-click: invite, the price again, take it off, don't sell to them|r"
     K.Tip(self, Short(e.name) .. "  ›  " .. (e.town or "where to?"), unpack(lines))
 end
@@ -729,42 +734,39 @@ local function Build()
     panel:EnableMouse(true)
     panel:SetScale(K.ClampScale(Opt("sellScale", 1)))
     K.LoadPoint(panel, "sellPoint", { "CENTER", "CENTER", -330, 120 })
-    if K.Backdrop(panel, { bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
-        edgeSize = 12, insets = { left = 3, right = 3, top = 3, bottom = 3 } }) then
-        panel:SetBackdropColor(K.BG[1], K.BG[2], K.BG[3], K.BG[4] or 0.92)
-        panel:SetBackdropBorderColor(K.EDGE[1], K.EDGE[2], K.EDGE[3], 1)
-    end
+    K.Flat(panel, 0.96)   -- (the look's slate, rounded, a thin line round it)
     panel.icon = panel:CreateTexture(nil, "ARTWORK")
     panel.icon:SetSize(16, 16)
-    panel.icon:SetPoint("TOPLEFT", panel, "TOPLEFT", 8, -6)
+    panel.icon:SetPoint("TOPLEFT", panel, "TOPLEFT", 10, -8)
     panel.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
     panel.icon:SetTexture("Interface\\Icons\\Spell_Arcane_PortalIronForge")
     panel.title = panel:CreateFontString(nil, "OVERLAY", "GameFontNormal")
     if ns.TitleFont then ns.TitleFont(panel.title, 13) end
-    panel.title:SetPoint("LEFT", panel.icon, "RIGHT", 6, 0)
+    panel.title:SetTextColor(ns.C.text[1], ns.C.text[2], ns.C.text[3])
+    panel.title:SetPoint("LEFT", panel.icon, "RIGHT", 7, 0)
     panel.stop = K.CloseX(panel, function() P.SetSelling(false) end)
     panel.stop:ClearAllPoints()
-    panel.stop:SetPoint("TOPRIGHT", panel, "TOPRIGHT", 0, 0)
-    panel.stop:SetScript("OnEnter", function(self) K.Tip(self, "Stop selling", "/wx sell starts it again (or right-click the teleports button).") end)
-    panel.stop:SetScript("OnLeave", GameTooltip_Hide)
+    panel.stop:SetPoint("TOPRIGHT", panel, "TOPRIGHT", -2, -2)
+    panel.stop:HookScript("OnEnter", function(self) K.Tip(self, "Stop selling", "/wx sell starts it again (or right-click the teleports button).") end)
+    panel.stop:HookScript("OnLeave", GameTooltip_Hide)
     panel.runes = panel:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    panel.runes:SetPoint("RIGHT", panel.stop, "LEFT", 0, 0)
-    -- the ledger: who's waiting, who paid, every trade
+    panel.runes:SetPoint("RIGHT", panel.stop, "LEFT", -2, 0)
+    -- the ledger: who's waiting, who paid, every trade (a book in the look's lines, lit under the mouse)
     panel.book = CreateFrame("Button", nil, panel)
-    panel.book:SetSize(16, 16)
-    panel.book:SetPoint("RIGHT", panel.runes, "LEFT", -6, 0)
-    local bi = panel.book:CreateTexture(nil, "ARTWORK")
-    bi:SetAllPoints()
-    bi:SetTexture("Interface\\Icons\\INV_Misc_Book_09")
-    bi:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-    local bh = panel.book:CreateTexture(nil, "HIGHLIGHT")
-    bh:SetAllPoints()
-    bh:SetColorTexture(1, 1, 1, 0.25)
+    panel.book:SetSize(22, 22)
+    panel.book:SetPoint("RIGHT", panel.runes, "LEFT", -4, 0)
+    local bh = ns.RoundBox(panel.book, 6, "HIGHLIGHT")
+    bh:Fill(1, 1, 1, 0.06)
+    local bi = ns.Icon(panel.book, "book", 14, ns.C.muted)
+    bi:SetPoint("CENTER", panel.book, "CENTER", 0, 0)
     panel.book:SetScript("OnClick", function() ns.Safe("portal seller", P.ShowBook) end)
-    panel.book:SetScript("OnEnter", function(self) K.Tip(self, "The ledger", "Who's waiting for a portal, who paid, every trade and invite.", "|cff999999/wx sell log|r") end)
-    panel.book:SetScript("OnLeave", GameTooltip_Hide)
+    panel.book:SetScript("OnEnter", function(self)
+        bi:SetVertexColor(ns.C.text[1], ns.C.text[2], ns.C.text[3], 1)
+        K.Tip(self, "The ledger", "Who's waiting for a portal, who paid, every trade and invite.", "|cff999999/wx sell log|r")
+    end)
+    panel.book:SetScript("OnLeave", function() bi:SetVertexColor(ns.C.muted[1], ns.C.muted[2], ns.C.muted[3], 1); GameTooltip_Hide() end)
     panel.empty = panel:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-    panel.empty:SetPoint("TOPLEFT", panel, "TOPLEFT", 10, -TOP - 5)
+    panel.empty:SetPoint("TOPLEFT", panel, "TOPLEFT", 12, -TOP - 5)
     panel.empty:SetPoint("RIGHT", panel, "RIGHT", -10, 0)
     panel.empty:SetJustifyH("LEFT")
     panel.empty:SetText("Listening for portal requests…")
@@ -783,15 +785,13 @@ local function Build()
         r:SetPoint("TOPRIGHT", panel, "TOPRIGHT", -6, -TOP - (i - 1) * ROW_H)
         r:RegisterForClicks("AnyUp")
         r:SetAttribute("useOnKeyDown", false)
-        r.bg = r:CreateTexture(nil, "BACKGROUND")
-        r.bg:SetAllPoints()
-        r.bg:SetColorTexture(1, 1, 1, 0.05)
-        local hl = r:CreateTexture(nil, "HIGHLIGHT")
-        hl:SetAllPoints()
-        hl:SetColorTexture(1, 1, 1, 0.14)
+        r.bg = ns.RoundBox(r, 6)   -- (a card under each, lit under the mouse)
+        r.bg:Fill(ns.C.card[1], ns.C.card[2], ns.C.card[3], 1)
+        local hl = ns.RoundBox(r, 6, "HIGHLIGHT")
+        hl:Fill(1, 1, 1, 0.05)
         r.icon = r:CreateTexture(nil, "ARTWORK")
         r.icon:SetSize(18, 18)
-        r.icon:SetPoint("LEFT", r, "LEFT", 3, 0)
+        r.icon:SetPoint("LEFT", r, "LEFT", 4, 0)
         r.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
         r.info = r:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
         r.info:SetPoint("RIGHT", r, "RIGHT", -5, 0)
@@ -837,18 +837,18 @@ end
 function P.Texts()
     if not panel then return end
     local now, l = GetTime(), P.Learned()
-    panel.title:SetText("Portals" .. (Opt("sellTest", false) == true and "  |cffffd100TEST|r" or ""))
+    panel.title:SetText("Portals" .. (Opt("sellTest", false) == true and "  " .. AC() .. "TEST|r" or ""))
     local n = Runes()
     panel.runes:SetText((n > 0 and "|cffd0d0d0" or "|cffff5050") .. n .. " rune" .. (n == 1 and "" or "s") .. "|r")
     for _, r in ipairs(rows) do
         local e = r.e
         if e then
-            r.name:SetText(Short(e.name) .. "  |cffffd100›|r  " .. (e.town or "|cff999999where to?|r"))
+            r.name:SetText(Short(e.name) .. "  " .. AC() .. "›|r  " .. (e.town or "|cff999999where to?|r"))
             local up = e.town and P.up[e.town]
             up = up and up > now and up or nil
             local info
             if up then info = "|cff40ff40portal up|r " .. math.ceil(up - now) .. "s"
-            elseif e.paid then info = "|cffffd100paid " .. P.Money(e.paid) .. "|r"
+            elseif e.paid then info = AC() .. "paid " .. P.Money(e.paid) .. "|r"
             elseif InGroupWith(e.name) then info = "|cff40ff40in group|r"
             elseif e.inv then info = "|cffaaaaaainvited|r"
             else info = "|cffaaaaaa" .. Ago(e.t0) .. "|r" end
@@ -1119,7 +1119,7 @@ local function EventText(v)
     local k, t = v.k, nil
     if k == "on" then t = "|cff40ff40Started selling|r" .. (v.x and ("  |cff9d9d9d" .. v.x .. "|r") or "")
     elseif k == "off" then t = "|cffff6060Stopped selling|r"
-    elseif k == "ask" then t = n .. (v.d and (" wants |cffffd100" .. v.d .. "|r") or " wants a portal")
+    elseif k == "ask" then t = n .. (v.d and (" wants " .. AC() .. v.d .. "|r") or " wants a portal")
         .. (v.x and ("  |cff9d9d9d" .. (v.w and "(whisper) " or "") .. "\"" .. v.x .. "\"|r") or "")
     elseif k == "tell" then t = "Whispered " .. n .. (v.x and (": |cff9d9d9d" .. v.x .. "|r") or "")
     elseif k == "inv" then t = "Invited " .. n
@@ -1129,17 +1129,17 @@ local function EventText(v)
         .. (v.x and (" – for " .. v.x) or "  |cff9d9d9d– no buyer on the list|r")
     elseif k == "trade" then
         local got, gave = v.c or 0, v.g or 0
-        t = "Trade with " .. n .. ": " .. (got > 0 and ("|cffffd100+" .. P.Money(got) .. "|r") or "")
+        t = "Trade with " .. n .. ": " .. (got > 0 and (AC() .. "+" .. P.Money(got) .. "|r") or "")
             .. (gave > 0 and ((got > 0 and "  " or "") .. "|cffff6060-" .. P.Money(gave) .. " (you gave)|r") or "")
             .. ((got == 0 and gave == 0) and "|cff9d9d9dno gold|r" or "")
             .. (v.x and ("  |cffff9040(" .. v.x .. ")|r") or "")
-    elseif k == "mark" then t = n .. " |cffffd100marked paid|r |cff9d9d9d(by you)|r"
+    elseif k == "mark" then t = n .. " " .. AC() .. "marked paid|r |cff9d9d9d(by you)|r"
     elseif k == "unmark" then t = n .. " |cff9d9d9dnot paid after all (by you)|r"
     elseif k == "drop" then t = n .. " |cff9d9d9dtaken off the list|r"
     elseif k == "block" then t = n .. " |cffff6060on Don't sell to|r" .. (v.x and ("  |cff9d9d9d– " .. v.x .. "|r") or "")
     elseif k == "rune" then t = "Bought " .. tostring(v.x or "?") .. " Rune of Portals  |cffff6060-" .. P.Money(v.c or 0) .. "|r"
     else t = tostring(k) end
-    return t .. (v.test and "  |cffffd100(test)|r" or "")
+    return t .. (v.test and "  " .. AC() .. "(test)|r" or "")
 end
 P.EventText = EventText
 local function CustomerTip(self)
@@ -1150,17 +1150,17 @@ local function CustomerTip(self)
     if b.told then steps[#steps + 1] = "whispered" end
     if b.inv then steps[#steps + 1] = "invited" end
     if b.grp then steps[#steps + 1] = "in your group" elseif b.left then steps[#steps + 1] = "left your group" end
-    local lines = { "Asked " .. Clock(b.t0) .. " – |cffffd100they wrote:|r" }
+    local lines = { "Asked " .. Clock(b.t0) .. " – " .. AC() .. "they wrote:|r" }
     for _, w in ipairs(SaidLines(b)) do lines[#lines + 1] = w end
     if #lines == 1 then lines[1] = "Asked " .. Clock(b.t0) end
     if #steps > 0 then lines[#lines + 1] = table.concat(steps, " · ") end
     lines[#lines + 1] = b.cast and ("|cff80c0ffPortal " .. Clock(b.cast) .. "|r") or "No portal yet."
-    lines[#lines + 1] = ((b.c or 0) > 0 and ("|cffffd100Paid " .. P.Money(b.c) .. (b.mark and " (by your word)" or " (a trade)") .. "|r"))
-        or (b.mark and "|cffffd100Paid (by your word)|r") or "|cffff9040No payment seen.|r"
+    lines[#lines + 1] = ((b.c or 0) > 0 and (AC() .. "Paid " .. P.Money(b.c) .. (b.mark and " (by your word)" or " (a trade)") .. "|r"))
+        or (b.mark and AC() .. "Paid (by your word)|r") or "|cffff9040No payment seen.|r"
     if (b.back or 0) > 0 then lines[#lines + 1] = "|cffff6060You gave them " .. P.Money(b.back) .. "|r" end
     if P.Blocked(b.full or b.n) then lines[#lines + 1] = "|cffff6060On Don't sell to|r" end
     lines[#lines + 1] = "|cff999999Right-click: paid / not paid, don't sell to, take it off the ledger|r"
-    K.Tip(self, tostring(b.n) .. "  ›  " .. (b.d or "where to?") .. (b.fake and "  |cffffd100(test)|r" or ""), unpack(lines))
+    K.Tip(self, tostring(b.n) .. "  ›  " .. (b.d or "where to?") .. (b.fake and "  " .. AC() .. "(test)|r" or ""), unpack(lines))
 end
 local function CustomerMenu(self)
     local b = self.b
@@ -1184,16 +1184,21 @@ local function CustomerMenu(self)
     end
     ns.ShowMenu(self, tostring(b.n), items)
 end
+-- a heading (Inter SemiBold 11 in the accent) and a column's head (the same in grey)
 local function Heading(f, text, y)
-    local h = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    local h = f:CreateFontString(nil, "OVERLAY")
+    ns.Font(h, "semibold", 11)
+    h.wxFont = true
     h:SetPoint("TOPLEFT", f, "TOPLEFT", 18, y)
     h:SetText(text)
-    local E = ns.Kit.EDGE
-    h:SetTextColor(E[1], E[2], E[3])
+    h:SetTextColor(ns.C.accent[1], ns.C.accent[2], ns.C.accent[3])
     return h
 end
 local function Col(f, text, x, y, w, justify)
-    local c = f:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    local c = f:CreateFontString(nil, "OVERLAY")
+    ns.Font(c, "semibold", 11)
+    c.wxFont = true
+    c:SetTextColor(ns.C.muted[1], ns.C.muted[2], ns.C.muted[3])
     c:SetPoint("TOPLEFT", f, "TOPLEFT", x, y)
     c:SetWidth(w)
     c:SetJustifyH(justify or "LEFT")
@@ -1255,12 +1260,12 @@ local function BuildBook()
         r:SetPoint("TOPLEFT", list, "TOPLEFT", 0, -(i - 1) * CROW_H)
         r:SetPoint("TOPRIGHT", list, "TOPRIGHT", 0, -(i - 1) * CROW_H)
         r:RegisterForClicks("AnyUp")
-        r.bg = r:CreateTexture(nil, "BACKGROUND")
-        r.bg:SetAllPoints()
-        r.bg:SetColorTexture(1, 1, 1, i % 2 == 0 and 0.035 or 0.06)
-        local hl = r:CreateTexture(nil, "HIGHLIGHT")
-        hl:SetAllPoints()
-        hl:SetColorTexture(1, 1, 1, 0.12)
+        if i % 2 == 0 then   -- (every other row a little lighter, as before)
+            r.bg = ns.RoundBox(r, 4)
+            r.bg:Fill(ns.C.row[1], ns.C.row[2], ns.C.row[3], 0.45)
+        end
+        local hl = ns.RoundBox(r, 4, "HIGHLIGHT")
+        hl:Fill(1, 1, 1, 0.05)
         r.name = r:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
         r.name:SetPoint("LEFT", r, "LEFT", 6, 0)
         r.name:SetWidth(130)
@@ -1291,19 +1296,32 @@ local function BuildBook()
     f.none:SetText("No one yet. Players who ask for a portal show here, with what they paid.")
     f.more = f:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     f.more:SetPoint("TOPRIGHT", list, "BOTTOMRIGHT", -4, -2)
-    -- what happened: newest first
+    -- what happened: newest first (text tabs: the one shown in the text's colour, a line in the accent under it)
     local ly = -114 - CROWS * CROW_H - 18
+    local sep = f:CreateTexture(nil, "ARTWORK")
+    sep:SetColorTexture(ns.C.line[1], ns.C.line[2], ns.C.line[3], 1)
+    sep:SetHeight(1)
+    sep:SetPoint("TOPLEFT", f, "TOPLEFT", 18, ly - 14)
+    sep:SetPoint("TOPRIGHT", f, "TOPRIGHT", -18, ly - 14)
     f.view = "log"
     f.tabs = {}
     local tx = 18
-    for _, t in ipairs({ { "log", "WHAT HAPPENED" }, { "cash", "MONEY" }, { "block", "DON'T SELL TO" } }) do
+    for _, t in ipairs({ { "log", "WHAT HAPPENED", 96 }, { "cash", "MONEY", 44 }, { "block", "DON'T SELL TO", 92 } }) do
         local b = CreateFrame("Button", nil, f)
-        b.fs = b:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+        b.fs = b:CreateFontString(nil, "OVERLAY")
+        ns.Font(b.fs, "semibold", 11)
+        b.fs.wxFont = true
         b.fs:SetPoint("LEFT")
         b.fs:SetText(t[2])
-        b:SetSize((b.fs:GetStringWidth() or 90) + 4, 18)
+        local w = math.max(t[3], (tonumber(b.fs:GetStringWidth()) or 0) + 2)
+        b:SetSize(w, 18)
         b:SetPoint("TOPLEFT", f, "TOPLEFT", tx, ly + 3)
-        tx = tx + (b.fs:GetStringWidth() or 90) + 22
+        b.line = b:CreateTexture(nil, "OVERLAY")
+        b.line:SetColorTexture(ns.C.accent[1], ns.C.accent[2], ns.C.accent[3], 1)
+        b.line:SetHeight(2)
+        b.line:SetPoint("TOPLEFT", b, "BOTTOMLEFT", 0, 2)
+        b.line:SetPoint("TOPRIGHT", b, "BOTTOMRIGHT", 0, 2)
+        tx = tx + w + 20
         b.key = t[1]
         b:SetScript("OnClick", function(self) f.view = self.key; lTop = 0; P.BookRefresh() end)
         f.tabs[#f.tabs + 1] = b
@@ -1351,7 +1369,7 @@ function P.BookRefresh()
     win.state:SetText(not Mage() and "|cff999999For mages.|r"
         or P.on and ("|cff40ff40Selling|r – " .. P.OfferText()
             .. (Price() and ("  ·  " .. P.Money(Price()) .. " a portal") or "  ·  no price") .. "  ·  " .. Runes() .. " runes"
-            .. (Testing() and "  |cffffd100TEST – nothing is sent|r" or ""))
+            .. (Testing() and "  " .. AC() .. "TEST – nothing is sent|r" or ""))
         or "|cff999999Not selling now|r – Start selling below, /wx sell, or right-click the teleports button")
     -- today: ported, paid, not paid, waiting
     local list = Sorted()
@@ -1377,7 +1395,7 @@ function P.BookRefresh()
     if tr and not tr.closed then
         local e = Find(tr.name)
         local b = (e and e.b) or BookFind(tr.name)
-        win.trade:SetText("|cffffd100Trading with " .. Short(tr.name) .. "|r: "
+        win.trade:SetText(AC() .. "Trading with " .. Short(tr.name) .. "|r: "
             .. ((tr.money or 0) > 0 and ("+" .. P.Money(tr.money)) or "no gold yet")
             .. ((tr.gave or 0) > 0 and ("  |cffff6060-" .. P.Money(tr.gave) .. " from you|r") or "")
             .. "  ·  " .. (b and ((b.d and ("a buyer, " .. b.d) or "a buyer") .. (b.cast and " – ported" or " – no portal yet")
@@ -1392,10 +1410,10 @@ function P.BookRefresh()
         local b = list[cTop + i]
         r.b = b
         if b then
-            r.name:SetText((b.fake and "|cffffd100" or "|cffffffff") .. tostring(b.n) .. "|r  |cff9d9d9d" .. Clock(b.t0) .. "|r")
-            r.town:SetText(b.d and ("|cffffd100" .. b.d .. "|r") or "|cff999999where to?|r")
+            r.name:SetText((b.fake and AC() or "|cffffffff") .. tostring(b.n) .. "|r  |cff9d9d9d" .. Clock(b.t0) .. "|r")
+            r.town:SetText(b.d and tostring(b.d) or "|cff999999where to?|r")
             r.st:SetText(P.Status(b))
-            r.paid:SetText((b.c or 0) > 0 and ("|cffffd100" .. P.Money(b.c) .. "|r") or b.mark and "|cffffd100yes|r"
+            r.paid:SetText((b.c or 0) > 0 and (AC() .. P.Money(b.c) .. "|r") or b.mark and AC() .. "yes|r"
                 or (b.cast and "|cffff5050–|r" or "|cff9d9d9d–|r"))
             r:Show()
         else
@@ -1406,9 +1424,12 @@ function P.BookRefresh()
     local below = #list - cTop - CROWS
     win.more:SetText((cTop > 0 or below > 0) and (("%d–%d of %d · wheel"):format(cTop + 1, math.min(#list, cTop + CROWS), #list)) or "")
     -- the lower part: what happened, the money, your Don't sell to
-    local E = ns.Kit.EDGE
+    local C = ns.C
     for _, tb in ipairs(win.tabs) do
-        if tb.key == win.view then tb.fs:SetTextColor(E[1], E[2], E[3]) else tb.fs:SetTextColor(0.5, 0.5, 0.5) end
+        local on = tb.key == win.view
+        local c = on and C.text or C.muted
+        tb.fs:SetTextColor(c[1], c[2], c[3])
+        tb.line:SetShown(on)
     end
     local lines = P.LowerLines(win.view)
     lTop = math.min(lTop, math.max(0, #lines - LROWS))
@@ -1431,13 +1452,13 @@ function P.LowerLines(view)
             if Day(v.t) == today then if c > 0 then tin = tin + c else tout = tout - c end end
         end
         local function Net(a, b) local n = a - b return (n >= 0 and "|cff40ff40+" or "|cffff6060-") .. P.Money(math.abs(n)) .. "|r" end
-        out[1] = ("Today: |cffffd100+%s|r in · |cffff6060-%s|r out · %s"):format(P.Money(tin), P.Money(tout), Net(tin, tout))
-        out[2] = ("All: |cffffd100+%s|r in · |cffff6060-%s|r out · %s"):format(P.Money(ain), P.Money(aout), Net(ain, aout))
+        out[1] = ("Today: " .. AC() .. "+%s|r in · |cffff6060-%s|r out · %s"):format(P.Money(tin), P.Money(tout), Net(tin, tout))
+        out[2] = ("All: " .. AC() .. "+%s|r in · |cffff6060-%s|r out · %s"):format(P.Money(ain), P.Money(aout), Net(ain, aout))
         for i = #cash, 1, -1 do
             local v = cash[i]
             local c = v.c or 0
             out[#out + 1] = "|cff9d9d9d" .. (date and tostring(date("%d.%m %H:%M", v.t or 0)) or "") .. "|r  "
-                .. (c > 0 and ("|cffffd100+" .. P.Money(c) .. "|r") or ("|cffff6060-" .. P.Money(-c) .. "|r"))
+                .. (c > 0 and (AC() .. "+" .. P.Money(c) .. "|r") or ("|cffff6060-" .. P.Money(-c) .. "|r"))
                 .. "  " .. tostring(v.n or "") .. (v.x and ("  |cff9d9d9d– " .. v.x .. "|r") or "")
         end
         if #cash == 0 then out[3] = "|cff999999No gold in or out yet – trades with buyers and Runes of Portals bought show here.|r" end
@@ -1493,7 +1514,6 @@ end
 -- ---------------------------------------------------------------- Settings > Portal seller
 function ns.BuildSellSettings()
     local K = ns.Kit
-    local EDGE = K.EDGE
     local page = CreateFrame("Frame", "WatchXSellOptions", UIParent)
     page:Hide()
     local L = 20
@@ -1524,7 +1544,8 @@ function ns.BuildSellSettings()
         local e = CreateFrame("EditBox", nil, page, "InputBoxTemplate")
         e:SetSize(w, 20)
         e:SetAutoFocus(false)
-        e.hint = e:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+        e.hint = e:CreateFontString(nil, "OVERLAY")
+        e.hint:SetFontObject(ns.FontObj("GameFontDisableSmall"))
         e.hint:SetPoint("LEFT", e, "LEFT", 2, 0)
         e.hint:SetText(hintText or "")
         e:SetScript("OnTextChanged", function(self) self.hint:SetShown((self:GetText() or "") == "") end)
@@ -1533,15 +1554,16 @@ function ns.BuildSellSettings()
     end
     check("Portal seller", "Start selling each time you play, with the button below, /wx sell or a right-click on the teleports button",
         "sellOn", true, function() if not Opt("sellOn", true) then P.SetSelling(false, true) end; P.Refresh() end)
-    local go = K.Button(page, "Start selling", 120, 22, function() P.Toggle() end)
-    go:SetPoint("TOPLEFT", page, "TOPLEFT", L + 4, y - 2)
-    local ledger = K.Button(page, "The ledger", 100, 22, function() P.ShowBook(true) end)
-    ledger:SetPoint("LEFT", go, "RIGHT", 8, 0)
+    -- selling now or not on the left, Start selling and the ledger on the right
+    local right, state, goH, cy = ns.CtrlRow(page, L - 4, y + 2, "", nil, 238)
+    state:SetFontObject(ns.FontObj("GameFontHighlightSmall"))
+    local ledger = K.Button(page, "The ledger", 110, 26, function() P.ShowBook(true) end)
+    ledger:SetPoint("TOPRIGHT", page, "TOPLEFT", right, cy)
     ledger:SetScript("OnEnter", function(self) K.Tip(self, "The ledger", "Who's waiting for a portal, who paid, and every trade, invite and whisper.", "|cff999999/wx sell log|r") end)
     ledger:SetScript("OnLeave", GameTooltip_Hide)
-    local state = page:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    state:SetPoint("LEFT", ledger, "RIGHT", 10, 0)
-    y = y - 34
+    local go = K.Button(page, "Start selling", 120, 26, function() P.Toggle() end)
+    go:SetPoint("RIGHT", ledger, "LEFT", -8, 0)
+    y = y - goH - 4
     check("Whisper and invite automatically", "Whispers your price and where you are, and invites them. Only for portals you know, one whisper per player in 5 minutes",
         "sellAuto", true)
     check("Open the ledger when you start", "Opens it each time you start selling. Off, the book on the panel opens it",
@@ -1550,14 +1572,31 @@ function ns.BuildSellSettings()
         function() P.Refresh() end)
     heading("SOUNDS")
     check("A sound for a new request", "Plays the whisper sound when someone new asks", "sellSound", true)
+    -- a sound each: the list, and a button to hear it, on the right
     for _, s in ipairs({ { "sellInvite", "Someone invites you" }, { "sellJoin", "Someone joins your group" } }) do
-        local b = ns.SoundRow(page, L + 4, 240, y, s[1], s[2], "While you sell")
+        local kind = s[1]
+        local right2, _, rowH, cy2 = ns.CtrlRow(page, L - 4, y + 2, s[2], "While you sell", 180)
+        local play = K.Button(page, ">", 26, 26, function() ns.TrySound(ns.SoundChoice(kind)) end)
+        play:SetPoint("TOPRIGHT", page, "TOPLEFT", right2, cy2)
+        play:SetScript("OnEnter", function(self) K.Tip(self, "Play it", s[2]) end)
+        play:SetScript("OnLeave", GameTooltip_Hide)
+        local b = K.Button(page, "", 148, 26)
+        b:SetPoint("TOPRIGHT", play, "TOPLEFT", -6, 0)
+        function b.Paint()
+            local cur = ns.SoundChoice(kind)
+            ns.DropText(b, cur == "off" and "|cff808080Off|r" or ns.SoundLabel(cur))
+        end
+        b:SetScript("OnClick", function(self) ns.ToggleSoundMenu(self, kind, b.Paint) end)
+        b.Paint()
         refresh[#refresh + 1] = b.Paint
-        y = y - 27
+        y = y - rowH
     end
     heading("PRICE")
-    local price = box(90, "e.g. 1g")
-    price:SetPoint("TOPLEFT", page, "TOPLEFT", L + 10, y)
+    -- (the box on the right; what the rune costs, and so what you keep, on the left)
+    local rightP, priceName, priceH, cyP = ns.CtrlRow(page, L - 4, y + 2, "Your price",
+        "The rune's price shows once you visit a rune vendor. Leave it empty for no price", 120)
+    local price = box(112, "e.g. 1g")
+    price:SetPoint("TOPRIGHT", page, "TOPLEFT", rightP - 2, cyP - 3)
     local function setPrice()
         local c = P.ParseMoney(price:GetText())
         db().sellPrice = c
@@ -1567,14 +1606,11 @@ function ns.BuildSellSettings()
     end
     price:SetScript("OnEnterPressed", setPrice)
     price:SetScript("OnEditFocusLost", setPrice)
-    local ph = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-    ph:SetPoint("LEFT", price, "RIGHT", 12, 0)
-    ph:SetWidth(470)
-    ph:SetJustifyH("LEFT")
-    y = y - 32
+    local ph = priceName.hint   -- (what's under Your price: rewritten once the rune's price is known)
+    y = y - priceH
     heading("EXTRA REQUEST WORDS")
-    local words = box(420, "e.g. need a ride, mage taxi")
-    words:SetPoint("TOPLEFT", page, "TOPLEFT", L + 10, y)
+    local words = box(574, "e.g. need a ride, mage taxi")   -- (as wide as the row: to where the switches end)
+    words:SetPoint("TOPLEFT", page, "TOPLEFT", L + 6, y - 3)
     local function setWords()
         local t = ns.Trim and ns.Trim(words:GetText() or "") or (words:GetText() or "")
         db().sellWords = t ~= "" and t or nil
@@ -1583,17 +1619,19 @@ function ns.BuildSellSettings()
     words:SetScript("OnEnterPressed", setWords)
     words:SetScript("OnEditFocusLost", setWords)
     local wh = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-    wh:SetPoint("TOPLEFT", words, "BOTTOMLEFT", -6, -4)
+    wh:SetPoint("TOPLEFT", page, "TOPLEFT", L, y - 34)
+    wh:SetWidth(588)
     wh:SetText("WatchX already knows \"WTB port to IF\", \"LF mage SW\" and \"need a portal\". Add other ways people ask here.\n"
         .. "Put a comma between them. A line with one of them is a request, town or not. Leave it empty for just the known ones.")
     wh:SetJustifyH("LEFT")
     wh:SetSpacing(2)
-    y = y - 60
+    y = y - 34 - 64
     heading("DON'T SELL TO")
-    local who = box(130, "Name")
-    who:SetPoint("TOPLEFT", page, "TOPLEFT", L + 10, y)
-    local why = box(220, "Why (only you see it)")
-    why:SetPoint("LEFT", who, "RIGHT", 12, 0)
+    -- (the name and why on the left, Add where the switches end)
+    local who = box(150, "Name")
+    who:SetPoint("TOPLEFT", page, "TOPLEFT", L + 6, y - 3)
+    local why = box(338, "Why (only you see it)")
+    why:SetPoint("LEFT", who, "RIGHT", 14, 0)
     local function add()
         local n = who:GetText() or ""
         if n:match("%S") then P.SetBlocked(n, why:GetText()) end
@@ -1601,23 +1639,23 @@ function ns.BuildSellSettings()
     end
     who:SetScript("OnEnterPressed", add)
     why:SetScript("OnEnterPressed", add)
-    local addB = K.Button(page, "Add", 60, 22, add)
-    addB:SetPoint("LEFT", why, "RIGHT", 10, 0)
-    y = y - 30
+    local addB = K.Button(page, "Add", 70, 26, add)
+    addB:SetPoint("TOPRIGHT", page, "TOPLEFT", L + 592, y)
+    y = y - 36
     local blockTop = y
     local blockRows, blockEmpty = {}, page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     blockEmpty:SetText("No one yet. Players on this list are never listed, whispered or invited.")
     local salesHead = ns.SectionHead(page, nil, nil, "SALES")
     local sales = page:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-    sales:SetWidth(600)
+    sales:SetWidth(588)
     sales:SetJustifyH("LEFT")
     sales:SetSpacing(3)
-    local help = page:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    help:SetWidth(600)
+    local helpHead = ns.SectionHead(page, nil, nil, "HOW IT WORKS")
+    local help = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    help:SetWidth(588)
     help:SetJustifyH("LEFT")
     help:SetSpacing(4)
     help:SetText(table.concat({
-        "|cffffd100HOW IT WORKS|r",
         "While you sell, WatchX reads say, yell, whispers and your channels. A line like \"WTB port to IF\" or \"LF mage SW\" "
             .. "is a request, another mage's \"WTS portals\" isn't. Nothing is read inside instances.",
         "The panel lists them. Click one to cast your portal to their town. Right-click to invite them, whisper the price "
@@ -1628,7 +1666,7 @@ function ns.BuildSellSettings()
             .. "notes what they paid. You always accept trades yourself.",
         "The ledger is the book on the panel, or /wx sell log. It shows each buyer, where to, how far it got and what they "
             .. "paid. Red means ported but not paid, gold means paid but no portal yet. Right-click a buyer to mark them paid.",
-        "|cffffd100/wx sell|r starts or stops selling, |cffffd100/wx sell log|r opens the ledger and |cffffd100/wx sell test|r "
+        AC() .. "/wx sell|r starts or stops selling, " .. AC() .. "/wx sell log|r opens the ledger and " .. AC() .. "/wx sell test|r "
             .. "adds a pretend buyer.",
     }, "\n"))
     function ns.RefreshSellPage()
@@ -1656,29 +1694,31 @@ function ns.BuildSellSettings()
         local yy = blockTop
         for i, k in ipairs(keys) do
             local r = blockRows[i]
-            if not r then
+            if not r then   -- (a row: the name and why on the left, Remove where the switches end)
                 r = CreateFrame("Frame", nil, page)
-                r:SetSize(560, 24)
-                r.text = r:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-                r.text:SetPoint("LEFT", r, "LEFT", 0, 0)
-                r.btn = K.Button(r, "Remove", 80, 20, function() if r.key then P.SetBlocked(r.key, false) end end)
+                r:SetSize(596, 30)
+                r.text = r:CreateFontString(nil, "OVERLAY")
+                r.text:SetFontObject(ns.FontObj("GameFontHighlight"))
+                r.text:SetPoint("LEFT", r, "LEFT", 4, 0)
+                r.text:SetWidth(480); r.text:SetJustifyH("LEFT"); r.text:SetWordWrap(false)
+                r.btn = K.Button(r, "Remove", 90, 24, function() if r.key then P.SetBlocked(r.key, false) end end)
                 r.btn:SetPoint("RIGHT", r, "RIGHT", 0, 0)
                 blockRows[i] = r
             end
             local b = P.Block()[k]
             r.key = k
-            r.text:SetText((b.name or k) .. (b.why and ("  |cff9d9d9d" .. b.why .. "|r") or ""))
+            r.text:SetText((b.name or k) .. (b.why and ("  |cff98a1ac" .. b.why .. "|r") or ""))
             r:ClearAllPoints()
-            r:SetPoint("TOPLEFT", page, "TOPLEFT", L + 10, yy)
+            r:SetPoint("TOPLEFT", page, "TOPLEFT", L - 4, yy)
             r:Show()
-            yy = yy - 26
+            yy = yy - 30
         end
         blockEmpty:ClearAllPoints()
-        blockEmpty:SetPoint("TOPLEFT", page, "TOPLEFT", L + 10, yy - 2)
+        blockEmpty:SetPoint("TOPLEFT", page, "TOPLEFT", L, yy - 2)
         blockEmpty:SetShown(#keys == 0)
         if #keys == 0 then yy = yy - 20 end
         -- sales
-        yy = yy - 14
+        yy = yy - 22
         salesHead:ClearAllPoints()
         salesHead:SetPoint("TOPLEFT", page, "TOPLEFT", L, yy)
         yy = yy - 22
@@ -1693,17 +1733,21 @@ function ns.BuildSellSettings()
         for i = #log, math.max(1, #log - 7), -1 do
             local s = log[i]
             lines[#lines + 1] = ("|cffaaaaaa%s|r  %s to %s  %s"):format(date and date("%d.%m %H:%M", s.t) or "", s.n or "?", s.d or "?",
-                (s.c or 0) > 0 and ("|cffffd100" .. P.Money(s.c) .. "|r") or "|cff999999no trade seen|r")
+                (s.c or 0) > 0 and (AC() .. P.Money(s.c) .. "|r") or "|cff999999no trade seen|r")
         end
         if #log == 0 then lines[#lines + 1] = "|cff999999None yet.|r" end
         sales:SetText(table.concat(lines, "\n"))
         sales:ClearAllPoints()
-        sales:SetPoint("TOPLEFT", page, "TOPLEFT", L + 10, yy)
-        yy = yy - #lines * 16 - 16
+        sales:SetPoint("TOPLEFT", page, "TOPLEFT", L, yy)
+        yy = yy - #lines * 16 - 22
+        helpHead:ClearAllPoints()
+        helpHead:SetPoint("TOPLEFT", page, "TOPLEFT", L, yy)
+        yy = yy - 22
         help:ClearAllPoints()
-        help:SetPoint("TOPLEFT", page, "TOPLEFT", L + 4, yy)
-        page.contentH = -yy + 200
+        help:SetPoint("TOPLEFT", page, "TOPLEFT", L, yy)
+        page.contentH = -yy + 22 + math.max(230, tonumber(help:GetStringHeight()) or 0) + 24
         if page:GetHeight() < page.contentH then page:SetHeight(page.contentH) end   -- (grown: it scrolls that far now)
+        if ns.PageCards then ns.PageCards(page) end   -- (the lists grew or shrank: the cards with them)
     end
     page:SetScript("OnShow", ns.RefreshSellPage)
     page.contentH = 900

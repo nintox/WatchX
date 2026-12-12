@@ -378,7 +378,8 @@ check("|Haddon:WatchX:copy:" in t, "each line's time: a link to copy it")
 ex('W.LinkClick(WatchXWhispers.msg, "addon:WatchX:copy:1", "", "LeftButton")')
 c = ev('WatchXChatCopyText:GetText()')
 check(ev('WatchXChatCopy:IsShown()') and "ready for ZF?" in c and "[42:Ane Lys]: " in c and "|" not in c and "\n" not in c, "a click on a time: that line in a box to copy, as plain words (%s)" % c)
-check(ev('W.mark') == 1 and "|cffffd100» " in ev('talk()') and ev('select(2, WatchXChatCopy:GetSize())') == 120, "…the line marked in the talk (gold, an arrow), the box small")
+ACC = ev('(function() local a = NS.C.accent return ("|cff%02x%02x%02x"):format(a[1] * 255, a[2] * 255, a[3] * 255) end)()')
+check(ev('W.mark') == 1 and (ACC + "» ") in ev('talk()') and ev('select(2, WatchXChatCopy:GetSize())') == 120, "…the line marked in the talk (the look's accent, an arrow), the box small")
 ex('IsControlKeyDown = function() return true end; WatchXChatCopyText:GetScript("OnKeyDown")(WatchXChatCopyText, "C"); IsControlKeyDown = function() return false end')
 check("Copied" in ev('WatchXChatCopy.hint:GetText()'), "…Ctrl+C: \"Copied\"")
 ex('tick(1)')
@@ -447,28 +448,29 @@ ex('InCombatLockdown = function() return false end; fire("PLAYER_REGEN_ENABLED")
 check(ev('OVR.ENTER') == "WatchXChatEnter", "…after it: Enter the line's")
 ex('WatchXWhispers:Hide(); W.Open("Kari-Heal", true)')
 check(ev('FOCUS == WatchXWhispersInput'), "/wx w Name (to write to them): the line at once")
-# writing: the line in the talk's colour – its edge thick and bright, the bar tinted, your words in it; else quiet
+# writing: the line in the talk's colour – its edge bright, the field tinted, your words in it; else quiet
 ex('''methods.SetColorTexture = function(self, r, g, b, a) self.__ct = { r, g, b, a } end
 methods.SetTextColor = function(self, r, g, b, a) self.__tc = { r, g, b, a } end
 local i = WatchXWhispersInput; i:SetText(""); i:GetScript("OnEditFocusGained")(i)''')
 def col(x): return [round(v, 2) for v in ev('(function() local c = %s return { c[1], c[2], c[3], c[4] or 1 } end)()' % x).values()]
-check(ev('WatchXWhispers.bar.glow:IsShown()') and col('WatchXWhispers.bar.glow.__ct') == [1, 0.5, 1, 0.22],
-      "writing to Kari: the bar tinted a whisper's pink (%s)" % col('WatchXWhispers.bar.glow.__ct'))
-check(col('WatchXWhispers.bar.edges[1].__ct') == [1, 0.5, 1, 1] and ev('WatchXWhispers.bar.edges[1]:GetHeight()') == 2 and ev('WatchXWhispers.bar.edges[3]:GetWidth()') == 2,
-      "…its edge pink, bright and thick")
+GLOW, EDGE = 'WatchXWhispers.bar.glow.fill[1].__vc', 'WatchXWhispers.bar.edges[%d].__vc'
+check(not ev('WatchXWhispers.bar.glow.hidden') and col(GLOW) == [1, 0.5, 1, 0.12],
+      "writing to Kari: the field tinted a whisper's pink (%s)" % col(GLOW))
+check(col(EDGE % 1) == [1, 0.5, 1, 1] and col(EDGE % 8) == [1, 0.5, 1, 1], "…its edge pink and bright, all round")
 check(col('WatchXWhispersInput.__tc')[:3] == [1, 0.5, 1] and ev('WatchXWhispersInput.live:IsShown()') and "Writing" in ev('WatchXWhispersInput.live:GetText()'),
       "…your words pink, \"Writing – Enter sends\" on the empty line")
 ex('local i = WatchXWhispersInput; i:SetText("hi"); i:GetScript("OnTextChanged")(i)')
 check(not ev('WatchXWhispersInput.live:IsShown()'), "…a word in it: that gone")
 ex('W.sel = W.GUILD; W.Paint()')
-check(col('WatchXWhispers.bar.glow.__ct') == [0.25, 1, 0.25, 0.22] and col('WatchXWhispers.bar.edges[2].__ct') == [0.25, 1, 0.25, 1], "…your guild's chat while writing: its green")
+check(col(GLOW) == [0.25, 1, 0.25, 0.12] and col(EDGE % 2) == [0.25, 1, 0.25, 1], "…your guild's chat while writing: its green")
 ex('W.sel = "BN:Mona#1234"; W.Paint()')
-check(col('WatchXWhispers.bar.glow.__ct')[:3] == [0, 1, 0.96], "…a Battle.net friend: Battle.net's blue")
+check(col(GLOW)[:3] == [0, 1, 0.96], "…a Battle.net friend: Battle.net's blue")
 ex('local i = WatchXWhispersInput; i:SetText(""); FOCUS = nil; i:GetScript("OnEditFocusLost")(i)')
-check(not ev('WatchXWhispers.bar.glow:IsShown()') and col('WatchXWhispers.bar.edges[1].__ct')[3] == 0.35
-      and ev('WatchXWhispers.bar.edges[1]:GetHeight()') == 1 and ev('WatchXWhispers.bar.edges[4]:GetWidth()') == 1
-      and col('WatchXWhispersInput.__tc')[:3] == [1, 1, 1] and not ev('WatchXWhispersInput.live:IsShown()'),
-      "Enter (the keys back): the bar quiet again – a thin dim edge, white words")
+FE = [round(v, 2) for v in ev('NS.C.fieldEdge').values()] + [1]
+TX = [round(v, 2) for v in ev('NS.C.text').values()]
+check(ev('WatchXWhispers.bar.glow.hidden') and col(EDGE % 1) == FE and col(EDGE % 6) == FE
+      and col('WatchXWhispersInput.__tc')[:3] == TX and not ev('WatchXWhispersInput.live:IsShown()'),
+      "Enter (the keys back): the field quiet again – its own dim edge, plain words")
 ex('methods.SetColorTexture = nil; methods.SetTextColor = nil; W.sel = "Kari-Heal"')
 ex('WatchXWhispersInput:ClearFocus(); WatchXWhispers:Hide(); W.Open()')
 tipped = ev('(function() local got; local o = GameTooltip.SetHyperlink; GameTooltip.SetHyperlink = function(self, l) got = l end; WatchXWhispers.msg:GetScript("OnHyperlinkEnter")(WatchXWhispers.msg, "item:19019", "x"); GameTooltip.SetHyperlink = o; return got end)()')

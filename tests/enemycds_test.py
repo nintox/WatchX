@@ -194,7 +194,8 @@ P.cdTimes.Blind:GetScript("OnClick")(P.cdTimes.Blind); StaticPopup_Show = oShow'
 check(ev('SHOWN') == "WATCHX_ENEMYCD_TIME:Blind:5m:Blind", "click its time: your own? " + str(ev('SHOWN')))
 ex('''POP = { data = "Blind", editBox = CreateFrame("EditBox") }
 POP.editBox:SetText("3m30"); R1 = StaticPopupDialogs.WATCHX_ENEMYCD_TIME.OnAccept(POP, "Blind")''')
-check(ev('B.OwnTime("Blind")') == 210 and "3m30s" in ev('P.cdTimes.Blind.text:GetText()') and "ffd100" in ev('P.cdTimes.Blind.text:GetText()'), "3m30: yours, in gold – " + ev('P.cdTimes.Blind.text:GetText()'))
+ACC = ev('(function() local A = NS.C.accent return ("%02x%02x%02x"):format(math.floor(A[1] * 255 + 0.5), math.floor(A[2] * 255 + 0.5), math.floor(A[3] * 255 + 0.5)) end)()')
+check(ev('B.OwnTime("Blind")') == 210 and "3m30s" in ev('P.cdTimes.Blind.text:GetText()') and ACC in ev('P.cdTimes.Blind.text:GetText()'), "3m30: yours, in the accent – " + ev('P.cdTimes.Blind.text:GetText()'))
 ex('POP.editBox:SetText("soon"); R2 = StaticPopupDialogs.WATCHX_ENEMYCD_TIME.OnAccept(POP, "Blind")')
 check(ev('R2') is True and ev('B.OwnTime("Blind")') == 210, "…one it can't read: kept open, nothing changed")
 ex('POP.editBox:SetText(""); StaticPopupDialogs.WATCHX_ENEMYCD_TIME.OnAccept(POP, "Blind")')

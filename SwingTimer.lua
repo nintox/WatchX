@@ -703,30 +703,17 @@ function ns.BuildSwingSettings()
         y = y - rowH
     end
     local function stepper(label, hint, key, default, step, lo, hi, fmt)
-        local lab = page:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-        lab:SetPoint("TOPLEFT", page, "TOPLEFT", L + 4, y - 4)
-        lab:SetText(label)
-        local val = page:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+        local right, _, rowH, cy = ns.CtrlRow(page, L - 4, y + 2, label, hint, 108)
         local function get() return tonumber(db()[key]) or default end
-        local function go(d)
-            local v = math.max(lo, math.min(hi, get() + d))
+        local st = ns.Stepper(page, function(d)
+            local v = math.max(lo, math.min(hi, get() + d * step))
             db()[key] = math.floor(v * 100 + 0.5) / 100
             if key == "swingScale" and box then box:SetScale(ClampScale(db().swingScale)) end
             changed()
-        end
-        local minus = FlatButton(page, "-", 24, 20, function() go(-step) end)
-        minus:SetPoint("TOPLEFT", page, "TOPLEFT", CTRL, y - 1)
-        val:SetPoint("LEFT", minus, "RIGHT", 2, 0)
-        val:SetWidth(48)
-        local plus = FlatButton(page, "+", 24, 20, function() go(step) end)
-        plus:SetPoint("LEFT", val, "RIGHT", 2, 0)
-        if hint then
-            local h = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-            h:SetPoint("LEFT", plus, "RIGHT", 10, 0)
-            h:SetText(hint)
-        end
-        refresh[#refresh + 1] = function() val:SetText(fmt(get())) end
-        y = y - 27
+        end)
+        st:SetPoint("TOPRIGHT", page, "TOPLEFT", right, cy)
+        refresh[#refresh + 1] = function() st.val:SetText(fmt(get())) end
+        y = y - rowH
     end
     -- a colour: a swatch to click (the game's colour picker)
     local function Pick(key)
@@ -737,24 +724,15 @@ function ns.BuildSwingSettings()
         end)
     end
     local function swatch(label, key, x)
-        local b = CreateFrame("Button", nil, page)
-        b:SetSize(44, 18)
-        b:SetPoint("TOPLEFT", page, "TOPLEFT", x + 110, y)
-        local edge = b:CreateTexture(nil, "BACKGROUND")
-        edge:SetAllPoints()
-        edge:SetColorTexture(EDGE[1], EDGE[2], EDGE[3], 0.9)
-        local fill = b:CreateTexture(nil, "ARTWORK")
-        fill:SetPoint("TOPLEFT", 2, -2); fill:SetPoint("BOTTOMRIGHT", -2, 2)
-        local hl = b:CreateTexture(nil, "HIGHLIGHT")
-        hl:SetAllPoints()
-        hl:SetColorTexture(1, 1, 1, 0.2)
+        local b = ns.Swatch(page, 26)
+        b:SetPoint("TOPLEFT", page, "TOPLEFT", x + 92, y - 2)
         b:SetScript("OnClick", function() Pick(key) end)
         b:SetScript("OnEnter", function(self) Tip(self, label, "Click to pick a colour") end)
         b:SetScript("OnLeave", GameTooltip_Hide)
         local lab = page:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-        lab:SetPoint("TOPLEFT", page, "TOPLEFT", x + 4, y - 2)
+        lab:SetPoint("TOPLEFT", page, "TOPLEFT", x, y - 8)
         lab:SetText(label)
-        refresh[#refresh + 1] = function() local c = Color(key); fill:SetColorTexture(c[1], c[2], c[3], 1) end
+        refresh[#refresh + 1] = function() local c = Color(key); b:Paint(c[1], c[2], c[3]) end
     end
 
     heading("SHOW")
@@ -766,45 +744,45 @@ function ns.BuildSwingSettings()
     check("Names on the bars", "Swing, Main hand, Off hand or Wand on each bar", "swingNames", true)
     check("Seconds left on the bars", nil, "swingTime", true)
     heading("LOOK")
-    refresh[#refresh + 1] = ns.BarFontRow(page, L + 4, CTRL, y); y = y - 27   -- (one font for all the bars)
+    do local fn, h = ns.BarFontRow(page, L + 4, CTRL, y); refresh[#refresh + 1] = fn; y = y - h end   -- (one font for all the bars)
     do
         local NAMES = { gold = "Gold", thin = "Thin", none = "None" }
-        local lab = page:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-        lab:SetPoint("TOPLEFT", page, "TOPLEFT", L + 4, y - 4)
-        lab:SetText("Frame")
-        local b = FlatButton(page, "", 98, 20)
-        b:SetPoint("TOPLEFT", page, "TOPLEFT", CTRL, y - 1)
+        local right, _, rowH, cy = ns.CtrlRow(page, L - 4, y + 2, "Frame", "The edge round the bars", 180)
+        local b = FlatButton(page, "", 180, 26)
+        b:SetPoint("TOPRIGHT", page, "TOPLEFT", right, cy)
         ns.PickButton(b, "Frame", { { "gold", NAMES.gold }, { "thin", NAMES.thin }, { "none", NAMES.none } }, FrameStyle, function(v) db().swingFrame = v; changed() end)
-        local h = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-        h:SetPoint("LEFT", b, "RIGHT", 10, 0)
-        h:SetText("The edge round the bars")
         refresh[#refresh + 1] = function() b.Paint() end
-        y = y - 27
+        y = y - rowH
     end
     check("Flat colour", "A plain fill instead of the game's shiny bar", "swingFlat", false)
-    swatch("Main hand", "mh", L); swatch("Off hand", "oh", L + 200); y = y - 26
-    swatch("Wand", "Wand", L); swatch("Auto Shot", "Auto Shot", L + 200); y = y - 30
-    local reset = Button(page, "Normal colours", 130, 22, function() db().swingColors = nil; changed() end)
-    reset:SetPoint("TOPLEFT", page, "TOPLEFT", L, y)
-    y = y - 30
+    do
+        local right, _, rowH, cy = ns.CtrlRow(page, L - 4, y + 2, "Colours", "Click one below to pick it", 130)
+        local reset = Button(page, "Normal colours", 130, 26, function() db().swingColors = nil; changed() end)
+        reset:SetPoint("TOPRIGHT", page, "TOPLEFT", right, cy)
+        y = y - rowH
+    end
+    swatch("Main hand", "mh", L); swatch("Off hand", "oh", L + 150); swatch("Wand", "Wand", L + 300)
+    swatch("Auto Shot", "Auto Shot", L + 450); y = y - 38
     heading("SIZE")
     stepper("Width", "100 to 400", "swingWidth", 220, 20, 100, 400, function(v) return tostring(math.floor(v)) end)
     stepper("Height", "8 to 30", "swingHeight", 14, 2, 8, 30, function(v) return tostring(math.floor(v)) end)
     stepper("Size", "Or scroll on it while bars are unlocked", "swingScale", 1, 0.1, 0.6, 3, function(v) return Pct(v) end)
-    y = y - 6
-    local test = Button(page, "Test", 80, 22, function() ns.SwingDemo() end)
-    test:SetPoint("TOPLEFT", page, "TOPLEFT", L, y)
-    local th = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-    th:SetPoint("LEFT", test, "RIGHT", 10, 0)
-    th:SetText("Plays 12 seconds of swings and wand shots. Move them with Unlock bars at the top")
-    y = y - 40
-    local help = page:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-    help:SetPoint("TOPLEFT", page, "TOPLEFT", L, y)
-    help:SetWidth(600)
+    do
+        local right, _, rowH, cy = ns.CtrlRow(page, L - 4, y + 2, "Test",
+            "Plays 12 seconds of swings and wand shots. Move them with Unlock bars at the top", 90)
+        local test = Button(page, "Test", 90, 26, function() ns.SwingDemo() end)
+        test:SetPoint("TOPRIGHT", page, "TOPLEFT", right, cy)
+        y = y - rowH
+    end
+    heading("HOW IT KNOWS")
+    local help = page:CreateFontString(nil, "OVERLAY")
+    help:SetFontObject(ns.FontObj("GameFontHighlight"))   -- (Inter now: its height right as it's measured)
+    help.wxFont = true
+    help:SetPoint("TOPLEFT", page, "TOPLEFT", L, y - 2)
+    help:SetWidth(592)
     help:SetJustifyH("LEFT")
     help:SetSpacing(4)
     help:SetText(table.concat({
-        "|cffffd100HOW IT KNOWS|r",
         "WoW Forever tells addons when each of your swings and shots goes off and how long the next one takes, "
             .. "with haste and parries counted. The bars run on that, so they're exact. The game's own swing bar "
             .. "shows the same thing, so WatchX hides it while its bars are on. Turn off Hide the game's swing bar "

@@ -1260,7 +1260,6 @@ ns.ResDemo = R.Demo
 -- ---------------------------------------------------------------- its settings page
 function ns.BuildResourceSettings()
     local K = ns.Kit
-    local EDGE = K.EDGE
     local page = CreateFrame("Frame", "WatchXResourceOptions", UIParent)
     page:Hide()
     local L, CTRL = 20, 220
@@ -1288,39 +1287,31 @@ function ns.BuildResourceSettings()
         y = y - rowH
     end
     local function stepper(lab, hint, key, default, step, lo, hi, fmt)
-        local l = page:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-        l:SetPoint("TOPLEFT", page, "TOPLEFT", L + 4, y - 4)
-        l:SetText(lab)
-        local val = page:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+        local right, _, rowH, cy = ns.CtrlRow(page, L - 4, y + 2, lab, hint, 108)
         local function get() return tonumber(db()[key]) or default end
-        local function go(dv) db()[key] = math.floor(math.max(lo, math.min(hi, get() + dv)) * 100 + 0.5) / 100; changed() end
-        local minus = K.Button(page, "-", 24, 20, function() go(-step) end)
-        minus:SetPoint("TOPLEFT", page, "TOPLEFT", CTRL, y - 1)
-        val:SetPoint("LEFT", minus, "RIGHT", 2, 0)
-        val:SetWidth(48)
-        local plus = K.Button(page, "+", 24, 20, function() go(step) end)
-        plus:SetPoint("LEFT", val, "RIGHT", 2, 0)
-        local h = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-        h:SetPoint("LEFT", plus, "RIGHT", 10, 0)
-        h:SetText(hint)
-        refresh[#refresh + 1] = function() val:SetText(fmt and fmt(get()) or tostring(get())) end
-        y = y - 27
+        local st = ns.Stepper(page, function(d)
+            db()[key] = math.floor(math.max(lo, math.min(hi, get() + d * step)) * 100 + 0.5) / 100
+            changed()
+        end)
+        st:SetPoint("TOPRIGHT", page, "TOPLEFT", right, cy)
+        refresh[#refresh + 1] = function() st.val:SetText(fmt and fmt(get()) or tostring(get())) end
+        y = y - rowH
     end
     local function cycle(lab, hint, key, default, order, names)
-        local l = page:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-        l:SetPoint("TOPLEFT", page, "TOPLEFT", L + 4, y - 4)
-        l:SetText(lab)
-        local b = K.Button(page, "", 130, 20)
-        b:SetPoint("TOPLEFT", page, "TOPLEFT", CTRL, y - 1)
+        local right, _, rowH, cy = ns.CtrlRow(page, L - 4, y + 2, lab, hint, 180)
+        local b = K.Button(page, "", 180, 26)
+        b:SetPoint("TOPRIGHT", page, "TOPLEFT", right, cy)
         local function get() local v = db()[key]; return names[v or ""] and v or default end
         local opts = {}
         for _, v in ipairs(order) do opts[#opts + 1] = { v, names[v] } end
         ns.PickButton(b, lab, opts, get, function(v) db()[key] = v; changed() end)
-        local h = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-        h:SetPoint("LEFT", b, "RIGHT", 10, 0)
-        h:SetText(hint)
         refresh[#refresh + 1] = function() b.Paint() end
-        y = y - 27
+        y = y - rowH
+    end
+    -- a button to another page: its name and what's there on the left, the button on the right
+    local function goRow(lab, hint, key, button)
+        local _, rowH = ns.GoRow(page, L + 4, CTRL, y, lab, key, button, hint)
+        y = y - (rowH or 27)
     end
 
     local function pct(v) return math.floor(v * 100 + 0.5) .. "%" end
@@ -1345,12 +1336,10 @@ function ns.BuildResourceSettings()
     check("The 5-second rule", "After you spend mana, a blue spark counts the 5 seconds until spirit regen starts again", "resFSR", true)
     check("What your cast will cost", "While you cast, the part of your mana the spell will use lights up", "resCost", true)
     check("While you eat or drink", "Lights up how far your food or drink will fill the bar", "resEat", true)
-    ns.GoRow(page, L + 4, CTRL, y, "Combo points", "combo", "Combo points", "For rogues and druids, set up on their own page")
-    y = y - 27
-    ns.GoRow(page, L + 4, CTRL, y, "Your shields", "shield", "Shield", "On the health bar, their own bar or both")
-    y = y - 27
+    goRow("Combo points", "For rogues and druids, set up on their own page", "combo", "Combo points")
+    goRow("Your shields", "On the health bar, their own bar or both", "shield", "Shield")
     heading("LOOK")
-    refresh[#refresh + 1] = ns.BarFontRow(page, L + 4, CTRL, y); y = y - 27   -- (one font for all the bars)
+    do local fn, h = ns.BarFontRow(page, L + 4, CTRL, y); refresh[#refresh + 1] = fn; y = y - h end   -- (one font for all the bars)
     cycle("Frame", "The edge round the bars", "resFrame", "gold", { "gold", "thin", "none" },
         { gold = "Gold", thin = "Thin", none = "None" })
     stepper("Background", "Set to 0% for no background", "resBg", 0.85, 0.1, 0, 1, pct)
@@ -1359,70 +1348,59 @@ function ns.BuildResourceSettings()
         ns.FX_ORDER, ns.FX_NAMES)
     cycle("Bar", "The bar's texture, only with Effect set to Plain", "resTexture", "game", { "game", "shiny", "matte", "flat" },
         { game = "The game's", matte = "Matte", shiny = "Shiny", flat = "Flat colour" })
-    local function swatch(lab, key, def, hint)
-        local l = page:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-        l:SetPoint("TOPLEFT", page, "TOPLEFT", L + 4, y - 4)
-        l:SetText(lab)
-        local b = CreateFrame("Button", nil, page)
-        b:SetSize(44, 18)
-        b:SetPoint("TOPLEFT", page, "TOPLEFT", CTRL, y - 1)
-        local edge = b:CreateTexture(nil, "BACKGROUND")
-        edge:SetAllPoints()
-        edge:SetColorTexture(EDGE[1], EDGE[2], EDGE[3], 0.9)
-        local fill = b:CreateTexture(nil, "ARTWORK")
-        fill:SetPoint("TOPLEFT", 2, -2); fill:SetPoint("BOTTOMRIGHT", -2, 2)
-        local hl = b:CreateTexture(nil, "HIGHLIGHT")
-        hl:SetAllPoints()
-        hl:SetColorTexture(1, 1, 1, 0.2)
+    local function swatch(lab, key, def, x)
+        local b = ns.Swatch(page, 26)
+        b:SetPoint("TOPLEFT", page, "TOPLEFT", x + 110, y - 2)
         b:SetScript("OnClick", function()
             ns.PickColor(R.OwnColor(key, def), function(r, g, bl) db()[key] = { r, g, bl }; changed() end)
         end)
         b:SetScript("OnEnter", function(self) K.Tip(self, lab, "Click to pick a colour. Used by the Glow and Plain effects") end)
         b:SetScript("OnLeave", GameTooltip_Hide)
-        if hint then
-            local h = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-            h:SetPoint("LEFT", b, "RIGHT", 10, 0)
-            h:SetText(hint)
-        end
-        refresh[#refresh + 1] = function() local c = R.OwnColor(key, def); fill:SetColorTexture(c[1], c[2], c[3], 1) end
-        y = y - 26
+        local l = page:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+        l:SetPoint("TOPLEFT", page, "TOPLEFT", x, y - 8)
+        l:SetText(lab)
+        refresh[#refresh + 1] = function() local c = R.OwnColor(key, def); b:Paint(c[1], c[2], c[3]) end
         return b
     end
-    swatch("Health colour", "resHpColor", HCOLOR)
-    swatch("Mana colour", "resMpColor", PCOLOR[0], "Energy and rage keep their own colours")
     do
-        local b = K.Button(page, "Normal colours", 140, 20, function() db().resHpColor, db().resMpColor = nil, nil; changed() end)
-        b:SetPoint("TOPLEFT", page, "TOPLEFT", CTRL, y - 2)
+        local right, _, rowH, cy = ns.CtrlRow(page, L - 4, y + 2, "Colours",
+            "Click one below to pick it. Energy and rage keep their own colours", 268)
         -- the game's own bars: its shiny bar in its colours (Plain, Shiny, the normal colours)
-        local g = K.Button(page, "The game's look", 140, 20, function()
+        local g = K.Button(page, "The game's look", 130, 26, function()
             db().resFX, db().resTexture, db().resHpColor, db().resMpColor = "plain", "game", nil, nil
             changed()
         end)
-        g:SetPoint("LEFT", b, "RIGHT", 8, 0)
+        g:SetPoint("TOPRIGHT", page, "TOPLEFT", right, cy)
         g:HookScript("OnEnter", function(self) K.Tip(self, "The game's look", "Sets Effect to Plain, Bar to The game's and the normal colours") end)
         g:HookScript("OnLeave", GameTooltip_Hide)
         page.gameLook = g
-        y = y - 30
+        local b = K.Button(page, "Normal colours", 130, 26, function() db().resHpColor, db().resMpColor = nil, nil; changed() end)
+        b:SetPoint("TOPRIGHT", g, "TOPLEFT", -8, 0)
+        y = y - rowH
     end
+    swatch("Health colour", "resHpColor", HCOLOR, L)
+    swatch("Mana colour", "resMpColor", PCOLOR[0], L + 200)
+    y = y - 38
     heading("SIZE")
     stepper("Width", "80 to 500", "resWidth", 200, 10, 80, 500)
     stepper("Height", "6 to 40 for each bar", "resHeight", 12, 1, 6, 40)
     stepper("Size", "Or scroll on it while bars are unlocked", "resScale", 1, 0.1, 0.6, 3, pct)
     do
-        local b = K.Button(page, "Test", 110, 22, function() R.Demo() end)
-        b:SetPoint("TOPLEFT", page, "TOPLEFT", L + 4, y - 6)
-        local h = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-        h:SetPoint("LEFT", b, "RIGHT", 10, 0)
-        h:SetText("Plays 10 seconds of sparks and the low health glow. Move it with Unlock bars at the top")
-        y = y - 36
+        local right, _, rowH, cy = ns.CtrlRow(page, L - 4, y + 2, "Test",
+            "Plays 10 seconds of sparks and the low health glow. Move it with Unlock bars at the top", 90)
+        local b = K.Button(page, "Test", 90, 26, function() R.Demo() end)
+        b:SetPoint("TOPRIGHT", page, "TOPLEFT", right, cy)
+        y = y - rowH
     end
-    local help = page:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    help:SetPoint("TOPLEFT", page, "TOPLEFT", L + 4, y - 10)
-    help:SetWidth(600)
+    heading("HOW IT KNOWS")
+    local help = page:CreateFontString(nil, "OVERLAY")
+    help:SetFontObject(ns.FontObj("GameFontHighlightSmall"))   -- (Inter now: its height right as it's measured)
+    help.wxFont = true
+    help:SetPoint("TOPLEFT", page, "TOPLEFT", L, y - 2)
+    help:SetWidth(592)
     help:SetJustifyH("LEFT")
     help:SetSpacing(4)
     help:SetText(table.concat({
-        "|cffffd100HOW IT KNOWS|r",
         "Mana and energy come back in ticks every 2 seconds. Each tick sends the white spark back to the start of the "
             .. "bar, so where it is shows how long until the next one. Spending mana stops your spirit regen for 5 "
             .. "seconds (the 5-second rule), and the blue spark runs those 5 seconds.",
@@ -1439,6 +1417,6 @@ function ns.BuildResourceSettings()
         ns.RefreshResources()
     end)
     page:SetScript("OnHide", function() R.preview = nil; ns.RefreshResources() end)
-    page.contentH = -y + 160
+    page.contentH = -y + (help:GetStringHeight() or 130) + 40
     ns.AddTab("resources", page, true)
 end

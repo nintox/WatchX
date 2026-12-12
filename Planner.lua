@@ -482,29 +482,46 @@ local win
 local ROW_H, LIST_W = 20, 404
 local RIGHT_X, RIGHT_W = 466, 320
 
+-- in the look's font already (the rows are made after the window is shown)
 local function FS(parent, font, justify)
-    local fs = parent:CreateFontString(nil, "OVERLAY", font or "GameFontHighlightSmall")
+    local fs = parent:CreateFontString(nil, "OVERLAY")
+    fs:SetFontObject(ns.FontObj and ns.FontObj(font or "GameFontHighlightSmall") or (font or "GameFontHighlightSmall"))
+    fs.wxFont = true
     fs:SetJustifyH(justify or "LEFT")
     fs:SetWordWrap(false)
     return fs
+end
+-- a column's heading: small, muted
+local function Head(parent, justify)
+    local t = FS(parent, "GameFontDisableSmall", justify)
+    if ns.Font then ns.Font(t, "semibold", 11) end
+    local m = ns.C.muted
+    t:SetTextColor(m[1], m[2], m[3])
+    return t
+end
+-- the accent as a colour code, read as it's painted
+local function Acc()
+    local a = ns.C.accent
+    return ("|cff%02x%02x%02x"):format(a[1] * 255, a[2] * 255, a[3] * 255)
 end
 local function Box(parent, x, y, w, h)
     local b = CreateFrame("Frame", nil, parent)
     b:SetPoint("TOPLEFT", parent, "TOPLEFT", x, y)
     b:SetSize(w, h)
-    if ns.Kit and ns.Kit.Flat then ns.Kit.Flat(b, 0.55) end
+    if ns.Panel then ns.Panel(b, 8, ns.C.card, ns.C.line, 1) end
     return b
 end
 local function Bar(parent, w, h, r, g, b)
     local sb = CreateFrame("StatusBar", nil, parent)
     sb:SetSize(w, h)
-    sb:SetStatusBarTexture("Interface\\TargetingFrame\\UI-StatusBar")
+    sb:SetStatusBarTexture("Interface\\Buttons\\WHITE8X8")
     sb:SetStatusBarColor(r, g, b)
     sb:SetMinMaxValues(0, 1)
     sb:SetValue(0)
     local bg = sb:CreateTexture(nil, "BACKGROUND")
     bg:SetAllPoints()
-    bg:SetColorTexture(0, 0, 0, 0.6)
+    local l = ns.C.line
+    bg:SetColorTexture(l[1], l[2], l[3], 1)
     return sb
 end
 local function Tip(owner, title, ...)
@@ -520,13 +537,14 @@ local function RowTooltip(self)
     local ok = GameTooltip.SetItemByID and pcall(GameTooltip.SetItemByID, GameTooltip, id)
     if not ok then GameTooltip:SetText(RowName(r)) end
     GameTooltip:AddLine(" ")
+    local A = ns.C.accent
     if r.kind == "seal" then
         local seal = ItemName(r.id) or "the Emboldened Seal"
         GameTooltip:AddLine("Made from " .. seal .. " (" .. Num(r.honor) .. " Honor, Rank " .. r.rank .. ") and the rare piece.",
-            1, 0.82, 0, true)
+            A[1], A[2], A[3], true)
     else
         GameTooltip:AddLine("Costs " .. Num(r.honor) .. " Honor" .. (r.mark and (" and " .. r.n .. " " .. MARK_NAME[r.mark] .. " marks") or "")
-            .. ((r.rank or 0) > 0 and (" · Rank " .. r.rank) or "") .. (r.level and (" · level " .. r.level) or "") .. ".", 1, 0.82, 0, true)
+            .. ((r.rank or 0) > 0 and (" · Rank " .. r.rank) or "") .. (r.level and (" · level " .. r.level) or "") .. ".", A[1], A[2], A[3], true)
     end
     GameTooltip:AddLine("Click: in your goals or not · Ctrl-click: try it on · Shift-click: link it", 0.6, 0.6, 0.6, true)
     GameTooltip:Show()
@@ -554,9 +572,14 @@ local function BuildTryOn()
     if f.SetBackdropColor and ns.STONE then f:SetBackdropColor(ns.STONE[1], ns.STONE[2], ns.STONE[3], 1) end
     tinsert(UISpecialFrames, "WatchXTryOn")
     K.CloseX(f)
+    local well = CreateFrame("Frame", nil, f)   -- (a card under the model)
+    well:SetPoint("TOPLEFT", f, "TOPLEFT", 12, -38)
+    well:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -12, 44)
+    if ns.Panel then ns.Panel(well, 8, ns.C.card, ns.C.line, 1) end
     local m = CreateFrame("DressUpModel", nil, f)
     m:SetPoint("TOPLEFT", f, "TOPLEFT", 12, -38)
     m:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -12, 44)
+    m:SetFrameLevel(well:GetFrameLevel() + 1)
     m:EnableMouse(true)
     m:EnableMouseWheel(true)
     m.facing = 0
@@ -613,9 +636,7 @@ end
 local function ListRow()
     local r = CreateFrame("Button", nil, win.list)
     r:SetSize(LIST_W, ROW_H)
-    local hl = r:CreateTexture(nil, "HIGHLIGHT")
-    hl:SetAllPoints()
-    hl:SetColorTexture(1, 0.82, 0.25, 0.08)
+    if ns.RoundBox then ns.RoundBox(r, 4, "HIGHLIGHT"):Fill(1, 1, 1, 0.05) end
     r.check = ns.CheckBox(r)
     r.check:SetSize(22, ROW_H)
     r.check:SetPoint("LEFT", r, "LEFT", -2, 0)
@@ -654,7 +675,7 @@ end
 local function HeadRow()
     local h = CreateFrame("Button", nil, win.list)
     h:SetSize(LIST_W, 22)
-    h.text = FS(h, "GameFontNormalSmall")
+    h.text = FS(h, "GameFontNormalSmall")   -- (the look's: SemiBold 11 in the accent)
     h.text:SetPoint("BOTTOMLEFT", h, "BOTTOMLEFT", 2, 4)
     h.count = FS(h, "GameFontDisableSmall", "RIGHT")
     h.count:SetPoint("BOTTOMRIGHT", h, "BOTTOMRIGHT", -2, 4)
@@ -662,9 +683,9 @@ local function HeadRow()
     h.line:SetHeight(1)
     h.line:SetPoint("BOTTOMLEFT", h, "BOTTOMLEFT", 0, 1)
     h.line:SetPoint("BOTTOMRIGHT", h, "BOTTOMRIGHT", 0, 1)
-    local E = ns.Kit and ns.Kit.EDGE or { 0.8, 0.64, 0.3 }
-    h.line:SetColorTexture(E[1], E[2], E[3], 0.3)
-    h.text:SetTextColor(E[1], E[2], E[3])
+    local E, A = ns.C.line, ns.C.accent
+    h.line:SetColorTexture(E[1], E[2], E[3], 1)
+    h.text:SetTextColor(A[1], A[2], A[3])
     -- Ctrl-click a heading: the whole lot on you (the set, its epic pieces, the weapons)
     h:RegisterForClicks("AnyUp")
     h:SetScript("OnClick", function(self)
@@ -724,7 +745,7 @@ local function BuildWindow()
     -- the goals, left
     local L = Box(f, 14, -40, 440, 572)
     for _, c in ipairs({ { "ITEM", 30 }, { "COST", 210 }, { "STATUS", 306 } }) do
-        local t = FS(L, "GameFontDisableSmall")
+        local t = Head(L)
         t:SetPoint("TOPLEFT", L, "TOPLEFT", c[2], -8)
         t:SetText(c[1])
     end
@@ -738,11 +759,12 @@ local function BuildWindow()
 
     -- your rank, right
     local R = Box(f, RIGHT_X, -40, RIGHT_W, 118)
-    f.ring = R:CreateTexture(nil, "ARTWORK")
+    local A = ns.C.accent
+    f.ring = R:CreateTexture(nil, "ARTWORK")   -- (a disc in the accent, the rank on it)
     f.ring:SetSize(44, 44)
     f.ring:SetPoint("TOPLEFT", R, "TOPLEFT", 8, -8)
-    local ok, done = pcall(f.ring.SetAtlas, f.ring, "UI-Character-Info-Honor-RewardRing")
-    if not ok or done == false then f.ring:SetColorTexture(0.12, 0.1, 0.07, 1) end
+    f.ring:SetTexture(ns.UIM .. "circle")
+    f.ring:SetVertexColor(A[1], A[2], A[3], 0.16)
     f.rankNum = FS(R, "GameFontNormalLarge", "CENTER")
     f.rankNum:SetPoint("CENTER", f.ring, "CENTER", 0, 0)
     f.rankSmall = FS(R, "GameFontDisableSmall")
@@ -750,11 +772,12 @@ local function BuildWindow()
     f.rankName = FS(R, "GameFontHighlightLarge")
     f.rankName:SetPoint("TOPLEFT", R, "TOPLEFT", 62, -24)
     f.rankName:SetWidth(RIGHT_W - 72)
-    f.rankBar = Bar(R, RIGHT_W - 20, 14, 0.9, 0.68, 0.18)
+    f.rankBar = Bar(R, RIGHT_W - 20, 14, A[1], A[2], A[3])
     f.rankBar:SetPoint("TOPLEFT", R, "TOPLEFT", 10, -54)
     f.rankBarText = FS(f.rankBar, "GameFontHighlightSmall", "CENTER")
     f.rankBarText:SetAllPoints()
     f.capLine = FS(R, "GameFontHighlightSmall")
+    if ns.Font then ns.Font(f.capLine, "regular", 11) end   -- (one line: the longest just fits)
     f.capLine:SetPoint("TOPLEFT", R, "TOPLEFT", 10, -73)
     f.capLine:SetWidth(RIGHT_W - 20)
     f.cells = {}
@@ -762,13 +785,11 @@ local function BuildWindow()
         local c = CreateFrame("Button", nil, R)
         c:SetSize(28, 22)
         c:SetPoint("TOPLEFT", R, "TOPLEFT", 10 + (i - 1) * 30, -88)
-        c.bg = c:CreateTexture(nil, "BACKGROUND")
-        c.bg:SetAllPoints()
+        c.bg = ns.RoundBox(c, 4)
         c.text = FS(c, "GameFontHighlightSmall", "CENTER")
         c.text:SetAllPoints()
-        c.hl = c:CreateTexture(nil, "HIGHLIGHT")
-        c.hl:SetAllPoints()
-        c.hl:SetColorTexture(1, 0.82, 0.25, 0.18)
+        c.hl = ns.RoundBox(c, 4, "HIGHLIGHT")
+        c.hl:Fill(1, 1, 1, 0.08)
         c:RegisterForClicks("AnyUp")
         c:SetScript("OnClick", function(self)   -- (this week, from now on; not one still to come)
             if self.future then return end
@@ -785,7 +806,7 @@ local function BuildWindow()
                     or ("Opens at a weekly reset" .. (left and (" – in " .. left) or (", " .. wait .. " from now")) .. ".")
                 lines = { cap, when, "|cff999999Is it already? Settings > PvP planner, or /wx plan week " .. i .. ".|r" }
             else
-                lines = { cap, "|cffffd100Click:|r it's week " .. i .. " now – it moves on by itself at the weekly reset." }
+                lines = { cap, Acc() .. "Click:|r it's week " .. i .. " now – it moves on by itself at the weekly reset." }
             end
             GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
             GameTooltip:SetText("Week " .. i)
@@ -833,7 +854,7 @@ local function BuildWindow()
     st:SetText("To reach your goals")
     f.games = FS(S, "GameFontNormalLarge")
     if ns.TitleFont then ns.TitleFont(f.games, 26) end
-    f.games:SetTextColor(1, 0.82, 0)
+    f.games:SetTextColor(A[1], A[2], A[3])
     f.games:SetPoint("TOPLEFT", S, "TOPLEFT", 10, -26)
     f.gamesLabel = FS(S, "GameFontHighlight")
     f.gamesLabel:SetPoint("BOTTOMLEFT", f.games, "BOTTOMRIGHT", 8, 3)
@@ -844,7 +865,7 @@ local function BuildWindow()
     f.bottleneck:SetWidth(RIGHT_W - 20)
     f.bottleneck:SetWordWrap(true)
     for _, c in ipairs({ { "MISSING", 160, 76 }, { "GAMES", 238, 72 } }) do
-        local t = FS(S, "GameFontDisableSmall", "RIGHT")
+        local t = Head(S, "RIGHT")
         t:SetPoint("TOPLEFT", S, "TOPLEFT", c[2], -86)
         t:SetWidth(c[3])
         t:SetText(c[1])
@@ -879,6 +900,7 @@ local function BuildWindow()
     f.nextBuy = FS(N, "GameFontNormalSmall", "RIGHT")
     f.nextBuy:SetPoint("TOPRIGHT", N, "TOPRIGHT", -10, -28)
     f.nextWhere = FS(N, "GameFontDisableSmall")
+    if ns.Font then ns.Font(f.nextWhere, "regular", 11) end
     f.nextWhere:SetPoint("TOPLEFT", N, "TOPLEFT", 10, -42)
     f.nextWhere:SetWidth(RIGHT_W - 20)
     f.nextRank = FS(N, "GameFontHighlightSmall")
@@ -899,7 +921,7 @@ local function BuildWindow()
     tick:SetPoint("RIGHT", settings, "LEFT", -6, 0)
     tick:SetScript("OnEnter", function(self) Tip(self, "Tick all", "Back to the start: the set, its seals and the rank rewards ticked; the capes and weapons not.") end)
     tick:SetScript("OnLeave", GameTooltip_Hide)
-    f:SetScript("OnShow", function() P.Refresh() end)
+    f:HookScript("OnShow", function() P.Refresh() end)   -- (hooked: the look's own OnShow stays)
     f:Hide()
 end
 
@@ -999,7 +1021,7 @@ function P.Lines(s, out)
         local cell = {}
         if need > 0 then
             cell.count = (have >= need and "|cff40ff40" or "|cffffffff") .. have .. "|r|cff9d9d9d / " .. need .. "|r"
-            cell.sub = m and ("|cffcfc6b2" .. m.games .. (m.games == 1 and " game|r" or " games|r")) or "|cff40ff40enough|r"
+            cell.sub = m and ("|cffc0c5ce" .. m.games .. (m.games == 1 and " game|r" or " games|r")) or "|cff40ff40enough|r"
         else
             cell.count, cell.sub = tostring(have), "|cff9d9d9dnot needed|r"
         end
@@ -1037,7 +1059,7 @@ function P.Lines(s, out)
             m.games .. (m.games == 1 and " game" or " games"), tip = L.markTips[m.key] }
     end
     if out.goalRank > s.rank then
-        L.rows[#L.rows + 1] = { "|cffffd100Rank " .. out.goalRank .. " " .. P.RankName(out.goalRank, s.side) .. "|r",
+        L.rows[#L.rows + 1] = { Acc() .. "Rank " .. out.goalRank .. " " .. P.RankName(out.goalRank, s.side) .. "|r",
             Num(out.rpMiss) .. " RP", out.goalWeek and (out.goalWeek == s.week and "this week" or ("week " .. out.goalWeek)) or "",
             tip = { "Rank " .. out.goalRank, "The highest rank what you ticked needs: " .. Num(out.rpMiss) .. " Rank Points more.",
                 out.rpGames and ("About " .. out.rpGames .. " games at " .. Num(avg.rp) .. " RP a game.") or "Games: after your first battleground.",
@@ -1063,7 +1085,7 @@ function P.Lines(s, out)
         L.rows[#L.rows + 1] = { "Outside battlegrounds", "+" .. Num(w.honor or 0) .. " Honor", "+" .. Num(w.rp or 0) .. " RP", tip = tip }
         L.outside = w
     else
-        L.rows[#L.rows + 1] = { "|cffcfc6b2Field of Honor (weekly)|r", (s.level or 0) >= 60 and "300 Honor" or "level 60",
+        L.rows[#L.rows + 1] = { "|cffc0c5ceField of Honor (weekly)|r", (s.level or 0) >= 60 and "300 Honor" or "level 60",
             (s.level or 0) >= 60 and "500 RP" or "",
             tip = { "Field of Honor – the weekly PvP quest", foh,
                 "|cff999999What quests, the weekly one and kills outside battlegrounds give you shows here as it comes in.|r" } }
@@ -1137,16 +1159,17 @@ local function PaintRight(s, out, L)
     f.rankBar:SetValue(s.rank >= 14 and math.max(1, s.need or 1) or (s.earned or 0))
     f.rankBarText:SetText(L.rankBar)
     f.capLine:SetText(L.cap)
+    local A = ns.C.accent
     for i, c in ipairs(f.cells) do
         c.week, c.future = s.week, (s.week and i > s.week) and true or false
-        c.hl:SetAlpha(c.future and 0 or 1)
-        local r, g, b, a, tc = 1, 1, 1, 0.04, "cfc6b2"
-        if s.week and i < s.week then r, g, b, a, tc = 1, 1, 1, 0.03, "808080"
-        elseif s.week and i == s.week then r, g, b, a, tc = 1, 0.82, 0, 0.22, "ffd100"
-        elseif out.goalWeek and i == out.goalWeek then r, g, b, a, tc = 0.25, 0.8, 0.25, 0.12, "40c040"
-        elseif c.future then r, g, b, a, tc = 1, 1, 1, 0.015, "6a6a6a" end
-        c.bg:SetColorTexture(r, g, b, a)
-        c.text:SetText("|cff" .. tc .. "R" .. WEEK_CAP[i] .. "|r")
+        c.hl:SetShown(not c.future)
+        local r, g, b, a, tc = 1, 1, 1, 0.04, "|cffc0c5ce"
+        if s.week and i < s.week then r, g, b, a, tc = 1, 1, 1, 0.03, "|cff808080"
+        elseif s.week and i == s.week then r, g, b, a, tc = A[1], A[2], A[3], 0.22, Acc()
+        elseif out.goalWeek and i == out.goalWeek then r, g, b, a, tc = 0.25, 0.8, 0.25, 0.12, "|cff40c040"
+        elseif c.future then r, g, b, a, tc = 1, 1, 1, 0.015, "|cff6a6a6a" end
+        c.bg:Fill(r, g, b, a)
+        c.text:SetText(tc .. "R" .. WEEK_CAP[i] .. "|r")
     end
     f.honorVal:SetText(s.honorKnown and (Num(s.honor) .. " / " .. Num(s.cap)) or "not read")
     f.honorBar:SetMinMaxValues(0, math.max(1, s.cap))
@@ -1207,24 +1230,25 @@ local function BarOn()
 end
 local function BarTitle()
     local pct = math.floor((bar and bar:GetScale() or 1) * 100 + 0.5) .. "%"
-    return "|cffffd100PvP planner|r · drag to move · wheel: size (" .. pct .. ")"
+    return Acc() .. "PvP planner|r · drag to move · wheel: size (" .. pct .. ")"
 end
 local function BarTooltip(self)
     if ns.IsMoving and ns.IsMoving() then return end
     local s, out = P.Now()
     local L = P.Lines(s, out)
     GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
-    GameTooltip:AddLine("PvP Planner", 1, 0.82, 0)
+    local A = ns.C.accent
+    GameTooltip:AddLine("PvP Planner", A[1], A[2], A[3])
     GameTooltip:AddDoubleLine((s.rankKnown and ("Rank " .. s.rank .. " · ") or "") .. L.rankName,
         s.rank < 14 and (Num(s.earned) .. " / " .. Num(s.need)) or "", 1, 1, 1, 1, 1, 1)
     GameTooltip:AddLine(L.cap, 1, 1, 1, true)
-    GameTooltip:AddDoubleLine("Honor", s.honorKnown and (Num(s.honor) .. " / " .. Num(s.cap)) or "?", 1, 0.82, 0, 1, 1, 1)
+    GameTooltip:AddDoubleLine("Honor", s.honorKnown and (Num(s.honor) .. " / " .. Num(s.cap)) or "?", A[1], A[2], A[3], 1, 1, 1)
     local m = {}
     for _, k in ipairs(MARK_ORDER) do
         local need = out.markNeed[k] or 0
         m[#m + 1] = k .. " " .. (s.marks[k] or 0) .. (need > 0 and ("/" .. need) or "")
     end
-    GameTooltip:AddDoubleLine("Marks (have/need)", table.concat(m, " · "), 1, 0.82, 0, 1, 1, 1)
+    GameTooltip:AddDoubleLine("Marks (have/need)", table.concat(m, " · "), A[1], A[2], A[3], 1, 1, 1)
     GameTooltip:AddLine(" ")
     if out.next then GameTooltip:AddDoubleLine(L.next, "Buy now", 1, 1, 1, 0.25, 1, 0.25)
     else GameTooltip:AddLine(L.next, 0.7, 0.7, 0.7) end
@@ -1249,7 +1273,8 @@ local function BuildBar()
     bar.num = FS(bar, "GameFontNormal", "CENTER")
     bar.num:SetPoint("LEFT", bar, "LEFT", 5, 0)
     bar.num:SetWidth(20)
-    bar.sb = Bar(bar, 96, 10, 0.9, 0.68, 0.18)
+    local A = ns.C.accent
+    bar.sb = Bar(bar, 96, 10, A[1], A[2], A[3])
     bar.sb:SetPoint("LEFT", bar, "LEFT", 28, 0)
     bar.right = FS(bar, "GameFontNormalSmall", "RIGHT")
     bar.right:SetPoint("RIGHT", bar, "RIGHT", -7, 0)
@@ -1564,10 +1589,9 @@ end
 -- ---------------------------------------------------------------- its settings page
 function ns.BuildPlannerSettings()
     local K = ns.Kit
-    local EDGE = K.EDGE
     local page = CreateFrame("Frame", "WatchXPlannerOptions", UIParent)
     page:Hide()
-    local L, CTRL = 20, 220
+    local L = 20
     local title = page:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
     title:SetPoint("TOPLEFT", page, "TOPLEFT", 16, -16)
     title:SetText("PvP planner")
@@ -1591,39 +1615,36 @@ function ns.BuildPlannerSettings()
     check("PvP planner bar", "Your rank and battlegrounds left, shown from level 55 or once you have a rank", "planBar", P.RefreshBar)
     check("Battleground summary", "A chat line after each game with what you got, games left and anything new to buy", "planChat")
     do
-        local b = K.Button(page, "Open the planner", 150, 22, function() P.Toggle() end)
-        b:SetPoint("TOPLEFT", page, "TOPLEFT", L + 4, y - 4)
-        local h = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-        h:SetPoint("LEFT", b, "RIGHT", 10, 0)
-        h:SetText("Or type /wx plan")
-        y = y - 34
+        local right, _, rowH, cy = ns.CtrlRow(page, L - 4, y + 2, "Open the planner", "Or type /wx plan", 90)
+        local b = K.Button(page, "Open", 90, 26, function() P.Toggle() end)
+        b:SetPoint("TOPRIGHT", page, "TOPLEFT", right, cy)
+        y = y - rowH
     end
 
     heading("THE SEASON")
     do
-        local lab = page:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-        lab:SetPoint("TOPLEFT", page, "TOPLEFT", L + 4, y - 4)
-        lab:SetText("Season week")
-        local minus = K.Button(page, "-", 24, 20, function() P.SetWeek((P.Week() or 2) - 1); for _, fn in ipairs(refresh) do fn() end; P.Refresh() end)
-        minus:SetPoint("TOPLEFT", page, "TOPLEFT", CTRL, y - 1)
-        local val = page:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-        val:SetPoint("LEFT", minus, "RIGHT", 2, 0)
-        val:SetWidth(48)
-        local plus = K.Button(page, "+", 24, 20, function() P.SetWeek((P.Week() or 0) + 1); for _, fn in ipairs(refresh) do fn() end; P.Refresh() end)
-        plus:SetPoint("LEFT", val, "RIGHT", 2, 0)
-        local h = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-        h:SetPoint("LEFT", plus, "RIGHT", 10, 0)
-        h:SetText("Set it once and it moves on at each weekly reset")
-        refresh[#refresh + 1] = function() local w = P.Week(); val:SetText(w and tostring(w) or "?") end
-        y = y - 30
+        local right, _, rowH, cy = ns.CtrlRow(page, L - 4, y + 2, "Season week", "Set it once and it moves on at each weekly reset", 108)
+        local st = ns.Stepper(page, function(d)
+            if d < 0 then P.SetWeek((P.Week() or 2) - 1) else P.SetWeek((P.Week() or 0) + 1) end
+            for _, fn in ipairs(refresh) do fn() end
+            P.Refresh()
+        end)
+        st:SetPoint("TOPRIGHT", page, "TOPLEFT", right, cy)
+        refresh[#refresh + 1] = function() local w = P.Week(); st.val:SetText(w and tostring(w) or "?") end
+        y = y - rowH
     end
 
     heading("YOUR BATTLEGROUNDS")
     do
-        local info = page:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-        info:SetPoint("TOPLEFT", page, "TOPLEFT", L + 4, y - 2)
-        info:SetWidth(420)
-        info:SetJustifyH("LEFT")
+        local function Info()
+            local a = P.Averages()
+            if a.n > 0 then
+                return "Based on " .. a.n .. (a.n == 1 and " game" or " games") .. ", about " .. Num(a.honor) .. " Honor and "
+                    .. Num(a.rp) .. " RP a game, " .. math.floor(a.win * 100 + 0.5) .. "% won"
+            end
+            return "No games yet. The first battleground you finish starts the averages."
+        end
+        local right, name, rowH, cy = ns.CtrlRow(page, L - 4, y + 2, "Your games", Info(), 130)
         StaticPopupDialogs["WATCHX_PLAN_FORGET"] = {
             text = "Forget your battlegrounds so far? The averages start over from your next game.",
             button1 = YES, button2 = NO,
@@ -1634,27 +1655,19 @@ function ns.BuildPlannerSettings()
             end,
             timeout = 0, whileDead = true, hideOnEscape = true,
         }
-        local b = K.Button(page, "Forget my games", 130, 22, function() StaticPopup_Show("WATCHX_PLAN_FORGET") end)
-        b:SetPoint("TOPLEFT", page, "TOPLEFT", 470, y + 2)
-        refresh[#refresh + 1] = function()
-            local a = P.Averages()
-            if a.n > 0 then
-                info:SetText("Based on " .. a.n .. (a.n == 1 and " game" or " games") .. ", about " .. Num(a.honor) .. " Honor and "
-                    .. Num(a.rp) .. " RP a game, " .. math.floor(a.win * 100 + 0.5) .. "% won")
-            else
-                info:SetText("No games yet. The first battleground you finish starts the averages.")
-            end
-        end
-        y = y - 30
+        local b = K.Button(page, "Forget my games", 130, 26, function() StaticPopup_Show("WATCHX_PLAN_FORGET") end)
+        b:SetPoint("TOPRIGHT", page, "TOPLEFT", right, cy)
+        refresh[#refresh + 1] = function() if name.hint then name.hint:SetText(Info()) end end
+        y = y - math.max(rowH, 52)   -- (room for the averages on two lines)
     end
 
+    heading("HOW IT KNOWS")
     local help = page:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    help:SetPoint("TOPLEFT", page, "TOPLEFT", L + 4, y - 14)
-    help:SetWidth(600)
+    help:SetPoint("TOPLEFT", page, "TOPLEFT", L + 4, y - 2)
+    help:SetWidth(590)
     help:SetJustifyH("LEFT")
     help:SetSpacing(4)
     help:SetText(table.concat({
-        "|cffffd100HOW IT KNOWS|r",
         "The game tells it your Honor, the marks in your bags and bank, your rank and Rank Points, your level and the gear "
             .. "you own (your bank's once you've opened it). Prices come from the quartermasters' lists for your class and faction.",
         "After each battleground it notes the Honor, Rank Points and marks you got and how long it took. How many more "
@@ -1665,6 +1678,6 @@ function ns.BuildPlannerSettings()
             .. "reports and /wx plan reset forgets your games.|r",
     }, "\n"))
     page:SetScript("OnShow", function() for _, fn in ipairs(refresh) do fn() end end)
-    page.contentH = -y + 150
+    page.contentH = -y + 200   -- (the help: about ten lines)
     ns.AddTab("planner", page, true)
 end

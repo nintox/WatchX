@@ -756,9 +756,12 @@ function PL.BuildEditor(parent, x, y, w)
     local area = CreateFrame("Frame", "WatchXPlateEditor", parent)
     area:SetPoint("TOPLEFT", parent, "TOPLEFT", x, y)
     area:SetSize(w, H)
-    local bg = area:CreateTexture(nil, "BACKGROUND")
-    bg:SetAllPoints()
-    bg:SetColorTexture(0.03, 0.035, 0.05, 0.92)
+    local C = ns.C
+    local bg = ns.RoundBox(area, 8)   -- (a dark field in the look, under the drawn plate)
+    bg:Fill(C.field[1], C.field[2], C.field[3], 1)
+    bg:Edge(C.fieldEdge[1], C.fieldEdge[2], C.fieldEdge[3], 1)
+    local AC = ns.AccentCode()   -- (the look's accent, as it is when the page is made)
+    local function Accent(t, a) local A = C.accent; t:SetColorTexture(A[1], A[2], A[3], a) end
     local OX, OY = w / 2, BOTTOM_U * k
     local halfW, topU = (w / 2) / k, H / k - BOTTOM_U
     local function At(obj, ux, uy, uw, uh)
@@ -813,22 +816,22 @@ function PL.BuildEditor(parent, x, y, w)
     Square(-hw - 11, 0, 20, "Interface\\TargetingFrame\\UI-RaidTargetingIcon_1", true)
     -- a line it snapped to, while dragging
     local vline, hline = area:CreateTexture(nil, "OVERLAY"), area:CreateTexture(nil, "OVERLAY")
-    vline:SetColorTexture(1, 0.82, 0, 0.6); hline:SetColorTexture(1, 0.82, 0, 0.6)
+    Accent(vline, 0.6); Accent(hline, 0.6)
     vline:SetSize(1, H); hline:SetSize(w, 1)
     vline:Hide(); hline:Hide()
     local status = parent:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     status:SetPoint("TOPLEFT", area, "BOTTOMLEFT", 2, -6)
     status:SetWidth(w)
     status:SetJustifyH("LEFT")
-    local HELP = "|cffffd100Drag|r a group where you want it and |cffffd100scroll|r on it to resize. "
-        .. "|cffffd100Right-click|r for a glow, its colour and which way it grows. Grey ones are the game's own and stay where the game puts them."
+    local HELP = AC .. "Drag|r a group where you want it and " .. AC .. "scroll|r on it to resize. "
+        .. AC .. "Right-click|r for a glow, its colour and which way it grows. Grey ones are the game's own and stay where the game puts them."
     status:SetText(HELP)
 
     local groups = {}
     local GROW = { l = "grows to the left", r = "grows to the right", c = "grows from the middle" }
     local function Say(g)
         local L = g.L
-        status:SetText(("|cffffd100%s|r, %d px%s. Drag to move, scroll to resize, right-click for more.")
+        status:SetText((AC .. "%s|r, %d px%s. Drag to move, scroll to resize, right-click for more.")
             :format(PL.NAMES[g.name], L.s, PL.SAMPLE[g.name] > 1 and (", " .. GROW[L.g]) or ""))
     end
     local function Paint(g)
@@ -967,7 +970,7 @@ function PL.BuildEditor(parent, x, y, w)
         for _, side in ipairs({ { "TOPLEFT", "TOPRIGHT", true }, { "BOTTOMLEFT", "BOTTOMRIGHT", true },
                                 { "TOPLEFT", "BOTTOMLEFT", false }, { "TOPRIGHT", "BOTTOMRIGHT", false } }) do
             local line = g:CreateTexture(nil, "OVERLAY")
-            line:SetColorTexture(1, 0.82, 0, 0.35)
+            Accent(line, 0.35)
             line:SetPoint(side[1], g, side[1], 0, 0)
             line:SetPoint(side[2], g, side[2], 0, 0)
             if side[3] then line:SetHeight(1) else line:SetWidth(1) end
@@ -990,11 +993,11 @@ function PL.BuildEditor(parent, x, y, w)
             g.icons[i] = ic
         end
         g:SetScript("OnEnter", function(self)
-            for _, l in ipairs(self.edge) do l:SetColorTexture(1, 0.82, 0, 0.9) end
+            for _, l in ipairs(self.edge) do Accent(l, 0.9) end
             Say(self)
         end)
         g:SetScript("OnLeave", function(self)
-            for _, l in ipairs(self.edge) do l:SetColorTexture(1, 0.82, 0, 0.35) end
+            for _, l in ipairs(self.edge) do Accent(l, 0.35) end
             if not self.drag then status:SetText(HELP) end
         end)
         g:SetScript("OnMouseDown", function(self, button)
@@ -1035,7 +1038,7 @@ function PL.BuildEditor(parent, x, y, w)
     for _, side in ipairs({ { "TOPLEFT", "TOPRIGHT", true }, { "BOTTOMLEFT", "BOTTOMRIGHT", true },
                             { "TOPLEFT", "BOTTOMLEFT", false }, { "TOPRIGHT", "BOTTOMRIGHT", false } }) do
         local line = combo:CreateTexture(nil, "OVERLAY")
-        line:SetColorTexture(1, 0.82, 0, 0.35)
+        Accent(line, 0.35)
         line:SetPoint(side[1], combo, side[1], 0, 0)
         line:SetPoint(side[2], combo, side[2], 0, 0)
         if side[3] then line:SetHeight(1) else line:SetWidth(1) end
@@ -1065,7 +1068,7 @@ function PL.BuildEditor(parent, x, y, w)
     end
     local function SayCombo()
         local d = db() or {}
-        status:SetText("|cffffd100Combo points|r " .. (d.plateComboWhere == "over" and "above the name"
+        status:SetText(AC .. "Combo points|r " .. (d.plateComboWhere == "over" and "above the name"
             or (PL.ComboInCast(d) and "below the bar, moving under their cast bar while they cast" or "clear of their cast bar, so they stay put"))
             .. ". Drag to move, right-click for more.")
     end
@@ -1104,11 +1107,11 @@ function PL.BuildEditor(parent, x, y, w)
         if ns.ComboPeek and UnitExists("target") then ns.ComboPeek() end
     end
     combo:SetScript("OnEnter", function(self)
-        for _, l in ipairs(self.edge) do l:SetColorTexture(1, 0.82, 0, 0.9) end
+        for _, l in ipairs(self.edge) do Accent(l, 0.9) end
         SayCombo()
     end)
     combo:SetScript("OnLeave", function(self)
-        for _, l in ipairs(self.edge) do l:SetColorTexture(1, 0.82, 0, 0.35) end
+        for _, l in ipairs(self.edge) do Accent(l, 0.35) end
         if not self.drag then status:SetText(HELP) end
     end)
     combo:SetScript("OnMouseDown", function(self, button)
@@ -1165,16 +1168,18 @@ function PL.BuildEditor(parent, x, y, w)
     end
     Refresh()
     area.groups, area.Refresh, area.status = groups, Refresh, status
-    -- under it: try it on your target, and all of them back to normal
-    local test = K.Button(parent, "Test on your target", 150, 22, function() if ns.PlateDemo then ns.PlateDemo() end end)
-    test:SetPoint("TOPLEFT", area, "BOTTOMLEFT", 0, -34)
-    local reset = K.Button(parent, "All back to normal", 150, 22, function() PL.ResetAll(); Refresh() end)
-    reset:SetPoint("LEFT", test, "RIGHT", 8, 0)
-    local th = parent:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-    th:SetPoint("LEFT", reset, "RIGHT", 10, 0)
-    th:SetText("Shows examples on your target's nameplate for 20 seconds")
+    -- under it: try it on your target, and all of them back to normal (rows with the button on the right)
+    local ry = y - H - 44
+    local right, _, rowH, cy = ns.CtrlRow(parent, x - 4, ry, "Test", "Shows examples on your target's nameplate for 20 seconds", 160)
+    local test = K.Button(parent, "Test on your target", 160, 26, function() if ns.PlateDemo then ns.PlateDemo() end end)
+    test:SetPoint("TOPRIGHT", parent, "TOPLEFT", right, cy)
+    ry = ry - rowH
+    right, _, rowH, cy = ns.CtrlRow(parent, x - 4, ry, "Start over", "Every group back where it started", 160)
+    local reset = K.Button(parent, "All back to normal", 160, 26, function() PL.ResetAll(); Refresh() end)
+    reset:SetPoint("TOPRIGHT", parent, "TOPLEFT", right, cy)
+    ry = ry - rowH
     area.test, area.reset = test, reset
-    return H + 64, Refresh
+    return y - ry + 4, Refresh
 end
 
 -- Which buffs: every one WatchX knows, by class (a click on a class: all of it on or off). Returns its height and a

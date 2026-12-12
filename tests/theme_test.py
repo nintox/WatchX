@@ -104,7 +104,7 @@ check(ev('NS.ThemeName()') == "forever", "its settings there but it's off on thi
 err = errors(ev)
 check(not err, "no Lua errors" + ("" if not err else ": " + str(err)))
 ui = ui_source()
-check('"The silver look beside a classic game"' in ui and "silver by\n  itself when another addon gives the game the classic look" in open("../README.md", encoding="utf-8").read(),
+check('"The silver look beside a classic game"' in ui and "silver by itself when another addon gives the game the classic look" in " ".join(open("../README.md", encoding="utf-8").read().split()),
       "the silver look by itself: in What's new and the README")
 print("theme:", "ALL PASSED" if not fails else "%d FAILED" % len(fails))
 sys.exit(1 if fails else 0)

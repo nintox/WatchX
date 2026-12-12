@@ -273,9 +273,7 @@ local function Backdrop(f, info)
     f:SetBackdrop(info)
     return true
 end
-local TOOLTIP_LOOK = { bgFile = "Interface\\Tooltips\\UI-Tooltip-Background",
-    edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border", tile = true, tileSize = 16, edgeSize = 12,
-    insets = { left = 3, right = 3, top = 3, bottom = 3 } }
+-- (the old tooltip look for cards and menus is gone: they're all ns.Panel now)
 -- The small bars and menus (the mini bar, the Enemies list, menus …): the window's slate, rounded, a thin line round it.
 local function Flat(f, alpha)
     ns.Panel(f, 7, ns.C.win, ns.C.line, alpha or BG[4])
@@ -352,6 +350,11 @@ function ns.Tone(r, g, b, a)
     end
     if l > 0.4 then return l * 0.97, l * 0.99, math.min(1, l * 1.04), a or 1 end   -- (a light one: near white, a touch cool)
     return math.min(1, l * 0.86), math.min(1, l * 1.03), math.min(1, l * 1.3), a or 1
+end
+-- the accent as a colour code for a line of text ("|cffe9b949"), read as it's painted (the look sets it at load)
+function ns.AccentCode()
+    local A = ns.C.accent
+    return ("|cff%02x%02x%02x"):format(math.floor(A[1] * 255 + 0.5), math.floor(A[2] * 255 + 0.5), math.floor(A[3] * 255 + 0.5))
 end
 ns.ApplyTheme("forever")
 end
@@ -551,8 +554,8 @@ function ns.TitleBtnMenu(anchor, slot)
       if not e.show or e.show() then   -- (Sell portals: mages)
         local at
         for i, k in ipairs(cur) do if k == e.key then at = i end end
-        local text = ns.TitleBtnIcon(e, 14) .. "  " .. (at == slot and ("|cffffd100" .. e.name .. "|r") or e.name)
-            .. (at and at ~= slot and "  |cff808080(swaps)|r" or "")
+        local text = ns.TitleBtnIcon(e, 14) .. "  " .. (at == slot and (ns.AccentCode() .. e.name .. "|r") or e.name)
+            .. (at and at ~= slot and "  |cff98a1ac(swaps)|r" or "")
         items[#items + 1] = { text, function()
             if at and at ~= slot then ns.SetTitleBtn(at, cur[slot]) end
             ns.SetTitleBtn(slot, e.key)
@@ -560,7 +563,7 @@ function ns.TitleBtnMenu(anchor, slot)
       end
     end
     items[#items + 1] = { head = true, "" }
-    items[#items + 1] = { (cur[slot] == "none" and "|cffffd100Nothing here|r" or "Nothing here"), function() ns.SetTitleBtn(slot, "none") end }
+    items[#items + 1] = { (cur[slot] == "none" and (ns.AccentCode() .. "Nothing here|r") or "Nothing here"), function() ns.SetTitleBtn(slot, "none") end }
     ns.ShowMenu(anchor, "Title button " .. slot .. "  ·  Settings stays on the right", items)
 end
 -- one on a texture; one in a line of text
@@ -576,24 +579,32 @@ function ns.IT(k, size)
     return ("|T%s:%d:%d:0:0:256:256:%d:%d:%d:%d|t"):format(s[1], size, size, s[2] * 256, s[3] * 256, s[4] * 256, s[5] * 256)
 end
 
+-- A tab (a WatchX button): the one that's on tinted with the accent, its name in text; the others in muted
 function ns.TabState(b, on)
-    b:SetAlpha(on and 1 or 0.55)
-    if b.SetBackdropBorderColor then
-        if on then b:SetBackdropBorderColor(ns.Tone(1, 0.82, 0.2, 1)) else b:SetBackdropBorderColor(EDGE[1], EDGE[2], EDGE[3], 0.6) end
+    local C = ns.C
+    if not b.wxTabSel then
+        b.wxTabSel = ns.RoundBox(b, 6, "BORDER")
+        b.wxTabSel:Edge(C.accent[1], C.accent[2], C.accent[3], 0.55)
     end
-    if b.SetBackdropColor then
-        if on then b:SetBackdropColor(ns.Tone(0.20, 0.155, 0.09, 0.98)) else b:SetBackdropColor(ns.Tone(0.12, 0.10, 0.07, 0.96)) end
+    b.wxTabSel:Fill(C.accent[1], C.accent[2], C.accent[3], 0.13)
+    b.wxTabSel:SetShown(on and true or false)
+    b:SetAlpha(1)
+    -- (by its font: a colour set on the text is undone by the button the next time the mouse leaves it)
+    if b.SetNormalFontObject and b.GetNormalFontObject then
+        local cur = b:GetNormalFontObject()
+        local small = cur == ns.FontObj("GameFontHighlightSmall") or cur == ns.FontObj("GameFontDisableSmall")
+        b:SetNormalFontObject(ns.FontObj(on and (small and "GameFontHighlightSmall" or "GameFontHighlight")
+            or (small and "GameFontDisableSmall" or "GameFontDisable")))
     end
+    if b.icon then b.icon:SetAlpha(on and 1 or 0.6) end
 end
 
--- A red tooltip edge on a child frame (the alert bar is a secure button: nothing is added to the button itself).
+-- A red edge on a child frame (the alert bar is a secure button: nothing is added to the button itself).
 local function RedEdge(f)
     local e = CreateFrame("Frame", nil, f)
     e:SetAllPoints()
     e:EnableMouse(false)
-    if Backdrop(e, { edgeFile = TOOLTIP_LOOK.edgeFile, edgeSize = 12 }) then
-        e:SetBackdropBorderColor(1, 0.35, 0.35, 1)
-    end
+    ns.RoundBox(e, 7):Edge(1, 0.35, 0.35, 1)
     return e
 end
 
@@ -1255,7 +1266,7 @@ function ns.ToggleProfileMenu(anchor)
             m.rows[i] = r
         end
         r.profile = name
-        r:SetText(name == cur and ("|cffffd100> " .. name .. "|r") or name)
+        r:SetText(name == cur and (ns.AccentCode() .. "> " .. name .. "|r") or name)
         r:ClearAllPoints()
         r:SetPoint("TOPLEFT", m, "TOPLEFT", 10, y)
         r:Show()
@@ -1431,7 +1442,7 @@ function ns.ToggleFontMenu(anchor, opts)
     if m:IsShown() and m.anchor == anchor then m:Hide() return end
     m.anchor, m.opts = anchor, opts
     local list, cur = ns.BarFontChoices(), (opts and opts.get or ns.BarFontKey)()
-    local sample = "  |cff9d9d9d" .. (opts and opts.sample or "2239 / 59%") .. "|r"
+    local sample = "  |cff98a1ac" .. (opts and opts.sample or "2239 / 59%") .. "|r"
     local COL_W, PER_COL, ROW_H = 176, 16, 20
     local col, n, nr, nh, maxN = 0, 0, 0, 0, 0
     local function at() return 8 + col * COL_W, -6 - n * ROW_H end
@@ -1442,10 +1453,7 @@ function ns.ToggleFontMenu(anchor, opts)
         if not r then   -- (its own words, not the button's: a button puts its font back on hover)
             r = CreateFrame("Button", nil, m)
             r:SetSize(COL_W - 8, ROW_H)
-            local hl = r:CreateTexture(nil, "HIGHLIGHT")
-            hl:SetAllPoints()
-            hl:SetTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight")
-            hl:SetBlendMode("ADD")
+            ns.RoundBox(r, 4, "HIGHLIGHT"):Fill(1, 1, 1, 0.07)
             r.words = r:CreateFontString(nil, "OVERLAY")
             r.words:SetPoint("LEFT", r, "LEFT", 6, 0)
             r.words:SetPoint("RIGHT", r, "RIGHT", -4, 0)
@@ -1462,7 +1470,7 @@ function ns.ToggleFontMenu(anchor, opts)
         r.key = key
         local ok, set = pcall(r.words.SetFont, r.words, ns.BarFontFile(e), 13 + math.min(2, e.plus or 0), "")
         if not ok or set == false then r.words:SetFontObject("GameFontHighlightSmall") end
-        r.words:SetText((key == cur and "|cffffd100> " or "|cffffffff") .. name .. sample)
+        r.words:SetText((key == cur and (ns.AccentCode() .. "> ") or "|cffe8ebef") .. name .. sample)
         local x, y = at()
         r:ClearAllPoints(); r:SetPoint("TOPLEFT", m, "TOPLEFT", x, y)
         r:Show()
@@ -1563,7 +1571,7 @@ function ns.ShowMenu(anchor, title, items)
                 h = menu:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
                 h.line = menu:CreateTexture(nil, "ARTWORK")
                 h.line:SetHeight(1)
-                h.line:SetColorTexture(EDGE[1], EDGE[2], EDGE[3], 0.35)
+                h.line:SetColorTexture(ns.C.line[1], ns.C.line[2], ns.C.line[3], 1)
                 menu.heads[hi] = h
             end
             h:SetText(it[1] or "")
@@ -1784,7 +1792,7 @@ do
         -- three rows, label at the left and the boxes lined up after it
         local LX, BX = 22, 96   -- label x, box x
         local function Label(text, y)
-            local l = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+            local l = f:CreateFontString(nil, "OVERLAY", "GameFontHighlight")   -- (names in text, as in the settings)
             l:SetPoint("TOPLEFT", f, "TOPLEFT", LX, y - 4)
             l:SetText(text)
             return l
@@ -1830,13 +1838,13 @@ do
         f.kills:SetPoint("TOPLEFT", f, "TOPLEFT", BX + 4, -132)
         local kl = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
         kl:SetPoint("LEFT", f.kills, "RIGHT", 8, 0)
-        kl:SetText("|cff808080the reward is paid for each kill, up to this many|r")
+        kl:SetText("|cff98a1acthe reward is paid for each kill, up to this many|r")
         f.forever = ns.CheckBox(f)
         f.forever:SetSize(22, 22)
         f.forever:SetPoint("TOPLEFT", f, "TOPLEFT", BX, -158)
         local fl = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
         fl:SetPoint("LEFT", f.forever, "RIGHT", 2, 1)
-        fl:SetText("No end date  |cff808080(else it ends after 14 days)|r")
+        fl:SetText("No end date  |cff98a1ac(else it ends after 14 days)|r")
         f.err = f:CreateFontString(nil, "OVERLAY", "GameFontRedSmall")
         f.err:SetPoint("TOP", f, "TOP", 0, -182)
         Label("Note", -104)
@@ -2445,7 +2453,7 @@ do
             local e = hits[i + res.offset]
             r.e = e
             if e then
-                r.text:SetText(e.obj and e.text or ("|cffffd100" .. e.text .. "|r  |cff999999(page)|r"))
+                r.text:SetText(e.obj and e.text or (ns.AccentCode() .. e.text .. "|r  |cff98a1ac(page)|r"))
                 r.page:SetText(e.title)
                 r:Show()
             else
@@ -2655,6 +2663,7 @@ do
         local h = land:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
         h:SetPoint("TOP", open, "BOTTOM", 0, -12)
         h:SetText("Or type /wx settings")
+        ns.KeepModern(land)   -- (in the game's options: its words in Inter as it shows, like the window)
         return land
     end
 end
@@ -2663,15 +2672,11 @@ local function BuildSettings()
     -- Two pages here: the main one (the modules – PvP first – the look, general things) and "Alerts & scan"
     -- (the rare scan and how alerts look). Each scrolls when the window is too small: everything sits on "o",
     -- inside a scroll frame. The helpers below always add to the current "o" and "y".
-    local W = 580            -- content width: everything stays inside it
-    local L, COL2 = 24, 314  -- left edge, second column
+    local W = 592            -- content width: everything stays inside it
+    local L, COL2 = 20, 316  -- left edge, second column (the sizes)
     local o, y
-    local card   -- the box around the current section (closed where the next one starts)
-    local function closeCard()
-        if card then card:Close(y); card = nil; y = y - 8 end
-    end
+    local function closeCard() end   -- (the cards are drawn from the headings as a page shows: ns.PageCards)
     local function NewPage(globalName, name, titleText, subText)
-        closeCard()
         local pg = CreateFrame("Frame", globalName, UIParent)
         pg.name = name
         pg:Hide()
@@ -2679,7 +2684,7 @@ local function BuildSettings()
         scroll:SetPoint("TOPLEFT", pg, "TOPLEFT", 0, -4)
         scroll:SetPoint("BOTTOMRIGHT", pg, "BOTTOMRIGHT", -28, 4)
         local c = CreateFrame("Frame", nil, scroll)
-        c:SetSize(620, 900)
+        c:SetSize(650, 900)
         scroll:SetScrollChild(c)
         local title = c:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
         title:SetPoint("TOPLEFT", c, "TOPLEFT", 16, -16)
@@ -2695,26 +2700,20 @@ local function BuildSettings()
 
     local fields, checks = {}, {}
     local chips   -- the watch list's names (Alerts & scan page)
-    -- A section: a small accent-colored heading with a thin line after it.
+    -- A section: a small heading in the accent, its settings in a card under it (as on every page).
     local function section(label)
-        closeCard()
-        y = y - 4
-        card = ns.Card(o, 12, y, W + 24, label)
-        y = y - 30
+        y = y - 8
+        ns.SectionHead(o, L, y, label)
+        y = y - 22
     end
 
-    -- A text field: label at the left, the box on the same row. x/labelW/boxW for two per row.
-    local function field(key, label, tip, x, labelW, boxW, load, store)
-        x, labelW, boxW = x or L, labelW or 120, boxW or (W - 130)
-        local name = o:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-        name:SetPoint("TOPLEFT", o, "TOPLEFT", x, y - 4)
-        name:SetWidth(labelW)
-        name:SetJustifyH("LEFT")
-        name:SetWordWrap(false)
-        name:SetText(label)
+    -- A text field: its name and what it's for on the left, the box on the right (extraW: room for a button after
+    -- it, the caller's). The row's height is the caller's: y moves on by it (returned second).
+    local function field(key, label, tip, boxW, hint, extraW, load, store)
+        local right, _, rowH, cy = ns.CtrlRow(o, L - 4, y + 2, label, hint, boxW + 8 + (extraW or 0))
         local e = CreateFrame("EditBox", nil, o, "InputBoxTemplate")
         e:SetSize(boxW, 20)
-        e:SetPoint("TOPLEFT", o, "TOPLEFT", x + labelW + 6, y)
+        e:SetPoint("TOPRIGHT", o, "TOPLEFT", right - 2 - (extraW or 0), cy - 3)   -- (its field: 6 out on the left, 2 on the right)
         e:SetAutoFocus(false)
         e:SetMaxLetters(512)
         e:SetFontObject("ChatFontNormal")
@@ -2734,16 +2733,12 @@ local function BuildSettings()
             e:SetScript("OnTextChanged", function(self, user) if user then self:Store() end end)
         end
         fields[#fields + 1] = e
-        return e
+        return e, rowH, right, cy
     end
 
-    -- A check box: label with a grey hint on the same line. col2 puts it in the second column.
-    local lastRowH = 26
-    local function check(label, hint, get, set, col2, width)
-        if col2 then y = y + lastRowH end   -- (the second column: beside the last one)
-        local cb, name, rowH = ns.SwitchRow(o, col2 and COL2 or (L - 4), y + 2, label, hint, (width or (COL2 - L - 40)) - 56)
-        if col2 then rowH = math.max(rowH, lastRowH) end   -- (the row as tall as the taller of the two)
-        lastRowH = rowH
+    -- A switch: its name, what it does under it, the switch on the right (one column: they all end on one line).
+    local function check(label, hint, get, set)
+        local cb, name, rowH = ns.SwitchRow(o, L - 4, y + 2, label, hint)
         cb.get = get
         cb:SetScript("OnClick", function(self)
             set(self:GetChecked() and true or false)
@@ -2756,10 +2751,12 @@ local function BuildSettings()
     end
 
 
-    -- A module: an ON / OFF switch (green / red), its name and what it is under it (as in the setup guide), and a
-    -- button to its own page.
+    -- A module: its switch at the right, its name and what it is under it (as in the setup guide), and a button to
+    -- its own page just left of the switch (the text that much narrower).
     local function module(label, hint, get, set, open, btnText)
-        local cb, name, rowH = ns.SwitchRow(o, L - 4, y + 2, label, hint, W - (open and 114 or 30) - 56)
+        local bw = type(btnText) == "table" and 130 or 100
+        local x = L - 4
+        local cb, name, rowH = ns.SwitchRow(o, x, y + 2, label, hint, nil, open and (544 - 12 - bw - 20) or nil)
         cb.get = get
         cb:SetScript("OnClick", function(self)
             set(self:GetChecked() and true or false)
@@ -2770,16 +2767,15 @@ local function BuildSettings()
         checks[#checks + 1] = cb
         if open then   -- (its page – or, with a pick { title, opts, get, set }, a choice that says what's chosen)
             local bt
-            bt = Button(o, type(btnText) == "function" and btnText() or (btnText and "" or "Settings »"), 80, 20, function()
+            bt = Button(o, type(btnText) == "function" and btnText() or (btnText and "" or "Settings »"), bw, 26, function()
                 open()
                 if type(btnText) == "function" then SetButtonText(bt, btnText()) end
             end)
-            bt:SetPoint("TOPLEFT", o, "TOPLEFT", L + W - 84, y - 2)
-            if type(btnText) == "table" then
-                ns.PickButton(bt, btnText[1], btnText[2], btnText[3], btnText[4])
-                bt:ClearAllPoints()   -- (its right edge where the Settings buttons' is: the choice sets its own width)
-                bt:SetPoint("TOPRIGHT", o, "TOPLEFT", L + W - 4, y - 2)
+            if type(btnText) == "table" then ns.PickButton(bt, btnText[1], btnText[2], btnText[3], btnText[4])
             elseif btnText then bt:HookScript("OnShow", function() SetButtonText(bt, btnText()) end) end
+            -- (its right edge 12 short of the switch, level with it)
+            bt:ClearAllPoints()
+            bt:SetPoint("TOPRIGHT", o, "TOPLEFT", x + 544 + 16 - 12, y + 1)
         end
         y = y - rowH
     end
@@ -2931,22 +2927,16 @@ local function BuildSettings()
 
     section("LOOK")
     do   -- WoW Forever's gold, the old Classic Era UI's silver, or dark (after a reload) – a choice like the others
-        local lab = o:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-        lab:SetPoint("TOPLEFT", o, "TOPLEFT", L + 2, y - 4)
-        lab:SetText("Look")
-        local b = Button(o, "", 180, 22)
-        b:SetPoint("TOPLEFT", o, "TOPLEFT", L + 130, y - 1)
+        local right, _, rowH, cy = ns.CtrlRow(o, L - 4, y + 2, "Look", ns.ThemeAuto() == "era"
+            and "Silver is the default with the game's classic look. Shows after a reload."
+            or "Gold, silver or dark for WatchX's windows and bars. Shows after a reload.", 180)
+        local b = Button(o, "", 180, 26)
+        b:SetPoint("TOPRIGHT", o, "TOPLEFT", right, cy)
         local opts = {}
         for _, key in ipairs(ns.THEME_ORDER) do opts[#opts + 1] = { key, ns.THEMES[key].label } end
         ns.PickButton(b, "Look", opts, ns.ThemeName, function(v) ns.SetTheme(v) end)
-        local h = o:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-        h:SetPoint("LEFT", b, "RIGHT", 10, 0)
-        h:SetWidth(W - 130 - 180 - 14)   -- (inside the box: two lines at most)
-        h:SetJustifyH("LEFT")
-        h:SetText(ns.ThemeAuto() == "era" and "Silver is the default with the game's classic look. Shows after a reload."
-            or "Gold, silver or dark for WatchX's windows and bars. Shows after a reload.")
         ns.lookButton = b
-        y = y - 32
+        y = y - rowH
     end
     module("WatchX's own icons", "KOS, bounty and kill icons in WatchX's style, in place of the game's",
         function() return db().gameIcons ~= true end, function(v)
@@ -2963,44 +2953,37 @@ local function BuildSettings()
     local sizeTexts = {}
     do
         -- a click bigger or smaller (10 %), for when dragging the bottom edge is fiddly – a MacBook's small screen
+        -- two columns: the second's steppers end where the switches do, the first's well short of the second's names
         local function sizeRow(label, key, tip, col2)
-            if col2 then y = y + 26 end
-            local x = col2 and COL2 or L
-            local name = o:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-            name:SetPoint("TOPLEFT", o, "TOPLEFT", x, y - 4)
-            name:SetWidth(126)
-            name:SetJustifyH("LEFT")
-            name:SetWordWrap(false)
-            name:SetText(label)
-            local pct = o:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+            if col2 then y = y + 34 end
+            local x = col2 and COL2 or (L - 4)
+            local right, name, rowH, cy = ns.CtrlRow(o, x, y + 2, label, nil, 108, col2 and (L - 4 + 544 - COL2) or 224)
+            local st
             local function show()
                 local v = 0
                 for _, k in ipairs(key == "all" and ns.SIZE_KEYS or { key }) do v = math.max(v, ns.GetSize(k)) end
-                pct:SetText(key == "all" and "" or (math.floor(v * 100 + 0.5) .. "%"))
+                st.val:SetText(key == "all" and "" or (math.floor(v * 100 + 0.5) .. "%"))
             end
             local function step(d)
                 for _, k in ipairs(key == "all" and ns.SIZE_KEYS or { key }) do ns.SetSize(k, ns.GetSize(k) + d) end
                 for _, fn in ipairs(sizeTexts) do fn() end
             end
-            local minus = Button(o, "-", 26, 20, function() step(-0.1) end)
-            minus:SetPoint("TOPLEFT", o, "TOPLEFT", x + 130, y)
-            pct:SetPoint("LEFT", minus, "RIGHT", 2, 0)
-            pct:SetWidth(48)
-            local plus = Button(o, "+", 26, 20, function() step(0.1) end)
-            plus:SetPoint("LEFT", pct, "RIGHT", 2, 0)
-            for _, b in ipairs({ minus, plus }) do
+            st = ns.Stepper(o, function(d) step(d * 0.1) end)
+            st:SetPoint("TOPRIGHT", o, "TOPLEFT", right, cy)
+            for _, b in ipairs({ st.minus, st.plus }) do
                 b:SetScript("OnEnter", function(self) Tip(self, label, tip) end)
                 b:SetScript("OnLeave", GameTooltip_Hide)
             end
+            if key == "all" then local A = ns.C.accent; name:SetTextColor(A[1], A[2], A[3]) end   -- (all of them: in the accent)
             sizeTexts[#sizeTexts + 1] = show
-            y = y - 26
+            y = y - rowH
         end
         sizeRow("Mini bar", "miniScale", "The mini bar, and the Enemies list, XP bar and red alert when they hang under it.")
         sizeRow("Enemies list", "nearbyScale", "The Enemies list. Under the mini bar it shares the mini bar's size, so this changes both.", true)
         sizeRow("XP bar", "xpBarScale", "The XP bar once you've moved it to its own spot. Under the mini bar or the XP boost icons it takes their size.")
         sizeRow("XP boost icons", "levelScale", "The rested, sleeping bag and XP food icons, and the +% box.", true)
         sizeRow("Rebuff icons", "rebuffScale", "The icons for buffs and poisons you're missing.")
-        sizeRow("|cffffd100Everything|r", "all", "All of the above, 10% at a time. You can also type /wx size 150.", true)
+        sizeRow("Everything", "all", "All of the above, 10% at a time. You can also type /wx size 150.", true)
     end
 
     local status   -- (the phone's line: under Phone, on the Alerts & scan page – where the phone is set up)
@@ -3008,64 +2991,52 @@ local function BuildSettings()
     -- Start over: the bars, or all the settings (your lists stay)
     section("START OVER")
     do
-        local b1 = Button(o, "Reset bar layout", 220, 24, function() StaticPopup_Show("WATCHX_RESETLAYOUT") end)
-        b1:SetPoint("TOPLEFT", o, "TOPLEFT", L, y)
-        local h1 = o:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-        h1:SetPoint("LEFT", b1, "RIGHT", 10, 0)
-        h1:SetText("Every bar back where it started, with its first size and look")
-        y = y - 30
-        local b2 = Button(o, "Reset all settings", 220, 24, function() StaticPopup_Show("WATCHX_RESETALL") end)
-        b2:SetPoint("TOPLEFT", o, "TOPLEFT", L, y)
-        local h2 = o:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-        h2:SetPoint("LEFT", b2, "RIGHT", 10, 0)
-        h2:SetText("Keeps KOS, enemies, bounties, notes, rares and phone setup")
-        y = y - 34
+        local function reset(label, hint, text, popup)
+            local right, _, rowH, cy = ns.CtrlRow(o, L - 4, y + 2, label, hint, 150)
+            local b = Button(o, text, 150, 26, function() StaticPopup_Show(popup) end)
+            b:SetPoint("TOPRIGHT", o, "TOPLEFT", right, cy)
+            y = y - rowH
+        end
+        reset("Bar layout", "Every bar back where it started, with its first size and look", "Reset bar layout", "WATCHX_RESETLAYOUT")
+        reset("All settings", "Keeps KOS, enemies, bounties, notes, rares and phone setup", "Reset all settings", "WATCHX_RESETALL")
     end
-    closeCard()
 
     -- About: who made it (only here – not on every window), and a coffee if you like it
     section("ABOUT")
     do
-        local a = o:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-        a:SetPoint("TOPLEFT", o, "TOPLEFT", L, y)
-        a:SetText("WatchX " .. tostring(ns.GetVersion and ns.GetVersion() or "") .. "  ·  Made by " .. ns.AUTHOR)
-        y = y - 22
+        local _, _, rowH = ns.CtrlRow(o, L - 4, y + 2, "WatchX " .. tostring(ns.GetVersion and ns.GetVersion() or ""), "Made by " .. ns.AUTHOR, 0)
+        y = y - rowH
         if ns.COFFEE_URL then
-            local c = o:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-            c:SetPoint("TOPLEFT", o, "TOPLEFT", L, y - 4)
-            c:SetText("Like WatchX? Buy me a coffee:")
+            local right, _, rh, cy = ns.CtrlRow(o, L - 4, y + 2, "Like WatchX? Buy me a coffee", "Click it, press Ctrl+C and paste it into your browser", 258)
             local box = CreateFrame("EditBox", nil, o, "InputBoxTemplate")
-            box:SetSize(300, 20)
-            box:SetPoint("LEFT", c, "RIGHT", 12, 0)
+            box:SetSize(250, 20)
+            box:SetPoint("TOPRIGHT", o, "TOPLEFT", right - 2, cy - 3)   -- (its field: 6 out on the left, 2 on the right)
             box:SetAutoFocus(false)
             box:SetText(ns.COFFEE_URL)
             box:SetCursorPosition(0)
             box:SetScript("OnEditFocusGained", function(self) self:HighlightText() end)
             box:SetScript("OnTextChanged", function(self, user) if user then self:SetText(ns.COFFEE_URL); self:HighlightText() end end)
             box:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
-            local h = o:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-            h:SetPoint("TOPLEFT", c, "BOTTOMLEFT", 0, -6)
-            h:SetText("Click it, press Ctrl+C and paste it into your browser")
-            y = y - 46
+            y = y - rh
         end
     end
-    closeCard()
 
     local function OnShow()
         chips:Refresh()
         for _, fn in ipairs(sizeTexts) do fn() end
         for _, e in ipairs(fields) do e:Load() end
         for _, cb in ipairs(checks) do cb:SetChecked(cb.get()) end
-        local d = db()
+        local d, A = db(), ns.AccentCode()
         status:SetText("Instant alerts: " .. (d.instant == false and "|cff808080off|r"
                 or d.instantOK == false and "|cffff8040not working here, so the chat log is used (yellow bar)|r"
-                or d.instantOK and "|cff40ff40working|r" or "|cffffd100press Send test to check|r")
-            .. "\n|cff808080Install the bridge once. Get |cffffd100WatchX-Bridge.zip|cff808080 from |cffffd100" .. ns.BRIDGE_URL
-            .. "|cff808080, unzip it and double-click \"Install (Mac)\" or \"Install (Windows)\".|r")
+                or d.instantOK and "|cff40ff40working|r" or (A .. "press Send test to check|r"))
+            .. "\n|cff98a1acInstall the bridge once. Get " .. A .. "WatchX-Bridge.zip|cff98a1ac from " .. A .. ns.BRIDGE_URL
+            .. "|cff98a1ac, unzip it and double-click \"Install (Mac)\" or \"Install (Windows)\".|r")
     end
 
 
-    page:SetScript("OnShow", OnShow)
+    page:SetScript("OnShow", function() OnShow(); ns.PageCards(mainO) end)
+    o.contentH = -y + 40   -- (where its last card ends)
     o:SetHeight(-y + 70)   -- the whole page, for the scroll bar
 
     -- the second page: the rare scan and how alerts look
@@ -3075,11 +3046,9 @@ local function BuildSettings()
         function() return db().scanOn ~= false end, function(v) ns.SetScan(v) end)
     do
         -- alert profiles: what you watch and how you're alerted, one set each – Camping, Leveling, PvP …
-        local plab = o:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-        plab:SetPoint("TOPLEFT", o, "TOPLEFT", L, y - 4)
-        plab:SetText("Alert profile")
-        local pb = Button(o, "", 170, 22, function(self) ns.ToggleProfileMenu(self) end)
-        pb:SetPoint("TOPLEFT", o, "TOPLEFT", L + 120, y)
+        local right, _, rowH, cy = ns.CtrlRow(o, L - 4, y + 2, "Alert profile", "Switch between saved sets, like Camping or PvP", 180)
+        local pb = Button(o, "", 180, 26, function(self) ns.ToggleProfileMenu(self) end)
+        pb:SetPoint("TOPRIGHT", o, "TOPLEFT", right, cy)
         pb:SetScript("OnEnter", function(self)
             Tip(self, "Alert profile", "Saves what you watch and how you're alerted, like Camping for a rare, Leveling "
                 .. "or PvP. Switch, add or delete one here. Each character keeps its own. Your bars and PvP settings "
@@ -3087,28 +3056,19 @@ local function BuildSettings()
         end)
         pb:SetScript("OnLeave", GameTooltip_Hide)
         profileLabels[#profileLabels + 1] = function(name) ns.DropText(pb, name) end
-        local ph = o:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-        ph:SetPoint("LEFT", pb, "RIGHT", 10, 0)
-        ph:SetText("Switch between saved sets, like Camping or PvP")
-        y = y - 30
+        y = y - rowH
     end
     section("WHAT IT WATCHES")
     check("Alert on any enemy player", "Not in dungeons, raids or battlegrounds",
         function() return db().enemyPlayers end, function(v) ns.SetEnemyPlayers(v) end)
     check("Alert on any friendly player", "Not in cities, inns, instances or your group",
-        function() return db().friendlyPlayers end, function(v) ns.SetFriendlyPlayers(v) end, true)
-    y = y - 4
+        function() return db().friendlyPlayers end, function(v) ns.SetFriendlyPlayers(v) end)
     -- The watch list: type a name and press Add (or target something and press Add target). Every name
     -- shows below with an × to remove it; click a name to switch it off/on.
-    local lab = o:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-    lab:SetPoint("TOPLEFT", o, "TOPLEFT", L, y - 4)
-    lab:SetWidth(114)
-    lab:SetJustifyH("LEFT")
-    lab:SetText("Watch list")
+    -- (its name on the left; the box and its three buttons on the right, ending where the switches do)
+    local wRight, _, wRowH, wcy = ns.CtrlRow(o, L - 4, y + 2, "Watch list", nil, 188 + 6 + 60 + 6 + 96 + 6 + 110)
     local entry = CreateFrame("EditBox", nil, o, "InputBoxTemplate")
-    local boxW = W - 120 - 6 - 60 - 6 - 90 - 6 - 104
-    entry:SetSize(boxW, 20)
-    entry:SetPoint("TOPLEFT", o, "TOPLEFT", L + 126, y)
+    entry:SetSize(180, 20)
     entry:SetAutoFocus(false)
     entry:SetMaxLetters(48)
     entry:SetFontObject("ChatFontNormal")
@@ -3132,62 +3092,58 @@ local function BuildSettings()
         Tip(self, "Watch list", "The full name of a rare mob or a player, friend or enemy. Then press Enter or Add.")
     end)
     entry:SetScript("OnLeave", GameTooltip_Hide)
-    local addB = Button(o, "Add", 60, 22, AddTyped)
-    addB:SetPoint("LEFT", entry, "RIGHT", 6, 0)
-    local addT = Button(o, "Add target", 90, 22, function()
+    local addB = Button(o, "Add", 60, 26, AddTyped)
+    local addT = Button(o, "Add target", 96, 26, function()
         if ns.AddTarget() then chips:Refresh() end
     end)
-    addT:SetPoint("LEFT", addB, "RIGHT", 6, 0)
-    local browse = Button(o, "Browse rares", 104, 22, function() ns.ShowRares() end)
-    browse:SetPoint("LEFT", addT, "RIGHT", 6, 0)
+    local browse = Button(o, "Browse rares", 110, 26, function() ns.ShowRares() end)
+    browse:SetPoint("TOPRIGHT", o, "TOPLEFT", wRight, wcy)
+    addT:SetPoint("TOPRIGHT", browse, "TOPLEFT", -6, 0)
+    addB:SetPoint("TOPRIGHT", addT, "TOPLEFT", -6, 0)
+    entry:SetPoint("TOPRIGHT", addB, "TOPLEFT", -8, -3)   -- (its field: 2 out on the right, 3 up)
     browse:SetScript("OnEnter", function(self)
         Tip(self, "Browse rares", "Every rare mob in the game. Search by name or zone, or show the ones near your "
             .. "level or in this zone, and click one to watch it.")
     end)
     browse:SetScript("OnLeave", GameTooltip_Hide)
-    y = y - 26
+    y = y - wRowH
 
-    -- the names, three per row
-    local COLS, CHIP_H = 3, 20
-    local chipW = math.floor((W - 126 - (COLS - 1) * 6) / COLS)
+    -- the names, three per row: a rounded chip each, its tick box on the left and an x on the right
+    local COLS, CHIP_H = 3, 26
+    local chipW = math.floor((W - (COLS - 1) * 8) / COLS)
     chips = { list = {} }
     chips.empty = o:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-    chips.empty:SetPoint("TOPLEFT", o, "TOPLEFT", L + 128, y - 4)
+    chips.empty:SetPoint("TOPLEFT", o, "TOPLEFT", L, y - 4)
     chips.empty:SetText("Nothing on the list yet. Type a name or press Browse rares.")
     for i = 1, ns.MAX_CUSTOM + #ns.PRESETS do
+        local C = ns.C
         local c = CreateFrame("Button", nil, o)
-        c:SetSize(chipW, CHIP_H - 2)
+        c:SetSize(chipW, CHIP_H - 4)
         local col, row = (i - 1) % COLS, math.floor((i - 1) / COLS)
-        c:SetPoint("TOPLEFT", o, "TOPLEFT", L + 126 + col * (chipW + 6), y - row * CHIP_H)
-        local bg = c:CreateTexture(nil, "BACKGROUND")
-        bg:SetAllPoints()
-        bg:SetColorTexture(ns.Tone(0.13, 0.10, 0.06, 0.95))
-        c.edge = c:CreateTexture(nil, "BORDER")
-        c.edge:SetPoint("TOPLEFT"); c.edge:SetPoint("BOTTOMLEFT")
-        c.edge:SetWidth(2)
-        local hl = c:CreateTexture(nil, "HIGHLIGHT")
-        hl:SetAllPoints()
-        hl:SetColorTexture(1, 1, 1, 0.06)
-        -- on/off: a check box at the left (off keeps the name on the list; × takes it off)
-        c.box = c:CreateTexture(nil, "ARTWORK")
-        c.box:SetSize(16, 16)
-        c.box:SetPoint("LEFT", c, "LEFT", 4, 0)
-        c.box:SetTexture("Interface\\Buttons\\UI-CheckBox-Up")
-        c.check = c:CreateTexture(nil, "OVERLAY")
-        c.check:SetAllPoints(c.box)
-        c.check:SetTexture("Interface\\Buttons\\UI-CheckBox-Check")
+        c:SetPoint("TOPLEFT", o, "TOPLEFT", L + col * (chipW + 8), y - row * CHIP_H)
+        local bg = ns.RoundBox(c, 6)
+        bg:Fill(C.row[1], C.row[2], C.row[3], 1)
+        local hl = ns.RoundBox(c, 6, "HIGHLIGHT")
+        hl:Fill(1, 1, 1, 0.05)
+        -- on/off: a tick box at the left (off keeps the name on the list; × takes it off)
+        c.box = CreateFrame("Frame", nil, c)
+        c.box:SetSize(14, 14)
+        c.box:SetPoint("LEFT", c, "LEFT", 6, 0)
+        c.boxArt = ns.RoundBox(c.box, 4, "ARTWORK")
+        c.check = ns.Icon(c.box, "check", 11, C.win, "OVERLAY")
+        c.check:SetPoint("CENTER", c.box, "CENTER", 0, 0)
         c.text = c:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-        c.text:SetPoint("LEFT", c, "LEFT", 23, 0)
-        c.text:SetPoint("RIGHT", c, "RIGHT", -18, 0)
+        c.text:SetPoint("LEFT", c, "LEFT", 27, 0)
+        c.text:SetPoint("RIGHT", c, "RIGHT", -22, 0)
         c.text:SetJustifyH("LEFT")
         c.text:SetWordWrap(false)
         c.del = CreateFrame("Button", nil, c)
-        c.del:SetSize(10, 10)
-        c.del:SetPoint("RIGHT", c, "RIGHT", -5, 0)
-        c.del:SetNormalTexture("Interface\\Buttons\\UI-StopButton")
-        c.del:SetHighlightTexture("Interface\\Buttons\\UI-StopButton", "ADD")
-        local dt = c.del:GetNormalTexture()
-        if dt then dt:SetVertexColor(0.6, 0.6, 0.6) end
+        c.del:SetSize(18, 18)
+        c.del:SetPoint("RIGHT", c, "RIGHT", -3, 0)
+        local dhl = ns.RoundBox(c.del, 4, "HIGHLIGHT")
+        dhl:Fill(1, 1, 1, 0.08)
+        local dx = ns.Icon(c.del, "close", 10, C.muted, "ARTWORK")
+        dx:SetPoint("CENTER")
         c.del:SetScript("OnClick", function()
             if not c.name then return end
             if c.preset then ns.SetWatched(c.name, nil) else ns.RemoveCustom(c.name) end
@@ -3220,8 +3176,9 @@ local function BuildSettings()
                 local on = db().watch[name] and true or false
                 c.text:SetText(on and name or ("|cff808080" .. name .. "|r"))
                 c.check:SetShown(on)
-                c.box:SetAlpha(on and 1 or 0.6)
-                c.edge:SetColorTexture(on and ACCENT[1] or 0.4, on and ACCENT[2] or 0.4, on and ACCENT[3] or 0.4, 1)
+                local A, C = ns.C.accent, ns.C   -- (on: the box in the accent, ticked; off: an empty field)
+                if on then c.boxArt:Fill(A[1], A[2], A[3], 1); c.boxArt:Edge(A[1], A[2], A[3], 1)
+                else c.boxArt:Fill(C.field[1], C.field[2], C.field[3], 1); c.boxArt:Edge(0.29, 0.325, 0.369, 1) end
                 c:Show()
             else
                 c:Hide()
@@ -3231,45 +3188,45 @@ local function BuildSettings()
     end
     ns.RefreshWatchChips = function() if alertsPage:IsShown() then chips:Refresh() end end
     page.watchEntry, page.watchChips = entry, chips
-    y = y - math.ceil((ns.MAX_CUSTOM + #ns.PRESETS) / COLS) * CHIP_H - 4
+    y = y - math.ceil((ns.MAX_CUSTOM + #ns.PRESETS) / COLS) * CHIP_H - 6
 
     check("Spots on the map", "Where to stand for the built-in rares you watch",
         function() return db().mapSpots ~= false end,
         function(v) db().mapSpots = v; if ns.UpdateMapPins then ns.Safe("map pins", ns.UpdateMapPins) end end)
     do
-        local reset = Button(o, "Forget respawn times", 150, 22, function() StaticPopup_Show("WATCHX_RESET") end)
-        reset:SetPoint("TOPLEFT", o, "TOPLEFT", L, y - 4)
-        local rh = o:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-        rh:SetPoint("LEFT", reset, "RIGHT", 10, 0)
-        rh:SetText("Forgets when each rare was last killed, so every respawn timer starts over")
-        y = y - 34
+        local right, _, rowH, cy = ns.CtrlRow(o, L - 4, y + 2, "Respawn times",
+            "Forgets when each rare was last killed, so every respawn timer starts over", 160)
+        local reset = Button(o, "Forget respawn times", 160, 26, function() StaticPopup_Show("WATCHX_RESET") end)
+        reset:SetPoint("TOPRIGHT", o, "TOPLEFT", right, cy)
+        y = y - rowH
     end
 
     section("MINI BAR")
     check("Mini bar", "A small bar with what the scan watches and finds",
         function() return db().show end, function(v) ns.SetMiniShown(v) end)
     check("…only on alerts", "Hidden until something turns up",
-        function() return db().miniQuiet end, function(v) db().miniQuiet = v end, true)
+        function() return db().miniQuiet end, function(v) db().miniQuiet = v end)
     check("Auto-hide", "Hides the mini bar when nothing is watched",
         function() return db().hideIdle end, function(v) db().hideIdle = v end)
     check("Red alert where the mini bar is", "Turn off to place it yourself with Unlock bars",
-        function() return db().alertSame ~= false end, function(v) db().alertSame = v end, true)
+        function() return db().alertSame ~= false end, function(v) db().alertSame = v end)
 
     section("ALERTS")
     check("Phone alerts", "Sends each alert to your phone (set up below)",
         function() return db().whisper end, function(v) db().whisper = v end)
     check("Instant alerts", "Phone alerts within a second, with a screenshot",
-        function() return db().instant ~= false end, function(v) db().instant = v; db().instantOK = nil end, true)
+        function() return db().instant ~= false end, function(v) db().instant = v; db().instantOK = nil end)
     check("Alert when it dies", "A phone alert when a watched mob is killed",
         function() return db().notifyDeath end, function(v) db().notifyDeath = v end)
     check("Alert sound", "Plays the raid warning sound with each alert",
-        function() return db().sound end, function(v) db().sound = v end, true)
+        function() return db().sound end, function(v) db().sound = v end)
 
     section("PHONE")
-    -- (a bit shorter: room for the "New topic" button – anyone who knows a topic can read it, screenshots too)
-    local ntfyBox = field("ntfyUrl", "ntfy link", "From the ntfy app, like ntfy.sh/your-secret-topic. Anyone who knows the "
-        .. "topic can read your alerts and screenshots, so keep it long and secret. New topic makes one for you.", nil, nil, W - 130 - 96)
-    local newTopic = Button(o, "New topic", 90, 20, function()
+    -- (room after it for the "New topic" button – anyone who knows a topic can read it, screenshots too)
+    local ntfyBox, rowH, right, cy = field("ntfyUrl", "ntfy link", "From the ntfy app, like ntfy.sh/your-secret-topic. Anyone who knows the "
+        .. "topic can read your alerts and screenshots, so keep it long and secret. New topic makes one for you.", 260,
+        "The topic from the ntfy app, or press New topic for one", 96)
+    local newTopic = Button(o, "New topic", 90, 26, function()
         local chars, t = "abcdefghijkmnpqrstuvwxyz23456789", {}
         for i = 1, 16 do local n = math.random(1, #chars); t[i] = chars:sub(n, n) end
         ntfyBox:SetText("ntfy.sh/wx-" .. table.concat(t))
@@ -3277,15 +3234,20 @@ local function BuildSettings()
         ns.Print("Your new ntfy topic is |cffffd100" .. ntfyBox:GetText() .. "|r. Subscribe to it in the ntfy app (tap + and "
             .. "type the part after ntfy.sh/), then press Save & reload.")
     end)
-    newTopic:SetPoint("LEFT", ntfyBox, "RIGHT", 6, 0)
-    y = y - 28
-    field("discordWebhook", "Discord webhook", "In Discord: Server Settings > Integrations > Webhooks > Copy Webhook URL.")
-    y = y - 28
-    field("ntfyToken", "ntfy token", "Only needed for protected topics.", L, 120, 150)
-    field("discordMention", "Mention", "Who Discord pings, like @here or <@userID>. Leave it empty for no one.", COL2, 70, W - (COL2 - L) - 80)
-    y = y - 28
+    newTopic:SetPoint("TOPRIGHT", o, "TOPLEFT", right, cy)
+    y = y - rowH
+    rowH = select(2, field("discordWebhook", "Discord webhook", "In Discord: Server Settings > Integrations > Webhooks > Copy Webhook URL.",
+        300, "Copy it in Discord under Server Settings > Integrations > Webhooks"))
+    y = y - rowH
+    rowH = select(2, field("ntfyToken", "ntfy token", "Only needed for protected topics.", 200, "Only needed for protected topics"))
+    y = y - rowH
+    rowH = select(2, field("discordMention", "Mention", "Who Discord pings, like @here or <@userID>. Leave it empty for no one.", 200,
+        "Who Discord pings, like @here, or empty for no one"))
+    y = y - rowH
 
-    local save = Button(o, "Save & reload", 130, 24, function()
+    -- save, test, the guide: three buttons at the right, ending where the boxes do
+    right, _, rowH, cy = ns.CtrlRow(o, L - 4, y + 2, "Save and test", "The bridge reads new links after a reload", 352)
+    local save = Button(o, "Save & reload", 120, 26, function()
         for _, e in ipairs(fields) do e:Store() end
         -- "ntfy.sh/topic" is fine too: https:// is added when it's missing
         for _, key in ipairs({ "ntfyUrl", "discordWebhook" }) do
@@ -3296,26 +3258,27 @@ local function BuildSettings()
         ns.Print("Saved. Reloading so the bridge can read it.")
         ReloadUI()
     end)
-    save:SetPoint("TOPLEFT", o, "TOPLEFT", L, y)
+    save:SetPoint("TOPRIGHT", o, "TOPLEFT", right, cy)
     save:SetScript("OnEnter", function(self)
         Tip(self, "Save & reload", "WoW only saves settings to disk on a reload, and that's when the bridge reads new links.")
     end)
     save:SetScript("OnLeave", GameTooltip_Hide)
-    local test = Button(o, "Send test", 110, 24, function() ns.SendTest() end)
-    test:SetPoint("LEFT", save, "RIGHT", 8, 0)
-    local guide = Button(o, "How it works", 120, 24, function() HideBlizzardMenus(); ns.ShowHelp() end)
-    guide:SetPoint("LEFT", test, "RIGHT", 8, 0)
-    y = y - 34
+    local test = Button(o, "Send test", 100, 26, function() ns.SendTest() end)
+    test:SetPoint("TOPRIGHT", save, "TOPLEFT", -6, 0)
+    local guide = Button(o, "How it works", 120, 26, function() HideBlizzardMenus(); ns.ShowHelp() end)
+    guide:SetPoint("TOPRIGHT", test, "TOPLEFT", -6, 0)
+    y = y - rowH - 6
 
     status = o:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     status:SetPoint("TOPLEFT", o, "TOPLEFT", L, y)
-    status:SetWidth(W - 4)
+    status:SetWidth(W)
     status:SetJustifyH("LEFT")
     status:SetJustifyV("TOP")
     status:SetSpacing(3)
     y = y - 52
-    closeCard()
-    alertsPage:SetScript("OnShow", OnShow)
+    local alertsO = o
+    alertsPage:SetScript("OnShow", function() OnShow(); ns.PageCards(alertsO) end)
+    o.contentH = -y + 40   -- (where its last card ends)
     o:SetHeight(-y + 70)
     page.alerts = alertsPage
 
@@ -3420,13 +3383,9 @@ do
         b:SetPoint("TOPLEFT", cat.child, "TOPLEFT", 0, -(i - 1) * CAT_ROW_H)
         b:SetPoint("RIGHT", cat.child, "RIGHT", 0, 0)
         b:RegisterForClicks("LeftButtonUp")
-        local hl = b:CreateTexture(nil, "HIGHLIGHT")
-        hl:SetAllPoints()
-        hl:SetColorTexture(1, 0.82, 0, 0.12)
-        b.check = b:CreateTexture(nil, "ARTWORK")
-        b.check:SetSize(14, 14)
-        b.check:SetPoint("LEFT", b, "LEFT", 4, 0)
-        b.check:SetTexture("Interface\\Buttons\\UI-CheckBox-Check")
+        ns.RoundBox(b, 4, "HIGHLIGHT"):Fill(1, 1, 1, 0.05)
+        b.check = ns.Icon(b, "check", 12, ns.C.accent)   -- (watched: a tick in the accent)
+        b.check:SetPoint("LEFT", b, "LEFT", 5, 0)
         b.name = b:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
         b.name:SetPoint("LEFT", b, "LEFT", 22, 0)
         b.name:SetWidth(190)
@@ -3471,7 +3430,7 @@ do
             b.r = r
             local on = IsWatched(r[2])
             b.check:SetShown(on)
-            b.name:SetText((r[6] and "|cffffd100" or "") .. r[2] .. (r[6] and "|r" or ""))
+            b.name:SetText((r[6] and ns.AccentCode() or "") .. r[2] .. (r[6] and "|r" or ""))   -- (elites in the accent)
             b.lvl:SetText(r[3] == r[4] and tostring(r[3]) or (r[3] .. "-" .. r[4]))
             b.zone:SetText(AreaName(r[5]))
             b.where:SetText((r[7] or 0) > 0 and (r[7] .. ", " .. r[8]) or "")
@@ -3533,15 +3492,20 @@ do
             if opt[1] == "near" then cb:SetChecked(true); f.near = true end
             x = x + 30 + (t:GetStringWidth() or 60) + 8
         end
-        local head = f:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-        head:SetPoint("TOPLEFT", f, "TOPLEFT", 22 + 22, -66)
-        head:SetText("Name")
-        local hl = f:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-        hl:SetPoint("TOPLEFT", f, "TOPLEFT", 22 + 216, -66)
-        hl:SetText("Level")
-        local hz = f:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-        hz:SetPoint("TOPLEFT", f, "TOPLEFT", 22 + 270, -66)
-        hz:SetText("Zone")
+        -- the column heads: small, semibold, muted; a line under them
+        for _, h in ipairs({ { "NAME", 22 }, { "LEVEL", 216 }, { "ZONE", 270 } }) do
+            local fs = f:CreateFontString(nil, "OVERLAY")
+            ns.Font(fs, "semibold", 11)
+            fs.wxFont = true
+            fs:SetTextColor(ns.C.muted[1], ns.C.muted[2], ns.C.muted[3])
+            fs:SetPoint("TOPLEFT", f, "TOPLEFT", 22 + h[2], -66)
+            fs:SetText(h[1])
+        end
+        local line = f:CreateTexture(nil, "ARTWORK")
+        line:SetColorTexture(ns.C.line[1], ns.C.line[2], ns.C.line[3], 1)
+        line:SetHeight(1)
+        line:SetPoint("TOPLEFT", f, "TOPLEFT", 22, -79)
+        line:SetPoint("TOPRIGHT", f, "TOPRIGHT", -36, -79)
         local scroll = CreateFrame("ScrollFrame", nil, f, "UIPanelScrollFrameTemplate")
         scroll:SetPoint("TOPLEFT", f, "TOPLEFT", 22, -82)
         scroll:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -36, 40)
@@ -3595,7 +3559,7 @@ function ns.DeathWith(with, max)
             t[#t + 1] = (ns.EnemyText and ns.EnemyText(x.k) or (tostring(x.k):gsub("%-", " "))) .. ns.DeathPct(x.p)
         end
     end
-    return "  |cff9d9282· with|r " .. table.concat(t, ", ") .. (#with > (max or 2) and (" |cff9d9282+" .. (#with - (max or 2)) .. "|r") or "")
+    return "  |cff98a1ac· with|r " .. table.concat(t, ", ") .. (#with > (max or 2) and (" |cff98a1ac+" .. (#with - (max or 2)) .. "|r") or "")
 end
 -- A level before a class: "60 ", "?? " (a skull – too high to tell, as the game says), or nothing when not known
 -- (a KOS shared by a friend who never saw them: "Hunter", not "?? Hunter")
@@ -3673,7 +3637,7 @@ function ns.ListFilterMenu(anchor)
     local cur = f.filter[f.tab] or "all"
     local items = {}
     for _, o in ipairs(opts) do
-        items[#items + 1] = { (o[1] == cur and "|cffffd100> |r" or "   ") .. o[2], function() f.filter[f.tab] = (o[1] ~= "all") and o[1] or nil; ns.RefreshHistory() end }
+        items[#items + 1] = { (o[1] == cur and (ns.AccentCode() .. "> |r") or "   ") .. o[2], function() f.filter[f.tab] = (o[1] ~= "all") and o[1] or nil; ns.RefreshHistory() end }
     end
     ns.ShowMenu(anchor, "Show", items)
 end
@@ -3808,7 +3772,7 @@ local function BuildHistory()
     ns.UseIcons()
     for _, t in ipairs({ { "all", "All players", "head" }, { "kos", "KOS", "skull" }, { "guilds", "Guilds", "tabard" },
             { "wanted", "Wanted", "coin" }, { "notes", "Notes", "note" }, { "standings", "Killboard", "crown" },
-            { "avoid", "|cffff9a40Avoid|r", "pass" }, { "good", "|cff40ff40Good|r", "friend" }, { "me", "|cffffd100Me|r", "head" } }) do
+            { "avoid", "|cffff9a40Avoid|r", "pass" }, { "good", "|cff40ff40Good|r", "friend" }, { "me", "Me", "head" } }) do
         local b = FlatButton(f, t[2], 78, 24, function()
             f.tab = t[1]
             f.backTo, f.guildFilter, f.pcKey = nil, nil, nil
@@ -3877,13 +3841,15 @@ local function BuildHistory()
     for i = 1, #PCOLS do
         local h = CreateFrame("Button", nil, f)
         h:SetHeight(20)
-        local bg = h:CreateTexture(nil, "BACKGROUND")
-        bg:SetAllPoints()
-        bg:SetColorTexture(ns.Tone(0.22, 0.17, 0.09, 1))
-        local hl = h:CreateTexture(nil, "HIGHLIGHT")
-        hl:SetAllPoints()
-        hl:SetColorTexture(ACCENT[1], ACCENT[2], ACCENT[3], 0.18)
-        h.text = h:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+        local C = ns.C
+        local bg = h:CreateTexture(nil, "BACKGROUND")   -- (a line under the heads)
+        bg:SetPoint("BOTTOMLEFT"); bg:SetPoint("BOTTOMRIGHT"); bg:SetHeight(1)
+        bg:SetColorTexture(C.line[1], C.line[2], C.line[3], 1)
+        ns.RoundBox(h, 4, "HIGHLIGHT"):Fill(1, 1, 1, 0.05)
+        h.text = h:CreateFontString(nil, "OVERLAY")
+        ns.Font(h.text, "semibold", 11)
+        h.text.wxFont = true
+        h.text:SetTextColor(C.muted[1], C.muted[2], C.muted[3])
         h.text:SetPoint("LEFT", h, "LEFT", 4, 0)
         h.text:SetPoint("RIGHT", h, "RIGHT", -4, 0)
         h:SetScript("OnClick", function(self)
@@ -4051,7 +4017,7 @@ function ns.RefreshHistory()
         end
     end
     local items, total = {}, 0
-    local function Who(name) return ns.IsMe and ns.IsMe(name) and "|cffffd100you|r" or ((name or "?"):gsub("%-", " ")) end
+    local function Who(name) return ns.IsMe and ns.IsMe(name) and (ns.AccentCode() .. "you|r") or ((name or "?"):gsub("%-", " ")) end
     local function Top(map, show)   -- the one with the most, "Kari Berg 4"
         local best, n = nil, 0
         for k, c in pairs(map) do if c > n or (c == n and tostring(k) < tostring(best)) then best, n = k, c end end
@@ -4155,7 +4121,7 @@ function ns.RefreshHistory()
     if f.filterBtn then
         local label, active = ns.ListFilterLabel(f)
         f.filterBtn:SetShown(label ~= nil and not standTab)
-        if label then SetButtonText(f.filterBtn, (active and "|cffffd100" or "") .. "Show: " .. label .. (active and "|r" or "") .. "  |cff999999»|r") end
+        if label then SetButtonText(f.filterBtn, (active and ns.AccentCode() or "") .. "Show: " .. label .. (active and "|r" or "") .. "  |cff98a1ac»|r") end
     end
     -- the list in the Killboard's look: tiles, rows with an icon, the chosen one's card
     if f.lp and ns.RenderListPage and not standTab then
@@ -4168,11 +4134,11 @@ function ns.RefreshHistory()
         local head
         if wantedTab then head = #items .. " " .. what
         elseif only then   -- (a part of them: say how many of that, not "of 438")
-            head = #items .. " " .. only .. "  |cff9d9282·  " .. total .. " enemy players met in all|r"
+            head = #items .. " " .. only .. "  |cff98a1ac·  " .. total .. " enemy players met in all|r"
         elseif shown == total then head = total .. " " .. what .. (guildsTab and "" or " met")
         else head = "Showing " .. shown .. " of " .. total .. " " .. what end
         f.count:SetText(head
-            .. (f.guildFilter and not guildsTab and ("  |cffffd100in <" .. (f.guildName or f.guildFilter) .. ">|r") or "")
+            .. (f.guildFilter and not guildsTab and ("  " .. ns.AccentCode() .. "in <" .. (f.guildName or f.guildFilter) .. ">|r") or "")
             .. (#items > HIST_MAX and (" (first " .. HIST_MAX .. ")") or ""))
         return
     end
@@ -4345,21 +4311,21 @@ do
         L:Head("Seen", TH.head[1], TH.head[2], TH.head[3])
         local a = r.seenAt
         local by = (type(a) == "table" and type(a.by) == "string" and not ns.IsMe(a.by)) and (" by " .. Who(a.by)) or ""
-        L:Line(nil, "|cff9d9282Last|r   " .. ((a and a.t) and (Ago(a.t) .. " ago" .. by) or (r.lastSeen and (Ago(r.lastSeen) .. " ago")) or "never"))
+        L:Line(nil, "|cff98a1acLast|r   " .. ((a and a.t) and (Ago(a.t) .. " ago" .. by) or (r.lastSeen and (Ago(r.lastSeen) .. " ago")) or "never"))
         if a and a.z then
-            local wl = L:Line(nil, "|cff9d9282Where|r   " .. ns.ShortPlace(a.z) .. ((a.x and a.y) and ("  |cffffd100" .. ("%.1f, %.1f"):format(a.x * 100, a.y * 100) .. "|r") or ""),
-                (a.m and a.x) and "|cffffd100on the map »|r" or nil)
+            local wl = L:Line(nil, "|cff98a1acWhere|r   " .. ns.ShortPlace(a.z) .. ((a.x and a.y) and ("  " .. ns.AccentCode() .. ("%.1f, %.1f"):format(a.x * 100, a.y * 100) .. "|r") or ""),
+                (a.m and a.x) and (ns.AccentCode() .. "on the map »|r") or nil)
             if a.m and a.x and ns.ShowSeenOnMap then L:Click(wl, function() ns.ShowSeenOnMap(key) end) end
         end
-        L:Line(nil, "|cff9d9282First|r   " .. (r.firstSeen and (Ago(r.firstSeen) .. " ago") or "?") .. "     |cff9d9282Times|r  " .. (r.seen or 0))
+        L:Line(nil, "|cff98a1acFirst|r   " .. (r.firstSeen and (Ago(r.firstSeen) .. " ago") or "?") .. "     |cff98a1acTimes|r  " .. (r.seen or 0))
         if type(r.where) == "table" and #r.where > 0 then
             local list, had = {}, {}
             for _, wh in ipairs(r.where) do
                 local z = ns.ShortPlace(wh.z)
-                if not had[z] then had[z] = true; list[#list + 1] = z .. " |cff9d9282" .. Ago(wh.t) .. "|r" end
+                if not had[z] then had[z] = true; list[#list + 1] = z .. " |cff98a1ac" .. Ago(wh.t) .. "|r" end
                 if #list >= 2 then break end   -- (the box is narrow: the usual places are under it)
             end
-            L:Line(nil, "|cff9d9282Lately|r   " .. table.concat(list, " · "))
+            L:Line(nil, "|cff98a1acLately|r   " .. table.concat(list, " · "))
         end
         local usual = ns.UsualPlaces and ns.UsualPlaces(key, 3) or {}
         if #usual > 0 then
@@ -4388,8 +4354,8 @@ do
         L = pc.boxes[2].lines
         L:Reset(-6)
         L:Head("Fights", TH.head[1], TH.head[2], TH.head[3])
-        L:Line(nil, "|cffff5a5aKilled you and yours " .. killedUs .. "×|r  |cff9d9282(you " .. killedMe .. "×)|r")
-        L:Line(nil, "|cff5fdc5fYou and yours killed them " .. weKilled .. "×|r  |cff9d9282(you " .. iKilled .. "×)|r")
+        L:Line(nil, "|cffff5a5aKilled you and yours " .. killedUs .. "×|r  |cff98a1ac(you " .. killedMe .. "×)|r")
+        L:Line(nil, "|cff5fdc5fYou and yours killed them " .. weKilled .. "×|r  |cff98a1ac(you " .. iKilled .. "×)|r")
         local function Top(map, title, cr2, cg2, cb2)
             L:Head(title, cr2, cg2, cb2)
             local list = {}
@@ -4397,23 +4363,23 @@ do
             table.sort(list, function(x, y) if x[2] ~= y[2] then return x[2] > y[2] end return x[1] < y[1] end)
             if #list == 0 then L:Line(nil, "|cff808080nobody|r") end
             for i = 1, math.min(2, #list) do L:Line(RelIconOf(list[i][1]), (Who(list[i][1])), "×" .. list[i][2]) end
-            if #list > 2 then L.pool[L.n].right:SetText("×" .. list[2][2] .. "  |cff9d9282+" .. (#list - 2) .. "|r") end
+            if #list > 2 then L.pool[L.n].right:SetText("×" .. list[2][2] .. "  |cff98a1ac+" .. (#list - 2) .. "|r") end
         end
         Top(hisVictims, "Who they killed", 1, 0.35, 0.35)
         Top(hisKillers, "Who killed them", 0.37, 0.86, 0.37)
-        if (r.kbs or 0) > 0 then L:Line(nil, "|cffffd100Your killing blows on them: " .. r.kbs .. "|r") end
+        if (r.kbs or 0) > 0 then L:Line(nil, ns.AccentCode() .. "Your killing blows on them: " .. r.kbs .. "|r") end
         -- Bounty & latest
         L = pc.boxes[3].lines
         L:Reset(-6)
         L:Head("Bounty", 1, 0.63, 0)
         if w then
             L:Line(COIN, "|cffffa000" .. (ns.WantedReward(w) or "?") .. (st.limit > 1 and " a kill" or "") .. "|r", st.kills .. "/" .. st.limit .. " kills")
-            L:Line(nil, "|cff9d9282Posted by|r " .. (w.by and (Who(w.by)) or "?") .. (w.t and ("  |cff9d9282" .. Ago(w.t) .. " ago|r") or ""))
+            L:Line(nil, "|cff98a1acPosted by|r " .. (w.by and (Who(w.by)) or "?") .. (w.t and ("  |cff98a1ac" .. Ago(w.t) .. " ago|r") or ""))
             local shown = 0
             for _, e in ipairs(ev) do
                 if e.kind == "bounty" and shown < 2 then
                     shown = shown + 1
-                    L:Line(RelIconOf(e.who[1]), (Who(e.who[1])) .. (e.z and ("  |cff9d9282" .. ns.ShortPlace(e.z) .. "|r") or ""),
+                    L:Line(RelIconOf(e.who[1]), (Who(e.who[1])) .. (e.z and ("  |cff98a1ac" .. ns.ShortPlace(e.z) .. "|r") or ""),
                         e.paid and "|cff5fdc5fpaid|r" or "|cffffa000owed|r")
                 end
             end
@@ -4428,7 +4394,7 @@ do
                 local who = {}
                 for i, n in ipairs(e.who) do if i <= 2 then who[#who + 1] = (Who(n)) end end
                 local text = e.kind == "kill" and (table.concat(who, ", ") .. " killed them") or ("they killed " .. (who[1] or "?"))
-                L:Line(e.kind == "kill" and SWORDS or BONE, text .. (e.z and ("  |cff9d9282" .. ns.ShortPlace(e.z) .. "|r") or ""), "|cff9d9282" .. Ago(e.t) .. "|r")
+                L:Line(e.kind == "kill" and SWORDS or BONE, text .. (e.z and ("  |cff98a1ac" .. ns.ShortPlace(e.z) .. "|r") or ""), "|cff98a1ac" .. Ago(e.t) .. "|r")
             end
         end
         if shown == 0 then L:Line(nil, "|cff808080No fights yet.|r") end
@@ -4454,7 +4420,7 @@ do
                 if e.kind == "kill" then text, icon = table.concat(who, ", ") .. " killed them" .. (e.kos and " |cffff3030KOS|r" or ""), e.kos and SKULL or SWORDS
                 elseif e.kind == "death" then text, icon = "they killed " .. (who[1] or "?") .. ns.DeathPct(e.p) .. ns.DeathWith(e.with, 1), BONE
                 else text, icon = (who[1] or "?") .. " claimed |cffffa000" .. ns.GoldText(e.copper) .. "|r on them" .. (e.paid and "  |cff5fdc5fpaid|r" or "  |cffffa000owed|r"), COIN end
-                L:Line(icon, text .. (e.z and ("  |cff9d9282· " .. ns.ShortPlace(e.z) .. "|r") or ""), "|cff9d9282" .. date("%H:%M", e.t) .. "|r")
+                L:Line(icon, text .. (e.z and ("  |cff98a1ac· " .. ns.ShortPlace(e.z) .. "|r") or ""), "|cff98a1ac" .. date("%H:%M", e.t) .. "|r")
             end
         end
         if n == 0 then L:Line(nil, "|cff808080Nothing of that kind yet.|r") end
@@ -4582,8 +4548,8 @@ do
         if k == "kill" then
             local with = {}
             for i, n in ipairs(e.with or {}) do if i <= 2 then with[#with + 1] = Who(n) end end
-            return (e.kb and "|cffffd100Killing blow|r on " or "You killed ") .. who
-                .. (#with > 0 and (" |cff9d9282with|r " .. table.concat(with, ", ")) or ""), e.kb and KB or SWORDS
+            return (e.kb and (ns.AccentCode() .. "Killing blow|r on ") or "You killed ") .. who
+                .. (#with > 0 and (" |cff98a1acwith|r " .. table.concat(with, ", ")) or ""), e.kb and KB or SWORDS
         elseif k == "death" then return "Killed by " .. who .. ns.DeathPct(e.p) .. ns.DeathWith(e.with), BONE
         elseif k == "post" then return "You put " .. g .. " on " .. who, COIN
         elseif k == "claim" then
@@ -4609,7 +4575,7 @@ do
         local _, class = UnitClass("player")
         local cr, cg, cb = ClassColor(class)
         local nm = UnitName("player")
-        me.name:SetText((nm or "You") .. "  |cff9d9282(you)|r")
+        me.name:SetText((nm or "You") .. "  |cff98a1ac(you)|r")
         me.name:SetTextColor(cr, cg, cb)
         local race = UnitRace and UnitRace("player")
         local guild = GetGuildInfo and GetGuildInfo("player")
@@ -4618,14 +4584,14 @@ do
         for i, p in ipairs(kbd and kbd.people or {}) do if p.me then rank = i end end
         me.line:SetText((UnitLevel("player") or "") .. " " .. (race and (race .. " ") or "") .. ClassName(class)
             .. (type(guild) == "string" and ("  ·  |cff40ff40<" .. guild .. ">|r") or "")
-            .. (rank and ("  ·  |cffffd100#" .. rank .. " on the Killboard|r") or ""))
+            .. (rank and ("  ·  " .. ns.AccentCode() .. "#" .. rank .. " on the Killboard|r") or ""))
         local oweN, oweC = 0, 0
         for _, o in ipairs(s.owe or {}) do oweN, oweC = oweN + 1, oweC + o.copper end
         me.owe:SetText(oweN > 0 and ("|cffffa000You owe " .. ns.GoldText(oweC) .. " – pay at a mailbox|r") or "")
         local T = me.tiles
         for i, k in ipairs({ "swords", "kb", "bone", "skull", "coin", "coin" }) do ns.SetIC(T[i].icon, ns.IC[k]) end
         T[1].value:SetText(s.kills or 0)
-        T[2].value:SetText("|cffffd100" .. (s.kbs or 0) .. "|r")
+        T[2].value:SetText(ns.AccentCode() .. (s.kbs or 0) .. "|r")
         T[3].value:SetText(s.deaths or 0)
         T[4].value:SetText("|cffff3030" .. (s.kosKills or 0) .. "|r")
         T[5].value:SetText("|cffffa000" .. (s.won or 0) .. "|r" .. ((s.wonCopper or 0) > 0 and (" |cffffa000· " .. ns.GoldText(s.wonCopper) .. "|r") or ""))
@@ -4635,8 +4601,8 @@ do
         L:Reset(-6)
         L:Head("Your fights", TH.head[1], TH.head[2], TH.head[3])
         L:Line(nil, "|cff5fdc5fKills " .. (s.kills or 0) .. "|r      |cffff5a5aDeaths " .. (s.deaths or 0) .. "|r", nil, nil, 18)
-        L:Line(nil, "|cff9d9282Kills per death|r  " .. ((s.deaths or 0) > 0 and ("%.1f"):format(s.kills / s.deaths) or tostring(s.kills or 0))
-            .. "     |cff9d9282Killing blows|r  |cffffd100" .. (s.kbs or 0) .. "|r")
+        L:Line(nil, "|cff98a1acKills per death|r  " .. ((s.deaths or 0) > 0 and ("%.1f"):format(s.kills / s.deaths) or tostring(s.kills or 0))
+            .. "     |cff98a1acKilling blows|r  " .. ns.AccentCode() .. (s.kbs or 0) .. "|r")
         L:Head("You killed most", 0.37, 0.86, 0.37)
         if #(s.mostKilled or {}) == 0 then L:Line(nil, "|cff808080nobody yet|r") end
         for i = 1, math.min(2, #(s.mostKilled or {})) do
@@ -4655,31 +4621,31 @@ do
         L = me.boxes[2].lines
         L:Reset(-6)
         L:Head("Your bounties", 1, 0.63, 0)
-        L:Line(nil, "|cff9d9282Won|r  |cffffa000" .. (s.won or 0) .. " · " .. ns.GoldText(s.wonCopper or 0) .. "|r      |cff9d9282Posted|r  "
+        L:Line(nil, "|cff98a1acWon|r  |cffffa000" .. (s.won or 0) .. " · " .. ns.GoldText(s.wonCopper or 0) .. "|r      |cff98a1acPosted|r  "
             .. (s.posted or 0) .. " · " .. ns.GoldText(s.postedCopper or 0))
         L:Head("You owe", 1, 0.63, 0)
         if #(s.owe or {}) == 0 then L:Line(nil, "|cff808080nothing|r") end
         for i = 1, math.min(2, #(s.owe or {})) do
             local o = s.owe[i]
-            L:Line(function(tex) ns.RelIcon(tex, ns.RelOf(o.who)); tex:SetSize(14, 14) end, Who(o.who) .. "  |cff9d9282· " .. ns.EnemyText(o.key) .. "|r",
+            L:Line(function(tex) ns.RelIcon(tex, ns.RelOf(o.who)); tex:SetSize(14, 14) end, Who(o.who) .. "  |cff98a1ac· " .. ns.EnemyText(o.key) .. "|r",
                 "|cffffa000" .. ns.GoldText(o.copper) .. "|r", o.key)
         end
-        if #(s.owe or {}) > 2 then L:Line(nil, "|cff9d9282+" .. (#s.owe - 2) .. " more|r") end
+        if #(s.owe or {}) > 2 then L:Line(nil, "|cff98a1ac+" .. (#s.owe - 2) .. " more|r") end
         L:Head("Owed to you", 1, 0.63, 0)
         if #(s.owed or {}) == 0 then L:Line(nil, "|cff808080nothing|r") end
         for i = 1, math.min(2, #(s.owed or {})) do
             local o = s.owed[i]
-            L:Line(function(tex) ns.RelIcon(tex, ns.RelOf(o.who)); tex:SetSize(14, 14) end, Who(o.who) .. "  |cff9d9282· " .. ns.EnemyText(o.key) .. "|r",
+            L:Line(function(tex) ns.RelIcon(tex, ns.RelOf(o.who)); tex:SetSize(14, 14) end, Who(o.who) .. "  |cff98a1ac· " .. ns.EnemyText(o.key) .. "|r",
                 "|cffffa000" .. ns.GoldText(o.copper) .. "|r", o.key)
         end
         -- your lists & warnings
         L = me.boxes[3].lines
         L:Reset(-6)
         L:Head("Your lists & warnings", TH.head[1], TH.head[2], TH.head[3])
-        L:Line(nil, "|cff9d9282KOS you added|r", (s.kosAdded or 0) .. " players · " .. (s.kosGuilds or 0) .. " guilds")
-        L:Line(nil, "|cff9d9282Notes written|r", tostring(s.notes or 0))
-        L:Line(nil, "|cff9d9282Avoid|r", tostring(s.avoid or 0))
-        L:Line(nil, "|cff9d9282Enemies met|r", (s.met or 0) .. " · " .. (s.guilds or 0) .. " guilds")
+        L:Line(nil, "|cff98a1acKOS you added|r", (s.kosAdded or 0) .. " players · " .. (s.kosGuilds or 0) .. " guilds")
+        L:Line(nil, "|cff98a1acNotes written|r", tostring(s.notes or 0))
+        L:Line(nil, "|cff98a1acAvoid|r", tostring(s.avoid or 0))
+        L:Line(nil, "|cff98a1acEnemies met|r", (s.met or 0) .. " · " .. (s.guilds or 0) .. " guilds")
         L:Head("Warnings this week", TH.head[1], TH.head[2], TH.head[3])
         L:Line(SKULL, "KOS", tostring(s.cards and s.cards.kos or 0))
         L:Line(COIN, "WANTED", tostring(s.cards and s.cards.wanted or 0))
@@ -4704,7 +4670,7 @@ do
                     local text, icon = EventLine(e)
                     local where = e.z and ns.ShortPlace(e.z) or nil
                     if where and e.at then where = where .. " " .. e.at end
-                    L:Line(icon, text .. (where and ("  |cff9d9282· " .. where .. "|r") or ""), "|cff9d9282" .. date("%H:%M", e.t or now) .. "|r", e.key)
+                    L:Line(icon, text .. (where and ("  |cff98a1ac· " .. where .. "|r") or ""), "|cff98a1ac" .. date("%H:%M", e.t or now) .. "|r", e.key)
                 end
             end
         end
@@ -4805,11 +4771,12 @@ do
         for i = 1, 5 do
             local h = CreateFrame("Button", nil, lp)
             h:SetHeight(14)
-            h.text = h:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+            h.text = h:CreateFontString(nil, "OVERLAY")
+            ns.Font(h.text, "semibold", 11)
+            h.text.wxFont = true
+            h.text:SetTextColor(ns.C.muted[1], ns.C.muted[2], ns.C.muted[3])
             h.text:SetAllPoints()
-            local hl = h:CreateTexture(nil, "HIGHLIGHT")
-            hl:SetAllPoints()
-            hl:SetColorTexture(1, 0.82, 0, 0.1)
+            ns.RoundBox(h, 4, "HIGHLIGHT"):Fill(1, 1, 1, 0.05)
             h:SetScript("OnClick", function(self)
                 if not self.key then return end
                 local srt = f.sort[f.SortSet()]
@@ -4831,12 +4798,7 @@ do
         local card = CreateFrame("Frame", nil, lp)
         card:SetPoint("TOPLEFT", lp, "TOPLEFT", LIST_W + 26, -52)
         card:SetPoint("BOTTOMRIGHT", lp, "BOTTOMRIGHT", 0, 0)
-        if Backdrop(card, TOOLTIP_LOOK) then
-            card:SetBackdropColor(0.043, 0.051, 0.086, 0.96)
-            card:SetBackdropBorderColor(0.55, 0.55, 0.55, 1)
-        else
-            Flat(card)
-        end
+        ns.Panel(card, 10, ns.C.card, ns.C.line, 1)
         card.icon = card:CreateTexture(nil, "ARTWORK")
         card.icon:SetSize(32, 32)
         card.icon:SetPoint("TOPLEFT", card, "TOPLEFT", 10, -10)
@@ -4867,21 +4829,12 @@ do
         r:SetSize(LIST_W - 18, ROW - 3)
         r:SetPoint("TOPLEFT", lp.child, "TOPLEFT", 0, -(i - 1) * ROW)
         r:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-        r.bg = r:CreateTexture(nil, "BACKGROUND")
-        r.bg:SetAllPoints()
-        r.sel = {}
-        for j, side in ipairs({ { "TOPLEFT", "TOPRIGHT", true }, { "BOTTOMLEFT", "BOTTOMRIGHT", true },
-                                { "TOPLEFT", "BOTTOMLEFT", false }, { "TOPRIGHT", "BOTTOMRIGHT", false } }) do
-            local line = r:CreateTexture(nil, "BORDER")
-            line:SetColorTexture(ns.Tone(0.8, 0.64, 0.3, 1))
-            line:SetPoint(side[1], r, side[1], 0, 0)
-            line:SetPoint(side[2], r, side[2], 0, 0)
-            if side[3] then line:SetHeight(1) else line:SetWidth(1) end
-            r.sel[j] = line
-        end
-        local hl = r:CreateTexture(nil, "HIGHLIGHT")
-        hl:SetAllPoints()
-        hl:SetColorTexture(ns.Tone(0.227, 0.18, 0.106, 0.6))
+        r.bg = ns.RoundBox(r, 6)   -- (painted with each refresh: Fill)
+        local selBox = ns.RoundBox(r, 6, "BORDER")   -- the chosen one: an accent edge
+        selBox:Fill(0, 0, 0, 0)
+        selBox:Edge(ns.C.accent[1], ns.C.accent[2], ns.C.accent[3], 0.6)
+        r.sel = { selBox }
+        ns.RoundBox(r, 6, "HIGHLIGHT"):Fill(1, 1, 1, 0.05)
         r.icon = r:CreateTexture(nil, "ARTWORK")
         r.icon:SetSize(22, 22)
         r.icon:SetPoint("LEFT", r, "LEFT", 6, 0)
@@ -4908,7 +4861,7 @@ do
         -- a bounty's kills: a little bar
         r.barBg = r:CreateTexture(nil, "ARTWORK")
         r.barBg:SetSize(40, 5)
-        r.barBg:SetColorTexture(ns.Tone(0.29, 0.23, 0.12, 1))
+        r.barBg:SetColorTexture(ns.C.off[1], ns.C.off[2], ns.C.off[3], 1)
         r.bar = r:CreateTexture(nil, "OVERLAY")
         r.bar:SetHeight(5)
         r.bar:SetPoint("LEFT", r.barBg, "LEFT", 0, 0)
@@ -4916,8 +4869,7 @@ do
         -- its status: a pill
         r.pill = CreateFrame("Frame", nil, r)
         r.pill:SetHeight(16)
-        r.pill.bg = r.pill:CreateTexture(nil, "BACKGROUND")
-        r.pill.bg:SetAllPoints()
+        r.pill.bg = ns.RoundBox(r.pill, 8)
         r.pill.text = r.pill:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
         r.pill.text:SetPoint("CENTER")
         r:SetScript("OnClick", function(self, button)
@@ -4955,7 +4907,7 @@ do
         if not text then r.pill:Hide() return end
         r.pill.text:SetText(text)
         r.pill.text:SetTextColor(cr, cg, cb)
-        r.pill.bg:SetColorTexture(cr * 0.22, cg * 0.22, cb * 0.22, 0.95)
+        r.pill.bg:Fill(cr, cg, cb, 0.16)
         r.pill:SetWidth((r.pill.text:GetStringWidth() or 40) + 14)
         r.pill:ClearAllPoints()
         r.pill:SetPoint("LEFT", r, "LEFT", x, 0)
@@ -4966,7 +4918,7 @@ do
         if st.owe > 0 then return "You owe " .. ns.GoldText(st.owe), 1, 0.63, 0 end
         if st.owed > 0 then return "Owed " .. ns.GoldText(st.owed), 1, 0.82, 0 end
         if st.open then return "Open", 0.37, 0.86, 0.37 end
-        if st.settled then return "Paid", 0.62, 0.57, 0.51 end
+        if st.settled then return "Paid", ns.C.muted[1], ns.C.muted[2], ns.C.muted[3] end
         return (#st.debts > 0) and (#st.debts .. " owed") or "Done", 1, 0.82, 0
     end
 
@@ -5087,12 +5039,12 @@ do
         if L.w < 50 then L.w = HIST_W - 28 - LIST_W - 26 - 20 end
         L:Reset(-48)
         local badges = {}
-        if r.kos then badges[#badges + 1] = "|cffff3030KOS|r  |cff9d9282" .. ns.KOSWho(r, Ago) .. "|r"
-        elseif r.guild and select(2, ns.IsKOS(key, nil, r.guild)) == "guild" then badges[#badges + 1] = "|cffff3030KOS|r  |cff9d9282the guild <" .. r.guild .. "> is on KOS|r" end
+        if r.kos then badges[#badges + 1] = "|cffff3030KOS|r  |cff98a1ac" .. ns.KOSWho(r, Ago) .. "|r"
+        elseif r.guild and select(2, ns.IsKOS(key, nil, r.guild)) == "guild" then badges[#badges + 1] = "|cffff3030KOS|r  |cff98a1acthe guild <" .. r.guild .. "> is on KOS|r" end
         local w = ns.Wanted and ns.Wanted(key)
         if w then
             local st = ns.WantedState(w)
-            badges[#badges + 1] = "|cffffa000WANTED " .. (ns.WantedReward(w) or "") .. "|r" .. (st.limit > 1 and (" |cff9d9282" .. st.kills .. "/" .. st.limit .. "|r") or "")
+            badges[#badges + 1] = "|cffffa000WANTED " .. (ns.WantedReward(w) or "") .. "|r" .. (st.limit > 1 and (" |cff98a1ac" .. st.kills .. "/" .. st.limit .. "|r") or "")
         end
         if r.avoid then badges[#badges + 1] = "|cffff9a40Avoid|r" end
         if r.good then badges[#badges + 1] = "|cff40ff40Good to play with|r" end
@@ -5100,17 +5052,17 @@ do
         L:Head("Seen", TH.head[1], TH.head[2], TH.head[3])
         local a = r.seenAt
         local by = (type(a) == "table" and type(a.by) == "string" and not ns.IsMe(a.by)) and (" by " .. Who(a.by)) or ""
-        L:Line(nil, "|cff9d9282Last|r  " .. ((a and a.t) and (Ago(a.t) .. " ago" .. by) or (r.lastSeen and (Ago(r.lastSeen) .. " ago")) or "never"))
+        L:Line(nil, "|cff98a1acLast|r  " .. ((a and a.t) and (Ago(a.t) .. " ago" .. by) or (r.lastSeen and (Ago(r.lastSeen) .. " ago")) or "never"))
         if a and a.z then
-            local wl = L:Line(nil, "|cff9d9282Where|r  " .. ns.ShortPlace(a.z) .. ((a.x and a.y) and ("  |cffffd100" .. ("%.1f, %.1f"):format(a.x * 100, a.y * 100) .. "|r") or ""),
-                (a.m and a.x) and "|cffffd100on the map »|r" or nil)
+            local wl = L:Line(nil, "|cff98a1acWhere|r  " .. ns.ShortPlace(a.z) .. ((a.x and a.y) and ("  " .. ns.AccentCode() .. ("%.1f, %.1f"):format(a.x * 100, a.y * 100) .. "|r") or ""),
+                (a.m and a.x) and (ns.AccentCode() .. "on the map »|r") or nil)
             if a.m and a.x and ns.ShowSeenOnMap then L:Click(wl, function() ns.ShowSeenOnMap(key) end) end
         end
         local usual = ns.UsualPlaces and ns.UsualPlaces(key, 2) or {}
         if #usual > 0 then
             local t = {}
             for _, u in ipairs(usual) do t[#t + 1] = ns.ShortPlace(u[1]) .. " " .. u[2] .. "×" end
-            L:Line(nil, "|cff9d9282Usually|r  " .. table.concat(t, " · "))
+            L:Line(nil, "|cff98a1acUsually|r  " .. table.concat(t, " · "))
         end
         if not (r.avoid or r.good) then
             L:Head("Fights", TH.head[1], TH.head[2], TH.head[3])
@@ -5121,9 +5073,9 @@ do
                 elseif e.kind == "kill" then them = them + 1; for _, n in ipairs(e.who) do if ns.IsMe(n) then mine = mine + 1 end end end
             end
             if us + them == 0 then us, me = r.deaths or 0, r.deaths or 0; them, mine = r.kills or 0, r.kills or 0 end
-            L:Line(nil, "|cffff5a5aKilled you and yours " .. us .. "×|r  |cff9d9282(you " .. me .. "×)|r")
-            L:Line(nil, "|cff5fdc5fYou and yours killed them " .. them .. "×|r  |cff9d9282(you " .. mine .. "×)|r")
-            if (r.kbs or 0) > 0 then L:Line(nil, "|cffffd100Your killing blows: " .. r.kbs .. "|r") end
+            L:Line(nil, "|cffff5a5aKilled you and yours " .. us .. "×|r  |cff98a1ac(you " .. me .. "×)|r")
+            L:Line(nil, "|cff5fdc5fYou and yours killed them " .. them .. "×|r  |cff98a1ac(you " .. mine .. "×)|r")
+            if (r.kbs or 0) > 0 then L:Line(nil, ns.AccentCode() .. "Your killing blows: " .. r.kbs .. "|r") end
         end
         if r.note then L:Gap(4); L:Line(nil, "|cffffff99Note: " .. r.note .. "|r") end
         if r.good then   -- (one you'd play with: ask them along, or a word first)
@@ -5169,7 +5121,7 @@ do
         if L.w < 50 then L.w = HIST_W - 28 - LIST_W - 26 - 20 end
         L:Reset(-48)
         L:Line(COIN, "|cffffa000" .. (ns.WantedReward(w) or "?") .. (st.limit > 1 and " a kill" or "") .. "|r", st.kills .. "/" .. st.limit .. " kills", nil, 18)
-        L:Line(nil, "|cff9d9282Posted by|r " .. (w.by and Who(w.by) or "?") .. (w.t and ("  |cff9d9282· " .. Ago(w.t) .. " ago|r") or ""))
+        L:Line(nil, "|cff98a1acPosted by|r " .. (w.by and Who(w.by) or "?") .. (w.t and ("  |cff98a1ac· " .. Ago(w.t) .. " ago|r") or ""))
         if w.note then L:Line(nil, "|cffffff99" .. w.note .. "|r") end
         local p, pr, pg, pb = WantedPill(st, w)
         L:Line(nil, Hex(pr, pg, pb) .. p .. "|r")
@@ -5180,15 +5132,15 @@ do
             local c = claims[i]
             if c then
                 L:Line(function(tex) ns.RelIcon(tex, ns.RelOf(c.full or c.by)); tex:SetSize(14, 14) end,
-                    Who(c.full or c.by) .. "  |cff9d9282· " .. (c.zone and (ns.ShortPlace(c.zone) .. " · ") or "") .. Ago(c.t) .. "|r",
+                    Who(c.full or c.by) .. "  |cff98a1ac· " .. (c.zone and (ns.ShortPlace(c.zone) .. " · ") or "") .. Ago(c.t) .. "|r",
                     c.paid and "|cff5fdc5fpaid|r" or "|cffffa000owed|r")
             end
         end
         local a = r.seenAt
         if a and a.t then
             L:Head("Last seen", TH.head[1], TH.head[2], TH.head[3])
-            L:Line(nil, ns.ShortPlace(a.z) .. ((a.x and a.y) and ("  |cffffd100" .. ("%.1f, %.1f"):format(a.x * 100, a.y * 100) .. "|r") or "")
-                .. "  |cff9d9282· " .. Ago(a.t) .. " ago|r")
+            L:Line(nil, ns.ShortPlace(a.z) .. ((a.x and a.y) and ("  " .. ns.AccentCode() .. ("%.1f, %.1f"):format(a.x * 100, a.y * 100) .. "|r") or "")
+                .. "  |cff98a1ac· " .. Ago(a.t) .. " ago|r")
         end
         local mine = ns.WantedMine(w)
         local btns = { { "Player card", 82, function() ns.ShowPlayerCard(key) end } }
@@ -5228,9 +5180,9 @@ do
         for i = 1, math.min(9, #members) do
             local m = members[i]
             L:Line(function(tex) ClassIcon(tex, m.r.class); tex:SetSize(14, 14) end, ns.EnemyText(m.key, true),
-                "|cff9d9282" .. (m.r.lastSeen and Ago(m.r.lastSeen) or "") .. "|r", m.key)
+                "|cff98a1ac" .. (m.r.lastSeen and Ago(m.r.lastSeen) or "") .. "|r", m.key)
         end
-        if #members > 9 then L:Line(nil, "|cff9d9282+" .. (#members - 9) .. " more – Show its players|r") end
+        if #members > 9 then L:Line(nil, "|cff98a1ac+" .. (#members - 9) .. " more – Show its players|r") end
         Buttons(card, { { kos and "|cffff9090Off KOS|r" or "|cffff4040KOS guild|r", 84, function() ns.SetGuildKOS(g, not kos) end },
             { "Show its players", 116, function()
                 f.backTo = { tab = "guilds", search = f.search:GetText() }
@@ -5321,11 +5273,11 @@ do
                         -- last seen: by you – or, never by you, by your guild or friends (who, after it)
                         local sa = type(rec.seenAt) == "table" and rec.seenAt or nil
                         if rec.lastSeen then
-                            r.cells[1]:SetText(Ago(rec.lastSeen) .. (rec.zone and ("  |cff9d9282· " .. ns.ShortPlace(rec.zone) .. "|r") or ""))
+                            r.cells[1]:SetText(Ago(rec.lastSeen) .. (rec.zone and ("  |cff98a1ac· " .. ns.ShortPlace(rec.zone) .. "|r") or ""))
                         elseif sa and sa.t then
                             local who = sa.by and not ns.IsMe(sa.by) and ((sa.by:gsub("%-.*$", ""))) or nil
-                            r.cells[1]:SetText(Ago(sa.t) .. (sa.z and ("  |cff9d9282· " .. ns.ShortPlace(sa.z) .. "|r") or "")
-                                .. (who and (" |cff9d9282(" .. who .. ")|r") or ""))
+                            r.cells[1]:SetText(Ago(sa.t) .. (sa.z and ("  |cff98a1ac· " .. ns.ShortPlace(sa.z) .. "|r") or "")
+                                .. (who and (" |cff98a1ac(" .. who .. ")|r") or ""))
                         else
                             r.cells[1]:SetText("|cff808080–|r")
                         end
@@ -5334,7 +5286,7 @@ do
                         local by, _, when = ns.KOSBy(rec, it.kos)
                         local top, under
                         if kind == "kos" then   -- who added them, and when under it
-                            top = by and ((by == "you" and "|cffffd100you|r") or ("|cffe8dcc4" .. by .. "|r")) or "|cff808080?|r"
+                            top = by and ((by == "you" and (ns.AccentCode() .. "you|r")) or ("|cffe8ebef" .. by .. "|r")) or "|cff808080?|r"
                             under = when and (Ago(when) .. " ago") or nil
                             r.cells[4]:SetText("")
                         else                    -- KOS (whose under it) and WANTED (the reward) apart
@@ -5350,7 +5302,7 @@ do
                             r.mark2:ClearAllPoints()
                             r.mark2:SetPoint("TOPLEFT", c3, "BOTTOMLEFT", 0, -1)
                             r.mark2:SetWidth(mc[3] - 4)
-                            r.mark2:SetText("|cffb8a888" .. under .. "|r")
+                            r.mark2:SetText("|cff98a1ac" .. under .. "|r")
                             r.mark2:Show()
                         else
                             c3:SetPoint("LEFT", r, "LEFT", mc[2] + 6, 0)
@@ -5365,10 +5317,12 @@ do
                 end
             end
             for _, l in ipairs(r.sel) do l:SetShown(on) end
-            if kind == "wanted" and it.group == 1 then r.bg:SetColorTexture(0.23, 0.14, 0.07, 0.95)
-            elseif kind == "wanted" and it.group == 2 then r.bg:SetColorTexture(0.18, 0.16, 0.07, 0.95)
-            elseif on then r.bg:SetColorTexture(ns.Tone(0.227, 0.18, 0.106, 0.95))
-            else r.bg:SetColorTexture(ns.Tone(0.165, 0.133, 0.098, 0.95)) end
+            -- (a bounty you owe or are owed: a faint tint of its pill's colour; the chosen one: the accent)
+            local C = ns.C
+            if kind == "wanted" and it.group == 1 then r.bg:Fill(1, 0.63, 0, 0.1)
+            elseif kind == "wanted" and it.group == 2 then r.bg:Fill(1, 0.82, 0, 0.07)
+            elseif on then r.bg:Fill(C.accent[1], C.accent[2], C.accent[3], 0.13)
+            else r.bg:Fill(C.card[1], C.card[2], C.card[3], 1) end
             r:Show()
         end
         for i = n + 1, #lp.rows do lp.rows[i]:Hide() end
@@ -5413,22 +5367,13 @@ do
         tex:SetTexture(spec[1])
         if spec[2] then tex:SetTexCoord(spec[2], spec[3], spec[4], spec[5]) else tex:SetTexCoord(0.08, 0.92, 0.08, 0.92) end
     end
-    -- a field: lighter stone with a thin dark-gold edge (the sketch's boxes)
+    -- a field: a card in the window (rounded, a thin line round it); r, g, b, a: a fill of its own
     local function Field(fr, r, g, b, a)
-        local bg = fr:CreateTexture(nil, "BACKGROUND")
-        bg:SetAllPoints()
-        bg:SetColorTexture(ns.Tone(r or 0.133, g or 0.11, b or 0.082, a or 0.95))
-        fr.edges = {}
-        for i, side in ipairs({ { "TOPLEFT", "TOPRIGHT", true }, { "BOTTOMLEFT", "BOTTOMRIGHT", true },
-                                { "TOPLEFT", "BOTTOMLEFT", false }, { "TOPRIGHT", "BOTTOMRIGHT", false } }) do
-            local line = fr:CreateTexture(nil, "BORDER")
-            line:SetColorTexture(ns.Tone(0.227, 0.184, 0.114, 1))
-            line:SetPoint(side[1], fr, side[1], 0, 0)
-            line:SetPoint(side[2], fr, side[2], 0, 0)
-            if side[3] then line:SetHeight(1) else line:SetWidth(1) end
-            fr.edges[i] = line
-        end
-        fr.bg = bg
+        local C = ns.C
+        local box = ns.RoundBox(fr, 8)
+        if r then box:Fill(ns.Tone(r, g, b, a or 0.95)) else box:Fill(C.card[1], C.card[2], C.card[3], 1) end
+        box:Edge(C.line[1], C.line[2], C.line[3], 1)
+        fr.box = box
         return fr
     end
     ns.KBField = Field
@@ -5501,7 +5446,7 @@ do
     local T_UP = "|TInterface\\AddOns\\WatchX\\Media\\Icons\\up:10:10|t"
     local T_DOWN = "|TInterface\\AddOns\\WatchX\\Media\\Icons\\down:10:10|t"
     function ns.RankMove(p)
-        if p.move == "new" then return "|cffffd100new|r" end
+        if p.move == "new" then return ns.AccentCode() .. "new|r" end
         if type(p.move) == "number" and p.move > 0 then return T_UP .. "|cff5fdc5f" .. p.move .. "|r" end
         if type(p.move) == "number" and p.move < 0 then return T_DOWN .. "|cffff5a5a" .. (-p.move) .. "|r" end
         return nil
@@ -5509,7 +5454,7 @@ do
     function ns.RankWeek(p)
         if (p.weekKos or 0) > 0 then return "|cff5fdc5f+" .. p.weekKos .. " KOS this week|r" end
         if (p.weekKills or 0) + (p.weekBounties or 0) > 0 then
-            return "|cff9d9282+" .. ((p.weekKills or 0) + (p.weekBounties or 0)) .. " this week|r"
+            return "|cff98a1ac+" .. ((p.weekKills or 0) + (p.weekBounties or 0)) .. " this week|r"
         end
         if p.quiet then return "|cff808080quiet " .. p.quiet .. " d|r" end
         return nil
@@ -5534,9 +5479,12 @@ do
                 b.right = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
                 b.right:SetPoint("RIGHT", b, "RIGHT", 0, 0)
                 b.right:SetJustifyH("RIGHT")
-                local hl = b:CreateTexture(nil, "HIGHLIGHT")
-                hl:SetAllPoints()
-                hl:SetColorTexture(1, 0.82, 0, 0.08)
+                b.right:SetFontObject(ns.FontObj("GameFontHighlightSmall"))
+                b.right.wxFont = true
+                local hl = ns.RoundBox(b, 4, "HIGHLIGHT")
+                hl:Fill(1, 1, 1, 0.05)
+                function hl:Show() self:SetShown(true) end
+                function hl:Hide() self:SetShown(false) end
                 b.hl = hl
                 b:SetScript("OnClick", function(self)
                     if self.run then self.run() elseif self.key and ns.ShowPlayerCard then ns.ShowPlayerCard(self.key) end
@@ -5556,9 +5504,10 @@ do
             l.text:ClearAllPoints()
             l.text:SetPoint("BOTTOMLEFT", l, "BOTTOMLEFT", 0, 2)
             l.text:SetPoint("RIGHT", l, "RIGHT", 0, 0)
-            l.text:SetFontObject("GameFontNormalSmall")
+            l.text:SetFontObject(ns.FontObj("GameFontNormalSmall"))
             l.text:SetText(text:upper())
-            l.text:SetTextColor(r or 0.8, g or 0.64, b or 0.3)
+            local A = ns.C.accent
+            l.text:SetTextColor(r or A[1], g or A[2], b or A[3])
             l.right:SetText("")
             l.key = nil
             l:EnableMouse(false)
@@ -5567,8 +5516,8 @@ do
         end
         function L:Line(spec, text, right, key, h)
             local l = self:Get(h or 16)
-            l.text:SetFontObject("GameFontHighlightSmall")
-            l.text:SetTextColor(1, 1, 1)
+            l.text:SetFontObject(ns.FontObj("GameFontHighlightSmall"))
+            l.text:SetTextColor(ns.C.text[1], ns.C.text[2], ns.C.text[3])
             l.text:ClearAllPoints()
             if spec then
                 l.icon:Show()
@@ -5641,7 +5590,10 @@ do
             { "Top KOS target", 480, 120, "LEFT" } }
         kb.cols = COLS
         for _, c in ipairs(COLS) do
-            local h = kb:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+            local h = kb:CreateFontString(nil, "OVERLAY")
+            ns.Font(h, "semibold", 11)
+            h.wxFont = true
+            h:SetTextColor(ns.C.muted[1], ns.C.muted[2], ns.C.muted[3])
             h:SetPoint("TOPLEFT", kb, "TOPLEFT", c[2] + 6, -54)
             h:SetWidth(c[3])
             h:SetJustifyH(c[4])
@@ -5665,12 +5617,7 @@ do
         kb.card = CreateFrame("Frame", nil, kb)
         kb.card:SetPoint("TOPLEFT", kb, "TOPLEFT", BOARD_W + 26, -52)
         kb.card:SetPoint("BOTTOMRIGHT", kb, "BOTTOMRIGHT", 0, 0)
-        if Backdrop(kb.card, TOOLTIP_LOOK) then
-            kb.card:SetBackdropColor(0.043, 0.051, 0.086, 0.96)
-            kb.card:SetBackdropBorderColor(0.55, 0.55, 0.55, 1)
-        else
-            Flat(kb.card)
-        end
+        ns.Panel(kb.card, 10, ns.C.card, ns.C.line, 1)
         kb.cardIcon = kb.card:CreateTexture(nil, "ARTWORK")
         kb.cardIcon:SetSize(30, 30)
         kb.cardIcon:SetPoint("TOPLEFT", kb.card, "TOPLEFT", 10, -10)
@@ -5694,23 +5641,13 @@ do
         r = CreateFrame("Button", nil, kb.child)
         r:SetSize(BOARD_W - 18, KB_ROW - 3)
         r:SetPoint("TOPLEFT", kb.child, "TOPLEFT", 0, -(i - 1) * KB_ROW)
-        local bg = r:CreateTexture(nil, "BACKGROUND")
-        bg:SetAllPoints()
-        bg:SetColorTexture(ns.Tone(0.165, 0.133, 0.098, 0.95))
-        r.bg = bg
-        r.sel = {}
-        for j, side in ipairs({ { "TOPLEFT", "TOPRIGHT", true }, { "BOTTOMLEFT", "BOTTOMRIGHT", true },
-                                { "TOPLEFT", "BOTTOMLEFT", false }, { "TOPRIGHT", "BOTTOMRIGHT", false } }) do
-            local line = r:CreateTexture(nil, "BORDER")
-            line:SetColorTexture(ns.Tone(0.8, 0.64, 0.3, 1))
-            line:SetPoint(side[1], r, side[1], 0, 0)
-            line:SetPoint(side[2], r, side[2], 0, 0)
-            if side[3] then line:SetHeight(1) else line:SetWidth(1) end
-            r.sel[j] = line
-        end
-        local hl = r:CreateTexture(nil, "HIGHLIGHT")
-        hl:SetAllPoints()
-        hl:SetColorTexture(ns.Tone(0.227, 0.18, 0.106, 0.6))
+        r.bg = ns.RoundBox(r, 6)   -- (painted with each refresh: Fill)
+        r.bg:Fill(ns.C.card[1], ns.C.card[2], ns.C.card[3], 1)
+        local selBox = ns.RoundBox(r, 6, "BORDER")   -- the chosen one: an accent edge
+        selBox:Fill(0, 0, 0, 0)
+        selBox:Edge(ns.C.accent[1], ns.C.accent[2], ns.C.accent[3], 0.6)
+        r.sel = { selBox }
+        ns.RoundBox(r, 6, "HIGHLIGHT"):Fill(1, 1, 1, 0.05)
         local C = kb.cols
         r.rank = r:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
         r.rank:SetPoint("LEFT", r, "LEFT", C[1][2] + 6, 0)
@@ -5774,10 +5711,10 @@ do
             if (p.weekBounties or 0) > 0 then wk[#wk + 1] = p.weekBounties .. " bount" .. (p.weekBounties == 1 and "y" or "ies") end
             local text = #wk > 0 and ("|cff5fdc5fThis week: " .. table.concat(wk, " · ") .. "|r")
                 or (p.quiet and ("|cff808080Quiet for " .. p.quiet .. " days|r")) or "|cff808080Nothing this week|r"
-            L:Line(nil, text, mv and (mv .. " |cff9d9282since last week|r") or nil)
+            L:Line(nil, text, mv and (mv .. " |cff98a1acsince last week|r") or nil)
         end
         if p.me and p.kbs > 0 then
-            L:Line(CROWN, "|cffffd100Your killing blows: " .. p.kbs .. "|r  |cff808080(only you see this)|r")
+            L:Line(CROWN, ns.AccentCode() .. "Your killing blows: " .. p.kbs .. "|r  |cff808080(only you see this)|r")
         end
         local function Top(map, n)
             local list = {}
@@ -5811,7 +5748,7 @@ do
             L:Line(ClassDot(r and r.class), ns.EnemyText(v[1], true), "×" .. v[2], v[1])
         end
         L:Gap(6)
-        L:Line(nil, "|cff9d9282All kills on enemy players: " .. p.kills .. " · killed " .. p.kosDeaths .. "× by KOS players|r")
+        L:Line(nil, "|cff98a1acAll kills on enemy players: " .. p.kills .. " · killed " .. p.kosDeaths .. "× by KOS players|r")
     end
 
     function ns.RefreshKillboard(f)
@@ -5841,10 +5778,12 @@ do
             if (f.kbSel and f.kbSel == r.pkey) or (not f.kbSel and i == 1) then sel = p end
             local on = sel == p
             for _, l in ipairs(r.sel) do l:SetShown(on) end
-            r.bg:SetColorTexture(ns.Tone(on and 0.227 or 0.165, on and 0.18 or 0.133, on and 0.106 or 0.098, 0.95))
+            local C = ns.C
+            if on then r.bg:Fill(C.accent[1], C.accent[2], C.accent[3], 0.13) else r.bg:Fill(C.card[1], C.card[2], C.card[3], 1) end
             r.crown:SetShown(i == 1 and (p.kosKills + p.bounties) > 0)
             r.rank:SetText(r.crown:IsShown() and "" or tostring(i))
-            if i == 2 then r.rank:SetTextColor(0.82, 0.82, 0.88) elseif i == 3 then r.rank:SetTextColor(0.8, 0.5, 0.2) else r.rank:SetTextColor(0.6, 0.57, 0.51) end
+            -- (2nd silver, 3rd bronze – medals; the rest in muted)
+            if i == 2 then r.rank:SetTextColor(0.82, 0.82, 0.88) elseif i == 3 then r.rank:SetTextColor(0.8, 0.5, 0.2) else r.rank:SetTextColor(C.muted[1], C.muted[2], C.muted[3]) end
             ns.RelIcon(r.who, rel)
             r.name:SetText(Show(p.name))
             r.name:SetTextColor(cr, cg, cb)
@@ -5855,7 +5794,7 @@ do
             r.cells[3]:SetText("|cffff3030" .. ns.IT("skull") .. " " .. p.kosKills .. "|r")
             r.cells[4]:SetText((p.bounties > 0 and "|cffffa000" or "|cff808080") .. ns.IT("coin") .. " " .. p.bounties .. "|r")
             r.cells[5]:SetText(p.copper > 0 and ("|cffffd100" .. ns.GoldText(p.copper) .. "|r") or "|cff808080–|r")
-            r.cells[6]:SetText("|cff9d9282" .. ns.IT("bone") .. " " .. p.kosDeaths .. "|r")
+            r.cells[6]:SetText("|cff98a1ac" .. ns.IT("bone") .. " " .. p.kosDeaths .. "|r")
             local topKey, topN = nil, 0
             for k, c in pairs(p.kosVictims) do if c > topN or (c == topN and k < (topKey or "~")) then topKey, topN = k, c end end
             r.cells[7]:SetText(topKey and (ns.EnemyText(topKey, false, true) .. " ×" .. topN) or "|cff808080–|r")
@@ -5876,7 +5815,7 @@ do
         local movers = 0
         if up or down then
             local function Name(p) local rr, gg, bb = ns.RelColor(ns.RelOf(p.name, p.me)); return Hex(rr, gg, bb) .. Show(p.name) .. "|r" end
-            L:Line(nil, "|cff9d9282THIS WEEK|r    " .. (up and (ns.RankMove(up) .. " " .. Name(up) .. "  ") or "")
+            L:Line(nil, "|cff98a1acTHIS WEEK|r    " .. (up and (ns.RankMove(up) .. " " .. Name(up) .. "  ") or "")
                 .. (down and (ns.RankMove(down) .. " " .. Name(down)) or ""), nil, nil, 18)
             movers = 1
         end
@@ -5887,7 +5826,7 @@ do
             local rel = ns.RelOf(e.who)
             local wr, wg, wb = ns.RelColor(rel)
             local who = Hex(wr, wg, wb) .. (rel == "you" and "You" or Show(e.who)) .. "|r"
-            local z = e.z and ("  |cff9d9282· " .. ns.ShortPlace(e.z) .. "|r") or ""
+            local z = e.z and ("  |cff98a1ac· " .. ns.ShortPlace(e.z) .. "|r") or ""
             local text, icon
             if e.kind == "bounty" then
                 text, icon = who .. " claimed the bounty on " .. ns.EnemyText(e.key) .. "  |cffffa000" .. ns.GoldText(e.copper) .. "|r" .. z, COIN
@@ -5896,7 +5835,7 @@ do
             else
                 text, icon = ns.EnemyText(e.key, true) .. ns.DeathPct(e.p) .. " killed " .. who .. ns.DeathWith(e.with) .. z, BONE
             end
-            L:Line(icon, text, "|cff9d9282" .. Ago(e.t) .. "|r", e.key, 18)
+            L:Line(icon, text, "|cff98a1ac" .. Ago(e.t) .. "|r", e.key, 18)
         end
     end
 end
@@ -5957,16 +5896,16 @@ function ns.OpenNearbySettings(tab) ns.OpenWindow(tab or "enemies") end
 function ns.BuildNearbySettings()
     -- Four pages (PvP in the settings window): the Enemies list, nameplates, KOS & bounties, the avoid list. Each one
     -- scrolls; its groups sit in boxes. The helpers below add to the current page "o" at "y".
-    local L, W = 26, 590      -- left edge, width (inside the boxes)
-    local CTRL = L + 210      -- where the controls of a value row start (a sound, a number)
-    local o, y, card
+    local L, W = 20, 592      -- left edge, width (inside the cards)
+    local CTRL = L + 210      -- (the shared rows' old control column: they put theirs on the right now)
+    local o, y
     local checks, P = {}, {}
-    local function closeCard()
-        if card then card:Close(y); card = nil; y = y - 10 end
+    local function closeCard() end   -- (the cards are drawn from the headings as a page shows: ns.PageCards)
+    local function Done()   -- (a page's end: its last card ends a little under its last row)
+        if o then o.contentH = -y + 24; o:SetHeight(-y + 40) end
     end
     local function NewSub(key, globalName, titleText, subText)
-        closeCard()
-        if o then o:SetHeight(-y + 30) end
+        Done()
         local page = CreateFrame("Frame", globalName, UIParent)
         page:Hide()
         local scroll = CreateFrame("ScrollFrame", nil, page, "UIPanelScrollFrameTemplate")
@@ -5982,17 +5921,19 @@ function ns.BuildNearbySettings()
         sub:SetPoint("LEFT", title, "RIGHT", 10, -1)
         sub:SetText(subText)
         y = -46
-        page:SetScript("OnShow", function() ns.RefreshPvPOptions() end)
+        local po = o
+        page:SetScript("OnShow", function() ns.RefreshPvPOptions(); ns.PageCards(po) end)
         ns.AddTab(key, page)
         return page
     end
     local function heading(text)
-        closeCard()
-        card = ns.Card(o, 12, y, W + 28, text)
-        y = y - 30
+        y = y - 8
+        ns.SectionHead(o, L, y, text)
+        y = y - 22
     end
     local function check(label, hint, get, set)
-        local cb, name, rowH = ns.SwitchRow(o, L - 4, y + 2, label, hint)
+        local ind = label:match("^ +") and 16 or 0   -- ("    Name": a choice under the one above, its whole row in)
+        local cb, name, rowH = ns.SwitchRow(o, L - 4 + ind, y + 2, (label:gsub("^ +", "")), hint, 544 - ind)
         cb.get = get
         cb:SetScript("OnClick", function(self)
             set(self:GetChecked() and true or false)
@@ -6002,36 +5943,25 @@ function ns.BuildNearbySettings()
         checks[#checks + 1] = cb
         y = y - rowH
     end
-    -- a row with a name and a value to step: Name ....... [-] 10 [+]  hint
+    -- a row with a name and a value to step: Name and hint ....... [- 10 +]
     local function stepper(label, hint, get, step)
-        local lab = o:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-        lab:SetPoint("TOPLEFT", o, "TOPLEFT", L + 24, y - 4)
-        lab:SetText(label)
-        local val = o:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-        local minus = FlatButton(o, "-", 24, 20, function() step(-1); val:SetText(get()) end)
-        minus:SetPoint("TOPLEFT", o, "TOPLEFT", CTRL, y - 1)
-        val:SetPoint("LEFT", minus, "RIGHT", 2, 0)
-        val:SetWidth(34)
-        local plus = FlatButton(o, "+", 24, 20, function() step(1); val:SetText(get()) end)
-        plus:SetPoint("LEFT", val, "RIGHT", 2, 0)
-        if hint then
-            local h = o:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-            h:SetPoint("LEFT", plus, "RIGHT", 10, 0)
-            h:SetText(hint)
-        end
-        y = y - 27
+        local ind = label:match("^ +") and 16 or 0
+        local right, _, rowH, cy = ns.CtrlRow(o, L - 4 + ind, y + 2, (label:gsub("^ +", "")), hint, 108, 544 - ind)
+        local val
+        local st = ns.Stepper(o, function(d) step(d); val:SetText(get()) end)
+        st:SetPoint("TOPRIGHT", o, "TOPLEFT", right, cy)
+        val = st.val
+        y = y - rowH
         local function show() val:SetText(get()) end
         P.steps = P.steps or {}   -- (each one's number, every time its page shows – kept or not by the caller)
         P.steps[#P.steps + 1] = show
         return show
     end
+    -- a name to add: Name ....... [ box ] [Add] [Add target]
     local function addRow(label, hint, onAdd, targetText, onTarget)
-        local lab = o:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-        lab:SetPoint("TOPLEFT", o, "TOPLEFT", L + 2, y - 4)
-        lab:SetText(label)
+        local right, _, rowH, cy = ns.CtrlRow(o, L - 4, y + 2, label, nil, 208 + 6 + 60 + 6 + 130)
         local eb = CreateFrame("EditBox", nil, o, "InputBoxTemplate")
-        eb:SetSize(220, 20)
-        eb:SetPoint("TOPLEFT", o, "TOPLEFT", L + 118, y)
+        eb:SetSize(200, 20)
         eb:SetAutoFocus(false)
         eb:SetMaxLetters(48)
         eb.hint = eb:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
@@ -6047,18 +5977,20 @@ function ns.BuildNearbySettings()
         eb:SetScript("OnEscapePressed", function(self) self:SetText(""); self:ClearFocus() end)
         eb:SetScript("OnEditFocusGained", function(self) self.hint:Hide() end)
         eb:SetScript("OnEditFocusLost", function(self) self.hint:SetShown(self:GetText() == "") end)
-        local add = Button(o, "Add", 60, 22, go)
-        add:SetPoint("LEFT", eb, "RIGHT", 8, 0)
-        local tb = Button(o, targetText, 140, 22, onTarget)
-        tb:SetPoint("LEFT", add, "RIGHT", 6, 0)
-        y = y - 30
+        local add = Button(o, "Add", 60, 26, go)
+        local tb = Button(o, targetText, 130, 26, onTarget)
+        tb:SetPoint("TOPRIGHT", o, "TOPLEFT", right, cy)
+        add:SetPoint("TOPRIGHT", tb, "TOPLEFT", -6, 0)
+        eb:SetPoint("TOPRIGHT", add, "TOPLEFT", -8, -3)   -- (its field: 2 out on the right, 3 up)
+        y = y - rowH
     end
+    -- a few lines of explanation, in grey, where a row's name would be
     local function note(text, x)
         local fs = o:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-        fs:SetPoint("TOPLEFT", o, "TOPLEFT", x or (L + 2), y - 2)
-        fs:SetWidth(W - 150)
+        fs:SetPoint("TOPLEFT", o, "TOPLEFT", x or L, y - 2)
+        fs:SetWidth(W - 40)
         fs:SetJustifyH("LEFT")
-        fs:SetText(text)
+        fs:SetText((text:gsub("|cffffd100", ns.AccentCode())))   -- (the old gold: the look's accent)
         -- (wrapped onto more lines: what comes after it that much lower – it isn't written over)
         local h = tonumber(fs:GetStringHeight()) or 12
         if h > 14 then y = y - (h - 12) end
@@ -6080,28 +6012,22 @@ function ns.BuildNearbySettings()
     end)
     do   -- the list's title: buttons, ping and fps, or nothing (a click: the next one)
         local NAMES = { buttons = "Buttons", stats = "Ping & fps", none = "Nothing" }
-        local lab = o:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-        lab:SetPoint("TOPLEFT", o, "TOPLEFT", L + 24, y - 4)
-        lab:SetText("In the list's title")
-        local b = FlatButton(o, "", 130, 20)
-        b:SetPoint("TOPLEFT", o, "TOPLEFT", CTRL, y - 1)
+        local right, _, rowH, cy = ns.CtrlRow(o, L - 4, y + 2, "In the list's title", "Pick the buttons in the row below", 180)
+        local b = FlatButton(o, "", 180, 26)
+        b:SetPoint("TOPRIGHT", o, "TOPLEFT", right, cy)
         ns.PickButton(b, "In the list's title", { { "buttons", NAMES.buttons }, { "stats", NAMES.stats }, { "none", NAMES.none } },
             ns.NearbyTitleMode, function(v) db().nearbyTitle = v end, function() ns.RefreshUI() end)
         b.get = ns.NearbyTitleMode
         function b:SetChecked() self.Paint() end
         checks[#checks + 1] = b
-        local h = o:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-        h:SetPoint("LEFT", b, "RIGHT", 10, 0)
-        h:SetText("Pick the buttons in the row below")
-        y = y - 27
+        y = y - rowH
         -- its buttons: four places – a click: what goes there; the settings always last, at the right end
-        local lab2 = o:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-        lab2:SetPoint("TOPLEFT", o, "TOPLEFT", L + 24, y - 6)
-        lab2:SetText("Its buttons")
+        local SW = ns.TITLE_SLOTS * 32 + 26
+        right, _, rowH, cy = ns.CtrlRow(o, L - 4, y + 2, "Its buttons", "Click to change, or right-click on the list", SW)
         P.titleSlots = {}
         for i = 1, ns.TITLE_SLOTS + 1 do
             local sb = FlatButton(o, "", 26, 26)
-            sb:SetPoint("TOPLEFT", o, "TOPLEFT", CTRL + (i - 1) * 30, y)
+            sb:SetPoint("TOPLEFT", o, "TOPLEFT", right - SW + (i - 1) * 32, cy)
             sb.icon = sb:CreateTexture(nil, "ARTWORK")
             sb.icon:SetPoint("TOPLEFT", sb, "TOPLEFT", 4, -4)
             sb.icon:SetPoint("BOTTOMRIGHT", sb, "BOTTOMRIGHT", -4, 4)
@@ -6124,21 +6050,20 @@ function ns.BuildNearbySettings()
             checks[#checks + 1] = sb
             P.titleSlots[i] = sb
         end
-        local h2 = o:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-        h2:SetPoint("LEFT", P.titleSlots[ns.TITLE_SLOTS + 1], "RIGHT", 10, 0)
-        h2:SetText("Click to change, or right-click on the list")
-        y = y - 32
+        y = y - rowH
     end
     check("Attach under the mini bar", "Same width as the mini bar, and moves with it",
         function() return db().nearbyAttach ~= false end, function(v) db().nearbyAttach = v; ns.AttachNearby() end)
-    y = y - 4
-    local ex = Button(o, "Show example", 130, 24, function() HideBlizzardMenus(); ns.NearbyTest() end)
-    ex:SetPoint("TOPLEFT", o, "TOPLEFT", L, y)
-    local clr = Button(o, "Clear list", 110, 24, function() wipe(ns.nearby); ns.RefreshUI() end)
-    clr:SetPoint("LEFT", ex, "RIGHT", 8, 0)
-    local hist = Button(o, "Enemies window...", 130, 24, function() HideBlizzardMenus(); ns.ShowHistory() end)
-    hist:SetPoint("LEFT", clr, "RIGHT", 8, 0)
-    y = y - 34
+    do   -- three buttons at the right: an example, empty it, the Enemies window
+        local right, _, rowH, cy = ns.CtrlRow(o, L - 4, y + 2, nil, nil, 140 + 6 + 100 + 6 + 140)
+        local hist = Button(o, "Enemies window...", 140, 26, function() HideBlizzardMenus(); ns.ShowHistory() end)
+        hist:SetPoint("TOPRIGHT", o, "TOPLEFT", right, cy)
+        local clr = Button(o, "Clear list", 100, 26, function() wipe(ns.nearby); ns.RefreshUI() end)
+        clr:SetPoint("TOPRIGHT", hist, "TOPLEFT", -6, 0)
+        local ex = Button(o, "Show example", 140, 26, function() HideBlizzardMenus(); ns.NearbyTest() end)
+        ex:SetPoint("TOPRIGHT", clr, "TOPLEFT", -6, 0)
+        y = y - rowH
+    end
 
     heading("IN INSTANCES")
     check("Hide in dungeons", "Otherwise the list is shown faded there",
@@ -6164,29 +6089,10 @@ function ns.BuildNearbySettings()
     P.soundBtns, P.combatSnd = {}, {}
     ns.soundBtns = P.soundBtns   -- (for the tests: the Sounds box's)
     local function soundRow(kind, label, hint, list)
-        local lab = o:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-        lab:SetPoint("TOPLEFT", o, "TOPLEFT", L + 24, y - 4)
-        lab:SetText(label)
-        local b = FlatButton(o, "", 150, 20)
-        b:SetPoint("TOPLEFT", o, "TOPLEFT", CTRL, y - 1)
-        function b.Paint()
-            local cur = ns.SoundChoice(kind)
-            ns.DropText(b, cur == "off" and "|cff808080Off|r" or ns.SoundLabel(cur))
-        end
-        b:SetScript("OnClick", function(self) ns.ToggleSoundMenu(self, kind, b.Paint) end)
-        local play = FlatButton(o, ">", 24, 20, function() ns.TrySound(ns.SoundChoice(kind)) end)
-        play:SetPoint("LEFT", b, "RIGHT", 4, 0)
-        play:SetScript("OnEnter", function(self) Tip(self, "Play it", label) end)
-        play:SetScript("OnLeave", GameTooltip_Hide)
-        if hint then
-            local h = o:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-            h:SetPoint("LEFT", play, "RIGHT", 10, 0)
-            h:SetText(hint)
-        end
-        b.Paint()
+        local b, rowH = ns.SoundRow(o, L + 4, CTRL, y, kind, label, hint)
         list = list or P.soundBtns
         list[#list + 1] = b
-        y = y - 27
+        y = y - rowH
         return b
     end
 
@@ -6196,49 +6102,56 @@ function ns.BuildNearbySettings()
     for _, k in ipairs(ns.SOUND_KINDS) do soundRow(k.kind, k.label, k.hint) end
 
     heading("TELL OTHERS")
-    -- two columns: what your party / raid hears, and what your guild hears
+    -- three columns of ticks: what your party / raid, your guild and your friends hear (the last where the switches are)
     do
-        local COLP, COLG, COLF = L + 330, L + 430, L + 530
+        local COLF = L - 4 + 578   -- (each column's middle)
+        local COLG, COLP = COLF - 90, COLF - 180
         local function colHead(text, x)
-            local h = o:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-            h:SetPoint("TOP", o, "TOPLEFT", x + 9, y)
+            local h = o:CreateFontString(nil, "OVERLAY")
+            ns.Font(h, "semibold", 11)
+            h.wxFont = true
+            h:SetTextColor(ns.C.muted[1], ns.C.muted[2], ns.C.muted[3])
+            h:SetPoint("TOP", o, "TOPLEFT", x, y - 2)
             h:SetText(text)
         end
         colHead("Party / raid", COLP)
         colHead("Guild", COLG)
         colHead("Friends", COLF)
-        y = y - 20
+        y = y - 22
         local function box(x, get, set)
             local cb = ns.CheckBox(o)
             cb:SetSize(26, 26)
-            cb:SetPoint("TOPLEFT", o, "TOPLEFT", x - 4, y + 2)
+            cb:SetPoint("TOP", o, "TOPLEFT", x, y + 5)   -- (level with the row's name)
             cb.get = get
             cb:SetScript("OnClick", function(self) set(self:GetChecked() and true or false); self:SetChecked(get()); ns.RefreshUI() end)
             checks[#checks + 1] = cb
         end
         local function row(label, hint, pkey, gkey, on, own, fkey)
             local name = o:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-            name:SetPoint("TOPLEFT", o, "TOPLEFT", L + 4, y - 3)
-            name:SetText(label .. (hint and ("  |cff808080" .. hint .. "|r") or ""))
+            name:SetPoint("TOPLEFT", o, "TOPLEFT", L, y - 1)
+            name:SetText(label)
+            if hint then
+                local h = o:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+                h:SetPoint("TOPLEFT", name, "BOTTOMLEFT", 0, -3)
+                h:SetText(hint)
+            end
             box(COLP, function() return ns.ShareWants(pkey, false, on) end, function(v) db()[pkey] = v end)
             box(COLG, function() return own and db()[gkey] == true or (not own and ns.ShareWants(pkey, gkey, on)) end,
                 function(v) db()[gkey] = v end)
             box(COLF, function() return own and db()[fkey] == true or (not own and ns.ShareWants(pkey, fkey, on)) end,
                 function(v) db()[fkey] = v end)
-            y = y - 27
+            y = y - (hint and 40 or 30)
         end
-        row("|cffffd100Tell them|r", "A chat line when you spot one of these", "shareParty", "shareGuild", false, true, "shareFriends")
+        row(ns.AccentCode() .. "Tell them|r", "A chat line when you spot one of these", "shareParty", "shareGuild", false, true, "shareFriends")
         row("Stealth", nil, "shareStealth", "shareGuildStealth", true, nil, "shareFriendsStealth")
         row("Kill on sight", nil, "shareKOS", "shareGuildKOS", true, nil, "shareFriendsKOS")
         row("WANTED", "With the reward", "shareWanted", "shareGuildWanted", true, nil, "shareFriendsWanted")
         row("Every new enemy", "At most one line every 10 seconds", "shareAll", "shareGuildAll", false, nil, "shareFriendsAll")
         -- the friends: names, a whisper each (any you know are offline are skipped)
-        local lab = o:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-        lab:SetPoint("TOPLEFT", o, "TOPLEFT", L + 4, y - 6)
-        lab:SetText("Friends to whisper")
+        local right, _, rowH, cy = ns.CtrlRow(o, L - 4, y + 2, "Friends to whisper", nil, 268 + 6 + 116)
         local eb = CreateFrame("EditBox", "WatchXShareFriends", o, "InputBoxTemplate")
-        eb:SetSize(330, 20)
-        eb:SetPoint("TOPLEFT", o, "TOPLEFT", L + 140, y - 2)
+        eb:SetSize(260, 20)
+        eb:SetPoint("TOPRIGHT", o, "TOPLEFT", right - 116 - 6 - 2, cy - 3)   -- (its field: 2 out on the right, 3 up)
         eb:SetAutoFocus(false)
         eb:SetMaxLetters(240)
         local function show() eb:SetText(table.concat(type(db().shareFriendNames) == "table" and db().shareFriendNames or {}, ", ")) end
@@ -6249,8 +6162,8 @@ function ns.BuildNearbySettings()
         eb:SetScript("OnShow", show)
         P.friendsBox = eb
         do   -- or from your friends list: a click puts one in (ticked) or takes them out; the list opens again to pick more
-            local pick = FlatButton(o, "Friends list…", 110, 22)
-            pick:SetPoint("LEFT", eb, "RIGHT", 10, 0)
+            local pick = FlatButton(o, "Friends list…", 116, 26)
+            pick:SetPoint("TOPRIGHT", o, "TOPLEFT", right, cy)
             P.friendsPick = pick
             local function ClassHex(className)
                 for _, t in ipairs({ LOCALIZED_CLASS_NAMES_MALE or {}, LOCALIZED_CLASS_NAMES_FEMALE or {} }) do
@@ -6289,7 +6202,7 @@ function ns.BuildNearbySettings()
                             if online ~= nil and issecretvalue(online) then online = nil end
                         end
                         local hex = online and ClassHex(cls) or nil
-                        local box = chosen[n:lower()] and "|TInterface\\Buttons\\UI-CheckBox-Check:16:16|t " or "|TInterface\\Buttons\\UI-CheckBox-Up:16:16|t "
+                        local box = chosen[n:lower()] and ns.PICK_TICK or ns.PICK_NONE   -- (ticked: as in every choice's list)
                         local label = box .. (hex and ("|c" .. hex .. n .. "|r") or online and n or ("|cff808080" .. n .. "|r"))
                             .. ((tonumber(lvl) or 0) > 0 and ("  |cff999999" .. lvl .. "|r") or "")
                         local row = { label, function() Toggle(n); Open() end }
@@ -6315,14 +6228,14 @@ function ns.BuildNearbySettings()
             pick:SetScript("OnEnter", function(self) Tip(self, "Friends list", "Pick friends from your friends list. The ticked ones get the whispers.") end)
             pick:SetScript("OnLeave", GameTooltip_Hide)
         end
-        y = y - 26
+        y = y - rowH
         note("Names with commas between (Name-Realm for another realm), or pick them from your friends list. Friends who are offline are skipped.")
         y = y - 22
     end
     note("Each line gives your zone and coordinates. They are not sent in battlegrounds or arenas.")
     y = y - 18
     note("To tell others about one player yourself, right-click them in the list and pick where.")
-    y = y - 34
+    y = y - 24
 
     heading("HOW IT WORKS")
     local help = o:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
@@ -6330,7 +6243,7 @@ function ns.BuildNearbySettings()
     help:SetWidth(W)
     help:SetJustifyH("LEFT")
     help:SetSpacing(4)
-    help:SetText(table.concat({
+    help:SetText((table.concat({
         "|cffaaaaaa•|r  Every enemy player seen on a nameplate, as your target or under your mouse is listed, newest first.",
         "|cffaaaaaa•|r  A bright row was seen in the last 30 seconds. A faded row was seen a few minutes ago.",
         "|cffaaaaaa•|r  |cffffd100Click a row|r to target that player. A red |cffff5050> you|r means they have you targeted.",
@@ -6340,8 +6253,8 @@ function ns.BuildNearbySettings()
         "|cffaaaaaa•|r  |cffffd100Right-click a row|r to put them or their guild on KOS, post a bounty, add a note or tell others.",
         "|cffaaaaaa•|r  |cffffd100The Enemies window|r keeps everyone you've met, with kills, deaths, when you last saw them and notes.",
         "|cffaaaaaa•|r  Nothing goes to your phone. For that, turn on Alert on any enemy player (Alerts & scan).",
-        "|cff808080/wx enemies on, /wx enemies off or /wx enemies test|r",
-    }, "\n"))
+        "|cff98a1ac/wx enemies on, /wx enemies off or /wx enemies test|r",
+    }, "\n"):gsub("|cffffd100", ns.AccentCode()):gsub("|cffaaaaaa", "|cff98a1ac")))   -- (the old gold: the look's accent)
     y = y - (help:GetStringHeight() or 200) - 12
 
     -- ===== Nameplates
@@ -6365,8 +6278,7 @@ function ns.BuildNearbySettings()
         function() return db().plateBuffs ~= false end, function(v) db().plateBuffs = v; ns.UpdatePlates() end)
     check("Ranged mobs marked", "An amber sight by the name of mobs that shoot or throw, a violet spark on casters",
         function() return db().mobRange ~= false end, function(v) if ns.MobRange then ns.MobRange.Set(v) else db().mobRange = v end end)
-    ns.GoRow(o, L + 24, CTRL, y, "Combo points", "combo", "Combo points", "Rogues and druids, on their own page")
-    y = y - 27
+    y = y - select(2, ns.GoRow(o, L + 4, CTRL, y, "Combo points", "combo", "Combo points", "Rogues and druids, on their own page"))
     note("Type |cffffd100/wx plates test|r to try them all on your target's nameplate for 20 seconds.")
     y = y - 22
     heading("THE GAME'S NAMEPLATES")
@@ -6412,13 +6324,10 @@ function ns.BuildNearbySettings()
     y = y - 34
     local potionList   -- (the list itself: last on the page, it grows when you add one)
     do   -- your own potions
-        local function fill() if potionList then potionList:SetText("|cffaaaaaaPotions it knows:|r " .. ns.PotionListText()) end end
-        local lab = o:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-        lab:SetPoint("TOPLEFT", o, "TOPLEFT", L + 4, y - 6)
-        lab:SetText("Your own potion")
+        local function fill() if potionList then potionList:SetText("|cffc8ced5Potions it knows:|r " .. ns.PotionListText()) end end
+        local right, _, rowH, cy = ns.CtrlRow(o, L - 4, y + 2, "Your own potion", nil, 208 + 6 + 60 + 6 + 76)
         local eb = CreateFrame("EditBox", "WatchXPotionAdd", o, "InputBoxTemplate")
-        eb:SetSize(220, 20)
-        eb:SetPoint("TOPLEFT", o, "TOPLEFT", L + 140, y - 2)
+        eb:SetSize(200, 20)
         eb:SetAutoFocus(false)
         eb:SetMaxLetters(60)
         local function act(fn)
@@ -6428,15 +6337,16 @@ function ns.BuildNearbySettings()
         end
         eb:SetScript("OnEnterPressed", function() act(ns.AddCustomPotion) end)
         eb:SetScript("OnEscapePressed", function(self) self:SetText(""); self:ClearFocus() end)
-        local add = Button(o, "Add", 60, 22, function() act(ns.AddCustomPotion) end)
-        add:SetPoint("LEFT", eb, "RIGHT", 8, 0)
-        local rem = Button(o, "Remove", 70, 22, function() act(ns.RemoveCustomPotion) end)
-        rem:SetPoint("LEFT", add, "RIGHT", 6, 0)
+        local add = Button(o, "Add", 60, 26, function() act(ns.AddCustomPotion) end)
+        local rem = Button(o, "Remove", 76, 26, function() act(ns.RemoveCustomPotion) end)
+        rem:SetPoint("TOPRIGHT", o, "TOPLEFT", right, cy)
+        add:SetPoint("TOPRIGHT", rem, "TOPLEFT", -6, 0)
+        eb:SetPoint("TOPRIGHT", add, "TOPLEFT", -8, -3)   -- (its field: 2 out on the right, 3 up)
         P.potionAdd = eb
-        y = y - 26
+        y = y - rowH
         note("Its name and how many seconds it lasts, e.g. |cffffd100Elixir of Giants: 60|r, or a spell ID. "
             .. "Without seconds it counts 30.")
-        y = y - 34
+        y = y - 24
         ns.RefreshPotionList = function()
             fill()
             ns.UpdatePlates()
@@ -6444,12 +6354,10 @@ function ns.BuildNearbySettings()
         end
     end
     do   -- which potions first (nearest the class icon), and how many on one plate
-        local lab = o:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-        lab:SetPoint("TOPLEFT", o, "TOPLEFT", L + 4, y - 6)
-        lab:SetText("Shown first")
+        local right, _, rowH, cy = ns.CtrlRow(o, L - 4, y + 2, "Shown first", nil, 308)
         local eb = CreateFrame("EditBox", "WatchXPotionOrder", o, "InputBoxTemplate")
-        eb:SetSize(330, 20)
-        eb:SetPoint("TOPLEFT", o, "TOPLEFT", L + 140, y - 2)
+        eb:SetSize(300, 20)
+        eb:SetPoint("TOPRIGHT", o, "TOPLEFT", right - 2, cy - 3)   -- (its field: 2 out on the right, 3 up)
         eb:SetAutoFocus(false)
         eb:SetMaxLetters(240)
         local function show() eb:SetText(table.concat(type(db().potionOrder) == "table" and db().potionOrder or {}, ", ")) end
@@ -6459,16 +6367,14 @@ function ns.BuildNearbySettings()
         eb:SetScript("OnEscapePressed", function(self) show(); self:ClearFocus() end)
         eb:SetScript("OnShow", show)
         P.potionBox = eb
-        y = y - 26
+        y = y - rowH
         note("Potion names with commas between, the most important first. That one sits next to the class icon, "
             .. "the rest follow by the time they have left.")
-        y = y - 34
-        local lab2 = o:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-        lab2:SetPoint("TOPLEFT", o, "TOPLEFT", L + 4, y - 6)
-        lab2:SetText("Glow on")
+        y = y - 24
+        right, _, rowH, cy = ns.CtrlRow(o, L - 4, y + 2, "Glow on", nil, 308)
         local gb = CreateFrame("EditBox", "WatchXPotionGlow", o, "InputBoxTemplate")
-        gb:SetSize(330, 20)
-        gb:SetPoint("TOPLEFT", o, "TOPLEFT", L + 140, y - 2)
+        gb:SetSize(300, 20)
+        gb:SetPoint("TOPRIGHT", o, "TOPLEFT", right - 2, cy - 3)
         gb:SetAutoFocus(false)
         gb:SetMaxLetters(240)
         local function showG() gb:SetText(table.concat(type(db().potionGlow) == "table" and db().potionGlow or {}, ", ")) end
@@ -6478,7 +6384,7 @@ function ns.BuildNearbySettings()
         gb:SetScript("OnEscapePressed", function(self) showG(); self:ClearFocus() end)
         gb:SetScript("OnShow", showG)
         P.glowBox = gb
-        y = y - 26
+        y = y - rowH
         note("These get a gold glow on the nameplate, gold text in the Enemies list's tooltip, and the sound below.")
         y = y - 22
         soundRow("potion", "Glow potion sound", "When an enemy drinks one")
@@ -6488,7 +6394,7 @@ function ns.BuildNearbySettings()
     end
     y = y - 4
     potionList = note("")
-    potionList:SetText("|cffaaaaaaPotions it knows:|r " .. ns.PotionListText())
+    potionList:SetText("|cffc8ced5Potions it knows:|r " .. ns.PotionListText())
     y = y - (potionList:GetStringHeight() or 40) - 60   -- (room for a few of yours)
 
     -- ===== Combo points (Your class): one page for them – on your target's nameplate and with your health & power
@@ -6500,20 +6406,15 @@ function ns.BuildNearbySettings()
         -- then up / down and left / right by hand. Each click shows them on your target for a moment (all five lit).
         local NAMES = { under = "Below the bar", over = "Above the name" }
         local function Where() return db().plateComboWhere == "over" and "over" or "under" end
-        local lab = o:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-        lab:SetPoint("TOPLEFT", o, "TOPLEFT", L + 24, y - 4)
-        lab:SetText("…on the nameplate")
-        local b = FlatButton(o, "", 140, 20)
-        b:SetPoint("TOPLEFT", o, "TOPLEFT", CTRL, y - 1)
+        local right, _, rowH, cy = ns.CtrlRow(o, L - 4, y + 2, "…on the nameplate", "Below the bar moves under their cast bar", 180)
+        local b = FlatButton(o, "", 180, 26)
+        b:SetPoint("TOPRIGHT", o, "TOPLEFT", right, cy)
         ns.PickButton(b, "Combo points on the nameplate", { { "under", NAMES.under }, { "over", NAMES.over } }, Where,
             function(v) db().plateComboWhere = v end, function() if ns.ComboPeek then ns.ComboPeek() end end)
         local function paint() b.Paint() end
-        local h = o:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-        h:SetPoint("LEFT", b, "RIGHT", 10, 0)
-        h:SetText("Below the bar moves under their cast bar")
         P.plateWhere, P.plateWhereBtn = paint, b
         paint()
-        y = y - 27
+        y = y - rowH
         local function Px(v) v = tonumber(v) or 0; return v > 0 and ("+" .. v) or tostring(v) end
         local function nudge(key)
             return function(dir)
@@ -6530,27 +6431,23 @@ function ns.BuildNearbySettings()
     do   -- with your bars: under them or on top (a click: the other)
         local NAMES = { under = "Under", top = "On top" }
         local function Where() return db().resComboWhere == "top" and "top" or "under" end
-        local lab = o:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-        lab:SetPoint("TOPLEFT", o, "TOPLEFT", L + 24, y - 4)
-        lab:SetText("…where")
-        local b = FlatButton(o, "", 140, 20)
-        b:SetPoint("TOPLEFT", o, "TOPLEFT", CTRL, y - 1)
+        local right, _, rowH, cy = ns.CtrlRow(o, L - 4, y + 2, "…where", "Under those bars or on top of them", 180)
+        local b = FlatButton(o, "", 180, 26)
+        b:SetPoint("TOPRIGHT", o, "TOPLEFT", right, cy)
         ns.PickButton(b, "Combo points with your bars", { { "under", NAMES.under }, { "top", NAMES.top } }, Where,
             function(v) db().resComboWhere = v end, function() if ns.RefreshResources then ns.RefreshResources() end end)
         local function paint() b.Paint() end
-        local h = o:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-        h:SetPoint("LEFT", b, "RIGHT", 10, 0)
-        h:SetText("Under those bars or on top of them")
         paint()
         P.comboWhere, P.comboWhereBtn = paint, b
-        y = y - 27
+        y = y - rowH
     end
     heading("LOOK")
     check("Charging glow", "Lit points on the nameplate pulse, brighter towards the last one",
         function() return db().comboGlow ~= false end, function(v) db().comboGlow = v; if ns.UpdateCombo then ns.UpdateCombo() end end)
     do   -- one colour per point (click one: the game's colour picker), or one for all
-        P.comboPaint = ns.ComboColorRow(o, L + 24, CTRL, y)
-        y = y - 27
+        local paint, h = ns.ComboColorRow(o, L + 4, CTRL, y)
+        P.comboPaint = paint
+        y = y - h
     end
     note("Type |cffffd100/wx plates test|r to see them on your target's nameplate, or |cffffd100/wx res|r to see them by "
         .. "your bars. You can also drag them on the nameplate in Settings > Nameplates.")
@@ -6595,47 +6492,46 @@ function ns.BuildNearbySettings()
         if type(g) == "string" and g ~= "" then ns.SetGuildKOS(g, true) else ns.Print("Target a player in a guild first.") end
     end)
     do   -- the whole list, in the Enemies window (the chips below: the first ones)
-        local kl = Button(o, "KOS list...", 120, 22, function() ns.ShowHistory("kos") end)
-        kl:SetPoint("TOPLEFT", o, "TOPLEFT", L, y)
-        local kh = o:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-        kh:SetPoint("LEFT", kl, "RIGHT", 10, 0)
-        kh:SetText("Everyone on it, in the Enemies window. Click the × on a name below to remove it")
-        y = y - 30
+        local right, _, rowH, cy = ns.CtrlRow(o, L - 4, y + 2, "KOS list",
+            "Everyone on it, in the Enemies window. Click the × on a name below to remove it", 120)
+        local kl = Button(o, "KOS list...", 120, 26, function() ns.ShowHistory("kos") end)
+        kl:SetPoint("TOPRIGHT", o, "TOPLEFT", right, cy)
+        y = y - rowH
     end
-    -- the KOS guilds and players as small chips with an ×
+    -- the KOS guilds and players as small chips with an × (red: kill on sight), three a row across the card
     local kosO = o
-    local chips, CH, CW = {}, 22, 190
+    local chips, CH, CW = {}, 28, math.floor((W - 16) / 3)
     local chipTop = y - 2
     local function chip(i)
         if chips[i] then return chips[i] end
         local c = CreateFrame("Button", nil, kosO)
-        c:SetSize(CW, CH - 3)
+        c:SetSize(CW, CH - 4)
         local col, row = (i - 1) % 3, math.floor((i - 1) / 3)
-        c:SetPoint("TOPLEFT", kosO, "TOPLEFT", L + col * (CW + 6), chipTop - row * CH)
-        local bg = c:CreateTexture(nil, "BACKGROUND")
-        bg:SetAllPoints()
-        bg:SetColorTexture(0.16, 0.06, 0.06, 0.95)
-        local edge = c:CreateTexture(nil, "BORDER")
-        edge:SetPoint("TOPLEFT"); edge:SetPoint("BOTTOMLEFT")
-        edge:SetWidth(2)
-        edge:SetColorTexture(1, 0.25, 0.25, 1)
-        c.text = c:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-        c.text:SetPoint("LEFT", c, "LEFT", 7, 0)
-        c.text:SetPoint("RIGHT", c, "RIGHT", -18, 0)
+        c:SetPoint("TOPLEFT", kosO, "TOPLEFT", L + col * (CW + 8), chipTop - row * CH)
+        local bg = ns.RoundBox(c, 6)
+        bg:Fill(0.88, 0.376, 0.353, 0.12)
+        bg:Edge(0.88, 0.376, 0.353, 0.35)
+        c.text = c:CreateFontString(nil, "OVERLAY")
+        c.text:SetFontObject(ns.FontObj("GameFontHighlightSmall"))   -- (made as KOS comes in: in the look at once)
+        c.text.wxFont = true
+        c.text:SetPoint("LEFT", c, "LEFT", 9, 0)
+        c.text:SetPoint("RIGHT", c, "RIGHT", -22, 0)
         c.text:SetJustifyH("LEFT")
         c.text:SetWordWrap(false)
         c.del = CreateFrame("Button", nil, c)
-        c.del:SetSize(10, 10)
-        c.del:SetPoint("RIGHT", c, "RIGHT", -5, 0)
-        c.del:SetNormalTexture("Interface\\Buttons\\UI-StopButton")
-        c.del:SetHighlightTexture("Interface\\Buttons\\UI-StopButton", "ADD")
+        c.del:SetSize(18, 18)
+        c.del:SetPoint("RIGHT", c, "RIGHT", -3, 0)
+        local dhl = ns.RoundBox(c.del, 4, "HIGHLIGHT")
+        dhl:Fill(1, 1, 1, 0.08)
+        local dx = ns.Icon(c.del, "close", 10, ns.C.muted, "ARTWORK")
+        dx:SetPoint("CENTER")
         c.del:SetScript("OnClick", function() if c.remove then c.remove() end end)
         chips[i] = c
         return c
     end
     local CHIP_MAX = 18
     local kosEmpty = kosO:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-    kosEmpty:SetPoint("TOPLEFT", kosO, "TOPLEFT", L + 2, chipTop - 4)
+    kosEmpty:SetPoint("TOPLEFT", kosO, "TOPLEFT", L, chipTop - 4)
     kosEmpty:SetText("No KOS yet. Right-click a player in the Enemies list, or add one above.")
     local function RefreshKOS()
         local items = {}
@@ -6703,12 +6599,16 @@ function ns.BuildNearbySettings()
         ns.EnemyRecord(key, full)
         ns.ShowBounty(key, full)
     end)
-    local wantedList = Button(o, "Wanted list...", 120, 22, function() ns.ShowHistory("wanted") end)
-    wantedList:SetPoint("TOPLEFT", o, "TOPLEFT", L + W - 122, y)
     note("Type it as |cffffd100Bob: 5g x3 ninja|r for 5g a kill, up to three kills. A kill by you or your group "
         .. "claims it, and everyone hears who did. Pay at a mailbox with the button WatchX puts there. "
         .. "You can't claim your own bounty.")
-    y = y - 36
+    y = y - 30
+    do
+        local right, _, rowH, cy = ns.CtrlRow(o, L - 4, y + 2, "Wanted list", "Every bounty, how much it is and who posted it", 120)
+        local wantedList = Button(o, "Wanted list...", 120, 26, function() ns.ShowHistory("wanted") end)
+        wantedList:SetPoint("TOPRIGHT", o, "TOPLEFT", right, cy)
+        y = y - rowH
+    end
 
     -- ===== Avoid list: a mark on the same players (and the same notes) as KOS – any player, not just enemies
     NewSub("avoid", "WatchXAvoidOptions", "Avoid & Good", "Players you'd rather not group with, and ones you'd gladly play with again")
@@ -6731,16 +6631,19 @@ function ns.BuildNearbySettings()
         StaticPopup_Show("WATCHX_NOTE", full, nil, key)   -- type the note right away
         if ns.RefreshAvoidCount then ns.RefreshAvoidCount() end
     end)
-    local avoidList = Button(o, "Avoid list...", 120, 22, function() ns.ShowHistory("avoid") end)
-    avoidList:SetPoint("TOPLEFT", o, "TOPLEFT", L + W - 122, y)
-    local avoidCount = note("")
+    -- the list in the Enemies window; how many are on it, under its name
+    local right, nm, rowH, cy = ns.CtrlRow(o, L - 4, y + 2, "Avoid list",
+        "Nobody yet. Right-click a player's frame or their name in chat and pick Avoid, or add one above.", 120)
+    local avoidList = Button(o, "Avoid list...", 120, 26, function() ns.ShowHistory("avoid") end)
+    avoidList:SetPoint("TOPRIGHT", o, "TOPLEFT", right, cy)
+    local avoidCount = nm.hint
     ns.RefreshAvoidCount = function()
         local n = 0
         for _, r in pairs(db().enemies) do if r.avoid then n = n + 1 end end
         avoidCount:SetText(n == 0 and "Nobody yet. Right-click a player's frame or their name in chat and pick Avoid, or add one above."
             or (n .. (n == 1 and " player" or " players") .. " on your avoid list. Their notes are the same as in the Enemies window."))
     end
-    y = y - 36
+    y = y - rowH
     -- Good to play with: the other way round – who you'd gladly group with again (one list or the other)
     heading("GOOD TO PLAY WITH")
     check("Mark their chat lines", "A green [Good] before their chat lines, so you spot them asking for a group",
@@ -6759,18 +6662,19 @@ function ns.BuildNearbySettings()
         StaticPopup_Show("WATCHX_NOTE", full, nil, key)   -- why: a note right away
         if ns.RefreshGoodCount then ns.RefreshGoodCount() end
     end)
-    local goodList = Button(o, "Good list...", 120, 22, function() ns.ShowHistory("good") end)
-    goodList:SetPoint("TOPLEFT", o, "TOPLEFT", L + W - 122, y)
-    local goodCount = note("")
+    right, nm, rowH, cy = ns.CtrlRow(o, L - 4, y + 2, "Good list",
+        "Nobody yet. Right-click a player's frame or their name in chat and pick Good, or add one above.", 120)
+    local goodList = Button(o, "Good list...", 120, 26, function() ns.ShowHistory("good") end)
+    goodList:SetPoint("TOPRIGHT", o, "TOPLEFT", right, cy)
+    local goodCount = nm.hint
     ns.RefreshGoodCount = function()
         local n = 0
         for _, r in pairs(db().enemies) do if r.good then n = n + 1 end end
         goodCount:SetText(n == 0 and "Nobody yet. Right-click a player's frame or their name in chat and pick Good, or add one above."
             or (n .. (n == 1 and " player" or " players") .. " on your good list. Invite or whisper them from the Good tab in the Enemies window."))
     end
-    y = y - 36
-    closeCard()
-    o:SetHeight(-y + 30)
+    y = y - rowH
+    Done()
 
     -- what every PvP page shows is read again when one opens (a profile switch may have changed it)
     function ns.RefreshPvPOptions()
@@ -6977,10 +6881,10 @@ local function MakeLabel(name)
     l:SetAlpha(ns.LabelsOn() and 1 or 0)
     l:SetFrameStrata("HIGH")   -- (under the settings window: it's raised above the HIGH frames)
     l:SetHeight(18)
-    local bg = l:CreateTexture(nil, "BACKGROUND")
-    bg:SetAllPoints()
-    bg:SetColorTexture(0, 0, 0, 0.75)
-    l.text = l:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    ns.Panel(l, 4, ns.C.win, false, 0.85)
+    l.text = l:CreateFontString(nil, "OVERLAY")
+    l.text:SetFontObject(ns.FontObj("GameFontNormalSmall"))
+    l.text.wxFont = true
     l.text:SetPoint("TOPLEFT", l, "TOPLEFT", 6, -3)
     l.text:SetJustifyH("LEFT")
     l.text:SetWordWrap(true)
@@ -6994,7 +6898,8 @@ local function MakeLabel(name)
         anchor.moveName = name
         anchor.moveHint = rest:gsub("%s*%(%d+%%%)", ""):gsub("^%s*·%s*", ""):gsub("^%s+", "")
         self.text:SetWidth(2000)
-        self.text:SetText(name .. (size and ("  |cffaaaaaa" .. size .. "|r") or ""))
+        -- (a name given in the old gold: in the look's accent)
+        self.text:SetText((name:gsub("|cffffd100", ns.AccentCode())) .. (size and ("  |cff98a1ac" .. size .. "|r") or ""))
         local w = self.text:GetStringWidth() + 2
         self.text:SetWidth(w)
         self:SetWidth(w + 12)
@@ -7017,13 +6922,13 @@ local function MiniLines(all)
     end
     local afkLeft = d.afkWarn and ns.AfkStatus and ns.AfkStatus()
     if afkLeft and afkLeft < 10 * 60 then
-        add("|cffffd100AFK|r", "logout in ~" .. ns.Fmt(math.max(afkLeft, 0)) .. "  |cffaaaaaa– move!|r", true)
+        add(ns.AccentCode() .. "AFK|r", "logout in ~" .. ns.Fmt(math.max(afkLeft, 0)) .. "  |cff98a1ac– move!|r", true)
     end
     if GetCVar("nameplateShowEnemies") ~= "1" and ns.NeedsEnemyPlates() then
-        add("|cffff6060Nameplates OFF|r", "|cffaaaaaapress V|r", true)
+        add("|cffff6060Nameplates OFF|r", "|cff98a1acpress V|r", true)
     end
     if ns.FriendPlatesMissing() then
-        add("|cffff6060Friendly nameplates OFF|r", "|cffaaaaaaShift+V|r", true)
+        add("|cffff6060Friendly nameplates OFF|r", "|cff98a1acShift+V|r", true)
     end
     local scanOff = d.scanOn == false   -- the rare scan off: no rares on the bar (none is looked for), no hint
     for _, mob in ipairs(scanOff and {} or ns.GetMobList()) do
@@ -7032,7 +6937,7 @@ local function MiniLines(all)
             if state == "up" then
                 add(mob.name, ns.IsPlayerEntry(mob.name) and "|cff66ccffFOUND|r" or short, true)
             elseif left then
-                add(mob.name, left > 0 and ("|cffaaaaaarespawn ~|r" .. ns.Fmt(left)) or "|cffffd100due|r")
+                add(mob.name, left > 0 and ("|cff98a1acrespawn ~|r" .. ns.Fmt(left)) or (ns.AccentCode() .. "due|r"))
             else
                 add(mob.name, short)
             end
@@ -7339,9 +7244,11 @@ local function LockBar()
     f:SetSize(430, 34)
     f:SetPoint("TOP", UIParent, "TOP", 0, -70)
     Flat(f)
-    local text = f:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    local text = f:CreateFontString(nil, "OVERLAY")
+    text:SetFontObject(ns.FontObj("GameFontHighlight"))   -- (in Inter now: its width is measured below)
+    text.wxFont = true
     text:SetPoint("LEFT", f, "LEFT", 12, -1)
-    text:SetText("|cffffd100WatchX unlocked.|r Drag the bars, click one for its settings, right-click to hide it")
+    text:SetText(ns.AccentCode() .. "WatchX unlocked.|r Drag the bars, click one for its settings, right-click to hide it")
     f.lock = Button(f, "Lock", 80, 22, function() ns.StopMove() end)
     f.lock:SetPoint("RIGHT", f, "RIGHT", -8, -1)
     -- the names over the bars: off unless you want them (hovering a bar shows its name and how to move it)
@@ -7370,7 +7277,8 @@ local function LockBar()
             "|cffaaaaaaBars in a column down the middle go exactly to the middle. Bars off to the side keep their place beside them.|r")
     end)
     f.center:SetScript("OnLeave", function() GameTooltip:Hide() end)
-    f:SetWidth(770)
+    -- (wide enough for its words and the three buttons: the words in Inter run longer than in the game's font)
+    f:SetWidth(math.max(770, math.ceil(tonumber(text:GetStringWidth()) or 0) + 12 + 316 + 14))
     f:Hide()
     lockBar = f
     return f
@@ -7961,14 +7869,14 @@ local function PaintNearbyRow(r, e, now)
     local name = (e.kos and "|cffff3030KOS|r " or "") .. (wanted and "|cffffa000WANTED|r " or "")
         .. ((rec and rec.avoid) and "|cffff8040AVOID|r " or "")
         .. (healer and "|cff40ff60+|r " or "") .. e.name
-        .. ((rec and rec.note) and " |cffffd100*|r" or "")
+        .. ((rec and rec.note) and (" " .. ns.AccentCode() .. "*|r") or "")
     -- (only what can't wait: stealth, and one who has you targeted. Their potions and stance are on their nameplate,
     -- and in this row's tooltip – in the list they pushed the name out of the row)
     local tags = ""
     if e.stealth and now - e.stealth < 60 then tags = tags .. "|cffd8a0ffSTEALTH|r  " end
     if e.targetingMe and now - e.targetingMe < 10 then tags = tags .. "|cffff5050> you|r  " end
     local lvl = (e.level and e.level > 0) and tostring(e.level) or "??"
-    local info = tags .. lvl .. " " .. ClassName(e.class) .. (near and "" or ("  |cffaaaaaa" .. Ago(now - e.last) .. "|r"))
+    local info = tags .. lvl .. " " .. ClassName(e.class) .. (near and "" or ("  |cff98a1ac" .. Ago(now - e.last) .. "|r"))
     -- in its class's colour; gone out of sight (not seen for a while): the same row, faded (its alpha, at the end)
     local look = e.class or ""
     if r.look ~= look then
@@ -8197,7 +8105,7 @@ function ns.ShowStealthToast(e, kind)
         toast.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
     end
     local cr, cg, cb = ClassColor(e.class)
-    toast.name:SetText(e.name .. ((e.level and e.level > 0) and ("  |cffaaaaaa" .. e.level .. " " .. ClassName(e.class) .. "|r") or ""))
+    toast.name:SetText(e.name .. ((e.level and e.level > 0) and ("  |cff98a1ac" .. e.level .. " " .. ClassName(e.class) .. "|r") or ""))
     toast.name:SetTextColor(cr, cg, cb)
     toast.sample = e.sample
     -- the list may not be up yet (the first enemy): show it first, so the card can sit on it
@@ -8385,7 +8293,7 @@ function ns.ToggleSoundMenu(anchor, kind, onPick)
                 m.rows[nr] = r
             end
             r.key = c.key
-            r:SetText(c.key == cur and ("|cffffd100> " .. c.label .. "|r") or ("   " .. c.label))
+            r:SetText(c.key == cur and (ns.AccentCode() .. "> " .. c.label .. "|r") or ("   " .. c.label))
             r:ClearAllPoints(); r:SetPoint("TOPLEFT", m, "TOPLEFT", 8, y)
             r:Show()
             y = y - 18
@@ -8417,88 +8325,80 @@ function ns.SoundChoice(kind)
     for _, k in ipairs(ns.SOUND_KINDS) do if k.kind == kind then return k.def end end
     return ns.SOUND_DEFAULTS[kind] or "off"
 end
--- a sound to pick on any settings page: Label ....... [ Ready check v ] [>]  hint – the picker's list, > plays it
+-- a sound to pick on any settings page: its name and hint on the left, [ Ready check v ] [>] on the right – the
+-- picker's list, > plays it. x: where the page's labels start (4 in from its switches' rows); ctrl: not used now.
+-- Returns the picker and how tall the row is.
 function ns.SoundRow(page, x, ctrl, y, kind, label, hint)
-    local lab = page:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-    lab:SetPoint("TOPLEFT", page, "TOPLEFT", x, y - 4)
-    lab:SetText(label)
-    local b = FlatButton(page, "", 150, 20)
-    b:SetPoint("TOPLEFT", page, "TOPLEFT", ctrl, y - 1)
+    local right, _, rowH, cy = ns.CtrlRow(page, x - 8, y + 2, label, hint, 180 + 6 + 26)
+    local play = FlatButton(page, ">", 26, 26, function() ns.TrySound(ns.SoundChoice(kind)) end)
+    play:SetPoint("TOPRIGHT", page, "TOPLEFT", right, cy)
+    local fs = play:GetFontString()   -- (its text stays ">" for the tests and macros, out of sight: a play arrow shows)
+    if fs then fs:SetAlpha(0) end
+    local arrow = ns.Icon(play, "chevron", 13, ns.C.text, "OVERLAY")
+    arrow:SetPoint("CENTER", play, "CENTER", 1, 0)
+    if arrow.SetRotation then arrow:SetRotation(math.pi / 2) end   -- (the chevron pointing right)
+    play:SetScript("OnEnter", function(self) ns.Kit.Tip(self, "Play it", label) end)
+    play:SetScript("OnLeave", GameTooltip_Hide)
+    local b = FlatButton(page, "", 180, 26)
+    b:SetPoint("TOPRIGHT", play, "TOPLEFT", -6, 0)
     function b.Paint()
         local cur = ns.SoundChoice(kind)
         ns.DropText(b, cur == "off" and "|cff808080Off|r" or ns.SoundLabel(cur))
     end
     b:SetScript("OnClick", function(self) ns.ToggleSoundMenu(self, kind, b.Paint) end)
-    local play = FlatButton(page, ">", 24, 20, function() ns.TrySound(ns.SoundChoice(kind)) end)
-    play:SetPoint("LEFT", b, "RIGHT", 4, 0)
-    play:SetScript("OnEnter", function(self) ns.Kit.Tip(self, "Play it", label) end)
-    play:SetScript("OnLeave", GameTooltip_Hide)
-    if hint then
-        local h = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-        h:SetPoint("LEFT", play, "RIGHT", 10, 0)
-        h:SetText(hint)
-    end
     b.Paint()
-    return b
+    b.rowH = rowH
+    return b, rowH
 end
--- a row pointing to another page: Label ....... [ Its page » ]  hint
+-- a row pointing to another page: its name and hint on the left, [ Its page » ] on the right. Returns the button and
+-- how tall the row is.
 function ns.GoRow(page, x, ctrl, y, label, key, button, hint)
-    local lab = page:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-    lab:SetPoint("TOPLEFT", page, "TOPLEFT", x, y - 4)
-    lab:SetText(label)
-    local b = FlatButton(page, button .. "  |cff999999»|r", 130, 20, function() ns.OpenWindow(key) end)
-    b:SetPoint("TOPLEFT", page, "TOPLEFT", ctrl, y - 1)
-    if hint then
-        local h = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-        h:SetPoint("LEFT", b, "RIGHT", 10, 0)
-        h:SetText(hint)
-    end
-    return b
+    local right, _, rowH, cy = ns.CtrlRow(page, x - 8, y + 2, label, hint, 180)
+    local b = FlatButton(page, button .. "  |cff98a1ac»|r", 180, 26, function() ns.OpenWindow(key) end)
+    b:SetPoint("TOPRIGHT", page, "TOPLEFT", right, cy)
+    b.rowH = rowH
+    return b, rowH
 end
--- the combo points' colours, on any page: Colours [1][2][3][4][5] [All] [Normal] – a point: its own colour; All:
--- one colour for every point; Normal: red to green again. paint: the swatches again (each page shown: its own)
+-- the combo points' colours, on any page: Combo colours ... [All] [Normal], the five points under it – a point: its
+-- own colour; All: one colour for every point; Normal: red to green again. paint: the swatches again (each page
+-- shown: its own). Returns paint and how tall it all is.
 function ns.ComboColorRow(page, x, ctrl, y)
-    local EDGE = ns.Kit.EDGE
-    local lab = page:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-    lab:SetPoint("TOPLEFT", page, "TOPLEFT", x, y - 4)
-    lab:SetText("Combo colours")
-    local fills = {}
-    local function paint() for i, t in ipairs(fills) do local c = ns.ComboColor(i); t:SetColorTexture(c[1], c[2], c[3], 1) end end
+    local right, _, rowH, cy = ns.CtrlRow(page, x - 8, y + 2, "Combo colours", "Click a point for its own colour, or All for one", 44 + 6 + 80)
+    local chips = {}
+    local function paint() for i, b in ipairs(chips) do local c = ns.ComboColor(i); b:Paint(c[1], c[2], c[3]) end end
     for i = 1, 5 do
-        local b = CreateFrame("Button", nil, page)
-        b:SetSize(34, 18)
-        b:SetPoint("TOPLEFT", page, "TOPLEFT", ctrl + (i - 1) * 40, y - 2)
-        local edge = b:CreateTexture(nil, "BACKGROUND")
-        edge:SetAllPoints()
-        edge:SetColorTexture(EDGE[1], EDGE[2], EDGE[3], 0.9)
-        local fill = b:CreateTexture(nil, "ARTWORK")
-        fill:SetPoint("TOPLEFT", 2, -2); fill:SetPoint("BOTTOMRIGHT", -2, 2)
-        fills[i] = fill
-        local num = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        local b = ns.Swatch(page, 30, 26)
+        b:SetPoint("TOPLEFT", page, "TOPLEFT", x - 4 + (i - 1) * 38, y - rowH)
+        chips[i] = b
+        local over = CreateFrame("Frame", nil, b)   -- (above the chip's colour, which is a frame of its own)
+        over:SetAllPoints(b)
+        over:SetFrameLevel((b:GetFrameLevel() or 1) + 3)
+        local num = over:CreateFontString(nil, "OVERLAY")
+        ns.Font(num, "semibold", 11)
+        num.wxFont = true
+        num:SetShadowOffset(1, -1)
+        num:SetShadowColor(0, 0, 0, 0.9)
         num:SetPoint("CENTER")
         num:SetText(i)
-        local hl = b:CreateTexture(nil, "HIGHLIGHT")
-        hl:SetAllPoints()
-        hl:SetColorTexture(1, 1, 1, 0.2)
         b:SetScript("OnClick", function()
             ns.PickColor(ns.ComboColor(i), function(r, g, bl) ns.SetComboColor(i, r, g, bl); paint() end)
         end)
         b:SetScript("OnEnter", function(self) ns.Kit.Tip(self, "Combo point " .. i, "Click to pick its colour") end)
         b:SetScript("OnLeave", GameTooltip_Hide)
     end
-    local all = FlatButton(page, "All", 44, 20, function()
+    local all = FlatButton(page, "All", 44, 26, function()
         ns.PickColor(ns.ComboColor(5), function(r, g, bl) ns.SetComboColorAll(r, g, bl); paint() end)
     end)
-    all:SetPoint("TOPLEFT", page, "TOPLEFT", ctrl + 5 * 40 + 6, y - 1)
     all:SetScript("OnEnter", function(self) ns.Kit.Tip(self, "One colour for all", "Click to pick one colour for every point") end)
     all:SetScript("OnLeave", GameTooltip_Hide)
-    local reset = FlatButton(page, "Normal", 70, 20, function() ns.SetComboColorAll(nil); paint() end)
-    reset:SetPoint("LEFT", all, "RIGHT", 4, 0)
+    local reset = FlatButton(page, "Normal", 80, 26, function() ns.SetComboColorAll(nil); paint() end)
+    reset:SetPoint("TOPRIGHT", page, "TOPLEFT", right, cy)
+    all:SetPoint("TOPRIGHT", reset, "TOPLEFT", -6, 0)
     reset:SetScript("OnEnter", function(self) ns.Kit.Tip(self, "Normal colours", "Red to green as they build up") end)
     reset:SetScript("OnLeave", GameTooltip_Hide)
     paint()
     page:HookScript("OnShow", paint)
-    return paint
+    return paint, rowH + 36
 end
 -- true when the game said it plays it. PlaySound answers "will it play" first; a false or an error: the next one.
 function ns.PlayChoice(key)
@@ -9136,7 +9036,7 @@ do
         WatchXLowHP = { "Low health", "main", Off("lowHp", function() if ns.UpdateLowHP then ns.UpdateLowHP() end end),
             extra = { function()
                 if db().lowHpStyle == "text" then return "Show as an icon" end
-                return "Show as text  |cff9d9282(LOW HEALTH 18%)|r"
+                return "Show as text  |cff98a1ac(LOW HEALTH 18%)|r"
             end, function()
                 if ns.LowHPStyle then ns.LowHPStyle(db().lowHpStyle == "text" and "icon" or "text") end
             end } },
@@ -9187,7 +9087,7 @@ do
     function ns.MoveMenu(f)
         local m = f and f.GetName and MENUS[f:GetName() or ""]
         if not m then return end
-        local items = { { "Centre on screen  |cff9d9282(same height)|r", function() ns.CenterOne(f) end } }
+        local items = { { "Centre on screen  |cff98a1ac(same height)|r", function() ns.CenterOne(f) end } }
         if m.extra then   -- (its words can be a function: said as things are now)
             items[#items + 1] = { type(m.extra[1]) == "function" and m.extra[1]() or m.extra[1], m.extra[2] }
         end
@@ -9195,7 +9095,7 @@ do
             -- its name in lower case after "Hide" – but XP, PvP and +Combat stay as they are
             local first, rest = m[1]:match("^(%u%l+)(.*)$")
             local name = (first and not rest:match("^%a")) and (first:lower() .. rest) or m[1]
-            items[#items + 1] = { "Hide " .. name .. "  |cff9d9282(undo in Settings)|r", function()
+            items[#items + 1] = { "Hide " .. name .. "  |cff98a1ac(undo in Settings)|r", function()
                 m[3]()
                 -- (a fight begun with the menu open: its secure buttons can't be hidden now – switched off, it goes
                 -- when the fight's over)
@@ -9575,20 +9475,21 @@ local function BuildHelp()
             blk.head:SetText(sec[1])
             blk.head:SetTextColor(ACCENT[1], ACCENT[2], ACCENT[3])
             blk.line = child:CreateTexture(nil, "ARTWORK")
-            blk.line:SetColorTexture(ACCENT[1], ACCENT[2], ACCENT[3], 0.35)
+            blk.line:SetColorTexture(ns.C.line[1], ns.C.line[2], ns.C.line[3], 1)
             blk.line:SetHeight(1)
         end
         blk.body = child:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
         blk.body:SetWidth(CW - 4)
         blk.body:SetJustifyH("LEFT")
         blk.body:SetSpacing(4)
-        blk.body:SetText(table.concat(sec[2], "\n"))
+        -- (the guide's gold words in the look's accent, its greys in muted: the look is known by now)
+        blk.body:SetText((table.concat(sec[2], "\n"):gsub(Y, ns.AccentCode()):gsub(G, "|cff98a1ac")))
         blocks[#blocks + 1] = blk
     end
     local foot = child:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     foot:SetWidth(CW - 4)
     foot:SetJustifyH("LEFT")
-    foot:SetText(HELP_FOOT)
+    foot:SetText((HELP_FOOT:gsub(G, "|cff98a1ac")))
 
     local function Layout()
         local y = 0
@@ -10084,7 +9985,7 @@ local function LevelFlyButton(m, i)
     b:SetAttribute("macrotext1", "")
     b.border = b:CreateTexture(nil, "BACKGROUND")
     b.border:SetPoint("TOPLEFT", -2, 2); b.border:SetPoint("BOTTOMRIGHT", 2, -2)
-    b.border:SetColorTexture(0.15, 0.15, 0.15, 1)
+    b.border:SetColorTexture(ns.C.btnEdge[1], ns.C.btnEdge[2], ns.C.btnEdge[3], 1)
     b.icon = b:CreateTexture(nil, "ARTWORK")
     b.icon:SetAllPoints()
     b.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
@@ -10169,8 +10070,9 @@ local function FillLevelMenu(m, r)
             b.opt = o
             b:SetAttribute("macrotext1", UseMacro(o))
             b.icon:SetTexture(ns.ItemIcon(o.id) or "Interface\\Icons\\INV_Misc_QuestionMark")
-            if r.use and r.use.id == o.id then b.border:SetColorTexture(1, 0.82, 0, 1)   -- what the icon click does
-            else b.border:SetColorTexture(0.15, 0.15, 0.15, 1) end
+            local A, E = ns.C.accent, ns.C.btnEdge
+            if r.use and r.use.id == o.id then b.border:SetColorTexture(A[1], A[2], A[3], 1)   -- what the icon click does
+            else b.border:SetColorTexture(E[1], E[2], E[3], 1) end
             b.badge:SetAlpha((mark[o.id] and not o.craft) and 1 or 0)
             b.icon:SetDesaturated(o.craft and true or false)
             b.icon:SetAlpha(o.craft and 0.75 or 1)
@@ -11252,7 +11154,7 @@ function ns.BuildLevelSettings()
     local page = CreateFrame("Frame", "WatchXLevelOptions", UIParent)
     page.name, page.parent = "XP boosts", "WatchX"
     page:Hide()
-    local L, W = 20, 560
+    local L, W = 20, 592
     local title = page:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
     title:SetPoint("TOPLEFT", page, "TOPLEFT", 16, -16)
     title:SetText("XP boosts")
@@ -11273,9 +11175,22 @@ function ns.BuildLevelSettings()
     end
     local function heading(text)
         y = y - 8
-        ns.SectionHead(page, L, y, text, W)
+        ns.SectionHead(page, L, y, text)
         y = y - 22
     end
+    -- a card of help text: the old gold words in the look's accent, the greys in muted
+    local function helpText(lines)
+        local fs = page:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+        fs:SetPoint("TOPLEFT", page, "TOPLEFT", L, y - 2)
+        fs:SetWidth(W - 16)
+        fs:SetJustifyH("LEFT")
+        fs:SetSpacing(4)
+        fs:SetText((table.concat(lines, "\n"):gsub("|cffffd100", ns.AccentCode()):gsub("|cffaaaaaa", "|cff98a1ac")
+            :gsub("|cff808080", "|cff98a1ac")))
+        y = y - (tonumber(fs:GetStringHeight()) or 200) - 14
+        return fs
+    end
+    heading("ICONS")
     check("XP boost icons", "Icons for rested, XP food, the sleeping bag and your camp, below level " .. ns.MaxLevel(),
         function() return db().levelHelper ~= false end, function(v) db().levelHelper = v end)
     check("Only what's missing", "Hides the boosts you already have and the grey tips",
@@ -11313,14 +11228,8 @@ function ns.BuildLevelSettings()
         function() return db().warnInCity == true end, function(v) db().warnInCity = v end)
     check("Sound with warnings", "Plays a sound with XP boost and buff warnings",
         function() return db().buffSound ~= false end, function(v) db().buffSound = v end)
-    y = y - 16
-    local help = page:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-    help:SetPoint("TOPLEFT", page, "TOPLEFT", L, y)
-    help:SetWidth(W)
-    help:SetJustifyH("LEFT")
-    help:SetSpacing(4)
-    help:SetText(table.concat({
-        "|cffffd100WHAT IT CHECKS|r",
+    heading("WHAT IT CHECKS")
+    helpText({
         "|cffaaaaaa•|r  |cffffd100Camp Tent|r tops your rested up to 5% of a level at a campfire. After that, "
             .. "|cffffd100Boosted Rest|r blocks another tent for an hour.",
         "|cffaaaaaa•|r  |cffffd100Well Fed|r from XP food gives +5% kill XP for about 15 minutes. It's gone when you die.",
@@ -11332,12 +11241,14 @@ function ns.BuildLevelSettings()
         "|cffaaaaaa•|r  |cffffd100Camp Benefits|r come from sitting a minute by a campfire. A small fire shows on the \"+%\" "
             .. "box. Hover it to see what the camp gave you, like a Fish Bowl or Camp Chair, and the time left.",
         "",
-        "Border colours: |cff40ff40green|r you have it, |cffff6060red|r it's missing, |cffffd100yellow|r ready soon or "
-            .. "running out, |cffaaaaaagrey|r worth getting.",
+        -- (yellow and grey here are the icons' own border colours, not the look's: their own codes)
+        "Border colours: |cff40ff40green|r you have it, |cffff6060red|r it's missing, |cffffd000yellow|r ready soon or "
+            .. "running out, |cffa9a9a9grey|r worth getting.",
         "The clock on an icon is the time left, and the small number in its corner is how many you carry. Hover an icon "
             .. "to see what it is and how to get it. The numbers come from the Forever guides and may change.",
-        "",
-        "|cffffd100CLICKS|r",
+    })
+    heading("CLICKS")
+    helpText({
         "|cffaaaaaa•|r  |cffffd100Hover|r an icon to see everything you can use for it in a column above: XP food, "
             .. "campfires, your tent and other camp items. Click one to use it now, or right-click it to make it the one the "
             .. "icon uses.",
@@ -11347,10 +11258,10 @@ function ns.BuildLevelSettings()
         "With Hide in combat on, the icons hide when a fight starts and come back after it.",
         "",
         "|cff808080Type /wx xp to turn the icons on or off.|r",
-    }, "\n"))
+    })
     page:SetScript("OnShow", function() for _, cb in ipairs(checks) do cb:SetChecked(cb.get()) end end)
     levelPage = page
-    page.contentH = -y + (help:GetStringHeight() or 500) + 40
+    page.contentH = -y + 24
     ns.AddTab("level", page, true)
 end
 
@@ -11365,7 +11276,7 @@ function ns.BuildBuffSettings()
     local page = CreateFrame("Frame", "WatchXBuffOptions", UIParent)
     page.name, page.parent = "Buff warnings", "WatchX"
     page:Hide()
-    local L, W = 20, 560
+    local L, W = 20, 592
     local title = page:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
     title:SetPoint("TOPLEFT", page, "TOPLEFT", 16, -16)
     title:SetText("Buff warnings")
@@ -11386,17 +11297,15 @@ function ns.BuildBuffSettings()
     end
     local function heading(text)
         y = y - 8
-        ns.SectionHead(page, L, y, text, W)
+        ns.SectionHead(page, L, y, text)
         y = y - 22
     end
     local function groups() local d = db(); if type(d.buffGroups) ~= "table" then d.buffGroups = {} end return d.buffGroups end
 
+    heading("WARNINGS")
     check("Buff warnings", "A line mid-screen and in chat, also during a fight",
         function() return db().buffWarn ~= false end, function(v) db().buffWarn = v end)
-    -- warn [-] 1:00 [+] before it runs out
-    local soonLab = page:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-    soonLab:SetPoint("TOPLEFT", page, "TOPLEFT", L + 2, y - 4)
-    soonLab:SetText("Warn before it runs out")
+    -- Warn before it runs out ....... [- 1:00 +]
     local soonVal
     local function stepSoon(dir)
         local cur, at = tonumber(db().buffSoon) or 60, 1
@@ -11405,26 +11314,25 @@ function ns.BuildBuffSettings()
         db().buffSoon = BUFF_SOON[at]
         Refresh()
     end
-    local sminus = FlatButton(page, "-", 22, 20, function() stepSoon(-1) end)
-    sminus:SetPoint("TOPLEFT", page, "TOPLEFT", L + 180, y - 1)
-    soonVal = page:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-    soonVal:SetPoint("LEFT", sminus, "RIGHT", 6, 0)
-    soonVal:SetWidth(36)
-    local splus = FlatButton(page, "+", 22, 20, function() stepSoon(1) end)
-    splus:SetPoint("LEFT", soonVal, "RIGHT", 6, 0)
-    local soonHint = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-    soonHint:SetPoint("LEFT", splus, "RIGHT", 8, 0)
-    soonHint:SetText("Set it to off for no early warning")
-    y = y - 28
+    do
+        local right, _, rowH, cy = ns.CtrlRow(page, L - 4, y + 2, "Warn before it runs out", "Set it to off for no early warning", 108)
+        local st = ns.Stepper(page, stepSoon)
+        st:SetPoint("TOPRIGHT", page, "TOPLEFT", right, cy)
+        soonVal = st.val
+        y = y - rowH
+    end
     check("Warn when it has run out", "Not for a buff you click off or that gets dispelled",
         function() return db().buffGone ~= false end, function(v) db().buffGone = v end)
     check("Warnings in cities and inns too", "Otherwise buff and XP boost warnings stay quiet while you rest in town",
         function() return db().warnInCity == true end, function(v) db().warnInCity = v end)
     check("Sound with warnings", "Plays a sound with buff and XP boost warnings",
         function() return db().buffSound ~= false end, function(v) db().buffSound = v end)
-    local test = Button(page, "Test", 70, 22, function() ns.BuffTest() end)
-    test:SetPoint("TOPLEFT", page, "TOPLEFT", L, y - 2)
-    y = y - 30
+    do
+        local right, _, rowH, cy = ns.CtrlRow(page, L - 4, y + 2, "Test", "Shows a test warning", 90)
+        local test = Button(page, "Test", 90, 26, function() ns.BuffTest() end)
+        test:SetPoint("TOPRIGHT", page, "TOPLEFT", right, cy)
+        y = y - rowH
+    end
 
     heading("WHAT TO WATCH")
     check("Underwater breathing", "Water Breathing, Unending Breath and water breathing elixirs",
@@ -11437,9 +11345,10 @@ function ns.BuildBuffSettings()
         function() return groups().others == true end, function(v) groups().others = v end)
 
     heading("YOUR OWN LIST")
+    -- Add a buff ....... [ box ] [Add] [From my buffs]
+    local addRight, _, addRowH, addCy = ns.CtrlRow(page, L - 4, y + 2, "Add a buff", nil, 208 + 6 + 60 + 6 + 120)
     local eb = CreateFrame("EditBox", nil, page, "InputBoxTemplate")
-    eb:SetSize(220, 20)
-    eb:SetPoint("TOPLEFT", page, "TOPLEFT", L + 6, y)
+    eb:SetSize(200, 20)
     eb:SetAutoFocus(false)
     eb:SetMaxLetters(60)
     eb.hint = eb:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
@@ -11456,8 +11365,7 @@ function ns.BuildBuffSettings()
     eb:SetScript("OnEscapePressed", function(self) self:SetText(""); self:ClearFocus() end)
     eb:SetScript("OnEditFocusGained", function(self) self.hint:Hide() end)
     eb:SetScript("OnEditFocusLost", function(self) self.hint:SetShown(self:GetText() == "") end)
-    local add = Button(page, "Add", 60, 22, go)
-    add:SetPoint("LEFT", eb, "RIGHT", 6, 0)
+    local add = Button(page, "Add", 60, 26, go)
 
     -- "From my buffs": the buffs you have now – click one to put it on (or take it off) your list
     local pick
@@ -11469,6 +11377,7 @@ function ns.BuildBuffSettings()
             pick:SetFrameStrata("DIALOG")
             pick:SetWidth(230)
             Flat(pick)
+            ns.KeepModern(pick)   -- (its rows are made as it opens: in the look each time it shows)
             pick:EnableMouse(true)
             pick.title = pick:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
             pick.title:SetPoint("TOPLEFT", pick, "TOPLEFT", 8, -6)
@@ -11492,9 +11401,7 @@ function ns.BuildBuffSettings()
                     r:SetHeight(18)
                     r:SetPoint("TOPLEFT", pick, "TOPLEFT", 4, -20 - (i - 1) * 18)
                     r:SetPoint("TOPRIGHT", pick, "TOPRIGHT", -4, -20 - (i - 1) * 18)
-                    local hl = r:CreateTexture(nil, "HIGHLIGHT")
-                    hl:SetAllPoints()
-                    hl:SetColorTexture(1, 1, 1, 0.12)
+                    ns.RoundBox(r, 4, "HIGHLIGHT"):Fill(1, 1, 1, 0.07)
                     r.icon = r:CreateTexture(nil, "ARTWORK")
                     r.icon:SetSize(16, 16)
                     r.icon:SetPoint("LEFT", r, "LEFT", 2, 0)
@@ -11517,8 +11424,8 @@ function ns.BuildBuffSettings()
                 local on = ns.BuffOnList(a.name, a.sid)
                 local g = not on and ns.BuffGroup(a)
                 r.text:SetText((on and "|TInterface\\RaidFrame\\ReadyCheck-Ready:12|t " or "") .. a.name
-                    .. (g and "  |cff808080(watched already)|r" or "")
-                    .. ((a.dur or 0) > 0 and "" or "  |cff808080(no time limit)|r"))
+                    .. (g and "  |cff98a1ac(watched already)|r" or "")
+                    .. ((a.dur or 0) > 0 and "" or "  |cff98a1ac(no time limit)|r"))
                 r:Show()
             elseif r then
                 r:Hide()
@@ -11530,31 +11437,34 @@ function ns.BuildBuffSettings()
         pick.empty:SetShown(#list == 0)
         pick:SetHeight(26 + math.max(1, math.min(#list, 24)) * 18)
         pick:ClearAllPoints()
-        pick:SetPoint("TOPLEFT", owner, "BOTTOMLEFT", 0, -2)
+        pick:SetPoint("TOPRIGHT", owner, "BOTTOMRIGHT", 0, -2)   -- (the button sits at the right edge: it opens leftwards)
         pick:Show()
     end
     local mine
-    mine = Button(page, "From my buffs", 120, 22, function() OpenPick(mine) end)
-    mine:SetPoint("LEFT", add, "RIGHT", 6, 0)
-    y = y - 30
+    mine = Button(page, "From my buffs", 120, 26, function() OpenPick(mine) end)
+    mine:SetPoint("TOPRIGHT", page, "TOPLEFT", addRight, addCy)
+    add:SetPoint("TOPRIGHT", mine, "TOPLEFT", -6, 0)
+    eb:SetPoint("TOPRIGHT", add, "TOPLEFT", -8, -3)   -- (its field: 2 out on the right, 3 up)
+    y = y - addRowH - 4
 
-    -- the list: two columns, a red x to take one off
+    -- the list: two columns, an x to take one off
     local rows = {}
+    local colW = math.floor((W - 16) / 2)
     for i = 1, BUFF_LIST_ROWS do
         local col, row = (i - 1) % 2, math.floor((i - 1) / 2)
         local r = CreateFrame("Frame", nil, page)
-        r:SetSize(260, 20)
-        r:SetPoint("TOPLEFT", page, "TOPLEFT", L + col * 275, y - row * 22)
-        local bg = r:CreateTexture(nil, "BACKGROUND")
-        bg:SetAllPoints()
-        bg:SetColorTexture(1, 1, 1, 0.04)
-        r.del = FlatButton(r, "|cffff6060x|r", 18, 18, function(self)
+        r:SetSize(colW, 26)
+        r:SetPoint("TOPLEFT", page, "TOPLEFT", L + col * (colW + 8), y - row * 30)
+        ns.RoundBox(r, 6):Fill(ns.C.row[1], ns.C.row[2], ns.C.row[3], 1)
+        r.del = FlatButton(r, "", 20, 20, function(self)
             ns.RemoveBuffWatch(self:GetParent().index)
             Refresh()
         end)
-        r.del:SetPoint("RIGHT", r, "RIGHT", -1, 0)
+        r.del:SetPoint("RIGHT", r, "RIGHT", -3, 0)
+        local x = ns.Icon(r.del, "close", 12, ns.C.muted, "OVERLAY")
+        x:SetPoint("CENTER")
         r.text = r:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-        r.text:SetPoint("LEFT", r, "LEFT", 6, 0)
+        r.text:SetPoint("LEFT", r, "LEFT", 10, 0)
         r.text:SetPoint("RIGHT", r.del, "LEFT", -4, 0)
         r.text:SetJustifyH("LEFT")
         r.text:SetWordWrap(false)
@@ -11562,22 +11472,22 @@ function ns.BuildBuffSettings()
         rows[i] = r
     end
     local empty = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-    empty:SetPoint("TOPLEFT", page, "TOPLEFT", L + 2, y - 3)
+    empty:SetPoint("TOPLEFT", page, "TOPLEFT", L, y - 6)
     empty:SetText("Nothing here yet. Type a buff's name above, or pick one with From my buffs.")
     local more = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-    more:SetPoint("TOPLEFT", page, "TOPLEFT", L + 2, y - (BUFF_LIST_ROWS / 2) * 22 - 2)
-    y = y - (BUFF_LIST_ROWS / 2) * 22 - 22
+    more:SetPoint("TOPLEFT", page, "TOPLEFT", L, y - (BUFF_LIST_ROWS / 2) * 30 - 2)
+    y = y - (BUFF_LIST_ROWS / 2) * 30 - 22
 
-    local help = page:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    local help = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     help:SetPoint("TOPLEFT", page, "TOPLEFT", L, y)
-    help:SetWidth(W)
+    help:SetWidth(W - 16)
     help:SetJustifyH("LEFT")
     help:SetSpacing(3)
     help:SetText(table.concat({
-        "|cffaaaaaaType the name as it shows on the buff (any case) or its spell ID. The list is the same in every profile. "
+        "Type the name as it shows on the buff (any case) or its spell ID. The list is the same in every profile. "
             .. "In a fight the game hides your buffs, so WatchX goes by the clock, and a buff you renewed mid-fight may still "
-            .. "get a warning. A buff you click off or that's dispelled gives no warning.|r",
-        "|cff808080/wx buffs opens this page, /wx buffs <name> adds a buff, /wx buffs test shows a test warning.|r",
+            .. "get a warning. A buff you click off or that's dispelled gives no warning.",
+        "/wx buffs opens this page, /wx buffs <name> adds a buff, /wx buffs test shows a test warning.",
     }, "\n"))
 
     Refresh = function()
@@ -11590,7 +11500,7 @@ function ns.BuildBuffSettings()
             if c then
                 r.index = i
                 local id = tonumber(c)
-                r.text:SetText(id and ((ns.SpellName and ns.SpellName(id) or ("Spell " .. id)) .. "  |cff808080#" .. id .. "|r") or tostring(c))
+                r.text:SetText(id and ((ns.SpellName and ns.SpellName(id) or ("Spell " .. id)) .. "  |cff98a1ac#" .. id .. "|r") or tostring(c))
                 r:Show()
             else
                 r:Hide()
@@ -12082,7 +11992,7 @@ function ns.StanceWatch()
             local now = GetTime()
             if f.last == what and now - (f.lastAt or 0) < 0.5 then return end   -- (the target and its nameplate: once)
             f.last, f.lastAt = what, now
-            P("|cff9d9282[stance watch]|r " .. (unit == "target" and "Your target" or unit) .. " " .. what .. ".")
+            P("|cff98a1ac[stance watch]|r " .. (unit == "target" and "Your target" or unit) .. " " .. what .. ".")
         end) end)
     end
     for _, e in ipairs({ "UNIT_SPELLCAST_SUCCEEDED", "UNIT_SPELLCAST_START", "UNIT_SPELLCAST_CHANNEL_START", "UNIT_AURA" }) do

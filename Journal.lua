@@ -512,7 +512,6 @@ J.ICON = { loot = "INV_Misc_Bag_10", vendor = "INV_Misc_Coin_01", repair = "Trad
     stable = "Ability_Hunter_BeastCall", talents = "INV_Misc_Book_09", other = "INV_Misc_QuestionMark" }
 function J.Icon(k) return "Interface\\Icons\\" .. (J.ICON[k] or J.ICON.other) end
 local GREEN, RED = { 0.3, 0.85, 0.4 }, { 0.92, 0.36, 0.3 }
-local function Edge() return (ns.Kit and ns.Kit.EDGE) or { 0.8, 0.64, 0.3, 1 } end
 local function Tex(parent, layer, r, g, b, a)
     local t = parent:CreateTexture(nil, layer or "BACKGROUND")
     t:SetColorTexture(r, g, b, a)
@@ -526,19 +525,27 @@ local function Text(parent, font, x, y, w, justify)
     t:SetWordWrap(false)
     return t
 end
-local function Gold(fs) local e = Edge() fs:SetTextColor(e[1], e[2], e[3]) return fs end
--- a sunken box: darker than the window, a thin edge in the look's colour
+-- the accent as a colour code, read as it's painted
+local function Acc()
+    local a = ns.C.accent
+    return ("|cff%02x%02x%02x"):format(a[1] * 255, a[2] * 255, a[3] * 255)
+end
+-- a small heading: SemiBold 11, muted (a column's) or in the accent
+local function Head(fs, accent)
+    if ns.Font then ns.Font(fs, "semibold", 11) end
+    fs.wxFont = true
+    local c = accent and ns.C.accent or ns.C.muted
+    fs:SetTextColor(c[1], c[2], c[3])
+    return fs
+end
+-- a card: a shade lighter than the window, rounded, a thin line round it
 local function Inset(parent, x, y, w, h)
     local f = CreateFrame("Frame", nil, parent)
     f:SetPoint("TOPLEFT", parent, "TOPLEFT", x, y)
     f:SetSize(w, h)
-    Tex(f, "BACKGROUND", 0, 0, 0, 0.32):SetAllPoints()
-    local e = Edge()
-    for _, s in ipairs({ { "TOPLEFT", "TOPRIGHT" }, { "BOTTOMLEFT", "BOTTOMRIGHT" }, { "TOPLEFT", "BOTTOMLEFT", true }, { "TOPRIGHT", "BOTTOMRIGHT", true } }) do
-        local l = Tex(f, "BORDER", e[1], e[2], e[3], 0.22)
-        l:SetPoint(s[1]); l:SetPoint(s[2])
-        if s[3] then l:SetWidth(1) else l:SetHeight(1) end
-    end
+    local box, C = ns.RoundBox(f, 8), ns.C
+    box:Fill(C.card[1], C.card[2], C.card[3], 1)
+    box:Edge(C.line[1], C.line[2], C.line[3], 1)
     return f
 end
 -- the tiles: { key, LABEL } each – .label, .value (big), .sub (small, grey)
@@ -548,35 +555,41 @@ local function Tiles(parent, list)
     local out = {}
     for i, l in ipairs(list) do
         local t = Inset(parent, PAD + (i - 1) * (w + gap), TILE_Y, w, TILE_H)
-        t.label = Gold(Text(t, "GameFontNormalSmall", 10, -8, w - 20))
+        t.label = Head(Text(t, "GameFontNormalSmall", 10, -8, w - 20))
         t.label:SetText(l[2])
         t.value = Text(t, "GameFontHighlightLarge", 10, -23, w - 20)
         t.value.max = w - 20
         t.sub = Text(t, "GameFontDisableSmall", 10, -42, w - 20)
+        if ns.Font then ns.Font(t.sub, "regular", 11) end   -- (a size down: the longest just fit)
+        t.sub.wxFont = true
+        local m = ns.C.muted
+        t.sub:SetTextColor(m[1], m[2], m[3])
         t.w = w
         out[l[1]] = t
     end
     return out
 end
 -- a tile's number: big – a size smaller if it won't fit (never cut short); r, g, b: its colour
+local function Font(name) return ns.FontObj and ns.FontObj(name) or name end
 local function Fit(fs, text, r, g, b)
-    fs:SetFontObject(GameFontHighlightLarge or "GameFontHighlightLarge")
+    fs:SetFontObject(Font("GameFontHighlightLarge"))
+    fs.wxFont = true
     fs:SetText(text)
     local w = tonumber(fs:GetStringWidth())
-    if w and fs.max and w > fs.max then fs:SetFontObject(GameFontHighlight or "GameFontHighlight") end
-    fs:SetTextColor(r or 1, g or 1, b or 1)
+    if w and fs.max and w > fs.max then fs:SetFontObject(Font("GameFontHighlight")) end
+    local t = ns.C.text
+    fs:SetTextColor(r or t[1], g or t[2], b or t[3])
 end
--- a table's header band: { title, x, width, justify } each
+-- a table's header: { title, x, width, justify } each, a line under it
 local function Band(parent, y, cols)
     local b = CreateFrame("Frame", nil, parent)
     b:SetPoint("TOPLEFT", parent, "TOPLEFT", PAD, y)
     b:SetSize(IW, 20)
-    local e = Edge()
-    Tex(b, "BACKGROUND", e[1], e[2], e[3], 0.12):SetAllPoints()
-    local line = Tex(b, "BORDER", e[1], e[2], e[3], 0.45)
+    local e = ns.C.line
+    local line = Tex(b, "BORDER", e[1], e[2], e[3], 1)
     line:SetPoint("BOTTOMLEFT"); line:SetPoint("BOTTOMRIGHT"); line:SetHeight(1)
     for _, c in ipairs(cols) do
-        local t = Gold(Text(b, "GameFontNormalSmall", c[2], -4, c[3], c[4]))
+        local t = Head(Text(b, "GameFontNormalSmall", c[2], -4, c[3], c[4]))
         t:SetText(c[1])
     end
     return b
@@ -589,8 +602,8 @@ local function Rows(parent, y, n, h, cols, onEnter, onMenu)
         r:SetSize(IW, h)
         r:SetPoint("TOPLEFT", parent, "TOPLEFT", PAD, y - (i - 1) * h)
         r:RegisterForClicks("AnyUp")
-        if i % 2 == 0 then Tex(r, "BACKGROUND", 1, 1, 1, 0.035):SetAllPoints() end
-        Tex(r, "HIGHLIGHT", 1, 1, 1, 0.08):SetAllPoints()
+        if i % 2 == 0 then local c = ns.C.row; Tex(r, "BACKGROUND", c[1], c[2], c[3], 0.5):SetAllPoints() end
+        Tex(r, "HIGHLIGHT", 1, 1, 1, 0.05):SetAllPoints()
         r.c = {}
         for _, c in ipairs(cols) do
             if c.icon then
@@ -620,11 +633,11 @@ end
 local SIDE_ROWS, SIDE_RH = 6, 24
 local function Side(parent, x, y, w, title, color)
     local p = Inset(parent, x, y, w, 26 + SIDE_ROWS * SIDE_RH + 8)
-    p.title = Gold(Text(p, "GameFontNormal", 10, -7, w - 20))
+    p.title = Head(Text(p, "GameFontNormal", 10, -8, w - 20), true)
     p.title:SetText(title)
     p.total = Text(p, "GameFontHighlight", 10, -7, w - 20, "RIGHT")
-    local e = Edge()
-    local line = Tex(p, "BORDER", e[1], e[2], e[3], 0.25)
+    local e = ns.C.line
+    local line = Tex(p, "BORDER", e[1], e[2], e[3], 1)
     line:SetPoint("TOPLEFT", p, "TOPLEFT", 8, -26); line:SetPoint("TOPRIGHT", p, "TOPRIGHT", -8, -26); line:SetHeight(1)
     p.rows = {}
     local rw = w - 20
@@ -642,7 +655,7 @@ local function Side(parent, x, y, w, title, color)
         r.amount:SetWordWrap(false)
         r.label = Text(r, "GameFontHighlightSmall", 22, -2)
         r.label:SetPoint("TOPRIGHT", r.amount, "TOPLEFT", -8, 0)
-        r.track = Tex(r, "BACKGROUND", 1, 1, 1, 0.07)
+        r.track = Tex(r, "BACKGROUND", e[1], e[2], e[3], 1)
         r.track:SetPoint("TOPLEFT", r, "TOPLEFT", 22, -15)
         r.track:SetSize(rw - 22, 3)
         r.bar = Tex(r, "ARTWORK", color[1], color[2], color[3], 0.85)
@@ -689,7 +702,7 @@ local function RunTip(self)
     local gph, aph = J.PerHour(r)
     lines[#lines + 1] = "Gold looted: " .. Money(r.g or 0) .. (gph and ("  |cff999999(" .. Money(gph) .. " an hour)|r") or "")
     lines[#lines + 1] = "Items: worth " .. Money(worth) .. " at a vendor"
-    lines[#lines + 1] = "|cffffd100In all: " .. Money((r.g or 0) + worth) .. (aph and ("  –  " .. Money(aph) .. " an hour") or "") .. "|r"
+    lines[#lines + 1] = Acc() .. "In all: " .. Money((r.g or 0) + worth) .. (aph and ("  –  " .. Money(aph) .. " an hour") or "") .. "|r"
     local grey, greyN, shown = 0, 0, 0
     local merged, order = {}, {}
     for _, it in ipairs(r.items or {}) do
@@ -761,27 +774,30 @@ local function Build()
     K.CloseX(f)
     f:EnableMouseWheel(true)
     f:SetScript("OnMouseWheel", function(_, d) J.top = math.max(0, J.top - d * 3); J.Paint() end)
-    -- the tabs: the one shown lit, a line under it
+    -- the tabs: the one shown lit, a line in the accent under it
     f.tabs = {}
     local tx = PAD
+    local A = ns.C.accent
     for _, t in ipairs({ { "runs", "Dungeons" }, { "gold", "Gold" }, { "trades", "Trades" } }) do
         local b = CreateFrame("Button", nil, f)
-        b.fs = b:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-        b.fs:SetPoint("LEFT", b, "LEFT", 2, 0)
+        b.fs = b:CreateFontString(nil, "OVERLAY")
+        b.fs:SetFontObject(Font("GameFontNormal"))
+        b.fs.wxFont = true
+        b.fs:SetPoint("LEFT", b, "LEFT", 4, 0)
         b.fs:SetText(t[2])
         local w = (tonumber(b.fs:GetStringWidth()) or 60) + 8
         b:SetSize(w, 22)
         b:SetPoint("TOPLEFT", f, "TOPLEFT", tx, -38)
-        b.line = Tex(b, "ARTWORK", 1, 0.82, 0, 1)
+        b.line = Tex(b, "ARTWORK", A[1], A[2], A[3], 1)
         b.line:SetPoint("BOTTOMLEFT", b, "BOTTOMLEFT", 0, -2); b.line:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", 0, -2); b.line:SetHeight(2)
-        Tex(b, "HIGHLIGHT", 1, 1, 1, 0.06):SetAllPoints()
+        if ns.RoundBox then ns.RoundBox(b, 6, "HIGHLIGHT"):Fill(1, 1, 1, 0.05) end
         tx = tx + w + 18
         b.key = t[1]
         b:SetScript("OnClick", function(self) J.view = self.key; J.top = 0; J.Paint() end)
         f.tabs[#f.tabs + 1] = b
     end
-    local e = Edge()
-    local strip = Tex(f, "BORDER", e[1], e[2], e[3], 0.3)
+    local e = ns.C.line
+    local strip = Tex(f, "BORDER", e[1], e[2], e[3], 1)
     strip:SetPoint("TOPLEFT", f, "TOPLEFT", PAD, -62); strip:SetPoint("TOPRIGHT", f, "TOPRIGHT", -PAD, -62); strip:SetHeight(1)
     f.views = {}
     for _, k in ipairs({ "runs", "gold", "trades" }) do
@@ -836,7 +852,7 @@ local function Build()
     f.foot:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", PAD, 16)
     f.foot:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -PAD, 16)
     f.foot:SetJustifyH("LEFT")
-    f:SetScript("OnShow", function() J.Paint() end)
+    f:HookScript("OnShow", function() J.Paint() end)   -- (hooked: the look's own OnShow stays)
     f:Hide()
     return f
 end
@@ -866,7 +882,7 @@ local function PaintRuns(v)
         T.now.sub:SetText(Dur(J.Length(r)) .. "  ·  " .. Short(r.g or 0) .. (aph and ("  ·  " .. Golds(aph) .. " an hour") or ""))
     else
         Fit(T.now.value, Dim("Not in one"))
-        T.now.sub:SetText(Opt("journalRuns", true) and "go into a dungeon or raid" or "|cffff9040off – Settings > Journal|r")
+        T.now.sub:SetText(Opt("journalRuns", true) and "go into an instance" or "|cffff9040off – Settings > Journal|r")
     end
     -- the last 24 hours, all your characters (as the hour): how many, the gold looted, the XP
     local day, gold, xp = J.Day24(now)
@@ -973,7 +989,8 @@ function J.Paint()
     if not (win and win:IsShown()) then return end
     for _, b in ipairs(win.tabs) do
         local on = b.key == J.view
-        if on then b.fs:SetTextColor(1, 0.82, 0) else b.fs:SetTextColor(0.55, 0.55, 0.55) end
+        local c = on and ns.C.text or ns.C.muted
+        b.fs:SetTextColor(c[1], c[2], c[3])
         b.line:SetShown(on)
     end
     for k, v in pairs(win.views) do v:SetShown(k == J.view) end
@@ -1111,21 +1128,22 @@ function ns.BuildJournalSettings()
         Switch("journalSay", "…run summary", "As you leave, a chat line with the time, gold, what the loot is worth and XP"),
         Switch("journalGold", "Gold ledger", "Every change in your gold and what it was for, day by day. Open it with /wx gold"),
     }
-    y = y - 8
-    local openB = K.Button(page, "Open the journal", 160, 24, function() J.Show() end)
-    openB:SetPoint("TOPLEFT", page, "TOPLEFT", L + 4, y)
+    local right, _, rowH, cy = ns.CtrlRow(page, L - 4, y + 2, "Open the journal", "Or type /wx journal", 90)
+    local openB = K.Button(page, "Open", 90, 26, function() J.Show() end)
+    openB:SetPoint("TOPRIGHT", page, "TOPLEFT", right, cy)
     page.open = openB
-    y = y - 40
+    y = y - rowH - 12
+    local a = Acc()
     local note = page:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     note:SetPoint("TOPLEFT", page, "TOPLEFT", L + 4, y)
     note:SetWidth(580)
     note:SetJustifyH("LEFT")
-    note:SetText("|cffffd100Dungeons:|r Going back into the same copy (a corpse run, a trip to a vendor) carries on the same run. "
+    note:SetText(a .. "Dungeons:|r Going back into the same copy (a corpse run, a trip to a vendor) carries on the same run. "
         .. "After a reset, or an hour later, it's a new run. The game lets an account into 5 dungeons an hour, so the count "
         .. "covers all your characters.\n"
-        .. "|cffffd100Gold:|r Each change is put down to what was open or had just happened, like a vendor, the mail or loot in "
+        .. a .. "Gold:|r Each change is put down to what was open or had just happened, like a vendor, the mail or loot in "
         .. "a dungeon. If nothing was, it goes under \"Other\".\n"
-        .. "|cffffd100/wx journal|r opens your runs, |cffffd100/wx gold|r the ledger and |cffffd100/wx trades|r your trades.")
+        .. a .. "/wx journal|r opens your runs, " .. a .. "/wx gold|r the ledger and " .. a .. "/wx trades|r your trades.")
     page.contentH = -y + 100
     page:SetScript("OnShow", function()
         for _, cb in ipairs(page.switches) do cb:SetChecked(Opt(cb.key, true) ~= false) end

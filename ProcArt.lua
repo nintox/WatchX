@@ -72,6 +72,10 @@ local function Paint()
             c.name:SetText((name:gsub("_", " ")))
             c.kind:SetText(tostring(id))
             c.full = name
+            -- picking: the one it has now in the accent
+            local ac, card, line = ns.C.accent, ns.C.card, ns.C.line
+            if win.pick and name == win.cur then c.box:Fill(ac[1], ac[2], ac[3], 0.13); c.box:Edge(ac[1], ac[2], ac[3], 0.6)
+            else c.box:Fill(card[1], card[2], card[3], 1); c.box:Edge(line[1], line[2], line[3], 1) end
             c:Show()
         else
             c:Hide()
@@ -98,6 +102,7 @@ local function Build()
     K.CloseX(win)
     tinsert(UISpecialFrames, "WatchXProcArt")
     local hint = win:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    hint:SetFontObject(ns.FontObj("GameFontDisableSmall"))
     hint:SetPoint("TOPLEFT", win, "TOPLEFT", 18, -40)
     hint:SetPoint("RIGHT", win, "RIGHT", -18, 0)
     hint:SetJustifyH("LEFT")
@@ -108,20 +113,21 @@ local function Build()
         c:SetSize(CELL - 6, CELL + 8)
         local col, row = (i - 1) % COLS, math.floor((i - 1) / COLS)
         c:SetPoint("TOPLEFT", win, "TOPLEFT", 18 + col * CELL, -62 - row * (CELL + 14))
-        local bg = c:CreateTexture(nil, "BACKGROUND")
-        bg:SetPoint("TOPLEFT"); bg:SetPoint("TOPRIGHT")
-        bg:SetHeight(CELL - 6)
-        bg:SetColorTexture(0.04, 0.04, 0.07, 0.95)
+        -- a card round the picture and its name, lighter under the mouse
+        c.box = ns.RoundBox(c, 6)
+        ns.RoundBox(c, 6, "HIGHLIGHT"):Fill(1, 1, 1, 0.05)
         c.tex = c:CreateTexture(nil, "ARTWORK")
         c.tex:SetPoint("TOP", c, "TOP", 0, -4)
         c.tex:SetSize(CELL - 14, CELL - 14)
         c.tex:SetBlendMode("ADD")
         c.name = c:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-        c.name:SetPoint("BOTTOM", c, "BOTTOM", 0, 0)
-        c.name:SetWidth(CELL - 4)
+        c.name:SetFontObject(ns.FontObj("GameFontHighlightSmall"))
+        c.name:SetPoint("BOTTOM", c, "BOTTOM", 0, 5)
+        c.name:SetWidth(CELL - 14)
         c.name:SetWordWrap(false)
         c.kind = c:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-        c.kind:SetPoint("TOPRIGHT", c, "TOPRIGHT", -3, -3)
+        c.kind:SetFontObject(ns.FontObj("GameFontDisableSmall"))
+        c.kind:SetPoint("TOPRIGHT", c, "TOPRIGHT", -6, -5)
         c:SetScript("OnEnter", function(self)
             K.Tip(self, self.full and self.full:gsub("_", " ") or "", "File " .. tostring(A.ID[self.full]))
         end)
@@ -131,13 +137,14 @@ local function Build()
         end)
         win.cells[i] = c
     end
-    win.prev = K.Button(win, "< Back", 90, 22, function() page = math.max(1, page - 1); Paint() end)
+    win.prev = K.Button(win, "< Back", 90, 24, function() page = math.max(1, page - 1); Paint() end)
     win.prev:SetPoint("BOTTOMLEFT", win, "BOTTOMLEFT", 18, 16)
-    win.next = K.Button(win, "Next >", 90, 22, function() page = page + 1; Paint() end)
+    win.next = K.Button(win, "Next >", 90, 24, function() page = page + 1; Paint() end)
     win.next:SetPoint("BOTTOMRIGHT", win, "BOTTOMRIGHT", -18, 16)
     win.pageText = win:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    win.pageText:SetFontObject(ns.FontObj("GameFontDisableSmall"))
     win.pageText:SetPoint("BOTTOM", win, "BOTTOM", 0, 22)
-    win.std = K.Button(win, "Standard", 90, 22, function()   -- (picking: back to the one WatchX picked)
+    win.std = K.Button(win, "Standard", 90, 24, function()   -- (picking: back to the one WatchX picked)
         if win.pick then local done = win.pick; win.pick = nil; win:Hide(); done(nil) end
     end)
     win.std:SetPoint("LEFT", win.prev, "RIGHT", 8, 0)
@@ -173,9 +180,11 @@ function A.Pick(name, done)
     page = 1
     for i, n in ipairs(A.NAMES) do if n == cur then page = math.floor((i - 1) / PER) + 1 end end
     win:Show()
-    win.pick = done
+    win.pick, win.cur = done, cur
     win.std:Show()
-    win.hint:SetText(("|cffffd100%s|r: click a picture for it – now %s. Standard: the one WatchX picked."):format(tostring(name), cur:gsub("_", " ")))
+    local a = ns.C.accent
+    win.hint:SetText(("|cff%02x%02x%02x%s|r: click a picture for it – now %s. Standard: the one WatchX picked."):format(
+        math.floor(a[1] * 255), math.floor(a[2] * 255), math.floor(a[3] * 255), tostring(name), (cur:gsub("_", " "))))
     Paint()
 end
 

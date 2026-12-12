@@ -1629,50 +1629,50 @@ function ns.BuildProcSettings()
     end
     -- a row with a button that steps through its choices
     local function choice(label, hint, opts, get, set)
-        local lab = host:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-        lab:SetPoint("TOPLEFT", host, "TOPLEFT", L + 4, y - 3)
-        lab:SetText(label)
-        local b = Button(host, "", 160, 22)
-        b:SetPoint("TOPLEFT", host, "TOPLEFT", L + 170, y)
+        local right, _, rowH, cy = ns.CtrlRow(host, L - 4, y + 2, label, hint, 180)
+        local b = Button(host, "", 180, 26)
+        b:SetPoint("TOPRIGHT", host, "TOPLEFT", right, cy)
         ns.PickButton(b, label, opts, get, set, function() ns.ProcLayout() end)
         b:SetScript("OnShow", function() b.Paint() end)
-        if hint then
-            local h = host:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-            h:SetPoint("LEFT", b, "RIGHT", 10, 0)
-            h:SetText(hint)
-        end
         refresh[#refresh + 1] = function() b:GetScript("OnShow")(b) end
-        y = y - 28
+        y = y - rowH
         return b
+    end
+    -- an action on the right of its row (buttons: { text, width, onClick, tip } from the right)
+    local function action(label, hint, buttons)
+        local w = 0
+        for i, t in ipairs(buttons) do w = w + t[2] + (i > 1 and 8 or 0) end
+        local right, _, rowH, cy = ns.CtrlRow(host, L - 4, y + 2, label, hint, w)
+        local out, x = {}, right
+        for i, t in ipairs(buttons) do
+            local b = Button(host, t[1], t[2], 26, t[3])
+            b:SetPoint("TOPRIGHT", host, "TOPLEFT", x, cy)
+            if t[4] then
+                b:SetScript("OnEnter", function(self) K.Tip(self, t[1], t[4]) end)
+                b:SetScript("OnLeave", GameTooltip_Hide)
+            end
+            x = x - t[2] - 8
+            out[i] = b
+        end
+        y = y - rowH
+        return unpack(out)
     end
     local function key(k) return function() return db()[k] ~= false end, function(v) db()[k] = v end end
     local function val(k, def) return function() return db()[k] or def end, function(v) db()[k] = (v ~= def) and v or nil end end
     -- a number you step yourself: – and +
     local function stepper(label, hint, key, def, step, lo, hi, unit)
-        local lab = page:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-        lab:SetPoint("TOPLEFT", page, "TOPLEFT", L + 4, y - 3)
-        lab:SetText(label)
-        local shown = page:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+        local right, _, rowH, cy = ns.CtrlRow(page, L - 4, y + 2, label, hint, 108)
         local function get() return tonumber(db()[key]) or def end
-        local function go(dv)
-            local v = math.max(lo, math.min(hi, get() + dv))
+        local st
+        st = ns.Stepper(page, function(d)
+            local v = math.max(lo, math.min(hi, get() + d * step))
             db()[key] = (v ~= def) and v or nil
-            shown:SetText(get() .. unit)
+            st.val:SetText(get() .. unit)
             ns.ProcLayout()
-        end
-        local minus = FlatButton(page, "-", 26, 22, function() go(-step) end)
-        minus:SetPoint("TOPLEFT", page, "TOPLEFT", L + 170, y)
-        shown:SetPoint("LEFT", minus, "RIGHT", 4, 0)
-        shown:SetWidth(56)
-        local plus = FlatButton(page, "+", 26, 22, function() go(step) end)
-        plus:SetPoint("LEFT", shown, "RIGHT", 4, 0)
-        if hint then
-            local h = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-            h:SetPoint("LEFT", plus, "RIGHT", 10, 0)
-            h:SetText(hint)
-        end
-        refresh[#refresh + 1] = function() shown:SetText(get() .. unit) end
-        y = y - 28
+        end)
+        st:SetPoint("TOPRIGHT", page, "TOPLEFT", right, cy)
+        refresh[#refresh + 1] = function() st.val:SetText(get() .. unit) end
+        y = y - rowH
     end
     heading("SHOW")
     check("Class procs", "Shows it mid-screen when one of your class's procs comes up (Overpower, Clearcasting)", function() return db().procs ~= false end,
@@ -1684,32 +1684,35 @@ function ns.BuildProcSettings()
         function() return ns.ProcSlotsOn() end, function(v) ns.ProcSlotsOn(v); ns.Safe("procs", ns.ProcScan) end)
     check("Glowing action buttons", "A spell the game makes glow on your action bars shows here too",
         function() return db().procGame == true end, function(v) db().procGame = v or nil end)
-    do   -- its sound (here, not with the Enemies list's)
-        local sb = ns.SoundRow(page, L + 4, 220, y, "proc", "Sound", "Plays when a proc or buff comes up")
-        refresh[#refresh + 1] = sb.Paint
-        y = y - 27
-    end
-    local test = Button(page, "Test", 80, 22, function() ns.ProcsDemo() end)
-    test:SetPoint("TOPLEFT", page, "TOPLEFT", L, y - 2)
-    test:SetScript("OnEnter", function(self) K.Tip(self, "Test", "Shows a few of your procs for a moment (/wx procs)") end)
-    test:SetScript("OnLeave", GameTooltip_Hide)
-    local back = Button(page, "Put them back", 120, 22, function()
-        for s, S in ipairs(SPOTS) do
-            db()[(S.Where())] = nil
-            if frames[s] then LoadPoint(frames[s], S.Where()) end
+    do   -- its sound (here, not with the Enemies list's): the list, and a button to hear it, on the right
+        local right, _, rowH, cy = ns.CtrlRow(page, L - 4, y + 2, "Sound", "Plays when a proc or buff comes up", 180)
+        local play = FlatButton(page, ">", 26, 26, function() ns.TrySound(ns.SoundChoice("proc")) end)
+        play:SetPoint("TOPRIGHT", page, "TOPLEFT", right, cy)
+        play:SetScript("OnEnter", function(self) K.Tip(self, "Play it", "Sound") end)
+        play:SetScript("OnLeave", GameTooltip_Hide)
+        local sb = FlatButton(page, "", 148, 26)
+        sb:SetPoint("TOPRIGHT", play, "TOPLEFT", -6, 0)
+        function sb.Paint()
+            local cur = ns.SoundChoice("proc")
+            ns.DropText(sb, cur == "off" and "|cff808080Off|r" or ns.SoundLabel(cur))
         end
-    end)
-    back:SetPoint("LEFT", test, "RIGHT", 8, 0)
-    back:SetScript("OnEnter", function(self) K.Tip(self, "Put them back", "Moves every proc spot back to where it started") end)
-    back:SetScript("OnLeave", GameTooltip_Hide)
-    local mv = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-    mv:SetPoint("LEFT", back, "RIGHT", 10, 0)
-    mv:SetText("Move them with Unlock bars, and scroll on one to resize it")
-    y = y - 30
+        sb:SetScript("OnClick", function(self) ns.ToggleSoundMenu(self, "proc", sb.Paint) end)
+        sb.Paint()
+        refresh[#refresh + 1] = sb.Paint
+        y = y - rowH
+    end
+    action("Place them", "Move them with Unlock bars, and scroll on one to resize it", {
+        { "Put them back", 120, function()
+            for s, S in ipairs(SPOTS) do
+                db()[(S.Where())] = nil
+                if frames[s] then LoadPoint(frames[s], S.Where()) end
+            end
+        end, "Moves every proc spot back to where it started" },
+        { "Test", 90, function() ns.ProcsDemo() end, "Shows a few of your procs for a moment (/wx procs)" } })
     local snd = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-    snd:SetPoint("TOPLEFT", page, "TOPLEFT", L + 4, y)
+    snd:SetPoint("TOPLEFT", page, "TOPLEFT", L, y - 2)
     snd:SetText("Missing a proc of your class? Tell us its name on WatchX's CurseForge page")
-    y = y - 24
+    y = y - 26
     heading("LOOK")
     check("Glow round the icon", "A soft gold light that pulses on and around it",
         function() return db().procGlow ~= false end, function(v) db().procGlow = v; ns.ProcLayout() end)
@@ -1743,46 +1746,50 @@ function ns.BuildProcSettings()
     choice("Buffs & procs grow", nil, GROW, val("procGrow3", "left"))
     heading("YOUR OWN BUFFS")
     local target = false
+    -- (the box on the left, its buttons ending where the switches do)
     local eb = CreateFrame("EditBox", "WatchXProcAdd", page, "InputBoxTemplate")
-    eb:SetSize(220, 20)
-    eb:SetPoint("TOPLEFT", page, "TOPLEFT", L + 6, y - 2)
+    eb:SetSize(256, 20)   -- (to 14 short of On me)
+    eb:SetPoint("TOPLEFT", page, "TOPLEFT", L + 6, y - 3)
     eb:SetAutoFocus(false)
     eb:SetMaxLetters(60)
-    local where = Button(page, "", 130, 22)   -- (a buff on you, or on your target – picked from a list)
+    local where = Button(page, "", 130, 26)   -- (a buff on you, or on your target – picked from a list)
     ns.PickButton(where, "Watch it", { { "me", "On me" }, { "target", "On my target" } },
         function() return target and "target" or "me" end, function(v) target = v == "target" end)
-    where:SetPoint("LEFT", eb, "RIGHT", 8, 0)
     local function add()
         if ns.AddProcBuff(eb:GetText(), target) then eb:SetText(""); if list then list() end end
         eb:ClearFocus()
     end
     eb:SetScript("OnEnterPressed", add)
     eb:SetScript("OnEscapePressed", function(self) self:SetText(""); self:ClearFocus() end)
-    local addB = Button(page, "Add", 60, 22, add)
-    addB:SetPoint("LEFT", where, "RIGHT", 6, 0)
+    local addB = Button(page, "Add", 60, 26, add)
     -- or picked from a list: your race's, your trinkets' and weapons', weapon enchants, potions
-    local sug = Button(page, "Suggestions", 110, 22, function(self)
+    local sug = Button(page, "Suggestions", 110, 26, function(self)
         if ns.ProcSuggest then ns.ProcSuggest.Menu(self, function() if list then list() end end) end
     end)
-    sug:SetPoint("LEFT", addB, "RIGHT", 6, 0)
+    sug:SetPoint("TOPRIGHT", page, "TOPLEFT", L + 592, y)
+    addB:SetPoint("RIGHT", sug, "LEFT", -8, 0)
+    where:SetPoint("RIGHT", addB, "LEFT", -8, 0)
     page.procSuggest = sug
-    y = y - 26
+    y = y - 34
     local note = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-    note:SetPoint("TOPLEFT", page, "TOPLEFT", L + 4, y)
-    note:SetWidth(600)
+    note:SetPoint("TOPLEFT", page, "TOPLEFT", L, y)
+    note:SetWidth(588)
     note:SetJustifyH("LEFT")
-    note:SetText("A buff's name or spell ID, like |cffffd100Bloodlust|r, or |cffffd100Hunter's Mark|r on your target. "
-        .. "|cffffd100Suggestions|r has your racial, gear procs, enchants and potions. "
+    local A = ns.C.accent
+    local acc = ("|cff%02x%02x%02x"):format(math.floor(A[1] * 255), math.floor(A[2] * 255), math.floor(A[3] * 255))
+    note:SetText("A buff's name or spell ID, like " .. acc .. "Bloodlust|r, or " .. acc .. "Hunter's Mark|r on your target. "
+        .. acc .. "Suggestions|r has your racial, gear procs, enchants and potions. "
         .. "Once WatchX has seen it out of a fight, it finds it in fights too.")
-    y = y - 30
+    y = y - 38
     -- Cooldown ready: a part of its own, last on the page – under the list (it grows when you add a buff)
     local cdBox = CreateFrame("Frame", nil, page)
     cdBox:SetSize(10, 10)
-    local cdH
+    local cdH, cdHead
     do
         local keepY = y
         host, y = cdBox, 0
-        heading("COOLDOWN READY")
+        cdHead = ns.SectionHead(page, L, -8, "COOLDOWN READY")   -- (on the page for a card of its own: placed with the box)
+        y = y - 30
         check("Cooldown ready", "When one of your spells is off cooldown, its icon pops up mid-screen and fades",
             function() return db().cdPulse ~= false end, function(v) db().cdPulse = v; if ns.RefreshCdPulse then ns.RefreshCdPulse() end end)
         check("Its name under it", nil, function() return db().cdPulseName ~= false end,
@@ -1798,28 +1805,23 @@ function ns.BuildProcSettings()
             function() return ns.CdPulseFade() end, function(v) db().cdPulseFade = (v ~= 0.6) and v or nil; if ns.RefreshCdPulse then ns.RefreshCdPulse() end end)
         choice("Cooldowns from", "Shorter cooldowns are left out. Default 5 s", { { 3, "3 s" }, { 5, "5 s" }, { 10, "10 s" }, { 20, "20 s" }, { 30, "30 s" } },
             function() return tonumber(db().cdPulseMin) or 5 end, function(v) db().cdPulseMin = v end)
-        do
-            local t = Button(host, "Test", 80, 22, function() ns.CdPulseDemo() end)
-            t:SetPoint("TOPLEFT", host, "TOPLEFT", L, y)
-            local h = host:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-            h:SetPoint("LEFT", t, "RIGHT", 10, 0)
-            h:SetText("Shows three for a moment (/wx pulse). Move it with Unlock bars")
-            y = y - 32
-        end
+        action("Test", "Shows three for a moment (/wx pulse). Move it with Unlock bars", { { "Test", 90, function() ns.CdPulseDemo() end } })
+        y = y - 6
         cdH = -y
         host, y = page, keepY
     end
     local _, cls = UnitClass("player")
     heading("WHAT SHOWS")
     local top, rows = y, {}
+    local RIGHT, ROWH = L + 592, 32   -- (the rows' buttons end where the switches do)
     local function Row(i)
         if rows[i] then return rows[i] end
         local r = {}
         r.cb = ns.CheckBox(page); r.cb:SetSize(26, 26)
         r.icon = page:CreateTexture(nil, "ARTWORK")
-        r.icon:SetSize(20, 20); r.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-        r.icon:SetPoint("LEFT", r.cb, "RIGHT", 2, 0)
-        r.spot = Button(page, "", 130, 20)   -- (where it shows: Spot 1, Spot 2 – a buff: Buffs & procs too)
+        r.icon:SetSize(22, 22); r.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+        r.icon:SetPoint("LEFT", r.cb, "RIGHT", 4, 0)
+        r.spot = Button(page, "", 140, 26)   -- (where it shows: Spot 1, Spot 2 – a buff: Buffs & procs too)
         ns.PickButton(r.spot, "Where it shows", function()
                 local art = ns.ProcArt and ns.ProcArt.On()
                 if r.nm and SPOTS.buffs[r.nm] and SPOTS.BuffsOn() then
@@ -1834,14 +1836,15 @@ function ns.BuildProcSettings()
                 if SPOTS.buffs[r.nm] and SPOTS.BuffsOn() then db().procSpot[r.nm] = (v == 1 or v == 2) and v or nil   -- (3: as standard)
                 else db().procSpot[r.nm] = v == 2 and 2 or nil end
             end, function() ns.Safe("procs", ns.ProcScan); ns.ProcLayout(); if list then list() end end)
-        r.x = Button(page, "x", 24, 20)
-        r.x:SetPoint("LEFT", r.spot, "RIGHT", 6, 0)
-        r.pic = Button(page, "", 130, 20)   -- (the game's proc art: which picture)
-        r.pic:SetPoint("LEFT", r.spot, "LEFT", 0, 0)   -- (in the spot button's place: with the art all are in the middle)
-        r.name = page:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-        r.name:SetPoint("LEFT", r.icon, "RIGHT", 4, 0)
-        r.name:SetPoint("RIGHT", r.spot, "LEFT", -8, 0)
-        r.name:SetJustifyH("LEFT")
+        r.x = Button(page, "x", 26, 26)   -- (one of yours: off the list – a cross; its text kept for a test or a macro)
+        local xfs = r.x.GetFontString and r.x:GetFontString()
+        if xfs then xfs:SetAlpha(0) end
+        local cross = ns.Icon(r.x, "close", 10, ns.C.muted, "OVERLAY")
+        cross:SetPoint("CENTER", r.x, "CENTER", 0, 0)
+        r.pic = Button(page, "", 140, 26)   -- (the game's proc art: which picture)
+        r.name = page:CreateFontString(nil, "OVERLAY")
+        r.name:SetFontObject(ns.FontObj("GameFontHighlight"))
+        r.name:SetJustifyH("LEFT"); r.name:SetWordWrap(false)
         rows[i] = r
         return r
     end
@@ -1852,14 +1855,13 @@ function ns.BuildProcSettings()
                 seen[w.name] = true
                 n = n + 1
                 local r, nm = Row(n), w.name
-                local ry = top - (n - 1) * 28
-                r.cb:ClearAllPoints(); r.cb:SetPoint("TOPLEFT", page, "TOPLEFT", L - 4, ry + 2)
-                r.spot:ClearAllPoints(); r.spot:SetPoint("TOPLEFT", page, "TOPLEFT", L + 440, ry)
+                local ry = top - (n - 1) * ROWH
+                r.cb:ClearAllPoints(); r.cb:SetPoint("TOPLEFT", page, "TOPLEFT", L - 4, ry)
                 r.icon:SetTexture((w.ids and EntryIcon(w)) or Icon(w.icon or nm) or "Interface\\Icons\\INV_Misc_QuestionMark")
                 local hint = w.own and ("added by you, " .. (w.own.target and "on your target" or "on you"))
                     or (w.gear and (w.gear == "race" and "your race's own" or w.gear == "weapon" and "your weapon's proc" or "your trinket's proc"))
                     or (w.aura and "on your target" or w.reactive and "when you can use it" or "a buff on you")
-                r.name:SetText(nm .. "  |cff808080" .. hint .. (w.press and (", press " .. w.press) or "") .. "|r")
+                r.name:SetText(nm .. "  |cff98a1ac" .. hint .. (w.press and (", press " .. w.press) or "") .. "|r")
                 r.cb:SetChecked(not (type(db().procOff) == "table" and db().procOff[nm]))
                 r.cb:SetScript("OnClick", function(self)
                     db().procOff = type(db().procOff) == "table" and db().procOff or {}
@@ -1874,12 +1876,18 @@ function ns.BuildProcSettings()
                 local PA = ns.ProcArt and ns.ProcArt.On() and ns.ProcArt
                 -- (with the art: a picture to pick – a buff of yours: where it goes too, the picture beside it)
                 local buff = SPOTS.buffs[nm] and SPOTS.BuffsOn()
-                r.pic:SetShown(PA and (not buff or SpotOf(nm) == 1) and true or false)
-                r.spot:SetShown(not PA or buff)
-                r.pic:ClearAllPoints()
-                if PA and buff then r.pic:SetPoint("LEFT", r.spot, "RIGHT", 6, 0) else r.pic:SetPoint("LEFT", r.spot, "LEFT", 0, 0) end
-                r.x:ClearAllPoints(); r.x:SetPoint("LEFT", r.pic:IsShown() and r.pic or r.spot, "RIGHT", 6, 0)
-                r.name:SetPoint("RIGHT", r.spot, "LEFT", -8, 0)
+                local picOn, spotOn = PA and (not buff or SpotOf(nm) == 1) and true or false, (not PA or buff) and true or false
+                r.pic:SetShown(picOn)
+                r.spot:SetShown(spotOn)
+                -- (from the right: the picture, or the spot in its place – a buff of yours with the art: the spot left of
+                -- the picture – then the cross, on one of yours)
+                r.pic:ClearAllPoints(); r.pic:SetPoint("TOPRIGHT", page, "TOPLEFT", RIGHT, ry)
+                r.spot:ClearAllPoints(); r.spot:SetPoint("TOPRIGHT", page, "TOPLEFT", RIGHT - ((PA and buff) and 148 or 0), ry)
+                local first = spotOn and r.spot or r.pic
+                r.x:ClearAllPoints(); r.x:SetPoint("RIGHT", first, "LEFT", -8, 0)
+                r.name:ClearAllPoints()
+                r.name:SetPoint("LEFT", r.icon, "RIGHT", 8, 0)
+                r.name:SetPoint("RIGHT", w.own and r.x or first, "LEFT", -12, 0)
                 if PA then
                     ns.DropText(r.pic, (PA.ArtOf(nm):gsub("_", " ")))
                     r.pic:SetScript("OnClick", function()
@@ -1903,11 +1911,14 @@ function ns.BuildProcSettings()
         page.noneText:SetPoint("TOPLEFT", page, "TOPLEFT", L, top)
         page.noneText:SetText("None for your " .. tostring(cls or "class"):lower() .. " yet. Add your own above")
         page.noneText:SetShown(not next(seen))
-        local bottom = top - n * 28 - 18
+        local bottom = top - n * ROWH - 18
         cdBox:ClearAllPoints()
         cdBox:SetPoint("TOPLEFT", page, "TOPLEFT", 0, bottom)
-        page.contentH = -bottom + cdH + 40
+        cdHead:ClearAllPoints()
+        cdHead:SetPoint("TOPLEFT", page, "TOPLEFT", L, bottom - 8)
+        page.contentH = -bottom + cdH + 24
         page:SetHeight(math.max(200, page.contentH))
+        if ns.PageCards then ns.PageCards(page) end
     end
     refresh[#refresh + 1] = list
     page.list = list

@@ -6,7 +6,7 @@
 
 local _, ns = ...
 local K = ns.Kit
-local Backdrop, ClampScale, EDGE, FlatButton, LoadPoint = K.Backdrop, K.ClampScale, K.EDGE, K.Button, K.LoadPoint
+local ClampScale, FlatButton, LoadPoint = K.ClampScale, K.Button, K.LoadPoint
 local MakeLabel, Pct, Rescale, SavePoint, SetButtonText = K.MakeLabel, K.Pct, K.Rescale, K.SavePoint, K.SetText
 local Tip = K.Tip
 local db = function() return ns.db end
@@ -139,7 +139,6 @@ local function Scroll()
 end
 ns.PortScroll = Scroll
 
-ns.PORTS_ARC = { 0.6, 0.48, 1 }   -- (the menu's colour: arcane violet – it's no gear or trinket list)
 -- the menu: two rows of the game's secure spell buttons
 local function Cell(i)
     local b = CreateFrame("Button", "WatchXPortsSpell" .. i, menu, "SecureActionButtonTemplate")
@@ -147,22 +146,21 @@ local function Cell(i)
     b:RegisterForClicks("AnyUp")
     b:SetAttribute("useOnKeyDown", false)
     b:SetAttribute("type", "spell")
-    -- a thin violet edge (the menu's arcane colour), a dark line inside it, the icon; under the mouse the game's own
-    -- action-button light
+    -- a thin line round the icon (the look's button edge), the icon; lit a little under the mouse
     b.border = b:CreateTexture(nil, "BACKGROUND")
-    b.border:SetPoint("TOPLEFT", -2, 2); b.border:SetPoint("BOTTOMRIGHT", 2, -2)
-    b.border:SetColorTexture(ns.PORTS_ARC[1], ns.PORTS_ARC[2], ns.PORTS_ARC[3], 0.95)
+    b.border:SetPoint("TOPLEFT", -1, 1); b.border:SetPoint("BOTTOMRIGHT", 1, -1)
+    b.border:SetColorTexture(ns.C.btnEdge[1], ns.C.btnEdge[2], ns.C.btnEdge[3], 1)
     b.inner = b:CreateTexture(nil, "BACKGROUND", nil, 1)
-    b.inner:SetPoint("TOPLEFT", -1, 1); b.inner:SetPoint("BOTTOMRIGHT", 1, -1)
+    b.inner:SetAllPoints()
     b.inner:SetColorTexture(0, 0, 0, 1)
     b.icon = b:CreateTexture(nil, "ARTWORK")
     b.icon:SetAllPoints()
     b.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
     local hl = b:CreateTexture(nil, "HIGHLIGHT")
     hl:SetAllPoints()
-    hl:SetTexture("Interface\\Buttons\\ButtonHilight-Square")
-    hl:SetBlendMode("ADD")
-    b.town = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    hl:SetColorTexture(1, 1, 1, 0.12)
+    b.town = b:CreateFontString(nil, "OVERLAY")
+    b.town:SetFontObject(ns.FontObj("GameFontHighlightSmall"))
     b.town:SetPoint("TOP", b, "BOTTOM", 0, -3)
     b.town:SetWidth(CELL - 4)
     b.town:SetWordWrap(false)
@@ -172,7 +170,7 @@ local function Cell(i)
             if not (GameTooltip.SetItemByID and pcall(GameTooltip.SetItemByID, GameTooltip, self.itemID)) then
                 GameTooltip:SetText(self.itemName or "Scroll of Liminal Passage")
             end
-            GameTooltip:AddLine(self.who and ("To " .. self.who) or "To a party member – join a party first", 1, 0.82, 0)
+            GameTooltip:AddLine(self.who and ("To " .. self.who) or "To a party member – join a party first", ns.C.accent[1], ns.C.accent[2], ns.C.accent[3])
             GameTooltip:AddLine("Both of you resting – at an inn or in a city.", 0.7, 0.7, 0.7, true)
         elseif not (GameTooltip.SetSpellByID and self.id and pcall(GameTooltip.SetSpellByID, GameTooltip, self.id)) then
             GameTooltip:SetText(self.spell or "")
@@ -199,36 +197,23 @@ local function BuildMenu()
         self:StopMovingOrSizing()
         if not InCombatLockdown() then ns.Safe("ports", Dropped) end
     end)
-    -- the arcane's own colours (not the gold of the gear and trinket lists): solid deep violet (nothing shows
-    -- through), a violet edge, an arcane light along its top; each row's name in the title font, a line under it
-    local ARC, ARC_TEXT = ns.PORTS_ARC, { 0.8, 0.76, 1 }
-    if Backdrop(menu, { bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
-            edgeSize = 12, insets = { left = 3, right = 3, top = 3, bottom = 3 } }) then
-        menu:SetBackdropColor(0.06, 0.035, 0.12, 0.97)
-        menu:SetBackdropBorderColor(ARC[1], ARC[2], ARC[3], 1)
-    end
-    menu.glow = menu:CreateTexture(nil, "BORDER")
-    menu.glow:SetPoint("TOPLEFT", menu, "TOPLEFT", 3, -3)
-    menu.glow:SetPoint("TOPRIGHT", menu, "TOPRIGHT", -3, -3)
-    menu.glow:SetHeight(46)
-    menu.glow:SetColorTexture(1, 1, 1, 1)
-    if not (CreateColor and menu.glow.SetGradient and pcall(menu.glow.SetGradient, menu.glow, "VERTICAL",
-            CreateColor(ARC[1], ARC[2], ARC[3], 0), CreateColor(ARC[1], ARC[2], ARC[3], 0.2))) then
-        menu.glow:SetColorTexture(ARC[1], ARC[2], ARC[3], 0.08)
-    end
+    -- the look's slate (solid: nothing shows through), a thin line round it; each row's name in the accent, a line
+    -- under it
+    K.Flat(menu, 0.98)
     menu.heads, menu.lines = {}, {}
     for _, k in ipairs({ "tele", "portal", "scroll" }) do
-        local h = menu:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-        ns.TitleFont(h, 13)
-        h:SetTextColor(ARC_TEXT[1], ARC_TEXT[2], ARC_TEXT[3])
+        local h = menu:CreateFontString(nil, "OVERLAY")
+        ns.Font(h, "semibold", 12)
+        h.wxFont = true
+        h:SetTextColor(ns.C.accent[1], ns.C.accent[2], ns.C.accent[3])
         menu.heads[k] = h
         local l = menu:CreateTexture(nil, "ARTWORK")
-        l:SetColorTexture(ARC[1], ARC[2], ARC[3], 0.4)
+        l:SetColorTexture(ns.C.line[1], ns.C.line[2], ns.C.line[3], 1)
         l:SetHeight(1)
         menu.lines[k] = l
     end
     -- under the scroll: someone resting where you want to go, asked for a moment in their group (Liminal.lua)
-    menu.find = FlatButton(menu, "Find someone there \194\187", 160, 20, function()
+    menu.find = FlatButton(menu, "Find someone there \194\187", 160, 24, function()
         if not InCombatLockdown() then menu:Hide() end
         if ns.Liminal then ns.Liminal.Open() end
     end)
@@ -238,7 +223,7 @@ local function BuildMenu()
     menu.find:SetScript("OnLeave", GameTooltip_Hide)
     menu.find:Hide()
     -- under the portals: start or stop selling them (PortalSeller.lua) – also a right-click on the button, /wx sell
-    menu.sell = FlatButton(menu, "Sell portals \194\187", 160, 20, function()
+    menu.sell = FlatButton(menu, "Sell portals \194\187", 160, 24, function()
         if not InCombatLockdown() then menu:Hide() end
         if ns.SellToggle then ns.SellToggle() end
     end)
@@ -249,8 +234,8 @@ local function BuildMenu()
     end)
     menu.sell:SetScript("OnLeave", GameTooltip_Hide)
     menu.sell:Hide()
-    menu.none = menu:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-    menu.none:SetPoint("TOPLEFT", menu, "TOPLEFT", 12, -12)
+    menu.none = menu:CreateFontString(nil, "OVERLAY", "GameFontDisable")
+    menu.none:SetPoint("TOPLEFT", menu, "TOPLEFT", 14, -14)
     menu.none:SetText("No teleports or portals learnt yet.")
     menu.cells = {}
     menu:Hide()
@@ -346,7 +331,7 @@ function ns.TogglePorts(from)
         if #list == 0 then list[1] = { scroll = sc, town = "|cff999999No party|r" } end
         rows[#rows + 1] = { key = "scroll", list = list, head = sc.name, count = sc.count }
     end
-    local most, i, y = 0, 0, -11
+    local most, i, y = 0, 0, -12
     for _, h in pairs(menu.heads) do h:Hide() end
     for _, l in pairs(menu.lines) do l:Hide() end
     for _, r in ipairs(rows) do
@@ -359,10 +344,10 @@ function ns.TogglePorts(from)
         h:Show()
         local l = menu.lines[r.key]
         l:ClearAllPoints()
-        l:SetPoint("TOPLEFT", menu, "TOPLEFT", 10, y - 17)
-        l:SetPoint("TOPRIGHT", menu, "TOPRIGHT", -10, y - 17)
+        l:SetPoint("TOPLEFT", menu, "TOPLEFT", 10, y - 18)
+        l:SetPoint("TOPRIGHT", menu, "TOPRIGHT", -10, y - 18)
         l:Show()
-        y = y - 26
+        y = y - 28
         for k, sp in ipairs(r.list) do
             i = i + 1
             local b = menu.cells[i] or Cell(i)
@@ -392,20 +377,20 @@ function ns.TogglePorts(from)
             SetButtonText(menu.sell, (ns.Sell and ns.Sell.on) and "|cff40ff40Selling|r – stop" or "Sell portals \194\187")
             menu.sell:ClearAllPoints()
             menu.sell:SetPoint("TOPLEFT", menu, "TOPLEFT", 10, y + 4)
-            y = y - 22
+            y = y - 28
         end
         if r.key == "scroll" and ns.Liminal and db().liminalOn ~= false then
             menu.find:ClearAllPoints()
             menu.find:SetPoint("TOPLEFT", menu, "TOPLEFT", 10, y + 4)
-            y = y - 22
+            y = y - 28
         end
     end
     menu.find:SetShown(sc ~= nil and ns.Liminal ~= nil and db().liminalOn ~= false)
     menu.sell:SetShown(#s.portal > 0 and ns.SellToggle ~= nil and db().sellOn ~= false)
     for j = i + 1, #menu.cells do menu.cells[j]:Hide() end
     menu.none:SetShown(#rows == 0)
-    if #rows == 0 then y = -38 end
-    menu:SetSize(math.max(#rows == 0 and 250 or (menu.find:IsShown() or menu.sell:IsShown()) and 180 or 150, most * CELL + 16), -y + 6)
+    if #rows == 0 then y = -40 end
+    menu:SetSize(math.max(#rows == 0 and 250 or (menu.find:IsShown() or menu.sell:IsShown()) and 180 or 150, most * CELL + 16), -y + 8)
     menu.sell:SetWidth(menu:GetWidth() - 20)   -- (the buttons as wide as the rows)
     menu.find:SetWidth(menu:GetWidth() - 20)
     Place(from)
@@ -413,7 +398,11 @@ function ns.TogglePorts(from)
 end
 
 -- the button
-local function Title() return "|cffffd100Teleports & portals|r · drag to move · wheel: size (" .. Pct(btn:GetScale()) .. ")" end
+local function Title()
+    local A = ns.C.accent
+    return ("|cff%02x%02x%02x"):format(math.floor(A[1] * 255), math.floor(A[2] * 255), math.floor(A[3] * 255))
+        .. "Teleports & portals|r · drag to move · wheel: size (" .. Pct(btn:GetScale()) .. ")"
+end
 local function BuildButton()
     btn = CreateFrame("Button", "WatchXPorts", UIParent)
     -- its box is what you see, edge and all (the icon 36, its edge 4 round it): lined up with an action button,
@@ -432,22 +421,23 @@ local function BuildButton()
     end
     db().portsBox = true
     LoadPoint(btn, "portsPoint", { "CENTER", "CENTER", 330, -180 })
-    btn.back = btn:CreateTexture(nil, "BACKGROUND")
+    -- the look's box (rounded, slate, a thin line round it) with the icon in it, lit a little under the mouse
+    btn.box = ns.RoundBox(btn, 6)
+    btn.box:Fill(ns.C.win[1], ns.C.win[2], ns.C.win[3], 0.96)
+    btn.box:Edge(ns.C.btnEdge[1], ns.C.btnEdge[2], ns.C.btnEdge[3], 1)
+    btn.back = btn:CreateTexture(nil, "BACKGROUND", nil, 1)
     btn.back:SetPoint("TOPLEFT", 4, -4); btn.back:SetPoint("BOTTOMRIGHT", -4, 4)
     btn.back:SetColorTexture(0, 0, 0, 1)
     btn.icon = btn:CreateTexture(nil, "ARTWORK")
     btn.icon:SetPoint("TOPLEFT", 4, -4); btn.icon:SetPoint("BOTTOMRIGHT", -4, 4)
     btn.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
     btn.icon:SetTexture(FALLBACK)
-    btn.frame = CreateFrame("Frame", nil, btn)
+    btn.frame = CreateFrame("Frame", nil, btn)   -- (kept for the old call sites: nothing drawn on it)
     btn.frame:SetAllPoints(btn)
     btn.frame:SetFrameLevel(btn:GetFrameLevel() + 1)
-    if Backdrop(btn.frame, { edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border", edgeSize = 12 }) then
-        btn.frame:SetBackdropBorderColor(EDGE[1], EDGE[2], EDGE[3], 1)
-    end
     local hl = btn:CreateTexture(nil, "HIGHLIGHT")
     hl:SetPoint("TOPLEFT", 4, -4); hl:SetPoint("BOTTOMRIGHT", -4, 4)
-    hl:SetColorTexture(1, 1, 1, 0.15)
+    hl:SetColorTexture(1, 1, 1, 0.12)
     btn:RegisterForClicks("AnyUp")
     btn:RegisterForDrag("LeftButton")
     ns.MoveHover(btn)

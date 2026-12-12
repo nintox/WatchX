@@ -147,23 +147,22 @@ local function Pin(mini)
     f:SetSize(s, s)
     f.mini = mini
     f.ring = f:CreateTexture(nil, "BACKGROUND")
-    f.ring:SetTexture("Interface\\CharacterFrame\\TempPortraitAlphaMask")
+    f.ring:SetTexture(ns.UIM .. "circle")
     f.ring:SetPoint("CENTER")
     f.ring:SetSize(s + 3, s + 3)
     f.ring:SetVertexColor(0, 0, 0, 0.9)
     f.dot = f:CreateTexture(nil, "ARTWORK")
-    f.dot:SetTexture("Interface\\CharacterFrame\\TempPortraitAlphaMask")
+    f.dot:SetTexture(ns.UIM .. "circle")
     f.dot:SetAllPoints()
     -- a light rim, like the game's own group dots
     f.rim = f:CreateTexture(nil, "BORDER")
-    f.rim:SetTexture("Interface\\CharacterFrame\\TempPortraitAlphaMask")
+    f.rim:SetTexture(ns.UIM .. "circle")
     f.rim:SetPoint("CENTER")
     f.rim:SetSize(s + 1, s + 1)
     f.rim:SetVertexColor(1, 1, 1, 0.85)
     if not mini then
         f.label = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-        local font = f.label:GetFont()
-        if font then f.label:SetFont(font, 10, "OUTLINE") end
+        ns.Font(f.label, "semibold", 10, "OUTLINE")   -- (the look's font, outlined to read on the map)
         f.label:SetPoint("TOP", f, "BOTTOM", 0, -1)
     end
     f:SetScript("OnEnter", Tip)
@@ -491,7 +490,7 @@ function G.Ping(name)
     if not p then return end
     if not p.ping then
         local t = p:CreateTexture(nil, "OVERLAY")
-        t:SetTexture("Interface\\CharacterFrame\\TempPortraitAlphaMask")
+        t:SetTexture(ns.UIM .. "circle")
         t:SetPoint("CENTER")
         t:SetSize(18, 18)
         t:SetBlendMode("ADD")
@@ -589,32 +588,34 @@ local function Row(i)
     local b = CreateFrame("Button", nil, panel)
     b:SetSize(WIDTH - 12, ROW_H)
     b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-    local hl = b:CreateTexture(nil, "HIGHLIGHT")
-    hl:SetAllPoints()
-    hl:SetTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight")
-    hl:SetBlendMode("ADD")
+    local C = ns.C
+    ns.RoundBox(b, 6, "HIGHLIGHT"):Fill(1, 1, 1, 0.05)   -- (under the mouse)
     b.dot = b:CreateTexture(nil, "ARTWORK")
-    b.dot:SetTexture("Interface\\CharacterFrame\\TempPortraitAlphaMask")
+    b.dot:SetTexture(ns.UIM .. "circle")
     b.dot:SetSize(7, 7)
     b.dot:SetPoint("LEFT", b, "LEFT", 4, 0)
-    b.name = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    -- (rows are made while the list is open: in the look's fonts from the start)
+    b.name = b:CreateFontString(nil, "OVERLAY")
+    b.name:SetFontObject(ns.FontObj("GameFontHighlightSmall"))
     b.name:SetPoint("LEFT", b, "LEFT", 15, 0)
     b.name:SetJustifyH("LEFT")
     b.name:SetWordWrap(false)
-    b.zone = b:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    b.zone = b:CreateFontString(nil, "OVERLAY")
+    b.zone:SetFontObject(ns.FontObj("GameFontDisableSmall"))
     b.zone:SetPoint("RIGHT", b, "RIGHT", -4, 0)
     b.zone:SetPoint("LEFT", b, "LEFT", 118, 0)
     b.zone:SetJustifyH("RIGHT")
     b.zone:SetWordWrap(false)
     b.name:SetPoint("RIGHT", b.zone, "LEFT", -4, 0)
-    b.head = b:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    b.head = b:CreateFontString(nil, "OVERLAY")
+    b.head:SetFontObject(ns.FontObj("GameFontNormalSmall"))
     b.head:SetPoint("LEFT", b, "LEFT", 4, -2)
+    b.name.wxFont, b.zone.wxFont, b.head.wxFont = true, true, true
     b.line = b:CreateTexture(nil, "ARTWORK")
     b.line:SetHeight(1)
     b.line:SetPoint("LEFT", b.head, "RIGHT", 6, 0)
     b.line:SetPoint("RIGHT", b, "RIGHT", -4, -2)
-    local E = ns.Kit and ns.Kit.EDGE or { 0.8, 0.65, 0.3 }
-    b.line:SetColorTexture(E[1], E[2], E[3], 0.35)
+    b.line:SetColorTexture(C.line[1], C.line[2], C.line[3], 1)
     b:SetScript("OnClick", function(self, button)
         if not self.e then return end
         if button == "RightButton" then Whisper(self.e.name) else ns.Safe("who's online", W.Go, self.e) end
@@ -720,15 +721,18 @@ local function Panel()
     panel:EnableMouse(true)
     panel:EnableMouseWheel(true)
     if ns.Kit and ns.Kit.Flat then ns.Kit.Flat(panel, 0.94) end
-    panel.title = panel:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-    panel.title:SetPoint("TOPLEFT", panel, "TOPLEFT", 10, -8)
-    local x = CreateFrame("Button", nil, panel)
+    panel.title = panel:CreateFontString(nil, "OVERLAY")
+    ns.Font(panel.title, "semibold", 12)
+    panel.title.wxFont = true
+    panel.title:SetTextColor(ns.C.text[1], ns.C.text[2], ns.C.text[3])
+    panel.title:SetPoint("TOPLEFT", panel, "TOPLEFT", 10, -9)
+    local x = ns.Kit.CloseX(panel)   -- (the round X: hides the list)
     x:SetSize(20, 20)
-    x:SetPoint("TOPRIGHT", panel, "TOPRIGHT", -2, -2)
-    x:SetNormalTexture("Interface\\Buttons\\UI-Panel-MinimizeButton-Up")
-    x:SetPushedTexture("Interface\\Buttons\\UI-Panel-MinimizeButton-Down")
-    x:SetHighlightTexture("Interface\\Buttons\\UI-Panel-MinimizeButton-Highlight", "ADD")
-    x:SetScript("OnClick", function() panel:Hide() end)
+    x:ClearAllPoints()
+    x:SetPoint("TOPRIGHT", panel, "TOPRIGHT", -4, -4)
+    panel.title:SetPoint("TOPRIGHT", panel, "TOPRIGHT", -26, -9)   -- (never under the X)
+    panel.title:SetJustifyH("LEFT")
+    panel.title:SetWordWrap(false)
     -- the search: a name or a zone (as you type, a moment after the last letter)
     local sb = CreateFrame("EditBox", nil, panel, "InputBoxTemplate")
     sb:SetSize(WIDTH - 28, 20)
@@ -760,7 +764,7 @@ local function Panel()
     panel.foot:SetPoint("RIGHT", panel, "RIGHT", -8, 0)
     panel.foot:SetJustifyH("LEFT")
     panel.foot:SetWordWrap(false)
-    panel.foot:SetTextColor(0.8, 0.8, 0.8)
+    panel.foot:SetTextColor(ns.C.muted[1], ns.C.muted[2], ns.C.muted[3])
     panel:SetScript("OnMouseWheel", function(_, d) offset = offset - d * 3; W.Paint() end)
     -- (shown with the map while it's open – the game hides it with the map, and shows it again)
     -- A click anywhere else closes it (its own button toggles it): the game says when the mouse goes down, only
@@ -914,12 +918,14 @@ function ns.BuildGuildMapSettings()
     list:SetWidth(600)
     list:SetJustifyH("LEFT")
     list:SetSpacing(3)
-    local help = page:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    local how = ns.SectionHead(page, L, y, "HOW IT WORKS")   -- (put under the list as it grows: the refresh)
+    local help = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     help:SetWidth(600)
     help:SetJustifyH("LEFT")
     help:SetSpacing(4)
+    local A = ns.C.accent
+    local a = ("|cff%02x%02x%02x"):format(A[1] * 255, A[2] * 255, A[3] * 255)   -- (the commands in the look's accent)
     help:SetText(table.concat({
-        "|cffffd100HOW IT WORKS|r",
         "WatchX sends your position to your guild, and only members who run WatchX get it. It goes out when you move "
             .. "(at most every 3 seconds) and every 30 seconds otherwise. Theirs reaches you the same way.",
         "Nothing is sent from inside a dungeon, raid or battleground. Your dot leaves their maps until you're out again.",
@@ -930,8 +936,8 @@ function ns.BuildGuildMapSettings()
             .. "online and runs WatchX, with their zone, and you can search for a name or zone. Click a name and the map "
             .. "turns to them and their dot pulses. For a friend outside your guild it shows the zone the game gives. "
             .. "Right-click a name to whisper. Click outside the list to close it.",
-        "|cffffd100/wx guild|r lists who is sharing and where, |cffffd100/wx guild hide|r or |cffffd100show|r hides or shows "
-            .. "your own dot, and |cffffd100/wx online|r lists who's online.",
+        a .. "/wx guild|r lists who is sharing and where, " .. a .. "/wx guild hide|r or " .. a .. "show|r hides or shows "
+            .. "your own dot, and " .. a .. "/wx online|r lists who's online.",
     }, "\n"))
     function ns.RefreshGuildMapPage()
         if not page:IsShown() then return end
@@ -952,8 +958,14 @@ function ns.BuildGuildMapSettings()
         end
         list:SetText(table.concat(lines, "\n"))
         local h = #lines * 15 + 6
+        how:ClearAllPoints()
+        how:SetPoint("TOPLEFT", page, "TOPLEFT", L, y - h - 22)
         help:ClearAllPoints()
-        help:SetPoint("TOPLEFT", page, "TOPLEFT", L + 4, y - h - 14)
+        help:SetPoint("TOPLEFT", page, "TOPLEFT", L + 4, y - h - 44)
+        -- as tall as what's on it (the last card ends with the text)
+        page.contentH = -(y - h - 44) + math.max(120, tonumber(help:GetStringHeight()) or 220) + 28
+        page:SetHeight(page.contentH)
+        ns.PageCards(page)
     end
     page:SetScript("OnShow", ns.RefreshGuildMapPage)
     page.contentH = 740

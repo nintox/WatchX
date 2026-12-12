@@ -334,8 +334,8 @@ local function BuildPass()
     pass:RegisterForClicks("AnyUp")
     pass:SetAttribute("useOnKeyDown", false)
     if ns.StyleButton then ns.StyleButton(pass) end
-    pass:SetNormalFontObject("GameFontNormal")
-    pass:SetHighlightFontObject("GameFontHighlight")
+    pass:SetNormalFontObject(ns.FontObj("GameFontNormal"))   -- (the look's: Inter, the accent)
+    pass:SetHighlightFontObject(ns.FontObj("GameFontHighlight"))
     pass:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_TOP")
         GameTooltip:SetText("Scroll of Liminal Passage")
@@ -358,16 +358,16 @@ end
 -- a button's words: the first of these that fits it (smaller type too, if small), else the last cut with …
 function L.Fit(b, texts, small)
     local fs = b.GetFontString and b:GetFontString()
-    local room = (b:GetWidth() or 140) - 12
+    local room = (b:GetWidth() or 140) - (b.arrow and 34 or 12)   -- (a drop-down: less its arrow)
     if fs and fs.SetWidth then fs:SetWidth(0) end
     if fs and fs.SetWordWrap then fs:SetWordWrap(false) end
     local function Fits() return not (fs and fs.GetStringWidth) or (fs:GetStringWidth() or 0) <= room end
-    if small then b:SetNormalFontObject("GameFontNormal"); b:SetHighlightFontObject("GameFontHighlight") end
+    if small then b:SetNormalFontObject(ns.FontObj("GameFontNormal")); b:SetHighlightFontObject(ns.FontObj("GameFontHighlight")) end
     for k, text in ipairs(texts) do
         b:SetText(text)
         if Fits() then return end
         if small and k == 1 then
-            b:SetNormalFontObject("GameFontNormalSmall"); b:SetHighlightFontObject("GameFontHighlightSmall")
+            b:SetNormalFontObject(ns.FontObj("GameFontNormalSmall")); b:SetHighlightFontObject(ns.FontObj("GameFontHighlightSmall"))
             if Fits() then return end
         end
     end
@@ -452,15 +452,14 @@ function L.MapPin()
     mapPin = CreateFrame("Frame", "WatchXLiminalMapPin", UIParent)
     mapPin:SetSize(14, 14)
     local ring = mapPin:CreateTexture(nil, "OVERLAY")
-    ring:SetTexture("Interface\\CharacterFrame\\TempPortraitAlphaMask")
+    ring:SetTexture(ns.UIM .. "circle")
     ring:SetPoint("CENTER")
     ring:SetSize(18, 18)
     ring:SetBlendMode("ADD")
     ring:SetVertexColor(0.25, 1, 0.35)
     mapPin.ring = ring
     mapPin.label = mapPin:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    local font = mapPin.label:GetFont()
-    if font then mapPin.label:SetFont(font, 11, "OUTLINE") end
+    ns.Font(mapPin.label, "semibold", 11, "OUTLINE")   -- (the look's font, outlined to read on the map)
     mapPin.label:SetPoint("TOP", mapPin, "BOTTOM", 0, -4)
     mapPin.label:SetTextColor(0.25, 1, 0.35)
     if ring.CreateAnimationGroup then
@@ -642,7 +641,8 @@ function L.PaintChat()
     local c = win.chat
     local name = L.chatWith
     local list = name and L.chat[Key(name)] or {}
-    c.head:SetText(name and ("|cffffd100" .. Short(name) .. "|r") or "Chat")
+    c.head:SetText(name and Short(name) or "Chat")
+    local C, A = ns.C, ns.C.accent
     c.empty:SetShown(#list == 0)
     c.empty:SetText(name and "Nothing said yet – write below." or "Ask someone – your whisper and their answer show here as bubbles.")
     c.box:SetShown(name ~= nil)
@@ -654,8 +654,9 @@ function L.PaintChat()
             local h = math.max(14, (b.fs:GetStringHeight() or 12)) + 10
             local w = math.min(CW - 60, math.max(30, (b.fs:GetStringWidth() or 100) + 14))
             b:SetSize(w, h)
-            b.bg:SetColorTexture(m.me and 0.32 or 0.14, m.me and 0.25 or 0.14, m.me and 0.06 or 0.17, 0.95)
-            b.fs:SetTextColor(m.me and 1 or 0.92, m.me and 0.88 or 0.92, m.me and 0.55 or 0.92)
+            -- (yours: tinted with the look's accent; theirs: a plain row)
+            if m.me then b.box:Fill(A[1], A[2], A[3], 0.18) else b.box:Fill(C.row[1], C.row[2], C.row[3], 1) end
+            b.fs:SetTextColor(C.text[1], C.text[2], C.text[3])
             b:ClearAllPoints()
             b:SetPoint(m.me and "BOTTOMRIGHT" or "BOTTOMLEFT", c.area, m.me and "BOTTOMRIGHT" or "BOTTOMLEFT", 0, y)
             b.me = m.me
@@ -672,11 +673,12 @@ local function BuildChat()
     win.chat = c
     c:SetPoint("TOPLEFT", win, "TOPLEFT", W - 6, -44)
     c:SetPoint("BOTTOMRIGHT", win, "BOTTOMRIGHT", -16, 14)
-    local bg = c:CreateTexture(nil, "BACKGROUND")
-    bg:SetAllPoints()
-    bg:SetColorTexture(0, 0, 0, 0.25)
-    c.head = c:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-    c.head:SetPoint("TOPLEFT", c, "TOPLEFT", 8, -6)
+    ns.Panel(c, 8, ns.C.card, ns.C.line)   -- (a card of its own)
+    c.head = c:CreateFontString(nil, "OVERLAY")
+    ns.Font(c.head, "semibold", 13)
+    c.head.wxFont = true
+    c.head:SetTextColor(ns.C.text[1], ns.C.text[2], ns.C.text[3])
+    c.head:SetPoint("TOPLEFT", c, "TOPLEFT", 10, -8)
     c.area = CreateFrame("Frame", nil, c)
     c.area:SetPoint("TOPLEFT", c, "TOPLEFT", 8, -26)
     c.area:SetPoint("BOTTOMRIGHT", c, "BOTTOMRIGHT", -8, 34)
@@ -687,8 +689,7 @@ local function BuildChat()
     c.bubbles = {}
     for i = 1, BUB do
         local b = CreateFrame("Frame", nil, c.area)
-        b.bg = b:CreateTexture(nil, "BACKGROUND")
-        b.bg:SetAllPoints()
+        b.box = ns.RoundBox(b, 8)   -- (a rounded bubble)
         b.fs = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
         b.fs:SetPoint("TOPLEFT", b, "TOPLEFT", 7, -5)
         b.fs:SetWidth(CW - 74)
@@ -727,12 +728,16 @@ local function Row(i)
     r.talk:SetSize(14, 14)
     r.talk:SetPoint("LEFT", r, "LEFT", 136, 0)
     r.talk:SetTexture(TALK)
-    r.name = r:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    -- (rows are made while the window is open: in the look's fonts from the start)
+    r.name = r:CreateFontString(nil, "OVERLAY")
+    r.name:SetFontObject(ns.FontObj("GameFontHighlightSmall"))
     r.name:SetPoint("LEFT", r, "LEFT", 17, 0)
     r.name:SetWidth(118)
     r.name:SetJustifyH("LEFT")
     r.name:SetWordWrap(false)
-    r.state = r:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    r.state = r:CreateFontString(nil, "OVERLAY")
+    r.state:SetFontObject(ns.FontObj("GameFontDisableSmall"))
+    r.name.wxFont, r.state.wxFont = true, true
     r.state:SetPoint("LEFT", r, "LEFT", 154, 0)
     r.state:SetWidth(W - 36 - 154 - 56)
     r.state:SetJustifyH("LEFT")
@@ -768,8 +773,11 @@ end
 function L.Paint()
     if not (win and win:IsShown()) then return end
     local t, sc = L.Dest(), L.Scroll()
-    local v = "  |cff999999v|r"   -- (the town and its zone; a long pair: the town alone – never over Where to or Search)
+    local v = win.dest.arrow and "" or "  |cff999999v|r"   -- (a drop-down's arrow: its own)
+    -- (the town and its zone; a long pair: the town alone – never over Where to or Search)
     L.Fit(win.dest, t and { t[1] .. (t[1] ~= t[2] and ("  |cff999999" .. t[2] .. "|r") or "") .. v, t[1] .. v } or { "Pick a town" .. v })
+    local A = ns.C.accent
+    local inTownC = ("|cff%02x%02x%02x"):format(A[1] * 255, A[2] * 255, A[3] * 255)   -- (in the town itself: the accent)
     local parts = {}
     parts[#parts + 1] = L.Resting() and "|cff40ff40you're resting|r" or "|cffff6060you're not resting – an inn or a city first|r"
     parts[#parts + 1] = sc and ("scroll ×" .. sc.count) or "|cffff6060no Scroll of Liminal Passage in your bags|r"
@@ -791,7 +799,7 @@ function L.Paint()
             r.state:SetText(inGroup and "|cff40ff40in your group – Passage to them|r"
                 or (a and a.reply) and ("|cffffffff\"" .. a.reply .. "\"|r")
                 or a and ("asked " .. Ago(a.at))
-                or (e.area and ((e.inTown and "|cffffd100" or "|cff9d9d9d") .. e.area .. "|r"))
+                or (e.area and ((e.inTown and inTownC or "|cff9d9d9d") .. e.area .. "|r"))
                 or (e.guild and ("<" .. e.guild .. ">") or ""))
             r.ask:SetShown(not a and not inGroup)
             r.map:SetShown(inGroup and true or false)
@@ -863,7 +871,9 @@ local function FillTowns(m)
                 nh = nh + 1
                 local h = m.heads[nh]
                 if not h then
-                    h = m:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+                    h = m:CreateFontString(nil, "OVERLAY")
+                    h:SetFontObject(ns.FontObj("GameFontNormalSmall"))
+                    h.wxFont = true
                     h:SetTextColor(A[1], A[2], A[3])
                     m.heads[nh] = h
                 end
@@ -876,11 +886,12 @@ local function FillTowns(m)
                 if not r then
                     r = CreateFrame("Button", nil, m)
                     r:SetSize(COL_W - 6, RH)
-                    local hl = r:CreateTexture(nil, "HIGHLIGHT")
-                    hl:SetAllPoints()
-                    hl:SetTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight")
-                    hl:SetBlendMode("ADD")
-                    r.words = r:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+                    ns.RoundBox(r, 4, "HIGHLIGHT"):Fill(1, 1, 1, 0.05)   -- (under the mouse)
+                    r.sel = ns.RoundBox(r, 4)   -- (the town picked now: the accent, faint)
+                    r.sel:Fill(A[1], A[2], A[3], 0.13)
+                    r.words = r:CreateFontString(nil, "OVERLAY")
+                    r.words:SetFontObject(ns.FontObj("GameFontHighlightSmall"))
+                    r.words.wxFont = true
                     r.words:SetPoint("LEFT", r, "LEFT", 6, 0)
                     r.words:SetPoint("RIGHT", r, "RIGHT", -4, 0)
                     r.words:SetJustifyH("LEFT")
@@ -890,7 +901,8 @@ local function FillTowns(m)
                 end
                 r.town = t[1]
                 first = first or t[1]
-                r.words:SetText((t[1] == cur and "|cffffd100> " or "|cffffffff") .. t[1] .. "|r"
+                r.sel:SetShown(t[1] == cur)
+                r.words:SetText("|cffffffff" .. t[1] .. "|r"
                     .. (t[1] ~= t[2] and ("  |cff8a8a8a" .. t[2] .. "|r") or "")
                     .. ((not t.city and not t[3]) and "  |cff7fbfff·|r" or ""))
                 r:ClearAllPoints(); r:SetPoint("TOPLEFT", m, "TOPLEFT", x, y)
@@ -972,14 +984,19 @@ local function Build()
     K.Window(win, "Liminal Passage")
     tinsert(UISpecialFrames, "WatchXLiminal")   -- (Esc closes it)
     K.CloseX(win)
-    local lab = win:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    local lab = win:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
     lab:SetPoint("TOPLEFT", win, "TOPLEFT", 18, -44)
     lab:SetText("Where to")
-    win.dest = K.Button(win, "", 226, 22, function(self) L.TownMenu(self) end)
+    win.dest = K.Button(win, "Pick a town", 226, 22, function(self) L.TownMenu(self) end)
     win.dest:SetPoint("LEFT", lab, "RIGHT", 10, 0)
+    if ns.DropLook then   -- (a choice: a field with its arrow, the town on the left)
+        ns.DropLook(win.dest)
+        local fs = win.dest:GetFontString()
+        if fs then fs:ClearAllPoints(); fs:SetPoint("LEFT", win.dest, "LEFT", 10, 0); fs:SetJustifyH("LEFT") end
+    end
     win.search = K.Button(win, "Search", 90, 22, function() L.Search() end)
     win.search:SetPoint("LEFT", win.dest, "RIGHT", 6, 0)
-    win.search:SetScript("OnEnter", function(self) K.Tip(self, "Search", "Finds who's in that zone now with the game's /who. One click a search, a few seconds apart. Players in the town itself come first, in gold.") end)
+    win.search:SetScript("OnEnter", function(self) K.Tip(self, "Search", "Finds who's in that zone now with the game's /who. One click a search, a few seconds apart. Players in the town itself come first.") end)
     win.search:SetScript("OnLeave", GameTooltip_Hide)
     win.state = win:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     win.state:SetPoint("TOPLEFT", win, "TOPLEFT", 18, -74)
@@ -988,7 +1005,7 @@ local function Build()
     win.state:SetWordWrap(false)
     local line = win:CreateTexture(nil, "ARTWORK")
     line:SetHeight(1)
-    line:SetColorTexture(K.EDGE[1], K.EDGE[2], K.EDGE[3], 0.35)
+    line:SetColorTexture(ns.C.line[1], ns.C.line[2], ns.C.line[3], 1)
     line:SetPoint("TOPLEFT", win, "TOPLEFT", 18, -94)
     line:SetPoint("TOPRIGHT", win, "TOPLEFT", W - 18, -94)
     win.empty = win:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
@@ -1048,7 +1065,7 @@ local function Build()
     win.foot:SetWidth(W - 36)
     win.foot:SetJustifyH("LEFT")
     win.foot:SetWordWrap(false)
-    win.foot:SetTextColor(0.8, 0.8, 0.8)
+    win.foot:SetTextColor(ns.C.muted[1], ns.C.muted[2], ns.C.muted[3])
     win:EnableMouseWheel(true)
     win:SetScript("OnMouseWheel", function(_, d) offset = offset - d * 3; L.Paint() end)
     BuildChat()

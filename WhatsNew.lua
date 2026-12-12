@@ -10,6 +10,8 @@ local db = function() return ns.db end
 
 local NEWS = {   -- newest first
     { v = "2.52.6", items = {
+        { "A new look", "WatchX has a new, cleaner look. Its windows are dark slate with round corners and the Inter font, and switches take the place of the old ON and OFF buttons. On every settings page the switch, list or button sits on the right of its row, with what it does under the name. The Enemies window and list, the chat, the planner, the journal, the portal button and the setup guide all match. Your look (Gold, Silver or Dark) now picks the accent colour.",
+          "Interface\\Icons\\Spell_Holy_MindVision", function() if ns.OpenWindow then ns.OpenWindow("main") end end },
         { "Lighter in big fights", "WatchX does much less work in a battleground now. Nameplates are only redrawn when something on them changes, and an enemy seen many times a second is looked up just once. The gear buttons repaint once however often your bag cooldowns change, and the ranged mob marks rest in battlegrounds.",
           "Interface\\Icons\\INV_Misc_PocketWatch_01", function() if ns.OpenWindow then ns.OpenWindow("main") end end },
         { "Easier settings", "The PvP pages now come right after the general ones, and Guild and Chat share one group. Every part with a page of its own has a Settings » button by its switch, and you set up your phone on Alerts & scan next to its alerts. Long hints wrap instead of being cut off, and What's new scrolls when there's a lot in it. Every hint and every line WatchX writes in the chat was checked against what it really does and written more plainly.",
@@ -557,15 +559,21 @@ local function Row(i)
     if r then return r end
     r = CreateFrame("Frame", nil, nw.body)
     r:SetSize(W - 56, 46)
-    r.box = ns.KBField(CreateFrame("Frame", nil, r))
+    r.box = CreateFrame("Frame", nil, r)   -- (the icon on a small card)
+    ns.Panel(r.box, 6, ns.C.card, ns.C.line)
     r.box:SetSize(36, 36)
     r.box:SetPoint("TOPLEFT", r, "TOPLEFT", 0, 0)
     r.icon = r.box:CreateTexture(nil, "ARTWORK")
     r.icon:SetPoint("TOPLEFT", 3, -3); r.icon:SetPoint("BOTTOMRIGHT", -3, 3)
-    r.name = r:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    -- its name, and what it is under it (rows made while it's open: in the look's fonts from the start)
+    r.name = r:CreateFontString(nil, "OVERLAY")
+    ns.Font(r.name, "semibold", 13)
+    r.name:SetTextColor(ns.C.text[1], ns.C.text[2], ns.C.text[3])
     r.name:SetPoint("TOPLEFT", r.box, "TOPRIGHT", 10, -1)
     r.name:SetJustifyH("LEFT")
-    r.text = r:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    r.text = r:CreateFontString(nil, "OVERLAY")
+    r.text:SetFontObject(ns.FontObj("GameFontDisableSmall"))
+    r.name.wxFont, r.text.wxFont = true, true
     r.text:SetPoint("TOPLEFT", r.name, "BOTTOMLEFT", 0, -4)
     r.text:SetWidth(W - 56 - 46 - 80)
     r.text:SetJustifyH("LEFT")
@@ -582,7 +590,12 @@ local function Fill(list)
     for _, hd in ipairs(nw.heads) do hd:Hide() end
     for vi, ver in ipairs(list) do
         if #list > 1 then
-            local hd = nw.heads[vi] or nw.body:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+            local hd = nw.heads[vi]
+            if not hd then
+                hd = nw.body:CreateFontString(nil, "OVERLAY")
+                hd:SetFontObject(ns.FontObj("GameFontNormalSmall"))
+                hd.wxFont = true
+            end
             nw.heads[vi] = hd
             hd:ClearAllPoints()
             hd:SetPoint("TOPLEFT", nw.body, "TOPLEFT", 2, y)

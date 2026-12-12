@@ -411,6 +411,9 @@ local function AskBox()
     K.Window(ask, "Restock")
     K.CloseX(ask, function() ns.Safe("restock", R.NotNow) end)
     ask.lines = {}
+    ask.sep = ask:CreateTexture(nil, "ARTWORK")   -- (a thin line over the total)
+    ask.sep:SetColorTexture(ns.C.line[1], ns.C.line[2], ns.C.line[3], 1)
+    ask.sep:SetHeight(1)
     ask.total = ask:CreateFontString(nil, "OVERLAY", "GameFontNormal")
     ask.totalVal = ask:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
     ask.note = ask:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
@@ -434,9 +437,11 @@ function R.Ask(plan, cost, short)
             l.icon = f:CreateTexture(nil, "ARTWORK")
             l.icon:SetSize(18, 18)
             l.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-            l.text = f:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+            l.text = f:CreateFontString(nil, "OVERLAY")
+            l.text:SetFontObject(ns.FontObj("GameFontHighlight"))
             l.text:SetWidth(170); l.text:SetJustifyH("LEFT"); l.text:SetWordWrap(false)
-            l.price = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+            l.price = f:CreateFontString(nil, "OVERLAY")
+            l.price:SetFontObject(ns.FontObj("GameFontHighlightSmall"))
             l.price:SetJustifyH("RIGHT")
             f.lines[i] = l
         end
@@ -450,6 +455,8 @@ function R.Ask(plan, cost, short)
         y = y - 22
     end
     for i = #plan + 1, #f.lines do local l = f.lines[i]; l.icon:Hide(); l.text:Hide(); l.price:Hide() end
+    y = y - 4
+    f.sep:ClearAllPoints(); f.sep:SetPoint("TOPLEFT", f, "TOPLEFT", 18, y + 3); f.sep:SetPoint("TOPRIGHT", f, "TOPRIGHT", -18, y + 3)
     y = y - 4
     f.total:ClearAllPoints(); f.total:SetPoint("TOPLEFT", f, "TOPLEFT", 18, y)
     f.total:SetText("Total")
@@ -558,8 +565,8 @@ function R.ShowOpenPoisons()
         open:SetAttribute("useOnKeyDown", false)
         open:SetAttribute("type", "macro")
         if ns.StyleButton then ns.StyleButton(open) end
-        open:SetNormalFontObject("GameFontNormal")
-        open:SetHighlightFontObject("GameFontHighlight")
+        open:SetNormalFontObject(ns.FontObj and ns.FontObj("GameFontNormal") or "GameFontNormal")
+        open:SetHighlightFontObject(ns.FontObj and ns.FontObj("GameFontHighlight") or "GameFontHighlight")
         open:SetText("Make your poisons  |cff999999»|r")
         open:SetScript("OnEnter", function(self)
             GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
@@ -691,7 +698,6 @@ end)
 -- ---------------------------------------------------------------- its page in the settings
 function ns.BuildRestockSettings()
     local K = ns.Kit
-    local EDGE = K.EDGE
     local page = CreateFrame("Frame", "WatchXRestockOptions", UIParent)
     page:Hide()
     page:SetSize(640, 400)
@@ -717,10 +723,6 @@ function ns.BuildRestockSettings()
     page.ask = askCb
     y = y - askH
     -- Spend at most: gold a visit
-    local sl = page:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-    sl:SetPoint("TOPLEFT", page, "TOPLEFT", L + 4, y - 4)
-    sl:SetText("Spend at most")
-    local sv = page:CreateFontString(nil, "OVERLAY", "GameFontNormal")
     local function goMax(dv)
         local cur = tonumber(Opt("restockMax")) or 20
         local at = dv > 0 and cur or cur - 1   -- (5 at a time to 50, then 10 to 100, then 50)
@@ -728,47 +730,46 @@ function ns.BuildRestockSettings()
         db().restockMax = math.max(5, math.min(500, cur + dv * step))
         R.Paint()
     end
-    page.maxMinus = K.Button(page, "-", 24, 20, function() goMax(-1) end)
-    page.maxMinus:SetPoint("TOPLEFT", page, "TOPLEFT", 220, y - 1)
-    sv:SetPoint("LEFT", page.maxMinus, "RIGHT", 2, 0)
-    sv:SetWidth(60)
-    page.maxPlus = K.Button(page, "+", 24, 20, function() goMax(1) end)
-    page.maxPlus:SetPoint("LEFT", sv, "RIGHT", 2, 0)
-    local sh = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-    sh:SetPoint("LEFT", page.maxPlus, "RIGHT", 10, 0)
-    sh:SetText("5 to 500 gold a visit, default 20")
-    page.maxVal = sv
-    y = y - 34
+    local right, _, maxH, cy = ns.CtrlRow(page, L - 4, y + 2, "Spend at most", "5 to 500 gold a visit, default 20", 108)
+    local st = ns.Stepper(page, goMax)
+    st:SetPoint("TOPRIGHT", page, "TOPLEFT", right, cy)
+    local sv = st.val
+    page.maxMinus, page.maxPlus, page.maxVal = st.minus, st.plus, sv
+    y = y - maxH - 6
     local top = y
 
     -- the rows: drawn again on each change – a pool of them
     local rows, heads = {}, {}
+    -- a row: its icon, name and what it's for under it on the left, how many you have, then the max to step on the
+    -- right (ending where the switches do)
     local function Row(i)
         if rows[i] then return rows[i] end
         local r = CreateFrame("Frame", nil, page)
-        r:SetSize(600, 24)
+        r:SetSize(596, 40)
         r.icon = r:CreateTexture(nil, "ARTWORK")
-        r.icon:SetSize(20, 20)
+        r.icon:SetSize(22, 22)
         r.icon:SetPoint("LEFT", r, "LEFT", 4, 0)
         r.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-        r.name = r:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-        r.name:SetPoint("LEFT", r.icon, "RIGHT", 8, 0)
-        r.name:SetWidth(160); r.name:SetJustifyH("LEFT"); r.name:SetWordWrap(false)
-        r.use = r:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-        r.use:SetPoint("LEFT", r.name, "RIGHT", 4, 0)
-        r.use:SetWidth(176); r.use:SetJustifyH("LEFT"); r.use:SetWordWrap(false)
-        r.minus = K.Button(r, "-", 24, 20, function() if r.go then r.go(-1) end end)
-        r.minus:SetPoint("LEFT", r, "LEFT", 378, 0)
-        r.val = r:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-        r.val:SetPoint("LEFT", r.minus, "RIGHT", 2, 0)
-        r.val:SetWidth(40)
-        r.plus = K.Button(r, "+", 24, 20, function() if r.go then r.go(1) end end)
-        r.plus:SetPoint("LEFT", r.val, "RIGHT", 2, 0)
-        r.have = r:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-        r.have:SetPoint("LEFT", r.plus, "RIGHT", 8, 0)
-        r.have:SetWidth(96); r.have:SetJustifyH("LEFT"); r.have:SetWordWrap(false)
-        r.del = K.Button(r, "x", 22, 20, function() if r.remove then r.remove() end end)
-        r.del:SetPoint("LEFT", r.have, "RIGHT", 2, 0)
+        r.name = r:CreateFontString(nil, "OVERLAY")
+        r.name:SetFontObject(ns.FontObj("GameFontHighlight"))
+        r.name:SetWidth(300); r.name:SetJustifyH("LEFT"); r.name:SetWordWrap(false)
+        r.use = r:CreateFontString(nil, "OVERLAY")
+        r.use:SetFontObject(ns.FontObj("GameFontDisableSmall"))
+        r.use:SetPoint("TOPLEFT", r.name, "BOTTOMLEFT", 0, -3)
+        r.use:SetWidth(300); r.use:SetJustifyH("LEFT"); r.use:SetWordWrap(false)
+        local st = ns.Stepper(r, function(d) if r.go then r.go(d) end end)
+        st:SetPoint("RIGHT", r, "RIGHT", 0, 0)
+        r.step, r.minus, r.plus, r.val = st, st.minus, st.plus, st.val
+        r.del = K.Button(r, "x", 24, 24, function() if r.remove then r.remove() end end)
+        r.del:SetPoint("RIGHT", st, "LEFT", -8, 0)
+        local dfs = r.del.GetFontString and r.del:GetFontString()
+        if dfs then dfs:SetAlpha(0) end   -- (its text kept for a test or a macro: the cross shows)
+        local x = ns.Icon(r.del, "close", 10, ns.C.muted, "OVERLAY")
+        x:SetPoint("CENTER", r.del, "CENTER", 0, 0)
+        r.have = r:CreateFontString(nil, "OVERLAY")
+        r.have:SetFontObject(ns.FontObj("GameFontDisableSmall"))
+        r.have:SetPoint("RIGHT", st, "LEFT", -44, 0)
+        r.have:SetWidth(96); r.have:SetJustifyH("RIGHT"); r.have:SetWordWrap(false)
         r:EnableMouse(true)
         r:SetScript("OnEnter", function(self) if self.tip then K.Tip(self, unpack(self.tip)) end end)
         r:SetScript("OnLeave", GameTooltip_Hide)
@@ -779,12 +780,15 @@ function ns.BuildRestockSettings()
         local h = heads[k]
         if not h then
             h = ns.SectionHead(page)
-            h.hint = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+            h.hint = page:CreateFontString(nil, "OVERLAY")
+            h.hint:SetFontObject(ns.FontObj("GameFontDisableSmall"))
             h.hint:SetPoint("LEFT", h, "RIGHT", 10, 0)
-            h.max = page:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")   -- (over the numbers)
-            h.max:SetPoint("LEFT", h, "LEFT", 378 + 26, 0)
-            h.max:SetWidth(40)
-            h.max:SetTextColor(EDGE[1], EDGE[2], EDGE[3])
+            h.max = page:CreateFontString(nil, "OVERLAY")   -- (over the numbers: a column's head)
+            ns.Font(h.max, "semibold", 11)
+            h.max.wxFont = true
+            h.max:SetPoint("LEFT", h, "LEFT", 484, 0)
+            h.max:SetWidth(108); h.max:SetJustifyH("CENTER")
+            h.max:SetTextColor(ns.C.muted[1], ns.C.muted[2], ns.C.muted[3])
             h.max:SetText("MAX")
             heads[k] = h
         end
@@ -794,11 +798,16 @@ function ns.BuildRestockSettings()
     end
     -- the drop box: an item from your bags or a vendor's window, dropped here – one of your own
     local drop = CreateFrame("Button", nil, page)
-    drop:SetSize(300, 26)
-    K.Flat(drop, 0.5)
-    drop.text = drop:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    drop.text:SetPoint("CENTER")
-    drop.text:SetText("+  Drop an item here to restock it too")
+    drop:SetSize(300, 30)
+    ns.Panel(drop, 6, ns.C.field, ns.C.fieldEdge)
+    local dhl = ns.RoundBox(drop, 6, "HIGHLIGHT")
+    dhl:Fill(1, 1, 1, 0.05)
+    drop.text = drop:CreateFontString(nil, "OVERLAY")
+    drop.text:SetFontObject(ns.FontObj("GameFontDisableSmall"))
+    drop.text:SetPoint("CENTER", drop, "CENTER", 9, 0)
+    drop.text:SetText("Drop an item here to restock it too")
+    local plus = ns.Icon(drop, "plus", 12, ns.C.muted, "OVERLAY")
+    plus:SetPoint("RIGHT", drop.text, "LEFT", -8, 0)
     drop:SetScript("OnReceiveDrag", function() ns.Safe("restock", R.AddCursor) end)
     drop:SetScript("OnClick", function() if GetCursorInfo() then ns.Safe("restock", R.AddCursor) end end)
     drop:SetScript("OnEnter", function(self)
@@ -807,12 +816,24 @@ function ns.BuildRestockSettings()
     end)
     drop:SetScript("OnLeave", GameTooltip_Hide)
     page.drop = drop
-    local note = page:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    note:SetWidth(600)
+    local note = page:CreateFontString(nil, "OVERLAY")
+    note:SetFontObject(ns.FontObj("GameFontDisableSmall"))
+    note:SetWidth(588)
     note:SetJustifyH("LEFT")
     note:SetSpacing(3)
 
     local function Step(want) return want >= 20 and 5 or 1 end
+    local function Acc(t)   -- (a few words in the look's accent)
+        local A = ns.C.accent
+        return ("|cff%02x%02x%02x"):format(math.floor(A[1] * 255), math.floor(A[2] * 255), math.floor(A[3] * 255)) .. t .. "|r"
+    end
+    local function Fit(r, two)   -- (a line under the name: 40 tall, none: 32)
+        r.name:ClearAllPoints()
+        if two then r.name:SetPoint("TOPLEFT", r, "TOPLEFT", 36, -4) else r.name:SetPoint("LEFT", r, "LEFT", 36, 0) end
+        r.use:SetShown(two)
+        r:SetHeight(two and 40 or 32)
+        return two and 40 or 32
+    end
     local function Have(n, want)   -- green: at your max; orange: short of it
         local c = want <= 0 and "|cff999999" or (n >= want and "|cff40ff40" or "|cffff9933")
         return c .. "you have " .. n .. "|r"
@@ -826,7 +847,7 @@ function ns.BuildRestockSettings()
         y = top
         local h = Head("class", "YOUR REAGENTS", "Bought up to the max, never more. 0 buys none")
         h:ClearAllPoints(); h:SetPoint("TOPLEFT", page, "TOPLEFT", L, y)
-        y = y - 22
+        y = y - 20
         local all = R.Rows()
         local any = false
         for _, rw in ipairs(all) do
@@ -834,10 +855,11 @@ function ns.BuildRestockSettings()
                 any = true
                 n = n + 1
                 local r = Row(n)
-                r:ClearAllPoints(); r:SetPoint("TOPLEFT", page, "TOPLEFT", L, y)
+                r:ClearAllPoints(); r:SetPoint("TOPLEFT", page, "TOPLEFT", L - 4, y)
                 r.icon:SetTexture(R.IconOf(rw.id))
                 r.name:SetText(rw.why and ("|cff999999" .. rw.name .. "|r") or rw.name)
                 r.use:SetText(rw.use .. (rw.why and (", " .. rw.why) or ""))
+                local rh = Fit(r, true)
                 r.val:SetText(rw.why and ("|cff999999" .. rw.want .. "|r") or tostring(rw.want))   -- (not bought now: all grey)
                 r.have:SetText(Have(R.Count(rw.id), rw.why and 0 or rw.want))
                 r.go = function(d) R.SetWant(rw.id, R.Want(rw.id) + d * Step(math.max(R.Want(rw.id), rw.def or 0))); R.Paint() end
@@ -845,35 +867,36 @@ function ns.BuildRestockSettings()
                 r.tip = nil
                 r.del:Hide()
                 r:Show()
-                y = y - 26
+                y = y - rh
             end
         end
         if not any then
             n = n + 1
             local r = Row(n)
-            r:ClearAllPoints(); r:SetPoint("TOPLEFT", page, "TOPLEFT", L, y)
+            r:ClearAllPoints(); r:SetPoint("TOPLEFT", page, "TOPLEFT", L - 4, y)
             r.icon:SetTexture(nil)
             r.name:SetText("|cff999999None for your class|r")
             r.use:SetText("")
             r.val:SetText(""); r.have:SetText("")
-            r.minus:Hide(); r.plus:Hide(); r.del:Hide()
+            r.step:Hide(); r.del:Hide()
             r.go, r.tip = nil, nil
             r:Show()
             r.empty = true
-            y = y - 26
+            y = y - Fit(r, false)
         end
-        y = y - 8
+        y = y - 22
         h = Head("own", "YOUR OWN ITEMS", "Anything else a vendor sells")
         h:ClearAllPoints(); h:SetPoint("TOPLEFT", page, "TOPLEFT", L, y)
-        y = y - 22
+        y = y - 20
         for _, rw in ipairs(all) do
             if rw.own then
                 n = n + 1
                 local r = Row(n)
-                r:ClearAllPoints(); r:SetPoint("TOPLEFT", page, "TOPLEFT", L, y)
+                r:ClearAllPoints(); r:SetPoint("TOPLEFT", page, "TOPLEFT", L - 4, y)
                 r.icon:SetTexture(R.IconOf(rw.id))
                 r.name:SetText(rw.name)
                 r.use:SetText("")
+                local rh = Fit(r, false)
                 r.val:SetText(tostring(rw.want))
                 r.have:SetText(Have(R.Count(rw.id), rw.want))
                 r.go = function(d) R.SetWant(rw.id, R.Want(rw.id) + d * Step(R.Want(rw.id))); R.Paint() end
@@ -881,39 +904,43 @@ function ns.BuildRestockSettings()
                 r.tip = nil
                 r.del:Show()
                 r:Show()
-                y = y - 26
+                y = y - rh
             end
         end
-        drop:ClearAllPoints(); drop:SetPoint("TOPLEFT", page, "TOPLEFT", L + 4, y - 2)
-        y = y - 36
+        drop:ClearAllPoints(); drop:SetPoint("TOPLEFT", page, "TOPLEFT", L, y - 4)
+        y = y - 40
         local rogue = cls == "ROGUE"
         if heads.poison then heads.poison:SetShown(rogue); heads.poison.hint:SetShown(rogue); heads.poison.max:SetShown(rogue) end
         if page.poisonOn then page.poisonOn:SetShown(rogue); page.poisonOn.nameFS:SetShown(rogue); if page.poisonOn.nameFS.hint then page.poisonOn.nameFS.hint:SetShown(rogue) end end
         if rogue then
-            y = y - 4
+            y = y - 14
             h = Head("poison", "POISONS", "Bought ready-made, or made from their reagents")
             h:ClearAllPoints(); h:SetPoint("TOPLEFT", page, "TOPLEFT", L, y)
-            y = y - 22
+            y = y - 20
             if not page.poisonOn then
-                page.poisonOn = ns.SwitchRow(page, L - 4, y + 2, "Your poisons too",
+                local sw, _, swH = ns.SwitchRow(page, L - 4, y + 2, "Your poisons too",
                     "Buys them or their reagents. Then click Make your poisons by the vendor's window")
-                page.poisonOn:SetScript("OnClick", function(self) db().restockPoisons = self:GetChecked() and true or false; R.Paint() end)
+                page.poisonOn, page.poisonH = sw, swH
+                sw:SetScript("OnClick", function(self) db().restockPoisons = self:GetChecked() and true or false; R.Paint() end)
             end
-            page.poisonOn:ClearAllPoints(); page.poisonOn:SetPoint("TOPLEFT", page, "TOPLEFT", L, y - 1)
+            -- (the row moves with the lists above it: the switch on the right, its name and hint on the left)
+            page.poisonOn:ClearAllPoints(); page.poisonOn:SetPoint("TOPLEFT", page, "TOPLEFT", L - 4 + 560, y + 2 - 4)
+            page.poisonOn.nameFS:ClearAllPoints(); page.poisonOn.nameFS:SetPoint("TOPLEFT", page, "TOPLEFT", L, y + 2 - 3)
             page.poisonOn:SetChecked(Opt("restockPoisons") ~= false)
-            y = y - 40
+            y = y - page.poisonH
             local mine = R.Recipes()
             for _, p in ipairs(R.POISONS) do
                 local kind = p[1]
                 local rc = mine[kind]
                 n = n + 1
                 local r = Row(n)
-                r:ClearAllPoints(); r:SetPoint("TOPLEFT", page, "TOPLEFT", L, y)
+                r:ClearAllPoints(); r:SetPoint("TOPLEFT", page, "TOPLEFT", L - 4, y)
                 r.icon:SetTexture(rc and rc.icon or ("Interface\\Icons\\" .. (R.POISON_ICON[kind] or "INV_Misc_QuestionMark")))
                 r.name:SetText(rc and rc.name or ("|cff999999" .. kind .. "|r"))   -- (the rank it's made with)
                 local t = {}
                 for _, g in ipairs(rc and rc.need or {}) do t[#t + 1] = g.per .. " " .. tostring(g.name) end
                 r.use:SetText(rc and ((rc.lvl and rc.lvl > 1 and ("level " .. rc.lvl .. ", ") or "") .. table.concat(t, ", ")) or "Ready-made, or open your Poisons")
+                local rh = Fit(r, true)
                 r.tip = rc and { rc.name, "The best rank of " .. kind .. " you've learnt" .. (rc.lvl and rc.lvl > 1 and (", for level " .. rc.lvl) or "") .. ".",
                     "Each one takes " .. table.concat(t, ", ") .. ".",
                     "|cff999999Learnt a new rank? Open your Poisons once and WatchX makes that one from then on.|r" }
@@ -925,21 +952,22 @@ function ns.BuildRestockSettings()
                 r.remove = nil
                 r.del:Hide()
                 r:Show()
-                y = y - 26
+                y = y - rh
             end
         end
-        for i = 1, n do local r = rows[i]; if not r.empty then r.minus:SetShown(r.go ~= nil); r.plus:SetShown(r.go ~= nil) end; r.empty = nil end
+        for i = 1, n do local r = rows[i]; if not r.empty then r.step:SetShown(r.go ~= nil) end; r.empty = nil end
         for i = n + 1, #rows do rows[i]:Hide() end
         y = y - 10
-        note:ClearAllPoints(); note:SetPoint("TOPLEFT", page, "TOPLEFT", L + 4, y)
-        note:SetText("|cffffd100At a vendor|r WatchX buys what you're short of that it sells, up to your max and never more. With Ask first on, "
+        note:ClearAllPoints(); note:SetPoint("TOPLEFT", page, "TOPLEFT", L, y)
+        note:SetText(Acc("At a vendor") .. " WatchX buys what you're short of that it sells, up to your max and never more. With Ask first on, "
             .. "you see the list and the total and click Buy. It buys a stack at a time and tells you what it bought. Once a visit, "
-            .. "or type |cffffd100/wx restock now|r there to go again.\n|cff999999Grey ones aren't for your level yet, or a better one is bought instead.|r"
-            .. (rogue and "\n|cffffd100Your poisons|r are read each time you open your Poisons, and WatchX makes your best rank of each, the one named "
-                .. "in the list. At a vendor it buys their reagents. Then |cffffd100Make your poisons|r under the vendor's window opens your Poisons, "
-                .. "and |cffffd100Make|r there makes each kind." or ""))
+            .. "or type " .. Acc("/wx restock now") .. " there to go again.\nGrey ones aren't for your level yet, or a better one is bought instead."
+            .. (rogue and ("\n" .. Acc("Your poisons") .. " are read each time you open your Poisons, and WatchX makes your best rank of each, the one named "
+                .. "in the list. At a vendor it buys their reagents. Then " .. Acc("Make your poisons") .. " under the vendor's window opens your Poisons, "
+                .. "and " .. Acc("Make") .. " there makes each kind.") or ""))
         y = y - (rogue and 110 or 70)
         page.contentH = -y + 20
+        if ns.PageCards then ns.PageCards(page) end   -- (the rows moved: the cards with them)
     end
     R.paintPage = function() if page:IsShown() then R.Paint() end end
     page:SetScript("OnShow", function() ns.Safe("restock", R.Paint) end)

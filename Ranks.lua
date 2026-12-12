@@ -353,31 +353,33 @@ local function Row(i)
     local r = win.rows[i]
     if r then return r end
     r = CreateFrame("Frame", nil, win)
-    r:SetSize(win:GetWidth() - 36, 32)
+    r:SetSize(win:GetWidth() - 36, 36)
     r.icon = r:CreateTexture(nil, "ARTWORK")
     r.icon:SetSize(26, 26)
     r.icon:SetPoint("LEFT", r, "LEFT", 2, 0)
     r.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-    r.text = r:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    r.text = r:CreateFontString(nil, "OVERLAY")
+    r.text:SetFontObject(ns.FontObj("GameFontHighlight"))
     r.text:SetPoint("LEFT", r, "LEFT", 36, 7)
     r.text:SetPoint("RIGHT", r, "RIGHT", -120, 7)
     r.text:SetJustifyH("LEFT")
     r.text:SetWordWrap(false)
     -- where the button is (it may be on a bar you've hidden, or a page you don't use)
-    r.where = r:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    r.where = r:CreateFontString(nil, "OVERLAY")
+    r.where:SetFontObject(ns.FontObj("GameFontDisableSmall"))
     r.where:SetPoint("LEFT", r, "LEFT", 36, -8)
     r.where:SetPoint("RIGHT", r, "RIGHT", -120, -8)
     r.where:SetJustifyH("LEFT")
     r.where:SetWordWrap(false)
-    r.no = K.Button(r, "No", 52, 20, function() if r.e then No(r.e) end end)
+    r.no = K.Button(r, "No", 56, 24, function() if r.e then No(r.e) end end)
     r.no:SetPoint("RIGHT", r, "RIGHT", 0, 0)
     r.no:SetScript("OnEnter", function(self)
         K.Tip(self, "No, keep this rank", "For a rank you use on purpose. WatchX won't ask about it again on this character.",
             "|cffaaaaaaSettings > Spell ranks lists the ones you kept, so you can be asked again.|r")
     end)
     r.no:SetScript("OnLeave", GameTooltip_Hide)
-    r.yes = K.Button(r, "Yes", 52, 20, function() if r.e then Yes(r.e) end end)
-    r.yes:SetPoint("RIGHT", r.no, "LEFT", -6, 0)
+    r.yes = K.Button(r, "Yes", 56, 24, function() if r.e then Yes(r.e) end end)
+    r.yes:SetPoint("RIGHT", r.no, "LEFT", -8, 0)
     r.yes:SetScript("OnEnter", function(self)
         K.Tip(self, "Yes, use the new rank", "Puts " .. (r.e and RankText(r.e.newRank) or "the new rank") .. " on "
             .. ((r.e and #r.e.slots > 1) and ("these " .. #r.e.slots .. " buttons") or "this button") .. ", in the same place with the same key.")
@@ -389,7 +391,7 @@ local function Row(i)
         GameTooltip:SetOwner(self, "ANCHOR_LEFT")
         if not pcall(GameTooltip.SetSpellByID, GameTooltip, self.e.newID) then GameTooltip:SetText(self.e.name) end
         GameTooltip:AddLine(" ")
-        GameTooltip:AddLine(RankText(self.e.rank) .. " is on:", 1, 0.82, 0)
+        GameTooltip:AddLine(RankText(self.e.rank) .. " is on:", ns.C.accent[1], ns.C.accent[2], ns.C.accent[3])
         for _, slot in ipairs(self.e.slots) do GameTooltip:AddLine(S.Where(slot), 1, 1, 1) end
         GameTooltip:Show()
     end)
@@ -415,10 +417,10 @@ local function Build()
     K.Window(f, "New spell ranks")
     tinsert(UISpecialFrames, "WatchXRanks")
     K.CloseX(f)
-    f.sub = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    f.sub = f:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")   -- (in the look's grey, under the title)
     f.sub:SetPoint("TOPLEFT", f, "TOPLEFT", 18, -40)
     f.sub:SetText("These buttons have a lower rank than you know. Put the new one there?")
-    f.sub:SetTextColor(ns.Tone(0.85, 0.82, 0.75))   -- (warm in Forever's gold, grey in Classic Era's silver)
+    f.sub:SetTextColor(ns.C.muted[1], ns.C.muted[2], ns.C.muted[3])
     f.rows = {}
     f.more = f:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     f.note = f:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
@@ -451,11 +453,13 @@ function S.Fill()
         local r = Row(i)
         r:ClearAllPoints()
         r:SetPoint("TOPLEFT", win, "TOPLEFT", 18, y)
-        y = y - 36
+        y = y - 40
         r.e = e
         r.icon:SetTexture(S.Icon(e.newID))
-        local where = #e.slots > 1 and ("  |cff9d9d9d(" .. #e.slots .. " buttons)|r") or ""
-        r.text:SetText(e.name .. "   |cff9d9d9d" .. RankText(e.rank) .. "|r  ›  |cffffd100" .. RankText(e.newRank) .. "|r" .. where)
+        local where = #e.slots > 1 and ("  |cff98a1ac(" .. #e.slots .. " buttons)|r") or ""
+        local A = ns.C.accent
+        r.text:SetText(e.name .. "   |cff98a1ac" .. RankText(e.rank) .. "|r  ›  " .. ("|cff%02x%02x%02x"):format(math.floor(A[1] * 255),
+            math.floor(A[2] * 255), math.floor(A[3] * 255)) .. RankText(e.newRank) .. "|r" .. where)
         r.where:SetText(S.WhereList(e.slots))
         r:Show()
     end
@@ -463,7 +467,7 @@ function S.Fill()
     win.more:ClearAllPoints()
     win.more:SetPoint("TOPLEFT", win, "TOPLEFT", 52, y - 2)
     win.more:SetText(more > 0 and ("+" .. more .. " more – Update all takes them too") or "")
-    win:SetHeight(-y + (more > 0 and 18 or 0) + 82)
+    win:SetHeight(-y + (more > 0 and 18 or 0) + 96)
     win.all:SetText(#current > 1 and ("Update all " .. #current) or "Update")
 end
 
@@ -605,7 +609,6 @@ end
 -- ---------------------------------------------------------------- Settings > Spell ranks
 function ns.BuildRankSettings()
     local K = ns.Kit
-    local EDGE = K.EDGE
     local page = CreateFrame("Frame", "WatchXRankOptions", UIParent)
     page:Hide()
     local L = 20
@@ -622,31 +625,32 @@ function ns.BuildRankSettings()
         db().rankCheck = self:GetChecked() and true or false
         if db().rankCheck then S.Check("learn") end   -- (as the WatchX page's switch: a look at once)
     end)
-    y = y - rowH - 6
-    local now = K.Button(page, "Check now", 110, 22, function() S.Check("manual") end)
-    now:SetPoint("TOPLEFT", page, "TOPLEFT", L + 4, y)
-    local nh = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-    nh:SetPoint("LEFT", now, "RIGHT", 10, 0)
-    nh:SetText("Or type /wx spells, or /wx spells why to see what it reads on your bars")
-    y = y - 40
-    local head = ns.SectionHead(page, L, y, "RANKS YOU SAID NO TO  |cff999999(this character)|r")
+    y = y - rowH
+    do
+        local right, _, nowH, cy = ns.CtrlRow(page, L - 4, y + 2, "Check now",
+            "Or type /wx spells, or /wx spells why to see what it reads on your bars", 110)
+        local now = K.Button(page, "Check now", 110, 26, function() S.Check("manual") end)
+        now:SetPoint("TOPRIGHT", page, "TOPLEFT", right, cy)
+        y = y - nowH - 14
+    end
+    ns.SectionHead(page, L, y, "RANKS YOU SAID NO TO  |cff98a1ac(this character)|r")
     y = y - 24
     local listTop = y
     local rows, empty = {}, page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-    empty:SetPoint("TOPLEFT", page, "TOPLEFT", L + 4, listTop - 4)
+    empty:SetPoint("TOPLEFT", page, "TOPLEFT", L, listTop - 4)
     empty:SetText("None yet. Say No to a new rank and it's listed here.")
-    local again = K.Button(page, "Ask again for all", 140, 22, function()
+    local again = K.Button(page, "Ask again for all", 150, 26, function()
         wipe(S.Kept())
         wipe(seen)
         ns.RefreshRankPage()
         Say("WatchX will ask about all those spell ranks again.")
     end)
-    local help = page:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    help:SetWidth(600)
+    local helpHead = ns.SectionHead(page, nil, nil, "HOW IT DECIDES")
+    local help = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    help:SetWidth(588)
     help:SetJustifyH("LEFT")
     help:SetSpacing(4)
     help:SetText(table.concat({
-        "|cffffd100HOW IT DECIDES|r",
         "After you learn a new rank (it waits until you close the trainer) and once after you log in, WatchX checks the "
             .. "spells on your action bars against the highest rank you know of each.",
         "If the highest rank is already on a bar, nothing is asked. Lower ranks of it on your bars are taken as on purpose, "
@@ -671,16 +675,18 @@ function ns.BuildRankSettings()
         local yy = listTop
         for i, id in ipairs(ids) do
             local r = rows[i]
-            if not r then
+            if not r then   -- (a row: the spell on the left, Ask again where the switches end)
                 r = CreateFrame("Frame", nil, page)
-                r:SetSize(420, 26)
+                r:SetSize(596, 30)
                 r.icon = r:CreateTexture(nil, "ARTWORK")
-                r.icon:SetSize(20, 20)
-                r.icon:SetPoint("LEFT", r, "LEFT", 0, 0)
+                r.icon:SetSize(22, 22)
+                r.icon:SetPoint("LEFT", r, "LEFT", 4, 0)
                 r.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-                r.text = r:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-                r.text:SetPoint("LEFT", r, "LEFT", 28, 0)
-                r.btn = K.Button(r, "Ask again", 90, 20, function()
+                r.text = r:CreateFontString(nil, "OVERLAY")
+                r.text:SetFontObject(ns.FontObj("GameFontHighlight"))
+                r.text:SetPoint("LEFT", r, "LEFT", 36, 0)
+                r.text:SetWidth(440); r.text:SetJustifyH("LEFT"); r.text:SetWordWrap(false)
+                r.btn = K.Button(r, "Ask again", 100, 24, function()
                     S.Kept()[r.id] = nil
                     for k in pairs(seen) do if k:find("^" .. r.id .. ">") then seen[k] = nil end end
                     ns.RefreshRankPage()
@@ -692,19 +698,23 @@ function ns.BuildRankSettings()
             r.icon:SetTexture(S.Icon(id))
             r.text:SetText(label(id))
             r:ClearAllPoints()
-            r:SetPoint("TOPLEFT", page, "TOPLEFT", L + 4, yy)
+            r:SetPoint("TOPLEFT", page, "TOPLEFT", L - 4, yy)
             r:Show()
-            yy = yy - 28
+            yy = yy - 30
         end
         empty:SetShown(#ids == 0)
         if #ids == 0 then yy = yy - 22 end
         again:ClearAllPoints()
-        again:SetPoint("TOPLEFT", page, "TOPLEFT", L + 4, yy - 6)
+        again:SetPoint("TOPRIGHT", page, "TOPLEFT", L + 592, yy - 4)
         again:SetShown(#ids > 1)
+        yy = yy - (#ids > 1 and 40 or 8) - 14
+        helpHead:ClearAllPoints()
+        helpHead:SetPoint("TOPLEFT", page, "TOPLEFT", L, yy)
         help:ClearAllPoints()
-        help:SetPoint("TOPLEFT", page, "TOPLEFT", L + 4, yy - (#ids > 1 and 44 or 10))
-        page.contentH = -yy + 240
+        help:SetPoint("TOPLEFT", page, "TOPLEFT", L, yy - 22)
+        page.contentH = -yy + 22 + math.max(170, tonumber(help:GetStringHeight()) or 0) + 24
         if page:GetHeight() < page.contentH then page:SetHeight(page.contentH) end   -- (grown: it scrolls that far now)
+        if ns.PageCards then ns.PageCards(page) end   -- (the list grew or shrank: the cards with it)
     end
     page:SetScript("OnShow", ns.RefreshRankPage)
     page.contentH = 700   -- (the list can grow: room for it)

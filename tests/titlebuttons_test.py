@@ -72,7 +72,7 @@ names = [str(ev('WatchXMenu.buttons[%d]:GetText()' % i)) for i in range(1, ev('#
 for want in ("PvP planner", "Killboard", "KOS", "Wanted", "Post a bounty", "Your last death", "Who's online", "Unlock bars", "Nothing here"):
     check(any(want in n for n in names), "…" + want)
 check(not any("Settings" in n for n in names), "…not the settings (always there)")
-check("|cffffd100Killboard" in str(ev('menuRow("Killboard"):GetText()')), "…the one there now marked")
+check(str(ev('NS.AccentCode()')) + "Killboard" in str(ev('menuRow("Killboard"):GetText()')), "…the one there now marked (in the look's accent)")
 ex('pick("Wanted")')
 check(ev('NS.TitleBtns()[2]') == "wanted" and not ev('WatchXMenu:IsShown()'), "Wanted picked: in the second place")
 check(ev(ICONS) == "banner,coin,head,gear", "…on the list at once (%s)" % ev(ICONS))

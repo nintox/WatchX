@@ -6,7 +6,12 @@
 
 local _, ns = ...
 local K = ns.Kit
-local Button, Flat = K.PanelButton, K.Flat
+local Button = K.PanelButton
+-- the look's accent as a colour code (read as it's painted)
+local function Acc()
+    local a = ns.C.accent
+    return ("|cff%02x%02x%02x"):format(a[1] * 255, a[2] * 255, a[3] * 255)
+end
 local db = function() return ns.db end
 
 -- what goes where. Caches the addon fills by itself, and the logs, are never exported.
@@ -176,16 +181,12 @@ local function Build()
     win:RegisterForDrag("LeftButton")
     win:SetScript("OnDragStart", win.StartMoving)
     win:SetScript("OnDragStop", win.StopMovingOrSizing)
-    Flat(win)
+    local title = K.Window(win, "Export / import")
     tinsert(UISpecialFrames, "WatchXExport")
-    local title = win:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
-    title:SetPoint("TOPLEFT", 14, -12)
-    title:SetText("Export / import")
     local sub = win:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     sub:SetPoint("LEFT", title, "RIGHT", 10, -1)
-    sub:SetText("All your characters. Keep it in a text file or move it to another PC")
-    local x = Button(win, "x", 22, 22, function() win:Hide() end)
-    x:SetPoint("TOPRIGHT", -8, -8)
+    sub:SetText("All your characters. Keep it in a file or move it to another PC")
+    K.CloseX(win)
     win.opts = { settings = true, enemies = true, secrets = false }
     local y = -40
     local function check(key, label, hint)
@@ -219,7 +220,7 @@ local function Build()
             win.pending = nil
             win.imp:SetText("Import")
             win.status:SetText("|cff40ff40Imported|r: " .. n.settings .. " settings, " .. n.enemies
-                .. " new players. |cffffd100Reload to use it all.|r")
+                .. " new players. " .. Acc() .. "Reload to use it all.|r")
             win.reload:Show()
             return
         end
@@ -230,7 +231,7 @@ local function Build()
         if w.enemies then parts[#parts + 1] = "enemies, KOS & bounties (added to yours)" end
         if w.secrets then parts[#parts + 1] = "|cffff8040phone links|r" end
         win.pending = t
-        win.imp:SetText("|cffffd100Yes, import|r")
+        win.imp:SetText(Acc() .. "Yes, import|r")
         win.status:SetText("From " .. (t.at and date("%d %b %Y %H:%M", t.at) or "?") .. ": " .. table.concat(parts, ", ")
             .. ". Click again to import.")
     end)
@@ -246,9 +247,13 @@ local function Build()
     local sf = CreateFrame("ScrollFrame", nil, win, "UIPanelScrollFrameTemplate")
     sf:SetPoint("TOPLEFT", 14, y - 52)
     sf:SetPoint("BOTTOMRIGHT", -32, 14)
-    local bg = win:CreateTexture(nil, "BACKGROUND", nil, 1)
-    bg:SetPoint("TOPLEFT", sf, -4, 4); bg:SetPoint("BOTTOMRIGHT", sf, 4, -4)
-    bg:SetColorTexture(0, 0, 0, 0.5)
+    local well = CreateFrame("Frame", nil, win)   -- (a field under it)
+    well:SetPoint("TOPLEFT", sf, -6, 6); well:SetPoint("BOTTOMRIGHT", sf, 6, -6)
+    local C = ns.C
+    local fb = ns.RoundBox(well, 6)
+    fb:Fill(C.field[1], C.field[2], C.field[3], 1)
+    fb:Edge(C.fieldEdge[1], C.fieldEdge[2], C.fieldEdge[3], 1)
+    sf:SetFrameLevel(well:GetFrameLevel() + 1)
     local box = CreateFrame("EditBox", nil, sf)
     box:SetMultiLine(true)
     box:SetAutoFocus(false)

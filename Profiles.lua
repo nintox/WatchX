@@ -254,7 +254,8 @@ local function Short(s) s = tostring(s or "–") return #s > 14 and (s:sub(1, 13
 function P.PaintButton(b)
     b = b or (_G.WatchXSettings and _G.WatchXSettings.prof)
     if not (b and ns.Kit) then return end
-    ns.Kit.SetText(b, "Profile: |cffffd100" .. Short(P.live) .. "|r")
+    local a = ns.C.accent
+    ns.Kit.SetText(b, ("Profile: |cff%02x%02x%02x"):format(a[1] * 255, a[2] * 255, a[3] * 255) .. Short(P.live) .. "|r")
 end
 
 function P.Tip(owner)
@@ -280,13 +281,19 @@ local function Row(m, i)
         end
     end)
     if r.RegisterForClicks then r:RegisterForClicks("LeftButtonUp", "RightButtonUp") end
+    local A = ns.C.accent
+    r.sel = ns.RoundBox(r, 4, "BACKGROUND")   -- (yours: lit in the accent)
+    r.sel:Fill(A[1], A[2], A[3], 0.13)
+    r.sel:SetShown(false)
     local fs = r:GetFontString()
     if fs then
         fs:ClearAllPoints()
         fs:SetPoint("LEFT", r, "LEFT", 6, 0)
         fs:SetPoint("RIGHT", r, "RIGHT", -118, 0)
     end
-    r.who = r:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    r.who = r:CreateFontString(nil, "OVERLAY")
+    r.who:SetFontObject(ns.FontObj("GameFontDisableSmall"))
+    r.who.wxFont = true
     r.who:SetPoint("RIGHT", r, "RIGHT", -4, 0)
     r.who:SetWidth(112)
     r.who:SetJustifyH("RIGHT")
@@ -322,11 +329,16 @@ local function BuildMenu()
     m:EnableMouse(true)
     m:SetWidth(330)
     K.Flat(m, 1)
-    m.title = m:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    -- (in the look's fonts from the start: the hint's height is read before the menu first shows)
+    m.title = m:CreateFontString(nil, "OVERLAY")
+    m.title:SetFontObject(ns.FontObj("GameFontNormalSmall"))
+    m.title.wxFont = true
     m.title:SetPoint("TOPLEFT", m, "TOPLEFT", 10, -8)
     m.title:SetText("PROFILES")
     m.title:SetTextColor(K.ACCENT[1], K.ACCENT[2], K.ACCENT[3])
-    m.hint = m:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    m.hint = m:CreateFontString(nil, "OVERLAY")
+    m.hint:SetFontObject(ns.FontObj("GameFontDisableSmall"))
+    m.hint.wxFont = true
     m.hint:SetPoint("TOPLEFT", m.title, "BOTTOMLEFT", 0, -3)
     m.hint:SetWidth(310)
     m.hint:SetJustifyH("LEFT")
@@ -363,7 +375,8 @@ function P.ToggleMenu(anchor)
     for i, name in ipairs(names) do
         local r = m.rows[i] or Row(m, i)
         r.profile = name
-        r:SetText(name == P.live and ("|cffffd100> " .. name .. "|r") or name)
+        r:SetText(name)
+        r.sel:SetShown(name == P.live)
         r.who:SetText(P.Who(name))
         r.copy:SetShown(name ~= P.live)
         r:ClearAllPoints()

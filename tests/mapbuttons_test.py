@@ -145,7 +145,8 @@ ex('%s:Hide()' % P)
 # right-click: which ones – a click moves one; Gather them all
 ex('NS.MapButtons.Menu(UIParent)')
 rows = [str(ev('WatchXMenu.buttons[%d]:GetText()' % i)) for i in range(1, int(ev('#WatchXMenu.buttons')) + 1) if ev('WatchXMenu.buttons[%d]:IsShown()' % i)]
-check(any("Alpha" in r and "ReadyCheck" in r for r in rows) and any("Gather them all" in r for r in rows), "right-click: each one ticked, Gather them all")
+TICK = str(ev('NS.PICK_TICK')).strip()   # (the menus' own tick)
+check(any("Alpha" in r and TICK in r for r in rows) and any("Gather them all" in r for r in rows), "right-click: each one ticked, Gather them all")
 ex('for i = 1, #WatchXMenu.buttons do local b = WatchXMenu.buttons[i]; if b:IsShown() and tostring(b:GetText()):find("Alpha", 1, true) then b:GetScript("OnClick")(b) break end end')
 check(ev('AlphaMinimapButton:GetParent() == Minimap'), "…a click: that one on the minimap")
 ex('NS.MapButtons.Menu(UIParent); for i = 1, #WatchXMenu.buttons do local b = WatchXMenu.buttons[i]; if b:IsShown() and tostring(b:GetText()):find("Gather", 1, true) then b:GetScript("OnClick")(b) break end end')

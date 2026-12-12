@@ -11,6 +11,10 @@ local ACCENT, Backdrop, Button, ClampScale, EDGE = K.ACCENT, K.Backdrop, K.Panel
 local Flat, FlatButton, LoadPoint, MakeLabel, SavePoint = K.Flat, K.Button, K.LoadPoint, K.MakeLabel, K.SavePoint
 local SetButtonText, SetScaleKeepTop, Tip = K.SetText, K.SetScaleKeepTop, K.Tip
 local db = function() return ns.db end
+-- the look's accent as a colour code, for a chosen one in a list (read as it's painted: the look is set by then)
+local function Hi()
+    return ("|cff%02x%02x%02x"):format(math.floor(ACCENT[1] * 255 + 0.5), math.floor(ACCENT[2] * 255 + 0.5), math.floor(ACCENT[3] * 255 + 0.5))
+end
 
 local ICON, GAP, PAD, TIME_H = 32, 8, 6, 13   -- (TIME_H: the time under each icon, like the game's buffs)
 local f, label
@@ -281,7 +285,7 @@ function ns.RebuffChoose(anchor, line)
     local items = {}
     for _, o in ipairs(opts) do
         local label = (o.label or o.name) .. (o.count and ("  |cffaaaaaax" .. o.count .. "|r") or "")
-        items[#items + 1] = { (use and o == use) and ("|cffffd100> " .. label .. "|r") or ("   " .. label), function()
+        items[#items + 1] = { (use and o == use) and (Hi() .. "> " .. label .. "|r") or ("   " .. label), function()
             ns.RebuffPick(line, o.name, o.item)
             ns.Safe("rebuff icons", ns.RefreshRebuff)
             if ns.RebuffSettingsRefresh then ns.RebuffSettingsRefresh() end
@@ -1025,7 +1029,7 @@ function ns.RebuffCastMenu(anchor, line)
     if pick and Known(pick) then cur = pick end
     for _, n in ipairs(Names(line)) do
         if Known(n) then
-            items[#items + 1] = { (n == cur) and ("|cffffd100> " .. n .. "|r") or ("   " .. n), function()
+            items[#items + 1] = { (n == cur) and (Hi() .. "> " .. n .. "|r") or ("   " .. n), function()
                 ns.RebuffPick(line, n)
                 ns.Safe("rebuff icons", ns.RefreshRebuff)
                 if ns.RebuffSettingsRefresh then ns.RebuffSettingsRefresh() end
@@ -1092,18 +1096,9 @@ function ns.ShowBuffCatalog()
         cat:RegisterForDrag("LeftButton")
         cat:SetScript("OnDragStart", cat.StartMoving)
         cat:SetScript("OnDragStop", cat.StopMovingOrSizing)
-        Flat(cat, 0.97)
+        K.Window(cat, "Buffs")
         tinsert(UISpecialFrames, "WatchXBuffCatalog")
-        local t = cat:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
-        t:SetPoint("TOPLEFT", cat, "TOPLEFT", 14, -12)
-        t:SetText("Buffs")
-        local x = CreateFrame("Button", nil, cat)
-        x:SetSize(24, 24)
-        x:SetPoint("TOPRIGHT", cat, "TOPRIGHT", -4, -4)
-        x:SetNormalTexture("Interface\\Buttons\\UI-Panel-MinimizeButton-Up")
-        x:SetPushedTexture("Interface\\Buttons\\UI-Panel-MinimizeButton-Down")
-        x:SetHighlightTexture("Interface\\Buttons\\UI-Panel-MinimizeButton-Highlight", "ADD")
-        x:SetScript("OnClick", function() cat:Hide() end)
+        K.CloseX(cat)
         cat.search = CreateFrame("EditBox", nil, cat, "InputBoxTemplate")
         cat.search:SetSize(330, 20)
         cat.search:SetPoint("TOPLEFT", cat, "TOPLEFT", 20, -42)
@@ -1132,9 +1127,8 @@ function ns.ShowBuffCatalog()
             local r = CreateFrame("Button", nil, cat)
             r:SetSize(480, ROW_H - 2)
             r:SetPoint("TOPLEFT", cat, "TOPLEFT", 18, -72 - (i - 1) * ROW_H)
-            local hl = r:CreateTexture(nil, "HIGHLIGHT")
-            hl:SetAllPoints()
-            hl:SetColorTexture(ns.Tone(1, 0.82, 0.25, 0.12))
+            local hl = ns.RoundBox(r, 6, "HIGHLIGHT")
+            hl:Fill(1, 1, 1, 0.05)
             r.icon = r:CreateTexture(nil, "ARTWORK")
             r.icon:SetSize(18, 18)
             r.icon:SetPoint("LEFT", r, "LEFT", 2, 0)
@@ -1191,7 +1185,7 @@ function ns.ShowBuffCatalog()
         if it and it.head then
             r.line, r.added = nil, nil
             r.icon:SetTexture(nil)
-            r.text:SetText("|cffd8b04c" .. it.head:sub(1, 1) .. it.head:sub(2):lower() .. "|r")
+            r.text:SetText(Hi() .. it.head:sub(1, 1) .. it.head:sub(2):lower() .. "|r")
             r.state:SetText("")
             r:Show()
         elseif it then
@@ -1202,9 +1196,9 @@ function ns.ShowBuffCatalog()
             r.icon:SetTexture((cast and SpellIcon(cast)) or (wslot and "Interface\\Icons\\Trade_BrewPoison") or "Interface\\Icons\\INV_Misc_QuestionMark")
             r.icon:SetDesaturated(not cast and not wslot)
             local label = wslot and ((wslot == 17 and "Off hand: " or "Main hand: ") .. Names(wwhat)[1] .. " …") or it.line
-            if it.either then label = "|cffffd100either:|r " .. label end
+            if it.either then label = Hi() .. "either:|r " .. label end
             r.text:SetText((cast or wslot) and label or ("|cff909090" .. label .. "|r"))
-            r.state:SetText(r.added and "|cff40ff40added|r" or ((cast or (wslot and mine == "ROGUE")) and "|cffffd100+ add|r" or "not known"))
+            r.state:SetText(r.added and "|cff40ff40added|r" or ((cast or (wslot and mine == "ROGUE")) and (Hi() .. "+ add|r") or "not known"))
             r:Show()
         else
             r:Hide()
@@ -1241,7 +1235,7 @@ function ns.BuildRebuffSettings()
     page = CreateFrame("Frame", "WatchXRebuffOptions", UIParent)
     page.name, page.parent = "Rebuff icons", "WatchX"
     page:Hide()
-    local L, W = 20, 560
+    local L, W = 20, 592
     local title = page:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
     title:SetPoint("TOPLEFT", page, "TOPLEFT", 16, -16)
     title:SetText("Rebuff icons")
@@ -1267,6 +1261,7 @@ function ns.BuildRebuffSettings()
         y = y - 22
         return h
     end
+    heading("SHOW")
     check("Show rebuff icons", "Click one to cast it on yourself. Move them with Unlock bars", function() return db().rebuffOn ~= false end, function(v) db().rebuffOn = v end)
     check("Show in combat", "Off hides them while you fight",
         function() return db().rebuffCombat ~= false end, function(v) db().rebuffCombat = v end)
@@ -1279,45 +1274,44 @@ function ns.BuildRebuffSettings()
         function() return db().rebuffRestQuiet ~= true end, function(v) db().rebuffRestQuiet = (not v) or nil end)
     -- size and the gap between the icons; and every icon back in one row
     local paints = {}
-    local function stepper(x, label, get, step)
-        local lab = page:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-        lab:SetPoint("TOPLEFT", page, "TOPLEFT", x, y - 4)
-        lab:SetText(label)
-        local val = page:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-        local minus = FlatButton(page, "-", 24, 20, function() step(-1); val:SetText(get()) end)
-        minus:SetPoint("TOPLEFT", page, "TOPLEFT", x + 46, y - 1)
-        val:SetPoint("LEFT", minus, "RIGHT", 2, 0)
-        val:SetWidth(46)
-        local plus = FlatButton(page, "+", 24, 20, function() step(1); val:SetText(get()) end)
-        plus:SetPoint("LEFT", val, "RIGHT", 2, 0)
-        paints[#paints + 1] = function() val:SetText(get()) end
+    local function stepper(label, get, step)
+        local right, _, rowH, cy = ns.CtrlRow(page, L - 4, y + 2, label, nil, 108)
+        local st
+        local function paint() st.val:SetText(get()) end
+        st = ns.Stepper(page, function(d) step(d); paint() end)
+        st:SetPoint("TOPRIGHT", page, "TOPLEFT", right, cy)
+        paints[#paints + 1] = paint
+        y = y - rowH
     end
-    y = y - 6
-    stepper(L + 4, "Size", function() return math.floor(ClampScale(db().rebuffScale) * 100 + 0.5) .. "%" end, function(d)
+    stepper("Size", function() return math.floor(ClampScale(db().rebuffScale) * 100 + 0.5) .. "%" end, function(d)
         if ns.SetSize then ns.SetSize("rebuffScale", ClampScale(db().rebuffScale) + d * 0.1) end
         ns.Safe("rebuff icons", ns.RefreshRebuff)
     end)
-    stepper(L + 200, "Gap", function() return ns.RebuffGap() end, function(d)
+    stepper("Gap", function() return ns.RebuffGap() end, function(d)
         db().rebuffGap = math.max(0, math.min(30, ns.RebuffGap() + d * 2))
         ns.Safe("rebuff icons", ns.RefreshRebuff)
     end)
-    local join = Button(page, "Link them all again", 160, 22, function() ns.RebuffJoin() end)
-    join:SetPoint("TOPLEFT", page, "TOPLEFT", L + 400, y)
-    join:SetScript("OnEnter", function(self)
-        Tip(self, "Link them all again", "Puts every icon you placed on its own back in the one row.",
-            "To place one on its own, click Unlock bars and drag the icon. Drop it next to another icon to link them.")
-    end)
-    join:SetScript("OnLeave", GameTooltip_Hide)
-    y = y - 30
+    do
+        local right, _, rowH, cy = ns.CtrlRow(page, L - 4, y + 2, "Icons on their own",
+            "Puts every icon you placed on its own back in the one row", 160)
+        local join = Button(page, "Link them all again", 160, 26, function() ns.RebuffJoin() end)
+        join:SetPoint("TOPRIGHT", page, "TOPLEFT", right, cy)
+        join:SetScript("OnEnter", function(self)
+            Tip(self, "Link them all again", "Puts every icon you placed on its own back in the one row.",
+                "To place one on its own, click Unlock bars and drag the icon. Drop it next to another icon to link them.")
+        end)
+        join:SetScript("OnLeave", GameTooltip_Hide)
+        y = y - rowH
+    end
     -- your list: its heading names your class (filled in as the page shows)
     local head = heading("YOUR BUFFS")
-    -- add one
-    local lab = page:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-    lab:SetPoint("TOPLEFT", page, "TOPLEFT", L, y - 4)
-    lab:SetText("Add a buff")
+    -- add one: the name, the box, Add and Browse on the right
+    local right, _, rowH, cy = ns.CtrlRow(page, L - 4, y + 2, "Add a buff", nil, 456)
+    local br = Button(page, "Browse buffs...", 130, 26, function() ns.ShowBuffCatalog() end)
+    br:SetPoint("TOPRIGHT", page, "TOPLEFT", right, cy)
     local eb = CreateFrame("EditBox", nil, page, "InputBoxTemplate")
-    eb:SetSize(240, 20)
-    eb:SetPoint("TOPLEFT", page, "TOPLEFT", L + 100, y)
+    eb:SetSize(246, 20)
+    eb:SetPoint("TOPRIGHT", page, "TOPLEFT", right - 130 - 6 - 60 - 6 - 2, cy - 3)   -- (its field: 6 out on the left, 2 on the right)
     eb:SetAutoFocus(false)
     eb:SetMaxLetters(160)
     eb.hint = eb:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
@@ -1333,21 +1327,19 @@ function ns.BuildRebuffSettings()
     eb:SetScript("OnEscapePressed", function(self) self:SetText(""); self:ClearFocus() end)
     eb:SetScript("OnEditFocusGained", function(self) self.hint:Hide() end)
     eb:SetScript("OnEditFocusLost", function(self) self.hint:SetShown(self:GetText() == "") end)
-    local add = Button(page, "Add", 60, 22, go)
-    add:SetPoint("LEFT", eb, "RIGHT", 6, 0)
-    local br = Button(page, "Browse buffs...", 130, 22, function() ns.ShowBuffCatalog() end)
-    br:SetPoint("LEFT", add, "RIGHT", 6, 0)
-    y = y - 30
-    -- suggestions for your class: "+ Ice Armor …" (filled in when the page shows: your class, what you know)
-    local sugLab = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-    sugLab:SetPoint("TOPLEFT", page, "TOPLEFT", L, y - 4)
-    sugLab:SetText("Quick add")
+    local add = Button(page, "Add", 60, 26, go)
+    add:SetPoint("TOPRIGHT", br, "TOPLEFT", -6, 0)
+    y = y - rowH
+    -- suggestions for your class: "+ Ice Armor …" (filled in when the page shows: your class, what you know), three
+    -- to a line on the right
+    local sugLab
+    right, sugLab, rowH, cy = ns.CtrlRow(page, L - 4, y + 2, "Quick add", nil, 462)
     local sugs = {}
     for i = 1, 6 do
-        local b = Button(page, "", 150, 20, function(self)
+        local b = Button(page, "", 150, 26, function(self)
             if self.line and ns.AddRebuff(self.line) then Refresh() end
         end)
-        b:SetPoint("TOPLEFT", page, "TOPLEFT", L + 70 + ((i - 1) % 3) * 156, y - math.floor((i - 1) / 3) * 24)
+        b:SetPoint("TOPLEFT", page, "TOPLEFT", right - 462 + ((i - 1) % 3) * 156, cy - math.floor((i - 1) / 3) * 30)
         b:SetScript("OnEnter", function(self)
             GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
             GameTooltip:SetText("Click to add " .. tostring(self.line):gsub(" / ", "\n  or "), 1, 1, 1, 1, true)
@@ -1358,50 +1350,56 @@ function ns.BuildRebuffSettings()
         sugs[i] = b
     end
     page.sugs = sugs   -- (for the tests)
-    y = y - 56
+    y = y - rowH - 30
+    -- the list: one buff a line, its icon and name, its buttons on the right (where the switches end)
+    local ROW_PITCH = 28
     local rows = {}
     for i = 1, ROWS do
         local r = CreateFrame("Frame", nil, page)
-        r:SetSize(600, 20)
-        r:SetPoint("TOPLEFT", page, "TOPLEFT", L, y - (i - 1) * 22)
+        r:SetSize(592, 24)
+        r:SetPoint("TOPLEFT", page, "TOPLEFT", L, y - (i - 1) * ROW_PITCH)
         r.icon = r:CreateTexture(nil, "ARTWORK")
-        r.icon:SetSize(18, 18)
+        r.icon:SetSize(20, 20)
         r.icon:SetPoint("LEFT", r, "LEFT", 0, 0)
         r.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
         r.text = r:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-        r.text:SetPoint("LEFT", r.icon, "RIGHT", 6, 0)
-        r.text:SetWidth(430)
+        r.text:SetPoint("LEFT", r.icon, "RIGHT", 8, 0)
+        r.text:SetWidth(424)
         r.text:SetJustifyH("LEFT")
         r.text:SetWordWrap(false)
-        r.del = FlatButton(r, "x", 20, 18, function()
+        r.del = FlatButton(r, "", 24, 24, function()
             local list = ns.RebuffList()
             if r.index and list[r.index] then table.remove(list, r.index) end
             ns.Safe("rebuff icons", ns.RefreshRebuff)
             Refresh()
         end)
         r.del:SetPoint("RIGHT", r, "RIGHT", 0, 0)
-        r.pick = FlatButton(r, "v", 20, 18, function(self) ns.RebuffChoose(self, r.line) end)
-        r.pick:SetPoint("RIGHT", r.del, "LEFT", -4, 0)
+        ns.Icon(r.del, "close", 12, ns.C.muted, "OVERLAY"):SetPoint("CENTER")
+        r.pick = FlatButton(r, "", 24, 24, function(self) ns.RebuffChoose(self, r.line) end)
+        r.pick:SetPoint("RIGHT", r.del, "LEFT", -6, 0)
+        ns.Icon(r.pick, "chevron", 12, ns.C.muted, "OVERLAY"):SetPoint("CENTER")
         r.pick:Hide()
         -- "or…": make it and another one "either one"; "split": apart again
-        r.alt = FlatButton(r, "or...", 44, 18, function(self) ns.RebuffAltMenu(self, r.line, Refresh) end)
-        r.alt:SetPoint("RIGHT", r.del, "LEFT", -4, 0)
+        r.alt = FlatButton(r, "or...", 50, 24, function(self) ns.RebuffAltMenu(self, r.line, Refresh) end)
+        r.alt:SetPoint("RIGHT", r.del, "LEFT", -6, 0)
         r.alt:SetScript("OnEnter", function(self)
             Tip(self, "Either one", "Tick the buffs that count as this one, like your armors (Ice, Frost, Mage, Molten). "
                 .. "If any of them is up, the icon stays quiet. Untick one to take it out again.",
                 "Right-click the icon to pick which one a click casts.")
         end)
         r.alt:SetScript("OnLeave", GameTooltip_Hide)
-        r.split = FlatButton(r, "split", 44, 18, function() ns.RebuffSplit(r.line); Refresh() end)
-        r.split:SetPoint("RIGHT", r.alt, "LEFT", -4, 0)
+        r.split = FlatButton(r, "split", 50, 24, function() ns.RebuffSplit(r.line); Refresh() end)
+        r.split:SetPoint("RIGHT", r.alt, "LEFT", -6, 0)
         r:Hide()
         rows[i] = r
     end
     local empty = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-    empty:SetPoint("TOPLEFT", page, "TOPLEFT", L + 2, y - 3)
+    empty:SetPoint("TOPLEFT", page, "TOPLEFT", L, y - 5)
     empty:SetText("Nothing yet. Add a buff above, named as in your spellbook")
-    y = y - ROWS * 22 - 10
-    local help = page:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    y = y - ROWS * ROW_PITCH - 10
+    local help = page:CreateFontString(nil, "OVERLAY")
+    help:SetFontObject(ns.FontObj("GameFontHighlightSmall"))   -- (Inter now: its height right as it's measured)
+    help.wxFont = true
     help:SetPoint("TOPLEFT", page, "TOPLEFT", L, y)
     help:SetWidth(W)
     help:SetJustifyH("LEFT")
@@ -1426,7 +1424,7 @@ function ns.BuildRebuffSettings()
                 r.line = line
                 if wslot then   -- a weapon: the one it uses, and how many to pick from
                     local cur, opts = ns.RebuffPicked(line)
-                    r.text:SetText((wslot == 17 and "Off hand: " or "Main hand: ") .. "|cffffd100" .. tostring(cur) .. "|r"
+                    r.text:SetText((wslot == 17 and "Off hand: " or "Main hand: ") .. Hi() .. tostring(cur) .. "|r"
                         .. (#opts > 1 and ("  |cff808080" .. #opts .. " in your bags, click v to pick|r") or (#opts == 0 and "  |cff808080none in your bags|r" or "")))
                 else
                     r.text:SetText(line .. (cast and "" or "  |cff808080(not known)|r"))
@@ -1434,11 +1432,11 @@ function ns.BuildRebuffSettings()
                 r.pick:SetShown(wslot ~= nil)
                 r.alt:SetShown(wslot == nil)
                 r.split:SetShown(wslot == nil and #Names(line) > 1)
-                if wslot == nil and #Names(line) > 1 then   -- either one: which a click casts, in gold
+                if wslot == nil and #Names(line) > 1 then   -- either one: which a click casts, in the accent
                     local pick = ns.RebuffCastPick(line)
                     if pick and Known(pick) then cast = pick end
-                    local parts = {}
-                    for _, n in ipairs(Names(line)) do parts[#parts + 1] = (n == cast) and ("|cffffd100" .. n .. "|r") or n end
+                    local parts, hi = {}, Hi()
+                    for _, n in ipairs(Names(line)) do parts[#parts + 1] = (n == cast) and (hi .. n .. "|r") or n end
                     r.text:SetText(table.concat(parts, " |cff808080or|r ") .. (cast and "" or "  |cff808080(not known)|r"))
                     r.icon:SetTexture((cast and SpellIcon(cast)) or "Interface\\Icons\\INV_Misc_QuestionMark")
                 end
