@@ -121,7 +121,7 @@ check(ev('NS.db.setups.Clean.castWidth') == 340 and ev('NS.db.setups.Clean.theme
 check(ev('NS.db.setups["Rikerud 2"].castWidth') == 123 and ev('NS.db.setups["Rikerud 2"].theme') == "dark", "…the one you had keeps what's in it")
 # the top of the settings: What's new · Setup guide · Unlock bars · Profile · Export / import
 ex('function rel(b) local _, r = b:GetPoint(1) return r end')
-check(ev('rel(WatchXSettings.prof) == WatchXSettings.exp and rel(WatchXSettings.lock) == WatchXSettings.prof'), "Profile next to Export / import")
+check(ev('rel(WatchXSettings.prof) == WatchXSettings.guide and rel(WatchXSettings.lock) == WatchXSettings.prof'), "Profile next to the setup guide, Unlock bars next to it")
 
 ui = ui_source()
 check('{ "Profiles for each character"' in ui and '{ "A new start for the bars"' in ui, "What's new")

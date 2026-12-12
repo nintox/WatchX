@@ -34,7 +34,7 @@ heads = [str(f.GetText(f)) for f in ev('(function() local t = {} for _, f in ipa
 check(["GENERAL", "PVP", "YOUR BARS", "YOUR CLASS", "LEVELING", "GUILD & CHAT"] == [h for h in heads if h != "WATCHX"], "the groups: General, PvP, Your bars, Your class, Leveling, Guild & chat – " + str(heads))
 check(order[-1] == "Chat", "Chat: its page, last")
 bottom = ev('(function() local _, _, _, _, y = WatchXSettings.navButtons[#WatchXSettings.navButtons]:GetPoint(1) return y end)()')
-check(bottom - 22 > -(660 - 49 - 6) + 26, "…all of them fit in the window, over the /wx line (last at %s)" % bottom)
+check(bottom - 26 > -(720 - 52), "…all of them fit in the window (last at %s)" % bottom)
 # the PvP pages work
 ex('NS.OpenNearbySettings("kos"); NS.SetKOS(NS.KeyFromName("Badguy"), true); NS.RefreshKOSChips()')
 check(ev('NS.SettingsShown()') == "kos", "OpenNearbySettings('kos') opens KOS & bounties")

@@ -19,6 +19,246 @@ local mini, settingsPage, settingsCategory, helpFrame, prompt, sendBar
 local promptPending = false
 local db = function() return ns.db end
 
+-- ---------------------------------------------------------------- the 2026 look
+-- Flat dark slate, rounded corners, thin lines and one accent (the look's: gold, silver or blue), in Inter
+-- (bundled, SIL Open Font License: Media/Fonts/Inter-OFL.txt). The game draws no rounded boxes, so they're made of
+-- pieces: a quarter of a small circle (Media/UI, made by Media/make_ui.py) in each corner, plain ones between.
+-- All drawn once, as a frame is made – nothing each frame.
+do
+    local M = "Interface\\AddOns\\WatchX\\Media\\UI\\"
+    ns.UIM = M
+    ns.C = {   -- (the accent is set by the look: ns.ApplyTheme)
+        win = { 0.063, 0.078, 0.102 }, bar = { 0.051, 0.067, 0.086 }, card = { 0.082, 0.102, 0.129 },
+        line = { 0.133, 0.161, 0.196 }, row = { 0.118, 0.141, 0.173 }, field = { 0.059, 0.075, 0.094 },
+        fieldEdge = { 0.169, 0.2, 0.239 }, btn = { 0.122, 0.149, 0.184 }, btnEdge = { 0.184, 0.22, 0.263 },
+        text = { 0.91, 0.922, 0.937 }, muted = { 0.596, 0.631, 0.675 }, dim = { 0.498, 0.533, 0.576 },
+        off = { 0.145, 0.173, 0.208 }, knobOff = { 0.545, 0.584, 0.631 }, green = { 0.31, 0.784, 0.541 },
+        red = { 0.88, 0.376, 0.353 }, accent = { 0.914, 0.725, 0.286 },
+    }
+    local C = ns.C
+    -- a rounded box on a frame (r: the corners' radius): box:Fill(r, g, b, a), box:Edge(r, g, b, a) – a 1 px line
+    -- round it, made the first time it's asked for – and box:SetShown(v). layer: "HIGHLIGHT" for one that only
+    -- shows under the mouse.
+    local WHITE = "Interface\\Buttons\\WHITE8X8"
+    local QUARTER = { { "TOPLEFT", 0, 0.5, 0, 0.5 }, { "TOPRIGHT", 0.5, 1, 0, 0.5 }, { "BOTTOMLEFT", 0, 0.5, 0.5, 1 }, { "BOTTOMRIGHT", 0.5, 1, 0.5, 1 } }
+    local Box = {}
+    Box.__index = Box
+    function Box:Fill(r, g, b, a) for _, x in ipairs(self.fill) do x:SetVertexColor(r, g, b, a or 1) end end
+    function Box:Edge(r, g, b, a)
+        if not self.edge then
+            local f, rad, e = self.f, self.r, {}
+            local ring = rad > 5 and (M .. "ring8") or (M .. "ring4")
+            for i, q in ipairs(QUARTER) do
+                local t = f:CreateTexture(nil, self.edgeLayer, nil, self.sub)
+                t:SetTexture(ring); t:SetTexCoord(q[2], q[3], q[4], q[5]); t:SetSize(rad, rad); t:SetPoint(q[1])
+                e[i] = t
+            end
+            for i = 5, 8 do e[i] = f:CreateTexture(nil, self.edgeLayer, nil, self.sub); e[i]:SetTexture(WHITE) end
+            e[5]:SetPoint("TOPLEFT", f, "TOPLEFT", rad, 0); e[5]:SetPoint("TOPRIGHT", f, "TOPRIGHT", -rad, 0); e[5]:SetHeight(1)
+            e[6]:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", rad, 0); e[6]:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -rad, 0); e[6]:SetHeight(1)
+            e[7]:SetPoint("TOPLEFT", f, "TOPLEFT", 0, -rad); e[7]:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 0, rad); e[7]:SetWidth(1)
+            e[8]:SetPoint("TOPRIGHT", f, "TOPRIGHT", 0, -rad); e[8]:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", 0, rad); e[8]:SetWidth(1)
+            self.edge = e
+            if self.hidden then for _, x in ipairs(e) do x:Hide() end end
+        end
+        for _, x in ipairs(self.edge) do x:SetVertexColor(r, g, b, a or 1) end
+    end
+    function Box:SetShown(v)
+        self.hidden = not v
+        for _, x in ipairs(self.fill) do x:SetShown(v and true or false) end
+        if self.edge then for _, x in ipairs(self.edge) do x:SetShown(v and true or false) end end
+    end
+    function ns.RoundBox(f, r, layer, sub)
+        r = r or 8
+        local box = setmetatable({ f = f, r = r, sub = sub or 0, edgeLayer = layer == "HIGHLIGHT" and "HIGHLIGHT" or "BORDER", fill = {} }, Box)
+        local tex = r > 10 and (M .. "circle") or r > 5 and (M .. "corner8") or (M .. "corner4")
+        for i, q in ipairs(QUARTER) do
+            local t = f:CreateTexture(nil, layer or "BACKGROUND", nil, sub or 0)
+            t:SetTexture(tex); t:SetTexCoord(q[2], q[3], q[4], q[5]); t:SetSize(r, r); t:SetPoint(q[1])
+            box.fill[i] = t
+        end
+        for i = 5, 7 do box.fill[i] = f:CreateTexture(nil, layer or "BACKGROUND", nil, sub or 0); box.fill[i]:SetTexture(WHITE) end
+        local fl = box.fill
+        fl[5]:SetPoint("TOPLEFT", f, "TOPLEFT", r, 0); fl[5]:SetPoint("BOTTOMRIGHT", f, "TOPRIGHT", -r, -r)
+        fl[6]:SetPoint("TOPLEFT", f, "TOPLEFT", 0, -r); fl[6]:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", 0, r)
+        fl[7]:SetPoint("TOPLEFT", f, "BOTTOMLEFT", r, r); fl[7]:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -r, 0)
+        return box
+    end
+    -- a frame in the look: rounded, filled and edged – and SetBackdropColor / SetBackdropBorderColor on it repaint
+    -- the box, so code written for the old backdrops works on it as it is
+    local function BoxFill(self, r, g, b, a) self.wxBox:Fill(r, g, b, a) end
+    local function BoxEdge(self, r, g, b, a) self.wxBox:Edge(r, g, b, a) end
+    function ns.Panel(f, r, fill, edge, alpha)
+        local box = ns.RoundBox(f, r or 8)
+        fill = fill or C.win
+        box:Fill(fill[1], fill[2], fill[3], alpha or 1)
+        if edge ~= false then edge = edge or C.line; box:Edge(edge[1], edge[2], edge[3], 1) end
+        f.wxBox, f.SetBackdropColor, f.SetBackdropBorderColor = box, BoxFill, BoxEdge
+        return box
+    end
+    -- a line icon from Media/UI (i_<name>), tinted
+    function ns.Icon(parent, name, size, c, layer)
+        local t = parent:CreateTexture(nil, layer or "ARTWORK")
+        t:SetTexture(M .. "i_" .. name)
+        t:SetSize(size or 16, size or 16)
+        c = c or C.muted
+        t:SetVertexColor(c[1], c[2], c[3], c[4] or 1)
+        return t
+    end
+
+    -- the fonts: Inter in four weights, and the game's font objects each with one of ours in its place (what a
+    -- window's texts use is swapped as it's first shown: ns.Modernize)
+    local F = "Interface\\AddOns\\WatchX\\Media\\Fonts\\Inter-"
+    ns.FONTS = { regular = F .. "Regular.ttf", medium = F .. "Medium.ttf", semibold = F .. "SemiBold.ttf", bold = F .. "Bold.ttf" }
+    function ns.Font(fs, weight, size, flags)
+        if not (fs and fs.SetFont) then return fs end
+        local ok, set = pcall(fs.SetFont, fs, ns.FONTS[weight or "regular"] or ns.FONTS.regular, size or 12, flags or "")
+        if (not ok or set == false) and fs.SetFontObject then fs:SetFontObject("GameFontHighlight") end
+        if fs.SetShadowOffset then fs:SetShadowOffset(0, 0) end
+        return fs
+    end
+    -- the game's font object -> ours: weight, size, colour ("accent": the look's)
+    local SPEC = {
+        GameFontHighlight = { "medium", 13, "text" }, GameFontHighlightSmall = { "regular", 12, "text" },
+        GameFontHighlightLeft = { "medium", 13, "text" }, GameFontHighlightSmallLeft = { "regular", 12, "text" },
+        GameFontWhite = { "regular", 12, "text" }, GameFontWhiteSmall = { "regular", 11, "text" },
+        GameFontHighlightMedium = { "semibold", 14, "text" }, GameFontHighlightLarge = { "semibold", 16, "text" },
+        GameFontHighlightHuge = { "bold", 20, "text" }, GameFontNormalHuge = { "bold", 20, "text" },
+        GameFontNormal = { "semibold", 13, "accent" }, GameFontNormalSmall = { "semibold", 11, "accent" },
+        GameFontNormalLeft = { "semibold", 13, "accent" }, GameFontNormalMed3 = { "semibold", 14, "accent" },
+        GameFontNormalLarge = { "bold", 17, "text" }, GameFontNormalMed2 = { "semibold", 14, "accent" },
+        GameFontDisable = { "regular", 13, "muted" }, GameFontDisableSmall = { "regular", 12, "muted" },
+        GameFontDisableLarge = { "semibold", 16, "muted" }, GameFontDisableSmallLeft = { "regular", 12, "muted" },
+        GameFontGreen = { "medium", 13, nil }, GameFontGreenSmall = { "regular", 12, nil }, GameFontRed = { "medium", 13, nil },
+        GameFontRedSmall = { "regular", 12, nil }, GameFontNormalSmall2 = { "semibold", 11, "accent" },
+        ChatFontNormal = { "regular", 13, "text" }, ChatFontSmall = { "regular", 12, "text" },
+        NumberFontNormal = { "semibold", 12, nil }, NumberFontNormalSmall = { "semibold", 11, nil },
+    }
+    local ours, byObj = {}, nil
+    -- ours for one of the game's (by name), made the first time
+    function ns.FontObj(name)
+        if ours[name] then return ours[name] end
+        local s = SPEC[name]
+        if not (s and CreateFont) then return name end
+        local o = CreateFont("WatchXFont_" .. name)
+        if not o then return name end
+        pcall(o.SetFont, o, ns.FONTS[s[1]], s[2], "")
+        local c = s[3] and C[s[3]]
+        if c and o.SetTextColor then o:SetTextColor(c[1], c[2], c[3])
+        elseif _G[name] and _G[name].GetTextColor and o.SetTextColor then o:SetTextColor(_G[name]:GetTextColor()) end
+        if o.SetShadowOffset then o:SetShadowOffset(0, 0) end
+        if _G[name] and _G[name].GetJustifyH and o.SetJustifyH then pcall(o.SetJustifyH, o, _G[name]:GetJustifyH()) end
+        ours[name] = o
+        return o
+    end
+    local function Ours(obj)
+        if not byObj then
+            byObj = {}
+            for name in pairs(SPEC) do if _G[name] then byObj[_G[name]] = name end end
+        end
+        local name = obj and byObj[obj]
+        return name and ns.FontObj(name), name
+    end
+    local function Near(a, b) return a and b and math.abs(a - b) < 0.02 end
+    -- one text: the game's font object swapped for ours – its own colour kept, if it was given one
+    local function Text(fs)
+        if fs.wxFont or not fs.GetFontObject then return end
+        fs.wxFont = true
+        local obj = fs:GetFontObject()
+        local new = Ours(obj)
+        if not new or type(new) == "string" then return end
+        local path = fs.GetFont and fs:GetFont()
+        local opath = obj.GetFont and obj:GetFont()
+        if path and opath and path ~= opath then return end   -- (a font of its own: left as it is)
+        local r, g, b, a = fs:GetTextColor()
+        local dr, dg, db2 = obj:GetTextColor()
+        fs:SetFontObject(new)
+        if r and not (Near(r, dr) and Near(g, dg) and Near(b, db2)) then fs:SetTextColor(r, g, b, a) end
+        if fs.SetShadowOffset then fs:SetShadowOffset(0, 0) end
+    end
+    ns.ModernText = Text
+    -- an edit box made from the game's template: its three pieces hidden, a field in the look under it
+    local function Field(e)
+        if e.wxField then return end
+        e.wxField = true
+        local any
+        for _, k in ipairs({ "Left", "Middle", "Right", "Mid" }) do
+            local t = rawget(e, k)
+            if type(t) == "table" and t.SetAlpha then t:SetAlpha(0); any = true end
+        end
+        if not any then return end
+        local f = CreateFrame("Frame", nil, e)
+        f:SetPoint("TOPLEFT", e, "TOPLEFT", -6, 3)
+        f:SetPoint("BOTTOMRIGHT", e, "BOTTOMRIGHT", 2, -3)
+        f:SetFrameLevel(math.max(0, (e:GetFrameLevel() or 1) - 1))
+        local box = ns.RoundBox(f, 6)
+        box:Fill(C.field[1], C.field[2], C.field[3], 1)
+        box:Edge(C.fieldEdge[1], C.fieldEdge[2], C.fieldEdge[3], 1)
+        e.wxFieldBox = box
+    end
+    -- a scroll bar from the game's template: a thin rounded thumb, the arrows and the track out of sight
+    local function Scroller(sb)
+        if sb.wxScroll then return end
+        sb.wxScroll = true
+        for _, k in ipairs({ "ScrollUpButton", "ScrollDownButton", "Track", "Background" }) do
+            local b = rawget(sb, k)
+            if type(b) == "table" and b.SetAlpha then b:SetAlpha(0) end
+        end
+        local th = sb.GetThumbTexture and sb:GetThumbTexture()
+        if th then
+            th:SetTexture("Interface\\Buttons\\WHITE8X8")
+            th:SetVertexColor(C.btnEdge[1], C.btnEdge[2], C.btnEdge[3], 1)
+            th:SetWidth(5)
+        end
+    end
+    -- a frame and everything in it, in the look: texts, buttons' fonts, edit boxes, scroll bars. Again on each show
+    -- (cheap: what's done is marked) – for rows made after the first.
+    local function Walk(f, depth)
+        if depth > 24 then return end
+        if f.GetRegions then
+            for _, r in ipairs({ f:GetRegions() }) do
+                if not r.wxFont and r.GetObjectType and r:GetObjectType() == "FontString" then Text(r) end
+            end
+        end
+        local kind = f.GetObjectType and f:GetObjectType()
+        if (kind == "Button" or kind == "CheckButton") and not f.wxBtnFont and f.GetNormalFontObject then
+            f.wxBtnFont = true
+            for _, k in ipairs({ "Normal", "Highlight", "Disabled" }) do
+                local get, set = f["Get" .. k .. "FontObject"], f["Set" .. k .. "FontObject"]
+                local o = get and get(f)
+                local new = o and Ours(o)
+                if new and type(new) ~= "string" and set then set(f, new) end
+            end
+            local fs = f.GetFontString and f:GetFontString()
+            if fs then fs.wxFont = true end
+        elseif kind == "EditBox" then
+            if not f.wxFont and f.GetFontObject then
+                f.wxFont = true
+                local new = Ours(f:GetFontObject())
+                if new and type(new) ~= "string" then f:SetFontObject(new) end
+            end
+            Field(f)
+        elseif kind == "Slider" and type(rawget(f, "ScrollUpButton")) == "table" then
+            Scroller(f)
+        end
+        local sbar = rawget(f, "ScrollBar")
+        if type(sbar) == "table" and sbar.GetObjectType then Scroller(sbar) end
+        if f.GetChildren then
+            for _, c in ipairs({ f:GetChildren() }) do Walk(c, depth + 1) end
+        end
+    end
+    function ns.Modernize(f)
+        if f then Walk(f, 0) end
+    end
+    -- made in the look, and kept in it: every time it's shown
+    function ns.KeepModern(f)
+        if f.wxKeep or not f.HookScript then return end
+        f.wxKeep = true
+        f:HookScript("OnShow", function(self) ns.Modernize(self) end)
+        if f.IsShown and f:IsShown() and C_Timer and C_Timer.After then C_Timer.After(0, function() ns.Modernize(f) end) end
+    end
+end
+
 -- ---------------------------------------------------------------- style helpers
 
 -- The tooltip look for the small bars and menus: blue-black, a rounded silver edge. (Plain textures if the
@@ -36,81 +276,52 @@ end
 local TOOLTIP_LOOK = { bgFile = "Interface\\Tooltips\\UI-Tooltip-Background",
     edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border", tile = true, tileSize = 16, edgeSize = 12,
     insets = { left = 3, right = 3, top = 3, bottom = 3 } }
+-- The small bars and menus (the mini bar, the Enemies list, menus …): the window's slate, rounded, a thin line round it.
 local function Flat(f, alpha)
-    if Backdrop(f, TOOLTIP_LOOK) then
-        f:SetBackdropColor(BG[1], BG[2], BG[3], alpha or BG[4])
-        f:SetBackdropBorderColor(EDGE[1], EDGE[2], EDGE[3], EDGE[4])
-        return
-    end
-    local bg = f:CreateTexture(nil, "BACKGROUND")
-    bg:SetAllPoints(f)
-    bg:SetColorTexture(BG[1], BG[2], BG[3], alpha or BG[4])
-    f.bg = bg
-    for _, side in ipairs({ { "TOPLEFT", "TOPRIGHT", true }, { "BOTTOMLEFT", "BOTTOMRIGHT", true },
-                            { "TOPLEFT", "BOTTOMLEFT", false }, { "TOPRIGHT", "BOTTOMRIGHT", false } }) do
-        local line = f:CreateTexture(nil, "BORDER")
-        line:SetColorTexture(EDGE[1], EDGE[2], EDGE[3], EDGE[4])
-        line:SetPoint(side[1], f, side[1], 0, 0)
-        line:SetPoint(side[2], f, side[2], 0, 0)
-        if side[3] then line:SetHeight(1) else line:SetWidth(1) end
-    end
+    ns.Panel(f, 7, ns.C.win, ns.C.line, alpha or BG[4])
+    ns.KeepModern(f)
 end
 
--- Titles and headings in Cinzel (bundled, SIL Open Font License: Media/Fonts/Cinzel-OFL.txt). It has Latin letters
--- only, so it's for WatchX's own words – never a player's name.
-ns.TITLE_FONT = "Interface\\AddOns\\WatchX\\Media\\Fonts\\Cinzel-Bold.ttf"
+-- Titles and headings: Inter SemiBold (the name stays for the old call sites; Cinzel is still bundled for the bars'
+-- own fonts).
+ns.TITLE_FONT = "Interface\\AddOns\\WatchX\\Media\\Fonts\\Inter-SemiBold.ttf"
 function ns.TitleFont(fs, size)
     if not (fs and fs.SetFont) then return fs end
     local ok, set = pcall(fs.SetFont, fs, ns.TITLE_FONT, size or 15, "")
     if not ok or set == false then fs:SetFontObject("GameFontNormal") end
-    if fs.SetShadowColor then fs:SetShadowColor(0, 0, 0, 1); fs:SetShadowOffset(1, -1) end
+    if fs.SetShadowOffset then fs:SetShadowOffset(0, 0) end
+    fs.wxFont = true
     return fs
 end
-ns.STONE = { 0.102, 0.086, 0.067 }   -- the windows' dark warm stone
-ns.GOLD_HI = { 1, 0.82, 0 }
+ns.STONE = { 0.063, 0.078, 0.102 }   -- the windows' slate (ns.C.win)
+ns.GOLD_HI = { 0.91, 0.922, 0.937 }  -- the windows' titles: near white
 
--- The window look: dark warm stone in Blizzard's gold trim, the title in Cinzel at the top left, a faint warm
--- light under it.
-local WINDOW_LOOK = { bgFile = "Interface\\Buttons\\WHITE8X8",
-    edgeFile = "Interface\\DialogFrame\\UI-DialogBox-Gold-Border", tile = false, edgeSize = 24,
-    insets = { left = 6, right = 6, top = 6, bottom = 6 } }
+-- A window: the slate, rounded, a thin line round it, the title at the top left in near white. Its texts, fields and
+-- scroll bars are put in the look as it's shown (ns.Modernize).
 local function Window(f, title)
-    if Backdrop(f, WINDOW_LOOK) then
-        f:SetBackdropColor(ns.STONE[1], ns.STONE[2], ns.STONE[3], 0.97)
-        if TH.tint then f:SetBackdropBorderColor(EDGE[1], EDGE[2], EDGE[3], 1) end   -- (Dark: a plain edge in its grey)
-    else
-        Flat(f, 0.97)
-    end
-    local glow = f:CreateTexture(nil, "BACKGROUND", nil, 1)
-    glow:SetPoint("TOPLEFT", f, "TOPLEFT", 6, -6)
-    glow:SetPoint("TOPRIGHT", f, "TOPRIGHT", -6, -6)
-    glow:SetHeight(36)
-    glow:SetColorTexture(1, 1, 1, 1)
-    local ok = CreateColor and glow.SetGradient
-        and pcall(glow.SetGradient, glow, "VERTICAL", CreateColor(ns.Tone(0.8, 0.64, 0.3, 0)), CreateColor(ns.Tone(0.8, 0.64, 0.3, 0.09)))
-    if not ok then glow:SetColorTexture(ns.Tone(0.8, 0.64, 0.3, 0.04)) end
-    local text = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-    ns.TitleFont(text, 16)
-    text:SetTextColor(ns.GOLD_HI[1], ns.GOLD_HI[2], ns.GOLD_HI[3])
+    ns.Panel(f, 10, ns.C.win, ns.C.line, 0.98)
+    local glow = f:CreateTexture(nil, "BACKGROUND", nil, 1)   -- (kept for the old call sites: nothing to see)
+    glow:Hide()
+    local text = f:CreateFontString(nil, "OVERLAY")
+    ns.Font(text, "semibold", 15)
+    text.wxFont = true
+    text:SetTextColor(ns.C.text[1], ns.C.text[2], ns.C.text[3])
     text:SetPoint("TOPLEFT", f, "TOPLEFT", 16, -13)
     text:SetText(title or "")
     f.plateText, f.titleGlow = text, glow
+    ns.KeepModern(f)
     return text
 end
 
--- The look: "forever" – WoW Forever's gold on warm stone (normal) – "era" – the old Classic Era UI: silver edges
--- (the old dialog border), cool black, gold headings – or "dark": near black, thin grey edges, light headings (the
--- gold left for keys and commands). Every frame takes its colours from here as it's made, so the theme is set when
--- the saved settings load, before any frame is built; a change shows after a reload.
+-- The look: the same slate and shapes, with one accent – "forever": WoW Forever's gold (normal), "era": silver
+-- (beside another addon's classic look of the game, by itself), "dark": a cool blue, and the whole game darker
+-- (DarkGame.lua). Every frame takes its colours from here as it's made, so the look is set when the saved settings
+-- load, before any frame is built; a change shows after a reload.
 do
 local THEMES = {
-    forever = { label = "Forever – gold", bg = { 0.05, 0.045, 0.04, 0.92 }, edge = { 0.80, 0.64, 0.30, 1 },
-        stone = { 0.102, 0.086, 0.067 }, head = { 0.8, 0.64, 0.3 }, border = "Interface\\DialogFrame\\UI-DialogBox-Gold-Border" },
-    era = { label = "Classic Era – silver", bg = { 0.035, 0.035, 0.04, 0.92 }, edge = { 0.78, 0.78, 0.82, 1 },
-        stone = { 0.065, 0.065, 0.072 }, head = { 1, 0.82, 0 }, border = "Interface\\DialogFrame\\UI-DialogBox-Border" },
-    dark = { label = "Dark – black", bg = { 0.012, 0.012, 0.014, 0.95 }, edge = { 0.42, 0.42, 0.45, 1 },
-        stone = { 0.03, 0.03, 0.034 }, head = { 0.88, 0.88, 0.9 }, border = "Interface\\Tooltips\\UI-Tooltip-Border",
-        edgeSize = 14, inset = 3, tint = true },
+    forever = { label = "Gold", accent = { 0.914, 0.725, 0.286 } },
+    era = { label = "Silver", accent = { 0.765, 0.8, 0.839 } },
+    dark = { label = "Dark", accent = { 0.435, 0.718, 0.91 } },
 }
 ns.THEME_ORDER = { "forever", "era", "dark" }
 ns.THEMES = THEMES
@@ -121,26 +332,26 @@ function ns.ThemeName() local t = db() and db().theme return THEMES[t or ""] and
 function ns.ApplyTheme(name)
     local t = THEMES[name or ""] or THEMES.forever
     TH.name = THEMES[name or ""] and name or "forever"
-    for i = 1, 4 do BG[i], EDGE[i] = t.bg[i], t.edge[i] end
-    for i = 1, 3 do ns.STONE[i], TH.head[i] = t.stone[i], t.head[i] end
-    WINDOW_LOOK.edgeFile = t.border
-    WINDOW_LOOK.edgeSize = t.edgeSize or 24
-    local inset = t.inset or 6
-    for _, k in ipairs({ "left", "right", "top", "bottom" }) do WINDOW_LOOK.insets[k] = inset end
-    TH.tint = t.tint
-end
-function ns.WindowBorder() return WINDOW_LOOK.edgeFile end   -- (tests)
--- A warm colour of the gold look (a background, an edge, a highlight) in the theme's: as it is, or – Classic Era –
--- the same lightness in a cool silver grey, or – Dark – a plain grey a little darker.
-function ns.Tone(r, g, b, a)
-    if TH.name == "era" then
-        local l = 0.3 * r + 0.59 * g + 0.11 * b
-        return l, l, math.min(1, l * 1.06), a or 1
-    elseif TH.name == "dark" then
-        local l = (0.3 * r + 0.59 * g + 0.11 * b) * 0.85
-        return l, l, math.min(1, l * 1.04), a or 1
+    local C = ns.C
+    for i = 1, 3 do
+        C.accent[i] = t.accent[i]
+        ACCENT[i], TH.head[i] = t.accent[i], t.accent[i]
+        BG[i], EDGE[i] = C.win[i], C.line[i] + 0.04
     end
-    return r, g, b, a or 1
+    BG[4], EDGE[4] = 0.96, 1
+    TH.tint = nil
+end
+function ns.WindowBorder() return "round:" .. TH.name end   -- (tests)
+-- A colour made for the old gold-on-stone look, in this one: a gold or warm light (a highlight, a selection) – the
+-- accent, as bright; a warm dark (stone, brown) – the slate of the same lightness.
+function ns.Tone(r, g, b, a)
+    local l = 0.3 * r + 0.59 * g + 0.11 * b
+    if r > 0.5 and r > b * 1.5 and g > b * 1.2 then
+        local A, k = ns.C.accent, math.min(1.2, l / 0.76)
+        return math.min(1, A[1] * k), math.min(1, A[2] * k), math.min(1, A[3] * k), a or 1
+    end
+    if l > 0.4 then return l * 0.97, l * 0.99, math.min(1, l * 1.04), a or 1 end   -- (a light one: near white, a touch cool)
+    return math.min(1, l * 0.86), math.min(1, l * 1.03), math.min(1, l * 1.3), a or 1
 end
 ns.ApplyTheme("forever")
 end
@@ -389,33 +600,27 @@ end
 -- A line of text bound on both sides, so nothing runs out of its field.
 -- A button's label stays inside the button: one wider than the button drops to the small font.
 local function SetButtonText(button, text)
-    button:SetNormalFontObject("GameFontNormal")
-    button:SetHighlightFontObject("GameFontHighlight")
-    button:SetDisabledFontObject("GameFontDisable")
+    button:SetNormalFontObject(ns.FontObj("GameFontHighlight"))
+    button:SetHighlightFontObject(ns.FontObj("GameFontHighlight"))
+    button:SetDisabledFontObject(ns.FontObj("GameFontDisable"))
+    button.wxBtnFont = true
     button:SetText(text)
     local fs = button:GetFontString()
+    if fs then fs.wxFont = true end
     if fs and (fs:GetStringWidth() or 0) > button:GetWidth() - 14 then
-        button:SetNormalFontObject("GameFontNormalSmall")
-        button:SetHighlightFontObject("GameFontHighlightSmall")
-        button:SetDisabledFontObject("GameFontDisableSmall")
+        button:SetNormalFontObject(ns.FontObj("GameFontHighlightSmall"))
+        button:SetHighlightFontObject(ns.FontObj("GameFontHighlightSmall"))
+        button:SetDisabledFontObject(ns.FontObj("GameFontDisableSmall"))
     end
 end
 
 -- WatchX's own buttons: dark and flat with a thin gold edge and gold text – the look of the Enemies list
 -- (not Blizzard's red ones). Lit up under the mouse; grey text when switched off.
 function ns.StyleButton(b)
-    if Backdrop(b, { bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
-            edgeSize = 10, insets = { left = 2, right = 2, top = 2, bottom = 2 } }) then
-        b:SetBackdropColor(ns.Tone(0.12, 0.10, 0.07, 0.96))
-        b:SetBackdropBorderColor(EDGE[1], EDGE[2], EDGE[3], 0.9)
-    else
-        Flat(b, 0.96)
-    end
-    local hl = b:CreateTexture(nil, "HIGHLIGHT")
-    hl:SetPoint("TOPLEFT", b, "TOPLEFT", 2, -2)
-    hl:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", -2, 2)
-    hl:SetColorTexture(ns.Tone(1, 0.82, 0.25, 0.14))
-    if b.SetPushedTextOffset then b:SetPushedTextOffset(1, -1) end
+    ns.Panel(b, 6, ns.C.btn, ns.C.btnEdge, 1)
+    local hl = ns.RoundBox(b, 6, "HIGHLIGHT")
+    hl:Fill(1, 1, 1, 0.06)
+    if b.SetPushedTextOffset then b:SetPushedTextOffset(0, -1) end
     return b
 end
 -- A choice of several (a drop-down): a dark field with what's chosen – white, on the left – and the game's own
@@ -424,42 +629,36 @@ end
 function ns.DropLook(b)
     if b.dropArt then return b end
     b.dropArt = true
+    local C = ns.C
     if b.SetBackdropColor then
-        b:SetBackdropColor(ns.Tone(0.035, 0.03, 0.025, 0.96))
-        b:SetBackdropBorderColor(EDGE[1], EDGE[2], EDGE[3], 0.6)
+        b:SetBackdropColor(C.field[1], C.field[2], C.field[3], 1)
+        b:SetBackdropBorderColor(C.fieldEdge[1], C.fieldEdge[2], C.fieldEdge[3], 1)
     end
-    local h = math.max(16, tonumber(b:GetHeight()) or 20)
-    local a = b:CreateTexture(nil, "OVERLAY")
-    a:SetTexture("Interface\\ChatFrame\\UI-ChatIcon-ScrollDown-Up")
-    a:SetSize(h + 2, h + 2)
-    a:SetPoint("RIGHT", b, "RIGHT", 1, 0)
+    local a = ns.Icon(b, "chevron", 14, C.muted, "OVERLAY")
+    a:SetPoint("RIGHT", b, "RIGHT", -7, 0)
     b.arrow = a
-    local lit = b:CreateTexture(nil, "HIGHLIGHT")
-    lit:SetTexture("Interface\\Buttons\\UI-Common-MouseHilight")
-    lit:SetBlendMode("ADD")
-    lit:SetAllPoints(a)
-    b:HookScript("OnMouseDown", function(self) if self:IsEnabled() then a:SetTexture("Interface\\ChatFrame\\UI-ChatIcon-ScrollDown-Down") end end)
-    b:HookScript("OnMouseUp", function() a:SetTexture("Interface\\ChatFrame\\UI-ChatIcon-ScrollDown-Up") end)
     return b
 end
 -- what's chosen, in the field (too long: the small font, then cut with "…")
 function ns.DropText(b, text)
     ns.DropLook(b)
-    b:SetNormalFontObject("GameFontHighlight")
-    b:SetHighlightFontObject("GameFontHighlight")
-    b:SetDisabledFontObject("GameFontDisable")
+    b:SetNormalFontObject(ns.FontObj("GameFontHighlight"))
+    b:SetHighlightFontObject(ns.FontObj("GameFontHighlight"))
+    b:SetDisabledFontObject(ns.FontObj("GameFontDisable"))
+    b.wxBtnFont = true
     b:SetText(text)
     local fs = b:GetFontString()
     if not fs then return end
+    fs.wxFont = true
     fs:ClearAllPoints()
-    fs:SetPoint("LEFT", b, "LEFT", 8, 0)
-    fs:SetPoint("RIGHT", b.arrow, "LEFT", 0, 0)
+    fs:SetPoint("LEFT", b, "LEFT", 10, 0)
+    fs:SetPoint("RIGHT", b.arrow, "LEFT", -4, 0)
     fs:SetJustifyH("LEFT")
     if fs.SetWordWrap then fs:SetWordWrap(false) end
-    if (fs:GetStringWidth() or 0) > (b:GetWidth() or 0) - (b.arrow:GetWidth() or 20) - 10 then
-        b:SetNormalFontObject("GameFontHighlightSmall")
-        b:SetHighlightFontObject("GameFontHighlightSmall")
-        b:SetDisabledFontObject("GameFontDisableSmall")
+    if (fs:GetStringWidth() or 0) > (b:GetWidth() or 0) - (b.arrow:GetWidth() or 20) - 16 then
+        b:SetNormalFontObject(ns.FontObj("GameFontHighlightSmall"))
+        b:SetHighlightFontObject(ns.FontObj("GameFontHighlightSmall"))
+        b:SetDisabledFontObject(ns.FontObj("GameFontDisableSmall"))
     end
 end
 local function Button(parent, text, w, h, onClick)
@@ -480,32 +679,32 @@ end
 function ns.CheckBox(parent)
     local cb = CreateFrame("CheckButton", nil, parent)
     cb:SetSize(24, 24)
-    local box = cb:CreateTexture(nil, "BACKGROUND")
-    box:SetSize(16, 16)
-    box:SetPoint("CENTER", cb, "CENTER", 0, 0)
-    box:SetColorTexture(ns.Tone(0.05, 0.045, 0.04, 0.95))
-    for _, side in ipairs({ { "TOPLEFT", "TOPRIGHT", true }, { "BOTTOMLEFT", "BOTTOMRIGHT", true },
-                            { "TOPLEFT", "BOTTOMLEFT", false }, { "TOPRIGHT", "BOTTOMRIGHT", false } }) do
-        local line = cb:CreateTexture(nil, "BORDER")
-        line:SetColorTexture(EDGE[1], EDGE[2], EDGE[3], 0.85)
-        line:SetPoint(side[1], box, side[1], 0, 0)
-        line:SetPoint(side[2], box, side[2], 0, 0)
-        if side[3] then line:SetHeight(1) else line:SetWidth(1) end
-    end
+    local C = ns.C
+    local holder = CreateFrame("Frame", nil, cb)
+    holder:SetSize(16, 16)
+    holder:SetPoint("CENTER", cb, "CENTER", 0, 0)
+    local box = ns.RoundBox(holder, 4, "BACKGROUND")
+    local tick = ns.Icon(cb, "check", 13, C.win, "OVERLAY")
+    tick:SetPoint("CENTER", cb, "CENTER", 0, 0)
+    cb.box, cb.tick = box, tick
     local hl = cb:CreateTexture(nil, "HIGHLIGHT")
     hl:SetSize(16, 16)
     hl:SetPoint("CENTER", cb, "CENTER", 0, 0)
-    hl:SetColorTexture(ns.Tone(1, 0.82, 0.25, 0.2))
-    local tick = cb:CreateTexture(nil, "ARTWORK")
-    tick:SetTexture("Interface\\Buttons\\UI-CheckBox-Check")
-    tick:SetSize(22, 22)
-    tick:SetPoint("CENTER", cb, "CENTER", 1, 1)
-    cb:SetCheckedTexture(tick)
-    local off = cb:CreateTexture(nil, "ARTWORK")
-    off:SetTexture("Interface\\Buttons\\UI-CheckBox-Check-Disabled")
-    off:SetSize(22, 22)
-    off:SetPoint("CENTER", cb, "CENTER", 1, 1)
-    cb:SetDisabledCheckedTexture(off)
+    hl:SetColorTexture(1, 1, 1, 0.08)
+    local function Paint(self)
+        local on, A = self:GetChecked() and true or false, C.accent
+        if on then box:Fill(A[1], A[2], A[3], 1); box:Edge(A[1], A[2], A[3], 1)
+        else box:Fill(C.field[1], C.field[2], C.field[3], 1); box:Edge(0.29, 0.325, 0.369, 1) end
+        tick:SetShown(on)
+        holder:SetAlpha(self:IsEnabled() and 1 or 0.45)
+        tick:SetAlpha(self:IsEnabled() and 1 or 0.45)
+    end
+    local setChecked, enable, disable = cb.SetChecked, cb.Enable, cb.Disable
+    function cb:SetChecked(v) setChecked(self, v); Paint(self) end
+    function cb:Enable() enable(self); Paint(self) end
+    function cb:Disable() disable(self); Paint(self) end
+    cb:HookScript("PostClick", Paint)
+    Paint(cb)
     return cb
 end
 
@@ -513,30 +712,20 @@ end
 -- tick. The same calls as a check box (SetChecked / GetChecked); a click flips it, then onToggle(self) runs.
 function ns.OnOff(parent)
     local b = CreateFrame("Button", nil, parent)
-    b:SetSize(48, 20)
-    b.bg = b:CreateTexture(nil, "BACKGROUND")
-    b.bg:SetAllPoints()
-    b.edges = {}
-    for i, side in ipairs({ { "TOPLEFT", "TOPRIGHT", true }, { "BOTTOMLEFT", "BOTTOMRIGHT", true },
-                            { "TOPLEFT", "BOTTOMLEFT", false }, { "TOPRIGHT", "BOTTOMRIGHT", false } }) do
-        local line = b:CreateTexture(nil, "BORDER")
-        line:SetPoint(side[1], b, side[1], 0, 0)
-        line:SetPoint(side[2], b, side[2], 0, 0)
-        if side[3] then line:SetHeight(1) else line:SetWidth(1) end
-        b.edges[i] = line
-    end
-    b.text = b:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    b.text:SetPoint("CENTER", b, "CENTER", 0, 0)
-    local hl = b:CreateTexture(nil, "HIGHLIGHT")
-    hl:SetAllPoints()
-    hl:SetColorTexture(1, 1, 1, 0.12)
+    b:SetSize(36, 20)
+    local C = ns.C
+    b.track = ns.RoundBox(b, 10, "BACKGROUND")
+    b.knob = b:CreateTexture(nil, "ARTWORK")
+    b.knob:SetTexture(ns.UIM .. "circle")
+    b.knob:SetSize(14, 14)
+    local hl = ns.RoundBox(b, 10, "HIGHLIGHT")
+    hl:Fill(1, 1, 1, 0.08)
+    b.text = b:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")   -- (kept for the old call sites: not shown)
+    b.text:Hide()
     function b:SetChecked(on)
         self.on = on and true or false
-        local c = self.on and { 0.10, 0.34, 0.10, 0.35, 0.85, 0.35, 0.55, 1, 0.55 } or { 0.34, 0.08, 0.08, 0.85, 0.3, 0.3, 1, 0.55, 0.55 }
-        self.bg:SetColorTexture(c[1], c[2], c[3], 0.95)
-        for _, l in ipairs(self.edges) do l:SetColorTexture(c[4], c[5], c[6], 1) end
+        ns.PaintSwitch(self, self.on, true)
         self.text:SetText(self.on and "ON" or "OFF")
-        self.text:SetTextColor(c[7], c[8], c[9])
     end
     function b:GetChecked() return self.on end
     b:SetScript("OnClick", function(self)
@@ -549,65 +738,71 @@ end
 
 -- The same switch for a setting: a check box underneath (clicks, SetChecked and GetChecked as one), drawn green ON / red
 -- OFF – so every page's own code works on it unchanged.
+-- a switch's look: a pill in the accent with a dark knob on the right (on), grey with a grey knob on the left (off)
+function ns.PaintSwitch(b, on, enabled)
+    local C, A = ns.C, ns.C.accent
+    if on then b.track:Fill(A[1], A[2], A[3], 1) else b.track:Fill(C.off[1], C.off[2], C.off[3], 1) end
+    b.knob:ClearAllPoints()
+    if on then
+        b.knob:SetPoint("RIGHT", b, "RIGHT", -3, 0)
+        b.knob:SetVertexColor(C.win[1], C.win[2], C.win[3], 1)
+    else
+        b.knob:SetPoint("LEFT", b, "LEFT", 3, 0)
+        b.knob:SetVertexColor(C.knobOff[1], C.knobOff[2], C.knobOff[3], 1)
+    end
+    b:SetAlpha(enabled == false and 0.4 or 1)
+end
 function ns.Switch(parent)
-    local cb = CreateFrame("CheckButton", nil, parent)
-    cb:SetSize(48, 20)
-    cb.bg = cb:CreateTexture(nil, "BACKGROUND")
-    cb.bg:SetAllPoints()
-    cb.edges = {}
-    for i, side in ipairs({ { "TOPLEFT", "TOPRIGHT", true }, { "BOTTOMLEFT", "BOTTOMRIGHT", true },
-                            { "TOPLEFT", "BOTTOMLEFT", false }, { "TOPRIGHT", "BOTTOMRIGHT", false } }) do
-        local line = cb:CreateTexture(nil, "BORDER")
-        line:SetPoint(side[1], cb, side[1], 0, 0)
-        line:SetPoint(side[2], cb, side[2], 0, 0)
-        if side[3] then line:SetHeight(1) else line:SetWidth(1) end
-        cb.edges[i] = line
-    end
-    cb.label = cb:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    cb.label:SetPoint("CENTER", cb, "CENTER", 0, 0)
-    local hl = cb:CreateTexture(nil, "HIGHLIGHT")
-    hl:SetAllPoints()
-    hl:SetColorTexture(1, 1, 1, 0.12)
+    local b = CreateFrame("CheckButton", nil, parent)
+    b:SetSize(36, 20)
+    local C = ns.C
+    b.track = ns.RoundBox(b, 10, "BACKGROUND")
+    b.knob = b:CreateTexture(nil, "ARTWORK")
+    b.knob:SetTexture(ns.UIM .. "circle")
+    b.knob:SetSize(14, 14)
+    local hl = ns.RoundBox(b, 10, "HIGHLIGHT")
+    hl:Fill(1, 1, 1, 0.08)
+    b.label = b:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")   -- (kept for the old call sites: not shown)
+    b.label:Hide()
     local function Paint(self)
-        local on = self:GetChecked() and true or false
-        local c = on and { 0.10, 0.34, 0.10, 0.35, 0.85, 0.35, 0.55, 1, 0.55 } or { 0.34, 0.08, 0.08, 0.85, 0.3, 0.3, 1, 0.55, 0.55 }
-        if not self:IsEnabled() then c = { 0.12, 0.12, 0.12, 0.35, 0.35, 0.35, 0.5, 0.5, 0.5 } end
-        self.bg:SetColorTexture(c[1], c[2], c[3], 0.95)
-        for _, l in ipairs(self.edges) do l:SetColorTexture(c[4], c[5], c[6], 1) end
-        self.label:SetText(on and "ON" or "OFF")
-        self.label:SetTextColor(c[7], c[8], c[9])
+        ns.PaintSwitch(self, self:GetChecked() and true or false, self:IsEnabled())
+        self.label:SetText(self:GetChecked() and "ON" or "OFF")
     end
-    local setChecked, enable, disable = cb.SetChecked, cb.Enable, cb.Disable
-    function cb:SetChecked(v) setChecked(self, v); Paint(self) end
-    function cb:Enable() enable(self); Paint(self) end
-    function cb:Disable() disable(self); Paint(self) end
-    cb:SetScript("PostClick", function(self)   -- (a click: after the page's own OnClick – and the dots in the page list)
+    local setChecked, enable, disable = b.SetChecked, b.Enable, b.Disable
+    function b:SetChecked(v) setChecked(self, v); Paint(self) end
+    function b:Enable() enable(self); Paint(self) end
+    function b:Disable() disable(self); Paint(self) end
+    b:SetScript("PostClick", function(self)   -- (a click: after the page's own OnClick – and the dots in the page list)
         Paint(self)
         if ns.PaintNav then ns.PaintNav() end
     end)
-    Paint(cb)
-    return cb
+    Paint(b)
+    return b
 end
 -- A setting's row: the switch, its name beside it, what it does under it – on two lines when it's long (never past
 -- the page's edge: 480 wide when the page doesn't say). Returns the switch, the name and how tall the row is.
 function ns.SwitchRow(parent, x, y, label, hint, width)
-    width = width or 480
+    width = width or 544   -- (the switch then ends where a page's cards do, 20 in from their edge)
     local cb = ns.Switch(parent)
-    cb:SetPoint("TOPLEFT", parent, "TOPLEFT", x + 4, y - 3)
-    local name = parent:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-    name:SetPoint("TOPLEFT", cb, "TOPRIGHT", 8, -1)
+    cb:SetPoint("TOPLEFT", parent, "TOPLEFT", x + width + 16, y - 4)   -- (on the right, where the row ends)
+    local name = parent:CreateFontString(nil, "OVERLAY")
+    name:SetFontObject(ns.FontObj("GameFontHighlight"))
+    name.wxFont = true
+    name:SetPoint("TOPLEFT", parent, "TOPLEFT", x + 4, y - 3)
     name:SetWidth(width); name:SetJustifyH("LEFT"); name:SetWordWrap(false)
     name:SetText(label)
     if hint and hint ~= "" then
-        local h = parent:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-        h:SetPoint("TOPLEFT", name, "BOTTOMLEFT", 0, -2)
+        local h = parent:CreateFontString(nil, "OVERLAY")
+        h:SetFontObject(ns.FontObj("GameFontDisableSmall"))
+        h.wxFont = true
+        h:SetPoint("TOPLEFT", name, "BOTTOMLEFT", 0, -3)
         h:SetWidth(width); h:SetJustifyH("LEFT"); h:SetWordWrap(true)
         if h.SetMaxLines then h:SetMaxLines(2) end
         h:SetText(hint)
         name.hint = h
         cb.nameFS = name
         local two = (tonumber(h:GetStringHeight()) or 0) > 16   -- (a second line: the row that much taller)
-        return cb, name, two and 50 or 38
+        return cb, name, two and 52 or 40
     end
     cb.nameFS = name
     return cb, name, 30
@@ -616,68 +811,99 @@ end
 -- A box around a group of settings on a page: a slightly lighter field with a faint gold edge and its heading at
 -- the top. Drawn on the page itself (textures only, under everything). card:Close(y) sets where it ends.
 function ns.Card(o, x, y, w, title)
+    local C = ns.C
     local c = { top = y }
-    c.bg = o:CreateTexture(nil, "BACKGROUND")
-    c.bg:SetColorTexture(1, 0.9, 0.7, 0.045)
-    c.bg:SetPoint("TOPLEFT", o, "TOPLEFT", x, y)
-    c.bg:SetWidth(w)
-    c.edges = {}
-    for i = 1, 4 do
-        local e = o:CreateTexture(nil, "BORDER")
-        e:SetColorTexture(EDGE[1], EDGE[2], EDGE[3], 0.28)
-        c.edges[i] = e
-    end
-    c.edges[1]:SetPoint("TOPLEFT", c.bg, "TOPLEFT"); c.edges[1]:SetPoint("TOPRIGHT", c.bg, "TOPRIGHT"); c.edges[1]:SetHeight(1)
-    c.edges[2]:SetPoint("BOTTOMLEFT", c.bg, "BOTTOMLEFT"); c.edges[2]:SetPoint("BOTTOMRIGHT", c.bg, "BOTTOMRIGHT"); c.edges[2]:SetHeight(1)
-    c.edges[3]:SetPoint("TOPLEFT", c.bg, "TOPLEFT"); c.edges[3]:SetPoint("BOTTOMLEFT", c.bg, "BOTTOMLEFT"); c.edges[3]:SetWidth(1)
-    c.edges[4]:SetPoint("TOPRIGHT", c.bg, "TOPRIGHT"); c.edges[4]:SetPoint("BOTTOMRIGHT", c.bg, "BOTTOMRIGHT"); c.edges[4]:SetWidth(1)
+    c.frame = CreateFrame("Frame", nil, o)
+    c.frame:SetPoint("TOPLEFT", o, "TOPLEFT", x, y)
+    c.frame:SetWidth(w)
+    c.frame:SetHeight(20)
+    c.frame:SetFrameLevel(math.max(0, (o:GetFrameLevel() or 1) - 1))
+    c.box = ns.RoundBox(c.frame, 8)
+    c.box:Fill(C.card[1], C.card[2], C.card[3], 1)
+    c.box:Edge(C.line[1], C.line[2], C.line[3], 1)
+    c.bg = c.frame
     if title then
-        c.title = o:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-        ns.TitleFont(c.title, 13)
-        c.title:SetPoint("TOPLEFT", o, "TOPLEFT", x + 10, y - 8)
+        c.title = o:CreateFontString(nil, "OVERLAY")
+        ns.Font(c.title, "semibold", 11)
+        c.title.wxFont = true
+        c.title:SetPoint("TOPLEFT", o, "TOPLEFT", x + 12, y - 10)
         c.title:SetText(title)
         c.title:SetTextColor(ACCENT[1], ACCENT[2], ACCENT[3])
     end
-    function c:Close(bottom) self.bg:SetHeight(math.max(20, self.top - bottom + 6)) end
+    function c:Close(bottom) self.frame:SetHeight(math.max(20, self.top - bottom + 6)) end
     return c
 end
 
 -- A section's title on a settings page – the same on every page: the title font in gold, a thin line under it.
 -- (Hidden or shown, its line goes with it.)
+-- (each heading put on its page: the page's cards are drawn from them as it's shown – ns.PageCards)
 function ns.SectionHead(page, x, y, text, w)
-    local h = page:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-    ns.TitleFont(h, 13)
+    local h = page:CreateFontString(nil, "OVERLAY")
+    ns.Font(h, "semibold", 11)
+    h.wxFont = true
     h:SetTextColor(ACCENT[1], ACCENT[2], ACCENT[3])
     if x then h:SetPoint("TOPLEFT", page, "TOPLEFT", x, y) end
     if text then h:SetText(text) end
-    local line = page:CreateTexture(nil, "ARTWORK")
-    line:SetColorTexture(ACCENT[1], ACCENT[2], ACCENT[3], 0.22)
+    local line = page:CreateTexture(nil, "ARTWORK")   -- (kept for the old call sites: the card does its work)
     line:SetHeight(1)
-    line:SetPoint("TOPLEFT", h, "BOTTOMLEFT", 0, -3)
     line:SetWidth(w or 600)
-    h.line = line
+    line:SetPoint("TOPLEFT", h, "BOTTOMLEFT", 0, -3)
+    line:Hide()
+    h.line, h.cardW = line, w or 600
+    page.wxHeads = page.wxHeads or {}
+    page.wxHeads[#page.wxHeads + 1] = h
     local show, hide, setShown = h.Show, h.Hide, h.SetShown
-    function h:Show() show(self); line:Show() end
-    function h:Hide() hide(self); line:Hide() end
-    function h:SetShown(v) setShown(self, v); line:SetShown(v and true or false) end
+    function h:Show() show(self); if self.card then self.card:Show() end end
+    function h:Hide() hide(self); if self.card then self.card:Hide() end end
+    function h:SetShown(v) setShown(self, v); if self.card then self.card:SetShown(v and true or false) end end
     return h
+end
+-- A page's cards: one under each heading's settings, from just under it down to the next heading shown (the last:
+-- the page's end). Read from where the headings are now, each time the page is shown – a page that moves its rows
+-- (one class's, a list that grows) gets its cards moved with them.
+function ns.PageCards(page)
+    local heads = page and page.wxHeads
+    if not heads then return end
+    local C, list = ns.C, {}
+    for _, h in ipairs(heads) do
+        local p, rel, _, x, y = h:GetPoint(1)
+        if p == "TOPLEFT" and rel == page and h:IsShown() and tonumber(y) then list[#list + 1] = { h = h, x = x, y = y } end
+    end
+    table.sort(list, function(a, b) return a.y > b.y end)
+    local endY = -((tonumber(page.contentH) or page:GetHeight() or 600) - 8)
+    for i, e in ipairs(list) do
+        local h = e.h
+        if not h.card then
+            h.card = CreateFrame("Frame", nil, page)
+            h.card:SetFrameLevel(math.max(0, (page:GetFrameLevel() or 1) - 1))
+            local box = ns.RoundBox(h.card, 10)
+            box:Fill(C.card[1], C.card[2], C.card[3], 1)
+            box:Edge(C.line[1], C.line[2], C.line[3], 1)
+        end
+        local top, nxt = e.y - 17, list[i + 1]
+        local bottom = nxt and (nxt.y + 10) or endY
+        h.card:ClearAllPoints()
+        h.card:SetPoint("TOPLEFT", page, "TOPLEFT", e.x - 12, top)
+        h.card:SetSize((h.cardW or 600) + 24, math.max(24, top - bottom))
+        h.card:Show()
+    end
 end
 
 -- A line in a drop-down menu: plain text that lights up under the mouse, like Blizzard's menus.
 local function MenuRow(parent, w, onClick)
     local b = CreateFrame("Button", nil, parent)
-    b:SetSize(w, 18)
-    local hl = b:CreateTexture(nil, "HIGHLIGHT")
-    hl:SetAllPoints()
-    hl:SetTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight")
-    hl:SetBlendMode("ADD")
-    b:SetNormalFontObject("GameFontHighlightSmall")
-    b:SetHighlightFontObject("GameFontHighlightSmall")
+    b:SetSize(w, 20)
+    local hl = ns.RoundBox(b, 4, "HIGHLIGHT")
+    hl:Fill(1, 1, 1, 0.07)
+    b:SetNormalFontObject(ns.FontObj("GameFontHighlightSmall"))
+    b:SetHighlightFontObject(ns.FontObj("GameFontHighlightSmall"))
+    b.wxBtnFont = true
     b:SetText(" ")
     local fs = b:GetFontString()
     if fs then
+        fs.wxFont = true
         fs:ClearAllPoints()
-        fs:SetPoint("LEFT", b, "LEFT", 6, 0)
+        fs:SetPoint("LEFT", b, "LEFT", 8, 0)
         fs:SetPoint("RIGHT", b, "RIGHT", -4, 0)
         fs:SetJustifyH("LEFT")
         fs:SetWordWrap(false)
@@ -995,6 +1221,7 @@ ns.BAR_FONT_LIST = {
     { key = "russo",     name = "Russo One",            file = ns.FONT_DIR .. "RussoOne-Regular.ttf",           plus = 0, group = "watchx" },
     { key = "bebas",     name = "Bebas Neue",           file = ns.FONT_DIR .. "BebasNeue-Regular.ttf",          plus = 3, group = "watchx" },
     { key = "cinzel",    name = "Cinzel",               file = ns.FONT_DIR .. "Cinzel-Bold.ttf",                plus = 0, group = "watchx" },
+    { key = "inter",     name = "Inter",                file = ns.FONT_DIR .. "Inter-SemiBold.ttf",             plus = 0, group = "watchx" },
 }
 ns.BAR_FONT_GROUPS = { { "game", "THE GAME'S" }, { "watchx", "WATCHX'S" }, { "lsm", "YOUR OTHER ADDONS'" } }
 -- Does this client have it? (only the game's lesser-known ones are looked for – once each, in a fresh font string:
@@ -1420,11 +1647,14 @@ end
 -- A close button of our own (Blizzard's UIPanelCloseButton calls HideUIPanel, which taints – see above).
 local function CloseX(parent, onClick)
     local b = CreateFrame("Button", nil, parent)
-    b:SetSize(24, 24)
-    b:SetPoint("TOPRIGHT", parent, "TOPRIGHT", -4, -4)
-    b:SetNormalTexture("Interface\\Buttons\\UI-Panel-MinimizeButton-Up")
-    b:SetPushedTexture("Interface\\Buttons\\UI-Panel-MinimizeButton-Down")
-    b:SetHighlightTexture("Interface\\Buttons\\UI-Panel-MinimizeButton-Highlight", "ADD")
+    b:SetSize(26, 26)
+    b:SetPoint("TOPRIGHT", parent, "TOPRIGHT", -8, -8)
+    local hl = ns.RoundBox(b, 6, "HIGHLIGHT")
+    hl:Fill(1, 1, 1, 0.07)
+    b.icon = ns.Icon(b, "close", 14, ns.C.muted)
+    b.icon:SetPoint("CENTER")
+    b:SetScript("OnEnter", function(self) self.icon:SetVertexColor(ns.C.text[1], ns.C.text[2], ns.C.text[3]) end)
+    b:SetScript("OnLeave", function(self) self.icon:SetVertexColor(ns.C.muted[1], ns.C.muted[2], ns.C.muted[3]) end)
     b:SetScript("OnClick", onClick or function() parent:Hide() end)
     return b
 end
@@ -1432,12 +1662,11 @@ end
 -- A small x inside a search box that empties it (shown while there's text).
 local function ClearX(box)
     local b = CreateFrame("Button", nil, box)
-    b:SetSize(14, 14)
+    b:SetSize(16, 16)
     b:SetPoint("RIGHT", box, "RIGHT", -3, 0)
-    b:SetNormalTexture("Interface\\Buttons\\UI-StopButton")
-    b:SetHighlightTexture("Interface\\Buttons\\UI-StopButton", "ADD")
-    local t = b:GetNormalTexture()
-    if t then t:SetVertexColor(ns.Tone(0.75, 0.65, 0.45)) end
+    local t = ns.Icon(b, "close", 11, ns.C.muted)
+    t:SetPoint("CENTER")
+    b:SetNormalTexture(t)
     b:SetScript("OnClick", function() box:SetText(""); box:ClearFocus() end)
     b:Hide()
     return b
@@ -1727,14 +1956,14 @@ do
         { "whispers", "Chat", icon = "INV_Letter_15", on = function() return D().whispersOn ~= false end,
           tip = "Your whispers, guild chat and friends in one window" },
     }
-    local DOT_ON, DOT_OFF = "Interface\\COMMON\\Indicator-Green", "Interface\\COMMON\\Indicator-Gray"
     -- the dots, as things are now (the window opened, a page shown, any switch clicked)
     function ns.PaintNav()
         if not (win and win.navButtons) then return end
         for _, b in ipairs(win.navButtons) do
             if b.on and b.dot then
                 local ok, v = pcall(b.on)
-                b.dot:SetTexture((ok and v) and DOT_ON or DOT_OFF)
+                local c = (ok and v) and ns.C.green or { 0.227, 0.259, 0.302 }
+                b.dot:SetVertexColor(c[1], c[2], c[3], 1)
                 b.isOn = ok and v and true or false
             end
         end
@@ -1761,7 +1990,7 @@ do
     end
     local function Build()
         win = CreateFrame("Frame", "WatchXSettings", UIParent)
-        win:SetSize(900, 660)
+        win:SetSize(940, 720)
         win:SetFrameStrata("HIGH")   -- (popups, menus and WatchX's other windows open above it)
         win:SetToplevel(true)
         win:SetClampedToScreen(true)
@@ -1771,49 +2000,91 @@ do
         win:SetScript("OnDragStart", win.StartMoving)
         win:SetScript("OnDragStop", function(self) self:StopMovingOrSizing(); SavePoint(self, "settingsPoint") end)
         LoadPoint(win, "settingsPoint", { "CENTER", "CENTER", 0, 20 })
-        -- the window look (stone in the gold trim), with the logo before the title
+        -- the window: the slate, a darker strip on top (the name, the search, the buttons) and down the left (the
+        -- pages), thin lines between
+        local C = ns.C
         local wt = Window(win, "")
         wt:Hide()
         tinsert(UISpecialFrames, "WatchXSettings")
-        local logo = win:CreateTexture(nil, "OVERLAY")
-        logo:SetSize(30, 30)
-        logo:SetPoint("TOPLEFT", win, "TOPLEFT", 14, -9)
-        logo:SetTexture(LOGO)
-        local title = win:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
-        ns.TitleFont(title, 18)
-        title:SetTextColor(ns.GOLD_HI[1], ns.GOLD_HI[2], ns.GOLD_HI[3])
-        title:SetPoint("LEFT", logo, "RIGHT", 8, 1)
+        local head = CreateFrame("Frame", nil, win)
+        head:SetPoint("TOPLEFT", win, "TOPLEFT", 1, -1)
+        head:SetPoint("TOPRIGHT", win, "TOPRIGHT", -1, -1)
+        head:SetHeight(49)
+        local hb = ns.RoundBox(head, 9)
+        hb:Fill(C.bar[1], C.bar[2], C.bar[3], 1)
+        local sq = head:CreateTexture(nil, "BACKGROUND", nil, 1)   -- (its lower corners square: the line runs under them)
+        sq:SetPoint("BOTTOMLEFT"); sq:SetPoint("BOTTOMRIGHT"); sq:SetHeight(10)
+        sq:SetColorTexture(C.bar[1], C.bar[2], C.bar[3], 1)
+        win.head = head
+        local tile = CreateFrame("Frame", nil, head)
+        tile:SetSize(28, 28)
+        tile:SetPoint("TOPLEFT", win, "TOPLEFT", 14, -11)
+        local tb = ns.RoundBox(tile, 7)
+        tb:Fill(C.accent[1], C.accent[2], C.accent[3], 0.15)
+        local eye = ns.Icon(tile, "eye", 17, C.accent, "OVERLAY")
+        eye:SetPoint("CENTER")
+        local title = head:CreateFontString(nil, "OVERLAY")
+        ns.Font(title, "bold", 15)
+        title.wxFont = true
+        title:SetTextColor(C.text[1], C.text[2], C.text[3])
+        title:SetPoint("LEFT", tile, "RIGHT", 10, 0)
         title:SetText("WatchX")
-        local by = win:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-        by:SetPoint("LEFT", title, "RIGHT", 10, -1)
-        by:SetText("v" .. tostring(ns.GetVersion and ns.GetVersion() or "?"))
-        win.exp = Button(win, "Export / import", 122, 22, function() ns.ShowExport() end)
-        win.exp:SetPoint("TOPRIGHT", win, "TOPRIGHT", -40, -13)
+        local ver = CreateFrame("Frame", nil, head)
+        local by = ver:CreateFontString(nil, "OVERLAY")
+        ns.Font(by, "regular", 11)
+        by.wxFont = true
+        by:SetTextColor(C.muted[1], C.muted[2], C.muted[3])
+        by:SetText(tostring(ns.GetVersion and ns.GetVersion() or "?"))
+        by:SetPoint("CENTER")
+        ver:SetSize(math.max(30, (tonumber(by:GetStringWidth()) or 30) + 12), 18)
+        ver:SetPoint("LEFT", title, "RIGHT", 8, 0)
+        local vb = ns.RoundBox(ver, 5)
+        vb:Fill(0, 0, 0, 0)
+        vb:Edge(C.btnEdge[1], C.btnEdge[2], C.btnEdge[3], 1)
+        -- the buttons on the right: the close x, minimize, three with an icon (export, what's new, the guide), the
+        -- profile and Unlock bars
+        local x = CloseX(win)
+        x:ClearAllPoints()
+        x:SetPoint("TOPRIGHT", win, "TOPRIGHT", -11, -12)
+        local function IconButton(icon, fn)
+            local bt = Button(win, "", 28, 28, fn)
+            bt.icon = ns.Icon(bt, icon, 15, C.text, "OVERLAY")
+            bt.icon:SetPoint("CENTER")
+            return bt
+        end
+        win.min = IconButton("minus", function() ns.MinimizeWindow(not win.minimized) end)
+        win.min:SetPoint("RIGHT", x, "LEFT", -6, 0)
+        win.min:SetScript("OnEnter", function(self)
+            Tip(self, win.minimized and "Show all" or "Minimize", win.minimized and "Shows the whole window again." or "Shrinks the window to its top line.")
+        end)
+        win.min:SetScript("OnLeave", GameTooltip_Hide)
+        win.exp = IconButton("swap", function() ns.ShowExport() end)
+        win.exp:SetPoint("RIGHT", win.min, "LEFT", -14, 0)
         win.exp:SetScript("OnEnter", function(self)
             Tip(self, "Export / import", "All of WatchX as one text for all your characters: your settings, the "
                 .. "alert profiles, the Enemies history, KOS and bounties. Keep it safe or move it to another PC.")
         end)
         win.exp:SetScript("OnLeave", GameTooltip_Hide)
-        -- Unlock / Lock the bars, right here (the window stays open)
+        win.news = IconButton("gift", function() if ns.ShowNews then win:Hide(); ns.ShowNews() end end)
+        win.news:SetPoint("RIGHT", win.exp, "LEFT", -6, 0)
+        win.news:SetScript("OnEnter", function(self) Tip(self, "What's new", "What changed in this version. It opens by itself once after an update. Also /wx new.") end)
+        win.news:SetScript("OnLeave", GameTooltip_Hide)
+        -- the setup guide again (the first-start pages: what each part is, and ticks for it)
+        win.guide = IconButton("compass", function() if ns.ShowWizard then win:Hide(); ns.ShowWizard() end end)
+        win.guide:SetPoint("RIGHT", win.news, "LEFT", -6, 0)
+        win.guide:SetScript("OnEnter", function(self) Tip(self, "Setup guide", "A page for each part of WatchX that says what it does, with ticks to turn it on or off. Also /wx setup.") end)
+        win.guide:SetScript("OnLeave", GameTooltip_Hide)
         -- this character's profile (all the settings and bars): use another, copy one into it, a new one (Profiles.lua)
-        win.prof = Button(win, "Profile", 140, 22, function(self) if ns.Setups then ns.Setups.ToggleMenu(self) end end)
-        win.prof:SetPoint("RIGHT", win.exp, "LEFT", -8, 0)
+        win.prof = Button(win, "Profile", 132, 28, function(self) if ns.Setups then ns.Setups.ToggleMenu(self) end end)
+        win.prof:SetPoint("RIGHT", win.guide, "LEFT", -14, 0)
         win.prof:SetScript("OnEnter", function(self) if ns.Setups then ns.Setups.Tip(self) end end)
         win.prof:SetScript("OnLeave", GameTooltip_Hide)
         if ns.Setups then ns.Setups.PaintButton(win.prof) end
-        win.lock = Button(win, "Unlock bars", 112, 22, function()
+        -- Unlock / Lock the bars, right here (the window stays open)
+        win.lock = Button(win, "Unlock bars", 112, 28, function()
             if ns.IsMoving and ns.IsMoving() then ns.StopMove() else ns.StartMove(true) end
         end)
-        win.lock:SetPoint("RIGHT", win.prof, "LEFT", -8, 0)
-        -- the setup guide again (the first-start pages: what each part is, and ticks for it)
-        win.guide = Button(win, "Setup guide", 102, 22, function() if ns.ShowWizard then win:Hide(); ns.ShowWizard() end end)
-        win.guide:SetPoint("RIGHT", win.lock, "LEFT", -8, 0)
-        win.guide:SetScript("OnEnter", function(self) Tip(self, "Setup guide", "A page for each part of WatchX that says what it does, with ticks to turn it on or off. Also /wx setup.") end)
-        win.guide:SetScript("OnLeave", GameTooltip_Hide)
-        win.news = Button(win, "What's new", 94, 22, function() if ns.ShowNews then win:Hide(); ns.ShowNews() end end)
-        win.news:SetPoint("RIGHT", win.guide, "LEFT", -8, 0)
-        win.news:SetScript("OnEnter", function(self) Tip(self, "What's new", "What changed in this version. It opens by itself once after an update. Also /wx new.") end)
-        win.news:SetScript("OnLeave", GameTooltip_Hide)
+        win.lock:SetPoint("RIGHT", win.prof, "LEFT", -6, 0)
         win.lock:SetScript("OnEnter", function(self)
             Tip(self, (ns.IsMoving and ns.IsMoving()) and "Lock bars" or "Unlock bars",
                 "Drag the bars and icons to move them, and resize them by the bottom edge or the mouse wheel. "
@@ -1822,87 +2093,85 @@ do
         win.lock:SetScript("OnLeave", GameTooltip_Hide)
         function ns.PaintLockButton()
             local on = ns.IsMoving and ns.IsMoving()
-            SetButtonText(win.lock, on and "|cff40ff40Lock bars|r" or "Unlock bars")
+            SetButtonText(win.lock, on and "|cff4fc88aLock bars|r" or "Unlock bars")
         end
         ns.PaintLockButton()
-        local x = CloseX(win)
-        -- minimize: just the top line (Lock / Export stay); click again for the whole window
-        win.min = Button(win, "-", 24, 20, function() ns.MinimizeWindow(not win.minimized) end)
-        win.min:SetPoint("RIGHT", x, "LEFT", -4, 0)
-        win.min:SetScript("OnEnter", function(self)
-            Tip(self, win.minimized and "Show all" or "Minimize", win.minimized and "Shows the whole window again." or "Shrinks the window to its top line.")
-        end)
-        win.min:SetScript("OnLeave", GameTooltip_Hide)
-        win.exp:ClearAllPoints()
-        win.exp:SetPoint("RIGHT", win.min, "LEFT", -10, 0)
         local line = win:CreateTexture(nil, "ARTWORK")
-        line:SetColorTexture(EDGE[1], EDGE[2], EDGE[3], 0.45)
+        line:SetColorTexture(C.line[1], C.line[2], C.line[3], 1)
         line:SetHeight(1)
-        line:SetPoint("TOPLEFT", win, "TOPLEFT", 6, -48)
-        line:SetPoint("TOPRIGHT", win, "TOPRIGHT", -6, -48)
-        -- the list of pages
+        line:SetPoint("TOPLEFT", win, "TOPLEFT", 1, -50)
+        line:SetPoint("TOPRIGHT", win, "TOPRIGHT", -1, -50)
+        -- the list of pages: grouped, each with its line icon, and a dot (on / off) for a part with a switch
+        local ICON = { main = "eye", alerts = "scan", enemies = "users", plates = "plate", enemycds = "clock", kos = "cross",
+            planner = "clip", avoid = "ban", resources = "heart", castbar = "zap", swing = "sword", shield = "shield",
+            range = "target", flow = "up", gear = "shirt", combo = "dots", procs = "spark", sell = "portal", restock = "bag",
+            level = "trend", buffs = "bell", rebuff = "refresh", ranks = "layers", journal = "book", guildmap = "map", whispers = "msg" }
         local nav = CreateFrame("Frame", nil, win)
         win.nav, win.line = nav, line
-        nav:SetPoint("TOPLEFT", win, "TOPLEFT", 6, -49)
-        nav:SetPoint("BOTTOMLEFT", win, "BOTTOMLEFT", 6, 6)
-        nav:SetWidth(176)
-        local nbg = nav:CreateTexture(nil, "BACKGROUND")
-        nbg:SetAllPoints()
-        nbg:SetColorTexture(0, 0, 0, 0.3)
+        nav:SetPoint("TOPLEFT", win, "TOPLEFT", 1, -51)
+        nav:SetPoint("BOTTOMLEFT", win, "BOTTOMLEFT", 1, 1)
+        nav:SetWidth(196)
+        local nb = ns.RoundBox(nav, 9)
+        nb:Fill(C.bar[1], C.bar[2], C.bar[3], 1)
+        local nsq = nav:CreateTexture(nil, "BACKGROUND", nil, 1)   -- (only its lower left corner round)
+        nsq:SetPoint("TOPLEFT"); nsq:SetPoint("TOPRIGHT"); nsq:SetHeight(10)
+        nsq:SetColorTexture(C.bar[1], C.bar[2], C.bar[3], 1)
+        local nsq2 = nav:CreateTexture(nil, "BACKGROUND", nil, 1)
+        nsq2:SetPoint("TOPRIGHT"); nsq2:SetPoint("BOTTOMRIGHT"); nsq2:SetWidth(10)
+        nsq2:SetColorTexture(C.bar[1], C.bar[2], C.bar[3], 1)
         local vline = nav:CreateTexture(nil, "ARTWORK")
-        vline:SetColorTexture(EDGE[1], EDGE[2], EDGE[3], 0.3)
+        vline:SetColorTexture(C.line[1], C.line[2], C.line[3], 1)
         vline:SetWidth(1)
         vline:SetPoint("TOPRIGHT", nav, "TOPRIGHT", 0, 0)
         vline:SetPoint("BOTTOMRIGHT", nav, "BOTTOMRIGHT", 0, 0)
         win.navButtons = {}
-        local y = -32   -- (under the search box – built once the pages' place is made, below)
-        local nPages = 0
-        for _, it in ipairs(NAV) do if not it.group and not (it.only and not it.only()) then nPages = nPages + 1 end end
-        local ROW = nPages > 24 and 17 or nPages > 23 and 18 or nPages > 22 and 19 or 20   -- (more than 22: a line a little closer, so all still fit)
+        local y = -8
+        local nPages, nGroups = 0, 0
+        for _, it in ipairs(NAV) do
+            if it.group then nGroups = nGroups + 1 elseif not (it.only and not it.only()) then nPages = nPages + 1 end
+        end
+        local GROUP = 21
+        local ROW = math.max(17, math.min(26, math.floor((669 - 16 - nGroups * GROUP) / math.max(1, nPages))))   -- (all fit)
         for _, it in ipairs(NAV) do
             if it.only and not it.only() then   -- (a page for another class: not in the list – the combo points, the portal seller)
-            elseif it.group then   -- (7 groups, up to 22 pages: 20 a line – more: 19, 18, 17 – so all fit under the search and over the "/wx" line)
-                y = y - 3
-                local h = nav:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-                h:SetPoint("TOPLEFT", nav, "TOPLEFT", 12, y)
+            elseif it.group then
+                y = y - 6
+                local h = nav:CreateFontString(nil, "OVERLAY")
+                ns.Font(h, "semibold", 10)
+                h.wxFont = true
+                h:SetPoint("TOPLEFT", nav, "TOPLEFT", 16, y)
                 h:SetText(it.group)
-                h:SetTextColor(EDGE[1], EDGE[2], EDGE[3])
-                y = y - 13
+                h:SetTextColor(C.dim[1], C.dim[2], C.dim[3])
+                y = y - (GROUP - 6)
             else
                 local b = CreateFrame("Button", nil, nav)
-                b:SetSize(174, ROW)
-                b:SetPoint("TOPLEFT", nav, "TOPLEFT", 0, y)
-                b.sel = b:CreateTexture(nil, "BACKGROUND")
-                b.sel:SetAllPoints()
-                b.sel:SetColorTexture(ns.Tone(1, 0.82, 0.25, 0.13))
-                b.bar = b:CreateTexture(nil, "ARTWORK")
-                b.bar:SetPoint("TOPLEFT"); b.bar:SetPoint("BOTTOMLEFT")
-                b.bar:SetWidth(3)
-                b.bar:SetColorTexture(ACCENT[1], ACCENT[2], ACCENT[3], 1)
-                local hl = b:CreateTexture(nil, "HIGHLIGHT")
-                hl:SetAllPoints()
-                hl:SetColorTexture(1, 1, 1, 0.06)
-                b.icon = b:CreateTexture(nil, "ARTWORK")
-                b.icon:SetSize(15, 15)
-                b.icon:SetPoint("LEFT", b, "LEFT", 13, 0)
-                if it.icon == LOGO then b.icon:SetTexture(LOGO)
-                else
-                    b.icon:SetTexture("Interface\\Icons\\" .. it.icon)
-                    b.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-                end
-                b.text = b:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-                b.text:SetPoint("LEFT", b.icon, "RIGHT", 7, 0)
+                b:SetSize(180, ROW)
+                b:SetPoint("TOPLEFT", nav, "TOPLEFT", 8, y)
+                b.sel = ns.RoundBox(b, 6)
+                b.sel:Fill(C.accent[1], C.accent[2], C.accent[3], 0.13)
+                b.sel:SetShown(false)
+                b.bar = b:CreateTexture(nil, "ARTWORK")   -- (kept for the old call sites: not shown)
+                b.bar:Hide()
+                local hl = ns.RoundBox(b, 6, "HIGHLIGHT")
+                hl:Fill(1, 1, 1, 0.045)
+                b.icon = ns.Icon(b, ICON[it[1]] or "eye", 16, C.muted)
+                b.icon:SetPoint("LEFT", b, "LEFT", 9, 0)
+                b.text = b:CreateFontString(nil, "OVERLAY")
+                b.text.wxFont = true
+                b.text:SetFontObject(ns.FontObj("GameFontHighlight"))
+                b.text:SetPoint("LEFT", b.icon, "RIGHT", 9, 0)
                 b.text:SetText(it[2])
                 b.key = it[1]
                 if it.on then   -- (a part with a switch: on or off at a glance)
                     b.on = it.on
                     b.dot = b:CreateTexture(nil, "OVERLAY")
-                    b.dot:SetSize(12, 12)
-                    b.dot:SetPoint("RIGHT", b, "RIGHT", -8, 0)
+                    b.dot:SetTexture(ns.UIM .. "circle")
+                    b.dot:SetSize(7, 7)
+                    b.dot:SetPoint("RIGHT", b, "RIGHT", -10, 0)
                 end
                 b:SetScript("OnClick", function() ns.OpenWindow(it[1]) end)
                 b:SetScript("OnEnter", function(self)
-                    local state = self.on and (self.isOn and "|cff40ff40On|r" or "|cff999999Off. Its switch is at the top of its page.|r") or nil
+                    local state = self.on and (self.isOn and "|cff4fc88aOn|r" or "|cff999999Off. Its switch is at the top of its page.|r") or nil
                     Tip(self, it[2], it.tip .. (state and ("\n" .. state) or ""))
                 end)
                 b:SetScript("OnLeave", GameTooltip_Hide)
@@ -1910,11 +2179,8 @@ do
                 y = y - ROW
             end
         end
-        local made = nav:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-        made:SetPoint("BOTTOMLEFT", nav, "BOTTOMLEFT", 12, 10)
-        made:SetText("/wx setup or /wx commands")
         content = CreateFrame("Frame", nil, win)
-        content:SetPoint("TOPLEFT", nav, "TOPRIGHT", 6, -2)
+        content:SetPoint("TOPLEFT", nav, "TOPRIGHT", 8, -6)
         content:SetPoint("BOTTOMRIGHT", win, "BOTTOMRIGHT", -8, 8)
         ns.BuildSettingsSearch(nav)   -- (a search box on top: any setting on any page – its list where the pages are)
         win:Hide()
@@ -1924,14 +2190,26 @@ do
     -- the pages say is read once when you search (all of them are built at login), again after the window was shut.
     function ns.BuildSettingsSearch(nav)
         assert(content, "the settings' content frame before its search")
-        local box = CreateFrame("EditBox", nil, nav, "InputBoxTemplate")
-        box:SetSize(146, 20)
-        box:SetPoint("TOPLEFT", nav, "TOPLEFT", 18, -7)
+        local C = ns.C
+        local box = CreateFrame("EditBox", nil, win.head or nav)   -- (in the top strip: a field with a magnifier)
+        box:SetSize(236, 28)
+        box:SetPoint("TOPLEFT", win, "TOPLEFT", 214, -11)
         box:SetAutoFocus(false)
         box:SetMaxLetters(40)
-        box.hint = box:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-        box.hint:SetPoint("LEFT", box, "LEFT", 2, 0)
-        box.hint:SetText("Search the settings...")
+        box:SetFontObject(ns.FontObj("GameFontHighlight"))
+        box.wxFont = true
+        if box.SetTextInsets then box:SetTextInsets(30, 22, 0, 0) end
+        local fb = ns.RoundBox(box, 7)
+        fb:Fill(C.field[1], C.field[2], C.field[3], 1)
+        fb:Edge(C.fieldEdge[1], C.fieldEdge[2], C.fieldEdge[3], 1)
+        box.wxField = true
+        local glass = ns.Icon(box, "search", 14, C.muted, "OVERLAY")
+        glass:SetPoint("LEFT", box, "LEFT", 10, 0)
+        box.hint = box:CreateFontString(nil, "OVERLAY")
+        box.hint:SetFontObject(ns.FontObj("GameFontDisable"))
+        box.hint.wxFont = true
+        box.hint:SetPoint("LEFT", box, "LEFT", 30, 0)
+        box.hint:SetText("Search every setting")
         box.clear = ClearX(box)
         win.search = box
         local res = CreateFrame("Frame", nil, content)
@@ -2145,11 +2423,11 @@ do
             win:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", l, t)
         end
         win.minimized = on and true or false
-        win:SetHeight(on and 50 or 660)
+        win:SetHeight(on and 50 or 720)
         win.nav:SetShown(not on)
         content:SetShown(not on)
         win.line:SetShown(not on)
-        SetButtonText(win.min, on and "+" or "-")
+        if win.min.icon then win.min.icon:SetTexture(ns.UIM .. (on and "i_chevron" or "i_minus")) end
         if l and t then SavePoint(win, "settingsPoint") end
     end
     -- Unlocked from here: the window out of the way – just its top line (Lock bars on it), faded until you point at
@@ -2243,12 +2521,17 @@ do
             end
             page:Hide()
             page:Show()   -- (its OnShow fills it in)
+            ns.Modernize(page)
+            ns.PageCards(page)
         end
         for _, b in ipairs(win.navButtons) do
             local on = b.key == key
             b.sel:SetShown(on)
-            b.bar:SetShown(on)
-            b.text:SetFontObject(on and "GameFontNormal" or "GameFontHighlight")
+            local c = on and ns.C.accent or ns.C.muted
+            b.icon:SetVertexColor(c[1], c[2], c[3], 1)
+            ns.Font(b.text, on and "semibold" or "medium", 13)
+            local t = on and ns.C.text or { 0.765, 0.788, 0.816 }
+            b.text:SetTextColor(t[1], t[2], t[3])
         end
         ns.PaintNav()
         win.current = key

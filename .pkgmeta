@@ -11,6 +11,7 @@ ignore:
   - Media/make_masks.py
   - Media/make_marks.py
   - Media/make_emoji.py
+  - Media/make_ui.py
   - .github
   - tests
   - tools

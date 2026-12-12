@@ -32,9 +32,9 @@ local PAGES = {
               "|cffffd100/wx setup|r brings this guide back any time", "|cffffd100/wx|r opens the settings, and |cffffd100/wx find <words>|r searches them",
               "Pick gold, silver or dark in |cffffd100Settings > WatchX: Look|r", "|cffffd100/wx dark|r turns the rest of the game dark too when you use the Dark look" },
       ticks = {
-        Tick("Classic Era look", "Silver edges on cool black like the old UI, after a reload", function() return ns.ThemeName() == "era" end,
+        Tick("Silver look", "Silver in place of gold, after a reload", function() return ns.ThemeName() == "era" end,
             function(v) ns.SetTheme(v and "era" or "forever", page) end),
-        Tick("Dark look", "Near black with thin grey edges, after a reload", function() return ns.ThemeName() == "dark" end,
+        Tick("Dark look", "Blue in place of gold, and the game darker if you like, after a reload", function() return ns.ThemeName() == "dark" end,
             function(v) ns.SetTheme(v and "dark" or nil, page) end),
         Tick("…the whole game dark too", "With the Dark look, the game's own frames turn grey too", function() return db().darkGame ~= false end,
             function(v) if ns.SetDarkGame then ns.SetDarkGame(v) else db().darkGame = v end end),

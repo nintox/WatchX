@@ -16,8 +16,8 @@ methods.GetStringHeight = function(self) return #(tostring(self.__text or "")) >
 CB1, N1, H1 = NS.SwitchRow(P, 10, -10, "Short", "a short hint")
 CB2, N2, H2 = NS.SwitchRow(P, 10, -60, "Long", string.rep("a long hint ", 12))
 methods.GetStringHeight = gsh''')
-check(ev('H1') == 38 and ev('H2') == 50, "a short hint: one line (38) – a long one: two lines, the row taller (%s, %s)" % (ev('H1'), ev('H2')))
-check(ev('N2.hint:GetWidth()') == 480, "…a page that gives no width: 480, not past its edge (%s)" % ev('N2.hint:GetWidth()'))
+check(ev('H1') == 40 and ev('H2') == 52, "a short hint: one line (40) – a long one: two lines, the row taller (%s, %s)" % (ev('H1'), ev('H2')))
+check(ev('N2.hint:GetWidth()') == 544, "…a page that gives no width: 544, the switch inside the card (%s)" % ev('N2.hint:GetWidth()'))
 check(ev('N2.hint.__wrap ~= false'), "…it wraps (not one line cut short)")
 
 # 2) the first page: a part's button to its page says so (»), and a choice beside a part ends where they do

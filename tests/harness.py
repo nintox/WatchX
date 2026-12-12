@@ -110,6 +110,7 @@ function CreateFromMixins(...) local o={} for i=1,select("#",...) do for k,v in 
 function CreateFrame(kind, name, parent, tmpl) local f=NewFrame(kind, name, parent, tmpl)
   if tmpl and tostring(tmpl):find("ScrollFrame") then f.ScrollBar=NewFrame("Slider") end
   return f end
+function CreateFont(name) return NewFrame("Font", name) end
 UIParent=NewFrame("Frame","UIParent"); UIParent.__w=1920; UIParent.__h=1080
 WorldFrame=NewFrame("Frame","WorldFrame"); Minimap=NewFrame("Frame","Minimap")
 GameTooltip=NewFrame("GameTooltip","GameTooltip"); function GameTooltip_Hide() end

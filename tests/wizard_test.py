@@ -61,7 +61,7 @@ ex('WatchXWizard.skip:GetScript("OnClick")(WatchXWizard.skip)')
 check(not ev('WatchXWizard:IsShown()'), "Skip setup: closed")
 # the settings' first page (the others the same, read as each opens): every part an ON / OFF switch, green or red
 ex('NS.OpenSettings(); tick(0.3, 0.1)')
-ex('function switches() local out = {} for _, c in ipairs(FRAMES) do if c.get and c.edges and c.label and c.label.GetText and (c.label:GetText() == "ON" or c.label:GetText() == "OFF") then out[#out + 1] = c end end local first, mine = out[1] and out[1].__parent, {} for _, c in ipairs(out) do if c.__parent == first then mine[#mine + 1] = c end end return mine end')
+ex('function switches() local out = {} for _, c in ipairs(FRAMES) do if c.get and c.track and c.label and c.label.GetText and (c.label:GetText() == "ON" or c.label:GetText() == "OFF") then out[#out + 1] = c end end local first, mine = out[1] and out[1].__parent, {} for _, c in ipairs(out) do if c.__parent == first then mine[#mine + 1] = c end end return mine end')
 n = ev('#switches()')
 print("    switches: " + str(n))
 check(n >= 10, "the parts: ON / OFF switches (" + str(n) + ")")
