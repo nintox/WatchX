@@ -146,8 +146,10 @@ local function Build()
         self.bag, self.slot = nil, nil
     end)
     btn:Hide()
-    -- a fight: the game hides it (addon code may not then)
-    if RegisterAttributeDriver then pcall(RegisterAttributeDriver, btn, "visibility", "[combat] hide") end
+    -- a fight: hidden as it begins – the game says so just before it locks such buttons (a state driver on "visibility"
+    -- set an attribute nothing read: it stayed over the slot, its right-click a cast, all the fight)
+    btn:RegisterEvent("PLAYER_REGEN_DISABLED")
+    btn:SetScript("OnEvent", function(self) self:Hide(); self.bag, self.slot = nil, nil end)
 end
 
 -- Over that bag button, in UIParent's coordinates (anchored to it, the bag button would turn protected).
@@ -296,7 +298,8 @@ local function MarkButton(button, on)
     if yes then Mark(button):Show() elseif marks[button] then marks[button]:Hide() end
 end
 local function MarkFrame(frame)
-    if not (frame and frame.EnumerateValidItems and frame:IsShown()) then return end
+    -- (in a fight the game hides your bags' items: the marks left as they are – looked at again after)
+    if not (frame and frame.EnumerateValidItems and frame:IsShown()) or InCombatLockdown() then return end
     local on = MarkOn()
     for _, button in frame:EnumerateValidItems() do MarkButton(button, on) end
 end
@@ -324,6 +327,7 @@ do
     local ev = CreateFrame("Frame")
     ev:RegisterEvent("PLAYER_LOGIN")
     ev:RegisterEvent("BAG_UPDATE_DELAYED")
+    ev:RegisterEvent("PLAYER_REGEN_ENABLED")
     ev:SetScript("OnEvent", function() ns.Safe("scrolls", ns.MarkScrolls) end)
 end
 
@@ -355,6 +359,6 @@ function ns.ScrollDebug()
     if n == 0 then P("  No scrolls in your bags.") end
     P("Tooltips seen: " .. (ns.comprehendSeen or 0) .. (ns.comprehendWhy and (" · last: " .. ns.comprehendWhy) or " · none over a bag yet"))
     if C_AddOns and C_AddOns.IsAddOnLoaded and C_AddOns.IsAddOnLoaded("MageFamiliar") then
-        P("|cffff8040Mage Familiar is on too|r – both put a button over the scroll. Switch it off.")
+        P("|cffff8040Another addon puts a button over scrolls too|r – both over the same one: switch one of them off.")
     end
 end

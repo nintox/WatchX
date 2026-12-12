@@ -91,6 +91,16 @@ ex('NS.db.kosGuild = nil')
 ex('for i = 1, 120 do hear("Spam-Mer", "K", "Aa" .. string.char(97 + i % 26) .. string.char(97 + math.floor(i / 26)), "X", "MAGE", "Spam-Mer", now(), "") end')
 n = ev('(function() local n = 0 for k, r in pairs(NS.db.enemies) do if r.kosFrom == "Spam-Mer" then n = n + 1 end end return n end)()')
 check(n <= 90, "a flood from one sender: at most 90 a minute taken: " + str(n))
+# a long KOS list, hellos a minute apart: sent by a timer (nothing each frame), the same one not put in twice
+ex(r'''
+for i = 1, 120 do local k = "Foe" .. i .. "-X"; NS.EnemyRecord(k, "Foe" .. i .. " X"); NS.SetKOS(k, true) end
+tick(200, 0.5); SAID = {}
+function busy() local n = 0 for f in pairs(ONUPDATE) do if f.IsShown and f:IsShown() then n = n + 1 end end return n end
+B0 = busy(); hear("Ola-Berg", "H", "111", "2.52.6"); tick(20, 0.5); B1 = busy(); tick(45, 0.5)
+hear("Kari-Berg", "H", "222", "2.52.6"); tick(400, 0.5)
+''')
+check(ev('B1') == ev('B0'), "KOS going out: nothing running each frame while it does")
+check(0 < ev('sent("~K~")') < 220, "…a second hello while the list still goes out: what's waiting not put in again (%s)" % ev('sent("~K~")'))
 errs = errors(ev)
 check(len(errs) == 0, "no Lua errors " + (str(errs[0])[:300] if errs else ""))
 print("kos share:", "ALL PASSED" if not fails else "%d FAILED" % len(fails))

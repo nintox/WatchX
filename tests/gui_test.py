@@ -60,6 +60,19 @@ check(ev('GONE') is False and "/tm 8" in str(ev('WatchXTargetButton:GetAttribute
       "the same enemy back: its button marks it with the skull again (%s)" % ev('WatchXTargetButton:GetAttribute("macrotext1")'))
 ex('NS.lastEnemy = nil; NS.db.enemyPlayers = nil; NS.UpdateTargetButton()')
 
+# 8) /wx size in a fight: said once, nothing claimed; /wx respawn with a word: not cleared unasked
+ex('''SAID = {}; local p, a = NS.Print, DEFAULT_CHAT_FRAME.AddMessage; NS.Print = function(m) SAID[#SAID + 1] = tostring(m) end
+DEFAULT_CHAT_FRAME.AddMessage = function(self, m) SAID[#SAID + 1] = tostring(m) end
+local c = InCombatLockdown; InCombatLockdown = function() return true end
+SlashCmdList.WATCHX("size 150"); InCombatLockdown = c; NS.Print = p; DEFAULT_CHAT_FRAME.AddMessage = a''')
+said = [str(v) for v in ev('SAID').values()]
+check(len(said) == 1 and "fight" in said[0], "/wx size in a fight: said once that it can't (%s)" % said)
+ex('''NS.SetManualRespawn("Prince Nazjak", 30); SAID = {}; local p, a = NS.Print, DEFAULT_CHAT_FRAME.AddMessage; NS.Print = function(m) SAID[#SAID + 1] = tostring(m) end
+DEFAULT_CHAT_FRAME.AddMessage = function(self, m) SAID[#SAID + 1] = tostring(m) end
+SlashCmdList.WATCHX("respawn abc"); NS.Print = p; DEFAULT_CHAT_FRAME.AddMessage = a''')
+said = [str(v) for v in ev('SAID').values()]
+check(any("Usage" in x for x in said), "/wx respawn abc: how to use it, the time not cleared (%s)" % said)
+
 errs = errors(ev)
 check(not errs, "no Lua errors " + str(errs))
 print("gui:", "ALL PASSED" if not fails else "%d FAILED" % len(fails))

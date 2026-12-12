@@ -60,7 +60,12 @@ end
 -- the profile's settings in place of the live ones; what it hasn't: WatchX's own to begin with
 function P.Apply(d, snap)
     for k, v in pairs(d) do if P.InProfile(k, v) then d[k] = nil end end
-    for k, v in pairs(snap) do if P.InProfile(k, v) then d[k] = Copy(v) end end
+    -- (only where there's none: what's still live is the account's, or something gathered grown past a profile – an
+    -- older, smaller copy kept in a profile never takes its place; an account key a profile kept from before it was
+    -- one is taken when there's none)
+    for k, v in pairs(snap) do
+        if d[k] == nil and (P.InProfile(k, v) or (type(k) == "string" and Account()[k])) then d[k] = Copy(v) end
+    end
     for k, v in pairs(ns.DEFAULTS or {}) do
         if d[k] == nil then d[k] = Copy(v) end
     end

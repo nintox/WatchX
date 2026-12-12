@@ -77,6 +77,13 @@ ex('NS.db.scrollMark = false; NS.MarkScrolls()')
 check(not ev('marked(1)') and not ev('marked(2)'), "\"Purple scrolls in your bags\" off: none")
 ex('NS.db.scrollMark = nil; NS.MarkScrolls()')
 check(ev('marked(1)'), "…on again: back")
+# a fight: the game hides your bags' items – the marks stay as they are, looked at again after
+ex('''local items = ITEMS[0]; ITEMS[0] = {}; local c = InCombatLockdown; InCombatLockdown = function() return true end
+fire("BAG_UPDATE_DELAYED"); INFIGHT = marked(1); InCombatLockdown = c; ITEMS[0] = items; fire("PLAYER_REGEN_ENABLED")''')
+check(ev('INFIGHT') and ev('marked(1)'), "a fight (the bags hidden): the purple marks kept")
+# the button over a scroll as a fight begins: gone (its right-click a cast otherwise, all the fight)
+ex('hover(0, 1); SHOWN = WatchXComprehend:IsShown(); fire("PLAYER_REGEN_DISABLED")')
+check(ev('SHOWN') and not ev('WatchXComprehend:IsShown()'), "the button over a scroll: gone as a fight begins")
 # a rogue: right-click a locked box – Pick Lock on it; picked (the tooltip says so), the bag's own right-click opens it
 ex(r'''
 NS.db.scrollMark = false; NS.MarkScrolls()

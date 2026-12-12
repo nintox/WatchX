@@ -24,6 +24,16 @@ check(ev('NS.db.setups.Rikerud.scanOn == nil and NS.db.setups.Rikerud.rebuffScal
       "…nor the alert profiles' own, the rebuff icons' (each character's already), the profiles")
 check(ev('NS.db.setups.Rikerud.someGathered == nil and #NS.db.someGathered == 400'), "a big table: never in a profile, and kept")
 
+# 1b) a big list gathered live, an older small copy in a profile: the live one stays (it was swapped for the small one)
+ex('''BIG2 = {} for i = 1, 400 do BIG2[i] = i end
+local d = { castWidth = 1, myGathered = BIG2, clearWas = nil }
+P.Apply(d, { castWidth = 2, myGathered = { 1, 2, 3 }, clearWas = { weatherDensity = "3" } })
+APPLIED = d''')
+check(ev('#APPLIED.myGathered') == 400 and ev('APPLIED.castWidth') == 2, "a big list live, a small old copy in the profile: the live one kept")
+check(ev('APPLIED.clearWas and APPLIED.clearWas.weatherDensity') == "3", "…an account key a profile kept from before: taken when there's none")
+check(ev('NS.db.setups.Rikerud.clearWas == nil') and ev('P.InProfile("clearWas", {}) == false and P.InProfile("mobRanged", {}) == false'),
+      "Clear view's saved settings and the ranged mobs learnt: the account's, not a profile's")
+
 # 2) logout: what you changed goes into it
 ex('NS.db.castWidth = 260; fire("PLAYER_LOGOUT")')
 check(ev('NS.db.setups.Rikerud.castWidth') == 260, "logout: what you changed, kept in it")

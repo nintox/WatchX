@@ -65,7 +65,14 @@ local KEEP = { enemies = true, kosGuilds = true, kosLog = true, mobs = true, wat
     discordWebhook = true, discordMention = true, shareFriendNames = true, buffCustom = true, customPotions = true,
     wizardSeen = true, newsSeen = true, helpSeen = true, fedFood = true, xpFoods = true, xpBuffs = true, minimap = true,
     methodFailed = true, pvpPlan = true, pvpSeason = true, setups = true, setupChar = true, poisonRecipes = true,
-    journal = true, whispers = true }
+    journal = true, whispers = true,
+    -- (and what WatchX keeps besides: your bounties, the Portal seller's ledger and the buyers you blocked, what it
+    -- learnt (procs, ranged mobs, each character's spell ranks and gear), the game's settings to put back (Clear view,
+    -- the combat text, far nameplates, its swing timer) and the bridge's word on the last logout)
+    wanted = true, sellEvents = true, sellBook = true, sellLog = true, sellBlock = true, procLong = true, procIds = true,
+    procHad = true, mobRanged = true, mobRangedV = true, rankKeep = true, gearChars = true, gameCvars = true,
+    charProfile = true, clearWas = true, flowWas = true, plateFarWas = true, blizzSwingWas = true, exitAt = true,
+    exitWhy = true, instantOK = true }
 ns.KEEP_KEYS = KEEP   -- (Profiles.lua: none of it is in a profile)
 function ns.ResetLayout()
     local d = ns.db
@@ -4422,8 +4429,10 @@ end
 
     -- ---- sending: to the guild and to each online friend. The game lets a burst through and then about one a
     -- second, so: 8 quickly, then one a second. A sync message that someone else already sent meanwhile is skipped.
-    local queue, sender = {}, CreateFrame("Frame")
-    local wait, burst = 0, 8
+    -- (a timer from one to the next – nothing each frame while it drains; the same message to the same one is never in
+    -- it twice: hellos once a minute would pile up every list again behind what's still waiting)
+    local queue, queued = {}, {}   -- queued: chan .. to .. message -> true while it waits
+    local burst, pumping = 8, false
     local recent = {}   -- key..t -> time it was last sent or heard (no echo storms when syncing)
     -- what KOS sharing did this session, for /wx kos: how many went out, who said hello, what came from whom and
     -- why some of it wasn't taken
@@ -4433,17 +4442,28 @@ end
         kst.heard[from] = h
         h[what] = (h[what] or 0) + 1
     end
-    sender:Hide()
-    sender:SetScript("OnUpdate", function(self, elapsed)
-        wait = wait - elapsed
-        if wait > 0 then return end
-        local m = table.remove(queue, 1)
-        if not m then self:Hide() burst = 8 return end
-        if m.rk and recent[m.rk] and recent[m.rk] > m.at then wait = 0 return end   -- someone else just sent it
-        if burst > 0 then burst, wait = burst - 1, 0.15 else wait = 1 end
+    local Next
+    local function Pump()
+        local m
+        repeat   -- (one someone else just sent: skipped)
+            m = table.remove(queue, 1)
+            if m then queued[m.key] = nil end
+        until not m or not (m.rk and recent[m.rk] and recent[m.rk] > m.at)
+        if not m then pumping, burst = false, 8 return end
         local ok = pcall(C_ChatInfo.SendAddonMessage, PREFIX, m.msg, m.chan, m.to)
         if not ok then Log("wanted", "send failed", m.chan); kst.failed = kst.failed + 1 end
-    end)
+        local gap = 1
+        if burst > 0 then burst, gap = burst - 1, 0.15 end
+        C_Timer.After(gap, Next)
+    end
+    function Next() ns.Safe("wanted send", Pump) end
+    local function Queue(m)
+        m.key = m.chan .. "\1" .. (m.to or "") .. "\1" .. m.msg
+        if queued[m.key] then return end
+        queued[m.key] = true
+        queue[#queue + 1] = m
+        if not pumping then pumping = true; C_Timer.After(0, Next) end
+    end
     local friends, friendList, friendsAt = {}, {}, -100   -- lower-case name -> true; online ones; when read
     local function Friends()
         if GetTime() - friendsAt < 30 then return friendList end
@@ -4479,12 +4499,11 @@ end
         local msg = table.concat(fields, SEP)
         local now = time()
         if toGuild and Plain(IsInGuild and IsInGuild()) == true then
-            queue[#queue + 1] = { msg = msg, chan = "GUILD", rk = rk, at = now }
+            Queue({ msg = msg, chan = "GUILD", rk = rk, at = now })
         end
         if toFriends then
-            for _, name in ipairs(Friends()) do queue[#queue + 1] = { msg = msg, chan = "WHISPER", to = name, rk = rk, at = now } end
+            for _, name in ipairs(Friends()) do Queue({ msg = msg, chan = "WHISPER", to = name, rk = rk, at = now }) end
         end
-        sender:Show()
     end
     local function Send(fields, rk) SendVia(fields, rk, db.wantedGuild ~= false, db.wantedFriends ~= false) end
     -- ---- KOS shared the same way: your own KOS players go to your guild and online friends who run WatchX, and
@@ -5576,9 +5595,8 @@ end
             -- a friend's hello: "I'm here too" back to them alone (before, only the guild was answered – a friend
             -- online before you never showed as running WatchX)
             ws.toldAt = time()
-            queue[#queue + 1] = { msg = table.concat({ VER, "I", tostring(ns.GetVersion and ns.GetVersion() or "") }, SEP),
-                chan = "WHISPER", to = from, at = time() }
-            sender:Show()
+            Queue({ msg = table.concat({ VER, "I", tostring(ns.GetVersion and ns.GetVersion() or "") }, SEP),
+                chan = "WHISPER", to = from, at = time() })
         end
         if quiet then return end
         local kosOp = op0 == "K" or op0 == "U" or op0 == "X" or op0 == "Y" or op0 == "S"   -- (X / Y: kills and ganks; S: seen where)
@@ -6610,6 +6628,7 @@ local function OnSlash(input)
     elseif cmd == "size" or cmd == "scale" then   -- /wx size 150: every bar and icon row at 150 %
         local pct = tonumber((rest or ""):match("(%d+)"))
         if not (ns.SetSize and ns.SIZE_KEYS) then return end
+        if pct and InCombatLockdown() then Print("Sizes can't change in a fight – try again after it.") return end
         if pct then
             local v = pct > 5 and pct / 100 or pct   -- (150 or 1.5)
             for _, k in ipairs(ns.SIZE_KEYS) do ns.SetSize(k, v) end
@@ -6916,7 +6935,9 @@ local function OnSlash(input)
     elseif cmd == "respawn" then
         local min, who = rest:match("^(%S+)%s*(.-)$")
         local name = FindAny(who ~= "" and who or "Prince Nazjak")
-        if not name then Print("Usage: /wx respawn <minutes> [name]") return end
+        -- (minutes, or 0 / off to clear it – a word that isn't one doesn't clear it unasked)
+        local okMin = tonumber(min) ~= nil or min == "off" or min == "clear"
+        if not (name and okMin) then Print("Usage: /wx respawn <minutes> [name] – 0 or off clears it") return end
         ns.SetManualRespawn(name, min)
         local m = MobState(name)
         Print(name .. ": " .. (m.manualRespawn and ("respawn set to " .. Fmt(m.manualRespawn)) or "manual respawn cleared."))

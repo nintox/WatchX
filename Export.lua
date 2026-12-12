@@ -100,7 +100,8 @@ end
 
 function ns.MakeExport(opts)
     local d = db()
-    if ns.SaveProfile then ns.SaveProfile() end   -- (the active profile as it is now)
+    if ns.SaveProfile then ns.SaveProfile() end   -- (the active alert profile as it is now)
+    if ns.Setups and ns.Setups.Save then ns.Setups.Save() end   -- (and this character's settings profile: not as at the last logout)
     if ns.SaveCharLayout then ns.SaveCharLayout() end   -- (this character's rebuff layout as it is now)
     local pick = {}
     for k, v in pairs(d) do

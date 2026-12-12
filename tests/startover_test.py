@@ -31,11 +31,14 @@ StaticPopupDialogs["WATCHX_RESETLAYOUT"].OnAccept()
 check(ev('NS.db.shieldWidth') == 260 and ev('NS.db.kbPoint[3]') == 172 and ev('NS.db.castPoint[3]') == -170, "the bars back to the start: where and how big they start")
 check(ev('NS.db.castBar') is True and ev('NS.db.enemies["Kel-Shade"].kos') is True and ev('RELOADED') == 1, "…the rest as it was (the cast bar still on, the KOS list), a reload")
 # 4) all settings back to the start – the lists stay
-ex('NS.db.ntfyUrl = "https://ntfy.sh/x"; NS.db.theme = "era"; StaticPopupDialogs["WATCHX_RESETALL"].OnAccept()')
+ex('NS.db.ntfyUrl = "https://ntfy.sh/x"; NS.db.theme = "era"; NS.db.wanted = { ["Gorm-X"] = { gold = 5 } }; NS.db.clearWas = { weatherDensity = "3" }; NS.db.mobRanged = { [1] = "bow" }; NS.db.sellLog = { { t = 1 } }')
+ex('StaticPopupDialogs["WATCHX_RESETALL"].OnAccept()')
 check(ev('NS.db.castBar') is None and ev('NS.db.theme') is None, "all settings back to the start: the cast bar off again, the look Forever's")
 check(ev('NS.db.enemies["Kel-Shade"].kos') is True and ev('NS.db.ntfyUrl') == "https://ntfy.sh/x" and ev('NS.db.wizardSeen') is True,
       "…the lists stay (KOS), the phone setup too, and the guide's not shown again")
 check(ev('NS.db.castWidth') == 340, "…the bars where they start")
+check(ev('(NS.db.wanted and NS.db.wanted["Gorm-X"]) ~= nil and (NS.db.mobRanged or {})[1] == "bow" and #(NS.db.sellLog or {}) == 1'), "…your bounties, the ranged mobs learnt, the seller's ledger stay")
+check(ev('NS.db.clearWas and NS.db.clearWas.weatherDensity') == "3", "…the game's settings to put back (Clear view's) too")
 check(ev('NS.db.setups ~= nil and NS.db.setups.Rikerud ~= nil') and ev('NS.db.setupChar["Rikerud-Forever"]') == "Rikerud",
       "…the profiles stay")
 ex('NS.OpenSettings(); tick(0.2, 0.1)')
