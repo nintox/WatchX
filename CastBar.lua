@@ -876,8 +876,8 @@ function ns.CastDemo()
             end)
         end)
     end)
-    ns.Print("Cast bar: a test with a 2.5 s cast (the red end is 120 ms of latency), a 3 s channel and an interrupted cast"
-        .. (ns.CastWandOn() and ", then two wand shots" or "") .. ". Use Unlock bars to move it.")
+    ns.Print("The cast bar runs a test with a 2.5 s cast" .. (Opt("castLag") and " (the red end is 120 ms of latency)" or "")
+        .. ", a 3 s channel and an interrupted cast" .. (ns.CastWandOn() and ", then two wand shots" or "") .. ". Use Unlock bars to move it.")
 end
 
 -- Settings > WatchX > Cast bar

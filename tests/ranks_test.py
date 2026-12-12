@@ -111,7 +111,7 @@ check(ev('SLOTS[150]') == 122, "…the button unchanged")
 ex('CHATLINES = {}; local r = rowFor("Fire Blast"); r.yes:GetScript("OnClick")(r.yes)')
 check(ev('SLOTS[6]') == 2138 and ev('SLOTS[30]') == 2138, "Yes: Fire Blast rank 3 on both buttons")
 check(ev('CURSOR == nil'), "…nothing left on the cursor")
-check(ev('said("Fire Blast: Rank 3 on 2 buttons")'), "…said in chat")
+check(ev('said("Fire Blast Rank 3 is on 2 buttons")'), "…said in chat")
 
 # 4) Update all: the rest; the rank 1 stays
 ex('WatchXRanks.all:GetScript("OnClick")(WatchXRanks.all)')
@@ -121,10 +121,10 @@ check(ev('SLOTS[125]') == 2136, "an override page's button: never touched")
 
 # 5) /wx spells: nothing left
 ex('CHATLINES = {}; SlashCmdList.WATCHX("spells"); tick(1, 0.1)')
-check(not ev('WatchXRanks:IsShown()') and ev('said("every spell on your bars has the highest rank")'), "/wx spells: nothing left to change – said so")
+check(not ev('WatchXRanks:IsShown()') and ev('said("Every spell on your bars has the highest rank")'), "/wx spells: nothing left to change – said so")
 ex('CHATLINES = {}; SlashCmdList.WATCHX("spells why"); tick(1, 0.1)')
-check(ev('said("Frostbolt: on bars 1, 6")') and ev('said("lower ones on purpose")') and ev('said("you said no")'), "/wx spells why: spell by spell, why")
-check(ev('said("Ice Armor: on bars 3")') and ev('said("its tooltip Ice Armor Rank 3")') and not ev('said("Frost Armor:")'),
+check(ev('said("Frostbolt is on your bars at ranks 1 and 6")') and ev('said("Lower ones there are on purpose")') and ev('said("You said no")'), "/wx spells why: spell by spell, why")
+check(ev('said("Ice Armor is on your bars at rank 3")') and ev('said("its tooltip shows Ice Armor Rank 3")') and not ev('said("Frost Armor is on")'),
       "…Ice Armor as itself, and the button whose id said Frost Armor rank 1 is named")
 
 # 6) a new rank learned: asked again – that one only (Frost Nova was a No)
@@ -134,7 +134,7 @@ check(ev('WatchXRanks:IsShown()') and ev('#rows()') == 1 and ev('rows()[1].name'
 
 # 7) in a fight: nothing changed, and the window out of the way till it's over
 ex('CHATLINES = {}; COMBAT = true; local r = rowFor("Frostbolt"); r.yes:GetScript("OnClick")(r.yes)')
-check(ev('SLOTS[1]') == 8407 and ev('said("after the fight")'), "in a fight: Yes changes nothing (after the fight)")
+check(ev('SLOTS[1]') == 8407 and ev('said("can\'t change in a fight")'), "in a fight: Yes changes nothing (after the fight)")
 ex('fire("PLAYER_REGEN_DISABLED")')
 check(not ev('WatchXRanks:IsShown()'), "a fight starts: the window goes")
 ex('COMBAT = false; fire("PLAYER_REGEN_ENABLED"); tick(3, 0.1)')

@@ -2914,7 +2914,7 @@ local function BuildSettings()
         for i = 1, 16 do local n = math.random(1, #chars); t[i] = chars:sub(n, n) end
         ntfyBox:SetText("ntfy.sh/wx-" .. table.concat(t))
         ntfyBox:Store()
-        ns.Print("New ntfy topic: |cffffd100" .. ntfyBox:GetText() .. "|r. Subscribe to it in the ntfy app (tap + and "
+        ns.Print("Your new ntfy topic is |cffffd100" .. ntfyBox:GetText() .. "|r. Subscribe to it in the ntfy app (tap + and "
             .. "type the part after ntfy.sh/), then press Save & reload.")
     end)
     newTopic:SetPoint("LEFT", ntfyBox, "RIGHT", 6, 0)
@@ -3025,7 +3025,7 @@ do
             local ok, err = ns.AddCustom(name)
             if not ok then ns.Print(err) end
         end
-        if db().scanOn == false then ns.Print("|cffffd100The rare scan is off|r – switch it on under Settings > WatchX.") end
+        if db().scanOn == false then ns.Print("|cffffd100The rare scan is off.|r Turn on Rare scan in Settings > Alerts & scan.") end
         if ns.RefreshWatchChips then ns.RefreshWatchChips() end
     end
 
@@ -4787,7 +4787,7 @@ do
             Buttons(card, { { "Player card", 84, function() ns.ShowPlayerCard(key) end },
                 { r.kos and "|cffff9090Off KOS|r" or "|cffff4040KOS|r", 66, function() ns.SetKOS(key, not r.kos); ns.RefreshHistory() end },
                 { (r.wanted and not ns.WantedMine(r.wanted)) and "|cff808080Bounty|r" or "|cffffa000Bounty|r", 62, function()
-                    if r.wanted and not ns.WantedMine(r.wanted) then ns.Print("That bounty is " .. ((r.wanted.by or "someone"):gsub("%-", " ")) .. "'s – only they can change it.") return end
+                    if r.wanted and not ns.WantedMine(r.wanted) then ns.Print("That bounty is " .. ((r.wanted.by or "someone"):gsub("%-", " ")) .. "'s. Only they can change it.") return end
                     if ns.ShowBounty then ns.ShowBounty(key) end
                 end },
                 { "Note", 52, function() StaticPopup_Show("WATCHX_NOTE", r.name, nil, key) end } })
@@ -6207,7 +6207,7 @@ function ns.BuildNearbySettings()
         function() return db().kosGuild ~= false end, function(v) db().kosGuild = v end)
     check("    With my friends", "Send to and take from friends who are online",
         function() return db().kosFriends ~= false end, function(v) db().kosFriends = v end)
-    check("Tell me in chat when KOS comes in", "A chat line like \"KOS from Bob: 12 players\"",
+    check("Tell me in chat when KOS comes in", "A chat line like \"You got 12 new KOS players from Bob\"",
         function() return db().kosTell ~= false end, function(v) db().kosTell = v end)
     check("KOS and WANTED on the map", "Where you, your guild or friends last saw them, on the world map and minimap",
         function() return db().kosMap ~= false end, function(v) db().kosMap = v; if ns.RefreshSeenPins then ns.RefreshSeenPins() end end)
@@ -6221,7 +6221,7 @@ function ns.BuildNearbySettings()
     y = y - 4
     addRow("KOS player", "Name (e.g. Shixa Nightblade)", function(t)
         local key = ns.KeyFromName(t)
-        if not key then ns.Print("That isn't a player name: " .. t) return false end
+        if not key then ns.Print("\"" .. t .. "\" isn't a player name.") return false end
         ns.SetKOS(key, true)
     end, "Add target", function()
         local key, full
@@ -6334,7 +6334,7 @@ function ns.BuildNearbySettings()
         local kills = noteText:match("^[xX](%d+)%s*")   -- "1g x10 ninja": 1g a kill, up to ten kills
         if kills then noteText = noteText:gsub("^[xX]%d+%s*", "") end
         local key = ns.KeyFromName(name)
-        if not key then ns.Print("That isn't a player name: " .. name) return false end
+        if not key then ns.Print("\"" .. name .. "\" isn't a player name.") return false end
         return ns.SetWanted(key, name, copper, noteText, nil, tonumber(kills)) ~= false
     end, "Bounty on target", function()
         local key, full
@@ -6360,7 +6360,7 @@ function ns.BuildNearbySettings()
     y = y - 4
     addRow("Avoid player", "Name: note (Bob: ninja looter)", function(t)
         local name, noteText = t:match("^([^:]+):%s*(.*)$")
-        if not ns.SetAvoid(name or t, true, noteText) then ns.Print("That isn't a player name: " .. (name or t)) return false end
+        if not ns.SetAvoid(name or t, true, noteText) then ns.Print("\"" .. (name or t) .. "\" isn't a player name.") return false end
         if ns.RefreshAvoidCount then ns.RefreshAvoidCount() end
     end, "Add target", function()
         local key, full
@@ -6388,7 +6388,7 @@ function ns.BuildNearbySettings()
     y = y - 4
     addRow("Good player", "Name: note (Kari: great healer)", function(t)
         local name, noteText = t:match("^([^:]+):%s*(.*)$")
-        if not ns.SetGood(name or t, true, noteText) then ns.Print("That isn't a player name: " .. (name or t)) return false end
+        if not ns.SetGood(name or t, true, noteText) then ns.Print("\"" .. (name or t) .. "\" isn't a player name.") return false end
         if ns.RefreshGoodCount then ns.RefreshGoodCount() end
     end, "Add target", function()
         local key, full
@@ -6871,7 +6871,7 @@ end
 
 function ns.SetMiniShown(show)
     db().show = show and true or false
-    if not show then ns.Print("Mini bar hidden – /wx mini or Settings shows it again.") end
+    if not show then ns.Print("The mini bar is hidden. Type /wx mini or tick Mini bar in Settings > Alerts & scan to show it again.") end
     ns.RefreshUI()
     ns.UpdateChatLogPrompt()
 end
@@ -7020,7 +7020,7 @@ function ns.IsMoving() return moving end
 -- keepWindow: from the settings window's own Unlock button (it stays open, its button says Lock)
 function ns.StartMove(keepWindow)
     if not mini then return end
-    if InCombatLockdown() then ns.Print("Not in combat – unlock the bars when the fight is over.") return end
+    if InCombatLockdown() then ns.Print("The bars can't be unlocked in a fight. Try again after it.") return end
     moving = true
     if ns.CloseWindow and not keepWindow then ns.CloseWindow() end   -- (the settings window would be in the way)
     if keepWindow and ns.WindowAside then ns.WindowAside(true) end   -- (from the settings: they shrink to their top line, faded)
@@ -7038,11 +7038,11 @@ function ns.StartMove(keepWindow)
         alertSpot:EnableMouseWheel(true)
         ShowGrips(alertSpot, true)
         alertSpot:Place()
-        ns.Print("Unlocked – drag the mini bar and the red alert, pull their edges to resize, then press Lock "
-            .. "at the top of the screen (or /wx lock).")
+        ns.Print("The bars are unlocked. Drag the mini bar and the red alert, pull their edges to resize them, then press Lock "
+            .. "at the top of the screen (or type /wx lock).")
     else
-        ns.Print("Unlocked – drag the mini bar (the alert pops up there too, same size), pull its edges to "
-            .. "resize, then press Lock at the top of the screen (or /wx lock).")
+        ns.Print("The bars are unlocked. Drag the mini bar and pull its edges to resize it. The alert pops up there too, at the same size. "
+            .. "Then press Lock at the top of the screen (or type /wx lock).")
     end
     LockBar():Show()
     ns.UpdateTargetButton()
@@ -7115,7 +7115,7 @@ function ns.StopMove(why)
     if ns.PlanMove then ns.PlanMove(false) end
     if ns.ResMove then ns.ResMove(false) end
     if ns.WhispersMove then ns.WhispersMove(false) end
-    ns.Print(why or "Locked.")
+    ns.Print(why or "The bars are locked.")
     ns.RefreshUI()
     ns.UpdateTargetButton()
     ns.UpdateChatLogPrompt()
@@ -8162,12 +8162,12 @@ function ns.TrySound(key)
     -- the game's sound switched off (or the Master volume at 0): the game says "it plays", but nothing is heard
     local on, vol = GetCVar and GetCVar("Sound_EnableAllSound"), GetCVar and tonumber(GetCVar("Sound_MasterVolume"))
     if on == "0" or vol == 0 then
-        ns.Print("|cffff8040Your game sound is off|r" .. (on == "0" and "" or " (Master volume 0)")
-            .. " – turn it on in |cffffd100System > Audio|r to hear WatchX's sounds.")
+        ns.Print((on == "0" and "|cffff8040Your game sound is off.|r Turn it on" or "|cffff8040Your game sound is off, with the Master volume at 0.|r Turn it up")
+            .. " in |cffffd100System > Audio|r to hear WatchX's sounds.")
     end
     if not ns.PlayChoice(key) then
-        ns.Print("|cffff8040No sound played|r – the game wouldn't play it. Is |cffffd100Sound Effects|r on "
-            .. "(System > Audio), and the Master volume up?")
+        ns.Print("|cffff8040No sound played.|r The game wouldn't play it. Is |cffffd100Sound Effects|r on "
+            .. "in System > Audio, and the Master volume up?")
     end
 end
 function ns.AlertSound(kind)
@@ -8319,8 +8319,8 @@ end
 function ns.OnKOS(e)
     if not db().nearby then return end
     local at = ns.Coords and ns.Coords()
-    ns.Print("|cffff3030Kill on sight:|r " .. e.name .. (e.guild and (" <" .. e.guild .. ">") or "")
-        .. (at and ("  |cffaaaaaa" .. (GetZoneText and GetZoneText() or "") .. " " .. at .. "|r") or ""))
+    ns.Print("|cffff3030Kill on sight!|r " .. e.name .. (e.guild and (" <" .. e.guild .. ">") or "") .. " showed up"
+        .. (at and (" |cffaaaaaain " .. (GetZoneText and GetZoneText() or "") .. " " .. at .. "|r") or "") .. ".")
     ns.AlertSound("kos")
     ns.ShowStealthToast(e, "kos")
 end
@@ -8330,8 +8330,9 @@ function ns.OnWantedSeen(e, w)
     if not db().nearby then return end
     local rw = ns.WantedReward(w)
     local at = ns.Coords and ns.Coords()
-    ns.Print("|cffffa000WANTED|r nearby: " .. e.name .. (rw and (" – " .. rw) or "") .. (w.by and (" (from " .. w.by .. ")") or "")
-        .. (at and ("  |cffaaaaaa" .. (GetZoneText and GetZoneText() or "") .. " " .. at .. "|r") or ""))
+    ns.Print("|cffffa000WANTED!|r " .. e.name .. " showed up"
+        .. (at and (" |cffaaaaaain " .. (GetZoneText and GetZoneText() or "") .. " " .. at .. "|r") or "") .. "."
+        .. (rw and (" The bounty is " .. rw .. (w.by and (", from " .. w.by) or "") .. ".") or (w.by and (" The bounty is from " .. w.by .. ".") or "")))
     ns.AlertSound("wanted")
     local function Card()   -- (waits until the fight is over when a card with a click is up)
         if not ns.ShowStealthToast(e, "wanted") then
@@ -8435,22 +8436,23 @@ function ns.CardsTest()
     local d, s = db(), ns.cardSeen or {}
     local function OnOff(v) return v and "|cff40ff40on|r" or "|cffff4040off|r" end
     local plates = not GetCVar or GetCVar("nameplateShowEnemies") == "1"
-    ns.Print("Cards: New enemy " .. OnOff(d.newEnemyCard == true) .. " · KOS " .. OnOff(d.kosAlert ~= false) .. " · WANTED " .. OnOff(d.wantedAlert ~= false)
-        .. " · Stealth " .. OnOff(d.stealthWarn ~= false) .. " · Enemies list " .. OnOff(d.nearby)
-        .. (d.nearby and "" or " |cffffd100(the cards need it: /wx nearby on)|r")
-        .. (plates and (" · nameplates out to " .. tostring(GetCVar and GetCVar("nameplateMaxDistance") or "?") .. " yd") or " · |cffffd100enemy nameplates off|r (V) – only your target and mouseover are seen"))
+    ns.Print("A card for every enemy is " .. OnOff(d.newEnemyCard == true) .. ", KOS alert " .. OnOff(d.kosAlert ~= false)
+        .. ", WANTED alert " .. OnOff(d.wantedAlert ~= false) .. " and Stealth warning " .. OnOff(d.stealthWarn ~= false) .. ".")
+    ns.Print("The Enemies list is " .. OnOff(d.nearby) .. (d.nearby and "." or ", and the cards need it. Type /wx nearby on.")
+        .. (plates and (" Enemy nameplates show out to " .. tostring(GetCVar and GetCVar("nameplateMaxDistance") or "?") .. " yd.")
+            or " |cffffd100Enemy nameplates are off|r (V), so only your target and mouseover are seen."))
     local function Names(t) return (t and #t > 0) and (" (" .. table.concat(t, ", ") .. ")") or "" end
-    ns.Print(("This session: %d enemy players seen · KOS %d%s · WANTED %d%s · stealths %d%s"):format(
+    ns.Print(("This session: %d enemy players seen, %d on KOS%s, %d WANTED%s and %d stealths.%s"):format(
         s.enemies or 0, s.kos and #s.kos or 0, Names(s.kos), s.wanted and #s.wanted or 0, Names(s.wanted),
-        s.stealth or 0, ((s.stealthPlate or 0) + (s.stealthBuff or 0)) > 0 and (" (" .. (s.stealthBuff or 0) .. " by their buff, "
-            .. (s.stealthPlate or 0) .. " after a hidden cast)") or ""))
-    ns.Print(("Casts the game told of around you: %d · their spell hidden: %d · read from the cast instead: %d"):format(s.casts or 0, s.hidden or 0, s.fromGuid or 0)
-        .. ((s.casts or 0) == 0 and " |cffaaaaaa(none: a stealth is seen by its buff then)|r" or ""))
+        s.stealth or 0, ((s.stealthPlate or 0) + (s.stealthBuff or 0)) > 0 and (" " .. (s.stealthBuff or 0) .. " were seen by their buff and "
+            .. (s.stealthPlate or 0) .. " after a hidden cast.") or ""))
+    ns.Print(("The game reported %d casts around you. In %d the spell was hidden, and in %d it was read from the cast instead."):format(s.casts or 0, s.hidden or 0, s.fromGuid or 0)
+        .. ((s.casts or 0) == 0 and " |cffaaaaaaWith none, a stealth is seen by its buff instead.|r" or ""))
     -- what can be read of an enemy's cast: its spell plainly, from the cast's GUID, or nothing – out of a fight and in one
-    local function Row(w) return ("%d plain · %d from the cast · %d hidden"):format(s["plain" .. w] or 0, s["guid" .. w] or 0, s["hidden" .. w] or 0) end
-    ns.Print("Enemy casts, out of a fight: " .. Row("Calm") .. "  |  in a fight: " .. Row("Fight"))
+    local function Row(w) return ("%d showed their spell, %d had it read from the cast and %d kept it hidden"):format(s["plain" .. w] or 0, s["guid" .. w] or 0, s["hidden" .. w] or 0) end
+    ns.Print("Of the casts out of a fight, " .. Row("Calm") .. ". In a fight, " .. Row("Fight") .. ".")
     local by = s.tricksBy or {}   -- (their potions and cooldowns: how each was seen)
-    ns.Print(("Their potions & cooldowns seen: %d from their casts · %d from the news of their buffs · %d on them when their plate came · %d from debuffs on you and yours · %d from a stun, fear or silence on you · %d from an interrupt on you")
+    ns.Print(("Enemy potions and cooldowns seen: %d from their casts, %d from buffs they gained, %d already on them when their nameplate showed, %d from debuffs on you and your group, %d from a stun, fear or silence on you and %d from an interrupt on you.")
         :format(by.cast or 0, by.buff or 0, by.scan or 0, by.debuff or 0, by.cc or 0, by.interrupt or 0))
     local list = {   -- (all four: the new enemy's too, switched on or off)
         { "enemy", { name = "Example Mage", class = "MAGE", level = 60, sample = true } },
@@ -8743,7 +8745,7 @@ function ns.CenterLayout()
     end
     if ns.PlaceCard then ns.PlaceCard() end
     if ns.RefreshUI then ns.RefreshUI() end
-    ns.Print(moved > 0 and ("To the middle: " .. moved .. " moved.") or "Already in the middle.")
+    ns.Print(moved > 0 and (moved .. (moved == 1 and " frame" or " frames") .. " moved to the middle.") or "Everything is in the middle already.")
     return moved
 end
 
@@ -9565,7 +9567,7 @@ uiEvents:SetScript("OnEvent", ns.Timed(function(_, event)
     if not ns.db then return end
     if event == "PLAYER_REGEN_DISABLED" then
         -- a fight starts (the last moment protected frames may still change): unlocked bars lock now
-        if moving then ns.StopMove("Locked – a fight started (the bars can't move in combat).") end
+        if moving then ns.StopMove("The bars locked, because a fight started. They can't move in a fight.") end
         return
     end
     if toast and toast.queue then   -- the newest card, which waited for the fight to end
@@ -10241,7 +10243,7 @@ function ns.GetSize(key)
     return ClampScale(db()[key])
 end
 function ns.SetSize(key, value)
-    if InCombatLockdown() then ns.Print("Sizes can't change in a fight – try again after it.") return false end
+    if InCombatLockdown() then ns.Print("Sizes can't change in a fight. Try again after it.") return false end
     if key == "nearbyScale" and nb and nb.attached then key = "miniScale" end   -- under the mini bar: it has the mini bar's size
     local new = ClampScale(value)
     db()[key] = new
@@ -10505,14 +10507,15 @@ end
     function ns.BlizzXPWhy()
         local P = ns.Print or print
         local bar, sb = BlizzXPBar()
-        if not sb then P("The game's XP bar: not found.") return end
+        if not sb then P("WatchX can't find the game's XP bar.") return end
         local fill = sb.GetStatusBarTexture and sb:GetStatusBarTexture()
         local function R(r) local l, t, w, h = r:GetLeft(), r:GetTop(), r:GetWidth(), r:GetHeight() return ("%s,%s %sx%s"):format(tostring(l and math.floor(l)), tostring(t and math.floor(t)), tostring(w and math.floor(w)), tostring(h and math.floor(h))) end
-        P(("The game's XP bar: %s (%s) · its fill: %s, layer %s"):format(tostring(sb.GetName and sb:GetName()), R(sb),
-            fill and R(fill) or "none", fill and table.concat({ tostring((fill:GetDrawLayer())), tostring(select(2, fill:GetDrawLayer())) }, " ") or "?"))
+        P(("The game's XP bar is %s at %s.%s"):format(tostring(sb.GetName and sb:GetName()), R(sb),
+            fill and (" Its fill is at " .. R(fill) .. ", layer " .. table.concat({ tostring((fill:GetDrawLayer())), tostring(select(2, fill:GetDrawLayer())) }, " ") .. ".")
+                or " It has no fill."))
         for _, k in ipairs({ "done", "todo", "rest", "tint" }) do
             local t = blizz[k]
-            if t then P(("  %s: %s · layer %s %s · %s"):format(k, t:IsShown() and "shown" or "hidden", tostring((t:GetDrawLayer())),
+            if t then P(("  WatchX's %s part is %s, layer %s %s, at %s."):format(k, t:IsShown() and "shown" or "hidden", tostring((t:GetDrawLayer())),
                 tostring(select(2, t:GetDrawLayer())), R(t))) end
         end
     end
@@ -10800,7 +10803,7 @@ end
     -- Shift-click the bar (or /wx xp reset): XP an hour counts again from now – to see what a farming spot gives
     function ns.ResetXPSession()
         session.start, session.xp, session.reset = time(), 0, true
-        ns.Print("XP an hour: counting again from now.")
+        ns.Print("XP an hour counts again from now.")
         ns.RefreshXPBar()
     end
 
@@ -11613,15 +11616,15 @@ function ns.StanceReport()
     local P = ns.Print or print
     local u = "target"
     if Readable(UnitExists(u)) ~= true or Readable(UnitIsPlayer(u)) ~= true then
-        P("Stance: target a warrior first (a friend works too – Shift+V shows friends' nameplates).")
+        P("Target a warrior first. A friend works too, and Shift+V shows friends' nameplates.")
         return
     end
     local _, class = UnitClass(u)
     class = Readable(class)
     local hostile = ns.IsHostilePlayer(u)
-    P(("Stance – %s: %s, %s."):format(Readable((UnitName(u))) or "your target", class and class:lower() or "class hidden",
+    P(("%s is %s and %s."):format(Readable((UnitName(u))) or "Your target", class and ("a " .. class:lower()) or "a player whose class is hidden",
         hostile and "an enemy" or "a friend"))
-    if class and class ~= "WARRIOR" and class ~= "DRUID" then P("Only warriors have a stance (and druids a form).") end
+    if class and class ~= "WARRIOR" and class ~= "DRUID" then P("Only warriors have a stance, and druids a form.") end
     -- their buffs, as the game gives them to addons
     local A = C_UnitAuras
     local n, hidden, names = 0, 0, {}
@@ -11631,13 +11634,13 @@ function ns.StanceReport()
         n = n + 1
         local nm, id = Readable(a.name), Readable(a.spellId)
         if nm or id then
-            if #names < 6 then names[#names + 1] = tostring(nm or "?") .. (id and (" (" .. id .. ")") or "") end
+            if #names < 6 then names[#names + 1] = tostring(nm or "?") .. (id and (" " .. id) or "") end
         else
             hidden = hidden + 1
         end
     end
-    P(("Their buffs: %d%s%s"):format(n, hidden > 0 and (", " .. hidden .. " |cffff8040hidden by the game|r") or "",
-        #names > 0 and (" – " .. table.concat(names, ", ")) or ""))
+    P(("They have %d %s%s.%s"):format(n, n == 1 and "buff" or "buffs", hidden > 0 and (", " .. hidden .. " |cffff8040hidden by the game|r") or "",
+        #names > 0 and (" The ones WatchX can read: " .. table.concat(names, ", ") .. ".") or ""))
     -- asked by name (the game may say whether they have it even when it hides the rest)
     local asked = {}
     for _, k in ipairs({ "Battle", "Defensive", "Berserker" }) do
@@ -11648,9 +11651,9 @@ function ns.StanceReport()
             if issecretvalue and issecretvalue(a) then return true end
             return a ~= nil
         end)
-        asked[#asked + 1] = k .. ": " .. (ok and (has and "|cff40ff40yes|r" or "no") or "|cffff8040can't ask|r")
+        asked[#asked + 1] = k .. " Stance " .. (ok and (has and "|cff40ff40yes|r" or "no") or "|cffff8040can't be asked|r")
     end
-    P("Asked by name: " .. table.concat(asked, "  ·  "))
+    P("Asked by name, the game says: " .. table.concat(asked, ", ") .. ".")
     if A and A.GetUnitAuraInstanceIDs then   -- (every buff by instance – the hidden one may be there)
         local ok, list = pcall(A.GetUnitAuraInstanceIDs, u, "HELPFUL")
         local seen = {}
@@ -11659,22 +11662,24 @@ function ns.StanceReport()
             local nm = ok2 and type(a) == "table" and Readable(a.name)
             if nm and #seen < 8 then seen[#seen + 1] = tostring(nm) end
         end
-        P("By instance: " .. (ok and type(list) == "table" and (#list .. (#seen > 0 and (" – " .. table.concat(seen, ", ")) or "")) or "|cffff8040can't ask|r"))
+        P(ok and type(list) == "table" and ("Asked by instance, they have " .. #list .. (#list == 1 and " buff" or " buffs") .. (#seen > 0 and (": " .. table.concat(seen, ", ")) or "") .. ".")
+            or "|cffff8040Their buffs can't be asked for by instance.|r")
     end
     if ns.ScanStance then ns.ScanStance(u) end
     local key = ns.PlayerKey(u)
     local s = key and ns.stances and ns.stances[key]
-    P("WatchX knows: " .. (s and ("|cffc8a878" .. s.st .. "|r – from " .. (s.how == "buff" and "his stance buff" or "a cast")
-        .. ", " .. (time() - s.at < 60 and "just now" or (ns.AgoLong(time() - s.at) .. " ago"))) or "nothing yet – it's seen when he changes stance (the game's news of his buffs), "
-        .. "or uses an ability only one stance allows (Overpower, Charge, Shield Block, Taunt, Whirlwind, Intercept …)"))
+    P(s and ("WatchX knows his stance is |cffc8a878" .. s.st .. "|r, from " .. (s.how == "buff" and "his stance buff" or "a cast")
+        .. ", " .. (time() - s.at < 60 and "just now" or (ns.AgoLong(time() - s.at) .. " ago")) .. ".")
+        or ("WatchX doesn't know his stance yet. It sees it when he changes stance and the game reports his new buff, "
+        .. "or when he uses an ability only one stance allows (Overpower, Charge, Shield Block, Taunt, Whirlwind, Intercept …)."))
     local d = db()
     if d.plateStance == false then P("|cffff8040Stances and forms are switched off|r in Settings > Nameplates.") end
-    if hostile and not d.plateIcons then P("|cffff8040Class icon over enemy players is off|r – the stance shows on it (Settings > Nameplates).") end
-    if not hostile and not d.plateFriendly then P("|cffff8040Class icon over friendly players is off|r – the stance shows on it (Settings > Nameplates).") end
+    if hostile and not d.plateIcons then P("|cffff8040Class icon over enemy players is off.|r The stance shows on that icon, so turn it on in Settings > Nameplates.") end
+    if not hostile and not d.plateFriendly then P("|cffff8040Class icon over friendly players is off.|r The stance shows on that icon, so turn it on in Settings > Nameplates.") end
     if C_NamePlate and C_NamePlate.GetNamePlateForUnit and not C_NamePlate.GetNamePlateForUnit(u) then
-        P("|cffff8040No nameplate on them|r – V shows enemies' nameplates, Shift+V friends'.")
+        P("|cffff8040They have no nameplate.|r V shows enemies' nameplates and Shift+V friends'.")
     end
-    if not s then P("What the game tells WatchX when he changes stance: |cffffd100/wx stance watch|r (a minute, in chat).") end
+    if not s then P("To see what the game tells WatchX when he changes stance, type |cffffd100/wx stance watch|r. It shows a minute of it in chat.") end
 end
 -- /wx stance watch: for a minute, every cast and buff change the game tells addons about your target, in chat – what
 -- a stance change looks like on Forever (a cast? an aura? nothing?)
@@ -11690,18 +11695,18 @@ function ns.StanceWatch()
             local what
             if event == "UNIT_AURA" then
                 local info = Readable(a2)
-                if type(info) ~= "table" then what = "auras changed (no details)"
-                elseif Readable(info.isFullUpdate) == true then what = "auras: all read again"
+                if type(info) ~= "table" then what = "changed auras, with no details"
+                elseif Readable(info.isFullUpdate) == true then what = "had all auras read again"
                 else
                     local parts = {}
                     for _, a in ipairs(Readable(info.addedAuras) or {}) do
                         local nm, id = type(a) == "table" and Readable(a.name), type(a) == "table" and Readable(a.spellId)
-                        parts[#parts + 1] = "+" .. tostring(nm or "hidden") .. (id and (" (" .. id .. ")") or "")
+                        parts[#parts + 1] = "gained " .. tostring(nm or "a hidden aura") .. (id and (" " .. id) or "")
                     end
                     local gone = Readable(info.removedAuraInstanceIDs)
-                    if type(gone) == "table" and #gone > 0 then parts[#parts + 1] = "-" .. #gone .. " gone" end
+                    if type(gone) == "table" and #gone > 0 then parts[#parts + 1] = "lost " .. #gone .. (#gone == 1 and " aura" or " auras") end
                     if #parts == 0 then return end   -- (only their times or stacks: not news)
-                    what = "auras " .. table.concat(parts, ", ")
+                    what = table.concat(parts, ", ")
                 end
             else
                 local id, how = Readable(a3), ""
@@ -11711,12 +11716,13 @@ function ns.StanceWatch()
                     how = id and " (read from the cast's ID)" or ""
                 end
                 local nm = id and C_Spell and C_Spell.GetSpellName and Readable(C_Spell.GetSpellName(id))
-                what = event:gsub("UNIT_SPELLCAST_", ""):lower() .. ": " .. tostring(nm or "a hidden spell") .. (id and (" " .. id) or "") .. how
+                what = (event == "UNIT_SPELLCAST_START" and "started casting " or event == "UNIT_SPELLCAST_CHANNEL_START" and "started channelling "
+                    or "cast ") .. tostring(nm or "a hidden spell") .. (id and (" " .. id) or "") .. how
             end
             local now = GetTime()
             if f.last == what and now - (f.lastAt or 0) < 0.5 then return end   -- (the target and its nameplate: once)
             f.last, f.lastAt = what, now
-            P("|cff9d9282[stance watch]|r " .. unit .. " – " .. what)
+            P("|cff9d9282[stance watch]|r " .. (unit == "target" and "Your target" or unit) .. " " .. what .. ".")
         end) end)
     end
     for _, e in ipairs({ "UNIT_SPELLCAST_SUCCEEDED", "UNIT_SPELLCAST_START", "UNIT_SPELLCAST_CHANNEL_START", "UNIT_AURA" }) do
@@ -11724,9 +11730,9 @@ function ns.StanceWatch()
     end
     local mine = GetTime() + 60
     f.untilT = mine
-    P("Stance watch: for 60 s, every cast and buff or debuff change of your target in chat. Have him change stance – and use "
-        .. "something else too (Battle Shout …), to see if his casts come through at all.")
-    if C_Timer then C_Timer.After(60, function() if f.untilT == mine then f:UnregisterAllEvents(); P("Stance watch: over.") end end) end
+    P("Stance watch is on for 60 s. Every cast and buff or debuff change of your target shows in chat. Have him change stance "
+        .. "and use something else too, like Battle Shout, to see if his casts come through at all.")
+    if C_Timer then C_Timer.After(60, function() if f.untilT == mine then f:UnregisterAllEvents(); P("Stance watch is over.") end end) end
 end
 function ns.PlateDemoFor(unit)
     local p = ns.plateDemo
@@ -11738,7 +11744,7 @@ end
 function ns.PlateDemo()
     local P = ns.Print or print
     if Readable(UnitExists("target")) ~= true or Readable(UnitIsUnit("target", "player")) == true then
-        P("Target someone first (a mob or a friend works) with a nameplate showing, then /wx plates test.")
+        P("Target someone with a nameplate showing first, then type /wx plates test. A mob or a friend works too.")
         return
     end
     local now, dur = GetTime(), 20
@@ -11774,13 +11780,13 @@ function ns.PlateDemo()
         end)
     end
     local d = db()
-    P(("A test on %s's nameplate for %d s: the stance (Defensive), potions (Free Action – it glows, Swiftness 12 s), cooldowns they've used (Kick, Blind, Vanish), buffs on them (Blessing of Freedom 10 s, Blessing of Protection), combo points (1 to 5) – each where you've put it: Settings > Nameplates.")
-        :format(ns.plateDemo.name, dur))
+    P(("A %d s test on %s's nameplate: the Defensive stance, the potions Free Action and Swiftness, the cooldowns Kick, Blind and Vanish, the buffs Blessing of Freedom and Blessing of Protection, and 1 to 5 combo points.%s Each sits where you put it in Settings > Nameplates.")
+        :format(dur, ns.plateDemo.name, ns.PotionGlows("Free Action") and " Free Action glows." or ""))
     if d.platePotions == false or d.plateStance == false then
-        P("|cffff8040Potions or stances are switched off|r (Settings > Nameplates) – those aren't shown.")
+        P("|cffff8040Potions or stances are switched off|r in Settings > Nameplates, so those don't show.")
     end
     if C_NamePlate and C_NamePlate.GetNamePlateForUnit and not C_NamePlate.GetNamePlateForUnit("target") then
-        P("|cffff8040No nameplate on your target|r – switch nameplates on (V for enemies, Shift+V for friends).")
+        P("|cffff8040Your target has no nameplate.|r Turn nameplates on with V for enemies or Shift+V for friends.")
     end
 end
 
@@ -11890,7 +11896,7 @@ function ns.AddCustomPotion(text)
         local get = (C_Spell and C_Spell.GetSpellName) or GetSpellInfo
         local ok, n = pcall(get or function() end, id)
         n = ok and Readable(n) or nil
-        if type(n) ~= "string" then ns.Print("No spell with ID " .. id .. ".") return false end
+        if type(n) ~= "string" then ns.Print("There's no spell with ID " .. id .. ".") return false end
         spell, label = n, n
     elseif name ~= "" then
         local getItem = (C_Item and C_Item.GetItemSpell) or GetItemSpell
@@ -11900,7 +11906,7 @@ function ns.AddCustomPotion(text)
             if type(sn) == "string" and sn ~= "" then spell = sn; id = tonumber(sid) end
         end
     end
-    if spell == "" then ns.Print("Type a potion's name, e.g. Elixir of Giants: 60") return false end
+    if spell == "" then ns.Print("Type a potion's name and its seconds, like Elixir of Giants: 60.") return false end
     if secs and (secs < 1 or secs > 3600) then ns.Print("The time must be 1 to 3600 seconds.") return false end
     local d = db()
     d.customPotions = type(d.customPotions) == "table" and d.customPotions or {}
@@ -11911,8 +11917,8 @@ function ns.AddCustomPotion(text)
         end
     end
     table.insert(d.customPotions, { spell = spell, id = id, label = label, secs = secs or 30 })
-    ns.Print(("Watching for %s on enemy players, %d seconds.%s%s")
-        :format(label, secs or 30, spell ~= label and (" It shows up as " .. spell .. ".") or "",
+    ns.Print(("Watching for %s on enemy players. Its icon shows for %d seconds.%s%s")
+        :format(label, secs or 30, spell ~= label and (" The game calls it " .. spell .. ".") or "",
             secs and "" or (" Type " .. label .. ": 60 to change the time.")))
     if ns.RefreshPotionList then ns.RefreshPotionList() end
     return true
@@ -12262,7 +12268,7 @@ do
         if Readable(UnitExists("target")) ~= true then
             if not ns.comboPeekTold or GetTime() - ns.comboPeekTold > 20 then
                 ns.comboPeekTold = GetTime()
-                ns.Print("Combo points: target something with a nameplate to see where they go.")
+                ns.Print("Target something with a nameplate to see where your combo points go.")
             end
             return
         end
@@ -12450,7 +12456,7 @@ function ns.InitUI()
     mini = BuildMini()
     InitMinimap()
     local ok, err = pcall(BuildSettings)
-    if not ok then ns.Print("Could not add the settings page: " .. tostring(err)) end
+    if not ok then ns.Print("The settings page couldn't be built because of this error: " .. tostring(err)) end
     CreatePrompt()
     CreateTargetButton()
     if not InCombatLockdown() then nb = BuildNearby() end

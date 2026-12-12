@@ -286,26 +286,26 @@ function ns.DispelDecide()
                 if c.at >= p.at - 0.8 and c.at <= p.at + 0.45 and (not best or (c.sure and not best.sure)) then best = c end
             end
             local x = p.x
-            local what = x and x.name or "a buff"
+            local what = x and x.name or "A buff"
             local same = x and p.added and ((x.name and p.added.names[x.name]) or (x.id and p.added.ids[x.id]))
             local why
-            if dead then why = "you died (every buff goes)"
-            elseif not best then why = "no enemy dispel at that moment"
+            if dead then why = "you died, and every buff goes then"
+            elseif not best then why = "there was no enemy dispel at that moment"
             elseif p.cancel then why = "you took it off"
-            elseif same then why = "put on again"
+            elseif same then why = "it was put on again"
             elseif not best.sure then
-                if not x then why = "not known what it was"
+                if not x then why = "WatchX doesn't know what it was"
                 elseif p.added and p.added.any then why = "another buff came in its place"
                 elseif x.name and BROKEN[x.name] then why = "a hit breaks it"
-                elseif ns.IsShieldAura and ns.IsShieldAura(x.id, x.name) then why = "a shield – a hit breaks it"
-                elseif x.dur == 0 then why = "lasts till it's taken off"
-                elseif p.mine and not (p.left and p.left >= 20) then why = "used up as you cast"
+                elseif ns.IsShieldAura and ns.IsShieldAura(x.id, x.name) then why = "it's a shield and a hit breaks it"
+                elseif x.dur == 0 then why = "it lasts until it's taken off"
+                elseif p.mine and not (p.left and p.left >= 20) then why = "it was used up as you cast"
                 end
             end
-            if why then Note("off you: " .. what .. " – not shown: " .. why)
+            if why then Note(what .. " went off you but wasn't shown, because " .. why .. ".")
             else
-                Note("off you: " .. what .. " – by " .. tostring(best.w.name or best.w.class or "an enemy")
-                    .. (best.sure and (" (" .. (best.what or "a dispel") .. ")") or " (spell hidden)"))
+                Note(what .. " was dispelled off you by " .. tostring(best.w.name or best.w.class or "an enemy")
+                    .. (best.sure and (" with " .. (best.what or "a dispel")) or " (the spell was hidden)") .. ".")
                 Add("in", x, best.w)
             end
         end
@@ -413,9 +413,9 @@ end
 local function Report(a)
     if armed ~= a then return end
     Disarm()
-    if #a.got == 0 then Note("yours: " .. (a.what or "a dispel") .. " – nothing seen go") return end
+    if #a.got == 0 then Note("Your " .. (a.what or "dispel") .. " took off nothing that WatchX could see.") return end
     for _, g in ipairs(a.got) do
-        Note("yours: " .. (a.what or "a dispel") .. " took " .. tostring(g.x and g.x.name or "?") .. " off " .. tostring(g.w.name or "?"))
+        Note("Your " .. (a.what or "dispel") .. " took " .. tostring(g.x and g.x.name or "?") .. " off " .. tostring(g.w.name or "?") .. ".")
         Add("out", g.x, g.w)
     end
 end
@@ -488,11 +488,12 @@ function ns.DispelTest()
 end
 function ns.DispelWhy()
     local P = function(t) ns.Print("|cffffd100dispels|r " .. t) end
-    P("on: " .. tostring(On()) .. " · yours: " .. tostring(OnOut()) .. " · off you: " .. tostring(OnIn()))
+    P("Dispels are " .. (On() and "on" or "off") .. ". Your dispels " .. (OnOut() and "show" or "don't show")
+        .. ", and dispels off you " .. (OnIn() and "show." or "don't."))
     local n = 0
     for _ in pairs(auras.player) do n = n + 1 end
-    P("your auras known: " .. n .. " · enemy casts heard (last 2 s): " .. #casts)
-    if #log == 0 then P("nothing yet") end
+    P(("WatchX knows %d of your auras and saw %d enemy %s that could be a dispel in the last 2 s."):format(n, #casts, #casts == 1 and "cast" or "casts"))
+    if #log == 0 then P("Nothing noted yet.") end
     for _, l in ipairs(log) do P(l) end
 end
 function ns.DispelMove(on)

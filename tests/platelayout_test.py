@@ -257,7 +257,7 @@ NS.PlateLayout.StunReport()
 NS.Print = op; C_NamePlate.GetNamePlateForUnit = o
 ''')
 said = ev('table.concat(SAID, "\\n")') or ""
-check("CrowdControlListFrame" in said and "icons in it: 1" in said and "LossOfControlFrame" in said and "hooked: true" in said,
+check("CrowdControlListFrame" in said and "1 icon is in it" in said and "LossOfControlFrame" in said and "has hooked" in said,
       "/wx stun: what WatchX finds of it on your target's nameplate")
 ex('CLICK("cc", "Back to normal")')
 check(ev('(select(1, LOC:GetPoint(1)))') == "LEFT" and ev('select(2, LOC:GetPoint(1)) == PLATES.nameplate1.UnitFrame.HealthBarsContainer')

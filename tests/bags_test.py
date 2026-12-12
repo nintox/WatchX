@@ -75,7 +75,7 @@ ex('CloseAllBags()')
 # 2) /wx bags: on, the bags open – says to drag one by its title; nothing over them
 ex('CHATLINES = {}; SlashCmdList.WATCHX("bags")')
 check(ev('NS.db.bagMove') is True and ev('%s:IsShown()' % B) and not ev('WatchXBags and WatchXBags:IsShown()'), "/wx bags: on, the bags open – nothing over them")
-check(ev('said("drag one by its title")'), "…and says what to do")
+check(ev('said("Drag a bag by its title")'), "…and says what to do")
 check(ev('on(%s)' % B) == "UIParent BOTTOMRIGHT BOTTOMRIGHT", "…never moved: still the game's place (no jump)")
 
 # 3) Unlock bars: no box over the bags (as big as every bag open, it lay over the screen) – the bags left as they are
@@ -115,7 +115,7 @@ check(ev('on(%s)' % B) == "WatchXBags BOTTOMRIGHT BOTTOMRIGHT", "on again: where
 ex('LOADED.BlizzMove = true; NS.GameWin.Recheck(); CloseAllBags(); OpenAllBags()')
 check(ev('on(%s)' % B) == "UIParent BOTTOMRIGHT BOTTOMRIGHT", "another addon moves every window: the bags left to it")
 ex('CHATLINES = {}; SlashCmdList.WATCHX("bags")')
-check(ev('said("another addon")') and not ev('said("BlizzMove")'), "…/wx bags says so (without its name)")
+check(ev('said("Another addon")') and not ev('said("BlizzMove")'), "…/wx bags says so (without its name)")
 ex('LOADED.BlizzMove = nil; NS.GameWin.Recheck()')
 # ClassicUI Forever with its bars: it only nudges the bags where the game has them – one WatchX has moved stays
 # WatchX's; with its bags set over its bar (its own setting) it places them itself: left to it
@@ -143,7 +143,7 @@ l, r, t, b = ev('{ BoxOf(%s) }' % B).values()
 pt = ev('NS.db.bagPoint')
 check((l, r, t, b) == (200, 500, 800, 400) and pt is not None and pt[1] == "BOTTOMRIGHT" and not ev('WatchXBags:IsShown()'),
       "dragged by itself (no Unlock): the bags there, the place kept (%s %s %s %s)" % (l, r, t, b))
-check(ev('said("they open there now")'), "…says so the first time")
+check(ev('said("they open there from now on")'), "…says so the first time")
 ex('CloseAllBags(); OpenAllBags()')
 l, r, t, b = ev('{ BoxOf(%s) }' % B).values()
 check((l, r, t, b) == (200, 500, 800, 400), "…opened again: there")

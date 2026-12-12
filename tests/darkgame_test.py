@@ -260,7 +260,7 @@ ex('CHATLINES = {}; SlashCmdList.WATCHX("dark off")')
 check(not ev('NS.DarkGame.On()') and ev('NS.db.darkGame') == False, "/wx dark off: off")
 check(all(plain(n) for n in ["P_FRAME", "T_FRAME", "AB_BORDER", "MM_BORDER", "WIN_EDGE", "WIN_CORNER", "Q_EDGE", "XP_ART"]),
       "…every grey one back as it was (white, not greyed) – no reload")
-check(ev('NS.DarkGame.Count()') == 0 and ev('said("the game\'s own colours back")'), "…none left, and it says so")
+check(ev('NS.DarkGame.Count()') == 0 and ev('said("the game\'s own colours are back")'), "…none left, and it says so")
 check(ev('(select(2, GRYPHON:GetVertexColor()))') < 0.3, "…the gryphon the game coloured: still the game's colour")
 # 6) a frame changes while it's off: nothing
 ex('fire("PLAYER_TARGET_CHANGED"); tick(1, 0.1)')
@@ -282,11 +282,11 @@ check(grey("P_FRAME"), "…and on")
 ex('CHATLINES = {}; FOCI = PlayerFrame.PlayerFrameContainer; SlashCmdList.WATCHX("dark here")')
 lines = "\n".join(str(v) for v in ev('CHATLINES').values())
 print("    " + lines.replace("\n", "\n    ")[:900])
-check("PlayerFrame" in lines and "grey" in lines and "kept – portrait" in lines and "kept – statustexture" in lines,
+check("PlayerFrame" in lines and "grey" in lines and "kept (portrait)" in lines and "kept (statustexture)" in lines,
       "/wx dark here: the frame, each picture – grey or kept and why")
 ex('CHATLINES = {}; FOCI = QuestInfoRewardsFrameQuestInfoItem1; SlashCmdList.WATCHX("dark here")')
 lines = "\n".join(str(v) for v in ev('CHATLINES').values())
-check("kept – a coin" in lines, "/wx dark here over a reward: what lies on it too (an addon's coin – kept)")
+check("kept (a coin)" in lines, "/wx dark here over a reward: what lies on it too (an addon's coin – kept)")
 # 10) not the Dark look: nothing, and back
 ex('NS.db.theme = nil; NS.DarkGame.Refresh()')
 check(not ev('NS.DarkGame.On()') and plain("P_FRAME") and plain("WIN_EDGE"), "not the Dark look: the game's own colours")
@@ -302,7 +302,7 @@ check(part < full and grey("WIN_EDGE") and grey("P_FRAME"), "spread over frames:
 
 # 12) /wx dark record: each grey picture's place, as a hand-written list says it (kept ones not)
 ex('debugprofilestop = function() return T * 1000 end; CHATLINES = {}; SlashCmdList.WATCHX("dark record")')
-check(ev('said("recording")') and ev('NS.db.darkRecording') == True, "/wx dark record: recording, and says what to open")
+check(ev('said("Recording now")') and ev('NS.db.darkRecording') == True, "/wx dark record: recording, and says what to open")
 ex('BankFrame = CreateFrame("Frame", "BankFrame", UIParent); BankFrame:Hide(); BANK_EDGE = BankFrame:CreateTexture(); BANK_EDGE.__key = "TopEdge"; BankFrame.TopEdge = BANK_EDGE; BANK_EDGE:SetAtlas("UI-Frame-Metal-EdgeTop"); BANK_EDGE:SetDrawLayer("ARTWORK")')
 ex('NS.DarkGame.All(); tick(0.3, 0.05); BankFrame:Show(); tick(0.5, 0.05)')
 rec = ev('NS.db.darkRecord')
@@ -332,7 +332,7 @@ ex('NS.db.darkRecording = nil; NS.db.darkRecord = nil')
 
 # 13) /wx dark plate: every picture of the target's name plate written down (no target: says what to do)
 ex('CHATLINES = {}; SlashCmdList.WATCHX("dark plate")')
-check(ev('said("no name plate shown")') and "0 plates shown" in str(list((ev('NS.db.darkPlate') or {}).values())), "/wx dark plate, no plate: says so, and writes that down")
+check(ev('said("No nameplate is shown")') and "0 plates shown" in str(list((ev('NS.db.darkPlate') or {}).values())), "/wx dark plate, no plate: says so, and writes that down")
 ex(r"""
 NamePlate1 = CreateFrame("Frame", "NamePlate1", UIParent)
 local uf = CreateFrame("Frame", nil, NamePlate1); uf.__key = "UnitFrame"; NamePlate1.UnitFrame = uf
@@ -350,7 +350,7 @@ check(ev('said("2 pictures of the target")') and any(str(l).startswith("NamePlat
       "/wx dark plate: each picture of the target's plate by its place, its art, its layer")
 ex('C_NamePlate.GetNamePlateForUnit = function() return nil end; C_NamePlate.GetNamePlates = function() return { NamePlate1 } end; CHATLINES = {}; SlashCmdList.WATCHX("dark plate")')
 print("    " + "\n    ".join(str(v) for v in (ev("NS.db.darkPlate") or {}).values()))
-check(ev('said("pictures of a name plate")'), "/wx dark plate, no target: the first plate shown")
+check(ev('said("pictures of a nameplate")'), "/wx dark plate, no target: the first plate shown")
 ex('C_NamePlate.GetNamePlates = function() return {} end')
 
 # 14) the game's name plates: the edge round the health bar, the level box, the cast bar's edge grey – the bar, the

@@ -44,7 +44,7 @@ check(ev('CV.autoLootDefault') == "1" and ev('CV.floatingCombatTextCombatDamage_
       "another PC: at login set as on the first (auto loot, the game's numbers, camera)")
 check(ev('NS.GameSync.applied') == 3, "…only the ones that differ (%s)" % ev('NS.GameSync.applied'))
 said = " ".join(str(v) for v in ev('CHATLINES').values()) if ev('CHATLINES') else ""
-check("3 set as on your other PC" in said or ev('NS.GameSync.applied') == 3, "…and says how many")
+check("WatchX set 3 of the game's settings" in said or ev('NS.GameSync.applied') == 3, "…and says how many")
 check(ev('NS.GameSync.Apply(true)') == 0, "again: none left to set")
 
 # in a fight at login: after it

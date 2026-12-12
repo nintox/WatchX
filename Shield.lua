@@ -92,14 +92,14 @@ local function Lines(data)
 end
 local scan
 local WAYS = {
-    { "buff by instance", function(a) local T = C_TooltipInfo
+    { "Buff by instance", function(a) local T = C_TooltipInfo
         if T and T.GetUnitBuffByAuraInstanceID and a.auraInstanceID then
             local ok, d = pcall(T.GetUnitBuffByAuraInstanceID, "player", a.auraInstanceID); return ok and Lines(d) end end },
-    { "aura by index", function(a, i) local T = C_TooltipInfo
+    { "Aura by index", function(a, i) local T = C_TooltipInfo
         if T and T.GetUnitAura then local ok, d = pcall(T.GetUnitAura, "player", i, "HELPFUL"); return ok and Lines(d) end end },
-    { "buff by index", function(a, i) local T = C_TooltipInfo
+    { "Buff by index", function(a, i) local T = C_TooltipInfo
         if T and T.GetUnitBuff then local ok, d = pcall(T.GetUnitBuff, "player", i, "HELPFUL"); return ok and Lines(d) end end },
-    { "hidden tooltip", function(a, i)
+    { "Hidden tooltip", function(a, i)
         if not scan then
             scan = CreateFrame("GameTooltip", "WatchXShieldTip", UIParent, "GameTooltipTemplate")
         end
@@ -1424,9 +1424,10 @@ end
 -- /wx shield why: what the game says
 function ns.ShieldWhy()
     local P = ns.Print or print
-    local function show(v) return v == nil and "nil" or Secret(v) and "hidden" or tostring(v) end
-    P("Shield: " .. (On() and "on" or "|cffff6060off|r (Settings > Shield)") .. " · the game's total: "
-        .. (type(UnitGetTotalAbsorbs) == "function" and show(GameTotal()) or "not in this client"))
+    local function show(v) return v == nil and "nothing" or Secret(v) and "hidden" or tostring(v) end
+    P((On() and "The Shield bar is on." or (db() and db().shieldBar == false) and "The Shield bar is |cffff6060off|r (Settings > Shield)."
+            or "Your shields show on the health bar only, not on a bar of their own (Settings > Shield).")
+        .. (type(UnitGetTotalAbsorbs) == "function" and (" The game's total absorb is " .. show(GameTotal()) .. ".") or " This client has no total absorb."))
     local A = C_UnitAuras
     local n = 0
     for i = 1, 40 do
@@ -1438,18 +1439,18 @@ function ns.ShieldWhy()
         local dn = FromText(Desc(id))
         if known[id] or tn or dn then
             n = n + 1
-            P(("  %s: buff value %s · its text says %s · the spell says %s"):format(show(a.name), show(p), show(tn), show(dn)))
+            P(("  %s has %s in its buff value, %s in its tooltip and %s in the spell's text."):format(show(a.name), show(p), show(tn), show(dn)))
             TipText(a, i, function(wayName, t)
-                P(("    %s: %s"):format(wayName, t and ('"' .. t:gsub("\n", " / "):sub(1, 90) .. '"') or "nothing"))
+                P(("    %s gives %s."):format(wayName, t and ('"' .. t:gsub("\n", " / "):sub(1, 90) .. '"') or "nothing"))
             end)
         end
     end
     if n == 0 then P("  No shield on you that WatchX can read.") end
     for name, t in pairs(castAt) do
         local gone = ns.AuraGoneAt and castId[name] and ns.AuraGoneAt("player", castId[name])
-        P(("  %s: cast %.0f s ago (up from your cast)%s%s"):format(name, GetTime() - t,
-            gone and (" · the game said it went %.0f s ago"):format(GetTime() - gone) or " · no word of it going",
-            endedAt[name] and " · its combat text said it faded" or ""))
+        P(("  You cast %s %.0f s ago, so it counts as up.%s%s"):format(name, GetTime() - t,
+            gone and (" The game said it went %.0f s ago."):format(GetTime() - gone) or " The game hasn't said it went.",
+            endedAt[name] and " Its combat text said it faded." or ""))
     end
     local asked = {}
     for _, name in ipairs({ cdName or "Ice Barrier", "Fire Ward", "Frost Ward", "Shadow Ward", "Power Word: Shield" }) do
@@ -1457,20 +1458,21 @@ function ns.ShieldWhy()
             asked[name] = true
             local r, len = ReadCd(name)
             if r ~= nil then
-                P(("  %s – when you can cast it again: %s"):format(name,
-                    type(r) == "number" and ("in %.0f s (its cooldown %.0f s)"):format(r - GetTime(), len)
-                        or r == false and "now" or "the game hides it (a fight) – its own timer on the icon"))
+                P(type(r) == "number" and ("  You can cast %s again in %.0f s. Its cooldown is %.0f s."):format(name, r - GetTime(), len)
+                    or r == false and ("  You can cast %s now."):format(name)
+                    or ("  The game hides when you can cast %s again, as it does in a fight. Its own timer still shows on the icon."):format(name))
             end
         end
     end
     -- (in a fight: what the game says of each shield up, asked by its spell)
     local up, _, idOf = ShieldsUp()
     if up and #up > 0 then
-        P("  Up now, asked one by one (a fight hides the list above):")
+        P("  Up now, asked one by one since a fight hides the list above:")
         for _, name in ipairs(up) do
             local v = LiveAmount(idOf[name])
-            P(("    %s: %s"):format(name, v == nil and "the game won't say what's in it"
-                or Secret(v) and "hidden – the game can still show it" or tostring(v)))
+            P(v == nil and ("    %s is up, but the game won't say what's in it."):format(name)
+                or Secret(v) and ("    What %s holds is hidden, but the game can still show it."):format(name)
+                or ("    %s holds %s."):format(name, tostring(v)))
         end
     end
 end

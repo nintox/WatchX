@@ -425,8 +425,8 @@ function ns.Safe(label, fn, ...)
         if Log then Log("error", label, err .. (errTrail and (" [" .. errTrail .. "]") or "")) end   -- (/wx log: the way there)
         if not reportedErrors[err] then
             reportedErrors[err] = true
-            DEFAULT_CHAT_FRAME:AddMessage("|cff4d85b3WatchX|r: |cffff4040error (" .. label .. "):|r " .. err
-                .. " |cffaaaaaa– please send a screenshot of this to " .. tostring(ns.AUTHOR) .. ".|r")
+            DEFAULT_CHAT_FRAME:AddMessage("|cff4d85b3WatchX|r: |cffff4040There was an error (" .. label .. ").|r " .. err
+                .. " |cffaaaaaaPlease send a screenshot of this to " .. tostring(ns.AUTHOR) .. ".|r")
         end
     end
     return ok
@@ -527,11 +527,11 @@ end
 function ns.AddCustom(name)
     name = Trim(name)
     if name == "" then return false, "Enter a name." end
-    if FindAny(name) then return false, "'" .. name .. "' is already in the list." end
-    if #db.custom >= ns.MAX_CUSTOM then return false, "Max " .. ns.MAX_CUSTOM .. " custom mobs." end
+    if FindAny(name) then return false, "'" .. name .. "' is already on your watch list." end
+    if #db.custom >= ns.MAX_CUSTOM then return false, "You can add up to " .. ns.MAX_CUSTOM .. " names of your own. Remove one first." end
     table.insert(db.custom, name)
     ns.SetWatched(name, true)
-    Print("Added '" .. name .. "'.")
+    Print("Added '" .. name .. "' to your watch list.")
     return true
 end
 
@@ -541,7 +541,7 @@ function ns.RemoveCustom(name)
             table.remove(db.custom, i)
             db.watch[name] = nil
             ns.RebuildWatch()
-            Print("Removed '" .. name .. "'.")
+            Print("Removed '" .. name .. "' from your watch list.")
             Refresh()
             return true
         end
@@ -609,7 +609,7 @@ local function SetChatLogState(on)
     chatLogJustSet = true
     db.chatlogOn = on
     Log("chatlog", on and "on" or "off")
-    if on then Print("Chat log is |cff40ff40on|r – phone alerts can be delivered.") end
+    if on then Print("The chat log is |cff40ff40on|r, so alerts can reach your phone.") end
     if ns.UpdateChatLogPrompt then ns.UpdateChatLogPrompt() end
     Refresh()
 end
@@ -746,10 +746,10 @@ local function OnSystemMessage(text)
     db.methodFailed[failed] = true
     Log("method", failed, "does not work here")
     if db.sendMethod and db.sendMethod ~= "auto" then
-        Print("|cffffd100Sending by '" .. failed .. "' doesn't work here – use /wx method auto.|r")
+        Print("|cffffd100Sending by '" .. failed .. "' doesn't work here. Type /wx method auto to let WatchX pick the way.|r")
         return
     end
-    Print("|cffaaaaaaThat way of reaching the chat log doesn't work here – trying the next one (" .. CurrentMethod() .. ").|r")
+    Print("|cffaaaaaaThat way into the chat log doesn't work here. WatchX tries the next one (" .. CurrentMethod() .. ").|r")
     SendAlertLine(msg)
 end
 
@@ -768,8 +768,8 @@ local function Signal(kind, subject, text, epoch, ctr)
     local key = (type(db.bridgeKey) == "string" and db.bridgeKey ~= "") and (db.bridgeKey .. " ") or ""
     local msg = string.format("%s%s#%d%03d %s %s::%s", key, TAG, epoch, ctr, kind, subject, text or "")
     if SendAlertLine(msg:sub(1, 240)) and ns.HasTargets() and db.chatlogOn ~= true then
-        Print("|cffffd100The chat log may be off – click the yellow bar (or type /chatlog), "
-            .. "otherwise alerts can't reach your phone.|r")
+        Print("|cffffd100The chat log may be off, and then alerts can't reach your phone. "
+            .. "Click the yellow bar or type /chatlog.|r")
     end
 end
 
@@ -874,7 +874,7 @@ local function ShotDone(item, ok, why)
         -- one failed shot (a minimized window, a loading screen) doesn't switch it off: three in a row do
         ns.shotFails = (ns.shotFails or 0) + 1
         if ns.shotFails >= 3 then db.instantOK = false end
-        Print("|cffffd100Instant alert failed (" .. (why or "?") .. ") – sending it the slow way (chat log).|r")
+        Print("|cffffd100The instant alert failed (" .. (why or "?") .. "). WatchX sends it the slow way instead, through the chat log.|r")
         if ns.UpdateChatLogPrompt then ns.UpdateChatLogPrompt() end
         Signal(item.kind, item.subject, item.text, item.epoch, item.ctr)
     end
@@ -1014,14 +1014,14 @@ function ns.SendTest()
     -- links typed since the reload aren't in the saved settings yet, and the bridge only reads those
     local links = (db.ntfyUrl or "") .. "\1" .. (db.discordWebhook or "") .. "\1" .. (db.ntfyToken or "")
     if ns.linksAtLogin and links ~= ns.linksAtLogin then
-        Print("|cffffd100Your phone links changed – press \"Save & reload\" first (the bridge reads them from the saved "
-            .. "settings), then Send test.|r")
+        Print("|cffffd100Your phone links changed. Press \"Save & reload\" first, as the bridge only reads saved "
+            .. "settings. Then press Send test.|r")
         return
     end
     if db.instantOK == false then db.instantOK, ns.shotFails = nil, 0 end   -- a test tries the instant way again
-    Print("Sending a test alert in 3 seconds (the same way a real spawn alert is sent)...")
+    Print("Sending a test alert in 3 seconds, the same way a real spawn alert goes.")
     C_Timer.After(3, function()
-        Alert("TEST", "WatchX", "Test from WatchX – if you see this on your phone, everything works.",
+        Alert("TEST", "WatchX", "Test from WatchX. If you see this on your phone, everything works.",
             "Test – if you see this on your phone, it works!")
     end)
 end
@@ -1046,7 +1046,7 @@ local function OnDeath(name, source)
     local msg = name .. " died (" .. (source or "?") .. ")."
     local est = EstimatedRespawn(name)
     if est then
-        msg = msg .. string.format(" Earliest respawn around %s (in %s).", date("%H:%M", now + est), Fmt(est))
+        msg = msg .. string.format(" The earliest respawn is around %s, %s from now.", date("%H:%M", now + est), Fmt(est))
     end
     Print(msg)
     Phone("DEATH", name, msg)
@@ -1093,7 +1093,7 @@ local function OnSeen(name, unit, source)
         Log("found", name, source)
         local key, full = ns.PlayerKey(unit)
         if key and full ~= name then m.full, m.key = full, key end   -- for the target button
-        Alert("PLAYER", name, string.format("%s found! (%s%s)", name, who ~= "" and (who .. " – ") or "", Location()),
+        Alert("PLAYER", name, string.format("Found %s%s in %s!", name, who ~= "" and (" (" .. who .. ")") or "", Location()),
             (who ~= "" and (who .. " · ") or "") .. Location())
         Refresh()
         return
@@ -1106,23 +1106,24 @@ local function OnSeen(name, unit, source)
         if gap >= 120 and gap < 12 * 3600 then   -- under 2 minutes is a double count, not a respawn
             table.insert(m.samples, gap)
             while #m.samples > 20 do table.remove(m.samples, 1) end
-            extra = string.format(" %s after last kill.", Fmt(gap))
+            extra = string.format(" It came back %s after the last kill.", Fmt(gap))
         end
     end
-    local hp = ""
+    local hp, hpLine = "", ""
     local cur, max = unit and Plain(UnitHealth(unit)), unit and Plain(UnitHealthMax(unit))
     if type(cur) == "number" and type(max) == "number" and max > 0 then
         hp = string.format(" · HP %d%%", math.floor(cur / max * 100 + 0.5))
+        hpLine = string.format(" It has %d%% health.", math.floor(cur / max * 100 + 0.5))
     end
     Log("spawn", name, source)
-    Alert("SPAWN", name, string.format("%s is UP! (%s, %s)%s%s", name, Location(), source or "?", hp, extra),
+    Alert("SPAWN", name, string.format("%s is UP in %s (%s)!%s%s", name, Location(), source or "?", hpLine, extra),
         Location() .. hp)
     Refresh()
 end
 
 function ns.ResetData()
     db.mobs = {}
-    Print("All kill and respawn data reset.")
+    Print("All kill and respawn times are forgotten.")
     Refresh()
 end
 
@@ -1165,7 +1166,7 @@ local function CheckEnemyPlayer(unit, name, source)
     ns.Stamp(enemySeen, name, now)
     local info = PlayerInfo(unit)
     Log("enemy", name, source)
-    Alert("ENEMY", name, string.format("Enemy player: %s (%s%s)", name, info ~= "" and (info .. " – ") or "", Location()),
+    Alert("ENEMY", name, string.format("Enemy player %s%s is in %s.", name, info ~= "" and (" (" .. info .. ")") or "", Location()),
         (info ~= "" and (info .. " · ") or "") .. Location())
 end
 
@@ -1374,7 +1375,7 @@ function ns.SetKOS(key, on)
         Log("card kos", e.name)
         ns.Safe("KOS card", ns.OnKOS, e)
     end
-    Print((on and "|cffff3030KOS|r: " or "No longer KOS: ") .. r.name)
+    Print(r.name .. (on and " is now |cffff3030KOS|r." or " is no longer KOS."))
     if ns.UpdatePlates then ns.UpdatePlates() end
     ns.historyDirty, ns.kosDirty = true, true   -- an open History / PvP page follows with the next refresh
     Refresh()
@@ -1391,7 +1392,7 @@ function ns.SetGuildKOS(guild, on)
         if on and e.kos and not was and time() - (e.last or 0) <= 60 and (not card or (e.last or 0) > (card.last or 0)) then card = e end
     end
     if card and db.kosAlert ~= false and ns.OnKOS then ns.Safe("KOS card", ns.OnKOS, card) end   -- (one of them here: the card now)
-    Print((on and "|cffff3030KOS guild|r: " or "No longer a KOS guild: ") .. "<" .. guild .. ">")
+    Print("<" .. guild .. ">" .. (on and " is now a |cffff3030KOS guild|r." or " is no longer a KOS guild."))
     if ns.UpdatePlates then ns.UpdatePlates() end
     ns.historyDirty, ns.kosDirty = true, true   -- an open History / PvP page follows
     Refresh()
@@ -1409,7 +1410,7 @@ end
 function ns.ForgetEnemy(key)
     local fw = db.enemies[key] and db.enemies[key].wanted
     if fw and ns.WantedMine and not ns.WantedMine(fw) and not (ns.WantedState and ns.WantedState(fw).settled) then
-        Print("Can't forget " .. (db.enemies[key].name or key) .. ": " .. (fw.by or "someone") .. " has a bounty on them.")
+        Print("You can't forget " .. (db.enemies[key].name or key) .. ", as " .. (fw.by or "someone") .. " has a bounty on them.")
         return false
     end
     if fw and ns.WantedMine and ns.WantedMine(fw) then ns.RemoveWanted(key) end   -- yours: down for all
@@ -1435,8 +1436,8 @@ function ns.OnPlayerKill(targetGuid, attackerGuid)
         db.killingBlows = (tonumber(db.killingBlows) or 0) + 1
     end
     Log("kill", r.name, mine and "(your killing blow)" or "")
-    Print("Killed " .. r.name .. (mine and " |cffffd100– your killing blow!|r" or "")
-        .. " |cffaaaaaa(" .. r.kills .. " kill" .. (r.kills == 1 and "" or "s") .. ")|r")
+    Print((mine and ("You got the |cffffd100killing blow|r on " .. r.name) or ("You or your group killed " .. r.name))
+        .. " |cffaaaaaa(" .. (r.kills == 1 and "the first kill" or (r.kills .. " kills so far")) .. ")|r.")
     if mine and ns.ShowKillingBlow then ns.Safe("killing blow", ns.ShowKillingBlow, key) end
     if mine and ns.MyLog then ns.Safe("me", ns.MyLog, "kb", key) end
     if ns.NoteWhere then ns.Safe("where", ns.NoteWhere, key, "kill") end
@@ -1533,8 +1534,8 @@ local function Killed(key, d)
     r.deaths = (r.deaths or 0) + 1
     r.lastDeath = d.t
     Log("killed by", r.name)
-    Print("Killed by " .. r.name .. "? |cffaaaaaa(" .. r.deaths .. " time" .. (r.deaths == 1 and "" or "s") .. ")|r"
-        .. (#d.with > 0 and (" |cffaaaaaawith " .. #d.with .. " more on you|r") or ""))
+    Print(r.name .. " probably killed you |cffaaaaaa(" .. (r.deaths == 1 and "the first time" or (r.deaths .. " times so far")) .. ")|r"
+        .. (#d.with > 0 and (", |cffaaaaaawith " .. #d.with .. " more on you|r") or "") .. ".")
     if ns.NoteWhere then ns.Safe("where", ns.NoteWhere, key, "death") end
     if ns.KOSLogGank then ns.Safe("standings", ns.KOSLogGank, key, d) end
     Refresh()
@@ -1568,7 +1569,7 @@ local function MeterRead(d, tries)
         d.with = with
     end
     if d.best then
-        if dmg then Print("|cffaaaaaaDamage you took:|r " .. ns.DeathWords(d)) end
+        if dmg then Print("|cffaaaaaaDamage you took:|r " .. ns.DeathWords(d) .. ".") end
         if ns.KOSGankDone then ns.Safe("standings", ns.KOSGankDone, d) end
     end
 end
@@ -1777,8 +1778,8 @@ function SF.Stealth(key, what, byPlate)
     ns.cardSeen.stealth = ns.cardSeen.stealth + 1
     Log("stealth", e.name, what, byPlate == "buff" and "(its buff seen)" or byPlate and "(nameplate gone after a hidden cast)" or "")
     local info = ((e.level and e.level > 0) and (e.level .. " ") or "") .. (e.class and (e.class:sub(1, 1) .. e.class:sub(2):lower()) or "")
-    Print("|cffc080ffStealthed player detected:|r " .. e.name .. (info ~= "" and (" (" .. info .. ")") or "")
-        .. " – " .. what)
+    Print("|cffc080ffStealth!|r " .. e.name .. (info ~= "" and (" (" .. info .. ")") or "")
+        .. " used " .. what .. ".")
     if db.stealthWarn ~= false then
         if ns.MyLog then ns.Safe("me", ns.MyLog, "card-stealth", key, what) end
         if ns.AlertSound then ns.Safe("stealth sound", ns.AlertSound, "stealth") end
@@ -1810,10 +1811,10 @@ function SF.Sapped(src)
     local names = {}
     for i = 1, math.min(3, #seen) do
         local m = math.floor((now - seen[i].last) / 60)
-        names[#names + 1] = seen[i].name .. " (" .. (m < 1 and "just now" or (m .. " min ago")) .. ")"
+        names[#names + 1] = seen[i].name .. " " .. (m < 1 and "just now" or (m .. " min ago"))
     end
     Log("stealth", "sapped", #names > 0 and table.concat(names, ", ") or "no rogue seen lately")
-    Print("|cffc080ffSapped!|r A rogue in stealth is right by you – he opens when it breaks"
+    Print("|cffc080ffSapped!|r A rogue in stealth is right by you and will open on you when the Sap breaks"
         .. (#names > 0 and (". Rogues seen lately: " .. table.concat(names, ", ")) or "") .. ".")
     if db.stealthWarn ~= false then
         if ns.AlertSound then ns.Safe("stealth sound", ns.AlertSound, "stealth") end
@@ -2517,7 +2518,7 @@ end
 -- The game said no (ADDON_ACTION_BLOCKED): stop asking.
 function ns.InspectBlocked()
     inspect.blocked, inspect.pending = true, nil
-    Print("Reading friendly players' talents isn't allowed on this client – the healer mark uses their spells instead.")
+    Print("This client doesn't let addons read friendly players' talents, so the healer mark goes by their spells instead.")
 end
 
 -- ---------------------------------------------------------------- XP boosts (until max level)
@@ -3101,15 +3102,15 @@ local function CheckBoosts(now)
     -- a bad read); a new Boosted Rest has almost its full hour left.
     local ate = now.eating or was.eating or ns.eatWatch
     if now.fed and not was.fed and ate and not fedGone then
-        ns.Done("Well Fed – +5% XP from kills for 15 min. You can stop eating.")
+        ns.Done("Well Fed gives +5% XP from kills for 15 min. You can stop eating.")
     elseif now.fed and not was.fed and ate and fedGone then
-        ns.Done("Well Fed again – topped up for 15 min.")
+        ns.Done("Well Fed is topped up again for 15 min.")
     end
     if (now.restedStacks or 0) >= 3 and (was.restedStacks or 0) >= 1 and (was.restedStacks or 0) < 3 then
-        ns.Done("Well-Rested 3/3 – the full +3% XP. You can get up.")
+        ns.Done("Well-Rested is at 3/3, the full +3% XP. You can get up.")
     end
     if now.boost and not was.boost and (now.boostLeft or 0) > 3300 then
-        ns.Done("Boosted Rest – the tent is done" .. (now.restedPct and (": rested " .. now.restedPct .. "%") or "") .. ".")
+        ns.Done("The tent is done and Boosted Rest is on" .. (now.restedPct and (", with " .. now.restedPct .. "% rested XP") or "") .. ".")
     end
     -- Well Fed gone: eating a new dish takes the old one away and gives the new one 10 seconds later, so wait 20
     -- seconds (and while you're eating) before saying it's run out.
@@ -3120,8 +3121,8 @@ local function CheckBoosts(now)
     if now.fed or now.eating then fedGone = nil end
     if fedGone and GetTime() - fedGone >= 20 then
         fedGone = nil
-        pendingWarn.fed = now.food and now.food > 0 and ("Well Fed has run out – eat " .. (now.foodName or "XP food") .. ".")
-            or "Well Fed has run out – and you have no XP food in your bags!"
+        pendingWarn.fed = now.food and now.food > 0 and ("Well Fed has run out. Eat " .. (now.foodName or "XP food") .. ".")
+            or "Well Fed has run out, and you have no XP food in your bags!"
     end
     -- An XP food whose Well Fed is called something else (or says it differently): the long buff that came while you
     -- ate it (XP food gone from your bags, or eaten through the XP icon) – and Well Fed not seen – is learned as its
@@ -3143,7 +3144,7 @@ local function CheckBoosts(now)
                     db.xpBuffs[sid] = nm
                     ns.eatWatch = nil
                     statusCache.dirty = true
-                    Print("|cff40ff40" .. nm .. "|r is your XP food's buff – WatchX knows it from now on.")
+                    Print("|cff40ff40" .. nm .. "|r is your XP food's buff. WatchX knows it from now on.")
                     break
                 end
             end
@@ -3152,7 +3153,7 @@ local function CheckBoosts(now)
     -- the last XP food: said once you stop eating (the count drops while you still sit and eat it)
     if ((was.food or 0) > 0 or was.foodOut) and (now.food or 0) == 0 then now.foodOut = true end
     if now.foodOut and not now.eating then
-        if not pendingWarn.fed then pendingWarn.food = "You've used your last XP food – cook or buy more." end
+        if not pendingWarn.fed then pendingWarn.food = "You've used your last XP food. Cook or buy more." end
         now.foodOut = nil
     end
     -- gone only when it stays gone for a while (a new stack or a renewal can take it off for a moment)
@@ -3164,7 +3165,7 @@ local function CheckBoosts(now)
     if G.rested and GetTime() - G.rested >= 15 then G.rested = nil; pendingWarn.bag = "Well-Rested (Sleeping Bag) has run out." end
     if G.boost and GetTime() - G.boost >= 15 then
         G.boost = nil
-        if now.lowRested then pendingWarn.tent = "Camp Tent works again – your rested is under 5%." end
+        if now.lowRested then pendingWarn.tent = "The Camp Tent works again, as your rested XP is under 5%." end
     end
     if gone("bagCd") and not now.rested then pendingWarn.bagReady = "Your Cozy Sleeping Bag is ready again." end
     if InCombatLockdown() then return end
@@ -3820,7 +3821,7 @@ end
 local function BuffMsg(t, left)
     local surface = t.group == "breath" and IsSwimming and Plain(IsSwimming()) == true
     if left then
-        return t.name .. " runs out in " .. Clock(left) .. (surface and " – head for air!" or "!")
+        return t.name .. " runs out in " .. Clock(left) .. (surface and ". Head for air!" or "!")
     end
     return t.name .. " has run out!" .. (surface and " Get to the surface!" or "")
 end
@@ -3915,7 +3916,7 @@ function ns.AddBuffWatch(text)
     local id = tonumber(text)
     if ns.BuffOnList(text, id) then Print(text .. " is already on your buff list.") return end
     db.buffCustom[#db.buffCustom + 1] = id or text
-    Print("Buff warnings: " .. (id and (SpellName(id) or ("spell " .. id)) or text) .. " added.")
+    Print("Added " .. (id and (SpellName(id) or ("spell " .. id)) or text) .. " to your buff warnings.")
 end
 
 function ns.RemoveBuffWatch(i)
@@ -3957,8 +3958,8 @@ function ns.SetAvoid(name, on, note)
     note = Trim(note or "")
     if note ~= "" then r.note = note end
     ns.AvoidChanged()
-    Print(on and ("|cffff8040Avoid|r: " .. r.name .. (r.note and (" – " .. r.note) or ""))
-        or ("No longer on your avoid list: " .. r.name))
+    Print(on and (r.name .. " is now on your |cffff8040Avoid|r list" .. (r.note and (" (" .. r.note .. ")") or "") .. ".")
+        or (r.name .. " is no longer on your Avoid list."))
     ns.historyDirty, ns.kosDirty = true, true   -- an open History / PvP page follows
     Refresh()
     return key
@@ -4009,8 +4010,8 @@ function ns.SetGood(name, on, note)
     note = Trim(note or "")
     if note ~= "" then r.note = note end
     ns.GoodChanged()
-    Print(on and ("|cff40ff40Good to play with|r: " .. r.name .. (r.note and (" – " .. r.note) or ""))
-        or ("No longer on your good list: " .. r.name))
+    Print(on and (r.name .. " is now on your |cff40ff40Good|r list" .. (r.note and (" (" .. r.note .. ")") or "") .. ".")
+        or (r.name .. " is no longer on your Good list."))
     ns.historyDirty, ns.kosDirty = true, true   -- an open History / PvP page follows
     Refresh()
     return key
@@ -4050,7 +4051,7 @@ end
 -- In your group, or an invite: one warning per player while you're in the group.
 local avoidWarned = {}
 local function AvoidWarn(r, what)
-    Warn("Avoid list: " .. (r.name or "?") .. " " .. what .. (r.note and (" – " .. r.note) or ""))
+    Warn((r.name or "?") .. " from your Avoid list " .. what .. (r.note and (" (" .. r.note .. ")") or "") .. ".")
 end
 
 local function CheckGroup()
@@ -4169,13 +4170,13 @@ end
         local parts = {}
         for part in name:gmatch("[^%s%-]+") do parts[#parts + 1] = part end
         if #parts == 0 then return "Put in a name." end
-        if #parts > 2 then return "A name is a first name and a surname – no more." end
+        if #parts > 2 then return "A name is a first name and a surname, no more." end
         for _, part in ipairs(parts) do
-            if not part:find("^[%a\128-\255]+$") then return "Names are letters only: " .. part end
+            if not part:find("^[%a\128-\255]+$") then return "Names are letters only, so '" .. part .. "' won't do." end
             local letters = select(2, part:gsub("[^\128-\191]", ""))   -- (letters, not bytes: æ ø å are two bytes)
-            if letters < 2 or letters > 12 then return "Each name is 2 to 12 letters: " .. part end
+            if letters < 2 or letters > 12 then return "Each name is 2 to 12 letters, so '" .. part .. "' won't do." end
             local low = Low(part)
-            if low:find("(%a)%1%1") then return "WoW doesn't allow three of the same letter in a row: " .. part end
+            if low:find("(%a)%1%1") then return "'" .. part .. "' has three of the same letter in a row, and WoW doesn't allow that." end
             if RUDE_PART[low] then return "That isn't a name WoW would allow." end
             for _, w in ipairs(RUDE_IN) do if low:find(w, 1, true) then return "That isn't a name WoW would allow." end end
         end
@@ -4543,8 +4544,9 @@ end
         for name, c in pairs(kosHeard) do n = n + c; who[#who + 1] = Show(name) end
         wipe(kosHeard)
         if n > 0 and db.kosTell ~= false then
-            Print("|cffff3030KOS|r from " .. table.concat(who, ", ", 1, math.min(3, #who)) .. (#who > 3 and " and more" or "")
-                .. ": " .. n .. (n == 1 and " player" or " players") .. " |cffaaaaaa(Enemies > KOS)|r")
+            Print("You got " .. n .. " new |cffff3030KOS|r " .. (n == 1 and "player" or "players") .. " from "
+                .. table.concat(who, ", ", 1, math.min(3, #who)) .. (#who > 3 and " and more" or "")
+                .. " |cffaaaaaa(the KOS tab in the Enemies window)|r.")
         end
     end
     local function KOSRefresh(key)
@@ -5151,23 +5153,23 @@ end
         key, name = ns.ProperName(key), ns.ProperName(name)   -- "bob-smith" is Bob-Smith
         if not ValidKey(key) then
             local why = "That isn't a player name WatchX can use."
-            Print(why .. " (" .. tostring(name or key) .. ")") return false, why
+            Print("'" .. tostring(name or key) .. "' isn't a player name WatchX can use.") return false, why
         end
         local bad = ns.NameProblem(key)   -- only names the game would take go on the list (and out to others)
         if bad then Print(bad) return false, bad end
         local copper = type(reward) == "number" and math.floor(reward) or ns.ParseMoney(tostring(reward or ""))
         if not copper or copper <= 0 then
-            Print("A bounty needs a reward: gold, silver or copper (e.g. |cffffd100/wx wanted Name: 50g ninja looter|r).")
+            Print("A bounty needs a reward in gold, silver or copper, like |cffffd100/wx wanted Name: 50g ninja looter|r.")
             return false, "Put in a reward"
         end
         copper = math.min(copper, 1e10)
         local old = db.enemies[key] and db.enemies[key].wanted
         if old and #Debts(old) > 0 then
-            local why = "Claimed and not paid yet – settle that first."
-            Print("The bounty on " .. (db.enemies[key].name or key) .. ": " .. why) return false, why
+            local why = "It was claimed and isn't paid yet. Settle that first."
+            Print("The bounty on " .. (db.enemies[key].name or key) .. " was claimed and isn't paid yet. Settle that first.") return false, why
         end
         if old and IsOpen(old) and not ns.WantedMine(old) then
-            local why = Show(old.by) .. " has a bounty on them – only they can change it."
+            local why = Show(old.by) .. " has a bounty on them, and only they can change it."
             Print(why) return false, why
         end
         local r = ns.EnemyRecord(key, name)
@@ -5178,13 +5180,16 @@ end
         local gone = Gone(key)
         gone[key] = nil
         SendAdd(key, r)
-        local per = kills > 1 and (" a kill, " .. kills .. " kills") or ""
-        Print("|cffffa000WANTED|r posted: " .. r.name .. " – " .. Money(copper) .. per
-            .. (r.wanted.note and (" (" .. r.wanted.note .. ")") or "") .. " |cffaaaaaa– sent to your guild and friends|r")
+        local per = kills > 1 and (" a kill, up to " .. kills .. " kills") or ""
+        local to = (db.wantedGuild ~= false and db.wantedFriends ~= false and "your guild and friends")
+            or (db.wantedGuild ~= false and "your guild") or (db.wantedFriends ~= false and "your friends") or nil
+        Print("You posted a |cffffa000WANTED|r on " .. r.name .. " for " .. Money(copper) .. per
+            .. (r.wanted.note and (" (" .. r.wanted.note .. ")") or "") .. "."
+            .. (to and (" |cffaaaaaaIt goes out to " .. to .. " with WatchX.|r") or ""))
         if fresh then
             local seen = r.lastSeen and ns.WhereSeen and ns.WhereSeen(r)
-            seen = seen and (" Last seen: " .. seen .. ", " .. Fmt(math.max(0, time() - r.lastSeen)) .. " ago.") or ""
-            Announce("WANTED: " .. r.name .. " – " .. Gold(copper) .. (kills > 1 and (" per kill, up to " .. kills .. " kills") or " reward")
+            seen = seen and (" Last seen in " .. seen .. ", " .. Fmt(math.max(0, time() - r.lastSeen)) .. " ago.") or ""
+            Announce("WANTED: " .. r.name .. ", " .. Gold(copper) .. (kills > 1 and (" per kill, up to " .. kills .. " kills") or " reward")
                 .. (r.wanted.note and (" (" .. r.wanted.note .. ")") or "") .. ". Kill them and claim it!" .. seen)
         end
         Changed()
@@ -5209,7 +5214,7 @@ end
         if not (r.kos or r.avoid or r.good or r.note or (r.seen or 0) > 0 or (r.kills or 0) > 0 or (r.deaths or 0) > 0) then
             db.enemies[key] = nil
         end
-        Print("Bounty taken down: " .. (r.name or key))
+        Print("You took down your bounty on " .. (r.name or key) .. ".")
         Changed()
     end
 
@@ -5223,18 +5228,18 @@ end
         zone = type(zone) == "string" and zone ~= "" and zone or nil
         if zone and type(sub) == "string" and sub ~= "" and sub ~= zone then zone = sub .. ", " .. zone end
         if ns.WantedMine(w) then   -- your own bounty: no claim (it stays up for someone else to earn)
-            Print("You killed |cffffd100" .. (r.name or key) .. "|r – your own bounty, so nothing is claimed; it stays up.")
+            Print("|cffffd100" .. (r.name or key) .. "|r died, but the bounty on them is your own. Nothing is claimed and it stays up.")
             return
         end
         local c = { by = MyFull(), full = MyFull(), t = time(), zone = Clean(zone, 40) }
         if not AddClaim(w, c) then return end
         Send({ VER, "C", key, c.by, c.t, w.t or 0, c.full, c.zone or "" })
         local mine = ns.WantedMine(w)
-        if mine then Announce("BOUNTY CLAIMED: " .. (r.name or key) .. " was killed by " .. Show(c.by) .. (zone and (" in " .. zone) or "")
-            .. KillsWords(w) .. " – " .. RewardWords(w) .. " reward.") end
+        if mine then Announce("BOUNTY CLAIMED: " .. Show(c.by) .. " killed " .. (r.name or key) .. (zone and (" in " .. zone) or "")
+            .. KillsWords(w) .. ", " .. RewardWords(w) .. " reward.") end
         Card("bountyKill", r.name or key, ns.WantedReward(w), mine and "yours" or ("from " .. Show(w.by)),
-            "Bounty claimed" .. KillsWords(w) .. ": " .. (r.name or key) .. (zone and (" in " .. zone) or "") .. (ns.WantedReward(w) and (" – " .. ns.WantedReward(w)) or "")
-            .. (mine and "" or (" from " .. Show(w.by) .. " (they pay by mail)")), r.class)
+            "You claimed " .. (ns.WantedReward(w) or "the bounty") .. " for " .. (r.name or key) .. (zone and (" in " .. zone) or "")
+            .. KillsWords(w) .. "." .. (mine and "" or (" " .. Show(w.by) .. " pays you by mail.")), r.class)
         Changed()
     end
 
@@ -5251,7 +5256,7 @@ end
         PayClaims(w, e.full, upto)
         Send({ VER, "P", key, w.by or MyFull(), w.t or 0, e.full, upto })
         local kills = e.n > 1 and (" (" .. e.n .. " kills)") or ""
-        Print("|cff40ff40Bounty paid|r: " .. Show(e.full) .. " got " .. Money(e.copper) .. kills .. " for " .. (r.name or key) .. ".")
+        Print("|cff40ff40Bounty paid.|r " .. Show(e.full) .. " got " .. Money(e.copper) .. kills .. " for " .. (r.name or key) .. ".")
         Announce("BOUNTY PAID: " .. Show(e.full) .. " got " .. Gold(e.copper) .. kills .. " for " .. (r.name or key) .. ".")
         Changed()
         return true
@@ -5345,9 +5350,9 @@ end
             end
             if now - t < 600 and not r.wanted.claimed then
                 Card("bountyNew", r.name or key, ns.WantedReward(r.wanted), "from " .. Show(by),
-                    "WANTED from " .. Show(by) .. ": " .. (r.name or key)
-                    .. (ns.WantedReward(r.wanted) and (" – " .. ns.WantedReward(r.wanted) .. (kills > 1 and (" a kill, " .. kills .. " kills") or "")) or "")
-                    .. (r.wanted.note and (" (" .. r.wanted.note .. ")") or ""), r.class)
+                    Show(by) .. " posted a WANTED on " .. (r.name or key)
+                    .. (ns.WantedReward(r.wanted) and (" for " .. ns.WantedReward(r.wanted) .. (kills > 1 and (" a kill, up to " .. kills .. " kills") or "")) or "")
+                    .. (r.wanted.note and (" (" .. r.wanted.note .. ")") or "") .. ".", r.class)
             end
             Changed()
         elseif op == "D" then
@@ -5371,14 +5376,14 @@ end
             if not AddClaim(w, c) then return end
             local where = c.zone and (" in " .. c.zone) or ""
             if ns.WantedMine(w) then
-                Announce("BOUNTY CLAIMED: " .. Show(from) .. " killed " .. (r.name or key) .. where .. KillsWords(w) .. " – " .. RewardWords(w) .. " reward.")
+                Announce("BOUNTY CLAIMED: " .. Show(from) .. " killed " .. (r.name or key) .. where .. KillsWords(w) .. ", " .. RewardWords(w) .. " reward.")
                 Card("bountyOwe", r.name or key, ns.WantedReward(w), "to " .. Show(from),
-                    Show(from) .. " killed " .. (r.name or key) .. where .. KillsWords(w) .. " and claimed your bounty – you owe "
+                    Show(from) .. " killed " .. (r.name or key) .. where .. KillsWords(w) .. " and claimed your bounty. You owe them "
                     .. (ns.WantedReward(w) or "the reward") .. ". Pay it at a mailbox.", r.class)
             else
                 Card("bountyKill", r.name or key, ns.WantedReward(w), "by " .. Show(from),
-                    "Bounty claimed" .. KillsWords(w) .. ": " .. (r.name or key) .. " by " .. Show(from) .. where
-                    .. (ns.WantedReward(w) and (" – " .. ns.WantedReward(w)) or "") .. (w.by and (", from " .. Show(w.by)) or ""), r.class)
+                    Show(from) .. " killed " .. (r.name or key) .. where .. KillsWords(w) .. " and claimed "
+                    .. (w.by and (Show(w.by) .. "'s bounty") or "the bounty") .. (ns.WantedReward(w) and (" of " .. ns.WantedReward(w)) or "") .. ".", r.class)
             end
             Changed()
         elseif op == "R" then
@@ -5399,7 +5404,7 @@ end
                 PayClaims(w, who, Int(f[5], 1, now + 300))
                 if mineBefore then
                     Card("bountyPaid", r.name or key, ns.WantedReward(w), "from " .. Show(w.by),
-                        Show(w.by) .. " paid you " .. (ns.WantedReward(w) or "the bounty") .. " for " .. (r.name or key) .. " – check your mail.", r.class)
+                        Show(w.by) .. " paid you " .. (ns.WantedReward(w) or "the bounty") .. " for " .. (r.name or key) .. ". Check your mail.", r.class)
                 end
                 Changed()
             end
@@ -5483,42 +5488,49 @@ end
         return to
     end
     function ns.KOSSendNow()
-        if not KOSShare() then Print("KOS sharing is off – Settings > KOS & bounties > Share my KOS list.") return end
+        if not KOSShare() then
+            Print("KOS sharing is off. Turn on Share my KOS list, and With my guild or With my friends, in Settings > KOS & bounties.")
+            return
+        end
         local to = KOSWhere()
-        if #to == 0 then Print("Nobody to send your KOS list to: you're in no guild, and no friend is online.") return end
+        if #to == 0 then Print("There's nobody to send your KOS list to right now, as no guild or friend you share with is online.") return end
         lastReply = nil
         Reply()
         Print("Sending your " .. math.min(KOSMine(), KOS_SYNC_MAX) .. " KOS players to " .. table.concat(to, " and ")
-            .. " – one a second. |cffaaaaaa/wx kos on their side shows what came.|r")
+            .. ", one a second. |cffaaaaaaThey can type /wx kos to see what came.|r")
     end
     function ns.KOSWhy()
         local function On2(v) return v ~= false and "|cff40ff40on|r" or "|cffff4040off|r" end
-        Print("|cffff3030KOS sharing|r " .. On2(db.kosShare) .. "  ·  guild " .. On2(db.kosGuild) .. "  ·  friends " .. On2(db.kosFriends)
-            .. "  ·  take theirs " .. On2(db.kosTake))
+        Print("|cffff3030KOS sharing|r settings: Share my KOS list " .. On2(db.kosShare) .. ", With my guild " .. On2(db.kosGuild)
+            .. ", With my friends " .. On2(db.kosFriends) .. ", Take their KOS lists " .. On2(db.kosTake) .. ".")
         local to = KOSWhere()
-        Print("Goes to: " .. (#to > 0 and table.concat(to, " and ") or "|cffff4040nobody – no guild, no friend online|r"))
-        Print("Your own KOS: " .. KOSMine() .. "  ·  sent this session: " .. kst.sent
-            .. (kst.failed > 0 and ("  ·  |cffff4040the game refused " .. kst.failed .. " messages|r") or ""))
+        Print(#to > 0 and ("Your KOS list goes to " .. table.concat(to, " and ") .. ".")
+            or "Your KOS list goes to |cffff4040nobody right now|r, as no guild or friend you share with is online.")
+        Print("You have " .. KOSMine() .. " KOS players of your own, and " .. kst.sent .. " went out this session."
+            .. (kst.failed > 0 and (" |cffff4040The game refused " .. kst.failed .. " messages.|r") or ""))
         local hello = {}
         for who, chan in pairs(kst.hello) do hello[#hello + 1] = Show(who) .. (chan == "WHISPER" and " (whisper)" or "") end
         table.sort(hello)
-        Print("WatchX players heard this session: " .. (#hello > 0 and table.concat(hello, ", ") or "none yet"))
+        Print(#hello > 0 and ("WatchX players heard this session: " .. table.concat(hello, ", ") .. ".")
+            or "No WatchX players heard yet this session.")
         local any = false
+        local WORDS = { ["had already"] = "you had already", ["on your own list"] = "on your own list already",
+            ["you took off"] = "you took off before" }
         for who, h in pairs(kst.heard) do
             any = true
             local parts = {}
             for _, k in ipairs({ "new", "updated", "had already", "on your own list", "you took off" }) do
-                if h[k] then parts[#parts + 1] = h[k] .. " " .. k end
+                if h[k] then parts[#parts + 1] = h[k] .. " " .. (WORDS[k] or k) end
             end
             for k, n in pairs(h) do
                 if not (k == "new" or k == "updated" or k == "had already" or k == "on your own list" or k == "you took off") then
-                    parts[#parts + 1] = "|cffff4040" .. n .. " not taken: " .. k .. "|r"
+                    parts[#parts + 1] = "|cffff4040" .. n .. " not taken (" .. k .. ")|r"
                 end
             end
-            Print("  KOS from " .. Show(who) .. ": " .. table.concat(parts, ", "))
+            Print("  KOS from " .. Show(who) .. ": " .. table.concat(parts, ", ") .. ".")
         end
         if not any then Print("  No KOS heard from anyone this session.") end
-        Print("|cffaaaaaaBoth online: /wx kos send on one side, then /wx kos on the other shows what came.|r")
+        Print("|cffaaaaaaTo test it with a friend online, type /wx kos send on one side. Then /wx kos on the other side shows what came.|r")
     end
 
     -- Per sender at most 40 messages a minute (a flood is dropped, not shown).
@@ -5808,14 +5820,14 @@ end
                         db.wantedFriends ~= false or (KOSShare() and db.kosFriends ~= false))
                     local owed = ns.OwedBounties()
                     if #owed > 0 then
-                        Print("|cffff8040You owe " .. #owed .. (#owed == 1 and " bounty" or " bounties") .. "|r – a Pay button shows at the mailbox.")
+                        Print("|cffff8040You owe " .. #owed .. (#owed == 1 and " bounty" or " bounties") .. ".|r A Pay button shows up at the mailbox.")
                     end
                     local due = ns.OwedToMe()
                     if #due > 0 then
                         local names = {}
                         for i = 1, math.min(3, #due) do names[i] = Show(due[i].w.by) .. " " .. Money(due[i].copper or 0) end
-                        Print("|cffffd100Owed to you:|r " .. table.concat(names, ", ") .. (#due > 3 and (" and " .. (#due - 3) .. " more") or "")
-                            .. " |cffaaaaaa(Enemies > Wanted)|r")
+                        Print("|cffffd100Bounties owed to you:|r " .. table.concat(names, ", ") .. (#due > 3 and (" and " .. (#due - 3) .. " more") or "")
+                            .. " |cffaaaaaa(the Wanted tab in the Enemies window)|r.")
                     end
                 end
             end) end)
@@ -5829,7 +5841,7 @@ end
             ns.Safe("wanted", UpdatePayButton)
             if payAll then C_Timer.After(1.2, function() ns.Safe("wanted", NextOne) end) end   -- (the next, a moment later)
         elseif event == "MAIL_FAILED" then
-            if pending then Print("|cffff6060The bounty mail wasn't sent.|r" .. (payAll and " The rest wait – click the button again." or "")); pending = nil end
+            if pending then Print("|cffff6060The bounty mail wasn't sent.|r" .. (payAll and " The rest are waiting. Click the button again." or "")); pending = nil end
             payAll = nil
             ns.Safe("wanted", UpdatePayButton)
         end
@@ -5837,7 +5849,7 @@ end
 end)()
 
 function ns.BuffTest()
-    Warn("Water Breathing runs out in 0:30 – head for air!  |cff808080(a test)|r", "buff")
+    Warn("Water Breathing runs out in 0:30. Head for air! |cff808080This is a test.|r", "buff")
 end
 
 -- /wx nearby test: a few made-up enemies and a stealth card, to see what it looks like.
@@ -5854,7 +5866,7 @@ function ns.NearbyTest()
     local rogue = ns.nearby["Example-Rogue"]
     rogue.stealth, rogue.stealthHow = now, "Stealth"
     ns.roles["Example-Druid"] = { role = "healer", how = "Wild Growth", at = now }   -- this session only
-    Print("Example Enemies list and stealth card shown (made-up names – gone in a minute).")
+    Print("Here's an example Enemies list and stealth card. The names are made up and go in a minute.")
     if ns.ShowStealthToast then ns.ShowStealthToast(rogue) end
     Refresh()
     if C_Timer then C_Timer.After(61, function() ns.roles["Example-Druid"] = nil; Refresh() end) end
@@ -5862,7 +5874,7 @@ end
 
 function ns.SetNearby(on)
     db.nearby = on and true or false
-    Print("Enemies list: " .. (db.nearby and "|cff40ff40on|r" or "off"))
+    Print("The Enemies list is " .. (db.nearby and "|cff40ff40on|r" or "off") .. ".")
     if not db.nearby then wipe(ns.nearby) end
     Refresh()
 end
@@ -5880,7 +5892,7 @@ local function CheckFriendlyPlayer(unit, name, source)
     ns.Stamp(friendSeen, name, now)
     local info = PlayerInfo(unit)
     Log("friend", name, source)
-    Alert("FRIEND", name, string.format("Friendly player: %s (%s%s)", name, info ~= "" and (info .. " – ") or "",
+    Alert("FRIEND", name, string.format("Friendly player %s%s is in %s.", name, info ~= "" and (" (" .. info .. ")") or "",
         Location()), (info ~= "" and (info .. " · ") or "") .. Location())
 end
 
@@ -5905,7 +5917,7 @@ local function CheckUnit(unit, source)
                 local e = ns.nearby[key]
                 if e and e.stealth then
                     e.stealth, e.stealthHow = nil, nil
-                    Print(e.name .. " is back in sight – not in stealth after all.")
+                    Print(e.name .. " is back in sight, so not in stealth after all.")
                 end
             end
         end
@@ -5926,16 +5938,16 @@ end
 
 function ns.SetEnemyPlayers(on)
     db.enemyPlayers = on and true or false
-    Print("Any enemy player: " .. (db.enemyPlayers and "|cff40ff40on|r" or "off"))
+    Print("Alert on any enemy player is " .. (db.enemyPlayers and "|cff40ff40on|r" or "off") .. ".")
     if ns.UpdateChatLogPrompt then ns.UpdateChatLogPrompt() end
     Refresh()
 end
 
 function ns.SetFriendlyPlayers(on)
     db.friendlyPlayers = on and true or false
-    Print("Any friendly player: " .. (db.friendlyPlayers and "|cff40ff40on|r" or "off")
+    Print("Alert on any friendly player is " .. (db.friendlyPlayers and "|cff40ff40on|r" or "off") .. "."
         .. ((db.friendlyPlayers and GetCVar("nameplateShowFriends") ~= "1")
-            and " – |cffffd100friendly nameplates are off|r (Shift+V or the yellow bar)." or ""))
+            and " But |cffffd100friendly nameplates are off|r, so press Shift+V or click the yellow bar." or ""))
     if ns.UpdateChatLogPrompt then ns.UpdateChatLogPrompt() end
     Refresh()
 end
@@ -6028,8 +6040,8 @@ local function AfkTick()
     local left = ns.AfkStatus()
     if left <= 5 * 60 then
         afkWarned = true
-        Alert("AFK", "AFK logout", "You will be logged out for being AFK in about " .. Fmt(math.max(left, 60))
-            .. " – move your character!", "Logged out in about " .. Fmt(math.max(left, 60)) .. " – move your character!")
+        Alert("AFK", "AFK logout", "You'll be logged out for being AFK in about " .. Fmt(math.max(left, 60))
+            .. ". Move your character!", "Logged out in about " .. Fmt(math.max(left, 60)) .. " – move your character!")
     end
 end
 
@@ -6136,7 +6148,7 @@ function ns.SwitchProfile(name)
     ApplySnapshot(db.profiles[name])
     db.profile = name
     ns.RememberProfile(name)
-    Print("Alert profile: |cff38ccad" .. name .. "|r |cffaaaaaa(this character)|r")
+    Print("This character now uses the alert profile |cff38ccad" .. name .. "|r.")
     AfterProfileChange()
 end
 
@@ -6152,7 +6164,7 @@ function ns.NewProfile(name)
     db.profiles[name] = Snapshot()
     db.profile = name
     ns.RememberProfile(name)
-    Print("New alert profile |cff38ccad" .. name .. "|r – a copy of what you watch now. Change what you like.")
+    Print("Made the alert profile |cff38ccad" .. name .. "|r. It's a copy of what you watch now, so change what you like.")
     Refresh()
     return true
 end
@@ -6166,7 +6178,7 @@ function ns.DeleteProfile(name)
     if db.profile == name then
         db.profile = ns.ProfileNames()[1]
         ApplySnapshot(db.profiles[db.profile])
-        Print("Alert profile: |cff38ccad" .. db.profile .. "|r")
+        Print("You're on the alert profile |cff38ccad" .. db.profile .. "|r now.")
         AfterProfileChange()
     else
         Refresh()
@@ -6280,7 +6292,7 @@ local function OnCombatStart()
         local by = who and (who .. (lvl and (" (" .. (isPlayer and "player, " or "") .. lvl .. ")") or "")) or nil
         Log("attacked", who or "?")
         Alert("ATTACK", who or "Something",
-            "You are being attacked" .. (by and (" by " .. by) or "") .. "! (" .. Location() .. ")",
+            "You're being attacked" .. (by and (" by " .. by) or "") .. " in " .. Location() .. "!",
             (by and ("By " .. by .. " · ") or "") .. (hp ~= "" and (hp .. " · ") or "") .. Location())
     end)
 end
@@ -6456,13 +6468,14 @@ local function OnEvent(_, event, arg1, arg2, ...)
         if ns.InitUI then ns.InitUI() end
 
         if GetCVar("nameplateShowEnemies") ~= "1" then
-            Print("|cffffd100Enemy nameplates are OFF|r – click the yellow bar or press V, otherwise nothing can be spotted.")
+            Print("|cffffd100Enemy nameplates are OFF|r, so WatchX only sees what you target or mouse over. "
+                .. "Click the yellow bar or press V.")
         end
         if ns.FarPlates then C_Timer.After(1, function() ns.Safe("far plates", ns.FarPlates) end) end
         if db.ntfyUrl == "" and db.discordWebhook == "" then
-            Print("Phone alerts aren't set up yet – type /wx and press Settings.")
+            Print("Phone alerts aren't set up yet. Type /wx setup, or add your phone in Settings > Alerts & scan.")
         end
-        Print("v" .. GetVersion() .. " loaded. /wx opens the settings.")
+        Print("Version " .. GetVersion() .. " is loaded. Type /wx for the settings.")
         return
     end
     if not db then return end
@@ -6489,8 +6502,8 @@ local function OnEvent(_, event, arg1, arg2, ...)
                 ns.ownBlocks = ns.ownBlocks or {}   -- (said once a session for each: not a line for each time)
                 if not ns.ownBlocks[tostring(arg2)] then
                     ns.ownBlocks[tostring(arg2)] = true
-                    Print("|cffffd100The game blocked " .. tostring(arg2) .. " – that action needs a click on this "
-                        .. "client. Please tell " .. ns.AUTHOR .. " (see /wx log).|r")
+                    Print("|cffffd100The game blocked " .. tostring(arg2) .. ", as that action needs a click on this "
+                        .. "client. Please tell " .. ns.AUTHOR .. " what /wx log says.|r")
                 end
             end
         elseif arg1 then
@@ -6501,7 +6514,7 @@ local function OnEvent(_, event, arg1, arg2, ...)
             if not ns.otherBlocks[k] then
                 ns.otherBlocks[k] = true
                 Log("blocked other", tostring(arg1), tostring(arg2))
-                Print("|cff999999\"Interface action failed\" was |r" .. tostring(arg1) .. "|cff999999 (" .. tostring(arg2)
+                Print("|cff999999That \"Interface action failed\" came from |r" .. tostring(arg1) .. "|cff999999 (" .. tostring(arg2)
                     .. "), not WatchX.|r")
             end
         end
@@ -6518,7 +6531,7 @@ local function OnEvent(_, event, arg1, arg2, ...)
     elseif event == "LOOT_OPENED" then
         ScanLoot()
     elseif event == "UNIT_DIED" then
-        OnGuidDied(arg1, "died nearby")
+        OnGuidDied(arg1, "nearby")
     elseif event == "PARTY_KILL" then
         OnGuidDied(arg2, "killed by your group")
         ns.OnPlayerKill(arg2, arg1)
@@ -6558,9 +6571,9 @@ local function OnSlash(input)
     if not db then return end
     local cmd, rest = (input or ""):match("^%s*(%S*)%s*(.-)%s*$")
     cmd = cmd:lower()
-    local function toggle(key, label)
+    local function toggle(key, what)   -- what: "Sound is", "Phone alerts are"
         if rest == "on" then db[key] = true elseif rest == "off" then db[key] = false else db[key] = not db[key] end
-        Print(label .. ": " .. (db[key] and "on" or "off"))
+        Print(what .. " " .. (db[key] and "|cff40ff40on|r" or "off") .. ".")
         if ns.UpdateChatLogPrompt then ns.UpdateChatLogPrompt() end
         Refresh()
     end
@@ -6579,7 +6592,7 @@ local function OnSlash(input)
         -- /wx w: the chat window · /wx w Name Surname: write to them there
         if ns.Whispers then
             if Trim(rest) ~= "" then ns.Whispers.Open(rest, true) else ns.Whispers.Toggle() end
-        else Print("The chat is new in this version: quit the game and start it again once – a /reload doesn't load a new file.") end
+        else Print("The Chat window is new in this version. Quit the game and start it again once, as a /reload doesn't load new files.") end
     elseif cmd == "help" or cmd == "howto" then
         if ns.ShowHelp then ns.ShowHelp() end
     elseif cmd == "test" then
@@ -6589,14 +6602,16 @@ local function OnSlash(input)
         if not ok then Print(err) end
     elseif cmd == "remove" then
         local name = FindAny(rest)
-        if not (name and ns.RemoveCustom(name)) then Print("No custom mob named '" .. rest .. "'.") end
+        if not (name and ns.RemoveCustom(name)) then Print("You haven't added '" .. rest .. "' to your watch list.") end
     elseif cmd == "list" or cmd == "status" then
         for _, mob in ipairs(ns.GetMobList()) do
             local _, short, detail = ns.GetMobStatus(mob.name)
-            Print(string.format("%s%s – %s %s · kills: %d", mob.enabled and "" or "|cff808080(off)|r ",
-                mob.name, short, detail, #MobState(mob.name).kills))
+            local kills = #MobState(mob.name).kills
+            Print(string.format("%s%s, %s%s, %d %s.", mob.name, mob.enabled and "" or " |cff808080(off)|r",
+                short, detail ~= "" and (", " .. detail) or "", kills, kills == 1 and "kill" or "kills"))
         end
-        Print(string.format("Chat log: %s · Nameplates: %s (%s yd)", ns.ChatLogText(),
+        Print(string.format("%s, and enemy nameplates are %s, out to %s yd.",
+            db.chatlogOn == nil and "WatchX doesn't know yet if the chat log is on" or ("The chat log is " .. ns.ChatLogText()),
             GetCVar("nameplateShowEnemies") == "1" and "on" or "OFF", GetCVar("nameplateMaxDistance") or "?"))
     elseif cmd == "mini" then
         if ns.SetMiniShown then ns.SetMiniShown(not db.show) end
@@ -6605,12 +6620,12 @@ local function OnSlash(input)
     elseif cmd == "alert" then
         db.alertSame = (db.alertSame == false)
         Print(db.alertSame and "The alert pops up in the mini bar's spot."
-            or "The alert has its own spot – /wx move to place it.")
+            or "The alert has its own spot. Type /wx move to place it.")
         if ns.RefreshUI then ns.RefreshUI() end
         if ns.UpdateChatLogPrompt then ns.UpdateChatLogPrompt() end
     elseif cmd == "quiet" then
         db.miniQuiet = not db.miniQuiet
-        Print(db.miniQuiet and "Mini bar only shows when something is up." or "Mini bar always shown.")
+        Print(db.miniQuiet and "The mini bar only shows when something is up." or "The mini bar always shows.")
         if ns.RefreshUI then ns.RefreshUI() end
     elseif cmd == "lock" then
         if ns.StopMove then ns.StopMove() end
@@ -6620,37 +6635,42 @@ local function OnSlash(input)
         if rest ~= "" then
             local want
             for _, n in ipairs(ns.ProfileNames()) do if n:lower() == rest:lower() then want = n end end
-            if want then ns.SwitchProfile(want) else Print("No profile called '" .. rest .. "'.") end
+            if want then ns.SwitchProfile(want) else Print("There's no profile called '" .. rest .. "'.") end
         else
-            Print("Profiles: " .. table.concat(ns.ProfileNames(), ", ") .. " · active: " .. tostring(db.profile)
-                .. " · /wx profile <name> to switch")
+            Print("Alert profiles: " .. table.concat(ns.ProfileNames(), ", ") .. ". You're on |cff38ccad" .. tostring(db.profile)
+                .. "|r. Type /wx profile <name> to switch.")
         end
     elseif cmd == "size" or cmd == "scale" then   -- /wx size 150: every bar and icon row at 150 %
         local pct = tonumber((rest or ""):match("(%d+)"))
         if not (ns.SetSize and ns.SIZE_KEYS) then return end
-        if pct and InCombatLockdown() then Print("Sizes can't change in a fight – try again after it.") return end
+        if pct and InCombatLockdown() then Print("Sizes can't change in a fight. Try again after it.") return end
         if pct then
             local v = pct > 5 and pct / 100 or pct   -- (150 or 1.5)
             for _, k in ipairs(ns.SIZE_KEYS) do ns.SetSize(k, v) end
-            Print("Size: |cffffd100" .. math.floor(ns.GetSize("miniScale") * 100 + 0.5) .. "%|r for every bar and icon row "
-                .. "(60–300 %). One at a time: WatchX settings > SIZE.")
+            Print("The mini bar, Enemies list, XP bar, XP boost icons and Rebuff icons are at |cffffd100"
+                .. math.floor(ns.GetSize("miniScale") * 100 + 0.5) .. "%|r now (60 to 300% works).")
+            Print("To change one at a time, go to Settings > WatchX, under Size.")
         else
+            local NAMES = { miniScale = "Mini bar", nearbyScale = "Enemies list", xpBarScale = "XP bar", levelScale = "XP boost icons",
+                rebuffScale = "Rebuff icons" }
             local t = {}
-            for _, k in ipairs(ns.SIZE_KEYS) do t[#t + 1] = k:gsub("Scale$", "") .. " " .. math.floor(ns.GetSize(k) * 100 + 0.5) .. "%" end
-            Print("Sizes: " .. table.concat(t, " · ") .. " – /wx size 150 sets them all; one at a time: WatchX settings > SIZE.")
+            for _, k in ipairs(ns.SIZE_KEYS) do t[#t + 1] = (NAMES[k] or k:gsub("Scale$", "")) .. " " .. math.floor(ns.GetSize(k) * 100 + 0.5) .. "%" end
+            Print("Sizes: " .. table.concat(t, ", ") .. ".")
+            Print("Type /wx size 150 to set them all, or change one at a time in Settings > WatchX, under Size.")
         end
     elseif cmd == "xp" and rest == "reset" then
         if ns.ResetXPSession then ns.ResetXPSession() end
     elseif cmd == "xp" or cmd == "boosts" then
         db.levelHelper = db.levelHelper == false
-        Print("XP boosts list: " .. (db.levelHelper and "|cff40ff40on|r" or "off")
-            .. ((db.levelHelper and not ns.LevelStatus()) and " (it only shows below level " .. ns.MaxLevel() .. ")" or ""))
+        Print("The XP boosts list is " .. (db.levelHelper and "|cff40ff40on|r" or "off")
+            .. ((db.levelHelper and not ns.LevelStatus()) and ", but it only shows below level " .. ns.MaxLevel() or "") .. ".")
         if ns.RefreshUI then ns.RefreshUI() end
     elseif (cmd == "mem" or cmd == "memory" or cmd == "cpu") and rest == "reset" then
         local C = ns.cpu
         ns.cpuStart, C.ms, C.by, C.max, C.maxLabel, C.spikes, C.kb, C.mem = GetTime(), 0, {}, 0, nil, 0, 0, true
         C.base = ns.GameHitches()
-        Print("CPU clock reset (the garbage made measured too) – play a while (best: when it lags), then type /wx mem.")
+        Print("WatchX's CPU clock starts again from now, and it measures the garbage WatchX makes too. "
+            .. "Play a while, best when it lags, then type /wx mem.")
     elseif cmd == "mem" or cmd == "memory" or cmd == "cpu" then
         -- how much memory WatchX uses right now, and what it keeps between sessions
         local Upd = (C_AddOns and C_AddOns.UpdateAddOnMemoryUsage) or UpdateAddOnMemoryUsage
@@ -6663,13 +6683,14 @@ local function OnSlash(input)
             players = players + 1
             if r.note or r.kos or r.avoid or r.good or r.wanted then notes = notes + 1 end
         end
-        Print(("Memory: |cffffd100%s|r |cffaaaaaa(with garbage Lua hasn't cleared yet)|r  ·  players remembered: %d (%d with KOS, avoid, WANTED or a note; the oldest "
-            .. "plain ones go after 2000)  ·  log: %d lines (max %d)  ·  rare catalogue: %d mobs"):format(
-            ok and kb and (kb >= 1024 and ("%.1f MB"):format(kb / 1024) or ("%d KB"):format(kb)) or "?",
-            players, notes, logLines, LOG_MAX, #(ns.RARES or {})))
+        Print(("WatchX uses |cffffd100%s|r of memory now, with garbage Lua hasn't cleared yet."):format(
+            ok and kb and (kb >= 1024 and ("%.1f MB"):format(kb / 1024) or ("%d KB"):format(kb)) or "?"))
+        Print(("It remembers %d players, %d of them with KOS, Avoid, Good, WANTED or a note. Past %d, the oldest ones with "
+            .. "nothing on them are dropped."):format(players, notes, ENEMY_MAX))
+        Print(("The log has %d lines (it keeps %d), and the rare catalogue has %d mobs."):format(logLines, LOG_MAX, #(ns.RARES or {})))
         local up = GetTime() - (ns.cpuStart or 0)
         if debugprofilestop and up > 0 then
-            Print(("CPU (WatchX's own clock): |cffffd100%.0f ms|r in %s  ·  %.2f ms a second  ·  |cffffd100%.3f%%|r of one CPU core"):format(
+            Print(("By its own clock, WatchX used |cffffd100%.0f ms|r of CPU in %s. That's %.2f ms a second, or |cffffd100%.3f%%|r of one CPU core."):format(
                 ns.cpu.ms, ns.Fmt and ns.Fmt(up) or (math.floor(up) .. " s"), ns.cpu.ms / up, ns.cpu.ms / up / 10))
             local parts = {}
             for k, v in pairs(ns.cpu.by) do parts[#parts + 1] = { k, v } end
@@ -6678,45 +6699,46 @@ local function OnSlash(input)
             for i = 1, math.min(6, #parts) do
                 top[#top + 1] = ("%s |cffffd100%.0f%%|r"):format(parts[i][1], ns.cpu.ms > 0 and parts[i][2] / ns.cpu.ms * 100 or 0)
             end
-            if #top > 0 then Print("|cffaaaaaaMost of it:|r " .. table.concat(top, "  ·  ")
-                .. "  |cffaaaaaa(/wx mem reset: measure from now, without the login)|r") end
+            if #top > 0 then Print("|cffaaaaaaMost of it:|r " .. table.concat(top, ", ")
+                .. ". |cffaaaaaaType /wx mem reset to measure from now, without the login.|r") end
             local C = ns.cpu
             local spikeCol = C.max >= 8.3 and "|cffff4040" or C.max >= 2 and "|cffffd100" or "|cff40ff40"
-            Print(("Longest single call: %s%.1f ms|r (%s)  ·  calls over 4 ms: %d  ·  %s"):format(
-                spikeCol, C.max, C.maxLabel or "-", C.spikes, C.mem and ("garbage made: %.0f KB a second"):format(C.kb / up)
-                or "garbage: /wx mem reset measures it")
-                .. " |cffaaaaaa(a frame at 120 Hz is 8.3 ms)|r")
+            Print(("The longest single call took %s%.1f ms|r (%s), and %d calls took over 4 ms. A frame at 120 Hz is 8.3 ms."):format(
+                spikeCol, C.max, C.maxLabel or "none yet", C.spikes))
+            Print(C.mem and ("WatchX makes %.0f KB of garbage a second."):format(C.kb / up)
+                or "Type /wx mem reset to measure the garbage WatchX makes too.")
         end
         -- the game's own measure (every addon's time, the game's): whose the stutter is
         local h = ns.GameHitches()
         if h then
             local b = ns.cpu.base or {}
             local game, wx, all = h.game - (b.game or 0), h.wx - (b.wx or 0), h.all - (b.all or 0)
-            Print(("The game's measure%s: |cffffd100%d|r stutters (a picture over 50 ms)  ·  WatchX over 10 ms in a picture: |cffffd100%d|r"
-                .. " (longest %.1f ms)  ·  all addons together over 10 ms: %d"):format(ns.cpu.base and " since /wx mem reset" or " since login",
-                game, wx, h.wxPeak, all))
+            Print(("By the game's own measure%s, you had |cffffd100%d|r stutters, frames over 50 ms."):format(
+                ns.cpu.base and " since /wx mem reset" or " since login", game))
+            Print(("WatchX took over 10 ms in |cffffd100%d|r frames (its longest %.1f ms), and all addons together in %d."):format(
+                wx, h.wxPeak, all))
             local why
-            if wx > 0 then why = "|cffff4040WatchX may be in it|r – send this to " .. tostring(ns.AUTHOR)
-            elseif game == 0 then why = "|cff40ff40no stutter measured|r – type /wx mem again just after one"
-            elseif all == 0 then why = "|cff40ff40not WatchX, not addons|r – the game itself (the world loading, the graphics card, the server)"
-            else why = "|cff40ff40not WatchX|r – another addon" end
-            Print("Whose: " .. why)
+            if wx > 0 then why = "|cffff4040WatchX may be in it.|r Please send this to " .. tostring(ns.AUTHOR) .. "."
+            elseif game == 0 then why = "There's |cff40ff40no stutter measured|r yet. Type /wx mem again just after one."
+            elseif all == 0 then why = "|cff40ff40Not WatchX and not addons.|r It's the game itself, like the world loading, the graphics card or the server."
+            else why = "|cff40ff40Not WatchX.|r It's another addon." end
+            Print(why)
         end
         local heavy = ns.HeavyAddOns(5)
         if heavy and #heavy > 0 then
-            local parts = {}
+            Print("Heaviest addons lately, time per frame |cffaaaaaa(a frame at 120 Hz is 8.3 ms)|r:")
             for _, e in ipairs(heavy) do
-                parts[#parts + 1] = ("%s%s |cffffd100%.2f ms|r (longest %.1f ms)"):format(e[1], e[4] > 1 and (" ×" .. e[4]) or "", e[2], e[3])
+                Print(("  %s%s takes |cffffd100%.2f ms|r a frame, %.1f ms at most."):format(e[1],
+                    e[4] > 1 and (" (" .. e[4] .. " parts)") or "", e[2], e[3]))
             end
-            Print("Heaviest addons lately |cffaaaaaa(time a picture – 120 Hz has 8.3 ms)|r: " .. table.concat(parts, "  ·  "))
         end
         local GetCPU = (C_AddOns and C_AddOns.GetAddOnCPUUsage) or GetAddOnCPUUsage
         if GetCVar("scriptProfile") == "1" and GetCPU then
             local okc, ms = pcall(GetCPU, "WatchX")
-            if okc and ms then Print(("CPU since login/reload: %.0f ms"):format(ms)) end
+            if okc and ms then Print(("The game's own measure says WatchX used %.0f ms of CPU since the login or last reload."):format(ms)) end
         else
-            Print("|cffaaaaaaThe game's own measure: /console scriptProfile 1 and a /reload (it costs a little itself – "
-                .. "/console scriptProfile 0 afterwards).|r")
+            Print("|cffaaaaaaFor the game's own measure, type /console scriptProfile 1 and /reload. It costs a little itself, "
+                .. "so type /console scriptProfile 0 afterwards.|r")
         end
     elseif cmd == "auras" or cmd == "buffs!" then
         -- every buff on you: name, spell ID, stacks and time left (to find what the sleeping bag, a fire or food give)
@@ -6727,14 +6749,14 @@ local function OnSlash(input)
             local name, sid, st, ex = Plain(a.name), Plain(a.spellId), Plain(a.applications), Plain(a.expirationTime)
             local left = (type(ex) == "number" and ex > 0) and math.floor(ex - GetTime()) or nil
             local what = ""
-            if type(db.xpBuffs) == "table" and sid and db.xpBuffs[sid] then what = "  |cff40ff40XP food (learned)|r"
-            elseif sid == WELL_FED then what = "  |cff40ff40XP food|r"
+            if type(db.xpBuffs) == "table" and sid and db.xpBuffs[sid] then what = ", |cff40ff40XP food (learned)|r"
+            elseif sid == WELL_FED then what = ", |cff40ff40XP food|r"
             elseif AuraIsXP then
                 local xp = AuraIsXP(i, sid, name)
-                what = xp == "kill" and "  |cff40ff40XP from kills|r" or xp == "rest" and "  |cffaaaaaarested XP|r"
-                    or xp == false and "" or "  |cff808080(text not readable)|r"
+                what = xp == "kill" and ", |cff40ff40XP from kills|r" or xp == "rest" and ", |cffaaaaaarested XP|r"
+                    or xp == false and "" or ", |cff808080its text can't be read|r"
             end
-            Print(("%d. |cffffd100%s|r  id %s  ·  stacks %s  ·  %s%s"):format(i, tostring(name or "?"), tostring(sid or "?"),
+            Print(("%d. |cffffd100%s|r, id %s, %s stacks, %s%s."):format(i, tostring(name or "?"), tostring(sid or "?"),
                 tostring(st or 0), left and (left .. " s left") or "no end", what))
             n = n + 1
         end
@@ -6772,7 +6794,7 @@ local function OnSlash(input)
     elseif cmd == "ranged" then
         if ns.MobRange then ns.Safe("ranged mobs", ns.MobRange.Slash, rest, Print) end
     elseif cmd == "hp" or cmd == "health" then
-        if ns.LowHPDemo then ns.Safe("low health", ns.LowHPDemo) else Print("Low health isn't loaded – /reload.") end
+        if ns.LowHPDemo then ns.Safe("low health", ns.LowHPDemo) else Print("The low health warning isn't loaded. Try a /reload.") end
     elseif cmd == "buttons" and ns.MapButtons then
         if not ns.MapButtons.On() then ns.MapButtons.Set(true) end
         ns.Safe("minimap buttons", ns.MapButtons.Toggle)
@@ -6782,7 +6804,8 @@ local function OnSlash(input)
         if rest == "why" and ns.ProcsWhy then ns.Safe("procs", ns.ProcsWhy)
         elseif rest == "fight" and ns.ProcSlotsOn then
             ns.ProcSlotsOn(not ns.ProcSlotsOn())
-            Print("Class procs in a fight (the game's own slots): " .. (ns.ProcSlotsOn() and "|cff40ff40on|r" or "off – only out of a fight"))
+            Print(ns.ProcSlotsOn() and "Your procs now show |cff40ff40in a fight too|r, in the game's own slots."
+                or "Your procs now mostly show only out of a fight.")
             if ns.ProcScan then ns.Safe("procs", ns.ProcScan) end
         else ns.Safe("procs", ns.ProcsDemo) end
     elseif (cmd == "ports" or cmd == "port" or cmd == "portals" or cmd == "teleports") and ns.TogglePorts then
@@ -6829,8 +6852,9 @@ local function OnSlash(input)
         if want then ns.SetBarFont(want.key) end
         local i = 1
         for k, e in ipairs(list) do if e == want then i = k end end
-        Print("Bar font: |cffffd100" .. ns.BarFontName() .. "|r  |cffaaaaaa(" .. i .. " of " .. #list
-            .. " · /wx font again: the next · /wx font <name> · all of them: Font, on any bar's page)|r")
+        Print("The bar font is |cffffd100" .. ns.BarFontName() .. "|r now, " .. i .. " of " .. #list .. ".")
+        Print("|cffaaaaaaType /wx font again for the next one, or /wx font <name>. You'll find them all under Font "
+            .. "on any bar's settings page.|r")
     elseif cmd == "plan" or cmd == "planner" or cmd == "honor" then   -- the PvP planner (Planner.lua)
         if ns.PlanCommand then ns.Safe("pvp planner", ns.PlanCommand, rest) end
     elseif cmd == "standings" or cmd == "killboard" or cmd == "ranking" or cmd == "rank" then
@@ -6847,7 +6871,8 @@ local function OnSlash(input)
         local list = ns.WatchXGuild and ns.WatchXGuild() or {}
         local t = {}
         for _, u in ipairs(list) do t[#t + 1] = u.name:gsub("%-", " ") .. (u.ver and (" " .. u.ver) or "") end
-        Print("WatchX in your guild, online: " .. (#list + 1) .. " (you " .. GetVersion() .. (#t > 0 and (", " .. table.concat(t, ", ")) or "") .. ")")
+        Print((#list + 1) .. " online in your guild " .. (#list == 0 and "runs" or "run") .. " WatchX: you " .. GetVersion()
+            .. (#t > 0 and (", " .. table.concat(t, ", ")) or "") .. ".")
     elseif cmd == "restock" or cmd == "reagents" then   -- restock at vendors (Restock.lua)
         if ns.Restock then ns.Safe("restock", ns.Restock.Command, rest) end
     elseif cmd == "cds" or cmd == "enemycds" then   -- the enemy cooldowns bar (EnemyCds.lua)
@@ -6861,13 +6886,13 @@ local function OnSlash(input)
     elseif cmd == "death" or cmd == "deaths" then
         local d = ns.lastDeath
         if not d then Print("No death this session.")
-        elseif not d.best then Print("Last death: no enemy player seen on you.")
+        elseif not d.best then Print("WatchX saw no enemy player on you at your last death.")
         else
-            Print("Last death (" .. date("%H:%M", d.t) .. "): " .. ns.DeathWords(d))
-            local why = ({ off = "the game's damage meter is switched off – turn it on for the %",
-                ["no meter"] = "this client has no damage meter – names only", wait = "the damage meter had nothing to read",
-                unreadable = "the damage meter couldn't be read" })[d.why or ""]
-            if why then Print("|cffaaaaaa(" .. why .. ")|r") end
+            Print("You last died at " .. date("%H:%M", d.t) .. ", killed by " .. ns.DeathWords(d) .. ".")
+            local why = ({ off = "The game's damage meter is off. Turn it on to see how much each one dealt you.",
+                ["no meter"] = "This client has no damage meter, so only the names show.", wait = "The damage meter had nothing to read.",
+                unreadable = "The damage meter couldn't be read." })[d.why or ""]
+            if why then Print("|cffaaaaaa" .. why .. "|r") end
         end
     elseif cmd == "kos" and (rest == "" or rest == "send" or rest == "why") then
         if rest == "send" and ns.KOSSendNow then ns.Safe("kos", ns.KOSSendNow)
@@ -6881,7 +6906,8 @@ local function OnSlash(input)
         if rest == "demo" and ns.RangeDemo then ns.RangeDemo()
         elseif (rest == "attach" or rest == "free") and ns.SetRangeAttach then
             ns.SetRangeAttach(rest == "attach")
-            ns.Print("Range: " .. (rest == "attach" and "on top of the target frame." or "where you put it (Unlock bars to move it)."))
+            ns.Print(rest == "attach" and "The range now sits on top of the target frame."
+                or "The range now stays where you put it. Use Unlock bars to move it.")
         else ns.RangeWhy() end
     elseif (cmd == "swing" or cmd == "wand") and ns.SwingDemo then
         if rest == "why" and ns.SwingWhy then ns.SwingWhy() else ns.SwingDemo() end
@@ -6890,11 +6916,14 @@ local function OnSlash(input)
         local sub, what = rest:match("^(%S+)%s*(.*)$")
         if sub == "add" and what ~= "" then ns.AddCustomPotion(what)
         elseif (sub == "remove" or sub == "delete") and what ~= "" then ns.RemoveCustomPotion(what)
-        else Print("Potions watched: " .. ns.PotionListText()) Print("/wx potion add Name: seconds · /wx potion remove Name") end
+        else
+            Print("Potions watched: " .. ns.PotionListText() .. ".")
+            Print("Type /wx potion add Name: seconds to add one, or /wx potion remove Name to take one off.")
+        end
     elseif cmd == "procart" then
-        if ns.ProcArt then ns.ProcArt.Test() else Print("ProcArt.lua isn't loaded – log out and in again.") end
+        if ns.ProcArt then ns.ProcArt.Test() else Print("This part isn't loaded yet. Log out and back in (a /reload isn't enough).") end
     elseif cmd == "scroll" or cmd == "scrolls" or cmd == "comprehend" then
-        if ns.ScrollDebug then ns.ScrollDebug() else Print("Scrolls.lua isn't loaded – log out and in again (a /reload doesn't load new files).") end
+        if ns.ScrollDebug then ns.ScrollDebug() else Print("This part isn't loaded yet. Log out and back in (a /reload isn't enough).") end
     elseif cmd == "rebuff" then
         if rest == "why" and ns.RebuffWhy then ns.RebuffWhy()
         elseif rest ~= "" and ns.AddRebuff then ns.AddRebuff(rest)
@@ -6908,70 +6937,74 @@ local function OnSlash(input)
         elseif rest == "on" or rest == "off" then ns.SetNearby(rest == "on")
         elseif ns.OpenNearbySettings then ns.OpenNearbySettings() end
     elseif cmd == "attack" or cmd == "attacked" then
-        toggle("attackAlert", "Alert when attacked")
+        toggle("attackAlert", "Alerts when you're attacked while idle or AFK are")
     elseif cmd == "friend" or cmd == "friendly" then
         ns.SetFriendlyPlayers(not db.friendlyPlayers)
     elseif cmd == "enemy" or cmd == "pvp" then
         ns.SetEnemyPlayers(not db.enemyPlayers)
-    elseif cmd == "whisper" then toggle("whisper", "Phone alerts")
+    elseif cmd == "whisper" then toggle("whisper", "Phone alerts are")
     elseif cmd == "instant" then
-        toggle("instant", "Instant alerts (screenshot)")
+        toggle("instant", "Instant alerts, sent with a screenshot, are")
         db.instantOK = nil
     elseif cmd == "afk" then
         local min = tonumber(rest)
         if min and min >= 6 and min <= 120 then
             db.afkLogoutMin = math.floor(min)
-            Print("AFK logout expected " .. db.afkLogoutMin .. " min after you go AFK – warning 5 min before.")
+            Print("WatchX now expects the AFK logout " .. db.afkLogoutMin .. " min after you go AFK, and warns you 5 min before.")
         else
-            toggle("afkWarn", "AFK logout warning")
+            toggle("afkWarn", "The AFK logout warning is")
         end
-    elseif cmd == "sound" then toggle("sound", "Sound")
+    elseif cmd == "sound" then toggle("sound", "The alert sound is")
     elseif cmd == "minimap" then
         if ns.SetMinimapShown then ns.SetMinimapShown(db.minimap.hide) end
     elseif cmd == "dead" then
         local name = FindAny(rest ~= "" and rest or "Prince Nazjak")
-        if name then MobState(name).alive = false; MobState(name).lastDeath = nil; OnDeath(name, "manual")
-        else Print("Unknown mob.") end
+        if name then MobState(name).alive = false; MobState(name).lastDeath = nil; OnDeath(name, "marked by you")
+        else Print("That mob isn't on your watch list.") end
     elseif cmd == "respawn" then
         local min, who = rest:match("^(%S+)%s*(.-)$")
         local name = FindAny(who ~= "" and who or "Prince Nazjak")
         -- (minutes, or 0 / off to clear it – a word that isn't one doesn't clear it unasked)
         local okMin = tonumber(min) ~= nil or min == "off" or min == "clear"
-        if not (name and okMin) then Print("Usage: /wx respawn <minutes> [name] – 0 or off clears it") return end
+        if not (name and okMin) then Print("Type /wx respawn <minutes> [name] to set a respawn time. 0 or off clears it.") return end
         ns.SetManualRespawn(name, min)
         local m = MobState(name)
-        Print(name .. ": " .. (m.manualRespawn and ("respawn set to " .. Fmt(m.manualRespawn)) or "manual respawn cleared."))
+        Print(m.manualRespawn and (name .. "'s respawn time is set to " .. Fmt(m.manualRespawn) .. ".")
+            or ("The respawn time you set for " .. name .. " is cleared, so WatchX goes by what it learns."))
     elseif cmd == "method" then
         db.methodFailed = db.methodFailed or {}
         if rest == "reset" then
             db.methodFailed, db.sendMethod = {}, nil
-            Print("Send method reset – WatchX finds the way again with the next alert.")
+            Print("Send method reset. WatchX tries every way again with the next alert.")
         elseif rest == "auto" or rest == "whisper" or rest == "realm" or rest == "dnd" then
             db.sendMethod = rest ~= "auto" and rest or nil
-            Print("Send method: " .. rest)
+            Print(rest == "auto" and "WatchX picks the way to send by itself again." or ("WatchX now always sends by '" .. rest .. "'."))
         else
             local failed = {}
             for _, m in ipairs(METHODS) do if db.methodFailed[m] then failed[#failed + 1] = m end end
-            Print("Send method: |cff40ff40" .. CurrentMethod() .. "|r" .. (db.sendMethod and " (forced)" or " (auto)")
-                .. (#failed > 0 and ("  ·  doesn't work here: " .. table.concat(failed, ", ")) or "")
-                .. "  ·  /wx method auto|whisper|realm|dnd|reset")
+            Print("WatchX sends by |cff40ff40" .. CurrentMethod() .. "|r" .. (db.sendMethod and ", as you set it." or ", picked by itself.")
+                .. (#failed > 0 and (" These don't work here: " .. table.concat(failed, ", ") .. ".") or ""))
+            Print("Type /wx method auto, whisper, realm, dnd or reset.")
         end
     elseif cmd == "reset" then
         if rest == "confirm" then ns.ResetData()
-        else Print("This forgets every respawn time WatchX has learned. Type |cffffd100/wx reset confirm|r to do it.") end
+        else Print("This forgets every kill and respawn time WatchX knows, including the ones you set. Type |cffffd100/wx reset confirm|r to do it.") end
     elseif cmd == "log" then
         local lines = (rest == "previous" and db.previousLog) or db.log or {}
-        Print((rest == "previous" and "Previous" or "This") .. " session's log (" .. #lines .. " lines):")
+        Print((rest == "previous" and "The last session's log has " or "This session's log has ") .. #lines .. (#lines == 1 and " line" or " lines")
+            .. (#lines > 25 and ". Here are the last 25." or #lines > 0 and ":" or "."))
         for i = math.max(1, #lines - 24), #lines do DEFAULT_CHAT_FRAME:AddMessage("  " .. lines[i]) end
     else   -- (an unknown one, or /wx commands)
-        if cmd ~= "commands" and cmd ~= "" then Print("No /wx " .. cmd .. " – these are:") end
-        Print("Commands – /wx: the settings · setup: the setup guide · new: what's new · help: how alerts work · find <words>")
-        Print("  PvP: enemies [on|off|test] · cards · standings · me · kos · death · wanted [name: reward] · avoid [name: note] · good [name: note] · plan · stance · plates test · cds [on|off]")
-        Print("  Bars: res · cast · swing · shield [why] · range [demo|attach|free] · hp · procs · pulse · dispel · kb · flow [on|off|test|why] · font · size <percent>")
-        Print("  Leveling: xp · buffs [name|test] · rebuff · spells")
-        Print("  Map & guild: guild [on|off|show|hide] · online · ports [macro] · sell [log|test] · liminal [town|map] · scroll")
-        Print("  Rare scan: add <name> · remove <name> · list · rares · profile [name] · respawn <min> [name] · test")
-        Print("  Other: w [name] (the chat: whispers, guild, friends) · journal · gold · trades · unlock · lock · minimap · mini · dark · snapback · export · log [previous] · reset")
+        if cmd ~= "commands" and cmd ~= "" then Print("There's no /wx " .. cmd .. ". These are the commands.") end
+        Print("Type /wx for the settings, /wx setup for the setup guide, /wx new for what's new, /wx help for how alerts work "
+            .. "and /wx find <words> to search the settings.")
+        Print("More commands, each typed after /wx:")
+        Print("  PvP: enemies [on/off/test], cards, standings, me, kos [send], death, wanted [name: reward], avoid [name: note], good [name: note], plan, stance, plates test, cds [on/off], potions.")
+        Print("  Bars: res, cast, swing, shield [why], range [demo/attach/free], hp, procs, pulse, dispel, kb, flow [on/off/test/why], gear, font, size <percent>.")
+        Print("  Leveling: xp, buffs [name/test], rebuff, spells.")
+        Print("  Map & guild: guild [on/off/show/hide], online, ports [macro], sell [on/off/log/test], liminal [town/map], scroll.")
+        Print("  Rare scan: add <name>, remove <name>, list, rares, profile [name], respawn <minutes> [name], test.")
+        Print("  Other: w [name] for the Chat window, journal, gold, trades, unlock, lock, minimap, mini, bags, buttons, restock, dark, snapback, export, log [previous], reset.")
     end
 end
 SlashCmdList.WATCHX = function(input) ns.Safe("/wx", OnSlash, input) end

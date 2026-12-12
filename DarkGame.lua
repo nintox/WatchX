@@ -238,13 +238,13 @@ function D.Why(t, parent)
     else
         -- (no atlas, no name, no key: an addon's picture on the game's frame – a map pin, a bar's strip – not the game's art)
         local state = State(parent, t)
-        if anonymous[t] and not state then return "no name (an addon's)" end
+        if anonymous[t] and not state then return "no name, so an addon's" end
         if state and Symbol(parent) then return "a button's symbol" end
         local file = t:GetTexture()
         if Secret(file) then return "secret" end
         if file == nil or file == "" then return "a colour, no picture" end
         local pr = Probe()
-        if (pr.white ~= nil and file == pr.white) or (pr.colour ~= nil and file == pr.colour) then return "plain white (a colour)" end
+        if (pr.white ~= nil and file == pr.white) or (pr.colour ~= nil and file == pr.colour) then return "plain white, a colour" end
         if pr.money and pr.money[file] then return "a coin" end
         local path = t.GetTextureFilePath and t:GetTextureFilePath()
         if Secret(path) then path = nil end
@@ -745,7 +745,7 @@ function ns.SetDarkGame(v)
     db().darkGame = v and true or false
     D.Refresh()
     if v and ns.ThemeName() ~= "dark" and ns.Print then
-        ns.Print("The whole game dark: with the Dark look – Settings > WatchX: Look (after a reload).")
+        ns.Print("The whole game only goes dark with the Dark look. Pick it at Look in Settings > WatchX (the game reloads).")
     end
 end
 
@@ -835,7 +835,7 @@ function D.Here()
     local f = (type(foci) == "table" and foci[1]) or (GetMouseFocus and GetMouseFocus())
     local say = ns.Print or print
     if type(f) ~= "table" or f == WorldFrame or f == UIParent then
-        say("Dark: hold the mouse over a part of the game's frames, then press Enter on /wx dark here.")
+        say("Type /wx dark here, hold the mouse over a part of the game's frames and then press Enter.")
         return
     end
     local path, p = {}, f
@@ -847,7 +847,7 @@ function D.Here()
             or ("(" .. tostring(p.GetObjectType and p:GetObjectType()) .. ")"))
         p = p.GetParent and p:GetParent()
     end
-    say("Dark – " .. table.concat(path, " › ") .. (D.On() and "" or "  |cffff6060(off now)|r"))
+    say("The mouse is on " .. table.concat(path, " › ") .. "." .. (D.On() and "" or " |cffff6060The whole game dark is off now.|r"))
     local lines = 0
     local frames = { f, f.GetParent and f:GetParent() or nil }
     -- (and what lies on it without taking the mouse: an addon's mark on a reward, a border)
@@ -870,15 +870,15 @@ function D.Here()
                     local r, g, b = t:GetVertexColor()
                     local what = (type(atlas) == "string" and not Secret(atlas) and atlas ~= "") and atlas or (not Secret(file) and tostring(file)) or "?"
                     local col = Secret(r, g, b) and "secret" or ("%.2f %.2f %.2f"):format(r or 0, g or 0, b or 0)
-                    say(("  %s: %s  |cff9d9d9d%s · %s|r  %s"):format(Label(t, fr, i), tostring(what), tostring(t:GetDrawLayer()), col,
-                        tinted[t] ~= nil and "|cff40ff40grey|r" or ok and why and ("|cffffd100kept – " .. tostring(why) .. "|r")
-                        or ok and "|cffaaaaaanot yet|r" or "|cffff6060?|r"))
+                    say(("  %s is %s, |cff9d9d9d%s layer, colour %s|r, %s."):format(Label(t, fr, i), tostring(what), tostring(t:GetDrawLayer()), col,
+                        tinted[t] ~= nil and "|cff40ff40grey|r" or ok and why and ("|cffffd100kept (" .. tostring(why) .. ")|r")
+                        or ok and "|cffaaaaaanot grey yet|r" or "|cffff6060unknown|r"))
                     lines = lines + 1
                 end
             end
         end
     end
-    if lines == 0 then say("  no pictures of its own here") end
+    if lines == 0 then say("  It has no pictures of its own.") end
 end
 
 -- ---------------------------------------------------------------- the list (/wx dark record)
@@ -933,18 +933,19 @@ function D.Record()
     if not db() then return end
     if D.recording then
         D.recording, db().darkRecording, db().darkRecordDone = nil, nil, time()
-        say(("Dark: %d pictures recorded – /reload to save them, then tools/make_darklist.py within a week (it keeps them; "
-            .. "the saved settings drop them then)."):format(D.Recorded()))
+        say(("%d pictures recorded. Type /reload to save them, then run tools/make_darklist.py within a week."):format(D.Recorded()))
+        say("The tool keeps them, and WatchX drops them from its saved settings after that week.")
         return
     end
-    if not D.On() then say("Dark: with the Dark look and the whole game dark on (/wx dark on).") return end
+    if not D.On() then say("Recording needs the Dark look with the whole game dark on (/wx dark on).") return end
     if type(db().darkRecord) ~= "table" then db().darkRecord = {} end
     D.recording, db().darkRecording, db().darkRecordDone = true, true, nil
     for t in pairs(tinted) do if not plateArt[t] then Note(t, "grey") end end
     for t in pairs(watched) do if tinted[t] == nil then Note(t, "watch") end end
     D.All()
-    say("Dark: recording – open every window you use (character, spellbook, talents, bags, bank, mail, merchant, "
-        .. "auction house, quests, groups, PvP, friends, guild, map, the game menu, settings), then /wx dark record again.")
+    say("Recording now. Open every window you use, then type /wx dark record again to stop.")
+    say("Think of character, spellbook, talents, bags, bank, mail, merchant, auction house, quests, groups, PvP, "
+        .. "friends, guild, the map, the game menu and settings.")
 end
 
 -- /wx dark plate: every picture of the target's name plate (or the first shown) (its place, art, layer, colour, size) written down – to
@@ -998,12 +999,12 @@ function D.Plate()
     local out = { ("from %s · %d plates shown · target's plate: %s"):format(from, count, ok and tostring(plate ~= nil and from == "target") or "error") }
     db().darkPlate = out
     if type(plate) ~= "table" then
-        say("Dark: no name plate shown – stand where name plates show (V), then /wx dark plate.")
+        say("No nameplate is shown. Stand where nameplates show (press V), then type /wx dark plate.")
         return
     end
     local name = plate.GetName and plate:GetName()
     DumpWalk(out, plate, (type(name) == "string" and not Secret(name)) and name or "plate", 0, 300)
-    say(("Dark: %d pictures of %s name plate written down – /reload to save them."):format(#out - 1,
+    say(("Recorded %d pictures of %s nameplate. Type /reload to save them."):format(#out - 1,
         from == "target" and "the target's" or "a"))
 end
 -- /wx dark map: every picture of the game's minimap (its ring, the north arrow, the buttons round it) written down –
@@ -1039,7 +1040,7 @@ function D.Map()
         end
     end
     db().darkMap = out
-    say(("Dark: %d pictures of the minimap written down – /reload to save them."):format(#out))
+    say(("Recorded %d pictures of the minimap. Type /reload to save them."):format(#out))
 end
 
 -- /wx dark: on / off · /wx dark on|off · /wx dark here · /wx dark record · /wx dark plate · /wx dark map
@@ -1053,8 +1054,6 @@ function D.Command(rest)
     if rest == "on" then v = true elseif rest == "off" then v = false else v = db() and db().darkGame == false end
     ns.SetDarkGame(v)
     if ns.Print then
-        ns.Print("The whole game dark: " .. (v and "|cff40ff40on|r" or "|cffff6060off|r")
-            .. (v and ns.ThemeName() ~= "dark" and " – with the Dark look (Settings > WatchX: Look)" or "")
-            .. (v and "" or " – the game's own colours back"))
+        ns.Print("The whole game dark is " .. (v and "|cff40ff40on|r." or "|cffff6060off|r, and the game's own colours are back."))
     end
 end

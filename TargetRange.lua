@@ -641,10 +641,10 @@ function ns.RangeDemo()
     if not fr then Build() end
     local function IN(y) return GOLD .. "In range|r  " .. GREY .. y .. "|r" end
     local steps = {
-        { GREEN .. "Melee|r  " .. GREY .. "0–5 yd|r", "in melee" },
-        { IN("8–20 yd"), "your spells reach it" },
-        { RED .. "Dead zone|r  " .. GREY .. "5–8 yd|r", "for a hunter, too close to shoot and too far to hit" },
-        { RED .. "Out of range|r  " .. GREY .. "> 30 yd|r", "past your longest spell" },
+        { GREEN .. "Melee|r  " .. GREY .. "0–5 yd|r", "In melee range." },
+        { IN("8–20 yd"), "Your spells reach it." },
+        { RED .. "Dead zone|r  " .. GREY .. "5–8 yd|r", "The dead zone. For a hunter it's too close to shoot and too far to hit." },
+        { RED .. "Out of range|r  " .. GREY .. "> 30 yd|r", "Out of range, past your longest spell." },
     }
     local P = ns.Print or print
     demo = true
@@ -659,13 +659,13 @@ function ns.RangeDemo()
             if fr and not ns.IsMoving() then fr:Hide() end
             Start()
             if preview and not ns.IsMoving() then Update() end   -- (its page still open: the example back)
-            if not ns.IsMoving() then P("Range demo done.") end
+            if not ns.IsMoving() then P("The range demo is over.") end
             return
         end
         shown = nil
         Paint(st[1])
         fr:Show()
-        P(("Range %d/%d: %s"):format(i, #steps, st[2]))
+        P(("Range demo, %d of %d. %s"):format(i, #steps, st[2]))
         C_Timer.After(3, function() ns.Safe("range", Next) end)
     end
     Next()
@@ -823,27 +823,32 @@ end
 function ns.RangeWhy()
     local P = ns.Print or print
     if not ranges then Scan() end
-    local function show(v) return v == nil and "nil" or (issecretvalue and issecretvalue(v)) and "hidden" or tostring(v) end
-    P("Range: " .. (On() and "on" or "|cffff6060off|r (Settings > Range)") .. " · target: "
-        .. (HasTarget() and (Friendly() and "a friend (your heals and buffs)" or "an enemy") or "none (an enemy, or a friendly player)"))
+    local function show(v) return v == nil and "no answer" or (issecretvalue and issecretvalue(v)) and "hidden"
+        or v == true and "yes" or v == false and "no" or tostring(v) end
+    local function says(v) return v == nil and "gives no answer" or ("says " .. show(v)) end
+    P((On() and "The Range box is on." or "The Range box is |cffff6060off|r (Settings > Range).")
+        .. (HasTarget() and (Friendly() and " Your target is a friend, so it goes by your heals and buffs." or " Your target is an enemy.")
+            or " You have no target it can use. It needs an enemy or a friendly player."))
     local S = C_SwingTimer
     if S and S.IsTargetWithinSwingRange then
         local ok, v = pcall(S.IsTargetWithinSwingRange, 0)
-        P("  The game's swing range (main hand): " .. (ok and show(v) or "error"))
+        P("  The game's swing range (main hand) " .. (ok and says(v) or "gave an error") .. ".")
     else
-        P("  The game's swing range: not in this client")
+        P("  This client has no swing range from the game.")
     end
     local ev = ns.lastSwingRangeEvent
-    P("  Its last range event: " .. (ev and table.concat((function() local t = {} for i = 1, 4 do t[i] = show(ev[i]) end return t end)(), ", ") or "none yet"))
+    P(ev and ("  Its last range event: " .. table.concat((function() local t = {} for i = 1, 4 do t[i] = show(ev[i]) end return t end)(), ", ") .. ".")
+        or "  No range event from it yet.")
     local w = ns.meleeSwing
-    P("  Your last swing: " .. (w and (("%.1f s ago (every %.1f s)"):format(GetTime() - w.at, w.dur)) or "none yet")
-        .. " · they hit you: " .. (ns.hitByTarget and ("%.1f s ago"):format(GetTime() - ns.hitByTarget.at) or "not yet"))
-    P("  Auto attack on: " .. show(Attacking()) .. " · Auto Attack in range: " .. show(InRange(ATTACK)) .. " · melee now: " .. show(Melee()))
-    P("  Within ~10 yd (duel distance): " .. (distLies and "ignored (it said otherwise than your weapon)" or show(Near())))
+    P((w and (("  Your last swing was %.1f s ago (every %.1f s)."):format(GetTime() - w.at, w.dur)) or "  No swing of yours yet.")
+        .. (ns.hitByTarget and (" Your target hit you %.1f s ago."):format(GetTime() - ns.hitByTarget.at) or " Your target hasn't hit you yet."))
+    P("  Attacking " .. show(Attacking()) .. ", Auto Attack in range " .. show(InRange(ATTACK)) .. ", in melee now " .. show(Melee()) .. ".")
+    P(distLies and "  The duel distance check (about 10 yd) is ignored, as it disagreed with your weapon."
+        or ("  The duel distance check (about 10 yd) " .. says(Near()) .. "."))
     for _, r in ipairs(ranges) do
         local each = {}
         for _, sp in ipairs(r.all or { r }) do each[#each + 1] = sp.name .. " " .. show(InRangeOne(sp.id, sp.name)) end
-        P(("  %s%d yd: %s → %s"):format(r.min > 0 and (math.floor(r.min) .. "–") or "", math.floor(r.max + 0.5),
+        P(("  Spells %s%d yd: %s, so in range %s."):format(r.min > 0 and ("from " .. math.floor(r.min) .. " to ") or "up to ", math.floor(r.max + 0.5),
             table.concat(each, ", "), show(InRange(r))))
     end
     if #ranges == 0 then P("  No spells of yours with a range found.") end
@@ -851,11 +856,11 @@ function ns.RangeWhy()
     for _, b in ipairs(ItemBands()) do
         local f = (C_Item and C_Item.IsItemInRange) or IsItemInRange
         local ok, v = pcall(f, b.items[b.at] or b.items[1], "target")
-        items[#items + 1] = math.floor(b.max + 0.5) .. " " .. (ok and show(v) or "error")
+        items[#items + 1] = math.floor(b.max + 0.5) .. " yd " .. (ok and show(v) or "error")
     end
-    P("  Item checks (yd): " .. (#items > 0 and table.concat(items, ", ") or "none yet (the game loads them as you log in)")
-        .. (HasTarget() and Friendly() and " – not for a friend" or ""))
-    P("  Shown: " .. tostring((ns.RangeText())))
+    P((#items > 0 and ("  Item checks: " .. table.concat(items, ", ") .. ".") or "  No item checks yet. The game loads them as you log in.")
+        .. (HasTarget() and Friendly() and " They don't work on a friend." or ""))
+    P("  The box shows " .. tostring((ns.RangeText()) or "nothing") .. ".")
 end
 local ev = CreateFrame("Frame")
 for _, e in ipairs({ "PLAYER_TARGET_CHANGED", "SPELLS_CHANGED", "PLAYER_ENTERING_WORLD", "PLAYER_SWING_RANGE_UPDATE",

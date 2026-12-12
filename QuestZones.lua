@@ -263,7 +263,7 @@ function Z.Dump(say)
         end
     end
     db().questDump = out
-    say(("Quest log: %d lines written – /reload, then the saved settings (questDump)."):format(#out))
+    say(("Wrote %d lines about the quest log to WatchX's saved settings (questDump). They're on disk after a /reload."):format(#out))
 end
 
 -- ---------------------------------------------------------------- ready to hand in: only those, by zone

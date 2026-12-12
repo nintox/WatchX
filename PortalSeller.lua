@@ -462,8 +462,8 @@ end
 -- ---------------------------------------------------------------- sending (or, in test mode, saying)
 local function Do(kind, name, text)
     if Opt("sellTest", false) == true then
-        Say("|cffaaaaaa[test – not sent]|r " .. (kind == "invite" and ("invite " .. Short(name))
-            or ("whisper " .. Short(name) .. ": \"" .. tostring(text) .. "\"")))
+        Say("|cffaaaaaaIn test mode nothing is sent.|r " .. (kind == "invite" and ("WatchX would invite " .. Short(name) .. ".")
+            or ("WatchX would whisper " .. Short(name) .. " \"" .. tostring(text) .. "\"")))
         return true
     end
     if kind == "invite" then
@@ -636,7 +636,7 @@ function P.Paid(name, copper, gave)
         end
     end
     if not (e or sale or b) then return end
-    Say(("Portal seller: %s paid %s."):format(Short(name), P.Money(copper)))
+    Say(("%s paid %s for a portal."):format(Short(name), P.Money(copper)))
     P.Refresh()
     if ns.RefreshSellPage then ns.RefreshSellPage() end
 end
@@ -806,7 +806,7 @@ local function Build()
         r:SetScript("OnLeave", GameTooltip_Hide)
         r:SetScript("PostClick", function(self, button)
             if button == "RightButton" then RowMenu(self)
-            elseif self.e and not self.e.town then Say("Portal seller: " .. Short(self.e.name) .. " hasn't said where to yet.") end
+            elseif self.e and not self.e.town then Say(Short(self.e.name) .. " hasn't said where they want to go yet.") end
         end)
         r:Hide()
         rows[i] = r
@@ -947,8 +947,8 @@ local CHAT = { CHAT_MSG_SAY = false, CHAT_MSG_YELL = false, CHAT_MSG_WHISPER = t
 local ev = CreateFrame("Frame")
 local ticker
 function P.SetSelling(v, quiet)
-    if v and not Mage() then Say("Portal seller: only for mages.") return end
-    if v and not Enabled() then Say("Portal seller: switched off. Turn it on in Settings > Portal seller.") return end
+    if v and not Mage() then Say("The portal seller is only for mages.") return end
+    if v and not Enabled() then Say("The portal seller is switched off. Turn it on in Settings > Portal seller.") return end
     v = v and true or false
     local was = P.on
     P.on = v
@@ -977,12 +977,12 @@ function P.SetSelling(v, quiet)
     end
     if quiet or was == v then return end
     if v then
-        local sell = #MyTowns() > 0 and ("Selling " .. P.OfferText() .. (Price() and (" at " .. P.Money(Price()) .. " each") or "") .. ".")
+        local sell = #MyTowns() > 0 and ("You sell portals to " .. P.OfferText() .. (Price() and (" at " .. P.Money(Price()) .. " each") or "") .. ".")
             or next(P.Learned()) and "|cffff6060You have no portal to sell from here.|r" or "|cffff6060You don't know a portal yet.|r"
-        Say("Portal seller: |cff40ff40on|r, listening in say, yell, whispers and your channels. " .. sell
+        Say("The portal seller is |cff40ff40on|r and listens to say, yell, whispers and your channels. " .. sell
             .. (Opt("sellTest", false) == true and " |cffffd100Test mode is on, so nothing is sent.|r" or ""))
     else
-        Say("Portal seller: |cffff6060off|r.")
+        Say("The portal seller is |cffff6060off|r.")
     end
 end
 function P.Toggle() P.SetSelling(not P.on) end
@@ -1473,7 +1473,7 @@ function P.Command(rest)
     if rest == "on" or rest == "off" then P.SetSelling(rest == "on") return end
     if rest == "log" or rest == "ledger" or rest == "book" then P.ShowBook() return end
     if rest == "test" then
-        if not Mage() then Say("Portal seller: only for mages.") return end
+        if not Mage() then Say("The portal seller is only for mages.") return end
         if not P.on then P.SetSelling(true) end
         if not P.on then return end
         local t = MyTowns()
@@ -1483,7 +1483,8 @@ function P.Command(rest)
         b.d = t[1]
         Note("ask", e.name, { d = t[1], x = "a pretend buyer", test = true })
         P.Refresh()
-        Say("Portal seller: a pretend buyer on the list – click it to see it cast" .. (t[1] and (" Portal: " .. t[1]) or "") .. " (nothing is sent).")
+        Say("A pretend buyer is on the list." .. (t[1] and (" A click on it really casts Portal: " .. t[1] .. ".") or "")
+            .. " No one is invited or whispered.")
         return
     end
     P.Toggle()

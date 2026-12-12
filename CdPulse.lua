@@ -351,5 +351,5 @@ function ns.CdPulseDemo()
     ns.CdPulseShow({ name = "Frost Nova", icon = "Interface\\Icons\\Spell_Frost_FrostNova" })
     ns.CdPulseShow({ name = "Blink", icon = "Interface\\Icons\\Spell_Arcane_Blink" })
     ns.CdPulseShow({ name = "Ice Block", icon = "Interface\\Icons\\Spell_Frost_Frost" })
-    ns.Print("Cooldown ready: a test with Frost Nova, Blink and Ice Block. Unlock bars to move it, and scroll on it to resize.")
+    ns.Print("Cooldown ready runs a test with Frost Nova, Blink and Ice Block. Use Unlock bars to move it, and scroll on it to resize it.")
 end

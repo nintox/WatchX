@@ -156,13 +156,14 @@ function A.Test()
     win:Show()
     Paint()
     local P = ns.Print or print
-    P(("Proc art: %d of the game's pictures, by file number – a blank box is one your client hasn't."):format(#A.NAMES))
+    P(("The window shows %d of the game's proc art patterns, by file number. A blank box is one your client doesn't have."):format(#A.NAMES))
     local seen = {}
     for id, file in pairs(type(ns.db and ns.db.procArtSeen) == "table" and ns.db.procArtSeen or {}) do
         local n = C_Spell and C_Spell.GetSpellName and C_Spell.GetSpellName(id)
         seen[#seen + 1] = tostring(n or id) .. " = " .. tostring(A.BYID[tonumber(file)] or file)
     end
-    P("Proc art the game has shown you: " .. (#seen > 0 and table.concat(seen, ", ") or "none yet – get a proc (Clearcasting …), then /wx procart again"))
+    P(#seen > 0 and ("Proc art the game has shown you: " .. table.concat(seen, ", ") .. ".")
+        or "The game hasn't shown you any proc art yet. Get a proc like Clearcasting, then type /wx procart again.")
 end
 function A.Page(n) page = n; if win then Paint() end end   -- (tests)
 -- pick a picture for a proc: the window, a click on one – done(art) (nil: Standard, the one WatchX picked)

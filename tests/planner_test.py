@@ -107,7 +107,7 @@ check(ev('G.honor') == 1240 and ev('G.marks') == 3 and ev('G.mark') == "WSG" and
       "it gave +1,240 Honor, +3 WSG marks, +460 RP, won")
 check(ev('G.secs') == 1200, "it took 20 minutes (to the end)")
 chat = " | ".join(str(v) for v in ev('CHATLINES').values())
-check("Warsong Gulch won: +1,240 Honor · +3 WSG marks · +460 RP." in chat, "the chat line after it")
+check("You won Warsong Gulch and got +1,240 Honor, +3 WSG marks and +460 RP." in chat, "the chat line after it")
 check("Ready to buy:" in chat and "Item272728" in chat, "the legguards (item 272728) are ready to buy now")
 
 # ranked up in one: the rest of rank 7 and into rank 8
@@ -252,7 +252,7 @@ ex('NS.OpenWindow("planner"); tick(1, 0.5)')
 ex('SlashCmdList.WATCHX("plan week 3")')
 check(ev('P.Week()') == 3, "/wx plan week 3")
 ex('CHATLINES = {}; SlashCmdList.WATCHX("plan why")')
-check(any("Rank: 8" in str(v) for v in ev('CHATLINES').values()), "/wx plan why: what the game says")
+check(any("Rank 8," in str(v) for v in ev('CHATLINES').values()), "/wx plan why: what the game says")
 ex('SlashCmdList.WATCHX("plan")')
 check(ev('WatchXPlanner:IsShown()'), "/wx plan: the window")
 ex('NS.ResetSettings()')

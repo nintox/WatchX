@@ -209,7 +209,7 @@ end
 local function DragStart(f)
     if not Ours(f) or dragging[f] then return end
     if Locked(f) then
-        if not warned then warned = true; Say("Move the game's windows: that one can't move in a fight (the game won't let it).") end
+        if not warned then warned = true; Say("That window can't move in a fight. The game won't let it.") end
         return
     end
     if not OneAnchor(f) or Full(f) then return end
@@ -235,7 +235,8 @@ local function DragStop(f)
     for w in pairs(grips) do BackShown(w) end   -- (an NPC one: theirs all)
     if not db().winTipSeen then
         db().winTipSeen = true
-        Say("Moved – it stays there. The arrow on its title bar (or Shift-right-click it): back where the game had it · /wx snapback: all of them.")
+        Say("Moved, and it stays there. To put it back where the game had it, click the arrow on its title bar or Shift-right-click it.")
+        Say("Type /wx snapback to put every window back.")
     end
 end
 -- it moves as the mouse goes down (not after the game's few pixels of drag: it would trail the mouse)
@@ -427,8 +428,8 @@ function G.SnapBackAll()
     if d then d.winPos = {} end
     for f, name in pairs(taken) do if was[name] or was[Key(name)] or (NPC[name] and was.GossipFrame) then Back(f) end end
     for w in pairs(grips) do BackShown(w) end
-    if c == 0 then Say("Snap back: no window moved – each one is where the game puts it.")
-    else Say("Snap back: " .. c .. " window" .. (c == 1 and "" or "s") .. " back where the game had " .. (c == 1 and "it" or "them") .. ".") end
+    if c == 0 then Say("You've moved no window, so each one is where the game puts it.")
+    else Say(c .. " window" .. (c == 1 and " is" or "s are") .. " back where the game had " .. (c == 1 and "it" or "them") .. ".") end
     return c
 end
 function ns.SnapBackWindows() return G.SnapBackAll() end
@@ -438,14 +439,14 @@ function ns.SetMoveWindows(v)
     d.moveWindows = v and true or false
     if v then
         if G.Other() then
-            Say("Move the game's windows: another addon moves them already – WatchX leaves them to it.")
+            Say("Another addon moves the game's windows already, so WatchX leaves them to it.")
             return
         end
         G.TakeAll()
         for f in pairs(taken) do if Ours(f) then Put(f) end end
         if G.LeftTo("CharacterFrame") then
-            Say("Move the game's windows: on – Character, Social, the map and the NPC windows another addon places "
-                .. "already: WatchX leaves those to it, and moves the rest.")
+            Say("Moving the game's windows is on. Another addon places Character, Professions, Social, Looking for Group, "
+                .. "the map and the NPC windows already, so WatchX leaves those to it and moves the rest.")
         end
     else
         for f in pairs(taken) do if Saved(f) then Back(f) end end   -- (where you put them is kept)
@@ -465,7 +466,7 @@ function G.Here()
     local foci = GetMouseFoci and GetMouseFoci()
     local f = (type(foci) == "table" and foci[1]) or (GetMouseFocus and GetMouseFocus())
     if type(f) ~= "table" or f == WorldFrame or f == UIParent then
-        Say("Move the game's windows: hold the mouse over the window, then press Enter on /wx windows here.")
+        Say("Type /wx windows here, hold the mouse over the window and then press Enter.")
         return
     end
     local win, top, p = nil, nil, f
@@ -477,20 +478,22 @@ function G.Here()
         p = p.GetParent and p:GetParent()
     end
     local w = win or top
-    Say("Windows – the mouse is on " .. Label(f) .. ", in " .. Label(w) .. (G.On() and "" or "  |cffff6060(off now: /wx windows)|r"))
+    Say("The mouse is on " .. Label(f) .. ", in " .. Label(w) .. "."
+        .. (G.On() and "" or G.Other() and " Another addon moves the game's windows, so WatchX leaves them to it."
+            or " |cffff6060Moving windows is off now. Type /wx windows to turn it on.|r"))
     if not win then
         local n = Label(w)
-        Say("  not taken – " .. (G.LeftTo(n) and "another addon places this one – WatchX leaves it to it"
-            or "not one WatchX knows yet"))
+        Say("  WatchX doesn't move this one. " .. (G.LeftTo(n) and "Another addon places it, so WatchX leaves it to that."
+            or "It isn't one WatchX knows yet."))
         return
     end
     local why = {}
-    if Full(win) then why[#why + 1] = "full screen" end
-    if not OneAnchor(win) then why[#why + 1] = "sized by two anchors – left to the game" end
-    if Guarded(win) then why[#why + 1] = "guarded (not in a fight)" end
+    if Full(win) then why[#why + 1] = "It's full screen." end
+    if not OneAnchor(win) then why[#why + 1] = "It's sized by two anchors, so WatchX leaves it to the game." end
+    if Guarded(win) then why[#why + 1] = "It's protected, so it can't move in a fight." end
     local g = grips[win]
-    Say("  taken" .. (Saved(win) and " · moved" or " · where the game puts it") .. " · title strip: "
-        .. (g and (g:IsShown() and "yes" or "hidden") or "none (narrow)") .. (#why > 0 and (" · " .. table.concat(why, " · ")) or ""))
+    Say("  WatchX moves this one, and it's " .. (Saved(win) and "moved" or "where the game puts it") .. ". Its title strip is "
+        .. (g and (g:IsShown() and "shown" or "hidden") or "missing, as the window is too narrow") .. "." .. (#why > 0 and (" " .. table.concat(why, " ")) or ""))
 end
 -- /wx windows dump: where the map (or the window under the mouse) and its parts are – its frames two deep, each
 -- one's edges, shown, mouse, its first picture – written into the saved settings (to see where its title bar is)
@@ -507,7 +510,7 @@ function G.Dump()
         p = p.GetParent and p:GetParent()
     end
     win = win or _G.WorldMapFrame
-    if type(win) ~= "table" then Say("Windows: open the window, hold the mouse over it, then /wx windows dump.") return end
+    if type(win) ~= "table" then Say("Open the window, hold the mouse over it and type /wx windows dump.") return end
     local out = {}
     local function N(v) v = Plain(v) return v and math.floor(v + 0.5) or "?" end
     local function Line(fr, path)
@@ -535,7 +538,7 @@ function G.Dump()
     Walk(win, Label(win), 0)
     if grips[win] then Line(grips[win], "WatchX strip") end
     d.winDump = out
-    Say(("Windows: %d parts of %s written down – /reload to save them."):format(#out, Label(win)))
+    Say(("Recorded %d parts of %s. Type /reload to save them."):format(#out, Label(win)))
 end
 -- /wx snapback: every window back · /wx windows [on|off]: moving them on or off
 function G.Command(rest, cmd)
@@ -546,8 +549,9 @@ function G.Command(rest, cmd)
         if rest == "on" or rest == "off" then ns.SetMoveWindows(rest == "on")
         else ns.SetMoveWindows(not (db() and db().moveWindows == true)) end
         local on = db() and db().moveWindows == true
-        Say("Move the game's windows: " .. (on and "|cff40ff40on|r – drag Character, Spellbook, Talents … where you like · Shift-right-click one: back"
-            or "|cffff6060off|r – each window where the game puts it"))
+        if on and (G.Other() or G.LeftTo("CharacterFrame")) then return end   -- (SetMoveWindows said how it is)
+        Say("Moving the game's windows is " .. (on and "|cff40ff40on|r. Drag Character, Spellbook, Talents and more where you like, and Shift-right-click one to put it back."
+            or "|cffff6060off|r, so each window is where the game puts it."))
         return
     end
     G.SnapBackAll()

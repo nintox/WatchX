@@ -747,7 +747,7 @@ local function BoxReady()
     local load = (C_AddOns and C_AddOns.LoadAddOn) or LoadAddOn
     if load then
         local ok, loaded, why = pcall(load, "Blizzard_AuraContainer")
-        if not ok or (not loaded and why ~= "ALREADY_LOADED") then BOX.why = "Blizzard_AuraContainer: " .. tostring(why or loaded) return false end
+        if not ok or (not loaded and why ~= "ALREADY_LOADED") then BOX.why = "The game's Blizzard_AuraContainer didn't load, " .. tostring(why or loaded) return false end
     end
     boxReady = true
     return true
@@ -757,7 +757,7 @@ local function Box(unit, s)
     if BOX.boxes[k] ~= nil then return BOX.boxes[k] end
     local ok, c = pcall(CreateFrame, "AuraContainer", nil, Frame(s), "CustomAuraContainerTemplate")
     if not ok or type(c) ~= "table" or type(c.AddAuraGroup) ~= "function" then
-        BOX.why = "the container: " .. (ok and "no aura groups" or tostring(c))
+        BOX.why = ok and "The game's container has no aura groups" or ("The game's container failed, " .. tostring(c))
         BOX.boxes[k] = false
         return false
     end
@@ -850,7 +850,7 @@ local function BoxButton(b, s)
     -- the icon: WatchX's own texture, the game drawing the proc's icon in it (its buttons come without one – as
     -- ForeverAuras binds its icon; seen in game: just the empty frames)
     face.icon:SetTexture(nil)
-    if b.SetIcon and not pcall(b.SetIcon, b, face.icon) then BOX.why = "the icon: the game wouldn't draw it" end
+    if b.SetIcon and not pcall(b.SetIcon, b, face.icon) then BOX.why = "The game wouldn't draw an icon" end
     -- the sweep: the game's own timer over the icon, under the edge and numbers
     local cd = CreateFrame("Cooldown", nil, face, "CooldownFrameTemplate")
     cd:SetAllPoints(b)
@@ -876,7 +876,7 @@ local function BoxButton(b, s)
     end
     -- its stacks (Fingers of Frost: 2) and its name: written by the game
     face.count:SetText("")
-    if b.SetApplicationCount and not pcall(b.SetApplicationCount, b, face.count) then BOX.why = "the stacks: the game wouldn't write them" end
+    if b.SetApplicationCount and not pcall(b.SetApplicationCount, b, face.count) then BOX.why = "The game wouldn't write the stacks" end
     face.name:SetText("")
     if b.SetSpellName then pcall(b.SetSpellName, b, face.name) end
     for _, k in ipairs({ "icon", "glow2", "count", "name", "pulses", "edge", "time" }) do b[k] = face[k] end
@@ -1039,9 +1039,9 @@ function BOX.ArtSync(want)
                     candidateFilters = { includeSpellIDs = set },
                     initializeFrame = function(b) ns.Safe("procs", BOX.ArtButton, b, ng) end,
                 })
-                if ok2 then ng.key = key; BOX.art[k] = ng; g = ng else BOX.why = "an art group: " .. tostring(err) end
+                if ok2 then ng.key = key; BOX.art[k] = ng; g = ng else BOX.why = "An art group failed, " .. tostring(err) end
             else
-                BOX.why = "an art container: " .. tostring(c)
+                BOX.why = "An art container failed, " .. tostring(c)
                 BOX.art[k] = false
             end
         elseif g and g.key ~= key then
@@ -1146,7 +1146,7 @@ local function BoxSync()
                         initializeFrame = function(b) ns.Safe("procs", BoxButton, b, s) end,
                     })
                     if ok then g = { key = key, on = false, set = set }; BOX.groups[k] = g
-                    else BOX.why = "a group: " .. tostring(err) end
+                    else BOX.why = "A group failed, " .. tostring(err) end
                 elseif c and g and g.key ~= key then   -- (one learnt or ticked: the game told again)
                     pcall(c.SetAuraGroupCandidateFilters, c, GROUP, { includeSpellIDs = set })
                     g.key, g.set = key, set
@@ -1176,7 +1176,7 @@ end
 function ns.ProcBoxInfo()
     local t = {}
     for k, g in pairs(BOX.groups) do
-        t[#t + 1] = (k:find("^target") and "on your target" or "yours") .. " (spot " .. k:sub(-1) .. ")" .. (g.on and "" or " off")
+        t[#t + 1] = (k:find("^target") and "on your target" or "yours") .. " in spot " .. k:sub(-1) .. (g.on and "" or " (off)")
     end
     table.sort(t)
     return BoxReady(), nil, t, BOX.why
@@ -1334,7 +1334,7 @@ function ns.AddProcBuff(text, target)
         local get = C_Spell and C_Spell.GetSpellName
         local ok, n = pcall(get or GetSpellInfo, id)
         n = ok and Plain(n)
-        if type(n) ~= "string" or n == "" then ns.Print("Class procs: no spell with ID " .. id .. ".") return false end
+        if type(n) ~= "string" or n == "" then ns.Print("There's no spell with ID " .. id .. ".") return false end
         name, ids = n, { id }
     else
         local f = C_Spell and C_Spell.GetSpellInfo
@@ -1358,7 +1358,7 @@ function ns.AddProcBuff(text, target)
     table.insert(db().procCustom, { name = name, ids = ids, target = target or nil })
     if type(db().procOff) == "table" then db().procOff[name] = nil end
     watch = nil; Soon()
-    ns.Print("Class procs: " .. name .. " added. It shows while it's " .. (target and "on your target." or "on you."))
+    ns.Print(name .. " added to your own buffs. It shows while it's " .. (target and "on your target." or "on you."))
     return true
 end
 function ns.RemoveProcBuff(name)
@@ -1450,8 +1450,8 @@ function ns.ProcsDemo()
     if ns.IsMoving() then ns.Print("Lock the bars first.") return end
     local names, seen = {}, {}
     for _, x in ipairs(Watch()) do if not seen[x.name] then seen[x.name] = true; names[#names + 1] = x.name end end
-    ns.Print("Class procs: " .. (On() and "on" or "|cffff6060off, switch them on in Settings > Procs & cooldowns|r") .. ". Watching "
-        .. (#names > 0 and table.concat(names, ", ") or "nothing for your class yet") .. ".")
+    ns.Print((On() and "Class procs are on." or "|cffff6060Class procs are off. Turn them on in Settings > Procs & cooldowns.|r")
+        .. (#names > 0 and (" Watching " .. table.concat(names, ", ") .. ".") or " Nothing is watched for your class yet."))
     local PA = ns.ProcArt and ns.ProcArt.On()
     local _, rounds = Examples()
     if PA then   -- (the art: round them all, a place each – the side, outside, above – 4 s a round, counting down)
@@ -1514,11 +1514,11 @@ end
 -- watched one says, and what the game lit up lately. Typed in a fight with a proc up, it shows that proc's ID.
 function ns.ProcsWhy()
     local P = function(t) ns.Print("|cffffd100procs|r " .. t) end
-    P("on: " .. tostring(On()) .. " · class: " .. tostring(Class()) .. " · game's own: " .. tostring(db().procGame == true)
-        .. " · fight: " .. tostring(InCombatLockdown and InCombatLockdown() or false))
+    P("Class procs are " .. (On() and "on" or "off") .. " and Glowing action buttons " .. (db().procGame == true and "are on" or "are off")
+        .. ". Your class is " .. tostring(Class()) .. ", and you're " .. ((InCombatLockdown and InCombatLockdown()) and "in a fight." or "out of a fight."))
     local up = {}
     for _, e in ipairs(active) do up[#up + 1] = e.name .. " [" .. e.key .. "]" end
-    P("on the screen: " .. (#up > 0 and table.concat(up, ", ") or "nothing"))
+    P(#up > 0 and ("Up on the screen now: " .. table.concat(up, ", ") .. ".") or "Nothing is up on the screen.")
     local buffs, A = {}, C_UnitAuras
     if A and A.GetAuraDataByIndex then
         for i = 1, 40 do
@@ -1529,7 +1529,7 @@ function ns.ProcsWhy()
                 .. (d and d > 0 and (" " .. math.floor(d) .. "s") or "")
         end
     end
-    P("your buffs: " .. (#buffs > 0 and table.concat(buffs, ", ") or "none readable"))
+    P(#buffs > 0 and ("Your buffs: " .. table.concat(buffs, ", ") .. ".") or "None of your buffs can be read now.")
     -- other ways in (in a fight the list above is hidden): your buffs by instance, and every known ID of the procs
     -- (classic, TBC, Wrath, Season of Discovery) asked one by one – the ones that answer are the ones Forever uses
     if A and A.GetUnitAuraInstanceIDs then
@@ -1541,7 +1541,8 @@ function ns.ProcsWhy()
                 ids[#ids + 1] = (ok2 and type(a) == "table") and (tostring((Field(a, "name")) or "?") .. " " .. tostring((Field(a, "spellId")) or "?")) or "?"
             end
         end
-        P("by instance: " .. (ok and type(list) == "table" and (#list .. " – " .. table.concat(ids, ", ")) or "can't ask"))
+        P(ok and type(list) == "table" and ("Your buffs asked by instance (" .. #list .. "): " .. (#ids > 0 and table.concat(ids, ", ") or "none") .. ".")
+            or "Your buffs can't be asked for by instance.")
     end
     local PROBE = {
         ["Clearcasting"] = { 12536, 16246, 16870, 16188, 34754, 67210 },
@@ -1562,15 +1563,15 @@ function ns.ProcsWhy()
             end
         end
         table.sort(hits)
-        P("known proc IDs on you now: " .. (#hits > 0 and table.concat(hits, ", ") or "none"))
+        P(#hits > 0 and ("Known proc IDs on you now: " .. table.concat(hits, ", ") .. ".") or "No known proc ID is on you now.")
     end
     local said = {}
     for _, w in ipairs(Watch()) do
         local ok, v = pcall(w.check)
-        said[#said + 1] = w.name .. "=" .. (ok and tostring(v) or "error")
+        said[#said + 1] = w.name .. " " .. (ok and (v == true and "yes" or v == false and "no" or v == nil and "can't tell" or tostring(v)) or "error")
     end
-    P("watched: " .. (#said > 0 and table.concat(said, ", ") or "nothing for your class"))
-    P("the game lit up: " .. (#glows > 0 and table.concat(glows, ", ") or "nothing yet"))
+    P(#said > 0 and ("Procs watched, and whether each is up: " .. table.concat(said, ", ") .. ".") or "No procs are watched for your class.")
+    P(#glows > 0 and ("The game lit up lately: " .. table.concat(glows, ", ") .. ".") or "The game hasn't lit up anything yet.")
     -- how secret the game keeps each one (Forever: some buffs can't be read by addons in a fight at all)
     local G = C_Secrets and C_Secrets.GetSpellAuraSecrecy
     if G then
@@ -1580,19 +1581,21 @@ function ns.ProcsWhy()
         for _, w in ipairs(Watch()) do
             if w.ids and w.ids[1] then
                 local ok, lv = pcall(G, w.ids[1])
-                sec[#sec + 1] = w.name .. "=" .. (ok and tostring(names[lv] or lv) or "?")
+                sec[#sec + 1] = w.name .. " " .. (ok and tostring(names[lv] or lv) or "?")
             end
         end
         local ok, ib = pcall(G, 11426)
-        sec[#sec + 1] = "(Ice Barrier=" .. (ok and tostring(names[ib] or ib) or "?") .. ")"
-        P("secret in a fight: " .. table.concat(sec, ", "))
+        sec[#sec + 1] = "Ice Barrier " .. (ok and tostring(names[ib] or ib) or "?") .. " (to compare)"
+        P("How secret the game keeps each one in a fight: " .. table.concat(sec, ", ") .. ".")
     end
     local ready, works, list, why = ns.ProcBoxInfo()
-    P("the game's aura groups (In a fight too): " .. (ready and "on – the game shows them itself (WatchX can't see when)" or "off")
-        .. (#list > 0 and (" – " .. table.concat(list, ", ")) or " – none made")
-        .. (why and (" |cffff6060(" .. why .. ")|r") or ""))
+    P((ready and "The game's aura groups are on (In a fight too). The game shows them itself, so WatchX can't see when they're up."
+            or "The game's aura groups are off, so most procs only show out of a fight.")
+        .. (#list > 0 and (" Groups: " .. table.concat(list, ", ") .. ".") or " No groups are made yet.")
+        .. (why and (" |cffff6060" .. why .. ".|r") or ""))
     local news = ns.AuraHeldList()
-    P("heard come (UNIT_AURA): " .. (#news > 0 and table.concat(news, ", ") or "nothing"))
+    P(#news > 0 and ("Auras WatchX picked up from the game's aura updates (UNIT_AURA): " .. table.concat(news, ", ") .. ".")
+        or "No auras picked up from the game's aura updates (UNIT_AURA).")
 end
 -- its page (General > Class procs): on/off and the look, how they line up and where, your own buffs, and each one
 -- ticked on or off with the spot it goes to

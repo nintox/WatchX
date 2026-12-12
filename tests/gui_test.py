@@ -71,7 +71,7 @@ ex('''NS.SetManualRespawn("Prince Nazjak", 30); SAID = {}; local p, a = NS.Print
 DEFAULT_CHAT_FRAME.AddMessage = function(self, m) SAID[#SAID + 1] = tostring(m) end
 SlashCmdList.WATCHX("respawn abc"); NS.Print = p; DEFAULT_CHAT_FRAME.AddMessage = a''')
 said = [str(v) for v in ev('SAID').values()]
-check(any("Usage" in x for x in said), "/wx respawn abc: how to use it, the time not cleared (%s)" % said)
+check(any("Type /wx respawn <minutes> [name]" in x for x in said), "/wx respawn abc: how to use it, the time not cleared (%s)" % said)
 
 # a choice whose value isn't in its list (a size set with the mouse wheel): shown as it is, not as the first one
 ex(r'''PB = CreateFrame("Button", nil, UIParent)

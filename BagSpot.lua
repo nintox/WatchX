@@ -117,7 +117,7 @@ local function Let()
     SavePoint(box, "bagPoint")
     if not db().bagTipSeen then
         db().bagTipSeen = true
-        ns.Print("Bags moved – they open there now. Back where the game has them: Settings > WatchX – Bags where you put them, off.")
+        ns.Print("Bags moved, and they open there from now on. To put them back where the game has them, untick Bags where you put them in Settings > WatchX.")
     end
 end
 ns.BagsHold, ns.BagsLet = Hold, Let   -- (tests)
@@ -144,11 +144,11 @@ function ns.BagsSet(v)
 end
 -- /wx bags: on, the bags open – drag one by its title
 function ns.BagsSlash()
-    if InCombatLockdown() then ns.Print("Bags: after the fight.") return end
-    if Other() then ns.Print("Bags: another addon places them already – WatchX leaves them to it.") return end
+    if InCombatLockdown() then ns.Print("Bags can't be moved in a fight. Try again after it.") return end
+    if Other() then ns.Print("Another addon already places your bags, so WatchX leaves them to it.") return end
     if not On() then ns.BagsSet(true) end
     if not Bags()[1] and OpenAllBags then pcall(OpenAllBags) end
-    ns.Print("Bags: drag one by its title (or its edge) where you want them – they open there from then on. Off: Settings > WatchX – Bags where you put them.")
+    ns.Print("Drag a bag by its title (or its edge) to where you want your bags. They open there from then on. To stop it, untick Bags where you put them in Settings > WatchX.")
 end
 if hooksecurefunc and type(UpdateContainerFrameAnchors) == "function" then
     hooksecurefunc("UpdateContainerFrameAnchors", function() if On() then ns.Safe("bags", Place) end end)

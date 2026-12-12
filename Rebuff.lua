@@ -685,22 +685,23 @@ function ns.RebuffWhy()
     local list = ns.ReadBuffs and ns.ReadBuffs() or {}
     local names = {}
     for _, a in ipairs(list) do names[#names + 1] = a.name .. (a.sid and ("|cff808080 #" .. a.sid .. "|r") or "") end
-    P("Buffs read: " .. (#names > 0 and table.concat(names, ", ") or "none")
-        .. (list.unreadable and "  |cffff8040+ some hidden|r" or "")
-        .. (okRead and "" or "  |cffff8040(not now: a fight just ended)|r"))
+    P((#names > 0 and ("Buffs WatchX can read on you: " .. table.concat(names, ", ") .. ".") or "WatchX can't read any buff on you.")
+        .. (list.unreadable and " |cffff8040Some are hidden.|r" or "")
+        .. (okRead and "" or " |cffff8040A fight just ended, so they can't be trusted yet.|r"))
     for _, line in ipairs(ns.RebuffList()) do
         if not WeaponLine(line) then
             local parts = {}
             for _, n in ipairs(Names(line)) do
                 local by = HaveByName(n)
                 local k = kept[n:lower()]
-                parts[#parts + 1] = ("%s: %s%s%s"):format(n,
-                    k and ("|cff40ff40on|r |cff808080(%d s left)|r"):format(math.max(0, k.ends - GetTime()))
-                        or have[n:lower()] and "|cff40ff40read|r" or "|cff808080not read|r",
-                    by == true and " |cff40ff40by name: yes|r" or by == false and " |cff808080by name: no|r" or " |cffff8040by name: ?|r",
-                    Known(n) and "" or " |cff808080(not known)|r")
+                parts[#parts + 1] = ("%s is %s%s%s"):format(n,
+                    k and ("|cff40ff40on you|r, %d s left"):format(math.max(0, k.ends - GetTime()))
+                        or have[n:lower()] and "|cff40ff40on you|r" or "|cff808080not seen on you|r",
+                    by == true and ", |cff40ff40found by name|r" or by == false and ", |cff808080not found by name|r"
+                        or ", |cffff8040can't be asked for by name|r",
+                    Known(n) and "" or ", |cff808080not in your spellbook|r")
             end
-            P("|cffffd100" .. line .. "|r – " .. table.concat(parts, " · "))
+            P("|cffffd100" .. line .. "|r: " .. table.concat(parts, ". ") .. ".")
         end
     end
 end
@@ -903,21 +904,21 @@ function ns.AddRebuff(text)
     text = tostring(text or ""):match("^%s*(.-)%s*$")
     if text == "" then return false end
     local byID, id = SpellFromID(text)
-    if byID == false then ns.Print("No spell with the ID " .. id .. " in this game.") return false end
+    if byID == false then ns.Print("This game has no spell with the ID " .. id .. ".") return false end
     if byID then text = byID end
     local list = ns.RebuffList()
     local w, base = ns.WeaponLineFor(list, text)
+    for _, l in ipairs(list) do if l:lower() == (w or text):lower() then return false end end   -- (before the pick: a line already there stays as it was)
     if w then
         ns.Print("|cffffd100" .. text .. "|r goes on a weapon, so it's added for your |cffffd100" .. (w:find("^Off") and "off hand" or "main hand")
-            .. "|r with " .. base .. " first. Right-click the icon to pick another.")
+            .. "|r. A click on the icon puts " .. base .. " on, and a right-click picks another.")
         ns.RebuffPick(w, base)
         text = w
     end
-    for _, l in ipairs(list) do if l:lower() == text:lower() then return false end end
     list[#list + 1] = text
     local known = WeaponLine(text) ~= nil
     for _, n in ipairs(Names(text)) do if Known(n) then known = true end end
-    ns.Print("Rebuff icon: |cffffd100" .. text .. "|r added." .. (known and "" or " |cffff8040It's not in your spellbook yet, so it shows once you know it.|r"))
+    ns.Print("Added |cffffd100" .. text .. "|r to your rebuff icons." .. (known and "" or " |cffff8040It's not in your spellbook yet, so it shows once you know it.|r"))
     haveGen = nil
     ns.Safe("rebuff icons", ns.RefreshRebuff)
     return true
@@ -940,7 +941,7 @@ function ns.RebuffMerge(a, b)
     list[ia] = merged
     table.remove(list, ib)
     haveGen = nil
-    ns.Print("Either one: |cffffd100" .. merged .. "|r – any of them counts. Right-click the icon to pick which a click casts.")
+    ns.Print("|cffffd100" .. merged .. "|r is now one icon, and any of them counts. Right-click it to pick which one a click casts.")
     ns.Safe("rebuff icons", ns.RefreshRebuff)
     return true
 end

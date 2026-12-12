@@ -106,7 +106,7 @@ function M.Free(b, kept)
         local d = db()
         d.mapFree = type(d.mapFree) == "table" and d.mapFree or {}
         d.mapFree[Name(b) or "?"] = true
-        ns.Print("Minimap buttons: " .. M.Label(b) .. " back on the minimap – Shift-drag it onto WatchX's button to put it in again.")
+        ns.Print("That button is back on the minimap. Shift-drag it onto WatchX's button to put it in again.")
     end
     M.Layout()
 end
@@ -417,7 +417,7 @@ function M.Toggle()
     local p = M.Panel()
     if p:IsShown() then p:Hide() return end
     M.Layout()
-    if #M.list == 0 then ns.Print("Minimap buttons: none to gather.") return end
+    if #M.list == 0 then ns.Print("There are no minimap buttons to gather.") return end
     M.Place()
     p:Show()
 end

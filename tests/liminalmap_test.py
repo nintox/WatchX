@@ -99,7 +99,7 @@ check(ev('OPENED') == 1 and not ev('WorldMapFrame:IsShown()') and "after the fig
 ex('CHATLINES = {}; L.Command("map")')
 check(ev('OPENED') == 2 and ev('PINS[1] ~= nil'), "/wx liminal map: the same")
 ex('PARTY = {}; fire("GROUP_ROSTER_UPDATE"); CHATLINES = {}; L.Command("map")')
-check(ev('(function() for _, l in ipairs(CHATLINES) do if tostring(l):find("nobody you asked", 1, true) then return true end end end)()'), "…nobody in your group: says so")
+check(ev('(function() for _, l in ipairs(CHATLINES) do if tostring(l):find("Nobody you asked", 1, true) then return true end end end)()'), "…nobody in your group: says so")
 check(ev('not rowOf("Anna").map:IsShown()'), "…out of the group: no Map on her row")
 
 # What's new, README

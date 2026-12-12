@@ -26,22 +26,22 @@ C_AddOnProfiler = {
 function mem() SAID = {} SlashCmdList.WATCHX("mem") return said() end
 ''')
 out = ev('mem()')
-check("The game's measure since login: " in out and "no stutter measured" in out, "no stutter yet: said so")
+check("By the game's own measure since login, " in out and "no stutter measured" in out, "no stutter yet: said so")
 ex('APP, ALL = 12, 0')
 out = ev('mem()')
-check("12|r stutters" in out and "not WatchX, not addons" in out, "stutters, no addon over 10 ms: the game itself")
+check("12|r stutters" in out and "Not WatchX and not addons" in out, "stutters, no addon over 10 ms: the game itself")
 ex('ALL = 7')
 out = ev('mem()')
-check("not WatchX|r – another addon" in out, "stutters, addons over 10 ms but not WatchX: another addon")
+check("Not WatchX.|r It's another addon" in out, "stutters, addons over 10 ms but not WatchX: another addon")
 ex('WX = 2')
 out = ev('mem()')
-check("WatchX may be in it" in out and "longest 3.2 ms" in out, "WatchX over 10 ms: may be in it, its longest")
+check("WatchX may be in it" in out and "its longest 3.2 ms" in out, "WatchX over 10 ms: may be in it, its longest")
 ex('SAID = {} SlashCmdList.WATCHX("mem reset")')
 out = ev('mem()')
-check("since /wx mem reset: |cffffd1000|r stutters" in out and "no stutter measured" in out, "/wx mem reset: counted from then")
+check("since /wx mem reset, you had |cffffd1000|r stutters" in out and "no stutter measured" in out, "/wx mem reset: counted from then")
 ex('APP = 15')
 out = ev('mem()')
-check("3|r stutters" in out and "not WatchX" in out and "WatchX may" not in out, "…3 more since: not WatchX")
+check("3|r stutters" in out and "Not WatchX" in out and "WatchX may" not in out, "…3 more since: not WatchX")
 # the heaviest addons lately: an addon in parts counted as one (its parts summed, its longest), the game's own left out,
 # one not loaded left out, heaviest first
 ex('''
@@ -58,15 +58,14 @@ C_AddOnProfiler.GetAddOnMetric = function(name, m)
 end
 ''')
 out = ev('mem()')
-line = [l for l in out.split("\n") if "Heaviest addons" in l]
-line = line[0] if line else ""
-check("ClassicUIForever ×3 |cffffd1000.60 ms|r (longest 7.0 ms)" in line, "heaviest: an addon in parts as one – summed, its longest (" + line + ")")
-rest = line.split("8.3 ms)|r: ")[-1]
-check(rest.find("ClassicUIForever") == 0 < rest.find("WatchX") < rest.find("Light"), "…heaviest first (" + rest + ")")
+line = out.split("8.3 ms)|r:")[-1] if "Heaviest addons" in out else ""   # (the heading, then one line each)
+rows = [l for l in line.split("\n") if " takes " in l]
+check("ClassicUIForever (3 parts) takes |cffffd1000.60 ms|r a frame, 7.0 ms at most." in line, "heaviest: an addon in parts as one – summed, its longest (" + line + ")")
+check(len(rows) == 3 and "ClassicUIForever" in rows[0] and "  WatchX takes" in rows[1] and "Light" in rows[2], "…heaviest first (" + " / ".join(rows) + ")")
 check("Blizzard_" not in line and "Off" not in line, "…the game's own and one not loaded left out")
 ex('C_AddOnProfiler = nil; tick(1)')
 out = ev('mem()')
-check("The game's measure" not in out and "CPU (WatchX's own clock)" in out, "a game without it: WatchX's own clock only")
+check("By the game's own measure" not in out and "By its own clock, WatchX used" in out, "a game without it: WatchX's own clock only")
 
 errs = errors(ev)
 check(not errs, "no Lua errors " + str(errs))

@@ -1467,9 +1467,9 @@ function P.Report(g, readyBefore)
     if (g.rp or 0) > 0 then parts[#parts + 1] = "+" .. Num(g.rp) .. " RP" end
     local _, out = P.Now()
     local left = ""
-    if out.games == 0 then left = " Your goals: nothing left to farm."
-    elseif out.games then left = " Your goals: " .. out.games .. (out.games == 1 and " battleground" or " battlegrounds") .. " left." end
-    ns.Print((g.bg or "Battleground") .. (g.won and " won" or " lost") .. (#parts > 0 and (": " .. table.concat(parts, " · ")) or "")
+    if out.games == 0 then left = " Nothing is left to farm for your goals."
+    elseif out.games then left = " " .. out.games .. (out.games == 1 and " battleground" or " battlegrounds") .. " left for your goals." end
+    ns.Print((g.won and "You won " or "You lost ") .. (g.bg or "a battleground") .. (#parts > 0 and (" and got " .. JoinAnd(parts)) or "")
         .. "." .. left)
     local was, new = {}, {}
     for _, id in ipairs(readyBefore or {}) do was[id] = true end
@@ -1478,7 +1478,7 @@ function P.Report(g, readyBefore)
             if r.on and r.tone == "ready" and not was[r.row.id] then new[#new + 1] = P.RowLink(r.row) end
         end
     end
-    if #new > 0 then ns.Print("|cff40ff40Ready to buy:|r " .. table.concat(new, ", ") .. "  |cff999999(/wx plan)|r") end
+    if #new > 0 then ns.Print("|cff40ff40Ready to buy:|r " .. table.concat(new, ", ") .. ". |cff999999Open the planner with /wx plan.|r") end
 end
 
 local events = { "PLAYER_ENTERING_WORLD", "CURRENCY_DISPLAY_UPDATE", "BAG_UPDATE_DELAYED", "UPDATE_FACTION",
@@ -1516,20 +1516,22 @@ function ns.PlanCommand(rest)
         local n = tonumber(arg)
         if n then
             P.SetWeek(n)
-            ns.Print("PvP planner: the season's week is now " .. P.Week() .. " – it moves on by itself at the weekly reset.")
+            ns.Print("Your PvP season week is now " .. P.Week() .. ". It moves on by itself at each weekly reset.")
             P.Refresh()
         else
-            ns.Print("PvP planner: " .. WeekText({ week = P.Week() }):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
-                .. "  ·  /wx plan week 5 – set it")
+            local w, s = P.Week(), Season()
+            ns.Print(w and ("It's week " .. w .. (w <= #WEEK_CAP and (" of " .. #WEEK_CAP) or "") .. (s and (" in PvP season " .. s) or " in the PvP season") .. ".")
+                or "Your PvP season week isn't set yet.")
+            ns.Print("Set it with /wx plan week 5, using your own week's number.")
         end
     elseif word == "reset" then
         Store().games = {}
-        ns.Print("PvP planner: your battlegrounds forgotten – the averages start again from the next one.")
+        ns.Print("Your battlegrounds are forgotten. The averages start again from the next one.")
         P.Refresh()
     elseif word == "bar" then
         local d = db()
         d.planBar = d.planBar == false
-        ns.Print("PvP planner bar: " .. (d.planBar and "on" or "off"))
+        ns.Print("The PvP planner bar is " .. (d.planBar and "on" or "off") .. ".")
         P.RefreshBar()
     elseif word == "why" then
         local honor, cap = P.Honor()
@@ -1537,20 +1539,22 @@ function ns.PlanCommand(rest)
         local m = P.Marks()
         local avg = P.Averages()
         local nr = C_DateAndTime and Plain(Call(C_DateAndTime.GetSecondsUntilWeeklyReset))
-        ns.Print("PvP planner – what the game says:")
-        ns.Print("  Honor: " .. (honor and (Num(honor) .. " / " .. Num(cap)) or "not read (currency " .. HONOR_ID .. ")"))
-        ns.Print("  Rank: " .. (rank and (rank .. " · " .. Num(earned) .. " / " .. Num(need) .. " RP") or "not read (renown " .. RANK_FACTION .. ")"))
-        ns.Print("  Marks: WSG " .. m.WSG .. " · AB " .. m.AB .. " · AV " .. m.AV .. " · DI " .. m.DI)
-        ns.Print("  Season " .. tostring(Season() or "?") .. " · week " .. tostring(P.Week() or "not set") .. " · weekly reset in "
-            .. (nr and (math.floor(nr / 3600) .. " h") or "?"))
-        ns.Print("  Battlegrounds learned from: " .. avg.n .. (Store().cur and " · in one now" or ""))
+        ns.Print("What the game tells the PvP planner:")
+        ns.Print(honor and ("  You have " .. Num(honor) .. " Honor, and the cap is " .. Num(cap) .. ".")
+            or ("  Your Honor couldn't be read (currency " .. HONOR_ID .. ")."))
+        ns.Print(rank and ("  Rank " .. rank .. ", with " .. Num(earned) .. " of " .. Num(need) .. " RP into it.")
+            or ("  Your rank couldn't be read (renown " .. RANK_FACTION .. ")."))
+        ns.Print("  Marks in your bags and bank: WSG " .. m.WSG .. ", AB " .. m.AB .. ", AV " .. m.AV .. ", DI " .. m.DI .. ".")
+        ns.Print("  Season " .. tostring(Season() or "?") .. ", week " .. tostring(P.Week() or "not set") .. ". The weekly reset comes in "
+            .. (nr and (math.floor(nr / 3600) .. " h") or "?") .. ".")
+        ns.Print("  Learned from " .. avg.n .. " battlegrounds" .. (Store().cur and ", and you're in one now." or "."))
         local MF = C_MajorFactions
         local info = MF and (Call(MF.GetMajorFactionProgressionInfo, RANK_FACTION) or Call(MF.GetMajorFactionData, RANK_FACTION))
         if type(info) == "table" then
             local keys = {}
             for k, v in pairs(info) do if type(v) ~= "table" and type(v) ~= "function" then keys[#keys + 1] = tostring(k) .. "=" .. tostring(Plain(v)) end end
             table.sort(keys)
-            ns.Print("  |cff999999renown: " .. table.concat(keys, ", ") .. "|r")
+            ns.Print("  |cff999999The rank's renown data: " .. table.concat(keys, ", ") .. ".|r")
         end
     else
         P.Toggle()

@@ -173,7 +173,7 @@ ex('WorldMapFrame:Hide()')
 check(ev('WatchXWhoList:IsShown()'), "(the list stays open with the map closed – the game hides it with the map)")
 # /wx online
 ex('CHATLINES = {}; SlashCmdList.WATCHX("online")')
-check(ev('said("Online with WatchX: 5 in your guild · 2 friends")') and ev('said("Bram")') and ev('said("Orgrimmar")')
+check(ev('said("5 in your guild and 2 friends are online with WatchX")') and ev('said("Bram")') and ev('said("Orgrimmar")')
       and ev('said("2 online without it")') and not ev('said("Plain")'), "/wx online: the list in the chat (without WatchX: a count)")
 # off
 ex('WorldMapFrame:Show(); NS.SetWhoButton(false); tick(0.5, 0.1)')

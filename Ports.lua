@@ -320,12 +320,12 @@ function Dropped()
 end
 -- open (by the button, else at the mouse) or close it
 function ns.TogglePorts(from)
-    if not Mage() then ns.Print("Teleports & portals: for a mage.") return end
+    if not Mage() then ns.Print("The teleports and portals menu is only for mages.") return end
     if menu and menu:IsShown() then
         if not InCombatLockdown() then menu:Hide() end
         return
     end
-    if InCombatLockdown() then ns.Print("Teleports & portals: after the fight.") return end
+    if InCombatLockdown() then ns.Print("The teleports and portals menu can't open in a fight. Try again after it.") return end
     if GetTime() - closedAt < 0.4 then return end   -- (a macro's click just closed it)
     if not menu then BuildMenu() end
     local s = Spells()
@@ -515,9 +515,9 @@ function ns.PortsMove(on)
 end
 -- /wx ports macro: a macro for your bars ("WX Ports": /click WatchXPorts), on your cursor to drop on one
 function ns.PortsMacro()
-    if InCombatLockdown() then ns.Print("Teleports & portals: make the macro after the fight.") return end
+    if InCombatLockdown() then ns.Print("Macros can't be made in a fight. Try /wx ports macro again after it.") return end
     if not (CreateMacro and GetMacroIndexByName) then
-        ns.Print("Make a macro yourself (Esc > Macros) with this in it: /click WatchXPorts") return
+        ns.Print("Make a macro yourself (Esc > Macros) with the line /click WatchXPorts in it.") return
     end
     local idx = GetMacroIndexByName("WX Ports")
     if not idx or idx == 0 then
@@ -527,12 +527,12 @@ function ns.PortsMacro()
             "/click WatchXPorts", true)
         idx = ok and tonumber(r)
         if not idx or idx == 0 then
-            ns.Print("Couldn't make the macro (your character's macros full?) – make one yourself with: /click WatchXPorts")
+            ns.Print("Couldn't make the macro. Your character's macros may be full. Make one yourself (Esc > Macros) with the line /click WatchXPorts in it.")
             return
         end
     end
     if PickupMacro then pcall(PickupMacro, idx) end
-    ns.Print("The macro \"WX Ports\" is on your mouse – drop it on one of your bars (it's under Esc > Macros too).")
+    ns.Print("The macro \"WX Ports\" is on your mouse. Drop it on one of your bars (it's under Esc > Macros too).")
 end
 local ev = CreateFrame("Frame")
 for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "SPELLS_CHANGED", "LEARNED_SPELL_IN_TAB", "PLAYER_REGEN_DISABLED", "BAG_UPDATE_DELAYED" }) do

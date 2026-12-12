@@ -244,7 +244,7 @@ CHATLINES = {}
 local id = {} SECRET[id] = true
 fire("UNIT_SPELLCAST_SUCCEEDED", "nameplate30", "Cast-30", id); tick(0.2); gone("nameplate30"); tick(2, 0.1)
 ''')
-check(ev('card()') == "" and not ev('said("Stealthed")') and ev('NS.nearby["Moo-Vin"].stealth') is None,
+check(ev('card()') == "" and not ev('said("Stealth!")') and ev('NS.nearby["Moo-Vin"].stealth') is None,
       "a moonkin's plate gone after a hidden cast (his shift): no Prowl – no card, no line, no STEALTH in the list")
 ex('hide(); tick(10)')
 # a druid in caster form (no form seen): the same
@@ -254,7 +254,7 @@ CHATLINES = {}
 local id = {} SECRET[id] = true
 fire("UNIT_SPELLCAST_SUCCEEDED", "nameplate34", "Cast-34", id); tick(0.2); gone("nameplate34"); tick(2, 0.1)
 ''')
-check(ev('card()') == "" and not ev('said("Stealthed")'), "a druid in no form seen (caster form): no Prowl guessed")
+check(ev('card()') == "" and not ev('said("Stealth!")'), "a druid in no form seen (caster form): no Prowl guessed")
 ex('hide(); tick(10)')
 # in Cat Form: a hidden cast and his plate gone (and not back): Prowl guessed
 ex(r'''
@@ -275,7 +275,7 @@ fire("UNIT_SPELLCAST_SUCCEEDED", "nameplate32", "Cast-32", id); tick(0.2)
 fire("NAME_PLATE_UNIT_REMOVED", "nameplate32"); ENEMY["nameplate32"] = nil; tick(1, 0.1)
 plate("nameplate33", "Shift", "Er", "DRUID"); fire("NAME_PLATE_UNIT_ADDED", "nameplate33"); tick(1.5, 0.1)
 ''')
-check(ev('card()') == "" and not ev('said("Stealthed")'), "a cat druid's plate back a second later (a shift): no card, no line")
+check(ev('card()') == "" and not ev('said("Stealth!")'), "a cat druid's plate back a second later (a shift): no card, no line")
 ex('gone("nameplate33"); hide(); tick(10)')
 
 # normal: no guessing – a rogue's plate gone right after a hidden cast is no stealth card; a named one is
@@ -301,7 +301,7 @@ ex('tick(3.6)')
 check(ev('card()').startswith("Stealthed"), "then stealth")
 said = "\n".join(str(ev('CHATLINES[%d]' % i)) for i in range(max(1, int(ev('#CHATLINES')) - 3), int(ev('#CHATLINES')) + 1))
 print("    " + said.replace("\n", "\n    "))
-check("This session:" in said and "by their buff" in said and "Casts the game told of" in said, "/wx cards: what was seen this session, and the casts the game told of")
+check("This session:" in said and "by their buff" in said and "casts around you" in said, "/wx cards: what was seen this session, and the casts the game told of")
 
 err = errors(ev)
 check(not err, "no Lua errors" + ("" if not err else ": " + str(err)))

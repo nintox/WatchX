@@ -292,7 +292,7 @@ check(ev('last("out").icon') == 135812, "alone: a tick with your DoT's icon")
 # /wx flow why: the next hits, and why shown or not
 ex('GROUP = true; CHATLINES = {}; SlashCmdList.WATCHX("flow why"); hit("target", "WOUND", "", 41, 4); hit("target", "WOUND", "", 300, 16)')
 said = " / ".join(str(l) for l in ev('CHATLINES').values())
-check("your DoT on it" in said and "not shown" in said and "frost" in said, "/wx flow why: each hit and why – " + said[-200:])
+check("your DoT on it" in said and "Not shown" in said and "frost" in said, "/wx flow why: each hit and why – " + said[-200:])
 ex('CHATLINES = {}; SlashCmdList.WATCHX("flow why"); tick(31, 1)')
 check("no hit on your target" in " ".join(str(l) for l in ev('CHATLINES').values()), "…nothing heard in 30 s: said")
 ex('GROUP = false; TAURA = {}; fire("PLAYER_TARGET_CHANGED")')
@@ -551,7 +551,7 @@ for i = 1, 3 do tick(3); fire("UNIT_HEALTH", "player"); tick(0.5); fire("UNIT_HE
 check(ev('#LOG') == ev('n') + 3 and txt("in") == "+61" and ev('last("in").icon') == 133950,
       "health hidden by the game: +61 a tick from the food's words – once a tick, not on its regen between (%d)" % (ev('#LOG') - ev('n')))
 ex('CHATLINES = {}; NS.Flow.why = 3; tick(3); fire("UNIT_HEALTH", "player")')
-check(any("hidden by the game" in str(l) for l in ev('CHATLINES').values()), "/wx flow why: says so for an eating tick")
+check(any("the game hides your health" in str(l) for l in ev('CHATLINES').values()), "/wx flow why: says so for an eating tick")
 ex('NS.Flow.why = nil; EAT = nil; UnitHealth = function(u) return HPV end; NS.EatingTicks = nil')
 
 # crits: bigger, in and out; the sizes your own

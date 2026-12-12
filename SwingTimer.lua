@@ -537,11 +537,13 @@ ns.SwingBlizzBar = BlizzBar
 local function NoteText(r)
     local e, a, b, c = r[2], r[3], r[4], r[5]
     if e == "PLAYER_SWING" then
-        return ("%.1f  SWING  %s s  %s"):format(r[1] % 1000, tostring(a or "hidden"), tostring(b or "hidden"))
+        return ("%.1f  SWING, %s, %s."):format(r[1] % 1000,
+            b == 0 and "main hand" or b == 1 and "off hand" or b == 2 and "ranged" or ("hand " .. tostring(b or "hidden")),
+            (a ~= nil and a ~= "hidden") and ("the next in " .. tostring(a) .. " s") or "the time hidden")
     end
     local id = c ~= nil and c or ""
     return ("%.1f  %s"):format(r[1] % 1000, e:gsub("^UNIT_SPELLCAST_", ""):gsub("^PLAYER_", "")
-        .. (id ~= "" and ("  " .. tostring(id) .. " " .. (type(c) == "number" and SpellName(c) or "")) or ""))
+        .. (id ~= "" and (", " .. tostring(id) .. (type(c) == "number" and (" " .. tostring(SpellName(c) or "")) or "")) or "") .. ".")
 end
 -- /wx swing why: what the game told the timer lately
 function ns.SwingWhy()
@@ -549,17 +551,17 @@ function ns.SwingWhy()
     local function plain(v) return v == nil and "none" or (issecretvalue and issecretvalue(v)) and "hidden" or tostring(v) end
     local okA, mh, oh = pcall(UnitAttackSpeed, "player")
     local okR, r = pcall(UnitRangedDamage, "player")
-    P(("Swing timer: %s · wand timer: %s"):format(SwingOn() and "on" or "|cffff6060off|r", WandOn() and "on" or "|cffff6060off|r"))
-    P(("Speed now: main hand %s, off hand %s, ranged %s  (kept: %s / %s / %s)"):format(okA and plain(mh) or "?",
+    P(("Swing timer is %s and Wand timer is %s."):format(SwingOn() and "on" or "|cffff6060off|r", WandOn() and "on" or "|cffff6060off|r"))
+    P(("Speeds now: main hand %s, off hand %s, ranged %s. The last ones read plainly: %s, %s and %s."):format(okA and plain(mh) or "?",
         okA and plain(oh) or "?", okR and plain(r) or "?", tostring(known.mh), tostring(known.oh), tostring(known.r)))
-    P(("Weapons' own speed: main hand %s, off hand %s"):format(tostring(WeaponSpeed(16)), tostring(WeaponSpeed(17))))
-    P(("Attacking: %s · shooting: %s"):format(tostring(autoOn), tostring(Repeating())))
-    P(("The game's swings (exact): melee %s, ranged %s · its own swing bar: %s"):format(
+    P(("Your weapons' own speed: main hand %s, off hand %s."):format(tostring(WeaponSpeed(16)), tostring(WeaponSpeed(17))))
+    P(("You're %s and %s."):format(autoOn and "attacking" or "not attacking", Repeating() and "shooting" or "not shooting"))
+    P(("Exact swings from the game: melee %s, ranged %s. The game's own swing bar (showSwingTimer) is %s."):format(
         native.melee and "|cff40ff40yes|r" or "not yet", native.ranged and "|cff40ff40yes|r" or "not yet",
         tostring(GetCVar and GetCVar("showSwingTimer") or "none")))
-    P("Lately (newest first):")
+    P("Lately, newest first:")
     for i = 0, #log - 1 do P("  " .. NoteText(log[(logAt - 1 - i) % #log + 1])) end
-    if #log == 0 then P("  nothing yet – attack or shoot something, then /wx swing why") end
+    if #log == 0 then P("  Nothing yet. Attack or shoot something, then type /wx swing why again.") end
 end
 
 -- the look: your size, colours, texts – on every bar (a running one carries on)
@@ -826,7 +828,7 @@ function ns.SwingDemo()
     StartSwing()
     Shot("Wand")
     local shots = C_Timer.NewTicker(1.6, function() if demo and demo.token == token then Shot("Wand") end end)
-    ns.Print("Swing & wand timer: a 12 s test with main hand 2.6 s, off hand 1.9 s and wand 1.6 s. Use Unlock bars to move it.")
+    ns.Print("The swing and wand timer runs a 12 s test with main hand 2.6 s, off hand 1.9 s and wand 1.6 s. Use Unlock bars to move it.")
     C_Timer.After(12, function()
         shots:Cancel()
         if not (demo and demo.token == token) then return end

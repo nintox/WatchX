@@ -83,7 +83,7 @@ check(ev('#%s.list' % S) == 0 and not ev('WatchXSell and WatchXSell:IsShown()'),
 
 # 3) /wx sell: on; a price; a request from a channel: listed, invited, whispered the price and where you are
 ex('NS.db.sellPrice = 10000; CHATLINES = {}; SlashCmdList.WATCHX("sell")')
-check(ev('%s.on' % S) and ev('said("Portal seller: |cff40ff40on|r")') and ev('said("Stormwind, Ironforge")'), "/wx sell: on – says which portals you know")
+check(ev('%s.on' % S) and ev('said("The portal seller is |cff40ff40on|r")') and ev('said("Stormwind, Ironforge")'), "/wx sell: on – says which portals you know")
 check(ev('WatchXSell:IsShown()'), "…the panel")
 ex('hear("WTB port to IF")')
 check(ev('#%s.list' % S) == 1 and ev('row(1) ~= nil') and "Ironforge" in str(ev('row(1).name:GetText()')), "a request: listed – Kari › Ironforge")
@@ -139,7 +139,7 @@ check(ev('#%s.list' % S) == 0 and ev('WatchXSell.empty:IsShown()'), "not heard f
 
 # 9) test mode: nothing sent, said in your chat
 ex('NS.db.sellTest = true; CHATLINES = {}; hear("need a port to stormwind", "Tess-Ting")')
-check(len(list(ev('wto("Tess-Ting")').values())) == 0 and ev('#INVITES') == 2 and ev('said("[test – not sent]")') and ev('said("Portal to Stormwind")'),
+check(len(list(ev('wto("Tess-Ting")').values())) == 0 and ev('#INVITES') == 2 and ev('said("In test mode nothing is sent.")') and ev('said("Portal to Stormwind")'),
       "test mode: nothing sent – what would be, in your chat")
 check("TEST" in str(ev('WatchXSell.title:GetText()')), "…TEST in the panel's title")
 ex('NS.db.sellTest = nil')

@@ -117,7 +117,7 @@ check(ev('#sent("P")') == 1, "out again: your spot goes at once")
 # 9) /wx guild: who's sharing
 ex('hear("P\\t1429\\t4000\\t6000\\tWARRIOR\\t40\\tabcdef"); CHATLINES = {}; SlashCmdList.WATCHX("guild")')
 said = " ".join(str(v) for v in ev('CHATLINES').values())
-check("1 sharing" in said and "Bram Stone" in said and "Elwynn Forest" in said, "/wx guild: who shares, and where")
+check("1 guild member shares" in said and "Bram Stone" in said and "Elwynn Forest" in said, "/wx guild: who shares, and where")
 
 # 10) the settings page lists them
 ex('NS.OpenWindow("guildmap"); tick(0.3, 0.1)')
@@ -139,7 +139,7 @@ ex('hear("P\\t1429\\t4200\\t6000\\tWARRIOR\\t40\\tabcdef")')
 check(ev('PINS["Bram-Stone"] ~= nil') and abs(ev('PINS["Bram-Stone"].x') - 0.42) < 1e-9, "…and you still see theirs")
 ex('CHATLINES = {}; SlashCmdList.WATCHX("guild")')
 said = " ".join(str(v) for v in ev('CHATLINES').values())
-check("you: hidden" in said, "/wx guild: says you're hidden")
+check("You're hidden" in said, "/wx guild: says you're hidden")
 ex('CHATLINES = {}; SlashCmdList.WATCHX("guild show"); tick(0.5, 0.5)')
 check(ev('NS.db.guildShare') == True and str(ev('lastP()')).startswith("P\t1424\t2500\t5000"), "/wx guild show: your spot goes at once")
 ex('SENT = {}; SlashCmdList.WATCHX("guild hide")')

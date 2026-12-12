@@ -795,7 +795,7 @@ ex('WatchXWhispersInput:ClearFocus(); FOCUS = nil; WatchXWhispers:Show(); W.sel 
 check(ev('WatchXWhispers:IsShown()') and ev('W.sel') == "Lin-Frost" and ev('FOCUS == WatchXWhispersInput'), "…the window open on another: Lin's, the line ready")
 ex('WatchXWhispersInput:ClearFocus(); FOCUS = nil; CHATLINES = {}; local lw = W.LastWriter; W.LastWriter = function() return nil end; R1 = W.Reply(); W.LastWriter = lw')
 said = " ".join(str(v) for v in ev('CHATLINES').values()) if ev('CHATLINES') else ""
-check(ev('R1') is False and "no one has written to you yet" in said and ev('FOCUS') is None, "…no one has written to you yet: said")
+check(ev('R1') is False and "No one has written to you yet" in said and ev('FOCUS') is None, "…no one has written to you yet: said")
 ex('BINDS["R"] = "REPLY"; GetBindingText = function(a) return a == "MOVEFORWARD" and "Move Forward" or a == "REPLY" and "Reply to a whisper" or a end')
 ex('local kb = WatchXWhispersOptions.reply; kb:GetScript("OnClick")(kb, "LeftButton"); kb:GetScript("OnKeyDown")(kb, "R")')
 check(ev('BINDS["R"]') == "REPLY" and "R again?" in str(ev('WatchXWhispersOptions.reply:GetText()')), "Settings > Chat: Reply key – R (the game's reply): again?")

@@ -29,7 +29,7 @@ check(ev('#PULSES') == 0, "…nothing before it's ready (no 30 s warning unless 
 ex('tick(21, 1)')
 check(ev('#PULSES') == 1 and ev('PULSES[1].name') == "Earthstrike" and ev('PULSES[1].icon') == "icon101",
       "…ready: its icon mid-screen, its name – " + str(ev('PULSES[1] and PULSES[1].name')))
-check(not ev('said("Ready:")'), "…no chat line unless ticked")
+check(not ev('said("is |cff40ff40ready")'), "…no chat line unless ticked")
 ex('CD[101] = nil; fire("BAG_UPDATE_COOLDOWN")')
 check(ev('NS.Gear.ready[13] == nil'), "…and nothing waited for after")
 
@@ -38,9 +38,9 @@ ex('NS.db.gearReadySoon = true; NS.db.gearReadyChat = true; PULSES = {}; CHATLIN
 ex('CD[101] = { GetTime(), 120 }; fire("BAG_UPDATE_COOLDOWN"); tick(91, 1)')
 check(ev('#PULSES') == 1 and "30 s" in str(ev('PULSES[1].name')) and "Earthstrike" in str(ev('PULSES[1].name')),
       "30 s before ticked: its icon 30 s before, \"30 s\" with its name – " + str(ev('PULSES[1] and PULSES[1].name')))
-check(ev('said("In 30 s:")'), "…and a line in chat")
+check(ev('said("is ready |cffffd100in 30 s")'), "…and a line in chat")
 ex('tick(30, 1)')
-check(ev('#PULSES') == 2 and ev('PULSES[2].name') == "Earthstrike" and ev('said("Ready:")'), "…then ready: its icon, and Ready: in chat")
+check(ev('#PULSES') == 2 and ev('PULSES[2].name') == "Earthstrike" and ev('said("is |cff40ff40ready")'), "…then ready: its icon, and \"is ready\" in chat")
 ex('CD[101] = nil; fire("BAG_UPDATE_COOLDOWN"); NS.db.gearReadySoon = nil; NS.db.gearReadyChat = nil; PULSES = {}')
 
 # 3) the 30 s after you put one on: nothing

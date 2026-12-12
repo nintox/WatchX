@@ -220,8 +220,8 @@ function S.SlotSpell(slot)
         end
         -- the id says another spell (or rank) than the button shows: what it shows counts
         local real = FromBook(Base(shown, srank), srank)
-        S.misread[slot] = ("the game's id says %s %s, its tooltip %s %s%s"):format(name or "?", rank and ("Rank " .. rank) or "",
-            shown, srank and ("Rank " .. srank) or "", real and "" or " (not in your spellbook: left out)")
+        S.misread[slot] = ("the game's id says %s%s but its tooltip shows %s%s%s"):format(name or "?", rank and (" Rank " .. rank) or "",
+            shown, srank and (" Rank " .. srank) or "", real and "" or ", which isn't in your spellbook, so it's left out")
         return real
     end
     local o = Call(C_Spell and C_Spell.GetOverrideSpell, id) or Call(FindSpellOverrideByID, id)
@@ -335,15 +335,15 @@ local function Remove(e)
     if #current == 0 then if win then win:Hide() end else S.Fill() end
 end
 local function Yes(e)
-    if Fight() then Say("Spell ranks: after the fight.") return end
+    if Fight() then Say("Your buttons can't change in a fight. Try again after the fight.") return end
     local n = S.Update(e)
-    if n > 0 then Say(("%s: %s on %d button%s."):format(e.name, RankText(e.newRank), n, n == 1 and "" or "s"))
-    else Say(("%s: the button%s changed meanwhile – nothing done."):format(e.name, #e.slots == 1 and "" or "s")) end
+    if n > 0 then Say(("%s %s is on %d button%s now."):format(e.name, RankText(e.newRank), n, n == 1 and "" or "s"))
+    else Say(("Nothing changed for %s. Its button%s changed in the meantime."):format(e.name, #e.slots == 1 and "" or "s")) end
     Remove(e)
 end
 local function No(e)
     S.Kept()[e.id] = true
-    Say(("%s %s stays – WatchX won't ask about it again |cffaaaaaa(Settings > Spell ranks)|r."):format(e.name, RankText(e.rank)))
+    Say(("%s %s stays, and WatchX won't ask about it again. |cffaaaaaaYou can undo that in Settings > Spell ranks.|r"):format(e.name, RankText(e.rank)))
     Remove(e)
     if ns.RefreshRankPage then ns.RefreshRankPage() end
 end
@@ -427,10 +427,10 @@ local function Build()
     f.note:SetJustifyH("LEFT")
     f.note:SetText("A lower rank you keep next to the highest (a Frostbolt rank 1 for its slow) is left alone.")
     f.all = K.Button(f, "Update all", 110, 24, function()
-        if Fight() then Say("Spell ranks: after the fight.") return end
+        if Fight() then Say("Your buttons can't change in a fight. Try again after the fight.") return end
         local n = 0
         for _, e in ipairs(current) do n = n + S.Update(e) end
-        Say(n > 0 and (n .. " button" .. (n == 1 and "" or "s") .. " now have your highest rank.") or "Nothing to change – the buttons changed meanwhile.")
+        Say(n > 0 and (n .. (n == 1 and " button now has" or " buttons now have") .. " your highest rank.") or "Nothing changed. The buttons changed in the meantime.")
         wipe(current)
         f:Hide()
     end)
@@ -471,7 +471,7 @@ local function Show(list, force)
     current = list or {}
     if #current == 0 then
         if win and win:IsShown() then win:Hide() end
-        if force == "manual" then Say("Spell ranks: every spell on your bars has the highest rank you know (or one you keep on purpose).") end
+        if force == "manual" then Say("Every spell on your bars has the highest rank you know, or one you keep on purpose.") end
         return
     end
     local new = false
@@ -573,27 +573,29 @@ function S.Command(rest)
             table.sort(names)
             local n = 0
             for _ in pairs(best) do n = n + 1 end
-            Say("Spell ranks: " .. n .. " spells with ranks in your spellbook, " .. #names .. " of them on your bars"
-                .. (On() and "" or " |cffff6060(switched off: Settings > Spell ranks)|r"))
+            Say("Your spellbook has " .. n .. " spells with ranks, and " .. #names .. " of them are on your bars."
+                .. (On() and "" or " |cffff6060New spell ranks is off. Turn it on in Settings > Spell ranks.|r"))
             for _, name in ipairs(names) do
                 local ranks, b = found[name], best[name]
                 local have = {}
                 for r in pairs(ranks) do have[#have + 1] = r end
                 table.sort(have)
                 local why
-                if by[name] then why = "|cffffd100offer " .. RankText(by[name].rank) .. " › " .. by[name].newRank .. "|r"
-                elseif ranks[b.rank] then why = "|cff40ff40highest on your bars|r" .. (#have > 1 and " (lower ones on purpose)" or "")
+                if by[name] then why = "|cffffd100WatchX offers " .. RankText(by[name].newRank) .. " for " .. RankText(by[name].rank) .. ".|r"
+                elseif ranks[b.rank] then why = "|cff40ff40The highest is on your bars.|r" .. (#have > 1 and " Lower ones there are on purpose." or "")
                 else
                     local top = have[#have]
-                    why = (ranks[top] and kept[ranks[top].id]) and "|cffaaaaaayou said no|r" or "|cffaaaaaa–|r"
+                    why = (ranks[top] and kept[ranks[top].id]) and "|cffaaaaaaYou said no to the new rank.|r" or "|cffaaaaaaNothing is offered.|r"
                 end
-                Say(("  %s: on bars %s · you know %d · %s"):format(name, table.concat(have, ", "), b.rank, why)
-                    .. (by[name] and ("  |cffaaaaaa– " .. S.WhereList(by[name].slots) .. "|r") or ""))
+                Say(("  %s is on your bars at rank%s %s, and you know rank %d. %s"):format(name, #have > 1 and "s" or "",
+                    #have > 1 and (table.concat(have, ", ", 1, #have - 1) .. " and " .. have[#have]) or tostring(have[1]), b.rank, why)
+                    .. (by[name] and (" |cffaaaaaaIt's on " .. S.WhereList(by[name].slots):gsub(" · ", ", "):gsub(";  ", " and ")
+                        :gsub("  %+(%d+)", " and %1 more") .. ".|r") or ""))
             end
             local bad = {}
             for slot in pairs(S.misread) do bad[#bad + 1] = slot end
             table.sort(bad)
-            for _, slot in ipairs(bad) do Say("  |cffaaaaaa" .. S.Where(slot) .. ": " .. S.misread[slot] .. "|r") end
+            for _, slot in ipairs(bad) do Say("  |cffaaaaaaOn " .. S.Where(slot):gsub(" · ", ", ") .. ", " .. S.misread[slot] .. ".|r") end
         end)
         return
     end
@@ -637,7 +639,7 @@ function ns.BuildRankSettings()
         wipe(S.Kept())
         wipe(seen)
         ns.RefreshRankPage()
-        Say("Spell ranks: WatchX will ask about all of them again.")
+        Say("WatchX will ask about all those spell ranks again.")
     end)
     local help = page:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     help:SetWidth(600)

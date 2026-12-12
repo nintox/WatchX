@@ -34,7 +34,7 @@ print("    tip: " + tip)
 check("Lise Dal = 2.37.0" in tip and "older" in tip, "hover: who and which version – an older one marked")
 ex('CHATLINES = {}; SlashCmdList["WATCHX"]("who")')
 said = str(ev('table.concat(CHATLINES, " ")'))
-check("online: 3" in said and "Kari Berg 2.39.0" in said, "/wx who: " + said[-120:])
+check("3 online in your guild run WatchX" in said and "Kari Berg 2.39.0" in said, "/wx who: " + said[-120:])
 # a second hello within the minute: no second "here too"
 ex('SAID = {}; hear("Tor-Lund", "H", "456", "2.39.0"); tick(2, 0.5)')
 check(ev('sent("~I~")') == 0, "another hello within a minute: no second 'here too'")

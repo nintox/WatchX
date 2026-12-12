@@ -420,7 +420,7 @@ function L.Arrived(g)
     if not (Call(UnitExists, g.unit) and L.AskedAs(Call(UnitName, g.unit), Call(GetUnitName, g.unit, true))) then return end
     L.ThanksLeave(g.name)
     note = "There – thanked " .. Short(g.name) .. ", and out of the group."
-    Say("Liminal Passage: there – thanked " .. Short(g.name) .. ", and out of their group.")
+    Say("You're there. WatchX thanked " .. Short(g.name) .. " and left their group.")
     L.Paint()
 end
 -- under the window, where its place is (not in a fight: the game's rule for its secure buttons)
@@ -489,7 +489,7 @@ function L.ShowOnMap()
     local t = L.target
     if not t then return end
     local who = Short(t.name)
-    if Fight() then note = who .. " on the map: after the fight."; L.Paint() return end
+    if Fight() then note = "WatchX shows " .. who .. " on the map after the fight."; L.Paint() return end
     local m = Call(C_Map and C_Map.GetBestMapForUnit, t.unit)
     local x, y
     if type(m) == "number" and m > 0 then
@@ -503,7 +503,7 @@ function L.ShowOnMap()
         local d, Who = L.Dest(), ns.GuildMap and ns.GuildMap.Who
         if d and Who and Who.ZoneMap then m = Who.ZoneMap(d[2]) end
     end
-    if not m then note = who .. ": where they are isn't known."; L.Paint() return end
+    if not m then note = "WatchX doesn't know where " .. who .. " is."; L.Paint() return end
     local info = C_Map and C_Map.GetMapInfo and Call(C_Map.GetMapInfo, m)
     local zone = type(info) == "table" and Plain(info.name) or "their zone"
     if not (WorldMapFrame and WorldMapFrame:IsShown()) then
@@ -521,9 +521,9 @@ function L.ShowOnMap()
         local at = GetTime()
         pinAt = at
         C_Timer.After(12, function() if pinAt == at then ns.Safe("liminal", L.Unpin) end end)
-        note = who .. " on the map: " .. zone .. ", the green ring."
+        note = who .. " is in " .. zone .. ", at the green ring on the map."
     else
-        note = who .. " on the map: somewhere in " .. zone .. " (their spot isn't given)."
+        note = who .. " is somewhere in " .. zone .. ". The game doesn't give their spot."
     end
     L.Paint()
 end
@@ -601,7 +601,7 @@ function L.MenuEntry(root, unit)
     local name = display or Plain(UnitName(unit)) or "them"
     local icon = sc.icon and ("|T" .. sc.icon .. ":14:14:0:0|t ") or ""
     local b = root:CreateButton(icon .. "Liminal Passage to " .. Short(name), function()
-        Say("Liminal Passage: the click didn't reach the scroll – right-click them and try again (not in a fight).")
+        Say("The click didn't reach the scroll. Right-click them and try again, out of a fight.")
     end)
     if b and b.AddInitializer then
         b:AddInitializer(function(frame)
@@ -1064,8 +1064,8 @@ local function Build()
     return win
 end
 function L.Open()
-    if not On() then Say("Liminal Passage: switched off – the setup guide's Teleports page, or Settings > WatchX.") return end
-    if Fight() then Say("Liminal Passage: after the fight.") return end
+    if not On() then Say("Liminal Passage is switched off. Turn it on in Settings > WatchX.") return end
+    if Fight() then Say("Liminal Passage can't open in a fight. Try again after it.") return end
     Build():Show()
 end
 function L.Toggle()
@@ -1074,7 +1074,7 @@ end
 function L.Command(rest)
     rest = (rest or ""):lower()
     if rest == "map" then   -- (/wx liminal map: the one in your group on the map)
-        if L.target then L.ShowOnMap() if note then Say("Liminal Passage: " .. note) end else Say("Liminal Passage: nobody you asked is in your group.") end
+        if L.target then L.ShowOnMap() if note then Say(note) end else Say("Nobody you asked is in your group.") end
         return
     end
     if rest ~= "" then

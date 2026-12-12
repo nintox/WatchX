@@ -160,10 +160,10 @@ end
 -- it); this character uses it from now. Returns true, or false + why.
 function P.New(name, fresh)
     local d, me = ns.db, Me()
-    if not (d and me and type(d.setups) == "table") then return false, "Not ready yet – try again in a moment." end
+    if not (d and me and type(d.setups) == "table") then return false, "WatchX isn't ready yet. Try again in a moment." end
     name = tostring(name or ""):gsub("|", ""):match("^%s*(.-)%s*$")
     if name == "" then return false, "Enter a name." end
-    if #name > MAX_NAME then return false, "Max " .. MAX_NAME .. " letters." end
+    if #name > MAX_NAME then return false, "A profile name can be at most " .. MAX_NAME .. " letters." end
     local n = Taken(d, name)
     if n then return false, "There is already a profile called '" .. n .. "'." end
     local was = P.live
@@ -173,15 +173,15 @@ function P.New(name, fresh)
         if ns.SeedLayout then ns.SeedLayout(t) end
         d.setups[name] = t
         d.setupChar[me] = name
-        ns.Print("New profile |cffffd100" .. name .. "|r – WatchX's own settings and bars. Reloading…")
+        ns.Print("Made the profile |cffffd100" .. name .. "|r with WatchX's own settings and bars. The UI reloads now.")
         ReloadUI()
         return true
     end
     d.setups[name] = P.Snapshot(d)
     d.setupChar[me] = name
     P.live, P.hold = name, nil
-    ns.Print("New profile |cffffd100" .. name .. "|r" .. (was and (" – a copy of " .. was) or "")
-        .. ". This character uses it now: change what you like.")
+    ns.Print("Made the profile |cffffd100" .. name .. "|r" .. (was and (" as a copy of " .. was) or "")
+        .. ". This character uses it now, so change what you like.")
     P.PaintButton()
     return true
 end

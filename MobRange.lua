@@ -330,17 +330,18 @@ function M.Slash(rest, say)
         local n = 0
         for _ in pairs(Learned()) do n = n + 1 end
         M.Forget()
-        say(("Ranged mobs: the %d kinds WatchX had seen cast, forgotten – their kind and name still count."):format(n))
+        say(("WatchX forgot the %d kinds of mob it had seen cast. Mobs it knows by their kind or name are still marked."):format(n))
         return
     end
     local n = 0
     for _ in pairs(Learned()) do n = n + 1 end
-    say("Ranged mobs marked " .. (On() and "|cff40ff40on|r" or "|cffff6060off|r") .. " – before a mob's name: "
-        .. "|T" .. BOW .. ":0|t shoots or throws, |T" .. CAST .. ":0|t casts. Known by its kind, its name, or once seen "
-        .. "casting (" .. n .. " kinds so far).  ·  /wx ranged on · off · forget")
+    say("Ranged mobs marked is " .. (On() and "|cff40ff40on|r" or "|cffff6060off|r") .. ". Before a mob's name, "
+        .. "|T" .. BOW .. ":0|t means it shoots or throws and |T" .. CAST .. ":0|t that it casts. WatchX knows them by their kind, "
+        .. "their name, or from seeing one cast (" .. n .. " kinds so far).")
+    say("Commands: /wx ranged on, /wx ranged off, /wx ranged forget.")
     local st = M.stats
-    say(("  This session: %d mob casts seen, %d new kinds learned%s."):format(st.casts, st.learned,
-        st.hidden > 0 and (" – %d the game hid who cast"):format(st.hidden) or ""))
+    say(("  This session WatchX saw %d mob casts and learned %d new kinds.%s"):format(st.casts, st.learned,
+        st.hidden > 0 and (" The game hid who cast %d of them."):format(st.hidden) or ""))
 end
 
 for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "NAME_PLATE_UNIT_ADDED", "NAME_PLATE_UNIT_REMOVED", "PLAYER_TARGET_CHANGED" }) do

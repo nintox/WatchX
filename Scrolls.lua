@@ -200,15 +200,15 @@ local function Action(bag, slot, tip)
     if LockOn() then
         local spell = ns.PickLockSpell()
         if spell and ns.IsLockedBox(bag, slot, tip) then return spell, "lock" end
-        if spell then why = ("bag %s slot %s: not a \"Scroll: …\" nor a locked box"):format(tostring(bag), tostring(slot)) end
+        if spell then why = ("bag %s slot %s is neither a \"Scroll: …\" nor a locked box"):format(tostring(bag), tostring(slot)) end
     end
-    Why(why or "switched off (Settings > WatchX)")
+    Why(why or "it's switched off in Settings > WatchX")
 end
 local function Hover(tip, bag, slot)
     ns.comprehendSeen = (ns.comprehendSeen or 0) + 1
     if tip ~= GameTooltip then return end
-    if not On() and not LockOn() then Why("switched off (Settings > WatchX)") return end
-    if InCombatLockdown() then Why("in a fight") return end
+    if not On() and not LockOn() then Why("it's switched off in Settings > WatchX") return end
+    if InCombatLockdown() then Why("you were in a fight") return end
     local owner = tip:GetOwner()
     if btn and owner == btn then bag, slot = btn.bag, btn.slot end
     local key = tostring(owner) .. ":" .. tostring(bag) .. ":" .. tostring(slot)
@@ -219,13 +219,13 @@ local function Hover(tip, bag, slot)
         Line(tip, btn.spell or SPELL_NAME, btn.kind)
         return
     end
-    if not (owner and bag and slot) then Why("the bag didn't say which slot") return end
-    if WritingMail() then Why("writing a letter") return end
+    if not (owner and bag and slot) then Why("the bag didn't say which slot it was") return end
+    if WritingMail() then Why("you were writing a letter") return end
     local spell, kind = Action(bag, slot, tip)
     if not spell then return end
     if not btn then Build() end
-    if not Cover(owner) then Why("couldn't find where the bag slot is on screen") return end
-    Why(("ready over bag %d slot %d – right-click"):format(bag, slot))
+    if not Cover(owner) then Why("WatchX couldn't find where the bag slot is on the screen") return end
+    Why(("it was ready over bag %d slot %d for a right-click"):format(bag, slot))
     btn.bag, btn.slot, btn.spell = bag, slot, spell
     Paint(kind)
     btn:SetAttribute("macrotext2", ("/cast %s\n/use %d %d"):format(spell, bag, slot))
@@ -335,12 +335,12 @@ end
 function ns.ScrollDebug()
     local P = ns.Print or print
     local spell = ns.ComprehendSpell()
-    P("Comprehend Scroll: " .. (spell and ("|cff40ff40known|r (" .. spell .. ")") or "|cffff6060not found in your spellbook|r"))
-    P("Right-click: " .. (On() and "on" or "|cffff6060off|r (Settings > WatchX)"))
+    P(spell and ("Comprehend Scroll is |cff40ff40known|r (" .. spell .. ").") or "Comprehend Scroll is |cffff6060not in your spellbook|r.")
+    P(On() and "Right-click scrolls is on." or "Right-click scrolls is |cffff6060off|r. Turn it on in Settings > WatchX.")
     local lock = ns.PickLockSpell()
     if lock or LockOn() == false then
-        P("Pick Lock: " .. (lock and "|cff40ff40known|r" or "not yours") .. " · right-click a locked box: "
-            .. (LockOn() and "on" or "|cffff6060off|r (Settings > WatchX)"))
+        P("Pick Lock is " .. (lock and "|cff40ff40known|r" or "not one of your spells") .. ", and Right-click lockboxes is "
+            .. (LockOn() and "on." or "|cffff6060off|r (Settings > WatchX)."))
     end
     local n = 0
     for bag = 0, 5 do
@@ -351,14 +351,15 @@ function ns.ScrollDebug()
             local name = type(link) == "string" and link:match("%[(.-)%]")
             if type(name) == "string" and name:lower():find("scroll", 1, true) then
                 n = n + 1
-                P(("  bag %d slot %d: %s  %s"):format(bag, slot, name,
-                    ns.IsUnreadScroll(bag, slot) and "|cff40ff40– can be comprehended|r" or "|cff999999– not a \"Scroll: …\"|r"))
+                P(("  Bag %d slot %d, %s, %s."):format(bag, slot, name,
+                    ns.IsUnreadScroll(bag, slot) and "|cff40ff40can be comprehended|r" or "|cff999999not a \"Scroll: …\"|r"))
             end
         end
     end
     if n == 0 then P("  No scrolls in your bags.") end
-    P("Tooltips seen: " .. (ns.comprehendSeen or 0) .. (ns.comprehendWhy and (" · last: " .. ns.comprehendWhy) or " · none over a bag yet"))
+    P(("WatchX has seen %d item %s."):format(ns.comprehendSeen or 0, (ns.comprehendSeen or 0) == 1 and "tooltip" or "tooltips")
+        .. (ns.comprehendWhy and (" For the last one, " .. ns.comprehendWhy .. ".") or " None of them was over a bag yet."))
     if C_AddOns and C_AddOns.IsAddOnLoaded and C_AddOns.IsAddOnLoaded("MageFamiliar") then
-        P("|cffff8040Another addon puts a button over scrolls too|r – both over the same one: switch one of them off.")
+        P("|cffff8040Another addon also puts a button over scrolls.|r Both sit on the same one, so switch one of them off.")
     end
 end

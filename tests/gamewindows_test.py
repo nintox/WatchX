@@ -185,9 +185,9 @@ check(ev('NS.GameWin.Taken(SomeFullFrame)') is None and ev('NS.GameWin.Taken(Gam
 
 # /wx windows here: what's under the mouse
 ex('CHATLINES = {}; MOUSE = NS.GameWin.Grip(CharacterFrame); SlashCmdList["WATCHX"]("windows here")')
-check(ev('Said("in CharacterFrame")') and ev('Said("taken · moved")') and ev('Said("title strip: yes")'), "/wx windows here: the window, taken, moved, its strip")
+check(ev('Said("in CharacterFrame")') and ev('Said("WatchX moves this one, and it\'s moved")') and ev('Said("title strip is shown")'), "/wx windows here: the window, taken, moved, its strip")
 ex('CHATLINES = {}; MOUSE = NewFrame("Frame", "SomeAddonFrame", UIParent); SlashCmdList["WATCHX"]("windows here")')
-check(ev('Said("not taken")'), "…one it doesn't move: not taken")
+check(ev('Said("doesn\'t move this one")'), "…one it doesn't move: not taken")
 ex('MOUSE = nil')
 
 # a window that loads later (talents)
@@ -218,9 +218,9 @@ ex('UIParent.__w, UIParent.__h = 1920, 1080; GamePlace(CharacterFrame)')
 ex('CHATLINES = {}; SlashCmdList["WATCHX"]("snapback")')
 check(ev('Pt(CharacterFrame)') == "1 TOPLEFT 16 -116" and ev('Pt(PlayerSpellsFrame)') == "1 TOPLEFT 16 -116" and ev('next(NS.db.winPos) == nil'),
       "/wx snapback: every window back, nothing kept")
-check(ev('Said("3 windows back")'), "…it says how many")
+check(ev('Said("3 windows are back")'), "…it says how many")
 ex('CHATLINES = {}; SlashCmdList["WATCHX"]("snapback")')
-check(ev('Said("no window moved")'), "again: none moved")
+check(ev('Said("moved no window")'), "again: none moved")
 ex('SlashCmdList["WATCHX"]("windows off")')
 check(ev('NS.db.moveWindows') == False, "/wx windows off")
 ex('SlashCmdList["WATCHX"]("windows")')
@@ -242,14 +242,16 @@ check(ev('HOOKED[CharacterFrame].SetPoint and HOOKED[CharacterFrame].ClearAllPoi
 # another addon that moves every window: all left to it – and it says so, without its name
 ex('SlashCmdList["WATCHX"]("windows off"); OTHER = "BlizzMove"; NS.GameWin.Recheck(); CHATLINES = {}; GameWindow("MerchantFrame"); GameWindow("MailFrame"); NS.SetMoveWindows(true)')
 check(ev('NS.GameWin.Taken(MerchantFrame)') is None and ev('NS.GameWin.Taken(MailFrame)') is None, "an addon that moves every window: all left to it")
-check(ev('Said("another addon moves them already")') and not ev('Said("BlizzMove")'), "…and it says so (without its name)")
+check(ev('Said("Another addon moves the game\'s windows already")') and not ev('Said("BlizzMove")'), "…and it says so (without its name)")
+ex('SlashCmdList["WATCHX"]("windows off"); CHATLINES = {}; SlashCmdList["WATCHX"]("windows on")')
+check(ev('Said("already")') and not ev('Said("Drag Character")'), "/wx windows on: only that it's left to the other addon, not that WatchX moves them")
 ex('OTHER = nil; NS.GameWin.Recheck()')
 
 # ClassicUI Forever: only the few it places itself are left to it – the rest (mail, bank …) still WatchX's
 ex('SlashCmdList["WATCHX"]("windows off"); OTHER = "ClassicUIForever"; NS.GameWin.Recheck(); CHATLINES = {}; NS.SetMoveWindows(true)')
 check(ev('NS.GameWin.Taken(MerchantFrame)') is None, "ClassicUI Forever loaded: the merchant (one it places) left to it")
 check(ev('NS.GameWin.Taken(MailFrame)') == "MailFrame", "…the mail window (one it doesn't) still moved by WatchX")
-check(ev('Said("another addon places")') and not ev('Said("ClassicUI")'), "…it says which are left (without its name)")
+check(ev('Said("Another addon places")') and not ev('Said("ClassicUI")'), "…it says which are left (without its name)")
 ex('NS.GameWin.Opened(MerchantFrame)')
 check(ev('NS.GameWin.Taken(MerchantFrame)') is None, "…opened the usual way: still left to it")
 # it leaves the game's windows to others (its own setting): then they're all WatchX's

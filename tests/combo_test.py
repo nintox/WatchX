@@ -238,7 +238,7 @@ check(ev('NS.db.plateComboY') is None and ev('NS.db.plateComboX') is None, "…b
 ex('tick(5, 0.5)')
 check(not ev('WatchXComboPoints:IsShown()'), "…a few seconds later: gone again (no combo points)")
 ex('TARGET = false; CHATLINES = {}; click(btn("+", 1))')
-check("target something" in " ".join(str(l) for l in ev('CHATLINES').values()), "no target: said where to look")
+check("Target something" in " ".join(str(l) for l in ev('CHATLINES').values()), "no target: said where to look")
 ex('for i = 1, 1 do click(btn("-", 1)) end; TARGET = true')
 check('"Combo points: above the name or below the bar, and by hand"' in ui_source(), "What's new")
 ui = ui_source()

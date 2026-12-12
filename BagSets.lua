@@ -138,11 +138,11 @@ function B.Ask(bag, slot)
 end
 function B.Sell(d)
     if type(d) ~= "table" then return end
-    if not Vendor() then Say("Gear sets: the vendor's gone – nothing sold.") return end
-    if ItemAt(d.bag, d.slot) ~= d.id then Say("Gear sets: " .. d.link .. " has moved – not sold.") return end
+    if not Vendor() then Say("The vendor's window is closed, so nothing was sold.") return end
+    if ItemAt(d.bag, d.slot) ~= d.id then Say(d.link .. " has moved in your bags, so it wasn't sold.") return end
     if not (C_Container and C_Container.UseContainerItem) then return end
     C_Container.UseContainerItem(d.bag, d.slot)
-    Say(("|cffff8040Sold %s|r – it was in your gear set %s. Changed your mind? The vendor's Buyback tab has it."):format(d.link, d.sets))
+    Say(("|cffff8040Sold %s.|r It was in your gear set %s. Changed your mind? The vendor's Buyback tab has it."):format(d.link, d.sets))
 end
 
 -- over that bag slot, in UIParent's coordinates (anchored to it, the bag's button would turn protected)

@@ -51,7 +51,7 @@ check(ev('WatchXPortsMenu.heads.tele:GetText()').find("12 runes") >= 0, "your ru
 ex('fire("PLAYER_REGEN_DISABLED")')
 check(not ev('menuShown()'), "a fight starts: it closes")
 ex('COMBAT = true; CHATLINES = {}; click(WatchXPorts)')
-check(not ev('menuShown()') and "after the fight" in ev('table.concat(CHATLINES, " | ")'), "in a fight: not opened (the game won't let it) – says so")
+check(not ev('menuShown()') and "can't open in a fight" in ev('table.concat(CHATLINES, " | ")'), "in a fight: not opened (the game won't let it) – says so")
 ex('COMBAT = false')
 # learnt one more: in the menu next time
 ex('KNOWN[11416] = true; click(WatchXPorts)')
@@ -159,7 +159,7 @@ check("selling" in ev('SPEC.now()'), "…its tooltip says so: " + str(ev('SPEC.n
 ex('SPEC.run()')
 # not a mage
 ex('UnitClass = function() return "Warrior", "WARRIOR" end; CHATLINES = {}; SlashCmdList.WATCHX("ports")')
-check(not ev('menuShown()') and "for a mage" in ev('table.concat(CHATLINES, " | ")'), "not a mage: nothing")
+check(not ev('menuShown()') and "only for mages" in ev('table.concat(CHATLINES, " | ")'), "not a mage: nothing")
 check(ev('NS.TitleBtns()[4]') == "none", "not a mage: no Sell portals title button")
 ex('SHOWNMENU = nil; local o = NS.ShowMenu; NS.ShowMenu = function(a, t, items) SHOWNMENU = items end; NS.TitleBtnMenu(UIParent, 4); NS.ShowMenu = o')
 check(ev('hasSell() == nil'), "…nor to pick")

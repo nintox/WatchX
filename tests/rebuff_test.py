@@ -192,6 +192,11 @@ ex('NS.db.rebuff.ROGUE = nil; NS.db.rebuffPick = nil; NS.AddRebuff("Instant Pois
 l1, l2 = str(ev('NS.RebuffList()[1]')), str(ev('NS.RebuffList()[2]'))
 check(l1.startswith("Main hand: Instant Poison / Deadly Poison") and "Crippling Poison" in l1, "typed: main hand, all the poisons, Instant first")
 check(l2.startswith("Off hand: Deadly Poison / Instant Poison"), "then the off hand, Deadly first")
+# typed again with both hands listed: nothing added, so no "added" line and the pick stays
+ex('CHATLINES = {}; NS.db.rebuffPick["Main hand: Instant Poison / Deadly Poison / Crippling Poison"] = "Instant Poison III"')
+check(not ev('NS.AddRebuff("Instant Poison IV")') and ev('#CHATLINES') == 0
+      and ev('NS.db.rebuffPick["Main hand: Instant Poison / Deadly Poison / Crippling Poison"]') == "Instant Poison III",
+      "a weapon buff already listed: no message, the pick kept " + str(ev('CHATLINES[1]')))
 ex('NS.db.rebuff.ROGUE = { "Instant Poison IV", "Instant Poison III" }')
 check(str(ev('NS.RebuffList()[1]')).startswith("Main hand: Instant Poison /") and str(ev('NS.RebuffList()[2]')).startswith("Off hand: Instant Poison /"),
       "lines added before: fixed the same way")

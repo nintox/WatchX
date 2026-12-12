@@ -260,7 +260,7 @@ end
 function ns.ShowSeenOnMap(key)
     local r = db().enemies[key]
     local a = r and type(r.seenAt) == "table" and r.seenAt
-    if not (a and a.m and a.x and a.y) then ns.Print("No spot known for " .. ((r and r.name) or key) .. " yet.") return end
+    if not (a and a.m and a.x and a.y) then ns.Print("WatchX has no spot on the map for " .. ((r and r.name) or key) .. " yet.") return end
     focus = focus or { world = FocusPin(false), mini = FocusPin(true) }
     local kos = ns.IsKOS(key, nil, r.guild)
     local cr, cg, cb = ClassColor(r.class)
@@ -286,8 +286,8 @@ function ns.ShowSeenOnMap(key)
     local open = WorldMapFrame and WorldMapFrame:IsShown()
     if open and ns.TurnMap then ns.TurnMap(a.m) end   -- (never in a fight: after it)
     focusFor = { key = key, m = a.m, at = GetTime() }
-    ns.Print(((r.name or key)) .. ": on your map – " .. (a.z and ns.ShortPlace(a.z) or "") .. ("  %.1f, %.1f"):format(a.x * 100, a.y * 100)
-        .. (open and "" or " |cffaaaaaa(press M)|r"))
+    ns.Print((r.name or key) .. " was last seen " .. (a.z and ("in " .. ns.ShortPlace(a.z) .. " ") or "")
+        .. ("at %.1f, %.1f. It's on your map"):format(a.x * 100, a.y * 100) .. (open and "." or " |cffaaaaaa(press M)|r."))
     local token = focusFor
     C_Timer.After(300, function()
         if focusFor ~= token then return end

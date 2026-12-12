@@ -2347,7 +2347,7 @@ W.KEYDOES = { [W.KEYCMD] = "opens the chat", [W.REPLYCMD] = "answers who wrote t
 function W.Reply()
     if not W.On() then return false end
     local k = W.LastWriter()
-    if not k then ns.Print("Chat: no one has written to you yet.") return false end
+    if not k then ns.Print("No one has written to you yet.") return false end
     W.Open(k, true)
     return true
 end
@@ -2384,7 +2384,7 @@ function W.BoundKey(cmd) return KeysOf(cmd or W.KEYCMD)[1] end
 function W.SetKey(key, cmd)
     cmd = cmd or W.KEYCMD
     if not SetBinding then return false end
-    if InCombatLockdown and InCombatLockdown() then ns.Print("Chat: you can set a key after the fight.") return false end
+    if InCombatLockdown and InCombatLockdown() then ns.Print("Keys can't be set in a fight. Try again after it.") return false end
     local was = type(db().whispersKeyWas) == "table" and db().whispersKeyWas or {}
     db().whispersKeyWas = was
     for _, k in ipairs(KeysOf(cmd)) do
@@ -2394,7 +2394,7 @@ function W.SetKey(key, cmd)
         local act, nm = KeyAction(key)
         if act and act ~= cmd then
             was[key] = act
-            ns.Print(("Chat: %s was %s. Now it %s, and it goes back to %s if you clear it."):format(key, nm, W.KEYDOES[cmd] or "opens the chat", nm))
+            ns.Print(("The key %s was %s. Now it %s, and it goes back to %s if you clear it."):format(key, nm, W.KEYDOES[cmd] or "opens the chat", nm))
         end
         pcall(SetBinding, key, cmd)
     end
@@ -2442,7 +2442,7 @@ local function KeyButton(page, w, cmd, whose)
     local function Mods() return (Down(IsAltKeyDown) and "ALT-" or "") .. (Down(IsControlKeyDown) and "CTRL-" or "") .. (Down(IsShiftKeyDown) and "SHIFT-" or "") end
     kb:SetScript("OnClick", function(self, btn)
         if btn == "RightButton" then set(nil) return end
-        if InCombatLockdown and InCombatLockdown() then ns.Print("Chat: you can set a key after the fight.") return end
+        if InCombatLockdown and InCombatLockdown() then ns.Print("Keys can't be set in a fight. Try again after it.") return end
         if self.waiting then stop() return end
         self.waiting = true
         self:EnableKeyboard(true)

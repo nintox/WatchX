@@ -179,9 +179,9 @@ ex('IsInInstance = function() return false, "none" end; fire("PLAYER_ENTERING_WO
 # 8) /wx ranged: what they mean; forget
 ex('CHATLINES = {}; SlashCmdList.WATCHX("ranged")')
 check(ev('said("shoots or throws")') and ev('said("on")'), "/wx ranged: what the marks mean, on")
-check(ev('said("This session:")') and ev('said("new kinds learned")'), "…and what this session saw (casts seen, kinds learned)")
+check(ev('said("This session WatchX saw")') and ev('said("new kinds.")'), "…and what this session saw (casts seen, kinds learned)")
 ex('CHATLINES = {}; SlashCmdList.WATCHX("ranged forget")')
-check(ev('said("forgotten")') and ev('next(NS.db.mobRanged) == nil'), "/wx ranged forget: what was learned, gone")
+check(ev('said("WatchX forgot")') and ev('next(NS.db.mobRanged) == nil'), "/wx ranged forget: what was learned, gone")
 check(mark("nameplate1") == "none" and mark("nameplate2") == "cast", "…the learned marks gone, the kind's and name's kept")
 ex('SlashCmdList.WATCHX("ranged off")')
 check(ev('NS.db.mobRange') is False and mark("nameplate2") == "none", "/wx ranged off")

@@ -168,11 +168,11 @@ function R.AddCursor()
     end
     if ClearCursor then ClearCursor() end
     if not id then
-        Print("Restock: drop an item from your bags or a vendor's window here.")
+        Print("Only an item can go on your restock list. Drag one from your bags or a vendor's window.")
         return false
     end
     R.AddOwn(id, name)
-    Print("Restock: " .. R.NameOf(id) .. " added, " .. R.Want(id) .. " kept in your bags.")
+    Print(R.NameOf(id) .. " added. At a vendor WatchX buys it until you have " .. R.Want(id) .. " in your bags.")
     if R.Paint then R.Paint() end
     return true
 end
@@ -377,17 +377,17 @@ function R.Shop()
     R.shopped = true   -- (once a visit)
     local plan, cost, short, batch = R.Plan()
     if #batch > 0 then
-        Print("Restock: |cffff8040" .. table.concat(batch, ", ") .. "|r – sold that many at a time, more than your max: none bought.")
+        Print("Not bought: |cffff8040" .. table.concat(batch, ", ") .. "|r. The vendor only sells that many at a time, and it's more than your max.")
     end
     if #plan == 0 then
         if #short > 0 then
-            Print("Restock: |cffff8040not all of " .. table.concat(short, ", ") .. "|r – over your gold or Spend at most (Settings > Restock).")
+            Print("Couldn't buy all of |cffff8040" .. table.concat(short, ", ") .. "|r. It would go over your gold or your Spend at most (Settings > Restock).")
         end
         return R.AfterShop()
     end
     if Opt("restockAsk") ~= false then return R.Ask(plan, cost, short) end   -- (first the list and its price: Buy, or Not now)
     if #short > 0 then
-        Print("Restock: |cffff8040not all of " .. table.concat(short, ", ") .. "|r – over your gold or Spend at most (Settings > Restock).")
+        Print("Couldn't buy all of |cffff8040" .. table.concat(short, ", ") .. "|r. It would go over your gold or your Spend at most (Settings > Restock).")
     end
     R.Buy(plan)
 end
@@ -519,7 +519,7 @@ function R.Done()
     if s and #s.order > 0 then
         local t = {}
         for _, n in ipairs(s.order) do t[#t + 1] = s.bought[n] .. " " .. n end
-        Print("Restocked: " .. table.concat(t, ", ") .. " – " .. (ns.Money and ns.Money(s.cost) or (math.floor(s.cost) .. "c")))
+        Print("Restocked " .. table.concat(t, ", ") .. " for " .. (ns.Money and ns.Money(s.cost) or (math.floor(s.cost) .. "c")) .. ".")
     end
     R.AfterShop()
 end
@@ -586,7 +586,7 @@ function R.MakeNext()
             local ok = pcall(C_TradeSkillUI.CraftRecipe, m.recipe.rid, m.can)
             if ok then
                 R.making = GetTime()
-                Print("Restock: making " .. m.can * m.recipe.per .. " " .. m.kind .. ".")
+                Print("Making " .. m.can * m.recipe.per .. " " .. m.kind .. ".")
             end
             R.PaintMake()
             return
@@ -642,7 +642,8 @@ function R.Command(rest)
     if rest == "now" then
         R.shopped = false
         if ask then ask:Hide() end
-        if not R.atVendor then Print("Restock: at a vendor, it buys what you're short of.") return end
+        if Opt("restockOn") ~= true then Print("Restock at vendors is off. Type /wx restock and turn it on first.") return end
+        if not R.atVendor then Print("Talk to a vendor first. Then /wx restock now buys what you're short of.") return end
         return R.Shop()
     end
     if ns.OpenWindow then ns.OpenWindow("restock") end

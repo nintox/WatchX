@@ -108,7 +108,7 @@ function G.Apply(quiet)
         end
     end
     if n > 0 and not quiet and ns.Print then
-        ns.Print(("The game's settings: %d set as on your other PC (Settings > Other > The game's settings follow you)."):format(n))
+        ns.Print(("WatchX set %d of the game's settings to match your other PC. Turn this off in Settings > WatchX."):format(n))
     end
     G.applied = n
     return n

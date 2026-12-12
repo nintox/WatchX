@@ -285,7 +285,7 @@ CHATLINES = {}
 SlashCmdList.WATCHX("stance")
 """)
 said = " ".join(str(v) for v in ev('CHATLINES').values())
-check("Holt" in said and "a friend" in said and "hidden by the game" in said and "Battle: |cff40ff40yes" in said and "WatchX knows: |cffc8a878Battle" in said,
+check("Holt" in said and "a friend" in said and "hidden by the game" in said and "Battle Stance |cff40ff40yes" in said and "his stance is |cffc8a878Battle" in said,
       "/wx stance: who, his buffs (hidden), asked by name, what WatchX knows")
 print("    /wx stance:", said[:400])
 # /wx stance watch: a minute of what the game tells about your target's casts and buffs, in chat
@@ -293,12 +293,12 @@ ex('SPELLS[2458] = "Berserker Stance"; CHATLINES = {}; SlashCmdList.WATCHX("stan
 ex('local h = {} SECRET[h] = true; fire("UNIT_SPELLCAST_SUCCEEDED", "target", "Cast-3-1-0-7-71-0002", h); tick(0.6); fire("UNIT_AURA", "target", { addedAuras = { { name = "Battle Shout", spellId = 6673 } } })')
 said = [str(v) for v in ev('CHATLINES').values()]
 print("    watch:", " | ".join(said)[:500])
-check(sum("succeeded: Berserker Stance 2458" in l for l in said) == 1, "the watch: his cast, once (the target and his nameplate are one)")
+check(sum("cast Berserker Stance 2458" in l for l in said) == 1, "the watch: his cast, once (the target and his nameplate are one)")
 check(any("Defensive Stance 71 (read from the cast's ID)" in l for l in said), "…a hidden spell read from the cast's ID")
-check(any("auras +Battle Shout (6673)" in l for l in said), "…his buffs (and debuffs) coming")
+check(any("gained Battle Shout 6673" in l for l in said), "…his buffs (and debuffs) coming")
 check(ev('NS.stances[key("nameplate6")].st') == "Defensive", "…and WatchX took the stance from it")
 ex('tick(61, 1)')
-check(any("Stance watch: over" in str(v) for v in ev('CHATLINES').values()), "over after a minute")
+check(any("Stance watch is over" in str(v) for v in ev('CHATLINES').values()), "over after a minute")
 C_UnitAuras_reset = ex('C_UnitAuras.GetBuffDataByIndex = nil; C_UnitAuras.GetAuraDataBySpellName = nil')
 # in a fight their casts are hidden, the news of their buffs isn't: potions and cooldowns from it
 ex(r"""
@@ -356,9 +356,9 @@ check(ev('NS.nearby[key("nameplate1")].cds.Charge ~= nil') and ev('NS.stances[ke
 ex('fire("UNIT_AURA", "player", { addedAuras = { { name = "Blind", spellId = 2094, isHarmful = true, sourceUnit = "nameplate5", auraInstanceID = 503 } } }); tick(0.1)')
 check(ev('NS.nearby[key("nameplate5")] == nil and (NS.plateOnly or {})[key("nameplate5")] == nil'), "from a friend (a duel …): nothing")
 ex('CHATLINES = {}; SlashCmdList.WATCHX("cards"); tick(0.1)')
-line = [str(v) for v in ev('CHATLINES').values() if "potions & cooldowns seen" in str(v)]
+line = [str(v) for v in ev('CHATLINES').values() if "potions and cooldowns seen" in str(v)]
 print("    cards:", line[:1])
-check(line and "from debuffs on you and yours" in line[0] and " 1 on them when their plate came" in line[0] and " 2 from debuffs" in line[0], "/wx cards: how they were seen, each way counted")
+check(line and "from debuffs on you and your group" in line[0] and " 1 already on them when their nameplate showed" in line[0] and " 2 from debuffs" in line[0], "/wx cards: how they were seen, each way counted")
 errs = errors(ev)
 check(len(errs) == 0, "no Lua errors " + (str(errs[0])[:300] if errs else ""))
 # a row: in its class's colour while they're near; gone out of sight a while – the same row, faded (not grey)

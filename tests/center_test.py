@@ -63,7 +63,7 @@ print("    after: swing %s, cast %s, shield %s" % (sw, cb, sh))
 check(abs(sw - 1280) < 0.6 and abs(cb - 1280) < 0.6, "To the middle: the column in the middle")
 check(abs((sh - sw) - (sh0 - sw0)) < 31, "…the one beside it still beside it (as far off as before)")
 check(ev('NS.db.swingPoint[2]') == "CENTER" and ev('NS.db.shieldPoint[2]') == "CENTER", "…and kept against the middle from now on")
-check("To the middle" in str(ev('table.concat(CHATLINES, " ")')), "it says what it did")
+check("moved to the middle" in str(ev('table.concat(CHATLINES, " ")')), "it says what it did")
 # never moved: where it always was
 check(ev('NS.db.kbPoint') is None, "(the killing blow never moved: not saved)")
 # right-click one while unlocked: its name, Hide (back from the settings), Settings…

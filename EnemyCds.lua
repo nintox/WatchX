@@ -580,7 +580,7 @@ function C.Demo()   -- (switched off: shown for the test all the same – not sw
     Demo()
     C.Paint()
     if C_Timer then C_Timer.After(20.2, function() ns.Safe("enemy cooldowns", C.Paint) end) end
-    ns.Print("Enemy cooldowns: a test for 20 seconds. Move it with Unlock bars, and scroll on it to change its size.")
+    ns.Print("The enemy cooldowns bar shows a test for 20 seconds. Move it with Unlock bars, and scroll on it to change its size.")
 end
 function C.Set(v)
     db().enemyCds = v and true or false
@@ -590,11 +590,11 @@ function C.Command(rest)
     rest = (rest or ""):lower()
     if rest == "on" or rest == "off" then
         C.Set(rest == "on")
-        ns.Print("Enemy cooldowns: " .. (C.On() and "|cff40ff40on|r" or "off"))
+        ns.Print("Enemy cooldowns are " .. (C.On() and "|cff40ff40on|r." or "off."))
     elseif rest == "" or rest == "test" then
         C.Demo()
     else
-        ns.Print("/wx cds – a test · /wx cds on · /wx cds off")
+        ns.Print("Type /wx cds for a test, or /wx cds on or /wx cds off.")
     end
 end
 
@@ -609,14 +609,14 @@ local function TimeAccept(self, name)
     else
         local v = C.ParseTime(txt)
         if not v then
-            ns.Print("Enemy cooldowns: can't read '" .. txt .. "'. Write it like 90, 1m30, 1:30 or 5m.")
+            ns.Print("Can't read '" .. txt .. "' as a time. Write it like 90, 1m30, 1:30 or 5m.")
             return true   -- (the box stays open, to fix it)
         end
         C.SetTime(name, v)
     end
     local own, base = C.OwnTime(name), C.BaseTime(name)
-    ns.Print("Enemy cooldowns: " .. name .. (own and (" set to |cffffd100" .. C.Dur(own) .. "|r")
-        or (" back to " .. (base and ("WatchX's " .. C.Dur(base)) or "the game's own time"))) .. " from its next use.")
+    ns.Print(name .. (own and (" is set to |cffffd100" .. C.Dur(own) .. "|r")
+        or (" is back to " .. (base and ("WatchX's " .. C.Dur(base)) or "the game's own time"))) .. " from its next use.")
     if ns.RefreshEnemyCdsPage then ns.RefreshEnemyCdsPage() end
 end
 StaticPopupDialogs["WATCHX_ENEMYCD_TIME"] = {

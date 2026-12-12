@@ -315,29 +315,32 @@ function G.Command(rest)
     if rest == "hide" or rest == "show" or rest == "share off" or rest == "share on" then
         local v = rest == "show" or rest == "share on"
         ns.SetGuildShare(v)
-        ns.Print("Share my position: " .. (v and "|cff40ff40on|r – your guild sees where you are."
-            or "|cffff6060off|r – you're on nobody's map; you still see theirs. /wx guild show"))
+        ns.Print("Share my position is " .. (v and ("|cff40ff40on|r. " .. (Wanted() and "Your guild sees where you are."
+            or "Guild on the map is off, so nothing is sent until you type /wx guild on."))
+            or "|cffff6060off|r. You're on nobody's map, but you still see theirs. /wx guild show turns it back on."))
         return
     end
     if rest == "on" or rest == "off" then
         ns.SetGuildMap(rest == "on")
-        ns.Print("Guild on the map: " .. (rest == "on" and "|cff40ff40on|r" or "|cffff6060off|r – you don't show on theirs, and you see nobody."))
+        ns.Print("Guild on the map is " .. (rest == "on" and "|cff40ff40on|r."
+            or "|cffff6060off|r. You don't show on their maps, and you see no one on yours."))
         return
     end
-    if not Wanted() then ns.Print("Guild on the map: |cffff6060off|r – /wx guild on") return end
-    if Call(IsInGuild) ~= true then ns.Print("Guild on the map: you're not in a guild.") return end
+    if not Wanted() then ns.Print("Guild on the map is |cffff6060off|r. Type /wx guild on to turn it on.") return end
+    if Call(IsInGuild) ~= true then ns.Print("You're not in a guild, so there's no one to show on the map.") return end
     local names = {}
     for name in pairs(members) do names[#names + 1] = name end
     table.sort(names)
     local m = G.Position()
-    ns.Print("Guild on the map: " .. #names .. " sharing" .. (not Sharing() and " · |cffaaaaaayou: hidden (/wx guild show)|r"
-        or m and "" or " · |cffaaaaaayou: not sent here (an instance, or the game won't say)|r"))
+    ns.Print((#names == 1 and "1 guild member shares" or (#names .. " guild members share")) .. " where they are on the map."
+        .. (not Sharing() and " |cffaaaaaaYou're hidden (/wx guild show).|r"
+        or m and "" or " |cffaaaaaaYour own spot isn't sent from here (an instance, or the game won't say).|r"))
     for _, name in ipairs(names) do
         local mb = members[name]
-        ns.Print(("  %s – %s, %s%s"):format(Shown(name), ZoneName(mb.m) or ("map " .. mb.m), Ago(mb.t),
-            InGroup(name) and " |cffaaaaaa(in your group: the game's own dot)|r" or ""))
+        ns.Print(("  %s was in %s %s.%s"):format(Shown(name), ZoneName(mb.m) or ("map " .. mb.m), Ago(mb.t),
+            InGroup(name) and " |cffaaaaaaIn your group, so the game shows its own dot.|r" or ""))
     end
-    if #names == 0 then ns.Print("  No one yet – guild members with WatchX show up when they're online and out of instances.") end
+    if #names == 0 then ns.Print("  No one yet. Guild members with WatchX show up when they're online and out of instances.") end
 end
 
 -- ---------------------------------------------------------------- who's online: a list on the world map
@@ -859,14 +862,15 @@ function W.Command()
     Ask()
     W.Read()
     local g, f = Count()
-    ns.Print(("Online with WatchX: %d in your guild · %d friends%s"):format(g, f, #list > 0 and "" or " – no one")
-        .. (W.others > 0 and (" |cffaaaaaa(" .. W.others .. " online without it)|r") or ""))
+    ns.Print((#list > 0 and ("%d in your guild and %d %s are online with WatchX"):format(g, f, f == 1 and "friend" or "friends")
+        or "No one in your guild or on your friends list is online with WatchX")
+        .. (W.others > 0 and (" |cffaaaaaa(" .. W.others .. " online without it)|r") or "") .. ".")
     for i, e in ipairs(list) do
-        if i > 40 then ns.Print("  +" .. (#list - 40) .. " more – the list on the world map") break end
+        if i > 40 then ns.Print("  And " .. (#list - 40) .. " more." .. (Opt("whoButton") and " The Who's online button on the world map lists them all." or "")) break end
         local r, gg, b = NameRGB(e.cls)
         local _, how = W.Where(e, true)
-        ns.Print(("  |cff%02x%02x%02x%s|r%s  |cffaaaaaa%s%s|r"):format(r * 255, gg * 255, b * 255, Shown(Short(e.name)),
-            e.lvl and ("  " .. e.lvl) or "", e.zone or "?", how == "dot" and " · WatchX dot" or ""))
+        ns.Print(("  |cff%02x%02x%02x%s|r%s, |cffaaaaaa%s%s|r."):format(r * 255, gg * 255, b * 255, Shown(Short(e.name)),
+            e.lvl and (", level " .. e.lvl) or "", e.zone or "?", how == "dot" and " (a dot on your map)" or ""))
     end
 end
 

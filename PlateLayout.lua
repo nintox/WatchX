@@ -611,39 +611,39 @@ end
 function PL.StunReport()
     local say = ns.Print or print
     local plate = C_NamePlate and C_NamePlate.GetNamePlateForUnit and C_NamePlate.GetNamePlateForUnit("target")
-    if type(plate) ~= "table" then say("Stun icon: your target has no nameplate. Target something with its nameplate showing.") return end
+    if type(plate) ~= "table" then say("Your target has no nameplate. Target something with its nameplate showing, then type /wx stun.") return end
     local uf = type(plate.UnitFrame) == "table" and plate.UnitFrame or nil
     local af = uf and type(uf.AurasFrame) == "table" and uf.AurasFrame or nil
     local fx, fc = PL.FxOf("cc")
     local L = PL.Get("cc")
-    say(("Your stun icon: %s, %s, %s%s"):format(fx, fc, L.m and ("moved to " .. L.p .. " " .. L.x .. ", " .. L.y .. ", " .. L.s)
-        or "where the game puts it", (db() or {}).plateHideCC == true and ", hidden" or ""))
-    if not uf then say("  its nameplate has no UnitFrame (another addon's nameplates?)") return end
-    if not af then say("  no AurasFrame on its nameplate: this game's nameplates are made otherwise") return end
-    say(("  hooked: %s · moved now: %s · glow made: %s"):format(tostring(af.wxCC == true), tostring(af.wxMoved == true),
-        tostring(af.wxFxUsed == true)))
+    say(("Your stun icon has effect %s and colour %s, and it's %s.%s"):format(fx, fc, L.m and ("moved to " .. L.p .. " " .. L.x .. ", " .. L.y .. " at size " .. L.s)
+        or "where the game puts it", (db() or {}).plateHideCC == true and " It's set to hidden." or ""))
+    if not uf then say("  Its nameplate has no UnitFrame, so another addon may draw the nameplates.") return end
+    if not af then say("  Its nameplate has no AurasFrame. This game builds its nameplates another way.") return end
+    say(("  WatchX %s the stun frames, %s them now and %s a glow for them."):format(af.wxCC == true and "has hooked" or "hasn't hooked",
+        af.wxMoved == true and "has moved" or "hasn't moved", af.wxFxUsed == true and "has made" or "hasn't made"))
     local function One(label, f)
-        if type(f) ~= "table" then say("  " .. label .. ": none") return end
+        if type(f) ~= "table" then say("  " .. label .. " isn't there.") return end
         local p, _, rp, x, y = Try(f, "GetPoint", 1)
-        say(("  %s: %s, alpha %.2f, scale %.2f, %dx%d, at %s %s %s %s"):format(label, f:IsShown() and "shown" or "hidden",
+        say(("  %s is %s, alpha %.2f, scale %.2f, %dx%d, at %s %s %s %s."):format(label, f:IsShown() and "shown" or "hidden",
             tonumber(Plain(f:GetAlpha())) or -1, tonumber(Plain(f:GetScale())) or -1, tonumber(Plain(Try(f, "GetWidth"))) or -1,
-            tonumber(Plain(Try(f, "GetHeight"))) or -1, p and tostring(p) or "(the game won't say)", tostring(rp), tostring(Plain(x)), tostring(Plain(y))))
+            tonumber(Plain(Try(f, "GetHeight"))) or -1, p and tostring(p) or "a place the game won't say", tostring(rp), tostring(Plain(x)), tostring(Plain(y))))
     end
     local loc, list = af.LossOfControlFrame, af.CrowdControlListFrame
-    One("a player's (LossOfControlFrame)", loc)
+    One("A player's stun frame (LossOfControlFrame)", loc)
     if type(loc) == "table" and loc.AuraItemFrame then
         local it = loc.AuraItemFrame
-        say(("    its icon: %s, our edge/glow: %s"):format(it:IsShown() and "shown" or "hidden",
-            it.wxFx and (it.wxFx:IsShown() and "shown" or "hidden") or "none"))
+        say(("    Its icon is %s, and WatchX's edge or glow on it is %s."):format(it:IsShown() and "shown" or "hidden",
+            it.wxFx and (it.wxFx:IsShown() and "shown" or "hidden") or "missing"))
     end
-    One("a mob's (CrowdControlListFrame)", list)
+    One("A mob's stun list (CrowdControlListFrame)", list)
     if type(list) == "table" and list.GetChildren then
         local kids = { list:GetChildren() }
-        say(("    icons in it: %d"):format(#kids))
+        say(("    %d icon%s in it."):format(#kids, #kids == 1 and " is" or "s are"))
         for i, it in ipairs(kids) do
-            say(("    %d: %s, level %s, %dx%d, our edge/glow: %s"):format(i, it:IsShown() and "shown" or "hidden",
+            say(("    Icon %d is %s, level %s, %dx%d, and WatchX's edge or glow on it is %s."):format(i, it:IsShown() and "shown" or "hidden",
                 tostring(Plain(Try(it, "GetFrameLevel"))), tonumber(Plain(Try(it, "GetWidth"))) or -1, tonumber(Plain(Try(it, "GetHeight"))) or -1,
-                it.wxFx and (it.wxFx:IsShown() and ("shown, level " .. tostring(Plain(it.wxFx:GetFrameLevel()))) or "hidden") or "none"))
+                it.wxFx and (it.wxFx:IsShown() and ("shown at level " .. tostring(Plain(it.wxFx:GetFrameLevel()))) or "hidden") or "missing"))
         end
     end
     local others = {}
@@ -651,7 +651,7 @@ function PL.StunReport()
         if type(k) == "string" and type(v) == "table" and v.GetObjectType and k:find("Frame$") then others[#others + 1] = k end
     end
     table.sort(others)
-    say("  its parts: " .. table.concat(others, ", "))
+    say("  Its parts: " .. table.concat(others, ", ") .. ".")
 end
 
 -- ---------------------------------------------------------------- the editor (Settings > Nameplates)

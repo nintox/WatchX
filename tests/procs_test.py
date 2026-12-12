@@ -279,7 +279,7 @@ ex('WORNP = {}; fire("PLAYER_EQUIPMENT_CHANGED", 13); fire("PLAYER_EQUIPMENT_CHA
 ex('CHATLINES = {}; NS.db.procGame = true; fire("SPELL_ACTIVATION_OVERLAY_GLOW_SHOW", 99); SlashCmdList.WATCHX("procs why")')
 why = " | ".join(str(l) for l in ev('CHATLINES').values())
 print("    why:", why[:400])
-check("on the screen" in why and "your buffs" in why and "watched" in why and "Arcane Surge (99)" in why, "/wx procs why: what it sees")
+check("on the screen" in why and "your buffs" in why.lower() and "watched" in why and "Arcane Surge (99)" in why, "/wx procs why: what it sees")
 ex('NS.db.procGame = nil; fire("SPELL_ACTIVATION_OVERLAY_GLOW_HIDE", 99)')
 # Forever's own ID for Clearcasting (not in the list): seen on you out of a fight – learnt; then found in a fight
 ex('oIdx2 = C_UnitAuras.GetAuraDataByIndex; C_UnitAuras.GetAuraDataByIndex = function(u, i, f) if u == "player" and i == 1 and f == "HELPFUL" then return { name = "Clearcasting", spellId = 1300123, duration = 15 } end end; fire("UNIT_AURA", "player"); tick(0.2, 0.1)')

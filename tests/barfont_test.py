@@ -43,7 +43,7 @@ check(ev('fnt(t)') == "Interface\\AddOns\\Mine\\font.ttf|12|",
 ex('TextStatusBarText = nil')
 # /wx font: the next one, everywhere
 ex('CHATLINES = {}; SlashCmdList.WATCHX("font")')
-check(ev('NS.db.barFont') == "friz" and ev('said("Bar font:")'), "/wx font: the next (WoW text), and the line names them")
+check(ev('NS.db.barFont') == "friz" and ev('said("The bar font is")'), "/wx font: the next (WoW text), and the line names them")
 ex('NS.BarFont(t, "GameFontHighlight", true)')
 check(ev('fnt(t)') == "Fonts\\FRIZQT__.TTF|12|OUTLINE", "…WoW text: as it was before")
 ex('SlashCmdList.WATCHX("font skurri")')

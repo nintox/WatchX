@@ -100,7 +100,7 @@ check(list(ev('SOLD').values()) == ["0:1"] and ev('said("Sold [Pvp Trinket]")') 
 ex('hover(3); local g = NS.BagSets.Guard(); g:GetScript("OnClick")(g, "RightButton"); BAG[3], BAG[5] = BAG[4], BAG[3]; CHATLINES = {}; StaticPopupDialogs.WATCHX_SELL_SET_ITEM.OnAccept(nil, POPUP.data)')
 check(len(ev('SOLD')) == 1 and ev('said("has moved")'), "it moved before Sell: not sold (the cloth there now safe)")
 ex('BAG[3], BAG[5] = BAG[5], nil; hover(3); local g = NS.BagSets.Guard(); g:GetScript("OnClick")(g, "RightButton"); MerchantFrame:Hide(); CHATLINES = {}; StaticPopupDialogs.WATCHX_SELL_SET_ITEM.OnAccept(nil, POPUP.data)')
-check(len(ev('SOLD')) == 1 and ev('said("vendor\'s gone")'), "the vendor gone before Sell: not sold")
+check(len(ev('SOLD')) == 1 and ev('said("vendor\'s window is closed")'), "the vendor gone before Sell: not sold")
 
 # 6) the cloth at a vendor, or in a fight: no asking
 ex('MerchantFrame:Show(); NS.BagSets.Guard():Hide(); hover(4)')

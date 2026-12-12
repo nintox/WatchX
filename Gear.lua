@@ -184,7 +184,7 @@ end
 -- Shift-click (or Alt-click) in a list: hidden, and said how to get it back
 function G.HideOne(id)
     G.SetHidden(id, true)
-    ns.Print("Gear: " .. G.Name(id) .. " is hidden from your swap lists. Show it again in Settings > Gear & trinkets, In the lists.")
+    ns.Print(G.Name(id) .. " is hidden from your swap lists now. Tick it again under In the lists in Settings > Gear & trinkets.")
 end
 function G.ShownTrinkets()
     local list = G.Trinkets()
@@ -260,7 +260,7 @@ function G.ReadySay(slot, id, soon)
     if Opt("gearReadyChat") == true and (not soon or Opt("gearReadySoon") == true) then
         local ok, link = pcall(GetInventoryItemLink, "player", slot)
         link = ok and Plain(link) or nil
-        ns.Print((soon and "|cffffd100In 30 s:|r " or "|cff40ff40Ready:|r ") .. (type(link) == "string" and link or name))
+        ns.Print((type(link) == "string" and link or name) .. (soon and " is ready |cffffd100in 30 s|r." or " is |cff40ff40ready|r."))
     end
 end
 local function ReadyAt(slot, r, soon)
@@ -334,7 +334,7 @@ function G.KeyButtons()
             b:HookScript("PostClick", function(self, btn, isDown)
                 G.lastPress = G.lastPress or {}
                 G.lastPress[self.slot] = { GetTime(), btn, isDown }
-                if G.logging then G.Say(("  %.2f |cff40ff40%s trinket's key pressed|r (%s)"):format(GetTime() % 100, self.slot == 13 and "left" or "right", isDown and "down" or "up")) end
+                if G.logging then G.Say(("  %.2f |cff40ff40Your %s trinket's key reached its button|r (on key %s)."):format(GetTime() % 100, self.slot == 13 and "left" or "right", isDown and "down" or "up")) end
                 G.PassiveNote(self.slot)
                 G.PressSlot(self.slot)   -- (the trinket's button on screen: pushed in and lit, as an action button)
             end)
@@ -397,7 +397,7 @@ end
 function G.SetKey(slot, key)
     local cmd = G.KEYCMD[slot]
     if not (cmd and SetBinding) then return false end
-    if InCombatLockdown() then ns.Print("Gear: a key can be set after the fight.") return false end
+    if InCombatLockdown() then ns.Print("Trinket keys can't be set in a fight. Try again after it.") return false end
     local was = type(db().gearKeyWas) == "table" and db().gearKeyWas or {}
     db().gearKeyWas = was
     for _, k in ipairs(G.KeysOf(cmd)) do
@@ -407,7 +407,7 @@ function G.SetKey(slot, key)
         local act, nm = G.KeyAction(key)
         if act and act ~= cmd and act ~= G.KEYCMD[13] and act ~= G.KEYCMD[14] then
             was[key] = act
-            ns.Print(("Gear: %s was %s – now your %s trinket (take it off and it's %s again)."):format(key, nm, slot == 13 and "left" or "right", nm))
+            ns.Print(("%s was %s and now uses your %s trinket. Take the key off it and it's %s again."):format(key, nm, slot == 13 and "left" or "right", nm))
         end
         pcall(SetBinding, key, cmd)
     end
@@ -436,7 +436,7 @@ function G.FixMoveKeys()
     if #fixed == 0 then return end
     table.sort(fixed)
     if SaveBindings and GetCurrentBindingSet then pcall(SaveBindings, GetCurrentBindingSet()) end
-    ns.Print("Gear: " .. table.concat(fixed, ", ") .. " move you again – a trinket key had taken them. Sorry!")
+    ns.Print(table.concat(fixed, ", ") .. " move you again. A trinket key had taken them, sorry!")
 end
 -- a piece with a Use: (nil: nothing worn there). One without – Carrot on a Stick, Mark of the Chosen – is never
 -- "used": nothing to ask the game for. (Its data not loaded yet, or hidden: as if it had one – the next paint asks
@@ -472,7 +472,7 @@ function G.PassiveNote(slot)
     local id = Worn(slot)
     if not id or G.passiveSaid[id] or G.HasUse(id) then return end
     G.passiveSaid[id] = true
-    ns.Print("Gear: " .. G.Name(id) .. " has no Use: – nothing to press (what it does, it does by itself).")
+    ns.Print(G.Name(id) .. " has no Use, so there's nothing to press. It works by itself.")
 end
 
 -- ---------------------------------------------------------------- wearing: one swap at a time, the game's locks let go
@@ -495,7 +495,7 @@ function G.Equip(id, slot, quiet)
     end
     if InCombatLockdown() and not WEAPON[slot] then
         G.pending[slot] = id
-        if not quiet then ns.Print("Gear: " .. G.Name(id) .. " goes on when the fight is over.") end
+        if not quiet then ns.Print(G.Name(id) .. " goes on when the fight is over.") end
         G.Paint()
         return true
     end
@@ -534,7 +534,7 @@ function G.Run()
         if was then G.bags[was] = G.bags[was] or {}; table.insert(G.bags[was], 1, { at[1], at[2] }) end
         G.list = nil
     else
-        if not t.quiet then ns.Print("Gear: " .. G.Name(id) .. " isn't in your bags.") end
+        if not t.quiet then ns.Print(G.Name(id) .. " isn't in your bags.") end
         return G.Run()
     end
     if ClearCursor and CursorHasItem and CursorHasItem() then ClearCursor() end   -- (the game said no: nothing left in your hand)
@@ -645,7 +645,7 @@ function G.Wear(name, quiet)
     if not InCombatLockdown() and not G.busy then G.Scan() end   -- (the module off: its bags not looked at yet)
     local set = type(name) == "table" and name or G.Find(name)
     if not set then
-        ns.Print("Gear: no set called \"" .. tostring(name) .. "\". Make one in the game's Equipment Manager (Character).")
+        ns.Print("There's no gear set called \"" .. tostring(name) .. "\". Make one in the Equipment Manager on your Character window.")
         return false
     end
     local waits, moves, missing = 0, 0, {}
@@ -666,11 +666,11 @@ function G.Wear(name, quiet)
     if ns.RefreshGearPage then ns.RefreshGearPage() end
     if not quiet then
         if moves == 0 and #missing == 0 then
-            ns.Print("Gear: you're already wearing |cffffd100" .. set.name .. "|r.")
+            ns.Print("You're already wearing |cffffd100" .. set.name .. "|r.")
         elseif moves > 0 then
-            ns.Print("Gear: wearing |cffffd100" .. set.name .. "|r" .. (waits > 0 and (", " .. waits .. " piece" .. (waits > 1 and "s go" or " goes") .. " on after the fight.") or "."))
+            ns.Print("Putting on |cffffd100" .. set.name .. "|r." .. (waits > 0 and (" " .. waits .. " piece" .. (waits > 1 and "s go" or " goes") .. " on after the fight.") or ""))
         end
-        if #missing > 0 then ns.Print("Gear: from " .. set.name .. ", these are not in your bags: " .. table.concat(missing, ", ") .. ".") end
+        if #missing > 0 then ns.Print("From " .. set.name .. ", these are not in your bags: " .. table.concat(missing, ", ") .. ".") end
     end
     return true
 end
@@ -1675,7 +1675,7 @@ local function SlotButton(parent, slot, name)
     b:SetAttribute("shift-type2", "macro")
     b:SetAttribute("shift-macrotext2", "")
     b:HookScript("OnClick", function(self, btn, down)
-        if G.logging then G.Say(("  %.2f |cff40ff40%s clicked|r (%s, %s)"):format(GetTime() % 100, G.SLOTS[self.slot][1], tostring(btn), down and "down" or "up")) end
+        if G.logging then G.Say(("  %.2f |cff40ff40You clicked %s|r (%s, %s)."):format(GetTime() % 100, G.SLOTS[self.slot][1], tostring(btn), down and "down" or "up")) end
         if not down then G.ToSettings(btn) end
     end)
     b.slot = slot
@@ -2031,18 +2031,19 @@ end
 function G.KeysReport()
     local P = ns.Print
     local ok, down = pcall(GetCVarBool or function() end, "ActionButtonUseKeyDown")
-    P("Gear keys: (the game's \"cast on key down\": " .. tostring(ok and down) .. ")")
+    P("Here are your trinket keys. The game's \"cast on key down\" is " .. ((ok and down) and "on" or "off") .. ".")
     for _, slot in ipairs({ 13, 14 }) do
         local keys = {}
         for _, k in ipairs(G.KeysOf(G.KEYCMD[slot])) do keys[#keys + 1] = k .. " (" .. tostring(select(2, G.KeyAction(k))) .. ")" end
         local btn = _G["WatchXTrinketKey" .. slot]
         local last = G.lastPress and G.lastPress[slot]
         local id = Worn(slot)
-        P(("  %s: %s · its button: %s · last press: %s · %s"):format(slot == 13 and "Left" or "Right",
-            #keys > 0 and table.concat(keys, ", ") or "no key",
-            btn and ("there, " .. (btn.down and "on key down" or "on key up")) or "|cffff6060not made|r",
-            last and (("%.0f s ago (%s, %s)"):format(GetTime() - last[1], tostring(last[2]), last[3] == nil and "-" or (last[3] and "down" or "up"))) or "none",
-            id and G.Name(id) or "no trinket"))
+        P(("  %s trinket, %s. Keys on it: %s."):format(slot == 13 and "Left" or "Right",
+            id and G.Name(id) or "none worn", #keys > 0 and table.concat(keys, ", ") or "none"))
+        P(("    Its button %s, and %s."):format(
+            btn and ("works on key " .. (btn.down and "down" or "up")) or "|cffff6060isn't made|r",
+            last and (("its last press came %.0f s ago (%s, %s)"):format(GetTime() - last[1], tostring(last[2]), last[3] == nil and "-" or (last[3] and "down" or "up")))
+            or "it has had no press yet"))
     end
 end
 
@@ -2064,23 +2065,23 @@ local function Name(id)
     return tostring(n)
 end
 function G.KeyLog()
-    if InCombatLockdown() then ns.Print("Gear: the key log – after the fight.") return end
+    if InCombatLockdown() then ns.Print("The key log can't start in a fight. Try again after it.") return end
     local P = G.Say
     local function T() return ("  %.2f "):format(GetTime() % 100) end
     local f = G.logF
     if not f then
         f = CreateFrame("Frame", "WatchXKeyLog", UIParent)
-        f:SetScript("OnKeyDown", function(_, k) P(T() .. "|cffffd100key down|r " .. tostring(k)) end)
-        f:SetScript("OnKeyUp", function(_, k) P(T() .. "key up " .. tostring(k)) end)
+        f:SetScript("OnKeyDown", function(_, k) P(T() .. "Key " .. tostring(k) .. " |cffffd100down|r.") end)
+        f:SetScript("OnKeyUp", function(_, k) P(T() .. "Key " .. tostring(k) .. " up.") end)
         f:SetScript("OnEvent", function(_, e, a, b, c)
             local t = T()
-            if e == "GLOBAL_MOUSE_DOWN" then P(t .. "|cff80c0ffmouse down|r " .. tostring(a))
-            elseif e == "GLOBAL_MOUSE_UP" then P(t .. "mouse up " .. tostring(a))
-            elseif e == "MODIFIER_STATE_CHANGED" then P(t .. tostring(a) .. (b == 1 and " |cffff8040held|r" or " let go"))
-            elseif e == "PLAYER_STARTED_MOVING" then P(t .. "|cffff6060you start moving|r")
-            elseif e == "PLAYER_STOPPED_MOVING" then P(t .. "you stop")
-            elseif e == "PLAYER_CONTROL_LOST" then P(t .. "|cffff4040the game took control from you|r")
-            elseif e == "PLAYER_CONTROL_GAINED" then P(t .. "|cff40ff40you have control again|r")
+            if e == "GLOBAL_MOUSE_DOWN" then P(t .. "Mouse button " .. tostring(a) .. " |cff80c0ffdown|r.")
+            elseif e == "GLOBAL_MOUSE_UP" then P(t .. "Mouse button " .. tostring(a) .. " up.")
+            elseif e == "MODIFIER_STATE_CHANGED" then P(t .. tostring(a) .. (b == 1 and " |cffff8040held|r." or " let go."))
+            elseif e == "PLAYER_STARTED_MOVING" then P(t .. "|cffff6060You start moving.|r")
+            elseif e == "PLAYER_STOPPED_MOVING" then P(t .. "You stop.")
+            elseif e == "PLAYER_CONTROL_LOST" then P(t .. "|cffff4040The game took control from you.|r")
+            elseif e == "PLAYER_CONTROL_GAINED" then P(t .. "|cff40ff40You have control again.|r")
             elseif e == "LOSS_OF_CONTROL_ADDED" or e == "LOSS_OF_CONTROL_UPDATE" then
                 local what = "?"
                 local get = C_LossOfControl and C_LossOfControl.GetActiveLossOfControlData
@@ -2090,16 +2091,16 @@ function G.KeyLog()
                     if txt ~= nil and not (issecretvalue and issecretvalue(txt)) then what = tostring(txt) end
                     if sid ~= nil and not (issecretvalue and issecretvalue(sid)) then what = what .. " (" .. Name(sid) .. ")" end
                 end
-                if e == "LOSS_OF_CONTROL_ADDED" then P(t .. "|cffff4040you lost control:|r " .. what) end
+                if e == "LOSS_OF_CONTROL_ADDED" then P(t .. "|cffff4040You lost control|r, the game says " .. what .. ".") end
             elseif e == "UNIT_SPELLCAST_SUCCEEDED" or e == "UNIT_SPELLCAST_START" or e == "UNIT_SPELLCAST_CHANNEL_START" then
                 local sid = c
                 local n = (sid ~= nil and not (issecretvalue and issecretvalue(sid))) and Name(sid) or "a spell"
-                P(t .. (e == "UNIT_SPELLCAST_SUCCEEDED" and "you cast " or "you begin ") .. "|cffffd100" .. n .. "|r")
+                P(t .. (e == "UNIT_SPELLCAST_SUCCEEDED" and "You cast " or "You begin ") .. "|cffffd100" .. n .. "|r.")
             end
         end)
         -- a frame that took long: the game stood still (only while the log runs)
         f:SetScript("OnUpdate", function(_, el)
-            if el > 0.25 then P(("  %.2f |cffff4040the game stood still for %.1f s|r"):format(GetTime() % 100, el)) end
+            if el > 0.25 then P(("  %.2f |cffff4040The game stood still for %.1f s.|r"):format(GetTime() % 100, el)) end
         end)
         G.logF = f
     end
@@ -2120,8 +2121,8 @@ function G.KeyLog()
     local keepMax, keepLabel = C.max or 0, C.maxLabel
     C.max, C.maxLabel = 0, nil
     local b4, b5 = select(2, G.KeyAction("BUTTON4")), select(2, G.KeyAction("BUTTON5"))
-    P(("Gear: the key log, %d s – press your trinket once (its key or a click), then wait. Mouse 4 does: %s · Mouse 5: %s")
-        :format(G.LOG_S, tostring(b4 or "nothing"), tostring(b5 or "nothing")))
+    P(("The key log runs for %d s. Press your trinket once (its key or a click), then wait."):format(G.LOG_S))
+    P(("Mouse 4 does %s and Mouse 5 does %s."):format(tostring(b4 or "nothing"), tostring(b5 or "nothing")))
     local token = {}
     G.logToken = token
     C_Timer.After(G.LOG_S, function()
@@ -2130,8 +2131,8 @@ function G.KeyLog()
         f:UnregisterAllEvents()
         f:Hide()
         local ms, label = C.max or 0, C.maxLabel
-        P(("Gear: the key log is over. WatchX's longest call in it: |cffffd100%.1f ms|r (%s)%s"):format(ms, tostring(label or "none"),
-            ms > 1000 and " – |cffff4040that's WatchX holding the game: send this to " .. tostring(ns.AUTHOR) .. "|r" or " – not WatchX holding the game"))
+        P(("The key log is over. WatchX's longest call in it took |cffffd100%.1f ms|r (%s).%s"):format(ms, tostring(label or "none"),
+            ms > 1000 and " |cffff4040That's WatchX holding the game, so send this to " .. tostring(ns.AUTHOR) .. ".|r" or " So it's not WatchX holding the game."))
         G.logging = nil
         if keepMax > ms then C.max, C.maxLabel = keepMax, keepLabel end
     end)
@@ -2440,7 +2441,7 @@ function ns.BuildGearSettings()
             end
             kb:SetScript("OnClick", function(self, btn)
                 if btn == "RightButton" then set(nil) return end
-                if InCombatLockdown() then ns.Print("Gear: you can set a key after the fight.") return end
+                if InCombatLockdown() then ns.Print("Trinket keys can't be set in a fight. Try again after it.") return end
                 if self.waiting then stop() return end
                 for _, o in ipairs(page.keyBtns) do if o ~= self and o.waiting then o.stop() end end
                 self.waiting = true

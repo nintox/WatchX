@@ -154,13 +154,14 @@ local function Snap(r) return { g = r.g or 0, xp = r.xp or 0, dead = r.dead or 0
 local function Counted(r)
     if not Opt("journalCount", true) then return end
     local n, free = J.Hour()
-    local line = ("|cffffd100%s|r – %s %d of %d this hour"):format(r.n, r.kind == "raid" and "instance" or "dungeon", n, J.LIMIT)
+    local line = ("|cffffd100%s|r is %s %d of %d this hour |cff999999(%d in 24 hours)|r."):format(r.n,
+        r.kind == "raid" and "instance" or "dungeon", n, J.LIMIT, (J.Day24()))
     if n >= J.LIMIT and free then
-        line = line .. "  |cffff4040– the last one: the next at " .. Date(free, "%H:%M") .. "|r"
+        line = line .. " |cffff4040That's the last one. The next one is free at " .. Date(free, "%H:%M") .. ".|r"
     elseif n == J.LIMIT - 1 then
-        line = line .. "  |cffff9040– one more this hour|r"
+        line = line .. " |cffff9040One more is left this hour.|r"
     end
-    Print(line .. "  |cff999999· " .. J.Day24() .. " in 24 hours|r")
+    Print(line)
 end
 local function Begin(name, kind, id, now)
     local me = J.Me()
@@ -174,7 +175,7 @@ end
 function J.Summary(r)
     local worth, q = J.Worth(r)
     if (r.g or 0) == 0 and #(r.items or {}) == 0 and (r.xp or 0) == 0 then return nil end
-    local parts = { "|cffffd100" .. tostring(r.n) .. "|r: " .. Dur(J.Length(r)) }
+    local parts = { "|cffffd100" .. tostring(r.n) .. "|r took " .. Dur(J.Length(r)) }
     if (r.g or 0) > 0 then parts[#parts + 1] = Money(r.g) .. " looted" end
     if #(r.items or {}) > 0 then
         local qs = {}
@@ -185,7 +186,9 @@ function J.Summary(r)
     end
     if (r.xp or 0) > 0 then parts[#parts + 1] = Big(r.xp) .. " XP" end
     if (r.dead or 0) > 0 then parts[#parts + 1] = r.dead .. (r.dead == 1 and " death" or " deaths") end
-    return table.concat(parts, "  ·  ")
+    if #parts == 1 then return parts[1] .. "." end
+    local last = table.remove(parts)
+    return parts[1] .. ", with " .. (#parts > 1 and (table.concat(parts, ", ", 2) .. " and ") or "") .. last .. "."
 end
 -- how long a run took: in it, not the time out of it
 function J.Length(r) return math.max(0, (r.e or Now()) - (r.t or 0) - (r.out or 0)) end

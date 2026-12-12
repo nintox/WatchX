@@ -637,9 +637,9 @@ function F.PetHit(unit, school)
     local pc = F.petCast
     if pc and GetTime() - pc.at < 1.6 and pc.hits < 2 then
         pc.hits = pc.hits + 1
-        return true, pc.icon, "your pet's cast"
+        return true, pc.icon, "Shown, it's your pet's cast"
     end
-    if (school == nil or school == 1) and not F.OthersOn(unit) then return true, nil, "your pet" end
+    if (school == nil or school == 1) and not F.OthersOn(unit) then return true, nil, "Shown, it's your pet" end
     return false
 end
 
@@ -747,30 +747,30 @@ function F.Mine(school, heal)
         c.hits = c.hits + 1
         if c.hits >= (c.max or 1) then table.remove(q, ci) end
         local wait = c.travel and (c.travel - (now - c.at)) or 0
-        if wait > 0.05 then return true, c.icon or SchoolIcon(school), ("your cast – shown as it lands (+%.1f s)"):format(wait), nil, wait end
-        return true, c.icon or SchoolIcon(school), "just after your cast"
+        if wait > 0.05 then return true, c.icon or SchoolIcon(school), ("Shown as your cast lands, %.1f s later"):format(wait), nil, wait end
+        return true, c.icon or SchoolIcon(school), "Shown, it came just after your cast"
     end
     if not heal then
         -- your channel (Arcane Missiles, Blizzard …): its ticks while it lasts
         local ch = F.ChannelTick(school, now)
-        if ch then return true, ch.icon, "your channel" end
+        if ch then return true, ch.icon, "Shown, it's your channel" end
         local pc = F.petCast
         if pc and now - pc.at < 1.6 and pc.hits < 2 and F.PetOn("target") then
             pc.hits = pc.hits + 1
-            return true, pc.icon, "your pet's cast", true
+            return true, pc.icon, "Shown, it's your pet's cast", true
         end
         local icon = F.Dot(school)
-        if icon then return true, icon, "your DoT on it" end
-        if physical and not swing and F.PetOn("target") and not F.OthersOn("target") then return true, nil, "your pet", true end
+        if icon then return true, icon, "Shown, it's your DoT on it" end
+        if physical and not swing and F.PetOn("target") and not F.OthersOn("target") then return true, nil, "Shown, it's your pet", true end
     end
     -- the rest: no icon (it could be any spell – only one WatchX knows gets its icon); your swing: your weapon
     local icon = (physical and swing) and F.SwingIcon() or nil
     local group = IsInGroup and IsInGroup()
     local pvp = Plain(UnitIsPlayer("target")) == true   -- (a player: anyone about may be hitting them – the game won't say)
-    if not group and not pvp and not F.Crowd("target") then return true, icon, "you're alone on it" end
-    if Opt("flowGroupAll") == true then return true, icon, "everyone's (your setting)" end
-    if physical and swing then return true, F.SwingIcon(), "your swing" end
-    return false, nil, ("not shown: %s, not just after your cast, no DoT of yours in its school"):format(group and "in a group" or pvp and "a player (others may hit them too)" or "someone else on it")
+    if not group and not pvp and not F.Crowd("target") then return true, icon, "Shown, you're alone on it" end
+    if Opt("flowGroupAll") == true then return true, icon, "Shown, as your setting Others' hits too is on" end
+    if physical and swing then return true, F.SwingIcon(), "Shown, it's your swing" end
+    return false, nil, ("Not shown. %s, it didn't come just after your cast, and no DoT of yours hits in its school"):format(group and "You're in a group" or pvp and "It's a player others may hit too" or "Someone else is on it")
 end
 -- /wx flow why: the next hits the game tells of on your target, and whether they were shown
 F.SCHOOLNAME = { [1] = "physical", [2] = "holy", [4] = "fire", [8] = "nature", [16] = "frost", [32] = "shadow", [64] = "arcane" }
@@ -778,9 +778,9 @@ function F.Why(unit, action, amount, school, why)
     if not F.why or F.why <= 0 then return end
     F.why = F.why - 1
     local v = Plain(amount)
-    ns.Print(("Combat text: %s %s %s (%s) – %s"):format(unit, action, v ~= nil and tostring(v) or "hidden",
-        F.SCHOOLNAME[school or 1] or tostring(school), why))
-    if F.why == 0 then ns.Print("Combat text: that's 12 – /wx flow why again for more.") end
+    ns.Print(("On %s, %s %s (%s). %s."):format(unit == "target" and "your target" or unit == "pet's target" and "your pet's target" or unit,
+        action, v ~= nil and tostring(v) or "hidden", F.SCHOOLNAME[school or 1] or tostring(school), why))
+    if F.why == 0 then ns.Print("That's all 12. Type /wx flow why again for more.") end
 end
 F.fight = { dmg = 0, start = nil }
 -- mana in the blue of WatchX's mana bar (yours, if you picked one – the game's own is too dark to read), a little
@@ -907,7 +907,7 @@ function F.Combat(unit, action, flag, amount, school)
         -- each – as the bolt lands, the game's number with it; your damage still summed)
         if action == "WOUND" or MISSES[action] then
             local mine, icon, why, pet, wait = F.Mine(school)
-            F.Why("target", action, amount, school, mine and "the game's own number shows it" or why)
+            F.Why("target", action, amount, school, mine and "Shown, the game's own number shows it" or why)
             local v = Plain(amount)
             if action == "WOUND" and mine and F.fight.start and type(v) == "number" then
                 if pet then F.fight.pet = (F.fight.pet or 0) + v else F.fight.dmg = F.fight.dmg + v end
@@ -965,7 +965,7 @@ function F.PetCombat(unit, action, flag, amount, school)
     if action ~= "WOUND" and not MISSES[action] then return end
     if Plain(UnitIsUnit(unit, "target")) == true then return end   -- (your target: heard as such)
     local mine, icon, why = F.PetHit(unit, school)
-    F.Why("pet's target", action, amount, school, why or "not shown: not your pet's")
+    F.Why("pet's target", action, amount, school, why or "Not shown, it isn't your pet's")
     if not mine then return end
     if action == "WOUND" then
         F.PetLine(unit, amount, flag == "CRITICAL" or flag == "CRUSHING", flag == "GLANCING", school, icon)
@@ -1020,15 +1020,15 @@ function F.AoeMine(unit, school)
     if h and now - h.at <= 1.2 + (h.travel or 0) then
         local known = F.schoolOf[h.id]
         if (known and known == school) or (not known and not grouped) then
-            return true, h.icon or SchoolIcon(school), "your cast hits more than your target"
+            return true, h.icon or SchoolIcon(school), "Shown, your cast hits more than your target"
         end
     end
     local ch = F.ChannelTick(school, now)
-    if ch then return true, ch.icon, "your channel" end
+    if ch then return true, ch.icon, "Shown, it's your channel" end
     if not grouped and unit ~= F.petUnit and Threat(unit) then
-        return true, (physical and F.Swinging()) and F.SwingIcon() or nil, "you're alone, and it's fighting you"
+        return true, (physical and F.Swinging()) and F.SwingIcon() or nil, "Shown, you're alone and it's fighting you"
     end
-    return false, nil, "not shown: not your target, not just after your cast in its school, not your channel's tick"
+    return false, nil, "Not shown. It isn't your target, it didn't come just after your cast in its school, and it isn't your channel's tick"
 end
 function F.AoeCombat(unit, action, flag, amount, school)
     if not F.AoeOn() then return end
@@ -1087,7 +1087,7 @@ end
 function F.EatWhy(fmt, ...)
     if not F.why or F.why <= 0 then return end
     F.why = F.why - 1
-    ns.Print("Combat text: " .. fmt:format(...))
+    ns.Print(fmt:format(...))
 end
 function F.Vitals(what)
     if InCombatLockdown() then F.vitals[what] = nil return end
@@ -1102,19 +1102,19 @@ function F.Vitals(what)
     local word = what == "hp" and "health" or "mana"
     local gain
     if cur and was then
-        if cur <= was then return F.EatWhy("eating – your %s %d → %d: no rise, nothing shown", word, was, cur) end
+        if cur <= was then return F.EatWhy("Eating, and your %s went from %d to %d. It didn't rise, so nothing is shown.", word, was, cur) end
         gain = cur - was
-        F.EatWhy("eating – your %s %d → %d: +%d shown", word, was, cur, gain)
+        F.EatWhy("Eating, and your %s went from %d to %d, so +%d is shown.", word, was, cur, gain)
     elseif raw ~= nil and cur == nil then
         -- the game hides the number from addons: one tick's worth from the food's or drink's own words, once a tick
         local t = ns.EatingTicks and ns.EatingTicks()
         local tk = t and t[what]
-        if not tk then return F.EatWhy("eating – your %s hidden by the game, and no tick in the %s's words", word, what == "hp" and "food" or "drink") end
+        if not tk then return F.EatWhy("Eating, but the game hides your %s and the %s's tooltip names no tick, so nothing is shown.", word, what == "hp" and "food" or "drink") end
         local now = GetTime()
         if now - (F.vitals[what .. "At"] or 0) < tk.period * 0.7 then return end   -- (its regen between ticks)
         F.vitals[what .. "At"] = now
         gain = tk.amount
-        F.EatWhy("eating – your %s hidden by the game: +%d from the %s's words", word, gain, what == "hp" and "food" or "drink")
+        F.EatWhy("Eating, but the game hides your %s, so +%d from the %s's tooltip is shown.", word, gain, what == "hp" and "food" or "drink")
     else
         return   -- (the first reading: the next tick is a rise from it)
     end
@@ -1531,7 +1531,7 @@ end
 -- /wx flow test and the Test button: a little of each, one after another – your hits where you chose (the game's own
 -- numbers: just WatchX's icons, on your target or a stand-in), hits on you, what you get
 function F.Demo()
-    if not On() then ns.Print("Combat text is off – Settings > Combat text, or /wx flow on.") return end
+    if not On() then ns.Print("Combat text is off. Turn it on in Settings > Combat text, or type /wx flow on.") return end
     local C, s = F.C, F.SCHOOL
     local where = F.Where()
     local P = (where == "target" or F.GameIcons()) and Opt("flowOut") ~= false and F.TestPlate(7.5) or nil
@@ -1567,33 +1567,34 @@ function F.Demo()
     }
     for i, fn in ipairs(steps) do C_Timer.After((i - 1) * 0.35, function() ns.Safe("combat text", fn) end) end
     if where == "target" then
-        ns.Print("Combat text: a test with your hits over " .. ((P and P ~= F.dummy) and "your target" or "a stand-in target (target a mob to see them on it)")
-            .. ", hits on you on the left and what you get on top.")
+        ns.Print("Here's a combat text test. Your hits show over " .. ((P and P ~= F.dummy) and "your target." or "a stand-in. Target a mob to see them on it.")
+            .. " Hits on you show on the left and what you get on top.")
     elseif where == "game" then
-        ns.Print("Combat text: a test. Your hits are the game's own numbers over the mob, with WatchX's icon by each"
-            .. (P and (P ~= F.dummy and " (on your target)" or " (on a stand-in, so target a mob and hit it to see the game's numbers too)") or "")
-            .. ". Hits on you show on the left and what you get on top.")
+        ns.Print("Here's a combat text test. Your hits are the game's own numbers over the mob, with WatchX's icon by each"
+            .. (P and (P ~= F.dummy and " on your target." or ". The icons show on a stand-in, so target a mob and hit it to see the game's numbers too.") or ".")
+            .. " Hits on you show on the left and what you get on top.")
     else
-        ns.Print("Combat text: a test with hits on you on the left, your hits on the right and what you get on top. Use Unlock bars to move each part and the mouse wheel to size it.")
+        ns.Print("Here's a combat text test. Hits on you show on the left, your hits on the right and what you get on top. In Unlock bars, drag each part to move it and use the mouse wheel to size it.")
     end
 end
 function F.Command(rest)
     rest = (rest or ""):lower()
     if rest == "on" or rest == "off" then
         F.Set(rest == "on")
-        ns.Print("Combat text: " .. (On() and "|cff40ff40on|r – the game's own off while it is" or "off – the game's own back"))
+        ns.Print(On() and "Combat text is |cff40ff40on|r and replaces the game's own." or "Combat text is off, and the game's own is back.")
     elseif rest == "why" then
         F.why = 12
-        ns.Print("Combat text: the next 12 hits the game tells of on your target – or ticks while you eat or drink – and whether they're shown here. "
-            .. (On() and "" or "|cffff8040(it's off – /wx flow on)|r"))
+        ns.Print("The next 12 hits on your target or other mobs (or ticks while you eat or drink) are listed here, each with why it shows or not."
+            .. (On() and "" or " |cffff8040Combat text is off, so type /wx flow on first.|r"))
         C_Timer.After(30, function()
-            if F.why == 12 then F.why = nil; ns.Print("Combat text: in 30 s the game told of no hit on your target.") end
+            if F.why == 12 then F.why = nil; ns.Print("The game reported no hit on your target in 30 s, so the list stopped.") end
         end)
     elseif rest == "test" or rest == "" then
-        if rest == "" and not On() then F.Set(true); ns.Print("Combat text: |cff40ff40on|r (/wx flow off to switch it off).") end
+        if rest == "" and not On() then F.Set(true); ns.Print("Combat text is |cff40ff40on|r. Type /wx flow off to turn it off.") end
         F.Demo()
     else
-        ns.Print("/wx flow – on and a test · /wx flow test · /wx flow off · /wx flow why – the next hits on your target, and why shown or not")
+        ns.Print("Type /wx flow to turn combat text on and play a test, or /wx flow test, on or off.")
+        ns.Print("Type /wx flow why to list the next hits and why each shows or not.")
     end
 end
 

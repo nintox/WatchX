@@ -1235,11 +1235,11 @@ function R.Demo()
         if DmOn() then   -- (a druid with only the mana-in-forms bar: that, for 10 seconds)
             R.demoUntil = GetTime() + 10
             R.DruidMana()
-            ns.Print("Mana in forms: a 10 second test of the mana bar you get in bear or cat form. Use Unlock bars to move it.")
+            ns.Print("Mana in forms, the mana bar you get in bear or cat form, runs a 10 second test. Use Unlock bars to move it.")
             if C_Timer then C_Timer.After(10.1, function() ns.Safe("mana in forms", R.DruidMana) end) end
             return
         end
-        ns.Print("Health & power bar: it's off. Turn it on in Settings > Health & power or in the setup guide (/wx setup).")
+        ns.Print("The Health & power bar is off. Turn it on in Settings > Health & power or in the setup guide (/wx setup).")
         return
     end
     R.demoUntil = GetTime() + 10
@@ -1248,8 +1248,10 @@ function R.Demo()
     R.Tick(true)
     if PowerType() == 0 then R.FiveSec() end
     if C_Timer then C_Timer.After(5.05, function() ns.Safe("health & power", R.LowHP) end) end   -- (low health: amber, then red)
-    ns.Print("Health & power bar: a test for 10 seconds. The white spark runs to the next regen tick and the blue one counts the 5-second rule"
-        .. (Opt("resLowHp", true) ~= false and ". The edge glows as it does at low health, amber and then red." or "."))
+    ns.Print("The Health & power bar runs a test for 10 seconds."
+        .. (Opt("resTicks", true) ~= false and " A white spark runs to the next regen tick." or "")
+        .. (PowerType() == 0 and Opt("resFSR", true) ~= false and " A blue spark counts the 5-second rule." or "")
+        .. (Opt("resLowHp", true) ~= false and " The edge glows as it does at low health, amber and then red." or ""))
     if C_Timer then C_Timer.After(10.1, function() R.Look(); ns.Safe("health & power", R.Update); ns.Safe("mana in forms", R.DruidMana) end) end
     R.DruidMana()
 end
