@@ -47,7 +47,7 @@ do
     function Box:Edge(r, g, b, a)
         if not self.edge then
             local f, rad, e = self.f, self.r, {}
-            local ring = rad > 5 and (M .. "ring8") or (M .. "ring4")
+            local ring = M .. "ring" .. math.max(3, math.min(12, math.floor(rad + 0.5)))   -- (1 unit thick at this radius)
             for i, q in ipairs(QUARTER) do
                 local t = f:CreateTexture(nil, self.edgeLayer, nil, self.sub)
                 t:SetTexture(ring); t:SetTexCoord(q[2], q[3], q[4], q[5]); t:SetSize(rad, rad); t:SetPoint(q[1])
@@ -71,7 +71,7 @@ do
     function ns.RoundBox(f, r, layer, sub)
         r = r or 8
         local box = setmetatable({ f = f, r = r, sub = sub or 0, edgeLayer = layer == "HIGHLIGHT" and "HIGHLIGHT" or "BORDER", fill = {} }, Box)
-        local tex = r > 10 and (M .. "circle") or r > 5 and (M .. "corner8") or (M .. "corner4")
+        local tex = r > 6 and (M .. "circle") or (M .. "corner")   -- (big enough not to be blown up on a sharp screen)
         for i, q in ipairs(QUARTER) do
             local t = f:CreateTexture(nil, layer or "BACKGROUND", nil, sub or 0)
             t:SetTexture(tex); t:SetTexCoord(q[2], q[3], q[4], q[5]); t:SetSize(r, r); t:SetPoint(q[1])
@@ -297,7 +297,7 @@ ns.GOLD_HI = { 0.91, 0.922, 0.937 }  -- the windows' titles: near white
 -- A window: the slate, rounded, a thin line round it, the title at the top left in near white. Its texts, fields and
 -- scroll bars are put in the look as it's shown (ns.Modernize).
 local function Window(f, title)
-    ns.Panel(f, 10, ns.C.win, ns.C.line, 0.98)
+    ns.Panel(f, 10, ns.C.win, ns.C.line, 1)   -- (solid: nothing of the game shows through behind the text)
     local glow = f:CreateTexture(nil, "BACKGROUND", nil, 1)   -- (kept for the old call sites: nothing to see)
     glow:Hide()
     local text = f:CreateFontString(nil, "OVERLAY")
@@ -340,6 +340,8 @@ function ns.ApplyTheme(name)
     TH.tint = nil
 end
 function ns.WindowBorder() return "round:" .. TH.name end   -- (tests)
+-- WatchX's logo in the look's colour: Media/logo, logo_silver, logo_blue (made by Media/make_logo.py)
+function ns.Logo() return LOGO .. (TH.name == "era" and "_silver" or TH.name == "dark" and "_blue" or "") end
 -- A colour made for the old gold-on-stone look, in this one: a gold or warm light (a highlight, a selection) – the
 -- accent, as bright; a warm dark (stone, brown) – the slate of the same lightness.
 function ns.Tone(r, g, b, a)
@@ -2645,7 +2647,7 @@ do
         local logo = land:CreateTexture(nil, "ARTWORK")
         logo:SetSize(72, 72)
         logo:SetPoint("TOP", land, "TOP", -110, -40)
-        logo:SetTexture(LOGO)
+        logo:SetTexture(ns.Logo())
         local t = land:CreateFontString(nil, "OVERLAY", "GameFontNormalHuge")
         t:SetPoint("LEFT", logo, "RIGHT", 14, 4)
         t:SetText("WatchX")
@@ -6999,7 +7001,7 @@ local function BuildMini()
     m.icon = m:CreateTexture(nil, "ARTWORK")
     m.icon:SetSize(20, 20)
     m.icon:SetPoint("TOPLEFT", m, "TOPLEFT", 5, -3)
-    m.icon:SetTexture(LOGO)
+    m.icon:SetTexture(ns.Logo())
     m.rows = {}
     for i = 1, MINI_MAX do
         local name = m:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
@@ -9563,7 +9565,7 @@ local function InitMinimap()
     local obj = LDB:NewDataObject("WatchX", {
         type = "launcher",
         text = "WatchX",
-        icon = LOGO,
+        icon = ns.Logo(),
         OnClick = function(_, button)
             if IsShiftKeyDown() then ns.ShowHelp()
             elseif IsControlKeyDown() and ns.TogglePlanner then ns.TogglePlanner()

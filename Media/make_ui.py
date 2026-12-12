@@ -1,8 +1,9 @@
 # WatchX's 2026 look: the shapes the game can't draw itself, as small white TGAs the code tints.
 #   python3 Media/make_ui.py Media/UI      (needs Pillow)
-# - corner8 / ring8: a 16 px circle, filled / a 1 px ring – a quarter of it is each rounded corner (radius 8)
-# - corner4 / ring4: the same at 8 px (radius 4: check boxes)
-# - circle: 64 px, filled (switch knobs, pills, dots)
+# - corner: a 32 px circle, filled – a quarter of it is each rounded corner up to radius 6 (bigger: circle)
+# - ring3 … ring12: a ring 1 unit thick for each corner radius (32 px up to 6, 64 px above), so a box's corners are as
+#   thin and sharp as its straight edges on any screen (a ring made for one radius and stretched to another isn't)
+# - circle: 64 px, filled (bigger corners, switch knobs, pills, dots)
 # - the line icons (24 px grid, 1.8 px stroke) for the settings' page list and its buttons, drawn from SVG paths
 import math, re, sys
 from PIL import Image, ImageDraw
@@ -15,12 +16,13 @@ def save(im, name, size):
     im.resize((size, size), Image.LANCZOS).save("%s/%s.tga" % (out, name))
 
 
-def disc(size, ring=False):
+def disc(size, ring=0):
+    """A filled circle, or (ring: its thickness in px at this size) a ring whose outer edge is the texture's edge."""
     n = size * SS
     im = Image.new("RGBA", (n, n), (255, 255, 255, 0))
     d = ImageDraw.Draw(im)
     if ring:
-        d.ellipse((0, 0, n - 1, n - 1), outline=(255, 255, 255, 255), width=SS)
+        d.ellipse((0, 0, n - 1, n - 1), outline=(255, 255, 255, 255), width=max(1, int(round(ring * SS))))
     else:
         d.ellipse((0, 0, n - 1, n - 1), fill=(255, 255, 255, 255))
     return im
@@ -194,12 +196,13 @@ ICONS = {
 if __name__ == "__main__":
     import os
     os.makedirs(out, exist_ok=True)
-    save(disc(16), "corner8", 16)
-    save(disc(16, True), "ring8", 16)
-    save(disc(8), "corner4", 8)
-    save(disc(8, True), "ring4", 8)
+    save(disc(32), "corner", 32)
     save(disc(64), "circle", 64)
+    rings = range(3, 13)
+    for r in rings:   # a quarter of the texture is r units: 1 unit thick is (size / 2) / r px
+        size = 32 if r <= 6 else 64
+        save(disc(size, (size / 2) / r), "ring%d" % r, size)
     for name, d in ICONS.items():
         big = icon(d, 32, 2.2 if name in ("check", "chevron", "close", "minus", "plus") else 1.9)
         big.resize((32, 32), Image.LANCZOS).save("%s/i_%s.tga" % (out, name))
-    print("made", len(ICONS) + 5, "textures in", out)
+    print("made", len(ICONS) + 2 + len(rings), "textures in", out)
