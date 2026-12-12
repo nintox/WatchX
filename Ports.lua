@@ -16,7 +16,7 @@ local closedAt = 0   -- (closed by a click outside it: that same click on a macr
 local CELL, ICON_SZ = 70, 34
 local FALLBACK = "Interface\\Icons\\Spell_Arcane_PortalStormWind"
 local RUNES = { tele = 17031, portal = 17032 }   -- Rune of Teleportation, Rune of Portals
-local function Plain(v) if issecretvalue and v ~= nil and issecretvalue(v) then return nil end return v end
+local Plain = ns.Plain   -- (a hidden value -> nil)
 local function Mage() local _, c = UnitClass("player"); return c == "MAGE" end
 local function Shown() return db() and db().portsButton ~= false end
 -- the towns in the game's order (Alliance, Horde, then the rest); one not listed goes last

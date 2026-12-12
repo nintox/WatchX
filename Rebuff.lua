@@ -61,7 +61,7 @@ local function WeaponLine(line)
     rest = tostring(line):match("^%s*[Oo]ff[%s%-]*[Hh]and%s*:%s*(.+)$")
     if rest then return 17, rest end
 end
-local function Plain0(v) if issecretvalue and v ~= nil and issecretvalue(v) then return nil end return v end
+local Plain0 = ns.Plain   -- (a hidden value -> nil)
 local function HasWeapon(slot)
     local id = Plain0(GetInventoryItemID and GetInventoryItemID("player", slot))
     if not id then return false end
@@ -647,7 +647,7 @@ local function Quiet(name)
         end
     end
 end
-local function Readable(v) if issecretvalue and v ~= nil and issecretvalue(v) then return nil end return v end
+local Readable = ns.Plain   -- (a hidden value -> nil)
 function ns.RebuffNews(event, unit, a2)
     if event == "COMBAT_TEXT_UPDATE" then
         if unit ~= "AURA_END" or not GetCurrentCombatTextEventInfo then return end

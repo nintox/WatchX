@@ -11,7 +11,7 @@ local PL = {}
 ns.PlateLayout = PL
 
 local function db() return ns.db end
-local function Plain(v) if issecretvalue and v ~= nil and issecretvalue(v) then return nil end return v end
+local Plain = ns.Plain   -- (a hidden value -> nil)
 
 -- The game's nameplate (Medium size, its modern look), in its own units: the health bar 206 × 12, its top 38 under
 -- the plate's top (your debuffs on them and their name over it). WatchX's icons hang from the health bar.

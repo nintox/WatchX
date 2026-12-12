@@ -31,7 +31,7 @@ local shotKind, shotAt = (select(2, UnitClass("player")) == "HUNTER") and "Auto 
 local native = { melee = false, ranged = false }   -- the game has told us a swing (PLAYER_SWING): no guessing
 -- /wx swing why: what the game said lately – kept as it came (a ring of 14, its tables used again), written out
 -- only when asked: nothing made on each swing
-local function Plain(v) if issecretvalue and v ~= nil and issecretvalue(v) then return nil end return v end
+local Plain = ns.Plain   -- (a hidden value -> nil)
 local log, logAt = {}, 0
 local function Kept(v) if v ~= nil and Plain(v) == nil then return "hidden" end return v end   -- (hidden: said so)
 local function Note(e, a, b, c)

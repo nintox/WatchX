@@ -25,10 +25,7 @@ local MAX_ROWS = 8
 local SPELL_TIP = Enum and Enum.TooltipDataType and Enum.TooltipDataType.Spell
 
 local function db() return ns.db end
-local function Plain(v)
-    if issecretvalue and v ~= nil and issecretvalue(v) then return nil end
-    return v
-end
+local Plain = ns.Plain   -- (a hidden value -> nil)
 -- a game call that may be missing, fail or answer with hidden values: its answers (hidden ones as nil)
 local function Call(f, ...)
     if type(f) ~= "function" then return nil end

@@ -10,7 +10,7 @@ local Rescale, SavePoint = K.Rescale, K.SavePoint
 local db = function() return ns.db end
 
 local fr, label, curves, curveKey
-local function Plain(v) if issecretvalue and v ~= nil and issecretvalue(v) then return nil end return v end
+local Plain = ns.Plain   -- (a hidden value -> nil)
 local function On() return db() and db().lowHp ~= false end
 local function Style() return db() and db().lowHpStyle == "text" and "text" or "icon" end
 local function Levels()

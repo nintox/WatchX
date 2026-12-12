@@ -16,10 +16,7 @@ local F = {}
 ns.Flow = F
 
 local function db() return ns.db end
-local function Plain(v)
-    if issecretvalue and v ~= nil and issecretvalue(v) then return nil end
-    return v
-end
+local Plain = ns.Plain   -- (a hidden value -> nil)
 F.DEF = { flowOn = false, flowBlizz = true, flowIn = true, flowPower = true, flowMiss = true, flowAuras = false,
     flowOut = true, flowGroupAll = false, flowSummary = true, flowNote = true, flowLoot = true, flowMoney = true,
     flowXP = true, flowRep = true, flowHonor = true, flowSkill = true, flowIcons = true, flowOnTarget = true, flowPet = true, flowAoe = true, flowLand = true, flowGame = false, flowSize = 18, flowCrit = 1.75 }

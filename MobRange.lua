@@ -30,11 +30,7 @@ local CAST_WORDS = { "mage", "magus", "magician", "wizard", "sorcerer", "sorcere
     "spellweaver", "shadowweaver", "darkcaster", "warmage", "battlemage", "medicine" }
 local CASTER_CLASS = { MAGE = true, PRIEST = true, WARLOCK = true, SHAMAN = true, DRUID = true }
 
-local function Plain(v)
-    local secret = issecretvalue
-    if secret and v ~= nil and secret(v) then return nil end
-    return v
-end
+local Plain = ns.Plain   -- (a hidden value -> nil)
 local function On() return ns.db and ns.db.mobRange ~= false end
 local function Learned()
     local d = ns.db

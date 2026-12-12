@@ -41,7 +41,7 @@ end
 -- how long each lasts when new (a shield cast in a fight, when the game hides its time)
 local DUR = { ["Power Word: Shield"] = 30, ["Ice Barrier"] = 60, ["Mana Shield"] = 60, ["Fire Ward"] = 30,
     ["Frost Ward"] = 30, ["Sacrifice"] = 30, ["Shadow Ward"] = 30 }
-local function Plain(v) if issecretvalue and v ~= nil and issecretvalue(v) then return nil end return v end
+local Plain = ns.Plain   -- (a hidden value -> nil)
 local function Secret(v) return issecretvalue and v ~= nil and issecretvalue(v) end
 local function On()   -- (your shields on the health bar only: not on a bar of their own)
     local d = db()

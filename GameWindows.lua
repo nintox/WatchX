@@ -58,10 +58,7 @@ local warned = false
 
 local function db() return ns.db end
 local function Say(t) if ns.Print then ns.Print(t) end end
-local function Plain(v)
-    if issecretvalue and v ~= nil and issecretvalue(v) then return nil end
-    return v
-end
+local Plain = ns.Plain   -- (a hidden value -> nil)
 local function Fight() return InCombatLockdown and InCombatLockdown() and true or false end
 local function Guarded(f) local ok, p = pcall(f.IsProtected, f); return ok and p and true or false end
 local function Locked(f) return Fight() and Guarded(f) end

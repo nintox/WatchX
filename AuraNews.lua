@@ -5,7 +5,7 @@
 
 local _, ns = ...
 
-local function Plain(v) if issecretvalue and v ~= nil and issecretvalue(v) then return nil end return v end
+local Plain = ns.Plain   -- (a hidden value -> nil)
 local held = { player = {}, target = {} }    -- unit -> spell ID -> { inst, count, ends, at }
 local goneAt = { player = {}, target = {} }  -- unit -> spell ID -> when the game said it went
 local instOf = { player = {}, target = {} }  -- unit -> aura instance -> spell ID

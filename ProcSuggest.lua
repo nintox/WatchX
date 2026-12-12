@@ -7,10 +7,7 @@ local _, ns = ...
 local S = {}
 ns.ProcSuggest = S
 
-local function Plain(v)
-    if issecretvalue and v ~= nil and issecretvalue(v) then return nil end
-    return v
-end
+local Plain = ns.Plain   -- (a hidden value -> nil)
 local function SpellName(id)
     local f = (C_Spell and C_Spell.GetSpellName) or GetSpellInfo
     if not f then return nil end

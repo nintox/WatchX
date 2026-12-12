@@ -21,10 +21,7 @@ local G = {}
 ns.Gear = G
 
 local function db() return ns.db end
-local function Plain(v)
-    if issecretvalue and v ~= nil and issecretvalue(v) then return nil end
-    return v
-end
+local Plain = ns.Plain   -- (a hidden value -> nil)
 G.DEF = { gearOn = false, gearBar = true, gearActive = true, gearAll = true, gearMount = false, gearTips = "short", gearSets = true }
 local function Opt(k)
     local d = db()

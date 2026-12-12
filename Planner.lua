@@ -51,10 +51,7 @@ ns.Plan = P
 P.RP_TOTAL, P.WEEK_CAP, P.MARK_ORDER = RP_TOTAL, WEEK_CAP, MARK_ORDER
 
 local function db() return ns.db end
-local function Plain(v)
-    if issecretvalue and v ~= nil and issecretvalue(v) then return nil end
-    return v
-end
+local Plain = ns.Plain   -- (a hidden value -> nil)
 local function Pack(ok, ...) if ok then return ... end end
 -- a game call that may be missing or fail: its answers, or nothing
 local function Call(fn, ...)

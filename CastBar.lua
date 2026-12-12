@@ -81,7 +81,7 @@ function ns.CastIconSize()   -- beside the bar: its size (0: none); in it or non
 end
 local function IconOn() return IconWhere() == "inside" or ns.CastIconSize() > 0 end
 local function Secret(v) return issecretvalue and issecretvalue(v) or false end
-local function Plain(v) if Secret(v) then return nil end return v end
+local Plain = ns.Plain   -- (a hidden value -> nil)
 local CW = 0   -- the fill's full width (the bar's inside)
 local Colorize   -- (below: its colours)
 

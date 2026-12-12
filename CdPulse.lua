@@ -14,7 +14,7 @@ local queue, playing, shown = {}, false, 0
 local watch = {}   -- spell id -> { at, known, timer, cd }
 local function On() return db() and db().cdPulse ~= false end
 local function Secret(v) return issecretvalue and v ~= nil and issecretvalue(v) or false end
-local function Plain(v) if Secret(v) then return nil end return v end
+local Plain = ns.Plain   -- (a hidden value -> nil)
 function ns.CdPulseSize() return math.max(24, math.min(128, tonumber(db().cdPulseSize) or 56)) end
 local function MinCd() return math.max(2, math.min(120, tonumber(db().cdPulseMin) or 5)) end
 -- how long it stays, and how long it takes to fade (yours)

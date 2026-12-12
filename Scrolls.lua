@@ -20,10 +20,7 @@ end
 local function LockOn()
     return ns.db and ns.db.pickLockClick ~= false
 end
-local function Plain(v)
-    if issecretvalue and v ~= nil and issecretvalue(v) then return nil end
-    return v
-end
+local Plain = ns.Plain   -- (a hidden value -> nil)
 
 -- The spell's name if you know it, else nil. (Asked on each hover: cheap, and a new rank counts at once.)
 local function Known(ids, fallback)

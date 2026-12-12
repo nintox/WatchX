@@ -13,7 +13,7 @@ local ClampScale, ClassColor, ClassName, LoadPoint = K.ClampScale, K.ClassColor,
 local MakeLabel, Pct, Rescale, SavePoint = K.MakeLabel, K.Pct, K.Rescale, K.SavePoint
 local db = function() return ns.db end
 
-local function Plain(v) if issecretvalue and v ~= nil and issecretvalue(v) then return nil end return v end
+local Plain = ns.Plain   -- (a hidden value -> nil)
 local function Can(v)
     if canaccessvalue then local ok, r = pcall(canaccessvalue, v); return ok and r == true end
     return not (issecretvalue and v ~= nil and issecretvalue(v))

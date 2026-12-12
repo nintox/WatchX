@@ -23,10 +23,7 @@ local members = {}                           -- [sender] = { m, x, y, cls, lvl, 
 G.members = members
 
 local function db() return ns.db end
-local function Plain(v)
-    if issecretvalue and v ~= nil and issecretvalue(v) then return nil end
-    return v
-end
+local Plain = ns.Plain   -- (a hidden value -> nil)
 local function Call(f, ...)
     if type(f) ~= "function" then return nil end
     local ok, a, b, c = pcall(f, ...)

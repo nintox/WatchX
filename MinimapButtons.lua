@@ -10,10 +10,7 @@ local M = {}
 ns.MapButtons = M
 
 local function db() return ns.db end
-local function Plain(v)
-    if issecretvalue and v ~= nil and issecretvalue(v) then return nil end
-    return v
-end
+local Plain = ns.Plain   -- (a hidden value -> nil)
 function M.On() local d = db() return d ~= nil and d.mapGather == true end
 local function Nop() end
 local OWN = "LibDBIcon10_WatchXButtons"   -- (this one: never gathered)

@@ -8,10 +8,7 @@ local G = {}
 ns.GameSync = G
 
 local function db() return ns.db end
-local function Plain(v)
-    if issecretvalue and v ~= nil and issecretvalue(v) then return nil end
-    return v
-end
+local Plain = ns.Plain   -- (a hidden value -> nil)
 
 -- the game's interface settings (Forever names some "…_v2": each tried by both names – the ones the client has)
 G.LIST = {

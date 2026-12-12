@@ -11,7 +11,7 @@ local LoadPoint, Rescale, SavePoint = K.LoadPoint, K.Rescale, K.SavePoint
 local db = function() return ns.db end
 
 local fr
-local function Plain(v) if issecretvalue and v ~= nil and issecretvalue(v) then return nil end return v end
+local Plain = ns.Plain   -- (a hidden value -> nil)
 -- a field of the game's aura data: its value – or nil, and true, when the game hides it: a secret value, or the
 -- whole table locked away (forbidden: in a fight the game can hand back one that can't even be read – "Attempt to
 -- access forbidden object", seen in game with a trinket's buff)

@@ -14,10 +14,7 @@ ns.Whispers = W
 
 local function db() return ns.db end
 local function Opt(k, def) local d = db() if not d or d[k] == nil then return def end return d[k] end
-local function Plain(v)
-    if issecretvalue and v ~= nil and issecretvalue(v) then return nil end
-    return v
-end
+local Plain = ns.Plain   -- (a hidden value -> nil)
 local function Now() return (time and time()) or 0 end
 local function Fight() return InCombatLockdown and InCombatLockdown() and true or false end
 local function Date(fmt, t) return date and tostring(date(fmt, t)) or "" end

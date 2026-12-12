@@ -11,7 +11,7 @@ local LoadPoint, MakeLabel, Pct, Rescale, SavePoint = K.LoadPoint, K.MakeLabel, 
 local db = function() return ns.db end
 
 local fr, ticker, ranges, shown, label
-local function Plain(v) if issecretvalue and v ~= nil and issecretvalue(v) then return nil end return v end
+local Plain = ns.Plain   -- (a hidden value -> nil)
 local function On() return db() and db().plateRange ~= false end
 local function Info(id)
     local get = C_Spell and C_Spell.GetSpellInfo

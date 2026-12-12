@@ -28,10 +28,7 @@ local lastCast = -99   -- your last cast: a drop just after it is spending, not 
 local casting          -- the spell you're casting now: { id, cost } (its cost lit on the bar)
 
 local function db() return ns.db end
-local function Plain(v)
-    if issecretvalue and v ~= nil and issecretvalue(v) then return nil end
-    return v
-end
+local Plain = ns.Plain   -- (a hidden value -> nil)
 local function Opt(k, def)
     local d = db()
     local v = d and d[k]

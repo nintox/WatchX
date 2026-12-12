@@ -47,10 +47,7 @@ local AD = { "wts", "selling", "sell", "sale", "service", "services", "rune", "r
     "lfw", "mats", "fee", "fees", "offering", "providing", "cheap" }   -- another mage's ad; the reagent
 
 local function db() return ns.db end
-local function Plain(v)
-    if issecretvalue and v ~= nil and issecretvalue(v) then return nil end
-    return v
-end
+local Plain = ns.Plain   -- (a hidden value -> nil)
 local function Call(f, ...)
     if type(f) ~= "function" then return nil end
     local ok, a, b, c = pcall(f, ...)

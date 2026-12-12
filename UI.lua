@@ -4365,7 +4365,7 @@ do
     local ROW, LIST_W = 30, 600
     local SKULL, COIN, BONE, HEAD = ns.IC.skull, ns.IC.coin, ns.IC.bone, ns.IC.head
     local TABARD, NOTE, SWORDS, PASS, FRIEND = ns.IC.tabard, ns.IC.note, ns.IC.swords, ns.IC.pass, ns.IC.friend
-    local function Plain(v) if issecretvalue and v ~= nil and issecretvalue(v) then return nil end return v end
+    local Plain = ns.Plain   -- (a hidden value -> nil)
     local function Show(name) return ((name or "?"):gsub("%-", " ")) end
     local function Ago(t) return ns.AgoLong and ns.AgoLong(math.max(0, time() - (t or time()))) or "" end
     local function Hex(r, g, b) return ("|cff%02x%02x%02x"):format(math.floor(r * 255), math.floor(g * 255), math.floor(b * 255)) end
@@ -5041,7 +5041,7 @@ do
         friend = { "Friend", 0.31, 0.70, 1, "Interface\\Icons\\Spell_Holy_PrayerOfHealing02" },
         ally = { "Ally", 0.8, 0.8, 0.8, "Interface\\Icons\\INV_Misc_Head_Human_01" },
     }
-    local function Plain(v) if issecretvalue and v ~= nil and issecretvalue(v) then return nil end return v end
+    local Plain = ns.Plain   -- (a hidden value -> nil)
     local function N(name) return type(name) == "string" and (name:gsub("%s+", "-")):lower() or "" end
     local function Show(name) return ((name or "?"):gsub("%-", " ")) end
     local function Hex(r, g, b) return ("|cff%02x%02x%02x"):format(math.floor(r * 255), math.floor(g * 255), math.floor(b * 255)) end
@@ -11335,11 +11335,7 @@ local PLATE_ICON = 22   -- the size the healer + is drawn for; it's scaled with 
 -- (where each group of icons goes and how big: PlateLayout.lua – Settings > Nameplates, dragged on a drawn nameplate)
 local plateIcons, plateUnits = {}, {}   -- nameplate frame -> icon; nameplate unit -> true while it's up
 
-local function Readable(v)
-    local secret = issecretvalue
-    if secret and v ~= nil and secret(v) then return nil end
-    return v
-end
+local Readable = ns.Plain   -- (a hidden value -> nil)
 
 local function PlateFor(unit)
     if not (C_NamePlate and C_NamePlate.GetNamePlateForUnit) then return end
