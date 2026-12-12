@@ -4,7 +4,7 @@
 # of this one), delete one. Not in a profile: what WatchX gathers, the phone links, the alert profiles, the rebuff
 # icons' places (each character's already) – and a big table is never one.
 import sys
-from harness import load, errors
+from harness import load, errors, ui_source
 
 fails = []
 def check(cond, what):
@@ -113,7 +113,7 @@ check(ev('NS.db.setups["Rikerud 2"].castWidth') == 123 and ev('NS.db.setups["Rik
 ex('function rel(b) local _, r = b:GetPoint(1) return r end')
 check(ev('rel(WatchXSettings.prof) == WatchXSettings.exp and rel(WatchXSettings.lock) == WatchXSettings.prof'), "Profile next to Export / import")
 
-ui = open("../UI.lua", encoding="utf-8").read()
+ui = ui_source()
 check('{ "Profiles for each character"' in ui and '{ "A new start for the bars"' in ui, "What's new")
 check('"|cffffd100Profile|r (top of the settings)' in ui, "the setup guide")
 check("**Profiles**" in open("../README.md", encoding="utf-8").read(), "README")

@@ -2,7 +2,7 @@
 # place of the page; click one (or Enter: the first): its page, scrolled to it, the line lit up. Empty: the page back.
 # /wx find <words>. The pages' words read once a search, again after the window was shut.
 import sys
-from harness import load, errors
+from harness import load, errors, ui_source
 
 lua, ex, ev = load()
 fails = []
@@ -88,7 +88,7 @@ check(ev('WatchXSettings.index ~= nil'), "read once")
 ex('WatchXSettings:Hide()')
 check(ev('WatchXSettings.index == nil'), "shut: read again next time")
 
-ui = open("../UI.lua", encoding="utf-8").read()
+ui = ui_source()
 check('"Search the settings"' in ui and "/wx find <words>" in ui, "What's new and the setup guide")
 check(errors(ev) == [], "no errors: " + str(errors(ev)))
 if fails:

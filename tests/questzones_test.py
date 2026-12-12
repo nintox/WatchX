@@ -5,7 +5,7 @@
 # do counts as ready); at max level (no XP) just the quests. Every zone shut as you log in (from the bottom), a new one
 # as it comes – one you opened stays open; never in a fight (after it). Each off on its own.
 import sys
-from harness import load, errors, ROOT
+from harness import load, errors, ROOT, ui_source
 
 STUBS = r'''
 function hooksecurefunc(a, b, c)
@@ -141,7 +141,7 @@ check(ev('WatchXQuestReadyButton:GetParent() == QuestScrollFrame.SearchBox and W
       "…on the search box itself, drawn over it (never under the box)")
 ex('QuestScrollFrame.SearchBox:SetFrameLevel(40); QuestLogQuests_Update()')
 check(ev('WatchXQuestReadyButton:GetFrameLevel() > 40'), "…the box raised later (the game, another addon): the ? over it again")
-check('"Quest log: the gold ? on top again"' in open("../UI.lua", encoding="utf-8").read(), "the ? on top: in What's new")
+check('"Quest log: the gold ? on top again"' in ui_source(), "the ? on top: in What's new")
 check(not ev('WatchXQuestReady ~= nil and WatchXQuestReady:IsShown()'), "…not pressed: the game's list as always")
 ex('WatchXQuestReadyButton:GetScript("OnClick")(WatchXQuestReadyButton)')
 check(ev('WatchXQuestReady:IsShown()') and ev('NS.db.questReadyOnly') is True, "…pressed: WatchX's list over the game's (kept)")
@@ -182,7 +182,7 @@ check(not ev('WatchXQuestReady:IsShown()') and ev('NS.db.questReadyOnly') is Non
 ex('WatchXQuestReadyButton:GetScript("OnClick")(WatchXQuestReadyButton); NS.QuestZones.SetReady(false)')
 check(not ev('WatchXQuestReadyButton:IsShown()') and not ev('WatchXQuestReady:IsShown()'), "off (Settings): no ?, the game's list")
 ex('NS.QuestZones.SetReady(true); NS.QuestZones.SetOnly(false); DONE[11] = true')
-ui = open(ROOT + "UI.lua", encoding="utf-8").read()
+ui = ui_source()
 check('Tick("…ready to hand in: only those"' in ui and 'check("Quest log: ready to hand in"' in ui and '"Quest log: only the ones ready to hand in"' in ui,
       "a tick in the setup guide, a switch in Settings, a line in What's new")
 check("only the ones ready to hand in" in open(ROOT + "README.md", encoding="utf-8").read(), "…and in the README")

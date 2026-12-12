@@ -1,7 +1,7 @@
 # The right-click menus on a player: Avoid is for friendly players (who you'd group with), KOS and bounties for
 # enemies – WatchX's own menu (the lists, the Enemies window) and the game's (a unit frame, the target, a name in chat).
 import sys
-from harness import load, errors
+from harness import load, errors, ui_source
 
 lua, ex, ev = load(extra_stubs=r'''
 MENUFN = {}
@@ -74,7 +74,7 @@ g = str(ev('gamemenu({ unit = "target" })'))
 check(g == "", "…a hidden unit: nothing either (%s)" % g)
 ex('SECRET.target = nil')
 import re
-src = open("../UI.lua", encoding="utf-8").read()
+src = ui_source()
 body = src[src.index("local function KeyOf(ctx)"):src.index("local function Add(owner, root, ctx)")]
 check('name == ""' in body and "Readable(ctx.name)" in body and body.index("Readable(ctx.name)") < body.index('name == ""'),
       "…the name made readable before it's compared (the game stops a hidden one being compared: the error in game)")

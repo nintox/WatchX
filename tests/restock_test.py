@@ -3,7 +3,7 @@
 # poisons' best ranks read from the Poisons window, their reagents bought with the rest, then Make your poisons by the
 # vendor's window and Make in the Poisons – one kind a click.
 import sys
-from harness import load, errors
+from harness import load, errors, ui_source
 
 lua, ex, ev = load()
 fails = []
@@ -202,7 +202,7 @@ check("UI-GoldIcon" in m and "UI-SilverIcon" in m and "|cffffd1001|r" in m, "pri
 ex('C_CurrencyInfo = { GetCoinTextureString = function(c) return "coins:" .. c end }')
 check(ev('NS.Money(18000)') == "coins:18000", "…the game's own (C_CurrencyInfo) when it has it")
 ex('C_CurrencyInfo = nil')
-ui = open("../UI.lua", encoding="utf-8").read()
+ui = ui_source()
 check('module("Restock"' in ui and 'Tick("Restock"' in ui and '{ "Restock at vendors"' in ui
       and '{ "restock", "Restock",' in ui and "Restock at vendors" in open("../README.md", encoding="utf-8").read(),
       "Settings, the setup guide, What's new, README")

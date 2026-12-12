@@ -1,6 +1,6 @@
 # Names typed in small letters find the player; bounty news shows a coin in the Nearby header; header clicks.
 import sys
-from harness import load, errors
+from harness import load, errors, ui_source
 
 lua, ex, ev = load()
 fails = []
@@ -35,7 +35,7 @@ check(ev('NS.IsMoving()') == True and any(str(t).startswith("Settings") for t in
 ex('NS.OpenWindow = function(k) OPENED = k end; for _, it in ipairs(MENU.items) do if tostring(it[1]):find("^Settings") then it[2]() end end')
 check(ev('OPENED') == "enemies", "…Settings…: the Enemies page")
 ex('NS.StopMove()')
-ui = open("../UI.lua", encoding="utf-8").read()
+ui = ui_source()
 check('"Right-click the Enemies bar: Unlock bars"' in ui, "What's new")
 errs = errors(ev)
 check(len(errs) == 0, "no Lua errors " + (str(errs[0])[:300] if errs else ""))

@@ -2,7 +2,7 @@
 # your page unless you pick others: right-click one, or Settings > Enemies list: Its buttons) and the settings, always
 # at the right end – as many as there's room for; or ping and fps, or nothing (Settings > Enemies list: In the list's title).
 import sys
-from harness import load, errors
+from harness import load, errors, ui_source
 
 lua, ex, ev = load()
 fails = []
@@ -121,7 +121,7 @@ check(ev('NS.TitleBtns()[4]') == "standings" and ev('NS.TitleBtns()[2]') == "non
 check(ev('NS.db.nearbyTitle') == "buttons", "…picked while ping and fps showed: the buttons show")
 ex('NS.db.titleBtns = nil')
 readme = open("../README.md", encoding="utf-8").read()
-ui = open("../UI.lua", encoding="utf-8").read()
+ui = ui_source()
 check('"Your own buttons on the Enemies list"' in ui and "right-click one" in readme, "What's new and README")
 
 errs = errors(ev)

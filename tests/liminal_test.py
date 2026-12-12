@@ -2,7 +2,7 @@
 # a few seconds apart, its own Who window left shut – Ask one (a whisper, {town} filled in), nobody twice; one you
 # asked invites you: accepted; in their group: a secure button uses the scroll on them; Thanks & leave.
 import sys
-from harness import load, errors
+from harness import load, errors, ui_source
 
 STUBS = r'''
 WHOS, WHOQ, WHISPERS, ACCEPTED, LEFT = {}, {}, {}, 0, 0
@@ -302,10 +302,10 @@ check(ev('L.MenuEntry(Root(), "party1")') is None, "in a fight: no entry")
 ex('COMBAT = false; SCROLL = nil')
 check(ev('L.MenuEntry(Root(), "party1")') is None, "no scroll: no entry")
 ex('SCROLL = { id = 990001, name = "Scroll of Liminal Passage", count = 3, icon = 777 }; PARTY.party1 = nil; PARTY.target = nil; TARGETKIM = nil')
-check("ns.Liminal.MenuEntry(root, unit)" in open("../UI.lua", encoding="utf-8").read(), "in the game's right-click menu on a player")
+check("ns.Liminal.MenuEntry(root, unit)" in ui_source(), "in the game's right-click menu on a player")
 
 # the settings: the main page, the setup guide's Teleports page, What's new, /wx help
-ui = open("../UI.lua", encoding="utf-8").read()
+ui = ui_source()
 check('module("Liminal Passage"' in ui, "a line of its own on the main page")
 check('Tick("Liminal Passage helper"' in ui and "/wx liminal|r" in ui, "the setup guide: a tick and a how-line")
 check('"Liminal Passage: someone to go to"' in ui, "What's new")

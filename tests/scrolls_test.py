@@ -1,7 +1,7 @@
 # A mage's "Scroll: …" in the bags: hovering it puts a secure button over it whose right-click casts Comprehend
 # Scroll on that very slot; not for other items, not without the spell, not while writing a letter, not in a fight.
 import sys
-from harness import load, errors
+from harness import load, errors, ui_source
 
 lua, ex, ev = load()
 fails = []
@@ -44,7 +44,7 @@ check(ev('WatchXComprehend:IsShown()'), "the mailbox shut after a letter (Send M
 ex('MailFrame:Show(); WatchXComprehend:Hide(); tick(1); hover(0, 3)')
 check(not ev('WatchXComprehend:IsShown()'), "…the mailbox open on Send Mail: the mail's")
 ex('MailFrame:Hide(); SendMailFrame = CreateFrame("Frame"); SendMailFrame:Show()')
-_ui = open(__import__("os").path.join(__import__("os").path.dirname(__import__("os").path.abspath(__file__)), "..", "UI.lua"), encoding="utf-8").read()
+_ui = ui_source()
 check("Right-click a lockbox or a scroll: after a letter too" in _ui[_ui.index('{ v = "2.52.5"'):_ui.index('{ v = "2.52.4"')], "What's new 2.52.5")
 ex('SendMailFrame:Hide(); local c = InCombatLockdown; InCombatLockdown = function() return true end; tick(1); hover(0, 3); InCombatLockdown = c')
 check(not ev('WatchXComprehend:IsShown()'), "in a fight: nothing")
@@ -113,7 +113,7 @@ ex('NS.db.pickLockClick = nil; UnitClass = function() return "Mage", "MAGE" end;
 check(not ev('WatchXComprehend:IsShown()'), "not a rogue: nothing")
 ex('UnitClass = function() return "Rogue", "ROGUE" end; local o = C_TooltipInfo; C_TooltipInfo = nil; tick(1); hover(0, 5); C_TooltipInfo = o')
 check(ev('WatchXComprehend:IsShown()') is not None, "no tooltip data from the game: read off the tooltip itself (no error)")
-ui = open("../UI.lua", encoding="utf-8").read()
+ui = ui_source()
 check('module("Right-click lockboxes (rogue)"' in ui and 'Tick("Right-click lockboxes"' in ui and '{ "Rogues: right-click a lockbox"' in ui
       and "**Lockboxes**" in open("../README.md", encoding="utf-8").read(), "lockboxes: Settings, the setup guide, What's new, README")
 check('module("Purple scrolls in your bags"' in ui and 'Tick("…purple in your bags"' in ui and '{ "Scrolls in purple"' in ui

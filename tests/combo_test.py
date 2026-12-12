@@ -1,7 +1,7 @@
 # Combo points (rogue / druid): pips under your target's nameplate – an enemy player or a mob; filled up to your
 # combo points (each pip a bar, so a number the game hides in a fight still fills them); none at 0, none for a mage.
 import sys
-from harness import load, errors
+from harness import load, errors, ui_source
 
 lua, ex, ev = load()
 fails = []
@@ -240,8 +240,8 @@ check(not ev('WatchXComboPoints:IsShown()'), "…a few seconds later: gone again
 ex('TARGET = false; CHATLINES = {}; click(btn("+", 1))')
 check("target something" in " ".join(str(l) for l in ev('CHATLINES').values()), "no target: said where to look")
 ex('for i = 1, 1 do click(btn("-", 1)) end; TARGET = true')
-check('"Combo points: above the name or below the bar, and by hand"' in open("../UI.lua", encoding="utf-8").read(), "What's new")
-ui = open("../UI.lua", encoding="utf-8").read()
+check('"Combo points: above the name or below the bar, and by hand"' in ui_source(), "What's new")
+ui = ui_source()
 check('"Combo points no longer cover the enemy\'s cast"' in ui and "**Combo points**" in open("../README.md", encoding="utf-8").read(),
       "the cast bar move: in What's new and the README")
 check(len(errs) == 0, "no Lua errors " + (str(errs[0])[:300] if errs else ""))

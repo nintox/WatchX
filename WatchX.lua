@@ -19,7 +19,8 @@
 -- AFK: a warning 5 min before the AFK logout; the logout itself is seen by the bridge (exitWhy).
 --
 -- This file: data, detection, alerts, chat log state, session log, slash commands.
--- UI.lua: panel, mini bar, settings page, guide, minimap button.
+-- UI.lua: panel, mini bar, settings page, guide, minimap button – and the look's pieces (ns.Kit) every other file uses.
+-- Every other file: one part of WatchX, named for it (Shield.lua, Procs.lua, Gear.lua, WhatsNew.lua …).
 
 local ADDON, ns = ...
 

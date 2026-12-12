@@ -288,3 +288,11 @@ def load(extra_stubs="", quiet=True, watch_globals=False):
 
 def errors(ev):
     return list(ev("ERRS").values())
+
+
+# UI.lua's text and the files once part of it (Shield.lua, Procs.lua, SetupGuide.lua …), in the TOC's order – for the
+# tests that look for a line in the source
+UI_PARTS = ["UI.lua", "TargetRange.lua", "AuraNews.lua", "Shield.lua", "LowHealth.lua", "BagSpot.lua", "PlayerMenu.lua",
+    "Ports.lua", "KillingBlow.lua", "Dispels.lua", "KOSMap.lua", "CdPulse.lua", "Procs.lua", "SetupGuide.lua", "WhatsNew.lua"]
+def ui_source():
+    return "\n".join(open(ROOT + f, encoding="utf-8").read() for f in UI_PARTS)

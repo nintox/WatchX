@@ -5,7 +5,7 @@
 # chat lines a green [Good] (off: none). Kept when old players are pruned. Settings > Avoid & Good, the setup guide,
 # a title button, What's new.
 import sys
-from harness import load, errors
+from harness import load, errors, ui_source
 
 lua, ex, ev = load(extra_stubs=r'''
 MENUFN = {}
@@ -139,7 +139,7 @@ ex('NS.OpenSettings(); NS.OpenWindow("avoid")')
 texts = str(ev('(function() local t = {} for _, f in ipairs(FRAMES) do if f.GetText and f:IsShown() then local x = f:GetText() if type(x) == "string" then t[#t + 1] = x end end end return table.concat(t, " | ") end)()'))
 check("GOOD TO PLAY WITH" in texts and "Mark their chat lines" in texts, "Settings > Avoid & Good: its part, its switch")
 check("Good player" in texts, "…a row to add one by name")
-ui = open("../UI.lua", encoding="utf-8").read()
+ui = ui_source()
 check('Tick("Good list"' in ui, "the setup guide: a tick")
 check('key = "good", name = "Good list"' in ui, "a title button for it, to pick")
 check('"Good to play with: a list of your own"' in ui, "What's new: a line")

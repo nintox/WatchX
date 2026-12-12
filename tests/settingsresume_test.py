@@ -1,7 +1,7 @@
 # The settings open where you left them: the page you were on, as far down as you were – after a reload too – from /wx,
 # the gear, the minimap button. A link to a page still opens that page. Off: the first page, at the top.
 import sys
-from harness import load, errors
+from harness import load, errors, ui_source
 
 lua, ex, ev = load()
 fails = []
@@ -87,7 +87,7 @@ ex('NS.OpenWindow("main")')
 labels = [str(f.GetText(f)) for f in ev('(function() local t = {} for _, f in ipairs(FRAMES) do if f.__kind == "FontString" and type(f.__text) == "string" then t[#t + 1] = f end end return t end)()').values()]
 check("Settings open where you left them" in labels, "Settings: a switch for it")
 import re
-src = open("../UI.lua").read()
+src = ui_source()
 check('Tick("Settings open where you left them"' in src, "…and a tick in the setup")
 check('{ "Settings open where you left them",' in src, "…and in What's new")
 

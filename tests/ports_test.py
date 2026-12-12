@@ -1,7 +1,7 @@
 # Teleports & portals (mage): a button of its own – click it for all the teleports and portals you know (teleports in a
 # row, portals under, the towns in order), click one to cast it; closes after, on Esc, when a fight starts; a macro.
 import sys
-from harness import load, errors
+from harness import load, errors, ui_source
 
 lua, ex, ev = load()
 fails = []
@@ -163,7 +163,7 @@ check(not ev('menuShown()') and "for a mage" in ev('table.concat(CHATLINES, " | 
 check(ev('NS.TitleBtns()[4]') == "none", "not a mage: no Sell portals title button")
 ex('SHOWNMENU = nil; local o = NS.ShowMenu; NS.ShowMenu = function(a, t, items) SHOWNMENU = items end; NS.TitleBtnMenu(UIParent, 4); NS.ShowMenu = o')
 check(ev('hasSell() == nil'), "…nor to pick")
-ui = open("../UI.lua", encoding="utf-8").read()
+ui = ui_source()
 check('{ "Sell portals from the teleports list"' in ui and '"|cffffd100Sell portals|r in the teleports list' in ui, "What's new, the setup guide")
 check("*Sell portals* in the teleports list" in open("../README.md", encoding="utf-8").read(), "README")
 check(not ev('#SAFEERRS > 0'), "no errors caught by WatchX either " + (str(ev('SAFEERRS[1]')) if ev('#SAFEERRS > 0') else ""))

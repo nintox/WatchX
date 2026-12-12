@@ -2,7 +2,7 @@
 # and three buttons in the settings (Look). Every frame takes its colours as it's made, so a change asks for a reload (from
 # the guide: it opens again on that page after).
 import sys
-from harness import load, errors
+from harness import load, errors, ui_source
 
 fails = []
 def check(cond, what):
@@ -104,7 +104,7 @@ lua, ex, ev = load(extra_stubs=POPUP + '; ForeverClassicUIDB = {}; C_AddOns.IsAd
 check(ev('NS.ThemeName()') == "forever", "its settings there but it's off on this character: Forever's gold")
 err = errors(ev)
 check(not err, "no Lua errors" + ("" if not err else ": " + str(err)))
-ui = open("../UI.lua", encoding="utf-8").read()
+ui = ui_source()
 check('"The silver look beside a classic game"' in ui and "silver by\n  itself when another addon gives the game the classic look" in open("../README.md", encoding="utf-8").read(),
       "the silver look by itself: in What's new and the README")
 print("theme:", "ALL PASSED" if not fails else "%d FAILED" % len(fails))

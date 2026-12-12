@@ -2,7 +2,7 @@
 # an install that had it off), and enemies are seen sooner: enemy nameplates out as far as the game allows (each value
 # asked is read back – the game keeps its own limit), put back when it's switched off; never changed in a fight.
 import sys
-from harness import load, errors
+from harness import load, errors, ui_source
 
 fails = []
 def check(cond, what):
@@ -72,7 +72,7 @@ check(ev('#SOUNDS') == 0, "the same one again: no second card or sound")
 ex('NS.db.newEnemyCard = false; WatchXStealthToast:Hide(); tick(4, 0.5); fire("NAME_PLATE_UNIT_ADDED", "nameplate2")')
 check(ev('card()') == "", "the card switched off: none (the sound still)")
 
-ui = open("../UI.lua", encoding="utf-8").read()
+ui = ui_source()
 check('check("Nameplates from farther away"' in ui and 'Tick("Nameplates from farther away"' in ui and 'Tick("A card for every enemy"' in ui and 'check("A card for every enemy"' in ui, "in the settings and the setup guide")
 check('"Enemies: a card for each – and seen sooner"' in ui, "What's new")
 check(errors(ev) == [], "no errors: " + str(errors(ev)))

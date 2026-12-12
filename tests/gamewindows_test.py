@@ -4,7 +4,7 @@
 # guards waits out a fight. Off at the start; off again: the game's places, yours kept. Nothing written into the
 # game's frames but the hooks; another addon that moves them: left to it.
 import sys
-from harness import load, errors
+from harness import load, errors, ui_source
 
 STUBS = r'''
 -- a real hooksecurefunc (the harness's does nothing): the original first, then the hook
@@ -256,7 +256,7 @@ check(ev('NS.GameWin.Taken(MerchantFrame)') is None, "…opened the usual way: s
 ex('ForeverClassicUIDB = { leaveGameWindows = true }; NS.GameWin.Opened(MerchantFrame)')
 check(ev('NS.GameWin.Taken(MerchantFrame)') == "MerchantFrame", "…it leaves the game's windows to others: the merchant WatchX's too")
 ex('OTHER = nil; ForeverClassicUIDB = nil; NS.GameWin.Recheck()')
-ui = open("../UI.lua", encoding="utf-8").read()
+ui = ui_source()
 check('"Side by side with other addons"' in ui and "keeps those – WatchX moves the rest" in open("../README.md", encoding="utf-8").read(),
       "side by side: in What's new and the README")
 

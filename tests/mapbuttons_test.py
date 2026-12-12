@@ -3,7 +3,7 @@
 # where it was (kept there); Shift-drag one on the minimap onto the panel or the bag: in again. The game's own and map pins are left alone, so is one another addon took.
 # While one's in here its addon can't move it. Off: all of them back.
 import sys
-from harness import load, errors
+from harness import load, errors, ui_source
 
 STUBS = r'''
 Minimap = CreateFrame("Frame", "Minimap", UIParent); Minimap:SetSize(140, 140)
@@ -154,7 +154,7 @@ check(ev('AlphaMinimapButton.fixed') == True and ev('AlphaMinimapButton:GetFrame
 ex('Beta_Minimap:SetPoint("CENTER", Minimap, "CENTER", 7, 7)')
 check(ev('(select(4, Beta_Minimap:GetPoint(1)))') == 7, "…their addons move them again")
 
-ui = open("../UI.lua", encoding="utf-8").read()
+ui = ui_source()
 check('module("Minimap buttons in one"' in ui and 'Tick("Minimap buttons in one"' in ui and '{ "Minimap buttons in one",' in ui,
       "its switch in the settings, the setup guide and What's new")
 check('"mapFree"' in open("../Profiles.lua").read(), "kept out of the profiles (the account's)")

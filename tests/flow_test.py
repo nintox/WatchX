@@ -3,7 +3,7 @@
 # Hits and heals from UNIT_COMBAT (player, target), loot / rep / honor / skill from the chat, money and XP as they
 # change, a fight's damage and DPS after it. Hidden numbers still drawn. Each lane moves with Unlock bars.
 import sys
-from harness import load, errors
+from harness import load, errors, ui_source
 
 lua, ex, ev = load()
 fails = []
@@ -510,7 +510,7 @@ ex('NS.db.flowAoe = false; NS.Flow.Refresh(); fire("UNIT_SPELLCAST_SUCCEEDED", "
 check(ev('#LOG') == ev('n') and ev('NS.Flow.hearingAoe') is False, "\"Your hits on other mobs too\" off: not heard, none")
 ex('NS.db.flowAoe = nil; NS.Flow.Refresh(); THREAT = {}')
 check('"Your hits on other mobs too"' in open("../CombatFlow.lua", encoding="utf-8").read(), "its switch on the Combat text page")
-uitext = open("../UI.lua", encoding="utf-8").read()
+uitext = ui_source()
 check('{ "Combat text: your area spells on every mob"' in uitext and 'Tick("…your hits on other mobs too"' in uitext
       and "area spells on every mob" in open("../README.md", encoding="utf-8").read(), "What's new, the setup guide, README")
 
@@ -646,7 +646,7 @@ ex('WatchXFlowOut:GetScript("OnDragStart")(WatchXFlowOut); WatchXFlowOut:GetScri
 check(ev('NS.db.flowoutPoint ~= nil'), "…dragged: its place kept")
 ex('NS.StopMove()')
 check(not ev('WatchXFlowIn.box:IsShown()'), "locked: the boxes away")
-ui = open("../UI.lua", encoding="utf-8").read()
+ui = ui_source()
 check('"WatchXFlowIn", "WatchXFlowOut", "WatchXFlowNote"' in ui and 'WatchXFlowIn = { "Combat text"' in ui, "snaps with the others; right-click menu")
 
 # "The game's own numbers on your target": those left to the game (they land with the bolt), the rest WatchX's

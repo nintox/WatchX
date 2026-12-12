@@ -2,7 +2,7 @@
 # dungeon; how many this hour of the 5 (all your characters); every change of your gold, put down to what it was; each
 # trade with who, the gold and the items; the window's three views; its settings.
 import sys
-from harness import load, errors
+from harness import load, errors, ui_source
 
 lua, ex, ev = load()
 fails = []
@@ -245,7 +245,7 @@ labels = [str(f.GetText(f)) for f in ev('(function() local t = {} for _, f in ip
 for want in ("Dungeon journal", "…how many this hour, as you go in", "…what a run brought, as you leave", "Gold ledger"):
     check(want in labels, "…a switch: " + want)
 check(ev('(function() for _, e in ipairs(NS.TITLE_BTNS) do if e.key == "journal" then return true end end end)()'), "a button for it in the Enemies list's title, to pick")
-src = open("../UI.lua", encoding="utf-8").read()
+src = ui_source()
 check('Tick("Journal: dungeons and gold"' in src, "a tick in the setup guide")
 check('{ "Journal: your dungeon runs",' in src and '{ "Journal: every copper in and out",' in src, "…and What's new")
 

@@ -3,7 +3,7 @@
 # fight). One WatchX sets itself while that part is on (combat text's, nameplate distance, swing timer): left alone.
 # A setting this client lacks: never touched. Off: nothing kept, nothing set.
 import sys
-from harness import load, errors
+from harness import load, errors, ui_source
 
 fails = []
 def check(cond, what):
@@ -66,7 +66,7 @@ ex('NS.db.flowWas = nil; NS.db.blizzSwingWas = nil')
 ex('NS.GameSync.Set(false); CV.autoLootDefault = "0"; NS.db.gameCvars.autoLootDefault = "1"; NS.GameSync.Apply(true); fire("PLAYER_LOGOUT")')
 check(ev('CV.autoLootDefault') == "0" and ev('NS.db.gameCvars.autoLootDefault') == "1", "off: nothing set, nothing kept")
 check(ev('NS.db.gameSync') is False, "…remembered")
-ui = open("../UI.lua", encoding="utf-8").read()
+ui = ui_source()
 check('module("The game\'s settings follow you"' in ui and 'Tick("The game\'s settings follow you"' in ui, "its switch in the settings and the setup guide")
 
 errs = errors(ev)
@@ -97,7 +97,7 @@ check(ev('CV.weatherDensity') == "0" and ev('CV.ffxGlow') == "0" and ev('NS.db.c
 ex('NS.GameSync.SetClear(false)')
 check(ev('CV.weatherDensity') == "2" and ev('CV.RAIDweatherDensity') == "3" and ev('CV.volumeFogLevel') == "1" and ev('CV.ffxGlow') == "1"
       and ev('CV.ShakeStrengthUI') == "0" and ev('NS.db.clearWas') is None and ev('NS.db.clearView') is None, "off again: each as it was")
-ui = open("../UI.lua", encoding="utf-8").read()
+ui = ui_source()
 check('module("Clear view"' in ui and 'Tick("Clear view"' in ui and '{ "Clear view", "Settings > WatchX: Clear view' in ui
       and "**Clear view**" in open("../README.md", encoding="utf-8").read(), "Clear view: in the settings, the setup guide, What's new and the README")
 errs = errors(ev)

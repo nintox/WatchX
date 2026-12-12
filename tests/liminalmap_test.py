@@ -2,7 +2,7 @@
 # zone, a green ring with their name on their spot for a few seconds (then gone). Their spot not given: their zone;
 # not even their map: the town's you're going to. Not in a fight. /wx liminal map: the same.
 import sys
-from harness import load, errors
+from harness import load, errors, ui_source
 
 STUBS = r'''
 WHOS, WHOQ, WHISPERS, ACCEPTED, LEFT = {}, {}, {}, 0, 0
@@ -103,7 +103,7 @@ check(ev('(function() for _, l in ipairs(CHATLINES) do if tostring(l):find("nobo
 check(ev('not rowOf("Anna").map:IsShown()'), "…out of the group: no Map on her row")
 
 # What's new, README
-ui = open("../UI.lua", encoding="utf-8").read()
+ui = ui_source()
 check("Liminal Passage: where they are" in ui, "What's new")
 check("liminal map" in open("../README.md", encoding="utf-8").read(), "README")
 

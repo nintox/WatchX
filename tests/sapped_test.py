@@ -2,7 +2,7 @@
 # you is the first word of him. The stealth card ("Sapped!"), its sound and a chat line with the rogues seen lately;
 # when the game says who (a unit for him), his own card. Once per Sap; nothing with the Enemies list off.
 import sys
-from harness import load, errors
+from harness import load, errors, ui_source
 
 lua, ex, ev = load()
 fails = []
@@ -59,7 +59,7 @@ ex('NS.db.nearby = true')
 ex('tick(7, 1); if WatchXStealthToast then WatchXStealthToast:Hide() end; NS.db.stealthWarn = false; CHATLINES = {}; SOUNDS = {}; sap(2070, nil)')
 check("Sapped" in str(ev('said()')) and ev("card()") == "" and ev('#SOUNDS') == 0, "stealth card off: only the chat line")
 
-ui = open("../UI.lua", encoding="utf-8").read()
+ui = ui_source()
 check('"Sapped: a warning"' in ui, "What's new")
 check("or a rogue saps you" in ui, "the setting and the setup guide say it")
 check(errors(ev) == [], "no errors: " + str(errors(ev)))

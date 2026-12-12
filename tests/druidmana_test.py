@@ -2,7 +2,7 @@
 # underneath. A small bar of its own with it, only while a form hides it; in the Health & power bar's look; on for
 # druids (the Health & power bar can be off); Unlock bars: drag it, it lines up; its switch, the setup guide, /wx res.
 import sys
-from harness import load, errors
+from harness import load, errors, ui_source
 
 STUBS = r'''
 MP, MPMAX, RAGE, PT = 1800, 2400, 30, 0
@@ -51,7 +51,7 @@ ex('WatchXDruidMana:GetScript("OnMouseWheel")(WatchXDruidMana, 1)')
 check(ev('(NS.db.dmScale or 1) > 1'), "…the wheel: its size")
 ex('NS.StopMove()')
 check(not shown(), "locked again in caster form: gone")
-ui = open("../UI.lua", encoding="utf-8").read()
+ui = ui_source()
 check('"WatchXDruidMana"' in ui and 'WatchXDruidMana = { "Mana in forms"' in ui, "lines up with the others; right-click menu")
 # off: never
 ex('NS.db.druidMana = false; NS.RefreshResources(); PT = 1; fire("UPDATE_SHAPESHIFT_FORM")')

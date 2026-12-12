@@ -2,7 +2,7 @@
 # them (the game's news of their buffs), a stun / fear / silence on you (loss of control: the one of that class in sight,
 # else the class alone), an interrupt on you (the game names who); only those in sight; Unlock, the settings, /wx cds.
 import sys
-from harness import load, errors
+from harness import load, errors, ui_source
 
 lua, ex, ev = load()
 fails = []
@@ -179,7 +179,7 @@ ex('POP.editBox:SetText("soon"); R2 = StaticPopupDialogs.WATCHX_ENEMYCD_TIME.OnA
 check(ev('R2') is True and ev('B.OwnTime("Blind")') == 210, "…one it can't read: kept open, nothing changed")
 ex('POP.editBox:SetText(""); StaticPopupDialogs.WATCHX_ENEMYCD_TIME.OnAccept(POP, "Blind")')
 check(ev('B.OwnTime("Blind")') is None and ev('P.cdTimes.Blind.text:GetText()') == "5m", "…empty: WatchX's own again")
-ui = open("../UI.lua", encoding="utf-8").read()
+ui = ui_source()
 check('module("Enemy cooldowns"' in ui, "on the main page")
 check('Tick("Enemy cooldowns bar"' in ui, "a tick in the setup guide")
 check('"WatchXEnemyCds",' in ui and 'WatchXEnemyCds = { "Enemy cooldowns", "enemycds"' in ui, "snaps, and its Unlock menu")

@@ -2,7 +2,7 @@
 # gave it, in a fight too, gone at once when the game says so; and the drawn nameplate in Settings > Nameplates where
 # each group of WatchX's icons is dragged, sized with the wheel, and turned (which way it grows).
 import sys
-from harness import load, errors
+from harness import load, errors, ui_source
 
 lua, ex, ev = load()
 fails = []
@@ -350,7 +350,7 @@ check(ev('NS.db.plateComboWhere') is None and ev('NS.db.plateComboX') is None an
 ex('local c = WatchXPlateEditor.combo; c:GetScript("OnMouseUp")(c, "RightButton"); ' + menu("On your target's nameplate"))
 check(ev('NS.db.plateCombo') is False and ev(CB + ':GetAlpha()') < 0.5, "…switched off there: faint")
 ex('NS.db.plateCombo = nil; UnitClass = function() return "Mage", "MAGE" end; WatchXPlateEditor.Refresh()')
-ui = open(os.path.join(here, "..", "UI.lua"), encoding="utf-8").read()
+ui = ui_source()
 check("drag them by it: Settings > Nameplates" in ui, "the combo points' page: where to drag them")
 news4 = ui[ui.index('{ v = "2.52.4"'):ui.index('{ v = "2.52.3"')]
 check("Combo points: drag them by the cast bar" in news4, "What's new 2.52.4: the combo points by the cast bar")

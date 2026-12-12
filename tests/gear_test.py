@@ -3,7 +3,7 @@
 # its queue), sets of what you wear, a trinket queue, riding gear on a mount. Armour and trinkets wait out a fight
 # (weapons don't). Buttons the size of your action buttons. Off until switched on.
 import sys
-from harness import load, errors
+from harness import load, errors, ui_source
 
 STUBS = r'''
 -- a little inventory: what you wear, your bags (bag 0, 16 slots), the cursor
@@ -498,7 +498,7 @@ tl = [str(ev('WatchXGearTip.fs[%d]:GetText()' % i)) for i in range(2, int(ev('#W
 want = ["62 Armor", "41 - 77 Damage   Speed 2.90", "(20.3 damage per second)", "+9 Stamina", "+5 Agility"]
 check(tl[:5] == want and tl[5].startswith("Use: Reduces"), "a trinket's short tooltip: its base stats too, then what it does (%s)" % tl)
 check(not any("Set:" in t or "Durability" in t or "Soulbound" in t for t in tl), "…no set bonus, durability or soulbound")
-check('"Gear & trinkets: the stats in the tooltip"' in open("../UI.lua", encoding="utf-8").read() and "short tooltips with the item's stats" in open("../README.md", encoding="utf-8").read(),
+check('"Gear & trinkets: the stats in the tooltip"' in ui_source() and "short tooltips with the item's stats" in open("../README.md", encoding="utf-8").read(),
       "the stats in the tooltip: in What's new and the README")
 check(ev('(select(2, WatchXGearTip.fs[6]:GetTextColor()))') == 1 and ev('(select(1, WatchXGearTip.fs[6]:GetTextColor()))') < 0.5, "…each in the game's colour (an enchant's green)")
 ex('''C_TooltipInfo.GetInventoryItem = function(_, slot) return { lines = { { leftText = "Earthstrike" }, { leftText = "Soulbound" }, { leftText = "Trinket" },
@@ -646,7 +646,7 @@ ex('NS.Gear.SetOpt("gearAll", false)')
 check(not ev('WatchXGearAll:IsShown()'), "All your trinkets off: hidden")
 ex('NS.Gear.Set(false)')
 check(not ev('WatchXGearBar:IsShown()') and not ev('WatchXGearTrinkets:IsShown()'), "off: all of them hidden")
-ui = open("../UI.lua", encoding="utf-8").read()
+ui = ui_source()
 check('module("Gear & trinkets"' in ui and 'Tick("Gear & trinkets"' in ui and '{ "Gear & trinkets",' in ui,
       "its switch on the first page, in the setup guide and in What's new")
 check('"gearChars"' in open("../Profiles.lua").read(), "each character's sets kept out of the profiles (theirs alone)")

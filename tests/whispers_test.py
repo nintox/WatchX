@@ -9,7 +9,7 @@
 # see-through as picked. /wx w [name], Unlock bars (the icon, the note), Settings > Chat, the title button, the setup
 # guide, What's new, README.
 import os
-from harness import load, errors, ROOT
+from harness import load, errors, ROOT, ui_source
 
 lua, ex, ev = load(extra_stubs=r'''
 -- the game's newer link way (ChatFrameUtil) – and the hooks put on things noted (still none run)
@@ -164,7 +164,7 @@ check(ev('MSGN') == 0 and "LF tank BRD?" in ev('talk()'), "the same talk, nothin
 ex('fire("CHAT_MSG_WHISPER", "still need a tank?", "Kari-Heal", "", "", "Kari-Heal", "", 0, 0, "", 0, 12, "Player-1-00AB"); W.Paint()')
 check(ev('MSGN') > 0 and "still need a tank?" in ev('talk()'), "…a new line in it: written again, the new one in")
 ex('WatchXWhispers.msg.AddMessage = nil; table.remove(C("Kari-Heal").lines); W.Paint()')
-check('"Chat: [60:First Last] on every line"' in open(os.path.join(ROOT, "UI.lua"), encoding="utf-8").read()
+check('"Chat: [60:First Last] on every line"' in ui_source()
       and "`[60:First Last]`" in open(os.path.join(ROOT, "README.md"), encoding="utf-8").read(), "names on the lines: in What's new and the README")
 check("Emoji\\1f642" in t and ":)" not in t, "…her smile a picture")
 check(":" in t.split("\n")[0], "…each line with its time")
@@ -319,7 +319,7 @@ check(ev('W.fit') == 15 and ev('#WatchXWhispers.rows') >= 15, "…more names fit
 # the tabs up on the title's row, beside "Chat" (a row more for the list); how many new after them
 check(ev('select(2, WatchXWhispers.tabRow:GetPoint(1)) == WatchXWhispers.plateText') and ev('select(2, WatchXWhispers.count:GetPoint(1)) == WatchXWhispers.tabRow'),
       "the tabs up beside the title, the new count after them")
-check('"Chat: snappier, the tabs up top"' in open(os.path.join(ROOT, "UI.lua"), encoding="utf-8").read() and "quick to open: tabs up top" in open(os.path.join(ROOT, "README.md"), encoding="utf-8").read(),
+check('"Chat: snappier, the tabs up top"' in ui_source() and "quick to open: tabs up top" in open(os.path.join(ROOT, "README.md"), encoding="utf-8").read(),
       "snappier, the tabs up top: in What's new and the README")
 ex('W.Maximize()')
 check(ev('WatchXWhispers.max') is True and ev('WatchXWhispers:GetWidth()') > 1500 and not ev('WatchXWhispers.grip:IsShown()'),
@@ -825,7 +825,7 @@ ex('methods.SetFont = nil')
 ex('WatchXWhispers:Hide(); WatchXWhispers.gear:GetScript("OnClick")(WatchXWhispers.gear)')
 check(ev('WatchXWhispersOptions:IsShown()'), "the gear in the window: here")
 check(ev('NS.TitleBtnSpec("whispers") ~= nil'), "a title button")
-ui = open(ROOT + "UI.lua", encoding="utf-8").read()
+ui = ui_source()
 check('Tick("Chat window"' in ui and 'Tick("…its icon on screen"' in ui, "ticks in the setup guide")
 news = ui[ui.index('{ v = "2.52.2"'):]
 check(news.index('"Chat: whispers, your guild and your friends in one window"') < news.index('"The game\'s stun icon'), "What's new: at the top of 2.52.2")
