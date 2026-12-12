@@ -141,7 +141,8 @@ check("GOOD TO PLAY WITH" in texts and "Mark their chat lines" in texts, "Settin
 check("Good player" in texts, "…a row to add one by name")
 ui = ui_source()
 check('Tick("Good list"' in ui, "the setup guide: a tick")
-check('key = "good", name = "Good list"' in ui, "a title button for it, to pick")
+import re
+check(re.search(r'key = "good",[^\n]*name = "Good list"', ui) is not None, "a title button for it, to pick")
 check('"Good to play with: a list of your own"' in ui, "What's new: a line")
 
 serrs = list(ev('SAFEERRS').values())
