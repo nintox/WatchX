@@ -18,6 +18,12 @@ check(str(ev('NS.WindowBorder()')) == "round:forever", "normal: the rounded wind
 t = ev('{ NS.Tone(0.8, 0.64, 0.3) }')
 check(t[1] > t[3] + 0.3, "normal: the old gold colours are the gold accent")
 check(ev('NS.ThemeName()') == "forever", "normal: Forever")
+w = ev('{ NS.C.win[1], NS.C.win[2], NS.C.win[3] }')
+check(w[1] == w[2] == w[3] and w[1] < 0.1, "normal: the windows black and grey, no tint (%.3f %.3f %.3f)" % (w[1], w[2], w[3]))
+t = ev('{ NS.Tone(0.2, 0.16, 0.1) }')
+check(abs(t[1] - t[3]) < 0.001, "normal: an old warm dark is a plain grey")
+check(str(ev('NS.Logo()')).endswith("Media\\logo") and str(ev('WatchXChatButton and WatchXChatButton.icon:GetTexture() or "Icons\\chat"')).endswith("Icons\\chat"),
+      "normal: the gold logo and chat icon")
 # the settings: Look – two buttons, the one in use lit
 ex('NS.OpenSettings(); tick(0.2, 0.1)')
 check(ev('NS.lookButton ~= nil') and "Gold" in str(ev('NS.lookButton:GetText()')), "the settings: a Look choice, Gold chosen")
@@ -73,6 +79,13 @@ check(str(ev('NS.WindowBorder()')) == "round:dark", "Dark: the rounded windows (
 t = ev('{ NS.Tone(0.8, 0.64, 0.3) }')
 check(t[3] > t[1] + 0.3, "Dark: the old gold colours are the blue accent (%.2f %.2f %.2f)" % (t[1], t[2], t[3]))
 check(ev('NS.STONE[1]') < 0.08, "Dark: the dark slate windows")
+w = ev('{ NS.C.win[1], NS.C.win[2], NS.C.win[3] }')
+check(w[3] > w[1] + 0.03, "Dark: the windows a blue-grey slate (%.3f %.3f %.3f)" % (w[1], w[2], w[3]))
+check(ev('NS.STONE[3]') == w[3] and ev('NS.C.muted[3] > NS.C.muted[1]'), "Dark: the slate everywhere (its grey text too)")
+check(str(ev('NS.Logo()')).endswith("logo_blue"), "Dark: the blue logo (%s)" % ev('NS.Logo()'))
+import os
+check(all(os.path.exists("../Media/" + f) for f in ("logo.tga", "logo_silver.tga", "logo_blue.tga", "Icons/chat.tga",
+      "Icons/chat_silver.tga", "Icons/chat_blue.tga")), "…the logo and the chat icon there for each look")
 ex('methods.SetBackdropBorderColor = function(self, r, g, b) self.__bbc = { r, g, b } end; BackdropTemplateMixin = BackdropTemplateMixin or {}')
 ex('NS.ShowHistory("all"); tick(0.3, 0.1); NS.OpenSettings(); tick(0.2, 0.1)')
 check("Dark" in str(ev('NS.lookButton:GetText()')), "Dark: the Look choice says so")

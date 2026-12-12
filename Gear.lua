@@ -2271,7 +2271,7 @@ function ns.BuildGearSettings()
         function() return Opt("gearSets") ~= false end, function(v) G.SetOpt("gearSets", v) end)
     page.bagSets = switch("Gear sets in your bags", "Marks set items in your bags and asks before you sell one, even with the bars off",
         function() return db().bagSets ~= false end, function(v) if ns.BagSets then ns.BagSets.Set(v) else db().bagSets = v end end)
-    heading("GEAR BAR SLOTS  |cff98a1ac(trinkets have their own bar)|r")
+    heading("GEAR BAR SLOTS  |cffa0a0a0(trinkets have their own bar)|r")
     do
         local col = 0
         page.slotTicks = {}
@@ -2576,14 +2576,14 @@ function ns.BuildGearSettings()
         for _, t in ipairs(texts) do t:Hide() end
         local y2 = top
         -- sets: the game's own, each with Wear
-        Head(1, "GEAR SETS  |cff98a1ac(saved by the game, so they're on every PC)|r", y2)
+        Head(1, "GEAR SETS  |cffa0a0a0(saved by the game, so they're on every PC)|r", y2)
         y2 = y2 - 28
         local list = G.Sets()
         local A = ns.C.accent
         local acc = ("|cff%02x%02x%02x"):format(math.floor(A[1] * 255), math.floor(A[2] * 255), math.floor(A[3] * 255))
         for _, set in ipairs(list) do
             local on = G.Wearing(set)
-            RowAt(Row(), L, y2, set.icon, (on and "|cff40ff40" or "") .. set.name .. (on and "|r  |cff98a1ac(wearing)|r" or ""), {
+            RowAt(Row(), L, y2, set.icon, (on and "|cff40ff40" or "") .. set.name .. (on and "|r  |cffa0a0a0(wearing)|r" or ""), {
                 { "Wear", function() G.Wear(set.name) end, 70 } }, L + 592)
             y2 = y2 - 30
         end
@@ -2598,7 +2598,7 @@ function ns.BuildGearSettings()
         local lines = math.max(math.floor((tonumber(t1:GetStringHeight()) or 0) / 14 + 0.5), math.ceil((#(t1:GetText() or "") - 12) * 6.4 / 318))
         y2 = y2 - math.max(30, lines * 15 + 7) - 22
         -- the queue
-        Head(2, "TRINKET QUEUE  |cff98a1ac(a used trinket makes way for the next ready one)|r", y2)
+        Head(2, "TRINKET QUEUE  |cffa0a0a0(a used trinket makes way for the next ready one)|r", y2)
         y2 = y2 - 28
         -- (two columns: the left trinket's, the right's – each 288 wide)
         for i, slot in ipairs({ 13, 14 }) do

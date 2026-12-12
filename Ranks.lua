@@ -456,9 +456,9 @@ function S.Fill()
         y = y - 40
         r.e = e
         r.icon:SetTexture(S.Icon(e.newID))
-        local where = #e.slots > 1 and ("  |cff98a1ac(" .. #e.slots .. " buttons)|r") or ""
+        local where = #e.slots > 1 and ("  |cffa0a0a0(" .. #e.slots .. " buttons)|r") or ""
         local A = ns.C.accent
-        r.text:SetText(e.name .. "   |cff98a1ac" .. RankText(e.rank) .. "|r  ›  " .. ("|cff%02x%02x%02x"):format(math.floor(A[1] * 255),
+        r.text:SetText(e.name .. "   |cffa0a0a0" .. RankText(e.rank) .. "|r  ›  " .. ("|cff%02x%02x%02x"):format(math.floor(A[1] * 255),
             math.floor(A[2] * 255), math.floor(A[3] * 255)) .. RankText(e.newRank) .. "|r" .. where)
         r.where:SetText(S.WhereList(e.slots))
         r:Show()
@@ -633,7 +633,7 @@ function ns.BuildRankSettings()
         now:SetPoint("TOPRIGHT", page, "TOPLEFT", right, cy)
         y = y - nowH - 14
     end
-    ns.SectionHead(page, L, y, "RANKS YOU SAID NO TO  |cff98a1ac(this character)|r")
+    ns.SectionHead(page, L, y, "RANKS YOU SAID NO TO  |cffa0a0a0(this character)|r")
     y = y - 24
     local listTop = y
     local rows, empty = {}, page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")

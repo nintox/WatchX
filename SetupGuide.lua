@@ -34,7 +34,7 @@ local PAGES = {
       ticks = {
         Tick("Silver look", "Silver in place of gold, after a reload", function() return ns.ThemeName() == "era" end,
             function(v) ns.SetTheme(v and "era" or "forever", page) end),
-        Tick("Dark look", "Blue in place of gold, and the game darker if you like, after a reload", function() return ns.ThemeName() == "dark" end,
+        Tick("Dark look", "Blue on blue-grey in place of gold on black, and the game darker if you like, after a reload", function() return ns.ThemeName() == "dark" end,
             function(v) ns.SetTheme(v and "dark" or nil, page) end),
         Tick("…the whole game dark too", "With the Dark look, the game's own frames turn grey too", function() return db().darkGame ~= false end,
             function(v) if ns.SetDarkGame then ns.SetDarkGame(v) else db().darkGame = v end end),

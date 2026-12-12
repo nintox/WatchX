@@ -20,21 +20,32 @@ local promptPending = false
 local db = function() return ns.db end
 
 -- ---------------------------------------------------------------- the 2026 look
--- Flat dark slate, rounded corners, thin lines and one accent (the look's: gold, silver or blue), in Inter
+-- Flat black and grey, rounded corners, thin lines and one accent (the look's: gold, silver or blue), in Inter
 -- (bundled, SIL Open Font License: Media/Fonts/Inter-OFL.txt). The game draws no rounded boxes, so they're made of
 -- pieces: a quarter of a small circle (Media/UI, made by Media/make_ui.py) in each corner, plain ones between.
 -- All drawn once, as a frame is made – nothing each frame.
 do
     local M = "Interface\\AddOns\\WatchX\\Media\\UI\\"
     ns.UIM = M
-    ns.C = {   -- (the accent is set by the look: ns.ApplyTheme)
-        win = { 0.063, 0.078, 0.102 }, bar = { 0.051, 0.067, 0.086 }, card = { 0.082, 0.102, 0.129 },
-        line = { 0.133, 0.161, 0.196 }, row = { 0.118, 0.141, 0.173 }, field = { 0.059, 0.075, 0.094 },
-        fieldEdge = { 0.169, 0.2, 0.239 }, btn = { 0.122, 0.149, 0.184 }, btnEdge = { 0.184, 0.22, 0.263 },
-        text = { 0.91, 0.922, 0.937 }, muted = { 0.596, 0.631, 0.675 }, dim = { 0.498, 0.533, 0.576 },
-        off = { 0.145, 0.173, 0.208 }, knobOff = { 0.545, 0.584, 0.631 }, green = { 0.31, 0.784, 0.541 },
-        red = { 0.88, 0.376, 0.353 }, accent = { 0.914, 0.725, 0.286 },
+    -- the two grounds a look sits on: black and grey (Gold, Silver), or a blue-grey slate (Dark)
+    ns.BASES = {
+        black = {
+            win = { 0.078, 0.078, 0.078 }, bar = { 0.059, 0.059, 0.059 }, card = { 0.106, 0.106, 0.106 },
+            line = { 0.165, 0.165, 0.165 }, row = { 0.141, 0.141, 0.141 }, field = { 0.063, 0.063, 0.063 },
+            fieldEdge = { 0.208, 0.208, 0.208 }, btn = { 0.149, 0.149, 0.149 }, btnEdge = { 0.227, 0.227, 0.227 },
+            text = { 0.922, 0.922, 0.922 }, muted = { 0.627, 0.627, 0.627 }, dim = { 0.529, 0.529, 0.529 },
+            off = { 0.18, 0.18, 0.18 }, knobOff = { 0.584, 0.584, 0.584 },
+        },
+        slate = {
+            win = { 0.063, 0.078, 0.102 }, bar = { 0.051, 0.067, 0.086 }, card = { 0.082, 0.102, 0.129 },
+            line = { 0.133, 0.161, 0.196 }, row = { 0.118, 0.141, 0.173 }, field = { 0.059, 0.075, 0.094 },
+            fieldEdge = { 0.169, 0.2, 0.239 }, btn = { 0.122, 0.149, 0.184 }, btnEdge = { 0.184, 0.22, 0.263 },
+            text = { 0.91, 0.922, 0.937 }, muted = { 0.596, 0.631, 0.675 }, dim = { 0.498, 0.533, 0.576 },
+            off = { 0.145, 0.173, 0.208 }, knobOff = { 0.545, 0.584, 0.631 },
+        },
     }
+    ns.C = { green = { 0.31, 0.784, 0.541 }, red = { 0.88, 0.376, 0.353 }, accent = { 0.914, 0.725, 0.286 } }
+    for k, v in pairs(ns.BASES.black) do ns.C[k] = { v[1], v[2], v[3] } end   -- (the look sets the ground and the accent: ns.ApplyTheme)
     local C = ns.C
     -- a rounded box on a frame (r: the corners' radius): box:Fill(r, g, b, a), box:Edge(r, g, b, a) – a 1 px line
     -- round it, made the first time it's asked for – and box:SetShown(v). layer: "HIGHLIGHT" for one that only
@@ -291,8 +302,8 @@ function ns.TitleFont(fs, size)
     fs.wxFont = true
     return fs
 end
-ns.STONE = { 0.063, 0.078, 0.102 }   -- the windows' slate (ns.C.win)
-ns.GOLD_HI = { 0.91, 0.922, 0.937 }  -- the windows' titles: near white
+ns.STONE = { 0.078, 0.078, 0.078 }   -- the windows' ground (ns.C.win: set by the look)
+ns.GOLD_HI = { 0.922, 0.922, 0.922 }  -- the windows' titles: near white (ns.C.text)
 
 -- A window: the slate, rounded, a thin line round it, the title at the top left in near white. Its texts, fields and
 -- scroll bars are put in the look as it's shown (ns.Modernize).
@@ -319,7 +330,7 @@ do
 local THEMES = {
     forever = { label = "Gold", accent = { 0.914, 0.725, 0.286 } },
     era = { label = "Silver", accent = { 0.765, 0.8, 0.839 } },
-    dark = { label = "Dark", accent = { 0.435, 0.718, 0.91 } },
+    dark = { label = "Dark", accent = { 0.435, 0.718, 0.91 }, base = "slate" },
 }
 ns.THEME_ORDER = { "forever", "era", "dark" }
 ns.THEMES = THEMES
@@ -331,27 +342,35 @@ function ns.ApplyTheme(name)
     local t = THEMES[name or ""] or THEMES.forever
     TH.name = THEMES[name or ""] and name or "forever"
     local C = ns.C
+    for k, v in pairs(ns.BASES[t.base or "black"]) do for i = 1, 3 do C[k][i] = v[i] end end   -- (in place: kept by reference)
     for i = 1, 3 do
         C.accent[i] = t.accent[i]
         ACCENT[i], TH.head[i] = t.accent[i], t.accent[i]
         BG[i], EDGE[i] = C.win[i], C.line[i] + 0.04
+        ns.STONE[i], ns.GOLD_HI[i] = C.win[i], C.text[i]
     end
     BG[4], EDGE[4] = 0.96, 1
     TH.tint = nil
 end
 function ns.WindowBorder() return "round:" .. TH.name end   -- (tests)
--- WatchX's logo in the look's colour: Media/logo, logo_silver, logo_blue (made by Media/make_logo.py)
-function ns.Logo() return LOGO .. (TH.name == "era" and "_silver" or TH.name == "dark" and "_blue" or "") end
+-- WatchX's logo (and the chat's icon) in the look's colours: Media/logo, logo_silver, logo_blue (Media/make_logo.py)
+function ns.LookSuffix() return TH.name == "era" and "_silver" or TH.name == "dark" and "_blue" or "" end
+function ns.Logo() return LOGO .. ns.LookSuffix() end
 -- A colour made for the old gold-on-stone look, in this one: a gold or warm light (a highlight, a selection) – the
--- accent, as bright; a warm dark (stone, brown) – the slate of the same lightness.
+-- accent, as bright; a warm dark (stone, brown) – the grey of the same lightness.
 function ns.Tone(r, g, b, a)
     local l = 0.3 * r + 0.59 * g + 0.11 * b
     if r > 0.5 and r > b * 1.5 and g > b * 1.2 then
         local A, k = ns.C.accent, math.min(1.2, l / 0.76)
         return math.min(1, A[1] * k), math.min(1, A[2] * k), math.min(1, A[3] * k), a or 1
     end
-    if l > 0.4 then return l * 0.97, l * 0.99, math.min(1, l * 1.04), a or 1 end   -- (a light one: near white, a touch cool)
-    return math.min(1, l * 0.86), math.min(1, l * 1.03), math.min(1, l * 1.3), a or 1
+    local w = ns.C.win   -- (the ground's own tint: none on black, blue on the slate)
+    local lw = 0.3 * w[1] + 0.59 * w[2] + 0.11 * w[3]
+    local tr, tg, tb = w[1] / lw, w[2] / lw, w[3] / lw
+    if l > 0.4 then   -- (a light one: a light grey, a touch of the ground's tint)
+        return math.min(1, l * (0.88 + 0.12 * tr)), math.min(1, l * (0.88 + 0.12 * tg)), math.min(1, l * (0.88 + 0.12 * tb)), a or 1
+    end
+    return math.min(1, l * tr), math.min(1, l * tg), math.min(1, l * tb), a or 1
 end
 -- the accent as a colour code for a line of text ("|cffe9b949"), read as it's painted (the look sets it at load)
 function ns.AccentCode()
@@ -557,7 +576,7 @@ function ns.TitleBtnMenu(anchor, slot)
         local at
         for i, k in ipairs(cur) do if k == e.key then at = i end end
         local text = ns.TitleBtnIcon(e, 14) .. "  " .. (at == slot and (ns.AccentCode() .. e.name .. "|r") or e.name)
-            .. (at and at ~= slot and "  |cff98a1ac(swaps)|r" or "")
+            .. (at and at ~= slot and "  |cffa0a0a0(swaps)|r" or "")
         items[#items + 1] = { text, function()
             if at and at ~= slot then ns.SetTitleBtn(at, cur[slot]) end
             ns.SetTitleBtn(slot, e.key)
@@ -707,7 +726,7 @@ function ns.CheckBox(parent)
     local function Paint(self)
         local on, A = self:GetChecked() and true or false, C.accent
         if on then box:Fill(A[1], A[2], A[3], 1); box:Edge(A[1], A[2], A[3], 1)
-        else box:Fill(C.field[1], C.field[2], C.field[3], 1); box:Edge(0.29, 0.325, 0.369, 1) end
+        else box:Fill(C.field[1], C.field[2], C.field[3], 1); box:Edge(0.33, 0.33, 0.33, 1) end
         tick:SetShown(on)
         holder:SetAlpha(self:IsEnabled() and 1 or 0.45)
         tick:SetAlpha(self:IsEnabled() and 1 or 0.45)
@@ -1444,7 +1463,7 @@ function ns.ToggleFontMenu(anchor, opts)
     if m:IsShown() and m.anchor == anchor then m:Hide() return end
     m.anchor, m.opts = anchor, opts
     local list, cur = ns.BarFontChoices(), (opts and opts.get or ns.BarFontKey)()
-    local sample = "  |cff98a1ac" .. (opts and opts.sample or "2239 / 59%") .. "|r"
+    local sample = "  |cffa0a0a0" .. (opts and opts.sample or "2239 / 59%") .. "|r"
     local COL_W, PER_COL, ROW_H = 176, 16, 20
     local col, n, nr, nh, maxN = 0, 0, 0, 0, 0
     local function at() return 8 + col * COL_W, -6 - n * ROW_H end
@@ -1472,7 +1491,7 @@ function ns.ToggleFontMenu(anchor, opts)
         r.key = key
         local ok, set = pcall(r.words.SetFont, r.words, ns.BarFontFile(e), 13 + math.min(2, e.plus or 0), "")
         if not ok or set == false then r.words:SetFontObject("GameFontHighlightSmall") end
-        r.words:SetText((key == cur and (ns.AccentCode() .. "> ") or "|cffe8ebef") .. name .. sample)
+        r.words:SetText((key == cur and (ns.AccentCode() .. "> ") or "|cffebebeb") .. name .. sample)
         local x, y = at()
         r:ClearAllPoints(); r:SetPoint("TOPLEFT", m, "TOPLEFT", x, y)
         r:Show()
@@ -1840,13 +1859,13 @@ do
         f.kills:SetPoint("TOPLEFT", f, "TOPLEFT", BX + 4, -132)
         local kl = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
         kl:SetPoint("LEFT", f.kills, "RIGHT", 8, 0)
-        kl:SetText("|cff98a1acthe reward is paid for each kill, up to this many|r")
+        kl:SetText("|cffa0a0a0the reward is paid for each kill, up to this many|r")
         f.forever = ns.CheckBox(f)
         f.forever:SetSize(22, 22)
         f.forever:SetPoint("TOPLEFT", f, "TOPLEFT", BX, -158)
         local fl = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
         fl:SetPoint("LEFT", f.forever, "RIGHT", 2, 1)
-        fl:SetText("No end date  |cff98a1ac(else it ends after 14 days)|r")
+        fl:SetText("No end date  |cffa0a0a0(else it ends after 14 days)|r")
         f.err = f:CreateFontString(nil, "OVERLAY", "GameFontRedSmall")
         f.err:SetPoint("TOP", f, "TOP", 0, -182)
         Label("Note", -104)
@@ -2455,7 +2474,7 @@ do
             local e = hits[i + res.offset]
             r.e = e
             if e then
-                r.text:SetText(e.obj and e.text or (ns.AccentCode() .. e.text .. "|r  |cff98a1ac(page)|r"))
+                r.text:SetText(e.obj and e.text or (ns.AccentCode() .. e.text .. "|r  |cffa0a0a0(page)|r"))
                 r.page:SetText(e.title)
                 r:Show()
             else
@@ -2931,7 +2950,7 @@ local function BuildSettings()
     do   -- WoW Forever's gold, the old Classic Era UI's silver, or dark (after a reload) – a choice like the others
         local right, _, rowH, cy = ns.CtrlRow(o, L - 4, y + 2, "Look", ns.ThemeAuto() == "era"
             and "Silver is the default with the game's classic look. Shows after a reload."
-            or "Gold, silver or dark for WatchX's windows and bars. Shows after a reload.", 180)
+            or "Gold or silver on black, or Dark's blue on blue-grey. Shows after a reload.", 180)
         local b = Button(o, "", 180, 26)
         b:SetPoint("TOPRIGHT", o, "TOPLEFT", right, cy)
         local opts = {}
@@ -3032,8 +3051,8 @@ local function BuildSettings()
         status:SetText("Instant alerts: " .. (d.instant == false and "|cff808080off|r"
                 or d.instantOK == false and "|cffff8040not working here, so the chat log is used (yellow bar)|r"
                 or d.instantOK and "|cff40ff40working|r" or (A .. "press Send test to check|r"))
-            .. "\n|cff98a1acInstall the bridge once. Get " .. A .. "WatchX-Bridge.zip|cff98a1ac from " .. A .. ns.BRIDGE_URL
-            .. "|cff98a1ac, unzip it and double-click \"Install (Mac)\" or \"Install (Windows)\".|r")
+            .. "\n|cffa0a0a0Install the bridge once. Get " .. A .. "WatchX-Bridge.zip|cffa0a0a0 from " .. A .. ns.BRIDGE_URL
+            .. "|cffa0a0a0, unzip it and double-click \"Install (Mac)\" or \"Install (Windows)\".|r")
     end
 
 
@@ -3180,7 +3199,7 @@ local function BuildSettings()
                 c.check:SetShown(on)
                 local A, C = ns.C.accent, ns.C   -- (on: the box in the accent, ticked; off: an empty field)
                 if on then c.boxArt:Fill(A[1], A[2], A[3], 1); c.boxArt:Edge(A[1], A[2], A[3], 1)
-                else c.boxArt:Fill(C.field[1], C.field[2], C.field[3], 1); c.boxArt:Edge(0.29, 0.325, 0.369, 1) end
+                else c.boxArt:Fill(C.field[1], C.field[2], C.field[3], 1); c.boxArt:Edge(0.33, 0.33, 0.33, 1) end
                 c:Show()
             else
                 c:Hide()
@@ -3561,7 +3580,7 @@ function ns.DeathWith(with, max)
             t[#t + 1] = (ns.EnemyText and ns.EnemyText(x.k) or (tostring(x.k):gsub("%-", " "))) .. ns.DeathPct(x.p)
         end
     end
-    return "  |cff98a1ac· with|r " .. table.concat(t, ", ") .. (#with > (max or 2) and (" |cff98a1ac+" .. (#with - (max or 2)) .. "|r") or "")
+    return "  |cffa0a0a0· with|r " .. table.concat(t, ", ") .. (#with > (max or 2) and (" |cffa0a0a0+" .. (#with - (max or 2)) .. "|r") or "")
 end
 -- A level before a class: "60 ", "?? " (a skull – too high to tell, as the game says), or nothing when not known
 -- (a KOS shared by a friend who never saw them: "Hunter", not "?? Hunter")
@@ -4123,7 +4142,7 @@ function ns.RefreshHistory()
     if f.filterBtn then
         local label, active = ns.ListFilterLabel(f)
         f.filterBtn:SetShown(label ~= nil and not standTab)
-        if label then SetButtonText(f.filterBtn, (active and ns.AccentCode() or "") .. "Show: " .. label .. (active and "|r" or "") .. "  |cff98a1ac»|r") end
+        if label then SetButtonText(f.filterBtn, (active and ns.AccentCode() or "") .. "Show: " .. label .. (active and "|r" or "") .. "  |cffa0a0a0»|r") end
     end
     -- the list in the Killboard's look: tiles, rows with an icon, the chosen one's card
     if f.lp and ns.RenderListPage and not standTab then
@@ -4136,7 +4155,7 @@ function ns.RefreshHistory()
         local head
         if wantedTab then head = #items .. " " .. what
         elseif only then   -- (a part of them: say how many of that, not "of 438")
-            head = #items .. " " .. only .. "  |cff98a1ac·  " .. total .. " enemy players met in all|r"
+            head = #items .. " " .. only .. "  |cffa0a0a0·  " .. total .. " enemy players met in all|r"
         elseif shown == total then head = total .. " " .. what .. (guildsTab and "" or " met")
         else head = "Showing " .. shown .. " of " .. total .. " " .. what end
         f.count:SetText(head
@@ -4313,21 +4332,21 @@ do
         L:Head("Seen", TH.head[1], TH.head[2], TH.head[3])
         local a = r.seenAt
         local by = (type(a) == "table" and type(a.by) == "string" and not ns.IsMe(a.by)) and (" by " .. Who(a.by)) or ""
-        L:Line(nil, "|cff98a1acLast|r   " .. ((a and a.t) and (Ago(a.t) .. " ago" .. by) or (r.lastSeen and (Ago(r.lastSeen) .. " ago")) or "never"))
+        L:Line(nil, "|cffa0a0a0Last|r   " .. ((a and a.t) and (Ago(a.t) .. " ago" .. by) or (r.lastSeen and (Ago(r.lastSeen) .. " ago")) or "never"))
         if a and a.z then
-            local wl = L:Line(nil, "|cff98a1acWhere|r   " .. ns.ShortPlace(a.z) .. ((a.x and a.y) and ("  " .. ns.AccentCode() .. ("%.1f, %.1f"):format(a.x * 100, a.y * 100) .. "|r") or ""),
+            local wl = L:Line(nil, "|cffa0a0a0Where|r   " .. ns.ShortPlace(a.z) .. ((a.x and a.y) and ("  " .. ns.AccentCode() .. ("%.1f, %.1f"):format(a.x * 100, a.y * 100) .. "|r") or ""),
                 (a.m and a.x) and (ns.AccentCode() .. "on the map »|r") or nil)
             if a.m and a.x and ns.ShowSeenOnMap then L:Click(wl, function() ns.ShowSeenOnMap(key) end) end
         end
-        L:Line(nil, "|cff98a1acFirst|r   " .. (r.firstSeen and (Ago(r.firstSeen) .. " ago") or "?") .. "     |cff98a1acTimes|r  " .. (r.seen or 0))
+        L:Line(nil, "|cffa0a0a0First|r   " .. (r.firstSeen and (Ago(r.firstSeen) .. " ago") or "?") .. "     |cffa0a0a0Times|r  " .. (r.seen or 0))
         if type(r.where) == "table" and #r.where > 0 then
             local list, had = {}, {}
             for _, wh in ipairs(r.where) do
                 local z = ns.ShortPlace(wh.z)
-                if not had[z] then had[z] = true; list[#list + 1] = z .. " |cff98a1ac" .. Ago(wh.t) .. "|r" end
+                if not had[z] then had[z] = true; list[#list + 1] = z .. " |cffa0a0a0" .. Ago(wh.t) .. "|r" end
                 if #list >= 2 then break end   -- (the box is narrow: the usual places are under it)
             end
-            L:Line(nil, "|cff98a1acLately|r   " .. table.concat(list, " · "))
+            L:Line(nil, "|cffa0a0a0Lately|r   " .. table.concat(list, " · "))
         end
         local usual = ns.UsualPlaces and ns.UsualPlaces(key, 3) or {}
         if #usual > 0 then
@@ -4356,8 +4375,8 @@ do
         L = pc.boxes[2].lines
         L:Reset(-6)
         L:Head("Fights", TH.head[1], TH.head[2], TH.head[3])
-        L:Line(nil, "|cffff5a5aKilled you and yours " .. killedUs .. "×|r  |cff98a1ac(you " .. killedMe .. "×)|r")
-        L:Line(nil, "|cff5fdc5fYou and yours killed them " .. weKilled .. "×|r  |cff98a1ac(you " .. iKilled .. "×)|r")
+        L:Line(nil, "|cffff5a5aKilled you and yours " .. killedUs .. "×|r  |cffa0a0a0(you " .. killedMe .. "×)|r")
+        L:Line(nil, "|cff5fdc5fYou and yours killed them " .. weKilled .. "×|r  |cffa0a0a0(you " .. iKilled .. "×)|r")
         local function Top(map, title, cr2, cg2, cb2)
             L:Head(title, cr2, cg2, cb2)
             local list = {}
@@ -4365,7 +4384,7 @@ do
             table.sort(list, function(x, y) if x[2] ~= y[2] then return x[2] > y[2] end return x[1] < y[1] end)
             if #list == 0 then L:Line(nil, "|cff808080nobody|r") end
             for i = 1, math.min(2, #list) do L:Line(RelIconOf(list[i][1]), (Who(list[i][1])), "×" .. list[i][2]) end
-            if #list > 2 then L.pool[L.n].right:SetText("×" .. list[2][2] .. "  |cff98a1ac+" .. (#list - 2) .. "|r") end
+            if #list > 2 then L.pool[L.n].right:SetText("×" .. list[2][2] .. "  |cffa0a0a0+" .. (#list - 2) .. "|r") end
         end
         Top(hisVictims, "Who they killed", 1, 0.35, 0.35)
         Top(hisKillers, "Who killed them", 0.37, 0.86, 0.37)
@@ -4376,12 +4395,12 @@ do
         L:Head("Bounty", 1, 0.63, 0)
         if w then
             L:Line(COIN, "|cffffa000" .. (ns.WantedReward(w) or "?") .. (st.limit > 1 and " a kill" or "") .. "|r", st.kills .. "/" .. st.limit .. " kills")
-            L:Line(nil, "|cff98a1acPosted by|r " .. (w.by and (Who(w.by)) or "?") .. (w.t and ("  |cff98a1ac" .. Ago(w.t) .. " ago|r") or ""))
+            L:Line(nil, "|cffa0a0a0Posted by|r " .. (w.by and (Who(w.by)) or "?") .. (w.t and ("  |cffa0a0a0" .. Ago(w.t) .. " ago|r") or ""))
             local shown = 0
             for _, e in ipairs(ev) do
                 if e.kind == "bounty" and shown < 2 then
                     shown = shown + 1
-                    L:Line(RelIconOf(e.who[1]), (Who(e.who[1])) .. (e.z and ("  |cff98a1ac" .. ns.ShortPlace(e.z) .. "|r") or ""),
+                    L:Line(RelIconOf(e.who[1]), (Who(e.who[1])) .. (e.z and ("  |cffa0a0a0" .. ns.ShortPlace(e.z) .. "|r") or ""),
                         e.paid and "|cff5fdc5fpaid|r" or "|cffffa000owed|r")
                 end
             end
@@ -4396,7 +4415,7 @@ do
                 local who = {}
                 for i, n in ipairs(e.who) do if i <= 2 then who[#who + 1] = (Who(n)) end end
                 local text = e.kind == "kill" and (table.concat(who, ", ") .. " killed them") or ("they killed " .. (who[1] or "?"))
-                L:Line(e.kind == "kill" and SWORDS or BONE, text .. (e.z and ("  |cff98a1ac" .. ns.ShortPlace(e.z) .. "|r") or ""), "|cff98a1ac" .. Ago(e.t) .. "|r")
+                L:Line(e.kind == "kill" and SWORDS or BONE, text .. (e.z and ("  |cffa0a0a0" .. ns.ShortPlace(e.z) .. "|r") or ""), "|cffa0a0a0" .. Ago(e.t) .. "|r")
             end
         end
         if shown == 0 then L:Line(nil, "|cff808080No fights yet.|r") end
@@ -4422,7 +4441,7 @@ do
                 if e.kind == "kill" then text, icon = table.concat(who, ", ") .. " killed them" .. (e.kos and " |cffff3030KOS|r" or ""), e.kos and SKULL or SWORDS
                 elseif e.kind == "death" then text, icon = "they killed " .. (who[1] or "?") .. ns.DeathPct(e.p) .. ns.DeathWith(e.with, 1), BONE
                 else text, icon = (who[1] or "?") .. " claimed |cffffa000" .. ns.GoldText(e.copper) .. "|r on them" .. (e.paid and "  |cff5fdc5fpaid|r" or "  |cffffa000owed|r"), COIN end
-                L:Line(icon, text .. (e.z and ("  |cff98a1ac· " .. ns.ShortPlace(e.z) .. "|r") or ""), "|cff98a1ac" .. date("%H:%M", e.t) .. "|r")
+                L:Line(icon, text .. (e.z and ("  |cffa0a0a0· " .. ns.ShortPlace(e.z) .. "|r") or ""), "|cffa0a0a0" .. date("%H:%M", e.t) .. "|r")
             end
         end
         if n == 0 then L:Line(nil, "|cff808080Nothing of that kind yet.|r") end
@@ -4551,7 +4570,7 @@ do
             local with = {}
             for i, n in ipairs(e.with or {}) do if i <= 2 then with[#with + 1] = Who(n) end end
             return (e.kb and (ns.AccentCode() .. "Killing blow|r on ") or "You killed ") .. who
-                .. (#with > 0 and (" |cff98a1acwith|r " .. table.concat(with, ", ")) or ""), e.kb and KB or SWORDS
+                .. (#with > 0 and (" |cffa0a0a0with|r " .. table.concat(with, ", ")) or ""), e.kb and KB or SWORDS
         elseif k == "death" then return "Killed by " .. who .. ns.DeathPct(e.p) .. ns.DeathWith(e.with), BONE
         elseif k == "post" then return "You put " .. g .. " on " .. who, COIN
         elseif k == "claim" then
@@ -4577,7 +4596,7 @@ do
         local _, class = UnitClass("player")
         local cr, cg, cb = ClassColor(class)
         local nm = UnitName("player")
-        me.name:SetText((nm or "You") .. "  |cff98a1ac(you)|r")
+        me.name:SetText((nm or "You") .. "  |cffa0a0a0(you)|r")
         me.name:SetTextColor(cr, cg, cb)
         local race = UnitRace and UnitRace("player")
         local guild = GetGuildInfo and GetGuildInfo("player")
@@ -4603,8 +4622,8 @@ do
         L:Reset(-6)
         L:Head("Your fights", TH.head[1], TH.head[2], TH.head[3])
         L:Line(nil, "|cff5fdc5fKills " .. (s.kills or 0) .. "|r      |cffff5a5aDeaths " .. (s.deaths or 0) .. "|r", nil, nil, 18)
-        L:Line(nil, "|cff98a1acKills per death|r  " .. ((s.deaths or 0) > 0 and ("%.1f"):format(s.kills / s.deaths) or tostring(s.kills or 0))
-            .. "     |cff98a1acKilling blows|r  " .. ns.AccentCode() .. (s.kbs or 0) .. "|r")
+        L:Line(nil, "|cffa0a0a0Kills per death|r  " .. ((s.deaths or 0) > 0 and ("%.1f"):format(s.kills / s.deaths) or tostring(s.kills or 0))
+            .. "     |cffa0a0a0Killing blows|r  " .. ns.AccentCode() .. (s.kbs or 0) .. "|r")
         L:Head("You killed most", 0.37, 0.86, 0.37)
         if #(s.mostKilled or {}) == 0 then L:Line(nil, "|cff808080nobody yet|r") end
         for i = 1, math.min(2, #(s.mostKilled or {})) do
@@ -4623,31 +4642,31 @@ do
         L = me.boxes[2].lines
         L:Reset(-6)
         L:Head("Your bounties", 1, 0.63, 0)
-        L:Line(nil, "|cff98a1acWon|r  |cffffa000" .. (s.won or 0) .. " · " .. ns.GoldText(s.wonCopper or 0) .. "|r      |cff98a1acPosted|r  "
+        L:Line(nil, "|cffa0a0a0Won|r  |cffffa000" .. (s.won or 0) .. " · " .. ns.GoldText(s.wonCopper or 0) .. "|r      |cffa0a0a0Posted|r  "
             .. (s.posted or 0) .. " · " .. ns.GoldText(s.postedCopper or 0))
         L:Head("You owe", 1, 0.63, 0)
         if #(s.owe or {}) == 0 then L:Line(nil, "|cff808080nothing|r") end
         for i = 1, math.min(2, #(s.owe or {})) do
             local o = s.owe[i]
-            L:Line(function(tex) ns.RelIcon(tex, ns.RelOf(o.who)); tex:SetSize(14, 14) end, Who(o.who) .. "  |cff98a1ac· " .. ns.EnemyText(o.key) .. "|r",
+            L:Line(function(tex) ns.RelIcon(tex, ns.RelOf(o.who)); tex:SetSize(14, 14) end, Who(o.who) .. "  |cffa0a0a0· " .. ns.EnemyText(o.key) .. "|r",
                 "|cffffa000" .. ns.GoldText(o.copper) .. "|r", o.key)
         end
-        if #(s.owe or {}) > 2 then L:Line(nil, "|cff98a1ac+" .. (#s.owe - 2) .. " more|r") end
+        if #(s.owe or {}) > 2 then L:Line(nil, "|cffa0a0a0+" .. (#s.owe - 2) .. " more|r") end
         L:Head("Owed to you", 1, 0.63, 0)
         if #(s.owed or {}) == 0 then L:Line(nil, "|cff808080nothing|r") end
         for i = 1, math.min(2, #(s.owed or {})) do
             local o = s.owed[i]
-            L:Line(function(tex) ns.RelIcon(tex, ns.RelOf(o.who)); tex:SetSize(14, 14) end, Who(o.who) .. "  |cff98a1ac· " .. ns.EnemyText(o.key) .. "|r",
+            L:Line(function(tex) ns.RelIcon(tex, ns.RelOf(o.who)); tex:SetSize(14, 14) end, Who(o.who) .. "  |cffa0a0a0· " .. ns.EnemyText(o.key) .. "|r",
                 "|cffffa000" .. ns.GoldText(o.copper) .. "|r", o.key)
         end
         -- your lists & warnings
         L = me.boxes[3].lines
         L:Reset(-6)
         L:Head("Your lists & warnings", TH.head[1], TH.head[2], TH.head[3])
-        L:Line(nil, "|cff98a1acKOS you added|r", (s.kosAdded or 0) .. " players · " .. (s.kosGuilds or 0) .. " guilds")
-        L:Line(nil, "|cff98a1acNotes written|r", tostring(s.notes or 0))
-        L:Line(nil, "|cff98a1acAvoid|r", tostring(s.avoid or 0))
-        L:Line(nil, "|cff98a1acEnemies met|r", (s.met or 0) .. " · " .. (s.guilds or 0) .. " guilds")
+        L:Line(nil, "|cffa0a0a0KOS you added|r", (s.kosAdded or 0) .. " players · " .. (s.kosGuilds or 0) .. " guilds")
+        L:Line(nil, "|cffa0a0a0Notes written|r", tostring(s.notes or 0))
+        L:Line(nil, "|cffa0a0a0Avoid|r", tostring(s.avoid or 0))
+        L:Line(nil, "|cffa0a0a0Enemies met|r", (s.met or 0) .. " · " .. (s.guilds or 0) .. " guilds")
         L:Head("Warnings this week", TH.head[1], TH.head[2], TH.head[3])
         L:Line(SKULL, "KOS", tostring(s.cards and s.cards.kos or 0))
         L:Line(COIN, "WANTED", tostring(s.cards and s.cards.wanted or 0))
@@ -4672,7 +4691,7 @@ do
                     local text, icon = EventLine(e)
                     local where = e.z and ns.ShortPlace(e.z) or nil
                     if where and e.at then where = where .. " " .. e.at end
-                    L:Line(icon, text .. (where and ("  |cff98a1ac· " .. where .. "|r") or ""), "|cff98a1ac" .. date("%H:%M", e.t or now) .. "|r", e.key)
+                    L:Line(icon, text .. (where and ("  |cffa0a0a0· " .. where .. "|r") or ""), "|cffa0a0a0" .. date("%H:%M", e.t or now) .. "|r", e.key)
                 end
             end
         end
@@ -5041,12 +5060,12 @@ do
         if L.w < 50 then L.w = HIST_W - 28 - LIST_W - 26 - 20 end
         L:Reset(-48)
         local badges = {}
-        if r.kos then badges[#badges + 1] = "|cffff3030KOS|r  |cff98a1ac" .. ns.KOSWho(r, Ago) .. "|r"
-        elseif r.guild and select(2, ns.IsKOS(key, nil, r.guild)) == "guild" then badges[#badges + 1] = "|cffff3030KOS|r  |cff98a1acthe guild <" .. r.guild .. "> is on KOS|r" end
+        if r.kos then badges[#badges + 1] = "|cffff3030KOS|r  |cffa0a0a0" .. ns.KOSWho(r, Ago) .. "|r"
+        elseif r.guild and select(2, ns.IsKOS(key, nil, r.guild)) == "guild" then badges[#badges + 1] = "|cffff3030KOS|r  |cffa0a0a0the guild <" .. r.guild .. "> is on KOS|r" end
         local w = ns.Wanted and ns.Wanted(key)
         if w then
             local st = ns.WantedState(w)
-            badges[#badges + 1] = "|cffffa000WANTED " .. (ns.WantedReward(w) or "") .. "|r" .. (st.limit > 1 and (" |cff98a1ac" .. st.kills .. "/" .. st.limit .. "|r") or "")
+            badges[#badges + 1] = "|cffffa000WANTED " .. (ns.WantedReward(w) or "") .. "|r" .. (st.limit > 1 and (" |cffa0a0a0" .. st.kills .. "/" .. st.limit .. "|r") or "")
         end
         if r.avoid then badges[#badges + 1] = "|cffff9a40Avoid|r" end
         if r.good then badges[#badges + 1] = "|cff40ff40Good to play with|r" end
@@ -5054,9 +5073,9 @@ do
         L:Head("Seen", TH.head[1], TH.head[2], TH.head[3])
         local a = r.seenAt
         local by = (type(a) == "table" and type(a.by) == "string" and not ns.IsMe(a.by)) and (" by " .. Who(a.by)) or ""
-        L:Line(nil, "|cff98a1acLast|r  " .. ((a and a.t) and (Ago(a.t) .. " ago" .. by) or (r.lastSeen and (Ago(r.lastSeen) .. " ago")) or "never"))
+        L:Line(nil, "|cffa0a0a0Last|r  " .. ((a and a.t) and (Ago(a.t) .. " ago" .. by) or (r.lastSeen and (Ago(r.lastSeen) .. " ago")) or "never"))
         if a and a.z then
-            local wl = L:Line(nil, "|cff98a1acWhere|r  " .. ns.ShortPlace(a.z) .. ((a.x and a.y) and ("  " .. ns.AccentCode() .. ("%.1f, %.1f"):format(a.x * 100, a.y * 100) .. "|r") or ""),
+            local wl = L:Line(nil, "|cffa0a0a0Where|r  " .. ns.ShortPlace(a.z) .. ((a.x and a.y) and ("  " .. ns.AccentCode() .. ("%.1f, %.1f"):format(a.x * 100, a.y * 100) .. "|r") or ""),
                 (a.m and a.x) and (ns.AccentCode() .. "on the map »|r") or nil)
             if a.m and a.x and ns.ShowSeenOnMap then L:Click(wl, function() ns.ShowSeenOnMap(key) end) end
         end
@@ -5064,7 +5083,7 @@ do
         if #usual > 0 then
             local t = {}
             for _, u in ipairs(usual) do t[#t + 1] = ns.ShortPlace(u[1]) .. " " .. u[2] .. "×" end
-            L:Line(nil, "|cff98a1acUsually|r  " .. table.concat(t, " · "))
+            L:Line(nil, "|cffa0a0a0Usually|r  " .. table.concat(t, " · "))
         end
         if not (r.avoid or r.good) then
             L:Head("Fights", TH.head[1], TH.head[2], TH.head[3])
@@ -5075,8 +5094,8 @@ do
                 elseif e.kind == "kill" then them = them + 1; for _, n in ipairs(e.who) do if ns.IsMe(n) then mine = mine + 1 end end end
             end
             if us + them == 0 then us, me = r.deaths or 0, r.deaths or 0; them, mine = r.kills or 0, r.kills or 0 end
-            L:Line(nil, "|cffff5a5aKilled you and yours " .. us .. "×|r  |cff98a1ac(you " .. me .. "×)|r")
-            L:Line(nil, "|cff5fdc5fYou and yours killed them " .. them .. "×|r  |cff98a1ac(you " .. mine .. "×)|r")
+            L:Line(nil, "|cffff5a5aKilled you and yours " .. us .. "×|r  |cffa0a0a0(you " .. me .. "×)|r")
+            L:Line(nil, "|cff5fdc5fYou and yours killed them " .. them .. "×|r  |cffa0a0a0(you " .. mine .. "×)|r")
             if (r.kbs or 0) > 0 then L:Line(nil, ns.AccentCode() .. "Your killing blows: " .. r.kbs .. "|r") end
         end
         if r.note then L:Gap(4); L:Line(nil, "|cffffff99Note: " .. r.note .. "|r") end
@@ -5123,7 +5142,7 @@ do
         if L.w < 50 then L.w = HIST_W - 28 - LIST_W - 26 - 20 end
         L:Reset(-48)
         L:Line(COIN, "|cffffa000" .. (ns.WantedReward(w) or "?") .. (st.limit > 1 and " a kill" or "") .. "|r", st.kills .. "/" .. st.limit .. " kills", nil, 18)
-        L:Line(nil, "|cff98a1acPosted by|r " .. (w.by and Who(w.by) or "?") .. (w.t and ("  |cff98a1ac· " .. Ago(w.t) .. " ago|r") or ""))
+        L:Line(nil, "|cffa0a0a0Posted by|r " .. (w.by and Who(w.by) or "?") .. (w.t and ("  |cffa0a0a0· " .. Ago(w.t) .. " ago|r") or ""))
         if w.note then L:Line(nil, "|cffffff99" .. w.note .. "|r") end
         local p, pr, pg, pb = WantedPill(st, w)
         L:Line(nil, Hex(pr, pg, pb) .. p .. "|r")
@@ -5134,7 +5153,7 @@ do
             local c = claims[i]
             if c then
                 L:Line(function(tex) ns.RelIcon(tex, ns.RelOf(c.full or c.by)); tex:SetSize(14, 14) end,
-                    Who(c.full or c.by) .. "  |cff98a1ac· " .. (c.zone and (ns.ShortPlace(c.zone) .. " · ") or "") .. Ago(c.t) .. "|r",
+                    Who(c.full or c.by) .. "  |cffa0a0a0· " .. (c.zone and (ns.ShortPlace(c.zone) .. " · ") or "") .. Ago(c.t) .. "|r",
                     c.paid and "|cff5fdc5fpaid|r" or "|cffffa000owed|r")
             end
         end
@@ -5142,7 +5161,7 @@ do
         if a and a.t then
             L:Head("Last seen", TH.head[1], TH.head[2], TH.head[3])
             L:Line(nil, ns.ShortPlace(a.z) .. ((a.x and a.y) and ("  " .. ns.AccentCode() .. ("%.1f, %.1f"):format(a.x * 100, a.y * 100) .. "|r") or "")
-                .. "  |cff98a1ac· " .. Ago(a.t) .. " ago|r")
+                .. "  |cffa0a0a0· " .. Ago(a.t) .. " ago|r")
         end
         local mine = ns.WantedMine(w)
         local btns = { { "Player card", 82, function() ns.ShowPlayerCard(key) end } }
@@ -5182,9 +5201,9 @@ do
         for i = 1, math.min(9, #members) do
             local m = members[i]
             L:Line(function(tex) ClassIcon(tex, m.r.class); tex:SetSize(14, 14) end, ns.EnemyText(m.key, true),
-                "|cff98a1ac" .. (m.r.lastSeen and Ago(m.r.lastSeen) or "") .. "|r", m.key)
+                "|cffa0a0a0" .. (m.r.lastSeen and Ago(m.r.lastSeen) or "") .. "|r", m.key)
         end
-        if #members > 9 then L:Line(nil, "|cff98a1ac+" .. (#members - 9) .. " more – Show its players|r") end
+        if #members > 9 then L:Line(nil, "|cffa0a0a0+" .. (#members - 9) .. " more – Show its players|r") end
         Buttons(card, { { kos and "|cffff9090Off KOS|r" or "|cffff4040KOS guild|r", 84, function() ns.SetGuildKOS(g, not kos) end },
             { "Show its players", 116, function()
                 f.backTo = { tab = "guilds", search = f.search:GetText() }
@@ -5275,11 +5294,11 @@ do
                         -- last seen: by you – or, never by you, by your guild or friends (who, after it)
                         local sa = type(rec.seenAt) == "table" and rec.seenAt or nil
                         if rec.lastSeen then
-                            r.cells[1]:SetText(Ago(rec.lastSeen) .. (rec.zone and ("  |cff98a1ac· " .. ns.ShortPlace(rec.zone) .. "|r") or ""))
+                            r.cells[1]:SetText(Ago(rec.lastSeen) .. (rec.zone and ("  |cffa0a0a0· " .. ns.ShortPlace(rec.zone) .. "|r") or ""))
                         elseif sa and sa.t then
                             local who = sa.by and not ns.IsMe(sa.by) and ((sa.by:gsub("%-.*$", ""))) or nil
-                            r.cells[1]:SetText(Ago(sa.t) .. (sa.z and ("  |cff98a1ac· " .. ns.ShortPlace(sa.z) .. "|r") or "")
-                                .. (who and (" |cff98a1ac(" .. who .. ")|r") or ""))
+                            r.cells[1]:SetText(Ago(sa.t) .. (sa.z and ("  |cffa0a0a0· " .. ns.ShortPlace(sa.z) .. "|r") or "")
+                                .. (who and (" |cffa0a0a0(" .. who .. ")|r") or ""))
                         else
                             r.cells[1]:SetText("|cff808080–|r")
                         end
@@ -5288,7 +5307,7 @@ do
                         local by, _, when = ns.KOSBy(rec, it.kos)
                         local top, under
                         if kind == "kos" then   -- who added them, and when under it
-                            top = by and ((by == "you" and (ns.AccentCode() .. "you|r")) or ("|cffe8ebef" .. by .. "|r")) or "|cff808080?|r"
+                            top = by and ((by == "you" and (ns.AccentCode() .. "you|r")) or ("|cffebebeb" .. by .. "|r")) or "|cff808080?|r"
                             under = when and (Ago(when) .. " ago") or nil
                             r.cells[4]:SetText("")
                         else                    -- KOS (whose under it) and WANTED (the reward) apart
@@ -5304,7 +5323,7 @@ do
                             r.mark2:ClearAllPoints()
                             r.mark2:SetPoint("TOPLEFT", c3, "BOTTOMLEFT", 0, -1)
                             r.mark2:SetWidth(mc[3] - 4)
-                            r.mark2:SetText("|cff98a1ac" .. under .. "|r")
+                            r.mark2:SetText("|cffa0a0a0" .. under .. "|r")
                             r.mark2:Show()
                         else
                             c3:SetPoint("LEFT", r, "LEFT", mc[2] + 6, 0)
@@ -5456,7 +5475,7 @@ do
     function ns.RankWeek(p)
         if (p.weekKos or 0) > 0 then return "|cff5fdc5f+" .. p.weekKos .. " KOS this week|r" end
         if (p.weekKills or 0) + (p.weekBounties or 0) > 0 then
-            return "|cff98a1ac+" .. ((p.weekKills or 0) + (p.weekBounties or 0)) .. " this week|r"
+            return "|cffa0a0a0+" .. ((p.weekKills or 0) + (p.weekBounties or 0)) .. " this week|r"
         end
         if p.quiet then return "|cff808080quiet " .. p.quiet .. " d|r" end
         return nil
@@ -5713,7 +5732,7 @@ do
             if (p.weekBounties or 0) > 0 then wk[#wk + 1] = p.weekBounties .. " bount" .. (p.weekBounties == 1 and "y" or "ies") end
             local text = #wk > 0 and ("|cff5fdc5fThis week: " .. table.concat(wk, " · ") .. "|r")
                 or (p.quiet and ("|cff808080Quiet for " .. p.quiet .. " days|r")) or "|cff808080Nothing this week|r"
-            L:Line(nil, text, mv and (mv .. " |cff98a1acsince last week|r") or nil)
+            L:Line(nil, text, mv and (mv .. " |cffa0a0a0since last week|r") or nil)
         end
         if p.me and p.kbs > 0 then
             L:Line(CROWN, ns.AccentCode() .. "Your killing blows: " .. p.kbs .. "|r  |cff808080(only you see this)|r")
@@ -5750,7 +5769,7 @@ do
             L:Line(ClassDot(r and r.class), ns.EnemyText(v[1], true), "×" .. v[2], v[1])
         end
         L:Gap(6)
-        L:Line(nil, "|cff98a1acAll kills on enemy players: " .. p.kills .. " · killed " .. p.kosDeaths .. "× by KOS players|r")
+        L:Line(nil, "|cffa0a0a0All kills on enemy players: " .. p.kills .. " · killed " .. p.kosDeaths .. "× by KOS players|r")
     end
 
     function ns.RefreshKillboard(f)
@@ -5796,7 +5815,7 @@ do
             r.cells[3]:SetText("|cffff3030" .. ns.IT("skull") .. " " .. p.kosKills .. "|r")
             r.cells[4]:SetText((p.bounties > 0 and "|cffffa000" or "|cff808080") .. ns.IT("coin") .. " " .. p.bounties .. "|r")
             r.cells[5]:SetText(p.copper > 0 and ("|cffffd100" .. ns.GoldText(p.copper) .. "|r") or "|cff808080–|r")
-            r.cells[6]:SetText("|cff98a1ac" .. ns.IT("bone") .. " " .. p.kosDeaths .. "|r")
+            r.cells[6]:SetText("|cffa0a0a0" .. ns.IT("bone") .. " " .. p.kosDeaths .. "|r")
             local topKey, topN = nil, 0
             for k, c in pairs(p.kosVictims) do if c > topN or (c == topN and k < (topKey or "~")) then topKey, topN = k, c end end
             r.cells[7]:SetText(topKey and (ns.EnemyText(topKey, false, true) .. " ×" .. topN) or "|cff808080–|r")
@@ -5817,7 +5836,7 @@ do
         local movers = 0
         if up or down then
             local function Name(p) local rr, gg, bb = ns.RelColor(ns.RelOf(p.name, p.me)); return Hex(rr, gg, bb) .. Show(p.name) .. "|r" end
-            L:Line(nil, "|cff98a1acTHIS WEEK|r    " .. (up and (ns.RankMove(up) .. " " .. Name(up) .. "  ") or "")
+            L:Line(nil, "|cffa0a0a0THIS WEEK|r    " .. (up and (ns.RankMove(up) .. " " .. Name(up) .. "  ") or "")
                 .. (down and (ns.RankMove(down) .. " " .. Name(down)) or ""), nil, nil, 18)
             movers = 1
         end
@@ -5828,7 +5847,7 @@ do
             local rel = ns.RelOf(e.who)
             local wr, wg, wb = ns.RelColor(rel)
             local who = Hex(wr, wg, wb) .. (rel == "you" and "You" or Show(e.who)) .. "|r"
-            local z = e.z and ("  |cff98a1ac· " .. ns.ShortPlace(e.z) .. "|r") or ""
+            local z = e.z and ("  |cffa0a0a0· " .. ns.ShortPlace(e.z) .. "|r") or ""
             local text, icon
             if e.kind == "bounty" then
                 text, icon = who .. " claimed the bounty on " .. ns.EnemyText(e.key) .. "  |cffffa000" .. ns.GoldText(e.copper) .. "|r" .. z, COIN
@@ -5837,7 +5856,7 @@ do
             else
                 text, icon = ns.EnemyText(e.key, true) .. ns.DeathPct(e.p) .. " killed " .. who .. ns.DeathWith(e.with) .. z, BONE
             end
-            L:Line(icon, text, "|cff98a1ac" .. Ago(e.t) .. "|r", e.key, 18)
+            L:Line(icon, text, "|cffa0a0a0" .. Ago(e.t) .. "|r", e.key, 18)
         end
     end
 end
@@ -6255,8 +6274,8 @@ function ns.BuildNearbySettings()
         "|cffaaaaaa•|r  |cffffd100Right-click a row|r to put them or their guild on KOS, post a bounty, add a note or tell others.",
         "|cffaaaaaa•|r  |cffffd100The Enemies window|r keeps everyone you've met, with kills, deaths, when you last saw them and notes.",
         "|cffaaaaaa•|r  Nothing goes to your phone. For that, turn on Alert on any enemy player (Alerts & scan).",
-        "|cff98a1ac/wx enemies on, /wx enemies off or /wx enemies test|r",
-    }, "\n"):gsub("|cffffd100", ns.AccentCode()):gsub("|cffaaaaaa", "|cff98a1ac")))   -- (the old gold: the look's accent)
+        "|cffa0a0a0/wx enemies on, /wx enemies off or /wx enemies test|r",
+    }, "\n"):gsub("|cffffd100", ns.AccentCode()):gsub("|cffaaaaaa", "|cffa0a0a0")))   -- (the old gold: the look's accent)
     y = y - (help:GetStringHeight() or 200) - 12
 
     -- ===== Nameplates
@@ -6901,7 +6920,7 @@ local function MakeLabel(name)
         anchor.moveHint = rest:gsub("%s*%(%d+%%%)", ""):gsub("^%s*·%s*", ""):gsub("^%s+", "")
         self.text:SetWidth(2000)
         -- (a name given in the old gold: in the look's accent)
-        self.text:SetText((name:gsub("|cffffd100", ns.AccentCode())) .. (size and ("  |cff98a1ac" .. size .. "|r") or ""))
+        self.text:SetText((name:gsub("|cffffd100", ns.AccentCode())) .. (size and ("  |cffa0a0a0" .. size .. "|r") or ""))
         local w = self.text:GetStringWidth() + 2
         self.text:SetWidth(w)
         self:SetWidth(w + 12)
@@ -6924,13 +6943,13 @@ local function MiniLines(all)
     end
     local afkLeft = d.afkWarn and ns.AfkStatus and ns.AfkStatus()
     if afkLeft and afkLeft < 10 * 60 then
-        add(ns.AccentCode() .. "AFK|r", "logout in ~" .. ns.Fmt(math.max(afkLeft, 0)) .. "  |cff98a1ac– move!|r", true)
+        add(ns.AccentCode() .. "AFK|r", "logout in ~" .. ns.Fmt(math.max(afkLeft, 0)) .. "  |cffa0a0a0– move!|r", true)
     end
     if GetCVar("nameplateShowEnemies") ~= "1" and ns.NeedsEnemyPlates() then
-        add("|cffff6060Nameplates OFF|r", "|cff98a1acpress V|r", true)
+        add("|cffff6060Nameplates OFF|r", "|cffa0a0a0press V|r", true)
     end
     if ns.FriendPlatesMissing() then
-        add("|cffff6060Friendly nameplates OFF|r", "|cff98a1acShift+V|r", true)
+        add("|cffff6060Friendly nameplates OFF|r", "|cffa0a0a0Shift+V|r", true)
     end
     local scanOff = d.scanOn == false   -- the rare scan off: no rares on the bar (none is looked for), no hint
     for _, mob in ipairs(scanOff and {} or ns.GetMobList()) do
@@ -6939,7 +6958,7 @@ local function MiniLines(all)
             if state == "up" then
                 add(mob.name, ns.IsPlayerEntry(mob.name) and "|cff66ccffFOUND|r" or short, true)
             elseif left then
-                add(mob.name, left > 0 and ("|cff98a1acrespawn ~|r" .. ns.Fmt(left)) or (ns.AccentCode() .. "due|r"))
+                add(mob.name, left > 0 and ("|cffa0a0a0respawn ~|r" .. ns.Fmt(left)) or (ns.AccentCode() .. "due|r"))
             else
                 add(mob.name, short)
             end
@@ -7878,7 +7897,7 @@ local function PaintNearbyRow(r, e, now)
     if e.stealth and now - e.stealth < 60 then tags = tags .. "|cffd8a0ffSTEALTH|r  " end
     if e.targetingMe and now - e.targetingMe < 10 then tags = tags .. "|cffff5050> you|r  " end
     local lvl = (e.level and e.level > 0) and tostring(e.level) or "??"
-    local info = tags .. lvl .. " " .. ClassName(e.class) .. (near and "" or ("  |cff98a1ac" .. Ago(now - e.last) .. "|r"))
+    local info = tags .. lvl .. " " .. ClassName(e.class) .. (near and "" or ("  |cffa0a0a0" .. Ago(now - e.last) .. "|r"))
     -- in its class's colour; gone out of sight (not seen for a while): the same row, faded (its alpha, at the end)
     local look = e.class or ""
     if r.look ~= look then
@@ -8107,7 +8126,7 @@ function ns.ShowStealthToast(e, kind)
         toast.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
     end
     local cr, cg, cb = ClassColor(e.class)
-    toast.name:SetText(e.name .. ((e.level and e.level > 0) and ("  |cff98a1ac" .. e.level .. " " .. ClassName(e.class) .. "|r") or ""))
+    toast.name:SetText(e.name .. ((e.level and e.level > 0) and ("  |cffa0a0a0" .. e.level .. " " .. ClassName(e.class) .. "|r") or ""))
     toast.name:SetTextColor(cr, cg, cb)
     toast.sample = e.sample
     -- the list may not be up yet (the first enemy): show it first, so the card can sit on it
@@ -8356,7 +8375,7 @@ end
 -- how tall the row is.
 function ns.GoRow(page, x, ctrl, y, label, key, button, hint)
     local right, _, rowH, cy = ns.CtrlRow(page, x - 8, y + 2, label, hint, 180)
-    local b = FlatButton(page, button .. "  |cff98a1ac»|r", 180, 26, function() ns.OpenWindow(key) end)
+    local b = FlatButton(page, button .. "  |cffa0a0a0»|r", 180, 26, function() ns.OpenWindow(key) end)
     b:SetPoint("TOPRIGHT", page, "TOPLEFT", right, cy)
     b.rowH = rowH
     return b, rowH
@@ -9038,7 +9057,7 @@ do
         WatchXLowHP = { "Low health", "main", Off("lowHp", function() if ns.UpdateLowHP then ns.UpdateLowHP() end end),
             extra = { function()
                 if db().lowHpStyle == "text" then return "Show as an icon" end
-                return "Show as text  |cff98a1ac(LOW HEALTH 18%)|r"
+                return "Show as text  |cffa0a0a0(LOW HEALTH 18%)|r"
             end, function()
                 if ns.LowHPStyle then ns.LowHPStyle(db().lowHpStyle == "text" and "icon" or "text") end
             end } },
@@ -9089,7 +9108,7 @@ do
     function ns.MoveMenu(f)
         local m = f and f.GetName and MENUS[f:GetName() or ""]
         if not m then return end
-        local items = { { "Centre on screen  |cff98a1ac(same height)|r", function() ns.CenterOne(f) end } }
+        local items = { { "Centre on screen  |cffa0a0a0(same height)|r", function() ns.CenterOne(f) end } }
         if m.extra then   -- (its words can be a function: said as things are now)
             items[#items + 1] = { type(m.extra[1]) == "function" and m.extra[1]() or m.extra[1], m.extra[2] }
         end
@@ -9097,7 +9116,7 @@ do
             -- its name in lower case after "Hide" – but XP, PvP and +Combat stay as they are
             local first, rest = m[1]:match("^(%u%l+)(.*)$")
             local name = (first and not rest:match("^%a")) and (first:lower() .. rest) or m[1]
-            items[#items + 1] = { "Hide " .. name .. "  |cff98a1ac(undo in Settings)|r", function()
+            items[#items + 1] = { "Hide " .. name .. "  |cffa0a0a0(undo in Settings)|r", function()
                 m[3]()
                 -- (a fight begun with the menu open: its secure buttons can't be hidden now – switched off, it goes
                 -- when the fight's over)
@@ -9485,13 +9504,13 @@ local function BuildHelp()
         blk.body:SetJustifyH("LEFT")
         blk.body:SetSpacing(4)
         -- (the guide's gold words in the look's accent, its greys in muted: the look is known by now)
-        blk.body:SetText((table.concat(sec[2], "\n"):gsub(Y, ns.AccentCode()):gsub(G, "|cff98a1ac")))
+        blk.body:SetText((table.concat(sec[2], "\n"):gsub(Y, ns.AccentCode()):gsub(G, "|cffa0a0a0")))
         blocks[#blocks + 1] = blk
     end
     local foot = child:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     foot:SetWidth(CW - 4)
     foot:SetJustifyH("LEFT")
-    foot:SetText((HELP_FOOT:gsub(G, "|cff98a1ac")))
+    foot:SetText((HELP_FOOT:gsub(G, "|cffa0a0a0")))
 
     local function Layout()
         local y = 0
@@ -11187,8 +11206,8 @@ function ns.BuildLevelSettings()
         fs:SetWidth(W - 16)
         fs:SetJustifyH("LEFT")
         fs:SetSpacing(4)
-        fs:SetText((table.concat(lines, "\n"):gsub("|cffffd100", ns.AccentCode()):gsub("|cffaaaaaa", "|cff98a1ac")
-            :gsub("|cff808080", "|cff98a1ac")))
+        fs:SetText((table.concat(lines, "\n"):gsub("|cffffd100", ns.AccentCode()):gsub("|cffaaaaaa", "|cffa0a0a0")
+            :gsub("|cff808080", "|cffa0a0a0")))
         y = y - (tonumber(fs:GetStringHeight()) or 200) - 14
         return fs
     end
@@ -11426,8 +11445,8 @@ function ns.BuildBuffSettings()
                 local on = ns.BuffOnList(a.name, a.sid)
                 local g = not on and ns.BuffGroup(a)
                 r.text:SetText((on and "|TInterface\\RaidFrame\\ReadyCheck-Ready:12|t " or "") .. a.name
-                    .. (g and "  |cff98a1ac(watched already)|r" or "")
-                    .. ((a.dur or 0) > 0 and "" or "  |cff98a1ac(no time limit)|r"))
+                    .. (g and "  |cffa0a0a0(watched already)|r" or "")
+                    .. ((a.dur or 0) > 0 and "" or "  |cffa0a0a0(no time limit)|r"))
                 r:Show()
             elseif r then
                 r:Hide()
@@ -11502,7 +11521,7 @@ function ns.BuildBuffSettings()
             if c then
                 r.index = i
                 local id = tonumber(c)
-                r.text:SetText(id and ((ns.SpellName and ns.SpellName(id) or ("Spell " .. id)) .. "  |cff98a1ac#" .. id .. "|r") or tostring(c))
+                r.text:SetText(id and ((ns.SpellName and ns.SpellName(id) or ("Spell " .. id)) .. "  |cffa0a0a0#" .. id .. "|r") or tostring(c))
                 r:Show()
             else
                 r:Hide()
@@ -11994,7 +12013,7 @@ function ns.StanceWatch()
             local now = GetTime()
             if f.last == what and now - (f.lastAt or 0) < 0.5 then return end   -- (the target and its nameplate: once)
             f.last, f.lastAt = what, now
-            P("|cff98a1ac[stance watch]|r " .. (unit == "target" and "Your target" or unit) .. " " .. what .. ".")
+            P("|cffa0a0a0[stance watch]|r " .. (unit == "target" and "Your target" or unit) .. " " .. what .. ".")
         end) end)
     end
     for _, e in ipairs({ "UNIT_SPELLCAST_SUCCEEDED", "UNIT_SPELLCAST_START", "UNIT_SPELLCAST_CHANNEL_START", "UNIT_AURA" }) do

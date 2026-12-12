@@ -15,8 +15,8 @@ alerts on your phone. `/wx`
 - **Profiles** – each character has its own; copy one, share one, or start from scratch
 - **Unlock bars** – drag anything, the wheel sizes it, bars line up with each other
 - **Ready to play** – a new install puts every bar round the middle of the screen
-- **A clean, modern look** – dark slate windows with round corners, switches and the Inter font, every setting's
-  control on the right; a gold, silver or blue accent (Dark can turn the whole game dark too); silver by itself when
+- **A clean, modern look** – black and grey windows with round corners, switches and the Inter font, every setting's
+  control on the right; gold or silver on black, or blue on blue-grey (Dark, which can turn the whole game dark too); silver by itself when
   another addon gives the game the classic look
 - **Light in a fight** – in a battleground it does only what shows: nameplates drawn again for what changed, once a
   frame; `/wx mem` shows what each part of WatchX costs, and the heaviest addons

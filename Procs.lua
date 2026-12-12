@@ -1861,7 +1861,7 @@ function ns.BuildProcSettings()
                 local hint = w.own and ("added by you, " .. (w.own.target and "on your target" or "on you"))
                     or (w.gear and (w.gear == "race" and "your race's own" or w.gear == "weapon" and "your weapon's proc" or "your trinket's proc"))
                     or (w.aura and "on your target" or w.reactive and "when you can use it" or "a buff on you")
-                r.name:SetText(nm .. "  |cff98a1ac" .. hint .. (w.press and (", press " .. w.press) or "") .. "|r")
+                r.name:SetText(nm .. "  |cffa0a0a0" .. hint .. (w.press and (", press " .. w.press) or "") .. "|r")
                 r.cb:SetChecked(not (type(db().procOff) == "table" and db().procOff[nm]))
                 r.cb:SetScript("OnClick", function(self)
                     db().procOff = type(db().procOff) == "table" and db().procOff or {}

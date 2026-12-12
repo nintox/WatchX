@@ -1707,7 +1707,7 @@ function ns.BuildSellSettings()
             end
             local b = P.Block()[k]
             r.key = k
-            r.text:SetText((b.name or k) .. (b.why and ("  |cff98a1ac" .. b.why .. "|r") or ""))
+            r.text:SetText((b.name or k) .. (b.why and ("  |cffa0a0a0" .. b.why .. "|r") or ""))
             r:ClearAllPoints()
             r:SetPoint("TOPLEFT", page, "TOPLEFT", L - 4, yy)
             r:Show()
