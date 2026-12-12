@@ -1159,14 +1159,15 @@ end
 -- the theme's highlight for what you wear: gold – silver white – white (its L / R in the dark look)
 local function Lit()
     local t = ns.ThemeName and ns.ThemeName()
-    if t == "dark" then return 1, 1, 1, 1 end
+    if t == "dark" or t == "slate" then return 1, 1, 1, 1 end
     if t == "era" then return 0.92, 0.94, 1, 1 end
     return 1, 0.82, 0.2, 1
 end
 local function LitHex() local r, g, b = Lit() return ("|cff%02x%02x%02x"):format(r * 255, g * 255, b * 255) end
 -- the edge of what you wear: lit (gold, silver) – the dark look: as every other button's (its L / R says it)
 local function LitEdge()
-    if ns.ThemeName and ns.ThemeName() == "dark" then K = K or ns.Kit return K.EDGE[1], K.EDGE[2], K.EDGE[3], 1 end
+    local t = ns.ThemeName and ns.ThemeName()
+    if t == "dark" or t == "slate" then K = K or ns.Kit return K.EDGE[1], K.EDGE[2], K.EDGE[3], 1 end
     return Lit()
 end
 -- id: the item (nil: the slot's empty) · worn: the slot it's worn in · lines: { text, r, g, b } after it.

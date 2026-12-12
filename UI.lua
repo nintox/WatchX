@@ -27,7 +27,7 @@ local db = function() return ns.db end
 do
     local M = "Interface\\AddOns\\WatchX\\Media\\UI\\"
     ns.UIM = M
-    -- the two grounds a look sits on: black and grey (Gold, Silver), or a blue-grey slate (Dark)
+    -- the two grounds a look sits on: black and grey (Gold, Silver, Dark), or a blue-grey slate (Slate)
     ns.BASES = {
         black = {
             win = { 0.078, 0.078, 0.078 }, bar = { 0.059, 0.059, 0.059 }, card = { 0.106, 0.106, 0.106 },
@@ -322,17 +322,18 @@ local function Window(f, title)
     return text
 end
 
--- The look: the same slate and shapes, with one accent – "forever": WoW Forever's gold (normal), "era": silver
--- (beside another addon's classic look of the game, by itself), "dark": a cool blue, and the whole game darker
--- (DarkGame.lua). Every frame takes its colours from here as it's made, so the look is set when the saved settings
+-- The look: the same shapes, a ground and one accent – "forever": WoW Forever's gold on black (normal), "era": silver
+-- on black (beside another addon's classic look of the game, by itself), "dark": a cool blue on black, and the whole
+-- game darker if you like (DarkGame.lua), "slate": the same blue on a blue-grey slate. Every frame takes its colours from here as it's made, so the look is set when the saved settings
 -- load, before any frame is built; a change shows after a reload.
 do
 local THEMES = {
     forever = { label = "Gold", accent = { 0.914, 0.725, 0.286 } },
     era = { label = "Silver", accent = { 0.765, 0.8, 0.839 } },
-    dark = { label = "Dark", accent = { 0.435, 0.718, 0.91 }, base = "slate" },
+    dark = { label = "Dark", accent = { 0.435, 0.718, 0.91 } },
+    slate = { label = "Slate", accent = { 0.435, 0.718, 0.91 }, base = "slate" },
 }
-ns.THEME_ORDER = { "forever", "era", "dark" }
+ns.THEME_ORDER = { "forever", "era", "dark", "slate" }
 ns.THEMES = THEMES
 -- the look when none is chosen: the silver one beside another addon's classic look of the game (it follows it: on
 -- with it, off without), else Forever's gold
@@ -354,7 +355,7 @@ function ns.ApplyTheme(name)
 end
 function ns.WindowBorder() return "round:" .. TH.name end   -- (tests)
 -- WatchX's logo (and the chat's icon) in the look's colours: Media/logo, logo_silver, logo_blue (Media/make_logo.py)
-function ns.LookSuffix() return TH.name == "era" and "_silver" or TH.name == "dark" and "_blue" or "" end
+function ns.LookSuffix() return TH.name == "era" and "_silver" or TH.name == "dark" and "_blue" or TH.name == "slate" and "_slate" or "" end
 function ns.Logo() return LOGO .. ns.LookSuffix() end
 -- A colour made for the old gold-on-stone look, in this one: a gold or warm light (a highlight, a selection) – the
 -- accent, as bright; a warm dark (stone, brown) – the grey of the same lightness.
@@ -2950,7 +2951,7 @@ local function BuildSettings()
     do   -- WoW Forever's gold, the old Classic Era UI's silver, or dark (after a reload) – a choice like the others
         local right, _, rowH, cy = ns.CtrlRow(o, L - 4, y + 2, "Look", ns.ThemeAuto() == "era"
             and "Silver is the default with the game's classic look. Shows after a reload."
-            or "Gold or silver on black, or Dark's blue on blue-grey. Shows after a reload.", 180)
+            or "Gold, silver or blue (Dark) on black, or blue on Slate's blue-grey. Shows after a reload.", 180)
         local b = Button(o, "", 180, 26)
         b:SetPoint("TOPRIGHT", o, "TOPLEFT", right, cy)
         local opts = {}
