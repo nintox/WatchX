@@ -1,9 +1,9 @@
 # WatchX logo in the 2026 look: a rounded square on the look's ground with a thin edge, two crossed swords, a scope
-# ring and a hunter's eye (slit pupil) in the look's accent. One for each look: gold, silver and blue (Dark) on black,
-# blue on the blue-grey slate (Slate). And the chat's icon: the logo with a speech bubble. Drawn big and scaled down.
+# ring and a hunter's eye (slit pupil) in the look's accent: gold (Gold, Dark) and silver on black, blue on the
+# blue-grey slate (Slate). And the chat's icon: the logo with a speech bubble. Drawn big and scaled down.
 #   python3 Media/make_logo.py Media [preview]
-#   -> logo.png (512, gold: the README), logo.tga, logo_silver.tga, logo_blue.tga, logo_slate.tga (128, the game:
-#      ns.Logo() picks one), Icons/chat.tga, chat_silver.tga, chat_blue.tga, chat_slate.tga, and with "preview": each at 256…20 in <dir>/preview (not shipped)
+#   -> logo.png (512, gold: the README), logo.tga (Gold, Dark), logo_silver.tga, logo_slate.tga (128, the game:
+#      ns.Logo() picks one), Icons/chat.tga, chat_silver.tga, chat_slate.tga, and with "preview": each at 256…20 in <dir>/preview (not shipped)
 import math, os, sys
 from PIL import Image, ImageDraw, ImageFilter, ImageChops
 
@@ -14,8 +14,7 @@ BLACK = {"top": (38, 38, 38), "bot": (16, 16, 16), "edge": (70, 70, 70), "outlin
          "hi": (235, 235, 235), "lo": (160, 160, 160), "grip": (54, 54, 54), "lid": (12, 12, 12), "lid2": (28, 28, 28)}
 SLATE = {"top": (31, 37, 46), "bot": (13, 17, 22), "edge": (58, 68, 82), "outline": (16, 20, 26), "bubble": (24, 30, 38),
          "hi": (232, 235, 239), "lo": (152, 161, 172), "grip": (43, 51, 61), "lid": (10, 13, 17), "lid2": (22, 27, 34)}
-LOOKS = {"": ((233, 185, 73), BLACK), "_silver": ((195, 204, 214), BLACK), "_blue": ((111, 183, 232), BLACK),
-         "_slate": ((111, 183, 232), SLATE)}
+LOOKS = {"": ((233, 185, 73), BLACK), "_silver": ((195, 204, 214), BLACK), "_slate": ((111, 183, 232), SLATE)}
 
 
 def lerp(a, b, t):

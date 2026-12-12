@@ -77,14 +77,14 @@ lua, ex, ev = load(extra_stubs=POPUP + '; WatchXDB = { theme = "dark", wizardSee
 check(ev('NS.ThemeName()') == "dark", "Dark: in use from the start")
 check(str(ev('NS.WindowBorder()')) == "round:dark", "Dark: the rounded windows (" + str(ev('NS.WindowBorder()')) + ")")
 t = ev('{ NS.Tone(0.8, 0.64, 0.3) }')
-check(t[3] > t[1] + 0.3, "Dark: the old gold colours are the blue accent (%.2f %.2f %.2f)" % (t[1], t[2], t[3]))
+check(t[1] > t[3] + 0.3, "Dark: gold, like the logo (%.2f %.2f %.2f)" % (t[1], t[2], t[3]))
 check(ev('NS.STONE[1]') < 0.08, "Dark: the dark slate windows")
 w = ev('{ NS.C.win[1], NS.C.win[2], NS.C.win[3] }')
-check(w[1] == w[2] == w[3], "Dark: blue on black and grey, like the logo (%.3f %.3f %.3f)" % (w[1], w[2], w[3]))
-check(str(ev('NS.Logo()')).endswith("logo_blue"), "Dark: the blue logo (%s)" % ev('NS.Logo()'))
+check(w[1] == w[2] == w[3], "Dark: gold on black and grey (%.3f %.3f %.3f)" % (w[1], w[2], w[3]))
+check(str(ev('NS.Logo()')).endswith("Media\\logo"), "Dark: the gold logo (%s)" % ev('NS.Logo()'))
 import os
-check(all(os.path.exists("../Media/" + f) for f in ("logo.tga", "logo_silver.tga", "logo_blue.tga", "logo_slate.tga",
-      "Icons/chat.tga", "Icons/chat_silver.tga", "Icons/chat_blue.tga", "Icons/chat_slate.tga")), "…the logo and the chat icon there for each look")
+check(all(os.path.exists("../Media/" + f) for f in ("logo.tga", "logo_silver.tga", "logo_slate.tga",
+      "Icons/chat.tga", "Icons/chat_silver.tga", "Icons/chat_slate.tga")), "…the logo and the chat icon there for each look")
 ex('methods.SetBackdropBorderColor = function(self, r, g, b) self.__bbc = { r, g, b } end; BackdropTemplateMixin = BackdropTemplateMixin or {}')
 ex('NS.ShowHistory("all"); tick(0.3, 0.1); NS.OpenSettings(); tick(0.2, 0.1)')
 check("Dark" in str(ev('NS.lookButton:GetText()')), "Dark: the Look choice says so")

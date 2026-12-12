@@ -323,14 +323,14 @@ local function Window(f, title)
 end
 
 -- The look: the same shapes, a ground and one accent – "forever": WoW Forever's gold on black (normal), "era": silver
--- on black (beside another addon's classic look of the game, by itself), "dark": a cool blue on black, and the whole
--- game darker if you like (DarkGame.lua), "slate": the same blue on a blue-grey slate. Every frame takes its colours from here as it's made, so the look is set when the saved settings
+-- on black (beside another addon's classic look of the game, by itself), "dark": gold on black, and the whole game
+-- darker if you like (DarkGame.lua), "slate": a cool blue on a blue-grey slate. Every frame takes its colours from here as it's made, so the look is set when the saved settings
 -- load, before any frame is built; a change shows after a reload.
 do
 local THEMES = {
     forever = { label = "Gold", accent = { 0.914, 0.725, 0.286 } },
     era = { label = "Silver", accent = { 0.765, 0.8, 0.839 } },
-    dark = { label = "Dark", accent = { 0.435, 0.718, 0.91 } },
+    dark = { label = "Dark", accent = { 0.914, 0.725, 0.286 } },
     slate = { label = "Slate", accent = { 0.435, 0.718, 0.91 }, base = "slate" },
 }
 ns.THEME_ORDER = { "forever", "era", "dark", "slate" }
@@ -354,8 +354,8 @@ function ns.ApplyTheme(name)
     TH.tint = nil
 end
 function ns.WindowBorder() return "round:" .. TH.name end   -- (tests)
--- WatchX's logo (and the chat's icon) in the look's colours: Media/logo, logo_silver, logo_blue (Media/make_logo.py)
-function ns.LookSuffix() return TH.name == "era" and "_silver" or TH.name == "dark" and "_blue" or TH.name == "slate" and "_slate" or "" end
+-- WatchX's logo (and the chat's icon) in the look's colours: Media/logo (gold: Gold, Dark), logo_silver, logo_slate
+function ns.LookSuffix() return TH.name == "era" and "_silver" or TH.name == "slate" and "_slate" or "" end
 function ns.Logo() return LOGO .. ns.LookSuffix() end
 -- A colour made for the old gold-on-stone look, in this one: a gold or warm light (a highlight, a selection) – the
 -- accent, as bright; a warm dark (stone, brown) – the grey of the same lightness.
@@ -2972,7 +2972,7 @@ local function BuildSettings()
     do   -- WoW Forever's gold, the old Classic Era UI's silver, or dark (after a reload) – a choice like the others
         local right, _, rowH, cy = ns.CtrlRow(o, L - 4, y + 2, "Look", ns.ThemeAuto() == "era"
             and "Silver is the default with the game's classic look. Shows after a reload."
-            or "Gold, silver or blue (Dark) on black, or blue on Slate's blue-grey. Shows after a reload.", 180)
+            or "Gold or silver on black. Dark darkens the game too, Slate is blue. Shows after a reload.", 180)
         local b = Button(o, "", 180, 26)
         b:SetPoint("TOPRIGHT", o, "TOPLEFT", right, cy)
         local opts = {}
@@ -9667,7 +9667,7 @@ local function SpotPin(preset, i, spot, mini)
     ring:SetColorTexture(ACCENT[1], ACCENT[2], ACCENT[3], 0.9)
     local icon = f:CreateTexture(nil, "ARTWORK")
     icon:SetAllPoints()
-    icon:SetTexture(LOGO)
+    icon:SetTexture(ns.Logo())   -- (in the look's colours)
     local num = f:CreateFontString(nil, "OVERLAY", mini and "GameFontHighlightSmall" or "GameFontHighlight")
     num:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", 3, -3)
     num:SetText(i)
