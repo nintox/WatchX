@@ -21,6 +21,11 @@ Data/PvPGear.lua
 WatchX.xml
 WatchX.lua
 UI.lua
+Eating.lua
+Rebuff.lua
+SwingTimer.lua
+CastBar.lua
+Export.lua
 TargetRange.lua
 AuraNews.lua
 Shield.lua
