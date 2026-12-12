@@ -643,7 +643,7 @@ function ns.RangeDemo()
     local steps = {
         { GREEN .. "Melee|r  " .. GREY .. "0–5 yd|r", "in melee" },
         { IN("8–20 yd"), "your spells reach it" },
-        { RED .. "Dead zone|r  " .. GREY .. "5–8 yd|r", "a hunter: too close to shoot, too far to hit" },
+        { RED .. "Dead zone|r  " .. GREY .. "5–8 yd|r", "for a hunter, too close to shoot and too far to hit" },
         { RED .. "Out of range|r  " .. GREY .. "> 30 yd|r", "past your longest spell" },
     }
     local P = ns.Print or print
@@ -680,7 +680,7 @@ function ns.BuildRangeSettings()
     title:SetText("Range")
     local sub = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     sub:SetPoint("LEFT", title, "RIGHT", 10, -1)
-    sub:SetText("how far your target is  ·  the box shows while this page is open")
+    sub:SetText("How far away your target is. While it's on, this page shows a preview")
     local y, refresh = -50, {}
     local function changed()
         if fr then ns.RangeLook(); ns.RangePlace() end
@@ -730,49 +730,27 @@ function ns.BuildRangeSettings()
     end
 
     heading("SHOW")
-    check("Show the range box", "a small box with how far your target is – an enemy or a friendly player", "plateRange", true,
+    check("Range box", "How far your target is, for enemies and friendly players", "plateRange", true,
         function(v) db().plateRange = v; Start() end)
-    check("Yards", "\"0–5 yd\", \"20–30 yd\" – worked out from your spells' ranges", "rangeYards", true)
-    check("Friendly players", "can your heals and buffs reach them (the exact yards in your group)", "rangeFriends", true)
-    check("Red on your action buttons", "a button whose spell can't reach your target: its icon red – not just its key", "rangeButtons", true,
+    check("Yards", "About how many yards away, worked out from your spells' ranges", "rangeYards", true)
+    check("Friendly players", "Whether your heals and buffs reach them, with exact yards in your group", "rangeFriends", true)
+    check("Red on your action buttons", "A button's whole icon turns red when its spell can't reach your target", "rangeButtons", true,
         function(v) if ns.ActionRange then ns.ActionRange.Set(v) else db().rangeButtons = v end end)
-    heading("PLACE")
-    check("On top of the target frame", "flush above its name bar, as wide as it – off: where you put it (Unlock bars)",
-        "rangeAttach", false, function(v) ns.SetRangeAttach(v) end)
-    stepper("Size", "or the wheel over it, unlocked", "rangeScale", 1, 0.1, 0.6, 3, function(v) return Pct(v) end)
-    stepper("Higher / lower", "on the target frame: a few pixels up or down", "rangeNudge", 0, 2, -40, 40,
-        function(v) return (v > 0 and "+" or "") .. math.floor(v) end)
-    do
-        local reset = FlatButton(page, "Put it back", 98, 20, function()
-            db().rangePoint = nil
-            db().rangeAttach = false
-            ns.RangePlace()
-            changed()
-        end)
-        reset:SetPoint("TOPLEFT", page, "TOPLEFT", CTRL, y - 1)
-        local lab = page:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-        lab:SetPoint("TOPLEFT", page, "TOPLEFT", L + 4, y - 4)
-        lab:SetText("Position")
-        local h = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-        h:SetPoint("LEFT", reset, "RIGHT", 10, 0)
-        h:SetText("mid-screen, under your character")
-        y = y - 27
-    end
     heading("LOOK")
-    do   -- Clean or Classic
+    do   -- Block or Classic
         local lab = page:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
         lab:SetPoint("TOPLEFT", page, "TOPLEFT", L + 4, y - 4)
-        lab:SetText("Look")
+        lab:SetText("Style")
         local b = FlatButton(page, "", 98, 20)
         b:SetPoint("TOPLEFT", page, "TOPLEFT", CTRL, y - 1)
-        ns.PickButton(b, "Look", { { "block", "Block", "a block in its colour – melee, in range, dead zone, out of range – the yards on it" },
-                { "classic", "Classic", "WatchX's frame round two lines" } },
+        ns.PickButton(b, "Style", { { "block", "Block", "A coloured block with the yards on it" },
+                { "classic", "Classic", "Coloured words in a frame" } },
             function() return ns.RangeBlock() and "block" or "classic" end,
             function(v) db().rangeLook = v ~= "block" and v or nil; changed() end)
         page.look = b
         local h = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
         h:SetPoint("LEFT", b, "RIGHT", 10, 0)
-        h:SetText("Block: blue melee · green in range · red dead zone · grey out of range, the yards on it · Classic: WatchX's frame")
+        h:SetText("Block turns blue, green, red or grey by range")
         refresh[#refresh + 1] = function() b.Paint() end
         y = y - 27
     end
@@ -786,17 +764,39 @@ function ns.BuildRangeSettings()
         ns.PickButton(b, "Frame", { { "gold", NAMES.gold }, { "thin", NAMES.thin }, { "none", NAMES.none } }, FrameStyle, function(v) db().rangeFrame = v; changed() end)
         local h = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
         h:SetPoint("LEFT", b, "RIGHT", 10, 0)
-        h:SetText("the edge round it (Classic)")
+        h:SetText("The edge round it, Classic style only")
         refresh[#refresh + 1] = function() b.Paint() end
         y = y - 27
     end
-    stepper("Background", "0%: just the text", "rangeBg", 0.85, 0.1, 0, 1, function(v) return Pct(v) end)
+    stepper("Background", "Set to 0% for no background", "rangeBg", 0.85, 0.1, 0, 1, function(v) return Pct(v) end)
+    heading("PLACE")
+    check("On top of the target frame", "Sits just above its name bar, as wide as it. Off, it stays where you drag it",
+        "rangeAttach", false, function(v) ns.SetRangeAttach(v) end)
+    stepper("Higher / lower", "Moves it up or down on the target frame", "rangeNudge", 0, 2, -40, 40,
+        function(v) return (v > 0 and "+" or "") .. math.floor(v) end)
+    stepper("Size", "Or scroll on it while bars are unlocked", "rangeScale", 1, 0.1, 0.6, 3, function(v) return Pct(v) end)
+    do
+        local reset = FlatButton(page, "Put it back", 98, 20, function()
+            db().rangePoint = nil
+            db().rangeAttach = false
+            ns.RangePlace()
+            changed()
+        end)
+        reset:SetPoint("TOPLEFT", page, "TOPLEFT", CTRL, y - 1)
+        local lab = page:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+        lab:SetPoint("TOPLEFT", page, "TOPLEFT", L + 4, y - 4)
+        lab:SetText("Position")
+        local h = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+        h:SetPoint("LEFT", reset, "RIGHT", 10, 0)
+        h:SetText("Back under your character, off the target frame")
+        y = y - 27
+    end
     y = y - 10
     local test = Button(page, "Test", 80, 22, function() ns.RangeDemo() end)
     test:SetPoint("TOPLEFT", page, "TOPLEFT", L, y)
     local th = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     th:SetPoint("LEFT", test, "RIGHT", 10, 0)
-    th:SetText("every case, 3 s each  ·  /wx range: what the game answers")
+    th:SetText("Shows each case for 3 seconds. /wx range shows what the game reports")
     y = y - 40
     local help = page:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
     help:SetPoint("TOPLEFT", page, "TOPLEFT", L, y)
@@ -805,13 +805,14 @@ function ns.BuildRangeSettings()
     help:SetSpacing(4)
     help:SetText(table.concat({
         "|cffffd100THE COLOURS|r",
-        "Your reach: |cff40ff40Melee|r · |cffffd100In range|r · |cffff5050Dead zone|r (a hunter: too close to shoot) · |cffff5050Out of range|r – "
-            .. "the Block look: blue, green, red, grey.",
+        "Your reach is |cff40ff40Melee|r, |cffffd100In range|r, |cffff5050Dead zone|r (for a hunter, too close to shoot) "
+            .. "or |cffff5050Out of range|r. The Block style shows them in blue, green, red and grey.",
         "|cffffd100HOW IT KNOWS|r",
-        "Addons can't read the distance: the yards come from your own spells' ranges and items' (the game says if your "
-            .. "target's within an item's reach – none carried, none used; enemies only), melee from your weapon "
-            .. "(and the game's swing range while you attack).",
-        "|cff808080/wx range demo – every case  ·  /wx range – what the game answers  ·  /wx range attach | free|r",
+        "Addons can't read the distance, so the yards come from the ranges of your own spells and of items. The game "
+            .. "says whether an enemy target is within an item's reach, even an item you don't carry. Melee comes from "
+            .. "your weapon and, while you attack, the game's swing range.",
+        "|cff808080/wx range demo plays every case. /wx range shows what the game reports. /wx range attach or /wx range free "
+            .. "puts it on the target frame or frees it.|r",
     }, "\n"))
     page:SetScript("OnShow", function() for _, fn in ipairs(refresh) do fn() end; ns.RangePreview(true) end)
     page:SetScript("OnHide", function() ns.RangePreview(false) end)

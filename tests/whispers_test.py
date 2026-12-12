@@ -832,7 +832,7 @@ check(news.index('"Chat: whispers, your guild and your friends in one window"') 
 check('ns.Whispers.Open(who, true)' in ui, "the Good card's Whisper: the window, its line ready")
 news3 = ui[ui.index('{ v = "2.52.3"'):ui.index('{ v = "2.52.2"')]
 check("Chat: opens on who wrote to you last – and a reply key" in news3 and "Reply key" in news3, "What's new 2.52.3: opens on who wrote last, the reply key")
-check("a reply key: Settings > Chat" in ui, "the setup guide: the keys")
+check("Settings > Chat has a key for it and a reply key" in ui, "the setup guide: the keys")
 check("Chat: you see when you're writing" in news3, "What's new 2.52.3: the line lit while you write")
 news4 = ui[ui.index('{ v = "2.52.4"'):ui.index('{ v = "2.52.3"')]
 check("Chat: your party and raid stand out" in news4, "What's new 2.52.4: your party's and raid's picture, their stripe")

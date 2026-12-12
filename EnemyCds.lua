@@ -580,7 +580,7 @@ function C.Demo()   -- (switched off: shown for the test all the same – not sw
     Demo()
     C.Paint()
     if C_Timer then C_Timer.After(20.2, function() ns.Safe("enemy cooldowns", C.Paint) end) end
-    ns.Print("Enemy cooldowns: a test for 20 s – Unlock bars to move it, the wheel for its size. Settings > Enemy cooldowns.")
+    ns.Print("Enemy cooldowns: a test for 20 seconds. Move it with Unlock bars, and scroll on it to change its size.")
 end
 function C.Set(v)
     db().enemyCds = v and true or false
@@ -609,18 +609,18 @@ local function TimeAccept(self, name)
     else
         local v = C.ParseTime(txt)
         if not v then
-            ns.Print("Enemy cooldowns: '" .. txt .. "' – write it like 90, 1m30, 1:30 or 5m.")
+            ns.Print("Enemy cooldowns: can't read '" .. txt .. "'. Write it like 90, 1m30, 1:30 or 5m.")
             return true   -- (the box stays open, to fix it)
         end
         C.SetTime(name, v)
     end
     local own, base = C.OwnTime(name), C.BaseTime(name)
-    ns.Print("Enemy cooldowns: " .. name .. " – " .. (own and ("|cffffd100" .. C.Dur(own) .. "|r, yours")
-        or ((base and C.Dur(base) or "the game's") .. ", WatchX's own")) .. " (from its next use).")
+    ns.Print("Enemy cooldowns: " .. name .. (own and (" set to |cffffd100" .. C.Dur(own) .. "|r")
+        or (" back to " .. (base and ("WatchX's " .. C.Dur(base)) or "the game's own time"))) .. " from its next use.")
     if ns.RefreshEnemyCdsPage then ns.RefreshEnemyCdsPage() end
 end
 StaticPopupDialogs["WATCHX_ENEMYCD_TIME"] = {
-    text = "%s – until it's back:\n(90, 1m30, 1:30 or 5m · empty: WatchX's own, %s)",
+    text = "%s: how long until it's back?\nWrite it like 90, 1m30, 1:30 or 5m. Leave it empty for WatchX's own (%s).",
     button1 = OKAY, button2 = CANCEL,
     hasEditBox = true, maxLetters = 8,
     OnShow = function(self, data)
@@ -653,7 +653,7 @@ function ns.BuildEnemyCdsSettings()
     title:SetText("Enemy cooldowns")
     local sub = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     sub:SetPoint("LEFT", title, "RIGHT", 10, -1)
-    sub:SetText("the big cooldowns enemy players have used (Blind, Ice Block …) – each until it's back")
+    sub:SetText("Big cooldowns enemy players have used, and when each one is back")
     local function own(lab, hint, key)
         local cb, _, rowH = ns.SwitchRow(page, L - 4, y + 2, lab, hint)
         cb:SetScript("OnClick", function(self) db()[key] = self:GetChecked() and true or false; C.Paint() end)
@@ -661,16 +661,20 @@ function ns.BuildEnemyCdsSettings()
         page[key] = cb
         y = y - rowH
     end
-    own("Enemy cooldowns bar", "a row of icons, the soonest back first  ·  Unlock bars: move it, the wheel: its size", "enemyCds")
+    local function heading(text)
+        y = y - 8
+        local h = ns.SectionHead(page, L, y, text)
+        y = y - 22
+        return h
+    end
+    own("Enemy cooldowns bar", "A row of icons, the soonest back first. Move and size it with Unlock bars", "enemyCds")
     local test = K.Button(page, "Test", 90, 22, function() C.Demo() end)
     test:SetPoint("TOPLEFT", page, "TOPLEFT", L + 4, y - 2)
     page.test = test
     local th = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     th:SetPoint("LEFT", test, "RIGHT", 10, 0)
-    th:SetText("a few made-up ones for 20 s  ·  /wx cds")
+    th:SetText("Shows a few made-up ones for 20 seconds (/wx cds)")
     y = y - 34
-    own("Only enemies in sight", "on a nameplate, your target or focus – or lately (Out of sight, below)  ·  off: everyone's", "enemyCdsNear")
-    own("Their names", "over the icons, in their class colour", "enemyCdsNames")
     local function stepper(lab, hint, key, def, step, lo, hi)
         local l = page:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
         l:SetPoint("TOPLEFT", page, "TOPLEFT", L + 4, y - 4)
@@ -694,46 +698,43 @@ function ns.BuildEnemyCdsSettings()
         refresh[#refresh + 1] = function() val:SetText(tostring(get())) end
         y = y - 27
     end
-    stepper("Icon size", "20 – 64 · normal 34 – or Unlock bars, the wheel", "enemyCdsSize", 34, 2, 20, 64)
-    stepper("Icons in a row", "3 – 20 · normal 10 – more go on a row under", "enemyCdsRow", 10, 1, 3, 20)
-    stepper("At most", "3 – 40 · normal 20", "enemyCdsMax", 20, 1, 3, 40)
-    do   -- how long the longest one stays: till it's back, or a time
+    heading("SHOW")
+    own("Only enemies in sight", "In sight means on a nameplate, your target or your focus. Off shows everyone's", "enemyCdsNear")
+    stepper("Out of sight", "Seconds they stay once out of sight. Default 10", "enemyCdsSight", 10, 5, 0, 60)
+    do   -- how long the longest one stays: till it's back, or a time (a choice from the list)
         local l = page:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
         l:SetPoint("TOPLEFT", page, "TOPLEFT", L + 4, y - 4)
         l:SetText("Stay on the bar")
-        local val = page:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-        local function go(dv)
-            local cur, at = C.Stay(), 1
-            for i, v in ipairs(C.STAY) do if v == cur then at = i end end
-            at = math.max(1, math.min(#C.STAY, at + dv))
-            db().enemyCdsStay = C.STAY[at] > 0 and C.STAY[at] or nil
-            for _, fn in ipairs(refresh) do fn() end
+        local opts = {}
+        for _, v in ipairs(C.STAY) do opts[#opts + 1] = { v, C.StayText(v) } end
+        local b = K.Button(page, "", 130, 20)
+        b:SetPoint("TOPLEFT", page, "TOPLEFT", 220, y - 1)
+        ns.PickButton(b, "Stay on the bar", opts, function() return C.Stay() end, function(v)
+            db().enemyCdsStay = (v and v > 0) and v or nil
             C.Paint()
-        end
-        local minus = K.Button(page, "-", 24, 20, function() go(-1) end)
-        minus:SetPoint("TOPLEFT", page, "TOPLEFT", 220, y - 1)
-        val:SetPoint("LEFT", minus, "RIGHT", 2, 0)
-        val:SetWidth(100)
-        local plus = K.Button(page, "+", 24, 20, function() go(1) end)
-        plus:SetPoint("LEFT", val, "RIGHT", 2, 0)
+        end)
         local h = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-        h:SetPoint("LEFT", plus, "RIGHT", 10, 0)
-        h:SetText("the longest an icon stays · normal: till it's back")
-        refresh[#refresh + 1] = function() val:SetText(C.StayText()) end
-        page.stayMinus, page.stayPlus, page.stayVal = minus, plus, val
+        h:SetPoint("LEFT", b, "RIGHT", 10, 0)
+        h:SetText("After this an icon goes, even if not back yet")
+        refresh[#refresh + 1] = b.Paint
+        page.stay = b
         y = y - 27
     end
-    stepper("Out of sight", "seconds theirs stay once they're gone from sight · normal 10", "enemyCdsSight", 10, 5, 0, 60)
     if ns.GoRow then
-        ns.GoRow(page, L + 4, 220, y, "On their nameplates", "plates", "Nameplates", "the same cooldowns over their class icon – its page")
+        ns.GoRow(page, L + 4, 220, y, "On their nameplates", "plates", "Nameplates", "The ones ticked below show there too")
         y = y - 27
     end
+    heading("LOOK")
+    own("Their names", "Over each icon, in their class colour", "enemyCdsNames")
+    stepper("Icon size", "20 to 64, default 34. Or scroll on it when unlocked", "enemyCdsSize", 34, 2, 20, 64)
+    stepper("Icons in a row", "3 to 20, default 10. More start a new row below", "enemyCdsRow", 10, 1, 3, 20)
+    stepper("Most icons", "3 to 40, default 20", "enemyCdsMax", 20, 1, 3, 40)
     -- which ones: every one WatchX knows, by class (a click on a class: all of it), and any other
     y = y - 8
     local wh = ns.SectionHead(page, L, y, "WHICH COOLDOWNS")
     local whHint = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     whHint:SetPoint("LEFT", wh, "RIGHT", 10, 0)
-    whHint:SetText("on the bar and their nameplates · click a class: all of it on or off · click a time: set your own")
+    whHint:SetText("Click a class to switch all of it, or a time to set your own")
     y = y - 24
     local function setAll(names, on)
         for _, n in ipairs(names) do C.SetWanted(n, on) end
@@ -763,7 +764,7 @@ function ns.BuildEnemyCdsSettings()
             for _, n in ipairs(names) do if C.Wanted(n) then any = true end end
             setAll(names, not any)
         end)
-        head:SetScript("OnEnter", function(self) K.Tip(self, ht:GetText(), "Click: all of these off – or on again, when they're all off.") end)
+        head:SetScript("OnEnter", function(self) K.Tip(self, ht:GetText(), "Click to switch them all off, or all back on when they're all off") end)
         head:SetScript("OnLeave", GameTooltip_Hide)
         page.cdHeads[cls] = head
         y = y - 20
@@ -785,12 +786,12 @@ function ns.BuildEnemyCdsSettings()
             hl:SetColorTexture(1, 0.82, 0, 0.15)
             tb:SetScript("OnClick", function()
                 local base = C.BaseTime(n)
-                StaticPopup_Show("WATCHX_ENEMYCD_TIME", n, base and C.Dur(base) or "–", n)
+                StaticPopup_Show("WATCHX_ENEMYCD_TIME", n, base and C.Dur(base) or "the game's", n)
             end)
             tb:SetScript("OnEnter", function(self)
                 local base, own = C.BaseTime(n), C.OwnTime(n)
-                K.Tip(self, n, "Until it's back: " .. C.Dur(own or base or 0) .. (own and " (yours)" or ""),
-                    "Click: your own time for it – talents make some shorter." .. (base and (" WatchX's: " .. C.Dur(base) .. ".") or ""))
+                K.Tip(self, n, "Back after " .. C.Dur(own or base or 0) .. (own and ", your own time" or ""),
+                    "Click to set your own, as talents make some shorter." .. (base and (" WatchX uses " .. C.Dur(base)) or ""))
             end)
             tb:SetScript("OnLeave", GameTooltip_Hide)
             cb:SetScript("OnClick", function(self) C.SetWanted(n, self:GetChecked() and true or false); Changed() end)
@@ -805,7 +806,7 @@ function ns.BuildEnemyCdsSettings()
         end
         y = y - math.ceil(#names / COLS) * 22 - 6
     end
-    own("Any other spell with a cooldown", "one that isn't in the list above – with the game's own time for it", "enemyCdsOthers")
+    own("Any other spell with a cooldown", "Spells not in the list above, with the game's own cooldown time", "enemyCdsOthers")
     y = y - 8
     local h = ns.SectionHead(page, L, y, "WHAT WATCHX CAN SEE")
     y = y - 22
@@ -814,15 +815,14 @@ function ns.BuildEnemyCdsSettings()
     note:SetWidth(600)
     note:SetJustifyH("LEFT")
     note:SetSpacing(3)
-    note:SetText("WoW Forever hides enemy players' casts from addons, and keeps its combat log from them. A cooldown shows when it leaves a mark:\n"
-        .. "|cffffd100·|r a buff on them – Ice Block, Divine Shield, Evasion, Sprint, Blessing of Freedom, Barkskin … (in a fight too)\n"
-        .. "|cffffd100·|r a stun, fear or silence on you – Kidney Shot, Psychic Scream, Hammer of Justice …: the one of that class in sight, "
-        .. "else just the class (\"Rogue\")\n"
-        .. "|cffffd100·|r an interrupt on you – the game says who did it\n"
-        .. "|cffffd100·|r a debuff on your group, when the game says whose\n"
-        .. "|cff999999Not seen: a Kick on someone else, Blink, the PvP trinket – they leave no mark. Lengths without talents. "
-        .. "/wx cards: what was seen, and how.|r")
-    y = y - 120
+    note:SetText("WoW Forever hides enemy casts and the combat log from addons, so WatchX only sees cooldowns that leave a mark.\n"
+        .. "|cffffd100A buff on them|r, like Ice Block, Divine Shield, Evasion or Barkskin. Seen in a fight too.\n"
+        .. "|cffffd100A stun, fear, root or silence on you|r. It goes to the one enemy of that class in sight, else to the class (\"Rogue\").\n"
+        .. "|cffffd100An interrupt on you|r. The game says who did it.\n"
+        .. "|cffffd100A debuff on you or your group|r, when the game says who cast it.\n"
+        .. "|cff999999The PvP trinket shows by the Immune buff it gives. WatchX can't see a Kick on someone else or Blink, as they leave no mark. "
+        .. "Times are without talents. /wx cards shows what was seen and how.|r")
+    y = y - 130
     page.contentH = -y + 20
     function ns.RefreshEnemyCdsPage()
         if not page:IsShown() then return end

@@ -233,7 +233,7 @@ local function BuildMenu()
         if ns.Liminal then ns.Liminal.Open() end
     end)
     menu.find:SetScript("OnEnter", function(self)
-        Tip(self, "Find someone there", "Pick a town with an inn (or a city): who's in it now (/who), and a whisper to the one you choose. They invite you – the scroll, and you're there.")
+        Tip(self, "Find someone there", "Pick a town with an inn or a city. WatchX finds who's there (/who) and whispers the one you choose. When they invite you, use the scroll and you're there.")
     end)
     menu.find:SetScript("OnLeave", GameTooltip_Hide)
     menu.find:Hide()
@@ -474,9 +474,9 @@ local function BuildButton()
     end)
     btn:SetScript("OnEnter", function(self)
         if ns.IsMoving() then return end
-        Tip(self, "Teleports & portals", "Click: all the ones you know – click one to cast it.",
-            "Shift-drag the list (by its edge or a heading): which side of the button it opens on.",
-            (db().sellOn ~= false and ("Right-click: sell portals – " .. ((ns.Sell and ns.Sell.on) and "|cff40ff40on|r" or "off")) or nil),
+        Tip(self, "Teleports & portals", "Click to list all the ones you know, then click one to cast it.",
+            "Shift-drag the list by its edge or a heading to choose which side it opens on.",
+            (db().sellOn ~= false and ("Right-click to sell portals, now " .. ((ns.Sell and ns.Sell.on) and "|cff40ff40on|r" or "off")) or nil),
             "|cff999999A macro on your bars can open it too: /click WatchXPorts|r")
     end)
     btn:SetScript("OnLeave", GameTooltip_Hide)

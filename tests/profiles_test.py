@@ -125,7 +125,7 @@ check(ev('rel(WatchXSettings.prof) == WatchXSettings.exp and rel(WatchXSettings.
 
 ui = ui_source()
 check('{ "Profiles for each character"' in ui and '{ "A new start for the bars"' in ui, "What's new")
-check('"|cffffd100Profile|r (top of the settings)' in ui, "the setup guide")
+check('"|cffffd100Profile|r at the top of the settings' in ui, "the setup guide")
 check("**Profiles**" in open("../README.md", encoding="utf-8").read(), "README")
 check("Profiles.lua" in open("../WatchX.toc", encoding="utf-8").read(), "in the toc")
 

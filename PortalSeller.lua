@@ -947,8 +947,8 @@ local CHAT = { CHAT_MSG_SAY = false, CHAT_MSG_YELL = false, CHAT_MSG_WHISPER = t
 local ev = CreateFrame("Frame")
 local ticker
 function P.SetSelling(v, quiet)
-    if v and not Mage() then Say("Portal seller: for mages.") return end
-    if v and not Enabled() then Say("Portal seller: switched off – Settings > Portal seller.") return end
+    if v and not Mage() then Say("Portal seller: only for mages.") return end
+    if v and not Enabled() then Say("Portal seller: switched off. Turn it on in Settings > Portal seller.") return end
     v = v and true or false
     local was = P.on
     P.on = v
@@ -977,10 +977,10 @@ function P.SetSelling(v, quiet)
     end
     if quiet or was == v then return end
     if v then
-        Say("Portal seller: |cff40ff40on|r – listening for portal requests (say, yell, whispers, your channels): "
-            .. P.OfferText()
-            .. (Price() and (", " .. P.Money(Price())) or "") .. "."
-            .. (Opt("sellTest", false) == true and " |cffffd100Test mode: nothing is sent.|r" or ""))
+        local sell = #MyTowns() > 0 and ("Selling " .. P.OfferText() .. (Price() and (" at " .. P.Money(Price()) .. " each") or "") .. ".")
+            or next(P.Learned()) and "|cffff6060You have no portal to sell from here.|r" or "|cffff6060You don't know a portal yet.|r"
+        Say("Portal seller: |cff40ff40on|r, listening in say, yell, whispers and your channels. " .. sell
+            .. (Opt("sellTest", false) == true and " |cffffd100Test mode is on, so nothing is sent.|r" or ""))
     else
         Say("Portal seller: |cffff6060off|r.")
     end
@@ -1288,7 +1288,7 @@ local function BuildBook()
     end
     f.none = list:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     f.none:SetPoint("TOPLEFT", list, "TOPLEFT", 6, -4)
-    f.none:SetText("No one yet – who asks for a portal shows here, and what they paid.")
+    f.none:SetText("No one yet. Players who ask for a portal show here, with what they paid.")
     f.more = f:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     f.more:SetPoint("TOPRIGHT", list, "BOTTOMRIGHT", -4, -2)
     -- what happened: newest first
@@ -1337,7 +1337,7 @@ local function BuildBook()
         P.BookRefresh()
     end)
     f.clear:SetPoint("LEFT", f.go, "RIGHT", 8, 0)
-    f.clear:SetScript("OnEnter", function(self) K.Tip(self, "Clear done", "The ported, gone and taken-off buyers off the ledger. Who paid and got no portal stays – and so does What happened.") end)
+    f.clear:SetScript("OnEnter", function(self) K.Tip(self, "Clear done", "Clears buyers who were ported, left or were removed. Anyone who paid but got no portal stays, and so does What happened.") end)
     f.clear:SetScript("OnLeave", GameTooltip_Hide)
     f.opts = K.Button(f, "Settings", 90, 24, function() if ns.OpenWindow then ns.OpenWindow("sell") end end)
     f.opts:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -18, 16)
@@ -1473,7 +1473,7 @@ function P.Command(rest)
     if rest == "on" or rest == "off" then P.SetSelling(rest == "on") return end
     if rest == "log" or rest == "ledger" or rest == "book" then P.ShowBook() return end
     if rest == "test" then
-        if not Mage() then Say("Portal seller: for mages.") return end
+        if not Mage() then Say("Portal seller: only for mages.") return end
         if not P.on then P.SetSelling(true) end
         if not P.on then return end
         local t = MyTowns()
@@ -1501,7 +1501,7 @@ function ns.BuildSellSettings()
     title:SetText("Portal seller")
     local sub = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     sub:SetPoint("LEFT", title, "RIGHT", 10, -1)
-    sub:SetText("mages: who wants a portal, from chat – a click casts it")
+    sub:SetText("For mages. Finds who wants a portal in chat, and a click casts it")
     local y, refresh = -50, {}
     local function check(lab, hint, key, def, after)
         local cb, _, rowH = ns.SwitchRow(page, L - 4, y + 2, lab, hint)
@@ -1530,29 +1530,30 @@ function ns.BuildSellSettings()
         e:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
         return e
     end
-    check("Portal seller", "the panel and /wx sell – start it each time you play (/wx sell, or right-click the teleports button)",
+    check("Portal seller", "Start selling each time you play, with the button below, /wx sell or a right-click on the teleports button",
         "sellOn", true, function() if not Opt("sellOn", true) then P.SetSelling(false, true) end; P.Refresh() end)
     local go = K.Button(page, "Start selling", 120, 22, function() P.Toggle() end)
     go:SetPoint("TOPLEFT", page, "TOPLEFT", L + 4, y - 2)
     local ledger = K.Button(page, "The ledger", 100, 22, function() P.ShowBook(true) end)
     ledger:SetPoint("LEFT", go, "RIGHT", 8, 0)
-    ledger:SetScript("OnEnter", function(self) K.Tip(self, "The ledger", "Who's waiting for a portal, who paid, every trade, invite and whisper.", "|cff999999/wx sell log|r") end)
+    ledger:SetScript("OnEnter", function(self) K.Tip(self, "The ledger", "Who's waiting for a portal, who paid, and every trade, invite and whisper.", "|cff999999/wx sell log|r") end)
     ledger:SetScript("OnLeave", GameTooltip_Hide)
     local state = page:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     state:SetPoint("LEFT", ledger, "RIGHT", 10, 0)
     y = y - 34
-    check("Whisper and invite automatically", "your price and where you are, and an invite – once per player in 5 minutes, only for a portal you know",
+    check("Whisper and invite automatically", "Whispers your price and where you are, and invites them. Only for portals you know, one whisper per player in 5 minutes",
         "sellAuto", true)
-    check("Test mode – nothing is sent", "what would be sent is said in your chat (/wx sell test: a pretend buyer)", "sellTest", false,
+    check("Open the ledger when you start", "Opens it each time you start selling. Off, the book on the panel opens it",
+        "sellBookOpen", false)
+    check("Test mode", "Nothing is sent. What would be sent shows in your chat instead", "sellTest", false,
         function() P.Refresh() end)
-    check("A sound for a new request", "a whisper's sound", "sellSound", true)
+    heading("SOUNDS")
+    check("A sound for a new request", "Plays the whisper sound when someone new asks", "sellSound", true)
     for _, s in ipairs({ { "sellInvite", "Someone invites you" }, { "sellJoin", "Someone joins your group" } }) do
-        local b = ns.SoundRow(page, L + 4, 240, y, s[1], s[2], "while you sell")
+        local b = ns.SoundRow(page, L + 4, 240, y, s[1], s[2], "While you sell")
         refresh[#refresh + 1] = b.Paint
         y = y - 27
     end
-    check("Open the ledger when you start", "a window: who's waiting and where to, who paid (and who got a portal and didn't), every trade  ·  off: the book on the panel opens it",
-        "sellBookOpen", false)
     heading("PRICE")
     local price = box(90, "e.g. 1g")
     price:SetPoint("TOPLEFT", page, "TOPLEFT", L + 10, y)
@@ -1582,15 +1583,15 @@ function ns.BuildSellSettings()
     words:SetScript("OnEditFocusLost", setWords)
     local wh = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     wh:SetPoint("TOPLEFT", words, "BOTTOMLEFT", -6, -4)
-    wh:SetText("WatchX knows \"WTB port to IF\", \"LF mage SW\", \"need a portal\" … already. Do people ask another way? Put it here –\n"
-        .. "a comma between them. A line with one of these (and a town, or not) is a request too. Blank: just the known ones.")
+    wh:SetText("WatchX already knows \"WTB port to IF\", \"LF mage SW\" and \"need a portal\". Add other ways people ask here.\n"
+        .. "Put a comma between them. A line with one of them is a request, town or not. Leave it empty for just the known ones.")
     wh:SetJustifyH("LEFT")
     wh:SetSpacing(2)
     y = y - 60
     heading("DON'T SELL TO")
     local who = box(130, "Name")
     who:SetPoint("TOPLEFT", page, "TOPLEFT", L + 10, y)
-    local why = box(220, "Why (for you)")
+    local why = box(220, "Why (only you see it)")
     why:SetPoint("LEFT", who, "RIGHT", 12, 0)
     local function add()
         local n = who:GetText() or ""
@@ -1604,7 +1605,7 @@ function ns.BuildSellSettings()
     y = y - 30
     local blockTop = y
     local blockRows, blockEmpty = {}, page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-    blockEmpty:SetText("No one yet. Players on this list are never whispered or invited.")
+    blockEmpty:SetText("No one yet. Players on this list are never listed, whispered or invited.")
     local salesHead = ns.SectionHead(page, nil, nil, "SALES")
     local sales = page:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
     sales:SetWidth(600)
@@ -1616,23 +1617,18 @@ function ns.BuildSellSettings()
     help:SetSpacing(4)
     help:SetText(table.concat({
         "|cffffd100HOW IT WORKS|r",
-        "While you sell, WatchX reads Say, Yell, whispers and your channels: a line with WTB / LF / need / anyone … and "
-            .. "port or portal (or \"mage\" and a town) is a request – \"WTB port to IF\", \"LF mage SW\". Another mage's "
-            .. "\"WTS portals\" isn't. Not inside instances.",
-        "The panel lists them: click one and your portal to that town is cast – the click is yours, the game's own spell "
-            .. "button. Right-click: invite, the price again, take it off, don't sell to them.",
-        "By itself it whispers your price and where you are, and invites – only for a portal you know, once per player "
-            .. "in 5 minutes. No town said: it asks where to, and their answer fills it in.",
-        "Never the town you're in: in Darnassus you sell Stormwind and Ironforge, in Ironforge Stormwind and Darnassus – "
-            .. "a request for the town you stand in is left alone, and \"where to?\" names only the others.",
-        "Sounds while you sell: a whisper's for a new request, Ready check when someone invites you, Quest done when "
-            .. "someone joins your group – each picked above (Off: none), > plays it.",
-        "After you cast a portal its buyers' rows go faint for a minute, then go: noted as sales. A trade with one of them "
-            .. "notes what they paid. Trades are always yours to accept.",
-        "The ledger (the book on the panel, /wx sell log): every buyer – where to, how far (whispered, invited, in your "
-            .. "group, ported), what they paid – \"ported · not paid\" in red, \"paid · no portal yet\" in gold – and what "
-            .. "happened, every trade too. A trade open now: a buyer or not. Right-click a buyer: paid by your word.",
-        "|cffffd100/wx sell|r – on / off  ·  |cffffd100/wx sell log|r – the ledger  ·  |cffffd100/wx sell test|r – a pretend buyer, nothing sent",
+        "While you sell, WatchX reads say, yell, whispers and your channels. A line like \"WTB port to IF\" or \"LF mage SW\" "
+            .. "is a request, another mage's \"WTS portals\" isn't. Nothing is read inside instances.",
+        "The panel lists them. Click one to cast your portal to their town. Right-click to invite them, whisper the price "
+            .. "again, take them off the list or stop selling to them.",
+        "When they name no town, the automatic whisper asks where to, and their answer fills it in. You never sell the town "
+            .. "you're in, so in Ironforge you sell Stormwind and Darnassus.",
+        "After you cast a portal, its buyers' rows fade for a minute and then go, noted as sales. A trade with one of them "
+            .. "notes what they paid. You always accept trades yourself.",
+        "The ledger is the book on the panel, or /wx sell log. It shows each buyer, where to, how far it got and what they "
+            .. "paid. Red means ported but not paid, gold means paid but no portal yet. Right-click a buyer to mark them paid.",
+        "|cffffd100/wx sell|r starts or stops selling, |cffffd100/wx sell log|r opens the ledger and |cffffd100/wx sell test|r "
+            .. "adds a pretend buyer.",
     }, "\n"))
     function ns.RefreshSellPage()
         if not page:IsShown() then return end
@@ -1640,18 +1636,17 @@ function ns.BuildSellSettings()
         go:SetText(P.on and "Stop selling" or "Start selling")
         go:SetEnabled(Mage() and Enabled() or P.on)
         local t = MyTowns()
-        state:SetText(not Mage() and "|cff999999for mages|r"
-            or P.on and ("|cff40ff40selling|r – " .. P.OfferText()
-                .. "  ·  " .. Runes() .. " runes")
-            or "|cff999999not selling now|r")
+        state:SetText(not Mage() and "|cff999999Only for mages|r"
+            or P.on and ("|cff40ff40Selling|r " .. P.OfferText() .. ", " .. Runes() .. " runes")
+            or "|cff999999Not selling now|r")
         if not price:HasFocus() then price:SetText(Price() and P.Money(Price()) or "") end
         if not words:HasFocus() then words:SetText(Opt("sellWords", "") or "") end
         local rune = tonumber(Opt("sellRune", nil))
         local p = Price()
-        ph:SetText((rune and ("Rune of Portals: " .. P.Money(rune) .. " at the vendor"
-            .. (p and ((p - rune) >= 0 and (" – you keep " .. P.Money(p - rune) .. " a portal") or " – |cffff6060less than the rune|r") or ""))
-            or "a Rune of Portals' price is noted when you visit a vendor that sells them")
-            .. "  ·  blank: no price in the whisper")
+        ph:SetText((rune and ("The rune costs " .. P.Money(rune)
+            .. (p and ((p - rune) >= 0 and (", so you keep " .. P.Money(p - rune) .. " a portal") or ", |cffff6060more than your price|r") or " at the vendor"))
+            or "The rune's price shows once you visit a rune vendor")
+            .. ". Leave it empty for no price")
         -- don't sell to
         for _, r in ipairs(blockRows) do r:Hide() end
         local keys = {}
@@ -1671,7 +1666,7 @@ function ns.BuildSellSettings()
             end
             local b = P.Block()[k]
             r.key = k
-            r.text:SetText((b.name or k) .. (b.why and ("  |cff9d9d9d– " .. b.why .. "|r") or ""))
+            r.text:SetText((b.name or k) .. (b.why and ("  |cff9d9d9d" .. b.why .. "|r") or ""))
             r:ClearAllPoints()
             r:SetPoint("TOPLEFT", page, "TOPLEFT", L + 10, yy)
             r:Show()
@@ -1692,10 +1687,11 @@ function ns.BuildSellSettings()
             an, all = an + 1, all + (s.c or 0)
             if Day(s.t) == Day(now) then n, today = n + 1, today + (s.c or 0) end
         end
-        local lines = { ("Today: %d portal%s · %s paid     All: %d · %s"):format(n, n == 1 and "" or "s", P.Money(today), an, P.Money(all)) }
+        local lines = { ("Today %d portal%s, %s paid. In all %d portal%s, %s paid"):format(n, n == 1 and "" or "s", P.Money(today),
+            an, an == 1 and "" or "s", P.Money(all)) }
         for i = #log, math.max(1, #log - 7), -1 do
             local s = log[i]
-            lines[#lines + 1] = ("|cffaaaaaa%s|r  %s › %s  %s"):format(date and date("%d.%m %H:%M", s.t) or "", s.n or "?", s.d or "?",
+            lines[#lines + 1] = ("|cffaaaaaa%s|r  %s to %s  %s"):format(date and date("%d.%m %H:%M", s.t) or "", s.n or "?", s.d or "?",
                 (s.c or 0) > 0 and ("|cffffd100" .. P.Money(s.c) .. "|r") or "|cff999999no trade seen|r")
         end
         if #log == 0 then lines[#lines + 1] = "|cff999999None yet.|r" end

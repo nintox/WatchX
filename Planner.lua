@@ -715,7 +715,7 @@ local function BuildWindow()
     f.wkText = FS(f.wk, "GameFontNormalSmall", "RIGHT")
     f.wkText:SetAllPoints()
     f.wk:SetScript("OnEnter", function(self)
-        Tip(self, "The season's week", "Click this week's cap in the row under your rank (R3 … R14) – once: it moves on by itself at the weekly reset. Weeks still to come can't be picked.",
+        Tip(self, "The season's week", "Click this week's cap in the row under your rank (R3 to R14). You only do it once, it moves on by itself at the weekly reset. Future weeks can't be picked.",
             "Each week lets you climb one step higher (the weekly cap): week 1 up to Rank 3 … week 10 up to Rank 14.",
             "|cff999999The caps are the guides' numbers (datamined), not the game's.|r")
     end)
@@ -1569,7 +1569,7 @@ function ns.BuildPlannerSettings()
     title:SetText("PvP planner")
     local sub = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     sub:SetPoint("LEFT", title, "RIGHT", 10, -1)
-    sub:SetText("what your rank gear costs, what you have, and how many battlegrounds are left")
+    sub:SetText("What your rank gear costs, what you have and how many battlegrounds are left")
     local y, refresh = -50, {}
     local function heading(text)
         y = y - 8
@@ -1584,14 +1584,14 @@ function ns.BuildPlannerSettings()
     end
 
     heading("SHOW")
-    check("PvP planner bar", "your rank and how many battlegrounds are left · click it: the planner", "planBar", P.RefreshBar)
-    check("A line after each battleground", "what it gave you, how many are left, and what you can buy now", "planChat")
+    check("PvP planner bar", "Your rank and battlegrounds left, shown from level 55 or once you have a rank", "planBar", P.RefreshBar)
+    check("Battleground summary", "A chat line after each game with what you got, games left and anything new to buy", "planChat")
     do
         local b = K.Button(page, "Open the planner", 150, 22, function() P.Toggle() end)
         b:SetPoint("TOPLEFT", page, "TOPLEFT", L + 4, y - 4)
         local h = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
         h:SetPoint("LEFT", b, "RIGHT", 10, 0)
-        h:SetText("or /wx plan")
+        h:SetText("Or type /wx plan")
         y = y - 34
     end
 
@@ -1609,7 +1609,7 @@ function ns.BuildPlannerSettings()
         plus:SetPoint("LEFT", val, "RIGHT", 2, 0)
         local h = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
         h:SetPoint("LEFT", plus, "RIGHT", 10, 0)
-        h:SetText("set it once: it moves on by itself at the weekly reset")
+        h:SetText("Set it once and it moves on at each weekly reset")
         refresh[#refresh + 1] = function() local w = P.Week(); val:SetText(w and tostring(w) or "?") end
         y = y - 30
     end
@@ -1635,10 +1635,10 @@ function ns.BuildPlannerSettings()
         refresh[#refresh + 1] = function()
             local a = P.Averages()
             if a.n > 0 then
-                info:SetText(a.n .. " learned from: " .. Num(a.honor) .. " Honor and " .. Num(a.rp) .. " RP a game, "
-                    .. math.floor(a.win * 100 + 0.5) .. "% won")
+                info:SetText("Based on " .. a.n .. (a.n == 1 and " game" or " games") .. ", about " .. Num(a.honor) .. " Honor and "
+                    .. Num(a.rp) .. " RP a game, " .. math.floor(a.win * 100 + 0.5) .. "% won")
             else
-                info:SetText("None yet – the first one you finish is learned from.")
+                info:SetText("No games yet. The first battleground you finish starts the averages.")
             end
         end
         y = y - 30
@@ -1651,14 +1651,14 @@ function ns.BuildPlannerSettings()
     help:SetSpacing(4)
     help:SetText(table.concat({
         "|cffffd100HOW IT KNOWS|r",
-        "From the game: your Honor, the marks in your bags and bank, your rank and Rank Points, your level and the gear "
-            .. "you have (the bank's once you've opened it). Prices: the quartermasters' lists for your class and side.",
-        "From your games: after each battleground, the Honor, Rank Points and marks it gave and how long it took. How many "
-            .. "you still need comes from the average of your last 20.",
-        "The weekly cap (week 1 up to Rank 3 … week 10 up to Rank 14) and the Rank Points the ranks above yours take are "
-            .. "the guides' numbers, not the game's – they may be off.",
-        "|cff808080/wx plan – the planner  ·  /wx plan week 5 – the season's week  ·  /wx plan why – what the game says  ·  "
-            .. "/wx plan reset – forget your games|r",
+        "The game tells it your Honor, the marks in your bags and bank, your rank and Rank Points, your level and the gear "
+            .. "you own (your bank's once you've opened it). Prices come from the quartermasters' lists for your class and faction.",
+        "After each battleground it notes the Honor, Rank Points and marks you got and how long it took. How many more "
+            .. "you need comes from the average of your last 20. Games you leave before the end don't count.",
+        "The weekly cap (week 1 up to Rank 3, week 10 up to Rank 14) and the Rank Points for the ranks after your next "
+            .. "come from guides, not the game, so they may be off.",
+        "|cff808080/wx plan opens the planner, /wx plan week 5 sets the season's week, /wx plan why shows what the game "
+            .. "reports and /wx plan reset forgets your games.|r",
     }, "\n"))
     page:SetScript("OnShow", function() for _, fn in ipairs(refresh) do fn() end end)
     page.contentH = -y + 150

@@ -188,7 +188,7 @@ ex('WatchXQuestReadyButton:GetScript("OnClick")(WatchXQuestReadyButton); NS.Ques
 check(not ev('WatchXQuestReadyButton:IsShown()') and not ev('WatchXQuestReady:IsShown()'), "off (Settings): no ?, the game's list")
 ex('NS.QuestZones.SetReady(true); NS.QuestZones.SetOnly(false); DONE[11] = true')
 ui = ui_source()
-check('Tick("…ready to hand in: only those"' in ui and 'check("Quest log: ready to hand in"' in ui and '"Quest log: only the ones ready to hand in"' in ui,
+check('Tick("Quest log: ready to hand in"' in ui and 'check("Quest log: ready to hand in"' in ui and '"Quest log: only the ones ready to hand in"' in ui,
       "a tick in the setup guide, a switch in Settings, a line in What's new")
 check("only the ones ready to hand in" in open(ROOT + "README.md", encoding="utf-8").read(), "…and in the README")
 

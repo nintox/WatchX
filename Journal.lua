@@ -802,7 +802,7 @@ local function Build()
     Band(v, -142, RC)
     v.rows = Rows(v, -164, ROWS, ROW_H, { { 8, 162 }, { 174, 104 }, { 280, 64 }, { 346, 96, "RIGHT" }, { 446, 80, "RIGHT" }, { 530, 46, "RIGHT" } }, RunTip, RunMenu)
     v.none = Text(v, "GameFontDisableSmall", PAD + 8, -172, IW - 16)
-    v.none:SetText("No run yet – go into a dungeon: each run shows here, with its time, the gold and items you looted and your XP.")
+    v.none:SetText("No runs yet. Each dungeon run shows here, with its time, your loot, gold and XP.")
     -- GOLD: the period; in, out, net, gold now; each kind in and out; the latest
     v = f.views.gold
     local pick = K.Button(v, "", 170, 22)
@@ -821,14 +821,14 @@ local function Build()
     Band(v, -330, { { "Latest", 8, 118 }, { "What", 152, 280 }, { "Amount", 446, 130, "RIGHT" } })
     v.rows = Rows(v, -352, LROWS, LROW_H, { { 8, 118 }, { 132, icon = true }, { 152, 288 }, { 446, 130, "RIGHT" } }, LogTip)
     v.none = Text(v, "GameFontDisableSmall", PAD + 8, -358, IW - 16)
-    v.none:SetText("Nothing yet – each change of your gold shows here, and what it was.")
+    v.none:SetText("Nothing yet. Every change to your gold shows here, and what caused it.")
     -- TRADES: how many, the gold each way, the last – then each one
     v = f.views.trades
     v.tiles = Tiles(v, { { "count", "TRADES" }, { "got", "GOLD YOU GOT" }, { "gave", "GOLD YOU GAVE" }, { "last", "LAST ONE" } })
     Band(v, -142, { { "When", 8, 118 }, { "With", 132, 170 }, { "Gold", 306, 160, "RIGHT" }, { "Items", 480, 96 } })
     v.rows = Rows(v, -164, ROWS, ROW_H, { { 8, 118 }, { 132, 170 }, { 306, 160, "RIGHT" }, { 480, 96 } }, TradeTip)
     v.none = Text(v, "GameFontDisableSmall", PAD + 8, -172, IW - 16)
-    v.none:SetText("No trade yet – each one shows here: who, the gold and the items each way.")
+    v.none:SetText("No trades yet. Each trade shows here, with who it was and what changed hands.")
     f.foot = f:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     f.foot:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", PAD, 16)
     f.foot:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -PAD, 16)
@@ -1088,7 +1088,7 @@ function ns.BuildJournalSettings()
     title:SetText("Journal")
     local sub = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     sub:SetPoint("LEFT", title, "RIGHT", 10, -1)
-    sub:SetText("your dungeon runs, and every copper in and out")
+    sub:SetText("Your dungeon runs and every copper in and out")
     local y = -50
     local function Switch(key, label, hint)
         local cb, _, h = ns.SwitchRow(page, L - 4, y + 2, label, hint)
@@ -1103,10 +1103,10 @@ function ns.BuildJournalSettings()
         return cb
     end
     page.switches = {
-        Switch("journalRuns", "Dungeon journal", "each dungeon or raid run: its time, the gold and items you looted, your XP – and how many this hour of the 5 the game lets you into  ·  /wx journal"),
-        Switch("journalCount", "…how many this hour, as you go in", "a line in the chat: \"Deadmines – dungeon 2 of 5 this hour · 7 in 24 hours\" – at the 5th, when the next one's free"),
-        Switch("journalSay", "…what a run brought, as you leave", "a line in the chat: its time, the gold you looted, what the items fetch, your XP"),
-        Switch("journalGold", "Gold ledger", "every change of your gold and what it was – vendors, repairs, trades, the mail, the auction house, quests, flights … – by day; each trade with who and the items  ·  /wx gold"),
+        Switch("journalRuns", "Dungeon journal", "Your dungeon and raid runs with time, gold, loot and XP. Open it with /wx journal"),
+        Switch("journalCount", "…dungeons this hour", "As you go in, a chat line with how many of your 5 an hour you've used"),
+        Switch("journalSay", "…run summary", "As you leave, a chat line with the time, gold, what the loot is worth and XP"),
+        Switch("journalGold", "Gold ledger", "Every change in your gold and what it was for, day by day. Open it with /wx gold"),
     }
     y = y - 8
     local openB = K.Button(page, "Open the journal", 160, 24, function() J.Show() end)
@@ -1117,11 +1117,13 @@ function ns.BuildJournalSettings()
     note:SetPoint("TOPLEFT", page, "TOPLEFT", L + 4, y)
     note:SetWidth(580)
     note:SetJustifyH("LEFT")
-    note:SetText("|cffffd100Dungeons:|r one run for each copy of a dungeon – back in the same one (a corpse run, out to a vendor) goes on with it; "
-        .. "reset, or an hour later, it's a new run. The game lets an account into 5 an hour: the count is all your characters'.\n"
-        .. "|cffffd100Gold:|r what was open or just happened says what each change was – loot in a dungeon, \"Other\" when nothing was. "
-        .. "|cffffd100/wx journal|r · |cffffd100/wx gold|r · |cffffd100/wx trades|r")
-    page.contentH = -y + 70
+    note:SetText("|cffffd100Dungeons:|r Going back into the same copy (a corpse run, a trip to a vendor) carries on the same run. "
+        .. "After a reset, or an hour later, it's a new run. The game lets an account into 5 dungeons an hour, so the count "
+        .. "covers all your characters.\n"
+        .. "|cffffd100Gold:|r Each change is put down to what was open or had just happened, like a vendor, the mail or loot in "
+        .. "a dungeon. If nothing was, it goes under \"Other\".\n"
+        .. "|cffffd100/wx journal|r opens your runs, |cffffd100/wx gold|r the ledger and |cffffd100/wx trades|r your trades.")
+    page.contentH = -y + 100
     page:SetScript("OnShow", function()
         for _, cb in ipairs(page.switches) do cb:SetChecked(Opt(cb.key, true) ~= false) end
     end)

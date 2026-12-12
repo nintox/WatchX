@@ -145,7 +145,7 @@ check(ev('B1().glow.still:IsShown() and not B1().glow:IsShown()') and ev('B1().g
 check(ev('{B1().edge:GetVertexColor()}') is not None and ev('(B1().edge:GetVertexColor())') == 1 and ev('(select(2, B1().edge:GetVertexColor()))') == 0.25
       and ev('(select(2, B1().glow:GetVertexColor()))') == 0.25 and ev('(select(2, B1().glow.still:GetVertexColor()))') == 0.25, "…red, edge and glow")
 check(ev(L + '.fc') == "red" and ev(L + '.fx') == "glow", "…both kept")
-ex('CLICK("buffs", "Normal – green edge")')
+ex('CLICK("buffs", "Normal (green edge")')
 check(ev('(select(2, B1().edge:GetVertexColor()))') == 1 and ev('(select(3, B1().edge:GetVertexColor()))') == 0.45
       and ev('(select(2, B1().glow:GetVertexColor()))') == 1, "normal colour: green edge, the glow's own gold")
 ex('CLICK("buffs", "Back to normal"); CLICK("class", "Back to normal"); gone("nameplate1", 82)')
@@ -351,7 +351,7 @@ ex('local c = WatchXPlateEditor.combo; c:GetScript("OnMouseUp")(c, "RightButton"
 check(ev('NS.db.plateCombo') is False and ev(CB + ':GetAlpha()') < 0.5, "…switched off there: faint")
 ex('NS.db.plateCombo = nil; UnitClass = function() return "Mage", "MAGE" end; WatchXPlateEditor.Refresh()')
 ui = ui_source()
-check("drag them by it: Settings > Nameplates" in ui, "the combo points' page: where to drag them")
+check("drag them on the nameplate in Settings > Nameplates" in ui, "the combo points' page: where to drag them")
 news4 = ui[ui.index('{ v = "2.52.4"'):ui.index('{ v = "2.52.3"')]
 check("Combo points: drag them by the cast bar" in news4, "What's new 2.52.4: the combo points by the cast bar")
 check("by the target's cast bar" in open(os.path.join(here, "..", "README.md"), encoding="utf-8").read(), "README")

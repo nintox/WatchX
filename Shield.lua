@@ -1179,7 +1179,7 @@ function ns.BuildShieldSettings()
     title:SetText("Shield")
     local sub = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     sub:SetPoint("LEFT", title, "RIGHT", 10, -1)
-    sub:SetText("how much your shields still soak up  ·  the bar shows here while this page is open")
+    sub:SetText("How much damage your shields can still absorb. While it's on, this page shows a preview")
     local y, refresh = -50, {}
     local function changed()
         ns.ShieldLook()
@@ -1225,7 +1225,7 @@ function ns.BuildShieldSettings()
     local function int(v) return tostring(math.floor(v)) end
 
     heading("SHOW")
-    check("Shield bar", "how much your shields still soak up", "shieldBar", true)
+    check("Shield bar", "A bar that drains as your shields take hits", "shieldBar", true)
     do   -- where: its own bar, on the health bar (Health & power) like Blizzard's, or both
         local NAMES = { bar = "Its own bar", health = "On the health bar", both = "Both" }
         local function get() local v = db().shieldWhere return NAMES[v or ""] and v or "bar" end
@@ -1237,19 +1237,21 @@ function ns.BuildShieldSettings()
         ns.PickButton(b, "Where", { { "bar", NAMES.bar }, { "health", NAMES.health }, { "both", NAMES.both } }, get, function(v) db().shieldWhere = v; changed() if ns.RefreshResources then ns.RefreshResources() end end)
         local h = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
         h:SetPoint("LEFT", b, "RIGHT", 10, 0)
-        h:SetText("its own bar, on the health bar like Blizzard's (Health & power on), or both")
+        h:SetText("The health bar needs Health & power on")
         refresh[#refresh + 1] = function() b.Paint() end
         y = y - 27
     end
-    check("Show it with no shield", "an empty bar while you have none – off: only when a shield is up", "shieldAlways", false)
-    check("Names on the bar", "the shields' names on it – Power Word: Shield + Ice Barrier", "shieldNames", true)
-    check("The amount", "how much is left", "shieldAmount", true)
-    check("Icon", "the shield's icon beside the bar", "shieldIcon", true)
-    check("Time left", "how long the shield lasts, on its icon – the seconds and a dark sweep", "shieldTimer", true)
-    check("Show its cooldown", "after it breaks or runs out: the empty bar stays, the icon counts down till you can cast it again",
+    check("Show it with no shield", "Shows an empty bar when you have no shield", "shieldAlways", false)
+    check("Show its cooldown", "After it breaks or runs out, the empty bar stays and the icon counts down until you can cast it again",
         "shieldCdStay", false)
-    check("Pulse when it runs out", "the bar pulses in its last 5 seconds", "shieldPulse", true)
-    check("Include wards", "shields against one school only – Fire Ward, a protection potion", "shieldWards", true)
+    heading("ON THE BAR")
+    check("Names on the bar", "Like Power Word: Shield + Ice Barrier. Not on an upright bar", "shieldNames", true)
+    check("The amount", "How much your shields can still absorb", "shieldAmount", true)
+    check("Icon", "The shield's icon beside the bar", "shieldIcon", true)
+    check("Time left", "Seconds left and a dark sweep on the icon. Without the icon, the seconds sit beside the bar", "shieldTimer", true)
+    check("Pulse when it runs out", "The bar and icon pulse in the last 5 seconds", "shieldPulse", true)
+    heading("WARDS")
+    check("Include wards", "Shields against one school only, like Fire Ward or a protection potion", "shieldWards", true)
     do   -- as lines, or as text
         local NAMES = { inside = "In the bar", lines = "A line under it", text = "As text under it" }
         local lab = page:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
@@ -1257,10 +1259,11 @@ function ns.BuildShieldSettings()
         lab:SetText("Show wards")
         local b = FlatButton(page, "", 98, 20)
         b:SetPoint("TOPLEFT", page, "TOPLEFT", CTRL, y - 1)
-        ns.PickButton(b, "Show wards", { { "inside", NAMES.inside }, { "lines", NAMES.lines }, { "text", NAMES.text } }, WardStyle, function(v) db().shieldWardStyle = v; changed() end)
+        ns.PickButton(b, "Show wards", { { "inside", NAMES.inside, "448 +523" }, { "lines", NAMES.lines }, { "text", NAMES.text, "+523 Fire" } },
+            WardStyle, function(v) db().shieldWardStyle = v; changed() end)
         local h = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
         h:SetPoint("LEFT", b, "RIGHT", 10, 0)
-        h:SetText("a ward's amount: in the bar (448 +523), a line under it, or \"+523 Fire\" under it")
+        h:SetText("How a ward's amount shows. Needs Include wards")
         refresh[#refresh + 1] = function() b.Paint() end
         y = y - 27
     end
@@ -1276,17 +1279,12 @@ function ns.BuildShieldSettings()
         ns.PickButton(b, "Frame", { { "gold", NAMES.gold }, { "thin", NAMES.thin }, { "none", NAMES.none } }, FrameStyle, function(v) db().shieldFrame = v; changed() end)
         local h = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
         h:SetPoint("LEFT", b, "RIGHT", 10, 0)
-        h:SetText("the edge round it")
+        h:SetText("The edge round the bar")
         refresh[#refresh + 1] = function() b.Paint() end
         y = y - 27
     end
-    stepper("Background", "the dark box behind the bar – 0%: none", "shieldBg", 0.85, 0.1, 0, 1, function(v) return Pct(v) end)
-    stepper("Width", "80 – 400", "shieldWidth", 180, 20, 80, 400, int)
-    stepper("Height", "normal 18", "shieldHeight", 18, 2, 8, 40, int)
-    stepper("Size", "or the wheel over it, unlocked", "shieldScale", 1, 0.1, 0.6, 3, function(v) return Pct(v) end)
-    check("Upright", "a standing bar (the width is its height), the amount under it", "shieldVertical", false)
-    stepper("Segments", "splits the bar into equal blocks – 0: one smooth bar", "shieldSegments", 0, 5, 0, 40, int)
-    stepper("Opacity", "100%: solid · lower: see-through", "shieldAlpha", 1, 0.1, 0.1, 1, function(v) return Pct(v) end)
+    stepper("Background", "Set to 0% for no background", "shieldBg", 0.85, 0.1, 0, 1, function(v) return Pct(v) end)
+    stepper("Opacity", "100% is solid, lower is see-through", "shieldAlpha", 1, 0.1, 0.1, 1, function(v) return Pct(v) end)
     do   -- the effect
         local lab = page:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
         lab:SetPoint("TOPLEFT", page, "TOPLEFT", L + 4, y - 4)
@@ -1298,7 +1296,7 @@ function ns.BuildShieldSettings()
         ns.PickButton(b, "Effect", opts, function() return ns.FXStyle(db().shieldFX) end, function(v) db().shieldFX = v; changed() end)
         local h = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
         h:SetPoint("LEFT", b, "RIGHT", 10, 0)
-        h:SetText("a light in the fill, heating up as it's eaten – Plain: none")
+        h:SetText("A glow that heats up as the shield drains")
         refresh[#refresh + 1] = function() b.Paint() end
         y = y - 27
     end
@@ -1312,11 +1310,12 @@ function ns.BuildShieldSettings()
         ns.PickButton(b, "Bar", { { "matte", NAMES.matte }, { "shiny", NAMES.shiny }, { "flat", NAMES.flat } }, BarLook, function(v) db().shieldTexture = v; changed() end)
         local h = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
         h:SetPoint("LEFT", b, "RIGHT", 10, 0)
-        h:SetText("the bar's pattern – only with Effect: Plain")
+        h:SetText("The bar's texture, only with Effect set to Plain")
         refresh[#refresh + 1] = function() b.Paint() end
         y = y - 27
     end
-    check("One colour", "off: each shield its own (Power Word: Shield white-gold, Ice Barrier blue, Mana Shield purple)",
+    stepper("Segments", "Splits the bar into equal blocks, 0 for none", "shieldSegments", 0, 5, 0, 40, int)
+    check("One colour", "The same colour for every shield. Off, each has its own, like Ice Barrier in blue",
         "shieldOwnColor", false)
     do
         local lab = page:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
@@ -1340,11 +1339,16 @@ function ns.BuildShieldSettings()
                 changed()
             end)
         end)
-        b:SetScript("OnEnter", function(self) Tip(self, "Colour", "Click: pick it (turns on One colour)") end)
+        b:SetScript("OnEnter", function(self) Tip(self, "Colour", "Click to pick a colour. This turns on One colour") end)
         b:SetScript("OnLeave", GameTooltip_Hide)
         refresh[#refresh + 1] = function() local c = OwnColor(); fill:SetColorTexture(c[1], c[2], c[3], 1) end
         y = y - 30
     end
+    heading("SIZE")
+    stepper("Width", "80 to 400", "shieldWidth", 180, 20, 80, 400, int)
+    stepper("Height", "8 to 40", "shieldHeight", 18, 2, 8, 40, int)
+    stepper("Size", "Or scroll on it while bars are unlocked", "shieldScale", 1, 0.1, 0.6, 3, function(v) return Pct(v) end)
+    check("Upright", "Stands the bar on end. Its width becomes its height and the amount goes under it", "shieldVertical", false)
     y = y - 6
     local test = Button(page, "Test", 80, 22, function() ns.ShieldDemo() end)
     test:SetPoint("TOPLEFT", page, "TOPLEFT", L, y)
@@ -1355,7 +1359,7 @@ function ns.BuildShieldSettings()
     back:SetPoint("LEFT", test, "RIGHT", 8, 0)
     local bh = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     bh:SetPoint("LEFT", back, "RIGHT", 10, 0)
-    bh:SetText("Put it back: mid-screen again  ·  /wx shield why: what the game says")
+    bh:SetText("Put it back moves it to the middle, under your character")
     y = y - 40
     local help = page:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
     help:SetPoint("TOPLEFT", page, "TOPLEFT", L, y)
@@ -1364,11 +1368,11 @@ function ns.BuildShieldSettings()
     help:SetSpacing(4)
     help:SetText(table.concat({
         "|cffffd100HOW IT KNOWS|r",
-        "Any buff of yours whose text says \"Absorbs 1200 damage\" is a shield: Power Word: Shield, Ice Barrier, "
-            .. "Mana Shield, a voidwalker's Sacrifice, Fire / Frost / Shadow Ward, protection potions. The amount "
-            .. "counts down on the buff as you're hit. In a fight Forever hides your buffs: then the game's own total "
-            .. "is shown, with the last names.",
-        "|cff808080/wx shield – a test  ·  /wx shield why – what the game says  ·  Unlock bars (top) to move it|r",
+        "Any buff of yours whose tooltip says \"Absorbs 1200 damage\" counts as a shield: Power Word: Shield, Ice Barrier, "
+            .. "Mana Shield, a voidwalker's Sacrifice, Fire, Frost and Shadow Ward, and protection potions. The amount "
+            .. "counts down on the buff as you take hits. In a fight WoW Forever hides your buffs from addons, so the bar "
+            .. "shows the game's own total with the shield names it saw last.",
+        "|cff808080/wx shield plays a test. /wx shield why shows what the game reports. Use Unlock bars at the top to move it.|r",
     }, "\n"))
     page:SetScript("OnShow", function() for _, fn in ipairs(refresh) do fn() end; ns.ShieldPreview(true) end)
     page:SetScript("OnHide", function() ns.ShieldPreview(false) end)

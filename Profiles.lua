@@ -259,9 +259,9 @@ end
 
 function P.Tip(owner)
     ns.Kit.Tip(owner, "Profile: " .. tostring(P.live or "–"),
-        "This character's settings and bars. Each character has its own – they go to your other PCs with the cloud sync.",
-        "Click: copy another one into yours, use one here too, or make a new one (a copy, or from scratch).",
-        "|cff999999Not in a profile, the same for all: your lists (Enemies, KOS, bounties), the phone links, the alert profiles.|r")
+        "This character's settings and bars. Each character has its own, and the cloud sync takes them to your other PCs.",
+        "Click to copy another one into yours, use one here too, or make a new one (a copy or from scratch).",
+        "|cff999999Shared by all characters, not in a profile: your lists (Enemies, KOS, bounties), the phone links and the alert profiles.|r")
 end
 
 local menu

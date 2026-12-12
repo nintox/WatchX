@@ -383,11 +383,11 @@ check(ev(TICK) == "Mana on top", "a tick in the setup guide: Mana on top (a mage
 ex('NS.MOVE_MENUS.WatchXResources.extra[2](); NS.MOVE_MENUS.WatchXResources.extra[2]()')   # (as it was)
 ex('_oPT = UnitPowerType; UnitPowerType = function() return 1, "RAGE" end')
 check(ev(TICK) == "Rage on top", "a warrior: Rage on top")
-check(ev('NS.MOVE_MENUS.WatchXResources.extra[1]()') == "Flip: rage on top", "…and in the menu: Flip: rage on top")
+check(ev('NS.MOVE_MENUS.WatchXResources.extra[1]()') == "Put rage on top", "…and in the menu: Put rage on top")
 ex('UnitPowerType = function() return 3, "ENERGY" end')
 check(ev(TICK) == "Energy on top", "a rogue: Energy on top")
 ex('NS.db.resOrder = "mp"')
-check(ev('NS.MOVE_MENUS.WatchXResources.extra[1]()') == "Flip: health on top", "flipped: the menu says it flips back")
+check(ev('NS.MOVE_MENUS.WatchXResources.extra[1]()') == "Put health on top", "flipped: the menu says it flips back")
 ex('NS.db.resOrder = nil; UnitPowerType = _oPT; NS.RefreshResources()')
 
 # its settings page, the setup guide's page, /wx res

@@ -68,7 +68,7 @@ lua2, ex2, ev2 = load(STUBS + 'CLASS = "WARRIOR"')
 ex2('PT = 1; fire("UPDATE_SHAPESHIFT_FORM"); NS.StartMove(true)')
 check(not ev2('WatchXDruidMana ~= nil and WatchXDruidMana:IsShown()'), "a warrior (rage, no mana): never")
 
-check('"Druids: your mana in bear and cat form"' in ui and 'Tick("Mana in bear & cat form"' in ui and 'module("Mana in forms (druid)"' in ui,
+check('"Druids: your mana in bear and cat form"' in ui and 'Tick("Mana in forms"' in ui and 'module("Mana in forms (druid)"' in ui,
       "What's new, the setup guide, the main page")
 check('check("Mana in forms"' in open("../Resources.lua", encoding="utf-8").read(), "its switch on the Health & power page (druids only)")
 check(errors(ev) == [], "no errors: " + str(errors(ev)))

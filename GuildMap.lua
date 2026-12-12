@@ -882,7 +882,7 @@ function ns.BuildGuildMapSettings()
     title:SetText("Guild on the map")
     local sub = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     sub:SetPoint("LEFT", title, "RIGHT", 10, -1)
-    sub:SetText("guild members with WatchX as dots on your map – and you on theirs")
+    sub:SetText("Guild members who run WatchX as dots on your map, and you on theirs")
     local y, refresh = -50, {}
     local function check(lab, hint, key, after)
         local cb, _, rowH = ns.SwitchRow(page, L - 4, y + 2, lab, hint)
@@ -894,13 +894,13 @@ function ns.BuildGuildMapSettings()
         refresh[#refresh + 1] = function() cb:SetChecked(Opt(key)) end
         y = y - rowH
     end
-    check("Guild on the map", "you see guild members who run WatchX, and they see you · off: neither", "guildMap",
+    check("Guild on the map", "See guild members who run WatchX on your map, and they see you. Off means neither", "guildMap",
         function() ns.Safe("guild map", G.Apply) end)
-    check("Share my position", "your guild sees where you are · off: you're on nobody's map, you still see theirs",
+    check("Share my position", "Your guild sees where you are. Turn it off to hide and still see theirs",
         "guildShare", function() ns.SetGuildShare(Opt("guildShare")) end)
-    check("On the minimap too", "the ones near you, as small dots", "guildMini", function() ns.Safe("guild map", G.PlaceAll) end)
-    check("Names on the world map", "their first name under the dot", "guildNames", function() ns.Safe("guild map", G.PlaceAll) end)
-    check("Who's online on the map", "a button on the world map: your guild and friends online with WatchX – click a name, the map turns to them",
+    check("On the minimap too", "Small dots for the ones near you", "guildMini", function() ns.Safe("guild map", G.PlaceAll) end)
+    check("Names on the world map", "Their name under each dot", "guildNames", function() ns.Safe("guild map", G.PlaceAll) end)
+    check("Who's online on the map", "A world map button listing guild and friends online with WatchX",
         "whoButton", function() ns.Safe("who's online", G.Who.Button) end)
     y = y - 8
     local head = ns.SectionHead(page, L, y, "SHARING NOW")
@@ -916,18 +916,18 @@ function ns.BuildGuildMapSettings()
     help:SetSpacing(4)
     help:SetText(table.concat({
         "|cffffd100HOW IT WORKS|r",
-        "WatchX tells your guild where you are – only your guild, and only those who run WatchX hear it – when you've "
-            .. "moved (at most every 3 seconds), else every 30 seconds. Theirs comes to you the same way.",
-        "Not inside a dungeon, raid or battleground: there your dot goes from their maps until you're out again.",
-        "Rather not be seen? Turn off Share my position: your dot goes from their maps, and you still see theirs.",
-        "Members in your party or raid get no WatchX dot – the game shows them already.",
-        "Hover a dot: who, level and class, the zone. Several on one spot share the tooltip.",
-        "Who's online (a button on the world map): everyone in your guild and on your friends list who's "
-            .. "online and runs WatchX, and their zone – search a name or a zone at the top. Click a name: the map turns to "
-            .. "them (their dot pulses; a friend outside your guild: the zone the game says). Right-click: whisper. A click "
-            .. "beside the list closes it.",
-        "|cffffd100/wx guild|r – who's sharing now, and where  ·  |cffffd100/wx guild hide|r / |cffffd100show|r – your own spot"
-            .. "  ·  |cffffd100/wx online|r – who's online",
+        "WatchX sends your position to your guild, and only members who run WatchX get it. It goes out when you move "
+            .. "(at most every 3 seconds) and every 30 seconds otherwise. Theirs reaches you the same way.",
+        "Nothing is sent from inside a dungeon, raid or battleground. Your dot leaves their maps until you're out again.",
+        "Rather not be seen? Turn off Share my position. Your dot leaves their maps and you still see theirs.",
+        "Members in your party or raid get no WatchX dot, as the game already shows them.",
+        "Hover a dot to see who it is, their level, class and zone. Dots on the same spot share one tooltip.",
+        "Who's online is a button on the world map. It lists everyone in your guild and on your friends list who is "
+            .. "online and runs WatchX, with their zone, and you can search for a name or zone. Click a name and the map "
+            .. "turns to them and their dot pulses. For a friend outside your guild it shows the zone the game gives. "
+            .. "Right-click a name to whisper. Click outside the list to close it.",
+        "|cffffd100/wx guild|r lists who is sharing and where, |cffffd100/wx guild hide|r or |cffffd100show|r hides or shows "
+            .. "your own dot, and |cffffd100/wx online|r lists who's online.",
     }, "\n"))
     function ns.RefreshGuildMapPage()
         if not page:IsShown() then return end
@@ -936,14 +936,14 @@ function ns.BuildGuildMapSettings()
         for name in pairs(members) do names[#names + 1] = name end
         table.sort(names)
         local lines = {}
-        if not Wanted() then lines[1] = "|cff999999Off.|r"
+        if not Wanted() then lines[1] = "|cff999999Guild on the map is off.|r"
         elseif Call(IsInGuild) ~= true then lines[1] = "|cff999999You're not in a guild.|r"
-        elseif #names == 0 then lines[1] = "|cff999999No one yet – guild members with WatchX show up when they're online and out of instances.|r" end
+        elseif #names == 0 then lines[1] = "|cff999999No one yet. Guild members with WatchX show up when they're online and outside instances.|r" end
         for i, name in ipairs(names) do
-            if i > 14 then lines[#lines + 1] = "|cff999999+" .. (#names - 14) .. " more – /wx guild|r" break end
+            if i > 14 then lines[#lines + 1] = "|cff999999" .. (#names - 14) .. " more, type /wx guild to see them all|r" break end
             local mb = members[name]
             local r, g, b = ClassRGB(mb.cls)
-            lines[#lines + 1] = ("|cff%02x%02x%02x%s|r  |cffaaaaaa%s · %s|r"):format(r * 255, g * 255, b * 255, Shown(name),
+            lines[#lines + 1] = ("|cff%02x%02x%02x%s|r  |cffaaaaaa%s, %s|r"):format(r * 255, g * 255, b * 255, Shown(name),
                 ZoneName(mb.m) or "?", Ago(mb.t))
         end
         list:SetText(table.concat(lines, "\n"))

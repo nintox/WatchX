@@ -150,7 +150,7 @@ check(not ev('WatchXRange.fill:IsShown()') and ev('WatchXRange.you:IsShown()') a
 ex('NS.db.rangeLook = nil; NS.RangeLook(); NS.UpdateRange()')
 check(ev('WatchXRange.fill:IsShown()'), "Block again")
 ex('PICK(WatchXRangeOptions.look, "Classic")')
-check(ev('NS.db.rangeLook') == "classic", "its settings: Look – Classic picked")
+check(ev('NS.db.rangeLook') == "classic", "its settings: Style – Classic picked")
 ex('PICK(WatchXRangeOptions.look, "Block")')
 check(ev('NS.db.rangeLook') is None, "…Block: nothing kept")
 

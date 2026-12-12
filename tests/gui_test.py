@@ -40,7 +40,7 @@ local LDB = LibStub and LibStub("LibDataBroker-1.1", true)
 local o = LDB and LDB:GetDataObjectByName("WatchX")
 if o and o.OnTooltipShow then o.OnTooltipShow(tt) end''')
 tt = " | ".join(str(v) for v in ev('TT').values())
-check("Rare scan" not in tt and "No mobs" not in tt and "Click:" in tt, "the minimap tooltip, the scan off: nothing of it (%s)" % tt[:80])
+check("Rare scan" not in tt and "watch list" not in tt and "Click:" in tt, "the minimap tooltip, the scan off: nothing of it (%s)" % tt[:80])
 # 5) /wx killboard: the Killboard
 ex('SlashCmdList.WATCHX("killboard"); tick(0.3)')
 check(ev('NS.HistoryShown and NS.HistoryShown() or (WatchXHistory and WatchXHistory:IsShown())'), "/wx killboard: the Killboard")
@@ -72,6 +72,11 @@ DEFAULT_CHAT_FRAME.AddMessage = function(self, m) SAID[#SAID + 1] = tostring(m) 
 SlashCmdList.WATCHX("respawn abc"); NS.Print = p; DEFAULT_CHAT_FRAME.AddMessage = a''')
 said = [str(v) for v in ev('SAID').values()]
 check(any("Usage" in x for x in said), "/wx respawn abc: how to use it, the time not cleared (%s)" % said)
+
+# a choice whose value isn't in its list (a size set with the mouse wheel): shown as it is, not as the first one
+ex(r'''PB = CreateFrame("Button", nil, UIParent)
+NS.PickButton(PB, "Size", { { 40, "Small (40)" }, { 80, "Big (80)" } }, function() return 60 end, function() end)''')
+check(ev('PB:GetText()') == "60", "a size between the choices: shown as 60, not 'Small (40)' (%s)" % ev('PB:GetText()'))
 
 errs = errors(ev)
 check(not errs, "no Lua errors " + str(errs))

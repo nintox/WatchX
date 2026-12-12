@@ -172,7 +172,7 @@ function R.AddCursor()
         return false
     end
     R.AddOwn(id, name)
-    Print("Restock: " .. R.NameOf(id) .. " – " .. R.Want(id) .. " kept in your bags.")
+    Print("Restock: " .. R.NameOf(id) .. " added, " .. R.Want(id) .. " kept in your bags.")
     if R.Paint then R.Paint() end
     return true
 end
@@ -700,10 +700,10 @@ function ns.BuildRestockSettings()
     title:SetText("Restock")
     local sub = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     sub:SetPoint("LEFT", title, "RIGHT", 10, -1)
-    sub:SetText("at a vendor: what you're short of, bought up to your max – never more")
+    sub:SetText("Buys what you're short of at a vendor, up to the amount you keep")
     local y = -50
     local cb, _, rowH = ns.SwitchRow(page, L - 4, y + 2, "Restock at vendors",
-        "your reagents and your own, up to your max, each time you talk to a vendor that sells them  ·  /wx restock")
+        "Talk to a vendor and WatchX buys what you're short of, once a visit")
     cb:SetScript("OnClick", function(self)
         db().restockOn = self:GetChecked() and true or false
         if db().restockOn and R.atVendor then R.shopped = false; ns.Safe("restock", R.Shop) end
@@ -711,7 +711,7 @@ function ns.BuildRestockSettings()
     page.on = cb
     y = y - rowH
     local askCb, _, askH = ns.SwitchRow(page, L - 4, y + 2, "Ask first",
-        "at the vendor: what it'll buy, each price and the total – Buy, or Not now  ·  off: bought at once")
+        "Shows what it will buy and the total first, then you click Buy. Off buys at once")
     askCb:SetScript("OnClick", function(self) db().restockAsk = self:GetChecked() and true or false end)
     page.ask = askCb
     y = y - askH
@@ -735,7 +735,7 @@ function ns.BuildRestockSettings()
     page.maxPlus:SetPoint("LEFT", sv, "RIGHT", 2, 0)
     local sh = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     sh:SetPoint("LEFT", page.maxPlus, "RIGHT", 10, 0)
-    sh:SetText("gold a visit · normal 20")
+    sh:SetText("5 to 500 gold a visit, default 20")
     page.maxVal = sv
     y = y - 34
     local top = y
@@ -801,8 +801,8 @@ function ns.BuildRestockSettings()
     drop:SetScript("OnReceiveDrag", function() ns.Safe("restock", R.AddCursor) end)
     drop:SetScript("OnClick", function() if GetCursorInfo() then ns.Safe("restock", R.AddCursor) end end)
     drop:SetScript("OnEnter", function(self)
-        K.Tip(self, "Your own", "Drag an item here from your bags – or from a vendor's window – and WatchX buys it up to a max of 20 in your bags (change it in its row).",
-            "Arrows, bullets, food, drinks, bandages, vials …")
+        K.Tip(self, "Your own items", "Drag an item here from your bags or a vendor's window. WatchX then buys it up to 20 in your bags. Change the amount in its row.",
+            "Like arrows, bullets, food, drinks, bandages or vials")
     end)
     drop:SetScript("OnLeave", GameTooltip_Hide)
     page.drop = drop
@@ -823,7 +823,7 @@ function ns.BuildRestockSettings()
         sv:SetText((tonumber(Opt("restockMax")) or 20) .. "g")
         local cls, n = Class(), 0
         y = top
-        local h = Head("class", "YOUR REAGENTS", "bought up to your max – never more · 0: none")
+        local h = Head("class", "YOUR REAGENTS", "Bought up to the max, never more. 0 buys none")
         h:ClearAllPoints(); h:SetPoint("TOPLEFT", page, "TOPLEFT", L, y)
         y = y - 22
         local all = R.Rows()
@@ -836,7 +836,7 @@ function ns.BuildRestockSettings()
                 r:ClearAllPoints(); r:SetPoint("TOPLEFT", page, "TOPLEFT", L, y)
                 r.icon:SetTexture(R.IconOf(rw.id))
                 r.name:SetText(rw.why and ("|cff999999" .. rw.name .. "|r") or rw.name)
-                r.use:SetText(rw.use .. (rw.why and (" · " .. rw.why) or ""))
+                r.use:SetText(rw.use .. (rw.why and (", " .. rw.why) or ""))
                 r.val:SetText(rw.why and ("|cff999999" .. rw.want .. "|r") or tostring(rw.want))   -- (not bought now: all grey)
                 r.have:SetText(Have(R.Count(rw.id), rw.why and 0 or rw.want))
                 r.go = function(d) R.SetWant(rw.id, R.Want(rw.id) + d * Step(math.max(R.Want(rw.id), rw.def or 0))); R.Paint() end
@@ -862,7 +862,7 @@ function ns.BuildRestockSettings()
             y = y - 26
         end
         y = y - 8
-        h = Head("own", "YOUR OWN ITEMS", "anything else a vendor sells")
+        h = Head("own", "YOUR OWN ITEMS", "Anything else a vendor sells")
         h:ClearAllPoints(); h:SetPoint("TOPLEFT", page, "TOPLEFT", L, y)
         y = y - 22
         for _, rw in ipairs(all) do
@@ -890,12 +890,12 @@ function ns.BuildRestockSettings()
         if page.poisonOn then page.poisonOn:SetShown(rogue); page.poisonOn.nameFS:SetShown(rogue); if page.poisonOn.nameFS.hint then page.poisonOn.nameFS.hint:SetShown(rogue) end end
         if rogue then
             y = y - 4
-            h = Head("poison", "POISONS", "made from the reagents bought with the rest")
+            h = Head("poison", "POISONS", "Bought ready-made, or made from their reagents")
             h:ClearAllPoints(); h:SetPoint("TOPLEFT", page, "TOPLEFT", L, y)
             y = y - 22
             if not page.poisonOn then
                 page.poisonOn = ns.SwitchRow(page, L - 4, y + 2, "Your poisons too",
-                    "their reagents bought; Make your poisons by the vendor's window, then Make in your Poisons")
+                    "Buys them or their reagents. Then click Make your poisons by the vendor's window")
                 page.poisonOn:SetScript("OnClick", function(self) db().restockPoisons = self:GetChecked() and true or false; R.Paint() end)
             end
             page.poisonOn:ClearAllPoints(); page.poisonOn:SetPoint("TOPLEFT", page, "TOPLEFT", L, y - 1)
@@ -912,12 +912,12 @@ function ns.BuildRestockSettings()
                 r.name:SetText(rc and rc.name or ("|cff999999" .. kind .. "|r"))   -- (the rank it's made with)
                 local t = {}
                 for _, g in ipairs(rc and rc.need or {}) do t[#t + 1] = g.per .. " " .. tostring(g.name) end
-                r.use:SetText(rc and ((rc.lvl and rc.lvl > 1 and ("level " .. rc.lvl .. " · ") or "") .. table.concat(t, ", ")) or "a vendor's – or open your Poisons once")
-                r.tip = rc and { rc.name, "Your best rank of " .. kind .. " – the highest you've learnt" .. (rc.lvl and rc.lvl > 1 and (", for level " .. rc.lvl) or "") .. ".",
-                    "Each takes: " .. table.concat(t, ", ") .. ".",
-                    "|cff999999A new rank learnt: open your Poisons once and WatchX makes that one from then on.|r" }
-                    or { kind, "Sold ready-made at a vendor: WatchX buys the best for your level.",
-                        "To make it yourself: open your Poisons once (your spellbook) – WatchX reads the ranks you've learnt and makes your best." }
+                r.use:SetText(rc and ((rc.lvl and rc.lvl > 1 and ("level " .. rc.lvl .. ", ") or "") .. table.concat(t, ", ")) or "Ready-made, or open your Poisons")
+                r.tip = rc and { rc.name, "The best rank of " .. kind .. " you've learnt" .. (rc.lvl and rc.lvl > 1 and (", for level " .. rc.lvl) or "") .. ".",
+                    "Each one takes " .. table.concat(t, ", ") .. ".",
+                    "|cff999999Learnt a new rank? Open your Poisons once and WatchX makes that one from then on.|r" }
+                    or { kind, "Where a vendor sells it ready-made, WatchX buys the best for your level.",
+                        "To make it yourself, open your Poisons once from your spellbook. WatchX reads the ranks you've learnt and makes your best." }
                 r.val:SetText(tostring(R.PoisonWant(kind)))
                 r.have:SetText(rc and Have(R.Count(rc.out), R.PoisonWant(kind)) or "")
                 r.go = function(d) R.SetPoisonWant(kind, R.PoisonWant(kind) + d * Step(R.PoisonWant(kind))); R.Paint() end
@@ -931,11 +931,13 @@ function ns.BuildRestockSettings()
         for i = n + 1, #rows do rows[i]:Hide() end
         y = y - 10
         note:ClearAllPoints(); note:SetPoint("TOPLEFT", page, "TOPLEFT", L + 4, y)
-        note:SetText("|cffffd100How:|r talk to a vendor – WatchX lists what you're short of that it sells, up to your max and never more, with the total: Buy. It buys a stack at a time and says what it bought. "
-            .. "Once a visit; |cffffd100/wx restock now|r at a vendor: again.\n|cff999999Grey: not your level yet, or a better one is bought instead.|r"
-            .. (rogue and "\n|cffffd100Poisons:|r WatchX reads your Poisons each time you open it and makes your best rank of each – its name in the list. At a vendor: their reagents are bought, then "
-                .. "|cffffd100Make your poisons|r (under the vendor's window) opens your Poisons, and |cffffd100Make|r there makes each kind." or ""))
-        y = y - (rogue and 90 or 50)
+        note:SetText("|cffffd100At a vendor|r WatchX buys what you're short of that it sells, up to your max and never more. With Ask first on, "
+            .. "you see the list and the total and click Buy. It buys a stack at a time and tells you what it bought. Once a visit, "
+            .. "or type |cffffd100/wx restock now|r there to go again.\n|cff999999Grey ones aren't for your level yet, or a better one is bought instead.|r"
+            .. (rogue and "\n|cffffd100Your poisons|r are read each time you open your Poisons, and WatchX makes your best rank of each, the one named "
+                .. "in the list. At a vendor it buys their reagents. Then |cffffd100Make your poisons|r under the vendor's window opens your Poisons, "
+                .. "and |cffffd100Make|r there makes each kind." or ""))
+        y = y - (rogue and 110 or 70)
         page.contentH = -y + 20
     end
     R.paintPage = function() if page:IsShown() then R.Paint() end end

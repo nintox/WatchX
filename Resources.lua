@@ -1235,11 +1235,11 @@ function R.Demo()
         if DmOn() then   -- (a druid with only the mana-in-forms bar: that, for 10 seconds)
             R.demoUntil = GetTime() + 10
             R.DruidMana()
-            ns.Print("Mana in forms: a test for 10 seconds – your mana while bear or cat form shows rage or energy. Unlock bars to move it.")
+            ns.Print("Mana in forms: a 10 second test of the mana bar you get in bear or cat form. Use Unlock bars to move it.")
             if C_Timer then C_Timer.After(10.1, function() ns.Safe("mana in forms", R.DruidMana) end) end
             return
         end
-        ns.Print("Health & power bar: switched off – Settings > Health & power, or the setup guide (/wx setup).")
+        ns.Print("Health & power bar: it's off. Turn it on in Settings > Health & power or in the setup guide (/wx setup).")
         return
     end
     R.demoUntil = GetTime() + 10
@@ -1248,8 +1248,8 @@ function R.Demo()
     R.Tick(true)
     if PowerType() == 0 then R.FiveSec() end
     if C_Timer then C_Timer.After(5.05, function() ns.Safe("health & power", R.LowHP) end) end   -- (low health: amber, then red)
-    ns.Print("Health & power bar: a test for 10 seconds – the white spark runs to the next regen tick, the blue one counts down the 5-second rule"
-        .. (Opt("resLowHp", true) ~= false and "; the edge glows like at low health (amber, then red)." or "."))
+    ns.Print("Health & power bar: a test for 10 seconds. The white spark runs to the next regen tick and the blue one counts the 5-second rule"
+        .. (Opt("resLowHp", true) ~= false and ". The edge glows as it does at low health, amber and then red." or "."))
     if C_Timer then C_Timer.After(10.1, function() R.Look(); ns.Safe("health & power", R.Update); ns.Safe("mana in forms", R.DruidMana) end) end
     R.DruidMana()
 end
@@ -1267,7 +1267,7 @@ function ns.BuildResourceSettings()
     title:SetText("Health & power")
     local sub = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     sub:SetPoint("LEFT", title, "RIGHT", 10, -1)
-    sub:SetText("your health and your mana, rage or energy, mid-screen  ·  shown here while this page is open")
+    sub:SetText("Your health and your mana, rage or energy. While it's on, this page shows a preview")
     local y, refresh = -50, {}
     local function changed()
         ns.RefreshResources()
@@ -1321,45 +1321,41 @@ function ns.BuildResourceSettings()
         y = y - 27
     end
 
+    local function pct(v) return math.floor(v * 100 + 0.5) .. "%" end
     heading("SHOW")
-    check("Health & power bar", "your health and your mana (energy, rage) mid-screen", "resBar", false)
-    check("Health", "the green bar", "resHealth", true)
-    check("Glow at low health", "the health bar's edge glows amber under 20% health, red under 10% – pulsing", "resLowHp", true)
-    check("Mana / energy / rage", "in its colour – a druid's changes with the form", "resPower", true)
+    check("Health & power bar", "Two bars mid-screen, one for health and one for your power", "resBar", false)
+    check("Health", "Your health, in green", "resHealth", true)
+    check("Mana / energy / rage", "Your power in its own colour. A druid's changes with the form", "resPower", true)
     if select(2, UnitClass("player")) == "DRUID" then   -- (the others: no forms)
-        check("Mana in forms", "a small bar with your mana while bear or cat form shows rage or energy – Unlock bars: drag it", "druidMana", true)
+        check("Mana in forms", "A small mana bar while you're in bear or cat form, even with the main bar off", "druidMana", true)
     end
-    check("Regen ticks", "a white spark runs to the next mana or energy tick (every 2 seconds)", "resTicks", true)
-    check("The 5-second rule", "a blue spark after you spend mana: 5 seconds before your spirit regen is back", "resFSR", true)
-    check("What your cast will cost", "while you cast (Frostbolt …): the part of your mana it takes, lit on the bar", "resCost", true)
-    check("While you eat or drink", "lights up how far your food or drink will fill the bar – 54% to 95%", "resEat", true)
-    ns.GoRow(page, L + 4, CTRL, y, "Combo points", "combo", "Combo points", "rogues and druids: on their own page (Your class)")
-    y = y - 27
-    ns.GoRow(page, L + 4, CTRL, y, "Your shields", "shield", "Shield", "on the health bar, their own bar, or both – its page")
-    y = y - 27
-    cycle("Order", "which of the two bars is on top", "resOrder", "hp", { "hp", "mp" },
+    cycle("Order", "Which bar sits on top", "resOrder", "hp", { "hp", "mp" },
         setmetatable({ hp = "Health on top" }, { __index = function(_, k) if k == "mp" then return R.PowerWord() .. " on top" end end }))
-    cycle("When", "when the bars show", "resShow", "fight",
+    cycle("When", "Faded keeps them on screen, faint out of a fight", "resShow", "fight",
         { "fight", "combat", "fade", "always" },
         { fight = "In a fight or not full", combat = "Only in a fight", fade = "Faded out of a fight", always = "Always" })
-    stepper("Faded to", "how faint the bars get out of a fight (When: Faded) – 10%: almost gone", "resFade", 0.3, 0.1, 0.1, 0.9,
-        function(v) return math.floor(v * 100 + 0.5) .. "%" end)
-    cycle("Numbers on it", "values on the left (2,340 / 3,000), percent on the right", "resText", "both",
+    stepper("Faded to", "How faint they get with When set to Faded", "resFade", 0.3, 0.1, 0.1, 0.9, pct)
+    heading("ON THE BARS")
+    cycle("Numbers on it", "Values like 2,340 / 3,000, a percent, or both", "resText", "both",
         { "both", "pct", "value", "none" }, { both = "Values and percent", pct = "Percent", value = "Values", none = "None" })
-    heading("SIZE")
-    local function pct(v) return math.floor(v * 100 + 0.5) .. "%" end
-    stepper("Width", "80 – 500 · normal 200", "resWidth", 200, 10, 80, 500)
-    stepper("Bar height", "6 – 40 · normal 12", "resHeight", 12, 1, 6, 40)
-    stepper("Size", "or the wheel over it, unlocked", "resScale", 1, 0.1, 0.6, 3, pct)
+    check("Glow at low health", "The health bar's edge pulses amber under 20% health and red under 10%", "resLowHp", true)
+    check("Regen ticks", "A white spark runs to the next mana or energy tick, every 2 seconds", "resTicks", true)
+    check("The 5-second rule", "After you spend mana, a blue spark counts the 5 seconds until spirit regen starts again", "resFSR", true)
+    check("What your cast will cost", "While you cast, the part of your mana the spell will use lights up", "resCost", true)
+    check("While you eat or drink", "Lights up how far your food or drink will fill the bar", "resEat", true)
+    ns.GoRow(page, L + 4, CTRL, y, "Combo points", "combo", "Combo points", "For rogues and druids, set up on their own page")
+    y = y - 27
+    ns.GoRow(page, L + 4, CTRL, y, "Your shields", "shield", "Shield", "On the health bar, their own bar or both")
+    y = y - 27
     heading("LOOK")
     refresh[#refresh + 1] = ns.BarFontRow(page, L + 4, CTRL, y); y = y - 27   -- (one font for all the bars)
-    cycle("Frame", "the edge round the bars", "resFrame", "gold", { "gold", "thin", "none" },
+    cycle("Frame", "The edge round the bars", "resFrame", "gold", { "gold", "thin", "none" },
         { gold = "Gold", thin = "Thin", none = "None" })
-    stepper("Background", "the dark box behind the bars – 0%: none", "resBg", 0.85, 0.1, 0, 1, pct)
-    stepper("Opacity", "100%: solid · lower: see-through", "resAlpha", 1, 0.1, 0.1, 1, pct)
-    cycle("Effect", "a light in the fill – Plain: none", "resFX", "glow",
+    stepper("Background", "Set to 0% for no background", "resBg", 0.85, 0.1, 0, 1, pct)
+    stepper("Opacity", "100% is solid, lower is see-through", "resAlpha", 1, 0.1, 0.1, 1, pct)
+    cycle("Effect", "A glow along the fill, or Plain for none", "resFX", "glow",
         ns.FX_ORDER, ns.FX_NAMES)
-    cycle("Bar", "the bar's pattern – only with Effect: Plain", "resTexture", "game", { "game", "shiny", "matte", "flat" },
+    cycle("Bar", "The bar's texture, only with Effect set to Plain", "resTexture", "game", { "game", "shiny", "matte", "flat" },
         { game = "The game's", matte = "Matte", shiny = "Shiny", flat = "Flat colour" })
     local function swatch(lab, key, def, hint)
         local l = page:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
@@ -1379,7 +1375,7 @@ function ns.BuildResourceSettings()
         b:SetScript("OnClick", function()
             ns.PickColor(R.OwnColor(key, def), function(r, g, bl) db()[key] = { r, g, bl }; changed() end)
         end)
-        b:SetScript("OnEnter", function(self) K.Tip(self, lab, "Click: pick a colour (used by the Glow and Plain effects)") end)
+        b:SetScript("OnEnter", function(self) K.Tip(self, lab, "Click to pick a colour. Used by the Glow and Plain effects") end)
         b:SetScript("OnLeave", GameTooltip_Hide)
         if hint then
             local h = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
@@ -1391,7 +1387,7 @@ function ns.BuildResourceSettings()
         return b
     end
     swatch("Health colour", "resHpColor", HCOLOR)
-    swatch("Mana colour", "resMpColor", PCOLOR[0], "energy and rage keep theirs")
+    swatch("Mana colour", "resMpColor", PCOLOR[0], "Energy and rage keep their own colours")
     do
         local b = K.Button(page, "Normal colours", 140, 20, function() db().resHpColor, db().resMpColor = nil, nil; changed() end)
         b:SetPoint("TOPLEFT", page, "TOPLEFT", CTRL, y - 2)
@@ -1401,17 +1397,21 @@ function ns.BuildResourceSettings()
             changed()
         end)
         g:SetPoint("LEFT", b, "RIGHT", 8, 0)
-        g:HookScript("OnEnter", function(self) K.Tip(self, "The game's look", "the game's own bars: Plain, the Game bar, its colours") end)
+        g:HookScript("OnEnter", function(self) K.Tip(self, "The game's look", "Sets Effect to Plain, Bar to The game's and the normal colours") end)
         g:HookScript("OnLeave", GameTooltip_Hide)
         page.gameLook = g
         y = y - 30
     end
+    heading("SIZE")
+    stepper("Width", "80 to 500", "resWidth", 200, 10, 80, 500)
+    stepper("Height", "6 to 40 for each bar", "resHeight", 12, 1, 6, 40)
+    stepper("Size", "Or scroll on it while bars are unlocked", "resScale", 1, 0.1, 0.6, 3, pct)
     do
         local b = K.Button(page, "Test", 110, 22, function() R.Demo() end)
         b:SetPoint("TOPLEFT", page, "TOPLEFT", L + 4, y - 6)
         local h = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
         h:SetPoint("LEFT", b, "RIGHT", 10, 0)
-        h:SetText("or /wx res  ·  Unlock bars (top): drag it, the wheel sizes it")
+        h:SetText("Plays 10 seconds of sparks and the low health glow. Move it with Unlock bars at the top")
         y = y - 36
     end
     local help = page:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
@@ -1421,15 +1421,15 @@ function ns.BuildResourceSettings()
     help:SetSpacing(4)
     help:SetText(table.concat({
         "|cffffd100HOW IT KNOWS|r",
-        "Mana and energy come back in ticks, every 2 seconds. When one comes, the white spark starts over from the bar's "
-            .. "start and runs on: where it is, is how long to the next. Spend mana and your spirit regen stops for 5 "
-            .. "seconds (the 5-second rule) – the blue spark runs those 5 seconds.",
-        "While you cast, the end of your mana lights up as far as the spell's cost (the game's own number): what's "
-            .. "left after it is where the light starts.",
-        "Your shields on the health bar, like Blizzard's: a striped field after your health as far as they'd soak up "
-            .. "(the game's own total), and the bar's end glowing when they'd take more than you're missing.",
-        "When the game hides your health or mana from addons, the bars still show them (the game draws them), and a "
-            .. "tick is told from spending by your last cast.",
+        "Mana and energy come back in ticks every 2 seconds. Each tick sends the white spark back to the start of the "
+            .. "bar, so where it is shows how long until the next one. Spending mana stops your spirit regen for 5 "
+            .. "seconds (the 5-second rule), and the blue spark runs those 5 seconds.",
+        "While you cast, the end of your mana lights up as far as the spell costs, so the light starts where your "
+            .. "mana will be after the cast.",
+        "Shields on the health bar show as a striped field after your health, as long as what they can absorb, with "
+            .. "wards in their school's colour. The end of the bar glows when they'd absorb more than you're missing.",
+        "When the game hides your health or mana from addons, the bars still show them because the game draws them. "
+            .. "A tick is then told apart from spending by the time since your last cast.",
     }, "\n"))
     page:SetScript("OnShow", function()
         for _, fn in ipairs(refresh) do fn() end

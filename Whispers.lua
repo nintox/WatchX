@@ -848,7 +848,7 @@ local GEAR = "Interface\\AddOns\\WatchX\\Media\\Icons\\gear"
 local STAR_TEX = "Interface\\TargetingFrame\\UI-RaidTargetingIcon_1"
 local STAR = "|T" .. STAR_TEX .. ":12:12|t "
 local GAP = 8                           -- (between your guild's chat, fast on top, and the rest)
-W.ALPHAS = { { 1, "100 %", "solid" }, { 0.9, "90 %" }, { 0.8, "80 %" }, { 0.7, "70 %" }, { 0.6, "60 %" }, { 0.5, "50 %" }, { 0.4, "40 %" } }
+W.ALPHAS = { { 1, "100%", "solid" }, { 0.9, "90%" }, { 0.8, "80%" }, { 0.7, "70%" }, { 0.6, "60%" }, { 0.5, "50%" }, { 0.4, "40%" } }
 function W.Alpha() return math.max(0.2, math.min(1, tonumber(Opt("whispersAlpha", 1)) or 1)) end
 W.top = 0
 W.tab = "chats"
@@ -1225,7 +1225,7 @@ local function PaintTalk()
             f.input.hint:SetText("Enter: write to your " .. name:lower())
         else
             f.sub:SetText("You aren't in a group" .. (#g.lines > 0 and " – what was said before" or ""))
-            f.input.hint:SetText("Not in a group – join one to write here")
+            f.input.hint:SetText("Not in a group. Join one to write here")
         end
         local cls = g.cls or {}
         local full = W.FullNames()
@@ -1447,7 +1447,7 @@ local function PaintList(entries)
         f.search.hint:SetText(W.tab == "guild" and "Name, class, zone, rank…"
             or W.tab == "friends" and "Search your friends" or "Search your chats")
     end
-    if W.query then f.none:SetText("Nobody found – a name" .. (W.tab == "guild" and ", a class, a zone, a rank or a level" or "") .. ".") end
+    if W.query then f.none:SetText("Nobody found. Search by name" .. (W.tab == "guild" and ", class, zone, rank or level" or "") .. ".") end
     f.none:SetShown(#entries == pins)
     if pins > 0 then f.none:SetPoint("TOPLEFT", f.left, "TOPLEFT", 10, -pins * ROW_H - GAP - 10)
     else f.none:SetPoint("TOPLEFT", f.left, "TOPLEFT", 10, -10) end
@@ -1658,7 +1658,7 @@ function W.Copy(text, title, line)
         eb:SetScript("OnEscapePressed", function() c:Hide() end)
         eb:SetScript("OnKeyDown", function(_, key)   -- (Ctrl+C – Cmd+C on a Mac: copied – said so, then away)
             if key ~= "C" or not ((IsControlKeyDown and IsControlKeyDown()) or (IsMetaKeyDown and IsMetaKeyDown())) then return end
-            c.hint:SetText("|cff40ff40Copied – paste it where you like|r")
+            c.hint:SetText("|cff40ff40Copied. Paste it where you like|r")
             c.gen = (c.gen or 0) + 1
             local gen = c.gen
             if C_Timer and C_Timer.After then C_Timer.After(0.8, function() if c.gen == gen then c:Hide() end end) end
@@ -2082,7 +2082,7 @@ local function Build()
         W.Copy(table.concat(f.copy or {}, "\n"), "The whole talk – mark what you want with the mouse (or all of it: Ctrl+A), Ctrl+C copies it")
     end)
     copyB:SetPoint("TOPRIGHT", f, "TOPRIGHT", -PAD, -68)
-    copyB:HookScript("OnEnter", function(self) ns.Kit.Tip(self, "Copy the talk", "all of it in a box, marked – then Ctrl+C", "one line alone: click its time") end)
+    copyB:HookScript("OnEnter", function(self) ns.Kit.Tip(self, "Copy the chat", "Puts it all in a box, selected. Then press Ctrl+C", "To copy one line, click its time") end)
     copyB:HookScript("OnLeave", GameTooltip_Hide)
     f.copyB = copyB
     local favB = K.Button(f, "Favourite", 96, 20, function()
@@ -2091,7 +2091,7 @@ local function Build()
     favB:SetPoint("RIGHT", copyB, "LEFT", -4, 0)
     favB:HookScript("OnEnter", function(self)
         local on = W.sel and W.IsFav(W.sel)
-        ns.Kit.Tip(self, on and "A favourite – click: no longer" or "Favourite", "on top of your chats with a star by the name, kept however old")
+        ns.Kit.Tip(self, on and "Favourite (click to remove)" or "Favourite", "Keeps the chat at the top with a star by the name, however old it gets")
     end)
     favB:HookScript("OnLeave", GameTooltip_Hide)
     f.favB = favB
@@ -2160,7 +2160,7 @@ local function Build()
     smile.icon:SetTexture(W.EMOJI_PATH .. "1f642")
     Tex(smile, "HIGHLIGHT", 1, 1, 1, 0.15):SetAllPoints()
     smile:SetScript("OnClick", function() local p = picker or BuildPicker(f); p:SetShown(not p:IsShown()) end)
-    smile:SetScript("OnEnter", function(self) ns.Kit.Tip(self, "Emoji", "Click: pick one – or type :) :D <3 :fire: …", "Others read the words in their chat") end)
+    smile:SetScript("OnEnter", function(self) ns.Kit.Tip(self, "Emoji", "Click to pick one, or type :) :D <3 :fire: and so on", "Others see the words in their chat") end)
     smile:SetScript("OnLeave", GameTooltip_Hide)
     f.smile = smile
     local input = CreateFrame("EditBox", "WatchXWhispersInput", bar)
@@ -2177,7 +2177,7 @@ local function Build()
     input.hint:SetText("Enter: write here")
     input.live = input:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")   -- (while you write, nothing yet)
     input.live:SetPoint("RIGHT", input, "RIGHT", -2, 0)
-    input.live:SetText("Writing – Enter sends")
+    input.live:SetText("Writing. Enter sends")
     input.live:Hide()
     -- writing (the keys the chat's): the bar in the talk's colour – its edge thick and bright, the bar tinted, your
     -- words in it; else its thin quiet edge, white words
@@ -2384,7 +2384,7 @@ function W.BoundKey(cmd) return KeysOf(cmd or W.KEYCMD)[1] end
 function W.SetKey(key, cmd)
     cmd = cmd or W.KEYCMD
     if not SetBinding then return false end
-    if InCombatLockdown and InCombatLockdown() then ns.Print("Chat: a key can be set after the fight.") return false end
+    if InCombatLockdown and InCombatLockdown() then ns.Print("Chat: you can set a key after the fight.") return false end
     local was = type(db().whispersKeyWas) == "table" and db().whispersKeyWas or {}
     db().whispersKeyWas = was
     for _, k in ipairs(KeysOf(cmd)) do
@@ -2394,7 +2394,7 @@ function W.SetKey(key, cmd)
         local act, nm = KeyAction(key)
         if act and act ~= cmd then
             was[key] = act
-            ns.Print(("Chat: %s was %s – now it %s (take it off and it's %s again)."):format(key, nm, W.KEYDOES[cmd] or "opens the chat", nm))
+            ns.Print(("Chat: %s was %s. Now it %s, and it goes back to %s if you clear it."):format(key, nm, W.KEYDOES[cmd] or "opens the chat", nm))
         end
         pcall(SetBinding, key, cmd)
     end
@@ -2429,7 +2429,7 @@ local function KeyButton(page, w, cmd, whose)
             kb.Paint()
             GameTooltip:SetOwner(kb, "ANCHOR_TOP")
             GameTooltip:SetText(key .. " is " .. tostring(nm), 1, 0.5, 0.25)
-            GameTooltip:AddLine("Press it again to make it " .. whose .. " instead – or press another key.", 1, 1, 1, true)
+            GameTooltip:AddLine("Press it again to make it " .. whose .. " instead, or press another key.", 1, 1, 1, true)
             GameTooltip:Show()
             return
         end
@@ -2442,7 +2442,7 @@ local function KeyButton(page, w, cmd, whose)
     local function Mods() return (Down(IsAltKeyDown) and "ALT-" or "") .. (Down(IsControlKeyDown) and "CTRL-" or "") .. (Down(IsShiftKeyDown) and "SHIFT-" or "") end
     kb:SetScript("OnClick", function(self, btn)
         if btn == "RightButton" then set(nil) return end
-        if InCombatLockdown and InCombatLockdown() then ns.Print("Chat: a key can be set after the fight.") return end
+        if InCombatLockdown and InCombatLockdown() then ns.Print("Chat: you can set a key after the fight.") return end
         if self.waiting then stop() return end
         self.waiting = true
         self:EnableKeyboard(true)
@@ -2651,7 +2651,7 @@ local function BuildNote()
     n:SetScale(K.ClampScale(db() and db().whispersNoteScale))
 end
 -- where the note shows: by the icon – it pops out of it, on the side with room – or its own place (Unlock bars)
-W.NOTE_AT = { { "icon", "By the icon", "it pops out of it" }, { "own", "Its own place", "move it with Unlock bars" } }
+W.NOTE_AT = { { "icon", "By the icon", "pops out next to it" }, { "own", "Its own place", "set it with Unlock bars" } }
 function W.NoteByIcon()
     return Opt("whispersNoteAt", "icon") ~= "own" and W.ButtonOn() and button ~= nil and button:IsShown() and true or false
 end
@@ -2821,7 +2821,7 @@ function ns.BuildWhispersSettings()
     title:SetText("Chat")
     local sub = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     sub:SetPoint("LEFT", title, "RIGHT", 10, -1)
-    sub:SetText("your whispers, your guild's chat and your friends in one window")
+    sub:SetText("Your whispers, guild chat and friends in one window")
     local y = -50
     local function Switch(key, label, hint)
         local cb, _, h = ns.SwitchRow(page, L - 4, y + 2, label, hint)
@@ -2840,28 +2840,20 @@ function ns.BuildWhispersSettings()
         return cb
     end
     page.switches = {
-        Switch("whispersOn", "Chat window", "your whispers kept in a window of their own – who, when, a line to write back, emoji  ·  /wx w"),
-        Switch("whispersButton", "…an icon on screen to open it", "with how many whispers are new – shift-drag it to move it  ·  right-click it: here"),
-        Switch("whispersNote", "…a note on screen for a new whisper", "who and what, a few seconds – click it: the window  ·  move it with Unlock bars"),
-        Switch("whispersGuild", "…your guild in it", "a Guild tab: your guild's chat and who's online in it – click one: write to them"),
-        Switch("whispersGroup", "…your party's and raid's chat in it", "on top under your guild's while you're in a group – read it, write to them"),
-        Switch("whispersFriends", "…your friends in it", "a Friends tab: your friends and Battle.net friends, online first – click one: write to them"),
-        Switch("whispersFullNames", "…names as [60:First Last]", "each line: the level and the whole name in its class's colour – yours too, in gold, not \"You\""),
-        Switch("whispersTwitch", "…Twitch's words as pictures", "KEKW, Kappa, Pog, monkaS, Sadge … as the emoji nearest them – others read the words"),
+        Switch("whispersOn", "Chat window", "Keeps your whispers in their own window with a line to reply. Open it with /wx w"),
+        Switch("whispersButton", "…chat icon", "Opens the chat and shows how many are new. Shift-drag to move it"),
+        Switch("whispersNote", "…whisper note", "Who wrote and how it starts, for a few seconds. Click it to open the chat"),
+        Switch("whispersGuild", "…your guild", "Guild chat at the top and a Guild tab with who's online"),
+        Switch("whispersGroup", "…party and raid chat", "Your group's chat under your guild's, faded when you're not in a group"),
+        Switch("whispersFriends", "…your friends", "A Friends tab with your friends and Battle.net friends, online first"),
+        Switch("whispersFullNames", "…levels and full names", "Each line shows [60:Kari Heal] in class colour, and yours in gold"),
+        Switch("whispersTwitch", "…Twitch emotes", "KEKW, Kappa, Pog and more as the nearest emoji. Others still see the words"),
     }
-    y = y - 6
-    local lab = page:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-    lab:SetPoint("TOPLEFT", page, "TOPLEFT", L + 4, y - 4)
-    lab:SetText("Keep them")
-    local keep = K.Button(page, "", 150, 20)
-    keep:SetPoint("TOPLEFT", page, "TOPLEFT", 210, y - 1)
-    ns.PickButton(keep, "Keep the chat", W.KEEP, function() return Opt("whispersKeep", "month") end,
-        function(v) db().whispersKeep = v end, function() W.Prune() end)
-    local kh = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-    kh:SetPoint("LEFT", keep, "RIGHT", 10, 0)
-    kh:SetText("the last 200 lines with each one, 300 of your guild's")
-    page.keep = keep
-    y = y - 30
+    local function heading(t)
+        ns.SectionHead(page, L, y - 8, t)
+        y = y - 30
+    end
+    heading("LOOK")
     local alab = page:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
     alab:SetPoint("TOPLEFT", page, "TOPLEFT", L + 4, y - 4)
     alab:SetText("Background")
@@ -2871,7 +2863,7 @@ function ns.BuildWhispersSettings()
         function(v) db().whispersAlpha = v end, function() W.ApplyAlpha() end)
     local ah = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     ah:SetPoint("LEFT", alpha, "RIGHT", 10, 0)
-    ah:SetText("how see-through the window is · drag its corner to size it, the square by the X: big")
+    ah:SetText("How solid the chat window is")
     page.alpha = alpha
     y = y - 30
     local flab = page:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
@@ -2884,27 +2876,28 @@ function ns.BuildWhispersSettings()
     fontB:SetPoint("TOPLEFT", page, "TOPLEFT", 210, y - 1)
     local sizeB = K.Button(page, "", 120, 20)
     sizeB:SetPoint("LEFT", fontB, "RIGHT", 6, 0)
-    ns.PickButton(sizeB, "The words' size", W.FONT_SIZES, function() return W.FontSize() end, function(v) W.SetFontSize(v) end)
+    ns.PickButton(sizeB, "Text size", W.FONT_SIZES, function() return W.FontSize() end, function(v) W.SetFontSize(v) end)
     local fh = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     fh:SetPoint("LEFT", sizeB, "RIGHT", 10, 0)
-    fh:SetText("the talk's words and your line – its size")
+    fh:SetText("Chat lines and the reply line")
     W.fontRow = function() if ns.DropText then ns.DropText(fontB, W.FontName()) else K.SetText(fontB, W.FontName()) end end
     W.fontRow()
     page.font, page.fontSize = fontB, sizeB
     y = y - 30
     local nlab = page:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
     nlab:SetPoint("TOPLEFT", page, "TOPLEFT", L + 4, y - 4)
-    nlab:SetText("The note for a new one")
+    nlab:SetText("Note position")
     local noteAt = K.Button(page, "", 150, 20)
     noteAt:SetPoint("TOPLEFT", page, "TOPLEFT", 210, y - 1)
     ns.PickButton(noteAt, "Where the note shows", W.NOTE_AT, function() return Opt("whispersNoteAt", "icon") end,
         function(v) db().whispersNoteAt = v end)
     local nh = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     nh:SetPoint("LEFT", noteAt, "RIGHT", 10, 0)
-    nh:SetText("who and what pops out of the icon – point at the icon: the newest")
+    nh:SetText("With the chat icon off it uses its own place")
     page.noteAt = noteAt
     y = y - 30
-    page.sound = ns.SoundRow(page, L + 4, 210, y, "whispers", "Sound", "a new whisper – never in a fight (the game plays its own too)")
+    heading("SOUND AND KEYS")
+    page.sound = ns.SoundRow(page, L + 4, 210, y, "whispers", "Sound", "For a new whisper, never in a fight")
     y = y - 30
     local keyL = page:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
     keyL:SetPoint("TOPLEFT", page, "TOPLEFT", L + 4, y - 4)
@@ -2914,7 +2907,7 @@ function ns.BuildWhispersSettings()
     page.key = keyB
     local keyH = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     keyH:SetPoint("LEFT", keyB, "RIGHT", 10, 0)
-    keyH:SetText("opens and shuts it – click, then press the key · Esc: never mind · right-click: none")
+    keyH:SetText("Opens and closes the chat")
     y = y - 30
     local repL = page:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
     repL:SetPoint("TOPLEFT", page, "TOPLEFT", L + 4, y - 4)
@@ -2924,7 +2917,25 @@ function ns.BuildWhispersSettings()
     page.reply = repB
     local repH = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     repH:SetPoint("LEFT", repB, "RIGHT", 10, 0)
-    repH:SetText("write to who wrote to you last – the chat opens on them, the line ready")
+    repH:SetText("Opens the chat on whoever wrote to you last")
+    local keysH = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    keysH:SetPoint("TOPLEFT", repB, "BOTTOMLEFT", 2, -4)
+    keysH:SetText("Click, then press a key with the mouse still on it. Right-click clears it")
+    y = y - 46
+    heading("HISTORY")
+    local lab = page:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    lab:SetPoint("TOPLEFT", page, "TOPLEFT", L + 4, y - 4)
+    lab:SetText("Keep chat")
+    local keep = K.Button(page, "", 150, 20)
+    keep:SetPoint("TOPLEFT", page, "TOPLEFT", 210, y - 1)
+    local keepOpts = {}   -- (the menu's grey word: the days, not the bare number W.Days reads)
+    for _, o in ipairs(W.KEEP) do keepOpts[#keepOpts + 1] = { o[1], o[2], o[3] and (o[3] .. " days") or nil } end
+    ns.PickButton(keep, "Keep the chat", keepOpts, function() return Opt("whispersKeep", "month") end,
+        function(v) db().whispersKeep = v end, function() W.Prune() end)
+    local kh = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    kh:SetPoint("LEFT", keep, "RIGHT", 10, 0)
+    kh:SetText("200 lines a person, 300 for guild and group chat")
+    page.keep = keep
     y = y - 34
     local openB = K.Button(page, "Open the chat", 150, 24, function() W.Open() end)
     openB:SetPoint("TOPLEFT", page, "TOPLEFT", L + 4, y)
@@ -2934,12 +2945,14 @@ function ns.BuildWhispersSettings()
     text:SetPoint("TOPLEFT", page, "TOPLEFT", L + 4, y)
     text:SetWidth(580)
     text:SetJustifyH("LEFT")
-    text:SetText("They stay in the game's chat too. In the window: |cffffd100Invite|r, their |cffffd100Card|r, |cffffd100Good|r – "
-        .. "KOS, Good and Avoid by their names. Right-click a name on the left: forget the talk.\n"
+    text:SetText("Whispers still show in the game's chat as well. In the window you can |cffffd100Invite|r, open their "
+        .. "|cffffd100Card|r or mark them |cffffd100Good|r, and KOS, Good and Avoid show by their names. Right-click a name "
+        .. "on the left to favourite, invite, add as a friend or forget the chat.\n"
         .. "Emoji: " .. W.EmojiTex("1f642", 14) .. " :)  " .. W.EmojiTex("1f600", 14) .. " :D  " .. W.EmojiTex("2764", 14) .. " <3  "
-        .. W.EmojiTex("1f44d", 14) .. " (y)  " .. W.EmojiTex("1f525", 14) .. " :fire:  … – or the smile by the line. Others read the words.\n"
-        .. "|cffffd100/wx w|r – the window · |cffffd100/wx w Name|r – write to someone")
-    page.contentH = -y + 90
+        .. W.EmojiTex("1f44d", 14) .. " (y)  " .. W.EmojiTex("1f525", 14) .. " :fire:  and more, or pick one with the smiley by "
+        .. "the line. Others see the words.\n"
+        .. "|cffffd100/wx w|r opens the window and |cffffd100/wx w Name|r writes to someone.")
+    page.contentH = -y + 100
     page:SetScript("OnShow", function()
         for _, cb in ipairs(page.switches) do cb:SetChecked(Opt(cb.key, true) ~= false) end
         if page.sound and page.sound.Paint then page.sound.Paint() end

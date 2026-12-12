@@ -908,8 +908,8 @@ function ns.AddRebuff(text)
     local list = ns.RebuffList()
     local w, base = ns.WeaponLineFor(list, text)
     if w then
-        ns.Print("|cffffd100" .. text .. "|r goes on a weapon – added for your |cffffd100" .. (w:find("^Off") and "off hand" or "main hand")
-            .. "|r with " .. base .. " as the default (right-click the icon to pick another).")
+        ns.Print("|cffffd100" .. text .. "|r goes on a weapon, so it's added for your |cffffd100" .. (w:find("^Off") and "off hand" or "main hand")
+            .. "|r with " .. base .. " first. Right-click the icon to pick another.")
         ns.RebuffPick(w, base)
         text = w
     end
@@ -917,7 +917,7 @@ function ns.AddRebuff(text)
     list[#list + 1] = text
     local known = WeaponLine(text) ~= nil
     for _, n in ipairs(Names(text)) do if Known(n) then known = true end end
-    ns.Print("Rebuff icon: |cffffd100" .. text .. "|r" .. (known and "" or " |cffff8040(not in your spellbook – it shows when you know it)|r"))
+    ns.Print("Rebuff icon: |cffffd100" .. text .. "|r added." .. (known and "" or " |cffff8040It's not in your spellbook yet, so it shows once you know it.|r"))
     haveGen = nil
     ns.Safe("rebuff icons", ns.RefreshRebuff)
     return true
@@ -1209,7 +1209,7 @@ function ns.ShowBuffCatalog()
             r:Hide()
         end
     end
-    cat.more:SetText(#items > NROWS and ("scroll for more · " .. #items .. " in all") or "")
+    cat.more:SetText(#items > NROWS and ("Scroll for more, " .. #items .. " in all") or "")
     cat:Show()
 end
 
@@ -1246,7 +1246,7 @@ function ns.BuildRebuffSettings()
     title:SetText("Rebuff icons")
     local sub = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     sub:SetPoint("LEFT", title, "RIGHT", 10, -1)
-    sub:SetText("a pulsing icon for each of your buffs you're missing – click it to cast it")
+    sub:SetText("A pulsing icon for each buff you're missing. Click it to cast it")
     local y, checks = -50, {}
     local Refresh
     local function check(label, hint, get, set)
@@ -1260,15 +1260,22 @@ function ns.BuildRebuffSettings()
         checks[#checks + 1] = cb
         y = y - rowH
     end
-    check("Show rebuff icons", "an icon for each of your own buffs you're missing – click it to cast", function() return db().rebuffOn ~= false end, function(v) db().rebuffOn = v end)
-    check("In a column", "off: in a row (saved per character)", function() return db().rebuffVertical == true end, function(v) db().rebuffVertical = v end)
-    check("Also the ones you have", "dimmed, with a green edge", function() return db().rebuffAll == true end, function(v) db().rebuffAll = v end)
-    check("Always show the weapon icons", "main hand and off hand: the poison on it, faded, with its minutes left",
-        function() return db().rebuffWeaponAlways ~= false end, function(v) db().rebuffWeaponAlways = v end)
-    check("Pulse in cities and inns too", "off: the icons stay still while you're resting (in a city or an inn)",
-        function() return db().rebuffRestQuiet ~= true end, function(v) db().rebuffRestQuiet = (not v) or nil end)
-    check("Show in combat", "off: hidden while you fight",
+    local function heading(text)
+        y = y - 8
+        local h = ns.SectionHead(page, L, y, text)
+        y = y - 22
+        return h
+    end
+    check("Show rebuff icons", "Click one to cast it on yourself. Move them with Unlock bars", function() return db().rebuffOn ~= false end, function(v) db().rebuffOn = v end)
+    check("Show in combat", "Off hides them while you fight",
         function() return db().rebuffCombat ~= false end, function(v) db().rebuffCombat = v end)
+    check("Also the ones you have", "They show faded and grey, with a gold edge", function() return db().rebuffAll == true end, function(v) db().rebuffAll = v end)
+    check("Always show the weapon icons", "They stay up while a poison, oil or imbue is on, faded, with its time left",
+        function() return db().rebuffWeaponAlways ~= false end, function(v) db().rebuffWeaponAlways = v end)
+    heading("LOOK")
+    check("In a column", "Off puts them in a row. Each character keeps its own", function() return db().rebuffVertical == true end, function(v) db().rebuffVertical = v end)
+    check("Pulse in cities and inns too", "Off keeps them still while you rest in a city or inn",
+        function() return db().rebuffRestQuiet ~= true end, function(v) db().rebuffRestQuiet = (not v) or nil end)
     -- size and the gap between the icons; and every icon back in one row
     local paints = {}
     local function stepper(x, label, get, step)
@@ -1296,12 +1303,13 @@ function ns.BuildRebuffSettings()
     local join = Button(page, "Link them all again", 160, 22, function() ns.RebuffJoin() end)
     join:SetPoint("TOPLEFT", page, "TOPLEFT", L + 400, y)
     join:SetScript("OnEnter", function(self)
-        Tip(self, "Link them all again", "Every icon you placed on its own goes back into the one row. (To place one on "
-            .. "its own: Unlock bars at the top, then drag the icon. Drop it next to another icon and they link.)")
+        Tip(self, "Link them all again", "Puts every icon you placed on its own back in the one row.",
+            "To place one on its own, click Unlock bars and drag the icon. Drop it next to another icon to link them.")
     end)
     join:SetScript("OnLeave", GameTooltip_Hide)
     y = y - 30
-    y = y - 8
+    -- your list: its heading names your class (filled in as the page shows)
+    local head = heading("YOUR BUFFS")
     -- add one
     local lab = page:CreateFontString(nil, "OVERLAY", "GameFontNormal")
     lab:SetPoint("TOPLEFT", page, "TOPLEFT", L, y - 4)
@@ -1332,7 +1340,7 @@ function ns.BuildRebuffSettings()
     -- suggestions for your class: "+ Ice Armor …" (filled in when the page shows: your class, what you know)
     local sugLab = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     sugLab:SetPoint("TOPLEFT", page, "TOPLEFT", L, y - 4)
-    sugLab:SetText("Quick add:")
+    sugLab:SetText("Quick add")
     local sugs = {}
     for i = 1, 6 do
         local b = Button(page, "", 150, 20, function(self)
@@ -1341,7 +1349,7 @@ function ns.BuildRebuffSettings()
         b:SetPoint("TOPLEFT", page, "TOPLEFT", L + 70 + ((i - 1) % 3) * 156, y - math.floor((i - 1) / 3) * 24)
         b:SetScript("OnEnter", function(self)
             GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-            GameTooltip:SetText("Add: " .. tostring(self.line):gsub(" / ", "\n  or "), 1, 1, 1, 1, true)
+            GameTooltip:SetText("Click to add " .. tostring(self.line):gsub(" / ", "\n  or "), 1, 1, 1, 1, true)
             GameTooltip:Show()
         end)
         b:SetScript("OnLeave", GameTooltip_Hide)
@@ -1349,11 +1357,7 @@ function ns.BuildRebuffSettings()
         sugs[i] = b
     end
     page.sugs = sugs   -- (for the tests)
-    y = y - 52
-    local head = page:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    head:SetPoint("TOPLEFT", page, "TOPLEFT", L - 4, y)
-    head:SetTextColor(ACCENT[1], ACCENT[2], ACCENT[3])
-    y = y - 18
+    y = y - 56
     local rows = {}
     for i = 1, ROWS do
         local r = CreateFrame("Frame", nil, page)
@@ -1382,9 +1386,9 @@ function ns.BuildRebuffSettings()
         r.alt = FlatButton(r, "or...", 44, 18, function(self) ns.RebuffAltMenu(self, r.line, Refresh) end)
         r.alt:SetPoint("RIGHT", r.del, "LEFT", -4, 0)
         r.alt:SetScript("OnEnter", function(self)
-            Tip(self, "Either one", "All your class's buffs: tick the ones that count as this one (your armors: "
-                .. "Ice, Frost, Mage, Molten) – any of them up and it's fine. Untick one to take it out again. "
-                .. "Right-click the icon to pick which a click casts.")
+            Tip(self, "Either one", "Tick the buffs that count as this one, like your armors (Ice, Frost, Mage, Molten). "
+                .. "If any of them is up, the icon stays quiet. Untick one to take it out again.",
+                "Right-click the icon to pick which one a click casts.")
         end)
         r.alt:SetScript("OnLeave", GameTooltip_Hide)
         r.split = FlatButton(r, "split", 44, 18, function() ns.RebuffSplit(r.line); Refresh() end)
@@ -1394,16 +1398,16 @@ function ns.BuildRebuffSettings()
     end
     local empty = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     empty:SetPoint("TOPLEFT", page, "TOPLEFT", L + 2, y - 3)
-    empty:SetText("Nothing yet – add a buff above (its name as in your spellbook).")
+    empty:SetText("Nothing yet. Add a buff above, named as in your spellbook")
     y = y - ROWS * 22 - 10
     local help = page:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     help:SetPoint("TOPLEFT", page, "TOPLEFT", L, y)
     help:SetWidth(W)
     help:SetJustifyH("LEFT")
     help:SetSpacing(3)
-    help:SetText("|cffaaaaaaThe list is for this class (a mage's Ice Armor doesn't show on your warrior); spells you don't know "
-        .. "yet are left out. Your buffs can't be seen in a fight on Forever: the icons change when it's over.|r\n"
-        .. "|cff808080/wx rebuff – this page   ·   /wx rebuff <name> – add one|r")
+    help:SetText("|cffaaaaaaThe list is for this class, so a mage's Ice Armor doesn't show on your warrior. Spells you don't "
+        .. "know yet are left out. WoW Forever hides your buffs in a fight, so the icons catch up when it's over.|r\n"
+        .. "|cff808080/wx rebuff opens this page, and /wx rebuff <name> adds a buff|r")
     Refresh = function()
         for _, cb in ipairs(checks) do cb:SetChecked(cb.get()) end
         for _, fn in ipairs(paints) do fn() end
@@ -1422,7 +1426,7 @@ function ns.BuildRebuffSettings()
                 if wslot then   -- a weapon: the one it uses, and how many to pick from
                     local cur, opts = ns.RebuffPicked(line)
                     r.text:SetText((wslot == 17 and "Off hand: " or "Main hand: ") .. "|cffffd100" .. tostring(cur) .. "|r"
-                        .. (#opts > 1 and ("  |cff808080(" .. #opts .. " in your bags – v to pick)|r") or (#opts == 0 and "  |cff808080(none in your bags)|r" or "")))
+                        .. (#opts > 1 and ("  |cff808080" .. #opts .. " in your bags, click v to pick|r") or (#opts == 0 and "  |cff808080none in your bags|r" or "")))
                 else
                     r.text:SetText(line .. (cast and "" or "  |cff808080(not known)|r"))
                 end

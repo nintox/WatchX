@@ -68,8 +68,8 @@ check("To the middle" in str(ev('table.concat(CHATLINES, " ")')), "it says what 
 check(ev('NS.db.kbPoint') is None, "(the killing blow never moved: not saved)")
 # right-click one while unlocked: its name, Hide (back from the settings), Settings…
 ex('MENU = nil; local oM = NS.ShowMenu; NS.ShowMenu = function(a, title, items) MENU = { title = title, items = items } end; WatchXShield:GetScript("OnMouseUp")(WatchXShield, "RightButton")')
-check(ev('MENU and MENU.title') == "Shield" and "Center" in str(ev('MENU.items[1][1]')) and "Hide shield" in str(ev('MENU.items[2][1]')) and ev('MENU.items[3][1]') == "Settings…",
-      "unlocked, right-click the shield: 'Shield' – Center, Hide shield, Settings…")
+check(ev('MENU and MENU.title') == "Shield" and "Centre" in str(ev('MENU.items[1][1]')) and "Hide shield" in str(ev('MENU.items[2][1]')) and ev('MENU.items[3][1]') == "Settings…",
+      "unlocked, right-click the shield: 'Shield' – Centre, Hide shield, Settings…")
 # Center: its middle on the screen's – as high as it is
 y0 = ev('WatchXShield:GetTop()')
 ex('MENU.items[1][2]()')

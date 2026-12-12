@@ -1358,7 +1358,7 @@ function ns.AddProcBuff(text, target)
     table.insert(db().procCustom, { name = name, ids = ids, target = target or nil })
     if type(db().procOff) == "table" then db().procOff[name] = nil end
     watch = nil; Soon()
-    ns.Print("Class procs: " .. name .. " added – shown while it's " .. (target and "on your target." or "on you."))
+    ns.Print("Class procs: " .. name .. " added. It shows while it's " .. (target and "on your target." or "on you."))
     return true
 end
 function ns.RemoveProcBuff(name)
@@ -1450,8 +1450,8 @@ function ns.ProcsDemo()
     if ns.IsMoving() then ns.Print("Lock the bars first.") return end
     local names, seen = {}, {}
     for _, x in ipairs(Watch()) do if not seen[x.name] then seen[x.name] = true; names[#names + 1] = x.name end end
-    ns.Print("Class procs: " .. (On() and "on" or "|cffff6060off (Settings > Class procs)|r") .. " · watching: "
-        .. (#names > 0 and table.concat(names, ", ") or "nothing for your class yet (anything the game lights up itself still shows)"))
+    ns.Print("Class procs: " .. (On() and "on" or "|cffff6060off, switch them on in Settings > Procs & cooldowns|r") .. ". Watching "
+        .. (#names > 0 and table.concat(names, ", ") or "nothing for your class yet") .. ".")
     local PA = ns.ProcArt and ns.ProcArt.On()
     local _, rounds = Examples()
     if PA then   -- (the art: round them all, a place each – the side, outside, above – 4 s a round, counting down)
@@ -1608,7 +1608,7 @@ function ns.BuildProcSettings()
     title:SetText("Procs & cooldowns")
     local sub = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     sub:SetPoint("LEFT", title, "RIGHT", 10, -1)
-    sub:SetText("your class's procs and any buff you pick – where and how you like")
+    sub:SetText("Procs, buffs you pick and spells coming off cooldown, shown mid-screen")
     local y, refresh = -50, {}
     local host = page   -- (where the rows go: the page, or Cooldown ready's own part – last, under the list)
     local function heading(text)
@@ -1644,46 +1644,6 @@ function ns.BuildProcSettings()
     end
     local function key(k) return function() return db()[k] ~= false end, function(v) db()[k] = v end end
     local function val(k, def) return function() return db()[k] or def end, function(v) db()[k] = (v ~= def) and v or nil end end
-    heading("SHOW")
-    check("Class procs", "a glowing icon for each proc or buff that's up", function() return db().procs ~= false end,
-        function(v) db().procs = v; ns.Safe("procs", ns.ProcScan) end)
-    choice("Look", "the game's own patterns in the middle of the screen, as the game – or WatchX's icons",
-        { { "icons", "Icons" }, { "art", "The game's proc art" } },
-        function() return db().procLook == "art" and "art" or "icons" end, function(v) ns.ProcLookSet(v); if page.list then page.list() end end)
-    check("Glow round the icon", "a quiet gold light that breathes in and round it",
-        function() return db().procGlow ~= false end, function(v) db().procGlow = v; ns.ProcLayout() end)
-    check("Name beside the icon", "\"Fingers of Frost\" and what to press (Ice Lance) – off: just the icon",
-        function() return db().procText == true end, function(v) db().procText = v or nil; ns.ProcLayout() end)
-    check("In a fight too", "keep showing them during a fight – off: only out of a fight",
-        function() return ns.ProcSlotsOn() end, function(v) ns.ProcSlotsOn(v); ns.Safe("procs", ns.ProcScan) end)
-    check("Glowing action buttons", "an action button the game makes glow, here too – off to begin with: it lights up shields too",
-        function() return db().procGame == true end, function(v) db().procGame = v or nil end)
-    local test = Button(page, "Test", 80, 22, function() ns.ProcsDemo() end)
-    test:SetPoint("TOPLEFT", page, "TOPLEFT", L, y - 2)
-    local back = Button(page, "Put them back", 120, 22, function()
-        for s, S in ipairs(SPOTS) do
-            db()[(S.Where())] = nil
-            if frames[s] then LoadPoint(frames[s], S.Where()) end
-        end
-    end)
-    back:SetPoint("LEFT", test, "RIGHT", 8, 0)
-    local mv = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-    mv:SetPoint("LEFT", back, "RIGHT", 10, 0)
-    mv:SetText("move and size them: Unlock bars (top), the mouse wheel sizes")
-    y = y - 30
-    do   -- its sound (here, not with the Enemies list's)
-        local sb = ns.SoundRow(page, L + 4, 220, y, "proc", "Sound", "a proc comes up – Overpower, Clearcasting …")
-        refresh[#refresh + 1] = sb.Paint
-        y = y - 27
-    end
-    local snd = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-    snd:SetPoint("TOPLEFT", page, "TOPLEFT", L + 4, y)
-    snd:SetText("/wx procs – a test  ·  missing one of your class's? Tell us its name on WatchX's CurseForge page.")
-    y = y - 24
-    heading("PROC ICONS: HOW THEY LINE UP")
-    choice("Spot 1 grows", nil, GROW, val("procGrow", "down"))
-    choice("Spot 2 grows", "spot 2: for the ones you send there (below)", GROW, val("procGrow2", "center"))
-    choice("Order", nil, { { "last", "In turn (newest last)" }, { "first", "Newest first" } }, val("procOrder", "last"))
     -- a number you step yourself: – and +
     local function stepper(label, hint, key, def, step, lo, hi, unit)
         local lab = page:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
@@ -1711,26 +1671,70 @@ function ns.BuildProcSettings()
         refresh[#refresh + 1] = function() shown:SetText(get() .. unit) end
         y = y - 28
     end
-    stepper("Size", "28 – 96", "procSize", 52, 4, 28, 96, " px")
-    stepper("Proc art size", "the game's proc art: 100 % is the game's own size", "procArtSize", 100, 10, 50, 200, " %")
-    stepper("Proc art distance", "the game's proc art: further out from the middle (0: where the game has them)", "procArtGap", 0, 5, -60, 160, " px")
-    stepper("Space between", "how close – below 0 their edges overlap; the examples show it while this page is open",
-        "procGap", 8, 2, -8, 80, " px")
-    choice("Time left", "on each icon – the game counts it down, in a fight too; the proc art empties toward its middle as it runs out",
+    heading("SHOW")
+    check("Class procs", "Shows it mid-screen when one of your class's procs comes up (Overpower, Clearcasting)", function() return db().procs ~= false end,
+        function(v) db().procs = v; ns.Safe("procs", ns.ProcScan) end)
+    choice("Look", "Icons, or the game's own patterns mid-screen",
+        { { "icons", "Icons" }, { "art", "The game's proc art" } },
+        function() return db().procLook == "art" and "art" or "icons" end, function(v) ns.ProcLookSet(v); if page.list then page.list() end end)
+    check("In a fight too", "Keeps them showing while you fight. Off, most only show out of a fight",
+        function() return ns.ProcSlotsOn() end, function(v) ns.ProcSlotsOn(v); ns.Safe("procs", ns.ProcScan) end)
+    check("Glowing action buttons", "A spell the game makes glow on your action bars shows here too",
+        function() return db().procGame == true end, function(v) db().procGame = v or nil end)
+    do   -- its sound (here, not with the Enemies list's)
+        local sb = ns.SoundRow(page, L + 4, 220, y, "proc", "Sound", "Plays when a proc or buff comes up")
+        refresh[#refresh + 1] = sb.Paint
+        y = y - 27
+    end
+    local test = Button(page, "Test", 80, 22, function() ns.ProcsDemo() end)
+    test:SetPoint("TOPLEFT", page, "TOPLEFT", L, y - 2)
+    test:SetScript("OnEnter", function(self) K.Tip(self, "Test", "Shows a few of your procs for a moment (/wx procs)") end)
+    test:SetScript("OnLeave", GameTooltip_Hide)
+    local back = Button(page, "Put them back", 120, 22, function()
+        for s, S in ipairs(SPOTS) do
+            db()[(S.Where())] = nil
+            if frames[s] then LoadPoint(frames[s], S.Where()) end
+        end
+    end)
+    back:SetPoint("LEFT", test, "RIGHT", 8, 0)
+    back:SetScript("OnEnter", function(self) K.Tip(self, "Put them back", "Moves every proc spot back to where it started") end)
+    back:SetScript("OnLeave", GameTooltip_Hide)
+    local mv = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    mv:SetPoint("LEFT", back, "RIGHT", 10, 0)
+    mv:SetText("Move them with Unlock bars, and scroll on one to resize it")
+    y = y - 30
+    local snd = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    snd:SetPoint("TOPLEFT", page, "TOPLEFT", L + 4, y)
+    snd:SetText("Missing a proc of your class? Tell us its name on WatchX's CurseForge page")
+    y = y - 24
+    heading("LOOK")
+    check("Glow round the icon", "A soft gold light that pulses on and around it",
+        function() return db().procGlow ~= false end, function(v) db().procGlow = v; ns.ProcLayout() end)
+    check("Name under the icon", "Its name, and what to press with it (Ice Lance)",
+        function() return db().procText == true end, function(v) db().procText = v or nil; ns.ProcLayout() end)
+    stepper("Size", "28 to 96, default 52", "procSize", 52, 4, 28, 96, " px")
+    stepper("Proc art size", "50 to 200%. 100% is the game's own size", "procArtSize", 100, 10, 50, 200, " %")
+    stepper("Proc art distance", "Further from the middle. 0 is where the game puts them", "procArtGap", 0, 5, -60, 160, " px")
+    choice("Time left", "On each icon. Proc art drains toward its middle",
         { { "num", "Seconds" }, { "sweep", "A dark sweep" }, { "both", "Both" }, { "off", "Off" } }, TimeMode,
         function(v) db().procTime = (v ~= "num") and v or nil; ns.ProcLayout() end)
     choice("Opacity", nil, { { 1, "Full" }, { 0.85, "A little faded" }, { 0.7, "Faded" }, { 0.55, "Very faded" } }, val("procAlpha", 0.85))
-    check("One at a time", "just the newest in each spot – the next shows when it's gone",
+    heading("PROC ICONS: HOW THEY LINE UP")
+    choice("Spot 1 grows", "Where your procs go first", GROW, val("procGrow", "down"))
+    choice("Spot 2 grows", "For the ones you send to spot 2 below", GROW, val("procGrow2", "center"))
+    choice("Order", nil, { { "last", "In turn (newest last)" }, { "first", "Newest first" } }, val("procOrder", "last"))
+    stepper("Space between", "-8 to 80, default 8. Below 0 their edges overlap", "procGap", 8, 2, -8, 80, " px")
+    check("One at a time", "Only the newest in each spot. The next shows when it's gone",
         function() return db().procOne == true end, function(v) db().procOne = v or nil; ns.ProcLayout() end)
     heading("BUFFS & PROCS")
     local list   -- (the rows: last on the page, it grows when you add one)
-    check("Buffs & procs", "your own buffs, your gear's procs and your race's own as icons in a place of their own – with the game's proc art too; move it: Unlock bars",
+    check("Buffs & procs", "Your own buffs, gear procs and racial in a spot of their own, as icons even with proc art. Off, they go with your class procs",
         function() return SPOTS.BuffsOn() end,
         function(v) if v then db().procBuffs = nil else db().procBuffs = false end; ns.ProcRewatch(); ns.ProcLayout(); if list then list() end end)
-    check("Your gear's procs", "a trinket you wear lighting up – Mark of the Chosen … – the buff of one you press, and your weapon's: its Chance on hit: (Felstriker …) and its enchant's (Crusader's Holy Strength) – without adding them yourself",
+    check("Your gear's procs", "Buffs from the trinkets and weapons you wear, and from enchants like Crusader. No need to add them",
         function() return db().procGearOn ~= false end,
         function(v) if v then db().procGearOn = nil else db().procGearOn = false end; ns.ProcRewatch(); C_Timer.After(0.05, function() if list then list() end end) end)
-    check("Your race's own", "Blood Fury, Berserking, Stoneform … – the one your race has, while it's on you",
+    check("Your race's own", "Your racial (Blood Fury, Berserking, Stoneform) while it's on you",
         function() return db().procRaceOn ~= false end,
         function(v) if v then db().procRaceOn = nil else db().procRaceOn = false end; ns.ProcRewatch(); C_Timer.After(0.05, function() if list then list() end end) end)
     choice("Buffs & procs grow", nil, GROW, val("procGrow3", "left"))
@@ -1764,9 +1768,9 @@ function ns.BuildProcSettings()
     note:SetPoint("TOPLEFT", page, "TOPLEFT", L + 4, y)
     note:SetWidth(600)
     note:SetJustifyH("LEFT")
-    note:SetText("Its name or spell ID, e.g. |cffffd100Power Word: Shield|r, |cffffd100Bloodlust|r or |cffffd100Hunter's Mark|r "
-        .. "(on my target) – or |cffffd100Suggestions|r: your racial, your trinkets' and weapons' procs, Crusader, potions. "
-        .. "Have it on you once out of a fight and WatchX knows it in a fight too.")
+    note:SetText("A buff's name or spell ID, like |cffffd100Bloodlust|r, or |cffffd100Hunter's Mark|r on your target. "
+        .. "|cffffd100Suggestions|r has your racial, gear procs, enchants and potions. "
+        .. "Once WatchX has seen it out of a fight, it finds it in fights too.")
     y = y - 30
     -- Cooldown ready: a part of its own, last on the page – under the list (it grows when you add a buff)
     local cdBox = CreateFrame("Frame", nil, page)
@@ -1776,27 +1780,27 @@ function ns.BuildProcSettings()
         local keepY = y
         host, y = cdBox, 0
         heading("COOLDOWN READY")
-        check("Cooldown ready", "a cooldown of yours back: its icon mid-screen, growing in and fading",
+        check("Cooldown ready", "When one of your spells is off cooldown, its icon pops up mid-screen and fades",
             function() return db().cdPulse ~= false end, function(v) db().cdPulse = v; if ns.RefreshCdPulse then ns.RefreshCdPulse() end end)
         check("Its name under it", nil, function() return db().cdPulseName ~= false end,
             function(v) db().cdPulseName = v; if ns.RefreshCdPulse then ns.RefreshCdPulse() end end)
         check("A sound with it", nil, function() return db().cdPulseSound == true end, function(v) db().cdPulseSound = v end)
-        check("A frame round it", "WoW Forever's gold edge – off: just the icon, its light and halo",
+        check("A frame round it", "A gold edge like WoW Forever's frames. Off, just the icon and its glow",
             function() return db().cdPulseFrame == true end, function(v) db().cdPulseFrame = v; if ns.RefreshCdPulse then ns.RefreshCdPulse() end end)
-        choice("Its size", "or the wheel over it, unlocked", { { 40, "Small (40)" }, { 56, "Medium (56)" }, { 72, "Big (72)" }, { 96, "Huge (96)" } },
+        choice("Its size", "Or scroll on it in Unlock bars", { { 40, "Small (40)" }, { 56, "Medium (56)" }, { 72, "Big (72)" }, { 96, "Huge (96)" } },
             function() return ns.CdPulseSize() end, function(v) db().cdPulseSize = v; if ns.RefreshCdPulse then ns.RefreshCdPulse() end end)
-        choice("It stays", "before it fades", { { 0, "No time" }, { 0.45, "A moment (0.5 s)" }, { 1, "1 s" }, { 2, "2 s" }, { 3, "3 s" } },
+        choice("It stays", "Before it starts to fade", { { 0, "No time" }, { 0.45, "A moment (0.5 s)" }, { 1, "1 s" }, { 2, "2 s" }, { 3, "3 s" } },
             function() return ns.CdPulseHold() end, function(v) db().cdPulseHold = (v ~= 0.45) and v or nil; if ns.RefreshCdPulse then ns.RefreshCdPulse() end end)
-        choice("Fade-out time", "how long it takes to fade away", { { 0.3, "0.3 s" }, { 0.6, "0.6 s" }, { 1, "1 s" }, { 1.5, "1.5 s" }, { 2.5, "2.5 s" } },
+        choice("Fade-out time", "Default 0.6 s", { { 0.3, "0.3 s" }, { 0.6, "0.6 s" }, { 1, "1 s" }, { 1.5, "1.5 s" }, { 2.5, "2.5 s" } },
             function() return ns.CdPulseFade() end, function(v) db().cdPulseFade = (v ~= 0.6) and v or nil; if ns.RefreshCdPulse then ns.RefreshCdPulse() end end)
-        choice("Cooldowns from", "shorter ones aren't shown", { { 3, "3 s" }, { 5, "5 s" }, { 10, "10 s" }, { 20, "20 s" }, { 30, "30 s" } },
+        choice("Cooldowns from", "Shorter cooldowns are left out. Default 5 s", { { 3, "3 s" }, { 5, "5 s" }, { 10, "10 s" }, { 20, "20 s" }, { 30, "30 s" } },
             function() return tonumber(db().cdPulseMin) or 5 end, function(v) db().cdPulseMin = v end)
         do
             local t = Button(host, "Test", 80, 22, function() ns.CdPulseDemo() end)
             t:SetPoint("TOPLEFT", host, "TOPLEFT", L, y)
             local h = host:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
             h:SetPoint("LEFT", t, "RIGHT", 10, 0)
-            h:SetText("/wx pulse  ·  Unlock bars (top) to move it")
+            h:SetText("Shows three for a moment (/wx pulse). Move it with Unlock bars")
             y = y - 32
         end
         cdH = -y
@@ -1849,10 +1853,10 @@ function ns.BuildProcSettings()
                 r.cb:ClearAllPoints(); r.cb:SetPoint("TOPLEFT", page, "TOPLEFT", L - 4, ry + 2)
                 r.spot:ClearAllPoints(); r.spot:SetPoint("TOPLEFT", page, "TOPLEFT", L + 440, ry)
                 r.icon:SetTexture((w.ids and EntryIcon(w)) or Icon(w.icon or nm) or "Interface\\Icons\\INV_Misc_QuestionMark")
-                local hint = w.own and ("your own – " .. (w.own.target and "on your target" or "on you"))
-                    or (w.gear and ((w.gear == "race" and "your race's" or w.gear == "weapon" and "your weapon's" or "your trinket's") .. " – by itself"))
-                    or (w.aura and "on your target" or w.reactive and "usable only now" or "a buff")
-                r.name:SetText(nm .. "  |cff808080" .. hint .. (w.press and (" » " .. w.press) or "") .. "|r")
+                local hint = w.own and ("added by you, " .. (w.own.target and "on your target" or "on you"))
+                    or (w.gear and (w.gear == "race" and "your race's own" or w.gear == "weapon" and "your weapon's proc" or "your trinket's proc"))
+                    or (w.aura and "on your target" or w.reactive and "when you can use it" or "a buff on you")
+                r.name:SetText(nm .. "  |cff808080" .. hint .. (w.press and (", press " .. w.press) or "") .. "|r")
                 r.cb:SetChecked(not (type(db().procOff) == "table" and db().procOff[nm]))
                 r.cb:SetScript("OnClick", function(self)
                     db().procOff = type(db().procOff) == "table" and db().procOff or {}
@@ -1894,8 +1898,7 @@ function ns.BuildProcSettings()
         if n == 0 then n = 1 end
         page.noneText = page.noneText or page:CreateFontString(nil, "OVERLAY", "GameFontDisable")
         page.noneText:SetPoint("TOPLEFT", page, "TOPLEFT", L, top)
-        page.noneText:SetText("None for your " .. tostring(cls or "class"):lower() .. " yet – add your own above; the ones "
-            .. "the game lights up itself still show.")
+        page.noneText:SetText("None for your " .. tostring(cls or "class"):lower() .. " yet. Add your own above")
         page.noneText:SetShown(not next(seen))
         local bottom = top - n * 28 - 18
         cdBox:ClearAllPoints()

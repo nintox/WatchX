@@ -123,7 +123,7 @@ check(ev('WatchXComprehend:IsShown()') is not None, "no tooltip data from the ga
 ui = ui_source()
 check('module("Right-click lockboxes (rogue)"' in ui and 'Tick("Right-click lockboxes"' in ui and '{ "Rogues: right-click a lockbox"' in ui
       and "**Lockboxes**" in open("../README.md", encoding="utf-8").read(), "lockboxes: Settings, the setup guide, What's new, README")
-check('module("Purple scrolls in your bags"' in ui and 'Tick("…purple in your bags"' in ui and '{ "Scrolls in purple"' in ui
+check('module("Purple scrolls in your bags"' in ui and 'Tick("Purple scrolls in your bags"' in ui and '{ "Scrolls in purple"' in ui
       and "marked purple" in open("../README.md", encoding="utf-8").read(), "Settings, the setup guide, What's new, README")
 
 errs = errors(ev)

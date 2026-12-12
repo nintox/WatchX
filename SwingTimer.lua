@@ -209,7 +209,7 @@ local function Build()
         if button == "LeftButton" then if ns.MoveClicked(self) then ns.OpenSwingSettings() end return end
         if button ~= "RightButton" then return end
         ns.ShowMenu(self, "Swing & wand timer", {
-            { "Center  |cff9d9282(left – right; as high as it is)|r", function() ns.CenterOne(self) end },
+            { "Centre on screen  |cff9d9282(same height)|r", function() ns.CenterOne(self) end },
             { SwingOn() and "Hide the swing bar" or "Show the swing bar", function() db().swingTimer = not SwingOn(); ns.RefreshSwing() end },
             { WandOn() and "Hide the wand bar" or "Show the wand bar", function() db().wandTimer = not WandOn(); ns.RefreshSwing() end },
             { "Settings…", function() ns.OpenSwingSettings() end },
@@ -685,7 +685,7 @@ function ns.BuildSwingSettings()
     title:SetText("Swing & wand timer")
     local sub = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     sub:SetPoint("LEFT", title, "RIGHT", 10, -1)
-    sub:SetText("your next melee swing and wand shot, mid-screen  ·  the bars show here while this page is open")
+    sub:SetText("Your next melee swing and wand shot. While they're on, this page shows a preview")
     local y, refresh = -50, {}
     local function changed() ns.RefreshSwing(); for _, fn in ipairs(refresh) do fn() end end
     local function heading(text)
@@ -747,7 +747,7 @@ function ns.BuildSwingSettings()
         hl:SetAllPoints()
         hl:SetColorTexture(1, 1, 1, 0.2)
         b:SetScript("OnClick", function() Pick(key) end)
-        b:SetScript("OnEnter", function(self) Tip(self, label, "Click: pick its colour") end)
+        b:SetScript("OnEnter", function(self) Tip(self, label, "Click to pick a colour") end)
         b:SetScript("OnLeave", GameTooltip_Hide)
         local lab = page:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
         lab:SetPoint("TOPLEFT", page, "TOPLEFT", x + 4, y - 2)
@@ -755,16 +755,16 @@ function ns.BuildSwingSettings()
         refresh[#refresh + 1] = function() local c = Color(key); fill:SetColorTexture(c[1], c[2], c[3], 1) end
     end
 
-    heading("BARS")
-    check("Swing timer", "your melee swings – one bar with a two-hander", "swingTimer", true)
-    check("Off-hand bar", "a weapon in each hand: a second bar for the off hand", "swingOffhand", true)
-    check("Wand timer", "your next wand shot (a hunter: Auto Shot) on a bar of its own  ·  or in the cast bar: the Cast bar page", "wandTimer", true)
-    check("Hide the game's own swing bar", "while WatchX's is on – put back when you switch WatchX's off", "swingHideBlizz", true)
+    heading("SHOW")
+    check("Swing timer", "A bar for your next melee swing", "swingTimer", true)
+    check("Off-hand bar", "A second bar for the off hand when you dual-wield", "swingOffhand", true)
+    check("Wand timer", "Your next wand shot (or Auto Shot) on its own bar. Or turn on Wand shots on the Cast bar page", "wandTimer", true)
+    check("Hide the game's swing bar", "Only while WatchX's swing or wand bars are on. Turn them off and the game's comes back", "swingHideBlizz", true)
+    heading("ON THE BARS")
+    check("Names on the bars", "Swing, Main hand, Off hand or Wand on each bar", "swingNames", true)
+    check("Seconds left on the bars", nil, "swingTime", true)
     heading("LOOK")
     refresh[#refresh + 1] = ns.BarFontRow(page, L + 4, CTRL, y); y = y - 27   -- (one font for all the bars)
-    check("Names on the bars", "Swing / Main hand / Off hand / Wand", "swingNames", true)
-    check("Seconds left on the bars", nil, "swingTime", true)
-    check("Flat colour", "off: the game's shiny bar", "swingFlat", false)
     do
         local NAMES = { gold = "Gold", thin = "Thin", none = "None" }
         local lab = page:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
@@ -775,23 +775,26 @@ function ns.BuildSwingSettings()
         ns.PickButton(b, "Frame", { { "gold", NAMES.gold }, { "thin", NAMES.thin }, { "none", NAMES.none } }, FrameStyle, function(v) db().swingFrame = v; changed() end)
         local h = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
         h:SetPoint("LEFT", b, "RIGHT", 10, 0)
-        h:SetText("the edge round the bars")
+        h:SetText("The edge round the bars")
         refresh[#refresh + 1] = function() b.Paint() end
         y = y - 27
     end
-    stepper("Width", "normal 220", "swingWidth", 220, 20, 100, 400, function(v) return tostring(math.floor(v)) end)
-    stepper("Height", "normal 14", "swingHeight", 14, 2, 8, 30, function(v) return tostring(math.floor(v)) end)
-    stepper("Size", "or the wheel over it, unlocked", "swingScale", 1, 0.1, 0.6, 3, function(v) return Pct(v) end)
-    heading("COLOURS")
+    check("Flat colour", "A plain fill instead of the game's shiny bar", "swingFlat", false)
     swatch("Main hand", "mh", L); swatch("Off hand", "oh", L + 200); y = y - 26
     swatch("Wand", "Wand", L); swatch("Auto Shot", "Auto Shot", L + 200); y = y - 30
     local reset = Button(page, "Normal colours", 130, 22, function() db().swingColors = nil; changed() end)
     reset:SetPoint("TOPLEFT", page, "TOPLEFT", L, y)
+    y = y - 30
+    heading("SIZE")
+    stepper("Width", "100 to 400", "swingWidth", 220, 20, 100, 400, function(v) return tostring(math.floor(v)) end)
+    stepper("Height", "8 to 30", "swingHeight", 14, 2, 8, 30, function(v) return tostring(math.floor(v)) end)
+    stepper("Size", "Or scroll on it while bars are unlocked", "swingScale", 1, 0.1, 0.6, 3, function(v) return Pct(v) end)
+    y = y - 6
     local test = Button(page, "Test", 80, 22, function() ns.SwingDemo() end)
-    test:SetPoint("LEFT", reset, "RIGHT", 8, 0)
+    test:SetPoint("TOPLEFT", page, "TOPLEFT", L, y)
     local th = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     th:SetPoint("LEFT", test, "RIGHT", 10, 0)
-    th:SetText("12 s of swings and wand shots  ·  Unlock bars (top) to move it")
+    th:SetText("Plays 12 seconds of swings and wand shots. Move them with Unlock bars at the top")
     y = y - 40
     local help = page:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
     help:SetPoint("TOPLEFT", page, "TOPLEFT", L, y)
@@ -800,10 +803,11 @@ function ns.BuildSwingSettings()
     help:SetSpacing(4)
     help:SetText(table.concat({
         "|cffffd100HOW IT KNOWS|r",
-        "WoW Forever tells addons when each of your swings and shots goes and how long the next one takes "
-            .. "(haste, parries and all) – the bars run on that, exact. The game's own swing bar shows the same: "
-            .. "WatchX hides it while its bars are on (switch it off above to keep both).",
-        "|cff808080/wx swing – a test  ·  /wx swing why – what the game told it lately|r",
+        "WoW Forever tells addons when each of your swings and shots goes off and how long the next one takes, "
+            .. "with haste and parries counted. The bars run on that, so they're exact. The game's own swing bar "
+            .. "shows the same thing, so WatchX hides it while its bars are on. Turn off Hide the game's swing bar "
+            .. "above to keep both.",
+        "|cff808080/wx swing plays a test. /wx swing why shows what the game reported lately.|r",
     }, "\n"))
     page:SetScript("OnShow", function() for _, fn in ipairs(refresh) do fn() end; ns.SwingPreview(true) end)
     page:SetScript("OnHide", function() ns.SwingPreview(false) end)
@@ -822,7 +826,7 @@ function ns.SwingDemo()
     StartSwing()
     Shot("Wand")
     local shots = C_Timer.NewTicker(1.6, function() if demo and demo.token == token then Shot("Wand") end end)
-    ns.Print("Swing & wand timer: a 12 s test – main hand 2.6 s, off hand 1.9 s, wand 1.6 s. Unlock bars to move it.")
+    ns.Print("Swing & wand timer: a 12 s test with main hand 2.6 s, off hand 1.9 s and wand 1.6 s. Use Unlock bars to move it.")
     C_Timer.After(12, function()
         shots:Cancel()
         if not (demo and demo.token == token) then return end

@@ -183,7 +183,7 @@ local function Build()
     title:SetText("Export / import")
     local sub = win:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     sub:SetPoint("LEFT", title, "RIGHT", 10, -1)
-    sub:SetText("all your characters – keep it in a text file, or move it to another PC")
+    sub:SetText("All your characters. Keep it in a text file or move it to another PC")
     local x = Button(win, "x", 22, 22, function() win:Hide() end)
     x:SetPoint("TOPRIGHT", -8, -8)
     win.opts = { settings = true, enemies = true, secrets = false }

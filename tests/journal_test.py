@@ -242,11 +242,11 @@ ex('go(false); NS.db.journalRuns = nil')
 ex('NS.OpenWindow("journal")')
 check(ev('NS.SettingsShown()') == "journal" and ev('WatchXJournalOptions:IsShown()'), "Settings > Journal: its page")
 labels = [str(f.GetText(f)) for f in ev('(function() local t = {} for _, f in ipairs(FRAMES) do if f.__kind == "FontString" and type(f.__text) == "string" then t[#t + 1] = f end end return t end)()').values()]
-for want in ("Dungeon journal", "…how many this hour, as you go in", "…what a run brought, as you leave", "Gold ledger"):
+for want in ("Dungeon journal", "…dungeons this hour", "…run summary", "Gold ledger"):
     check(want in labels, "…a switch: " + want)
 check(ev('(function() for _, e in ipairs(NS.TITLE_BTNS) do if e.key == "journal" then return true end end end)()'), "a button for it in the Enemies list's title, to pick")
 src = ui_source()
-check('Tick("Journal: dungeons and gold"' in src, "a tick in the setup guide")
+check('Tick("Dungeon and gold journal"' in src, "a tick in the setup guide")
 check('{ "Journal: your dungeon runs",' in src and '{ "Journal: every copper in and out",' in src, "…and What's new")
 
 errs = errors(ev)

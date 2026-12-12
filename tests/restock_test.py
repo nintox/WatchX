@@ -190,7 +190,7 @@ check(ev('WatchXRestockOptions.ask:GetChecked()') is True, "…Ask first: on")
 ex('WatchXRestockOptions.maxPlus:GetScript("OnClick")(WatchXRestockOptions.maxPlus)')
 check(ev('NS.db.restockMax') == 25, "…+: 25g")
 ex('CLS, LVL = "ROGUE", 30; NS.Restock.Paint()')
-check(shown_text("Instant Poison II") and shown_text("level 28 · 3 Dust of Decay, 1 Leaded Vial"),
+check(shown_text("Instant Poison II") and shown_text("level 28, 3 Dust of Decay, 1 Leaded Vial"),
       "a rogue's page: the rank it's made with (Instant Poison II), its level and reagents")
 ex('CLS, LVL = "MAGE", 45; HAVE = { [17031] = 1, [17020] = 3 }; NS.Restock.Paint()')
 check(shown_text("|cff999999you have 3|r") and shown_text("|cff99999920|r"), "the page: Arcane Powder at 45 – not bought yet, all grey")

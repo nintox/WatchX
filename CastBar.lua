@@ -185,7 +185,7 @@ local function Build()
         if button == "LeftButton" then if ns.MoveClicked(self) then ns.OpenCastSettings() end return end
         if button ~= "RightButton" then return end
         ns.ShowMenu(self, "Cast bar", {
-            { "Center  |cff9d9282(left – right; as high as it is)|r", function() ns.CenterOne(self) end },
+            { "Centre on screen  |cff9d9282(same height)|r", function() ns.CenterOne(self) end },
             { (IconWhere() == "inside" and ns.PICK_TICK or ns.PICK_NONE) .. "Icon in the bar", function() db().castIconWhere, db().castIconShow = "inside", nil; ns.RefreshCast() end },
             { (IconWhere() == "beside" and ns.PICK_TICK or ns.PICK_NONE) .. "Icon beside the bar", function() db().castIconWhere, db().castIconShow = "beside", nil; ns.RefreshCast() end },
             { (IconWhere() == "none" and ns.PICK_TICK or ns.PICK_NONE) .. "No icon", function() db().castIconWhere, db().castIconShow = "none", nil; ns.RefreshCast() end },
@@ -850,7 +850,7 @@ function ns.CastMove(on)
 end
 -- /wx cast: a made-up 2.5 s cast with 120 ms of latency, then a 3 s channel, then one interrupted
 function ns.CastDemo()
-    if not On() then ns.Print("The cast bar is off – Settings > Cast bar (or the WatchX page) switches it on.") return end
+    if not On() then ns.Print("The cast bar is off. Turn it on in Settings > Cast bar.") return end
     if ns.IsMoving() then ns.StopMove() end
     Build(); Look()
     box.example = nil
@@ -876,8 +876,8 @@ function ns.CastDemo()
             end)
         end)
     end)
-    ns.Print("Cast bar: a test – a 2.5 s cast (the red: 120 ms of latency), a 3 s channel, then one interrupted"
-        .. (ns.CastWandOn() and ", and two wand shots" or "") .. ". Unlock bars to move it.")
+    ns.Print("Cast bar: a test with a 2.5 s cast (the red end is 120 ms of latency), a 3 s channel and an interrupted cast"
+        .. (ns.CastWandOn() and ", then two wand shots" or "") .. ". Use Unlock bars to move it.")
 end
 
 -- Settings > WatchX > Cast bar
@@ -891,7 +891,7 @@ function ns.BuildCastSettings()
     title:SetText("Cast bar")
     local sub = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     sub:SetPoint("LEFT", title, "RIGHT", 10, -1)
-    sub:SetText("your casts: icon, name, time and latency  ·  it shows here while this page is open")
+    sub:SetText("Your own casts and channels, with latency. While it's on, this page shows a preview")
     local y, refresh = -50, {}
     local function changed() ns.RefreshCast(); for _, fn in ipairs(refresh) do fn() end end
     local function heading(text)
@@ -931,11 +931,11 @@ function ns.BuildCastSettings()
         refresh[#refresh + 1] = function() val:SetText(fmt(get())) end
         y = y - 27
     end
-    heading("CAST BAR")
-    check("Cast bar", "your own casts and channels, mid-screen", "castBar", false)
-    check("Hide the game's cast bar", "while WatchX's is on – back when you switch it off", "castHideBlizz", true)
-    check("Red when out of range", "your target out of the spell's reach while you cast at it: red over the bar and its icon", "castRange", true)
-    check("Wand shots", "the cast bar times your wand shots too, in their own colour (a hunter: Auto Shot) – the wand's own bar off meanwhile", "castWand", false)
+    heading("SHOW")
+    check("Cast bar", "Your own casts and channels on a bar of their own", "castBar", false)
+    check("Hide the game's cast bar", "Only while WatchX's cast bar is on. Turn it off and the game's comes back", "castHideBlizz", true)
+    check("Red when out of range", "The bar and its icon turn red when your target is out of the spell's range", "castRange", true)
+    check("Wand shots", "Your wand shots (or Auto Shot) fill this bar in their own colour, in place of the wand timer's bar", "castWand", false)
         :SetScript("OnClick", function(self) ns.SetCastWand(self:GetChecked() and true or false); changed() end)
     heading("ON THE BAR")
     do   -- the icon: in the bar, beside it, or none
@@ -948,16 +948,16 @@ function ns.BuildCastSettings()
             function(v) db().castIconWhere, db().castIconShow = v, nil; changed() end)
         local ih = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
         ih:SetPoint("LEFT", b, "RIGHT", 10, 0)
-        ih:SetText("the spell's icon – at the bar's left end, or beside it (its size: below)")
+        ih:SetText("The spell's icon, inside the bar or beside it")
         refresh[#refresh + 1] = function() b.Paint() end
         y = y - 27
     end
     check("Spell name", nil, "castName", true)
-    check("Time", "what's left", "castTime", true)
-    check("Total time too", "\"1.2 / 2.5\"", "castTotal", true)
-    check("Channel ticks", "a notch where each tick lands – Blizzard, Drain Life, Arcane Missiles, Mind Flay …  ·  /wx cast shows one", "castTicks", true)
-    check("Latency", "a red end on the bar: your latency – start your next cast when the fill reaches it", "castLag", true)
-    check("Latency in ms", "under the bar", "castLagText", false)
+    check("Time", "Seconds left in the cast", "castTime", true)
+    check("Total time too", "Adds the full cast time, like 1.2 / 2.5", "castTotal", true)
+    check("Channel ticks", "Marks where each tick lands on channels like Blizzard, Drain Life and Mind Flay", "castTicks", true)
+    check("Latency", "A red end on the bar. Start your next cast when the fill reaches it", "castLag", true)
+    check("Latency in ms", "The milliseconds under the bar. Needs Latency on", "castLagText", false)
     heading("LOOK")
     refresh[#refresh + 1] = ns.BarFontRow(page, L + 4, CTRL, y); y = y - 27   -- (one font for all the bars)
     local function cycle(label, key, names, order, get, hint)
@@ -976,11 +976,11 @@ function ns.BuildCastSettings()
         y = y - 27
     end
     cycle("Frame", "castFrame", { gold = "Gold", thin = "Thin", none = "None" }, { "gold", "thin", "none" }, FrameStyle,
-        "the edge round the bar")
+        "The edge round the bar")
+    stepper("Background", "Set to 0% for no background", "castBg", 0.9, 0.1, 0, 1, function(v) return Pct(v) end)
+    stepper("Opacity", "100% is solid, lower is see-through", "castAlpha", 1, 0.1, 0.1, 1, function(v) return Pct(v) end)
     cycle("Style", "castFX", STYLE_NAMES, STYLES, Style,
-        "how the bar looks – Blizzard: the game's new cast bar")
-    stepper("Background", "the dark box behind the bar – 0%: none", "castBg", 0.9, 0.1, 0, 1, function(v) return Pct(v) end)
-    stepper("Opacity", "100%: solid · lower: see-through", "castAlpha", 1, 0.1, 0.1, 1, function(v) return Pct(v) end)
+        "Blizzard looks like the game's own cast bar")
     -- the colours: a swatch each to click (the game's colour picker)
     local function swatch(label, key, x)
         local b = CreateFrame("Button", nil, page)
@@ -1001,7 +1001,7 @@ function ns.BuildCastSettings()
                 changed()
             end)
         end)
-        b:SetScript("OnEnter", function(self) Tip(self, label, "Click: pick its colour") end)
+        b:SetScript("OnEnter", function(self) Tip(self, label, "Click to pick a colour") end)
         b:SetScript("OnLeave", GameTooltip_Hide)
         local lab = page:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
         lab:SetPoint("TOPLEFT", page, "TOPLEFT", x + 4, y - 2)
@@ -1012,18 +1012,21 @@ function ns.BuildCastSettings()
     swatch("Wand", "wand", L + 480); y = y - 26
     local normal = Button(page, "Normal colours", 130, 22, function() db().castColors = nil; changed() end)
     normal:SetPoint("TOPLEFT", page, "TOPLEFT", L, y)
+    local nh = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    nh:SetPoint("LEFT", normal, "RIGHT", 10, 0)
+    nh:SetText("The Blizzard style and effects like Ember have their own cast colours")
     y = y - 30
     heading("SIZE")
-    stepper("Icon size", "beside the bar: 0 – 64 · in the bar: as tall as it", "castIcon", 24, 2, 0, 64, function(v) return tostring(math.floor(v)) end)
-    stepper("Width", "120 – 500", "castWidth", 240, 20, 120, 500, function(v) return tostring(math.floor(v)) end)
-    stepper("Height", "12 – 40", "castHeight", 20, 2, 12, 40, function(v) return tostring(math.floor(v)) end)
-    stepper("Size", "or the wheel over it, unlocked", "castScale", 1, 0.1, 0.6, 3, function(v) return Pct(v) end)
+    stepper("Width", "120 to 500", "castWidth", 240, 20, 120, 500, function(v) return tostring(math.floor(v)) end)
+    stepper("Height", "12 to 40", "castHeight", 20, 2, 12, 40, function(v) return tostring(math.floor(v)) end)
+    stepper("Size", "Or scroll on it while bars are unlocked", "castScale", 1, 0.1, 0.6, 3, function(v) return Pct(v) end)
+    stepper("Icon size", "With the icon beside the bar, 0 to 64", "castIcon", 24, 2, 0, 64, function(v) return tostring(math.floor(v)) end)
     y = y - 6
     local test = Button(page, "Test", 80, 22, function() ns.CastDemo() end)
     test:SetPoint("TOPLEFT", page, "TOPLEFT", L, y)
     local th = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     th:SetPoint("LEFT", test, "RIGHT", 10, 0)
-    th:SetText("a cast, a channel, one interrupted (and wand shots)  ·  /wx cast  ·  Unlock bars (top) to move it")
+    th:SetText("Plays a cast, a channel and an interrupted cast. Move it with Unlock bars at the top")
     y = y - 34
     page:SetScript("OnShow", function() for _, fn in ipairs(refresh) do fn() end; ns.CastPreview(true) end)
     page:SetScript("OnHide", function() ns.CastPreview(false) end)

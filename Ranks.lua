@@ -372,15 +372,15 @@ local function Row(i)
     r.no = K.Button(r, "No", 52, 20, function() if r.e then No(r.e) end end)
     r.no:SetPoint("RIGHT", r, "RIGHT", 0, 0)
     r.no:SetScript("OnEnter", function(self)
-        K.Tip(self, "No – keep this rank", "For a rank you use on purpose. WatchX won't ask about it again on this character.",
-            "|cffaaaaaaSettings > Spell ranks lists the ones you kept – to be asked again.|r")
+        K.Tip(self, "No, keep this rank", "For a rank you use on purpose. WatchX won't ask about it again on this character.",
+            "|cffaaaaaaSettings > Spell ranks lists the ones you kept, so you can be asked again.|r")
     end)
     r.no:SetScript("OnLeave", GameTooltip_Hide)
     r.yes = K.Button(r, "Yes", 52, 20, function() if r.e then Yes(r.e) end end)
     r.yes:SetPoint("RIGHT", r.no, "LEFT", -6, 0)
     r.yes:SetScript("OnEnter", function(self)
-        K.Tip(self, "Yes – the new rank", "Puts " .. (r.e and RankText(r.e.newRank) or "the new rank") .. " on "
-            .. ((r.e and #r.e.slots > 1) and ("these " .. #r.e.slots .. " buttons") or "this button") .. " – same place, same key.")
+        K.Tip(self, "Yes, use the new rank", "Puts " .. (r.e and RankText(r.e.newRank) or "the new rank") .. " on "
+            .. ((r.e and #r.e.slots > 1) and ("these " .. #r.e.slots .. " buttons") or "this button") .. ", in the same place with the same key.")
     end)
     r.yes:SetScript("OnLeave", GameTooltip_Hide)
     r:EnableMouse(true)
@@ -612,10 +612,10 @@ function ns.BuildRankSettings()
     title:SetText("Spell ranks")
     local sub = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     sub:SetPoint("LEFT", title, "RIGHT", 10, -1)
-    sub:SetText("a new rank learned: put it on your action bars?")
+    sub:SetText("Put new spell ranks on your action bars")
     local y = -50
     local cb, _, rowH = ns.SwitchRow(page, L - 4, y + 2, "New spell ranks",
-        "after a trainer or a new rank: \"Frostbolt Rank 5 › Rank 6?\" – Yes or No (No is remembered)")
+        "After you learn a new rank, offers to put it on your bars. A No is remembered")
     cb:SetScript("OnClick", function(self)
         db().rankCheck = self:GetChecked() and true or false
         if db().rankCheck then S.Check("learn") end   -- (as the WatchX page's switch: a look at once)
@@ -625,9 +625,9 @@ function ns.BuildRankSettings()
     now:SetPoint("TOPLEFT", page, "TOPLEFT", L + 4, y)
     local nh = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     nh:SetPoint("LEFT", now, "RIGHT", 10, 0)
-    nh:SetText("or /wx spells  ·  /wx spells why – what it sees on your bars, spell by spell")
+    nh:SetText("Or type /wx spells, or /wx spells why to see what it reads on your bars")
     y = y - 40
-    local head = ns.SectionHead(page, L, y, "RANKS YOU SAID NO TO  (this character)")
+    local head = ns.SectionHead(page, L, y, "RANKS YOU SAID NO TO  |cff999999(this character)|r")
     y = y - 24
     local listTop = y
     local rows, empty = {}, page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
@@ -637,7 +637,7 @@ function ns.BuildRankSettings()
         wipe(S.Kept())
         wipe(seen)
         ns.RefreshRankPage()
-        Say("Spell ranks: WatchX asks about all of them again.")
+        Say("Spell ranks: WatchX will ask about all of them again.")
     end)
     local help = page:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     help:SetWidth(600)
@@ -645,14 +645,15 @@ function ns.BuildRankSettings()
     help:SetSpacing(4)
     help:SetText(table.concat({
         "|cffffd100HOW IT DECIDES|r",
-        "After you learn a new rank (it waits till you close the trainer) and once after you log in, WatchX looks at the "
-            .. "spells on your action bars and the highest rank of each you know.",
-        "The highest rank already on a bar: nothing is asked – lower ranks of it beside it are on purpose (a Frostbolt "
-            .. "rank 1 for its slow, a small heal).",
-        "Several ranks of a spell on your bars and none the highest: only the highest of them is offered the new rank; "
-            .. "the lower ones stay.",
-        "Yes puts the new rank on those buttons – same place, same key. No keeps that rank, and WatchX remembers it.",
-        "Macros are not looked at. Nothing is changed in a fight.",
+        "After you learn a new rank (it waits until you close the trainer) and once after you log in, WatchX checks the "
+            .. "spells on your action bars against the highest rank you know of each.",
+        "If the highest rank is already on a bar, nothing is asked. Lower ranks of it on your bars are taken as on purpose, "
+            .. "like Frostbolt rank 1 for the slow or a small heal.",
+        "With several ranks of a spell on your bars and none of them the highest, only the highest of them is offered the "
+            .. "new rank. The lower ones stay.",
+        "Yes puts the new rank on those buttons, in the same place with the same key. No keeps that rank and WatchX "
+            .. "remembers it.",
+        "Macros are left alone, and nothing changes in a fight.",
     }, "\n"))
     function ns.RefreshRankPage()
         if not page:IsShown() then return end

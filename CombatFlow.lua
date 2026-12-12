@@ -1567,14 +1567,14 @@ function F.Demo()
     }
     for i, fn in ipairs(steps) do C_Timer.After((i - 1) * 0.35, function() ns.Safe("combat text", fn) end) end
     if where == "target" then
-        ns.Print("Combat text: a test – your hits over " .. ((P and P ~= F.dummy) and "your target" or "a stand-in target (target a mob to see them on it)")
-            .. ", hits on you on the left, what you get on top.")
+        ns.Print("Combat text: a test with your hits over " .. ((P and P ~= F.dummy) and "your target" or "a stand-in target (target a mob to see them on it)")
+            .. ", hits on you on the left and what you get on top.")
     elseif where == "game" then
-        ns.Print("Combat text: a test – your hits are the game's own numbers over the mob, WatchX's icon by each"
-            .. (P and (P ~= F.dummy and " (on your target)" or " (on a stand-in: target a mob and hit it to see the game's numbers too)") or "")
-            .. ", hits on you on the left, what you get on top.")
+        ns.Print("Combat text: a test. Your hits are the game's own numbers over the mob, with WatchX's icon by each"
+            .. (P and (P ~= F.dummy and " (on your target)" or " (on a stand-in, so target a mob and hit it to see the game's numbers too)") or "")
+            .. ". Hits on you show on the left and what you get on top.")
     else
-        ns.Print("Combat text: a test – to you on the left, from you on the right, what you get on top. Unlock bars to move each, the wheel for its size.")
+        ns.Print("Combat text: a test with hits on you on the left, your hits on the right and what you get on top. Use Unlock bars to move each part and the mouse wheel to size it.")
     end
 end
 function F.Command(rest)
@@ -1609,7 +1609,7 @@ function ns.BuildFlowSettings()
     title:SetText("Combat text")
     local sub = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     sub:SetPoint("LEFT", title, "RIGHT", 10, -1)
-    sub:SetText("what you take, what you do and what you get – rising and fading, with icons")
+    sub:SetText("What hits you, what you hit and what you get, rising on screen with icons")
     local function check(lab, hint, key, after)
         local cb, _, rowH = ns.SwitchRow(page, L - 4, y + 2, lab, hint)
         cb:SetScript("OnClick", function(self)
@@ -1625,7 +1625,7 @@ function ns.BuildFlowSettings()
         local h = ns.SectionHead(page, L, y, text)
         y = y - 22
     end
-    check("Combat text", "in place of the game's own (off while this is on, back after)  ·  Unlock bars: move each lane, the wheel: its size", "flowOn",
+    check("Combat text", "Replaces the game's combat text, which comes back when you turn this off. Move each part with Unlock bars", "flowOn",
         function() if Opt("flowOn") then F.Money(); F.XP() end end)
     -- the test, up here: what you chose below, as it'll look
     local test = K.Button(page, "Test", 90, 22, function()
@@ -1636,7 +1636,7 @@ function ns.BuildFlowSettings()
     page.test = test
     local th = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     th:SetPoint("LEFT", test, "RIGHT", 10, 0)
-    th:SetText("how it looks where you chose: hits, a crit, a DoT, your pet, hits on you, loot  ·  /wx flow test")
+    th:SetText("Plays hits, a crit, a DoT, pet hits, hits on you and loot. Turns combat text on if it's off")
     y = y - 34
     heading("WHERE YOUR HITS SHOW")
     do   -- one of three, kept as you chose it
@@ -1646,9 +1646,9 @@ function ns.BuildFlowSettings()
         local b = K.Button(page, "", 170, 20)
         b:SetPoint("TOPLEFT", page, "TOPLEFT", 220, y - 1)
         F.WHERE = {
-            { "target", "Over your target", "WatchX's numbers rising from it, an icon by each" },
-            { "game", "The game's numbers", "the game's own, WatchX's icon beside each" },
-            { "lane", "In your own place", "a lane you put anywhere (Unlock bars)" },
+            { "target", "Over your target", "WatchX's numbers rise from it, with icons" },
+            { "game", "The game's numbers", "The game's own numbers, with WatchX's icons" },
+            { "lane", "In your own place", "A lane you can move with Unlock bars" },
         }
         ns.PickButton(b, "Your hits on a mob", F.WHERE, F.Where, F.SetWhere, function() for _, f in ipairs(refresh) do f() end end)
         page.where = b
@@ -1659,68 +1659,34 @@ function ns.BuildFlowSettings()
         refresh[#refresh + 1] = function()
             b.Paint()
             local m = F.Where()
-            h:SetText(m == "target" and "WatchX's own numbers rising from the mob's nameplate – newest at the bottom, an icon by each, crits big  ·  nameplates (V)"
-                or m == "game" and "the game's own numbers over the mob (they land with the bolt), the spell's icon beside each  ·  the game's numbers switched on for you on every PC"
-                or "the right lane – anywhere you like: Unlock bars, drag it; the wheel: its size")
+            h:SetText(m == "target" and "WatchX's own numbers rise from the mob's nameplate, newest at the bottom, with an icon by each and big crits. With nameplates off (V) they use the right lane"
+                or m == "game" and "The game's own numbers over the mob, landing with the bolt, with the spell's icon beside each. WatchX turns them on for you on every PC"
+                or "The right lane, which you can drag anywhere with Unlock bars and size with the mouse wheel")
         end
         y = y - 46
     end
     heading("TO YOU  |cff999999(the left lane)|r")
-    check("Hits and heals on you", "hits in red (crits big) – the school's icon, heals in green", "flowIn")
-    check("Mana, rage and energy", "what you get – in your power's colour", "flowPower")
-    check("Dodged, parried, missed", "in blue – blocked, resisted, absorbed too", "flowMiss")
-    check("Buffs and debuffs", "coming (+) and going (-), with their icons", "flowAuras")
+    check("Hits and heals on you", "Hits in red with the school's icon, heals in green, crits big", "flowIn")
+    check("Mana, rage and energy", "Power you gain, in its own colour. Needs Hits and heals on you", "flowPower")
+    check("Dodged, parried, missed", "In blue, with blocks, resists and absorbs too. Needs Hits and heals on you", "flowMiss")
+    check("Buffs and debuffs", "Your buffs and debuffs coming (+) and going (-), with their icons", "flowAuras")
     heading("FROM YOU")
-    check("Your hits and heals", "on your target: white, a spell in its school's colour with its icon – crits gold and big, misses grey", "flowOut")
-    check("As your spells land", "a Frostbolt's number when it hits, not as it leaves your hands – from how far your target is", "flowLand")
-    check("Your pet's hits", "a little smaller, its face beside them (its spell's icon) – on your target, and on the one it fights if that's another", "flowPet")
-    check("Your hits on other mobs too", "area spells, cleaves, channels: Arcane Explosion, Blizzard, Whirlwind … – over each mob it hits", "flowAoe")
-    check("Others' hits too", "everyone's hits on your target – off: only yours (where others hit it too: just after your cast, your DoTs, your swings)  ·  /wx flow why", "flowGroupAll")
-    check("After a fight: damage and DPS", "yours, and how long it took", "flowSummary")
+    check("Your hits and heals", "On your target. Spells in their school's colour with icons, heals green, crits big and gold, misses grey", "flowOut")
+    check("As your spells land", "A Frostbolt's number shows when it hits, not when you cast it, timed by your target's distance", "flowLand")
+    check("Your pet's hits", "A little smaller, with your pet's face or its spell's icon. On your target and on another mob it fights", "flowPet")
+    check("Your hits on other mobs too", "Area spells and cleaves like Arcane Explosion, Blizzard and Whirlwind, on every mob they hit", "flowAoe")
+    check("Others' hits too", "Everyone's hits on your target. When off and others are hitting it, only hits WatchX can tie to you show (/wx flow why)", "flowGroupAll")
     heading("WHAT YOU GET  |cff999999(the top lane)|r")
-    check("Top lane", "off: none of the lines below", "flowNote")
-    check("Loot", "the item's icon and colour, how many – and how many you have now", "flowLoot")
-    check("Money", "in (gold) and out (red) – loot, quests, sales, repairs", "flowMoney")
-    check("Experience", "+340 XP and how much to the next level · a new level, big", "flowXP")
-    check("Reputation", "+25 and where you stand: Honored 38%", "flowRep")
-    check("Honor", "the honor you get, and for which kill", "flowHonor")
-    check("Skill ups", "Cooking 75, with its icon", "flowSkill")
-    -- the fight's other words on screen – their own switches, with combat text on or off (once on the PvP pages)
-    heading("IN A FIGHT  |cff999999(on screen, with combat text on or off)|r")
-    local function own(lab, hint, key, def, after)   -- (a switch with its own normal: on, or off)
-        local cb, _, rowH = ns.SwitchRow(page, L - 4, y + 2, lab, hint)
-        cb:SetScript("OnClick", function(self) db()[key] = self:GetChecked() and true or false; if after then after() end end)
-        refresh[#refresh + 1] = function() local v = db()[key] if v == nil then v = def end cb:SetChecked(v == true) end
-        y = y - rowH
-    end
-    local function sound(kind, lab, hint)
-        local b = ns.SoundRow(page, L + 4, 220, y, kind, lab, hint)
-        refresh[#refresh + 1] = b.Paint
-        y = y - 27
-    end
-    own("+Combat / -Combat", "red when a fight starts, green when it's over  ·  Unlock bars: move it, the wheel: its size", "combatText", false)
-    sound("combatStart", "Sound: +Combat")
-    sound("combatEnd", "Sound: -Combat")
-    own("Killing blow", "a big KILLING BLOW when you land one on an enemy player  ·  /wx kb: a test", "kbSplash", true)
-    sound("kb", "Sound: killing blow")
-    own("Dispels", "a line when you dispel something, or an enemy dispels a buff off you  ·  /wx dispel: a test", "dispels", true)
-    own("    Your dispels", "and your pet's – what went, and off whom", "dispelMine", true)
-    own("    Dispelled off you", "a buff of yours an enemy took off, and who did it", "dispelOffMe", true)
-    sound("dispel", "Sound: your dispel")
-    sound("dispelled", "Sound: dispelled off you")
-    do
-        local t1 = K.Button(page, "Test", 90, 22, function()
-            if ns.ShowCombatText then ns.ShowCombatText(true); C_Timer.After(2, function() ns.ShowCombatText(false) end) end
-        end)
-        t1:SetPoint("TOPLEFT", page, "TOPLEFT", L + 4, y - 2)
-        page.fightTest = t1
-        local h = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-        h:SetPoint("LEFT", t1, "RIGHT", 10, 0)
-        h:SetText("+Combat, then -Combat  ·  /wx kb · /wx dispel: the others")
-        y = y - 34
-    end
+    check("Top lane", "The lane for everything below. Turn it off to hide them all", "flowNote")
+    check("Loot", "With the item's icon and quality colour, and how many you now have", "flowLoot")
+    check("Money", "Money in (gold) and out (red), from loot, quests, sales and repairs", "flowMoney")
+    check("Experience", "+340 XP and how much to the next level. A new level shows big", "flowXP")
+    check("Reputation", "+25 Stormwind and where you stand, like Honored 38%", "flowRep")
+    check("Honor", "The honor you get and for which kill", "flowHonor")
+    check("Skill ups", "Like Cooking 75, with its icon", "flowSkill")
+    check("After a fight: damage and DPS", "Your damage, your DPS and how long the fight took", "flowSummary")
     heading("LOOK")
-    check("Icons", "beside each line – and by the game's numbers over the mob, when those are chosen", "flowIcons")
+    check("Icons", "An icon beside each line, and beside the game's numbers when you use those", "flowIcons")
     local function stepper(lab, hint, key, def, step, lo, hi, fmt, getf, setf)
         local l = page:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
         l:SetPoint("TOPLEFT", page, "TOPLEFT", L + 4, y - 4)
@@ -1756,23 +1722,23 @@ function ns.BuildFlowSettings()
         b:SetPoint("TOPLEFT", page, "TOPLEFT", 220, y - 1)
         local h = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
         h:SetPoint("LEFT", b, "RIGHT", 10, 0)
-        h:SetText("normal: like the bars")
+        h:SetText("Like the bars to start with")
         refresh[#refresh + 1] = function() ns.DropText(b, F.FontName()) end
         page.font = b
         y = y - 27
     end
-    stepper("Text size", "10 – 40 · normal 18 – all of it; each part its own size below", "flowSize", 18, 2, 10, 40)
+    stepper("Text size", "10 to 40, for all three parts", "flowSize", 18, 2, 10, 40)
     local function pct(v) return math.floor(v * 100 + 0.5) .. "%" end
-    for _, s in ipairs({ { "in", "Size: to you", "hits and heals on you (left) · normal 100%" },
-        { "out", "Size: from you", "your hits – over your target or in their own place; the icons by the game's numbers too · normal 100%" },
-        { "note", "Size: what you get", "loot, XP, money … (top) · normal 100%  ·  also: Unlock bars, the wheel" } }) do
+    for _, s in ipairs({ { "in", "Size: to you", "Hits and heals on you, 50% to 200%" },
+        { "out", "Size: from you", "Your hits wherever they show, 50% to 200%" },
+        { "note", "Size: what you get", "The top lane, 50% to 200%" } }) do
         stepper(s[2], s[3], nil, 1, 0.1, 0.5, 2, pct, function() return F.LaneScale(s[1]) end, function(v) F.SetLaneScale(s[1], v) end)
     end
-    stepper("Crits: from you", "how much bigger your crit is, with a pop · normal 175%", "flowCrit", 1.75, 0.15, 1.2, 2.6, pct)
-    stepper("Icon beside the number", "the game's numbers: how far left of the mob's middle its icon rises · normal 40 px", nil, 40, 5, 0, 120,
-        function(v) return v .. " px" end, F.IconSide, function(v) db().flowIconSide = v end)
-    stepper("Crits: to you", "a crit on you (left) · 100%: as big as a hit, no pop · normal: as yours", nil, 1.75, 0.15, 1, 2.6, pct,
+    stepper("Crits: from you", "How much bigger your crits pop, default 175%", "flowCrit", 1.75, 0.15, 1.2, 2.6, pct)
+    stepper("Crits: to you", "Set to 100% for no pop. Default matches yours", nil, 1.75, 0.15, 1, 2.6, pct,
         function() return F.CRIT("in") end, function(v) db().flowCritIn = v end)
+    stepper("Icon beside the number", "How far left of the game's number its icon sits", nil, 40, 5, 0, 120,
+        function(v) return v .. " px" end, F.IconSide, function(v) db().flowIconSide = v end)
     local key = page:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
     key:SetPoint("TOPLEFT", page, "TOPLEFT", L + 4, y - 2)
     key:SetWidth(600)
@@ -1786,9 +1752,43 @@ function ns.BuildFlowSettings()
     note:SetPoint("TOPLEFT", page, "TOPLEFT", L + 4, y)
     note:SetWidth(600)
     note:SetJustifyH("LEFT")
-    note:SetText("WoW Forever gives addons no combat log: what's shown is what the game says of you and your target, "
-        .. "and the chat's loot, reputation, honor and skill lines. In a fight it may hide the numbers from addons – they show all the same.")
+    note:SetText("WoW Forever gives addons no combat log. What you see comes from what the game reports about you and your target, "
+        .. "plus the chat's loot, reputation, honor and skill lines. In a fight the game may hide the numbers from addons, but they still show.")
     y = y - 40
+    -- the fight's other words on screen – their own switches, with combat text on or off (once on the PvP pages)
+    heading("IN A FIGHT  |cff999999(on screen, with combat text on or off)|r")
+    local function own(lab, hint, key, def, after)   -- (a switch with its own normal: on, or off)
+        local cb, _, rowH = ns.SwitchRow(page, L - 4, y + 2, lab, hint)
+        cb:SetScript("OnClick", function(self) db()[key] = self:GetChecked() and true or false; if after then after() end end)
+        refresh[#refresh + 1] = function() local v = db()[key] if v == nil then v = def end cb:SetChecked(v == true) end
+        y = y - rowH
+    end
+    local function sound(kind, lab, hint)
+        local b = ns.SoundRow(page, L + 4, 220, y, kind, lab, hint)
+        refresh[#refresh + 1] = b.Paint
+        y = y - 27
+    end
+    own("+Combat / -Combat", "A red +Combat when a fight starts and a green -Combat when it ends. Move it with Unlock bars", "combatText", false)
+    sound("combatStart", "Sound: +Combat")
+    sound("combatEnd", "Sound: -Combat")
+    own("Killing blow", "A big KILLING BLOW when you land one on an enemy player (/wx kb to test)", "kbSplash", true)
+    sound("kb", "Sound: killing blow")
+    own("Dispels", "A line when you dispel something or an enemy dispels one of your buffs (/wx dispel to test)", "dispels", true)
+    own("    Your dispels", "Yours and your pet's, with what went and off whom", "dispelMine", true)
+    own("    Dispelled off you", "Which buff an enemy took off you, and who did it", "dispelOffMe", true)
+    sound("dispel", "Sound: your dispel")
+    sound("dispelled", "Sound: dispelled off you")
+    do
+        local t1 = K.Button(page, "Test", 90, 22, function()
+            if ns.ShowCombatText then ns.ShowCombatText(true); C_Timer.After(2, function() ns.ShowCombatText(false) end) end
+        end)
+        t1:SetPoint("TOPLEFT", page, "TOPLEFT", L + 4, y - 2)
+        page.fightTest = t1
+        local h = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+        h:SetPoint("LEFT", t1, "RIGHT", 10, 0)
+        h:SetText("Shows +Combat, then -Combat. /wx kb and /wx dispel test the others")
+        y = y - 34
+    end
     page.contentH = -y + 20
     function ns.RefreshFlowPage()
         if not page:IsShown() then return end

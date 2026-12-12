@@ -345,11 +345,11 @@ function ns.RefreshCdPulse()
 end
 -- /wx pulse: three of them, one after another
 function ns.CdPulseDemo()
-    if not On() then ns.Print("Cooldown ready is off – Settings > Class procs switches it on.") return end
+    if not On() then ns.Print("Cooldown ready is off. Turn it on in Settings > Procs & cooldowns.") return end
     if ns.IsMoving() then ns.StopMove() end
     previewing = false
     ns.CdPulseShow({ name = "Frost Nova", icon = "Interface\\Icons\\Spell_Frost_FrostNova" })
     ns.CdPulseShow({ name = "Blink", icon = "Interface\\Icons\\Spell_Arcane_Blink" })
     ns.CdPulseShow({ name = "Ice Block", icon = "Interface\\Icons\\Spell_Frost_Frost" })
-    ns.Print("Cooldown ready: a test – Frost Nova, Blink, Ice Block. Unlock bars to move it, the wheel for its size.")
+    ns.Print("Cooldown ready: a test with Frost Nova, Blink and Ice Block. Unlock bars to move it, and scroll on it to resize.")
 end

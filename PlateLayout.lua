@@ -25,9 +25,9 @@ PL.COMBO_H, PL.COMBO_UNDER, PL.COMBO_OVER, PL.COMBO_MAX = 11, 4, 18, 60
 PL.GAP = 3          -- between two icons of a group
 PL.MAX_BUFFS = 4    -- buffs on one nameplate at most
 PL.GROUPS = { "class", "pots", "cds", "buffs", "cc", "ranged" }
-PL.NAMES = { class = "Class icon – a warrior's stance on it", pots = "Potions they drink", cds = "Cooldowns they've used",
-    buffs = "Buffs on them", cc = "The game's stun icon – a stun, root or silence on them",
-    ranged = "Ranged mobs' mark – amber: it shoots, violet: it casts" }
+PL.NAMES = { class = "Class icon (with a warrior's stance)", pots = "Potions they drink", cds = "Cooldowns they've used",
+    buffs = "Buffs on them", cc = "The game's stun icon (stun, root or silence)",
+    ranged = "Ranged mobs' mark (amber shoots, violet casts)" }
 PL.SAMPLE = { class = 1, pots = 2, cds = 3, buffs = 2, cc = 1, ranged = 1 }   -- how many each shows in the editor
 local SIZE = { class = { 12, 48 }, pots = { 10, 48 }, cds = { 10, 48 }, buffs = { 10, 48 }, cc = { 16, 48 }, ranged = { 10, 40 } }
 function PL.SizeRange(name) local r = SIZE[name] or SIZE.pots return r[1], r[2] end
@@ -611,12 +611,12 @@ end
 function PL.StunReport()
     local say = ns.Print or print
     local plate = C_NamePlate and C_NamePlate.GetNamePlateForUnit and C_NamePlate.GetNamePlateForUnit("target")
-    if type(plate) ~= "table" then say("Stun icon: no nameplate for your target – target one with its nameplate shown.") return end
+    if type(plate) ~= "table" then say("Stun icon: your target has no nameplate. Target something with its nameplate showing.") return end
     local uf = type(plate.UnitFrame) == "table" and plate.UnitFrame or nil
     local af = uf and type(uf.AurasFrame) == "table" and uf.AurasFrame or nil
     local fx, fc = PL.FxOf("cc")
     local L = PL.Get("cc")
-    say(("Stun icon – yours: %s, %s, %s%s"):format(fx, fc, L.m and ("moved to " .. L.p .. " " .. L.x .. ", " .. L.y .. ", " .. L.s)
+    say(("Your stun icon: %s, %s, %s%s"):format(fx, fc, L.m and ("moved to " .. L.p .. " " .. L.x .. ", " .. L.y .. ", " .. L.s)
         or "where the game puts it", (db() or {}).plateHideCC == true and ", hidden" or ""))
     if not uf then say("  its nameplate has no UnitFrame (another addon's nameplates?)") return end
     if not af then say("  no AurasFrame on its nameplate: this game's nameplates are made otherwise") return end
@@ -797,7 +797,7 @@ function PL.BuildEditor(parent, x, y, w)
     At(cast, 6, castY, PL.BAR_W - 12, PL.CAST_H)
     Square(-hw + 6, castY, PL.CAST_H, "Interface\\Icons\\Spell_Holy_FlashHeal")
     local castLabel = area:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")   -- (named: the combo points go by it)
-    castLabel:SetText("their cast bar – while they cast")
+    castLabel:SetText("Their cast bar, while they cast")
     castLabel:SetPoint("CENTER", cast, "CENTER", 0, 0)
     area.cast, area.castLabel = cast, castLabel
     local name = area:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
@@ -820,15 +820,15 @@ function PL.BuildEditor(parent, x, y, w)
     status:SetPoint("TOPLEFT", area, "BOTTOMLEFT", 2, -6)
     status:SetWidth(w)
     status:SetJustifyH("LEFT")
-    local HELP = "|cffffd100Drag|r a group where you want it · |cffffd100the wheel|r over it: its size · "
-        .. "|cffffd100right-click|r: a glow round it, its colour, which way it grows. Grey: the game's own – they stay where the game puts them."
+    local HELP = "|cffffd100Drag|r a group where you want it and |cffffd100scroll|r on it to resize. "
+        .. "|cffffd100Right-click|r for a glow, its colour and which way it grows. Grey ones are the game's own and stay where the game puts them."
     status:SetText(HELP)
 
     local groups = {}
     local GROW = { l = "grows to the left", r = "grows to the right", c = "grows from the middle" }
     local function Say(g)
         local L = g.L
-        status:SetText(("|cffffd100%s|r – %d px%s · drag to move, the wheel: its size, right-click: more")
+        status:SetText(("|cffffd100%s|r, %d px%s. Drag to move, scroll to resize, right-click for more.")
             :format(PL.NAMES[g.name], L.s, PL.SAMPLE[g.name] > 1 and (", " .. GROW[L.g]) or ""))
     end
     local function Paint(g)
@@ -917,8 +917,8 @@ function PL.BuildEditor(parent, x, y, w)
             items[#items + 1] = { "COLOUR", head = true }
             for _, o in ipairs(PL.FC) do
                 if o[1] == "own" then
-                    pick("fc", "own", g.name == "class" and "Normal – the class's colour"
-                        or ("Normal – " .. PL.OWN_WORD[g.name] .. " edge, gold glow"))
+                    pick("fc", "own", g.name == "class" and "Normal (the class colour)"
+                        or ("Normal (" .. PL.OWN_WORD[g.name] .. " edge, gold glow)"))
                 else
                     pick("fc", o[1], ("|cff%02x%02x%02x%s|r"):format(o[3] * 255, o[4] * 255, o[5] * 255, o[2]))
                 end
@@ -1065,9 +1065,9 @@ function PL.BuildEditor(parent, x, y, w)
     end
     local function SayCombo()
         local d = db() or {}
-        status:SetText("|cffffd100Combo points|r – " .. (d.plateComboWhere == "over" and "above the name"
-            or (PL.ComboInCast(d) and "below the bar: down under their cast bar while they cast" or "clear of their cast bar: they stay put"))
-            .. " · drag to move, right-click: more")
+        status:SetText("|cffffd100Combo points|r " .. (d.plateComboWhere == "over" and "above the name"
+            or (PL.ComboInCast(d) and "below the bar, moving under their cast bar while they cast" or "clear of their cast bar, so they stay put"))
+            .. ". Drag to move, right-click for more.")
     end
     -- dragged: a whole unit at a time, near a line it snaps to – right under the bar (where it goes), under the cast
     -- bar, in the middle
@@ -1172,7 +1172,7 @@ function PL.BuildEditor(parent, x, y, w)
     reset:SetPoint("LEFT", test, "RIGHT", 8, 0)
     local th = parent:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     th:SetPoint("LEFT", reset, "RIGHT", 10, 0)
-    th:SetText("made-up ones on your target's nameplate for 20 s")
+    th:SetText("Shows examples on your target's nameplate for 20 seconds")
     area.test, area.reset = test, reset
     return H + 64, Refresh
 end
@@ -1203,7 +1203,7 @@ function PL.BuildChooser(parent, x, y)
             for _, n in ipairs(names) do PL.SetWanted(n, not any) end
             paintAll()
         end)
-        head:SetScript("OnEnter", function(self) ns.Kit.Tip(self, ht:GetText(), "Click: all of these off – or on again, when they're all off.") end)
+        head:SetScript("OnEnter", function(self) ns.Kit.Tip(self, ht:GetText(), "Click to turn all of these off, or back on when they're all off") end)
         head:SetScript("OnLeave", GameTooltip_Hide)
         y = y - 20
         for i, n in ipairs(names) do
