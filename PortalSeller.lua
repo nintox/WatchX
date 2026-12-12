@@ -863,6 +863,7 @@ end
 function P.Refresh()
     if not panel then
         if not Visible() then return end
+        if Fight() then pending = true return end   -- (its rows are the game's spell buttons: made after the fight)
         Build()
     end
     if Fight() then pending = true; P.Texts() return end
@@ -1077,7 +1078,8 @@ ev:SetScript("OnEvent", function(_, event, a1, a2, a3, a4)
         local who = Plain(a1)
         if not (type(who) == "string" and P.Blocked(who)) then ns.Safe("portal seller", P.Sound, "sellInvite") end
     elseif event == "BAG_UPDATE_DELAYED" or event == "GROUP_ROSTER_UPDATE" then
-        if event == "GROUP_ROSTER_UPDATE" then ns.Safe("portal seller", P.Roster); ns.Safe("portal seller", P.GroupChanged) end
+        -- (a mage's buyers joining and leaving: nothing for anyone else – it comes all the time in a battleground)
+        if event == "GROUP_ROSTER_UPDATE" and Mage() then ns.Safe("portal seller", P.Roster); ns.Safe("portal seller", P.GroupChanged) end
         if panel and panel:IsShown() then ns.Safe("portal seller", P.Texts) end
     else   -- (in or out of an instance: hidden there, back after; another town: other portals for sale)
         if event == "PLAYER_ENTERING_WORLD" then ns.Safe("portal seller", P.GroupChanged, true) end   -- (who's there already: no sound)

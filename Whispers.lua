@@ -297,6 +297,12 @@ function W.Prune(now)
         if g then
             Dedupe(g.lines, function(l) return Same(l.w or "?") end)
             Cut(g.lines, cut, W.GUILD_LINES)
+            -- each name's class: kept only for the names still in it (a battleground's 40 a game would pile up for good)
+            if type(g.cls) == "table" then
+                local still = {}
+                for _, l in ipairs(g.lines) do if l.w then still[l.w] = true end end
+                for w in pairs(g.cls) do if not still[w] then g.cls[w] = nil end end
+            end
         end
     end
 end
@@ -1142,7 +1148,7 @@ function W.TalkSig(k)
     for _, f in ipairs(W.Friends()) do if f.online then fr = fr + 1 end end
     return table.concat({ k, #lines, last and tostring(last.t) or "-", last and tostring(last.m) or "-", last and last.me and "1" or "0",
         tostring(W.mark), W.FullNames() and "1" or "0", W.TwitchOn() and "1" or "0", Date("%Y-%m-%d", Now()),
-        tostring(W.rosterN or 0), tostring(fr), tostring(okG and Plain(gn) or 0) }, "\1")
+        tostring(W.rosterN or 0), tostring(fr), tostring(okG and Plain(gn) or 0), k == W.GUILD and MOTD() or "" }, "\1")
 end
 local function Lines(f, lines, each, whoOf)
     if f.same then return end   -- (the same talk, nothing new: its lines as they are)
@@ -1246,7 +1252,7 @@ local function PaintTalk()
         f.input.hint:SetText("Enter: write to your guild")
         local col, cls = ChatColor("GUILD", { 0.25, 1, 0.25 }), g.cls or {}
         local motd = MOTD()
-        if motd then f.msg:AddMessage("|cff40ff40Message of the day:|r " .. Words(motd), 0.75, 0.75, 0.75) end
+        if motd and not f.same then f.msg:AddMessage("|cff40ff40Message of the day:|r " .. Words(motd), 0.75, 0.75, 0.75) end
         local full = W.FullNames()
         local by = full and W.Levels() or nil
         Lines(f, g.lines, function(l, stamp)

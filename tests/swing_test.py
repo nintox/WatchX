@@ -198,6 +198,12 @@ ex('NS.db.swingHideBlizz = nil; COMBAT = true; NS.RefreshSwing()')
 check(ev('CV.showSwingTimer') == "1", "not in a fight")
 ex('COMBAT = false; fire("PLAYER_REGEN_ENABLED")')
 check(ev('CV.showSwingTimer') == "0", "after the fight: hidden")
+# the test (/wx swing, Test on its page) after a real swing: its made-up swings still run the bars
+ex('''UnitAttackSpeed = function() return 2.6, nil end; UnitRangedDamage = function() return 1.5, 10, 20 end
+fire("PLAYER_ENTER_COMBAT"); fire("PLAYER_SWING", 2.43, 0); tick(3, 0.1); fire("PLAYER_LEAVE_COMBAT"); tick(20, 0.1)
+NS.SwingDemo(); tick(0.5, 0.1)''')
+check(ev('NS.SwingBars()[1]:IsShown() and NS.SwingBars()[1].ends ~= nil'), "the test after a real swing: the main hand's bar runs")
+ex('tick(20, 0.1)')
 serrs = list(ev('SAFEERRS').values())
 check(len(serrs) == 0, "no errors caught by WatchX either " + (str(serrs[0])[:300] if serrs else ""))
 errs = errors(ev)

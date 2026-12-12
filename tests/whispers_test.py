@@ -847,6 +847,22 @@ check(os.path.exists(ROOT + "Media/Emoji/LICENSE.txt") and all(os.path.exists(RO
 snap = ui[ui.index("local SNAP_NAMES"):ui.index("function ns.SnapAdd")]
 check('"WatchXWhisperNote"' in snap and '"WatchXChatButton"' in snap, "the note and the icon line up with the others (snap)")
 
+# your guild's message of the day: once at the top of its talk – not again each time the roster or the window is painted
+ex('''GetGuildRosterMOTD = function() return "Raid at 8" end
+NOW = NOW + 10; fire("CHAT_MSG_GUILD", "anyone for BRD?", "Bram-Stone", "", "", "", "", 0, 0, "", 0, 920, "Player-1-00CD")
+W.Open("#guild"); for i = 1, 3 do fire("GUILD_ROSTER_UPDATE"); tick(0.3); W.Paint() end
+local _, n = talk():gsub("Message of the day", ""); NMOTD = n
+GetGuildRosterMOTD = function() return "Raid at 9" end; W.Paint()
+NEWMOTD = talk():find("Raid at 9", 1, true) ~= nil
+GetGuildRosterMOTD = nil''')
+check(ev('NMOTD') == 1, "the guild's message of the day: once, however often it's painted (%s)" % ev('NMOTD'))
+check(ev('NEWMOTD'), "…a new one: shown")
+
+# the classes kept for the names in your guild's / group's chat: only for the names still in it
+ex('''local g = W.GuildLog(); g.cls = g.cls or {}; g.cls["Gone-Away"] = "MAGE"; STILL = g.lines[#g.lines].w; g.cls[STILL] = "WARRIOR"
+W.Prune()''')
+check(ev('W.GuildLog().cls["Gone-Away"] == nil') and ev('W.GuildLog().cls[STILL] == "WARRIOR"'), "the names' classes: only those still in the talk kept")
+
 e = errors(ev) + list(ev('SAFEERRS').values())
 check(not e, "no errors (%s)" % e[:3])
 if fails:

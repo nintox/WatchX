@@ -8826,7 +8826,9 @@ do
         if m[3] then
             items[#items + 1] = { "Hide " .. m[1]:lower() .. "  |cff9d9282(back: Settings)|r", function()
                 m[3]()
-                f:Hide()
+                -- (a fight begun with the menu open: its secure buttons can't be hidden now – switched off, it goes
+                -- when the fight's over)
+                if not InCombatLockdown() then f:Hide() end
                 if ns.RefreshUI then ns.RefreshUI() end
             end }
         end
@@ -9043,6 +9045,7 @@ function ns.UpdateTargetButton()
         end
     else
         targetBtn:Hide()
+        targetName = nil   -- (back again later – a respawn, the same enemy: its macro made anew, the skull with it)
     end
     -- in the same spot, the small bar steps aside while the big one is there (kept in place)
     ApplyMini()
@@ -10292,7 +10295,7 @@ end
         if m > 0 then return ("%dm %ds"):format(m, s % 60) end
         return s .. "s"
     end
-    local function N(v) v = v and (issecretvalue and issecretvalue(v) and nil or v); return tonumber(v) end
+    local function N(v) return tonumber(ns.Plain(v)) end   -- (a hidden one: nil – "x and nil or v" kept it)
 
     -- XP from the quests in your log: finished ones (hand them in) and the rest.
     -- Two ways, by client: the modern quest log (C_QuestLog: the reward by quest ID) or the classic one (the reward
@@ -10721,9 +10724,13 @@ end
         if not (show or (leveling and d.blizzXPBar ~= false)) then
             HideOwn()
             blizz.data = nil
-            ns.Safe("xp bar", PaintBlizz, nil)
+            -- (the game's bar: WatchX's marks taken off it once – none put on it at max level, where this comes
+            -- every second)
+            if blizz.sb and not blizz.off then ns.Safe("xp bar", PaintBlizz, nil) end
+            blizz.off = true
             return
         end
+        blizz.off = nil
         local cur, max = N(UnitXP("player")) or 0, N(UnitXPMax("player")) or 1
         if max <= 0 then max = 1 end
         local rested = N(GetXPExhaustion and GetXPExhaustion()) or 0

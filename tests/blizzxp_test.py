@@ -68,6 +68,10 @@ check(ev('NS.XPWithDone({ level = 38, cur = 70000, max = 80800 }, 5000)') == "= 
 check(ev('NS.XPWithDone({ level = 20, cur = 20000, max = 23200 }, 30000)') == "= level 22 · 5.9%", "two levels on: level 22 · 5.9%")
 check(ev('NS.XPWithDone({ level = 31, cur = 40000, max = 47000 }, 10000)') == "= level 32 · 6.4%", "a level that isn't classic's: the next as big as this")
 check(ev('NS.XPWithDone({ level = 59, cur = 200000, max = 209800 }, 20000)') == "= level 60", "to the top level: just the level")
+# your level hidden by the game (a secret): not taken as a number – no XP bar on a guess
+ex('NS.db.xpBar = true; SECRET[31] = true; UnitLevel = function() return 31 end; NS.RefreshXPBar()')
+check(not (ev('WatchXXPBar ~= nil') and ev('WatchXXPBar:IsShown()')), "your level hidden: not read as a level")
+ex('SECRET[31] = nil; UnitLevel = function() return 30 end; NS.RefreshXPBar()')
 errs = errors(ev)
 check(len(errs) == 0, "no Lua errors " + (str(errs[0])[:300] if errs else ""))
 print("game's XP bar:", "ALL PASSED" if not fails else "%d FAILED" % len(fails))

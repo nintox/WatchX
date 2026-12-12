@@ -51,6 +51,15 @@ where = ev('''(function() for _, f in ipairs(FRAMES) do if f.__text == "Send tes
 end end return "none" end)()''')
 check(where == "alerts", "the phone's link and Send test: on Alerts & scan, with the phone alerts (%s)" % where)
 
+# 7) the big target button: an enemy gone and back – its click puts the skull on again
+ex('''NS.db.enemyPlayers = true; NS.lastEnemy = { name = "Gorm", at = time() }; NS.UpdateTargetButton()
+WatchXTargetButton:SetAttribute("macrotext1", "/targetexact Gorm")   -- (as after a click that put the skull on)
+NS.lastEnemy = nil; NS.UpdateTargetButton(); GONE = WatchXTargetButton:IsShown()
+NS.lastEnemy = { name = "Gorm", at = time() }; NS.UpdateTargetButton()''')
+check(ev('GONE') is False and "/tm 8" in str(ev('WatchXTargetButton:GetAttribute("macrotext1")')),
+      "the same enemy back: its button marks it with the skull again (%s)" % ev('WatchXTargetButton:GetAttribute("macrotext1")'))
+ex('NS.lastEnemy = nil; NS.db.enemyPlayers = nil; NS.UpdateTargetButton()')
+
 errs = errors(ev)
 check(not errs, "no Lua errors " + str(errs))
 print("gui:", "ALL PASSED" if not fails else "%d FAILED" % len(fails))

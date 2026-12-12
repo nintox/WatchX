@@ -152,6 +152,19 @@ for i = 1, 4 do fire("NAME_PLATE_UNIT_ADDED", "nameplate1") end; ONCE = NREC
 tick(1.1); fire("NAME_PLATE_UNIT_ADDED", "nameplate1"); NEXT = NREC; NS.EnemyRecord = er''')
 check(ev('ONCE') == 1, "an enemy seen 4 times in a second: his record looked up once (%s)" % ev('ONCE'))
 check(ev('NEXT') == 2, "…again the next second (%s)" % ev('NEXT'))
+# 16) at max level: the game's XP bar left alone (nothing drawn on it, not looked for every second)
+ex('''UnitLevel = function() return 60 end
+XPB = CreateFrame("Frame", nil, UIParent); XPB.StatusBar = CreateFrame("StatusBar", nil, XPB); XPB.ExhaustionTick = CreateFrame("Frame", nil, XPB)
+XPB.StatusBar.GetWidth = function() return 500 end; XPB.StatusBar.IsVisible = function() return true end
+StatusTrackingBarManager = { barContainers = { { bars = { [4] = XPB } } } }
+tick(3, 0.5)''')
+check(ev('XPB.StatusBar:GetScript("OnEnter") == nil'), "max level: nothing hung on the game's XP bar")
+ex('StatusTrackingBarManager = nil; UnitLevel = function() return 40 end')
+# 17) item info arriving in a burst (an auction house page): Gear's bags read once, after it
+ex('''NSCAN = 0; local gs = NS.Gear.Scan; NS.Gear.Scan = function(...) NSCAN = NSCAN + 1 return gs(...) end
+NS.db.gearOn = true; for i = 1, 50 do fire("GET_ITEM_INFO_RECEIVED", 1000 + i, true) end; SCAN0 = NSCAN; tick(0.5, 0.1)
+NS.Gear.Scan = gs''')
+check(ev('SCAN0') == 0 and ev('NSCAN') == 1, "50 items' info at once: the bags read once (%s, %s)" % (ev('SCAN0'), ev('NSCAN')))
 print("    (eating reads in a fight: %s)" % eat_in)
 check(eat_in == 0, "a fight: no buff reads for eating with nothing of it shown")
 

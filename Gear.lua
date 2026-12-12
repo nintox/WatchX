@@ -219,7 +219,10 @@ function G.Left(id, slot)
     if slot then
         local ok, a, b = pcall(GetInventoryItemCooldown, "player", slot)
         if ok then s, d = Plain(a), Plain(b) end
-        if id and OnCd(s, d) then G.cdSeen[id] = { tonumber(s), tonumber(d) }
+        if id and OnCd(s, d) then   -- (its table kept and filled again: read many times a second in a fight)
+            local seen = G.cdSeen[id] or {}
+            seen[1], seen[2] = tonumber(s), tonumber(d)
+            G.cdSeen[id] = seen
         elseif id and tonumber(s) and tonumber(d) then G.cdSeen[id] = nil end   -- (ready: plainly said)
     else
         local at = id and InBags(id)
@@ -2145,6 +2148,14 @@ function G.Slash(rest)
 end
 
 -- ---------------------------------------------------------------- events
+-- your bags changed (or an item's name and icon came): read again, its bars painted – laid out anew when the
+-- number of trinkets shown changed
+function G.BagsChanged()
+    if G.busy then return end
+    G.Scan()
+    if all and Want("gearAll") and #G.ShownTrinkets() ~= (all.n or -1) then all.n = #G.ShownTrinkets(); ns.Safe("gear", G.Layout)
+    else ns.Safe("gear", G.Paint) end
+end
 -- The bags' cooldowns change with every spell you cast (their items share its global cooldown), several times at
 -- once: the buttons painted once, a frame later, however many came.
 function G.PaintSoon()
@@ -2176,11 +2187,12 @@ ev:SetScript("OnEvent", function(_, e, a1)
         ns.Safe("gear", G.Layout); G.Tick()
         -- (your action bars put in place a moment after: their size and spacing read again then)
         C_Timer.After(2, function() if G.On() then ns.Safe("gear", G.Layout); ns.Safe("gear", G.Unmounted) end end)
-    elseif e == "BAG_UPDATE_DELAYED" or e == "GET_ITEM_INFO_RECEIVED" then
-        if G.busy then return end
-        G.Scan()
-        if all and Want("gearAll") and #G.ShownTrinkets() ~= (all.n or -1) then all.n = #G.ShownTrinkets(); ns.Safe("gear", G.Layout)
-        else ns.Safe("gear", G.Paint) end
+    elseif e == "BAG_UPDATE_DELAYED" then
+        G.BagsChanged()
+    elseif e == "GET_ITEM_INFO_RECEIVED" then   -- (in bursts – an auction house page, links in chat: once after)
+        if G.infoSoon then return end
+        G.infoSoon = true
+        C_Timer.After(0.25, function() G.infoSoon = nil; if db() and G.On() then G.BagsChanged() end end)
     elseif e == "EQUIPMENT_SETS_CHANGED" then
         G.setCache = nil
         ns.Safe("gear", G.Layout)

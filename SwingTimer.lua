@@ -318,7 +318,7 @@ local function StartSwing()
     local mh, oh = Speeds()
     if not OffOn() then oh = nil end
     Names(oh)
-    if native.melee then return end   -- (the game's PLAYER_SWING starts the bars)
+    if native.melee and not demo then return end   -- (the game's PLAYER_SWING starts the bars – a test's made-up ones run here)
     if mh and not bars[1].ends then Run(bars[1], mh, mh) end
     if oh and not bars[2].ends then Run(bars[2], oh, oh) end
 end
@@ -358,7 +358,7 @@ local function Shot(kind)
     Build()
     shotKind, shotAt = kind, GetTime()
     Paint(bars[3], kind, kind)
-    if native.ranged then return end   -- (just its name: the game's PLAYER_SWING runs the bar)
+    if native.ranged and not demo then return end   -- (just its name: the game's PLAYER_SWING runs the bar – not in a test)
     Run(bars[3], s, s)
 end
 
