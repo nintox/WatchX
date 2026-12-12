@@ -439,14 +439,16 @@ local function Build()
         if ns.Snap then ns.Snap(self) end
         SavePoint(self, "eatPoint")
     end)
-    local t = 0
+    -- a timer while it shows – tenths (eating, blinking) or a quarter second (camp) – nothing every frame
     local work = ns.Timed(function() ns.Safe("eating timer", Draw) end, "eating timer")
-    f:SetScript("OnUpdate", function(self, elapsed)
-        t = t + elapsed
-        if t < (self.every or 0.1) then return end   -- tenths (eating, blinking) or a quarter second (camp)
-        t = 0
-        work()
-    end)
+    f.Pace = function(self)
+        if self.tick and self.tickEvery == (self.every or 0.1) then return end
+        if self.tick then self.tick:Cancel() end
+        self.tickEvery = self.every or 0.1
+        self.tick = C_Timer.NewTicker(self.tickEvery, work)
+    end
+    f:SetScript("OnShow", f.Pace)
+    f:SetScript("OnHide", function(self) if self.tick then self.tick:Cancel(); self.tick = nil end end)
     f:Hide()
 end
 
@@ -733,6 +735,7 @@ function Draw()
     f.every = quick and 0.1 or 0.25
     f:EnableMouse(ns.IsMoving() and true or false)
     f:Show()
+    f:Pace()   -- (its pace changed: the timer to it)
     if ns.IsMoving() then
         ft = ft or MakeLabel("WatchXEatingLabel")
         ft:Set(f, "|cffffd100Eating, drinking & camp|r · drag to move")

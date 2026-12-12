@@ -20,6 +20,8 @@ fire("UNIT_AURA", "player"); NS.RefreshEating(); tick(0.2)
 R = WatchXEating.rows[1]
 ''')
 check(ev('WatchXEating:IsShown()'), "drinking: the tile is up")
+check(ev('WatchXEating:GetScript("OnUpdate")') is None and ev('WatchXEating.tick ~= nil') and ev('WatchXEating.tickEvery') == 0.1,
+      "…counted by a timer, tenths (nothing every frame)")
 check(ev('R.time.__text') in ("17.8", "17.9"), "time left on the icon: " + str(ev('R.time.__text')))
 check("20%" in str(ev('R.pct.__text')), "the % above: " + str(ev('R.pct.__text')))
 check("+151" in str(ev('R.tick.__text')), "a tick: " + str(ev('R.tick.__text')))

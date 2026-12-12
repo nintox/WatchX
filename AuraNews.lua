@@ -14,15 +14,21 @@ local function Can(v)
     return not (issecretvalue and v ~= nil and issecretvalue(v))
 end
 local function List(v) return Can(v) and type(v) == "table" and v or nil end
+local NONE = {}   -- (an empty list to go through: not a new one each time)
+local lastInfo, lastUnit, lastAt   -- the news last read: the same news, the same moment – read once
 local function Heard(unit, info)
     if not held[unit] or type(info) ~= "table" then return end
+    -- (its own frame and the ones that read it first themselves all get the same news: once is enough)
+    local now = GetTime()
+    if info == lastInfo and unit == lastUnit and now == lastAt then return end
+    lastInfo, lastUnit, lastAt = info, unit, now
     -- a full update: out of a fight the auras can be read again, so the news starts over; in one, what was heard is
     -- all there is – kept (it ends with its time, or the word of it going)
     if Can(info.isFullUpdate) and info.isFullUpdate == true then
         if not InCombatLockdown() then held[unit], instOf[unit] = {}, {} end
         return
     end
-    for _, a in ipairs(List(info.addedAuras) or {}) do
+    for _, a in ipairs(List(info.addedAuras) or NONE) do
         local id, inst = type(a) == "table" and tonumber(Plain(a.spellId)), type(a) == "table" and Plain(a.auraInstanceID)
         if id and inst then
             held[unit][id] = { inst = inst, count = tonumber(Plain(a.applications)), ends = tonumber(Plain(a.expirationTime)), at = GetTime() }
@@ -30,7 +36,7 @@ local function Heard(unit, info)
         end
     end
     local get = C_UnitAuras and C_UnitAuras.GetAuraDataByAuraInstanceID
-    for _, inst in ipairs(List(info.updatedAuraInstanceIDs) or {}) do
+    for _, inst in ipairs(List(info.updatedAuraInstanceIDs) or NONE) do
         local id = Can(inst) and instOf[unit][inst]
         if id and held[unit][id] and get then
             local ok, a = pcall(get, unit, inst)
@@ -45,7 +51,7 @@ local function Heard(unit, info)
             end
         end
     end
-    for _, inst in ipairs(List(info.removedAuraInstanceIDs) or {}) do
+    for _, inst in ipairs(List(info.removedAuraInstanceIDs) or NONE) do
         local id = Can(inst) and instOf[unit][inst]
         if id then
             instOf[unit][inst] = nil

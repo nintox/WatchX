@@ -168,6 +168,14 @@ check(ev('SCAN0') == 0 and ev('NSCAN') == 1, "50 items' info at once: the bags r
 print("    (eating reads in a fight: %s)" % eat_in)
 check(eat_in == 0, "a fight: no buff reads for eating with nothing of it shown")
 
+# 18) the game's news of your auras: read once, though three parts of WatchX are handed it
+ex(r'''NS.AuraNews("player", { addedAuras = { { spellId = 12536, auraInstanceID = 4242, expirationTime = GetTime() + 15 } } })
+NS.db.shieldBar = true; NS.db.procs = true
+NGET = 0; local g = C_UnitAuras.GetAuraDataByAuraInstanceID
+C_UnitAuras.GetAuraDataByAuraInstanceID = function(u, inst) if inst == 4242 then if debug.traceback():find("AuraNews.lua") then NGET = NGET + 1 end return { spellId = 12536, auraInstanceID = 4242, expirationTime = GetTime() + 15 } end if g then return g(u, inst) end end
+fire("UNIT_AURA", "player", { updatedAuraInstanceIDs = { 4242 } })
+C_UnitAuras.GetAuraDataByAuraInstanceID = g''')
+check(ev('NGET') == 1, "your auras' news: read once, not once for each part handed it (%s)" % ev('NGET'))
 errs = errors(ev)
 check(not errs, "no Lua errors " + str(errs))
 print("perf:", "ALL PASSED" if not fails else "%d FAILED" % len(fails))
