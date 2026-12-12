@@ -96,6 +96,13 @@ check(ev('PINS["Bram-Stone"] ~= nil'), "…left the group: back")
 # 7) gone (X): the dot goes; not heard from for 75 s: it goes too
 ex('hear("X\\tabcdef")')
 check(ev('PINS["Bram-Stone"] == nil') and ev('NS.GuildMap.members["Bram-Stone"] == nil'), "X (gone): their dot goes")
+# in and out of battlegrounds all evening (P, X, P, X …): their dots used again, not two new frames each time
+ex(r'''PINFRAMES = 0
+local cf = CreateFrame
+CreateFrame = function(...) PINFRAMES = PINFRAMES + 1 return cf(...) end
+for i = 1, 10 do hear("P\t1429\t4000\t6000\tWARRIOR\t40\tabcdef"); hear("X\tabcdef") end
+CreateFrame = cf''')
+check(ev('PINFRAMES') <= 2, "in and out of a battleground 10 times: their dots used again (%s new frames)" % ev('PINFRAMES'))
 ex('hear("P\\t1429\\t4000\\t6000\\tPRIEST\\t60\\t222222", "GUILD", "Lys-Dag"); tick(45, 1)')
 check(ev('PINS["Lys-Dag"] ~= nil') and ev('PINS["Lys-Dag"].f:GetAlpha()') < 1, "not heard from for 45 s: still there, fainter")
 ex('tick(35, 1)')

@@ -169,11 +169,18 @@ local function Info(id)
     if not name and GetSpellInfo then local ok, n, _, ic = pcall(GetSpellInfo, id); if ok then name, icon = Plain(n), Plain(ic) end end
     return name, icon
 end
+local pool = {}   -- (hidden cooldown frames not in use)
 local function Unwatch(id)
     local w = watch[id]
     if not w then return end
     if w.timer then w.timer:Cancel() end
-    if w.cd then w.cd.spell = nil; if w.cd.Clear then w.cd:Clear() end; w.cd:Hide() end
+    if w.cd then   -- (its hidden cooldown frame back in the pool: not one more made for each spell watched)
+        local c = w.cd
+        c.spell = nil
+        if c.Clear then c:Clear() end
+        c:Hide()
+        pool[#pool + 1] = c
+    end
     watch[id] = nil
 end
 local function Ready(id)
@@ -190,7 +197,6 @@ local function BaseCd(id)
     ms = ok and tonumber(Plain(ms))
     return ms and ms / 1000 or nil
 end
-local pool = {}
 local function CdFrame()
     local c = table.remove(pool)
     if not c then
@@ -204,6 +210,7 @@ local function CdFrame()
         if c.SetHideCountdownNumbers then c:SetHideCountdownNumbers(true) end
         c:SetScript("OnCooldownDone", function(self)
             local id = self.spell
+            if not id then return end   -- (already back in the pool)
             self.spell = nil
             pool[#pool + 1] = self
             if id and watch[id] and watch[id].cd == self then watch[id].cd = nil; ns.Safe("cooldown ready", Ready, id) end
@@ -222,9 +229,12 @@ local function Recheck(id)
     if type(st) == "number" and type(du) == "number" then
         if du > 1.6 and st > 0 then
             if du < MinCd() then Unwatch(id) return end
-            local left = math.max(0, st + du - GetTime())
-            if w.timer then w.timer:Cancel() end
-            w.timer = C_Timer.NewTimer(left + 0.05, function() ns.Safe("cooldown ready", Ready, id) end)
+            -- (the same end as before: its timer kept – the game says the cooldowns changed many times a fight)
+            if not (w.timer and w.ends and math.abs(w.ends - (st + du)) < 0.05) then
+                if w.timer then w.timer:Cancel() end
+                w.timer = C_Timer.NewTimer(math.max(0, st + du - GetTime()) + 0.05, function() ns.Safe("cooldown ready", Ready, id) end)
+                w.ends = st + du
+            end
             w.known = true
         elseif w.known then
             Ready(id)   -- (back before its time: reset)
@@ -272,6 +282,7 @@ ev:SetScript("OnEvent", function(_, e, unit, guid, id)
                 ns.Safe("cooldown ready", function()
                     local base = BaseCd(sid)
                     if base and base < MinCd() then return end
+                    Unwatch(sid)
                     watch[sid] = { at = GetTime() }
                     Recheck(sid)
                 end)

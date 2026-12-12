@@ -485,11 +485,13 @@ local function BuildButton()
 end
 -- shown for a mage who knows one (or while the bars are unlocked); made for every mage, so the macro works
 -- with the button switched off too
+local known, spellsNew   -- your ports as last read; true: the spellbook changed since (read again)
 local function Refresh()
     pending = nil
     if not Mage() then return end
     if not btn then BuildButton() end
-    local s = Spells()
+    if spellsNew or not known then known, spellsNew = Spells(), nil end   -- (a bag change: not the spellbook again)
+    local s = known
     local first = s.portal[1] or s.tele[1]
     local sc = not first and Scroll() or nil   -- (only the scroll: the button for it alone)
     btn.icon:SetTexture((first and Texture(first.id)) or (sc and sc.icon) or FALLBACK)
@@ -541,6 +543,7 @@ ev:SetScript("OnEvent", function(_, e)
         if menu and menu:IsShown() then pcall(menu.Hide, menu) end
         return
     end
+    if e ~= "BAG_UPDATE_DELAYED" then spellsNew = true end
     if pending then return end   -- (the spellbook can change a lot at once: read once, a moment later)
     pending = true
     C_Timer.After(0.5, ns.RefreshPorts)

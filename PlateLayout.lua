@@ -143,6 +143,16 @@ end
 -- (the class's); hot: an important one (a potion you've marked to glow) – a pulsing glow whatever's picked.
 -- Drawn again only when something it's drawn from has changed (the group's place and look, the size, the colour):
 -- nameplates are redrawn many times a second in a fight, the same icon the same way.
+local classRGB = {}   -- class -> { r, g, b }: the same table each time (an icon drawn again only when it changes)
+function PL.ClassRGB(cls)
+    local c = classRGB[cls]
+    if c then return c end
+    local cc = RAID_CLASS_COLORS and RAID_CLASS_COLORS[cls]
+    if not cc then return nil end
+    c = { cc.r, cc.g, cc.b }
+    classRGB[cls] = c
+    return c
+end
 function PL.Effect(b, name, size, round, own, hot)
     local L, s = PL.Get(name), tonumber(size) or 22
     local k = b.wxFxKey

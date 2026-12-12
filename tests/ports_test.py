@@ -166,6 +166,14 @@ check(ev('hasSell() == nil'), "…nor to pick")
 ui = ui_source()
 check('{ "Sell portals from the teleports list"' in ui and '"|cffffd100Sell portals|r in the teleports list' in ui, "What's new, the setup guide")
 check("*Sell portals* in the teleports list" in open("../README.md", encoding="utf-8").read(), "README")
+# your bags changing (loot, a potion drunk – all the time): the spellbook not read again for it
+ex(r'''local uc = UnitClass; UnitClass = function() return "Mage", "MAGE" end
+NASK = 0; local ip = IsPlayerSpell; IsPlayerSpell = function(id) NASK = NASK + 1 return ip(id) end
+for i = 1, 5 do fire("BAG_UPDATE_DELAYED"); tick(0.6, 0.1) end
+BAGASK = NASK; NASK = 0
+fire("SPELLS_CHANGED"); tick(0.6, 0.1)
+SPELLASK = NASK; IsPlayerSpell = ip; UnitClass = uc''')
+check(ev('BAGASK') == 0 and ev('SPELLASK') > 0, "bags changing 5 times: your spells not read again (%s) – a new spell: read (%s)" % (ev('BAGASK'), ev('SPELLASK')))
 check(not ev('#SAFEERRS > 0'), "no errors caught by WatchX either " + (str(ev('SAFEERRS[1]')) if ev('#SAFEERRS > 0') else ""))
 errs = errors(ev)
 check(len(errs) == 0, "no Lua errors " + (str(errs[0])[:300] if errs else ""))

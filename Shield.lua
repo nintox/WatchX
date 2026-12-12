@@ -880,6 +880,14 @@ local function StillOn(name)
     local ok, c = pcall(f, SpellRef(name))
     return ok and type(c) == "table" and Plain(c.isActive) == true
 end
+local cdClass   -- a mage or warlock: the only ones with a shield on a cooldown (nil: not known yet)
+local function CdClass()
+    if cdClass == nil then
+        local _, c = UnitClass("player")
+        if c then cdClass = c == "MAGE" or c == "WARLOCK" end
+    end
+    return cdClass
+end
 local function SeenCasts()
     local now = GetTime()
     local started, maybe = {}, {}
@@ -931,12 +939,26 @@ local function Stop()
 end
 local demo
 local preview, Example   -- (the settings page open, and its example: known here, made below)
+-- the buffs can't be read, or left the shields out (a fight): is one up all the same? Its names, ends and ids with
+-- it – asked once (each ask goes through all the shields there are)
+local function HiddenUp(total)
+    local up, upEnds, idOf = ShieldsUp()
+    local yes
+    if total ~= nil and (Secret(total) or (tonumber(total) or 0) > 0) then
+        yes = up == nil or #up > 0 or (not Secret(total) and #LeftWards() > 0)
+    else
+        yes = total == nil and up ~= nil and #up > 0   -- (no total from the game: the shield's news is enough)
+    end
+    if yes then return true, up, upEnds, idOf end
+end
 local function Update()
     if ns.IsMoving() or demo then return end
     if not On() then Stop() return end
     local list, all, allTop, readable = ns.ShieldRead()
     if preview and not (list and #list > 0) then Example() return end   -- (the settings page is open)
     local total = GameTotal()
+    local hidden, up, upEnds, idOf
+    if not (list and #list > 0) and (not readable or InCombatLockdown()) then hidden, up, upEnds, idOf = HiddenUp(total) end
     if list and #list > 0 then
         local mains, extras = {}, {}
         local color, iconName, guess
@@ -989,16 +1011,8 @@ local function Update()
         SetTimer(soon, soonDur)
     -- (in a fight the game may hand over your buffs with the shields just left out – not hidden, missing: so in a
     -- fight its word and its news are asked too, even when what it gave looked readable)
-    elseif (not readable or InCombatLockdown()) and (function()
-                local up = ShieldsUp()
-                if total ~= nil and (Secret(total) or (tonumber(total) or 0) > 0) then
-                    if up == nil or #up > 0 then return true end
-                    return not Secret(total) and #LeftWards() > 0
-                end
-                return total == nil and up ~= nil and #up > 0   -- (no total from the game: the shield's news is enough)
-            end)() then
+    elseif hidden then
         -- the buffs can't be read (a fight), but a shield is up: the game's total, its name(s)
-        local up, upEnds, idOf = ShieldsUp()
         if up and #up == 0 and not Secret(total) and (tonumber(total) or 0) > 0 then up, upEnds = LeftWards() end
         local l = last or { names = "Shield", top = tonumber(Plain(total)) or 1, color = { 1, 0.82, 0 } }
         -- as out of a fight: the shields for all damage on the bar (its time on the icon), the wards as lines under
@@ -1495,7 +1509,8 @@ ev:SetScript("OnEvent", function(_, e, unit, info, a3)
     end
     if (e == "UNIT_AURA" or e == "UNIT_ABSORB_AMOUNT_CHANGED") and unit ~= "player" then return end
     if e == "SPELL_UPDATE_COOLDOWN" then   -- (a cast: one of your shields cast now? its cooldown read again)
-        ns.Safe("shield", SeenCasts)
+        if not On() then return end   -- (no bar of its own: nothing here needs the cooldowns – they change all fight)
+        if CdClass() then ns.Safe("shield", SeenCasts) end
         if not cdName and not next(castAt) then return end
         if fr then fr.cdKey = nil end
     end

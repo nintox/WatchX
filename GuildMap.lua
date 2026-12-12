@@ -170,6 +170,7 @@ local function Pin(mini)
     f:SetScript("OnLeave", GameTooltip_Hide)
     return f
 end
+local spare = {}   -- dots of members gone (an instance, a battleground): used again
 local function Unpin(mb)
     local P = HBDP()
     if not (P and mb.pins) then return end
@@ -184,7 +185,7 @@ function G.Place(name)
     local P = HBDP()
     if not P then return end
     if not On() or InGroup(name) then Unpin(mb) return end
-    mb.pins = mb.pins or { world = Pin(false), mini = Pin(true) }
+    mb.pins = mb.pins or table.remove(spare) or { world = Pin(false), mini = Pin(true) }
     local r, g, b = ClassRGB(mb.cls)
     local stale = GetTime() - (mb.t or 0) > ALIVE_EVERY + 10
     for _, p in ipairs({ mb.pins.world, mb.pins.mini }) do
@@ -211,6 +212,7 @@ local function Forget(name)
     local mb = members[name]
     if not mb then return end
     Unpin(mb)
+    if mb.pins then spare[#spare + 1] = mb.pins end   -- (its dots kept for the next one: not two new each time)
     members[name] = nil
     if ns.PaintMapButton then ns.PaintMapButton() end
 end

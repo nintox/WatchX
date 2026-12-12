@@ -813,6 +813,12 @@ readme = open("../README.md", encoding="utf-8").read()
 check("/wx flow" in readme, "README")
 for word in ("Spy", "MikScrollingBattleText", "MSBT", "Parrot", "SCT"):
     check(word not in open("../CombatFlow.lua", encoding="utf-8").read(), "no other addon named: " + word)
+# an AoE pull: 10 mobs with your numbers on them dying at once – each its own spot (not the first's moved to the 7th)
+ex(r'''PINSEEN = {}
+local pl = CreateFrame("Frame", nil, UIParent)
+for i = 1, 10 do local p = NS.Flow.Pin(pl); if p then PINSEEN[p] = true end end
+NPINS = 0; for _ in pairs(PINSEEN) do NPINS = NPINS + 1 end''')
+check(ev('NPINS') == 10, "10 nameplates gone at once: 10 spots of their own (%s)" % ev('NPINS'))
 check(errors(ev) == [], "no errors: " + str(errors(ev)))
 if fails:
     print("\n%d FAILED" % len(fails)); sys.exit(1)

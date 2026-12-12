@@ -322,6 +322,7 @@ local function Kit() return ns.Kit end
 local function SearchBox() local sf = QuestScrollFrame return type(sf) == "table" and type(sf.SearchBox) == "table" and sf.SearchBox or nil end
 local function Query() local sb = SearchBox() return sb and sb.GetText and Plain(sb:GetText()) or "" end
 
+local pageAfter   -- a quest clicked in a fight: its page shown after it
 local function Open(q)   -- (its page in the log; tracked: the map shows where to take it)
     if not q then return end
     if IsShiftKeyDown and IsShiftKeyDown() and GetQuestLink and ChatEdit_InsertLink then
@@ -330,6 +331,9 @@ local function Open(q)   -- (its page in the log; tracked: the map shows where t
         return
     end
     if C_SuperTrack and C_SuperTrack.SetSuperTrackedQuestID then pcall(C_SuperTrack.SetSuperTrackedQuestID, q.id) end
+    -- (its page turns the map: in a fight a turn from an addon gets the map's pins blocked – so after it, if the
+    -- map's still open)
+    if InCombatLockdown() then pageAfter = q.id return end
     if QuestMapFrame_ShowQuestDetails then pcall(QuestMapFrame_ShowQuestDetails, q.id) end
 end
 local function RowTip(self)
@@ -540,6 +544,7 @@ end
 
 function Z.Shut()
     queued = nil
+    if not Z.ShutOn() then return end   -- (off: the log not gone through – switched on, it starts afresh anyway)
     if InCombatLockdown() then afterFight = true return end
     local C = C_QuestLog
     if not (C and C.GetNumQuestLogEntries and C.GetInfo) then return end
@@ -561,6 +566,7 @@ function Z.Shut()
 end
 
 local function Soon()
+    if not Z.ShutOn() then return end
     if InCombatLockdown() then afterFight = true return end
     if queued then return end
     queued = true
@@ -601,5 +607,10 @@ ev:SetScript("OnEvent", function(_, e, a1, a2)
         Soon()
     elseif e == "PLAYER_REGEN_ENABLED" then
         if afterFight then afterFight = nil; Soon() end
+        if pageAfter then
+            local id = pageAfter
+            pageAfter = nil
+            if WorldMapFrame and WorldMapFrame:IsShown() and QuestMapFrame_ShowQuestDetails then pcall(QuestMapFrame_ShowQuestDetails, id) end
+        end
     else Hook() end
 end)

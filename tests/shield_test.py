@@ -210,6 +210,17 @@ ex('COMBAT = false; UnitGetTotalAbsorbs = nil; AURAS = {}; issecretvalue = nil; 
 ex('COMBAT = true; issecretvalue = function(v) return v == "SEC" end; UnitGetTotalAbsorbs = function() return "SEC" end; C_UnitAuras.GetPlayerAuraBySpellID = function() return nil end; C_Spell.GetSpellName = function(id) if id == 13033 then return "Ice Barrier" end end; LIVE = { [97] = true }; C_UnitAuras.GetAuraDataByAuraInstanceID = function(u, inst) if LIVE[inst] then return { name = "SEC" } end end; AURAS = { { name = "SEC", spellId = "SEC", auraInstanceID = "SEC" } }')
 ex('fire("UNIT_AURA", "player", { addedAuras = { { spellId = 13033, auraInstanceID = 97, expirationTime = GetTime() + 60 } } }); tick(0.3, 0.1)')
 check(ev('WatchXShield:IsShown() and WatchXShield.name:GetText()') == "Ice Barrier", "cast in a fight: shown")
+ex(r'''
+ASKED, MAXASK = {}, 0
+local f = C_UnitAuras.GetPlayerAuraBySpellID
+C_UnitAuras.GetPlayerAuraBySpellID = function(id) ASKED[id] = (ASKED[id] or 0) + 1 return f(id) end
+fire("UNIT_AURA", "player")
+C_UnitAuras.GetPlayerAuraBySpellID = f
+for id, n in pairs(ASKED) do if id ~= 13033 then MAXASK = math.max(MAXASK, n) end end
+''')
+# (Ice Barrier, the one shown, is asked once more – for what it holds)
+check(ev('MAXASK') == 1 and ev('ASKED[13033]') == 2 and ev('WatchXShield.name:GetText()') == "Ice Barrier",
+      "…a change in the fight: each shield asked for once, not twice (%s, Ice Barrier %s)" % (ev('MAXASK'), ev('ASKED[13033]')))
 ex('LIVE[97] = nil; tick(0.5, 0.25)')
 check(not ev('WatchXShield:IsShown()'), "it broke, no word of it going: the game has no such aura now – gone, not 'Ice Barrier 0' for 30 s")
 ex('COMBAT = false; C_UnitAuras.GetAuraDataByAuraInstanceID = nil; UnitGetTotalAbsorbs = nil; AURAS = {}; issecretvalue = nil; fire("UNIT_AURA", "player"); tick(0.3, 0.1)')
@@ -372,5 +383,15 @@ COMBAT = true; fire("UNIT_AURA", "player"); tick(0.3, 0.1); COMBAT = false
 ''')
 check(ev('NS.db.shieldIDs[99001]') is None, "a buff once taken for a shield but not one: let go")
 check(not ev('#SAFEERRS > 0'), "…without an error " + (str(ev('SAFEERRS[1]')) if ev('#SAFEERRS > 0') else ""))
+# the shield bar off: the game says the cooldowns changed all fight long – none of them read for it
+ex(r'''
+CDREADS = 0
+C_Spell.GetSpellCooldown = function(s) CDREADS = CDREADS + 1 return nil end
+NS.db.shieldBar = false
+for i = 1, 40 do fire("SPELL_UPDATE_COOLDOWN") end
+tick(2, 0.1)
+NS.db.shieldBar = nil; C_Spell.GetSpellCooldown = nil
+''')
+check(ev('CDREADS') == 0, "the shield bar off: 40 cooldown updates, no cooldown read (%s)" % ev('CDREADS'))
 print("shield:", "ALL PASSED" if not fails else "%d FAILED" % len(fails))
 sys.exit(1 if fails else 0)

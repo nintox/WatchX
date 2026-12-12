@@ -71,6 +71,13 @@ ex('NS.db.plateY = 30; NS.db.plateX = -20; NS.UpdatePlates()')
 check(ev('select(5, PF:GetPoint()) - Y0') == 22 and ev('select(4, PF:GetPoint()) - X0') == -20, "your old up / down, left / right kept: 22 up, 20 left")
 ex('NS.db.plateY = 999; NS.UpdatePlates()')
 check(ev('select(5, PF:GetPoint()) - Y0') == 92, "kept within reach (100 at most)")
+# the same enemy's plate painted again (many times a second in a fight): its class icon not drawn again
+ex(r'''NS.UpdatePlates(); NDRAW = 0
+local dr = NS.PlateLayout.Draw
+NS.PlateLayout.Draw = function(...) NDRAW = NDRAW + 1 return dr(...) end
+for i = 1, 5 do NS.UpdatePlates() end
+NS.PlateLayout.Draw = dr''')
+check(ev('NDRAW') == 0, "the same plate painted 5 times more: its class icon not drawn again (%s)" % ev('NDRAW'))
 errs = errors(ev)
 check(len(errs) == 0, "no Lua errors " + (str(errs[0])[:300] if errs else ""))
 print("layout:", "ALL PASSED" if not fails else "%d FAILED" % len(fails))

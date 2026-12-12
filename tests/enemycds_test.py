@@ -100,6 +100,25 @@ ex('SlashCmdList.WATCHX("cds off")')
 check(ev('NS.db.enemyCds') is False and not ev('B.Frame():IsShown()'), "/wx cds off")
 ex('SlashCmdList.WATCHX("cds on")')
 check(ev('NS.db.enemyCds') is True, "/wx cds on")
+# the test while switched off: shown, not switched on for good – and Kick, back after 6 s, gone from it (not "-1")
+ex('NS.db.enemyCds = false; B.Paint(); B.Demo(); tick(8, 1)')
+times = str(ev('(function() local t = {} for _, b in ipairs(B.Icons()) do if b:IsShown() then t[#t + 1] = b.time:GetText() end end return table.concat(t, ",") end)()'))
+check(ev('B.Frame():IsShown()') and "Kick/" not in ev('shown()') and "-" not in times, "the test, 8 s on: Kick back – gone from it, no time below 0 (%s)" % times)
+check(ev('NS.db.enemyCds') is False, "…the test while switched off: still off after (not on for good)")
+ex('tick(14, 1)')
+check(not ev('B.Frame():IsShown()'), "…and gone after its 20 s")
+ex('NS.db.enemyCds = nil')
+# more than one row (a busy fight): the bar as tall as its rows – kept on the screen and moved whole; hung by its top
+ex(r'''local act = B.Active
+local many = {}
+for i = 1, 12 do many[i] = { e = { name = "E" .. i, first = "E" .. i, class = "ROGUE" }, c = { label = "Kick", icon = 1, at = GetTime(), dur = 60, untilT = GetTime() + 60 } } end
+B.Active = function() return many end
+B.Paint(true)
+B.Active = act''')
+h1 = 34 + 12
+check(abs(ev('B.Frame():GetHeight()') - (2 * h1 + 4)) < 0.01 and ev('(B.Frame():GetPoint())') == "TOP",
+      "12 at once, 10 a row: the bar two rows tall (%s), hung by its top (%s)" % (ev('B.Frame():GetHeight()'), ev('(B.Frame():GetPoint())')))
+ex('ENEMY = {}; B.Paint()')
 
 # the settings: its page, the main page, the setup guide, Unlock's menu and snapping, What's new, /wx commands
 ex('NS.OpenWindow("enemycds")')

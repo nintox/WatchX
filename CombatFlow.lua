@@ -318,7 +318,7 @@ function F.Pin(plate)
     local es = ok and plate.GetEffectiveScale and plate:GetEffectiveScale()
     x, top, es = Plain(x), Plain(top), Plain(es)
     if type(x) ~= "number" or type(top) ~= "number" or type(es) ~= "number" then return nil end
-    F.pinN = F.pinN % 6 + 1
+    F.pinN = F.pinN % 16 + 1   -- (16: an AoE pull's mobs all dying at once keep their own spots)
     local pin = F.pins[F.pinN]
     if not pin then pin = CreateFrame("Frame", nil, UIParent); pin:SetSize(1, 1); F.pins[F.pinN] = pin end
     local u = Plain(UIParent:GetEffectiveScale())

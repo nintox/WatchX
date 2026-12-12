@@ -166,6 +166,11 @@ ex('WatchXQuestReady:GetScript("OnMouseWheel")(WatchXQuestReady, 1); WatchXQuest
 check("1 ready" in str(ev('WatchXQuestReady.rows[1].right:GetText()')) and "450" in str(ev('WatchXQuestReady.rows[1].right:GetText()')), "…each zone: how many ready, their XP")
 ex('local r = WatchXQuestReady.rows[2]; r:GetScript("OnClick")(r)')
 check(ev('SHOWN') == 11 and ev('TRACKED') == 11, "click one: its page in the log, tracked (the map shows where)")
+# in a fight: tracked now, its page (which turns the map – blocked from an addon then) after the fight
+ex('SHOWN, TRACKED = nil, nil; COMBAT = true; local r = WatchXQuestReady.rows[2]; r:GetScript("OnClick")(r)')
+check(ev('TRACKED') == 11 and ev('SHOWN') is None, "clicked in a fight: tracked, the map not turned (%s)" % ev('SHOWN'))
+ex('WorldMapFrame = WorldMapFrame or CreateFrame("Frame", "WorldMapFrame"); WorldMapFrame:Show(); COMBAT = false; fire("PLAYER_REGEN_ENABLED"); tick(0.5, 0.1)')
+check(ev('SHOWN') == 11, "…the fight over, the map still open: its page")
 ex('IsShiftKeyDown = function() return true end; local r = WatchXQuestReady.rows[2]; r:GetScript("OnClick")(r); IsShiftKeyDown = function() return false end')
 check("Hquest:11" in str(ev('INSERTED')), "…shift-click: its link")
 ex('QuestScrollFrame.SearchBox:SetText("gryan"); QuestScrollFrame.SearchBox:GetScript("OnTextChanged")(QuestScrollFrame.SearchBox, true)')
@@ -194,6 +199,13 @@ ex('QuestLogCount:Hide(); QuestLogQuests_Update()')
 check(not ev('QuestLogCount:IsShown()'), "…the game's count left as the game has it")
 ex('NS.QuestZones.SetShut(false); table.insert(LOG, { isHeader = true, title = "Wetlands" }); table.insert(LOG, { questID = 51 }); fire("QUEST_LOG_UPDATE"); tick(1, 0.1)')
 check(not shut(10), "zones shut off: a new zone left open")
+ex(r'''NINFO, INSHUT = 0, false
+local gi, sh = C_QuestLog.GetInfo, NS.QuestZones.Shut
+C_QuestLog.GetInfo = function(i) if INSHUT then NINFO = NINFO + 1 end return gi(i) end
+NS.QuestZones.Shut = function(...) INSHUT = true; local r = sh(...); INSHUT = false; return r end
+for i = 1, 5 do fire("QUEST_LOG_UPDATE"); tick(0.5, 0.1) end
+C_QuestLog.GetInfo, NS.QuestZones.Shut = gi, sh''')
+check(ev('NINFO') == 0, "…the quest log changing: not gone through for it (%s looks)" % ev('NINFO'))
 ex('NS.QuestZones.SetShut(true)')
 check(shut(1) and shut(4) and shut(10), "…on again: every zone shut at once")
 

@@ -290,9 +290,10 @@ local function Tick(on)
         ticker:Cancel(); ticker = nil
     end
 end
+local function IsMe(unit) return unit == "player" end   -- (asked in a pcall: the unit may be hidden)
 ev:SetScript("OnEvent", function(_, e, unit)
     if e == "UNIT_HEALTH" or e == "UNIT_MAXHEALTH" then
-        local ok, me = pcall(function() return unit == "player" end)
+        local ok, me = pcall(IsMe, unit)
         if ok and not me then return end
     end
     if e == "PLAYER_REGEN_DISABLED" then Tick(On()) elseif e == "PLAYER_REGEN_ENABLED" then Tick(false) end

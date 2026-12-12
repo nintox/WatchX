@@ -100,6 +100,18 @@ AU.player.HELPFUL = { AU.player.HELPFUL[1] }; fire("UNIT_AURA", "player", { remo
 ''')
 check(ev('lines()') == "Grim dispelled your Arcane Intellect", "spell hidden, a priest's instant: shown (" + str(ev('lines()')) + ")")
 ex('clear(); tick(3)')
+# 6b) ...but killed by it (or as it went off): every buff goes at death – none of them "dispelled"
+ex(r'''
+AU.player.HELPFUL[#AU.player.HELPFUL + 1] = aura(91, "Mark of the Wild", 1126, 1500)
+fire("UNIT_AURA", "player", { addedAuras = { aura(91, "Mark of the Wild", 1126, 1500) } }); tick(3)
+local id = {} SECRET[id] = true
+fire("UNIT_SPELLCAST_SUCCEEDED", "nameplate1", "Cast-6b", id)
+local dg = UnitIsDeadOrGhost; UnitIsDeadOrGhost = function(u) return u == "player" end
+AU.player.HELPFUL = {}; fire("UNIT_AURA", "player", { removedAuraInstanceIDs = { 91 } }); tick(0.7, 0.1)
+UnitIsDeadOrGhost = dg
+''')
+check(ev('lines()') == "", "spell hidden, a priest's instant, and you died: the buffs gone at death not shown (" + str(ev('lines()')) + ")")
+ex('clear(); tick(3)')
 
 # 7) ...but a shield gone then was broken by a hit (Smite, Shadow Word: Pain …)
 ex(r'''

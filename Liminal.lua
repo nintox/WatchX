@@ -124,9 +124,10 @@ function L.Resting() return Call(IsResting) == true end
 local function Restore()
     if L.unhooked then   -- (a moment later: the answer that's going round now not to them as well)
         local muted = L.unhooked
-        L.unhooked = nil
+        L.unhooked, L.toRestore = nil, muted
         C_Timer.After(1, function()
-            if L.unhooked then return end
+            if L.toRestore ~= muted then return end   -- (searched again meanwhile: that search has them now)
+            L.toRestore = nil
             for _, f in ipairs(muted) do if f.RegisterEvent then pcall(f.RegisterEvent, f, "WHO_LIST_UPDATE") end end
         end)
     end
@@ -145,10 +146,11 @@ function L.Search()
     local FL = C_FriendList
     local send = (FL and FL.SendWho) or SendWho
     if type(send) ~= "function" then note = "|cffff8040This game has no /who for addons.|r" L.Paint() return false end
-    whoAt, waiting = GetTime(), true
+    whoAt, waiting = GetTime(), t   -- (waiting: the town searched for)
     -- its answer to us only: the game's Who window not opened by it, nothing in the chat
     -- (the game's Who windows: the friends list's, and the group finder's own Who list – it opens itself on an answer)
-    local muted = L.unhooked or {}
+    local muted = L.unhooked or L.toRestore or {}   -- (the ones still to be put back from the last: kept, put back after this)
+    L.toRestore = nil
     for _, f in ipairs({ FriendsFrame or false, WhoFrame or false, LFGWhoListFrame or false }) do
         if f and f.UnregisterEvent and f.IsEventRegistered and f:IsEventRegistered("WHO_LIST_UPDATE") then
             pcall(f.UnregisterEvent, f, "WHO_LIST_UPDATE")
@@ -169,8 +171,9 @@ end
 -- the game's answer: the ones in that zone (not you, not one on your Avoid list)
 function L.Results()
     if not waiting then return end
+    local t = waiting
     waiting = nil
-    local t = L.Dest()
+    if L.Dest() ~= t then Restore() return end   -- (another town picked meanwhile: not that zone's players for it)
     local FL = C_FriendList
     local n = tonumber((Call(FL and FL.GetNumWhoResults or GetNumWhoResults))) or 0
     wipe(L.found)
@@ -424,8 +427,9 @@ end
 function L.PlacePass()
     if Fight() then L.passLater = true return end
     L.passLater = nil
-    local sc, t = L.Scroll(), L.target
-    local show = win and win:IsShown() and sc and t and true or false
+    local t = L.target
+    local sc = win and win:IsShown() and t and L.Scroll()   -- (your bags looked through only when it can show)
+    local show = sc and true or false
     if not show then if pass then pass:Hide() end return end
     BuildPass()
     L.Arm(pass, sc, t.unit)

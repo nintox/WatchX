@@ -72,10 +72,14 @@ ex('NS.db.mapCols = nil; NS.MapButtons.Layout(); NS.MapButtons.Toggle()')
 check(not ev('WatchXMapButtons:IsShown()'), "click again: closed")
 ex('NS.MapButtons.Toggle(); WatchXMapButtons.IsMouseOver = function() return true end; tick(12, 0.25)')
 check(ev('WatchXMapButtons:IsShown()'), "the mouse on it: stays open")
+check(ev('WatchXMapButtons:GetScript("OnUpdate")') is None, "…open: nothing run every frame (a timer)")
 ex('WatchXMapButtons.IsMouseOver = function() return false end; tick(8, 0.25)')
 check(ev('WatchXMapButtons:IsShown()'), "…the mouse off it a while: still open")
 ex('tick(3, 0.25)')
 check(not ev('WatchXMapButtons:IsShown()'), "…10 s without the mouse: closed by itself")
+ex('NS.MapButtons.Toggle(); tick(5, 0.25); NS.MapButtons.Toggle(); tick(0.1); NS.MapButtons.Toggle(); tick(8, 0.25)')
+check(ev('WatchXMapButtons:IsShown()'), "…closed and opened again: its 10 s from then, not from before")
+ex('NS.MapButtons.Toggle()')
 
 # Shift-drag one out of the panel: it follows the mouse; let go on the panel: still in; off it: on the minimap
 P = 'WatchXMapButtons'

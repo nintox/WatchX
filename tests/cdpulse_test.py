@@ -93,6 +93,33 @@ check(not ev('NS.CdPulseFrame():IsShown()'), "its settings opened and closed whi
 ex('NS.CdPulseShow({ name = "F", icon = 6 })')
 check(ev('pulse()') == "F", "…and the next one shows (%s)" % ev('pulse()'))
 ex('finish()')
+# 5d) the game says the cooldowns changed many times a fight: one timer for Frost Nova, not a new one each time
+ex(r'''
+NEWTIMERS = 0
+local nt = C_Timer.NewTimer
+C_Timer.NewTimer = function(d, f) NEWTIMERS = NEWTIMERS + 1 return nt(d, f) end
+CD[122] = { GetTime(), 25 }; cast(122); tick(0.3, 0.1)
+for i = 1, 30 do fire("SPELL_UPDATE_COOLDOWN") end
+C_Timer.NewTimer = nt
+''')
+check(ev('NEWTIMERS') == 1, "30 cooldown updates while Frost Nova counts down: 1 timer (%s)" % ev('NEWTIMERS'))
+ex('tick(25, 0.5)')
+check(ev('pulse()') == "Frost Nova", "…and it still says 'Frost Nova' at its time")
+ex('finish(); tick(0.5, 0.1)')
+# 5e) a hidden one let go before its time (reset out of the fight): its frame used again, not one more each time
+ex(r'''
+issecretvalue = function(v) return v == "SEC" end
+CD[12472] = "SEC"; cast(12472); tick(0.3, 0.1)
+FIRSTCD = NS.CdPulseWatching()[12472] and NS.CdPulseWatching()[12472].cd
+issecretvalue = nil
+CD[12472] = nil; fire("SPELL_UPDATE_COOLDOWN"); tick(0.1)
+finish(); tick(0.5, 0.1)
+issecretvalue = function(v) return v == "SEC" end
+CD[12472] = "SEC"; cast(12472); tick(0.3, 0.1)
+''')
+check(ev('FIRSTCD ~= nil and NS.CdPulseWatching()[12472] and NS.CdPulseWatching()[12472].cd == FIRSTCD'),
+      "a hidden cooldown reset and cast again: the same hidden frame (none left behind)")
+ex('local c = NS.CdPulseWatching()[12472].cd; c:GetScript("OnCooldownDone")(c); tick(0.1); finish(); issecretvalue = nil; CD[12472] = nil')
 # 6) off: nothing
 ex('NS.db.cdPulse = false; CD[122] = { GetTime(), 25 }; cast(122); tick(26, 1)')
 check(ev('pulse()') == "", "switched off: nothing")

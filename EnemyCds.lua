@@ -381,6 +381,16 @@ local function Build()
     bar:SetMovable(true)
     bar:SetSize(C.PerRow() * (C.Size() + GAP), C.Size())
     K.LoadPoint(bar, "enemyCdsPoint", { "CENTER", "CENTER", 0, 230 })
+    -- (hung by its top: a second row grows down from it, the first stays where it is)
+    local p, rel = bar:GetPoint()
+    if p and not p:find("TOP") and (rel == nil or rel == UIParent) then
+        local l, r, t = bar:GetLeft(), bar:GetRight(), bar:GetTop()
+        if l and r and t then
+            local sc = bar:GetScale() or 1
+            bar:ClearAllPoints()
+            bar:SetPoint("TOP", UIParent, "CENTER", (l + r) / 2 - UIParent:GetWidth() / 2 / sc, t - UIParent:GetHeight() / 2 / sc)
+        end
+    end
     if ns.pointFrames then ns.pointFrames[bar] = "enemyCdsPoint" end
     bar:RegisterForDrag("LeftButton")
     if ns.MoveHover then ns.MoveHover(bar) end
@@ -448,7 +458,12 @@ end
 -- made-up ones: for the test (counting down) and while unlocked (still)
 local function Demo()
     local now = GetTime()
-    if demo and (Moving() or now < demoUntil) then return demo end
+    if demo and (Moving() or now < demoUntil) then
+        if not Moving() then   -- (the test: one back is gone from it, as in a fight – not counting on below 0)
+            for i = #demo, 1, -1 do if demo[i].c.untilT <= now then table.remove(demo, i) end end
+        end
+        return demo
+    end
     local function one(first, cls, label, icon, used, dur)
         return { e = { name = first, first = first, class = cls, sample = true },
                  c = { label = label, icon = icon, at = now - used, dur = dur, untilT = now - used + dur } }
@@ -474,7 +489,7 @@ function C.Tick()
     C.Paint(true)
 end
 function C.Paint(fromTick)
-    if not C.On() then
+    if not C.On() and GetTime() >= demoUntil then   -- (off: only the test shows it)
         if bar then bar:Hide() end
         StopTicker()
         return
@@ -489,8 +504,9 @@ function C.Paint(fromTick)
     local s, per, most = C.Size(), C.PerRow(), C.Most()
     local nameH = Names() and 12 or 0
     local W = per * (s + GAP) - GAP
-    bar:SetSize(W, s + nameH)
     local n = math.min(#list, most)
+    local rows = math.max(1, math.ceil(n / per))   -- (all its rows in it: kept on the screen, moved and snapped whole)
+    bar:SetSize(W, rows * (s + nameH) + (rows - 1) * GAP)
     for i = 1, n do
         local it, b = list[i], Icon(i)
         local row, col = math.floor((i - 1) / per), (i - 1) % per
@@ -558,8 +574,7 @@ end
 ns.EnemyCdsMove = C.Move
 
 -- /wx cds: a test for 20 s
-function C.Demo()
-    if not C.On() then db().enemyCds = true end
+function C.Demo()   -- (switched off: shown for the test all the same – not switched on for good)
     if Moving() and ns.StopMove then ns.StopMove() end
     demo, demoUntil = nil, GetTime() + 20
     Demo()

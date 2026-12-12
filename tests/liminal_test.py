@@ -95,6 +95,25 @@ check(ev('FriendsFrame:IsEventRegistered("WHO_LIST_UPDATE")') and ev('LFGWhoList
       "the Who windows hear their event again after")
 ex('WHOS = {}; fire("WHO_LIST_UPDATE")')
 check(ev('rows()') == "Anna,Bo,Zed", "a /who of someone else (not ours): the list stays")
+# no answer, Search again in the second after: the Who windows still get their event back after
+ex('T = T + 10; L.Search(); tick(8.2, 0.1)')
+check(ev('L.Search()') is True, "no answer from the game, Search again at once: searched")
+ex('tick(1.2, 0.1)')   # (its answer takes a moment)
+ex(r'''who({ { fullName = "Anna", level = 41, filename = "PRIEST", area = "Stranglethorn Vale", fullGuildName = "Inn Crowd" },
+    { fullName = "Bo", level = 22, filename = "DRUID", area = "Stranglethorn Vale" },
+    { fullName = "Zed", level = 60, filename = "WARRIOR", area = "Stranglethorn Vale" } }); tick(1.5, 0.25)''')
+check(ev('FriendsFrame:IsEventRegistered("WHO_LIST_UPDATE")') and ev('LFGWhoListFrame:IsEventRegistered("WHO_LIST_UPDATE")'),
+      "…the Who windows hear their event again after (not lost till a /reload)")
+# another town picked while the answer is on its way: Stranglethorn's players not listed (and asked) for Gadgetzan
+ex('T = T + 10; L.Search(); L.SetDest("Gadgetzan"); tick(0.5, 0.1)')
+ex(r'''who({ { fullName = "Anna", level = 41, filename = "PRIEST", area = "Booty Bay", fullGuildName = "Inn Crowd" } }); tick(1.5, 0.25)''')
+check(ev('#L.found') == 0, "another town picked before the answer came: one in Booty Bay not listed for Gadgetzan (%s)" % ev('#L.found'))
+check(ev('FriendsFrame:IsEventRegistered("WHO_LIST_UPDATE")'), "…and the Who window hears its event again")
+ex(r'''L.SetDest("Booty Bay"); T = T + 10; L.Search(); who({
+    { fullName = "Zed", level = 60, filename = "WARRIOR", area = "Stranglethorn Vale", fullGuildName = "" },
+    { fullName = "Anna", level = 41, filename = "PRIEST", area = "Stranglethorn Vale", fullGuildName = "Inn Crowd" },
+    { fullName = "Bo", level = 22, filename = "DRUID", area = "Stranglethorn Vale" } }); tick(1.5, 0.25)''')
+check(ev('rows()') == "Anna,Bo,Zed", "…Booty Bay again: its list as before (%s)" % ev('rows()'))
 
 # Ask: a whisper, {town} filled in; nobody twice
 check(ev('L.Ask(L.found[1])') is True, "Ask")
@@ -147,6 +166,12 @@ ex('COMBAT = false; fire("PLAYER_REGEN_ENABLED")')
 check(ev('WatchXLiminalPass:IsShown()'), "after the fight: placed")
 ex('WatchXLiminal:Hide()')
 check(not ev('WatchXLiminalPass:IsShown()'), "the window shut: the button with it")
+ex(r'''BAGLOOKS = 0
+local ps = NS.PortScroll
+NS.PortScroll = function() BAGLOOKS = BAGLOOKS + 1 return SCROLL end
+for i = 1, 20 do fire("GROUP_ROSTER_UPDATE") end
+NS.PortScroll = ps''')
+check(ev('BAGLOOKS') == 0, "the window shut: 20 group changes (a battleground), your bags not looked through (%s)" % ev('BAGLOOKS'))
 ex('L.Open()')
 check(ev('WatchXLiminalPass:IsShown()'), "open again: still in their group, the button back")
 

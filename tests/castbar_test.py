@@ -323,6 +323,14 @@ check(ev('NS.db.castPoint[3]') == 0 and ev('NS.db.castPoint[4]') == -210, "kept 
 lua, ex, ev = load(extra_stubs='WatchXDB = { castBar = true, castIconShow = false, castPoint = { "TOPLEFT", "CENTER", -150, -200 } }')
 ex('NS.RefreshCast()')
 check(ev('NS.db.castPoint[3]') == -150, "no icon before: nothing moves")
+# casts sent that never went off (moved, stopped, the target gone): let go after a while, not kept all session
+ex(r'''
+for i = 1, 200 do fire("UNIT_SPELLCAST_SENT", "player", "Bob", "Cast-3-1-0-7-133-" .. i, 133) end
+tick(31, 1)
+fire("UNIT_SPELLCAST_SENT", "player", "Bob", "Cast-3-1-0-7-133-x", 133)
+SENTLEFT = 0; for _ in pairs(NS.CastSent()) do SENTLEFT = SENTLEFT + 1 end
+''')
+check(ev('SENTLEFT') == 1, "200 casts sent that never went off: let go after 30 s (%s kept)" % ev('SENTLEFT'))
 err = errors(ev)
 check(not err, "no Lua errors" + ("" if not err else ": " + str(err)))
 print("castbar:", "ALL PASSED" if not fails else "%d FAILED" % len(fails))

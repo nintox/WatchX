@@ -19,6 +19,7 @@ local function Can(v)
     return not (issecretvalue and v ~= nil and issecretvalue(v))
 end
 local function List(v) return Can(v) and type(v) == "table" and v or nil end
+local NONE = {}   -- (an empty list to go through: not a new one each time)
 local function On() return db() and db().dispels ~= false end
 local function OnOut() return On() and db().dispelMine ~= false end
 local function OnIn() return On() and db().dispelOffMe ~= false end
@@ -272,6 +273,8 @@ end
 -- who took them off you: an enemy's dispel at that moment
 function ns.DispelDecide()
     local now = GetTime()
+    local okD, dead = pcall(UnitIsDeadOrGhost or function() return false end, "player")
+    dead = okD and Plain(dead) == true
     local keep, kept = {}, {}
     for _, c in ipairs(casts) do if now - c.at <= 2 then kept[#kept + 1] = c end end
     casts = kept
@@ -286,7 +289,8 @@ function ns.DispelDecide()
             local what = x and x.name or "a buff"
             local same = x and p.added and ((x.name and p.added.names[x.name]) or (x.id and p.added.ids[x.id]))
             local why
-            if not best then why = "no enemy dispel at that moment"
+            if dead then why = "you died (every buff goes)"
+            elseif not best then why = "no enemy dispel at that moment"
             elseif p.cancel then why = "you took it off"
             elseif same then why = "put on again"
             elseif not best.sure then
@@ -335,13 +339,14 @@ local function Heard(unit, info)
     local cache = auras[unit]
     if not cache then return end
     if type(info) ~= "table" or (Can(info.isFullUpdate) and info.isFullUpdate == true) then ReadAll(unit) return end
-    local added = { any = false, names = {}, ids = {} }
-    for _, a in ipairs(List(info.addedAuras) or {}) do
+    local added   -- (made only when one came: most news in a fight is a time changing, nothing new)
+    for _, a in ipairs(List(info.addedAuras) or NONE) do
         local inst = type(a) == "table" and Plain(a.auraInstanceID)
         if inst then
             local x = Fill(Info(a), cache[inst])
             cache[inst] = x
             if x and x.help ~= false then
+                added = added or { names = {}, ids = {} }
                 added.any = true
                 if x.name then added.names[x.name] = true end
                 if x.id then added.ids[x.id] = true end
@@ -349,14 +354,14 @@ local function Heard(unit, info)
         end
     end
     local get = C_UnitAuras and C_UnitAuras.GetAuraDataByAuraInstanceID
-    for _, inst in ipairs(List(info.updatedAuraInstanceIDs) or {}) do
+    for _, inst in ipairs(List(info.updatedAuraInstanceIDs) or NONE) do
         inst = Plain(inst)
         if inst and get then
             local ok, a = pcall(get, unit, inst)
             if ok and type(a) == "table" then cache[inst] = Fill(Info(a), cache[inst]) end
         end
     end
-    for _, inst in ipairs(List(info.removedAuraInstanceIDs) or {}) do
+    for _, inst in ipairs(List(info.removedAuraInstanceIDs) or NONE) do
         inst = Plain(inst)
         if inst then
             local x = cache[inst]
@@ -416,7 +421,7 @@ local function Report(a)
 end
 arm:SetScript("OnEvent", function(_, _, unit, info)
     if not armed or unit == "player" or unit == "target" or type(info) ~= "table" then return end
-    for _, inst in ipairs(List(info.removedAuraInstanceIDs) or {}) do
+    for _, inst in ipairs(List(info.removedAuraInstanceIDs) or NONE) do
         inst = Plain(inst)
         if inst then ns.Safe("dispels", Gone, unit, inst, nil, nil) end
     end

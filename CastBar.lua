@@ -711,32 +711,37 @@ for _, e in ipairs({ "UNIT_SPELLCAST_SENT", "UNIT_SPELLCAST_START", "UNIT_SPELLC
         "UNIT_SPELLCAST_CHANNEL_UPDATE", "UNIT_SPELLCAST_CHANNEL_STOP" }) do
     if ev.RegisterUnitEvent then pcall(ev.RegisterUnitEvent, ev, e, "player") else pcall(ev.RegisterEvent, ev, e) end
 end
-ev:SetScript("OnEvent", function(_, e, unit, a1, a2, a3)
-    if unit ~= "player" or not db() then return end
-    ns.Safe("cast bar", function()
-        if e == "UNIT_SPELLCAST_SENT" then   -- (unit, target, castGUID, spellID)
-            local g = Plain(a2)
-            sentAt = GetTime()
-            if type(g) == "string" then sent[g] = sentAt; sentTo[g] = Plain(a1) end
-        elseif not On() then
-            if cur then cur = nil; if box then box:Hide() end end
-        elseif e == "UNIT_SPELLCAST_START" then Begin(false, a1, a2)
-        elseif e == "UNIT_SPELLCAST_CHANNEL_START" then Begin(true, a1, a2)
-        elseif e == "UNIT_SPELLCAST_DELAYED" or e == "UNIT_SPELLCAST_CHANNEL_UPDATE" then Moved()
-        elseif e == "UNIT_SPELLCAST_SUCCEEDED" then
-            if cur and not cur.channel and not cur.wand and Mine(a1) then Finish("done") end
-            local g = Plain(a1)
-            if type(g) == "string" then sent[g] = nil; sentTo[g] = nil end
-        elseif e == "UNIT_SPELLCAST_INTERRUPTED" then
-            if cur and not cur.wand and Mine(a1) then cur.why = "Interrupted"; Finish("fail") end
-        elseif e == "UNIT_SPELLCAST_FAILED" then
-            if cur and not cur.channel and cur.guid and Plain(a1) == cur.guid then cur.why = "Failed"; Finish("fail") end
-        elseif e == "UNIT_SPELLCAST_STOP" then
-            if cur and not cur.channel and not cur.wand and Mine(a1) then Finish("done") end
-        elseif e == "UNIT_SPELLCAST_CHANNEL_STOP" then
-            if cur and cur.channel then Finish("done") end
+local function OnEvent(e, a1, a2)
+    if e == "UNIT_SPELLCAST_SENT" then   -- (unit, target, castGUID, spellID)
+        local g = Plain(a2)
+        sentAt = GetTime()
+        for k, t in pairs(sent) do   -- (one that never went off – stopped, moved – let go after a while)
+            if sentAt - t > 30 then sent[k] = nil; sentTo[k] = nil end
         end
-    end)
+        if type(g) == "string" then sent[g] = sentAt; sentTo[g] = Plain(a1) end
+    elseif not On() then
+        if cur then cur = nil; if box then box:Hide() end end
+    elseif e == "UNIT_SPELLCAST_START" then Begin(false, a1, a2)
+    elseif e == "UNIT_SPELLCAST_CHANNEL_START" then Begin(true, a1, a2)
+    elseif e == "UNIT_SPELLCAST_DELAYED" or e == "UNIT_SPELLCAST_CHANNEL_UPDATE" then Moved()
+    elseif e == "UNIT_SPELLCAST_SUCCEEDED" then
+        if cur and not cur.channel and not cur.wand and Mine(a1) then Finish("done") end
+        local g = Plain(a1)
+        if type(g) == "string" then sent[g] = nil; sentTo[g] = nil end
+    elseif e == "UNIT_SPELLCAST_INTERRUPTED" then
+        if cur and not cur.wand and Mine(a1) then cur.why = "Interrupted"; Finish("fail") end
+    elseif e == "UNIT_SPELLCAST_FAILED" then
+        if cur and not cur.channel and cur.guid and Plain(a1) == cur.guid then cur.why = "Failed"; Finish("fail") end
+    elseif e == "UNIT_SPELLCAST_STOP" then
+        if cur and not cur.channel and not cur.wand and Mine(a1) then Finish("done") end
+    elseif e == "UNIT_SPELLCAST_CHANNEL_STOP" then
+        if cur and cur.channel then Finish("done") end
+    end
+end
+ns.CastSent = function() return sent end   -- (tests)
+ev:SetScript("OnEvent", function(_, e, unit, a1, a2)
+    if unit ~= "player" or not db() then return end
+    ns.Safe("cast bar", OnEvent, e, a1, a2)
 end)
 
 -- the game's own cast bar: off while WatchX's is on (its events let go, so it never shows – as Quartz does it),

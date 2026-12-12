@@ -364,16 +364,18 @@ function M.Panel()
     if ns.Kit then ns.Kit.Flat(panel, 0.92) end
     panel:SetSize(60, 60)
     panel:Hide()
-    -- closes by itself 10 s after the mouse left it (and WatchX's button); only while it's open
-    panel:SetScript("OnShow", function(self) self.idle = 0 end)
-    panel:SetScript("OnUpdate", function(self, el)
-        self.t = (self.t or 0) + el
-        if self.t < 0.25 then return end
-        if self:IsMouseOver() or (M.button and M.button:IsMouseOver()) or M.dragging then self.idle = 0
-        else self.idle = (self.idle or 0) + self.t end
-        self.t = 0
-        if self.idle >= M.CLOSE then self:Hide() end
+    -- closes by itself 10 s after the mouse left it (and WatchX's button); a timer 4 times a second while it's
+    -- open, nothing every frame
+    panel:SetScript("OnShow", function(self)
+        self.idle = 0
+        if self.tick then self.tick:Cancel() end
+        self.tick = C_Timer.NewTicker(0.25, function()
+            if self:IsMouseOver() or (M.button and M.button:IsMouseOver()) or M.dragging then self.idle = 0
+            else self.idle = (self.idle or 0) + 0.25 end
+            if self.idle >= M.CLOSE then self:Hide() end
+        end)
     end)
+    panel:SetScript("OnHide", function(self) if self.tick then self.tick:Cancel(); self.tick = nil end end)
     tinsert(UISpecialFrames, "WatchXMapButtons")   -- (Esc closes it)
     return panel
 end
