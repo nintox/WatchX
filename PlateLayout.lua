@@ -1169,7 +1169,7 @@ function PL.BuildEditor(parent, x, y, w)
     Refresh()
     area.groups, area.Refresh, area.status = groups, Refresh, status
     -- under it: try it on your target, and all of them back to normal (rows with the button on the right)
-    local ry = y - H - 44
+    local ry = y - H - math.max(44, 6 + (tonumber(area.status:GetStringHeight()) or 30) + 12)   -- (the help's lines above it)
     local right, _, rowH, cy = ns.CtrlRow(parent, x - 4, ry, "Test", "Shows examples on your target's nameplate for 20 seconds", 160)
     local test = K.Button(parent, "Test on your target", 160, 26, function() if ns.PlateDemo then ns.PlateDemo() end end)
     test:SetPoint("TOPRIGHT", parent, "TOPLEFT", right, cy)

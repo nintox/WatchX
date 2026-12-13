@@ -211,6 +211,7 @@ local ev = CreateFrame("Frame")
 -- ---------------------------------------------------------------- helpers
 
 local function Print(msg)
+    if ns.quiet then return end   -- (WatchX switching things itself, as on a new install: nothing to say about it)
     DEFAULT_CHAT_FRAME:AddMessage("|cff4d85b3WatchX|r: " .. msg)
 end
 ns.Print = Print
@@ -6466,6 +6467,8 @@ local function OnEvent(_, event, arg1, arg2, ...)
         ns.RebuildWatch()
         HookChatLog()
         if ns.InitUI then ns.InitUI() end
+        -- a new install: every part off, until you tick it in the setup guide (or turn it on in the settings)
+        if fresh and ns.WizardAllOff then ns.Safe("new install", ns.WizardAllOff) end
 
         if GetCVar("nameplateShowEnemies") ~= "1" then
             Print("|cffffd100Enemy nameplates are OFF|r, so WatchX only sees what you target or mouse over. "

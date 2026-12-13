@@ -1316,7 +1316,7 @@ function ns.BuildRebuffSettings()
     eb:SetMaxLetters(160)
     eb.hint = eb:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     eb.hint:SetPoint("LEFT", eb, "LEFT", 2, 0)
-    eb.hint:SetText("Ice Armor, a spell ID or a Wowhead link")
+    eb.hint:SetText("A name, a spell ID or a Wowhead link")
     local function go()
         if ns.AddRebuff(eb:GetText()) then eb:SetText("") end
         eb:ClearFocus()

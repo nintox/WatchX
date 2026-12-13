@@ -995,20 +995,20 @@ function P.Lines(s, out)
     local avg = out.avg
     if out.games == 0 then
         L.games, L.gamesLabel = "0", "battlegrounds"
-        L.bottleneck = out.goalWeek and out.goalWeek > (s.week or 0) and "Nothing left to farm – only the weeks to wait for your rank."
+        L.bottleneck = out.goalWeek and out.goalWeek > (s.week or 0) and "Nothing left to farm, only the weeks to wait for your rank."
             or "You have what it takes for everything you ticked."
     elseif out.games then
         L.games, L.gamesLabel = tostring(out.games), out.games == 1 and "battleground" or "battlegrounds"
         if out.games == (out.honorGames or -1) then
             L.bottleneck = "Honor takes the longest. Marks and Rank Points come along on the way."
         elseif out.games == out.markGames then
-            L.bottleneck = "Marks take the longest – pick battlegrounds by the marks below."
+            L.bottleneck = "Marks take the longest, so pick battlegrounds by the marks below."
         else
             L.bottleneck = "Rank Points take the longest."
         end
     else
         L.games, L.gamesLabel = "?", "battlegrounds"
-        L.bottleneck = "Play a battleground: then WatchX knows how much Honor one gives you, and how many you need."
+        L.bottleneck = "Play one battleground so WatchX learns how much Honor it gives."
     end
     L.hours = out.hours and ("about " .. out.hours .. " h of play") or ""
     -- the marks: what you have / what your ticked goals take, and the games for the rest

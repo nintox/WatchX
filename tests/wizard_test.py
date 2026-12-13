@@ -1,5 +1,6 @@
 # The setup guide: on the first start a page for each part of WatchX – a picture, what it does, how to use it, ticks
-# that switch it on or off at once; Skip keeps what's set (a new install: the Enemies list on, the rare scan off).
+# that switch it on or off at once; Skip keeps what's set. A new install starts with every part off: only what you tick
+# is on.
 import sys
 from harness import load, errors
 
@@ -120,5 +121,25 @@ check("Start|r" in welcome and "Next|r" not in welcome, "the welcome page says S
 
 errs = errors(ev)
 check(len(errs) == 0, "no Lua errors " + (str(errs[0])[:300] if errs else ""))
+
+# a new install (no saved settings yet): every part the guide has a tick for is off – each tick unticked, but the look's
+# own (a look, not a part) – and nothing said about it in the chat; the guide opens; a tick turns its part on
+lua2, ex2, ev2 = load("WatchXDB = nil")
+ON = '''(function() local t = {} for pi, p in ipairs(NS.WizardPages()) do for _, s in ipairs(p.ticks or {}) do
+  local ok, v = pcall(s[3]); local name = type(s[1]) == "string" and s[1] or "?"
+  if ok and v and name ~= "Silver look" and name ~= "Dark look" then t[#t + 1] = name end end end return table.concat(t, ", ") end)()'''
+check(ev2(ON) == "", "a new install: every tick off (%s)" % ev2(ON))
+check(ev2('NS.db.nearby') == False and ev2('NS.db.castBar') != True and ev2('NS.db.procs') == False, "…the Enemies list, the cast bar and the procs off")
+said = [str(l) for l in list(ev2("CHATLINES").values()) if " is off" in str(l) or "hidden" in str(l)]
+check(said == [], "…and nothing said about it in the chat (%s)" % said[:2])
+ex2('fire("PLAYER_ENTERING_WORLD"); tick(5, 0.5)')
+check(ev2('WatchXWizard ~= nil and WatchXWizard:IsShown()'), "…the setup guide opens by itself")
+ex2('NS.ShowWizard(2)')
+check(ev2('WatchXWizard.ticks[1].label:GetText()') == "Show the Enemies list" and not ev2('WatchXWizard.ticks[1].cb:GetChecked()'), "…the Enemies list's tick: unticked")
+ex2('local cb = WatchXWizard.ticks[1].cb; cb:GetScript("OnClick")(cb)')
+check(ev2('NS.db.nearby') == True, "…ticked: the Enemies list on")
+check(ev2('NS.db.wizardSeen') != True, "…the guide still to finish (shown again until Done or Skip)")
+errs2 = errors(ev2)
+check(len(errs2) == 0, "a new install: no Lua errors " + (str(errs2[0])[:300] if errs2 else ""))
 print("wizard:", "ALL PASSED" if not fails else "%d FAILED" % len(fails))
 sys.exit(1 if fails else 0)

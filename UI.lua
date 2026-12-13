@@ -201,7 +201,13 @@ do
         local f = CreateFrame("Frame", nil, e)
         f:SetPoint("TOPLEFT", e, "TOPLEFT", -6, 3)
         f:SetPoint("BOTTOMRIGHT", e, "BOTTOMRIGHT", 2, -3)
-        f:SetFrameLevel(math.max(0, (e:GetFrameLevel() or 1) - 1))
+        -- under the box, but above the window it's in: on the window's own level the game may draw the window's plain
+        -- fill over the field's round corners (the box one up when there's no room between)
+        local lv = e:GetFrameLevel() or 1
+        local p = e.GetParent and e:GetParent()
+        local pl = p and p.GetFrameLevel and p:GetFrameLevel()
+        if pl and lv - 1 <= pl then lv = pl + 2; e:SetFrameLevel(lv) end
+        f:SetFrameLevel(math.max(0, lv - 1))
         local box = ns.RoundBox(f, 6)
         box:Fill(C.field[1], C.field[2], C.field[3], 1)
         box:Edge(C.fieldEdge[1], C.fieldEdge[2], C.fieldEdge[3], 1)
@@ -246,7 +252,11 @@ do
             if not f.wxFont and f.GetFontObject then
                 f.wxFont = true
                 local new = Ours(f:GetFontObject())
-                if new and type(new) ~= "string" then f:SetFontObject(new) end
+                if new and type(new) ~= "string" then f:SetFontObject(new)
+                elseif f.GetFont then   -- (a template's font given no name – the game's narrow chat font: ours)
+                    local path = f:GetFont()
+                    if type(path) == "string" and not path:find("WatchX") then f:SetFontObject(ns.FontObj("ChatFontNormal")) end
+                end
             end
             Field(f)
         elseif kind == "Slider" and type(rawget(f, "ScrollUpButton")) == "table" then
@@ -738,20 +748,29 @@ function ns.CheckBox(parent)
     holder:SetSize(16, 16)
     holder:SetPoint("CENTER", cb, "CENTER", 0, 0)
     local box = ns.RoundBox(holder, 4, "BACKGROUND")
-    local tick = ns.Icon(cb, "check", 13, C.win, "OVERLAY")
-    tick:SetPoint("CENTER", cb, "CENTER", 0, 0)
+    -- the tick and the light under the mouse on the box's own frame (a child, drawn over the check button: on the
+    -- button they'd be under the box)
+    local tick = ns.Icon(holder, "check", 13, C.win, "OVERLAY")
+    tick:SetPoint("CENTER", holder, "CENTER", 0, 0)
     cb.box, cb.tick = box, tick
-    local hl = cb:CreateTexture(nil, "HIGHLIGHT")
-    hl:SetSize(16, 16)
-    hl:SetPoint("CENTER", cb, "CENTER", 0, 0)
-    hl:SetColorTexture(1, 1, 1, 0.08)
+    local hl = ns.RoundBox(holder, 4, "ARTWORK")
+    hl:Fill(1, 1, 1, 0.1)
+    hl:SetShown(false)
+    local function Lit() hl:SetShown(true) end
+    local function Unlit() hl:SetShown(false) end
+    cb:HookScript("OnEnter", Lit)
+    cb:HookScript("OnLeave", Unlit)
+    local setScript = cb.SetScript
+    function cb:SetScript(k, fn)   -- (a caller's own OnEnter / OnLeave: the light kept with it)
+        setScript(self, k, fn)
+        if k == "OnEnter" then self:HookScript(k, Lit) elseif k == "OnLeave" then self:HookScript(k, Unlit) end
+    end
     local function Paint(self)
         local on, A = self:GetChecked() and true or false, C.accent
         if on then box:Fill(A[1], A[2], A[3], 1); box:Edge(A[1], A[2], A[3], 1)
         else box:Fill(C.field[1], C.field[2], C.field[3], 1); box:Edge(0.33, 0.33, 0.33, 1) end
         tick:SetShown(on)
         holder:SetAlpha(self:IsEnabled() and 1 or 0.45)
-        tick:SetAlpha(self:IsEnabled() and 1 or 0.45)
     end
     local setChecked, enable, disable = cb.SetChecked, cb.Enable, cb.Disable
     function cb:SetChecked(v) setChecked(self, v); Paint(self) end
@@ -2172,10 +2191,13 @@ do
         -- the buttons on the right: the close x, minimize, three with an icon (export, what's new, the guide), the
         -- profile and Unlock bars
         local x = CloseX(win)
+        x:SetFrameLevel(head:GetFrameLevel() + 1)   -- (over the strip: its light under the mouse round too)
         x:ClearAllPoints()
         x:SetPoint("TOPRIGHT", win, "TOPRIGHT", -11, -12)
+        -- (the buttons on the strip itself: a level above it – on its level the game may draw the strip's plain fill
+        -- over their round corners)
         local function IconButton(icon, fn)
-            local bt = Button(win, "", 28, 28, fn)
+            local bt = Button(head, "", 28, 28, fn)
             bt.icon = ns.Icon(bt, icon, 15, C.text, "OVERLAY")
             bt.icon:SetPoint("CENTER")
             return bt
@@ -2203,13 +2225,13 @@ do
         win.guide:SetScript("OnEnter", function(self) Tip(self, "Setup guide", "A page for each part of WatchX that says what it does, with ticks to turn it on or off. Also /wx setup.") end)
         win.guide:SetScript("OnLeave", GameTooltip_Hide)
         -- this character's profile (all the settings and bars): use another, copy one into it, a new one (Profiles.lua)
-        win.prof = Button(win, "Profile", 132, 28, function(self) if ns.Setups then ns.Setups.ToggleMenu(self) end end)
+        win.prof = Button(head, "Profile", 132, 28, function(self) if ns.Setups then ns.Setups.ToggleMenu(self) end end)
         win.prof:SetPoint("RIGHT", win.guide, "LEFT", -14, 0)
         win.prof:SetScript("OnEnter", function(self) if ns.Setups then ns.Setups.Tip(self) end end)
         win.prof:SetScript("OnLeave", GameTooltip_Hide)
         if ns.Setups then ns.Setups.PaintButton(win.prof) end
         -- Unlock / Lock the bars, right here (the window stays open)
-        win.lock = Button(win, "Unlock bars", 112, 28, function()
+        win.lock = Button(head, "Unlock bars", 112, 28, function()
             if ns.IsMoving and ns.IsMoving() then ns.StopMove() else ns.StartMove(true) end
         end)
         win.lock:SetPoint("RIGHT", win.prof, "LEFT", -6, 0)
@@ -3859,13 +3881,13 @@ local function BuildHistory()
     f.search:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
     f.search.hint = f.search:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     f.search.hint:SetPoint("LEFT", f.search, "LEFT", 2, 0)
-    f.search.hint:SetText("Search name, guild, zone, note...")
+    f.search.hint:SetText("Name, guild, zone or note")   -- (short: it ends before the x)
     f.search:SetScript("OnEditFocusGained", function(self) self.hint:Hide() end)
     f.search:SetScript("OnEditFocusLost", function(self) self.hint:SetShown(self:GetText() == "") end)
     f.clear = ClearX(f.search)
     -- Filter (All players, KOS): who's shown – on KOS, WANTED, seen today …; on the KOS tab, whose KOS
     f.filter = {}
-    f.filterBtn = FlatButton(f, "", 150, 22, function(self) ns.ListFilterMenu(self) end)
+    f.filterBtn = FlatButton(f, "", 180, 22, function(self) ns.ListFilterMenu(self) end)
     f.filterBtn:SetPoint("RIGHT", f.search, "LEFT", -12, 0)
     f.filterBtn:Hide()
     -- "Show its players" (Guilds tab) remembers where you came from: Back goes there again
@@ -3915,6 +3937,9 @@ local function BuildHistory()
     f.count:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 14, 15)
     f.hint = f:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     f.hint:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -14, 15)
+    f.hint:SetPoint("BOTTOMLEFT", f.count, "BOTTOMRIGHT", 24, 0)   -- (never into the count: cut short first)
+    f.hint:SetJustifyH("RIGHT")
+    f.hint:SetWordWrap(false)
     -- Guilds tab: add a guild to the blacklist by name
     f.addG = CreateFrame("EditBox", nil, f, "InputBoxTemplate")
     f.addG:SetSize(150, 20)
@@ -4012,7 +4037,7 @@ function ns.RefreshHistory()
         for _, h in ipairs(f.heads) do h:Hide() end
         f.addG:Hide(); f.addGB:Hide(); f.addW:Hide(); f.stWanted:Hide(); f.stHunt:Hide()
         f.count:SetText("")
-        f.hint:SetText("Click a row: their card on the right  ·  click an enemy: everything about them")
+        f.hint:SetText("Click a row for their card on the right, or an enemy for all about them")
         ns.RefreshKillboard(f)
         return
     end
@@ -4020,14 +4045,14 @@ function ns.RefreshHistory()
     f.addW:SetShown(f.tab == "wanted")
     f.stWanted:SetShown(standTab); f.stHunt:SetShown(standTab)
     f.stWanted:SetAlpha(huntersView and 0.5 or 1); f.stHunt:SetAlpha(huntersView and 1 or 0.5)
-    f.hint:SetText(guildsTab and "Click a guild: its card  ·  right-click: KOS it, show its players"
-        or f.tab == "avoid" and "Click a player: their card  ·  right-click: note, off the list, forget"
-        or f.tab == "good" and "Click a player: their card – invite, whisper  ·  right-click: note, off the list, forget"
-        or f.tab == "notes" and "Click a player: their card  ·  right-click: note, KOS, forget"
-        or wantedTab and "Click a bounty: its card  ·  right-click: edit, take down, mark paid"
-        or huntersView and "Hover: who they've killed, and who's killed them"
-        or standTab and "Hover: who they've killed and who's hunted them  ·  click: KOS, note, bounty"
-        or "Click: details on the right  ·  double-click: full page  ·  right-click: KOS, bounty, note, forget")
+    f.hint:SetText(guildsTab and "Click a guild for its card, right-click to KOS it or see its players"
+        or f.tab == "avoid" and "Click a player for their card, right-click for a note or to take them off"
+        or f.tab == "good" and "Click a player for their card to invite or whisper, right-click for more"
+        or f.tab == "notes" and "Click a player for their card, right-click for a note, KOS and more"
+        or wantedTab and "Click a bounty for its card, right-click to edit it, take it down or mark it paid"
+        or huntersView and "Point at one to see who they've killed and who's killed them"
+        or standTab and "Point at one to see who they've killed, click for KOS, a note or a bounty"
+        or "Click for details, double-click for their page, right-click for KOS, a bounty and more")
     -- headers
     local srt = f.sort[f.SortSet()]
     local x = 12
@@ -4177,7 +4202,7 @@ function ns.RefreshHistory()
         local head
         if wantedTab then head = #items .. " " .. what
         elseif only then   -- (a part of them: say how many of that, not "of 438")
-            head = #items .. " " .. only .. "  |cffa0a0a0·  " .. total .. " enemy players met in all|r"
+            head = #items .. " " .. only .. "|cffa0a0a0, and " .. total .. " enemy players met in all|r"
         elseif shown == total then head = total .. " " .. what .. (guildsTab and "" or " met")
         else head = "Showing " .. shown .. " of " .. total .. " " .. what end
         f.count:SetText(head
@@ -4526,7 +4551,7 @@ do
             { COIN, "Bounties won" }, { COIN, "Bounties posted" } }
         for i, spec in ipairs(specs) do
             local t = ns.KBField(CreateFrame("Frame", nil, me))
-            t:SetSize(tw, 40)
+            t:SetSize(tw, 42)
             t:SetPoint("TOPLEFT", me, "TOPLEFT", (i - 1) * (tw + 8), -52)
             t.icon = t:CreateTexture(nil, "ARTWORK")
             t.icon:SetSize(24, 24)
@@ -4534,12 +4559,12 @@ do
             t.icon:SetTexture(spec[1][1])
             if spec[1][2] then t.icon:SetTexCoord(spec[1][2], spec[1][3], spec[1][4], spec[1][5]) else t.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92) end
             t.value = t:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
-            t.value:SetPoint("TOPLEFT", t.icon, "TOPRIGHT", 8, 2)
+            t.value:SetPoint("TOPLEFT", t.icon, "TOPRIGHT", 8, 5)
             t.value:SetPoint("RIGHT", t, "RIGHT", -4, 0)
             t.value:SetJustifyH("LEFT")
             t.value:SetWordWrap(false)
             t.label = t:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-            t.label:SetPoint("BOTTOMLEFT", t.icon, "BOTTOMRIGHT", 8, -1)
+            t.label:SetPoint("BOTTOMLEFT", t.icon, "BOTTOMRIGHT", 8, -4)
             t.label:SetText(spec[2]:upper())
             me.tiles[i] = t
         end
@@ -4801,12 +4826,12 @@ do
             t.icon:SetSize(26, 26)
             t.icon:SetPoint("LEFT", t, "LEFT", 9, 0)
             t.value = t:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
-            t.value:SetPoint("TOPLEFT", t.icon, "TOPRIGHT", 9, 2)
+            t.value:SetPoint("TOPLEFT", t.icon, "TOPRIGHT", 9, 5)
             t.value:SetPoint("RIGHT", t, "RIGHT", -6, 0)
             t.value:SetJustifyH("LEFT")
             t.value:SetWordWrap(false)
             t.label = t:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-            t.label:SetPoint("BOTTOMLEFT", t.icon, "BOTTOMRIGHT", 9, -1)
+            t.label:SetPoint("BOTTOMLEFT", t.icon, "BOTTOMRIGHT", 9, -4)
             lp.tiles[i] = t
         end
         -- the headings: click to sort (again: the other way)
@@ -5618,12 +5643,12 @@ do
             t.icon:SetPoint("LEFT", t, "LEFT", 9, 0)
             SetIcon(t.icon, spec[1])
             t.value = t:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
-            t.value:SetPoint("TOPLEFT", t.icon, "TOPRIGHT", 9, 2)
+            t.value:SetPoint("TOPLEFT", t.icon, "TOPRIGHT", 9, 5)
             t.value:SetPoint("RIGHT", t, "RIGHT", -6, 0)
             t.value:SetJustifyH("LEFT")
             t.value:SetWordWrap(false)
             t.label = t:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-            t.label:SetPoint("BOTTOMLEFT", t.icon, "BOTTOMRIGHT", 9, -1)
+            t.label:SetPoint("BOTTOMLEFT", t.icon, "BOTTOMRIGHT", 9, -4)
             t.label:SetText(spec[2]:upper())
             kb.tiles[i] = t
         end

@@ -89,7 +89,8 @@ ex(r'''who({
     { fullName = "Bo", level = 22, filename = "DRUID", area = "Stranglethorn Vale" } })''')
 check(ev('rows()') == "Anna,Bo,Zed", "the answer: in that zone, not you, in order: " + str(ev('rows()')))
 check(ev('WatchXLiminal.state:GetText()').find("3 found") >= 0 and "resting" in ev('WatchXLiminal.state:GetText()')
-      and "scroll ×3" in ev('WatchXLiminal.state:GetText()'), "the top line: resting, the scrolls, how many found")
+      and "3 scrolls" in ev('WatchXLiminal.state:GetText()'), "the top line: resting, the scrolls, how many found")
+check("·" not in ev('WatchXLiminal.state:GetText()') and "–" not in ev('WatchXLiminal.state:GetText()'), "…in plain sentences, no dots or dashes between")
 ex('tick(1.5, 0.25)')
 check(ev('FriendsFrame:IsEventRegistered("WHO_LIST_UPDATE")') and ev('LFGWhoListFrame:IsEventRegistered("WHO_LIST_UPDATE")'),
       "the Who windows hear their event again after")
@@ -221,7 +222,7 @@ ex('click(WatchXLiminal.thanks)')
 # not resting, no scroll: said at the top
 ex('RESTING = false; SCROLL = nil; L.Paint()')
 st = ev('WatchXLiminal.state:GetText()')
-check("not resting" in st and "no Scroll of Liminal Passage" in st, "not resting, no scroll: said – " + st)
+check("not resting" in st and "no scroll" in st, "not resting, no scroll: said – " + st)
 
 # off: it doesn't open; the ports list has no button for it
 ex('WatchXLiminal:Hide(); NS.db.liminalOn = false; CHATLINES = {}; SlashCmdList.WATCHX("liminal")')
@@ -337,6 +338,11 @@ check('"Liminal Passage: someone to go to"' in ui, "What's new")
 check("liminal [town" in open("../WatchX.lua", encoding="utf-8").read(), "/wx help names it")
 check("Liminal.lua" in open("../WatchX.toc", encoding="utf-8").read(), "in the toc")
 
+# the two ticks at the bottom: each on its own line (the first one's words ran into the second), the whisper under them
+ay, by_, my = ev('(select(5, WatchXLiminal.accept:GetPoint(1)))'), ev('(select(5, WatchXLiminal.auto:GetPoint(1)))'), 0
+ax, bx = ev('(select(4, WatchXLiminal.accept:GetPoint(1)))'), ev('(select(4, WatchXLiminal.auto:GetPoint(1)))')
+check(ax == bx and by_ <= ay - 22, "the second tick under the first, not beside it (%s,%s / %s,%s)" % (ax, ay, bx, by_))
+check(not any(c in ev('WatchXLiminal.empty:GetText()') for c in "–·"), "the line in the empty list: plain sentences – " + str(ev('WatchXLiminal.empty:GetText()')))
 check(errors(ev) == [], "no errors: " + str(errors(ev)))
 if fails:
     print("\n%d FAILED" % len(fails)); sys.exit(1)

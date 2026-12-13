@@ -1,14 +1,15 @@
 -- WatchX – The setup guide (first start; /wx setup)
 -- A page for each part of WatchX: a picture, what it does, how to find and use it, and ticks to switch each piece
--- on or off (the settings' own – they work at once). Skip keeps what's set: on a new install the Enemies list is on
--- and the rare scan off. Shown once by itself, after the first login; again from the settings or /wx setup.
+-- on or off (the settings' own – they work at once). A new install starts with every part off: what you tick here
+-- (or later in the settings) is what's on, and Skip leaves it all off. Shown once by itself, after the first login;
+-- again from the settings or /wx setup.
 
 local _, ns = ...
 local K = ns.Kit
 local CloseX, FlatButton, LOGO, SetButtonText, TH, Window = K.CloseX, K.Button, K.LOGO, K.SetText, K.TH, K.Window
 local db = function() return ns.db end
 
-local W, H, IMG_W, IMG_H, RX, RW = 820, 548, 384, 192, 424, 376
+local W, H, IMG_W, IMG_H, RX, RW = 820, 720, 384, 192, 424, 376   -- (as tall as the settings: every page's ticks a line apart)
 local IMG = "Interface\\AddOns\\WatchX\\Media\\Wizard\\"
 local wz, page = nil, 1
 local function Mage() local _, c = UnitClass("player"); return c == "MAGE" end
@@ -17,8 +18,15 @@ local function Tick(label, hint, get, set, shown, at) return { label, hint, get,
 local function RogueDruid() local _, c = UnitClass("player"); return c == "ROGUE" or c == "DRUID" end
 local function Druid() return select(2, UnitClass("player")) == "DRUID" end
 local function Res() if ns.RefreshResources then ns.RefreshResources() end end
-local function Where(m) return function() return ns.Flow ~= nil and ns.Flow.Where() == m end end
-local function SetWhere(m) return function(v) if v and ns.Flow then ns.Flow.SetWhere(m) end end end   -- (one of three: on stays on)
+-- where your hits show: one of three, ticked only while Combat text is on (ticking one turns it on; on stays on)
+local function Where(m) return function() return ns.Flow ~= nil and db().flowOn == true and ns.Flow.Where() == m end end
+local function SetWhere(m)
+    return function(v)
+        if not (v and ns.Flow) then return end
+        ns.Flow.SetWhere(m)
+        if db().flowOn ~= true then ns.Flow.Set(true) end
+    end
+end
 -- the settings page each page's ticks are on later (a tick on another page says its own: Tick's at)
 local AT = { ["The Enemies list"] = "Enemies list", ["Warning cards"] = "Enemies list",
     ["KOS, bounties and the Killboard"] = "KOS & bounties", ["The map"] = "Guild on the map",
@@ -27,8 +35,8 @@ local AT = { ["The Enemies list"] = "Enemies list", ["Warning cards"] = "Enemies
     ["Teleports and portals"] = "WatchX", ["Rare scan and phone alerts"] = "Alerts & scan", ["All set"] = "WatchX" }
 local PAGES = {
     { title = "Welcome to WatchX", logo = true,
-      text = "A PvP addon for World of Warcraft: Forever.\n\nWatchX keeps an eye on the players around you, warns you about the ones that matter (kill on sight, bounties, stealth) and shares what you see with your guild and friends.\n\nThis guide takes a minute. Each page covers one part of WatchX, with a picture and ticks to switch things on or off. You can change all of it later in the settings.",
-      how = { "|cffffd100Start|r takes you through the parts so you can pick what you want", "|cffffd100Skip setup|r changes nothing, so a new install keeps the Enemies list on and the rare scan off",
+      text = "A PvP addon for World of Warcraft: Forever.\n\nWatchX keeps an eye on the players around you, warns you about the ones that matter (kill on sight, bounties, stealth) and shares what you see with your guild and friends.\n\nThis guide takes a minute. Each page covers one part of WatchX, with a picture and ticks to switch things on or off. On a new install everything starts off, so you only get what you tick. You can change all of it later in the settings.",
+      how = { "|cffffd100Start|r takes you through the parts so you can pick what you want", "|cffffd100Skip setup|r changes nothing, so on a new install every part stays off until you turn it on in the settings",
               "|cffffd100/wx setup|r brings this guide back any time", "|cffffd100/wx|r opens the settings, and |cffffd100/wx find <words>|r searches them",
               "Pick gold, silver or dark in |cffffd100Settings > WatchX: Look|r", "|cffffd100/wx dark|r turns the rest of the game dark too when you use the Dark look" },
       ticks = {
@@ -350,6 +358,23 @@ local PAGES = {
             function(v) if ns.GameSync then ns.GameSync.Set(v) else db().gameSync = v end end) } },
 }
 ns.WizardPages = function() return PAGES end   -- (a test: every part of the settings has its tick here)
+-- A new install: every part the guide has a tick for starts off, each by its own tick (so it's off as the settings
+-- turn it off) – what you tick is what's on. The look's ticks pick a look, not a part, and a choice of one of several
+-- (where your hits show) stays as it is: both left alone.
+local LOOK_TICK = { ["Silver look"] = true, ["Dark look"] = true }
+function ns.WizardAllOff()
+    ns.quiet = true   -- (no "… is off" lines in the chat for what nobody switched)
+    for _, p in ipairs(PAGES) do
+        for _, spec in ipairs(p.ticks or {}) do
+            local label = type(spec[1]) == "string" and spec[1] or ""
+            if not LOOK_TICK[label] and spec[3] and spec[4] then
+                local ok, on = pcall(spec[3])
+                if ok and on then pcall(spec[4], false) end
+            end
+        end
+    end
+    ns.quiet = nil
+end
 local function Pages()
     local t = {}
     for _, p in ipairs(PAGES) do if not p.show or p.show() then t[#t + 1] = p end end
@@ -362,7 +387,7 @@ end
 local function Build()
     wz = CreateFrame("Frame", "WatchXWizard", UIParent)
     wz:SetSize(W, H)
-    wz:SetPoint("CENTER", 0, 30)
+    wz:SetPoint("CENTER", 0, 10)
     wz:SetFrameStrata("DIALOG")
     wz:SetToplevel(true)
     wz:SetMovable(true)
@@ -510,7 +535,7 @@ function ns.ShowWizardPage()
     for _, spec in ipairs(p.ticks or {}) do if not spec[5] or spec[5]() then ticks[#ticks + 1] = spec end end
     local nt = #ticks
     local step = 38
-    if nt > 1 then step = math.max(30, math.min(38, math.floor((H - 56 - 34 + y) / (nt - 1)))) end
+    if nt > 1 then step = math.max(36, math.min(40, math.floor((H - 56 - 34 + y) / (nt - 1)))) end
     for i, spec in ipairs(ticks) do
         local t = TickRow(i)
         t:ClearAllPoints()

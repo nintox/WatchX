@@ -9,7 +9,7 @@ alerts on your phone. `/wx`
 > [GitHub Issues](https://github.com/nintox/WatchX/issues).
 
 ## Getting started
-- **Setup guide** – opens on your first login: a page for each part, ticks to switch it on or off (`/wx setup`)
+- **Setup guide** – opens on your first login: a page for each part, ticks to switch it on or off (`/wx setup`). On a new install everything starts off, so you only get what you tick
 - **What's new** – shown once after each update (`/wx new`)
 - **Settings** – one window, with a search box (`/wx`, `/wx find <words>`); it opens where you left it – the page and how far down
 - **Profiles** – each character has its own; copy one, share one, or start from scratch

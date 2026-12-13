@@ -11,7 +11,7 @@ local _, ns = ...
 local L = {}
 ns.Liminal = L
 local W, ROWS, ROW_H = 430, 10, 18
-local PASS_Y = 120 - 10 - 22   -- (the bottom row, from the window's bottom: where Passage goes)
+local PASS_Y = 146 - 10 - 22   -- (the bottom row, from the window's bottom: where Passage goes)
 local WHO_GAP, ASK_AGAIN = 6, 1800            -- (seconds between searches; before asking one again)
 local SCROLL = "liminal passage"
 -- the towns with an inn, and the cities: { town, its zone, whose (Alliance / Horde / both) }. area: what /who calls the
@@ -644,7 +644,7 @@ function L.PaintChat()
     c.head:SetText(name and Short(name) or "Chat")
     local C, A = ns.C, ns.C.accent
     c.empty:SetShown(#list == 0)
-    c.empty:SetText(name and "Nothing said yet – write below." or "Ask someone – your whisper and their answer show here as bubbles.")
+    c.empty:SetText(name and "Nothing said yet. Write below." or "Ask someone, and what you and they whisper shows here as bubbles.")
     c.box:SetShown(name ~= nil)
     local y, room = 0, (win:GetHeight() or 400) - 44 - 14 - 26 - 34   -- (the chat's area: the window less its top and box)
     for i = 1, BUB do
@@ -779,14 +779,14 @@ function L.Paint()
     local A = ns.C.accent
     local inTownC = ("|cff%02x%02x%02x"):format(A[1] * 255, A[2] * 255, A[3] * 255)   -- (in the town itself: the accent)
     local parts = {}
-    parts[#parts + 1] = L.Resting() and "|cff40ff40you're resting|r" or "|cffff6060you're not resting – an inn or a city first|r"
-    parts[#parts + 1] = sc and ("scroll ×" .. sc.count) or "|cffff6060no Scroll of Liminal Passage in your bags|r"
+    parts[#parts + 1] = L.Resting() and "|cff40ff40You're resting.|r" or "|cffff6060You're not resting. Find an inn or a city.|r"
+    parts[#parts + 1] = sc and ("You have " .. sc.count .. (sc.count == 1 and " scroll." or " scrolls.")) or "|cffff6060You have no scroll.|r"
     if #L.found > 0 then
         local inTown = 0
         for _, e in ipairs(L.found) do if e.inTown then inTown = inTown + 1 end end
-        parts[#parts + 1] = #L.found .. " found" .. ((t and not t.city and inTown > 0) and (", " .. inTown .. " in " .. t[1]) or "")
+        parts[#parts + 1] = #L.found .. " found" .. ((t and not t.city and inTown > 0) and (", " .. inTown .. " in " .. t[1]) or "") .. "."
     end
-    win.state:SetText(table.concat(parts, "  ·  "))
+    win.state:SetText(table.concat(parts, " "))
     offset = math.max(0, math.min(offset, #L.found - ROWS))
     for i = 1, ROWS do
         local r, e = Row(i), L.found[i + offset]
@@ -796,7 +796,7 @@ function L.Paint()
             r.name:SetText(Short(e.name) .. (e.lvl and ("  |cff9d9d9d" .. e.lvl .. "|r") or ""))
             r.name:SetTextColor(ClassRGB(e.cls))
             local inGroup = L.target and Key(L.target.name) == Key(e.name)
-            r.state:SetText(inGroup and "|cff40ff40in your group – Passage to them|r"
+            r.state:SetText(inGroup and "|cff40ff40in your group, use Passage|r"
                 or (a and a.reply) and ("|cffffffff\"" .. a.reply .. "\"|r")
                 or a and ("asked " .. Ago(a.at))
                 or (e.area and ((e.inTown and inTownC or "|cff9d9d9d") .. e.area .. "|r"))
@@ -811,8 +811,8 @@ function L.Paint()
         end
     end
     win.empty:SetShown(#L.found == 0)
-    win.empty:SetText(t and ("Search: who's in " .. t[2] .. " now" .. ((not t.city and t[1] ~= t[2]) and (" – the ones in " .. t[1] .. " first") or "")
-        .. " – then ask one of them.") or "Pick a town with an inn, or a city – then Search.")
+    win.empty:SetText(t and ("Search finds who's in " .. t[2] .. " now" .. ((not t.city and t[1] ~= t[2]) and (", the ones in " .. t[1] .. " first") or "")
+        .. ". Then ask one of them.") or "Pick a town with an inn, or a city, then click Search.")
     win.foot:SetText(note or "")
     L.PaintChat()
     local wait = L.WaitLeft()
@@ -915,7 +915,7 @@ local function FillTowns(m)
     for i = nh + 1, #m.heads do m.heads[i]:Hide() end
     m.first = first
     m.none:SetShown(nr == 0)
-    if m.hint then m.hint:SetText(find ~= "" and "Enter: the first" or "Search a town or zone – Enter: the first  ·  |cff7fbfff·|r neutral") end
+    if m.hint then m.hint:SetText(find ~= "" and "Enter: the first" or "Type a town or zone, and Enter picks the first. |cff7fbfff·|r is neutral") end
     local need = 16 + 220 + 10 + (tonumber(m.hint and m.hint:GetStringWidth()) or 0) + 16   -- (the search box and its words)
     m:SetSize(math.max(16 + math.max(1, #cols) * COL_W, find ~= "" and need or 0, find ~= "" and 0 or 16 + 3 * COL_W),
         TOP + 8 + math.max(1, most) * RH + 6)
@@ -965,7 +965,7 @@ local function Build()
     if win then return win end
     local K = ns.Kit
     win = CreateFrame("Frame", "WatchXLiminal", UIParent)
-    win:SetSize(W + CW, 104 + ROWS * ROW_H + 120)
+    win:SetSize(W + CW, 104 + ROWS * ROW_H + 146)
     win:SetFrameStrata("HIGH")
     win:SetToplevel(true)
     win:SetClampedToScreen(true)
@@ -1031,7 +1031,7 @@ local function Build()
     al:SetText("Accept an invite from one you asked")
     win.auto = ns.CheckBox(win)
     win.auto:SetSize(22, 22)
-    win.auto:SetPoint("TOPLEFT", win, "TOPLEFT", 236, by - 30)
+    win.auto:SetPoint("TOPLEFT", win, "TOPLEFT", 14, by - 54)
     win.auto:SetScript("OnClick", function(self) db().liminalThanks = self:GetChecked() and true or false end)
     win.auto:SetScript("OnEnter", function(self) K.Tip(self, "Thanks & leave when there", "After you port to someone you asked, WatchX whispers \"" .. L.THANKS .. "\" and leaves their group for you.") end)
     win.auto:SetScript("OnLeave", GameTooltip_Hide)
@@ -1040,7 +1040,7 @@ local function Build()
     tl:SetText("Thanks & leave when there")
     -- the whisper ({town}: where to)
     local ml = win:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    ml:SetPoint("TOPLEFT", win, "TOPLEFT", 18, by - 60)
+    ml:SetPoint("TOPLEFT", win, "TOPLEFT", 18, by - 86)
     ml:SetText("Your whisper")
     win.text = CreateFrame("EditBox", nil, win, "InputBoxTemplate")
     win.text:SetSize(W - 36 - 90, 20)
