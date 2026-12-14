@@ -62,6 +62,7 @@ alerts on your phone. `/wx`
   icon mid-screen (30 s before too, a line in chat – yours to tick); big cooldown numbers on the buttons; short tooltips with the item's stats and what it does; lists only with Shift; a trinket pressed mid-cast stops the cast and is used at once
   (not on a flying mount where you can fly); armour and trinkets you pick in a fight go on after it, and on a mount, if you like,
   when you get off (weapons at once)
+- **Buffs from others** – Blessing of Protection, Innervate, Power Infusion and the like from someone else: its icon mid-screen, who it's from, a sound
 - **Minimap buttons in one** – the other addons' minimap buttons gathered in one (WatchX's icon on the minimap); Shift-drag one
   out to keep it on the minimap, or back onto the panel to put it in again (`/wx buttons`)
 - **Low health** – a pulsing warning

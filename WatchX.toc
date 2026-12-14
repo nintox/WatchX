@@ -37,6 +37,7 @@ KillingBlow.lua
 Dispels.lua
 KOSMap.lua
 CdPulse.lua
+BigBuffs.lua
 Procs.lua
 SetupGuide.lua
 WhatsNew.lua

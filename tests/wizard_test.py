@@ -45,7 +45,7 @@ counts = [int(ev('#(NS.WizardPages()[%d].ticks or {})' % i)) for i in range(1, i
 check(max(counts) <= 11, "at most eleven ticks on a page, as many as fit over the buttons (%s; tests/layout_check.py wizard draws them)" % counts)
 ex('NS.ShowWizard(); for i = 1, 14 do if WatchXWizard.title:GetText() ~= "Your class" then WatchXWizard.next:GetScript("OnClick")(WatchXWizard.next) end end')
 shown = [str(ev('WatchXWizard.ticks[%d].label:GetText()' % i)) for i in range(1, int(ev('#WatchXWizard.ticks')) + 1) if ev('WatchXWizard.ticks[%d]:IsShown()' % i)]
-check(shown == ["Class procs", "The game's proc art", "Buffs & procs", "Cooldown ready", "Trinket ready", "Red on your action buttons", "Restock"], "Your class, a mage: procs, their look, Buffs & procs, cooldowns, trinket ready, red buttons, restock – no combo points (%s)" % shown)
+check(shown == ["Class procs", "The game's proc art", "Buffs & procs", "Cooldown ready", "Buffs from others", "Trinket ready", "Red on your action buttons", "Restock"], "Your class, a mage: procs, their look, Buffs & procs, cooldowns, buffs from others, trinket ready, red buttons, restock – no combo points (%s)" % shown)
 # where your hits show: one of three – a click on one, the others off at once
 ex('NS.ShowWizard(); for i = 1, 14 do if WatchXWizard.title:GetText() ~= "Combat text" then WatchXWizard.next:GetScript("OnClick")(WatchXWizard.next) end end')
 ex('function tickNamed(n) for _, t in ipairs(WatchXWizard.ticks) do if t:IsShown() and t.label:GetText() == n then return t.cb end end end')

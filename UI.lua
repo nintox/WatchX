@@ -2916,6 +2916,8 @@ local function BuildSettings()
     module("Cooldown ready", "A spell's icon pops up mid-screen when its cooldown is over",
         function() return db().cdPulse ~= false end, function(v) db().cdPulse = v; if ns.RefreshCdPulse then ns.RefreshCdPulse() end end,
         function() ns.OpenProcSettings() end)
+    module("Buffs from others", "Its icon mid-screen and a sound when someone gives you Innervate, Blessing of Protection and the like",
+        function() return db().bigBuffs ~= false end, function(v) db().bigBuffs = v end)
     module("Right-click scrolls (mage)", "Right-click a \"Scroll: …\" in your bags to cast Comprehend Scroll on it",
         function() return db().comprehendClick ~= false end, function(v) db().comprehendClick = v end)
     module("Purple scrolls in your bags", "Gives every \"Scroll: …\" in your bags a light purple edge",

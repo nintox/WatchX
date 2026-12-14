@@ -12,6 +12,8 @@ local NEWS = {   -- newest first
     { v = "2.52.8", items = {
         { "Gear & trinkets: swaps can wait till you get off your mount", "A new switch in Settings > Gear & trinkets, under On a mount, makes armour and trinkets you pick while you ride wait till you get off, so the carrot or your riding gear stays on for the whole ride. Weapons still change at once. In a fight, armour and trinkets already wait till it's over, as the game wants.",
           "Interface\\Icons\\INV_Jewelry_Talisman_07", function() if ns.OpenWindow then ns.OpenWindow("gear") end end },
+        { "Buffs from others", "When someone gives you a big buff, like Blessing of Protection, Freedom or Sacrifice, Innervate, Power Infusion, Fear Ward or a Soulstone, its icon pops up mid-screen with their name under it, and you hear a sound. It sits where Cooldown ready does. Buffs you put on yourself don't count. Switch it off in Settings > WatchX under Your class.",
+          "Interface\\Icons\\Spell_Nature_Lightning", function() if ns.BigBuffs then ns.BigBuffs.Show("Innervate", 136048, "a friend") end end },
         { "Quest log: collapse all and expand all", "Two new buttons in the quest log's search box collapse or expand every zone at once. They sit at its right end with the ?, which is now grey and turns gold when a quest is ready to hand in. What you type stops left of them. In a fight they wait till it's over, as the game wants.",
           "Interface\\GossipFrame\\ActiveQuestIcon", function() if ToggleQuestLog then pcall(ToggleQuestLog) end end },
     } },

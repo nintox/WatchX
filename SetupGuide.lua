@@ -238,6 +238,8 @@ local PAGES = {
             function(v) if v then db().procBuffs = nil else db().procBuffs = false end; if ns.ProcRewatch then ns.ProcRewatch() end end),
         Tick("Cooldown ready", "A spell's icon mid-screen when its cooldown is back", function() return db().cdPulse ~= false end,
             function(v) db().cdPulse = v; if ns.RefreshCdPulse then ns.RefreshCdPulse() end end),
+        Tick("Buffs from others", "Their icon mid-screen when someone gives you Innervate, Blessing of Protection and the like",
+            function() return db().bigBuffs ~= false end, function(v) db().bigBuffs = v end),
         Tick("Trinket ready", "Its icon mid-screen when a trinket is ready, even with gear bars off", function() return db().gearReady ~= false end,
             function(v) db().gearReady = v; if ns.Gear and ns.Gear.WatchReady then ns.Gear.WatchReady() end end, nil, "Gear & trinkets"),
         Tick("Red on your action buttons", "The icon turns red when the spell can't reach your target", function() return db().rangeButtons ~= false end,
