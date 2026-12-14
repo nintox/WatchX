@@ -106,7 +106,7 @@ local function KeepMiddle(bw, bh, w, h, style)
     local dx = p:find("LEFT") and (ow - bw) / 2 or p:find("RIGHT") and (bw - ow) / 2 or 0
     local dy = p:find("TOP") and (bh - oh) / 2 or p:find("BOTTOM") and (oh - bh) / 2 or 0
     if math.abs(dx) < 0.01 and math.abs(dy) < 0.01 then return end
-    d.castPoint = { p, pt[2], pt[3] + dx, (pt[4] or 0) + dy }
+    d.castPoint = { p, pt[2], pt[3] + dx, (pt[4] or 0) + dy, pt[5] }
     box:ClearAllPoints()
     box:SetPoint(p, UIParent, pt[2] or p, pt[3] + dx, (pt[4] or 0) + dy)
 end

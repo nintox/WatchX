@@ -10,6 +10,8 @@ local db = function() return ns.db end
 
 local NEWS = {   -- newest first
     { v = "2.52.9", items = {
+        { "Your layout on another screen", "Play with the same settings on a laptop, or with another UI scale, and every frame stays by its own part of the screen. One you put in a corner or by an edge stays there, and one in the middle stays in the middle. Before, everything was kept by the middle, so frames near an edge moved in or off the screen. The game windows WatchX moves, the alert and the rebuff icons do the same.",
+          "Interface\\Icons\\INV_Misc_Spyglass_03", function() if ns.StartMove then ns.StartMove() end end },
         { "Fixes", "Rebuff icons count a group buff as the one on your list, so Arcane Brilliance from another mage no longer has Arcane Intellect asked for. The same goes for Prayer of Fortitude, Gift of the Wild and the greater blessings.",
           "Interface\\Icons\\INV_Misc_Wrench_01", function() if ns.OpenRebuffSettings then ns.OpenRebuffSettings() end end },
     } },

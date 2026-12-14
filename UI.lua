@@ -1100,24 +1100,38 @@ function ns.PickColor(c, set)
     end
 end
 
--- Where a frame is, kept against the middle of the screen (its own point – TOPLEFT, TOP … – so it grows the way it
--- did): a new resolution or UI scale keeps the layout in the middle. (Kept against the bottom left corner before:
--- after such a change everything sat off to one side.)
+-- Where a frame is, kept against the nearest part of the screen, the way the game keeps its own moved windows: the
+-- screen in thirds each way, a frame in the right third kept by the right edge, one in the top left corner by that
+-- corner, one in the middle by the middle. Its own point (TOPLEFT, TOP …) stays, so it grows the way it did. Another
+-- screen or UI scale (the same settings on a laptop) then leaves each frame by its own edge, or by the middle. Before,
+-- all were kept by the middle: on a smaller screen the ones near an edge moved in, or off it. Returns the screen's
+-- point and the offsets from it, in the frame's own units (the screen's divided by its scale).
+function ns.ScreenPoint(frame, p)
+    local l, r, t, b = frame:GetLeft(), frame:GetRight(), frame:GetTop(), frame:GetBottom()
+    if not (l and r and t and b) then return nil end
+    local sc = frame:GetScale() or 1
+    local W, H = UIParent:GetWidth() / sc, UIParent:GetHeight() / sc
+    local cx, cy = (l + r) / 2, (t + b) / 2
+    local h = cx < W / 3 and "LEFT" or cx > W * 2 / 3 and "RIGHT" or ""
+    local v = cy > H * 2 / 3 and "TOP" or cy < H / 3 and "BOTTOM" or ""
+    local x = p:find("LEFT") and l or p:find("RIGHT") and r or cx
+    local y = p:find("TOP") and t or p:find("BOTTOM") and b or cy
+    x = x - (h == "LEFT" and 0 or h == "RIGHT" and W or W / 2)
+    y = y - (v == "BOTTOM" and 0 or v == "TOP" and H or H / 2)
+    return (v .. h ~= "" and v .. h or "CENTER"), x, y
+end
+-- (the 5th value: kept this way. One kept by the middle before is moved over once, as it loads.)
 local function SavePoint(frame, key)
     local p, rel = frame:GetPoint()
     if not p then return end
     local hung = rel and rel ~= UIParent   -- hangs on another frame: keep where it is now, against the screen
     if hung then p = "TOPLEFT" end
-    local l, r, t, b = frame:GetLeft(), frame:GetRight(), frame:GetTop(), frame:GetBottom()
-    if not (l and r and t and b) then return end
-    local x = p:find("LEFT") and l or p:find("RIGHT") and r or (l + r) / 2
-    local y = p:find("TOP") and t or p:find("BOTTOM") and b or (t + b) / 2
-    local sc = frame:GetScale() or 1   -- (its own units: the screen's divided by its scale)
-    x, y = x - UIParent:GetWidth() / 2 / sc, y - UIParent:GetHeight() / 2 / sc
-    db()[key] = { p, "CENTER", x, y }
+    local to, x, y = ns.ScreenPoint(frame, p)
+    if not to then return end
+    db()[key] = { p, to, x, y, 1 }
     if not hung and not (InCombatLockdown() and frame.IsProtected and frame:IsProtected()) then
         frame:ClearAllPoints()
-        frame:SetPoint(p, UIParent, "CENTER", x, y)
+        frame:SetPoint(p, UIParent, to, x, y)
     end
 end
 
@@ -1127,8 +1141,8 @@ local function LoadPoint(frame, key, default)
     frame:ClearAllPoints()
     frame:SetPoint(pt[1], UIParent, pt[2], pt[3], pt[4])
     ns.pointFrames[frame] = key
-    -- one saved the old way (against the bottom left corner): kept against the middle from now on
-    if db()[key] and pt[2] ~= "CENTER" and C_Timer then
+    -- one saved the old way (by the middle, or the bottom left corner before that): by its nearest part from now on
+    if db()[key] and pt[5] ~= 1 and C_Timer then
         C_Timer.After(1, function()
             local p, rel = frame:GetPoint()
             if db()[key] == pt and rel == UIParent and not InCombatLockdown() then SavePoint(frame, key) end
@@ -7211,12 +7225,17 @@ function ns.SetMiniShown(show)
     ns.UpdateChatLogPrompt()
 end
 
--- Where the alert goes when it has its own spot (UIParent coordinates: centre x, top).
+-- Where the alert goes when it has its own spot (UIParent coordinates: centre x, top). Kept with the screen's size
+-- then: on another size (a laptop) it moves by its nearest part of the screen, like the other frames (ns.ScreenPoint).
 local function AlertSpot()
     local p = db().alertPoint
     local W, H = UIParent:GetWidth(), UIParent:GetHeight()
     if type(p) == "table" and p.x and p.top then
-        return math.min(math.max(p.x, 120), W - 120), math.min(math.max(p.top, TARGET_H), H)
+        if not (p.w and p.h) then p.w, p.h = W, H end   -- (one from before: this screen's)
+        local x, top, cy = p.x, p.top, p.top - TARGET_H / 2
+        x = x + (x > p.w * 2 / 3 and W - p.w or x >= p.w / 3 and (W - p.w) / 2 or 0)
+        top = top + (cy > p.h * 2 / 3 and H - p.h or cy >= p.h / 3 and (H - p.h) / 2 or 0)
+        return math.min(math.max(x, 120), W - 120), math.min(math.max(top, TARGET_H), H)
     end
     return W / 2, H * 0.72
 end
@@ -7263,7 +7282,7 @@ local function BuildAlertSpot()
     f.Place = Place
     local function Remember(self)
         local x, top, sc = self:GetCenter(), self:GetTop(), self:GetScale() or 1
-        if x and top then db().alertPoint = { x = x * sc, top = top * sc } end
+        if x and top then db().alertPoint = { x = x * sc, top = top * sc, w = UIParent:GetWidth(), h = UIParent:GetHeight() } end
     end
     ns.MoveHover(f)
     f:SetScript("OnDragStart", function(self) self.dragging = true; self:StartMoving() end)
@@ -9071,7 +9090,7 @@ function ns.CenterLayout()
             moved = moved + 1
             SavePoint(e.f, e.key)
         elseif e.moved then
-            SavePoint(e.f, e.key)   -- (kept against the middle from now on)
+            SavePoint(e.f, e.key)   -- (kept the new way from now on)
         end
     end
     if ns.PlaceCard then ns.PlaceCard() end

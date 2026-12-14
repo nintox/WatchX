@@ -148,22 +148,39 @@ local function Count(t) local c = 0 for _ in pairs(t or {}) do c = c + 1 end ret
 -- one anchor only: a window sized by two (its size from them) is left to the game
 local function OneAnchor(f) return Count(home[f]) <= 1 end
 
--- inside the screen (a smaller resolution since)
-local function Fit(f, l, t)
+-- the window's size and the screen's, in the window's own units
+local function Sizes(f)
     local ok, w, h = pcall(f.GetSize, f)
     w, h = ok and Plain(w) or 0, ok and Plain(h) or 0
     local fs, us = Plain(f:GetEffectiveScale()), Plain(UIParent:GetEffectiveScale())
     local k = (fs and us and us > 0) and fs / us or 1
-    local W, H = UIParent:GetWidth() / k, UIParent:GetHeight() / k
-    l = math.max(0, math.min(l, W - (w or 0)))
-    t = math.min(H, math.max(t, h or 0))
+    return w or 0, h or 0, UIParent:GetWidth() / k, UIParent:GetHeight() / k
+end
+G.Sizes = Sizes
+-- inside the screen (a smaller resolution since)
+local function Fit(f, l, t)
+    local w, h, W, H = Sizes(f)
+    l = math.max(0, math.min(l, W - w))
+    t = math.min(H, math.max(t, h))
+    return l, t
+end
+-- kept with the screen's size: on another size (the same settings on a laptop, another UI scale) a window moves by
+-- its nearest part of the screen, like WatchX's own frames (in thirds each way: by an edge, a corner or the middle).
+-- One kept before the screen's size was: this screen's, from now on.
+local function Shift(f, p)
+    local w, h, W, H = Sizes(f)
+    if not (tonumber(p[3]) and tonumber(p[4])) then p[3], p[4] = W, H end
+    local l, t, W0, H0 = p[1], p[2], p[3], p[4]
+    local cx, cy = l + w / 2, t - h / 2
+    l = l + (cx > W0 * 2 / 3 and W - W0 or cx >= W0 / 3 and (W - W0) / 2 or 0)
+    t = t + (cy > H0 * 2 / 3 and H - H0 or cy >= H0 / 3 and (H - H0) / 2 or 0)
     return l, t
 end
 local function Put(f)
     local p = Saved(f)
     if not p or not OneAnchor(f) or Full(f) then return end
     if Locked(f) then waiting = true return end
-    local l, t = Fit(f, p[1], p[2])
+    local l, t = Fit(f, Shift(f, p))
     placing = true
     pcall(f.ClearAllPoints, f)
     pcall(f.SetPoint, f, "TOPLEFT", UIParent, "BOTTOMLEFT", l, t)
@@ -229,7 +246,8 @@ local function DragStop(f)
         if Saved(f) then Put(f) else Back(f) end
         return
     end
-    Spots()[Key(taken[f])] = { math.floor(l + 0.5), math.floor(t + 0.5) }
+    local _, _, W, H = Sizes(f)
+    Spots()[Key(taken[f])] = { math.floor(l + 0.5), math.floor(t + 0.5), W, H }
     if NPC[taken[f]] then for n in pairs(NPC) do Spots()[n] = nil end end   -- (theirs one by one before: the shared one now)
     Put(f)
     for w in pairs(grips) do BackShown(w) end   -- (an NPC one: theirs all)

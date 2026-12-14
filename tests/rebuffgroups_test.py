@@ -1,9 +1,10 @@
 # Rebuff icons placed on their own: unlocked, drag an icon away -> a group of its own there; drop it next to another
 # icon -> it joins that one's group, beside it. One size and one gap for all; "Link them all again".
 import sys
-from harness import load, errors
+from harness import load, errors, REAL_RECTS
 
 lua, ex, ev = load()
+ex(REAL_RECTS)
 fails = []
 def check(cond, what):
     print(("ok   " if cond else "FAIL ") + what)
@@ -31,7 +32,20 @@ ex('at(icon("Ice Armor"), 100, 100); at(icon("Arcane Intellect"), 140, 100); at(
 check(ev('WatchXRebuffGroup2 ~= nil and WatchXRebuffGroup2:IsShown()'), "dragged away: a group of its own")
 check(ev('icon("Dampen Magic"):GetParent() == WatchXRebuffGroup2'), "  with Dampen Magic in it")
 pt = ev('NS.db.rebuffGroupPts.MAGE[2]')
-check(pt is not None and pt[3] == 600 - 16 - 6 and pt[4] == 300 + 16 + 6, "  where it was dropped")
+check(pt is not None and ev('WatchXRebuffGroup2:GetLeft()') == 600 - 16 - 6 and ev('WatchXRebuffGroup2:GetTop()') == 300 + 16 + 6, "  where it was dropped")
+check(pt[2] == "BOTTOMLEFT" and pt[5] == 1, "  kept by its nearest part of the screen (%s)" % pt[2])
+ex('UIParent.__w, UIParent.__h = 1440, 900; NS.RebuffRelayout()')
+check(ev('WatchXRebuffGroup2:GetLeft()') == 578 and ev('WatchXRebuffGroup2:GetTop()') == 322, "  a smaller screen: as far from the bottom left corner")
+ex('UIParent.__w, UIParent.__h = 1920, 1080; NS.RebuffRelayout()')
+# one kept the old way (by the bottom left corner, no mark): moved over as it's placed, in the same spot
+ex('NS.db.rebuffGroupPts.MAGE[2] = { "TOPLEFT", "BOTTOMLEFT", 1700, 1000 }; NS.RebuffRelayout()')
+pt = ev('NS.db.rebuffGroupPts.MAGE[2]')
+check(pt[2] == "TOPRIGHT" and pt[5] == 1 and ev('WatchXRebuffGroup2:GetLeft()') == 1700 and ev('WatchXRebuffGroup2:GetTop()') == 1000,
+      "  an old one in the top right: kept by that corner now, in the same spot (%s)" % pt[2])
+ex('UIParent.__w, UIParent.__h = 1440, 900; NS.RebuffRelayout()')
+check(abs((1440 - ev('WatchXRebuffGroup2:GetRight()')) - (1920 - ev('(function() UIParent.__w, UIParent.__h = 1920, 1080; NS.RebuffRelayout(); local r = WatchXRebuffGroup2:GetRight(); UIParent.__w, UIParent.__h = 1440, 900; NS.RebuffRelayout(); return r end)()'))) < 0.6,
+      "  …and on a smaller screen as far from the right edge")
+ex('UIParent.__w, UIParent.__h = 1920, 1080; NS.db.rebuffGroupPts.MAGE[2] = { "TOPLEFT", "BOTTOMLEFT", 578, 322 }; NS.RebuffRelayout()')
 check(ev('icon("Ice Armor"):GetParent() == WatchXRebuff'), "the others stay in the main row")
 # drop it right of Ice Armor: back in the main row, between Ice Armor and Arcane Intellect
 ex('at(icon("Ice Armor"), 100, 100); at(icon("Arcane Intellect"), 180, 100); at(icon("Dampen Magic"), 138, 102); drag(icon("Dampen Magic"))')

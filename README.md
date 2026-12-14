@@ -13,7 +13,7 @@ alerts on your phone. `/wx`
 - **What's new** – shown once after each update (`/wx new`)
 - **Settings** – one window, with a search box (`/wx`, `/wx find <words>`); it opens where you left it – the page and how far down
 - **Profiles** – each character has its own; copy one, share one, or start from scratch
-- **Unlock bars** – drag anything, the wheel sizes it, bars line up with each other
+- **Unlock bars** – drag anything, the wheel sizes it, bars line up with each other. Each stays by its own edge, corner or the middle on another screen
 - **Ready to play** – a new install puts every bar round the middle of the screen
 - **A clean, modern look** – black and grey windows with round corners, switches and the Inter font, every setting's
   control on the right; gold or silver on black (Dark: gold, and the whole game dark too if you like), or blue on blue-grey (Slate); silver by itself when

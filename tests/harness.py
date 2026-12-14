@@ -301,3 +301,25 @@ UI_PARTS = ["UI.lua", "Eating.lua", "Rebuff.lua", "SwingTimer.lua", "CastBar.lua
     "Ports.lua", "KillingBlow.lua", "Dispels.lua", "KOSMap.lua", "CdPulse.lua", "Procs.lua", "SetupGuide.lua", "WhatsNew.lua"]
 def ui_source():
     return "\n".join(open(ROOT + f, encoding="utf-8").read() for f in UI_PARTS)
+
+# Where frames hung on UIParent really are (its size, their points, sizes and scales): the stub rects are fixed
+# otherwise (left 100, top 500). Opt in with ex(REAL_RECTS).
+REAL_RECTS = r'''
+local function px(pt, w) if pt:find("LEFT") then return 0 elseif pt:find("RIGHT") then return w end return w / 2 end
+local function py(pt, h) if pt:find("TOP") then return h elseif pt:find("BOTTOM") then return 0 end return h / 2 end
+local fixed = { GetLeft = methods.GetLeft, GetRight = methods.GetRight, GetTop = methods.GetTop, GetBottom = methods.GetBottom }
+local function R(f)
+  local p = f.__points and f.__points[1]
+  if not (p and p[2] == UIParent) then return nil end
+  local sc = f:GetScale() or 1
+  local W, H = UIParent.__w / sc, UIParent.__h / sc
+  local w, h = f.__w or 10, f.__h or 10
+  local ax, ay = px(p[3] or p[1], W) + (p[4] or 0), py(p[3] or p[1], H) + (p[5] or 0)
+  local l, b = ax - px(p[1], w), ay - py(p[1], h)
+  return l, l + w, b + h, b
+end
+function methods:GetLeft() local l = R(self) if l then return l end return fixed.GetLeft(self) end
+function methods:GetRight() local l, r = R(self) if r then return r end return fixed.GetRight(self) end
+function methods:GetTop() local l, r, t = R(self) if t then return t end return fixed.GetTop(self) end
+function methods:GetBottom() local l, r, t, b = R(self) if b then return b end return fixed.GetBottom(self) end
+'''

@@ -320,7 +320,7 @@ ex('NS.db.castIconWhere = "beside"; NS.RefreshCast()')
 check(ev('NS.db.castPoint[3]') == -180, "the icon beside it (24 + 11): the whole kept on that middle")
 ex('NS.db.castPoint = { "CENTER", "CENTER", 0, -210 }; WatchXCastBar:ClearAllPoints(); WatchXCastBar:SetPoint("CENTER", UIParent, "CENTER", 0, -210); NS.db.castIconWhere = nil; NS.RefreshCast()')
 check(ev('NS.db.castPoint[3]') == 0 and ev('NS.db.castPoint[4]') == -210, "kept by its middle: nothing to move")
-lua, ex, ev = load(extra_stubs='WatchXDB = { castBar = true, castIconShow = false, castPoint = { "TOPLEFT", "CENTER", -150, -200 } }')
+lua, ex, ev = load(extra_stubs='WatchXDB = { castBar = true, castIconShow = false, castPoint = { "TOPLEFT", "CENTER", -150, -200, 1 } }')
 ex('NS.RefreshCast()')
 check(ev('NS.db.castPoint[3]') == -150, "no icon before: nothing moves")
 # casts sent that never went off (moved, stopped, the target gone): let go after a while, not kept all session

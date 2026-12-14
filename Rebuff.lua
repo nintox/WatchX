@@ -360,10 +360,23 @@ local function Gap() return math.max(0, math.min(30, tonumber(db().rebuffGap) or
 function ns.RebuffGap() return Gap() end
 local function SaveGroup(g)
     if g.gid == 1 then SavePoint(g, "rebuffPoint") return end
-    local l, t = g:GetLeft(), g:GetTop()
-    if l and t then
+    local to, x, y = ns.ScreenPoint(g, "TOPLEFT")   -- (by the nearest part of the screen, like the other frames)
+    if to then
         local _, pts = Spots()
-        pts[g.gid] = { "TOPLEFT", "BOTTOMLEFT", l, t }
+        pts[g.gid] = { "TOPLEFT", to, x, y, 1 }
+    end
+end
+-- a group to its spot: one kept by the bottom left corner (before, or just dropped) is kept by its nearest part now
+local function PlaceGroup(g, pt)
+    g:ClearAllPoints()
+    g:SetPoint(pt[1], UIParent, pt[2], pt[3], pt[4])
+    if pt[5] ~= 1 then
+        local to, x, y = ns.ScreenPoint(g, pt[1])
+        if to then
+            pt[2], pt[3], pt[4], pt[5] = to, x, y, 1
+            g:ClearAllPoints()
+            g:SetPoint(pt[1], UIParent, to, x, y)
+        end
     end
 end
 local function NewGroup(gid)
@@ -412,7 +425,7 @@ local function Group(gid)
     local _, pts = Spots()
     local pt = pts[gid]
     g:ClearAllPoints()
-    if pt then g:SetPoint(pt[1], UIParent, pt[2], pt[3], pt[4])
+    if pt then PlaceGroup(g, pt)
     elseif gid == WEAPONS and f and f:GetLeft() and f:GetBottom() then   -- the weapons: under your buffs, to start with
         g:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", f:GetLeft(), f:GetBottom() - 8)
     else g:SetPoint("CENTER", UIParent, "CENTER", 0, -120) end
@@ -426,7 +439,7 @@ function ns.RebuffRelayout()
         if gid ~= 1 then
             local pt = pts[gid]
             g:ClearAllPoints()
-            if pt then g:SetPoint(pt[1], UIParent, pt[2], pt[3], pt[4])
+            if pt then PlaceGroup(g, pt)
             elseif gid == WEAPONS and f and f:GetLeft() and f:GetBottom() then
                 g:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", f:GetLeft(), f:GetBottom() - 8)
             else g:SetPoint("CENTER", UIParent, "CENTER", 0, -120) end
@@ -475,10 +488,7 @@ local function Drop(b)
             while pts[gid] do gid = gid + 1 end
             pts[gid] = { "TOPLEFT", "BOTTOMLEFT", l - PAD, t + PAD }
             spots[key] = gid
-            if groups[gid] then   -- (a frame from an old group: to its new spot)
-                groups[gid]:ClearAllPoints()
-                groups[gid]:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", l - PAD, t + PAD)
-            end
+            if groups[gid] then PlaceGroup(groups[gid], pts[gid]) end   -- (a frame from an old group: to its new spot)
         end
     end
     local used = { [WEAPONS] = true }   -- (the weapons' spot is kept: they come back to it)

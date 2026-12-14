@@ -1,8 +1,9 @@
 # Unlocked: "To the middle" – after a new resolution or UI scale everything you moved sat off to one side by the
-# same amount (kept against the bottom left corner). Now kept against the middle of the screen, so it stays there;
-# and the button puts what's off back: the column in the middle, the ones beside it beside it.
+# same amount (kept against the bottom left corner). Now kept against the nearest part of the screen (the middle for
+# the ones in the middle), so it stays there; and the button puts what's off back: the column in the middle, the ones
+# beside it beside it. And the same settings on another screen: each frame by its own edge, corner or the middle.
 import sys
-from harness import load, errors
+from harness import load, errors, REAL_RECTS
 
 lua, ex, ev = load()
 fails = []
@@ -11,24 +12,8 @@ def check(cond, what):
     if not cond: fails.append(what)
 
 # where frames hung on the screen really are (the harness's rects are fixed otherwise)
+ex(REAL_RECTS)
 ex(r'''
-local function px(pt, w) if pt:find("LEFT") then return 0 elseif pt:find("RIGHT") then return w end return w / 2 end
-local function py(pt, h) if pt:find("TOP") then return h elseif pt:find("BOTTOM") then return 0 end return h / 2 end
-local fixed = { GetLeft = methods.GetLeft, GetRight = methods.GetRight, GetTop = methods.GetTop, GetBottom = methods.GetBottom }
-local function R(f)
-  local p = f.__points and f.__points[1]
-  if not (p and p[2] == UIParent) then return nil end
-  local sc = f:GetScale() or 1
-  local W, H = UIParent.__w / sc, UIParent.__h / sc
-  local w, h = f.__w or 10, f.__h or 10
-  local ax, ay = px(p[3] or p[1], W) + (p[4] or 0), py(p[3] or p[1], H) + (p[5] or 0)
-  local l, b = ax - px(p[1], w), ay - py(p[1], h)
-  return l, l + w, b + h, b
-end
-function methods:GetLeft() local l = R(self) if l then return l end return fixed.GetLeft(self) end
-function methods:GetRight() local l, r = R(self) if r then return r end return fixed.GetRight(self) end
-function methods:GetTop() local l, r, t = R(self) if t then return t end return fixed.GetTop(self) end
-function methods:GetBottom() local l, r, t, b = R(self) if b then return b end return fixed.GetBottom(self) end
 function cx(f) local l, r = f:GetLeft(), f:GetRight() return (l + r) / 2 * (f:GetScale() or 1) end
 function drop(f) f.dragging = true; f:GetScript("OnDragStop")(f) end
 NS.db.castBar = true; NS.db.shieldBar = true
@@ -62,7 +47,8 @@ sw, cb, sh = ev('cx(WatchXSwing)'), ev('cx(WatchXCastBar)'), ev('cx(WatchXShield
 print("    after: swing %s, cast %s, shield %s" % (sw, cb, sh))
 check(abs(sw - 1280) < 0.6 and abs(cb - 1280) < 0.6, "To the middle: the column in the middle")
 check(abs((sh - sw) - (sh0 - sw0)) < 31, "…the one beside it still beside it (as far off as before)")
-check(ev('NS.db.swingPoint[2]') == "CENTER" and ev('NS.db.shieldPoint[2]') == "CENTER", "…and kept against the middle from now on")
+check(not str(ev('NS.db.swingPoint[2]')).endswith(("LEFT", "RIGHT")) and ev('NS.db.swingPoint[5]') == 1 and ev('NS.db.shieldPoint[5]') == 1,
+      "…the column kept by the middle from now on, the one beside it by its own part (%s, %s)" % (ev('NS.db.swingPoint[2]'), ev('NS.db.shieldPoint[2]')))
 check("moved to the middle" in str(ev('table.concat(CHATLINES, " ")')), "it says what it did")
 # never moved: where it always was
 check(ev('NS.db.kbPoint') is None, "(the killing blow never moved: not saved)")
@@ -89,6 +75,48 @@ ex('OPENED = nil; local oO = NS.OpenWindow; NS.OpenWindow = function(k) OPENED =
 check(ev('OPENED') is None, "…a drag isn't a click: no page")
 ex('NS.StopMove(); MENU = nil; WatchXKillingBlow:GetScript("OnMouseUp")(WatchXKillingBlow, "RightButton")')
 check(ev('MENU') is None, "locked: no menu")
+# The same settings on another screen (a laptop, another UI scale): each frame kept by its nearest part of the
+# screen. A big screen: one in the top right corner, one at the left edge, one in the middle; then a small one.
+ex(r"""
+NS.StartMove()
+UIParent.__w, UIParent.__h = 2560, 1440
+NS.db.castBar, NS.db.shieldBar = true, true
+NS.RefreshUI()
+function put(f, x, y) f:ClearAllPoints(); f:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", x, y); drop(f) end
+put(WatchXKillingBlow, 2150, 1400)   -- the top right corner
+put(WatchXShield, 40, 760)           -- the left edge, half way up
+put(WatchXSwing, 1200, 700)          -- the middle
+function edges(f) return f:GetLeft(), f:GetRight(), f:GetTop(), f:GetBottom() end
+""")
+kb = ev('NS.db.kbPoint')
+check(kb[2] == "TOPRIGHT" and kb[5] == 1, "the top right corner: kept by that corner (%s)" % kb[2])
+check(ev('NS.db.shieldPoint[2]') == "LEFT", "the left edge: kept by it (%s)" % ev('NS.db.shieldPoint[2]'))
+check(ev('NS.db.swingPoint[2]') == "CENTER", "the middle: kept by it (%s)" % ev('NS.db.swingPoint[2]'))
+k_l, k_r, k_t, k_b = ev('edges(WatchXKillingBlow)')
+s_l, s_r, s_t, s_b = ev('edges(WatchXShield)')
+w_l, w_r, w_t, w_b = ev('edges(WatchXSwing)')
+check(abs(k_l - 2150) < 9 and abs(k_t - 1400) < 9 and abs(s_l - 40) < 9 and abs(w_l - 1200) < 9 and k_r < 2560, "let go: each where it was put (on the grid)")
+ex('UIParent.__w, UIParent.__h = 1440, 900')
+n_l, n_r, n_t, n_b = ev('edges(WatchXKillingBlow)')
+check(abs((1440 - n_r) - (2560 - k_r)) < 0.6 and abs((900 - n_t) - (1440 - k_t)) < 0.6,
+      "a smaller screen: the corner one as far from the right and the top as before (%s, %s)" % (1440 - n_r, 900 - n_t))
+n_l, n_r, n_t, n_b = ev('edges(WatchXShield)')
+check(abs(n_l - s_l) < 0.6 and abs((n_t + n_b) / 2 - 450 - ((s_t + s_b) / 2 - 720)) < 0.6, "…the left one at the left edge, as far from the middle in height")
+n_l, n_r, n_t, n_b = ev('edges(WatchXSwing)')
+check(abs((n_l + n_r) / 2 - 720 - ((w_l + w_r) / 2 - 1280)) < 0.6, "…the middle one by the middle")
+ex('UIParent.__w, UIParent.__h = 2560, 1440')
+check(abs(ev('WatchXKillingBlow:GetLeft()') - k_l) < 0.6 and abs(ev('WatchXKillingBlow:GetTop()') - k_t) < 0.6, "back on the big screen: where it was")
+# one kept the old way (by the middle of a 2560 screen): moved over once as it loads, in the same spot
+ex(r"""
+NS.db.kbPoint = { "TOPLEFT", "CENTER", 880, 680 }
+NS.Kit.LoadPoint(WatchXKillingBlow, "kbPoint")
+""")
+check(abs(ev('WatchXKillingBlow:GetLeft()') - 2160) < 0.6, "an old point: where it was")
+ex('tick(1.5, 0.5)')
+kb = ev('NS.db.kbPoint')
+check(kb[2] == "TOPRIGHT" and kb[5] == 1 and abs(ev('WatchXKillingBlow:GetLeft()') - 2160) < 0.6, "…kept by its corner a moment after, not moved (%s)" % kb[2])
+ex('UIParent.__w, UIParent.__h = 1920, 1080; NS.StopMove()')
+
 err = errors(ev)
 check(not err, "no Lua errors" + ("" if not err else ": " + str(err)))
 print("center:", "ALL PASSED" if not fails else "%d FAILED" % len(fails))

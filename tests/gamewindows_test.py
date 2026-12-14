@@ -209,10 +209,24 @@ ex('SW:SetChecked(true); SW:GetScript("OnClick")(SW)')
 check(ev('Pt(CharacterFrame)') == "1 BOTTOMLEFT 600 800" and ev('Pt(PlayerSpellsFrame)') == "1 BOTTOMLEFT 900 700", "on again: where you put them")
 check(ev('NS.GameWin.Grip(CharacterFrame):IsShown()') == True, "…the strips back")
 
-# off-screen after a smaller resolution: kept inside
+# another screen (the same settings on a laptop, another UI scale): by its nearest part of the screen. The
+# character window (384 x 512) at 600, 800 on 1920 x 1080 is in the middle: as far from the middle on 1280 x 720
+check(ev('table.concat(NS.db.winPos.CharacterFrame, " ")') == "600 800 1920 1080", "kept with the screen's size")
 ex('UIParent.__w, UIParent.__h = 1280, 720; GamePlace(CharacterFrame)')
-check(ev('Pt(CharacterFrame)') == "1 BOTTOMLEFT 600 720", "a smaller screen: kept inside it")
+check(ev('Pt(CharacterFrame)') == "1 BOTTOMLEFT 280 620", "a smaller screen: as far from the middle as before (%s)" % ev('Pt(CharacterFrame)'))
 ex('UIParent.__w, UIParent.__h = 1920, 1080; GamePlace(CharacterFrame)')
+check(ev('Pt(CharacterFrame)') == "1 BOTTOMLEFT 600 800", "…back on the big one: where you put it")
+# one in the top right corner: as far from the right and the top
+ex('DRAG_X, DRAG_Y = 1500, 1000; Drag(CharacterFrame); UIParent.__w, UIParent.__h = 1280, 720; GamePlace(CharacterFrame)')
+check(ev('Pt(CharacterFrame)') == "1 BOTTOMLEFT 860 640", "the top right corner, a smaller screen: by that corner (%s)" % ev('Pt(CharacterFrame)'))
+# one kept before the screen's size was: this screen's from now on (where it was)
+ex('UIParent.__w, UIParent.__h = 1920, 1080; NS.db.winPos.CharacterFrame = { 600, 800 }; GamePlace(CharacterFrame)')
+check(ev('Pt(CharacterFrame)') == "1 BOTTOMLEFT 600 800" and ev('table.concat(NS.db.winPos.CharacterFrame, " ")') == "600 800 1920 1080",
+      "one from before: where it was, this screen's size kept with it")
+# off-screen after a smaller resolution: kept inside
+ex('NS.db.winPos.CharacterFrame = { 1700, 1000, 1920, 1080 }; UIParent.__w, UIParent.__h = 1000, 600; GamePlace(CharacterFrame)')
+check(ev('Pt(CharacterFrame)') == "1 BOTTOMLEFT 616 520", "a much smaller screen: kept inside it, as far from the top (%s)" % ev('Pt(CharacterFrame)'))
+ex('UIParent.__w, UIParent.__h = 1920, 1080; DRAG_X, DRAG_Y = 600, 800; NS.db.winPos.CharacterFrame = { 600, 800, 1920, 1080 }; GamePlace(CharacterFrame)')
 
 # /wx snapback: all back
 ex('CHATLINES = {}; SlashCmdList["WATCHX"]("snapback")')
