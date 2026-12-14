@@ -44,6 +44,10 @@ function methods:GetEffectiveScale() return self.__scale end
 function methods:GetAlpha() return self.__alpha end function methods:SetAlpha(a) self.__alpha=a end
 function methods:GetFrameLevel() return self.__level end function methods:SetFrameLevel(l) self.__level=l end
 function methods:GetFrameStrata() return "MEDIUM" end
+function methods:SetTextColor(r, g, b, a) self.__tc = { r, g, b, a or 1 } end
+function methods:GetTextColor() local c = self.__tc or { 1, 1, 1, 1 } return c[1], c[2], c[3], c[4] end
+function methods:SetTextInsets(l, r, t, b) self.__insets = { l, r, t, b } end
+function methods:GetTextInsets() local i = self.__insets or { 0, 0, 0, 0 } return i[1], i[2], i[3], i[4] end
 function methods:GetLeft() return 100 end function methods:GetRight() return 200 end
 function methods:GetTop() return 500 end function methods:GetBottom() return 480 end
 function methods:GetCenter() return 150, 490 end

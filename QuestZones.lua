@@ -21,6 +21,7 @@ function Z.On() return db().questZones ~= false end
 function Z.ShutOn() return db().questShut ~= false end
 function Z.ReadyOn() return db().questReady ~= false end            -- the "ready ones only" button in the log
 function Z.Only() return Z.ReadyOn() and db().questReadyOnly == true end   -- …pressed: only those
+function Z.FoldOn() return db().questFold ~= false end              -- the collapse all / expand all buttons in the log
 
 -- ready to hand in: complete – or one with nothing to do ("Report to …": the game never calls it complete); not failed
 local function Ready(id)
@@ -171,6 +172,9 @@ function Z.Paint()
     local on = Z.On()
     local byIndex, byTitle, total = {}, {}, nil
     if on then byIndex, byTitle, total = Z.Count() end
+    local any = false
+    for _, z in pairs(byIndex) do if (z.ready or 0) > 0 then any = true end end
+    Z.anyReady = any   -- (the ? gold then)
     Z.Total(on and Z.TotalText(total, Z.Max()) or nil)
     local pool = sf.headerFramePool
     if not (type(pool) == "table" and pool.EnumerateActive) then return end
@@ -316,7 +320,7 @@ function Z.ReadyList(query)
     return out
 end
 
-local readyBtn, panel
+local readyBtn, panel, tools
 local HEAD_H, QUEST_H = 24, 34
 local function Kit() return ns.Kit end
 local function SearchBox() local sf = QuestScrollFrame return type(sf) == "table" and type(sf.SearchBox) == "table" and sf.SearchBox or nil end
@@ -465,7 +469,7 @@ function Z.ReadyPaint()
         y = y + rh
     end
     for i = shown + 1, #p.rows do p.rows[i]:Hide(); p.rows[i].q = nil end
-    p.none:SetText(Query() ~= "" and "Nothing ready matches your search." or "Nothing ready to hand in yet.\n\n|cff808080The gold ? up top: all your quests again.|r")
+    p.none:SetText(Query() ~= "" and "Nothing ready matches your search." or "Nothing ready to hand in yet.\n\n|cff808080Click the ? up top for all your quests again.|r")
     p.none:SetShown(#items == 0)
     local left = #items - p.top - shown
     p.more:SetText(left > 0 and ("|cff808080" .. left .. " more – the wheel|r") or "")
@@ -473,57 +477,172 @@ end
 local function Lit()
     if not readyBtn then return end
     local on = Z.Only()
-    readyBtn.icon:SetDesaturated(not on)
-    readyBtn.icon:SetAlpha(on and 1 or 0.6)
+    local c = (on or Z.anyReady or readyBtn.hot) and ns.C.accent or ns.C.muted
+    readyBtn.q:SetTextColor(c[1], c[2], c[3])
     readyBtn.glow:SetShown(on)
 end
 function Z.SetOnly(v)
     db().questReadyOnly = v and true or nil
     Z.ReadyShow()
 end
+
+-- ---------------------------------------------------------------- the buttons in the search box
+-- In its right end, the look's small icon buttons: the ? (only the quests ready to hand in), collapse every zone,
+-- expand every zone. Children of the box (drawn over it, shown with it); what you type stops left of them, and so does
+-- the box's clear button.
+local function Collapse(i)
+    if type(CollapseQuestHeader) == "function" then return pcall(CollapseQuestHeader, i) end
+    local C = C_QuestLog
+    if C and C.CollapseQuestHeader then return pcall(C.CollapseQuestHeader, i) end
+    if C and C.SetHeaderCollapsed then return pcall(C.SetHeaderCollapsed, i, true) end
+end
+local function Expand(i)
+    if type(ExpandQuestHeader) == "function" then return pcall(ExpandQuestHeader, i) end
+    local C = C_QuestLog
+    if C and C.ExpandQuestHeader then return pcall(C.ExpandQuestHeader, i) end
+    if C and C.SetHeaderCollapsed then return pcall(C.SetHeaderCollapsed, i, false) end
+end
+local foldAfter   -- "shut" / "open": asked for in a fight, done after it
+-- every zone collapsed (shut true) or expanded; never in a fight (after it)
+function Z.FoldAll(shut)
+    if InCombatLockdown() then
+        foldAfter = shut and "shut" or "open"
+        ns.Print(shut and "Your quest zones collapse after the fight." or "Your quest zones expand after the fight.")
+        return
+    end
+    local C = C_QuestLog
+    if not (C and C.GetNumQuestLogEntries and C.GetInfo) then return end
+    local list = {}
+    for i = 1, N(C.GetNumQuestLogEntries()) or 0 do
+        local ok, info = pcall(C.GetInfo, i)
+        if ok and type(info) == "table" and info.isHeader and (info.isCollapsed and true or false) ~= (shut and true or false) then
+            list[#list + 1] = i
+        end
+    end
+    for k = #list, 1, -1 do if shut then Collapse(list[k]) else Expand(list[k]) end end   -- (from the bottom: the ones above keep their place)
+end
+function Z.FoldLater()
+    if not foldAfter then return end
+    local shut = foldAfter == "shut"
+    foldAfter = nil
+    Z.FoldAll(shut)
+end
+local TOOL, GAP = 18, 2
+local function ToolButton(name, tip, sub)
+    local b = CreateFrame("Button", name, tools)
+    b:SetSize(TOOL, TOOL)
+    b.glow = ns.RoundBox(b, 4, "BACKGROUND")   -- (pressed: the accent behind it)
+    local A = ns.C.accent
+    b.glow:Fill(A[1], A[2], A[3], 0.28)
+    b.glow:SetShown(false)
+    ns.RoundBox(b, 4, "HIGHLIGHT"):Fill(1, 1, 1, 0.1)
+    b:SetScript("OnEnter", function(self)
+        self.hot = true
+        if self.icon then self.icon:SetVertexColor(1, 1, 1) end
+        if self == readyBtn then Lit() end
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:SetText(type(tip) == "function" and tip() or tip, 1, 0.82, 0)
+        GameTooltip:AddLine(type(sub) == "function" and sub() or sub, 1, 1, 1, true)
+        GameTooltip:Show()
+    end)
+    b:SetScript("OnLeave", function(self)
+        self.hot = nil
+        local M = ns.C.muted
+        if self.icon then self.icon:SetVertexColor(M[1], M[2], M[3]) end
+        if self == readyBtn then Lit() end
+        GameTooltip:Hide()
+    end)
+    return b
+end
+function Z.Tools()
+    local sf = QuestScrollFrame
+    if type(sf) ~= "table" then return end
+    local sb = SearchBox()
+    if not tools and (Z.ReadyOn() or Z.FoldOn()) then
+        local dd = type(sf.SettingsDropdown) == "table" and sf.SettingsDropdown or nil
+        tools = CreateFrame("Frame", "WatchXQuestTools", sb or sf)
+        tools:SetSize(TOOL, TOOL)
+        if sb then tools:SetPoint("RIGHT", sb, "RIGHT", -3, 0)
+        elseif dd then tools:SetPoint("RIGHT", dd, "LEFT", -4, 0)
+        else tools:SetPoint("TOPRIGHT", sf, "TOPRIGHT", -4, 22) end
+        tools.line = tools:CreateTexture(nil, "ARTWORK")   -- (between what you type and the buttons)
+        tools.line:SetSize(1, 12)
+        tools.line:SetPoint("RIGHT", tools, "LEFT", -3, 0)
+        local E = ns.C.line
+        tools.line:SetColorTexture(E[1], E[2], E[3], 1)
+        local M = ns.C.muted
+        readyBtn = ToolButton("WatchXQuestReadyButton", function() return Z.Only() and "Ready to hand in: shown" or "Ready to hand in" end,
+            function() return Z.Only() and "Click for all your quests again" or "Click to see only those, by zone, and who to take each to" end)
+        readyBtn.q = readyBtn:CreateFontString(nil, "OVERLAY")
+        readyBtn.q:SetFontObject(ns.FontObj and ns.FontObj("GameFontNormal") or "GameFontNormal")
+        if ns.Font then ns.Font(readyBtn.q, "bold", 14) end
+        readyBtn.q:SetPoint("CENTER", 0, 0)
+        readyBtn.q:SetText("?")
+        readyBtn:SetScript("OnClick", function() Z.SetOnly(not Z.Only()) end)
+        tools.shut = ToolButton("WatchXQuestCollapse", "Collapse all", "Every zone in your quest log collapsed")
+        tools.shut.icon = ns.Icon(tools.shut, "minus", 12, M, "ARTWORK")
+        tools.shut.icon:SetPoint("CENTER", 0, 0)
+        tools.shut:SetScript("OnClick", function() Z.FoldAll(true) end)
+        tools.open = ToolButton("WatchXQuestExpand", "Expand all", "Every zone in your quest log open")
+        tools.open.icon = ns.Icon(tools.open, "plus", 12, M, "ARTWORK")
+        tools.open.icon:SetPoint("CENTER", 0, 0)
+        tools.open:SetScript("OnClick", function() Z.FoldAll(false) end)
+        if sb and sb.HookScript then sb:HookScript("OnTextChanged", function() if panel and panel:IsShown() then panel.top = 0; ns.Safe("quest zones", Z.ReadyPaint) end end) end
+        -- (the box's typing and its clear button: left of the buttons, set in Layout below)
+        if sb and sb.GetTextInsets then
+            local l, r, t, bo = sb:GetTextInsets()
+            tools.insets = { tonumber(l) or 0, tonumber(r) or 0, tonumber(t) or 0, tonumber(bo) or 0 }
+        end
+        local clear = sb and (sb.clearButton or sb.ClearButton)
+        if type(clear) == "table" and clear.GetPoint then
+            tools.clear = clear
+            tools.clearAt = { clear:GetPoint(1) }
+        end
+    end
+    if not tools then return end
+    -- the ones switched on, from the right: expand, collapse, the ?
+    local x = 0
+    for _, b in ipairs({ tools.open, tools.shut, readyBtn }) do
+        local on = (b == readyBtn) and Z.ReadyOn() or (b ~= readyBtn and Z.FoldOn())
+        b:SetShown(on)
+        if on then
+            b:ClearAllPoints()
+            b:SetPoint("RIGHT", tools, "RIGHT", x > 0 and -x or 0, 0)
+            x = x + TOOL + GAP
+        end
+    end
+    local w = math.max(TOOL, x - GAP)
+    tools:SetWidth(w)
+    tools:SetShown(x > 0)
+    if sb and tools.insets and sb.SetTextInsets then
+        local i = tools.insets
+        sb:SetTextInsets(i[1], i[2] + (x > 0 and (w + 10) or 0), i[3], i[4])
+    end
+    if tools.clear then
+        tools.clear:ClearAllPoints()
+        if x > 0 then tools.clear:SetPoint("RIGHT", tools, "LEFT", -6, 0)
+        elseif tools.clearAt[1] then tools.clear:SetPoint(unpack(tools.clearAt)) end
+    end
+    -- over the box, as high as it sits now (the game or another addon may raise it or its bar after)
+    local over = tools:GetParent()
+    local okS, st = pcall(over.GetFrameStrata, over)
+    if okS and type(st) == "string" and tools:GetFrameStrata() ~= st then tools:SetFrameStrata(st) end
+    local okL, lv = pcall(over.GetFrameLevel, over)
+    lv = okL and tonumber(lv)
+    if lv and (tools:GetFrameLevel() or 0) <= lv + 4 then
+        tools:SetFrameLevel(lv + 10)
+        for _, b in ipairs({ tools.open, tools.shut, readyBtn }) do b:SetFrameLevel(lv + 11) end
+    end
+end
+function Z.SetFold(v)
+    db().questFold = v
+    Z.ReadyShow()
+end
 -- the button (and the list over the game's when it's pressed): as the quest log shows
 function Z.ReadyShow()
     local sf = QuestScrollFrame
     if type(sf) ~= "table" then return end
-    if not readyBtn and Z.ReadyOn() then
-        -- on the search box itself (its child: drawn over it, shown with it – never under the box or its bar)
-        local sb, dd = SearchBox(), type(sf.SettingsDropdown) == "table" and sf.SettingsDropdown or nil
-        local b = CreateFrame("Button", "WatchXQuestReadyButton", sb or sf)
-        readyBtn = b
-        b:SetSize(20, 20)
-        if sb then b:SetPoint("RIGHT", sb, "RIGHT", -22, 0)   -- (in the search box's right end, left of its clear button)
-        elseif dd then b:SetPoint("RIGHT", dd, "LEFT", -4, 0)
-        else b:SetPoint("TOPRIGHT", sf, "TOPRIGHT", -4, 22) end
-        b.glow = b:CreateTexture(nil, "BACKGROUND")
-        b.glow:SetPoint("CENTER"); b.glow:SetSize(26, 26)
-        b.glow:SetTexture(ns.UIM .. "circle")   -- (pressed: a disc in the look's accent behind it)
-        local A = ns.C.accent
-        b.glow:SetVertexColor(A[1], A[2], A[3], 0.45)
-        b.icon = b:CreateTexture(nil, "ARTWORK")
-        b.icon:SetAllPoints()
-        b.icon:SetTexture("Interface\\GossipFrame\\ActiveQuestIcon")
-        local hl = b:CreateTexture(nil, "HIGHLIGHT"); hl:SetPoint("CENTER"); hl:SetSize(24, 24)
-        hl:SetTexture(ns.UIM .. "circle"); hl:SetVertexColor(1, 1, 1, 0.15)
-        b:SetScript("OnClick", function() Z.SetOnly(not Z.Only()) end)
-        b:SetScript("OnEnter", function(self)
-            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-            GameTooltip:SetText(Z.Only() and "Ready to hand in: shown" or "Ready to hand in", 1, 0.82, 0)
-            GameTooltip:AddLine(Z.Only() and "Click: all your quests again" or "Click: only those, by the zone they're in – who to take each to", 1, 1, 1, true)
-            GameTooltip:Show()
-        end)
-        b:SetScript("OnLeave", function() GameTooltip:Hide() end)
-        if sb and sb.HookScript then sb:HookScript("OnTextChanged", function() if panel and panel:IsShown() then panel.top = 0; ns.Safe("quest zones", Z.ReadyPaint) end end) end
-    end
-    if readyBtn then
-        readyBtn:SetShown(Z.ReadyOn())
-        -- over the box, as high as it sits now (the game or another addon may raise it or its bar after)
-        local over = readyBtn:GetParent()
-        local okS, st = pcall(over.GetFrameStrata, over)
-        if okS and type(st) == "string" and readyBtn:GetFrameStrata() ~= st then readyBtn:SetFrameStrata(st) end
-        local okL, lv = pcall(over.GetFrameLevel, over)
-        lv = okL and tonumber(lv)
-        if lv and (readyBtn:GetFrameLevel() or 0) <= lv + 4 then readyBtn:SetFrameLevel(lv + 10) end
-    end
+    Z.Tools()
     Lit()
     local want = Z.Only()
     if want and not panel then BuildPanel() end
@@ -543,12 +662,6 @@ local prev    -- the zones last seen in the log (name -> true); nil: not looked 
 local fresh   -- just logged in: every zone shut, the first time the log has any
 local queued, afterFight, readyQueued
 
-local function Collapse(i)
-    if type(CollapseQuestHeader) == "function" then return pcall(CollapseQuestHeader, i) end
-    local C = C_QuestLog
-    if C and C.CollapseQuestHeader then return pcall(C.CollapseQuestHeader, i) end
-    if C and C.SetHeaderCollapsed then return pcall(C.SetHeaderCollapsed, i, true) end
-end
 
 function Z.Shut()
     queued = nil
@@ -615,6 +728,7 @@ ev:SetScript("OnEvent", function(_, e, a1, a2)
         Soon()
     elseif e == "PLAYER_REGEN_ENABLED" then
         if afterFight then afterFight = nil; Soon() end
+        ns.Safe("quest zones", Z.FoldLater)
         if pageAfter then
             local id = pageAfter
             pageAfter = nil

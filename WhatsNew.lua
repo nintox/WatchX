@@ -12,6 +12,8 @@ local NEWS = {   -- newest first
     { v = "2.52.8", items = {
         { "Gear & trinkets: swaps can wait till you get off your mount", "A new switch in Settings > Gear & trinkets, under On a mount, makes armour and trinkets you pick while you ride wait till you get off, so the carrot or your riding gear stays on for the whole ride. Weapons still change at once. In a fight, armour and trinkets already wait till it's over, as the game wants.",
           "Interface\\Icons\\INV_Jewelry_Talisman_07", function() if ns.OpenWindow then ns.OpenWindow("gear") end end },
+        { "Quest log: collapse all and expand all", "Two new buttons in the quest log's search box collapse or expand every zone at once. They sit at its right end with the ?, which is now grey and turns gold when a quest is ready to hand in. What you type stops left of them. In a fight they wait till it's over, as the game wants.",
+          "Interface\\GossipFrame\\ActiveQuestIcon", function() if ToggleQuestLog then pcall(ToggleQuestLog) end end },
     } },
     { v = "2.52.7", items = {
         { "PvP planner: the weekly Field of Honor", "The planner now knows which steps of Field of Honor, the weekly PvP quest in Gadgetzan, you've done. A Weekly quest box shows the next one and what it asks, like Win 10 duels or 3 Arathi Basin battles, what it gives and how many are open if you missed a week. Once they're all done it says so, and when the next one opens. The planner is also wider and tidier, with Honor and marks in columns that line up and a line between each row of what you still need.",

@@ -11287,8 +11287,10 @@ function ns.BuildLevelSettings()
         function() return db().questZones ~= false end, function(v) if ns.QuestZones then ns.QuestZones.Set(v) else db().questZones = v end end)
     check("Quest log: zones collapsed", "Every zone starts collapsed, so you open only the ones you want",
         function() return db().questShut ~= false end, function(v) if ns.QuestZones then ns.QuestZones.SetShut(v) else db().questShut = v end end)
-    check("Quest log: ready to hand in", "A gold ? in the search box shows only the quests ready to hand in",
+    check("Quest log: ready to hand in", "A ? in the search box, gold when one is ready, shows only those",
         function() return db().questReady ~= false end, function(v) if ns.QuestZones then ns.QuestZones.SetReady(v) else db().questReady = v end end)
+    check("Quest log: collapse and expand all", "Two buttons in the search box collapse or expand every zone at once",
+        function() return db().questFold ~= false end, function(v) if ns.QuestZones then ns.QuestZones.SetFold(v) else db().questFold = v end end)
 
     heading("WARNINGS")
     check("Warn when a boost runs out", "A line mid-screen when Well Fed or Well-Rested runs out, or the bag or tent is ready again",

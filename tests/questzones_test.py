@@ -136,11 +136,19 @@ check(tag(1) == "|cff40ff402 quests|r", "no XP (max level): just the quests")
 
 # 7b) ready to hand in: a gold ? in the search box – pressed, only those, by zone, who to take each to
 ex('XP = { [11] = 450, [12] = 1200, [21] = 2700, [31] = 900 }; GOALS[21] = 0; QuestLogQuests_Update()')
-check(ev('WatchXQuestReadyButton ~= nil and WatchXQuestReadyButton:IsShown()'), "the quest log: a gold ? for the ones ready to hand in")
-check(ev('WatchXQuestReadyButton:GetParent() == QuestScrollFrame.SearchBox and WatchXQuestReadyButton:GetFrameLevel() > QuestScrollFrame.SearchBox:GetFrameLevel()'),
-      "…on the search box itself, drawn over it (never under the box)")
+check(ev('WatchXQuestReadyButton ~= nil and WatchXQuestReadyButton:IsShown()'), "the quest log: a ? for the ones ready to hand in")
+check(ev('WatchXQuestTools:GetParent() == QuestScrollFrame.SearchBox and WatchXQuestReadyButton:GetParent() == WatchXQuestTools'
+         ' and WatchXQuestReadyButton:GetFrameLevel() > QuestScrollFrame.SearchBox:GetFrameLevel()'),
+      "…in the search box's right end, drawn over it (never under the box)")
 ex('QuestScrollFrame.SearchBox:SetFrameLevel(40); QuestLogQuests_Update()')
-check(ev('WatchXQuestReadyButton:GetFrameLevel() > 40'), "…the box raised later (the game, another addon): the ? over it again")
+check(ev('WatchXQuestReadyButton:GetFrameLevel() > 40 and WatchXQuestCollapse:GetFrameLevel() > 40'), "…the box raised later (the game, another addon): the buttons over it again")
+# the ? gold when one is ready, grey when none; the collapse and expand buttons left to right: ?, -, +
+check(abs(ev('(select(1, WatchXQuestReadyButton.q:GetTextColor()))') - ev('NS.C.accent[1]')) < 0.01, "…gold: one is ready to hand in")
+PT = '(function(b) local p, rel, rp, x = b:GetPoint(1) return table.concat({ p, rel == WatchXQuestTools and "tools" or "?", rp, x }, " ") end)'
+check(ev(PT + '(WatchXQuestExpand)') == "RIGHT tools RIGHT 0" and ev(PT + '(WatchXQuestCollapse)') == "RIGHT tools RIGHT -20"
+      and ev(PT + '(WatchXQuestReadyButton)') == "RIGHT tools RIGHT -40", "the ?, collapse all and expand all in a row, expand at the right end (%s, %s, %s)"
+      % (ev(PT + '(WatchXQuestReadyButton)'), ev(PT + '(WatchXQuestCollapse)'), ev(PT + '(WatchXQuestExpand)')))
+check(ev('(select(2, QuestScrollFrame.SearchBox:GetTextInsets()))') >= 58, "…what you type stops left of them (%s)" % ev('(select(2, QuestScrollFrame.SearchBox:GetTextInsets()))'))
 check('"Quest log: the gold ? on top again"' in ui_source(), "the ? on top: in What's new")
 check(not ev('WatchXQuestReady ~= nil and WatchXQuestReady:IsShown()'), "…not pressed: the game's list as always")
 ex('WatchXQuestReadyButton:GetScript("OnClick")(WatchXQuestReadyButton)')
@@ -208,6 +216,25 @@ C_QuestLog.GetInfo, NS.QuestZones.Shut = gi, sh''')
 check(ev('NINFO') == 0, "…the quest log changing: not gone through for it (%s looks)" % ev('NINFO'))
 ex('NS.QuestZones.SetShut(true)')
 check(shut(1) and shut(4) and shut(10), "…on again: every zone shut at once")
+
+# collapse all, expand all: every zone, from the bottom; in a fight, after it; off in the settings: no buttons
+ex("""OPENED = {}
+function ExpandQuestHeader(i) OPENED[#OPENED + 1] = i; LOG[i].isCollapsed = false end
+for _, e in ipairs(LOG) do if e.isHeader then e.isCollapsed = false end end
+SHUT = {}; QuestLogQuests_Update()
+WatchXQuestCollapse:GetScript("OnClick")(WatchXQuestCollapse)""")
+heads = [i for i in range(1, int(ev('#LOG')) + 1) if ev('LOG[%d].isHeader' % i)]
+check(all(shut(i) for i in heads) and list(ev('SHUT').values()) == sorted(heads, reverse=True), "collapse all: every zone, from the bottom (%s)" % list(ev('SHUT').values()))
+ex('WatchXQuestExpand:GetScript("OnClick")(WatchXQuestExpand)')
+check(not any(shut(i) for i in heads) and list(ev('OPENED').values()) == sorted(heads, reverse=True), "expand all: every zone open")
+ex('CHATLINES = {}; COMBAT = true; InCombatLockdown = function() return COMBAT end; WatchXQuestCollapse:GetScript("OnClick")(WatchXQuestCollapse)')
+said = " ".join(str(v) for v in ev('CHATLINES').values()) if ev('CHATLINES') else ""
+check(not any(shut(i) for i in heads) and "collapse after the fight" in said, "in a fight: after it, and the chat says so (%s)" % said)
+ex('COMBAT = false; fire("PLAYER_REGEN_ENABLED"); tick(1, 0.1)')
+check(all(shut(i) for i in heads), "…the fight over: collapsed")
+ex('NS.QuestZones.SetFold(false)')
+check(not ev('WatchXQuestCollapse:IsShown()') and not ev('WatchXQuestExpand:IsShown()'), "off in the settings: no collapse and expand buttons")
+ex('NS.QuestZones.SetFold(true)')
 
 errs = errors(ev)
 check(len(errs) == 0, "no Lua errors " + (str(errs[0])[:400] if errs else ""))
