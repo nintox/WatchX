@@ -9,6 +9,10 @@ local CloseX, FlatButton, IC_PATH, TH, Window = K.CloseX, K.Button, K.IC_PATH, K
 local db = function() return ns.db end
 
 local NEWS = {   -- newest first
+    { v = "2.52.8", items = {
+        { "Gear & trinkets: swaps can wait till you get off your mount", "A new switch in Settings > Gear & trinkets, under On a mount, makes armour and trinkets you pick while you ride wait till you get off, so the carrot or your riding gear stays on for the whole ride. Weapons still change at once. In a fight, armour and trinkets already wait till it's over, as the game wants.",
+          "Interface\\Icons\\INV_Jewelry_Talisman_07", function() if ns.OpenWindow then ns.OpenWindow("gear") end end },
+    } },
     { v = "2.52.7", items = {
         { "PvP planner: the weekly Field of Honor", "The planner now knows which steps of Field of Honor, the weekly PvP quest in Gadgetzan, you've done. A Weekly quest box shows the next one and what it asks, like Win 10 duels or 3 Arathi Basin battles, what it gives and how many are open if you missed a week. Once they're all done it says so, and when the next one opens. The planner is also wider and tidier, with Honor and marks in columns that line up and a line between each row of what you still need.",
           "Interface\\Icons\\INV_BannerPVP_02", function() if ns.TogglePlanner then ns.TogglePlanner() end end },

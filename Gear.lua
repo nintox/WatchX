@@ -12,7 +12,7 @@
 --   When you mount: a set of your own (riding gloves, spurs …), or a Carrot on a Stick, worn while you ride; what you
 --     wore before back when you get off.
 -- The game won't change armour or trinkets in a fight (weapons it will): a swap then waits until the fight is over,
--- shown on its button. In a fight Forever hides what's in your bags from addons: the lists come from the last look
+-- shown on its button. On a mount it can wait too, till you get off (a switch: gearMountWait; weapons at once). In a fight Forever hides what's in your bags from addons: the lists come from the last look
 -- out of one (nothing in your bags changes in a fight but what WatchX swaps itself).
 -- Buttons are the size of your action buttons to begin with; Unlock bars: point at a bar for its own size, space
 -- between and how many in a row.
@@ -22,7 +22,8 @@ ns.Gear = G
 
 local function db() return ns.db end
 local Plain = ns.Plain   -- (a hidden value -> nil)
-G.DEF = { gearOn = false, gearBar = true, gearActive = true, gearAll = true, gearMount = false, gearTips = "short", gearSets = true }
+G.DEF = { gearOn = false, gearBar = true, gearActive = true, gearAll = true, gearMount = false, gearTips = "short", gearSets = true,
+    gearMountWait = false }
 local function Opt(k)
     local d = db()
     local v = d and d[k]
@@ -482,26 +483,45 @@ local function Locked(slot)
     local ok, v = pcall(IsInventoryItemLocked, slot)
     return ok and Plain(v) == true
 end
--- wear an item in a slot (now, or after the fight for armour and trinkets). quiet: no line in the chat
-function G.Equip(id, slot, quiet)
+local function Mounted()
+    if not IsMounted then return false end
+    local ok, v = pcall(IsMounted)
+    return ok and Plain(v) == true
+end
+-- what a swap to a slot waits for: "fight" (armour and trinkets in a fight, the game's rule), "mount" (on a mount
+-- with gearMountWait on: till you get off), or nil (now). Weapons never wait; nor do the riding pieces (ride).
+local function WaitFor(slot, ride)
+    if WEAPON[slot] then return nil end
+    if InCombatLockdown() then return "fight" end
+    if not ride and Opt("gearMountWait") == true and Mounted() then return "mount" end
+end
+G.pendRide = {}   -- slot -> true: what waits there is a riding piece (it doesn't wait for the mount)
+local function Wait(slot, id, why, ride)
+    G.pending[slot], G.pendRide[slot] = id, ride or nil
+    if why == "mount" then G.mountWait = true end
+end
+-- wear an item in a slot (now, or after the fight for armour and trinkets, or off the mount). quiet: no line in the
+-- chat. ride: a riding piece going on or off with the mount (never waits for the mount)
+function G.Equip(id, slot, quiet, ride)
     id, slot = tonumber(id), tonumber(slot)
     if not (id and slot) then return false end
     local swapping = G.running and G.running.slot == slot and G.running.id ~= id   -- (another going on there right now)
     if Worn(slot) == id and not swapping then   -- (worn already: anything else on its way to that slot called off)
-        G.pending[slot] = nil
+        G.pending[slot], G.pendRide[slot] = nil, nil
         for i = #G.todo, 1, -1 do if G.todo[i].slot == slot then table.remove(G.todo, i) end end
         G.Paint()
         return true
     end
-    if InCombatLockdown() and not WEAPON[slot] then
-        G.pending[slot] = id
-        if not quiet then ns.Print(G.Name(id) .. " goes on when the fight is over.") end
+    local why = WaitFor(slot, ride)
+    if why then
+        Wait(slot, id, why, ride)
+        if not quiet then ns.Print(G.Name(id) .. (why == "fight" and " goes on when the fight is over." or " goes on when you get off your mount.")) end
         G.Paint()
         return true
     end
-    G.pending[slot] = nil
+    G.pending[slot], G.pendRide[slot] = nil, nil
     for i = #G.todo, 1, -1 do if G.todo[i].slot == slot then table.remove(G.todo, i) end end
-    G.todo[#G.todo + 1] = { id = id, slot = slot, quiet = quiet }
+    G.todo[#G.todo + 1] = { id = id, slot = slot, quiet = quiet, ride = ride }
     G.Run()
     return true
 end
@@ -517,7 +537,8 @@ function G.Run()
     local t = table.remove(G.todo, 1)
     local slot, id = t.slot, t.id
     if Worn(slot) == id then return G.Run() end
-    if InCombatLockdown() and not WEAPON[slot] then G.pending[slot] = id; G.Paint() return G.Run() end
+    local why = WaitFor(slot, t.ride)
+    if why then Wait(slot, id, why, t.ride); G.Paint() return G.Run() end
     if ClearCursor and CursorHasItem and CursorHasItem() then ClearCursor() end
     local other = G.PAIR[slot]
     local at = InBags(id)
@@ -550,16 +571,17 @@ function G.Run()
     end
     C_Timer.After(0.1, wait)
 end
--- after the fight: what waited
+-- after the fight, or off the mount: what waited (what must still wait waits again)
 function G.AfterFight()
     if G.dirty then G.Scan() end
+    G.mountWait = nil
     local slots = {}
     for s in pairs(G.pending) do slots[#slots + 1] = s end
     table.sort(slots)
     for _, s in ipairs(slots) do
-        local id = G.pending[s]
-        G.pending[s] = nil
-        G.todo[#G.todo + 1] = { id = id, slot = s }
+        local id, ride = G.pending[s], G.pendRide[s]
+        G.pending[s], G.pendRide[s] = nil, nil
+        G.todo[#G.todo + 1] = { id = id, slot = s, ride = ride }
     end
     G.Run()
     G.Paint()
@@ -655,7 +677,7 @@ function G.Wear(name, quiet)
             if not InBags(id) and Worn(G.PAIR[slot] or 0) ~= id then
                 missing[#missing + 1] = G.Name(id)
             else
-                if InCombatLockdown() and not WEAPON[slot] then waits = waits + 1 end
+                if WaitFor(slot) then waits = waits + 1 end
                 moves = moves + 1
                 G.Equip(id, slot, true)
             end
@@ -668,7 +690,7 @@ function G.Wear(name, quiet)
         if moves == 0 and #missing == 0 then
             ns.Print("You're already wearing |cffffd100" .. set.name .. "|r.")
         elseif moves > 0 then
-            ns.Print("Putting on |cffffd100" .. set.name .. "|r." .. (waits > 0 and (" " .. waits .. " piece" .. (waits > 1 and "s go" or " goes") .. " on after the fight.") or ""))
+            ns.Print("Putting on |cffffd100" .. set.name .. "|r." .. (waits > 0 and (" " .. waits .. " piece" .. (waits > 1 and "s go" or " goes") .. (InCombatLockdown() and " on after the fight." or " on when you get off your mount.")) or ""))
         end
         if #missing > 0 then ns.Print("From " .. set.name .. ", these are not in your bags: " .. table.concat(missing, ", ") .. ".") end
     end
@@ -762,11 +784,6 @@ function G.MountItems()
     end
     return t
 end
-local function Mounted()
-    if not IsMounted then return false end
-    local ok, v = pcall(IsMounted)
-    return ok and Plain(v) == true
-end
 -- on a flying mount where you can fly: no riding gear put on (the carrot, spurs, riding gloves are for the ground). The
 -- mount from your mount's buff (else the one the game says is out), its kind from the game's mount list; can't tell:
 -- not flying. A flying mount where you can't fly runs on the ground – riding gear on, as with any other.
@@ -849,7 +866,7 @@ function G.PutBack()
             before[slot] = o
         end
     end
-    for slot, id in pairs(before) do G.Equip(id, slot, true) end   -- (in a fight: after it)
+    for slot, id in pairs(before) do G.Equip(id, slot, true, true) end   -- (in a fight: after it)
     c.before = next(before) and before or nil
 end
 -- a riding piece still on off the mount (or one kept to go back): something to put back
@@ -901,7 +918,7 @@ function G.Mount()
             local cur = G.Queued(slot) or Worn(slot)
             if cur ~= id then
                 c.before[slot] = cur or false
-                G.Equip(id, slot, true)
+                G.Equip(id, slot, true, true)
             end
         end
     else
@@ -2190,6 +2207,7 @@ ev:SetScript("OnEvent", function(_, e, a1)
         ns.Safe("gear", G.MoveOldKeys)   -- (at once: Mouse 4 / 5 off the buttons on screen before you press them)
         if C_Timer then C_Timer.After(3, function() ns.Safe("gear", G.MoveOldKeys); ns.Safe("gear", G.FixMoveKeys) end) end
         G.Scan(); G.mounted = Mounted()
+        if G.mountWait and not G.mounted and not InCombatLockdown() then ns.Safe("gear", G.AfterFight) end   -- (off it through a loading screen)
         ns.Safe("gear", G.Layout); G.Tick()
         -- (your action bars put in place a moment after: their size and spacing read again then)
         C_Timer.After(2, function() if G.On() then ns.Safe("gear", G.Layout); ns.Safe("gear", G.Unmounted) end end)
@@ -2229,6 +2247,7 @@ ev:SetScript("OnEvent", function(_, e, a1)
     elseif e == "PLAYER_UNGHOST" or e == "PLAYER_ALIVE" then
         ns.Safe("gear", G.Run)
     elseif e == "PLAYER_MOUNT_DISPLAY_CHANGED" or e == "UNIT_AURA" then
+        if G.mountWait and not Mounted() then ns.Safe("gear", G.AfterFight) end   -- (off the mount: what waited for it)
         if Opt("gearMount") ~= true then return end
         if Mounted() ~= (G.mounted or false) then ns.Safe("gear", G.Mount) end
         if G.mounted then G.MountSoon() end   -- (still mounted, the game says: again in a moment)
@@ -2569,6 +2588,13 @@ function ns.BuildGearSettings()
     end, function() return G.Char().mountSet or "" end,
         function(v) G.Char().mountSet = v ~= "" and v or nil end, function() ns.RefreshGearPage() end)
     page.mount, page.mountWhat = mountCb, mountWhat
+    local waitCb, waitName = ns.SwitchRow(page, L - 4, 0, "Swaps on a mount wait till you get off", nil, nil, 300)
+    waitCb:SetScript("OnClick", function(self)
+        db().gearMountWait = self:GetChecked() and true or nil
+        if not db().gearMountWait and G.mountWait then G.AfterFight() end   -- (off: what waited goes on now)
+    end)
+    waitCb.text = waitName
+    page.mountWait = waitCb
 
     local function Lower()
         if not db() then return end
@@ -2638,9 +2664,14 @@ function ns.BuildGearSettings()
         mountWhat:ClearAllPoints(); mountWhat:SetPoint("RIGHT", mountCb, "LEFT", -12, 0)
         mountWhat.Paint()
         y2 = y2 - 34
-        Text(3, "From a set, only its hands, feet and trinkets go on (riding gloves, spurs, a carrot). Your own gear goes back on "
-            .. "when you get off, or after the fight if you're in one. No riding gear on a flying mount where you can fly.", L, y2)
-        y2 = y2 - 44
+        waitCb:ClearAllPoints(); waitCb:SetPoint("TOPLEFT", page, "TOPLEFT", L - 4 + 560, y2 + 2 - 4)
+        waitCb.text:ClearAllPoints(); waitCb.text:SetPoint("TOPLEFT", page, "TOPLEFT", L, y2 + 2 - 3)
+        waitCb:SetChecked(Opt("gearMountWait") == true)
+        y2 = y2 - 34
+        local t3 = Text(3, "From a set, only its hands, feet and trinkets go on (riding gloves, spurs, a carrot). Your own gear goes back on "
+            .. "when you get off, or after the fight if you're in one. No riding gear on a flying mount where you can fly. "
+            .. "With swaps waiting, armour and trinkets you pick while you ride go on when you get off, and weapons still change at once.", L, y2)
+        y2 = y2 - math.ceil(#(t3:GetText() or "") * 6.4 / 588) * 15 - 14
         for i = pool.n + 1, #pool.rows do
             local r = pool.rows[i]
             r.icon:Hide(); r.name:Hide()

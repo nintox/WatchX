@@ -147,6 +147,25 @@ check(ev('WORN[16]') == 202, "…a weapon goes on now (the game lets it)")
 check(ev('WatchXGearTrinket1.wait:IsShown()'), "…the waiting one shown on its button")
 ex('COMBAT = false; fire("PLAYER_REGEN_ENABLED"); tick(0.5, 0.1)')
 check(ev('WORN[13]') == 101 and ev('NS.Gear.pending[13]') is None, "the fight over: it goes on")
+# ---- on a mount, with swaps waiting till you get off: armour and trinkets wait, weapons go on now
+ex('NS.db.gearMountWait = true; MOUNTED = true; fire("PLAYER_MOUNT_DISPLAY_CHANGED"); tick(0.5, 0.1)')
+ex('CHATLINES = {}; NS.Gear.Equip(104, 13); NS.Gear.Equip(201, 16); tick(0.5, 0.1)')
+said = " ".join(str(v) for v in ev('CHATLINES').values()) if ev('CHATLINES') else ""
+check(ev('WORN[13]') == 101 and ev('NS.Gear.pending[13]') == 104, "on a mount, swaps waiting: a trinket waits")
+check("goes on when you get off your mount." in said, "…and the chat says so (%s)" % said)
+check(ev('WORN[16]') == 201, "…a weapon goes on now")
+check(ev('WatchXGearTrinket1.wait:IsShown()'), "…the waiting one shown on its button")
+ex('MOUNTED = false; fire("PLAYER_MOUNT_DISPLAY_CHANGED"); tick(0.5, 0.1)')
+check(ev('WORN[13]') == 104 and ev('NS.Gear.pending[13]') is None, "off the mount: it goes on")
+ex('MOUNTED = true; fire("PLAYER_MOUNT_DISPLAY_CHANGED"); COMBAT = true; fire("PLAYER_REGEN_DISABLED"); NS.Gear.Equip(101, 13); tick(0.5, 0.1)')
+ex('COMBAT = false; fire("PLAYER_REGEN_ENABLED"); tick(0.5, 0.1)')
+check(ev('WORN[13]') == 104 and ev('NS.Gear.pending[13]') == 101, "in a fight on a mount: after the fight, still on the mount, it waits on")
+ex('MOUNTED = false; fire("UNIT_AURA", "player"); tick(0.5, 0.1)')
+check(ev('WORN[13]') == 101, "…off the mount: on")
+ex('NS.db.gearMountWait = nil; MOUNTED = true; fire("PLAYER_MOUNT_DISPLAY_CHANGED"); NS.Gear.Equip(104, 13); tick(0.5, 0.1)')
+check(ev('WORN[13]') == 104 and ev('NS.Gear.pending[13]') is None, "the switch off: on a mount it goes on at once")
+ex('MOUNTED = false; fire("PLAYER_MOUNT_DISPLAY_CHANGED"); NS.Gear.Equip(101, 13); NS.Gear.Equip(202, 16); tick(0.5, 0.1)')
+check(ev('WORN[13]') == 101 and ev('WORN[16]') == 202, "(back as they were)")
 
 # a trinket you wear, hovered: its swap list only while All your trinkets is off (on: they're all on screen)
 ex('if WatchXGearFlyout then WatchXGearFlyout:Hide() end; WatchXGearTrinket1:GetScript("OnEnter")(WatchXGearTrinket1)')
@@ -313,6 +332,10 @@ ex('W14 = WORN[14]; NS.db.gearMount = true; MOUNTED = true; fire("PLAYER_MOUNT_D
 check(ev('WORN[14]') == 11122, "mounted: the Carrot on a Stick in your right slot")
 ex('MOUNTED = false; fire("PLAYER_MOUNT_DISPLAY_CHANGED"); tick(0.5, 0.1)')
 check(ev('WORN[14]') == ev('W14'), "off it: the trinket you wore back")
+ex('NS.db.gearMountWait = true; MOUNTED = true; fire("PLAYER_MOUNT_DISPLAY_CHANGED"); tick(0.5, 0.1)')
+check(ev('WORN[14]') == 11122 and ev('NS.Gear.pending[14]') is None, "swaps waiting on a mount: the carrot still goes on at once")
+ex('MOUNTED = false; fire("PLAYER_MOUNT_DISPLAY_CHANGED"); tick(0.5, 0.1); NS.db.gearMountWait = nil')
+check(ev('WORN[14]') == ev('W14'), "…and off at once")
 # a flying mount where you can fly: no carrot; where you can't (it runs on the ground): the carrot as on any mount
 ex('''MOUNTSPELL = { [32242] = 7, [458] = 8 }; MOUNTKIND = { [7] = 248, [8] = 230 }; FLYABLE = true
 C_MountJournal = { GetMountFromSpell = function(s) return MOUNTSPELL[s] end, GetMountInfoExtraByID = function(id) return 1, "", "", false, MOUNTKIND[id] end }
