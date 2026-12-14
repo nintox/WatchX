@@ -54,8 +54,8 @@ check(ev('P.Week()') == 5, "the season's week is 5")
 check(ev('ROW(OUT, 272727).status') == "Need 12 AV", "head: needs 12 AV marks")
 check(ev('ROW(OUT, 272729).status') == "Buy now", "shoulders: buy now (6,350 Honor + 10 AB)")
 check(ev('ROW(OUT, 272706).status') == "Owned", "bracers: owned")
-check(ev('ROW(OUT, 275240).status') == "Rank 8 · this week", "wrist seal: Rank 8, this week")
-check(ev('ROW(OUT, 275241).status') == "Rank 13 · week 9", "head seal: Rank 13, week 9")
+check(ev('ROW(OUT, 275240).status') == "Rank 8, this week", "wrist seal: Rank 8, this week")
+check(ev('ROW(OUT, 275241).status') == "Rank 13, week 9", "head seal: Rank 13, week 9")
 check(ev('ROW(OUT, 272693).picked') == False, "the Rank 14 sword: not ticked to start")
 check(ev('ROW(OUT, 272838) == nil and ROW(OUT, 278157) == nil and ROW(OUT, 272843) ~= nil'), "weapons: only the ones a rogue can use (a dagger, not a shield or a tome)")
 check(ev('ROW(OUT, 272699).picked') == False, "the rank 3 cape: not ticked to start")
@@ -70,8 +70,9 @@ check(ev('OUT.capRank') == 8 and ev('OUT.capLeft') == 850 and ev('OUT.toNext') =
 check(ev('OUT.next and OUT.next.id') == 272729, "next step: the shoulders")
 check(ev('#OUT.unlock') == 2, "Rank 8 unlocks the wrist and belt seals")
 check("Honor takes the longest" in str(ev('L.bottleneck')), "Honor is what takes longest")
-check("Rank 14: not before week 10 (in 5 weeks)." in str(ev('L.extra')), "the calendar line")
-check("Marks: 3 a win, 1 a loss – games at 55% won." in str(ev('L.extra')), "how the marks' games are counted")
+RANKTIP = " ".join(str(v) for v in ev('(function() for _, r in ipairs(L.rows) do if r[1]:find("Rank 14") then return r.tip end end end)()').values())
+check("reach it in week 10, in 5 weeks." in RANKTIP, "the rank row's tooltip: the week, and how far off (%s)" % RANKTIP)
+check("Marks:" not in str(ev('L.extra')) and "not before week" not in str(ev('L.extra')), "under the rows only what isn't on them (%s)" % ev('L.extra'))
 # the marks: have / need, and what needs them
 check("12" in str(ev('L.marks.WSG.count')) and "/ 15" in str(ev('L.marks.WSG.count')), "WSG marks: 12 / 15 (%s)" % ev('L.marks.WSG.count'))
 check(str(ev('L.marks.WSG.sub')).endswith("2 games|r") and "about" not in str(ev('L.marks.WSG.sub')), "WSG: 2 games (short: it fits its column)")
@@ -80,7 +81,7 @@ tip = " ".join(str(v) for v in ev('L.markTips.WSG').values())
 check("takes 15: Item272728 15" in tip and "You have 12 – 3 more." in tip and "1 win, or about 2 games at 55% won" in tip, "WSG's tooltip: what takes them, the wins and games")
 rows = [str(ev('L.rows[%d][1]' % i)) + "|" + str(ev('L.rows[%d][3]' % i)) for i in range(1, int(ev('#L.rows')) + 1)]
 check(any("Warsong Gulch marks" in r and r.endswith("|2 games") for r in rows), "the WSG row: 2 games")
-check(any("Field of Honor, week 1" in r for r in rows), "the weekly Field of Honor row: week 1 to do (nothing outside yet)")
+check(not any("Field of Honor" in r for r in rows) and ev('L.foh.name') == "Field of Honor, week 1", "the weekly quest in its own box, not a row: week 1 to do")
 check("buy as you go" in str(ev('L.extra')), "the Honor cap warning")
 
 # ---- the season's week moves on at the weekly reset
@@ -159,30 +160,27 @@ tip = " ".join(str(v) for v in ev('L.rows[#L.rows].tip').values())
 check("Field of Honor: +300 Honor, +500 RP" in tip and "Kills and the rest: +70 Honor" in tip, "its tooltip: the quest, and the kills")
 
 # ---- Field of Honor: the next step and what it asks, from what the game says is done or what was handed in
-ROWS = '(function() S, OUT = P.Now(); L = P.Lines(S, OUT); local t = {} for _, r in ipairs(L.rows) do t[#t + 1] = r[1] .. "|" .. r[2] .. "|" .. r[3] end return table.concat(t, "\\n") end)()'
-def foh():
-    rows = str(ev(ROWS)).split("\n")
-    return rows, next((i for i, r in enumerate(rows) if "Field of Honor" in r), None)
-def fohtip(i): return " ".join(str(v) for v in ev('L.rows[%d].tip' % (i + 1)).values())
+FOH = '(function() S, OUT = P.Now(); L = P.Lines(S, OUT); local q = L.foh return table.concat({ q.name, q.reward, q.state, q.task, q.where }, "|") end)()'
+def fohtip(): return " ".join(str(v) for v in ev('L.foh.tip').values())
 ex('DONE = {}; C_QuestLog.IsQuestFlaggedCompleted = function(id) return DONE[id] == true end')
-rows, i = foh()
-check(i is not None and rows[i] == "|cffc0c5ceField of Honor, week 1|r|300 Honor|500 RP", "Field of Honor: week 1 first (%s)" % rows)
-check("Win 10 duels." in fohtip(i) and "You have 6 steps open" in fohtip(i) and "Gadgetzan" in fohtip(i), "…what it asks, how many are open, where (%s)" % fohtip(i))
-check(rows[i + 1].startswith("Outside battlegrounds"), "…what came outside battlegrounds under it")
+q = str(ev(FOH))
+check(q == "Field of Honor, week 1||cffff7a3d300 Honor|r, " + str(ev('(function() local a = NS.C.accent return ("|cff%02x%02x%02x"):format(a[1] * 255, a[2] * 255, a[3] * 255) end)()'))
+      + "500 RP|r|6 steps open|Win 10 duels|From Wizzik Dustfizz by the arena in Gadgetzan, Tanaris", "Field of Honor: week 1 first, what it gives and asks, where (%s)" % q)
+check("You have 6 steps open" in fohtip() and "a missed one stays open" in fohtip(), "…its tooltip: how many are open, and that missed ones stay")
 ex('DONE[96912] = true; DONE[96913] = true')
-rows, i = foh()
-check(rows[i].startswith("|cffc0c5ceField of Honor, week 3|r") and "Kill 25 enemy players in Warsong Gulch." in fohtip(i)
-      and "You have 4 steps open" in fohtip(i), "weeks 1 and 2 done, the game says: week 3 next, 4 open")
+q = str(ev(FOH))
+check(q.startswith("Field of Honor, week 3|") and "|4 steps open|Kill 25 enemy players in Warsong Gulch|" in q, "weeks 1 and 2 done, the game says: week 3 next, 4 open (%s)" % q)
 ex('fire("QUEST_TURNED_IN", 96914, 0, 0); tick(4, 1)')
-rows, i = foh()
-check(rows[i] == "|cffc0c5ceField of Honor, week 4|r||" and "Finish 3 Arathi Basin battles." in fohtip(i),
-      "week 3 handed in with the game not saying so: week 4 next, what it gives not known (%s)" % rows[i])
+q = str(ev(FOH))
+check(q.startswith("Field of Honor, week 4||3 steps open|Finish 3 Arathi Basin battles|"), "week 3 handed in with the game not saying so: week 4 next, what it gives not known (%s)" % q)
 check(ev('P.Store().foh[96914]') == True, "…kept as done")
 ex('DONE[96915] = true; DONE[96916] = true; DONE[96917] = true')
-rows, i = foh()
-check(rows[i] == "|cffc0c5ceField of Honor|r||cff40ff40done|r|" and "The next opens at the weekly reset, in " in fohtip(i),
-      "every open step done: done, the next at the reset (%s)" % rows[i])
-check(rows[i - 1].startswith("Outside battlegrounds"), "…under what came outside battlegrounds then")
+q = str(ev(FOH))
+check(q.startswith("Field of Honor||") and "|cff40ff40Done|r|You've done every step open so far.|The next one opens at the weekly reset, in " in q,
+      "every open step done: done, the next at the reset (%s)" % q)
+ex('P.Toggle(); tick(1, 0.5)')
+check(ev('WatchXPlanner.qName:GetText()') == "Field of Honor" and ev('WatchXPlanner.qState:GetText()') == "|cff40ff40Done|r", "…in the window's quest box")
+ex('P.Toggle()')
 ex('C_QuestLog.IsQuestFlaggedCompleted = nil')
 
 # ---- the window

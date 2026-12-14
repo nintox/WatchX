@@ -10,7 +10,7 @@ local db = function() return ns.db end
 
 local NEWS = {   -- newest first
     { v = "2.52.7", items = {
-        { "PvP planner: the weekly Field of Honor", "The planner now knows which steps of Field of Honor, the weekly PvP quest in Gadgetzan, you've done. Its row shows the next one and what it asks, like Win 10 duels or 3 Arathi Basin battles, and how many are open if you missed a week. Once they're all done it says so, and when the next one opens.",
+        { "PvP planner: the weekly Field of Honor", "The planner now knows which steps of Field of Honor, the weekly PvP quest in Gadgetzan, you've done. A Weekly quest box shows the next one and what it asks, like Win 10 duels or 3 Arathi Basin battles, what it gives and how many are open if you missed a week. Once they're all done it says so, and when the next one opens. The planner is also wider and tidier, with Honor and marks in columns that line up and a line between each row of what you still need.",
           "Interface\\Icons\\INV_BannerPVP_02", function() if ns.TogglePlanner then ns.TogglePlanner() end end },
     } },
     { v = "2.52.6", items = {
