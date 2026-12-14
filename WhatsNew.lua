@@ -9,6 +9,10 @@ local CloseX, FlatButton, IC_PATH, TH, Window = K.CloseX, K.Button, K.IC_PATH, K
 local db = function() return ns.db end
 
 local NEWS = {   -- newest first
+    { v = "2.52.7", items = {
+        { "PvP planner: the weekly Field of Honor", "The planner now knows which steps of Field of Honor, the weekly PvP quest in Gadgetzan, you've done. Its row shows the next one and what it asks, like Win 10 duels or 3 Arathi Basin battles, and how many are open if you missed a week. Once they're all done it says so, and when the next one opens.",
+          "Interface\\Icons\\INV_BannerPVP_02", function() if ns.TogglePlanner then ns.TogglePlanner() end end },
+    } },
     { v = "2.52.6", items = {
         { "A new look", "WatchX has a new, cleaner look. Its windows are black and grey with round corners and the Inter font, and switches take the place of the old ON and OFF buttons. On every settings page the switch, list or button sits on the right of its row, with what it does under the name. The Enemies window and list, the chat, the planner, the journal, the portal button and the setup guide all match, and the buttons on the Enemies list are grey icons that light up under the mouse. Your look picks the colours: gold or silver on black (Dark is gold on black too, with the game darker if you like), or blue on a blue-grey with the new Slate look, and WatchX's logo and chat icon follow it.",
           "Interface\\Icons\\Spell_Holy_MindVision", function() if ns.OpenWindow then ns.OpenWindow("main") end end },

@@ -39,7 +39,7 @@ alerts on your phone. `/wx`
 - **Range to your target** – one block in its colour: blue melee, green in range, red dead zone (a hunter), grey out of range – the yards on it (your spells' reach and items', finer for every class); red on your action buttons and the cast bar when your target is out of reach
 - **Killing blow** – big on screen when the kill is yours
 - **Dispels** – what you dispelled, and what an enemy dispelled off you
-- **PvP planner** – your rank gear: what it costs, what you have, battlegrounds left (`/wx plan`)
+- **PvP planner** – your rank gear: what it costs, what you have, battlegrounds left, and the next step of the weekly Field of Honor quest (`/wx plan`)
 - **Avoid list** – players on your side you'd rather not group with
 - **Good list** – the other way round: players you'd gladly play with again – invite or whisper them from their card, a green
   [Good] before their chat lines (`/wx good Name: note`)

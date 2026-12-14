@@ -80,7 +80,7 @@ tip = " ".join(str(v) for v in ev('L.markTips.WSG').values())
 check("takes 15: Item272728 15" in tip and "You have 12 – 3 more." in tip and "1 win, or about 2 games at 55% won" in tip, "WSG's tooltip: what takes them, the wins and games")
 rows = [str(ev('L.rows[%d][1]' % i)) + "|" + str(ev('L.rows[%d][3]' % i)) for i in range(1, int(ev('#L.rows')) + 1)]
 check(any("Warsong Gulch marks" in r and r.endswith("|2 games") for r in rows), "the WSG row: 2 games")
-check(any("Field of Honor (weekly)" in r for r in rows), "the weekly Field of Honor row (nothing outside yet)")
+check(any("Field of Honor, week 1" in r for r in rows), "the weekly Field of Honor row: week 1 to do (nothing outside yet)")
 check("buy as you go" in str(ev('L.extra')), "the Honor cap warning")
 
 # ---- the season's week moves on at the weekly reset
@@ -157,6 +157,33 @@ rows = [str(ev('L.rows[%d][1]' % i)) + "|" + str(ev('L.rows[%d][2]' % i)) + "|" 
 check(any(r == "Outside battlegrounds|+370 Honor|+500 RP" for r in rows), "the row: outside battlegrounds this week " + str(rows[-1:]))
 tip = " ".join(str(v) for v in ev('L.rows[#L.rows].tip').values())
 check("Field of Honor: +300 Honor, +500 RP" in tip and "Kills and the rest: +70 Honor" in tip, "its tooltip: the quest, and the kills")
+
+# ---- Field of Honor: the next step and what it asks, from what the game says is done or what was handed in
+ROWS = '(function() S, OUT = P.Now(); L = P.Lines(S, OUT); local t = {} for _, r in ipairs(L.rows) do t[#t + 1] = r[1] .. "|" .. r[2] .. "|" .. r[3] end return table.concat(t, "\\n") end)()'
+def foh():
+    rows = str(ev(ROWS)).split("\n")
+    return rows, next((i for i, r in enumerate(rows) if "Field of Honor" in r), None)
+def fohtip(i): return " ".join(str(v) for v in ev('L.rows[%d].tip' % (i + 1)).values())
+ex('DONE = {}; C_QuestLog.IsQuestFlaggedCompleted = function(id) return DONE[id] == true end')
+rows, i = foh()
+check(i is not None and rows[i] == "|cffc0c5ceField of Honor, week 1|r|300 Honor|500 RP", "Field of Honor: week 1 first (%s)" % rows)
+check("Win 10 duels." in fohtip(i) and "You have 6 steps open" in fohtip(i) and "Gadgetzan" in fohtip(i), "…what it asks, how many are open, where (%s)" % fohtip(i))
+check(rows[i + 1].startswith("Outside battlegrounds"), "…what came outside battlegrounds under it")
+ex('DONE[96912] = true; DONE[96913] = true')
+rows, i = foh()
+check(rows[i].startswith("|cffc0c5ceField of Honor, week 3|r") and "Kill 25 enemy players in Warsong Gulch." in fohtip(i)
+      and "You have 4 steps open" in fohtip(i), "weeks 1 and 2 done, the game says: week 3 next, 4 open")
+ex('fire("QUEST_TURNED_IN", 96914, 0, 0); tick(4, 1)')
+rows, i = foh()
+check(rows[i] == "|cffc0c5ceField of Honor, week 4|r||" and "Finish 3 Arathi Basin battles." in fohtip(i),
+      "week 3 handed in with the game not saying so: week 4 next, what it gives not known (%s)" % rows[i])
+check(ev('P.Store().foh[96914]') == True, "…kept as done")
+ex('DONE[96915] = true; DONE[96916] = true; DONE[96917] = true')
+rows, i = foh()
+check(rows[i] == "|cffc0c5ceField of Honor|r||cff40ff40done|r|" and "The next opens at the weekly reset, in " in fohtip(i),
+      "every open step done: done, the next at the reset (%s)" % rows[i])
+check(rows[i - 1].startswith("Outside battlegrounds"), "…under what came outside battlegrounds then")
+ex('C_QuestLog.IsQuestFlaggedCompleted = nil')
 
 # ---- the window
 ex('P.Toggle(); tick(2, 0.5)')

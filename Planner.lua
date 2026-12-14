@@ -267,6 +267,41 @@ local function WeekLog(st, make)
 end
 P.WeekLog = WeekLog
 
+-- Field of Honor, the weekly PvP quests (Wizzik Dustfizz in Gadgetzan, level 60): one step opens each season week,
+-- each its own quest, and a missed one stays open (done in order). What each asks is from Wowhead (weeks 1-6); the
+-- later IDs are from a guide. Done: told by the game, or seen handed in (st.foh) in case the game doesn't say.
+local FOH = {
+    { 96912, "Win 10 duels" },
+    { 96913, "Finish 3 Warsong Gulch battles" },
+    { 96914, "Kill 25 enemy players in Warsong Gulch" },
+    { 96915, "Finish 3 Arathi Basin battles" },
+    { 96916, "Kill 25 enemy players in Arathi Basin" },
+    { 96917, "Finish 3 Darkspear Islands battles" },
+    { 96918 }, { 96919 }, { 96920 }, { 96921 },
+}
+local FOH_STEP = {}
+for i, q in ipairs(FOH) do FOH_STEP[q[1]] = i end
+P.FOH = FOH
+local function FohDone(st, id)
+    if type(st.foh) == "table" and st.foh[id] then return true end
+    return Plain(Call(C_QuestLog and C_QuestLog.IsQuestFlaggedCompleted, id)) == true
+end
+-- { step = the next one to do (nil: none open), left = how many open and not done (nil: the season's week not set),
+--   task = what it asks (nil: not known) }
+function P.Foh(st, week)
+    week = tonumber(week)
+    local open = week and math.min(#FOH, week) or #FOH
+    local r = { left = week and 0 or nil }
+    for i = 1, open do
+        if not FohDone(st, FOH[i][1]) then
+            if r.left then r.left = r.left + 1 end
+            r.step = r.step or i
+        end
+    end
+    r.task = r.step and FOH[r.step][2]
+    return r
+end
+
 -- ---------------------------------------------------------------- the goals
 local function Usable(class, id)
     local skill = WEAPON_SKILL[class or ""]
@@ -1065,10 +1100,33 @@ function P.Lines(s, out)
                 out.rpGames and ("About " .. out.rpGames .. " games at " .. Num(avg.rp) .. " RP a game.") or "Games: after your first battleground.",
                 out.goalWeek and ("The weekly cap lets you reach it in week " .. out.goalWeek .. ".") or "Set the season's week to see when the cap lets you." } }
     end
-    -- outside battlegrounds this week (quests, the weekly Field of Honor, kills) – or the weekly quest, if none yet
+    -- the weekly Field of Honor (the next step and what it asks, or done till the reset), and what came outside
+    -- battlegrounds this week (quests, the weekly one, kills): the step first while one is open (7 lines in all)
     local w = WeekLog(s.st)
-    local foh = "Field of Honor: Wizzik Dustfizz in Gadgetzan, level 60. Weeks 1–3 give 300 Honor + 500 RP each (later weeks: "
-        .. "not known yet); a missed week stays open."
+    local fo = P.Foh(s.st, s.week)
+    local at60 = (s.level or 0) >= 60
+    local where = "From Wizzik Dustfizz by the arena in Gadgetzan, Tanaris."
+    local fohRow, outRow
+    if fo.step then
+        local known = fo.step <= 3   -- (what weeks 1-3 give, the later ones not known yet)
+        local tip = { "Field of Honor, week " .. fo.step, (fo.task or "What this step asks isn't known yet, Wizzik tells you") .. ".", where }
+        if not at60 then tip[#tip + 1] = "You can take it at level 60." end
+        tip[#tip + 1] = known and "It gives 300 Honor and 500 Rank Points." or "What it gives shows here once you hand it in."
+        if fo.left and fo.left > 1 then
+            tip[#tip + 1] = "You have " .. fo.left .. " steps open, missed weeks too. Do them in order."
+        elseif not fo.left then
+            tip[#tip + 1] = "|cff999999Set the season's week to see how many steps are open.|r"
+        end
+        tip[#tip + 1] = "|cff999999A new step opens each week at the reset, and a missed one stays open.|r"
+        fohRow = { "|cffc0c5ceField of Honor, week " .. fo.step .. "|r", at60 and (known and "300 Honor" or "") or "level 60",
+            at60 and known and "500 RP" or "", tip = tip }
+    else
+        local left = P.ResetIn()
+        fohRow = { "|cffc0c5ceField of Honor|r", "|cff40ff40done|r", "", tip = { "Field of Honor",
+            (s.week or 0) >= #FOH and "You've done every step this season."
+                or ("You've done every step open so far. The next opens at the weekly reset" .. (left and (", in " .. left) or "") .. "."),
+            where } }
+    end
     if w and ((w.honor or 0) > 0 or (w.rp or 0) > 0) then
         local tip, qh, qr = { "This week, outside battlegrounds" }, 0, 0
         for _, q in ipairs(w.quests or {}) do
@@ -1081,15 +1139,15 @@ function P.Lines(s, out)
         if oh > 0 or orp > 0 then
             tip[#tip + 1] = "Kills and the rest: +" .. Num(math.max(0, oh)) .. " Honor" .. (orp > 0 and (", +" .. Num(orp) .. " RP") or "")
         end
-        tip[#tip + 1] = "|cff999999" .. foh .. "|r"
-        L.rows[#L.rows + 1] = { "Outside battlegrounds", "+" .. Num(w.honor or 0) .. " Honor", "+" .. Num(w.rp or 0) .. " RP", tip = tip }
+        outRow = { "Outside battlegrounds", "+" .. Num(w.honor or 0) .. " Honor", "+" .. Num(w.rp or 0) .. " RP", tip = tip }
         L.outside = w
     else
-        L.rows[#L.rows + 1] = { "|cffc0c5ceField of Honor (weekly)|r", (s.level or 0) >= 60 and "300 Honor" or "level 60",
-            (s.level or 0) >= 60 and "500 RP" or "",
-            tip = { "Field of Honor – the weekly PvP quest", foh,
-                "|cff999999What quests, the weekly one and kills outside battlegrounds give you shows here as it comes in.|r" } }
+        fohRow.tip[#fohRow.tip + 1] = "|cff999999What quests and kills outside battlegrounds give you shows here as it comes in.|r"
     end
+    local first, second = fohRow, outRow
+    if outRow and not fo.step then first, second = outRow, fohRow end
+    L.rows[#L.rows + 1] = first
+    if second and #L.rows < 7 then L.rows[#L.rows + 1] = second end
     -- under them
     local extra = {}
     if #out.marks > 0 then
@@ -1407,6 +1465,10 @@ function P.Quest(id)
     local st = Store()
     P.Outside()   -- (what came in just before it)
     id = tonumber(Plain(id))
+    if id and FOH_STEP[id] then
+        if type(st.foh) ~= "table" then st.foh = {} end
+        st.foh[id] = true
+    end
     local title = id and Plain(Call(C_QuestLog and C_QuestLog.GetTitleForQuestID, id))
     local w = WeekLog(st, true)
     w.quests = type(w.quests) == "table" and w.quests or {}
