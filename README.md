@@ -77,7 +77,7 @@ alerts on your phone. `/wx`
 - **Quest log by zone** – your quests of the most at the top of the quest log (18/25); each zone in it: its quests and their XP, ready to hand in / in all (green: one to hand in); every zone shut until you open it; in the search box a ? (gold with one ready: only the ones ready to hand in, by zone, who to take each to) and buttons to collapse or expand every zone
 - **Ranged mobs marked** – an amber sight (shoots) or a violet spark (casts) right before a mob's name when it fights from afar – or drag it where you want it in Settings > Nameplates (`/wx ranged`)
 - **XP boosts** – rested, XP food, sleeping bag, campfire (Pouch of Violet Dust too, from your bags or Toy Box)
-- **Rebuff icons** – the buffs you're missing: click to cast (rogues: poisons)
+- **Rebuff icons** – the buffs you're missing: click to cast (rogues: poisons). A group buff like Arcane Brilliance counts too
 - **Buff warnings** – before a buff runs out
 - **Eating and drinking timer**
 - **Journal** – each dungeon run: its time, the gold and items you looted (and what they fetch), gold an hour, your XP; how many this hour of the 5

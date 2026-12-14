@@ -36,6 +36,29 @@ local function Names(line)   -- "A / B" -> { "A", "B" }
     end
     return t
 end
+-- A buff and its group version are one buff: a line with Arcane Intellect alone is happy with another mage's Arcane
+-- Brilliance (a low mage doesn't know Brilliance, so the line has only Intellect). Only for "do you have it", never
+-- for what a click casts.
+local SAME = {}
+for _, g in ipairs({
+    { "Arcane Intellect", "Arcane Brilliance", "Dalaran Intellect", "Dalaran Brilliance" },
+    { "Power Word: Fortitude", "Prayer of Fortitude" }, { "Divine Spirit", "Prayer of Spirit" },
+    { "Shadow Protection", "Prayer of Shadow Protection" }, { "Mark of the Wild", "Gift of the Wild" },
+    { "Blessing of Might", "Greater Blessing of Might" }, { "Blessing of Wisdom", "Greater Blessing of Wisdom" },
+    { "Blessing of Kings", "Greater Blessing of Kings" }, { "Blessing of Salvation", "Greater Blessing of Salvation" },
+    { "Blessing of Sanctuary", "Greater Blessing of Sanctuary" }, { "Blessing of Light", "Greater Blessing of Light" },
+}) do
+    for _, n in ipairs(g) do SAME[n:lower()] = g end
+end
+local function Alike(names)   -- the names, and the ones that count as the same buff
+    local t, seen = {}, {}
+    for _, n in ipairs(names) do
+        for _, m in ipairs(SAME[n:lower()] or { n }) do
+            if not seen[m:lower()] then seen[m:lower()] = true; t[#t + 1] = m end
+        end
+    end
+    return t
+end
 local function SpellIcon(name)
     local get = (C_Spell and C_Spell.GetSpellTexture) or GetSpellTexture
     if not get then return nil end
@@ -637,7 +660,7 @@ local function Quiet(name)
     local low = name:lower()
     for _, b in ipairs(f.icons) do
         if b.line and not b.have and not b.slot and b:IsShown() then
-            for _, n in ipairs(Names(b.line)) do
+            for _, n in ipairs(Alike(Names(b.line))) do
                 if n:lower() == low then
                     b.have = true
                     if b.pulse and b.pulse:IsPlaying() then b.pulse:Stop() end
@@ -695,7 +718,7 @@ function ns.RebuffWhy()
     for _, line in ipairs(ns.RebuffList()) do
         if not WeaponLine(line) then
             local parts = {}
-            for _, n in ipairs(Names(line)) do
+            for _, n in ipairs(Alike(Names(line))) do
                 local by = HaveByName(n)
                 local k = kept[n:lower()]
                 parts[#parts + 1] = ("%s is %s%s%s"):format(n,
@@ -736,12 +759,13 @@ function ns.RefreshRebuff()
                 end
             else
                 local names, got, cast, unsure = Names(line), false, nil, false
+                local alike = Alike(names)
+                for _, n in ipairs(alike) do if have[n:lower()] then got = true end end
                 for _, n in ipairs(names) do
-                    if have[n:lower()] then got = true end
                     if not cast and Known(n) then cast = n end
                 end
                 if not got then   -- not among the names WatchX could read: ask the game for each by name
-                    for _, n in ipairs(names) do
+                    for _, n in ipairs(alike) do
                         local by = HaveByName(n)
                         if by == true then got = true break end
                         -- with buffs hidden (dungeons) the game's "no" isn't to be trusted either (it says

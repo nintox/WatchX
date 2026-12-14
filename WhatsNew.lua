@@ -9,6 +9,10 @@ local CloseX, FlatButton, IC_PATH, TH, Window = K.CloseX, K.Button, K.IC_PATH, K
 local db = function() return ns.db end
 
 local NEWS = {   -- newest first
+    { v = "2.52.9", items = {
+        { "Fixes", "Rebuff icons count a group buff as the one on your list, so Arcane Brilliance from another mage no longer has Arcane Intellect asked for. The same goes for Prayer of Fortitude, Gift of the Wild and the greater blessings.",
+          "Interface\\Icons\\INV_Misc_Wrench_01", function() if ns.OpenRebuffSettings then ns.OpenRebuffSettings() end end },
+    } },
     { v = "2.52.8", items = {
         { "Gear & trinkets: swaps can wait till you get off your mount", "A new switch in Settings > Gear & trinkets, under On a mount, makes armour and trinkets you pick while you ride wait till you get off, so the carrot or your riding gear stays on for the whole ride. Weapons still change at once. In a fight, armour and trinkets already wait till it's over, as the game wants.",
           "Interface\\Icons\\INV_Jewelry_Talisman_07", function() if ns.OpenWindow then ns.OpenWindow("gear") end end },

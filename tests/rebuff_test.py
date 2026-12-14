@@ -278,6 +278,30 @@ ex('clickRow("Molten Armor")')
 check(ev('NS.RebuffList()[1]') == "Ice Armor / Frost Armor / Mage Armor / Molten Armor", "Molten Armor (not yet a line): added")
 ex('clickRow("Frost Armor")')
 check(ev('table.concat(NS.RebuffList(), ";")') == "Ice Armor / Mage Armor / Molten Armor;Frost Armor;Arcane Intellect", "unticked Frost Armor: out, a line of its own again")
+# A low mage (no Brilliance yet) has the line "Arcane Intellect" alone: another mage's Arcane Brilliance on you
+# counts as it, read or asked for by name, and in a fight it quiets the icon. The click still casts Intellect.
+ex(r"""
+CLASS = "MAGE"; KNOWN = { ["Arcane Intellect"] = 103, ["Frost Armor"] = 102 }
+NS.db.rebuff.MAGE = { "Frost Armor", "Arcane Intellect", fixed = true }
+NS.db.rebuffAll = false
+InCombatLockdown = function() return false end
+AURAS = { A("Arcane Brilliance") }; NS.auraGen = (NS.auraGen or 0) + 1; NS.RefreshRebuff()
+""")
+check(ev('shown()') == "Frost Armor", "Arcane Brilliance from another mage: no Arcane Intellect icon (" + str(ev('shown()')) + ")")
+ex('AURAS = {}; NS.auraGen = NS.auraGen + 1; NS.RefreshRebuff()')
+check(ev('shown()') == "Frost Armor,Arcane Intellect", "without it: asked for")
+check(ev('WatchXRebuff.icons[2]:GetAttribute("spell1")') == "Arcane Intellect", "the click casts Intellect, not Brilliance")
+ex(r"""
+C_UnitAuras.GetAuraDataBySpellName = function(u, n) if n == "Arcane Brilliance" then return {} end end
+AURAS = { A("Slow Fall") }; NS.auraGen = NS.auraGen + 1; NS.RefreshRebuff()
+C_UnitAuras.GetAuraDataBySpellName = nil
+""")
+check(ev('shown()') == "Frost Armor", "Brilliance not in the read but found by name: no icon either")
+ex('AURAS = {}; NS.auraGen = NS.auraGen + 1; NS.RefreshRebuff()')
+ex('InCombatLockdown = function() return true end; fire("UNIT_AURA", "player", { addedAuras = { { name = "Arcane Brilliance", isHelpful = true } } })')
+check(ev('WatchXRebuff.icons[2].have') == True, "in a fight: Brilliance coming on quiets the Intellect icon")
+ex('InCombatLockdown = function() return false end')
+
 errs = errors(ev)
 check(len(errs) == 0, "no Lua errors " + (str(errs[0])[:300] if errs else ""))
 print("rebuff:", "ALL PASSED" if not fails else "%d FAILED" % len(fails))
