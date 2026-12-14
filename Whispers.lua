@@ -2343,8 +2343,8 @@ function W.Window() return win end
 
 -- ---------------------------------------------------------------- a key for the chat
 -- Bindings.xml: the game's Key Bindings > AddOns > WatchX – or Settings > Chat: Key (click it, press the key). The key
--- presses a hidden button of its own (no mouse on it), as the key comes up – its letter isn't written into the line
--- that's ready as the window opens
+-- presses a hidden button of its own (no mouse on it), as the key goes down. The reply key's line is made ready a
+-- moment after: ready while the key went down, the key's own letter was written in it ("U" from Shift+U)
 W.KEYCMD = "CLICK WatchXChatKey:Keybind"
 _G["BINDING_NAME_" .. W.KEYCMD] = "Open / close the chat"
 -- and one to answer: the chat on who wrote to you last, the line ready to write in
@@ -2356,7 +2356,12 @@ function W.Reply()
     if not W.On() then return false end
     local k = W.LastWriter()
     if not k then ns.Print("No one has written to you yet.") return false end
-    W.Open(k, true)
+    W.Open(k)
+    local sel, n = W.sel, (W.replyN or 0) + 1
+    W.replyN = n
+    C_Timer.After(0.05, function()   -- (the key's letter gone by: the line ready)
+        if W.replyN == n and win and win:IsShown() and W.sel == sel then W.Focus(true) end
+    end)
     return true
 end
 local function KeyBtn(name, fn)

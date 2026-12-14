@@ -791,9 +791,11 @@ check('name="CLICK WatchXChatReply:Keybind"' in binds or 'name="CLICK WatchXChat
 check(ev('_G["BINDING_NAME_CLICK WatchXChatReply:Keybind"]') == "Reply to who wrote last", "…its name there")
 ex('NOW = NOW + 5; fire("CHAT_MSG_WHISPER", "hey", "Lin-Frost", "", "", "", "", 0, 0, "", 0, 95, "")')
 ex('WatchXWhispers:Hide(); W.tab = "guild"; W.sel = W.GUILD; FOCUS = nil; WatchXChatReply:GetScript("OnClick")(WatchXChatReply, "Keybind")')
-check(ev('WatchXWhispers:IsShown()') and ev('W.sel') == "Lin-Frost" and ev('W.tab') == "chats" and ev('FOCUS == WatchXWhispersInput'),
-      "…pressed: the chat on Lin (who wrote last), the line ready to write in")
-ex('WatchXWhispersInput:ClearFocus(); FOCUS = nil; WatchXWhispers:Show(); W.sel = "Kari-Heal"; W.Paint(); WatchXChatReply:GetScript("OnClick")(WatchXChatReply, "Keybind")')
+check(ev('WatchXWhispers:IsShown()') and ev('W.sel') == "Lin-Frost" and ev('W.tab') == "chats" and ev('FOCUS') is None,
+      "…pressed: the chat on Lin (who wrote last) at once, the line not yet (the key's letter, U from Shift+U, would go in it)")
+ex('tick(0.1, 0.05)')
+check(ev('FOCUS == WatchXWhispersInput'), "…a moment after: the line ready to write in")
+ex('WatchXWhispersInput:ClearFocus(); FOCUS = nil; WatchXWhispers:Show(); W.sel = "Kari-Heal"; W.Paint(); WatchXChatReply:GetScript("OnClick")(WatchXChatReply, "Keybind"); tick(0.1, 0.05)')
 check(ev('WatchXWhispers:IsShown()') and ev('W.sel') == "Lin-Frost" and ev('FOCUS == WatchXWhispersInput'), "…the window open on another: Lin's, the line ready")
 ex('WatchXWhispersInput:ClearFocus(); FOCUS = nil; CHATLINES = {}; local lw = W.LastWriter; W.LastWriter = function() return nil end; R1 = W.Reply(); W.LastWriter = lw')
 said = " ".join(str(v) for v in ev('CHATLINES').values()) if ev('CHATLINES') else ""

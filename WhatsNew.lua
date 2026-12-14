@@ -16,6 +16,8 @@ local NEWS = {   -- newest first
           "Interface\\Icons\\Spell_Nature_Lightning", function() if ns.BigBuffs then ns.BigBuffs.Show("Innervate", 136048, "a friend") end end },
         { "Quest log: collapse all and expand all", "Two new buttons in the quest log's search box collapse or expand every zone at once. They sit at its right end with the ?, which is now grey and turns gold when a quest is ready to hand in. What you type stops left of them. In a fight they wait till it's over, as the game wants.",
           "Interface\\GossipFrame\\ActiveQuestIcon", function() if ToggleQuestLog then pcall(ToggleQuestLog) end end },
+        { "Fixes", "The chat's reply key no longer writes its own letter in the line, like a U each time you press Shift+U. The chat still opens as you press the key.",
+          "Interface\\Icons\\INV_Misc_Wrench_01", function() if ns.OpenWindow then ns.OpenWindow("whispers") end end },
     } },
     { v = "2.52.7", items = {
         { "PvP planner: the weekly Field of Honor", "The planner now knows which steps of Field of Honor, the weekly PvP quest in Gadgetzan, you've done. A Weekly quest box shows the next one and what it asks, like Win 10 duels or 3 Arathi Basin battles, what it gives and how many are open if you missed a week. Once they're all done it says so, and when the next one opens. The planner is also wider and tidier, with Honor and marks in columns that line up and a line between each row of what you still need.",
