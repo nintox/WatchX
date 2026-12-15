@@ -24,7 +24,7 @@ Type `/wx` to open it.
 
 - **Enemies list**. Every enemy player around you in their class colour with their class icon, the latest at the top.
   It shows who targets you, who went into stealth, who heals and who drinks a potion, and fades the ones out of sight.
-  Click a row to target them. The buttons in its title are yours to pick and each has its own colour. You can
+  A small key under it says what each icon means. Click a row to target them. The buttons in its title are yours to pick and each has its own colour. You can
   right-click one to change it, and choose how many in its settings.
 - **Warning cards**. A card and a sound when a KOS or WANTED player shows up, when an enemy near you stealths, or when
   a rogue saps you.
