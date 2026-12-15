@@ -317,7 +317,8 @@ function A.Drain(c, p, fill, on)
             if m.SetTexelSnappingBias then m:SetTexelSnappingBias(0) end
         end
     end
-    on = on and fill and true or false
+    if fill and A.Locked(fill) then A.noDrain = true end   -- (locked: nothing hung on it)
+    on = on and fill and not A.noDrain and true or false
     if on and not c.fillFree then   -- (the bar's fill off the pixel grid too: the masks hang on it, and followed its steps)
         if fill.SetSnapToPixelGrid then pcall(fill.SetSnapToPixelGrid, fill, false) end
         if fill.SetTexelSnappingBias then pcall(fill.SetTexelSnappingBias, fill, 0) end
@@ -379,7 +380,24 @@ end
 function A.Exact()
     return Enum and Enum.StatusBarInterpolation and Enum.StatusBarInterpolation.Immediate or 0
 end
+-- one the game has locked away (forbidden: touched, it's an error)
+function A.Locked(o)
+    local ok, no = pcall(function() return o ~= nil and o.IsForbidden ~= nil and o:IsForbidden() end)
+    return (not ok) or no == true
+end
+-- A frame's pictures locked by the game ("Attempt to access forbidden object" at login, seen in game): the count down's
+-- masks hang on the game's timer bar, and when it locks that, it locks what hangs on it. Those pieces are left (out of
+-- sight, with what they hang in), new ones made, and the pictures go whole, no count down, for the rest of the session.
+function A.Mend(f)
+    local p, c = f.wxArt, f.wxTime
+    if not (p and (A.Locked(p.a) or A.Locked(p.b) or (c and (A.Locked(c.mL) or A.Locked(c.mR))))) then return end
+    A.noDrain = true
+    if c then for _, x in ipairs({ c.L, c.R, c.bar }) do if not A.Locked(x) then x:Hide() end end end
+    for _, t in ipairs({ p.a, p.b, c and c.dim and c.dim.a, c and c.dim and c.dim.b }) do if t and not A.Locked(t) then t:Hide() end end
+    f.wxArt, f.wxTime = nil, nil
+end
 function A.Wear(f, at, name, place, size, lit, count, t0, dur)
+    A.Mend(f)
     if not f.wxArt then f.wxArt = A.Pieces(f) end
     local p = f.wxArt
     local art = place ~= nil

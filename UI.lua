@@ -6329,16 +6329,6 @@ function ns.BuildNearbySettings()
             local pick = FlatButton(o, "Friends list…", 116, 26)
             pick:SetPoint("TOPRIGHT", o, "TOPLEFT", right, cy)
             P.friendsPick = pick
-            local function ClassHex(className)
-                for _, t in ipairs({ LOCALIZED_CLASS_NAMES_MALE or {}, LOCALIZED_CLASS_NAMES_FEMALE or {} }) do
-                    for token, loc in pairs(t) do
-                        if loc == className then
-                            local c = RAID_CLASS_COLORS and RAID_CLASS_COLORS[token]
-                            return c and c.colorStr
-                        end
-                    end
-                end
-            end
             local function Toggle(name)
                 local out, had = {}, false
                 for _, n in ipairs(type(db().shareFriendNames) == "table" and db().shareFriendNames or {}) do
@@ -6348,29 +6338,34 @@ function ns.BuildNearbySettings()
                 db().shareFriendNames = out
                 show()
             end
+            -- (the game's friends and your Battle.net friends in WoW, by their character: Name-Realm on another realm)
             local function Open()
                 local chosen = {}
                 for _, n in ipairs(type(db().shareFriendNames) == "table" and db().shareFriendNames or {}) do chosen[n:lower()] = true end
-                local FL = C_FriendList
-                local okN, num = pcall(FL and FL.GetNumFriends or function() return 0 end)
-                local on, off = {}, {}
-                for i = 1, (okN and tonumber(num) or 0) do
-                    local ok, info = pcall(FL.GetFriendInfoByIndex, i)
-                    local n = ok and type(info) == "table" and info.name or nil
-                    if issecretvalue and n ~= nil and issecretvalue(n) then n = nil end
-                    if type(n) == "string" and n ~= "" then
-                        local lvl, cls, online = info.level, info.className, info.connected
-                        if issecretvalue then
-                            if lvl ~= nil and issecretvalue(lvl) then lvl = nil end
-                            if cls ~= nil and issecretvalue(cls) then cls = nil end
-                            if online ~= nil and issecretvalue(online) then online = nil end
-                        end
-                        local hex = online and ClassHex(cls) or nil
+                local W = ns.Whispers
+                if W then W.friendsAt = nil end   -- (now, not the 5 seconds old one)
+                local ok, list = pcall(function() return W and W.Friends and W.Friends() or {} end)
+                list = ok and type(list) == "table" and list or {}
+                local home = (ns.Plain(GetRealmName and GetRealmName()) or ""):gsub("%s", "")
+                local on, off, seen, bnAway = {}, {}, {}, 0
+                for _, f in ipairs(list) do
+                    local n, tag = f.name, nil
+                    if f.bn then
+                        local realm = type(f.realm) == "string" and f.realm:gsub("%s", "") or ""
+                        n = f.char and (realm ~= "" and realm ~= home and (f.char .. "-" .. realm) or f.char) or nil
+                        tag = tostring(f.name):match("^BN:([^#]+)")
+                        if not n then bnAway = bnAway + 1 end
+                    end
+                    if type(n) == "string" and n ~= "" and not seen[n:lower()] then
+                        seen[n:lower()] = true
+                        local c = f.online and f.class and RAID_CLASS_COLORS and RAID_CLASS_COLORS[f.class]
+                        local hex = c and c.colorStr
                         local box = chosen[n:lower()] and ns.PICK_TICK or ns.PICK_NONE   -- (ticked: as in every choice's list)
-                        local label = box .. (hex and ("|c" .. hex .. n .. "|r") or online and n or ("|cff808080" .. n .. "|r"))
-                            .. ((tonumber(lvl) or 0) > 0 and ("  |cff999999" .. lvl .. "|r") or "")
+                        local label = box .. (hex and ("|c" .. hex .. n .. "|r") or f.online and n or ("|cff808080" .. n .. "|r"))
+                            .. ((tonumber(f.level) or 0) > 0 and ("  |cff999999" .. f.level .. "|r") or "")
+                            .. (tag and ("  |cff6fa8dc" .. tag .. "|r") or "")
                         local row = { label, function() Toggle(n); Open() end }
-                        if online then on[#on + 1] = row else off[#off + 1] = row end
+                        if f.online then on[#on + 1] = row else off[#off + 1] = row end
                     end
                 end
                 local items = {}
@@ -6378,8 +6373,10 @@ function ns.BuildNearbySettings()
                 for _, r in ipairs(on) do items[#items + 1] = r end
                 if #off > 0 then items[#items + 1] = { "Offline", head = true } end
                 for i = 1, math.min(#off, math.max(0, 30 - #on)) do items[#items + 1] = off[i] end
+                P.friendsNone = #items == 0
                 if #items == 0 then
-                    items[1] = { "|cff999999Your friends list is empty (press O)|r", function() end }
+                    items[1] = { bnAway > 0 and "|cff999999None of your friends is in WoW right now|r"
+                        or "|cff999999Your friends list is empty (press O)|r", function() end }
                 end
                 ns.ShowMenu(pick, "Click a friend to add or remove", items)
             end
@@ -6388,8 +6385,19 @@ function ns.BuildNearbySettings()
                 if WatchXMenu and WatchXMenu:IsShown() and WatchXMenu.anchor == self then WatchXMenu:Hide() return end
                 if C_FriendList and C_FriendList.ShowFriends then pcall(C_FriendList.ShowFriends) end   -- (the latest who's on)
                 Open()
+                if P.friendsNone then   -- (the game may not have them yet: once it does, the list again)
+                    P.friendsEv = P.friendsEv or CreateFrame("Frame")
+                    P.friendsEv:RegisterEvent("FRIENDLIST_UPDATE")
+                    P.friendsEv:RegisterEvent("BN_FRIEND_INFO_CHANGED")
+                    P.friendsEv:SetScript("OnEvent", function(ev)
+                        if not (P.friendsNone and WatchXMenu and WatchXMenu:IsShown() and WatchXMenu.anchor == pick) then
+                            ev:UnregisterEvent("FRIENDLIST_UPDATE"); ev:UnregisterEvent("BN_FRIEND_INFO_CHANGED") return
+                        end
+                        Open()
+                    end)
+                end
             end)
-            pick:SetScript("OnEnter", function(self) Tip(self, "Friends list", "Pick friends from your friends list. The ticked ones get the whispers.") end)
+            pick:SetScript("OnEnter", function(self) Tip(self, "Friends list", "Pick friends from your friends list, and Battle.net friends who are in WoW. The ticked ones get the whispers.") end)
             pick:SetScript("OnLeave", GameTooltip_Hide)
         end
         y = y - rowH

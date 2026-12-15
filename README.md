@@ -78,6 +78,7 @@ Type `/wx` to open it.
 - **WANTED bounties**. Put gold on a player's head. The bounty is claimed by the kill and paid at the mailbox.
 - **On the map**. KOS and WANTED players where they were last seen.
 - **Tell your party, guild or friends**. A line in chat when you spot a stealther, a KOS or a WANTED player.
+  Pick the friends from your friends list, Battle.net friends in WoW too.
 - **Your guild on the map**. Members with WatchX as dots on your map and minimap (`/wx guild`).
 - **Who's online**. Your guild and friends with WatchX, and where they are (`/wx online`).
 - **Avoid and Good lists**. A warning when someone you'd rather not play with invites you, and a green [Good] before
