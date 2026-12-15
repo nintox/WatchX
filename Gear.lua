@@ -1064,6 +1064,7 @@ function G.Effects(id, worn)
     local out = {}
     for _, line in ipairs(TipLines(id, worn) or {}) do
         local t = type(line) == "table" and Plain(line.leftText) or nil
+        if type(t) == "string" then t = G.Bare(t) end
         if type(t) == "string" and Starts(t) then out[#out + 1] = t end
     end
     if #out == 0 then
@@ -1086,19 +1087,79 @@ end
 -- The one worn read each time (another of the same name may be "of the Eagle"); the rest kept by item once read.
 G.st = {}
 local function StatLine(t) return t:match("^[%+%-]?%d") ~= nil or t:match("^%(%d+[%.,]%d") ~= nil end
+-- a line's text without the game's colour codes (and the colour in them, if it starts with one)
+function G.Bare(t)
+    local hex = t:match("^%s*|c%x%x(%x%x%x%x%x%x)")
+    t = t:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|cn[%w_]*:", ""):gsub("|r", "")
+    t = t:match("^%s*(.-)%s*$") or t
+    if not hex then return t end
+    return t, tonumber(hex:sub(1, 2), 16) / 255, tonumber(hex:sub(3, 4), 16) / 255, tonumber(hex:sub(5, 6), 16) / 255
+end
+-- the item's stats from the game itself ("+17 Stamina"), for when its tooltip's text has none of them: the main ones
+-- first, in the order the game shows them; the rest (spell power, ratings) only when it has no Equip: line saying it
+G.STAT_ORDER = { "RESISTANCE0_NAME", "ITEM_MOD_STRENGTH_SHORT", "ITEM_MOD_AGILITY_SHORT", "ITEM_MOD_STAMINA_SHORT",
+    "ITEM_MOD_INTELLECT_SHORT", "ITEM_MOD_SPIRIT_SHORT", "RESISTANCE1_NAME", "RESISTANCE2_NAME", "RESISTANCE3_NAME",
+    "RESISTANCE4_NAME", "RESISTANCE5_NAME", "RESISTANCE6_NAME" }
+function G.ApiStats(id, worn, have, equip)
+    local get = (C_Item and C_Item.GetItemStats) or GetItemStats
+    if not (get and id) then return {} end
+    local link = worn and GetInventoryItemLink and Plain(GetInventoryItemLink("player", worn)) or nil
+    if not link then
+        local info = (C_Item and C_Item.GetItemInfo) or GetItemInfo
+        local ok, _, l = false, nil, nil
+        if info then ok, _, l = pcall(info, id) end
+        link = ok and Plain(l) or ("item:" .. id)
+    end
+    local ok, st = pcall(get, link)
+    if not (ok and type(st) == "table") then return {} end
+    local main, keys = {}, {}
+    for _, k in ipairs(G.STAT_ORDER) do main[k] = true end
+    for _, k in ipairs(G.STAT_ORDER) do if st[k] then keys[#keys + 1] = k end end
+    local rest = {}
+    for k in pairs(st) do
+        if type(k) == "string" and not main[k] and not k:find("SOCKET") and not equip then rest[#rest + 1] = k end
+    end
+    table.sort(rest)
+    for _, k in ipairs(rest) do keys[#keys + 1] = k end
+    local out = {}
+    for _, k in ipairs(keys) do
+        local v = tonumber(Plain(st[k]))
+        local name = type(_G[k]) == "string" and _G[k]
+            or (k:gsub("^ITEM_MOD_", ""):gsub("_SHORT$", ""):gsub("_", " "):lower():gsub("^%l", string.upper))
+        if v and v ~= 0 and not have[name:lower()] then
+            local t = k == "RESISTANCE0_NAME" and (v .. " " .. name) or ((v > 0 and "+" or "") .. v .. " " .. name)
+            out[#out + 1] = { t, 1, 1, 1 }
+        end
+    end
+    return out
+end
 function G.Stats(id, worn)
     if not id then return {} end
     if not worn and G.st[id] then return G.st[id] end
-    local out = {}
+    local out, equip, plus = {}, false, false
     for _, line in ipairs(TipLines(id, worn) or {}) do
-        local t = type(line) == "table" and Plain(line.leftText) or nil
-        if type(t) == "string" and StatLine(t) then
-            local rt = Plain(line.rightText)
-            if type(rt) == "string" and rt ~= "" then t = t .. "   " .. rt end   -- (a weapon's speed)
-            local c = type(line.leftColor) == "table" and line.leftColor or nil
-            local r, g, b = c and tonumber(Plain(c.r)), c and tonumber(Plain(c.g)), c and tonumber(Plain(c.b))
-            out[#out + 1] = { t, r or 1, g or 1, b or 1 }
+        local raw = type(line) == "table" and Plain(line.leftText) or nil
+        if type(raw) == "string" then
+            local t, hr, hg, hb = G.Bare(raw)
+            if Starts(t) then equip = true end
+            if StatLine(t) then
+                local rt = Plain(line.rightText)
+                if type(rt) == "string" and rt ~= "" then t = t .. "   " .. G.Bare(rt) end   -- (a weapon's speed)
+                local c = type(line.leftColor) == "table" and line.leftColor or nil
+                local r, g, b = c and tonumber(Plain(c.r)), c and tonumber(Plain(c.g)), c and tonumber(Plain(c.b))
+                if hr then r, g, b = hr, hg, hb end
+                out[#out + 1] = { t, r or 1, g or 1, b or 1 }
+                if t:match("^[%+%-]%d") then plus = true end
+            end
         end
+    end
+    if not plus then   -- (no "+17 Stamina" in its text: the game's own numbers, the ones it hasn't got already)
+        local have = {}
+        for _, s in ipairs(out) do
+            local name = s[1]:match("^[%+%-]?[%d%.,]+%s+(.-)%s*$")
+            if name then have[name:lower()] = true end
+        end
+        for _, s in ipairs(G.ApiStats(id, worn, have, equip)) do out[#out + 1] = s end
     end
     if #out > 0 and not worn then G.st[id] = out end
     return out
