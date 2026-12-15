@@ -20,6 +20,8 @@ Type `/wx` to open it.
 - Start clean, since a new install has everything off and the setup guide lets you pick
 
 ## Know your enemy
+<img src="https://raw.githubusercontent.com/nintox/WatchX/main/Media/Shots/enemies.png" width="348" alt="The Enemies list with a kill on sight card">
+
 - **Enemies list**. Every enemy player around you in their class colour, the latest at the top. It shows who targets
   you, who went into stealth, who heals and who drinks a potion, and fades the ones out of sight. Click a row to target
   them. The buttons in its title are yours to pick, so right-click one to change it.
@@ -34,6 +36,8 @@ Type `/wx` to open it.
 - **Dispels**. What you dispelled, and what an enemy dispelled off you.
 
 ## In the fight
+<img src="https://raw.githubusercontent.com/nintox/WatchX/main/Media/Shots/bars.png" width="640" alt="Enemy cooldowns, cast bar, swing timer, shield, health and range">
+
 - **Health and power**. Mid-screen, with the regen tick, the 5-second rule, what your cast will cost and your shields
   on the health bar.
 - **Cast bar**. With latency and ticks on channels, in many styles.
@@ -58,6 +62,8 @@ Type `/wx` to open it.
   short tooltips with the item's stats and what it does (`/wx gear <name>`).
 
 ## Your rank
+<img src="https://raw.githubusercontent.com/nintox/WatchX/main/Media/Shots/planner.png" width="640" alt="The PvP planner">
+
 - **PvP planner**. Your rank gear, what it costs, what you have and how many battlegrounds are left, learned from your
   own games. It also shows the next step of the weekly Field of Honor quest (`/wx plan`).
 - **The planner bar**. Your rank and the battlegrounds left, on screen.
@@ -65,6 +71,8 @@ Type `/wx` to open it.
 - **Your page**. Your kills, deaths, bounties and KOS (`/wx me`).
 
 ## With your guild and friends
+<img src="https://raw.githubusercontent.com/nintox/WatchX/main/Media/Shots/history.png" width="640" alt="Enemies you have met, with KOS and WANTED">
+
 - **Kill on sight**. Players and whole guilds, shared with your guild and friends who run WatchX.
 - **WANTED bounties**. Put gold on a player's head. The bounty is claimed by the kill and paid at the mailbox.
 - **On the map**. KOS and WANTED players where they were last seen.
@@ -97,6 +105,8 @@ Type `/wx` to open it.
   copper in and out (`/wx journal`, `/wx gold`).
 
 ## Everyday
+<img src="https://raw.githubusercontent.com/nintox/WatchX/main/Media/Shots/chat.png" width="560" alt="The chat window">
+
 - **Chat window**. Your whispers, your guild's chat, your group and your friends in one window, like a messenger,
   quick to open with tabs up top. Your guild's chat sits on top with its tabard, and your party's or raid's under it
   with a picture of its own. Each name shows as `[60:First Last]`, the level and the whole name in its class colour.
@@ -122,6 +132,8 @@ Type `/wx` to open it.
 - **Lockboxes**. A right-click on a locked box in your bags casts Pick Lock.
 
 ## Make it yours
+<img src="https://raw.githubusercontent.com/nintox/WatchX/main/Media/Shots/settings.png" width="400" alt="Settings"> <img src="https://raw.githubusercontent.com/nintox/WatchX/main/Media/Shots/guide.png" width="400" alt="The setup guide">
+
 - **Setup guide**. Opens on your first login, with a page for each part (`/wx setup`). A new install has everything
   off, so you only get what you tick.
 - **Settings**. One window with a search box (`/wx`, `/wx find <words>`).
