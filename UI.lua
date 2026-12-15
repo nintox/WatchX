@@ -7907,6 +7907,13 @@ local function BuildNearby()
         local hl = r:CreateTexture(nil, "HIGHLIGHT")
         hl:SetAllPoints()
         hl:SetColorTexture(1, 1, 1, 0.12)
+        -- how long since they were seen: a column of its own at the right end (ns.NearbyCols), so level and class
+        -- line up down the list
+        r.ago = r:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        r.ago:SetPoint("RIGHT", r, "RIGHT", -5, 0)
+        r.ago:SetJustifyH("RIGHT")
+        r.ago:SetWordWrap(false)
+        r.ago:SetTextColor(0.63, 0.63, 0.63)
         r.info = r:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
         r.info:SetPoint("RIGHT", r, "RIGHT", -5, 0)
         r.info:SetJustifyH("RIGHT")
@@ -7959,19 +7966,22 @@ local function BuildNearby()
         self:StopMovingOrSizing()
         if ns.Snap then ns.Snap(self) end
         SavePoint(self, "nearbyPoint")
+        if ns.PlacePlanBar then ns.PlacePlanBar() end   -- (the PvP planner bar on it goes with it)
     end)
     f:SetScript("OnMouseWheel", function(self, delta)
         if not moving or self.attached or InCombatLockdown() then return end   -- attached: sized with the mini bar
         Rescale(self, "nearbyScale", delta)
         SavePoint(self, "nearbyPoint")
         if ns.NearbyLabel then ns.NearbyLabel() end
+        if ns.PlacePlanBar then ns.PlacePlanBar() end
     end)
     AddGrips(f, function(self, st, cx, cy)
         if InCombatLockdown() then return end
         SizeTo(self, st, cx, cy, self:GetHeight(), "nearbyScale", "nearbyWidth")
         self:SetWidth(NearbyWidth())
         if ns.NearbyLabel then ns.NearbyLabel() end
-    end, function(self) if not InCombatLockdown() then SavePoint(self, "nearbyPoint") end end)
+        if ns.PlacePlanBar then ns.PlacePlanBar() end
+    end, function(self) if not InCombatLockdown() then SavePoint(self, "nearbyPoint"); if ns.PlacePlanBar then ns.PlacePlanBar() end end end)
     f:Hide()
     return f
 end
@@ -8020,7 +8030,8 @@ function ns.AttachNearby()
         local sc = mini:GetScale() or 1
         nb:SetScale(sc)
         nb:SetWidth(ns.StackWidth())
-        ns.UnderMini(nb, ns.XPBarSlot and ns.XPBarSlot() or 0)
+        -- (under the XP bar, and the PvP planner bar when that sits on the list)
+        ns.UnderMini(nb, (ns.XPBarSlot and ns.XPBarSlot() or 0) + (ns.PlanBarSlot and ns.PlanBarSlot() or 0))
         nb.attached = true
         mini.holdsSecure = true
     elseif nb.attached then
@@ -8030,6 +8041,7 @@ function ns.AttachNearby()
         nb:SetWidth(NearbyWidth())
         LoadPoint(nb, "nearbyPoint", { "TOPRIGHT", "TOPRIGHT", -240, -220 })
     end
+    if ns.PlacePlanBar then ns.PlacePlanBar() end
 end
 
 -- A row is only touched where something changed (it's painted every second, mostly the same).
@@ -8049,7 +8061,9 @@ local function PaintNearbyRow(r, e, now)
     if e.stealth and now - e.stealth < 60 then tags = tags .. "|cffd8a0ffSTEALTH|r  " end
     if e.targetingMe and now - e.targetingMe < 10 then tags = tags .. "|cffff5050> you|r  " end
     local lvl = (e.level and e.level > 0) and tostring(e.level) or "??"
-    local info = tags .. lvl .. " " .. ClassName(e.class) .. (near and "" or ("  |cffa0a0a0" .. Ago(now - e.last) .. "|r"))
+    local info = tags .. lvl .. " " .. ClassName(e.class)
+    local ago = near and "" or Ago(now - e.last)
+    if r.agoText ~= ago then r.agoText = ago; r.ago:SetText(ago); r.ago:SetTextColor(0.63, 0.63, 0.63) end   -- (grey)
     -- in its class's colour; gone out of sight (not seen for a while): the same row, faded (its alpha, at the end)
     local look = e.class or ""
     if r.look ~= look then
@@ -8061,16 +8075,37 @@ local function PaintNearbyRow(r, e, now)
     if r.nameText ~= name then r.nameText = name; r.name:SetText(name) end
     if r.infoText ~= info then   -- (never over the name: at most the row less room for a few letters of it)
         r.infoText = info
-        r.info:SetWidth(0)
         r.info:SetText(info)
-        local most = (r:GetWidth() or 0) - 70
-        if most > 40 and (r.info:GetStringWidth() or 0) > most then r.info:SetWidth(most) end
+        ns.NearbyFit(r)
     end
     r.shownKey = e.key
     local a = near and 1 or 0.4   -- (alpha: fine in a fight too)
     if r:GetAlpha() ~= a then r:SetAlpha(a) end
 end
 
+-- the info no wider than the row leaves it next to the name and the time column
+function ns.NearbyFit(r)
+    r.info:SetWidth(0)
+    local most = (r:GetWidth() or 0) - 70 - (r.col or 0)
+    if most > 40 and (r.info:GetStringWidth() or 0) > most then r.info:SetWidth(most) end
+end
+-- the time column: as wide as the widest time shown (none: no column), level and class right up against it
+function ns.NearbyCols()
+    if not nb then return end
+    local w = 0
+    for _, r in ipairs(nb.rows) do
+        if r.shownKey and r.agoText and r.agoText ~= "" then w = math.max(w, tonumber(r.ago:GetStringWidth()) or 0) end
+    end
+    local col = w > 0 and (math.ceil(w) + 6) or 0
+    for _, r in ipairs(nb.rows) do
+        if r.col ~= col then
+            r.col = col
+            r.info:ClearAllPoints()
+            r.info:SetPoint("RIGHT", r, "RIGHT", -5 - col, 0)
+            if r.infoText then ns.NearbyFit(r) end
+        end
+    end
+end
 local PlaceToast
 local function RefreshNearby()
     if not nb then return end
@@ -8106,6 +8141,7 @@ local function RefreshNearby()
         local sig = table.concat(keys, "|") .. "#" .. n .. tostring(moving)
         if sig == nb.rowSig then   -- the same players: just repaint what changed
             for i = 1, n do PaintNearbyRow(nb.rows[i], list[i], now) end
+            ns.NearbyCols()
             Card()
             return
         end
@@ -8117,9 +8153,10 @@ local function RefreshNearby()
             r:EnableMouse(e ~= nil)
             if e then PaintNearbyRow(r, e, now) else r.shownKey = nil; r:SetAlpha(0) end
         end
+        ns.NearbyCols()
         nb.empty:Hide()   -- empty = just the header, no text
         nb:SetHeight(n > 0 and (26 + n * NB_ROW_H) or 24)
-        if nb.attached or Attached() then ns.AttachNearby() else nb:SetWidth(NearbyWidth()) end
+        if nb.attached or Attached() then ns.AttachNearby() else nb:SetWidth(NearbyWidth()); if ns.PlacePlanBar then ns.PlacePlanBar() end end
         Card()
     elseif nb:IsShown() then
         nb.rowSig = nil   -- redo the rows properly after the fight
@@ -8144,6 +8181,7 @@ local function RefreshNearby()
         for _, r in ipairs(nb.rows) do   -- a newcomer that left again: its row empties (alpha is fine in combat)
             if not r.key and not painted[r] and r.shownKey then r.shownKey = nil; r:SetAlpha(0) end
         end
+        ns.NearbyCols()
         nb.empty:Hide()
     end
 end
@@ -10033,6 +10071,7 @@ function ns.ApplyLayout()
             nb:SetScale(NearbyScale())
             nb:SetWidth(NearbyWidth())
             LoadPoint(nb, "nearbyPoint", { "TOPRIGHT", "TOPRIGHT", -240, -220 })
+            if ns.PlacePlanBar then ns.PlacePlanBar() end
         end
         RefreshNearby()
     end

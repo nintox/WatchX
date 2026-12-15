@@ -213,7 +213,10 @@ check(ev('WatchXPlanner.cells[6].future') == True and ev('WatchXPlanner.cells[5]
 ex('TIPS = {}; GameTooltip.AddLine = function(_, t) TIPS[#TIPS + 1] = t end; GameTooltip.SetText = GameTooltip.AddLine')
 ex('WatchXPlanner.cells[6]:GetScript("OnEnter")(WatchXPlanner.cells[6])')
 tip = " ".join(str(v) for v in ev('TIPS').values())
-check("Opens at the next weekly reset – in " in tip, "the next one's tooltip: when it opens (%s)" % tip[:120])
+check("if it's week 6 already" in tip, "the next one can be picked (the week one behind the game's, put right): its tooltip says so (%s)" % tip[:120])
+ex('WatchXPlanner.cells[6]:GetScript("OnClick")(WatchXPlanner.cells[6]); tick(1.5)')
+check(ev('P.Week()') == 6, "…a click on it: week 6 now (R9)")
+ex('P.SetWeek(5); P.Refresh(); tick(1.5)')
 ex('TIPS = {}; WatchXPlanner.cells[8]:GetScript("OnEnter")(WatchXPlanner.cells[8])')
 tip = " ".join(str(v) for v in ev('TIPS').values())
 check("Opens at a weekly reset – in 1" in tip and " d " in tip and "/wx plan week 8" in tip,

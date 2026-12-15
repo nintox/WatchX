@@ -859,15 +859,17 @@ local function BuildWindow()
         c.hl = ns.RoundBox(c, 4, "HIGHLIGHT")
         c.hl:Fill(1, 1, 1, 0.08)
         c:RegisterForClicks("AnyUp")
-        c:SetScript("OnClick", function(self)   -- (this week, from now on; not one still to come)
-            if self.future then return end
+        c:SetScript("OnClick", function(self)   -- (this week, from now on; or the next one – one behind put right)
+            if self.future and not self.next then return end
             P.SetWeek(i)
             P.Refresh()
         end)
         c:SetScript("OnEnter", function(self)   -- (under the row: over it, it hid the window's top)
             local cap = "Up to Rank " .. WEEK_CAP[i] .. " (" .. Num(RP_TOTAL[WEEK_CAP[i]]) .. " Rank Points) by the end of it."
             local lines
-            if self.future then
+            if self.next then
+                lines = { cap, Acc() .. "Click:|r if it's week " .. i .. " already. It moves on by itself at the weekly reset." }
+            elseif self.future then
                 local wait = i - (self.week or i)
                 local left = P.ResetIn(math.max(0, wait - 1))   -- (the next reset, then a week for each after it)
                 local when = wait <= 1 and ("Opens at the next weekly reset" .. (left and (" – in " .. left) or "") .. ".")
@@ -1258,7 +1260,8 @@ local function PaintRight(s, out, L)
     local A = ns.C.accent
     for i, c in ipairs(f.cells) do
         c.week, c.future = s.week, (s.week and i > s.week) and true or false
-        c.hl:SetShown(not c.future)
+        c.next = (s.week and i == s.week + 1) and true or false   -- (clickable: the week may be one behind the game's)
+        c.hl:SetShown(not c.future or c.next)
         local r, g, b, a, tc = 1, 1, 1, 0.04, "|cffc0c5ce"
         if s.week and i < s.week then r, g, b, a, tc = 1, 1, 1, 0.03, "|cff808080"
         elseif s.week and i == s.week then r, g, b, a, tc = A[1], A[2], A[3], 0.22, Acc()
@@ -1333,6 +1336,43 @@ local function BarOn()
     local rank = P.Rank()
     return (rank or 0) > 0
 end
+-- on top of the Enemies list (Settings > PvP planner): as wide as the list, its size, 1 px over it, moving with it.
+-- Measured and put at that spot on the screen, not hung on the list (it holds the game's guarded buttons: a frame
+-- hung on it would be blocked in a fight); in a fight the list can't move, so neither does it.
+function P.OnList() return db().planBarOnList == true and _G.WatchXNearby ~= nil end
+function P.PlaceBar()
+    if not bar or bar.dragging or InCombatLockdown() then return end
+    local nb = _G.WatchXNearby
+    if P.OnList() then
+        local l, t, es = nb:GetLeft(), nb:GetTop(), nb:GetEffectiveScale()
+        if not (l and t and es) then return end
+        local sc = nb:GetScale() or 1
+        if bar:GetScale() ~= sc then bar:SetScale(sc) end
+        local bes = bar:GetEffectiveScale() or 1
+        bar:ClearAllPoints()
+        bar:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", l * es / bes, t * es / bes + 1)
+        bar:SetWidth(nb:GetWidth() or 206)
+        bar.onList = true
+    elseif bar.onList then   -- (back to its own spot and size)
+        bar.onList = nil
+        bar:SetScale(ns.Kit.ClampScale(db().planBarScale))
+        bar:SetWidth(206)
+        ns.Kit.LoadPoint(bar, "planBarPoint", { "TOP", "CENTER", 0, 380 })
+    end
+end
+ns.PlacePlanBar = P.PlaceBar
+ns.SetPlanBarOnList = function(on) P.SetOnList(on) end
+-- the room it takes over the list when the list hangs under the mini bar (the list goes down by it)
+function ns.PlanBarSlot()
+    if not (bar and bar:IsShown() and db().planBarOnList == true) then return 0 end
+    return (bar:GetHeight() or 22) + 1
+end
+function P.SetOnList(on)
+    db().planBarOnList = on and true or false
+    if ns.AttachNearby then ns.AttachNearby() end
+    P.PlaceBar()
+    P.RefreshBar()
+end
 local function BarTitle()
     local pct = math.floor((bar and bar:GetScale() or 1) * 100 + 0.5) .. "%"
     return Acc() .. "PvP planner|r · drag to move · wheel: size (" .. pct .. ")"
@@ -1381,10 +1421,12 @@ local function BuildBar()
     bar.num:SetWidth(20)
     local A = ns.C.accent
     bar.sb = Bar(bar, 96, 10, A[1], A[2], A[3])
-    bar.sb:SetPoint("LEFT", bar, "LEFT", 28, 0)
     bar.right = FS(bar, "GameFontNormalSmall", "RIGHT")
     bar.right:SetPoint("RIGHT", bar, "RIGHT", -7, 0)
-    bar.right:SetWidth(74)
+    bar.right:SetWordWrap(false)
+    -- (the bar takes the room the words leave: as wide as the Enemies list on it, the words stay whole)
+    bar.sb:SetPoint("LEFT", bar, "LEFT", 28, 0)
+    bar.sb:SetPoint("RIGHT", bar.right, "LEFT", -6, 0)
     bar:RegisterForClicks("AnyUp")
     bar:RegisterForDrag("LeftButton")
     if ns.MoveHover then ns.MoveHover(bar) end
@@ -1403,11 +1445,18 @@ local function BuildBar()
         if not self.dragging then return end
         self.dragging = nil
         self:StopMovingOrSizing()
+        if self.onList then   -- dragged off the Enemies list: its own spot from now on, at its own size
+            self.onList = nil
+            db().planBarOnList = false
+            self:SetScale(K.ClampScale(db().planBarScale))
+            self:SetWidth(206)
+            if ns.AttachNearby then ns.AttachNearby() end
+        end
         if ns.Snap then ns.Snap(self) end   -- (lined up with the others, or the grid)
         K.SavePoint(self, "planBarPoint")
     end)
     bar:SetScript("OnMouseWheel", function(self, delta)
-        if not (ns.IsMoving and ns.IsMoving()) then return end
+        if not (ns.IsMoving and ns.IsMoving()) or self.onList then return end   -- (on the list: the list's size)
         K.Rescale(self, "planBarScale", delta)
         K.SavePoint(self, "planBarPoint")
         if barLabel then barLabel:Set(self, BarTitle()) end
@@ -1420,7 +1469,10 @@ end
 local function PaintBar()
     local moving = ns.IsMoving and ns.IsMoving()
     if not BarOn() then
-        if bar then bar:Hide() end
+        if bar and bar:IsShown() then
+            bar:Hide()
+            if db().planBarOnList == true and ns.AttachNearby then ns.AttachNearby() end   -- (its room on the list given back)
+        end
         return
     end
     if not bar then BuildBar() end
@@ -1432,8 +1484,11 @@ local function PaintBar()
     elseif out.games then bar.right:SetText(out.games .. (out.games == 1 and " BG to go" or " BGs to go"))
     elseif out.next then bar.right:SetText("|cff40ff40Buy now|r")
     else bar.right:SetText(Num(s.honor) .. " Honor") end
+    local was = bar:IsShown()
     bar:Show()
     if moving then bar:EnableMouseWheel(true) end
+    if db().planBarOnList == true and not was and ns.AttachNearby then ns.AttachNearby() end   -- (room made for it)
+    P.PlaceBar()
 end
 function P.RefreshBar() ns.Safe("pvp planner", PaintBar) end
 ns.RefreshPlanBar = P.RefreshBar
@@ -1723,6 +1778,12 @@ function ns.BuildPlannerSettings()
 
     heading("SHOW")
     check("PvP planner bar", "Your rank and battlegrounds left, shown from level 55 or once you have a rank", "planBar", P.RefreshBar)
+    do   -- (off as standard: it stays where you put it)
+        local cb, _, rowH = ns.SwitchRow(page, L - 4, y + 2, "On top of the Enemies list", "As wide as the list, and moves with it. Drag it away to take it off")
+        cb:SetScript("OnClick", function(self) P.SetOnList(self:GetChecked() and true or false) end)
+        refresh[#refresh + 1] = function() cb:SetChecked(db().planBarOnList == true) end
+        y = y - rowH
+    end
     check("Battleground summary", "A chat line after each game with what you got, games left and anything new to buy", "planChat")
     do
         local right, _, rowH, cy = ns.CtrlRow(page, L - 4, y + 2, "Open the planner", "Or type /wx plan", 90)
