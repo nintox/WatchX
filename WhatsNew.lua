@@ -10,7 +10,7 @@ local db = function() return ns.db end
 
 local NEWS = {   -- newest first
     { v = "2.52.11", items = {
-        { "Enemies list: the class as its icon", "Each row now shows the player's class as its icon, not its name. The row's colour says the class too, and the name gets more room. Level, class icon and the time since you saw them sit in fixed columns, the same in every row, so nothing moves.",
+        { "Enemies list: the class as its icon", "Each row now shows the player's class as its icon, not its name. The row's colour says the class too, and the name gets more room. The class icon and level sit in front of the name, so every name starts at the same place whatever the level. The time since you saw them sits at the right end. Every column is fixed and the same in every row, so nothing moves.",
           "Interface\\Icons\\INV_Misc_Spyglass_03", function() if ns.OpenWindow then ns.OpenWindow("enemies") end end },
     } },
     { v = "2.52.10", items = {

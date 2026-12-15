@@ -7907,27 +7907,27 @@ local function BuildNearby()
         local hl = r:CreateTexture(nil, "HIGHLIGHT")
         hl:SetAllPoints()
         hl:SetColorTexture(1, 1, 1, 0.12)
-        -- fixed columns from the right, the same in every row (widths: ns.NearbyCols): how long since they were
-        -- seen, their class's icon (the row's colour says it too), their level; STEALTH / > you left of them, the
-        -- name in the room that's left
+        -- fixed columns, the same in every row (widths: ns.NearbyCols): their class's icon (the row's colour says
+        -- it too) and their level in front of the name, so every name starts at the same place (level 1 or 60); how
+        -- long since they were seen at the right end, STEALTH / > you left of that, the name in the room between
+        r.cls = r:CreateTexture(nil, "ARTWORK")
+        r.cls:SetSize(NB_ROW_H - 5, NB_ROW_H - 5)
+        r.cls:SetPoint("LEFT", r, "LEFT", 4, 0)
+        r.info = r:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")   -- (the level)
+        r.info:SetPoint("LEFT", r.cls, "RIGHT", 3, 0)
+        r.info:SetJustifyH("RIGHT")
+        r.info:SetWordWrap(false)
         r.ago = r:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
         r.ago:SetPoint("RIGHT", r, "RIGHT", -5, 0)
         r.ago:SetJustifyH("RIGHT")
         r.ago:SetWordWrap(false)
         r.ago:SetTextColor(0.63, 0.63, 0.63)
-        r.cls = r:CreateTexture(nil, "ARTWORK")
-        r.cls:SetSize(NB_ROW_H - 5, NB_ROW_H - 5)
-        r.cls:SetPoint("RIGHT", r.ago, "LEFT", -5, 0)
-        r.info = r:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")   -- (the level)
-        r.info:SetPoint("RIGHT", r.cls, "LEFT", -4, 0)
-        r.info:SetJustifyH("RIGHT")
-        r.info:SetWordWrap(false)
         r.tags = r:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-        r.tags:SetPoint("RIGHT", r.info, "LEFT", -6, 0)
+        r.tags:SetPoint("RIGHT", r.ago, "LEFT", -6, 0)
         r.tags:SetJustifyH("RIGHT")
         r.tags:SetWordWrap(false)
         r.name = r:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-        r.name:SetPoint("LEFT", r, "LEFT", 5, 0)
+        r.name:SetPoint("LEFT", r.info, "RIGHT", 6, 0)
         r.name:SetPoint("RIGHT", r.tags, "LEFT", -4, 0)   -- the name gets the room the rest leaves
         r.name:SetJustifyH("LEFT")
         r.name:SetWordWrap(false)
@@ -8098,8 +8098,8 @@ local function PaintNearbyRow(r, e, now)
     if r:GetAlpha() ~= a then r:SetAlpha(a) end
 end
 
--- the columns' widths, the same in every row and always there (so nothing moves): the time as wide as "59m", the
--- level as "60" – measured in the rows' own font, again only when that changes
+-- the columns' widths, the same in every row and always there (so nothing moves): the level as wide as "60" (the
+-- names all start at one place), the time as "59m" – measured in the rows' own font, again only when that changes
 function ns.NearbyCols()
     if not nb then return end
     local font, size, flags = nb.rows[1].info:GetFont()

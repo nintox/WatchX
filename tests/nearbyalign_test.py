@@ -1,7 +1,8 @@
-# The Enemies list lined up: fixed columns from the right, the same in every row and always there (nothing moves):
-# how long since one was seen ("56s", "1m"), their class's icon (the row's colour says the class too, the name of it
-# took room), their level; STEALTH / > you left of those, the name in the room that's left. (Seen in game: level and
-# class moved with the time's width, and a row seen now had them at the edge.)
+# The Enemies list lined up: fixed columns, the same in every row and always there (nothing moves): their class's
+# icon (the row's colour says the class too, the name of it took room) and their level in front of the name, so
+# every name starts at one place, level 1 or 60; how long since one was seen ("56s", "1m") at the right end,
+# STEALTH / > you left of that, the name in the room between. (Seen in game: level and class moved with the time's
+# width, and a row seen now had them at the edge.)
 # And the PvP planner bar on top of the list (Settings > PvP planner, off as standard): as wide as the list, its
 # size, its edges on the list's, 1 px over it – the list under the mini bar makes room for it; dragged away it's free.
 import sys
@@ -20,14 +21,16 @@ local now = time()
 local function add(key, name, class, lvl, ago) NS.nearby[key] = { key = key, name = name, first = name, class = class, level = lvl, last = now - ago } end
 add("Neil-X", "Neil Goldman", "PRIEST", 55, 0)
 add("Spet-X", "Spetalen", "WARRIOR", 60, 56)
-add("Para-X", "Paracet Duo", "SHAMAN", 50, 70)
+add("Para-X", "Paracet Duo", "SHAMAN", 5, 70)
 add("Aka-X", "Akama Ash", "HUNTER", 60, 75)
 NS.nearby["Neil-X"].stealth = now; NS.nearby["Neil-X"].targetingMe = now
 NS.RefreshNearby()''')
 ROWS = 'WatchXNearby.rows'
-def pt(i, what): return ev('(function() local p, rel, rp, x = %s[%d].%s:GetPoint(1) return table.concat({ p, rel == %s[%d] and "row" or rel == %s[%d].ago and "ago" or rel == %s[%d].cls and "cls" or rel == %s[%d].info and "info" or "?", rp, x }, " ") end)()' % (ROWS, i, what, ROWS, i, ROWS, i, ROWS, i, ROWS, i))
-check(all(pt(i, "ago") == "RIGHT row RIGHT -5" and pt(i, "cls") == "RIGHT ago LEFT -5" and pt(i, "info") == "RIGHT cls LEFT -4" for i in range(1, 5)),
-      "every row: the time at the right end, the class icon left of it, the level left of that (%s / %s / %s)" % (pt(1, "ago"), pt(1, "cls"), pt(1, "info")))
+def pt(i, what, n=1): return ev('(function() local p, rel, rp, x = %s[%d].%s:GetPoint(%d) return table.concat({ p, rel == %s[%d] and "row" or rel == %s[%d].ago and "ago" or rel == %s[%d].cls and "cls" or rel == %s[%d].info and "info" or rel == %s[%d].tags and "tags" or "?", rp, x }, " ") end)()' % (ROWS, i, what, n, ROWS, i, ROWS, i, ROWS, i, ROWS, i, ROWS, i))
+check(all(pt(i, "cls") == "LEFT row LEFT 4" and pt(i, "info") == "LEFT cls RIGHT 3" and pt(i, "name") == "LEFT info RIGHT 6" for i in range(1, 5)),
+      "every row: the class icon first, the level after it, then the name (%s / %s / %s)" % (pt(1, "cls"), pt(1, "info"), pt(1, "name")))
+check(all(pt(i, "ago") == "RIGHT row RIGHT -5" and pt(i, "tags") == "RIGHT ago LEFT -6" and pt(i, "name", 2) == "RIGHT tags LEFT -4" for i in range(1, 5)),
+      "…the time at the right end, STEALTH / > you left of it, the name ends where they start (%s / %s)" % (pt(1, "ago"), pt(1, "tags")))
 aw = [ev('%s[%d].ago:GetWidth()' % (ROWS, i)) for i in range(1, 5)]
 lw = [ev('%s[%d].info:GetWidth()' % (ROWS, i)) for i in range(1, 5)]
 check(len(set(aw)) == 1 and aw[0] > 0 and len(set(lw)) == 1 and lw[0] > 0, "…each column one width in every row (time %s, level %s)" % (aw, lw))
@@ -36,12 +39,14 @@ check("56s" == ev('%s[2].ago:GetText()' % ROWS) and ev('%s[2].info:GetText()' % 
 check(ev('%s[4].cls:IsShown()' % ROWS) and "UI-Classes-Circles" in str(ev('%s[4].cls:GetTexture()' % ROWS)), "the class's icon")
 check(not any(c in str(ev('%s[%d].info:GetText()' % (ROWS, i))).upper() for i in range(1, 5) for c in ("PRIEST", "WARRIOR", "SHAMAN", "HUNTER")),
       "no class name (the icon and the row's colour say it)")
-check("STEALTH" in ev('%s[1].tags:GetText()' % ROWS) and "> you" in ev('%s[1].tags:GetText()' % ROWS) and pt(1, "tags") == "RIGHT info LEFT -6",
-      "STEALTH and > you left of the level, in their own text")
+check("STEALTH" in ev('%s[1].tags:GetText()' % ROWS) and "> you" in ev('%s[1].tags:GetText()' % ROWS),
+      "STEALTH and > you in their own text")
+check(ev('%s[3].info:GetText()' % ROWS) == "5" and ev('%s[3].info:GetWidth()' % ROWS) == lw[1],
+      "level 5 in a column as wide as level 60's: the name starts where every other name does")
 check(ev('select(2, %s[1].name:GetPoint(2)) == %s[1].tags' % (ROWS, ROWS)), "the name in the room the rest leaves")
 # all seen now: the columns stay where they are
 ex('local now = time() for _, e in pairs(NS.nearby) do e.last = now end; NS.RefreshNearby()')
-check(ev('%s[2].ago:GetWidth()' % ROWS) == aw[1] and pt(2, "info") == "RIGHT cls LEFT -4", "all seen now: the columns stay put")
+check(ev('%s[2].ago:GetWidth()' % ROWS) == aw[1] and ev('%s[2].info:GetWidth()' % ROWS) == lw[1], "all seen now: the columns stay put")
 
 # the PvP planner bar on the list
 ex('NS.db.planBar = true; NS.db.nearbyAttach = false; NS.RefreshPlanBar(); NS.RefreshUI()')
