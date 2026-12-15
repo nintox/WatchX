@@ -6156,8 +6156,6 @@ function ns.BuildNearbySettings()
         function() return db().nearby end, function(v) ns.SetNearby(v) end)
     check("Show the list when it's empty", "Otherwise it only shows up when enemies are around",
         function() return db().nearbyShowEmpty == true end, function(v) db().nearbyShowEmpty = v end)
-    check("Explain the icons under the list", "What each mark in the rows means, only while one is there",
-        function() return db().nearbyKey ~= false end, function(v) db().nearbyKey = v; ns.RefreshUI() end)
     P.max = stepper("Max players shown", "3 to 20, default 10", function() return ns.NearbyMax() end, function(d)
         db().nearbyMax = math.max(3, math.min(ns.NB_ROWS, ns.NearbyMax() + d)); ns.RefreshUI()
     end)
@@ -6411,14 +6409,40 @@ function ns.BuildNearbySettings()
     note("To tell others about one player yourself, right-click them in the list and pick where.")
     y = y - 24
 
+    -- what each mark in the list's rows means (the rows show icons, not words: there's no room for words)
+    heading("THE ICONS IN THE LIST")
+    do   -- each mark in a column of its own, so every line's words start at one place
+        local font, A = ns.FontObj("GameFontHighlight"), ns.AccentCode()
+        for _, it in ipairs({
+            { "|TInterface\\TargetingFrame\\UI-Classes-Circles:14:14:0:0:256:256:0:64:0:64|t", "Their class, and the row's colour says it too. Their level is next to it." },
+            { ns.IT("skull", 14), "KOS, a player to kill on sight." },
+            { ns.IT("coin", 14), "Wanted, a player with a bounty on them." },
+            { ns.IT("pass", 14), "Avoid, a player you don't play with." },
+            { ns.IT("stealth", 14), "They just used Stealth, Vanish, Prowl or Shadowmeld." },
+            { ns.NearbyTargetIcon(14), "They have you targeted." },
+            { "|cff40ff60+|r", "A proven healer." },
+            { A .. "*|r", "You have a note on them." },
+            { "|cffa0a0a05m|r", "How long since you saw them, when they're out of sight." },
+        }) do
+            local m = o:CreateFontString(nil, "OVERLAY")
+            m:SetFontObject(font); m.wxFont = true
+            m:SetPoint("TOPLEFT", o, "TOPLEFT", L, y)
+            m:SetWidth(26); m:SetJustifyH("CENTER"); m:SetWordWrap(false)
+            m:SetText(it[1])
+            local t = o:CreateFontString(nil, "OVERLAY")
+            t:SetFontObject(font); t.wxFont = true
+            t:SetPoint("TOPLEFT", o, "TOPLEFT", L + 34, y)
+            t:SetWidth(W - 34); t:SetJustifyH("LEFT")
+            t:SetText(it[2])
+            y = y - (tonumber(t:GetStringHeight()) or 14) - 5
+        end
+        y = y - 12
+    end
     heading("HOW IT WORKS")
     local _, helpH = ns.HelpLines(nil, o, L, y, W, {
         "|cffaaaaaa•|r  Every enemy player seen on a nameplate, as your target or under your mouse is listed, newest first.",
         "|cffaaaaaa•|r  A bright row was seen in the last 30 seconds. A faded row was seen a few minutes ago.",
-        "|cffaaaaaa•|r  |cffffd100Click a row|r to target that player. A red " .. ns.NearbyTargetIcon() .. " means they have you targeted.",
-        "|cffaaaaaa•|r  " .. ns.IT("skull") .. " is KOS, " .. ns.IT("coin") .. " has a bounty and " .. ns.IT("pass") .. " is one you avoid. Hover a row to read more.",
-        "|cffaaaaaa•|r  A green |cff40ff60+|r before a name marks a proven healer. A gold * after it means you have a note.",
-        "|cffaaaaaa•|r  " .. ns.IT("stealth") .. " means they just used Stealth, Vanish, Prowl or Shadowmeld.",
+        "|cffaaaaaa•|r  |cffffd100Click a row|r to target that player. Hover it to read all WatchX knows about them.",
         "|cffaaaaaa•|r  Turn on |cffffd100enemy nameplates|r (key V) to see the most. In dungeons and raids the list is faded.",
         "|cffaaaaaa•|r  |cffffd100Right-click a row|r to put them or their guild on KOS, post a bounty, add a note or tell others.",
         "|cffaaaaaa•|r  |cffffd100The Enemies window|r keeps everyone you've met, with kills, deaths, when you last saw them and notes.",
@@ -7946,19 +7970,6 @@ local function BuildNearby()
         r:EnableMouse(false)
         f.rows[i] = r
     end
-    -- under the list: what the marks in its rows mean, only the ones there now (ns.NearbyKey). Its own plain frame
-    -- (not one of the guarded rows): shown, hidden and filled in a fight too, and it moves and fades with the list
-    f.key = CreateFrame("Frame", nil, f)
-    Flat(f.key)
-    f.key:SetPoint("TOPLEFT", f, "BOTTOMLEFT", 0, -2)
-    f.key:SetPoint("TOPRIGHT", f, "BOTTOMRIGHT", 0, -2)
-    f.key:SetHeight(20)
-    f.key.text = f.key:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    f.key.text:SetPoint("TOPLEFT", f.key, "TOPLEFT", 7, -4)
-    f.key.text:SetPoint("TOPRIGHT", f.key, "TOPRIGHT", -7, -4)
-    f.key.text:SetJustifyH("LEFT")
-    f.key.text:SetWordWrap(true)
-    f.key:Hide()
     f:EnableMouse(true)
     f:RegisterForDrag("LeftButton")
     -- the header: click = the list (History), right-click = Unlock bars (to move them all; unlocked, a right-click
@@ -8114,67 +8125,10 @@ local function PaintNearbyRow(r, e, now)
     if r.nameText ~= name then r.nameText = name; r.name:SetText(name) end
     if r.infoText ~= info then r.infoText = info; r.info:SetText(info); r.info:SetJustifyH("RIGHT") end
     r.shownKey = e.key
-    -- (the marks it shows, for the key under the list)
-    r.marks = (e.kos and "K" or "") .. (wanted and "W" or "") .. ((rec and rec.avoid) and "A" or "")
-        .. (tags:find("stealth", 1, true) and "S" or "") .. (tags:find("i_target", 1, true) and "T" or "")
-        .. (healer and "H" or "") .. ((rec and rec.note) and "N" or "")
     local a = near and 1 or 0.4   -- (alpha: fine in a fight too)
     if r:GetAlpha() ~= a then r:SetAlpha(a) end
 end
 
--- The key under the Enemies list: what each mark in its rows means, just the ones in the rows now (unlocked: all of
--- them, to see the room it takes). Off in Settings > Enemies list.
-ns.NEARBY_MARKS = { { "K", "KOS" }, { "W", "Wanted" }, { "A", "Avoid" }, { "S", "Stealth" }, { "T", "Targets you" },
-    { "H", "Healer" }, { "N", "Your note" } }
-function ns.NearbyKey()
-    local k = nb and nb.key
-    if not k then return end
-    local have = {}
-    if moving then for _, m in ipairs(ns.NEARBY_MARKS) do have[m[1]] = true end
-    elseif nb:IsShown() and db().nearbyKey ~= false then
-        for _, r in ipairs(nb.rows) do
-            if r.shownKey and r.marks then for c in r.marks:gmatch(".") do have[c] = true end end
-        end
-    end
-    local sig = ""
-    for _, m in ipairs(ns.NEARBY_MARKS) do if have[m[1]] then sig = sig .. m[1] end end
-    local wmax = math.floor((k:GetWidth() or 0) - 14)
-    if sig ~= "" then sig = sig .. "@" .. wmax end   -- (a wider or narrower list: its lines again)
-    if sig == k.sig then return end
-    k.sig = sig
-    if sig == "" then k:Hide() return end
-    local ICON = { K = ns.IT("skull"), W = ns.IT("coin"), A = ns.IT("pass"), S = ns.IT("stealth"), T = ns.NearbyTargetIcon(),
-        H = "|cff40ff60+|r", N = ns.AccentCode() .. "*|r" }
-    -- each icon with its word kept whole: a new line before one that wouldn't fit (measured in the key's own font)
-    local fs = k.text
-    if ns.ModernText then ns.ModernText(fs) end
-    k.meas = k.meas or k:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    local ms = k.meas
-    ms:Hide()
-    local font, size, flags = fs:GetFont()
-    if font then pcall(ms.SetFont, ms, font, size, flags) end
-    local lines, cur = {}, ""
-    for _, m in ipairs(ns.NEARBY_MARKS) do
-        if have[m[1]] then
-            local one = ICON[m[1]] .. " " .. m[2]
-            local try = cur == "" and one or (cur .. "    " .. one)
-            ms:SetText(try)
-            if cur ~= "" and wmax > 0 and (tonumber(ms:GetStringWidth()) or 0) > wmax then
-                lines[#lines + 1] = cur
-                cur = one
-            else
-                cur = try
-            end
-        end
-    end
-    lines[#lines + 1] = cur
-    fs:SetText(table.concat(lines, "\n"))
-    fs:SetJustifyH("LEFT")
-    ms:SetText("Ag")
-    local lineH = (tonumber(ms:GetStringHeight()) or 12) + 2
-    k:SetHeight(math.ceil(math.max((ns.TextH and ns.TextH(fs)) or 0, #lines * lineH - 2)) + 8)
-    k:Show()
-end
 -- one who has you targeted: a red target (WatchX's line icon), in a line of text
 function ns.NearbyTargetIcon(size)
     size = size or 13
@@ -8232,7 +8186,7 @@ local function RefreshNearby()
         local peek = ns.nearbyPeekUntil and GetTime() < ns.nearbyPeekUntil   -- (just switched on: shown a moment)
         local want = d.nearby and (moving or (zone ~= "hide" and (#list > 0 or d.nearbyShowEmpty == true or news or peek)))
         nb:SetShown(want and true or false)
-        if not want then nb.rowSig = nil; ns.NearbyKey(); Card() return end
+        if not want then nb.rowSig = nil; Card() return end
         local n = math.min(#list, NearbyMax())
         local keys = {}
         for i = 1, n do keys[i] = list[i].key end
@@ -8240,7 +8194,6 @@ local function RefreshNearby()
         if sig == nb.rowSig then   -- the same players: just repaint what changed
             for i = 1, n do PaintNearbyRow(nb.rows[i], list[i], now) end
             ns.NearbyCols()
-            ns.NearbyKey()
             Card()
             return
         end
@@ -8253,7 +8206,6 @@ local function RefreshNearby()
             if e then PaintNearbyRow(r, e, now) else r.shownKey = nil; r:SetAlpha(0) end
         end
         ns.NearbyCols()
-        ns.NearbyKey()
         nb.empty:Hide()   -- empty = just the header, no text
         nb:SetHeight(n > 0 and (26 + n * NB_ROW_H) or 24)
         if nb.attached or Attached() then ns.AttachNearby() else nb:SetWidth(NearbyWidth()); if ns.PlacePlanBar then ns.PlacePlanBar() end end
@@ -8282,7 +8234,6 @@ local function RefreshNearby()
             if not r.key and not painted[r] and r.shownKey then r.shownKey = nil; r:SetAlpha(0) end
         end
         ns.NearbyCols()
-        ns.NearbyKey()
         nb.empty:Hide()
     end
 end
@@ -9497,9 +9448,7 @@ local function BarSpot()
     local x, top, bottom = MiniRect()
     if not x then return UIParent:GetWidth() / 2, UIParent:GetHeight() - 100 end
     if nb and nb.attached and nb:IsShown() and nb:GetBottom() then   -- under the list that hangs under it
-        local low = nb:GetBottom()   -- (or under the key below it, what its icons mean)
-        if nb.key and nb.key:IsShown() and nb.key:GetBottom() then low = nb.key:GetBottom() end
-        return x, low * (nb:GetScale() or 1) - 2
+        return x, nb:GetBottom() * (nb:GetScale() or 1) - 2
     end
     local xpBottom = ns.XPBarBottom and ns.XPBarBottom()   -- or under the small XP bar there
     if xpBottom then return x, xpBottom - 2 end

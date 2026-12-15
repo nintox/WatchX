@@ -14,7 +14,7 @@ local NEWS = {   -- newest first
           "Interface\\Icons\\INV_Misc_Spyglass_03", function() if ns.OpenWindow then ns.OpenWindow("enemies") end end },
         { "Enemies list: icons, not words", "KOS, WANTED, avoid, stealth and a player who has you targeted are now small icons, so the name keeps its room in a narrow list. A skull is KOS, a coin a bounty, a hood stealth and a red target one who has you targeted. Hover a row to read it in words.",
           "Interface\\Icons\\Ability_Stealth", function() if ns.OpenWindow then ns.OpenWindow("enemies") end end },
-        { "Enemies list: what the icons mean", "A small key under the Enemies list says what each icon in its rows means. It shows only the ones in the list right now and is gone when there are none. Turn it off in Settings > Enemies list.",
+        { "Enemies list: what the icons mean", "Settings > Enemies list now has each icon from the rows on its own line, with what it means.",
           "Interface\\Icons\\INV_Misc_Note_01", function() if ns.OpenWindow then ns.OpenWindow("enemies") end end },
     } },
     { v = "2.52.10", items = {

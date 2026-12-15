@@ -49,8 +49,12 @@ nm = ev('%s[2].name:GetText()' % ROWS)
 check("Icons\\skull" in nm and "Icons\\coin" in nm and "KOS" not in nm and "WANTED" not in nm and nm.endswith("Spetalen"),
       "KOS and WANTED as icons before the name, not words (%s)" % nm)
 ui = open(__import__("harness").ROOT + "UI.lua", encoding="utf-8").read()
-check('ns.NearbyTargetIcon() .. " means they have you targeted."' in ui and '|cffff5050> you|r means' not in ui
-      and 'ns.IT("skull") .. " is KOS, "' in ui, "the help (Settings > Enemies list) shows the icons and says what each means")
+sec = ui[ui.index('heading("THE ICONS IN THE LIST")'):ui.index('heading("HOW IT WORKS")')] if 'heading("THE ICONS IN THE LIST")' in ui else ""
+check(all(x in sec for x in ('{ ns.IT("skull", 14), "KOS', '{ ns.IT("coin", 14), "Wanted', '{ ns.IT("pass", 14), "Avoid', '{ ns.IT("stealth", 14), "They just used',
+                             '{ ns.NearbyTargetIcon(14), "They have you targeted', "UI-Classes-Circles", "A proven healer", "a note on them", "How long since",
+                             'm:SetWidth(26)', '"TOPLEFT", L + 34, y)'))
+      and '|cffff5050> you|r means' not in ui, "Settings > Enemies list: each icon in the rows on its own line, in a column of its own, with what it means")
+check(not ev('WatchXNearby.key'), "no key under the list itself (the settings explain the icons)")
 tip = ev("""(function() local t = {} local oA = GameTooltip.AddLine
   GameTooltip.AddLine = function(self, s) t[#t + 1] = tostring(s) end
   WatchXNearby.rows[2]:GetScript("OnEnter")(WatchXNearby.rows[2])
