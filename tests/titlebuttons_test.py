@@ -125,6 +125,35 @@ check(ev('NS.TitleBtns()[4]') == "standings" and ev('NS.TitleBtns()[2]') == "non
       "…a click: the choice; the Killboard moved there (%s)" % list(ev('NS.TitleBtns()').values()))
 check(ev('NS.db.nearbyTitle') == "buttons", "…picked while ping and fps showed: the buttons show")
 ex('NS.db.titleBtns = nil')
+# each in its own colour, so they're told apart at a glance; the settings in grey
+ex('NS.db.titleBtns = { "planner", "standings", "kos", "journal" }; NS.TitleBtnsChanged(); tick(1.5)')
+COLS = '(function() local t = {} for _, b in ipairs(WatchXNearby.tbtns) do if b:IsShown() then local r, g, bl = b.icon:GetVertexColor() t[#t + 1] = string.format("%.2f/%.2f/%.2f", r, g, bl) end end return table.concat(t, ",") end)()'
+cols = str(ev(COLS)).split(",")
+check(len(cols) == 5 and len(set(cols[:4])) == 4, "the four in colours of their own (%s)" % cols)
+check(abs(ev('(WatchXNearby.tbtns[5].icon:GetVertexColor())') - ev('NS.C.muted[1]')) < 0.01, "…the settings in grey")
+ex('WatchXNearby.tbtns[3]:GetScript("OnEnter")(WatchXNearby.tbtns[3])')
+lit = ev('(function() local r, g, b = WatchXNearby.tbtns[3].icon:GetVertexColor() return string.format("%.2f/%.2f/%.2f", r, g, b) end)()')
+ex('WatchXNearby.tbtns[3]:GetScript("OnLeave")(WatchXNearby.tbtns[3])')
+back = ev('(function() local r, g, b = WatchXNearby.tbtns[3].icon:GetVertexColor() return string.format("%.2f/%.2f/%.2f", r, g, b) end)()')
+check(lit != cols[2] and back == cols[2], "…lighter under the mouse, its colour again after (%s, %s)" % (lit, back))
+
+# how many: fewer places shown, the picks kept for when you want more again
+check(ev('NS.TitleCount()') == 4, "four places unless you say fewer")
+ex('NS.db.titleCount = 2; NS.TitleBtnsChanged(); tick(1.5)')
+check(list(ev('NS.TitleBtns()').values()) == ["planner", "standings", "none", "none"] and ev(SHOWN) == "1,2,5",
+      "two: the first two and the settings (%s)" % ev(SHOWN))
+check(list(ev('NS.TitlePicks()').values()) == ["planner", "standings", "kos", "journal"], "…the other two kept")
+ex('NS.SetTitleBtn(1, "me")')
+check(list(ev('NS.TitlePicks()').values())[2:] == ["kos", "journal"], "…a change in a place shown keeps them too")
+ex('NS.db.titleCount = 0; NS.TitleBtnsChanged(); tick(1.5)')
+check(ev(SHOWN) == "5", "none: only the settings (%s)" % ev(SHOWN))
+ex('NS.OpenWindow("enemies"); for _, f in ipairs(FRAMES) do if f.slot == 1 and f.get and f.SetChecked and f:GetParent() ~= WatchXNearby then SLOT1 = f end end')
+check(ev('SLOT1 ~= nil and not SLOT1:IsShown()'), "Settings: a place not wanted isn't shown there either")
+check(ev('NS.FindSettingRow ~= nil') or "How many buttons" in ui_source(), "Settings: How many buttons, 0 to 4")
+ex('NS.db.titleCount = 4; NS.TitleBtnsChanged(); NS.OpenWindow("enemies"); tick(1.5)')
+check(ev('SLOT1:IsShown()') and ev(SHOWN) == "1,2,3,4,5", "four again: the ones kept come back (%s)" % ev(SHOWN))
+ex('NS.db.titleBtns = nil; NS.db.titleCount = nil')
+
 readme = open("../README.md", encoding="utf-8").read()
 ui = ui_source()
 check('"Your own buttons on the Enemies list"' in ui and "right-click one" in readme, "What's new and README")

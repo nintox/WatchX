@@ -10,7 +10,9 @@ local db = function() return ns.db end
 
 local NEWS = {   -- newest first
     { v = "2.52.10", items = {
-        { "Fixes", "Help text on the settings pages, in the setup guide and in How it works fits in its box again. A line that wraps now starts under its own words, not under the dot. Before, the text was measured in the game's narrower font, so it could run out of its box.",
+        { "Enemies list: buttons in colour, and as many as you want", "Each button in the list's title now has its own colour, so you can tell them apart at a glance. Settings stays grey. In Settings > Enemies list you can also choose how many buttons you want, from none to four. The ones you hide are kept for when you want them back.",
+          "Interface\\Icons\\INV_Misc_Gear_01", function() if ns.OpenWindow then ns.OpenWindow("enemies") end end },
+        { "Fixes", "In a battleground, where the game can hide a player's class, the Enemies list now finds it on the scoreboard, so the rows get their class colour again. Help text on the settings pages, in the setup guide and in How it works fits in its box again. A line that wraps now starts under its own words, not under the dot.",
           "Interface\\Icons\\INV_Misc_Wrench_01", function() if ns.OpenWindow then ns.OpenWindow("enemies") end end },
     } },
     { v = "2.52.9", items = {

@@ -513,40 +513,41 @@ function ns.NearbyTitleMode()
     if d and d.nearbyStats == false then return "none" end
     return "buttons"
 end
--- The buttons in the Enemies list's title: four of your choice (right-click one, or Settings > Enemies list), and the
--- settings – always there, at the line's right end. line: its line icon in the look (Media/UI), grey on black; with
--- the game's icons picked, ic: one of WatchX's icons (ns.IC) or tex: the game's.
+-- The buttons in the Enemies list's title: up to four of your choice (right-click one, or Settings > Enemies list,
+-- where you also say how many), and the settings, always there at the line's right end. line: its line icon in the
+-- look (Media/UI), in its own colour (col) so each is told at a glance, the settings in grey; with the game's icons
+-- picked, ic: one of WatchX's icons (ns.IC) or tex: the game's.
 ns.TITLE_BTNS = {
-    { key = "planner", line = "clip", name = "PvP planner", ic = "banner", tip = "Your rank gear, what it costs and the battlegrounds you still need (/wx plan)",
+    { key = "planner", col = { 0.45, 0.68, 1 }, line = "clip", name = "PvP planner", ic = "banner", tip = "Your rank gear, what it costs and the battlegrounds you still need (/wx plan)",
       run = function() if ns.TogglePlanner then ns.TogglePlanner() end end },
-    { key = "standings", line = "crown", name = "Killboard", ic = "crown", tip = "You, your guild and your friends, ranked by KOS kills (/wx standings)",
+    { key = "standings", col = { 1, 0.82, 0.25 }, line = "crown", name = "Killboard", ic = "crown", tip = "You, your guild and your friends, ranked by KOS kills (/wx standings)",
       run = function() ns.ShowHistory("standings") end },
-    { key = "me", line = "user", name = "Me", ic = "head", tip = "Your own kills, deaths and bounties (/wx me)", run = function() ns.ShowHistory("me") end },
-    { key = "all", line = "users", name = "All players", ic = "swords", tip = "Everyone you've met, newest first", run = function() ns.ShowHistory("all") end },
-    { key = "kos", line = "skull", name = "KOS", ic = "skull", tip = "Your kill-on-sight list", run = function() ns.ShowHistory("kos") end },
-    { key = "guilds", line = "flag", name = "Guilds", ic = "tabard", tip = "Every guild you've met, KOS guilds first", run = function() ns.ShowHistory("guilds") end },
-    { key = "wanted", line = "coins", name = "Wanted", ic = "coin", tip = "Every bounty, how much it is and who posted it", run = function() ns.ShowHistory("wanted") end },
-    { key = "bounty", line = "coins", name = "Post a bounty", tex = "Interface\\Icons\\INV_Misc_Coin_01", tip = "Put gold on a player's head, your target or a name you type",
+    { key = "me", col = { 0.4, 0.85, 0.95 }, line = "user", name = "Me", ic = "head", tip = "Your own kills, deaths and bounties (/wx me)", run = function() ns.ShowHistory("me") end },
+    { key = "all", col = { 0.78, 0.82, 0.95 }, line = "users", name = "All players", ic = "swords", tip = "Everyone you've met, newest first", run = function() ns.ShowHistory("all") end },
+    { key = "kos", col = { 1, 0.38, 0.38 }, line = "skull", name = "KOS", ic = "skull", tip = "Your kill-on-sight list", run = function() ns.ShowHistory("kos") end },
+    { key = "guilds", col = { 0.45, 0.85, 0.45 }, line = "flag", name = "Guilds", ic = "tabard", tip = "Every guild you've met, KOS guilds first", run = function() ns.ShowHistory("guilds") end },
+    { key = "wanted", col = { 1, 0.78, 0.2 }, line = "coins", name = "Wanted", ic = "coin", tip = "Every bounty, how much it is and who posted it", run = function() ns.ShowHistory("wanted") end },
+    { key = "bounty", col = { 1, 0.6, 0.22 }, line = "coins", name = "Post a bounty", tex = "Interface\\Icons\\INV_Misc_Coin_01", tip = "Put gold on a player's head, your target or a name you type",
       run = function() if ns.ShowBounty then ns.ShowBounty() end end },
-    { key = "notes", line = "pen", name = "Notes", ic = "note", tip = "The players you wrote a note on", run = function() ns.ShowHistory("notes") end },
-    { key = "avoid", line = "ban", name = "Avoid list", ic = "pass", tip = "Players on your side you don't want to group with", run = function() ns.ShowHistory("avoid") end },
-    { key = "good", line = "heart", name = "Good list", ic = "friend", tip = "Players on your side you'd gladly play with again (/wx good)", run = function() ns.ShowHistory("good") end },
-    { key = "death", line = "target", name = "Your last death", ic = "bone", tip = "Who hit you and how much each dealt, in the chat (/wx death)",
+    { key = "notes", col = { 1, 0.9, 0.55 }, line = "pen", name = "Notes", ic = "note", tip = "The players you wrote a note on", run = function() ns.ShowHistory("notes") end },
+    { key = "avoid", col = { 1, 0.48, 0.28 }, line = "ban", name = "Avoid list", ic = "pass", tip = "Players on your side you don't want to group with", run = function() ns.ShowHistory("avoid") end },
+    { key = "good", col = { 0.4, 0.9, 0.55 }, line = "heart", name = "Good list", ic = "friend", tip = "Players on your side you'd gladly play with again (/wx good)", run = function() ns.ShowHistory("good") end },
+    { key = "death", col = { 0.95, 0.45, 0.55 }, line = "target", name = "Your last death", ic = "bone", tip = "Who hit you and how much each dealt, in the chat (/wx death)",
       run = function() if SlashCmdList and SlashCmdList.WATCHX then SlashCmdList.WATCHX("death") end end },
-    { key = "online", line = "map", name = "Who's online", ic = "friend", tip = "Your guild and friends who use WatchX and where they are, in the chat (/wx online)",
+    { key = "online", col = { 0.35, 0.85, 0.8 }, line = "map", name = "Who's online", ic = "friend", tip = "Your guild and friends who use WatchX and where they are, in the chat (/wx online)",
       run = function() if ns.GuildMap and ns.GuildMap.Who then ns.GuildMap.Who.Command() end end },
-    { key = "sell", line = "portal", name = "Sell portals", tex = "Interface\\Icons\\Spell_Arcane_PortalIronForge",
+    { key = "sell", col = { 0.75, 0.55, 1 }, line = "portal", name = "Sell portals", tex = "Interface\\Icons\\Spell_Arcane_PortalIronForge",
       tip = "Start or stop selling portals. WatchX finds who asks in chat and whispers your price (/wx sell)",
       show = function() local _, c = UnitClass("player"); return c == "MAGE" end,
       now = function() return "Now: " .. ((ns.Sell and ns.Sell.on) and "|cff40ff40selling|r" or "off") end,
       run = function() if ns.SellToggle then ns.SellToggle() end end },
-    { key = "unlock", line = "unlock", name = "Unlock bars", tex = "Interface\\Icons\\INV_Misc_Key_03", tip = "Drag WatchX's bars where you want them. Click again to lock them",
+    { key = "unlock", col = { 0.6, 0.82, 1 }, line = "unlock", name = "Unlock bars", tex = "Interface\\Icons\\INV_Misc_Key_03", tip = "Drag WatchX's bars where you want them. Click again to lock them",
       run = function() if ns.ToggleUnlock then ns.ToggleUnlock() end end },
-    { key = "journal", line = "book", name = "Journal", tex = "Interface\\Icons\\INV_Misc_Book_11", tip = "Your dungeon runs, gold in and out, and trades (/wx journal)",
+    { key = "journal", col = { 0.9, 0.7, 0.45 }, line = "book", name = "Journal", tex = "Interface\\Icons\\INV_Misc_Book_11", tip = "Your dungeon runs, gold in and out, and trades (/wx journal)",
       run = function() if ns.Journal then ns.Journal.Toggle() end end },
-    { key = "whispers", line = "msg", name = "Chat", tex = "Interface\\Icons\\INV_Letter_15", tip = "Your whispers, guild chat and friends in one window (/wx w)",
+    { key = "whispers", col = { 1, 0.55, 0.8 }, line = "msg", name = "Chat", tex = "Interface\\Icons\\INV_Letter_15", tip = "Your whispers, guild chat and friends in one window (/wx w)",
       run = function() if ns.Whispers then ns.Whispers.Toggle() end end },
-    { key = "setup", line = "compass", name = "Setup guide", tex = "Interface\\Icons\\INV_Misc_Book_09", tip = "A page for each part of WatchX, with ticks to turn them on (/wx setup)",
+    { key = "setup", col = { 0.45, 0.9, 0.75 }, line = "compass", name = "Setup guide", tex = "Interface\\Icons\\INV_Misc_Book_09", tip = "A page for each part of WatchX, with ticks to turn them on (/wx setup)",
       run = function() if ns.ShowWizard then ns.ShowWizard() end end },
 }
 ns.TITLE_SETTINGS = { key = "settings", line = "gear", name = "Settings", ic = "gear", tip = "WatchX's settings (/wx)", run = function() ns.ToggleSettings() end }
@@ -555,8 +556,19 @@ function ns.TitleBtnSpec(k)
     if k == "settings" then return ns.TITLE_SETTINGS end
     for _, e in ipairs(ns.TITLE_BTNS) do if e.key == k then return e end end
 end
--- the four chosen (each a key, or "none"): the planner, the Killboard and your page unless you picked others
+-- how many of them show: 0 to 4 (the ones after that are kept, for when you want more again)
+function ns.TitleCount()
+    local n = tonumber(db() and db().titleCount)
+    return n and math.max(0, math.min(ns.TITLE_SLOTS, math.floor(n))) or ns.TITLE_SLOTS
+end
+-- the ones shown: the places past how many you want are empty
 function ns.TitleBtns()
+    local t, n = ns.TitlePicks(), ns.TitleCount()
+    for i = n + 1, ns.TITLE_SLOTS do t[i] = "none" end
+    return t
+end
+-- the four chosen (each a key, or "none"): the planner, the Killboard and your page unless you picked others
+function ns.TitlePicks()
     local t, d = {}, db()
     local mine = d and type(d.titleBtns) == "table" and d.titleBtns
     for i = 1, ns.TITLE_SLOTS do
@@ -569,7 +581,7 @@ function ns.TitleBtns()
 end
 function ns.SetTitleBtn(slot, k)
     if not db() or slot < 1 or slot > ns.TITLE_SLOTS then return end
-    local t = ns.TitleBtns()
+    local t = ns.TitlePicks()
     t[slot] = (k ~= "settings" and ns.TitleBtnSpec(k)) and k or "none"
     db().titleBtns = t
     if ns.NearbyTitleMode() ~= "buttons" and t[slot] ~= "none" then db().nearbyTitle = "buttons" end   -- (picked one: shown)
@@ -579,10 +591,11 @@ end
 -- the line icons (in the look), unless the game's icons are picked
 function ns.TitleLineIcons() return not (db() and db().gameIcons) end
 -- an icon in a line of text, for a button's spec
+function ns.TitleBtnColor(e) return (e and e.col) or ns.C.muted end
 function ns.TitleBtnIcon(e, size)
     if not e then return "" end
     if e.line and ns.TitleLineIcons() then
-        local m = ns.C.muted
+        local m = ns.TitleBtnColor(e)
         return ("|T%si_%s:%d:%d:0:0:32:32:0:32:0:32:%d:%d:%d|t"):format(ns.UIM, e.line, size or 14, size or 14, m[1] * 255, m[2] * 255, m[3] * 255)
     end
     if e.ic then return ns.IT(e.ic, size) end
@@ -591,29 +604,31 @@ end
 function ns.TitleBtnPaint(tex, e)
     if not e then tex:SetTexture(nil) return end
     if e.line and ns.TitleLineIcons() then
-        local m = ns.C.muted
+        local m = ns.TitleBtnColor(e)
         tex:SetTexture(ns.UIM .. "i_" .. e.line); tex:SetTexCoord(0, 1, 0, 1); tex:SetVertexColor(m[1], m[2], m[3], 1)
-        tex.wxLine = true
+        tex.wxLine, tex.wxCol = true, e.col
         return
     end
     tex.wxLine = nil
     tex:SetVertexColor(1, 1, 1, 1)
     if e.ic then ns.SetIC(tex, ns.IC[e.ic]) else tex:SetTexture(e.tex); tex:SetTexCoord(0.08, 0.92, 0.08, 0.92) end
 end
--- a line icon lit under the mouse (the text's colour), grey again after
+-- a line icon lit under the mouse (its colour lighter, the grey one in the text's colour), as it was again after
 function ns.TitleBtnLit(tex, on)
     if not (tex and tex.wxLine) then return end
-    local c = on and ns.C.text or ns.C.muted
-    tex:SetVertexColor(c[1], c[2], c[3], 1)
+    local c = tex.wxCol
+    if not c then c = on and ns.C.text or ns.C.muted; tex:SetVertexColor(c[1], c[2], c[3], 1) return end
+    local k = on and 0.45 or 0
+    tex:SetVertexColor(c[1] + (1 - c[1]) * k, c[2] + (1 - c[2]) * k, c[3] + (1 - c[3]) * k, 1)
 end
 -- what to put in one place: each button once (one already in another place: they swap), or nothing
 function ns.TitleBtnMenu(anchor, slot)
-    local cur = ns.TitleBtns()
+    local cur = ns.TitlePicks()
     local items = {}
     for _, e in ipairs(ns.TITLE_BTNS) do
       if not e.show or e.show() then   -- (Sell portals: mages)
         local at
-        for i, k in ipairs(cur) do if k == e.key then at = i end end
+        for i, k in ipairs(cur) do if k == e.key and i <= ns.TitleCount() then at = i end end
         local text = ns.TitleBtnIcon(e, 14) .. "  " .. (at == slot and (ns.AccentCode() .. e.name .. "|r") or e.name)
             .. (at and at ~= slot and "  |cffa0a0a0(swaps)|r" or "")
         items[#items + 1] = { text, function()
@@ -6158,7 +6173,13 @@ function ns.BuildNearbySettings()
         function b:SetChecked() self.Paint() end
         checks[#checks + 1] = b
         y = y - rowH
-        -- its buttons: four places – a click: what goes there; the settings always last, at the right end
+        -- how many: 0 to 4 (the settings always there besides)
+        P.titleN = stepper("How many buttons", "0 to 4. Settings always stays at the right end", function() return ns.TitleCount() end, function(d)
+            db().titleCount = math.max(0, math.min(ns.TITLE_SLOTS, ns.TitleCount() + d))
+            if ns.TitleBtnsChanged then ns.TitleBtnsChanged() end
+            if ns.RefreshPvPOptions then ns.RefreshPvPOptions() end
+        end)
+        -- its buttons: up to four places, a click says what goes there; the settings always last, at the right end
         local SW = ns.TITLE_SLOTS * 32 + 26
         right, _, rowH, cy = ns.CtrlRow(o, L - 4, y + 2, "Its buttons", "Click to change, or right-click on the list", SW)
         P.titleSlots = {}
@@ -6170,12 +6191,18 @@ function ns.BuildNearbySettings()
             sb.icon:SetPoint("BOTTOMRIGHT", sb, "BOTTOMRIGHT", -4, 4)
             sb.slot = i <= ns.TITLE_SLOTS and i or nil
             sb.get = function() return sb.slot and ns.TitleBtns()[sb.slot] or "settings" end
+            local bRight, bTop = right, cy
             function sb:SetChecked(k)
                 local e = ns.TitleBtnSpec(k)
                 self.spec = e
                 ns.TitleBtnPaint(self.icon, e)
                 self:SetText(e and "" or "|cff808080+|r")
                 self:SetAlpha(self.slot and 1 or 0.6)
+                -- only the places you want, against the right end with the settings last
+                local n = ns.TitleCount()
+                self:ClearAllPoints()
+                self:SetPoint("TOPLEFT", o, "TOPLEFT", bRight - 26 - (n + 1 - (self.slot or (n + 1))) * 32, bTop)
+                self:SetShown(not self.slot or self.slot <= n)
             end
             sb:SetScript("OnClick", function(self) if self.slot then ns.TitleBtnMenu(self, self.slot) end end)
             sb:SetScript("OnEnter", function(self)

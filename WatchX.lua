@@ -1219,6 +1219,81 @@ function SF.SeenName(list, name)
     if #list > 5 then table.remove(list, 1) end
 end
 
+-- An enemy's class (its token, like "ROGUE"). The game can hide it, in a battleground among other places: then each
+-- other way to ask is tried, and last the battleground's scoreboard by name (read as it comes in, asked for at most
+-- every 15 seconds while someone's class isn't known). (No locals out here: the file is at Lua's limit.)
+ns.score = { names = {}, firsts = {}, at = 0 }
+function ns.score.Token(v)
+    v = Plain(v)
+    return type(v) == "string" and v:find("^%u+$") and RAID_CLASS_COLORS and RAID_CLASS_COLORS[v] and v or nil
+end
+function ns.score.Read()
+    local S = ns.score
+    local n = Plain(GetNumBattlefieldScores and GetNumBattlefieldScores())
+    if type(n) ~= "number" or n <= 0 then return end
+    for i = 1, n do
+        local name, token
+        if C_PvP and C_PvP.GetScoreInfo then
+            local ok, sc = pcall(C_PvP.GetScoreInfo, i)
+            if ok and type(sc) == "table" then name, token = Plain(sc.name), S.Token(sc.classToken) end
+        end
+        if not (type(name) == "string" and token) and GetBattlefieldScore then
+            local r = { pcall(GetBattlefieldScore, i) }   -- (its order differs by client: the class is the one that's a class)
+            if r[1] then
+                name = Plain(r[2])
+                for j = 3, #r do token = token or S.Token(r[j]) end
+            end
+        end
+        if type(name) == "string" and name ~= "" and token then
+            local key = name:gsub("%s+", "-")
+            S.names[key] = token
+            local f = key:match("^[^%-]+")
+            if f then S.firsts[f] = (S.firsts[f] == nil or S.firsts[f] == token) and token or false end   -- (two of a name: neither)
+        end
+    end
+    local any = false   -- the ones in the list without a class: theirs now
+    for key, e in pairs(ns.nearby) do
+        local c = not e.class and (S.names[key] or (e.first and S.firsts[e.first]))
+        if c then
+            e.class, any = c, true
+            local r = db and db.enemies and db.enemies[key]
+            if r and not r.class then r.class = c end
+        end
+    end
+    if any and ns.RefreshUI then ns.RefreshUI() end
+end
+function ns.ClassOf(unit, key, first)
+    local S = ns.score
+    local c = S.Token(select(2, UnitClass(unit)))
+    if c then return c end
+    if UnitClassBase then
+        local ok, b = pcall(UnitClassBase, unit)
+        c = ok and S.Token(b)
+        if c then return c end
+    end
+    local guid = Plain(UnitGUID(unit))
+    if type(guid) == "string" and GetPlayerInfoByGUID then
+        local ok, _, g = pcall(GetPlayerInfoByGUID, guid)
+        c = ok and S.Token(g)
+        if c then return c end
+    end
+    c = (key and S.names[key]) or (first and S.firsts[first])
+    if c then return c end
+    local now = GetTime()   -- in a battleground: the scoreboard asked for (its answer: UPDATE_BATTLEFIELD_SCORE)
+    if RequestBattlefieldScoreData and now - S.at > 15 then
+        local _, kind = IsInInstance()
+        if Plain(kind) == "pvp" then S.at = now; pcall(RequestBattlefieldScoreData) end
+    end
+    return nil
+end
+ns.score.f = CreateFrame("Frame")
+ns.score.f:RegisterEvent("UPDATE_BATTLEFIELD_SCORE")
+ns.score.f:RegisterEvent("PLAYER_ENTERING_WORLD")
+ns.score.f:SetScript("OnEvent", function(_, event)
+    if event == "PLAYER_ENTERING_WORLD" then ns.score.names, ns.score.firsts, ns.score.at = {}, {}, 0 return end   -- (a new place: new players)
+    ns.Safe("scoreboard", ns.score.Read)
+end)
+
 local function NoteNearby(unit)
     local key, display, first = PlayerKey(unit)
     if not key then return end
@@ -1240,9 +1315,8 @@ local function NoteNearby(unit)
     end
     local gap = isNew and 0 or (now - (e.last or now))   -- (how long they were out of sight)
     e.last = now
-    local _, class = UnitClass(unit)
-    class = Plain(class)
-    if type(class) == "string" then e.class = class end
+    local class = ns.ClassOf(unit, key, first)
+    if class then e.class = class end
     local lvl = Plain(UnitLevel(unit))
     if type(lvl) == "number" then e.level = lvl end
     local guild = Plain((GetGuildInfo(unit)))
@@ -2106,8 +2180,7 @@ do   -- (its own block: the main chunk is at Lua's 200-locals limit)
             if key then
                 ns.plateOnly = ns.plateOnly or {}
                 e = ns.plateOnly[key] or { key = key, name = display or key }
-                local _, c = UnitClass(unit)
-                e.class = Plain(c) or e.class
+                e.class = ns.ClassOf(unit, key) or e.class
                 ns.plateOnly[key] = e
             end
         end
