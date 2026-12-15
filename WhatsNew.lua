@@ -12,6 +12,8 @@ local NEWS = {   -- newest first
     { v = "2.52.11", items = {
         { "Enemies list: the class as its icon", "Each row now shows the player's class as its icon, not its name. The row's colour says the class too, and the name gets more room. The class icon and level sit in front of the name, so every name starts at the same place whatever the level. The time since you saw them sits at the right end. Every column is fixed and the same in every row, so nothing moves.",
           "Interface\\Icons\\INV_Misc_Spyglass_03", function() if ns.OpenWindow then ns.OpenWindow("enemies") end end },
+        { "Enemies list: icons, not words", "KOS, WANTED, avoid, stealth and a player who has you targeted are now small icons, so the name keeps its room in a narrow list. A skull is KOS, a coin a bounty, a hood stealth and a red target one who has you targeted. Hover a row to read it in words.",
+          "Interface\\Icons\\Ability_Stealth", function() if ns.OpenWindow then ns.OpenWindow("enemies") end end },
     } },
     { v = "2.52.10", items = {
         { "Enemies list: buttons in colour, and as many as you want", "Each button in the list's title now has its own colour, so you can tell them apart at a glance. Settings stays grey. In Settings > Enemies list you can also choose how many buttons you want, from none to four. The ones you hide are kept for when you want them back.",

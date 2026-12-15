@@ -6413,9 +6413,10 @@ function ns.BuildNearbySettings()
     local _, helpH = ns.HelpLines(nil, o, L, y, W, {
         "|cffaaaaaa•|r  Every enemy player seen on a nameplate, as your target or under your mouse is listed, newest first.",
         "|cffaaaaaa•|r  A bright row was seen in the last 30 seconds. A faded row was seen a few minutes ago.",
-        "|cffaaaaaa•|r  |cffffd100Click a row|r to target that player. A red |cffff5050> you|r means they have you targeted.",
+        "|cffaaaaaa•|r  |cffffd100Click a row|r to target that player. A red " .. ns.NearbyTargetIcon() .. " means they have you targeted.",
+        "|cffaaaaaa•|r  " .. ns.IT("skull") .. " is KOS, " .. ns.IT("coin") .. " has a bounty and " .. ns.IT("pass") .. " is one you avoid. Hover a row to read more.",
         "|cffaaaaaa•|r  A green |cff40ff60+|r before a name marks a proven healer. A gold * after it means you have a note.",
-        "|cffaaaaaa•|r  |cffd8a0ffSTEALTH|r means they just used Stealth, Vanish, Prowl or Shadowmeld.",
+        "|cffaaaaaa•|r  " .. ns.IT("stealth") .. " means they just used Stealth, Vanish, Prowl or Shadowmeld.",
         "|cffaaaaaa•|r  Turn on |cffffd100enemy nameplates|r (key V) to see the most. In dungeons and raids the list is faded.",
         "|cffaaaaaa•|r  |cffffd100Right-click a row|r to put them or their guild on KOS, post a bounty, add a note or tell others.",
         "|cffaaaaaa•|r  |cffffd100The Enemies window|r keeps everyone you've met, with kills, deaths, when you last saw them and notes.",
@@ -7679,6 +7680,8 @@ local function NearbyRowTip(self)
     GameTooltip:AddLine("Seen " .. Ago(now - e.last) .. " ago · first " .. Ago(now - e.firstSeen) .. " ago", 0.7, 0.7, 0.7)
     if e.stealth then GameTooltip:AddLine((e.stealthHow or "Stealth") .. " " .. Ago(now - e.stealth) .. " ago", 0.75, 0.5, 1) end
     if e.targetingMe and now - e.targetingMe < 30 then GameTooltip:AddLine("Had you targeted", 1, 0.3, 0.3) end
+    local w = ns.Wanted and ns.Wanted(e.key)
+    if w and ns.WantedLine then GameTooltip:AddLine(ns.WantedLine(w), 1, 1, 1, true) end
     if e.stance and ns.db.plateStance ~= false then
         local form = ns.DRUID_FORMS and ns.DRUID_FORMS[e.stance] == true
         GameTooltip:AddLine(form and tostring(e.stance) or (tostring(e.stance) .. " Stance"), 0.78, 0.66, 0.47)
@@ -7909,7 +7912,8 @@ local function BuildNearby()
         hl:SetColorTexture(1, 1, 1, 0.12)
         -- fixed columns, the same in every row (widths: ns.NearbyCols): their class's icon (the row's colour says
         -- it too) and their level in front of the name, so every name starts at the same place (level 1 or 60); how
-        -- long since they were seen at the right end, STEALTH / > you left of that, the name in the room between
+        -- long since they were seen at the right end, the stealth / has-you-targeted icons left of that, the name
+        -- in the room between
         r.cls = r:CreateTexture(nil, "ARTWORK")
         r.cls:SetSize(NB_ROW_H - 5, NB_ROW_H - 5)
         r.cls:SetPoint("LEFT", r, "LEFT", 4, 0)
@@ -8059,15 +8063,16 @@ local function PaintNearbyRow(r, e, now)
     local rec = ns.db.enemies[e.key]
     local healer = ns.db.plateHealer ~= false and ns.IsHealer(e.key)
     local wanted = ns.Wanted and ns.Wanted(e.key)   -- also a bounty on just the first name
-    local name = (e.kos and "|cffff3030KOS|r " or "") .. (wanted and "|cffffa000WANTED|r " or "")
-        .. ((rec and rec.avoid) and "|cffff8040AVOID|r " or "")
+    -- (KOS, WANTED and AVOID as their icons – the words pushed the name out of a narrow list; the tooltip says it)
+    local name = (e.kos and (ns.IT("skull") .. " ") or "") .. (wanted and (ns.IT("coin") .. " ") or "")
+        .. ((rec and rec.avoid) and (ns.IT("pass") .. " ") or "")
         .. (healer and "|cff40ff60+|r " or "") .. e.name
         .. ((rec and rec.note) and (" " .. ns.AccentCode() .. "*|r") or "")
     -- (only what can't wait: stealth, and one who has you targeted. Their potions and stance are on their nameplate,
     -- and in this row's tooltip – in the list they pushed the name out of the row)
     local tags = ""
-    if e.stealth and now - e.stealth < 60 then tags = tags .. "|cffd8a0ffSTEALTH|r  " end
-    if e.targetingMe and now - e.targetingMe < 10 then tags = tags .. "|cffff5050> you|r  " end
+    if e.stealth and now - e.stealth < 60 then tags = tags .. ns.IT("stealth") .. " " end
+    if e.targetingMe and now - e.targetingMe < 10 then tags = tags .. ns.NearbyTargetIcon() .. " " end
     tags = tags:gsub("%s+$", "")
     local info = (e.level and e.level > 0) and tostring(e.level) or "??"
     local ago = near and "" or Ago(now - e.last)
@@ -8098,6 +8103,11 @@ local function PaintNearbyRow(r, e, now)
     if r:GetAlpha() ~= a then r:SetAlpha(a) end
 end
 
+-- one who has you targeted: a red target (WatchX's line icon), in a line of text
+function ns.NearbyTargetIcon(size)
+    size = size or 13
+    return ("|T%si_target:%d:%d:0:0:32:32:0:32:0:32:255:80:80|t"):format(ns.UIM, size, size)
+end
 -- the columns' widths, the same in every row and always there (so nothing moves): the level as wide as "60" (the
 -- names all start at one place), the time as "59m" – measured in the rows' own font, again only when that changes
 function ns.NearbyCols()

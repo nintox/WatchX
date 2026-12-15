@@ -57,8 +57,8 @@ ex('tick(31, 1)')
 check("Free Action" not in ev('tipText()'), "over after 30 s: gone from the tooltip")
 # the row's words never over the name: at most the row less room for a few letters of it
 ex('for _, r in ipairs(WatchXNearby.rows) do r.__w = 240 end; local e = NS.nearby[key("nameplate1")]; e.stealth = time(); e.targetingMe = time(); NS.RefreshUI(); tick(1.2)')
-check(ev('(function() for _, r in ipairs(WatchXNearby.rows) do if r.shownKey == key("nameplate1") then return select(2, r.name:GetPoint(2)) == r.tags and r.tags:GetText():find("STEALTH") ~= nil end end end)()') == True,
-      "STEALTH, > you: in their own text, the name ends where they start (never over it)")
+check(ev('(function() for _, r in ipairs(WatchXNearby.rows) do if r.shownKey == key("nameplate1") then return select(2, r.name:GetPoint(2)) == r.tags and r.tags:GetText():find("stealth", 1, true) ~= nil end end end)()') == True,
+      "the stealth and has-you-targeted icons: in their own text, the name ends where they start (never over it)")
 # stances
 ex('cast("nameplate1", 71); tick(0.3)')
 check(ev(e + '.stance') == "Defensive", "Defensive Stance cast: Defensive")

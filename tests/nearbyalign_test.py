@@ -1,8 +1,9 @@
 # The Enemies list lined up: fixed columns, the same in every row and always there (nothing moves): their class's
 # icon (the row's colour says the class too, the name of it took room) and their level in front of the name, so
 # every name starts at one place, level 1 or 60; how long since one was seen ("56s", "1m") at the right end,
-# STEALTH / > you left of that, the name in the room between. (Seen in game: level and class moved with the time's
-# width, and a row seen now had them at the edge.)
+# the stealth / has-you-targeted icons left of that, the name in the room between. (Seen in game: level and class
+# moved with the time's width, and a row seen now had them at the edge.) KOS, WANTED, AVOID, STEALTH and "> you" are
+# icons, not words: the words pushed the name out of a narrow list.
 # And the PvP planner bar on top of the list (Settings > PvP planner, off as standard): as wide as the list, its
 # size, its edges on the list's, 1 px over it – the list under the mini bar makes room for it; dragged away it's free.
 import sys
@@ -18,12 +19,14 @@ def check(cond, what):
 
 ex('''NS.db.nearby = true
 local now = time()
-local function add(key, name, class, lvl, ago) NS.nearby[key] = { key = key, name = name, first = name, class = class, level = lvl, last = now - ago } end
+local function add(key, name, class, lvl, ago) NS.nearby[key] = { key = key, name = name, first = name, class = class, level = lvl, last = now - ago, firstSeen = now - ago - 60 } end
 add("Neil-X", "Neil Goldman", "PRIEST", 55, 0)
 add("Spet-X", "Spetalen", "WARRIOR", 60, 56)
 add("Para-X", "Paracet Duo", "SHAMAN", 5, 70)
 add("Aka-X", "Akama Ash", "HUNTER", 60, 75)
 NS.nearby["Neil-X"].stealth = now; NS.nearby["Neil-X"].targetingMe = now
+NS.nearby["Spet-X"].kos = true
+NS.Wanted = function(k) if k == "Spet-X" then return { copper = 10000 } end end
 NS.RefreshNearby()''')
 ROWS = 'WatchXNearby.rows'
 def pt(i, what, n=1): return ev('(function() local p, rel, rp, x = %s[%d].%s:GetPoint(%d) return table.concat({ p, rel == %s[%d] and "row" or rel == %s[%d].ago and "ago" or rel == %s[%d].cls and "cls" or rel == %s[%d].info and "info" or rel == %s[%d].tags and "tags" or "?", rp, x }, " ") end)()' % (ROWS, i, what, n, ROWS, i, ROWS, i, ROWS, i, ROWS, i, ROWS, i))
@@ -39,8 +42,20 @@ check("56s" == ev('%s[2].ago:GetText()' % ROWS) and ev('%s[2].info:GetText()' % 
 check(ev('%s[4].cls:IsShown()' % ROWS) and "UI-Classes-Circles" in str(ev('%s[4].cls:GetTexture()' % ROWS)), "the class's icon")
 check(not any(c in str(ev('%s[%d].info:GetText()' % (ROWS, i))).upper() for i in range(1, 5) for c in ("PRIEST", "WARRIOR", "SHAMAN", "HUNTER")),
       "no class name (the icon and the row's colour say it)")
-check("STEALTH" in ev('%s[1].tags:GetText()' % ROWS) and "> you" in ev('%s[1].tags:GetText()' % ROWS),
-      "STEALTH and > you in their own text")
+tags = ev('%s[1].tags:GetText()' % ROWS)
+check("Icons\\stealth" in tags and "UI\\i_target" in tags and "STEALTH" not in tags and "> you" not in tags,
+      "stealth and has-you-targeted as icons, in their own text (%s)" % tags)
+nm = ev('%s[2].name:GetText()' % ROWS)
+check("Icons\\skull" in nm and "Icons\\coin" in nm and "KOS" not in nm and "WANTED" not in nm and nm.endswith("Spetalen"),
+      "KOS and WANTED as icons before the name, not words (%s)" % nm)
+ui = open(__import__("harness").ROOT + "UI.lua", encoding="utf-8").read()
+check('ns.NearbyTargetIcon() .. " means they have you targeted."' in ui and '|cffff5050> you|r means' not in ui
+      and 'ns.IT("skull") .. " is KOS, "' in ui, "the help (Settings > Enemies list) shows the icons and says what each means")
+tip = ev("""(function() local t = {} local oA = GameTooltip.AddLine
+  GameTooltip.AddLine = function(self, s) t[#t + 1] = tostring(s) end
+  WatchXNearby.rows[2]:GetScript("OnEnter")(WatchXNearby.rows[2])
+  GameTooltip.AddLine = oA return table.concat(t, "|") end)()""")
+check("WANTED" in tip, "the row's tooltip says WANTED in words (%s)" % tip[:160])
 check(ev('%s[3].info:GetText()' % ROWS) == "5" and ev('%s[3].info:GetWidth()' % ROWS) == lw[1],
       "level 5 in a column as wide as level 60's: the name starts where every other name does")
 check(ev('select(2, %s[1].name:GetPoint(2)) == %s[1].tags' % (ROWS, ROWS)), "the name in the room the rest leaves")
