@@ -1,5 +1,7 @@
-# The Enemies list lined up: how long since one was seen ("56s", "1m") in a column of its own at the right end, so
-# level and class line up down the list (they moved with the time's width, and a row seen now had them at the edge).
+# The Enemies list lined up: fixed columns from the right, the same in every row and always there (nothing moves):
+# how long since one was seen ("56s", "1m"), their class's icon (the row's colour says the class too, the name of it
+# took room), their level; STEALTH / > you left of those, the name in the room that's left. (Seen in game: level and
+# class moved with the time's width, and a row seen now had them at the edge.)
 # And the PvP planner bar on top of the list (Settings > PvP planner, off as standard): as wide as the list, its
 # size, its edges on the list's, 1 px over it – the list under the mini bar makes room for it; dragged away it's free.
 import sys
@@ -19,19 +21,27 @@ local function add(key, name, class, lvl, ago) NS.nearby[key] = { key = key, nam
 add("Neil-X", "Neil Goldman", "PRIEST", 55, 0)
 add("Spet-X", "Spetalen", "WARRIOR", 60, 56)
 add("Para-X", "Paracet Duo", "SHAMAN", 50, 70)
-add("Aka-X", "Akama Ash", "ROGUE", 60, 75)
+add("Aka-X", "Akama Ash", "HUNTER", 60, 75)
+NS.nearby["Neil-X"].stealth = now; NS.nearby["Neil-X"].targetingMe = now
 NS.RefreshNearby()''')
 ROWS = 'WatchXNearby.rows'
-def info_x(i): return ev('(select(4, %s[%d].info:GetPoint(1)))' % (ROWS, i))
-xs = [info_x(i) for i in range(1, 5)]
-print("    info right edges:", xs, " times:", [ev('%s[%d].ago:GetText()' % (ROWS, i)) for i in range(1, 5)])
-check(len(set(xs)) == 1 and xs[0] < -5, "level and class: one right edge down the list, left of the time column (%s)" % xs)
-check(ev('%s[1].ago:GetText()' % ROWS) == "" and "priest" in ev('%s[1].info:GetText()' % ROWS).lower(), "seen now: no time, its class in the same column")
-check("56s" in ev('%s[2].ago:GetText()' % ROWS) and "56s" not in ev('%s[2].info:GetText()' % ROWS), "the time in its own column, not with the class")
-check(ev('(select(4, %s[2].ago:GetPoint(1)))' % ROWS) == -5, "…at the row's right end")
-# all seen now: no time column, the class at the edge
+def pt(i, what): return ev('(function() local p, rel, rp, x = %s[%d].%s:GetPoint(1) return table.concat({ p, rel == %s[%d] and "row" or rel == %s[%d].ago and "ago" or rel == %s[%d].cls and "cls" or rel == %s[%d].info and "info" or "?", rp, x }, " ") end)()' % (ROWS, i, what, ROWS, i, ROWS, i, ROWS, i, ROWS, i))
+check(all(pt(i, "ago") == "RIGHT row RIGHT -5" and pt(i, "cls") == "RIGHT ago LEFT -5" and pt(i, "info") == "RIGHT cls LEFT -4" for i in range(1, 5)),
+      "every row: the time at the right end, the class icon left of it, the level left of that (%s / %s / %s)" % (pt(1, "ago"), pt(1, "cls"), pt(1, "info")))
+aw = [ev('%s[%d].ago:GetWidth()' % (ROWS, i)) for i in range(1, 5)]
+lw = [ev('%s[%d].info:GetWidth()' % (ROWS, i)) for i in range(1, 5)]
+check(len(set(aw)) == 1 and aw[0] > 0 and len(set(lw)) == 1 and lw[0] > 0, "…each column one width in every row (time %s, level %s)" % (aw, lw))
+check(ev('%s[1].ago:GetText()' % ROWS) == "" and ev('%s[1].ago:GetWidth()' % ROWS) == aw[1], "seen now: no time, its column still there (nothing moves)")
+check("56s" == ev('%s[2].ago:GetText()' % ROWS) and ev('%s[2].info:GetText()' % ROWS) == "60", "the time and the level each in their own")
+check(ev('%s[4].cls:IsShown()' % ROWS) and "UI-Classes-Circles" in str(ev('%s[4].cls:GetTexture()' % ROWS)), "the class's icon")
+check(not any(c in str(ev('%s[%d].info:GetText()' % (ROWS, i))).upper() for i in range(1, 5) for c in ("PRIEST", "WARRIOR", "SHAMAN", "HUNTER")),
+      "no class name (the icon and the row's colour say it)")
+check("STEALTH" in ev('%s[1].tags:GetText()' % ROWS) and "> you" in ev('%s[1].tags:GetText()' % ROWS) and pt(1, "tags") == "RIGHT info LEFT -6",
+      "STEALTH and > you left of the level, in their own text")
+check(ev('select(2, %s[1].name:GetPoint(2)) == %s[1].tags' % (ROWS, ROWS)), "the name in the room the rest leaves")
+# all seen now: the columns stay where they are
 ex('local now = time() for _, e in pairs(NS.nearby) do e.last = now end; NS.RefreshNearby()')
-check(info_x(1) == -5 and info_x(3) == -5, "all seen now: no time column (%s)" % info_x(1))
+check(ev('%s[2].ago:GetWidth()' % ROWS) == aw[1] and pt(2, "info") == "RIGHT cls LEFT -4", "all seen now: the columns stay put")
 
 # the PvP planner bar on the list
 ex('NS.db.planBar = true; NS.db.nearbyAttach = false; NS.RefreshPlanBar(); NS.RefreshUI()')

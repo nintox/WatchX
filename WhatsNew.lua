@@ -9,6 +9,10 @@ local CloseX, FlatButton, IC_PATH, TH, Window = K.CloseX, K.Button, K.IC_PATH, K
 local db = function() return ns.db end
 
 local NEWS = {   -- newest first
+    { v = "2.52.11", items = {
+        { "Enemies list: the class as its icon", "Each row now shows the player's class as its icon, not its name. The row's colour says the class too, and the name gets more room. Level, class icon and the time since you saw them sit in fixed columns, the same in every row, so nothing moves.",
+          "Interface\\Icons\\INV_Misc_Spyglass_03", function() if ns.OpenWindow then ns.OpenWindow("enemies") end end },
+    } },
     { v = "2.52.10", items = {
         { "Enemies list: buttons in colour, and as many as you want", "Each button in the list's title now has its own colour, so you can tell them apart at a glance. Settings stays grey. In Settings > Enemies list you can also choose how many buttons you want, from none to four. The ones you hide are kept for when you want them back.",
           "Interface\\Icons\\INV_Misc_Gear_01", function() if ns.OpenWindow then ns.OpenWindow("enemies") end end },

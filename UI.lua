@@ -7907,20 +7907,28 @@ local function BuildNearby()
         local hl = r:CreateTexture(nil, "HIGHLIGHT")
         hl:SetAllPoints()
         hl:SetColorTexture(1, 1, 1, 0.12)
-        -- how long since they were seen: a column of its own at the right end (ns.NearbyCols), so level and class
-        -- line up down the list
+        -- fixed columns from the right, the same in every row (widths: ns.NearbyCols): how long since they were
+        -- seen, their class's icon (the row's colour says it too), their level; STEALTH / > you left of them, the
+        -- name in the room that's left
         r.ago = r:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
         r.ago:SetPoint("RIGHT", r, "RIGHT", -5, 0)
         r.ago:SetJustifyH("RIGHT")
         r.ago:SetWordWrap(false)
         r.ago:SetTextColor(0.63, 0.63, 0.63)
-        r.info = r:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-        r.info:SetPoint("RIGHT", r, "RIGHT", -5, 0)
+        r.cls = r:CreateTexture(nil, "ARTWORK")
+        r.cls:SetSize(NB_ROW_H - 5, NB_ROW_H - 5)
+        r.cls:SetPoint("RIGHT", r.ago, "LEFT", -5, 0)
+        r.info = r:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")   -- (the level)
+        r.info:SetPoint("RIGHT", r.cls, "LEFT", -4, 0)
         r.info:SetJustifyH("RIGHT")
         r.info:SetWordWrap(false)
+        r.tags = r:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        r.tags:SetPoint("RIGHT", r.info, "LEFT", -6, 0)
+        r.tags:SetJustifyH("RIGHT")
+        r.tags:SetWordWrap(false)
         r.name = r:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
         r.name:SetPoint("LEFT", r, "LEFT", 5, 0)
-        r.name:SetPoint("RIGHT", r.info, "LEFT", -6, 0)   -- the name gets the room the info leaves
+        r.name:SetPoint("RIGHT", r.tags, "LEFT", -4, 0)   -- the name gets the room the rest leaves
         r.name:SetJustifyH("LEFT")
         r.name:SetWordWrap(false)
         r:SetScript("OnEnter", NearbyRowTip)
@@ -8060,10 +8068,21 @@ local function PaintNearbyRow(r, e, now)
     local tags = ""
     if e.stealth and now - e.stealth < 60 then tags = tags .. "|cffd8a0ffSTEALTH|r  " end
     if e.targetingMe and now - e.targetingMe < 10 then tags = tags .. "|cffff5050> you|r  " end
-    local lvl = (e.level and e.level > 0) and tostring(e.level) or "??"
-    local info = tags .. lvl .. " " .. ClassName(e.class)
+    tags = tags:gsub("%s+$", "")
+    local info = (e.level and e.level > 0) and tostring(e.level) or "??"
     local ago = near and "" or Ago(now - e.last)
-    if r.agoText ~= ago then r.agoText = ago; r.ago:SetText(ago); r.ago:SetTextColor(0.63, 0.63, 0.63) end   -- (grey)
+    -- (each set again with its text: the game's font, put in after, can take a text's alignment and colour with it)
+    if r.agoText ~= ago then r.agoText = ago; r.ago:SetText(ago); r.ago:SetJustifyH("RIGHT"); r.ago:SetTextColor(0.63, 0.63, 0.63) end
+    if r.tagsText ~= tags then r.tagsText = tags; r.tags:SetText(tags); r.tags:SetJustifyH("RIGHT") end
+    if r.clsKey ~= (e.class or "") then
+        r.clsKey = e.class or ""
+        local c = e.class and ((CLASS_ICON_TCOORDS and CLASS_ICON_TCOORDS[e.class]) or (ns.CLASS_COORDS and ns.CLASS_COORDS[e.class]))
+        if c then
+            r.cls:SetTexture("Interface\\TargetingFrame\\UI-Classes-Circles")
+            r.cls:SetTexCoord(c[1], c[2], c[3], c[4])
+        end
+        r.cls:SetShown(c and true or false)   -- (not known: its place kept empty)
+    end
     -- in its class's colour; gone out of sight (not seen for a while): the same row, faded (its alpha, at the end)
     local look = e.class or ""
     if r.look ~= look then
@@ -8073,36 +8092,33 @@ local function PaintNearbyRow(r, e, now)
         r.info:SetTextColor(1, 1, 1)
     end
     if r.nameText ~= name then r.nameText = name; r.name:SetText(name) end
-    if r.infoText ~= info then   -- (never over the name: at most the row less room for a few letters of it)
-        r.infoText = info
-        r.info:SetText(info)
-        ns.NearbyFit(r)
-    end
+    if r.infoText ~= info then r.infoText = info; r.info:SetText(info); r.info:SetJustifyH("RIGHT") end
     r.shownKey = e.key
     local a = near and 1 or 0.4   -- (alpha: fine in a fight too)
     if r:GetAlpha() ~= a then r:SetAlpha(a) end
 end
 
--- the info no wider than the row leaves it next to the name and the time column
-function ns.NearbyFit(r)
-    r.info:SetWidth(0)
-    local most = (r:GetWidth() or 0) - 70 - (r.col or 0)
-    if most > 40 and (r.info:GetStringWidth() or 0) > most then r.info:SetWidth(most) end
-end
--- the time column: as wide as the widest time shown (none: no column), level and class right up against it
+-- the columns' widths, the same in every row and always there (so nothing moves): the time as wide as "59m", the
+-- level as "60" – measured in the rows' own font, again only when that changes
 function ns.NearbyCols()
     if not nb then return end
-    local w = 0
-    for _, r in ipairs(nb.rows) do
-        if r.shownKey and r.agoText and r.agoText ~= "" then w = math.max(w, tonumber(r.ago:GetStringWidth()) or 0) end
+    local font, size, flags = nb.rows[1].info:GetFont()
+    local key = tostring(font) .. "|" .. tostring(size)
+    if nb.colKey ~= key then
+        nb.colKey = key
+        nb.meas = nb.meas or nb:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        local m = nb.meas
+        m:Hide()
+        if font then pcall(m.SetFont, m, font, size, flags) end
+        local function W(t) m:SetText(t) return tonumber(m:GetStringWidth()) or 0 end
+        nb.agoW = math.ceil(math.max(W("59m"), W("59s"))) + 1
+        nb.lvlW = math.ceil(math.max(W("60"), W("??"))) + 1
     end
-    local col = w > 0 and (math.ceil(w) + 6) or 0
     for _, r in ipairs(nb.rows) do
-        if r.col ~= col then
-            r.col = col
-            r.info:ClearAllPoints()
-            r.info:SetPoint("RIGHT", r, "RIGHT", -5 - col, 0)
-            if r.infoText then ns.NearbyFit(r) end
+        if r.agoW ~= nb.agoW or r.lvlW ~= nb.lvlW then
+            r.agoW, r.lvlW = nb.agoW, nb.lvlW
+            r.ago:SetWidth(nb.agoW)
+            r.info:SetWidth(nb.lvlW)
         end
     end
 end
@@ -11840,6 +11856,7 @@ local CLASS_COORDS = {   -- Interface\TargetingFrame\UI-Classes-Circles, if the 
     PRIEST = { 0.49609375, 0.7421875, 0.25, 0.5 }, WARLOCK = { 0.7421875, 0.98828125, 0.25, 0.5 },
     PALADIN = { 0, 0.25, 0.5, 0.75 }, DEATHKNIGHT = { 0.25, 0.49609375, 0.5, 0.75 },
 }
+ns.CLASS_COORDS = CLASS_COORDS   -- (the Enemies list's rows, drawn above this)
 local PLATE_ICON = 22   -- the size the healer + is drawn for; it's scaled with the icon
 -- (where each group of icons goes and how big: PlateLayout.lua – Settings > Nameplates, dragged on a drawn nameplate)
 local plateIcons, plateUnits = {}, {}   -- nameplate frame -> icon; nameplate unit -> true while it's up
