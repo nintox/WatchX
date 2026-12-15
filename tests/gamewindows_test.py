@@ -273,7 +273,7 @@ ex('ForeverClassicUIDB = { leaveGameWindows = true }; NS.GameWin.Opened(Merchant
 check(ev('NS.GameWin.Taken(MerchantFrame)') == "MerchantFrame", "…it leaves the game's windows to others: the merchant WatchX's too")
 ex('OTHER = nil; ForeverClassicUIDB = nil; NS.GameWin.Recheck()')
 ui = ui_source()
-check('"Side by side with other addons"' in ui and "keeps those – WatchX moves the rest" in open("../README.md", encoding="utf-8").read(),
+check('"Side by side with other addons"' in ui and "keeps those, and WatchX moves the rest" in open("../README.md", encoding="utf-8").read(),
       "side by side: in What's new and the README")
 
 # a reload: where you left it, from the start

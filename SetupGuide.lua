@@ -35,7 +35,7 @@ local AT = { ["The Enemies list"] = "Enemies list", ["Warning cards"] = "Enemies
     ["Teleports and portals"] = "WatchX", ["Rare scan and phone alerts"] = "Alerts & scan", ["All set"] = "WatchX" }
 local PAGES = {
     { title = "Welcome to WatchX", logo = true,
-      text = "A PvP addon for World of Warcraft: Forever.\n\nWatchX keeps an eye on the players around you, warns you about the ones that matter (kill on sight, bounties, stealth) and shares what you see with your guild and friends.\n\nThis guide takes a minute. Each page covers one part of WatchX, with a picture and ticks to switch things on or off. On a new install everything starts off, so you only get what you tick. You can change all of it later in the settings.",
+      text = "An all-round PvP addon for World of Warcraft: Forever.\n\nWatchX keeps an eye on the players around you, warns you about the ones that matter (kill on sight, bounties, stealth) and shares what you see with your guild and friends.\n\nThis guide takes a minute. Each page covers one part of WatchX, with a picture and ticks to switch things on or off. On a new install everything starts off, so you only get what you tick. You can change all of it later in the settings.",
       how = { "|cffffd100Start|r takes you through the parts so you can pick what you want", "|cffffd100Skip setup|r changes nothing, so on a new install every part stays off until you turn it on in the settings",
               "|cffffd100/wx setup|r brings this guide back any time", "|cffffd100/wx|r opens the settings, and |cffffd100/wx find <words>|r searches them",
               "Pick gold, silver or dark in |cffffd100Settings > WatchX: Look|r", "|cffffd100/wx dark|r turns the rest of the game dark too when you use the Dark look" },

@@ -1,146 +1,160 @@
-<img src="Media/logo.png" width="128" alt="WatchX logo">
+<img src="https://raw.githubusercontent.com/nintox/WatchX/main/Media/logo.png" width="128" alt="WatchX logo">
 
 # WatchX
 
-A PvP addon for World of Warcraft: Forever – the enemies around you, KOS and bounties, a full set of combat bars, and
-alerts on your phone. `/wx`
+An all-round PvP addon for World of Warcraft: Forever. WatchX shows you the enemy players around you and what they're
+up to, gives you a full set of bars for the fight, keeps track of your honour and rank, and shares what you see with
+your guild and friends. It also helps with the rest of your day, from questing and leveling to chat, gear and bags.
+Type `/wx` to open it.
 
-> **Note:** WatchX is in active development, so bugs can happen. Please report them on
+> WatchX is in active development, so bugs can happen. Please report them on
 > [GitHub Issues](https://github.com/nintox/WatchX/issues).
 
-## Getting started
-- **Setup guide** – opens on your first login: a page for each part, ticks to switch it on or off (`/wx setup`). On a new install everything starts off, so you only get what you tick
-- **What's new** – shown once after each update (`/wx new`)
-- **Settings** – one window, with a search box (`/wx`, `/wx find <words>`); it opens where you left it – the page and how far down
-- **Profiles** – each character has its own; copy one, share one, or start from scratch
-- **Unlock bars** – drag anything, the wheel sizes it, bars line up with each other. Each stays by its own edge, corner or the middle on another screen
-- **Ready to play** – a new install puts every bar round the middle of the screen
-- **A clean, modern look** – black and grey windows with round corners, switches and the Inter font, every setting's
-  control on the right; gold or silver on black (Dark: gold, and the whole game dark too if you like), or blue on blue-grey (Slate); silver by itself when
-  another addon gives the game the classic look
-- **Light in a fight** – in a battleground it does only what shows: nameplates drawn again for what changed, once a
-  frame; `/wx mem` shows what each part of WatchX costs, and the heaviest addons
+## Why WatchX
+- See every enemy player near you, who targets you and who just went into stealth
+- Know who matters, with kill on sight and WANTED bounties shared with your guild and friends
+- Read their cooldowns, buffs and potions right on their nameplates
+- Fight with clear bars for your casts, swings, health, mana, shields, range and procs
+- Plan your rank with a PvP planner that counts the battlegrounds you have left
+- Get a phone alert within a second when an enemy or a rare shows up
+- Start clean, since a new install has everything off and the setup guide lets you pick
 
-## PvP
-- **Enemies list** – the enemy players around you: who targets you, stealth, healers, potions; one gone out of sight
-  fades; its title buttons are yours to pick (right-click one)
-- **Warning cards** – KOS, WANTED, stealth and sap, each with its own sound
-- **Kill on sight** – players and whole guilds, shared with your guild and friends
-- **WANTED bounties** – gold on a player's head, claimed by the kill, paid at the mailbox
-- **Killboard** – kills by you, your guild and friends, ranked
-- **Player cards** – everything WatchX knows about a player
-- **Your page** – your kills, deaths, bounties and KOS (`/wx me`)
-- **Who killed you** – who was on you, and how much each dealt (`/wx death`)
-- **On the map** – KOS and WANTED players where they were last seen
-- **Tell your party, guild or friends** – a line when you spot a stealther, KOS or WANTED player
-- **Nameplate icons** – class, healers, KOS, potions, stances, cooldowns and the buffs on them (Blessing of Freedom, Ice Block …), each dragged where you want it on a drawn nameplate, with an edge or a (pulsing) glow round them in the colour you pick; the game's own stun icon moved, glowing or hidden too
-- **Enemy cooldowns** – a bar of what they've used (Ice Block, Blind, Kick …) until it's back; pick which ones, their
-  time (talents) and how long they stay
-- **Range to your target** – one block in its colour: blue melee, green in range, red dead zone (a hunter), grey out of range – the yards on it (your spells' reach and items', finer for every class); red on your action buttons and the cast bar when your target is out of reach
-- **Killing blow** – big on screen when the kill is yours
-- **Dispels** – what you dispelled, and what an enemy dispelled off you
-- **PvP planner** – your rank gear: what it costs, what you have, battlegrounds left, and the next step of the weekly Field of Honor quest (`/wx plan`)
-- **Avoid list** – players on your side you'd rather not group with
-- **Good list** – the other way round: players you'd gladly play with again – invite or whisper them from their card, a green
-  [Good] before their chat lines (`/wx good Name: note`)
-- **Enemies window** – everyone you've met, KOS, Wanted, Guilds, Notes
+## Know your enemy
+- **Enemies list**. Every enemy player around you in their class colour, the latest at the top. It shows who targets
+  you, who went into stealth, who heals and who drinks a potion, and fades the ones out of sight. Click a row to target
+  them. The buttons in its title are yours to pick, so right-click one to change it.
+- **Warning cards**. A card and a sound when a KOS or WANTED player shows up, when an enemy near you stealths, or when
+  a rogue saps you.
+- **Nameplate icons**. Class, healer and KOS icons, potions, stances, the cooldowns they've used and buffs like
+  Blessing of Freedom or Ice Block. Drag each group where you want it on a drawn nameplate.
+- **Enemy cooldowns**. A bar of what they've used, like Ice Block, Blind or Kick, until it's back.
+  You pick which ones, their time with talents and how long they stay.
+- **Player cards**. Everything WatchX knows about a player.
+- **Who killed you**. Who was on you, and how much each one dealt (`/wx death`).
+- **Dispels**. What you dispelled, and what an enemy dispelled off you.
 
-## Your bars
-- **Health & power** – with the regen tick and the 5-second rule
-- **Cast bar** – with latency, in many styles
-- **Swing and wand timer**
-- **Shield** – how much your shields still soak up
-- **Class procs** – Overpower, Clearcasting, Fingers of Frost … and your own (picked from a list: your racial, your trinkets' and weapons' procs, Crusader, potions); as icons or as the game's own proc art round you, counting down as they run out
-- **Cooldown ready** – a cooldown back, mid-screen
-- **Combo points** – on your target's nameplate, or with your bars; drag them on the drawn nameplate in Settings > Nameplates, by the target's cast bar – right under it they stay put while it casts
-- **Druid mana** – in bear and cat form
-- **Combat text** – hits, heals, loot, XP, reputation and honor, with icons – your area spells on every mob they
-  hit, each part its own size; or the game's own numbers over the mob, with WatchX's spell icon by each (`/wx flow`)
-- **Gear & trinkets** – a gear bar (hover a slot: what you carry for it, click one to wear it), your two trinkets to
-  click (hover: all your others in a grid over them – where, how many in a row and its size yours to pick), every trinket you have always open (left-click: left slot, right-click: right slot), the game's own gear sets as buttons (`/wx gear <name>`),
-  a trinket queue that puts the next ready one on, riding gear while you're mounted; a trinket you wear ready again: its
-  icon mid-screen (30 s before too, a line in chat – yours to tick); big cooldown numbers on the buttons; short tooltips with the item's stats and what it does; lists only with Shift; a trinket pressed mid-cast stops the cast and is used at once
-  (not on a flying mount where you can fly); armour and trinkets you pick in a fight go on after it, and on a mount, if you like,
-  when you get off (weapons at once)
-- **Buffs from others** – Blessing of Protection, Innervate, Power Infusion and the like from someone else: its icon mid-screen, who it's from, a sound
-- **Minimap buttons in one** – the other addons' minimap buttons gathered in one (WatchX's icon on the minimap); Shift-drag one
-  out to keep it on the minimap, or back onto the panel to put it in again (`/wx buttons`)
-- **Low health** – a pulsing warning
-- **Gear sets in your bags** – the set's icon on its items, its name in their tooltip; a vendor asks before one's sold
-- **Bags where you put them** – the game's own bags anywhere on the screen: drag one by its title (`/wx bags`); left to
-  another addon only if it places them itself
-- **+Combat / -Combat** – on screen as a fight starts and ends
-- **One font** – for all the bars, from a long list
+## In the fight
+- **Health and power**. Mid-screen, with the regen tick, the 5-second rule, what your cast will cost and your shields
+  on the health bar.
+- **Cast bar**. With latency and ticks on channels, in many styles.
+- **Swing and wand timer**. Your next swing, wand shot or Auto Shot.
+- **Shield**. How much your Ice Barrier or ward still soaks up.
+- **Range to your target**. One block in a colour with the yards on it. Your action buttons turn red when a spell
+  can't reach.
+- **Class procs**. Overpower, Clearcasting, Fingers of Frost and your own picks, as icons or as the game's proc art.
+- **Cooldown and trinket ready**. The icon mid-screen when it's back.
+- **Buffs from others**. Blessing of Protection, Innervate, Power Infusion and the like, with who it's from and a sound.
+- **Combo points**. On your target's nameplate, or with your bars. Drag them on the drawn nameplate in
+  Settings > Nameplates, right under the target's name or by the target's cast bar.
+- **Combat text**. Hits, heals, loot, XP, reputation and honour with icons, over the mob or in a lane of your own,
+  and your area spells on every mob they hit. Or the game's own numbers over the mob, with WatchX's spell icon by each
+  (`/wx flow`).
+- **Killing blow**. Big on screen when the kill is yours.
+- **Low health**. A pulsing warning, or a glow round the health bar.
+- **+Combat and -Combat**. On screen as a fight starts and ends.
+- **Gear and trinkets**. A gear bar, your trinkets to click, the game's gear sets as buttons and a trinket queue.
+  Armour and trinkets you pick in a fight go on after it, and weapons swap at once. Riding gear goes on while you're
+  mounted, and swaps can wait till you get off. Big cooldown numbers on the buttons, and
+  short tooltips with the item's stats and what it does (`/wx gear <name>`).
 
-## Leveling and more
-- **XP bar** – time to level, rested and quest XP
-- **Quest log by zone** – your quests of the most at the top of the quest log (18/25); each zone in it: its quests and their XP, ready to hand in / in all (green: one to hand in); every zone shut until you open it; in the search box a ? (gold with one ready: only the ones ready to hand in, by zone, who to take each to) and buttons to collapse or expand every zone
-- **Ranged mobs marked** – an amber sight (shoots) or a violet spark (casts) right before a mob's name when it fights from afar – or drag it where you want it in Settings > Nameplates (`/wx ranged`)
-- **XP boosts** – rested, XP food, sleeping bag, campfire (Pouch of Violet Dust too, from your bags or Toy Box)
-- **Rebuff icons** – the buffs you're missing: click to cast (rogues: poisons). A group buff like Arcane Brilliance counts too
-- **Buff warnings** – before a buff runs out
-- **Eating and drinking timer**
-- **Journal** – each dungeon run: its time, the gold and items you looted (and what they fetch), gold an hour, your XP; how many this hour of the 5
-  you're let into and in the last 24 hours, on all your characters (`/wx journal`); every copper in and out by what it was – vendors, repairs, trades, mail,
-  the auction house, quests, flights … – and each trade with who and the items (`/wx gold`, `/wx trades`)
-- **Chat window** – your whispers, your guild's chat and your friends in one window, like a messenger, quick to open: tabs up top –
-  Chats (your guild's chat on top with its tabard, your party's or raid's under it with a picture of its own – each a stripe and tint in its colour, apart from the whispers; faded when you aren't in a group, favourites, how many new, KOS / Good / Avoid / Guild),
-  Friends (Battle.net too, online first) and Guild (who's online) – a search over them, a round class picture and an online
-  dot by each name (a Battle.net friend in WoW: their character's class); the talk on the right with times and dates, each
-  name as `[60:First Last]` – the level and the whole name in its class's colour, yours in gold (or first names: Settings > Chat),
-  links as in the game's chat, a line to write back (Enter: write – the line lit in the talk's colour while you do; Enter again: send – your keys walk you till then), emoji and Twitch emotes as pictures (`:)` `<3` `KEKW` …), copy a line
-  or the whole talk; any size, big at a click, as see-through as you like, the font and size you like; an icon on screen with a red number for new
-  whispers – point at it for who's written, shift-drag it anywhere; it opens on who wrote to you last (one not read first); a key for it, and a reply key – the chat on who wrote last, the line ready (Settings > Chat, or Key Bindings); kept a month or as long as you like (`/wx w`, `/wx w Name`)
-- **New spell ranks** – put on your action bars for you
-- **Restock at vendors** – runes, powder, candles, seeds, Flash Powder and anything you add, bought up to the max you
-  set, never more (`/wx restock`); rogues: poisons too – bought ready-made where a vendor sells them, else their reagents and made with a click
-- **Liminal Passage** – find someone resting in a town, and go there with the scroll; once there, a thank-you and out of their group by itself;
-  Map on the row of the one in your group: where they are on the world map (`/wx liminal map`)
-- **Move the game's windows** – Character, Talents, the map … where you like; those an NPC opens share one place. Another
-  addon that places a few of them itself keeps those – WatchX moves the rest
-- **Clear view** – the game's extras off: weather, fog, the screen's glow, sun shafts, the camera shaking (raids and
-  battlegrounds too); off again, each as it was
-- **The game's settings follow you** – its combat text, nameplates, camera, auto loot … the same on every PC (with the cloud sync)
+## Your rank
+- **PvP planner**. Your rank gear, what it costs, what you have and how many battlegrounds are left, learned from your
+  own games. It also shows the next step of the weekly Field of Honor quest (`/wx plan`).
+- **The planner bar**. Your rank and the battlegrounds left, on screen.
+- **Killboard**. Kills by you, your guild and friends, ranked.
+- **Your page**. Your kills, deaths, bounties and KOS (`/wx me`).
 
-## Mages
-- **Teleports and portals** – all of them on one button, the Liminal Passage scroll too
-- **Portal seller** – *Sell portals* in the teleports list: hears who wants one, whispers your price, invites; a
-  ledger of every sale, the gold in and out (runes too), your Don't sell to, and what each buyer wrote
-- **Scrolls** – every *Scroll: …* in your bags marked purple; right-click: Comprehend Scroll in one click
-- **Lockboxes** – rogues: right-click a locked box in your bags: Pick Lock in one click
+## With your guild and friends
+- **Kill on sight**. Players and whole guilds, shared with your guild and friends who run WatchX.
+- **WANTED bounties**. Put gold on a player's head. The bounty is claimed by the kill and paid at the mailbox.
+- **On the map**. KOS and WANTED players where they were last seen.
+- **Tell your party, guild or friends**. A line in chat when you spot a stealther, a KOS or a WANTED player.
+- **Your guild on the map**. Members with WatchX as dots on your map and minimap (`/wx guild`).
+- **Who's online**. Your guild and friends with WatchX, and where they are (`/wx online`).
+- **Avoid and Good lists**. A warning when someone you'd rather not play with invites you, and a green [Good] before
+  the chat lines of players you'd gladly group with again (`/wx good Name: note`).
 
-## Guild
-- **Your guild on the map** – members with WatchX as dots on your map and minimap
-- **Who's online** – your guild and friends with WatchX, and where they are
+## Alerts
+- **Phone alerts**. Within a second, with a screenshot, to ntfy or Discord. For an enemy player, a rare, or an attack
+  while you're AFK.
+- **AFK logout warning**. Five minutes before the game logs you out.
+- **Rare scan**. 428 rares to pick from and names of your own, with a target button, respawn timers and spots on the
+  map.
+- **Alert profiles**. Camping, Leveling, PvP and your own.
 
-## Alerts and rare scan
-- **Phone alerts** – within a second, with a screenshot (ntfy or Discord): an enemy, a rare, attacked while AFK
-- **AFK logout warning** – 5 minutes before
-- **Rare scan** – 428 rares, spawn alerts, respawn timers, spots on the map
-- **Alert profiles** – Camping, Leveling, PvP …
+## Leveling and questing
+- **XP bar**. XP an hour and when you'll level, with rested and quest XP.
+- **Quest log by zone**. Your quest count, and each zone's quests and XP, every zone shut until you open it. A ? in
+  the search box shows only the ones ready to hand in, by zone, and who to take each to. Two buttons collapse or expand
+  every zone.
+- **XP boosts**. Rested, XP food, sleeping bag, campfire and Pouch of Violet Dust.
+- **Rebuff icons**. The buffs you're missing, cast with a click. A group buff like Arcane Brilliance counts too.
+- **Buff warnings**. Before an elixir or food buff runs out.
+- **Eating and drinking timer**. Time left, and the health or mana you'll get.
+- **New spell ranks**. Put on your action bars for you.
+- **Ranged mobs marked**. A mark by the name of a mob that shoots or casts from afar (`/wx ranged`).
+- **Journal**. Each dungeon run's time, loot, gold an hour and XP, how many runs you have left this hour, and every
+  copper in and out (`/wx journal`, `/wx gold`).
 
-## Your data
-- **Export / import** – everything as one text, to keep or move to another PC (`/wx export`)
-- **Cloud sync** – your settings and profiles on all your PCs (through the bridge)
+## Everyday
+- **Chat window**. Your whispers, your guild's chat, your group and your friends in one window, like a messenger,
+  quick to open with tabs up top. Your guild's chat sits on top with its tabard, and your party's or raid's under it
+  with a picture of its own. Each name shows as `[60:First Last]`, the level and the whole name in its class colour.
+  The line to write in is lit in the talk's colour while you do, and emoji and Twitch emotes show as pictures. An icon
+  on screen has a red number for new whispers, and the chat opens on who wrote to you last. There's a key for it, and
+  a reply key that opens the chat with the line ready (`/wx w`, `/wx w Name`).
+- **Restock at vendors**. Reagents, poisons and anything you add, bought up to the amount you keep (`/wx restock`).
+- **Move the game's windows**. Character, Talents, the map and more stay where you drag them, and the ones an NPC
+  opens share one place. Another addon that places a few of them itself keeps those, and WatchX moves the rest.
+- **Bags where you put them**. Drag a bag by its title, and it opens there from then on (`/wx bags`).
+- **Gear sets in your bags**. The set's icon on its items, and a vendor asks before you sell one.
+- **Minimap buttons in one**. The other minimap buttons gathered under the WatchX icon (`/wx buttons`).
+- **Clear view**. The game's weather, fog, glow and camera shake switched off.
+- **Liminal Passage**. Find someone resting in a town and go there with the scroll. Once there, a thank-you and out
+  of their group by itself (`/wx liminal map` shows where the one in your group is).
+- **The game's settings follow you**. Combat text, nameplates, camera and more, the same on all your PCs.
+
+## Class helpers
+- **Mages**. Every teleport and portal on one button. The portal seller, *Sell portals* in the teleports list, hears
+  who wants one, whispers your price and keeps a ledger (`/wx sell`).
+- **Scrolls**. Every scroll in your bags is marked purple, and a right-click casts Comprehend Scroll.
+- **Rogues**. Poisons bought ready-made where a vendor sells them, or their reagents bought and made with a click.
+- **Lockboxes**. A right-click on a locked box in your bags casts Pick Lock.
+
+## Make it yours
+- **Setup guide**. Opens on your first login, with a page for each part (`/wx setup`). A new install has everything
+  off, so you only get what you tick.
+- **Settings**. One window with a search box (`/wx`, `/wx find <words>`).
+- **Unlock bars**. Drag anything, size it with the wheel, and it lines up with the rest. On another screen, each frame
+  stays by its own edge, corner or the middle.
+- **Looks**. Gold or silver on black, blue on blue-grey, or Dark with the whole game dark too. It's silver by itself
+  when another addon gives the game the classic look.
+- **Profiles**. One for each character. Copy one, share one or start from scratch.
+- **Export and import**. Everything as one text, to keep or move to another PC (`/wx export`).
+- **Cloud sync**. Your settings and profiles on all your PCs, through the bridge.
+- **Light in a fight**. In a battleground it only redraws what changed. `/wx mem` shows what each part costs.
+- **What's new**. Shown once after each update (`/wx new`).
 
 ## Install
-- **CurseForge app:** search for *WatchX*.
-- **By hand:** download the addon zip from [Releases](https://github.com/nintox/WatchX/releases) and put the
-  `WatchX` folder in `World of Warcraft/_forever_/Interface/AddOns/`.
+- **CurseForge app**. Search for *WatchX*.
+- **By hand**. Download the addon zip from [Releases](https://github.com/nintox/WatchX/releases) and put the `WatchX`
+  folder in `World of Warcraft/_forever_/Interface/AddOns/`.
 
 ## Phone alerts and cloud sync (optional)
-WoW addons can't use the internet, so a small helper (the *bridge*) does it:
+WoW addons can't use the internet, so a small helper called the *bridge* does it for them.
 1. Download **WatchX-Bridge.zip** from [Releases](https://github.com/nintox/WatchX/releases) and unzip it.
-2. Double-click `Install (Mac).command` or `Install (Windows).bat`: 1 phone alerts, 2 cloud sync, 3 both (4 removes it).
-3. In game: `/wx` → *Alerts & scan* → under Phone, paste your ntfy link and/or Discord webhook → *Save & reload* → *Send test*.
+2. Double-click `Install (Mac).command` or `Install (Windows).bat`. Pick 1 for phone alerts, 2 for cloud sync or 3 for
+   both. 4 removes it.
+3. In game, open `/wx` and go to *Alerts & scan*. Under Phone, paste your ntfy link or Discord webhook, then press
+   *Save & reload* and *Send test*.
 
 ## Credits
 - The rare catalogue (`Data/Rares.lua`) is generated from the [Questie](https://github.com/Questie/Questie) database
-  for WoW Forever – thanks to everyone who builds it.
-- The PvP planner's gear list (`Data/PvPGear.lua`: item IDs and prices) was gathered from ForeverDungeonJournal's PvP
-  data (by Exehn).
+  for WoW Forever. Thanks to everyone who builds it.
+- The PvP planner's gear list (`Data/PvPGear.lua`, item IDs and prices) was gathered from ForeverDungeonJournal's PvP
+  data, by Exehn.
 - The bundled fonts (`Media/Fonts`) are under the SIL Open Font License.
-- The chat's emoji (`Media/Emoji`) are from [Twemoji](https://github.com/jdecked/twemoji) – graphics © Twitter, Inc and
+- The chat's emoji (`Media/Emoji`) are from [Twemoji](https://github.com/jdecked/twemoji). Graphics © Twitter, Inc and
   other contributors, licensed under [CC-BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 
 ## Support

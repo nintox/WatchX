@@ -319,7 +319,7 @@ check(ev('W.fit') == 15 and ev('#WatchXWhispers.rows') >= 15, "…more names fit
 # the tabs up on the title's row, beside "Chat" (a row more for the list); how many new after them
 check(ev('select(2, WatchXWhispers.tabRow:GetPoint(1)) == WatchXWhispers.plateText') and ev('select(2, WatchXWhispers.count:GetPoint(1)) == WatchXWhispers.tabRow'),
       "the tabs up beside the title, the new count after them")
-check('"Chat: snappier, the tabs up top"' in ui_source() and "quick to open: tabs up top" in open(os.path.join(ROOT, "README.md"), encoding="utf-8").read(),
+check('"Chat: snappier, the tabs up top"' in ui_source() and "quick to open with tabs up top" in open(os.path.join(ROOT, "README.md"), encoding="utf-8").read(),
       "snappier, the tabs up top: in What's new and the README")
 ex('W.Maximize()')
 check(ev('WatchXWhispers.max') is True and ev('WatchXWhispers:GetWidth()') > 1500 and not ev('WatchXWhispers.grip:IsShown()'),

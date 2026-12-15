@@ -1,6 +1,6 @@
 ## Interface: 16001
 ## Title: WatchX
-## Notes: PvP for WoW Forever: an Enemies list with stealth warnings, Kill on sight, WANTED bounties shared with your guild and friends, class and healer icons on nameplates, instant phone alerts (ntfy / Discord) and a PvP planner for your rank gear. Also your guild on the map, new spell ranks for your bars, a portal seller for mages, a rare scan, XP boosts, buff warnings and an eating & drinking timer. /wx
+## Notes: An all-round PvP addon for WoW Forever. It shows the enemies around you and their cooldowns, shares kill on sight and WANTED bounties with your guild, and gives you a full set of combat bars, a PvP planner for your rank and phone alerts. It also helps with questing, leveling, chat, gear and bags. /wx
 ## Author: Rikerud
 ## Version: 2.52.9
 ## X-Website: https://github.com/nintox/WatchX
