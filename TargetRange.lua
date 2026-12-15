@@ -426,9 +426,19 @@ function ns.RangePlace()
             fr:ClearAllPoints()
             fr:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", x / es, y / es)
             fr:SetWidth((inR - inL + 4 * es) / es)
+            -- kept, by the target frame's own corner: for a target the game hides its bars' place for, the same spot
+            local tl, tt, tes = Get(tf, "GetLeft"), Get(tf, "GetTop"), Get(tf, "GetEffectiveScale")
+            if tl and tt and tes then
+                db().rangeFit = { x / tes - tl, (y - nudge * es) / tes - tt, (inR - inL + 4 * es) / tes }
+            end
         else
             local tl, tt, tr, tes = Get(tf, "GetLeft"), Get(tf, "GetTop"), Get(tf, "GetRight"), Get(tf, "GetEffectiveScale")
-            if tl and tt and tr and tes then
+            local fit = type(db().rangeFit) == "table" and db().rangeFit or nil
+            if fit and tl and tt and tes and tonumber(fit[1]) and tonumber(fit[2]) and tonumber(fit[3]) then
+                fr:ClearAllPoints()
+                fr:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", (tl + fit[1]) * tes / es, ((tt + fit[2]) * tes + nudge * es) / es)
+                fr:SetWidth(fit[3] * tes / es)
+            elseif tl and tt and tr and tes then
                 fr:ClearAllPoints()
                 fr:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", tl * tes / es, tt * tes / es + nudge)
                 fr:SetWidth((tr - tl) * tes / es)

@@ -129,6 +129,17 @@ check(ev('(select(4, WatchXRange:GetPoint(1))) == 101.5 and (select(5, WatchXRan
 check(ev('WatchXRange:GetWidth()') == 197, "as wide as them (as seen): " + str(ev('WatchXRange:GetWidth()')))
 ex('local y0 = select(5, WatchXRange:GetPoint(1)); NS.db.rangeNudge = 6; NS.RangePlace(); NUDGED = select(5, WatchXRange:GetPoint(1)) - y0; NS.db.rangeNudge = nil')
 check(ev('NUDGED') == 6, "higher / lower: +6 px up")
+# a target the game hides its bars' place for (seen: the box as wide as the whole target frame, off to the side):
+# the last good spot, by the target frame's own corner – and it follows the frame if that moves
+ex('TargetFrame.GetLeft = function() return 60 end; TargetFrame.GetTop = function() return 560 end; TargetFrame.GetRight = function() return 420 end; NS.RangePlace(); GOOD = { WatchXRange:GetPoint(1) }; GOODW = WatchXRange:GetWidth()')
+ex('TargetFrame.healthbar.GetTop = function() return nil end; NS.RangePlace()')
+check(ev('(select(4, WatchXRange:GetPoint(1))) == GOOD[4] and (select(5, WatchXRange:GetPoint(1))) == GOOD[5] and WatchXRange:GetWidth() == GOODW'),
+      "its bars' place hidden: the last good spot and width, not the whole target frame (%s, %s)" % (ev('select(4, WatchXRange:GetPoint(1))'), ev('WatchXRange:GetWidth()')))
+ex('TargetFrame.GetLeft = function() return 80 end; NS.RangePlace()')
+check(ev('(select(4, WatchXRange:GetPoint(1))) == GOOD[4] + 20'), "…the target frame moved: it goes with it")
+ex('NS.db.rangeNudge = 6; NS.RangePlace(); NUDGED2 = select(5, WatchXRange:GetPoint(1)) - GOOD[5]; NS.db.rangeNudge = nil')
+check(ev('NUDGED2') == 6, "…higher / lower still counts")
+ex('TargetFrame.healthbar.GetTop = function() return 500 end; TargetFrame.GetLeft, TargetFrame.GetTop, TargetFrame.GetRight = nil, nil, nil; NS.RangePlace()')
 ex('P0 = { WatchXRange:GetPoint(1) }; issecretvalue = function(v) return v == 512.25 end; TargetFrame.healthbar.GetTop = function() return 512.25 end; TargetFrame.GetTop = function() return 512.25 end; RPOK, RPERR = pcall(NS.RangePlace)')
 check(ev('RPOK') and ev('(select(5, WatchXRange:GetPoint(1))) == P0[5]'), "the target frame's place a secret number: no error, left where it was (%s)" % ev('RPERR'))
 ex('issecretvalue = nil; TargetFrame.healthbar.GetTop = function() return 500 end; TargetFrame.GetTop = nil; NS.RangePlace()')
