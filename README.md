@@ -96,7 +96,7 @@ Type `/wx` to open it.
 - **XP bar**. XP an hour and when you'll level, with rested and quest XP.
 - **Quest log by zone**. Your quest count, and each zone's quests and XP, every zone shut until you open it. A ? in
   the search box shows only the ones ready to hand in, by zone, and who to take each to. Two buttons collapse or expand
-  every zone.
+  every zone, and one takes every quest off your tracker.
 - **XP boosts**. Rested, XP food, sleeping bag, campfire and Pouch of Violet Dust.
 - **Rebuff icons**. The buffs you're missing, cast with a click. A group buff like Arcane Brilliance counts too.
 - **Buff warnings**. Before an elixir or food buff runs out.

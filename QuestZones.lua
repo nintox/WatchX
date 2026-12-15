@@ -22,6 +22,7 @@ function Z.ShutOn() return db().questShut ~= false end
 function Z.ReadyOn() return db().questReady ~= false end            -- the "ready ones only" button in the log
 function Z.Only() return Z.ReadyOn() and db().questReadyOnly == true end   -- …pressed: only those
 function Z.FoldOn() return db().questFold ~= false end              -- the collapse all / expand all buttons in the log
+function Z.UntrackOn() return db().questUntrack ~= false end        -- the untrack all button in the log
 
 -- ready to hand in: complete – or one with nothing to do ("Report to …": the game never calls it complete); not failed
 local function Ready(id)
@@ -521,6 +522,62 @@ function Z.FoldAll(shut)
     end
     for k = #list, 1, -1 do if shut then Collapse(list[k]) else Expand(list[k]) end end   -- (from the bottom: the ones above keep their place)
 end
+-- every quest off the tracker (the game's, and Questie's own list when its tracker is the one in use); never in a
+-- fight (after it). How many came off.
+function Z.UntrackAll()
+    if InCombatLockdown() then
+        if not Z.untrackAfter then ns.Print("Your quests are untracked after the fight.") end
+        Z.untrackAfter = true
+        return 0
+    end
+    Z.untrackAfter = nil
+    local C = C_QuestLog
+    if not (C and C.GetNumQuestLogEntries and C.GetInfo) then return 0 end
+    local mods = QuestieLoader and QuestieLoader._modules
+    local qt = mods and mods.QuestieTracker
+    local prof = Questie and Questie.db and Questie.db.profile
+    if not (type(qt) == "table" and prof and prof.trackerEnabled and qt.IsTrackedByQuestie and qt.UntrackQuestId) then qt = nil end
+    local n = 0
+    for i = 1, N(C.GetNumQuestLogEntries()) or 0 do
+        local ok, info = pcall(C.GetInfo, i)
+        local id = ok and type(info) == "table" and not info.isHeader and N(info.questID) or nil
+        if id and id > 0 then
+            local off = false
+            if qt then
+                local okT, on = pcall(qt.IsTrackedByQuestie, id)
+                if okT and on then off = pcall(qt.UntrackQuestId, qt, id) or off end
+            end
+            if C.GetQuestWatchType and C.RemoveQuestWatch then
+                local okW, w = pcall(C.GetQuestWatchType, id)
+                if okW and w ~= nil then off = pcall(C.RemoveQuestWatch, id) or off end
+            end
+            if off then n = n + 1 end
+        end
+    end
+    if not (C.GetQuestWatchType and C.RemoveQuestWatch) and GetNumQuestWatches and GetQuestIndexForWatch and RemoveQuestWatch then
+        for w = (N(GetNumQuestWatches()) or 0), 1, -1 do   -- (an older game: its watches by place in the log)
+            local i = N(GetQuestIndexForWatch(w))
+            if i and pcall(RemoveQuestWatch, i) then n = n + 1 end
+        end
+    end
+    ns.Print(n == 0 and "No quests were tracked." or n == 1 and "1 quest is untracked." or (n .. " quests are untracked."))
+    return n
+end
+-- the game's automatic quest tracking (a quest you make progress on is tracked again): nil when the game has none
+function Z.AutoTrack()
+    local get = C_CVar and C_CVar.GetCVar
+    local ok, v = false, nil
+    if get then ok, v = pcall(get, "autoQuestWatch") end
+    v = ok and Plain(v) or nil
+    if v == nil then return nil end
+    return v ~= "0"
+end
+function Z.SetAutoTrack(on)
+    if Z.AutoTrack() == nil or not (C_CVar and C_CVar.SetCVar) then return end
+    pcall(C_CVar.SetCVar, "autoQuestWatch", on and "1" or "0")
+    ns.Print(on and "Automatic quest tracking is on. A quest you make progress on is tracked again."
+        or "Automatic quest tracking is off. Your quests stay untracked until you track them.")
+end
 function Z.FoldLater()
     if not foldAfter then return end
     local shut = foldAfter == "shut"
@@ -558,7 +615,7 @@ function Z.Tools()
     local sf = QuestScrollFrame
     if type(sf) ~= "table" then return end
     local sb = SearchBox()
-    if not tools and (Z.ReadyOn() or Z.FoldOn()) then
+    if not tools and (Z.ReadyOn() or Z.FoldOn() or Z.UntrackOn()) then
         local dd = type(sf.SettingsDropdown) == "table" and sf.SettingsDropdown or nil
         tools = CreateFrame("Frame", "WatchXQuestTools", sb or sf)
         tools:SetSize(TOOL, TOOL)
@@ -587,6 +644,26 @@ function Z.Tools()
         tools.open.icon = ns.Icon(tools.open, "plus", 12, M, "ARTWORK")
         tools.open.icon:SetPoint("CENTER", 0, 0)
         tools.open:SetScript("OnClick", function() Z.FoldAll(false) end)
+        tools.untrack = ToolButton("WatchXQuestUntrack", "Untrack all", "Click to take every quest off your tracker")
+        tools.untrack.icon = ns.Icon(tools.untrack, "eyeoff", 13, M, "ARTWORK")
+        tools.untrack.icon:SetPoint("CENTER", 0, 0)
+        tools.untrack:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+        tools.untrack:SetScript("OnClick", function(self, mouse)
+            if mouse == "RightButton" then
+                local on = Z.AutoTrack()
+                if on ~= nil then Z.SetAutoTrack(not on) end
+            else Z.UntrackAll() end
+            if self.hot and self:GetScript("OnEnter") then self:GetScript("OnEnter")(self) end
+        end)
+        local tipBase = tools.untrack:GetScript("OnEnter")   -- (and what a right-click does, under it)
+        tools.untrack:SetScript("OnEnter", function(self)
+            tipBase(self)
+            local on = Z.AutoTrack()
+            if on == nil then return end
+            GameTooltip:AddLine(on and "Right-click to turn automatic tracking off" or "Right-click to turn automatic tracking on", 1, 1, 1, true)
+            GameTooltip:AddLine(on and "Automatic tracking is on" or "Automatic tracking is off", 0.6, 0.6, 0.6)
+            GameTooltip:Show()
+        end)
         if sb and sb.HookScript then sb:HookScript("OnTextChanged", function() if panel and panel:IsShown() then panel.top = 0; ns.Safe("quest zones", Z.ReadyPaint) end end) end
         -- (the box's typing and its clear button: left of the buttons, set in Layout below)
         if sb and sb.GetTextInsets then
@@ -600,10 +677,11 @@ function Z.Tools()
         end
     end
     if not tools then return end
-    -- the ones switched on, from the right: expand, collapse, the ?
+    -- the ones switched on, from the right: expand, collapse, the ?, untrack all
     local x = 0
-    for _, b in ipairs({ tools.open, tools.shut, readyBtn }) do
-        local on = (b == readyBtn) and Z.ReadyOn() or (b ~= readyBtn and Z.FoldOn())
+    for _, b in ipairs({ tools.open, tools.shut, readyBtn, tools.untrack }) do
+        local on
+        if b == readyBtn then on = Z.ReadyOn() elseif b == tools.untrack then on = Z.UntrackOn() else on = Z.FoldOn() end
         b:SetShown(on)
         if on then
             b:ClearAllPoints()
@@ -631,11 +709,15 @@ function Z.Tools()
     lv = okL and tonumber(lv)
     if lv and (tools:GetFrameLevel() or 0) <= lv + 4 then
         tools:SetFrameLevel(lv + 10)
-        for _, b in ipairs({ tools.open, tools.shut, readyBtn }) do b:SetFrameLevel(lv + 11) end
+        for _, b in ipairs({ tools.open, tools.shut, readyBtn, tools.untrack }) do b:SetFrameLevel(lv + 11) end
     end
 end
 function Z.SetFold(v)
     db().questFold = v
+    Z.ReadyShow()
+end
+function Z.SetUntrack(v)
+    db().questUntrack = v
     Z.ReadyShow()
 end
 -- the button (and the list over the game's when it's pressed): as the quest log shows
@@ -729,6 +811,7 @@ ev:SetScript("OnEvent", function(_, e, a1, a2)
     elseif e == "PLAYER_REGEN_ENABLED" then
         if afterFight then afterFight = nil; Soon() end
         ns.Safe("quest zones", Z.FoldLater)
+        if Z.untrackAfter then ns.Safe("quest zones", Z.UntrackAll) end
         if pageAfter then
             local id = pageAfter
             pageAfter = nil
