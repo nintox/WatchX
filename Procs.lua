@@ -906,10 +906,55 @@ local function BoxOn(k, on)
     pcall(c.SetAuraGroupEnabled, c, GROUP, on)
     if on then pcall(c.Show, c) else pcall(c.Hide, c) end
 end
+-- in a battleground or arena the game hides your own buffs' time left too, and the pictures hung on it get locked
+-- ("Attempt to access forbidden object" each time they're touched, seen in game: no procs at all there). There the
+-- pictures stay whole, nothing hung on the time left.
+function BOX.PvP()
+    if not IsInInstance then return false end
+    local ok, _, kind = pcall(IsInInstance)
+    kind = ok and Plain(kind) or nil
+    return kind == "pvp" or kind == "arena"
+end
+-- a button's pictures the game has locked all the same: left out of sight, new ones made (whole, no count down for
+-- the rest of the session). True: it had to. Locked again after two new ones: left without (no new frames each look).
+function BOX.Mend(b, g)
+    local face, A = b.wxFace, ns.ProcArt
+    if not (face and face.p) then return false end
+    local d = face.drain
+    if not (A.Locked(face.p.a) or A.Locked(face.p.b) or (d and (A.Locked(d.mL) or A.Locked(d.mR)))) then return false end
+    A.noDrain = true
+    local dim = face.dim or {}
+    local all = { face.p.a, face.p.b, dim.a, dim.b, face.clipL, face.clipR, face.tbar, face.count, face }
+    for i = 1, 9 do
+        local x = all[i]
+        if x and not A.Locked(x) then pcall(x.Hide, x) end
+    end
+    if b.ClearDurationBar then pcall(b.ClearDurationBar, b) end
+    b.wxFace = nil
+    for i = #g.buttons, 1, -1 do if g.buttons[i] == b then table.remove(g.buttons, i) end end
+    b.wxMends = (b.wxMends or 0) + 1
+    if b.wxMends > 2 then b.wxLost = true return true end
+    BOX.ArtButton(b, g)
+    return true
+end
+-- into a battleground or arena: the pictures already hung on the time left taken off it, before a proc comes
+function BOX.Unhook()
+    if not BOX.PvP() then return end
+    for _, g in pairs(BOX.art) do
+        for _, b in ipairs({ unpack(g.buttons or {}) }) do
+            local face = b.wxFace
+            if face and face.drain and Open(b) and not BOX.Mend(b, g) then
+                ns.ProcArt.Drain(face.drain, face.p, nil, false)
+                ns.ProcArt.Shade(face.p, face.dim, false)
+            end
+        end
+    end
+end
 -- the game's proc art in a fight: the game's button for one proc (it shows it while the proc is on), WatchX's
 -- picture for that proc round the spot, the stacks the game writes on it
 function BOX.ArtFace(b, g)
     if not Open(b) then return end
+    if BOX.Mend(b, g) then return end
     local face = b.wxFace
     if not face then return end
     local size = Sizes()
@@ -947,8 +992,9 @@ function BOX.ArtFace(b, g)
         local fill = face.tbar.GetStatusBarTexture and face.tbar:GetStatusBarTexture()
         for _, c in ipairs({ face.clipL, face.clipR }) do c:ClearAllPoints(); c:SetAllPoints(face.tbar) end
         face.drain = face.drain or { L = face.clipL, R = face.clipR }
-        ns.ProcArt.Drain(face.drain, face.p, fill, face.timed)
-        ns.ProcArt.Shade(face.p, face.dim, face.timed and true or false)
+        local drain = face.timed and not BOX.PvP() and true or false
+        ns.ProcArt.Drain(face.drain, face.p, fill, drain)
+        ns.ProcArt.Shade(face.p, face.dim, drain)
     end
     if face.bar and b.SetApplicationBar then
         local ok = pcall(b.SetApplicationBar, b, face.bar, { minApplications = need or (half and 2 or 0), maxApplications = math.max(need or 2, 2) })
@@ -967,7 +1013,7 @@ function BOX.ArtFace(b, g)
     if not g.gamePlays then ns.ProcArt.Pulse(face.p, db().procGlow ~= false) end
 end
 function BOX.ArtButton(b, g)
-    if not Open(b) or b.wxFace then return end
+    if not Open(b) or b.wxFace or b.wxLost then return end
     if g.name then   -- (the game made a frame for it: yours for real – the examples show these first)
         if type(db().procHad) ~= "table" then db().procHad = {} end
         db().procHad[g.name] = time()
@@ -1317,7 +1363,10 @@ ev:SetScript("OnEvent", function(_, e, a1, a2)
         if a1 ~= 13 and a1 ~= 14 and a1 ~= 16 and a1 ~= 17 and a1 ~= 18 then return end
         watch = nil
     end
-    if e == "PLAYER_ENTERING_WORLD" then C_Timer.After(3, function() watch = nil; Soon() end) end
+    if e == "PLAYER_ENTERING_WORLD" then
+        ns.Safe("procs", BOX.Unhook)
+        C_Timer.After(3, function() watch = nil; Soon() end)
+    end
     if e == "PLAYER_REGEN_DISABLED" then Fight(true) elseif e == "PLAYER_REGEN_ENABLED" then Fight(false) end
     if e == "SPELL_ACTIVATION_OVERLAY_GLOW_SHOW" or e == "SPELL_ACTIVATION_OVERLAY_SHOW" then ns.Safe("procs", Glow, a1, true) return end
     if e == "SPELL_ACTIVATION_OVERLAY_GLOW_HIDE" or e == "SPELL_ACTIVATION_OVERLAY_HIDE" then ns.Safe("procs", Glow, a1, false) return end

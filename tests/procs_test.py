@@ -476,6 +476,29 @@ ex('NS.db.procTime = "off"; NS.ProcLayout()')
 check(ev('artg(400670).b.tbar == nil and not %s.p.a.__masks[%s.drain.mL] and not %s.dim.a:IsShown()' % (F, F, F)), "Time left Off: no count down, the whole pictures")
 ex('NS.db.procTime = nil; NS.ProcLayout()')
 check(ev('artg(400670).b.tbar ~= nil'), "…and back")
+# in a battleground the game hides your buffs' time left too, and the pictures hung on it got locked: an error each
+# look, no procs at all there (seen in game, ProcArt.lua:273 from here). There: whole pictures, nothing hung on it.
+ex('oInI = IsInInstance; IsInInstance = function() return true, "pvp" end; fire("PLAYER_ENTERING_WORLD", false, false)')
+check(ev('not %s.p.a.__masks[%s.drain.mL] and not %s.p.b.__masks[%s.drain.mR] and not %s.dim.a:IsShown()' % (F, F, F, F, F)),
+      "into a battleground: the pictures taken off the time left before a proc comes, whole")
+ex('NS.ProcLayout()')
+check(ev('not %s.p.a.__masks[%s.drain.mL] and %s.p.a:GetTexture() == 449489' % (F, F, F)), "…and kept off it there")
+# locked all the same: no error, new pictures in their place, whole
+ex(r"""OLDFACE = artg(400670).b.wxFace; LOCKED = OLDFACE.p.a
+LOCKED.IsForbidden = function() return true end
+for _, m in ipairs({ "SetTexture", "ClearAllPoints", "SetSize", "SetPoint", "Show", "Hide", "SetTexCoord", "SetShown",
+    "AddMaskTexture", "RemoveMaskTexture", "SetParent", "SetAllPoints", "SetAlpha", "SetVertexColor", "IsShown" }) do
+  LOCKED[m] = function() error("Attempt to access forbidden object from code tainted by an AddOn") end
+end
+SAFEERRS = {}; NS.ProcLayout(); fire("UNIT_AURA", "player"); tick(0.3, 0.1)""")
+serrs = list(ev('SAFEERRS').values())
+check(len(serrs) == 0, "a picture the game locked anyway: no error " + (str(serrs[0])[:200] if serrs else ""))
+check(ev('%s ~= OLDFACE and %s.p.a ~= LOCKED and %s.p.a:GetTexture() == 449489 and %s.p.a:IsShown()' % (F, F, F, F)),
+      "…new pictures for it, shown")
+check(ev('not (%s.p.a.__masks and %s.p.a.__masks[%s.drain.mL]) and NS.ProcArt.noDrain == true' % (F, F, F)), "…whole, no count down for the rest of the session")
+check(ev('artg(400670).b.tbar == %s.tbar' % F), "…the game's time left on the new one")
+ex('IsInInstance = oInI; NS.ProcArt.noDrain = nil; fire("PLAYER_ENTERING_WORLD", false, false); NS.ProcLayout()')
+check(ev('%s.p.a.__masks ~= nil and %s.p.a.__masks[%s.drain.mL] ~= nil' % (F, F, F)), "out of it (and a new session's worth): the count down again")
 ex('NS.db.procHad = { ["Missile Barrage"] = 100, ["Fingers of Frost"] = 200 }')
 ex('C_DurationUtil = { CreateDuration = function() return { SetTimeFromStart = function(self, s, d) self.s, self.d = s, d end } end }')
 ex('BUFF[400625] = nil; fire("UNIT_AURA", "player"); tick(0.3, 0.1); NS.ProcsDemo(); tick(1, 0.1)')
