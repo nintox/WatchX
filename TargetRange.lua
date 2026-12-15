@@ -742,7 +742,7 @@ function ns.BuildRangeSettings()
         fs:SetJustifyH("LEFT")
         fs:SetSpacing(4)
         fs:SetText(text)
-        y = y - (fs:GetStringHeight() or 60) - 14
+        y = y - (ns.TextH(fs) or 60) - 14
         return fs
     end
 

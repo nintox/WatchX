@@ -963,7 +963,7 @@ function ns.BuildGuildMapSettings()
         help:ClearAllPoints()
         help:SetPoint("TOPLEFT", page, "TOPLEFT", L + 4, y - h - 44)
         -- as tall as what's on it (the last card ends with the text)
-        page.contentH = -(y - h - 44) + math.max(120, tonumber(help:GetStringHeight()) or 220) + 28
+        page.contentH = -(y - h - 44) + math.max(120, ns.TextH(help) or 220) + 28
         page:SetHeight(page.contentH)
         ns.PageCards(page)
     end

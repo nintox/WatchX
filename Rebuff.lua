@@ -1500,6 +1500,6 @@ function ns.BuildRebuffSettings()
     end
     page:SetScript("OnShow", function() Refresh() end)
     ns.RebuffSettingsRefresh = function() if page:IsShown() then Refresh() end end
-    page.contentH = -y + (help:GetStringHeight() or 60) + 40
+    page.contentH = -y + (ns.TextH(help) or 60) + 40
     ns.AddTab("rebuff", page, true)
 end

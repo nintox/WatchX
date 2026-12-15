@@ -791,7 +791,7 @@ function ns.BuildSwingSettings()
     }, "\n"))
     page:SetScript("OnShow", function() for _, fn in ipairs(refresh) do fn() end; ns.SwingPreview(true) end)
     page:SetScript("OnHide", function() ns.SwingPreview(false) end)
-    page.contentH = -y + (help:GetStringHeight() or 100) + 40
+    page.contentH = -y + (ns.TextH(help) or 100) + 40
     ns.AddTab("swing", page, true)
 end
 

@@ -712,7 +712,7 @@ function ns.BuildRankSettings()
         helpHead:SetPoint("TOPLEFT", page, "TOPLEFT", L, yy)
         help:ClearAllPoints()
         help:SetPoint("TOPLEFT", page, "TOPLEFT", L, yy - 22)
-        page.contentH = -yy + 22 + math.max(170, tonumber(help:GetStringHeight()) or 0) + 24
+        page.contentH = -yy + 22 + math.max(170, ns.TextH(help) or 0) + 24
         if page:GetHeight() < page.contentH then page:SetHeight(page.contentH) end   -- (grown: it scrolls that far now)
         if ns.PageCards then ns.PageCards(page) end   -- (the list grew or shrank: the cards with it)
     end

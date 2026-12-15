@@ -1732,7 +1732,7 @@ function ns.BuildFlowSettings()
     key:SetText("|cffff4040-213 a hit on you|r   |cffff1414-480 a crit|r   |cff4dff66+640 a heal on you|r   |cff8cccffDodge|r\n"
         .. "|cffffffff482 your hit|r   |cffffd126 1 206! your crit|r   |cffff8019fire|r |cff73ccfffrost|r |cffb873ffshadow|r |cff66ff59nature|r   |cff99ff8c+410 your heal|r   |cff9e9e9eResist|r\n"
         .. "|cffb88cffXP|r   |cff66adffreputation|r   |cffff8c33honor|r   |cffffd94dmoney|r   |cff66d9ffskill|r   loot in its quality's colour")
-    y = y - 6 - math.max(56, key:GetStringHeight() or 0) - 14
+    y = y - 6 - math.max(56, ns.TextH(key) or 0) - 14
     local note = page:CreateFontString(nil, "OVERLAY")
     note:SetFontObject(ns.FontObj("GameFontDisableSmall"))
     note.wxFont = true
@@ -1741,7 +1741,7 @@ function ns.BuildFlowSettings()
     note:SetJustifyH("LEFT")
     note:SetText("WoW Forever gives addons no combat log. What you see comes from what the game reports about you and your target, "
         .. "plus the chat's loot, reputation, honor and skill lines. In a fight the game may hide the numbers from addons, but they still show.")
-    y = y - math.max(44, note:GetStringHeight() or 0) - 10
+    y = y - math.max(44, ns.TextH(note) or 0) - 10
     -- the fight's other words on screen – their own switches, with combat text on or off (once on the PvP pages)
     heading("IN A FIGHT  |cff999999(on screen, with combat text on or off)|r")
     local function own(lab, hint, key, def, after)   -- (a switch with its own normal: on, or off)

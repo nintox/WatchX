@@ -1322,7 +1322,7 @@ function ns.BuildShieldSettings()
     }, "\n"))
     page:SetScript("OnShow", function() for _, fn in ipairs(refresh) do fn() end; ns.ShieldPreview(true) end)
     page:SetScript("OnHide", function() ns.ShieldPreview(false) end)
-    page.contentH = -y + (help:GetStringHeight() or 100) + 40
+    page.contentH = -y + (ns.TextH(help) or 100) + 40
     ns.AddTab("shield", page, true)
 end
 function ns.ShieldMove(on)

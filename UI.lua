@@ -188,6 +188,13 @@ do
         if fs.SetShadowOffset then fs:SetShadowOffset(0, 0) end
     end
     ns.ModernText = Text
+    -- how tall a text is as it will show: in our font, not the game's narrower one it may have been made with (a page
+    -- is laid out before it's first shown, and our font then wraps it onto more lines than were made room for)
+    function ns.TextH(fs)
+        if not (fs and fs.GetStringHeight) then return nil end
+        Text(fs)
+        return tonumber(fs:GetStringHeight())
+    end
     -- an edit box made from the game's template: its three pieces hidden, a field in the look under it
     local function Field(e)
         if e.wxField then return end
@@ -1011,6 +1018,52 @@ function ns.SectionHead(page, x, y, text, w)
     function h:Hide() hide(self); if self.card then self.card:Hide() end end
     function h:SetShown(v) setShown(self, v); if self.card then self.card:SetShown(v and true or false) end end
     return h
+end
+-- Lines of help on a page or a card, each its own text: one that starts with a dot wraps in under its own words, not
+-- back under the dot, the others as they are, "" a small gap. In our font from the start, so measured as they show.
+-- The old gold words in the look's accent, the greys in muted. Again on the same box (the first return): its texts
+-- reused, the ones not needed hidden. Returns the box and how tall the lines are.
+function ns.HelpLines(box, parent, x, y, w, lines, fontName)
+    box = box or { fs = {}, dots = {} }
+    local font, m = ns.FontObj(fontName or "GameFontHighlight"), ns.C.muted
+    for i = 1, #box.fs do box.fs[i]:Hide(); box.dots[i]:Hide() end
+    local top, n = y, 0
+    for _, l in ipairs(lines or {}) do
+        l = tostring(l or "")
+        if l == "" then
+            y = y - 6
+        else
+            n = n + 1
+            local fs, dot = box.fs[n], box.dots[n]
+            if not fs then
+                fs = parent:CreateFontString(nil, "OVERLAY")
+                fs:SetFontObject(font); fs.wxFont = true
+                fs:SetJustifyH("LEFT"); fs:SetWordWrap(true); fs:SetSpacing(3)
+                dot = parent:CreateFontString(nil, "OVERLAY")
+                dot:SetFontObject(font); dot.wxFont = true
+                dot:SetText("•"); dot:SetTextColor(m[1], m[2], m[3])
+                box.fs[n], box.dots[n] = fs, dot
+            end
+            l = l:gsub("|cffffd100", ns.AccentCode()):gsub("|cffaaaaaa", "|cffa0a0a0"):gsub("|cff808080", "|cffa0a0a0")
+            local body = l:match("^|c%x%x%x%x%x%x%x%x•|r%s*(.*)$") or l:match("^•%s*(.*)$")
+            fs:ClearAllPoints(); dot:ClearAllPoints()
+            if body then
+                dot:SetPoint("TOPLEFT", parent, "TOPLEFT", x, y)
+                dot:Show()
+                fs:SetPoint("TOPLEFT", parent, "TOPLEFT", x + 14, y)
+                fs:SetWidth(w - 14)
+                fs:SetText(body)
+            else
+                fs:SetPoint("TOPLEFT", parent, "TOPLEFT", x, y)
+                fs:SetWidth(w)
+                fs:SetText(l)
+            end
+            fs:Show()
+            y = y - (tonumber(fs:GetStringHeight()) or 14) - 5
+        end
+    end
+    box.h = top - y
+    return box, box.h
 end
 -- A page's cards: one under each heading's settings, from just under it down to the next heading shown (the last:
 -- the page's end). Read from where the headings are now, each time the page is shown – a page that moves its rows
@@ -6076,7 +6129,7 @@ function ns.BuildNearbySettings()
         fs:SetJustifyH("LEFT")
         fs:SetText((text:gsub("|cffffd100", ns.AccentCode())))   -- (the old gold: the look's accent)
         -- (wrapped onto more lines: what comes after it that much lower – it isn't written over)
-        local h = tonumber(fs:GetStringHeight()) or 12
+        local h = ns.TextH(fs) or 12
         if h > 14 then y = y - (h - 12) end
         return fs
     end
@@ -6322,12 +6375,7 @@ function ns.BuildNearbySettings()
     y = y - 24
 
     heading("HOW IT WORKS")
-    local help = o:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-    help:SetPoint("TOPLEFT", o, "TOPLEFT", L, y)
-    help:SetWidth(W)
-    help:SetJustifyH("LEFT")
-    help:SetSpacing(4)
-    help:SetText((table.concat({
+    local _, helpH = ns.HelpLines(nil, o, L, y, W, {
         "|cffaaaaaa•|r  Every enemy player seen on a nameplate, as your target or under your mouse is listed, newest first.",
         "|cffaaaaaa•|r  A bright row was seen in the last 30 seconds. A faded row was seen a few minutes ago.",
         "|cffaaaaaa•|r  |cffffd100Click a row|r to target that player. A red |cffff5050> you|r means they have you targeted.",
@@ -6338,8 +6386,8 @@ function ns.BuildNearbySettings()
         "|cffaaaaaa•|r  |cffffd100The Enemies window|r keeps everyone you've met, with kills, deaths, when you last saw them and notes.",
         "|cffaaaaaa•|r  Nothing goes to your phone. For that, turn on Alert on any enemy player (Alerts & scan).",
         "|cffa0a0a0/wx enemies on, /wx enemies off or /wx enemies test|r",
-    }, "\n"):gsub("|cffffd100", ns.AccentCode()):gsub("|cffaaaaaa", "|cffa0a0a0")))   -- (the old gold: the look's accent)
-    y = y - (help:GetStringHeight() or 200) - 12
+    })
+    y = y - helpH - 12
 
     -- ===== Nameplates
     NewSub("plates", "WatchXPlateOptions", "Nameplates", "Icons on players' nameplates. Works without the Enemies list")
@@ -6479,7 +6527,7 @@ function ns.BuildNearbySettings()
     y = y - 4
     potionList = note("")
     potionList:SetText("|cffc8ced5Potions it knows:|r " .. ns.PotionListText())
-    y = y - (potionList:GetStringHeight() or 40) - 60   -- (room for a few of yours)
+    y = y - (ns.TextH(potionList) or 40) - 60   -- (room for a few of yours)
 
     -- ===== Combo points (Your class): one page for them – on your target's nameplate and with your health & power
     NewSub("combo", "WatchXComboOptions", "Combo points", "For rogues and druids, on your target's nameplate or by your bars")
@@ -9568,12 +9616,7 @@ local function BuildHelp()
             blk.line:SetColorTexture(ns.C.line[1], ns.C.line[2], ns.C.line[3], 1)
             blk.line:SetHeight(1)
         end
-        blk.body = child:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-        blk.body:SetWidth(CW - 4)
-        blk.body:SetJustifyH("LEFT")
-        blk.body:SetSpacing(4)
-        -- (the guide's gold words in the look's accent, its greys in muted: the look is known by now)
-        blk.body:SetText((table.concat(sec[2], "\n"):gsub(Y, ns.AccentCode()):gsub(G, "|cffa0a0a0")))
+        blk.lines = sec[2]   -- (its lines: ns.HelpLines as it's laid out, the look known by then)
         blocks[#blocks + 1] = blk
     end
     local foot = child:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
@@ -9588,20 +9631,20 @@ local function BuildHelp()
                 y = y - 14
                 blk.head:ClearAllPoints()
                 blk.head:SetPoint("TOPLEFT", child, "TOPLEFT", 0, y)
-                y = y - ((blk.head:GetStringHeight() or 14) + 4)
+                y = y - ((ns.TextH(blk.head) or 14) + 4)
                 blk.line:ClearAllPoints()
                 blk.line:SetPoint("TOPLEFT", child, "TOPLEFT", 0, y)
                 blk.line:SetPoint("TOPRIGHT", child, "TOPLEFT", CW, y)
                 y = y - 8
             end
-            blk.body:ClearAllPoints()
-            blk.body:SetPoint("TOPLEFT", child, "TOPLEFT", 2, y)
-            y = y - (blk.body:GetStringHeight() or 20)
+            local h
+            blk.box, h = ns.HelpLines(blk.box, child, 2, y, CW - 4, blk.lines)
+            y = y - h
         end
         y = y - 20
         foot:ClearAllPoints()
         foot:SetPoint("TOPLEFT", child, "TOPLEFT", 2, y)
-        y = y - (foot:GetStringHeight() or 30)
+        y = y - (ns.TextH(foot) or 30)
         child:SetHeight(-y + 10)
     end
     f:SetScript("OnShow", Layout)
@@ -11270,15 +11313,8 @@ function ns.BuildLevelSettings()
     end
     -- a card of help text: the old gold words in the look's accent, the greys in muted
     local function helpText(lines)
-        local fs = page:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-        fs:SetPoint("TOPLEFT", page, "TOPLEFT", L, y - 2)
-        fs:SetWidth(W - 16)
-        fs:SetJustifyH("LEFT")
-        fs:SetSpacing(4)
-        fs:SetText((table.concat(lines, "\n"):gsub("|cffffd100", ns.AccentCode()):gsub("|cffaaaaaa", "|cffa0a0a0")
-            :gsub("|cff808080", "|cffa0a0a0")))
-        y = y - (tonumber(fs:GetStringHeight()) or 200) - 14
-        return fs
+        local _, h = ns.HelpLines(nil, page, L, y - 2, W - 16, lines)
+        y = y - h - 14
     end
     heading("ICONS")
     check("XP boost icons", "Icons for rested, XP food, the sleeping bag and your camp, below level " .. ns.MaxLevel(),
@@ -11604,7 +11640,7 @@ function ns.BuildBuffSettings()
     page:SetScript("OnShow", function() Refresh() end)
     page:SetScript("OnHide", function() if pick then pick:Hide() end end)
     buffPage = page
-    page.contentH = -y + (help:GetStringHeight() or 120) + 40
+    page.contentH = -y + (ns.TextH(help) or 120) + 40
     ns.AddTab("buffs", page, true)
 end
 end

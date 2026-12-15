@@ -9,6 +9,10 @@ local CloseX, FlatButton, IC_PATH, TH, Window = K.CloseX, K.Button, K.IC_PATH, K
 local db = function() return ns.db end
 
 local NEWS = {   -- newest first
+    { v = "2.52.10", items = {
+        { "Fixes", "Help text on the settings pages, in the setup guide and in How it works fits in its box again. A line that wraps now starts under its own words, not under the dot. Before, the text was measured in the game's narrower font, so it could run out of its box.",
+          "Interface\\Icons\\INV_Misc_Wrench_01", function() if ns.OpenWindow then ns.OpenWindow("enemies") end end },
+    } },
     { v = "2.52.9", items = {
         { "Your layout on another screen", "Play with the same settings on a laptop, or with another UI scale, and every frame stays by its own part of the screen. One you put in a corner or by an edge stays there, and one in the middle stays in the middle. Before, everything was kept by the middle, so frames near an edge moved in or off the screen. The game windows WatchX moves, the alert and the rebuff icons do the same.",
           "Interface\\Icons\\INV_Misc_Spyglass_03", function() if ns.StartMove then ns.StartMove() end end },

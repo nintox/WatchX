@@ -428,11 +428,7 @@ local function Build()
     wz.howTitle:SetPoint("TOPLEFT", 10, -8)
     wz.howTitle:SetText("HOW TO")
     wz.howTitle:SetTextColor(TH.head[1], TH.head[2], TH.head[3])
-    wz.how = wz.howBox:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    wz.how:SetPoint("TOPLEFT", 10, -26)
-    wz.how:SetWidth(IMG_W - 16)
-    wz.how:SetJustifyH("LEFT")
-    wz.how:SetSpacing(4)
+    -- (how to use it: its lines on the card, each set with ns.HelpLines as the page shows)
     -- what it is, and the ticks
     wz.title = wz:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
     ns.TitleFont(wz.title, 19)
@@ -533,9 +529,9 @@ function ns.ShowWizardPage()
     local how, A = {}, ns.C.accent
     local a = ("|cff%02x%02x%02x"):format(A[1] * 255, A[2] * 255, A[3] * 255)   -- (what to click or type: the look's accent)
     for _, l in ipairs(p.how or {}) do how[#how + 1] = "|cffaaaaaa•|r  " .. l:gsub("|cffffd100", a) end
-    wz.how:SetText(table.concat(how, "\n"))
+    wz.howLines = ns.HelpLines(wz.howLines, wz.howBox, 10, -26, IMG_W - 16, how, "GameFontHighlightSmall")
     -- the ticks under the text
-    local th = wz.text:GetStringHeight() or 60
+    local th = ns.TextH(wz.text) or 60
     local y = -52 - 26 - th - 18
     local ticks = {}   -- (one for a class only: not for the others)
     for _, spec in ipairs(p.ticks or {}) do if not spec[5] or spec[5]() then ticks[#ticks + 1] = spec end end

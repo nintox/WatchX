@@ -1745,7 +1745,7 @@ function ns.BuildSellSettings()
         yy = yy - 22
         help:ClearAllPoints()
         help:SetPoint("TOPLEFT", page, "TOPLEFT", L, yy)
-        page.contentH = -yy + 22 + math.max(230, tonumber(help:GetStringHeight()) or 0) + 24
+        page.contentH = -yy + 22 + math.max(230, ns.TextH(help) or 0) + 24
         if page:GetHeight() < page.contentH then page:SetHeight(page.contentH) end   -- (grown: it scrolls that far now)
         if ns.PageCards then ns.PageCards(page) end   -- (the lists grew or shrank: the cards with them)
     end

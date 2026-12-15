@@ -1417,6 +1417,6 @@ function ns.BuildResourceSettings()
         ns.RefreshResources()
     end)
     page:SetScript("OnHide", function() R.preview = nil; ns.RefreshResources() end)
-    page.contentH = -y + (help:GetStringHeight() or 130) + 40
+    page.contentH = -y + (ns.TextH(help) or 130) + 40
     ns.AddTab("resources", page, true)
 end

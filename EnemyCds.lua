@@ -806,7 +806,7 @@ function ns.BuildEnemyCdsSettings()
         .. A .. "A debuff on you or your group|r, when the game says who cast it.\n"
         .. "|cff999999The PvP trinket shows by the Immune buff it gives. WatchX can't see a Kick on someone else or Blink, as they leave no mark. "
         .. "Times are without talents. /wx cards shows what was seen and how.|r")
-    y = y - math.max(110, note:GetStringHeight() or 0) - 14
+    y = y - math.max(110, ns.TextH(note) or 0) - 14
     page.contentH = -y + 20
     function ns.RefreshEnemyCdsPage()
         if not page:IsShown() then return end
