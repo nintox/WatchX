@@ -24,7 +24,15 @@ C_SpellBook = { GetNumSpellBookSkillLines = function() return 1 end,
   GetSpellBookSkillLineInfo = function() return { itemIndexOffset = 0, numSpellBookItems = #BOOK } end,
   GetSpellBookItemInfo = function(i) return BOOK[i] end }
 SCD = {}
-C_Spell.GetSpellCooldown = function(id) local c = SCD[id] if c then return { startTime = c[1], duration = c[2] } end return { startTime = 0, duration = 0 } end
+C_Spell.GetSpellCooldown = function(id)
+  if HIDE then   -- (a fight: the game hides start and length, says only whether one runs and whether it's the global one)
+    local h = HIDE[id] or { false }
+    local st, d = 4242.125, 120.0625; SECRET[st] = true; SECRET[d] = true
+    return { startTime = st, duration = d, isActive = h[1], isOnGCD = h[2] }
+  end
+  local c = SCD[id] if c then return { startTime = c[1], duration = c[2] } end return { startTime = 0, duration = 0 } end
+C_Spell.GetSpellCooldownDuration = function(id, noGCD) return { spell = id, noGCD = noGCD } end
+function GetSpellBaseCooldown(id) if id == 20577 then return 120000, 0 end return 0, 0 end
 C_Spell.GetSpellDescription = function(id) if id == 7744 then return "Removes any Charm, Fear and Sleep effect." end return "" end
 function IsShiftKeyDown() return SHIFT == true end
 '''
@@ -58,6 +66,28 @@ ex('WatchXRacial1:GetScript("OnLeave")(WatchXRacial1)')
 ex('NS.db.gearTips = "off"; WatchXGearTip:Hide(); WatchXRacial1:GetScript("OnEnter")(WatchXRacial1)')
 check(not ev('WatchXGearTip:IsShown()'), "…tooltips off: none")
 ex('NS.db.gearTips = nil')
+# in a fight (the game hides the cooldown's start and length): its sweep from the game's own timer, its time left kept
+check(ev('(NS.Gear.raceFull or {})["Will of the Forsaken"]') == 120, "its cooldown's length, as seen out of a fight")
+ex('WOTF_END = WatchXRacial1.cdEnd; COMBAT = true; HIDE = { [7744] = { true, true }, [20577] = { true, true }, [28730] = { true, true } }')
+ex('tick(5); fire("SPELL_UPDATE_COOLDOWN"); tick(0.1, 0.1)')
+check(ev('WatchXRacial1.cdEnd == WOTF_END') and ev('WatchXRacial1.cd:IsShown()'),
+      "a fight, another spell cast: the one already counting keeps its time, not wiped")
+check(ev('WatchXRacial1.cd.__cdObj ~= nil and WatchXRacial1.cd.__cdObj.spell == 7744 and WatchXRacial1.cd.__cdObj.noGCD == true'),
+      "…its sweep from the game's own timer, the global cooldown left out")
+check(ev('WatchXRacial2.cdEnd == nil') and ev('WatchXRacial3.cdEnd == nil'), "…only the global cooldown on the others: no time on them")
+# used in the fight: its time from that moment, its length the spell's own (never seen out of a fight)
+ex('HIDE[20577] = { true, false }; fire("SPELL_UPDATE_COOLDOWN"); tick(0.1, 0.1)')
+left = ev('WatchXRacial2.cdEnd and (WatchXRacial2.cdEnd - GetTime()) or 0')
+check(119 < left <= 120, "a racial used in the fight: its cooldown on it, counting from then (%s s left)" % left)
+check(ev('WatchXRacial2.cd:IsShown() and WatchXRacial2.cd.__cdObj ~= nil and WatchXRacial2.cd.__cdObj.spell == 20577'), "…its sweep too")
+ex('tick(30); fire("SPELL_UPDATE_COOLDOWN"); tick(0.1, 0.1)')
+left2 = ev('WatchXRacial2.cdEnd and (WatchXRacial2.cdEnd - GetTime()) or 0')
+check(89 < left2 <= 90, "…the game says so again later: its time kept, not started over (%s s left)" % left2)
+# the cooldown over (the game says none runs): none on it
+ex('HIDE[20577] = { false }; fire("SPELL_UPDATE_COOLDOWN"); tick(0.1, 0.1)')
+check(ev('WatchXRacial2.cdEnd == nil') and not ev('WatchXRacial2.cd:IsShown()'), "none running any more: none on it")
+ex('HIDE = nil; COMBAT = false; SCD = {}; fire("SPELL_UPDATE_COOLDOWN"); tick(0.1, 0.1)')
+check(ev('WatchXRacial1.cdEnd == nil'), "out of the fight: as the game says again")
 # Shift-right-click: its settings
 ex('SHIFT = true; WatchXRacial2:GetScript("OnClick")(WatchXRacial2, "RightButton", false); SHIFT = false')
 check(ev('NS.SettingsShown()') == "gear", "Shift-right-click: Settings > Gear & trinkets")

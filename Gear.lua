@@ -1321,6 +1321,10 @@ G.CdTick = CdTick   -- (tests)
 local function SetCd(b, s, d)
     if s and d and s > 0 and d > 1.5 then b.cd:SetCooldown(s, d); b.cd:Show(); b.cdEnd = s + d
     else b.cd:Hide(); b.cdEnd = nil end
+    G.CdRun(b)
+end
+-- its time left on it, counted down each second while any button has one
+function G.CdRun(b)
     if b.cdEnd then cdBtns[b] = true end
     CdText(b)
     if next(cdBtns) and not cdTicker and C_Timer and C_Timer.NewTicker then
@@ -2090,17 +2094,47 @@ function G.SpellIcon(id)
     if id and S and S.GetSpellTexture then local ok, t = pcall(S.GetSpellTexture, id) if ok and Plain(t) then return Plain(t) end end
     if id and GetSpellTexture then local ok, t = pcall(GetSpellTexture, id) if ok and Plain(t) then return Plain(t) end end
 end
--- its cooldown: start, duration (the global one is too short to show)
+-- its cooldown: start, duration (the global one is too short to show). In a fight the game hides those: then
+-- nil, nil and what it does say (whether one runs, whether that's only the global one)
 function G.SpellCd(id, name)
     local S = C_Spell
     if S and S.GetSpellCooldown then
         local ok, c = pcall(S.GetSpellCooldown, id or name)
-        if ok and type(c) == "table" then return tonumber(Plain(c.startTime)), tonumber(Plain(c.duration)) end
+        if ok and type(c) == "table" then
+            local st, d = tonumber(Plain(c.startTime)), tonumber(Plain(c.duration))
+            if st and d then return st, d end
+            return nil, nil, c
+        end
     end
     if GetSpellCooldown then
         local ok, st, d = pcall(GetSpellCooldown, name or id)
         if ok then return tonumber(Plain(st)), tonumber(Plain(d)) end
     end
+end
+-- In a fight the game hides a spell's cooldown (its start and length), so a racial used there showed none. Its sweep
+-- from the game's own timer then (the global cooldown left out), and its time left from the moment it began (the game
+-- says so right then: not only the global one) and its length (seen out of a fight, else the spell's own). One already
+-- counting keeps its time. None running: none shown.
+G.raceFull = {}   -- (a racial's cooldown, as last seen out of a fight)
+function G.BaseCd(id)
+    local f = GetSpellBaseCooldown or (C_Spell and C_Spell.GetSpellBaseCooldown)
+    if not (id and f) then return nil end
+    local ok, ms = pcall(f, id)
+    ms = ok and tonumber(Plain(ms))
+    return ms and ms > 0 and ms / 1000 or nil
+end
+function G.HiddenCd(b, r, c)
+    if c.isActive == false then return SetCd(b) end
+    local S = C_Spell
+    local ok, o = false, nil
+    if r[2] and S and S.GetSpellCooldownDuration then ok, o = pcall(S.GetSpellCooldownDuration, r[2], true) end
+    if ok and o and b.cd.SetCooldownFromDurationObject and pcall(b.cd.SetCooldownFromDurationObject, b.cd, o, true) then b.cd:Show() end
+    local now = GetTime()
+    if not (b.cdEnd and b.cdEnd > now) and c.isActive == true and c.isOnGCD == false then
+        local full = G.raceFull[r[1]] or G.BaseCd(r[2])
+        b.cdEnd = full and full > 1.5 and now + full or nil
+    end
+    G.CdRun(b)
 end
 function G.BuildRace()
     if G.raceBar then return G.raceBar end
@@ -2153,7 +2187,14 @@ function G.PaintRace()
             b.icon:SetTexture(r and (r[3] or G.SpellIcon(r[2])) or "Interface\\Icons\\INV_Misc_QuestionMark")
             b.icon:SetDesaturated(false)
             b.tag:SetText(""); b.badge:SetText(""); b.wait:Hide()
-            if r then SetCd(b, G.SpellCd(r[2], r[1])) else SetCd(b) end
+            if r then
+                local st, d, hidden = G.SpellCd(r[2], r[1])
+                if hidden then G.HiddenCd(b, r, hidden)
+                else
+                    if st and d and d > 1.5 then G.raceFull[r[1]] = d end
+                    SetCd(b, st, d)
+                end
+            else SetCd(b) end
         end
     end
 end
