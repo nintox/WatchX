@@ -2195,6 +2195,8 @@ do
         { group = "GUILD & CHAT" },
         { "guildmap", "Guild on the map", icon = "INV_Misc_Map_01", on = function() return D().guildMap ~= false end,
           tip = "Guild members with WatchX as dots on your map, and you on theirs" },
+        { "auto", "Auto accept", icon = "Spell_Holy_Resurrection", on = function() return ns.Auto ~= nil and ns.Auto.Any() end,
+          tip = "Invites from friends and guild, summons and resurrection without a click" },
         { "whispers", "Chat", icon = "INV_Letter_15", on = function() return D().whispersOn ~= false end,
           tip = "Your whispers, guild chat and friends in one window" },
     }
@@ -2351,7 +2353,7 @@ do
         local ICON = { main = "eye", alerts = "scan", enemies = "users", plates = "plate", enemycds = "clock", kos = "cross",
             planner = "clip", avoid = "ban", bg = "flag", resources = "heart", castbar = "zap", swing = "sword", shield = "shield",
             range = "target", flow = "up", gear = "shirt", combo = "dots", procs = "spark", sell = "portal", restock = "bag",
-            level = "trend", buffs = "bell", rebuff = "refresh", ranks = "layers", journal = "book", guildmap = "map", whispers = "msg" }
+            level = "trend", buffs = "bell", rebuff = "refresh", ranks = "layers", journal = "book", guildmap = "map", auto = "check", whispers = "msg" }
         local nav = CreateFrame("Frame", nil, win)
         win.nav, win.line = nav, line
         nav:SetPoint("TOPLEFT", win, "TOPLEFT", 1, -51)
@@ -3067,6 +3069,9 @@ local function BuildSettings()
     module("Guild on the map", "Guild members with WatchX as dots on your map, and you on theirs",
         function() return db().guildMap ~= false end, function(v) if ns.SetGuildMap then ns.SetGuildMap(v) else db().guildMap = v end end,
         function() ns.OpenWindow("guildmap") end)
+    module("Auto accept", "Invites from friends and guild, summons and resurrection, without a click",
+        function() return ns.Auto ~= nil and ns.Auto.Any() end, function(v) if ns.Auto then ns.Auto.SetAll(v) end end,
+        function() ns.OpenWindow("auto") end)
     module("Chat window", "Your whispers, guild chat and friends in one window",
         function() return db().whispersOn ~= false end,
         function(v) db().whispersOn = v; if not v and WatchXWhispers then WatchXWhispers:Hide() end; if ns.Whispers then ns.Whispers.RefreshButton() end end,
@@ -3479,6 +3484,7 @@ local function BuildSettings()
     if ns.BuildRestockSettings then ns.BuildRestockSettings() end
     if ns.BuildJournalSettings then ns.BuildJournalSettings() end
     if ns.BuildWhispersSettings then ns.BuildWhispersSettings() end
+    if ns.BuildAutoSettings then ns.BuildAutoSettings() end
 end
 
 -- ---------------------------------------------------------------- rare catalogue

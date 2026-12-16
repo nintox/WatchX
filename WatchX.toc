@@ -71,3 +71,4 @@ ActionRange.lua
 BagSets.lua
 Journal.lua
 Whispers.lua
+AutoAccept.lua

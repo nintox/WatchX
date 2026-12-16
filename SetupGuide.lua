@@ -32,7 +32,8 @@ local AT = { ["The Enemies list"] = "Enemies list", ["Warning cards"] = "Enemies
     ["KOS, bounties and the Killboard"] = "KOS & bounties", ["Battlegrounds"] = "Battlegrounds", ["The map"] = "Guild on the map",
     ["Your bars"] = "WatchX", ["Health & power"] = "Health & power", ["Combat text"] = "Combat text",
     ["Your class"] = "Procs & cooldowns", ["Leveling and more"] = "WatchX",
-    ["Teleports and portals"] = "WatchX", ["Rare scan and phone alerts"] = "Alerts & scan", ["All set"] = "WatchX" }
+    ["Teleports and portals"] = "WatchX", ["Rare scan and phone alerts"] = "Alerts & scan",
+    ["Invites, summons and res"] = "Auto accept", ["All set"] = "WatchX" }
 local PAGES = {
     { title = "Welcome to WatchX", logo = true,
       text = "An all-round PvP addon for World of Warcraft: Forever.\n\nWatchX keeps an eye on the players around you, warns you about the ones that matter (kill on sight, bounties, stealth) and shares what you see with your guild and friends.\n\nThis guide takes a minute. Each page covers one part of WatchX, with a picture and ticks to switch things on or off. On a new install everything starts off, so you only get what you tick. You can change all of it later in the settings.",
@@ -359,6 +360,22 @@ local PAGES = {
             function(v) db().attackAlert = v end),
         Tick("AFK logout warning", "A phone alert 5 minutes before the game logs you out", function() return db().afkWarn == true end,
             function(v) db().afkWarn = v end) } },
+    { title = "Invites, summons and res",
+      text = "WatchX can take a group invite from your friends and guild for you, and invite a friend or guildmate who whispers inv. Summons and resurrection can go without a click too. Each one is off until you tick it.",
+      how = { "|cffffd100Settings > Auto accept|r has your own word in place of inv",
+              "|cffffd100Settings > Auto accept|r also says if a res in a fight or a battleground is taken",
+              "An invite that could drop a queue, a battleground queue too, is left to you",
+              "No one on your Avoid list is invited, and their invites are never taken",
+              "Each invite, summon and res WatchX takes is said in the chat" },
+      ticks = {
+        Tick("Accept invites", "From your friends and guild, unless you're in a queue",
+            function() return db().autoInvite == true end, function(v) db().autoInvite = v end),
+        Tick("Invite on a word", "Friends and guildmates who whisper inv get an invite",
+            function() return db().autoInvWord == true end, function(v) db().autoInvWord = v end),
+        Tick("Accept summons", "At once, or as soon as a fight is over",
+            function() return db().autoSummon == true end, function(v) db().autoSummon = v end),
+        Tick("Accept resurrection", "As soon as the game lets you take it",
+            function() return db().autoRes == true end, function(v) db().autoRes = v end) } },
     { title = "All set", logo = true,
       text = "WatchX is ready. You can change all of this later. Each part has its own page in the settings, and the first page switches whole parts on or off.",
       how = { "|cffffd100/wx|r opens the settings, which are also under Esc > Options > AddOns > WatchX",

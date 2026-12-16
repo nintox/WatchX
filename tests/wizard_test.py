@@ -15,7 +15,7 @@ ex('fire("PLAYER_ENTERING_WORLD"); tick(5, 0.5)')
 check(ev('WatchXWizard ~= nil and WatchXWizard:IsShown()'), "the first start: the setup guide opens by itself")
 check(ev('WatchXWizard.title:GetText()') == "Welcome to WatchX" and ev('WatchXWizard.next:GetText()') == "Start", "page 1: welcome, Start")
 titles = []
-for i in range(14):
+for i in range(20):
     titles.append(str(ev('WatchXWizard.title:GetText()')))
     if ev('WatchXWizard.next:GetText()') == "Done": break
     ex('WatchXWizard.next:GetScript("OnClick")(WatchXWizard.next)')

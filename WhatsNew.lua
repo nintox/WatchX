@@ -10,6 +10,8 @@ local db = function() return ns.db end
 
 local NEWS = {   -- newest first
     { v = "2.52.18", items = {
+        { "Auto accept", "A new page, Settings > Auto accept. WatchX can take group invites from your friends and guild, and invite a friend or guildmate who whispers inv or a word of your own. It can take a summon at once, or as soon as a fight is over, and a resurrection as soon as the game lets you. Turn off a res in a fight or in a battleground if you'd rather click those yourself. An invite that could drop a queue is left to you. Each part is off until you turn it on.",
+          "Interface\\Icons\\INV_Misc_GroupNeedMore", function() if ns.OpenWindow then ns.OpenWindow("auto") end end },
         { "+Combat / -Combat: just once", "With WatchX's +Combat / -Combat on, the game's own +Combat and -Combat go off, so you don't see both. Turn ours off and the game's comes back. Switched mid-session, the game's follows after a /reload.",
           "Interface\\Icons\\Ability_DualWield", function() if ns.OpenWindow then ns.OpenWindow("flow") end end },
         { "Invite timer: with the invite", "The invite timer sits right under the game's invite now, as wide as it, and goes with it. Hide the invite and the timer hides too. It comes back when you open the invite again, and it no longer moves or shows in Unlock bars.",

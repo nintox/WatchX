@@ -1592,6 +1592,7 @@ local function Invite(k)
     if inv and k then return (pcall(inv, c and c.to or k)) end
     return false
 end
+W.Invite = Invite   -- (Auto accept's word: the same way)
 -- one not on your friends list yet: onto it (the game's own list)
 function W.AddFriend(k)
     if type(k) ~= "string" or W.IsRoom(k) or W.IsBN(k) then return false end

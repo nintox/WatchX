@@ -132,6 +132,9 @@ Type `/wx` to open it.
   The line to write in is lit in the talk's colour while you do, and emoji and Twitch emotes show as pictures. An icon
   on screen has a red number for new whispers, and the chat opens on who wrote to you last. There's a key for it, and
   a reply key that opens the chat with the line ready (`/wx w`, `/wx w Name`).
+- **Auto accept**. Group invites from your friends and guild, and an invite for a friend or guildmate who whispers
+  `inv` or your own word. Summons as soon as a fight is over, and resurrection as soon as the game lets you, with a
+  res in a fight or a battleground left to you if you like. An invite that could drop a queue is left to you.
 - **Restock at vendors**. Reagents, poisons and anything you add, bought up to the amount you keep (`/wx restock`).
 - **Move the game's windows**. Character, Talents, the map and more stay where you drag them, and the ones an NPC
   opens share one place. Another addon that places a few of them itself keeps those, and WatchX moves the rest.
