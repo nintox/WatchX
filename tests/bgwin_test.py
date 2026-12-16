@@ -211,7 +211,8 @@ check(ev('OP.st.val:GetText()') == "0%" and fill("WatchXABCalls") == 0 and edge(
 ex('for i = 1, 12 do OP.step(1) end')
 check(ev('OP.st.val:GetText()') == "100%", "…nor over 100%")
 ex('NS.db.bgAlpha = 0.5; NS.BG.Alpha(); INST = { "Warsong Gulch", "pvp", 0, "", 10, 0, false, 489 }; fire("ZONE_CHANGED_NEW_AREA"); tick(0.3)')
-check(abs(bga("WatchXWSGFlags") - 0.5) < 0.001 and abs(bga("WatchXWSGCalls") - 0.5) < 0.001, "a bar built later: the same background")
+check(abs(bga("WatchXWSGCalls") - 0.5) < 0.001, "a bar built later: the same background")
+check(bga("WatchXWSGFlags") == 0, "…the flag carriers never a box, just the names")
 ex('NS.db.bgAlpha = nil; NS.BG.Alpha()')
 
 # ---- /wx bg shows it; Unlock moves it; the guide, What's new

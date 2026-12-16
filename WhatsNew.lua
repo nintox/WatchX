@@ -9,6 +9,12 @@ local CloseX, FlatButton, IC_PATH, TH, Window = K.CloseX, K.Button, K.IC_PATH, K
 local db = function() return ns.db end
 
 local NEWS = {   -- newest first
+    { v = "2.52.18", items = {
+        { "Invite timer: with the invite", "The invite timer sits right under the game's invite now, as wide as it, and goes with it. Hide the invite and the timer hides too. It comes back when you open the invite again, and it no longer moves or shows in Unlock bars.",
+          "Interface\\Icons\\INV_BannerPVP_02", function() if ns.QueueTest then ns.QueueTest() end end },
+        { "Flag carriers: just the names", "In Warsong Gulch the carriers sit right after the game's flags at the top, just the name in class colour and the health, with no box and no words like No carrier. A dropped flag shows Dropped and its seconds. If they aren't there, type /wx bg check to see why.",
+          "Interface\\Icons\\INV_BannerPVP_01", function() if ns.BGTest then ns.BGTest() end end },
+    } },
     { v = "2.52.17", items = {
         { "Battlegrounds: the enemy team", "A list of everyone on the other team, as long as their team is. Each row has the class icon, a bar in the class colour with their health and a thin mana bar under it, the green + on healers, the flag on its carrier and DEAD. A red number says how many of your team have them targeted, and your own target has a gold edge. Click a name to target them, in a fight too. Health shows while anyone in your team can see them, and a row dims when no one has for a while.",
           "Interface\\Icons\\INV_BannerPVP_01", function() if ns.BGTest then ns.BGTest() end end },

@@ -1,7 +1,8 @@
 # Invite timer: your battleground's queue pops, and a small bar right under the game's invite says how long you have
 # left to enter (white, gold at 30 seconds, red at 10, a line under it that runs out). The game says it in whole
 # seconds (GetBattlefieldPortExpiration): ours runs down smoothly between them. Two invites: the one that runs out
-# first. The invite hidden: the bar at a place of its own (Unlock moves it). Its ticker only while an invite is open.
+# first. Fixed under the invite and as wide as it: the invite hidden, the bar goes with it. Not in Unlock bars, never
+# moved. Its ticker only while an invite is open.
 # /wx queue tests it, and it's a switch in Settings > Battlegrounds and in the setup guide.
 import sys
 from harness import load, errors, ROOT
@@ -55,9 +56,9 @@ check(0.3 < part() < 0.4, "…its line a third left (%.2f)" % part())
 ex('tick(20, 0.5)')
 check(colour() == "ff4c3f" and part() < 0.13, "10 seconds left: red, its line nearly gone (%s, %s, %.2f)" % (text(), colour(), part()))
 
-# the invite hidden (its Hide button): the bar stays, at its own place
+# the invite hidden (its Hide button): the bar goes with it, still watching
 ex('StaticPopup1:Hide(); tick(0.3)')
-check(shown() and anchor() == "TOP UIParent TOP", "the invite hidden: the bar at its own place (%s)" % anchor())
+check(not shown() and ticking(), "the invite hidden: the bar goes with it, still watching")
 ex('POP(2, 1); tick(0.3)')
 check(anchor() == "TOP StaticPopup2 BOTTOM", "…shown again (another popup slot): under it again (%s)" % anchor())
 
@@ -75,9 +76,12 @@ check(not shown() and not ticking(), "entered: gone, its ticker off")
 check(ev('NS.Queue.ends[1] == nil'), "…its time forgotten")
 
 # the game's newer ready dialog: under that
-ex('PVPReadyDialog = CreateFrame("Frame", "PVPReadyDialog", UIParent); PVPReadyDialog:Show(); QUEUE[1] = { status = "confirm", name = "Alterac Valley", ends = GetTime() + 60.5 }'); pop()
+ex('PVPReadyDialog = CreateFrame("Frame", "PVPReadyDialog", UIParent); PVPReadyDialog:SetSize(400, 210); PVPReadyDialog:Show(); QUEUE[1] = { status = "confirm", name = "Alterac Valley", ends = GetTime() + 60.5 }'); pop()
 check(anchor() == "TOP PVPReadyDialog BOTTOM" and right() == "Alterac Valley", "the game's ready dialog: under it (%s)" % anchor())
-ex('PVPReadyDialog:Hide(); PVPReadyDialog = nil')
+check(ev("WatchXBGInvite:GetWidth()") == 400, "…as wide as it (%s)" % ev('WatchXBGInvite:GetWidth()'))
+ex('PVPReadyDialog:Hide(); tick(0.3)')
+check(not shown(), "…hidden: the bar with it")
+ex('PVPReadyDialog = nil; POP(1, 1)')
 # a client that says milliseconds: the same
 ex('MS = true; tick(0.5)')
 check(text() in ("Enter in 0:59", "Enter in 1:00", "Enter in 0:58"), "a client that says milliseconds: the same time (%s)" % text())
@@ -96,7 +100,7 @@ check(shown() and ticking(), "on again (standard): there")
 # the battleground bars' background: this one too
 ex('NS.db.bgAlpha = 0.5; NS.BG.Alpha()')
 check(ev('WatchXBGInvite.wxBgA') == 0.5, "Settings > Battlegrounds > Background: this one too")
-ex('NS.db.bgAlpha = nil; NS.BG.Alpha(); QUEUE[1] = nil'); pop()
+ex('NS.db.bgAlpha = nil; NS.BG.Alpha(); QUEUE[1] = nil; StaticPopup1:Hide()'); pop()
 check(not shown() and not ticking(), "no invite: gone")
 
 # /wx queue: a test that runs down for 30 seconds, then gone; /wx bg shows it too
@@ -108,17 +112,14 @@ ex('SlashCmdList.WATCHX("bg"); tick(0.2)')
 check(shown(), "/wx bg: there too")
 ex('tick(31)')
 
-# Unlock: there to move, lined up with the others
+# Unlock: not there, nothing to drag (it goes with the game's invite)
 ex('NS.StartMove(); tick(0.2)')
-check(shown() and anchor() == "TOP UIParent TOP" and ev('WatchXBGInvite:GetScript("OnDragStop") ~= nil'), "Unlock bars: there to drag, at its own place")
-ex('WatchXBGInvite.dragging = true; WatchXBGInvite:GetScript("OnDragStop")(WatchXBGInvite)')
-check(ev('NS.db.bgInvitePoint ~= nil'), "…dragged: its place kept")
+check(not shown() and ev('WatchXBGInvite:GetScript("OnDragStop") == nil'), "Unlock bars: not there, nothing to drag")
 ex('NS.StopMove(); tick(0.2)')
-check(not shown(), "locked again: gone")
+check(not shown(), "locked again: still nothing")
 
 ui = open(ROOT + "UI.lua", encoding="utf-8").read()
-check('"WatchXBGWin", "WatchXBGInvite"' in ui and 'WatchXBGInvite = { "Invite timer", "bg"' in ui and "ns.QueueMove(true)" in ui and "ns.QueueMove(false)" in ui,
-      "in Unlock: snaps with the others, its right-click menu")
+check("WatchXBGInvite" not in ui and "QueueMove" not in ui, "not in Unlock: no snap, no right-click menu")
 check('check("Invite timer", "How long you have left to enter, right under the battleground\'s invite"' in ui and 'heading("THE QUEUE")' in ui,
       "its switch in Settings > Battlegrounds")
 check("D().bgInvite ~= false" in ui, "…the page's dot counts it")
@@ -126,6 +127,7 @@ sg = open(ROOT + "SetupGuide.lua", encoding="utf-8").read()
 check('Tick("Invite timer", "How long you have left to enter, under the invite"' in sg and "how long you have left to enter" in sg, "the setup guide: its tick, its line")
 news = open(ROOT + "WhatsNew.lua", encoding="utf-8").read().split('v = "2.52.14"')[0]
 check('v = "2.52.15"' in news and '{ "Invite timer",' in news and "ns.QueueTest()" in news, "What's new under 2.52.15")
+check('{ "Invite timer: with the invite",' in open(ROOT + "WhatsNew.lua", encoding="utf-8").read().split('v = "2.52.17"')[0], "What's new: it goes with the invite")
 toc = open(ROOT + "WatchX.toc", encoding="utf-8").read()
 check("BG.lua\nQueue.lua\n" in toc and "## Version: 2.52.1" in toc, "in the TOC, 2.52.15 or later")
 check("**Invite timer**" in open(ROOT + "README.md", encoding="utf-8").read(), "a README line")

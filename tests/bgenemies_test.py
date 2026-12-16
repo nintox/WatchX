@@ -153,7 +153,7 @@ check(shown() and ev('WatchXBGEnemies:IsMouseEnabled()') and not ev('NS.BGE.rows
 ex('NS.StopMove(); tick(0.3)')
 check(not shown(), "…locked: gone again")
 ui = open(ROOT + "UI.lua", encoding="utf-8").read()
-check('"WatchXBGInvite", "WatchXBGEnemies" }' in ui and 'WatchXBGEnemies = { "Enemy team", "bg"' in ui, "it snaps with the others, its right-click menu")
+check('"WatchXBGWin", "WatchXBGEnemies" }' in ui and 'WatchXBGEnemies = { "Enemy team", "bg"' in ui, "it snaps with the others, its right-click menu")
 
 # the game's scoreboard in class colours
 ex('''local a, b, c, d = UIParent:CreateFontString(), UIParent:CreateFontString(), UIParent:CreateFontString(), UIParent:CreateFontString()

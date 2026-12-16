@@ -16,6 +16,7 @@ C_ChatInfo.SendAddonMessage = function(p, t, c) if p == "WatchXQ" then SENT[#SEN
 PREFIXES = {}
 C_ChatInfo.RegisterAddonMessagePrefix = function(p) PREFIXES[p] = true; return true end
 IsInGuild = function() return true end
+PVPReadyDialog = CreateFrame("Frame", "PVPReadyDialog", UIParent); PVPReadyDialog:Show()   -- (the game's invite: the bar sits under it)
 ''')
 fails = []
 def check(cond, what):

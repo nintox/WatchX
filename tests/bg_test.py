@@ -62,13 +62,13 @@ check("/i EFC in Horde flag room" in wm and "/i EFC on Alliance roof" in wm and 
 # the flags: nobody carries one
 ex('NS.BG.OnMessage("Let the battle for Warsong Gulch begin!"); tick(0.3)')
 r1 = ev('WatchXWSGFlags.rows[1].name:GetText()'); r2 = ev('WatchXWSGFlags.rows[2].name:GetText()')
-check(r1 == "At base" and r2 == "At base", "the start: both flags at base (%s / %s)" % (r1, r2))
+check(r1 == "" and r2 == "", "the start: both flags at base, no words (the game's flags show it) (%s / %s)" % (r1, r2))
 check(ev('WatchXWSGFlags.rows[1].tag:GetText()') == "EFC" and "BannerPVP_01" in str(ev('WatchXWSGFlags.rows[1].icon:GetTexture()')),
       "the first row: the enemy carrier, with your (Horde) flag")
 # an Alliance rogue takes your flag: in a carrier slot
 ex('SLOTS.arena2 = { name = "Vexmora", realm = "Ashgrave", class = "ROGUE", enemy = true }; NS.BG.OnMessage("The Horde Flag was picked up by Vexmora Ashgrave!"); tick(0.3)')
 check(ev('WatchXWSGFlags.rows[1].name:GetText()') == "Vexmora Ashgrave", "the enemy carrier's name, from their slot (%s)" % ev('WatchXWSGFlags.rows[1].name:GetText()'))
-check(ev('WatchXWSGFlags.rows[2].name:GetText()') == "At base", "…your carrier's row: their flag still at base")
+check(ev('WatchXWSGFlags.rows[2].name:GetText()') == "", "…your carrier's row: their flag still at base, no words")
 check("@arena1,harm,exists" in ev('WatchXWSGFlags.rows[1]:GetAttribute("macrotext1")'),
       "a click on it targets the hostile slot (a macro, so in a fight too)")
 # the messages hidden from us: the names still come from the slots
@@ -81,13 +81,13 @@ check(ev('WatchXWSGFlags.rows[1].name:GetText()') == "Dropped" and ev('WatchXWSG
 ex('NS.db.bgFlagTimers = false; tick(0.3)')
 check(ev('WatchXWSGFlags.rows[1].right:GetText()') == "", "Flag timers off: no seconds")
 ex('NS.db.bgFlagTimers = nil; tick(12.5)')
-check(ev('WatchXWSGFlags.rows[1].name:GetText()') == "At base", "12 seconds on: back at base")
+check(ev('WatchXWSGFlags.rows[1].name:GetText()') == "", "12 seconds on: back at base, no words")
 # a capture: both back in 12
 ex('SLOTS.arena1 = nil; NS.BG.OnMessage("Brannoc captured the Alliance flag!"); NS.BG.OnMessage("Brannoc captured the Alliance flag!"); tick(0.3)')
 check(ev('WatchXWSGFlags.rows[1].name:GetText()') == "Back at base" and ev('WatchXWSGFlags.rows[2].right:GetText()') in ("12s", "11s"),
       "a capture: both flags, the seconds until they're back (%s)" % ev('WatchXWSGFlags.rows[2].right:GetText()'))
 ex('NS.BG.OnMessage("The flags are now placed at their bases."); tick(0.3)')
-check(ev('WatchXWSGFlags.rows[2].name:GetText()') == "At base", "placed at their bases: at base")
+check(ev('WatchXWSGFlags.rows[2].name:GetText()') == "", "placed at their bases: no words")
 
 # switches
 ex('NS.db.bgCarriers = false; NS.BG.Refresh()')

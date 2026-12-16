@@ -1,7 +1,9 @@
 # Warsong Gulch's flag carriers by the game's own flags: until you move it, each name sits right after the game's flag on
 # its team's line at the top of the screen (the Alliance's on top), in class colour with their health, "(66.0%)", and
-# no background. Moved, it stays where you put it, with our flag and EFC / Our FC (a right-click puts it back). A
-# carrier the game's slots don't show is named from the battleground's message, and a click targets them by that name.
+# no background, no words when nobody carries it. The game's flags come up late: by them as soon as they show. Moved,
+# it stays where you put it, our small flag before the name and still no box (a right-click puts it back). A carrier
+# the game's slots don't show is named from the battleground's message, and a click targets them by that name.
+# /wx bg check says where they sit and why.
 import sys
 from harness import load, errors, ROOT
 
@@ -24,6 +26,7 @@ W.GetLeft = function() return 800 end; W.GetTop = function() return 1060 end
 local flag1 = CreateFrame("Frame", nil, W); flag1.GetTop = function() return 1055 end; flag1.GetBottom = function() return 1030 end; flag1.GetRight = function() return 960 end
 local flag2 = CreateFrame("Frame", nil, W); flag2.GetTop = function() return 1028 end; flag2.GetBottom = function() return 1003 end; flag2.GetRight = function() return 965 end
 W.GetChildren = function() return flag1, flag2 end
+W:Hide()   -- (not up yet when you come in)
 ''')
 fails = []
 def check(cond, what):
@@ -33,8 +36,16 @@ def pt():
     return ev('(function() local p, rel, rp, x, y = WatchXWSGFlags:GetPoint(1) return p .. " " .. tostring(rp) .. " " .. math.floor(x + 0.5) .. " " .. math.floor(y + 0.5) end)()')
 def rowy(i): return ev('(select(5, NS.BG.flags.rows[%d]:GetPoint(1)))' % i)
 
+ex('PRINTS = {}; NS.Print = function(m) PRINTS[#PRINTS + 1] = m end')
+def said(): return str(ev('PRINTS[#PRINTS] or ""'))
+ex('SlashCmdList.WATCHX("bg check")')
+check("only show in Warsong Gulch" in said(), "/wx bg check outside: only in Warsong Gulch (%s)" % said())
 ex('INST = { "Warsong Gulch", "pvp", 0, "", 10, 0, false, 489 }; fire("PLAYER_ENTERING_WORLD"); tick(3.5)')
 check(ev('WatchXWSGFlags:IsShown()'), "Warsong Gulch: the flag carriers")
+check(pt() != "TOPLEFT BOTTOMLEFT 969 1055", "the game's flags not up yet: at their own place for now (%s)" % pt())
+ex('SlashCmdList.WATCHX("bg check")')
+check("weren't found" in said(), "…/wx bg check says the game's flags weren't found (%s)" % said())
+ex('UIWidgetTopCenterContainerFrame:Show(); tick(2.5)')
 check(pt() == "TOPLEFT BOTTOMLEFT 969 1055", "not moved: right after the game's flags, from their top (%s)" % pt())
 check(not ev('NS.BG.flags.rows[1].icon:IsShown()') and not ev('NS.BG.flags.rows[1].tag:IsShown()')
       and ev('(select(2, NS.BG.flags.rows[1].name:GetPoint(1))) == NS.BG.flags.rows[1]'), "…just the name (the game shows the flag)")
@@ -63,15 +74,26 @@ check(ev('NS.BG.flags.rows[1].name:GetText()') == "Dropped" and "Vexmora" not in
 ex('NS.StartMove(); tick(0.3); WatchXWSGFlags:ClearAllPoints(); WatchXWSGFlags:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", 100, 700); WatchXWSGFlags.dragging = true; WatchXWSGFlags:GetScript("OnDragStop")(WatchXWSGFlags); NS.StopMove(); tick(0.3)')
 ex('fire("PLAYER_ENTERING_WORLD"); tick(3.5)')
 check(ev('NS.db.bgFlagsPoint ~= nil') and pt() != "TOPLEFT BOTTOMLEFT 969 1055", "moved: it stays where you put it (%s)" % pt())
-check(ev('NS.BG.flags.rows[1].icon:IsShown()') and ev('NS.BG.flags.rows[1].tag:IsShown()') and ev('WatchXWSGFlags.wxBgA') == 1,
-      "…with our flag, EFC and the background there")
+check(ev('NS.BG.flags.rows[1].icon:IsShown()') and not ev('NS.BG.flags.rows[1].tag:IsShown()') and ev('WatchXWSGFlags.wxBgA') == 0,
+      "…our small flag before the name, no EFC, still no box")
+ex('NS.BG.ResetFlags("base"); tick(0.3)')
+check(ev('NS.BG.flags.rows[1].name:GetText()') == "" and ev('NS.BG.flags.rows[2].name:GetText()') == "", "…nobody carries them: no words there either")
+ex('SlashCmdList.WATCHX("bg check")')
+check("where you moved them" in said(), "…/wx bg check says you moved them (%s)" % said())
 m = ev('NS.MOVE_MENUS.WatchXWSGFlags')
 check(m is not None and "Back by the game's flags" in str(m.extra[1]), "its right-click menu: back by the game's flags")
 ex('NS.MOVE_MENUS.WatchXWSGFlags.extra[2](); tick(0.3)')
 check(ev('NS.db.bgFlagsPoint == nil') and pt() == "TOPLEFT BOTTOMLEFT 969 1055", "…picked: by the game's flags again (%s)" % pt())
+ex('SlashCmdList.WATCHX("bg check")')
+check("beside the game's flags at the top (2 lines found)" in said(), "…/wx bg check says so (%s)" % said())
+# moved in the old look (2.52.17 and before): by the game's flags once
+ex('NS.db.bgFlagsPoint = { "TOP", "TOP", 0, -110 }; NS.db.bgFlagsByGame = nil; NS.BG.Refresh(); tick(0.3)')
+check(ev('NS.db.bgFlagsPoint == nil') and pt() == "TOPLEFT BOTTOMLEFT 969 1055", "a place saved in the old look: by the game's flags now (%s)" % pt())
 
 news = open(ROOT + "WhatsNew.lua", encoding="utf-8").read().split('v = "2.52.16"')[0]
 check('"Flag carriers by the game\'s flags"' in news, "What's new under 2.52.17")
+check('{ "Flag carriers: just the names",' in news.split('v = "2.52.17"')[0] and "/wx bg check" in news, "What's new under 2.52.18: just the names")
+check("ns.BGCheck" in open(ROOT + "WatchX.lua", encoding="utf-8").read(), "/wx bg check")
 check("right after the game's own flags" in open(ROOT + "README.md", encoding="utf-8").read(), "a README line")
 errs = errors(ev)
 check(len(errs) == 0, "no Lua errors " + (str(errs[0])[:400] if errs else ""))

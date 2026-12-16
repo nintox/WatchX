@@ -7641,7 +7641,6 @@ function ns.StartMove(keepWindow)
     if ns.SellMove then ns.SellMove(true) end
     if ns.KBMove then ns.KBMove(true) end
     if ns.RezMove then ns.RezMove(true) end
-    if ns.QueueMove then ns.QueueMove(true) end
     if ns.BGEnemiesMove then ns.BGEnemiesMove(true) end
     if ns.BGMove then ns.BGMove(true) end
     if ns.DispelMove then ns.DispelMove(true) end
@@ -7693,7 +7692,6 @@ function ns.StopMove(why)
     if ns.SellMove then ns.SellMove(false) end
     if ns.KBMove then ns.KBMove(false) end
     if ns.RezMove then ns.RezMove(false) end
-    if ns.QueueMove then ns.QueueMove(false) end
     if ns.BGEnemiesMove then ns.BGEnemiesMove(false) end
     if ns.BGMove then ns.BGMove(false) end
     if ns.DispelMove then ns.DispelMove(false) end
@@ -9297,7 +9295,7 @@ local SNAP_NAMES = { "WatchXMini", "WatchXNearby", "WatchXStealthToast", "WatchX
     "WatchXKillingBlow", "WatchXProc", "WatchXProc2", "WatchXProc3", "WatchXRebuff", "WatchXDispels", "WatchXPlanBar", "WatchXResources", "WatchXSell",
     "WatchXFlowIn", "WatchXFlowOut", "WatchXFlowNote", "WatchXDruidMana", "WatchXEnemyCds", "WatchXGearBar", "WatchXGearTrinkets", "WatchXGearAll", "WatchXGearSetBar",
     "WatchXWhisperNote", "WatchXChatButton", "WatchXRezTimer",
-    "WatchXABCalls", "WatchXWSGCalls", "WatchXWSGFlags", "WatchXBGWin", "WatchXBGInvite", "WatchXBGEnemies" }
+    "WatchXABCalls", "WatchXWSGCalls", "WatchXWSGFlags", "WatchXBGWin", "WatchXBGEnemies" }   -- (not the invite timer: fixed under the game's invite)
 function ns.SnapAdd(f) ns.snapFrames = ns.snapFrames or {}; ns.snapFrames[#ns.snapFrames + 1] = f end
 function ns.Snap(f)
     local l, t, r, b = Rect(f)
@@ -9427,7 +9425,6 @@ do
         WatchXPorts = { "Teleports & portals", "main", Off("portsButton", function() if ns.RefreshPorts then ns.RefreshPorts() end end) },
         WatchXKillingBlow = { "Killing blow", "flow", Off("kbSplash") },
         WatchXRezTimer = { "Resurrection timer", "bg", Off("rezTimer", function() if ns.Rez then ns.Rez.Check() end end) },
-        WatchXBGInvite = { "Invite timer", "bg", Off("bgInvite", function() if ns.Queue then ns.Queue.Check() end end) },
         WatchXBGEnemies = { "Enemy team", "bg", Off("bgEnemies", function() if ns.BGE then ns.BGE.Refresh() end end) },
         WatchXABCalls = { "Arathi Basin call-outs", "bg", Off("bgAbCalls", function() if ns.BG then ns.BG.Refresh() end end) },
         WatchXWSGCalls = { "Warsong Gulch call-outs", "bg", Off("bgWsgCalls", function() if ns.BG then ns.BG.Refresh() end end) },

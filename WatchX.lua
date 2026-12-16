@@ -6998,6 +6998,8 @@ local function OnSlash(input)
         if ns.ShowKillingBlow then ns.Safe("killing blow", ns.ShowKillingBlow, nil) end
     elseif cmd == "rez" or cmd == "res" or cmd == "resurrection" then
         if ns.RezTest then ns.Safe("resurrection timer", ns.RezTest) end
+    elseif (cmd == "bg" or cmd == "battleground") and (rest or ""):lower() == "check" then
+        if ns.BGCheck then ns.Safe("battleground check", ns.BGCheck) end
     elseif cmd == "bg" or cmd == "battleground" or cmd == "battlegrounds" then
         if ns.BGTest then ns.Safe("battlegrounds", ns.BGTest) end
         if ns.RezTest then ns.Safe("resurrection timer", ns.RezTest) end
@@ -7140,7 +7142,7 @@ local function OnSlash(input)
         Print("Type /wx for the settings, /wx setup for the setup guide, /wx new for what's new, /wx help for how alerts work "
             .. "and /wx find <words> to search the settings.")
         Print("More commands, each typed after /wx:")
-        Print("  PvP: enemies [on/off/test], cards, standings, me, kos [send], death, wanted [name: reward], avoid [name: note], good [name: note], plan, games, bg, rez, queue, queue check, stance, plates test, plates check, cds [on/off], potions.")
+        Print("  PvP: enemies [on/off/test], cards, standings, me, kos [send], death, wanted [name: reward], avoid [name: note], good [name: note], plan, games, bg, bg check, rez, queue, queue check, stance, plates test, plates check, cds [on/off], potions.")
         Print("  Bars: res, cast, swing, shield [why], range [demo/attach/free], hp, procs, pulse, dispel, kb, flow [on/off/test/why], gear, font, size <percent>.")
         Print("  Leveling: xp, buffs [name/test], rebuff, spells.")
         Print("  Map & guild: guild [on/off/show/hide], online, ports [macro], sell [on/off/log/test], liminal [town/map], scroll.")

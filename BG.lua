@@ -204,9 +204,9 @@ local function BuildWSG()
     B.wsg = f
 end
 -- the two flags: a row each (rows[1] the enemy carrier with your flag, rows[2] yours), the Alliance's carrier on top
--- as in the game's own flags at the top of the screen. By those flags (where it goes until you move it) each row is
--- the name in class colour and their health, right after the game's flag on that line, with no background. Moved
--- somewhere else: our flag, EFC or Our FC, the name and the health, on the bars' background.
+-- as in the game's own flags at the top of the screen. Each row is the carrier's name in class colour and their
+-- health, right after the game's flag on that line, with no background; nothing when nobody carries it (a dropped
+-- flag: Dropped and its seconds). Moved away from the game's flags: our small flag before the name.
 local function BuildFlags()
     local f = Bar("WatchXWSGFlags", 220, 50, "bgFlagsPoint", "bgFlagsScale", { "TOP", "TOP", 0, -110 })
     f.wxName = "Flag carriers"
@@ -368,18 +368,17 @@ local function Status(fac, now)
     if s.s == "base" then return "At base", "" end
     return "No carrier", ""
 end
--- a row by the game's flags: just the name (and what follows it); elsewhere our flag and the tag before it
+-- a row by the game's flags: just the name (and what follows it); elsewhere our small flag before it
 function B.LayoutRow(r, by)
-    r.icon:ClearAllPoints(); r.tag:ClearAllPoints(); r.name:ClearAllPoints()
+    r.icon:ClearAllPoints(); r.name:ClearAllPoints()
     if by then
         r.name:SetPoint("LEFT", r, "LEFT", 2, 0)
     else
         r.icon:SetPoint("LEFT", r, "LEFT", 3, 0)
-        r.tag:SetPoint("LEFT", r.icon, "RIGHT", 5, 0)
-        r.name:SetPoint("LEFT", r.tag, "RIGHT", 4, 0)
+        r.name:SetPoint("LEFT", r.icon, "RIGHT", 6, 0)
     end
     r.icon:SetShown(not by)
-    r.tag:SetShown(not by)
+    r.tag:Hide()   -- (EFC / Our FC: the tooltip says it, the row's place in the game's order shows it)
 end
 -- the carrier's health after their name: from their unit (the game's slot, or where the enemy team's list saw them
 -- this moment), else the last one known; hidden values the game writes itself
@@ -414,7 +413,12 @@ function B.PaintFlags()
     local f = B.flags
     if not (f and f:IsShown()) then return end
     local now = GetTime()
-    local who = B.test and B.SAMPLE or B.Carriers()
+    local kind = B.Kind()
+    local who = (B.test or (B.moving and kind ~= "wsg")) and B.SAMPLE or B.Carriers()   -- (unlocked: how it looks)
+    if kind == "wsg" and not B.moving and not db().bgFlagsPoint and now >= (B.placeAt or 0) and not InCombatLockdown() then
+        B.placeAt = now + 2   -- (the game's flags come up late and change width: by them again every 2 seconds)
+        B.PlaceFlags()
+    end
     local mine, theirs = B.Mine(), B.Theirs()
     for _, r in ipairs(f.rows) do
         local fac = r.kind == "efc" and mine or theirs   -- (the enemy carries your flag, your carrier theirs)
@@ -445,7 +449,7 @@ function B.PaintFlags()
             B.RowMacro(r, full)
         else
             local text, right = Status(fac, now)
-            if B.byFlags and (text == "At base" or text == "No carrier") then text = "" end   -- (by the game's flags: only news)
+            if text == "At base" or text == "No carrier" then text = "" end   -- (only news: the game's flags show the rest)
             r.name:SetText(text)
             r.name:SetTextColor(0.63, 0.63, 0.63)
             r.right:SetText(right)
@@ -472,6 +476,7 @@ function B.PlaceFlags()
         table.sort(lines, function(a, b) return a:GetTop() > b:GetTop() end)
         if #lines == 0 and w:GetTop() and w:GetRight() then lines[1] = w end
         if #lines == 0 then by = false end
+        B.lines = #lines
     end
     if by and #lines > 0 then
         local ws, fs = w:GetEffectiveScale() or 1, f:GetEffectiveScale() or 1
@@ -503,7 +508,23 @@ function B.PlaceFlags()
         B.Alpha()
     end
 end
-B.SAMPLE = { harm = { name = "Vexmora Ashgrave", class = "ROGUE", hp = 66 } }
+-- /wx bg check: where the flag carriers sit and why
+function ns.BGCheck()
+    local w = UIWidgetTopCenterContainerFrame
+    local found = type(w) == "table" and w.IsShown and w:IsShown()
+    if B.Kind() ~= "wsg" then
+        ns.Print("The flag carriers only show in Warsong Gulch. Type /wx bg check there.")
+    elseif db().bgFlagsPoint then
+        ns.Print("The flag carriers sit where you moved them. Unlock, right-click them and pick Back by the game's flags.")
+    elseif B.byFlags then
+        ns.Print(("The flag carriers sit beside the game's flags at the top (%d lines found)."):format(B.lines or 0))
+    elseif not found then
+        ns.Print("The game's flags at the top weren't found, so the flag carriers sit at their own place.")
+    else
+        ns.Print("The game's flags were found but had no lines yet. The flag carriers move there within 2 seconds.")
+    end
+end
+B.SAMPLE = { harm = { name = "Vexmora Ashgrave", class = "ROGUE", hp = 66 }, help = { name = "Brannoc Ironfist", class = "WARRIOR", hp = 74.4 } }
 
 -- ---------------------------------------------------------------- who wins
 -- each side's points, the most there are and its bases, from the game's score at the top of the screen:
@@ -701,7 +722,7 @@ B.WinTicking = function() return winTicker ~= nil end
 function B.Alpha()
     local a = ns.BGAlpha()
     for _, f in ipairs(B.frames) do   -- (the flag carriers by the game's flags: no background at all)
-        if ns.PanelAlpha then ns.PanelAlpha(f, (f == B.flags and B.byFlags) and 0 or a) end
+        if ns.PanelAlpha then ns.PanelAlpha(f, f == B.flags and 0 or a) end   -- (the flag carriers: never a background)
     end
     if ns.Rez and ns.Rez.Alpha then ns.Rez.Alpha() end
     if ns.Queue and ns.Queue.Alpha then ns.Queue.Alpha() end
@@ -758,6 +779,7 @@ function B.Refresh()
     if B.ab then B.ab:SetShown(want.ab and true or false) end
     if B.wsg then B.wsg:SetShown(want.wsg and true or false) end
     if B.flags then B.flags:SetShown(want.flags and true or false) end
+    if want.flags and not db().bgFlagsByGame then db().bgFlagsPoint, db().bgFlagsByGame = nil, true end   -- (moved in the old look: by the flags now)
     if want.flags then B.PlaceFlags() end
     if kind ~= "wsg" and not B.test then B.ResetFlags(nil) end
     B.Macros()

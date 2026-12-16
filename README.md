@@ -59,15 +59,15 @@ Type `/wx` to open it.
 - **Killing blow**. Big on screen when the kill is yours.
 - **Resurrection timer**. In a battleground, a small icon counts down to the spirit healer's next wave, when you and the
   enemies come back.
-- **Invite timer**. When your battleground queue pops, a bar right under the invite shows how long you have left to
-  enter (`/wx queue`). Under it, who in your guild popped with you: groups in the same game get their invite in the
+- **Invite timer**. When your battleground queue pops, a bar fixed right under the invite shows how long you have
+  left to enter, and goes with the invite (`/wx queue`). Under it, who in your guild popped with you: groups in the same game get their invite in the
   same second (`/wx queue check`).
 - **Enemy team**. In a battleground, everyone on the other team with class colours, health, healers, the flag carrier
   and how many of your team target each one. Click a name to target them. The scoreboard shows names in class colour.
 - **Battleground call-outs**. In Arathi Basin a row for each base with 1, 2-3, BIG and SAFE in the colour of how bad it
   is, in Warsong Gulch where the enemy flag carrier is. One click tells your team in battleground chat.
 - **Flag carriers**. In Warsong Gulch, who carries each flag, right after the game's own flags at the top with their
-  health (click a name to target them), and when a dropped flag is back.
+  health (click a name to target them), and when a dropped flag is back (`/wx bg check` says where they sit).
 - **Win timer**. In Arathi Basin, who wins and when at the pace the points come in, and the score it ends at.
   Shift-click it to tell your team, and it lights up at the times you pick (10 and 5 minutes left …). One
   setting makes all the battleground bars' background see-through, their buttons and text stay solid.
