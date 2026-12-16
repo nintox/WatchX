@@ -799,8 +799,10 @@ end
 -- The game's honor bar (with your XP bar, over the action bars): Forever has no honor levels, so in a battleground it
 -- only ever says "Honor 0 / 5500". Settings > Battlegrounds: hidden there (on as standard). Nothing of the game's is
 -- moved, hidden or written: while the honor bar is the one its frame shows (and not in Edit Mode), that frame's parts
--- are made see-through and let the mouse through, and put back as they were out of the battleground, another bar in
--- it or the switch off. Again each time the game changes its bars (hooked).
+-- are made see-through and let the mouse through, and the frame next to no height – the game stacks your bars over it
+-- by its height, so they come down to where they'd be without it (as the game lays them out next: it does as it shows
+-- the honor bar, right after our hook). Put back as they were out of the battleground, another bar in it or the switch
+-- off. Again each time the game changes its bars (hooked).
 B.honorHid = setmetatable({}, { __mode = "k" })   -- (a frame of the game's -> its parts as they were)
 B.honorHooked = setmetatable({}, { __mode = "k" })
 function B.HonorOn() return On("bgHideHonor") end
@@ -809,10 +811,16 @@ function B.HonorFrames()
     local E = StatusTrackingBarInfo and StatusTrackingBarInfo.BarsEnum
     return (M and type(M.barContainers) == "table") and M.barContainers or {}, E and E.Honor
 end
+B.HONOR_H = 0.001   -- (the frame's height while hidden: none, nothing for the game to make room for)
+-- its height may be set: not in a fight if the game guards it then (one of your bars hung on it)
+function B.MaySize(c) return not (InCombatLockdown() and c.IsProtected and c:IsProtected()) end
 function B.SeeThrough(c, hide)
     local was = B.honorHid[c]
-    if hide and not was then
-        was = {}
+    if hide and was then   -- (the game sized it again: next to none again)
+        if (tonumber(c:GetHeight()) or 0) > 1 and B.MaySize(c) then was.h = c:GetHeight(); c:SetHeight(B.HONOR_H) end
+    elseif hide and not was then
+        was = { h = c:GetHeight() }
+        if B.MaySize(c) then c:SetHeight(B.HONOR_H) end
         local parts = { c:GetRegions() }
         for _, k in ipairs({ c:GetChildren() }) do parts[#parts + 1] = k end
         for _, o in ipairs(parts) do
@@ -827,24 +835,36 @@ function B.SeeThrough(c, hide)
             e[1]:SetAlpha(e[2] or 1)
             if e[3] then pcall(e[1].EnableMouse, e[1], true) end
         end
+        if tonumber(was.h) and was.h > 1 and (tonumber(c:GetHeight()) or 0) < 1 then
+            if not B.MaySize(c) then return end   -- (after the fight: B.Refresh)
+            c:SetHeight(was.h)
+        end
         B.honorHid[c] = nil
+    end
+end
+-- the game changes its bars: looked at again (hooked as WatchX loads – a /reload in a battleground: the game shows its
+-- honor bar before WatchX's first event)
+function B.HookHonor()
+    local conts = B.HonorFrames()
+    for _, c in ipairs(conts) do
+        if type(c) == "table" and not B.honorHooked[c] and hooksecurefunc then
+            B.honorHooked[c] = true
+            for _, m in ipairs({ "ApplyPendingBarToShow", "UpdateShownState" }) do
+                if type(c[m]) == "function" then hooksecurefunc(c, m, function() if db() then ns.Safe("honor bar", B.HideHonor) end end) end
+            end
+        end
     end
 end
 function B.HideHonor()
     local conts, honor = B.HonorFrames()
     if not honor then return false end
+    B.HookHonor()
     local E = EditModeManagerFrame
     local editing = E and E.IsEditModeActive and E:IsEditModeActive()
     local want = B.HonorOn() and B.Kind() ~= nil and not editing
     local any = false
     for _, c in ipairs(conts) do
         if type(c) == "table" and c.GetChildren then
-            if not B.honorHooked[c] and hooksecurefunc then   -- (the game changes its bars: looked at again)
-                B.honorHooked[c] = true
-                for _, m in ipairs({ "ApplyPendingBarToShow", "UpdateShownState" }) do
-                    if type(c[m]) == "function" then hooksecurefunc(c, m, function() ns.Safe("honor bar", B.HideHonor) end) end
-                end
-            end
             local hide = want and c.shownBarIndex == honor
             B.SeeThrough(c, hide)
             any = any or hide
@@ -894,6 +914,7 @@ function ns.BGMove(on)
     end
 end
 
+pcall(B.HookHonor)
 local ev = CreateFrame("Frame")
 for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "ZONE_CHANGED_NEW_AREA", "PLAYER_REGEN_ENABLED", "PLAYER_REGEN_DISABLED", "GROUP_ROSTER_UPDATE",
     "CHAT_MSG_BG_SYSTEM_ALLIANCE", "CHAT_MSG_BG_SYSTEM_HORDE", "CHAT_MSG_BG_SYSTEM_NEUTRAL", "ARENA_OPPONENT_UPDATE", "AREA_POIS_UPDATED" }) do

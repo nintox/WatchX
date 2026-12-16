@@ -10,7 +10,7 @@ local db = function() return ns.db end
 
 local NEWS = {   -- newest first
     { v = "2.52.18", items = {
-        { "The honor bar in battlegrounds", "The game's own honor bar over your action bars is hidden in battlegrounds now. Forever has no honor levels, so it only ever showed Honor 0 / 5500 there. It's back as soon as you leave, and in Edit Mode. Turn it back on in Settings > Battlegrounds.",
+        { "The honor bar in battlegrounds", "The game's own honor bar over your action bars is hidden in battlegrounds now. Forever has no honor levels, so it only ever showed Honor 0 / 5500 there. Your action bars don't make room for it either. It's back as soon as you leave, and in Edit Mode. Turn it back on in Settings > Battlegrounds.",
           "Interface\\Icons\\INV_BannerPVP_01", function() if ns.OpenWindow then ns.OpenWindow("bg") end end },
         { "Arathi Basin call-outs: icons", "Each base in the Arathi Basin call-outs now shows its icon from the game's map instead of its name, the horse, the mine, the anvil, the logs and the farm. It turns blue or red as the map does when a base is taken or held, and your mouse on it shows its name and who holds it.",
           "Interface\\Icons\\INV_BannerPVP_02", function() if ns.BGTest then ns.BGTest() end end },
