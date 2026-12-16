@@ -6950,6 +6950,9 @@ local function OnSlash(input)
     elseif cmd == "bg" or cmd == "battleground" or cmd == "battlegrounds" then
         if ns.BGTest then ns.Safe("battlegrounds", ns.BGTest) end
         if ns.RezTest then ns.Safe("resurrection timer", ns.RezTest) end
+        if ns.QueueTest then ns.Safe("invite timer", ns.QueueTest) end
+    elseif cmd == "queue" or cmd == "invite" or cmd == "q" then
+        if ns.QueueTest then ns.Safe("invite timer", ns.QueueTest) end
     elseif cmd == "new" or cmd == "news" or cmd == "whatsnew" or cmd == "changes" then
         if ns.ShowNews then ns.Safe("what's new", ns.ShowNews) end
     elseif cmd == "who" then   -- who in your guild runs WatchX (online now), and which version
@@ -7084,7 +7087,7 @@ local function OnSlash(input)
         Print("Type /wx for the settings, /wx setup for the setup guide, /wx new for what's new, /wx help for how alerts work "
             .. "and /wx find <words> to search the settings.")
         Print("More commands, each typed after /wx:")
-        Print("  PvP: enemies [on/off/test], cards, standings, me, kos [send], death, wanted [name: reward], avoid [name: note], good [name: note], plan, games, bg, rez, stance, plates test, cds [on/off], potions.")
+        Print("  PvP: enemies [on/off/test], cards, standings, me, kos [send], death, wanted [name: reward], avoid [name: note], good [name: note], plan, games, bg, rez, queue, stance, plates test, cds [on/off], potions.")
         Print("  Bars: res, cast, swing, shield [why], range [demo/attach/free], hp, procs, pulse, dispel, kb, flow [on/off/test/why], gear, font, size <percent>.")
         Print("  Leveling: xp, buffs [name/test], rebuff, spells.")
         Print("  Map & guild: guild [on/off/show/hide], online, ports [macro], sell [on/off/log/test], liminal [town/map], scroll.")

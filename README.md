@@ -58,6 +58,8 @@ Type `/wx` to open it.
 - **Killing blow**. Big on screen when the kill is yours.
 - **Resurrection timer**. In a battleground, a small icon counts down to the spirit healer's next wave, when you and the
   enemies come back.
+- **Invite timer**. When your battleground queue pops, a bar right under the invite shows how long you have left to
+  enter (`/wx queue`).
 - **Battleground call-outs**. In Arathi Basin a row for each base with 1, 2-3, BIG and SAFE in the colour of how bad it
   is, in Warsong Gulch where the enemy flag carrier is. One click tells your team in battleground chat.
 - **Flag carriers**. In Warsong Gulch, who carries each flag (click a name to target them) and when a dropped flag is

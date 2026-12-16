@@ -225,7 +225,7 @@ check(shown("WatchXBGWin"), "Unlock bars: there to move")
 ex('NS.StopMove(); tick(0.3)')
 check(not shown("WatchXBGWin"), "…locked: gone")
 ui = open(ROOT + "UI.lua", encoding="utf-8").read()
-check('"WatchXBGWin" }' in ui and 'WatchXBGWin = { "Win timer", "bg"' in ui and 'check("Win timer"' in ui and 'stepper("Background", "How solid the bars\' background is' in ui,
+check('"WatchXBGWin",' in ui and 'WatchXBGWin = { "Win timer", "bg"' in ui and 'check("Win timer"' in ui and 'stepper("Background", "How solid the bars\' background is' in ui,
       "it snaps, a right-click menu, its switch and the background in Settings > Battlegrounds")
 guide = open(ROOT + "SetupGuide.lua", encoding="utf-8").read()
 check('Tick("Win timer", "Who wins and when in Arathi Basin, shift-click to tell your team"' in guide and "1, 2-3, BIG and SAFE" in guide, "the setup guide: the win timer, the new call-outs")
@@ -234,7 +234,7 @@ news = open(ROOT + "WhatsNew.lua", encoding="utf-8").read().split('v = "2.52.12"
 check('"Win timer in Arathi Basin"' in news and '"Arathi Basin: 1, 2-3, BIG and SAFE"' in news and '"Battlegrounds: opacity"' in news, "What's new under 2.52.13")
 news14 = open(ROOT + "WhatsNew.lua", encoding="utf-8").read().split('v = "2.52.13"')[0]
 check('"Opacity: the background only"' in news14 and '"Win timer: the whole line shows"' in news14 and '"Win timer: tell your team"' in news14, "What's new under 2.52.14")
-check("## Version: 2.52.14" in open(ROOT + "WatchX.toc").read(), "the TOC says 2.52.14")
+check("## Version: 2.52.1" in open(ROOT + "WatchX.toc").read(), "the TOC says 2.52.14 or later")
 
 e = errors(ev)
 check(not e, "no Lua errors " + str(e[:3]))

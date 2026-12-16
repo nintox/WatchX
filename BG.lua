@@ -12,7 +12,7 @@
 -- says who gets there first, when, and what the other has then. A light ticker (a second) only in such a game.
 -- A shift-click on it tells your team (a secure button again, its line set out of a fight: in one, the last line from
 -- before it). At the times you pick (10 and 5 minutes left …) it lights up and says so in your chat, for that click.
--- One opacity for all of them (and the resurrection timer).
+-- One opacity for all of them (and the resurrection and invite timers).
 
 local _, ns = ...
 local K = ns.Kit
@@ -598,6 +598,7 @@ function B.Alpha()
     local a = ns.BGAlpha()
     for _, f in ipairs(B.frames) do if ns.PanelAlpha then ns.PanelAlpha(f, a) end end
     if ns.Rez and ns.Rez.Alpha then ns.Rez.Alpha() end
+    if ns.Queue and ns.Queue.Alpha then ns.Queue.Alpha() end
 end
 
 -- ---------------------------------------------------------------- shown where they belong

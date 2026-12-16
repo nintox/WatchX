@@ -9,6 +9,10 @@ local CloseX, FlatButton, IC_PATH, TH, Window = K.CloseX, K.Button, K.IC_PATH, K
 local db = function() return ns.db end
 
 local NEWS = {   -- newest first
+    { v = "2.52.15", items = {
+        { "Invite timer", "When your battleground queue pops, a small bar right under the invite counts down how long you have left to enter. It turns gold at 30 seconds and red at 10. If you hide the invite, the bar stays on screen at a place of its own that Unlock bars moves. Try it with /wx queue, or turn it off in Settings > Battlegrounds.",
+          "Interface\\Icons\\INV_BannerPVP_02", function() if ns.QueueTest then ns.QueueTest() end end },
+    } },
     { v = "2.52.14", items = {
         { "Opacity: the background only", "The opacity in Settings > Battlegrounds and Settings > Enemies list is now the background's. Text, buttons and icons stay solid, and at 0% only they show.",
           "Interface\\Icons\\INV_Misc_Spyglass_03", function() if ns.OpenWindow then ns.OpenWindow("enemies") end end },

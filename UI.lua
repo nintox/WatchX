@@ -2153,8 +2153,8 @@ do
           tip = "Kill on sight and WANTED bounties, shared with your guild and friends" },
         { "planner", "PvP planner", icon = "INV_Misc_Note_01", tip = "Your PvP rank gear, what it costs and how many battlegrounds are left" },
         { "avoid", "Avoid & Good", icon = "Ability_Rogue_Sprint", tip = "Players you don't want to group with, and the ones you'd gladly play with again" },
-        { "bg", "Battlegrounds", icon = "INV_BannerPVP_02", on = function() return D().bgAbCalls ~= false or D().bgWsgCalls ~= false or D().bgCarriers ~= false or D().rezTimer ~= false end,
-          tip = "Call-outs for your team, who carries the flags and the resurrection timer" },
+        { "bg", "Battlegrounds", icon = "INV_BannerPVP_02", on = function() return D().bgAbCalls ~= false or D().bgWsgCalls ~= false or D().bgCarriers ~= false or D().rezTimer ~= false or D().bgInvite ~= false end,
+          tip = "The invite, call-outs for your team, who carries the flags and the resurrection timer" },
         { group = "YOUR BARS" },
         { "resources", "Health & power", icon = "INV_Potion_51", on = function() return D().resBar == true end,
           tip = "Your health and mana mid-screen, with regen ticks, the 5-second rule and spell costs" },
@@ -6888,8 +6888,11 @@ function ns.BuildNearbySettings()
     end
     y = y - rowH
 
-    -- ===== Battlegrounds: call-outs and the flags (BG.lua), the resurrection timer (Rez.lua)
-    NewSub("bg", "WatchXBGOptions", "Battlegrounds", "Call-outs, the flags, who wins and the spirit healer's waves")
+    -- ===== Battlegrounds: the invite (Queue.lua), call-outs and the flags (BG.lua), the resurrection timer (Rez.lua)
+    NewSub("bg", "WatchXBGOptions", "Battlegrounds", "The invite, call-outs, the flags, who wins and the spirit healer's waves")
+    heading("THE QUEUE")
+    check("Invite timer", "How long you have left to enter, right under the battleground's invite",
+        function() return db().bgInvite ~= false end, function(v) db().bgInvite = v; if ns.Queue then ns.Queue.Check() end end)
     heading("CALL-OUTS")
     check("Arathi Basin call-outs", "A row for each base with 1, 2-3, BIG and SAFE, coloured by how bad it is",
         function() return db().bgAbCalls ~= false end, function(v) db().bgAbCalls = v; if ns.BG then ns.BG.Refresh() end end)
@@ -6932,7 +6935,7 @@ function ns.BuildNearbySettings()
         end)
     do
         local right, _, rowH2, cy = ns.CtrlRow(o, L - 4, y + 2, "Show them", "All of them for 30 seconds, here too. /wx bg does the same", 140)
-        local b = Button(o, "Show example", 140, 26, function() if ns.BGTest then ns.BGTest() end; if ns.RezTest then ns.RezTest() end end)
+        local b = Button(o, "Show example", 140, 26, function() if ns.BGTest then ns.BGTest() end; if ns.RezTest then ns.RezTest() end; if ns.QueueTest then ns.QueueTest() end end)
         b:SetPoint("TOPRIGHT", o, "TOPLEFT", right, cy)
         y = y - rowH2
     end
@@ -7600,6 +7603,7 @@ function ns.StartMove(keepWindow)
     if ns.SellMove then ns.SellMove(true) end
     if ns.KBMove then ns.KBMove(true) end
     if ns.RezMove then ns.RezMove(true) end
+    if ns.QueueMove then ns.QueueMove(true) end
     if ns.BGMove then ns.BGMove(true) end
     if ns.DispelMove then ns.DispelMove(true) end
     if ns.PlanMove then ns.PlanMove(true) end
@@ -7649,6 +7653,7 @@ function ns.StopMove(why)
     if ns.SellMove then ns.SellMove(false) end
     if ns.KBMove then ns.KBMove(false) end
     if ns.RezMove then ns.RezMove(false) end
+    if ns.QueueMove then ns.QueueMove(false) end
     if ns.BGMove then ns.BGMove(false) end
     if ns.DispelMove then ns.DispelMove(false) end
     if ns.PlanMove then ns.PlanMove(false) end
@@ -9251,7 +9256,7 @@ local SNAP_NAMES = { "WatchXMini", "WatchXNearby", "WatchXStealthToast", "WatchX
     "WatchXKillingBlow", "WatchXProc", "WatchXProc2", "WatchXProc3", "WatchXRebuff", "WatchXDispels", "WatchXPlanBar", "WatchXResources", "WatchXSell",
     "WatchXFlowIn", "WatchXFlowOut", "WatchXFlowNote", "WatchXDruidMana", "WatchXEnemyCds", "WatchXGearBar", "WatchXGearTrinkets", "WatchXGearAll", "WatchXGearSetBar",
     "WatchXWhisperNote", "WatchXChatButton", "WatchXRezTimer",
-    "WatchXABCalls", "WatchXWSGCalls", "WatchXWSGFlags", "WatchXBGWin" }
+    "WatchXABCalls", "WatchXWSGCalls", "WatchXWSGFlags", "WatchXBGWin", "WatchXBGInvite" }
 function ns.SnapAdd(f) ns.snapFrames = ns.snapFrames or {}; ns.snapFrames[#ns.snapFrames + 1] = f end
 function ns.Snap(f)
     local l, t, r, b = Rect(f)
@@ -9381,6 +9386,7 @@ do
         WatchXPorts = { "Teleports & portals", "main", Off("portsButton", function() if ns.RefreshPorts then ns.RefreshPorts() end end) },
         WatchXKillingBlow = { "Killing blow", "flow", Off("kbSplash") },
         WatchXRezTimer = { "Resurrection timer", "bg", Off("rezTimer", function() if ns.Rez then ns.Rez.Check() end end) },
+        WatchXBGInvite = { "Invite timer", "bg", Off("bgInvite", function() if ns.Queue then ns.Queue.Check() end end) },
         WatchXABCalls = { "Arathi Basin call-outs", "bg", Off("bgAbCalls", function() if ns.BG then ns.BG.Refresh() end end) },
         WatchXWSGCalls = { "Warsong Gulch call-outs", "bg", Off("bgWsgCalls", function() if ns.BG then ns.BG.Refresh() end end) },
         WatchXWSGFlags = { "Flag carriers", "bg", Off("bgCarriers", function() if ns.BG then ns.BG.Refresh() end end) },
