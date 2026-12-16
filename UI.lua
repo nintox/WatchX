@@ -6942,6 +6942,9 @@ function ns.BuildNearbySettings()
     heading("THE SPIRIT HEALER")
     check("Resurrection timer", "The seconds to your next wave, and in red the enemies' once WatchX has seen it",
         function() return db().rezTimer ~= false end, function(v) db().rezTimer = v; if ns.Rez then ns.Rez.Check() end end)
+    heading("THE GAME'S HONOR BAR")
+    check("Hide it in battlegrounds", "Forever has no honor levels, so it only shows Honor 0 / 5500 there",
+        function() return db().bgHideHonor ~= false end, function(v) db().bgHideHonor = v; if ns.BG then ns.BG.HideHonor() end end)
     heading("ALL OF THEM")
     stepper("Background", "How solid the bars' background is, at 0% only the buttons and text show",
         function() return math.floor((ns.BGAlpha and ns.BGAlpha() or 1) * 100 + 0.5) .. "%" end,

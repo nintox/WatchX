@@ -758,6 +758,7 @@ end
 B.Ticking = function() return ticker ~= nil end
 function B.Refresh()
     if not db() then return end
+    ns.Safe("honor bar", B.HideHonor)   -- (only see-through: in a fight too)
     if InCombatLockdown() then B.after = true return end   -- (the bars hold the game's secure buttons)
     B.after = nil
     local kind = B.Kind()
@@ -793,6 +794,63 @@ function B.Refresh()
     B.wantWin = want.win and true or false
     WinTicker(B.wantWin)
     B.PaintWin()
+end
+
+-- The game's honor bar (with your XP bar, over the action bars): Forever has no honor levels, so in a battleground it
+-- only ever says "Honor 0 / 5500". Settings > Battlegrounds: hidden there (on as standard). Nothing of the game's is
+-- moved, hidden or written: while the honor bar is the one its frame shows (and not in Edit Mode), that frame's parts
+-- are made see-through and let the mouse through, and put back as they were out of the battleground, another bar in
+-- it or the switch off. Again each time the game changes its bars (hooked).
+B.honorHid = setmetatable({}, { __mode = "k" })   -- (a frame of the game's -> its parts as they were)
+B.honorHooked = setmetatable({}, { __mode = "k" })
+function B.HonorOn() return On("bgHideHonor") end
+function B.HonorFrames()
+    local M = StatusTrackingBarManager
+    local E = StatusTrackingBarInfo and StatusTrackingBarInfo.BarsEnum
+    return (M and type(M.barContainers) == "table") and M.barContainers or {}, E and E.Honor
+end
+function B.SeeThrough(c, hide)
+    local was = B.honorHid[c]
+    if hide and not was then
+        was = {}
+        local parts = { c:GetRegions() }
+        for _, k in ipairs({ c:GetChildren() }) do parts[#parts + 1] = k end
+        for _, o in ipairs(parts) do
+            local mouse = o.IsMouseEnabled and o:IsMouseEnabled()
+            was[#was + 1] = { o, o:GetAlpha(), mouse }
+            o:SetAlpha(0)
+            if mouse then pcall(o.EnableMouse, o, false) end
+        end
+        B.honorHid[c] = was
+    elseif not hide and was then
+        for _, e in ipairs(was) do
+            e[1]:SetAlpha(e[2] or 1)
+            if e[3] then pcall(e[1].EnableMouse, e[1], true) end
+        end
+        B.honorHid[c] = nil
+    end
+end
+function B.HideHonor()
+    local conts, honor = B.HonorFrames()
+    if not honor then return false end
+    local E = EditModeManagerFrame
+    local editing = E and E.IsEditModeActive and E:IsEditModeActive()
+    local want = B.HonorOn() and B.Kind() ~= nil and not editing
+    local any = false
+    for _, c in ipairs(conts) do
+        if type(c) == "table" and c.GetChildren then
+            if not B.honorHooked[c] and hooksecurefunc then   -- (the game changes its bars: looked at again)
+                B.honorHooked[c] = true
+                for _, m in ipairs({ "ApplyPendingBarToShow", "UpdateShownState" }) do
+                    if type(c[m]) == "function" then hooksecurefunc(c, m, function() ns.Safe("honor bar", B.HideHonor) end) end
+                end
+            end
+            local hide = want and c.shownBarIndex == honor
+            B.SeeThrough(c, hide)
+            any = any or hide
+        end
+    end
+    return any
 end
 
 -- /wx bg: all of them for 30 seconds, outside a battleground too (a click says what it would send)

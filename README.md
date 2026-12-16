@@ -72,6 +72,7 @@ Type `/wx` to open it.
 - **Win timer**. In Arathi Basin, who wins and when at the pace the points come in, and the score it ends at.
   Shift-click it to tell your team, and it lights up at the times you pick (10 and 5 minutes left …). One
   setting makes all the battleground bars' background see-through, their buttons and text stay solid.
+- **The game's honor bar**. Hidden in battlegrounds, where it only ever shows Honor 0 / 5500 in Forever.
 - **Low health**. A pulsing warning, or a glow round the health bar.
 - **+Combat and -Combat**. On screen as a fight starts and ends. The game's own +Combat and -Combat go off while it's on.
 - **Gear and trinkets**. A gear bar, your trinkets to click, the game's gear sets as buttons and a trinket queue.
