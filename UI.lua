@@ -6914,7 +6914,7 @@ function ns.BuildNearbySettings()
     note("Each one goes to battleground chat when you click it. The game lets addons send chat only on a click.")
     y = y - 22
     heading("THE FLAGS IN WARSONG GULCH")
-    check("Who carries the flags", "Their names in class colour. Click one to target them, in a fight too",
+    check("Who carries the flags", "Their names and health by the game's flags. Click one to target them, in a fight too",
         function() return db().bgCarriers ~= false end, function(v) db().bgCarriers = v; if ns.BG then ns.BG.Refresh() end end)
     check("Flag timers", "The seconds until a dropped flag is back, and both after a capture",
         function() return db().bgFlagTimers ~= false end, function(v) db().bgFlagTimers = v; if ns.BG then ns.BG.Refresh() end end)

@@ -134,7 +134,7 @@ function E.Read(unit, now)
         E.Layout()   -- (out of a fight: a row at once; in one, after it)
     end
     if e.scan == E.scan then return e end   -- (read already this time round)
-    e.scan, e.seen = E.scan, now
+    e.scan, e.seen, e.unit, e.unitAt = E.scan, now, unit, now
     if not e.class then e.class = ns.ClassOf and ns.ClassOf(unit, key, first) or nil end
     local dead = Plain(UnitIsDeadOrGhost(unit))
     if dead == true then
@@ -159,8 +159,10 @@ function E.Bars(r, unit, e, now)
     local c, m = tonumber(Plain(cur)), tonumber(Plain(max))
     if c and m and m > 0 then
         if c <= 0 then E.Died(e, now) return end
-        r.pct:SetText(math.floor(c / m * 100 + 0.5) .. "%")
+        e.pct = math.floor(c / m * 100 + 0.5)
+        r.pct:SetText(e.pct .. "%")
     else
+        e.pct = nil
         local scale = CurveConstants and CurveConstants.ScaleTo100
         local shown = scale and UnitHealthPercent and pcall(function()
             r.pct:SetFormattedText("%.0f%%", UnitHealthPercent(unit, false, scale))

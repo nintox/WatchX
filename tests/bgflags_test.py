@@ -1,7 +1,7 @@
-# Warsong Gulch's flag carriers by the game's own flags: each row ends in the flag with the name right on its left, the
-# Alliance's carrier on top (as the game's flags at the top of the screen). Until you move it, it sits on the left of
-# the game's flags; moved, it stays where you put it (a right-click puts it back). A carrier the game's slots don't
-# show is named from the battleground's message, and a click targets them by that name (set out of a fight).
+# Warsong Gulch's flag carriers by the game's own flags: until you move it, each name sits right after the game's flag on
+# its team's line at the top of the screen (the Alliance's on top), in class colour with their health, "(66.0%)", and
+# no background. Moved, it stays where you put it, with our flag and EFC / Our FC (a right-click puts it back). A
+# carrier the game's slots don't show is named from the battleground's message, and a click targets them by that name.
 import sys
 from harness import load, errors, ROOT
 
@@ -14,12 +14,15 @@ local oName = UnitName
 function UnitName(u) if SLOTS[u] then return SLOTS[u].name, SLOTS[u].realm end return oName(u) end
 function UnitIsEnemy(a, u) return SLOTS[u] ~= nil and SLOTS[u].enemy == true end
 function UnitIsFriend(a, u) return SLOTS[u] ~= nil and not SLOTS[u].enemy end
+function UnitHealth(u) if SLOTS[u] then return SLOTS[u].hp or 100 end return 3000 end
+function UnitHealthMax(u) if SLOTS[u] then return 100 end return 3000 end
 -- the game's flags at the top of the screen: its widget container, and the flags in it
 UIWidgetTopCenterContainerFrame = CreateFrame("Frame", "UIWidgetTopCenterContainerFrame", UIParent)
 local W = UIWidgetTopCenterContainerFrame
 W.GetLeft = function() return 800 end; W.GetTop = function() return 1060 end
-local flag1 = CreateFrame("Frame", nil, W); flag1.GetLeft = function() return 900 end; flag1.GetTop = function() return 1055 end
-local flag2 = CreateFrame("Frame", nil, W); flag2.GetLeft = function() return 905 end; flag2.GetTop = function() return 1030 end
+-- (a line for each team: the crest, 0/3 and the flag when it's carried)
+local flag1 = CreateFrame("Frame", nil, W); flag1.GetTop = function() return 1055 end; flag1.GetBottom = function() return 1030 end; flag1.GetRight = function() return 960 end
+local flag2 = CreateFrame("Frame", nil, W); flag2.GetTop = function() return 1028 end; flag2.GetBottom = function() return 1003 end; flag2.GetRight = function() return 965 end
 W.GetChildren = function() return flag1, flag2 end
 ''')
 fails = []
@@ -32,13 +35,20 @@ def rowy(i): return ev('(select(5, NS.BG.flags.rows[%d]:GetPoint(1)))' % i)
 
 ex('INST = { "Warsong Gulch", "pvp", 0, "", 10, 0, false, 489 }; fire("PLAYER_ENTERING_WORLD"); tick(3.5)')
 check(ev('WatchXWSGFlags:IsShown()'), "Warsong Gulch: the flag carriers")
-check(pt() == "TOPRIGHT BOTTOMLEFT 896 1057", "not moved: on the left of the game's flags, lined up with their top (%s)" % pt())
-# each row: the flag at its right end, the name right on its left
-check(ev('(select(3, NS.BG.flags.rows[1].icon:GetPoint(1)))') == "RIGHT" and ev('(select(2, NS.BG.flags.rows[1].name:GetPoint(1))) == NS.BG.flags.rows[1].icon'),
-      "each row ends in its flag, the name right on its left")
-check(rowy(2) == -4 and rowy(1) == -25, "as Alliance: your carrier (an Alliance one) on top, as in the game's flags (%s, %s)" % (rowy(2), rowy(1)))
+check(pt() == "TOPLEFT BOTTOMLEFT 969 1055", "not moved: right after the game's flags, from their top (%s)" % pt())
+check(not ev('NS.BG.flags.rows[1].icon:IsShown()') and not ev('NS.BG.flags.rows[1].tag:IsShown()')
+      and ev('(select(2, NS.BG.flags.rows[1].name:GetPoint(1))) == NS.BG.flags.rows[1]'), "…just the name (the game shows the flag)")
+check(ev('WatchXWSGFlags.wxBgA') == 0, "…no background")
+check(rowy(2) == -2.5 and rowy(1) == -29.5, "as Alliance: your carrier (an Alliance one) on the top line, each on its line's middle (%s, %s)" % (rowy(2), rowy(1)))
 ex('UnitFactionGroup = function() return "Horde" end; NS.BG.Refresh(); tick(0.3)')
-check(rowy(1) == -4 and rowy(2) == -25, "as Horde: the enemy carrier (an Alliance one) on top")
+check(rowy(1) == -2.5 and rowy(2) == -29.5, "as Horde: the enemy carrier (an Alliance one) on the top line")
+check(ev('NS.BG.flags.rows[1].name:GetText()') == "", "nobody carries it: no words by the game's flag")
+# a carrier in the game's slot: the name in class colour, their health after it
+ex('SLOTS.arena1 = { name = "Nearly", realm = "Swift", enemy = true, hp = 66 }; tick(0.3)')
+check(ev('NS.BG.flags.rows[1].name:GetText()') == "Nearly Swift" and ev('NS.BG.flags.rows[1].hp:GetText()') == "(66.0%)",
+      "a carrier: their name and health, like Nearly (66.0%%) (%s %s)" % (ev('NS.BG.flags.rows[1].name:GetText()'), ev('NS.BG.flags.rows[1].hp:GetText()')))
+check(ev('(select(2, NS.BG.flags.rows[1].hp:GetPoint(1))) == NS.BG.flags.rows[1].name'), "…the health right after the name")
+ex('SLOTS.arena1 = nil; tick(0.3)')
 # no slot shows the carrier: the message names them, a click targets by name
 ex('NS.BG.OnMessage("The Horde Flag was picked up by Vexmora Ashgrave!"); tick(0.3)')
 name = ev('NS.BG.flags.rows[1].name:GetText()')
@@ -52,15 +62,17 @@ check(ev('NS.BG.flags.rows[1].name:GetText()') == "Dropped" and "Vexmora" not in
 # moved: stays put; the right-click puts it back
 ex('NS.StartMove(); tick(0.3); WatchXWSGFlags:ClearAllPoints(); WatchXWSGFlags:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", 100, 700); WatchXWSGFlags.dragging = true; WatchXWSGFlags:GetScript("OnDragStop")(WatchXWSGFlags); NS.StopMove(); tick(0.3)')
 ex('fire("PLAYER_ENTERING_WORLD"); tick(3.5)')
-check(ev('NS.db.bgFlagsPoint ~= nil') and pt() != "TOPRIGHT BOTTOMLEFT 896 1057", "moved: it stays where you put it (%s)" % pt())
+check(ev('NS.db.bgFlagsPoint ~= nil') and pt() != "TOPLEFT BOTTOMLEFT 969 1055", "moved: it stays where you put it (%s)" % pt())
+check(ev('NS.BG.flags.rows[1].icon:IsShown()') and ev('NS.BG.flags.rows[1].tag:IsShown()') and ev('WatchXWSGFlags.wxBgA') == 1,
+      "…with our flag, EFC and the background there")
 m = ev('NS.MOVE_MENUS.WatchXWSGFlags')
 check(m is not None and "Back by the game's flags" in str(m.extra[1]), "its right-click menu: back by the game's flags")
 ex('NS.MOVE_MENUS.WatchXWSGFlags.extra[2](); tick(0.3)')
-check(ev('NS.db.bgFlagsPoint == nil') and pt() == "TOPRIGHT BOTTOMLEFT 896 1057", "…picked: by the game's flags again (%s)" % pt())
+check(ev('NS.db.bgFlagsPoint == nil') and pt() == "TOPLEFT BOTTOMLEFT 969 1055", "…picked: by the game's flags again (%s)" % pt())
 
 news = open(ROOT + "WhatsNew.lua", encoding="utf-8").read().split('v = "2.52.16"')[0]
 check('"Flag carriers by the game\'s flags"' in news, "What's new under 2.52.17")
-check("right on the left of the game's own flags" in open(ROOT + "README.md", encoding="utf-8").read(), "a README line")
+check("right after the game's own flags" in open(ROOT + "README.md", encoding="utf-8").read(), "a README line")
 errs = errors(ev)
 check(len(errs) == 0, "no Lua errors " + (str(errs[0])[:400] if errs else ""))
 print("flags by the game's:", "ALL PASSED" if not fails else "%d FAILED" % len(fails))

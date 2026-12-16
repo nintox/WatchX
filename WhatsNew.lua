@@ -14,7 +14,7 @@ local NEWS = {   -- newest first
           "Interface\\Icons\\INV_BannerPVP_01", function() if ns.BGTest then ns.BGTest() end end },
         { "Class colours on the scoreboard", "Each name on the game's battleground scoreboard is in its class colour now, so you see at a glance what they are.",
           "Interface\\Icons\\INV_Misc_Note_01", function() if ns.OpenWindow then ns.OpenWindow("bg") end end },
-        { "Flag carriers by the game's flags", "In Warsong Gulch the carriers' names sit right on the left of the game's own flags at the top of the screen, the Alliance's on top as there. Click a name to target them. Once you move them they stay where you put them. Right-click them while unlocked to put them back by the flags.",
+        { "Flag carriers by the game's flags", "In Warsong Gulch each carrier's name sits right after the game's own flag at the top of the screen, in class colour with their health, like Nearly (66.0%). Click a name to target them. Once you move them they stay where you put them. Right-click them while unlocked to put them back by the flags.",
           "Interface\\Icons\\INV_BannerPVP_02", function() if ns.BGTest then ns.BGTest() end end },
         { "Check the pop with your guild", "The game gives no number for a battleground game. Groups that pop into the same game get their invite in the same second, so when your queue pops, WatchX tells guildmates who run it and shows under the invite who popped with you. Green means the same pop, orange means another game. /wx queue check says all the game tells about your queue.",
           "Interface\\Icons\\INV_Misc_GroupNeedMore", function() if ns.QueueTest then ns.QueueTest() end end },
