@@ -9,6 +9,10 @@ local CloseX, FlatButton, IC_PATH, TH, Window = K.CloseX, K.Button, K.IC_PATH, K
 local db = function() return ns.db end
 
 local NEWS = {   -- newest first
+    { v = "2.52.12", items = {
+        { "Resurrection timer in battlegrounds", "Dead in a battleground, a small bar counts down the seconds until the spirit healer brings you back. It runs down to each wave, every 30 seconds, and is gone once you're alive. Move it with Unlock bars, test it with /wx rez, or turn it off in Settings > Combat text.",
+          "Interface\\Icons\\Spell_Holy_Resurrection", function() if ns.RezTest then ns.RezTest() end end },
+    } },
     { v = "2.52.11", items = {
         { "Enemies list: the class as its icon", "Each row now shows the player's class as its icon, not its name. The row's colour says the class too, and the name gets more room. The class icon and level sit in front of the name, so every name starts at the same place whatever the level. The time since you saw them sits at the right end. Every column is fixed and the same in every row, so nothing moves.",
           "Interface\\Icons\\INV_Misc_Spyglass_03", function() if ns.OpenWindow then ns.OpenWindow("enemies") end end },

@@ -7531,6 +7531,7 @@ function ns.StartMove(keepWindow)
     if ns.PortsMove then ns.PortsMove(true) end
     if ns.SellMove then ns.SellMove(true) end
     if ns.KBMove then ns.KBMove(true) end
+    if ns.RezMove then ns.RezMove(true) end
     if ns.DispelMove then ns.DispelMove(true) end
     if ns.PlanMove then ns.PlanMove(true) end
     if ns.ResMove then ns.ResMove(true) end
@@ -7578,6 +7579,7 @@ function ns.StopMove(why)
     if ns.PortsMove then ns.PortsMove(false) end
     if ns.SellMove then ns.SellMove(false) end
     if ns.KBMove then ns.KBMove(false) end
+    if ns.RezMove then ns.RezMove(false) end
     if ns.DispelMove then ns.DispelMove(false) end
     if ns.PlanMove then ns.PlanMove(false) end
     if ns.ResMove then ns.ResMove(false) end
@@ -9176,7 +9178,7 @@ local SNAP_NAMES = { "WatchXMini", "WatchXNearby", "WatchXStealthToast", "WatchX
     "WatchXEating", "WatchXCombatText", "WatchXSwing", "WatchXCastBar", "WatchXCdPulse", "WatchXRange", "WatchXShield", "WatchXLowHP", "WatchXPorts",
     "WatchXKillingBlow", "WatchXProc", "WatchXProc2", "WatchXProc3", "WatchXRebuff", "WatchXDispels", "WatchXPlanBar", "WatchXResources", "WatchXSell",
     "WatchXFlowIn", "WatchXFlowOut", "WatchXFlowNote", "WatchXDruidMana", "WatchXEnemyCds", "WatchXGearBar", "WatchXGearTrinkets", "WatchXGearAll", "WatchXGearSetBar",
-    "WatchXWhisperNote", "WatchXChatButton" }
+    "WatchXWhisperNote", "WatchXChatButton", "WatchXRezTimer" }
 function ns.SnapAdd(f) ns.snapFrames = ns.snapFrames or {}; ns.snapFrames[#ns.snapFrames + 1] = f end
 function ns.Snap(f)
     local l, t, r, b = Rect(f)
@@ -9305,6 +9307,7 @@ do
             end } },
         WatchXPorts = { "Teleports & portals", "main", Off("portsButton", function() if ns.RefreshPorts then ns.RefreshPorts() end end) },
         WatchXKillingBlow = { "Killing blow", "flow", Off("kbSplash") },
+        WatchXRezTimer = { "Resurrection timer", "flow", Off("rezTimer", function() if ns.Rez then ns.Rez.Check() end end) },
         WatchXSell = { "Portal seller", "sell", Off("sellOn", function() if ns.Sell then ns.Sell.SetSelling(false, true) end end) },
         WatchXProc = { "Class procs", "procs", Off("procs") },
         WatchXProc2 = { "Class procs", "procs", Off("procs") },

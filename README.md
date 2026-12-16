@@ -55,6 +55,7 @@ Type `/wx` to open it.
   and your area spells on every mob they hit. Or the game's own numbers over the mob, with WatchX's spell icon by each
   (`/wx flow`).
 - **Killing blow**. Big on screen when the kill is yours.
+- **Resurrection timer**. Dead in a battleground, a bar counts down the seconds until the spirit healer brings you back.
 - **Low health**. A pulsing warning, or a glow round the health bar.
 - **+Combat and -Combat**. On screen as a fight starts and ends.
 - **Gear and trinkets**. A gear bar, your trinkets to click, the game's gear sets as buttons and a trinket queue.
