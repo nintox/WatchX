@@ -173,6 +173,7 @@ local PAGES = {
       how = { "|cffffd100Unlock bars|r at the top of the settings lets you drag them into line, and the mouse wheel sizes them",
               "|cffffd100/wx cast|r, |cffffd100/wx swing|r, |cffffd100/wx shield|r, |cffffd100/wx range demo|r and |cffffd100/wx hp|r test each one",
               "|cffffd100/wx gear|r opens the gear and trinket settings, and |cffffd100/wx gear <set>|r puts a set on",
+              "|cffffd100Settings > Gear & trinkets|r can also give your race's spells buttons, like Stoneform or War Stomp",
               "Each bar has its own page in the settings for what it shows, its look and its size",
               "|cffffd100/wx font|r switches the font on all of WatchX's bars, or pick one on any bar's page" },
       ticks = {

@@ -23,7 +23,7 @@ ns.Gear = G
 local function db() return ns.db end
 local Plain = ns.Plain   -- (a hidden value -> nil)
 G.DEF = { gearOn = false, gearBar = true, gearActive = true, gearAll = true, gearMount = false, gearTips = "short", gearSets = true,
-    gearMountWait = false }
+    gearMountWait = false, gearRacial = false }
 local function Opt(k)
     local d = db()
     local v = d and d[k]
@@ -958,7 +958,7 @@ function G.BaseGap() local _, g = G.Grid() return math.max(0, math.floor(g + 0.5
 -- each of the three its own look: its buttons' size, the space between them, how many in a row (the rows follow).
 -- Not set: your action buttons' size and spacing; the gear bar all in one row, your two trinkets side by side,
 -- all your trinkets three in a row.
-G.LOOK = { bar = "gearBar", active = "gearActive", all = "gearAll", sets = "gearSets" }
+G.LOOK = { bar = "gearBar", active = "gearActive", all = "gearAll", sets = "gearSets", racial = "gearRacial" }
 G.COLS = { active = 2, all = 3 }
 local function Key(which, k) return (G.LOOK[which] or "gearBar") .. k end
 function G.Migrate()   -- (one size, one row length for all of them, from before)
@@ -1925,6 +1925,155 @@ local function BuildAll()
     return all
 end
 
+-- ---------------------------------------------------------------- your race's spells (Racials): a button for each
+-- Stoneform, Will of the Forsaken, War Stomp …: what your spellbook calls "Racial" (not the passive ones), and your
+-- race's known ones by name. Click one to use it, in a fight too (the game's guarded kind of button, as the trinkets).
+-- Off unless you turn it on (gearRacial).
+G.RACIALS = {
+    Human = { "Perception" }, Dwarf = { "Stoneform", "Find Treasure" }, NightElf = { "Shadowmeld" }, Gnome = { "Escape Artist" },
+    Orc = { "Blood Fury" }, Scourge = { "Will of the Forsaken", "Cannibalize" }, Tauren = { "War Stomp" }, Troll = { "Berserking" },
+}
+function G.RacialOn() return G.On() and Opt("gearRacial") == true end
+-- what you know: { { name, spell ID, icon }, … } – your race's own in their order first, then any other the book
+-- calls racial (kept until the spellbook changes)
+function G.Racials()
+    if G.racials then return G.racials end
+    local function Ok(ok, ...) if ok then return ... end end
+    local function C(f, ...) if type(f) == "function" then return Ok(pcall(f, ...)) end end
+    local byName, racial = {}, {}
+    local function add(name, sub, id, icon)
+        name, sub, id = Plain(name), Plain(sub), tonumber(Plain(id))
+        if type(name) ~= "string" or name == "" or byName[name] then return end
+        byName[name] = { name, id, Plain(icon) }
+        if type(sub) == "string" and sub:find("Racial") and not sub:find("Passive") then racial[#racial + 1] = byName[name] end
+    end
+    local SB = C_SpellBook
+    if SB and SB.GetNumSpellBookSkillLines and SB.GetSpellBookSkillLineInfo and SB.GetSpellBookItemInfo then
+        local bank = Enum and Enum.SpellBookSpellBank and Enum.SpellBookSpellBank.Player or 0
+        local T = Enum and Enum.SpellBookItemType
+        for line = 1, tonumber(Plain(C(SB.GetNumSpellBookSkillLines))) or 0 do
+            local li = C(SB.GetSpellBookSkillLineInfo, line)
+            if type(li) == "table" then
+                local off, num = tonumber(Plain(li.itemIndexOffset)) or 0, tonumber(Plain(li.numSpellBookItems)) or 0
+                for i = off + 1, off + math.min(num, 500) do
+                    local info = C(SB.GetSpellBookItemInfo, i, bank)
+                    if type(info) == "table" and Plain(info.isPassive) ~= true and Plain(info.isOffSpec) ~= true then
+                        local kind = Plain(info.itemType)
+                        if not (T and T.Spell and kind ~= nil and kind ~= T.Spell) then   -- (learned: not one still to come)
+                            add(info.name, info.subName, info.spellID or info.actionID, info.iconID)
+                        end
+                    end
+                end
+            end
+        end
+    elseif GetNumSpellTabs and GetSpellTabInfo and GetSpellBookItemName then
+        local book = BOOKTYPE_SPELL or "spell"
+        for tab = 1, tonumber(Plain(C(GetNumSpellTabs))) or 0 do
+            local _, _, off, num = C(GetSpellTabInfo, tab)
+            off, num = tonumber(Plain(off)) or 0, tonumber(Plain(num)) or 0
+            for i = off + 1, off + math.min(num, 500) do
+                local kind, id = C(GetSpellBookItemInfo, i, book)
+                if Plain(kind) ~= "FUTURESPELL" and not (IsPassiveSpell and C(IsPassiveSpell, i, book)) then
+                    local name, sub, id2 = C(GetSpellBookItemName, i, book)
+                    add(name, sub, id or id2, GetSpellBookItemTexture and C(GetSpellBookItemTexture, i, book))
+                end
+            end
+        end
+    end
+    local _, race = C(UnitRace, "player")
+    local out, seen = {}, {}
+    for _, n in ipairs(G.RACIALS[Plain(race) or ""] or {}) do
+        if byName[n] then out[#out + 1] = byName[n]; seen[n] = true end
+    end
+    for _, r in ipairs(racial) do if not seen[r[1]] then out[#out + 1] = r; seen[r[1]] = true end end
+    G.racials = out
+    return out
+end
+-- the spellbook changed (a new spell, a reload of it): the buttons again if your racials did
+function G.SpellsChanged()
+    if not G.RacialOn() then G.racials = nil return end
+    local before = {}
+    for _, r in ipairs(G.racials or {}) do before[#before + 1] = r[1] end
+    G.racials = nil
+    local now = {}
+    for _, r in ipairs(G.Racials()) do now[#now + 1] = r[1] end
+    if table.concat(before, ",") ~= table.concat(now, ",") then
+        if InCombatLockdown() then G.layoutLater = true else G.Layout() end
+    end
+end
+function G.SpellIcon(id)
+    local S = C_Spell
+    if id and S and S.GetSpellTexture then local ok, t = pcall(S.GetSpellTexture, id) if ok and Plain(t) then return Plain(t) end end
+    if id and GetSpellTexture then local ok, t = pcall(GetSpellTexture, id) if ok and Plain(t) then return Plain(t) end end
+end
+-- its cooldown: start, duration (the global one is too short to show)
+function G.SpellCd(id, name)
+    local S = C_Spell
+    if S and S.GetSpellCooldown then
+        local ok, c = pcall(S.GetSpellCooldown, id or name)
+        if ok and type(c) == "table" then return tonumber(Plain(c.startTime)), tonumber(Plain(c.duration)) end
+    end
+    if GetSpellCooldown then
+        local ok, st, d = pcall(GetSpellCooldown, name or id)
+        if ok then return tonumber(Plain(st)), tonumber(Plain(d)) end
+    end
+end
+function G.BuildRace()
+    if G.raceBar then return G.raceBar end
+    G.raceBar = Holder("WatchXGearRacials", "gearRacialPoint", { "BOTTOM", "BOTTOM", 140, 140 }, "Racials", "racial")
+    G.raceBar.btns = {}
+    return G.raceBar
+end
+function G.RaceButton(i)
+    local h = G.BuildRace()
+    local b = CreateFrame("Button", "WatchXRacial" .. i, h, "SecureActionButtonTemplate")
+    b:RegisterForClicks("AnyUp", "AnyDown")   -- (both: the game's "cast on key down" setting takes one of them)
+    b:SetAttribute("type", "spell")
+    b:SetAttribute("shift-type2", "macro")   -- (Shift-right-click: the settings, and nothing for the game to do)
+    b:SetAttribute("shift-macrotext2", "")
+    b:HookScript("OnClick", function(self, btn, down) if not down then G.ToSettings(btn) end end)
+    Skin(b, true)
+    b:HookScript("OnEnter", function(self)
+        if ns.IsMoving and ns.IsMoving() then return end
+        local r = self.spell
+        if not r then return end
+        local mode = G.TipMode()
+        if mode == "off" then return end
+        if mode == "full" and r[2] then
+            if not (GameTooltip_SetDefaultAnchor and pcall(GameTooltip_SetDefaultAnchor, GameTooltip, self)) then GameTooltip:SetOwner(self, "ANCHOR_TOP") end
+            pcall(GameTooltip.SetSpellByID, GameTooltip, r[2])
+            GameTooltip:Show()
+            return
+        end
+        local rows = { { r[1], 1, 1, 1 } }
+        local S = C_Spell
+        local ok, desc = false, nil
+        if r[2] and S and S.GetSpellDescription then ok, desc = pcall(S.GetSpellDescription, r[2]) end
+        desc = ok and Plain(desc)
+        if type(desc) == "string" and desc ~= "" then rows[#rows + 1] = { desc, 1, 0.82, 0, true } end
+        local left = self.cdEnd and (self.cdEnd - GetTime()) or 0
+        if left > 0 then rows[#rows + 1] = { "Cooldown " .. Clock(left), 1, 0.35, 0.35 } end
+        G.ShowTip(self, "ANCHOR_TOP", rows)
+    end)
+    b:HookScript("OnLeave", function() G.HideTip() end)
+    b:HookScript("OnMouseDown", function(self, btn) if btn == "LeftButton" then G.Press(self) end end)
+    h.btns[i] = b
+    return b
+end
+function G.PaintRace()
+    local h = G.raceBar
+    if not (h and h:IsShown()) then return end
+    for _, b in ipairs(h.btns) do
+        if b:IsShown() then
+            local r = b.spell
+            b.icon:SetTexture(r and (r[3] or G.SpellIcon(r[2])) or "Interface\\Icons\\INV_Misc_QuestionMark")
+            b.icon:SetDesaturated(false)
+            b.tag:SetText(""); b.badge:SetText(""); b.wait:Hide()
+            if r then SetCd(b, G.SpellCd(r[2], r[1])) else SetCd(b) end
+        end
+    end
+end
+
 -- out of a fight: which buttons, where, how big (a guarded button can't be moved or shown in a fight)
 function G.Layout()
     if not db() then return end
@@ -1981,6 +2130,20 @@ function G.Layout()
         Lay(all, all.btns, math.max(n, 1), G.Cols("all", n))
         all:SetShown(n > 0)
     elseif all then all:Hide() end
+    -- your race's spells (Unlock with none known: two spots to see it by)
+    if G.RacialOn() then
+        local h = G.BuildRace()
+        local list = G.Racials()
+        local n = #list > 0 and #list or (moving and 2 or 0)
+        for i = 1, n do if not h.btns[i] then G.RaceButton(i) end end
+        for i, b in ipairs(h.btns) do
+            b.spell = list[i]
+            b:SetAttribute("spell", list[i] and list[i][1] or nil)
+            b:SetShown(i <= n)
+        end
+        Lay(h, h.btns, math.max(n, 1), G.Cols("racial", n))
+        h:SetShown(n > 0)
+    elseif G.raceBar then G.raceBar:Hide() end
     G.Paint()
 end
 -- what's on each button now (in a fight too: pictures, cooldowns, what waits)
@@ -2028,6 +2191,7 @@ function G.Paint()
             end
         end
     end
+    G.PaintRace()
 end
 
 -- Unlock bars: each one shown (a few made-up spots for the trinkets), a box over it to drag, the wheel sizes it
@@ -2037,8 +2201,8 @@ function G.Move(on)
     if on and InCombatLockdown() then return end
     G.moving = on
     G.Layout()
-    local frames = { bar, active, all, setbar }
-    for i = 1, 4 do   -- (not ipairs: one never built – its bar off – would end the list there, and the rest not move)
+    local frames = { bar, active, all, setbar, G.raceBar }
+    for i = 1, 5 do   -- (not ipairs: one never built – its bar off – would end the list there, and the rest not move)
         local f = frames[i]
         if f and f:IsShown() then
             f.box:SetShown(on)
@@ -2058,7 +2222,7 @@ function G.Move(on)
     elseif tools then tools:Hide() end
 end
 ns.GearMove = G.Move
-function G.Frames() return bar, active, all, setbar end   -- (tests)
+function G.Frames() return bar, active, all, setbar, G.raceBar end   -- (tests)
 
 -- a press – its key or a click: the button pushed in a moment and lit, as the game's own action buttons do
 function G.Press(b)
@@ -2260,6 +2424,8 @@ pcall(ev.RegisterEvent, ev, "EQUIPMENT_SETS_CHANGED")
 pcall(ev.RegisterEvent, ev, "UPDATE_BINDINGS")
 pcall(ev.RegisterEvent, ev, "CVAR_UPDATE")
 pcall(ev.RegisterEvent, ev, "MODIFIER_STATE_CHANGED")
+pcall(ev.RegisterEvent, ev, "SPELL_UPDATE_COOLDOWN")
+pcall(ev.RegisterEvent, ev, "SPELLS_CHANGED")
 pcall(ev.RegisterUnitEvent, ev, "UNIT_AURA", "player")
 ev:SetScript("OnEvent", function(_, e, a1)
     if not db() or not G.On() then return end
@@ -2298,6 +2464,10 @@ ev:SetScript("OnEvent", function(_, e, a1)
         end
     elseif e == "BAG_UPDATE_COOLDOWN" then
         G.PaintSoon()
+    elseif e == "SPELL_UPDATE_COOLDOWN" then   -- (every cast: only with your racials on screen)
+        if G.raceBar and G.raceBar:IsShown() then G.PaintSoon() end
+    elseif e == "SPELLS_CHANGED" then
+        ns.Safe("gear", G.SpellsChanged)
     elseif e == "MODIFIER_STATE_CHANGED" then   -- (Shift with the mouse on a button: its list, with Lists only with Shift)
         if G.hover and (a1 == "LSHIFT" or a1 == "RSHIFT") then ns.Safe("gear", G.ShiftDown) end
     elseif e == "CVAR_UPDATE" then   -- ("cast on key down" changed: the keys' buttons on that edge)
@@ -2346,6 +2516,8 @@ function ns.BuildGearSettings()
         function() return Opt("gearBar") ~= false end, function(v) G.SetOpt("gearBar", v) end)
     page.active = switch("Trinkets you wear", "Your two trinkets, click to use. With All your trinkets off, hover to swap",
         function() return Opt("gearActive") ~= false end, function(v) G.SetOpt("gearActive", v) end)
+    page.racial = switch("Racials", "A button for each of your race's spells, like Stoneform or War Stomp",
+        function() return Opt("gearRacial") == true end, function(v) G.SetOpt("gearRacial", v) end)
     page.all = switch("All your trinkets", "Every trinket you have. Left-click for the left slot, right-click for the right",
         function() return Opt("gearAll") ~= false end, function(v) G.SetOpt("gearAll", v) end)
     page.sets = switch("Gear sets", "One button for your sets. Hover it and click a set to wear it",

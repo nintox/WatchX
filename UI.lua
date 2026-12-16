@@ -9297,7 +9297,7 @@ end
 local SNAP_NAMES = { "WatchXMini", "WatchXNearby", "WatchXStealthToast", "WatchXAlertSpot", "WatchXLeveling", "WatchXXPBar",
     "WatchXEating", "WatchXCombatText", "WatchXSwing", "WatchXCastBar", "WatchXCdPulse", "WatchXRange", "WatchXShield", "WatchXLowHP", "WatchXPorts",
     "WatchXKillingBlow", "WatchXProc", "WatchXProc2", "WatchXProc3", "WatchXRebuff", "WatchXDispels", "WatchXPlanBar", "WatchXResources", "WatchXSell",
-    "WatchXFlowIn", "WatchXFlowOut", "WatchXFlowNote", "WatchXDruidMana", "WatchXEnemyCds", "WatchXGearBar", "WatchXGearTrinkets", "WatchXGearAll", "WatchXGearSetBar",
+    "WatchXFlowIn", "WatchXFlowOut", "WatchXFlowNote", "WatchXDruidMana", "WatchXEnemyCds", "WatchXGearBar", "WatchXGearTrinkets", "WatchXGearAll", "WatchXGearSetBar", "WatchXGearRacials",
     "WatchXWhisperNote", "WatchXChatButton", "WatchXRezTimer",
     "WatchXABCalls", "WatchXWSGCalls", "WatchXBGWin", "WatchXBGEnemies" }   -- (not the invite timer or the flag carriers: fixed to the game's own)
 function ns.SnapAdd(f) ns.snapFrames = ns.snapFrames or {}; ns.snapFrames[#ns.snapFrames + 1] = f end
@@ -9449,6 +9449,7 @@ do
         WatchXGearTrinkets = { "Trinkets you wear", "gear", Off("gearActive", function() if ns.Gear then ns.Gear.Move(true) end end) },
         WatchXGearAll = { "All your trinkets", "gear", Off("gearAll", function() if ns.Gear then ns.Gear.Move(true) end end) },
         WatchXGearSetBar = { "Gear sets", "gear", Off("gearSets", function() if ns.Gear then ns.Gear.Move(true) end end) },
+        WatchXGearRacials = { "Racials", "gear", Off("gearRacial", function() if ns.Gear then ns.Gear.Move(true) end end) },
         WatchXWhisperNote = { "Whisper note", "whispers", Off("whispersNote", function() if WatchXWhisperNote then WatchXWhisperNote:Hide() end end) },
         WatchXChatButton = { "Chat button", "whispers", Off("whispersButton", function() if ns.Whispers then ns.Whispers.RefreshButton() end end) },
         WatchXPlanBar = { "PvP planner bar", "planner", Off("planBar", function() if ns.RefreshPlanBar then ns.RefreshPlanBar() end end) },

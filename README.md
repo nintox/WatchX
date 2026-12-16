@@ -77,6 +77,8 @@ Type `/wx` to open it.
   Armour and trinkets you pick in a fight go on after it, and weapons swap at once. Riding gear goes on while you're
   mounted, and swaps can wait till you get off. Big cooldown numbers on the buttons, and
   short tooltips with the item's stats and what it does (`/wx gear <name>`).
+- **Racials on buttons**. Your race's spells, like Stoneform or War Stomp, on buttons of their own with their
+  cooldown, the same as your trinkets.
 
 ## Your rank
 <img src="https://raw.githubusercontent.com/nintox/WatchX/main/Media/Shots/planner.png" width="640" alt="The PvP planner">
