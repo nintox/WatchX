@@ -1332,6 +1332,7 @@ local bar, barLabel
 local function BarOn()
     local d = db()
     if not d or d.planBar == false then return false end
+    if P.ListHides() then return false end   -- (on the Enemies list: away where the list is, in a dungeon or raid)
     if (tonumber(Plain(Call(UnitLevel, "player"))) or 0) >= 55 then return true end
     local rank = P.Rank()
     return (rank or 0) > 0
@@ -1340,6 +1341,22 @@ end
 -- Measured and put at that spot on the screen, not hung on the list (it holds the game's guarded buttons: a frame
 -- hung on it would be blocked in a fight); in a fight the list can't move, so neither does it.
 function P.OnList() return db().planBarOnList == true and _G.WatchXNearby ~= nil end
+-- On the list (and the list on): hidden in a dungeon or raid where the list is (its Hide in dungeons / Hide in raids),
+-- and as faded as the list (there, and when no enemy has been near a while). Not in Unlock bars: shown to move.
+function P.ListHides()
+    if not (P.OnList() and db().nearby) or (ns.IsMoving and ns.IsMoving()) then return false end
+    local inside, kind = Call(IsInInstance)
+    if not inside or not (kind == "party" or kind == "scenario" or kind == "raid") then return false end
+    return ns.NearbyZoneMode ~= nil and ns.NearbyZoneMode() == "hide"
+end
+-- the list's alpha as it's set (UI.lua): the bar the same while it's on it
+function ns.PlanBarFollow(a)
+    if not bar then return end
+    local hides = P.ListHides()
+    if hides ~= (bar.listHides or false) then bar.listHides = hides; P.RefreshBar() end
+    a = (P.OnList() and db().nearby and tonumber(a)) or 1
+    if bar.followA ~= a then bar.followA = a; bar:SetAlpha(a) end
+end
 function P.PlaceBar()
     if not bar or bar.dragging or InCombatLockdown() then return end
     local nb = _G.WatchXNearby
@@ -1353,8 +1370,10 @@ function P.PlaceBar()
         bar:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", l * es / bes, t * es / bes + 1)
         bar:SetWidth(nb:GetWidth() or 206)
         bar.onList = true
-    elseif bar.onList then   -- (back to its own spot and size)
+    elseif bar.onList then   -- (back to its own spot and size, not faded with the list)
         bar.onList = nil
+        bar.followA = nil
+        bar:SetAlpha(1)
         bar:SetScale(ns.Kit.ClampScale(db().planBarScale))
         bar:SetWidth(206)
         ns.Kit.LoadPoint(bar, "planBarPoint", { "TOP", "CENTER", 0, 380 })
@@ -1810,7 +1829,7 @@ function ns.BuildPlannerSettings()
     heading("SHOW")
     check("PvP planner bar", "Your rank and battlegrounds left, shown from level 55 or once you have a rank", "planBar", P.RefreshBar)
     do   -- (off as standard: it stays where you put it)
-        local cb, _, rowH = ns.SwitchRow(page, L - 4, y + 2, "On top of the Enemies list", "As wide as the list, and moves with it. Drag it away to take it off")
+        local cb, _, rowH = ns.SwitchRow(page, L - 4, y + 2, "On top of the Enemies list", "As wide as the list, and moves and fades with it. Drag it away to take it off")
         cb:SetScript("OnClick", function(self) P.SetOnList(self:GetChecked() and true or false) end)
         refresh[#refresh + 1] = function() cb:SetChecked(db().planBarOnList == true) end
         y = y - rowH

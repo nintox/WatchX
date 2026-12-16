@@ -116,7 +116,7 @@ local PAGES = {
             nil, "Avoid & Good"),
         Tick("PvP planner bar", "Your rank and battlegrounds left, from level 55 or a rank", function() return db().planBar ~= false end,
             function(v) db().planBar = v; if ns.RefreshPlanBar then ns.RefreshPlanBar() end end, nil, "PvP planner"),
-        Tick("Planner bar on the Enemies list", "As wide as the list, and moves with it", function() return db().planBarOnList == true end,
+        Tick("Planner bar on the Enemies list", "As wide as the list, and moves and fades with it", function() return db().planBarOnList == true end,
             function(v) if ns.SetPlanBarOnList then ns.SetPlanBarOnList(v) else db().planBarOnList = v end end, nil, "PvP planner") } },
     { title = "Battlegrounds", img = "bg",
       text = "Buttons that tell your team where the enemies are, a row for each base in Arathi Basin and where the enemy flag carrier is in Warsong Gulch. You also see who carries each flag, who wins and when, the whole enemy team with their health, and the spirit healer's next wave. When your queue pops, a bar under the invite shows how long you have left to enter, and who in your guild popped with you.",

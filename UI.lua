@@ -8298,6 +8298,7 @@ local function RefreshNearby()
     for _, e in ipairs(list) do if now - e.last <= ns.NEARBY_ACTIVE then near = near + 1 end end
     -- faded in an instance (its setting) and when no enemy has been near a while; the background as solid as chosen
     nb:SetAlpha(((not moving and ns.NearbyZoneMode() == "fade") and 0.35 or 1) * ((not moving and near == 0) and ns.NearbyQuiet() or 1))   -- alpha is fine in combat
+    if ns.PlanBarFollow then ns.PlanBarFollow(nb:GetAlpha()) end   -- (the PvP planner bar on it: as faded, and away with it in a dungeon or raid)
     ns.PanelAlpha(nb, ns.NearbyAlpha())
     local hidden = #list - NearbyMax()
     -- just the number: how many are near now (none near: the ones seen lately, in grey)

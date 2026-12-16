@@ -10,6 +10,8 @@ local db = function() return ns.db end
 
 local NEWS = {   -- newest first
     { v = "2.52.18", items = {
+        { "Planner bar: with the Enemies list", "On top of the Enemies list, the PvP planner bar now fades with the list, in a dungeon or raid and when no enemy has been near a while. Where the list hides in a dungeon or raid, the bar hides too.",
+          "Interface\\Icons\\INV_Misc_Note_01", function() if ns.OpenWindow then ns.OpenWindow("planner") end end },
         { "Racials on buttons", "Your race's spells, like Stoneform, Will of the Forsaken or War Stomp, can get buttons of their own, the same as your trinkets. Click one to use it, in a fight too, and its cooldown shows on it. Turn on Racials in Settings > Gear & trinkets, and move or size them in Unlock bars.",
           "Interface\\Icons\\Spell_Shadow_RaiseDead", function() if ns.OpenWindow then ns.OpenWindow("gear") end end },
         { "Auto accept", "A new page, Settings > Auto accept. WatchX can take group invites from your friends and guild, and invite a friend or guildmate who whispers inv or a word of your own. It can take a summon at once, or as soon as a fight is over, and a resurrection as soon as the game lets you. Turn off a res in a fight or in a battleground if you'd rather click those yourself. An invite that could drop a queue is left to you. Each part is off until you turn it on.",

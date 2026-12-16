@@ -85,7 +85,8 @@ Type `/wx` to open it.
 
 - **PvP planner**. Your rank gear, what it costs, what you have and how many battlegrounds are left, learned from your
   own games. It also shows the next step of the weekly Field of Honor quest (`/wx plan`).
-- **The planner bar**. Your rank and the battlegrounds left, on screen, or on top of the Enemies list.
+- **The planner bar**. Your rank and the battlegrounds left, on screen, or on top of the Enemies list, where it
+  fades and hides with the list.
 - **Killboard**. Kills by you, your guild and friends, ranked.
 - **Your page**. Your kills, deaths, bounties and KOS (`/wx me`).
 
