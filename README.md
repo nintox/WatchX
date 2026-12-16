@@ -109,7 +109,8 @@ Type `/wx` to open it.
 - **New spell ranks**. Put on your action bars for you.
 - **Ranged mobs marked**. A mark by the name of a mob that shoots or casts from afar (`/wx ranged`).
 - **Journal**. Each dungeon run's time, loot, gold an hour and XP, how many runs you have left this hour, and every
-  copper in and out (`/wx journal`, `/wx gold`).
+  copper in and out (`/wx journal`, `/wx gold`). Each battleground too, won, lost or left, with the Honor, Rank Points
+  and marks it gave and your kills and deaths (`/wx games`).
 
 ## Everyday
 <img src="https://raw.githubusercontent.com/nintox/WatchX/main/Media/Shots/chat.png" width="560" alt="The chat window">

@@ -543,7 +543,7 @@ ns.TITLE_BTNS = {
       run = function() if ns.SellToggle then ns.SellToggle() end end },
     { key = "unlock", col = { 0.6, 0.82, 1 }, line = "unlock", name = "Unlock bars", tex = "Interface\\Icons\\INV_Misc_Key_03", tip = "Drag WatchX's bars where you want them. Click again to lock them",
       run = function() if ns.ToggleUnlock then ns.ToggleUnlock() end end },
-    { key = "journal", col = { 0.9, 0.7, 0.45 }, line = "book", name = "Journal", tex = "Interface\\Icons\\INV_Misc_Book_11", tip = "Your dungeon runs, gold in and out, and trades (/wx journal)",
+    { key = "journal", col = { 0.9, 0.7, 0.45 }, line = "book", name = "Journal", tex = "Interface\\Icons\\INV_Misc_Book_11", tip = "Your dungeon runs, battlegrounds, gold in and out, and trades (/wx journal)",
       run = function() if ns.Journal then ns.Journal.Toggle() end end },
     { key = "whispers", col = { 1, 0.55, 0.8 }, line = "msg", name = "Chat", tex = "Interface\\Icons\\INV_Letter_15", tip = "Your whispers, guild chat and friends in one window (/wx w)",
       run = function() if ns.Whispers then ns.Whispers.Toggle() end end },

@@ -48,7 +48,7 @@ local TONE = { ready = "40ff40", short = "ff9a40", locked = "9d9d9d", owned = "9
 
 local P = {}
 ns.Plan = P
-P.RP_TOTAL, P.WEEK_CAP, P.MARK_ORDER = RP_TOTAL, WEEK_CAP, MARK_ORDER
+P.RP_TOTAL, P.WEEK_CAP, P.MARK_ORDER, P.MARK_NAME = RP_TOTAL, WEEK_CAP, MARK_ORDER, MARK_NAME
 
 local function db() return ns.db end
 local Plain = ns.Plain   -- (a hidden value -> nil)
@@ -1622,6 +1622,30 @@ function P.Winner()
     cur.won = (w == 1 and side == "Alliance") or (w == 0 and side == "Horde")
     cur.ended = time()
 end
+-- your own line on the scoreboard: honorable kills, killing blows, deaths (kept in the game you're in)
+function P.MyScore()
+    local cur = Store().cur
+    if not cur then return end
+    local n = tonumber(Plain(Call(GetNumBattlefieldScores)))
+    if not n or n <= 0 then return end
+    local me, guid = Plain(Call(UnitName, "player")), Plain(Call(UnitGUID, "player"))
+    for i = 1, n do
+        local name, g, kb, hk, dead
+        local sc = C_PvP and C_PvP.GetScoreInfo and Call(C_PvP.GetScoreInfo, i)
+        if type(sc) == "table" then
+            name, g = Plain(sc.name), Plain(sc.guid)
+            kb, hk, dead = Plain(sc.killingBlows), Plain(sc.honorableKills), Plain(sc.deaths)
+        elseif GetBattlefieldScore then
+            local r = { pcall(GetBattlefieldScore, i) }
+            if r[1] then name, kb, hk, dead = Plain(r[2]), Plain(r[3]), Plain(r[4]), Plain(r[5]) end
+        end
+        local mine = (guid and g == guid) or (type(name) == "string" and me and name:match("^[^%-]+") == me)
+        if mine then
+            cur.kb, cur.hk, cur.deaths = tonumber(kb) or cur.kb, tonumber(hk) or cur.hk, tonumber(dead) or cur.deaths
+            return
+        end
+    end
+end
 function P.Finish(cur)
     if type(cur) ~= "table" then return end
     local st = Store()
@@ -1641,6 +1665,10 @@ function P.Finish(cur)
     end
     local won = cur.won
     if won == nil and dm > 0 then won = dm >= 3 end   -- (a win gives 3 marks, a loss 1)
+    if ns.Journal and ns.Journal.AddBG then   -- (the journal keeps each one, left early too)
+        ns.Safe("journal", ns.Journal.AddBG, { t = time(), secs = (cur.ended or time()) - (tonumber(cur.t) or time()),
+            bg = cur.bg, won = won, honor = dh, rp = drp, marks = dm, mark = mk, rank = rank, hk = cur.hk, kb = cur.kb, deaths = cur.deaths })
+    end
     if won == nil then return end                     -- left before the end: not a game to learn from
     local g = st.games
     g[#g + 1] = { t = time(), secs = (cur.ended or time()) - (tonumber(cur.t) or time()), honor = dh, rp = drp,
@@ -1681,7 +1709,10 @@ function P.OnEvent(e, ...)
         P.Quest(...)
     end
     if e == "PLAYER_ENTERING_WORLD" then P.Track()
-    elseif e == "UPDATE_BATTLEFIELD_SCORE" or e == "PVP_MATCH_COMPLETE" then P.Winner()
+    elseif e == "UPDATE_BATTLEFIELD_SCORE" or e == "PVP_MATCH_COMPLETE" then
+        P.Winner()
+        P.MyScore()
+        if e == "PVP_MATCH_COMPLETE" then Call(RequestBattlefieldScoreData) end   -- (the last numbers)
     elseif e == "GET_ITEM_INFO_RECEIVED" then   -- (names coming in: only the open window needs them)
         if win and win:IsShown() then P.Soon() end
         return

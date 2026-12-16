@@ -6664,6 +6664,8 @@ local function OnSlash(input)
         if ns.Journal then ns.Journal.Toggle("gold") end
     elseif cmd == "trades" then
         if ns.Journal then ns.Journal.Toggle("trades") end
+    elseif cmd == "games" or cmd == "bgs" then
+        if ns.Journal then ns.Journal.Toggle("bgs") end
     elseif cmd == "w" or cmd == "whispers" or cmd == "tell" or cmd == "chat" then
         -- /wx w: the chat window · /wx w Name Surname: write to them there
         if ns.Whispers then
@@ -7080,7 +7082,7 @@ local function OnSlash(input)
         Print("Type /wx for the settings, /wx setup for the setup guide, /wx new for what's new, /wx help for how alerts work "
             .. "and /wx find <words> to search the settings.")
         Print("More commands, each typed after /wx:")
-        Print("  PvP: enemies [on/off/test], cards, standings, me, kos [send], death, wanted [name: reward], avoid [name: note], good [name: note], plan, stance, plates test, cds [on/off], potions.")
+        Print("  PvP: enemies [on/off/test], cards, standings, me, kos [send], death, wanted [name: reward], avoid [name: note], good [name: note], plan, games, bg, rez, stance, plates test, cds [on/off], potions.")
         Print("  Bars: res, cast, swing, shield [why], range [demo/attach/free], hp, procs, pulse, dispel, kb, flow [on/off/test/why], gear, font, size <percent>.")
         Print("  Leveling: xp, buffs [name/test], rebuff, spells.")
         Print("  Map & guild: guild [on/off/show/hide], online, ports [macro], sell [on/off/log/test], liminal [town/map], scroll.")

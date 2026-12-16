@@ -6,6 +6,8 @@
 -- Gold: each change of your money, put down to what was open or just happened – a vendor, repairs, the mail, the
 -- auction house, a trade, a quest, a flight, a trainer … – loot in a dungeon, "other" when nothing was. By day, so today,
 -- 7 and 30 days add up; the latest list; each trade with who, the gold and the items each way.
+-- Battlegrounds: each game (the planner sees it start and end) – won, lost or left, the Honor, Rank Points and marks it
+-- gave, your rank after it, and your own line on the scoreboard (honorable kills, killing blows, deaths).
 -- One per character (WatchXDB.journal["Name-Realm"]) – kept through Start over and out of the profiles.
 local _, ns = ...
 local J = {}
@@ -44,6 +46,7 @@ J.RESUME = 3600      -- back in the same one within this: the same run (unless i
 J.RUNS_MAX = 150
 J.LOG_MAX = 300
 J.TRADES_MAX = 100
+J.BGS_MAX = 300
 J.DAYS_MAX = 120
 J.MERGE = 120        -- the same kind of money this close together: one line in the list
 J.AFTER = 2          -- a window shut a moment ago still counts (its money can come a moment late)
@@ -441,6 +444,31 @@ end
 -- ---------------------------------------------------------------- the window: Dungeons · Gold · Trades
 -- One layout for all three: tiles up top with the numbers that matter; then the detail – the gold's in and out side by
 -- side, each kind with its icon and a bar of its share; tables under a header band, every other row a shade lighter.
+-- ---------------------------------------------------------------- battlegrounds: each game
+-- the list (oldest first); the first time, the games the planner already knew (its last 30)
+function J.BGs()
+    local me = J.Me()
+    if not me then return nil end
+    if type(me.bgs) ~= "table" then
+        me.bgs = {}
+        local st = ns.Plan and ns.Plan.Store and ns.Plan.Store()
+        for _, g in ipairs(type(st) == "table" and type(st.games) == "table" and st.games or {}) do
+            if type(g) == "table" then
+                me.bgs[#me.bgs + 1] = { t = g.t, secs = g.secs, bg = g.bg, won = g.won, honor = g.honor, rp = g.rp, marks = g.marks, mark = g.mark }
+            end
+        end
+    end
+    return me.bgs
+end
+-- a game is over: { t, secs, bg, won (nil: left before the end), honor, rp, marks, mark, rank, hk, kb, deaths }
+function J.AddBG(g)
+    local list = type(g) == "table" and J.BGs()
+    if not list then return end
+    list[#list + 1] = g
+    Trim(list, J.BGS_MAX)
+    J.Changed()
+end
+
 local W, H, PAD = 620, 566, 18
 local IW = W - 2 * PAD
 local ROWS, ROW_H, LROWS, LROW_H = 18, 20, 9, 18
@@ -750,6 +778,35 @@ local function LogTip(self)
     ns.Kit.Tip(self, J.Label(e.k, e.c), When(e.t) .. ((e.n or 1) > 1 and ("  ·  " .. e.n .. " times") or ""), Signed(e.c),
         e.x and ("|cff999999" .. tostring(e.x) .. "|r") or nil)
 end
+local function BGTip(self)
+    local g = self.data
+    if not g then return end
+    local res = g.won == true and "|cff40ff40Won|r" or g.won == false and "|cffff6060Lost|r" or "|cff999999Left before the end|r"
+    local lines = { When(g.t), res .. ((g.secs or 0) > 0 and ("  |cff999999" .. Dur(g.secs) .. " long|r") or "") }
+    lines[#lines + 1] = Big(g.honor or 0) .. " Honor"
+    lines[#lines + 1] = Big(g.rp or 0) .. " Rank Points"
+    local names = ns.Plan and ns.Plan.MARK_NAME
+    if (g.marks or 0) > 0 then
+        lines[#lines + 1] = g.marks .. " " .. ((g.mark and names and names[g.mark]) or "battleground") .. (g.marks == 1 and " mark" or " marks")
+    end
+    if g.rank then lines[#lines + 1] = "Rank " .. g.rank .. " after it" end
+    local sc = {}
+    if g.hk then sc[#sc + 1] = g.hk .. (g.hk == 1 and " honorable kill" or " honorable kills") end
+    if g.kb then sc[#sc + 1] = g.kb .. (g.kb == 1 and " killing blow" or " killing blows") end
+    if g.deaths then sc[#sc + 1] = g.deaths .. (g.deaths == 1 and " death" or " deaths") end
+    if #sc > 0 then lines[#lines + 1] = table.concat(sc, ", ") end
+    lines[#lines + 1] = "|cff999999Right-click to take it off|r"
+    ns.Kit.Tip(self, tostring(g.bg or "Battleground"), unpack(lines))
+end
+local function BGMenu(self)
+    local g = self.data
+    if not (g and ns.ShowMenu) then return end
+    ns.ShowMenu(self, tostring(g.bg or "Battleground"), { { "Take this game off the journal", function()
+        local list = J.BGs() or {}
+        for i, o in ipairs(list) do if o == g then table.remove(list, i) break end end
+        J.Paint()
+    end } })
+end
 
 local function Build()
     local K = ns.Kit
@@ -778,7 +835,7 @@ local function Build()
     f.tabs = {}
     local tx = PAD
     local A = ns.C.accent
-    for _, t in ipairs({ { "runs", "Dungeons" }, { "gold", "Gold" }, { "trades", "Trades" } }) do
+    for _, t in ipairs({ { "runs", "Dungeons" }, { "bgs", "Battlegrounds" }, { "gold", "Gold" }, { "trades", "Trades" } }) do
         local b = CreateFrame("Button", nil, f)
         b.fs = b:CreateFontString(nil, "OVERLAY")
         b.fs:SetFontObject(Font("GameFontNormal"))
@@ -800,7 +857,7 @@ local function Build()
     local strip = Tex(f, "BORDER", e[1], e[2], e[3], 1)
     strip:SetPoint("TOPLEFT", f, "TOPLEFT", PAD, -62); strip:SetPoint("TOPRIGHT", f, "TOPRIGHT", -PAD, -62); strip:SetHeight(1)
     f.views = {}
-    for _, k in ipairs({ "runs", "gold", "trades" }) do
+    for _, k in ipairs({ "runs", "bgs", "gold", "trades" }) do
         local v = CreateFrame("Frame", nil, f)
         v:SetAllPoints(f)
         v:Hide()
@@ -822,6 +879,15 @@ local function Build()
     v.rows = Rows(v, -164, ROWS, ROW_H, { { 8, 162 }, { 174, 104 }, { 280, 64 }, { 346, 96, "RIGHT" }, { 446, 80, "RIGHT" }, { 530, 46, "RIGHT" } }, RunTip, RunMenu)
     v.none = Text(v, "GameFontDisableSmall", PAD + 8, -172, IW - 16)
     v.none:SetText("No runs yet. Each dungeon run shows here, with its time, your loot, gold and XP.")
+    -- BATTLEGROUNDS: how many (won, lost), the Honor and Rank Points, the last 24 hours – then each game
+    v = f.views.bgs
+    v.tiles = Tiles(v, { { "games", "GAMES" }, { "honor", "HONOR" }, { "rp", "RANK POINTS" }, { "day", "LAST 24 HOURS" } })
+    Band(v, -142, { { "Battleground", 8, 100 }, { "When", 112, 104 }, { "Time", 220, 38 }, { "Result", 262, 40 }, { "Honor", 304, 56, "RIGHT" },
+        { "RP", 364, 46, "RIGHT" }, { "Marks", 414, 44, "RIGHT" }, { "HK", 462, 34, "RIGHT" }, { "KB", 500, 34, "RIGHT" }, { "Deaths", 538, 42, "RIGHT" } })
+    v.rows = Rows(v, -164, ROWS, ROW_H, { { 8, 100 }, { 112, 104 }, { 220, 38 }, { 262, 40 }, { 304, 56, "RIGHT" }, { 364, 46, "RIGHT" },
+        { 414, 44, "RIGHT" }, { 462, 34, "RIGHT" }, { 500, 34, "RIGHT" }, { 538, 42, "RIGHT" } }, BGTip, BGMenu)
+    v.none = Text(v, "GameFontDisableSmall", PAD + 8, -172, IW - 16)
+    v.none:SetText("No battlegrounds yet. Each one you play shows here, with the Honor, Rank Points and marks it gave you.")
     -- GOLD: the period; in, out, net, gold now; each kind in and out; the latest
     v = f.views.gold
     local pick = K.Button(v, "", 170, 22)
@@ -907,6 +973,54 @@ local function PaintRuns(v)
     end
     v.none:SetShown(#list == 0)
     return (#list > ROWS and "Mouse wheel: more  ·  " or "") .. "Point at a run: its items, deaths and XP an hour  ·  right-click: take it off"
+end
+-- a game's length, short: "24m", "1h 05m"
+local function Mins(sec)
+    sec = math.max(0, math.floor(tonumber(sec) or 0))
+    local h, m = math.floor(sec / 3600), math.floor(sec % 3600 / 60)
+    return h > 0 and ("%dh %02dm"):format(h, m) or (m .. "m")
+end
+local function PaintBGs(v)
+    local T, now = v.tiles, Now()
+    local list = J.BGs() or {}
+    local won, lost, honor, rp, day, dh, dr = 0, 0, 0, 0, 0, 0, 0
+    for _, g in ipairs(list) do
+        if g.won == true then won = won + 1 elseif g.won == false then lost = lost + 1 end
+        honor, rp = honor + (g.honor or 0), rp + (g.rp or 0)
+        if (g.t or 0) > now - 86400 then day, dh, dr = day + 1, dh + (g.honor or 0), dr + (g.rp or 0) end
+    end
+    local n = #list
+    Fit(T.games.value, tostring(n))
+    T.games.sub:SetText(n == 0 and "none yet" or (won .. " won, " .. lost .. " lost"))
+    Fit(T.honor.value, Big(honor))
+    T.honor.sub:SetText(n > 0 and ("about " .. Big(honor / n) .. " a game") or "none yet")
+    Fit(T.rp.value, Big(rp))
+    T.rp.sub:SetText(n > 0 and ("about " .. Big(rp / n) .. " a game") or "none yet")
+    Fit(T.day.value, day == 1 and "1 game" or (day .. " games"))
+    T.day.sub:SetText(day == 0 and "none yet" or (Big(dh) .. " Honor, " .. Big(dr) .. " RP"))
+    local rows = {}
+    for i = n, 1, -1 do rows[#rows + 1] = list[i] end
+    J.top = math.max(0, math.min(J.top, #rows - ROWS))
+    local function Num(x) return x and Big(x) or Dim("–") end
+    for i, row in ipairs(v.rows) do
+        local g = rows[J.top + i]
+        row.data = g
+        if g then
+            row.c[1]:SetText(tostring(g.bg or "Battleground"))
+            row.c[2]:SetText(When(g.t))
+            row.c[3]:SetText(Mins(g.secs))
+            row.c[4]:SetText(g.won == true and "|cff50e070Won|r" or g.won == false and "|cffff6050Lost|r" or Dim("Left"))
+            row.c[5]:SetText((g.honor or 0) > 0 and Big(g.honor) or Dim("–"))
+            row.c[6]:SetText((g.rp or 0) > 0 and Big(g.rp) or Dim("–"))
+            row.c[7]:SetText((g.marks or 0) > 0 and tostring(g.marks) or Dim("–"))
+            row.c[8]:SetText(Num(g.hk))
+            row.c[9]:SetText(Num(g.kb))
+            row.c[10]:SetText(Num(g.deaths))
+            row:Show()
+        else row:Hide() end
+    end
+    v.none:SetShown(n == 0)
+    return (#rows > ROWS and "Mouse wheel for more, point at a game for all it gave you" or "Point at a game for all it gave you, right-click to take it off")
 end
 local function PeriodName() for _, p in ipairs(J.PERIODS) do if p[1] == J.period then return p[2] end end return "" end
 local function PaintGold(v)
@@ -995,7 +1109,7 @@ function J.Paint()
     end
     for k, v in pairs(win.views) do v:SetShown(k == J.view) end
     local v = win.views[J.view]
-    local foot = (J.view == "gold" and PaintGold(v)) or (J.view == "trades" and PaintTrades(v)) or PaintRuns(v)
+    local foot = (J.view == "gold" and PaintGold(v)) or (J.view == "trades" and PaintTrades(v)) or (J.view == "bgs" and PaintBGs(v)) or PaintRuns(v)
     win.foot:SetText(foot or "")
 end
 -- something changed: the window again a moment later (once, however much changed)
@@ -1108,7 +1222,7 @@ function ns.BuildJournalSettings()
     title:SetText("Journal")
     local sub = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     sub:SetPoint("LEFT", title, "RIGHT", 10, -1)
-    sub:SetText("Your dungeon runs and every copper in and out")
+    sub:SetText("Your dungeons, battlegrounds and every copper in and out")
     local y = -50
     local function Switch(key, label, hint)
         local cb, _, h = ns.SwitchRow(page, L - 4, y + 2, label, hint)
@@ -1141,9 +1255,12 @@ function ns.BuildJournalSettings()
     note:SetText(a .. "Dungeons:|r Going back into the same copy (a corpse run, a trip to a vendor) carries on the same run. "
         .. "After a reset, or an hour later, it's a new run. The game lets an account into 5 dungeons an hour, so the count "
         .. "covers all your characters.\n"
+        .. a .. "Battlegrounds:|r Each game you play, won, lost or left, with the Honor, Rank Points and marks it gave, "
+        .. "your rank after it and your kills and deaths from the scoreboard.\n"
         .. a .. "Gold:|r Each change is put down to what was open or had just happened, like a vendor, the mail or loot in "
         .. "a dungeon. If nothing was, it goes under \"Other\".\n"
-        .. a .. "/wx journal|r opens your runs, " .. a .. "/wx gold|r the ledger and " .. a .. "/wx trades|r your trades.")
+        .. a .. "/wx journal|r opens your runs, " .. a .. "/wx games|r your battlegrounds, " .. a .. "/wx gold|r the ledger and "
+        .. a .. "/wx trades|r your trades.")
     page.contentH = -y + 100
     page:SetScript("OnShow", function()
         for _, cb in ipairs(page.switches) do cb:SetChecked(Opt(cb.key, true) ~= false) end

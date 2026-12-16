@@ -16,6 +16,8 @@ local NEWS = {   -- newest first
           "Interface\\Icons\\INV_BannerPVP_01", function() if ns.OpenWindow then ns.OpenWindow("bg") end end },
         { "Resurrection timer in battlegrounds", "Dead in a battleground, a small bar counts down the seconds until the spirit healer brings you back. It runs down to each wave, every 30 seconds, and is gone once you're alive. Move it with Unlock bars, test it with /wx rez, or turn it off in Settings > Battlegrounds.",
           "Interface\\Icons\\Spell_Holy_Resurrection", function() if ns.RezTest then ns.RezTest() end end },
+        { "Journal: every battleground you play", "The journal has a Battlegrounds tab now. Each game shows whether you won, lost or left, how long it took, the Honor, Rank Points and marks it gave, and your honorable kills, killing blows and deaths. Up top are your games, the Honor and Rank Points in all and a game on average, and the last 24 hours. Point at a game to see your rank after it. Open it with /wx games.",
+          "Interface\\Icons\\INV_Misc_Book_11", function() if ns.Journal then ns.Journal.Show("bgs") end end },
     } },
     { v = "2.52.11", items = {
         { "Enemies list: the class as its icon", "Each row now shows the player's class as its icon, not its name. The row's colour says the class too, and the name gets more room. The class icon and level sit in front of the name, so every name starts at the same place whatever the level. The time since you saw them sits at the right end. Every column is fixed and the same in every row, so nothing moves.",

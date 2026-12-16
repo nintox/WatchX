@@ -121,7 +121,8 @@ local PAGES = {
       how = { "|cffffd100Click a button|r to send its line to battleground chat, like INC Stables",
               "|cffffd100Click a flag carrier's name|r to target them, in a fight too",
               "|cffffd100/wx bg|r shows them all for 30 seconds, and |cffffd100Unlock bars|r moves them",
-              "|cffffd100Settings > Battlegrounds|r switches each one on or off" },
+              "|cffffd100Settings > Battlegrounds|r switches each one on or off",
+              "|cffffd100/wx games|r lists each game with the Honor and Rank Points it gave" },
       ticks = {
         Tick("Arathi Basin call-outs", "Inc, 5+, Safe and Help for each base", function() return db().bgAbCalls ~= false end,
             function(v) db().bgAbCalls = v; if ns.BG then ns.BG.Refresh() end end),
