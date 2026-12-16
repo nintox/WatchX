@@ -9,6 +9,16 @@ local CloseX, FlatButton, IC_PATH, TH, Window = K.CloseX, K.Button, K.IC_PATH, K
 local db = function() return ns.db end
 
 local NEWS = {   -- newest first
+    { v = "2.52.13", items = {
+        { "Arathi Basin: 1, 2-3, BIG and SAFE", "The call-outs for each base now say how many are coming. 1, 2-3 and BIG go from yellow to orange to red, and SAFE is green, so your team sees at a glance how bad it is.",
+          "Interface\\Icons\\INV_BannerPVP_02", function() if ns.BGTest then ns.BGTest() end end },
+        { "Win timer in Arathi Basin", "A small bar shows who wins and when, worked out from the pace each side gets points at right now, and the score it ends at. It changes as bases change hands. Move it with Unlock bars, or turn it off in Settings > Battlegrounds.",
+          "Interface\\Icons\\INV_Misc_PocketWatch_01", function() if ns.BGTest then ns.BGTest() end end },
+        { "Battlegrounds: opacity", "Settings > Battlegrounds has an opacity for the battleground bars and the resurrection timer, from 20% to 100%.",
+          "Interface\\Icons\\Spell_Holy_Resurrection", function() if ns.OpenWindow then ns.OpenWindow("bg") end end },
+        { "Enemies list: opacity", "Settings > Enemies list has an opacity for the list, from 20% to 100%. In a dungeon or raid it still fades further, as before.",
+          "Interface\\Icons\\INV_Misc_Spyglass_03", function() if ns.OpenWindow then ns.OpenWindow("enemies") end end },
+    } },
     { v = "2.52.12", items = {
         { "Battlegrounds: call-outs for your team", "In Arathi Basin a row for each base with Inc, 5+, Safe and Help. In Warsong Gulch where the enemy flag carrier is on either side, with Pick up, Cap now and EFC low. One click sends the line to battleground chat. They show only in their battleground, and /wx bg shows them anywhere for 30 seconds. Battlegrounds has its own page in the settings now.",
           "Interface\\Icons\\INV_BannerPVP_02", function() if ns.BGTest then ns.BGTest() end end },

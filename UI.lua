@@ -6164,6 +6164,9 @@ function ns.BuildNearbySettings()
     P.keep = stepper("Keep players for", "Minutes after last seen, 1 to 30. Default 5", function() return ns.NearbyKeepMin() end, function(d)
         db().nearbyKeep = math.max(1, math.min(30, ns.NearbyKeepMin() + d)); ns.RefreshUI()
     end)
+    stepper("Opacity", "How solid the list is, from 20% to 100%", function() return math.floor(ns.NearbyAlpha() * 100 + 0.5) .. "%" end, function(d)
+        db().nearbyAlpha = math.max(0.2, math.min(1, math.floor((ns.NearbyAlpha() + d * 0.1) * 10 + 0.5) / 10)); ns.RefreshUI()
+    end)
     do   -- the list's title: buttons, ping and fps, or nothing (a click: the next one)
         local NAMES = { buttons = "Buttons", stats = "Ping & fps", none = "Nothing" }
         local right, _, rowH, cy = ns.CtrlRow(o, L - 4, y + 2, "In the list's title", "Pick the buttons in the row below", 180)
@@ -6872,9 +6875,9 @@ function ns.BuildNearbySettings()
     y = y - rowH
 
     -- ===== Battlegrounds: call-outs and the flags (BG.lua), the resurrection timer (Rez.lua)
-    NewSub("bg", "WatchXBGOptions", "Battlegrounds", "Call-outs for your team, the flags and the resurrection timer")
+    NewSub("bg", "WatchXBGOptions", "Battlegrounds", "Call-outs for your team, the flags, who wins and when you're back")
     heading("CALL-OUTS")
-    check("Arathi Basin call-outs", "A row for each base with Inc, 5+, Safe and Help. A click tells your team",
+    check("Arathi Basin call-outs", "A row for each base with 1, 2-3, BIG and SAFE, coloured by how bad it is",
         function() return db().bgAbCalls ~= false end, function(v) db().bgAbCalls = v; if ns.BG then ns.BG.Refresh() end end)
     check("Warsong Gulch call-outs", "Where the enemy flag carrier is on either side, with pick up and cap",
         function() return db().bgWsgCalls ~= false end, function(v) db().bgWsgCalls = v; if ns.BG then ns.BG.Refresh() end end)
@@ -6885,9 +6888,20 @@ function ns.BuildNearbySettings()
         function() return db().bgCarriers ~= false end, function(v) db().bgCarriers = v; if ns.BG then ns.BG.Refresh() end end)
     check("Flag timers", "The seconds until a dropped flag is back, and both after a capture",
         function() return db().bgFlagTimers ~= false end, function(v) db().bgFlagTimers = v; if ns.BG then ns.BG.Refresh() end end)
+    heading("WHO WINS")
+    check("Win timer", "In Arathi Basin, who wins and when at the pace the points come in now",
+        function() return db().bgWinTimer ~= false end, function(v) db().bgWinTimer = v; if ns.BG then ns.BG.Refresh() end end)
     heading("WHEN YOU DIE")
     check("Resurrection timer", "The seconds until the spirit healer brings you back",
         function() return db().rezTimer ~= false end, function(v) db().rezTimer = v; if ns.Rez then ns.Rez.Check() end end)
+    heading("ALL OF THEM")
+    stepper("Opacity", "How solid the battleground bars and timers are",
+        function() return math.floor((ns.BGAlpha and ns.BGAlpha() or 1) * 100 + 0.5) .. "%" end,
+        function(d)
+            local a = math.floor(((ns.BGAlpha and ns.BGAlpha() or 1) + d * 0.1) * 10 + 0.5) / 10
+            db().bgAlpha = math.max(0.2, math.min(1, a))
+            if ns.BG then ns.BG.Alpha() end
+        end)
     do
         local right, _, rowH2, cy = ns.CtrlRow(o, L - 4, y + 2, "Show them", "All of them for 30 seconds, here too. /wx bg does the same", 140)
         local b = Button(o, "Show example", 140, 26, function() if ns.BGTest then ns.BGTest() end; if ns.RezTest then ns.RezTest() end end)
@@ -8191,7 +8205,7 @@ end
 local PlaceToast
 local function RefreshNearby()
     if not nb then return end
-    nb:SetAlpha((not moving and ns.NearbyZoneMode() == "fade") and 0.35 or 1)   -- alpha is fine in combat
+    nb:SetAlpha(((not moving and ns.NearbyZoneMode() == "fade") and 0.35 or 1) * ns.NearbyAlpha())   -- alpha is fine in combat
     -- the warning card follows the list once it's shown/hidden and placed (out of combat: it can't move then)
     local function Card() if toast and toast:IsShown() and PlaceToast then PlaceToast() end end
     local d = db()
@@ -9207,7 +9221,7 @@ local SNAP_NAMES = { "WatchXMini", "WatchXNearby", "WatchXStealthToast", "WatchX
     "WatchXKillingBlow", "WatchXProc", "WatchXProc2", "WatchXProc3", "WatchXRebuff", "WatchXDispels", "WatchXPlanBar", "WatchXResources", "WatchXSell",
     "WatchXFlowIn", "WatchXFlowOut", "WatchXFlowNote", "WatchXDruidMana", "WatchXEnemyCds", "WatchXGearBar", "WatchXGearTrinkets", "WatchXGearAll", "WatchXGearSetBar",
     "WatchXWhisperNote", "WatchXChatButton", "WatchXRezTimer",
-    "WatchXABCalls", "WatchXWSGCalls", "WatchXWSGFlags" }
+    "WatchXABCalls", "WatchXWSGCalls", "WatchXWSGFlags", "WatchXBGWin" }
 function ns.SnapAdd(f) ns.snapFrames = ns.snapFrames or {}; ns.snapFrames[#ns.snapFrames + 1] = f end
 function ns.Snap(f)
     local l, t, r, b = Rect(f)
@@ -9340,6 +9354,7 @@ do
         WatchXABCalls = { "Arathi Basin call-outs", "bg", Off("bgAbCalls", function() if ns.BG then ns.BG.Refresh() end end) },
         WatchXWSGCalls = { "Warsong Gulch call-outs", "bg", Off("bgWsgCalls", function() if ns.BG then ns.BG.Refresh() end end) },
         WatchXWSGFlags = { "Flag carriers", "bg", Off("bgCarriers", function() if ns.BG then ns.BG.Refresh() end end) },
+        WatchXBGWin = { "Win timer", "bg", Off("bgWinTimer", function() if ns.BG then ns.BG.Refresh() end end) },
         WatchXSell = { "Portal seller", "sell", Off("sellOn", function() if ns.Sell then ns.Sell.SetSelling(false, true) end end) },
         WatchXProc = { "Class procs", "procs", Off("procs") },
         WatchXProc2 = { "Class procs", "procs", Off("procs") },

@@ -16,6 +16,7 @@ function R.InBG()
     local inside, kind = IsInInstance()
     return inside and kind == "pvp"
 end
+function R.Alpha() if fr then fr:SetAlpha(ns.BGAlpha and ns.BGAlpha() or 1) end end
 local function Dead() return UnitIsDeadOrGhost and UnitIsDeadOrGhost("player") and true or false end
 -- the seconds to the next wave, from the game (nil: not in its queue, or not told)
 function R.Left()
@@ -35,6 +36,7 @@ local function Build()
     fr:SetClampedToScreen(true)
     fr:SetMovable(true)
     fr:SetScale(K.ClampScale(db().rezScale))
+    fr:SetAlpha(ns.BGAlpha and ns.BGAlpha() or 1)   -- (the battleground bars' opacity)
     K.LoadPoint(fr, "rezPoint", { "CENTER", "CENTER", 0, 140 })
     K.Flat(fr)
     fr.icon = fr:CreateTexture(nil, "ARTWORK")

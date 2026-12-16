@@ -1,4 +1,4 @@
-# Battlegrounds: call-outs and the flags. Arathi Basin: a row for each base (Inc, 5+, Safe, Help); Warsong Gulch:
+# Battlegrounds: call-outs and the flags. Arathi Basin: a row for each base (1, 2-3, BIG, SAFE); Warsong Gulch:
 # where the enemy flag carrier is on either side, with pick up, cap and EFC low. Forever lets addons send chat only on
 # your own click, so each is a secure button whose macro is the line ("/i INC Stables"), set out of a fight. Warsong
 # Gulch's flags: who carries each (the slots arena1/arena2, one a team; a click targets them, in a fight too) and the
@@ -37,7 +37,8 @@ check(shown("WatchXABCalls") and not shown("WatchXWSGCalls") and not shown("Watc
 rows = ev('''(function() local t = {} for _, l in ipairs(WatchXABCalls.nodes) do t[#t + 1] = l:GetText() end return table.concat(t, "|") end)()''')
 check(all(n in rows for n in ("Stables", "Gold Mine", "Blacksmith", "Lumber Mill", "Farm")), "a row for each base (%s)" % rows)
 macros = ev('''(function() local t = {} for _, b in ipairs(NS.BG.buttons) do if b:GetParent() == WatchXABCalls then t[#t + 1] = b:GetText() .. "=" .. tostring(b:GetAttribute("macrotext1")) end end return table.concat(t, "|") end)()''')
-check("Inc=/i INC Stables" in macros and "5+=/i BIG INC Stables, 5 or more" in macros and "Safe=/i Farm SAFE" in macros and "Help=/i HELP at Gold Mine" in macros,
+check("1|r=/i 1 INC Stables" in macros and "2-3|r=/i 2-3 INC Gold Mine" in macros and "BIG|r=/i BIG INC Blacksmith" in macros and "SAFE|r=/i Farm SAFE" in macros
+      and "HELP" not in macros,
       "each button: the game's secure button, its line to battleground chat (%s…)" % macros[:120])
 check(ev('''(function() for _, b in ipairs(NS.BG.buttons) do if b:GetAttribute("type1") ~= "macro" then return false end end return true end)()'''),
       "…all of them run as a macro on your click (Forever sends chat only on a click)")
@@ -121,7 +122,7 @@ ui = open(ROOT + "UI.lua", encoding="utf-8").read()
 check('NewSub("bg", "WatchXBGOptions", "Battlegrounds"' in ui and '{ "bg", "Battlegrounds"' in ui, "its own settings page, Battlegrounds")
 check(all(('check("%s"' % s) in ui for s in ("Arathi Basin call-outs", "Warsong Gulch call-outs", "Who carries the flags", "Flag timers", "Resurrection timer")),
       "…a switch for each, and the resurrection timer there")
-check('"WatchXABCalls", "WatchXWSGCalls", "WatchXWSGFlags" }' in ui and "ns.BGMove(true)" in ui and 'WatchXWSGFlags = { "Flag carriers", "bg"' in ui,
+check('"WatchXABCalls", "WatchXWSGCalls", "WatchXWSGFlags", "WatchXBGWin" }' in ui and "ns.BGMove(true)" in ui and 'WatchXWSGFlags = { "Flag carriers", "bg"' in ui,
       "in Unlock: they snap with the others, a right-click menu")
 sg = open(ROOT + "SetupGuide.lua", encoding="utf-8").read()
 check('{ title = "Battlegrounds", img = "bg"' in sg, "a page in the setup guide")

@@ -25,7 +25,7 @@ Type `/wx` to open it.
 - **Enemies list**. Every enemy player around you in their class colour with their class icon, the latest at the top.
   It shows who targets you, who went into stealth, who heals and who drinks a potion, and fades the ones out of sight.
   Its settings say what each icon means. Click a row to target them. The buttons in its title are yours to pick and each has its own colour. You can
-  right-click one to change it, and choose how many in its settings.
+  right-click one to change it, and choose how many in its settings. Its opacity is yours to set too.
 - **Warning cards**. A card and a sound when a KOS or WANTED player shows up, when an enemy near you stealths, or when
   a rogue saps you.
 - **Nameplate icons**. Class, healer and KOS icons, potions, stances, the cooldowns they've used and buffs like
@@ -56,10 +56,12 @@ Type `/wx` to open it.
   (`/wx flow`).
 - **Killing blow**. Big on screen when the kill is yours.
 - **Resurrection timer**. Dead in a battleground, a bar counts down the seconds until the spirit healer brings you back.
-- **Battleground call-outs**. In Arathi Basin a row for each base, in Warsong Gulch where the enemy flag carrier is. One
-  click tells your team in battleground chat.
+- **Battleground call-outs**. In Arathi Basin a row for each base with 1, 2-3, BIG and SAFE in the colour of how bad it
+  is, in Warsong Gulch where the enemy flag carrier is. One click tells your team in battleground chat.
 - **Flag carriers**. In Warsong Gulch, who carries each flag (click a name to target them) and when a dropped flag is
   back.
+- **Win timer**. In Arathi Basin, who wins and when at the pace the points come in, and the score it ends at. One
+  opacity setting covers all the battleground bars.
 - **Low health**. A pulsing warning, or a glow round the health bar.
 - **+Combat and -Combat**. On screen as a fight starts and ends.
 - **Gear and trinkets**. A gear bar, your trinkets to click, the game's gear sets as buttons and a trinket queue.

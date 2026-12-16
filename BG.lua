@@ -1,5 +1,5 @@
--- WatchX – Battlegrounds: call-outs and the flags.
--- Arathi Basin: a row for each base (Inc, 5+, Safe, Help). Warsong Gulch: where the enemy flag carrier is, on either
+-- WatchX – Battlegrounds: call-outs, the flags and who wins.
+-- Arathi Basin: a row for each base (1, 2-3, BIG, SAFE: how many come, in the colour of how bad it is). Warsong Gulch: where the enemy flag carrier is, on either
 -- side, with pick up, cap and EFC low. Forever lets addons send chat only on your own click, so each button is one
 -- of the game's secure buttons running a line like "/i INC Stables" (its text set out of a fight).
 -- Warsong Gulch's flags: who carries each one and the seconds until a dropped flag goes back (12) or both are back
@@ -7,6 +7,10 @@
 -- the names come from there (the battleground's messages can reach addons hidden). The timers come from those
 -- messages when they can be read. A click on a row targets that carrier, in a fight too (a macro that picks the
 -- slot itself). Each bar shows only in its battleground (or unlocked, or for /wx bg) and moves with Unlock bars.
+-- Who wins: in a battleground of points (Arathi Basin), each side's points and the most there are, read from the
+-- game's score at the top of the screen; the pace each gets them at (the last minute, afresh when its bases change)
+-- says who gets there first, when, and what the other has then. A light ticker (a second) only in such a game.
+-- One opacity for all of them (and the resurrection timer).
 
 local _, ns = ...
 local K = ns.Kit
@@ -18,7 +22,9 @@ B.WSG_IDS = { [489] = true, [2106] = true }
 B.AB_IDS = { [529] = true, [2107] = true }
 B.DROP_BACK, B.RESPAWN = 12, 12   -- (seconds: a dropped flag goes back, both flags are back after a capture)
 B.NODES = { "Stables", "Gold Mine", "Blacksmith", "Lumber Mill", "Farm" }
-B.AB_CALLS = { { "Inc", "INC %s" }, { "5+", "BIG INC %s, 5 or more" }, { "Safe", "%s SAFE" }, { "Help", "HELP at %s" } }
+-- each call: its button, the line it sends, its colour (how bad: 1 yellow, 2-3 orange, BIG red, SAFE green)
+B.AB_CALLS = { { "1", "1 INC %s", { 1, 0.85, 0.25 } }, { "2-3", "2-3 INC %s", { 1, 0.55, 0.15 } }, { "BIG", "BIG INC %s", { 1, 0.27, 0.22 } },
+    { "SAFE", "%s SAFE", { 0.35, 0.9, 0.45 } } }
 B.WSG_SPOTS = { { "Flag room", "EFC in %s flag room" }, { "Tunnel", "EFC in %s tunnel" }, { "Ramp", "EFC on %s ramp" },
     { "Roof", "EFC on %s roof" }, { "GY", "EFC at %s GY" } }
 B.WSG_ACTS = { { "Pick up", "Pick up the flag!" }, { "Cap now", "Cap now!" }, { "EFC low", "EFC is low, kill!" } }
@@ -30,6 +36,11 @@ B.TARGET_FC = "/target [@arena1,help,exists] arena1; [@arena2,help,exists] arena
 
 local Plain = function(v) if ns.Plain then return ns.Plain(v) end return v end
 local function On(key) return db() and db()[key] ~= false end
+-- how solid the bars are (20 to 100 %)
+function ns.BGAlpha()
+    local v = tonumber(db() and db().bgAlpha) or 1
+    return math.max(0.2, math.min(1, v))
+end
 function B.Kind()
     if not GetInstanceInfo then return nil end
     local name, itype, _, _, _, _, _, id = GetInstanceInfo()
@@ -72,6 +83,7 @@ local function Bar(name, w, h, pointKey, scaleKey, default, title)
     f:SetClampedToScreen(true)
     f:SetMovable(true)
     f:SetScale(K.ClampScale(db()[scaleKey]))
+    f:SetAlpha(ns.BGAlpha())
     K.LoadPoint(f, pointKey, default)
     K.Flat(f)
     f.wxPoint, f.wxScale, f.wxTitle = pointKey, scaleKey, title
@@ -107,13 +119,18 @@ function B.LabelText(f)
     return "|cffffd100" .. (f.wxName or "") .. "|r · drag to move · wheel: size (" .. K.Pct(f:GetScale()) .. ")"
 end
 -- one call: the game's secure button with the line it sends (its macro set by B.Macros, out of a fight)
-local function Call(parent, label, w, h, fmt, side)
+local function Call(parent, label, w, h, fmt, side, rgb)
     local b = CreateFrame("Button", nil, parent, "SecureActionButtonTemplate")
     ns.StyleButton(b)
     b:SetSize(w, h or 19)
     b:SetNormalFontObject(ns.FontObj("GameFontHighlightSmall"))
     b:SetHighlightFontObject(ns.FontObj("GameFontHighlightSmall"))
     b.wxBtnFont = true
+    if rgb then   -- (its colour: the word, and a tint of it behind)
+        label = ("|cff%02x%02x%02x"):format(rgb[1] * 255, rgb[2] * 255, rgb[3] * 255) .. label .. "|r"
+        if ns.RoundBox then ns.RoundBox(b, 6, "BACKGROUND", 1):Fill(rgb[1], rgb[2], rgb[3], 0.18) end
+        b.wxRGB = rgb
+    end
     b:SetText(label)
     local fs = b:GetFontString()
     if fs then fs.wxFont = true end
@@ -156,7 +173,7 @@ local function BuildAB()
         l:SetText(node)
         f.nodes[i] = l
         for j, c in ipairs(B.AB_CALLS) do
-            local b = Call(f, c[1], 39, 19, c[2], node)
+            local b = Call(f, c[1], 39, 19, c[2], node, c[3])
             b:SetPoint("TOPLEFT", f, "TOPLEFT", 88 + (j - 1) * 42, y)
         end
     end
@@ -226,6 +243,22 @@ local function BuildFlags()
         f.rows[i] = r
     end
     B.flags = f
+end
+-- who wins: the icon, "You win in 3:20" in your colour or theirs, the score it ends at
+local function BuildWin()
+    local f = Bar("WatchXBGWin", 220, 24, "bgWinPoint", "bgWinScale", { "TOP", "TOP", 0, -166 })
+    f.wxName = "Win timer"
+    f.icon = f:CreateTexture(nil, "ARTWORK")
+    f.icon:SetSize(16, 16)
+    f.icon:SetPoint("LEFT", f, "LEFT", 5, 0)
+    f.icon:SetTexture("Interface\\Icons\\INV_Misc_PocketWatch_01")
+    f.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    f.right = Text(f, "GameFontHighlightSmall", "RIGHT")
+    f.right:SetPoint("RIGHT", f, "RIGHT", -7, 0)
+    f.text = Text(f, "GameFontHighlight")
+    f.text:SetPoint("LEFT", f.icon, "RIGHT", 6, 0)
+    f.text:SetPoint("RIGHT", f.right, "LEFT", -6, 0)
+    B.win = f
 end
 
 -- ---------------------------------------------------------------- the flags' state
@@ -332,6 +365,156 @@ function B.PaintFlags()
 end
 B.SAMPLE = { harm = { name = "Vexmora Ashgrave", class = "ROGUE" } }
 
+-- ---------------------------------------------------------------- who wins
+-- each side's points, the most there are and its bases, from the game's score at the top of the screen:
+-- { Alliance = { score, max, bases }, Horde = { … } } – nil: not a game of points, or not readable
+local function Ask(fn, ...)
+    if type(fn) ~= "function" then return nil end
+    local ok, v = pcall(fn, ...)
+    if ok then return v end
+end
+local function Num(v) return tonumber(Plain(v)) end
+function B.Scores()
+    local W = C_UIWidgetManager
+    if not (W and W.GetAllWidgetsBySetID and W.GetTopCenterWidgetSetID) then return nil end
+    local set = Num(Ask(W.GetTopCenterWidgetSetID))
+    local list = set and Ask(W.GetAllWidgetsBySetID, set)
+    if type(list) ~= "table" then return nil end
+    local T = Enum and Enum.UIWidgetVisualizationType or {}
+    local found = {}
+    for _, w in ipairs(list) do
+        local id, typ = Num(w.widgetID), Num(w.widgetType)
+        if id and typ == (T.DoubleStatusBar or 3) then   -- (one bar a side: Alliance on the left)
+            local i = Ask(W.GetDoubleStatusBarWidgetVisualizationInfo, id)
+            if type(i) == "table" then
+                local a, am, h, hm = Num(i.leftBarValue), Num(i.leftBarMax), Num(i.rightBarValue), Num(i.rightBarMax)
+                if a and h and (am or 0) > 0 and (hm or 0) > 0 then
+                    return { Alliance = { score = a, max = am }, Horde = { score = h, max = hm } }
+                end
+            end
+        elseif id and typ == (T.IconAndText or 0) then   -- ("Bases: 3  Resources: 1200/2000", a line a side)
+            local i = Ask(W.GetIconAndTextWidgetVisualizationInfo, id)
+            local text = type(i) == "table" and Plain(i.text)
+            if type(text) == "string" then
+                local plain = text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
+                local sc, mx = plain:match("(%d+)%s*/%s*(%d+)")
+                if sc and tonumber(mx) > 0 then
+                    local tip = type(i.tooltip) == "string" and Plain(i.tooltip) or ""
+                    local fac = (plain:find("Horde") or (type(tip) == "string" and tip:find("Horde"))) and "Horde"
+                        or (plain:find("Alliance") or (type(tip) == "string" and tip:find("Alliance"))) and "Alliance" or nil
+                    found[#found + 1] = { score = tonumber(sc), max = tonumber(mx), bases = tonumber(plain:match("[Bb]ases:?%s*(%d+)")), fac = fac }
+                end
+            end
+        end
+    end
+    if #found < 2 then return nil end
+    local out = {}
+    for _, e in ipairs(found) do if e.fac and not out[e.fac] then out[e.fac] = e end end
+    for _, e in ipairs(found) do   -- (not named: the first is the Alliance's, as the game lays them out)
+        if not e.fac then
+            if not out.Alliance then e.fac = "Alliance" elseif not out.Horde then e.fac = "Horde" end
+            if e.fac then out[e.fac] = e end
+        end
+    end
+    if not (out.Alliance and out.Horde) then return nil end
+    return out
+end
+-- each side's points as they came: { t, s, b } when they changed (the last minute)
+function B.ResetWin() B.hist = { Alliance = {}, Horde = {} } end
+B.ResetWin()
+function B.Sample(now)
+    local sc = B.Scores()
+    if not sc then return nil end
+    for _, fac in ipairs({ "Alliance", "Horde" }) do
+        local s, h = sc[fac], B.hist[fac]
+        local last = h[#h]
+        if last and (s.score < last.s or (s.bases and last.b and s.bases ~= last.b)) then   -- (its bases changed: the pace afresh)
+            for i = #h, 1, -1 do h[i] = nil end
+            last = nil
+        end
+        if not last or s.score ~= last.s then h[#h + 1] = { t = now, s = s.score, b = s.bases } end
+        while #h > 2 and now - h[1].t > 60 do table.remove(h, 1) end
+    end
+    return sc
+end
+-- points a second (0: none coming, nil: not known yet)
+function B.Rate(fac, now, sc)
+    local h = B.hist[fac]
+    if sc and sc[fac] and sc[fac].bases == 0 then return 0 end
+    local a, z = h[1], h[#h]
+    if z and now - z.t > 25 then return 0 end   -- (nothing for a while: no bases)
+    if not (a and z) or z.t - a.t < 2 then return nil end
+    return (z.s - a.s) / (z.t - a.t)
+end
+-- who gets there first: { fac, left (seconds), final = { [side] = points then } }; { sc } alone: no pace yet
+function B.Estimate(now)
+    local sc = B.Sample(now)
+    if not sc then return nil end
+    local best
+    for _, fac in ipairs({ "Alliance", "Horde" }) do
+        local r, z = B.Rate(fac, now, sc), B.hist[fac][#B.hist[fac]]
+        if r and r > 0 and z then
+            local left = math.max(0, (sc[fac].max - z.s) / r - (now - z.t))
+            if not best or left < best.left then best = { fac = fac, left = left } end
+        end
+    end
+    if not best then return { sc = sc } end
+    local other = best.fac == "Alliance" and "Horde" or "Alliance"
+    local r, z = B.Rate(other, now, sc) or 0, B.hist[other][#B.hist[other]]
+    local at = z and (z.s + r * (now + best.left - z.t)) or sc[other].score
+    best.final = { [best.fac] = sc[best.fac].max, [other] = math.floor(math.min(sc[other].max, at)) }
+    best.sc = sc
+    return best
+end
+B.WIN_SAMPLE = { fac = "mine", left = 200, final = { mine = 2000, theirs = 1640 } }
+local function Clock(sec)
+    sec = math.max(0, math.floor(sec + 0.5))
+    return ("%d:%02d"):format(math.floor(sec / 60), sec % 60)
+end
+function B.PaintWin()
+    local f = B.win
+    if not f then return end
+    if not B.wantWin then f:Hide() return end
+    local mine, theirs = B.Mine(), B.Theirs()
+    local est
+    if B.test or B.moving then
+        local S = B.WIN_SAMPLE
+        est = { fac = mine, left = S.left, final = { [mine] = S.final.mine, [theirs] = S.final.theirs } }
+    else
+        if Plain(GetBattlefieldWinner and GetBattlefieldWinner()) ~= nil then f:Hide() return end   -- (it's over)
+        est = B.Estimate(GetTime())
+        if not est or (est.sc and (est.sc.Alliance.score >= est.sc.Alliance.max or est.sc.Horde.score >= est.sc.Horde.max)) then
+            f:Hide()
+            return
+        end
+    end
+    if est.fac then
+        local win = est.fac == mine
+        f.text:SetText((win and "|cff50e070You win in " or "|cffff6050They win in ") .. Clock(est.left) .. "|r")
+        f.right:SetText("|cff999999" .. est.final[est.fac] .. " to " .. est.final[est.fac == mine and theirs or mine] .. "|r")
+    else
+        f.text:SetText("|cff999999Working out who wins|r")
+        f.right:SetText("|cff999999" .. est.sc[mine].score .. " to " .. est.sc[theirs].score .. "|r")
+    end
+    f:Show()
+end
+local winTicker
+local function WinTicker(on)
+    if on and not winTicker then
+        winTicker = C_Timer.NewTicker(1, function() ns.Safe("win timer", B.PaintWin) end)
+    elseif not on and winTicker then
+        winTicker:Cancel()
+        winTicker = nil
+    end
+end
+B.WinTicking = function() return winTicker ~= nil end
+-- one opacity for every bar (and the resurrection timer)
+function B.Alpha()
+    local a = ns.BGAlpha()
+    for _, f in ipairs(B.frames) do f:SetAlpha(a) end
+    if ns.Rez and ns.Rez.Alpha then ns.Rez.Alpha() end
+end
+
 -- ---------------------------------------------------------------- shown where they belong
 -- each call's line in its macro: live in its battleground, otherwise empty (a click then says what it would send)
 function B.Macros()
@@ -364,8 +547,10 @@ function B.Refresh()
         ab = On("bgAbCalls") and (all or kind == "ab"),
         wsg = On("bgWsgCalls") and (all or kind == "wsg"),
         flags = On("bgCarriers") and (all or kind == "wsg"),
+        win = On("bgWinTimer") and (all or kind == "ab" or kind == "other"),   -- (another: if its score has points)
     }
     if want.ab and not B.ab then BuildAB() end
+    if want.win and not B.win then BuildWin() end
     if want.wsg and not B.wsg then BuildWSG() end
     if want.flags and not B.flags then BuildFlags() end
     if B.wsg then
@@ -384,6 +569,9 @@ function B.Refresh()
     B.Macros()
     Ticker(want.flags and true or false)
     B.PaintFlags()
+    B.wantWin = want.win and true or false
+    WinTicker(B.wantWin)
+    B.PaintWin()
 end
 
 -- /wx bg: all of them for 30 seconds, outside a battleground too (a click says what it would send)
@@ -431,6 +619,7 @@ for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "ZONE_CHANGED_NEW_AREA", "PLAYER_R
 end
 ev:SetScript("OnEvent", function(_, e, msg)
     if not db() then return end
+    if e == "PLAYER_ENTERING_WORLD" then B.ResetWin() end   -- (a new game: its points from the start)
     if e:find("^CHAT_MSG_BG_SYSTEM") then
         ns.Safe("battleground flags", B.OnMessage, msg)
         ns.Safe("battleground flags", B.PaintFlags)
