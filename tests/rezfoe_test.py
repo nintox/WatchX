@@ -92,6 +92,12 @@ check(ev('(NS.Rez.FoeNext(100))') is None, "a new battleground: theirs forgotten
 
 # from the enemy team's list: in Warsong Gulch, an enemy your target, dead, then alive at full health
 ex('INST = { "Warsong Gulch", "pvp", 0, "", 10, 0, false, 489 }; INSIDE = "pvp"; RUNSTART = GetTime() - 95; fire("PLAYER_ENTERING_WORLD"); tick(0.5)')
+# none of theirs seen yet: your own wave in the corner, grey (there from the start, not only once one's been seen)
+check(ev('WatchXRezTimer:IsShown()') and ev('WatchXRezTimer.foe:GetText()') not in (None, "")
+      and ev('WatchXRezTimer.foe:GetText() == WatchXRezTimer.num:GetText()')
+      and ev('(function() local r, g, b = WatchXRezTimer.foe:GetTextColor() return r < 0.7 and math.abs(r - g) < 0.01 end)()'),
+      "none of theirs seen yet: your wave in the corner, grey (%s)" % ev('WatchXRezTimer.foe:GetText()'))
+check(ev('WatchXRezTimer.wxFoeSure') == False, "…not sure")
 ex('U.target = { "Ilyra", "Dawnmere", "MAGE", enemy = true, dead = true }; fire("PLAYER_TARGET_CHANGED"); tick(0.5)')
 check(ev('NS.BGE.Find("Ilyra-Dawnmere", "Ilyra") ~= nil and NS.BGE.Find("Ilyra-Dawnmere", "Ilyra").dead == true'), "the list: dead")
 ex('tick(3); U.target.dead = false; tick(0.5)')

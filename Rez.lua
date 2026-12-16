@@ -8,6 +8,8 @@
 -- list. One of them seen dead, then alive again within 30 seconds: their graveyard's wave came in between. Each of
 -- the wave's 30 seconds gets a weight from that (the newest sightings count most: another graveyard in Arathi Basin
 -- takes over), and the seconds most of them agree on are theirs. Grey till two sightings agree on 5 seconds or less.
+-- None seen yet (they're ghosts, out of sight, till they're back at their graveyard: it can take a while): your own
+-- wave, grey, in the corner meanwhile (the waves often come at once for both teams) – there from the start.
 -- A light ticker only in a battleground. Moves with Unlock bars.
 
 local _, ns = ...
@@ -201,7 +203,9 @@ function R.Tick()
     if not (R.On() and R.InBG()) then R.Check() return end
     local left, sure = R.Next(now)
     if not left then Hide() return end
-    Paint(left, sure, R.FoeNext(now))
+    local foe, foeSure = R.FoeNext(now)
+    if not foe then foe, foeSure = left, false end   -- (none of theirs seen yet: yours, grey)
+    Paint(left, sure, foe, foeSure)
 end
 local function Start()
     if ticker then return end

@@ -28,7 +28,7 @@ local NEWS = {   -- newest first
           "Interface\\Icons\\INV_BannerPVP_02", function() if ns.QueueTest then ns.QueueTest() end end },
         { "Flag carriers: just the names", "In Warsong Gulch WatchX only adds the carrier's name in class colour and their health right after the game's own flags at the top. There's no box or flag of its own, and nothing to move in Unlock bars. If the names aren't there, type /wx bg check to see why.",
           "Interface\\Icons\\INV_BannerPVP_01" },
-        { "The enemies' resurrection wave", "The resurrection timer has a small red number in its corner for the enemies' wave. The game only tells your own, so WatchX learns theirs. When your team sees an enemy die and then alive again, their wave came in between. It's grey until two sightings agree, and the enemy team's list uses it for when they're back.",
+        { "The enemies' resurrection wave", "The resurrection timer has a small red number in its corner for the enemies' wave. The game only tells your own, so WatchX learns theirs. When your team sees an enemy die and then alive again, their wave came in between. It's grey until two sightings agree, and the enemy team's list uses it for when they're back. Before WatchX has seen any, it's there in grey with your own wave, as both teams' waves often come at once.",
           "Interface\\Icons\\Spell_Holy_Resurrection", function() if ns.RezTest then ns.RezTest() end end },
     } },
     { v = "2.52.17", items = {
