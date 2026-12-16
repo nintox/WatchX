@@ -381,6 +381,7 @@ function W.Add(who, msg, mine, guid, sys)
         W.Sound()
     end
     W.Changed()
+    if W.quick and W.quick:IsShown() and W.quick.k == k then W.QuickPaint() end
     return c, k
 end
 -- a line in your guild's chat (yours too)
@@ -1046,7 +1047,10 @@ local function State(fr, m)
 end
 
 function W.Showing(k)
-    return win and win:IsShown() and k ~= nil and W.sel == k and true or false
+    if k == nil then return false end
+    if win and win:IsShown() and W.sel == k then return true end
+    local q = W.quick   -- (the quick reply on them: the line shows there)
+    return q ~= nil and q:IsShown() and q.k == k and true or false
 end
 
 -- ---- a round picture
@@ -1189,6 +1193,35 @@ local function Settle(f)
     if m.ScrollToBottom then m:ScrollToBottom() end
     if f.newB then f.newB:Hide() end
 end
+-- a whisper's colours: theirs and yours (Battle.net's blue, else the game's pink)
+function W.TalkColors(k)
+    if W.IsBN(k) then return ChatColor("BN_WHISPER", { 0, 1, 0.96 }), ChatColor("BN_WHISPER_INFORM", { 0, 1, 0.96 }) end
+    return ChatColor("WHISPER", { 1, 0.5, 1 }), ChatColor("WHISPER_INFORM", { 1, 0.5, 1 })
+end
+-- who they are, over a talk (the window's and the quick reply's): their name (KOS / Good / Avoid, Guild by it) and the
+-- line under it – level, class, where, your guild's rank, your note. av: their picture, set too
+function W.About(k, c, av)
+    local fr, mem = W.Friend(k), W.Member(k)
+    if W.IsBN(k) then
+        if av then SetAvatar(av, "bn", k, BNClass(fr), State(fr), fr and not fr.online) end
+        return BN_HEX .. W.Show(k) .. "|r", "Battle.net friend  ·  " .. BNWhere(fr, true)
+    end
+    local cls = ClassOf(k, c)
+    if av then SetAvatar(av, nil, k, cls, State(fr, mem), fr and not fr.online) end
+    local mark = Tags(k)
+    local rec = W.Record(k)
+    local gm = W.Guildmate(k)
+    local bits = {}
+    local lvl = (fr and fr.online and fr.level) or (gm and gm.level) or (rec and tonumber(rec.level))
+    if lvl and lvl > 0 then bits[#bits + 1] = "Level " .. lvl end
+    if cls then bits[#bits + 1] = ClassName(cls) end
+    local where = (fr and fr.online and fr.area) or (mem and mem.zone)
+    if fr and not fr.online then bits[#bits + 1] = "|cff999999Friend, offline|r"
+    elseif where and where ~= "" then bits[#bits + 1] = where end
+    if gm then bits[#bits + 1] = "|cff40ff40" .. ((gm.rank and gm.rank ~= "") and gm.rank or "Your guild") .. "|r" .. (gm.online and "" or " |cff999999(offline)|r") end
+    if rec and rec.note then bits[#bits + 1] = "|cffffff99" .. rec.note .. "|r" end
+    return NameHex(k, c) .. W.Show(k) .. "|r" .. (mark and ("  " .. mark) or ""), table.concat(bits, "  ·  ")
+end
 local function PaintTalk()
     local f = win
     local k = W.sel
@@ -1269,32 +1302,13 @@ local function PaintTalk()
         return
     end
     local c = W.Find(k)
-    local fr, mem = W.Friend(k), W.Member(k)
     local first = W.Show(k):match("^(%S+)") or "?"
     local nameHex = NameHex(k, c)
-    local them, me = ChatColor("WHISPER", { 1, 0.5, 1 }), ChatColor("WHISPER_INFORM", { 1, 0.5, 1 })
-    if W.IsBN(k) then
-        SetAvatar(f.av, "bn", k, BNClass(fr), State(fr), fr and not fr.online)
-        f.head:SetText(BN_HEX .. W.Show(k) .. "|r")
-        f.sub:SetText("Battle.net friend  ·  " .. BNWhere(fr, true))
-        them, me = ChatColor("BN_WHISPER", { 0, 1, 0.96 }), ChatColor("BN_WHISPER_INFORM", { 0, 1, 0.96 })
-    else
-        local cls = ClassOf(k, c)
-        SetAvatar(f.av, nil, k, cls, State(fr, mem), fr and not fr.online)
-        local mark = Tags(k)
-        f.head:SetText(nameHex .. W.Show(k) .. "|r" .. (mark and ("  " .. mark) or ""))
+    local them, me = W.TalkColors(k)
+    local head, sub = W.About(k, c, f.av)
+    f.head:SetText(head); f.sub:SetText(sub)
+    if not W.IsBN(k) then
         local rec = W.Record(k)
-        local gm = W.Guildmate(k)
-        local bits = {}
-        local lvl = (fr and fr.online and fr.level) or (gm and gm.level) or (rec and tonumber(rec.level))
-        if lvl and lvl > 0 then bits[#bits + 1] = "Level " .. lvl end
-        if cls then bits[#bits + 1] = ClassName(cls) end
-        local where = (fr and fr.online and fr.area) or (mem and mem.zone)
-        if fr and not fr.online then bits[#bits + 1] = "|cff999999Friend, offline|r"
-        elseif where and where ~= "" then bits[#bits + 1] = where end
-        if gm then bits[#bits + 1] = "|cff40ff40" .. ((gm.rank and gm.rank ~= "") and gm.rank or "Your guild") .. "|r" .. (gm.online and "" or " |cff999999(offline)|r") end
-        if rec and rec.note then bits[#bits + 1] = "|cffffff99" .. rec.note .. "|r" end
-        f.sub:SetText(table.concat(bits, "  ·  "))
         f.card:SetEnabled(rec ~= nil and ns.ShowPlayerCard ~= nil)
         ns.Kit.SetText(f.good, (rec and rec.good) and "|cffa0ffa0Off Good|r" or "|cff40ff40Good|r")
     end
@@ -1741,11 +1755,13 @@ end
 -- both (one calls the other) puts it in once.
 local lastLink, lastLinkAt
 function W.InsertLink(text)
-    if type(text) ~= "string" or not (win and win:IsShown() and win.input:HasFocus()) then return false end
+    local q = W.quick   -- (the quick reply's line, or the window's)
+    local box = (q and q:IsShown() and q.input:HasFocus() and q.input) or (win and win:IsShown() and win.input:HasFocus() and win.input)
+    if type(text) ~= "string" or not box then return false end
     local now = GetTime and GetTime() or 0
     if text == lastLink and now == lastLinkAt then return true end   -- (the same click, through the other way)
     lastLink, lastLinkAt = text, now
-    win.input:Insert(text)
+    box:Insert(text)
     return true
 end
 if hooksecurefunc and ChatEdit_InsertLink then hooksecurefunc("ChatEdit_InsertLink", function(text) W.InsertLink(text) end) end
@@ -1863,19 +1879,19 @@ end
 function W.FontSize() return tonumber(db() and db().whispersFontSize) or 0 end
 function W.FontName() local k = W.FontKey() return k and ns.BarFontName(k) or "The game's chat font" end
 function W.ApplyFont()
-    local f = win
-    if not f then return end
+    local f, q = win, W.quick
+    if not (f or q) then return end
     local file, size, flags = ChatFontOf()
     local k = W.FontKey()
     if k then file = ns.BarFontFile(ns.BarFontEntry(k)) or file end
     if W.FontSize() > 0 then size = W.FontSize() end
-    for _, fs in ipairs({ f.msg, f.input }) do
+    for _, fs in ipairs({ f and f.msg or false, f and f.input or false, q and q.msg or false, q and q.input or false }) do
         if fs and fs.SetFont then
             local ok, set = pcall(fs.SetFont, fs, file, size, flags)
             if not ok or set == false then pcall(fs.SetFont, fs, ChatFontOf()) end   -- (one this client lacks: the game's)
         end
     end
-    f.fontFile, f.fontSize = file, size
+    if f then f.fontFile, f.fontSize = file, size end
 end
 function W.SetFont(k)
     db().whispersFont = (k ~= "bars" and k) or nil   -- ("bars": the list's first line – the game's chat font)
@@ -2255,6 +2271,7 @@ end
 
 function W.Open(who, write)
     if not win then Build() end
+    if W.quick and W.quick:IsShown() then W.quick:Hide() end   -- (the whole window: the quick reply away)
     if C_FriendList and C_FriendList.ShowFriends then pcall(C_FriendList.ShowFriends) end   -- (who's online, fresh)
     W.friendsAt, W.rosterAt = nil, nil
     W.AskRoster()
@@ -2288,9 +2305,11 @@ function W.Focus(asked)
 end
 -- a fight starts: the line lets go of your keys – unless you're writing something
 function W.FightStarts()
-    local i = win and win.input
-    if i and i.HasFocus and i:HasFocus() and (i:GetText() or ""):match("^%s*$") then i:ClearFocus() return true end
-    return false
+    local done = false
+    for _, i in ipairs({ win and win.input or false, W.quick and W.quick.input or false }) do   -- (the quick reply's too)
+        if i and i.HasFocus and i:HasFocus() and (i:GetText() or ""):match("^%s*$") then i:ClearFocus(); done = true end
+    end
+    return done
 end
 -- right-click through the window: the right button turns you as you walk (the game's) – the window's face, the talk
 -- and the line's bar let it through; the names on the left keep theirs (their menu). Out of a fight only (the game's
@@ -2352,11 +2371,13 @@ _G["BINDING_NAME_" .. W.KEYCMD] = "Open / close the chat"
 W.REPLYCMD = "CLICK WatchXChatReply:Keybind"
 _G["BINDING_NAME_" .. W.REPLYCMD] = "Reply to who wrote last"
 W.KEYDOES = { [W.KEYCMD] = "opens the chat", [W.REPLYCMD] = "answers who wrote to you last" }
--- the chat on who wrote to you last, the line ready (no one yet: said)
+-- the chat on who wrote to you last, the line ready (no one yet: said) – in the quick reply, unless that's off or the
+-- window's open already
 function W.Reply()
     if not W.On() then return false end
     local k = W.LastWriter()
     if not k then ns.Print("No one has written to you yet.") return false end
+    if W.QuickOn() and not (win and win:IsShown()) then return W.QuickOpen(k) end
     W.Open(k)
     local sel, n = W.sel, (W.replyN or 0) + 1
     W.replyN = n
@@ -2375,6 +2396,192 @@ local function KeyBtn(name, fn)
 end
 KeyBtn("WatchXChatKey", function() if W.On() then W.Toggle() end end)
 KeyBtn("WatchXChatReply", function() W.Reply() end)
+
+-- ---------------------------------------------------------------- the quick reply
+-- The reply key (Settings > Chat: Reply in a popup, on as standard): a small box over the game, quick in – who wrote,
+-- their last lines (new ones come in it) and a line ready to write in. Enter sends and it's gone, Esc too; Open chat:
+-- the whole window on them. Dragged anywhere (kept)
+W.QUICK_LINES = 40   -- (the last 6 or so show: the wheel goes back through the rest)
+function W.QuickOn() return Opt("whispersQuick", true) ~= false end
+function W.QuickFrame() return W.quick end
+function W.QuickBuild()
+    if W.quick then return W.quick end
+    local K = Kit()
+    local C = ns.C
+    local q = CreateFrame("Frame", "WatchXQuickReply", UIParent)
+    W.quick = q
+    q:SetSize(460, 236)
+    q:SetFrameStrata("DIALOG")
+    q:SetToplevel(true)
+    q:SetClampedToScreen(true)
+    q:SetMovable(true)
+    q:EnableMouse(true)
+    q:RegisterForDrag("LeftButton")
+    q:SetScript("OnDragStart", function(self) self:StartMoving() end)
+    q:SetScript("OnDragStop", function(self)
+        self:StopMovingOrSizing()
+        K.SavePoint(self, "whispersQuickPoint")
+    end)
+    K.LoadPoint(q, "whispersQuickPoint", { "CENTER", "CENTER", 0, 150 })
+    K.Flat(q, 1)
+    tinsert(UISpecialFrames, "WatchXQuickReply")   -- (Esc shuts it, the line not in use too)
+    -- quick in: from nothing and a little small
+    q.pop = q:CreateAnimationGroup()
+    local a = q.pop:CreateAnimation("Alpha")
+    a:SetFromAlpha(0); a:SetToAlpha(1); a:SetDuration(0.12)
+    local sc = q.pop:CreateAnimation("Scale")
+    if sc and sc.SetScaleFrom then sc:SetScaleFrom(0.94, 0.94); sc:SetScaleTo(1, 1); sc:SetDuration(0.12) end
+    -- up top: their picture, name and the line under it; Open chat and the X
+    q.av = Avatar(q, 30)
+    q.av:SetPoint("TOPLEFT", q, "TOPLEFT", 12, -10)
+    local close = K.CloseX(q)
+    close:SetPoint("TOPRIGHT", q, "TOPRIGHT", -6, -8)
+    q.open = K.Button(q, "Open chat", 82, 20, function()
+        local k = q.k
+        q:Hide()
+        W.Open(k, true)
+    end)
+    q.open:SetPoint("RIGHT", close, "LEFT", -4, 0)
+    q.open:HookScript("OnEnter", function(self) ns.Kit.Tip(self, "Open chat", "The whole chat window on them") end)
+    q.open:HookScript("OnLeave", GameTooltip_Hide)
+    q.head = q:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    q.head:SetPoint("TOPLEFT", q.av, "TOPRIGHT", 8, -1)
+    q.head:SetPoint("RIGHT", q.open, "LEFT", -8, 0)
+    q.head:SetJustifyH("LEFT"); q.head:SetWordWrap(false)
+    q.sub = q:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    q.sub:SetPoint("TOPLEFT", q.head, "BOTTOMLEFT", 0, -3)
+    q.sub:SetPoint("RIGHT", q, "RIGHT", -12, 0)
+    q.sub:SetJustifyH("LEFT"); q.sub:SetWordWrap(false)
+    -- the talk, on a card
+    local well = CreateFrame("Frame", nil, q)
+    well:SetPoint("TOPLEFT", q, "TOPLEFT", 10, -48)
+    well:SetPoint("BOTTOMRIGHT", q, "BOTTOMRIGHT", -10, 48)
+    local wellBox = ns.RoundBox(well, 8)
+    wellBox:Fill(C.card[1], C.card[2], C.card[3], 1)
+    wellBox:Edge(C.line[1], C.line[2], C.line[3], 1)
+    local msg = CreateFrame("ScrollingMessageFrame", nil, q)
+    msg:SetFrameLevel((well:GetFrameLevel() or 1) + 1)
+    msg:SetPoint("TOPLEFT", well, "TOPLEFT", 8, -6)
+    msg:SetPoint("BOTTOMRIGHT", well, "BOTTOMRIGHT", -8, 6)
+    msg:SetFontObject(ChatFontNormal or GameFontHighlight)
+    msg:SetJustifyH("LEFT")
+    msg:SetFading(false)
+    if msg.SetSpacing then msg:SetSpacing(2) end
+    msg:SetMaxLines(W.QUICK_LINES + 5)
+    msg:SetHyperlinksEnabled(true)
+    msg:SetScript("OnHyperlinkClick", function(self, link, text, which) W.LinkClick(self, link, text, which) end)
+    msg:SetScript("OnHyperlinkEnter", LinkEnter)
+    msg:SetScript("OnHyperlinkLeave", GameTooltip_Hide)
+    msg:EnableMouseWheel(true)
+    msg:SetScript("OnMouseWheel", function(self, d) if d > 0 then self:ScrollUp() else self:ScrollDown() end end)
+    q.msg = msg
+    -- the line to write in: lit in the whisper's colour while you write, Send in it
+    local bar = CreateFrame("Frame", nil, q)
+    bar:SetPoint("BOTTOMLEFT", q, "BOTTOMLEFT", 10, 10)
+    bar:SetPoint("BOTTOMRIGHT", q, "BOTTOMRIGHT", -10, 10)
+    bar:SetHeight(30)
+    local barBox = ns.RoundBox(bar, 6)
+    barBox:Fill(C.field[1], C.field[2], C.field[3], 1)
+    barBox:Edge(C.fieldEdge[1], C.fieldEdge[2], C.fieldEdge[3], 1)
+    local glow = ns.RoundBox(bar, 6, "BACKGROUND", 1)
+    glow:SetShown(false)
+    local send = K.Button(bar, "Send", 54, 22)
+    send:SetPoint("RIGHT", bar, "RIGHT", -4, 0)
+    local input = CreateFrame("EditBox", "WatchXQuickReplyInput", bar)
+    input:SetPoint("TOPLEFT", bar, "TOPLEFT", 10, 0)
+    input:SetPoint("BOTTOMRIGHT", send, "BOTTOMLEFT", -6, -4)
+    input:SetFontObject(ChatFontNormal or GameFontHighlight)
+    input.wxFont = true
+    input:SetAutoFocus(false)
+    input:SetMaxLetters(255)
+    input.hint = input:CreateFontString(nil, "OVERLAY", "GameFontDisable")
+    input.hint:SetPoint("LEFT", input, "LEFT", 0, 0)
+    input.hint:SetPoint("RIGHT", input, "RIGHT", 0, 0)
+    input.hint:SetJustifyH("LEFT")
+    input.hint:SetWordWrap(false)
+    input.hint:SetText("Enter sends, Esc closes")
+    local function Lit(on)
+        local c = on and W.WriteColor(q.k) or C.fieldEdge
+        local t = on and c or C.text
+        barBox:Edge(c[1], c[2], c[3], 1)
+        glow:Fill(c[1], c[2], c[3], 0.12)
+        glow:SetShown(on and true or false)
+        input:SetTextColor(t[1], t[2], t[3])
+        input.hint:SetTextColor(c[1], c[2], c[3], on and 0.75 or 1)
+    end
+    q.Lit = Lit
+    local function Go()
+        local text = input:GetText() or ""
+        if text:match("^%s*$") then input:SetText(""); q:Hide() return end   -- (nothing written: away)
+        local c = q.k and W.Find(q.k)
+        if W.Send(c and c.to or q.k, text) then input:SetText(""); q:Hide() end   -- (not sent: kept, the talk says why)
+    end
+    input:SetScript("OnTextChanged", function(self) self.hint:SetShown(self:GetText() == "") end)
+    input:SetScript("OnEditFocusGained", function() Lit(true) end)
+    input:SetScript("OnEditFocusLost", function() Lit(false) end)
+    input:SetScript("OnEscapePressed", function(self) self:ClearFocus(); q:Hide() end)
+    input:SetScript("OnEnterPressed", function() Go() end)
+    send:SetScript("OnClick", function() Go() end)
+    bar:EnableMouse(true)
+    bar:SetScript("OnMouseDown", function() input:SetFocus() end)
+    q.input, q.bar, q.send = input, bar, send
+    q:SetScript("OnShow", function(self) if self.pop then self.pop:Stop(); self.pop:Play() end end)
+    q:SetScript("OnHide", function(self)
+        if self.pop then self.pop:Stop() end
+        input:ClearFocus()
+        W.RefreshButton()
+    end)
+    q:Hide()
+    W.ApplyFont()
+    return q
+end
+-- their name, the line under it and their last lines – now (a new one from them: again)
+function W.QuickPaint()
+    local q = W.quick
+    if not (q and q:IsShown() and q.k) then return false end
+    local k = q.k
+    local c = W.Find(k)
+    if c then c.unread = 0 end   -- (in front of you: read)
+    local head, sub = W.About(k, c, q.av)
+    q.head:SetText(head); q.sub:SetText(sub)
+    local first = W.Show(k):match("^(%S+)") or "?"
+    local nameHex = NameHex(k, c)
+    local them, me = W.TalkColors(k)
+    local to = c and c.to or k
+    local full = W.FullNames()
+    local by = full and W.Levels() or nil
+    local lines = c and c.lines or {}
+    local now = Now()
+    q.msg:Clear()
+    for i = math.max(1, #lines - W.QUICK_LINES + 1), #lines do
+        local l = lines[i]
+        local stamp = "|cff707070" .. W.When(l.t, now) .. "|r  "
+        if l.sys then q.msg:AddMessage(stamp .. "|cffa0a0a0" .. l.m .. "|r", 1, 1, 1)
+        elseif l.me then q.msg:AddMessage(stamp .. MeTag(by) .. ": " .. Words(l.m), me[1], me[2], me[3])
+        else q.msg:AddMessage(stamp .. ((full and W.Tag(to, nameHex, by)) or Who(to, nameHex .. first .. "|r")) .. ": " .. Words(l.m), them[1], them[2], them[3]) end
+    end
+    if #lines == 0 then q.msg:AddMessage("|cff808080No whispers with " .. first .. " yet.|r", 1, 1, 1) end
+    if q.msg.ScrollToBottom then q.msg:ScrollToBottom() end
+    if q.input:HasFocus() then q.Lit(true) end
+    W.RefreshButton()
+    return true
+end
+-- the quick reply on them, the line ready a moment after (the key's own letter not in it)
+function W.QuickOpen(k)
+    if type(k) ~= "string" or k == "" or W.IsRoom(k) then return false end
+    local q = W.QuickBuild()
+    if q.k ~= k then q.input:SetText("") end   -- (another: what you began to them not sent to this one)
+    q.k = k
+    if note and note.k == k and not note.sample then note:Hide() end   -- (their note: here now)
+    if q:IsShown() then W.QuickPaint() else q:Show(); W.QuickPaint() end
+    if q.Raise then q:Raise() end
+    local n = (W.replyN or 0) + 1
+    W.replyN = n
+    C_Timer.After(0.05, function()
+        if W.replyN == n and q:IsShown() and q.k == k then q.input:SetFocus() end
+    end)
+    return true
+end
 local function KeysOf(cmd)
     local G = ns.Gear
     if G and G.KeysOf then return G.KeysOf(cmd) end
@@ -2847,6 +3054,7 @@ function ns.BuildWhispersSettings()
             db()[key] = self:GetChecked() and true or false
             if key == "whispersOn" and not self:GetChecked() and win then win:Hide() end
             if (key == "whispersOn" or key == "whispersNote") and not self:GetChecked() and note and not note.sample then note:Hide() end
+            if (key == "whispersOn" or key == "whispersQuick") and not self:GetChecked() and W.quick then W.quick:Hide() end
             W.friendsAt = nil
             W.RefreshButton()
             if key == "whispersTwitch" and win and win:IsShown() then W.Paint() end
@@ -2924,7 +3132,7 @@ function ns.BuildWhispersSettings()
         return kb
     end
     page.key = Key("Key", "Opens and closes the chat")
-    page.reply = Key("Reply key", "Opens the chat on whoever wrote to you last", W.REPLYCMD, "the reply key")
+    page.reply = Key("Reply key", "Answers whoever wrote to you last", W.REPLYCMD, "the reply key")
     local keysH = page:CreateFontString(nil, "OVERLAY")
     keysH:SetFontObject(ns.FontObj("GameFontDisableSmall"))
     keysH.wxFont = true
@@ -2933,6 +3141,8 @@ function ns.BuildWhispersSettings()
     keysH:SetJustifyH("LEFT")
     keysH:SetText("Click, then press a key with the mouse still on it. Right-click clears it")
     y = y - 24
+    page.quick = Switch("whispersQuick", "Reply in a popup", "The reply key opens a small box with their last lines, not the whole window")
+    page.switches[#page.switches + 1] = page.quick
     heading("HISTORY")
     local keep = Drop("Keep chat", "200 lines a person, 300 for guild and group chat")
     local keepOpts = {}   -- (the menu's grey word: the days, not the bare number W.Days reads)

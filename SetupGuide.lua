@@ -383,7 +383,7 @@ local PAGES = {
               "|cffffd100Unlock bars|r at the top of the settings lets you drag anything, its Lock bar too, and |cffffd100To the middle|r brings it all back after a new resolution",
               "|cffffd100Profile|r at the top of the settings gives each character its own, and |cffffd100Copy|r makes yours the same as another to start from",
               "|cffffd100/wx standings|r opens the Killboard, |cffffd100/wx me|r your page and |cffffd100/wx plan|r the PvP planner",
-              "|cffffd100/wx w|r opens the chat, and Settings > Chat has a key for it and a reply key",
+              "|cffffd100/wx w|r opens the chat, and Settings > Chat has a key for it and a reply key that pops up a small box to answer in",
               "|cffffd100/wx commands|r lists every command, and |cffffd100/wx setup|r brings this guide back" },
       ticks = {
         Tick("Dungeon and gold journal", "Each run's time, loot and XP, and every copper in and out", function() return db().journalRuns ~= false or db().journalGold ~= false end,

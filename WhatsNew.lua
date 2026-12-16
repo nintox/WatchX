@@ -10,6 +10,8 @@ local db = function() return ns.db end
 
 local NEWS = {   -- newest first
     { v = "2.52.18", items = {
+        { "Quick reply", "The reply key now pops up a small box over the game instead of the whole chat window. It shows who wrote, their last lines and a line ready to write in. Enter sends and the box goes away, and Esc closes it. New lines from them show in it as they come, and Open chat takes you to the whole window. Drag it where you like it, or turn off Reply in a popup in Settings > Chat to get the window back.",
+          "Interface\\Icons\\INV_Letter_15", function() if ns.OpenWindow then ns.OpenWindow("whispers") end end },
         { "Planner bar: with the Enemies list", "On top of the Enemies list, the PvP planner bar now fades with the list, in a dungeon or raid and when no enemy has been near a while. Where the list hides in a dungeon or raid, the bar hides too.",
           "Interface\\Icons\\INV_Misc_Note_01", function() if ns.OpenWindow then ns.OpenWindow("planner") end end },
         { "Racials on buttons", "Your race's spells, like Stoneform, Will of the Forsaken or War Stomp, can get buttons of their own, the same as your trinkets. Click one to use it, in a fight too, and its cooldown shows on it. Turn on Racials in Settings > Gear & trinkets, and move or size them in Unlock bars.",

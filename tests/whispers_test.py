@@ -789,6 +789,8 @@ check(ev('W.sel') == "Sid-Vale", "…opened: Sid's")
 check('name="CLICK WatchXChatReply:Keybind"' in binds or 'name="CLICK WatchXChatReply:Keybind"' in open(ROOT + "Bindings.xml", encoding="utf-8").read(),
       "a reply key: in the game's Key Bindings > AddOns > WatchX")
 check(ev('_G["BINDING_NAME_CLICK WatchXChatReply:Keybind"]') == "Reply to who wrote last", "…its name there")
+# (Reply in a popup off: the window's way – the popup has its own test, quickreply_test.py)
+ex('NS.db.whispersQuick = false')
 ex('NOW = NOW + 5; fire("CHAT_MSG_WHISPER", "hey", "Lin-Frost", "", "", "", "", 0, 0, "", 0, 95, "")')
 ex('WatchXWhispers:Hide(); W.tab = "guild"; W.sel = W.GUILD; FOCUS = nil; WatchXChatReply:GetScript("OnClick")(WatchXChatReply, "Keybind")')
 check(ev('WatchXWhispers:IsShown()') and ev('W.sel') == "Lin-Frost" and ev('W.tab') == "chats" and ev('FOCUS') is None,
@@ -813,6 +815,7 @@ check("Reply: R" in TIPR, "the icon's tip: the reply key")
 ex('local kb = WatchXWhispersOptions.reply; kb:GetScript("OnClick")(kb, "RightButton")')
 check(ev('BINDS["R"]') == "REPLY" and ev('W.BoundKey(W.REPLYCMD)') is None and "none" in str(ev('WatchXWhispersOptions.reply:GetText()')), "…right-click: none – R the game's reply again")
 ex('WatchXWhispers:Hide()')
+ex('NS.db.whispersQuick = nil')
 # the talk's font and size: the game's chat font to begin with – pick one, and a size
 ex('methods.SetFont = function(self, file, size, flags) self.__font = { file, size, flags } return true end; W.ApplyFont()')
 check(ev('WatchXWhispers.msg.__font[1]') == "Fonts\\FRIZQT__.TTF" and ev('W.FontName()') == "The game's chat font", "the talk's words: the game's chat font to begin with")
