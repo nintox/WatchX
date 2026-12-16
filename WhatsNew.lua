@@ -9,6 +9,14 @@ local CloseX, FlatButton, IC_PATH, TH, Window = K.CloseX, K.Button, K.IC_PATH, K
 local db = function() return ns.db end
 
 local NEWS = {   -- newest first
+    { v = "2.52.14", items = {
+        { "Opacity: the background only", "The opacity in Settings > Battlegrounds and Settings > Enemies list is now the background's. Text, buttons and icons stay solid, and at 0% only they show.",
+          "Interface\\Icons\\INV_Misc_Spyglass_03", function() if ns.OpenWindow then ns.OpenWindow("enemies") end end },
+        { "Enemies list: quieter when no one's near", "When no enemy has been near you for 30 seconds, the whole list fades to 80%. It's back to full the moment one shows up. Set how far it fades in Settings > Enemies list.",
+          "Interface\\Icons\\INV_Misc_Spyglass_03", function() if ns.OpenWindow then ns.OpenWindow("enemies") end end },
+        { "Win timer: the whole line shows", "The win timer grows to fit its line, so who wins and when is never cut short.",
+          "Interface\\Icons\\INV_Misc_PocketWatch_01", function() if ns.BGTest then ns.BGTest() end end },
+    } },
     { v = "2.52.13", items = {
         { "Arathi Basin: 1, 2-3, BIG and SAFE", "The call-outs for each base now say how many are coming. 1, 2-3 and BIG go from yellow to orange to red, and SAFE is green, so your team sees at a glance how bad it is.",
           "Interface\\Icons\\INV_BannerPVP_02", function() if ns.BGTest then ns.BGTest() end end },

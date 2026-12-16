@@ -1,6 +1,6 @@
 # Battlegrounds, more: the win timer (in Arathi Basin, who gets to the most points first at the pace each side gets
 # them now, when, and the score it ends at; afresh when bases change hands; gone when it's over or out of a game of
-# points), the call-outs 1, 2-3, BIG and SAFE in the colour of how bad it is, and one opacity for every battleground
+# points; as wide as its line), the call-outs 1, 2-3, BIG and SAFE in the colour of how bad it is, and one background for every battleground
 # bar and the resurrection timer.
 import re, sys
 from harness import load, errors, ROOT
@@ -97,6 +97,21 @@ t, r = win()
 check(t.startswith("|cffff6050They win in ") and r.find(" to ") > 0 and "1500 to" in r, "a bar a side: read too, to 1500 (%s | %s)" % (t, r))
 ex('STYLE = "lines"')
 
+# as wide as its line: a long one (they win in 12:34, 2000 to 1980) makes it wider, never cut short
+ex(r'''
+local f = WatchXBGWin
+MEAS = {}
+for _, fs in ipairs({ f.text, f.right }) do fs.GetStringWidth = function(self) local t = (self:GetText() or ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "") return #t * 7 end end
+NS.BG.test = true; NS.BG.WIN_SAMPLE = { fac = "mine", left = 754, final = { mine = 2000, theirs = 1980 } }; NS.BG.Refresh(); NS.BG.PaintWin()
+''')
+t, r = win()
+w = ev('WatchXBGWin:GetWidth()')
+need = 5 + 16 + 6 + len("You win in 12:34") * 7 + 10 + len("2000 to 1980") * 7 + 7
+check("12:34" in t and w >= need and w > 220, "a long line: the bar grows to fit it (%s wide, %s needed)" % (w, need))
+ex('NS.BG.WIN_SAMPLE = { fac = "mine", left = 200, final = { mine = 2000, theirs = 1640 } }; WatchXBGWin.text.GetStringWidth = function() return 40 end; WatchXBGWin.right.GetStringWidth = function() return 40 end; NS.BG.PaintWin()')
+check(ev('WatchXBGWin:GetWidth()') == 220, "…a short one: 220, its least")
+ex('NS.BG.test = nil; NS.BG.Refresh()')
+
 # ---- Warsong Gulch: none; another battleground without points: none; switched off: none
 ex('INST = { "Warsong Gulch", "pvp", 0, "", 10, 0, false, 489 }; fire("ZONE_CHANGED_NEW_AREA"); tick(1.1, 1)')
 check(not shown("WatchXBGWin") and not ev('NS.BG.WinTicking()'), "Warsong Gulch: no win timer")
@@ -116,7 +131,7 @@ check(cols[0][2:4] > cols[1][2:4] > cols[2][2:4] and cols[0][:2] == "ff" and col
       "…yellow, orange, red, and SAFE green (%s)" % cols)
 check(ev('NS.BG.buttons[1].wxRGB ~= nil'), "…a tint of it behind")
 
-# ---- opacity: one for all, the resurrection timer too
+# ---- the background: one for all, the resurrection timer too – how solid the background is, what's on it stays solid
 ex(r'''
 NS.RezTest(); tick(0.3)
 NS.OpenSettings(); tick(0.3, 0.1); NS.OpenWindow("bg"); tick(0.3, 0.1)
@@ -128,17 +143,22 @@ for _, f in ipairs(FRAMES) do
     end
 end
 ''')
-check(ev('OP ~= nil') and ev('OP.st.val:GetText()') == "100%", "Settings > Battlegrounds: Opacity, 100%% to start (%s)" % ev('OP and OP.st.val:GetText()'))
+check(ev('OP ~= nil') and ev('OP.st.val:GetText()') == "100%", "Settings > Battlegrounds: Background, 100%% to start (%s)" % ev('OP and OP.st.val:GetText()'))
+def bga(n): return ev('%s.wxBgA' % n)
+def fill(n): return ev('(function() local _, _, _, a = %s.wxBox.fill[6]:GetVertexColor() return a end)()' % n)
+def edge(n): return ev('(function() local _, _, _, a = %s.wxBox.edge[5]:GetVertexColor() return a end)()' % n)
 ex('for i = 1, 3 do OP.step(-1) end')
 check(ev('OP.st.val:GetText()') == "70%" and abs(ev('NS.db.bgAlpha') - 0.7) < 0.001, "…three steps down: 70%")
-check(all(abs((ev('%s:GetAlpha()' % n) or 1) - 0.7) < 0.001 for n in ("WatchXABCalls", "WatchXBGWin", "WatchXRezTimer")),
-      "…the call-outs, the win timer and the resurrection timer at 70%")
+check(all(abs(bga(n) - 0.7) < 0.001 and abs(edge(n) - 0.7) < 0.001 for n in ("WatchXABCalls", "WatchXBGWin", "WatchXRezTimer")),
+      "…the call-outs', the win timer's and the resurrection timer's background and line at 70%")
+check(all((ev('%s:GetAlpha()' % n) or 1) == 1 for n in ("WatchXABCalls", "WatchXBGWin", "WatchXRezTimer")),
+      "…the bars themselves solid: their text, buttons and icon untouched")
 ex('for i = 1, 12 do OP.step(-1) end')
-check(ev('OP.st.val:GetText()') == "20%", "…not under 20%")
+check(ev('OP.st.val:GetText()') == "0%" and fill("WatchXABCalls") == 0 and edge("WatchXABCalls") == 0, "…down to 0%: no background, no line, only the buttons and text")
 ex('for i = 1, 12 do OP.step(1) end')
 check(ev('OP.st.val:GetText()') == "100%", "…nor over 100%")
 ex('NS.db.bgAlpha = 0.5; NS.BG.Alpha(); INST = { "Warsong Gulch", "pvp", 0, "", 10, 0, false, 489 }; fire("ZONE_CHANGED_NEW_AREA"); tick(0.3)')
-check(abs(ev('WatchXWSGFlags:GetAlpha()') - 0.5) < 0.001 and abs(ev('WatchXWSGCalls:GetAlpha()') - 0.5) < 0.001, "a bar built later: the same opacity")
+check(abs(bga("WatchXWSGFlags") - 0.5) < 0.001 and abs(bga("WatchXWSGCalls") - 0.5) < 0.001, "a bar built later: the same background")
 ex('NS.db.bgAlpha = nil; NS.BG.Alpha()')
 
 # ---- /wx bg shows it; Unlock moves it; the guide, What's new
@@ -152,13 +172,15 @@ check(shown("WatchXBGWin"), "Unlock bars: there to move")
 ex('NS.StopMove(); tick(0.3)')
 check(not shown("WatchXBGWin"), "…locked: gone")
 ui = open(ROOT + "UI.lua", encoding="utf-8").read()
-check('"WatchXBGWin" }' in ui and 'WatchXBGWin = { "Win timer", "bg"' in ui and 'check("Win timer"' in ui and 'stepper("Opacity"' in ui,
-      "it snaps, a right-click menu, its switch and the opacity in Settings > Battlegrounds")
+check('"WatchXBGWin" }' in ui and 'WatchXBGWin = { "Win timer", "bg"' in ui and 'check("Win timer"' in ui and 'stepper("Background", "How solid the bars\' background is' in ui,
+      "it snaps, a right-click menu, its switch and the background in Settings > Battlegrounds")
 guide = open(ROOT + "SetupGuide.lua", encoding="utf-8").read()
 check('Tick("Win timer"' in guide and "1, 2-3, BIG and SAFE" in guide, "the setup guide: the win timer, the new call-outs")
 news = open(ROOT + "WhatsNew.lua", encoding="utf-8").read().split('v = "2.52.12"')[0]
 check('"Win timer in Arathi Basin"' in news and '"Arathi Basin: 1, 2-3, BIG and SAFE"' in news and '"Battlegrounds: opacity"' in news, "What's new under 2.52.13")
-check("## Version: 2.52.13" in open(ROOT + "WatchX.toc").read(), "the TOC says 2.52.13")
+news14 = open(ROOT + "WhatsNew.lua", encoding="utf-8").read().split('v = "2.52.13"')[0]
+check('"Opacity: the background only"' in news14 and '"Win timer: the whole line shows"' in news14, "What's new under 2.52.14")
+check("## Version: 2.52.14" in open(ROOT + "WatchX.toc").read(), "the TOC says 2.52.14")
 
 e = errors(ev)
 check(not e, "no Lua errors " + str(e[:3]))

@@ -307,6 +307,17 @@ local function Flat(f, alpha)
     ns.Panel(f, 7, ns.C.win, ns.C.line, alpha or BG[4])
     ns.KeepModern(f)
 end
+-- how solid such a bar's background and its line are (0: gone, only what's on it shows), its text untouched
+function ns.PanelAlpha(f, a)
+    local box = f and f.wxBox
+    if not box then return end
+    a = math.max(0, math.min(1, tonumber(a) or 1))
+    if f.wxBgA == a then return end
+    f.wxBgA = a
+    local w, l = ns.C.win, ns.C.line
+    box:Fill(w[1], w[2], w[3], BG[4] * a)
+    box:Edge(l[1], l[2], l[3], a)
+end
 
 -- Titles and headings: Inter SemiBold (the name stays for the old call sites; Cinzel is still bundled for the bars'
 -- own fonts).
@@ -6164,8 +6175,11 @@ function ns.BuildNearbySettings()
     P.keep = stepper("Keep players for", "Minutes after last seen, 1 to 30. Default 5", function() return ns.NearbyKeepMin() end, function(d)
         db().nearbyKeep = math.max(1, math.min(30, ns.NearbyKeepMin() + d)); ns.RefreshUI()
     end)
-    stepper("Opacity", "How solid the list is, from 20% to 100%", function() return math.floor(ns.NearbyAlpha() * 100 + 0.5) .. "%" end, function(d)
-        db().nearbyAlpha = math.max(0.2, math.min(1, math.floor((ns.NearbyAlpha() + d * 0.1) * 10 + 0.5) / 10)); ns.RefreshUI()
+    stepper("Background", "How solid the list's background is, at 0% only the text shows", function() return math.floor(ns.NearbyAlpha() * 100 + 0.5) .. "%" end, function(d)
+        db().nearbyAlpha = math.max(0, math.min(1, math.floor((ns.NearbyAlpha() + d * 0.1) * 10 + 0.5) / 10)); ns.RefreshUI()
+    end)
+    stepper("When it's quiet", "The whole list once no enemy has been near for 30 seconds", function() return math.floor(ns.NearbyQuiet() * 100 + 0.5) .. "%" end, function(d)
+        db().nearbyQuiet = math.max(0.2, math.min(1, math.floor((ns.NearbyQuiet() + d * 0.1) * 10 + 0.5) / 10)); ns.RefreshUI()
     end)
     do   -- the list's title: buttons, ping and fps, or nothing (a click: the next one)
         local NAMES = { buttons = "Buttons", stats = "Ping & fps", none = "Nothing" }
@@ -6895,11 +6909,11 @@ function ns.BuildNearbySettings()
     check("Resurrection timer", "The seconds to the next wave, when you and the enemies come back",
         function() return db().rezTimer ~= false end, function(v) db().rezTimer = v; if ns.Rez then ns.Rez.Check() end end)
     heading("ALL OF THEM")
-    stepper("Opacity", "How solid the battleground bars and timers are",
+    stepper("Background", "How solid the bars' background is, at 0% only the buttons and text show",
         function() return math.floor((ns.BGAlpha and ns.BGAlpha() or 1) * 100 + 0.5) .. "%" end,
         function(d)
             local a = math.floor(((ns.BGAlpha and ns.BGAlpha() or 1) + d * 0.1) * 10 + 0.5) / 10
-            db().bgAlpha = math.max(0.2, math.min(1, a))
+            db().bgAlpha = math.max(0, math.min(1, a))
             if ns.BG then ns.BG.Alpha() end
         end)
     do
@@ -8205,7 +8219,6 @@ end
 local PlaceToast
 local function RefreshNearby()
     if not nb then return end
-    nb:SetAlpha(((not moving and ns.NearbyZoneMode() == "fade") and 0.35 or 1) * ns.NearbyAlpha())   -- alpha is fine in combat
     -- the warning card follows the list once it's shown/hidden and placed (out of combat: it can't move then)
     local function Card() if toast and toast:IsShown() and PlaceToast then PlaceToast() end end
     local d = db()
@@ -8221,6 +8234,9 @@ local function RefreshNearby()
     if news then nb.news.num:SetText(ns.bountyUnread > 1 and ns.bountyUnread or "") end
     local now, near = time(), 0
     for _, e in ipairs(list) do if now - e.last <= ns.NEARBY_ACTIVE then near = near + 1 end end
+    -- faded in an instance (its setting) and when no enemy has been near a while; the background as solid as chosen
+    nb:SetAlpha(((not moving and ns.NearbyZoneMode() == "fade") and 0.35 or 1) * ((not moving and near == 0) and ns.NearbyQuiet() or 1))   -- alpha is fine in combat
+    ns.PanelAlpha(nb, ns.NearbyAlpha())
     local hidden = #list - NearbyMax()
     -- just the number: how many are near now (none near: the ones seen lately, in grey)
     nb.count:SetText(((near > 0 and tostring(near)) or (#list > 0 and ("|cff999999" .. #list .. "|r")) or "")

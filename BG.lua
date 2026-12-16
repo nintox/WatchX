@@ -36,10 +36,10 @@ B.TARGET_FC = "/target [@arena1,help,exists] arena1; [@arena2,help,exists] arena
 
 local Plain = function(v) if ns.Plain then return ns.Plain(v) end return v end
 local function On(key) return db() and db()[key] ~= false end
--- how solid the bars are (20 to 100 %)
+-- how solid the bars' background is (0 to 100 %: their buttons and text stay solid)
 function ns.BGAlpha()
     local v = tonumber(db() and db().bgAlpha) or 1
-    return math.max(0.2, math.min(1, v))
+    return math.max(0, math.min(1, v))
 end
 function B.Kind()
     if not GetInstanceInfo then return nil end
@@ -83,9 +83,9 @@ local function Bar(name, w, h, pointKey, scaleKey, default, title)
     f:SetClampedToScreen(true)
     f:SetMovable(true)
     f:SetScale(K.ClampScale(db()[scaleKey]))
-    f:SetAlpha(ns.BGAlpha())
     K.LoadPoint(f, pointKey, default)
     K.Flat(f)
+    if ns.PanelAlpha then ns.PanelAlpha(f, ns.BGAlpha()) end
     f.wxPoint, f.wxScale, f.wxTitle = pointKey, scaleKey, title
     if title then
         f.title = Text(f, "GameFontNormalSmall")
@@ -496,6 +496,9 @@ function B.PaintWin()
         f.text:SetText("|cff999999Working out who wins|r")
         f.right:SetText("|cff999999" .. est.sc[mine].score .. " to " .. est.sc[theirs].score .. "|r")
     end
+    -- as wide as the line needs (never cut short), 220 at the least
+    local tw, rw = tonumber(f.text:GetStringWidth()) or 0, tonumber(f.right:GetStringWidth()) or 0
+    f:SetWidth(math.max(220, math.ceil(5 + 16 + 6 + tw + 10 + rw + 7)))
     f:Show()
 end
 local winTicker
@@ -508,10 +511,10 @@ local function WinTicker(on)
     end
 end
 B.WinTicking = function() return winTicker ~= nil end
--- one opacity for every bar (and the resurrection timer)
+-- one background for every bar (and the resurrection timer): how solid, what's on them untouched
 function B.Alpha()
     local a = ns.BGAlpha()
-    for _, f in ipairs(B.frames) do f:SetAlpha(a) end
+    for _, f in ipairs(B.frames) do if ns.PanelAlpha then ns.PanelAlpha(f, a) end end
     if ns.Rez and ns.Rez.Alpha then ns.Rez.Alpha() end
 end
 

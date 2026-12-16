@@ -1178,7 +1178,8 @@ end
 -- the phone.
 local NEARBY_ACTIVE = 30
 function ns.NearbyKeepMin() return math.max(1, math.min(30, tonumber(db and db.nearbyKeep) or 5)) end
-function ns.NearbyAlpha() return math.max(0.2, math.min(1, tonumber(db and db.nearbyAlpha) or 1)) end   -- (how solid the list is)
+function ns.NearbyAlpha() return math.max(0, math.min(1, tonumber(db and db.nearbyAlpha) or 1)) end   -- (how solid its background is)
+function ns.NearbyQuiet() return math.max(0.2, math.min(1, tonumber(db and db.nearbyQuiet) or 0.8)) end   -- (the list, no enemy near a while)
 local function NearbyKeep() return ns.NearbyKeepMin() * 60 end
 local STEALTH_IDS = { [1784] = "Stealth", [1785] = "Stealth", [1786] = "Stealth", [1787] = "Stealth",
     [1856] = "Vanish", [1857] = "Vanish", [11327] = "Vanish", [11329] = "Vanish", [5215] = "Prowl", [6783] = "Prowl", [9913] = "Prowl",
