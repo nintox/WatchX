@@ -90,7 +90,7 @@ check(not shown(), "locked again: gone (in the world)")
 ui = open(ROOT + "UI.lua", encoding="utf-8").read()
 check('"WatchXRezTimer",' in ui and 'WatchXRezTimer = { "Resurrection timer", "bg"' in ui and "ns.RezMove(true)" in ui and "ns.RezMove(false)" in ui,
       "in Unlock: snaps with the others, its right-click menu")
-check('check("Resurrection timer", "The seconds to the next wave, when you and the enemies come back"' in ui, "its switch in Settings > Battlegrounds")
+check('check("Resurrection timer", "The seconds to your next wave, and in red the enemies\' once WatchX has seen it"' in ui, "its switch in Settings > Battlegrounds")
 sg = open(ROOT + "SetupGuide.lua", encoding="utf-8").read()
 check('Tick("Resurrection timer", "The seconds to the next wave' in sg, "a tick in the setup guide")
 news = open(ROOT + "WhatsNew.lua", encoding="utf-8").read().split('v = "2.52.12"')[0]

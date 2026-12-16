@@ -63,8 +63,8 @@ check("/i EFC in Horde flag room" in wm and "/i EFC on Alliance roof" in wm and 
 ex('NS.BG.OnMessage("Let the battle for Warsong Gulch begin!"); tick(0.3)')
 r1 = ev('WatchXWSGFlags.rows[1].name:GetText()'); r2 = ev('WatchXWSGFlags.rows[2].name:GetText()')
 check(r1 == "" and r2 == "", "the start: both flags at base, no words (the game's flags show it) (%s / %s)" % (r1, r2))
-check(ev('WatchXWSGFlags.rows[1].tag:GetText()') == "EFC" and "BannerPVP_01" in str(ev('WatchXWSGFlags.rows[1].icon:GetTexture()')),
-      "the first row: the enemy carrier, with your (Horde) flag")
+check(ev('WatchXWSGFlags.rows[1].tag == nil and WatchXWSGFlags.rows[1].icon == nil and WatchXWSGFlags.wxBox == nil and WatchXWSGFlags.rows[1].kind == "efc"'),
+      "the first row: the enemy carrier, no flag, tag or box of our own (the game's flags show them)")
 # an Alliance rogue takes your flag: in a carrier slot
 ex('SLOTS.arena2 = { name = "Vexmora", realm = "Ashgrave", class = "ROGUE", enemy = true }; NS.BG.OnMessage("The Horde Flag was picked up by Vexmora Ashgrave!"); tick(0.3)')
 check(ev('WatchXWSGFlags.rows[1].name:GetText()') == "Vexmora Ashgrave", "the enemy carrier's name, from their slot (%s)" % ev('WatchXWSGFlags.rows[1].name:GetText()'))
@@ -76,16 +76,12 @@ ex('SLOTS.arena1 = { name = "Brannoc", class = "WARRIOR", enemy = false }; NS.BG
 check(ev('WatchXWSGFlags.rows[2].name:GetText()') == "Brannoc", "your carrier from the other slot, with no message (%s)" % ev('WatchXWSGFlags.rows[2].name:GetText()'))
 # dropped: the seconds until it's back
 ex('SLOTS.arena2 = nil; NS.BG.OnMessage("The Horde Flag was dropped by Vexmora Ashgrave!"); tick(0.3)')
-check(ev('WatchXWSGFlags.rows[1].name:GetText()') == "Dropped" and ev('WatchXWSGFlags.rows[1].right:GetText()') in ("12s", "11s"),
-      "dropped: and the seconds until it's back (%s)" % ev('WatchXWSGFlags.rows[1].right:GetText()'))
-ex('NS.db.bgFlagTimers = false; tick(0.3)')
-check(ev('WatchXWSGFlags.rows[1].right:GetText()') == "", "Flag timers off: no seconds")
-ex('NS.db.bgFlagTimers = nil; tick(12.5)')
+check(ev('WatchXWSGFlags.rows[1].name:GetText()') == "" and ev('WatchXWSGFlags.rows[1].hp:GetText()') == "", "dropped: nobody carries it, no words")
+ex('tick(12.5)')
 check(ev('WatchXWSGFlags.rows[1].name:GetText()') == "", "12 seconds on: back at base, no words")
 # a capture: both back in 12
 ex('SLOTS.arena1 = nil; NS.BG.OnMessage("Brannoc captured the Alliance flag!"); NS.BG.OnMessage("Brannoc captured the Alliance flag!"); tick(0.3)')
-check(ev('WatchXWSGFlags.rows[1].name:GetText()') == "Back at base" and ev('WatchXWSGFlags.rows[2].right:GetText()') in ("12s", "11s"),
-      "a capture: both flags, the seconds until they're back (%s)" % ev('WatchXWSGFlags.rows[2].right:GetText()'))
+check(ev('WatchXWSGFlags.rows[1].name:GetText()') == "" and ev('WatchXWSGFlags.rows[2].name:GetText()') == "", "a capture: nobody carries them, no words")
 ex('NS.BG.OnMessage("The flags are now placed at their bases."); tick(0.3)')
 check(ev('WatchXWSGFlags.rows[2].name:GetText()') == "", "placed at their bases: no words")
 
@@ -101,7 +97,7 @@ check(not shown("WatchXWSGCalls") and not shown("WatchXWSGFlags") and not ev('NS
 
 # /wx bg: all of them for 30 seconds; a click there says what it would send
 ex('PRINTS = {}; local oP = NS.Print; NS.Print = function(m) PRINTS[#PRINTS + 1] = m end; SlashCmdList.WATCHX("bg"); tick(0.3)')
-check(shown("WatchXABCalls") and shown("WatchXWSGCalls") and shown("WatchXWSGFlags"), "/wx bg: all of them, outside a battleground")
+check(shown("WatchXABCalls") and shown("WatchXWSGCalls") and not shown("WatchXWSGFlags"), "/wx bg: all of them outside a battleground, the flag carriers only by the game's flags")
 ex('for _, b in ipairs(NS.BG.buttons) do if b:GetParent() == WatchXABCalls then b:GetScript("PostClick")(b, "LeftButton") break end end')
 check(any("INC Stables" in str(p) for p in ev('PRINTS').values()), "…a click: what it would send, in chat to you")
 ex('tick(31)')
@@ -110,7 +106,7 @@ check(not shown("WatchXABCalls"), "…gone after 30 seconds")
 # Unlock: the enabled ones there to drag, buttons not catching the mouse
 ex('for _, b in ipairs(NS.BG.buttons) do b.EnableMouse = function(self, v) self.__m = v end end')   # (the harness keeps no mouse state)
 ex('NS.StartMove(); tick(0.2)')
-check(shown("WatchXABCalls") and shown("WatchXWSGCalls") and shown("WatchXWSGFlags"), "Unlock bars: all three there to move")
+check(shown("WatchXABCalls") and shown("WatchXWSGCalls") and not shown("WatchXWSGFlags"), "Unlock bars: both call-outs there to move, not the flag carriers")
 check(ev('(function() for _, b in ipairs(NS.BG.buttons) do if b.__m ~= false then return false end end return true end)()'), "…its buttons let the drag through")
 ex('WatchXABCalls.dragging = true; WatchXABCalls:GetScript("OnDragStop")(WatchXABCalls)')
 check(ev('NS.db.bgAbPoint ~= nil'), "…dragged: its place kept")
@@ -120,10 +116,10 @@ check(not shown("WatchXABCalls") and ev('(function() for _, b in ipairs(NS.BG.bu
 
 ui = open(ROOT + "UI.lua", encoding="utf-8").read()
 check('NewSub("bg", "WatchXBGOptions", "Battlegrounds"' in ui and '{ "bg", "Battlegrounds"' in ui, "its own settings page, Battlegrounds")
-check(all(('check("%s"' % s) in ui for s in ("Arathi Basin call-outs", "Warsong Gulch call-outs", "Who carries the flags", "Flag timers", "Resurrection timer")),
+check(all(('check("%s"' % s) in ui for s in ("Arathi Basin call-outs", "Warsong Gulch call-outs", "Who carries the flags", "Resurrection timer")) and 'check("Flag timers"' not in ui,
       "…a switch for each, and the resurrection timer there")
-check('"WatchXABCalls", "WatchXWSGCalls", "WatchXWSGFlags", "WatchXBGWin",' in ui and "ns.BGMove(true)" in ui and 'WatchXWSGFlags = { "Flag carriers", "bg"' in ui,
-      "in Unlock: they snap with the others, a right-click menu")
+check('"WatchXABCalls", "WatchXWSGCalls", "WatchXBGWin",' in ui and "ns.BGMove(true)" in ui and "WatchXWSGFlags" not in ui,
+      "in Unlock: they snap with the others (not the flag carriers: on the game's flags)")
 sg = open(ROOT + "SetupGuide.lua", encoding="utf-8").read()
 check('{ title = "Battlegrounds", img = "bg"' in sg, "a page in the setup guide")
 import os

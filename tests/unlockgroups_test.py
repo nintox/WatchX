@@ -26,7 +26,7 @@ check(ev('%s:IsShown()' % bars), "(the battleground bars are up, unlocked)")
 ok = ev('PICK(WatchXLockBar.show, "Battlegrounds")')
 ex('tick(0.5)')
 check(ok and ev('NS.MoveLayer()') == "bg", "picked Battlegrounds")
-check(ev('WatchXBGEnemies:GetAlpha()') == 1 and ev('WatchXBGEnemies:IsMouseEnabled()') and ev('WatchXWSGFlags:GetAlpha()') == 1,
+check(ev('WatchXBGEnemies:GetAlpha()') == 1 and ev('WatchXBGEnemies:IsMouseEnabled()') and ev('WatchXABCalls:GetAlpha()') == 1,
       "…its bars bright and grabbable")
 check(ev('WatchXMini:GetAlpha()') == 0.12 and not ev('WatchXMini:IsMouseEnabled()') and ev('WatchXNearby:GetAlpha()') == 0.12
       and not ev('WatchXNearby:IsMouseEnabled()'), "…the rest faded right down, the mouse let through")

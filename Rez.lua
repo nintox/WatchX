@@ -4,6 +4,10 @@
 -- Dead and a ghost in the spirit healer's queue, the game says the seconds (GetAreaSpiritHealerTime): that's the
 -- wave, exact, and the ones after it come every 30 seconds from it. Before you've died in the game, the time the
 -- battleground has run says it (the waves count from its start): a guess, its number grey until the game says it.
+-- The enemies' wave, a small red number in the corner: the game says only yours, so it's learnt from the enemy team's
+-- list. One of them seen dead, then alive again within 30 seconds: their graveyard's wave came in between. Each of
+-- the wave's 30 seconds gets a weight from that (the newest sightings count most: another graveyard in Arathi Basin
+-- takes over), and the seconds most of them agree on are theirs. Grey till two sightings agree on 5 seconds or less.
 -- A light ticker only in a battleground. Moves with Unlock bars.
 
 local _, ns = ...
@@ -41,7 +45,39 @@ function R.RunTime()
     return ms / 1000
 end
 -- a new battleground: its waves not known yet
-function R.Reset() R.waveAt, R.sure = nil, nil end
+function R.Reset() R.waveAt, R.sure = nil, nil; R.FoeReset() end
+
+-- the enemies' wave: foe[0..29], a weight for each second of it (GetTime() % 30), from what's been seen
+R.FOE_KEEP, R.FOE_SURE, R.FOE_WIDE = 0.7, 1.5, 5   -- (older sightings count 70%; sure: two agree, within 5 seconds)
+function R.FoeReset() R.foe, R.foeN = {}, 0 end
+R.FoeReset()
+-- an enemy last seen dead at deadAt, seen alive at aliveAt: their wave came in between
+function R.FoeSaw(deadAt, aliveAt)
+    deadAt, aliveAt = tonumber(deadAt), tonumber(aliveAt)
+    if not (deadAt and aliveAt) or aliveAt <= deadAt or aliveAt - deadAt >= R.WAVE - 1 then return end   -- (longer: any wave)
+    for s = 0, R.WAVE - 1 do R.foe[s] = (R.foe[s] or 0) * R.FOE_KEEP end
+    for t = math.floor(deadAt), math.floor(aliveAt) do
+        local s = t % R.WAVE
+        R.foe[s] = R.foe[s] + 1
+    end
+    R.foeN = R.foeN + 1
+end
+-- the seconds to the enemies' next wave, and whether it's sure (nil: nothing seen yet)
+function R.FoeNext(now)
+    if R.foeN == 0 then return nil end
+    local top = 0
+    for s = 0, R.WAVE - 1 do top = math.max(top, R.foe[s] or 0) end
+    if top <= 0 then return nil end
+    local x, y, n = 0, 0, 0   -- (the middle of the seconds at the top, on the wave's circle)
+    for s = 0, R.WAVE - 1 do
+        if (R.foe[s] or 0) >= top - 0.01 then
+            local a = (s + 0.5) / R.WAVE * 2 * math.pi
+            x, y, n = x + math.cos(a), y + math.sin(a), n + 1
+        end
+    end
+    local at = (math.atan2(y, x) / (2 * math.pi) * R.WAVE) % R.WAVE
+    return (at - now) % R.WAVE, top >= R.FOE_SURE and n <= R.FOE_WIDE
+end
 
 -- the seconds to the next wave and whether the game said it (false: a guess from the time the game has run)
 function R.Next(now)
@@ -96,6 +132,13 @@ local function Build()
     fr.num:SetPoint("CENTER", fr, "CENTER", 0, 0)
     fr.num:SetJustifyH("CENTER")
     fr.num:SetWordWrap(false)
+    fr.foe = top:CreateFontString(nil, "OVERLAY")   -- (the enemies' wave, in the corner)
+    fr.foe:SetFontObject(ns.FontObj and ns.FontObj("GameFontNormalSmall") or "GameFontNormalSmall")
+    fr.foe.wxFont = true
+    if ns.Font then ns.Font(fr.foe, "bold", 11, "OUTLINE") end
+    fr.foe:SetPoint("BOTTOMRIGHT", fr, "BOTTOMRIGHT", 3, -3)
+    fr.foe:SetJustifyH("RIGHT")
+    fr.foe:SetWordWrap(false)
     fr:RegisterForDrag("LeftButton")
     if ns.MoveHover then ns.MoveHover(fr) end
     fr:SetScript("OnDragStart", function(self) if ns.IsMoving() then self.dragging = true; self:StartMoving() end end)
@@ -115,9 +158,16 @@ local function Build()
     fr:EnableMouse(false)
     fr:Hide()
 end
--- left: seconds to the wave; sure: the game said it (a guess is grey)
-local function Paint(left, sure)
+-- left: seconds to the wave; sure: the game said it (a guess is grey); foe, foeSure: the enemies' (nil: not known)
+local function Paint(left, sure, foe, foeSure)
     if not fr then Build() end
+    if foe then
+        fr.foe:SetText(tostring(math.max(0, math.ceil(foe - 0.05))))
+        if foeSure then fr.foe:SetTextColor(1, 0.3, 0.25) else fr.foe:SetTextColor(0.62, 0.62, 0.62) end
+    else
+        fr.foe:SetText("")
+    end
+    fr.wxFoe, fr.wxFoeSure = foe and math.max(0, math.ceil(foe - 0.05)) or nil, foeSure and true or false
     local s = math.max(0, math.ceil(left - 0.05))
     fr.num:SetText(tostring(s))
     if not sure then fr.num:SetTextColor(0.62, 0.62, 0.62)
@@ -142,7 +192,7 @@ function R.Tick()
     local now = GetTime()
     if R.testEnd then
         local left = R.testEnd - now
-        if left > 0 then Paint(left, true) return end
+        if left > 0 then Paint(left, true, (left + 9) % R.WAVE, true) return end   -- (theirs 9 seconds after)
         R.testEnd = nil
         Hide()
         R.Check()
@@ -151,7 +201,7 @@ function R.Tick()
     if not (R.On() and R.InBG()) then R.Check() return end
     local left, sure = R.Next(now)
     if not left then Hide() return end
-    Paint(left, sure)
+    Paint(left, sure, R.FoeNext(now))
 end
 local function Start()
     if ticker then return end
@@ -188,7 +238,7 @@ function ns.RezMove(on)
         if not fr then Build() end
         R.testEnd = nil
         fr.moving = true
-        Paint(R.WAVE, true)
+        Paint(R.WAVE, true, 21, true)
         fr:EnableMouse(true)
         fr:EnableMouseWheel(true)
         label = label or K.MakeLabel("WatchXRezTimerLabel")

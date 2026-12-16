@@ -6914,10 +6914,8 @@ function ns.BuildNearbySettings()
     note("Each one goes to battleground chat when you click it. The game lets addons send chat only on a click.")
     y = y - 22
     heading("THE FLAGS IN WARSONG GULCH")
-    check("Who carries the flags", "Their names and health by the game's flags. Click one to target them, in a fight too",
+    check("Who carries the flags", "Their names and health right after the game's flags. Click one to target them, in a fight too",
         function() return db().bgCarriers ~= false end, function(v) db().bgCarriers = v; if ns.BG then ns.BG.Refresh() end end)
-    check("Flag timers", "The seconds until a dropped flag is back, and both after a capture",
-        function() return db().bgFlagTimers ~= false end, function(v) db().bgFlagTimers = v; if ns.BG then ns.BG.Refresh() end end)
     heading("WHO WINS")
     check("Win timer", "In Arathi Basin, who wins and when at the pace the points come in now",
         function() return db().bgWinTimer ~= false end, function(v) db().bgWinTimer = v; if ns.BG then ns.BG.Refresh() end end)
@@ -6936,7 +6934,7 @@ function ns.BuildNearbySettings()
     note("Shift-click the win timer any time to tell your team in battleground chat. In a fight it sends the line from just before it.")
     y = y - 22
     heading("THE SPIRIT HEALER")
-    check("Resurrection timer", "The seconds to the next wave, when you and the enemies come back",
+    check("Resurrection timer", "The seconds to your next wave, and in red the enemies' once WatchX has seen it",
         function() return db().rezTimer ~= false end, function(v) db().rezTimer = v; if ns.Rez then ns.Rez.Check() end end)
     heading("ALL OF THEM")
     stepper("Background", "How solid the bars' background is, at 0% only the buttons and text show",
@@ -9295,7 +9293,7 @@ local SNAP_NAMES = { "WatchXMini", "WatchXNearby", "WatchXStealthToast", "WatchX
     "WatchXKillingBlow", "WatchXProc", "WatchXProc2", "WatchXProc3", "WatchXRebuff", "WatchXDispels", "WatchXPlanBar", "WatchXResources", "WatchXSell",
     "WatchXFlowIn", "WatchXFlowOut", "WatchXFlowNote", "WatchXDruidMana", "WatchXEnemyCds", "WatchXGearBar", "WatchXGearTrinkets", "WatchXGearAll", "WatchXGearSetBar",
     "WatchXWhisperNote", "WatchXChatButton", "WatchXRezTimer",
-    "WatchXABCalls", "WatchXWSGCalls", "WatchXWSGFlags", "WatchXBGWin", "WatchXBGEnemies" }   -- (not the invite timer: fixed under the game's invite)
+    "WatchXABCalls", "WatchXWSGCalls", "WatchXBGWin", "WatchXBGEnemies" }   -- (not the invite timer or the flag carriers: fixed to the game's own)
 function ns.SnapAdd(f) ns.snapFrames = ns.snapFrames or {}; ns.snapFrames[#ns.snapFrames + 1] = f end
 function ns.Snap(f)
     local l, t, r, b = Rect(f)
@@ -9428,14 +9426,6 @@ do
         WatchXBGEnemies = { "Enemy team", "bg", Off("bgEnemies", function() if ns.BGE then ns.BGE.Refresh() end end) },
         WatchXABCalls = { "Arathi Basin call-outs", "bg", Off("bgAbCalls", function() if ns.BG then ns.BG.Refresh() end end) },
         WatchXWSGCalls = { "Warsong Gulch call-outs", "bg", Off("bgWsgCalls", function() if ns.BG then ns.BG.Refresh() end end) },
-        WatchXWSGFlags = { "Flag carriers", "bg", Off("bgCarriers", function() if ns.BG then ns.BG.Refresh() end end),
-            extra = { "Back by the game's flags  |cffa0a0a0(in Warsong Gulch)|r", function()
-                db().bgFlagsPoint = nil
-                if ns.BG and ns.BG.flags then
-                    LoadPoint(ns.BG.flags, "bgFlagsPoint", { "TOP", "TOP", 0, -110 })   -- (out of Warsong Gulch: its first place)
-                    ns.BG.PlaceFlags()
-                end
-            end } },
         WatchXBGWin = { "Win timer", "bg", Off("bgWinTimer", function() if ns.BG then ns.BG.Refresh() end end) },
         WatchXSell = { "Portal seller", "sell", Off("sellOn", function() if ns.Sell then ns.Sell.SetSelling(false, true) end end) },
         WatchXProc = { "Class procs", "procs", Off("procs") },

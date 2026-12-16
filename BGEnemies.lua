@@ -139,17 +139,30 @@ function E.Read(unit, now)
     local dead = Plain(UnitIsDeadOrGhost(unit))
     if dead == true then
         if not e.dead then E.Died(e, now) end
+        e.deadSeen = now
         return e
     elseif dead == false then
         e.dead, e.backAt = nil, nil
+        if e.deadSeen then E.Back(e, unit, now) end
     end
     local r = e.row
     if r and r.e == e then E.Bars(r, unit, e, now) end
     return e
 end
 function E.Died(e, now)
-    local wave = ns.Rez and ns.Rez.Next and ns.Rez.Next(now)
-    e.dead, e.backAt = true, now + (tonumber(wave) or 30) + 2
+    local R = ns.Rez
+    local wave = R and R.FoeNext and R.FoeNext(now)   -- (their own wave, once it's learnt; else yours)
+    if not wave then wave = R and R.Next and R.Next(now) end
+    e.dead, e.backAt, e.deadSeen = true, now + (tonumber(wave) or 30) + 2, now
+end
+-- seen dead, now alive: their graveyard's wave came in between (not after a player's resurrection: that's not at
+-- full health, when the game tells it)
+function E.Back(e, unit, now)
+    local seen = e.deadSeen
+    e.deadSeen = nil
+    local c, m = tonumber(Plain(UnitHealth(unit))), tonumber(Plain(UnitHealthMax(unit)))
+    if c and m and m > 0 and c / m < 0.9 then return end
+    if ns.Rez and ns.Rez.FoeSaw then ns.Rez.FoeSaw(seen, now) end
 end
 -- health and power onto the row: plain numbers, or the game's hidden ones (the bar and the % take those)
 function E.Bars(r, unit, e, now)
