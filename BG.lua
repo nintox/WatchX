@@ -758,7 +758,7 @@ end
 B.Ticking = function() return ticker ~= nil end
 function B.Refresh()
     if not db() then return end
-    ns.Safe("honor bar", B.HideHonor)   -- (only see-through: in a fight too)
+    ns.Safe("honor bar", B.HideHonor)   -- (in a fight too, unless the game guards its frame)
     if InCombatLockdown() then B.after = true return end   -- (the bars hold the game's secure buttons)
     B.after = nil
     local kind = B.Kind()
@@ -797,77 +797,66 @@ function B.Refresh()
 end
 
 -- The game's honor bar (with your XP bar, over the action bars): Forever has no honor levels, so in a battleground it
--- only ever says "Honor 0 / 5500". Settings > Battlegrounds: hidden there (on as standard). Nothing of the game's is
--- moved, hidden or written: while the honor bar is the one its frame shows (and not in Edit Mode), that frame's parts
--- are made see-through and let the mouse through, and the frame next to no height – the game stacks your bars over it
--- by its height, so they come down to where they'd be without it (as the game lays them out next: it does as it shows
--- the honor bar, right after our hook). Put back as they were out of the battleground, another bar in it or the switch
--- off. Again each time the game changes its bars (hooked).
-B.honorHid = setmetatable({}, { __mode = "k" })   -- (a frame of the game's -> its parts as they were)
+-- only ever says "Honor 0 / 5500". Settings > Battlegrounds: hidden there (on as standard). The game stacks your bottom
+-- action bars over its frame while that's shown, so the frame is hidden right as the game shows it – hooked on its own
+-- CheckForLayoutChange, which it runs after showing it and before it lays the bars out: they don't make room for it.
+-- Its alpha made whole as well (no fade-in for the game to start on a hidden frame). Nothing of the game's written or
+-- called: hidden and shown only. Shown again as the game would have it out of the battleground, with another bar in
+-- it, in Edit Mode or the switch off.
+B.honorHid = setmetatable({}, { __mode = "k" })   -- (the game's frames WatchX hid)
 B.honorHooked = setmetatable({}, { __mode = "k" })
 function B.HonorOn() return On("bgHideHonor") end
 function B.HonorFrames()
     local M = StatusTrackingBarManager
     local E = StatusTrackingBarInfo and StatusTrackingBarInfo.BarsEnum
-    return (M and type(M.barContainers) == "table") and M.barContainers or {}, E and E.Honor
+    return (M and type(M.barContainers) == "table") and M.barContainers or {}, E and E.Honor, E and E.None, M
 end
-B.HONOR_H = 0.001   -- (the frame's height while hidden: none, nothing for the game to make room for)
--- its height may be set: not in a fight if the game guards it then (one of your bars hung on it)
-function B.MaySize(c) return not (InCombatLockdown() and c.IsProtected and c:IsProtected()) end
-function B.SeeThrough(c, hide)
-    local was = B.honorHid[c]
-    if hide and was then   -- (the game sized it again: next to none again)
-        if (tonumber(c:GetHeight()) or 0) > 1 and B.MaySize(c) then was.h = c:GetHeight(); c:SetHeight(B.HONOR_H) end
-    elseif hide and not was then
-        was = { h = c:GetHeight() }
-        if B.MaySize(c) then c:SetHeight(B.HONOR_H) end
-        local parts = { c:GetRegions() }
-        for _, k in ipairs({ c:GetChildren() }) do parts[#parts + 1] = k end
-        for _, o in ipairs(parts) do
-            local mouse = o.IsMouseEnabled and o:IsMouseEnabled()
-            was[#was + 1] = { o, o:GetAlpha(), mouse }
-            o:SetAlpha(0)
-            if mouse then pcall(o.EnableMouse, o, false) end
-        end
-        B.honorHid[c] = was
-    elseif not hide and was then
-        for _, e in ipairs(was) do
-            e[1]:SetAlpha(e[2] or 1)
-            if e[3] then pcall(e[1].EnableMouse, e[1], true) end
-        end
-        if tonumber(was.h) and was.h > 1 and (tonumber(c:GetHeight()) or 0) < 1 then
-            if not B.MaySize(c) then return end   -- (after the fight: B.Refresh)
-            c:SetHeight(was.h)
-        end
-        B.honorHid[c] = nil
-    end
+-- it may be shown or hidden now: not in a fight if the game guards it then (one of your bars hung on it)
+function B.MayTouch(c) return not (InCombatLockdown() and c.IsProtected and c:IsProtected()) end
+function B.HonorWanted(c, honor)
+    local E = EditModeManagerFrame
+    local editing = (E and E.IsEditModeActive and E:IsEditModeActive()) or c.isInEditMode
+    local inBG = B.Kind() ~= nil or (C_PvP and C_PvP.IsActiveBattlefield and C_PvP.IsActiveBattlefield())
+    return B.HonorOn() and inBG and not editing and c.shownBarIndex == honor
 end
--- the game changes its bars: looked at again (hooked as WatchX loads – a /reload in a battleground: the game shows its
--- honor bar before WatchX's first event)
+-- hooked as WatchX loads (a /reload in a battleground: the game shows its honor bar before WatchX's first event)
 function B.HookHonor()
-    local conts = B.HonorFrames()
+    local conts, _, _, M = B.HonorFrames()
+    if not hooksecurefunc then return end
+    local function Again() if db() then ns.Safe("honor bar", B.HideHonor) end end
+    if M and not B.honorHooked[M] and type(M.CheckForLayoutChange) == "function" then
+        B.honorHooked[M] = true
+        hooksecurefunc(M, "CheckForLayoutChange", Again)
+    end
     for _, c in ipairs(conts) do
-        if type(c) == "table" and not B.honorHooked[c] and hooksecurefunc then
+        if type(c) == "table" and not B.honorHooked[c] then
             B.honorHooked[c] = true
             for _, m in ipairs({ "ApplyPendingBarToShow", "UpdateShownState" }) do
-                if type(c[m]) == "function" then hooksecurefunc(c, m, function() if db() then ns.Safe("honor bar", B.HideHonor) end end) end
+                if type(c[m]) == "function" then hooksecurefunc(c, m, Again) end
             end
         end
     end
 end
 function B.HideHonor()
-    local conts, honor = B.HonorFrames()
+    local conts, honor, none = B.HonorFrames()
     if not honor then return false end
     B.HookHonor()
-    local E = EditModeManagerFrame
-    local editing = E and E.IsEditModeActive and E:IsEditModeActive()
-    local want = B.HonorOn() and B.Kind() ~= nil and not editing
     local any = false
     for _, c in ipairs(conts) do
-        if type(c) == "table" and c.GetChildren then
-            local hide = want and c.shownBarIndex == honor
-            B.SeeThrough(c, hide)
-            any = any or hide
+        if type(c) == "table" and c.Hide then
+            if B.HonorWanted(c, honor) then
+                if c:IsShown() and B.MayTouch(c) then
+                    c:SetAlpha(1)
+                    c:Hide()
+                end
+                B.honorHid[c] = true
+                any = true
+            elseif B.honorHid[c] then
+                if B.MayTouch(c) then
+                    B.honorHid[c] = nil
+                    if not c:IsShown() and (c.shownBarIndex ~= none or c.isInEditMode) then c:Show() end
+                end
+            end
         end
     end
     return any
