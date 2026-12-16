@@ -1364,6 +1364,7 @@ local function Holder(name, point, def, label, which)
     K.LoadPoint(f, point, def)
     f:SetScale(K.ClampScale(db()[point .. "Scale"]))
     f.pointKey, f.title = point, label
+    f.wxGroup = true   -- (hung on another gear bar: lined up and to the middle as one with it – ns.GroupRect)
     f.box = CreateFrame("Frame", nil, f)
     f.box:SetAllPoints()
     f.box:SetFrameLevel(f:GetFrameLevel() + 20)

@@ -79,6 +79,40 @@ ex('at(WatchXGearTrinkets, 500, 200); drag(WatchXGearRacials); at(WatchXGearRaci
 check(not (ev('NS.db.gearGlue.racial') or False), "more than a button's width away: on their own")
 ex('drag(WatchXGearRacials); at(WatchXGearRacials, 500 + %d + 4, 200 + 80); drop(WatchXGearRacials)' % tw)
 check(not (ev('NS.db.gearGlue.racial') or False), "beside but not level with them: on their own")
+
+# 8) hung together, they line up and go to the middle as one: the racials right of the trinkets – the pair's middle
+# on the screen's, not the trinkets' alone. (Where each one is, worked out from its points now: a small layout.)
+ex('drag(WatchXGearRacials); at(WatchXGearRacials, 500 + %d + 6, 200); drop(WatchXGearRacials)' % tw)
+check((ev('(select(2, rel(WatchXGearRacials)))')) == "WatchXGearTrinkets", "(the racials hung on the trinkets again)")
+ex(r'''
+local function xf(p) return p:find("LEFT") and 0 or p:find("RIGHT") and 1 or 0.5 end
+local function yf(p) return p:find("TOP") and 1 or p:find("BOTTOM") and 0 or 0.5 end
+function live(f)
+  local function box(s)
+    local p, rel, rp, x, y = s:GetPoint()
+    rp = rp or p
+    local w, h = s:GetWidth(), s:GetHeight()
+    local rl, rb, rw, rh = 0, 0, UIParent:GetWidth(), UIParent:GetHeight()
+    if rel and rel ~= UIParent then rl, rb, rw, rh = rel:GetLeft(), rel:GetBottom(), rel:GetWidth(), rel:GetHeight() end
+    return rl + xf(rp) * rw + (x or 0) - xf(p) * w, rb + yf(rp) * rh + (y or 0) - yf(p) * h, w, h
+  end
+  f.GetLeft = function(s) local l = box(s) return l end
+  f.GetRight = function(s) local l, b, w = box(s) return l + w end
+  f.GetBottom = function(s) local l, b = box(s) return b end
+  f.GetTop = function(s) local l, b, w, h = box(s) return b + h end
+end
+live(WatchXGearTrinkets); live(WatchXGearRacials)
+function mid() return (WatchXGearTrinkets:GetLeft() + WatchXGearRacials:GetRight()) / 2 end
+function put(x) WatchXGearTrinkets:ClearAllPoints(); WatchXGearTrinkets:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", x, 300) end
+''')
+W2 = ev('UIParent:GetWidth()') / 2
+gw = ev('WatchXGearRacials:GetRight() - WatchXGearTrinkets:GetLeft()')
+check(gw == tw + gap + ev('WatchXGearRacials:GetWidth()'), "(the pair %s wide)" % gw)
+ex('drag(WatchXGearTrinkets); put(%s); drop(WatchXGearTrinkets)' % (W2 - gw / 2 + 6))
+check(abs(ev('mid()') - W2) < 0.5, "the trinkets let go near the middle, racials on them: both together in the middle (theirs %s, the screen's %s)" % (ev('mid()'), W2))
+check((ev('(select(2, rel(WatchXGearRacials)))')) == "WatchXGearTrinkets", "…the racials still on them")
+ex('put(700); NS.CenterLayout()')
+check(abs(ev('mid()') - W2) < 0.5, "To the middle: both together in the middle (theirs %s, the screen's %s)" % (ev('mid()'), W2))
 ex('NS.StopMove(); tick(0.3, 0.1)')
 
 news = open(ROOT + "WhatsNew.lua", encoding="utf-8").read()

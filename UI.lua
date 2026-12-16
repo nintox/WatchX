@@ -9302,8 +9302,33 @@ local SNAP_NAMES = { "WatchXMini", "WatchXNearby", "WatchXStealthToast", "WatchX
     "WatchXWhisperNote", "WatchXChatButton", "WatchXRezTimer",
     "WatchXABCalls", "WatchXWSGCalls", "WatchXBGWin", "WatchXBGEnemies" }   -- (not the invite timer or the flag carriers: fixed to the game's own)
 function ns.SnapAdd(f) ns.snapFrames = ns.snapFrames or {}; ns.snapFrames[#ns.snapFrames + 1] = f end
-function ns.Snap(f)
+-- f and the ones hung on it to go as one (the gear bars: racials by your trinkets …, straight or through another):
+-- where they stand together on screen – what lines up, and goes to the middle, is all of them. And which they are
+function ns.GroupRect(f)
     local l, t, r, b = Rect(f)
+    if not l then return nil end
+    local group, grew = { [f] = true }, true
+    while grew do
+        grew = false
+        for o in pairs(ns.pointFrames) do
+            if not group[o] and o.wxGroup and o.IsShown and o:IsShown() then
+                for i = 1, (o.GetNumPoints and o:GetNumPoints() or 0) do
+                    local _, rel = o:GetPoint(i)
+                    if rel and group[rel] then
+                        group[o], grew = true, true
+                        local ol, ot, orr, ob = Rect(o)
+                        if ol then l, t, r, b = math.min(l, ol), math.max(t, ot), math.max(r, orr), math.min(b, ob) end
+                        break
+                    end
+                end
+            end
+        end
+    end
+    return l, t, r, b, group
+end
+function ns.Snap(f)
+    local fl, ft = Rect(f)
+    local l, t, r, b, group = ns.GroupRect(f)   -- (with what hangs on it: lined up as one)
     if not l then return end
     local w, h = r - l, t - b
     local others, seen = {}, {}
@@ -9320,7 +9345,7 @@ function ns.Snap(f)
     for _, o in ipairs(ns.snapFrames or {}) do list[#list + 1] = o end
     for _, o in ipairs(list) do
         if o and not seen[o] and o ~= f and o.IsShown and o:IsShown() and (o ~= nb or not nb.attached) and (o ~= mini or mini.visible)
-            and not (o == toast and toast.docked) and not HungOn(o) then
+            and not (o == toast and toast.docked) and not HungOn(o) and not group[o] then
             seen[o] = true
             local ol, ot, orr, ob = Rect(o)
             if ol then others[#others + 1] = { ol, ot, orr, ob } end
@@ -9343,8 +9368,8 @@ function ns.Snap(f)
     if not bestY then tryY(math.floor(t / GRID + 0.5) * GRID) end
     if not (bestX or bestY) then return end
     local sc = f:GetScale() or 1
-    f:ClearAllPoints()
-    f:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", (bestX or l) / sc, (bestY or t) / sc)
+    f:ClearAllPoints()   -- (the group's edge where it's best: f as far from it as it was)
+    f:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", (fl + (bestX or l) - l) / sc, (ft + (bestY or t) - t) / sc)
 end
 
 -- "To the middle" (unlocked): what you've moved, back in the middle of the screen – after a new resolution or UI
@@ -9359,9 +9384,9 @@ function ns.CenterLayout()
     for f, key in pairs(ns.pointFrames) do
         if f.IsShown and f:IsShown() and f ~= lockBar then
             local p, rel = f:GetPoint()
-            local l, t, r, b = Rect(f)
+            local l, t, r, b, group = ns.GroupRect(f)   -- (with what hangs on it: its middle the group's)
             if p and (rel == nil or rel == UIParent) and l then
-                list[#list + 1] = { f = f, key = key, cx = (l + r) / 2, moved = db()[key] ~= nil }
+                list[#list + 1] = { f = f, key = key, cx = (l + r) / 2, moved = db()[key] ~= nil, group = group }
             end
         end
     end
@@ -9386,6 +9411,9 @@ function ns.CenterLayout()
             e.f:SetPoint(p, UIParent, rp or p, (x or 0) + shift / sc, y or 0)
             moved = moved + 1
             SavePoint(e.f, e.key)
+            for o in pairs(e.group or {}) do   -- (those hung on it came along: their places on screen too)
+                if o ~= e.f and ns.pointFrames[o] then SavePoint(o, ns.pointFrames[o]) end
+            end
         elseif e.moved then
             SavePoint(e.f, e.key)   -- (kept the new way from now on)
         end
