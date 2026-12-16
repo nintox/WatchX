@@ -78,7 +78,8 @@ Type `/wx` to open it.
   mounted, and swaps can wait till you get off. Big cooldown numbers on the buttons, and
   short tooltips with the item's stats and what it does (`/wx gear <name>`).
 - **Racials on buttons**. Your race's spells, like Stoneform or War Stomp, on buttons of their own with their
-  cooldown, the same as your trinkets.
+  cooldown, the same as your trinkets. Drag them next to your trinkets in Unlock bars and they line up with your
+  trinkets, the same space apart, and move along with them.
 
 ## Your rank
 <img src="https://raw.githubusercontent.com/nintox/WatchX/main/Media/Shots/planner.png" width="640" alt="The PvP planner">

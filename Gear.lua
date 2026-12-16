@@ -1383,9 +1383,13 @@ local function Holder(name, point, def, label, which)
         if not self.dragging then return end
         self.dragging = nil
         self:StopMovingOrSizing()
-        -- near your action bars: in their grid (a button's width and their gap apart); else lined up with the others
-        if not G.SnapGrid(self) and ns.Snap then ns.Snap(self) end
+        -- beside another gear bar: hung on it; near your action bars: in their grid (a button's width and their gap
+        -- apart); else lined up with the others
+        if not G.SnapGlue(self) and not G.SnapGrid(self) and ns.Snap then ns.Snap(self) end
         K.SavePoint(self, point)
+        for _, h in pairs(G.Holders()) do   -- (those hung on it came along: their places on screen too)
+            if h ~= self and G.HangsOn(h, self) then K.SavePoint(h, h.pointKey) end
+        end
         G.ShowTools(self)
     end)
     f.box:SetScript("OnDragStart", function() f:GetScript("OnDragStart")(f) end)
@@ -1425,6 +1429,85 @@ function G.SnapGrid(f)
     f:ClearAllPoints()
     f:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", (nl - out) / sc, (nt + out) / sc)
     return true
+end
+-- Hung together: a gear bar let go beside another (racials by your trinkets …) – a button's width from it or less, or
+-- over its edge by half a button at most, level with it more or less – goes right next to it, as far from it as that
+-- bar's buttons are from each other, its top with the other's (beside it) or its left edge (over or under it). It hangs on it then: move the other and it
+-- comes along, a button more or less and it stays beside it. Dragged away: on its own again. Kept: which bar and
+-- which side (gearGlue), and its place on screen as well (for a bar that's off)
+G.SIDES = { right = { "TOPLEFT", "TOPRIGHT", 1, 0 }, left = { "TOPRIGHT", "TOPLEFT", -1, 0 },
+    below = { "TOPLEFT", "BOTTOMLEFT", 0, -1 }, above = { "BOTTOMLEFT", "TOPLEFT", 0, 1 } }
+function G.GlueOf(which)
+    local g = db() and db().gearGlue
+    g = type(g) == "table" and g[which]
+    return type(g) == "table" and G.SIDES[g.side] and g or nil
+end
+-- t hangs on f – straight or through another
+function G.HangsOn(t, f)
+    local hs, x = G.Holders(), t
+    for _ = 1, 6 do
+        local g = x and G.GlueOf(x.which)
+        x = g and hs[g.to]
+        if not x then return false end
+        if x == f then return true end
+    end
+    return false
+end
+function G.Hang(f, o, side)
+    local s = G.SIDES[side]
+    if not (f and o and s) or InCombatLockdown() then return false end
+    local gap = G.Gap(o.which)
+    f:ClearAllPoints()
+    f:SetPoint(s[1], o, s[2], s[3] * gap, s[4] * gap)
+    return true
+end
+local function Box(f)   -- (on the screen, its scale counted)
+    local l, r, t, b = f:GetLeft(), f:GetRight(), f:GetTop(), f:GetBottom()
+    if not (l and r and t and b) then return nil end
+    local sc = f:GetEffectiveScale() or 1
+    return l * sc, r * sc, t * sc, b * sc
+end
+-- let go: beside another gear bar – hung on it. True if it did
+function G.SnapGlue(f)
+    local d = db()
+    if not (d and f and f.which) then return false end
+    if type(d.gearGlue) == "table" then d.gearGlue[f.which] = nil end   -- (moved: on its own, unless it lands by one)
+    local l, r, t, b = Box(f)
+    if not l then return false end
+    local reach = G.Size(f.which) * (f:GetEffectiveScale() or 1)
+    local best, side, bestD
+    for _, o in pairs(G.Holders()) do
+        if o ~= f and o:IsShown() and not G.HangsOn(o, f) then
+            local ol, orr, ot, ob = Box(o)
+            if ol then
+                local level, under = math.min(t, ot) - math.max(b, ob), math.min(r, orr) - math.max(l, ol)
+                local cx, cy = (l + r) / 2, (t + b) / 2
+                for _, c in ipairs({ { "right", l - orr, level, cx > orr }, { "left", ol - r, level, cx < ol },
+                    { "below", ob - t, under, cy < ob }, { "above", b - ot, under, cy > ot } }) do
+                    -- (a gap of a button or less – or over it by half a button at most, its middle past the edge: let
+                    -- go on top of it, not)
+                    if c[3] > 0 and c[4] and c[2] <= reach and c[2] >= -reach / 2 and (not bestD or math.abs(c[2]) < bestD) then best, side, bestD = o, c[1], math.abs(c[2]) end
+                end
+            end
+        end
+    end
+    if not best then return false end
+    G.Hang(f, best, side)
+    d.gearGlue = type(d.gearGlue) == "table" and d.gearGlue or {}
+    d.gearGlue[f.which] = { to = best.which, side = side }
+    return true
+end
+-- each one that hangs on another: on it again (after a reload, a bar turned on, its size changed)
+function G.Glue()
+    local hs = G.Holders()
+    for which, f in pairs(hs) do
+        local g = G.GlueOf(which)
+        local o = g and hs[g.to]
+        if o and not f.dragging and not G.HangsOn(o, f) then
+            local _, rel = f:GetPoint()
+            if rel ~= o then G.Hang(f, o, g.side) end
+        end
+    end
 end
 function G.Label(f)
     if f and f.label then
@@ -2144,6 +2227,7 @@ function G.Layout()
         Lay(h, h.btns, math.max(n, 1), G.Cols("racial", n))
         h:SetShown(n > 0)
     elseif G.raceBar then G.raceBar:Hide() end
+    G.Glue()
     G.Paint()
 end
 -- what's on each button now (in a fight too: pictures, cooldowns, what waits)
@@ -2223,6 +2307,8 @@ function G.Move(on)
 end
 ns.GearMove = G.Move
 function G.Frames() return bar, active, all, setbar, G.raceBar end   -- (tests)
+-- each gear bar by its kind (hung together: G.SnapGlue)
+function G.Holders() return { bar = bar, active = active, all = all, sets = setbar, racial = G.raceBar } end
 
 -- a press – its key or a click: the button pushed in a moment and lit, as the game's own action buttons do
 function G.Press(b)
