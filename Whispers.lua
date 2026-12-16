@@ -2402,6 +2402,7 @@ KeyBtn("WatchXChatReply", function() W.Reply() end)
 -- their last lines (new ones come in it) and a line ready to write in. Enter sends and it's gone, Esc too; Open chat:
 -- the whole window on them. Dragged anywhere (kept)
 W.QUICK_LINES = 40   -- (the last 6 or so show: the wheel goes back through the rest)
+W.QUICK_FADE = 14    -- (the talk's top: this high a fade into its card)
 function W.QuickOn() return Opt("whispersQuick", true) ~= false end
 function W.QuickFrame() return W.quick end
 function W.QuickBuild()
@@ -2475,6 +2476,20 @@ function W.QuickBuild()
     msg:EnableMouseWheel(true)
     msg:SetScript("OnMouseWheel", function(self, d) if d > 0 then self:ScrollUp() else self:ScrollDown() end end)
     q.msg = msg
+    -- its top fades into the card: the line the game cuts there (it draws one more than fits) fades out, not cut off
+    local veil = CreateFrame("Frame", nil, q)
+    veil:SetFrameLevel((msg:GetFrameLevel() or 1) + 2)
+    veil:SetPoint("TOPLEFT", msg, "TOPLEFT", -4, 0)
+    veil:SetPoint("TOPRIGHT", msg, "TOPRIGHT", 4, 0)
+    veil:SetHeight(W.QUICK_FADE)
+    local vt = veil:CreateTexture(nil, "OVERLAY")
+    vt:SetAllPoints()
+    vt:SetColorTexture(1, 1, 1, 1)
+    local cc = C.card
+    local okG = CreateColor and pcall(vt.SetGradient, vt, "VERTICAL", CreateColor(cc[1], cc[2], cc[3], 0), CreateColor(cc[1], cc[2], cc[3], 1))
+    veil:SetShown(okG and true or false)
+    veil.tex = vt
+    q.veil = veil
     -- the line to write in: lit in the whisper's colour while you write, Send in it
     local bar = CreateFrame("Frame", nil, q)
     bar:SetPoint("BOTTOMLEFT", q, "BOTTOMLEFT", 10, 10)

@@ -39,6 +39,8 @@ W = NS.Whispers
 function C(k) return W.All()[k] end
 function quick() return table.concat(WatchXQuickReply and WatchXQuickReply.msg.__msgs or {}, "\n") end
 function press() WatchXChatReply:GetScript("OnClick")(WatchXChatReply, "Keybind") end
+CreateColor = function(r, g, b, a) return { r = r, g = g, b = b, a = a } end
+methods.SetGradient = function(self, o, a, b) self.__grad = { o, a, b } end
 ''')
 
 ex('fire("CHAT_MSG_WHISPER", "LF tank BRD? :)", "Kari-Heal", "", "", "Kari-Heal", "", 0, 0, "", 0, 11, "Player-1-00AB")')
@@ -59,6 +61,10 @@ q = ev('quick()')
 check("LF tank BRD?" in q and "maybe, what level?" in q and "58, need you in 5" in q, "…their last lines, yours too")
 check("[|cffffd100Rikerud Strand|r]" in q or "Rikerud Strand" in q, "…your lines with your name in gold")
 check(q.index("LF tank") < q.index("58, need"), "…oldest first, the newest at the bottom")
+check(ev('WatchXQuickReply.veil:IsShown()') and ev('WatchXQuickReply.veil.tex.__grad[1]') == "VERTICAL"
+      and ev('WatchXQuickReply.veil.tex.__grad[2].a') == 0 and ev('WatchXQuickReply.veil.tex.__grad[3].a') == 1
+      and ev('WatchXQuickReply.veil.tex.__grad[3].r') == ev('NS.C.card[1]'),
+      "…the top of the lines fades into the card (the line the game cuts there fades out, not cut off)")
 check(ev('C("Kari-Heal").unread') == 0, "…read now (the icon's number gone)")
 check(ev('FOCUS') is None, "…the line not ready at once (the key's letter would go in it)")
 ex('tick(0.1, 0.05)')
