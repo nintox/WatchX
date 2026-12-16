@@ -9,6 +9,10 @@ local CloseX, FlatButton, IC_PATH, TH, Window = K.CloseX, K.Button, K.IC_PATH, K
 local db = function() return ns.db end
 
 local NEWS = {   -- newest first
+    { v = "2.52.16", items = {
+        { "Nameplates in battlegrounds", "The game hides enemies' class in a battleground, so their nameplates got no class icon there. Now the class comes from the scoreboard, like the Enemies list's. Healers get the green + from it too, once their healing is clearly more than their damage. If one still has none, target them and type /wx plates check to see what the game hides.",
+          "Interface\\Icons\\INV_BannerPVP_01", function() if ns.OpenWindow then ns.OpenWindow("plates") end end },
+    } },
     { v = "2.52.15", items = {
         { "Invite timer", "When your battleground queue pops, a small bar right under the invite counts down how long you have left to enter. It turns gold at 30 seconds and red at 10. If you hide the invite, the bar stays on screen at a place of its own that Unlock bars moves. Try it with /wx queue, or turn it off in Settings > Battlegrounds.",
           "Interface\\Icons\\INV_BannerPVP_02", function() if ns.QueueTest then ns.QueueTest() end end },

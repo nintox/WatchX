@@ -61,7 +61,8 @@ local PAGES = {
               "|cffffd100Right-click the title or its settings button|r to unlock the bars and move them",
               "|cffffd100Hover a row|r to see everything WatchX knows about that player",
               "|cffffd100/wx cds|r tests the enemy cooldowns bar, and |cffffd100Settings > Enemy cooldowns|r sets which ones show, their times and how long they stay",
-              "|cffffd100/wx plates test|r shows the nameplate icons on your target, and in |cffffd100Settings > Nameplates|r you drag them into place or right-click one for a glow" },
+              "|cffffd100/wx plates test|r shows the nameplate icons on your target, and in |cffffd100Settings > Nameplates|r you drag them into place or right-click one for a glow",
+              "|cffffd100/wx plates check|r says what the game hides of your target, in a battleground the class and healers come from the scoreboard" },
       ticks = {
         Tick("Show the Enemies list", "The enemy players around you", function() return db().nearby end, function(v) ns.SetNearby(v) end),
         Tick("Under the mini bar", "The list hangs under the mini bar and moves with it", function() return db().nearbyAttach ~= false end,

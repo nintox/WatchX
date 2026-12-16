@@ -1229,30 +1229,50 @@ function ns.score.Token(v)
     v = Plain(v)
     return type(v) == "string" and v:find("^%u+$") and RAID_CLASS_COLORS and RAID_CLASS_COLORS[v] and v or nil
 end
+-- A healer by the scoreboard: a healing class whose healing is twice its damage and more than a little (2000); one
+-- known as a healer whose damage is three times its healing (5000 or more) isn't one any more.
+ns.score.HEALS = { PRIEST = true, PALADIN = true, SHAMAN = true, DRUID = true }
+function ns.score.Role(key, token, dmg, heal)
+    if not (key and ns.score.HEALS[token] and type(dmg) == "number" and type(heal) == "number" and ns.SetRole) then return end
+    if heal >= 2000 and heal >= 2 * dmg then ns.SetRole(key, nil, "healer", "the battleground's scoreboard")
+    elseif dmg >= 5000 and dmg >= 3 * heal and ns.Role(key) == "healer" then ns.SetRole(key, nil, "dps", "the battleground's scoreboard") end
+end
 function ns.score.Read()
     local S = ns.score
     local n = Plain(GetNumBattlefieldScores and GetNumBattlefieldScores())
     if type(n) ~= "number" or n <= 0 then return end
+    local new = false
     for i = 1, n do
-        local name, token
+        local name, token, dmg, heal
         if C_PvP and C_PvP.GetScoreInfo then
             local ok, sc = pcall(C_PvP.GetScoreInfo, i)
-            if ok and type(sc) == "table" then name, token = Plain(sc.name), S.Token(sc.classToken) end
+            if ok and type(sc) == "table" then
+                name, token = Plain(sc.name), S.Token(sc.classToken)
+                dmg, heal = tonumber(Plain(sc.damageDone)), tonumber(Plain(sc.healingDone))
+            end
         end
         if not (type(name) == "string" and token) and GetBattlefieldScore then
             local r = { pcall(GetBattlefieldScore, i) }   -- (its order differs by client: the class is the one that's a class)
             if r[1] then
                 name = Plain(r[2])
-                for j = 3, #r do token = token or S.Token(r[j]) end
+                for j = 3, #r do
+                    if not token then
+                        token = S.Token(r[j])   -- (damage and healing right after it, in every client)
+                        if token then dmg, heal = tonumber(Plain(r[j + 1])), tonumber(Plain(r[j + 2])) end
+                    end
+                end
             end
         end
         if type(name) == "string" and name ~= "" and token then
             local key = name:gsub("%s+", "-")
+            if S.names[key] ~= token then new = true end
             S.names[key] = token
             local f = key:match("^[^%-]+")
             if f then S.firsts[f] = (S.firsts[f] == nil or S.firsts[f] == token) and token or false end   -- (two of a name: neither)
+            S.Role(key, token, dmg, heal)
         end
     end
+    if new and ns.PlatesSoon then ns.PlatesSoon() end   -- (the class icons on their nameplates)
     local any = false   -- the ones in the list without a class: theirs now
     for key, e in pairs(ns.nearby) do
         local c = not e.class and (S.names[key] or (e.first and S.firsts[e.first]))
@@ -1291,8 +1311,26 @@ end
 ns.score.f = CreateFrame("Frame")
 ns.score.f:RegisterEvent("UPDATE_BATTLEFIELD_SCORE")
 ns.score.f:RegisterEvent("PLAYER_ENTERING_WORLD")
+-- in a battleground: the scoreboard asked for every 20 seconds (who heals shows in it as the game goes on)
+function ns.score.Watch()
+    local S = ns.score
+    local _, kind = IsInInstance()
+    local bg = Plain(kind) == "pvp"
+    if bg and not S.ticker and C_Timer and C_Timer.NewTicker then
+        S.ticker = C_Timer.NewTicker(20, function()
+            if RequestBattlefieldScoreData then S.at = GetTime(); pcall(RequestBattlefieldScoreData) end
+        end)
+    elseif not bg and S.ticker then
+        S.ticker:Cancel()
+        S.ticker = nil
+    end
+end
 ns.score.f:SetScript("OnEvent", function(_, event)
-    if event == "PLAYER_ENTERING_WORLD" then ns.score.names, ns.score.firsts, ns.score.at = {}, {}, 0 return end   -- (a new place: new players)
+    if event == "PLAYER_ENTERING_WORLD" then   -- (a new place: new players)
+        ns.score.names, ns.score.firsts, ns.score.at = {}, {}, 0
+        ns.Safe("scoreboard", ns.score.Watch)
+        return
+    end
     ns.Safe("scoreboard", ns.score.Read)
 end)
 
@@ -1989,6 +2027,7 @@ local function SetRole(key, unit, role, how)
     Log("role", key or unit, role, how)
     if ns.PlatesSoon then ns.PlatesSoon() end
 end
+ns.SetRole = SetRole   -- (the battleground's scoreboard, above)
 
 local function KnownUnit(unit)
     return type(unit) == "string" and (unit == "target" or unit == "focus" or unit == "mouseover"
@@ -6867,6 +6906,8 @@ local function OnSlash(input)
         if ns.ShowExport then ns.ShowExport(cmd == "import") end
     elseif (cmd == "plates" or cmd == "plate" or cmd == "nameplates") and rest == "test" and ns.PlateDemo then
         ns.PlateDemo()
+    elseif (cmd == "plates" or cmd == "plate" or cmd == "nameplates") and rest == "check" and ns.PlateCheck then
+        ns.Safe("nameplate check", ns.PlateCheck, "target")
     elseif cmd == "bags" or cmd == "bag" then
         if ns.BagsSlash then ns.Safe("bags", ns.BagsSlash) end
     elseif (cmd == "quests" or cmd == "quest") and rest == "dump" then
@@ -7087,7 +7128,7 @@ local function OnSlash(input)
         Print("Type /wx for the settings, /wx setup for the setup guide, /wx new for what's new, /wx help for how alerts work "
             .. "and /wx find <words> to search the settings.")
         Print("More commands, each typed after /wx:")
-        Print("  PvP: enemies [on/off/test], cards, standings, me, kos [send], death, wanted [name: reward], avoid [name: note], good [name: note], plan, games, bg, rez, queue, stance, plates test, cds [on/off], potions.")
+        Print("  PvP: enemies [on/off/test], cards, standings, me, kos [send], death, wanted [name: reward], avoid [name: note], good [name: note], plan, games, bg, rez, queue, stance, plates test, plates check, cds [on/off], potions.")
         Print("  Bars: res, cast, swing, shield [why], range [demo/attach/free], hp, procs, pulse, dispel, kb, flow [on/off/test/why], gear, font, size <percent>.")
         Print("  Leveling: xp, buffs [name/test], rebuff, spells.")
         Print("  Map & guild: guild [on/off/show/hide], online, ports [macro], sell [on/off/log/test], liminal [town/map], scroll.")

@@ -127,7 +127,7 @@ check('Tick("Invite timer", "How long you have left to enter, under the invite"'
 news = open(ROOT + "WhatsNew.lua", encoding="utf-8").read().split('v = "2.52.14"')[0]
 check('v = "2.52.15"' in news and '{ "Invite timer",' in news and "ns.QueueTest()" in news, "What's new under 2.52.15")
 toc = open(ROOT + "WatchX.toc", encoding="utf-8").read()
-check("BG.lua\nQueue.lua\n" in toc and "## Version: 2.52.15" in toc, "in the TOC, 2.52.15")
+check("BG.lua\nQueue.lua\n" in toc and "## Version: 2.52.1" in toc, "in the TOC, 2.52.15 or later")
 check("**Invite timer**" in open(ROOT + "README.md", encoding="utf-8").read(), "a README line")
 check('"queue"' in open(ROOT + "WatchX.lua", encoding="utf-8").read(), "/wx queue")
 

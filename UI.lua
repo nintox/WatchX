@@ -12079,8 +12079,10 @@ local function UpdatePlate(unit, fresh)
         hostile = ns.IsHostilePlayer(unit)
         friendly = not hostile
         if (hostile and d.plateIcons) or (friendly and d.plateFriendly) or ns.PlateDemoFor(unit) then
-            local _, class = UnitClass(unit)
-            class = Readable(class)
+            -- the game can hide it (in a battleground): the other ways, then the scoreboard by name (ns.ClassOf)
+            local key, _, first = ns.PlayerKey(unit)
+            local class = ns.ClassOf and ns.ClassOf(unit, key, first)
+            if not class then local _, c = UnitClass(unit); class = Readable(c) end
             if type(class) == "string" then coords = (CLASS_ICON_TCOORDS and CLASS_ICON_TCOORDS[class]) or CLASS_COORDS[class]; cls = class end
         end
     end
@@ -12131,6 +12133,28 @@ local function UpdatePlate(unit, fresh)
     if fresh and hostile and ns.ScanTricks then ns.Safe("enemy buffs", ns.ScanTricks, unit) end   -- (a potion on him already)
 end
 ns.UpdatePlateUnit = UpdatePlate
+
+-- /wx plates check: what the game tells of your target for its nameplate icons (in a battleground it hides some)
+function ns.PlateCheck(unit)
+    if Readable(UnitExists(unit)) ~= true then ns.Print("Target an enemy player, then type /wx plates check again.") return end
+    if Readable(UnitIsPlayer(unit)) ~= true then ns.Print("Your target isn't a player, so it gets no class icon.") return end
+    local key, display, first = ns.PlayerKey(unit)
+    local out = { (type(display) == "string" and display or "Your target") .. "." }
+    local okP, plate = pcall(C_NamePlate.GetNamePlateForUnit, unit)
+    if not okP or type(plate) ~= "table" then out[#out + 1] = "The game shows no nameplate for them right now."
+    elseif not PlateFor(unit) then out[#out + 1] = "The game keeps their nameplate from addons here." end
+    local function Name(c) return (LOCALIZED_CLASS_NAMES_MALE and LOCALIZED_CLASS_NAMES_MALE[c]) or c end
+    local _, own = UnitClass(unit)
+    own = ns.score and ns.score.Token(own)
+    local class = ns.ClassOf and ns.ClassOf(unit, key, first)
+    if own then out[#out + 1] = "The game tells their class (" .. Name(own) .. ")."
+    elseif class then out[#out + 1] = "The game hides their class, and WatchX has it from the scoreboard (" .. Name(class) .. ")."
+    else out[#out + 1] = "The game hides their class, and the scoreboard hasn't told it yet." end
+    local role, how = ns.Role(key, unit)
+    if role == "healer" then out[#out + 1] = "WatchX knows them as a healer (" .. tostring(how) .. ")."
+    else out[#out + 1] = "WatchX doesn't know them as a healer yet." end
+    ns.Print(table.concat(out, " "))
+end
 
 -- A potion they drank, a warrior's stance, the cooldowns they've used and the buffs on them you follow: each group
 -- where you've put it (Settings > Nameplates: PlateLayout.lua), from the health bar. Their own frames, made the first

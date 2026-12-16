@@ -41,6 +41,8 @@ C_PvP.GetScoreInfo = function(i) return SCORES[i] end
 '''
 
 lua, ex, ev = load(STUBS)
+# (the scoreboard asked for every 20 s in a battleground: off here, bgplates_test tests it – this one's ClassOf alone)
+ex('if NS.score.ticker then NS.score.ticker:Cancel(); NS.score.ticker = nil end; NS.score.Watch = function() end; ASKED = 0')
 ex('NS.db.nearby = true; NS.db.nearbyNoBG = false')
 ex('fire("NAME_PLATE_UNIT_ADDED", "nameplate1")')
 e = 'NS.nearby["Srbin-Kosmet"]'
