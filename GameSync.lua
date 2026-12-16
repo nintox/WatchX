@@ -80,6 +80,7 @@ function G.Kept(k)
     if k == "nameplateMaxDistance" and d.plateFarWas ~= nil then return true end
     if k == "showSwingTimer" and d.blizzSwingWas ~= nil then return true end
     if type(d.clearWas) == "table" and d.clearWas[k] ~= nil then return true end
+    if type(d.combatStateWas) == "table" and d.combatStateWas[k] ~= nil then return true end   -- (the game's +Combat: ours is on)
     return false
 end
 

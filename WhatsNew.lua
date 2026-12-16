@@ -10,6 +10,8 @@ local db = function() return ns.db end
 
 local NEWS = {   -- newest first
     { v = "2.52.18", items = {
+        { "+Combat / -Combat: just once", "With WatchX's +Combat / -Combat on, the game's own +Combat and -Combat go off, so you don't see both. Turn ours off and the game's comes back. Switched mid-session, the game's follows after a /reload.",
+          "Interface\\Icons\\Ability_DualWield", function() if ns.OpenWindow then ns.OpenWindow("flow") end end },
         { "Invite timer: with the invite", "The invite timer sits right under the game's invite now, as wide as it, and goes with it. Hide the invite and the timer hides too. It comes back when you open the invite again, and it no longer moves or shows in Unlock bars.",
           "Interface\\Icons\\INV_BannerPVP_02", function() if ns.QueueTest then ns.QueueTest() end end },
         { "Flag carriers: just the names", "In Warsong Gulch WatchX only adds the carrier's name in class colour and their health right after the game's own flags at the top. There's no box or flag of its own, and nothing to move in Unlock bars. If the names aren't there, type /wx bg check to see why.",

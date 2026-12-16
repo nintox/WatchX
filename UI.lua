@@ -11999,6 +11999,9 @@ end
 -- ---------------------------------------------------------------- +Combat / -Combat (WatchX > PvP > Enemies list)
 -- Big text mid-screen as a fight starts (+Combat, red) and when it's over (-Combat, green); it fades by itself
 -- (the game's animation – no Lua each frame). Not a secure frame: fine in a fight. Unlocked: drag it, wheel: size.
+-- While it's on, the game's own +Combat / -Combat (its combat text's "combat state") is off: both at once is the same
+-- words twice. What the game had is kept and put back when ours goes off. The game reads it as its combat text loads:
+-- set at login, and switched mid-session the game's own follows after a /reload (WatchX says so).
 do
     local cf
     local function Build()
@@ -12072,11 +12075,48 @@ do
             cf:Hide()
         end
     end
+    ns.GAME_COMBAT_STATE = { "floatingCombatTextCombatState", "floatingCombatTextCombatState_v2" }   -- (Forever: "_v2")
+    -- the game's own off while ours is on, back when it's off; tell: a line in chat when the game needs a /reload
+    function ns.GameCombatState(tell)
+        local d = db()
+        if not (d and GetCVar and SetCVar) then return false end
+        if InCombatLockdown() then ns.combatStateLater = true return false end
+        ns.combatStateLater = nil
+        local changed = false
+        if d.combatText == true then
+            d.combatStateWas = type(d.combatStateWas) == "table" and d.combatStateWas or {}
+            for _, k in ipairs(ns.GAME_COMBAT_STATE) do
+                local ok, v = pcall(GetCVar, k)
+                v = ok and ns.Plain(v) or nil
+                if v ~= nil and tostring(v) ~= "0" then
+                    if d.combatStateWas[k] == nil then d.combatStateWas[k] = tostring(v) end
+                    if pcall(SetCVar, k, "0") then changed = true end
+                end
+            end
+            if next(d.combatStateWas) == nil then d.combatStateWas = nil end
+        elseif type(d.combatStateWas) == "table" then
+            for k, v in pairs(d.combatStateWas) do pcall(SetCVar, k, v) end
+            d.combatStateWas = nil
+            changed = true
+        end
+        if changed and tell and _G.CombatText then   -- (the game's combat text loaded: it reads it again on a /reload)
+            ns.Print(d.combatText == true and "The game's own +Combat and -Combat go off after a /reload. Until then you may see both."
+                or "The game's own +Combat and -Combat come back after a /reload.")
+        end
+        return changed
+    end
     local ev = CreateFrame("Frame")
     pcall(ev.RegisterEvent, ev, "PLAYER_REGEN_DISABLED")
     pcall(ev.RegisterEvent, ev, "PLAYER_REGEN_ENABLED")
+    pcall(ev.RegisterEvent, ev, "PLAYER_LOGIN")
+    pcall(ev.RegisterEvent, ev, "PLAYER_ENTERING_WORLD")
     ev:SetScript("OnEvent", function(_, event)
-        if not (db() and db().combatText == true) or moving then return end
+        if not db() then return end
+        if event == "PLAYER_LOGIN" or event == "PLAYER_ENTERING_WORLD" or (event == "PLAYER_REGEN_ENABLED" and ns.combatStateLater) then
+            ns.Safe("combat text", ns.GameCombatState)
+        end
+        if event == "PLAYER_LOGIN" or event == "PLAYER_ENTERING_WORLD" then return end
+        if db().combatText ~= true or moving then return end
         ns.Safe("combat text", ns.ShowCombatText, event == "PLAYER_REGEN_DISABLED")
     end)
 end

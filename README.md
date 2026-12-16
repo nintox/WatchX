@@ -72,7 +72,7 @@ Type `/wx` to open it.
   Shift-click it to tell your team, and it lights up at the times you pick (10 and 5 minutes left …). One
   setting makes all the battleground bars' background see-through, their buttons and text stay solid.
 - **Low health**. A pulsing warning, or a glow round the health bar.
-- **+Combat and -Combat**. On screen as a fight starts and ends.
+- **+Combat and -Combat**. On screen as a fight starts and ends. The game's own +Combat and -Combat go off while it's on.
 - **Gear and trinkets**. A gear bar, your trinkets to click, the game's gear sets as buttons and a trinket queue.
   Armour and trinkets you pick in a fight go on after it, and weapons swap at once. Riding gear goes on while you're
   mounted, and swaps can wait till you get off. Big cooldown numbers on the buttons, and

@@ -1755,7 +1755,8 @@ function ns.BuildFlowSettings()
         refresh[#refresh + 1] = b.Paint
         y = y - (rowH or 27)
     end
-    own("+Combat / -Combat", "A red +Combat when a fight starts and a green -Combat when it ends. Move it with Unlock bars", "combatText", false)
+    own("+Combat / -Combat", "A red +Combat when a fight starts and a green -Combat when it ends, in place of the game's own", "combatText", false,
+        function() if ns.GameCombatState then ns.GameCombatState(true) end end)
     sound("combatStart", "Sound: +Combat")
     sound("combatEnd", "Sound: -Combat")
     own("Killing blow", "A big KILLING BLOW when you land one on an enemy player (/wx kb to test)", "kbSplash", true)
