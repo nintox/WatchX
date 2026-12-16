@@ -1760,8 +1760,6 @@ function ns.BuildFlowSettings()
     sound("combatEnd", "Sound: -Combat")
     own("Killing blow", "A big KILLING BLOW when you land one on an enemy player (/wx kb to test)", "kbSplash", true)
     sound("kb", "Sound: killing blow")
-    own("Resurrection timer", "Dead in a battleground, the seconds until the spirit healer brings you back (/wx rez to test)", "rezTimer", true,
-        function() if ns.Rez then ns.Rez.Check() end end)
     own("Dispels", "A line when you dispel something or an enemy dispels one of your buffs (/wx dispel to test)", "dispels", true)
     own("    Your dispels", "Yours and your pet's, with what went and off whom", "dispelMine", true)
     own("    Dispelled off you", "Which buff an enemy took off you, and who did it", "dispelOffMe", true)

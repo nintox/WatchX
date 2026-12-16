@@ -35,6 +35,7 @@ PlayerMenu.lua
 Ports.lua
 KillingBlow.lua
 Rez.lua
+BG.lua
 Dispels.lua
 KOSMap.lua
 CdPulse.lua

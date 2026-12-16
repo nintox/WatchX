@@ -10,7 +10,11 @@ local db = function() return ns.db end
 
 local NEWS = {   -- newest first
     { v = "2.52.12", items = {
-        { "Resurrection timer in battlegrounds", "Dead in a battleground, a small bar counts down the seconds until the spirit healer brings you back. It runs down to each wave, every 30 seconds, and is gone once you're alive. Move it with Unlock bars, test it with /wx rez, or turn it off in Settings > Combat text.",
+        { "Battlegrounds: call-outs for your team", "In Arathi Basin a row for each base with Inc, 5+, Safe and Help. In Warsong Gulch where the enemy flag carrier is on either side, with Pick up, Cap now and EFC low. One click sends the line to battleground chat. They show only in their battleground, and /wx bg shows them anywhere for 30 seconds. Battlegrounds has its own page in the settings now.",
+          "Interface\\Icons\\INV_BannerPVP_02", function() if ns.BGTest then ns.BGTest() end end },
+        { "Warsong Gulch: who carries the flags", "A small bar shows who carries each flag, in their class colour. Click a name to target them, in a fight too. A dropped flag shows the seconds until it's back, and so do both flags after a capture.",
+          "Interface\\Icons\\INV_BannerPVP_01", function() if ns.OpenWindow then ns.OpenWindow("bg") end end },
+        { "Resurrection timer in battlegrounds", "Dead in a battleground, a small bar counts down the seconds until the spirit healer brings you back. It runs down to each wave, every 30 seconds, and is gone once you're alive. Move it with Unlock bars, test it with /wx rez, or turn it off in Settings > Battlegrounds.",
           "Interface\\Icons\\Spell_Holy_Resurrection", function() if ns.RezTest then ns.RezTest() end end },
     } },
     { v = "2.52.11", items = {

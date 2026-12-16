@@ -83,7 +83,7 @@ UIParent.__w, UIParent.__h = 2560, 1440
 NS.db.castBar, NS.db.shieldBar = true, true
 NS.RefreshUI()
 function put(f, x, y) f:ClearAllPoints(); f:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", x, y); drop(f) end
-put(WatchXKillingBlow, 2150, 1400)   -- the top right corner
+put(WatchXKillingBlow, 2170, 1400)   -- the top right corner (clear of the battleground bars, not lined up with them)
 put(WatchXShield, 40, 760)           -- the left edge, half way up
 put(WatchXSwing, 1200, 700)          -- the middle
 function edges(f) return f:GetLeft(), f:GetRight(), f:GetTop(), f:GetBottom() end
@@ -95,7 +95,7 @@ check(ev('NS.db.swingPoint[2]') == "CENTER", "the middle: kept by it (%s)" % ev(
 k_l, k_r, k_t, k_b = ev('edges(WatchXKillingBlow)')
 s_l, s_r, s_t, s_b = ev('edges(WatchXShield)')
 w_l, w_r, w_t, w_b = ev('edges(WatchXSwing)')
-check(abs(k_l - 2150) < 9 and abs(k_t - 1400) < 9 and abs(s_l - 40) < 9 and abs(w_l - 1200) < 9 and k_r < 2560, "let go: each where it was put (on the grid)")
+check(abs(k_l - 2170) < 9 and abs(k_t - 1400) < 9 and abs(s_l - 40) < 9 and abs(w_l - 1200) < 9 and k_r < 2560, "let go: each where it was put (on the grid)")
 ex('UIParent.__w, UIParent.__h = 1440, 900')
 n_l, n_r, n_t, n_b = ev('edges(WatchXKillingBlow)')
 check(abs((1440 - n_r) - (2560 - k_r)) < 0.6 and abs((900 - n_t) - (1440 - k_t)) < 0.6,

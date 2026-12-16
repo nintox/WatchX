@@ -1,0 +1,135 @@
+# Battlegrounds: call-outs and the flags. Arathi Basin: a row for each base (Inc, 5+, Safe, Help); Warsong Gulch:
+# where the enemy flag carrier is on either side, with pick up, cap and EFC low. Forever lets addons send chat only on
+# your own click, so each is a secure button whose macro is the line ("/i INC Stables"), set out of a fight. Warsong
+# Gulch's flags: who carries each (the slots arena1/arena2, one a team; a click targets them, in a fight too) and the
+# seconds until a dropped flag is back or both are after a capture. Each only in its battleground (or /wx bg, or
+# unlocked); its own settings page, the setup guide, Unlock.
+import sys
+from harness import load, errors, ROOT
+
+lua, ex, ev = load('''
+INST = { "Elwynn Forest", "none", 0, "", 0, 0, false, 0 }
+function GetInstanceInfo() return unpack(INST) end
+SLOTS = {}
+function UnitExists(u) return SLOTS[u] ~= nil end
+local oName = UnitName
+function UnitName(u) if SLOTS[u] then return SLOTS[u].name, SLOTS[u].realm end return oName(u) end
+local oClass = UnitClass
+function UnitClass(u) if SLOTS[u] then return SLOTS[u].class, SLOTS[u].class end return oClass(u) end
+function UnitIsEnemy(a, u) return SLOTS[u] ~= nil and SLOTS[u].enemy == true end
+function UnitIsFriend(a, u) return SLOTS[u] ~= nil and not SLOTS[u].enemy end
+LE_PARTY_CATEGORY_INSTANCE = 2; LE_PARTY_CATEGORY_HOME = 1
+INSTGROUP = false
+function IsInGroup(cat) if cat == LE_PARTY_CATEGORY_INSTANCE then return INSTGROUP end return INSTGROUP end
+''')
+fails = []
+def check(cond, what):
+    print(("ok   " if cond else "FAIL ") + what)
+    if not cond: fails.append(what)
+def shown(n): return bool(ev('%s ~= nil and %s:IsShown()' % (n, n)))
+
+ex('fire("PLAYER_ENTERING_WORLD"); tick(0.3)')
+check(not shown("WatchXABCalls") and not shown("WatchXWSGCalls") and not shown("WatchXWSGFlags"), "out in the world: none of them")
+
+# Arathi Basin
+ex('INST = { "Arathi Basin", "pvp", 0, "", 15, 0, false, 529 }; INSTGROUP = true; fire("ZONE_CHANGED_NEW_AREA"); tick(0.3)')
+check(shown("WatchXABCalls") and not shown("WatchXWSGCalls") and not shown("WatchXWSGFlags"), "Arathi Basin: its call-outs only")
+rows = ev('''(function() local t = {} for _, l in ipairs(WatchXABCalls.nodes) do t[#t + 1] = l:GetText() end return table.concat(t, "|") end)()''')
+check(all(n in rows for n in ("Stables", "Gold Mine", "Blacksmith", "Lumber Mill", "Farm")), "a row for each base (%s)" % rows)
+macros = ev('''(function() local t = {} for _, b in ipairs(NS.BG.buttons) do if b:GetParent() == WatchXABCalls then t[#t + 1] = b:GetText() .. "=" .. tostring(b:GetAttribute("macrotext1")) end end return table.concat(t, "|") end)()''')
+check("Inc=/i INC Stables" in macros and "5+=/i BIG INC Stables, 5 or more" in macros and "Safe=/i Farm SAFE" in macros and "Help=/i HELP at Gold Mine" in macros,
+      "each button: the game's secure button, its line to battleground chat (%s…)" % macros[:120])
+check(ev('''(function() for _, b in ipairs(NS.BG.buttons) do if b:GetAttribute("type1") ~= "macro" then return false end end return true end)()'''),
+      "…all of them run as a macro on your click (Forever sends chat only on a click)")
+check(macros.count("=/i ") == 20, "…20 in all, 4 for each base (%d)" % macros.count("=/i "))
+# in a fight: the bar and its lines stay (can't change); after it, they're put right
+ex('local oIC = InCombatLockdown; InCombatLockdown = function() return true end; INST = { "Elwynn Forest", "none", 0, "", 0, 0, false, 0 }; fire("ZONE_CHANGED_NEW_AREA"); InCombatLockdown = oIC')
+check(shown("WatchXABCalls"), "in a fight: left as it is (its secure buttons can't change then)")
+ex('fire("PLAYER_REGEN_ENABLED"); tick(0.2)')
+check(not shown("WatchXABCalls"), "…after the fight: put right (gone, out of the battleground)")
+check(ev('''(function() for _, b in ipairs(NS.BG.buttons) do if b:GetAttribute("macrotext1") ~= "" then return false end end return true end)()'''),
+      "…out of a battleground: no line in any macro (a click says what it would send instead)")
+
+# Warsong Gulch, as Horde
+ex('UnitFactionGroup = function(u) return "Horde" end; INST = { "Warsong Gulch", "pvp", 0, "", 10, 0, false, 489 }; fire("ZONE_CHANGED_NEW_AREA"); tick(0.3)')
+check(not shown("WatchXABCalls") and shown("WatchXWSGCalls") and shown("WatchXWSGFlags"), "Warsong Gulch: its call-outs and the flags")
+check(ev('WatchXWSGCalls.head.mine:GetText()') == "Horde base" and ev('WatchXWSGCalls.head.theirs:GetText()') == "Alliance base",
+      "the columns: your base first, then theirs")
+wm = ev('''(function() local t = {} for _, b in ipairs(NS.BG.buttons) do if b:GetParent() == WatchXWSGCalls then t[#t + 1] = tostring(b:GetAttribute("macrotext1")) end end return table.concat(t, "|") end)()''')
+check("/i EFC in Horde flag room" in wm and "/i EFC on Alliance roof" in wm and "/i EFC midfield" in wm and "/i Cap now!" in wm and "/i Pick up the flag!" in wm and "/i EFC is low, kill!" in wm,
+      "where the enemy flag carrier is, on each side, and pick up / cap / EFC low")
+# the flags: nobody carries one
+ex('NS.BG.OnMessage("Let the battle for Warsong Gulch begin!"); tick(0.3)')
+r1 = ev('WatchXWSGFlags.rows[1].name:GetText()'); r2 = ev('WatchXWSGFlags.rows[2].name:GetText()')
+check(r1 == "At base" and r2 == "At base", "the start: both flags at base (%s / %s)" % (r1, r2))
+check(ev('WatchXWSGFlags.rows[1].tag:GetText()') == "EFC" and "BannerPVP_01" in str(ev('WatchXWSGFlags.rows[1].icon:GetTexture()')),
+      "the first row: the enemy carrier, with your (Horde) flag")
+# an Alliance rogue takes your flag: in a carrier slot
+ex('SLOTS.arena2 = { name = "Vexmora", realm = "Ashgrave", class = "ROGUE", enemy = true }; NS.BG.OnMessage("The Horde Flag was picked up by Vexmora Ashgrave!"); tick(0.3)')
+check(ev('WatchXWSGFlags.rows[1].name:GetText()') == "Vexmora Ashgrave", "the enemy carrier's name, from their slot (%s)" % ev('WatchXWSGFlags.rows[1].name:GetText()'))
+check(ev('WatchXWSGFlags.rows[2].name:GetText()') == "At base", "…your carrier's row: their flag still at base")
+check("@arena1,harm,exists" in ev('WatchXWSGFlags.rows[1]:GetAttribute("macrotext1")'),
+      "a click on it targets the hostile slot (a macro, so in a fight too)")
+# the messages hidden from us: the names still come from the slots
+ex('SLOTS.arena1 = { name = "Brannoc", class = "WARRIOR", enemy = false }; NS.BG.OnMessage(setmetatable({}, {})); tick(0.3)')
+check(ev('WatchXWSGFlags.rows[2].name:GetText()') == "Brannoc", "your carrier from the other slot, with no message (%s)" % ev('WatchXWSGFlags.rows[2].name:GetText()'))
+# dropped: the seconds until it's back
+ex('SLOTS.arena2 = nil; NS.BG.OnMessage("The Horde Flag was dropped by Vexmora Ashgrave!"); tick(0.3)')
+check(ev('WatchXWSGFlags.rows[1].name:GetText()') == "Dropped" and ev('WatchXWSGFlags.rows[1].right:GetText()') in ("12s", "11s"),
+      "dropped: and the seconds until it's back (%s)" % ev('WatchXWSGFlags.rows[1].right:GetText()'))
+ex('NS.db.bgFlagTimers = false; tick(0.3)')
+check(ev('WatchXWSGFlags.rows[1].right:GetText()') == "", "Flag timers off: no seconds")
+ex('NS.db.bgFlagTimers = nil; tick(12.5)')
+check(ev('WatchXWSGFlags.rows[1].name:GetText()') == "At base", "12 seconds on: back at base")
+# a capture: both back in 12
+ex('SLOTS.arena1 = nil; NS.BG.OnMessage("Brannoc captured the Alliance flag!"); NS.BG.OnMessage("Brannoc captured the Alliance flag!"); tick(0.3)')
+check(ev('WatchXWSGFlags.rows[1].name:GetText()') == "Back at base" and ev('WatchXWSGFlags.rows[2].right:GetText()') in ("12s", "11s"),
+      "a capture: both flags, the seconds until they're back (%s)" % ev('WatchXWSGFlags.rows[2].right:GetText()'))
+ex('NS.BG.OnMessage("The flags are now placed at their bases."); tick(0.3)')
+check(ev('WatchXWSGFlags.rows[2].name:GetText()') == "At base", "placed at their bases: at base")
+
+# switches
+ex('NS.db.bgCarriers = false; NS.BG.Refresh()')
+check(not shown("WatchXWSGFlags") and not ev('NS.BG.Ticking()'), "Who carries the flags off: gone, no ticker")
+ex('NS.db.bgCarriers = nil; NS.db.bgWsgCalls = false; NS.BG.Refresh()')
+check(shown("WatchXWSGFlags") and not shown("WatchXWSGCalls"), "Warsong Gulch call-outs off: just the flags")
+ex('NS.db.bgWsgCalls = nil; NS.BG.Refresh()')
+# out of the battleground: gone, no ticker
+ex('INST = { "Orgrimmar", "none", 0, "", 0, 0, false, 1 }; fire("ZONE_CHANGED_NEW_AREA"); tick(0.3)')
+check(not shown("WatchXWSGCalls") and not shown("WatchXWSGFlags") and not ev('NS.BG.Ticking()'), "left the battleground: gone, the ticker off")
+
+# /wx bg: all of them for 30 seconds; a click there says what it would send
+ex('PRINTS = {}; local oP = NS.Print; NS.Print = function(m) PRINTS[#PRINTS + 1] = m end; SlashCmdList.WATCHX("bg"); tick(0.3)')
+check(shown("WatchXABCalls") and shown("WatchXWSGCalls") and shown("WatchXWSGFlags"), "/wx bg: all of them, outside a battleground")
+ex('for _, b in ipairs(NS.BG.buttons) do if b:GetParent() == WatchXABCalls then b:GetScript("PostClick")(b, "LeftButton") break end end')
+check(any("INC Stables" in str(p) for p in ev('PRINTS').values()), "…a click: what it would send, in chat to you")
+ex('tick(31)')
+check(not shown("WatchXABCalls"), "…gone after 30 seconds")
+
+# Unlock: the enabled ones there to drag, buttons not catching the mouse
+ex('for _, b in ipairs(NS.BG.buttons) do b.EnableMouse = function(self, v) self.__m = v end end')   # (the harness keeps no mouse state)
+ex('NS.StartMove(); tick(0.2)')
+check(shown("WatchXABCalls") and shown("WatchXWSGCalls") and shown("WatchXWSGFlags"), "Unlock bars: all three there to move")
+check(ev('(function() for _, b in ipairs(NS.BG.buttons) do if b.__m ~= false then return false end end return true end)()'), "…its buttons let the drag through")
+ex('WatchXABCalls.dragging = true; WatchXABCalls:GetScript("OnDragStop")(WatchXABCalls)')
+check(ev('NS.db.bgAbPoint ~= nil'), "…dragged: its place kept")
+ex('NS.StopMove(); tick(0.2)')
+check(not shown("WatchXABCalls") and ev('(function() for _, b in ipairs(NS.BG.buttons) do if b.__m ~= true then return false end end return true end)()'),
+      "locked: gone again, the buttons clickable")
+
+ui = open(ROOT + "UI.lua", encoding="utf-8").read()
+check('NewSub("bg", "WatchXBGOptions", "Battlegrounds"' in ui and '{ "bg", "Battlegrounds"' in ui, "its own settings page, Battlegrounds")
+check(all(('check("%s"' % s) in ui for s in ("Arathi Basin call-outs", "Warsong Gulch call-outs", "Who carries the flags", "Flag timers", "Resurrection timer")),
+      "…a switch for each, and the resurrection timer there")
+check('"WatchXABCalls", "WatchXWSGCalls", "WatchXWSGFlags" }' in ui and "ns.BGMove(true)" in ui and 'WatchXWSGFlags = { "Flag carriers", "bg"' in ui,
+      "in Unlock: they snap with the others, a right-click menu")
+sg = open(ROOT + "SetupGuide.lua", encoding="utf-8").read()
+check('{ title = "Battlegrounds", img = "bg"' in sg, "a page in the setup guide")
+import os
+check(os.path.exists(ROOT + "Media/Wizard/bg.tga"), "…with its picture")
+check("BG.lua" in open(ROOT + "WatchX.toc", encoding="utf-8").read(), "in the TOC")
+
+errs = errors(ev)
+check(len(errs) == 0, "no Lua errors " + (str(errs[0])[:400] if errs else ""))
+print("battlegrounds:", "ALL PASSED" if not fails else "%d FAILED" % len(fails))
+sys.exit(1 if fails else 0)

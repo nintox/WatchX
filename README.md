@@ -56,6 +56,10 @@ Type `/wx` to open it.
   (`/wx flow`).
 - **Killing blow**. Big on screen when the kill is yours.
 - **Resurrection timer**. Dead in a battleground, a bar counts down the seconds until the spirit healer brings you back.
+- **Battleground call-outs**. In Arathi Basin a row for each base, in Warsong Gulch where the enemy flag carrier is. One
+  click tells your team in battleground chat.
+- **Flag carriers**. In Warsong Gulch, who carries each flag (click a name to target them) and when a dropped flag is
+  back.
 - **Low health**. A pulsing warning, or a glow round the health bar.
 - **+Combat and -Combat**. On screen as a fight starts and ends.
 - **Gear and trinkets**. A gear bar, your trinkets to click, the game's gear sets as buttons and a trinket queue.

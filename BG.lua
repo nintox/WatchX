@@ -1,0 +1,444 @@
+-- WatchX – Battlegrounds: call-outs and the flags.
+-- Arathi Basin: a row for each base (Inc, 5+, Safe, Help). Warsong Gulch: where the enemy flag carrier is, on either
+-- side, with pick up, cap and EFC low. Forever lets addons send chat only on your own click, so each button is one
+-- of the game's secure buttons running a line like "/i INC Stables" (its text set out of a fight).
+-- Warsong Gulch's flags: who carries each one and the seconds until a dropped flag goes back (12) or both are back
+-- after a capture (12). The game keeps the two carriers in the unit slots arena1 and arena2, one for each team, so
+-- the names come from there (the battleground's messages can reach addons hidden). The timers come from those
+-- messages when they can be read. A click on a row targets that carrier, in a fight too (a macro that picks the
+-- slot itself). Each bar shows only in its battleground (or unlocked, or for /wx bg) and moves with Unlock bars.
+
+local _, ns = ...
+local K = ns.Kit
+local db = function() return ns.db end
+local B = {}
+ns.BG = B
+
+B.WSG_IDS = { [489] = true, [2106] = true }
+B.AB_IDS = { [529] = true, [2107] = true }
+B.DROP_BACK, B.RESPAWN = 12, 12   -- (seconds: a dropped flag goes back, both flags are back after a capture)
+B.NODES = { "Stables", "Gold Mine", "Blacksmith", "Lumber Mill", "Farm" }
+B.AB_CALLS = { { "Inc", "INC %s" }, { "5+", "BIG INC %s, 5 or more" }, { "Safe", "%s SAFE" }, { "Help", "HELP at %s" } }
+B.WSG_SPOTS = { { "Flag room", "EFC in %s flag room" }, { "Tunnel", "EFC in %s tunnel" }, { "Ramp", "EFC on %s ramp" },
+    { "Roof", "EFC on %s roof" }, { "GY", "EFC at %s GY" } }
+B.WSG_ACTS = { { "Pick up", "Pick up the flag!" }, { "Cap now", "Cap now!" }, { "EFC low", "EFC is low, kill!" } }
+B.BANNER = { Alliance = "Interface\\Icons\\INV_BannerPVP_02", Horde = "Interface\\Icons\\INV_BannerPVP_01" }
+B.FACTION_RGB = { Alliance = { 0.35, 0.6, 1 }, Horde = { 1, 0.32, 0.32 } }
+-- a click on a flag row: the enemy carrier (one of the two slots that's hostile) or yours (the friendly one)
+B.TARGET_EFC = "/target [@arena1,harm,exists] arena1; [@arena2,harm,exists] arena2"
+B.TARGET_FC = "/target [@arena1,help,exists] arena1; [@arena2,help,exists] arena2"
+
+local Plain = function(v) if ns.Plain then return ns.Plain(v) end return v end
+local function On(key) return db() and db()[key] ~= false end
+function B.Kind()
+    if not GetInstanceInfo then return nil end
+    local name, itype, _, _, _, _, _, id = GetInstanceInfo()
+    if itype ~= "pvp" then return nil end
+    id = tonumber(Plain(id))
+    if (id and B.WSG_IDS[id]) or name == "Warsong Gulch" then return "wsg" end
+    if (id and B.AB_IDS[id]) or name == "Arathi Basin" then return "ab" end
+    return "other"
+end
+function B.Mine()
+    local f = Plain(UnitFactionGroup and UnitFactionGroup("player"))
+    return f == "Horde" and "Horde" or "Alliance"
+end
+function B.Theirs() return B.Mine() == "Horde" and "Alliance" or "Horde" end
+-- the chat a call goes to: the battleground's (in one you're in its group), else your raid or party
+function B.Slash()
+    if LE_PARTY_CATEGORY_INSTANCE and IsInGroup and IsInGroup(LE_PARTY_CATEGORY_INSTANCE) then return "/i " end
+    if IsInRaid and IsInRaid() then return "/ra " end
+    if IsInGroup and IsInGroup() then return "/p " end
+    return "/i "
+end
+
+-- ---------------------------------------------------------------- the bars
+B.frames, B.buttons, B.labels = {}, {}, {}
+local function Font(fs, obj)
+    fs:SetFontObject(ns.FontObj and ns.FontObj(obj) or obj)
+    fs.wxFont = true
+    fs:SetWordWrap(false)
+    return fs
+end
+local function Text(parent, obj, justify)
+    local fs = Font(parent:CreateFontString(nil, "OVERLAY"), obj or "GameFontHighlightSmall")
+    fs:SetJustifyH(justify or "LEFT")
+    return fs
+end
+local function Bar(name, w, h, pointKey, scaleKey, default, title)
+    local f = CreateFrame("Frame", name, UIParent)
+    f:SetSize(w, h)
+    f:SetFrameStrata("MEDIUM")
+    f:SetClampedToScreen(true)
+    f:SetMovable(true)
+    f:SetScale(K.ClampScale(db()[scaleKey]))
+    K.LoadPoint(f, pointKey, default)
+    K.Flat(f)
+    f.wxPoint, f.wxScale, f.wxTitle = pointKey, scaleKey, title
+    if title then
+        f.title = Text(f, "GameFontNormalSmall")
+        f.title:SetPoint("TOPLEFT", f, "TOPLEFT", 8, -6)
+        f.title:SetText(title)
+        local a = ns.C and ns.C.accent
+        if a then f.title:SetTextColor(a[1], a[2], a[3]) end
+    end
+    f:RegisterForDrag("LeftButton")
+    if ns.MoveHover then ns.MoveHover(f) end
+    f:SetScript("OnDragStart", function(self) if ns.IsMoving() then self.dragging = true; self:StartMoving() end end)
+    f:SetScript("OnDragStop", function(self)
+        if not self.dragging then return end
+        self.dragging = nil
+        self:StopMovingOrSizing()
+        if ns.Snap then ns.Snap(self) end   -- (lined up with the others, or the grid)
+        K.SavePoint(self, self.wxPoint)
+    end)
+    f:SetScript("OnMouseWheel", function(self, delta)
+        if not ns.IsMoving() then return end
+        K.Rescale(self, self.wxScale, delta)
+        K.SavePoint(self, self.wxPoint)
+        if B.labels[self] then B.labels[self]:Set(self, B.LabelText(self)) end
+    end)
+    f:EnableMouse(false)
+    f:Hide()
+    B.frames[#B.frames + 1] = f
+    return f
+end
+function B.LabelText(f)
+    return "|cffffd100" .. (f.wxName or "") .. "|r · drag to move · wheel: size (" .. K.Pct(f:GetScale()) .. ")"
+end
+-- one call: the game's secure button with the line it sends (its macro set by B.Macros, out of a fight)
+local function Call(parent, label, w, h, fmt, side)
+    local b = CreateFrame("Button", nil, parent, "SecureActionButtonTemplate")
+    ns.StyleButton(b)
+    b:SetSize(w, h or 19)
+    b:SetNormalFontObject(ns.FontObj("GameFontHighlightSmall"))
+    b:SetHighlightFontObject(ns.FontObj("GameFontHighlightSmall"))
+    b.wxBtnFont = true
+    b:SetText(label)
+    local fs = b:GetFontString()
+    if fs then fs.wxFont = true end
+    b:RegisterForClicks("AnyUp")
+    b:SetAttribute("useOnKeyDown", false)
+    b:SetAttribute("type1", "macro")
+    b:SetAttribute("macrotext1", "")
+    b.wxFmt, b.wxSide = fmt, side
+    b:SetScript("PostClick", function(self)
+        if self.wxLive then return end   -- (in its battleground: the game sent it)
+        ns.Print("In a battleground this tells your team: " .. B.Line(self))
+    end)
+    b:HookScript("OnEnter", function(self)
+        if ns.IsMoving and ns.IsMoving() then return end
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        GameTooltip:AddLine("Tells your team", 1, 0.82, 0)
+        GameTooltip:AddLine(B.Line(self), 1, 1, 1, true)
+        GameTooltip:Show()
+    end)
+    b:HookScript("OnLeave", GameTooltip_Hide)
+    B.buttons[#B.buttons + 1] = b
+    return b
+end
+-- the line a call sends (a side's name in it: your faction's base or theirs)
+function B.Line(b)
+    local side = b.wxSide == "mine" and B.Mine() or b.wxSide == "theirs" and B.Theirs() or b.wxSide
+    if side then return (b.wxFmt:format(side)) end
+    return b.wxFmt
+end
+
+local function BuildAB()
+    local f = Bar("WatchXABCalls", 262, 140, "bgAbPoint", "bgAbScale", { "RIGHT", "RIGHT", -60, 140 }, "Call out")
+    f.wxName = "Arathi Basin call-outs"
+    f.nodes = {}
+    for i, node in ipairs(B.NODES) do
+        local y = -24 - (i - 1) * 22
+        local l = Text(f, "GameFontHighlightSmall")
+        l:SetPoint("TOPLEFT", f, "TOPLEFT", 8, y - 3)
+        l:SetWidth(78)
+        l:SetText(node)
+        f.nodes[i] = l
+        for j, c in ipairs(B.AB_CALLS) do
+            local b = Call(f, c[1], 39, 19, c[2], node)
+            b:SetPoint("TOPLEFT", f, "TOPLEFT", 88 + (j - 1) * 42, y)
+        end
+    end
+    B.ab = f
+end
+local function BuildWSG()
+    local f = Bar("WatchXWSGCalls", 220, 198, "bgWsgPoint", "bgWsgScale", { "RIGHT", "RIGHT", -60, -80 }, "EFC is at")
+    f.wxName = "Warsong Gulch call-outs"
+    f.head = {}
+    for c, side in ipairs({ "mine", "theirs" }) do
+        local h = Text(f, "GameFontNormalSmall", "CENTER")
+        h:SetPoint("TOPLEFT", f, "TOPLEFT", 8 + (c - 1) * 104, -22)
+        h:SetWidth(100)
+        f.head[side] = h
+        for i, s in ipairs(B.WSG_SPOTS) do
+            local b = Call(f, s[1], 100, 19, s[2], side)
+            b:SetPoint("TOPLEFT", f, "TOPLEFT", 8 + (c - 1) * 104, -38 - (i - 1) * 22)
+        end
+    end
+    local mid = Call(f, "Midfield", 204, 19, "EFC midfield")
+    mid:SetPoint("TOPLEFT", f, "TOPLEFT", 8, -38 - 5 * 22)
+    for j, a in ipairs(B.WSG_ACTS) do
+        local b = Call(f, a[1], 66, 19, a[2])
+        b:SetPoint("TOPLEFT", f, "TOPLEFT", 8 + (j - 1) * 69, -38 - 6 * 22 - 4)
+    end
+    B.wsg = f
+end
+-- the two flags: a row each, the enemy carrier (with your flag) first
+local function BuildFlags()
+    local f = Bar("WatchXWSGFlags", 220, 50, "bgFlagsPoint", "bgFlagsScale", { "TOP", "TOP", 0, -110 })
+    f.wxName = "Flag carriers"
+    f.rows = {}
+    for i, kind in ipairs({ "efc", "fc" }) do
+        local r = CreateFrame("Button", nil, f, "SecureActionButtonTemplate")
+        r:SetSize(212, 20)
+        r:SetPoint("TOPLEFT", f, "TOPLEFT", 4, -4 - (i - 1) * 21)
+        r:RegisterForClicks("AnyUp")
+        r:SetAttribute("useOnKeyDown", false)
+        r:SetAttribute("type1", "macro")
+        r:SetAttribute("macrotext1", kind == "efc" and B.TARGET_EFC or B.TARGET_FC)
+        local hl = r:CreateTexture(nil, "HIGHLIGHT")
+        hl:SetAllPoints()
+        hl:SetColorTexture(1, 1, 1, 0.08)
+        r.icon = r:CreateTexture(nil, "ARTWORK")
+        r.icon:SetSize(16, 16)
+        r.icon:SetPoint("LEFT", r, "LEFT", 3, 0)
+        r.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+        r.tag = Text(r, "GameFontNormalSmall")
+        r.tag:SetPoint("LEFT", r.icon, "RIGHT", 5, 0)
+        r.tag:SetWidth(40)
+        r.tag:SetText(kind == "efc" and "EFC" or "Our FC")
+        if kind == "efc" then r.tag:SetTextColor(1, 0.35, 0.35) else r.tag:SetTextColor(0.4, 1, 0.5) end
+        r.right = Text(r, "GameFontHighlightSmall", "RIGHT")
+        r.right:SetPoint("RIGHT", r, "RIGHT", -4, 0)
+        r.name = Text(r, "GameFontHighlight")
+        r.name:SetPoint("LEFT", r.tag, "RIGHT", 4, 0)
+        r.name:SetPoint("RIGHT", r.right, "LEFT", -4, 0)
+        r.kind = kind
+        r:HookScript("OnEnter", function(self)
+            if ns.IsMoving and ns.IsMoving() then return end
+            GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+            GameTooltip:AddLine(self.kind == "efc" and "The enemy carrying your flag" or "Your team's carrier of their flag", 1, 0.82, 0)
+            GameTooltip:AddLine("Click: target them, in a fight too", 1, 1, 1)
+            GameTooltip:Show()
+        end)
+        r:HookScript("OnLeave", GameTooltip_Hide)
+        f.rows[i] = r
+    end
+    B.flags = f
+end
+
+-- ---------------------------------------------------------------- the flags' state
+-- st[faction] = { s = "base" | "carried" | "dropped" | "respawn" | nil (not known), untilT = when a timer ends }
+B.st = {}
+function B.ResetFlags(s)
+    B.st.Alliance = { s = s }
+    B.st.Horde = { s = s }
+end
+B.ResetFlags(nil)
+-- a battleground message (the game's, maybe hidden from us: then nothing)
+function B.OnMessage(msg)
+    msg = Plain(msg)
+    if type(msg) ~= "string" then return end
+    local m = msg:lower()
+    local now = GetTime()
+    if m:find("placed at their bases", 1, true) or m:find("let the battle for warsong gulch begin", 1, true) then
+        B.ResetFlags("base")
+        return
+    end
+    local fac = (m:find("alliance flag", 1, true) and "Alliance") or (m:find("horde flag", 1, true) and "Horde")
+    if not fac then return end
+    if m:find("captured the", 1, true) then
+        if not (B.capturedAt and now - B.capturedAt < 5) then
+            B.capturedAt = now
+            for _, f in ipairs({ "Alliance", "Horde" }) do B.st[f] = { s = "respawn", untilT = now + B.RESPAWN } end
+        end
+    elseif m:find("picked up by", 1, true) then
+        B.st[fac] = { s = "carried" }
+    elseif m:find("dropped by", 1, true) then
+        B.st[fac] = { s = "dropped", untilT = now + B.DROP_BACK }
+    elseif m:find("returned", 1, true) then
+        B.st[fac] = { s = "base" }
+    end
+end
+-- who's in the carrier slots: { harm = unit, help = unit }
+function B.Carriers()
+    local out = {}
+    for _, u in ipairs({ "arena1", "arena2" }) do
+        local ok, there = pcall(UnitExists, u)
+        if ok and Plain(there) then
+            local enemy = Plain(UnitIsEnemy and UnitIsEnemy("player", u))
+            if enemy == nil and UnitIsFriend then
+                local fr = Plain(UnitIsFriend("player", u))
+                if fr ~= nil then enemy = not fr end
+            end
+            if enemy == nil and UnitFactionGroup then
+                local fac = Plain(UnitFactionGroup(u))
+                if fac then enemy = fac ~= B.Mine() end
+            end
+            if enemy ~= nil then out[enemy and "harm" or "help"] = u end
+        end
+    end
+    return out
+end
+-- a row: who carries that flag (their name, in their class colour), or where it is and the seconds left
+local function Status(fac, now)
+    local s = B.st[fac] or {}
+    if (s.s == "dropped" or s.s == "respawn") and s.untilT then
+        local left = s.untilT - now
+        if left > 0 then   -- (the seconds only with Flag timers on)
+            return s.s == "dropped" and "Dropped" or "Back at base", On("bgFlagTimers") and ("%ds"):format(math.ceil(left)) or ""
+        end
+        B.st[fac] = { s = "base" }
+        return "At base", ""
+    end
+    if s.s == "base" then return "At base", "" end
+    return "No carrier", ""
+end
+function B.PaintFlags()
+    local f = B.flags
+    if not (f and f:IsShown()) then return end
+    local now = GetTime()
+    local who = B.test and B.SAMPLE or B.Carriers()
+    local mine, theirs = B.Mine(), B.Theirs()
+    for _, r in ipairs(f.rows) do
+        local fac = r.kind == "efc" and mine or theirs   -- (the enemy carries your flag, your carrier theirs)
+        r.icon:SetTexture(B.BANNER[fac])
+        local unit = who.help
+        if r.kind == "efc" then unit = who.harm end
+        if type(unit) == "table" then   -- (a test: a made-up carrier)
+            local cr, cg, cb = K.ClassColor(unit.class)
+            r.name:SetText(unit.name)
+            r.name:SetTextColor(cr, cg, cb)
+            r.right:SetText("")
+        elseif unit then
+            local _, full = ns.PlayerKey(unit)
+            if full then r.name:SetText(full) else pcall(r.name.SetText, r.name, (UnitName(unit))) end
+            local ok, _, cls = pcall(UnitClass, unit)
+            cls = ok and Plain(cls) or nil
+            local cr, cg, cb = 1, 1, 1   -- (class not told: white, not the grey of a flag at base)
+            if cls then cr, cg, cb = K.ClassColor(cls) end
+            r.name:SetTextColor(cr, cg, cb)
+            r.right:SetText("")
+            if B.st[fac] then B.st[fac].s = "carried" end
+        else
+            local text, right = Status(fac, now)
+            r.name:SetText(text)
+            r.name:SetTextColor(0.63, 0.63, 0.63)
+            r.right:SetText(right)
+        end
+        r.right:SetJustifyH("RIGHT")
+    end
+end
+B.SAMPLE = { harm = { name = "Vexmora Ashgrave", class = "ROGUE" } }
+
+-- ---------------------------------------------------------------- shown where they belong
+-- each call's line in its macro: live in its battleground, otherwise empty (a click then says what it would send)
+function B.Macros()
+    if InCombatLockdown() then B.after = true return end
+    local kind = B.Kind()
+    local slash = B.Slash()
+    for _, b in ipairs(B.buttons) do
+        local live = not B.test and (kind == "ab" or kind == "wsg")
+        b.wxLive = live
+        b:SetAttribute("macrotext1", live and (slash .. B.Line(b)) or "")
+    end
+end
+local ticker
+local function Ticker(on)
+    if on and not ticker then
+        ticker = C_Timer.NewTicker(0.25, function() ns.Safe("battleground flags", B.PaintFlags) end)
+    elseif not on and ticker then
+        ticker:Cancel()
+        ticker = nil
+    end
+end
+B.Ticking = function() return ticker ~= nil end
+function B.Refresh()
+    if not db() then return end
+    if InCombatLockdown() then B.after = true return end   -- (the bars hold the game's secure buttons)
+    B.after = nil
+    local kind = B.Kind()
+    local all = B.test or B.moving
+    local want = {
+        ab = On("bgAbCalls") and (all or kind == "ab"),
+        wsg = On("bgWsgCalls") and (all or kind == "wsg"),
+        flags = On("bgCarriers") and (all or kind == "wsg"),
+    }
+    if want.ab and not B.ab then BuildAB() end
+    if want.wsg and not B.wsg then BuildWSG() end
+    if want.flags and not B.flags then BuildFlags() end
+    if B.wsg then
+        local mine, theirs = B.Mine(), B.Theirs()
+        for side, fac in pairs({ mine = mine, theirs = theirs }) do
+            local h, c = B.wsg.head[side], B.FACTION_RGB[fac]
+            h:SetText(fac .. " base")
+            h:SetTextColor(c[1], c[2], c[3])
+            h:SetJustifyH("CENTER")
+        end
+    end
+    if B.ab then B.ab:SetShown(want.ab and true or false) end
+    if B.wsg then B.wsg:SetShown(want.wsg and true or false) end
+    if B.flags then B.flags:SetShown(want.flags and true or false) end
+    if kind ~= "wsg" and not B.test then B.ResetFlags(nil) end
+    B.Macros()
+    Ticker(want.flags and true or false)
+    B.PaintFlags()
+end
+
+-- /wx bg: all of them for 30 seconds, outside a battleground too (a click says what it would send)
+function ns.BGTest()
+    if InCombatLockdown() then ns.Print("Try it after the fight.") return end
+    B.test = true
+    B.ResetFlags("base")
+    B.st[B.Theirs()] = { s = "dropped", untilT = GetTime() + B.DROP_BACK }
+    B.Refresh()
+    B.testTimer = C_Timer.NewTimer(30, function() B.test = nil; B.ResetFlags(nil); ns.Safe("battlegrounds", B.Refresh) end)
+end
+
+function ns.BGMove(on)
+    if on then
+        B.moving = true
+        B.Refresh()
+        for _, f in ipairs(B.frames) do
+            if f:IsShown() then
+                f:EnableMouse(true)
+                f:EnableMouseWheel(true)
+                B.labels[f] = B.labels[f] or K.MakeLabel(f:GetName() .. "Label")
+                B.labels[f]:Set(f, B.LabelText(f))
+            end
+        end
+        for _, b in ipairs(B.buttons) do b:EnableMouse(false) end   -- (the whole bar drags)
+        if B.flags then for _, r in ipairs(B.flags.rows) do r:EnableMouse(false) end end
+    else
+        B.moving = nil
+        for _, f in ipairs(B.frames) do
+            if f.dragging then f.dragging = nil; f:StopMovingOrSizing() end
+            f:EnableMouse(false)
+            f:EnableMouseWheel(false)
+            if B.labels[f] then B.labels[f]:Hide() end
+        end
+        for _, b in ipairs(B.buttons) do b:EnableMouse(true) end
+        if B.flags then for _, r in ipairs(B.flags.rows) do r:EnableMouse(true) end end
+        B.Refresh()
+    end
+end
+
+local ev = CreateFrame("Frame")
+for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "ZONE_CHANGED_NEW_AREA", "PLAYER_REGEN_ENABLED", "GROUP_ROSTER_UPDATE",
+    "CHAT_MSG_BG_SYSTEM_ALLIANCE", "CHAT_MSG_BG_SYSTEM_HORDE", "CHAT_MSG_BG_SYSTEM_NEUTRAL", "ARENA_OPPONENT_UPDATE" }) do
+    pcall(ev.RegisterEvent, ev, e)
+end
+ev:SetScript("OnEvent", function(_, e, msg)
+    if not db() then return end
+    if e:find("^CHAT_MSG_BG_SYSTEM") then
+        ns.Safe("battleground flags", B.OnMessage, msg)
+        ns.Safe("battleground flags", B.PaintFlags)
+    elseif e == "ARENA_OPPONENT_UPDATE" then
+        ns.Safe("battleground flags", B.PaintFlags)
+    elseif e == "PLAYER_REGEN_ENABLED" then
+        if B.after then ns.Safe("battlegrounds", B.Refresh) end
+    else
+        ns.Safe("battlegrounds", B.Refresh)
+    end
+end)

@@ -2142,6 +2142,8 @@ do
           tip = "Kill on sight and WANTED bounties, shared with your guild and friends" },
         { "planner", "PvP planner", icon = "INV_Misc_Note_01", tip = "Your PvP rank gear, what it costs and how many battlegrounds are left" },
         { "avoid", "Avoid & Good", icon = "Ability_Rogue_Sprint", tip = "Players you don't want to group with, and the ones you'd gladly play with again" },
+        { "bg", "Battlegrounds", icon = "INV_BannerPVP_02", on = function() return D().bgAbCalls ~= false or D().bgWsgCalls ~= false or D().bgCarriers ~= false or D().rezTimer ~= false end,
+          tip = "Call-outs for your team, who carries the flags and the resurrection timer" },
         { group = "YOUR BARS" },
         { "resources", "Health & power", icon = "INV_Potion_51", on = function() return D().resBar == true end,
           tip = "Your health and mana mid-screen, with regen ticks, the 5-second rule and spell costs" },
@@ -2335,7 +2337,7 @@ do
         line:SetPoint("TOPRIGHT", win, "TOPRIGHT", -1, -50)
         -- the list of pages: grouped, each with its line icon, and a dot (on / off) for a part with a switch
         local ICON = { main = "eye", alerts = "scan", enemies = "users", plates = "plate", enemycds = "clock", kos = "cross",
-            planner = "clip", avoid = "ban", resources = "heart", castbar = "zap", swing = "sword", shield = "shield",
+            planner = "clip", avoid = "ban", bg = "flag", resources = "heart", castbar = "zap", swing = "sword", shield = "shield",
             range = "target", flow = "up", gear = "shirt", combo = "dots", procs = "spark", sell = "portal", restock = "bag",
             level = "trend", buffs = "bell", rebuff = "refresh", ranks = "layers", journal = "book", guildmap = "map", whispers = "msg" }
         local nav = CreateFrame("Frame", nil, win)
@@ -6868,6 +6870,30 @@ function ns.BuildNearbySettings()
             or (n .. (n == 1 and " player" or " players") .. " on your good list. Invite or whisper them from the Good tab in the Enemies window."))
     end
     y = y - rowH
+
+    -- ===== Battlegrounds: call-outs and the flags (BG.lua), the resurrection timer (Rez.lua)
+    NewSub("bg", "WatchXBGOptions", "Battlegrounds", "Call-outs for your team, the flags and the resurrection timer")
+    heading("CALL-OUTS")
+    check("Arathi Basin call-outs", "A row for each base with Inc, 5+, Safe and Help. A click tells your team",
+        function() return db().bgAbCalls ~= false end, function(v) db().bgAbCalls = v; if ns.BG then ns.BG.Refresh() end end)
+    check("Warsong Gulch call-outs", "Where the enemy flag carrier is on either side, with pick up and cap",
+        function() return db().bgWsgCalls ~= false end, function(v) db().bgWsgCalls = v; if ns.BG then ns.BG.Refresh() end end)
+    note("Each one goes to battleground chat when you click it. The game lets addons send chat only on a click.")
+    y = y - 22
+    heading("THE FLAGS IN WARSONG GULCH")
+    check("Who carries the flags", "Their names in class colour. Click one to target them, in a fight too",
+        function() return db().bgCarriers ~= false end, function(v) db().bgCarriers = v; if ns.BG then ns.BG.Refresh() end end)
+    check("Flag timers", "The seconds until a dropped flag is back, and both after a capture",
+        function() return db().bgFlagTimers ~= false end, function(v) db().bgFlagTimers = v; if ns.BG then ns.BG.Refresh() end end)
+    heading("WHEN YOU DIE")
+    check("Resurrection timer", "The seconds until the spirit healer brings you back",
+        function() return db().rezTimer ~= false end, function(v) db().rezTimer = v; if ns.Rez then ns.Rez.Check() end end)
+    do
+        local right, _, rowH2, cy = ns.CtrlRow(o, L - 4, y + 2, "Show them", "All of them for 30 seconds, here too. /wx bg does the same", 140)
+        local b = Button(o, "Show example", 140, 26, function() if ns.BGTest then ns.BGTest() end; if ns.RezTest then ns.RezTest() end end)
+        b:SetPoint("TOPRIGHT", o, "TOPLEFT", right, cy)
+        y = y - rowH2
+    end
     Done()
 
     -- what every PvP page shows is read again when one opens (a profile switch may have changed it)
@@ -7532,6 +7558,7 @@ function ns.StartMove(keepWindow)
     if ns.SellMove then ns.SellMove(true) end
     if ns.KBMove then ns.KBMove(true) end
     if ns.RezMove then ns.RezMove(true) end
+    if ns.BGMove then ns.BGMove(true) end
     if ns.DispelMove then ns.DispelMove(true) end
     if ns.PlanMove then ns.PlanMove(true) end
     if ns.ResMove then ns.ResMove(true) end
@@ -7580,6 +7607,7 @@ function ns.StopMove(why)
     if ns.SellMove then ns.SellMove(false) end
     if ns.KBMove then ns.KBMove(false) end
     if ns.RezMove then ns.RezMove(false) end
+    if ns.BGMove then ns.BGMove(false) end
     if ns.DispelMove then ns.DispelMove(false) end
     if ns.PlanMove then ns.PlanMove(false) end
     if ns.ResMove then ns.ResMove(false) end
@@ -9178,7 +9206,8 @@ local SNAP_NAMES = { "WatchXMini", "WatchXNearby", "WatchXStealthToast", "WatchX
     "WatchXEating", "WatchXCombatText", "WatchXSwing", "WatchXCastBar", "WatchXCdPulse", "WatchXRange", "WatchXShield", "WatchXLowHP", "WatchXPorts",
     "WatchXKillingBlow", "WatchXProc", "WatchXProc2", "WatchXProc3", "WatchXRebuff", "WatchXDispels", "WatchXPlanBar", "WatchXResources", "WatchXSell",
     "WatchXFlowIn", "WatchXFlowOut", "WatchXFlowNote", "WatchXDruidMana", "WatchXEnemyCds", "WatchXGearBar", "WatchXGearTrinkets", "WatchXGearAll", "WatchXGearSetBar",
-    "WatchXWhisperNote", "WatchXChatButton", "WatchXRezTimer" }
+    "WatchXWhisperNote", "WatchXChatButton", "WatchXRezTimer",
+    "WatchXABCalls", "WatchXWSGCalls", "WatchXWSGFlags" }
 function ns.SnapAdd(f) ns.snapFrames = ns.snapFrames or {}; ns.snapFrames[#ns.snapFrames + 1] = f end
 function ns.Snap(f)
     local l, t, r, b = Rect(f)
@@ -9307,7 +9336,10 @@ do
             end } },
         WatchXPorts = { "Teleports & portals", "main", Off("portsButton", function() if ns.RefreshPorts then ns.RefreshPorts() end end) },
         WatchXKillingBlow = { "Killing blow", "flow", Off("kbSplash") },
-        WatchXRezTimer = { "Resurrection timer", "flow", Off("rezTimer", function() if ns.Rez then ns.Rez.Check() end end) },
+        WatchXRezTimer = { "Resurrection timer", "bg", Off("rezTimer", function() if ns.Rez then ns.Rez.Check() end end) },
+        WatchXABCalls = { "Arathi Basin call-outs", "bg", Off("bgAbCalls", function() if ns.BG then ns.BG.Refresh() end end) },
+        WatchXWSGCalls = { "Warsong Gulch call-outs", "bg", Off("bgWsgCalls", function() if ns.BG then ns.BG.Refresh() end end) },
+        WatchXWSGFlags = { "Flag carriers", "bg", Off("bgCarriers", function() if ns.BG then ns.BG.Refresh() end end) },
         WatchXSell = { "Portal seller", "sell", Off("sellOn", function() if ns.Sell then ns.Sell.SetSelling(false, true) end end) },
         WatchXProc = { "Class procs", "procs", Off("procs") },
         WatchXProc2 = { "Class procs", "procs", Off("procs") },

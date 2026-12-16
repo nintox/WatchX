@@ -6943,6 +6943,9 @@ local function OnSlash(input)
         if ns.ShowKillingBlow then ns.Safe("killing blow", ns.ShowKillingBlow, nil) end
     elseif cmd == "rez" or cmd == "res" or cmd == "resurrection" then
         if ns.RezTest then ns.Safe("resurrection timer", ns.RezTest) end
+    elseif cmd == "bg" or cmd == "battleground" or cmd == "battlegrounds" then
+        if ns.BGTest then ns.Safe("battlegrounds", ns.BGTest) end
+        if ns.RezTest then ns.Safe("resurrection timer", ns.RezTest) end
     elseif cmd == "new" or cmd == "news" or cmd == "whatsnew" or cmd == "changes" then
         if ns.ShowNews then ns.Safe("what's new", ns.ShowNews) end
     elseif cmd == "who" then   -- who in your guild runs WatchX (online now), and which version

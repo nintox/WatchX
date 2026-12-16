@@ -79,10 +79,9 @@ ex('NS.StopMove(); tick(0.2)')
 check(not shown(), "locked again: gone (alive, in the world)")
 
 ui = open(ROOT + "UI.lua", encoding="utf-8").read()
-check('"WatchXRezTimer" }' in ui and 'WatchXRezTimer = { "Resurrection timer", "flow"' in ui and "ns.RezMove(true)" in ui and "ns.RezMove(false)" in ui,
+check('"WatchXRezTimer",' in ui and 'WatchXRezTimer = { "Resurrection timer", "bg"' in ui and "ns.RezMove(true)" in ui and "ns.RezMove(false)" in ui,
       "in Unlock: snaps with the others, its right-click menu")
-cf = open(ROOT + "CombatFlow.lua", encoding="utf-8").read()
-check('own("Resurrection timer"' in cf, "its switch in Settings > Combat text")
+check('check("Resurrection timer"' in ui, "its switch in Settings > Battlegrounds")
 sg = open(ROOT + "SetupGuide.lua", encoding="utf-8").read()
 check('Tick("Resurrection timer"' in sg, "a tick in the setup guide")
 toc = open(ROOT + "WatchX.toc", encoding="utf-8").read()
