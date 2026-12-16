@@ -153,7 +153,7 @@ Type `/wx` to open it.
   off, so you only get what you tick.
 - **Settings**. One window with a search box (`/wx`, `/wx find <words>`).
 - **Unlock bars**. Drag anything, size it with the wheel, and it lines up with the rest. On another screen, each frame
-  stays by its own edge, corner or the middle.
+  stays by its own edge, corner or the middle. The Lock bar at the top drags out of the way too.
 - **Looks**. Gold or silver on black, blue on blue-grey, or Dark with the whole game dark too. It's silver by itself
   when another addon gives the game the classic look.
 - **Profiles**. One for each character. Copy one, share one or start from scratch.

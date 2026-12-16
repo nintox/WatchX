@@ -7505,14 +7505,29 @@ end
 -- Unlocked: the mini bar and the alert (when it has its own spot) show themselves and can be dragged,
 -- until Lock. Always locked after a login or reload.
 -- While unlocked: a small bar at the top of the screen with a Lock button, above everything (the options
--- window included), so you can always lock again – wherever you unlocked from.
+-- window included), so you can always lock again – wherever you unlocked from. It drags too, and stays where you
+-- put it (out of "To the middle": it's not one of the bars).
 local lockBar
 local function LockBar()
     if lockBar then return lockBar end
     local f = CreateFrame("Frame", "WatchXLockBar", UIParent)
     f:SetFrameStrata("FULLSCREEN_DIALOG")
     f:SetSize(430, 34)
-    f:SetPoint("TOP", UIParent, "TOP", 0, -70)
+    local pt = db().lockBarPoint
+    if pt then f:SetPoint(pt[1], UIParent, pt[2], pt[3], pt[4]) else f:SetPoint("TOP", UIParent, "TOP", 0, -70) end
+    f:SetClampedToScreen(true)
+    f:SetMovable(true)
+    f:EnableMouse(true)
+    f:RegisterForDrag("LeftButton")
+    f:SetScript("OnDragStart", function(self) self.dragging = true; self:StartMoving() end)
+    f:SetScript("OnDragStop", function(self)
+        if not self.dragging then return end
+        self.dragging = nil
+        self:StopMovingOrSizing()
+        SavePoint(self, "lockBarPoint")
+    end)
+    f:SetScript("OnEnter", function(self) Tip(self, "WatchX unlocked", "Drag this bar to move it. It stays where you put it.") end)
+    f:SetScript("OnLeave", function() GameTooltip:Hide() end)
     Flat(f)
     local text = f:CreateFontString(nil, "OVERLAY")
     text:SetFontObject(ns.FontObj("GameFontHighlight"))   -- (in Inter now: its width is measured below)

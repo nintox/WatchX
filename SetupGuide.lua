@@ -359,7 +359,7 @@ local PAGES = {
     { title = "All set", logo = true,
       text = "WatchX is ready. You can change all of this later. Each part has its own page in the settings, and the first page switches whole parts on or off.",
       how = { "|cffffd100/wx|r opens the settings, which are also under Esc > Options > AddOns > WatchX",
-              "|cffffd100Unlock bars|r at the top of the settings lets you drag anything, and |cffffd100To the middle|r brings it all back after a new resolution",
+              "|cffffd100Unlock bars|r at the top of the settings lets you drag anything, its Lock bar too, and |cffffd100To the middle|r brings it all back after a new resolution",
               "|cffffd100Profile|r at the top of the settings gives each character its own, and |cffffd100Copy|r makes yours the same as another to start from",
               "|cffffd100/wx standings|r opens the Killboard, |cffffd100/wx me|r your page and |cffffd100/wx plan|r the PvP planner",
               "|cffffd100/wx w|r opens the chat, and Settings > Chat has a key for it and a reply key",

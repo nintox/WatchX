@@ -12,6 +12,8 @@ local NEWS = {   -- newest first
     { v = "2.52.15", items = {
         { "Invite timer", "When your battleground queue pops, a small bar right under the invite counts down how long you have left to enter. It turns gold at 30 seconds and red at 10. If you hide the invite, the bar stays on screen at a place of its own that Unlock bars moves. Try it with /wx queue, or turn it off in Settings > Battlegrounds.",
           "Interface\\Icons\\INV_BannerPVP_02", function() if ns.QueueTest then ns.QueueTest() end end },
+        { "Unlock bars: move the Lock bar", "The bar with Lock that shows at the top of the screen while the bars are unlocked can be dragged out of the way now. It stays where you put it.",
+          "Interface\\Icons\\INV_Misc_Key_03", function() if ns.StartMove then ns.StartMove() end end },
     } },
     { v = "2.52.14", items = {
         { "Opacity: the background only", "The opacity in Settings > Battlegrounds and Settings > Enemies list is now the background's. Text, buttons and icons stay solid, and at 0% only they show.",
