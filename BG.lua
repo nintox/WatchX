@@ -24,6 +24,12 @@ B.WSG_IDS = { [489] = true, [2106] = true }
 B.AB_IDS = { [529] = true, [2107] = true }
 B.DROP_BACK, B.RESPAWN = 12, 12   -- (seconds: a dropped flag goes back, both flags are back after a capture)
 B.NODES = { "Stables", "Gold Mine", "Blacksmith", "Lumber Mill", "Farm" }
+-- each base's icon on the game's map (Interface\Minimap\POIIcons, 14 to a row, 18 each): its grey one – the next four
+-- are the Alliance taking it, the Alliance's, the Horde taking it, the Horde's
+B.POI = "Interface\\Minimap\\POIIcons"
+B.NODE_ICON = { Stables = 36, ["Gold Mine"] = 16, Blacksmith = 26, ["Lumber Mill"] = 21, Farm = 31 }
+B.NODE_STATE = { [0] = "Nobody holds it", "The Alliance is taking it", "The Alliance holds it", "The Horde is taking it", "The Horde holds it" }
+B.AB_X = 32   -- (the call buttons start past the icons)
 -- each call: its button, the line it sends, its colour (how bad: 1 yellow, 2-3 orange, BIG red, SAFE green)
 B.AB_CALLS = { { "1", "1 INC %s", { 1, 0.85, 0.25 } }, { "2-3", "2-3 INC %s", { 1, 0.55, 0.15 } }, { "BIG", "BIG INC %s", { 1, 0.27, 0.22 } },
     { "SAFE", "%s SAFE", { 0.35, 0.9, 0.45 } } }
@@ -164,22 +170,73 @@ function B.Line(b)
 end
 
 local function BuildAB()
-    local f = Bar("WatchXABCalls", 262, 140, "bgAbPoint", "bgAbScale", { "RIGHT", "RIGHT", -60, 140 }, "Call out")
+    local f = Bar("WatchXABCalls", B.AB_X + 3 * 42 + 39 + 8, 140, "bgAbPoint", "bgAbScale", { "RIGHT", "RIGHT", -60, 140 }, "Call out")
     f.wxName = "Arathi Basin call-outs"
     f.nodes = {}
     for i, node in ipairs(B.NODES) do
         local y = -24 - (i - 1) * 22
-        local l = Text(f, "GameFontHighlightSmall")
-        l:SetPoint("TOPLEFT", f, "TOPLEFT", 8, y - 3)
-        l:SetWidth(78)
-        l:SetText(node)
-        f.nodes[i] = l
+        local n = CreateFrame("Frame", nil, f)   -- (the base's icon, as the map has it now: its name on the mouse)
+        n:SetSize(19, 19)
+        n:SetPoint("TOPLEFT", f, "TOPLEFT", 8, y)
+        n.icon = n:CreateTexture(nil, "ARTWORK")
+        n.icon:SetAllPoints()
+        n.icon:SetTexture(B.POI)
+        n.node = node
+        n:EnableMouse(true)
+        n:SetScript("OnEnter", function(self)
+            if ns.IsMoving and ns.IsMoving() then return end
+            GameTooltip:SetOwner(self, "ANCHOR_LEFT")
+            GameTooltip:AddLine(self.node, 1, 0.82, 0)
+            GameTooltip:AddLine(B.NODE_STATE[self.state or 0] or "", 1, 1, 1)
+            GameTooltip:Show()
+        end)
+        n:SetScript("OnLeave", GameTooltip_Hide)
+        f.nodes[i] = n
         for j, c in ipairs(B.AB_CALLS) do
             local b = Call(f, c[1], 39, 19, c[2], node, c[3])
-            b:SetPoint("TOPLEFT", f, "TOPLEFT", 88 + (j - 1) * 42, y)
+            b:SetPoint("TOPLEFT", f, "TOPLEFT", B.AB_X + (j - 1) * 42, y)
         end
     end
     B.ab = f
+    B.PaintNodes()
+end
+-- the place of a map icon in its sheet (the game's own way where it has it)
+function B.PoiCoords(index)
+    local f = (C_Minimap and C_Minimap.GetPOITextureCoords) or GetPOITextureCoords
+    if f then
+        local ok, x1, x2, y1, y2 = pcall(f, index)
+        if ok and tonumber(x1) and tonumber(x2) and tonumber(y1) and tonumber(y2) then return x1, x2, y1, y2 end
+    end
+    local c, r = index % 14, math.floor(index / 14)
+    return c * 18 / 256, (c * 18 + 18) / 256, r * 18 / 512, (r * 18 + 18) / 512
+end
+-- each base's icon as it is on the map now, by its name (the game's map pins in Arathi Basin): grey, the Alliance's
+-- or the Horde's, half one while it's being taken. Not on the map (outside it, another language): grey
+function B.NodeIcons()
+    local live = {}
+    if not (C_Map and C_Map.GetBestMapForUnit and C_AreaPoiInfo and C_AreaPoiInfo.GetAreaPOIForMap) then return live end
+    local okM, map = pcall(C_Map.GetBestMapForUnit, "player")
+    map = okM and Plain(map)
+    if not map then return live end
+    local ok, ids = pcall(C_AreaPoiInfo.GetAreaPOIForMap, map)
+    for _, id in ipairs(ok and type(ids) == "table" and ids or {}) do
+        local okI, info = pcall(C_AreaPoiInfo.GetAreaPOIInfo, map, id)
+        local name, tex = okI and type(info) == "table" and Plain(info.name), okI and type(info) == "table" and tonumber(Plain(info.textureIndex))
+        if type(name) == "string" and tex and B.NODE_ICON[name] then live[name] = tex end
+    end
+    return live
+end
+function B.PaintNodes()
+    local f = B.ab
+    if not f then return end
+    local live = B.NodeIcons()
+    for _, n in ipairs(f.nodes) do
+        local base = B.NODE_ICON[n.node]
+        local idx = live[n.node]
+        if not (idx and idx >= base and idx <= base + 4) then idx = base end   -- (one not of this base: its grey)
+        n.state = idx - base
+        n.icon:SetTexCoord(B.PoiCoords(idx))
+    end
 end
 local function BuildWSG()
     local f = Bar("WatchXWSGCalls", 220, 198, "bgWsgPoint", "bgWsgScale", { "RIGHT", "RIGHT", -60, -80 }, "EFC is at")
@@ -725,6 +782,7 @@ function B.Refresh()
         end
     end
     if B.ab then B.ab:SetShown(want.ab and true or false) end
+    if want.ab then B.PaintNodes() end
     if B.wsg then B.wsg:SetShown(want.wsg and true or false) end
     if B.flags then B.flags:SetShown(want.flags and true or false) end
     if want.flags then B.PlaceFlags() end
@@ -761,6 +819,7 @@ function ns.BGMove(on)
             end
         end
         for _, b in ipairs(B.buttons) do b:EnableMouse(false) end   -- (the whole bar drags)
+        if B.ab then for _, n in ipairs(B.ab.nodes) do n:EnableMouse(false) end end
         if B.win then B.win.btn:EnableMouse(false) end
     else
         B.moving = nil
@@ -771,6 +830,7 @@ function ns.BGMove(on)
             if B.labels[f] then B.labels[f]:Hide() end
         end
         for _, b in ipairs(B.buttons) do b:EnableMouse(true) end
+        if B.ab then for _, n in ipairs(B.ab.nodes) do n:EnableMouse(true) end end
         if B.win then B.win.btn:EnableMouse(true) end
         B.Refresh()
     end
@@ -778,7 +838,7 @@ end
 
 local ev = CreateFrame("Frame")
 for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "ZONE_CHANGED_NEW_AREA", "PLAYER_REGEN_ENABLED", "PLAYER_REGEN_DISABLED", "GROUP_ROSTER_UPDATE",
-    "CHAT_MSG_BG_SYSTEM_ALLIANCE", "CHAT_MSG_BG_SYSTEM_HORDE", "CHAT_MSG_BG_SYSTEM_NEUTRAL", "ARENA_OPPONENT_UPDATE" }) do
+    "CHAT_MSG_BG_SYSTEM_ALLIANCE", "CHAT_MSG_BG_SYSTEM_HORDE", "CHAT_MSG_BG_SYSTEM_NEUTRAL", "ARENA_OPPONENT_UPDATE", "AREA_POIS_UPDATED" }) do
     pcall(ev.RegisterEvent, ev, e)
 end
 ev:SetScript("OnEvent", function(_, e, msg)
@@ -792,6 +852,8 @@ ev:SetScript("OnEvent", function(_, e, msg)
         ns.Safe("battleground flags", B.PaintFlags)
     elseif e == "ARENA_OPPONENT_UPDATE" then
         ns.Safe("battleground flags", B.PaintFlags)
+    elseif e == "AREA_POIS_UPDATED" then   -- (a base taken: its icon as the map has it – in a fight too, just pictures)
+        if B.ab and B.ab:IsShown() then ns.Safe("battlegrounds", B.PaintNodes) end
     elseif e == "PLAYER_REGEN_ENABLED" then
         if B.after then ns.Safe("battlegrounds", B.Refresh) end
     elseif e == "PLAYER_REGEN_DISABLED" then   -- (a fight starts: the click's line fresh while it still can be)

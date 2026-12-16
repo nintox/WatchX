@@ -65,7 +65,8 @@ Type `/wx` to open it.
 - **Enemy team**. In a battleground, everyone on the other team with class colours, health, healers, the flag carrier
   and how many of your team target each one. Click a name to target them. The scoreboard shows names in class colour.
 - **Battleground call-outs**. In Arathi Basin a row for each base with 1, 2-3, BIG and SAFE in the colour of how bad it
-  is, in Warsong Gulch where the enemy flag carrier is. One click tells your team in battleground chat.
+  is, each base shown by its icon from the map in the colour of who holds it. In Warsong Gulch, where the enemy flag
+  carrier is. One click tells your team in battleground chat.
 - **Flag carriers**. In Warsong Gulch, each carrier's name and health, added right after the game's own flags at the
   top. Click a name to target them (`/wx bg check` says why if they're missing).
 - **Win timer**. In Arathi Basin, who wins and when at the pace the points come in, and the score it ends at.

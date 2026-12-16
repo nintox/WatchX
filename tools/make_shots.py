@@ -296,6 +296,19 @@ def wowhead(name):
     return Image.open(path).convert("RGBA")
 
 
+def poi_icons():
+    """The game's map icons (Arathi Basin's bases …): from wago.tools once, kept in the cache."""
+    path = os.path.join(CACHE, "poiicons.png")
+    if not os.path.exists(path):
+        try:
+            os.makedirs(CACHE, exist_ok=True)
+            req = urllib.request.Request("https://wago.tools/api/casc/136441?download", headers={"User-Agent": "Mozilla/5.0"})
+            Image.open(io.BytesIO(urllib.request.urlopen(req, timeout=20).read())).convert("RGBA").save(path)
+        except Exception:
+            return None
+    return Image.open(path).convert("RGBA")
+
+
 def texture(file):
     """The picture for a texture path, or None (one of the game's own this can't draw)."""
     if file in _tex:
@@ -317,6 +330,8 @@ def texture(file):
         im = wowhead(os.path.basename(low))
     elif low.endswith("ui-classes-circles"):
         im = class_circles()
+    elif low.endswith("minimap/poiicons"):
+        im = poi_icons()
     elif re.fullmatch(r"\d+", f):
         im = None
     else:

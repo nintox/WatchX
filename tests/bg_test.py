@@ -34,7 +34,7 @@ check(not shown("WatchXABCalls") and not shown("WatchXWSGCalls") and not shown("
 # Arathi Basin
 ex('INST = { "Arathi Basin", "pvp", 0, "", 15, 0, false, 529 }; INSTGROUP = true; fire("ZONE_CHANGED_NEW_AREA"); tick(0.3)')
 check(shown("WatchXABCalls") and not shown("WatchXWSGCalls") and not shown("WatchXWSGFlags"), "Arathi Basin: its call-outs only")
-rows = ev('''(function() local t = {} for _, l in ipairs(WatchXABCalls.nodes) do t[#t + 1] = l:GetText() end return table.concat(t, "|") end)()''')
+rows = ev('''(function() local t = {} for _, n in ipairs(WatchXABCalls.nodes) do t[#t + 1] = n.node end return table.concat(t, "|") end)()''')
 check(all(n in rows for n in ("Stables", "Gold Mine", "Blacksmith", "Lumber Mill", "Farm")), "a row for each base (%s)" % rows)
 macros = ev('''(function() local t = {} for _, b in ipairs(NS.BG.buttons) do if b:GetParent() == WatchXABCalls then t[#t + 1] = b:GetText() .. "=" .. tostring(b:GetAttribute("macrotext1")) end end return table.concat(t, "|") end)()''')
 check("1|r=/i 1 INC Stables" in macros and "2-3|r=/i 2-3 INC Gold Mine" in macros and "BIG|r=/i BIG INC Blacksmith" in macros and "SAFE|r=/i Farm SAFE" in macros

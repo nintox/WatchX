@@ -126,7 +126,7 @@ local PAGES = {
               "|cffffd100Settings > Battlegrounds|r switches each one on or off and sets their opacity",
               "|cffffd100/wx games|r lists each game with the Honor and Rank Points it gave" },
       ticks = {
-        Tick("Arathi Basin call-outs", "1, 2-3, BIG and SAFE for each base", function() return db().bgAbCalls ~= false end,
+        Tick("Arathi Basin call-outs", "1, 2-3, BIG and SAFE by each base's map icon", function() return db().bgAbCalls ~= false end,
             function(v) db().bgAbCalls = v; if ns.BG then ns.BG.Refresh() end end),
         Tick("Warsong Gulch call-outs", "Where the enemy flag carrier is, pick up and cap", function() return db().bgWsgCalls ~= false end,
             function(v) db().bgWsgCalls = v; if ns.BG then ns.BG.Refresh() end end),

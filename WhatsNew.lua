@@ -10,6 +10,8 @@ local db = function() return ns.db end
 
 local NEWS = {   -- newest first
     { v = "2.52.18", items = {
+        { "Arathi Basin call-outs: icons", "Each base in the Arathi Basin call-outs now shows its icon from the game's map instead of its name, the horse, the mine, the anvil, the logs and the farm. It turns blue or red as the map does when a base is taken or held, and your mouse on it shows its name and who holds it.",
+          "Interface\\Icons\\INV_BannerPVP_02", function() if ns.BGTest then ns.BGTest() end end },
         { "Quick reply", "The reply key now pops up a small box over the game instead of the whole chat window. It shows who wrote, their last lines and a line ready to write in. Enter sends and the box goes away, and Esc closes it. New lines from them show in it as they come, and Open chat takes you to the whole window. Drag it where you like it, or turn off Reply in a popup in Settings > Chat to get the window back.",
           "Interface\\Icons\\INV_Letter_15", function() if ns.OpenWindow then ns.OpenWindow("whispers") end end },
         { "Planner bar: with the Enemies list", "On top of the Enemies list, the PvP planner bar now fades with the list, in a dungeon or raid and when no enemy has been near a while. Where the list hides in a dungeon or raid, the bar hides too.",
