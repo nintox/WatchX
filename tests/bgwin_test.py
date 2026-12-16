@@ -122,6 +122,59 @@ check(not shown("WatchXBGWin") and not ev('NS.BG.WinTicking()'), "switched off: 
 ex('NS.db.bgWinTimer = nil; fire("ZONE_CHANGED_NEW_AREA"); tick(1.1, 1)')
 check(shown("WatchXBGWin"), "…on again: back")
 
+# ---- shift-click: tell your team; the times it lights up for that
+ex(r"""
+PRINTS = {}; NS.Print = function(m) PRINTS[#PRINTS + 1] = tostring(m) end
+function SAID() local t = table.concat(PRINTS, "\n"); PRINTS = {} return t end
+BTN = WatchXBGWin.btn
+function MAC() return BTN:GetAttribute("shift-macrotext1") end
+fire("PLAYER_ENTERING_WORLD"); A, H, AB, HB, AT, HT = 0, 0, 3, 2, 6, 9; NEXT_A, NEXT_H = nil, nil; tick(40, 1)
+""")
+check(ev('BTN:GetAttribute("shift-type1")') == "macro" and ev('BTN:GetAttribute("type1")') is None, "the bar: shift-click runs its line, a plain click nothing")
+m = str(ev('MAC()'))
+check(m.startswith("/i Alliance wins in about ") and ", 2000 to " in m, "…its line for your team, in battleground chat (%s)" % m)
+ex('tick(3, 1)')
+check(str(ev('MAC()')) != m, "…kept fresh, every second (%s)" % ev('MAC()'))
+
+# the times: off – nothing when 10 minutes left comes
+ex('NS.db.bgWinCall = "off"; NS.BG.ResetWin(); A = 900; NEXT_A = nil; SAID(); tick(80, 1)')
+check("wins in about 10 minutes" not in ev('SAID()') and not ev('WatchXBGWin.lit'), "Tell your team at: only when I click – nothing at 10 minutes")
+# 10 and 5 (standard): lit up, a line in your chat, the click ready with it
+ex('NS.db.bgWinCall = nil; NS.BG.ResetWin(); A = 900; NEXT_A = nil; tick(68, 1)')
+said = ev('SAID()')
+check("Alliance wins in about 10 minutes, 2000 to " in said and "Shift-click the win timer to tell your team." in said,
+      "10 minutes left: a line in your chat (%s)" % said.replace("\n", " | ")[:160])
+check(ev('WatchXBGWin.lit') and ev('MAC()').startswith("/i Alliance wins in about 10 minutes, 2000 to "), "…lit up, the click says 10 minutes (%s)" % ev('MAC()'))
+ex('tick(22, 1)')
+check(not ev('WatchXBGWin.lit') and "minutes" not in str(ev('MAC()')), "…20 seconds on: back to the time as it is (%s)" % ev('MAC()'))
+check(ev('NS.BG.CallTimes()[1]') == 10 and ev('#NS.BG.CallTimes()') == 2, "the times as standard: 10 and 5")
+
+# in a fight: the click keeps its line from before it; hidden once the fight ends
+ex('m0 = MAC(); COMBAT = true; tick(5, 1)')
+check(ev('MAC() == m0'), "in a fight: the click's line stays as it was (the game won't let it change)")
+ex('WINNER = 1; tick(1.1, 1)')
+check(shown("WatchXBGWin") and ev('NS.BG.after'), "…it's over in the fight: hidden once the fight ends")
+ex('COMBAT = false; fire("PLAYER_REGEN_ENABLED"); tick(1.1, 1)')
+check(not shown("WatchXBGWin"), "…and the fight over: gone")
+# a fight starts: the click's line set fresh while it still can be
+ex('WINNER = nil; fire("PLAYER_ENTERING_WORLD"); A, H = 0, 0; NEXT_A, NEXT_H = nil, nil; tick(40, 1)')
+ex('BTN.wxMacro = nil; BTN:SetAttribute("shift-macrotext1", "old"); fire("PLAYER_REGEN_DISABLED"); COMBAT = true')
+check(str(ev('MAC()')).startswith("/i Alliance wins in about "), "a fight starts: the line set fresh as it begins (%s)" % ev('MAC()'))
+ex('COMBAT = false; fire("PLAYER_REGEN_ENABLED"); tick(1.1, 1)')
+
+# out of a battleground: a shift-click says what it would send
+ex('INST = { "Elwynn Forest", "none", 0, "", 0, 0, false, 0 }; fire("ZONE_CHANGED_NEW_AREA"); tick(0.3); NS.BGTest(); tick(1.1, 1); SAID()')
+ex('IsShiftKeyDown = function() return true end; BTN:GetScript("PostClick")(BTN, "LeftButton"); IsShiftKeyDown = function() return false end')
+said = ev('SAID()')
+check("In a battleground this tells your team: Alliance wins in about 3:20, 2000 to 1640." in said and ev('MAC()') == "", "outside one: a shift-click says what it would send (%s)" % said)
+ex('BTN:GetScript("PostClick")(BTN, "LeftButton")')
+check(ev('SAID()') == "", "…a plain click: nothing")
+ex('BTN.EnableMouse = function(self, v) self.__m = v end; NS.StartMove(); tick(0.3)')
+check(ev('BTN.__m') is False, "Unlock: the click off, the bar drags")
+ex('NS.StopMove(); tick(0.3)')
+check(ev('BTN.__m') is True, "…locked: the click back")
+ex('tick(31, 1); INST = { "Arathi Basin", "pvp", 0, "", 15, 0, false, 529 }; fire("ZONE_CHANGED_NEW_AREA"); tick(1.1, 1)')
+
 # ---- the call-outs: 1, 2-3, BIG, SAFE, each its colour
 labels = ev('''(function() local t = {} for _, b in ipairs(NS.BG.buttons) do if b:GetParent() == WatchXABCalls then t[#t + 1] = b:GetText() end end return table.concat(t, "#") end)()''')
 first = labels.split("#")[:4]
@@ -175,11 +228,12 @@ ui = open(ROOT + "UI.lua", encoding="utf-8").read()
 check('"WatchXBGWin" }' in ui and 'WatchXBGWin = { "Win timer", "bg"' in ui and 'check("Win timer"' in ui and 'stepper("Background", "How solid the bars\' background is' in ui,
       "it snaps, a right-click menu, its switch and the background in Settings > Battlegrounds")
 guide = open(ROOT + "SetupGuide.lua", encoding="utf-8").read()
-check('Tick("Win timer"' in guide and "1, 2-3, BIG and SAFE" in guide, "the setup guide: the win timer, the new call-outs")
+check('Tick("Win timer", "Who wins and when in Arathi Basin, shift-click to tell your team"' in guide and "1, 2-3, BIG and SAFE" in guide, "the setup guide: the win timer, the new call-outs")
+check('"Tell your team at"' in open(ROOT + "UI.lua", encoding="utf-8").read(), "Settings > Battlegrounds: the times to tell your team at")
 news = open(ROOT + "WhatsNew.lua", encoding="utf-8").read().split('v = "2.52.12"')[0]
 check('"Win timer in Arathi Basin"' in news and '"Arathi Basin: 1, 2-3, BIG and SAFE"' in news and '"Battlegrounds: opacity"' in news, "What's new under 2.52.13")
 news14 = open(ROOT + "WhatsNew.lua", encoding="utf-8").read().split('v = "2.52.13"')[0]
-check('"Opacity: the background only"' in news14 and '"Win timer: the whole line shows"' in news14, "What's new under 2.52.14")
+check('"Opacity: the background only"' in news14 and '"Win timer: the whole line shows"' in news14 and '"Win timer: tell your team"' in news14, "What's new under 2.52.14")
 check("## Version: 2.52.14" in open(ROOT + "WatchX.toc").read(), "the TOC says 2.52.14")
 
 e = errors(ev)

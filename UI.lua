@@ -6905,6 +6905,20 @@ function ns.BuildNearbySettings()
     heading("WHO WINS")
     check("Win timer", "In Arathi Basin, who wins and when at the pace the points come in now",
         function() return db().bgWinTimer ~= false end, function(v) db().bgWinTimer = v; if ns.BG then ns.BG.Refresh() end end)
+    do   -- the times it lights up to tell your team (a shift-click sends it)
+        local right, _, rowH, cy = ns.CtrlRow(o, L - 4, y + 2, "Tell your team at", "It lights up and a shift-click sends who wins and when", 200)
+        local b = FlatButton(o, "", 200, 26)
+        b:SetPoint("TOPRIGHT", o, "TOPLEFT", right, cy)
+        local function get() return db().bgWinCall or "10_5" end
+        ns.PickButton(b, "Tell your team at", { { "off", "Only when I click" }, { "10_5", "10 and 5 minutes left" },
+            { "10_5_2_1", "10, 5, 2 and 1 minute left" }, { "every5", "Every 5 minutes" } }, get, function(v) db().bgWinCall = v end)
+        b.get = get
+        function b:SetChecked() self.Paint() end
+        checks[#checks + 1] = b
+        y = y - rowH
+    end
+    note("Shift-click the win timer any time to tell your team in battleground chat. In a fight it sends the line from just before it.")
+    y = y - 22
     heading("THE SPIRIT HEALER")
     check("Resurrection timer", "The seconds to the next wave, when you and the enemies come back",
         function() return db().rezTimer ~= false end, function(v) db().rezTimer = v; if ns.Rez then ns.Rez.Check() end end)

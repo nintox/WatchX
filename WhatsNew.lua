@@ -16,6 +16,8 @@ local NEWS = {   -- newest first
           "Interface\\Icons\\INV_Misc_Spyglass_03", function() if ns.OpenWindow then ns.OpenWindow("enemies") end end },
         { "Win timer: the whole line shows", "The win timer grows to fit its line, so who wins and when is never cut short.",
           "Interface\\Icons\\INV_Misc_PocketWatch_01", function() if ns.BGTest then ns.BGTest() end end },
+        { "Win timer: tell your team", "Shift-click the win timer to tell your team in battleground chat who wins and when, like Horde wins in about 4:10, 2000 to 1650. At 10 and 5 minutes left it lights up and says so in your chat, ready for that click. Pick the times in Settings > Battlegrounds. The game doesn't let addons send it on their own, and in a fight the click sends the line from just before it.",
+          "Interface\\Icons\\INV_Misc_PocketWatch_01", function() if ns.OpenWindow then ns.OpenWindow("bg") end end },
     } },
     { v = "2.52.13", items = {
         { "Arathi Basin: 1, 2-3, BIG and SAFE", "The call-outs for each base now say how many are coming. 1, 2-3 and BIG go from yellow to orange to red, and SAFE is green, so your team sees at a glance how bad it is.",

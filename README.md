@@ -62,7 +62,8 @@ Type `/wx` to open it.
   is, in Warsong Gulch where the enemy flag carrier is. One click tells your team in battleground chat.
 - **Flag carriers**. In Warsong Gulch, who carries each flag (click a name to target them) and when a dropped flag is
   back.
-- **Win timer**. In Arathi Basin, who wins and when at the pace the points come in, and the score it ends at. One
+- **Win timer**. In Arathi Basin, who wins and when at the pace the points come in, and the score it ends at.
+  Shift-click it to tell your team, and it lights up at the times you pick (10 and 5 minutes left …). One
   setting makes all the battleground bars' background see-through, their buttons and text stay solid.
 - **Low health**. A pulsing warning, or a glow round the health bar.
 - **+Combat and -Combat**. On screen as a fight starts and ends.

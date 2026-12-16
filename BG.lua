@@ -10,6 +10,8 @@
 -- Who wins: in a battleground of points (Arathi Basin), each side's points and the most there are, read from the
 -- game's score at the top of the screen; the pace each gets them at (the last minute, afresh when its bases change)
 -- says who gets there first, when, and what the other has then. A light ticker (a second) only in such a game.
+-- A shift-click on it tells your team (a secure button again, its line set out of a fight: in one, the last line from
+-- before it). At the times you pick (10 and 5 minutes left …) it lights up and says so in your chat, for that click.
 -- One opacity for all of them (and the resurrection timer).
 
 local _, ns = ...
@@ -258,6 +260,40 @@ local function BuildWin()
     f.text = Text(f, "GameFontHighlight")
     f.text:SetPoint("LEFT", f.icon, "RIGHT", 6, 0)
     f.text:SetPoint("RIGHT", f.right, "LEFT", -6, 0)
+    -- the widest line it can have, measured once its font is known (its width then fits every line)
+    f.meas, f.measR = Text(f, "GameFontHighlight"), Text(f, "GameFontHighlightSmall")
+    f.meas:Hide(); f.measR:Hide()
+    -- lit up at a time to tell your team: a soft glow that breathes (the game animates it)
+    f.glow = CreateFrame("Frame", nil, f)
+    f.glow:SetAllPoints(f)
+    local a = ns.C and ns.C.accent or { 1, 0.82, 0 }
+    if ns.RoundBox then ns.RoundBox(f.glow, 7, "ARTWORK"):Fill(a[1], a[2], a[3], 0.22) end
+    f.glow:SetAlpha(0)
+    local ag = f.glow:CreateAnimationGroup()
+    ag:SetLooping("BOUNCE")
+    local an = ag:CreateAnimation("Alpha")
+    an:SetFromAlpha(0.25); an:SetToAlpha(1); an:SetDuration(0.6)
+    f.pulse = ag
+    -- shift-click: tell your team (the game's secure button; a plain click does nothing)
+    local b = CreateFrame("Button", nil, f, "SecureActionButtonTemplate")
+    b:SetAllPoints(f)
+    b:RegisterForClicks("AnyUp")
+    b:SetAttribute("useOnKeyDown", false)
+    b:SetAttribute("shift-type1", "macro")
+    b:SetAttribute("shift-macrotext1", "")
+    b:SetScript("PostClick", function(self)
+        if self.wxLive or not (IsShiftKeyDown and IsShiftKeyDown()) then return end   -- (in its battleground: the game sent it)
+        ns.Print("In a battleground this tells your team: " .. (B.winLine or "who wins and when, once it's known") .. ".")
+    end)
+    b:SetScript("OnEnter", function(self)
+        if ns.IsMoving and ns.IsMoving() then return end
+        GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+        GameTooltip:AddLine("Shift-click to tell your team", 1, 0.82, 0)
+        if B.winLine then GameTooltip:AddLine(B.winLine, 1, 1, 1, true) end
+        GameTooltip:Show()
+    end)
+    b:SetScript("OnLeave", GameTooltip_Hide)
+    f.btn = b
     B.win = f
 end
 
@@ -420,7 +456,7 @@ function B.Scores()
     return out
 end
 -- each side's points as they came: { t, s, b } when they changed (the last minute)
-function B.ResetWin() B.hist = { Alliance = {}, Horde = {} } end
+function B.ResetWin() B.hist = { Alliance = {}, Horde = {} }; B.lastFac, B.lastLeft, B.callUntil, B.callLine = nil, nil, nil, nil end
 B.ResetWin()
 function B.Sample(now)
     local sc = B.Scores()
@@ -471,22 +507,63 @@ local function Clock(sec)
     sec = math.max(0, math.floor(sec + 0.5))
     return ("%d:%02d"):format(math.floor(sec / 60), sec % 60)
 end
+-- the times to tell your team at (minutes left), as chosen
+B.CALLS = { off = {}, ["10_5"] = { 10, 5 }, ["10_5_2_1"] = { 10, 5, 2, 1 }, every5 = { 30, 25, 20, 15, 10, 5 } }
+function B.CallTimes() return B.CALLS[db() and db().bgWinCall or "10_5"] or B.CALLS["10_5"] end
+-- the line for your team: "Horde wins in about 4:10, 2000 to 1650"
+function B.WinLine(est, minutes)
+    if not (est and est.fac) then return nil end
+    local other = est.fac == "Alliance" and "Horde" or "Alliance"
+    local when = minutes and (minutes .. (minutes == 1 and " minute" or " minutes")) or Clock(est.left)
+    return est.fac .. " wins in about " .. when .. ", " .. est.final[est.fac] .. " to " .. est.final[other]
+end
+-- a time to tell them has come: lit up a while, a line in your chat, the click ready with it
+function B.CallTime(m, est)
+    B.callUntil = GetTime() + 20
+    B.callLine = B.WinLine(est, m)
+    ns.Print(B.callLine .. ". |cff999999Shift-click the win timer to tell your team.|r")
+end
+-- shown or hidden: not in a fight (the bar holds a secure button), then after it
+local function Vis(f, on)
+    if InCombatLockdown() then
+        if f:IsShown() ~= on then B.after = true end
+        return
+    end
+    f:SetShown(on and true or false)
+end
 function B.PaintWin()
     local f = B.win
     if not f then return end
-    if not B.wantWin then f:Hide() return end
+    if not B.wantWin then Vis(f, false) return end
     local mine, theirs = B.Mine(), B.Theirs()
     local est
     if B.test or B.moving then
         local S = B.WIN_SAMPLE
         est = { fac = mine, left = S.left, final = { [mine] = S.final.mine, [theirs] = S.final.theirs } }
     else
-        if Plain(GetBattlefieldWinner and GetBattlefieldWinner()) ~= nil then f:Hide() return end   -- (it's over)
+        if Plain(GetBattlefieldWinner and GetBattlefieldWinner()) ~= nil then Vis(f, false) return end   -- (it's over)
         est = B.Estimate(GetTime())
         if not est or (est.sc and (est.sc.Alliance.score >= est.sc.Alliance.max or est.sc.Horde.score >= est.sc.Horde.max)) then
-            f:Hide()
+            Vis(f, false)
             return
         end
+        -- a time to tell your team: crossed since the last second (the same side ahead)
+        if est.fac and B.lastFac == est.fac and B.lastLeft then
+            for _, m in ipairs(B.CallTimes()) do
+                if B.lastLeft > m * 60 and est.left <= m * 60 then B.CallTime(m, est) end
+            end
+        end
+        B.lastFac, B.lastLeft = est.fac, est.fac and est.left or nil
+    end
+    local calling = B.callUntil and GetTime() < B.callUntil
+    if not calling then B.callUntil, B.callLine = nil, nil end
+    B.winLine = (calling and B.callLine) or B.WinLine(est)
+    if calling and not f.lit then f.lit = true; f.pulse:Play() elseif not calling and f.lit then f.lit = nil; f.pulse:Stop(); f.glow:SetAlpha(0) end
+    if not InCombatLockdown() then   -- (its line in the click: set out of a fight only)
+        local live = not B.test and not B.moving and (B.Kind() == "ab" or B.Kind() == "other")
+        f.btn.wxLive = live
+        local text = (live and B.winLine) and (B.Slash() .. B.winLine) or ""
+        if f.btn.wxMacro ~= text then f.btn.wxMacro = text; f.btn:SetAttribute("shift-macrotext1", text) end
     end
     if est.fac then
         local win = est.fac == mine
@@ -496,10 +573,15 @@ function B.PaintWin()
         f.text:SetText("|cff999999Working out who wins|r")
         f.right:SetText("|cff999999" .. est.sc[mine].score .. " to " .. est.sc[theirs].score .. "|r")
     end
-    -- as wide as the line needs (never cut short), 220 at the least
-    local tw, rw = tonumber(f.text:GetStringWidth()) or 0, tonumber(f.right:GetStringWidth()) or 0
-    f:SetWidth(math.max(220, math.ceil(5 + 16 + 6 + tw + 10 + rw + 7)))
-    f:Show()
+    -- as wide as its widest line (never cut short), 220 at the least: set out of a fight
+    if not InCombatLockdown() then
+        f.meas:SetText("They win in 00:00"); f.measR:SetText("0000 to 0000")
+        local tw = math.max(tonumber(f.meas:GetStringWidth()) or 0, tonumber(f.text:GetStringWidth()) or 0)
+        local rw = math.max(tonumber(f.measR:GetStringWidth()) or 0, tonumber(f.right:GetStringWidth()) or 0)
+        local w = math.max(220, math.ceil(5 + 16 + 6 + tw + 10 + rw + 7))
+        if f.wxW ~= w then f.wxW = w; f:SetWidth(w) end
+    end
+    Vis(f, true)
 end
 local winTicker
 local function WinTicker(on)
@@ -601,6 +683,7 @@ function ns.BGMove(on)
         end
         for _, b in ipairs(B.buttons) do b:EnableMouse(false) end   -- (the whole bar drags)
         if B.flags then for _, r in ipairs(B.flags.rows) do r:EnableMouse(false) end end
+        if B.win then B.win.btn:EnableMouse(false) end
     else
         B.moving = nil
         for _, f in ipairs(B.frames) do
@@ -611,12 +694,13 @@ function ns.BGMove(on)
         end
         for _, b in ipairs(B.buttons) do b:EnableMouse(true) end
         if B.flags then for _, r in ipairs(B.flags.rows) do r:EnableMouse(true) end end
+        if B.win then B.win.btn:EnableMouse(true) end
         B.Refresh()
     end
 end
 
 local ev = CreateFrame("Frame")
-for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "ZONE_CHANGED_NEW_AREA", "PLAYER_REGEN_ENABLED", "GROUP_ROSTER_UPDATE",
+for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "ZONE_CHANGED_NEW_AREA", "PLAYER_REGEN_ENABLED", "PLAYER_REGEN_DISABLED", "GROUP_ROSTER_UPDATE",
     "CHAT_MSG_BG_SYSTEM_ALLIANCE", "CHAT_MSG_BG_SYSTEM_HORDE", "CHAT_MSG_BG_SYSTEM_NEUTRAL", "ARENA_OPPONENT_UPDATE" }) do
     pcall(ev.RegisterEvent, ev, e)
 end
@@ -630,6 +714,8 @@ ev:SetScript("OnEvent", function(_, e, msg)
         ns.Safe("battleground flags", B.PaintFlags)
     elseif e == "PLAYER_REGEN_ENABLED" then
         if B.after then ns.Safe("battlegrounds", B.Refresh) end
+    elseif e == "PLAYER_REGEN_DISABLED" then   -- (a fight starts: the click's line fresh while it still can be)
+        ns.Safe("win timer", B.PaintWin)
     else
         ns.Safe("battlegrounds", B.Refresh)
     end
