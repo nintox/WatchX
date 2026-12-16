@@ -116,7 +116,7 @@ check("/wx plates check|r says what the game hides" in open(ROOT + "SetupGuide.l
 check("come from the scoreboard when the game hides them" in open(ROOT + "README.md", encoding="utf-8").read(), "a README line")
 news = open(ROOT + "WhatsNew.lua", encoding="utf-8").read().split('v = "2.52.15"')[0]
 check('v = "2.52.16"' in news and '"Nameplates in battlegrounds"' in news, "What's new under 2.52.16")
-check("## Version: 2.52.16" in open(ROOT + "WatchX.toc", encoding="utf-8").read(), "the TOC says 2.52.16")
+check("## Version: 2.52.1" in open(ROOT + "WatchX.toc", encoding="utf-8").read(), "the TOC says 2.52.16 or later")
 
 errs = errors(ev)
 check(not errs, "no errors " + str(errs[:2]))

@@ -1,0 +1,662 @@
+-- WatchX – Battleground enemies: the other team in a list, and the game's scoreboard in class colours.
+-- The list: everyone on the other team, from the battleground's scoreboard, so it is as long as their team (10 in
+-- Warsong Gulch, 15 in Arathi Basin, any other the same way). Each row: the class icon, a bar in the class colour
+-- with their health, a thin power bar under it, the healer +, the flag on its carrier, DEAD, and on the right how
+-- many of your team have them targeted. Your own target has a gold edge. A click targets them, in a fight too: each
+-- row is one of the game's secure buttons, its name set out of a fight (one who joins in a fight gets a row after it).
+-- Health and power come from what the game shows addons: nameplates, your target, focus and mouseover, the flag
+-- carriers and your team's targets (raid1target …). Hidden values go straight to the bar and its % (the game draws
+-- them). A light ticker (0.4 s) reads them, only in a battleground with the list on. Not seen for a while: the row
+-- dims. Dead: until they're seen alive, or the spirit healer's next wave.
+-- The scoreboard: each name the game shows on it in its class colour (the scoreboard's classes, your group's, and the
+-- ones WatchX has met before), painted again while it's open (a light ticker, 0.5 s, only then).
+
+local _, ns = ...
+local K = ns.Kit
+local db = function() return ns.db end
+local E = {}
+ns.BGE = E
+local Plain = function(v) if ns.Plain then return ns.Plain(v) end return v end
+
+E.W, E.RH, E.GAP, E.TOP = 236, 20, 2, 20
+E.STALE = 6   -- (seconds without a look: the row dims)
+E.CIRCLES = "Interface\\TargetingFrame\\UI-Classes-Circles"
+E.BAR = "Interface\\TargetingFrame\\UI-StatusBar"
+E.CLASS_ORDER = { WARRIOR = 1, PALADIN = 2, SHAMAN = 3, ROGUE = 4, HUNTER = 5, DRUID = 6, PRIEST = 7, MAGE = 8, WARLOCK = 9 }
+E.POWER = { [0] = { 0.25, 0.45, 1 }, [1] = { 1, 0.2, 0.2 }, [2] = { 1, 0.5, 0.25 }, [3] = { 1, 0.9, 0.3 } }
+E.CLASS_POWER = { WARRIOR = 1, ROGUE = 3 }   -- (when the game doesn't say: mana for the others)
+E.BOARDS = { "WorldStateScoreFrame", "PVPMatchScoreboard", "PVPMatchResults" }
+-- the example (Show example, /wx bg, unlocked): name, class, health %, then what it shows
+E.SAMPLE = {
+    { "Brakk Stonefist", "WARRIOR", 100 }, { "Vexmora Ashgrave", "ROGUE", 64, flag = true }, { "Ilyra Dawnmere", "MAGE", 0, dead = true },
+    { "Thalen Brightwood", "PRIEST", 88, heal = true, tgt = 3 }, { "Morwen Oakhart", "DRUID", 100, heal = true },
+    { "Garrick Vale", "HUNTER", 41, tgt = 1 }, { "Seraphine Dusk", "WARLOCK", 73 }, { "Aldric Hale", "PALADIN", 95, heal = true },
+    { "Korin Tidecaller", "SHAMAN", 55, stale = true }, { "Bram Ironside", "WARRIOR", 22, tgt = 2, mine = true },
+}
+
+E.list, E.byKey, E.byFirst, E.rows = {}, {}, {}, {}
+function E.On() return db() and db().bgEnemies ~= false end
+function E.ColorsOn() return db() and db().bgScoreColors ~= false end
+function E.InBG() return ns.BG and ns.BG.Kind and ns.BG.Kind() ~= nil or false end
+function E.Alpha() if E.fr and ns.PanelAlpha then ns.PanelAlpha(E.fr, ns.BGAlpha and ns.BGAlpha() or 1) end end
+
+-- ---------------------------------------------------------------- who's on the other team
+function E.Reset()
+    E.list, E.byKey, E.byFirst = {}, {}, {}
+    for _, r in ipairs(E.rows) do r.e, r.state, r.cls = nil, nil, nil end
+end
+function E.Add(key, name, first)
+    local e = { key = key, name = (tostring(name or key):gsub("%-", " ")), first = first or key:match("^[^%-]+") }
+    E.byKey[key] = e
+    E.list[#E.list + 1] = e
+    if e.first then E.byFirst[e.first] = (E.byFirst[e.first] == nil) and e or false end   -- (two of a name: neither)
+    return e
+end
+function E.Remove(key)
+    local e = E.byKey[key]
+    if not e then return end
+    E.byKey[key] = nil
+    if e.first and E.byFirst[e.first] == e then E.byFirst[e.first] = nil end
+    for i, x in ipairs(E.list) do if x == e then table.remove(E.list, i) break end end
+end
+-- a player seen (by their key, or their first name when the scoreboard names them another way)
+function E.Find(key, first) return E.byKey[key] or (first and E.byFirst[first]) or nil end
+-- your team on the scoreboard: 0 Horde, 1 Alliance (your own row says it, else your faction)
+function E.MyFac(rows)
+    local key, _, first = ns.PlayerKey("player")
+    for _, r in ipairs(rows or {}) do if r.fac and r.key == key then return r.fac end end
+    for _, r in ipairs(rows or {}) do if r.fac and first and r.key:match("^[^%-]+") == first then return r.fac end end
+    return Plain(UnitFactionGroup("player")) == "Horde" and 0 or 1
+end
+-- your group, by key
+function E.Group()
+    local g = {}
+    local function add(u) local k = ns.PlayerKey(u); if k then g[k] = true end end
+    add("player")
+    local n = tonumber(Plain(GetNumGroupMembers and GetNumGroupMembers())) or 0
+    local raid = IsInRaid and IsInRaid()
+    for i = 1, n do add((raid and "raid" or "party") .. i) end
+    return g
+end
+-- the scoreboard read (ns.score.Read): those on the other team in the list, those who left out of it
+function E.FromScore()
+    local rows = ns.score and ns.score.rows
+    if type(rows) ~= "table" or #rows == 0 or not E.InBG() then return end
+    local mine, group, keep = E.MyFac(rows), nil, {}
+    for _, r in ipairs(rows) do
+        local enemy
+        if r.fac then enemy = r.fac ~= mine
+        else group = group or E.Group(); enemy = not group[r.key] end   -- (the team not told: all but your group)
+        if enemy then
+            local e = E.byKey[r.key] or E.Add(r.key, r.name)
+            e.fromScore = true
+            if r.token then e.class = r.token end
+            keep[e.key] = true
+        end
+    end
+    for key, e in pairs(E.byKey) do if e.fromScore and not keep[key] then E.Remove(key) end end   -- (left the game)
+    E.Layout()
+    E.Paint(GetTime())
+end
+-- their class: the scoreboard's, or the one WatchX has from meeting them before
+function E.ClassFor(e)
+    local S = ns.score or {}
+    local c = (S.names and S.names[e.key]) or (S.firsts and e.first and S.firsts[e.first]) or nil
+    if c then return c end
+    local r = db() and db().enemies and db().enemies[e.key]
+    return r and S.Token and S.Token(r.class) or nil
+end
+-- the flag's carrier on the other team (from the game's carrier slots, or the battleground's message)
+function E.CarrierKey()
+    local B = ns.BG
+    if not (B and B.Kind and B.Kind() == "wsg") then return nil end
+    local u = B.Carriers and B.Carriers().harm
+    if u then return (ns.PlayerKey(u)) end
+    local s = B.st and B.st[B.Mine()]
+    return s and s.s == "carried" and s.who and (s.who:gsub("%s+", "-")) or nil
+end
+
+-- ---------------------------------------------------------------- reading what the game shows
+-- one unit: an enemy player on the list (added, if the scoreboard hasn't told them) – their health and power on
+-- their row; returns their entry
+function E.Read(unit, now)
+    local ok, there = pcall(UnitExists, unit)
+    if not (ok and Plain(there)) then return nil end
+    if Plain(UnitIsPlayer(unit)) ~= true then return nil end
+    local foe = Plain(UnitIsEnemy("player", unit))
+    if foe == nil then foe = Plain(UnitCanAttack("player", unit)) end
+    if foe ~= true then return nil end
+    local key, full, first = ns.PlayerKey(unit)
+    if not key then return nil end
+    local e = E.Find(key, first)
+    if not e then
+        e = E.Add(key, full, first)
+        E.Layout()   -- (out of a fight: a row at once; in one, after it)
+    end
+    if e.scan == E.scan then return e end   -- (read already this time round)
+    e.scan, e.seen = E.scan, now
+    if not e.class then e.class = ns.ClassOf and ns.ClassOf(unit, key, first) or nil end
+    local dead = Plain(UnitIsDeadOrGhost(unit))
+    if dead == true then
+        if not e.dead then E.Died(e, now) end
+        return e
+    elseif dead == false then
+        e.dead, e.backAt = nil, nil
+    end
+    local r = e.row
+    if r and r.e == e then E.Bars(r, unit, e, now) end
+    return e
+end
+function E.Died(e, now)
+    local wave = ns.Rez and ns.Rez.Next and ns.Rez.Next(now)
+    e.dead, e.backAt = true, now + (tonumber(wave) or 30) + 2
+end
+-- health and power onto the row: plain numbers, or the game's hidden ones (the bar and the % take those)
+function E.Bars(r, unit, e, now)
+    local cur, max = UnitHealth(unit), UnitHealthMax(unit)
+    pcall(r.hp.SetMinMaxValues, r.hp, 0, max)
+    pcall(r.hp.SetValue, r.hp, cur)
+    local c, m = tonumber(Plain(cur)), tonumber(Plain(max))
+    if c and m and m > 0 then
+        if c <= 0 then E.Died(e, now) return end
+        r.pct:SetText(math.floor(c / m * 100 + 0.5) .. "%")
+    else
+        local scale = CurveConstants and CurveConstants.ScaleTo100
+        local shown = scale and UnitHealthPercent and pcall(function()
+            r.pct:SetFormattedText("%.0f%%", UnitHealthPercent(unit, false, scale))
+        end)
+        if not shown then r.pct:SetText("") end
+    end
+    local pt = tonumber(Plain(UnitPowerType and UnitPowerType(unit)))
+    pcall(r.mp.SetMinMaxValues, r.mp, 0, UnitPowerMax(unit, pt))
+    pcall(r.mp.SetValue, r.mp, UnitPower(unit, pt))
+    local pc = E.POWER[pt or E.CLASS_POWER[e.class or ""] or 0] or E.POWER[0]
+    r.mp:SetStatusBarColor(pc[1], pc[2], pc[3])
+    r.state = "seen"
+end
+-- one look round: your team's targets (counted), yours, focus, mouseover, the flag carriers, the nameplates
+function E.Scan(now)
+    E.scan = (E.scan or 0) + 1
+    for _, e in pairs(E.byKey) do e.tgt = 0 end
+    local n = tonumber(Plain(GetNumGroupMembers and GetNumGroupMembers())) or 0
+    local raid = IsInRaid and IsInRaid()
+    local mates = {}
+    if raid then for i = 1, n do mates[#mates + 1] = "raid" .. i .. "target" end
+    else
+        mates[1] = "target"
+        for i = 1, math.min(4, n) do mates[#mates + 1] = "party" .. i .. "target" end
+    end
+    for _, u in ipairs(mates) do
+        local e = E.Read(u, now)
+        if e then e.tgt = (e.tgt or 0) + 1 end
+    end
+    for _, u in ipairs({ "target", "focus", "mouseover", "arena1", "arena2" }) do E.Read(u, now) end
+    for i = 1, 40 do E.Read("nameplate" .. i, now) end
+    E.targetKey = Plain(UnitExists("target")) and (ns.PlayerKey("target")) or nil
+end
+
+-- ---------------------------------------------------------------- the list
+local function Text(parent, obj, justify)
+    local fs = parent:CreateFontString(nil, "OVERLAY")
+    fs:SetFontObject(ns.FontObj and ns.FontObj(obj) or obj)
+    fs.wxFont = true
+    fs:SetWordWrap(false)
+    fs:SetJustifyH(justify or "LEFT")
+    fs:SetShadowOffset(1, -1)   -- (white on a light bar, a priest's or a rogue's: still read)
+    fs:SetShadowColor(0, 0, 0, 1)
+    return fs
+end
+local function Title() return "|cffffd100Enemy team|r · drag to move · wheel: size (" .. K.Pct(E.fr:GetScale()) .. ")" end
+function E.Icon(tex, class)
+    local c = class and ((CLASS_ICON_TCOORDS and CLASS_ICON_TCOORDS[class]) or (ns.CLASS_COORDS and ns.CLASS_COORDS[class]))
+    if c then
+        tex:SetTexture(E.CIRCLES)
+        tex:SetTexCoord(c[1], c[2], c[3], c[4])
+    else
+        tex:SetTexture("Interface\\Icons\\INV_Misc_QuestionMark")
+        tex:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    end
+end
+local function RowTip(self)
+    local e = self.e
+    if not e or (ns.IsMoving and ns.IsMoving()) then return end
+    GameTooltip:SetOwner(self, "ANCHOR_LEFT")
+    local cr, cg, cb = K.ClassColor(e.class)
+    GameTooltip:AddLine(e.name, cr, cg, cb)
+    if e.class then GameTooltip:AddLine(K.ClassName(e.class), 1, 1, 1) end
+    local role, how = ns.Role and ns.Role(e.key)
+    if role == "healer" then GameTooltip:AddLine("Healer (" .. tostring(how) .. ")", 0.3, 1, 0.4) end
+    if (e.tgt or 0) > 0 then GameTooltip:AddLine(e.tgt .. " of your team " .. (e.tgt == 1 and "has" or "have") .. " them targeted", 1, 0.5, 0.4) end
+    if e.dead then GameTooltip:AddLine("Dead", 1, 0.3, 0.25)
+    elseif not e.seen then GameTooltip:AddLine("Nobody in your team has seen them yet", 0.7, 0.7, 0.7)
+    elseif GetTime() - e.seen > E.STALE then GameTooltip:AddLine("Not seen for " .. math.floor(GetTime() - e.seen) .. "s", 0.7, 0.7, 0.7) end
+    GameTooltip:AddLine(self.bound == e.key and "|cffffd100Click:|r target them" or "|cffffd100Click:|r target them (after the fight)", 1, 1, 1)
+    GameTooltip:Show()
+end
+function E.NewRow(i)
+    local f = E.fr
+    local r = CreateFrame("Button", nil, f, "SecureActionButtonTemplate")
+    r:SetSize(E.W - 8, E.RH)
+    r:SetPoint("TOPLEFT", f, "TOPLEFT", 4, -E.TOP - (i - 1) * (E.RH + E.GAP))
+    r:RegisterForClicks("AnyUp")
+    r:SetAttribute("useOnKeyDown", false)
+    r:SetAttribute("type1", "macro")
+    r:SetAttribute("macrotext1", "")
+    -- your target: a gold edge round it
+    r.sel = r:CreateTexture(nil, "BACKGROUND")
+    r.sel:SetPoint("TOPLEFT", r, "TOPLEFT", -1, 1)
+    r.sel:SetPoint("BOTTOMRIGHT", r, "BOTTOMRIGHT", 1, -1)
+    r.sel:SetColorTexture(1, 0.82, 0, 0.95)
+    r.sel:Hide()
+    r.bg = r:CreateTexture(nil, "BORDER")
+    r.bg:SetAllPoints()
+    r.bg:SetColorTexture(0.05, 0.05, 0.06, 0.85)
+    local hl = r:CreateTexture(nil, "HIGHLIGHT")
+    hl:SetAllPoints()
+    hl:SetColorTexture(1, 1, 1, 0.08)
+    r.icon = r:CreateTexture(nil, "ARTWORK")
+    r.icon:SetSize(E.RH - 2, E.RH - 2)
+    r.icon:SetPoint("LEFT", r, "LEFT", 1, 0)
+    local x, right = E.RH + 1, 22   -- (the bars: from the icon to the count on the right)
+    r.hp = CreateFrame("StatusBar", nil, r)
+    r.hp:SetPoint("TOPLEFT", r, "TOPLEFT", x, -1)
+    r.hp:SetPoint("BOTTOMRIGHT", r, "BOTTOMRIGHT", -right, 5)
+    r.hp:SetStatusBarTexture(E.BAR)
+    r.hp:SetMinMaxValues(0, 1)
+    r.hp:SetValue(1)
+    r.mp = CreateFrame("StatusBar", nil, r)
+    r.mp:SetPoint("TOPLEFT", r.hp, "BOTTOMLEFT", 0, -1)
+    r.mp:SetPoint("BOTTOMRIGHT", r, "BOTTOMRIGHT", -right, 1)
+    r.mp:SetStatusBarTexture(E.BAR)
+    r.mp:SetMinMaxValues(0, 1)
+    r.mp:SetValue(0)
+    local over = CreateFrame("Frame", nil, r)   -- (the words over the bars)
+    over:SetAllPoints(r.hp)
+    over:SetFrameLevel((r.hp:GetFrameLevel() or 1) + 2)
+    r.pct = Text(over, "GameFontHighlightSmall", "RIGHT")
+    r.pct:SetPoint("RIGHT", over, "RIGHT", -3, 0)
+    r.marks = CreateFrame("Frame", nil, over)
+    r.marks:SetSize(28, 12)
+    r.marks:SetPoint("RIGHT", over, "RIGHT", -44, 0)
+    r.flag = r.marks:CreateTexture(nil, "OVERLAY")
+    r.flag:SetSize(13, 13)
+    r.flag:SetPoint("RIGHT", r.marks, "RIGHT", -14, 0)
+    r.flag:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    r.flag:Hide()
+    -- healer: a green + with a black edge (the nameplates' one)
+    r.heal = CreateFrame("Frame", nil, r.marks)
+    r.heal:SetSize(12, 12)
+    r.heal:SetPoint("RIGHT", r.marks, "RIGHT", 0, 0)
+    local function bar(w, h, cr, cg, cb, layer)
+        local t = r.heal:CreateTexture(nil, layer)
+        t:SetColorTexture(cr, cg, cb, 1)
+        t:SetSize(w, h)
+        t:SetPoint("CENTER")
+    end
+    bar(12, 6, 0, 0, 0, "ARTWORK"); bar(6, 12, 0, 0, 0, "ARTWORK")
+    bar(10, 3, 0.2, 1, 0.3, "OVERLAY"); bar(3, 10, 0.2, 1, 0.3, "OVERLAY")
+    r.heal:Hide()
+    r.name = Text(over, "GameFontHighlightSmall")
+    r.name:SetPoint("LEFT", over, "LEFT", 4, 0)
+    r.name:SetPoint("RIGHT", over, "RIGHT", -44, 0)   -- (further left with a mark: E.PaintRow)
+    -- how many of your team have them targeted: a number on red, on the right
+    r.tbox = r:CreateTexture(nil, "ARTWORK")
+    r.tbox:SetSize(right - 4, E.RH - 4)
+    r.tbox:SetPoint("RIGHT", r, "RIGHT", -2, 0)
+    r.tbox:SetColorTexture(0.6, 0.1, 0.08, 0.9)
+    r.tbox:Hide()
+    r.tgt = Text(r, "GameFontHighlightSmall", "CENTER")
+    r.tgt:SetPoint("CENTER", r.tbox, "CENTER", 0, 0)
+    r:SetScript("OnEnter", RowTip)
+    r:SetScript("OnLeave", GameTooltip_Hide)
+    E.rows[i] = r
+    return r
+end
+function E.Build()
+    local f = CreateFrame("Frame", "WatchXBGEnemies", UIParent)
+    E.fr = f
+    f:SetSize(E.W, E.TOP + E.RH + 6)
+    f:SetFrameStrata("MEDIUM")
+    f:SetClampedToScreen(true)
+    f:SetMovable(true)
+    f:SetScale(K.ClampScale(db().bgEnemiesScale))
+    K.LoadPoint(f, "bgEnemiesPoint", { "TOPRIGHT", "TOPRIGHT", -340, -170 })
+    f.wxName = "Enemy team"
+    K.Flat(f)
+    E.Alpha()
+    f.title = Text(f, "GameFontNormalSmall")
+    f.title:SetPoint("TOPLEFT", f, "TOPLEFT", 7, -5)
+    f.count = Text(f, "GameFontHighlightSmall", "RIGHT")
+    f.count:SetPoint("TOPRIGHT", f, "TOPRIGHT", -7, -5)
+    f:RegisterForDrag("LeftButton")
+    if ns.MoveHover then ns.MoveHover(f) end
+    f:SetScript("OnDragStart", function(self) if ns.IsMoving() then self.dragging = true; self:StartMoving() end end)
+    f:SetScript("OnDragStop", function(self)
+        if not self.dragging then return end
+        self.dragging = nil
+        self:StopMovingOrSizing()
+        if ns.Snap then ns.Snap(self) end   -- (lined up with the others, or the grid)
+        K.SavePoint(self, "bgEnemiesPoint")
+    end)
+    f:SetScript("OnMouseWheel", function(self, delta)
+        if not ns.IsMoving() then return end
+        K.Rescale(self, "bgEnemiesScale", delta)
+        K.SavePoint(self, "bgEnemiesPoint")
+        if E.label then E.label:Set(self, Title()) end
+    end)
+    f:EnableMouse(false)
+    f:Hide()
+end
+-- what it lists: the example (unlocked or shown as one, and nobody real), or the other team
+function E.Shown()
+    if (E.test or E.moving) and #E.list == 0 then
+        if not E.sample then
+            E.sample = {}
+            for _, s in ipairs(E.SAMPLE) do
+                E.sample[#E.sample + 1] = { key = s[1]:gsub(" ", "-"), name = s[1], class = s[2], pct = s[3], sample = s }
+            end
+        end
+        return E.sample
+    end
+    return E.list
+end
+-- the rows: one each, in class order (the game's secure buttons: set out of a fight only)
+function E.Layout()
+    local f = E.fr
+    if not f then return end
+    if InCombatLockdown() then E.after = true return end
+    E.after = nil
+    local list = E.Shown()
+    if list == E.list then
+        table.sort(list, function(a, b)
+            local ca, cb = E.CLASS_ORDER[a.class or ""] or 99, E.CLASS_ORDER[b.class or ""] or 99
+            if ca ~= cb then return ca < cb end
+            return a.name < b.name
+        end)
+    end
+    for i, e in ipairs(list) do
+        local r = E.rows[i] or E.NewRow(i)
+        if r.e ~= e then r.e, r.state, r.cls = e, nil, nil end
+        e.row = r
+        local mac = (not e.sample and ns.TargetMacro) and ns.TargetMacro(e.first, e.name, e.key) or ""
+        if r.mac ~= mac then r.mac = mac; r:SetAttribute("macrotext1", mac) end
+        r.bound = (not e.sample) and e.key or nil
+        r:EnableMouse(not E.moving)
+        r:Show()
+    end
+    for i = #list + 1, #E.rows do
+        local r = E.rows[i]
+        if r.e and r.e.row == r then r.e.row = nil end
+        r.e, r.bound = nil, nil
+        r:Hide()
+    end
+    f:SetHeight(E.TOP + math.max(1, #list) * (E.RH + E.GAP) + 4)
+end
+-- what a row shows besides its health: class, name, dead, the marks, the count, your target, dim when out of sight
+function E.PaintRow(r, now)
+    local e = r.e
+    if not e then return end
+    local s = e.sample
+    if not e.class then e.class = E.ClassFor(e) end
+    if r.cls ~= (e.class or "") then
+        r.cls = e.class or ""
+        local cr, cg, cb = K.ClassColor(e.class)
+        r.hp:SetStatusBarColor(cr, cg, cb)
+        E.Icon(r.icon, e.class)
+    end
+    if r.nameT ~= e.name then r.nameT = e.name; r.name:SetText(e.name) end
+    if e.dead and e.backAt and now >= e.backAt then   -- (the wave has been: back, at full health)
+        e.dead, e.backAt = nil, nil
+        r.state = "back"
+        r.hp:SetMinMaxValues(0, 1); r.hp:SetValue(1); r.pct:SetText("")
+        r.name:SetTextColor(1, 1, 1); r.pct:SetTextColor(1, 1, 1)
+    end
+    local dead = e.dead or (s and s.dead)
+    local state = dead and "dead" or (s and "sample") or (r.state == "seen" and "seen") or (r.state == "back" and "back") or "unseen"
+    if state ~= r.state or state == "sample" then
+        r.state = state
+        r.name:SetTextColor(dead and 0.55 or 1, dead and 0.55 or 1, dead and 0.55 or 1)
+        r.pct:SetTextColor(1, dead and 0.3 or 1, dead and 0.25 or 1)
+        if dead then
+            r.hp:SetMinMaxValues(0, 1); r.hp:SetValue(0); r.mp:SetValue(0)
+            r.pct:SetText("DEAD")
+        elseif s then
+            r.hp:SetMinMaxValues(0, 100); r.hp:SetValue(e.pct or 100); r.pct:SetText((e.pct or 100) .. "%")
+            local pc = E.POWER[E.CLASS_POWER[e.class] or 0]
+            r.mp:SetMinMaxValues(0, 100); r.mp:SetValue(e.class == "WARRIOR" and 30 or 80)
+            r.mp:SetStatusBarColor(pc[1], pc[2], pc[3])
+        elseif state == "unseen" then
+            r.hp:SetMinMaxValues(0, 1); r.hp:SetValue(1); r.mp:SetValue(0); r.pct:SetText("")
+        end
+    end
+    local live = s and not s.stale or (e.seen and now - e.seen <= E.STALE)
+    local a = (dead or live) and 1 or 0.55
+    if r.alpha ~= a then r.alpha = a; r:SetAlpha(a) end
+    local heal = s and s.heal or (not s and ns.db and ns.db.plateHealer ~= false and ns.IsHealer and ns.IsHealer(e.key))
+    r.heal:SetShown(heal and not dead and true or false)
+    local flag = s and s.flag or (not s and E.carrier ~= nil and (E.carrier == e.key or E.carrier == e.first))
+    if flag and ns.BG and ns.BG.BANNER then r.flag:SetTexture(ns.BG.BANNER[ns.BG.Mine()]) end
+    r.flag:SetShown(flag and true or false)
+    local room = 44 + ((heal and not dead) and 14 or 0) + (flag and 15 or 0)   -- (the name: up to the marks, or the %)
+    if r.room ~= room then r.room = room; r.name:SetPoint("RIGHT", r.name:GetParent(), "RIGHT", -room, 0) end
+    local tgt = s and s.tgt or e.tgt or 0
+    if r.tgtN ~= tgt then
+        r.tgtN = tgt
+        r.tgt:SetText(tgt > 0 and tostring(tgt) or "")
+        r.tbox:SetShown(tgt > 0)
+    end
+    local mine = s and s.mine or (not s and E.targetKey ~= nil and E.targetKey == e.key)
+    r.sel:SetShown(mine and true or false)
+end
+function E.Paint(now)
+    local f = E.fr
+    if not (f and f:IsShown()) then return end
+    E.carrier = E.CarrierKey()
+    local list, alive = E.Shown(), 0
+    for i, e in ipairs(list) do
+        local r = E.rows[i]
+        if r and r.e == e then E.PaintRow(r, now) end
+        if not (e.dead or (e.sample and e.sample.dead)) then alive = alive + 1 end
+    end
+    for _, r in ipairs(E.rows) do   -- (one that joined in a fight, its row not set yet: the rows still show theirs)
+        if r.e and r.e.row == r and r:IsShown() then E.PaintRow(r, now) end
+    end
+    local fac = ns.BG and ns.BG.Theirs and ns.BG.Theirs() or "Horde"
+    local c = ns.BG and ns.BG.FACTION_RGB and ns.BG.FACTION_RGB[fac] or { 1, 0.3, 0.3 }
+    f.title:SetText(fac)
+    f.title:SetTextColor(c[1], c[2], c[3])
+    f.count:SetText(#list > 0 and (alive .. "/" .. #list) or "Waiting for the scoreboard")
+end
+local ticker
+local function Ticker(on)
+    if on and not ticker then
+        ticker = C_Timer.NewTicker(0.4, function() ns.Safe("battleground enemies", E.Tick) end)
+    elseif not on and ticker then
+        ticker:Cancel()
+        ticker = nil
+    end
+end
+E.Ticking = function() return ticker ~= nil end
+function E.Tick()
+    local now = GetTime()
+    E.Scan(now)
+    -- the scoreboard asked for every 5 seconds while the list is shorter than your team (the start of a game)
+    local mates = tonumber(Plain(GetNumGroupMembers and GetNumGroupMembers())) or 0
+    if #E.list < mates and now - (E.asked or 0) > 5 and RequestBattlefieldScoreData then
+        E.asked = now
+        pcall(RequestBattlefieldScoreData)
+    end
+    E.Paint(now)
+end
+function E.Refresh()
+    if not db() then return end
+    if InCombatLockdown() then E.after = true return end
+    local inBG = E.InBG()
+    if not inBG and #E.list > 0 then E.Reset() end
+    local want = E.On() and (inBG or E.test or E.moving) and true or false
+    if want and not E.fr then E.Build() end
+    if E.fr then
+        if want then E.Layout(); E.fr:Show() else E.fr:Hide() end
+    end
+    Ticker(want and inBG)
+    if want then E.Paint(GetTime()) end
+end
+function E.Test()
+    if InCombatLockdown() then return end
+    E.test = true
+    if E.testTimer then E.testTimer:Cancel() end
+    E.testTimer = C_Timer.NewTimer(30, function() E.test = nil; ns.Safe("battleground enemies", E.Refresh) end)
+    E.Refresh()
+end
+function ns.BGEnemiesMove(on)
+    if on then
+        if not E.On() then return end
+        E.moving = true
+        E.Refresh()
+        local f = E.fr
+        if f then
+            f:EnableMouse(true)
+            f:EnableMouseWheel(true)
+            E.label = E.label or K.MakeLabel("WatchXBGEnemiesLabel")
+            E.label:Set(f, Title())
+        end
+    else
+        E.moving = nil
+        local f = E.fr
+        if f then
+            if f.dragging then f.dragging = nil; f:StopMovingOrSizing() end
+            f:EnableMouse(false)
+            f:EnableMouseWheel(false)
+        end
+        if E.label then E.label:Hide() end
+        E.Refresh()
+    end
+end
+
+-- ---------------------------------------------------------------- the game's scoreboard in class colours
+-- a name as the scoreboard writes it ("First Last", "First-Last", "First - Realm", coloured or not): its class
+function E.ClassByName(text)
+    if type(text) ~= "string" or text == "" or #text > 60 then return nil end
+    local t = text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):gsub("|T.-|t", "")
+    t = t:match("^%s*(.-)%s*$") or ""
+    if t == "" or t:find("%d") then return nil end
+    local key = t:gsub("%s*%-%s*", "-"):gsub("%s+", "-")
+    local first = key:match("^[^%-]+")
+    local S = ns.score or {}
+    local c = (S.names and S.names[key]) or (E.mates and E.mates[key])
+    if c then return c end
+    local r = db() and db().enemies and db().enemies[key]
+    c = r and S.Token and S.Token(r.class)
+    if c then return c end
+    return (S.firsts and first and S.firsts[first]) or (E.mates and first and E.mates[first]) or nil
+end
+-- your group's classes (the game tells those)
+function E.Mates()
+    local m = {}
+    local function add(u)
+        local k, _, first = ns.PlayerKey(u)
+        local c = k and ns.score and ns.score.Token and ns.score.Token(select(2, UnitClass(u)))
+        if c then m[k] = c; m[first] = (m[first] == nil or m[first] == c) and c or false end
+    end
+    add("player")
+    local n = tonumber(Plain(GetNumGroupMembers and GetNumGroupMembers())) or 0
+    local raid = IsInRaid and IsInRaid()
+    for i = 1, n do add((raid and "raid" or "party") .. i) end
+    E.mates = m
+end
+function E.Walk(f, out, depth)
+    if depth > 8 or #out > 3000 then return end
+    for _, r in ipairs({ f:GetRegions() }) do
+        if r.GetObjectType and r:GetObjectType() == "FontString" then out[#out + 1] = r end
+    end
+    for _, c in ipairs({ f:GetChildren() }) do E.Walk(c, out, depth + 1) end
+end
+-- every name on the scoreboard that's open: in its class colour; returns whether one is open
+function E.PaintBoard()
+    local open = false
+    for _, n in ipairs(E.BOARDS) do
+        local f = _G[n]
+        if type(f) == "table" and f.IsShown and f:IsShown() then
+            open = true
+            if E.ColorsOn() then
+                if not E.mates then E.Mates() end
+                local list = {}
+                pcall(E.Walk, f, list, 0)
+                for _, fs in ipairs(list) do
+                    local text = Plain(fs:GetText())
+                    local cls = E.ClassByName(text)
+                    if cls then
+                        local cr, cg, cb = K.ClassColor(cls)
+                        if text:find("|c", 1, true) then   -- (coloured in its text: the text in ours)
+                            local plain = text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
+                            local new = ("|cff%02x%02x%02x"):format(math.floor(cr * 255), math.floor(cg * 255), math.floor(cb * 255)) .. plain .. "|r"
+                            if new ~= text then fs:SetText(new) end
+                        else
+                            fs:SetTextColor(cr, cg, cb)
+                        end
+                    end
+                end
+            end
+        end
+    end
+    return open
+end
+local boardTicker
+function E.BoardTick()
+    if not E.PaintBoard() and boardTicker then boardTicker:Cancel(); boardTicker = nil end
+end
+function E.BoardOpened()
+    E.Mates()
+    E.PaintBoard()
+    if not boardTicker and C_Timer and C_Timer.NewTicker then
+        boardTicker = C_Timer.NewTicker(0.5, function() ns.Safe("scoreboard colours", E.BoardTick) end)
+    end
+end
+E.BoardTicking = function() return boardTicker ~= nil end
+-- (the game's scoreboard frames: hooked once each, when they exist – some load later)
+E.hooked = {}
+function E.HookBoards()
+    for _, n in ipairs(E.BOARDS) do
+        local f = _G[n]
+        if type(f) == "table" and f.HookScript and not E.hooked[n] then
+            E.hooked[n] = true
+            f:HookScript("OnShow", function() ns.Safe("scoreboard colours", E.BoardOpened) end)
+            if f:IsShown() then ns.Safe("scoreboard colours", E.BoardOpened) end
+        end
+    end
+    if not E.hooked.update and type(WorldStateScoreFrame_Update) == "function" and hooksecurefunc then
+        E.hooked.update = true
+        hooksecurefunc("WorldStateScoreFrame_Update", function() ns.Safe("scoreboard colours", E.PaintBoard) end)
+    end
+end
+
+local ev = CreateFrame("Frame")
+for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "ZONE_CHANGED_NEW_AREA", "PLAYER_REGEN_ENABLED", "GROUP_ROSTER_UPDATE",
+    "UPDATE_BATTLEFIELD_SCORE", "ADDON_LOADED", "PLAYER_TARGET_CHANGED" }) do
+    pcall(ev.RegisterEvent, ev, e)
+end
+ev:SetScript("OnEvent", function(_, e)
+    if not db() then return end
+    if e == "PLAYER_ENTERING_WORLD" then   -- (a new place: a new game, its own players)
+        E.Reset()
+        E.mates = nil
+        ns.Safe("scoreboard colours", E.HookBoards)
+        ns.Safe("battleground enemies", E.Refresh)
+    elseif e == "ADDON_LOADED" then
+        ns.Safe("scoreboard colours", E.HookBoards)
+    elseif e == "UPDATE_BATTLEFIELD_SCORE" then   -- (after the game's own: its names drawn, ours on them)
+        ns.Safe("scoreboard colours", E.PaintBoard)
+    elseif e == "PLAYER_TARGET_CHANGED" then
+        if E.fr and E.fr:IsShown() and E.InBG() then
+            E.targetKey = Plain(UnitExists("target")) and (ns.PlayerKey("target")) or nil
+            ns.Safe("battleground enemies", E.Paint, GetTime())
+        end
+    elseif e == "GROUP_ROSTER_UPDATE" then
+        E.mates = nil
+        if E.after or not (E.fr and E.fr:IsShown()) then ns.Safe("battleground enemies", E.Refresh) end
+    elseif e == "PLAYER_REGEN_ENABLED" then
+        if E.after then ns.Safe("battleground enemies", E.Refresh) end
+    else
+        ns.Safe("battleground enemies", E.Refresh)
+    end
+end)

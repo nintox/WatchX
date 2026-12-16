@@ -1241,20 +1241,22 @@ function ns.score.Read()
     local S = ns.score
     local n = Plain(GetNumBattlefieldScores and GetNumBattlefieldScores())
     if type(n) ~= "number" or n <= 0 then return end
-    local new = false
+    local new, rows = false, {}
     for i = 1, n do
-        local name, token, dmg, heal
+        local name, token, dmg, heal, fac
         if C_PvP and C_PvP.GetScoreInfo then
             local ok, sc = pcall(C_PvP.GetScoreInfo, i)
             if ok and type(sc) == "table" then
                 name, token = Plain(sc.name), S.Token(sc.classToken)
                 dmg, heal = tonumber(Plain(sc.damageDone)), tonumber(Plain(sc.healingDone))
+                fac = tonumber(Plain(sc.faction))
             end
         end
         if not (type(name) == "string" and token) and GetBattlefieldScore then
             local r = { pcall(GetBattlefieldScore, i) }   -- (its order differs by client: the class is the one that's a class)
             if r[1] then
-                name = Plain(r[2])
+                name = Plain(r[2]) or name
+                fac = fac or tonumber(Plain(r[7]))   -- (the team, 0 Horde and 1 Alliance: 6th in every client)
                 for j = 3, #r do
                     if not token then
                         token = S.Token(r[j])   -- (damage and healing right after it, in every client)
@@ -1262,6 +1264,9 @@ function ns.score.Read()
                     end
                 end
             end
+        end
+        if type(name) == "string" and name ~= "" then   -- (each one and their team: the battleground's enemy list)
+            rows[#rows + 1] = { key = (name:gsub("%s+", "-")), name = name, token = token, fac = (fac == 0 or fac == 1) and fac or nil }
         end
         if type(name) == "string" and name ~= "" and token then
             local key = name:gsub("%s+", "-")
@@ -1272,6 +1277,8 @@ function ns.score.Read()
             S.Role(key, token, dmg, heal)
         end
     end
+    S.rows = rows
+    if ns.BGE and ns.BGE.FromScore then ns.Safe("battleground enemies", ns.BGE.FromScore) end
     if new and ns.PlatesSoon then ns.PlatesSoon() end   -- (the class icons on their nameplates)
     local any = false   -- the ones in the list without a class: theirs now
     for key, e in pairs(ns.nearby) do
@@ -1301,6 +1308,9 @@ function ns.ClassOf(unit, key, first)
     end
     c = (key and S.names[key]) or (first and S.firsts[first])
     if c then return c end
+    local r = key and db and db.enemies and db.enemies[key]   -- (one met before, where the game told it)
+    c = r and S.Token(r.class)
+    if c then return c end
     local now = GetTime()   -- in a battleground: the scoreboard asked for (its answer: UPDATE_BATTLEFIELD_SCORE)
     if RequestBattlefieldScoreData and now - S.at > 15 then
         local _, kind = IsInInstance()
@@ -1327,7 +1337,7 @@ function ns.score.Watch()
 end
 ns.score.f:SetScript("OnEvent", function(_, event)
     if event == "PLAYER_ENTERING_WORLD" then   -- (a new place: new players)
-        ns.score.names, ns.score.firsts, ns.score.at = {}, {}, 0
+        ns.score.names, ns.score.firsts, ns.score.at, ns.score.rows = {}, {}, 0, {}
         ns.Safe("scoreboard", ns.score.Watch)
         return
     end
@@ -6992,6 +7002,8 @@ local function OnSlash(input)
         if ns.BGTest then ns.Safe("battlegrounds", ns.BGTest) end
         if ns.RezTest then ns.Safe("resurrection timer", ns.RezTest) end
         if ns.QueueTest then ns.Safe("invite timer", ns.QueueTest) end
+    elseif (cmd == "queue" or cmd == "q") and (rest or ""):lower() == "check" then
+        if ns.QueueCheck then ns.Safe("queue check", ns.QueueCheck) end
     elseif cmd == "queue" or cmd == "invite" or cmd == "q" then
         if ns.QueueTest then ns.Safe("invite timer", ns.QueueTest) end
     elseif cmd == "new" or cmd == "news" or cmd == "whatsnew" or cmd == "changes" then
@@ -7128,7 +7140,7 @@ local function OnSlash(input)
         Print("Type /wx for the settings, /wx setup for the setup guide, /wx new for what's new, /wx help for how alerts work "
             .. "and /wx find <words> to search the settings.")
         Print("More commands, each typed after /wx:")
-        Print("  PvP: enemies [on/off/test], cards, standings, me, kos [send], death, wanted [name: reward], avoid [name: note], good [name: note], plan, games, bg, rez, queue, stance, plates test, plates check, cds [on/off], potions.")
+        Print("  PvP: enemies [on/off/test], cards, standings, me, kos [send], death, wanted [name: reward], avoid [name: note], good [name: note], plan, games, bg, rez, queue, queue check, stance, plates test, plates check, cds [on/off], potions.")
         Print("  Bars: res, cast, swing, shield [why], range [demo/attach/free], hp, procs, pulse, dispel, kb, flow [on/off/test/why], gear, font, size <percent>.")
         Print("  Leveling: xp, buffs [name/test], rebuff, spells.")
         Print("  Map & guild: guild [on/off/show/hide], online, ports [macro], sell [on/off/log/test], liminal [town/map], scroll.")

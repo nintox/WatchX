@@ -9,6 +9,18 @@ local CloseX, FlatButton, IC_PATH, TH, Window = K.CloseX, K.Button, K.IC_PATH, K
 local db = function() return ns.db end
 
 local NEWS = {   -- newest first
+    { v = "2.52.17", items = {
+        { "Battlegrounds: the enemy team", "A list of everyone on the other team, as long as their team is. Each row has the class icon, a bar in the class colour with their health and a thin mana bar under it, the green + on healers, the flag on its carrier and DEAD. A red number says how many of your team have them targeted, and your own target has a gold edge. Click a name to target them, in a fight too. Health shows while anyone in your team can see them, and a row dims when no one has for a while.",
+          "Interface\\Icons\\INV_BannerPVP_01", function() if ns.BGTest then ns.BGTest() end end },
+        { "Class colours on the scoreboard", "Each name on the game's battleground scoreboard is in its class colour now, so you see at a glance what they are.",
+          "Interface\\Icons\\INV_Misc_Note_01", function() if ns.OpenWindow then ns.OpenWindow("bg") end end },
+        { "Flag carriers by the game's flags", "In Warsong Gulch the carriers' names sit right on the left of the game's own flags at the top of the screen, the Alliance's on top as there. Click a name to target them. Once you move them they stay where you put them. Right-click them while unlocked to put them back by the flags.",
+          "Interface\\Icons\\INV_BannerPVP_02", function() if ns.BGTest then ns.BGTest() end end },
+        { "Check the pop with your guild", "The game gives no number for a battleground game. Groups that pop into the same game get their invite in the same second, so when your queue pops, WatchX tells guildmates who run it and shows under the invite who popped with you. Green means the same pop, orange means another game. /wx queue check says all the game tells about your queue.",
+          "Interface\\Icons\\INV_Misc_GroupNeedMore", function() if ns.QueueTest then ns.QueueTest() end end },
+        { "Unlock bars: one group at a time", "Where many bars lie on top of each other, pick a group under Show on the Lock bar, like Battlegrounds. Its bars stay bright and the rest fade out and let the mouse through. Lock shows them all again.",
+          "Interface\\Icons\\INV_Misc_Key_03", function() if ns.StartMove then ns.StartMove() end end },
+    } },
     { v = "2.52.16", items = {
         { "Nameplates in battlegrounds", "The game hides enemies' class in a battleground, so their nameplates got no class icon there. Now the class comes from the scoreboard, like the Enemies list's. Healers get the green + from it too, once their healing is clearly more than their damage. If one still has none, target them and type /wx plates check to see what the game hides.",
           "Interface\\Icons\\INV_BannerPVP_01", function() if ns.OpenWindow then ns.OpenWindow("plates") end end },

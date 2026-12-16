@@ -2153,8 +2153,8 @@ do
           tip = "Kill on sight and WANTED bounties, shared with your guild and friends" },
         { "planner", "PvP planner", icon = "INV_Misc_Note_01", tip = "Your PvP rank gear, what it costs and how many battlegrounds are left" },
         { "avoid", "Avoid & Good", icon = "Ability_Rogue_Sprint", tip = "Players you don't want to group with, and the ones you'd gladly play with again" },
-        { "bg", "Battlegrounds", icon = "INV_BannerPVP_02", on = function() return D().bgAbCalls ~= false or D().bgWsgCalls ~= false or D().bgCarriers ~= false or D().rezTimer ~= false or D().bgInvite ~= false end,
-          tip = "The invite, call-outs for your team, who carries the flags and the resurrection timer" },
+        { "bg", "Battlegrounds", icon = "INV_BannerPVP_02", on = function() return D().bgAbCalls ~= false or D().bgWsgCalls ~= false or D().bgCarriers ~= false or D().rezTimer ~= false or D().bgInvite ~= false or D().bgEnemies ~= false end,
+          tip = "The invite, the enemy team, call-outs for your team, who carries the flags and the resurrection timer" },
         { group = "YOUR BARS" },
         { "resources", "Health & power", icon = "INV_Potion_51", on = function() return D().resBar == true end,
           tip = "Your health and mana mid-screen, with regen ticks, the 5-second rule and spell costs" },
@@ -2198,6 +2198,7 @@ do
         { "whispers", "Chat", icon = "INV_Letter_15", on = function() return D().whispersOn ~= false end,
           tip = "Your whispers, guild chat and friends in one window" },
     }
+    function ns.PageTitle(key) for _, e in ipairs(NAV) do if e[1] == key then return e[2] end end end
     -- the dots, as things are now (the window opened, a page shown, any switch clicked)
     function ns.PaintNav()
         if not (win and win.navButtons) then return end
@@ -6889,10 +6890,22 @@ function ns.BuildNearbySettings()
     y = y - rowH
 
     -- ===== Battlegrounds: the invite (Queue.lua), call-outs and the flags (BG.lua), the resurrection timer (Rez.lua)
-    NewSub("bg", "WatchXBGOptions", "Battlegrounds", "The invite, call-outs, the flags, who wins and the spirit healer's waves")
+    NewSub("bg", "WatchXBGOptions", "Battlegrounds", "The invite, the enemy team, call-outs, the flags, who wins and the spirit healer's waves")
     heading("THE QUEUE")
     check("Invite timer", "How long you have left to enter, right under the battleground's invite",
         function() return db().bgInvite ~= false end, function(v) db().bgInvite = v; if ns.Queue then ns.Queue.Check() end end)
+    check("Check the pop with your guild", "Shows under the invite who in your guild popped with you",
+        function() return db().bgQueueSync ~= false end, function(v) db().bgQueueSync = v end)
+    note("The game gives no number for a game. Groups that pop into the same game get their invite in the same second, "
+        .. "so WatchX compares that with guildmates who run it. /wx queue check says all the game tells about your queue.")
+    y = y - 22
+    heading("THE ENEMY TEAM")
+    check("Enemy team list", "Everyone on their team with health, healers and how many of yours target them",
+        function() return db().bgEnemies ~= false end, function(v) db().bgEnemies = v; if ns.BGE then ns.BGE.Refresh() end end)
+    check("Class colours on the scoreboard", "Each name on the game's scoreboard in its class colour",
+        function() return db().bgScoreColors ~= false end, function(v) db().bgScoreColors = v; if ns.BGE then ns.BGE.PaintBoard() end end)
+    note("Click a name in the list to target them, in a fight too. Health shows while anyone in your team can see them.")
+    y = y - 22
     heading("CALL-OUTS")
     check("Arathi Basin call-outs", "A row for each base with 1, 2-3, BIG and SAFE, coloured by how bad it is",
         function() return db().bgAbCalls ~= false end, function(v) db().bgAbCalls = v; if ns.BG then ns.BG.Refresh() end end)
@@ -7562,8 +7575,18 @@ local function LockBar()
             "|cffaaaaaaBars in a column down the middle go exactly to the middle. Bars off to the side keep their place beside them.|r")
     end)
     f.center:SetScript("OnLeave", function() GameTooltip:Hide() end)
-    -- (wide enough for its words and the three buttons: the words in Inter run longer than in the game's font)
-    f:SetWidth(math.max(770, math.ceil(tonumber(text:GetStringWidth()) or 0) + 12 + 316 + 14))
+    -- one group at a time: where many bars lie on top of each other, the one you want is easy to grab
+    f.show = FlatButton(f, "", 170, 22)
+    f.show:SetPoint("RIGHT", f.center, "LEFT", -6, 0)
+    ns.PickButton(f.show, "Show while unlocked", function() return ns.MoveLayers() end, ns.MoveLayer, function(v) ns.SetMoveLayer(v) end)
+    f.show:SetWidth(170)
+    f.show:SetScript("OnEnter", function(self)
+        Tip(self, "Show one group", "Only the bars of one part of WatchX stay bright and can be grabbed. The rest fade out.",
+            "|cffaaaaaaHandy where many bars lie on top of each other. Lock shows them all again.|r")
+    end)
+    f.show:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    -- (wide enough for its words and the four buttons: the words in Inter run longer than in the game's font)
+    f:SetWidth(math.max(940, math.ceil(tonumber(text:GetStringWidth()) or 0) + 12 + 492 + 14))
     f:Hide()
     lockBar = f
     return f
@@ -7619,6 +7642,7 @@ function ns.StartMove(keepWindow)
     if ns.KBMove then ns.KBMove(true) end
     if ns.RezMove then ns.RezMove(true) end
     if ns.QueueMove then ns.QueueMove(true) end
+    if ns.BGEnemiesMove then ns.BGEnemiesMove(true) end
     if ns.BGMove then ns.BGMove(true) end
     if ns.DispelMove then ns.DispelMove(true) end
     if ns.PlanMove then ns.PlanMove(true) end
@@ -7633,6 +7657,7 @@ end
 
 function ns.StopMove(why)
     if not moving then return end
+    if ns.SetMoveLayer then ns.SetMoveLayer("all") end   -- (all of them back, before each sets its own look)
     moving = false
     if ns.WindowAside then ns.WindowAside(false) end
     ns.MoveHoversOff()
@@ -7669,6 +7694,7 @@ function ns.StopMove(why)
     if ns.KBMove then ns.KBMove(false) end
     if ns.RezMove then ns.RezMove(false) end
     if ns.QueueMove then ns.QueueMove(false) end
+    if ns.BGEnemiesMove then ns.BGEnemiesMove(false) end
     if ns.BGMove then ns.BGMove(false) end
     if ns.DispelMove then ns.DispelMove(false) end
     if ns.PlanMove then ns.PlanMove(false) end
@@ -9271,7 +9297,7 @@ local SNAP_NAMES = { "WatchXMini", "WatchXNearby", "WatchXStealthToast", "WatchX
     "WatchXKillingBlow", "WatchXProc", "WatchXProc2", "WatchXProc3", "WatchXRebuff", "WatchXDispels", "WatchXPlanBar", "WatchXResources", "WatchXSell",
     "WatchXFlowIn", "WatchXFlowOut", "WatchXFlowNote", "WatchXDruidMana", "WatchXEnemyCds", "WatchXGearBar", "WatchXGearTrinkets", "WatchXGearAll", "WatchXGearSetBar",
     "WatchXWhisperNote", "WatchXChatButton", "WatchXRezTimer",
-    "WatchXABCalls", "WatchXWSGCalls", "WatchXWSGFlags", "WatchXBGWin", "WatchXBGInvite" }
+    "WatchXABCalls", "WatchXWSGCalls", "WatchXWSGFlags", "WatchXBGWin", "WatchXBGInvite", "WatchXBGEnemies" }
 function ns.SnapAdd(f) ns.snapFrames = ns.snapFrames or {}; ns.snapFrames[#ns.snapFrames + 1] = f end
 function ns.Snap(f)
     local l, t, r, b = Rect(f)
@@ -9402,9 +9428,17 @@ do
         WatchXKillingBlow = { "Killing blow", "flow", Off("kbSplash") },
         WatchXRezTimer = { "Resurrection timer", "bg", Off("rezTimer", function() if ns.Rez then ns.Rez.Check() end end) },
         WatchXBGInvite = { "Invite timer", "bg", Off("bgInvite", function() if ns.Queue then ns.Queue.Check() end end) },
+        WatchXBGEnemies = { "Enemy team", "bg", Off("bgEnemies", function() if ns.BGE then ns.BGE.Refresh() end end) },
         WatchXABCalls = { "Arathi Basin call-outs", "bg", Off("bgAbCalls", function() if ns.BG then ns.BG.Refresh() end end) },
         WatchXWSGCalls = { "Warsong Gulch call-outs", "bg", Off("bgWsgCalls", function() if ns.BG then ns.BG.Refresh() end end) },
-        WatchXWSGFlags = { "Flag carriers", "bg", Off("bgCarriers", function() if ns.BG then ns.BG.Refresh() end end) },
+        WatchXWSGFlags = { "Flag carriers", "bg", Off("bgCarriers", function() if ns.BG then ns.BG.Refresh() end end),
+            extra = { "Back by the game's flags  |cffa0a0a0(in Warsong Gulch)|r", function()
+                db().bgFlagsPoint = nil
+                if ns.BG and ns.BG.flags then
+                    LoadPoint(ns.BG.flags, "bgFlagsPoint", { "TOP", "TOP", 0, -110 })   -- (out of Warsong Gulch: its first place)
+                    ns.BG.PlaceFlags()
+                end
+            end } },
         WatchXBGWin = { "Win timer", "bg", Off("bgWinTimer", function() if ns.BG then ns.BG.Refresh() end end) },
         WatchXSell = { "Portal seller", "sell", Off("sellOn", function() if ns.Sell then ns.Sell.SetSelling(false, true) end end) },
         WatchXProc = { "Class procs", "procs", Off("procs") },
@@ -9484,6 +9518,87 @@ do
         local m = f and f.GetName and MENUS[f:GetName() or ""]
         if m then ns.OpenWindow(m[2]) end
     end
+    -- Unlocked, one group at a time (Show on the Lock bar): the bars of the other parts of WatchX fade right down and
+    -- let the mouse through. The groups are the settings pages the bars belong to. A light ticker while one group shows
+    -- (some bars set their own look again as they refresh); all of them back on Lock.
+    local OWN_GROUP = { WatchXSwing = "swing", WatchXCastBar = "castbar", WatchXMini = "alerts" }
+    local layer, layerTicker, faded = "all", nil, {}
+    local FADED = 0.12
+    function ns.MoveGroupOf(f)
+        local n = f and f.GetName and f:GetName() or ""
+        if MENUS[n] then return MENUS[n][2] end
+        if OWN_GROUP[n] then return OWN_GROUP[n] end
+        if n:find("^WatchXRebuff") then return "rebuff" end
+        return nil
+    end
+    -- every bar that can be moved and is up now
+    function ns.MoveFrames()
+        local out, seen = {}, {}
+        local list = { mini, nb, toast, alertSpot, ns.levelFrame }
+        for _, n in ipairs(SNAP_NAMES) do list[#list + 1] = _G[n] end
+        for _, o in ipairs(ns.snapFrames or {}) do list[#list + 1] = o end
+        for _, o in ipairs(list) do
+            if o and not seen[o] and o.IsShown and o:IsShown() and ns.MoveGroupOf(o) then seen[o] = true; out[#out + 1] = o end
+        end
+        return out
+    end
+    function ns.MoveLayer() return layer end
+    -- the choices: all of them, then each group with bars up now (how many)
+    function ns.MoveLayers()
+        local n, keys = {}, {}
+        for _, f in ipairs(ns.MoveFrames()) do
+            local g = ns.MoveGroupOf(f)
+            if not n[g] then n[g] = 0; keys[#keys + 1] = g end
+            n[g] = n[g] + 1
+        end
+        local function title(g) return (ns.PageTitle and ns.PageTitle(g)) or g end
+        table.sort(keys, function(a, b) return title(a) < title(b) end)
+        local opts = { { "all", "Everything" } }
+        for _, g in ipairs(keys) do opts[#opts + 1] = { g, title(g), n[g] .. (n[g] == 1 and " bar" or " bars") } end
+        if layer ~= "all" and not n[layer] then opts[#opts + 1] = { layer, title(layer) } end
+        return opts
+    end
+    local function Restore(f)
+        local st = faded[f]
+        if not st then return end
+        faded[f] = nil
+        f:SetAlpha(st.a or 1)
+        if st.m ~= nil then f:EnableMouse(st.m) end
+        if st.w ~= nil and f.EnableMouseWheel then f:EnableMouseWheel(st.w) end
+    end
+    function ns.ApplyMoveLayer()
+        for _, f in ipairs(ns.MoveFrames()) do
+            if layer ~= "all" and ns.MoveGroupOf(f) ~= layer then
+                if not faded[f] then
+                    faded[f] = { a = f:GetAlpha(), m = f.IsMouseEnabled and f:IsMouseEnabled(),
+                        w = f.IsMouseWheelEnabled and f:IsMouseWheelEnabled() }
+                end
+                if f:GetAlpha() ~= FADED then f:SetAlpha(FADED) end
+                f:EnableMouse(false)
+                if f.EnableMouseWheel then f:EnableMouseWheel(false) end
+            else
+                Restore(f)
+            end
+        end
+        for f in pairs(faded) do if not (f:IsShown() and layer ~= "all") then Restore(f) end end
+        local on = ns.LabelsOn()   -- (their names over them, when shown: faded with them)
+        for _, l in ipairs(ns.moveLabels) do
+            local _, rel = l:GetPoint()
+            l:SetAlpha(on and ((rel and faded[rel]) and FADED or 1) or 0)
+        end
+        if lockBar and lockBar.show and lockBar.show.Paint then lockBar.show.Paint() end
+    end
+    function ns.SetMoveLayer(v)
+        layer = v or "all"
+        ns.ApplyMoveLayer()
+        if layer ~= "all" and not layerTicker and C_Timer and C_Timer.NewTicker then
+            layerTicker = C_Timer.NewTicker(0.3, function() ns.Safe("unlock groups", ns.ApplyMoveLayer) end)
+        elseif layer == "all" and layerTicker then
+            layerTicker:Cancel()
+            layerTicker = nil
+        end
+    end
+    ns.MoveLayerTicking = function() return layerTicker ~= nil end
     function ns.HookMoveMenus()
         for name in pairs(MENUS) do
             local f = _G[name]

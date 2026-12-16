@@ -117,7 +117,7 @@ ex('NS.StopMove(); tick(0.2)')
 check(not shown(), "locked again: gone")
 
 ui = open(ROOT + "UI.lua", encoding="utf-8").read()
-check('"WatchXBGWin", "WatchXBGInvite" }' in ui and 'WatchXBGInvite = { "Invite timer", "bg"' in ui and "ns.QueueMove(true)" in ui and "ns.QueueMove(false)" in ui,
+check('"WatchXBGWin", "WatchXBGInvite"' in ui and 'WatchXBGInvite = { "Invite timer", "bg"' in ui and "ns.QueueMove(true)" in ui and "ns.QueueMove(false)" in ui,
       "in Unlock: snaps with the others, its right-click menu")
 check('check("Invite timer", "How long you have left to enter, right under the battleground\'s invite"' in ui and 'heading("THE QUEUE")' in ui,
       "its switch in Settings > Battlegrounds")

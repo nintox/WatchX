@@ -60,11 +60,14 @@ Type `/wx` to open it.
 - **Resurrection timer**. In a battleground, a small icon counts down to the spirit healer's next wave, when you and the
   enemies come back.
 - **Invite timer**. When your battleground queue pops, a bar right under the invite shows how long you have left to
-  enter (`/wx queue`).
+  enter (`/wx queue`). Under it, who in your guild popped with you: groups in the same game get their invite in the
+  same second (`/wx queue check`).
+- **Enemy team**. In a battleground, everyone on the other team with class colours, health, healers, the flag carrier
+  and how many of your team target each one. Click a name to target them. The scoreboard shows names in class colour.
 - **Battleground call-outs**. In Arathi Basin a row for each base with 1, 2-3, BIG and SAFE in the colour of how bad it
   is, in Warsong Gulch where the enemy flag carrier is. One click tells your team in battleground chat.
-- **Flag carriers**. In Warsong Gulch, who carries each flag (click a name to target them) and when a dropped flag is
-  back.
+- **Flag carriers**. In Warsong Gulch, who carries each flag, right on the left of the game's own flags (click a name
+  to target them), and when a dropped flag is back.
 - **Win timer**. In Arathi Basin, who wins and when at the pace the points come in, and the score it ends at.
   Shift-click it to tell your team, and it lights up at the times you pick (10 and 5 minutes left …). One
   setting makes all the battleground bars' background see-through, their buttons and text stay solid.
@@ -154,7 +157,8 @@ Type `/wx` to open it.
   off, so you only get what you tick.
 - **Settings**. One window with a search box (`/wx`, `/wx find <words>`).
 - **Unlock bars**. Drag anything, size it with the wheel, and it lines up with the rest. On another screen, each frame
-  stays by its own edge, corner or the middle. The Lock bar at the top drags out of the way too.
+  stays by its own edge, corner or the middle. The Lock bar at the top drags out of the way too, and its Show list
+  brings one group of bars to the front where many overlap.
 - **Looks**. Gold or silver on black, blue on blue-grey, or Dark with the whole game dark too. It's silver by itself
   when another addon gives the game the classic look.
 - **Profiles**. One for each character. Copy one, share one or start from scratch.

@@ -4,6 +4,11 @@
 -- them. Two invites at once: the one that runs out first. Under the invite while it shows (the game's StaticPopup,
 -- or its newer ready dialog); hidden with its Hide button, the bar stays at a place of its own (Unlock bars moves it).
 -- A light ticker only while an invite is open.
+-- The pop, checked with your guild: the game gives no number for a game (not to addons, not on the screen), but groups
+-- that pop into the same game get their invite in the same second, with the same time left to enter. So when your
+-- queue pops, WatchX tells guildmates who run it (a hidden addon message: the battleground and the seconds left), and
+-- they tell you theirs. Under the bar: who popped with you (green), or who popped a little before or after you
+-- (orange, another game). /wx queue check says all the game tells about your queues.
 
 local _, ns = ...
 local K = ns.Kit
@@ -15,6 +20,9 @@ Q.TEST = { name = "Arathi Basin", left = 40, total = 90 }
 
 local fr, label, ticker
 Q.ends, Q.total = {}, {}
+Q.PREFIX, Q.SAME, Q.HEARD = "WatchXQ", 2, 120   -- (the message's prefix; within 2 s: the same pop; heard: kept 2 minutes)
+Q.guild, Q.told = {}, {}
+Q.TEST_MATES = { "Kari", "Ola" }
 function Q.On() return db() and db().bgInvite ~= false end
 function Q.Alpha() if fr and ns.PanelAlpha then ns.PanelAlpha(fr, ns.BGAlpha and ns.BGAlpha() or 1) end end   -- (the battleground bars' background)
 local function Num(v) return tonumber(ns.Plain and ns.Plain(v) or v) end
@@ -39,13 +47,14 @@ function Q.Invite(now)
                 local shown = Q.ends[i] and (Q.ends[i] - now)
                 if not shown or shown < 0 or math.abs(shown - t) > 1.05 then Q.ends[i] = now + t end
                 Q.total[i] = math.max(Q.total[i] or 0, t)
+                if not Q.told[i] then Q.told[i] = true; Q.Tell(ns.Plain and ns.Plain(name) or name, t) end
                 local left = math.max(0, Q.ends[i] - now)
                 if not best or left < best.left then
                     best = { i = i, name = ns.Plain and ns.Plain(name) or name, left = left, total = Q.total[i] }
                 end
             end
         else
-            Q.ends[i], Q.total[i] = nil, nil
+            Q.ends[i], Q.total[i], Q.told[i] = nil, nil, nil
         end
     end
     return best, open
@@ -116,6 +125,21 @@ local function Build()
         K.SavePoint(self, "bgInvitePoint")
         if label then label:Set(self, Title()) end
     end)
+    -- who popped with you: a line of its own under the bar
+    fr.sync = CreateFrame("Frame", nil, fr)
+    fr.sync:SetPoint("TOPLEFT", fr, "BOTTOMLEFT", 0, -2)
+    fr.sync:SetPoint("TOPRIGHT", fr, "BOTTOMRIGHT", 0, -2)
+    fr.sync:SetHeight(20)
+    K.Flat(fr.sync)
+    if ns.PanelAlpha then ns.PanelAlpha(fr.sync, ns.BGAlpha and ns.BGAlpha() or 1) end
+    fr.sync.text = fr.sync:CreateFontString(nil, "OVERLAY")
+    fr.sync.text:SetFontObject(ns.FontObj and ns.FontObj("GameFontHighlightSmall") or "GameFontHighlightSmall")
+    fr.sync.text.wxFont = true
+    fr.sync.text:SetWordWrap(false)
+    fr.sync.text:SetPoint("LEFT", fr.sync, "LEFT", 8, 0)
+    fr.sync.text:SetPoint("RIGHT", fr.sync, "RIGHT", -8, 0)
+    fr.sync.text:SetJustifyH("LEFT")
+    fr.sync:Hide()
     fr:EnableMouse(false)   -- (never in the way of the invite's buttons)
     fr:Hide()
 end
@@ -151,6 +175,9 @@ local function Paint(inv, popup)
     fr.line:SetWidth(math.max(1, full * part))
     fr.line:SetVertexColor(r, g, b)
     fr.line:SetShown(part > 0)
+    local sync = Q.SyncLine(inv, GetTime())
+    if sync then fr.sync.text:SetText(sync) end
+    fr.sync:SetShown(sync ~= nil)
     fr.wxLeft, fr.wxName2 = math.ceil(left - 0.05), inv.name
     if not fr:IsShown() then fr:Show() end
 end
@@ -165,7 +192,7 @@ function Q.Tick()
     if Q.testEnd then
         local left = Q.testEnd - now
         if left > 0 then
-            Paint({ name = Q.TEST.name, left = left + Q.TEST.left - 30, total = Q.TEST.total }, nil)
+            Paint({ name = Q.TEST.name, left = left + Q.TEST.left - 30, total = Q.TEST.total, test = true }, nil)
             return
         end
         Q.testEnd = nil
@@ -217,7 +244,7 @@ function ns.QueueMove(on)
         if not fr then Build() end
         Q.testEnd = nil
         fr.moving = true
-        Paint({ name = Q.TEST.name, left = 75, total = Q.TEST.total }, nil)
+        Paint({ name = Q.TEST.name, left = 75, total = Q.TEST.total, test = true }, nil)
         fr:EnableMouse(true)
         fr:EnableMouseWheel(true)
         label = label or K.MakeLabel("WatchXBGInviteLabel")
@@ -233,11 +260,92 @@ function ns.QueueMove(on)
     end
 end
 
+-- ---------------------------------------------------------------- the pop, checked with your guild
+function Q.SyncOn() return db() and db().bgQueueSync ~= false end
+local function Plain(v) if ns.Plain then return ns.Plain(v) end return v end
+-- your pop to your guild: the battleground and the seconds left to enter
+function Q.Tell(map, left)
+    if not (Q.SyncOn() and C_ChatInfo and C_ChatInfo.SendAddonMessage) then return end
+    if Plain(IsInGuild and IsInGuild()) ~= true then return end
+    local text = ("POP;%s;%.1f"):format((tostring(map or "?"):gsub("[;|]", "")), tonumber(left) or 0)
+    Q.sent, Q.sentAt = text, GetTime()
+    pcall(C_ChatInfo.SendAddonMessage, Q.PREFIX, text, "GUILD")
+end
+-- a guildmate's pop (not your own, come back)
+function Q.Heard(text, sender)
+    text, sender = Plain(text), Plain(sender)
+    if type(text) ~= "string" or type(sender) ~= "string" or sender == "" then return end
+    local map, left = text:match("^POP;([^;]*);([%d%.]+)$")
+    left = tonumber(left)
+    if not (map and left) then return end
+    local now = GetTime()
+    local _, _, me = ns.PlayerKey("player")
+    local first = sender:match("^[^%-%s]+") or sender
+    if text == Q.sent and now - (Q.sentAt or -99) < 5 and first == me then return end
+    Q.guild[sender] = { map = map, ends = now + left, at = now, short = first }
+    if fr and fr:IsShown() then Q.Tick() end
+end
+local function Names(list)
+    if #list <= 3 then
+        if #list == 1 then return list[1] end
+        return table.concat(list, ", ", 1, #list - 1) .. " and " .. list[#list]
+    end
+    return table.concat(list, ", ", 1, 3) .. " and " .. (#list - 3) .. " more"
+end
+-- the line under the bar: who popped with you (the same second, the same battleground), or the nearest who didn't
+function Q.SyncLine(inv, now)
+    if not Q.SyncOn() then return nil end
+    if inv.test then return "|cff40ff40Same pop as " .. Names(Q.TEST_MATES) .. "|r" end
+    local mine = inv.i and Q.ends[inv.i]
+    if not mine then return nil end
+    local same, other = {}, {}
+    for _, g in pairs(Q.guild) do
+        if now - g.at < Q.HEARD and g.map == tostring(inv.name or "?") then
+            local d = g.ends - mine
+            if math.abs(d) <= Q.SAME then same[#same + 1] = g.short else other[#other + 1] = { g.short, d } end
+        end
+    end
+    if #same > 0 then table.sort(same) return "|cff40ff40Same pop as " .. Names(same) .. "|r" end
+    if #other == 0 then return nil end
+    table.sort(other, function(a, b) return math.abs(a[2]) < math.abs(b[2]) end)
+    local o = other[1]
+    return ("|cffffa040%s popped %ds %s you, another game|r"):format(o[1], math.floor(math.abs(o[2]) + 0.5), o[2] < 0 and "before" or "after")
+end
+-- /wx queue check: all the game tells about your queues (a number for the game, if it has one anywhere)
+function ns.QueueCheck()
+    local n = tonumber(GetMaxBattlefieldID and GetMaxBattlefieldID()) or MAX_BATTLEFIELD_QUEUES or 3
+    local any = false
+    for i = 1, n do
+        local r = { pcall(GetBattlefieldStatus, i) }
+        if r[1] and Plain(r[2]) and Plain(r[2]) ~= "none" then
+            any = true
+            local parts = {}
+            for j = 2, #r do
+                local v = r[j]
+                if v ~= nil and Plain(v) == nil then parts[#parts + 1] = "hidden" else parts[#parts + 1] = tostring(v) end
+            end
+            ns.Print("Queue " .. i .. " says " .. table.concat(parts, ", ") .. ".")
+        end
+    end
+    if not any then ns.Print("You're in no queue now. Queue up, then type /wx queue check again.") end
+    local now, heard = GetTime(), {}
+    for who, g in pairs(Q.guild) do
+        if now - g.at < 600 then heard[#heard + 1] = g.short .. " (" .. g.map .. ", " .. math.floor(now - g.at) .. "s ago)" end
+    end
+    if #heard > 0 then ns.Print("Pops heard from your guild: " .. table.concat(heard, ", ") .. ".")
+    elseif Q.SyncOn() then ns.Print("No pops heard from your guild in the last 10 minutes.") end
+end
+if C_ChatInfo and C_ChatInfo.RegisterAddonMessagePrefix then pcall(C_ChatInfo.RegisterAddonMessagePrefix, Q.PREFIX) end
+
 local ev = CreateFrame("Frame")
-for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "UPDATE_BATTLEFIELD_STATUS" }) do
+for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "UPDATE_BATTLEFIELD_STATUS", "CHAT_MSG_ADDON" }) do
     pcall(ev.RegisterEvent, ev, e)
 end
-ev:SetScript("OnEvent", function()
+ev:SetScript("OnEvent", function(_, e, prefix, text, chan, sender)
     if not db() then return end
+    if e == "CHAT_MSG_ADDON" then
+        if Plain(prefix) == Q.PREFIX and Q.SyncOn() then ns.Safe("queue check", Q.Heard, text, sender) end
+        return
+    end
     ns.Safe("invite timer", Q.Check)
 end)

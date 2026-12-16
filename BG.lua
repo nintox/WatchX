@@ -12,7 +12,7 @@
 -- says who gets there first, when, and what the other has then. A light ticker (a second) only in such a game.
 -- A shift-click on it tells your team (a secure button again, its line set out of a fight: in one, the last line from
 -- before it). At the times you pick (10 and 5 minutes left …) it lights up and says so in your chat, for that click.
--- One opacity for all of them (and the resurrection and invite timers).
+-- One opacity for all of them (and the resurrection and invite timers, and the enemy team's list).
 
 local _, ns = ...
 local K = ns.Kit
@@ -203,7 +203,9 @@ local function BuildWSG()
     end
     B.wsg = f
 end
--- the two flags: a row each, the enemy carrier (with your flag) first
+-- the two flags: a row each (rows[1] the enemy carrier with your flag, rows[2] yours), the Alliance's carrier on top
+-- as in the game's own flags at the top of the screen. Each row ends in the flag, the name right before it: by the
+-- game's flags (where it goes until you move it) the names sit on their left.
 local function BuildFlags()
     local f = Bar("WatchXWSGFlags", 220, 50, "bgFlagsPoint", "bgFlagsScale", { "TOP", "TOP", 0, -110 })
     f.wxName = "Flag carriers"
@@ -221,18 +223,17 @@ local function BuildFlags()
         hl:SetColorTexture(1, 1, 1, 0.08)
         r.icon = r:CreateTexture(nil, "ARTWORK")
         r.icon:SetSize(16, 16)
-        r.icon:SetPoint("LEFT", r, "LEFT", 3, 0)
+        r.icon:SetPoint("RIGHT", r, "RIGHT", -3, 0)
         r.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-        r.tag = Text(r, "GameFontNormalSmall")
-        r.tag:SetPoint("LEFT", r.icon, "RIGHT", 5, 0)
-        r.tag:SetWidth(40)
+        -- from the flag leftwards: the seconds (a dropped flag), the name, the tag (placed by B.FitRow)
+        r.right = Text(r, "GameFontHighlightSmall", "RIGHT")
+        r.right:SetPoint("RIGHT", r.icon, "LEFT", -5, 0)
+        r.name = Text(r, "GameFontHighlight", "RIGHT")
+        r.name:SetPoint("RIGHT", r.icon, "LEFT", -5, 0)
+        r.tag = Text(r, "GameFontNormalSmall", "RIGHT")
+        r.tag:SetPoint("RIGHT", r.name, "LEFT", -5, 0)
         r.tag:SetText(kind == "efc" and "EFC" or "Our FC")
         if kind == "efc" then r.tag:SetTextColor(1, 0.35, 0.35) else r.tag:SetTextColor(0.4, 1, 0.5) end
-        r.right = Text(r, "GameFontHighlightSmall", "RIGHT")
-        r.right:SetPoint("RIGHT", r, "RIGHT", -4, 0)
-        r.name = Text(r, "GameFontHighlight")
-        r.name:SetPoint("LEFT", r.tag, "RIGHT", 4, 0)
-        r.name:SetPoint("RIGHT", r.right, "LEFT", -4, 0)
         r.kind = kind
         r:HookScript("OnEnter", function(self)
             if ns.IsMoving and ns.IsMoving() then return end
@@ -322,8 +323,9 @@ function B.OnMessage(msg)
             B.capturedAt = now
             for _, f in ipairs({ "Alliance", "Horde" }) do B.st[f] = { s = "respawn", untilT = now + B.RESPAWN } end
         end
-    elseif m:find("picked up by", 1, true) then
-        B.st[fac] = { s = "carried" }
+    elseif m:find("picked up by", 1, true) then   -- (the carrier's name kept: the row shows it when no slot does)
+        local who = msg:match("[Pp]icked up by (.-)[!%.]*%s*$")
+        B.st[fac] = { s = "carried", who = who ~= "" and who or nil }
     elseif m:find("dropped by", 1, true) then
         B.st[fac] = { s = "dropped", untilT = now + B.DROP_BACK }
     elseif m:find("returned", 1, true) then
@@ -364,6 +366,22 @@ local function Status(fac, now)
     if s.s == "base" then return "At base", "" end
     return "No carrier", ""
 end
+-- from the flag leftwards: the seconds, the name, the tag – each right after the one before
+function B.FitRow(r)
+    local rw = (r.right:GetText() or "") ~= "" and (math.ceil(tonumber(r.right:GetStringWidth()) or 0) + 4) or 0
+    r.name:SetPoint("RIGHT", r.icon, "LEFT", -5 - rw, 0)
+    r.name:SetWidth(math.min(150, math.ceil(tonumber(r.name:GetStringWidth()) or 0) + 2))
+end
+-- a click on a row: the carrier from the game's slots, else by the name the battleground said (set out of a fight)
+function B.RowMacro(r, name)
+    if InCombatLockdown() then return end
+    local base = r.kind == "efc" and B.TARGET_EFC or B.TARGET_FC
+    local mac = base
+    if type(name) == "string" and name ~= "" and not name:find("[%c/;%[%]|]") then
+        mac = "/cleartarget\n" .. base .. "\n/targetexact [noexists] " .. name
+    end
+    if r.mac ~= mac then r.mac = mac; r:SetAttribute("macrotext1", mac) end
+end
 function B.PaintFlags()
     local f = B.flags
     if not (f and f:IsShown()) then return end
@@ -375,29 +393,61 @@ function B.PaintFlags()
         r.icon:SetTexture(B.BANNER[fac])
         local unit = who.help
         if r.kind == "efc" then unit = who.harm end
+        local st = B.st[fac] or {}
+        local said = st.s == "carried" and st.who or nil   -- (the battleground's message named them)
         if type(unit) == "table" then   -- (a test: a made-up carrier)
             local cr, cg, cb = K.ClassColor(unit.class)
             r.name:SetText(unit.name)
             r.name:SetTextColor(cr, cg, cb)
             r.right:SetText("")
-        elseif unit then
-            local _, full = ns.PlayerKey(unit)
+        elseif unit or said then
+            local key, full, first
+            if unit then key, full, first = ns.PlayerKey(unit) end
+            if not key and said then key, full, first = (said:gsub("%s+", "-")), said, said:match("^%S+") end
             if full then r.name:SetText(full) else pcall(r.name.SetText, r.name, (UnitName(unit))) end
-            local ok, _, cls = pcall(UnitClass, unit)
-            cls = ok and Plain(cls) or nil
+            local cls = ns.ClassOf and unit and ns.ClassOf(unit, key, first)
+            if not cls and ns.BGE and key then cls = ns.BGE.ClassFor({ key = key, first = first }) end
             local cr, cg, cb = 1, 1, 1   -- (class not told: white, not the grey of a flag at base)
             if cls then cr, cg, cb = K.ClassColor(cls) end
             r.name:SetTextColor(cr, cg, cb)
             r.right:SetText("")
             if B.st[fac] then B.st[fac].s = "carried" end
+            B.RowMacro(r, full)
         else
             local text, right = Status(fac, now)
             r.name:SetText(text)
             r.name:SetTextColor(0.63, 0.63, 0.63)
             r.right:SetText(right)
+            B.RowMacro(r, nil)
         end
         r.right:SetJustifyH("RIGHT")
+        r.name:SetJustifyH("RIGHT")
+        B.FitRow(r)
     end
+end
+-- the rows in the game's order (the Alliance's carrier on top), and by the game's flags at the top of the screen
+-- until you move it: on their left, the top of each lined up (out of a fight: the rows are secure buttons)
+function B.PlaceFlags()
+    local f = B.flags
+    if not f or InCombatLockdown() then return end
+    local top = B.Mine() == "Alliance" and 2 or 1   -- (rows[2] is your carrier: an Alliance one when you're one)
+    for i, r in ipairs(f.rows) do
+        r:ClearAllPoints()
+        r:SetPoint("TOPLEFT", f, "TOPLEFT", 4, -4 - ((i == top) and 0 or 21))
+    end
+    if db().bgFlagsPoint or B.moving or B.test or B.Kind() ~= "wsg" then return end
+    local w = UIWidgetTopCenterContainerFrame
+    if not (w and w.IsShown and w:IsShown() and w.GetLeft) then return end
+    local cl, ct
+    for _, c in ipairs({ w:GetChildren() }) do   -- (its widgets: the flags themselves, if it's wider than they are)
+        local l0, t0 = c.IsShown and c:IsShown() and c:GetLeft(), c.GetTop and c:GetTop()
+        if l0 and t0 then cl, ct = math.min(cl or l0, l0), math.max(ct or t0, t0) end
+    end
+    local l, t = cl or w:GetLeft(), ct or w:GetTop()
+    if not (l and t) then return end
+    local ws, fs = w:GetEffectiveScale() or 1, f:GetEffectiveScale() or 1
+    f:ClearAllPoints()
+    f:SetPoint("TOPRIGHT", UIParent, "BOTTOMLEFT", l * ws / fs - 4, t * ws / fs + 2)
 end
 B.SAMPLE = { harm = { name = "Vexmora Ashgrave", class = "ROGUE" } }
 
@@ -599,6 +649,7 @@ function B.Alpha()
     for _, f in ipairs(B.frames) do if ns.PanelAlpha then ns.PanelAlpha(f, a) end end
     if ns.Rez and ns.Rez.Alpha then ns.Rez.Alpha() end
     if ns.Queue and ns.Queue.Alpha then ns.Queue.Alpha() end
+    if ns.BGE and ns.BGE.Alpha then ns.BGE.Alpha() end
 end
 
 -- ---------------------------------------------------------------- shown where they belong
@@ -651,6 +702,7 @@ function B.Refresh()
     if B.ab then B.ab:SetShown(want.ab and true or false) end
     if B.wsg then B.wsg:SetShown(want.wsg and true or false) end
     if B.flags then B.flags:SetShown(want.flags and true or false) end
+    if want.flags then B.PlaceFlags() end
     if kind ~= "wsg" and not B.test then B.ResetFlags(nil) end
     B.Macros()
     Ticker(want.flags and true or false)
@@ -668,6 +720,7 @@ function ns.BGTest()
     B.st[B.Theirs()] = { s = "dropped", untilT = GetTime() + B.DROP_BACK }
     B.Refresh()
     B.testTimer = C_Timer.NewTimer(30, function() B.test = nil; B.ResetFlags(nil); ns.Safe("battlegrounds", B.Refresh) end)
+    if ns.BGE then ns.BGE.Test() end   -- (the enemy team's list too)
 end
 
 function ns.BGMove(on)
@@ -707,7 +760,10 @@ for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "ZONE_CHANGED_NEW_AREA", "PLAYER_R
 end
 ev:SetScript("OnEvent", function(_, e, msg)
     if not db() then return end
-    if e == "PLAYER_ENTERING_WORLD" then B.ResetWin() end   -- (a new game: its points from the start)
+    if e == "PLAYER_ENTERING_WORLD" then   -- (a new game: its points from the start; the flags by the game's, once up)
+        B.ResetWin()
+        C_Timer.After(3, function() ns.Safe("battleground flags", B.PlaceFlags) end)
+    end
     if e:find("^CHAT_MSG_BG_SYSTEM") then
         ns.Safe("battleground flags", B.OnMessage, msg)
         ns.Safe("battleground flags", B.PaintFlags)
