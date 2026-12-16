@@ -6875,7 +6875,7 @@ function ns.BuildNearbySettings()
     y = y - rowH
 
     -- ===== Battlegrounds: call-outs and the flags (BG.lua), the resurrection timer (Rez.lua)
-    NewSub("bg", "WatchXBGOptions", "Battlegrounds", "Call-outs for your team, the flags, who wins and when you're back")
+    NewSub("bg", "WatchXBGOptions", "Battlegrounds", "Call-outs, the flags, who wins and the spirit healer's waves")
     heading("CALL-OUTS")
     check("Arathi Basin call-outs", "A row for each base with 1, 2-3, BIG and SAFE, coloured by how bad it is",
         function() return db().bgAbCalls ~= false end, function(v) db().bgAbCalls = v; if ns.BG then ns.BG.Refresh() end end)
@@ -6891,8 +6891,8 @@ function ns.BuildNearbySettings()
     heading("WHO WINS")
     check("Win timer", "In Arathi Basin, who wins and when at the pace the points come in now",
         function() return db().bgWinTimer ~= false end, function(v) db().bgWinTimer = v; if ns.BG then ns.BG.Refresh() end end)
-    heading("WHEN YOU DIE")
-    check("Resurrection timer", "The seconds until the spirit healer brings you back",
+    heading("THE SPIRIT HEALER")
+    check("Resurrection timer", "The seconds to the next wave, when you and the enemies come back",
         function() return db().rezTimer ~= false end, function(v) db().rezTimer = v; if ns.Rez then ns.Rez.Check() end end)
     heading("ALL OF THEM")
     stepper("Opacity", "How solid the battleground bars and timers are",

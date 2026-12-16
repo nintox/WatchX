@@ -1,7 +1,10 @@
--- WatchX – Resurrection timer: dead in a battleground, how long until the spirit healer brings you back. A small bar
--- that runs down to the next wave (they come every 30 seconds) with the seconds on it. The game says it
--- (GetAreaSpiritHealerTime) once you're a ghost in the spirit healer's queue. Only while you're dead in a
--- battleground: a light ticker then, nothing at all the rest of the time. Moves with Unlock bars.
+-- WatchX – Resurrection timer: in a battleground, the seconds to the spirit healer's next wave – yours when you're
+-- dead, and the enemies' too (the waves come every 30 seconds, for everyone at once), so you know when they're back.
+-- A small icon with the seconds on it and a cooldown sweep, there all the time in a battleground.
+-- Dead and a ghost in the spirit healer's queue, the game says the seconds (GetAreaSpiritHealerTime): that's the
+-- wave, exact, and the ones after it come every 30 seconds from it. Before you've died in the game, the time the
+-- battleground has run says it (the waves count from its start): a guess, its number grey until the game says it.
+-- A light ticker only in a battleground. Moves with Unlock bars.
 
 local _, ns = ...
 local K = ns.Kit
@@ -9,6 +12,7 @@ local db = function() return ns.db end
 local R = {}
 ns.Rez = R
 R.WAVE = 30   -- (seconds between the spirit healer's waves in a battleground)
+R.SIZE = 36
 
 local fr, label, ticker
 function R.On() return db() and db().rezTimer ~= false end
@@ -18,20 +22,48 @@ function R.InBG()
 end
 function R.Alpha() if fr then fr:SetAlpha(ns.BGAlpha and ns.BGAlpha() or 1) end end
 local function Dead() return UnitIsDeadOrGhost and UnitIsDeadOrGhost("player") and true or false end
--- the seconds to the next wave, from the game (nil: not in its queue, or not told)
+local function Num(v) return tonumber(ns.Plain and ns.Plain(v) or v) end
+-- the seconds to your wave, from the game (nil: not in its queue, or not told)
 function R.Left()
     if not GetAreaSpiritHealerTime then return nil end
     local ok, t = pcall(GetAreaSpiritHealerTime)
     if not ok then return nil end
-    t = tonumber(ns.Plain and ns.Plain(t) or t)
+    t = Num(t)
     if not t or t <= 0 then return nil end
     return t
+end
+-- how long the battleground has run (seconds; nil: not told)
+function R.RunTime()
+    if not GetBattlefieldInstanceRunTime then return nil end
+    local ok, ms = pcall(GetBattlefieldInstanceRunTime)
+    ms = ok and Num(ms)
+    if not ms or ms <= 0 then return nil end
+    return ms / 1000
+end
+-- a new battleground: its waves not known yet
+function R.Reset() R.waveAt, R.sure = nil, nil end
+
+-- the seconds to the next wave and whether the game said it (false: a guess from the time the game has run)
+function R.Next(now)
+    if Dead() then
+        local t = R.Left()
+        if t then   -- (the game's own count, in whole seconds: ours runs down smoothly between them)
+            local shown = R.waveAt and (R.waveAt - now)
+            if not shown or shown < 0 or math.abs(shown - t) > 1.05 then R.waveAt = now + t end
+            R.sure = true
+            return math.max(0, R.waveAt - now), true
+        end
+    end
+    if R.waveAt then return (R.waveAt - now) % R.WAVE, R.sure and true or false end
+    local run = R.RunTime()
+    if run then return R.WAVE - run % R.WAVE, false end
+    return nil
 end
 
 local function Title() return "|cffffd100Resurrection timer|r · drag to move · wheel: size (" .. K.Pct(fr:GetScale()) .. ")" end
 local function Build()
     fr = CreateFrame("Frame", "WatchXRezTimer", UIParent)
-    fr:SetSize(220, 24)
+    fr:SetSize(R.SIZE, R.SIZE)
     fr:SetFrameStrata("HIGH")
     fr:SetClampedToScreen(true)
     fr:SetMovable(true)
@@ -40,35 +72,30 @@ local function Build()
     K.LoadPoint(fr, "rezPoint", { "CENTER", "CENTER", 0, 140 })
     K.Flat(fr)
     fr.icon = fr:CreateTexture(nil, "ARTWORK")
-    fr.icon:SetSize(16, 16)
-    fr.icon:SetPoint("LEFT", fr, "LEFT", 5, 0)
+    fr.icon:SetPoint("TOPLEFT", fr, "TOPLEFT", 2, -2)
+    fr.icon:SetPoint("BOTTOMRIGHT", fr, "BOTTOMRIGHT", -2, 2)
     fr.icon:SetTexture("Interface\\Icons\\Spell_Holy_Resurrection")
     fr.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-    fr.text = fr:CreateFontString(nil, "OVERLAY")
-    fr.text:SetFontObject(ns.FontObj and ns.FontObj("GameFontHighlightSmall") or "GameFontHighlightSmall")
-    fr.text.wxFont = true
-    fr.text:SetPoint("LEFT", fr.icon, "RIGHT", 6, 0)
-    fr.text:SetWordWrap(false)
-    fr.text:SetText("Resurrection")
-    fr.num = fr:CreateFontString(nil, "OVERLAY")
-    fr.num:SetFontObject(ns.FontObj and ns.FontObj("GameFontNormal") or "GameFontNormal")
+    fr.shade = fr:CreateTexture(nil, "ARTWORK", nil, 1)   -- (a shade over it: the number reads on the bright icon)
+    fr.shade:SetAllPoints(fr.icon)
+    fr.shade:SetColorTexture(0, 0, 0, 0.45)
+    local ok, cd = pcall(CreateFrame, "Cooldown", nil, fr, "CooldownFrameTemplate")   -- (the wave's sweep)
+    if ok and cd then
+        cd:SetAllPoints(fr.icon)
+        if cd.SetDrawEdge then cd:SetDrawEdge(false) end
+        if cd.SetHideCountdownNumbers then cd:SetHideCountdownNumbers(true) end   -- (our own number)
+        fr.cd = cd
+    end
+    local top = CreateFrame("Frame", nil, fr)   -- (the number over the sweep)
+    top:SetAllPoints(fr)
+    top:SetFrameLevel((fr.cd and fr.cd:GetFrameLevel() or fr:GetFrameLevel()) + 2)
+    fr.num = top:CreateFontString(nil, "OVERLAY")
+    fr.num:SetFontObject(ns.FontObj and ns.FontObj("GameFontNormalLarge") or "GameFontNormalLarge")
     fr.num.wxFont = true
-    fr.num:SetPoint("RIGHT", fr, "RIGHT", -7, 0)
-    fr.num:SetJustifyH("RIGHT")
+    if ns.Font then ns.Font(fr.num, "bold", 16, "OUTLINE") end
+    fr.num:SetPoint("CENTER", fr, "CENTER", 0, 0)
+    fr.num:SetJustifyH("CENTER")
     fr.num:SetWordWrap(false)
-    -- the bar between the words and the seconds: full at a new wave, empty when it comes
-    fr.sb = CreateFrame("StatusBar", nil, fr)
-    fr.sb:SetHeight(8)
-    fr.sb:SetStatusBarTexture("Interface\\Buttons\\WHITE8X8")
-    fr.sb:SetStatusBarColor(0.55, 0.8, 1)
-    fr.sb:SetMinMaxValues(0, 1)
-    fr.sb:SetValue(1)
-    local bg = fr.sb:CreateTexture(nil, "BACKGROUND")
-    bg:SetAllPoints()
-    local l = ns.C and ns.C.line or { 0.25, 0.25, 0.25 }
-    bg:SetColorTexture(l[1], l[2], l[3], 1)
-    fr.sb:SetPoint("LEFT", fr.text, "RIGHT", 8, 0)
-    fr.sb:SetPoint("RIGHT", fr.num, "LEFT", -8, 0)
     fr:RegisterForDrag("LeftButton")
     if ns.MoveHover then ns.MoveHover(fr) end
     fr:SetScript("OnDragStart", function(self) if ns.IsMoving() then self.dragging = true; self:StartMoving() end end)
@@ -88,54 +115,55 @@ local function Build()
     fr:EnableMouse(false)
     fr:Hide()
 end
--- left: seconds to the wave; span: how long a wave is (the bar's full length)
-local function Paint(left, span)
+-- left: seconds to the wave; sure: the game said it (a guess is grey)
+local function Paint(left, sure)
     if not fr then Build() end
-    fr.sb:SetValue(math.max(0, math.min(1, left / math.max(1, span))))
     local s = math.max(0, math.ceil(left - 0.05))
-    fr.num:SetText(s .. "s")
-    fr.num:SetJustifyH("RIGHT")
+    fr.num:SetText(tostring(s))
+    if not sure then fr.num:SetTextColor(0.62, 0.62, 0.62)
+    elseif s <= 5 then fr.num:SetTextColor(1, 0.82, 0)   -- (it's nearly here)
+    else fr.num:SetTextColor(1, 1, 1) end
+    local ends = GetTime() + left
+    if fr.cd and (not fr.cdEnd or math.abs(fr.cdEnd - ends) > 0.5) then   -- (a new wave: the sweep afresh)
+        fr.cdEnd = ends
+        local span = math.max(R.WAVE, left)
+        pcall(fr.cd.SetCooldown, fr.cd, ends - span, span)
+    end
+    fr.wxLeft, fr.wxSure = s, sure and true or false
     if not fr:IsShown() then fr:Show() end
 end
 local function Hide()
-    R.endAt, R.span = nil, nil
     if fr and fr:IsShown() and not fr.moving then fr:Hide() end
 end
 
--- every tenth of a second while you're dead in a battleground (and for a test): the seconds the game gives,
--- run down smoothly between its whole numbers
+-- five times a second in a battleground (and for a test): the seconds to the next wave
 function R.Tick()
     if fr and fr.moving then return end
     local now = GetTime()
     if R.testEnd then
         local left = R.testEnd - now
-        if left > 0 then Paint(left, R.WAVE) return end
+        if left > 0 then Paint(left, true) return end
         R.testEnd = nil
         Hide()
         R.Check()
         return
     end
-    if not (R.On() and R.InBG() and Dead()) then R.Check() return end
-    local t = R.Left()
-    if not t then Hide() return end
-    local shown = R.endAt and (R.endAt - now)
-    if not shown or math.abs(shown - t) > 1.05 then   -- a new wave, or the game's count moved on from ours
-        R.endAt = now + t
-        if not R.span or t > R.span then R.span = math.max(R.WAVE, t) end
-    end
-    Paint(math.max(0, R.endAt - now), R.span or R.WAVE)
+    if not (R.On() and R.InBG()) then R.Check() return end
+    local left, sure = R.Next(now)
+    if not left then Hide() return end
+    Paint(left, sure)
 end
 local function Start()
     if ticker then return end
-    ticker = C_Timer.NewTicker(0.1, function() ns.Safe("resurrection timer", R.Tick) end)
+    ticker = C_Timer.NewTicker(0.2, function() ns.Safe("resurrection timer", R.Tick) end)
 end
 local function Stop()
     if ticker then ticker:Cancel(); ticker = nil end
 end
--- dead in a battleground: the ticker on; otherwise off and the bar gone
+-- in a battleground: the ticker on; otherwise off and the icon gone
 function R.Check()
     if R.testEnd or (fr and fr.moving) then Start() return end
-    if R.On() and R.InBG() and Dead() then
+    if R.On() and R.InBG() then
         Start()
         R.Tick()
     else
@@ -160,7 +188,7 @@ function ns.RezMove(on)
         if not fr then Build() end
         R.testEnd = nil
         fr.moving = true
-        Paint(R.WAVE, R.WAVE)
+        Paint(R.WAVE, true)
         fr:EnableMouse(true)
         fr:EnableMouseWheel(true)
         label = label or K.MakeLabel("WatchXRezTimerLabel")
@@ -181,7 +209,8 @@ for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "ZONE_CHANGED_NEW_AREA", "PLAYER_D
     "AREA_SPIRIT_HEALER_IN_RANGE", "AREA_SPIRIT_HEALER_OUT_OF_RANGE" }) do
     pcall(ev.RegisterEvent, ev, e)
 end
-ev:SetScript("OnEvent", function()
+ev:SetScript("OnEvent", function(_, e)
     if not db() then return end
+    if e == "PLAYER_ENTERING_WORLD" then R.Reset() end   -- (another battleground: its own waves)
     ns.Safe("resurrection timer", R.Check)
 end)

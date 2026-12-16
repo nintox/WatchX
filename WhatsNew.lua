@@ -16,6 +16,8 @@ local NEWS = {   -- newest first
           "Interface\\Icons\\INV_Misc_PocketWatch_01", function() if ns.BGTest then ns.BGTest() end end },
         { "Battlegrounds: opacity", "Settings > Battlegrounds has an opacity for the battleground bars and the resurrection timer, from 20% to 100%.",
           "Interface\\Icons\\Spell_Holy_Resurrection", function() if ns.OpenWindow then ns.OpenWindow("bg") end end },
+        { "Resurrection timer: there all the time", "In a battleground the resurrection timer is now a small icon that counts down to the spirit healer's next wave all the time, not only when you're dead. The waves come every 30 seconds for everyone, so you also see when the enemies you killed come back. Once you've died in the game the time is exact. Before that it's worked out from how long the battleground has run, and its number is grey.",
+          "Interface\\Icons\\Spell_Holy_Resurrection", function() if ns.RezTest then ns.RezTest() end end },
         { "Enemies list: opacity", "Settings > Enemies list has an opacity for the list, from 20% to 100%. In a dungeon or raid it still fades further, as before.",
           "Interface\\Icons\\INV_Misc_Spyglass_03", function() if ns.OpenWindow then ns.OpenWindow("enemies") end end },
     } },
