@@ -97,7 +97,8 @@ check(not shown("WatchXWSGCalls") and not shown("WatchXWSGFlags") and not ev('NS
 
 # /wx bg: all of them for 30 seconds; a click there says what it would send
 ex('PRINTS = {}; local oP = NS.Print; NS.Print = function(m) PRINTS[#PRINTS + 1] = m end; SlashCmdList.WATCHX("bg"); tick(0.3)')
-check(shown("WatchXABCalls") and shown("WatchXWSGCalls") and not shown("WatchXWSGFlags"), "/wx bg: all of them outside a battleground, the flag carriers only by the game's flags")
+check(shown("WatchXBGCalls") and shown("WatchXABCalls") and not shown("WatchXWSGCalls") and not shown("WatchXWSGFlags"),
+      "/wx bg: the call-outs' bar outside a battleground (Arathi Basin's in it), the flag carriers only by the game's flags")
 ex('for _, b in ipairs(NS.BG.buttons) do if b:GetParent() == WatchXABCalls then b:GetScript("PostClick")(b, "LeftButton") break end end')
 check(any("INC Stables" in str(p) for p in ev('PRINTS').values()), "…a click: what it would send, in chat to you")
 ex('tick(31)')
@@ -106,19 +107,20 @@ check(not shown("WatchXABCalls"), "…gone after 30 seconds")
 # Unlock: the enabled ones there to drag, buttons not catching the mouse
 ex('for _, b in ipairs(NS.BG.buttons) do b.EnableMouse = function(self, v) self.__m = v end end')   # (the harness keeps no mouse state)
 ex('NS.StartMove(); tick(0.2)')
-check(shown("WatchXABCalls") and shown("WatchXWSGCalls") and not shown("WatchXWSGFlags"), "Unlock bars: both call-outs there to move, not the flag carriers")
+check(shown("WatchXBGCalls") and shown("WatchXABCalls") and not shown("WatchXWSGCalls") and not shown("WatchXWSGFlags"),
+      "Unlock bars: one bar for the call-outs there to move, not the flag carriers")
 check(ev('(function() for _, b in ipairs(NS.BG.buttons) do if b.__m ~= false then return false end end return true end)()'), "…its buttons let the drag through")
-ex('WatchXABCalls.dragging = true; WatchXABCalls:GetScript("OnDragStop")(WatchXABCalls)')
-check(ev('NS.db.bgAbPoint ~= nil'), "…dragged: its place kept")
+ex('WatchXBGCalls.dragging = true; WatchXBGCalls:GetScript("OnDragStop")(WatchXBGCalls)')
+check(ev('NS.db.bgCallPoint ~= nil'), "…dragged: its place kept")
 ex('NS.StopMove(); tick(0.2)')
-check(not shown("WatchXABCalls") and ev('(function() for _, b in ipairs(NS.BG.buttons) do if b.__m ~= true then return false end end return true end)()'),
+check(not shown("WatchXBGCalls") and not shown("WatchXABCalls") and ev('(function() for _, b in ipairs(NS.BG.buttons) do if b.__m ~= true then return false end end return true end)()'),
       "locked: gone again, the buttons clickable")
 
 ui = open(ROOT + "UI.lua", encoding="utf-8").read()
 check('NewSub("bg", "WatchXBGOptions", "Battlegrounds"' in ui and '{ "bg", "Battlegrounds"' in ui, "its own settings page, Battlegrounds")
 check(all(('check("%s"' % s) in ui for s in ("Arathi Basin call-outs", "Warsong Gulch call-outs", "Who carries the flags", "Resurrection timer")) and 'check("Flag timers"' not in ui,
       "…a switch for each, and the resurrection timer there")
-check('"WatchXABCalls", "WatchXWSGCalls", "WatchXBGWin",' in ui and "ns.BGMove(true)" in ui and "WatchXWSGFlags" not in ui,
+check('"WatchXBGCalls", "WatchXBGWin",' in ui and "ns.BGMove(true)" in ui and "WatchXWSGFlags" not in ui,
       "in Unlock: they snap with the others (not the flag carriers: on the game's flags)")
 sg = open(ROOT + "SetupGuide.lua", encoding="utf-8").read()
 check('{ title = "Battlegrounds", img = "bg"' in sg, "a page in the setup guide")

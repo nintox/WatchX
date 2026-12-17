@@ -10,8 +10,10 @@ local db = function() return ns.db end
 
 local NEWS = {   -- newest first
     { v = "2.52.20", items = {
-        { "Darkspear Islands call-outs", "The new battleground has call-outs of its own. There's a row for each of its four bases, Shipwreck Cove, Abandoned Tower, Camp and Ruins, with 1, 2-3, BIG and SAFE. A row for the flag in the middle has Pick up, Help FC and Kill EFC. Each base shows its icon from the game's map when the map has one, and your mouse on it shows its full name. Move it in Unlock bars, or turn it off in Settings > Battlegrounds.",
+        { "Darkspear Islands call-outs", "The new battleground has call-outs of its own. There's a row for each of its four bases, Shipwreck Cove, Abandoned Tower, Camp and Ruins, with 1, 2-3, BIG and SAFE. A row for the flag in the middle has Pick up, Help FC and Kill EFC. Each base shows its icon from the game's map when the map has one, and your mouse on it shows its full name. Turn it off in Settings > Battlegrounds.",
           "Interface\\Icons\\INV_BannerPVP_02", function() if ns.BGTest then ns.BGTest() end end },
+        { "One bar for the call-outs", "The call-outs for Arathi Basin, Warsong Gulch and Darkspear Islands share one bar on your screen now. Each battleground shows its own buttons in it, in the same place, so there's only one to move in Unlock bars. It starts where your Arathi Basin call-outs were.",
+          "Interface\\Icons\\INV_BannerPVP_01", function() if ns.BGTest then ns.BGTest() end end },
         { "Pings with the call-outs", "A click on a call-out now sends one of the game's pings with its line. An INC puts a warning ping on you, so your team sees the base on their screen and minimap. A call about the enemy flag carrier pings them, and Help FC pings yours. SAFE and Pick up send no ping. Turn it off in Settings > Battlegrounds.",
           "Interface\\Icons\\Ability_Hunter_SniperShot", function() if ns.OpenWindow then ns.OpenWindow("bg") end end },
     } },

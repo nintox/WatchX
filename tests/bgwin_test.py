@@ -202,16 +202,16 @@ def fill(n): return ev('(function() local _, _, _, a = %s.wxBox.fill[6]:GetVerte
 def edge(n): return ev('(function() local _, _, _, a = %s.wxBox.edge[5]:GetVertexColor() return a end)()' % n)
 ex('for i = 1, 3 do OP.step(-1) end')
 check(ev('OP.st.val:GetText()') == "70%" and abs(ev('NS.db.bgAlpha') - 0.7) < 0.001, "…three steps down: 70%")
-check(all(abs(bga(n) - 0.7) < 0.001 and abs(edge(n) - 0.7) < 0.001 for n in ("WatchXABCalls", "WatchXBGWin", "WatchXRezTimer")),
+check(all(abs(bga(n) - 0.7) < 0.001 and abs(edge(n) - 0.7) < 0.001 for n in ("WatchXBGCalls", "WatchXBGWin", "WatchXRezTimer")),
       "…the call-outs', the win timer's and the resurrection timer's background and line at 70%")
-check(all((ev('%s:GetAlpha()' % n) or 1) == 1 for n in ("WatchXABCalls", "WatchXBGWin", "WatchXRezTimer")),
+check(all((ev('%s:GetAlpha()' % n) or 1) == 1 for n in ("WatchXBGCalls", "WatchXABCalls", "WatchXBGWin", "WatchXRezTimer")),
       "…the bars themselves solid: their text, buttons and icon untouched")
 ex('for i = 1, 12 do OP.step(-1) end')
-check(ev('OP.st.val:GetText()') == "0%" and fill("WatchXABCalls") == 0 and edge("WatchXABCalls") == 0, "…down to 0%: no background, no line, only the buttons and text")
+check(ev('OP.st.val:GetText()') == "0%" and fill("WatchXBGCalls") == 0 and edge("WatchXBGCalls") == 0, "…down to 0%: no background, no line, only the buttons and text")
 ex('for i = 1, 12 do OP.step(1) end')
 check(ev('OP.st.val:GetText()') == "100%", "…nor over 100%")
 ex('NS.db.bgAlpha = 0.5; NS.BG.Alpha(); INST = { "Warsong Gulch", "pvp", 0, "", 10, 0, false, 489 }; fire("ZONE_CHANGED_NEW_AREA"); tick(0.3)')
-check(abs(bga("WatchXWSGCalls") - 0.5) < 0.001, "a bar built later: the same background")
+check(abs(bga("WatchXBGCalls") - 0.5) < 0.001 and ev('WatchXWSGCalls.wxBox') is None, "Warsong Gulch's call-outs built later: in the bar they share, its background, none of their own")
 check(ev('WatchXWSGFlags.wxBox') is None, "…the flag carriers never a box of their own, just the names")
 ex('NS.db.bgAlpha = nil; NS.BG.Alpha()')
 

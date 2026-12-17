@@ -67,7 +67,8 @@ Type `/wx` to open it.
   and how many of your team target each one. Click a name to target them. The scoreboard shows names in class colour.
 - **Battleground call-outs**. In Arathi Basin a row for each base with 1, 2-3, BIG and SAFE in the colour of how bad it
   is, each base shown by its icon from the map in the colour of who holds it. In Darkspear Islands the same for its
-  four bases, and a row for the flag in the middle. In Warsong Gulch, where the enemy flag carrier is. One click tells
+  four bases, and a row for the flag in the middle. In Warsong Gulch, where the enemy flag carrier is. All three share
+  one bar on screen, each battleground's buttons in it. One click tells
   your team in battleground chat, with one of the game's pings: a warning on you with an INC, the flag carrier with a
   flag call.
 - **Flag carriers**. In Warsong Gulch, each carrier's name and health, added right after the game's own flags at the

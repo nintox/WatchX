@@ -9336,7 +9336,7 @@ local SNAP_NAMES = { "WatchXMini", "WatchXNearby", "WatchXStealthToast", "WatchX
     "WatchXKillingBlow", "WatchXProc", "WatchXProc2", "WatchXProc3", "WatchXRebuff", "WatchXDispels", "WatchXPlanBar", "WatchXResources", "WatchXSell",
     "WatchXFlowIn", "WatchXFlowOut", "WatchXFlowNote", "WatchXDruidMana", "WatchXEnemyCds", "WatchXGearBar", "WatchXGearTrinkets", "WatchXGearAll", "WatchXGearSetBar", "WatchXGearRacials",
     "WatchXWhisperNote", "WatchXChatButton", "WatchXRezTimer",
-    "WatchXDICalls", "WatchXABCalls", "WatchXWSGCalls", "WatchXBGWin", "WatchXBGEnemies" }   -- (not the invite timer or the flag carriers: fixed to the game's own)
+    "WatchXBGCalls", "WatchXBGWin", "WatchXBGEnemies" }   -- (not the invite timer or the flag carriers: fixed to the game's own)
 function ns.SnapAdd(f) ns.snapFrames = ns.snapFrames or {}; ns.snapFrames[#ns.snapFrames + 1] = f end
 -- f and the ones hung on it to go as one (the gear bars: racials by your trinkets …, straight or through another):
 -- where they stand together on screen – what lines up, and goes to the middle, is all of them. And which they are
@@ -9496,9 +9496,7 @@ do
         WatchXKillingBlow = { "Killing blow", "flow", Off("kbSplash") },
         WatchXRezTimer = { "Resurrection timer", "bg", Off("rezTimer", function() if ns.Rez then ns.Rez.Check() end end) },
         WatchXBGEnemies = { "Enemy team", "bg", Off("bgEnemies", function() if ns.BGE then ns.BGE.Refresh() end end) },
-        WatchXABCalls = { "Arathi Basin call-outs", "bg", Off("bgAbCalls", function() if ns.BG then ns.BG.Refresh() end end) },
-        WatchXWSGCalls = { "Warsong Gulch call-outs", "bg", Off("bgWsgCalls", function() if ns.BG then ns.BG.Refresh() end end) },
-        WatchXDICalls = { "Darkspear Islands call-outs", "bg", Off("bgDiCalls", function() if ns.BG then ns.BG.Refresh() end end) },
+        WatchXBGCalls = { "Battleground call-outs", "bg", function() if ns.BG then ns.BG.CallsOff() end end },
         WatchXBGWin = { "Win timer", "bg", Off("bgWinTimer", function() if ns.BG then ns.BG.Refresh() end end) },
         WatchXSell = { "Portal seller", "sell", Off("sellOn", function() if ns.Sell then ns.Sell.SetSelling(false, true) end end) },
         WatchXProc = { "Class procs", "procs", Off("procs") },

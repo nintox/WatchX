@@ -9,7 +9,8 @@
 -- after a capture (12). The game keeps the two carriers in the unit slots arena1 and arena2, one for each team, so
 -- the names come from there (the battleground's messages can reach addons hidden). The timers come from those
 -- messages when they can be read. A click on a row targets that carrier, in a fight too (a macro that picks the
--- slot itself). Each bar shows only in its battleground (or unlocked, or for /wx bg) and moves with Unlock bars.
+-- slot itself). Each bar shows only in its battleground (or unlocked, or for /wx bg) and moves with Unlock bars. The
+-- three battlegrounds' call-outs share one bar (one place on screen, one to move): each its own layout in it.
 -- Who wins: in a battleground of points (Arathi Basin), each side's points and the most there are, read from the
 -- game's score at the top of the screen; the pace each gets them at (the last minute, afresh when its bases change)
 -- says who gets there first, when, and what the other has then. A light ticker (a second) only in such a game.
@@ -100,6 +101,14 @@ local function Text(parent, obj, justify)
     fs:SetJustifyH(justify or "LEFT")
     return fs
 end
+function B.Title(f, title)
+    if not title then return end
+    f.title = Text(f, "GameFontNormalSmall")
+    f.title:SetPoint("TOPLEFT", f, "TOPLEFT", 8, -6)
+    f.title:SetText(title)
+    local a = ns.C and ns.C.accent
+    if a then f.title:SetTextColor(a[1], a[2], a[3]) end
+end
 local function Bar(name, w, h, pointKey, scaleKey, default, title)
     local f = CreateFrame("Frame", name, UIParent)
     f:SetSize(w, h)
@@ -111,13 +120,7 @@ local function Bar(name, w, h, pointKey, scaleKey, default, title)
     K.Flat(f)
     if ns.PanelAlpha then ns.PanelAlpha(f, ns.BGAlpha()) end
     f.wxPoint, f.wxScale, f.wxTitle = pointKey, scaleKey, title
-    if title then
-        f.title = Text(f, "GameFontNormalSmall")
-        f.title:SetPoint("TOPLEFT", f, "TOPLEFT", 8, -6)
-        f.title:SetText(title)
-        local a = ns.C and ns.C.accent
-        if a then f.title:SetTextColor(a[1], a[2], a[3]) end
-    end
+    B.Title(f, title)
     f:RegisterForDrag("LeftButton")
     if ns.MoveHover then ns.MoveHover(f) end
     f:SetScript("OnDragStart", function(self) if ns.IsMoving() then self.dragging = true; self:StartMoving() end end)
@@ -138,6 +141,39 @@ local function Bar(name, w, h, pointKey, scaleKey, default, title)
     f:Hide()
     B.frames[#B.frames + 1] = f
     return f
+end
+-- the one bar the call-outs share: where Arathi Basin's was before (its place and size taken over, the old ones gone)
+function B.Calls()
+    if B.box then return B.box end
+    local d = db()
+    if d.bgCallPoint == nil and d.bgAbPoint ~= nil then d.bgCallPoint, d.bgCallScale = d.bgAbPoint, d.bgAbScale end
+    d.bgAbPoint, d.bgAbScale, d.bgWsgPoint, d.bgWsgScale, d.bgDiPoint, d.bgDiScale = nil, nil, nil, nil, nil, nil
+    B.box = Bar("WatchXBGCalls", 200, 140, "bgCallPoint", "bgCallScale", { "RIGHT", "RIGHT", -60, 140 })
+    B.box.wxName = "Battleground call-outs"
+    return B.box
+end
+-- a battleground's layout in it: no background of its own (the bar's), its title, as big as the bar is made for it
+local function Panel(name, w, h, title)
+    local box = B.Calls()
+    local f = CreateFrame("Frame", name, box)
+    f:SetSize(w, h)
+    f:SetPoint("TOPLEFT", box, "TOPLEFT", 0, 0)
+    f:Hide()
+    B.Title(f, title)
+    return f
+end
+-- the call-outs to show: your battleground's (its switch on), or unlocked or for /wx bg one that's on (Arathi Basin's first)
+B.CALL_KEYS, B.CALL_ORDER = { ab = "bgAbCalls", wsg = "bgWsgCalls", di = "bgDiCalls" }, { "ab", "wsg", "di" }
+function B.CallsKind(kind, all)
+    if B.CALL_KEYS[kind] and On(B.CALL_KEYS[kind]) then return kind end
+    if not all then return nil end
+    for _, k in ipairs(B.CALL_ORDER) do if On(B.CALL_KEYS[k]) then return k end end
+    return nil
+end
+-- Unlock bars' Hide on the bar: all three call-outs off
+function B.CallsOff()
+    for _, key in pairs(B.CALL_KEYS) do db()[key] = false end
+    B.Refresh()
 end
 function B.LabelText(f)
     return "|cffffd100" .. (f.wxName or "") .. "|r · drag to move · wheel: size (" .. K.Pct(f:GetScale()) .. ")"
@@ -189,8 +225,7 @@ end
 function B.Ping(b) return On("bgPing") and b.wxPing and B.PING[b.wxPing] or nil end
 
 local function BuildAB()
-    local f = Bar("WatchXABCalls", B.AB_X + 3 * 42 + 39 + 8, 140, "bgAbPoint", "bgAbScale", { "RIGHT", "RIGHT", -60, 140 }, "Call out")
-    f.wxName = "Arathi Basin call-outs"
+    local f = Panel("WatchXABCalls", B.AB_X + 3 * 42 + 39 + 8, 140, "Call out")
     f.nodes = {}
     for i, node in ipairs(B.NODES) do
         local y = -24 - (i - 1) * 22
@@ -279,8 +314,7 @@ local function DINodeTip(self)
     GameTooltip:Show()
 end
 local function BuildDI()
-    local f = Bar("WatchXDICalls", B.DI_X + 3 * 42 + 39 + 8, 143, "bgDiPoint", "bgDiScale", { "RIGHT", "RIGHT", -60, 140 }, "Call out")
-    f.wxName = "Darkspear Islands call-outs"
+    local f = Panel("WatchXDICalls", B.DI_X + 3 * 42 + 39 + 8, 143, "Call out")
     f.nodes = {}
     for i, nd in ipairs(B.DI_NODES) do
         local y = -24 - (i - 1) * 22
@@ -335,8 +369,7 @@ function B.PaintDI()
     end
 end
 local function BuildWSG()
-    local f = Bar("WatchXWSGCalls", 220, 198, "bgWsgPoint", "bgWsgScale", { "RIGHT", "RIGHT", -60, -80 }, "EFC is at")
-    f.wxName = "Warsong Gulch call-outs"
+    local f = Panel("WatchXWSGCalls", 220, 198, "EFC is at")
     f.head = {}
     for c, side in ipairs({ "mine", "theirs" }) do
         local h = Text(f, "GameFontNormalSmall", "CENTER")
@@ -875,10 +908,9 @@ function B.Refresh()
     B.after = nil
     local kind = B.Kind()
     local all = B.test or B.moving
+    local calls = B.CallsKind(kind, all)   -- (one battleground's call-outs in the bar they share)
     local want = {
-        ab = On("bgAbCalls") and (all or kind == "ab"),
-        wsg = On("bgWsgCalls") and (all or kind == "wsg"),
-        di = On("bgDiCalls") and (all or kind == "di"),
+        ab = calls == "ab", wsg = calls == "wsg", di = calls == "di",
         flags = On("bgCarriers") and kind == "wsg",   -- (only added to the game's own flags: there, a test there too)
         win = On("bgWinTimer") and (all or kind == "ab" or kind == "di" or kind == "other"),   -- (another: if its score has points)
     }
@@ -896,11 +928,16 @@ function B.Refresh()
             h:SetJustifyH("CENTER")
         end
     end
-    if B.ab then B.ab:SetShown(want.ab and true or false) end
+    if B.ab then B.ab:SetShown(want.ab) end
     if want.ab then B.PaintNodes() end
-    if B.di then B.di:SetShown(want.di and true or false) end
+    if B.di then B.di:SetShown(want.di) end
     if want.di then B.PaintDI() end
-    if B.wsg then B.wsg:SetShown(want.wsg and true or false) end
+    if B.wsg then B.wsg:SetShown(want.wsg) end
+    if B.box then   -- (the shared bar: as big as the one shown in it)
+        local panel = calls and B[calls]
+        if panel then B.box:SetSize(panel:GetWidth(), panel:GetHeight()) end
+        B.box:SetShown(panel and true or false)
+    end
     if B.flags then B.flags:SetShown(want.flags and true or false) end
     if want.flags then B.PlaceFlags() end
     if kind ~= "wsg" and not B.test then B.ResetFlags(nil) end
