@@ -440,7 +440,6 @@ function B.PaintFlags()
     local f = B.flags
     if not (f and f:IsShown()) then return end
     local now = GetTime()
-    local kind = B.Kind()
     local who = B.test and B.SAMPLE or B.Carriers()
     if now >= (B.placeAt or 0) and not InCombatLockdown() then
         B.placeAt = now + 2   -- (the game's flags come up late and change width: by them again every 2 seconds)
@@ -740,10 +739,12 @@ function B.Macros()
     if InCombatLockdown() then B.after = true return end
     local kind = B.Kind()
     local slash = B.Slash()
+    B.lastSlash = slash
     for _, b in ipairs(B.buttons) do
         local live = not B.test and (kind == "ab" or kind == "wsg")
         b.wxLive = live
-        b:SetAttribute("macrotext1", live and (slash .. B.Line(b)) or "")
+        local mac = live and (slash .. B.Line(b)) or ""
+        if b.wxMac ~= mac then b.wxMac = mac; b:SetAttribute("macrotext1", mac) end   -- (only a changed one: 14 to 34 of them)
     end
 end
 local ticker
@@ -869,6 +870,7 @@ function ns.BGTest()
     B.ResetFlags("base")
     B.st[B.Theirs()] = { s = "dropped", untilT = GetTime() + B.DROP_BACK }
     B.Refresh()
+    if B.testTimer then B.testTimer:Cancel() end   -- (again within 30 s: its full 30 from now)
     B.testTimer = C_Timer.NewTimer(30, function() B.test = nil; B.ResetFlags(nil); ns.Safe("battlegrounds", B.Refresh) end)
     if ns.BGE then ns.BGE.Test() end   -- (the enemy team's list too)
 end
@@ -926,6 +928,8 @@ ev:SetScript("OnEvent", function(_, e, msg)
         if B.after then ns.Safe("battlegrounds", B.Refresh) end
     elseif e == "PLAYER_REGEN_DISABLED" then   -- (a fight starts: the click's line fresh while it still can be)
         ns.Safe("win timer", B.PaintWin)
+    elseif e == "GROUP_ROSTER_UPDATE" then   -- (in bursts in a battleground: only the chat the calls go to depends on it)
+        if B.after or B.Slash() ~= B.lastSlash then ns.Safe("battlegrounds", B.Refresh) end
     else
         ns.Safe("battlegrounds", B.Refresh)
     end

@@ -44,7 +44,14 @@ function E.Alpha() if E.fr and ns.PanelAlpha then ns.PanelAlpha(E.fr, ns.BGAlpha
 function E.Reset()
     E.list, E.byKey, E.byFirst = {}, {}, {}
     for _, r in ipairs(E.rows) do r.e, r.state, r.cls = nil, nil, nil end
+    E.asked, E.askedN, E.misses = nil, nil, 0   -- (a new game: the scoreboard asked for again)
+    E.boardCls = {}
 end
+-- the units looked at, made once (not 80 new strings each look round)
+E.RAID_TGT, E.PARTY_TGT, E.PLATES = {}, { "target" }, {}
+for i = 1, 40 do E.RAID_TGT[i] = "raid" .. i .. "target"; E.PLATES[i] = "nameplate" .. i end
+for i = 1, 4 do E.PARTY_TGT[i + 1] = "party" .. i .. "target" end
+E.OWN = { "target", "focus", "mouseover", "arena1", "arena2" }
 function E.Add(key, name, first)
     local e = { key = key, name = (tostring(name or key):gsub("%-", " ")), first = first or key:match("^[^%-]+") }
     E.byKey[key] = e
@@ -195,18 +202,14 @@ function E.Scan(now)
     for _, e in pairs(E.byKey) do e.tgt = 0 end
     local n = tonumber(Plain(GetNumGroupMembers and GetNumGroupMembers())) or 0
     local raid = IsInRaid and IsInRaid()
-    local mates = {}
-    if raid then for i = 1, n do mates[#mates + 1] = "raid" .. i .. "target" end
-    else
-        mates[1] = "target"
-        for i = 1, math.min(4, n) do mates[#mates + 1] = "party" .. i .. "target" end
-    end
-    for _, u in ipairs(mates) do
-        local e = E.Read(u, now)
+    local mates, upto = E.RAID_TGT, math.min(n, 40)
+    if not raid then mates, upto = E.PARTY_TGT, math.min(n, 4) + 1 end
+    for i = 1, upto do
+        local e = E.Read(mates[i], now)
         if e then e.tgt = (e.tgt or 0) + 1 end
     end
-    for _, u in ipairs({ "target", "focus", "mouseover", "arena1", "arena2" }) do E.Read(u, now) end
-    for i = 1, 40 do E.Read("nameplate" .. i, now) end
+    for i = 1, #E.OWN do E.Read(E.OWN[i], now) end
+    for i = 1, 40 do E.Read(E.PLATES[i], now) end
     E.targetKey = Plain(UnitExists("target")) and (ns.PlayerKey("target")) or nil
 end
 
@@ -468,13 +471,14 @@ function E.Paint(now)
     if not (f and f:IsShown()) then return end
     E.carrier = E.CarrierKey()
     local list, alive = E.Shown(), 0
+    E.pass = (E.pass or 0) + 1   -- (each row painted once a look round)
     for i, e in ipairs(list) do
         local r = E.rows[i]
-        if r and r.e == e then E.PaintRow(r, now) end
+        if r and r.e == e then E.PaintRow(r, now); r.wxPass = E.pass end
         if not (e.dead or (e.sample and e.sample.dead)) then alive = alive + 1 end
     end
     for _, r in ipairs(E.rows) do   -- (one that joined in a fight, its row not set yet: the rows still show theirs)
-        if r.e and r.e.row == r and r:IsShown() then E.PaintRow(r, now) end
+        if r.wxPass ~= E.pass and r.e and r.e.row == r and r:IsShown() then E.PaintRow(r, now) end
     end
     local fac = ns.BG and ns.BG.Theirs and ns.BG.Theirs() or "Horde"
     local c = ns.BG and ns.BG.FACTION_RGB and ns.BG.FACTION_RGB[fac] or { 1, 0.3, 0.3 }
@@ -495,10 +499,12 @@ E.Ticking = function() return ticker ~= nil end
 function E.Tick()
     local now = GetTime()
     E.Scan(now)
-    -- the scoreboard asked for every 5 seconds while the list is shorter than your team (the start of a game)
+    -- the scoreboard asked for every 5 seconds while the list is shorter than your team (the start of a game) – till
+    -- three asks in a row brought no one new (a team short of players: it stays shorter; the 20 s ask goes on)
     local mates = tonumber(Plain(GetNumGroupMembers and GetNumGroupMembers())) or 0
-    if #E.list < mates and now - (E.asked or 0) > 5 and RequestBattlefieldScoreData then
-        E.asked = now
+    if #E.list < mates and now - (E.asked or 0) > 5 and (E.misses or 0) < 3 and RequestBattlefieldScoreData then
+        if E.askedN and #E.list <= E.askedN then E.misses = (E.misses or 0) + 1 else E.misses = 0 end
+        E.asked, E.askedN = now, #E.list
         pcall(RequestBattlefieldScoreData)
     end
     E.Paint(now)
@@ -597,9 +603,13 @@ function E.PaintBoard()
                 if not E.mates then E.Mates() end
                 local list = {}
                 pcall(E.Walk, f, list, 0)
+                local known = E.boardCls or {}
+                E.boardCls = known
                 for _, fs in ipairs(list) do
                     local text = Plain(fs:GetText())
-                    local cls = E.ClassByName(text)
+                    -- (hundreds of lines twice a second: each text looked up once, till the scoreboard says more)
+                    local cls = text and known[text]
+                    if cls == nil and text then cls = E.ClassByName(text) or false; known[text] = cls end
                     if cls then
                         local cr, cg, cb = K.ClassColor(cls)
                         if text:find("|c", 1, true) then   -- (coloured in its text: the text in ours)
@@ -622,6 +632,7 @@ function E.BoardTick()
 end
 function E.BoardOpened()
     E.Mates()
+    E.boardCls = {}
     E.PaintBoard()
     if not boardTicker and C_Timer and C_Timer.NewTicker then
         boardTicker = C_Timer.NewTicker(0.5, function() ns.Safe("scoreboard colours", E.BoardTick) end)
@@ -660,6 +671,7 @@ ev:SetScript("OnEvent", function(_, e)
     elseif e == "ADDON_LOADED" then
         ns.Safe("scoreboard colours", E.HookBoards)
     elseif e == "UPDATE_BATTLEFIELD_SCORE" then   -- (after the game's own: its names drawn, ours on them)
+        E.boardCls = {}   -- (more classes known now)
         ns.Safe("scoreboard colours", E.PaintBoard)
     elseif e == "PLAYER_TARGET_CHANGED" then
         if E.fr and E.fr:IsShown() and E.InBG() then
@@ -668,6 +680,7 @@ ev:SetScript("OnEvent", function(_, e)
         end
     elseif e == "GROUP_ROSTER_UPDATE" then
         E.mates = nil
+        E.boardCls = {}
         if E.after or not (E.fr and E.fr:IsShown()) then ns.Safe("battleground enemies", E.Refresh) end
     elseif e == "PLAYER_REGEN_ENABLED" then
         if E.after then ns.Safe("battleground enemies", E.Refresh) end

@@ -163,18 +163,26 @@ end
 -- left: seconds to the wave; sure: the game said it (a guess is grey); foe, foeSure: the enemies' (nil: not known)
 local function Paint(left, sure, foe, foeSure)
     if not fr then Build() end
-    if foe then
-        fr.foe:SetText(tostring(math.max(0, math.ceil(foe - 0.05))))
-        if foeSure then fr.foe:SetTextColor(1, 0.3, 0.25) else fr.foe:SetTextColor(0.62, 0.62, 0.62) end
-    else
-        fr.foe:SetText("")
+    -- (five times a second, the numbers change once: only drawn when they do)
+    local fs, fsure = foe and math.max(0, math.ceil(foe - 0.05)) or nil, foeSure and true or false
+    if fs ~= fr.wxFoe or fsure ~= fr.wxFoeSure or fr.wxFoeText == nil then
+        fr.wxFoeText = true
+        if fs then
+            fr.foe:SetText(tostring(fs))
+            if fsure then fr.foe:SetTextColor(1, 0.3, 0.25) else fr.foe:SetTextColor(0.62, 0.62, 0.62) end
+        else
+            fr.foe:SetText("")
+        end
     end
-    fr.wxFoe, fr.wxFoeSure = foe and math.max(0, math.ceil(foe - 0.05)) or nil, foeSure and true or false
+    fr.wxFoe, fr.wxFoeSure = fs, fsure
     local s = math.max(0, math.ceil(left - 0.05))
-    fr.num:SetText(tostring(s))
-    if not sure then fr.num:SetTextColor(0.62, 0.62, 0.62)
-    elseif s <= 5 then fr.num:SetTextColor(1, 0.82, 0)   -- (it's nearly here)
-    else fr.num:SetTextColor(1, 1, 1) end
+    local sb = sure and true or false
+    if s ~= fr.wxLeft or sb ~= fr.wxSure then
+        fr.num:SetText(tostring(s))
+        if not sb then fr.num:SetTextColor(0.62, 0.62, 0.62)
+        elseif s <= 5 then fr.num:SetTextColor(1, 0.82, 0)   -- (it's nearly here)
+        else fr.num:SetTextColor(1, 1, 1) end
+    end
     local ends = GetTime() + left
     if fr.cd and (not fr.cdEnd or math.abs(fr.cdEnd - ends) > 0.5) then   -- (a new wave: the sweep afresh)
         fr.cdEnd = ends
