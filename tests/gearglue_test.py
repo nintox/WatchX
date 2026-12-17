@@ -113,6 +113,13 @@ check(abs(ev('mid()') - W2) < 0.5, "the trinkets let go near the middle, racials
 check((ev('(select(2, rel(WatchXGearRacials)))')) == "WatchXGearTrinkets", "…the racials still on them")
 ex('put(700); NS.CenterLayout()')
 check(abs(ev('mid()') - W2) < 0.5, "To the middle: both together in the middle (theirs %s, the screen's %s)" % (ev('mid()'), W2))
+# Center (the bar's tools, or Centre on screen): the pair to the middle as one, not the clicked bar alone (seen in game:
+# the trinkets centred, the racials off to the side) – clicked on the racials too, the trinkets they hang on move
+ex('put(700); NS.CenterOne(WatchXGearTrinkets)')
+check(abs(ev('mid()') - W2) < 0.5, "Center on the trinkets: both together in the middle (theirs %s, the screen's %s)" % (ev('mid()'), W2))
+ex('put(700); NS.CenterOne(WatchXGearRacials)')
+check(abs(ev('mid()') - W2) < 0.5 and (ev('(select(2, rel(WatchXGearRacials)))')) == "WatchXGearTrinkets",
+      "Center on the racials: the trinkets they hang on move, both in the middle, still hung (theirs %s)" % ev('mid()'))
 ex('NS.StopMove(); tick(0.3, 0.1)')
 
 news = open(ROOT + "WhatsNew.lua", encoding="utf-8").read()

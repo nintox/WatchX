@@ -9,6 +9,10 @@ local CloseX, FlatButton, IC_PATH, TH, Window = K.CloseX, K.Button, K.IC_PATH, K
 local db = function() return ns.db end
 
 local NEWS = {   -- newest first
+    { v = "2.52.21", items = {
+        { "Fixes", "Center on a gear bar now puts your trinkets and racials in the middle together when they hang on each other, not only the bar you clicked. Clicked on the racials, the trinkets move with them.",
+          "Interface\\Icons\\INV_Misc_Gear_01" },
+    } },
     { v = "2.52.20", items = {
         { "Darkspear Islands call-outs", "The new battleground has call-outs of its own. There's a row for each of its four bases, Shipwreck Cove, Abandoned Tower, Camp and Ruins, with 1, 2-3, BIG and SAFE. A row for the flag in the middle has Pick up, Help FC and Kill EFC. Each base shows its icon from the game's map when the map has one, and your mouse on it shows its full name. Turn it off in Settings > Battlegrounds.",
           "Interface\\Icons\\INV_BannerPVP_02", function() if ns.BGTest then ns.BGTest() end end },

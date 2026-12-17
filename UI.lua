@@ -9527,9 +9527,15 @@ do
     }
     ns.MOVE_MENUS = MENUS
     -- this one's middle on the screen's middle – as high as it is
+    -- its middle on the screen's, as high as it is. Bars hung together (the racials by your trinkets …) go as one: the
+    -- one they hang on moves, and the middle is the whole group's, not the clicked bar's alone
     function ns.CenterOne(f)
         if not f or InCombatLockdown() then return end
-        local l, t, r, b = Rect(f)
+        for _ = 1, 6 do   -- (hung on another of the group: that one moves)
+            local _, on = f:GetPoint()
+            if f.wxGroup and on and on ~= UIParent and on.wxGroup then f = on else break end
+        end
+        local l, t, r, b, group = ns.GroupRect(f)
         local p, rel, rp, x, y = f:GetPoint()
         if not (l and p) or (rel and rel ~= UIParent) then return end
         local shift = UIParent:GetWidth() / 2 - (l + r) / 2
@@ -9537,6 +9543,9 @@ do
         f:SetPoint(p, UIParent, rp or p, (x or 0) + shift / (f:GetScale() or 1), y or 0)
         local key = ns.pointFrames[f]
         if key then SavePoint(f, key) end
+        for o in pairs(group or {}) do   -- (those hung on it came along: their places on screen kept too)
+            if o ~= f and ns.pointFrames[o] then SavePoint(o, ns.pointFrames[o]) end
+        end
         if ns.PlaceCard then ns.PlaceCard() end
     end
     function ns.MoveMenu(f)
