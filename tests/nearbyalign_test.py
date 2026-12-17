@@ -29,6 +29,17 @@ NS.nearby["Spet-X"].kos = true
 NS.Wanted = function(k) if k == "Spet-X" then return { copper = 10000 } end end
 NS.RefreshNearby()''')
 ROWS = 'WatchXNearby.rows'
+# the count by the title: just how many, never how many don't fit (more than its rows: still the number alone)
+ex('''local now = time()
+NS.db.nearbyMax = 3
+for i = 1, 3 do NS.nearby["Far" .. i] = { key = "Far" .. i, name = "Far " .. i, first = "Far", class = "MAGE", level = 60, last = now - 120, firstSeen = now - 200 } end
+NS.RefreshNearby()''')
+cnt = ev('WatchXNearby.count:GetText()')
+check(cnt == "1", "the count: how many are near now, not how many don't fit in its rows (%s)" % cnt)
+ex('''NS.nearby["Neil-X"].last = time() - 40; NS.RefreshNearby()''')
+cnt = ev('WatchXNearby.count:GetText()')
+check(cnt == "|cff999999" + "7|r", "…none near: all of them in grey, still no +more (%s)" % cnt)
+ex('''for i = 1, 3 do NS.nearby["Far" .. i] = nil end NS.nearby["Neil-X"].last = time(); NS.db.nearbyMax = nil; NS.RefreshNearby()''')
 def pt(i, what, n=1): return ev('(function() local p, rel, rp, x = %s[%d].%s:GetPoint(%d) return table.concat({ p, rel == %s[%d] and "row" or rel == %s[%d].ago and "ago" or rel == %s[%d].cls and "cls" or rel == %s[%d].info and "info" or rel == %s[%d].tags and "tags" or "?", rp, x }, " ") end)()' % (ROWS, i, what, n, ROWS, i, ROWS, i, ROWS, i, ROWS, i, ROWS, i))
 check(all(pt(i, "cls") == "LEFT row LEFT 4" and pt(i, "info") == "LEFT cls RIGHT 3" and pt(i, "name") == "LEFT info RIGHT 6" for i in range(1, 5)),
       "every row: the class icon first, the level after it, then the name (%s / %s / %s)" % (pt(1, "cls"), pt(1, "info"), pt(1, "name")))

@@ -8313,10 +8313,8 @@ local function RefreshNearby()
     nb:SetAlpha(((not moving and ns.NearbyZoneMode() == "fade") and 0.35 or 1) * ((not moving and near == 0) and ns.NearbyQuiet() or 1))   -- alpha is fine in combat
     if ns.PlanBarFollow then ns.PlanBarFollow(nb:GetAlpha()) end   -- (the PvP planner bar on it: as faded, and away with it in a dungeon or raid)
     ns.PanelAlpha(nb, ns.NearbyAlpha())
-    local hidden = #list - NearbyMax()
-    -- just the number: how many are near now (none near: the ones seen lately, in grey)
-    nb.count:SetText(((near > 0 and tostring(near)) or (#list > 0 and ("|cff999999" .. #list .. "|r")) or "")
-        .. (hidden > 0 and ("  |cffaaaaaa+" .. hidden .. "|r") or ""))
+    -- just the number: how many are near now (none near: the ones seen lately, in grey). Not how many don't fit
+    nb.count:SetText((near > 0 and tostring(near)) or (#list > 0 and ("|cff999999" .. #list .. "|r")) or "")
     if not combat then
         local zone = ns.NearbyZoneMode()
         local peek = ns.nearbyPeekUntil and GetTime() < ns.nearbyPeekUntil   -- (just switched on: shown a moment)
