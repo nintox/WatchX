@@ -97,6 +97,8 @@ ex('for i = 1, 3 do _G["ActionButton" .. i].W = 45; _G["ActionButton" .. i].L = 
 check(ev('NS.Gear.Size()') == 53 and ev('(select(4, WatchXGearTrinket2:GetPoint(1)))') == 60, "…bigger action buttons, further apart: the same")
 ex('for i = 1, 3 do _G["ActionButton" .. i].W = 40; _G["ActionButton" .. i].L = 400 + (i - 1) * 42 end; NS.Gear.Layout()')
 check(ev('NS.Gear.Size()') == 40 and ev('(select(4, WatchXGearTrinket2:GetPoint(1)))') == 42, "…buttons packed tight (their edge inside): the button itself, their step")
+ex('READS = 0; local oV = methods.IsVisible; methods.IsVisible = function(f) if f == ActionButton1 then READS = READS + 1 end return oV(f) end; NS.Gear.Layout(); methods.IsVisible = oV')
+check(ev('READS') == 1, "…your action bars read once for a whole layout, not for each bar in it (%s)" % ev('READS'))
 ex('for i = 1, 3 do _G["ActionButton" .. i].W = 36; _G["ActionButton" .. i].L = 400 + (i - 1) * 50 end')
 ex('NS.db.gearActiveSize = 38; NS.Gear.Layout()')
 check(ev('WatchXGearTrinket1:GetWidth()') == 38 and ev('WatchXGearSlot1:GetWidth()') == 44, "…each bar its own size: your trinkets smaller, the gear bar as it was")

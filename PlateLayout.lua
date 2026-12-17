@@ -407,11 +407,12 @@ function PL.Secs(name) return PL.SECS[name] or 10 end
 ns.PlateBuffWanted = function(name) return PL.On() and PL.Known(name) ~= nil end
 -- the buffs still on a player, the newest first
 function PL.Active(e)
+    if not (e and e.buffs and next(e.buffs)) then return ns.NONE or {} end   -- (most have none: no new list)
     local out, now = {}, GetTime()
-    for _, q in pairs(e and e.buffs or {}) do
+    for _, q in pairs(e.buffs) do
         if q.untilT > now and PL.Wanted(q.label) then out[#out + 1] = q end
     end
-    table.sort(out, function(a, b) return (a.untilT - a.dur) > (b.untilT - b.dur) end)
+    if #out > 1 then table.sort(out, function(a, b) return (a.untilT - a.dur) > (b.untilT - b.dur) end) end
     return out
 end
 -- A warrior's stance (a druid's form) on the class icon: the stance's own icon, small and round in a dark ring, on
@@ -568,7 +569,8 @@ function PL.GameCC(plate)
     end
     local d = db() or {}
     local hide = d.plateHideCC == true
-    for _, f in ipairs({ loc or false, list or false }) do
+    for i = 1, 2 do   -- (the two, without a new list each time)
+        local f = i == 1 and loc or list
         if f and f.SetAlpha then
             if hide then f:SetAlpha(0); f.wxHidden = true
             elseif f.wxHidden then f.wxHidden = nil; f:SetAlpha(1) end

@@ -8464,15 +8464,25 @@ function ns.ShowStealthToast(e, kind)
         toast.hint = toast:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
         toast.hint:SetPoint("TOPRIGHT", toast, "TOPRIGHT", -6, -7)
         toast:SetScript("OnUpdate", function(self)
-            if moving and self.sample then self:SetAlpha(1) return end   -- stays while unlocked
-            if self.waitCombat and InCombatLockdown() then self:SetAlpha(1) return end   -- clickable after combat
-            -- its secure click can't be taken away in a fight: the card stays up as long as that click is there,
-            -- so what you click is what you see
-            if self.armed and InCombatLockdown() then self:SetAlpha(1) return end
-            local left = (self.untilT or 0) - GetTime()
-            if left <= 0 then self:Hide() elseif left < 1 then self:SetAlpha(left) end
+            local a = 1
+            -- stays while unlocked, and in a fight while it waits to be clickable after it – or while its secure
+            -- click is there (it can't be taken away in a fight: what you click is what you see)
+            if not ((moving and self.sample) or ((self.waitCombat or self.armed) and InCombatLockdown())) then
+                local left = (self.untilT or 0) - GetTime()
+                if left <= 0 then self:Hide() return end
+                if left < 1 then a = left end
+            end
+            if a == self.wxA then return end   -- (set only when it changes: not each frame of a whole fight)
+            self.wxA = a
+            self:SetAlpha(a)
+            local cb = WatchXCardButton   -- (its click fades with it: alpha is allowed in a fight)
+            if cb and cb:IsShown() then cb:SetAlpha(a) end
         end)
-        toast:SetScript("OnHide", function() if ns.DisarmCard then ns.DisarmCard() end end)
+        toast:SetScript("OnHide", function(self)
+            self.wxA = nil
+            if WatchXCardButton then WatchXCardButton:SetAlpha(0) end
+            if ns.DisarmCard then ns.DisarmCard() end
+        end)
     end
     -- a card with a click on it can't change player in a fight: the newest one waits until it's over
     if InCombatLockdown() and toast.armed and toast:IsShown() and not e.sample then
@@ -8503,6 +8513,7 @@ function ns.ShowStealthToast(e, kind)
     toast.untilT = GetTime() + 6
     toast:EnableMouse((e.sample and not toast.docked) and true or false)
     toast:SetAlpha(1)
+    toast.wxA = nil   -- (its click's alpha set with it next frame)
     toast:Show()
     ns.ToastHint("")
     toast.player = (not e.sample and not e.noclick) and e or nil   -- (noclick: no one to target – a Sap from one unseen)
@@ -8544,14 +8555,12 @@ function ns.ArmCard()
             Tip(self, p and p.name or "?", "|cffffd100Click:|r target", "|cffffd100Right-click:|r dismiss")
         end)
         cardBtn:SetScript("OnLeave", GameTooltip_Hide)
-        cardBtn:SetScript("OnUpdate", function(self)   -- fades with the card (alpha is allowed in combat)
-            if toast then self:SetAlpha(toast:IsShown() and toast:GetAlpha() or 0) end
-        end)
     end
     cardBtn:SetAttribute("macrotext1", ns.TargetMacro(e.first or e.name, e.name, e.key or e.name))
     cardBtn.player = e
     if not ns.PlaceCard() then return end
     cardBtn:Show()
+    cardBtn:SetAlpha(toast:GetAlpha() or 1)   -- (fades with the card: set as the card's is)
     toast.armed = true
     ns.ToastHint("click: target")
     toast.waitCombat = false
@@ -9229,8 +9238,13 @@ local function BarButtons(skip)
             if l and r - l >= 12 then out[#out + 1] = { l, t, r, b } end
         end
     end
-    for _, g in ipairs(BAR_BUTTONS) do for i = 1, g[2] do add(_G[g[1] .. i]) end end
-    for bar = 1, 15 do for i = 1, 12 do add(_G["ElvUI_Bar" .. bar .. "Button" .. i]) end end
+    -- (each 12 whose first button isn't there: none of them asked for)
+    for _, g in ipairs(BAR_BUTTONS) do
+        for s0 = 1, g[2], 12 do
+            if _G[g[1] .. s0] then for i = s0, math.min(g[2], s0 + 11) do add(_G[g[1] .. i]) end end
+        end
+    end
+    for bar = 1, 15 do if _G["ElvUI_Bar" .. bar .. "Button1"] then for i = 1, 12 do add(_G["ElvUI_Bar" .. bar .. "Button" .. i]) end end end
     return out
 end
 -- A WatchX button let go near one of your action buttons takes its size and a place in its grid: onto it (an empty
@@ -9282,6 +9296,15 @@ end
 -- first): width, height, the gap between two, and every button's { left, top, right, bottom }. WatchX's own rows of
 -- buttons (Gear & trinkets) take it, so they line up with them.
 function ns.ActionGrid()
+    -- (asked many times as the gear bars are laid out: the bars read once that frame)
+    local m = ns.gridMemo
+    if m and m.at == GetTime() then return m[1], m[2], m[3], m[4] end
+    ns.gridMemo = { at = GetTime() }
+    local bw, bh, gx, list = ns.ActionGridNow()
+    ns.gridMemo[1], ns.gridMemo[2], ns.gridMemo[3], ns.gridMemo[4] = bw, bh, gx, list
+    return bw, bh, gx, list
+end
+function ns.ActionGridNow()
     local list = BarButtons(nil)
     for _, a in ipairs(list) do
         local bw, bh = a[3] - a[1], a[2] - a[4]
@@ -12358,7 +12381,7 @@ function ns.PaintPlateExtras(f, unit, hostile)
         PL.StanceOff(f)
     end
     -- the potions they drank, while they last
-    local pots = d.platePotions ~= false and ns.ActivePotions(e) or {}
+    local pots = d.platePotions ~= false and ns.ActivePotions(e) or ns.NONE
     f.pots = f.pots or {}
     local np = math.min(#pots, ns.PlatePotionMax())
     for i = 1, math.max(#pots, #f.pots) do
@@ -12377,7 +12400,7 @@ function ns.PaintPlateExtras(f, unit, hostile)
     end
     f.pot = f.pots[1]
     -- the cooldowns they've used: newest first, the game's shade until each is back
-    local cds = d.plateCooldowns ~= false and ns.ActiveCooldowns(e) or {}
+    local cds = d.plateCooldowns ~= false and ns.ActiveCooldowns(e) or ns.NONE
     f.cds = f.cds or {}
     local n = math.min(#cds, ns.PlateCdMax())
     for i = 1, math.max(n, #f.cds) do
@@ -12395,7 +12418,7 @@ function ns.PaintPlateExtras(f, unit, hostile)
         end
     end
     -- the buffs on them you follow (Blessing of Freedom, Ice Block …): a glow, the time they have left
-    local buffs = PL.On() and PL.Active(e) or {}
+    local buffs = PL.On() and PL.Active(e) or ns.NONE
     f.buffs = f.buffs or {}
     local nb = math.min(#buffs, PL.MAX_BUFFS)
     for i = 1, math.max(nb, #f.buffs) do
@@ -12413,12 +12436,14 @@ function ns.PaintPlateExtras(f, unit, hostile)
     end
 end
 -- The cooldowns a player has used that aren't back yet, newest first.
+ns.NONE = ns.NONE or {}   -- (an empty list to read: one, not a new one for each plate, each time)
 function ns.ActiveCooldowns(e)
+    if not (e and e.cds and next(e.cds)) then return ns.NONE end
     local out, now = {}, GetTime()
-    for _, c in pairs(e and e.cds or {}) do
+    for _, c in pairs(e.cds) do
         if c.untilT > now and (not ns.EnemyCdWanted or ns.EnemyCdWanted(c.label)) then out[#out + 1] = c end   -- (the ones you follow)
     end
-    table.sort(out, function(a, b) return (a.at or 0) > (b.at or 0) end)
+    if #out > 1 then table.sort(out, function(a, b) return (a.at or 0) > (b.at or 0) end) end
     return out
 end
 function ns.PlateCdMax() return math.max(1, math.min(10, tonumber(db().plateCdMax) or 6)) end
@@ -12626,10 +12651,11 @@ end
 -- A player's potions still on: the ones in your order first (Settings > Nameplates), the rest over soonest first.
 -- The first sits nearest the class icon.
 function ns.ActivePotions(e)
+    if not (e and (e.potions or e.potion)) then return ns.NONE end
     local out, now = {}, GetTime()
-    if not e then return out end
-    local src = e.potions or (e.potion and { [e.potion.spell] = e.potion }) or {}
-    for _, p in pairs(src) do if p.untilT > now then out[#out + 1] = p end end
+    if e.potions then for _, p in pairs(e.potions) do if p.untilT > now then out[#out + 1] = p end end
+    elseif e.potion.untilT > now then out[1] = e.potion end
+    if #out < 2 then return out end   -- (nothing to put in order)
     local rank = {}
     for i, n in ipairs(type(db().potionOrder) == "table" and db().potionOrder or {}) do rank[n:lower()] = i end
     table.sort(out, function(a, b)

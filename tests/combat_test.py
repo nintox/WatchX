@@ -101,12 +101,16 @@ ex('BLOCKED = {}; NS.db.warnDock = false; NS.ShowStealthToast({ name = "Rogue A"
 check(ev('WatchXCardButton ~= nil and WatchXCardButton:IsShown()') and "Rogue A" in str(ev('WatchXCardButton:GetAttribute("macrotext1")')), "card: armed for Rogue A")
 ex('startFight(); tick(10)')
 check(ev('WatchXStealthToast:IsShown()') == True, "card: stays up in the fight while its click is there")
+ex('ALPHAS = 0; local oA = methods.SetAlpha; methods.SetAlpha = function(f, a) if f == WatchXStealthToast or f == WatchXCardButton then ALPHAS = ALPHAS + 1 end return oA(f, a) end; tick(3); methods.SetAlpha = oA')
+check(ev('ALPHAS') == 0 and ev('WatchXCardButton:GetAlpha()') == 1, "card: in the fight its look not set again each frame (%s)" % ev('ALPHAS'))
 check(ev('NS.ShowStealthToast({ name = "Mage B", key = "Mage B", class = "MAGE", level = 30 }, "kos")') == False, "card: a new one in the fight waits")
 ex('tick(3)')
 check(blocked() == "", "card: nothing blocked in the fight" + blocked())
 ex('endFight(); tick(0.5)')
 check("Mage B" in str(ev('WatchXStealthToast.name:GetText()')) and ev('WatchXCardButton.player.name') == "Mage B", "card: after the fight Mage B shows, its click targets Mage B")
-ex('tick(12)')
+ex('tick(5.5)')
+check(0 < ev('WatchXStealthToast:GetAlpha()') < 1 and ev('WatchXCardButton:GetAlpha()') == ev('WatchXStealthToast:GetAlpha()'), "card: fades at the end, its click with it")
+ex('tick(6.5)')
 check(not ev('WatchXStealthToast:IsShown()') and not ev('WatchXCardButton:IsShown()'), "card: gone after its time, click too")
 
 # the XP icons after a reload in a fight; a long fight with everything on

@@ -2204,6 +2204,7 @@ function G.Layout()
     if not db() then return end
     if InCombatLockdown() then G.layoutLater = true return end
     G.layoutLater = nil
+    ns.gridMemo = nil   -- (your action bars read afresh: once for this whole layout, not for each bar in it)
     G.KeyButtons()   -- (the keys' own buttons – and their edge, if "cast on key down" was changed)
     G.Migrate()
     K = K or ns.Kit

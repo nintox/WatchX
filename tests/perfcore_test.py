@@ -61,6 +61,11 @@ check(ev('NS.notice.fs[1]:GetText()') == "Your buff runs out" and ev('NS.notice.
 ex('for i = 1, 200 do NS.NoticeTick(0.05) end')
 check(not ev('NS.notice.fs[1]:IsShown()'), "…gone after its time")
 
+# a nameplate's potions, cooldowns and buffs: most enemies have none – no new list for each plate, each sweep
+check(ev('NS.ActivePotions(nil) == NS.ActivePotions({}) and NS.ActiveCooldowns(nil) == NS.ActiveCooldowns({ cds = {} })')
+      and ev('NS.PlateLayout.Active(nil) == NS.PlateLayout.Active({ buffs = {} })'), "nameplates: none of them, no new list each time")
+check(ev('#NS.ActivePotions({ potion = { spell = 1, untilT = GetTime() + 5, label = "Free Action" } })') == 1
+      and ev('#NS.ActivePotions({ potion = { spell = 1, untilT = GetTime() - 5, label = "Free Action" } })') == 0, "…one potion: there while it lasts")
 errs = errors(ev)
 check(not errs, "no errors %s" % (errs[:2],))
 print("the core, light:", "ALL PASSED" if not fails else "%d FAILED" % len(fails))
