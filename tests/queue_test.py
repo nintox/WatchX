@@ -4,6 +4,7 @@
 # first. Fixed under the invite and as wide as it: the invite hidden, the bar goes with it. Not in Unlock bars, never
 # moved. Its ticker only while an invite is open.
 # /wx queue tests it, and it's a switch in Settings > Battlegrounds and in the setup guide.
+import re
 import sys
 from harness import load, errors, ROOT
 
@@ -129,7 +130,7 @@ news = open(ROOT + "WhatsNew.lua", encoding="utf-8").read().split('v = "2.52.14"
 check('v = "2.52.15"' in news and '{ "Invite timer",' in news and "ns.QueueTest()" in news, "What's new under 2.52.15")
 check('{ "Invite timer: with the invite",' in open(ROOT + "WhatsNew.lua", encoding="utf-8").read().split('v = "2.52.17"')[0], "What's new: it goes with the invite")
 toc = open(ROOT + "WatchX.toc", encoding="utf-8").read()
-check("BG.lua\nQueue.lua\n" in toc and "## Version: 2.52.1" in toc, "in the TOC, 2.52.15 or later")
+check("BG.lua\nQueue.lua\n" in toc and tuple(int(x) for x in re.search(r"## Version: (\S+)", toc).group(1).split(".")) >= (2, 52, 15), "in the TOC, 2.52.15 or later")
 check("**Invite timer**" in open(ROOT + "README.md", encoding="utf-8").read(), "a README line")
 check('"queue"' in open(ROOT + "WatchX.lua", encoding="utf-8").read(), "/wx queue")
 

@@ -2,6 +2,7 @@
 # (ns.ClassOf: the other ways to ask, then the scoreboard by name). Healers from the scoreboard: a healing class
 # whose healing is twice its damage (2000 or more) gets the green +, one whose damage is three times its healing
 # loses it. In a battleground the scoreboard is asked for every 20 seconds. /wx plates check says what the game hides.
+import re
 import sys
 from harness import load, errors, ROOT
 
@@ -116,7 +117,7 @@ check("/wx plates check|r says what the game hides" in open(ROOT + "SetupGuide.l
 check("come from the scoreboard when the game hides them" in open(ROOT + "README.md", encoding="utf-8").read(), "a README line")
 news = open(ROOT + "WhatsNew.lua", encoding="utf-8").read().split('v = "2.52.15"')[0]
 check('v = "2.52.16"' in news and '"Nameplates in battlegrounds"' in news, "What's new under 2.52.16")
-check("## Version: 2.52.1" in open(ROOT + "WatchX.toc", encoding="utf-8").read(), "the TOC says 2.52.16 or later")
+check(tuple(int(x) for x in re.search(r"## Version: (\S+)", open(ROOT + "WatchX.toc", encoding="utf-8").read()).group(1).split(".")) >= (2, 52, 16), "the TOC says 2.52.16 or later")
 
 errs = errors(ev)
 check(not errs, "no errors " + str(errs[:2]))

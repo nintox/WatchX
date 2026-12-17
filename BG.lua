@@ -1,6 +1,9 @@
 -- WatchX – Battlegrounds: call-outs, the flags and who wins.
 -- Arathi Basin: a row for each base (1, 2-3, BIG, SAFE: how many come, in the colour of how bad it is). Warsong Gulch: where the enemy flag carrier is, on either
--- side, with pick up, cap and EFC low. Forever lets addons send chat only on your own click, so each button is one
+-- side, with pick up, cap and EFC low. Darkspear Islands: its four bases the same way, and its flag in the middle (pick up,
+-- help our carrier, kill theirs). Each call can ping too, the game's own pings (a line /ping in the same macro): a
+-- warning on you with an INC, their flag carrier with a call about them, yours with help. Never a ping at the mouse
+-- (on the button, nowhere in the world): only a unit, and none when the unit isn't there. Forever lets addons send chat only on your own click, so each button is one
 -- of the game's secure buttons running a line like "/i INC Stables" (its text set out of a fight).
 -- Warsong Gulch's flags: who carries each one and the seconds until a dropped flag goes back (12) or both are back
 -- after a capture (12). The game keeps the two carriers in the unit slots arena1 and arena2, one for each team, so
@@ -30,12 +33,24 @@ B.POI = "Interface\\Minimap\\POIIcons"
 B.NODE_ICON = { Stables = 36, ["Gold Mine"] = 16, Blacksmith = 26, ["Lumber Mill"] = 21, Farm = 31 }
 B.NODE_STATE = { [0] = "Nobody holds it", "The Alliance is taking it", "The Alliance holds it", "The Horde is taking it", "The Horde holds it" }
 B.AB_X = 32   -- (the call buttons start past the icons)
--- each call: its button, the line it sends, its colour (how bad: 1 yellow, 2-3 orange, BIG red, SAFE green)
-B.AB_CALLS = { { "1", "1 INC %s", { 1, 0.85, 0.25 } }, { "2-3", "2-3 INC %s", { 1, 0.55, 0.15 } }, { "BIG", "BIG INC %s", { 1, 0.27, 0.22 } },
+-- each call: its button, the line it sends, its colour (how bad: 1 yellow, 2-3 orange, BIG red, SAFE green), its ping
+B.AB_CALLS = { { "1", "1 INC %s", { 1, 0.85, 0.25 }, "warn" }, { "2-3", "2-3 INC %s", { 1, 0.55, 0.15 }, "warn" }, { "BIG", "BIG INC %s", { 1, 0.27, 0.22 }, "warn" },
     { "SAFE", "%s SAFE", { 0.35, 0.9, 0.45 } } }
 B.WSG_SPOTS = { { "Flag room", "EFC in %s flag room" }, { "Tunnel", "EFC in %s tunnel" }, { "Ramp", "EFC on %s ramp" },
     { "Roof", "EFC on %s roof" }, { "GY", "EFC at %s GY" } }
-B.WSG_ACTS = { { "Pick up", "Pick up the flag!" }, { "Cap now", "Cap now!" }, { "EFC low", "EFC is low, kill!" } }
+B.WSG_ACTS = { { "Pick up", "Pick up the flag!" }, { "Cap now", "Cap now!" }, { "EFC low", "EFC is low, kill!", "efc" } }
+-- Darkspear Islands: its bases as on its map (the Alliance starts by the north two, the Horde by the south two), each
+-- with its short name on the bar; its flag in the middle, taken to a base you hold
+B.DI_NAME = "Darkspear Islands"
+B.DI_NODES = { { "Shipwreck Cove", "Cove" }, { "Abandoned Tower", "Tower" }, { "Camp", "Camp" }, { "Ruins", "Ruins" } }
+B.DI_X = 77   -- (the call buttons start past the icon and the short name)
+B.DI_ACTS = { { "Pick up", "Pick up the flag!" }, { "Help FC", "Help our flag carrier!", "fc" }, { "Kill EFC", "Kill their flag carrier!", "efc" } }
+-- the ping a call sends with its line (the game's /ping: a unit's, never at the mouse), and what its tooltip says.
+-- The carriers sit in arena1 / arena2 (as in Warsong Gulch); else your target, if it's an enemy
+B.PING = { warn = "/ping [@player] warning",
+    efc = "/ping [@arena1,harm,exists] attack; [@arena2,harm,exists] attack; [@target,harm,exists] attack",
+    fc = "/ping [@arena1,help,exists] assist; [@arena2,help,exists] assist" }
+B.PING_TIP = { warn = "Pings a warning on you too", efc = "Pings their flag carrier too", fc = "Pings your flag carrier too" }
 B.BANNER = { Alliance = "Interface\\Icons\\INV_BannerPVP_02", Horde = "Interface\\Icons\\INV_BannerPVP_01" }
 B.FACTION_RGB = { Alliance = { 0.35, 0.6, 1 }, Horde = { 1, 0.32, 0.32 } }
 -- a click on a flag row: the enemy carrier (one of the two slots that's hostile) or yours (the friendly one)
@@ -56,6 +71,7 @@ function B.Kind()
     id = tonumber(Plain(id))
     if (id and B.WSG_IDS[id]) or name == "Warsong Gulch" then return "wsg" end
     if (id and B.AB_IDS[id]) or name == "Arathi Basin" then return "ab" end
+    if name == B.DI_NAME then return "di" end
     return "other"
 end
 function B.Mine()
@@ -127,7 +143,7 @@ function B.LabelText(f)
     return "|cffffd100" .. (f.wxName or "") .. "|r · drag to move · wheel: size (" .. K.Pct(f:GetScale()) .. ")"
 end
 -- one call: the game's secure button with the line it sends (its macro set by B.Macros, out of a fight)
-local function Call(parent, label, w, h, fmt, side, rgb)
+local function Call(parent, label, w, h, fmt, side, rgb, ping)
     local b = CreateFrame("Button", nil, parent, "SecureActionButtonTemplate")
     ns.StyleButton(b)
     b:SetSize(w, h or 19)
@@ -146,7 +162,7 @@ local function Call(parent, label, w, h, fmt, side, rgb)
     b:SetAttribute("useOnKeyDown", false)
     b:SetAttribute("type1", "macro")
     b:SetAttribute("macrotext1", "")
-    b.wxFmt, b.wxSide = fmt, side
+    b.wxFmt, b.wxSide, b.wxPing = fmt, side, ping
     b:SetScript("PostClick", function(self)
         if self.wxLive then return end   -- (in its battleground: the game sent it)
         ns.Print("In a battleground this tells your team: " .. B.Line(self))
@@ -156,6 +172,7 @@ local function Call(parent, label, w, h, fmt, side, rgb)
         GameTooltip:SetOwner(self, "ANCHOR_TOP")
         GameTooltip:AddLine("Tells your team", 1, 0.82, 0)
         GameTooltip:AddLine(B.Line(self), 1, 1, 1, true)
+        if B.Ping(self) then GameTooltip:AddLine(B.PING_TIP[self.wxPing], 0.6, 0.6, 0.6, true) end
         GameTooltip:Show()
     end)
     b:HookScript("OnLeave", GameTooltip_Hide)
@@ -168,6 +185,8 @@ function B.Line(b)
     if side then return (b.wxFmt:format(side)) end
     return b.wxFmt
 end
+-- the ping line a call sends with it (nil: none, or pings off in Settings > Battlegrounds)
+function B.Ping(b) return On("bgPing") and b.wxPing and B.PING[b.wxPing] or nil end
 
 local function BuildAB()
     local f = Bar("WatchXABCalls", B.AB_X + 3 * 42 + 39 + 8, 140, "bgAbPoint", "bgAbScale", { "RIGHT", "RIGHT", -60, 140 }, "Call out")
@@ -193,7 +212,7 @@ local function BuildAB()
         n:SetScript("OnLeave", GameTooltip_Hide)
         f.nodes[i] = n
         for j, c in ipairs(B.AB_CALLS) do
-            local b = Call(f, c[1], 39, 19, c[2], node, c[3])
+            local b = Call(f, c[1], 39, 19, c[2], node, c[3], c[4])
             b:SetPoint("TOPLEFT", f, "TOPLEFT", B.AB_X + (j - 1) * 42, y)
         end
     end
@@ -210,19 +229,31 @@ function B.PoiCoords(index)
     local c, r = index % 14, math.floor(index / 14)
     return c * 18 / 256, (c * 18 + 18) / 256, r * 18 / 512, (r * 18 + 18) / 512
 end
+-- the game's map pins where you are, by name: { [name] = { tex (its place in the map icons), atlas, desc (who holds it) } }
+function B.MapPois()
+    local out = {}
+    if not (C_Map and C_Map.GetBestMapForUnit and C_AreaPoiInfo and C_AreaPoiInfo.GetAreaPOIForMap) then return out end
+    local okM, map = pcall(C_Map.GetBestMapForUnit, "player")
+    map = okM and Plain(map)
+    if not map then return out end
+    local ok, ids = pcall(C_AreaPoiInfo.GetAreaPOIForMap, map)
+    for _, id in ipairs(ok and type(ids) == "table" and ids or {}) do
+        local okI, info = pcall(C_AreaPoiInfo.GetAreaPOIInfo, map, id)
+        local name = okI and type(info) == "table" and Plain(info.name)
+        if type(name) == "string" then
+            local atlas, desc = Plain(info.atlasName), Plain(info.description)
+            out[name] = { tex = tonumber(Plain(info.textureIndex)), atlas = type(atlas) == "string" and atlas ~= "" and atlas or nil,
+                desc = type(desc) == "string" and desc ~= "" and desc or nil }
+        end
+    end
+    return out
+end
 -- each base's icon as it is on the map now, by its name (the game's map pins in Arathi Basin): grey, the Alliance's
 -- or the Horde's, half one while it's being taken. Not on the map (outside it, another language): grey
 function B.NodeIcons()
     local live = {}
-    if not (C_Map and C_Map.GetBestMapForUnit and C_AreaPoiInfo and C_AreaPoiInfo.GetAreaPOIForMap) then return live end
-    local okM, map = pcall(C_Map.GetBestMapForUnit, "player")
-    map = okM and Plain(map)
-    if not map then return live end
-    local ok, ids = pcall(C_AreaPoiInfo.GetAreaPOIForMap, map)
-    for _, id in ipairs(ok and type(ids) == "table" and ids or {}) do
-        local okI, info = pcall(C_AreaPoiInfo.GetAreaPOIInfo, map, id)
-        local name, tex = okI and type(info) == "table" and Plain(info.name), okI and type(info) == "table" and tonumber(Plain(info.textureIndex))
-        if type(name) == "string" and tex and B.NODE_ICON[name] then live[name] = tex end
+    for name, p in pairs(B.MapPois()) do
+        if p.tex and B.NODE_ICON[name] then live[name] = p.tex end
     end
     return live
 end
@@ -238,6 +269,71 @@ function B.PaintNodes()
         n.icon:SetTexCoord(B.PoiCoords(idx))
     end
 end
+-- Darkspear Islands: a row for each base, its icon as the game's map has it (none until the map has one) and its short
+-- name, the full one and who holds it on the mouse; the flag's row under them
+local function DINodeTip(self)
+    if ns.IsMoving and ns.IsMoving() then return end
+    GameTooltip:SetOwner(self, "ANCHOR_LEFT")
+    GameTooltip:AddLine(self.node, 1, 0.82, 0)
+    if self.state then GameTooltip:AddLine(self.state, 1, 1, 1) end
+    GameTooltip:Show()
+end
+local function BuildDI()
+    local f = Bar("WatchXDICalls", B.DI_X + 3 * 42 + 39 + 8, 143, "bgDiPoint", "bgDiScale", { "RIGHT", "RIGHT", -60, 140 }, "Call out")
+    f.wxName = "Darkspear Islands call-outs"
+    f.nodes = {}
+    for i, nd in ipairs(B.DI_NODES) do
+        local y = -24 - (i - 1) * 22
+        local n = CreateFrame("Frame", nil, f)
+        n:SetSize(B.DI_X - 12, 19)
+        n:SetPoint("TOPLEFT", f, "TOPLEFT", 8, y)
+        n.icon = n:CreateTexture(nil, "ARTWORK")
+        n.icon:SetSize(19, 19)
+        n.icon:SetPoint("LEFT", n, "LEFT", 0, 0)
+        n.icon:Hide()
+        n.name = Text(n)
+        n.name:SetPoint("LEFT", n, "LEFT", 23, 0)
+        n.name:SetText(nd[2])
+        n.node = nd[1]
+        n:EnableMouse(true)
+        n:SetScript("OnEnter", DINodeTip)
+        n:SetScript("OnLeave", GameTooltip_Hide)
+        f.nodes[i] = n
+        for j, c in ipairs(B.AB_CALLS) do
+            local b = Call(f, c[1], 39, 19, c[2], nd[1], c[3], c[4])
+            b:SetPoint("TOPLEFT", f, "TOPLEFT", B.DI_X + (j - 1) * 42, y)
+        end
+    end
+    local y = -24 - #B.DI_NODES * 22 - 4
+    f.flag = Text(f)
+    f.flag:SetPoint("LEFT", f, "TOPLEFT", 8 + 23, y - 9.5)
+    f.flag:SetText("Flag")
+    for j, a in ipairs(B.DI_ACTS) do
+        local b = Call(f, a[1], 53, 19, a[2], nil, nil, a[3])
+        b:SetPoint("TOPLEFT", f, "TOPLEFT", B.DI_X + (j - 1) * 56, y)
+    end
+    B.di = f
+    B.PaintDI()
+end
+function B.PaintDI()
+    local f = B.di
+    if not f then return end
+    local pois = B.MapPois()
+    for _, n in ipairs(f.nodes) do
+        local p = pois[n.node]
+        n.state = p and p.desc or nil
+        if p and p.atlas then
+            n.icon:SetAtlas(p.atlas)
+            n.icon:Show()
+        elseif p and p.tex then
+            n.icon:SetTexture(B.POI)
+            n.icon:SetTexCoord(B.PoiCoords(p.tex))
+            n.icon:Show()
+        else
+            n.icon:Hide()
+        end
+    end
+end
 local function BuildWSG()
     local f = Bar("WatchXWSGCalls", 220, 198, "bgWsgPoint", "bgWsgScale", { "RIGHT", "RIGHT", -60, -80 }, "EFC is at")
     f.wxName = "Warsong Gulch call-outs"
@@ -248,14 +344,14 @@ local function BuildWSG()
         h:SetWidth(100)
         f.head[side] = h
         for i, s in ipairs(B.WSG_SPOTS) do
-            local b = Call(f, s[1], 100, 19, s[2], side)
+            local b = Call(f, s[1], 100, 19, s[2], side, nil, "efc")
             b:SetPoint("TOPLEFT", f, "TOPLEFT", 8 + (c - 1) * 104, -38 - (i - 1) * 22)
         end
     end
-    local mid = Call(f, "Midfield", 204, 19, "EFC midfield")
+    local mid = Call(f, "Midfield", 204, 19, "EFC midfield", nil, nil, "efc")
     mid:SetPoint("TOPLEFT", f, "TOPLEFT", 8, -38 - 5 * 22)
     for j, a in ipairs(B.WSG_ACTS) do
-        local b = Call(f, a[1], 66, 19, a[2])
+        local b = Call(f, a[1], 66, 19, a[2], nil, nil, a[3])
         b:SetPoint("TOPLEFT", f, "TOPLEFT", 8 + (j - 1) * 69, -38 - 6 * 22 - 4)
     end
     B.wsg = f
@@ -518,6 +614,7 @@ end
 function ns.BGCheck()
     local w = UIWidgetTopCenterContainerFrame
     local found = type(w) == "table" and w.IsShown and w:IsShown()
+    if B.Kind() == "di" then B.DICheck() return end
     if B.Kind() ~= "wsg" then
         ns.Print("The flag carriers only show in Warsong Gulch. Type /wx bg check there.")
     elseif B.byFlags then
@@ -526,6 +623,18 @@ function ns.BGCheck()
         ns.Print("The game's flags at the top weren't found, so there's nowhere to add the flag carriers' names.")
     else
         ns.Print("The game's flags were found but had no lines yet. The names come within 2 seconds.")
+    end
+end
+-- in Darkspear Islands: which of its bases the game's map has by name (their icons come from there), and its pins
+function B.DICheck()
+    local pois, have, names = B.MapPois(), 0, {}
+    for _, nd in ipairs(B.DI_NODES) do if pois[nd[1]] then have = have + 1 end end
+    for name in pairs(pois) do names[#names + 1] = name end
+    table.sort(names)
+    local id = GetInstanceInfo and tonumber(Plain(select(8, GetInstanceInfo())))
+    ns.Print(("Darkspear Islands, map %s. The game's map has %d of its %d bases by name."):format(tostring(id or "?"), have, #B.DI_NODES))
+    if have < #B.DI_NODES then
+        ns.Print("The map's pins here are " .. (#names > 0 and table.concat(names, ", ") or "none") .. ". A base the map hasn't got shows without its icon.")
     end
 end
 B.SAMPLE = { harm = { name = "Vexmora Ashgrave", class = "ROGUE", hp = 66 }, help = { name = "Brannoc Ironfist", class = "WARRIOR", hp = 74.4 } }
@@ -689,7 +798,8 @@ function B.PaintWin()
     B.winLine = (calling and B.callLine) or B.WinLine(est)
     if calling and not f.lit then f.lit = true; f.pulse:Play() elseif not calling and f.lit then f.lit = nil; f.pulse:Stop(); f.glow:SetAlpha(0) end
     if not InCombatLockdown() then   -- (its line in the click: set out of a fight only)
-        local live = not B.test and not B.moving and (B.Kind() == "ab" or B.Kind() == "other")
+        local k = B.Kind()
+        local live = not B.test and not B.moving and (k == "ab" or k == "di" or k == "other")
         f.btn.wxLive = live
         local text = (live and B.winLine) and (B.Slash() .. B.winLine) or ""
         if f.btn.wxMacro ~= text then f.btn.wxMacro = text; f.btn:SetAttribute("shift-macrotext1", text) end
@@ -741,10 +851,11 @@ function B.Macros()
     local slash = B.Slash()
     B.lastSlash = slash
     for _, b in ipairs(B.buttons) do
-        local live = not B.test and (kind == "ab" or kind == "wsg")
+        local live = not B.test and (kind == "ab" or kind == "wsg" or kind == "di")
         b.wxLive = live
-        local mac = live and (slash .. B.Line(b)) or ""
-        if b.wxMac ~= mac then b.wxMac = mac; b:SetAttribute("macrotext1", mac) end   -- (only a changed one: 14 to 34 of them)
+        local ping = B.Ping(b)
+        local mac = live and (slash .. B.Line(b) .. (ping and ("\n" .. ping) or "")) or ""
+        if b.wxMac ~= mac then b.wxMac = mac; b:SetAttribute("macrotext1", mac) end   -- (only a changed one: 14 to 53 of them)
     end
 end
 local ticker
@@ -767,12 +878,14 @@ function B.Refresh()
     local want = {
         ab = On("bgAbCalls") and (all or kind == "ab"),
         wsg = On("bgWsgCalls") and (all or kind == "wsg"),
+        di = On("bgDiCalls") and (all or kind == "di"),
         flags = On("bgCarriers") and kind == "wsg",   -- (only added to the game's own flags: there, a test there too)
-        win = On("bgWinTimer") and (all or kind == "ab" or kind == "other"),   -- (another: if its score has points)
+        win = On("bgWinTimer") and (all or kind == "ab" or kind == "di" or kind == "other"),   -- (another: if its score has points)
     }
     if want.ab and not B.ab then BuildAB() end
     if want.win and not B.win then BuildWin() end
     if want.wsg and not B.wsg then BuildWSG() end
+    if want.di and not B.di then BuildDI() end
     if want.flags and not B.flags then BuildFlags() end
     if B.wsg then
         local mine, theirs = B.Mine(), B.Theirs()
@@ -785,6 +898,8 @@ function B.Refresh()
     end
     if B.ab then B.ab:SetShown(want.ab and true or false) end
     if want.ab then B.PaintNodes() end
+    if B.di then B.di:SetShown(want.di and true or false) end
+    if want.di then B.PaintDI() end
     if B.wsg then B.wsg:SetShown(want.wsg and true or false) end
     if B.flags then B.flags:SetShown(want.flags and true or false) end
     if want.flags then B.PlaceFlags() end
@@ -888,7 +1003,7 @@ function ns.BGMove(on)
             end
         end
         for _, b in ipairs(B.buttons) do b:EnableMouse(false) end   -- (the whole bar drags)
-        if B.ab then for _, n in ipairs(B.ab.nodes) do n:EnableMouse(false) end end
+        for _, bar in pairs({ ab = B.ab, di = B.di }) do for _, n in ipairs(bar.nodes) do n:EnableMouse(false) end end
         if B.win then B.win.btn:EnableMouse(false) end
     else
         B.moving = nil
@@ -899,7 +1014,7 @@ function ns.BGMove(on)
             if B.labels[f] then B.labels[f]:Hide() end
         end
         for _, b in ipairs(B.buttons) do b:EnableMouse(true) end
-        if B.ab then for _, n in ipairs(B.ab.nodes) do n:EnableMouse(true) end end
+        for _, bar in pairs({ ab = B.ab, di = B.di }) do for _, n in ipairs(bar.nodes) do n:EnableMouse(true) end end
         if B.win then B.win.btn:EnableMouse(true) end
         B.Refresh()
     end
@@ -924,6 +1039,7 @@ ev:SetScript("OnEvent", function(_, e, msg)
         ns.Safe("battleground flags", B.PaintFlags)
     elseif e == "AREA_POIS_UPDATED" then   -- (a base taken: its icon as the map has it – in a fight too, just pictures)
         if B.ab and B.ab:IsShown() then ns.Safe("battlegrounds", B.PaintNodes) end
+        if B.di and B.di:IsShown() then ns.Safe("battlegrounds", B.PaintDI) end
     elseif e == "PLAYER_REGEN_ENABLED" then
         if B.after then ns.Safe("battlegrounds", B.Refresh) end
     elseif e == "PLAYER_REGEN_DISABLED" then   -- (a fight starts: the click's line fresh while it still can be)

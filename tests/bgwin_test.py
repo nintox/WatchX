@@ -235,7 +235,7 @@ news = open(ROOT + "WhatsNew.lua", encoding="utf-8").read().split('v = "2.52.12"
 check('"Win timer in Arathi Basin"' in news and '"Arathi Basin: 1, 2-3, BIG and SAFE"' in news and '"Battlegrounds: opacity"' in news, "What's new under 2.52.13")
 news14 = open(ROOT + "WhatsNew.lua", encoding="utf-8").read().split('v = "2.52.13"')[0]
 check('"Opacity: the background only"' in news14 and '"Win timer: the whole line shows"' in news14 and '"Win timer: tell your team"' in news14, "What's new under 2.52.14")
-check("## Version: 2.52.1" in open(ROOT + "WatchX.toc").read(), "the TOC says 2.52.14 or later")
+check(tuple(int(x) for x in re.search(r"## Version: (\S+)", open(ROOT + "WatchX.toc").read()).group(1).split(".")) >= (2, 52, 14), "the TOC says 2.52.14 or later")
 
 e = errors(ev)
 check(not e, "no Lua errors " + str(e[:3]))

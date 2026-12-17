@@ -2153,7 +2153,7 @@ do
           tip = "Kill on sight and WANTED bounties, shared with your guild and friends" },
         { "planner", "PvP planner", icon = "INV_Misc_Note_01", tip = "Your PvP rank gear, what it costs and how many battlegrounds are left" },
         { "avoid", "Avoid & Good", icon = "Ability_Rogue_Sprint", tip = "Players you don't want to group with, and the ones you'd gladly play with again" },
-        { "bg", "Battlegrounds", icon = "INV_BannerPVP_02", on = function() return D().bgAbCalls ~= false or D().bgWsgCalls ~= false or D().bgCarriers ~= false or D().rezTimer ~= false or D().bgInvite ~= false or D().bgEnemies ~= false end,
+        { "bg", "Battlegrounds", icon = "INV_BannerPVP_02", on = function() return D().bgAbCalls ~= false or D().bgWsgCalls ~= false or D().bgDiCalls ~= false or D().bgCarriers ~= false or D().rezTimer ~= false or D().bgInvite ~= false or D().bgEnemies ~= false end,
           tip = "The invite, the enemy team, call-outs for your team, who carries the flags and the resurrection timer" },
         { group = "YOUR BARS" },
         { "resources", "Health & power", icon = "INV_Potion_51", on = function() return D().resBar == true end,
@@ -6917,7 +6917,12 @@ function ns.BuildNearbySettings()
         function() return db().bgAbCalls ~= false end, function(v) db().bgAbCalls = v; if ns.BG then ns.BG.Refresh() end end)
     check("Warsong Gulch call-outs", "Where the enemy flag carrier is on either side, with pick up and cap",
         function() return db().bgWsgCalls ~= false end, function(v) db().bgWsgCalls = v; if ns.BG then ns.BG.Refresh() end end)
-    note("Each one goes to battleground chat when you click it. The game lets addons send chat only on a click.")
+    check("Darkspear Islands call-outs", "A row for each base and one for the flag in the middle",
+        function() return db().bgDiCalls ~= false end, function(v) db().bgDiCalls = v; if ns.BG then ns.BG.Refresh() end end)
+    check("Ping with the call-outs", "A warning ping on you with INC, and the flag carrier with a flag call",
+        function() return db().bgPing ~= false end, function(v) db().bgPing = v; if ns.BG then ns.BG.Refresh() end end)
+    note("Each one goes to battleground chat when you click it. The game lets addons send chat only on a click. "
+        .. "Pings show on your team's screen and minimap, unless the leader allows pings from leaders only.")
     y = y - 22
     heading("THE FLAGS IN WARSONG GULCH")
     check("Who carries the flags", "Their names and health right after the game's flags. Click one to target them, in a fight too",
@@ -9331,7 +9336,7 @@ local SNAP_NAMES = { "WatchXMini", "WatchXNearby", "WatchXStealthToast", "WatchX
     "WatchXKillingBlow", "WatchXProc", "WatchXProc2", "WatchXProc3", "WatchXRebuff", "WatchXDispels", "WatchXPlanBar", "WatchXResources", "WatchXSell",
     "WatchXFlowIn", "WatchXFlowOut", "WatchXFlowNote", "WatchXDruidMana", "WatchXEnemyCds", "WatchXGearBar", "WatchXGearTrinkets", "WatchXGearAll", "WatchXGearSetBar", "WatchXGearRacials",
     "WatchXWhisperNote", "WatchXChatButton", "WatchXRezTimer",
-    "WatchXABCalls", "WatchXWSGCalls", "WatchXBGWin", "WatchXBGEnemies" }   -- (not the invite timer or the flag carriers: fixed to the game's own)
+    "WatchXDICalls", "WatchXABCalls", "WatchXWSGCalls", "WatchXBGWin", "WatchXBGEnemies" }   -- (not the invite timer or the flag carriers: fixed to the game's own)
 function ns.SnapAdd(f) ns.snapFrames = ns.snapFrames or {}; ns.snapFrames[#ns.snapFrames + 1] = f end
 -- f and the ones hung on it to go as one (the gear bars: racials by your trinkets …, straight or through another):
 -- where they stand together on screen – what lines up, and goes to the middle, is all of them. And which they are
@@ -9493,6 +9498,7 @@ do
         WatchXBGEnemies = { "Enemy team", "bg", Off("bgEnemies", function() if ns.BGE then ns.BGE.Refresh() end end) },
         WatchXABCalls = { "Arathi Basin call-outs", "bg", Off("bgAbCalls", function() if ns.BG then ns.BG.Refresh() end end) },
         WatchXWSGCalls = { "Warsong Gulch call-outs", "bg", Off("bgWsgCalls", function() if ns.BG then ns.BG.Refresh() end end) },
+        WatchXDICalls = { "Darkspear Islands call-outs", "bg", Off("bgDiCalls", function() if ns.BG then ns.BG.Refresh() end end) },
         WatchXBGWin = { "Win timer", "bg", Off("bgWinTimer", function() if ns.BG then ns.BG.Refresh() end end) },
         WatchXSell = { "Portal seller", "sell", Off("sellOn", function() if ns.Sell then ns.Sell.SetSelling(false, true) end end) },
         WatchXProc = { "Class procs", "procs", Off("procs") },
