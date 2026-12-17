@@ -41,7 +41,7 @@ B.WSG_SPOTS = { { "Flag room", "EFC in %s flag room" }, { "Tunnel", "EFC in %s t
 B.WSG_ACTS = { { "Pick up", "Pick up the flag!" }, { "Cap now", "Cap now!" }, { "EFC low", "EFC is low, kill!", "efc" } }
 -- Darkspear Islands: its bases as on its map (the Alliance starts by the north two, the Horde by the south two), each
 -- with its short name on the bar; its flag in the middle, taken to a base you hold
-B.DI_NAME = "Darkspear Islands"
+B.DI_IDS, B.DI_NAME = { [2997] = true }, "Darkspear Islands"   -- (its map's number, from /wx bg check there)
 B.DI_NODES = { { "Shipwreck Cove", "Cove" }, { "Abandoned Tower", "Tower" }, { "Camp", "Camp" }, { "Ruins", "Ruins" } }
 B.DI_X = 77   -- (the call buttons start past the icon and the short name)
 B.DI_ACTS = { { "Pick up", "Pick up the flag!" }, { "Help FC", "Help our flag carrier!", "fc" }, { "Kill EFC", "Kill their flag carrier!", "efc" } }
@@ -71,7 +71,7 @@ function B.Kind()
     id = tonumber(Plain(id))
     if (id and B.WSG_IDS[id]) or name == "Warsong Gulch" then return "wsg" end
     if (id and B.AB_IDS[id]) or name == "Arathi Basin" then return "ab" end
-    if name == B.DI_NAME then return "di" end
+    if (id and B.DI_IDS[id]) or name == B.DI_NAME then return "di" end
     return "other"
 end
 function B.Mine()

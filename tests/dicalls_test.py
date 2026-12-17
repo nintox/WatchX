@@ -39,6 +39,8 @@ check(not shown("WatchXDICalls"), "out in the world: no Darkspear Islands bar")
 ex('INST = { "Darkspear Islands", "pvp", 0, "", 15, 0, false, 2900 }; MAP = 2900; fire("ZONE_CHANGED_NEW_AREA"); tick(0.3)')
 check(ev('NS.BG.Kind()') == "di", "Darkspear Islands known as its own battleground (%s)" % ev('NS.BG.Kind()'))
 check(shown("WatchXDICalls") and not shown("WatchXABCalls") and not shown("WatchXWSGCalls"), "Darkspear Islands: its call-outs only")
+ex('INST = { "Dunkelspeerinseln", "pvp", 0, "", 15, 0, false, 2997 }; fire("ZONE_CHANGED_NEW_AREA"); tick(0.3)')
+check(ev('NS.BG.Kind()') == "di" and shown("WatchXDICalls"), "…known by its map's number too, in a game in another language (%s)" % ev('NS.BG.Kind()'))
 rows = [ev('WatchXDICalls.nodes[%d].node' % i) for i in range(1, 5)]
 names = [ev('WatchXDICalls.nodes[%d].name:GetText()' % i) for i in range(1, 5)]
 check(rows == ["Shipwreck Cove", "Abandoned Tower", "Camp", "Ruins"] and names == ["Cove", "Tower", "Camp", "Ruins"],
@@ -79,7 +81,7 @@ check(ev('GT[2]') == "1 INC Shipwreck Cove" and ev('GT[3]') == "Pings a warning 
 # /wx bg check there: which bases the map has by name
 ex('PRINTS = {}; local oP = NS.Print; NS.Print = function(s) PRINTS[#PRINTS + 1] = s end; POIS = { [1] = { name = "Camp", textureIndex = 26 }, [2] = { name = "Old Pier" } }; SlashCmdList.WATCHX("bg check"); NS.Print = oP')
 pr = " ".join(str(v) for v in ev('PRINTS').values())
-check("1 of its 4 bases" in pr and "map 2900" in pr and "Old Pier" in pr, "/wx bg check: the bases the map has, and its pins when one's missing (%s)" % pr[:140])
+check("1 of its 4 bases" in pr and "map 2997" in pr and "Old Pier" in pr, "/wx bg check: the bases the map has, and its pins when one's missing (%s)" % pr[:140])
 
 # pings off: just the lines
 ex('NS.db.bgPing = false; NS.BG.Refresh()')
