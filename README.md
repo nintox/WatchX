@@ -175,7 +175,8 @@ Type `/wx` to open it.
 - **Profiles**. One for each character. Copy one, share one or start from scratch.
 - **Export and import**. Everything as one text, to keep or move to another PC (`/wx export`).
 - **Cloud sync**. Your settings and profiles on all your PCs, through the bridge.
-- **Light in a fight**. In a battleground it only redraws what changed. `/wx mem` shows what each part costs.
+- **Light in a fight**. In a fight and a battleground it only redraws what changed, and the game's busy news isn't
+  even heard by a part that's switched off. `/wx mem` shows what each part costs.
 - **What's new**. Shown once after each update (`/wx new`).
 
 ## Install

@@ -6070,7 +6070,7 @@ local function CheckFriendlyPlayer(unit, name, source)
 end
 
 local function CheckUnit(unit, source)
-    if not UnitExists(unit) then return end
+    if not Plain(UnitExists(unit)) then return end   -- (hidden: not looked at – no error on a hidden yes)
     local raw, last = UnitName(unit)
     raw, last = Plain(raw), Plain(last)
     if type(raw) ~= "string" then return end

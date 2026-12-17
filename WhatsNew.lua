@@ -9,6 +9,12 @@ local CloseX, FlatButton, IC_PATH, TH, Window = K.CloseX, K.Button, K.IC_PATH, K
 local db = function() return ns.db end
 
 local NEWS = {   -- newest first
+    { v = "2.52.19", items = {
+        { "Lighter in fights", "WatchX does much less work in fights and battlegrounds now. The shield, range and low health bars, the procs, the gear bars, the enemy list and the nameplates only redo what changed. The parts you have switched off no longer listen to the game's busy news at all. Type /wx mem to see what each part costs.",
+          "Interface\\Icons\\INV_Misc_PocketWatch_01" },
+        { "Fixes", "Gear bars switched off in a fight are put away when it ends. The food or drink you take right after a fight is named right, as the bags the game hides in a fight no longer look like everything in them was used. The game's Who setting is put back after a portal search. Locking your bars in the middle of a size drag ends the drag there.",
+          "Interface\\Icons\\INV_Misc_Gear_01" },
+    } },
     { v = "2.52.18", items = {
         { "The honor bar in battlegrounds", "The game's own honor bar over your action bars is hidden in battlegrounds now. Forever has no honor levels, so it only ever showed Honor 0 / 5500 there. Your action bars don't make room for it either. It's back as soon as you leave, and in Edit Mode. Turn it back on in Settings > Battlegrounds.",
           "Interface\\Icons\\INV_BannerPVP_01", function() if ns.OpenWindow then ns.OpenWindow("bg") end end },
