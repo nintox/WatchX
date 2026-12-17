@@ -481,6 +481,7 @@ check(ev('artg(400670).b.tbar ~= nil'), "…and back")
 ex('oInI = IsInInstance; IsInInstance = function() return true, "pvp" end; fire("PLAYER_ENTERING_WORLD", false, false)')
 check(ev('not %s.p.a.__masks[%s.drain.mL] and not %s.p.b.__masks[%s.drain.mR] and not %s.dim.a:IsShown()' % (F, F, F, F, F)),
       "into a battleground: the pictures taken off the time left before a proc comes, whole")
+check(ev('artg(400670).b.tbar == nil and not %s.timed' % F), "…the game's time left off the hidden bar too (hidden there, and it locked what hung on it)")
 ex('NS.ProcLayout()')
 check(ev('not %s.p.a.__masks[%s.drain.mL] and %s.p.a:GetTexture() == 449489' % (F, F, F)), "…and kept off it there")
 # locked all the same: no error, new pictures in their place, whole
@@ -496,7 +497,31 @@ check(len(serrs) == 0, "a picture the game locked anyway: no error " + (str(serr
 check(ev('%s ~= OLDFACE and %s.p.a ~= LOCKED and %s.p.a:GetTexture() == 449489 and %s.p.a:IsShown()' % (F, F, F, F)),
       "…new pictures for it, shown")
 check(ev('not (%s.p.a.__masks and %s.p.a.__masks[%s.drain.mL]) and NS.ProcArt.noDrain == true' % (F, F, F)), "…whole, no count down for the rest of the session")
-check(ev('artg(400670).b.tbar == %s.tbar' % F), "…the game's time left on the new one")
+check(ev('artg(400670).b.tbar == nil'), "…no time left hung on the new one there")
+# locked without the game saying so (IsForbidden says no, a touch is an error all the same – seen in game in Alterac
+# Valley: 154 errors at ProcArt.lua:273 and the proc gone): no error, new pictures
+ex(r"""OLDFACE = artg(400670).b.wxFace
+OLDFACE.p.a.SetTexture = function() error("Attempt to access forbidden object from code tainted by an AddOn") end
+SAFEERRS = {}; NS.ProcLayout(); fire("UNIT_AURA", "player"); tick(0.3, 0.1)""")
+serrs = list(ev('SAFEERRS').values())
+check(len(serrs) == 0, "a picture locked without the game saying so: no error " + (str(serrs[0])[:200] if serrs else ""))
+check(ev('%s ~= OLDFACE and %s.p.a:GetTexture() == 449489 and %s.p.a:IsShown()' % (F, F, F)), "…new pictures for it, shown")
+# locked again and again: that button lost – its group made anew out of a fight, a fresh button from the game
+ex(r"""function artgl(id) local last for _, g in ipairs(ARTG) do if g.ids[id] then last = g end end return last end
+OLDG = artgl(400670)
+local oFit = NS.ProcArt.Fit
+NS.ProcArt.Fit = function(p, at, art, top) if BREAK and art == "Frozen_Fingers" then error("Attempt to access forbidden object from code tainted by an AddOn") end return oFit(p, at, art, top) end
+BREAK = true; SAFEERRS = {}; NS.ProcLayout(); BREAK = false""")
+check(ev('OLDG.b.wxLost == true and OLDG.b.wxFace == nil'), "locked three times over: that button left without pictures")
+ex('fire("UNIT_AURA", "player"); tick(0.3, 0.1)')
+check(ev('artgl(400670) ~= OLDG and OLDG.enabled == false and artgl(400670).enabled == true'), "…its group made anew out of a fight, the old one off")
+check(ev('artgl(400670).b.wxFace ~= nil and artgl(400670).b.wxFace.p.a:GetTexture() == 449489 and artgl(400670).b.wxFace.p.a:IsShown()'),
+      "…a fresh button from the game, its pictures on it: the proc shows again")
+check(len(list(ev('SAFEERRS').values())) == 0, "…and no error on the way")
+ex('PR = {}; local oP = NS.Print; NS.Print = function(m) PR[#PR + 1] = m end; NS.ProcsWhy(); NS.Print = oP')
+why = " ".join(str(v) for v in ev('PR').values())
+check("locked the proc pictures" in why and "groups anew" in why, "/wx procs why says it (%s)" % why[why.find("locked") - 30:why.find("locked") + 90])
+ex('artg = artgl')   # (from here on: the group made anew)
 ex('IsInInstance = oInI; NS.ProcArt.noDrain = nil; fire("PLAYER_ENTERING_WORLD", false, false); NS.ProcLayout()')
 check(ev('%s.p.a.__masks ~= nil and %s.p.a.__masks[%s.drain.mL] ~= nil' % (F, F, F)), "out of it (and a new session's worth): the count down again")
 ex('NS.db.procHad = { ["Missile Barrage"] = 100, ["Fingers of Frost"] = 200 }')

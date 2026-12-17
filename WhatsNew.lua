@@ -16,6 +16,8 @@ local NEWS = {   -- newest first
           "Interface\\Icons\\INV_BannerPVP_01", function() if ns.BGTest then ns.BGTest() end end },
         { "Pings with the call-outs", "A click on a call-out now sends one of the game's pings with its line. An INC puts a warning ping on you, so your team sees the base on their screen and minimap. A call about the enemy flag carrier pings them, and Help FC pings yours. SAFE and Pick up send no ping. Turn it off in Settings > Battlegrounds.",
           "Interface\\Icons\\Ability_Hunter_SniperShot", function() if ns.OpenWindow then ns.OpenWindow("bg") end end },
+        { "Fixes", "Class procs shown with the game's proc art no longer go missing in long battlegrounds like Alterac Valley. The game sometimes locks their pictures, and then WatchX makes new ones. If it keeps happening, WatchX gets a fresh button from the game after the fight. The number by the Enemies list's title is now only how many players there are, with no +4 for the ones that don't fit.",
+          "Interface\\Icons\\INV_Misc_Gear_01" },
     } },
     { v = "2.52.19", items = {
         { "Lighter in fights", "WatchX does much less work in fights and battlegrounds now. The shield, range and low health bars, the procs, the gear bars, the enemy list and the nameplates only redo what changed. The parts you have switched off no longer listen to the game's busy news at all. Type /wx mem to see what each part costs.",

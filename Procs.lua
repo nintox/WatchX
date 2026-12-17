@@ -771,7 +771,7 @@ local function Box(unit, s)
 end
 function ns.ProcBoxes(s)
     for k, g in pairs(BOX.groups) do if g.on and k:sub(-1) == tostring(s) then return true end end
-    for _, g in pairs(BOX.art) do if g.on and g.s == s then return true end end
+    for _, g in pairs(BOX.art) do if g and g.on and g.s == s then return true end end
     return false
 end
 local function Sizes()
@@ -916,12 +916,15 @@ function BOX.PvP()
     return kind == "pvp" or kind == "arena"
 end
 -- a button's pictures the game has locked all the same: left out of sight, new ones made (whole, no count down for
--- the rest of the session). True: it had to. Locked again after two new ones: left without (no new frames each look).
-function BOX.Mend(b, g)
+-- the rest of the session). True: it had to. Locked again after two new ones: that button left without, and its
+-- group made anew out of a fight (a fresh button from the game: seen in game in Alterac Valley, the proc gone for the
+-- rest of the game). force: locked though the game doesn't say so (touched, an error all the same)
+function BOX.Mend(b, g, force)
     local face, A = b.wxFace, ns.ProcArt
     if not (face and face.p) then return false end
     local d = face.drain
-    if not (A.Locked(face.p.a) or A.Locked(face.p.b) or (d and (A.Locked(d.mL) or A.Locked(d.mR)))) then return false end
+    if not (force or A.Locked(face.p.a) or A.Locked(face.p.b) or (d and (A.Locked(d.mL) or A.Locked(d.mR)))) then return false end
+    BOX.mends = (BOX.mends or 0) + 1   -- (/wx procs why)
     A.noDrain = true
     local dim = face.dim or {}
     local all = { face.p.a, face.p.b, dim.a, dim.b, face.clipL, face.clipR, face.tbar, face.count, face }
@@ -933,19 +936,28 @@ function BOX.Mend(b, g)
     b.wxFace = nil
     for i = #g.buttons, 1, -1 do if g.buttons[i] == b then table.remove(g.buttons, i) end end
     b.wxMends = (b.wxMends or 0) + 1
-    if b.wxMends > 2 then b.wxLost = true return true end
+    if b.wxMends > 2 then b.wxLost, g.broken = true, true; BOX.dirty = true return true end
     BOX.ArtButton(b, g)
     return true
 end
--- into a battleground or arena: the pictures already hung on the time left taken off it, before a proc comes
+-- into a battleground or arena: the pictures already hung on the time left taken off it, before a proc comes (the
+-- game's time left off the hidden bar too: there it's hidden, and what hangs on it got locked). A new place: a group
+-- lost to the game's locks may be made anew again
 function BOX.Unhook()
+    BOX.remade = {}
     if not BOX.PvP() then return end
     for _, g in pairs(BOX.art) do
-        for _, b in ipairs({ unpack(g.buttons or {}) }) do
+        for _, b in ipairs({ unpack(g and g.buttons or {}) }) do
             local face = b.wxFace
-            if face and face.drain and Open(b) and not BOX.Mend(b, g) then
-                ns.ProcArt.Drain(face.drain, face.p, nil, false)
-                ns.ProcArt.Shade(face.p, face.dim, false)
+            if face and Open(b) and not BOX.Mend(b, g) then
+                if face.drain then
+                    ns.ProcArt.Drain(face.drain, face.p, nil, false)
+                    ns.ProcArt.Shade(face.p, face.dim, false)
+                end
+                if face.timed then
+                    if b.ClearDurationBar then pcall(b.ClearDurationBar, b) end
+                    face.timed = nil
+                end
             end
         end
     end
@@ -955,8 +967,17 @@ end
 function BOX.ArtFace(b, g)
     if not Open(b) then return end
     if BOX.Mend(b, g) then return end
+    if not b.wxFace then return end
+    -- (a piece the game has locked without saying so: touched, an error – seen in game in Alterac Valley, 154 of them
+    -- at ProcArt.lua:273 and the proc gone. Then mended as a locked one)
+    local ok, err = pcall(BOX.ArtDress, b, g)
+    if not ok then
+        ns.Log("proc", "art locked", g.name, tostring(err))
+        BOX.Mend(b, g, true)
+    end
+end
+function BOX.ArtDress(b, g)
     local face = b.wxFace
-    if not face then return end
     local size = Sizes()
     pcall(b.SetSize, b, size, size)
     local art = ns.ProcArt.ArtOf(g.name)
@@ -974,7 +995,8 @@ function BOX.ArtFace(b, g)
         face.clipR:SetParent(R); face.dim.b:SetParent(R)
     end
     if face.tbar then
-        local want = TimeMode() ~= "off" and b.SetDurationBar and face.timeOk ~= false
+        -- (not in a battleground or arena: the game hides your buffs' time left there, and locked what hung on it)
+        local want = TimeMode() ~= "off" and not BOX.PvP() and b.SetDurationBar and face.timeOk ~= false
         if want and not face.timed then
             local ok = pcall(b.SetDurationBar, b, face.tbar, { direction = Enum and Enum.StatusBarTimerDirection and Enum.StatusBarTimerDirection.RemainingTime or 1,
                 interpolation = ns.ProcArt.Exact() })   -- (the time left as it is, each frame: the game sets it again on
@@ -1070,6 +1092,15 @@ function BOX.ArtSync(want)
         local set, key = {}, table.concat(w.ids, ",")
         for _, id in ipairs(w.ids) do set[id] = true end
         local g = BOX.art[k]
+        -- (its button lost to the game's locks: the group made anew, a fresh button – three times in one place at most)
+        BOX.remade = BOX.remade or {}
+        if g and g.broken and (BOX.remade[k] or 0) < 3 then
+            BOX.remade[k] = (BOX.remade[k] or 0) + 1
+            BOX.remakes = (BOX.remakes or 0) + 1
+            pcall(g.c.SetAuraGroupEnabled, g.c, GROUP, false)
+            pcall(g.c.Hide, g.c)
+            BOX.art[k], g = nil, nil
+        end
         if not g then
             local ok, c = pcall(CreateFrame, "AuraContainer", nil, Frame(s), "CustomAuraContainerTemplate")
             if ok and type(c) == "table" and type(c.AddAuraGroup) == "function" then
@@ -1657,6 +1688,10 @@ function ns.ProcsWhy()
             or "The game's aura groups are off, so most procs only show out of a fight.")
         .. (#list > 0 and (" Groups: " .. table.concat(list, ", ") .. ".") or " No groups are made yet.")
         .. (why and (" |cffff6060" .. why .. ".|r") or ""))
+    if (BOX.mends or 0) > 0 then
+        P(("The game locked the proc pictures %d times this session, so WatchX made new ones%s."):format(BOX.mends,
+            (BOX.remakes or 0) > 0 and (", and made %d of the game's groups anew"):format(BOX.remakes) or ""))
+    end
     local news = ns.AuraHeldList()
     P(#news > 0 and ("Auras WatchX picked up from the game's aura updates (UNIT_AURA): " .. table.concat(news, ", ") .. ".")
         or "No auras picked up from the game's aura updates (UNIT_AURA).")
