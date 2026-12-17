@@ -160,11 +160,11 @@ StatusTrackingBarManager = { barContainers = { { bars = { [4] = XPB } } } }
 tick(3, 0.5)''')
 check(ev('XPB.StatusBar:GetScript("OnEnter") == nil'), "max level: nothing hung on the game's XP bar")
 ex('StatusTrackingBarManager = nil; UnitLevel = function() return 40 end')
-# 17) item info arriving in a burst (an auction house page): Gear's bags read once, after it
+# 17) item info arriving in a burst (an auction house page), none of it yours: Gear's bags not read at all
 ex('''NSCAN = 0; local gs = NS.Gear.Scan; NS.Gear.Scan = function(...) NSCAN = NSCAN + 1 return gs(...) end
 NS.db.gearOn = true; for i = 1, 50 do fire("GET_ITEM_INFO_RECEIVED", 1000 + i, true) end; SCAN0 = NSCAN; tick(0.5, 0.1)
 NS.Gear.Scan = gs''')
-check(ev('SCAN0') == 0 and ev('NSCAN') == 1, "50 items' info at once: the bags read once (%s, %s)" % (ev('SCAN0'), ev('NSCAN')))
+check(ev('SCAN0') == 0 and ev('NSCAN') == 0, "50 items' info at once, none yours: the bags not read (%s, %s)" % (ev('SCAN0'), ev('NSCAN')))
 print("    (eating reads in a fight: %s)" % eat_in)
 check(eat_in == 0, "a fight: no buff reads for eating with nothing of it shown")
 

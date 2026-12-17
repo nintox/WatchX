@@ -132,6 +132,9 @@ function G.Scan()
     end
     G.bags, G.free = bags, free
     G.list = nil
+    local worn = {}   -- (what you wear: with the bags, the items news of which matters here)
+    for slot = 1, 19 do local w = Worn(slot); if w then worn[w] = true end end
+    G.wornSet = worn
 end
 local function InBags(id) local t = G.bags[id] return t and t[1] end
 -- what you carry for a slot (not what you wear there), each once, by name
@@ -1319,8 +1322,11 @@ local function CdTick()
 end
 G.CdTick = CdTick   -- (tests)
 local function SetCd(b, s, d)
-    if s and d and s > 0 and d > 1.5 then b.cd:SetCooldown(s, d); b.cd:Show(); b.cdEnd = s + d
-    else b.cd:Hide(); b.cdEnd = nil end
+    local on = s and d and s > 0 and d > 1.5
+    -- (the same as on it already – each cast, each item used paints the buttons: not set again)
+    if (on and b.cdS == s and b.cdD == d) or (not on and b.cdS == false) then G.CdRun(b) return end
+    if on then b.cd:SetCooldown(s, d); b.cd:Show(); b.cdEnd = s + d; b.cdS, b.cdD = s, d
+    else b.cd:Hide(); b.cdEnd = nil; b.cdS, b.cdD = false, nil end
     G.CdRun(b)
 end
 -- its time left on it, counted down each second while any button has one
@@ -2125,6 +2131,7 @@ function G.BaseCd(id)
 end
 function G.HiddenCd(b, r, c)
     if c.isActive == false then return SetCd(b) end
+    b.cdS, b.cdD = nil, nil   -- (set another way here: the next plain one set in full)
     local S = C_Spell
     local ok, o = false, nil
     if r[2] and S and S.GetSpellCooldownDuration then ok, o = pcall(S.GetSpellCooldownDuration, r[2], true) end
@@ -2527,9 +2534,9 @@ end
 -- ---------------------------------------------------------------- events
 -- your bags changed (or an item's name and icon came): read again, its bars painted – laid out anew when the
 -- number of trinkets shown changed
-function G.BagsChanged()
+function G.BagsChanged(infoOnly)
     if G.busy then return end
-    G.Scan()
+    if not infoOnly then G.Scan() end   -- (an item's name or icon come: the bags as they were)
     if all and Want("gearAll") and #G.ShownTrinkets() ~= (all.n or -1) then all.n = #G.ShownTrinkets(); ns.Safe("gear", G.Layout)
     else ns.Safe("gear", G.Paint) end
 end
@@ -2571,10 +2578,12 @@ ev:SetScript("OnEvent", function(_, e, a1)
         C_Timer.After(2, function() if G.On() then ns.Safe("gear", G.Layout); ns.Safe("gear", G.Unmounted) end end)
     elseif e == "BAG_UPDATE_DELAYED" then
         G.BagsChanged()
-    elseif e == "GET_ITEM_INFO_RECEIVED" then   -- (in bursts – an auction house page, links in chat: once after)
+    elseif e == "GET_ITEM_INFO_RECEIVED" then   -- (in bursts – an auction house page, links in chat: yours, once after)
+        local id = tonumber(Plain(a1))
+        if id and not (G.bags[id] or (G.wornSet and G.wornSet[id])) then return end
         if G.infoSoon then return end
         G.infoSoon = true
-        C_Timer.After(0.25, function() G.infoSoon = nil; if db() and G.On() then G.BagsChanged() end end)
+        C_Timer.After(0.25, function() G.infoSoon = nil; if db() and G.On() then G.BagsChanged(true) end end)
     elseif e == "EQUIPMENT_SETS_CHANGED" then
         G.setCache = nil
         ns.Safe("gear", G.Layout)
@@ -2595,8 +2604,11 @@ ev:SetScript("OnEvent", function(_, e, a1)
         end
     elseif e == "BAG_UPDATE_COOLDOWN" then
         G.PaintSoon()
-    elseif e == "SPELL_UPDATE_COOLDOWN" then   -- (every cast: only with your racials on screen)
-        if G.raceBar and G.raceBar:IsShown() then G.PaintSoon() end
+    elseif e == "SPELL_UPDATE_COOLDOWN" then   -- (every cast: only your racials, with them on screen – the rest are items)
+        if G.raceBar and G.raceBar:IsShown() and not G.paintSoon and not G.raceSoon then
+            G.raceSoon = true
+            C_Timer.After(0, function() G.raceSoon = nil; if db() and G.On() then ns.Safe("gear", G.PaintRace) end end)
+        end
     elseif e == "SPELLS_CHANGED" then
         ns.Safe("gear", G.SpellsChanged)
     elseif e == "MODIFIER_STATE_CHANGED" then   -- (Shift with the mouse on a button: its list, with Lists only with Shift)

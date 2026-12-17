@@ -50,8 +50,8 @@ do
     local f = CreateFrame("Frame")
     pcall(f.RegisterEvent, f, "SPELL_ACTIVATION_OVERLAY_SHOW")
     f:SetScript("OnEvent", function(_, _, spellID, file)
-        spellID, file = tonumber(spellID), file
-        if issecretvalue and (issecretvalue(spellID) or issecretvalue(file)) then return end
+        if issecretvalue and (issecretvalue(spellID) or issecretvalue(file)) then return end   -- (asked first: nothing done with a hidden one)
+        spellID = tonumber(spellID)
         if not (spellID and file) or not ns.db then return end
         if type(ns.db.procArtSeen) ~= "table" then ns.db.procArtSeen = {} end
         ns.db.procArtSeen[spellID] = file

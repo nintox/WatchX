@@ -88,6 +88,21 @@ ex('HIDE[20577] = { false }; fire("SPELL_UPDATE_COOLDOWN"); tick(0.1, 0.1)')
 check(ev('WatchXRacial2.cdEnd == nil') and not ev('WatchXRacial2.cd:IsShown()'), "none running any more: none on it")
 ex('HIDE = nil; COMBAT = false; SCD = {}; fire("SPELL_UPDATE_COOLDOWN"); tick(0.1, 0.1)')
 check(ev('WatchXRacial1.cdEnd == nil'), "out of the fight: as the game says again")
+# each cast: only the racials painted again (the rest are items: their own news), the cooldowns not set again
+ex(r'''
+PAINTS, RACES, SETS = 0, 0, 0
+local oP, oR = NS.Gear.Paint, NS.Gear.PaintRace
+NS.Gear.Paint = function(...) PAINTS = PAINTS + 1 return oP(...) end
+NS.Gear.PaintRace = function(...) RACES = RACES + 1 return oR(...) end
+local oS = methods.SetCooldown
+methods.SetCooldown = function(...) SETS = SETS + 1 return oS(...) end
+SCD[20577] = { T - 10, 120 }; fire("SPELL_UPDATE_COOLDOWN"); tick(0.1, 0.1); SETS = 0
+for i = 1, 5 do fire("SPELL_UPDATE_COOLDOWN") end; tick(0.1, 0.1)
+for i = 1, 5 do fire("SPELL_UPDATE_COOLDOWN"); tick(0.1, 0.1) end
+NS.Gear.Paint, NS.Gear.PaintRace, methods.SetCooldown = oP, oR, oS
+''')
+check(ev('PAINTS') == 0 and ev('RACES') == 7, "each cast: only your racials painted again, a burst once (%s full, %s racials)" % (ev('PAINTS'), ev('RACES')))
+check(ev('SETS') == 0, "…a cooldown already on the button not set again (%s)" % ev('SETS'))
 # Shift-right-click: its settings
 ex('SHIFT = true; WatchXRacial2:GetScript("OnClick")(WatchXRacial2, "RightButton", false); SHIFT = false')
 check(ev('NS.SettingsShown()') == "gear", "Shift-right-click: Settings > Gear & trinkets")

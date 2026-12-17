@@ -97,6 +97,20 @@ ex('for i = 1, 3 do _G["ActionButton" .. i].W = 45; _G["ActionButton" .. i].L = 
 check(ev('NS.Gear.Size()') == 53 and ev('(select(4, WatchXGearTrinket2:GetPoint(1)))') == 60, "…bigger action buttons, further apart: the same")
 ex('for i = 1, 3 do _G["ActionButton" .. i].W = 40; _G["ActionButton" .. i].L = 400 + (i - 1) * 42 end; NS.Gear.Layout()')
 check(ev('NS.Gear.Size()') == 40 and ev('(select(4, WatchXGearTrinket2:GetPoint(1)))') == 42, "…buttons packed tight (their edge inside): the button itself, their step")
+# an auction house page: the game's news of a hundred items – not yours: nothing; one of yours: painted, the bags not read again
+ex(r'''
+SCANS, GPAINTS = 0, 0
+local oS, oP = NS.Gear.Scan, NS.Gear.Paint
+NS.Gear.Scan = function(...) SCANS = SCANS + 1 return oS(...) end
+NS.Gear.Paint = function(...) GPAINTS = GPAINTS + 1 return oP(...) end
+for i = 1, 100 do fire("GET_ITEM_INFO_RECEIVED", 900000 + i, true) end
+tick(0.5, 0.1)
+NOTOURS = SCANS + GPAINTS
+fire("GET_ITEM_INFO_RECEIVED", WORN[13], true); tick(0.5, 0.1)
+NS.Gear.Scan, NS.Gear.Paint = oS, oP
+''')
+check(ev('NOTOURS') == 0, "a hundred items' news, none of them yours: nothing done (%s)" % ev('NOTOURS'))
+check(ev('GPAINTS') == 1 and ev('SCANS') == 0, "…one you wear: painted again, the bags not read again (%s, %s)" % (ev('GPAINTS'), ev('SCANS')))
 ex('READS = 0; local oV = methods.IsVisible; methods.IsVisible = function(f) if f == ActionButton1 then READS = READS + 1 end return oV(f) end; NS.Gear.Layout(); methods.IsVisible = oV')
 check(ev('READS') == 1, "…your action bars read once for a whole layout, not for each bar in it (%s)" % ev('READS'))
 ex('for i = 1, 3 do _G["ActionButton" .. i].W = 36; _G["ActionButton" .. i].L = 400 + (i - 1) * 50 end')
