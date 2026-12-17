@@ -6267,7 +6267,7 @@ function ns.BuildNearbySettings()
     check("Stealth warning", "A card when an enemy near you stealths, or a rogue saps you. Try it with /wx cards",
         function() return db().stealthWarn ~= false end, function(v) db().stealthWarn = v end)
     check("Guess stealth too", "When a nearby rogue, cat druid or night elf vanishes after a hidden cast. Can be wrong",
-        function() return db().stealthGuess == true end, function(v) db().stealthGuess = v end)
+        function() return db().stealthGuess == true end, function(v) db().stealthGuess = v; if ns.StealthGuessEvents then ns.StealthGuessEvents() end end)
     check("KOS alert", "A red card and a sound when a KOS player shows up",
         function() return db().kosAlert ~= false end, function(v) db().kosAlert = v end)
     check("A card for every enemy", "Off, only KOS, WANTED and stealth get a card. Other enemies just go in the list",
@@ -12795,7 +12795,7 @@ function ns.PlatePotIcon(f, i)
 end
 
 -- a potion, a cooldown or a buff just seen (news, not the same one again): that plate now, the potion's icon away
--- when it's over, the list's row too
+-- when it's over. (Not the whole list again: its rows don't show them – several a second in a battleground fight.)
 function ns.OnEnemyTrickSeen(unit, e, newPot)
     if ns.UpdatePlateUnit then ns.Safe("nameplate icons", ns.UpdatePlateUnit, unit) end
     if ns.EnemyCds and e and e.cdLatest then ns.Safe("enemy cooldowns", ns.EnemyCds.Paint) end   -- (the bar)
@@ -12805,7 +12805,6 @@ function ns.OnEnemyTrickSeen(unit, e, newPot)
         c.timed = true
         C_Timer.After(math.max(0.2, c.untilT - GetTime() + 0.2), ns.PlatesSoon)
     end
-    if ns.RefreshUI then ns.RefreshUI() end
 end
 
 function ns.UpdatePlates()
@@ -13254,6 +13253,8 @@ local function InitPlates()
         if event == "UNIT_AURA" then
             local want = AURA_UNITS[unit] or plateUnits[unit]
             if not want or (want == "party" and IsInRaid and IsInRaid()) then return end
+            -- (only auras added or gone are read: one only updated, hundreds a second in a battleground, goes no further)
+            if type(info) ~= "table" or (type(info.addedAuras) ~= "table" and type(info.removedAuraInstanceIDs) ~= "table") then return end
         end
         ns.Safe("nameplate icons", OnPlateEvent, self, event, unit, info)
     end)

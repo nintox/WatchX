@@ -56,9 +56,9 @@ check(ev('N.sweep') == 1, "…once on the next frame for six asks (%s)" % ev('N.
 # 3) UNIT_AURA for a unit no one reads (a boss, an arena enemy, the pet): not even into ns.Safe
 ex('reset(); fire("UNIT_AURA", "boss1", {}); fire("UNIT_AURA", "arena2", {}); fire("UNIT_AURA", "pet", {})')
 check((ev('N.safe["nameplate icons"]') or 0) == 0, "auras of units no one reads: dropped at the door")
-ex('reset(); fire("UNIT_AURA", "nameplate1", {})')
+ex('reset(); fire("UNIT_AURA", "nameplate1", { addedAuras = {} })')
 check((ev('N.safe["nameplate icons"]') or 0) == 1, "…a plate's: read")
-ex('reset(); IsInRaid = function() return true end; fire("UNIT_AURA", "party2", {}); fire("UNIT_AURA", "raid7", {}); IsInRaid = function() return false end')
+ex('reset(); IsInRaid = function() return true end; fire("UNIT_AURA", "party2", { addedAuras = {} }); fire("UNIT_AURA", "raid7", { addedAuras = {} }); IsInRaid = function() return false end')
 check((ev('N.safe["nameplate icons"]') or 0) == 1, "…in a raid the party's not again (they come as raidN too)")
 
 # 4) combo points: anyone's plate coming or going – only your target's matters

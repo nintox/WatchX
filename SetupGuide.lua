@@ -94,7 +94,7 @@ local PAGES = {
         Tick("WANTED card", "When a player with a bounty shows up", function() return db().wantedAlert ~= false end, function(v) db().wantedAlert = v end,
             nil, "KOS & bounties"),
         Tick("Stealth card", "An enemy near you stealths, or a rogue saps you", function() return db().stealthWarn ~= false end, function(v) db().stealthWarn = v end),
-        Tick("…guess stealth too", "From a nameplate that vanishes after a hidden cast, so it can be wrong", function() return db().stealthGuess == true end, function(v) db().stealthGuess = v end),
+        Tick("…guess stealth too", "From a nameplate that vanishes after a hidden cast, so it can be wrong", function() return db().stealthGuess == true end, function(v) db().stealthGuess = v; if ns.StealthGuessEvents then ns.StealthGuessEvents() end end),
         Tick("Sounds", "Each card has its own sound, set in Settings > Enemies list", function() return db().stealthSound ~= false end, function(v) db().stealthSound = v end),
         Tick("Tell my guild what I spot", "A line in guild chat with who and where, not in battlegrounds", function() return db().shareGuild == true end,
             function(v) db().shareGuild = v end) } },

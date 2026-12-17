@@ -31,7 +31,7 @@ end
 function hide() if _G.WatchXStealthToast then _G.WatchXStealthToast:Hide() end end
 function said(s) for _, l in ipairs(CHATLINES) do if tostring(l):find(s, 1, true) then return true end end return false end
 NS.db.nearby = true
-NS.db.kosAlert = true; NS.db.wantedAlert = true; NS.db.stealthWarn = true; NS.db.stealthGuess = true   -- (the guesses on: tested below; off is normal)
+NS.db.kosAlert = true; NS.db.wantedAlert = true; NS.db.stealthWarn = true; NS.db.stealthGuess = true; NS.StealthGuessEvents()   -- (the guesses on, as its switch does: tested below; off is normal)
 NS.SetKOS("Kessa-Shade", true)
 NS.db.enemies["Kessa-Shade"].name = "Kessa Shade"
 NS.db.wantedOn = true

@@ -949,11 +949,17 @@ function ns.NoticeDraw()
             local a = 1
             if l.t < N.FADE_IN then a = l.t / N.FADE_IN
             elseif l.t > N.FADE_IN + N.HOLD then a = 1 - (l.t - N.FADE_IN - N.HOLD) / N.FADE_OUT end
-            fs:SetText(l.msg)
-            fs:SetTextColor(l.r, l.g, l.b)
-            fs:SetAlpha(math.max(0, math.min(1, a)))
-            fs:Show()
-        else
+            -- (each frame while a line is up: only what changed – its text once, its alpha while it fades)
+            if fs.wxLine ~= l then
+                fs.wxLine = l
+                fs:SetText(l.msg)
+                fs:SetTextColor(l.r, l.g, l.b)
+                fs:Show()
+            end
+            a = math.max(0, math.min(1, a))
+            if fs.wxA ~= a then fs.wxA = a; fs:SetAlpha(a) end
+        elseif fs.wxLine ~= false then
+            fs.wxLine = false
             fs:Hide()
         end
     end
@@ -1338,6 +1344,7 @@ end
 ns.score.f:SetScript("OnEvent", function(_, event)
     if event == "PLAYER_ENTERING_WORLD" then   -- (a new place: new players)
         ns.score.names, ns.score.firsts, ns.score.at, ns.score.rows = {}, {}, 0, {}
+        ns.plateOnly = nil   -- (the ones only seen on a nameplate, their cooldowns: else kept, and looked through, all session)
         ns.Safe("scoreboard", ns.score.Watch)
         return
     end
@@ -1485,7 +1492,18 @@ function ns.KeyFromName(name)
     name = ns.ProperName(Trim(name or ""))
     if name == "" then return end
     local key = name:gsub("%s+", "-")
-    for k in pairs(db.enemies) do if k:lower() == key:lower() then return k end end
+    if db.enemies[key] then return key end
+    -- another case of it: from an index of every saved name, made again at most every 30 s (a death looks up every
+    -- name in it: 2000 names each, a stutter, before)
+    local want, idx = key:lower(), ns.lowerIdx
+    local k = idx and idx[want]
+    if k and db.enemies[k] then return k end
+    if not idx or GetTime() - (ns.lowerAt or 0) > 30 then
+        idx = {}
+        for k2 in pairs(db.enemies) do idx[k2:lower()] = k2 end
+        ns.lowerIdx, ns.lowerAt = idx, GetTime()
+        if idx[want] then return idx[want] end
+    end
     return key
 end
 
@@ -1871,7 +1889,7 @@ local function OnStealthCast(unit, spellID, castGUID)
     end
     if type(spellID) ~= "number" then
         ns.cardSeen.hidden = ns.cardSeen.hidden + 1
-        if unit == "target" or unit:find("^nameplate%d+$") then SF.Maybe(unit) end
+        if db.stealthGuess == true and (unit == "target" or unit:find("^nameplate%d+$")) then SF.Maybe(unit) end   -- (only the guess uses it)
         return
     end
     SF.start[unit] = nil
@@ -3558,6 +3576,12 @@ end
 -- A campfire close by: a "...Campfire" buff on you, or one you put down here less than 10 minutes ago.
 local campFire = {}
 local function PlayerPos()
+    -- (asked for every enemy in sight each second: worked out once a quarter second)
+    local c, t = ns.posMemo, GetTime()
+    if c and t - c.at < 0.25 then return c.m, c.x, c.y end
+    c = c or {}
+    ns.posMemo = c
+    c.at, c.m, c.x, c.y, c.s = t, nil, nil, nil, nil
     if not (C_Map and C_Map.GetBestMapForUnit and C_Map.GetPlayerMapPosition) then return end
     local ok, map = pcall(C_Map.GetBestMapForUnit, "player")
     map = ok and Plain(map)
@@ -3566,6 +3590,7 @@ local function PlayerPos()
     if not ok2 or type(pos) ~= "table" then return end
     local x, y = Plain(pos.x), Plain(pos.y)
     if type(x) ~= "number" or type(y) ~= "number" then return end
+    c.m, c.x, c.y = map, x, y
     return map, x, y
 end
 
@@ -3574,7 +3599,11 @@ ns.PlayerPos = PlayerPos
 function ns.Coords()
     local map, x, y = PlayerPos()
     if not (map and x and y) or (x == 0 and y == 0) then return nil end
-    return ("%d,%d"):format(math.floor(x * 100 + 0.5), math.floor(y * 100 + 0.5))
+    local c = ns.posMemo
+    if c and c.s and c.x == x and c.y == y then return c.s end
+    local s = ("%d,%d"):format(math.floor(x * 100 + 0.5), math.floor(y * 100 + 0.5))
+    if c and c.x == x and c.y == y then c.s = s end
+    return s
 end
 -- Where a player was last seen: "Arathi Highlands 45,62" (or just the zone, or nil).
 function ns.WhereSeen(r)
@@ -3900,7 +3929,8 @@ ns.ReadBuffs = function() local ok, l = pcall(ReadBuffs) return ok and l or {} e
 
 local function KnownSpell(sid)
     if not sid then return false end
-    for _, f in ipairs({ IsPlayerSpell or false, IsSpellKnown or false }) do
+    for i = 1, 2 do   -- (no new table each call)
+        local f = i == 1 and IsPlayerSpell or IsSpellKnown
         if f then
             local ok, yes = pcall(f, sid)
             if ok and Plain(yes) == true then return true end
@@ -3988,9 +4018,11 @@ function ns.CheckBuffs()
         if ok and not fight then
             local here = {}
             for _, a in ipairs(list) do
-                local g = a.expires > 0 and ns.BuffGroup(a)
+                -- (its group worked out once per read, not each second: the read is kept up to 10 s)
+                if a.g == nil then a.g = a.expires > 0 and ns.BuffGroup(a) or false; a.lk = a.name:lower() end
+                local g = a.g
                 if g then
-                    local k = a.name:lower()
+                    local k = a.lk
                     here[k] = true
                     local p = buffPendingGone[k]
                     if p then
@@ -4628,7 +4660,12 @@ end
             Queue({ msg = msg, chan = "GUILD", rk = rk, at = now })
         end
         if toFriends then
-            for _, name in ipairs(Friends()) do Queue({ msg = msg, chan = "WHISPER", to = name, rk = rk, at = now }) end
+            -- a hello to every friend online (those with WatchX answer it); the rest only to friends heard running
+            -- WatchX (a whole list answered to a hello, whispered to every friend online, was minutes of sending)
+            local all = fields[2] == "H"
+            for _, name in ipairs(Friends()) do
+                if all or (ns.HasWatchX and ns.HasWatchX(name)) then Queue({ msg = msg, chan = "WHISPER", to = name, rk = rk, at = now }) end
+            end
         end
     end
     local function Send(fields, rk) SendVia(fields, rk, db.wantedGuild ~= false, db.wantedFriends ~= false) end
@@ -4746,11 +4783,16 @@ end
     end
     local function LogKeys() local n = 0 for _ in pairs(type(db.kosLog) == "table" and db.kosLog or {}) do n = n + 1 end return n end
     local function Here()
+        local c, t = ns.hereMemo, GetTime()   -- (each enemy in sight each second: once a second)
+        if c and t - c.at < 1 then return c.z end
         local zone = Plain(GetZoneText and GetZoneText())
         local sub = Plain(GetSubZoneText and GetSubZoneText())
         zone = type(zone) == "string" and zone ~= "" and zone or nil
         if zone and type(sub) == "string" and sub ~= "" and sub ~= zone then zone = sub .. ", " .. zone end
-        return Clean(zone, 40)
+        c = c or {}
+        ns.hereMemo = c
+        c.at, c.z = t, Clean(zone, 40)
+        return c.z
     end
     local function Newest(a, b) return (a.t or 0) > (b.t or 0) end
     -- (false: known already – a kill within 20 s of one we have is the same kill, its teller added to it)
@@ -5178,7 +5220,9 @@ end
         if Matters(key, r) then
             AddWhere(r, m, x, y, now, z)
         else
-            r.seenAt = { m = m, x = x, y = y, t = now, z = z }
+            local s = r.seenAt or {}   -- (every second while in sight: the same table)
+            s.m, s.x, s.y, s.t, s.z = m, x, y, now, z
+            r.seenAt = s
         end
         -- KOS / WANTED: on the map – your own pin moved when they've moved (or every 30 s: it stays fresh); seen every
         -- second while in sight, so not more than that
@@ -6470,12 +6514,17 @@ for _, e in ipairs({
     "UNIT_DIED", "PARTY_KILL", "CHAT_MSG_COMBAT_HOSTILE_DEATH", "CHAT_MSG_SYSTEM",
     "PLAYER_FLAGS_CHANGED", "PLAYER_CAMPING", "LOGOUT_CANCEL", "PLAYER_LOGOUT",
     "PLAYER_REGEN_DISABLED", "PLAYER_STARTED_MOVING", "PLAYER_STARTED_TURNING", "UNIT_SPELLCAST_SENT", "PLAYER_ENTER_COMBAT",
-    "NAME_PLATE_UNIT_REMOVED", "UNIT_SPELLCAST_SUCCEEDED", "PLAYER_DEAD", "INSPECT_READY", "UNIT_SPELLCAST_START",
+    "NAME_PLATE_UNIT_REMOVED", "UNIT_SPELLCAST_SUCCEEDED", "PLAYER_DEAD", "INSPECT_READY",
     "PLAYER_LEAVING_WORLD",
 }) do
     pcall(ev.RegisterEvent, ev, e)
 end
 ns.shotEvents = pcall(ev.RegisterEvent, ev, "SCREENSHOT_SUCCEEDED") and pcall(ev.RegisterEvent, ev, "SCREENSHOT_FAILED")
+-- every cast start of every unit (dozens a second in a battleground): only heard for "Guess stealth too", off as standard
+function ns.StealthGuessEvents()
+    if db and db.stealthGuess == true then pcall(ev.RegisterEvent, ev, "UNIT_SPELLCAST_START")
+    else pcall(ev.UnregisterEvent, ev, "UNIT_SPELLCAST_START"); if SF.start then wipe(SF.start) end end
+end
 
 local function GetVersion()
     local get = (C_AddOns and C_AddOns.GetAddOnMetadata) or GetAddOnMetadata
@@ -6543,6 +6592,7 @@ local function OnEvent(_, event, arg1, arg2, ...)
         for k, v in pairs(defaults) do
             if db[k] == nil then db[k] = type(v) == "table" and CopyTable(v) or v end
         end
+        ns.StealthGuessEvents()
         ns.db = db
         if ns.Setups then ns.Safe("profiles", ns.Setups.Init, db) end   -- this character's profile (Profiles.lua)
         if not db.spyCards then   -- (2.48.2: the new enemy card on – it was off; once, then yours to choose)
