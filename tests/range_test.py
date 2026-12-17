@@ -202,6 +202,26 @@ ex('COMBAT = false; tick(0.5, 0.1)')
 check(ev('ASKED') > 0, "out of the fight: asked again")
 serrs = list(ev('SAFEERRS').values())
 check(len(serrs) == 0, "no errors caught by WatchX either " + (str(serrs[0])[:300] if serrs else ""))
+# 5 times a second: as little asked as can be
+ex(r'''
+ASKS, ASK3 = 0, 0
+local oI = C_Spell.IsSpellInRange
+C_Spell.IsSpellInRange = function(id, u) ASKS = ASKS + 1; if id == 3 then ASK3 = ASK3 + 1 end return oI(id, u) end
+C_SwingTimer = { EnableRangeCheck = function() end, IsTargetWithinSwingRange = function() return DIST <= 5 end }
+TARGET = true; DIST = 3; NS.MeasureRange(); MELEEASKS = ASKS
+DIST = 50; NS.MeasureRange()
+C_Spell.IsSpellInRange = oI
+''')
+check(ev('MELEEASKS') == 0, "in melee: your spells not asked (%s)" % ev('MELEEASKS'))
+check(ev('ASK3') == 0, "a spell's second rank not asked as well (the first answers for it)")
+ex(r'''
+NS.hitByTarget = nil
+local oU = UnitIsUnit
+UnitIsUnit = function(a, b) if a == "targettarget" and b == "player" then return true end return oU(a, b) end
+fire("UNIT_COMBAT", "player", "WOUND", "", 50, 1)
+UnitIsUnit = oU
+''')
+check(ev('NS.hitByTarget') is None, "not a hunter: hits on you not looked at (only a hunter's dead zone asks)")
 errs = errors(ev)
 check(len(errs) == 0, "no Lua errors " + (str(errs[0])[:300] if errs else ""))
 print("range:", "ALL PASSED" if not fails else "%d FAILED" % len(fails))

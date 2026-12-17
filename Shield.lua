@@ -158,7 +158,8 @@ function ns.ShieldRead()
         end
         if type(id) == "number" and known[id] ~= false then
             local amount, school
-            local p = type(a.points) == "table" and Plain(a.points[1])
+            local pts = a.points
+            local p = type(pts) == "table" and not Secret(pts) and Plain(pts[1])
             local text = (known[id] == nil or not (type(p) == "number" and p > 0)) and not known["n" .. id]
                 and TipText(a, i) or nil
             local tn, ts = FromText(text, strict)
@@ -176,6 +177,9 @@ function ns.ShieldRead()
                     -- asked again; a "no" is looked at again a little later, a couple of times)
                     known[id] = false
                     knownNo[id] = { at = GetTime(), n = (knownNo[id] and knownNo[id].n or 0) + 1 }
+                else   -- (no text, or just its name: asked again a few times, then let be – each ask is 4 tooltips)
+                    knownNo[-id] = (knownNo[-id] or 0) + 1
+                    if knownNo[-id] >= 6 then known[id], knownNo[id] = false, { at = GetTime(), n = 3 } end
                 end
             end
             local guess
@@ -252,8 +256,10 @@ local function ShieldsUp()
     local ids, names, seen, ends, idOf = {}, {}, {}, {}, {}
     for _, id in ipairs(SHIELD_IDS) do ids[id] = true end
     for id in pairs(type(db().shieldIDs) == "table" and db().shieldIDs or {}) do ids[id] = true end
-    for id, yes in pairs(known) do if yes then ids[id] = true end end
+    -- (the shields learnt: not the notes kept beside them – a school, "no amount in its text")
+    for id, yes in pairs(known) do if yes == true and type(id) == "number" and id > 0 then ids[id] = true end end
     local fight = InCombatLockdown and InCombatLockdown()
+    if not fight and next(instTrust) then wipe(instTrust) end   -- (only for a fight)
     for id in pairs(ids) do
         local ok, a = pcall(f, id)
         if ok and a == nil and not fight then ns.AuraForget("player", id) end   -- (out of a fight: true, not there)
@@ -942,6 +948,8 @@ local preview, Example   -- (the settings page open, and its example: known here
 -- the buffs can't be read, or left the shields out (a fight): is one up all the same? Its names, ends and ids with
 -- it – asked once (each ask goes through all the shields there are)
 local function HiddenUp(total)
+    -- (the game's total, plain and none: nothing up – the shields not asked for one by one)
+    if total ~= nil and not Secret(total) and (tonumber(total) or 0) <= 0 then return end
     local up, upEnds, idOf = ShieldsUp()
     local yes
     if total ~= nil and (Secret(total) or (tonumber(total) or 0) > 0) then
@@ -1423,8 +1431,11 @@ function ns.ShieldWhy()
     end
 end
 local ev = CreateFrame("Frame")
-for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "UNIT_ABSORB_AMOUNT_CHANGED", "SPELL_UPDATE_COOLDOWN", "COMBAT_TEXT_UPDATE" }) do pcall(ev.RegisterEvent, ev, e) end
+for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "SPELL_UPDATE_COOLDOWN", "COMBAT_TEXT_UPDATE" }) do pcall(ev.RegisterEvent, ev, e) end
 if ev.RegisterUnitEvent then pcall(ev.RegisterUnitEvent, ev, "UNIT_AURA", "player") else pcall(ev.RegisterEvent, ev, "UNIT_AURA") end
+if not (ev.RegisterUnitEvent and pcall(ev.RegisterUnitEvent, ev, "UNIT_ABSORB_AMOUNT_CHANGED", "player")) then
+    pcall(ev.RegisterEvent, ev, "UNIT_ABSORB_AMOUNT_CHANGED")
+end
 if ev.RegisterUnitEvent then pcall(ev.RegisterUnitEvent, ev, "UNIT_SPELLCAST_SUCCEEDED", "player") else pcall(ev.RegisterEvent, ev, "UNIT_SPELLCAST_SUCCEEDED") end
 -- your own cast of a shield or ward: up now, holding all it can – in a fight the game says nothing else of it (the
 -- buff hidden, the spell hidden; Fire and Frost Ward share a cooldown, so that can't tell which). The cast's GUID
@@ -1467,5 +1478,8 @@ ev:SetScript("OnEvent", function(_, e, unit, info, a3)
         if fr then fr.cdKey = nil end
     end
     if e == "UNIT_AURA" and info and ns.AuraNews then ns.Safe("aura news", ns.AuraNews, unit, info) end
-    ns.Safe("shield", Update)
+    -- (a fight sends these in bursts – a hit, its absorb, the buff's news: looked at once, the next frame)
+    if ev.due or not C_Timer then if not C_Timer then ns.Safe("shield", Update) end return end
+    ev.due = true
+    C_Timer.After(0, function() ev.due = nil; ns.Safe("shield", Update) end)
 end)

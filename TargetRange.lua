@@ -95,7 +95,10 @@ local function Scan()
                     byKey[k] = r
                     list[#list + 1] = r
                 end
-                r.all[#r.all + 1] = { id = id, name = name }
+                -- (each spell once: its ranks reach as far, and the same targets – asked 5 times a second)
+                local dup = false
+                for _, sp in ipairs(r.all) do if sp.name == name then dup = true break end end
+                if not dup then r.all[#r.all + 1] = { id = id, name = name } end
             end
         end
     end
@@ -266,8 +269,12 @@ function ns.MeasureRange()
     local friend = Friendly()
     local melee
     if not friend then melee = Melee() end
+    if melee == true then   -- (in reach of your weapon: that's the answer – your spells and items not asked)
+        if not distLies and Near() == false then distLies = true end
+        return true, 0, 5, nil
+    end
     local lo, hi, reach = 0, nil, nil
-    if melee == true then hi = 5 elseif melee == false then lo = 5 end
+    if melee == false then lo = 5 end
     if friend then
         for _, r in ipairs(helps) do
             local v = InRange(r)
@@ -379,7 +386,9 @@ function ns.RangeText()
 end
 local NOTHIT = { HEAL = true, ENERGIZE = true }
 function ns.RangeHit(unit, action, _, _, school)
-    if Plain(unit) ~= "player" then return end
+    -- (only a hunter's dead zone asks whether your target is on you)
+    if ns.rangeHunter == nil then local ok, _, c = pcall(UnitClass, "player"); ns.rangeHunter = ok and Plain(c) == "HUNTER" end
+    if not ns.rangeHunter or Plain(unit) ~= "player" then return end
     action, school = Plain(action), Plain(school)
     if NOTHIT[action] or (school and school ~= 1) then return end   -- (a weapon: physical)
     local ok, me = pcall(UnitIsUnit, "targettarget", "player")

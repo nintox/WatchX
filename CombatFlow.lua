@@ -1434,6 +1434,7 @@ end
 
 -- ---------------------------------------------------------------- on, off, unlocked, a test
 function F.Refresh()
+    if F.HearBusy then F.HearBusy() end
     F.Where()   -- (once: over your target again, after the game's numbers had taken its place)
     F.PetWatch()
     if F.HearFoes then F.HearFoes() end
@@ -1786,21 +1787,24 @@ for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "PLAYER_REGEN_DISABLED", "PLAYER_R
     "CHAT_MSG_SKILL", "PLAYER_ENTER_COMBAT", "PLAYER_LEAVE_COMBAT" }) do
     pcall(ev.RegisterEvent, ev, e)
 end
-if not pcall(ev.RegisterUnitEvent, ev, "UNIT_COMBAT", "player", "target") then pcall(ev.RegisterEvent, ev, "UNIT_COMBAT") end
-if not pcall(ev.RegisterUnitEvent, ev, "UNIT_SPELLCAST_SUCCEEDED", "player", "pet") then pcall(ev.RegisterEvent, ev, "UNIT_SPELLCAST_SUCCEEDED") end
-for _, e in ipairs({ "UNIT_SPELLCAST_CHANNEL_START", "UNIT_SPELLCAST_CHANNEL_STOP" }) do
-    if not pcall(ev.RegisterUnitEvent, ev, e, "player") then pcall(ev.RegisterEvent, ev, e) end
-end
-if not pcall(ev.RegisterUnitEvent, ev, "UNIT_TARGET", "pet") then pcall(ev.RegisterEvent, ev, "UNIT_TARGET") end
-pcall(ev.RegisterEvent, ev, "UNIT_PET")
-for _, e in ipairs({ "UNIT_HEALTH", "UNIT_POWER_UPDATE" }) do
-    if not pcall(ev.RegisterUnitEvent, ev, e, "player") then pcall(ev.RegisterEvent, ev, e) end
-end
-pcall(ev.RegisterEvent, ev, "NAME_PLATE_UNIT_ADDED")
-if not pcall(ev.RegisterUnitEvent, ev, "UNIT_AURA", "player", "target") then pcall(ev.RegisterEvent, ev, "UNIT_AURA") end
-pcall(ev.RegisterEvent, ev, "PLAYER_TARGET_CHANGED")
-pcall(ev.RegisterEvent, ev, "NAME_PLATE_UNIT_REMOVED")
 pcall(ev.RegisterEvent, ev, "ADDON_LOADED")
+-- the busy ones (each hit, each tick of mana, each buff): heard only while it's on (off by default)
+local BUSY = { { "UNIT_COMBAT", "player", "target" }, { "UNIT_SPELLCAST_SUCCEEDED", "player", "pet" },
+    { "UNIT_SPELLCAST_CHANNEL_START", "player" }, { "UNIT_SPELLCAST_CHANNEL_STOP", "player" }, { "UNIT_TARGET", "pet" },
+    { "UNIT_PET" }, { "UNIT_HEALTH", "player" }, { "UNIT_POWER_UPDATE", "player" }, { "NAME_PLATE_UNIT_ADDED" },
+    { "UNIT_AURA", "player", "target" }, { "PLAYER_TARGET_CHANGED" }, { "NAME_PLATE_UNIT_REMOVED" } }
+function F.HearBusy()
+    local on = On()
+    if on == F.busyOn then return end
+    F.busyOn = on
+    for _, b in ipairs(BUSY) do
+        if not on then pcall(ev.UnregisterEvent, ev, b[1])
+        else
+            local ok = b[3] and pcall(ev.RegisterUnitEvent, ev, b[1], b[2], b[3]) or (not b[3] and b[2] and pcall(ev.RegisterUnitEvent, ev, b[1], b[2]))
+            if not ok then pcall(ev.RegisterEvent, ev, b[1]) end
+        end
+    end
+end
 -- the enemies' casts at you (your target, the enemy nameplates) – heard only while hits on you are shown
 local foeEv = CreateFrame("Frame")
 foeEv:SetScript("OnEvent", function(_, _, unit, _, spellID)

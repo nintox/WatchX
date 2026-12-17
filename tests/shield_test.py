@@ -28,6 +28,16 @@ function extra() return WatchXShield and WatchXShield.extra:IsShown() and WatchX
 ''')
 ex('AURAS = { S("Arcane Intellect", 1459, 1) }; TIPS[1] = "Increases Intellect by 31."; fire("UNIT_AURA", "player"); tick(0.3, 0.1)')
 check(ev('not (WatchXShield and WatchXShield:IsShown())'), "no shield: nothing")
+ex(r'''
+TIPN = 0
+local g = C_TooltipInfo.GetUnitBuffByAuraInstanceID
+C_TooltipInfo.GetUnitBuffByAuraInstanceID = function(u, inst) if inst == 77 then TIPN = TIPN + 1 end return g(u, inst) end
+AURAS = { S("Arcane Intellect", 1459, 1), S("Odd Buff", 4242, 77) }
+for i = 1, 20 do fire("UNIT_AURA", "player"); tick(0.05, 0.05) end
+C_TooltipInfo.GetUnitBuffByAuraInstanceID = g
+AURAS = { S("Arcane Intellect", 1459, 1) }; fire("UNIT_AURA", "player"); tick(0.3, 0.1)
+''')
+check(ev('TIPN') <= 8, "a buff whose text never comes: asked a few times, then let be (%s)" % ev('TIPN'))
 ex('AURAS = { S("Arcane Intellect", 1459, 1), S("Power Word: Shield", 10901, 2) }; TIPS[2] = "Absorbs 942 damage."; fire("UNIT_AURA", "player"); tick(0.3, 0.1)')
 check(ev('bar()') == "Power Word: Shield | 942", "Power Word: Shield from its text: " + str(ev('bar()')))
 ex('TIPS[2] = "Absorbs 500 damage."; tick(0.3, 0.1)')
@@ -214,13 +224,25 @@ ex(r'''
 ASKED, MAXASK = {}, 0
 local f = C_UnitAuras.GetPlayerAuraBySpellID
 C_UnitAuras.GetPlayerAuraBySpellID = function(id) ASKED[id] = (ASKED[id] or 0) + 1 return f(id) end
-fire("UNIT_AURA", "player")
+fire("UNIT_AURA", "player"); tick(0.01, 0.01)
 C_UnitAuras.GetPlayerAuraBySpellID = f
 for id, n in pairs(ASKED) do if id ~= 13033 then MAXASK = math.max(MAXASK, n) end end
 ''')
 # (Ice Barrier, the one shown, is asked once more – for what it holds)
 check(ev('MAXASK') == 1 and ev('ASKED[13033]') == 2 and ev('WatchXShield.name:GetText()') == "Ice Barrier",
       "…a change in the fight: each shield asked for once, not twice (%s, Ice Barrier %s)" % (ev('MAXASK'), ev('ASKED[13033]')))
+ex(r'''
+ASKED, MAXASK = {}, 0
+local f = C_UnitAuras.GetPlayerAuraBySpellID
+C_UnitAuras.GetPlayerAuraBySpellID = function(id) ASKED[id] = (ASKED[id] or 0) + 1 return f(id) end
+for i = 1, 5 do fire("UNIT_AURA", "player"); fire("UNIT_ABSORB_AMOUNT_CHANGED", "player") end
+tick(0.01, 0.01)
+C_UnitAuras.GetPlayerAuraBySpellID = f
+for id, n in pairs(ASKED) do if id ~= 13033 then MAXASK = math.max(MAXASK, n) end end
+''')
+check(ev('ASKED[-13033]') is None, "…only shields asked for (not the notes kept beside them)")
+check(ev('MAXASK') == 1 and ev('WatchXShield.name:GetText()') == "Ice Barrier",
+      "…a burst of ten (a hit, its absorb, the buff's news): looked at once (%s)" % ev('MAXASK'))
 ex('LIVE[97] = nil; tick(0.5, 0.25)')
 check(not ev('WatchXShield:IsShown()'), "it broke, no word of it going: the game has no such aura now – gone, not 'Ice Barrier 0' for 30 s")
 ex('COMBAT = false; C_UnitAuras.GetAuraDataByAuraInstanceID = nil; UnitGetTotalAbsorbs = nil; AURAS = {}; issecretvalue = nil; fire("UNIT_AURA", "player"); tick(0.3, 0.1)')

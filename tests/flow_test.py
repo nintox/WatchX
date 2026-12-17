@@ -72,10 +72,13 @@ def rgb(k):
 # off: nothing, and the game's own as it was
 ex('hit("player", "WOUND", "", 213)')
 check(ev('#LOG') == 0 and ev('NS.Flow.Lane("in")') is None, "off unless switched on: nothing")
+ex('function heard(e) local n = 0 for _ in pairs(EVENTS[e] or {}) do n = n + 1 end return n end; HEARD = heard("UNIT_POWER_UPDATE") + heard("UNIT_COMBAT")')
 check(ev('CV.enableFloatingCombatText') == "1", "…the game's own combat text as it was")
 
 # on: the game's own off, its settings kept
 ex('NS.Flow.Set(true)')
+check(ev('heard("UNIT_POWER_UPDATE") + heard("UNIT_COMBAT")') >= ev('HEARD') + 3,   # (+ the hits around you, already so)
+      "the hits and mana ticks of a fight heard only while it's on (%s more)" % (ev('heard("UNIT_POWER_UPDATE") + heard("UNIT_COMBAT")') - ev('HEARD')))
 check(ev('CV.enableFloatingCombatText') == "0" and ev('CV.floatingCombatTextCombatDamage_v2') == "0" and ev('CV.floatingCombatTextCombatHealing_v2') == "0"
       and ev('CV.floatingCombatTextCombatLogPeriodicSpells_v2') == "0" and ev('CV.floatingCombatTextPetSpellDamage_v2') == "0",
       "on: the game's own combat text off – its numbers over your target too (Forever's _v2 names)")
