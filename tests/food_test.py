@@ -178,6 +178,21 @@ AURAS = { { name = "Food", spellId = 433, icon = 1, expirationTime = GetTime() +
 fire("UNIT_AURA", "player"); NS.RefreshEating(); tick(5)
 """)
 check("Brilliant Smallfish" in str(ev('WatchXEating.rows[1].food.__text')), "a reagent used meanwhile: not the food (the fish, by its spell)")
+# a fight: the bags are hidden (each slot empty) – nothing taken as used, and a fresh count as it ends
+ex(r"""
+tick(30)
+BAG = { [1] = 1179, [2] = 8766 }; COUNT = { [1] = 5, [2] = 18 }; NS.BagCountsChanged()
+for i = #NS.recentUsed, 1, -1 do table.remove(NS.recentUsed, i) end
+COMBAT = true; fire("PLAYER_REGEN_DISABLED")
+HIDDENBAGS = C_Container.GetContainerItemInfo; C_Container.GetContainerItemInfo = function() return nil end
+fire("BAG_UPDATE_DELAYED")
+""")
+check(ev('#NS.recentUsed') == 0, "in a fight (bags hidden): nothing taken as used: %s" % ev('#NS.recentUsed'))
+ex(r"""
+C_Container.GetContainerItemInfo = HIDDENBAGS; COMBAT = false; fire("PLAYER_REGEN_ENABLED")
+COUNT[2] = 17; fire("BAG_UPDATE_DELAYED")
+""")
+check(ev('#NS.recentUsed') == 1 and ev('NS.recentUsed[1].id') == 8766, "…the fight over: the next one used is noted")
 errs = errors(ev)
 check(len(errs) == 0, "no Lua errors " + (str(errs[0])[:300] if errs else ""))
 print("food:", "ALL PASSED" if not fails else "%d FAILED" % len(fails))

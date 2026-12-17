@@ -2556,6 +2556,8 @@ pcall(ev.RegisterEvent, ev, "SPELL_UPDATE_COOLDOWN")
 pcall(ev.RegisterEvent, ev, "SPELLS_CHANGED")
 pcall(ev.RegisterUnitEvent, ev, "UNIT_AURA", "player")
 ev:SetScript("OnEvent", function(_, e, a1)
+    -- (switched off in a fight: the bars put away as it ends, though the rest stays quiet)
+    if e == "PLAYER_REGEN_ENABLED" and G.layoutLater and db() and not G.On() then ns.Safe("gear", G.Layout) end
     if not db() or not G.On() then return end
     K = K or ns.Kit
     if e == "PLAYER_ENTERING_WORLD" then

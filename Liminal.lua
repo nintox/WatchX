@@ -131,7 +131,10 @@ local function Restore()
             for _, f in ipairs(muted) do if f.RegisterEvent then pcall(f.RegisterEvent, f, "WHO_LIST_UPDATE") end end
         end)
     end
-    if whoToUi ~= nil and C_FriendList and C_FriendList.SetWhoToUi then pcall(C_FriendList.SetWhoToUi, whoToUi) end
+    -- (never set by anyone since you logged in: the game's own, off)
+    if C_FriendList and C_FriendList.SetWhoToUi then
+        L.setting = true; pcall(C_FriendList.SetWhoToUi, whoToUi or false); L.setting = nil
+    end
 end
 if C_FriendList and C_FriendList.SetWhoToUi and hooksecurefunc then   -- (yours or another addon's choice: put back after)
     pcall(hooksecurefunc, C_FriendList, "SetWhoToUi", function(v) if not L.setting then whoToUi = v end end)

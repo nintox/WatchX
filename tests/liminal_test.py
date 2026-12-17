@@ -94,6 +94,7 @@ check("·" not in ev('WatchXLiminal.state:GetText()') and "–" not in ev('Watch
 ex('tick(1.5, 0.25)')
 check(ev('FriendsFrame:IsEventRegistered("WHO_LIST_UPDATE")') and ev('LFGWhoListFrame:IsEventRegistered("WHO_LIST_UPDATE")'),
       "the Who windows hear their event again after")
+check(ev('WHOTOUI') is False, "…and the game's Who setting put back (never set by anyone: its own, off)")
 ex('WHOS = {}; fire("WHO_LIST_UPDATE")')
 check(ev('rows()') == "Anna,Bo,Zed", "a /who of someone else (not ours): the list stays")
 # no answer, Search again in the second after: the Who windows still get their event back after

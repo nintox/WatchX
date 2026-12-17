@@ -194,6 +194,10 @@ do
         return t
     end
     function ns.BagCountsChanged()
+        -- (in a fight the bags are hidden – each slot reads empty: nothing learnt then, counted fresh as it ends;
+        -- with both food timers off nothing reads what was used)
+        local d = db()
+        if InCombatLockdown() or (d and d.eatTimer == false and d.eatFedTimer == false) then counts = nil return end
         local new = Count()
         if counts then
             for id, c in pairs(counts) do if (new[id] or 0) < c then Rec(id) end end
@@ -203,6 +207,7 @@ do
     local ev = CreateFrame("Frame")
     pcall(ev.RegisterEvent, ev, "BAG_UPDATE_DELAYED")
     pcall(ev.RegisterEvent, ev, "PLAYER_ENTERING_WORLD")
+    pcall(ev.RegisterEvent, ev, "PLAYER_REGEN_ENABLED")
     ev:SetScript("OnEvent", function(_, event)
         if event == "PLAYER_ENTERING_WORLD" then counts = nil end   -- (bags loading: counted fresh)
         ns.Safe("eating", ns.BagCountsChanged)
