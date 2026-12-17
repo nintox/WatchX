@@ -1140,6 +1140,7 @@ end
 -- fight only (the game's own frames).
 local function BoxSync()
     if InCombatLockdown() then return end
+    BOX.syncs = (BOX.syncs or 0) + 1   -- (how often: /wx procs why, the tests)
     local list = Watch()
     for _, w in ipairs(list) do w.inBox = nil end
     local sets, members, artWant = {}, {}, {}
@@ -1228,7 +1229,13 @@ function ns.ProcBoxInfo()
     return BoxReady(), nil, t, BOX.why
 end
 local function Scan()
-    ns.Safe("procs", BoxSync)
+    -- the game's groups made again only when something they hang on changed (the list, a setting, your buffs, a fight
+    -- over) – not on every mana or energy tick, out of a fight several times a second
+    local list = Watch()
+    if (BOX.dirty ~= false or BOX.syncedFor ~= list) and not InCombatLockdown() then
+        BOX.dirty, BOX.syncedFor = false, list
+        ns.Safe("procs", BoxSync)
+    end
     if not On() and not SPOTS.BuffsOn() then Clear() return end
     local dead = Plain(UnitIsDeadOrGhost("player")) == true
     local foe = Plain(UnitExists("target")) == true and Plain(UnitCanAttack("player", "target")) == true
@@ -1263,7 +1270,8 @@ local function Scan()
     end
     primed = true
 end
-ns.ProcScan = Scan
+ns.ProcScan = function() BOX.dirty = true; Scan() end   -- (a setting changed: the groups too)
+ns.ProcSyncs = function() return BOX.syncs or 0 end
 -- a proc of your class on you out of a fight (just after one: they last 15 s) under an ID the list doesn't have:
 -- that ID is learnt (saved), so it's found in the next fight – Forever's own IDs, whatever they are
 local function LearnIds()
@@ -1355,8 +1363,14 @@ ev:SetScript("OnEvent", function(_, e, a1, a2)
     -- (the game's news read here too: this frame may hear it before the news frame does – read twice, it's the same)
     if e == "UNIT_AURA" and a2 and ns.AuraNews then ns.Safe("aura news", ns.AuraNews, a1, a2) end
     if (e == "UNIT_AURA" and a1 == "player") or e == "PLAYER_ENTERING_WORLD" then
-        ns.Safe("procs", LearnLong); ns.Safe("procs", LearnIds)
+        BOX.dirty = true
+        -- your buffs read through (three times 40) twice a second at most, and only with procs or Buffs & procs on
+        if not BOX.learnDue and (On() or SPOTS.BuffsOn()) and not InCombatLockdown() then
+            BOX.learnDue = true
+            C_Timer.After(0.5, function() BOX.learnDue = nil; ns.Safe("procs", LearnLong); ns.Safe("procs", LearnIds); Soon() end)
+        end
     end
+    if e == "PLAYER_REGEN_ENABLED" or e == "PLAYER_TARGET_CHANGED" or e == "SPELLS_CHANGED" then BOX.dirty = true end
     if e == "SPELLS_CHANGED" then for _, w in ipairs(watch or {}) do w.known = nil end end
     -- (another trinket on: its procs watched instead; at login once more, a moment on – the items' names known then)
     if e == "PLAYER_EQUIPMENT_CHANGED" then
@@ -1556,6 +1570,7 @@ end
 function ns.ProcLookSet(v)
     db().procLook = (v == "art") and "art" or nil
     if frames[1] then LoadPoint(frames[1], SPOTS[1].Where()) end   -- (each look its own place: the art the middle)
+    BOX.dirty = true
     ns.Safe("procs", Scan)
     ns.ProcLayout()
 end

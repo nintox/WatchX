@@ -87,7 +87,7 @@ check(ev('up()') == "", "the game lights Battle Shout up (a 2-minute buff on you
 ex('UnitClass = function() return "Warrior", "WARRIOR" end; fire("SPELLS_CHANGED"); fire("UNIT_AURA", "player"); tick(0.2, 0.1)')
 check(ev('up()') == "", "a long buff under a proc's ID: not shown: " + str(ev('up()')))
 # Ice Armor: seen on you once out of a fight (30 min) – remembered; the game lighting it up when it's gone: not shown
-ex('oIdx = C_UnitAuras.GetAuraDataByIndex; C_UnitAuras.GetAuraDataByIndex = function(u, i, f) if u == "player" and i == 1 and f == "HELPFUL" then return { name = "Ice Armor", spellId = 7302, duration = 1800 } end end; fire("UNIT_AURA", "player"); tick(0.2, 0.1)')
+ex('oIdx = C_UnitAuras.GetAuraDataByIndex; C_UnitAuras.GetAuraDataByIndex = function(u, i, f) if u == "player" and i == 1 and f == "HELPFUL" then return { name = "Ice Armor", spellId = 7302, duration = 1800 } end end; fire("UNIT_AURA", "player"); tick(0.6, 0.1)')
 check(ev('NS.db.procLong["Ice Armor"]') == 1800, "Ice Armor (30 min) remembered as an ordinary buff")
 ex('C_UnitAuras.GetAuraDataByIndex = oIdx; C_Spell.GetSpellName = function(id) if id == 7302 then return "Ice Armor" end end; fire("SPELL_ACTIVATION_OVERLAY_GLOW_SHOW", 7302)')
 check(ev('up()') == "", "the game lights Ice Armor up after it ran out: not shown")
@@ -282,7 +282,7 @@ print("    why:", why[:400])
 check("on the screen" in why and "your buffs" in why.lower() and "watched" in why and "Arcane Surge (99)" in why, "/wx procs why: what it sees")
 ex('NS.db.procGame = nil; fire("SPELL_ACTIVATION_OVERLAY_GLOW_HIDE", 99)')
 # Forever's own ID for Clearcasting (not in the list): seen on you out of a fight – learnt; then found in a fight
-ex('oIdx2 = C_UnitAuras.GetAuraDataByIndex; C_UnitAuras.GetAuraDataByIndex = function(u, i, f) if u == "player" and i == 1 and f == "HELPFUL" then return { name = "Clearcasting", spellId = 1300123, duration = 15 } end end; fire("UNIT_AURA", "player"); tick(0.2, 0.1)')
+ex('oIdx2 = C_UnitAuras.GetAuraDataByIndex; C_UnitAuras.GetAuraDataByIndex = function(u, i, f) if u == "player" and i == 1 and f == "HELPFUL" then return { name = "Clearcasting", spellId = 1300123, duration = 15 } end end; fire("UNIT_AURA", "player"); tick(0.6, 0.1)')
 check(ev('NS.db.procIds and NS.db.procIds["Clearcasting"] and NS.db.procIds["Clearcasting"][1]') == 1300123, "Forever's Clearcasting ID learnt out of a fight")
 ex('C_UnitAuras.GetAuraDataByIndex = oIdx2; BUFF[1300123] = true; fire("PLAYER_REGEN_DISABLED"); tick(0.6, 0.1)')
 check("Clearcasting" in str(ev('up()')), "and found by it in a fight: " + str(ev('up()')))
@@ -576,5 +576,14 @@ F1, F2 = NS.ProcField(FORBA, "spellId")
 said = " ".join(str(l) for l in ev('CHATLINES').values())
 check("forbidden" not in said and "error (procs)" not in said, "the game's aura data locked away (forbidden) in a fight: read as hidden, no error (%s)" % said[:200])
 check(ev('F1') is None and ev('F2') is True, "…a field of it: nil, hidden")
+# light to run: mana or energy ticking out of a fight (the game's "usable" news, many a second) doesn't make the game's
+# groups again; your buffs changing does; the buffs read through for learning: twice a second at most, however many
+# changes came
+ex('fire("PLAYER_REGEN_ENABLED"); tick(0.3, 0.1); SYNCS = NS.ProcSyncs and NS.ProcSyncs() or 0; for i = 1, 20 do fire("ACTIONBAR_UPDATE_USABLE"); fire("SPELL_UPDATE_USABLE"); tick(0.1) end')
+check(ev('NS.ProcSyncs ~= nil and NS.ProcSyncs() == SYNCS'), "mana or energy ticking out of a fight (40 times): the game's groups not made again (%s)" % ev('NS.ProcSyncs and NS.ProcSyncs() - SYNCS'))
+ex('fire("UNIT_AURA", "player"); tick(0.1)')
+check(ev('NS.ProcSyncs and NS.ProcSyncs() == SYNCS + 1'), "…your buffs changing: made again, once")
+reads = ev('(function() local n = 0; local o = C_UnitAuras.GetAuraDataByIndex; C_UnitAuras.GetAuraDataByIndex = function(...) n = n + 1 return o(...) end; for i = 1, 10 do fire("UNIT_AURA", "player") end; tick(0.7, 0.1); C_Unit = nil; C_UnitAuras.GetAuraDataByIndex = o; return n end)()')
+check(0 < reads <= 3 * 41, "your buffs changing 10 times at once: read through once for learning, not 10 times (%d reads)" % reads)
 print("procs:", "ALL PASSED" if not fails else "%d FAILED" % len(fails))
 sys.exit(1 if fails else 0)

@@ -437,10 +437,17 @@ end
 
 local ev = CreateFrame("Frame")
 if ev.RegisterUnitEvent then pcall(ev.RegisterUnitEvent, ev, "UNIT_AURA", "player", "target") else pcall(ev.RegisterEvent, ev, "UNIT_AURA") end
-for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "PLAYER_TARGET_CHANGED", "PLAYER_REGEN_ENABLED", "UNIT_SPELLCAST_SENT",
-        "UNIT_SPELLCAST_SUCCEEDED", "UNIT_SPELLCAST_START", "UNIT_SPELLCAST_CHANNEL_START", "UNIT_SPELLCAST_FAILED",
-        "UNIT_SPELLCAST_FAILED_QUIET", "UNIT_SPELLCAST_INTERRUPTED" }) do
+for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "PLAYER_TARGET_CHANGED", "PLAYER_REGEN_ENABLED",
+        "UNIT_SPELLCAST_SUCCEEDED", "UNIT_SPELLCAST_START", "UNIT_SPELLCAST_CHANNEL_START" }) do
     pcall(ev.RegisterEvent, ev, e)
+end
+-- (only your own of these are read: not every unit's, dozens a second in a battleground)
+for _, e in ipairs({ "UNIT_SPELLCAST_SENT", "UNIT_SPELLCAST_FAILED", "UNIT_SPELLCAST_FAILED_QUIET", "UNIT_SPELLCAST_INTERRUPTED" }) do
+    if not (ev.RegisterUnitEvent and pcall(ev.RegisterUnitEvent, ev, e, "player")) then pcall(ev.RegisterEvent, ev, e) end
+end
+-- an enemy's cast is only read on these (your target, focus, mouseover, a nameplate): every other unit's goes no further
+local function Seen(u)
+    return u == "target" or u == "focus" or u == "mouseover" or (type(u) == "string" and u:byte(1) == 110 and u:find("^nameplate%d+$") ~= nil)
 end
 ev:SetScript("OnEvent", function(_, e, a1, a2, a3, a4)
     if not On() then return end
@@ -455,11 +462,11 @@ ev:SetScript("OnEvent", function(_, e, a1, a2, a3, a4)
                     C_Timer.After(0.6, function() ns.Safe("dispels", Report, a) end)
                 end)
             end
-        elseif OnIn() then
+        elseif Seen(a1) and OnIn() then
             ns.Safe("dispels", EnemyCast, a1, a2, a3)
         end
     elseif e == "UNIT_SPELLCAST_START" or e == "UNIT_SPELLCAST_CHANNEL_START" then
-        if type(a1) == "string" and a1 ~= "player" then starts[a1] = GetTime() end
+        if Seen(a1) then starts[a1] = GetTime() end
     elseif e == "UNIT_AURA" then
         if a1 == "player" or a1 == "target" then ns.Safe("dispels", Heard, a1, a2) end
     elseif e == "UNIT_SPELLCAST_SENT" then   -- unit, target's name, castGUID, spellID
