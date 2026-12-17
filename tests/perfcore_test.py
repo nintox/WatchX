@@ -61,6 +61,19 @@ check(ev('NS.notice.fs[1]:GetText()') == "Your buff runs out" and ev('NS.notice.
 ex('for i = 1, 200 do NS.NoticeTick(0.05) end')
 check(not ev('NS.notice.fs[1]:IsShown()'), "…gone after its time")
 
+# a battleground filling: the roster's news in a burst – your group looked through for Avoid names once after
+ex(r'''
+NS.db.enemies["Avoidme"] = { name = "Avoidme", avoid = true }; NS.AvoidChanged()
+local oR, oN, oE = IsInRaid, GetNumGroupMembers, UnitExists
+IsInRaid = function() return true end; GetNumGroupMembers = function() return 40 end
+LOOKS = 0
+UnitExists = function(u) if u == "raid1" then LOOKS = LOOKS + 1 end return oE(u) end
+for i = 1, 20 do fire("GROUP_ROSTER_UPDATE") end
+tick(1, 0.1)
+IsInRaid, GetNumGroupMembers, UnitExists = oR, oN, oE
+NS.db.enemies["Avoidme"] = nil; NS.AvoidChanged()
+''')
+check(ev('LOOKS') == 1, "a burst of 20 roster changes: your group looked through once for Avoid names (%s)" % ev('LOOKS'))
 # a nameplate's potions, cooldowns and buffs: most enemies have none – no new list for each plate, each sweep
 check(ev('NS.ActivePotions(nil) == NS.ActivePotions({}) and NS.ActiveCooldowns(nil) == NS.ActiveCooldowns({ cds = {} })')
       and ev('NS.PlateLayout.Active(nil) == NS.PlateLayout.Active({ buffs = {} })'), "nameplates: none of them, no new list each time")

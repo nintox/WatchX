@@ -168,6 +168,7 @@ local function Show(level)
     if not fr then Build() end
     Look()
     if not level then
+        if not fr:IsShown() then return end   -- (already away: each change of your health, nothing more asked)
         Pulse(fr.warn, false); Pulse(fr.danger, false)
         fr:Hide()
         return
@@ -178,6 +179,24 @@ local function Show(level)
     fr:Show()
 end
 local demo
+-- (in a fight, 5 times a second: made once, not anew each time)
+local function Said(l, scale)   -- (the words: the game writes the % in them too)
+    if not (scale and pcall(l.text.SetFormattedText, l.text, "LOW HEALTH %.0f%%", UnitHealthPercent("player", false, scale))) then
+        l.text:SetText("LOW HEALTH")
+    end
+end
+function ns.LowHPHidden(c)
+    local a1 = UnitHealthPercent("player", false, c[1])
+    local a2 = UnitHealthPercent("player", false, c[2])
+    fr.warn:SetAlpha(a1)
+    fr.danger:SetAlpha(a2)
+    fr.pct:SetAlpha(1)
+    local scale = PctCurve()
+    if not (scale and pcall(fr.pct.SetFormattedText, fr.pct, "%.0f%%", UnitHealthPercent("player", false, scale))) then fr.pct:SetText("") end
+    Said(fr.warn, scale); Said(fr.danger, scale)
+    fr.pct:SetTextColor(1, 0.5, 0.2)
+end
+function ns.LowHPPctAlpha(c) fr.pct:SetAlpha(UnitHealthPercent("player", false, c[3])) end
 local function Update()
     if ns.IsMoving() or demo then return end
     if not On() then if fr then Show(nil) end return end
@@ -201,24 +220,10 @@ local function Update()
     if not c then if fr then Show(nil) end return end
     if not fr then Build() end
     Look()
-    local ok = pcall(function()
-        local a1 = UnitHealthPercent("player", false, c[1])
-        local a2 = UnitHealthPercent("player", false, c[2])
-        fr.warn:SetAlpha(a1)
-        fr.danger:SetAlpha(a2)
-        fr.pct:SetAlpha(1)
-        local scale = PctCurve()
-        if not (scale and pcall(fr.pct.SetFormattedText, fr.pct, "%.0f%%", UnitHealthPercent("player", false, scale))) then fr.pct:SetText("") end
-        for _, l in ipairs({ fr.warn, fr.danger }) do   -- (the words: the game writes the % in them too)
-            if not (scale and pcall(l.text.SetFormattedText, l.text, "LOW HEALTH %.0f%%", UnitHealthPercent("player", false, scale))) then
-                l.text:SetText("LOW HEALTH")
-            end
-        end
-        fr.pct:SetTextColor(1, 0.5, 0.2)
-    end)
+    local ok = pcall(ns.LowHPHidden, c)
     if not ok then Show(nil) return end
     -- the % under it must only show with an icon: it fades with the stronger of the two
-    pcall(function() fr.pct:SetAlpha(UnitHealthPercent("player", false, c[3])) end)
+    pcall(ns.LowHPPctAlpha, c)
     Pulse(fr.warn, true); Pulse(fr.danger, true)
     fr:Show()
 end

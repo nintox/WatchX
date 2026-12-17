@@ -4259,6 +4259,10 @@ if CreateFrame then
                 local e = db.avoidGroup ~= false and ns.Avoided(Plain(who))
                 if e then AvoidWarn(e, "invited you to a group") end
             end)
+        elseif C_Timer and C_Timer.After then   -- (the roster's news comes in bursts – a battleground filling: once after)
+            if avoidEvents.due then return end
+            avoidEvents.due = true
+            C_Timer.After(0.5, function() avoidEvents.due = nil; ns.Safe("avoid list", CheckGroup) end)
         else
             ns.Safe("avoid list", CheckGroup)
         end
@@ -6092,7 +6096,8 @@ local function CheckUnit(unit, source)
         end
     end
     local name = Resolve(raw)
-    if not name and type(last) == "string" and last ~= "" then   -- a player on the list by full name (Forever has surnames)
+    -- a player on the list by full name (Forever has surnames) – an empty list: no names made to look for
+    if not name and next(watchByLower) ~= nil and type(last) == "string" and last ~= "" then
         name = Resolve(raw .. " " .. last) or Resolve(raw .. "-" .. last)
     end
     if name then
