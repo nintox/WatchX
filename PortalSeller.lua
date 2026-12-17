@@ -1079,7 +1079,10 @@ ev:SetScript("OnEvent", function(_, event, a1, a2, a3, a4)
         if not (type(who) == "string" and P.Blocked(who)) then ns.Safe("portal seller", P.Sound, "sellInvite") end
     elseif event == "BAG_UPDATE_DELAYED" or event == "GROUP_ROSTER_UPDATE" then
         -- (a mage's buyers joining and leaving: nothing for anyone else – it comes all the time in a battleground)
-        if event == "GROUP_ROSTER_UPDATE" and Mage() then ns.Safe("portal seller", P.Roster); ns.Safe("portal seller", P.GroupChanged) end
+        -- (in an instance no portals are sold: the group not even looked through – its news then is a raid's, all game)
+        if event == "GROUP_ROSTER_UPDATE" and Mage() and (P.on or not InInstance()) then
+            ns.Safe("portal seller", P.Roster); ns.Safe("portal seller", P.GroupChanged)
+        end
         if panel and panel:IsShown() then ns.Safe("portal seller", P.Texts) end
     else   -- (in or out of an instance: hidden there, back after; another town: other portals for sale)
         if event == "PLAYER_ENTERING_WORLD" then ns.Safe("portal seller", P.GroupChanged, true) end   -- (who's there already: no sound)

@@ -74,6 +74,10 @@ IsInRaid, GetNumGroupMembers, UnitExists = oR, oN, oE
 NS.db.enemies["Avoidme"] = nil; NS.AvoidChanged()
 ''')
 check(ev('LOOKS') == 1, "a burst of 20 roster changes: your group looked through once for Avoid names (%s)" % ev('LOOKS'))
+# a bar's size dragged, and locked mid-drag: the drag ends there (not going on, unpressed, when unlocked again)
+ex('NS.StartMove(); local g = WatchXMini.grips and WatchXMini.grips[1]; if g then g:GetScript("OnMouseDown")(g, "LeftButton") end; NS.StopMove()')
+check(ev('WatchXMini.grips ~= nil and WatchXMini.sizing == nil') and ev('WatchXMini.grips[1]:GetScript("OnUpdate") == nil'),
+      "locked mid-drag of a size: the drag ends there")
 # a nameplate's potions, cooldowns and buffs: most enemies have none – no new list for each plate, each sweep
 check(ev('NS.ActivePotions(nil) == NS.ActivePotions({}) and NS.ActiveCooldowns(nil) == NS.ActiveCooldowns({ cds = {} })')
       and ev('NS.PlateLayout.Active(nil) == NS.PlateLayout.Active({ buffs = {} })'), "nameplates: none of them, no new list each time")

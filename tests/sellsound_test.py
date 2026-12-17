@@ -66,6 +66,9 @@ ex('NS.db.sounds.sellJoin, NS.db.sounds.sellInvite = nil, nil; INSTANCE = true; 
 check(ev('played()') == "", "in an instance: none")
 ex('INSTANCE = false; SlashCmdList.WATCHX("sell"); tick(1.5, 0.5); invite("Bob")')
 check(ev('NS.Sell.on') == False and ev('played()') == "", "selling stopped: none")
+# in a battleground (not selling): the raid's news, all game long – the group not looked through for buyers
+ex('GS = 0; local o = NS.Sell.GroupSet; NS.Sell.GroupSet = function(...) GS = GS + 1 return o(...) end; INSTANCE = true; for i = 1, 10 do fire("GROUP_ROSTER_UPDATE") end; INSTANCE = false; NS.Sell.GroupSet = o')
+check(ev('GS') == 0, "in an instance, not selling: the group's news not looked through (%s)" % ev('GS'))
 # the settings page: a row for each, with the choice on its button
 ex('NS.OpenWindow("sellopt"); tick(0.2, 0.1)')
 ex(r'''

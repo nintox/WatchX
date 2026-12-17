@@ -301,6 +301,7 @@ local function MarkFrame(frame)
     -- (in a fight the game hides your bags' items: the marks left as they are – looked at again after)
     if not (frame and frame.EnumerateValidItems and frame:IsShown()) or InCombatLockdown() then return end
     local on = MarkOn()
+    if not on and next(marks) == nil then return end   -- (off, and none ever made: nothing to take away)
     for _, button in frame:EnumerateValidItems() do MarkButton(button, on) end
 end
 -- each bag window: looked at as it opens (a moment after: its buttons filled) and as the game fills it again

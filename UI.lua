@@ -7137,7 +7137,12 @@ local function AddGrips(f, apply, finish)
     end
 end
 local function ShowGrips(f, show)
-    for _, g in ipairs(f and f.grips or {}) do g:SetShown(show) end
+    for _, g in ipairs(f and f.grips or {}) do
+        -- (put away mid-drag – locked, the bar gone: the drag ends here, kept as it was, not when they show again)
+        if not show and f.sizing and g:GetScript("OnMouseUp") then g:GetScript("OnMouseUp")(g) end
+        if not show then g:SetScript("OnUpdate", nil) end
+        g:SetShown(show)
+    end
 end
 
 -- While sizing: the right edge and the corner set the width (the text stays as it is); the bottom edge the
@@ -9366,8 +9371,9 @@ function ns.Snap(f)
         end
         return false
     end
-    local list = { mini, nb, toast, alertSpot, ns.levelFrame }
-    for _, n in ipairs(SNAP_NAMES) do list[#list + 1] = _G[n] end
+    -- (false for one not made yet: a hole would end the list there, and those after it not lined up with)
+    local list = { mini or false, nb or false, toast or false, alertSpot or false, ns.levelFrame or false }
+    for _, n in ipairs(SNAP_NAMES) do list[#list + 1] = _G[n] or false end
     for _, o in ipairs(ns.snapFrames or {}) do list[#list + 1] = o end
     for _, o in ipairs(list) do
         if o and not seen[o] and o ~= f and o.IsShown and o:IsShown() and (o ~= nb or not nb.attached) and (o ~= mini or mini.visible)
@@ -9583,8 +9589,8 @@ do
     -- every bar that can be moved and is up now
     function ns.MoveFrames()
         local out, seen = {}, {}
-        local list = { mini, nb, toast, alertSpot, ns.levelFrame }
-        for _, n in ipairs(SNAP_NAMES) do list[#list + 1] = _G[n] end
+        local list = { mini or false, nb or false, toast or false, alertSpot or false, ns.levelFrame or false }   -- (no holes)
+        for _, n in ipairs(SNAP_NAMES) do list[#list + 1] = _G[n] or false end
         for _, o in ipairs(ns.snapFrames or {}) do list[#list + 1] = o end
         for _, o in ipairs(list) do
             if o and not seen[o] and o.IsShown and o:IsShown() and ns.MoveGroupOf(o) then seen[o] = true; out[#out + 1] = o end

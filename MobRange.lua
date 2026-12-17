@@ -128,7 +128,8 @@ local function PlateFor(unit)
     if not (C_NamePlate and C_NamePlate.GetNamePlateForUnit) then return end
     local ok, plate = pcall(C_NamePlate.GetNamePlateForUnit, unit)
     if not ok or type(plate) ~= "table" then return end
-    local okF, forbidden = pcall(function() return plate.IsForbidden and plate:IsForbidden() end)
+    local okF, forbidden = true, false
+    if plate.IsForbidden then okF, forbidden = pcall(plate.IsForbidden, plate) end   -- (no new function each time)
     if not okF or forbidden then return end
     return plate
 end
@@ -213,6 +214,15 @@ function M.Hide(unit)
     if plate and marks[plate] then marks[plate]:Hide() end
 end
 
+-- your target changed: its name can grow (and the last one's shrink) – those two marks in front of it again
+function M.TargetMoved()
+    local old = M.tgtUnit
+    local p = PlateFor("target")
+    local u = p and Plain(p.namePlateUnitToken)
+    M.tgtUnit = type(u) == "string" and u or nil
+    if old and old ~= M.tgtUnit then M.Show(old) end
+    if M.tgtUnit then M.Show(M.tgtUnit) end
+end
 -- every nameplate up now
 function M.Refresh()
     if not (C_NamePlate and C_NamePlate.GetNamePlates) then return end
@@ -358,7 +368,7 @@ ev:SetScript("OnEvent", function(_, e, unit, a2, a3)
             if C_Timer then C_Timer.After(0, function() if On() then ns.Safe("ranged mobs", M.Show, unit) end end) end
         else M.Hide(unit) end
     elseif e == "PLAYER_TARGET_CHANGED" then   -- (a target's name can grow: in front of it again)
-        if listening and On() then ns.Safe("ranged mobs", M.Refresh) end
+        if listening and On() then ns.Safe("ranged mobs", M.TargetMoved) end
     elseif e == "NAME_PLATE_UNIT_REMOVED" then
         if type(unit) == "string" then seen[unit] = nil end
         M.Hide(unit)

@@ -221,6 +221,12 @@ function L.Asked(name)
     local a = L.asked[Key(name)]
     return a and time() - a.at < ASK_AGAIN and a or nil
 end
+-- the ones asked over half an hour ago let go (not asked any more): true while one's left
+function L.PruneAsked()
+    local now = time()
+    for k, a in pairs(L.asked) do if now - (a.at or 0) >= ASK_AGAIN then L.asked[k] = nil end end
+    return next(L.asked) ~= nil
+end
 local function Whisper(text, to)
     local send = (C_ChatInfo and C_ChatInfo.SendChatMessage) or SendChatMessage
     return send ~= nil and (pcall(send, text, "WHISPER", nil, to)) or false
@@ -1131,8 +1137,8 @@ ev:SetScript("OnEvent", function(_, event, a1, a2, ...)
         if #L.found > 0 or next(L.asked) then ns.Safe("liminal", L.Wrote, a2, a1) end
     elseif event == "PARTY_INVITE_REQUEST" then
         if next(L.asked) then ns.Safe("liminal", L.Invited, a1) end
-    elseif event == "GROUP_ROSTER_UPDATE" then
-        if next(L.asked) then ns.Safe("liminal", L.FindTarget) end
+    elseif event == "GROUP_ROSTER_UPDATE" then   -- (asked long ago: let go – not a look at your group each time after)
+        if next(L.asked) and L.PruneAsked() then ns.Safe("liminal", L.FindTarget) end
     elseif event == "PLAYER_REGEN_ENABLED" then
         if L.passLater then ns.Safe("liminal", L.PlacePass) end
     elseif event == "PLAYER_REGEN_DISABLED" then   -- (just before the fight's lock: the menu's button away while it can be)

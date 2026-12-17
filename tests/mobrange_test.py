@@ -187,6 +187,21 @@ ex('SlashCmdList.WATCHX("ranged off")')
 check(ev('NS.db.mobRange') is False and mark("nameplate2") == "none", "/wx ranged off")
 ex('SlashCmdList.WATCHX("ranged on")')
 
+# your target changed: only its mark (and the last one's) put in front of its name again – not every plate's
+ex(r'''
+SHOWN = {}
+local oS = NS.MobRange.Show
+NS.MobRange.Show = function(u) SHOWN[#SHOWN + 1] = u return oS(u) end
+local oG = C_NamePlate.GetNamePlateForUnit
+C_NamePlate.GetNamePlateForUnit = function(u) if u == "target" then return PLATES.nameplate2 end return oG(u) end
+fire("PLAYER_TARGET_CHANGED")
+FIRSTN = #SHOWN; SHOWN = {}
+C_NamePlate.GetNamePlateForUnit = function(u) if u == "target" then return PLATES.nameplate3 end return oG(u) end
+fire("PLAYER_TARGET_CHANGED")
+C_NamePlate.GetNamePlateForUnit = oG; NS.MobRange.Show = oS
+TWO = table.concat(SHOWN, ",")
+''')
+check(ev('FIRSTN') <= 2 and ev('TWO') == "nameplate2,nameplate3", "your target changed: the last one's mark and the new one's again, not all (%s; %s)" % (ev('FIRSTN'), ev('TWO')))
 errs = errors(ev)
 check(len(errs) == 0, "no Lua errors " + (str(errs[0])[:400] if errs else ""))
 serrs = list(ev('SAFEERRS').values()) if ev('SAFEERRS') else []
