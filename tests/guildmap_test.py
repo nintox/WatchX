@@ -88,10 +88,12 @@ ex('SENT = {}; hear("Q\\t777777", "GUILD", "Kari-Berg"); tick(3.5, 0.5)')
 check(ev('#sent("P")') == 1, "someone switched it on (Q): your spot goes at once")
 
 # 6) in your group: the game's own dot – none from WatchX
-ex('GROUP["Bram-Stone"] = true; fire("GROUP_ROSTER_UPDATE")')
+ex('GROUP["Bram-Stone"] = true; fire("GROUP_ROSTER_UPDATE"); tick(0.5, 0.1)')
 check(ev('PINS["Bram-Stone"] == nil') and ev('MINI["Bram-Stone"] == nil'), "in your group: no WatchX dot (the game shows them)")
-ex('GROUP = {}; fire("GROUP_ROSTER_UPDATE")')
+ex('GROUP = {}; fire("GROUP_ROSTER_UPDATE"); tick(0.5, 0.1)')
 check(ev('PINS["Bram-Stone"] ~= nil'), "…left the group: back")
+ex('PLACED = 0; local oP = NS.GuildMap.PlaceAll; NS.GuildMap.PlaceAll = function(...) PLACED = PLACED + 1 return oP(...) end; for i = 1, 20 do fire("GROUP_ROSTER_UPDATE") end; tick(0.5, 0.1); NS.GuildMap.PlaceAll = oP')
+check(ev('PLACED') == 1, "…a burst of the group's news (a battleground filling): their dots placed once (%s)" % ev('PLACED'))
 
 # 7) gone (X): the dot goes; not heard from for 75 s: it goes too
 ex('hear("X\\tabcdef")')

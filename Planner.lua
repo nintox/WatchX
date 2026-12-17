@@ -1648,7 +1648,10 @@ function P.MyScore()
     local n = tonumber(Plain(Call(GetNumBattlefieldScores)))
     if not n or n <= 0 then return end
     local me, guid = Plain(Call(UnitName, "player")), Plain(Call(UnitGUID, "player"))
-    for i = 1, n do
+    -- (your row where it was last time first: the board asked again every few seconds, you rarely move far)
+    local last = P.myRow and P.myRow <= n and P.myRow or nil
+    for k = last and 0 or 1, n do
+        local i = k == 0 and last or k
         local name, g, kb, hk, dead
         local sc = C_PvP and C_PvP.GetScoreInfo and Call(C_PvP.GetScoreInfo, i)
         if type(sc) == "table" then
@@ -1660,6 +1663,7 @@ function P.MyScore()
         end
         local mine = (guid and g == guid) or (type(name) == "string" and me and name:match("^[^%-]+") == me)
         if mine then
+            P.myRow = i
             cur.kb, cur.hk, cur.deaths = tonumber(kb) or cur.kb, tonumber(hk) or cur.hk, tonumber(dead) or cur.deaths
             return
         end

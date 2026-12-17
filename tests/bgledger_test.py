@@ -152,6 +152,20 @@ check("/wx games|r lists each game" in guide, "the setup guide's Battlegrounds p
 news = open(__import__("os").path.join(__import__("os").path.dirname(__file__), "..", "WhatsNew.lua")).read()
 check('"Journal: every battleground you play"' in news.split('v = "2.52.11"')[0], "What's new under 2.52.12")
 
+# the board asked again every few seconds: your row where it was looked at first, not the whole board each time
+ex(r'''
+SCORES = {}
+for i = 1, 40 do SCORES[i] = { name = "Other" .. string.char(64 + (i % 26) + 1) .. "-Realm", guid = "Player-1-1" .. i, killingBlows = 0 } end
+SCORES[30] = { name = "Rikerud", guid = "Player-1-0001", killingBlows = 3, honorableKills = 9, deaths = 1 }
+local st = P.Store(); local was = st.cur; st.cur = { kb = 0 }
+ASKED = 0
+local oG = C_PvP.GetScoreInfo
+C_PvP.GetScoreInfo = function(i) ASKED = ASKED + 1 return oG(i) end
+P.MyScore(); FIRST = ASKED; ASKED = 0; P.MyScore(); KB = st.cur.kb
+C_PvP.GetScoreInfo = oG; st.cur = was
+''')
+check(ev('KB') == 3 and ev('FIRST') <= 31, "your score found on the board (%s, %s rows asked)" % (ev('KB'), ev('FIRST')))
+check(ev('ASKED') <= 1, "your score read again: your row first, not the whole board (%s, first %s)" % (ev('ASKED'), ev('FIRST')))
 e = errors(ev)
 check(not e, "no Lua errors " + str(e[:3]))
 print("\n%d failed" % len(fails) if fails else "\nall passed")

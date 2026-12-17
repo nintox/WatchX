@@ -301,8 +301,10 @@ ev:SetScript("OnEvent", function(_, event, prefix, msg, channel, sender)
     if event == "CHAT_MSG_ADDON" then
         if Plain(prefix) ~= PREFIX or Plain(channel) ~= "GUILD" or not db() then return end   -- (every addon's messages come here)
         ns.Safe("guild map", G.Receive, msg, sender)
-    elseif event == "GROUP_ROSTER_UPDATE" then
-        if next(members) then ns.Safe("guild map", G.PlaceAll) end   -- (joined a group: their dots go; left: back)
+    elseif event == "GROUP_ROSTER_UPDATE" then   -- (joined a group: their dots go; left: back – a burst of news: once after)
+        if not next(members) or G.rosterDue then return end
+        G.rosterDue = true
+        C_Timer.After(0.3, function() G.rosterDue = nil; if next(members) then ns.Safe("guild map", G.PlaceAll) end end)
     elseif db() then
         ns.Safe("guild map", G.Apply)
     end
