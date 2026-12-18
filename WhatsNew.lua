@@ -20,7 +20,7 @@ local NEWS = {   -- newest first
           "Interface\\Icons\\INV_BannerPVP_02", function() if ns.BGTest then ns.BGTest() end end },
         { "Rebuff icons in battlegrounds", "The game hides your buffs from addons for the whole battleground. After a death the rebuff icons asked for buffs you had cast again. Now they go by what you cast there, so a buff you put on yourself quiets its icon. One cast on a friend doesn't count. A buff from someone else, like another mage's Arcane Intellect, is drawn by the game itself over its icon, grey with its time left.",
           "Interface\\Icons\\Spell_Holy_MagicalSentry" },
-        { "Fixes", "Class procs no longer give an error in battlegrounds. The game sometimes locks the name or time left that it writes on a proc icon, and WatchX now leaves those alone and dresses the rest of the icon as before. The players from a battleground are no longer left in your Enemies list when you come out. Waiting for the scoreboard in the enemy team list now has a line of its own under the title, not over the team's name.",
+        { "Fixes", "Class procs no longer give an error in battlegrounds. The game sometimes locks the name or time left that it writes on a proc icon, and WatchX now leaves those alone and dresses the rest of the icon as before. A proc button the game locks once it's made is now given up quietly and made anew after the fight. The players from a battleground are no longer left in your Enemies list when you come out. Waiting for the scoreboard in the enemy team list now has a line of its own under the title, not over the team's name.",
           "Interface\\Icons\\INV_Misc_Gear_01" },
     } },
     { v = "2.52.22", items = {

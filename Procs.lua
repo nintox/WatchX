@@ -951,7 +951,14 @@ function BOX.Mend(b, g, force)
     for i = #g.buttons, 1, -1 do if g.buttons[i] == b then table.remove(g.buttons, i) end end
     b.wxMends = (b.wxMends or 0) + 1
     if b.wxMends > 2 then b.wxLost, g.broken = true, true; BOX.dirty = true return true end
-    BOX.ArtButton(b, g)
+    -- (in a battleground the game locks its button once made: dressing it again is refused – seen in game, an error
+    -- at each try. Then it's given up, and the group made anew after the fight)
+    local ok, err = pcall(BOX.ArtButton, b, g)
+    if not ok then
+        b.wxLost, g.broken = true, true
+        BOX.dirty = true
+        ns.Log("proc", "art button locked", g.name, tostring(err))
+    end
     return true
 end
 -- into a battleground or arena: the pictures already hung on the time left taken off it, before a proc comes (the

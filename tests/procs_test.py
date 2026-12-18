@@ -521,6 +521,20 @@ check(len(list(ev('SAFEERRS').values())) == 0, "…and no error on the way")
 ex('PR = {}; local oP = NS.Print; NS.Print = function(m) PR[#PR + 1] = m end; NS.ProcsWhy(); NS.Print = oP')
 why = " ".join(str(v) for v in ev('PR').values())
 check("locked the proc pictures" in why and "groups anew" in why, "/wx procs why says it (%s)" % why[why.find("locked") - 30:why.find("locked") + 90])
+# the game's button itself locked once made (a battleground: dressing it again is refused – seen in game, an error at
+# each try at Procs.lua:1058): given up without an error
+ex(r"""LB = artgl(400670)
+local oCF2 = CreateFrame
+CreateFrame = function(kind, name, parent, ...) if LOCKBTN and parent == LB.b then error("Attempt to access forbidden object from code tainted by an AddOn") end return oCF2(kind, name, parent, ...) end
+local oFit2 = NS.ProcArt.Fit
+NS.ProcArt.Fit = function(p, at, art, top) if LOCKBTN and art == "Frozen_Fingers" then error("Attempt to access forbidden object from code tainted by an AddOn") end return oFit2(p, at, art, top) end
+LB.b.wxMends = 0
+LOCKBTN = true; SAFEERRS = {}; NS.ProcLayout(); LOCKBTN = false; CreateFrame = oCF2; NS.ProcArt.Fit = oFit2""")
+lerrs = list(ev('SAFEERRS').values())
+check(len(lerrs) == 0, "the game's button locked once made: no error " + (str(lerrs[0])[:160] if lerrs else ""))
+check(ev('LB.b.wxLost == true and LB.b.wxFace == nil'), "…that button given up")
+ex('fire("UNIT_AURA", "player"); tick(0.3, 0.1)')
+check(ev('artgl(400670) ~= LB and artgl(400670).b.wxFace ~= nil and artgl(400670).b.wxFace.p.a:IsShown()'), "…its group made anew out of a fight, the proc shows again")
 ex('artg = artgl')   # (from here on: the group made anew)
 ex('IsInInstance = oInI; NS.ProcArt.noDrain = nil; fire("PLAYER_ENTERING_WORLD", false, false); NS.ProcLayout()')
 check(ev('%s.p.a.__masks ~= nil and %s.p.a.__masks[%s.drain.mL] ~= nil' % (F, F, F)), "out of it (and a new session's worth): the count down again")
