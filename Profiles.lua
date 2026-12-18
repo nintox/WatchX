@@ -22,7 +22,8 @@ local EXTRA = { "wanted", "exitAt", "exitWhy", "chatlogOn", "sellEvents", "sellB
     "rebuffSpots", "rebuffGroupPts", "rebuffPick", "rebuffPickID", "rebuffPoint", "rebuffScale", "rebuffGap",
     "rebuffVertical", "settingsPoint", "liminalPoint", "planWinPoint", "panelPoint", "sellBookPoint", "winPos",
     "setups", "setupChar", "gameCvars", "gameSync", "gearChars",
-    "mapGather", "mapGatherIcon", "mapFree", "mapSpot", "mapCols" }
+    "mapGather", "mapGatherIcon", "mapFree", "mapSpot", "mapCols",
+    "rebuffKeep", "bgFlagSave" }   -- (the last two: what a /reload in a game keeps, not settings)
 local account
 local function Account()
     if account then return account end

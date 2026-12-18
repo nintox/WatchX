@@ -618,7 +618,40 @@ local kept = {}
 -- your buffs are hidden. And whom your last cast went to (a buff cast on a friend isn't on you).
 local durs, sent = {}, {}
 local GD = {}   -- (the game's own word on your buffs in a battleground: below)
+-- Kept through a /reload: in a battleground the game hides your buffs, and a reload there forgot them all (seen in
+-- game: Arcane Intellect and Ice Armor asked for right after one). Saved as you log out (a reload too), by the clock;
+-- back only within 10 minutes. A death before it took them, so they're not saved then either.
+local keptLoaded = false
+local function SaveKept()
+    local d = db()
+    if not d then return end
+    local now, out = GetTime(), {}
+    for k, e in pairs(kept) do
+        if e.perm then out[k] = { perm = true } elseif e.ends and e.ends > now + 1 then out[k] = { left = e.ends - now } end
+    end
+    d.rebuffKeep = { t = time(), kept = out, durs = durs }
+end
+local function LoadKept()
+    keptLoaded = true
+    local d = db()
+    local sv = d.rebuffKeep
+    d.rebuffKeep = nil
+    if type(sv) ~= "table" or type(sv.kept) ~= "table" then return end
+    local since = time() - (tonumber(sv.t) or 0)
+    if since < 0 or since > 600 then return end
+    local now = GetTime()
+    for k, e in pairs(sv.kept) do
+        if type(k) == "string" and type(e) == "table" and kept[k] == nil then
+            if e.perm then kept[k] = { perm = true }
+            elseif tonumber(e.left) and e.left - since > 1 then kept[k] = { ends = now + e.left - since } end
+        end
+    end
+    for k, v in pairs(type(sv.durs) == "table" and sv.durs or {}) do
+        if type(k) == "string" and durs[k] == nil and tonumber(v) then durs[k] = tonumber(v) end
+    end
+end
 local function ReadHave()
+    if not keptLoaded and db() then LoadKept() end
     if haveGen == ns.auraGen and GetTime() - haveAt < 10 then return true end
     -- a fight (or its first seconds after): not now. "In combat" alone isn't enough to wait for – the game can
     -- keep you in it a long while after (a mob that won't let go): then the buffs count as long as all of them
@@ -1139,8 +1172,9 @@ pcall(ev.RegisterUnitEvent, ev, "UNIT_INVENTORY_CHANGED", "player")   -- (a pois
 pcall(ev.RegisterUnitEvent, ev, "UNIT_SPELLCAST_SENT", "player")        -- (your own casts: a buff where reads hide them)
 pcall(ev.RegisterUnitEvent, ev, "UNIT_SPELLCAST_SUCCEEDED", "player")
 for _, e in ipairs({ "PLAYER_REGEN_ENABLED", "PLAYER_ENTERING_WORLD", "SPELLS_CHANGED", "PLAYER_DEAD", "PLAYER_UNGHOST",
-                     "PLAYER_ALIVE", "BAG_UPDATE_DELAYED", "COMBAT_TEXT_UPDATE" }) do pcall(ev.RegisterEvent, ev, e) end
+                     "PLAYER_ALIVE", "BAG_UPDATE_DELAYED", "COMBAT_TEXT_UPDATE", "PLAYER_LOGOUT" }) do pcall(ev.RegisterEvent, ev, e) end
 ev:SetScript("OnEvent", function(_, event, unit, a2, a3)
+    if event == "PLAYER_LOGOUT" then if keptLoaded then ns.Safe("rebuff icons", SaveKept) end return end   -- (a /reload too)
     if event == "COMBAT_TEXT_UPDATE" and unit ~= "AURA_END" then return end   -- (a fight's every number: nothing)
     if event == "UNIT_SPELLCAST_SENT" or event == "UNIT_SPELLCAST_SUCCEEDED" then   -- (each cast: only one of yours looked at)
         if unit ~= "player" then return end
