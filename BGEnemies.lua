@@ -28,10 +28,10 @@ E.CLASS_POWER = { WARRIOR = 1, ROGUE = 3 }   -- (when the game doesn't say: mana
 E.BOARDS = { "WorldStateScoreFrame", "PVPMatchScoreboard", "PVPMatchResults" }
 -- the example (Show example, /wx bg, unlocked): name, class, health %, then what it shows
 E.SAMPLE = {
-    { "Brakk Stonefist", "WARRIOR", 100 }, { "Vexmora Ashgrave", "ROGUE", 64, flag = true }, { "Ilyra Dawnmere", "MAGE", 0, dead = true },
-    { "Thalen Brightwood", "PRIEST", 88, heal = true, tgt = 3 }, { "Morwen Oakhart", "DRUID", 100, heal = true },
-    { "Garrick Vale", "HUNTER", 41, tgt = 1 }, { "Seraphine Dusk", "WARLOCK", 73 }, { "Aldric Hale", "PALADIN", 95, heal = true },
-    { "Korin Tidecaller", "SHAMAN", 55, stale = true }, { "Bram Ironside", "WARRIOR", 22, tgt = 2, mine = true },
+    { "Brakk Stonefist", "WARRIOR", 100, rank = 12 }, { "Vexmora Ashgrave", "ROGUE", 64, flag = true, rank = 7 }, { "Ilyra Dawnmere", "MAGE", 0, dead = true, rank = 3 },
+    { "Thalen Brightwood", "PRIEST", 88, heal = true, tgt = 3, rank = 9 }, { "Morwen Oakhart", "DRUID", 100, heal = true },
+    { "Garrick Vale", "HUNTER", 41, tgt = 1, rank = 5 }, { "Seraphine Dusk", "WARLOCK", 73, rank = 2 }, { "Aldric Hale", "PALADIN", 95, heal = true, rank = 10 },
+    { "Korin Tidecaller", "SHAMAN", 55, stale = true, rank = 6 }, { "Bram Ironside", "WARRIOR", 22, tgt = 2, mine = true, rank = 14 },
 }
 
 E.list, E.byKey, E.byFirst, E.rows = {}, {}, {}, {}
@@ -98,6 +98,7 @@ function E.FromScore()
             local e = E.byKey[r.key] or E.Add(r.key, r.name)
             e.fromScore = true
             if r.token then e.class = r.token end
+            if r.rank then e.rank = r.rank end
             keep[e.key] = true
         end
     end
@@ -239,6 +240,20 @@ function E.Icon(tex, class)
         tex:SetTexCoord(0.08, 0.92, 0.08, 0.92)
     end
 end
+-- their PvP rank's badge (1–14): the game's scoreboard one, else the old badge
+function E.RankIcon(tex, rank)
+    local atlas = "UI-Character-Info-Honor-Icon-" .. rank
+    local ok, info = pcall(function() return C_Texture and C_Texture.GetAtlasInfo and C_Texture.GetAtlasInfo(atlas) end)
+    if ok and info and tex.SetAtlas then tex:SetAtlas(atlas) return end
+    tex:SetTexture(("Interface\\PvPRankBadges\\PvPRank%02d"):format(rank))
+    tex:SetTexCoord(0, 1, 0, 1)
+end
+-- the rank's name for their team ("Knight", "Stone Guard" …)
+function E.RankName(rank)
+    local side = E.MyFac(ns.score and ns.score.rows) == 0 and "Alliance" or "Horde"
+    local n = ns.Plan and ns.Plan.RankName and ns.Plan.RankName(rank, side)
+    return "Rank " .. rank .. ((type(n) == "string" and n ~= "" and n ~= ("Rank " .. rank)) and (", " .. n) or "")
+end
 local function RowTip(self)
     local e = self.e
     if not e or (ns.IsMoving and ns.IsMoving()) then return end
@@ -246,6 +261,7 @@ local function RowTip(self)
     local cr, cg, cb = K.ClassColor(e.class)
     GameTooltip:AddLine(e.name, cr, cg, cb)
     if e.class then GameTooltip:AddLine(K.ClassName(e.class), 1, 1, 1) end
+    if e.rank then GameTooltip:AddLine(E.RankName(e.rank), 1, 0.82, 0) end
     local role, how = ns.Role and ns.Role(e.key)
     if role == "healer" then GameTooltip:AddLine("Healer (" .. tostring(how) .. ")", 0.3, 1, 0.4) end
     if (e.tgt or 0) > 0 then GameTooltip:AddLine(e.tgt .. " of your team " .. (e.tgt == 1 and "has" or "have") .. " them targeted", 1, 0.5, 0.4) end
@@ -289,6 +305,10 @@ function E.NewRow(i)
     r.icon = r.hp:CreateTexture(nil, "OVERLAY")
     r.icon:SetSize(E.RH - 5, E.RH - 5)
     r.icon:SetPoint("LEFT", r, "LEFT", 4, 1)
+    r.rank = r.hp:CreateTexture(nil, "OVERLAY")   -- (their PvP rank, right of the class icon)
+    r.rank:SetSize(E.RH - 4, E.RH - 4)
+    r.rank:SetPoint("LEFT", r.icon, "RIGHT", 2, 0)
+    r.rank:Hide()
     r.mp = CreateFrame("StatusBar", nil, r)   -- (their power: a thin line under it)
     r.mp:SetPoint("TOPLEFT", r.hp, "BOTTOMLEFT", 0, 0)
     r.mp:SetPoint("BOTTOMRIGHT", r, "BOTTOMRIGHT", -right, 0)
@@ -388,7 +408,7 @@ function E.Shown()
         if not E.sample then
             E.sample = {}
             for _, s in ipairs(E.SAMPLE) do
-                E.sample[#E.sample + 1] = { key = s[1]:gsub(" ", "-"), name = s[1], class = s[2], pct = s[3], sample = s }
+                E.sample[#E.sample + 1] = { key = s[1]:gsub(" ", "-"), name = s[1], class = s[2], pct = s[3], rank = s.rank, sample = s }
             end
         end
         return E.sample
@@ -441,6 +461,12 @@ function E.PaintRow(r, now)
         E.Icon(r.icon, e.class)
     end
     if r.nameT ~= e.name then r.nameT = e.name; r.name:SetText(e.name) end
+    if r.rankN ~= (e.rank or 0) then   -- (their rank from the scoreboard: its badge, the name moved over for it)
+        r.rankN = e.rank or 0
+        if e.rank then E.RankIcon(r.rank, e.rank) end
+        r.rank:SetShown(e.rank ~= nil)
+        r.name:SetPoint("LEFT", r.name:GetParent(), "LEFT", E.RH + (e.rank and (E.RH - 2) or 0), 0)
+    end
     if e.dead and e.backAt and now >= e.backAt then   -- (the wave has been: back, at full health)
         e.dead, e.backAt = nil, nil
         r.state = "back"

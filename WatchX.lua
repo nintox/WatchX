@@ -1277,13 +1277,14 @@ function ns.score.Read()
     if type(n) ~= "number" or n <= 0 then return end
     local new, rows = false, {}
     for i = 1, n do
-        local name, token, dmg, heal, fac
+        local name, token, dmg, heal, fac, rank
         if C_PvP and C_PvP.GetScoreInfo then
             local ok, sc = pcall(C_PvP.GetScoreInfo, i)
             if ok and type(sc) == "table" then
                 name, token = Plain(sc.name), S.Token(sc.classToken)
                 dmg, heal = tonumber(Plain(sc.damageDone)), tonumber(Plain(sc.healingDone))
                 fac = tonumber(Plain(sc.faction))
+                rank = tonumber(Plain(sc.honorLevel))   -- (in Forever their PvP rank, the game's own scoreboard says: never hidden)
             end
         end
         if not (type(name) == "string" and token) and GetBattlefieldScore then
@@ -1300,7 +1301,8 @@ function ns.score.Read()
             end
         end
         if type(name) == "string" and name ~= "" then   -- (each one and their team: the battleground's enemy list)
-            rows[#rows + 1] = { key = (name:gsub("%s+", "-")), name = name, token = token, fac = (fac == 0 or fac == 1) and fac or nil }
+            rows[#rows + 1] = { key = (name:gsub("%s+", "-")), name = name, token = token, fac = (fac == 0 or fac == 1) and fac or nil,
+                rank = (rank and rank >= 1 and rank <= 14) and math.floor(rank) or nil }
         end
         if type(name) == "string" and name ~= "" and token then
             local key = name:gsub("%s+", "-")

@@ -90,6 +90,19 @@ check(abs(ev('(NS.BGE.rows[%d].hp:GetStatusBarColor())' % i) - 0.6) < 0.01 and a
       "…the bar in their class colour, as the Enemies list's rows (60%)")
 check(ev('NS.BGE.rows[%d].alpha' % i) == 0.55 and ev('NS.BGE.rows[%d].pct:GetText()' % i) == "", "nobody has seen them yet: dimmed, no %")
 check(ev('NS.BGE.Ticking()'), "a light ticker while in the battleground")
+# their PvP rank: in Forever the scoreboard's honorLevel (never hidden), its badge right of the class icon
+ex('for _, s in ipairs(SCORES) do if s.name == "Vexmora Ashgrave" then s.honorLevel = 7 end if s.name == "Brakk Stonefist" then s.honorLevel = 0 end end')
+ex('fire("UPDATE_BATTLEFIELD_SCORE"); tick(0.5)')
+r = 'NS.BGE.rows[%d]' % row_of("Vexmora Ashgrave")
+check(ev(r + '.rank:IsShown()') and (ev(r + '.rank:GetAtlas()') == "UI-Character-Info-Honor-Icon-7" or ev(r + '.rank:GetTexture()') == "Interface\\PvPRankBadges\\PvPRank07"),
+      "rank 7 on the scoreboard: its badge on their row (%s)" % (ev(r + '.rank:GetAtlas()') or ev(r + '.rank:GetTexture()')))
+check(ev('select(4, %s.name:GetPoint(1))' % r) > ev('select(4, NS.BGE.rows[%d].name:GetPoint(1))' % row_of("Brakk Stonefist")),
+      "…their name moved over for it")
+check(not ev('NS.BGE.rows[%d].rank:IsShown()' % row_of("Brakk Stonefist")), "no rank (0): no badge")
+check(ev('NS.BGE.RankName(7)') == "Rank 7, Blood Guard", "its name for their team in the row's tooltip (%s)" % ev('NS.BGE.RankName(7)'))
+ex('C_Texture = C_Texture or {}; C_Texture.GetAtlasInfo = function(a) if a == "UI-Character-Info-Honor-Icon-9" then return { file = 1 } end end')
+ex('for _, s in ipairs(SCORES) do if s.name == "Vexmora Ashgrave" then s.honorLevel = 9 end end; fire("UPDATE_BATTLEFIELD_SCORE"); tick(0.5)')
+check(ev(r + '.rank:GetAtlas()') == "UI-Character-Info-Honor-Icon-9", "the game's own badge where it has one (rank 9)")
 
 # what the game shows: a nameplate (health), your team's targets (counted), your target (gold edge)
 ex('U.nameplate1 = { "Vexmora", "Ashgrave", "ROGUE", enemy = true, hp = 1500, max = 3000 }; tick(0.5)')
