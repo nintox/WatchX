@@ -12382,6 +12382,9 @@ function ns.PlateCheck(unit)
         local _, kind = IsInInstance()
         if Readable(kind) == "pvp" then
             out[#out + 1] = "The game hides who heals on the scoreboard until the battleground ends, so until then a healer is known by a buff only healers have."
+            local PB = ns.PlateBox
+            if PB and PB.On() then out[#out + 1] = "The buffs on them you follow are drawn by the game itself here (" .. tostring(PB.made or 0) .. " nameplates so far)."
+            elseif PB and PB.why then out[#out + 1] = "The game wouldn't draw the buffs on them here: " .. PB.why .. "." end
             local seen = ns.roleSeen or {}
             if (seen.hidden or 0) > 0 and (seen.open or 0) == 0 then
                 out[#out + 1] = "Here the game has hidden all " .. seen.hidden .. " enemy buffs WatchX has seen, so a healer is only known from earlier games or when this one ends."
@@ -12450,8 +12453,9 @@ function ns.PaintPlateExtras(f, unit, hostile)
             b:Hide()
         end
     end
-    -- the buffs on them you follow (Blessing of Freedom, Ice Block …): a glow, the time they have left
-    local buffs = PL.On() and PL.Active(e) or ns.NONE
+    -- the buffs on them you follow (Blessing of Freedom, Ice Block …): a glow, the time they have left – in a
+    -- battleground the game draws them itself (PlateBox.lua: it hides them from WatchX there)
+    local buffs = PL.On() and not (ns.PlateBox and ns.PlateBox.On()) and PL.Active(e) or ns.NONE
     f.buffs = f.buffs or {}
     local nb = math.min(#buffs, PL.MAX_BUFFS)
     for i = 1, math.max(nb, #f.buffs) do

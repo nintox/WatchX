@@ -2355,6 +2355,7 @@ do   -- (its own block: the main chunk is at Lua's 200-locals limit)
         -- a buff on him you want on his nameplate (Blessing of Freedom …): his, whoever gave it – while it lasts
         local buff = aura and kind ~= "debuff" and Plain(aura.isHelpful) ~= false and ns.PlateBuffWanted
             and ns.PlateBuffWanted(name) or false
+        if buff and ns.PlateBox then ns.PlateBox.Learn(name, spellID) end   -- (its number kept, for battlegrounds)
         if cdSecs and aura and kind ~= "debuff" and ns.GIVEN_BUFFS[name] then   -- (a Blessing of Protection on him: his only if he gave it)
             local src = Plain(aura.sourceUnit)
             if not (type(src) == "string" and Plain(UnitIsUnit(src, unit)) == true) then cdSecs = nil end

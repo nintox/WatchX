@@ -58,6 +58,7 @@ MinimapButtons.lua
 Gear.lua
 EnemyCds.lua
 PlateLayout.lua
+PlateBox.lua
 Restock.lua
 ProcArt.lua
 ProcSuggest.lua

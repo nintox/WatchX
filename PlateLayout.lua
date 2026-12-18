@@ -322,6 +322,7 @@ end
 function PL.Changed()
     PL.ver = PL.ver + 1
     if ns.UpdatePlates then ns.Safe("nameplate icons", ns.UpdatePlates) end
+    if ns.PlateBox then ns.PlateBox.Changed() end
     if ns.MobRange and ns.MobRange.Refresh then ns.Safe("ranged mobs", ns.MobRange.Refresh) end
 end
 
@@ -400,6 +401,7 @@ function PL.SetWanted(name, on)
     if (PL.ON[name] == true) ~= on then d.plateBuffsOn[name] = on else d.plateBuffsOn[name] = nil end   -- (only what differs from the start)
     if not next(d.plateBuffsOn) then d.plateBuffsOn = nil end
     if ns.UpdatePlates then ns.Safe("nameplate icons", ns.UpdatePlates) end
+    if ns.PlateBox then ns.PlateBox.Changed() end   -- (the game's own, in a battleground: told too)
 end
 function PL.On() local d = db() return d ~= nil and d.plateBuffs ~= false end
 function PL.Secs(name) return PL.SECS[name] or 10 end

@@ -1,0 +1,271 @@
+-- WatchX – Buffs on them, in battlegrounds and arenas: there the game hides enemy players' buffs from addons for the
+-- whole game (seen in game: no Divine Shield or Ice Block on their nameplates). The game still draws them itself, in
+-- its AuraContainer, as the class procs do in a fight: each nameplate gets one of the game's aura groups for the buffs
+-- you follow (Settings > Nameplates > Buffs on them), and the game puts up the buff's icon with its time left while it
+-- lasts. WatchX can't see them and doesn't need to.
+-- One for each of the game's nameplates, made out of a fight, a child of the plate and bound to its unit (a plate
+-- keeps its unit name, nameplate1 …): in a fight only shown or hidden, never moved – an enemy player's plate shows
+-- it, a friend's or a mob's doesn't. The game wants spell IDs, so each buff has its ranks here, checked against the
+-- game's names, and those WatchX sees on enemies where the game shows their buffs are learnt.
+
+local _, ns = ...
+local PB = { boxes = {}, ids = nil, idsKey = nil }   -- boxes: nameplate frame -> the game's container (false: failed)
+ns.PlateBox = PB
+local Plain = ns.Plain
+local GROUP = "wxbuffs"
+local function db() return ns.db end
+
+-- every rank of each buff PlateLayout.lua knows (PL.BUFFS), by its name in the game
+PB.IDS = {
+    ["Blessing of Freedom"] = { 1044 }, ["Blessing of Protection"] = { 1022, 5599, 10278 },
+    ["Divine Shield"] = { 642, 1020 }, ["Divine Protection"] = { 498, 5573 }, ["Blessing of Sacrifice"] = { 6940, 20729, 27147, 27148 },
+    ["Ice Block"] = { 11958, 45438 }, ["Presence of Mind"] = { 12043 }, ["Arcane Power"] = { 12042 },
+    Combustion = { 11129, 28682 }, ["Ice Barrier"] = { 11426, 13031, 13032, 13033, 27134, 33405 },
+    ["Mana Shield"] = { 1463, 8494, 8495, 10191, 10192, 10193, 27131 },
+    Evasion = { 5277, 26669 }, Sprint = { 2983, 8696, 11305 }, ["Adrenaline Rush"] = { 13750 }, ["Blade Flurry"] = { 13877 },
+    ["Cold Blood"] = { 14177 },
+    ["Berserker Rage"] = { 18499 }, Recklessness = { 1719 }, ["Shield Wall"] = { 871 }, Retaliation = { 20230 },
+    ["Death Wish"] = { 12328 }, ["Last Stand"] = { 12975, 12976 }, ["Sweeping Strikes"] = { 12292, 12723 },
+    Barkskin = { 22812 }, Innervate = { 29166 }, ["Nature's Swiftness"] = { 17116 }, Dash = { 1850, 9821, 33357 },
+    ["Frenzied Regeneration"] = { 22842, 22895, 22896, 26999 },
+    ["Power Infusion"] = { 10060 }, ["Fear Ward"] = { 6346 }, ["Inner Focus"] = { 14751 },
+    ["Power Word: Shield"] = { 17, 592, 600, 3747, 6065, 6066, 10898, 10899, 10900, 10901, 25217, 25218 },
+    Deterrence = { 19263 }, ["Bestial Wrath"] = { 19574, 34471 }, ["Rapid Fire"] = { 3045 },
+    ["Elemental Mastery"] = { 16166 }, ["Grounding Totem Effect"] = { 8178 },
+    ["Shadow Ward"] = { 6229, 11739, 11740, 28610 }, Sacrifice = { 7812, 19438, 19440, 19441, 19442, 19443, 27273 },
+    ["Will of the Forsaken"] = { 7744 }, Stoneform = { 20594 }, Perception = { 20600 }, Berserking = { 20554, 26296, 26297 },
+    ["Blood Fury"] = { 20572, 33697, 33702 },
+}
+
+local function SpellName(id)
+    local get = (C_Spell and C_Spell.GetSpellName) or GetSpellInfo
+    if not get then return nil end
+    local ok, n = pcall(get, id)
+    return ok and Plain(n) or nil
+end
+-- one WatchX saw on an enemy (where the game shows their buffs): its spell ID kept, for battlegrounds
+function PB.Learn(name, id)
+    id = tonumber(id)
+    if type(name) ~= "string" or not id or not PB.IDS[name] then return end
+    for _, k in ipairs(PB.IDS[name]) do if k == id then return end end
+    local d = db()
+    if not d then return end
+    if type(d.plateBuffIds) ~= "table" then d.plateBuffIds = {} end
+    local t = d.plateBuffIds[name]
+    if type(t) ~= "table" then t = {}; d.plateBuffIds[name] = t end
+    if t[id] then return end
+    t[id] = true
+    PB.idsKey = nil   -- (the groups told again, out of a fight)
+end
+-- the spell IDs of the buffs you follow: { [id] = true }, and a key that changes with them
+function PB.Ids()
+    local PL = ns.PlateLayout
+    local set, list = {}, {}
+    local learnt = type(db().plateBuffIds) == "table" and db().plateBuffIds or {}
+    for name, ids in pairs(PB.IDS) do
+        if PL and PL.Wanted(name) then
+            local all = {}
+            for _, id in ipairs(ids) do all[#all + 1] = id end
+            if type(learnt[name]) == "table" then for id in pairs(learnt[name]) do all[#all + 1] = id end end
+            for _, id in ipairs(all) do
+                local n = SpellName(id)
+                if (n == nil or n == name) and not set[id] then set[id] = true; list[#list + 1] = id end   -- (another spell under that number in this game: not it)
+            end
+        end
+    end
+    table.sort(list)
+    return set, table.concat(list, ",")
+end
+
+-- in a battleground or arena, with the nameplate icons and Buffs on them on
+function PB.Want()
+    local d = db()
+    if not (d and d.plateIcons and ns.PlateLayout and ns.PlateLayout.On()) then return false end
+    local kind = IsInInstance and select(2, IsInInstance())
+    return kind == "pvp" or kind == "arena"
+end
+-- the game's containers at work here (WatchX's own buff icons then leave the buffs to them)
+function PB.On() return PB.Want() and PB.ready == true end
+
+function PB.Ready()
+    if PB.ready ~= nil then return PB.ready end
+    if not (C_Secrets and C_Secrets.GetSpellAuraSecrecy) then return false end   -- (asked again later)
+    PB.ready = false
+    local load = (C_AddOns and C_AddOns.LoadAddOn) or LoadAddOn
+    if load then
+        local ok, loaded, why = pcall(load, "Blizzard_AuraContainer")
+        if not ok or (not loaded and why ~= "ALREADY_LOADED") then PB.why = "The game's aura container didn't load, " .. tostring(why or loaded) return false end
+    end
+    PB.ready = true
+    return true
+end
+
+-- one of the game's buttons WatchX may touch (not one it has locked away)
+local function Open(o)
+    if type(o) ~= "table" then return false end
+    local ok, no = pcall(function() return o.IsForbidden and o:IsForbidden() end)
+    return ok and not no
+end
+-- a button the game puts up: WatchX's buff look (the green edge of Buffs on them), the game's icon and time in it
+function PB.Dress(b)
+    if not Open(b) or b.wxDressed then return end
+    b.wxDressed = true
+    pcall(b.EnableMouse, b, false)
+    local edge = b:CreateTexture(nil, "BACKGROUND")
+    edge:SetPoint("TOPLEFT", b, "TOPLEFT", -1, 1)
+    edge:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", 1, -1)
+    edge:SetColorTexture(0.35, 1, 0.45, 1)
+    local icon = b:CreateTexture(nil, "ARTWORK")
+    icon:SetAllPoints(b)
+    icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    if b.SetIcon then pcall(b.SetIcon, b, icon) end
+    local ok, cd = pcall(CreateFrame, "Cooldown", nil, b, "CooldownFrameTemplate")
+    if ok and cd then
+        cd:SetAllPoints(b)
+        pcall(cd.SetReverse, cd, true)
+        pcall(cd.SetDrawEdge, cd, false)
+        pcall(cd.SetDrawBling, cd, false)
+        if cd.SetCountdownFont then pcall(cd.SetCountdownFont, cd, "NumberFontNormal") end
+        if b.SetDurationCooldown then pcall(b.SetDurationCooldown, b, cd) end
+    end
+    b.wxIcon, b.wxEdge, b.wxCd = icon, edge, cd
+end
+
+-- where its icons go: as WatchX's own Buffs on them (Settings > Nameplates), from the plate – its bar is lent to
+-- whoever has the plate, the plate isn't – the first where one of them would be, the rest the way the group grows
+function PB.Layout(c, plate)
+    local PL = ns.PlateLayout
+    local L = PL.Get("buffs")
+    local s = L.s
+    local left = L.g == "l"
+    local AU = AnchorUtil
+    if AU and AU.FlowLayoutAxis and AU.FlowDirection then
+        pcall(function()
+            c:SetFlowLayoutAxis(AU.FlowLayoutAxis.Horizontal)
+            c:SetFlowLayoutAnchorPoint(left and "TOPRIGHT" or "TOPLEFT")
+            c:SetFlowLayoutGrowthDirection(left and AU.FlowDirection.Left or AU.FlowDirection.Right, AU.FlowDirection.Down)
+        end)
+    end
+    pcall(c.SetAuraGroupLayout, c, GROUP, { elementWidth = s, elementHeight = s, elementSpacing = PL.GAP, lineSpacing = PL.GAP })
+    local px, py = PL.PointXY(L.p)
+    local x, y = px + L.x, py - PL.BAR_TOP - PL.BAR_H / 2 + L.y
+    pcall(function()
+        c:ClearAllPoints()
+        if left then c:SetPoint("TOPRIGHT", plate, "TOP", x + s / 2, y + s / 2)
+        else c:SetPoint("TOPLEFT", plate, "TOP", x - s / 2, y + s / 2) end
+    end)
+    c.wxVer = PL.ver
+end
+
+-- the plate's unit, as the game has it
+local function UnitOf(plate)
+    local u = plate and (plate.namePlateUnitToken or (type(plate.UnitFrame) == "table" and plate.UnitFrame.unit))
+    return type(u) == "string" and u or nil
+end
+local function PlateFor(unit)
+    if not (C_NamePlate and C_NamePlate.GetNamePlateForUnit) then return nil end
+    local ok, plate = pcall(C_NamePlate.GetNamePlateForUnit, unit)
+    if not ok or type(plate) ~= "table" or not Open(plate) then return nil end
+    return plate
+end
+-- the plate's container: made (out of a fight only), bound to its unit, its group told the buffs you follow
+function PB.Box(plate, unit)
+    local c = PB.boxes[plate]
+    if c ~= nil then return c end
+    if InCombatLockdown() or not PB.Ready() then return nil end
+    local ok, made = pcall(CreateFrame, "AuraContainer", nil, plate, "CustomAuraContainerTemplate")
+    if not ok or type(made) ~= "table" or type(made.AddAuraGroup) ~= "function" then
+        PB.why = ok and "The game's container has no aura groups" or ("The game's container failed, " .. tostring(made))
+        PB.boxes[plate] = false
+        return false
+    end
+    c = made
+    pcall(c.SetUnit, c, unit)
+    c.wxUnit = unit
+    if CustomAuraContainerAuraProcessingPolicy then pcall(c.SetAuraProcessingPolicy, c, CustomAuraContainerAuraProcessingPolicy.None) end
+    pcall(c.SetEnabled, c, true)
+    pcall(c.SetFrameLevel, c, (plate:GetFrameLevel() or 0) + 25)
+    local set, key = PB.Ids()
+    local okG, err = pcall(c.AddAuraGroup, c, GROUP, "HELPFUL", {
+        maxFrameCount = ns.PlateLayout.MAX_BUFFS or 4,
+        candidateFilters = { includeSpellIDs = set },
+        initializeFrame = function(b) ns.Safe("nameplate buffs", PB.Dress, b) end,
+    })
+    if not okG then
+        PB.why = "The game's aura group failed, " .. tostring(err)
+        PB.boxes[plate] = false
+        return false
+    end
+    c.wxKey = key
+    PB.Layout(c, plate)
+    PB.boxes[plate] = c
+    PB.made = (PB.made or 0) + 1
+    return c
+end
+-- an enemy player's plate shows it; any other (a friend, a mob, a plate bound to another unit till the fight ends) not
+function PB.Show(unit)
+    if type(unit) ~= "string" then return end
+    local plate = PlateFor(unit)
+    if not plate then return end
+    local want = PB.Want()
+    local c = PB.boxes[plate]
+    if c == nil and want then
+        c = PB.Box(plate, unit)
+        if c == nil then PB.stale = true end   -- (a plate made in a fight: its own after it)
+    end
+    if not c then return end
+    if c.wxUnit ~= unit then
+        if InCombatLockdown() then pcall(c.SetAlpha, c, 0); PB.stale = true return end
+        pcall(c.SetUnit, c, unit)
+        c.wxUnit = unit
+    end
+    local show = want and Plain(UnitIsPlayer(unit)) == true and ns.IsHostilePlayer and ns.IsHostilePlayer(unit) and true or false
+    pcall(c.SetAlpha, c, show and 1 or 0)
+end
+-- out of a fight: every plate's container made, told the buffs you follow again and placed as you've put them;
+-- out of a battleground the groups switched off (nothing for the game to do)
+function PB.Sync()
+    if InCombatLockdown() then PB.stale = true return end
+    PB.stale = nil
+    local want = PB.Want()
+    local set, key
+    if want then set, key = PB.Ids() end
+    for plate, c in pairs(PB.boxes) do
+        if c then
+            if want and c.wxKey ~= key then
+                pcall(c.SetAuraGroupCandidateFilters, c, GROUP, { includeSpellIDs = set })
+                c.wxKey = key
+            end
+            if want and c.wxVer ~= ns.PlateLayout.ver then PB.Layout(c, plate) end
+            pcall(c.SetAuraGroupEnabled, c, GROUP, want)
+            if not want then pcall(c.SetAlpha, c, 0) end
+        end
+    end
+    if want and C_NamePlate and C_NamePlate.GetNamePlates then
+        local ok, plates = pcall(C_NamePlate.GetNamePlates)
+        if ok and type(plates) == "table" then
+            for _, plate in ipairs(plates) do
+                local u = UnitOf(plate)
+                if u then PB.Show(u) end
+            end
+        end
+    end
+end
+-- a change on the Nameplates page (a buff ticked, the group moved): the containers again, out of a fight
+function PB.Changed()
+    if next(PB.boxes) == nil and not PB.Want() then return end
+    if C_Timer and C_Timer.After then C_Timer.After(0, function() ns.Safe("nameplate buffs", PB.Sync) end) else PB.Sync() end
+end
+
+local ev = CreateFrame("Frame")
+for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "PLAYER_REGEN_ENABLED", "NAME_PLATE_UNIT_ADDED" }) do pcall(ev.RegisterEvent, ev, e) end
+ev:SetScript("OnEvent", function(_, event, unit)
+    if not ns.db then return end
+    if event == "NAME_PLATE_UNIT_ADDED" then
+        if PB.Want() or next(PB.boxes) ~= nil then ns.Safe("nameplate buffs", PB.Show, unit) end
+    elseif event == "PLAYER_REGEN_ENABLED" then
+        if PB.stale or PB.Want() then ns.Safe("nameplate buffs", PB.Sync) end
+    else   -- (a new place: in a battleground made for its plates, out of one switched off)
+        if C_Timer and C_Timer.After then C_Timer.After(1, function() ns.Safe("nameplate buffs", PB.Sync) end) end
+    end
+end)
