@@ -104,7 +104,7 @@ local function ReadAll(unit)
     local t, n = Read(unit)
     local old = auras[unit] or {}
     -- (a fight: none can be read – what was known stays)
-    if n == 0 and InCombatLockdown() and unit == "player" then return old end
+    if n == 0 and (ns.AurasHidden or InCombatLockdown)() and unit == "player" then return old end
     for inst, x in pairs(t) do Fill(x, old[inst]) end
     auras[unit] = t
     return t

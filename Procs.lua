@@ -100,7 +100,7 @@ local function Usable(name)
     return u and true or false
 end
 local function Held(unit, id) return ns.AuraHeld(unit, id) end
-local function Fighting() return InCombatLockdown and InCombatLockdown() and true or false end
+local function Fighting() return (ns.AurasHidden or InCombatLockdown)() and true or false end   -- (your auras hidden: a fight, a battleground)
 -- a buff of these IDs on you: true / false / nil (can't ask); with stacks: only from that many on (if the game
 -- hides the count, the buff being there is enough)
 local function HasBuff(ids, stacks)
@@ -566,7 +566,7 @@ local function LongSet()
 end
 local function LearnLong()
     local A = C_UnitAuras
-    if not (A and A.GetAuraDataByIndex) or (InCombatLockdown and InCombatLockdown()) then return end
+    if not (A and A.GetAuraDataByIndex) or Fighting() then return end
     local long = LongSet()
     for i = 1, 40 do
         local ok, a = pcall(A.GetAuraDataByIndex, "player", i, "HELPFUL")
@@ -1307,7 +1307,7 @@ ns.ProcSyncs = function() return BOX.syncs or 0 end
 -- that ID is learnt (saved), so it's found in the next fight – Forever's own IDs, whatever they are
 local function LearnIds()
     local A = C_UnitAuras
-    if not (A and A.GetAuraDataByIndex) or (InCombatLockdown and InCombatLockdown()) then return end
+    if not (A and A.GetAuraDataByIndex) or Fighting() then return end
     local byName = {}
     for _, w in ipairs(Watch()) do
         if w.ids and not w.gear then byName[w.name] = w; for _, nm in ipairs(w.names or {}) do byName[nm] = w end end
@@ -1396,7 +1396,7 @@ ev:SetScript("OnEvent", function(_, e, a1, a2)
     if (e == "UNIT_AURA" and a1 == "player") or e == "PLAYER_ENTERING_WORLD" then
         BOX.dirty = true
         -- your buffs read through (three times 40) twice a second at most, and only with procs or Buffs & procs on
-        if not BOX.learnDue and (On() or SPOTS.BuffsOn()) and not InCombatLockdown() then
+        if not BOX.learnDue and (On() or SPOTS.BuffsOn()) and not Fighting() then
             BOX.learnDue = true
             C_Timer.After(0.5, function() BOX.learnDue = nil; ns.Safe("procs", LearnLong); ns.Safe("procs", LearnIds); Soon() end)
         end

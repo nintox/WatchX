@@ -235,6 +235,34 @@ local function Plain(v)
 end
 ns.Plain = Plain   -- (one for every file: a hidden value -> nil)
 
+-- The game hides your auras (and cooldowns) from addons now: in a fight, and in a battleground or arena for the whole
+-- game, out of a fight too. Then "no such aura" means only "can't tell", never "it's gone". The game's own word for it
+-- (C_Secrets) where it has one; else a fight, or a PvP game that's on.
+function ns.AurasHidden() return ns.Hidden("ShouldAurasBeSecret") end
+function ns.CooldownsHidden() return ns.Hidden("ShouldCooldownsBeSecret") end
+function ns.Hidden(ask)
+    if InCombatLockdown() then return true end
+    local S = C_Secrets
+    if S and type(S[ask]) == "function" then
+        local ok, v = pcall(S[ask])
+        if ok and Plain(v) ~= nil then return Plain(v) == true end
+    end
+    return ns.InPvPGame()
+end
+-- a battleground or arena game on (not over yet): the game's word for its addon limits, else the battle's own
+function ns.InPvPGame()
+    local R, E = C_RestrictedActions, Enum and Enum.AddOnRestrictionType
+    if R and R.IsAddOnRestrictionActive and E and E.PvPMatch then
+        local ok, v = pcall(R.IsAddOnRestrictionActive, E.PvPMatch)
+        if ok and Plain(v) ~= nil then return Plain(v) == true end
+    end
+    if C_PvP and C_PvP.IsActiveBattlefield then
+        local ok, v = pcall(C_PvP.IsActiveBattlefield)
+        if ok and Plain(v) ~= nil then return Plain(v) == true end
+    end
+    return false
+end
+
 -- An enemy player: one you can attack, or of the other faction even when they aren't PvP flagged (then the
 -- game doesn't call them hostile, but they're still Horde to your Alliance).
 function ns.IsHostilePlayer(unit)
@@ -4028,7 +4056,7 @@ local BUFF_GRACE = 10
 -- Can WatchX trust a look at your buffs right now? Not in a fight, nor in the first seconds after one (buffs can
 -- read hidden then, and an empty look would say everything ran out). On ns: the main chunk is at the locals limit.
 function ns.AurasUnsure()
-    if InCombatLockdown() or Plain(UnitAffectingCombat("player")) == true then return true end
+    if ns.AurasHidden() or Plain(UnitAffectingCombat("player")) == true then return true end
     return ns.combatEnd ~= nil and GetTime() - ns.combatEnd < 3
 end
 local buffPendingGone, buffSelfRenew = {}, {}

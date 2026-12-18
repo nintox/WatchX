@@ -14,6 +14,8 @@ local NEWS = {   -- newest first
           "Interface\\Icons\\INV_Misc_Book_08", function() if ns.OpenWindow then ns.OpenWindow("level") end end },
         { "Healers in battlegrounds", "The game hides damage and healing on the scoreboard until a battleground ends, so the green + on healers came too late. Now WatchX also knows a healer by the buffs only healers give, like Riptide, Earth Shield, Inspiration or Tree of Life, and the game shows those even in a fight. The + comes on their nameplate and in the Enemies list as soon as one is seen. Healers from earlier games are remembered for 30 days.",
           "Interface\\Icons\\Spell_Nature_HealingTouch" },
+        { "Fixes in battlegrounds", "In a battleground the game hides your buffs from addons for the whole game, not only in a fight. Class procs, the shield bar, dispels, rebuff icons and buff warnings took that as the buff being gone, so procs could go missing. Now they keep what they know, as in a fight. The game hides whispers there too, so WatchX counts them and tells you how many came when you leave.",
+          "Interface\\Icons\\INV_BannerPVP_02" },
     } },
     { v = "2.52.21", items = {
         { "Fixes", "Center on a gear bar now puts your trinkets and racials in the middle together when they hang on each other, not only the bar you clicked. Clicked on the racials, the trinkets move with them.",

@@ -25,7 +25,7 @@ local function Heard(unit, info)
     -- a full update: out of a fight the auras can be read again, so the news starts over; in one, what was heard is
     -- all there is – kept (it ends with its time, or the word of it going)
     if Can(info.isFullUpdate) and info.isFullUpdate == true then
-        if not InCombatLockdown() then held[unit], instOf[unit] = {}, {} end
+        if not (ns.AurasHidden or InCombatLockdown)() then held[unit], instOf[unit] = {}, {} end
         return
     end
     for _, a in ipairs(List(info.addedAuras) or NONE) do
@@ -45,7 +45,7 @@ local function Heard(unit, info)
                 h.count = tonumber(Plain(a.applications)) or h.count
                 h.ends = tonumber(Plain(a.expirationTime)) or h.ends
                 h.at = GetTime()
-            elseif ok and a == nil and not InCombatLockdown() then
+            elseif ok and a == nil and not (ns.AurasHidden or InCombatLockdown)() then
                 -- (gone – out of a fight only: in one the game may answer nil for one that's still on)
                 held[unit][id], instOf[unit][inst] = nil, nil
             end

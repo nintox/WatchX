@@ -258,7 +258,7 @@ local function ShieldsUp()
     for id in pairs(type(db().shieldIDs) == "table" and db().shieldIDs or {}) do ids[id] = true end
     -- (the shields learnt: not the notes kept beside them – a school, "no amount in its text")
     for id, yes in pairs(known) do if yes == true and type(id) == "number" and id > 0 then ids[id] = true end end
-    local fight = InCombatLockdown and InCombatLockdown()
+    local fight = (ns.AurasHidden or InCombatLockdown)()   -- (your auras hidden: a fight, a battleground)
     if not fight and next(instTrust) then wipe(instTrust) end   -- (only for a fight)
     for id in pairs(ids) do
         local ok, a = pcall(f, id)
@@ -966,7 +966,7 @@ local function Update()
     if preview and not (list and #list > 0) then Example() return end   -- (the settings page is open)
     local total = GameTotal()
     local hidden, up, upEnds, idOf
-    if not (list and #list > 0) and (not readable or InCombatLockdown()) then hidden, up, upEnds, idOf = HiddenUp(total) end
+    if not (list and #list > 0) and (not readable or (ns.AurasHidden or InCombatLockdown)()) then hidden, up, upEnds, idOf = HiddenUp(total) end
     if list and #list > 0 then
         local mains, extras = {}, {}
         local color, iconName, guess

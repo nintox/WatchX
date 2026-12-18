@@ -3010,6 +3010,11 @@ end
 for e in pairs(W.GROUP_EVENTS) do pcall(ev.RegisterEvent, ev, e) end
 function W.OnEvent(e, msg, who, _, _, _, flag, _, _, _, _, _, guid, bnID)
     if not db() then return end
+    -- in a battleground the game hides chat from addons until it ends: a whisper only counted, told of after
+    if (e == "CHAT_MSG_WHISPER" or e == "CHAT_MSG_BN_WHISPER") and msg ~= nil and Plain(msg) == nil then
+        if W.On() then W.hidden = (W.hidden or 0) + 1 end
+        return
+    end
     if e == "CHAT_MSG_BN_WHISPER" or e == "CHAT_MSG_BN_WHISPER_INFORM" then   -- (a Battle.net friend: by their BattleTag)
         local k = W.BNKey(bnID)
         if k then W.Add(k, msg, e == "CHAT_MSG_BN_WHISPER_INFORM") end
@@ -3039,6 +3044,7 @@ function W.OnEvent(e, msg, who, _, _, _, flag, _, _, _, _, _, guid, bnID)
     elseif e == "PLAYER_ENTERING_WORLD" then
         W.Prune()
         W.RefreshButton()
+        W.TellHidden()
         -- (the chat windows' lines from before you logged in come back a moment after: then in, once)
         if not W.filled and C_Timer and C_Timer.After then C_Timer.After(8, function() ns.Safe("whispers", W.Backfill) end) end
         -- the window made a moment after you're in (out of a fight), not as you first open it: it opens at once
@@ -3048,6 +3054,14 @@ function W.OnEvent(e, msg, who, _, _, _, flag, _, _, _, _, _, guid, bnID)
     end
 end
 ev:SetScript("OnEvent", function(_, ...) ns.Safe("whispers", W.OnEvent, ...) end)
+-- out of the battleground: how many whispers the game kept from WatchX there
+function W.TellHidden()
+    local n = tonumber(W.hidden) or 0
+    if n == 0 or (ns.InPvPGame and ns.InPvPGame()) then return end
+    W.hidden = 0
+    ns.Print((n == 1 and "A whisper came" or (n .. " whispers came")) .. " in the battleground. The game hides whispers from addons there, so read "
+        .. (n == 1 and "it" or "them") .. " in your chat window.")
+end
 
 -- ---------------------------------------------------------------- its page in the settings
 function ns.BuildWhispersSettings()
