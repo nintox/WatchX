@@ -585,6 +585,25 @@ NS.ProcLayout()
 ''')
 said = " ".join(str(l) for l in ev('CHATLINES').values())
 check("forbidden" not in said and "error (procs)" not in said, "a button the game has locked away (forbidden): left alone, no error (%s)" % said[:200])
+# a button whose name and time texts the game has locked (in a battleground, seen in game: "Procs.lua:831: calling
+# 'GetFont' on bad self"): no error on a look at the page again, and the rest of that button still dressed
+ex(r'''
+CHATLINES = {}
+LOCKB = nil
+for _, g in pairs(GROUPS) do if not LOCKB and g.b and g.b.face and g.b.face.name then LOCKB = g.b end end
+if LOCKB then
+    local bad = function() error("Attempt to access forbidden object from code tainted by an AddOn - Usage: local fontFile, fontHeight, flags = self:GetFont()") end
+    for _, k in ipairs({ "GetFont", "SetFont", "SetShown", "Show", "Hide" }) do LOCKB.face.name[k] = bad; LOCKB.face.time[k] = bad end
+    NS.Safe("procs", NS.ProcBoxLook)
+    LOCKB.face.glow2:Hide(); NS.db.procGlow = true
+    NS.Safe("procs", NS.ProcBoxLook)
+    NS.db.procGlow = nil
+end
+''')
+check(ev('LOCKB ~= nil'), "a box button dressed by WatchX to lock")
+said = " ".join(str(l) for l in ev('CHATLINES').values())
+check("forbidden" not in said and "error (procs)" not in said, "its name and time locked by the game (battleground): no error on a look again (%s)" % said[:200])
+check(ev('LOCKB ~= nil and LOCKB.face.glow2:IsShown()'), "…the rest of that button still dressed (its light)")
 # the game's aura data locked away (forbidden: in a fight it can hand back a table that can't even be read – seen in
 # game with a trinket's buff, Mark of the Chosen): read as hidden, no error
 ex(r'''

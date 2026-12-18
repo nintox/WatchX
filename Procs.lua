@@ -821,22 +821,36 @@ local function Open(o)
     return ok and not no
 end
 BOX.Open = Open   -- (tests)
+-- (the name and time left are written by the game in WatchX's texts, and in a battleground it can lock them – touched,
+-- "Attempt to access forbidden object", seen in game. So each touched on its own, the font taken from WatchX's own font,
+-- and a button that errors all the same left as it is: no error each look)
 local function BoxLook(e)
-    if not Open(e.b) then return end
+    if e.locked or not Open(e.b) then return end
+    local ok, err = pcall(BOX.BoxDress, e)
+    if not ok then
+        e.locked = true
+        BOX.boxLocks = (BOX.boxLocks or 0) + 1
+        ns.Log("proc", "box locked", tostring(err))
+    end
+end
+function BOX.BoxDress(e)
     local d = db()
     local size = Sizes()
     local mode, lit, text = TimeMode(), d.procGlow ~= false, d.procText == true
     local f = e.face
     pcall(e.b.SetSize, e.b, size, size)
-    local tf = f.name:GetFont()
-    if tf then pcall(f.time.SetFont, f.time, tf, math.max(11, math.floor(size * 0.36 + 0.5)), "OUTLINE") end
-    f.time:SetShown(mode == "num" or mode == "both")
+    local fo = ns.FontObj and ns.FontObj("GameFontHighlight") or "GameFontHighlight"
+    if type(fo) == "string" then fo = _G[fo] end
+    local okF, tf = false, nil
+    if type(fo) == "table" and fo.GetFont then okF, tf = pcall(fo.GetFont, fo) end
+    if okF and tf then pcall(f.time.SetFont, f.time, tf, math.max(11, math.floor(size * 0.36 + 0.5)), "OUTLINE") end
+    pcall(f.time.SetShown, f.time, mode == "num" or mode == "both")
     pcall(e.cd.SetDrawSwipe, e.cd, mode == "sweep" or mode == "both")
-    f.glow2:SetShown(lit)
+    pcall(f.glow2.SetShown, f.glow2, lit)
     if not e.gamePlays then   -- (the game plays its light while it's shown – else WatchX starts it once)
         for _, g in ipairs(f.pulses) do if lit then pcall(g.Play, g) else pcall(g.Stop, g) end end
     end
-    f.name:SetShown(text)
+    pcall(f.name.SetShown, f.name, text)
 end
 local function BoxButton(b, s)
     if not Open(b) or b.wxDressed then return end
