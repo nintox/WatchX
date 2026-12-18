@@ -92,14 +92,16 @@ check(ev('(NS.Rez.FoeNext(100))') is None, "a new battleground: theirs forgotten
 
 # from the enemy team's list: in Warsong Gulch, an enemy your target, dead, then alive at full health
 ex('INST = { "Warsong Gulch", "pvp", 0, "", 10, 0, false, 489 }; INSIDE = "pvp"; RUNSTART = GetTime() - 95; fire("PLAYER_ENTERING_WORLD"); tick(0.5)')
-# none of theirs seen yet: your own wave in the corner, grey (there from the start, not only once one's been seen)
-check(ev('WatchXRezTimer:IsShown()') and ev('WatchXRezTimer.foe:GetText()') not in (None, "")
-      and ev('WatchXRezTimer.foe:GetText() == WatchXRezTimer.num:GetText()')
+# none of theirs seen yet: a grey "?" in the corner (there from the start), not your own wave: their graveyard keeps
+# its own time (seen in game: yours there was wrong for theirs)
+check(ev('WatchXRezTimer:IsShown()') and ev('WatchXRezTimer.foe:GetText()') == "?"
       and ev('(function() local r, g, b = WatchXRezTimer.foe:GetTextColor() return r < 0.7 and math.abs(r - g) < 0.01 end)()'),
-      "none of theirs seen yet: your wave in the corner, grey (%s)" % ev('WatchXRezTimer.foe:GetText()'))
+      "none of theirs seen yet: a grey ? in the corner, not your wave (%s)" % ev('WatchXRezTimer.foe:GetText()'))
 check(ev('WatchXRezTimer.wxFoeSure') == False, "…not sure")
 ex('U.target = { "Ilyra", "Dawnmere", "MAGE", enemy = true, dead = true }; fire("PLAYER_TARGET_CHANGED"); tick(0.5)')
 check(ev('NS.BGE.Find("Ilyra-Dawnmere", "Ilyra") ~= nil and NS.BGE.Find("Ilyra-Dawnmere", "Ilyra").dead == true'), "the list: dead")
+back = ev('(function() local e = NS.BGE.Find("Ilyra-Dawnmere", "Ilyra") return e.backAt - GetTime() end)()')
+check(abs(back - 32) < 0.6, "…theirs not learnt: dead for a whole wave, not till yours (%.1f s)" % back)
 ex('tick(3); U.target.dead = false; tick(0.5)')
 check(ev('NS.Rez.foeN') == 1 and ev('NS.Rez.FoeNext(GetTime())') is not None, "…alive again at full health 3 s on: their wave learnt")
 # a player's resurrection (not at full health): not their wave

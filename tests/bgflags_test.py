@@ -98,6 +98,17 @@ check(pt() == "TOPLEFT BOTTOMLEFT 1706 1000", "the game's flags under the minima
 check(ev('NS.BG.flags.rows[1]:IsShown() and NS.BG.flags.rows[2]:IsShown()'), "…the rows there")
 ex('SlashCmdList.WATCHX("bg check")')
 check("right after the game's flags under the minimap (2 lines found)" in said(), "/wx bg check says so (%s)" % said())
+# the game's flag on a line (32 wide, just right of the score) is outside the line's width: the names after it, not
+# over it (seen in game). One laid out (its right told), one not yet (its width)
+ex(r"""
+local m1, m2 = UIWidgetBelowMinimapContainerFrame:GetChildren()
+m1.DynamicIconButton = CreateFrame("Frame", nil, m1); m1.DynamicIconButton.GetRight = function() return 1732 end
+m2.DynamicIconButton = CreateFrame("Frame", nil, m2); m2.DynamicIconButton.GetRight = function() return nil end
+m2.DynamicIconButton.GetWidth = function() return 32 end
+""")
+ex('tick(2.5)')
+check(pt() == "TOPLEFT BOTTOMLEFT 1738 1000", "the game's flag on its line: the names after it, not over it (%s)" % pt())
+ex('local m1, m2 = UIWidgetBelowMinimapContainerFrame:GetChildren(); m1.DynamicIconButton, m2.DynamicIconButton = nil, nil')
 ex('UIWidgetBelowMinimapContainerFrame:Hide(); UIWidgetTopCenterContainerFrame.GetChildren = OLDKIDS; tick(2.5)')
 check(pt() == "TOPLEFT BOTTOMLEFT 969 1055", "back at the top when the game has them there (%s)" % pt())
 # the game's flags gone (left the game): nothing of ours either

@@ -596,6 +596,7 @@ local function Icon(i)
         if not InCombatLockdown() then Drop(self) end
     end)
     b:SetScript("PostClick", function(self, button)
+        if button ~= "RightButton" and not ns.IsMoving() then ns.RebuffClicked(self) end
         if button ~= "RightButton" or ns.IsMoving() then return end
         if self.slot then GameTooltip_Hide(); ns.RebuffChoose(self, self.line)
         elseif #Names(self.line) > 1 then GameTooltip_Hide(); ns.RebuffCastMenu(self, self.line)
@@ -709,18 +710,41 @@ local function Quiet(name)
     end
 end
 local Readable = ns.Plain   -- (a hidden value -> nil)
+-- whom a cast went to, by the name the game gave: a friend in your group, or the friend you aimed at. An enemy you had
+-- targeted isn't one (a buff then goes on you, and the game may still name them)
+local function ToFriend(to)
+    if type(to) ~= "string" or to == "" or to == Readable((UnitName("player"))) then return false end
+    if (UnitInParty and Readable(UnitInParty(to))) or (UnitInRaid and Readable(UnitInRaid(to))) then return true end
+    local first = to:match("^[^%-]+")
+    for _, u in ipairs({ "target", "focus", "mouseover" }) do
+        local n = Readable((UnitName(u)))
+        if n ~= nil and (n == to or n == first) and UnitCanAssist and Readable(UnitCanAssist("player", u)) == true then return true end
+    end
+    return false
+end
+-- a click on an icon (a spell to cast): kept a moment, for a cast the game won't name (a battleground can hide it)
+function ns.RebuffClicked(b)
+    local n = b and not b.slot and b:GetAttribute("spell1")
+    sent.click = (type(n) == "string" and n ~= "") and { name = n, at = GetTime() } or nil
+end
 -- a buff on your list you cast (the game tells your own casts where it hides your buffs): on from now, for as long
--- as it lasts – unless it went on a friend. sent.hit: it was one of yours (the icons looked at again)
+-- as it lasts – unless it went on a friend. sent.hit: it was one of yours (the icons looked at again). A cast the
+-- game won't name, right after a click on an icon: that icon's spell
 function ns.RebuffCast(guid, id)
     guid, id = Readable(guid), tonumber(Readable(id))
     if not id and type(guid) == "string" then id = tonumber(guid:match("^Cast%-%d+%-%d+%-%d+%-%d+%-(%d+)%-")) end
     local to = type(guid) == "string" and sent.g == guid and sent.to or nil
-    sent.g, sent.to = nil, nil
-    if type(to) == "string" and to ~= "" and to ~= Readable((UnitName("player"))) then return end   -- (on a friend)
-    if not id then return end
-    local get = (C_Spell and C_Spell.GetSpellName) or GetSpellInfo
-    local ok, name = pcall(get or function() end, id)
-    name = ok and Readable(name) or nil
+    local click = sent.click
+    sent.g, sent.to, sent.click = nil, nil, nil
+    if ToFriend(to) then return end
+    local name
+    if id then
+        local get = (C_Spell and C_Spell.GetSpellName) or GetSpellInfo
+        local ok, n = pcall(get or function() end, id)
+        name = ok and Readable(n) or nil
+    elseif click and GetTime() - click.at < 2 then
+        name = click.name
+    end
     if type(name) ~= "string" then return end
     local low, mine = name:lower(), false
     for _, line in ipairs(ns.RebuffList()) do
@@ -778,6 +802,15 @@ function ns.RebuffWhy()
     P((#names > 0 and ("Buffs WatchX can read on you: " .. table.concat(names, ", ") .. ".") or "WatchX can't read any buff on you.")
         .. (list.unreadable and " |cffff8040Some are hidden.|r" or "")
         .. (okRead and "" or " |cffff8040A fight just ended, so they can't be trusted yet.|r"))
+    local hidden = ns.AurasHidden and ns.AurasHidden()
+    if hidden then   -- (a battleground: the game's own drawing over the icons, and what it's asked for)
+        local made, failed = 0, 0
+        for _, b in ipairs(f and f.icons or {}) do
+            if b.wxCover then made = made + 1 elseif b.wxCover == false then failed = failed + 1 end
+        end
+        P(GD.Ready() and ("The game hides your buffs here, so it draws the ones you have over their icons (%d set up, %d failed)."):format(made, failed)
+            or ("The game hides your buffs here, and it can't draw them over the icons: " .. tostring(GD.why or "its aura container isn't there") .. "."))
+    end
     for _, line in ipairs(ns.RebuffList()) do
         if not WeaponLine(line) then
             local parts = {}
@@ -791,7 +824,9 @@ function ns.RebuffWhy()
                         or ", |cffff8040can't be asked for by name|r",
                     Known(n) and "" or ", |cff808080not in your spellbook|r")
             end
-            P("|cffffd100" .. line .. "|r: " .. table.concat(parts, ". ") .. ".")
+            local ids = hidden and select(2, GD.Ids(line)) or ""
+            P("|cffffd100" .. line .. "|r: " .. table.concat(parts, ". ") .. "."
+                .. (ids ~= "" and (" The game is asked for spell IDs " .. ids:gsub(",", ", ") .. ".") or ""))
         end
     end
 end

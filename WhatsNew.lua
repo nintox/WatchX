@@ -10,7 +10,10 @@ local db = function() return ns.db end
 
 local NEWS = {   -- newest first
     { v = "2.52.25", items = {
-        { "Fixes", "With the whole game dark, the marks and Honor icons in a vendor's prices were greyed too. Now they keep their colours." },
+        { "Fixes", "With the whole game dark, the marks and Honor icons in a vendor's prices were greyed too. Now they keep their colours. "
+            .. "The flag carrier's name now starts after the game's flag, not on top of it. "
+            .. "The enemies' resurrection wave shows a grey ? until WatchX has seen theirs. Their graveyard keeps its own time, so your wave said nothing about theirs. "
+            .. "In a battleground, a rebuff icon you click now goes once the buff is cast, even when the game hides which spell it was. A buff cast with an enemy targeted counts as on you." },
     } },
     { v = "2.52.24", items = {
         { "Who was in it, in the journal", "The journal now keeps who was with you. Point at a dungeon run to see your group, with anyone who joined later. Point at a battleground to see your team and the players you were up against, by the scoreboard.",

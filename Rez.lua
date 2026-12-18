@@ -8,8 +8,9 @@
 -- list. One of them seen dead, then alive again within 30 seconds: their graveyard's wave came in between. Each of
 -- the wave's 30 seconds gets a weight from that (the newest sightings count most: another graveyard in Arathi Basin
 -- takes over), and the seconds most of them agree on are theirs. Grey till two sightings agree on 5 seconds or less.
--- None seen yet (they're ghosts, out of sight, till they're back at their graveyard: it can take a while): your own
--- wave, grey, in the corner meanwhile (the waves often come at once for both teams) – there from the start.
+-- None seen yet (they're ghosts, out of sight, till they're back at their graveyard: it can take a while): a grey "?"
+-- in the corner, there from the start. Not your own wave: their graveyard keeps its own time (seen in game: yours
+-- in the corner was wrong for theirs).
 -- A light ticker only in a battleground. Moves with Unlock bars.
 
 local _, ns = ...
@@ -160,7 +161,7 @@ local function Build()
     fr:EnableMouse(false)
     fr:Hide()
 end
--- left: seconds to the wave; sure: the game said it (a guess is grey); foe, foeSure: the enemies' (nil: not known)
+-- left: seconds to the wave; sure: the game said it (a guess is grey); foe, foeSure: the enemies' (nil: not known, a grey "?")
 local function Paint(left, sure, foe, foeSure)
     if not fr then Build() end
     -- (five times a second, the numbers change once: only drawn when they do)
@@ -170,8 +171,9 @@ local function Paint(left, sure, foe, foeSure)
         if fs then
             fr.foe:SetText(tostring(fs))
             if fsure then fr.foe:SetTextColor(1, 0.3, 0.25) else fr.foe:SetTextColor(0.62, 0.62, 0.62) end
-        else
-            fr.foe:SetText("")
+        else   -- (theirs not learnt yet)
+            fr.foe:SetText("?")
+            fr.foe:SetTextColor(0.62, 0.62, 0.62)
         end
     end
     fr.wxFoe, fr.wxFoeSure = fs, fsure
@@ -211,9 +213,7 @@ function R.Tick()
     if not (R.On() and R.InBG()) then R.Check() return end
     local left, sure = R.Next(now)
     if not left then Hide() return end
-    local foe, foeSure = R.FoeNext(now)
-    if not foe then foe, foeSure = left, false end   -- (none of theirs seen yet: yours, grey)
-    Paint(left, sure, foe, foeSure)
+    Paint(left, sure, R.FoeNext(now))   -- (none of theirs seen yet: a grey "?")
 end
 local function Start()
     if ticker then return end

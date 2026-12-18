@@ -100,6 +100,11 @@ x = c + '.g.b'
 check(ev(x + '.wxBack ~= nil and ' + x + '.gotIcon == ' + x + '.wxIcon and ' + x + '.wxIcon.desat and ' + x + '.gotTime == ' + x + '.wxTime'),
       "the game's button: a black back, the buff's icon grey, its time")
 check(ev('ICON("Ice Armor").wxCover and ICON("Ice Armor").wxCover.g.ids[101] == true'), "Ice Armor's icon: its own")
+# /wx rebuff why there: the game's drawing over the icons, and the spell IDs it's asked for
+ex('PRINTS = {}; NS.Print = function(m) PRINTS[#PRINTS + 1] = m end; SlashCmdList.WATCHX("rebuff why")')
+why = "\n".join(str(ev('PRINTS[%d]' % i)) for i in range(1, int(ev('#PRINTS')) + 1))
+check("draws the ones you have over their icons (2 set up, 0 failed)" in why, "/wx rebuff why: the game's covers set up")
+check("spell IDs 103, 1459," in why and "23028" in why, "…and the spell IDs each line asks the game for")
 
 # 3) Ice Armor cast: its icon goes, the cover that was over it now Arcane Intellect's or switched off
 ex('CAST(101, "", 1); tick(1, 0.5)')

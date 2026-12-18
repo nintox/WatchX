@@ -60,8 +60,7 @@ Type `/wx` to open it.
   (`/wx flow`).
 - **Killing blow**. Big on screen when the kill is yours, in battlegrounds too.
 - **Resurrection timer**. In a battleground, a small icon counts down to your spirit healer's next wave. A small red
-  number counts down to the enemies' wave, learnt from seeing them die and come back (grey with your own wave
-  until then).
+  number counts down to the enemies' wave, learnt from seeing them die and come back (a grey ? until then).
 - **Invite timer**. When your battleground queue pops, a bar fixed right under the invite shows how long you have
   left to enter, and goes with the invite (`/wx queue`). Under it, who in your guild popped with you: groups in the same game get their invite in the
   same second (`/wx queue check`).

@@ -655,6 +655,17 @@ function B.FlagLines()
     if #l == 0 and T:GetTop() and T:GetRight() then l[1] = T end
     return T, l
 end
+-- where a line of the game's flags ends: past its flag. The game's line is as wide as its crest and score only, the
+-- flag (shown when it's carried) sits just right of the score, outside it (seen in game: the name over the flag)
+function B.LineRight(line)
+    local r = line:GetRight() or 0
+    local d = line.DynamicIconButton
+    if type(d) ~= "table" or not d.GetRight then return r end
+    local ok, dr = pcall(d.GetRight, d)
+    if ok and type(dr) == "number" then return math.max(r, dr) end
+    local okW, w = pcall(d.GetWidth, d)
+    return r + ((okW and type(w) == "number" and w > 0) and w or 32)
+end
 -- the rows in the game's order (the Alliance's carrier on top), right after the game's flags, each on its line (out of
 -- a fight: the rows are secure buttons); the game's flags not there: the rows hidden
 function B.PlaceFlags()
@@ -669,7 +680,7 @@ function B.PlaceFlags()
     if by then
         local ws, fs = w:GetEffectiveScale() or 1, f:GetEffectiveScale() or 1
         local right, y0 = 0, lines[1]:GetTop()
-        for i = 1, math.min(2, #lines) do right = math.max(right, lines[i]:GetRight()) end
+        for i = 1, math.min(2, #lines) do right = math.max(right, B.LineRight(lines[i])) end
         f:ClearAllPoints()
         f:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", right * ws / fs + 4, y0 * ws / fs)
         local low = 0

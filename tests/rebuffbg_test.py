@@ -1,7 +1,8 @@
 # Rebuff icons in a battleground: the game hides your buffs from addons the whole game there, and a read leaves out
 # what it hides (seen in game: Arcane Intellect and Ice Armor up, their icons asking for them). So there the icons go
 # by what WatchX saw before you came in and the buffs on your list you cast since (the game tells your own casts),
-# not by the read alone. A death takes them all. One cast on a friend isn't on you. Out again: the reads as before.
+# not by the read alone. A death takes them all. One cast on a friend isn't on you, one with an enemy targeted is. A
+# cast the game won't name, right after a click on an icon: that icon's spell. Out again: the reads as before.
 import sys
 from harness import load, errors
 
@@ -50,17 +51,34 @@ check(ev('shown()') == "Ice Armor,Arcane Intellect", "after you die there: both 
 ex('CAST(101, "", 1); tick(1, 0.5)')
 check(ev('shown()') == "Arcane Intellect", "Ice Armor cast: its icon goes, Arcane Intellect still asked for (%s)" % ev('shown()'))
 
-# Arcane Intellect cast on a friend: not on you
-ex('CAST(103, "Friendly Mage", 2); tick(1, 0.5)')
+# Arcane Intellect cast on a friend (your target): not on you
+ex('''TGT = { "Friendly Mage", assist = true }
+local oN = UnitName
+UnitName = function(u) if u == "target" then if TGT then return TGT[1] end return nil end return oN(u) end
+UnitCanAssist = function(a, u) return u == "target" and TGT ~= nil and TGT.assist == true end
+CAST(103, "Friendly Mage", 2); tick(1, 0.5)''')
 check(ev('shown()') == "Arcane Intellect", "Arcane Intellect cast on a friend: still asked for (%s)" % ev('shown()'))
 
-# …and on yourself
-ex('CAST(103, UnitName("player"), 3); tick(1, 0.5)')
-check(ev('shown()') == "", "Arcane Intellect cast on yourself: no icons (%s)" % ev('shown()'))
+# …with an enemy targeted: the game names them, but the buff went on you
+ex('TGT = { "Vexmora", assist = false }; CAST(103, "Vexmora", 3); tick(1, 0.5)')
+check(ev('shown()') == "", "Arcane Intellect cast with an enemy targeted: on you, no icons (%s)" % ev('shown()'))
+ex('TGT = nil')
 
 # a spell not on the list: nothing looked at
 ex('CALLS = 0; local o = NS.RefreshRebuff; NS.RefreshRebuff = function(...) CALLS = CALLS + 1 return o(...) end; CAST(116, "", 4); tick(0.6, 0.1)')
 check(ev('CALLS') == 0, "a spell not on your list (Frostbolt): the icons not looked at for it (%s)" % ev('CALLS'))
+
+# the game won't name a cast (hidden): after a click on an icon, that icon's spell; no click, nothing
+ex('DEAD = true; fire("PLAYER_DEAD"); tick(1, 0.5); DEAD = false; fire("PLAYER_ALIVE"); NS.auraGen = NS.auraGen + 1; tick(12, 0.5)')
+ex('''function HIDDENCAST() local g, id = {}, {}; SECRET[g] = true; SECRET[id] = true
+  fire("UNIT_SPELLCAST_SENT", "player", nil, g, id); fire("UNIT_SPELLCAST_SUCCEEDED", "player", g, id) end
+HIDDENCAST(); tick(1, 0.5)''')
+check(ev('shown()') == "Ice Armor,Arcane Intellect", "a cast the game won't name, no click: both still asked for (%s)" % ev('shown()'))
+ex('''for _, b in ipairs(WatchXRebuff.icons) do if b.line == "Arcane Intellect" then b:GetScript("PostClick")(b, "LeftButton") end end
+tick(0.3, 0.1); HIDDENCAST(); tick(1, 0.5)''')
+check(ev('shown()') == "Ice Armor", "…right after a click on Arcane Intellect's icon: that one goes (%s)" % ev('shown()'))
+ex('CAST(101, "", 5); tick(1, 0.5)')
+check(ev('shown()') == "", "…and Ice Armor cast: no icons (%s)" % ev('shown()'))
 
 # out of the battleground: the reads count again – Ice Armor fades, the game says so: its icon
 ex('INSIDE = "none"; HIDDEN = false; AURAS = { A("Arcane Intellect") }; fire("PLAYER_ENTERING_WORLD"); NS.auraGen = NS.auraGen + 1; tick(12, 0.5)')

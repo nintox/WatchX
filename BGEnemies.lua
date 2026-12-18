@@ -160,8 +160,9 @@ function E.Read(unit, now)
 end
 function E.Died(e, now)
     local R = ns.Rez
-    local wave = R and R.FoeNext and R.FoeNext(now)   -- (their own wave, once it's learnt; else yours)
-    if not wave then wave = R and R.Next and R.Next(now) end
+    -- their own wave, once it's learnt; else a whole wave (their graveyard keeps its own time, not yours)
+    local wave = R and R.FoeNext and R.FoeNext(now)
+    if not wave then wave = R and R.WAVE or 30 end
     e.dead, e.backAt, e.deadSeen = true, now + (tonumber(wave) or 30) + 2, now
 end
 -- seen dead, now alive: their graveyard's wave came in between (not after a player's resurrection: that's not at
