@@ -785,6 +785,58 @@ function Z.SetShut(v)
     if v then fresh = true; ns.Safe("quest zones", Z.Shut) end   -- (on: the ones open now shut too)
 end
 
+-- ---------------------------------------------------------------- the game's objective tracker hidden (off unless ticked)
+-- The game shows it again on each quest news. Hidden out of a fight only: hiding it lays out the game's frame on the
+-- right of the screen, where the arena and boss frames hang, and that may not be done by an addon in a fight. In a
+-- fight it's only made see-through (nothing of the game's runs on that), and hidden after. Shown in Edit Mode, and
+-- again as the switch goes off. Nothing of the game's written: hidden, shown and its alpha only.
+local OT = {}
+Z.OT = OT
+function Z.TrackerOn() return db().questTrackerHide == true end
+function OT.Frame() local f = ObjectiveTrackerFrame return type(f) == "table" and f.Hide and f or nil end
+function OT.Editing()
+    local E = EditModeManagerFrame
+    return OT.editing or (E and E.IsEditModeActive and E:IsEditModeActive()) or false
+end
+function OT.Apply()
+    local f = OT.Frame()
+    if not f then return end
+    OT.Hook(f)
+    local want = Z.TrackerOn() and not OT.Editing()
+    if InCombatLockdown() then
+        OT.after = true
+        if want and f:IsShown() and not OT.faded then OT.faded = true; f:SetAlpha(0)
+        elseif not want and OT.faded then OT.faded = nil; f:SetAlpha(1) end
+        return
+    end
+    OT.after = nil
+    if want then
+        if f:IsShown() then OT.hid = true; f:Hide() end
+    elseif OT.hid then
+        OT.hid = nil
+        f:Show()
+    end
+    if OT.faded then OT.faded = nil; f:SetAlpha(1) end
+end
+function OT.Hook(f)
+    if OT.hooked then return end
+    OT.hooked = true
+    f:HookScript("OnShow", function() if Z.TrackerOn() then ns.Safe("quest tracker", OT.Apply) end end)
+    local E = EditModeManagerFrame
+    if hooksecurefunc and E then
+        if type(E.EnterEditMode) == "function" then
+            hooksecurefunc(E, "EnterEditMode", function() OT.editing = true; ns.Safe("quest tracker", OT.Apply) end)
+        end
+        if type(E.ExitEditMode) == "function" then
+            hooksecurefunc(E, "ExitEditMode", function() OT.editing = nil; ns.Safe("quest tracker", OT.Apply) end)
+        end
+    end
+end
+function Z.SetTracker(v)
+    db().questTrackerHide = v
+    ns.Safe("quest tracker", OT.Apply)
+end
+
 local hooked
 local function Hook()
     if hooked or type(QuestLogQuests_Update) ~= "function" then return end
@@ -808,8 +860,10 @@ ev:SetScript("OnEvent", function(_, e, a1, a2)
         if a1 == true then fresh, prev = true, nil end   -- (logged in: all shut; a /reload: as they were)
         Hook()
         Soon()
+        if Z.TrackerOn() or OT.hid then ns.Safe("quest tracker", OT.Apply) end
     elseif e == "PLAYER_REGEN_ENABLED" then
         if afterFight then afterFight = nil; Soon() end
+        if OT.after then ns.Safe("quest tracker", OT.Apply) end
         ns.Safe("quest zones", Z.FoldLater)
         if Z.untrackAfter then ns.Safe("quest zones", Z.UntrackAll) end
         if pageAfter then

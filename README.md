@@ -123,6 +123,8 @@ Type `/wx` to open it.
 - **Quest log by zone**. Your quest count, and each zone's quests and XP, every zone shut until you open it. A ? in
   the search box shows only the ones ready to hand in, by zone, and who to take each to. Two buttons collapse or expand
   every zone, and one takes every quest off your tracker.
+- **Hide the objective tracker**. Keeps the game's All Objectives list off your screen when the game opens it again,
+  and shows it in Edit Mode. Off unless you tick it.
 - **XP boosts**. Rested, XP food, sleeping bag, campfire and Pouch of Violet Dust.
 - **Rebuff icons**. The buffs you're missing, cast with a click. A group buff like Arcane Brilliance counts too.
 - **Buff warnings**. Before an elixir or food buff runs out.

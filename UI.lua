@@ -11758,6 +11758,8 @@ function ns.BuildLevelSettings()
         function() return db().questFold ~= false end, function(v) if ns.QuestZones then ns.QuestZones.SetFold(v) else db().questFold = v end end)
     check("Quest log: untrack all", "A button in the search box takes every quest off your tracker",
         function() return db().questUntrack ~= false end, function(v) if ns.QuestZones then ns.QuestZones.SetUntrack(v) else db().questUntrack = v end end)
+    check("Hide the objective tracker", "Keeps the game's All Objectives list off your screen outside Edit Mode",
+        function() return db().questTrackerHide == true end, function(v) if ns.QuestZones then ns.QuestZones.SetTracker(v) else db().questTrackerHide = v end end)
 
     heading("WARNINGS")
     check("Warn when a boost runs out", "A line mid-screen when Well Fed or Well-Rested runs out, or the bag or tent is ready again",

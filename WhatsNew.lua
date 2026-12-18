@@ -9,6 +9,10 @@ local CloseX, FlatButton, IC_PATH, TH, Window = K.CloseX, K.Button, K.IC_PATH, K
 local db = function() return ns.db end
 
 local NEWS = {   -- newest first
+    { v = "2.52.22", items = {
+        { "Hide the objective tracker", "A new switch hides the game's All Objectives list on the right of your screen, which the game keeps opening. It stays hidden when the game brings it back, and shows again in Edit Mode so you can still place it. In a fight it only goes see-through, and it's hidden properly after. Turn it on in Settings > XP boosts.",
+          "Interface\\Icons\\INV_Misc_Book_08", function() if ns.OpenWindow then ns.OpenWindow("level") end end },
+    } },
     { v = "2.52.21", items = {
         { "Fixes", "Center on a gear bar now puts your trinkets and racials in the middle together when they hang on each other, not only the bar you clicked. Clicked on the racials, the trinkets move with them.",
           "Interface\\Icons\\INV_Misc_Gear_01" },
