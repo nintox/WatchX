@@ -11,7 +11,7 @@ local db = function() return ns.db end
 local NEWS = {   -- newest first
     { v = "2.52.25", items = {
         { "Fixes", "With the whole game dark, the marks and Honor icons in a vendor's prices were greyed too. Now they keep their colours. "
-            .. "The flag carrier's name now starts after the game's flag, not on top of it. "
+            .. "The flag carrier's name now starts after the game's flag, not on top of it. The enemy carrier's name could be missing when the game kept their side hidden. Now WatchX works it out from your own carrier or the scoreboard, and a /reload in the game keeps who carries the flags. "
             .. "The enemies' resurrection wave shows a grey ? until WatchX has seen theirs. Their graveyard keeps its own time, so your wave said nothing about theirs. "
             .. "In a battleground, a rebuff icon you click now goes once the buff is cast, even when the game hides which spell it was. A buff cast with an enemy targeted counts as on you. "
             .. "Enemy healers in a battleground were only known once the game ended, as the game hides healing on the scoreboard till then. Now WatchX also goes by the talent spec or the role the scoreboard shows, where the game gives them. /wx bg check says what it gives." },

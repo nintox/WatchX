@@ -505,8 +505,45 @@ function B.ResetFlags(s)
     B.st.Horde = { s = s }
 end
 B.ResetFlags(nil)
+-- the flags' state kept through a /reload in the same game (the messages that told it don't come again: seen in game,
+-- the enemy carrier's name gone till the next pickup). The same game: the time it has run fits the time since
+function B.RunSecs()
+    if not GetBattlefieldInstanceRunTime then return nil end
+    local ok, ms = pcall(GetBattlefieldInstanceRunTime)
+    ms = ok and tonumber(Plain(ms))
+    return (ms and ms > 0) and ms / 1000 or nil
+end
+function B.SaveFlags()
+    local run, d = B.RunSecs(), db()
+    if not (run and d) then return end
+    local now, keep = GetTime(), {}
+    for fac, st in pairs(B.st) do
+        keep[fac] = { s = st.s, who = st.who, left = st.untilT and (st.untilT - now) or nil }
+    end
+    d.bgFlagSave = { run = run, t = time(), st = keep }
+end
+function B.LoadFlags()
+    local d = db()
+    local sv, run = d and d.bgFlagSave, B.RunSecs()
+    if type(sv) ~= "table" or not run then return end
+    local since = time() - (sv.t or 0)
+    if math.abs((run - (sv.run or 0)) - since) > 15 or type(sv.st) ~= "table" then d.bgFlagSave = nil return end   -- (another game)
+    for _, fac in ipairs({ "Alliance", "Horde" }) do
+        if (B.st[fac] or {}).s ~= nil then return end   -- (told since: that's newer)
+    end
+    local now = GetTime()
+    for fac, st in pairs(sv.st) do
+        if type(st) == "table" and (fac == "Alliance" or fac == "Horde") then
+            B.st[fac] = { s = st.s, who = st.who, untilT = st.left and (now + st.left - since) or nil }
+        end
+    end
+end
 -- a battleground message (the game's, maybe hidden from us: then nothing)
 function B.OnMessage(msg)
+    B.OnMessageRead(msg)
+    if B.Kind() == "wsg" then B.SaveFlags() end
+end
+function B.OnMessageRead(msg)
     msg = Plain(msg)
     if type(msg) ~= "string" then return end
     local m = msg:lower()
@@ -531,25 +568,44 @@ function B.OnMessage(msg)
         B.st[fac] = { s = "base" }
     end
 end
--- who's in the carrier slots: { harm = unit, help = unit }
+-- who's in the carrier slots: { harm = unit, help = unit }. The game can keep an enemy's side from addons: then their
+-- team on the scoreboard, and last the other side from the slot it does tell (a slot for each team; seen in game: the
+-- enemy carrier's name never came while yours did)
 function B.Carriers()
-    local out = {}
+    local out, unsure = {}, {}
     for _, u in ipairs({ "arena1", "arena2" }) do
         local ok, there = pcall(UnitExists, u)
         if ok and Plain(there) then
-            local enemy = Plain(UnitIsEnemy and UnitIsEnemy("player", u))
-            if enemy == nil and UnitIsFriend then
-                local fr = Plain(UnitIsFriend("player", u))
-                if fr ~= nil then enemy = not fr end
-            end
-            if enemy == nil and UnitFactionGroup then
-                local fac = Plain(UnitFactionGroup(u))
-                if fac then enemy = fac ~= B.Mine() end
-            end
-            if enemy ~= nil then out[enemy and "harm" or "help"] = u end
+            local enemy = B.SlotSide(u)
+            if enemy ~= nil then out[enemy and "harm" or "help"] = u else unsure[#unsure + 1] = u end
         end
     end
+    if #unsure == 1 then
+        if out.help and not out.harm then out.harm = unsure[1] elseif out.harm and not out.help then out.help = unsure[1] end
+    end
     return out
+end
+-- a carrier slot's side: true an enemy, false one of yours, nil the game won't say
+function B.SlotSide(u)
+    local enemy = Plain(UnitIsEnemy and UnitIsEnemy("player", u))
+    if enemy == nil and UnitIsFriend then
+        local fr = Plain(UnitIsFriend("player", u))
+        if fr ~= nil then enemy = not fr end
+    end
+    if enemy == nil and UnitCanAttack then enemy = Plain(UnitCanAttack("player", u)) end
+    if enemy == nil and UnitFactionGroup then
+        local fac = Plain(UnitFactionGroup(u))
+        if fac then enemy = fac ~= B.Mine() end
+    end
+    if enemy == nil then   -- (their team on the scoreboard: 0 Horde, 1 Alliance)
+        local key = ns.PlayerKey and ns.PlayerKey(u)
+        local mine = B.Mine() == "Horde" and 0 or 1
+        for _, r in ipairs(key and ns.score and ns.score.rows or {}) do
+            if r.key == key and r.fac then enemy = r.fac ~= mine break end
+        end
+    end
+    if type(enemy) ~= "boolean" then return nil end
+    return enemy
 end
 -- the carrier's health after their name: from their unit (the game's slot, or where the enemy team's list saw them
 -- this moment), else the last one known; hidden values the game writes itself
@@ -711,7 +767,30 @@ function ns.BGCheck()
     else
         ns.Print("The game's flags were found but had no lines yet. The names come within 2 seconds.")
     end
+    if B.Kind() == "wsg" then B.SlotCheck() end
     B.ScoreCheck()
+end
+-- the game's carrier slots and the flags' last messages: where each carrier's name comes from
+function B.SlotCheck()
+    local parts = {}
+    for _, u in ipairs({ "arena1", "arena2" }) do
+        local ok, there = pcall(UnitExists, u)
+        if ok and Plain(there) then
+            local _, full = ns.PlayerKey(u)
+            local side = B.SlotSide(u)
+            parts[#parts + 1] = ("%s has %s (%s)"):format(u, full or "a name the game hides",
+                side == true and "an enemy" or side == false and "one of yours" or "the game won't say whose")
+        else
+            parts[#parts + 1] = u .. " is empty"
+        end
+    end
+    local said = {}
+    for _, fac in ipairs({ "Alliance", "Horde" }) do
+        local st = B.st[fac] or {}
+        local word = ({ base = "at its base", dropped = "dropped", respawn = "captured" })[st.s or ""] or "not told"
+        said[#said + 1] = ("the %s flag %s"):format(fac, st.s == "carried" and ("picked up by " .. (st.who or "someone")) or word)
+    end
+    ns.Print("The game's carrier slots: " .. table.concat(parts, ", ") .. ". The last messages said " .. table.concat(said, " and ") .. ".")
 end
 -- what the scoreboard tells of who heals (the enemies' healers come from it in a battleground)
 function B.ScoreCheck()
@@ -1130,6 +1209,7 @@ ev:SetScript("OnEvent", function(_, e, msg)
     if not db() then return end
     if e == "PLAYER_ENTERING_WORLD" then   -- (a new game: its points from the start; the flags by the game's, once up)
         B.ResetWin()
+        if B.Kind() == "wsg" then ns.Safe("battleground flags", B.LoadFlags) end   -- (a /reload in the game: its flags as they were)
         C_Timer.After(3, function() ns.Safe("battleground flags", B.PlaceFlags) end)
     end
     if e:find("^CHAT_MSG_BG_SYSTEM") then

@@ -36,13 +36,13 @@ def pt():
 def rowy(i): return ev('(select(5, NS.BG.flags.rows[%d]:GetPoint(1)))' % i)
 
 ex('PRINTS = {}; NS.Print = function(m) PRINTS[#PRINTS + 1] = m end')
-def said(): return str(ev('PRINTS[#PRINTS] or ""'))
-ex('SlashCmdList.WATCHX("bg check")')
+def said(): return str(ev('table.concat(PRINTS, " ")'))
+ex('PRINTS = {}; SlashCmdList.WATCHX("bg check")')
 check("only show in Warsong Gulch" in said(), "/wx bg check outside: only in Warsong Gulch (%s)" % said())
 ex('INST = { "Warsong Gulch", "pvp", 0, "", 10, 0, false, 489 }; fire("PLAYER_ENTERING_WORLD"); tick(3.5)')
 check(ev('WatchXWSGFlags:IsShown()'), "Warsong Gulch: the flag carriers")
 check(not ev('NS.BG.flags.rows[1]:IsShown()') and not ev('NS.BG.flags.rows[2]:IsShown()'), "the game's flags not up yet: nothing of ours")
-ex('SlashCmdList.WATCHX("bg check")')
+ex('PRINTS = {}; SlashCmdList.WATCHX("bg check")')
 check("weren't found" in said(), "…/wx bg check says the game's flags weren't found (%s)" % said())
 ex('UIWidgetTopCenterContainerFrame:Show(); tick(2.5)')
 check(pt() == "TOPLEFT BOTTOMLEFT 969 1055", "not moved: right after the game's flags, from their top (%s)" % pt())
@@ -60,6 +60,24 @@ check(ev('NS.BG.flags.rows[1].name:GetText()') == "Nearly Swift" and ev('NS.BG.f
       "a carrier: their name and health, like Nearly (66.0%%) (%s %s)" % (ev('NS.BG.flags.rows[1].name:GetText()'), ev('NS.BG.flags.rows[1].hp:GetText()')))
 check(ev('(select(2, NS.BG.flags.rows[1].hp:GetPoint(1))) == NS.BG.flags.rows[1].name'), "…the health right after the name")
 ex('SLOTS.arena1 = nil; tick(0.3)')
+# both carried, the game keeping the enemy's side hidden (seen in game: only your carrier's name came): the other
+# side from the slot it does tell; alone, their team on the scoreboard
+ex('''OLDSIDE = { UnitIsEnemy, UnitIsFriend, UnitCanAttack, UnitFactionGroup }
+UnitIsEnemy = function(a, u) if SLOTS[u] and SLOTS[u].hidden then return nil end return OLDSIDE[1](a, u) end
+UnitIsFriend = function(a, u) if SLOTS[u] and SLOTS[u].hidden then return nil end return OLDSIDE[2](a, u) end
+UnitCanAttack = function(a, u) if SLOTS[u] and SLOTS[u].hidden then return nil end return OLDSIDE[3](a, u) end
+UnitFactionGroup = function(u) if SLOTS[u] and SLOTS[u].hidden then return nil end return OLDSIDE[4](u) end
+SLOTS.arena1 = { name = "Trauma", realm = "Loop", enemy = false, hp = 98 }
+SLOTS.arena2 = { name = "Nay", realm = "Ro", enemy = true, hidden = true, hp = 60 }
+tick(0.3)''')
+check(ev('NS.BG.flags.rows[1].name:GetText()') == "Nay Ro" and ev('NS.BG.flags.rows[2].name:GetText()') == "Trauma Loop",
+      "both carried, the enemy's side hidden: theirs from the other slot (%s / %s)" % (ev('NS.BG.flags.rows[1].name:GetText()'), ev('NS.BG.flags.rows[2].name:GetText()')))
+ex('SLOTS.arena1 = nil; NS.score.rows = { { key = "Nay-Ro", name = "Nay Ro", fac = 1 } }; tick(0.3)')
+check(ev('NS.BG.flags.rows[1].name:GetText()') == "Nay Ro", "…alone: their team on the scoreboard (%s)" % ev('NS.BG.flags.rows[1].name:GetText()'))
+ex('PRINTS = {}; NS.Print = function(m) PRINTS[#PRINTS + 1] = m end; SlashCmdList.WATCHX("bg check")')
+slots = " ".join(str(ev('PRINTS[%d]' % i)) for i in range(1, int(ev('#PRINTS')) + 1))
+check("arena1 is empty, arena2 has Nay Ro (an enemy)" in slots and "the Horde flag" in slots, "/wx bg check: the game's carrier slots (%s)" % slots)
+ex('SLOTS.arena2 = nil; NS.score.rows = {}; UnitIsEnemy, UnitIsFriend, UnitCanAttack, UnitFactionGroup = OLDSIDE[1], OLDSIDE[2], OLDSIDE[3], OLDSIDE[4]; tick(0.3)')
 # no slot shows the carrier: the message names them, a click targets by name
 ex('NS.BG.OnMessage("The Horde Flag was picked up by Vexmora Ashgrave!"); tick(0.3)')
 name = ev('NS.BG.flags.rows[1].name:GetText()')
@@ -67,6 +85,15 @@ mac = str(ev('NS.BG.flags.rows[1]:GetAttribute("macrotext1")'))
 check(name == "Vexmora Ashgrave", "no slot shows them: the name from the battleground's message (%s)" % name)
 check("@arena1,harm,exists" in mac and "/targetexact [noexists] Vexmora Ashgrave" in mac and mac.startswith("/cleartarget"),
       "…a click: the game's slot, else them by name (%s)" % mac.replace("\n", " | "))
+# a /reload in the game: the message that named them doesn't come again, so the flags' state is kept (seen in game:
+# the enemy carrier's name gone till the next pickup). Only in the same game: the time it has run fits the clock
+ex('''RUN, TNOW = 300, 1000000; GetBattlefieldInstanceRunTime = function() return RUN * 1000 end; OLDTIME = time; time = function() return TNOW end
+NS.BG.OnMessage("The Horde Flag was picked up by Vexmora Ashgrave!")
+NS.BG.ResetFlags(nil); RUN, TNOW = 320, 1000020; fire("PLAYER_ENTERING_WORLD"); tick(0.3)''')
+check(ev('NS.BG.flags.rows[1].name:GetText()') == "Vexmora Ashgrave", "a /reload in the same game: the carrier's name back (%s)" % ev('NS.BG.flags.rows[1].name:GetText()'))
+ex('NS.BG.ResetFlags(nil); RUN, TNOW = 30, 1000500; fire("PLAYER_ENTERING_WORLD"); tick(0.3)')
+check(ev('NS.BG.flags.rows[1].name:GetText()') == "", "another game: the old carrier not brought back (%s)" % ev('NS.BG.flags.rows[1].name:GetText()'))
+ex('time = OLDTIME; GetBattlefieldInstanceRunTime = nil; NS.BG.OnMessage("The Horde Flag was picked up by Vexmora Ashgrave!"); tick(0.3)')
 ex('NS.BG.OnMessage("The Horde flag was dropped by Vexmora Ashgrave!"); tick(0.3)')
 mac = str(ev('NS.BG.flags.rows[1]:GetAttribute("macrotext1")'))
 check(ev('NS.BG.flags.rows[1].name:GetText()') == "" and "Vexmora" not in mac, "dropped: no words, the click back to the slot only")
@@ -75,7 +102,7 @@ ex('NS.StartMove(); tick(0.3)')
 check(pt() == "TOPLEFT BOTTOMLEFT 969 1055" and ev('WatchXWSGFlags:GetScript("OnDragStart") == nil'), "Unlock bars: nothing to drag, still on the game's flags (%s)" % pt())
 ex('NS.StopMove(); tick(0.3)')
 check("WatchXWSGFlags" not in open(ROOT + "UI.lua", encoding="utf-8").read(), "not in Unlock: no snap, no right-click menu")
-ex('SlashCmdList.WATCHX("bg check")')
+ex('PRINTS = {}; SlashCmdList.WATCHX("bg check")')
 check("right after the game's flags at the top (2 lines found)" in said(), "/wx bg check says so (%s)" % said())
 # Forever has Warsong Gulch's flags in the game's frame under the minimap (seen in game: the names never came). The
 # lines there with the score on them ("1/3"): the names right after those, not by a timer at the top
@@ -96,7 +123,7 @@ UIWidgetTopCenterContainerFrame.GetChildren = function() return timer end
 ex('tick(2.5)')
 check(pt() == "TOPLEFT BOTTOMLEFT 1706 1000", "the game's flags under the minimap: the names right after them (%s)" % pt())
 check(ev('NS.BG.flags.rows[1]:IsShown() and NS.BG.flags.rows[2]:IsShown()'), "…the rows there")
-ex('SlashCmdList.WATCHX("bg check")')
+ex('PRINTS = {}; SlashCmdList.WATCHX("bg check")')
 check("right after the game's flags under the minimap (2 lines found)" in said(), "/wx bg check says so (%s)" % said())
 # the game's flag on a line (32 wide, just right of the score) is outside the line's width: the names after it, not
 # over it (seen in game). One laid out (its right told), one not yet (its width)
