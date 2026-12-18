@@ -31,7 +31,8 @@ Type `/wx` to open it.
   a rogue saps you. They come in battlegrounds too, with the Enemies list hidden there.
 - **Nameplate icons**. Class, healer and KOS icons, potions, stances, the cooldowns they've used and buffs like
   Blessing of Freedom or Ice Block. Drag each group where you want it on a drawn nameplate. In a battleground the
-  class comes from the scoreboard when the game hides it, healers from buffs only healers give, like Riptide, and
+  class comes from the scoreboard when the game hides it, healers from its talent spec or role and from buffs only
+  healers give, like Riptide, and
   the game draws their big defensives and other buffs it counts as important itself, as it hides them from addons
   there. A sound plays when an enemy near you gets one of the buffs you follow, there too (`/wx plates check`).
 - **Enemy cooldowns**. A bar of what they've used, like Ice Block, Blind or Kick, until it's back.

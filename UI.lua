@@ -6541,7 +6541,7 @@ function ns.BuildNearbySettings()
     end
     heading("HEALERS")
     note("Friendly healers are found by inspecting their talents, enemy healers by a buff or spell only a healing "
-        .. "talent gives, such as Riptide or Earth Shield, and by the scoreboard when a battleground ends.")
+        .. "talent gives, such as Riptide or Earth Shield, and by the scoreboard's talent spec or role in a battleground.")
     y = y - 34
     heading("COOLDOWNS")
     note("Shown until it's ready again. PvP spells use WatchX's own times, others the game's base cooldown, so "

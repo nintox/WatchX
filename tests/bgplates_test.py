@@ -84,6 +84,21 @@ check(not heal("nameplate3"), "a little healing (under 2000): not a healer yet")
 ex('SCORES[2] = { name = "Holy-Moly", classToken = "PRIEST", damageDone = 21000, healingDone = 5000 }; fire("UPDATE_BATTLEFIELD_SCORE"); tick(0.1)')
 check(not heal("nameplate2") and ev('(NS.Role("Holy-Moly"))') == "dps", "the healer turns to damage (3 times her healing): the + gone")
 
+# damage and healing hidden till the game ends: the scoreboard's talent spec, or the healer's role queued as, from
+# the start (a spec named after the class says nothing)
+ex(r'''function H() local v = {}; SECRET[v] = true; return v end
+SCORES[3] = { name = "Shadow-Pal", classToken = "PRIEST", className = "Priest", damageDone = H(), healingDone = H(), talentSpec = "Holy" }
+fire("UPDATE_BATTLEFIELD_SCORE"); tick(0.1)''')
+check(heal("nameplate3"), "healing hidden, a Holy spec on the scoreboard: the green + at once")
+ex('SCORES[3].talentSpec = "Shadow"; fire("UPDATE_BATTLEFIELD_SCORE"); tick(0.1)')
+check(not heal("nameplate3") and ev('(NS.Role("Shadow-Pal"))') == "dps", "…a Shadow spec: the + gone")
+ex('SCORES[2] = { name = "Holy-Moly", classToken = "PRIEST", className = "Priest", damageDone = H(), healingDone = H(), talentSpec = "Priest", roleAssigned = 4 }; fire("UPDATE_BATTLEFIELD_SCORE"); tick(0.1)')
+check(heal("nameplate2"), "the healer's role she queued as (a spec named after the class says nothing): the +")
+ex('PRINTS = {}; NS.Print = function(m) PRINTS[#PRINTS + 1] = m end; SlashCmdList.WATCHX("bg check")')
+said = str(ev('PRINTS[#PRINTS] or ""'))
+check("of the scoreboard's 3 players, the game tells the talent spec of 1, the role of 1 and the healing of 1" in said,
+      "/wx bg check: what the scoreboard tells of who heals (%s)" % said)
+
 # the game's older scoreboard (no C_PvP): damage and healing right after the class, in either order of the client
 ex(r'''C_PvP.GetScoreInfo = nil
 OLD = {

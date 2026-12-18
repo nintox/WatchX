@@ -1263,12 +1263,24 @@ function ns.score.Token(v)
     v = Plain(v)
     return type(v) == "string" and v:find("^%u+$") and RAID_CLASS_COLORS and RAID_CLASS_COLORS[v] and v or nil
 end
--- A healer by the scoreboard: a healing class whose healing is twice its damage and more than a little (2000); one
--- known as a healer whose damage is three times its healing (5000 or more) isn't one any more.
+-- A healer by the scoreboard: a healing class with a healing talent spec there, or the healer's role it queued as
+-- (both from the start of a game, where the game gives them); else one whose healing is twice its damage and more
+-- than a little (2000) – the game hides those till the game ends. A damage spec, or damage three times its healing
+-- (5000 or more): one known as a healer isn't one any more.
 ns.score.HEALS = { PRIEST = true, PALADIN = true, SHAMAN = true, DRUID = true }
-function ns.score.Role(key, token, dmg, heal)
-    if not (key and ns.score.HEALS[token] and type(dmg) == "number" and type(heal) == "number" and ns.SetRole) then return end
-    if heal >= 2000 and heal >= 2 * dmg then ns.SetRole(key, nil, "healer", "the battleground's scoreboard")
+ns.score.HEAL_SPECS = { Holy = true, Discipline = true, Restoration = true }
+ns.score.DPS_SPECS = { Shadow = true, Retribution = true, Protection = true, Balance = true, Feral = true,
+    ["Feral Combat"] = true, Guardian = true, Elemental = true, Enhancement = true }
+function ns.score.Role(key, token, dmg, heal, spec, role)
+    if not (key and ns.score.HEALS[token] and ns.SetRole) then return end
+    local S, how = ns.score, "the battleground's scoreboard"
+    if role == 4 or S.HEAL_SPECS[spec or ""] then ns.SetRole(key, nil, "healer", how) return end   -- (4: the healer's role)
+    if S.DPS_SPECS[spec or ""] then
+        if ns.Role(key) == "healer" then ns.SetRole(key, nil, "dps", how) end
+        return
+    end
+    if type(dmg) ~= "number" or type(heal) ~= "number" then return end
+    if heal >= 2000 and heal >= 2 * dmg then ns.SetRole(key, nil, "healer", how)
     elseif dmg >= 5000 and dmg >= 3 * heal and ns.Role(key) == "healer" then ns.SetRole(key, nil, "dps", "the battleground's scoreboard") end
 end
 function ns.score.Read()
@@ -1276,8 +1288,9 @@ function ns.score.Read()
     local n = Plain(GetNumBattlefieldScores and GetNumBattlefieldScores())
     if type(n) ~= "number" or n <= 0 then return end
     local new, rows = false, {}
+    local told = { n = 0, spec = 0, role = 0, heal = 0 }   -- (what the game tells of who heals: /wx bg check)
     for i = 1, n do
-        local name, token, dmg, heal, fac, rank
+        local name, token, dmg, heal, fac, rank, spec, role
         if C_PvP and C_PvP.GetScoreInfo then
             local ok, sc = pcall(C_PvP.GetScoreInfo, i)
             if ok and type(sc) == "table" then
@@ -1285,6 +1298,8 @@ function ns.score.Read()
                 dmg, heal = tonumber(Plain(sc.damageDone)), tonumber(Plain(sc.healingDone))
                 fac = tonumber(Plain(sc.faction))
                 rank = tonumber(Plain(sc.honorLevel))   -- (in Forever their PvP rank, the game's own scoreboard says: never hidden)
+                spec, role = Plain(sc.talentSpec), tonumber(Plain(sc.roleAssigned))
+                if type(spec) ~= "string" or spec == "" or spec == Plain(sc.className) then spec = nil end   -- (named after the class: says nothing)
             end
         end
         if not (type(name) == "string" and token) and GetBattlefieldScore then
@@ -1300,6 +1315,12 @@ function ns.score.Read()
                 end
             end
         end
+        if type(name) == "string" and name ~= "" then
+            told.n = told.n + 1
+            if spec then told.spec = told.spec + 1 end
+            if role and role > 0 then told.role = told.role + 1 end
+            if heal then told.heal = told.heal + 1 end
+        end
         if type(name) == "string" and name ~= "" then   -- (each one and their team: the battleground's enemy list)
             rows[#rows + 1] = { key = (name:gsub("%s+", "-")), name = name, token = token, fac = (fac == 0 or fac == 1) and fac or nil,
                 rank = (rank and rank >= 1 and rank <= 14) and math.floor(rank) or nil }
@@ -1310,10 +1331,10 @@ function ns.score.Read()
             S.names[key] = token
             local f = key:match("^[^%-]+")
             if f then S.firsts[f] = (S.firsts[f] == nil or S.firsts[f] == token) and token or false end   -- (two of a name: neither)
-            S.Role(key, token, dmg, heal)
+            S.Role(key, token, dmg, heal, spec, role)
         end
     end
-    S.rows = rows
+    S.rows, S.told = rows, told
     if ns.BGE and ns.BGE.FromScore then ns.Safe("battleground enemies", ns.BGE.FromScore) end
     if new and ns.PlatesSoon then ns.PlatesSoon() end   -- (the class icons on their nameplates)
     local any = false   -- the ones in the list without a class: theirs now
@@ -1373,7 +1394,7 @@ function ns.score.Watch()
 end
 ns.score.f:SetScript("OnEvent", function(_, event)
     if event == "PLAYER_ENTERING_WORLD" then   -- (a new place: new players)
-        ns.score.names, ns.score.firsts, ns.score.at, ns.score.rows = {}, {}, 0, {}
+        ns.score.names, ns.score.firsts, ns.score.at, ns.score.rows, ns.score.told = {}, {}, 0, {}, nil
         ns.roleSeen = nil   -- (what the game lets WatchX read of enemies' buffs: afresh in each place)
         ns.plateOnly = nil   -- (the ones only seen on a nameplate, their cooldowns: else kept, and looked through, all session)
         ns.Safe("scoreboard", ns.score.Watch)
