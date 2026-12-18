@@ -119,7 +119,7 @@ check(not ev(V + '.rows[6]:IsShown()') and not ev(V + '.none:IsShown()'), "five 
 ex('local r = WatchXJournal.views.bgs.rows[3]; TIP = nil; NS.Kit.Tip = function(o, title, ...) TIP = { title, ... } end; r:GetScript("OnEnter")(r)')
 tip = " | ".join(str(v) for v in ev('TIP').values())
 check(tip.startswith("Warsong Gulch") and "Won" in tip and "1240 Honor" in tip.replace(",", "") and "460 Rank Points" in tip, "its tooltip: won, Honor, RP")
-check("3 Warsong Gulch marks" in tip and "Rank 7 after it" in tip and "17 honorable kills, 4 killing blows, 2 deaths" in tip, "…the marks, your rank, the scoreboard (%s)" % tip)
+check("3 Warsong Gulch marks" in tip and "Rank 7 after it" in tip and "17 honorable kills | 4 killing blows | 2 deaths" in tip, "…the marks, your rank, the scoreboard (%s)" % tip)
 check(": " not in tip, "…no colon fragments in it")
 
 # right-click: take it off

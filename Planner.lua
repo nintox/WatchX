@@ -218,18 +218,21 @@ function P.Averages(st)
     st = st or Store()
     local g = st.games
     local n, honor, rp, wins, secs, timed = 0, 0, 0, 0, 0, 0
+    local wr, lr, ln = 0, 0, 0   -- (the Rank Points a win and a loss gave)
     for i = #g, math.max(1, #g - 19), -1 do
         local e = g[i]
         if type(e) == "table" then
             n = n + 1
             honor, rp = honor + (tonumber(e.honor) or 0), rp + (tonumber(e.rp) or 0)
-            if e.won then wins = wins + 1 end
+            if e.won then wins = wins + 1; wr = wr + (tonumber(e.rp) or 0)
+            else ln = ln + 1; lr = lr + (tonumber(e.rp) or 0) end
             local s = tonumber(e.secs)
             if s and s >= 180 and s <= 5400 then secs, timed = secs + s, timed + 1 end
         end
     end
     if n == 0 then return { n = 0, win = 0.5 } end
-    return { n = n, honor = honor / n, rp = rp / n, win = wins / n, minutes = timed > 0 and secs / timed / 60 or nil }
+    return { n = n, honor = honor / n, rp = rp / n, win = wins / n, minutes = timed > 0 and secs / timed / 60 or nil,
+        rpWin = wins > 0 and wr / wins or nil, rpLoss = ln > 0 and lr / ln or nil }
 end
 
 -- Rank Points between two readings { rank, earned, need } (ranked up between them: the rest of the old rank, the
@@ -1221,7 +1224,10 @@ function P.Lines(s, out)
     end
     if s.rank < 14 then
         local t = "Rank " .. (s.rank + 1) .. " is " .. Num(out.toNext) .. " RP away"
-        if avg.n > 0 and avg.rp and avg.rp > 0 then t = t .. " (about " .. Games(out.toNext, avg.rp) .. " games)" end
+        local w, l = Games(out.toNext, avg.rpWin), Games(out.toNext, avg.rpLoss)
+        if w and l then t = t .. " (" .. w .. (w == 1 and " win" or " wins") .. " or " .. l .. (l == 1 and " loss" or " losses") .. ")"
+        elseif w then t = t .. " (about " .. w .. (w == 1 and " win)" or " wins)")
+        elseif avg.n > 0 and avg.rp and avg.rp > 0 then t = t .. " (about " .. Games(out.toNext, avg.rp) .. " games)" end
         if out.capRank then
             t = t .. ((s.rank + 1) <= out.capRank and ", inside this week's cap." or ", after this week's cap.")
         else
@@ -1624,8 +1630,9 @@ function P.Track()
             local honor = P.Honor()
             local rank, earned, need = P.Rank()
             st.cur = { t = time(), honor = honor, marks = P.Marks(), rank = rank, earned = earned, need = need,
-                bg = Plain(Call(GetRealZoneText)), ready = P.ReadyIDs() }
+                bg = P.BGName(), ready = P.ReadyIDs() }
         end
+        st.cur.bg = P.BGName() or st.cur.bg   -- (the zone's name can still be the one you queued in)
     elseif st.cur then
         local cur = st.cur
         st.cur = nil
@@ -1636,6 +1643,37 @@ function P.Track()
             P.Finish(cur)
         end
     end
+end
+-- the battleground's name: the instance's own (the zone's text can still be the city you queued in)
+function P.BGName()
+    local n = GetInstanceInfo and Plain(Call(GetInstanceInfo))
+    if type(n) ~= "string" or n == "" then n = Plain(Call(GetRealZoneText)) end
+    return type(n) == "string" and n ~= "" and n or nil
+end
+-- who's in the game, by the scoreboard: each name, its class and team (kept: someone who left is still in it)
+function P.Roster()
+    local cur = Store().cur
+    local rows = ns.score and ns.score.rows
+    if not cur or type(rows) ~= "table" then return end
+    cur.players = type(cur.players) == "table" and cur.players or {}
+    for _, r in ipairs(rows) do
+        if r.key and r.fac then cur.players[r.key] = (r.token or "") .. ":" .. r.fac end
+    end
+end
+-- your team and theirs: "Name|CLASS" each, you left out
+function P.Teams(cur)
+    local mine = Plain(Call(UnitFactionGroup, "player")) == "Horde" and 0 or 1
+    local me = Plain(Call(UnitName, "player"))
+    local team, foes = {}, {}
+    for key, v in pairs(type(cur.players) == "table" and cur.players or {}) do
+        local token, fac = v:match("^(.-):(%d)$")
+        if fac and key:match("^[^%-]+") ~= me then
+            local list = tonumber(fac) == mine and team or foes
+            list[#list + 1] = key .. "|" .. token
+        end
+    end
+    table.sort(team); table.sort(foes)
+    return team, foes
 end
 -- the game is over: who won (0 Horde, 1 Alliance)
 function P.Winner()
@@ -1694,9 +1732,12 @@ function P.Finish(cur)
     end
     local won = cur.won
     if won == nil and dm > 0 then won = dm >= 3 end   -- (a win gives 3 marks, a loss 1)
+    if mk and MARK_NAME[mk] then cur.bg = MARK_NAME[mk] end   -- (its marks say which one it was)
     if ns.Journal and ns.Journal.AddBG then   -- (the journal keeps each one, left early too)
+        local team, foes = P.Teams(cur)
         ns.Safe("journal", ns.Journal.AddBG, { t = time(), secs = (cur.ended or time()) - (tonumber(cur.t) or time()),
-            bg = cur.bg, won = won, honor = dh, rp = drp, marks = dm, mark = mk, rank = rank, hk = cur.hk, kb = cur.kb, deaths = cur.deaths })
+            bg = cur.bg, won = won, honor = dh, rp = drp, marks = dm, mark = mk, rank = rank, hk = cur.hk, kb = cur.kb, deaths = cur.deaths,
+            team = #team > 0 and team or nil, foes = #foes > 0 and foes or nil })
     end
     if won == nil then return end                     -- left before the end: not a game to learn from
     local g = st.games
@@ -1741,6 +1782,7 @@ function P.OnEvent(e, ...)
     elseif e == "UPDATE_BATTLEFIELD_SCORE" or e == "PVP_MATCH_COMPLETE" then
         P.Winner()
         P.MyScore()
+        P.Roster()
         if e == "PVP_MATCH_COMPLETE" then Call(RequestBattlefieldScoreData) end   -- (the last numbers)
     elseif e == "GET_ITEM_INFO_RECEIVED" then   -- (names coming in: only the open window needs them)
         if win and win:IsShown() then P.Soon() end

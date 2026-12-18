@@ -95,7 +95,8 @@ Type `/wx` to open it.
 <img src="https://raw.githubusercontent.com/nintox/WatchX/main/Media/Shots/planner.png" width="640" alt="The PvP planner">
 
 - **PvP planner**. Your rank gear, what it costs, what you have and how many battlegrounds are left, learned from your
-  own games. It also shows the next step of the weekly Field of Honor quest (`/wx plan`).
+  own games. It says how many wins, or losses, the next rank takes, and shows the next step of the weekly Field of
+  Honor quest (`/wx plan`).
 - **The planner bar**. Your rank and the battlegrounds left, on screen, or on top of the Enemies list, where it
   fades and hides with the list.
 - **Killboard**. Kills by you, your guild and friends, ranked.
@@ -139,7 +140,8 @@ Type `/wx` to open it.
 - **Ranged mobs marked**. A mark by the name of a mob that shoots or casts from afar (`/wx ranged`).
 - **Journal**. Each dungeon run's time, loot, gold an hour and XP, how many runs you have left this hour, and every
   copper in and out (`/wx journal`, `/wx gold`). Each battleground too, won, lost or left, with the Honor, Rank Points
-  and marks it gave and your kills and deaths (`/wx games`).
+  and marks it gave and your kills and deaths (`/wx games`). Each run and game keeps who was in it, your group in a
+  dungeon and both teams in a battleground, and each trade keeps who it was with and what changed hands.
 
 ## Everyday
 <img src="https://raw.githubusercontent.com/nintox/WatchX/main/Media/Shots/chat.png" width="560" alt="The chat window">

@@ -237,6 +237,7 @@ function J.Check()
     else
         Begin(name, kind, id, now)
     end
+    J.Party()
     J.XPStart()
     J.Changed()
 end
@@ -289,6 +290,42 @@ function J.XP()
     if not (p and p.x and x and J.run) then return end
     local got = (lv and p.lv and lv > p.lv) and ((p.max or p.x) - p.x + x) or (x - p.x)
     if got > 0 then J.run.xp = (J.run.xp or 0) + got; J.run.seen = Now() end
+end
+-- who was with you: "Name|CLASS" each (the game's class token), a name once
+function J.AddWho(list, name, token)
+    if type(list) ~= "table" or type(name) ~= "string" or name == "" or #list >= 80 then return end
+    local key = name .. "|"
+    for _, w in ipairs(list) do if w:sub(1, #key) == key then return end end
+    list[#list + 1] = key .. (type(token) == "string" and token or "")
+end
+function J.Party()
+    local r = J.run
+    if not r then return end
+    r.who = type(r.who) == "table" and r.who or {}
+    local raid = Call(IsInRaid)
+    local n = tonumber((Call(GetNumGroupMembers))) or 0
+    for i = 1, raid and n or math.min(4, n) do
+        local u = (raid and "raid" or "party") .. i
+        if not Call(UnitIsUnit, u, "player") then
+            local name, realm = Call(UnitName, u)
+            local _, token = Call(UnitClass, u)
+            if type(name) == "string" and name ~= "" and name ~= UNKNOWNOBJECT then
+                J.AddWho(r.who, (type(realm) == "string" and realm ~= "") and (name .. "-" .. realm) or name, token)
+            end
+        end
+    end
+end
+-- the names, each in its class's colour: a line of them (max: then "and N more")
+function J.Names(list, max)
+    local out = {}
+    for i, w in ipairs(type(list) == "table" and list or {}) do
+        if i > (max or 40) then out[#out + 1] = "|cff999999and " .. (#list - i + 1) .. " more|r" break end
+        local name, token = w:match("^(.-)|(.*)$")
+        local c = token and RAID_CLASS_COLORS and RAID_CLASS_COLORS[token]
+        name = name or w
+        out[#out + 1] = c and ("|c" .. (c.colorStr or "ffffffff") .. name .. "|r") or name
+    end
+    return table.concat(out, ", ")
 end
 function J.Died() if J.run then J.run.dead = (J.run.dead or 0) + 1; J.Changed() end end
 -- "You receive loot: [Item]x2.": in a run, its items
@@ -410,7 +447,7 @@ function J.TradeShow()
 end
 function J.TradeRead()
     local t = J.trade
-    if not t then return end
+    if not t or t.both then return end   -- (both said yes: as it was then, not the window emptied after)
     t.gi = tonumber((Call(GetTargetTradeMoney))) or t.gi
     t.go = tonumber((Call(GetPlayerTradeMoney))) or t.go
     t.ii = TradeItems(GetTradeTargetItemInfo, GetTradeTargetItemLink)
@@ -418,7 +455,8 @@ function J.TradeRead()
 end
 function J.TradeDone()
     local t = J.trade
-    J.trade = nil
+    if not t and J.tradeShut and Clock() - J.tradeShut.at <= 3 then t = J.tradeShut.t end   -- (the game says so after the window shut)
+    J.trade, J.tradeShut = nil, nil
     open.trade = nil
     J.tradeUntil = Clock() + 3   -- (its gold can come a moment after)
     if not t then return end
@@ -432,7 +470,12 @@ function J.TradeDone()
 end
 function J.TradeClosed()
     if open.trade then open.trade = nil; J.tradeUntil = Clock() + 3 end
+    if J.trade then J.tradeShut = { t = J.trade, at = Clock() } end   -- (kept a moment: "Trade complete." comes after this)
     J.trade = nil
+end
+-- both said yes: read once more, and kept as it is
+function J.TradeBoth(mine, theirs)
+    if J.trade and Plain(mine) == 1 and Plain(theirs) == 1 then J.TradeRead(); J.trade.both = true end
 end
 -- the mail: gold from a sale at the auction house, or from someone
 function J.MailTake(i)
@@ -458,7 +501,22 @@ function J.BGs()
             end
         end
     end
+    if not me.bgNames then J.FixNames(me.bgs); me.bgNames = 1 end
     return me.bgs
+end
+-- games kept with the zone you queued in for their name (read before the battleground's own came in): its marks
+-- say which one it was; without any, not known
+J.KEEP_WHO = 100   -- the players kept for this many of the latest games
+function J.FixNames(list)
+    local names = ns.Plan and ns.Plan.MARK_NAME or {}
+    local known = {}
+    for _, n in pairs(names) do known[n] = true end
+    for _, g in ipairs(list) do
+        if type(g) == "table" then
+            if g.mark and names[g.mark] then g.bg = names[g.mark]
+            elseif not known[g.bg] then g.bg = nil end
+        end
+    end
 end
 -- a game is over: { t, secs, bg, won (nil: left before the end), honor, rp, marks, mark, rank, hk, kb, deaths }
 function J.AddBG(g)
@@ -466,10 +524,11 @@ function J.AddBG(g)
     if not list then return end
     list[#list + 1] = g
     Trim(list, J.BGS_MAX)
+    for i = 1, #list - J.KEEP_WHO do list[i].team, list[i].foes = nil, nil end
     J.Changed()
 end
 
-local W, H, PAD = 620, 566, 18
+local W, H, PAD = 700, 566, 18
 local IW = W - 2 * PAD
 local ROWS, ROW_H, LROWS, LROW_H = 18, 20, 9, 18
 local TILE_Y, TILE_H = -72, 58
@@ -748,6 +807,7 @@ local function RunTip(self)
         lines[#lines + 1] = "XP: " .. Big(r.xp) .. (len >= 300 and ("  |cff999999(" .. Big(r.xp / len * 3600) .. " an hour)|r") or "")
     end
     if (r.dead or 0) > 0 then lines[#lines + 1] = "|cffff6060Deaths: " .. r.dead .. "|r" end
+    if type(r.who) == "table" and #r.who > 0 then lines[#lines + 1] = "With " .. J.Names(r.who) end
     lines[#lines + 1] = "|cff999999Right-click: take it off|r"
     ns.Kit.Tip(self, tostring(r.n), unpack(lines))
 end
@@ -790,11 +850,11 @@ local function BGTip(self)
         lines[#lines + 1] = g.marks .. " " .. ((g.mark and names and names[g.mark]) or "battleground") .. (g.marks == 1 and " mark" or " marks")
     end
     if g.rank then lines[#lines + 1] = "Rank " .. g.rank .. " after it" end
-    local sc = {}
-    if g.hk then sc[#sc + 1] = g.hk .. (g.hk == 1 and " honorable kill" or " honorable kills") end
-    if g.kb then sc[#sc + 1] = g.kb .. (g.kb == 1 and " killing blow" or " killing blows") end
-    if g.deaths then sc[#sc + 1] = g.deaths .. (g.deaths == 1 and " death" or " deaths") end
-    if #sc > 0 then lines[#lines + 1] = table.concat(sc, ", ") end
+    if g.hk then lines[#lines + 1] = g.hk .. (g.hk == 1 and " honorable kill" or " honorable kills") end
+    if g.kb then lines[#lines + 1] = g.kb .. (g.kb == 1 and " killing blow" or " killing blows") end
+    if g.deaths then lines[#lines + 1] = g.deaths .. (g.deaths == 1 and " death" or " deaths") end
+    if type(g.team) == "table" and #g.team > 0 then lines[#lines + 1] = "|cff40ff40Your team|r " .. J.Names(g.team) end
+    if type(g.foes) == "table" and #g.foes > 0 then lines[#lines + 1] = "|cffff6060Against you|r " .. J.Names(g.foes) end
     lines[#lines + 1] = "|cff999999Right-click to take it off|r"
     ns.Kit.Tip(self, tostring(g.bg or "Battleground"), unpack(lines))
 end
@@ -873,19 +933,21 @@ local function Build()
         pip:SetPoint("TOPRIGHT", v.tiles.hour, "TOPRIGHT", -10 - (J.LIMIT - i) * 12, -29)
         v.pips[i] = pip
     end
-    local RC = { { "Dungeon", 8, 162 }, { "When", 174, 104 }, { "Time", 280, 64 }, { "Gold looted", 346, 96, "RIGHT" },
-        { "Items' worth", 446, 80, "RIGHT" }, { "XP", 530, 46, "RIGHT" } }
+    local RC = { { "Dungeon", 8, 170 }, { "When", 186, 110 }, { "Time", 304, 64 }, { "Gold looted", 372, 104, "RIGHT" },
+        { "Items' worth", 486, 104, "RIGHT" }, { "XP", 598, 58, "RIGHT" } }
     Band(v, -142, RC)
-    v.rows = Rows(v, -164, ROWS, ROW_H, { { 8, 162 }, { 174, 104 }, { 280, 64 }, { 346, 96, "RIGHT" }, { 446, 80, "RIGHT" }, { 530, 46, "RIGHT" } }, RunTip, RunMenu)
+    v.rows = Rows(v, -164, ROWS, ROW_H, { { 8, 170 }, { 186, 110 }, { 304, 64 }, { 372, 104, "RIGHT" }, { 486, 104, "RIGHT" }, { 598, 58, "RIGHT" } }, RunTip, RunMenu)
     v.none = Text(v, "GameFontDisableSmall", PAD + 8, -172, IW - 16)
     v.none:SetText("No runs yet. Each dungeon run shows here, with its time, your loot, gold and XP.")
     -- BATTLEGROUNDS: how many (won, lost), the Honor and Rank Points, the last 24 hours – then each game
     v = f.views.bgs
     v.tiles = Tiles(v, { { "games", "GAMES" }, { "honor", "HONOR" }, { "rp", "RANK POINTS" }, { "day", "LAST 24 HOURS" } })
-    Band(v, -142, { { "Battleground", 8, 100 }, { "When", 112, 104 }, { "Time", 220, 38 }, { "Result", 262, 40 }, { "Honor", 304, 56, "RIGHT" },
-        { "RP", 364, 46, "RIGHT" }, { "Marks", 414, 44, "RIGHT" }, { "HK", 462, 34, "RIGHT" }, { "KB", 500, 34, "RIGHT" }, { "Deaths", 538, 42, "RIGHT" } })
-    v.rows = Rows(v, -164, ROWS, ROW_H, { { 8, 100 }, { 112, 104 }, { 220, 38 }, { 262, 40 }, { 304, 56, "RIGHT" }, { 364, 46, "RIGHT" },
-        { 414, 44, "RIGHT" }, { 462, 34, "RIGHT" }, { 500, 34, "RIGHT" }, { 538, 42, "RIGHT" } }, BGTip, BGMenu)
+    local BC = { { "Battleground", 8, 118 }, { "When", 134, 112 }, { "Time", 254, 46 }, { "Result", 306, 46 }, { "Honor", 354, 58, "RIGHT" },
+        { "RP", 418, 44, "RIGHT" }, { "Marks", 466, 48, "RIGHT" }, { "HK", 520, 36, "RIGHT" }, { "KB", 562, 36, "RIGHT" }, { "Deaths", 602, 54, "RIGHT" } }
+    Band(v, -142, BC)
+    local brow = {}
+    for i, c in ipairs(BC) do brow[i] = { c[2], c[3], c[4] } end
+    v.rows = Rows(v, -164, ROWS, ROW_H, brow, BGTip, BGMenu)
     v.none = Text(v, "GameFontDisableSmall", PAD + 8, -172, IW - 16)
     v.none:SetText("No battlegrounds yet. Each one you play shows here, with the Honor, Rank Points and marks it gave you.")
     -- GOLD: the period; in, out, net, gold now; each kind in and out; the latest
@@ -903,15 +965,15 @@ local function Build()
     v.inSide.none:SetText("Nothing in yet.")
     v.outSide.none:SetText("Nothing out yet.")
     v.inn, v.out = v.inSide.rows, v.outSide.rows
-    Band(v, -330, { { "Latest", 8, 118 }, { "What", 152, 280 }, { "Amount", 446, 130, "RIGHT" } })
-    v.rows = Rows(v, -352, LROWS, LROW_H, { { 8, 118 }, { 132, icon = true }, { 152, 288 }, { 446, 130, "RIGHT" } }, LogTip)
+    Band(v, -330, { { "Latest", 8, 118 }, { "What", 152, 320 }, { "Amount", 486, 170, "RIGHT" } })
+    v.rows = Rows(v, -352, LROWS, LROW_H, { { 8, 118 }, { 132, icon = true }, { 152, 328 }, { 486, 170, "RIGHT" } }, LogTip)
     v.none = Text(v, "GameFontDisableSmall", PAD + 8, -358, IW - 16)
     v.none:SetText("Nothing yet. Every change to your gold shows here, and what caused it.")
     -- TRADES: how many, the gold each way, the last – then each one
     v = f.views.trades
     v.tiles = Tiles(v, { { "count", "TRADES" }, { "got", "GOLD YOU GOT" }, { "gave", "GOLD YOU GAVE" }, { "last", "LAST ONE" } })
-    Band(v, -142, { { "When", 8, 118 }, { "With", 132, 170 }, { "Gold", 306, 160, "RIGHT" }, { "Items", 480, 96 } })
-    v.rows = Rows(v, -164, ROWS, ROW_H, { { 8, 118 }, { 132, 170 }, { 306, 160, "RIGHT" }, { 480, 96 } }, TradeTip)
+    Band(v, -142, { { "When", 8, 118 }, { "With", 134, 200 }, { "Gold", 340, 170, "RIGHT" }, { "Items", 530, 126, "RIGHT" } })
+    v.rows = Rows(v, -164, ROWS, ROW_H, { { 8, 118 }, { 134, 200 }, { 340, 170, "RIGHT" }, { 530, 126, "RIGHT" } }, TradeTip)
     v.none = Text(v, "GameFontDisableSmall", PAD + 8, -172, IW - 16)
     v.none:SetText("No trades yet. Each trade shows here, with who it was and what changed hands.")
     f.foot = f:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
@@ -972,7 +1034,7 @@ local function PaintRuns(v)
         else row:Hide() end
     end
     v.none:SetShown(#list == 0)
-    return (#list > ROWS and "Mouse wheel: more  ·  " or "") .. "Point at a run: its items, deaths and XP an hour  ·  right-click: take it off"
+    return (#list > ROWS and "Mouse wheel for more, point" or "Point") .. " at a run for its items and who was in it, right-click to take it off"
 end
 -- a game's length, short: "24m", "1h 05m"
 local function Mins(sec)
@@ -1020,7 +1082,7 @@ local function PaintBGs(v)
         else row:Hide() end
     end
     v.none:SetShown(n == 0)
-    return (#rows > ROWS and "Mouse wheel for more, point at a game for all it gave you" or "Point at a game for all it gave you, right-click to take it off")
+    return (#rows > ROWS and "Mouse wheel for more, point" or "Point") .. " at a game for all it gave you and who was in it, right-click to take it off"
 end
 local function PeriodName() for _, p in ipairs(J.PERIODS) do if p[1] == J.period then return p[2] end end return "" end
 local function PaintGold(v)
@@ -1069,9 +1131,9 @@ local function PaintTrades(v)
     for _ in pairs(who) do people = people + 1 end
     Fit(T.count.value, tostring(#trades))
     T.count.sub:SetText(people == 1 and "with 1 player" or ("with " .. people .. " players"))
-    Fit(T.got.value, Short(got), GREEN[1], GREEN[2], GREEN[3])
+    Fit(T.got.value, got > 0 and Short(got) or "0", GREEN[1], GREEN[2], GREEN[3])
     T.got.sub:SetText("in all your trades")
-    Fit(T.gave.value, Short(gave), RED[1], RED[2], RED[3])
+    Fit(T.gave.value, gave > 0 and Short(gave) or "0", RED[1], RED[2], RED[3])
     T.gave.sub:SetText("in all your trades")
     local last = trades[#trades]
     Fit(T.last.value, last and When(last.t) or Dim("None yet"))
@@ -1092,12 +1154,12 @@ local function PaintTrades(v)
             row.c[1]:SetText(When(t.t))
             row.c[2]:SetText(tostring(t.w))
             row.c[3]:SetText(#g > 0 and table.concat(g, "  ") or Dim("–"))
-            row.c[4]:SetText(#it > 0 and table.concat(it, " · ") or Dim("–"))
+            row.c[4]:SetText(#it > 0 and table.concat(it, ", ") or Dim("–"))
             row:Show()
         else row:Hide() end
     end
     v.none:SetShown(#list == 0)
-    return "Point at a trade: the items each way"
+    return "Point at a trade for the items each way"
 end
 function J.Paint()
     if not (win and win:IsShown()) then return end
@@ -1111,6 +1173,13 @@ function J.Paint()
     local v = win.views[J.view]
     local foot = (J.view == "gold" and PaintGold(v)) or (J.view == "trades" and PaintTrades(v)) or (J.view == "bgs" and PaintBGs(v)) or PaintRuns(v)
     win.foot:SetText(foot or "")
+    for _, t in pairs(v.tiles or {}) do   -- (a tile's small line a size down where it won't fit: never cut short)
+        if ns.Font then
+            ns.Font(t.sub, "regular", 11)
+            local w = tonumber(t.sub:GetStringWidth())
+            if w and w > t.w - 20 then ns.Font(t.sub, "regular", 10) end
+        end
+    end
 end
 -- something changed: the window again a moment later (once, however much changed)
 function J.Changed()
@@ -1163,7 +1232,7 @@ for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "ZONE_CHANGED_NEW_AREA", "PLAYER_M
     "CHAT_MSG_SYSTEM", "PLAYER_XP_UPDATE", "PLAYER_DEAD", "NAME_PLATE_UNIT_ADDED", "PLAYER_TARGET_CHANGED",
     "UPDATE_MOUSEOVER_UNIT", "PLAYER_LOGOUT", "TRADE_SHOW", "TRADE_CLOSED", "TRADE_ACCEPT_UPDATE", "TRADE_MONEY_CHANGED",
     "TRADE_PLAYER_ITEM_CHANGED", "TRADE_TARGET_ITEM_CHANGED", "UI_INFO_MESSAGE", "QUEST_TURNED_IN", "CONFIRM_TALENT_WIPE",
-    "PLAYER_INTERACTION_MANAGER_FRAME_SHOW", "PLAYER_INTERACTION_MANAGER_FRAME_HIDE" }) do
+    "PLAYER_INTERACTION_MANAGER_FRAME_SHOW", "PLAYER_INTERACTION_MANAGER_FRAME_HIDE", "GROUP_ROSTER_UPDATE" }) do
     pcall(ev.RegisterEvent, ev, e)
 end
 for e in pairs(OPEN_EV) do pcall(ev.RegisterEvent, ev, e) end
@@ -1184,10 +1253,12 @@ function J.OnEvent(e, a1, a2)
         end
     elseif e == "PLAYER_XP_UPDATE" then J.XP()
     elseif e == "PLAYER_DEAD" then J.Died()
+    elseif e == "GROUP_ROSTER_UPDATE" then if J.run then J.Party() end
     elseif e == "CHAT_MSG_SYSTEM" then J.System(a1)
     elseif e == "QUEST_TURNED_IN" then J.Mark("quest", 3)
     elseif e == "CONFIRM_TALENT_WIPE" then J.Mark("talents", 60, nil, -1)
     elseif e == "TRADE_SHOW" then J.TradeShow(); J.TradeRead()
+    elseif e == "TRADE_ACCEPT_UPDATE" and Plain(a1) == 1 and Plain(a2) == 1 then J.TradeBoth(a1, a2)
     elseif e == "TRADE_ACCEPT_UPDATE" or e == "TRADE_MONEY_CHANGED" or e == "TRADE_PLAYER_ITEM_CHANGED" or e == "TRADE_TARGET_ITEM_CHANGED" then J.TradeRead()
     elseif e == "TRADE_CLOSED" then J.TradeClosed()
     elseif e == "UI_INFO_MESSAGE" then

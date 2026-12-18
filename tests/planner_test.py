@@ -111,6 +111,30 @@ chat = " | ".join(str(v) for v in ev('CHATLINES').values())
 check("You won Warsong Gulch and got +1,240 Honor, +3 WSG marks and +460 RP." in chat, "the chat line after it")
 check("Ready to buy:" in chat and "Item272728" in chat, "the legguards (item 272728) are ready to buy now")
 
+# the game's name: the instance's own, not the city you queued in (the zone's text can lag); who was in it, by the
+# scoreboard, into the journal: your team and theirs
+ex(r"""
+REAL_ZONE = GetRealZoneText
+GetRealZoneText = function() return "Stormwind City" end
+GetInstanceInfo = function() if INSTANCE == "pvp" then return "Arathi Basin", "pvp", 0 end return "Stormwind City", "none", 0 end
+UnitName = function(u) if u == "player" then return "Rikerud" end end
+INSTANCE = "pvp"; fire("PLAYER_ENTERING_WORLD")
+NS.score.rows = { { key = "Rikerud", token = "ROGUE", fac = 1 }, { key = "Healbot", token = "PRIEST", fac = 1 },
+    { key = "Orcy-Other", token = "WARRIOR", fac = 0 } }
+fire("UPDATE_BATTLEFIELD_SCORE")
+NS.score.rows = { { key = "Late", token = "MAGE", fac = 0 } }   -- (one who came later; the others still kept)
+fire("UPDATE_BATTLEFIELD_SCORE")
+WINNER = 1; fire("UPDATE_BATTLEFIELD_SCORE")
+INSTANCE = "none"; fire("PLAYER_ENTERING_WORLD")
+tick(5, 0.5)
+JG = NS.Journal.BGs()[#NS.Journal.BGs()]
+GetRealZoneText = REAL_ZONE
+""")
+check(ev('JG.bg') == "Arathi Basin", "the game's name: the instance's own, not the city you queued in (%s)" % ev('JG.bg'))
+team = list(ev('JG.team or {}').values()); foes = list(ev('JG.foes or {}').values())
+check(team == ["Healbot|PRIEST"] and foes == ["Late|MAGE", "Orcy-Other|WARRIOR"],
+      "who was in it, by the scoreboard: your team (you left out) and theirs, one who came late too (%s / %s)" % (team, foes))
+
 # ranked up in one: the rest of rank 7 and into rank 8
 ex(r'''
 INSTANCE = "pvp"; fire("PLAYER_ENTERING_WORLD")
@@ -129,7 +153,7 @@ INSTANCE = "pvp"; fire("PLAYER_ENTERING_WORLD")
 INSTANCE = "none"; fire("PLAYER_ENTERING_WORLD")
 tick(5, 0.5)
 ''')
-check(ev('#P.Store().games') == 22, "left early: not learned from")
+check(ev('#P.Store().games') == 23, "left early: not learned from")
 
 # ---- outside battlegrounds: a quest's Honor and Rank Points, kills; spending and battlegrounds not counted
 ex(r'''
@@ -285,6 +309,16 @@ ex('SlashCmdList.WATCHX("plan")')
 check(ev('WatchXPlanner:IsShown()'), "/wx plan: the window")
 ex('NS.ResetSettings()')
 check(ev('NS.db.pvpPlan ~= nil and NS.db.pvpSeason ~= nil'), "Start over keeps your battlegrounds and the season's week")
+
+# the next rank: how many wins, or losses, it takes (by what a win and a loss gave of late)
+ex(r"""
+local st = P.Store()
+st.games = {}
+for i = 1, 20 do st.games[i] = { t = 0, secs = 600, honor = 500, rp = i <= 15 and 100 or 25, marks = i <= 15 and 3 or 1, won = i <= 15 } end
+RANK = { renownLevel = 7, renownReputationEarned = 385, renownLevelThreshold = 1800 }
+S, OUT = P.Now(); L = P.Lines(S, OUT)
+""")
+check("Rank 8 is 1,415 RP away (15 wins or 57 losses)" in str(ev('L.nextRank')), "the next rank: 15 wins or 57 losses (%s)" % ev('L.nextRank'))
 
 errs = errors(ev)
 check(len(errs) == 0, "no Lua errors " + (str(errs[0])[:400] if errs else ""))

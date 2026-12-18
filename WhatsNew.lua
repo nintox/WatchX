@@ -9,6 +9,13 @@ local CloseX, FlatButton, IC_PATH, TH, Window = K.CloseX, K.Button, K.IC_PATH, K
 local db = function() return ns.db end
 
 local NEWS = {   -- newest first
+    { v = "2.52.24", items = {
+        { "Who was in it, in the journal", "The journal now keeps who was with you. Point at a dungeon run to see your group, with anyone who joined later. Point at a battleground to see your team and the players you were up against, by the scoreboard.",
+          "Interface\\Icons\\INV_Misc_Book_11", function() if ns.Journal and ns.Journal.Show then ns.Journal.Show("bgs") end end },
+        { "Wins or losses to the next rank", "The PvP planner now says how many wins, or how many losses, the next rank takes, by what a win and a loss gave you of late.",
+          "Interface\\Icons\\INV_Misc_Note_01", function() if ns.Plan and ns.Plan.Toggle then ns.Plan.Toggle() end end },
+        { "Fixes", "Trades now show in the journal. The game says a trade is done only after its window shuts, and the journal had let go of it by then. Battlegrounds in the journal had the city you queued in for their name. Now they have their own, and older ones get theirs from the marks they gave. The journal is wider, so gold and Honor no longer get cut short. In the settings the list on the left has a line between its groups, and long names no longer run into their dot." },
+    } },
     { v = "2.52.23", items = {
         { "Warnings in battlegrounds", "With the Enemies list hidden in battlegrounds, WatchX stopped watching enemies there at all, so KOS and WANTED cards, stealth warnings and your killing blows never came. Now only the list hides. The warnings and the big KILLING BLOW come as in the world, with no card or sound for each new enemy and no chat line for each of your team's kills. A killing blow on someone you never saw on a nameplate counts too.",
           "Interface\\Icons\\Ability_Stealth", function() if ns.OpenWindow then ns.OpenWindow("enemies") end end },

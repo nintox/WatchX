@@ -172,6 +172,19 @@ check(ev(t + '.w') == "Bob Smith" and ev(t + '.gi') == 20000 and ev(t + '.ii[1].
 check(booked("i", "trade") == 20000 and ev('ME().log[#ME().log].k') == "trade" and ev('ME().log[#ME().log].x') == "Bob Smith", "…its gold: trades, with whom")
 ex('tick(4); fire("TRADE_SHOW"); fire("TRADE_CLOSED"); n0 = #ME().trades')
 check(ev('#ME().trades') == ev('n0'), "a trade called off: nothing")
+# the game's own order: the window shuts first, "Trade complete." a moment after (the window emptied before it shut)
+ex(r"""
+tick(4); n0 = #ME().trades
+GetTargetTradeMoney = function() return 0 end; GetPlayerTradeMoney = function() return 5000 end
+fire("TRADE_SHOW"); fire("TRADE_MONEY_CHANGED"); fire("TRADE_ACCEPT_UPDATE", 1, 1)
+GetPlayerTradeMoney = function() return 0 end; GetTradeTargetItemInfo = function() end; GetTradePlayerItemInfo = function() end
+fire("TRADE_PLAYER_ITEM_CHANGED", 1); fire("TRADE_CLOSED")
+fire("UI_INFO_MESSAGE", 0, "Trade complete.")
+""")
+check(ev('#ME().trades') == ev('n0') + 1 and ev(t + '.go') == 5000 and ev(t + '.ii[1].n') == 20,
+      "'Trade complete.' after the window shut: still kept, as it was when both said yes (%s)" % ev(t + '.go'))
+ex('tick(10); n0 = #ME().trades; fire("UI_INFO_MESSAGE", 0, "Trade complete.")')
+check(ev('#ME().trades') == ev('n0'), "…the message long after: no second one")
 
 # the window
 ex('J.Show("runs")')
@@ -248,6 +261,42 @@ check(ev('(function() for _, e in ipairs(NS.TITLE_BTNS) do if e.key == "journal"
 src = ui_source()
 check('Tick("Dungeon and gold journal"' in src, "a tick in the setup guide")
 check('{ "Journal: your dungeon runs",' in src and '{ "Journal: every copper in and out",' in src, "…and What's new")
+
+# who was with you in a run: your group as you came in, and one who joined later
+ex(r"""
+IsInRaid = function() return false end
+GROUPN = 2
+GetNumGroupMembers = function() return GROUPN end
+UnitIsUnit = function(a, b) return a == b end
+UnitName = function(u) if u == "player" then return "Rikerud" elseif u == "party1" then return "Tanky", nil
+    elseif u == "party2" then return "Healz", "Other" elseif u == "party3" then return "Late", nil end end
+UnitClass = function(u) local c = ({ party1 = "WARRIOR", party2 = "PRIEST", party3 = "MAGE" })[u] or "ROGUE" return c, c end
+go(false); tick(4000); INST = { "Scholomance", "party", 1, "Normal", 5, 0, false, 289 }; go(true)
+""")
+check(ev('J.run ~= nil and J.run.n') == "Scholomance" and list(ev('J.run.who or {}').values()) == ["Tanky|WARRIOR", "Healz-Other|PRIEST"],
+      "a run: who was with you as you came in (%s)" % list(ev('J.run and J.run.who or {}').values()))
+ex('GROUPN = 3; fire("GROUP_ROSTER_UPDATE"); fire("GROUP_ROSTER_UPDATE")')
+check(list(ev('J.run.who').values()) == ["Tanky|WARRIOR", "Healz-Other|PRIEST", "Late|MAGE"], "…one who joined later too, each once")
+ex('J.Show("runs"); local r = WatchXJournal.views.runs.rows[1]; r.data = J.run; TIP = nil; NS.Kit.Tip = function(o, title, ...) TIP = { title, ... } end; r:GetScript("OnEnter")(r)')
+tip = " | ".join(str(x) for x in ev('TIP').values())
+check("With " in tip and "Tanky" in tip and "Healz-Other" in tip, "…point at the run: who was with you (%s)" % tip[-160:])
+ex('go(false)')
+
+# battlegrounds kept with the city you queued in for their name: their marks say which; without, not known
+ex(r"""
+local me = ME()
+me.bgs = { { t = time() - 900, bg = "Stormwind City", mark = "WSG", marks = 3, won = true },
+    { t = time() - 600, bg = "Stormwind City", won = true }, { t = time() - 300, bg = "Arathi Basin", won = false,
+    team = { "Healbot|PRIEST" }, foes = { "Orcy|WARRIOR", "Late|MAGE" } } }
+me.bgNames = nil
+L = J.BGs()
+""")
+check([ev('L[1].bg'), ev('L[2].bg'), ev('L[3].bg')] == ["Warsong Gulch", None, "Arathi Basin"],
+      "old games named for the city you queued in: their marks say which, without any not known (%s)" % [ev('L[1].bg'), ev('L[2].bg'), ev('L[3].bg')])
+ex('J.Show("bgs"); local r = WatchXJournal.views.bgs.rows[1]; TIP = nil; r:GetScript("OnEnter")(r)')
+tip = " | ".join(str(x) for x in ev('TIP').values())
+check("Your team" in tip and "Healbot" in tip and "Against you" in tip and "Orcy" in tip, "…point at a game: your team and theirs (%s)" % tip[-160:])
+check(str(ev('WatchXJournal.views.bgs.rows[2].c[1]:GetText()')) == "Battleground", "…one not known: Battleground")
 
 errs = errors(ev)
 check(not errs, "no Lua errors " + str(errs[:2]))
