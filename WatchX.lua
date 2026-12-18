@@ -2149,6 +2149,16 @@ function ns.RoleSeen(hidden)
             end
         end
         Log("roles", "enemy buffs " .. k .. " here", "never hidden: " .. (#never > 0 and table.concat(never, ", ") or "none"))
+        -- (the big cooldowns on their nameplates the same way: Divine Shield, Ice Block, Blessing of Protection,
+        -- Freedom, Evasion, Cloak of Shadows, Pain Suppression, Barkskin, Shield Wall, Deterrence, Innervate)
+        local big = {}
+        if S and type(S.GetSpellAuraSecrecy) == "function" then
+            for _, id in ipairs({ 642, 45438, 10278, 1044, 26669, 31224, 33206, 22812, 871, 19263, 29166 }) do
+                local ok, v = pcall(S.GetSpellAuraSecrecy, id)
+                if ok and Plain(v) == 0 then big[#big + 1] = tostring(SpellName(id) or id) end
+            end
+        end
+        Log("roles", "big cooldowns never hidden: " .. (#big > 0 and table.concat(big, ", ") or "none"))
     end
     s[k] = s[k] + 1
 end
