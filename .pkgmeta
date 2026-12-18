@@ -13,6 +13,7 @@ ignore:
   - Media/make_marks.py
   - Media/make_emoji.py
   - Media/make_ui.py
+  - Media/make_sounds.py
   - .github
   - tests
   - tools

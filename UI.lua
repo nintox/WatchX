@@ -6496,6 +6496,9 @@ function ns.BuildNearbySettings()
         function() return db().plateCooldowns ~= false end, function(v) db().plateCooldowns = v; ns.UpdatePlates() end)
     check("Buffs on them", "Blessing of Freedom, Ice Block, Evasion and more, while they last. Pick them below",
         function() return db().plateBuffs ~= false end, function(v) db().plateBuffs = v; ns.UpdatePlates() end)
+    check("A sound when they get one", "In battlegrounds, when an enemy near you gets a buff you follow",
+        function() return db().plateBuffSound ~= false end,
+        function(v) db().plateBuffSound = v; if ns.PlateBox then ns.PlateBox.Changed() end end)
     check("Ranged mobs marked", "An amber sight by the name of mobs that shoot or throw, a violet spark on casters",
         function() return db().mobRange ~= false end, function(v) if ns.MobRange then ns.MobRange.Set(v) else db().mobRange = v end end)
     y = y - select(2, ns.GoRow(o, L + 4, CTRL, y, "Combo points", "combo", "Combo points", "Rogues and druids, on their own page"))
@@ -12389,6 +12392,9 @@ function ns.PlateCheck(unit)
                 out[#out + 1] = "Of the buffs you follow it counts " .. (#big > 0 and table.concat(big, ", ") or "none") .. " as big defensives, and never hides "
                     .. (#never > 0 and table.concat(never, ", ") or "any") .. "."
                 if PB.why then out[#out + 1] = PB.why .. "." end
+                if PB.SoundOn() then out[#out + 1] = "A sound plays when one of them gets a buff you follow (" .. tostring(PB.soundN or 0) .. " sounds set with the game)."
+                elseif db().plateBuffSound == false then out[#out + 1] = "The sound when they get one is off." end
+                if PB.soundWhy then out[#out + 1] = "The game turned a sound down: " .. PB.soundWhy .. "." end
             elseif PB and PB.why then out[#out + 1] = "The game wouldn't draw the buffs on them here: " .. PB.why .. "." end
             local GD = ns.RebuffGame
             if GD and GD.made then out[#out + 1] = "The game draws your buffs over " .. GD.made .. " of your rebuff icons." end

@@ -293,8 +293,67 @@ function PB.Sync()
         end
     end
 end
+-- ---------------------------------------------------------------- a sound when they get one
+-- The game plays a sound itself when a spell lands on a unit (C_UnitAuras.AddAuraSound), a hidden one too: WatchX
+-- tells it, for each enemy player's nameplate, the spell IDs of the buffs you follow, and the game plays WatchX's own
+-- sound when one of them gets one. WatchX never sees it. In a battleground or arena the game takes them in a fight
+-- too. A nameplate keeps its sounds while it holds enemies (the same list whoever has it); one that comes on a friend
+-- or a mob loses them, and out of a battleground they all go.
+PB.SOUND = "Interface\\AddOns\\WatchX\\Media\\Sounds\\defensive.ogg"
+PB.sounds = {}   -- nameplate unit -> the game's handles
+function PB.SoundOn()
+    local d = db()
+    return d ~= nil and d.plateBuffSound ~= false and PB.Want() and C_UnitAuras ~= nil and C_UnitAuras.AddAuraSound ~= nil
+end
+function PB.Unsound(unit)
+    local list = PB.sounds[unit]
+    if not list then return end
+    for _, h in ipairs(list) do pcall(C_UnitAuras.RemoveAuraSound, h) end
+    PB.soundN = math.max(0, (PB.soundN or 0) - #list)
+    PB.sounds[unit] = nil
+end
+function PB.UnsoundAll() for u in pairs(PB.sounds) do PB.Unsound(u) end end
+function PB.Sound(unit)
+    if PB.sounds[unit] then return end
+    local set = PB.Ids()
+    local added = Enum and Enum.UnitAuraSoundTrigger and Enum.UnitAuraSoundTrigger.Added or 0
+    local list = {}
+    for id in pairs(set) do
+        local ok, h = pcall(C_UnitAuras.AddAuraSound, added, { unitToken = unit, spellID = id, soundFileName = PB.SOUND,
+            outputChannel = "Master", throttleSeconds = 1 })
+        if ok and h then list[#list + 1] = h
+        elseif not PB.soundWhy then PB.soundWhy = ok and "the game took no sound" or tostring(h) end
+    end
+    PB.sounds[unit] = list
+    PB.soundN = (PB.soundN or 0) + #list
+end
+-- a nameplate on someone: an enemy player's gets the sounds, any other loses them
+function PB.SoundFor(unit)
+    if type(unit) ~= "string" then return end
+    if not PB.SoundOn() then PB.Unsound(unit) return end
+    local enemy = Plain(UnitIsPlayer(unit)) == true and ns.IsHostilePlayer and ns.IsHostilePlayer(unit)
+    if enemy then PB.Sound(unit) else PB.Unsound(unit) end
+end
+-- (out of a fight) the buffs you follow changed, or the switch: the sounds told again
+function PB.SoundSync()
+    local on = PB.SoundOn()
+    local key = on and select(2, PB.Ids()) or nil
+    if not on or key ~= PB.soundKey then PB.UnsoundAll() end
+    PB.soundKey = key
+    if not on or not (C_NamePlate and C_NamePlate.GetNamePlates) then return end
+    local ok, plates = pcall(C_NamePlate.GetNamePlates)
+    if not ok or type(plates) ~= "table" then return end
+    for _, plate in ipairs(plates) do
+        local u = UnitOf(plate)
+        if u then PB.SoundFor(u) end
+    end
+end
+
 -- a change on the Nameplates page (a buff ticked, the group moved): the containers again, out of a fight
 function PB.Changed()
+    if next(PB.sounds) ~= nil or PB.SoundOn() then
+        if C_Timer and C_Timer.After then C_Timer.After(0, function() ns.Safe("nameplate buffs", PB.SoundSync) end) else PB.SoundSync() end
+    end
     if next(PB.boxes) == nil and not PB.Want() then return end
     if C_Timer and C_Timer.After then C_Timer.After(0, function() ns.Safe("nameplate buffs", PB.Sync) end) else PB.Sync() end
 end
@@ -305,9 +364,12 @@ ev:SetScript("OnEvent", function(_, event, unit)
     if not ns.db then return end
     if event == "NAME_PLATE_UNIT_ADDED" then
         if PB.Want() or next(PB.boxes) ~= nil then ns.Safe("nameplate buffs", PB.Show, unit) end
+        if PB.SoundOn() or next(PB.sounds) ~= nil then ns.Safe("nameplate buffs", PB.SoundFor, unit) end
     elseif event == "PLAYER_REGEN_ENABLED" then
         if PB.stale or PB.Want() then ns.Safe("nameplate buffs", PB.Sync) end
     else   -- (a new place: in a battleground made for its plates, out of one switched off)
-        if C_Timer and C_Timer.After then C_Timer.After(1, function() ns.Safe("nameplate buffs", PB.Sync) end) end
+        if C_Timer and C_Timer.After then
+            C_Timer.After(1, function() ns.Safe("nameplate buffs", PB.Sync); ns.Safe("nameplate buffs", PB.SoundSync) end)
+        end
     end
 end)

@@ -52,6 +52,12 @@ C_Secrets = { GetSpellAuraSecrecy = function(id) if id == 2983 then return 0 end
 AuraUtil = AuraUtil or {}
 AuraUtil.AuraFilters = { Helpful = "HELPFUL", BigDefensive = "BIG_DEFENSIVE", ExternalDefensive = "EXTERNAL_DEFENSIVE", Important = "IMPORTANT" }
 C_UnitAuras.AuraIsBigDefensive = function(id) return id == 642 or id == 45438 end
+-- the game's aura sounds: what WatchX asked it to play, and for whom
+LIVE, SN = {}, 0
+C_UnitAuras.AddAuraSound = function(trig, info) SN = SN + 1; LIVE[SN] = { trig = trig, unit = info.unitToken, id = info.spellID, file = info.soundFileName, throttle = info.throttleSeconds }; return SN end
+C_UnitAuras.RemoveAuraSound = function(h) LIVE[h] = nil end
+function SOUNDED(u, id) for _, x in pairs(LIVE) do if x.unit == u and (id == nil or x.id == id) then return x end end end
+function NLIVE() local n = 0 for _ in pairs(LIVE) do n = n + 1 end return n end
 AnchorUtil = { FlowLayoutAxis = { Horizontal = 1, Vertical = 2 }, FlowDirection = { Left = 1, Right = 2, Up = 3, Down = 4 } }
 LOADED = {}
 C_AddOns = C_AddOns or {}
@@ -135,6 +141,18 @@ check(ev(c1 + '.g.b.wxEdge ~= nil and ' + c1 + '.g.b.gotIcon == ' + c1 + '.g.b.w
 check(ev(c1 + '.g.layout and ' + c1 + '.g.layout.elementWidth') == ev('NS.PlateLayout.Get("buffs").s'),
       "sized as Buffs on them in Settings > Nameplates")
 
+# a sound the game plays itself when one of them gets a buff you follow (WatchX never sees it)
+check(ev('SOUNDED("nameplate1", 642) ~= nil and SOUNDED("nameplate1", 1044) ~= nil and SOUNDED("nameplate1", 45438) ~= nil'),
+      "the enemy's nameplate: the game told to play a sound for each buff you follow (Divine Shield, Freedom, Ice Block)")
+x = 'SOUNDED("nameplate1", 642)'
+check(ev(x + '.trig') == 0 and ev(x + '.file') == "Interface\\AddOns\\WatchX\\Media\\Sounds\\defensive.ogg" and ev(x + '.throttle') == 1,
+      "…when it comes on them, WatchX's own sound, at most once a second")
+check(ev('SOUNDED("nameplate1", 12042) == nil'), "…not for one you don't follow")
+check(ev('SOUNDED("nameplate2") == nil and SOUNDED("nameplate3") == nil'), "a friend's or a mob's nameplate: no sounds")
+import os
+from harness import ROOT
+check(os.path.exists(ROOT + "Media/Sounds/defensive.ogg"), "the sound file is there")
+
 # 3) WatchX's own buff icons leave them to the game's there
 ex('aura("nameplate1", 1044, 71, 10); tick(0.2)')
 check(not ev('B1() and B1():IsShown()'), "WatchX's own buff icon not drawn as well")
@@ -143,10 +161,16 @@ check(not ev('B1() and B1():IsShown()'), "WatchX's own buff icon not drawn as we
 ex('NS.PlateLayout.SetWanted("Ice Block", false); tick(0.1)')
 check(ev('IDS("nameplate1")[45438] == nil and IDS("nameplate1")[11958] == nil'), "Ice Block unticked: out of the group")
 check(ev('IDS("nameplate1")[642] == true'), "the others stay")
+check(ev('SOUNDED("nameplate1", 45438) == nil and SOUNDED("nameplate1", 642) ~= nil'), "…its sound gone too, the others kept")
+ex('NS.db.plateBuffSound = false; NS.PlateBox.Changed(); tick(0.1)')
+check(ev('NLIVE()') == 0, "the sound switched off: all gone")
+ex('NS.db.plateBuffSound = nil; NS.PlateBox.Changed(); tick(0.1)')
+check(ev('SOUNDED("nameplate1", 642) ~= nil'), "…on again: back")
 
 # 5) a plate that comes in a fight: its container after it
 ex('COMBAT = true; fire("PLAYER_REGEN_DISABLED"); fire("NAME_PLATE_UNIT_ADDED", "nameplate4"); tick(0.2)')
 check(ev('BOX("nameplate4") == nil'), "a plate that comes in a fight: nothing made in it")
+check(ev('SOUNDED("nameplate4", 642) ~= nil'), "…but its sounds at once (the game takes them in a fight here)")
 ex('COMBAT = false; fire("PLAYER_REGEN_ENABLED"); tick(0.2)')
 check(ev('BOX("nameplate4") and BOX("nameplate4").unit') == "nameplate4" and ev('BOX("nameplate4"):GetAlpha()') == 1,
       "after the fight: made, bound and shown")
@@ -158,9 +182,15 @@ check(ev(c1 + ':GetAlpha()') == 0 and ev(c1 + '.unit') == "nameplate1", "the pla
 ex('PLATES.nameplate5.namePlateUnitToken = "nameplate5"; COMBAT = false; fire("PLAYER_REGEN_ENABLED"); tick(0.1)')
 check(ev(c1 + '.unit') == "nameplate5" and ev(c1 + ':GetAlpha()') == 1, "after the fight: bound to them, shown")
 
+# a nameplate that comes on a friend: its sounds gone (a friend's bubble isn't news)
+ex('FRIEND.nameplate4 = ENEMY.nameplate4; ENEMY.nameplate4 = nil; fire("NAME_PLATE_UNIT_ADDED", "nameplate4"); tick(0.1)')
+check(ev('SOUNDED("nameplate4") == nil'), "the nameplate on a friend next: its sounds gone")
+check(ev('SOUNDED("nameplate1", 642) ~= nil'), "…the enemies' kept")
+
 # 7) out of the battleground again: the groups off, hidden; WatchX's own icons back
 ex('INSIDE = "none"; fire("PLAYER_ENTERING_WORLD"); tick(1.5)')
 check(not ev('NS.PlateBox.On()'), "out of the battleground: off")
+check(ev('NLIVE()') == 0, "…every sound taken back from the game")
 check(ev(c1 + '.g.enabled') == False and ev(c1 + '.gs.wxbig.enabled') == False and ev(c1 + ':GetAlpha()') == 0, "its groups switched off, hidden")
 ex('PLATES.nameplate5 = nil; ENEMY.nameplate5 = nil; fire("NAME_PLATE_UNIT_ADDED", "nameplate1"); tick(0.1)')
 check(ev(c1 + ':GetAlpha()') == 0, "a plate shown out of a battleground: still hidden")
@@ -177,6 +207,7 @@ ex('fire("PLAYER_ENTERING_WORLD"); tick(1.5); OUT = {}; NS.Print = function(m) O
 ex('if NS.PlateCheck then NS.PlateCheck("nameplate1") end')
 said = ev('table.concat(OUT, " ")') or ""
 check("draws their big defensives" in said, "/wx plates check: the game draws them here")
+check("A sound plays when one of them gets a buff you follow" in said, "…and that a sound plays")
 check("counts Divine Shield as big defensives" in said and "never hides Sprint" in said,
       "…which of the buffs you follow it counts as big defensives, and which it never hides")
 
