@@ -212,5 +212,9 @@ WoW addons can't use the internet, so a small helper called the *bridge* does it
 - The chat's emoji (`Media/Emoji`) are from [Twemoji](https://github.com/jdecked/twemoji). Graphics © Twitter, Inc and
   other contributors, licensed under [CC-BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 
+## License
+WatchX is © Rikerud, all rights reserved. Don't copy or reuse its code, graphics or sounds without asking. The
+libraries, fonts, emoji and rare data above keep their own terms. See [LICENSE](LICENSE).
+
 ## Support
 Like WatchX? [Buy me a coffee](https://buymeacoffee.com/rikerud) ☕

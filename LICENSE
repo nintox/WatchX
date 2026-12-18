@@ -1,0 +1,19 @@
+WatchX
+Copyright (c) 2026 Rikerud. All rights reserved.
+
+WatchX's own code, graphics and sounds may not be copied, changed, redistributed
+or reused, in whole or in part, without written permission from the author.
+You may download WatchX and use it to play World of Warcraft.
+
+The parts below are not WatchX's own and keep their own terms:
+
+- Libs/ (LibStub, CallbackHandler-1.0, LibDataBroker-1.1, LibDBIcon-1.0,
+  HereBeDragons): each under its own license. See Libs/THIRD_PARTY_NOTICES.txt.
+- Media/Fonts: under the SIL Open Font License.
+- Media/Emoji: from Twemoji. Graphics (c) Twitter, Inc and other contributors,
+  licensed under CC-BY 4.0 (https://creativecommons.org/licenses/by/4.0/).
+- Data/Rares.lua: generated from the Questie database for WoW Forever
+  (https://github.com/Questie/Questie). Questie allows its use under the terms
+  of the GNU General Public License v3, and that file keeps those terms.
+- Data/PvPGear.lua: item IDs and prices gathered from ForeverDungeonJournal's
+  PvP data, by Exehn.
