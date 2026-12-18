@@ -95,6 +95,26 @@ ex('TARGET = "nameplate2"; SlashCmdList.WATCHX("plates check")')
 said = ev('table.concat(PRINTS, " ")')
 check("hides who heals on the scoreboard until the battleground ends" in said, "/wx plates check says the scoreboard hides who heals till the end (%s)" % said[-160:])
 check("by a buff or spell only a healing" in ui_source(), "the settings say healers come from buffs too")
+# a battleground where the game hides every enemy buff from addons: counted, logged once, and /wx plates check says
+# a healer then comes only from earlier games or the end
+ex(r"""
+C_Secrets = C_Secrets or {}
+C_Secrets.GetSpellAuraSecrecy = function(id) return id == 33891 and 0 or 2 end
+fire("PLAYER_ENTERING_WORLD"); tick(0.1)
+NS.db.log = {}
+local function HID() local v = {}; SECRET[v] = true; return v end
+for i = 1, 3 do fire("UNIT_AURA", "nameplate6", { addedAuras = { { spellId = HID(), name = HID(), isHelpful = true,
+  sourceUnit = HID(), auraInstanceID = 900 + i } } }) end
+tick(0.1)
+PRINTS = {}; TARGET = "nameplate2"; SlashCmdList.WATCHX("plates check")
+""")
+said = ev('table.concat(PRINTS, " ")')
+check("hidden all 3 enemy buffs" in said, "every enemy buff hidden in this battleground: /wx plates check says so (%s)" % said[-200:])
+log = " ".join(str(l) for l in ev('NS.db.log').values())
+check(log.count("enemy buffs hidden here") == 1 and "never hidden: Tree of Life" in log,
+      "…logged once, with the healer buffs the game never hides (%s)" % log[-200:])
+ex('fire("PLAYER_ENTERING_WORLD"); tick(0.1)')
+check(ev('NS.roleSeen == nil'), "…afresh in the next place")
 
 errs = errors(ev)
 check(len(errs) == 0, "no Lua errors " + (str(errs[0])[:400] if errs else ""))

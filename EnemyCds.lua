@@ -278,6 +278,7 @@ local function FromGUID(guid)
     if type(realm) == "string" and realm ~= "" and not name:find(" ") then return name .. "-" .. realm, name .. " " .. realm, cls end
     return (name:gsub("%s+", "-")), name, cls
 end
+ns.PlayerOfGuid = FromGUID   -- (a kill's GUID: who, when they were never on a nameplate)
 -- one effect on you: its cooldown started then – whose: named (an interrupt), else the one of that class in sight
 function C.FromLoss(id, start, interrupt, guid)
     local name = SpellName(id)

@@ -70,9 +70,13 @@ check(not shown(), "out in the world: no list")
 
 # Warsong Gulch: 10 of them, from the scoreboard
 ex('INST = { "Warsong Gulch", "pvp", 0, "", 10, 0, false, 489 }; INSIDE = "pvp"; fire("PLAYER_ENTERING_WORLD"); tick(0.5)')
-check(shown() and ev('WatchXBGEnemies.count:GetText()') == "Waiting for the scoreboard", "in Warsong Gulch: the list, waiting for the scoreboard (%s)" % ev('WatchXBGEnemies.count:GetText()'))
+check(shown() and ev('WatchXBGEnemies.wait:IsShown() and WatchXBGEnemies.wait:GetText()') == "Waiting for the scoreboard", "in Warsong Gulch: the list, waiting for the scoreboard (%s)" % ev('WatchXBGEnemies.wait:GetText()'))
+# (on a line of its own under the title, not at the title's end: there it ran over the team's name, seen in game)
+check(ev('WatchXBGEnemies.count:GetText()') == "" and ev('select(5, WatchXBGEnemies.wait:GetPoint(1))') <= -ev('NS.BGE.TOP'),
+      "…under the title, not over the team's name at its end (%s)" % ev('select(5, WatchXBGEnemies.wait:GetPoint(1))'))
 scores(10)
 ex('fire("UPDATE_BATTLEFIELD_SCORE"); tick(0.5)')
+check(not ev('WatchXBGEnemies.wait:IsShown()'), "…gone once the scoreboard has come")
 n = ev('(function() local n = 0 for _, r in ipairs(NS.BGE.rows) do if r:IsShown() then n = n + 1 end end return n end)()')
 check(n == 10, "10 enemies on the scoreboard: 10 rows, your own team not in it (%d)" % n)
 h10 = ev('WatchXBGEnemies:GetHeight()')

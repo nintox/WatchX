@@ -1372,6 +1372,7 @@ end
 ns.score.f:SetScript("OnEvent", function(_, event)
     if event == "PLAYER_ENTERING_WORLD" then   -- (a new place: new players)
         ns.score.names, ns.score.firsts, ns.score.at, ns.score.rows = {}, {}, 0, {}
+        ns.roleSeen = nil   -- (what the game lets WatchX read of enemies' buffs: afresh in each place)
         ns.plateOnly = nil   -- (the ones only seen on a nameplate, their cooldowns: else kept, and looked through, all session)
         ns.Safe("scoreboard", ns.score.Watch)
         return
@@ -1394,6 +1395,8 @@ local function NoteNearby(unit)
     end
     if not e then
         e = { key = key, name = display, first = first, firstSeen = now }
+        local kind = IsInInstance and select(2, IsInInstance())
+        if kind == "pvp" or kind == "arena" then e.bg = true end
         ns.nearby[key] = e
         isNew = true
         ns.cardSeen.enemies = ns.cardSeen.enemies + 1
@@ -1433,7 +1436,7 @@ local function NoteNearby(unit)
             Log("card wanted", display)
             if ns.MyLog then ns.Safe("me", ns.MyLog, "card-wanted", key) end
             ns.Safe("WANTED card", ns.OnWantedSeen, e, w)
-        elseif ns.OnNewEnemy then
+        elseif ns.OnNewEnemy and ns.NearbyZoneMode() ~= "hide" then   -- (not 40 times in a battleground)
             ns.Safe("enemy card", ns.OnNewEnemy, e)
         end
         if ns.ShareSpot then   -- your party / guild, when ticked
@@ -1596,19 +1599,34 @@ end
 -- killing blow – a big KILLING BLOW on the screen and your own count (yours only: not shared).
 function ns.OnPlayerKill(targetGuid, attackerGuid)
     targetGuid = Plain(targetGuid)
-    local key = type(targetGuid) == "string" and ns.playerGuids[targetGuid]
+    if type(targetGuid) ~= "string" then return end
+    local key = ns.playerGuids[targetGuid]
+    local display, cls
+    if not key and targetGuid:find("^Player%-") and ns.PlayerOfGuid then   -- (never seen on a plate: the game names them)
+        key, display, cls = ns.PlayerOfGuid(targetGuid)
+    end
     if not key then return end
-    local r = ns.EnemyRecord(key)
+    local mine = Plain(attackerGuid) ~= nil and Plain(attackerGuid) == Plain(UnitGUID("player"))
+    local kind = IsInInstance and select(2, IsInInstance())
+    local pvp = kind == "pvp" or kind == "arena"
+    if pvp and not mine then   -- (a battleground: your team's kills kept only of a KOS or WANTED one – else each game
+        -- would keep 20 more for good)
+        local r0 = db.enemies[key]
+        if not ((r0 and (r0.kos or r0.wanted)) or (ns.Wanted and ns.Wanted(key))) then return end
+    end
+    local r = ns.EnemyRecord(key, display)
+    if cls and not r.class and ns.score and ns.score.Token then r.class = ns.score.Token(cls) end
     r.kills = (r.kills or 0) + 1
     r.lastKill = time()
-    local mine = Plain(attackerGuid) ~= nil and Plain(attackerGuid) == Plain(UnitGUID("player"))
     if mine then
         r.kbs = (r.kbs or 0) + 1
         db.killingBlows = (tonumber(db.killingBlows) or 0) + 1
     end
     Log("kill", r.name, mine and "(your killing blow)" or "")
-    Print((mine and ("You got the |cffffd100killing blow|r on " .. r.name) or ("You or your group killed " .. r.name))
-        .. " |cffaaaaaa(" .. (r.kills == 1 and "the first kill" or (r.kills .. " kills so far")) .. ")|r.")
+    if mine or not pvp then   -- (a battleground: your own only in chat, not each of your team's)
+        Print((mine and ("You got the |cffffd100killing blow|r on " .. r.name) or ("You or your group killed " .. r.name))
+            .. " |cffaaaaaa(" .. (r.kills == 1 and "the first kill" or (r.kills .. " kills so far")) .. ")|r.")
+    end
     if mine and ns.ShowKillingBlow then ns.Safe("killing blow", ns.ShowKillingBlow, key) end
     if mine and ns.MyLog then ns.Safe("me", ns.MyLog, "kb", key) end
     if ns.NoteWhere then ns.Safe("where", ns.NoteWhere, key, "kill") end
@@ -1762,8 +1780,10 @@ end
 -- Newest first; old ones are dropped.
 function ns.NearbyList()
     local list, now = {}, time()
+    local kind = IsInInstance and select(2, IsInInstance())
+    local out = kind ~= "pvp" and kind ~= "arena"   -- (out of the battleground: its players off the list)
     for key, e in pairs(ns.nearby) do
-        if now - (e.last or 0) > NearbyKeep() or (e.example and now >= e.example) then ns.nearby[key] = nil
+        if now - (e.last or 0) > NearbyKeep() or (e.example and now >= e.example) or (e.bg and out) then ns.nearby[key] = nil
         else list[#list + 1] = e end
     end
     table.sort(list, function(a, b) if a.last ~= b.last then return (a.last or 0) > (b.last or 0) end return a.key < b.key end)
@@ -1782,13 +1802,13 @@ function ns.NearbyZoneMode()
     return "fade"
 end
 
--- Where Nearby works: the open world; battlegrounds and arenas only when "Hide in battlegrounds" is unticked.
+-- Where enemies are noted (their KOS and WANTED cards, stealth, your kills): the open world, battlegrounds and arenas.
+-- "Hide in battlegrounds" hides the list there (ns.NearbyZoneMode), not its warnings.
 function ns.NearbyHere()
     if not (IsInInstance) then return true end
     local inside, kind = IsInInstance()
     if not inside then return true end
-    if kind == "pvp" or kind == "arena" then return db.nearbyNoBG == false end
-    return false   -- dungeons and raids: no enemy players there anyway
+    return kind == "pvp" or kind == "arena"   -- (dungeons and raids: no enemy players there anyway)
 end
 
 -- Forever hides an enemy's spell in a fight (and maybe out of one). Then a stealth is told the other way: an instant
@@ -2108,9 +2128,34 @@ ns.ROLE_SELF = { [33891] = "healer", [31834] = "healer", [33151] = "healer", [53
     [15473] = "dps", [24858] = "dps", [16166] = "dps", [417141] = "dps", [20925] = "dps" }   -- Shadowform, Moonkin Form, Elemental Mastery, Berserk, Holy Shield
 ns.ROLE_GIVEN = { 15359, 16237, 29203 }   -- Inspiration, Ancestral Fortitude, Healing Way: on the one healed
 ns.ROLE_PARTY = { [34123] = true }        -- (the Tree of Life the druid's party gets: not the form, so not theirs)
+-- What the game let WatchX read of enemies' buffs here (/wx plates check; the log once each way, and which healer
+-- buffs the game never hides): in a battleground it can hide them all, the healer + then waits for the scoreboard
+function ns.RoleSeen(hidden)
+    local s = ns.roleSeen
+    if not s then s = { open = 0, hidden = 0 }; ns.roleSeen = s end
+    local k = hidden and "hidden" or "open"
+    local kind = IsInInstance and select(2, IsInInstance())
+    if s[k] == 0 and (kind == "pvp" or kind == "arena") then
+        local never = {}
+        local S = C_Secrets
+        if S and type(S.GetSpellAuraSecrecy) == "function" then
+            local ids = {}
+            for id in pairs(ns.ROLE_SELF) do ids[#ids + 1] = id end
+            for _, id in ipairs(ns.ROLE_GIVEN) do ids[#ids + 1] = id end
+            table.sort(ids)
+            for _, id in ipairs(ids) do
+                local ok, v = pcall(S.GetSpellAuraSecrecy, id)
+                if ok and Plain(v) == 0 then never[#never + 1] = tostring(SpellName(id) or id) end
+            end
+        end
+        Log("roles", "enemy buffs " .. k .. " here", "never hidden: " .. (#never > 0 and table.concat(never, ", ") or "none"))
+    end
+    s[k] = s[k] + 1
+end
 function ns.RolesFromAuras(unit, info)
     if type(info) ~= "table" or not db or db.plateHealer == false then return end
     local added = Plain(info.addedAuras)
+    if added == nil and info.addedAuras ~= nil then ns.RoleSeen(true) return end   -- (the lot hidden)
     if type(added) ~= "table" or #added == 0 then return end
     local R = ns.roleAuras
     if not R then
@@ -2120,6 +2165,7 @@ function ns.RolesFromAuras(unit, info)
         ns.roleAuras = R
     end
     for _, a in ipairs(added) do
+        if type(a) == "table" then ns.RoleSeen(a.spellId ~= nil and Plain(a.spellId) == nil) end
         if type(a) == "table" and Plain(a.isHelpful) ~= false then
             local name, id = Plain(a.name), Plain(a.spellId)
             local r = type(name) == "string" and R[name]
@@ -6227,8 +6273,10 @@ local function OnDeathLine(text)
 end
 
 local function ScanNameplates()
-    -- (each second: nothing watched and no Enemies list here – a battleground's – nothing to look for on 40 plates)
-    if not (C_NamePlate and C_NamePlate.GetNamePlates) or not (ns.IsWatchingAnything() or (db.nearby and ns.NearbyHere())) then return end
+    -- (each second: nothing watched and no Enemies list shown here – a battleground's – nothing to look for on 40
+    -- plates: there each one is noted as its plate comes, for the warnings)
+    if not (C_NamePlate and C_NamePlate.GetNamePlates) or not (ns.IsWatchingAnything()
+        or (db.nearby and ns.NearbyHere() and ns.NearbyZoneMode() ~= "hide")) then return end
     local ok, plates = pcall(C_NamePlate.GetNamePlates)
     if not ok or not plates then return end
     for _, plate in ipairs(plates) do

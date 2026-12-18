@@ -118,9 +118,10 @@ function E.CarrierKey()
     local B = ns.BG
     if not (B and B.Kind and B.Kind() == "wsg") then return nil end
     local u = B.Carriers and B.Carriers().harm
-    if u then return (ns.PlayerKey(u)) end
+    if u then return (ns.PlayerKey(u)), "slot" end
     local s = B.st and B.st[B.Mine()]
-    return s and s.s == "carried" and s.who and (s.who:gsub("%s+", "-")) or nil
+    if s and s.s == "carried" and s.who then return (s.who:gsub("%s+", "-")), "message" end
+    return nil, s and s.s or "unknown"
 end
 
 -- ---------------------------------------------------------------- reading what the game shows
@@ -355,6 +356,13 @@ function E.Build()
     f.count:SetPoint("TOPRIGHT", f, "TOPRIGHT", -8, -6)
     local A = ns.C and ns.C.accent or { 1, 0.82, 0 }
     f.count:SetTextColor(A[1], A[2], A[3])
+    -- (no one yet: a line of its own under the title, not at the title's end – too long there, over the team's name)
+    f.wait = Text(f, "GameFontHighlightSmall")
+    f.wait:SetPoint("TOPLEFT", f, "TOPLEFT", 8, -(E.TOP + 3))
+    f.wait:SetPoint("RIGHT", f, "RIGHT", -8, 0)
+    f.wait:SetTextColor(0.6, 0.6, 0.6)
+    f.wait:SetText("Waiting for the scoreboard")
+    f.wait:Hide()
     f:RegisterForDrag("LeftButton")
     if ns.MoveHover then ns.MoveHover(f) end
     f:SetScript("OnDragStart", function(self) if ns.IsMoving() and not self.onBar then self.dragging = true; self:StartMoving() end end)
@@ -479,7 +487,9 @@ end
 function E.Paint(now)
     local f = E.fr
     if not (f and f:IsShown()) then return end
-    E.carrier = E.CarrierKey()
+    local c, how = E.CarrierKey()
+    if c ~= E.carrier and ns.Log then ns.Log("bg", "enemy flag carrier", tostring(c), how) end   -- (/wx log: where it came from)
+    E.carrier = c
     local list, alive = E.Shown(), 0
     E.pass = (E.pass or 0) + 1   -- (each row painted once a look round)
     for i, e in ipairs(list) do
@@ -492,7 +502,8 @@ function E.Paint(now)
     end
     local fac = ns.BG and ns.BG.Theirs and ns.BG.Theirs() or "Horde"
     if f.titleT ~= fac then f.titleT = fac; f.title:SetText(fac) end
-    f.count:SetText(#list > 0 and (alive .. "/" .. #list) or "Waiting for the scoreboard")
+    f.count:SetText(#list > 0 and (alive .. "/" .. #list) or "")
+    f.wait:SetShown(#list == 0)
 end
 local ticker
 local function Ticker(on)

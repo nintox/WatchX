@@ -6260,7 +6260,7 @@ function ns.BuildNearbySettings()
         function() return db().nearbyHideDungeon == true end, function(v) db().nearbyHideDungeon = v end)
     check("Hide in raids", "Otherwise the list is shown faded there",
         function() return db().nearbyHideRaid == true end, function(v) db().nearbyHideRaid = v end)
-    check("Hide in battlegrounds", "Arenas too. Turn it off to use the list and its warnings there",
+    check("Hide in battlegrounds", "Arenas too, the KOS and stealth warnings still come",
         function() return db().nearbyNoBG ~= false end, function(v) db().nearbyNoBG = v end)
 
     heading("WARNINGS")
@@ -12382,6 +12382,12 @@ function ns.PlateCheck(unit)
         local _, kind = IsInInstance()
         if Readable(kind) == "pvp" then
             out[#out + 1] = "The game hides who heals on the scoreboard until the battleground ends, so until then a healer is known by a buff only healers have."
+            local seen = ns.roleSeen or {}
+            if (seen.hidden or 0) > 0 and (seen.open or 0) == 0 then
+                out[#out + 1] = "Here the game has hidden all " .. seen.hidden .. " enemy buffs WatchX has seen, so a healer is only known from earlier games or when this one ends."
+            elseif (seen.open or 0) > 0 then
+                out[#out + 1] = "Here the game has let WatchX read " .. seen.open .. " enemy buffs and hidden " .. (seen.hidden or 0) .. "."
+            end
         end
     end
     ns.Print(table.concat(out, " "))

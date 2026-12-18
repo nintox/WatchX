@@ -28,7 +28,7 @@ Type `/wx` to open it.
   right-click one to change it, and choose how many in its settings. Its background can be see-through, and the whole
   list fades when no enemy has been near for a while.
 - **Warning cards**. A card and a sound when a KOS or WANTED player shows up, when an enemy near you stealths, or when
-  a rogue saps you.
+  a rogue saps you. They come in battlegrounds too, with the Enemies list hidden there.
 - **Nameplate icons**. Class, healer and KOS icons, potions, stances, the cooldowns they've used and buffs like
   Blessing of Freedom or Ice Block. Drag each group where you want it on a drawn nameplate. In a battleground the
   class comes from the scoreboard when the game hides it, and healers from buffs only healers give, like Riptide
@@ -57,7 +57,7 @@ Type `/wx` to open it.
 - **Combat text**. Hits, heals, loot, XP, reputation and honour with icons, over the mob or in a lane of your own,
   and your area spells on every mob they hit. Or the game's own numbers over the mob, with WatchX's spell icon by each
   (`/wx flow`).
-- **Killing blow**. Big on screen when the kill is yours.
+- **Killing blow**. Big on screen when the kill is yours, in battlegrounds too.
 - **Resurrection timer**. In a battleground, a small icon counts down to your spirit healer's next wave. A small red
   number counts down to the enemies' wave, learnt from seeing them die and come back (grey with your own wave
   until then).

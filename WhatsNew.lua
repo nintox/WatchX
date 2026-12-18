@@ -10,7 +10,9 @@ local db = function() return ns.db end
 
 local NEWS = {   -- newest first
     { v = "2.52.23", items = {
-        { "Fixes", "Class procs no longer give an error in battlegrounds. The game sometimes locks the name or time left that it writes on a proc icon, and WatchX now leaves those alone and dresses the rest of the icon as before.",
+        { "Warnings in battlegrounds", "With the Enemies list hidden in battlegrounds, WatchX stopped watching enemies there at all, so KOS and WANTED cards, stealth warnings and your killing blows never came. Now only the list hides. The warnings and the big KILLING BLOW come as in the world, with no card or sound for each new enemy and no chat line for each of your team's kills. A killing blow on someone you never saw on a nameplate counts too.",
+          "Interface\\Icons\\Ability_Stealth", function() if ns.OpenWindow then ns.OpenWindow("enemies") end end },
+        { "Fixes", "Class procs no longer give an error in battlegrounds. The game sometimes locks the name or time left that it writes on a proc icon, and WatchX now leaves those alone and dresses the rest of the icon as before. The players from a battleground are no longer left in your Enemies list when you come out. Waiting for the scoreboard in the enemy team list now has a line of its own under the title, not over the team's name.",
           "Interface\\Icons\\INV_Misc_Gear_01" },
     } },
     { v = "2.52.22", items = {
