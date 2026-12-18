@@ -9,6 +9,9 @@ local CloseX, FlatButton, IC_PATH, TH, Window = K.CloseX, K.Button, K.IC_PATH, K
 local db = function() return ns.db end
 
 local NEWS = {   -- newest first
+    { v = "2.52.25", items = {
+        { "Fixes", "With the whole game dark, the marks and Honor icons in a vendor's prices were greyed too. Now they keep their colours." },
+    } },
     { v = "2.52.24", items = {
         { "Who was in it, in the journal", "The journal now keeps who was with you. Point at a dungeon run to see your group, with anyone who joined later. Point at a battleground to see your team and the players you were up against, by the scoreboard.",
           "Interface\\Icons\\INV_Misc_Book_11", function() if ns.Journal and ns.Journal.Show then ns.Journal.Show("bgs") end end },

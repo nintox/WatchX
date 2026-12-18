@@ -220,6 +220,9 @@ function D.Why(t, parent)
     end
     if why then return why end
     if parent then
+        -- (a price's icon at a vendor – marks, Honor: its own name is only "Texture", its frame's says what it is)
+        local pn = parent.GetName and parent:GetName()
+        if type(pn) == "string" and not Secret(pn) and pn:find("CurrencyFrameItem%d+$") then return "a price's icon" end
         if parent.IsObjectType and parent:IsObjectType("StatusBar") and parent:GetStatusBarTexture() == t then return "a bar's fill" end
         if parent.GetCheckedTexture and parent:GetCheckedTexture() == t then return "checked" end
     end

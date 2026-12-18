@@ -440,6 +440,8 @@ check(n is not None and ev('NS.DarkGame.north:IsShown()') and len(tc) == 4 and a
       and ev('select(2, NS.DarkGame.north:GetDrawLayer())') == 3,
       "…its north arrow: the strip above the ring laid over it (%s)" % [round(x, 3) for x in tc])
 check(plain("NS.DarkGame.north") and ev('NS.DarkGame.Why(NS.DarkGame.north, MinimapBackdrop)') == "WatchX's own", "…in its own colour, WatchX's own (never greyed)")
+ex('local f = CreateFrame("Button", "MerchantItem3AltCurrencyFrameItem1", UIParent); PRICE_ICON = f:CreateTexture("MerchantItem3AltCurrencyFrameItem1Texture"); PRICE_ICON:SetTexture(133784)')
+check(ev('NS.DarkGame.Why(PRICE_ICON, PRICE_ICON:GetParent())') == "a price's icon", "a price's icon at a vendor (marks, Honor): keeps its colour (%s)" % ev('NS.DarkGame.Why(PRICE_ICON, PRICE_ICON:GetParent())'))
 ex('local g = GetCVar; GetCVar = function(k) if k == "rotateMinimap" then return "1" end return g(k) end; fire("CVAR_UPDATE", "rotateMinimap")')
 check(not ev('NS.DarkGame.north:IsShown()'), "a turning minimap: no arrow laid over (the ring turns)")
 ex('GetCVar = function(k) if k == "rotateMinimap" then return "0" end return nil end; fire("CVAR_UPDATE", "rotateMinimap")')
