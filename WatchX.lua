@@ -2070,6 +2070,45 @@ local function OnRoleCast(unit, spellID)
     if role then SetRole((PlayerKey(unit)), unit, role, name) end
 end
 
+-- A buff the game says came on a player (its news has names and numbers even in a fight, an enemy's too). In a
+-- battleground the scoreboard hides who heals until it ends, so this is how a healer is known there before that.
+-- The one who gave it, when the game says who: a healer for a buff only a healing talent gives (Riptide, Earth
+-- Shield, Power Infusion, Inspiration ...), not one for a damage talent's. A buff only its own caster ever has (a form,
+-- a healing talent's proc) says it of the one it's on, even when the game won't say who gave it.
+ns.ROLE_SELF = { [33891] = "healer", [31834] = "healer", [33151] = "healer", [53390] = "healer", [54149] = "healer",
+    [20216] = "healer", [31842] = "healer",   -- Tree of Life, Light's Grace, Surge of Light, Tidal Waves, Infusion of Light, Divine Favor, Divine Illumination
+    [15473] = "dps", [24858] = "dps", [16166] = "dps", [417141] = "dps", [20925] = "dps" }   -- Shadowform, Moonkin Form, Elemental Mastery, Berserk, Holy Shield
+ns.ROLE_GIVEN = { 15359, 16237, 29203 }   -- Inspiration, Ancestral Fortitude, Healing Way: on the one healed
+ns.ROLE_PARTY = { [34123] = true }        -- (the Tree of Life the druid's party gets: not the form, so not theirs)
+function ns.RolesFromAuras(unit, info)
+    if type(info) ~= "table" or not db or db.plateHealer == false then return end
+    local added = Plain(info.addedAuras)
+    if type(added) ~= "table" or #added == 0 then return end
+    local R = ns.roleAuras
+    if not R then
+        R = {}
+        for id, role in pairs(ns.ROLE_SELF) do local n = SpellName(id); if n then R[n] = { role, true } end end
+        for _, id in ipairs(ns.ROLE_GIVEN) do local n = SpellName(id); if n and not R[n] then R[n] = { "healer" } end end
+        ns.roleAuras = R
+    end
+    for _, a in ipairs(added) do
+        if type(a) == "table" and Plain(a.isHelpful) ~= false then
+            local name, id = Plain(a.name), Plain(a.spellId)
+            local r = type(name) == "string" and R[name]
+            local role, own = r and r[1], r and r[2]
+            if not r and type(id) == "number" then role, name = RoleOfSpell(id) end
+            if role and not ns.ROLE_PARTY[id or 0] then
+                local src = Plain(a.sourceUnit)
+                local who = own and unit or nil
+                if type(src) == "string" and (src == unit or KnownUnit(src)) then who = src end
+                if who and Plain(UnitIsPlayer(who)) == true and Plain(UnitIsUnit(who, "player")) ~= true then
+                    SetRole((PlayerKey(who)), who, role, name)
+                end
+            end
+        end
+    end
+end
+
 -- Potions and warrior stances on enemy players: seen from their casts (a potion is a spell when it's drunk, so is a
 -- stance change), and out of combat from a warrior's stance buff. Kept on the player's Nearby entry: e.potions =
 -- { [spell] = { label, spell, untilT, dur } } while they last, e.stance = "Battle" / "Defensive" / "Berserker".

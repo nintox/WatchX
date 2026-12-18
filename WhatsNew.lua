@@ -12,6 +12,8 @@ local NEWS = {   -- newest first
     { v = "2.52.22", items = {
         { "Hide the objective tracker", "A new switch hides the game's All Objectives list on the right of your screen, which the game keeps opening. It stays hidden when the game brings it back, and shows again in Edit Mode so you can still place it. In a fight it only goes see-through, and it's hidden properly after. Turn it on in Settings > XP boosts.",
           "Interface\\Icons\\INV_Misc_Book_08", function() if ns.OpenWindow then ns.OpenWindow("level") end end },
+        { "Healers in battlegrounds", "The game hides damage and healing on the scoreboard until a battleground ends, so the green + on healers came too late. Now WatchX also knows a healer by the buffs only healers give, like Riptide, Earth Shield, Inspiration or Tree of Life, and the game shows those even in a fight. The + comes on their nameplate and in the Enemies list as soon as one is seen. Healers from earlier games are remembered for 30 days.",
+          "Interface\\Icons\\Spell_Nature_HealingTouch" },
     } },
     { v = "2.52.21", items = {
         { "Fixes", "Center on a gear bar now puts your trinkets and racials in the middle together when they hang on each other, not only the bar you clicked. Clicked on the racials, the trinkets move with them.",

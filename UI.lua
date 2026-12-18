@@ -6525,9 +6525,9 @@ function ns.BuildNearbySettings()
         y = y - h
     end
     heading("HEALERS")
-    note("Friendly healers are found by inspecting their talents, enemy healers by a spell only a healing talent "
-        .. "gives, such as Riptide or Wild Growth.")
-    y = y - 22
+    note("Friendly healers are found by inspecting their talents, enemy healers by a buff or spell only a healing "
+        .. "talent gives, such as Riptide or Earth Shield, and by the scoreboard when a battleground ends.")
+    y = y - 34
     heading("COOLDOWNS")
     note("Shown until it's ready again. PvP spells use WatchX's own times, others the game's base cooldown, so "
         .. "talents aren't counted. You can set your own times on the Enemy cooldowns page.")
@@ -12375,7 +12375,13 @@ function ns.PlateCheck(unit)
     else out[#out + 1] = "The game hides their class, and the scoreboard hasn't told it yet." end
     local role, how = ns.Role(key, unit)
     if role == "healer" then out[#out + 1] = "WatchX knows them as a healer (" .. tostring(how) .. ")."
-    else out[#out + 1] = "WatchX doesn't know them as a healer yet." end
+    else
+        out[#out + 1] = "WatchX doesn't know them as a healer yet."
+        local _, kind = IsInInstance()
+        if Readable(kind) == "pvp" then
+            out[#out + 1] = "The game hides who heals on the scoreboard until the battleground ends, so until then a healer is known by a buff only healers have."
+        end
+    end
     ns.Print(table.concat(out, " "))
 end
 
@@ -12875,6 +12881,7 @@ local function OnPlateEvent(_, event, unit, info)
         local changed
         if not me and db().plateStance ~= false and ns.StanceFromAuras then _, changed = ns.StanceFromAuras(unit, info) end
         if (plate or unit == "target" or unit == "focus") and ns.TricksFromAuras then ns.TricksFromAuras(unit, info) end
+        if not me and ns.RolesFromAuras then ns.RolesFromAuras(unit, info) end   -- (who heals: a healer's buffs)
         if ns.DebuffsFromAuras then ns.DebuffsFromAuras(unit, info) end   -- (a Blind on you: whose, his cooldown)
         if changed and plate then UpdatePlate(unit) end
         return

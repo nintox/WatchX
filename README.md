@@ -31,7 +31,8 @@ Type `/wx` to open it.
   a rogue saps you.
 - **Nameplate icons**. Class, healer and KOS icons, potions, stances, the cooldowns they've used and buffs like
   Blessing of Freedom or Ice Block. Drag each group where you want it on a drawn nameplate. In a battleground the
-  class and who heals come from the scoreboard when the game hides them (`/wx plates check`).
+  class comes from the scoreboard when the game hides it, and healers from buffs only healers give, like Riptide
+  (`/wx plates check`).
 - **Enemy cooldowns**. A bar of what they've used, like Ice Block, Blind or Kick, until it's back.
   You pick which ones, their time with talents and how long they stay.
 - **Player cards**. Everything WatchX knows about a player.

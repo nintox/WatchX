@@ -114,7 +114,7 @@ check("Target an enemy player" in ev('SAID()'), "…no target: how to use it")
 
 check("plates check" in open(ROOT + "WatchX.lua", encoding="utf-8").read(), "in /wx commands")
 check("/wx plates check|r says what the game hides" in open(ROOT + "SetupGuide.lua", encoding="utf-8").read(), "the setup guide says so")
-check("come from the scoreboard when the game hides them" in open(ROOT + "README.md", encoding="utf-8").read(), "a README line")
+check("class comes from the scoreboard when the game hides it" in open(ROOT + "README.md", encoding="utf-8").read(), "a README line")
 news = open(ROOT + "WhatsNew.lua", encoding="utf-8").read().split('v = "2.52.15"')[0]
 check('v = "2.52.16"' in news and '"Nameplates in battlegrounds"' in news, "What's new under 2.52.16")
 check(tuple(int(x) for x in re.search(r"## Version: (\S+)", open(ROOT + "WatchX.toc", encoding="utf-8").read()).group(1).split(".")) >= (2, 52, 16), "the TOC says 2.52.16 or later")
