@@ -76,7 +76,7 @@ Type `/wx` to open it.
   your team in battleground chat, with one of the game's pings: a warning on you with an INC, the flag carrier with a
   flag call.
 - **Flag carriers**. In Warsong Gulch, each carrier's name and health, added right after the game's own flags at the
-  top. Click a name to target them (`/wx bg check` says why if they're missing).
+  top or under the minimap, wherever the game has them. Click a name to target them (`/wx bg check` says why if they're missing).
 - **Win timer**. In Arathi Basin, who wins and when at the pace the points come in, and the score it ends at.
   Shift-click it to tell your team, and it lights up at the times you pick (10 and 5 minutes left …). One
   setting makes all the battleground bars' background see-through, their buttons and text stay solid.

@@ -77,6 +77,29 @@ ex('NS.StopMove(); tick(0.3)')
 check("WatchXWSGFlags" not in open(ROOT + "UI.lua", encoding="utf-8").read(), "not in Unlock: no snap, no right-click menu")
 ex('SlashCmdList.WATCHX("bg check")')
 check("right after the game's flags at the top (2 lines found)" in said(), "/wx bg check says so (%s)" % said())
+# Forever has Warsong Gulch's flags in the game's frame under the minimap (seen in game: the names never came). The
+# lines there with the score on them ("1/3"): the names right after those, not by a timer at the top
+ex(r"""
+UIWidgetBelowMinimapContainerFrame = CreateFrame("Frame", "UIWidgetBelowMinimapContainerFrame", UIParent)
+local M = UIWidgetBelowMinimapContainerFrame
+local function line(parent, top, right, txt)
+  local c = CreateFrame("Frame", nil, parent); c.GetTop = function() return top end; c.GetBottom = function() return top - 25 end; c.GetRight = function() return right end
+  local t = c:CreateFontString(nil, "OVERLAY"); t:SetText(txt); c.GetRegions = function() return t end
+  return c
+end
+local m1, m2 = line(M, 1000, 1700, "1/3"), line(M, 972, 1702, "0/3")
+M.GetChildren = function() return m1, m2 end
+OLDKIDS = UIWidgetTopCenterContainerFrame.GetChildren
+local timer = line(UIWidgetTopCenterContainerFrame, 1060, 1000, "12:01")
+UIWidgetTopCenterContainerFrame.GetChildren = function() return timer end
+""")
+ex('tick(2.5)')
+check(pt() == "TOPLEFT BOTTOMLEFT 1706 1000", "the game's flags under the minimap: the names right after them (%s)" % pt())
+check(ev('NS.BG.flags.rows[1]:IsShown() and NS.BG.flags.rows[2]:IsShown()'), "…the rows there")
+ex('SlashCmdList.WATCHX("bg check")')
+check("right after the game's flags under the minimap (2 lines found)" in said(), "/wx bg check says so (%s)" % said())
+ex('UIWidgetBelowMinimapContainerFrame:Hide(); UIWidgetTopCenterContainerFrame.GetChildren = OLDKIDS; tick(2.5)')
+check(pt() == "TOPLEFT BOTTOMLEFT 969 1055", "back at the top when the game has them there (%s)" % pt())
 # the game's flags gone (left the game): nothing of ours either
 ex('UIWidgetTopCenterContainerFrame:Hide(); tick(2.5)')
 check(not ev('NS.BG.flags.rows[1]:IsShown()'), "the game's flags gone: the names gone too")

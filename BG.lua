@@ -621,22 +621,50 @@ function B.PaintFlags()
         end
     end
 end
--- the rows in the game's order (the Alliance's carrier on top), right after the game's flags at the top of the screen,
--- each on its line (out of a fight: the rows are secure buttons); the game's flags not there: the rows hidden
+-- the game's flags: the frame holding them and its lines (a team each), in the game's frame at the top in the middle
+-- or the one under the minimap (Forever has Warsong Gulch's there, seen in game: the names never came). The lines
+-- with the score on them ("1/3") are surely the flags'; none read: the top frame's lines, as before
+function B.FlagLines()
+    local function Lines(w, scored)
+        if type(w) ~= "table" or not (w.IsShown and w:IsShown()) then return nil end
+        local out = {}
+        for _, c in ipairs({ w:GetChildren() }) do   -- (its widgets: a line for each team)
+            if c.IsShown and c:IsShown() and c:GetTop() and c:GetBottom() and c:GetRight() then
+                local take = not scored
+                if scored and ns.BGE and ns.BGE.Walk then
+                    local fs = {}
+                    pcall(ns.BGE.Walk, c, fs, 5)
+                    for _, t in ipairs(fs) do
+                        local ok, txt = pcall(t.GetText, t)
+                        txt = ok and Plain(txt) or nil
+                        if type(txt) == "string" and txt:find("%d+%s*/%s*%d+") then take = true break end
+                    end
+                end
+                if take then out[#out + 1] = c end
+            end
+        end
+        return out
+    end
+    local T, M = UIWidgetTopCenterContainerFrame, UIWidgetBelowMinimapContainerFrame
+    for _, w in ipairs({ M, T }) do
+        local l = Lines(w, true)
+        if l and #l > 0 then return w, l end
+    end
+    local l = Lines(T, false)
+    if not l then return nil, {} end
+    if #l == 0 and T:GetTop() and T:GetRight() then l[1] = T end
+    return T, l
+end
+-- the rows in the game's order (the Alliance's carrier on top), right after the game's flags, each on its line (out of
+-- a fight: the rows are secure buttons); the game's flags not there: the rows hidden
 function B.PlaceFlags()
     local f = B.flags
     if not f or InCombatLockdown() then return end
     local top = B.Mine() == "Alliance" and 2 or 1   -- (rows[2] is your carrier: an Alliance one when you're one)
-    local w = UIWidgetTopCenterContainerFrame
-    local lines = {}
-    if B.Kind() == "wsg" and type(w) == "table" and w.IsShown and w:IsShown() then
-        for _, c in ipairs({ w:GetChildren() }) do   -- (its widgets: a line for each team)
-            if c.IsShown and c:IsShown() and c:GetTop() and c:GetBottom() and c:GetRight() then lines[#lines + 1] = c end
-        end
-        table.sort(lines, function(a, b) return a:GetTop() > b:GetTop() end)
-        if #lines == 0 and w:GetTop() and w:GetRight() then lines[1] = w end
-    end
-    B.lines = #lines
+    local w, lines = nil, {}
+    if B.Kind() == "wsg" then w, lines = B.FlagLines() end
+    table.sort(lines, function(a, b) return a:GetTop() > b:GetTop() end)
+    B.lines, B.flagFrame = #lines, w
     local by = #lines > 0
     if by then
         local ws, fs = w:GetEffectiveScale() or 1, f:GetEffectiveScale() or 1
@@ -660,13 +688,13 @@ function B.PlaceFlags()
 end
 -- /wx bg check: where the flag carriers sit and why
 function ns.BGCheck()
-    local w = UIWidgetTopCenterContainerFrame
-    local found = type(w) == "table" and w.IsShown and w:IsShown()
+    local found = B.FlagLines() ~= nil
     if B.Kind() == "di" then B.DICheck() return end
     if B.Kind() ~= "wsg" then
         ns.Print("The flag carriers only show in Warsong Gulch. Type /wx bg check there.")
     elseif B.byFlags then
-        ns.Print(("The flag carriers' names sit right after the game's flags at the top (%d lines found)."):format(B.lines or 0))
+        local where = (B.flagFrame ~= nil and B.flagFrame == UIWidgetBelowMinimapContainerFrame) and "under the minimap" or "at the top"
+        ns.Print(("The flag carriers' names sit right after the game's flags %s (%d lines found)."):format(where, B.lines or 0))
     elseif not found then
         ns.Print("The game's flags at the top weren't found, so there's nowhere to add the flag carriers' names.")
     else
