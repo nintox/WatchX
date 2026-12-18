@@ -2358,7 +2358,7 @@ do
         win.nav, win.line = nav, line
         nav:SetPoint("TOPLEFT", win, "TOPLEFT", 1, -51)
         nav:SetPoint("BOTTOMLEFT", win, "BOTTOMLEFT", 1, 1)
-        nav:SetWidth(196)
+        nav:SetWidth(212)
         local nb = ns.RoundBox(nav, 9)
         nb:Fill(C.bar[1], C.bar[2], C.bar[3], 1)
         local nsq = nav:CreateTexture(nil, "BACKGROUND", nil, 1)   -- (only its lower left corner round)
@@ -2378,22 +2378,29 @@ do
         for _, it in ipairs(NAV) do
             if it.group then nGroups = nGroups + 1 elseif not (it.only and not it.only()) then nPages = nPages + 1 end
         end
-        local GROUP = 21
+        local GROUP = 23
         local ROW = math.max(17, math.min(26, math.floor((669 - 16 - nGroups * GROUP) / math.max(1, nPages))))   -- (all fit)
         for _, it in ipairs(NAV) do
             if it.only and not it.only() then   -- (a page for another class: not in the list – the combo points, the portal seller)
             elseif it.group then
-                y = y - 6
+                if y < -8 then   -- (a thin line between groups)
+                    local sep = nav:CreateTexture(nil, "ARTWORK")
+                    sep:SetColorTexture(C.line[1], C.line[2], C.line[3], 1)
+                    sep:SetHeight(1)
+                    sep:SetPoint("TOPLEFT", nav, "TOPLEFT", 16, y - 4)
+                    sep:SetPoint("TOPRIGHT", nav, "TOPRIGHT", -16, y - 4)
+                end
+                y = y - 9
                 local h = nav:CreateFontString(nil, "OVERLAY")
                 ns.Font(h, "semibold", 10)
                 h.wxFont = true
                 h:SetPoint("TOPLEFT", nav, "TOPLEFT", 16, y)
                 h:SetText(it.group)
                 h:SetTextColor(C.dim[1], C.dim[2], C.dim[3])
-                y = y - (GROUP - 6)
+                y = y - (GROUP - 9)
             else
                 local b = CreateFrame("Button", nil, nav)
-                b:SetSize(180, ROW)
+                b:SetSize(196, ROW)
                 b:SetPoint("TOPLEFT", nav, "TOPLEFT", 8, y)
                 b.sel = ns.RoundBox(b, 6)
                 b.sel:Fill(C.accent[1], C.accent[2], C.accent[3], 0.13)
@@ -2403,11 +2410,14 @@ do
                 local hl = ns.RoundBox(b, 6, "HIGHLIGHT")
                 hl:Fill(1, 1, 1, 0.045)
                 b.icon = ns.Icon(b, ICON[it[1]] or "eye", 16, C.muted)
-                b.icon:SetPoint("LEFT", b, "LEFT", 9, 0)
+                b.icon:SetPoint("LEFT", b, "LEFT", 8, 0)   -- (in line with the group's name over it)
                 b.text = b:CreateFontString(nil, "OVERLAY")
                 b.text.wxFont = true
                 b.text:SetFontObject(ns.FontObj("GameFontHighlight"))
                 b.text:SetPoint("LEFT", b.icon, "RIGHT", 9, 0)
+                b.text:SetPoint("RIGHT", b, "RIGHT", -24, 0)   -- (never into the dot)
+                b.text:SetJustifyH("LEFT")
+                b.text:SetWordWrap(false)
                 b.text:SetText(it[2])
                 b.key = it[1]
                 if it.on then   -- (a part with a switch: on or off at a glance)
@@ -2441,7 +2451,7 @@ do
         local C = ns.C
         local box = CreateFrame("EditBox", nil, win.head or nav)   -- (in the top strip: a field with a magnifier)
         box:SetSize(236, 28)
-        box:SetPoint("TOPLEFT", win, "TOPLEFT", 214, -11)
+        box:SetPoint("TOPLEFT", win, "TOPLEFT", 230, -11)
         box:SetAutoFocus(false)
         box:SetMaxLetters(40)
         box:SetFontObject(ns.FontObj("GameFontHighlight"))
@@ -2778,6 +2788,8 @@ do
             local c = on and ns.C.accent or ns.C.muted
             b.icon:SetVertexColor(c[1], c[2], c[3], 1)
             ns.Font(b.text, on and "semibold" or "medium", 13)
+            local tw, room = tonumber(b.text:GetStringWidth()), tonumber(b.text:GetWidth())
+            if tw and room and room > 0 and tw > room then ns.Font(b.text, on and "semibold" or "medium", 12) end   -- (a size down: never cut short)
             local t = on and ns.C.text or { 0.765, 0.788, 0.816 }
             b.text:SetTextColor(t[1], t[2], t[3])
         end
