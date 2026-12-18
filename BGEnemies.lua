@@ -18,7 +18,7 @@ local E = {}
 ns.BGE = E
 local Plain = function(v) if ns.Plain then return ns.Plain(v) end return v end
 
-E.W, E.RH, E.GAP, E.TOP = 236, 20, 2, 20
+E.W, E.RH, E.GAP, E.TOP = 236, 17, 1, 22   -- (the Enemies list's look: its rows, its title's line)
 E.STALE = 6   -- (seconds without a look: the row dims)
 E.CIRCLES = "Interface\\TargetingFrame\\UI-Classes-Circles"
 E.BAR = "Interface\\TargetingFrame\\UI-StatusBar"
@@ -224,7 +224,10 @@ local function Text(parent, obj, justify)
     fs:SetShadowColor(0, 0, 0, 1)
     return fs
 end
-local function Title() return "|cffffd100Enemy team|r · drag to move · wheel: size (" .. K.Pct(E.fr:GetScale()) .. ")" end
+local function Title()
+    if E.fr.onBar then return "|cffffd100Enemy team|r · on the PvP planner bar, move that" end
+    return "|cffffd100Enemy team|r · drag to move · wheel: size (" .. K.Pct(E.fr:GetScale()) .. ")"
+end
 function E.Icon(tex, class)
     local c = class and ((CLASS_ICON_TCOORDS and CLASS_ICON_TCOORDS[class]) or (ns.CLASS_COORDS and ns.CLASS_COORDS[class]))
     if c then
@@ -254,8 +257,9 @@ end
 function E.NewRow(i)
     local f = E.fr
     local r = CreateFrame("Button", nil, f, "SecureActionButtonTemplate")
-    r:SetSize(E.W - 8, E.RH)
+    r:SetHeight(E.RH)   -- (as wide as the list: its own width, or the PvP planner bar's under it)
     r:SetPoint("TOPLEFT", f, "TOPLEFT", 4, -E.TOP - (i - 1) * (E.RH + E.GAP))
+    r:SetPoint("TOPRIGHT", f, "TOPRIGHT", -4, -E.TOP - (i - 1) * (E.RH + E.GAP))
     r:RegisterForClicks("AnyUp")
     r:SetAttribute("useOnKeyDown", false)
     r:SetAttribute("type1", "macro")
@@ -266,25 +270,27 @@ function E.NewRow(i)
     r.sel:SetPoint("BOTTOMRIGHT", r, "BOTTOMRIGHT", 1, -1)
     r.sel:SetColorTexture(1, 0.82, 0, 0.95)
     r.sel:Hide()
+    -- (the Enemies list's look: the row in their class colour – here the coloured part is their health, the rest
+    -- the same colour darker – their class icon on it, the name in white)
     r.bg = r:CreateTexture(nil, "BORDER")
     r.bg:SetAllPoints()
-    r.bg:SetColorTexture(0.05, 0.05, 0.06, 0.85)
+    r.bg:SetColorTexture(0.05, 0.05, 0.06, 0.9)
     local hl = r:CreateTexture(nil, "HIGHLIGHT")
     hl:SetAllPoints()
-    hl:SetColorTexture(1, 1, 1, 0.08)
-    r.icon = r:CreateTexture(nil, "ARTWORK")
-    r.icon:SetSize(E.RH - 2, E.RH - 2)
-    r.icon:SetPoint("LEFT", r, "LEFT", 1, 0)
-    local x, right = E.RH + 1, 22   -- (the bars: from the icon to the count on the right)
+    hl:SetColorTexture(1, 1, 1, 0.12)
+    local right = 22   -- (the bars: to the count on the right)
     r.hp = CreateFrame("StatusBar", nil, r)
-    r.hp:SetPoint("TOPLEFT", r, "TOPLEFT", x, -1)
-    r.hp:SetPoint("BOTTOMRIGHT", r, "BOTTOMRIGHT", -right, 5)
-    r.hp:SetStatusBarTexture(E.BAR)
+    r.hp:SetPoint("TOPLEFT", r, "TOPLEFT", 0, 0)
+    r.hp:SetPoint("BOTTOMRIGHT", r, "BOTTOMRIGHT", -right, 2)
+    r.hp:SetStatusBarTexture("Interface\\Buttons\\WHITE8X8")
     r.hp:SetMinMaxValues(0, 1)
     r.hp:SetValue(1)
-    r.mp = CreateFrame("StatusBar", nil, r)
-    r.mp:SetPoint("TOPLEFT", r.hp, "BOTTOMLEFT", 0, -1)
-    r.mp:SetPoint("BOTTOMRIGHT", r, "BOTTOMRIGHT", -right, 1)
+    r.icon = r.hp:CreateTexture(nil, "OVERLAY")
+    r.icon:SetSize(E.RH - 5, E.RH - 5)
+    r.icon:SetPoint("LEFT", r, "LEFT", 4, 1)
+    r.mp = CreateFrame("StatusBar", nil, r)   -- (their power: a thin line under it)
+    r.mp:SetPoint("TOPLEFT", r.hp, "BOTTOMLEFT", 0, 0)
+    r.mp:SetPoint("BOTTOMRIGHT", r, "BOTTOMRIGHT", -right, 0)
     r.mp:SetStatusBarTexture(E.BAR)
     r.mp:SetMinMaxValues(0, 1)
     r.mp:SetValue(0)
@@ -314,8 +320,8 @@ function E.NewRow(i)
     bar(12, 6, 0, 0, 0, "ARTWORK"); bar(6, 12, 0, 0, 0, "ARTWORK")
     bar(10, 3, 0.2, 1, 0.3, "OVERLAY"); bar(3, 10, 0.2, 1, 0.3, "OVERLAY")
     r.heal:Hide()
-    r.name = Text(over, "GameFontHighlightSmall")
-    r.name:SetPoint("LEFT", over, "LEFT", 4, 0)
+    r.name = Text(over, "GameFontHighlight")
+    r.name:SetPoint("LEFT", over, "LEFT", E.RH, 0)
     r.name:SetPoint("RIGHT", over, "RIGHT", -44, 0)   -- (further left with a mark: E.PaintRow)
     -- how many of your team have them targeted: a number on red, on the right
     r.tbox = r:CreateTexture(nil, "ARTWORK")
@@ -342,13 +348,16 @@ function E.Build()
     f.wxName = "Enemy team"
     K.Flat(f)
     E.Alpha()
-    f.title = Text(f, "GameFontNormalSmall")
-    f.title:SetPoint("TOPLEFT", f, "TOPLEFT", 7, -5)
-    f.count = Text(f, "GameFontHighlightSmall", "RIGHT")
-    f.count:SetPoint("TOPRIGHT", f, "TOPRIGHT", -7, -5)
+    -- (the Enemies list's title line: its font, gold, the count at the end in the accent colour)
+    f.title = Text(f, "GameFontNormal")
+    f.title:SetPoint("TOPLEFT", f, "TOPLEFT", 8, -6)
+    f.count = Text(f, "GameFontNormal", "RIGHT")
+    f.count:SetPoint("TOPRIGHT", f, "TOPRIGHT", -8, -6)
+    local A = ns.C and ns.C.accent or { 1, 0.82, 0 }
+    f.count:SetTextColor(A[1], A[2], A[3])
     f:RegisterForDrag("LeftButton")
     if ns.MoveHover then ns.MoveHover(f) end
-    f:SetScript("OnDragStart", function(self) if ns.IsMoving() then self.dragging = true; self:StartMoving() end end)
+    f:SetScript("OnDragStart", function(self) if ns.IsMoving() and not self.onBar then self.dragging = true; self:StartMoving() end end)
     f:SetScript("OnDragStop", function(self)
         if not self.dragging then return end
         self.dragging = nil
@@ -357,7 +366,7 @@ function E.Build()
         K.SavePoint(self, "bgEnemiesPoint")
     end)
     f:SetScript("OnMouseWheel", function(self, delta)
-        if not ns.IsMoving() then return end
+        if not ns.IsMoving() or self.onBar then return end   -- (on the planner bar: its size)
         K.Rescale(self, "bgEnemiesScale", delta)
         K.SavePoint(self, "bgEnemiesPoint")
         if E.label then E.label:Set(self, Title()) end
@@ -419,7 +428,8 @@ function E.PaintRow(r, now)
     if r.cls ~= (e.class or "") then
         r.cls = e.class or ""
         local cr, cg, cb = K.ClassColor(e.class)
-        r.hp:SetStatusBarColor(cr, cg, cb)
+        r.hp:SetStatusBarColor(cr * 0.6, cg * 0.6, cb * 0.6, 0.9)   -- (the Enemies list's rows' colour)
+        r.bg:SetColorTexture(cr * 0.2, cg * 0.2, cb * 0.2, 0.9)
         E.Icon(r.icon, e.class)
     end
     if r.nameT ~= e.name then r.nameT = e.name; r.name:SetText(e.name) end
@@ -481,9 +491,7 @@ function E.Paint(now)
         if r.wxPass ~= E.pass and r.e and r.e.row == r and r:IsShown() then E.PaintRow(r, now) end
     end
     local fac = ns.BG and ns.BG.Theirs and ns.BG.Theirs() or "Horde"
-    local c = ns.BG and ns.BG.FACTION_RGB and ns.BG.FACTION_RGB[fac] or { 1, 0.3, 0.3 }
-    f.title:SetText(fac)
-    f.title:SetTextColor(c[1], c[2], c[3])
+    if f.titleT ~= fac then f.titleT = fac; f.title:SetText(fac) end
     f.count:SetText(#list > 0 and (alive .. "/" .. #list) or "Waiting for the scoreboard")
 end
 local ticker
@@ -507,6 +515,7 @@ function E.Tick()
         E.asked, E.askedN = now, #E.list
         pcall(RequestBattlefieldScoreData)
     end
+    if E.fr and (E.OnBar() or false) ~= (E.fr.onBar or false) then E.Place() end   -- (the Enemies list hid, the bar came)
     E.Paint(now)
 end
 function E.Refresh()
@@ -520,7 +529,44 @@ function E.Refresh()
         if want then E.Layout(); E.fr:Show() else E.fr:Hide() end
     end
     Ticker(want and inBG)
+    if want and (E.OnBar() or false) ~= (E.fr.onBar or false) then E.Place() end
     if want then E.Paint(GetTime()) end
+end
+-- Under the PvP planner bar (Settings > Battlegrounds, off unless ticked): where the Enemies list is hidden in a
+-- battleground, the enemy team hangs 1 px under the planner bar, as wide and as big as it. Measured and put at that
+-- spot, not hung on it (its rows are the game's guarded buttons: a bar they hung on would be blocked in a fight), so
+-- only out of a fight; the bar moved (Unlock bars), it follows.
+function E.OnBar()
+    local bar = _G.WatchXPlanBar
+    if not (db() and db().bgEnemiesOnBar == true and bar and bar:IsShown()) then return false end
+    local nb = _G.WatchXNearby
+    return not (nb and nb:IsShown())
+end
+function E.Place()
+    local f = E.fr
+    if not f or f.dragging or InCombatLockdown() then return end
+    if E.OnBar() then
+        local bar = _G.WatchXPlanBar
+        local l, b, bes = bar:GetLeft(), bar:GetBottom(), bar:GetEffectiveScale()
+        if not (l and b and bes) then return end
+        local sc = bar:GetScale() or 1
+        if f:GetScale() ~= sc then f:SetScale(sc) end
+        local fes = f:GetEffectiveScale() or 1
+        f:ClearAllPoints()
+        f:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", l * bes / fes, b * bes / fes - 1)
+        f:SetWidth(bar:GetWidth() or E.W)
+        f.onBar = true
+    elseif f.onBar then   -- (back to its own spot and size)
+        f.onBar = nil
+        f:SetScale(K.ClampScale(db().bgEnemiesScale))
+        f:SetWidth(E.W)
+        K.LoadPoint(f, "bgEnemiesPoint", { "TOPRIGHT", "TOPRIGHT", -340, -170 })
+    end
+    if E.label and E.moving then E.label:Set(f, Title()) end
+end
+function E.SetOnBar(v)
+    db().bgEnemiesOnBar = v
+    ns.Safe("battleground enemies", E.Place)
 end
 function E.Test()
     if InCombatLockdown() then return end

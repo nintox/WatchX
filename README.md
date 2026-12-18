@@ -65,7 +65,8 @@ Type `/wx` to open it.
   left to enter, and goes with the invite (`/wx queue`). Under it, who in your guild popped with you: groups in the same game get their invite in the
   same second (`/wx queue check`).
 - **Enemy team**. In a battleground, everyone on the other team with class colours, health, healers, the flag carrier
-  and how many of your team target each one. Click a name to target them. The scoreboard shows names in class colour.
+  and how many of your team target each one, in the Enemies list's look. Click a name to target them. Where the Enemies
+  list is hidden in battlegrounds, it can hang under the PvP planner bar. The scoreboard shows names in class colour.
 - **Battleground call-outs**. In Arathi Basin a row for each base with 1, 2-3, BIG and SAFE in the colour of how bad it
   is, each base shown by its icon from the map in the colour of who holds it. In Darkspear Islands the same for its
   four bases, and a row for the flag in the middle. In Warsong Gulch, where the enemy flag carrier is. All three share

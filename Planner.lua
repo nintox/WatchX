@@ -1370,6 +1370,7 @@ function P.PlaceBar()
         bar:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", l * es / bes, t * es / bes + 1)
         bar:SetWidth(nb:GetWidth() or 206)
         bar.onList = true
+        P.Follow()
     elseif bar.onList then   -- (back to its own spot and size, not faded with the list)
         bar.onList = nil
         bar.followA = nil
@@ -1377,9 +1378,12 @@ function P.PlaceBar()
         bar:SetScale(ns.Kit.ClampScale(db().planBarScale))
         bar:SetWidth(206)
         ns.Kit.LoadPoint(bar, "planBarPoint", { "TOP", "CENTER", 0, 380 })
+        P.Follow()
     end
 end
 ns.PlacePlanBar = P.PlaceBar
+-- the battleground's enemy team when it hangs under the bar (Settings > Battlegrounds): put where the bar is now
+function P.Follow() if ns.BGE and ns.BGE.fr and ns.BGE.Place then ns.Safe("battleground enemies", ns.BGE.Place) end end
 ns.SetPlanBarOnList = function(on) P.SetOnList(on) end
 -- the room it takes over the list when the list hangs under the mini bar (the list goes down by it)
 function ns.PlanBarSlot()
@@ -1473,6 +1477,7 @@ local function BuildBar()
         end
         if ns.Snap then ns.Snap(self) end   -- (lined up with the others, or the grid)
         K.SavePoint(self, "planBarPoint")
+        P.Follow()
     end)
     bar:SetScript("OnMouseWheel", function(self, delta)
         if not (ns.IsMoving and ns.IsMoving()) or self.onList then return end   -- (on the list: the list's size)
@@ -1491,6 +1496,7 @@ local function PaintBar()
         if bar and bar:IsShown() then
             bar:Hide()
             if db().planBarOnList == true and ns.AttachNearby then ns.AttachNearby() end   -- (its room on the list given back)
+            P.Follow()
         end
         return
     end

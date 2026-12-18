@@ -6908,6 +6908,8 @@ function ns.BuildNearbySettings()
     heading("THE ENEMY TEAM")
     check("Enemy team list", "Everyone on their team with health, healers and how many of yours target them",
         function() return db().bgEnemies ~= false end, function(v) db().bgEnemies = v; if ns.BGE then ns.BGE.Refresh() end end)
+    check("Under the PvP planner bar", "With the Enemies list hidden in battlegrounds, the enemy team hangs under the planner bar",
+        function() return db().bgEnemiesOnBar == true end, function(v) if ns.BGE then ns.BGE.SetOnBar(v) else db().bgEnemiesOnBar = v end end)
     check("Class colours on the scoreboard", "Each name on the game's scoreboard in its class colour",
         function() return db().bgScoreColors ~= false end, function(v) db().bgScoreColors = v; if ns.BGE then ns.BGE.PaintBoard() end end)
     note("Click a name in the list to target them, in a fight too. Health shows while anyone in your team can see them.")

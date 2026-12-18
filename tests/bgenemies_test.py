@@ -82,8 +82,8 @@ i = row_of("Vexmora Ashgrave")
 mac = str(ev('NS.BGE.rows[%d]:GetAttribute("macrotext1")' % i))
 check(i > 0 and "/targetexact Vexmora Ashgrave" in mac and ev('NS.BGE.rows[%d]:GetAttribute("type1")' % i) == "macro",
       "a click targets them: the game's secure button with their name (%s)" % mac.replace("\n", " | "))
-check(ev('(NS.BGE.rows[%d].hp:GetStatusBarColor())' % i) == 1 and abs(ev('(select(3, NS.BGE.rows[%d].hp:GetStatusBarColor()))' % i) - 0.41) < 0.01,
-      "…the bar in their class colour")
+check(abs(ev('(NS.BGE.rows[%d].hp:GetStatusBarColor())' % i) - 0.6) < 0.01 and abs(ev('(select(3, NS.BGE.rows[%d].hp:GetStatusBarColor()))' % i) - 0.41 * 0.6) < 0.01,
+      "…the bar in their class colour, as the Enemies list's rows (60%)")
 check(ev('NS.BGE.rows[%d].alpha' % i) == 0.55 and ev('NS.BGE.rows[%d].pct:GetText()' % i) == "", "nobody has seen them yet: dimmed, no %")
 check(ev('NS.BGE.Ticking()'), "a light ticker while in the battleground")
 
