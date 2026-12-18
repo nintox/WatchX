@@ -12383,8 +12383,15 @@ function ns.PlateCheck(unit)
         if Readable(kind) == "pvp" then
             out[#out + 1] = "The game hides who heals on the scoreboard until the battleground ends, so until then a healer is known by a buff only healers have."
             local PB = ns.PlateBox
-            if PB and PB.On() then out[#out + 1] = "The buffs on them you follow are drawn by the game itself here (" .. tostring(PB.made or 0) .. " nameplates so far)."
+            if PB and PB.On() then
+                out[#out + 1] = "The game draws their big defensives and the buffs it calls important itself here (" .. tostring(PB.made or 0) .. " nameplates so far)."
+                local big, never = PB.Report()
+                out[#out + 1] = "Of the buffs you follow it counts " .. (#big > 0 and table.concat(big, ", ") or "none") .. " as big defensives, and never hides "
+                    .. (#never > 0 and table.concat(never, ", ") or "any") .. "."
+                if PB.why then out[#out + 1] = PB.why .. "." end
             elseif PB and PB.why then out[#out + 1] = "The game wouldn't draw the buffs on them here: " .. PB.why .. "." end
+            local GD = ns.RebuffGame
+            if GD and GD.made then out[#out + 1] = "The game draws your buffs over " .. GD.made .. " of your rebuff icons." end
             local seen = ns.roleSeen or {}
             if (seen.hidden or 0) > 0 and (seen.open or 0) == 0 then
                 out[#out + 1] = "Here the game has hidden all " .. seen.hidden .. " enemy buffs WatchX has seen, so a healer is only known from earlier games or when this one ends."

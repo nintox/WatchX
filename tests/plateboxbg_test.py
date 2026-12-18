@@ -48,7 +48,10 @@ end
 C_NamePlate.GetNamePlateForUnit = function(u) return Plate(u) end
 C_NamePlate.GetNamePlates = function() return ORDER end
 -- the game's AuraContainer, as procs_test has it
-C_Secrets = { GetSpellAuraSecrecy = function() return 0 end }
+C_Secrets = { GetSpellAuraSecrecy = function(id) if id == 2983 then return 0 end return 2 end }
+AuraUtil = AuraUtil or {}
+AuraUtil.AuraFilters = { Helpful = "HELPFUL", BigDefensive = "BIG_DEFENSIVE", ExternalDefensive = "EXTERNAL_DEFENSIVE", Important = "IMPORTANT" }
+C_UnitAuras.AuraIsBigDefensive = function(id) return id == 642 or id == 45438 end
 AnchorUtil = { FlowLayoutAxis = { Horizontal = 1, Vertical = 2 }, FlowDirection = { Left = 1, Right = 2, Up = 3, Down = 4 } }
 LOADED = {}
 C_AddOns = C_AddOns or {}
@@ -63,18 +66,20 @@ CreateFrame = function(kind, name, parent, tmpl)
         f.SetUnit = function(self, u) self.unit = u end
         f.SetAuraProcessingPolicy = function(self, p) self.policy = p end
         f.SetEnabled = function(self, on) self.on = on end
+        f.gs = {}
         f.AddAuraGroup = function(self, key, filter, o)
-            local g = { key = key, filter = filter, ids = o.candidateFilters.includeSpellIDs, max = o.maxFrameCount, enabled = true }
-            self.g = g
+            local g = { key = key, filter = filter, ids = o.candidateFilters and o.candidateFilters.includeSpellIDs, max = o.maxFrameCount, enabled = true }
+            self.gs[key] = g
+            if key == "wxbuffs" then self.g = g end
             local b = oCF("Button", nil, self)
             b.SetIcon = function(_, tex) b.gotIcon = tex end
             b.SetDurationCooldown = function(_, cd) b.gotCd = cd end
             g.b = b
             o.initializeFrame(b)
         end
-        f.SetAuraGroupEnabled = function(self, key, on) self.g.enabled = on end
-        f.SetAuraGroupCandidateFilters = function(self, key, cf) self.g.ids = cf.includeSpellIDs end
-        f.SetAuraGroupLayout = function(self, key, l) self.g.layout = l end
+        f.SetAuraGroupEnabled = function(self, key, on) self.gs[key].enabled = on end
+        f.SetAuraGroupCandidateFilters = function(self, key, cf) self.gs[key].ids = cf.includeSpellIDs end
+        f.SetAuraGroupLayout = function(self, key, l) self.gs[key].layout = l end
         f.SetFlowLayoutAxis = function(self, a) self.axis = a end
         f.SetFlowLayoutAnchorPoint = function(self, p) self.anchor = p end
         f.SetFlowLayoutGrowthDirection = function(self, a, b) self.grow = a end
@@ -110,7 +115,13 @@ c1 = 'BOX("nameplate1")'
 check(ev(c1 + ' and ' + c1 + '.tmpl == "CustomAuraContainerTemplate" and ' + c1 + ':GetParent() == PLATES.nameplate1'),
       "the enemy's plate has the game's container, a child of the plate")
 check(ev(c1 + '.unit') == "nameplate1" and ev(c1 + '.on == true'), "bound to the plate's unit, switched on")
-check(ev(c1 + '.g.filter') == "HELPFUL" and ev(c1 + '.g.max') == 4, "one group for their buffs, 4 at most")
+# on an enemy the game tests only its own sorts of buff where it hides them (not a spell ID): those groups first
+check(ev(c1 + '.gs.wxbig and ' + c1 + '.gs.wxbig.filter') == "HELPFUL|BIG_DEFENSIVE" and ev(c1 + '.gs.wxbig.ids == nil'),
+      "a group for the game's big defensives (Divine Shield, Ice Block …), no spell IDs")
+check(ev(c1 + '.gs.wxext and ' + c1 + '.gs.wxext.filter') == "HELPFUL|!BIG_DEFENSIVE|EXTERNAL_DEFENSIVE", "one for external defensives, not twice")
+check(ev(c1 + '.gs.wximp and ' + c1 + '.gs.wximp.filter') == "HELPFUL|!BIG_DEFENSIVE|!EXTERNAL_DEFENSIVE|IMPORTANT", "one for what the game calls important")
+check(ev(c1 + '.g.filter') == "HELPFUL|!BIG_DEFENSIVE|!EXTERNAL_DEFENSIVE|!IMPORTANT" and ev(c1 + '.g.max') == 4,
+      "then the one by spell ID (the buffs you follow the game never hides), 4 at most")
 check(ev('IDS("nameplate1")[642] == true and IDS("nameplate1")[1044] == true and IDS("nameplate1")[45438] == true'),
       "told the buffs you follow by spell ID (Divine Shield, Blessing of Freedom, Ice Block)")
 check(ev('IDS("nameplate1")[99044] == true'), "the learnt rank too")
@@ -150,7 +161,7 @@ check(ev(c1 + '.unit') == "nameplate5" and ev(c1 + ':GetAlpha()') == 1, "after t
 # 7) out of the battleground again: the groups off, hidden; WatchX's own icons back
 ex('INSIDE = "none"; fire("PLAYER_ENTERING_WORLD"); tick(1.5)')
 check(not ev('NS.PlateBox.On()'), "out of the battleground: off")
-check(ev(c1 + '.g.enabled') == False and ev(c1 + ':GetAlpha()') == 0, "its group switched off, hidden")
+check(ev(c1 + '.g.enabled') == False and ev(c1 + '.gs.wxbig.enabled') == False and ev(c1 + ':GetAlpha()') == 0, "its groups switched off, hidden")
 ex('PLATES.nameplate5 = nil; ENEMY.nameplate5 = nil; fire("NAME_PLATE_UNIT_ADDED", "nameplate1"); tick(0.1)')
 check(ev(c1 + ':GetAlpha()') == 0, "a plate shown out of a battleground: still hidden")
 ex('aura("nameplate1", 1044, 72, 10); tick(0.2)')
@@ -158,14 +169,16 @@ check(ev('B1() ~= nil and B1():IsShown()'), "WatchX's own buff icon back")
 
 # 8) the switch off (Buffs on them): nothing in a battleground either
 ex('NS.db.plateBuffs = false; INSIDE = "pvp"; fire("PLAYER_ENTERING_WORLD"); tick(1.5)')
-check(not ev('NS.PlateBox.On()') and ev(c1 + '.g.enabled') == False, "Buffs on them off: the game's groups off too")
+check(not ev('NS.PlateBox.On()') and ev(c1 + '.g.enabled') == False and ev(c1 + '.gs.wximp.enabled') == False, "Buffs on them off: the game's groups off too")
 ex('NS.db.plateBuffs = nil')
 
 # 9) /wx plates check says so in a battleground
 ex('fire("PLAYER_ENTERING_WORLD"); tick(1.5); OUT = {}; NS.Print = function(m) OUT[#OUT + 1] = tostring(m) end')
 ex('if NS.PlateCheck then NS.PlateCheck("nameplate1") end')
 said = ev('table.concat(OUT, " ")') or ""
-check("drawn by the game itself here" in said, "/wx plates check: the game draws them here")
+check("draws their big defensives" in said, "/wx plates check: the game draws them here")
+check("counts Divine Shield as big defensives" in said and "never hides Sprint" in said,
+      "…which of the buffs you follow it counts as big defensives, and which it never hides")
 
 errs = errors(ev)
 check(not errs, "no Lua errors " + "; ".join(errs[:3]))

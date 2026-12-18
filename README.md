@@ -32,7 +32,8 @@ Type `/wx` to open it.
 - **Nameplate icons**. Class, healer and KOS icons, potions, stances, the cooldowns they've used and buffs like
   Blessing of Freedom or Ice Block. Drag each group where you want it on a drawn nameplate. In a battleground the
   class comes from the scoreboard when the game hides it, healers from buffs only healers give, like Riptide, and
-  the game draws the buffs on them you follow itself, as it hides them from addons there (`/wx plates check`).
+  the game draws their big defensives and other buffs it counts as important itself, as it hides them from addons
+  there (`/wx plates check`).
 - **Enemy cooldowns**. A bar of what they've used, like Ice Block, Blind or Kick, until it's back.
   You pick which ones, their time with talents and how long they stay.
 - **Player cards**. Everything WatchX knows about a player.
@@ -130,7 +131,8 @@ Type `/wx` to open it.
   and shows it in Edit Mode. Off unless you tick it.
 - **XP boosts**. Rested, XP food, sleeping bag, campfire and Pouch of Violet Dust.
 - **Rebuff icons**. The buffs you're missing, cast with a click. A group buff like Arcane Brilliance counts too. In a
-  battleground, where the game hides your buffs, they go by what you cast.
+  battleground, where the game hides your buffs, they go by what you cast, and the game draws a buff from someone
+  else over its icon, grey with its time left.
 - **Buff warnings**. Before an elixir or food buff runs out.
 - **Eating and drinking timer**. Time left, and the health or mana you'll get.
 - **New spell ranks**. Put on your action bars for you.

@@ -1,8 +1,10 @@
 -- WatchX – Buffs on them, in battlegrounds and arenas: there the game hides enemy players' buffs from addons for the
 -- whole game (seen in game: no Divine Shield or Ice Block on their nameplates). The game still draws them itself, in
--- its AuraContainer, as the class procs do in a fight: each nameplate gets one of the game's aura groups for the buffs
--- you follow (Settings > Nameplates > Buffs on them), and the game puts up the buff's icon with its time left while it
--- lasts. WatchX can't see them and doesn't need to.
+-- its AuraContainer, as the class procs do in a fight, and puts up the buff's icon with its time left while it lasts.
+-- WatchX can't see them and doesn't need to. On an enemy the game won't test a hidden buff's spell ID (its own code:
+-- such a buff fails a spell ID filter there), only its own sorts of buff: big defensives (Divine Shield, Ice Block …),
+-- external ones (Blessing of Protection …) and the ones it calls important. Those groups first, then one by spell ID
+-- for the buffs you follow (Settings > Nameplates > Buffs on them) that the game never hides.
 -- One for each of the game's nameplates, made out of a fight, a child of the plate and bound to its unit (a plate
 -- keeps its unit name, nameplate1 …): in a fight only shown or hidden, never moved – an enemy player's plate shows
 -- it, a friend's or a mob's doesn't. The game wants spell IDs, so each buff has its ranks here, checked against the
@@ -77,6 +79,38 @@ function PB.Ids()
     return set, table.concat(list, ",")
 end
 
+-- the groups on each plate: { key, filter, ids (the one by spell ID) }, the game's sorts it knows first, none twice
+function PB.Groups()
+    local F = AuraUtil and AuraUtil.AuraFilters or {}
+    local out, nots = {}, ""
+    for _, s in ipairs({ { "wxbig", F.BigDefensive }, { "wxext", F.ExternalDefensive }, { "wximp", F.Important } }) do
+        if type(s[2]) == "string" then
+            out[#out + 1] = { key = s[1], filter = "HELPFUL" .. nots .. "|" .. s[2] }
+            nots = nots .. "|!" .. s[2]
+        end
+    end
+    out[#out + 1] = { key = GROUP, filter = "HELPFUL" .. nots, ids = true }
+    return out
+end
+-- for /wx plates check: which of the buffs you follow the game counts as big defensives, and which it never hides
+function PB.Report()
+    local big, never = {}, {}
+    local U, S = C_UnitAuras, C_Secrets
+    for name, ids in pairs(PB.IDS) do
+        if ns.PlateLayout and ns.PlateLayout.Wanted(name) then
+            local isBig, isOpen = false, false
+            for _, id in ipairs(ids) do
+                if U and U.AuraIsBigDefensive then local ok, v = pcall(U.AuraIsBigDefensive, id) if ok and Plain(v) == true then isBig = true end end
+                if S and S.GetSpellAuraSecrecy then local ok, v = pcall(S.GetSpellAuraSecrecy, id) if ok and Plain(v) == 0 then isOpen = true end end
+            end
+            if isBig then big[#big + 1] = name end
+            if isOpen then never[#never + 1] = name end
+        end
+    end
+    table.sort(big); table.sort(never)
+    return big, never
+end
+
 -- in a battleground or arena, with the nameplate icons and Buffs on them on
 function PB.Want()
     local d = db()
@@ -146,7 +180,9 @@ function PB.Layout(c, plate)
             c:SetFlowLayoutGrowthDirection(left and AU.FlowDirection.Left or AU.FlowDirection.Right, AU.FlowDirection.Down)
         end)
     end
-    pcall(c.SetAuraGroupLayout, c, GROUP, { elementWidth = s, elementHeight = s, elementSpacing = PL.GAP, lineSpacing = PL.GAP })
+    for _, key in ipairs(c.wxGroups or { GROUP }) do
+        pcall(c.SetAuraGroupLayout, c, key, { elementWidth = s, elementHeight = s, elementSpacing = PL.GAP, lineSpacing = PL.GAP })
+    end
     local px, py = PL.PointXY(L.p)
     local x, y = px + L.x, py - PL.BAR_TOP - PL.BAR_H / 2 + L.y
     pcall(function()
@@ -186,16 +222,22 @@ function PB.Box(plate, unit)
     pcall(c.SetEnabled, c, true)
     pcall(c.SetFrameLevel, c, (plate:GetFrameLevel() or 0) + 25)
     local set, key = PB.Ids()
-    local okG, err = pcall(c.AddAuraGroup, c, GROUP, "HELPFUL", {
-        maxFrameCount = ns.PlateLayout.MAX_BUFFS or 4,
-        candidateFilters = { includeSpellIDs = set },
-        initializeFrame = function(b) ns.Safe("nameplate buffs", PB.Dress, b) end,
-    })
-    if not okG then
+    c.wxGroups = {}
+    local err
+    for _, g in ipairs(PB.Groups()) do
+        local okG, e = pcall(c.AddAuraGroup, c, g.key, g.filter, {
+            maxFrameCount = ns.PlateLayout.MAX_BUFFS or 4,
+            candidateFilters = g.ids and { includeSpellIDs = set } or nil,
+            initializeFrame = function(b) ns.Safe("nameplate buffs", PB.Dress, b) end,
+        })
+        if okG then c.wxGroups[#c.wxGroups + 1] = g.key else err = err or e end
+    end
+    if #c.wxGroups == 0 then
         PB.why = "The game's aura group failed, " .. tostring(err)
         PB.boxes[plate] = false
         return false
     end
+    if err then PB.why = "Some of the game's aura groups failed, " .. tostring(err) end
     c.wxKey = key
     PB.Layout(c, plate)
     PB.boxes[plate] = c
@@ -237,7 +279,7 @@ function PB.Sync()
                 c.wxKey = key
             end
             if want and c.wxVer ~= ns.PlateLayout.ver then PB.Layout(c, plate) end
-            pcall(c.SetAuraGroupEnabled, c, GROUP, want)
+            for _, g in ipairs(c.wxGroups or { GROUP }) do pcall(c.SetAuraGroupEnabled, c, g, want) end
             if not want then pcall(c.SetAlpha, c, 0) end
         end
     end

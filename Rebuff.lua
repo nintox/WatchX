@@ -616,6 +616,7 @@ local kept = {}
 -- How long each buff lasts (from reads where the game showed it; 0: no end, like an aura), for one you cast where
 -- your buffs are hidden. And whom your last cast went to (a buff cast on a friend isn't on you).
 local durs, sent = {}, {}
+local GD = {}   -- (the game's own word on your buffs in a battleground: below)
 local function ReadHave()
     if haveGen == ns.auraGen and GetTime() - haveAt < 10 then return true end
     -- a fight (or its first seconds after): not now. "In combat" alone isn't enough to wait for – the game can
@@ -652,6 +653,7 @@ local function ReadHave()
                 kept[k] = { perm = true, inst = a.inst }
             end
             durs[k] = a.dur or durs[k]
+            if a.sid and not (type(db().rebuffIds) == "table" and type(db().rebuffIds[k]) == "table" and db().rebuffIds[k][a.sid]) then GD.Learn(k, a.sid) end
         end
     end
     for k, e in pairs(kept) do
@@ -794,6 +796,148 @@ function ns.RebuffWhy()
     end
 end
 
+-- A battleground: the game hides your buffs from addons for the whole game, a friend's too (another mage's Arcane
+-- Intellect at the start: its icon asked for it, seen in game), and it locks its answer away there, so WatchX can't
+-- ask. It still draws them: over each icon asking for a buff, one of its aura containers on you, its group told the
+-- spell IDs of that line's buffs, and when one is on you the game puts it there, grey with its time left, over the
+-- pulsing icon. WatchX never sees which. The spell IDs: the ones you know, the ones seen on you where your buffs show
+-- (learnt) and every rank of the buffs others give.
+GD.RANKS = {
+    ["Arcane Intellect"] = { 1459, 1460, 1461, 10156, 10157, 27126 }, ["Arcane Brilliance"] = { 23028, 27127 },
+    ["Power Word: Fortitude"] = { 1243, 1244, 1245, 2791, 10937, 10938, 25389 }, ["Prayer of Fortitude"] = { 21562, 21564, 25392 },
+    ["Divine Spirit"] = { 14752, 14818, 14819, 27841, 25312 }, ["Prayer of Spirit"] = { 27681, 32999 },
+    ["Shadow Protection"] = { 976, 10957, 10958, 25433 }, ["Prayer of Shadow Protection"] = { 27683, 39374 },
+    ["Mark of the Wild"] = { 1126, 5232, 6756, 5234, 8907, 9884, 9885, 26990 }, ["Gift of the Wild"] = { 21849, 21850, 26991 },
+    ["Blessing of Might"] = { 19740, 19834, 19835, 19836, 19837, 19838, 25291, 27140 }, ["Greater Blessing of Might"] = { 25782, 25916, 27141 },
+    ["Blessing of Wisdom"] = { 19742, 19850, 19852, 19853, 19854, 25290, 27142 }, ["Greater Blessing of Wisdom"] = { 25894, 25918, 27143 },
+    ["Blessing of Kings"] = { 20217 }, ["Greater Blessing of Kings"] = { 25898 },
+    ["Blessing of Salvation"] = { 1038 }, ["Greater Blessing of Salvation"] = { 25895 },
+    ["Blessing of Sanctuary"] = { 20911, 20912, 20913, 20914, 27168 }, ["Greater Blessing of Sanctuary"] = { 25899, 27169 },
+    ["Blessing of Light"] = { 19977, 19978, 19979, 27144 }, ["Greater Blessing of Light"] = { 25890, 27145 },
+    Thorns = { 467, 782, 1075, 8914, 9756, 9910, 26992 },
+}
+GD.GROUP = "wxhave"
+ns.RebuffGame = GD
+local function GDName(id)
+    local get = (C_Spell and C_Spell.GetSpellName) or GetSpellInfo
+    local ok, n = pcall(get or function() end, id)
+    return ok and Readable(n) or nil
+end
+-- one seen on you where your buffs show: its spell ID kept
+function GD.Learn(low, id)
+    local d = db()
+    if not (d and type(low) == "string" and type(id) == "number") then return end
+    if type(d.rebuffIds) ~= "table" then d.rebuffIds = {} end
+    local t = d.rebuffIds[low]
+    if type(t) ~= "table" then t = {}; d.rebuffIds[low] = t end
+    t[id] = true
+end
+-- the spell IDs of a line's buffs (and the ones that count as the same): { [id] = true }, and a key that changes with them
+function GD.Ids(line)
+    local set, list = {}, {}
+    local learnt = type(db().rebuffIds) == "table" and db().rebuffIds or {}
+    local function add(id, n)
+        id = tonumber(id)
+        if not id or set[id] then return end
+        local got = GDName(id)
+        if got == nil or got == n then set[id] = true; list[#list + 1] = id end   -- (another spell under that number here: not it)
+    end
+    for _, n in ipairs(Alike(Names(line))) do
+        for _, id in ipairs(GD.RANKS[n] or {}) do add(id, n) end
+        if type(learnt[n:lower()]) == "table" then for id in pairs(learnt[n:lower()]) do add(id, n) end end
+        if C_Spell and C_Spell.GetSpellInfo then
+            local ok, info = pcall(C_Spell.GetSpellInfo, n)
+            if ok and type(info) == "table" then add(Readable(info.spellID), n) end
+        end
+    end
+    table.sort(list)
+    return set, table.concat(list, ",")
+end
+function GD.Ready()
+    if GD.ready ~= nil then return GD.ready end
+    if not (C_Secrets and C_Secrets.GetSpellAuraSecrecy) then return false end
+    GD.ready = false
+    local load = (C_AddOns and C_AddOns.LoadAddOn) or LoadAddOn
+    if load then
+        local ok, loaded, why = pcall(load, "Blizzard_AuraContainer")
+        if not ok or (not loaded and why ~= "ALREADY_LOADED") then GD.why = "the game's aura container didn't load" return false end
+    end
+    GD.ready = true
+    return true
+end
+-- the game's button: grey on a black back with the gold edge, as a buff that's up, over the whole icon and its edge
+function GD.Dress(x)
+    pcall(x.EnableMouse, x, false)   -- (a click goes on to the icon under it)
+    local back = x:CreateTexture(nil, "BACKGROUND")
+    back:SetPoint("TOPLEFT", x, "TOPLEFT", -4, 4); back:SetPoint("BOTTOMRIGHT", x, "BOTTOMRIGHT", 4, -4)
+    back:SetColorTexture(0, 0, 0, 1)
+    local edge = x:CreateTexture(nil, "BORDER")
+    edge:SetPoint("TOPLEFT", x, "TOPLEFT", -2, 2); edge:SetPoint("BOTTOMRIGHT", x, "BOTTOMRIGHT", 2, -2)
+    edge:SetColorTexture(EDGE[1], EDGE[2], EDGE[3], 1)
+    local icon = x:CreateTexture(nil, "ARTWORK")
+    icon:SetAllPoints(x)
+    icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    icon:SetDesaturated(true)
+    if x.SetIcon then pcall(x.SetIcon, x, icon) end
+    local t = x:CreateFontString(nil, "OVERLAY", "NumberFontNormalSmall")
+    t:SetPoint("BOTTOM", x, "BOTTOM", 0, 2)
+    if x.SetDurationText then pcall(x.SetDurationText, x, t) end
+    x.wxBack, x.wxEdge, x.wxIcon, x.wxTime = back, edge, icon, t
+end
+function GD.Make(b)
+    if not GD.Ready() then return nil end
+    local ok, c = pcall(CreateFrame, "AuraContainer", nil, b, "CustomAuraContainerTemplate")
+    if not ok or type(c) ~= "table" or type(c.AddAuraGroup) ~= "function" then
+        GD.why = "the game's aura container failed"
+        b.wxCover = false
+        return false
+    end
+    pcall(c.SetUnit, c, "player")
+    if CustomAuraContainerAuraProcessingPolicy then pcall(c.SetAuraProcessingPolicy, c, CustomAuraContainerAuraProcessingPolicy.None) end
+    pcall(c.SetEnabled, c, true)
+    pcall(c.SetFrameLevel, c, b:GetFrameLevel() + 5)   -- (over the icon's edge)
+    c:SetSize(ICON, ICON)
+    c:SetPoint("TOPLEFT", b, "TOPLEFT", 0, 0)
+    local AU = AnchorUtil
+    if AU and AU.FlowLayoutAxis and AU.FlowDirection then
+        pcall(function()
+            c:SetFlowLayoutAxis(AU.FlowLayoutAxis.Horizontal)
+            c:SetFlowLayoutAnchorPoint("TOPLEFT")
+            c:SetFlowLayoutGrowthDirection(AU.FlowDirection.Right, AU.FlowDirection.Down)
+        end)
+    end
+    local okG = pcall(c.AddAuraGroup, c, GD.GROUP, "HELPFUL", {
+        maxFrameCount = 1,
+        candidateFilters = { includeSpellIDs = {} },
+        initializeFrame = function(x) ns.Safe("rebuff icons", GD.Dress, x) end,
+    })
+    if not okG then GD.why = "the game's aura group failed"; b.wxCover = false return false end
+    pcall(c.SetAuraGroupLayout, c, GD.GROUP, { elementWidth = ICON, elementHeight = ICON, elementSpacing = 0, lineSpacing = 0 })
+    c.wxKey = ""
+    b.wxCover = c
+    GD.made = (GD.made or 0) + 1
+    return c
+end
+-- (out of a fight) an icon asking for a buff where the game hides yours: the game's cover over it; any other: none
+function GD.Cover(b, r)
+    local want = r ~= nil and not r.slot and not r.example and not r.have and r.line ~= nil
+        and ns.AurasHidden ~= nil and ns.AurasHidden() == true
+    local c = b.wxCover
+    if not want then
+        if c then pcall(c.SetAuraGroupEnabled, c, GD.GROUP, false); c:SetAlpha(0) end
+        return
+    end
+    if c == nil then c = GD.Make(b) end
+    if not c then return end
+    local set, key = GD.Ids(r.line)
+    if c.wxKey ~= key then
+        pcall(c.SetAuraGroupCandidateFilters, c, GD.GROUP, { includeSpellIDs = set })
+        c.wxKey = key
+    end
+    pcall(c.SetAuraGroupEnabled, c, GD.GROUP, true)
+    c:SetAlpha(1)
+end
+
 function ns.RefreshRebuff()
     if InCombatLockdown() then return end   -- (secure icons; and your buffs are hidden in a fight)
     local d = db()
@@ -894,8 +1038,9 @@ function ns.RefreshRebuff()
         end
         b:EnableMouse(true)
         r.icon = b
+        ns.Safe("rebuff icons", GD.Cover, b, r)   -- (a battleground: the game's own word over it)
     end
-    for i = #rows + 1, #f.icons do f.icons[i]:Hide() end
+    for i = #rows + 1, #f.icons do f.icons[i]:Hide(); ns.Safe("rebuff icons", GD.Cover, f.icons[i], nil) end
     -- each group: its icons in a row (or a column), in the list's order
     local per = {}
     for _, r in ipairs(rows) do
