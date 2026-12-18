@@ -1,5 +1,5 @@
 # Battlegrounds: call-outs and the flags. Arathi Basin: a row for each base (1, 2-3, BIG, SAFE); Warsong Gulch:
-# where the enemy flag carrier is on either side, with pick up, cap and EFC low. Forever lets addons send chat only on
+# where the enemy flag carrier is on either side, and midfield. Forever lets addons send chat only on
 # your own click, so each is a secure button whose macro is the line ("/i INC Stables"), set out of a fight. Warsong
 # Gulch's flags: who carries each (the slots arena1/arena2, one a team; a click targets them, in a fight too) and the
 # seconds until a dropped flag is back or both are after a capture. Each only in its battleground (or /wx bg, or
@@ -57,8 +57,16 @@ check(not shown("WatchXABCalls") and shown("WatchXWSGCalls") and shown("WatchXWS
 check(ev('WatchXWSGCalls.head.mine:GetText()') == "Horde base" and ev('WatchXWSGCalls.head.theirs:GetText()') == "Alliance base",
       "the columns: your base first, then theirs")
 wm = ev('''(function() local t = {} for _, b in ipairs(NS.BG.buttons) do if b:GetParent() == WatchXWSGCalls then t[#t + 1] = tostring(b:GetAttribute("macrotext1")) end end return table.concat(t, "|") end)()''')
-check("/i EFC in Horde flag room" in wm and "/i EFC on Alliance roof" in wm and "/i EFC midfield" in wm and "/i Cap now!" in wm and "/i Pick up the flag!" in wm and "/i EFC is low, kill!" in wm,
-      "where the enemy flag carrier is, on each side, and pick up / cap / EFC low")
+check("/i EFC in Horde flag room" in wm and "/i EFC on Alliance roof" in wm and "/i EFC midfield" in wm,
+      "where the enemy flag carrier is, on each side, and midfield")
+check("Cap now!" not in wm and "Pick up the flag!" not in wm and "EFC is low" not in wm,
+      "…no pick up, cap now or EFC low row under them any more")
+# the look: the enemy team list's rows – flat, each side's spots tinted in its colour, no rounded button
+check(ev('''(function() for _, b in ipairs(NS.BG.buttons) do if b:GetParent() == WatchXWSGCalls and b.wxBg == nil then return false end end return true end)()'''),
+      "the call-outs: flat rows, as the enemy team list")
+hr, hg, hb = ev('WatchXWSGCalls.cols.mine[1].wxBg:GetVertexColor()')[:3]
+check(hr > hb, "…your base's spots tinted in your colour (Horde red: %.2f, %.2f, %.2f)" % (hr, hg, hb))
+check(ev('WatchXWSGCalls:GetHeight()') < 190, "…the box no taller than the rows (%s)" % ev('WatchXWSGCalls:GetHeight()'))
 # the flags: nobody carries one
 ex('NS.BG.OnMessage("Let the battle for Warsong Gulch begin!"); tick(0.3)')
 r1 = ev('WatchXWSGFlags.rows[1].name:GetText()'); r2 = ev('WatchXWSGFlags.rows[2].name:GetText()')

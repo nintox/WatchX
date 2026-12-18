@@ -613,6 +613,9 @@ local have, haveGen, haveAt = {}, nil, 0
 -- time left stays on until its time is up, the game says it went (the aura gone, or its combat text "<Ice Armor>
 -- fades" – a dispel in a fight), or you die.
 local kept = {}
+-- How long each buff lasts (from reads where the game showed it; 0: no end, like an aura), for one you cast where
+-- your buffs are hidden. And whom your last cast went to (a buff cast on a friend isn't on you).
+local durs, sent = {}, {}
 local function ReadHave()
     if haveGen == ns.auraGen and GetTime() - haveAt < 10 then return true end
     -- a fight (or its first seconds after): not now. "In combat" alone isn't enough to wait for – the game can
@@ -620,6 +623,20 @@ local function ReadHave()
     -- can be read, or the icons would stay as they were until something else changed.
     if InCombatLockdown() or (ns.combatEnd and GetTime() - ns.combatEnd < 3) then return false end
     local list = ns.ReadBuffs and ns.ReadBuffs() or {}
+    -- a battleground: the game hides your buffs the whole game, and a read leaves out what it hides (seen in game:
+    -- Arcane Intellect and Ice Armor up, their icons asking for them). Then what WatchX saw before you came in, what
+    -- you cast since (ns.RebuffCast) and what a read does show – all gone when you die
+    if ns.AurasHidden and ns.AurasHidden() then
+        wipe(have)
+        local now = GetTime()
+        for _, a in ipairs(list) do if type(a.name) == "string" then have[a.name:lower()] = true end end
+        for k, e in pairs(kept) do
+            if e.perm or (e.ends or 0) > now + 1 then have[k] = true else kept[k] = nil end
+        end
+        have.hidden = true
+        haveGen, haveAt = ns.auraGen, GetTime()
+        return true
+    end
     if ns.AurasUnsure and ns.AurasUnsure() and (list.unreadable or #list == 0) then return false end
     wipe(have)
     local now = GetTime()
@@ -629,13 +646,18 @@ local function ReadHave()
             have[k] = true
             if (a.expires or 0) > now then
                 local e = kept[k] or {}
-                e.ends, e.inst = a.expires, a.inst
+                e.ends, e.inst, e.perm = a.expires, a.inst, nil
                 kept[k] = e
+            elseif (a.dur or 0) == 0 then   -- (no end, an aura: kept for a battleground, where reads hide it)
+                kept[k] = { perm = true, inst = a.inst }
             end
+            durs[k] = a.dur or durs[k]
         end
     end
     for k, e in pairs(kept) do
-        if e.ends <= now + 1 then kept[k] = nil else have[k] = true end   -- (not in this read, but its time isn't up)
+        if e.perm then
+            if not have[k] then kept[k] = nil end   -- (one without an end, not in this read: gone)
+        elseif e.ends <= now + 1 then kept[k] = nil else have[k] = true end   -- (not in this read, but its time isn't up)
     end
     -- one buff whose name is hidden (dungeons have some) doesn't stop the rest: what's missing is then asked
     -- for by name (HaveByName); only its "yes" counts then, and a line nobody can say yes to isn't nagged about
@@ -685,7 +707,36 @@ local function Quiet(name)
     end
 end
 local Readable = ns.Plain   -- (a hidden value -> nil)
-function ns.RebuffNews(event, unit, a2)
+-- a buff on your list you cast (the game tells your own casts where it hides your buffs): on from now, for as long
+-- as it lasts – unless it went on a friend. sent.hit: it was one of yours (the icons looked at again)
+function ns.RebuffCast(guid, id)
+    guid, id = Readable(guid), tonumber(Readable(id))
+    if not id and type(guid) == "string" then id = tonumber(guid:match("^Cast%-%d+%-%d+%-%d+%-%d+%-(%d+)%-")) end
+    local to = type(guid) == "string" and sent.g == guid and sent.to or nil
+    sent.g, sent.to = nil, nil
+    if type(to) == "string" and to ~= "" and to ~= Readable((UnitName("player"))) then return end   -- (on a friend)
+    if not id then return end
+    local get = (C_Spell and C_Spell.GetSpellName) or GetSpellInfo
+    local ok, name = pcall(get or function() end, id)
+    name = ok and Readable(name) or nil
+    if type(name) ~= "string" then return end
+    local low, mine = name:lower(), false
+    for _, line in ipairs(ns.RebuffList()) do
+        for _, n in ipairs(Names(line)) do if n:lower() == low then mine = true end end
+    end
+    if not mine then return end
+    local d = durs[low]
+    kept[low] = d == 0 and { perm = true } or { ends = GetTime() + ((d and d > 0) and d or 1800) }
+    haveGen, sent.hit = nil, true
+    Quiet(name)
+end
+function ns.RebuffNews(event, unit, a2, a3)
+    if event == "UNIT_SPELLCAST_SENT" then
+        sent.g, sent.to = Readable(a3), Readable(a2)
+        return
+    elseif event == "UNIT_SPELLCAST_SUCCEEDED" then
+        return ns.RebuffCast(a2, a3)
+    end
     if event == "COMBAT_TEXT_UPDATE" then
         if unit ~= "AURA_END" or not GetCurrentCombatTextEventInfo then return end
         local ok, what = pcall(GetCurrentCombatTextEventInfo)
@@ -905,10 +956,18 @@ function ns.RebuffFrame() return f end
 local ev, waiting = CreateFrame("Frame"), false
 if not pcall(ev.RegisterUnitEvent, ev, "UNIT_AURA", "player") then ev:RegisterEvent("UNIT_AURA") end
 pcall(ev.RegisterUnitEvent, ev, "UNIT_INVENTORY_CHANGED", "player")   -- (a poison put on, a weapon changed)
+pcall(ev.RegisterUnitEvent, ev, "UNIT_SPELLCAST_SENT", "player")        -- (your own casts: a buff where reads hide them)
+pcall(ev.RegisterUnitEvent, ev, "UNIT_SPELLCAST_SUCCEEDED", "player")
 for _, e in ipairs({ "PLAYER_REGEN_ENABLED", "PLAYER_ENTERING_WORLD", "SPELLS_CHANGED", "PLAYER_DEAD", "PLAYER_UNGHOST",
                      "PLAYER_ALIVE", "BAG_UPDATE_DELAYED", "COMBAT_TEXT_UPDATE" }) do pcall(ev.RegisterEvent, ev, e) end
-ev:SetScript("OnEvent", function(_, event, unit, a2)
+ev:SetScript("OnEvent", function(_, event, unit, a2, a3)
     if event == "COMBAT_TEXT_UPDATE" and unit ~= "AURA_END" then return end   -- (a fight's every number: nothing)
+    if event == "UNIT_SPELLCAST_SENT" or event == "UNIT_SPELLCAST_SUCCEEDED" then   -- (each cast: only one of yours looked at)
+        if unit ~= "player" then return end
+        sent.hit = nil
+        ns.Safe("rebuff news", ns.RebuffNews, event, unit, a2, a3)
+        if not sent.hit then return end
+    end
     if event == "COMBAT_TEXT_UPDATE" or event == "UNIT_AURA" or event == "PLAYER_DEAD" then
         ns.Safe("rebuff news", ns.RebuffNews, event, unit, a2)
     end

@@ -34,7 +34,7 @@ check(size("WatchXBGCalls") == size("WatchXABCalls"), "as big as Arathi Basin's 
 
 go("Warsong Gulch", 489)
 check(shown("WatchXBGCalls") and shown("WatchXWSGCalls") and not shown("WatchXABCalls"), "Warsong Gulch: its layout in the same bar, Arathi Basin's not")
-check(ev('WatchXWSGCalls:GetParent() == WatchXBGCalls') and size("WatchXBGCalls") == (220, 198), "…the bar as big as it (%s)" % (size("WatchXBGCalls"),))
+check(ev('WatchXWSGCalls:GetParent() == WatchXBGCalls') and size("WatchXBGCalls") == size("WatchXWSGCalls"), "…the bar as big as it (%s)" % (size("WatchXBGCalls"),))
 check(ev("(WatchXBGCalls:GetPoint())") == "LEFT" and ev("(select(4, WatchXBGCalls:GetPoint()))") == 120, "…in the same place")
 
 go("Darkspear Islands", 2997)

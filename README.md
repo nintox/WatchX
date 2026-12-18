@@ -69,8 +69,9 @@ Type `/wx` to open it.
   list is hidden in battlegrounds, it can hang under the PvP planner bar. The scoreboard shows names in class colour.
 - **Battleground call-outs**. In Arathi Basin a row for each base with 1, 2-3, BIG and SAFE in the colour of how bad it
   is, each base shown by its icon from the map in the colour of who holds it. In Darkspear Islands the same for its
-  four bases, and a row for the flag in the middle. In Warsong Gulch, where the enemy flag carrier is. All three share
-  one bar on screen, each battleground's buttons in it. One click tells
+  four bases, and a row for the flag in the middle. In Warsong Gulch, where the enemy flag carrier is, each base's
+  spots in its colour. All three share one bar on screen in the enemy team list's look, each battleground's buttons
+  in it. One click tells
   your team in battleground chat, with one of the game's pings: a warning on you with an INC, the flag carrier with a
   flag call.
 - **Flag carriers**. In Warsong Gulch, each carrier's name and health, added right after the game's own flags at the
@@ -128,7 +129,8 @@ Type `/wx` to open it.
 - **Hide the objective tracker**. Keeps the game's All Objectives list off your screen when the game opens it again,
   and shows it in Edit Mode. Off unless you tick it.
 - **XP boosts**. Rested, XP food, sleeping bag, campfire and Pouch of Violet Dust.
-- **Rebuff icons**. The buffs you're missing, cast with a click. A group buff like Arcane Brilliance counts too.
+- **Rebuff icons**. The buffs you're missing, cast with a click. A group buff like Arcane Brilliance counts too. In a
+  battleground, where the game hides your buffs, they go by what you cast.
 - **Buff warnings**. Before an elixir or food buff runs out.
 - **Eating and drinking timer**. Time left, and the health or mana you'll get.
 - **New spell ranks**. Put on your action bars for you.

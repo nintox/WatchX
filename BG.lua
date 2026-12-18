@@ -1,6 +1,6 @@
 -- WatchX – Battlegrounds: call-outs, the flags and who wins.
 -- Arathi Basin: a row for each base (1, 2-3, BIG, SAFE: how many come, in the colour of how bad it is). Warsong Gulch: where the enemy flag carrier is, on either
--- side, with pick up, cap and EFC low. Darkspear Islands: its four bases the same way, and its flag in the middle (pick up,
+-- side, and midfield. Darkspear Islands: its four bases the same way, and its flag in the middle (pick up,
 -- help our carrier, kill theirs). Each call can ping too, the game's own pings (a line /ping in the same macro): a
 -- warning on you with an INC, their flag carrier with a call about them, yours with help. Never a ping at the mouse
 -- (on the button, nowhere in the world): only a unit, and none when the unit isn't there. Forever lets addons send chat only on your own click, so each button is one
@@ -39,7 +39,6 @@ B.AB_CALLS = { { "1", "1 INC %s", { 1, 0.85, 0.25 }, "warn" }, { "2-3", "2-3 INC
     { "SAFE", "%s SAFE", { 0.35, 0.9, 0.45 } } }
 B.WSG_SPOTS = { { "Flag room", "EFC in %s flag room" }, { "Tunnel", "EFC in %s tunnel" }, { "Ramp", "EFC on %s ramp" },
     { "Roof", "EFC on %s roof" }, { "GY", "EFC at %s GY" } }
-B.WSG_ACTS = { { "Pick up", "Pick up the flag!" }, { "Cap now", "Cap now!" }, { "EFC low", "EFC is low, kill!", "efc" } }
 -- Darkspear Islands: its bases as on its map (the Alliance starts by the north two, the Horde by the south two), each
 -- with its short name on the bar; its flag in the middle, taken to a base you hold
 B.DI_IDS, B.DI_NAME = { [2997] = true }, "Darkspear Islands"   -- (its map's number, from /wx bg check there)
@@ -178,17 +177,35 @@ end
 function B.LabelText(f)
     return "|cffffd100" .. (f.wxName or "") .. "|r · drag to move · wheel: size (" .. K.Pct(f:GetScale()) .. ")"
 end
+-- a call's look: the enemy team list's (and the Enemies list's) rows – flat, a tint of its colour behind (a dark
+-- one without), white words, a light under the mouse; no rounded button
+function B.Tint(b, rgb)
+    if not b.wxBg then return end
+    if rgb then b.wxBg:SetVertexColor(rgb[1] * 0.3, rgb[2] * 0.3, rgb[3] * 0.3, 0.9)
+    else b.wxBg:SetVertexColor(0.13, 0.13, 0.13, 0.9) end
+end
+function B.RowLook(b, rgb)
+    b.wxBg = b:CreateTexture(nil, "BACKGROUND")
+    b.wxBg:SetAllPoints()
+    b.wxBg:SetTexture("Interface\\Buttons\\WHITE8X8")
+    B.Tint(b, rgb)
+    local hl = b:CreateTexture(nil, "HIGHLIGHT")
+    hl:SetAllPoints()
+    hl:SetTexture("Interface\\Buttons\\WHITE8X8")
+    hl:SetVertexColor(1, 1, 1, 0.1)
+    if b.SetPushedTextOffset then b:SetPushedTextOffset(0, -1) end
+end
 -- one call: the game's secure button with the line it sends (its macro set by B.Macros, out of a fight)
 local function Call(parent, label, w, h, fmt, side, rgb, ping)
     local b = CreateFrame("Button", nil, parent, "SecureActionButtonTemplate")
-    ns.StyleButton(b)
+    B.RowLook(b, rgb)
     b:SetSize(w, h or 19)
-    b:SetNormalFontObject(ns.FontObj("GameFontHighlightSmall"))
-    b:SetHighlightFontObject(ns.FontObj("GameFontHighlightSmall"))
+    local font = w >= 60 and "GameFontHighlight" or "GameFontHighlightSmall"   -- (the narrow ones: Arathi Basin's)
+    b:SetNormalFontObject(ns.FontObj(font))
+    b:SetHighlightFontObject(ns.FontObj(font))
     b.wxBtnFont = true
-    if rgb then   -- (its colour: the word, and a tint of it behind)
+    if rgb then   -- (its colour: the word too)
         label = ("|cff%02x%02x%02x"):format(rgb[1] * 255, rgb[2] * 255, rgb[3] * 255) .. label .. "|r"
-        if ns.RoundBox then ns.RoundBox(b, 6, "BACKGROUND", 1):Fill(rgb[1], rgb[2], rgb[3], 0.18) end
         b.wxRGB = rgb
     end
     b:SetText(label)
@@ -369,24 +386,22 @@ function B.PaintDI()
     end
 end
 local function BuildWSG()
-    local f = Panel("WatchXWSGCalls", 220, 198, "EFC is at")
-    f.head = {}
+    local f = Panel("WatchXWSGCalls", 220, 38 + 5 * 22 + 19 + 7, "EFC is at")
+    f.head, f.cols = {}, {}
     for c, side in ipairs({ "mine", "theirs" }) do
         local h = Text(f, "GameFontNormalSmall", "CENTER")
         h:SetPoint("TOPLEFT", f, "TOPLEFT", 8 + (c - 1) * 104, -22)
         h:SetWidth(100)
         f.head[side] = h
+        f.cols[side] = {}
         for i, s in ipairs(B.WSG_SPOTS) do
             local b = Call(f, s[1], 100, 19, s[2], side, nil, "efc")
             b:SetPoint("TOPLEFT", f, "TOPLEFT", 8 + (c - 1) * 104, -38 - (i - 1) * 22)
+            f.cols[side][i] = b
         end
     end
     local mid = Call(f, "Midfield", 204, 19, "EFC midfield", nil, nil, "efc")
     mid:SetPoint("TOPLEFT", f, "TOPLEFT", 8, -38 - 5 * 22)
-    for j, a in ipairs(B.WSG_ACTS) do
-        local b = Call(f, a[1], 66, 19, a[2], nil, nil, a[3])
-        b:SetPoint("TOPLEFT", f, "TOPLEFT", 8 + (j - 1) * 69, -38 - 6 * 22 - 4)
-    end
     B.wsg = f
 end
 -- the two flags: only added to the game's own flags at the top of the screen in Warsong Gulch, the carrier's name in
@@ -926,6 +941,7 @@ function B.Refresh()
             h:SetText(fac .. " base")
             h:SetTextColor(c[1], c[2], c[3])
             h:SetJustifyH("CENTER")
+            for _, b in ipairs(B.wsg.cols[side]) do B.Tint(b, c) end   -- (each side's spots in its colour)
         end
     end
     if B.ab then B.ab:SetShown(want.ab) end

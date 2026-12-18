@@ -108,9 +108,8 @@ ex('INST = { "Warsong Gulch", "pvp", 0, "", 10, 0, false, 489 }; fire("ZONE_CHAN
 check(not shown("WatchXDICalls"), "Warsong Gulch: no Darkspear Islands bar")
 w = macros("WatchXWSGCalls")
 efc = "\n/ping [@arena1,harm,exists] attack; [@arena2,harm,exists] attack; [@target,harm,exists] attack"
-check(any(x.startswith("Flag room=/i EFC in ") and x.endswith(efc) for x in w) and ("Midfield=/i EFC midfield" + efc) in w
-      and ("EFC low=/i EFC is low, kill!" + efc) in w, "Warsong Gulch: where the EFC is, midfield and EFC low ping them")
-check("Cap now=/i Cap now!" in w and "Pick up=/i Pick up the flag!" in w, "…cap now and pick up: no ping")
+check(any(x.startswith("Flag room=/i EFC in ") and x.endswith(efc) for x in w) and ("Midfield=/i EFC midfield" + efc) in w,
+      "Warsong Gulch: where the EFC is and midfield ping them")
 # Arathi Basin: an INC pings you, SAFE doesn't
 ex('INST = { "Arathi Basin", "pvp", 0, "", 15, 0, false, 529 }; fire("ZONE_CHANGED_NEW_AREA"); tick(0.3)')
 a = macros("WatchXABCalls")

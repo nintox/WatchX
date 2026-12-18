@@ -12,6 +12,10 @@ local NEWS = {   -- newest first
     { v = "2.52.23", items = {
         { "Warnings in battlegrounds", "With the Enemies list hidden in battlegrounds, WatchX stopped watching enemies there at all, so KOS and WANTED cards, stealth warnings and your killing blows never came. Now only the list hides. The warnings and the big KILLING BLOW come as in the world, with no card or sound for each new enemy and no chat line for each of your team's kills. A killing blow on someone you never saw on a nameplate counts too.",
           "Interface\\Icons\\Ability_Stealth", function() if ns.OpenWindow then ns.OpenWindow("enemies") end end },
+        { "Call-outs in the enemy team look", "The battleground call-outs now have the enemy team list's look, flat rows with white words. In Warsong Gulch each base's spots are in its colour, and the Pick up, Cap now and EFC low row is gone.",
+          "Interface\\Icons\\INV_BannerPVP_02", function() if ns.BGTest then ns.BGTest() end end },
+        { "Rebuff icons in battlegrounds", "The game hides your buffs from addons for the whole battleground. After a death the rebuff icons asked for buffs you had cast again. Now they go by what you cast there, so a buff you put on yourself quiets its icon. One cast on a friend doesn't count.",
+          "Interface\\Icons\\Spell_Holy_MagicalSentry" },
         { "Fixes", "Class procs no longer give an error in battlegrounds. The game sometimes locks the name or time left that it writes on a proc icon, and WatchX now leaves those alone and dresses the rest of the icon as before. The players from a battleground are no longer left in your Enemies list when you come out. Waiting for the scoreboard in the enemy team list now has a line of its own under the title, not over the team's name.",
           "Interface\\Icons\\INV_Misc_Gear_01" },
     } },
