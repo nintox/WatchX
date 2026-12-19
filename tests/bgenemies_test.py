@@ -255,7 +255,7 @@ check(grid(), "What's new: the grid for a while")
 ex('tick(31, 0.5)')
 check(not grid(), "…gone after 30 seconds")
 ui = open(ROOT + "UI.lua", encoding="utf-8").read()
-check('"WatchXBGEnemies", "WatchXBGEnemyGrid" }' in ui and 'WatchXBGEnemies = { "Enemy team", "bg"' in ui
+check('"WatchXBGEnemies", "WatchXBGEnemyGrid",' in ui and 'WatchXBGEnemies = { "Enemy team", "bg"' in ui
       and 'WatchXBGEnemyGrid = { "Enemy grid", "bg"' in ui, "list and grid snap with the others, their right-click menus")
 check('check("Enemy team list in Alterac Valley", "The whole list there too, all 40 of them"' in ui
       and 'Tick("Enemy team list in Alterac Valley", "The whole list there too, all 40 of them"' in open(ROOT + "SetupGuide.lua", encoding="utf-8").read(),

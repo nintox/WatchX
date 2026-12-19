@@ -10,6 +10,8 @@ local db = function() return ns.db end
 
 local NEWS = {   -- newest first
     { v = "2.52.27", items = {
+        { "Alterac Valley towers and bosses", "In Alterac Valley a small bar shows its towers and bunkers. Each is white while it's held. Under attack it turns the attacker's colour with the time till it burns, and grey once it has burnt. Under them is the health of Vanndar, Drek'Thar and their captains, from your target, the nameplates and your team's targets. A boss nobody has seen for a while is dimmed. /wx bg shows an example.",
+          "Interface\\Icons\\Achievement_BG_winAV", function() if ns.BGTest then ns.BGTest() end end },
         { "Enemy team list in Alterac Valley", "Tick Enemy team list in Alterac Valley in Settings > Battlegrounds to have the whole list there too, all 40 of them, with the grid. It's off at first, so only the grid shows there.",
           "Interface\\Icons\\Ability_Stealth", function() if ns.OpenWindow then ns.OpenWindow("bg") end end },
         { "Fixes", "The resurrection timer now shows in every battleground from the start, with a grey ? until the time is known. Before, it could stay away until you died, as in Arathi Basin. /wx bg check says if the game tells how long the battleground has run. "

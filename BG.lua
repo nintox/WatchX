@@ -281,7 +281,7 @@ function B.PoiCoords(index)
     local c, r = index % 14, math.floor(index / 14)
     return c * 18 / 256, (c * 18 + 18) / 256, r * 18 / 512, (r * 18 + 18) / 512
 end
--- the game's map pins where you are, by name: { [name] = { tex (its place in the map icons), atlas, desc (who holds it) } }
+-- the game's map pins where you are, by name: { [name] = { id, tex (its place in the map icons), atlas, desc (who holds it) } }
 function B.MapPois()
     local out = {}
     if not (C_Map and C_Map.GetBestMapForUnit and C_AreaPoiInfo and C_AreaPoiInfo.GetAreaPOIForMap) then return out end
@@ -294,7 +294,7 @@ function B.MapPois()
         local name = okI and type(info) == "table" and Plain(info.name)
         if type(name) == "string" then
             local atlas, desc = Plain(info.atlasName), Plain(info.description)
-            out[name] = { tex = tonumber(Plain(info.textureIndex)), atlas = type(atlas) == "string" and atlas ~= "" and atlas or nil,
+            out[name] = { id = id, tex = tonumber(Plain(info.textureIndex)), atlas = type(atlas) == "string" and atlas ~= "" and atlas or nil,
                 desc = type(desc) == "string" and desc ~= "" and desc or nil }
         end
     end
@@ -757,6 +757,7 @@ end
 function ns.BGCheck()
     local found = B.FlagLines() ~= nil
     if ns.Rez and ns.Rez.CheckLine then ns.Rez.CheckLine() end
+    if ns.AV and ns.AV.InAV() then ns.AV.Check(); B.ScoreCheck() return end
     if B.Kind() == "di" then B.DICheck(); B.ScoreCheck() return end
     if B.Kind() ~= "wsg" then
         ns.Print("The flag carriers only show in Warsong Gulch. Type /wx bg check there.")
@@ -1016,6 +1017,7 @@ function B.Alpha()
     if ns.Rez and ns.Rez.Alpha then ns.Rez.Alpha() end
     if ns.Queue and ns.Queue.Alpha then ns.Queue.Alpha() end
     if ns.BGE and ns.BGE.Alpha then ns.BGE.Alpha() end
+    if ns.AV and ns.AV.Alpha then ns.AV.Alpha() end
 end
 
 -- ---------------------------------------------------------------- shown where they belong
@@ -1168,6 +1170,7 @@ function ns.BGTest()
     if B.testTimer then B.testTimer:Cancel() end   -- (again within 30 s: its full 30 from now)
     B.testTimer = C_Timer.NewTimer(30, function() B.test = nil; B.ResetFlags(nil); ns.Safe("battlegrounds", B.Refresh) end)
     if ns.BGE then ns.BGE.Test() end   -- (the enemy team's list too)
+    if ns.AV then ns.AV.Test() end   -- (and Alterac Valley's bar)
 end
 
 function ns.BGMove(on)

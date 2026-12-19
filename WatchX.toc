@@ -38,6 +38,7 @@ Rez.lua
 BG.lua
 Queue.lua
 BGEnemies.lua
+BGAV.lua
 Dispels.lua
 KOSMap.lua
 CdPulse.lua
