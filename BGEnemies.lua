@@ -650,11 +650,11 @@ function ns.BGEnemiesMove(on)
 end
 
 -- ---------------------------------------------------------------- the small grid, for Alterac Valley
--- Too many there for the list: a small square in class colour for each enemy instead, in rows of 20, grouped by class,
+-- Too many there for the list: a small square in class colour for each enemy instead, in rows of 14, grouped by class,
 -- right under the PvP planner bar and as wide as it (asked for: "small squares, a grid, class colours, under the
 -- bar"). Without the bar: its own spot (Unlock bars). From the scoreboard only, so no Lua while the game goes on but
--- when the scoreboard comes. Point at a square: who it is.
-E.GRID_PER, E.GRID_GAP, E.GRID_W = 20, 2, 206
+-- when the scoreboard comes. Point at a square: who it is. (20 a row was too small in game: 14, three rows for 40)
+E.GRID_PER, E.GRID_GAP, E.GRID_W = 14, 2, 206
 E.GRID_ORDER = { WARRIOR = 1, PALADIN = 2, HUNTER = 3, ROGUE = 4, PRIEST = 5, SHAMAN = 6, MAGE = 7, WARLOCK = 8, DRUID = 9 }
 E.GRID_SAMPLE = { "WARRIOR", "WARRIOR", "WARRIOR", "WARRIOR", "WARRIOR", "WARRIOR", "PALADIN", "PALADIN", "PALADIN",
     "PALADIN", "HUNTER", "HUNTER", "HUNTER", "HUNTER", "HUNTER", "ROGUE", "ROGUE", "ROGUE", "ROGUE", "PRIEST",

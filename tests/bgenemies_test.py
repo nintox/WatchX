@@ -178,9 +178,10 @@ check(ev('(select(2, WatchXBGEnemyGrid:GetPoint(1))) == WatchXPlanBar and (selec
 check(cell(1, 'e.name') == "Brakk Stonefist" and cell(2, 'e.name') == "Bram Ironside" and cell(40, 'e.token') == "DRUID",
       "…grouped by class, by name in each (%s, %s … %s)" % (cell(1, 'e.name'), cell(2, 'e.name'), cell(40, 'e.token')))
 check(abs(cell(1, 'tex.__ct[1]') - 0.78) < 0.01 and abs(cell(40, 'tex.__ct[2]') - 0.49) < 0.01, "…each square in its class colour")
-check(abs(ev('(select(4, WatchXBGEnemyGrid.cells[21]:GetPoint(1)))')) < 0.01 and ev('(select(5, WatchXBGEnemyGrid.cells[21]:GetPoint(1)))') < 0
-      and ev('WatchXBGEnemyGrid:GetHeight()') > ev('WatchXBGEnemyGrid.cells[1]:GetWidth()') * 2,
-      "…20 to a row: the 21st starts the next, the grid two rows high")
+check(abs(ev('(select(4, WatchXBGEnemyGrid.cells[15]:GetPoint(1)))')) < 0.01 and ev('(select(5, WatchXBGEnemyGrid.cells[15]:GetPoint(1)))') < 0
+      and ev('(select(5, WatchXBGEnemyGrid.cells[14]:GetPoint(1)))') == 0
+      and ev('WatchXBGEnemyGrid:GetHeight()') > ev('WatchXBGEnemyGrid.cells[1]:GetWidth()') * 3,
+      "…14 to a row (20 was too small in game): the 15th starts the next, the grid three rows high")
 ex('WatchXBGEnemyGrid.cells[1]:GetScript("OnEnter")(WatchXBGEnemyGrid.cells[1])')
 check(ev('TIP[1]') == "Brakk Stonefist" and "warrior" in str(ev('TIP[2]')).lower(), "…point at a square: who it is (%s, %s)" % (ev('TIP[1]'), ev('TIP[2]')))
 ex('BAR:Hide(); fire("UPDATE_BATTLEFIELD_SCORE"); tick(0.5)')
