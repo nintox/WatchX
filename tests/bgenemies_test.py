@@ -159,7 +159,8 @@ ex('BAR = CreateFrame("Frame", "WatchXPlanBar", UIParent); BAR:SetSize(240, 16);
 ex('INST = { "Alterac Valley", "pvp", 0, "", 40, 0, false, 30 }; fire("PLAYER_ENTERING_WORLD"); tick(0.5)')
 scores(40)
 ex('fire("UPDATE_BATTLEFIELD_SCORE"); tick(0.5)')
-check(not shown() and not ev('NS.BGE.Ticking()') and ev('#NS.BGE.list') == 0, "Alterac Valley: no enemy team list, no ticker, nobody added")
+check(not shown(), "Alterac Valley: no enemy team list")
+check(ev('NS.BGE.Ticking()') and ev('#NS.BGE.list') == 40, "…but its light ticker, its 40 read for the grid (%s)" % ev('#NS.BGE.list'))
 ex('INST = { "Korrak\'s Revenge", "pvp", 0, "", 40, 0, false, 2197 }; fire("PLAYER_ENTERING_WORLD"); tick(0.5)')
 check(not shown(), "…its other map too")
 ex('INST = { "Some Big Field", "pvp", 0, "", 40, 0, false, 9999 }; fire("PLAYER_ENTERING_WORLD"); tick(0.5)')
@@ -175,21 +176,45 @@ ex('fire("UPDATE_BATTLEFIELD_SCORE"); tick(0.5)')
 check(grid() and ev('WatchXBGEnemyGrid.count') == 40, "Alterac Valley: the enemy grid, a square for each of their 40 (%s)" % ev('WatchXBGEnemyGrid and WatchXBGEnemyGrid.count'))
 check(ev('(select(2, WatchXBGEnemyGrid:GetPoint(1))) == WatchXPlanBar and (select(3, WatchXBGEnemyGrid:GetPoint(1))) == "BOTTOMLEFT"')
       and ev('(select(2, WatchXBGEnemyGrid:GetPoint(2))) == WatchXPlanBar'), "…right under the planner bar, as wide as it")
-check(cell(1, 'e.name') == "Brakk Stonefist" and cell(2, 'e.name') == "Bram Ironside" and cell(40, 'e.token') == "DRUID",
-      "…grouped by class, by name in each (%s, %s … %s)" % (cell(1, 'e.name'), cell(2, 'e.name'), cell(40, 'e.token')))
+check(cell(1, 'e.name') == "Brakk Stonefist" and cell(2, 'e.name') == "Bram Ironside" and cell(40, 'e.class') == "DRUID",
+      "…grouped by class, by name in each (%s, %s … %s)" % (cell(1, 'e.name'), cell(2, 'e.name'), cell(40, 'e.class')))
 check(abs(cell(1, 'tex.__ct[1]') - 0.78) < 0.01 and abs(cell(40, 'tex.__ct[2]') - 0.49) < 0.01, "…each square in its class colour")
-check(abs(ev('(select(4, WatchXBGEnemyGrid.cells[15]:GetPoint(1)))')) < 0.01 and ev('(select(5, WatchXBGEnemyGrid.cells[15]:GetPoint(1)))') < 0
-      and ev('(select(5, WatchXBGEnemyGrid.cells[14]:GetPoint(1)))') == 0
-      and ev('WatchXBGEnemyGrid:GetHeight()') > ev('WatchXBGEnemyGrid.cells[1]:GetWidth()') * 3,
-      "…14 to a row (20 was too small in game): the 15th starts the next, the grid three rows high")
+check(cell(1, 'tex.__ct[4]') < 0.5, "…none near you yet: faded (%s)" % cell(1, 'tex.__ct[4]'))
+# near you, out of range, dead (asked for): bright, faded, red
+ex('U.nameplate1 = { "Brakk", "Stonefist", "WARRIOR", enemy = true, hp = 100, max = 100 }; U.nameplate2 = { "Bram", "Ironside", "WARRIOR", enemy = true, hp = 100, max = 100 }; tick(0.5)')
+check(cell(1, 'tex.__ct[4]') == 1 and cell(2, 'tex.__ct[4]') == 1 and cell(3, 'tex.__ct[4]') < 0.5, "on a nameplate, near you: bright, the others still faded")
+ex('U.nameplate2 = nil; tick(3, 0.5)')
+check(cell(2, 'tex.__ct[4]') < 0.5 and cell(1, 'tex.__ct[4]') == 1, "…gone from the nameplates a while: faded again")
+ex('U.nameplate1.dead = true; tick(0.5)')
+check(abs(cell(1, 'tex.__ct[1]') - 0.85) < 0.01 and cell(1, 'tex.__ct[2]') < 0.2 and cell(1, 'tex.__ct[4]') == 1, "dead: red")
+ex('U.nameplate1 = nil; tick(10, 0.5)')
+check(abs(cell(1, 'tex.__ct[1]') - 0.85) < 0.01, "…red until the spirit healer's wave, out of sight too")
+ex('tick(30, 0.5)')
+check(abs(cell(1, 'tex.__ct[1]') - 0.78) < 0.01 and cell(1, 'tex.__ct[4]') < 0.5, "…the wave came: back, faded (not near you)")
+check(abs(ev('(select(4, WatchXBGEnemyGrid.cells[11]:GetPoint(1)))')) < 0.01 and ev('(select(5, WatchXBGEnemyGrid.cells[11]:GetPoint(1)))') < 0
+      and ev('(select(5, WatchXBGEnemyGrid.cells[10]:GetPoint(1)))') == 0
+      and abs(ev('WatchXBGEnemyGrid:GetHeight()') - (4 * ev('WatchXBGEnemyGrid.cells[1]:GetWidth()') + 6)) < 0.01,
+      "…four full rows of 10 (seen in game: 20 a row too small, 14 left the last row 2 short)")
+check(abs(ev('(select(4, WatchXBGEnemyGrid.cells[10]:GetPoint(1))) + WatchXBGEnemyGrid.cells[10]:GetWidth()') - ev('WatchXBGEnemyGrid:GetWidth()')) < 0.5,
+      "…a row as wide as the grid (%.1f of %.1f)" % (ev('(select(4, WatchXBGEnemyGrid.cells[10]:GetPoint(1))) + WatchXBGEnemyGrid.cells[10]:GetWidth()'), ev('WatchXBGEnemyGrid:GetWidth()')))
+# two of theirs not there: still the whole team's 40, the two dark at the end
+h40 = ev('WatchXBGEnemyGrid:GetHeight()')
+scores(38)
+ex('fire("UPDATE_BATTLEFIELD_SCORE"); tick(0.5)')
+check(ev('WatchXBGEnemyGrid.count') == 38 and ev('WatchXBGEnemyGrid.cells[40]:IsShown()') and ev('WatchXBGEnemyGrid.cells[39].e') is None
+      and ev('WatchXBGEnemyGrid.cells[38].e') is not None and ev('WatchXBGEnemyGrid.cells[40].tex.__ct[1]') < 0.2
+      and ev('WatchXBGEnemyGrid:GetHeight()') == h40 and not ev('WatchXBGEnemyGrid.cells[40]:IsMouseEnabled()'),
+      "38 of them: still 40 squares, the last two dark, nothing to point at there")
+scores(40)
+ex('fire("UPDATE_BATTLEFIELD_SCORE"); tick(0.5)')
 ex('WatchXBGEnemyGrid.cells[1]:GetScript("OnEnter")(WatchXBGEnemyGrid.cells[1])')
 check(ev('TIP[1]') == "Brakk Stonefist" and "warrior" in str(ev('TIP[2]')).lower(), "…point at a square: who it is (%s, %s)" % (ev('TIP[1]'), ev('TIP[2]')))
 ex('BAR:Hide(); fire("UPDATE_BATTLEFIELD_SCORE"); tick(0.5)')
 check(grid() and ev('(select(2, WatchXBGEnemyGrid:GetPoint(1))) ~= WatchXPlanBar'), "…no planner bar: on its own spot")
 ex('BAR:Show(); NS.db.bgEnemyGrid = false; fire("UPDATE_BATTLEFIELD_SCORE"); tick(0.5)')
-check(not grid(), "…switched off: none")
-ex('NS.db.bgEnemyGrid = nil; fire("UPDATE_BATTLEFIELD_SCORE"); tick(0.5)')
-check(grid(), "…on again: back")
+check(not grid() and not ev('NS.BGE.Ticking()'), "…switched off: none, no ticker")
+ex('NS.db.bgEnemyGrid = nil; NS.BGE.GridRefresh(); fire("UPDATE_BATTLEFIELD_SCORE"); tick(0.5)')
+check(grid() and ev('NS.BGE.Ticking()'), "…on again: back")
 ex('INST = { "Warsong Gulch", "pvp", 0, "", 10, 0, false, 489 }; SCORES = {}; fire("PLAYER_ENTERING_WORLD"); tick(0.5)')
 check(shown() and ev('NS.BGE.Ticking()'), "back in Warsong Gulch: the list again")
 check(not grid(), "…and no grid")
@@ -212,6 +237,8 @@ ex('NS.StartMove(); tick(0.3)')
 check(shown() and ev('WatchXBGEnemies:IsMouseEnabled()') and not ev('NS.BGE.rows[1]:IsMouseEnabled()'), "Unlock bars: there to drag, the rows let it through")
 check(grid() and ev('WatchXBGEnemyGrid.count') == 40 and not ev('WatchXBGEnemyGrid:IsMouseEnabled()')
       and ev('WatchXBGEnemyGridLabel ~= nil and WatchXBGEnemyGridLabel:IsShown()'), "…the enemy grid too, an example of 40 with its name, moved with the planner bar")
+check(ev('WatchXBGEnemyGrid.cells[3].state') == "dead" and ev('WatchXBGEnemyGrid.cells[4].state') == "far" and ev('WatchXBGEnemyGrid.cells[1].state') == "near",
+      "…the example with a dead one, some far off")
 ex('NS.StopMove(); BAR:Hide(); NS.StartMove(); tick(0.3)')
 check(grid() and ev('WatchXBGEnemyGrid:IsMouseEnabled()'), "…no planner bar: the grid itself to drag")
 ex('BAR:Show()')

@@ -10,7 +10,7 @@ local db = function() return ns.db end
 
 local NEWS = {   -- newest first
     { v = "2.52.26", items = {
-        { "Enemy grid in Alterac Valley", "In Alterac Valley, or any battleground of 40 a side, the enemy team is now a small grid in place of the list. Each enemy is a square in class colour, grouped by class, right under the PvP planner bar. Point at a square to see who it is. Warsong Gulch, Arathi Basin and Darkspear Islands keep the list.",
+        { "Enemy grid in Alterac Valley", "In Alterac Valley, or any battleground of 40 a side, the enemy team is now a small grid in place of the list. Each enemy is a square in class colour, grouped by class, right under the PvP planner bar. A square is bright when they're near you, faded when they're not and red when they're dead. Point at a square to see who it is. Warsong Gulch, Arathi Basin and Darkspear Islands keep the list.",
           "Interface\\Icons\\Ability_Stealth", function() if ns.BGE and ns.BGE.GridTest then ns.BGE.GridTest() end end },
         { "Fixes", "In a battleground the game can hide which spell you cast, so Arcane Intellect cast from your bars kept its rebuff icon. Now WatchX goes by the button or /cast you used, and by the game's word that a buff came on you, from anyone." },
     } },

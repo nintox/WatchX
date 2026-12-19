@@ -68,7 +68,7 @@ Type `/wx` to open it.
 - **Enemy team**. In a battleground, everyone on the other team with class colours, their PvP rank, health, healers,
   the flag carrier and how many of your team target each one, in the Enemies list's look. Click a name to target them. Where the Enemies
   list is hidden in battlegrounds, it can hang under the PvP planner bar. In Alterac Valley, too many for a list, a small grid
-  under the planner bar has a square in class colour for each enemy. The scoreboard shows names in class colour.
+  under the planner bar has a square in class colour for each enemy, faded when they're not near you and red when dead. The scoreboard shows names in class colour.
 - **Battleground call-outs**. In Arathi Basin a row for each base with 1, 2-3, BIG and SAFE in the colour of how bad it
   is, each base shown by its icon from the map in the colour of who holds it. In Darkspear Islands the same for its
   four bases, and a row for the flag in the middle. In Warsong Gulch, where the enemy flag carrier is, each base's

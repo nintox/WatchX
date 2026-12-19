@@ -51,7 +51,7 @@ function E.Alpha() if E.fr and ns.PanelAlpha then ns.PanelAlpha(E.fr, ns.BGAlpha
 
 -- ---------------------------------------------------------------- who's on the other team
 function E.Reset()
-    E.list, E.byKey, E.byFirst = {}, {}, {}
+    E.list, E.byKey, E.byFirst, E.gridSorted = {}, {}, {}, nil
     for _, r in ipairs(E.rows) do r.e, r.state, r.cls = nil, nil, nil end
     E.asked, E.askedN, E.misses = nil, nil, 0   -- (a new game: the scoreboard asked for again)
     E.boardCls = {}
@@ -61,10 +61,13 @@ E.RAID_TGT, E.PARTY_TGT, E.PLATES = {}, { "target" }, {}
 for i = 1, 40 do E.RAID_TGT[i] = "raid" .. i .. "target"; E.PLATES[i] = "nameplate" .. i end
 for i = 1, 4 do E.PARTY_TGT[i + 1] = "party" .. i .. "target" end
 E.OWN = { "target", "focus", "mouseover", "arena1", "arena2" }
+E.NEAR = { target = true, focus = true, mouseover = true }   -- (seen on one of these: near you, in range)
+for i = 1, 40 do E.NEAR[E.PLATES[i]] = true end
 function E.Add(key, name, first)
     local e = { key = key, name = (tostring(name or key):gsub("%-", " ")), first = first or key:match("^[^%-]+") }
     E.byKey[key] = e
     E.list[#E.list + 1] = e
+    E.gridSorted = nil
     if e.first then E.byFirst[e.first] = (E.byFirst[e.first] == nil) and e or false end   -- (two of a name: neither)
     return e
 end
@@ -74,6 +77,7 @@ function E.Remove(key)
     E.byKey[key] = nil
     if e.first and E.byFirst[e.first] == e then E.byFirst[e.first] = nil end
     for i, x in ipairs(E.list) do if x == e then table.remove(E.list, i) break end end
+    E.gridSorted = nil
 end
 -- a player seen (by their key, or their first name when the scoreboard names them another way)
 function E.Find(key, first) return E.byKey[key] or (first and E.byFirst[first]) or nil end
@@ -98,7 +102,8 @@ end
 function E.FromScore()
     local rows = ns.score and ns.score.rows
     if type(rows) ~= "table" or #rows == 0 or not E.InBG() then return end
-    if E.Big() then E.GridRefresh() return end   -- (Alterac Valley: the small grid, not the list)
+    local big = E.Big()   -- (Alterac Valley: the small grid, not the list)
+    if big and not E.GridOn() then E.GridRefresh() return end
     local mine, group, keep = E.MyFac(rows), nil, {}
     for _, r in ipairs(rows) do
         local enemy
@@ -113,6 +118,8 @@ function E.FromScore()
         end
     end
     for key, e in pairs(E.byKey) do if e.fromScore and not keep[key] then E.Remove(key) end end   -- (left the game)
+    E.gridSorted = nil   -- (classes told since)
+    if big then E.GridRefresh() return end
     E.Layout()
     E.Paint(GetTime())
 end
@@ -150,8 +157,9 @@ function E.Read(unit, now)
     local e = E.Find(key, first)
     if not e then
         e = E.Add(key, full, first)
-        E.Layout()   -- (out of a fight: a row at once; in one, after it)
+        if not E.bigNow then E.Layout() end   -- (out of a fight: a row at once; in one, after it)
     end
+    if E.NEAR[unit] then e.near = now end
     if e.scan == E.scan then return e end   -- (read already this time round)
     e.scan, e.seen, e.unit, e.unitAt = E.scan, now, unit, now
     if not e.class then e.class = ns.ClassOf and ns.ClassOf(unit, key, first) or nil end
@@ -565,19 +573,23 @@ function E.Tick()
     end
     if E.fr and (E.OnBar() or false) ~= (E.fr.onBar or false) then E.Place() end   -- (the Enemies list hid, the bar came)
     E.Paint(now)
+    if E.grid and E.grid:IsShown() then E.GridPaint() end
 end
 function E.Refresh()
     if not db() then return end
+    local bg = E.InBG()
+    E.bigNow = bg and E.Big() or nil   -- (Alterac Valley: no list, the grid – its squares read as the list's rows)
     E.GridRefresh()   -- (plain frames: in a fight too)
-    if InCombatLockdown() then E.after = true return end
-    local inBG = E.InBG() and not E.Big()   -- (Alterac Valley: not there)
-    if not inBG and #E.list > 0 then E.Reset() end
+    local gridLive = E.bigNow and E.GridOn() and true or false
+    if InCombatLockdown() then E.after = true; if gridLive then Ticker(true) end return end
+    local inBG = bg and not E.bigNow
+    if not bg and #E.list > 0 then E.Reset() end
     local want = E.On() and (inBG or E.test or E.moving) and true or false
     if want and not E.fr then E.Build() end
     if E.fr then
         if want then E.Layout(); E.fr:Show() else E.fr:Hide() end
     end
-    Ticker(want and inBG)
+    Ticker((want and inBG) or gridLive)
     if want and (E.OnBar() or false) ~= (E.fr.onBar or false) then E.Place() end
     if want then E.Paint(GetTime()) end
 end
@@ -650,11 +662,15 @@ function ns.BGEnemiesMove(on)
 end
 
 -- ---------------------------------------------------------------- the small grid, for Alterac Valley
--- Too many there for the list: a small square in class colour for each enemy instead, in rows of 14, grouped by class,
+-- Too many there for the list: a small square in class colour for each enemy instead, grouped by class,
 -- right under the PvP planner bar and as wide as it (asked for: "small squares, a grid, class colours, under the
--- bar"). Without the bar: its own spot (Unlock bars). From the scoreboard only, so no Lua while the game goes on but
--- when the scoreboard comes. Point at a square: who it is. (20 a row was too small in game: 14, three rows for 40)
-E.GRID_PER, E.GRID_GAP, E.GRID_W = 14, 2, 206
+-- bar"). Without the bar: its own spot (Unlock bars). Who: from the scoreboard,
+-- and as the list's rows read them (the same light ticker): bright when near you (on a nameplate, your target, focus
+-- or mouseover in the last 2 s), faded when not, red when dead (asked for). Point at a square: who it is. Always a
+-- whole team's 40 squares, four full rows of 10 as wide as the bar (seen in game: 20 a row too small, 14 a row left
+-- the last one 2 short); one not there yet a dark square, so a gap in their team shows.
+E.GRID_PER, E.GRID_GAP, E.GRID_W, E.GRID_TEAM, E.GRID_NEAR = 10, 2, 206, 40, 2
+E.GRID_DEAD = { 0.85, 0.1, 0.1 }
 E.GRID_ORDER = { WARRIOR = 1, PALADIN = 2, HUNTER = 3, ROGUE = 4, PRIEST = 5, SHAMAN = 6, MAGE = 7, WARLOCK = 8, DRUID = 9 }
 E.GRID_SAMPLE = { "WARRIOR", "WARRIOR", "WARRIOR", "WARRIOR", "WARRIOR", "WARRIOR", "PALADIN", "PALADIN", "PALADIN",
     "PALADIN", "HUNTER", "HUNTER", "HUNTER", "HUNTER", "HUNTER", "ROGUE", "ROGUE", "ROGUE", "ROGUE", "PRIEST",
@@ -715,36 +731,43 @@ local function GridCell(i)
     c:SetScript("OnEnter", function(self)
         if not self.e or (ns.IsMoving and ns.IsMoving()) then return end
         GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
-        local cr, cg, cb = K.ClassColor(self.e.token)
-        GameTooltip:AddLine(self.e.name, cr, cg, cb)
-        local cls = self.e.token and (LOCALIZED_CLASS_NAMES_MALE and LOCALIZED_CLASS_NAMES_MALE[self.e.token]
-            or (self.e.token:sub(1, 1) .. self.e.token:sub(2):lower())) or "Class not told"
-        GameTooltip:AddLine(cls .. (self.e.rank and (", rank " .. self.e.rank) or ""), 1, 1, 1)
-        if ns.IsHealer and self.e.key and ns.IsHealer(self.e.key) then GameTooltip:AddLine("Healer", 0.25, 1, 0.25) end
+        local e = self.e
+        local cr, cg, cb = K.ClassColor(e.class)
+        GameTooltip:AddLine(e.name, cr, cg, cb)
+        local cls = e.class and (LOCALIZED_CLASS_NAMES_MALE and LOCALIZED_CLASS_NAMES_MALE[e.class]
+            or (e.class:sub(1, 1) .. e.class:sub(2):lower())) or "Class not told"
+        GameTooltip:AddLine(cls .. (e.rank and (", rank " .. e.rank) or ""), 1, 1, 1)
+        if ns.IsHealer and e.key and ns.IsHealer(e.key) then GameTooltip:AddLine("Healer", 0.25, 1, 0.25) end
+        if self.state == "dead" then GameTooltip:AddLine("Dead", 1, 0.3, 0.25)
+        elseif self.state == "far" then GameTooltip:AddLine("Not near you", 0.7, 0.7, 0.7) end
         GameTooltip:Show()
     end)
     c:SetScript("OnLeave", GameTooltip_Hide)
     f.cells[i] = c
     return c
 end
--- the enemies off the scoreboard (or the example), grouped by class: { { name, token, key, rank } }
+-- the other team (or the example), grouped by class: the list's own entries, sorted again only when it changed
 function E.GridList()
-    if E.test or ((E.moving or E.gridTest) and not E.Big()) then
+    if E.test or ((E.moving or E.gridTest) and not E.bigNow) then
+        if not E.gridSample then
+            E.gridSample = {}
+            for i, c in ipairs(E.GRID_SAMPLE) do   -- (a few dead, some far off)
+                E.gridSample[i] = { name = "Enemy " .. i, class = c, state = (i % 9 == 3) and "dead" or (i % 4 == 0) and "far" or "near" }
+            end
+        end
+        return E.gridSample
+    end
+    if not E.gridSorted then
         local t = {}
-        for i, c in ipairs(E.GRID_SAMPLE) do t[i] = { name = "Enemy " .. i, token = c } end
-        return t
+        for i, e in ipairs(E.list) do t[i] = e end
+        table.sort(t, function(a, b)
+            local x, y = E.GRID_ORDER[a.class or ""] or 99, E.GRID_ORDER[b.class or ""] or 99
+            if x ~= y then return x < y end
+            return tostring(a.name) < tostring(b.name)
+        end)
+        E.gridSorted = t
     end
-    local rows, t = ns.score and ns.score.rows or {}, {}
-    local mine = E.MyFac(rows)
-    for _, r in ipairs(rows) do
-        if r.fac and r.fac ~= mine then t[#t + 1] = { name = r.name, token = r.token, key = r.key, rank = r.rank } end
-    end
-    table.sort(t, function(a, b)
-        local x, y = E.GRID_ORDER[a.token or ""] or 99, E.GRID_ORDER[b.token or ""] or 99
-        if x ~= y then return x < y end
-        return tostring(a.name) < tostring(b.name)
-    end)
-    return t
+    return E.gridSorted
 end
 function E.GridPaint()
     local f = E.grid
@@ -754,23 +777,45 @@ function E.GridPaint()
     local per, gap = E.GRID_PER, E.GRID_GAP
     local w = f:GetWidth() or E.GRID_W
     if w <= 0 then w = E.GRID_W end
-    local s = math.max(4, math.floor((w - (per - 1) * gap) / per * 10) / 10)
-    for i, e in ipairs(list) do
-        local c = GridCell(i)
-        local col, row = (i - 1) % per, math.floor((i - 1) / per)
-        c:SetSize(s, s)
-        c:ClearAllPoints()
-        c:SetPoint("TOPLEFT", f, "TOPLEFT", col * (s + gap), -row * (s + gap))
-        local cr, cg, cb = 0.45, 0.45, 0.45   -- (class not told: grey)
-        if e.token then cr, cg, cb = K.ClassColor(e.token) end
-        c.tex:SetColorTexture(cr, cg, cb, 1)
-        c.e = e
-        c:EnableMouse(not (ns.IsMoving and ns.IsMoving()))
-        c:Show()
+    local slots = math.max(#list, E.GRID_TEAM)
+    if f.layW ~= w or f.laySlots ~= slots then   -- (laid out again only when the size changed)
+        f.layW, f.laySlots = w, slots
+        local s = math.max(4, math.floor((w - (per - 1) * gap) / per * 10) / 10)
+        for i = 1, slots do
+            local c = GridCell(i)
+            local col, row = (i - 1) % per, math.floor((i - 1) / per)
+            c:SetSize(s, s)
+            c:ClearAllPoints()
+            c:SetPoint("TOPLEFT", f, "TOPLEFT", col * (s + gap), -row * (s + gap))
+            c:Show()
+        end
+        for i = slots + 1, #f.cells do f.cells[i]:Hide(); f.cells[i].e, f.cells[i].state = nil, nil end
+        local rows = math.ceil(slots / per)
+        f:SetHeight(rows * s + (rows - 1) * gap)
     end
-    for i = #list + 1, #f.cells do f.cells[i]:Hide(); f.cells[i].e = nil end
-    local rows = math.max(1, math.ceil(#list / per))
-    f:SetHeight(rows * s + (rows - 1) * gap)
+    local now, moving = GetTime(), (ns.IsMoving and ns.IsMoving()) and true or false
+    for i = 1, slots do
+        local c, e = f.cells[i], list[i]
+        local state, cls = "empty", nil
+        if e then
+            if e.dead and e.backAt and now >= e.backAt then e.dead, e.backAt = nil, nil end   -- (their wave came)
+            state = e.state or (e.dead and "dead") or ((e.near and now - e.near <= E.GRID_NEAR) and "near") or "far"
+            cls = e.class
+        end
+        if c.state ~= state or c.cls ~= cls then   -- (only a change painted)
+            c.state, c.cls = state, cls
+            if state == "empty" then c.tex:SetColorTexture(0.08, 0.08, 0.08, 0.6)   -- (not there yet)
+            elseif state == "dead" then c.tex:SetColorTexture(E.GRID_DEAD[1], E.GRID_DEAD[2], E.GRID_DEAD[3], 1)
+            else
+                local cr, cg, cb = 0.45, 0.45, 0.45   -- (class not told: grey)
+                if cls then cr, cg, cb = K.ClassColor(cls) end
+                c.tex:SetColorTexture(cr, cg, cb, state == "near" and 1 or 0.3)
+            end
+        end
+        c.e = e
+        local m = e ~= nil and not moving
+        if c.mouse ~= m then c.mouse = m; c:EnableMouse(m) end
+    end
     f.count = #list
 end
 -- shown in Alterac Valley (and an example, or Unlock bars); else away
@@ -788,6 +833,7 @@ function E.GridRefresh()
         E.grid:Hide()
     end
     if not big then E.gridAsked = nil end
+    if big then Ticker(want) end   -- (Alterac Valley: the reads only for the grid)
 end
 -- What's new / Show example: the grid for 30 seconds, made-up classes
 function E.GridTest()
