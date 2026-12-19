@@ -150,6 +150,17 @@ check(ev('WatchXBGEnemies.count:GetText()') == "14/14", "one left the game: off 
 # a new battleground: none of the old game's players
 ex('INST = { "Warsong Gulch", "pvp", 0, "", 10, 0, false, 489 }; SCORES = {}; fire("PLAYER_ENTERING_WORLD"); tick(0.5)')
 check(ev('#NS.BGE.list') == 0, "a new game: the old one's players gone")
+# Alterac Valley (40 a side): too many for the list, it isn't there at all (asked for); by its map, its name or its size
+ex('INST = { "Alterac Valley", "pvp", 0, "", 40, 0, false, 30 }; fire("PLAYER_ENTERING_WORLD"); tick(0.5)')
+scores(40)
+ex('fire("UPDATE_BATTLEFIELD_SCORE"); tick(0.5)')
+check(not shown() and not ev('NS.BGE.Ticking()') and ev('#NS.BGE.list') == 0, "Alterac Valley: no enemy team list, no ticker, nobody added")
+ex('INST = { "Korrak\'s Revenge", "pvp", 0, "", 40, 0, false, 2197 }; fire("PLAYER_ENTERING_WORLD"); tick(0.5)')
+check(not shown(), "…its other map too")
+ex('INST = { "Some Big Field", "pvp", 0, "", 40, 0, false, 9999 }; fire("PLAYER_ENTERING_WORLD"); tick(0.5)')
+check(not shown(), "…any battleground of 40 a side")
+ex('INST = { "Warsong Gulch", "pvp", 0, "", 10, 0, false, 489 }; SCORES = {}; fire("PLAYER_ENTERING_WORLD"); tick(0.5)')
+check(shown() and ev('NS.BGE.Ticking()'), "back in Warsong Gulch: the list again")
 # out of the battleground: gone, no ticker
 ex('INST = { "Elwynn Forest", "none", 0, "", 0, 0, false, 0 }; INSIDE = "none"; fire("PLAYER_ENTERING_WORLD"); tick(0.5)')
 check(not shown() and not ev('NS.BGE.Ticking()'), "out of the battleground: gone, no ticker")

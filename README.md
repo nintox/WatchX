@@ -65,7 +65,7 @@ Type `/wx` to open it.
 - **Invite timer**. When your battleground queue pops, a bar fixed right under the invite shows how long you have
   left to enter, and goes with the invite (`/wx queue`). Under it, who in your guild popped with you: groups in the same game get their invite in the
   same second (`/wx queue check`).
-- **Enemy team**. In a battleground, everyone on the other team with class colours, their PvP rank, health, healers,
+- **Enemy team**. In a battleground (not Alterac Valley, too many there), everyone on the other team with class colours, their PvP rank, health, healers,
   the flag carrier and how many of your team target each one, in the Enemies list's look. Click a name to target them. Where the Enemies
   list is hidden in battlegrounds, it can hang under the PvP planner bar. The scoreboard shows names in class colour.
 - **Battleground call-outs**. In Arathi Basin a row for each base with 1, 2-3, BIG and SAFE in the colour of how bad it

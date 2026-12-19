@@ -38,6 +38,15 @@ E.list, E.byKey, E.byFirst, E.rows = {}, {}, {}, {}
 function E.On() return db() and db().bgEnemies ~= false end
 function E.ColorsOn() return db() and db().bgScoreColors ~= false end
 function E.InBG() return ns.BG and ns.BG.Kind and ns.BG.Kind() ~= nil or false end
+-- Alterac Valley, or any battleground of 40 a side: too many for the list (asked for), so it isn't there at all
+E.BIG_IDS = { [30] = true, [2197] = true }
+function E.Big()
+    if not GetInstanceInfo then return false end
+    local name, itype, _, _, most, _, _, id = GetInstanceInfo()
+    if Plain(itype) ~= "pvp" then return false end
+    id, most = tonumber(Plain(id)), tonumber(Plain(most))
+    return (id and E.BIG_IDS[id]) or Plain(name) == "Alterac Valley" or (most ~= nil and most >= 40) or false
+end
 function E.Alpha() if E.fr and ns.PanelAlpha then ns.PanelAlpha(E.fr, ns.BGAlpha and ns.BGAlpha() or 1) end end
 
 -- ---------------------------------------------------------------- who's on the other team
@@ -88,7 +97,7 @@ end
 -- the scoreboard read (ns.score.Read): those on the other team in the list, those who left out of it
 function E.FromScore()
     local rows = ns.score and ns.score.rows
-    if type(rows) ~= "table" or #rows == 0 or not E.InBG() then return end
+    if type(rows) ~= "table" or #rows == 0 or not E.InBG() or E.Big() then return end
     local mine, group, keep = E.MyFac(rows), nil, {}
     for _, r in ipairs(rows) do
         local enemy
@@ -559,7 +568,7 @@ end
 function E.Refresh()
     if not db() then return end
     if InCombatLockdown() then E.after = true return end
-    local inBG = E.InBG()
+    local inBG = E.InBG() and not E.Big()   -- (Alterac Valley: not there)
     if not inBG and #E.list > 0 then E.Reset() end
     local want = E.On() and (inBG or E.test or E.moving) and true or false
     if want and not E.fr then E.Build() end

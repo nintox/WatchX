@@ -9,6 +9,9 @@ local CloseX, FlatButton, IC_PATH, TH, Window = K.CloseX, K.Button, K.IC_PATH, K
 local db = function() return ns.db end
 
 local NEWS = {   -- newest first
+    { v = "2.52.26", items = {
+        { "No enemy team in Alterac Valley", "The enemy team list no longer shows in Alterac Valley, or any battleground of 40 a side. With that many on their team it was too much. It's there as before in Warsong Gulch, Arathi Basin and Darkspear Islands." },
+    } },
     { v = "2.52.25", items = {
         { "Fixes", "With the whole game dark, the marks and Honor icons in a vendor's prices were greyed too. Now they keep their colours. "
             .. "The flag carrier's name now starts after the game's flag, not on top of it. The enemy carrier's name could be missing when the game kept their side hidden. Now WatchX works it out from your own carrier or the scoreboard, and a /reload in the game keeps who carries the flags. "
