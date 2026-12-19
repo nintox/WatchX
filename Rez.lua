@@ -4,6 +4,7 @@
 -- Dead and a ghost in the spirit healer's queue, the game says the seconds (GetAreaSpiritHealerTime): that's the
 -- wave, exact, and the ones after it come every 30 seconds from it. Before you've died in the game, the time the
 -- battleground has run says it (the waves count from its start): a guess, its number grey until the game says it.
+-- Neither told: a grey "?", there all the same (seen in game: no icon at all in Arathi Basin before a death).
 -- The enemies' wave, a small red number in the corner: the game says only yours, so it's learnt from the enemy team's
 -- list. One of them seen dead, then alive again within 30 seconds: their graveyard's wave came in between. Each of
 -- the wave's 30 seconds gets a weight from that (the newest sightings count most: another graveyard in Arathi Basin
@@ -161,7 +162,8 @@ local function Build()
     fr:EnableMouse(false)
     fr:Hide()
 end
--- left: seconds to the wave; sure: the game said it (a guess is grey); foe, foeSure: the enemies' (nil: not known, a grey "?")
+-- left: seconds to the wave (nil: not told, a grey "?"); sure: the game said it (a guess is grey); foe, foeSure: the
+-- enemies' (nil: not known, a grey "?")
 local function Paint(left, sure, foe, foeSure)
     if not fr then Build() end
     -- (five times a second, the numbers change once: only drawn when they do)
@@ -177,6 +179,16 @@ local function Paint(left, sure, foe, foeSure)
         end
     end
     fr.wxFoe, fr.wxFoeSure = fs, fsure
+    if not left then
+        if fr.wxLeft ~= "?" then
+            fr.num:SetText("?")
+            fr.num:SetTextColor(0.62, 0.62, 0.62)
+            if fr.cd then pcall(fr.cd.Clear, fr.cd) end
+            fr.cdEnd, fr.wxLeft, fr.wxSure = nil, "?", false
+        end
+        if not fr:IsShown() then fr:Show() end
+        return
+    end
     local s = math.max(0, math.ceil(left - 0.05))
     local sb = sure and true or false
     if s ~= fr.wxLeft or sb ~= fr.wxSure then
@@ -212,8 +224,7 @@ function R.Tick()
     end
     if not (R.On() and R.InBG()) then R.Check() return end
     local left, sure = R.Next(now)
-    if not left then Hide() return end
-    Paint(left, sure, R.FoeNext(now))   -- (none of theirs seen yet: a grey "?")
+    Paint(left, sure, R.FoeNext(now))   -- (neither known: a grey "?" for each)
 end
 local function Start()
     if ticker then return end
@@ -234,6 +245,17 @@ function R.Check()
     end
 end
 R.Ticking = function() return ticker ~= nil end
+-- /wx bg check: what the game tells the timer
+function R.CheckLine()
+    if not R.InBG() then return end
+    local run = R.RunTime()
+    if run then
+        ns.Print(("The game tells how long this battleground has run (%dm %02ds), so the resurrection timer knows the waves before you die.")
+            :format(math.floor(run / 60), math.floor(run % 60)))
+    else
+        ns.Print("The game doesn't tell how long this battleground has run, so the resurrection timer shows ? until you die and the game tells your wave.")
+    end
+end
 
 -- /wx rez: a wave of 10 seconds, to see it
 function ns.RezTest()

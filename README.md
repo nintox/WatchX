@@ -60,7 +60,8 @@ Type `/wx` to open it.
   and your area spells on every mob they hit. Or the game's own numbers over the mob, with WatchX's spell icon by each
   (`/wx flow`).
 - **Killing blow**. Big on screen when the kill is yours, in battlegrounds too.
-- **Resurrection timer**. In a battleground, a small icon counts down to your spirit healer's next wave. A small red
+- **Resurrection timer**. In a battleground, a small icon counts down to your spirit healer's next wave (a grey ? until
+  the time is known). A small red
   number counts down to the enemies' wave, learnt from seeing them die and come back (a grey ? until then).
 - **Invite timer**. When your battleground queue pops, a bar fixed right under the invite shows how long you have
   left to enter, and goes with the invite (`/wx queue`). Under it, who in your guild popped with you: groups in the same game get their invite in the

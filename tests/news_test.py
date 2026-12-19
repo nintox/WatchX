@@ -56,9 +56,9 @@ check(ev('CLICKED') == True, "Show on a line: that part (the newest line's actio
 ex('''SHOWNAT = nil; local it = NS.NEWS[1].items[1]; it[4] = function() SHOWNAT = WatchXNews:IsShown() end; NS.ShowNews()
 for _, f in ipairs(FRAMES) do if f.__parent == WatchXNews.body and f.name and f.name:GetText() == it[1] then f.try:GetScript("OnClick")(f.try) end end''')
 check(ev('SHOWNAT') == False, "…What's new shut first (what it opens isn't under it)")
-# long lines (three versions' worth): the window no taller than the screen – the lines scroll
+# long lines (six versions' worth: the newest can be short): the window no taller than the screen – the lines scroll
 ex('''local gsh = methods.GetStringHeight; methods.GetStringHeight = function() return 160 end
-NS.ShowNews({ NS.NEWS[1], NS.NEWS[2], NS.NEWS[3] }); methods.GetStringHeight = gsh''')
+NS.ShowNews({ NS.NEWS[1], NS.NEWS[2], NS.NEWS[3], NS.NEWS[4], NS.NEWS[5], NS.NEWS[6] }); methods.GetStringHeight = gsh''')
 h, room = ev('WatchXNews:GetHeight()'), ev('UIParent:GetHeight()')
 check(h <= room - 80 and ev('WatchXNews.body:GetHeight()') > h, "long: the window fits the screen (%s of %s), the lines scroll" % (h, room))
 

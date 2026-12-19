@@ -33,13 +33,19 @@ check(not shown() and not ev('%s.Ticking()' % R), "in the world: no icon, no tic
 ex('DEAD = true; HEALER = 20; fire("PLAYER_DEAD"); tick(0.5); DEAD = false; HEALER = 0')
 check(not shown() and not ev('%s.Ticking()' % R), "dead outside a battleground: nothing")
 
-# into a battleground: ticking; how long it has run not told yet: no icon
+# into a battleground: ticking; how long it has run not told yet: there all the same, a grey ? (seen in game: no
+# icon at all in Arathi Basin before a death)
 ex('KIND = "pvp"; fire("PLAYER_ENTERING_WORLD"); tick(0.5)')
-check(ev('%s.Ticking()' % R) and not shown(), "in a battleground, nothing known yet: the ticker waits, no icon")
+check(ev('%s.Ticking()' % R) and shown() and num() == "?" and grey() and ev('WatchXRezTimer.cd.__cd') is None,
+      "in a battleground, nothing known yet: the icon with a grey ?, no sweep (%s)" % num())
+ex('PRINTS = {}; NS.Print = function(m) PRINTS[#PRINTS + 1] = m end; SlashCmdList.WATCHX("bg check")')
+check("doesn't tell how long this battleground has run" in str(ev('table.concat(PRINTS, " ")')), "…/wx bg check says the game doesn't tell its time")
 # it has run 95 s: the next wave in 25 (they count from its start), a guess: grey
 ex('RUNSTART = GetTime() - 95; tick(0.3)')
 check(shown() and num() in ("25", "24") and sure() is False and grey(), "alive, it has run 95 s: 25 to the next wave, grey, a guess (%s)" % num())
 check(ev('WatchXRezTimer:GetWidth()') == 36 and ev('WatchXRezTimer:GetHeight()') == 36, "a small icon (36 x 36)")
+ex('PRINTS = {}; SlashCmdList.WATCHX("bg check")')
+check("has run (1m 35s)" in str(ev('table.concat(PRINTS, " ")')), "…/wx bg check says how long it has run (%s)" % ev('table.concat(PRINTS, " ")'))
 
 # dead, a ghost by the spirit healer: the game's 17 – exact, white
 ex('DEAD = true; HEALER = 17; fire("PLAYER_DEAD"); fire("AREA_SPIRIT_HEALER_IN_RANGE"); tick(0.2)')

@@ -756,6 +756,7 @@ end
 -- /wx bg check: where the flag carriers sit and why
 function ns.BGCheck()
     local found = B.FlagLines() ~= nil
+    if ns.Rez and ns.Rez.CheckLine then ns.Rez.CheckLine() end
     if B.Kind() == "di" then B.DICheck(); B.ScoreCheck() return end
     if B.Kind() ~= "wsg" then
         ns.Print("The flag carriers only show in Warsong Gulch. Type /wx bg check there.")
