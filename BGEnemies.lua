@@ -38,8 +38,10 @@ E.list, E.byKey, E.byFirst, E.rows = {}, {}, {}, {}
 function E.On() return db() and db().bgEnemies ~= false end
 function E.ColorsOn() return db() and db().bgScoreColors ~= false end
 function E.InBG() return ns.BG and ns.BG.Kind and ns.BG.Kind() ~= nil or false end
--- Alterac Valley, or any battleground of 40 a side: too many for the list (asked for), so it isn't there at all
+-- Alterac Valley, or any battleground of 40 a side: too many for the list (asked for), so it isn't there – unless
+-- ticked (Settings > Battlegrounds, asked for too: "the option to show it, gone when it's off")
 E.BIG_IDS = { [30] = true, [2197] = true }
+function E.BigList() return db() and db().bgEnemiesBig == true end
 function E.Big()
     if not GetInstanceInfo then return false end
     local name, itype, _, _, most, _, _, id = GetInstanceInfo()
@@ -102,8 +104,9 @@ end
 function E.FromScore()
     local rows = ns.score and ns.score.rows
     if type(rows) ~= "table" or #rows == 0 or not E.InBG() then return end
-    local big = E.Big()   -- (Alterac Valley: the small grid, not the list)
-    if big and not E.GridOn() then E.GridRefresh() return end
+    local big = E.Big()   -- (Alterac Valley: the small grid, the list only when ticked)
+    local list = not big or E.BigList()
+    if big and not list and not E.GridOn() then E.GridRefresh() return end
     local mine, group, keep = E.MyFac(rows), nil, {}
     for _, r in ipairs(rows) do
         local enemy
@@ -119,7 +122,8 @@ function E.FromScore()
     end
     for key, e in pairs(E.byKey) do if e.fromScore and not keep[key] then E.Remove(key) end end   -- (left the game)
     E.gridSorted = nil   -- (classes told since)
-    if big then E.GridRefresh() return end
+    if big then E.GridRefresh() end
+    if not list then return end
     E.Layout()
     E.Paint(GetTime())
 end
@@ -157,7 +161,7 @@ function E.Read(unit, now)
     local e = E.Find(key, first)
     if not e then
         e = E.Add(key, full, first)
-        if not E.bigNow then E.Layout() end   -- (out of a fight: a row at once; in one, after it)
+        if not E.bigNow or E.BigList() then E.Layout() end   -- (out of a fight: a row at once; in one, after it)
     end
     if E.NEAR[unit] then e.near = now end
     if e.scan == E.scan then return e end   -- (read already this time round)
@@ -582,7 +586,7 @@ function E.Refresh()
     E.GridRefresh()   -- (plain frames: in a fight too)
     local gridLive = E.bigNow and E.GridOn() and true or false
     if InCombatLockdown() then E.after = true; if gridLive then Ticker(true) end return end
-    local inBG = bg and not E.bigNow
+    local inBG = bg and (not E.bigNow or E.BigList())
     if not bg and #E.list > 0 then E.Reset() end
     local want = E.On() and (inBG or E.test or E.moving) and true or false
     if want and not E.fr then E.Build() end

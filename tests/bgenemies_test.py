@@ -215,6 +215,12 @@ ex('BAR:Show(); NS.db.bgEnemyGrid = false; fire("UPDATE_BATTLEFIELD_SCORE"); tic
 check(not grid() and not ev('NS.BGE.Ticking()'), "…switched off: none, no ticker")
 ex('NS.db.bgEnemyGrid = nil; NS.BGE.GridRefresh(); fire("UPDATE_BATTLEFIELD_SCORE"); tick(0.5)')
 check(grid() and ev('NS.BGE.Ticking()'), "…on again: back")
+# the list there too, when ticked (asked for: "the option to show it, gone when it's off")
+ex('NS.db.bgEnemiesBig = true; NS.BGE.Refresh(); fire("UPDATE_BATTLEFIELD_SCORE"); tick(0.5)')
+n = ev('(function() local n = 0 for _, r in ipairs(NS.BGE.rows) do if r:IsShown() then n = n + 1 end end return n end)()')
+check(shown() and n == 40 and grid(), "Enemy team list in Alterac Valley ticked: the list there too, all 40, and the grid (%d)" % n)
+ex('NS.db.bgEnemiesBig = nil; NS.BGE.Refresh(); tick(0.5)')
+check(not shown() and grid() and ev('NS.BGE.Ticking()'), "…unticked: the list gone, the grid stays")
 ex('INST = { "Warsong Gulch", "pvp", 0, "", 10, 0, false, 489 }; SCORES = {}; fire("PLAYER_ENTERING_WORLD"); tick(0.5)')
 check(shown() and ev('NS.BGE.Ticking()'), "back in Warsong Gulch: the list again")
 check(not grid(), "…and no grid")
@@ -251,6 +257,9 @@ check(not grid(), "…gone after 30 seconds")
 ui = open(ROOT + "UI.lua", encoding="utf-8").read()
 check('"WatchXBGEnemies", "WatchXBGEnemyGrid" }' in ui and 'WatchXBGEnemies = { "Enemy team", "bg"' in ui
       and 'WatchXBGEnemyGrid = { "Enemy grid", "bg"' in ui, "list and grid snap with the others, their right-click menus")
+check('check("Enemy team list in Alterac Valley", "The whole list there too, all 40 of them"' in ui
+      and 'Tick("Enemy team list in Alterac Valley", "The whole list there too, all 40 of them"' in open(ROOT + "SetupGuide.lua", encoding="utf-8").read(),
+      "the list in Alterac Valley: its switch in Settings > Battlegrounds and in the setup guide")
 
 # the game's scoreboard in class colours
 ex('''local a, b, c, d = UIParent:CreateFontString(), UIParent:CreateFontString(), UIParent:CreateFontString(), UIParent:CreateFontString()

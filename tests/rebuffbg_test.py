@@ -115,6 +115,17 @@ ex('DEAD = true; fire("PLAYER_DEAD"); tick(1, 0.5); DEAD = false; fire("PLAYER_A
 ex('GetCurrentCombatTextEventInfo = function() return "Arcane Intellect" end; fire("COMBAT_TEXT_UPDATE", "AURA_START"); NS.auraGen = NS.auraGen + 1; tick(12, 0.5)')
 check(ev('shown()') == "Ice Armor", "Arcane Intellect given by another mage, its combat text: that one goes (%s)" % ev('shown()'))
 ex('CAST(101, "", 6); tick(1, 0.5)')
+# another mage's Arcane Brilliance over yours (seen in game: a 2 hour one given in a battleground, the icon asking for
+# Intellect): your Arcane Intellect ends, theirs counts as it
+ex('GetCurrentCombatTextEventInfo = function() return "Arcane Intellect" end; fire("COMBAT_TEXT_UPDATE", "AURA_END"); NS.auraGen = NS.auraGen + 1; tick(12, 0.5)')
+check(ev('shown()') == "Arcane Intellect", "your Arcane Intellect ends: its icon (%s)" % ev('shown()'))
+ex('GetCurrentCombatTextEventInfo = function() return "Arcane Brilliance" end; fire("COMBAT_TEXT_UPDATE", "AURA_START"); NS.auraGen = NS.auraGen + 1; tick(12, 0.5)')
+check(ev('shown()') == "", "…another mage's Arcane Brilliance came on you: counts as it, no icons (%s)" % ev('shown()'))
+# your own Arcane Brilliance on a friend in your group: on you too
+ex('DEAD = true; fire("PLAYER_DEAD"); tick(1, 0.5); DEAD = false; fire("PLAYER_ALIVE"); NS.auraGen = NS.auraGen + 1; tick(12, 0.5)')
+ex('IDS[104] = "Arcane Brilliance"; TGT = { "Friendly Mage", assist = true }; CAST(104, "Friendly Mage", 7); tick(1, 0.5); TGT = nil')
+check(ev('shown()') == "Ice Armor", "your Arcane Brilliance cast on a friend: on you too, Intellect's icon goes (%s)" % ev('shown()'))
+ex('CAST(101, "", 8); tick(1, 0.5)')
 
 # out of the battleground: the reads count again – Ice Armor fades, the game says so: its icon
 ex('INSIDE = "none"; HIDDEN = false; AURAS = { A("Arcane Intellect") }; fire("PLAYER_ENTERING_WORLD"); NS.auraGen = NS.auraGen + 1; tick(12, 0.5)')

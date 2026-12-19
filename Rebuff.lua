@@ -50,6 +50,9 @@ for _, g in ipairs({
 }) do
     for _, n in ipairs(g) do SAME[n:lower()] = g end
 end
+-- the group versions: one cast on a friend in your group is on you too
+local GROUPV = { ["arcane brilliance"] = true, ["dalaran brilliance"] = true, ["prayer of fortitude"] = true,
+    ["prayer of spirit"] = true, ["prayer of shadow protection"] = true, ["gift of the wild"] = true }
 local function Alike(names)   -- the names, and the ones that count as the same buff
     local t, seen = {}, {}
     for _, n in ipairs(names) do
@@ -637,6 +640,10 @@ local function LoadKept()
     local sv = d.rebuffKeep
     d.rebuffKeep = nil
     if type(sv) ~= "table" or type(sv.kept) ~= "table" then return end
+    -- how long each buff lasts: always (a 2 hour one given where reads hide it, a day later, isn't 30 min)
+    for k, v in pairs(type(sv.durs) == "table" and sv.durs or {}) do
+        if type(k) == "string" and durs[k] == nil and tonumber(v) then durs[k] = tonumber(v) end
+    end
     local since = time() - (tonumber(sv.t) or 0)
     if since < 0 or since > 600 then return end
     local now = GetTime()
@@ -645,9 +652,6 @@ local function LoadKept()
             if e.perm then kept[k] = { perm = true }
             elseif tonumber(e.left) and e.left - since > 1 then kept[k] = { ends = now + e.left - since } end
         end
-    end
-    for k, v in pairs(type(sv.durs) == "table" and sv.durs or {}) do
-        if type(k) == "string" and durs[k] == nil and tonumber(v) then durs[k] = tonumber(v) end
     end
 end
 local function ReadHave()
@@ -802,24 +806,28 @@ function ns.RebuffCast(guid, id)
     local to = type(guid) == "string" and sent.g == guid and sent.to or nil
     local click = sent.click
     sent.g, sent.to, sent.click = nil, nil, nil
-    if ToFriend(to) then return end
+    local friend = ToFriend(to)
     local name
     if id then
         local get = (C_Spell and C_Spell.GetSpellName) or GetSpellInfo
         local ok, n = pcall(get or function() end, id)
         name = ok and Readable(n) or nil
     elseif click and GetTime() - click.at < 2 then   -- (the game won't name it: what you just pressed)
-        if click.friend then return end
+        friend = friend or click.friend
         name = click.name
     end
+    if type(name) ~= "string" then return end
+    if friend and not GROUPV[name:lower()] then return end
     if ns.RebuffGot(name) then sent.hit = true end
 end
--- a buff on your list that came on you: on from now, for as long as one lasted when it could be read (else 30 min)
+-- a buff on your list that came on you (or one that counts as it: another mage's Arcane Brilliance for your Arcane
+-- Intellect, seen in game: a 2 hour one given in a battleground, the icon still asking): on from now, for as long as
+-- one lasted when it could be read (else 30 min)
 function ns.RebuffGot(name)
     if type(name) ~= "string" then return end
     local low, mine = name:lower(), false
     for _, line in ipairs(ns.RebuffList()) do
-        for _, n in ipairs(Names(line)) do if n:lower() == low then mine = true end end
+        for _, n in ipairs(Alike(Names(line))) do if n:lower() == low then mine = true end end
     end
     if not mine then return end
     local d = durs[low]

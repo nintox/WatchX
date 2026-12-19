@@ -10,7 +10,10 @@ local db = function() return ns.db end
 
 local NEWS = {   -- newest first
     { v = "2.52.27", items = {
-        { "Fixes", "The resurrection timer now shows in every battleground from the start, with a grey ? until the time is known. Before, it could stay away until you died, as in Arathi Basin. /wx bg check says if the game tells how long the battleground has run." },
+        { "Enemy team list in Alterac Valley", "Tick Enemy team list in Alterac Valley in Settings > Battlegrounds to have the whole list there too, all 40 of them, with the grid. It's off at first, so only the grid shows there.",
+          "Interface\\Icons\\Ability_Stealth", function() if ns.OpenWindow then ns.OpenWindow("bg") end end },
+        { "Fixes", "The resurrection timer now shows in every battleground from the start, with a grey ? until the time is known. Before, it could stay away until you died, as in Arathi Basin. /wx bg check says if the game tells how long the battleground has run. "
+            .. "In a battleground, another mage's Arcane Brilliance now counts as your Arcane Intellect, and so does your own cast on a friend in your group. WatchX also remembers how long each buff lasts after you log out, so a 2 hour buff given there no longer counts as 30 minutes." },
     } },
     { v = "2.52.26", items = {
         { "Enemy grid in Alterac Valley", "In Alterac Valley, or any battleground of 40 a side, the enemy team is now a small grid in place of the list. Each enemy is a square in class colour, grouped by class, right under the PvP planner bar. A square is bright when they're near you, faded when they're not and red when they're dead. Point at a square to see who it is. Warsong Gulch, Arathi Basin and Darkspear Islands keep the list.",

@@ -6927,6 +6927,8 @@ function ns.BuildNearbySettings()
         function() return db().bgEnemiesOnBar == true end, function(v) if ns.BGE then ns.BGE.SetOnBar(v) else db().bgEnemiesOnBar = v end end)
     check("Small grid in Alterac Valley", "A square in class colour for each enemy, under the planner bar",
         function() return db().bgEnemyGrid ~= false end, function(v) db().bgEnemyGrid = v; if ns.BGE then ns.BGE.GridRefresh() end end)
+    check("Enemy team list in Alterac Valley", "The whole list there too, all 40 of them",
+        function() return db().bgEnemiesBig == true end, function(v) db().bgEnemiesBig = v; if ns.BGE then ns.BGE.Refresh() end end)
     check("Class colours on the scoreboard", "Each name on the game's scoreboard in its class colour",
         function() return db().bgScoreColors ~= false end, function(v) db().bgScoreColors = v; if ns.BGE then ns.BGE.PaintBoard() end end)
     note("Click a name in the list to target them, in a fight too. Health shows while anyone in your team can see them.")
