@@ -1258,7 +1258,7 @@ end
 -- An enemy's class (its token, like "ROGUE"). The game can hide it, in a battleground among other places: then each
 -- other way to ask is tried, and last the battleground's scoreboard by name (read as it comes in, asked for at most
 -- every 15 seconds while someone's class isn't known). (No locals out here: the file is at Lua's limit.)
-ns.score = { names = {}, firsts = {}, at = 0 }
+ns.score = { names = {}, firsts = {}, at = 0, hid = {} }
 function ns.score.Token(v)
     v = Plain(v)
     return type(v) == "string" and v:find("^%u+$") and RAID_CLASS_COLORS and RAID_CLASS_COLORS[v] and v or nil
@@ -1267,6 +1267,8 @@ end
 -- (both from the start of a game, where the game gives them); else one whose healing is twice its damage and more
 -- than a little (2000) – the game hides those till the game ends. A damage spec, or damage three times its healing
 -- (5000 or more): one known as a healer isn't one any more.
+-- The game hides the spec and role too while the game is on (Forever's API says so): then the spec is kept as it is,
+-- unread, for a healing class (S.hid), and the game itself draws their + from it on the enemy list (BGE.SpecPlus).
 ns.score.HEALS = { PRIEST = true, PALADIN = true, SHAMAN = true, DRUID = true }
 ns.score.HEAL_SPECS = { Holy = true, Discipline = true, Restoration = true }
 ns.score.DPS_SPECS = { Shadow = true, Retribution = true, Protection = true, Balance = true, Feral = true,
@@ -1288,9 +1290,9 @@ function ns.score.Read()
     local n = Plain(GetNumBattlefieldScores and GetNumBattlefieldScores())
     if type(n) ~= "number" or n <= 0 then return end
     local new, rows = false, {}
-    local told = { n = 0, spec = 0, role = 0, heal = 0 }   -- (what the game tells of who heals: /wx bg check)
+    local told = { n = 0, spec = 0, role = 0, heal = 0, hid = 0 }   -- (what the game tells of who heals: /wx bg check)
     for i = 1, n do
-        local name, token, dmg, heal, fac, rank, spec, role
+        local name, token, dmg, heal, fac, rank, spec, role, hid
         if C_PvP and C_PvP.GetScoreInfo then
             local ok, sc = pcall(C_PvP.GetScoreInfo, i)
             if ok and type(sc) == "table" then
@@ -1299,6 +1301,7 @@ function ns.score.Read()
                 fac = tonumber(Plain(sc.faction))
                 rank = tonumber(Plain(sc.honorLevel))   -- (in Forever their PvP rank, the game's own scoreboard says: never hidden)
                 spec, role = Plain(sc.talentSpec), tonumber(Plain(sc.roleAssigned))
+                if issecretvalue and issecretvalue(sc.talentSpec) then hid = { v = sc.talentSpec } end   -- (in a table: never tested itself)
                 if type(spec) ~= "string" or spec == "" or spec == Plain(sc.className) then spec = nil end   -- (named after the class: says nothing)
             end
         end
@@ -1329,6 +1332,8 @@ function ns.score.Read()
             local key = name:gsub("%s+", "-")
             if S.names[key] ~= token then new = true end
             S.names[key] = token
+            S.hid[key] = S.HEALS[token] and hid or nil
+            if S.hid[key] then told.hid = told.hid + 1 end
             local f = key:match("^[^%-]+")
             if f then S.firsts[f] = (S.firsts[f] == nil or S.firsts[f] == token) and token or false end   -- (two of a name: neither)
             S.Role(key, token, dmg, heal, spec, role)
@@ -1394,7 +1399,7 @@ function ns.score.Watch()
 end
 ns.score.f:SetScript("OnEvent", function(_, event)
     if event == "PLAYER_ENTERING_WORLD" then   -- (a new place: new players)
-        ns.score.names, ns.score.firsts, ns.score.at, ns.score.rows, ns.score.told = {}, {}, 0, {}, nil
+        ns.score.names, ns.score.firsts, ns.score.at, ns.score.rows, ns.score.told, ns.score.hid = {}, {}, 0, {}, nil, {}
         ns.roleSeen = nil   -- (what the game lets WatchX read of enemies' buffs: afresh in each place)
         ns.plateOnly = nil   -- (the ones only seen on a nameplate, their cooldowns: else kept, and looked through, all session)
         ns.Safe("scoreboard", ns.score.Watch)

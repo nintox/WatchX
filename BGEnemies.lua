@@ -23,6 +23,13 @@ E.STALE = 6   -- (seconds without a look: the row dims)
 E.CIRCLES = "Interface\\TargetingFrame\\UI-Classes-Circles"
 E.BAR = "Interface\\TargetingFrame\\UI-StatusBar"
 E.CLASS_ORDER = { WARRIOR = 1, PALADIN = 2, SHAMAN = 3, ROGUE = 4, HUNTER = 5, DRUID = 6, PRIEST = 7, MAGE = 8, WARLOCK = 9 }
+-- the + the game draws itself from a healing class's talent spec it hides till the game ends: a picture named after
+-- the spec (Media/Spec: a + for Holy, Discipline and Restoration, nothing for the rest), never read by WatchX
+E.SPEC = "Interface\\AddOns\\WatchX\\Media\\Spec\\s"
+function E.SpecPlus(r, v)
+    if pcall(function() r.healS:SetTexture(E.SPEC .. v) end) then r.healS:Show() return r.healS end
+    if pcall(function() r.healF:SetFormattedText("|T" .. E.SPEC .. "%s:16:16|t", v) end) then r.healF:Show() return r.healF end
+end
 E.POWER = { [0] = { 0.25, 0.45, 1 }, [1] = { 1, 0.2, 0.2 }, [2] = { 1, 0.5, 0.25 }, [3] = { 1, 0.9, 0.3 } }
 E.CLASS_POWER = { WARRIOR = 1, ROGUE = 3 }   -- (when the game doesn't say: mana for the others)
 E.BOARDS = { "WorldStateScoreFrame", "PVPMatchScoreboard", "PVPMatchResults" }
@@ -364,6 +371,13 @@ function E.NewRow(i)
     bar(12, 6, 0, 0, 0, "ARTWORK"); bar(6, 12, 0, 0, 0, "ARTWORK")
     bar(10, 3, 0.2, 1, 0.3, "OVERLAY"); bar(3, 10, 0.2, 1, 0.3, "OVERLAY")
     r.heal:Hide()
+    r.healS = r.marks:CreateTexture(nil, "OVERLAY")   -- (E.SpecPlus)
+    r.healS:SetSize(16, 16)
+    r.healS:SetPoint("CENTER", r.heal, "CENTER")
+    r.healS:Hide()
+    r.healF = Text(r.marks, "GameFontHighlightSmall")
+    r.healF:SetPoint("CENTER", r.heal, "CENTER")
+    r.healF:Hide()
     r.name = Text(over, "GameFontHighlight")
     r.name:SetPoint("LEFT", over, "LEFT", E.RH, 0)
     r.name:SetPoint("RIGHT", over, "RIGHT", -44, 0)   -- (further left with a mark: E.PaintRow)
@@ -519,10 +533,17 @@ function E.PaintRow(r, now)
     if r.alpha ~= a then r.alpha = a; r:SetAlpha(a) end
     local heal = s and s.heal or (not s and ns.db and ns.db.plateHealer ~= false and ns.IsHealer and ns.IsHealer(e.key))
     r.heal:SetShown(heal and not dead and true or false)
+    local hid = not heal and not s and not dead and ns.db and ns.db.plateHealer ~= false and ns.score and ns.score.hid
+    hid = hid and e.key and hid[e.key]
+    if (hid and e.key or nil) ~= r.hidK then   -- (its spec hidden by the game: the game's own +, E.SpecPlus)
+        r.hidK = hid and e.key or nil
+        if r.hidR then r.hidR:Hide(); r.hidR = nil end
+        if hid then r.hidR = E.SpecPlus(r, hid.v) end
+    end
     local flag = s and s.flag or (not s and E.carrier ~= nil and (E.carrier == e.key or E.carrier == e.first))
     if flag and ns.BG and ns.BG.BANNER then r.flag:SetTexture(ns.BG.BANNER[ns.BG.Mine()]) end
     r.flag:SetShown(flag and true or false)
-    local room = 44 + ((heal and not dead) and 14 or 0) + (flag and 15 or 0)   -- (the name: up to the marks, or the %)
+    local room = 44 + (((heal and not dead) or r.hidR) and 14 or 0) + (flag and 15 or 0)   -- (the name: up to the marks, or the %)
     if r.room ~= room then r.room = room; r.name:SetPoint("RIGHT", r.name:GetParent(), "RIGHT", -room, 0) end
     local tgt = s and s.tgt or e.tgt or 0
     if r.tgtN ~= tgt then

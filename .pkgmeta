@@ -14,6 +14,7 @@ ignore:
   - Media/make_emoji.py
   - Media/make_ui.py
   - Media/make_sounds.py
+  - Media/make_spec.py
   - .github
   - tests
   - tools
