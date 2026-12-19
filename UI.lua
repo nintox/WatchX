@@ -6925,6 +6925,8 @@ function ns.BuildNearbySettings()
         function() return db().bgEnemies ~= false end, function(v) db().bgEnemies = v; if ns.BGE then ns.BGE.Refresh() end end)
     check("Under the PvP planner bar", "With the Enemies list hidden in battlegrounds, the enemy team hangs under the planner bar",
         function() return db().bgEnemiesOnBar == true end, function(v) if ns.BGE then ns.BGE.SetOnBar(v) else db().bgEnemiesOnBar = v end end)
+    check("Small grid in Alterac Valley", "A square in class colour for each enemy, under the planner bar",
+        function() return db().bgEnemyGrid ~= false end, function(v) db().bgEnemyGrid = v; if ns.BGE then ns.BGE.GridRefresh() end end)
     check("Class colours on the scoreboard", "Each name on the game's scoreboard in its class colour",
         function() return db().bgScoreColors ~= false end, function(v) db().bgScoreColors = v; if ns.BGE then ns.BGE.PaintBoard() end end)
     note("Click a name in the list to target them, in a fight too. Health shows while anyone in your team can see them.")
@@ -7676,6 +7678,7 @@ function ns.StartMove(keepWindow)
     if ns.KBMove then ns.KBMove(true) end
     if ns.RezMove then ns.RezMove(true) end
     if ns.BGEnemiesMove then ns.BGEnemiesMove(true) end
+    if ns.BGEnemyGridMove then ns.BGEnemyGridMove(true) end
     if ns.BGMove then ns.BGMove(true) end
     if ns.DispelMove then ns.DispelMove(true) end
     if ns.PlanMove then ns.PlanMove(true) end
@@ -7727,6 +7730,7 @@ function ns.StopMove(why)
     if ns.KBMove then ns.KBMove(false) end
     if ns.RezMove then ns.RezMove(false) end
     if ns.BGEnemiesMove then ns.BGEnemiesMove(false) end
+    if ns.BGEnemyGridMove then ns.BGEnemyGridMove(false) end
     if ns.BGMove then ns.BGMove(false) end
     if ns.DispelMove then ns.DispelMove(false) end
     if ns.PlanMove then ns.PlanMove(false) end
@@ -9351,7 +9355,7 @@ local SNAP_NAMES = { "WatchXMini", "WatchXNearby", "WatchXStealthToast", "WatchX
     "WatchXKillingBlow", "WatchXProc", "WatchXProc2", "WatchXProc3", "WatchXRebuff", "WatchXDispels", "WatchXPlanBar", "WatchXResources", "WatchXSell",
     "WatchXFlowIn", "WatchXFlowOut", "WatchXFlowNote", "WatchXDruidMana", "WatchXEnemyCds", "WatchXGearBar", "WatchXGearTrinkets", "WatchXGearAll", "WatchXGearSetBar", "WatchXGearRacials",
     "WatchXWhisperNote", "WatchXChatButton", "WatchXRezTimer",
-    "WatchXBGCalls", "WatchXBGWin", "WatchXBGEnemies" }   -- (not the invite timer or the flag carriers: fixed to the game's own)
+    "WatchXBGCalls", "WatchXBGWin", "WatchXBGEnemies", "WatchXBGEnemyGrid" }   -- (not the invite timer or the flag carriers: fixed to the game's own)
 function ns.SnapAdd(f) ns.snapFrames = ns.snapFrames or {}; ns.snapFrames[#ns.snapFrames + 1] = f end
 -- f and the ones hung on it to go as one (the gear bars: racials by your trinkets …, straight or through another):
 -- where they stand together on screen – what lines up, and goes to the middle, is all of them. And which they are
@@ -9511,6 +9515,7 @@ do
         WatchXKillingBlow = { "Killing blow", "flow", Off("kbSplash") },
         WatchXRezTimer = { "Resurrection timer", "bg", Off("rezTimer", function() if ns.Rez then ns.Rez.Check() end end) },
         WatchXBGEnemies = { "Enemy team", "bg", Off("bgEnemies", function() if ns.BGE then ns.BGE.Refresh() end end) },
+        WatchXBGEnemyGrid = { "Enemy grid", "bg", Off("bgEnemyGrid", function() if ns.BGE then ns.BGE.GridRefresh() end end) },
         WatchXBGCalls = { "Battleground call-outs", "bg", function() if ns.BG then ns.BG.CallsOff() end end },
         WatchXBGWin = { "Win timer", "bg", Off("bgWinTimer", function() if ns.BG then ns.BG.Refresh() end end) },
         WatchXSell = { "Portal seller", "sell", Off("sellOn", function() if ns.Sell then ns.Sell.SetSelling(false, true) end end) },

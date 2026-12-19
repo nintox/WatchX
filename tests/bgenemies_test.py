@@ -48,6 +48,10 @@ WorldStateScoreFrame = CreateFrame("Frame", "WorldStateScoreFrame", UIParent)
 WorldStateScoreFrame:Hide()
 BOARD = {}
 WorldStateScoreFrame.GetRegions = function() return unpack(BOARD) end
+function methods:SetColorTexture(r, g, b, a) self.__ct = { r, g, b, a } end
+TIP = {}
+GameTooltip.SetOwner = function() TIP = {} end
+GameTooltip.AddLine = function(self, t) TIP[#TIP + 1] = t end
 ''')
 fails = []
 def check(cond, what):
@@ -151,6 +155,7 @@ check(ev('WatchXBGEnemies.count:GetText()') == "14/14", "one left the game: off 
 ex('INST = { "Warsong Gulch", "pvp", 0, "", 10, 0, false, 489 }; SCORES = {}; fire("PLAYER_ENTERING_WORLD"); tick(0.5)')
 check(ev('#NS.BGE.list') == 0, "a new game: the old one's players gone")
 # Alterac Valley (40 a side): too many for the list, it isn't there at all (asked for); by its map, its name or its size
+ex('BAR = CreateFrame("Frame", "WatchXPlanBar", UIParent); BAR:SetSize(240, 16); BAR:Show()')
 ex('INST = { "Alterac Valley", "pvp", 0, "", 40, 0, false, 30 }; fire("PLAYER_ENTERING_WORLD"); tick(0.5)')
 scores(40)
 ex('fire("UPDATE_BATTLEFIELD_SCORE"); tick(0.5)')
@@ -159,8 +164,34 @@ ex('INST = { "Korrak\'s Revenge", "pvp", 0, "", 40, 0, false, 2197 }; fire("PLAY
 check(not shown(), "…its other map too")
 ex('INST = { "Some Big Field", "pvp", 0, "", 40, 0, false, 9999 }; fire("PLAYER_ENTERING_WORLD"); tick(0.5)')
 check(not shown(), "…any battleground of 40 a side")
+
+# …a small grid there instead (asked for): a square in class colour for each enemy, rows of 20, grouped by class,
+# under the PvP planner bar
+def grid(): return bool(ev('WatchXBGEnemyGrid ~= nil and WatchXBGEnemyGrid:IsShown()'))
+def cell(i, what): return ev('WatchXBGEnemyGrid.cells[%d].%s' % (i, what))
+ex('INST = { "Alterac Valley", "pvp", 0, "", 40, 0, false, 30 }; fire("PLAYER_ENTERING_WORLD"); tick(0.5)')
+scores(40)
+ex('fire("UPDATE_BATTLEFIELD_SCORE"); tick(0.5)')
+check(grid() and ev('WatchXBGEnemyGrid.count') == 40, "Alterac Valley: the enemy grid, a square for each of their 40 (%s)" % ev('WatchXBGEnemyGrid and WatchXBGEnemyGrid.count'))
+check(ev('(select(2, WatchXBGEnemyGrid:GetPoint(1))) == WatchXPlanBar and (select(3, WatchXBGEnemyGrid:GetPoint(1))) == "BOTTOMLEFT"')
+      and ev('(select(2, WatchXBGEnemyGrid:GetPoint(2))) == WatchXPlanBar'), "…right under the planner bar, as wide as it")
+check(cell(1, 'e.name') == "Brakk Stonefist" and cell(2, 'e.name') == "Bram Ironside" and cell(40, 'e.token') == "DRUID",
+      "…grouped by class, by name in each (%s, %s … %s)" % (cell(1, 'e.name'), cell(2, 'e.name'), cell(40, 'e.token')))
+check(abs(cell(1, 'tex.__ct[1]') - 0.78) < 0.01 and abs(cell(40, 'tex.__ct[2]') - 0.49) < 0.01, "…each square in its class colour")
+check(abs(ev('(select(4, WatchXBGEnemyGrid.cells[21]:GetPoint(1)))')) < 0.01 and ev('(select(5, WatchXBGEnemyGrid.cells[21]:GetPoint(1)))') < 0
+      and ev('WatchXBGEnemyGrid:GetHeight()') > ev('WatchXBGEnemyGrid.cells[1]:GetWidth()') * 2,
+      "…20 to a row: the 21st starts the next, the grid two rows high")
+ex('WatchXBGEnemyGrid.cells[1]:GetScript("OnEnter")(WatchXBGEnemyGrid.cells[1])')
+check(ev('TIP[1]') == "Brakk Stonefist" and "warrior" in str(ev('TIP[2]')).lower(), "…point at a square: who it is (%s, %s)" % (ev('TIP[1]'), ev('TIP[2]')))
+ex('BAR:Hide(); fire("UPDATE_BATTLEFIELD_SCORE"); tick(0.5)')
+check(grid() and ev('(select(2, WatchXBGEnemyGrid:GetPoint(1))) ~= WatchXPlanBar'), "…no planner bar: on its own spot")
+ex('BAR:Show(); NS.db.bgEnemyGrid = false; fire("UPDATE_BATTLEFIELD_SCORE"); tick(0.5)')
+check(not grid(), "…switched off: none")
+ex('NS.db.bgEnemyGrid = nil; fire("UPDATE_BATTLEFIELD_SCORE"); tick(0.5)')
+check(grid(), "…on again: back")
 ex('INST = { "Warsong Gulch", "pvp", 0, "", 10, 0, false, 489 }; SCORES = {}; fire("PLAYER_ENTERING_WORLD"); tick(0.5)')
 check(shown() and ev('NS.BGE.Ticking()'), "back in Warsong Gulch: the list again")
+check(not grid(), "…and no grid")
 # out of the battleground: gone, no ticker
 ex('INST = { "Elwynn Forest", "none", 0, "", 0, 0, false, 0 }; INSIDE = "none"; fire("PLAYER_ENTERING_WORLD"); tick(0.5)')
 check(not shown() and not ev('NS.BGE.Ticking()'), "out of the battleground: gone, no ticker")
@@ -178,10 +209,20 @@ ex('tick(31, 0.5)')
 check(not shown(), "…gone after 30 seconds")
 ex('NS.StartMove(); tick(0.3)')
 check(shown() and ev('WatchXBGEnemies:IsMouseEnabled()') and not ev('NS.BGE.rows[1]:IsMouseEnabled()'), "Unlock bars: there to drag, the rows let it through")
+check(grid() and ev('WatchXBGEnemyGrid.count') == 40 and not ev('WatchXBGEnemyGrid:IsMouseEnabled()')
+      and ev('WatchXBGEnemyGridLabel ~= nil and WatchXBGEnemyGridLabel:IsShown()'), "…the enemy grid too, an example of 40 with its name, moved with the planner bar")
+ex('NS.StopMove(); BAR:Hide(); NS.StartMove(); tick(0.3)')
+check(grid() and ev('WatchXBGEnemyGrid:IsMouseEnabled()'), "…no planner bar: the grid itself to drag")
+ex('BAR:Show()')
 ex('NS.StopMove(); tick(0.3)')
-check(not shown(), "…locked: gone again")
+check(not shown() and not grid(), "…locked: gone again")
+ex('NS.BGE.GridTest(); tick(0.5)')
+check(grid(), "What's new: the grid for a while")
+ex('tick(31, 0.5)')
+check(not grid(), "…gone after 30 seconds")
 ui = open(ROOT + "UI.lua", encoding="utf-8").read()
-check('"WatchXBGWin", "WatchXBGEnemies" }' in ui and 'WatchXBGEnemies = { "Enemy team", "bg"' in ui, "it snaps with the others, its right-click menu")
+check('"WatchXBGEnemies", "WatchXBGEnemyGrid" }' in ui and 'WatchXBGEnemies = { "Enemy team", "bg"' in ui
+      and 'WatchXBGEnemyGrid = { "Enemy grid", "bg"' in ui, "list and grid snap with the others, their right-click menus")
 
 # the game's scoreboard in class colours
 ex('''local a, b, c, d = UIParent:CreateFontString(), UIParent:CreateFontString(), UIParent:CreateFontString(), UIParent:CreateFontString()

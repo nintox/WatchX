@@ -760,6 +760,39 @@ function ns.RebuffClicked(b)
     local n = b and not b.slot and b:GetAttribute("spell1")
     sent.click = (type(n) == "string" and n ~= "") and { name = n, at = GetTime() } or nil
 end
+-- The same for a spell from your bars or a /cast: in a battleground the game hides which spell you cast (seen in game:
+-- Arcane Intellect cast from the bar, its icon still asking). friend: it went on a friend you aim at, not on you
+function ns.RebuffPending(name, unit)
+    if type(name) ~= "string" then return end
+    name = name:gsub("%s*%(.-%)%s*$", "")   -- ("Arcane Intellect(Rank 5)")
+    if name == "" then return end
+    local friend = false
+    local u = Readable(unit)
+    if type(u) ~= "string" or u == "" then u = "target" end
+    if Readable(UnitCanAssist("player", u)) == true and not (UnitIsUnit and Readable(UnitIsUnit(u, "player")))
+        and not (u == "target" and IsModifiedClick and IsModifiedClick("SELFCAST")) then friend = true end
+    sent.click = { name = name, at = GetTime(), friend = friend }
+end
+function ns.RebuffActionUsed(slot, unit)
+    if not GetActionInfo then return end
+    local ok, kind, id = pcall(GetActionInfo, slot)
+    if not ok then return end
+    kind, id = Readable(kind), tonumber(Readable(id))
+    if kind == "macro" and id and GetMacroSpell then
+        local okM, sid = pcall(GetMacroSpell, id)
+        id = okM and tonumber(Readable(sid)) or nil
+    elseif kind ~= "spell" then
+        return
+    end
+    if not id then return end
+    local get = (C_Spell and C_Spell.GetSpellName) or GetSpellInfo
+    local okN, n = pcall(get or function() end, id)
+    ns.RebuffPending(okN and Readable(n) or nil, unit)
+end
+if hooksecurefunc then   -- (after the game's own: only looked at, nothing changed)
+    if UseAction then hooksecurefunc("UseAction", function(slot, unit) ns.Safe("rebuff icons", ns.RebuffActionUsed, slot, unit) end) end
+    if CastSpellByName then hooksecurefunc("CastSpellByName", function(n, unit) ns.Safe("rebuff icons", ns.RebuffPending, Readable(n), unit) end) end
+end
 -- a buff on your list you cast (the game tells your own casts where it hides your buffs): on from now, for as long
 -- as it lasts – unless it went on a friend. sent.hit: it was one of yours (the icons looked at again). A cast the
 -- game won't name, right after a click on an icon: that icon's spell
@@ -775,9 +808,14 @@ function ns.RebuffCast(guid, id)
         local get = (C_Spell and C_Spell.GetSpellName) or GetSpellInfo
         local ok, n = pcall(get or function() end, id)
         name = ok and Readable(n) or nil
-    elseif click and GetTime() - click.at < 2 then
+    elseif click and GetTime() - click.at < 2 then   -- (the game won't name it: what you just pressed)
+        if click.friend then return end
         name = click.name
     end
+    if ns.RebuffGot(name) then sent.hit = true end
+end
+-- a buff on your list that came on you: on from now, for as long as one lasted when it could be read (else 30 min)
+function ns.RebuffGot(name)
     if type(name) ~= "string" then return end
     local low, mine = name:lower(), false
     for _, line in ipairs(ns.RebuffList()) do
@@ -786,8 +824,9 @@ function ns.RebuffCast(guid, id)
     if not mine then return end
     local d = durs[low]
     kept[low] = d == 0 and { perm = true } or { ends = GetTime() + ((d and d > 0) and d or 1800) }
-    haveGen, sent.hit = nil, true
+    haveGen = nil
     Quiet(name)
+    return true
 end
 function ns.RebuffNews(event, unit, a2, a3)
     if event == "UNIT_SPELLCAST_SENT" then
@@ -797,12 +836,16 @@ function ns.RebuffNews(event, unit, a2, a3)
         return ns.RebuffCast(a2, a3)
     end
     if event == "COMBAT_TEXT_UPDATE" then
-        if unit ~= "AURA_END" or not GetCurrentCombatTextEventInfo then return end
+        local kind = Readable(unit)
+        if not GetCurrentCombatTextEventInfo then return end
         local ok, what = pcall(GetCurrentCombatTextEventInfo)
-        Gone(ok and Readable(what) or nil)
+        what = ok and Readable(what) or nil
+        if kind == "AURA_END" then Gone(what)
+        -- a buff that came on you, given by anyone: where the game hides your buffs, its combat text may still name it
+        elseif kind == "AURA_START" and ns.AurasHidden and ns.AurasHidden() then ns.RebuffGot(what) end
     elseif event == "PLAYER_DEAD" then
         wipe(kept)
-    elseif event == "UNIT_AURA" and unit == "player" and type(a2) == "table" then
+    elseif event == "UNIT_AURA" and (Readable(unit) or "player") == "player" and type(a2) == "table" then
         local gone = Readable(a2.removedAuraInstanceIDs)
         if type(gone) == "table" then
             for _, inst in ipairs(gone) do
@@ -1175,9 +1218,12 @@ for _, e in ipairs({ "PLAYER_REGEN_ENABLED", "PLAYER_ENTERING_WORLD", "SPELLS_CH
                      "PLAYER_ALIVE", "BAG_UPDATE_DELAYED", "COMBAT_TEXT_UPDATE", "PLAYER_LOGOUT" }) do pcall(ev.RegisterEvent, ev, e) end
 ev:SetScript("OnEvent", function(_, event, unit, a2, a3)
     if event == "PLAYER_LOGOUT" then if keptLoaded then ns.Safe("rebuff icons", SaveKept) end return end   -- (a /reload too)
-    if event == "COMBAT_TEXT_UPDATE" and unit ~= "AURA_END" then return end   -- (a fight's every number: nothing)
+    -- (in a battleground the game can hide even whose event it is: never compared as it comes, an error there; a
+    -- unit event here is yours, it's only asked for for you)
+    local u = Readable(unit)
+    if event == "COMBAT_TEXT_UPDATE" and u ~= "AURA_END" and u ~= "AURA_START" then return end   -- (a fight's every number: nothing)
     if event == "UNIT_SPELLCAST_SENT" or event == "UNIT_SPELLCAST_SUCCEEDED" then   -- (each cast: only one of yours looked at)
-        if unit ~= "player" then return end
+        if u ~= nil and u ~= "player" then return end
         sent.hit = nil
         ns.Safe("rebuff news", ns.RebuffNews, event, unit, a2, a3)
         if not sent.hit then return end
@@ -1185,7 +1231,7 @@ ev:SetScript("OnEvent", function(_, event, unit, a2, a3)
     if event == "COMBAT_TEXT_UPDATE" or event == "UNIT_AURA" or event == "PLAYER_DEAD" then
         ns.Safe("rebuff news", ns.RebuffNews, event, unit, a2)
     end
-    if (event == "UNIT_AURA" or event == "UNIT_INVENTORY_CHANGED") and unit ~= "player" then return end
+    if (event == "UNIT_AURA" or event == "UNIT_INVENTORY_CHANGED") and u ~= nil and u ~= "player" then return end
     if event == "BAG_UPDATE_DELAYED" then ns.RebuffBagsChanged() end
     if waiting or not C_Timer or not ns.db then return end
     waiting = true

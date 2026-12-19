@@ -2,11 +2,23 @@
 # what it hides (seen in game: Arcane Intellect and Ice Armor up, their icons asking for them). So there the icons go
 # by what WatchX saw before you came in and the buffs on your list you cast since (the game tells your own casts),
 # not by the read alone. A death takes them all. One cast on a friend isn't on you, one with an enemy targeted is. A
-# cast the game won't name, right after a click on an icon: that icon's spell. Out again: the reads as before.
+# cast the game won't name, right after a click on an icon, a press on your bars or a /cast: that spell. One given by
+# someone else: its combat text. Out again: the reads as before.
 import sys
 from harness import load, errors
 
-lua, ex, ev = load()
+lua, ex, ev = load(r'''
+local nohook = hooksecurefunc
+hooksecurefunc = function(a, b, c)   -- (the two WatchX looks at: really after the game's own)
+  if (a == "UseAction" or a == "CastSpellByName") and _G[a] then local o = _G[a]; _G[a] = function(...) o(...); b(...) end
+  else return nohook(a, b, c) end
+end
+UseAction = function(slot, unit) end
+CastSpellByName = function(n, unit) end
+ACTIONS, MACROS = {}, {}
+GetActionInfo = function(slot) local a = ACTIONS[slot]; if a then return a[1], a[2] end end
+GetMacroSpell = function(id) return MACROS[id] end
+''')
 fails = []
 def check(cond, what):
     print(("ok   " if cond else "FAIL ") + what)
@@ -79,6 +91,30 @@ tick(0.3, 0.1); HIDDENCAST(); tick(1, 0.5)''')
 check(ev('shown()') == "Ice Armor", "…right after a click on Arcane Intellect's icon: that one goes (%s)" % ev('shown()'))
 ex('CAST(101, "", 5); tick(1, 0.5)')
 check(ev('shown()') == "", "…and Ice Armor cast: no icons (%s)" % ev('shown()'))
+
+# the game hides even whose cast it is (seen in game: Arcane Intellect cast from the bar, its icon still asking):
+# what you pressed on your bars, a macro's spell, a /cast – not one on a friend you aim at
+ex('DEAD = true; fire("PLAYER_DEAD"); tick(1, 0.5); DEAD = false; fire("PLAYER_ALIVE"); NS.auraGen = NS.auraGen + 1; tick(12, 0.5)')
+ex('''function SECRETCAST() local u, g, id = {}, {}, {}; SECRET[u] = true; SECRET[g] = true; SECRET[id] = true
+  fire("UNIT_SPELLCAST_SENT", u, nil, g, id); fire("UNIT_SPELLCAST_SUCCEEDED", u, g, id) end
+SECRETCAST(); tick(1, 0.5)''')
+check(ev('shown()') == "Ice Armor,Arcane Intellect", "a cast hidden down to whose it is, nothing pressed: both still asked for (%s)" % ev('shown()'))
+ex('''ACTIONS[7] = { "spell", 10157 }; IDS[10157] = "Arcane Intellect"
+TGT = { "Friendly Mage", assist = true }; UseAction(7); tick(0.3, 0.1); SECRETCAST(); tick(1, 0.5)''')
+check(ev('shown()') == "Ice Armor,Arcane Intellect", "…Arcane Intellect pressed on your bar with a friend targeted: on them, still asked for (%s)" % ev('shown()'))
+ex('TGT = nil; UseAction(7); tick(0.3, 0.1); SECRETCAST(); tick(1, 0.5)')
+check(ev('shown()') == "Ice Armor", "…pressed on your bar, no friend targeted: that one goes (%s)" % ev('shown()'))
+ex('DEAD = true; fire("PLAYER_DEAD"); tick(1, 0.5); DEAD = false; fire("PLAYER_ALIVE"); NS.auraGen = NS.auraGen + 1; tick(12, 0.5)')
+ex('ACTIONS[8] = { "macro", 3 }; MACROS[3] = 101; UseAction(8); tick(0.3, 0.1); SECRETCAST(); tick(1, 0.5)')
+check(ev('shown()') == "Arcane Intellect", "…a macro on your bar casting Ice Armor: that one goes (%s)" % ev('shown()'))
+ex('CastSpellByName("Arcane Intellect(Rank 5)"); tick(0.3, 0.1); SECRETCAST(); tick(1, 0.5)')
+check(ev('shown()') == "", "…a /cast of Arcane Intellect: no icons (%s)" % ev('shown()'))
+
+# given by someone else: the game's combat text names a buff that came on you
+ex('DEAD = true; fire("PLAYER_DEAD"); tick(1, 0.5); DEAD = false; fire("PLAYER_ALIVE"); NS.auraGen = NS.auraGen + 1; tick(12, 0.5)')
+ex('GetCurrentCombatTextEventInfo = function() return "Arcane Intellect" end; fire("COMBAT_TEXT_UPDATE", "AURA_START"); NS.auraGen = NS.auraGen + 1; tick(12, 0.5)')
+check(ev('shown()') == "Ice Armor", "Arcane Intellect given by another mage, its combat text: that one goes (%s)" % ev('shown()'))
+ex('CAST(101, "", 6); tick(1, 0.5)')
 
 # out of the battleground: the reads count again – Ice Armor fades, the game says so: its icon
 ex('INSIDE = "none"; HIDDEN = false; AURAS = { A("Arcane Intellect") }; fire("PLAYER_ENTERING_WORLD"); NS.auraGen = NS.auraGen + 1; tick(12, 0.5)')

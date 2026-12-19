@@ -97,7 +97,8 @@ end
 -- the scoreboard read (ns.score.Read): those on the other team in the list, those who left out of it
 function E.FromScore()
     local rows = ns.score and ns.score.rows
-    if type(rows) ~= "table" or #rows == 0 or not E.InBG() or E.Big() then return end
+    if type(rows) ~= "table" or #rows == 0 or not E.InBG() then return end
+    if E.Big() then E.GridRefresh() return end   -- (Alterac Valley: the small grid, not the list)
     local mine, group, keep = E.MyFac(rows), nil, {}
     for _, r in ipairs(rows) do
         local enemy
@@ -567,6 +568,7 @@ function E.Tick()
 end
 function E.Refresh()
     if not db() then return end
+    E.GridRefresh()   -- (plain frames: in a fight too)
     if InCombatLockdown() then E.after = true return end
     local inBG = E.InBG() and not E.Big()   -- (Alterac Valley: not there)
     if not inBG and #E.list > 0 then E.Reset() end
@@ -644,6 +646,168 @@ function ns.BGEnemiesMove(on)
         end
         if E.label then E.label:Hide() end
         E.Refresh()
+    end
+end
+
+-- ---------------------------------------------------------------- the small grid, for Alterac Valley
+-- Too many there for the list: a small square in class colour for each enemy instead, in rows of 20, grouped by class,
+-- right under the PvP planner bar and as wide as it (asked for: "small squares, a grid, class colours, under the
+-- bar"). Without the bar: its own spot (Unlock bars). From the scoreboard only, so no Lua while the game goes on but
+-- when the scoreboard comes. Point at a square: who it is.
+E.GRID_PER, E.GRID_GAP, E.GRID_W = 20, 2, 206
+E.GRID_ORDER = { WARRIOR = 1, PALADIN = 2, HUNTER = 3, ROGUE = 4, PRIEST = 5, SHAMAN = 6, MAGE = 7, WARLOCK = 8, DRUID = 9 }
+E.GRID_SAMPLE = { "WARRIOR", "WARRIOR", "WARRIOR", "WARRIOR", "WARRIOR", "WARRIOR", "PALADIN", "PALADIN", "PALADIN",
+    "PALADIN", "HUNTER", "HUNTER", "HUNTER", "HUNTER", "HUNTER", "ROGUE", "ROGUE", "ROGUE", "ROGUE", "PRIEST",
+    "PRIEST", "PRIEST", "PRIEST", "PRIEST", "SHAMAN", "SHAMAN", "SHAMAN", "MAGE", "MAGE", "MAGE", "MAGE", "MAGE",
+    "WARLOCK", "WARLOCK", "WARLOCK", "WARLOCK", "DRUID", "DRUID", "DRUID", "DRUID" }
+function E.GridOn() return E.On() and db().bgEnemyGrid ~= false end
+local function GridTitle()
+    if E.grid.onBar then return "|cffffd100Enemy grid|r under the PvP planner bar, move the bar" end
+    return "|cffffd100Enemy grid|r, drag to move"
+end
+function E.GridBuild()
+    local f = CreateFrame("Frame", "WatchXBGEnemyGrid", UIParent)
+    f:SetSize(E.GRID_W, 20)
+    f:SetFrameStrata("MEDIUM")
+    f:SetClampedToScreen(true)
+    f:SetMovable(true)
+    f.wxName = "Enemy grid"
+    f.cells = {}
+    f:RegisterForDrag("LeftButton")
+    if ns.MoveHover then ns.MoveHover(f) end
+    f:SetScript("OnDragStart", function(self) if ns.IsMoving() and not self.onBar then self.dragging = true; self:StartMoving() end end)
+    f:SetScript("OnDragStop", function(self)
+        if not self.dragging then return end
+        self.dragging = nil
+        self:StopMovingOrSizing()
+        if ns.Snap then ns.Snap(self) end
+        K.SavePoint(self, "bgGridPoint")
+    end)
+    f:EnableMouse(false)
+    f:Hide()
+    E.grid = f
+end
+-- under the planner bar when it's there (hung on it: the squares are plain frames, fine in a fight too), else its spot
+function E.GridPlace()
+    local f, bar = E.grid, _G.WatchXPlanBar
+    if not f or f.dragging then return end
+    local on = bar ~= nil and bar:IsShown() and true or false
+    if on == f.onBar and f.placed then return end
+    f.placed, f.onBar = true, on
+    f:ClearAllPoints()
+    if on then
+        f:SetScale(bar:GetScale() or 1)
+        f:SetPoint("TOPLEFT", bar, "BOTTOMLEFT", 0, -2)
+        f:SetPoint("TOPRIGHT", bar, "BOTTOMRIGHT", 0, -2)
+    else
+        f:SetScale(1)
+        f:SetWidth(E.GRID_W)
+        K.LoadPoint(f, "bgGridPoint", { "TOPRIGHT", "TOPRIGHT", -580, -170 })   -- (left of the list's own spot)
+    end
+end
+local function GridCell(i)
+    local f = E.grid
+    local c = f.cells[i]
+    if c then return c end
+    c = CreateFrame("Frame", nil, f)
+    c.tex = c:CreateTexture(nil, "ARTWORK")
+    c.tex:SetAllPoints()
+    c:SetScript("OnEnter", function(self)
+        if not self.e or (ns.IsMoving and ns.IsMoving()) then return end
+        GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+        local cr, cg, cb = K.ClassColor(self.e.token)
+        GameTooltip:AddLine(self.e.name, cr, cg, cb)
+        local cls = self.e.token and (LOCALIZED_CLASS_NAMES_MALE and LOCALIZED_CLASS_NAMES_MALE[self.e.token]
+            or (self.e.token:sub(1, 1) .. self.e.token:sub(2):lower())) or "Class not told"
+        GameTooltip:AddLine(cls .. (self.e.rank and (", rank " .. self.e.rank) or ""), 1, 1, 1)
+        if ns.IsHealer and self.e.key and ns.IsHealer(self.e.key) then GameTooltip:AddLine("Healer", 0.25, 1, 0.25) end
+        GameTooltip:Show()
+    end)
+    c:SetScript("OnLeave", GameTooltip_Hide)
+    f.cells[i] = c
+    return c
+end
+-- the enemies off the scoreboard (or the example), grouped by class: { { name, token, key, rank } }
+function E.GridList()
+    if E.test or ((E.moving or E.gridTest) and not E.Big()) then
+        local t = {}
+        for i, c in ipairs(E.GRID_SAMPLE) do t[i] = { name = "Enemy " .. i, token = c } end
+        return t
+    end
+    local rows, t = ns.score and ns.score.rows or {}, {}
+    local mine = E.MyFac(rows)
+    for _, r in ipairs(rows) do
+        if r.fac and r.fac ~= mine then t[#t + 1] = { name = r.name, token = r.token, key = r.key, rank = r.rank } end
+    end
+    table.sort(t, function(a, b)
+        local x, y = E.GRID_ORDER[a.token or ""] or 99, E.GRID_ORDER[b.token or ""] or 99
+        if x ~= y then return x < y end
+        return tostring(a.name) < tostring(b.name)
+    end)
+    return t
+end
+function E.GridPaint()
+    local f = E.grid
+    if not f then return end
+    E.GridPlace()
+    local list = E.GridList()
+    local per, gap = E.GRID_PER, E.GRID_GAP
+    local w = f:GetWidth() or E.GRID_W
+    if w <= 0 then w = E.GRID_W end
+    local s = math.max(4, math.floor((w - (per - 1) * gap) / per * 10) / 10)
+    for i, e in ipairs(list) do
+        local c = GridCell(i)
+        local col, row = (i - 1) % per, math.floor((i - 1) / per)
+        c:SetSize(s, s)
+        c:ClearAllPoints()
+        c:SetPoint("TOPLEFT", f, "TOPLEFT", col * (s + gap), -row * (s + gap))
+        local cr, cg, cb = 0.45, 0.45, 0.45   -- (class not told: grey)
+        if e.token then cr, cg, cb = K.ClassColor(e.token) end
+        c.tex:SetColorTexture(cr, cg, cb, 1)
+        c.e = e
+        c:EnableMouse(not (ns.IsMoving and ns.IsMoving()))
+        c:Show()
+    end
+    for i = #list + 1, #f.cells do f.cells[i]:Hide(); f.cells[i].e = nil end
+    local rows = math.max(1, math.ceil(#list / per))
+    f:SetHeight(rows * s + (rows - 1) * gap)
+    f.count = #list
+end
+-- shown in Alterac Valley (and an example, or Unlock bars); else away
+function E.GridRefresh()
+    if not db() then return end
+    local big = E.InBG() and E.Big()
+    local want = E.GridOn() and (big or E.test or E.gridTest or E.moving) and true or false
+    if want and not E.grid then E.GridBuild() end
+    if not E.grid then return end
+    if want then
+        E.GridPaint()
+        E.grid:Show()
+        if big and not E.gridAsked and RequestBattlefieldScoreData then E.gridAsked = true; pcall(RequestBattlefieldScoreData) end
+    else
+        E.grid:Hide()
+    end
+    if not big then E.gridAsked = nil end
+end
+-- What's new / Show example: the grid for 30 seconds, made-up classes
+function E.GridTest()
+    E.gridTest = true
+    if E.gridTimer then E.gridTimer:Cancel() end
+    E.gridTimer = C_Timer.NewTimer(30, function() E.gridTest = nil; ns.Safe("battleground enemies", E.GridRefresh) end)
+    E.GridRefresh()
+end
+function ns.BGEnemyGridMove(on)
+    E.GridRefresh()
+    local f = E.grid
+    if not f then return end
+    if on and f:IsShown() then
+        f:EnableMouse(not f.onBar)
+        E.gridLabel = E.gridLabel or K.MakeLabel("WatchXBGEnemyGridLabel")
+        E.gridLabel:Set(f, GridTitle())
+    else
+        if f.dragging then f.dragging = nil; f:StopMovingOrSizing() end
+        f:EnableMouse(false)
+        if E.gridLabel then E.gridLabel:Hide() end
     end
 end
 
