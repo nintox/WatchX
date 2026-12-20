@@ -988,10 +988,15 @@ end
 -- each name in its team's colour, so ours came only at the next look, up to half a second on (seen in game: on
 -- opening the names turned late). So right after the game draws each name, its class colour on it, and a gold band
 -- on your own row. (Hooked on the game's own pieces before it makes its rows: they take their functions then.)
+-- Your own name as the scoreboard writes it: alone, or with your realm after a space or a dash (the game gives no
+-- realm for you yourself, so it's added from the realm you play on).
 function E.IsMe(name)
     if type(name) ~= "string" then return false end
-    local me = ns.PlayerKey and ns.PlayerKey("player")
-    return me ~= nil and name:gsub("%s*%-%s*", "-"):gsub("%s+", "-") == me
+    local me, realm = Plain(UnitName("player")), Plain(GetRealmName and GetRealmName())
+    if type(me) ~= "string" or me == "" then return false end
+    local function Squash(s) return (s:gsub("[%s%-]", "")) end
+    name = Squash(name)
+    return name == Squash(me) or (type(realm) == "string" and realm ~= "" and name == Squash(me .. realm))
 end
 function E.NamePainted(cell, row)
     if not (E.ColorsOn() and type(row) == "table" and cell.text) then return end

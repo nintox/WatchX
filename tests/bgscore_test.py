@@ -22,7 +22,9 @@ def check(cond, what):
     if not cond: fails.append(what)
 
 ex(r'''
-UnitName = function(u) if u == "player" then return "Rikerud", "Gg" end return nil end
+-- as the game gives them: no realm for you yourself, the realm you play on from GetRealmName
+UnitName = function(u) if u == "player" then return "Rikerud" end return nil end
+GetRealmName = function() return "Gg" end
 RAID_CLASS_COLORS = { WARRIOR = { r = 0.78, g = 0.61, b = 0.43 }, MAGE = { r = 0.41, g = 0.8, b = 0.94 } }
 function CELL() local c = CreateFrame("Button"); Mixin(c, PVPCellNameMixin); c.text = c:CreateFontString(); return c end
 function ROW() local r = CreateFrame("Frame"); Mixin(r, PVPRowMixin); return r end
@@ -41,6 +43,9 @@ ex('R1:Populate({ name = "Brakk Stonefist", classToken = "WARRIOR" })')
 check(not ev('R1.wxMe:IsShown()') and not ev('R1.wxMe.BOTTOM:IsShown()'), "your row reused for someone else: the band gone")
 ex('R1:Populate({ name = "Rikerud Gg", classToken = "MAGE" })')
 check(ev('R1.wxMe:IsShown()'), "…back on you: back")
+# your name as the scoreboard may write it: with your realm after a space or a dash, or alone; not someone of the same name elsewhere
+check(ev('NS.BGE.IsMe("Rikerud Gg") and NS.BGE.IsMe("Rikerud-Gg") and NS.BGE.IsMe("Rikerud")'), "your own name: with your realm or without")
+check(not ev('NS.BGE.IsMe("Rikerud-Other") or NS.BGE.IsMe("Brakk Stonefist")'), "…a Rikerud on another realm isn't you")
 # switched off: the game's own look
 ex('NS.db.bgScoreColors = false; C1:Populate({ name = "Brakk Stonefist", classToken = "WARRIOR" }); R1:Populate({ name = "Rikerud Gg", classToken = "MAGE" })')
 check(abs(ev('(C1.text:GetTextColor())') - 0.4) < 0.01, "switched off: the game's team colour")
