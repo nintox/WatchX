@@ -988,27 +988,33 @@ end
 -- each name in its team's colour, so ours came only at the next look, up to half a second on (seen in game: on
 -- opening the names turned late). So right after the game draws each name, its class colour on it, and a gold band
 -- on your own row. (Hooked on the game's own pieces before it makes its rows: they take their functions then.)
--- Your own name as the scoreboard writes it: alone, or with your realm after a space or a dash (the game gives no
--- realm for you yourself, so it's added from the realm you play on).
+-- Your own name as the scoreboard writes it: alone, or with the part after it ("Rikerud Gg"), which the game may give
+-- for you yourself or not at all (seen in game: none), so the game's own mark below is what finds you.
 function E.IsMe(name)
     if type(name) ~= "string" then return false end
-    local me, realm = Plain(UnitName("player")), Plain(GetRealmName and GetRealmName())
+    local me, tail = UnitName("player")
+    me, tail = Plain(me), Plain(tail)
     if type(me) ~= "string" or me == "" then return false end
     local function Squash(s) return (s:gsub("[%s%-]", "")) end
     name = Squash(name)
-    return name == Squash(me) or (type(realm) == "string" and realm ~= "" and name == Squash(me .. realm))
+    local tails = { "", tail, Plain(GetRealmName and GetRealmName()) }
+    for i = 1, 3 do
+        if type(tails[i]) == "string" and name == Squash(me .. tails[i]) then return true end
+    end
+    return false
 end
-function E.NamePainted(cell, row)
-    if not (E.ColorsOn() and type(row) == "table" and cell.text) then return end
-    local cls = ns.score and ns.score.Token and ns.score.Token(row.classToken)
-    if cls then cell.text:SetTextColor(K.ClassColor(cls)) end
+-- The game writes your own row white and everyone else's in their team's colour: read before ours goes on.
+function E.GameSaysMe(text)
+    local ok, r, g, b = pcall(text.GetVertexColor, text)
+    if not ok or type(r) ~= "number" or (issecretvalue and (issecretvalue(r) or issecretvalue(g) or issecretvalue(b))) then return false end
+    return r > 0.99 and g > 0.99 and b > 0.99
 end
-function E.RowPainted(frame, row)
-    local me = E.ColorsOn() and type(row) == "table" and E.IsMe(Plain(row.name))
+function E.Band(frame, me)
+    me = me and true or false
     if me and not frame.wxMe then
         local band = frame:CreateTexture(nil, "BORDER")
         band:SetAllPoints(frame)
-        band:SetColorTexture(1, 0.82, 0, 0.28)
+        band:SetColorTexture(1, 0.82, 0, 0.3)
         for _, edge in ipairs({ "TOP", "BOTTOM" }) do
             local line = frame:CreateTexture(nil, "BORDER", nil, 1)
             line:SetColorTexture(1, 0.82, 0, 0.9)
@@ -1020,10 +1026,23 @@ function E.RowPainted(frame, row)
         frame.wxMe = band
     end
     if frame.wxMe then
-        frame.wxMe:SetShown(me and true or false)
-        frame.wxMe.TOP:SetShown(me and true or false)
-        frame.wxMe.BOTTOM:SetShown(me and true or false)
+        frame.wxMe:SetShown(me)
+        frame.wxMe.TOP:SetShown(me)
+        frame.wxMe.BOTTOM:SetShown(me)
     end
+end
+-- The game fills a row, then at once its cells: the row is kept so its name cell can band it.
+function E.RowPainted(frame, row)
+    E.lastRow = frame
+    E.Band(frame, E.ColorsOn() and type(row) == "table" and E.IsMe(Plain(row.name)))
+end
+function E.NamePainted(cell, row)
+    if not (E.ColorsOn() and type(row) == "table" and cell.text) then return end
+    local me = E.GameSaysMe(cell.text) or E.IsMe(Plain(row.name))
+    local cls = ns.score and ns.score.Token and ns.score.Token(row.classToken)
+    if cls then cell.text:SetTextColor(K.ClassColor(cls)) end
+    local frame = E.lastRow
+    if me and frame and frame.rowData == row then E.Band(frame, true) end
 end
 function E.HookPVP()
     if E.hooked.pvp or not hooksecurefunc or type(PVPCellNameMixin) ~= "table" or type(PVPRowMixin) ~= "table" then return end

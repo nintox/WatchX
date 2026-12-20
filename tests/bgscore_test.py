@@ -1,7 +1,9 @@
 # Forever's scoreboard (the game's Blizzard_PVPMatch): it draws its rows again many times a second while open, each
 # name in its team's colour, so WatchX's class colours came only at its next look, up to half a second on (seen in
 # game: on opening the names turned late). Now WatchX colours each name right after the game draws it, from the class
-# the scoreboard gives, and puts a gold band on your own row. Switched off: the game's own look.
+# the scoreboard gives, and puts a gold band on your own row. Your row is the one the game writes white: your name
+# alone can't find it, as the game gives nothing after your name for you yourself (seen in game: "Rikerud Gg" on the
+# scoreboard, a plain "Rikerud" from the game). Switched off: the game's own look.
 import sys
 from harness import load, errors, ROOT
 
@@ -12,8 +14,13 @@ hooksecurefunc = function(a, b, c)
   if type(a) == "table" and (a == PVPCellNameMixin or a == PVPRowMixin) then local o = a[b]; a[b] = function(...) o(...); c(...) end
   else return nohook(a, b, c) end
 end
--- the game's pieces, loaded before WatchX: each row and name cell takes their functions when it's made
-PVPCellNameMixin = { Populate = function(self, row) self.text:SetText(row.name); self.text:SetTextColor(0.4, 0.6, 1) end }
+-- the game's pieces, loaded before WatchX: each row and name cell takes their functions when it's made. The name cell
+-- writes the name, then the game's colour: white on your own row (the game knows you by a hidden id, here "mine"), else
+-- its team's colour
+PVPCellNameMixin = { Populate = function(self, row)
+  self.text:SetText(row.name)
+  if row.mine then self.text:SetVertexColor(1, 1, 1) else self.text:SetVertexColor(0.4, 0.6, 1) end
+end }
 PVPRowMixin = { Populate = function(self, row) self.populated = (self.populated or 0) + 1 end }
 ''')
 fails = []
@@ -22,33 +29,44 @@ def check(cond, what):
     if not cond: fails.append(what)
 
 ex(r'''
--- as the game gives them: no realm for you yourself, the realm you play on from GetRealmName
+-- as the game gives them (seen in game): your name with nothing after it, and no realm name
 UnitName = function(u) if u == "player" then return "Rikerud" end return nil end
-GetRealmName = function() return "Gg" end
+GetRealmName = function() return "" end
 RAID_CLASS_COLORS = { WARRIOR = { r = 0.78, g = 0.61, b = 0.43 }, MAGE = { r = 0.41, g = 0.8, b = 0.94 } }
 function CELL() local c = CreateFrame("Button"); Mixin(c, PVPCellNameMixin); c.text = c:CreateFontString(); return c end
 function ROW() local r = CreateFrame("Frame"); Mixin(r, PVPRowMixin); return r end
-C1, R1, R2 = CELL(), ROW(), ROW()
-C1:Populate({ name = "Brakk Stonefist", classToken = "WARRIOR" })
-R1:Populate({ name = "Rikerud Gg", classToken = "MAGE" })
-R2:Populate({ name = "Brakk Stonefist", classToken = "WARRIOR" })
+-- as the game's table does it: the row filled, then at once its cells
+function ADD(r, c, data) r.rowData = data; r:Populate(data); c.rowData = data; c:Populate(data) end
+ME = { name = "Rikerud Gg", classToken = "MAGE", mine = true }
+BRAKK = { name = "Brakk Stonefist", classToken = "WARRIOR" }
+C1, C2, R1, R2 = CELL(), CELL(), ROW(), ROW()
+ADD(R2, C2, BRAKK)
+ADD(R1, C1, ME)
 ''')
-check(abs(ev('(C1.text:GetTextColor())') - 0.78) < 0.01 and abs(ev('(select(3, C1.text:GetTextColor()))') - 0.43) < 0.01,
+check(abs(ev('(C2.text:GetTextColor())') - 0.78) < 0.01 and abs(ev('(select(3, C2.text:GetTextColor()))') - 0.43) < 0.01,
       "a name the game draws: in its class colour at once, from the class the scoreboard gives")
-check(ev('C1.text:GetText()') == "Brakk Stonefist", "…its text the game's")
-check(ev('R1.populated') == 1 and ev('R1.wxMe ~= nil and R1.wxMe:IsShown() and R1.wxMe.TOP:IsShown()'), "your own row: a gold band, gold edges")
+check(ev('C2.text:GetText()') == "Brakk Stonefist", "…its text the game's")
+check(ev('R1.populated') == 1 and ev('R1.wxMe ~= nil and R1.wxMe:IsShown() and R1.wxMe.TOP:IsShown()'),
+      "your own row, found by the game's white though your name doesn't say it: a gold band, gold edges")
+check(abs(ev('(C1.text:GetTextColor())') - 0.41) < 0.01, "…your name in your class colour")
 check(ev('R2.wxMe == nil or not R2.wxMe:IsShown()'), "someone else's row: none")
 # the row drawn again for someone else (the game reuses its rows as the list scrolls): the band goes
-ex('R1:Populate({ name = "Brakk Stonefist", classToken = "WARRIOR" })')
+ex('ADD(R1, C1, BRAKK)')
 check(not ev('R1.wxMe:IsShown()') and not ev('R1.wxMe.BOTTOM:IsShown()'), "your row reused for someone else: the band gone")
-ex('R1:Populate({ name = "Rikerud Gg", classToken = "MAGE" })')
+ex('ADD(R1, C1, ME)')
 check(ev('R1.wxMe:IsShown()'), "…back on you: back")
-# your name as the scoreboard may write it: with your realm after a space or a dash, or alone; not someone of the same name elsewhere
-check(ev('NS.BGE.IsMe("Rikerud Gg") and NS.BGE.IsMe("Rikerud-Gg") and NS.BGE.IsMe("Rikerud")'), "your own name: with your realm or without")
-check(not ev('NS.BGE.IsMe("Rikerud-Other") or NS.BGE.IsMe("Brakk Stonefist")'), "…a Rikerud on another realm isn't you")
+# the game's mark hidden from addons: no band from it, no error
+ex('issecretvalue = function(v) return v == 1 end; ADD(R1, C1, ME); issecretvalue = nil')
+check(not ev('R1.wxMe:IsShown()'), "the game's white hidden from WatchX: no band, no error")
+ex('ADD(R1, C1, ME)')
+# your name as the scoreboard may write it, when the game gives the part after it: with it after a space or a dash, or alone
+ex('UnitName = function(u) if u == "player" then return "Rikerud", "Gg" end return nil end')
+check(ev('NS.BGE.IsMe("Rikerud Gg") and NS.BGE.IsMe("Rikerud-Gg") and NS.BGE.IsMe("Rikerud")'), "your own name: with the part after it or without")
+check(not ev('NS.BGE.IsMe("Rikerud-Other") or NS.BGE.IsMe("Brakk Stonefist")'), "…another Rikerud isn't you")
+ex('UnitName = function(u) if u == "player" then return "Rikerud" end return nil end')
 # switched off: the game's own look
-ex('NS.db.bgScoreColors = false; C1:Populate({ name = "Brakk Stonefist", classToken = "WARRIOR" }); R1:Populate({ name = "Rikerud Gg", classToken = "MAGE" })')
-check(abs(ev('(C1.text:GetTextColor())') - 0.4) < 0.01, "switched off: the game's team colour")
+ex('NS.db.bgScoreColors = false; C3 = CELL(); ADD(ROW(), C3, BRAKK); ADD(R1, C1, ME)')
+check(ev('C3.text.__tc == nil'), "switched off: the game's team colour")
 check(not ev('R1.wxMe:IsShown()'), "…no band")
 ex('NS.db.bgScoreColors = nil')
 
