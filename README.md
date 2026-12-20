@@ -71,7 +71,7 @@ Type `/wx` to open it.
   list is hidden in battlegrounds, it can hang under the PvP planner bar. In Alterac Valley, too many for a list, a small grid
   under the planner bar has a square in class colour for each enemy, faded when they're not near you and red when dead.
   A tick in Settings > Battlegrounds shows the whole list there too. The game hides who heals while the game is on, so
-  the game itself draws the healer + from their talent spec. The scoreboard shows names in class colour.
+  the game itself draws the healer + from their talent spec. The scoreboard shows names in class colour, your own row in gold.
 - **Alterac Valley**. A small bar with its towers and bunkers, the time till one under attack burns, and the health
   of its generals and captains from your target, the nameplates and your team's targets.
 - **Battleground call-outs**. In Arathi Basin a row for each base with 1, 2-3, BIG and SAFE in the colour of how bad it

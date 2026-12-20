@@ -982,7 +982,51 @@ function E.HookBoards()
         E.hooked.update = true
         hooksecurefunc("WorldStateScoreFrame_Update", function() ns.Safe("scoreboard colours", E.PaintBoard) end)
     end
+    E.HookPVP()
 end
+-- Forever's scoreboard draws its rows again many times a second while it's open (it asks for the scores each frame),
+-- each name in its team's colour, so ours came only at the next look, up to half a second on (seen in game: on
+-- opening the names turned late). So right after the game draws each name, its class colour on it, and a gold band
+-- on your own row. (Hooked on the game's own pieces before it makes its rows: they take their functions then.)
+function E.IsMe(name)
+    if type(name) ~= "string" then return false end
+    local me = ns.PlayerKey and ns.PlayerKey("player")
+    return me ~= nil and name:gsub("%s*%-%s*", "-"):gsub("%s+", "-") == me
+end
+function E.NamePainted(cell, row)
+    if not (E.ColorsOn() and type(row) == "table" and cell.text) then return end
+    local cls = ns.score and ns.score.Token and ns.score.Token(row.classToken)
+    if cls then cell.text:SetTextColor(K.ClassColor(cls)) end
+end
+function E.RowPainted(frame, row)
+    local me = E.ColorsOn() and type(row) == "table" and E.IsMe(Plain(row.name))
+    if me and not frame.wxMe then
+        local band = frame:CreateTexture(nil, "BORDER")
+        band:SetAllPoints(frame)
+        band:SetColorTexture(1, 0.82, 0, 0.28)
+        for _, edge in ipairs({ "TOP", "BOTTOM" }) do
+            local line = frame:CreateTexture(nil, "BORDER", nil, 1)
+            line:SetColorTexture(1, 0.82, 0, 0.9)
+            line:SetHeight(1)
+            line:SetPoint(edge .. "LEFT", frame, edge .. "LEFT")
+            line:SetPoint(edge .. "RIGHT", frame, edge .. "RIGHT")
+            band[edge] = line
+        end
+        frame.wxMe = band
+    end
+    if frame.wxMe then
+        frame.wxMe:SetShown(me and true or false)
+        frame.wxMe.TOP:SetShown(me and true or false)
+        frame.wxMe.BOTTOM:SetShown(me and true or false)
+    end
+end
+function E.HookPVP()
+    if E.hooked.pvp or not hooksecurefunc or type(PVPCellNameMixin) ~= "table" or type(PVPRowMixin) ~= "table" then return end
+    E.hooked.pvp = true
+    hooksecurefunc(PVPCellNameMixin, "Populate", function(cell, row) ns.Safe("scoreboard colours", E.NamePainted, cell, row) end)
+    hooksecurefunc(PVPRowMixin, "Populate", function(frame, row) ns.Safe("scoreboard colours", E.RowPainted, frame, row) end)
+end
+E.HookPVP()   -- (the game's scoreboard is loaded before WatchX: hooked now, before its first rows)
 
 local ev = CreateFrame("Frame")
 for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "ZONE_CHANGED_NEW_AREA", "PLAYER_REGEN_ENABLED", "GROUP_ROSTER_UPDATE",

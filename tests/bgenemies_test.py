@@ -282,7 +282,7 @@ check(ev('NS.BGE.ClassByName("Olaf Grimm")') == "HUNTER" and ev('NS.BGE.ClassByN
 
 # settings, the guide, What's new, README
 check('check("Enemy team list", "Everyone on their team with health, healers and how many of yours target them"' in ui
-      and 'check("Class colours on the scoreboard", "Each name on the game\'s scoreboard in its class colour"' in ui
+      and 'check("Class colours on the scoreboard", "Each name on the game\'s scoreboard in its class colour, your own row in gold"' in ui
       and 'heading("THE ENEMY TEAM")' in ui, "its switches in Settings > Battlegrounds")
 check("D().bgEnemies ~= false" in ui and "ns.BGEnemiesMove(true)" in ui and "ns.BGEnemiesMove(false)" in ui, "…the page's dot counts it, Unlock moves it")
 sg = open(ROOT + "SetupGuide.lua", encoding="utf-8").read()

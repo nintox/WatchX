@@ -6931,7 +6931,7 @@ function ns.BuildNearbySettings()
         function() return db().bgAvStatus ~= false end, function(v) db().bgAvStatus = v; if ns.AV then ns.AV.Refresh() end end)
     check("Enemy team list in Alterac Valley", "The whole list there too, all 40 of them",
         function() return db().bgEnemiesBig == true end, function(v) db().bgEnemiesBig = v; if ns.BGE then ns.BGE.Refresh() end end)
-    check("Class colours on the scoreboard", "Each name on the game's scoreboard in its class colour",
+    check("Class colours on the scoreboard", "Each name on the game's scoreboard in its class colour, your own row in gold",
         function() return db().bgScoreColors ~= false end, function(v) db().bgScoreColors = v; if ns.BGE then ns.BGE.PaintBoard() end end)
     note("Click a name in the list to target them, in a fight too. Health shows while anyone in your team can see them.")
     y = y - 22
