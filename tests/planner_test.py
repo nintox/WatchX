@@ -2,7 +2,7 @@
 # weekly reset, what a battleground gave (won, ranked up, left early), the window, the bar (snaps when unlocked),
 # its settings page and /wx plan.
 import sys
-from harness import load, errors
+from harness import load, errors, ROOT
 
 STUBS = r'''
 function UnitLevel() return 60 end
@@ -319,6 +319,15 @@ RANK = { renownLevel = 7, renownReputationEarned = 385, renownLevelThreshold = 1
 S, OUT = P.Now(); L = P.Lines(S, OUT)
 """)
 check("Rank 8 is 1,415 RP away (15 wins or 57 losses)" in str(ev('L.nextRank')), "the next rank: 15 wins or 57 losses (%s)" % ev('L.nextRank'))
+# this week's cap: how many wins that is too (100 RP a win), in week 8 (cap Rank 12)
+ex('SlashCmdList.WATCHX("plan week 8"); S, OUT = P.Now(); L = P.Lines(S, OUT)')
+left = ev('OUT.capLeft')
+want = "This week's cap is Rank %d, %s RP left (about %d wins)." % (ev('OUT.capRank'), "{:,}".format(left), -(-left // 100))
+check(left > 100 and want in str(ev('L.cap')), "this week's cap: the RP left and how many wins (%s)" % ev('L.cap'))
+ex('P.Store().games = {}; S, OUT = P.Now(); L = P.Lines(S, OUT)')
+check(str(ev('L.cap')).endswith(" RP left.|r") and "about" not in str(ev('L.cap')), "…no games played yet: the RP alone (%s)" % ev('L.cap'))
+check("about how many wins the RP left is" in open(ROOT + "WhatsNew.lua", encoding="utf-8").read().split('v = "2.52.27"')[0]
+      and "about how many wins are left to this week's cap" in open(ROOT + "README.md", encoding="utf-8").read(), "What's new under 2.52.28, a README line")
 
 errs = errors(ev)
 check(len(errs) == 0, "no Lua errors " + (str(errs[0])[:400] if errs else ""))

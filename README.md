@@ -101,8 +101,8 @@ Type `/wx` to open it.
 <img src="https://raw.githubusercontent.com/nintox/WatchX/main/Media/Shots/planner.png" width="640" alt="The PvP planner">
 
 - **PvP planner**. Your rank gear, what it costs, what you have and how many battlegrounds are left, learned from your
-  own games. It says how many wins, or losses, the next rank takes, and shows the next step of the weekly Field of
-  Honor quest (`/wx plan`).
+  own games. It says how many wins, or losses, the next rank takes, about how many wins are left to this week's cap,
+  and shows the next step of the weekly Field of Honor quest (`/wx plan`).
 - **The planner bar**. Your rank and the battlegrounds left, on screen, or on top of the Enemies list, where it
   fades and hides with the list.
 - **Killboard**. Kills by you, your guild and friends, ranked.

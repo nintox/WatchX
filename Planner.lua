@@ -1075,7 +1075,11 @@ function P.Lines(s, out)
     if not s.week then
         L.cap = "|cffff9a40Click this week's cap below (week 1: R3 … week 10: R14).|r"
     elseif out.capLeft and out.capLeft > 0 then
-        L.cap = "|cff40ff40This week's cap is Rank " .. out.capRank .. ": " .. Num(out.capLeft) .. " RP left this week.|r"
+        -- (how many wins that is too, at your RP a win: as Rank N+1's line below, on one line still)
+        local w = Games(out.capLeft, out.avg and out.avg.rpWin)
+        local g = not w and out.avg and (out.avg.n or 0) > 0 and Games(out.capLeft, out.avg.rp)
+        local more = w and (" (about " .. Num(w) .. (w == 1 and " win)" or " wins)")) or g and (" (about " .. Num(g) .. (g == 1 and " game)" or " games)")) or ""
+        L.cap = "|cff40ff40This week's cap is Rank " .. out.capRank .. ", " .. Num(out.capLeft) .. " RP left" .. more .. ".|r"
     else
         L.cap = "|cff9d9d9dYou've reached this week's cap (Rank " .. (out.capRank or "?") .. ").|r"
     end
