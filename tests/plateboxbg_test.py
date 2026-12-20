@@ -1,7 +1,9 @@
 # Buffs on them in battlegrounds (PlateBox.lua): there the game hides enemy players' buffs from addons, so each
 # nameplate gets one of the game's AuraContainers, its aura group told the spell IDs of the buffs you follow – the
-# game draws them. An enemy player's plate shows it, a friend's or a mob's doesn't; made out of a fight only (a plate
-# from a fight gets one after it); a buff ticked off leaves the group; out of a battleground the groups are off.
+# game draws them. An enemy player's plate shows it, a friend's or a mob's doesn't; made out of a fight only, built
+# hidden; a few kept ready, so a plate that comes in a fight gets one at once; each time a plate comes up its container
+# is pointed at that unit, in a fight too, and hidden and shown (the game reads the unit's buffs afresh then); a buff
+# ticked off leaves the group; out of a battleground the groups are off.
 # WatchX's own buff icons leave the buffs to the game's there. Spell IDs seen on enemies elsewhere are learnt.
 import sys
 from harness import load, errors
@@ -70,11 +72,14 @@ CreateFrame = function(kind, name, parent, tmpl)
         MADE = MADE + 1
         f.tmpl = tmpl
         f.SetUnit = function(self, u) self.unit = u end
+        local oShow = f.Show
+        f.Show = function(self) self.shows = (self.shows or 0) + 1; oShow(self) end
         f.SetAuraProcessingPolicy = function(self, p) self.policy = p end
         f.SetEnabled = function(self, on) self.on = on end
         f.gs = {}
         f.AddAuraGroup = function(self, key, filter, o)
-            local g = { key = key, filter = filter, ids = o.candidateFilters and o.candidateFilters.includeSpellIDs, max = o.maxFrameCount, enabled = true }
+            local g = { key = key, filter = filter, ids = o.candidateFilters and o.candidateFilters.includeSpellIDs, max = o.maxFrameCount, enabled = true,
+                shownWhenAdded = self:IsShown() }
             self.gs[key] = g
             if key == "wxbuffs" then self.g = g end
             local b = oCF("Button", nil, self)
@@ -99,6 +104,7 @@ function aura(u, id, inst, dur)
         sourceUnit = u, duration = dur or 10, expirationTime = now + (dur or 10) } } })
 end
 function BOX(u) return PLATES[u] and NS.PlateBox.boxes[PLATES[u]] end
+function SH(c) return c ~= nil and c ~= false and c:IsShown() and c:GetAlpha() == 1 end
 function IDS(u) local c = BOX(u) return c and c.g and c.g.ids or {} end
 function B1() return PF.nameplate1 and PF.nameplate1.buffs and PF.nameplate1.buffs[1] end
 ''')
@@ -133,9 +139,13 @@ check(ev('IDS("nameplate1")[642] == true and IDS("nameplate1")[1044] == true and
 check(ev('IDS("nameplate1")[99044] == true'), "the learnt rank too")
 check(ev('IDS("nameplate1")[1020] == nil'), "a number that's another spell in this game: left out")
 check(ev('IDS("nameplate1")[12042] == nil'), "a buff you don't follow (Arcane Power): left out")
-check(ev(c1 + ':GetAlpha()') == 1, "an enemy player's plate: shown")
-check(ev('BOX("nameplate2") and BOX("nameplate2"):GetAlpha()') == 0, "a friend's plate: not shown")
-check(ev('BOX("nameplate3") and BOX("nameplate3"):GetAlpha()') == 0, "a mob's plate: not shown")
+check(ev('SH(%s)' % c1), "an enemy player's plate: shown")
+check(ev(c1 + '.gs.wxbig.shownWhenAdded') == False and ev(c1 + '.g.shownWhenAdded') == False,
+      "built hidden, shown once its groups are there (the game keeps its first read)")
+check(ev('BOX("nameplate2") ~= nil and not SH(BOX("nameplate2"))'), "a friend's plate: not shown")
+check(ev('BOX("nameplate3") ~= nil and not SH(BOX("nameplate3"))'), "a mob's plate: not shown")
+check(ev('#NS.PlateBox.spares') == 6 and ev('NS.PlateBox.spares[1]:GetParent() == UIParent and not NS.PlateBox.spares[1]:IsShown()'),
+      "6 more kept ready, hidden, for plates that come in a fight")
 check(ev(c1 + '.g.b.wxEdge ~= nil and ' + c1 + '.g.b.gotIcon == ' + c1 + '.g.b.wxIcon and ' + c1 + '.g.b.gotCd ~= nil'),
       "a button the game puts up: WatchX's green edge, the game's icon and time in it")
 check(ev(c1 + '.g.layout and ' + c1 + '.g.layout.elementWidth') == ev('NS.PlateLayout.Get("buffs").s'),
@@ -167,20 +177,35 @@ check(ev('NLIVE()') == 0, "the sound switched off: all gone")
 ex('NS.db.plateBuffSound = nil; NS.PlateBox.Changed(); tick(0.1)')
 check(ev('SOUNDED("nameplate1", 642) ~= nil'), "…on again: back")
 
-# 5) a plate that comes in a fight: its container after it
+# 5) a plate that comes in a fight: a ready container moved onto it at once
 ex('COMBAT = true; fire("PLAYER_REGEN_DISABLED"); fire("NAME_PLATE_UNIT_ADDED", "nameplate4"); tick(0.2)')
-check(ev('BOX("nameplate4") == nil'), "a plate that comes in a fight: nothing made in it")
-check(ev('SOUNDED("nameplate4", 642) ~= nil'), "…but its sounds at once (the game takes them in a fight here)")
+check(ev('BOX("nameplate4") ~= nil and BOX("nameplate4"):GetParent() == PLATES.nameplate4 and BOX("nameplate4").unit') == "nameplate4"
+      and ev('SH(BOX("nameplate4"))'), "a plate that comes in a fight: a ready container on it at once, bound and shown")
+check(ev('#NS.PlateBox.spares') == 5, "…one less ready")
+check(ev('SOUNDED("nameplate4", 642) ~= nil'), "…its sounds at once (the game takes them in a fight here)")
 ex('COMBAT = false; fire("PLAYER_REGEN_ENABLED"); tick(0.2)')
-check(ev('BOX("nameplate4") and BOX("nameplate4").unit') == "nameplate4" and ev('BOX("nameplate4"):GetAlpha()') == 1,
-      "after the fight: made, bound and shown")
+check(ev('#NS.PlateBox.spares') == 6, "after the fight: 6 ready again")
+# none left ready in a fight: its own after it
+ex('SAVED = NS.PlateBox.spares; NS.PlateBox.spares = {}; ENEMY.nameplate6 = { "Lone", "ROGUE" }')
+ex('COMBAT = true; fire("NAME_PLATE_UNIT_ADDED", "nameplate6"); tick(0.1)')
+check(ev('BOX("nameplate6") == nil'), "none ready in a fight: nothing on it yet")
+ex('COMBAT = false; fire("PLAYER_REGEN_ENABLED"); tick(0.1)')
+check(ev('SH(BOX("nameplate6")) and BOX("nameplate6").unit') == "nameplate6", "…after the fight: made, bound and shown")
 
-# 6) a plate lent to someone else: in a fight hidden, after it bound to them
-ex('PLATES.nameplate5 = PLATES.nameplate1; ENEMY.nameplate5 = { "Next", "WARRIOR" }')
+# 6) the game pairs plates and tokens as it likes: a plate on someone else in a fight is pointed at them at once,
+# and the game reads their buffs afresh (hidden, shown)
+ex('PLATES.nameplate5 = PLATES.nameplate1; ENEMY.nameplate5 = { "Next", "WARRIOR" }; N0 = %s.shows' % c1)
 ex('COMBAT = true; fire("NAME_PLATE_UNIT_ADDED", "nameplate5"); tick(0.1)')
-check(ev(c1 + ':GetAlpha()') == 0 and ev(c1 + '.unit') == "nameplate1", "the plate on someone else in a fight: hidden, not rebound")
-ex('PLATES.nameplate5.namePlateUnitToken = "nameplate5"; COMBAT = false; fire("PLAYER_REGEN_ENABLED"); tick(0.1)')
-check(ev(c1 + '.unit') == "nameplate5" and ev(c1 + ':GetAlpha()') == 1, "after the fight: bound to them, shown")
+check(ev(c1 + '.unit') == "nameplate5" and ev('SH(%s)' % c1) and ev(c1 + '.shows') == ev('N0') + 1,
+      "the plate on someone else in a fight: pointed at them at once, read afresh")
+# the same token on another player (the token stays, its player changes): read afresh too
+ex('N0 = %s.shows; fire("NAME_PLATE_UNIT_ADDED", "nameplate5"); tick(0.1)' % c1)
+check(ev(c1 + '.shows') == ev('N0') + 1 and ev(c1 + '.unit') == "nameplate5", "the same token on another player: read afresh")
+# on a friend in a fight: hidden
+ex('FRIEND.nameplate5 = ENEMY.nameplate5; ENEMY.nameplate5 = nil; fire("NAME_PLATE_UNIT_ADDED", "nameplate5"); tick(0.1)')
+check(not ev(c1 + ':IsShown()'), "the plate on a friend in a fight: hidden")
+ex('ENEMY.nameplate5 = FRIEND.nameplate5; FRIEND.nameplate5 = nil; PLATES.nameplate5.namePlateUnitToken = "nameplate5"; COMBAT = false; fire("PLAYER_REGEN_ENABLED"); tick(0.1)')
+check(ev(c1 + '.unit') == "nameplate5" and ev('SH(%s)' % c1), "after the fight: still on them, shown")
 
 # a nameplate that comes on a friend: its sounds gone (a friend's bubble isn't news)
 ex('FRIEND.nameplate4 = ENEMY.nameplate4; ENEMY.nameplate4 = nil; fire("NAME_PLATE_UNIT_ADDED", "nameplate4"); tick(0.1)')
@@ -191,9 +216,9 @@ check(ev('SOUNDED("nameplate1", 642) ~= nil'), "…the enemies' kept")
 ex('INSIDE = "none"; fire("PLAYER_ENTERING_WORLD"); tick(1.5)')
 check(not ev('NS.PlateBox.On()'), "out of the battleground: off")
 check(ev('NLIVE()') == 0, "…every sound taken back from the game")
-check(ev(c1 + '.g.enabled') == False and ev(c1 + '.gs.wxbig.enabled') == False and ev(c1 + ':GetAlpha()') == 0, "its groups switched off, hidden")
+check(ev(c1 + '.g.enabled') == False and ev(c1 + '.gs.wxbig.enabled') == False and not ev(c1 + ':IsShown()'), "its groups switched off, hidden")
 ex('PLATES.nameplate5 = nil; ENEMY.nameplate5 = nil; fire("NAME_PLATE_UNIT_ADDED", "nameplate1"); tick(0.1)')
-check(ev(c1 + ':GetAlpha()') == 0, "a plate shown out of a battleground: still hidden")
+check(not ev(c1 + ':IsShown()'), "a plate shown out of a battleground: still hidden")
 ex('aura("nameplate1", 1044, 72, 10); tick(0.2)')
 check(ev('B1() ~= nil and B1():IsShown()'), "WatchX's own buff icon back")
 
@@ -210,6 +235,9 @@ check("draws their big defensives" in said, "/wx plates check: the game draws th
 check("A sound plays when one of them gets a buff you follow" in said, "…and that a sound plays")
 check("counts Divine Shield as big defensives" in said and "never hides Sprint" in said,
       "…which of the buffs you follow it counts as big defensives, and which it never hides")
+
+news = open(ROOT + "WhatsNew.lua", encoding="utf-8").read().split('v = "2.52.27"')[0]
+check("big defensives like Divine Shield and Ice Block could stay off a nameplate" in news, "What's new under 2.52.28")
 
 errs = errors(ev)
 check(not errs, "no Lua errors " + "; ".join(errs[:3]))

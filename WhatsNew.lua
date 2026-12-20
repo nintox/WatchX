@@ -11,7 +11,8 @@ local db = function() return ns.db end
 local NEWS = {   -- newest first
     { v = "2.52.28", items = {
         { "Fixes", "While a battleground is on, the game hides who heals from addons, so the enemy list only showed its healers once the game had ended. Now WatchX passes each healing class's talent spec to the game unread, and the game itself draws the green + for Holy, Discipline and Restoration. /wx bg check says if the game hides it. "
-            .. "The PvP planner's line for this week's cap now also says about how many wins the RP left is." },
+            .. "The PvP planner's line for this week's cap now also says about how many wins the RP left is. "
+            .. "In a battleground, big defensives like Divine Shield and Ice Block could stay off a nameplate that came up in a fight or moved to another enemy until the fight ended. Now they show at once." },
     } },
     { v = "2.52.27", items = {
         { "Alterac Valley towers and bosses", "In Alterac Valley a small bar shows its towers and bunkers. Each is white while it's held. Under attack it turns the attacker's colour with the time till it burns, and grey once it has burnt. Under them is the health of Vanndar, Drek'Thar and their captains, from your target, the nameplates and your team's targets. A boss nobody has seen for a while is dimmed. /wx bg shows an example.",

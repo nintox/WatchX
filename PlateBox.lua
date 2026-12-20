@@ -5,13 +5,16 @@
 -- such a buff fails a spell ID filter there), only its own sorts of buff: big defensives (Divine Shield, Ice Block …),
 -- external ones (Blessing of Protection …) and the ones it calls important. Those groups first, then one by spell ID
 -- for the buffs you follow (Settings > Nameplates > Buffs on them) that the game never hides.
--- One for each of the game's nameplates, made out of a fight, a child of the plate and bound to its unit (a plate
--- keeps its unit name, nameplate1 …): in a fight only shown or hidden, never moved – an enemy player's plate shows
--- it, a friend's or a mob's doesn't. The game wants spell IDs, so each buff has its ranks here, checked against the
--- game's names, and those WatchX sees on enemies where the game shows their buffs are learnt.
+-- One for each of the game's nameplates, a child of the plate, made out of a fight (in one, a ready one is moved onto
+-- a new plate: PB.SPARES). The game pairs its plates and unit tokens as it likes, and a token's player changes under
+-- it, so each time a plate comes up its container is pointed at that unit, in a fight too, then hidden and shown: the
+-- game reads a unit's buffs afresh only when its container is shown. An enemy player's plate shows it, a friend's
+-- or a mob's doesn't. The game wants spell IDs, so each buff has its ranks here, checked against the game's names,
+-- and those WatchX sees on enemies where the game shows their buffs are learnt.
 
 local _, ns = ...
-local PB = { boxes = {}, ids = nil, idsKey = nil }   -- boxes: nameplate frame -> the game's container (false: failed)
+local PB = { boxes = {}, spares = {}, ids = nil, idsKey = nil }   -- boxes: nameplate frame -> the game's container (false: failed)
+PB.SPARES = 6   -- (containers kept ready in a battleground, for plates that first come in a fight)
 ns.PlateBox = PB
 local Plain = ns.Plain
 local GROUP = "wxbuffs"
@@ -204,23 +207,18 @@ local function PlateFor(unit)
     if not ok or type(plate) ~= "table" or not Open(plate) then return nil end
     return plate
 end
--- the plate's container: made (out of a fight only), bound to its unit, its group told the buffs you follow
-function PB.Box(plate, unit)
-    local c = PB.boxes[plate]
-    if c ~= nil then return c end
+-- one of the game's containers with WatchX's groups, hidden (out of a fight only): shown before its groups were
+-- there, the game would keep that first read
+function PB.Make(parent)
     if InCombatLockdown() or not PB.Ready() then return nil end
-    local ok, made = pcall(CreateFrame, "AuraContainer", nil, plate, "CustomAuraContainerTemplate")
-    if not ok or type(made) ~= "table" or type(made.AddAuraGroup) ~= "function" then
-        PB.why = ok and "The game's container has no aura groups" or ("The game's container failed, " .. tostring(made))
-        PB.boxes[plate] = false
+    local ok, c = pcall(CreateFrame, "AuraContainer", nil, parent, "CustomAuraContainerTemplate")
+    if not ok or type(c) ~= "table" or type(c.AddAuraGroup) ~= "function" then
+        PB.why = ok and "The game's container has no aura groups" or ("The game's container failed, " .. tostring(c))
         return false
     end
-    c = made
-    pcall(c.SetUnit, c, unit)
-    c.wxUnit = unit
+    pcall(c.Hide, c)
     if CustomAuraContainerAuraProcessingPolicy then pcall(c.SetAuraProcessingPolicy, c, CustomAuraContainerAuraProcessingPolicy.None) end
     pcall(c.SetEnabled, c, true)
-    pcall(c.SetFrameLevel, c, (plate:GetFrameLevel() or 0) + 25)
     local set, key = PB.Ids()
     c.wxGroups = {}
     local err
@@ -232,19 +230,31 @@ function PB.Box(plate, unit)
         })
         if okG then c.wxGroups[#c.wxGroups + 1] = g.key else err = err or e end
     end
-    if #c.wxGroups == 0 then
-        PB.why = "The game's aura group failed, " .. tostring(err)
-        PB.boxes[plate] = false
-        return false
-    end
+    if #c.wxGroups == 0 then PB.why = "The game's aura group failed, " .. tostring(err) return false end
     if err then PB.why = "Some of the game's aura groups failed, " .. tostring(err) end
     c.wxKey = key
-    PB.Layout(c, plate)
-    PB.boxes[plate] = c
     PB.made = (PB.made or 0) + 1
     return c
 end
--- an enemy player's plate shows it; any other (a friend, a mob, a plate bound to another unit till the fight ends) not
+-- the plate's container: made on it out of a fight, in one a ready one moved onto it
+function PB.Box(plate)
+    local c = PB.boxes[plate]
+    if c ~= nil then return c end
+    if InCombatLockdown() then
+        c = table.remove(PB.spares)
+        if not (c and pcall(c.SetParent, c, plate)) then return nil end
+    else
+        c = PB.Make(plate)
+        if c == false then PB.boxes[plate] = false end
+        if not c then return c end
+    end
+    pcall(c.SetFrameLevel, c, (plate:GetFrameLevel() or 0) + 25)
+    PB.Layout(c, plate)
+    PB.boxes[plate] = c
+    return c
+end
+-- a plate up on someone: its container pointed at them (in a fight too), hidden, and shown again on an enemy player
+-- (the game then reads their buffs afresh: the plate may have been on someone else, under the same token too)
 function PB.Show(unit)
     if type(unit) ~= "string" then return end
     local plate = PlateFor(unit)
@@ -252,17 +262,16 @@ function PB.Show(unit)
     local want = PB.Want()
     local c = PB.boxes[plate]
     if c == nil and want then
-        c = PB.Box(plate, unit)
-        if c == nil then PB.stale = true end   -- (a plate made in a fight: its own after it)
+        c = PB.Box(plate)
+        if c == nil then PB.stale = true end   -- (none ready in a fight: its own after it)
     end
     if not c then return end
-    if c.wxUnit ~= unit then
-        if InCombatLockdown() then pcall(c.SetAlpha, c, 0); PB.stale = true return end
-        pcall(c.SetUnit, c, unit)
-        c.wxUnit = unit
+    if c.wxUnit ~= unit then pcall(c.SetUnit, c, unit); c.wxUnit = unit end
+    pcall(c.Hide, c)
+    if want and Plain(UnitIsPlayer(unit)) == true and ns.IsHostilePlayer and ns.IsHostilePlayer(unit) then
+        pcall(c.SetAlpha, c, 1)
+        pcall(c.Show, c)
     end
-    local show = want and Plain(UnitIsPlayer(unit)) == true and ns.IsHostilePlayer and ns.IsHostilePlayer(unit) and true or false
-    pcall(c.SetAlpha, c, show and 1 or 0)
 end
 -- out of a fight: every plate's container made, told the buffs you follow again and placed as you've put them;
 -- out of a battleground the groups switched off (nothing for the game to do)
@@ -272,16 +281,25 @@ function PB.Sync()
     local want = PB.Want()
     local set, key
     if want then set, key = PB.Ids() end
+    local function Tell(c)
+        if want and c.wxKey ~= key then
+            pcall(c.SetAuraGroupCandidateFilters, c, GROUP, { includeSpellIDs = set })
+            c.wxKey = key
+        end
+        for _, g in ipairs(c.wxGroups or { GROUP }) do pcall(c.SetAuraGroupEnabled, c, g, want) end
+        if not want then pcall(c.Hide, c) end
+    end
     for plate, c in pairs(PB.boxes) do
         if c then
-            if want and c.wxKey ~= key then
-                pcall(c.SetAuraGroupCandidateFilters, c, GROUP, { includeSpellIDs = set })
-                c.wxKey = key
-            end
+            Tell(c)
             if want and c.wxVer ~= ns.PlateLayout.ver then PB.Layout(c, plate) end
-            for _, g in ipairs(c.wxGroups or { GROUP }) do pcall(c.SetAuraGroupEnabled, c, g, want) end
-            if not want then pcall(c.SetAlpha, c, 0) end
         end
+    end
+    for _, c in ipairs(PB.spares) do Tell(c) end
+    while want and #PB.spares < PB.SPARES do   -- (ready for plates that come in a fight)
+        local c = PB.Make(UIParent)
+        if not c then break end
+        PB.spares[#PB.spares + 1] = c
     end
     if want and C_NamePlate and C_NamePlate.GetNamePlates then
         local ok, plates = pcall(C_NamePlate.GetNamePlates)
