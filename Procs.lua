@@ -957,10 +957,20 @@ function BOX.Mend(b, g, force)
     if not ok then
         b.wxLost, g.broken = true, true
         BOX.dirty = true
-        ns.Log("proc", "art button locked", g.name, tostring(err))
+        BOX.LogOnce("art button locked", g.name, err)
     end
     return true
 end
+-- a lock the game put on: in the log once a session for each proc (seen in game: it filled the whole log, two lines a
+-- proc every 2 seconds in a battleground, and nothing else could be read there)
+function BOX.LogOnce(what, name, err)
+    BOX.logged = BOX.logged or {}
+    local k = what .. tostring(name)
+    if BOX.logged[k] then return end
+    BOX.logged[k] = true
+    ns.Log("proc", what, name, tostring(err))
+end
+ns.ProcLogOnce = BOX.LogOnce   -- (the tests)
 -- into a battleground or arena: the pictures already hung on the time left taken off it, before a proc comes (the
 -- game's time left off the hidden bar too: there it's hidden, and what hangs on it got locked). A new place: a group
 -- lost to the game's locks may be made anew again
@@ -993,7 +1003,7 @@ function BOX.ArtFace(b, g)
     -- at ProcArt.lua:273 and the proc gone. Then mended as a locked one)
     local ok, err = pcall(BOX.ArtDress, b, g)
     if not ok then
-        ns.Log("proc", "art locked", g.name, tostring(err))
+        BOX.LogOnce("art locked", g.name, err)
         BOX.Mend(b, g, true)
     end
 end

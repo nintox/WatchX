@@ -48,10 +48,12 @@ CreateFrame = function(kind, name, parent, tmpl)
     if kind == "AuraContainer" then
         f.gs = {}
         f.SetUnit = function(self, u) self.unit = u end
+        local oShow = f.Show
+        f.Show = function(self) self.shows = (self.shows or 0) + 1; oShow(self) end
         f.SetAuraProcessingPolicy = function() end
         f.SetEnabled = function(self, on) self.on = on end
         f.AddAuraGroup = function(self, key, filter, o)
-            local g = { key = key, filter = filter, ids = o.candidateFilters.includeSpellIDs, max = o.maxFrameCount, enabled = true }
+            local g = { key = key, filter = filter, ids = o.candidateFilters.includeSpellIDs, max = o.maxFrameCount, enabled = true, shownWhenAdded = self:IsShown() }
             self.gs[key] = g; self.g = g
             local b = oCF("Button", nil, self)
             b.SetIcon = function(_, tex) b.gotIcon = tex end
@@ -94,6 +96,7 @@ check(ev(c + '.g.ids[1459] and ' + c + '.g.ids[103] and ' + c + '.g.ids[27126] a
       "told every rank of Arcane Intellect, yours and the one learnt")
 check(ev(c + '.g.ids[23028] == true'), "and Arcane Brilliance (the same buff)")
 check(ev(c + '.g.ids[10157] == nil'), "a number that's another spell here: left out")
+check(ev(c + '.g.shownWhenAdded') == False and ev(c + ':IsShown()'), "built hidden, shown once its group is there (the game keeps its first read)")
 check(ev(c + '.g.ids[101] == nil'), "not Ice Armor")
 check(ev(c + ':GetFrameLevel() > ICON("Arcane Intellect").frame:GetFrameLevel()'), "over the icon and its edge")
 x = c + '.g.b'
@@ -107,7 +110,8 @@ check("draws the ones you have over their icons (2 set up, 0 failed)" in why, "/
 check("spell IDs 103, 1459," in why and "23028" in why, "…and the spell IDs each line asks the game for")
 
 # 3) Ice Armor cast: its icon goes, the cover that was over it now Arcane Intellect's or switched off
-ex('CAST(101, "", 1); tick(1, 0.5)')
+ex('N0 = WatchXRebuff.icons[1].wxCover.shows; CAST(101, "", 1); tick(1, 0.5)')
+check(ev('WatchXRebuff.icons[1].wxCover.shows') > ev('N0'), "a cover told new spell IDs: shown again, so the game reads your buffs afresh")
 check(ev('shown()') == "Arcane Intellect", "Ice Armor cast: only Arcane Intellect's icon")
 check(ev('ICON("Arcane Intellect").wxCover.g.ids[1459] == true and ICON("Arcane Intellect").wxCover.g.ids[101] == nil'),
       "the icon now for Arcane Intellect: its cover told Arcane Intellect")
@@ -118,6 +122,10 @@ ex('INSIDE = "none"; HIDDEN = false; AURAS = {}; fire("PLAYER_ENTERING_WORLD"); 
 check(ev('shown()') == "Arcane Intellect", "out again: Arcane Intellect still asked for (Ice Armor cast there)")
 check(ev('ICON("Arcane Intellect").wxCover.g.enabled') == False and ev('ICON("Arcane Intellect").wxCover:GetAlpha()') == 0,
       "the game's covers off out in the world")
+
+# a lock the game puts on a proc's picture: in the log once a session for each proc, not every 2 seconds
+ex('NS.db.log = {}; for i = 1, 20 do NS.ProcLogOnce("art locked", "Fingers of Frost", "locked") NS.ProcLogOnce("art locked", "Clearcasting", "locked") end')
+check(ev('#NS.db.log') == 2, "a proc's lock: in the log once, not every time (%s lines)" % ev('#NS.db.log'))
 
 errs = errors(ev)
 check(not errs, "no Lua errors " + "; ".join(errs[:3]))

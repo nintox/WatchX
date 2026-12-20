@@ -796,6 +796,15 @@ end
 if hooksecurefunc then   -- (after the game's own: only looked at, nothing changed)
     if UseAction then hooksecurefunc("UseAction", function(slot, unit) ns.Safe("rebuff icons", ns.RebuffActionUsed, slot, unit) end) end
     if CastSpellByName then hooksecurefunc("CastSpellByName", function(n, unit) ns.Safe("rebuff icons", ns.RebuffPending, Readable(n), unit) end) end
+    -- (a click in the spellbook: its own call, not a bar's)
+    if C_SpellBook and C_SpellBook.CastSpellBookItem and C_SpellBook.GetSpellBookItemName then
+        hooksecurefunc(C_SpellBook, "CastSpellBookItem", function(slot, bank, self)
+            ns.Safe("rebuff icons", function()
+                local ok, n = pcall(C_SpellBook.GetSpellBookItemName, slot, bank)
+                ns.RebuffPending(ok and Readable(n) or nil, self and "player" or nil)
+            end)
+        end)
+    end
 end
 -- a buff on your list you cast (the game tells your own casts where it hides your buffs): on from now, for as long
 -- as it lasts – unless it went on a friend. sent.hit: it was one of yours (the icons looked at again). A cast the
@@ -816,9 +825,18 @@ function ns.RebuffCast(guid, id)
         friend = friend or click.friend
         name = click.name
     end
-    if type(name) ~= "string" then return end
-    if friend and not GROUPV[name:lower()] then return end
-    if ns.RebuffGot(name) then sent.hit = true end
+    local how = id and "named" or (name and "pressed") or nil
+    if type(name) ~= "string" then return ns.RebuffSaw(nil, how) end
+    if friend and not GROUPV[name:lower()] then return ns.RebuffSaw(name, how, "friend") end
+    if ns.RebuffGot(name) then sent.hit = true; ns.RebuffSaw(name, how, "counted") end
+end
+-- your last casts where the game hides your buffs (/wx rebuff why): which, how WatchX knew it, and what it came to
+function ns.RebuffSaw(name, how, came)
+    if not (ns.AurasHidden and ns.AurasHidden()) then return end
+    sent.log = sent.log or {}
+    table.insert(sent.log, 1, { at = GetTime(), name = name, how = how, came = came })
+    sent.log[6] = nil
+    if came then ns.Log("rebuff", tostring(name), how, came) end
 end
 -- a buff on your list that came on you (or one that counts as it: another mage's Arcane Brilliance for your Arcane
 -- Intellect, seen in game: a 2 hour one given in a battleground, the icon still asking): on from now, for as long as
@@ -848,6 +866,10 @@ function ns.RebuffNews(event, unit, a2, a3)
         if not GetCurrentCombatTextEventInfo then return end
         local ok, what = pcall(GetCurrentCombatTextEventInfo)
         what = ok and Readable(what) or nil
+        if kind == "AURA_START" then   -- (/wx rebuff why: does the game name them here)
+            sent.cta = sent.cta or { named = 0, hidden = 0 }
+            if what then sent.cta.named = sent.cta.named + 1 else sent.cta.hidden = sent.cta.hidden + 1 end
+        end
         if kind == "AURA_END" then Gone(what)
         -- a buff that came on you, given by anyone: where the game hides your buffs, its combat text may still name it
         elseif kind == "AURA_START" and ns.AurasHidden and ns.AurasHidden() then ns.RebuffGot(what) end
@@ -894,6 +916,17 @@ function ns.RebuffWhy()
         end
         P(GD.Ready() and ("The game hides your buffs here, so it draws the ones you have over their icons (%d set up, %d failed)."):format(made, failed)
             or ("The game hides your buffs here, and it can't draw them over the icons: " .. tostring(GD.why or "its aura container isn't there") .. "."))
+        local log = sent.log or {}
+        if #log == 0 then P("WatchX hasn't seen you cast anything since you came in.") end
+        for _, e in ipairs(log) do
+            local ago = math.floor(GetTime() - e.at)
+            local what = e.name and ("%s (%s)"):format(e.name, e.how == "named" and "the game named it" or "the button you pressed")
+                or "A spell the game didn't name, with nothing pressed just before"
+            local came = e.came == "counted" and ", counted as on you" or e.came == "friend" and ", cast on a friend, so not on you" or ""
+            P(("%d s ago: %s%s."):format(ago, what, came))
+        end
+        local cta = sent.cta
+        if cta then P(("The game's combat text named %d buffs coming on you here and hid %d."):format(cta.named, cta.hidden)) end
     end
     for _, line in ipairs(ns.RebuffList()) do
         if not WeaponLine(line) then
@@ -1025,6 +1058,7 @@ function GD.Make(b)
             c:SetFlowLayoutGrowthDirection(AU.FlowDirection.Right, AU.FlowDirection.Down)
         end)
     end
+    pcall(c.Hide, c)   -- (shown before its group, the game would keep that first read)
     local okG = pcall(c.AddAuraGroup, c, GD.GROUP, "HELPFUL", {
         maxFrameCount = 1,
         candidateFilters = { includeSpellIDs = {} },
@@ -1033,6 +1067,7 @@ function GD.Make(b)
     if not okG then GD.why = "the game's aura group failed"; b.wxCover = false return false end
     pcall(c.SetAuraGroupLayout, c, GD.GROUP, { elementWidth = ICON, elementHeight = ICON, elementSpacing = 0, lineSpacing = 0 })
     c.wxKey = ""
+    pcall(c.Show, c)
     b.wxCover = c
     GD.made = (GD.made or 0) + 1
     return c
@@ -1043,18 +1078,21 @@ function GD.Cover(b, r)
         and ns.AurasHidden ~= nil and ns.AurasHidden() == true
     local c = b.wxCover
     if not want then
-        if c then pcall(c.SetAuraGroupEnabled, c, GD.GROUP, false); c:SetAlpha(0) end
+        if c then pcall(c.SetAuraGroupEnabled, c, GD.GROUP, false); pcall(c.SetAlpha, c, 0) end
         return
     end
     if c == nil then c = GD.Make(b) end
     if not c then return end
     local set, key = GD.Ids(r.line)
+    local okA, alpha = pcall(c.GetAlpha, c)
+    local fresh = c.wxKey ~= key or (okA and alpha == 0)
     if c.wxKey ~= key then
         pcall(c.SetAuraGroupCandidateFilters, c, GD.GROUP, { includeSpellIDs = set })
         c.wxKey = key
     end
     pcall(c.SetAuraGroupEnabled, c, GD.GROUP, true)
-    c:SetAlpha(1)
+    pcall(c.SetAlpha, c, 1)
+    if fresh then pcall(c.Hide, c); pcall(c.Show, c) end   -- (told anew: the game reads your buffs again)
 end
 
 function ns.RefreshRebuff()

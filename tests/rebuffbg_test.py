@@ -11,10 +11,13 @@ lua, ex, ev = load(r'''
 local nohook = hooksecurefunc
 hooksecurefunc = function(a, b, c)   -- (the two WatchX looks at: really after the game's own)
   if (a == "UseAction" or a == "CastSpellByName") and _G[a] then local o = _G[a]; _G[a] = function(...) o(...); b(...) end
+  elseif type(a) == "table" and b == "CastSpellBookItem" then local o = a[b]; a[b] = function(...) o(...); c(...) end
   else return nohook(a, b, c) end
 end
 UseAction = function(slot, unit) end
 CastSpellByName = function(n, unit) end
+BOOK = {}
+C_SpellBook = { CastSpellBookItem = function(slot, bank, self) end, GetSpellBookItemName = function(slot, bank) return BOOK[slot] end }
 ACTIONS, MACROS = {}, {}
 GetActionInfo = function(slot) local a = ACTIONS[slot]; if a then return a[1], a[2] end end
 GetMacroSpell = function(id) return MACROS[id] end
@@ -102,6 +105,9 @@ check(ev('shown()') == "Ice Armor,Arcane Intellect", "a cast hidden down to whos
 ex('''ACTIONS[7] = { "spell", 10157 }; IDS[10157] = "Arcane Intellect"
 TGT = { "Friendly Mage", assist = true }; UseAction(7); tick(0.3, 0.1); SECRETCAST(); tick(1, 0.5)''')
 check(ev('shown()') == "Ice Armor,Arcane Intellect", "…Arcane Intellect pressed on your bar with a friend targeted: on them, still asked for (%s)" % ev('shown()'))
+ex('PRINTS = {}; NS.Print = function(m) PRINTS[#PRINTS + 1] = m end; SlashCmdList.WATCHX("rebuff why")')
+check("s ago: Arcane Intellect (the button you pressed), cast on a friend, so not on you." in "\n".join(str(ev('PRINTS[%d]' % i)) for i in range(1, int(ev('#PRINTS')) + 1)),
+      "/wx rebuff why: the one cast on a friend")
 ex('TGT = nil; UseAction(7); tick(0.3, 0.1); SECRETCAST(); tick(1, 0.5)')
 check(ev('shown()') == "Ice Armor", "…pressed on your bar, no friend targeted: that one goes (%s)" % ev('shown()'))
 ex('DEAD = true; fire("PLAYER_DEAD"); tick(1, 0.5); DEAD = false; fire("PLAYER_ALIVE"); NS.auraGen = NS.auraGen + 1; tick(12, 0.5)')
@@ -109,6 +115,19 @@ ex('ACTIONS[8] = { "macro", 3 }; MACROS[3] = 101; UseAction(8); tick(0.3, 0.1); 
 check(ev('shown()') == "Arcane Intellect", "…a macro on your bar casting Ice Armor: that one goes (%s)" % ev('shown()'))
 ex('CastSpellByName("Arcane Intellect(Rank 5)"); tick(0.3, 0.1); SECRETCAST(); tick(1, 0.5)')
 check(ev('shown()') == "", "…a /cast of Arcane Intellect: no icons (%s)" % ev('shown()'))
+
+# a click in the spellbook: its own call
+ex('DEAD = true; fire("PLAYER_DEAD"); tick(1, 0.5); DEAD = false; fire("PLAYER_ALIVE"); NS.auraGen = NS.auraGen + 1; tick(12, 0.5)')
+ex('BOOK[12] = "Arcane Intellect"; C_SpellBook.CastSpellBookItem(12, 0); tick(0.3, 0.1); SECRETCAST(); tick(1, 0.5)')
+check(ev('shown()') == "Ice Armor", "Arcane Intellect clicked in the spellbook: that one goes (%s)" % ev('shown()'))
+# /wx rebuff why: your last casts there, and what each came to
+ex('SECRETCAST(); tick(1, 0.5); PRINTS = {}; NS.Print = function(m) PRINTS[#PRINTS + 1] = m end; SlashCmdList.WATCHX("rebuff why")')
+why = "\n".join(str(ev('PRINTS[%d]' % i)) for i in range(1, int(ev('#PRINTS')) + 1))
+check("s ago: A spell the game didn't name, with nothing pressed just before." in why, "/wx rebuff why: a cast the game didn't name, nothing pressed")
+check("s ago: Arcane Intellect (the button you pressed), counted as on you." in why, "…the one pressed in the spellbook, counted")
+ex('IDS[103] = "Arcane Intellect"; CAST(103, "", 9); tick(1, 0.5); PRINTS = {}; SlashCmdList.WATCHX("rebuff why")')
+why = "\n".join(str(ev('PRINTS[%d]' % i)) for i in range(1, int(ev('#PRINTS')) + 1))
+check("s ago: Arcane Intellect (the game named it), counted as on you." in why, "…one the game named")
 
 # given by someone else: the game's combat text names a buff that came on you
 ex('DEAD = true; fire("PLAYER_DEAD"); tick(1, 0.5); DEAD = false; fire("PLAYER_ALIVE"); NS.auraGen = NS.auraGen + 1; tick(12, 0.5)')
@@ -121,6 +140,10 @@ ex('GetCurrentCombatTextEventInfo = function() return "Arcane Intellect" end; fi
 check(ev('shown()') == "Arcane Intellect", "your Arcane Intellect ends: its icon (%s)" % ev('shown()'))
 ex('GetCurrentCombatTextEventInfo = function() return "Arcane Brilliance" end; fire("COMBAT_TEXT_UPDATE", "AURA_START"); NS.auraGen = NS.auraGen + 1; tick(12, 0.5)')
 check(ev('shown()') == "", "…another mage's Arcane Brilliance came on you: counts as it, no icons (%s)" % ev('shown()'))
+ex('GetCurrentCombatTextEventInfo = function() local s = {}; SECRET[s] = true; return s end; fire("COMBAT_TEXT_UPDATE", "AURA_START"); tick(0.5, 0.1)')
+ex('PRINTS = {}; SlashCmdList.WATCHX("rebuff why")')
+why = "\n".join(str(ev('PRINTS[%d]' % i)) for i in range(1, int(ev('#PRINTS')) + 1))
+check("The game's combat text named 2 buffs coming on you here and hid 1." in why, "/wx rebuff why: how many buffs the combat text named and hid (%s)" % why[-200:])
 # your own Arcane Brilliance on a friend in your group: on you too
 ex('DEAD = true; fire("PLAYER_DEAD"); tick(1, 0.5); DEAD = false; fire("PLAYER_ALIVE"); NS.auraGen = NS.auraGen + 1; tick(12, 0.5)')
 ex('IDS[104] = "Arcane Brilliance"; TGT = { "Friendly Mage", assist = true }; CAST(104, "Friendly Mage", 7); tick(1, 0.5); TGT = nil')
@@ -132,6 +155,9 @@ ex('INSIDE = "none"; HIDDEN = false; AURAS = { A("Arcane Intellect") }; fire("PL
 check(ev('shown()') == "", "out again: both still on (%s)" % ev('shown()'))
 ex('GetCurrentCombatTextEventInfo = function() return "Ice Armor" end; fire("COMBAT_TEXT_UPDATE", "AURA_END"); NS.auraGen = NS.auraGen + 1; tick(12, 0.5)')
 check(ev('shown()') == "Ice Armor", "…Ice Armor fades, not in the read: its icon (%s)" % ev('shown()'))
+
+news = open(__import__("harness").ROOT + "WhatsNew.lua", encoding="utf-8").read().split('v = "2.52.27"')[0]
+check("/wx rebuff why lists your last casts there" in news, "What's new under 2.52.28")
 
 errs = errors(ev)
 check(len(errs) == 0, "no Lua errors " + (str(errs[0])[:300] if errs else ""))
