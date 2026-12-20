@@ -797,12 +797,15 @@ end
 -- what the scoreboard tells of who heals (the enemies' healers come from it in a battleground)
 function B.ScoreCheck()
     local t = ns.score and ns.score.told
-    if not (t and t.n > 0) then return end
-    ns.Print(("Healers: of the scoreboard's %d players, the game tells the talent spec of %d, the role of %d and the healing of %d.")
-        :format(t.n, t.spec, t.role, t.heal))
-    if (t.hid or 0) > 0 then
-        ns.Print(("It hides the talent spec of %d healing classes till the game ends, so the game itself draws their + on the enemy list from it."):format(t.hid))
+    if t and t.n > 0 then
+        ns.Print(("Healers: of the scoreboard's %d players, the game tells the talent spec of %d, the role of %d and the healing of %d.")
+            :format(t.n, t.spec, t.role, t.heal))
+        if (t.hid or 0) > 0 then
+            ns.Print(("It hides the talent spec of %d healing classes till the game ends, so the game itself draws their + on the enemy list from it."):format(t.hid))
+        end
     end
+    local esc = ns.BGE and ns.BGE.EscLine and ns.BGE.EscLine()
+    if esc then ns.Print(esc) end
 end
 -- in Darkspear Islands: which of its bases the game's map has by name (their icons come from there), and its pins
 function B.DICheck()

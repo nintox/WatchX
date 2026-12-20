@@ -956,7 +956,67 @@ function E.PaintBoard()
 end
 local boardTicker
 function E.BoardTick()
+    if E.BoardShown() then   -- (how things stand while it's open: what Esc changes is measured from it)
+        E.escWas = E.EscState()
+        if E.escWas.focus then E.escFocus = E.escWas.focus end
+    end
     if not E.PaintBoard() and boardTicker then boardTicker:Cancel(); boardTicker = nil end
+end
+-- Esc and the scoreboard (seen in game: Esc left it open till it was clicked). Nothing of WatchX's takes Esc, so the
+-- game's own steps are noted for /wx bg check: how things stood at the last look while it was open, and what Esc
+-- changed. The game's Esc first stops a spell being aimed, clears your target when it thinks a gamepad is in use, and
+-- only then closes its windows (those it counts as open). A text box with the keyboard gets Esc before all of that.
+function E.BoardShown()
+    for _, n in ipairs({ "PVPMatchScoreboard", "PVPMatchResults" }) do
+        local f = _G[n]
+        if type(f) == "table" and f.IsShown and f:IsShown() then return f end
+    end
+end
+local function Named(f)
+    if type(f) ~= "table" or not f.GetName then return nil end
+    local ok, n = pcall(f.GetName, f)
+    return ok and Plain(n) or "one without a name"
+end
+local function Yes(fn, ...)
+    if type(fn) ~= "function" then return false end
+    local ok, v = pcall(fn, ...)
+    return ok and Plain(v) and true or false
+end
+function E.EscState()
+    return {
+        target = Yes(UnitExists, "target"),
+        menu = type(GameMenuFrame) == "table" and Yes(GameMenuFrame.IsShown, GameMenuFrame),
+        aim = Yes(SpellIsTargeting),
+        pad = Yes(IsGamePadCursorControlEnabled),
+        focus = GetCurrentKeyBoardFocus and Named(GetCurrentKeyBoardFocus()) or nil,
+        panel = GetUIPanel and Named(GetUIPanel("center")) or nil,
+    }
+end
+function E.EscAfter()
+    local was, f = E.escWas, E.BoardShown()
+    if not (was and f) then return end
+    local now, why = E.EscState(), nil
+    if was.panel ~= Named(f) then
+        why = "the game didn't count it as an open window, so Esc went past it" .. (now.menu and not was.menu and " and opened the game menu" or "")
+    elseif was.target and not now.target then
+        why = "it cleared your target first. The game does that before it closes windows when it thinks you play with a gamepad"
+    elseif was.aim and not now.aim then
+        why = "it stopped a spell you were aiming first"
+    elseif was.pad ~= now.pad then
+        why = "it switched the gamepad cursor first"
+    else
+        why = "something took Esc before the game closes its windows, such as a menu or another addon"
+    end
+    E.escNote = why
+end
+function E.EscLine()
+    local out = {}
+    if E.escNote then out[#out + 1] = "The last time Esc didn't close the scoreboard, " .. E.escNote .. "." end
+    if E.escFocus then out[#out + 1] = ("While the scoreboard was open, a text box (%s) had the keyboard, so Esc went to it first."):format(E.escFocus) end
+    return #out > 0 and table.concat(out, " ") or nil
+end
+if hooksecurefunc and type(ToggleGameMenu) == "function" then
+    hooksecurefunc("ToggleGameMenu", function() ns.Safe("scoreboard esc", E.EscAfter) end)
 end
 function E.BoardOpened()
     E.Mates()
