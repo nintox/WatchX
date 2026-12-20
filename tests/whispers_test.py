@@ -449,7 +449,8 @@ check(ev('OVR.ENTER') == "WatchXChatEnter", "…after it: Enter the line's")
 ex('WatchXWhispers:Hide(); W.Open("Kari-Heal", true)')
 check(ev('FOCUS == WatchXWhispersInput'), "/wx w Name (to write to them): the line at once")
 # writing: the line in the talk's colour – its edge bright, the field tinted, your words in it; else quiet
-ex('''methods.SetColorTexture = function(self, r, g, b, a) self.__ct = { r, g, b, a } end
+ex('''OLD_CT, OLD_TC = methods.SetColorTexture, methods.SetTextColor
+methods.SetColorTexture = function(self, r, g, b, a) self.__ct = { r, g, b, a } end
 methods.SetTextColor = function(self, r, g, b, a) self.__tc = { r, g, b, a } end
 local i = WatchXWhispersInput; i:SetText(""); i:GetScript("OnEditFocusGained")(i)''')
 def col(x): return [round(v, 2) for v in ev('(function() local c = %s return { c[1], c[2], c[3], c[4] or 1 } end)()' % x).values()]
@@ -471,7 +472,7 @@ TX = [round(v, 2) for v in ev('NS.C.text').values()]
 check(ev('WatchXWhispers.bar.glow.hidden') and col(EDGE % 1) == FE and col(EDGE % 6) == FE
       and col('WatchXWhispersInput.__tc')[:3] == TX and not ev('WatchXWhispersInput.live:IsShown()'),
       "Enter (the keys back): the field quiet again – its own dim edge, plain words")
-ex('methods.SetColorTexture = nil; methods.SetTextColor = nil; W.sel = "Kari-Heal"')
+ex('methods.SetColorTexture = OLD_CT; methods.SetTextColor = OLD_TC; W.sel = "Kari-Heal"')   # (the harness's own back)
 ex('WatchXWhispersInput:ClearFocus(); WatchXWhispers:Hide(); W.Open()')
 tipped = ev('(function() local got; local o = GameTooltip.SetHyperlink; GameTooltip.SetHyperlink = function(self, l) got = l end; WatchXWhispers.msg:GetScript("OnHyperlinkEnter")(WatchXWhispers.msg, "item:19019", "x"); GameTooltip.SetHyperlink = o; return got end)()')
 check(tipped == "item:19019", "point at an item's link: its tooltip")
@@ -869,6 +870,30 @@ check(ev('NEWMOTD'), "…a new one: shown")
 ex('''local g = W.GuildLog(); g.cls = g.cls or {}; g.cls["Gone-Away"] = "MAGE"; STILL = g.lines[#g.lines].w; g.cls[STILL] = "WARRIOR"
 W.Prune()''')
 check(ev('W.GuildLog().cls["Gone-Away"] == nil') and ev('W.GuildLog().cls[STILL] == "WARRIOR"'), "the names' classes: only those still in the talk kept")
+
+# who wrote last, at a glance: their last line bright and yours grey; read but not answered, a gold dot where the
+# number goes (seen in game: every talk looked the same, "You: inv" or theirs)
+ex('''W.Open("#guild"); tab("chats"); NOW = NOW + 5
+fire("CHAT_MSG_WHISPER", "wts arcanite", "Una-Bright", "", "", "", "", 0, 0, "", 0, 930, "")
+W.Paint()''')
+TEXT, MUTED = ev('NS.C.text[1]'), ev('NS.C.muted[1]')
+def prevc(n): return ev('(row("%s").prev:GetTextColor())' % n)
+check(ev('row("Una Bright").badge:IsShown()') and not ev('row("Una Bright").dot:IsShown()'), "a new whisper: its number, no dot")
+ex('W.Open("Una-Bright"); W.Paint()')
+check(ev('C("Una-Bright").unread') == 0 and ev('row("Una Bright").dot:IsShown()') and not ev('row("Una Bright").badge:IsShown()'),
+      "…read, not answered: a gold dot in place of the number")
+check(abs(prevc("Una Bright") - TEXT) < 0.01, "…their line bright")
+ex('NOW = NOW + 5; fire("CHAT_MSG_WHISPER_INFORM", "how much?", "Una-Bright", "", "", "", "", 0, 0, "", 0, 931, ""); W.Paint()')
+check(not ev('row("Una Bright").dot:IsShown()') and abs(prevc("Una Bright") - MUTED) < 0.01 and "You: how much?" in ev('row("Una Bright").prev:GetText()'),
+      "you answered: no dot, \"You:\" and your line grey")
+# the game's word after yours (not online): still yours last, no dot
+ex('W.Add("Una-Bright", "Not online", nil, nil, true); W.Paint()')
+check(not ev('row("Una Bright").dot:IsShown()'), "the game's \"not online\" after your line: still no dot")
+check(ev('W.Waits({ lines = { { m = "hi" }, { m = "Not online", sys = true } } })') and not ev('W.Waits({ lines = {} })'),
+      "theirs then the game's word: still waiting for you; an empty talk: not")
+news28 = open(ROOT + "WhatsNew.lua", encoding="utf-8").read().split('v = "2.52.27"')[0]
+check("gold dot shows who is waiting for your answer" in news28, "What's new: who wrote last")
+check("a gold dot shows who wrote last and waits for your answer" in open(ROOT + "README.md", encoding="utf-8").read(), "README: the gold dot")
 
 e = errors(ev) + list(ev('SAFEERRS').values())
 check(not e, "no errors (%s)" % e[:3])

@@ -1,6 +1,6 @@
 -- Chat: your whispers, your guild's chat and your friends in one window. On the left three tabs: Chats – your guild's
 -- chat on top, then who you've whispered with (the newest first, how many new, KOS / Good / Avoid by the name, the last
--- line under it); Guild – who's online in it; Friends – yours and your Battle.net friends, online first. On the right:
+-- line under it: theirs bright, yours grey, a gold dot while they wait for your answer); Guild – who's online in it; Friends – yours and your Battle.net friends, online first. On the right:
 -- the talk, each line with its time, a line to write in at the bottom (Enter sends it: a whisper, or to your guild).
 -- Any size (drag its corner), big at a click, as see-through as you like. Emoji: :) :D <3 :fire: … as pictures (and the picker
 -- by the line). An icon on screen to open it, with how many are new; a small note on screen for a new whisper (click
@@ -337,6 +337,16 @@ function W.LastWriter()
     if newK then return newK, newT, true end
     return bestK, bestT, false
 end
+-- the last line in a talk that's someone's (not the game's word, away or not online)
+function W.LastSaid(c)
+    local lines = type(c) == "table" and type(c.lines) == "table" and c.lines or {}
+    for i = #lines, 1, -1 do
+        local l = lines[i]
+        if type(l) == "table" and not l.sys then return l end
+    end
+end
+-- they wrote last: their turn's done, yours to answer
+function W.Waits(c) local l = W.LastSaid(c) return l ~= nil and not l.me end
 -- whispers not read yet (your guild's chat not counted)
 function W.Unread()
     local n = 0
@@ -1390,7 +1400,7 @@ local function PaintList(entries)
                 row.tint:SetColorTexture(rc[1], rc[2], rc[3], dim and 0.05 or 0.13)
                 row.stripe:SetColorTexture(rc[1], rc[2], rc[3], dim and 0.35 or 0.95)
             end
-            row.mark:SetText(""); row.when:SetText(""); row.prev:SetText("")
+            row.mark:SetText(""); row.when:SetText(""); row.prev:SetText(""); row.dot:Hide()
             row.prev:SetTextColor(ns.C.muted[1], ns.C.muted[2], ns.C.muted[3])
             local star = W.IsFav(e.k) and STAR or ""
             local n = 0
@@ -1423,6 +1433,10 @@ local function PaintList(entries)
                 local last = c.lines[#c.lines]
                 row.prev:SetText(last and W.Pretty((last.me and "You: " or "") .. tostring(last.m)) or "–")
                 n = tonumber(c.unread) or 0
+                if W.Waits(c) then   -- (they wrote last: their line bright, yours stays grey; read, a gold dot till you answer)
+                    row.prev:SetTextColor(ns.C.text[1], ns.C.text[2], ns.C.text[3])
+                    row.dot:SetShown(n == 0)
+                end
             elseif e.kind == "member" then
                 local m = e.m
                 local c = W.Find(m.name)
@@ -1540,7 +1554,7 @@ local function RowTip(self)
             m.zone, (m.note and m.note ~= "") and ("|cffffff99" .. m.note .. "|r") or nil, W.Mark(m.name), "Click: write to them")
         return
     end
-    K.Tip(self, W.Show(self.k), W.Mark(self.k),
+    K.Tip(self, W.Show(self.k), W.Mark(self.k), self.kind == "talk" and W.Waits(W.Find(self.k)) and "They wrote last, waiting for your answer" or nil,
         self.kind == "talk" and "Click: the talk  ·  Right-click: forget it" or "A friend – click: write to them")
 end
 -- the emoji to pick: click one – its words in the line
@@ -1808,6 +1822,12 @@ MakeRow = function(f, i)
     row.badge.text = row.badge:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
     row.badge.text:SetPoint("CENTER", 0, 0)
     row.badge:Hide()
+    -- they wrote last and it's read, but not answered: a gold dot where the number goes
+    row.dot = CreateFrame("Frame", nil, row)
+    row.dot:SetSize(8, 8)
+    row.dot:SetPoint("CENTER", row, "BOTTOMRIGHT", -17, 13)
+    ns.RoundBox(row.dot, 4, "ARTWORK"):Fill(A[1], A[2], A[3], 1)
+    row.dot:Hide()
     row.prev = row:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     row.prev:SetPoint("TOPLEFT", row.name, "BOTTOMLEFT", 0, -3)
     row.prev:SetPoint("RIGHT", row, "RIGHT", -30, 0)
