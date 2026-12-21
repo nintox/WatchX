@@ -9,6 +9,9 @@ local CloseX, FlatButton, IC_PATH, TH, Window = K.CloseX, K.Button, K.IC_PATH, K
 local db = function() return ns.db end
 
 local NEWS = {   -- newest first
+    { v = "2.52.30", items = {
+        { "Fixes", "Chat is easier to read. Your own lines are now greyer than theirs, so you see at once who said what. A long line's next rows are indented, so you see where it ends, and lines have a little more space between them. A New line shows where the lines you hadn't read begin. It goes when you write back or leave the talk. The quick reply's line no longer turns fully the whisper's colour as it opens. /wx cards now also says how many enemy buffs and debuffs the game hid from WatchX, so we can see what the enemy cooldowns still miss." },
+    } },
     { v = "2.52.29", items = {
         { "Your target, easy to see", "When you tab to an enemy, its nameplate is now marked so you see at once which one it is. Pick any of these in Settings > Target mark: a frame round its health bar, arrows at its sides, a glow, a mark over its name, the other nameplates faded, or your target's nameplate bigger. Pick the colour and size, how far out the arrows sit and more. The frame and the arrows are on at first.",
           "Interface\\Icons\\Ability_Hunter_SniperShot", function() if ns.OpenWindow then ns.OpenWindow("target") end end },

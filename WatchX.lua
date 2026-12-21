@@ -2411,6 +2411,9 @@ do   -- (its own block: the main chunk is at Lua's 200-locals limit)
         local ax, ad = aura and tonumber(Plain(aura.expirationTime)), aura and tonumber(Plain(aura.duration))
         local timed = ax and ad and ax > now and ad > 0
         local start = timed and (ax - ad) or now
+        if aura and not timed and (pot or cdSecs) and kind == "scan" then   -- (/wx cards: its time hidden – when he used it, a guess)
+            ns.cardSeen.auraNoTime = (ns.cardSeen.auraNoTime or 0) + 1
+        end
         local seen, newPot = false, nil
         if pot then
             e.potions = e.potions or {}   -- (several at once: Free Action and Swiftness …, one each)
@@ -2522,6 +2525,13 @@ do   -- (its own block: the main chunk is at Lua's 200-locals limit)
         end
         return nil, changed
     end
+    -- /wx cards: an enemy's aura whose spell the game hid (kind: buff, scan, debuff) – what's missed, counted
+    local function HiddenAura(a, kind)
+        if a.spellId == nil or Plain(a.spellId) ~= nil then return end
+        local h = ns.cardSeen.auraHidden or {}
+        ns.cardSeen.auraHidden = h
+        h[kind] = (h[kind] or 0) + 1
+    end
     -- the game's news of an enemy's buffs: each new one of his (a potion's, a cooldown's) as if he'd been seen casting it
     function ns.TricksFromAuras(unit, info)
         if type(info) ~= "table" then return end
@@ -2533,7 +2543,7 @@ do   -- (its own block: the main chunk is at Lua's 200-locals limit)
         for _, a in ipairs(added) do
             if type(a) == "table" and Plain(a.isHelpful) ~= false then
                 local id = Plain(a.spellId)
-                if type(id) == "number" then ns.OnEnemyTrick(unit, id, a, "buff") end
+                if type(id) == "number" then ns.OnEnemyTrick(unit, id, a, "buff") else HiddenAura(a, "buff") end
                 ns.StealthAura(unit, id, Plain(a.name))
             end
         end
@@ -2565,7 +2575,7 @@ do   -- (its own block: the main chunk is at Lua's 200-locals limit)
             local ok, a = pcall(get, unit, i)
             if not ok or type(a) ~= "table" then break end
             local id = Plain(a.spellId)
-            if type(id) == "number" then ns.OnEnemyTrick(unit, id, a, "scan") end
+            if type(id) == "number" then ns.OnEnemyTrick(unit, id, a, "scan") else HiddenAura(a, "scan") end
         end
     end
     -- a debuff an enemy put on you or your group (a Blind, a Kidney Shot, a Charge Stun): his cooldown, his stance –
@@ -2583,6 +2593,9 @@ do   -- (its own block: the main chunk is at Lua's 200-locals limit)
                 if type(src) == "string" and src ~= unit and type(id) == "number" and Plain(UnitIsPlayer(src)) == true
                         and ns.IsHostilePlayer(src) then
                     ns.OnEnemyTrick(src, id, a, "debuff")
+                elseif type(src) == "string" and src ~= unit and type(id) ~= "number" and Plain(UnitIsPlayer(src)) == true
+                        and ns.IsHostilePlayer(src) then
+                    HiddenAura(a, "debuff")
                 end
             end
         end

@@ -9202,6 +9202,10 @@ function ns.CardsTest()
     local by = s.tricksBy or {}   -- (their potions and cooldowns: how each was seen)
     ns.Print(("Enemy potions and cooldowns seen: %d from their casts, %d from buffs they gained, %d already on them when their nameplate showed, %d from debuffs on you and your group, %d from a stun, fear or silence on you and %d from an interrupt on you.")
         :format(by.cast or 0, by.buff or 0, by.scan or 0, by.debuff or 0, by.cc or 0, by.interrupt or 0))
+    -- what's missed: their auras with the spell hidden, and those already on them with the time hidden (a guessed start)
+    local h = s.auraHidden or {}
+    ns.Print(("Missed: the game hid the spell of %d buffs they gained, %d already on them when their nameplate showed and %d of their debuffs on you and your group. %d already on them had their time hidden, so when they were used is a guess.")
+        :format(h.buff or 0, h.scan or 0, h.debuff or 0, s.auraNoTime or 0))
     local list = {   -- (all four: the new enemy's too, switched on or off)
         { "enemy", { name = "Example Mage", class = "MAGE", level = 60, sample = true } },
         { "kos", { name = "Example Rogue", class = "ROGUE", level = 60, guild = "Example Guild", sample = true } },

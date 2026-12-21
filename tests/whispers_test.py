@@ -455,7 +455,9 @@ methods.SetTextColor = function(self, r, g, b, a) self.__tc = { r, g, b, a } end
 local i = WatchXWhispersInput; i:SetText(""); i:GetScript("OnEditFocusGained")(i)''')
 def col(x): return [round(v, 2) for v in ev('(function() local c = %s return { c[1], c[2], c[3], c[4] or 1 } end)()' % x).values()]
 GLOW, EDGE = 'WatchXWhispers.bar.glow.fill[1].__vc', 'WatchXWhispers.bar.edges[%d].__vc'
-check(not ev('WatchXWhispers.bar.glow.hidden') and col(GLOW) == [1, 0.5, 1, 0.12],
+FD = [v for v in ev('NS.C.field').values()]
+def tint(c): return [round(f * 0.88 + x * 0.12, 2) for f, x in zip(FD, c)] + [1]   # (drawn solid: the field, the colour mixed in)
+check(not ev('WatchXWhispers.bar.glow.hidden') and col(GLOW) == tint([1, 0.5, 1]),
       "writing to Kari: the field tinted a whisper's pink (%s)" % col(GLOW))
 check(col(EDGE % 1) == [1, 0.5, 1, 1] and col(EDGE % 8) == [1, 0.5, 1, 1], "…its edge pink and bright, all round")
 check(col('WatchXWhispersInput.__tc')[:3] == [1, 0.5, 1] and ev('WatchXWhispersInput.live:IsShown()') and "Writing" in ev('WatchXWhispersInput.live:GetText()'),
@@ -463,9 +465,9 @@ check(col('WatchXWhispersInput.__tc')[:3] == [1, 0.5, 1] and ev('WatchXWhispersI
 ex('local i = WatchXWhispersInput; i:SetText("hi"); i:GetScript("OnTextChanged")(i)')
 check(not ev('WatchXWhispersInput.live:IsShown()'), "…a word in it: that gone")
 ex('W.sel = W.GUILD; W.Paint()')
-check(col(GLOW) == [0.25, 1, 0.25, 0.12] and col(EDGE % 2) == [0.25, 1, 0.25, 1], "…your guild's chat while writing: its green")
+check(col(GLOW) == tint([0.25, 1, 0.25]) and col(EDGE % 2) == [0.25, 1, 0.25, 1], "…your guild's chat while writing: its green")
 ex('W.sel = "BN:Mona#1234"; W.Paint()')
-check(col(GLOW)[:3] == [0, 1, 0.96], "…a Battle.net friend: Battle.net's blue")
+check(col(GLOW) == tint([0, 1, 0.96]), "…a Battle.net friend: Battle.net's blue")
 ex('local i = WatchXWhispersInput; i:SetText(""); FOCUS = nil; i:GetScript("OnEditFocusLost")(i)')
 FE = [round(v, 2) for v in ev('NS.C.fieldEdge').values()] + [1]
 TX = [round(v, 2) for v in ev('NS.C.text').values()]
@@ -894,6 +896,21 @@ check(ev('W.Waits({ lines = { { m = "hi" }, { m = "Not online", sys = true } } }
 news28 = open(ROOT + "WhatsNew.lua", encoding="utf-8").read().split('v = "2.52.27"')[0]
 check("gold dot shows who is waiting for your answer" in news28, "What's new: who wrote last")
 check("a gold dot shows who wrote last and waits for your answer" in open(ROOT + "README.md", encoding="utf-8").read(), "README: the gold dot")
+
+# what's new in a talk: a "New" line over the first unread one; yours greyer than theirs; long lines' rows indented
+check(ev('''(function() local c = { unread = 2, lines = { { m = "a" }, { m = "b", me = true }, { m = "c" }, { m = "x", sys = true }, { m = "d" } } }
+    return W.FirstNew(c) == c.lines[3] end)()'''), "first new: two of theirs back from the end (yours, the game's word skipped)")
+check(ev('''(function() local c = { unread = 0, lines = { { m = "a" } } } return W.FirstNew(c) == nil end)()'''), "nothing unread: no New line")
+check(ev('''(function() local c = { unread = 1, lines = { { m = "a" }, { m = "b" } } }
+    W.MarkRead("Zed", c) local ok = W.newAt["Zed"] == c.lines[2] and c.unread == 0
+    W.MarkRead("Zed", c) ok = ok and W.newAt["Zed"] == c.lines[2]   -- (read again: kept where it was)
+    W.newAt["Zed"] = nil return ok end)()'''), "read: where the new lines began kept, unread 0")
+check(ev('''(function() local them, me = W.TalkColors("Zed") return me[1] ~= them[1] or me[2] ~= them[2] or me[3] ~= them[3] end)()'''),
+      "yours a greyer colour than theirs")
+src = open(ROOT + "Whispers.lua", encoding="utf-8").read()
+check(src.count("SetIndentedWordWrap(true)") == 2 and src.count("SetSpacing(4)") == 2, "both talks: rows of a long line indented, lines apart")
+news = open(ROOT + "WhatsNew.lua", encoding="utf-8").read().split('v = "2.52.27"')[0]
+check("A New line shows where" in news, "What's new: the New line")
 
 e = errors(ev) + list(ev('SAFEERRS').values())
 check(not e, "no errors (%s)" % e[:3])

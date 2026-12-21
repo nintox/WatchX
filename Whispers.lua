@@ -347,6 +347,30 @@ function W.LastSaid(c)
 end
 -- they wrote last: their turn's done, yours to answer
 function W.Waits(c) local l = W.LastSaid(c) return l ~= nil and not l.me end
+-- the first line not read yet: as many of theirs back from the end as are unread (the game's word, yours: not counted)
+function W.FirstNew(c)
+    local lines = type(c) == "table" and type(c.lines) == "table" and c.lines or {}
+    local n = tonumber(c and c.unread) or 0
+    if n <= 0 then return nil end
+    local first
+    for i = #lines, 1, -1 do
+        local l = lines[i]
+        if type(l) == "table" and not l.sys and not l.me then
+            first = l
+            n = n - 1
+            if n <= 0 then break end
+        end
+    end
+    return first
+end
+-- a talk read now: where its new lines began, a "New" line over them there till you write back or leave it
+W.newAt = W.newAt or {}
+function W.MarkRead(k, c)
+    if not (k and c) then return end
+    local l = W.FirstNew(c)
+    if l then W.newAt[k] = l end
+    c.unread = 0
+end
 -- whispers not read yet (your guild's chat not counted)
 function W.Unread()
     local n = 0
@@ -384,7 +408,7 @@ function W.Add(who, msg, mine, guid, sys)
     if not sys then c.last = now; c.to = who end   -- (the name as the game gave it: what a whisper back goes to)
     c.class = ClassOfGuid(guid) or c.class
     local open = W.Showing(k)
-    if mine then c.unread = 0   -- (you wrote back: read)
+    if mine then c.unread = 0; W.newAt[k] = nil   -- (you wrote back: read, the "New" line gone)
     elseif not sys and not open then c.unread = (tonumber(c.unread) or 0) + 1 end
     if not mine and not sys then
         if not open then W.Note(k, msg) end
@@ -1164,7 +1188,8 @@ function W.TalkSig(k)
     for _, f in ipairs(W.Friends()) do if f.online then fr = fr + 1 end end
     return table.concat({ k, #lines, last and tostring(last.t) or "-", last and tostring(last.m) or "-", last and last.me and "1" or "0",
         tostring(W.mark), W.FullNames() and "1" or "0", W.TwitchOn() and "1" or "0", Date("%Y-%m-%d", Now()),
-        tostring(W.rosterN or 0), tostring(fr), tostring(okG and Plain(gn) or 0), k == W.GUILD and MOTD() or "" }, "\1")
+        tostring(W.rosterN or 0), tostring(fr), tostring(okG and Plain(gn) or 0), k == W.GUILD and MOTD() or "",
+        W.newAt[k] and tostring(W.newAt[k].t) or "-" }, "\1")
 end
 local function Lines(f, lines, each, whoOf)
     if f.same then return end   -- (the same talk, nothing new: its lines as they are)
@@ -1178,6 +1203,7 @@ local function Lines(f, lines, each, whoOf)
             end
             lastDay = day
         end
+        if f.newL and l == f.newL then f.msg:AddMessage(AccentHex() .. "———  New  ———|r", 1, 1, 1) end
         local n = #f.copy + 1
         f.copy[n] = "[" .. Date("%H:%M", l.t) .. "] " .. ((whoOf and whoOf(l)) or "") .. W.Plain(l.m)
         local marked = W.mark == n   -- (the line in the copy box now: in the accent, an arrow by it)
@@ -1204,9 +1230,12 @@ local function Settle(f)
     if f.newB then f.newB:Hide() end
 end
 -- a whisper's colours: theirs and yours (Battle.net's blue, else the game's pink)
+-- theirs in the whisper's colour, yours greyed toward it (the game gives both one colour: who said what, at a glance)
+local function Greyed(c) return { c[1] * 0.45 + 0.33, c[2] * 0.45 + 0.33, c[3] * 0.45 + 0.33 } end
+W.Greyed = Greyed
 function W.TalkColors(k)
-    if W.IsBN(k) then return ChatColor("BN_WHISPER", { 0, 1, 0.96 }), ChatColor("BN_WHISPER_INFORM", { 0, 1, 0.96 }) end
-    return ChatColor("WHISPER", { 1, 0.5, 1 }), ChatColor("WHISPER_INFORM", { 1, 0.5, 1 })
+    if W.IsBN(k) then return ChatColor("BN_WHISPER", { 0, 1, 0.96 }), Greyed(ChatColor("BN_WHISPER_INFORM", { 0, 1, 0.96 })) end
+    return ChatColor("WHISPER", { 1, 0.5, 1 }), Greyed(ChatColor("WHISPER_INFORM", { 1, 0.5, 1 }))
 end
 -- who they are, over a talk (the window's and the quick reply's): their name (KOS / Good / Avoid, Guild by it) and the
 -- line under it – level, class, where, your guild's rank, your note. av: their picture, set too
@@ -1244,6 +1273,7 @@ local function PaintTalk()
     local off = (f.talkK == k and k ~= nil and m.GetScrollOffset) and (tonumber((m:GetScrollOffset())) or 0) or 0
     f.keep = off > 0 and { off = off, last = f.copy and f.copy[#f.copy] } or nil
     f.talkK = k
+    f.newL = k and W.newAt[k] or nil
     if not f.same then
         f.msg:Clear()
         f.copy = {}
@@ -1517,9 +1547,11 @@ function W.Paint()
         if not W.sel and talks[1] and W.tab ~= "guild" then W.sel = talks[1].k end
         if not W.sel and W.GuildTab() then W.sel = W.GUILD end
     end
-    if W.sel == W.GUILD then local g = W.GuildLog(); if g then g.unread = 0 end
-    elseif W.sel == W.GROUP then local g = W.GroupLog(); if g then g.unread = 0 end
-    elseif W.sel then local c = W.Find(W.sel); if c then c.unread = 0 end end
+    if W.newK and W.newK ~= W.sel then W.newAt[W.newK] = nil end   -- (left that talk: its "New" line gone)
+    W.newK = W.sel
+    if W.sel == W.GUILD then W.MarkRead(W.sel, W.GuildLog())
+    elseif W.sel == W.GROUP then W.MarkRead(W.sel, W.GroupLog())
+    elseif W.sel then W.MarkRead(W.sel, W.Find(W.sel)) end
     PaintList(entries)
     PaintTalk()
     if win.bar and win.bar.lit and win.Lit then win.Lit(true) end   -- (another talk while you write: its colour)
@@ -1976,7 +2008,7 @@ local function Build()
     f.panels = {}
     tinsert(UISpecialFrames, "WatchXWhispers")   -- (Esc shuts it)
     f:HookScript("OnShow", function() W.Paint(); W.BindEnter(true) end)   -- (hooked: the look's own OnShow stays)
-    f:SetScript("OnHide", function() W.shutAt = Now(); if picker then picker:Hide() end; if f.input then f.input:ClearFocus() end; W.BindEnter(false); W.RefreshButton() end)
+    f:SetScript("OnHide", function() W.shutAt = Now(); if W.newK and W.newK ~= (W.quick and W.quick:IsShown() and W.quick.k) then W.newAt[W.newK] = nil end; W.newK = nil; if picker then picker:Hide() end; if f.input then f.input:ClearFocus() end; W.BindEnter(false); W.RefreshButton() end)
     f:SetScript("OnSizeChanged", function() if f.rows then Layout() end end)
     -- up top: how many new, the settings, big / back, shut
     f.count = f:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")   -- (placed by the tabs, below)
@@ -2148,7 +2180,8 @@ local function Build()
     msg:SetFontObject(ChatFontNormal or GameFontHighlight)
     msg:SetJustifyH("LEFT")
     msg:SetFading(false)
-    if msg.SetSpacing then msg:SetSpacing(2) end
+    if msg.SetSpacing then msg:SetSpacing(4) end   -- (a line apart from the next)
+    if msg.SetIndentedWordWrap then msg:SetIndentedWordWrap(true) end   -- (a long one's next rows in: where it ends, seen)
     msg:SetMaxLines(W.GUILD_LINES + 60)
     msg:SetHyperlinksEnabled(true)
     msg:SetScript("OnHyperlinkClick", function(self, link, text, which) W.LinkClick(self, link, text, which) end)
@@ -2226,7 +2259,8 @@ local function Build()
         local c = on and W.WriteColor() or C.fieldEdge
         local t = on and c or C.text
         barBox:Edge(c[1], c[2], c[3], 1)
-        glow:Fill(c[1], c[2], c[3], 0.12)
+        local fd = C.field   -- (the tint mixed in, drawn solid: a see-through one can come back full colour)
+        glow:Fill(fd[1] * 0.88 + c[1] * 0.12, fd[2] * 0.88 + c[2] * 0.12, fd[3] * 0.88 + c[3] * 0.12, 1)
         glow:SetShown(on and true or false)
         input:SetTextColor(t[1], t[2], t[3])
         input.live:SetTextColor(c[1], c[2], c[3], 0.75)
@@ -2452,6 +2486,7 @@ function W.QuickBuild()
     a:SetFromAlpha(0); a:SetToAlpha(1); a:SetDuration(0.12)
     local sc = q.pop:CreateAnimation("Scale")
     if sc and sc.SetScaleFrom then sc:SetScaleFrom(0.94, 0.94); sc:SetScaleTo(1, 1); sc:SetDuration(0.12) end
+    q.pop:SetScript("OnFinished", function() if q.Lit and q.input and q.input:HasFocus() then q.Lit(true) end end)   -- (its colours again)
     -- up top: their picture, name and the line under it; Open chat and the X
     q.av = Avatar(q, 30)
     q.av:SetPoint("TOPLEFT", q, "TOPLEFT", 12, -10)
@@ -2487,7 +2522,8 @@ function W.QuickBuild()
     msg:SetFontObject(ChatFontNormal or GameFontHighlight)
     msg:SetJustifyH("LEFT")
     msg:SetFading(false)
-    if msg.SetSpacing then msg:SetSpacing(2) end
+    if msg.SetSpacing then msg:SetSpacing(4) end   -- (a line apart from the next)
+    if msg.SetIndentedWordWrap then msg:SetIndentedWordWrap(true) end   -- (a long one's next rows in: where it ends, seen)
     msg:SetMaxLines(W.QUICK_LINES + 5)
     msg:SetHyperlinksEnabled(true)
     msg:SetScript("OnHyperlinkClick", function(self, link, text, which) W.LinkClick(self, link, text, which) end)
@@ -2539,7 +2575,10 @@ function W.QuickBuild()
         local c = on and W.WriteColor(q.k) or C.fieldEdge
         local t = on and c or C.text
         barBox:Edge(c[1], c[2], c[3], 1)
-        glow:Fill(c[1], c[2], c[3], 0.12)
+        -- the tint mixed into the field here, drawn solid: the box's fade-in puts its pictures' alpha back to 1 as it
+        -- ends (a see-through tint would turn the whole field the talk's colour, your words lost in it)
+        local fd = C.field
+        glow:Fill(fd[1] * 0.88 + c[1] * 0.12, fd[2] * 0.88 + c[2] * 0.12, fd[3] * 0.88 + c[3] * 0.12, 1)
         glow:SetShown(on and true or false)
         input:SetTextColor(t[1], t[2], t[3])
         input.hint:SetTextColor(c[1], c[2], c[3], on and 0.75 or 1)
@@ -2563,6 +2602,7 @@ function W.QuickBuild()
     q:SetScript("OnShow", function(self) if self.pop then self.pop:Stop(); self.pop:Play() end end)
     q:SetScript("OnHide", function(self)
         if self.pop then self.pop:Stop() end
+        if self.k and self.k ~= (win and win:IsShown() and W.sel) then W.newAt[self.k] = nil end   -- (read: its "New" line gone)
         input:ClearFocus()
         W.RefreshButton()
     end)
@@ -2576,7 +2616,7 @@ function W.QuickPaint()
     if not (q and q:IsShown() and q.k) then return false end
     local k = q.k
     local c = W.Find(k)
-    if c then c.unread = 0 end   -- (in front of you: read)
+    if c and (tonumber(c.unread) or 0) > 0 then W.MarkRead(k, c) end   -- (in front of you: read – where it began kept)
     local head, sub = W.About(k, c, q.av)
     q.head:SetText(head); q.sub:SetText(sub)
     local first = W.Show(k):match("^(%S+)") or "?"
@@ -2591,6 +2631,7 @@ function W.QuickPaint()
     for i = math.max(1, #lines - W.QUICK_LINES + 1), #lines do
         local l = lines[i]
         local stamp = "|cff707070" .. W.When(l.t, now) .. "|r  "
+        if l == W.newAt[k] then q.msg:AddMessage(AccentHex() .. "———  New  ———|r", 1, 1, 1) end
         if l.sys then q.msg:AddMessage(stamp .. "|cffa0a0a0" .. l.m .. "|r", 1, 1, 1)
         elseif l.me then q.msg:AddMessage(stamp .. MeTag(by) .. ": " .. Words(l.m), me[1], me[2], me[3])
         else q.msg:AddMessage(stamp .. ((full and W.Tag(to, nameHex, by)) or Who(to, nameHex .. first .. "|r")) .. ": " .. Words(l.m), them[1], them[2], them[3]) end
