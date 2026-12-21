@@ -453,6 +453,68 @@ check(not ev('NS.DarkGame.north:IsShown()') and plain("MinimapCompassTexture"), 
 ex('SlashCmdList.WATCHX("dark on"); tick(0.5, 0.05)')
 check(ev('NS.DarkGame.north:IsShown()') and grey("MinimapCompassTexture"), "/wx dark on: grey ring, the arrow in its colour again")
 
+# 18) the Ready Check window: its edge and red buttons grey as it opens, the one who asked kept – all of it inside
+# ReadyCheckListenerFrame (a "readycheck" in its name kept it all gold). A unit frame's ready check mark kept.
+ex(r"""
+local function T(parent, key, atlas, file, w, h, name)
+    local t = parent:CreateTexture(); t.__key = key; t.__name = name
+    if key then parent[key] = t end
+    if atlas then t:SetAtlas(atlas) end
+    if file then t:SetTexture(file) end
+    t:SetDrawLayer("ARTWORK"); t.__w, t.__h = w or 40, h or 40
+    return t
+end
+local function F(kind, name, parent, key) local f = CreateFrame(kind, name, parent); f.__key = key; if key then parent[key] = f end return f end
+ReadyCheckFrame = F("Frame", "ReadyCheckFrame", UIParent); ReadyCheckFrame:Hide()
+local rl = F("Frame", "ReadyCheckListenerFrame", ReadyCheckFrame)
+local rn = F("Frame", nil, rl, "NineSlice")
+RC_EDGE = T(rn, "TopEdge", "_UI-Frame-Metal-EdgeTop", nil, 300, 20)
+RC_CORNER = T(rn, "TopLeftCorner", "UI-Frame-PortraitMetal-CornerTopLeft")
+RC_PORTRAIT = T(rl, nil, nil, 136243, 60, 60, "ReadyCheckPortrait")
+local yes = F("Button", "ReadyCheckFrameYesButton", rl); yes.__w, yes.__h = 120, 22
+RC_YES = T(yes, "Left", "128-RedButton-Left", nil, 12, 22)
+-- a party member's ready check mark (a frame keyed ReadyCheck), a raid frame's (its icon): kept
+local mark = F("Frame", nil, PartyMemberFrame1, "ReadyCheck")
+RC_MARK = T(mark, "Texture", "UI-LFG-ReadyMark", nil, 16, 16)
+local crf = F("Button", "CompactRaidFrame1", UIParent)
+RC_ICON = T(crf, "readyCheckIcon", nil, "Interface\\RaidFrame\\ReadyCheck-Waiting", 16, 16, "CompactRaidFrame1ReadyCheckIcon")
+RC_NAMED = T(rl, "Border", nil, "Interface\\RaidFrame\\UI-ReadyCheckFrame", 323, 97, "ReadyCheckFrameBorder")
+RC_WAIT = T(crf, "Status", nil, "Interface\\RaidFrame\\ReadyCheck-Ready", 16, 16)
+-- the raid panel at the left edge, there as you log in: its edge, Leave Party, a role icon
+CompactRaidFrameManager = F("Frame", "CompactRaidFrameManager", UIParent)
+local mn = F("Frame", nil, CompactRaidFrameManager, "NineSlice")
+RM_EDGE = T(mn, "TopEdge", "_UI-Frame-Metal-EdgeTop", nil, 200, 20)
+local disp = F("Frame", "CompactRaidFrameManagerDisplayFrame", CompactRaidFrameManager, "displayFrame")
+local leave = F("Button", "CompactRaidFrameManagerLeavePartyButton", disp, "LeavePartyButton"); leave.__w, leave.__h = 150, 22
+RM_LEAVE = T(leave, "Left", "128-RedButton-Left", nil, 12, 22)
+RM_ROLE = T(disp, "TankIcon", "roleicon-tiny-tank", nil, 14, 14)
+NS.DarkGame.All(); tick(0.5, 0.05)
+""")
+check(grey("RM_EDGE") and grey("RM_LEAVE"), "the raid panel (CompactRaidFrameManager): its edge and Leave Party grey")
+check(not grey("RM_ROLE"), "…its role icons kept")
+check(not grey("RC_EDGE"), "the Ready Check window, closed: not yet")
+ex('ReadyCheckFrame:Show(); tick(0.3, 0.05)')
+check(grey("RC_EDGE") and grey("RC_CORNER"), "a ready check: the window's edge and corner grey (inside ReadyCheckListenerFrame)")
+check(grey("RC_YES"), "…its Ready button grey, as every red button")
+check(not grey("RC_PORTRAIT"), "…the one who asked (the portrait) kept")
+check(grey("RC_NAMED"), "…its frame art (UI-ReadyCheckFrame) grey – a mark's file kept, not the window's")
+check(ev('NS.DarkGame.Why(RC_WAIT, RC_WAIT:GetParent())') == "readycheck-", "a ready check mark's file (ReadyCheck-Ready): kept")
+check(not grey("RC_MARK"), "a party member's ready check mark: kept")
+ex('CompactRaidFrame1:Show(); NS.DarkGame.Queue(CompactRaidFrame1, true); tick(0.3, 0.05)')
+check(not grey("RC_ICON"), "a raid frame's ready check mark: kept")
+check(ev('NS.DarkGame.KeepFrame(PartyMemberFrame1.ReadyCheck, PartyMemberFrame1)') and not ev('NS.DarkGame.KeepFrame(ReadyCheckListenerFrame, ReadyCheckFrame)'),
+      "the ready check mark's frame not gone into – the Ready Check window's is")
+# the raid's frames built late (their addon loaded as you join a raid): gone through as they're there, once
+ex(r"""
+CompactRaidFrameContainer = CreateFrame("Frame", "CompactRaidFrameContainer", UIParent)
+local g = CreateFrame("Frame", "CompactRaidGroup1", CompactRaidFrameContainer)
+local bf = CreateFrame("Frame", "CompactRaidGroup1BorderFrame", g); g.borderFrame = bf; bf.__key = "borderFrame"
+RG_EDGE = bf:CreateTexture(); RG_EDGE.__key = "BorderTop"; bf.BorderTop = RG_EDGE
+RG_EDGE:SetTexture("Interface\\RaidFrame\\RaidBorder-UpperMiddle"); RG_EDGE:SetDrawLayer("BORDER"); RG_EDGE.__w, RG_EDGE.__h = 60, 8
+fire("ADDON_LOADED", "Blizzard_CompactRaidFrames"); tick(0.3, 0.05)
+""")
+check(grey("RG_EDGE"), "the raid's frames built late (Blizzard_CompactRaidFrames loaded): gone through – a group's edge grey")
+
 errs = errors(ev)
 check(len(errs) == 0, "no Lua errors " + (str(errs[0])[:400] if errs else ""))
 serrs = list(ev('SAFEERRS').values()) if ev('SAFEERRS') else []

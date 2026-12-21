@@ -9,6 +9,11 @@ local CloseX, FlatButton, IC_PATH, TH, Window = K.CloseX, K.Button, K.IC_PATH, K
 local db = function() return ns.db end
 
 local NEWS = {   -- newest first
+    { v = "2.52.29", items = {
+        { "Your target, easy to see", "When you tab to an enemy, its nameplate is now marked so you see at once which one it is. Pick any of these in Settings > Target mark: a frame round its health bar, arrows at its sides, a glow, a mark over its name, the other nameplates faded, or your target's nameplate bigger. Pick the colour and size, how far out the arrows sit and more. The frame and the arrows are on at first.",
+          "Interface\\Icons\\Ability_Hunter_SniperShot", function() if ns.OpenWindow then ns.OpenWindow("target") end end },
+        { "Fixes", "With the whole game dark, the raid panel at the left edge, the raid frames and the Ready Check window stayed gold. Now they take the dark look too, while the ready check marks and role icons keep their colours." },
+    } },
     { v = "2.52.28", items = {
         { "Fixes", "While a battleground is on, the game hides who heals from addons, so the enemy list only showed its healers once the game had ended. Now WatchX passes each healing class's talent spec to the game unread, and the game itself draws the green + for Holy, Discipline and Restoration. /wx bg check says if the game hides it. "
             .. "The PvP planner's line for this week's cap now also says about how many wins the RP left is. "

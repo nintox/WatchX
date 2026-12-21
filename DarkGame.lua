@@ -1,6 +1,6 @@
 -- The whole game dark: with WatchX's Dark look the game's own frames take its grey too – the action bars, the unit
--- frames and cast bars, the name plates' edges, the minimap, chat, bags, the quest tracker and the windows (character,
--- spellbook, merchant, mail …), like a dark-mode addon. Icons, portraits, health and mana, class and item-quality colours, glows, parchment
+-- frames and cast bars, the raid's frames and its panel, the name plates' edges, the minimap, chat, bags, the quest
+-- tracker and the windows (character, spellbook, merchant, mail, a ready check …), like a dark-mode addon. Icons, portraits, health and mana, class and item-quality colours, glows, parchment
 -- pages, maps and pictures keep theirs.
 -- Only a picture's colour is changed – never a frame's place, size, script or what it shows – so a fight is no matter.
 -- Switched off, each one is put back as it was (no reload). The frames are gone through once, as you log in or
@@ -51,6 +51,8 @@ local ROOTS = {
     "PlayerFrame", "TargetFrame", "FocusFrame", "PetFrame", "PartyFrame", "TargetFrameToT", "FocusFrameToT",
     "BossTargetFrameContainer", "PlayerCastingBarFrame", "PetCastingBarFrame", "TargetFrameSpellBar", "FocusFrameSpellBar",
     "CastingBarFrame",
+    -- the raid: its frames, and the panel at the left edge (the groups, the roles, Leave Party)
+    "CompactRaidFrameContainer", "CompactRaidFrameManager",
     -- the micro menu (its frame round the buttons), the bags' buttons
     "MicroMenuContainer", "MicroMenu", "MicroButtonAndBagsBar", "KeyRingButton", "MainMenuBarBackpackButton",
     "CharacterBag0Slot", "CharacterBag1Slot", "CharacterBag2Slot", "CharacterBag3Slot", "CharacterReagentBag0Slot",
@@ -97,14 +99,14 @@ local NAME_KEEP = { "icon", "portrait", "cooldown", "flash", "glow", "highlight"
     "model", "checked", "mask", "shadow", "alert", "reticle", "newaction", "autocast", "statustexture", "fill", "rested",
     "exhaustion", "picture", "image", "splash", "preview", "thumbnail", "illustration", "parchment", "paper",
     "stationery", "leader", "pvp", "restloop", "threat", "aggro", "selection", "selected", "classcolor", "reputationcolor", "level",
-    "coin", "money", "wheel", "swatch", "absorb", "isdead", "disconnect", "readycheck", "earned", "check%s", "^class%s",
+    "coin", "money", "wheel", "swatch", "absorb", "isdead", "disconnect", "readycheck%s", "readycheck$", "earned", "check%s", "^class%s",
     "flare", "pulse", "flakes", "charged", "watermark", "marker", "alarm", "invites", "emblem", "tabard", "battlepay",
     "material[tb]" }   -- (a quest's or book's page – bronze, stone, marble: its four pieces alike, as parchment)
 -- … a frame of these isn't gone into at all
 local FRAME_KEEP = { "glow", "flash", "highlight", "alert", "anim", "cooldown", "portrait", "model", "classpower", "combopoint",
     "powerbar", "runeframe", "totem", "essence", "harmony", "charges", "alternatepower", "nameplate", "scrollcontainer",
     "canvas", "spellactivation", "restloop", "threat", "aggro", "autocast", "jumphint", "spinner", "availabletrait",
-    "comboframe", "readycheck" }
+    "comboframe", "readycheck%s", "readycheck$" }   -- (a unit frame's ready check mark – not the Ready Check window, ReadyCheckListenerFrame)
 -- The game's frame art by its atlas: these families take the grey (even an "iconframe" or "portraiton" – the edge round
 -- an icon, a unit frame's ring) …
 local FAMILY = { "^ui%-hud%-actionbar%-", "^ui%-hud%-unitframe%-", "^ui%-frame%-", "^uiframe%-", "^ui%-hud%-minimap%-",
@@ -125,12 +127,12 @@ local ATLAS_KEEP = { "icon", "portrait", "glow", "highlight", "selected", "flash
 local FILE_KEEP = { "icons", "icon", "portrait", "highlight", "parchment", "paper", "questbg", "questframe\\ui%-questdetails",
     "stationery", "itemtextframe", "book", "talentframe", "worldmap", "taxi", "loadingscreen", "glues", "pictures",
     "statusbar", "spellbook%-page", "moneyframe", "white8x8", "achievement", "bossframe", "lfgframe", "pvpframe",
-    "encounterjournal", "backgrounds", "tooltip", "microbutton", "readycheck" }
+    "encounterjournal", "backgrounds", "tooltip", "microbutton", "readycheck%-" }   -- (ReadyCheck-Ready …: the marks, not UI-ReadyCheckFrame)
 
 local function Listed(s, list)
     for i = 1, #list do
         local w = list[i]
-        if s:find(w) then return (w:gsub("[%^%%]", "")) end
+        if s:find(w) then return (w:gsub("[%^%%%$]", "")) end
     end
 end
 -- its name, without its parent's (ActionButton1Icon: "icon"), and its key (self.Icon)
@@ -720,6 +722,20 @@ function D.All()
     D.North()
     D.Sets()
 end
+-- a root the game builds late (its addon loaded after you logged in – the raid's, as you join one): gone through
+-- as it's there – once; the list's from there
+function D.LateRoots()
+    if not D.On() or not D.entered then return end
+    local L = D.List()
+    for _, path in ipairs(ROOTS) do
+        local f = Resolve(path)
+        if f and kids[f] == nil then
+            local ok, c = pcall(Kids, f)
+            kids[f] = ok and c or 0
+            if not (L and L[path:match("^[^%.]+")] ~= nil) then D.Queue(f, true) end
+        end
+    end
+end
 -- every picture back as it was
 function D.Restore()
     n = 0
@@ -801,6 +817,7 @@ ev:SetScript("OnEvent", function(_, event, a1, a2)
         if type(a1) == "string" and a1:find("^Blizzard_") then
             for _, path in ipairs(WINDOWS) do Hook(Resolve(path), path:match("^[^%.]+")) end
             ns.Safe("dark game", D.ApplyList, "new")
+            ns.Safe("dark game", D.LateRoots)
         end
     else
         local L, more = D.List(), false

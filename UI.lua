@@ -2147,6 +2147,9 @@ do
           tip = "Enemy players near you, with warning cards for KOS and stealth" },
         { "plates", "Nameplates", icon = "INV_Misc_Head_Human_01", on = function() return D().plateIcons == true end,
           tip = "Class, healer and KOS icons on enemy players' nameplates" },
+        { "target", "Target mark", icon = "Ability_Hunter_SniperShot", on = function() return ns.TargetMark ~= nil and (ns.TargetMark.Drawn()
+              or ns.TargetMark.On("tmDim") or ns.TargetMark.On("tmBig")) end,
+          tip = "Your target's nameplate easy to see: a frame, arrows, a glow, a mark, the others faded or yours bigger" },
         { "enemycds", "Enemy cooldowns", icon = "INV_Misc_PocketWatch_01", on = function() return D().enemyCds ~= false end,
           tip = "Big cooldowns enemy players have used, until they're ready again" },
         { "kos", "KOS & bounties", icon = "INV_Misc_Bone_HumanSkull_01",
@@ -6514,6 +6517,7 @@ function ns.BuildNearbySettings()
     check("Ranged mobs marked", "An amber sight by the name of mobs that shoot or throw, a violet spark on casters",
         function() return db().mobRange ~= false end, function(v) if ns.MobRange then ns.MobRange.Set(v) else db().mobRange = v end end)
     y = y - select(2, ns.GoRow(o, L + 4, CTRL, y, "Combo points", "combo", "Combo points", "Rogues and druids, on their own page"))
+    y = y - select(2, ns.GoRow(o, L + 4, CTRL, y, "Target mark", "target", "Target mark", "Your target's nameplate, easy to see"))
     note("Type |cffffd100/wx plates test|r to try them all on your target's nameplate for 20 seconds.")
     y = y - 22
     heading("THE GAME'S NAMEPLATES")
@@ -6687,6 +6691,57 @@ function ns.BuildNearbySettings()
     note("Type |cffffd100/wx plates test|r to see them on your target's nameplate, or |cffffd100/wx res|r to see them by "
         .. "your bars. You can also drag them on the nameplate in Settings > Nameplates.")
     y = y - 30
+
+    -- ===== Target mark (TargetMark.lua): your target's nameplate easy to see – each mark its own switch, any together;
+    -- one colour and one size for all, then how far out the arrows, how high the mark, how faint the others, how big yours
+    NewSub("target", "WatchXTargetOptions", "Target mark", "Your target's nameplate, easy to see when you tab")
+    do
+        local TM = ns.TargetMark
+        heading("HOW YOUR TARGET IS MARKED")
+        local HINT = { tmFrame = "A line in your colour, with a black edge", tmArrows = "Pointing in from both sides",
+            tmGlow = "A soft light round the bar", tmMark = "A triangle over the name, pointing down",
+            tmDim = "Everyone else fainter, so yours stands out", tmBig = "The game's own scale: everything on it grows too" }
+        for _, m in ipairs(TM.MARKS) do
+            local key = m[1]
+            check(m[3], HINT[key], function() return TM.On(key) end, function(v) TM.Set(key, v) end)
+        end
+        heading("LOOK")
+        do   -- the colour: a swatch (the game's colour picker) and back to gold
+            local right, _, rowH, cy = ns.CtrlRow(o, L - 4, y + 2, "Colour", "For the frame, arrows, glow and mark", 30 + 6 + 80)
+            local sw = ns.Swatch(o, 30, 26)
+            local reset = FlatButton(o, "Gold", 80, 26, function()
+                TM.SetColor(nil); local c = TM.Color(); sw:Paint(c[1], c[2], c[3])
+            end)
+            reset:SetPoint("TOPRIGHT", o, "TOPLEFT", right, cy)
+            sw:SetPoint("TOPRIGHT", reset, "TOPLEFT", -6, 0)
+            local function paint() local c = TM.Color(); sw:Paint(c[1], c[2], c[3]) end
+            sw:SetScript("OnClick", function()
+                ns.PickColor(TM.Color(), function(r, g, b) TM.SetColor(r, g, b); paint() end)
+            end)
+            sw:SetScript("OnEnter", function(self) ns.Kit.Tip(self, "Target mark colour", "Click to pick it") end)
+            sw:SetScript("OnLeave", GameTooltip_Hide)
+            paint()
+            o:HookScript("OnShow", paint)
+            y = y - rowH
+        end
+        local function pct(name) return function() return TM.Num(name) .. "%" end end
+        local function px(name) return function() return TM.Num(name) .. " px" end end
+        local function step(name) return function(dir) TM.Step(name, dir) end end
+        stepper("Size", "The arrows, the mark and the frame's and glow's thickness. 100% is normal",
+            pct("size"), step("size"))
+        stepper("Arrows' distance", "From the bar's ends. Farther out clears the icons beside the bar", px("gap"), step("gap"))
+        stepper("Mark's height", "Over the bar, to the mark's point", px("markY"), step("markY"))
+        stepper("Others faded to", "How much of the other nameplates still shows", pct("dim"), step("dim"))
+        stepper("Your target's size", "Its whole nameplate, with all on it", pct("big"), step("big"))
+        y = y - 6
+        local right, _, rowH, cy = ns.CtrlRow(o, L - 4, y + 2, "Test", "Shows it on what you have targeted for 8 seconds", 160)
+        local test = FlatButton(o, "Test on your target", 160, 26, function() TM.Demo() end)
+        test:SetPoint("TOPRIGHT", o, "TOPLEFT", right, cy)
+        y = y - rowH
+        note("Marks players and mobs you can attack. A bigger nameplate changes the game's own setting for it, and "
+            .. "puts it back when you switch it off. It never changes in a fight, only when the fight ends.")
+        y = y - 40
+    end
 
     -- ===== KOS & bounties
     local kosPage = NewSub("kos", "WatchXKOSOptions", "KOS & bounties", "Kill on sight and WANTED bounties, shared with your guild and friends")

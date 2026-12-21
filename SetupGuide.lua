@@ -96,6 +96,12 @@ local PAGES = {
         Tick("Stealth card", "An enemy near you stealths, or a rogue saps you", function() return db().stealthWarn ~= false end, function(v) db().stealthWarn = v end),
         Tick("…guess stealth too", "From a nameplate that vanishes after a hidden cast, so it can be wrong", function() return db().stealthGuess == true end, function(v) db().stealthGuess = v; if ns.StealthGuessEvents then ns.StealthGuessEvents() end end),
         Tick("Sounds", "Each card has its own sound, set in Settings > Enemies list", function() return db().stealthSound ~= false end, function(v) db().stealthSound = v end),
+        Tick("Your target marked", "A frame and arrows on its nameplate when you tab. More in Target mark",
+            function() local TM = ns.TargetMark return TM ~= nil and (TM.Drawn() or TM.On("tmDim") or TM.On("tmBig")) end,
+            function(v) local TM = ns.TargetMark if not TM then return end
+                if v then TM.Set("tmFrame", true); TM.Set("tmArrows", true)
+                else for _, m in ipairs(TM.MARKS) do TM.Set(m[1], false) end end
+            end, nil, "Target mark"),
         Tick("A sound when they get a big buff", "Divine Shield or Ice Block near you in a battleground", function() return db().plateBuffSound ~= false end,
             function(v) db().plateBuffSound = v; if ns.PlateBox then ns.PlateBox.Changed() end end, nil, "Nameplates"),
         Tick("Tell my guild what I spot", "A line in guild chat with who and where, not in battlegrounds", function() return db().shareGuild == true end,
