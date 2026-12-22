@@ -327,6 +327,20 @@ want = "This week's cap is Rank %d, %s RP left (about %d wins)." % (ev('OUT.capR
 check(left > 100 and want in str(ev('L.cap')), "this week's cap: the RP left and how many wins (%s)" % ev('L.cap'))
 ex('P.Store().games = {}; S, OUT = P.Now(); L = P.Lines(S, OUT)')
 check(str(ev('L.cap')).endswith(" RP left.|r") and "about" not in str(ev('L.cap')), "…no games played yet: the RP alone (%s)" % ev('L.cap'))
+# the step you're on is the game's own (2,500 to Rank 12, the guides' 2,400): 25 RP short is not "cap reached",
+# and with nothing ticked the bar says the RP left, not "All set"
+ex(r"""
+RANK = { renownLevel = 11, renownReputationEarned = 2475, renownLevelThreshold = 2500 }
+SlashCmdList.WATCHX("plan week 8")
+local st = P.Store()
+for k in pairs(st.pick) do st.pick[k] = false end
+S, OUT = P.Now(); L = P.Lines(S, OUT)
+""")
+check(ev('S.rank') == 11 and ev('OUT.capRank') == 12 and ev('OUT.capLeft') == 25, "Rank 11 at 2,475 / 2,500, cap 12: 25 RP left (got %s)" % ev('OUT.capLeft'))
+check("25 RP left" in str(ev('L.cap')), "…the tooltip says so (%s)" % ev('L.cap'))
+ex('P.RefreshBar()')
+txt = str(ev('WatchXPlanBar and WatchXPlanBar.right:GetText()'))
+check(ev('OUT.games') != 0 or ("25 RP to R12" in txt and "All set" not in txt), "…the bar: 25 RP to R12, not All set (%s)" % txt)
 check("about how many wins the RP left is" in open(ROOT + "WhatsNew.lua", encoding="utf-8").read().split('v = "2.52.27"')[0]
       and "about how many wins are left to this week's cap" in open(ROOT + "README.md", encoding="utf-8").read(), "What's new under 2.52.28, a README line")
 

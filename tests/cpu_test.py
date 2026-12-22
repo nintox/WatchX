@@ -67,6 +67,11 @@ ex('C_AddOnProfiler = nil; tick(1)')
 out = ev('mem()')
 check("By the game's own measure" not in out and "By its own clock, WatchX used" in out, "a game without it: WatchX's own clock only")
 
+# the calls over 4 ms: which part, how often, its longest – and if a loading screen hid it
+ex('NS.loadingScreen = true; NS.cpu.Spent("dark game", 60); NS.loadingScreen = false; NS.cpu.Spent("procs", 5); NS.cpu.Spent("procs", 7)')
+out = ev('mem()')
+check("Those over 4 ms:" in out and "procs 2× (up to 7 ms)" in out and "dark game (loading screen) 1× (up to 60 ms)" in out,
+      "the calls over 4 ms by part, those behind a loading screen said so")
 # the report in a box to copy as well: all of it, without the game's colour codes, the version and time on top
 ex('SAID = {} SlashCmdList.WATCHX("cpu")')
 box = ev('WatchXChatCopy and WatchXChatCopy:IsShown() and WatchXChatCopy.text')

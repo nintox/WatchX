@@ -918,6 +918,8 @@ check(ev('''(function() local a, b = { w = "Zed", m = "a", t = 1000 }, { w = "Ze
 check(not ev('''(function() return W.SameRun({ w = "Zed", t = 1000 }, { w = "Zed", t = 1000 + W.RUN }) end)()'''), "…3 min later: their name again")
 check(not ev('''(function() return W.SameRun({ w = "Zed", t = 1000 }, { w = "Zed", me = true, t = 1010 }) end)()'''), "…you answering between: their name again")
 check(not ev('''(function() return W.SameRun({ w = "Zed", t = 1000, sys = true }, { w = "Zed", t = 1010 }) end)()'''), "…after the game's word: their name again")
+src = open(ROOT + "Whispers.lua", encoding="utf-8").read()
+check('run and ""' not in src, "a run: the name on every line still (only its time quieter)")
 check(ev('''(function() local them, me = W.TalkColors("Zed") return math.abs(me[1] - me[2]) < 0.15 and math.abs(me[2] - me[3]) < 0.15 end)()'''),
       "yours a light grey (a hint of theirs at most)")
 ex('db = NS.db; local old = db.whispersAlpha; db.whispersAlpha = 0.3; W.ApplyAlpha(); WALPHA_OLD = old')

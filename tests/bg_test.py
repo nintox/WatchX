@@ -60,6 +60,13 @@ wm = ev('''(function() local t = {} for _, b in ipairs(NS.BG.buttons) do if b:Ge
 check("/i EFC in Horde flag room" in wm and "/i EFC on Alliance roof" in wm and "/i EFC midfield" in wm,
       "where the enemy flag carrier is, on each side, and midfield")
 check("/i TACTIC: RUSH AND CONTROL MIDDLE - KILL HEALERS FIRST - WATCH FOR PINGS WHERE THE FC IS" in wm, "a Tactic button: the plan to the team (%s)" % wm[-120:])
+# FC: the call, your focus on their carrier, the ping on them; a skull over them on the click (not twice: that'd take it off)
+fm = ev('tostring(WatchXWSGCalls.fc:GetAttribute("macrotext1"))')
+check(fm.startswith("/i FOCUS FC") and "/focus [@arena1,harm,exists] arena1; [@arena2,harm,exists] arena2" in fm, "an FC button: the call and your focus on their carrier (%r)" % fm)
+check(ev('NS.db.bgPing') == False or "/ping [@arena1,harm,exists] attack" in fm, "…and a ping on them, as the other calls (%r)" % fm)
+check(abs(ev('WatchXWSGCalls.fc:GetWidth()') - 100) < 1, "…beside Midfield, half the row")
+check(ev('WatchXWSGCalls.fc:GetScript("PreClick")') is None and "SetRaidTarget" not in open(ROOT + "BG.lua", encoding="utf-8").read(),
+      "…no mark of its own on the click (the game blocks an addon's SetRaidTarget)")
 # your own words for it (Settings > Battlegrounds): one line – no new line (that'd be a second command), no codes
 ex('NS.BG.SetTactic("Def 3, rest go O\\n/dance |cffff0000now|r")')
 tm = ev('''(function() for _, b in ipairs(NS.BG.buttons) do if b.wxTactic then return tostring(b:GetAttribute("macrotext1")) end end end)()''')

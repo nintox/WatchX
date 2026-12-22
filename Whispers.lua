@@ -1223,7 +1223,7 @@ local function Lines(f, lines, each, whoOf)
         local n = #f.copy + 1
         f.copy[n] = "[" .. Date("%H:%M", l.t) .. "] " .. ((whoOf and whoOf(l)) or "") .. W.Plain(l.m)
         local marked = W.mark == n   -- (the line in the copy box now: in the accent, an arrow by it)
-        local run = not fresh and W.SameRun(prev, l)   -- (theirs again: no name, its time quieter)
+        local run = not fresh and W.SameRun(prev, l)   -- (theirs again: its time quieter, the name kept on every line)
         each(l, "|Haddon:WatchX:copy:" .. n .. "|h" .. (marked and (AccentHex() .. "» ") or (run and "|cff4a4a4a" or "|cff707070"))
             .. Date("%H:%M", l.t) .. "|r|h  ", run)
         prev = l
@@ -1331,7 +1331,7 @@ local function PaintTalk()
             local lead = (tostring(l.c or ""):find("LEADER") and (AccentHex() .. "*|r") or "") .. (l.c == "RAID_WARNING" and "|cffff4040!|r " or "")
             local hex = Hex(Color(cls[l.w] or (m and m.class)))
             local who = l.me and MeTag(by) or (full and W.Tag(l.w, hex, by)) or Who(l.w, hex .. (W.Show(l.w):match("^(%S+)") or "?") .. "|r")
-            f.msg:AddMessage(stamp .. lead .. (run and "" or (who .. ": ")) .. Words(l.m), col[1], col[2], col[3])
+            f.msg:AddMessage(stamp .. lead .. (who .. ": ") .. Words(l.m), col[1], col[2], col[3])
         end, function(l) return (l.me and MeTag(by, true) or (full and W.Tag(l.w, "", by, true)) or (W.Show(l.w):match("^(%S+)") or "?")) .. ": " end)
         if #g.lines == 0 and not f.same then f.msg:AddMessage("|cff808080Nothing said in your group yet – what's said shows here.|r", 1, 1, 1) end
         Settle(f)
@@ -1354,7 +1354,7 @@ local function PaintTalk()
             local m = not cls[l.w] and W.Guildmate(l.w)
             local hex = Hex(Color(cls[l.w] or (m and m.class)))
             local who = l.me and MeTag(by) or (full and W.Tag(l.w, hex, by)) or Who(l.w, hex .. (W.Show(l.w):match("^(%S+)") or "?") .. "|r")
-            f.msg:AddMessage(stamp .. (run and "" or (who .. ": ")) .. Words(l.m), col[1], col[2], col[3])
+            f.msg:AddMessage(stamp .. (who .. ": ") .. Words(l.m), col[1], col[2], col[3])
         end, function(l) return (l.me and MeTag(by, true) or (full and W.Tag(l.w, "", by, true)) or (W.Show(l.w):match("^(%S+)") or "?")) .. ": " end)
         if #g.lines == 0 and not f.same then f.msg:AddMessage("|cff808080Nothing said in your guild yet – what's said shows here.|r", 1, 1, 1) end
         Settle(f)
@@ -1377,8 +1377,8 @@ local function PaintTalk()
     local by = full and W.Levels() or nil
     Lines(f, c and c.lines or {}, function(l, stamp, run)
         if l.sys then f.msg:AddMessage(stamp .. "|cffa0a0a0" .. l.m .. "|r", 1, 1, 1)
-        elseif l.me then f.msg:AddMessage(stamp .. (run and "" or (MeTag(by) .. ": ")) .. Words(l.m), me[1], me[2], me[3])
-        else f.msg:AddMessage(stamp .. (run and "" or (((full and W.Tag(to, nameHex, by)) or Who(to, nameHex .. first .. "|r")) .. ": "))
+        elseif l.me then f.msg:AddMessage(stamp .. (MeTag(by) .. ": ") .. Words(l.m), me[1], me[2], me[3])
+        else f.msg:AddMessage(stamp .. (((full and W.Tag(to, nameHex, by)) or Who(to, nameHex .. first .. "|r")) .. ": ")
             .. Words(l.m), them[1], them[2], them[3]) end
     end, function(l) return l.sys and "" or ((l.me and MeTag(by, true) or (full and W.Tag(to, "", by, true)) or first) .. ": ") end)
     if not (c and #c.lines > 0) and not f.same then f.msg:AddMessage("|cff808080No whispers with " .. first .. " yet – write below.|r", 1, 1, 1) end
@@ -2674,8 +2674,8 @@ function W.QuickPaint()
         local run = not fresh and i > math.max(1, #lines - W.QUICK_LINES + 1) and W.SameRun(lines[i - 1], l)
         if run then stamp = "|cff4a4a4a" .. W.When(l.t, now) .. "|r  " end
         if l.sys then q.msg:AddMessage(stamp .. "|cffa0a0a0" .. l.m .. "|r", 1, 1, 1)
-        elseif l.me then q.msg:AddMessage(stamp .. (run and "" or (MeTag(by) .. ": ")) .. Words(l.m), me[1], me[2], me[3])
-        else q.msg:AddMessage(stamp .. (run and "" or (((full and W.Tag(to, nameHex, by)) or Who(to, nameHex .. first .. "|r")) .. ": "))
+        elseif l.me then q.msg:AddMessage(stamp .. (MeTag(by) .. ": ") .. Words(l.m), me[1], me[2], me[3])
+        else q.msg:AddMessage(stamp .. (((full and W.Tag(to, nameHex, by)) or Who(to, nameHex .. first .. "|r")) .. ": ")
             .. Words(l.m), them[1], them[2], them[3]) end
     end
     if #lines == 0 then q.msg:AddMessage("|cff808080No whispers with " .. first .. " yet.|r", 1, 1, 1) end

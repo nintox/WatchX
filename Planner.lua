@@ -451,7 +451,13 @@ function P.Compute(goals, s)
     out.hours = (out.games and avg.minutes) and math.floor(out.games * avg.minutes / 60 + 0.5) or nil
     out.next, out.unlock = nextRow, unlock
     out.capRank = CapRank(s.week)
-    out.capLeft = out.capRank and math.max(0, (RP_TOTAL[out.capRank] or 0) - total) or nil
+    -- (the step you're on is the game's own: its need can differ from the guides' table, so that part from it)
+    if out.capRank and s.rank < out.capRank and s.need and s.need > 0 then
+        out.capLeft = math.max(0, s.need - (s.earned or 0))
+            + math.max(0, (RP_TOTAL[out.capRank] or 0) - (RP_TOTAL[s.rank + 1] or 0))
+    else
+        out.capLeft = out.capRank and math.max(0, (RP_TOTAL[out.capRank] or 0) - total) or nil
+    end
     out.toNext = s.rank < 14 and math.max(0, (s.need or 0) - (s.earned or 0)) or 0
     out.avg = avg
     return out
@@ -1515,7 +1521,9 @@ local function PaintBar()
     bar.num:SetText(s.rankKnown and tostring(s.rank) or "–")
     bar.sb:SetMinMaxValues(0, math.max(1, s.need or 1))
     bar.sb:SetValue(s.rank >= 14 and math.max(1, s.need or 1) or (s.earned or 0))
-    if out.games == 0 then bar.right:SetText("|cff40ff40All set|r")
+    if out.games == 0 and out.capLeft and out.capLeft > 0 then   -- (your goals met, this week's rank not yet)
+        bar.right:SetText(Num(out.capLeft) .. " RP to R" .. out.capRank)
+    elseif out.games == 0 then bar.right:SetText("|cff40ff40All set|r")
     elseif out.games then bar.right:SetText(out.games .. (out.games == 1 and " BG to go" or " BGs to go"))
     elseif out.next then bar.right:SetText("|cff40ff40Buy now|r")
     else bar.right:SetText(Num(s.honor) .. " Honor") end

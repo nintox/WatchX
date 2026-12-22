@@ -311,14 +311,28 @@ end
 function ns.ShowCopy(text, hint)
     if ns.Whispers and ns.Whispers.Copy then return ns.Whispers.Copy(text, hint) end
 end
-ns.cpu = { ms = 0, by = {}, depth = 0, clock = debugprofilestop, max = 0, spikes = 0, kb = 0 }   -- one table: locals limit
+-- a loading screen up (from the start, as you log in, till the game takes it away): a long call then is hidden by it
+ns.loadingScreen = true
+do
+    local ls = CreateFrame("Frame")
+    pcall(ls.RegisterEvent, ls, "LOADING_SCREEN_ENABLED")
+    pcall(ls.RegisterEvent, ls, "LOADING_SCREEN_DISABLED")
+    ls:SetScript("OnEvent", function(_, e) ns.loadingScreen = e == "LOADING_SCREEN_ENABLED" end)
+end
+ns.cpu = { ms = 0, by = {}, depth = 0, clock = debugprofilestop, max = 0, spikes = 0, kb = 0, spikeBy = {} }   -- one table: locals limit
 function ns.cpu.Spent(label, dt, kb)
     local C = ns.cpu
     if label == "/wx" then return end   -- what you type (/wx mem asks the game for every addon's memory: slow)
     C.ms = C.ms + dt
     C.by[label] = (C.by[label] or 0) + dt
     if dt > C.max then C.max, C.maxLabel = dt, label end
-    if dt > 4 then C.spikes = C.spikes + 1 end
+    if dt > 4 then   -- (a call that may be felt: which part, how often, its longest, and was a loading screen up)
+        C.spikes = C.spikes + 1
+        local k = label .. ((ns.loadingScreen and " (loading screen)") or "")
+        local e = C.spikeBy[k] or { 0, 0 }
+        C.spikeBy[k] = e
+        e[1], e[2] = e[1] + 1, math.max(e[2], dt)
+    end
     if kb and kb > 0 then C.kb = C.kb + kb end
 end
 -- The game's own measure of every addon and of itself (counted since login): pictures over 50 ms (a stutter you see),
@@ -7048,6 +7062,7 @@ local function OnSlash(input)
     elseif (cmd == "mem" or cmd == "memory" or cmd == "cpu") and rest == "reset" then
         local C = ns.cpu
         ns.cpuStart, C.ms, C.by, C.max, C.maxLabel, C.spikes, C.kb, C.mem = GetTime(), 0, {}, 0, nil, 0, 0, true
+        C.spikeBy = {}
         C.base = ns.GameHitches()
         Print("WatchX's CPU clock starts again from now, and it measures the garbage WatchX makes too. "
             .. "Play a while, best when it lags, then type /wx mem.")
@@ -7088,6 +7103,14 @@ local function OnSlash(input)
             local spikeCol = C.max >= 8.3 and "|cffff4040" or C.max >= 2 and "|cffffd100" or "|cff40ff40"
             Print(("The longest single call took %s%.1f ms|r (%s), and %d calls took over 4 ms. A frame at 120 Hz is 8.3 ms."):format(
                 spikeCol, C.max, C.maxLabel or "none yet", C.spikes))
+            local sp = {}
+            for k, e in pairs(C.spikeBy or {}) do sp[#sp + 1] = { k, e[1], e[2] } end
+            table.sort(sp, function(a, b) return a[2] > b[2] end)
+            if #sp > 0 then
+                local t = {}
+                for i = 1, math.min(6, #sp) do t[#t + 1] = ("%s %d× (up to %.0f ms)"):format(sp[i][1], sp[i][2], sp[i][3]) end
+                Print("|cffaaaaaaThose over 4 ms:|r " .. table.concat(t, ", ") .. ".")
+            end
             Print(C.mem and ("WatchX makes %.0f KB of garbage a second."):format(C.kb / up)
                 or "Type /wx mem reset to measure the garbage WatchX makes too.")
         end

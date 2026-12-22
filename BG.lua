@@ -405,6 +405,9 @@ function B.SetTactic(t)
     db().bgWsgTactic = (t ~= "" and t ~= B.WSG_TACTIC) and t or nil
     if B.Macros then ns.Safe("battlegrounds", B.Macros) end   -- (in a fight: as it ends)
 end
+-- the FC button: the line, then your focus on their carrier (the game's slot that's an enemy) in the same macro
+B.WSG_FOCUS = "FOCUS FC - KILL THEIR FLAG CARRIER"
+B.FOCUS_EFC = "/focus [@arena1,harm,exists] arena1; [@arena2,harm,exists] arena2"
 local function BuildWSG()
     local f = Panel("WatchXWSGCalls", 220, 38 + 5 * 22 + 22 + 19 + 7, "EFC is at")
     f.head, f.cols = {}, {}
@@ -420,8 +423,19 @@ local function BuildWSG()
             f.cols[side][i] = b
         end
     end
-    local mid = Call(f, "Midfield", 204, 19, "EFC midfield", nil, nil, "efc")
+    local mid = Call(f, "Midfield", 100, 19, "EFC midfield", nil, nil, "efc")
     mid:SetPoint("TOPLEFT", f, "TOPLEFT", 8, -38 - 5 * 22)
+    -- everyone on their carrier: the call, your focus on them and a ping on them (on the map too). No skull: the game
+    -- blocks an addon's mark (seen: the "blocked" box), and /tm in the macro would take it off again on a second click
+    local fc = Call(f, "FC", 100, 19, B.WSG_FOCUS, nil, { 1, 0.3, 0.25 }, "efc")
+    fc:SetPoint("TOPLEFT", f, "TOPLEFT", 112, -38 - 5 * 22)
+    fc.wxExtra = B.FOCUS_EFC
+    fc:HookScript("OnEnter", function(self)
+        if ns.IsMoving and ns.IsMoving() then return end
+        GameTooltip:AddLine("Sets your focus on their flag carrier too", 0.6, 0.6, 0.6, true)
+        GameTooltip:Show()
+    end)
+    f.fc = fc
     -- the plan for the game, to the whole team at the start (no ping: it's no place)
     local tac = Call(f, "Tactic", 204, 19, B.WSG_TACTIC, nil, { 1, 0.82, 0 })
     tac.wxTactic = true   -- (its line: B.Tactic(), your own words if you wrote some)
@@ -1062,7 +1076,7 @@ function B.Macros()
         local live = not B.test and (kind == "ab" or kind == "wsg" or kind == "di")
         b.wxLive = live
         local ping = B.Ping(b)
-        local mac = live and (slash .. B.Line(b) .. (ping and ("\n" .. ping) or "")) or ""
+        local mac = live and (slash .. B.Line(b) .. (b.wxExtra and ("\n" .. b.wxExtra) or "") .. (ping and ("\n" .. ping) or "")) or ""
         if b.wxMac ~= mac then b.wxMac = mac; b:SetAttribute("macrotext1", mac) end   -- (only a changed one: 14 to 53 of them)
     end
 end
