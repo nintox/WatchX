@@ -80,7 +80,7 @@ Type `/wx` to open it.
 - **Battleground call-outs**. In Arathi Basin a row for each base with 1, 2-3, BIG and SAFE in the colour of how bad it
   is, each base shown by its icon from the map in the colour of who holds it. In Darkspear Islands the same for its
   four bases, and a row for the flag in the middle. In Warsong Gulch, where the enemy flag carrier is, each base's
-  spots in its colour, and a Tactic button with the plan for your team, in your own words if you like. All three share one bar on screen in the enemy team list's look, each battleground's buttons
+  spots in its colour, and a Tactic button with the plan for your team, in your own words if you like. An FC button calls FOCUS FC, sets your focus on their flag carrier and pings them. All three share one bar on screen in the enemy team list's look, each battleground's buttons
   in it. One click tells
   your team in battleground chat, with one of the game's pings: a warning on you with an INC, the flag carrier with a
   flag call.

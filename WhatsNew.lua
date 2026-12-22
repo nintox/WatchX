@@ -9,6 +9,13 @@ local CloseX, FlatButton, IC_PATH, TH, Window = K.CloseX, K.Button, K.IC_PATH, K
 local db = function() return ns.db end
 
 local NEWS = {   -- newest first
+    { v = "2.52.32", items = {
+        { "An FC button in Warsong Gulch", "Beside Midfield an FC button tells your team FOCUS FC, sets your focus on their flag carrier and pings them, so they show on the map too.",
+          "Interface\\Icons\\INV_BannerPVP_02", function() if ns.OpenWindow then ns.OpenWindow("bg") end end },
+        { "Fixes", "The PvP planner's bar said All set while you still had Rank Points left to this week's rank. It now says how many, such as 25 RP to R12, and the cap is worked out from the game's own figure for your next rank. "
+            .. "In the chat window and the quick reply the name shows on every line again, also when the same one writes several in a row. "
+            .. "/wx cpu now lists which parts took longer than 4 ms, and how often." },
+    } },
     { v = "2.52.31", items = {
         { "Your queue pops on your phone", "When your battleground queue pops, your phone gets an alert through ntfy or Discord with how long you have left to enter. Run the bridge's Install again to get it. Switch it off in Settings > Alerts & scan.",
           "Interface\\Icons\\INV_BannerPVP_02", function() if ns.OpenWindow then ns.OpenWindow("alerts") end end },
