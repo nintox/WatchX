@@ -153,6 +153,16 @@ ex('PICK(WatchXRangeOptions.look, "Classic")')
 check(ev('NS.db.rangeLook') == "classic", "its settings: Style – Classic picked")
 ex('PICK(WatchXRangeOptions.look, "Block")')
 check(ev('NS.db.rangeLook') is None, "…Block: nothing kept")
+ex('NS.db.rangeLook = "words"; NS.RangeLook(); NS.UpdateRange()')
+check(not ev('WatchXRange.fill:IsShown()') and ev('WatchXRange.big:IsShown()') and ev('blk()').startswith("|cff59f266")
+      and "IN RANGE" not in ev('blk()') and "yd" in ev('blk()'), "Yards only: no block, no word – the yards in a light green – " + ev('blk()'))
+ex('NS.db.rangeYards = false; NS.UpdateRange()')
+check("IN RANGE" in ev('blk()'), "…the yards switched off: the word instead, in its colour – " + ev('blk()'))
+ex('NS.db.rangeYards = nil; NS.UpdateRange()')
+ex('PICK(WatchXRangeOptions.look, "Yards only")')
+check(ev('NS.db.rangeLook') == "words", "its settings: Style – Yards only picked")
+ex('PICK(WatchXRangeOptions.look, "Block")')
+check(ev('NS.db.rangeLook') is None and ev('WatchXRange.fill:IsShown()'), "…Block again: the block back")
 
 # on the target frame (its width the name bar's): the words made smaller to fit, not out over its sides
 ex(r'''

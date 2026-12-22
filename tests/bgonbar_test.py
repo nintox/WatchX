@@ -56,11 +56,40 @@ ex('COMBAT = true; NS.BGE.SetOnBar(false)')
 check(ev('WatchXBGEnemies.onBar') is True, "switched off in a fight: it waits (its rows are secure)")
 ex('COMBAT = false; fire("PLAYER_REGEN_ENABLED"); tick(1, 0.2)')
 check(not ev('WatchXBGEnemies.onBar') and ev('WatchXBGEnemies:GetWidth()') == w0, "…after it: back in its own spot, its own width")
-# the Enemies list shown in battlegrounds: nothing to take the place of
-ex('NS.BGE.SetOnBar(true); NS.db.nearbyNoBG = false; fire("PLAYER_ENTERING_WORLD"); tick(1, 0.2)')
-if ev('WatchXNearby ~= nil and WatchXNearby:IsShown()'):
-    check(not ev('WatchXBGEnemies.onBar'), "the Enemies list shown there: the enemy team keeps its own spot")
-ex('NS.db.nearbyNoBG = true; fire("PLAYER_ENTERING_WORLD"); tick(1, 0.2)')
+# the Enemies list not hidden in battlegrounds, enemies near: the team list has them – the Enemies list only its
+# title bar (never the same players twice), the team under it
+ex('''NS.BGE.SetOnBar(true); NS.db.nearbyNoBG = false
+local t = time(); NS.nearby = { ["A-R"] = { key = "A-R", name = "Huron", first = "Huron", class = "WARRIOR", last = t, level = 60 } }
+fire("PLAYER_ENTERING_WORLD"); NS.RefreshNearby(); tick(1, 0.2)''')
+check(ev('WatchXNearby:IsShown()') and ev('WatchXNearby:GetHeight()') == 24, "the Enemies list not hidden there, an enemy near: its title bar alone, no rows (%s)" % ev('WatchXNearby:GetHeight()'))
+check(ev('WatchXBGEnemies.onBar') is True and ev('WatchXBGEnemies.onBarTo == WatchXNearby'), "…the enemy team hangs under it")
+ex('NS.db.bgEnemies = false; NS.BGE.Refresh(); NS.RefreshNearby(); tick(1, 0.2)')
+check(ev('WatchXNearby:GetHeight()') > 24, "…the team list off: the Enemies list with its rows, as before (%s)" % ev('WatchXNearby:GetHeight()'))
+ex('NS.db.bgEnemies = true; NS.nearby = {}; NS.db.nearbyNoBG = true; fire("PLAYER_ENTERING_WORLD"); NS.BGE.Test(); tick(1, 0.2)')
+# hidden, but its title bar kept: the bar with its buttons, no rows – the enemy team under that bar instead
+ex('NS.db.nearbyBGBar = true; NS.nearby = NS.nearby or {}; NS.RefreshNearby(); tick(1, 0.2)')
+check(ev('WatchXNearby ~= nil and WatchXNearby:IsShown()') and ev('WatchXNearby:GetHeight()') == 24, "…but its title bar kept: the bar shown, no rows (%s)" % ev('WatchXNearby and WatchXNearby:GetHeight()'))
+check(ev('NS.NearbyBarOnly()') is True and ev('NS.NearbyZoneMode()') == "hide", "…still hidden for the rest (no card for every enemy, no plate scan)")
+check(ev('WatchXBGEnemies.onBar') is True and ev('WatchXBGEnemies.onBarTo == WatchXNearby'), "…the enemy team hangs under the title bar")
+ex('NS.BGE.SetOnBar(false); tick(1, 0.2)')
+check(ev('WatchXBGEnemies.onBar') is True and ev('WatchXBGEnemies.onBarTo == WatchXNearby'), "…even with Under the PvP planner bar off: the title bar is kept for it")
+ex('NS.BGE.SetOnBar(true); tick(1, 0.2)')
+# the title bar moved (shrunk, dragged): the team follows it, 1 px under it, as wide; its background the bar's
+ex('WatchXNearby:ClearAllPoints(); WatchXNearby:SetPoint("TOPLEFT", UIParent, "TOPLEFT", 300, -200); WatchXNearby:SetWidth(240); NS.db.nearbyAlpha = 0.8; NS.db.bgAlpha = 0; tick(1.5, 0.2)')
+nl, nb_ = ev('WatchXNearby:GetLeft()'), ev('WatchXNearby:GetBottom()')
+fl, ft = ev('(select(4, WatchXBGEnemies:GetPoint(1)))'), ev('(select(5, WatchXBGEnemies:GetPoint(1)))')
+check(fl is not None and abs(fl - nl) < 0.6 and abs(ft - (nb_ - 1)) < 0.6 and abs(ev('WatchXBGEnemies:GetWidth()') - 240) < 0.6,
+      "…the title bar moved: the team follows it, 1 px under it, as wide (%s,%s vs %s,%s)" % (fl, ft, nl, nb_))
+check(abs(ev('WatchXBGEnemies.wxBgA') - 0.8) < 0.01, "…its background as solid as the bar's, not the battleground bars' (%s)" % ev('WatchXBGEnemies.wxBgA'))
+ex('NS.db.nearbyBGBar = nil; NS.RefreshNearby(); tick(1, 0.2)')
+check(not ev('WatchXNearby:IsShown()') and ev('WatchXBGEnemies.onBarTo == WatchXPlanBar'), "…not kept: the list gone, the team under the planner bar again")
+check('"    …but keep its title bar"' in open(ROOT + "UI.lua", encoding="utf-8").read() and 'if v then db().nearbyNoBG = true end' in open(ROOT + "UI.lua", encoding="utf-8").read(), "…its switch under Hide in battlegrounds, ticking it hides the list there too")
+# never its rows in a battleground: enemies in it, the game's own word a moment wrong (not "pvp"), or Unlock bars
+ex('NS.db.nearbyBGBar = true; local t = time(); NS.nearby = { ["A-R"] = { key = "A-R", name = "Huron", first = "Huron", class = "WARRIOR", last = t, level = 60 } }; INSIDE = "none"; NS.RefreshNearby(); tick(1, 0.2)')
+check(ev('WatchXNearby:IsShown()') and ev('WatchXNearby:GetHeight()') == 24, "…an enemy in it, the game's word a moment wrong: still the bar alone (%s)" % ev('WatchXNearby:GetHeight()'))
+ex('NS.StartMove(); tick(0.5, 0.1)')
+check(ev('WatchXNearby:GetHeight()') == 24, "…Unlock bars: the bar alone, to place it (%s)" % ev('WatchXNearby:GetHeight()'))
+ex('NS.StopMove(); INSIDE = "pvp"; NS.nearby = {}; NS.db.nearbyBGBar = nil; NS.RefreshNearby(); tick(1, 0.2)')
 # the bar hidden: its own spot
 ex('NS.db.planBar = false; NS.RefreshPlanBar(); tick(1, 0.2)')
 check(not ev('WatchXBGEnemies.onBar'), "the planner bar hidden: its own spot")

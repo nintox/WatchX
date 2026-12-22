@@ -291,6 +291,11 @@ news = open(ROOT + "WhatsNew.lua", encoding="utf-8").read().split('v = "2.52.16"
 check('"Battlegrounds: the enemy team"' in news and '"Class colours on the scoreboard"' in news, "What's new under 2.52.17")
 readme = open(ROOT + "README.md", encoding="utf-8").read()
 check("**Enemy team**" in readme and "scoreboard shows names in class colour" in readme, "a README line")
+# a healer whose role was kept without how it was learnt: "Healer", never "Healer (nil)"
+ex('''local old = NS.Role; NS.Role = function() return "healer", nil end
+local r = NS.BGE.rows[1]; r:GetScript("OnEnter")(r); NS.Role = old''')
+tip = [str(v) for v in (ev('TIP') or {}).values()]
+check("Healer" in tip and not any("nil" in t for t in tip), "a healer, how not known: \"Healer\", no (nil) (%s)" % tip)
 check("BGEnemies.lua" in open(ROOT + "WatchX.toc", encoding="utf-8").read(), "in the TOC")
 
 errs = errors(ev)

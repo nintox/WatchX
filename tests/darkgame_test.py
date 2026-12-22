@@ -330,6 +330,21 @@ ex('NS.db.darkRecord = { ["X.Y"] = "grey" }; NS.db.darkRecording = true; NS.Dark
 check(ev('NS.db.darkRecord') is not None, "…recording still: kept")
 ex('NS.db.darkRecording = nil; NS.db.darkRecord = nil')
 
+# the raid panel's own art: its panel (gold edge, a big picture), its picked tab, the marker buttons' edges – dark;
+# its icons and marks keep their colour
+for at, want in [("GM-bgOpen-party-regulars", "frame"), ("GM-tab-selected", "frame"), ("GM-button-marker-disabled", "frame"),
+                 ("GM-icon-readyCheck", "icon"), ("GM-raidMarker1", "art")]:
+    check(ev('NS.DarkGame.AtlasKind("%s")' % at) == want, "the raid panel: %s %s (%s)" % (at, want, ev('NS.DarkGame.AtlasKind("%s")' % at)))
+# /wx dark frame <Name>: every picture of a window written down (the raid panel's gold edge: what keeps it)
+ex('''local f = CreateFrame("Frame", "WXTestPanel", UIParent); local t = f:CreateTexture(nil, "BORDER"); f.Edge = t
+t:SetTexture("Interface\\RaidFrame\\RaidPanel-Border"); CHATLINES = {}; SlashCmdList.WATCHX("dark frame WXTestPanel")''')
+fr = [str(v) for v in (ev('NS.db.darkFrame') or {}).values()]
+check(len(fr) >= 2 and fr[0].startswith("frame WXTestPanel") and any(l.startswith("WXTestPanel#1 | file") for l in fr) and ev('said("Recorded")'),
+      "/wx dark frame WXTestPanel: its pictures written down (%s)" % fr[:2])
+ex('CHATLINES = {}; SlashCmdList.WATCHX("dark frame")')
+check(ev('said("hold the mouse over the window") or said("Recorded")'), "…no name: the window under the mouse, or what to do (%s)" % ev("CHATLINES[#CHATLINES]"))
+ex('NS.db.darkFrame = nil')
+
 # 13) /wx dark plate: every picture of the target's name plate written down (no target: says what to do)
 ex('CHATLINES = {}; SlashCmdList.WATCHX("dark plate")')
 check(ev('said("No nameplate is shown")') and "0 plates shown" in str(list((ev('NS.db.darkPlate') or {}).values())), "/wx dark plate, no plate: says so, and writes that down")
@@ -517,6 +532,18 @@ check(grey("RG_EDGE"), "the raid's frames built late (Blizzard_CompactRaidFrames
 
 errs = errors(ev)
 check(len(errs) == 0, "no Lua errors " + (str(errs[0])[:400] if errs else ""))
+# the looks after the first (the loading screen gone): only a part with more in it than at the first go – the rest is
+# dark already; 3 s on all once more, slowly (1 ms a frame)
+ex('''QN = {}; QORIG = NS.DarkGame.Queue; local q = QORIG
+NS.DarkGame.Queue = function(f, now) QN[#QN + 1] = f; return q(f, now) end
+fire("PLAYER_ENTERING_WORLD", false, true)''')
+n_first = ev('#QN')
+ex('QN = {}; fire("LOADING_SCREEN_DISABLED")')
+n_again = ev('#QN')
+check(n_first > 0 and n_again < n_first, "as the loading screen goes: fewer parts gone through again than at first (%s of %s)" % (n_again, n_first))
+ex('QN = {}; tick(3.5, 0.1)')
+check(ev('#QN') >= n_first - 2 and ev('NS.DarkGame.rushTo') is None, "3 s on: all once more, slowly (%s)" % ev('#QN'))
+ex("NS.DarkGame.Queue = QORIG")
 serrs = list(ev('SAFEERRS').values()) if ev('SAFEERRS') else []
 check(len(serrs) == 0, "no errors caught by WatchX " + (str(serrs[0])[:300] if serrs else ""))
 print("dark game:", "ALL PASSED" if not fails else "%d FAILED" % len(fails))

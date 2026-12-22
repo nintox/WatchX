@@ -31,6 +31,18 @@ local function Clock(sec)
     return ("%d:%02d"):format(math.floor(sec / 60), sec % 60)
 end
 
+-- your phone (Settings > Alerts & scan > Phone): the queue popped, and how long you have to enter – once a pop
+function Q.ToPhone(map, left)
+    if not ns.Phone then return end
+    map = (type(map) == "string" and map ~= "") and map or "Battleground"
+    local secs = math.floor((tonumber(left) or 0) + 0.5)
+    -- (the time left as on the bar, and the clock time it ends: right even when the alert comes a little late)
+    local text = "Your queue popped."
+    if secs > 0 then
+        text = ("%d:%02d left to enter – by %s."):format(math.floor(secs / 60), secs % 60, date("%H:%M:%S", time() + secs))
+    end
+    ns.Phone("QUEUE", map, text)
+end
 -- the invite that runs out first: { i, name, left, total } (nil: none known), and whether one is open at all
 function Q.Invite(now)
     if not (GetBattlefieldStatus and GetBattlefieldPortExpiration) then return nil end
@@ -47,7 +59,12 @@ function Q.Invite(now)
                 local shown = Q.ends[i] and (Q.ends[i] - now)
                 if not shown or shown < 0 or math.abs(shown - t) > 1.05 then Q.ends[i] = now + t end
                 Q.total[i] = math.max(Q.total[i] or 0, t)
-                if not Q.told[i] then Q.told[i] = true; Q.Tell(ns.Plain and ns.Plain(name) or name, t) end
+                if not Q.told[i] then
+                    Q.told[i] = true
+                    local map = ns.Plain and ns.Plain(name) or name
+                    Q.Tell(map, t)
+                    Q.ToPhone(map, t)
+                end
                 local left = math.max(0, Q.ends[i] - now)
                 if not best or left < best.left then
                     best = { i = i, name = ns.Plain and ns.Plain(name) or name, left = left, total = Q.total[i] }

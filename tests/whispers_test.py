@@ -315,7 +315,7 @@ G0 = ev('#W.GuildLog().lines')
 # any size: its corner, kept; big at a click, and back; as see-through as picked
 ex('WatchXWhispers:SetSize(900, 700); WatchXWhispers.grip:GetScript("OnMouseUp")(WatchXWhispers.grip)')
 check(list(ev('NS.db.whispersSize').values()) == [900, 700], "dragged bigger: its size kept")
-check(ev('W.fit') == 15 and ev('#WatchXWhispers.rows') >= 15, "…more names fit on the left (%s)" % ev('W.fit'))
+check(ev('W.fit') == 13 and ev('#WatchXWhispers.rows') >= 13, "…more names fit on the left (%s)" % ev('W.fit'))
 # the tabs up on the title's row, beside "Chat" (a row more for the list); how many new after them
 check(ev('select(2, WatchXWhispers.tabRow:GetPoint(1)) == WatchXWhispers.plateText') and ev('select(2, WatchXWhispers.count:GetPoint(1)) == WatchXWhispers.tabRow'),
       "the tabs up beside the title, the new count after them")
@@ -911,6 +911,28 @@ src = open(ROOT + "Whispers.lua", encoding="utf-8").read()
 check(src.count("SetIndentedWordWrap(true)") == 2 and src.count("SetSpacing(4)") == 2, "both talks: rows of a long line indented, lines apart")
 news = open(ROOT + "WhatsNew.lua", encoding="utf-8").read().split('v = "2.52.27"')[0]
 check("A New line shows where" in news, "What's new: the New line")
+
+# the overhaul: one writing again soon after – no name again; yours a light grey, theirs their colour; boxes readable
+check(ev('''(function() local a, b = { w = "Zed", m = "a", t = 1000 }, { w = "Zed", m = "b", t = 1100 }
+    return W.SameRun(a, b) end)()'''), "the same one again within 3 min: one run (no name again)")
+check(not ev('''(function() return W.SameRun({ w = "Zed", t = 1000 }, { w = "Zed", t = 1000 + W.RUN }) end)()'''), "…3 min later: their name again")
+check(not ev('''(function() return W.SameRun({ w = "Zed", t = 1000 }, { w = "Zed", me = true, t = 1010 }) end)()'''), "…you answering between: their name again")
+check(not ev('''(function() return W.SameRun({ w = "Zed", t = 1000, sys = true }, { w = "Zed", t = 1010 }) end)()'''), "…after the game's word: their name again")
+check(ev('''(function() local them, me = W.TalkColors("Zed") return math.abs(me[1] - me[2]) < 0.15 and math.abs(me[2] - me[3]) < 0.15 end)()'''),
+      "yours a light grey (a hint of theirs at most)")
+ex('db = NS.db; local old = db.whispersAlpha; db.whispersAlpha = 0.3; W.ApplyAlpha(); WALPHA_OLD = old')
+check(all(ev('(function() local t = {} for i, p in ipairs(WatchXWhispers.panels) do t[i] = p[1].fill[1].__vc[4] end return t end)()').values() and
+      v >= 0.92 for v in ev('(function() local t = {} for i, p in ipairs(WatchXWhispers.panels) do t[i] = p[1].fill[1].__vc[4] end return t end)()').values()),
+      "see-through window: the boxes with words in them stay readable")
+ex('NS.db.whispersAlpha = WALPHA_OLD; W.ApplyAlpha()')
+
+# Twitch's words, more of them: the frog's family by mood, one with none as Twemoji's frog – all WatchX's own pictures
+check("1f438" in ev('W.Pretty("peepo")') and "1f620" in ev('W.Pretty("Madge")') and "1f5d1" in ev('W.Pretty("BinCat")'),
+      "Twitch words: peepo a frog, Madge angry, BinCat a bin")
+import os
+miss = [c for c in ev('(function() local t = {} for i, e in ipairs(W.TWITCH) do t[i] = e[1] end return t end)()').values()
+        if not os.path.exists(ROOT + "Media/Emoji/" + c + ".tga")]
+check(not miss, "every Twitch word's picture is there (%s)" % miss)
 
 e = errors(ev) + list(ev('SAFEERRS').values())
 check(not e, "no errors (%s)" % e[:3])

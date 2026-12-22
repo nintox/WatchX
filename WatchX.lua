@@ -177,6 +177,7 @@ local defaults = {
     buffGroups = { breath = true, consumables = true, own = false, others = false },
     buffCustom = {},      -- ... your own list: buff names or spell IDs (shared by all profiles)      -- ... with a red ring and a skull on KOS players   -- ... with a green + on proven healers (talents, group role, healing-talent spells)
     notifyDeath = true,   -- send death alerts to phone
+    notifyQueue = true,   -- a phone alert when your battleground's queue pops
     show = true,          -- mini bar shown
     locked = false,       -- mini bar locked
     miniQuiet = false,    -- mini bar only shows when something is up (the alert spot stays)
@@ -300,6 +301,16 @@ local reportedErrors = {}
 -- Also the longest single call (a lag spike shows there, not in the average), calls over 5 ms, and – from /wx mem
 -- reset on (ns.cpu.mem: not measured every call otherwise) – the memory WatchX's own code allocates (garbage the
 -- game has to clear later).
+-- text for a copy box: the game's colour and picture codes out
+function ns.CopyPlain(s)
+    s = tostring(s or "")
+    s = s:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):gsub("|T.-|t", ""):gsub("|H.-|h(.-)|h", "%1")
+    return s
+end
+-- words in a box to copy (the chat's copy box: the game can't put them on the clipboard itself)
+function ns.ShowCopy(text, hint)
+    if ns.Whispers and ns.Whispers.Copy then return ns.Whispers.Copy(text, hint) end
+end
 ns.cpu = { ms = 0, by = {}, depth = 0, clock = debugprofilestop, max = 0, spikes = 0, kb = 0 }   -- one table: locals limit
 function ns.cpu.Spent(label, dt, kb)
     local C = ns.cpu
@@ -811,7 +822,7 @@ end
 -- payload: <kind letter> <epoch: 4 bytes> <counter> <subject> 0x1F <text>.
 local SHOT_CELL, SHOT_COLS = 7, 48          -- cell size in screen units (the screen is 768 high), data columns
 local SHOT_KINDS = { SPAWN = "S", LOOT = "L", ENEMY = "E", PLAYER = "P", FRIEND = "F", DEATH = "D", TEST = "T",
-                     AFK = "A", LOGOUT = "O", ATTACK = "H" }
+                     AFK = "A", LOGOUT = "O", ATTACK = "H", QUEUE = "Q" }
 ns.SHOT_CELL, ns.SHOT_COLS = SHOT_CELL, SHOT_COLS
 
 local function CutUtf8(s, n)
@@ -938,11 +949,13 @@ end
 local function Phone(kind, subject, text)
     if not db.whisper then return end
     if kind == "DEATH" and not db.notifyDeath then return end
+    if kind == "QUEUE" and db.notifyQueue == false then return end
     counter = (counter + 1) % 256
     local epoch = time()
     if db.instant ~= false and db.instantOK ~= false and Screenshot then
         local item = { kind = kind, subject = subject, text = text, epoch = epoch, ctr = counter }
-        if kind == "SPAWN" or kind == "LOOT" or kind == "ATTACK" or kind == "AFK" or kind == "LOGOUT" or kind == "TEST" then
+        if kind == "SPAWN" or kind == "LOOT" or kind == "ATTACK" or kind == "AFK" or kind == "LOGOUT" or kind == "TEST"
+                or kind == "QUEUE" then
             -- urgent: ahead of the player sightings (each picture takes about a second)
             local at = 1
             while shotQueue[at] and (shotQueue[at].kind == "SPAWN" or shotQueue[at].kind == "ATTACK"
@@ -1820,7 +1833,15 @@ end
 
 -- How the Nearby list looks here: "show" (open world, or battlegrounds when allowed), "fade" (dungeons
 -- and raids) or "hide" (where the settings say so).
+-- in a battleground (or an arena): the battleground's own word first (as the enemy team list knows it), then the game's
+function ns.InPvPZone()
+    if ns.BG and ns.BG.Kind and ns.BG.Kind() ~= nil then return true end
+    if not IsInInstance then return false end
+    local inside, kind = IsInInstance()
+    return (inside and (kind == "pvp" or kind == "arena")) and true or false
+end
 function ns.NearbyZoneMode()
+    if ns.InPvPZone() then return db.nearbyNoBG == false and "show" or "hide" end
     if not IsInInstance then return "show" end
     local inside, kind = IsInInstance()
     if not inside then return "show" end
@@ -1828,6 +1849,14 @@ function ns.NearbyZoneMode()
     if kind == "raid" then return db.nearbyHideRaid and "hide" or "fade" end
     if kind == "party" or kind == "scenario" then return db.nearbyHideDungeon and "hide" or "fade" end
     return "fade"
+end
+
+-- Hidden in a battleground (or an arena), but its title bar kept (Settings > Enemies list: "…but keep its title
+-- bar"): the bar with its buttons (the planner, the journal …), no rows – the enemy team list hangs under it.
+function ns.NearbyBarOnly()
+    if not (db and db.nearby) or not ns.InPvPZone() then return false end
+    if db.nearbyNoBG ~= false then return db.nearbyBGBar == true end   -- (hidden there: its bar if kept)
+    return ns.BGE ~= nil and ns.BGE.ListHere ~= nil and ns.BGE.ListHere()   -- (shown there: the team list has the rows)
 end
 
 -- Where enemies are noted (their KOS and WANTED cards, stealth, your kills): the open world, battlegrounds and arenas.
@@ -6409,7 +6438,7 @@ end
 -- (Profiles saved before 2.30.4 held more: the rest is simply not read from them any more.)
 do   -- (its locals kept to it: WatchX.lua is near Lua's 200 locals)
 local PROFILE_KEYS = { "scanOn", "enemyPlayers", "friendlyPlayers", "attackAlert", "whisper", "instant", "afkWarn",
-    "notifyDeath", "sound", "miniQuiet", "hideIdle" }
+    "notifyDeath", "notifyQueue", "sound", "miniQuiet", "hideIdle" }
 local PROFILE_MAX_NAME = 16
 ns.PROFILE_KEYS = PROFILE_KEYS   -- (Profiles.lua: the alert profiles' own, kept out of the profiles of the settings)
 
@@ -7023,7 +7052,10 @@ local function OnSlash(input)
         Print("WatchX's CPU clock starts again from now, and it measures the garbage WatchX makes too. "
             .. "Play a while, best when it lags, then type /wx mem.")
     elseif cmd == "mem" or cmd == "memory" or cmd == "cpu" then
-        -- how much memory WatchX uses right now, and what it keeps between sessions
+        -- how much memory WatchX uses right now, and what it keeps between sessions – in the chat, and in a box to
+        -- copy (Ctrl+C) as it ends: all of it, without colours, to send on
+        local said, Print0 = {}, Print
+        local function Print(line) Print0(line); said[#said + 1] = ns.CopyPlain(line) end
         local Upd = (C_AddOns and C_AddOns.UpdateAddOnMemoryUsage) or UpdateAddOnMemoryUsage
         local Get = (C_AddOns and C_AddOns.GetAddOnMemoryUsage) or GetAddOnMemoryUsage
         if Upd then pcall(Upd) end
@@ -7091,6 +7123,8 @@ local function OnSlash(input)
             Print("|cffaaaaaaFor the game's own measure, type /console scriptProfile 1 and /reload. It costs a little itself, "
                 .. "so type /console scriptProfile 0 afterwards.|r")
         end
+        ns.ShowCopy(("WatchX %s · %s\n"):format(GetVersion(), date("%Y-%m-%d %H:%M")) .. table.concat(said, "\n"),
+            "All of it, marked – Ctrl+C (Cmd+C on a Mac) copies it to send on")
     elseif cmd == "auras" or cmd == "buffs!" then
         -- every buff on you: name, spell ID, stacks and time left (to find what the sleeping bag, a fire or food give)
         local n = 0
@@ -7267,6 +7301,8 @@ local function OnSlash(input)
         elseif ns.DispelTest then ns.Safe("dispels", ns.DispelTest) end
     elseif cmd == "shield" and ns.ShieldDemo then
         if rest == "why" then ns.ShieldWhy() else ns.ShieldDemo() end
+    elseif cmd == "mark" and rest == "check" and ns.TargetMark and ns.TargetMark.Why then
+        ns.Safe("target mark", ns.TargetMark.Why)
     elseif cmd == "range" and ns.RangeWhy then
         if rest == "demo" and ns.RangeDemo then ns.RangeDemo()
         elseif (rest == "attach" or rest == "free") and ns.SetRangeAttach then

@@ -67,6 +67,11 @@ ex('C_AddOnProfiler = nil; tick(1)')
 out = ev('mem()')
 check("By the game's own measure" not in out and "By its own clock, WatchX used" in out, "a game without it: WatchX's own clock only")
 
+# the report in a box to copy as well: all of it, without the game's colour codes, the version and time on top
+ex('SAID = {} SlashCmdList.WATCHX("cpu")')
+box = ev('WatchXChatCopy and WatchXChatCopy:IsShown() and WatchXChatCopy.text')
+check(isinstance(box, str) and box.startswith("WatchX ") and "of CPU in" in box and "|c" not in box and "|r" not in box,
+      "/wx cpu: the report in a box to copy, plain (%s)" % (str(box)[:120]))
 errs = errors(ev)
 check(not errs, "no Lua errors " + str(errs))
 print("FAILS:", len(fails))

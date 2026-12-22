@@ -82,6 +82,13 @@ W.TWITCH = {
     { "1f926", "NotLikeThis" }, { "1f44b", "HeyGuys", "peepoHey" }, { "1f631", "WutFace", "D:" }, { "1f3a3", "Jebaited" },
     { "1f431", "catJAM" }, { "1f972", "Copium" }, { "1f5ff", "GIGACHAD", "Chad" }, { "1f928", "WeirdChamp", "Weirdge" },
     { "1f643", "Clueless" }, { "1f440", "Stare" }, { "1f44d", "SeemsGood" },
+    -- the frog's family by their mood; one with none (pepe, peepo …): Twemoji's own frog
+    { "1f438", "pepe", "Pepe", "peepo", "Peepo", "widepeepo", "FeelsOkayMan" }, { "1f92a", "Pepega" },
+    { "1f62f", "PauseChamp", "PausersHype" }, { "1f57a", "peepoGroovie", "pepeJAM", "peepoDance", "pepeD" },
+    { "1f632", "PogO", "Pogey" }, { "1f633", "BOOBA" }, { "1f629", "TrollDespair" },
+    { "1f5d1", "BinCat" }, { "1f480", "Deadge" }, { "1f620", "Madge", "MadgeClap" },
+    { "1f44b", "worryWave", "peepoWave" }, { "1f602", "LOLW", "pepeLaugh" }, { "1f60e", "pepoEZ" },
+    { "1f630", "monkaH" }, { "1f928", "ehWTF" },
 }
 local TW = {}
 for _, e in ipairs(W.TWITCH) do
@@ -838,7 +845,7 @@ end
 -- – a round picture by each name (their class's, a Battle.net friend's blue, your guild's tabard) with a dot: green
 -- in WoW, blue on Battle.net, yellow away, red busy. On the right the talk, and a line to write in.
 local win, note, button, picker, noteLabel, buttonLabel
-local PAD, LIST_W, ROW_H = 12, 222, 40
+local PAD, LIST_W, ROW_H = 12, 222, 46
 local TABS_Y = -40                      -- under the title: the search (the tabs up on the title's row, beside it)
 local SEARCH_Y = TABS_Y                 -- the search over the list
 local LIST_Y = SEARCH_Y - 28            -- the list under that
@@ -884,6 +891,7 @@ local STAR_TEX = "Interface\\TargetingFrame\\UI-RaidTargetingIcon_1"
 local STAR = "|T" .. STAR_TEX .. ":12:12|t "
 local GAP = 8                           -- (between your guild's chat, fast on top, and the rest)
 W.ALPHAS = { { 1, "100%", "solid" }, { 0.9, "90%" }, { 0.8, "80%" }, { 0.7, "70%" }, { 0.6, "60%" }, { 0.5, "50%" }, { 0.4, "40%" } }
+W.READ_A = 0.92   -- (how see-through the boxes with words in them may go, at most)
 function W.Alpha() return math.max(0.2, math.min(1, tonumber(Opt("whispersAlpha", 1)) or 1)) end
 W.top = 0
 W.tab = "chats"
@@ -1191,9 +1199,16 @@ function W.TalkSig(k)
         tostring(W.rosterN or 0), tostring(fr), tostring(okG and Plain(gn) or 0), k == W.GUILD and MOTD() or "",
         W.newAt[k] and tostring(W.newAt[k].t) or "-" }, "\1")
 end
+-- the same one writing again soon after (3 min, the same day, nothing between): their name not again, only the words
+W.RUN = 180
+function W.SameRun(prev, l)
+    return type(prev) == "table" and type(l) == "table" and not prev.sys and not l.sys and (prev.me and true) == (l.me and true)
+        and prev.w == l.w and (tonumber(l.t) or 0) - (tonumber(prev.t) or 0) < W.RUN
+        and Date("%Y-%m-%d", prev.t) == Date("%Y-%m-%d", l.t)
+end
 local function Lines(f, lines, each, whoOf)
     if f.same then return end   -- (the same talk, nothing new: its lines as they are)
-    local lastDay
+    local lastDay, prev
     local today = Date("%Y-%m-%d", Now())
     for _, l in ipairs(lines) do
         local day = Date("%Y-%m-%d", l.t)
@@ -1203,11 +1218,15 @@ local function Lines(f, lines, each, whoOf)
             end
             lastDay = day
         end
-        if f.newL and l == f.newL then f.msg:AddMessage(AccentHex() .. "———  New  ———|r", 1, 1, 1) end
+        local fresh = f.newL and l == f.newL
+        if fresh then f.msg:AddMessage(AccentHex() .. "———  New  ———|r", 1, 1, 1) end
         local n = #f.copy + 1
         f.copy[n] = "[" .. Date("%H:%M", l.t) .. "] " .. ((whoOf and whoOf(l)) or "") .. W.Plain(l.m)
         local marked = W.mark == n   -- (the line in the copy box now: in the accent, an arrow by it)
-        each(l, "|Haddon:WatchX:copy:" .. n .. "|h" .. (marked and (AccentHex() .. "» ") or "|cff707070") .. Date("%H:%M", l.t) .. "|r|h  ")
+        local run = not fresh and W.SameRun(prev, l)   -- (theirs again: no name, its time quieter)
+        each(l, "|Haddon:WatchX:copy:" .. n .. "|h" .. (marked and (AccentHex() .. "» ") or (run and "|cff4a4a4a" or "|cff707070"))
+            .. Date("%H:%M", l.t) .. "|r|h  ", run)
+        prev = l
     end
 end
 local function Words(m) return W.Linkify(W.Pretty(m)) end
@@ -1231,7 +1250,7 @@ local function Settle(f)
 end
 -- a whisper's colours: theirs and yours (Battle.net's blue, else the game's pink)
 -- theirs in the whisper's colour, yours greyed toward it (the game gives both one colour: who said what, at a glance)
-local function Greyed(c) return { c[1] * 0.45 + 0.33, c[2] * 0.45 + 0.33, c[3] * 0.45 + 0.33 } end
+local function Greyed(c) return { c[1] * 0.18 + 0.64, c[2] * 0.18 + 0.64, c[3] * 0.18 + 0.66 } end   -- (a light grey, a hint of theirs)
 W.Greyed = Greyed
 function W.TalkColors(k)
     if W.IsBN(k) then return ChatColor("BN_WHISPER", { 0, 1, 0.96 }), Greyed(ChatColor("BN_WHISPER_INFORM", { 0, 1, 0.96 })) end
@@ -1306,13 +1325,13 @@ local function PaintTalk()
         local cls = g.cls or {}
         local full = W.FullNames()
         local by = full and W.Levels() or nil
-        Lines(f, g.lines, function(l, stamp)
+        Lines(f, g.lines, function(l, stamp, run)
             local col = ChatColor(l.c or "PARTY", { 0.67, 0.67, 1 })
             local m = not cls[l.w] and W.Guildmate(l.w)
             local lead = (tostring(l.c or ""):find("LEADER") and (AccentHex() .. "*|r") or "") .. (l.c == "RAID_WARNING" and "|cffff4040!|r " or "")
             local hex = Hex(Color(cls[l.w] or (m and m.class)))
             local who = l.me and MeTag(by) or (full and W.Tag(l.w, hex, by)) or Who(l.w, hex .. (W.Show(l.w):match("^(%S+)") or "?") .. "|r")
-            f.msg:AddMessage(stamp .. lead .. who .. ": " .. Words(l.m), col[1], col[2], col[3])
+            f.msg:AddMessage(stamp .. lead .. (run and "" or (who .. ": ")) .. Words(l.m), col[1], col[2], col[3])
         end, function(l) return (l.me and MeTag(by, true) or (full and W.Tag(l.w, "", by, true)) or (W.Show(l.w):match("^(%S+)") or "?")) .. ": " end)
         if #g.lines == 0 and not f.same then f.msg:AddMessage("|cff808080Nothing said in your group yet – what's said shows here.|r", 1, 1, 1) end
         Settle(f)
@@ -1331,11 +1350,11 @@ local function PaintTalk()
         if motd and not f.same then f.msg:AddMessage("|cff40ff40Message of the day:|r " .. Words(motd), 0.75, 0.75, 0.75) end
         local full = W.FullNames()
         local by = full and W.Levels() or nil
-        Lines(f, g.lines, function(l, stamp)
+        Lines(f, g.lines, function(l, stamp, run)
             local m = not cls[l.w] and W.Guildmate(l.w)
             local hex = Hex(Color(cls[l.w] or (m and m.class)))
             local who = l.me and MeTag(by) or (full and W.Tag(l.w, hex, by)) or Who(l.w, hex .. (W.Show(l.w):match("^(%S+)") or "?") .. "|r")
-            f.msg:AddMessage(stamp .. who .. ": " .. Words(l.m), col[1], col[2], col[3])
+            f.msg:AddMessage(stamp .. (run and "" or (who .. ": ")) .. Words(l.m), col[1], col[2], col[3])
         end, function(l) return (l.me and MeTag(by, true) or (full and W.Tag(l.w, "", by, true)) or (W.Show(l.w):match("^(%S+)") or "?")) .. ": " end)
         if #g.lines == 0 and not f.same then f.msg:AddMessage("|cff808080Nothing said in your guild yet – what's said shows here.|r", 1, 1, 1) end
         Settle(f)
@@ -1356,10 +1375,11 @@ local function PaintTalk()
     local to = c and c.to or k
     local full = W.FullNames()
     local by = full and W.Levels() or nil
-    Lines(f, c and c.lines or {}, function(l, stamp)
+    Lines(f, c and c.lines or {}, function(l, stamp, run)
         if l.sys then f.msg:AddMessage(stamp .. "|cffa0a0a0" .. l.m .. "|r", 1, 1, 1)
-        elseif l.me then f.msg:AddMessage(stamp .. MeTag(by) .. ": " .. Words(l.m), me[1], me[2], me[3])
-        else f.msg:AddMessage(stamp .. ((full and W.Tag(to, nameHex, by)) or Who(to, nameHex .. first .. "|r")) .. ": " .. Words(l.m), them[1], them[2], them[3]) end
+        elseif l.me then f.msg:AddMessage(stamp .. (run and "" or (MeTag(by) .. ": ")) .. Words(l.m), me[1], me[2], me[3])
+        else f.msg:AddMessage(stamp .. (run and "" or (((full and W.Tag(to, nameHex, by)) or Who(to, nameHex .. first .. "|r")) .. ": "))
+            .. Words(l.m), them[1], them[2], them[3]) end
     end, function(l) return l.sys and "" or ((l.me and MeTag(by, true) or (full and W.Tag(to, "", by, true)) or first) .. ": ") end)
     if not (c and #c.lines > 0) and not f.same then f.msg:AddMessage("|cff808080No whispers with " .. first .. " yet – write below.|r", 1, 1, 1) end
     Settle(f)
@@ -1421,6 +1441,12 @@ local function PaintList(entries)
         else
             local on = e.k == W.sel
             row.sel:SetShown(on); row.bar:SetShown(on)
+            -- the line under it: not under the last of your guild's and group's (theirs is the line over the rest), nor
+            -- under a picked one or over it (its own box is the edge)
+            local nextE = (i < fit) and ((i + 1 <= pins) and entries[i + 1] or entries[W.top + i + 1]) or nil
+            local sc = ns.C.btnEdge
+            row.sep:SetColorTexture(sc[1], sc[2], sc[3], 1)
+            row.sep:SetShown(i ~= pins and not on and not (nextE and nextE.k == W.sel) and nextE ~= nil)
             -- your guild's and your group's chat: their colour – a stripe on the left, the row tinted (not a whisper's)
             local room = e.kind == "guild" or e.kind == "group"
             local rc = ROOM_RGB[e.kind == "guild" and "guild" or GroupKind()] or ROOM_RGB.Party
@@ -1836,14 +1862,18 @@ MakeRow = function(f, i)
     row.bar:SetPoint("TOPLEFT", row, "TOPLEFT", 0, -9); row.bar:SetPoint("BOTTOMLEFT", row, "BOTTOMLEFT", 0, 9)
     row.bar:SetWidth(2)
     ns.RoundBox(row, 6, "HIGHLIGHT"):Fill(1, 1, 1, 0.05)
-    row.av = Avatar(row, 30)
+    -- a thin line under each: where one chat ends and the next begins, at a glance (from the picture to the edge)
+    row.sep = Tex(row, "BORDER", C.line[1], C.line[2], C.line[3], 1)
+    row.sep:SetPoint("BOTTOMLEFT", row, "BOTTOMLEFT", 9, 0); row.sep:SetPoint("BOTTOMRIGHT", row, "BOTTOMRIGHT", -8, 0)
+    row.sep:SetHeight(1)
+    row.av = Avatar(row, 32)
     row.av:SetPoint("LEFT", row, "LEFT", 9, 0)
     row.when = row:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-    row.when:SetPoint("TOPRIGHT", row, "TOPRIGHT", -8, -7)
+    row.when:SetPoint("TOPRIGHT", row, "TOPRIGHT", -8, -9)
     row.mark = row:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
     row.mark:SetPoint("RIGHT", row.when, "LEFT", -5, 0)
     row.name = row:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-    row.name:SetPoint("TOPLEFT", row.av, "TOPRIGHT", 9, 1)
+    row.name:SetPoint("TOPLEFT", row.av, "TOPRIGHT", 10, 0)
     row.name:SetPoint("RIGHT", row.mark, "LEFT", -4, 0)
     row.name:SetJustifyH("LEFT"); row.name:SetWordWrap(false)
     -- how many new: a pill in the accent on the right
@@ -1861,10 +1891,13 @@ MakeRow = function(f, i)
     ns.RoundBox(row.dot, 4, "ARTWORK"):Fill(A[1], A[2], A[3], 1)
     row.dot:Hide()
     row.prev = row:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-    row.prev:SetPoint("TOPLEFT", row.name, "BOTTOMLEFT", 0, -3)
+    row.prev:SetPoint("TOPLEFT", row.name, "BOTTOMLEFT", 0, -4)
     row.prev:SetPoint("RIGHT", row, "RIGHT", -30, 0)
     row.prev:SetJustifyH("LEFT"); row.prev:SetWordWrap(false)
     ns.Modernize(row)   -- (in the look now: a row made while the window shows isn't swapped till it shows again)
+    -- who it is first: the name larger and heavier than the line under it, the time small and quiet
+    ns.Font(row.name, "semibold", 14); row.name.wxFont = true
+    ns.Font(row.when, "regular", 11); row.when.wxFont = true
     row.badge.text:SetTextColor(C.win[1], C.win[2], C.win[3], 1)
     row:SetScript("OnClick", function(self, which)
         if not self.k then return end
@@ -1910,7 +1943,8 @@ function W.ApplyAlpha()
     local c = f.bgRGB
     if f.bg then f.bg:SetColorTexture(c[1], c[2], c[3], a)
     elseif f.SetBackdropColor then f:SetBackdropColor(c[1], c[2], c[3], a) end
-    for _, p in ipairs(f.panels) do local pc = p[3] p[1]:Fill(pc[1], pc[2], pc[3], p[2] * a) end   -- { box, alpha, colour }
+    -- (the list's, the talk's and the line's boxes: never so see-through that the game's own text shows through words)
+    for _, p in ipairs(f.panels) do local pc = p[3] p[1]:Fill(pc[1], pc[2], pc[3], math.max(W.READ_A, p[2] * a)) end   -- { box, alpha, colour }
     f.alpha = a
 end
 -- the talk's words (and the line you write in): the game's chat font at its size – or a font and size you pick
@@ -2108,6 +2142,10 @@ local function Build()
     left:SetPoint("TOPLEFT", f, "TOPLEFT", PAD, LIST_Y)
     left:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", PAD, BOTTOM)
     left:SetWidth(LIST_W)
+    -- its own box under the rows: the chats stay readable with the window see-through (Settings > Chat)
+    local listBox = ns.RoundBox(left, 8, "BACKGROUND", -8)
+    listBox:Fill(C.win[1], C.win[2], C.win[3], 1)
+    f.panels[#f.panels + 1] = { listBox, 1, C.win }
     left:EnableMouseWheel(true)
     left:SetScript("OnMouseWheel", function(_, d) W.top = math.max(0, W.top - d * 2); PaintList(W.Entries()) end)
     local line = Tex(f, "BORDER", C.line[1], C.line[2], C.line[3], 1)   -- (the list and the talk apart)
@@ -2631,10 +2669,14 @@ function W.QuickPaint()
     for i = math.max(1, #lines - W.QUICK_LINES + 1), #lines do
         local l = lines[i]
         local stamp = "|cff707070" .. W.When(l.t, now) .. "|r  "
-        if l == W.newAt[k] then q.msg:AddMessage(AccentHex() .. "———  New  ———|r", 1, 1, 1) end
+        local fresh = l == W.newAt[k]
+        if fresh then q.msg:AddMessage(AccentHex() .. "———  New  ———|r", 1, 1, 1) end
+        local run = not fresh and i > math.max(1, #lines - W.QUICK_LINES + 1) and W.SameRun(lines[i - 1], l)
+        if run then stamp = "|cff4a4a4a" .. W.When(l.t, now) .. "|r  " end
         if l.sys then q.msg:AddMessage(stamp .. "|cffa0a0a0" .. l.m .. "|r", 1, 1, 1)
-        elseif l.me then q.msg:AddMessage(stamp .. MeTag(by) .. ": " .. Words(l.m), me[1], me[2], me[3])
-        else q.msg:AddMessage(stamp .. ((full and W.Tag(to, nameHex, by)) or Who(to, nameHex .. first .. "|r")) .. ": " .. Words(l.m), them[1], them[2], them[3]) end
+        elseif l.me then q.msg:AddMessage(stamp .. (run and "" or (MeTag(by) .. ": ")) .. Words(l.m), me[1], me[2], me[3])
+        else q.msg:AddMessage(stamp .. (run and "" or (((full and W.Tag(to, nameHex, by)) or Who(to, nameHex .. first .. "|r")) .. ": "))
+            .. Words(l.m), them[1], them[2], them[3]) end
     end
     if #lines == 0 then q.msg:AddMessage("|cff808080No whispers with " .. first .. " yet.|r", 1, 1, 1) end
     if q.msg.ScrollToBottom then q.msg:ScrollToBottom() end

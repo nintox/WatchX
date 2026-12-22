@@ -59,6 +59,14 @@ check(ev('WatchXWSGCalls.head.mine:GetText()') == "Horde base" and ev('WatchXWSG
 wm = ev('''(function() local t = {} for _, b in ipairs(NS.BG.buttons) do if b:GetParent() == WatchXWSGCalls then t[#t + 1] = tostring(b:GetAttribute("macrotext1")) end end return table.concat(t, "|") end)()''')
 check("/i EFC in Horde flag room" in wm and "/i EFC on Alliance roof" in wm and "/i EFC midfield" in wm,
       "where the enemy flag carrier is, on each side, and midfield")
+check("/i TACTIC: RUSH AND CONTROL MIDDLE - KILL HEALERS FIRST - WATCH FOR PINGS WHERE THE FC IS" in wm, "a Tactic button: the plan to the team (%s)" % wm[-120:])
+# your own words for it (Settings > Battlegrounds): one line – no new line (that'd be a second command), no codes
+ex('NS.BG.SetTactic("Def 3, rest go O\\n/dance |cffff0000now|r")')
+tm = ev('''(function() for _, b in ipairs(NS.BG.buttons) do if b.wxTactic then return tostring(b:GetAttribute("macrotext1")) end end end)()''')
+check(tm.startswith("/i Def 3, rest go O") and "\n" not in tm and "|c" not in tm, "…your own words, one line, no codes (%r)" % tm)
+ex('NS.BG.SetTactic("")')
+check(ev('NS.db.bgWsgTactic') is None and "RUSH AND CONTROL" in ev('''(function() for _, b in ipairs(NS.BG.buttons) do if b.wxTactic then return tostring(b:GetAttribute("macrotext1")) end end end)()'''),
+      "…emptied (or Default): WatchX's words again")
 check("Cap now!" not in wm and "Pick up the flag!" not in wm and "EFC is low" not in wm,
       "…no pick up, cap now or EFC low row under them any more")
 # the look: the enemy team list's rows – flat, each side's spots tinted in its colour, no rounded button
@@ -66,7 +74,7 @@ check(ev('''(function() for _, b in ipairs(NS.BG.buttons) do if b:GetParent() ==
       "the call-outs: flat rows, as the enemy team list")
 hr, hg, hb = ev('WatchXWSGCalls.cols.mine[1].wxBg:GetVertexColor()')[:3]
 check(hr > hb, "…your base's spots tinted in your colour (Horde red: %.2f, %.2f, %.2f)" % (hr, hg, hb))
-check(ev('WatchXWSGCalls:GetHeight()') < 190, "…the box no taller than the rows (%s)" % ev('WatchXWSGCalls:GetHeight()'))
+check(ev('WatchXWSGCalls:GetHeight()') < 212, "…the box no taller than the rows (a row more: Tactic) (%s)" % ev('WatchXWSGCalls:GetHeight()'))
 # the flags: nobody carries one
 ex('NS.BG.OnMessage("Let the battle for Warsong Gulch begin!"); tick(0.3)')
 r1 = ev('WatchXWSGFlags.rows[1].name:GetText()'); r2 = ev('WatchXWSGFlags.rows[2].name:GetText()')

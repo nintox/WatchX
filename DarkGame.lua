@@ -15,9 +15,10 @@ local SHADE = { 0.36, 0.36, 0.375 }          -- the grey: the art's own light an
 local BUDGET, DEPTH, AGAIN, BIG = 1.0, 14, 0.5, 200
 -- (once: as you log in or /reload – the game's frames are new then – all in one go while the loading screen is still
 -- up – the game says you're in the world before it takes it away – so the screen is dark as it shows, the work hidden
--- behind it; after: 6 ms a frame for a few seconds for what the game builds late. A loading screen after that – an
+-- behind it; as it goes: 3 ms a frame for a few seconds, only the parts with more in them than at the first go (the
+-- rest is dark already); 3 s on all once more, slowly (1 ms a frame), for what the game built late deep inside. A loading screen after that – an
 -- instance, a portal – keeps the frames as they were, dark already: nothing is done then)
-local RUSH, RUSH_S = 6.0, 4
+local RUSH, RUSH_S = 3.0, 4
 local weak = { __mode = "k" }
 local tinted = setmetatable({}, weak)        -- picture -> was it greyed by the game (to put it back)
 local named = setmetatable({}, weak)         -- picture -> why its name keeps its colour, or false
@@ -146,12 +147,18 @@ local function OwnName(t, parent)
     local s = ((type(key) == "string" and key or "") .. " " .. (type(name) == "string" and name or "")):lower()
     return s ~= " " and s or nil
 end
+-- the raid panel's own art (GM-…): its whole panel with its gold edge in one picture, its tabs (the one picked too),
+-- the edges round the marker buttons – always its frame, whatever else their names say (its icons and marks keep theirs)
+local ALWAYS = { "^gm%-bg", "^gm%-tab%-", "^gm%-button%-" }
+D.ALWAYS = ALWAYS
 local atlasKind = {}
 local function AtlasKind(atlas)
     local k = atlasKind[atlas]
     if k then return k end
     local a = atlas:lower():gsub("^[_!]+", "")
-    if Listed(a, FAMILY) then
+    if Listed(a, ALWAYS) then
+        k = "frame"
+    elseif Listed(a, FAMILY) then
         k = Listed(a, NEVER) or "frame"
     else
         k = Listed(a, ATLAS_KEEP) or "art"
@@ -698,7 +705,9 @@ end
 -- every root, and the windows open now – the last queued is gone through first: the windows, then the roots from
 -- the top of the list (your action bars first, chat last). With the list: all of it from there, at once – only a
 -- root it hasn't got at all is searched.
-function D.All()
+-- again: a look once more after the first (the loading screen gone, a moment later) – only a part with more frames
+-- in it than it had then is gone through again; a window open then (its own showing hook does it as it opens)
+function D.All(again)
     if not D.On() then return end
     local L = D.List()
     for _, path in ipairs(WINDOWS) do
@@ -706,15 +715,17 @@ function D.All()
         if f then
             local name = path:match("^[^%.]+")
             Hook(f, name)
-            if f.IsShown and f:IsShown() and not (L and L[name] ~= nil) then D.Queue(f, true) end
+            if not again and f.IsShown and f:IsShown() and not (L and L[name] ~= nil) then D.Queue(f, true) end
         end
     end
     for i = #ROOTS, 1, -1 do
         local f = Resolve(ROOTS[i])
         if f then
             local ok, c = pcall(Kids, f)
-            kids[f] = ok and c or nil
-            if not (L and L[ROOTS[i]:match("^[^%.]+")] ~= nil) then D.Queue(f, true) end
+            c = ok and c or nil
+            local grew = c == nil or kids[f] == nil or c ~= kids[f]
+            kids[f] = c
+            if (not again or grew) and not (L and L[ROOTS[i]:match("^[^%.]+")] ~= nil) then D.Queue(f, true) end
         end
     end
     if L then D.ApplyList() end
@@ -799,7 +810,8 @@ ev:SetScript("OnEvent", function(_, event, a1, a2)
         if db() and db().darkRecording then D.recording = true end
         D.rushTo = GetTime() + RUSH_S
         ns.Safe("dark game", function() D.All(); D.Work(true) end)
-        if C_Timer and C_Timer.After then C_Timer.After(3, function() ns.Safe("dark game", D.All) end) end
+        -- (a full look once more 3 s on, for what the game built late deep inside – slowly: 1 ms a frame, not felt)
+        if C_Timer and C_Timer.After then C_Timer.After(3, function() D.rushTo = nil; ns.Safe("dark game", D.All) end) end
         return
     end
     if not D.On() then return end
@@ -812,7 +824,7 @@ ev:SetScript("OnEvent", function(_, event, a1, a2)
         if not D.fresh then return end
         D.fresh = false
         D.rushTo = GetTime() + RUSH_S
-        ns.Safe("dark game", D.All)
+        ns.Safe("dark game", D.All, true)
     elseif event == "ADDON_LOADED" then   -- (a window of the game's that loads late: hooked now – from the list at once)
         if type(a1) == "string" and a1:find("^Blizzard_") then
             for _, path in ipairs(WINDOWS) do Hook(Resolve(path), path:match("^[^%.]+")) end
@@ -1063,9 +1075,40 @@ function D.Map()
     say(("Recorded %d pictures of the minimap. Type /reload to save them."):format(#out))
 end
 
--- /wx dark: on / off · /wx dark on|off · /wx dark here · /wx dark record · /wx dark plate · /wx dark map
+-- /wx dark frame: every picture of the window under the mouse (the whole of it, from its top frame), or of one by its
+-- name (/wx dark frame CompactRaidFrameManager), written down – to see what keeps a part of it gold
+function D.Frame(name)
+    local say = ns.Print or print
+    if not db() then return end
+    local f
+    if name and name ~= "" then
+        f = rawget(_G, name)
+    else
+        local foci = GetMouseFoci and GetMouseFoci()
+        f = (type(foci) == "table" and foci[1]) or (GetMouseFocus and GetMouseFocus())
+        for _ = 1, 30 do   -- (up to the frame just under UIParent: the window, all of it)
+            local p = type(f) == "table" and f.GetParent and f:GetParent()
+            if type(p) ~= "table" or p == UIParent or p == WorldFrame then break end
+            f = p
+        end
+    end
+    if type(f) ~= "table" or f == WorldFrame or f == UIParent or not f.GetRegions then
+        say("Type /wx dark frame, hold the mouse over the window and press Enter – or /wx dark frame <its name>.")
+        return
+    end
+    local n = f.GetName and f:GetName()
+    n = (type(n) == "string" and not Secret(n)) and n or "frame"
+    local out = { "frame " .. n .. (D.On() and "" or " · the whole game dark is off") }
+    DumpWalk(out, f, n, 0, 600)
+    db().darkFrame = out
+    say(("Recorded %d pictures of %s. Type /reload to save them."):format(#out - 1, n))
+end
+
+-- /wx dark: on / off · /wx dark on|off · /wx dark here · /wx dark record · /wx dark plate · /wx dark map · /wx dark frame
 function D.Command(rest)
-    rest = (rest or ""):lower()
+    local raw = rest or ""
+    rest = raw:lower()
+    if rest == "frame" or rest:find("^frame ") then D.Frame((raw:match("^%S+%s+(%S+)"))) return end
     if rest == "here" or rest == "why" then D.Here() return end
     if rest == "record" then D.Record() return end
     if rest == "plate" then D.Plate() return end

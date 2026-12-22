@@ -473,6 +473,8 @@ end
 -- big on it; theirs in a dark strip under it) or Classic (WatchX's frame round two lines); the frame (gold like
 -- WatchX's others, thin, none – Classic's) and how dark the background is
 function ns.RangeBlock() return db().rangeLook ~= "classic" end
+-- Yards only (rangeLook "words"): no block, no word – the yards alone, big, in your reach's colour, lighter
+function ns.RangeWords() return db().rangeLook == "words" end
 local function FrameStyle()
     local f = db().rangeFrame
     return (f == "thin" or f == "none") and f or "gold"
@@ -550,6 +552,9 @@ end
 ns.RANGE_BLOCK = { ["Melee"] = { "MELEE RANGE", 0.13, 0.40, 0.85 }, ["In range"] = { "IN RANGE", 0.09, 0.58, 0.15 },
     ["Dead zone"] = { "DEAD ZONE", 0.74, 0.09, 0.09 }, ["Out of range"] = { "OUT OF RANGE", 0.30, 0.30, 0.30 },
     ["Distance"] = { "DISTANCE", 0.30, 0.30, 0.30 } }
+-- the Words look's colours: the block's, lighter (dark green on grass, red on a dark cave: still read)
+ns.RANGE_WORDS = { ["Melee"] = { 0.40, 0.65, 1 }, ["In range"] = { 0.35, 0.95, 0.40 }, ["Dead zone"] = { 1, 0.32, 0.30 },
+    ["Out of range"] = { 0.72, 0.72, 0.72 }, ["Distance"] = { 0.72, 0.72, 0.72 } }
 -- a text no wider than its room: its size made smaller till it fits (on the target frame the box is as wide as
 -- its name bar – "IN RANGE  28–30 yd" ran out over its sides)
 local function FitText(fs, base, room)
@@ -563,12 +568,13 @@ ns.RangeFitText = FitText   -- (tests)
 local function Paint(you)
     if not fr then Build() end
     local block = ns.RangeBlock()
-    local key = (block and "b|" or "") .. tostring(you)
+    local words = block and ns.RangeWords()
+    local key = (block and "b|" or "") .. (words and "w|" or "") .. tostring(you)
     if shown == key then return end
     shown = key
     fr.you:SetText(you or (GREY .. "–|r"))   -- (Block: kept, hidden – the same words)
     fr.you:SetShown(not block)
-    fr.fill:SetShown(block); fr.big:SetShown(block)
+    fr.fill:SetShown(block and not words); fr.big:SetShown(block)
     if not block then
         local w = fr.you:GetStringWidth() or 0
         if fr.attached then fr:SetHeight(24)   -- (on the target frame: as wide as its name bar)
@@ -578,7 +584,14 @@ local function Paint(you)
     local _, word, yards = ns.RangeParts(you)
     local b = ns.RANGE_BLOCK[word or ""] or { (word or "–"):upper(), 0.30, 0.30, 0.30 }
     fr.fill:SetColorTexture(b[2], b[3], b[4], 1)
-    fr.big:SetText(b[1] .. ((yards and yards ~= "") and ("  |cffe6e6e6" .. yards .. "|r") or ""))
+    local yd = (yards and yards ~= "") and ("  |cffe6e6e6" .. yards .. "|r") or ""
+    if words then   -- (no block: only the yards, in your reach's colour – the colour says it; no yards: the word)
+        local t = ns.RANGE_WORDS[word or ""] or { 0.75, 0.75, 0.75 }
+        local hex = ("|cff%02x%02x%02x"):format(math.floor(t[1] * 255), math.floor(t[2] * 255), math.floor(t[3] * 255))
+        fr.big:SetText(hex .. ((yards and yards ~= "") and yards or b[1]) .. "|r")
+    else
+        fr.big:SetText(b[1] .. yd)
+    end
     -- on the target frame: its width is the name bar's – the words made smaller to fit; else the box fits them
     local room = fr.attached and math.max(20, (fr:GetWidth() or 200) - 14) or nil
     FitText(fr.big, 15, room)
@@ -774,10 +787,11 @@ function ns.BuildRangeSettings()
         function(v) if ns.ActionRange then ns.ActionRange.Set(v) else db().rangeButtons = v end end)
     heading("LOOK")
     do   -- Block or Classic
-        local b = drop("Style", "Block turns blue, green, red or grey by range")
+        local b = drop("Style", "Block turns blue, green, red or grey by range; Yards only shows just the yards in that colour")
         ns.PickButton(b, "Style", { { "block", "Block", "A coloured block with the yards on it" },
+                { "words", "Yards only", "Only the yards, in the range's colour, no block behind them" },
                 { "classic", "Classic", "Coloured words in a frame" } },
-            function() return ns.RangeBlock() and "block" or "classic" end,
+            function() return ns.RangeWords() and "words" or ns.RangeBlock() and "block" or "classic" end,
             function(v) db().rangeLook = v ~= "block" and v or nil; changed() end)
         page.look = b
     end

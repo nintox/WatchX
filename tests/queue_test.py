@@ -43,7 +43,10 @@ ex('QUEUE[1] = { status = "queued", name = "Arathi Basin" }'); pop()
 check(not shown() and not ticking(), "waiting in the queue: nothing yet")
 
 # it pops: 1:25 to enter, right under the game's invite, white, its line full
+ex('PHONED = {}; NS.Phone = function(kind, subject, text) PHONED[#PHONED + 1] = { kind, subject, text } end')
 ex('QUEUE[1] = { status = "confirm", name = "Arathi Basin", ends = GetTime() + 85.5 }; POP(1, 1)'); pop()
+check(ev('#PHONED') == 1 and ev('PHONED[1][1]') == "QUEUE" and ev('PHONED[1][2]') == "Arathi Basin" and re.match(r"1:2[45] left to enter – by .+\.$", ev('PHONED[1][3]')),
+      "the queue pops: your phone told, the battleground and the seconds to enter (%s)" % (ev('PHONED[1] and PHONED[1][3]'),))
 check(shown() and ticking(), "the queue pops: the bar, its ticker")
 check(text() in ("Enter in 1:25", "Enter in 1:24") and right() == "Arathi Basin", "…how long to enter, the battleground (%s | %s)" % (text(), right()))
 check(anchor() == "TOP StaticPopup1 BOTTOM", "…right under the game's invite (%s)" % anchor())
@@ -52,6 +55,7 @@ ex('tick(1.4, 0.2)')
 check(text() in ("Enter in 1:24", "Enter in 1:23"), "…runs down between the game's whole seconds (%s)" % text())
 # 30 seconds left: gold, the line about a third; 10: red
 ex('tick(54, 0.5)')
+check(ev('#PHONED') == 1, "…once a pop, not again as it runs down")
 check(text() in ("Enter in 0:30", "Enter in 0:29", "Enter in 0:31") and colour() == "ffd100", "30 seconds left: gold (%s, %s)" % (text(), colour()))
 check(0.3 < part() < 0.4, "…its line a third left (%.2f)" % part())
 ex('tick(20, 0.5)')
@@ -133,6 +137,11 @@ toc = open(ROOT + "WatchX.toc", encoding="utf-8").read()
 check("BG.lua\nQueue.lua\n" in toc and tuple(int(x) for x in re.search(r"## Version: (\S+)", toc).group(1).split(".")) >= (2, 52, 15), "in the TOC, 2.52.15 or later")
 check("**Invite timer**" in open(ROOT + "README.md", encoding="utf-8").read(), "a README line")
 check('"queue"' in open(ROOT + "WatchX.lua", encoding="utf-8").read(), "/wx queue")
+
+wx = open(ROOT + "WatchX.lua", encoding="utf-8").read()
+check('QUEUE = "Q"' in wx and 'kind == "QUEUE" and db.notifyQueue == false' in wx, "its own kind for the phone (Q), off with its switch")
+check("QUEUE)" in open(ROOT + "bridge/watchx_bridge.sh", encoding="utf-8").read() and "Q: 'QUEUE'" in open(ROOT + "bridge/watchx_decode.js", encoding="utf-8").read()
+      and "'Q' = 'QUEUE'" in open(ROOT + "bridge/watchx_bridge.ps1", encoding="utf-8").read(), "the bridge knows it (Mac and Windows)")
 
 errs = errors(ev)
 check(len(errs) == 0, "no Lua errors " + (str(errs[0])[:400] if errs else ""))

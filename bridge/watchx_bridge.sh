@@ -154,6 +154,7 @@ notify() {  # <kind> <subject> <text> [image]
         FRIEND)  title="$subject nearby";   prio=3; tags="wave" ;;
         ATTACK)  title="You're being attacked!"; prio=5; tags="warning,crossed_swords" ;;
         DEATH)   title="$subject died";     prio=3; tags="skull" ;;
+        QUEUE)   title="$subject is ready!"; prio=5; tags="crossed_swords,hourglass" ;;
         AFK)     title="AFK logout soon – move!"; prio=5; tags="warning,hourglass" ;;
         LOGOUT)  title="Logging out now!";   prio=5; tags="warning" ;;
         OFFLINE) title="$subject";           prio=5; tags="electric_plug" ;;
@@ -166,7 +167,7 @@ notify() {  # <kind> <subject> <text> [image]
         return
     fi
     local mention=""
-    case "$kind" in SPAWN|LOOT|ENEMY|PLAYER|ATTACK|AFK|LOGOUT|OFFLINE) mention="$DISCORD_MENTION " ;; esac
+    case "$kind" in SPAWN|LOOT|ENEMY|PLAYER|ATTACK|AFK|LOGOUT|OFFLINE|QUEUE) mention="$DISCORD_MENTION " ;; esac
 
     local cfg
     if [ -n "$NTFY_URL" ]; then

@@ -102,6 +102,8 @@ local PAGES = {
                 if v then TM.Set("tmFrame", true); TM.Set("tmArrows", true)
                 else for _, m in ipairs(TM.MARKS) do TM.Set(m[1], false) end end
             end, nil, "Target mark"),
+        Tick("No level on players at 60", "The game's level box beside a 60's health bar, hidden", function() return ns.TargetMark and ns.TargetMark.HideMaxOn() end,
+            function(v) if ns.TargetMark then ns.TargetMark.SetHideMax(v) end end, nil, "Target mark"),
         Tick("A sound when they get a big buff", "Divine Shield or Ice Block near you in a battleground", function() return db().plateBuffSound ~= false end,
             function(v) db().plateBuffSound = v; if ns.PlateBox then ns.PlateBox.Changed() end end, nil, "Nameplates"),
         Tick("Tell my guild what I spot", "A line in guild chat with who and where, not in battlegrounds", function() return db().shareGuild == true end,
@@ -384,7 +386,9 @@ local PAGES = {
         Tick("Attacked while idle or AFK", "A phone alert", function() return db().attackAlert == true end,
             function(v) db().attackAlert = v end),
         Tick("AFK logout warning", "A phone alert 5 minutes before the game logs you out", function() return db().afkWarn == true end,
-            function(v) db().afkWarn = v end) } },
+            function(v) db().afkWarn = v end),
+        Tick("Your queue pops", "A phone alert with the time left to enter the battleground", function() return db().notifyQueue ~= false end,
+            function(v) db().notifyQueue = v end) } },
     { title = "Invites, summons and res",
       text = "WatchX can take a group invite from your friends and guild for you, and invite a friend or guildmate who whispers inv. Summons and resurrection can go without a click too. Each one is off until you tick it.",
       how = { "|cffffd100Settings > Auto accept|r has your own word in place of inv",

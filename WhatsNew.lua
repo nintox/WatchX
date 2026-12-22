@@ -9,6 +9,22 @@ local CloseX, FlatButton, IC_PATH, TH, Window = K.CloseX, K.Button, K.IC_PATH, K
 local db = function() return ns.db end
 
 local NEWS = {   -- newest first
+    { v = "2.52.31", items = {
+        { "Your queue pops on your phone", "When your battleground queue pops, your phone gets an alert through ntfy or Discord with how long you have left to enter. Run the bridge's Install again to get it. Switch it off in Settings > Alerts & scan.",
+          "Interface\\Icons\\INV_BannerPVP_02", function() if ns.OpenWindow then ns.OpenWindow("alerts") end end },
+        { "A Tactic button in Warsong Gulch", "Under the call-outs a Tactic button tells your team the plan: rush and control the middle, kill healers first, watch for pings where the flag carrier is. Write your own words in Settings > Battlegrounds.",
+          "Interface\\Icons\\INV_BannerPVP_02", function() if ns.OpenWindow then ns.OpenWindow("bg") end end },
+        { "The enemy team under the Enemies bar", "In battlegrounds the Enemies list keeps only its title bar, with the planner, the journal and your other buttons, and the enemy team list hangs right under it, as wide and with the same background. No more two lists of the same players.",
+          "Interface\\Icons\\Ability_Stealth", function() if ns.OpenWindow then ns.OpenWindow("enemies") end end },
+        { "Range: only the yards", "Pick Yards only in Settings > Range to show just the yards in the range's colour, with no block behind them.",
+          "Interface\\Icons\\Ability_Hunter_SniperShot", function() if ns.OpenWindow then ns.OpenWindow("range") end end },
+        { "Fixes", "The target frame is now the game's own line round the health bar, in your colour, so it fits the bar's round ends. The arrows sit closer, and the level box is hidden on players at 60 (Settings > Target mark). "
+            .. "The chat list on the left is easier to read, and more Twitch emotes show as pictures. "
+            .. "With the whole game dark, the raid panel's gold edge, tabs and marker buttons turn dark too. /wx dark frame writes down a window's pictures if something still stays gold. "
+            .. "Logging in and /reload are much lighter: the settings are built the first time you open them, and the dark look does less after the loading screen. /wx cpu now opens its report in a box to copy. "
+            .. "A healer's tooltip in the enemy team list could say Healer (nil). "
+            .. "On a Mac the bridge's Install could fail with Input/output error when the bridge was already running." },
+    } },
     { v = "2.52.30", items = {
         { "Fixes", "Chat is easier to read. Your own lines are now greyer than theirs, so you see at once who said what. A long line's next rows are indented, so you see where it ends, and lines have a little more space between them. A New line shows where the lines you hadn't read begin. It goes when you write back or leave the talk. The quick reply's line no longer turns fully the whisper's colour as it opens. /wx cards now also says how many enemy buffs and debuffs the game hid from WatchX, so we can see what the enemy cooldowns still miss." },
     } },

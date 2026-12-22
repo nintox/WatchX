@@ -35,6 +35,9 @@ Type `/wx` to open it.
   healers give, like Riptide, and
   the game draws their big defensives and other buffs it counts as important itself, as it hides them from addons
   there. A sound plays when an enemy near you gets one of the buffs you follow, there too (`/wx plates check`).
+- **Your target marked**. When you tab to an enemy, its nameplate stands out: a frame round its health bar in your
+  colour, arrows, a glow, a mark over the name, the others faded or yours bigger. The level box is hidden on players
+  at 60, where it says nothing.
 - **Enemy cooldowns**. A bar of what they've used, like Ice Block, Blind or Kick, until it's back.
   You pick which ones, their time with talents and how long they stay.
 - **Player cards**. Everything WatchX knows about a player.
@@ -49,8 +52,8 @@ Type `/wx` to open it.
 - **Cast bar**. With latency and ticks on channels, in many styles.
 - **Swing and wand timer**. Your next swing, wand shot or Auto Shot.
 - **Shield**. How much your Ice Barrier or ward still soaks up.
-- **Range to your target**. One block in a colour with the yards on it. Your action buttons turn red when a spell
-  can't reach.
+- **Range to your target**. One block in a colour with the yards on it, or only the yards in that colour. Your action
+  buttons turn red when a spell can't reach.
 - **Class procs**. Overpower, Clearcasting, Fingers of Frost and your own picks, as icons or as the game's proc art.
 - **Cooldown and trinket ready**. The icon mid-screen when it's back.
 - **Buffs from others**. Blessing of Protection, Innervate, Power Infusion and the like, with who it's from and a sound.
@@ -77,7 +80,7 @@ Type `/wx` to open it.
 - **Battleground call-outs**. In Arathi Basin a row for each base with 1, 2-3, BIG and SAFE in the colour of how bad it
   is, each base shown by its icon from the map in the colour of who holds it. In Darkspear Islands the same for its
   four bases, and a row for the flag in the middle. In Warsong Gulch, where the enemy flag carrier is, each base's
-  spots in its colour. All three share one bar on screen in the enemy team list's look, each battleground's buttons
+  spots in its colour, and a Tactic button with the plan for your team, in your own words if you like. All three share one bar on screen in the enemy team list's look, each battleground's buttons
   in it. One click tells
   your team in battleground chat, with one of the game's pings: a warning on you with an INC, the flag carrier with a
   flag call.
@@ -125,6 +128,7 @@ Type `/wx` to open it.
 - **Phone alerts**. Within a second, with a screenshot, to ntfy or Discord. For an enemy player, a rare, or an attack
   while you're AFK.
 - **AFK logout warning**. Five minutes before the game logs you out.
+- **Your queue pops**. A phone alert with the time you have left to enter the battleground.
 - **Rare scan**. 428 rares to pick from and names of your own, with a target button, respawn timers and spots on the
   map.
 - **Alert profiles**. Camping, Leveling, PvP and your own.

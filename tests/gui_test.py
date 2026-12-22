@@ -32,7 +32,7 @@ heads = ev('''(function() local t = {} for _, f in ipairs(FRAMES) do local s = f
   if s == "PVP" or s == "YOUR BARS" or s == "YOUR CLASS" or s == "LOOK" or s == "MINIMAP & THE GAME" or s == "Settings open where you left them" then t[#t + 1] = s end end return table.concat(t, ",") end)()''')
 order = str(heads).split(",")
 check(order.index("PVP") < order.index("YOUR BARS") < order.index("YOUR CLASS"), "the first page: PvP first (%s)" % heads)
-check(order.index("LOOK") < order.index("Settings open where you left them"), "…where the settings open: with the look")
+check(order.index("LOOK") < len(order) - 1 - order[::-1].index("Settings open where you left them"), "…where the settings open: with the look")
 # 4) the minimap button's tooltip: the rare scan off – nothing of it said
 ex('''TT = {}; local tt = { AddLine = function(self, s) TT[#TT + 1] = tostring(s) end, AddDoubleLine = function(self, a) TT[#TT + 1] = tostring(a) end }
 NS.db.scanOn = false

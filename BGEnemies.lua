@@ -43,6 +43,12 @@ E.SAMPLE = {
 
 E.list, E.byKey, E.byFirst, E.rows = {}, {}, {}, {}
 function E.On() return db() and db().bgEnemies ~= false end
+-- the team list shows here (on, in a battleground, and not Alterac Valley's grid instead): the Enemies list's rows
+-- would be the same players twice, so that list keeps only its title bar (WatchX.lua: ns.NearbyBarOnly)
+function E.ListHere()
+    if not (E.On() and E.InBG()) then return false end
+    return not E.Big() or E.BigList()
+end
 function E.ColorsOn() return db() and db().bgScoreColors ~= false end
 function E.InBG() return ns.BG and ns.BG.Kind and ns.BG.Kind() ~= nil or false end
 -- Alterac Valley, or any battleground of 40 a side: too many for the list (asked for), so it isn't there – unless
@@ -56,7 +62,13 @@ function E.Big()
     id, most = tonumber(Plain(id)), tonumber(Plain(most))
     return (id and E.BIG_IDS[id]) or Plain(name) == "Alterac Valley" or (most ~= nil and most >= 40) or false
 end
-function E.Alpha() if E.fr and ns.PanelAlpha then ns.PanelAlpha(E.fr, ns.BGAlpha and ns.BGAlpha() or 1) end end
+-- its background: as the battleground bars' – under a bar, as that bar's (the Enemies list's), one piece with it
+function E.Alpha()
+    if not (E.fr and ns.PanelAlpha) then return end
+    local a = ns.BGAlpha and ns.BGAlpha() or 1
+    if E.fr.onBar and ns.NearbyAlpha then a = ns.NearbyAlpha() end
+    ns.PanelAlpha(E.fr, a)
+end
 
 -- ---------------------------------------------------------------- who's on the other team
 function E.Reset()
@@ -293,7 +305,9 @@ local function RowTip(self)
     if e.class then GameTooltip:AddLine(K.ClassName(e.class), 1, 1, 1) end
     if e.rank then GameTooltip:AddLine(E.RankName(e.rank), 1, 0.82, 0) end
     local role, how = ns.Role and ns.Role(e.key)
-    if role == "healer" then GameTooltip:AddLine("Healer (" .. tostring(how) .. ")", 0.3, 1, 0.4) end
+    if role == "healer" then   -- (how it was learnt, when that was kept: older ones have none)
+        GameTooltip:AddLine((type(how) == "string" and how ~= "") and ("Healer (" .. how .. ")") or "Healer", 0.3, 1, 0.4)
+    end
     if (e.tgt or 0) > 0 then GameTooltip:AddLine(e.tgt .. " of your team " .. (e.tgt == 1 and "has" or "have") .. " them targeted", 1, 0.5, 0.4) end
     if e.dead then GameTooltip:AddLine("Dead", 1, 0.3, 0.25)
     elseif not e.seen then GameTooltip:AddLine("Nobody in your team has seen them yet", 0.7, 0.7, 0.7)
@@ -596,7 +610,7 @@ function E.Tick()
         E.asked, E.askedN = now, #E.list
         pcall(RequestBattlefieldScoreData)
     end
-    if E.fr and (E.OnBar() or false) ~= (E.fr.onBar or false) then E.Place() end   -- (the Enemies list hid, the bar came)
+    if E.Stale() then E.Place() end   -- (the Enemies list hid, the bar came, it moved or shrank)
     E.Paint(now)
     if E.grid and E.grid:IsShown() then E.GridPaint() end
 end
@@ -615,24 +629,48 @@ function E.Refresh()
         if want then E.Layout(); E.fr:Show() else E.fr:Hide() end
     end
     Ticker((want and inBG) or gridLive)
-    if want and (E.OnBar() or false) ~= (E.fr.onBar or false) then E.Place() end
+    if want and E.Stale() then E.Place() end
     if want then E.Paint(GetTime()) end
 end
 -- Under the PvP planner bar (Settings > Battlegrounds, off unless ticked): where the Enemies list is hidden in a
 -- battleground, the enemy team hangs 1 px under the planner bar, as wide and as big as it. Measured and put at that
 -- spot, not hung on it (its rows are the game's guarded buttons: a bar they hung on would be blocked in a fight), so
 -- only out of a fight; the bar moved (Unlock bars), it follows.
-function E.OnBar()
-    local bar = _G.WatchXPlanBar
-    if not (db() and db().bgEnemiesOnBar == true and bar and bar:IsShown()) then return false end
+-- (the Enemies list's title bar alone in a battleground, its buttons kept: the team hangs under that instead – the
+-- planner bar sits on top of it then)
+function E.Under()
     local nb = _G.WatchXNearby
-    return not (nb and nb:IsShown())
+    if ns.NearbyBarOnly and ns.NearbyBarOnly() and nb and nb:IsShown() then return nb end
+    local bar = _G.WatchXPlanBar
+    if bar and bar:IsShown() and not (nb and nb:IsShown()) then return bar end
+    return nil
+end
+function E.OnBar()
+    if not db() then return false end
+    -- (the Enemies list down to its title bar here: always under it – that's what it's kept for)
+    if ns.NearbyBarOnly and ns.NearbyBarOnly() and E.Under() == _G.WatchXNearby then return true end
+    if db().bgEnemiesOnBar ~= true then return false end
+    return E.Under() ~= nil
+end
+-- where the bar it hangs under is now (moved, grown or shrunk – the Enemies list down to its title bar): placed again
+function E.UnderSig()
+    local bar = E.Under()
+    if not bar then return nil end
+    local l, b, w, s = bar:GetLeft(), bar:GetBottom(), bar:GetWidth(), bar:GetEffectiveScale()
+    if not (l and b and w and s) then return nil end
+    return ("%.1f|%.1f|%.1f|%.3f"):format(l, b, w, s)
+end
+function E.Stale()
+    local f = E.fr
+    if not f then return false end
+    if (E.OnBar() or false) ~= (f.onBar or false) then return true end
+    return f.onBar and (f.onBarTo ~= E.Under() or f.onBarSig ~= E.UnderSig()) or false
 end
 function E.Place()
     local f = E.fr
     if not f or f.dragging or InCombatLockdown() then return end
     if E.OnBar() then
-        local bar = _G.WatchXPlanBar
+        local bar = E.Under()
         local l, b, bes = bar:GetLeft(), bar:GetBottom(), bar:GetEffectiveScale()
         if not (l and b and bes) then return end
         local sc = bar:GetScale() or 1
@@ -641,9 +679,11 @@ function E.Place()
         f:ClearAllPoints()
         f:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", l * bes / fes, b * bes / fes - 1)
         f:SetWidth(bar:GetWidth() or E.W)
-        f.onBar = true
+        f.onBar, f.onBarTo, f.onBarSig = true, bar, E.UnderSig()
+        E.Alpha()
     elseif f.onBar then   -- (back to its own spot and size)
-        f.onBar = nil
+        f.onBar, f.onBarTo, f.onBarSig = nil, nil, nil
+        E.Alpha()
         f:SetScale(K.ClampScale(db().bgEnemiesScale))
         f:SetWidth(E.W)
         K.LoadPoint(f, "bgEnemiesPoint", { "TOPRIGHT", "TOPRIGHT", -340, -170 })

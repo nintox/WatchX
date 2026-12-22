@@ -154,11 +154,19 @@ if [ $DRY = 1 ]; then echo "(dry-run) Wrote $PLIST"; exit 0; fi
 
 # ---- stop any old bridge and start the new one
 stop_bridge
-sleep 1
+# the old one stops in the background: started again before it's gone, macOS says "Load failed: 5: Input/output
+# error" and nothing runs – so wait till it's really gone (10 s at most), and try the start a few times
+for _ in 1 2 3 4 5 6 7 8 9 10; do
+    launchctl print "gui/$(id -u)/$LABEL" >/dev/null 2>&1 || break
+    sleep 1
+done
 : > "$LOGFILE"
-if ! launchctl bootstrap "gui/$(id -u)" "$PLIST" 2>/dev/null; then
-    launchctl load -w "$PLIST"
-fi
+started=0
+for _ in 1 2 3; do
+    if launchctl bootstrap "gui/$(id -u)" "$PLIST" 2>/dev/null; then started=1; break; fi
+    sleep 2
+done
+[ $started = 1 ] || launchctl load -w "$PLIST" 2>/dev/null
 sleep 2
 
 # loaded and really running (a loaded job that stopped would pass "launchctl list")

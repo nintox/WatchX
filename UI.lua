@@ -2747,6 +2747,7 @@ do
     end
     -- the page to open the settings on: the one you were on, else the first
     function ns.LastSettingsPage()
+        if ns.EnsureSettings then ns.EnsureSettings() end   -- (the pages there to go back to)
         local d = db()
         local k = Resume() and d.settingsLast or nil
         if not (k and tabs[k]) then return "main" end
@@ -2758,6 +2759,7 @@ do
     function ns.OpenSettingsLast() ns.OpenWindow(ns.LastSettingsPage()) end
     ns.KeepSettingsPlace = KeepPlace
     function ns.OpenWindow(key)
+        if ns.EnsureSettings then ns.EnsureSettings() end   -- (its pages: made the first time)
         if not win then Build() end
         if win:IsShown() and win.current and win.current ~= key then KeepPlace() end   -- (leaving that page)
         if win.aside then ns.WindowAside(false) end
@@ -2846,7 +2848,16 @@ do
     end
 end
 
-local function BuildSettings()
+local BuildSettings
+-- the settings' pages, built once – the first time they're wanted (ns.OpenWindow, and anything that needs a page)
+function ns.EnsureSettings()
+    if ns.settingsBuilt ~= false then return end
+    ns.settingsBuilt = true
+    local ok, err = pcall(BuildSettings)
+    if not ok then ns.Print("The settings page couldn't be built because of this error: " .. tostring(err)) end
+    if ns.RefreshPvPOptions then ns.Safe("settings", ns.RefreshPvPOptions) end
+end
+function BuildSettings()
     -- Two pages here: the main one (the modules – PvP first – the look, general things) and "Alerts & scan"
     -- (the rare scan and how alerts look). Each scrolls when the window is too small: everything sits on "o",
     -- inside a scroll frame. The helpers below always add to the current "o" and "y".
@@ -3401,6 +3412,8 @@ local function BuildSettings()
         function() return db().instant ~= false end, function(v) db().instant = v; db().instantOK = nil end)
     check("Alert when it dies", "A phone alert when a watched mob is killed",
         function() return db().notifyDeath end, function(v) db().notifyDeath = v end)
+    check("Alert when your queue pops", "A phone alert when your battleground is ready to enter",
+        function() return db().notifyQueue ~= false end, function(v) db().notifyQueue = v end)
     check("Alert sound", "Plays the raid warning sound with each alert",
         function() return db().sound end, function(v) db().sound = v end)
 
@@ -3468,17 +3481,6 @@ local function BuildSettings()
     settingsPage = page
     ns.AddTab("main", page)
     ns.AddTab("alerts", alertsPage)
-    -- Esc > Options > AddOns > WatchX: just a page with a button to WatchX's own window
-    local land = ns.BuildLanding()
-    if Settings and Settings.RegisterCanvasLayoutCategory and Settings.RegisterAddOnCategory then
-        local ok, cat = pcall(Settings.RegisterCanvasLayoutCategory, land, "WatchX")
-        if ok and cat then
-            settingsCategory = cat
-            pcall(Settings.RegisterAddOnCategory, cat)
-        end
-    elseif InterfaceOptions_AddCategory then
-        InterfaceOptions_AddCategory(land)
-    end
     ns.BuildNearbySettings()
     ns.BuildLevelSettings()
     ns.BuildBuffSettings()
@@ -6124,7 +6126,7 @@ function ns.BuildNearbySettings()
         cb.get = get
         cb:SetScript("OnClick", function(self)
             set(self:GetChecked() and true or false)
-            self:SetChecked(get())
+            for _, c in ipairs(checks) do if c.get then c:SetChecked(c.get()) end end   -- (one may set another: all again)
             ns.RefreshUI()
         end)
         checks[#checks + 1] = cb
@@ -6275,8 +6277,12 @@ function ns.BuildNearbySettings()
         function() return db().nearbyHideDungeon == true end, function(v) db().nearbyHideDungeon = v end)
     check("Hide in raids", "Otherwise the list is shown faded there",
         function() return db().nearbyHideRaid == true end, function(v) db().nearbyHideRaid = v end)
-    check("Hide in battlegrounds", "Arenas too, the KOS and stealth warnings still come",
-        function() return db().nearbyNoBG ~= false end, function(v) db().nearbyNoBG = v end)
+    -- (the title bar alone is the list hidden but its bar kept: ticked, the list is hidden there too; shown, it isn't)
+    check("Hide in battlegrounds", "Arenas too, the KOS and stealth warnings still come. Off: only its title bar, the enemy team under it",
+        function() return db().nearbyNoBG ~= false end, function(v) db().nearbyNoBG = v; if not v then db().nearbyBGBar = nil end end)
+    check("    …but keep its title bar", "Its buttons (the planner, the journal …) stay, with no rows. The enemy team list hangs under it",
+        function() return db().nearbyBGBar == true end,
+        function(v) db().nearbyBGBar = v or nil; if v then db().nearbyNoBG = true end; if ns.RefreshNearby then ns.RefreshNearby() end end)
 
     heading("WARNINGS")
     check("Stealth warning", "A card when an enemy near you stealths, or a rogue saps you. Try it with /wx cards",
@@ -6705,6 +6711,9 @@ function ns.BuildNearbySettings()
             local key = m[1]
             check(m[3], HINT[key], function() return TM.On(key) end, function(v) TM.Set(key, v) end)
         end
+        heading("NAMEPLATES")
+        check("No level on players at 60", "The game's level box beside a 60's health bar, hidden. Mobs and lower players keep theirs",
+            function() return TM.HideMaxOn() end, function(v) TM.SetHideMax(v) end)
         heading("LOOK")
         do   -- the colour: a swatch (the game's colour picker) and back to gold
             local right, _, rowH, cy = ns.CtrlRow(o, L - 4, y + 2, "Colour", "For the frame, arrows, glow and mark", 30 + 6 + 80)
@@ -6729,7 +6738,7 @@ function ns.BuildNearbySettings()
         local function step(name) return function(dir) TM.Step(name, dir) end end
         stepper("Size", "The arrows, the mark and the frame's and glow's thickness. 100% is normal",
             pct("size"), step("size"))
-        stepper("Arrows' distance", "From the bar's ends. Farther out clears the icons beside the bar", px("gap"), step("gap"))
+        stepper("Arrows' distance", "From the frame's ends. Farther out clears the icons beside the bar", px("gap"), step("gap"))
         stepper("Mark's height", "Over the bar, to the mark's point", px("markY"), step("markY"))
         stepper("Others faded to", "How much of the other nameplates still shows", pct("dim"), step("dim"))
         stepper("Your target's size", "Its whole nameplate, with all on it", pct("big"), step("big"))
@@ -6978,7 +6987,7 @@ function ns.BuildNearbySettings()
     heading("THE ENEMY TEAM")
     check("Enemy team list", "Everyone on their team with health, healers and how many of yours target them",
         function() return db().bgEnemies ~= false end, function(v) db().bgEnemies = v; if ns.BGE then ns.BGE.Refresh() end end)
-    check("Under the PvP planner bar", "With the Enemies list hidden in battlegrounds, the enemy team hangs under the planner bar",
+    check("Under the PvP planner bar", "With the Enemies list hidden in battlegrounds, the enemy team hangs under the planner bar, or under the list's title bar if you keep it",
         function() return db().bgEnemiesOnBar == true end, function(v) if ns.BGE then ns.BGE.SetOnBar(v) else db().bgEnemiesOnBar = v end end)
     check("Small grid in Alterac Valley", "A square in class colour for each enemy, under the planner bar",
         function() return db().bgEnemyGrid ~= false end, function(v) db().bgEnemyGrid = v; if ns.BGE then ns.BGE.GridRefresh() end end)
@@ -6995,6 +7004,26 @@ function ns.BuildNearbySettings()
         function() return db().bgAbCalls ~= false end, function(v) db().bgAbCalls = v; if ns.BG then ns.BG.Refresh() end end)
     check("Warsong Gulch call-outs", "Where the enemy flag carrier is on either side, with pick up and cap",
         function() return db().bgWsgCalls ~= false end, function(v) db().bgWsgCalls = v; if ns.BG then ns.BG.Refresh() end end)
+    do   -- Warsong Gulch's Tactic button: what it says (your own words, or WatchX's)
+        local right, _, rowH, cy = ns.CtrlRow(o, L - 4, y + 2, "    Tactic button's words", "What the Tactic button tells your team in Warsong Gulch", 300 + 6 + 80)
+        local eb = CreateFrame("EditBox", nil, o, "InputBoxTemplate")
+        eb:SetSize(292, 20)
+        eb:SetAutoFocus(false)
+        eb:SetMaxLetters(ns.BG and ns.BG.TACTIC_MAX or 200)
+        eb:SetFontObject("ChatFontNormal")
+        local function load() eb:SetText(ns.BG and ns.BG.Tactic() or ""); eb:SetCursorPosition(0) end
+        local function save() if ns.BG then ns.BG.SetTactic(eb:GetText()) end; load() end
+        eb:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
+        eb:SetScript("OnEditFocusLost", save)
+        eb:SetScript("OnEscapePressed", function(self) load(); self:ClearFocus() end)
+        local def = Button(o, "Default", 80, 26, function() if ns.BG then ns.BG.SetTactic(nil) end; load() end)
+        def:SetPoint("TOPRIGHT", o, "TOPLEFT", right, cy)
+        eb:SetPoint("TOPRIGHT", def, "TOPLEFT", -8, -3)
+        o:HookScript("OnShow", load)
+        load()
+        ns.tacticBox = eb
+        y = y - rowH
+    end
     check("Darkspear Islands call-outs", "A row for each base and one for the flag in the middle",
         function() return db().bgDiCalls ~= false end, function(v) db().bgDiCalls = v; if ns.BG then ns.BG.Refresh() end end)
     check("Ping with the call-outs", "A warning ping on you with INC, and the flag carrier with a flag call",
@@ -8400,10 +8429,11 @@ local function RefreshNearby()
     if not combat then
         local zone = ns.NearbyZoneMode()
         local peek = ns.nearbyPeekUntil and GetTime() < ns.nearbyPeekUntil   -- (just switched on: shown a moment)
-        local want = d.nearby and (moving or (zone ~= "hide" and (#list > 0 or d.nearbyShowEmpty == true or news or peek)))
+        local barOnly = ns.NearbyBarOnly()   -- (a battleground's: its title bar, never rows – the team list has them)
+        local want = d.nearby and (moving or barOnly or (zone ~= "hide" and (#list > 0 or d.nearbyShowEmpty == true or news or peek)))
         nb:SetShown(want and true or false)
         if not want then nb.rowSig = nil; Card() return end
-        local n = math.min(#list, NearbyMax())
+        local n = barOnly and 0 or math.min(#list, NearbyMax())
         local keys = {}
         for i = 1, n do keys[i] = list[i].key end
         local sig = table.concat(keys, "|") .. "#" .. n .. tostring(moving)
@@ -8426,7 +8456,7 @@ local function RefreshNearby()
         nb:SetHeight(n > 0 and (26 + n * NB_ROW_H) or 24)
         if nb.attached or Attached() then ns.AttachNearby() else nb:SetWidth(NearbyWidth()); if ns.PlacePlanBar then ns.PlacePlanBar() end end
         Card()
-    elseif nb:IsShown() then
+    elseif nb:IsShown() and not ns.NearbyBarOnly() then   -- (its title bar alone: no rows to fill in a fight either)
         nb.rowSig = nil   -- redo the rows properly after the fight
         -- secure rows can't change in combat: each row keeps its player, newcomers fill the empty rows
         -- (shown only – a click there does nothing until the fight is over)
@@ -13449,8 +13479,22 @@ function ns.InitUI()
     ns.ApplyTheme(ns.ThemeName())   -- (before any frame is made: they take its colours)
     mini = BuildMini()
     InitMinimap()
-    local ok, err = pcall(BuildSettings)
-    if not ok then ns.Print("The settings page couldn't be built because of this error: " .. tostring(err)) end
+    -- Esc > Options > AddOns > WatchX: just a page with a button to WatchX's own window (at once: the game lists it)
+    do
+        local land = ns.BuildLanding()
+        if Settings and Settings.RegisterCanvasLayoutCategory and Settings.RegisterAddOnCategory then
+            local ok, cat = pcall(Settings.RegisterCanvasLayoutCategory, land, "WatchX")
+            if ok and cat then
+                settingsCategory = cat
+                pcall(Settings.RegisterAddOnCategory, cat)
+            end
+        elseif InterfaceOptions_AddCategory then
+            InterfaceOptions_AddCategory(land)
+        end
+    end
+    -- the settings' pages (some 1400 frames – nine tenths of what WatchX makes): built the first time they're
+    -- wanted (the window opened, a page asked for), not at login – the login much lighter
+    ns.settingsBuilt = false
     CreatePrompt()
     CreateTargetButton()
     if not InCombatLockdown() then nb = BuildNearby() end

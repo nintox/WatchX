@@ -114,6 +114,7 @@ check(ev('FOCUS') is None and ev('WatchXQuickReply:IsShown()'), "a fight starts,
 ex('WatchXQuickReply:Hide()')
 
 # Settings > Chat: Reply in a popup – on as standard; off: the window
+ex('NS.EnsureSettings()')
 ex('NS.ShowSettings("whispers")' if ev('NS.ShowSettings ~= nil') else 'WatchXWhispersOptions:GetScript("OnShow")(WatchXWhispersOptions)')
 ex('WatchXWhispersOptions:GetScript("OnShow")(WatchXWhispersOptions)')
 check(ev('WatchXWhispersOptions.quick ~= nil and WatchXWhispersOptions.quick.key') == "whispersQuick", "Settings > Chat: Reply in a popup")

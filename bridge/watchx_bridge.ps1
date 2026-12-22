@@ -322,6 +322,7 @@ function Send-Notification([string]$kind, [string]$subject, [string]$text, [stri
         'ATTACK'  { $title = "You're being attacked!"; $prio = 5; $tags = [string[]]@('warning', 'crossed_swords') }
         'DEATH'   { $title = "$subject died";     $prio = 3; $tags = [string[]]@('skull') }
         'AFK'     { $title = 'AFK logout soon – move!'; $prio = 5; $tags = [string[]]@('warning', 'hourglass') }
+        'QUEUE'   { $title = "$subject is ready!"; $prio = 5; $tags = [string[]]@('crossed_swords', 'hourglass') }
         'LOGOUT'  { $title = 'Logging out now!'; $prio = 5; $tags = [string[]]@('warning') }
         'OFFLINE' { $title = $subject;           $prio = 5; $tags = [string[]]@('electric_plug') }
         'CLOSED'  { $title = $subject;           $prio = 3; $tags = [string[]]@('electric_plug') }   # a guess (crash?): no mention
@@ -356,7 +357,7 @@ function Send-Notification([string]$kind, [string]$subject, [string]$text, [stri
     }
     if ($s.discordWebhook) {
         $mention = ''
-        if (@('SPAWN', 'LOOT', 'ENEMY', 'PLAYER', 'ATTACK', 'AFK', 'LOGOUT', 'OFFLINE') -contains $kind) { $mention = $s.discordMention }
+        if (@('SPAWN', 'LOOT', 'ENEMY', 'PLAYER', 'ATTACK', 'AFK', 'LOGOUT', 'OFFLINE', 'QUEUE') -contains $kind) { $mention = $s.discordMention }
         $content = ("$mention **$title**").Trim() + "`n" + $text
         $payload = @{ content = $content } | ConvertTo-Json -Compress
         $code = 0
@@ -385,7 +386,7 @@ function Send-Notification([string]$kind, [string]$subject, [string]$text, [stri
 #   "W" "X" <length> <payload> <fletcher-16 a> <b>
 #   payload: <kind letter> <epoch: 4 bytes> <counter> <subject> 0x1F <text>
 
-$Kinds = @{ 'S' = 'SPAWN'; 'L' = 'LOOT'; 'E' = 'ENEMY'; 'P' = 'PLAYER'; 'F' = 'FRIEND'; 'H' = 'ATTACK'; 'D' = 'DEATH'; 'T' = 'TEST'; 'A' = 'AFK'; 'O' = 'LOGOUT' }
+$Kinds = @{ 'S' = 'SPAWN'; 'L' = 'LOOT'; 'E' = 'ENEMY'; 'P' = 'PLAYER'; 'F' = 'FRIEND'; 'H' = 'ATTACK'; 'D' = 'DEATH'; 'T' = 'TEST'; 'A' = 'AFK'; 'O' = 'LOGOUT'; 'Q' = 'QUEUE' }
 $Cols = 48
 
 # Returns a hashtable (a WatchX alert), 'NO' (not ours) or 'ERR' (can't be read yet).

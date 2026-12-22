@@ -299,6 +299,7 @@ check(ev('WatchXPlanBar:IsShown()') == False, "switched off: hidden")
 ex('NS.db.planBar = nil; P.RefreshBar()')
 
 # ---- its settings page, /wx plan
+ex('NS.EnsureSettings()')   # (the settings' pages: made the first time they're wanted)
 check(ev('WatchXPlannerOptions ~= nil'), "the settings page is built")
 ex('NS.OpenWindow("planner"); tick(1, 0.5)')
 ex('SlashCmdList.WATCHX("plan week 3")')

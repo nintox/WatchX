@@ -234,6 +234,7 @@ local function Call(parent, label, w, h, fmt, side, rgb, ping)
 end
 -- the line a call sends (a side's name in it: your faction's base or theirs)
 function B.Line(b)
+    if b.wxTactic then return B.Tactic() end
     local side = b.wxSide == "mine" and B.Mine() or b.wxSide == "theirs" and B.Theirs() or b.wxSide
     if side then return (b.wxFmt:format(side)) end
     return b.wxFmt
@@ -385,8 +386,27 @@ function B.PaintDI()
         end
     end
 end
+-- Warsong Gulch's plan, for the Tactic button (one line in the chat: under 255 letters)
+B.WSG_TACTIC = "TACTIC: RUSH AND CONTROL MIDDLE - KILL HEALERS FIRST - WATCH FOR PINGS WHERE THE FC IS"
+-- the line it sends: your own words (Settings > Battlegrounds) or the one above – one line, no more than chat takes
+B.TACTIC_MAX = 200
+function B.Clean(t)
+    t = tostring(t or ""):gsub("[\r\n]+", " "):gsub("|", ""):gsub("^%s+", ""):gsub("%s+$", "")
+    return t:sub(1, B.TACTIC_MAX)
+end
+function B.Tactic()
+    local t = db() and db().bgWsgTactic
+    t = type(t) == "string" and B.Clean(t) or ""
+    return t ~= "" and t or B.WSG_TACTIC
+end
+function B.SetTactic(t)
+    if not db() then return end
+    t = B.Clean(t)
+    db().bgWsgTactic = (t ~= "" and t ~= B.WSG_TACTIC) and t or nil
+    if B.Macros then ns.Safe("battlegrounds", B.Macros) end   -- (in a fight: as it ends)
+end
 local function BuildWSG()
-    local f = Panel("WatchXWSGCalls", 220, 38 + 5 * 22 + 19 + 7, "EFC is at")
+    local f = Panel("WatchXWSGCalls", 220, 38 + 5 * 22 + 22 + 19 + 7, "EFC is at")
     f.head, f.cols = {}, {}
     for c, side in ipairs({ "mine", "theirs" }) do
         local h = Text(f, "GameFontNormalSmall", "CENTER")
@@ -402,6 +422,11 @@ local function BuildWSG()
     end
     local mid = Call(f, "Midfield", 204, 19, "EFC midfield", nil, nil, "efc")
     mid:SetPoint("TOPLEFT", f, "TOPLEFT", 8, -38 - 5 * 22)
+    -- the plan for the game, to the whole team at the start (no ping: it's no place)
+    local tac = Call(f, "Tactic", 204, 19, B.WSG_TACTIC, nil, { 1, 0.82, 0 })
+    tac.wxTactic = true   -- (its line: B.Tactic(), your own words if you wrote some)
+    tac:SetPoint("TOPLEFT", f, "TOPLEFT", 8, -38 - 6 * 22)
+    f.tactic = tac
     B.wsg = f
 end
 -- the two flags: only added to the game's own flags at the top of the screen in Warsong Gulch, the carrier's name in
