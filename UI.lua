@@ -1772,6 +1772,90 @@ function ns.ShowMenu(anchor, title, items)
     menu:Show()
 end
 
+-- Tell others about WatchX (the horn at the top of the settings): pick a chat and one line is sent there – by your
+-- click only, and not twice within half a minute. The rows are the game's own secure buttons with the line in them: in a
+-- battleground the game doesn't let an addon write in chat, a click on one of these it does. So not in a fight (they
+-- can't be shown or set then), and placed on the screen, not on the settings (a window they hang on couldn't shut then).
+ns.ADVERT = "WatchX, a PvP addon for WoW Forever: https://www.curseforge.com/wow/addons/watchx"
+local advert
+local function AdvertRow(i)
+    local b = advert.rows[i]
+    if b then return b end
+    b = CreateFrame("Button", nil, advert, "SecureActionButtonTemplate")
+    b:SetSize(220, 20)
+    b:SetPoint("TOPLEFT", advert, "TOPLEFT", 10, -26 - (i - 1) * 22)
+    local hl = ns.RoundBox(b, 4, "HIGHLIGHT")
+    hl:Fill(1, 1, 1, 0.07)
+    b:SetNormalFontObject(ns.FontObj("GameFontHighlightSmall"))
+    b:SetHighlightFontObject(ns.FontObj("GameFontHighlightSmall"))
+    b.wxBtnFont = true
+    b:SetText(" ")
+    local fs = b:GetFontString()
+    if fs then
+        fs.wxFont = true
+        fs:ClearAllPoints()
+        fs:SetPoint("LEFT", b, "LEFT", 8, 0)
+    end
+    b:RegisterForClicks("AnyUp")
+    b:SetAttribute("useOnKeyDown", false)
+    b:SetAttribute("type", "macro")
+    b:SetScript("PostClick", function()
+        ns.advertAt = GetTime()
+        if not InCombatLockdown() then advert:Hide() end
+    end)
+    advert.rows[i] = b
+    return b
+end
+function ns.AdvertMenu(anchor)
+    if InCombatLockdown() then ns.Print("You can't share WatchX in a fight. Try again after it.") return end
+    if advert and advert:IsShown() then advert:Hide() return end
+    local left = 30 - (GetTime() - (ns.advertAt or -30))
+    if left > 0 then ns.Print("You just shared WatchX. You can do it again in " .. math.ceil(left) .. " seconds.") return end
+    if not advert then
+        advert = CreateFrame("Frame", "WatchXAdvert", UIParent)
+        advert:SetFrameStrata("FULLSCREEN_DIALOG")
+        advert:SetClampedToScreen(true)
+        advert:EnableMouse(true)
+        advert:SetWidth(240)
+        Flat(advert, 1)
+        advert.rows = {}
+        local t = advert:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+        t:SetPoint("TOPLEFT", advert, "TOPLEFT", 10, -8)
+        t:SetText("Share WatchX in")
+        tinsert(UISpecialFrames, "WatchXAdvert")   -- (Esc closes it)
+        ns.MenuAutoClose(advert)
+        advert:RegisterEvent("PLAYER_REGEN_DISABLED")   -- (a fight starts: shut while it still can be)
+        advert:HookScript("OnEvent", function(self, event)
+            if event == "PLAYER_REGEN_DISABLED" and self:IsShown() and not InCombatLockdown() then self:Hide() end
+        end)
+    end
+    local function P(v) return ns.Plain(v) end
+    local n = 0
+    local function add(text, slash)
+        n = n + 1
+        local b = AdvertRow(n)
+        b:SetText(text)
+        b:SetAttribute("macrotext", slash .. ns.ADVERT)
+        b:Show()
+    end
+    add("|cffffffffSay|r  |cff999999(people around you)|r", "/s ")
+    if P(IsInGuild and IsInGuild()) == true then add("|cff40ff40Guild|r", "/g ") end
+    local home, inst = LE_PARTY_CATEGORY_HOME, LE_PARTY_CATEGORY_INSTANCE
+    if P(IsInGroup and IsInGroup(home)) == true then
+        if P(IsInRaid and IsInRaid(home)) == true then add("|cffff7f00Raid|r", "/ra ") else add("|cffaad4ffParty|r", "/p ") end
+    end
+    if inst and P(IsInGroup and IsInGroup(inst)) == true then add("|cffff7f00Battleground|r  |cff999999(your team)|r", "/i ") end
+    for i = n + 1, #advert.rows do advert.rows[i]:Hide() end
+    advert:SetHeight(26 + n * 22 + 6)
+    advert.anchor = anchor
+    local k = (anchor:GetEffectiveScale() or 1) / (UIParent:GetEffectiveScale() or 1)
+    local l, b = anchor:GetLeft(), anchor:GetBottom()
+    advert:ClearAllPoints()
+    if l and b then advert:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", l * k, b * k - 4)
+    else advert:SetPoint("CENTER", UIParent, "CENTER", 0, 0) end
+    advert:Show()
+end
+
 -- A choice, the same everywhere: the button says what's chosen, with a "v"; a click lists them all – the chosen one
 -- ticked – and you pick one. (A button with "»" only ever takes you to another page.)
 -- opts: { { value, "Label", "a short word on it (grey)" }, … } or a function giving them.
@@ -2289,7 +2373,7 @@ do
         local vb = ns.RoundBox(ver, 5)
         vb:Fill(0, 0, 0, 0)
         vb:Edge(C.btnEdge[1], C.btnEdge[2], C.btnEdge[3], 1)
-        -- the buttons on the right: the close x, minimize, three with an icon (export, what's new, the guide), the
+        -- the buttons on the right: the close x, minimize, four with an icon (export, what's new, the guide, share), the
         -- profile and Unlock bars
         local x = CloseX(win)
         x:SetFrameLevel(head:GetFrameLevel() + 1)   -- (over the strip: its light under the mouse round too)
@@ -2325,9 +2409,16 @@ do
         win.guide:SetPoint("RIGHT", win.news, "LEFT", -6, 0)
         win.guide:SetScript("OnEnter", function(self) Tip(self, "Setup guide", "A page for each part of WatchX that says what it does, with ticks to turn it on or off. Also /wx setup.") end)
         win.guide:SetScript("OnLeave", GameTooltip_Hide)
+        -- tell others about WatchX: a line in say, guild, party or raid
+        win.share = IconButton("horn", function() ns.AdvertMenu(win.share) end)
+        win.share:SetPoint("RIGHT", win.guide, "LEFT", -6, 0)
+        win.share:SetScript("OnEnter", function(self)
+            Tip(self, "Share WatchX", "Tell others about WatchX. Pick say, guild or your group, and this line is sent there:", "|cffffffff" .. ns.ADVERT .. "|r")
+        end)
+        win.share:SetScript("OnLeave", GameTooltip_Hide)
         -- this character's profile (all the settings and bars): use another, copy one into it, a new one (Profiles.lua)
         win.prof = Button(head, "Profile", 132, 28, function(self) if ns.Setups then ns.Setups.ToggleMenu(self) end end)
-        win.prof:SetPoint("RIGHT", win.guide, "LEFT", -14, 0)
+        win.prof:SetPoint("RIGHT", win.share, "LEFT", -14, 0)
         win.prof:SetScript("OnEnter", function(self) if ns.Setups then ns.Setups.Tip(self) end end)
         win.prof:SetScript("OnLeave", GameTooltip_Hide)
         if ns.Setups then ns.Setups.PaintButton(win.prof) end
@@ -2453,7 +2544,7 @@ do
         assert(content, "the settings' content frame before its search")
         local C = ns.C
         local box = CreateFrame("EditBox", nil, win.head or nav)   -- (in the top strip: a field with a magnifier)
-        box:SetSize(236, 28)
+        box:SetSize(204, 28)   -- (clear of Unlock bars)
         box:SetPoint("TOPLEFT", win, "TOPLEFT", 230, -11)
         box:SetAutoFocus(false)
         box:SetMaxLetters(40)
@@ -6517,6 +6608,14 @@ function ns.BuildNearbySettings()
         function() return db().plateCooldowns ~= false end, function(v) db().plateCooldowns = v; ns.UpdatePlates() end)
     check("Buffs on them", "Blessing of Freedom, Ice Block, Evasion and more, while they last. Pick them below",
         function() return db().plateBuffs ~= false end, function(v) db().plateBuffs = v; ns.UpdatePlates() end)
+    check("Magic buffs on your target", "Every magic buff on an enemy player you target, like Arcane Intellect, for a dispel or purge",
+        function() return ns.TargetBuffs.On() end, function(v) db().targetMagic = v or nil; ns.TargetBuffs.Paint() end)
+    stepper("  Their size", "12 to 40, default 20", function() return ns.TargetBuffs.Size() end, function(d)
+        db().targetMagicSize = math.max(12, math.min(40, ns.TargetBuffs.Size() + d * 2)); ns.TargetBuffs.Paint()
+    end)
+    stepper("  Up or down", "0 is right over the potions and cooldowns", function() return ns.TargetBuffs.Up() end, function(d)
+        db().targetMagicY = math.max(-60, math.min(60, ns.TargetBuffs.Up() + d * 4)); ns.TargetBuffs.Paint()
+    end)
     check("A sound when they get one", "In battlegrounds, when an enemy near you gets a buff you follow",
         function() return db().plateBuffSound ~= false end,
         function(v) db().plateBuffSound = v; if ns.PlateBox then ns.PlateBox.Changed() end end)
@@ -6567,9 +6666,14 @@ function ns.BuildNearbySettings()
     note("A potion shows when they drink it or its buff appears on them. A stance shows when they switch, or use an "
         .. "ability only that stance has (Overpower, Shield Wall, Whirlwind).")
     y = y - 34
-    local potionList   -- (the list itself: last on the page, it grows when you add one)
+    note("Tick the potions that matter to you. They get a gold glow, a sound and the big alert, and come first on the nameplate.")
+    y = y - 20
+    do   -- which potions (PotionAlert.lua)
+        local h, paint = ns.PotionAlerts.BuildPicks(o, L, y)
+        P.potionPicks = paint
+        y = y - h - 8
+    end
     do   -- your own potions
-        local function fill() if potionList then potionList:SetText("|cffc8ced5Potions it knows:|r " .. ns.PotionListText()) end end
         local right, _, rowH, cy = ns.CtrlRow(o, L - 4, y + 2, "Your own potion", nil, 208 + 6 + 60 + 6 + 76)
         local eb = CreateFrame("EditBox", "WatchXPotionAdd", o, "InputBoxTemplate")
         eb:SetSize(200, 20)
@@ -6593,54 +6697,26 @@ function ns.BuildNearbySettings()
             .. "Without seconds it counts 30.")
         y = y - 24
         ns.RefreshPotionList = function()
-            fill()
+            P.potionPicks()
             ns.UpdatePlates()
-            if P.potionBox and P.potionBox:IsShown() then P.potionBox:GetScript("OnShow")(P.potionBox) end
         end
     end
-    do   -- which potions first (nearest the class icon), and how many on one plate
-        local right, _, rowH, cy = ns.CtrlRow(o, L - 4, y + 2, "Shown first", nil, 308)
-        local eb = CreateFrame("EditBox", "WatchXPotionOrder", o, "InputBoxTemplate")
-        eb:SetSize(300, 20)
-        eb:SetPoint("TOPRIGHT", o, "TOPLEFT", right - 2, cy - 3)   -- (its field: 2 out on the right, 3 up)
-        eb:SetAutoFocus(false)
-        eb:SetMaxLetters(240)
-        local function show() eb:SetText(table.concat(type(db().potionOrder) == "table" and db().potionOrder or {}, ", ")) end
-        local function save() ns.SetPotionOrder(eb:GetText()); show() end
-        eb:SetScript("OnEnterPressed", function(self) save(); self:ClearFocus() end)
-        eb:SetScript("OnEditFocusLost", save)
-        eb:SetScript("OnEscapePressed", function(self) show(); self:ClearFocus() end)
-        eb:SetScript("OnShow", show)
-        P.potionBox = eb
-        y = y - rowH
-        note("Potion names with commas between, the most important first. That one sits next to the class icon, "
-            .. "the rest follow by the time they have left.")
-        y = y - 24
-        right, _, rowH, cy = ns.CtrlRow(o, L - 4, y + 2, "Glow on", nil, 308)
-        local gb = CreateFrame("EditBox", "WatchXPotionGlow", o, "InputBoxTemplate")
-        gb:SetSize(300, 20)
-        gb:SetPoint("TOPRIGHT", o, "TOPLEFT", right - 2, cy - 3)
-        gb:SetAutoFocus(false)
-        gb:SetMaxLetters(240)
-        local function showG() gb:SetText(table.concat(type(db().potionGlow) == "table" and db().potionGlow or {}, ", ")) end
-        local function saveG() ns.SetPotionGlow(gb:GetText()); showG() end
-        gb:SetScript("OnEnterPressed", function(self) saveG(); self:ClearFocus() end)
-        gb:SetScript("OnEditFocusLost", saveG)
-        gb:SetScript("OnEscapePressed", function(self) showG(); self:ClearFocus() end)
-        gb:SetScript("OnShow", showG)
-        P.glowBox = gb
-        y = y - rowH
-        note("These get a gold glow on the nameplate, gold text in the Enemies list's tooltip, and the sound below.")
-        y = y - 22
-        soundRow("potion", "Glow potion sound", "When an enemy drinks one")
+    do   -- their alerts, and how many on one plate
+        soundRow("potion", "Potion sound", "When an enemy drinks a ticked one. In battlegrounds WatchX's own sound")
+        check("Big potion alert", "FREE ACTION and who drank it, big mid-screen. In battlegrounds only the sound (/wx fap tests it)",
+            function() return db().potionAlert ~= false end, function(v) db().potionAlert = v; ns.PotionAlerts.Changed() end)
+        check("Potions in battlegrounds", "Drawn by the game after your ticks. It can't tell spells apart, so another short magic buff may show",
+            function() return db().potionPlate ~= false end, function(v) db().potionPlate = v; ns.PotionAlerts.Changed() end)
+        check("  Who used it", "Their name over the icon. The icons then stand a little apart",
+            function() return ns.PotionAlerts.WhoOn() end, function(v) db().potionWho = v; ns.PotionAlerts.Changed() end)
+        stepper("  Their size", "14 to 80, default 24", function() return ns.PotionAlerts.Size() end, function(d)
+            db().potionPlateSize = math.max(14, math.min(80, ns.PotionAlerts.Size() + d * 2)); ns.PotionAlerts.Changed()
+        end)
         stepper("Potions on a plate", "1 to 6, default 4", function() return ns.PlatePotionMax() end, function(d)
             db().platePotionMax = math.max(1, math.min(6, ns.PlatePotionMax() + d)); ns.UpdatePlates()
         end)
     end
     y = y - 4
-    potionList = note("")
-    potionList:SetText("|cffc8ced5Potions it knows:|r " .. ns.PotionListText())
-    y = y - (ns.TextH(potionList) or 40) - 60   -- (room for a few of yours)
 
     -- ===== Combo points (Your class): one page for them – on your target's nameplate and with your health & power
     NewSub("combo", "WatchXComboOptions", "Combo points", "For rogues and druids, on your target's nameplate or by your bars")
@@ -7764,6 +7840,7 @@ function ns.StartMove(keepWindow)
     if ns.PortsMove then ns.PortsMove(true) end
     if ns.SellMove then ns.SellMove(true) end
     if ns.KBMove then ns.KBMove(true) end
+    if ns.PotionAlerts then ns.PotionAlerts.Move(true) end
     if ns.RezMove then ns.RezMove(true) end
     if ns.BGEnemiesMove then ns.BGEnemiesMove(true) end
     if ns.BGEnemyGridMove then ns.BGEnemyGridMove(true) end
@@ -7817,6 +7894,7 @@ function ns.StopMove(why)
     if ns.PortsMove then ns.PortsMove(false) end
     if ns.SellMove then ns.SellMove(false) end
     if ns.KBMove then ns.KBMove(false) end
+    if ns.PotionAlerts then ns.PotionAlerts.Move(false) end
     if ns.RezMove then ns.RezMove(false) end
     if ns.BGEnemiesMove then ns.BGEnemiesMove(false) end
     if ns.BGEnemyGridMove then ns.BGEnemyGridMove(false) end
@@ -9447,7 +9525,7 @@ end
 -- every WatchX element you can move: each lines up with the others on screen (and they with it)
 local SNAP_NAMES = { "WatchXMini", "WatchXNearby", "WatchXStealthToast", "WatchXAlertSpot", "WatchXLeveling", "WatchXXPBar",
     "WatchXEating", "WatchXCombatText", "WatchXSwing", "WatchXCastBar", "WatchXCdPulse", "WatchXRange", "WatchXShield", "WatchXLowHP", "WatchXPorts",
-    "WatchXKillingBlow", "WatchXProc", "WatchXProc2", "WatchXProc3", "WatchXRebuff", "WatchXDispels", "WatchXPlanBar", "WatchXResources", "WatchXSell",
+    "WatchXKillingBlow", "WatchXPotionAlert", "WatchXProc", "WatchXProc2", "WatchXProc3", "WatchXRebuff", "WatchXDispels", "WatchXPlanBar", "WatchXResources", "WatchXSell",
     "WatchXFlowIn", "WatchXFlowOut", "WatchXFlowNote", "WatchXDruidMana", "WatchXEnemyCds", "WatchXGearBar", "WatchXGearTrinkets", "WatchXGearAll", "WatchXGearSetBar", "WatchXGearRacials",
     "WatchXWhisperNote", "WatchXChatButton", "WatchXRezTimer",
     "WatchXBGCalls", "WatchXBGWin", "WatchXBGEnemies", "WatchXBGEnemyGrid", "WatchXAV" }   -- (not the invite timer or the flag carriers: fixed to the game's own)
@@ -9608,6 +9686,10 @@ do
             end } },
         WatchXPorts = { "Teleports & portals", "main", Off("portsButton", function() if ns.RefreshPorts then ns.RefreshPorts() end end) },
         WatchXKillingBlow = { "Killing blow", "flow", Off("kbSplash") },
+        WatchXPotionAlert = { "Potion alert", "plates", function()
+            db().potionAlert = false
+            ns.PotionAlerts.Move(false); ns.PotionAlerts.Changed()
+        end },
         WatchXRezTimer = { "Resurrection timer", "bg", Off("rezTimer", function() if ns.Rez then ns.Rez.Check() end end) },
         WatchXBGEnemies = { "Enemy team", "bg", Off("bgEnemies", function() if ns.BGE then ns.BGE.Refresh() end end) },
         WatchXBGEnemyGrid = { "Enemy grid", "bg", Off("bgEnemyGrid", function() if ns.BGE then ns.BGE.GridRefresh() end end) },
@@ -12811,7 +12893,7 @@ function ns.PlateDemo()
     end
 end
 
--- A player's potions still on: the ones in your order first (Settings > Nameplates), the rest over soonest first.
+-- A player's potions still on: the ones you've ticked first (Settings > Nameplates), the rest over soonest first.
 -- The first sits nearest the class icon.
 function ns.ActivePotions(e)
     if not (e and (e.potions or e.potion)) then return ns.NONE end
@@ -12821,6 +12903,7 @@ function ns.ActivePotions(e)
     if #out < 2 then return out end   -- (nothing to put in order)
     local rank = {}
     for i, n in ipairs(type(db().potionOrder) == "table" and db().potionOrder or {}) do rank[n:lower()] = i end
+    for _, p in ipairs(out) do if ns.PotionGlows(p.label) then local n = p.label:lower() rank[n] = (rank[n] or 100) - 1000 end end
     table.sort(out, function(a, b)
         local ra, rb = rank[a.label:lower()] or 1000, rank[b.label:lower()] or 1000
         if ra ~= rb then return ra < rb end
@@ -12828,52 +12911,24 @@ function ns.ActivePotions(e)
     end)
     return out
 end
--- "free action, swift" -> { "Free Action", "Swiftness" } (a name, its start or a word in it); the unknown ones are said.
-function ns.ParsePotionNames(text)
-    local out, bad, seen = {}, {}, {}
-    local labels = ns.PotionLabels()
-    for part in tostring(text or ""):gmatch("[^,;]+") do
-        local want = ns.Trim(part):lower()
-        if want ~= "" then
-            local hit
-            for _, n in ipairs(labels) do if n:lower() == want then hit = n end end
-            for _, how in ipairs({ "start", "in" }) do   -- its start ("free"), else a word in it ("giants")
-                if hit ~= nil then break end
-                for _, n in ipairs(labels) do
-                    local l = n:lower()
-                    if (how == "start" and l:sub(1, #want) == want) or (how == "in" and l:find(want, 1, true)) then
-                        if hit then hit = false break end   -- (two fit: say which)
-                        hit = n
-                    end
-                end
-            end
-            if hit and not seen[hit] then seen[hit] = true; out[#out + 1] = hit
-            elseif not hit then bad[#bad + 1] = ns.Trim(part) end
-        end
-    end
-    if #bad > 0 then
-        ns.Print("WatchX doesn't know " .. table.concat(bad, ", ") .. ". The potions it knows are "
-            .. table.concat(labels, ", ") .. ".")
-    end
-    return out
-end
-function ns.SetPotionOrder(text)
-    local out = ns.ParsePotionNames(text)
-    db().potionOrder = out
-    ns.UpdatePlates()
-    return out
-end
 -- a potion an enemy just drank (WatchX.lua): an important one's sound
 function ns.OnEnemyPotion(e, p)
-    if p and ns.PotionGlows(p.label) and db().platePotions ~= false then ns.AlertSound("potion") end
+    if not (p and ns.PotionGlows(p.label)) then return end
+    local big = ns.PotionAlerts and ns.PotionAlerts.On()
+    if big or db().platePotions ~= false then ns.AlertSound("potion") end
+    if big then ns.PotionAlerts.Show(e, p) end   -- (big mid-screen)
 end
 -- the important ones: a glow round their icon on the plate (and brighter in the list)
-function ns.SetPotionGlow(text)
-    local out = ns.ParsePotionNames(text)
+function ns.PickPotion(label, on)
+    local out = {}
+    for _, n in ipairs(type(db().potionGlow) == "table" and db().potionGlow or {}) do
+        if n:lower() ~= label:lower() then out[#out + 1] = n end
+    end
+    if on then out[#out + 1] = label end
     db().potionGlow = out
     ns.UpdatePlates()
+    if ns.PlateBox then ns.PlateBox.Changed() end   -- (their sound in battlegrounds)
     if ns.RefreshUI then ns.RefreshUI() end
-    return out
 end
 function ns.PotionGlows(label)
     if type(label) ~= "string" then return false end

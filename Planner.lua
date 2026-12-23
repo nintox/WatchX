@@ -376,6 +376,16 @@ local function Games(miss, per)
     return math.ceil(miss / per - 1e-9)
 end
 
+-- the Rank Points left to this week's rank as games: "10 wins" at your RP a win, else "12 games" at your RP a game
+-- (nil: no games to go by yet)
+local function CapGames(out)
+    local a = out.avg
+    local w = Games(out.capLeft, a and a.rpWin)
+    if w then return Num(w) .. (w == 1 and " win" or " wins") end
+    local g = a and (a.n or 0) > 0 and Games(out.capLeft, a.rp)
+    return g and (Num(g) .. (g == 1 and " game" or " games")) or nil
+end
+
 -- The sums. s: honor, rank, earned, need, week, marks, level, avg, has(id), picked(row). Pure: the tests call it.
 function P.Compute(goals, s)
     local total = (RP_TOTAL[s.rank] or 0) + (s.earned or 0)
@@ -1082,9 +1092,8 @@ function P.Lines(s, out)
         L.cap = "|cffff9a40Click this week's cap below (week 1: R3 … week 10: R14).|r"
     elseif out.capLeft and out.capLeft > 0 then
         -- (how many wins that is too, at your RP a win: as Rank N+1's line below, on one line still)
-        local w = Games(out.capLeft, out.avg and out.avg.rpWin)
-        local g = not w and out.avg and (out.avg.n or 0) > 0 and Games(out.capLeft, out.avg.rp)
-        local more = w and (" (about " .. Num(w) .. (w == 1 and " win)" or " wins)")) or g and (" (about " .. Num(g) .. (g == 1 and " game)" or " games)")) or ""
+        local g = CapGames(out)
+        local more = g and (" (about " .. g .. ")") or ""
         L.cap = "|cff40ff40This week's cap is Rank " .. out.capRank .. ", " .. Num(out.capLeft) .. " RP left" .. more .. ".|r"
     else
         L.cap = "|cff9d9d9dYou've reached this week's cap (Rank " .. (out.capRank or "?") .. ").|r"
@@ -1522,7 +1531,7 @@ local function PaintBar()
     bar.sb:SetMinMaxValues(0, math.max(1, s.need or 1))
     bar.sb:SetValue(s.rank >= 14 and math.max(1, s.need or 1) or (s.earned or 0))
     if out.games == 0 and out.capLeft and out.capLeft > 0 then   -- (your goals met, this week's rank not yet)
-        bar.right:SetText(Num(out.capLeft) .. " RP to R" .. out.capRank)
+        bar.right:SetText((CapGames(out) or (Num(out.capLeft) .. " RP")) .. " to R" .. out.capRank)   -- (the RP: under the mouse)
     elseif out.games == 0 then bar.right:SetText("|cff40ff40All set|r")
     elseif out.games then bar.right:SetText(out.games .. (out.games == 1 and " BG to go" or " BGs to go"))
     elseif out.next then bar.right:SetText("|cff40ff40Buy now|r")
@@ -1721,6 +1730,7 @@ function P.MyScore()
         if mine then
             P.myRow = i
             cur.kb, cur.hk, cur.deaths = tonumber(kb) or cur.kb, tonumber(hk) or cur.hk, tonumber(dead) or cur.deaths
+            if tonumber(kb) and ns.ScoreKB then ns.Safe("killing blow", ns.ScoreKB, cur, tonumber(kb)) end
             return
         end
     end

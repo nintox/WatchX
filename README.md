@@ -29,12 +29,16 @@ Type `/wx` to open it.
   list fades when no enemy has been near for a while.
 - **Warning cards**. A card and a sound when a KOS or WANTED player shows up, when an enemy near you stealths, or when
   a rogue saps you. They come in battlegrounds too, with the Enemies list hidden there.
+- **Potion alert**. FREE ACTION big mid-screen, with who drank it. Their short magic buffs, potions among them, show
+  on the nameplate, in battlegrounds too: the game hides them from addons there, but draws them
+  itself. A sound plays at the important ones.
 - **Nameplate icons**. Class, healer and KOS icons, potions, stances, the cooldowns they've used and buffs like
   Blessing of Freedom or Ice Block. Drag each group where you want it on a drawn nameplate. In a battleground the
   class comes from the scoreboard when the game hides it, healers from its talent spec or role and from buffs only
   healers give, like Riptide, and
   the game draws their big defensives and other buffs it counts as important itself, as it hides them from addons
-  there. A sound plays when an enemy near you gets one of the buffs you follow, there too (`/wx plates check`).
+  there. A sound plays when an enemy near you gets one of the buffs you follow, there too (`/wx plates check`). If you like, all the magic
+  buffs on the enemy player you target show too, in a small row of their own, for a dispel or purge.
 - **Your target marked**. When you tab to an enemy, its nameplate stands out: a frame round its health bar in your
   colour, arrows, a glow, a mark over the name, the others faded or yours bigger. The level box is hidden on players
   at 60, where it says nothing.
@@ -80,7 +84,7 @@ Type `/wx` to open it.
 - **Battleground call-outs**. In Arathi Basin a row for each base with 1, 2-3, BIG and SAFE in the colour of how bad it
   is, each base shown by its icon from the map in the colour of who holds it. In Darkspear Islands the same for its
   four bases, and a row for the flag in the middle. In Warsong Gulch, where the enemy flag carrier is, each base's
-  spots in its colour, and a Tactic button with the plan for your team, in your own words if you like. An FC button calls FOCUS FC, sets your focus on their flag carrier and pings them. All three share one bar on screen in the enemy team list's look, each battleground's buttons
+  spots in its colour, and a Tactic button with the plan for your team, in your own words if you like. An FC button calls FOCUS FC, sets your focus on their flag carrier and pings them. An Assist FC button calls your team to your own flag carrier, pings them and targets who they have targeted; a right-click only takes the target. All three share one bar on screen in the enemy team list's look, each battleground's buttons
   in it. One click tells
   your team in battleground chat, with one of the game's pings: a warning on you with an INC, the flag carrier with a
   flag call.
@@ -198,6 +202,7 @@ Type `/wx` to open it.
 - **Looks**. Gold or silver on black, blue on blue-grey, or Dark with the whole game dark too. It's silver by itself
   when another addon gives the game the classic look.
 - **Profiles**. One for each character. Copy one, share one or start from scratch.
+- **Share WatchX**. The megaphone at the top of the settings tells others about WatchX in say, guild, party or raid.
 - **Export and import**. Everything as one text, to keep or move to another PC (`/wx export`).
 - **Cloud sync**. Your settings and profiles on all your PCs, through the bridge.
 - **Light in a fight**. In a fight and a battleground it only redraws what changed, and the game's busy news isn't

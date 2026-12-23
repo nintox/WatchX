@@ -18,6 +18,9 @@ PB.SPARES = 6   -- (containers kept ready in a battleground, for plates that fir
 ns.PlateBox = PB
 local Plain = ns.Plain
 local GROUP = "wxbuffs"
+-- The game places its buttons but gives them no size of their own (its CustomAuraButtonTemplate: 0 wide, nothing to
+-- see), and once buffs are hidden it lets no addon touch them. So each is made this big, and the container scaled.
+PB.BASE = 32
 local function db() return ns.db end
 
 -- every rank of each buff PlateLayout.lua knows (PL.BUFFS), by its name in the game
@@ -148,6 +151,7 @@ function PB.Dress(b)
     if not Open(b) or b.wxDressed then return end
     b.wxDressed = true
     pcall(b.EnableMouse, b, false)
+    pcall(b.SetSize, b, PB.BASE, PB.BASE)
     local edge = b:CreateTexture(nil, "BACKGROUND")
     edge:SetPoint("TOPLEFT", b, "TOPLEFT", -1, 1)
     edge:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", 1, -1)
@@ -175,6 +179,7 @@ function PB.Layout(c, plate)
     local L = PL.Get("buffs")
     local s = L.s
     local left = L.g == "l"
+    local k = s / PB.BASE
     local AU = AnchorUtil
     if AU and AU.FlowLayoutAxis and AU.FlowDirection then
         pcall(function()
@@ -184,14 +189,15 @@ function PB.Layout(c, plate)
         end)
     end
     for _, key in ipairs(c.wxGroups or { GROUP }) do
-        pcall(c.SetAuraGroupLayout, c, key, { elementWidth = s, elementHeight = s, elementSpacing = PL.GAP, lineSpacing = PL.GAP })
+        pcall(c.SetAuraGroupLayout, c, key, { elementWidth = PB.BASE, elementHeight = PB.BASE, elementSpacing = PL.GAP / k, lineSpacing = PL.GAP / k })
     end
     local px, py = PL.PointXY(L.p)
     local x, y = px + L.x, py - PL.BAR_TOP - PL.BAR_H / 2 + L.y
     pcall(function()
         c:ClearAllPoints()
-        if left then c:SetPoint("TOPRIGHT", plate, "TOP", x + s / 2, y + s / 2)
-        else c:SetPoint("TOPLEFT", plate, "TOP", x - s / 2, y + s / 2) end
+        c:SetScale(k)
+        if left then c:SetPoint("TOPRIGHT", plate, "TOP", (x + s / 2) / k, (y + s / 2) / k)
+        else c:SetPoint("TOPLEFT", plate, "TOP", (x - s / 2) / k, (y + s / 2) / k) end
     end)
     c.wxVer = PL.ver
 end
@@ -318,10 +324,30 @@ end
 -- too. A nameplate keeps its sounds while it holds enemies (the same list whoever has it); one that comes on a friend
 -- or a mob loses them, and out of a battleground they all go.
 PB.SOUND = "Interface\\AddOns\\WatchX\\Media\\Sounds\\defensive.ogg"
+PB.POTION = "Interface\\AddOns\\WatchX\\Media\\Sounds\\potion.ogg"   -- (the important potions: a sound of their own)
 PB.sounds = {}   -- nameplate unit -> the game's handles
+local function BuffSound() return db().plateBuffSound ~= false and PB.Want() end
+-- the important potions (your glow list): with the potion alert or their big icons on and the sound not off, nameplate icons or not
+local function PotionSound()
+    local kind = IsInInstance and select(2, IsInInstance())
+    return (kind == "pvp" or kind == "arena") and ns.PotionAlerts ~= nil and (ns.PotionAlerts.On() or ns.PotionAlerts.PlateOn()) and ns.SoundChoice("potion") ~= "off"
+end
 function PB.SoundOn()
-    local d = db()
-    return d ~= nil and d.plateBuffSound ~= false and PB.Want() and C_UnitAuras ~= nil and C_UnitAuras.AddAuraSound ~= nil
+    return db() ~= nil and C_UnitAuras ~= nil and C_UnitAuras.AddAuraSound ~= nil and (BuffSound() or PotionSound()) and true or false
+end
+-- { [spell ID] = its sound file }, and a key that changes with it
+function PB.SoundList()
+    local out, keys = {}, {}
+    if BuffSound() then for id in pairs((PB.Ids())) do out[id] = PB.SOUND end end
+    if PotionSound() then
+        for id, spell in pairs(ns.POTION_IDS or {}) do
+            local pot = ns.POTIONS[spell]
+            if pot and ns.PotionGlows(pot[1]) then out[id] = PB.POTION end
+        end
+    end
+    for id, file in pairs(out) do keys[#keys + 1] = id .. (file == PB.POTION and "p" or "") end
+    table.sort(keys)
+    return out, table.concat(keys, ",")
 end
 function PB.Unsound(unit)
     local list = PB.sounds[unit]
@@ -333,11 +359,11 @@ end
 function PB.UnsoundAll() for u in pairs(PB.sounds) do PB.Unsound(u) end end
 function PB.Sound(unit)
     if PB.sounds[unit] then return end
-    local set = PB.Ids()
+    local set = PB.SoundList()
     local added = Enum and Enum.UnitAuraSoundTrigger and Enum.UnitAuraSoundTrigger.Added or 0
     local list = {}
-    for id in pairs(set) do
-        local ok, h = pcall(C_UnitAuras.AddAuraSound, added, { unitToken = unit, spellID = id, soundFileName = PB.SOUND,
+    for id, file in pairs(set) do
+        local ok, h = pcall(C_UnitAuras.AddAuraSound, added, { unitToken = unit, spellID = id, soundFileName = file,
             outputChannel = "Master", throttleSeconds = 1 })
         if ok and h then list[#list + 1] = h
         elseif not PB.soundWhy then PB.soundWhy = ok and "the game took no sound" or tostring(h) end
@@ -355,7 +381,7 @@ end
 -- (out of a fight) the buffs you follow changed, or the switch: the sounds told again
 function PB.SoundSync()
     local on = PB.SoundOn()
-    local key = on and select(2, PB.Ids()) or nil
+    local key = on and select(2, PB.SoundList()) or nil
     if not on or key ~= PB.soundKey then PB.UnsoundAll() end
     PB.soundKey = key
     if not on or not (C_NamePlate and C_NamePlate.GetNamePlates) then return end
@@ -369,6 +395,8 @@ end
 
 -- a change on the Nameplates page (a buff ticked, the group moved): the containers again, out of a fight
 function PB.Changed()
+    if ns.TargetBuffs then ns.Safe("target buffs", ns.TargetBuffs.Paint) end
+    if ns.PotionAlerts then ns.Safe("potion alert", ns.PotionAlerts.Sync) end   -- (theirs stand where the potions go)
     if next(PB.sounds) ~= nil or PB.SoundOn() then
         if C_Timer and C_Timer.After then C_Timer.After(0, function() ns.Safe("nameplate buffs", PB.SoundSync) end) else PB.SoundSync() end
     end
@@ -391,3 +419,84 @@ ev:SetScript("OnEvent", function(_, event, unit)
         end
     end
 end)
+
+-- ---------------------------------------------------------------- the magic buffs on your target
+-- Off to begin with. Every magic buff on the enemy player you have targeted (Arcane Intellect, armors, blessings), the
+-- ones a dispel or purge takes, in a small row of their own over the other icons, the longest left first. One
+-- container for them all, always on "target", moved onto the nameplate your target has. The game draws them, in a fight
+-- and a battleground too, and won't let an addon pick single ones there. db: targetMagic, targetMagicSize, targetMagicY.
+do
+    local TB = { MAX = 8 }
+    ns.TargetBuffs = TB
+    function TB.On() local d = db() return d ~= nil and d.targetMagic == true end
+    function TB.Size() return math.max(12, math.min(40, tonumber(db().targetMagicSize) or 20)) end
+    function TB.Up() return math.max(-60, math.min(60, tonumber(db().targetMagicY) or 0)) end
+    local function Make()
+        if TB.box or TB.why or InCombatLockdown() or not PB.Ready() then return end
+        local ok, c = pcall(CreateFrame, "AuraContainer", nil, UIParent, "CustomAuraContainerTemplate")
+        if not ok or type(c) ~= "table" or type(c.AddAuraGroup) ~= "function" then
+            TB.why = ok and "no aura groups" or tostring(c)
+            return
+        end
+        pcall(c.Hide, c)   -- (its group first: the game keeps its first read)
+        if CustomAuraContainerAuraProcessingPolicy then pcall(c.SetAuraProcessingPolicy, c, CustomAuraContainerAuraProcessingPolicy.None) end
+        pcall(c.SetEnabled, c, true)
+        local M, D = AuraContainerSortMethod, AuraContainerSortDirection
+        local okG, e = pcall(c.AddAuraGroup, c, "wxmagic", "HELPFUL", {
+            maxFrameCount = TB.MAX,
+            sortMethod = M and D and M.ExpirationOnly or nil,
+            sortDirection = M and D and M.ExpirationOnly and D.Reverse or nil,
+            candidateFilters = { includeDispelTypes = { Magic = true } },
+            initializeFrame = function(b) ns.Safe("target buffs", function()
+                PB.Dress(b)
+                if b.wxEdge then b.wxEdge:SetColorTexture(0.25, 0.6, 1, 1) end   -- (blue, as the game has magic)
+            end) end,
+        })
+        if not okG then TB.why = tostring(e) return end
+        pcall(c.SetAuraGroupLayout, c, "wxmagic", { elementWidth = PB.BASE, elementHeight = PB.BASE, elementSpacing = 4, lineSpacing = 4 })
+        pcall(c.SetUnit, c, "target")
+        TB.box = c
+    end
+    -- over the potions and the cooldowns, where those stand over the bar (yours up or down from there)
+    function TB.Y()
+        local PL, top = ns.PlateLayout, 0
+        for _, n in ipairs({ "pots", "cds" }) do
+            local L = PL.Get(n)
+            local px, py = PL.PointXY(L.p)
+            if math.abs(px + L.x) < PL.BAR_W / 2 and py + L.y > 0 then
+                local s = n == "pots" and ns.PotionAlerts and ns.PotionAlerts.PlateOn() and math.max(L.s, ns.PotionAlerts.Size()) or L.s
+                top = math.max(top, py + L.y - L.s / 2 + s)
+            end
+        end
+        return math.max(top + 4, PL.BAR_TOP + PL.BAR_H / 2) - PL.BAR_TOP - PL.BAR_H / 2 + TB.Up()
+    end
+    -- your target, its plate or a switch changed: onto its plate, hidden and shown (the game reads the buffs afresh)
+    function TB.Paint()
+        if TB.On() then Make() end
+        local c = TB.box
+        if not c then return end
+        pcall(c.Hide, c)
+        TB.plate = nil
+        if not TB.On() or Plain(UnitIsPlayer("target")) ~= true or not ns.IsHostilePlayer("target") then return end
+        local plate = PlateFor("target")
+        if not plate then return end
+        local ok = pcall(function()
+            local k = TB.Size() / PB.BASE
+            c:SetParent(plate)
+            c:SetFrameLevel((plate:GetFrameLevel() or 0) + 28)
+            c:SetScale(k)
+            c:ClearAllPoints()
+            c:SetPoint("BOTTOM", plate, "TOP", 0, TB.Y() / k)
+        end)
+        if ok then TB.plate = plate; pcall(c.Show, c) end
+    end
+    local f = CreateFrame("Frame")
+    for _, e in ipairs({ "PLAYER_TARGET_CHANGED", "NAME_PLATE_UNIT_ADDED", "PLAYER_ENTERING_WORLD", "PLAYER_REGEN_ENABLED" }) do pcall(f.RegisterEvent, f, e) end
+    f:SetScript("OnEvent", function(_, event)
+        if not ns.db or not (TB.On() or TB.plate) then return end
+        if event == "NAME_PLATE_UNIT_ADDED" then   -- (another's plate: only when your target's is a new one, or gone)
+            if PlateFor("target") == TB.plate then return end
+        elseif event == "PLAYER_REGEN_ENABLED" and TB.box then return end
+        ns.Safe("target buffs", TB.Paint)
+    end)
+end

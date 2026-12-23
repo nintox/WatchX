@@ -1650,9 +1650,26 @@ function ns.ForgetEnemy(key)
     Refresh()
 end
 
+-- Who landed it, by the kill's attacker: yours (you, your pet or water elemental – or you're alone and it's hidden or
+-- something of yours), and a word for the log on what the game told
+function ns.KillBy(attackerGuid)
+    if attackerGuid == nil then return false, "not told" end
+    local att, me = Plain(attackerGuid), Plain(UnitGUID("player"))
+    if att and att == me then return true, "you" end
+    if att and att == Plain(UnitGUID("pet")) then return true, "your pet" end
+    local player = type(att) == "string" and att:find("^Player%-") ~= nil
+    local alone = not (IsInInstance and Plain((IsInInstance()))) and Plain(IsInGroup and IsInGroup()) == false
+    if alone and not player then return true, att and "something of yours" or "hidden, you're alone" end
+    if not att then return false, "hidden" end
+    local _, name
+    if player and ns.PlayerOfGuid then _, name = ns.PlayerOfGuid(att) end
+    return false, name or (player and "another player" or "someone's pet")
+end
+
 -- A kill by you or your group: if it was a player we know, count it. Yours (the game says you landed it): your
 -- killing blow – a big KILLING BLOW on the screen and your own count (yours only: not shared).
 function ns.OnPlayerKill(targetGuid, attackerGuid)
+    if (Plain(targetGuid) == nil or Plain(attackerGuid) == nil) and ns.KBAsk then ns.KBAsk() end   -- (hidden: the scoreboard tells)
     targetGuid = Plain(targetGuid)
     if type(targetGuid) ~= "string" then return end
     local key = ns.playerGuids[targetGuid]
@@ -1661,7 +1678,7 @@ function ns.OnPlayerKill(targetGuid, attackerGuid)
         key, display, cls = ns.PlayerOfGuid(targetGuid)
     end
     if not key then return end
-    local mine = Plain(attackerGuid) ~= nil and Plain(attackerGuid) == Plain(UnitGUID("player"))
+    local mine, by = ns.KillBy(attackerGuid)
     local kind = IsInInstance and select(2, IsInInstance())
     local pvp = kind == "pvp" or kind == "arena"
     if pvp and not mine then   -- (a battleground: your team's kills kept only of a KOS or WANTED one – else each game
@@ -1676,8 +1693,10 @@ function ns.OnPlayerKill(targetGuid, attackerGuid)
     if mine then
         r.kbs = (r.kbs or 0) + 1
         db.killingBlows = (tonumber(db.killingBlows) or 0) + 1
+        local game = kind == "pvp" and ns.Plan and ns.Plan.Store().cur
+        if game then game.kbTold = (tonumber(game.kbTold) or 0) + 1 end   -- (not told again from the scoreboard)
     end
-    Log("kill", r.name, mine and "(your killing blow)" or "")
+    Log("kill", r.name, (mine and "(your killing blow: " or "(killing blow: ") .. by .. ")")
     if mine or not pvp then   -- (a battleground: your own only in chat, not each of your team's)
         Print((mine and ("You got the |cffffd100killing blow|r on " .. r.name) or ("You or your group killed " .. r.name))
             .. " |cffaaaaaa(" .. (r.kills == 1 and "the first kill" or (r.kills .. " kills so far")) .. ")|r.")
@@ -2285,7 +2304,13 @@ do   -- (its own block: the main chunk is at Lua's 200-locals limit)
     for _, v in pairs(POTIONS) do ns.POTION_LABELS[#ns.POTION_LABELS + 1] = v[1] end
     table.sort(ns.POTION_LABELS)
     local POTION_IDS = { [6615] = "Free Action", [24364] = "Living Free Action", [3169] = "Invulnerability",
-        [11359] = "Restoration", [2379] = "Speed", [17528] = "Mighty Rage" }
+        [11359] = "Restoration", [2379] = "Speed", [17528] = "Mighty Rage",
+        [3680] = "Lesser Invisibility", [11392] = "Invisibility", [11364] = "Magic Resistance",   -- (its buff: "Resistance")
+        [7230] = "Fire Protection", [7233] = "Fire Protection", [17543] = "Fire Protection",
+        [7239] = "Frost Protection", [17544] = "Frost Protection",
+        [7251] = "Nature Protection", [7254] = "Nature Protection", [17546] = "Nature Protection",
+        [7235] = "Shadow Protection", [7242] = "Shadow Protection", [17548] = "Shadow Protection", [17549] = "Arcane Protection" }
+    ns.POTION_IDS = POTION_IDS
     local STANCES = { ["Battle Stance"] = "Battle", ["Defensive Stance"] = "Defensive", ["Berserker Stance"] = "Berserker" }
     -- abilities only one stance allows: using one says which stance they're in
     local STANCE_OF = { Overpower = "Battle", Charge = "Battle", ["Mocking Blow"] = "Battle", Retaliation = "Battle",
@@ -7273,6 +7298,8 @@ local function OnSlash(input)
         if ns.ShowWizard then ns.ShowWizard() end
     elseif cmd == "cards" or cmd == "card" then
         if ns.CardsTest then ns.Safe("cards", ns.CardsTest) end
+    elseif cmd == "fap" then
+        if ns.PotionAlerts then ns.Safe("potion alert", ns.PotionAlerts.Show) end
     elseif cmd == "kb" or cmd == "killingblow" then
         if ns.ShowKillingBlow then ns.Safe("killing blow", ns.ShowKillingBlow, nil) end
     elseif cmd == "rez" or cmd == "res" or cmd == "resurrection" then

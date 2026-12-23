@@ -40,6 +40,7 @@ local oK, oNew, oS, oKB = NS.OnKOS, NS.OnNewEnemy, NS.ShowStealthToast, NS.ShowK
 NS.OnKOS = function(...) KOSCARDS = KOSCARDS + 1 end
 NS.OnNewEnemy = function(...) NEWCARDS = NEWCARDS + 1 end
 NS.ShowStealthToast = function(...) STEALTHCARDS = STEALTHCARDS + 1 end
+oKB_REAL = oKB
 NS.ShowKillingBlow = function(key) KBS[#KBS + 1] = key end
 NS.SetKOS("Srbin-Kosmet", true)''')
 
@@ -75,6 +76,30 @@ check(not ev('NS.db.enemies["Varakk-Ironclaw"] and NS.db.enemies["Varakk-Ironcla
 ex('fire("PARTY_KILL", "Player-1-0001", "Player-1-99"); tick(0.5, 0.1)')
 check(ev('KBS[2]') == "Ilyra-Dawnmere", "your killing blow on one never on a nameplate: named from the kill (%s)" % ev('KBS[2]'))
 check(ev('NS.db.enemies["Ilyra-Dawnmere"] and NS.db.enemies["Ilyra-Dawnmere"].class') == "PRIEST", "…their class kept")
+
+# the game hides who killed whom: the scoreboard asked for, and your killing blows on it tell
+ex('''HIDDEN = {}; issecretvalue = function(v) return v == HIDDEN end
+NS.ShowKillingBlow = oKB_REAL
+ASKS = 0; RequestBattlefieldScoreData = function() ASKS = ASKS + 1 end
+CUR = { t = time() }; NS.Plan.Store().cur = CUR
+MYKB = 0; GetNumBattlefieldScores = function() return 1 end
+C_PvP = C_PvP or {}; C_PvP.GetScoreInfo = function() return { name = "Rikerud", guid = UnitGUID("player"), killingBlows = MYKB, honorableKills = 1, deaths = 0 } end
+tick(5, 0.1); ASKS = 0; KBN = NS.db.killingBlows
+if WatchXKillingBlow then WatchXKillingBlow:Hide() end
+fire("PARTY_KILL", HIDDEN, HIDDEN); fire("PARTY_KILL", HIDDEN, HIDDEN); fire("CHAT_MSG_COMBAT_HONOR_GAIN", HIDDEN); tick(1, 0.1)''')
+check(ev('ASKS') == 1, "hidden kills: the scoreboard asked for once, not for each (%s)" % ev('ASKS'))
+ex('NS.Plan.MyScore()')
+check(ev('NS.db.killingBlows') == ev('KBN') and not ev('WatchXKillingBlow and WatchXKillingBlow:IsShown()'), "…none of them yours: nothing shown")
+ex('MYKB = 1; NS.Plan.MyScore()')
+check(ev('WatchXKillingBlow and WatchXKillingBlow:IsShown()') and "1 this game" in ev('WatchXKillingBlow.count:GetText()'), "…one yours: KILLING BLOW")
+check(ev('NS.db.killingBlows') == ev('KBN') + 1, "…counted")
+ex('WatchXKillingBlow:Hide(); NS.Plan.MyScore()')
+check(not ev('WatchXKillingBlow:IsShown()') and ev('NS.db.killingBlows') == ev('KBN') + 1, "…only once")
+ex('fire("PARTY_KILL", "Player-1-0001", "Player-1-03"); WatchXKillingBlow:Hide(); MYKB = 2; NS.Plan.MyScore()')
+check(not ev('WatchXKillingBlow:IsShown()') and ev('NS.db.killingBlows') == ev('KBN') + 2, "one the game did tell: not again from the scoreboard")
+ex('NS.db.kbSplash = false; MYKB = 3; NS.Plan.MyScore()')
+check(not ev('WatchXKillingBlow:IsShown()') and ev('NS.db.killingBlows') == ev('KBN') + 3, "switched off: counted, not shown")
+ex('NS.db.kbSplash = true; issecretvalue = nil; NS.Plan.Store().cur = nil')
 
 # the enemy flag carrier, and where WatchX had it from: in the log (to tell in game why a flag is missing)
 ex('''NS.db.log = {}; NS.db.bgEnemies = true; if NS.BGE.Test then NS.BGE.Test() end

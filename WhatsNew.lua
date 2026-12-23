@@ -9,6 +9,19 @@ local CloseX, FlatButton, IC_PATH, TH, Window = K.CloseX, K.Button, K.IC_PATH, K
 local db = function() return ns.db end
 
 local NEWS = {   -- newest first
+    { v = "2.52.33", items = {
+        { "Potion alert", "When an enemy drinks Free Action you see it big mid-screen with who drank it, and hear a sound of its own. In battlegrounds, where the game hides potions from addons, you get the sound, and the game draws their short magic buffs on the nameplate. "
+            .. "It can't tell spells apart there, so another short buff may show, and some classes get only the sound. Tick the potions that matter to you in Settings > Nameplates. /wx fap tests it.",
+          "Interface\\Icons\\INV_Potion_04", function() if ns.OpenWindow then ns.OpenWindow("plates") end end },
+        { "Magic buffs on your target", "See every magic buff on the enemy player you target, like Arcane Intellect or an armor, in a small row of their own with the time left. Handy if you can dispel or purge. It's off until you switch it on in Settings > Nameplates.",
+          "Interface\\Icons\\Spell_Holy_MagicalSentry", function() if ns.OpenWindow then ns.OpenWindow("plates") end end },
+        { "An Assist FC button in Warsong Gulch", "Beside Tactic, Assist FC calls your team to your own flag carrier, pings them and targets who they have targeted. A right-click only takes the target, with no chat.",
+          "Interface\\Icons\\INV_BannerPVP_02", function() if ns.OpenWindow then ns.OpenWindow("bg") end end },
+        { "Share WatchX", "A Share button at the top of the settings tells your guild, group or those near you about WatchX, with a link.",
+          "Interface\\Icons\\INV_Letter_15", function() if ns.OpenWindow then ns.OpenWindow() end end },
+        { "Fixes", "Killing blows show again, in battlegrounds too, from the scoreboard. The planner's bar says how many wins are left to this week's rank instead of Rank Points. "
+            .. "The Liminal Passage window lines up, and long names no longer run into the text beside them. The buffs the game draws on nameplates in battlegrounds had no size, so they didn't show." },
+    } },
     { v = "2.52.32", items = {
         { "An FC button in Warsong Gulch", "Beside Midfield an FC button tells your team FOCUS FC, sets your focus on their flag carrier and pings them, so they show on the map too.",
           "Interface\\Icons\\INV_BannerPVP_02", function() if ns.OpenWindow then ns.OpenWindow("bg") end end },

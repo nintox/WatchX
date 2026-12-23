@@ -34,3 +34,6 @@ def write(name, data):
 # an enemy near you got a big defensive (Divine Shield, Ice Block …): two quick rising notes, a shield going up
 shield = np.concatenate([tone(988, 0.12, 0.55, 14), tone(1480, 0.45, 0.6, 7)])
 write("defensive.ogg", np.concatenate([shield, silence(0.05)]))
+# an enemy near you drank an important potion (Free Action …): high-low twice, then high – an alarm, not the shield's rise
+alarm = np.concatenate([tone(1319, 0.11, 0.7, 9), tone(880, 0.11, 0.7, 9)] * 2 + [tone(1319, 0.4, 0.75, 7)])
+write("potion.ogg", np.concatenate([alarm, silence(0.05)]))

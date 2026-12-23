@@ -408,6 +408,9 @@ end
 -- the FC button: the line, then your focus on their carrier (the game's slot that's an enemy) in the same macro
 B.WSG_FOCUS = "FOCUS FC - KILL THEIR FLAG CARRIER"
 B.FOCUS_EFC = "/focus [@arena1,harm,exists] arena1; [@arena2,harm,exists] arena2"
+-- the Assist FC button: the line, then your target the one your own carrier has targeted (a right-click: only that)
+B.WSG_ASSIST = "ASSIST OUR FC - KILL WHO IS ON THEM"
+B.ASSIST_FC = "/assist [@arena1,help,exists] arena1; [@arena2,help,exists] arena2"
 local function BuildWSG()
     local f = Panel("WatchXWSGCalls", 220, 38 + 5 * 22 + 22 + 19 + 7, "EFC is at")
     f.head, f.cols = {}, {}
@@ -437,10 +440,24 @@ local function BuildWSG()
     end)
     f.fc = fc
     -- the plan for the game, to the whole team at the start (no ping: it's no place)
-    local tac = Call(f, "Tactic", 204, 19, B.WSG_TACTIC, nil, { 1, 0.82, 0 })
+    local tac = Call(f, "Tactic", 100, 19, B.WSG_TACTIC, nil, { 1, 0.82, 0 })
     tac.wxTactic = true   -- (its line: B.Tactic(), your own words if you wrote some)
     tac:SetPoint("TOPLEFT", f, "TOPLEFT", 8, -38 - 6 * 22)
     f.tactic = tac
+    -- everyone to your own carrier: the call, your target what they have targeted and a ping on them. In a fight too
+    -- (the macro picks the slot). A right-click takes the target only, so it can be used again and again with no chat
+    local as = Call(f, "Assist FC", 100, 19, B.WSG_ASSIST, nil, { 0.35, 1, 0.45 }, "fc")
+    as:SetPoint("TOPLEFT", f, "TOPLEFT", 112, -38 - 6 * 22)
+    as.wxExtra = B.ASSIST_FC
+    as:SetAttribute("type2", "macro")
+    as:SetAttribute("macrotext2", B.ASSIST_FC)
+    as:HookScript("OnEnter", function(self)
+        if ns.IsMoving and ns.IsMoving() then return end
+        GameTooltip:AddLine("Targets who your flag carrier has targeted too", 0.6, 0.6, 0.6, true)
+        GameTooltip:AddLine("Right-click: only the target, no chat or ping", 1, 1, 1, true)
+        GameTooltip:Show()
+    end)
+    f.assist = as
     B.wsg = f
 end
 -- the two flags: only added to the game's own flags at the top of the screen in Warsong Gulch, the carrier's name in

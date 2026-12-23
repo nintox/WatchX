@@ -341,6 +341,10 @@ check("25 RP left" in str(ev('L.cap')), "…the tooltip says so (%s)" % ev('L.ca
 ex('P.RefreshBar()')
 txt = str(ev('WatchXPlanBar and WatchXPlanBar.right:GetText()'))
 check(ev('OUT.games') != 0 or ("25 RP to R12" in txt and "All set" not in txt), "…the bar: 25 RP to R12, not All set (%s)" % txt)
+# with games to go by: the wins on the bar, not the RP (that's under the mouse)
+ex('P.Store().games = { { t = time(), won = true, rp = 10, honor = 1, secs = 600 } }; local oNow = P.Now; P.Now = function() local a, b = oNow(); b.games = 0; return a, b end; P.RefreshBar(); P.Now = oNow')
+txt = str(ev('WatchXPlanBar.right:GetText()'))
+check(txt == "3 wins to R12", "…a win gives 10 RP: 3 wins to R12 (%s)" % txt)
 check("about how many wins the RP left is" in open(ROOT + "WhatsNew.lua", encoding="utf-8").read().split('v = "2.52.27"')[0]
       and "about how many wins are left to this week's cap" in open(ROOT + "README.md", encoding="utf-8").read(), "What's new under 2.52.28, a README line")
 

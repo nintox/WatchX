@@ -10,7 +10,7 @@ local _, ns = ...
 
 local L = {}
 ns.Liminal = L
-local W, ROWS, ROW_H = 430, 10, 18
+local W, ROWS, ROW_H = 446, 10, 18
 local PASS_Y = 146 - 10 - 22   -- (the bottom row, from the window's bottom: where Passage goes)
 local WHO_GAP, ASK_AGAIN = 6, 1800            -- (seconds between searches; before asking one again)
 local SCROLL = "liminal passage"
@@ -338,7 +338,7 @@ end
 local function BuildPass()
     if pass or Fight() then return pass end
     pass = CreateFrame("Button", "WatchXLiminalPass", UIParent, "SecureActionButtonTemplate")
-    pass:SetSize(140, 22)
+    pass:SetSize(156, 22)
     pass:SetFrameStrata("DIALOG")   -- (over the window: it's not in it)
     pass:RegisterForClicks("AnyUp")
     pass:SetAttribute("useOnKeyDown", false)
@@ -366,6 +366,7 @@ end
 -- its words in the button: smaller, then shorter, then cut – never past its edges (a long name: "Dieter Grimsdijk")
 -- a button's words: the first of these that fits it (smaller type too, if small), else the last cut with …
 function L.Fit(b, texts, small)
+    if b.GetFontString and not b:GetFontString() then b:SetText(texts[1]) end   -- (a new button has no words to measure yet)
     local fs = b.GetFontString and b:GetFontString()
     local room = (b:GetWidth() or 140) - (b.arrow and 34 or 12)   -- (a drop-down: less its arrow)
     if fs and fs.SetWidth then fs:SetWidth(0) end
@@ -374,13 +375,13 @@ function L.Fit(b, texts, small)
     if small then b:SetNormalFontObject(ns.FontObj("GameFontNormal")); b:SetHighlightFontObject(ns.FontObj("GameFontHighlight")) end
     for k, text in ipairs(texts) do
         b:SetText(text)
-        if Fits() then return end
+        if Fits() then break end
         if small and k == 1 then
             b:SetNormalFontObject(ns.FontObj("GameFontNormalSmall")); b:SetHighlightFontObject(ns.FontObj("GameFontHighlightSmall"))
-            if Fits() then return end
+            if Fits() then break end
         end
     end
-    if fs and fs.SetWidth then fs:SetWidth(room) end   -- (the game cuts it with …)
+    if fs and fs.SetWidth then fs:SetWidth(room) end   -- (never past the edges: the game cuts it with …)
 end
 function L.FitPass(name) L.Fit(pass, { "Passage to " .. name, "To " .. name }, true) end
 -- used on one you asked: there, a thank-you and out of their group by itself (the window's tick)
@@ -680,7 +681,7 @@ local function BuildChat()
     local K = ns.Kit
     local c = CreateFrame("Frame", nil, win)
     win.chat = c
-    c:SetPoint("TOPLEFT", win, "TOPLEFT", W - 6, -44)
+    c:SetPoint("TOPLEFT", win, "TOPLEFT", W - 6, -40)
     c:SetPoint("BOTTOMRIGHT", win, "BOTTOMRIGHT", -16, 14)
     ns.Panel(c, 8, ns.C.card, ns.C.line)   -- (a card of its own)
     c.head = c:CreateFontString(nil, "OVERLAY")
@@ -723,6 +724,7 @@ local function BuildChat()
     c.box:SetScript("OnEnter", function(self) K.Tip(self, "Write to them", "Press Enter to send it as a whisper. It shows as your bubble.") end)
     c.box:SetScript("OnLeave", GameTooltip_Hide)
 end
+local NAME_W = 129
 local function Row(i)
     if rows[i] then return rows[i] end
     local K = ns.Kit
@@ -735,20 +737,24 @@ local function Row(i)
     r.home:SetTexture(HOME)
     r.talk = r:CreateTexture(nil, "OVERLAY")
     r.talk:SetSize(14, 14)
-    r.talk:SetPoint("LEFT", r, "LEFT", 136, 0)
+    r.talk:SetPoint("LEFT", r, "LEFT", 170, 0)
     r.talk:SetTexture(TALK)
     -- (rows are made while the window is open: in the look's fonts from the start)
     r.name = r:CreateFontString(nil, "OVERLAY")
     r.name:SetFontObject(ns.FontObj("GameFontHighlightSmall"))
     r.name:SetPoint("LEFT", r, "LEFT", 17, 0)
-    r.name:SetWidth(118)
+    r.name:SetWidth(NAME_W)
     r.name:SetJustifyH("LEFT")
     r.name:SetWordWrap(false)
+    r.lvl = r:CreateFontString(nil, "OVERLAY")   -- (its own: a long name is cut, never the level)
+    r.lvl:SetFontObject(ns.FontObj("GameFontDisableSmall"))
+    r.lvl:SetPoint("LEFT", r.name, "RIGHT", 5, 0)
+    r.lvl.wxFont = true
     r.state = r:CreateFontString(nil, "OVERLAY")
     r.state:SetFontObject(ns.FontObj("GameFontDisableSmall"))
     r.name.wxFont, r.state.wxFont = true, true
-    r.state:SetPoint("LEFT", r, "LEFT", 154, 0)
-    r.state:SetWidth(W - 36 - 154 - 56)
+    r.state:SetPoint("LEFT", r, "LEFT", 188, 0)
+    r.state:SetWidth(W - 36 - 188 - 56)
     r.state:SetJustifyH("LEFT")
     r.state:SetWordWrap(false)
     r.ask = K.Button(r, "Ask", 50, 16, function() if r.e then L.Ask(r.e) end end)
@@ -802,7 +808,10 @@ function L.Paint()
         r.e = e
         if e then
             local a = L.Asked(e.name)
-            r.name:SetText(Short(e.name) .. (e.lvl and ("  |cff9d9d9d" .. e.lvl .. "|r") or ""))
+            r.name:SetWidth(0)
+            r.name:SetText(Short(e.name))
+            r.name:SetWidth(math.min(NAME_W, math.ceil(r.name:GetStringWidth() or NAME_W) + 1))   -- (the level right after it)
+            r.lvl:SetText(e.lvl and tostring(e.lvl) or "")
             r.name:SetTextColor(ClassRGB(e.cls))
             local inGroup = L.target and Key(L.target.name) == Key(e.name)
             r.state:SetText(inGroup and "|cff40ff40in your group, use Passage|r"
@@ -994,7 +1003,7 @@ local function Build()
     tinsert(UISpecialFrames, "WatchXLiminal")   -- (Esc closes it)
     K.CloseX(win)
     local lab = win:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-    lab:SetPoint("TOPLEFT", win, "TOPLEFT", 18, -44)
+    lab:SetPoint("LEFT", win, "TOPLEFT", 18, -51)   -- (the top row: 22 high from -40, as the chat beside it)
     lab:SetText("Where to")
     win.dest = K.Button(win, "Pick a town", 226, 22, function(self) L.TownMenu(self) end)
     win.dest:SetPoint("LEFT", lab, "RIGHT", 10, 0)
@@ -1004,7 +1013,8 @@ local function Build()
         if fs then fs:ClearAllPoints(); fs:SetPoint("LEFT", win.dest, "LEFT", 10, 0); fs:SetJustifyH("LEFT") end
     end
     win.search = K.Button(win, "Search", 90, 22, function() L.Search() end)
-    win.search:SetPoint("LEFT", win.dest, "RIGHT", 6, 0)
+    win.search:SetPoint("TOPRIGHT", win, "TOPLEFT", W - 18, -40)
+    win.dest:SetPoint("RIGHT", win.search, "LEFT", -8, 0)
     win.search:SetScript("OnEnter", function(self) K.Tip(self, "Search", "Finds who's in that zone now with the game's /who. One click a search, a few seconds apart. Players in the town itself come first.") end)
     win.search:SetScript("OnLeave", GameTooltip_Hide)
     win.state = win:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
@@ -1033,14 +1043,14 @@ local function Build()
     win.thanks:SetScript("OnLeave", GameTooltip_Hide)
     win.accept = ns.CheckBox(win)
     win.accept:SetSize(22, 22)
-    win.accept:SetPoint("TOPLEFT", win, "TOPLEFT", 14, by - 30)
+    win.accept:SetPoint("TOPLEFT", win, "TOPLEFT", 15, by - 30)
     win.accept:SetScript("OnClick", function(self) db().liminalAccept = self:GetChecked() and true or false end)
     local al = win:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     al:SetPoint("LEFT", win.accept, "RIGHT", 2, 1)
     al:SetText("Accept an invite from one you asked")
     win.auto = ns.CheckBox(win)
     win.auto:SetSize(22, 22)
-    win.auto:SetPoint("TOPLEFT", win, "TOPLEFT", 14, by - 54)
+    win.auto:SetPoint("TOPLEFT", win, "TOPLEFT", 15, by - 54)
     win.auto:SetScript("OnClick", function(self) db().liminalThanks = self:GetChecked() and true or false end)
     win.auto:SetScript("OnEnter", function(self) K.Tip(self, "Thanks & leave when there", "After you port to someone you asked, WatchX whispers \"" .. L.THANKS .. "\" and leaves their group for you.") end)
     win.auto:SetScript("OnLeave", GameTooltip_Hide)

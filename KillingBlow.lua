@@ -1,5 +1,7 @@
 -- WatchX – Killing blow: you landed the last hit on an enemy player (the game's PARTY_KILL names you) – a big KILLING
 -- BLOW mid-screen with who it was, in their class colour, and a sound; yours only, not shared. Moves with Unlock bars.
+-- In a battleground the game can hide who killed whom: then your own killing blows on the scoreboard tell it (asked for
+-- a moment after a kill), without a name.
 
 local _, ns = ...
 local K = ns.Kit
@@ -69,15 +71,18 @@ local function Fill(name, class, line)
     fr.who:SetTextColor(cr, cg, cb)
     fr.count:SetText(line or "")
 end
--- key: the enemy player (History's record); nil: a test
-function ns.ShowKillingBlow(key)
-    if not On() and key then return end
+-- key: the enemy player (History's record); nil: a test, or (n, total) from the scoreboard: how many new, how many this game
+function ns.ShowKillingBlow(key, n, total)
+    if not On() and (key or n) then return end
     if not fr then Build() end
     if ns.IsMoving() then return end
     local r = key and db().enemies[key]
     if r then
         Fill(r.name or key, r.class, "your killing blow #" .. (tonumber(db().killingBlows) or 1)
             .. ((r.kbs or 0) > 1 and ("  ·  " .. r.kbs .. " on " .. (r.name or key):gsub(" .*$", "")) or ""))
+    elseif n then
+        Fill(n > 1 and (n .. " enemies") or "An enemy player", nil, "your killing blow #" .. (tonumber(db().killingBlows) or n)
+            .. "  ·  " .. total .. " this game")
     else
         Fill("Vexmor Ashblade", "ROGUE", "a test – your killing blows show like this")
     end
@@ -110,3 +115,30 @@ function ns.KBMove(on)
         fr:Hide()
     end
 end
+
+-- ---------------------------------------------------------------- battlegrounds: from the scoreboard
+local ASK_GAP = 3   -- (seconds between two askings, however many die)
+local askedAt, asking = 0, false
+local function InBG() return IsInInstance and ns.Plain((select(2, IsInInstance()))) == "pvp" end
+-- someone died to your side: the scoreboard asked for (its answer comes to the planner's MyScore, then ScoreKB)
+function ns.KBAsk()
+    if asking or not On() or not RequestBattlefieldScoreData or not InBG() then return end
+    asking = true
+    C_Timer.After(math.max(0.3, ASK_GAP - (GetTime() - askedAt)), function()
+        asking = false
+        if not InBG() then return end
+        askedAt = GetTime()
+        pcall(RequestBattlefieldScoreData)
+    end)
+end
+-- your killing blows on the scoreboard (game: the planner's record of this one): those not already told by PARTY_KILL
+function ns.ScoreKB(game, kb)
+    local n = kb - (tonumber(game.kbTold) or 0)
+    if n <= 0 then return end
+    game.kbTold = kb
+    db().killingBlows = (tonumber(db().killingBlows) or 0) + n
+    ns.ShowKillingBlow(nil, n, kb)
+end
+local ev = CreateFrame("Frame")
+pcall(ev.RegisterEvent, ev, "CHAT_MSG_COMBAT_HONOR_GAIN")   -- (Honor for a kill: what the line says isn't read)
+ev:SetScript("OnEvent", function() if db() then ns.Safe("killing blow", ns.KBAsk) end end)

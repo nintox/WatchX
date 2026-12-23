@@ -15,7 +15,7 @@ def check(cond, what):
     if not cond: fails.append(what)
 
 ex(r'''
-NS.db.nearby = true; NS.db.plateIcons = true; NS.db.plateSize = 30
+NS.db.nearby = true; NS.db.plateIcons = true; NS.db.plateSize = 30; NS.db.potionAlert, NS.db.potionPlate = false, false   -- (potionalert_test has those)
 ENEMY = { nameplate1 = { "Gorm", "PALADIN" }, nameplate4 = { "Late", "MAGE" } }
 FRIEND = { nameplate2 = { "Pal", "PRIEST" } }
 MOB = { nameplate3 = true }
@@ -148,7 +148,7 @@ check(ev('#NS.PlateBox.spares') == 6 and ev('NS.PlateBox.spares[1]:GetParent() =
       "6 more kept ready, hidden, for plates that come in a fight")
 check(ev(c1 + '.g.b.wxEdge ~= nil and ' + c1 + '.g.b.gotIcon == ' + c1 + '.g.b.wxIcon and ' + c1 + '.g.b.gotCd ~= nil'),
       "a button the game puts up: WatchX's green edge, the game's icon and time in it")
-check(ev(c1 + '.g.layout and ' + c1 + '.g.layout.elementWidth') == ev('NS.PlateLayout.Get("buffs").s'),
+check(abs(ev(c1 + '.g.layout.elementWidth * ' + c1 + ':GetScale()') - ev('NS.PlateLayout.Get("buffs").s')) < 0.01 and 'pcall(b.SetSize, b, PB.BASE, PB.BASE)' in open("../PlateBox.lua", encoding="utf-8").read(),
       "sized as Buffs on them in Settings > Nameplates")
 
 # a sound the game plays itself when one of them gets a buff you follow (WatchX never sees it)

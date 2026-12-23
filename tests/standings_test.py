@@ -88,8 +88,19 @@ ex('NS.EnemyRecord("Zed-Fox", "Zed Fox").class = "MAGE"; NS.playerGuids["G3"] = 
 check(ev('NS.db.enemies["Zed-Fox"].kbs') == 1 and ev('NS.db.killingBlows') == 1, "your killing blow: counted (on him, and all yours)")
 check(ev('WatchXKillingBlow and WatchXKillingBlow:IsShown() and WatchXKillingBlow.who:GetText()') == "Zed Fox" and ev('PLAYED') == 1, "KILLING BLOW on the screen, his name, a sound")
 check(ev('sent("~X~Zed-Fox~")') == 1 and ev('sent("Player-1")') == 0, "the kill is shared, the killing blow isn't (yours only)")
-ex('fire("PARTY_KILL", "Party-1-0002", "G3"); tick(0.2, 0.1)')
+ex('fire("PARTY_KILL", "Player-1-0002", "G3"); tick(0.2, 0.1)')
 check(ev('NS.db.enemies["Zed-Fox"].kbs') == 1, "a groupmate's killing blow: not yours")
+# alone in the world: what isn't another player's is yours; in a group a hidden one can't be told
+ex('''KB_G, KB_S, KB_I = UnitGUID, issecretvalue, IsInGroup
+UnitGUID = function(u) if u == "pet" then return "Pet-0-7" end return KB_G(u) end
+HID = {}; issecretvalue = function(v) return v == HID end''')
+def by(att, group):
+    ex('IsInGroup = function() return %s end' % group)
+    return ev('NS.KillBy(%s) == true' % att)
+check(by('"Pet-0-7"', 'true'), "your pet's killing blow: yours, in a group too")
+check(by('HID', 'false') and not by('HID', 'true'), "hidden: yours alone, not in a group")
+check(not by('"Player-9-9"', 'false') and not by('nil', 'false'), "another player's, or not told: not yours")
+ex('UnitGUID, issecretvalue, IsInGroup = KB_G, KB_S, KB_I')
 # you die with three on you: the one targeting you last gets the kill, the others were with them – and the game's
 # damage meter (Damage Taken, read once you're dead and out of the fight) gives how much each one dealt you
 ex(r"""

@@ -213,6 +213,13 @@ ex('WatchXLiminalPass:GetFontString().GetStringWidth = function(fs) return #(Wat
 check(ev('WatchXLiminalPass:GetText()') == "To Dieter Grimsdijk", "a long name: shorter words – " + str(ev('WatchXLiminalPass:GetText()')))
 ex('L.FitPass("Anna")')
 check(ev('WatchXLiminalPass:GetText()') == "Passage to Anna", "a short one: Passage to Anna")
+# a new button (no words yet, so nothing to measure at first): fitted the first time too
+ex('''NB = { w = 156, GetWidth = function() return 156 end, SetNormalFontObject = function() end, SetHighlightFontObject = function() end,
+    GetFontString = function(b) return b.fs end, GetText = function(b) return b.t end }
+NB.SetText = function(b, t) b.t = t; b.fs = b.fs or { SetWidth = function(_, w) b.fw = w end, SetWordWrap = function() end,
+    GetStringWidth = function() return #b.t * 8 end } end
+L.Fit(NB, { "Passage to Baryon Lodousty", "To Baryon Lodousty" }, true)''')
+check(ev('NB.t') == "To Baryon Lodousty" and ev('NB.fw') == 144, "a new button: fitted the first time, never past its edges (%s)" % ev('NB.t'))
 # a long town and zone: the town alone in the button (not over Where to, nor Search)
 ex('local fs = WatchXLiminal.dest:GetFontString(); fs.GetStringWidth = function() return #(WatchXLiminal.dest:GetText() or ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "") * 7 end')
 ex('NS.db.liminalDest = "Light\'s Hope Chapel"; L.Paint()')

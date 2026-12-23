@@ -67,6 +67,14 @@ check(ev('NS.db.bgPing') == False or "/ping [@arena1,harm,exists] attack" in fm,
 check(abs(ev('WatchXWSGCalls.fc:GetWidth()') - 100) < 1, "…beside Midfield, half the row")
 check(ev('WatchXWSGCalls.fc:GetScript("PreClick")') is None and "SetRaidTarget" not in open(ROOT + "BG.lua", encoding="utf-8").read(),
       "…no mark of its own on the click (the game blocks an addon's SetRaidTarget)")
+# Assist FC: the call, your target what your own carrier has targeted, the ping on them; a right-click with no chat
+am = ev('tostring(WatchXWSGCalls.assist:GetAttribute("macrotext1"))')
+al = "/assist [@arena1,help,exists] arena1; [@arena2,help,exists] arena2"
+check(am.startswith("/i ASSIST OUR FC") and "\n" + al in am and len(am) <= 255, "an Assist FC button: the call and your carrier's target (%r)" % am)
+check(ev('NS.db.bgPing') == False or "/ping [@arena1,help,exists] assist" in am, "…and a ping on your carrier")
+check(ev('WatchXWSGCalls.assist:GetAttribute("type2")') == "macro" and ev('WatchXWSGCalls.assist:GetAttribute("macrotext2")') == al,
+      "…a right-click: only the target, no chat or ping")
+check(abs(ev('WatchXWSGCalls.assist:GetWidth()') - 100) < 1 and abs(ev('WatchXWSGCalls.tactic:GetWidth()') - 100) < 1, "…beside Tactic, half the row each")
 # your own words for it (Settings > Battlegrounds): one line – no new line (that'd be a second command), no codes
 ex('NS.BG.SetTactic("Def 3, rest go O\\n/dance |cffff0000now|r")')
 tm = ev('''(function() for _, b in ipairs(NS.BG.buttons) do if b.wxTactic then return tostring(b:GetAttribute("macrotext1")) end end end)()''')

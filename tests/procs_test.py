@@ -12,6 +12,7 @@ def check(cond, what):
     if not cond: fails.append(what)
 
 ex(r'''
+NS.db.potionPlate = false   -- (the potion alert's own container: potionalert_test)
 SAFEERRS = {}
 local oAdd = DEFAULT_CHAT_FRAME.AddMessage
 DEFAULT_CHAT_FRAME.AddMessage = function(self, m) if tostring(m):find("error %(") then SAFEERRS[#SAFEERRS + 1] = m end return oAdd(self, m) end

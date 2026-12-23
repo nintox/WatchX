@@ -96,6 +96,25 @@ check(ev('NS.db.nearbyMax') == 12, "switching the alert profile leaves the Enemi
 ex('NS.SwitchProfile("Farm")')
 check(ev('NS.db.scanOn') == False, "but the rare scan follows the profile")
 check(ev('WatchXSettings.exp ~= nil'), "the window's top button: Export / import")
+# the horn: a line about WatchX in the chat you pick – those you're in only. The game's secure buttons (an addon's own
+# send is refused in a battleground), not in a fight, not again at once
+ex('''AO = { IsInGroup, IsInRaid, InCombatLockdown }
+function adverts() local t = {} for _, b in ipairs(WatchXAdvert.rows) do if b:IsShown() then t[#t + 1] = b:GetAttribute("macrotext"):match("^/%a+") end end return table.concat(t, " ") end
+function reopen() if WatchXAdvert then WatchXAdvert:Hide() end NS.AdvertMenu(WatchXSettings.share) end
+InCombatLockdown = function() return true end; NS.AdvertMenu(WatchXSettings.share)''')
+check(not ev('WatchXAdvert and WatchXAdvert:IsShown()'), "share in a fight: not opened")
+ex('InCombatLockdown = AO[3]; WatchXSettings.share:GetScript("OnClick")(WatchXSettings.share, "LeftButton")')
+check(ev('WatchXAdvert:IsShown()') and ev('adverts()') == "/s /g", "share, alone: say and guild (%s)" % ev('adverts()'))
+check(ev('WatchXAdvert.rows[1]:GetAttribute("type")') == "macro" and ev('#("/ra " .. NS.ADVERT)') <= 255, "…a line of the game's own, short enough for it")
+ex('IsInGroup = function(c) return c ~= 2 end; LE_PARTY_CATEGORY_HOME, LE_PARTY_CATEGORY_INSTANCE = 1, 2; reopen()')
+check(ev('adverts()') == "/s /g /p", "in a party: party too (%s)" % ev('adverts()'))
+ex('IsInGroup = function() return true end; IsInRaid = function() return true end; reopen()')
+check(ev('adverts()') == "/s /g /ra /i", "in a raid, in a battleground: raid and your team (%s)" % ev('adverts()'))
+ex('WatchXAdvert.rows[2]:GetScript("PostClick")(WatchXAdvert.rows[2])')
+check(not ev('WatchXAdvert:IsShown()'), "picked: shut")
+ex('NS.AdvertMenu(WatchXSettings.share)')
+check(not ev('WatchXAdvert:IsShown()'), "…not again right after")
+ex('IsInGroup, IsInRaid = AO[1], AO[2]; LE_PARTY_CATEGORY_HOME, LE_PARTY_CATEGORY_INSTANCE = nil, nil')
 # no panel any more: /wx opens the settings, the minimap button toggles the Enemies list (shown at once)
 ex('NS.CloseWindow(); SlashCmdList["WATCHX"]("")')
 check(ev('NS.SettingsShown()') == ev('NS.LastSettingsPage()') and ev('NS.SettingsShown()') is not None, "/wx: the settings window, where you were (%s)" % ev('NS.SettingsShown()'))

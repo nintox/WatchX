@@ -96,6 +96,8 @@ local PAGES = {
         Tick("Stealth card", "An enemy near you stealths, or a rogue saps you", function() return db().stealthWarn ~= false end, function(v) db().stealthWarn = v end),
         Tick("…guess stealth too", "From a nameplate that vanishes after a hidden cast, so it can be wrong", function() return db().stealthGuess == true end, function(v) db().stealthGuess = v; if ns.StealthGuessEvents then ns.StealthGuessEvents() end end),
         Tick("Sounds", "Each card has its own sound, set in Settings > Enemies list", function() return db().stealthSound ~= false end, function(v) db().stealthSound = v end),
+        Tick("Your target's magic buffs", "All of them, like Arcane Intellect, for a dispel or purge", function() return db().targetMagic == true end,
+            function(v) db().targetMagic = v or nil; if ns.TargetBuffs then ns.TargetBuffs.Paint() end end, nil, "Nameplates"),
         Tick("Your target marked", "A frame and arrows on its nameplate when you tab. More in Target mark",
             function() local TM = ns.TargetMark return TM ~= nil and (TM.Drawn() or TM.On("tmDim") or TM.On("tmBig")) end,
             function(v) local TM = ns.TargetMark if not TM then return end
@@ -144,7 +146,7 @@ local PAGES = {
       ticks = {
         Tick("Arathi Basin call-outs", "1, 2-3, BIG and SAFE by each base's map icon", function() return db().bgAbCalls ~= false end,
             function(v) db().bgAbCalls = v; if ns.BG then ns.BG.Refresh() end end),
-        Tick("Warsong Gulch call-outs", "Where their flag carrier is, FC to focus them, a tactic", function() return db().bgWsgCalls ~= false end,
+        Tick("Warsong Gulch call-outs", "Where their flag carrier is, FC to focus them, Assist FC, a tactic", function() return db().bgWsgCalls ~= false end,
             function(v) db().bgWsgCalls = v; if ns.BG then ns.BG.Refresh() end end),
         Tick("Darkspear Islands call-outs", "A row for each base and one for the flag", function() return db().bgDiCalls ~= false end,
             function(v) db().bgDiCalls = v; if ns.BG then ns.BG.Refresh() end end),
@@ -432,6 +434,8 @@ local PAGES = {
             function() return db().bagMove == true end, function(v) if ns.BagsSet then ns.BagsSet(v) else db().bagMove = v end end),
         Tick("Gear sets in your bags", "Set icons on their items, and a vendor asks before you sell one",
             function() return db().bagSets ~= false end, function(v) if ns.BagSets then ns.BagSets.Set(v) else db().bagSets = v end end, nil, "Gear & trinkets"),
+        Tick("Potion alert", "FREE ACTION big mid-screen when an enemy drinks one", function() return db().potionAlert ~= false end,
+            function(v) db().potionAlert = v; if ns.PotionAlerts then ns.PotionAlerts.Changed() end end, nil, "Nameplates"),
         Tick("Ranged mobs marked", "An amber or violet mark by the name of a mob that fights from range",
             function() return db().mobRange ~= false end, function(v) if ns.MobRange then ns.MobRange.Set(v) else db().mobRange = v end end, nil, "Nameplates"),
         Tick("The game's settings follow you", "Combat text, nameplates, camera and more, the same on all your PCs",
