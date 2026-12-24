@@ -459,7 +459,7 @@ end
 -- a button (on screen or a key's): uses its slot's piece only when that has a Use: – out of a fight (none
 -- is put on in one). Stop your cast (Settings > Gear & trinkets, on to begin with): pressed mid-cast, the cast is
 -- stopped and the piece used at once – the game won't use one while you cast ("Another action is in progress"):
--- the game's own /stopcasting, then /use, as one press
+-- the game's own /stopcasting, then /use, as one press (a racial's button the same: G.SetRaceUse)
 function G.StopCast() return Opt("gearStopCast") ~= false end
 function G.SetUse(b)
     if not (b and b.slot and b.SetAttribute) or InCombatLockdown() then return end
@@ -1002,6 +1002,9 @@ local function Skin(b, secure)
     b.icon = b:CreateTexture(nil, "ARTWORK")
     b.icon:SetPoint("TOPLEFT", EDGE_PAD, -EDGE_PAD); b.icon:SetPoint("BOTTOMRIGHT", -EDGE_PAD, EDGE_PAD)
     b.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    b.slotArt = b:CreateTexture(nil, "BACKGROUND", nil, 1)   -- (nothing in it: an empty slot, as the game's own)
+    b.slotArt:SetPoint("TOPLEFT", EDGE_PAD, -EDGE_PAD); b.slotArt:SetPoint("BOTTOMRIGHT", -EDGE_PAD, EDGE_PAD)
+    b.slotArt:Hide()
     b.cd = CreateFrame("Cooldown", nil, b, "CooldownFrameTemplate")
     b.cd:SetPoint("TOPLEFT", EDGE_PAD, -EDGE_PAD); b.cd:SetPoint("BOTTOMRIGHT", -EDGE_PAD, EDGE_PAD)
     if b.cd.SetHideCountdownNumbers then b.cd:SetHideCountdownNumbers(false) end
@@ -1872,13 +1875,52 @@ local function SlotButton(parent, slot, name)
     b:HookScript("OnMouseDown", function(self, btn) if btn == "LeftButton" then G.Press(self) end end)
     return b
 end
+-- a slot with nothing in it: no picture – an empty slot as your action bars show one: the game's plain one (its
+-- SlotBackground: stone, nothing drawn on it – not its SlotArt, the one with the claw), in its colour there (grey with
+-- the Dark look); else a see-through dark one
+G.SLOT_ATLAS = "UI-HUD-ActionBar-IconFrame-Background"
+local function Num(v) v = Plain(v) return type(v) == "number" and v or nil end
+function G.Empty(b, on)
+    local t = b.slotArt
+    if not t then return end
+    b.back:SetShown(not on)
+    t:SetShown(on)
+    if not on then return end
+    local src = type(_G.ActionButton1) == "table" and _G.ActionButton1.SlotBackground
+    if type(src) ~= "table" then src = nil end
+    local atlas
+    if src and src.GetAtlas then
+        local ok, a = pcall(src.GetAtlas, src)
+        atlas = ok and type(Plain(a)) == "string" and a ~= "" and a or nil
+    end
+    if not atlas and C_Texture and C_Texture.GetAtlasInfo then
+        local ok, info = pcall(C_Texture.GetAtlasInfo, G.SLOT_ATLAS)
+        if ok and info then atlas = G.SLOT_ATLAS end
+    end
+    if not (atlas and t.SetAtlas and pcall(t.SetAtlas, t, atlas)) then
+        t:SetDesaturated(false); t:SetVertexColor(1, 1, 1, 1)
+        t:SetColorTexture(0, 0, 0, 0.45)
+        return
+    end
+    local r, g, bl, a = 1, 1, 1, 1
+    local desat = false
+    if src then
+        local ok, r2, g2, b2, a2 = pcall(src.GetVertexColor, src)
+        if ok and Num(r2) and Num(g2) and Num(b2) then r, g, bl, a = r2, g2, b2, Num(a2) or 1 end
+        local okD, d = pcall(src.IsDesaturated or function() end, src)
+        desat = okD and Plain(d) == true
+    end
+    t:SetDesaturated(desat)
+    t:SetVertexColor(r, g, bl, a)
+end
 local function PaintSlot(b)
     local id = Worn(b.slot)
     local want = G.pending[b.slot]
     b.icon:SetTexture(want and G.Icon(want) or (id and G.Icon(id)) or (GetInventoryItemTexture and select(2, pcall(GetInventoryItemTexture, "player", b.slot))) or nil)
     b.icon:SetDesaturated(want ~= nil)
     b.wait:SetShown(want ~= nil)
-    if not id and not want then b.icon:SetTexture("Interface\\PaperDoll\\UI-Backpack-EmptySlot") end
+    if not id and not want then b.icon:SetTexture(nil) end
+    G.Empty(b, not id and not want)
     local _, s, d = G.Left(id, b.slot)
     SetCd(b, s, d)
     G.SetUse(b)
@@ -2185,6 +2227,18 @@ function G.RaceButton(i)
     h.btns[i] = b
     return b
 end
+-- what a racial's press does: its spell – Stop your cast on, the game's /stopcasting then /cast, as one press (the
+-- game won't cast it mid-cast either: you'd wait for the cast to end). Out of a fight only (the game's rule).
+function G.SetRaceUse(b)
+    if not (b and b.SetAttribute) or InCombatLockdown() then return end
+    local name = b.spell and b.spell[1]
+    local stop = name and G.StopCast()
+    local text = stop and ("/stopcasting\n/cast " .. name) or nil
+    if b:GetAttribute("macrotext") ~= text then b:SetAttribute("macrotext", text) end
+    if b:GetAttribute("spell") ~= name then b:SetAttribute("spell", name) end
+    local want = stop and "macro" or "spell"
+    if b:GetAttribute("type") ~= want then b:SetAttribute("type", want) end
+end
 function G.PaintRace()
     local h = G.raceBar
     if not (h and h:IsShown()) then return end
@@ -2271,7 +2325,7 @@ function G.Layout()
         for i = 1, n do if not h.btns[i] then G.RaceButton(i) end end
         for i, b in ipairs(h.btns) do
             b.spell = list[i]
-            b:SetAttribute("spell", list[i] and list[i][1] or nil)
+            G.SetRaceUse(b)
             b:SetShown(i <= n)
         end
         Lay(h, h.btns, math.max(n, 1), G.Cols("racial", n))
@@ -2843,7 +2897,7 @@ function ns.BuildGearSettings()
             refresh[#refresh + 1] = paint
         end
     end
-    page.stopCast = switch("Stop your cast", "Using a trinket or gear piece mid-cast stops the cast and uses it at once",
+    page.stopCast = switch("Stop your cast", "A trinket, gear piece or racial pressed mid-cast stops the cast and is used at once",
         function() return G.StopCast() end, function(v)
             db().gearStopCast = v
             if InCombatLockdown() then G.layoutLater = true else ns.Safe("gear", G.Layout); ns.Safe("gear", G.KeyButtons) end

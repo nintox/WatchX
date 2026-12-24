@@ -9,6 +9,17 @@ local CloseX, FlatButton, IC_PATH, TH, Window = K.CloseX, K.Button, K.IC_PATH, K
 local db = function() return ns.db end
 
 local NEWS = {   -- newest first
+    { v = "2.52.34", items = {
+        { "Quests on screen", "The quests you track in a small panel, with each quest's level, XP and what's left to do. When a quest gives you an item to use, it's a button right beside the quest, so you just click it, in a fight too. The All button shows every quest in your log, and a right-click opens a menu to follow a quest, open it, link it or stop tracking it. Click a quest's name and an arrow on screen points the way to it, with the yards to go. The quest you follow sits at the top of the panel with a gold arrow before its name, however far you scroll, and a click on it again stops following it. Once you die and release, the arrow points back to your corpse, and to the quest again once you're back to life. In a dungeon it shows only that dungeon's quests, or hides if you'd rather, and it hides in battlegrounds, arenas and raids. It never runs off your screen or over your action bars: a line at the bottom says how many more quests there are, and a click or the mouse wheel shows them. You can set how many quests show at once, and its top shows how full your quest log is, like 18/25. Ctrl-click opens its page in the quest log. Drag the top to move the panel, and the cog there opens its settings. The lock beside the cog keeps the panel and its arrow where they are. Tick Quests on screen in Settings > XP boosts, where you also set how solid it is.",
+          "Interface\\Icons\\INV_Misc_Book_08", function() if ns.OpenLevelSettings then ns.OpenLevelSettings() end end },
+        { "Auto accept and turn in", "Quests taken and handed in for you as you talk to the NPC. Pick a mode in Settings > XP boosts: Accept, Turn in, or both. Hold Shift when you want to do it yourself. When a quest has several rewards, you pick, or it takes the one worth the most gold if you choose that. A quest that asks for gold is never handed in for you.",
+          "Interface\\GossipFrame\\ActiveQuestIcon", function() if ns.OpenLevelSettings then ns.OpenLevelSettings() end end },
+        { "Shield time on the health bar", "A thin line along the top of your health bar shows how long your shield lasts. It shrinks as the shield runs out and turns red in its last 5 seconds. Switch it off in Settings > Shield: Time left on the health bar.",
+          "Interface\\Icons\\Spell_Holy_PowerWordShield", function() if ns.OpenShieldSettings then ns.OpenShieldSettings() end end },
+        { "Fixes", "An empty slot on the gear bar or in Trinkets you wear now looks like an empty action button, with no picture in it. "
+            .. "Stop your cast in Settings > Gear & trinkets now counts for racials too. A racial pressed while you cast stops the cast and goes off at once, the same as a trinket. "
+            .. "The setup guide has a Quests page for the new quest panel, its arrow and auto accept, and the shield's time on the health bar." },
+    } },
     { v = "2.52.33", items = {
         { "Potion alert", "When an enemy drinks Free Action you see it big mid-screen with who drank it, and hear a sound of its own. In battlegrounds, where the game hides potions from addons, you get the sound, and the game draws their short magic buffs on the nameplate. "
             .. "It can't tell spells apart there, so another short buff may show, and some classes get only the sound. Tick the potions that matter to you in Settings > Nameplates. /wx fap tests it.",

@@ -379,6 +379,42 @@ local function Build()
         -- "+938": right of the bar, outside it (the food's icon is on the left) – never over your health's numbers, on
         -- the game's world it's clear without a plate (placed in R.Look)
         sb.shieldText = sb.over:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        -- How long your shield still lasts: a thin line along the top of the bar, shrinking from the right to nothing
+        -- as it runs out (red in its last 5 seconds) – the game's own animation, no Lua each frame. Seen only while
+        -- the game says a shield holds: it lies in a frame as wide as the bar from 1 point of shield on, none at 0 (a
+        -- hidden amount too – the game draws it, nothing read).
+        local gate = CreateFrame("StatusBar", nil, sb)
+        gate:SetAllPoints(sb)
+        gate:SetStatusBarTexture("Interface\\Buttons\\WHITE8X8")
+        gate:SetStatusBarColor(0, 0, 0, 0)
+        gate:SetMinMaxValues(0, 1)
+        gate:SetValue(0)
+        local gc = CreateFrame("Frame", nil, sb)
+        gc:SetPoint("TOPLEFT", sb, "TOPLEFT", 0, 0)
+        gc:SetPoint("BOTTOMRIGHT", gate:GetStatusBarTexture(), "BOTTOMRIGHT", 0, 0)
+        if gc.SetClipsChildren then gc:SetClipsChildren(true) end
+        gc:SetFrameLevel((sb:GetFrameLevel() or 1) + 6)
+        local tl = CreateFrame("Frame", nil, gc)
+        tl:SetPoint("TOPLEFT", sb, "TOPLEFT", 0, 0)
+        tl:SetHeight(3)
+        tl:SetWidth(100)
+        tl.shade = tl:CreateTexture(nil, "ARTWORK")   -- (a dark line under it: it reads on any colour)
+        tl.shade:SetColorTexture(0, 0, 0, 0.7)
+        tl.shade:SetPoint("TOPLEFT", tl, "TOPLEFT", 0, -2)
+        tl.shade:SetPoint("BOTTOMRIGHT", tl, "BOTTOMRIGHT", 0, 0)
+        tl.line = tl:CreateTexture(nil, "OVERLAY")
+        tl.line:SetColorTexture(1, 1, 1, 1)
+        tl.line:SetPoint("TOPLEFT", tl, "TOPLEFT", 0, 0)
+        tl.line:SetPoint("TOPRIGHT", tl, "TOPRIGHT", 0, 0)
+        tl.line:SetHeight(2)
+        tl.ag = tl:CreateAnimationGroup()
+        tl.shrink = tl.ag:CreateAnimation("Scale")
+        if tl.shrink.SetOrigin then tl.shrink:SetOrigin("LEFT", 0, 0) end
+        if tl.shrink.SetScaleFrom then tl.shrink:SetScaleFrom(1, 1); tl.shrink:SetScaleTo(0.001, 1)
+        elseif tl.shrink.SetFromScale then tl.shrink:SetFromScale(1, 1); tl.shrink:SetToScale(0.001, 1) end
+        tl.ag:SetScript("OnFinished", function() tl:Hide(); R.timeKey, R.timeEnds = nil, nil end)
+        tl:Hide()
+        sb.shieldTime, sb.shieldGate = tl, gate
     end
     do   -- what your cast will take: the end of the fill, as much as it costs, lit and pulsing
         local sb = fr.mp.sb
@@ -641,6 +677,7 @@ function R.Update()
         fr:Hide()
         R.ShowCost(nil)
         R.Fields(nil); fr.hp.sb.overAbsorb:Hide()
+        R.timeKey = nil; fr.hp.sb.shieldTime.ag:Stop(); fr.hp.sb.shieldTime:Hide()
         for _, h in ipairs({ fr.hp, fr.mp }) do h.sb.incoming.ag:Stop(); h.sb.incoming:Hide(); h.eat:Hide() end
         R.LowHP()
         return
@@ -697,6 +734,7 @@ function R.Update()
     end
 end
 function ns.RefreshResources()
+    R.timeDirty = true
     R.Look()
     ns.Safe("health & power", R.Update)
     R.DmLook()
@@ -764,9 +802,70 @@ function R.ShieldKinds()
     R.kinds = k
     return k
 end
+-- the line for how long your shield lasts: started (or kept) as the shield module says when it runs out
+R.TIME_COLOR, R.TIME_SOON = { 0.88, 0.9, 1 }, { 1, 0.3, 0.2 }
+-- your shields looked at again (each look reads your auras) only when something about them changed – the game's
+-- amount, your auras, a fight begun or ended, a setting, a cast seen late – else at most once a second: not on each
+-- health, mana or energy tick
+function R.ShieldTimeDirty() R.timeDirty = true end
+-- (Shield.lua: a shield's cast seen – late, a moment after its amount came – its time looked at now)
+function ns.ShieldTimeChanged()
+    R.timeDirty = true
+    if fr and fr.hp and fr.hp:IsShown() and fr:IsShown() then ns.Safe("health & power", R.ShieldTime, Sample()) end
+end
+function R.ShieldTime(sample)
+    local sb = fr and fr.hp.sb
+    local tl = sb and sb.shieldTime
+    if not tl then return end
+    local amount = Absorbs()
+    -- (seen only while the game says a shield holds; to see it, as if one did)
+    pcall(sb.shieldGate.SetValue, sb.shieldGate, sample and 1 or (amount or 0))
+    local now = GetTime()
+    if not sample and R.timeKey ~= "sample" and not R.timeDirty and R.timeAt and now >= R.timeAt and now - R.timeAt < 1 then return end
+    R.timeDirty, R.timeAt = nil, now
+    local on = Opt("shieldTimeLine", true) ~= false
+    local ends, dur
+    if sample and on then
+        if R.timeKey == "sample" and tl.ag:IsPlaying() then return end   -- (already running down: left to run)
+        ends, dur = now + 18, 30   -- (to see it: most of a Power Word: Shield left)
+    elseif on and ns.ShieldEnds then
+        local pa = tonumber(Plain(amount))
+        if not (amount == nil or (pa and pa <= 0)) then   -- (none held: nothing to read)
+            local ok, e, d = pcall(ns.ShieldEnds)
+            if ok then ends, dur = tonumber(e), tonumber(d) end
+        end
+    end
+    local left = ends and dur and dur > 0 and ends - now
+    if not left or left <= 0 then
+        R.timeKey, R.timeEnds = nil, nil
+        if tl:IsShown() then tl.ag:Stop(); tl:Hide() end
+        return
+    end
+    -- (the same shield, its end told a little differently from one look to the next: left running down)
+    if not sample and R.timeKey == "live" and R.timeDur == dur and R.timeEnds and math.abs(ends - R.timeEnds) < 0.5
+        and tl.ag:IsPlaying() then return end
+    local key = sample and "sample" or "live"
+    R.timeKey, R.timeEnds, R.timeDur = key, ends, dur
+    R.timeN = (R.timeN or 0) + 1
+    local n = R.timeN
+    local w = sb:GetWidth() or 0
+    tl:SetWidth(math.max(1, (w > 0 and w or 100) * math.min(1, left / dur)))
+    local c = left <= 5 and R.TIME_SOON or R.TIME_COLOR
+    tl.line:SetVertexColor(c[1], c[2], c[3], 1)
+    tl.ag:Stop()
+    tl.shrink:SetDuration(left)
+    tl:Show()
+    tl.ag:Play()
+    if left > 5 and C_Timer and C_Timer.After then   -- (its last 5 seconds: red)
+        C_Timer.After(left - 5, function()
+            if R.timeN == n and R.timeKey then tl.line:SetVertexColor(R.TIME_SOON[1], R.TIME_SOON[2], R.TIME_SOON[3], 1) end
+        end)
+    end
+end
 function R.Absorb(sample)
     local sb = fr and fr.hp.sb
     if not sb then return end
+    R.ShieldTime(sample)
     local a = ShieldWhere() ~= "bar" and Absorbs() or nil
     local hmax = UnitHealthMax("player")
     local pa = tonumber(Plain(a))
@@ -1063,6 +1162,8 @@ function R.OnEvent(e, unit, token, spellID)
     end
     if e == "UNIT_POWER_UPDATE" and token == "COMBO_POINTS" then R.Update() return end
     if e == "UNIT_ABSORB_AMOUNT_CHANGED" then R.kindsAt = nil end   -- (your shields apart: read again)
+    if e == "UNIT_ABSORB_AMOUNT_CHANGED" or e == "UNIT_AURA" or e == "PLAYER_ENTERING_WORLD" or e == "PLAYER_REGEN_DISABLED"
+        or e == "PLAYER_REGEN_ENABLED" then R.timeDirty = true end   -- (its time left: looked at again)
     if e == "UNIT_AURA" then   -- (you sat down to eat or drink: shown at once – in a fight buffs change all the time: not then)
         if InCombatLockdown() then return end
         R.gainAt = nil

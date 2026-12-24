@@ -2,7 +2,7 @@
 ## Title: WatchX
 ## Notes: An all-round PvP addon for WoW Forever. It shows the enemies around you and their cooldowns, shares kill on sight and WANTED bounties with your guild, and gives you a full set of combat bars, a PvP planner for your rank and phone alerts. It also helps with questing, leveling, chat, gear and bags. /wx
 ## Author: Rikerud
-## Version: 2.52.33
+## Version: 2.52.34
 ## X-Website: https://github.com/nintox/WatchX
 ## X-Curse-Project-ID: 1825993
 ## SavedVariables: WatchXDB
@@ -70,6 +70,8 @@ DarkList.lua
 DarkGame.lua
 GameWindows.lua
 QuestZones.lua
+QuestList.lua
+QuestAuto.lua
 MobRange.lua
 ActionRange.lua
 BagSets.lua

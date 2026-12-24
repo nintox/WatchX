@@ -391,6 +391,23 @@ check(not ev('#SAFEERRS > 0'), "no errors caught by WatchX either " + (str(ev('S
 errs = errors(ev)
 check(len(errs) == 0, "no Lua errors " + (str(errs[0])[:300] if errs else ""))
 
+
+# when your shield runs out, for the line on the health bar – its own bar on or not; a ward only when it's all there is
+ex(r'''
+local P = { name = "Power Word: Shield", spellId = 10901, auraInstanceID = 21, expirationTime = T + 22, duration = 30 }
+local W = { name = "Fire Ward", spellId = 10225, auraInstanceID = 22, expirationTime = T + 9, duration = 30 }
+AURAS = { P, W }; TIPS[21] = "Absorbs 942 damage."; TIPS[22] = "Absorbs 600 fire damage."
+NS.db.shieldBar = false
+''')
+e, d = ev('(function() local e, d = NS.ShieldEnds() return (e or 0) - T, d end)()')
+check(abs(e - 22) < 1e-6 and d == 30, "when your shield runs out: Power Word: Shield's 22 s of 30 – not the Fire Ward's sooner end (%s, %s)" % (e, d))
+ex('AURAS = { AURAS[2] }')
+e, d = ev('(function() local e, d = NS.ShieldEnds() return (e or 0) - T, d end)()')
+check(abs(e - 9) < 1e-6 and d == 30, "…only a ward up: the ward's (%s)" % e)
+ex('AURAS = {}')
+check(ev('NS.ShieldEnds()') is None, "…none up: none")
+ex('NS.db.shieldBar = nil; AURAS = {}; fire("UNIT_AURA", "player"); tick(0.3, 0.1)')
+
 # a buff learnt as a shield before that isn't one (it only said "absorb" in passing): let go at the first look – no error
 lua, ex, ev = load(extra_stubs='WatchXDB = { wizardSeen = true, shieldIDs = { [99001] = true } }')
 ex(r'''

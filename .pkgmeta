@@ -16,6 +16,7 @@ ignore:
   - Media/make_sounds.py
   - Media/make_spec.py
   - Media/make_target.py
+  - Media/make_arrow.py
   - .github
   - tests
   - tools

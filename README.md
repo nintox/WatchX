@@ -55,7 +55,8 @@ Type `/wx` to open it.
   on the health bar.
 - **Cast bar**. With latency and ticks on channels, in many styles.
 - **Swing and wand timer**. Your next swing, wand shot or Auto Shot.
-- **Shield**. How much your Ice Barrier or ward still soaks up.
+- **Shield**. How much your Ice Barrier or ward still soaks up. A thin line along the top of your health bar shows
+  how long it lasts, shrinking as it runs out and red in its last 5 seconds.
 - **Range to your target**. One block in a colour with the yards on it, or only the yards in that colour. Your action
   buttons turn red when a spell can't reach.
 - **Class procs**. Overpower, Clearcasting, Fingers of Frost and your own picks, as icons or as the game's proc art.
@@ -102,7 +103,8 @@ Type `/wx` to open it.
   short tooltips with the item's stats and what it does (`/wx gear <name>`).
 - **Racials on buttons**. Your race's spells, like Stoneform or War Stomp, on buttons of their own with their
   cooldown, the same as your trinkets. Drag them next to your trinkets in Unlock bars and they line up with your
-  trinkets, the same space apart, and move along with them.
+  trinkets, the same space apart, and move along with them. A trinket or racial pressed while you cast stops the
+  cast and goes off at once (Stop your cast, in Settings > Gear & trinkets).
 
 ## Your rank
 <img src="https://raw.githubusercontent.com/nintox/WatchX/main/Media/Shots/planner.png" width="640" alt="The PvP planner">
@@ -144,6 +146,21 @@ Type `/wx` to open it.
   every zone, and one takes every quest off your tracker.
 - **Hide the objective tracker**. Keeps the game's All Objectives list off your screen when the game opens it again,
   and shows it in Edit Mode. Off unless you tick it.
+- **Quests on screen**. The quests you track in a small panel, with each quest's level, XP and what's left to do. A
+  quest's item to use is a button beside it, so you click it there, in a fight too. The All button at its top shows
+  every quest in your log by zone. Click a quest and an arrow on screen points the way to it, with the yards to go, and that quest gets a
+  gold band on the panel. Once you die and release, the arrow points back to your corpse, then to the quest again
+  when you're back to life. In a dungeon it shows only that dungeon's quests (or hides, as you choose), and it
+  hides in battlegrounds, arenas and raids. It never runs off your screen or over your action bars: what doesn't
+  fit waits below a "3 more quests" line you click, or you turn the mouse wheel over the panel. Set how many quests
+  show at once if you want it shorter. Its top shows how full your quest log is, like 18/25.
+  The quest you follow sits at the top with a gold arrow before its name, however far you scroll. Click it
+  again to stop following it. Ctrl-click
+  opens its page, right-click opens a menu (follow, its page, its link, stop tracking), and you drag the top to move it. The cog at its top
+  opens its settings, and the lock beside it keeps the panel and its arrow from being dragged by accident. Off unless you tick it (Settings > XP boosts, where you also set how solid its background is).
+- **Auto accept and turn in**. Pick a mode in Settings > XP boosts: quests taken for you, handed in for you,
+  or both, as you talk to the NPC. Hold Shift to do it yourself. When a quest has several rewards, you pick, or it
+  takes the one worth the most gold if you choose that. A quest that asks for gold is never handed in for you.
 - **XP boosts**. Rested, XP food, sleeping bag, campfire and Pouch of Violet Dust.
 - **Rebuff icons**. The buffs you're missing, cast with a click. A group buff like Arcane Brilliance counts too. In a
   battleground, where the game hides your buffs, they go by what you cast (from an icon, your bars or a /cast) and the

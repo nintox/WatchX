@@ -88,6 +88,18 @@ check(ev('WatchXGearSetBar:IsShown() and WatchXGearSet1:IsShown()') and ev('Watc
       "the game's sets: one button on the screen, a set's name on it")
 check(ev('WatchXGearTrinket1:GetAttribute("type")') == "macro" and ev('WatchXGearTrinket1:GetAttribute("macrotext")') == "/stopcasting\n/use 13",
       "click a slot: the game's own use of what you wear there (in a fight too) – your cast stopped first")
+# an empty slot: no picture in it – an empty slot as your action bars show one (the game's own art, in its colour there)
+ex('WORN[14] = nil; NS.Gear.Paint()')
+check(ev('WatchXGearTrinket2.icon:GetTexture()') is None and ev('WatchXGearTrinket2.slotArt:IsShown()') and not ev('WatchXGearTrinket2.back:IsShown()'),
+      "an empty slot: no picture, the empty slot's own look (nothing drawn over it)")
+check(ev('WatchXGearTrinket1.icon:GetTexture()') == "icon101" and not ev('WatchXGearTrinket1.slotArt:IsShown()') and ev('WatchXGearTrinket1.back:IsShown()'),
+      "…one you wear: its icon as before")
+ex('ActionButton1.SlotArt = ActionButton1:CreateTexture(); ActionButton1.SlotArt:SetAtlas("ui-hud-actionbar-iconframe-slot"); ActionButton1.SlotBackground = ActionButton1:CreateTexture(); ActionButton1.SlotBackground:SetAtlas("UI-HUD-ActionBar-IconFrame-Background"); ActionButton1.SlotBackground:SetVertexColor(0.36, 0.36, 0.375, 1); NS.Gear.Paint()')
+check(ev('WatchXGearTrinket2.slotArt:GetAtlas()') == "UI-HUD-ActionBar-IconFrame-Background" and ev('(WatchXGearTrinket2.slotArt:GetVertexColor())') == 0.36,
+      "…the game's plain empty slot (its stone, not the one with the claw), in its colour there (grey with the Dark look)")
+ex('WORN[14] = 102; NS.Gear.Paint(); ActionButton1.SlotBackground = nil; ActionButton1.SlotArt = nil')
+check(ev('WatchXGearTrinket2.icon:GetTexture()') == "icon102" and not ev('WatchXGearTrinket2.slotArt:IsShown()') and ev('WatchXGearTrinket2.back:IsShown()'),
+      "…worn again: its icon back")
 check(ev('WatchXGearSlot16:GetAttribute("item")') == "16" and ev('WatchXGearSlot16:GetAttribute("type")') is None
       and ev('WatchXGearTrinket2:GetAttribute("type")') is None,
       "…but a piece with no Use: (a weapon, Mark of the Chosen) is never used: nothing to ask the game for")

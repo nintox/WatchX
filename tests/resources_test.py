@@ -3,7 +3,7 @@
 # (told by the last cast); rage has no ticks; combo points under it; hidden out of a fight when full; Unlock bars:
 # shown, it lines up; its settings page, the setup guide's page, /wx res.
 import sys
-from harness import load, errors
+from harness import load, errors, ROOT
 
 STUBS = r'''
 HP, HPMAX, MP, MPMAX, PT = 2340, 3000, 1500, 2760, 0
@@ -214,6 +214,46 @@ check(not ev('WatchXResources.hp.sb.absorbs[3]:IsShown()'), "two kinds: two fiel
 check((ev('WatchXResources.hp.sb.shieldText:GetText()') or '').strip() == "|cffffd100+1,056|r", "…one number for them all, in gold: +1,056")
 ex('SHIELDS = {}; ABS = 453; fire("UNIT_ABSORB_AMOUNT_CHANGED", "player")')
 check((ev('WatchXResources.hp.sb.shieldText:GetText()') or '').strip() == "|cffffd100+453|r", "not known apart (a fight): the game's total")
+# how long your shield lasts: a thin line along the top of the health bar, shrinking to nothing as it runs out
+TL = 'WatchXResources.hp.sb.shieldTime'
+ex('GATE = nil; WatchXResources.hp.sb.shieldGate.SetValue = function(self, v) GATE = v end')
+ex('ORIG_SE = NS.ShieldEnds; ENDS, SDUR = T + 18, 30; NS.ShieldEnds = function() return ENDS, SDUR end; ABS = 453; NS.Res.timeKey = nil; fire("UNIT_ABSORB_AMOUNT_CHANGED", "player")')
+check(ev(TL + ':IsShown()') and ev(TL + '.ag:IsPlaying()'), "a shield with 18 of its 30 s left: a line on the health bar, running down")
+bw = ev('WatchXResources.hp.sb:GetWidth()') or 100
+check(abs(ev(TL + ':GetWidth()') - bw * 18 / 30) < 0.01, "…as long as the time it has left (%s of %s)" % (ev(TL + ':GetWidth()'), bw))
+check(ev(TL + '.shrink:GetDuration()') == 18, "…to nothing in those 18 s (the game's animation, no Lua each frame)")
+check(ev('(select(1, %s:GetPoint(1)))' % TL) == "TOPLEFT" and ev(TL + ':GetHeight()') == 3, "…a thin line along the top of the bar")
+check(ev('GATE') == 453, "…seen only while the game says a shield holds (the game's amount, not read)")
+check(ev('(select(1, %s.line:GetVertexColor()))' % TL) < 0.95, "…pale while it has time")
+ex('tick(13.5, 0.5)')
+check(ev('(select(1, %s.line:GetVertexColor()))' % TL) == 1 and ev('(select(2, %s.line:GetVertexColor()))' % TL) < 0.5, "…red in its last 5 seconds")
+ex('ENDS, SDUR = T + 30, 30; fire("UNIT_ABSORB_AMOUNT_CHANGED", "player")')
+check(abs(ev(TL + ':GetWidth()') - bw) < 0.01 and ev(TL + '.shrink:GetDuration()') == 30 and ev('(select(2, %s.line:GetVertexColor()))' % TL) > 0.5,
+      "cast again: the whole bar, its full time, pale again")
+ex('ENDS = nil; fire("UNIT_ABSORB_AMOUNT_CHANGED", "player")')
+check(not ev(TL + ':IsShown()'), "gone: no line")
+ex('NS.db.shieldTimeLine = false; ENDS = T + 20; fire("UNIT_ABSORB_AMOUNT_CHANGED", "player")')
+check(not ev(TL + ':IsShown()'), "Time left on the health bar off: no line")
+# cheap: your auras read only when something about your shields changed – not on each health or power tick
+ex('''NS.db.shieldTimeLine = nil; READS = 0; ENDS, SDUR = T + 20, 30; ABS = 453
+NS.ShieldEnds = function() READS = READS + 1 return ENDS, SDUR end
+fire("UNIT_ABSORB_AMOUNT_CHANGED", "player"); READS_FIRST = READS
+for i = 1, 8 do fire("UNIT_HEALTH", "player"); fire("UNIT_POWER_UPDATE", "player", "MANA") end''')
+check(ev('READS_FIRST') == 1 and ev('READS') == 1, "health and mana ticks: the shield not looked at again (%s looks)" % ev('READS'))
+ex('tick(1.1, 0.5); fire("UNIT_HEALTH", "player")')
+check(ev('READS') == 2, "…once a second at most, to be sure (%s)" % ev('READS'))
+ex('PLAYS = 0; local ag = %s.ag; local p = ag.Play; ag.Play = function(self) PLAYS = PLAYS + 1 return p(self) end' % TL)
+ex('ENDS = ENDS + 0.3; fire("UNIT_ABSORB_AMOUNT_CHANGED", "player")')
+check(ev('PLAYS') == 0 and ev(TL + '.ag:IsPlaying()'), "the same shield, its end told a little differently: left running down, not started again")
+ex('ENDS = T + 30; fire("UNIT_ABSORB_AMOUNT_CHANGED", "player")')
+check(ev('PLAYS') == 1, "…a new cast: started again")
+ex('ABS = 0; READS = 0; fire("UNIT_ABSORB_AMOUNT_CHANGED", "player")')
+check(ev('READS') == 0 and not ev(TL + ':IsShown()'), "no shield held: nothing read, no line")
+ex('PLAYS = 0; NS.Res.preview = true; NS.RefreshResources(); fire("UNIT_HEALTH", "player"); tick(1, 0.5); fire("UNIT_POWER_UPDATE", "player", "MANA")')
+check(ev('PLAYS') == 1 and ev(TL + '.ag:IsPlaying()'), "the sample (settings open): left running down through the ticks, not started at each (%s)" % ev('PLAYS'))
+ex('NS.Res.preview = nil; NS.RefreshResources()')
+ex('ABS = 453; NS.ShieldEnds = function() return ENDS, SDUR end; NS.db.shieldTimeLine = nil; NS.ShieldEnds = ORIG_SE')
+check('check("Time left on the health bar"' in open(ROOT + "Shield.lua", encoding="utf-8").read(), "Settings > Shield: Time left on the health bar")
 ex('NS.ShieldRead = ORIG_SR; HP = 3000; NS.RefreshResources()')
 ex('NS.db.shieldWhere = nil; NS.RefreshResources()')
 check(not ev(AB + ':IsShown()'), "their own bar again: no field here")

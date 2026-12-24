@@ -902,7 +902,10 @@ local function SeenCasts()
         if kind == "started" then started[#started + 1] = { name, at }
         elseif kind == "maybe" then maybe[#maybe + 1] = name end
     end
-    if #started == 1 then castAt[started[1][1]] = started[1][2] end
+    if #started == 1 then
+        castAt[started[1][1]] = started[1][2]
+        if ns.ShieldTimeChanged then ns.ShieldTimeChanged() end   -- (its time on the health bar: from this cast)
+    end
     if #maybe > 0 and #started == 0 then
         C_Timer.After(1.7, function()
             local still = {}
@@ -914,6 +917,7 @@ local function SeenCasts()
             if #still == 1 then
                 castAt[still[1]] = now
                 if ns.UpdateShield then ns.Safe("shield", ns.UpdateShield) end
+                if ns.ShieldTimeChanged then ns.ShieldTimeChanged() end
             end
         end)
     end
@@ -958,6 +962,44 @@ local function HiddenUp(total)
         yes = total == nil and up ~= nil and #up > 0   -- (no total from the game: the shield's news is enough)
     end
     if yes then return true, up, upEnds, idOf end
+end
+-- when your shield runs out (the soonest of those for all damage – none: the first ward) and how long it lasts when
+-- new: for the line on the health bar, its own bar on or not. Out of a fight from your buffs (kept); in one, from
+-- what the game still says, what was seen before it, or your cast of it now. nil: none, or not known.
+local seenEnds = {}   -- name -> { ends, dur }, as last seen
+function ns.ShieldEnds()
+    local now = GetTime()
+    local list, _, _, readable = ns.ShieldRead()
+    local soon, dur
+    if list and #list > 0 then
+        local mains = false
+        for _, s in ipairs(list) do if not s.school then mains = true end end
+        for n, v in pairs(seenEnds) do if v[1] <= now then seenEnds[n] = nil end end
+        for _, s in ipairs(list) do
+            if s.ends then seenEnds[s.name] = { s.ends, s.dur or DUR[s.name] } end
+            local e = s.ends or (seenEnds[s.name] and seenEnds[s.name][1])
+            if ((mains and not s.school) or (not mains and s == list[1])) and e and e < (soon or math.huge) then
+                soon, dur = e, s.dur or (seenEnds[s.name] and seenEnds[s.name][2]) or DUR[s.name]
+            end
+        end
+        return soon, dur
+    end
+    if readable and not (ns.AurasHidden or InCombatLockdown)() then wipe(seenEnds) return nil end   -- (none up)
+    local yes, up, upEnds = HiddenUp(GameTotal())
+    if not yes or type(up) ~= "table" or #up == 0 then return nil end
+    local mains = false
+    for _, n in ipairs(up) do if not (schoolBy[n] or WARD_SCHOOL[n]) then mains = true end end
+    for i, n in ipairs(up) do
+        if (mains and not (schoolBy[n] or WARD_SCHOOL[n])) or (not mains and i == 1) then
+            local e = upEnds and upEnds[n]
+            local d = seenEnds[n] and seenEnds[n][2] or DUR[n]
+            -- (the game's word, else when it was seen to end – a new cast in the fight: from it)
+            if not e and castAt[n] and d and castAt[n] + d > now then e = castAt[n] + d end
+            if not e and seenEnds[n] and seenEnds[n][1] > now then e = seenEnds[n][1] end
+            if e and e > now and e < (soon or math.huge) then soon, dur = e, d end
+        end
+    end
+    return soon, dur
 end
 local function Update()
     if ns.IsMoving() or demo then return end
@@ -1191,6 +1233,7 @@ function ns.BuildShieldSettings()
     local y, refresh = -50, {}
     local function changed()
         ns.ShieldLook()
+        if ns.RefreshResources then ns.RefreshResources() end
         if preview then if On() then Example() elseif fr then fr:Hide() end else Repaint() end
         for _, fn in ipairs(refresh) do fn() end
     end
@@ -1236,6 +1279,7 @@ function ns.BuildShieldSettings()
         local b = drop("Where", "The health bar needs Health & power on")
         ns.PickButton(b, "Where", { { "bar", NAMES.bar }, { "health", NAMES.health }, { "both", NAMES.both } }, get, function(v) db().shieldWhere = v; changed() if ns.RefreshResources then ns.RefreshResources() end end)
     end
+    check("Time left on the health bar", "A thin line along its top that shrinks as your shield runs out. Needs Health & power on", "shieldTimeLine", true)
     check("Show it with no shield", "Shows an empty bar when you have no shield", "shieldAlways", false)
     check("Show its cooldown", "After it breaks or runs out, the empty bar stays and the icon counts down until you can cast it again",
         "shieldCdStay", false)

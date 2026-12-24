@@ -18,6 +18,20 @@ local function Tick(label, hint, get, set, shown, at) return { label, hint, get,
 local function RogueDruid() local _, c = UnitClass("player"); return c == "ROGUE" or c == "DRUID" end
 local function Druid() return select(2, UnitClass("player")) == "DRUID" end
 local function Res() if ns.RefreshResources then ns.RefreshResources() end end
+-- quests taken and handed in for you: one mode (off, accept, turnin, both) as two ticks
+local function AutoHas(part)
+    local m = ns.QuestAuto and ns.QuestAuto.Mode() or "off"
+    return m == "both" or m == part
+end
+local function AutoGet(part) return function() return AutoHas(part) end end
+local function AutoSet(part)
+    return function(v)
+        if not ns.QuestAuto then return end
+        local acc, turn = AutoHas("accept"), AutoHas("turnin")
+        if part == "accept" then acc = v and true or false else turn = v and true or false end
+        ns.QuestAuto.SetMode((acc and turn) and "both" or acc and "accept" or turn and "turnin" or "off")
+    end
+end
 -- where your hits show: one of three, ticked only while Combat text is on (ticking one turns it on; on stays on)
 local function Where(m) return function() return ns.Flow ~= nil and db().flowOn == true and ns.Flow.Where() == m end end
 local function SetWhere(m)
@@ -171,8 +185,7 @@ local PAGES = {
       how = { "|cffffd100The WatchX button on the world map|r shows how many are on it, and a click picks what's shown",
               "|cffffd100Every one's last spot|r on that button shows all of them, however old",
               "|cffffd100/wx guild|r shows who in your guild shares where they are, and more is in |cffffd100Settings > Guild on the map|r",
-              "|cffffd100Who's online|r beside it lists your guild and friends with WatchX, and a click on a name turns the map to them",
-              "|cffffd100The quest log|r on the map shows how many quests you have, and each zone's quests and XP, in green when one is ready to hand in" },
+              "|cffffd100Who's online|r beside it lists your guild and friends with WatchX, and a click on a name turns the map to them" },
       ticks = {
         Tick("KOS and WANTED on the map", "On the world map and minimap", function() return db().kosMap ~= false end,
             function(v) db().kosMap = v; if ns.RefreshSeenPins then ns.RefreshSeenPins() end end, nil, "KOS & bounties"),
@@ -181,19 +194,7 @@ local PAGES = {
         Tick("…share my position", "Off hides you from your guild, but you still see them", function() return db().guildShare ~= false end,
             function(v) if ns.SetGuildShare then ns.SetGuildShare(v) else db().guildShare = v end end),
         Tick("Who's online on the map", "Guild and friends with WatchX, and a click shows where they are", function() return db().whoButton ~= false end,
-            function(v) if ns.SetWhoButton then ns.SetWhoButton(v) else db().whoButton = v end end),
-        Tick("Quest log: XP by zone", "Your quest count, and each zone's quests and XP",
-            function() return db().questZones ~= false end, function(v) if ns.QuestZones then ns.QuestZones.Set(v) else db().questZones = v end end, nil, "XP boosts"),
-        Tick("Quest log: zones collapsed", "Each zone stays collapsed until you open it",
-            function() return db().questShut ~= false end, function(v) if ns.QuestZones then ns.QuestZones.SetShut(v) else db().questShut = v end end, nil, "XP boosts"),
-        Tick("Quest log: ready to hand in", "In the quest log, it lists only those and who to take them to",
-            function() return db().questReady ~= false end, function(v) if ns.QuestZones then ns.QuestZones.SetReady(v) else db().questReady = v end end, nil, "XP boosts"),
-        Tick("Quest log: collapse and expand all", "Two buttons in the search box collapse or expand every zone",
-            function() return db().questFold ~= false end, function(v) if ns.QuestZones then ns.QuestZones.SetFold(v) else db().questFold = v end end, nil, "XP boosts"),
-        Tick("Quest log: untrack all", "A button in the search box takes every quest off your tracker",
-            function() return db().questUntrack ~= false end, function(v) if ns.QuestZones then ns.QuestZones.SetUntrack(v) else db().questUntrack = v end end, nil, "XP boosts"),
-        Tick("Hide the objective tracker", "Keeps the game's All Objectives list off your screen",
-            function() return db().questTrackerHide == true end, function(v) if ns.QuestZones then ns.QuestZones.SetTracker(v) else db().questTrackerHide = v end end, nil, "XP boosts") } },
+            function(v) if ns.SetWhoButton then ns.SetWhoButton(v) else db().whoButton = v end end) } },
     { title = "Your bars", img = "combat",
       text = "Small bars for a fight that you can put anywhere. They show your casts, your next swing or wand shot, how much your shield still soaks up and how far away your target is, plus a warning when your health gets low.",
       how = { "|cffffd100Unlock bars|r at the top of the settings lets you drag them into line, and the mouse wheel sizes them",
@@ -258,7 +259,10 @@ local PAGES = {
                 db().shieldWhere = v and "health" or "bar"
                 if ns.UpdateShield then ns.UpdateShield() end
                 Res()
-            end) } },
+            end),
+        Tick("Shield time on the health bar", "A thin line along its top that shrinks as your shield runs out",
+            function() return db().shieldTimeLine ~= false end, function(v) db().shieldTimeLine = v; Res() end,
+            function() return not Druid() end, "Shield") } },
     { title = "Combat text", img = "combat",
       text = "Your hits, heals, loot, XP, reputation and honour rise on screen, each with its icon, in place of the game's own numbers. You pick how your hits on a mob show. WatchX's numbers can rise over it, the game's numbers can get WatchX's icon beside each, or they can go in a spot of your own.\n\nWith or without it, you can also have +Combat and -Combat, a big KILLING BLOW and a line when a buff is dispelled.",
       how = { "|cffffd100Settings > Combat text|r sets where your hits show, each lane, the font and the size",
@@ -342,6 +346,30 @@ local PAGES = {
             end, nil, "Spell ranks"),
         Tick("Liminal Passage helper", "Finds someone resting in a town and asks for an invite", function() return db().liminalOn ~= false end,
             function(v) db().liminalOn = v; if not v and WatchXLiminal then WatchXLiminal:Hide() end end) } },
+    { title = "Quests", img = "leveling",
+      text = "The quests you track on your screen, with each quest's item as a button to click, in a fight too. Click a quest and an arrow points the way to it. WatchX can also take and hand in quests for you.",
+      how = { "|cffffd100Click a quest|r on the panel for the arrow, again to stop, and |cffffd100right-click|r it for more",
+              "|cffffd100Hold Shift|r as you talk to an NPC to take or hand in a quest yourself",
+              "|cffffd100The quest log|r on the map shows each zone's quests and XP, green when one is ready" },
+      ticks = {
+        Tick("Quests on screen", "The quests you track, each with its quest item to click",
+            function() return db().questList == true end, function(v) if ns.QuestList then ns.QuestList.Set(v) else db().questList = v end end, nil, "XP boosts"),
+        Tick("…arrow to the quest", "Click a quest and an arrow points the way, with the yards to go",
+            function() return db().questArrow ~= false end, function(v) if ns.QuestList then ns.QuestList.SetArrow(v) else db().questArrow = v end end, nil, "XP boosts"),
+        Tick("Take quests for you", "As you talk to the NPC. Hold Shift to do it yourself", AutoGet("accept"), AutoSet("accept"), nil, "XP boosts"),
+        Tick("Hand quests in for you", "Done ones handed in. A reward to choose is left to you", AutoGet("turnin"), AutoSet("turnin"), nil, "XP boosts"),
+        Tick("Quest log: XP by zone", "Your quest count, and each zone's quests and XP",
+            function() return db().questZones ~= false end, function(v) if ns.QuestZones then ns.QuestZones.Set(v) else db().questZones = v end end, nil, "XP boosts"),
+        Tick("Quest log: zones collapsed", "Each zone stays collapsed until you open it",
+            function() return db().questShut ~= false end, function(v) if ns.QuestZones then ns.QuestZones.SetShut(v) else db().questShut = v end end, nil, "XP boosts"),
+        Tick("Quest log: ready to hand in", "In the quest log, it lists only those and who to take them to",
+            function() return db().questReady ~= false end, function(v) if ns.QuestZones then ns.QuestZones.SetReady(v) else db().questReady = v end end, nil, "XP boosts"),
+        Tick("Quest log: collapse and expand all", "Two buttons in the search box collapse or expand every zone",
+            function() return db().questFold ~= false end, function(v) if ns.QuestZones then ns.QuestZones.SetFold(v) else db().questFold = v end end, nil, "XP boosts"),
+        Tick("Quest log: untrack all", "A button in the search box takes every quest off your tracker",
+            function() return db().questUntrack ~= false end, function(v) if ns.QuestZones then ns.QuestZones.SetUntrack(v) else db().questUntrack = v end end, nil, "XP boosts"),
+        Tick("Hide the objective tracker", "Keeps the game's All Objectives list off your screen",
+            function() return db().questTrackerHide == true end, function(v) if ns.QuestZones then ns.QuestZones.SetTracker(v) else db().questTrackerHide = v end end, nil, "XP boosts") } },
     { title = "Teleports and portals", img = "portals", show = Mage,
       text = "Mages get one button for every teleport and portal they know. Click it, then the town. Forever's Scroll of Liminal Passage is there too, for anyone in your party.\n\nSelling portals? WatchX spots who wants one in chat (\"WTB port to IF\"), whispers your price and invites them. It also lists them, and a click on one casts the portal.",
       how = { "|cffffd100/wx ports macro|r makes a macro for your action bars", "|cffffd100Shift-drag the list|r to choose which side of the button it opens on",

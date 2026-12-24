@@ -49,8 +49,19 @@ check(ev('WatchXGearRacials ~= nil and WatchXGearRacials:IsShown()'), "Racials o
 names = [str(ev('WatchXRacial%d.spell[1]' % i)) for i in (1, 2, 3)]
 check(names == ["Will of the Forsaken", "Cannibalize", "Arcane Torrent"], "your race's in their order, then any other the book calls racial (%s)" % names)
 check(ev('WatchXRacial4 == nil or not WatchXRacial4:IsShown()'), "…not a passive, not one still to come, not your other spells")
-check(ev('WatchXRacial1:GetAttribute("type")') == "spell" and ev('WatchXRacial1:GetAttribute("spell")') == "Will of the Forsaken",
-      "each a spell button of the game's kind (click to use, in a fight too)")
+check(ev('WatchXRacial1:GetAttribute("type")') == "macro" and ev('WatchXRacial1:GetAttribute("macrotext")') == "/stopcasting\n/cast Will of the Forsaken"
+      and ev('WatchXRacial2:GetAttribute("macrotext")') == "/stopcasting\n/cast Cannibalize",
+      "each a button of the game's kind (click to use, in a fight too) – Stop your cast (on to begin with): pressed mid-cast, the cast stopped and it cast at once")
+ex('NS.OpenWindow("gear"); local c = WatchXGearOptions.stopCast; c:SetChecked(false); c:GetScript("OnClick")(c); WatchXGearOptions:Hide()')
+check(ev('NS.db.gearStopCast') is False and ev('WatchXRacial1:GetAttribute("type")') == "spell" and ev('WatchXRacial1:GetAttribute("spell")') == "Will of the Forsaken"
+      and ev('WatchXRacial1:GetAttribute("macrotext")') is None, "…Stop your cast off: the game's plain spell button (it waits out your cast)")
+ex('NS.db.gearStopCast = nil; NS.Gear.Layout()')
+check(ev('WatchXRacial1:GetAttribute("type")') == "macro", "…on again: stops the cast again")
+ex('COMBAT = true; NS.db.gearStopCast = false; NS.Gear.Layout()')
+check(ev('WatchXRacial1:GetAttribute("type")') == "macro", "…switched in a fight: left as it is (a guarded button) …")
+ex('COMBAT = false; fire("PLAYER_REGEN_ENABLED"); tick(0.3, 0.1)')
+check(ev('WatchXRacial1:GetAttribute("type")') == "spell", "…and changed as the fight ends")
+ex('NS.db.gearStopCast = nil; NS.Gear.Layout()')
 check(ev('WatchXRacial1:GetAttribute("shift-type2")') == "macro" and ev('WatchXRacial1:GetAttribute("shift-macrotext2")') == "",
       "…Shift-right-click: nothing for the game to do")
 check(ev('WatchXGearRacials:GetWidth()') == 3 * 44 + 2 * ev('NS.Gear.Gap("racial")'), "all in a row, the size and spacing of your action buttons (%s)" % ev('WatchXGearRacials:GetWidth()'))

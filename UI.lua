@@ -7842,6 +7842,7 @@ function ns.StartMove(keepWindow)
     if ns.KBMove then ns.KBMove(true) end
     if ns.PotionAlerts then ns.PotionAlerts.Move(true) end
     if ns.RezMove then ns.RezMove(true) end
+    if ns.QuestListMove then ns.QuestListMove(true) end
     if ns.BGEnemiesMove then ns.BGEnemiesMove(true) end
     if ns.BGEnemyGridMove then ns.BGEnemyGridMove(true) end
     if ns.AVMove then ns.AVMove(true) end
@@ -7896,6 +7897,7 @@ function ns.StopMove(why)
     if ns.KBMove then ns.KBMove(false) end
     if ns.PotionAlerts then ns.PotionAlerts.Move(false) end
     if ns.RezMove then ns.RezMove(false) end
+    if ns.QuestListMove then ns.QuestListMove(false) end
     if ns.BGEnemiesMove then ns.BGEnemiesMove(false) end
     if ns.BGEnemyGridMove then ns.BGEnemyGridMove(false) end
     if ns.AVMove then ns.AVMove(false) end
@@ -9527,7 +9529,7 @@ local SNAP_NAMES = { "WatchXMini", "WatchXNearby", "WatchXStealthToast", "WatchX
     "WatchXEating", "WatchXCombatText", "WatchXSwing", "WatchXCastBar", "WatchXCdPulse", "WatchXRange", "WatchXShield", "WatchXLowHP", "WatchXPorts",
     "WatchXKillingBlow", "WatchXPotionAlert", "WatchXProc", "WatchXProc2", "WatchXProc3", "WatchXRebuff", "WatchXDispels", "WatchXPlanBar", "WatchXResources", "WatchXSell",
     "WatchXFlowIn", "WatchXFlowOut", "WatchXFlowNote", "WatchXDruidMana", "WatchXEnemyCds", "WatchXGearBar", "WatchXGearTrinkets", "WatchXGearAll", "WatchXGearSetBar", "WatchXGearRacials",
-    "WatchXWhisperNote", "WatchXChatButton", "WatchXRezTimer",
+    "WatchXWhisperNote", "WatchXChatButton", "WatchXRezTimer", "WatchXQuestList", "WatchXQuestArrow",
     "WatchXBGCalls", "WatchXBGWin", "WatchXBGEnemies", "WatchXBGEnemyGrid", "WatchXAV" }   -- (not the invite timer or the flag carriers: fixed to the game's own)
 function ns.SnapAdd(f) ns.snapFrames = ns.snapFrames or {}; ns.snapFrames[#ns.snapFrames + 1] = f end
 -- f and the ones hung on it to go as one (the gear bars: racials by your trinkets …, straight or through another):
@@ -9670,6 +9672,8 @@ do
         WatchXAlertSpot = { "Alert", "alerts", own = true, extra = { "Normal size", function() if ns.AlertNormalSize then ns.AlertNormalSize() end end } },
         WatchXLeveling = { "XP boosts", "level", Off("levelHelper", function() if ns.RefreshLevel then ns.RefreshLevel() end end) },
         WatchXXPBar = { "XP bar", "level", Off("xpBar", function() if ns.RefreshXPBar then ns.RefreshXPBar() end end) },
+        WatchXQuestList = { "Quests on screen", "level", Off("questList", function() if ns.RefreshQuestList then ns.RefreshQuestList() end end) },
+        WatchXQuestArrow = { "Quest arrow", "level", Off("questArrow", function() if ns.QuestList then ns.QuestList.Arrow() end end) },
         WatchXEating = { "Eating, drinking & camp", "main", function()   -- (all three: the food, Well Fed, the camp)
             db().eatTimer, db().eatFedTimer, db().campTimer = false, false, false
             if ns.RefreshEating then ns.Safe("hide", ns.RefreshEating) end
@@ -11948,6 +11952,7 @@ function ns.BuildLevelSettings()
         function() return db().blizzXPBar ~= false end, function(v) db().blizzXPBar = v; ns.RefreshXPBar() end)
 
     heading("QUEST LOG")
+    page.questHead = page.wxHeads and page.wxHeads[#page.wxHeads]   -- (the cog on Quests on screen: here)
     check("Quest log: XP by zone", "How many quests you have at the top, and each zone's quest XP in its header",
         function() return db().questZones ~= false end, function(v) if ns.QuestZones then ns.QuestZones.Set(v) else db().questZones = v end end)
     check("Quest log: zones collapsed", "Every zone starts collapsed, so you open only the ones you want",
@@ -11960,6 +11965,65 @@ function ns.BuildLevelSettings()
         function() return db().questUntrack ~= false end, function(v) if ns.QuestZones then ns.QuestZones.SetUntrack(v) else db().questUntrack = v end end)
     check("Hide the objective tracker", "Keeps the game's All Objectives list off your screen outside Edit Mode",
         function() return db().questTrackerHide == true end, function(v) if ns.QuestZones then ns.QuestZones.SetTracker(v) else db().questTrackerHide = v end end)
+    check("Quests on screen", "The quests you track in a panel, each with its quest item as a button to click",
+        function() return db().questList == true end, function(v) if ns.QuestList then ns.QuestList.Set(v) else db().questList = v end end)
+    local questBg
+    do   -- (its background: how solid)
+        local right, _, rowH, cy = ns.CtrlRow(page, L - 4 + 16, y + 2, "…background", "How solid the panel is, at 0% only the quests show", 108, 544 - 16)
+        local st = ns.Stepper(page, function(d)
+            if ns.QuestList then ns.QuestList.SetAlpha(ns.QuestList.Alpha() + d * 0.1) end
+            questBg()
+        end)
+        st:SetPoint("TOPRIGHT", page, "TOPLEFT", right, cy)
+        page.questBg = st
+        y = y - rowH
+        -- (how many at once: the rest you scroll to)
+        local right2, _, rowH2, cy2 = ns.CtrlRow(page, L - 4 + 16, y + 2, "…quests at once",
+            "The rest you scroll to. All: as many as fit above your bars", 108, 544 - 16)
+        local st2 = ns.Stepper(page, function(d)
+            if ns.QuestList then ns.QuestList.StepMax(d) end
+            questBg()
+        end)
+        st2:SetPoint("TOPRIGHT", page, "TOPLEFT", right2, cy2)
+        page.questMax = st2
+        questBg = function()
+            st.val:SetText(ns.QuestList and ns.QuestList.AlphaText() or "100%")
+            st2.val:SetText(ns.QuestList and ns.QuestList.MaxText() or "All")
+        end
+        y = y - rowH2
+    end
+    do   -- (in a dungeon: only its quests, hidden, or as anywhere)
+        local opts = { { "only", "Only its quests" }, { "hide", "Hidden" }, { "all", "As anywhere" } }
+        local right, _, rowH, cy = ns.CtrlRow(page, L - 4 + 16, y + 2, "…in a dungeon", "Always hidden in battlegrounds, arenas and raids", 160, 544 - 16)
+        local b = FlatButton(page, "", 160, 26)
+        b:SetPoint("TOPRIGHT", page, "TOPLEFT", right, cy)
+        ns.PickButton(b, "Quests on screen in a dungeon", opts,
+            function() return ns.QuestList and ns.QuestList.Dungeon() or (db().questDungeon or "only") end,
+            function(v) if ns.QuestList then ns.QuestList.SetDungeon(v) else db().questDungeon = v end end)
+        page.questDungeon = b
+        y = y - rowH
+    end
+    check("…arrow to the quest", "Click a quest on the panel and an arrow points the way, with the yards to go",
+        function() return db().questArrow ~= false end, function(v) if ns.QuestList then ns.QuestList.SetArrow(v) else db().questArrow = v end end)
+    do   -- quests taken and handed in for you: a mode, and a reward to choose from
+        local QA = ns.QuestAuto
+        local right, _, rowH, cy = ns.CtrlRow(page, L - 4, y + 2, "Auto accept and turn in",
+            "Quests taken and handed in as you talk to the NPC. Hold Shift to do it yourself", 180)
+        local b = FlatButton(page, "", 180, 26)
+        b:SetPoint("TOPRIGHT", page, "TOPLEFT", right, cy)
+        ns.PickButton(b, "Auto accept and turn in", QA and QA.MODES or { { "off", "Off" } },
+            function() return QA and QA.Mode() or "off" end, function(v) if QA then QA.SetMode(v) end end)
+        page.questAuto = b
+        y = y - rowH
+        local right2, _, rowH2, cy2 = ns.CtrlRow(page, L - 4 + 16, y + 2, "…a reward to choose",
+            "When a quest has several rewards: you pick, or the one that sells for the most", 180, 544 - 16)
+        local b2 = FlatButton(page, "", 180, 26)
+        b2:SetPoint("TOPRIGHT", page, "TOPLEFT", right2, cy2)
+        ns.PickButton(b2, "A reward to choose", QA and QA.REWARDS or { { "you", "You pick" } },
+            function() return QA and QA.Reward() or "you" end, function(v) if QA then QA.SetReward(v) end end)
+        page.questAutoReward = b2
+        y = y - rowH2
+    end
 
     heading("WARNINGS")
     check("Warn when a boost runs out", "A line mid-screen when Well Fed or Well-Rested runs out, or the bag or tent is ready again",
@@ -11999,7 +12063,7 @@ function ns.BuildLevelSettings()
         "",
         "|cff808080Type /wx xp to turn the icons on or off.|r",
     })
-    page:SetScript("OnShow", function() for _, cb in ipairs(checks) do cb:SetChecked(cb.get()) end end)
+    page:SetScript("OnShow", function() for _, cb in ipairs(checks) do cb:SetChecked(cb.get()) end; questBg() end)
     levelPage = page
     page.contentH = -y + 24
     ns.AddTab("level", page, true)

@@ -44,6 +44,7 @@ local function Ready(id)
     end
     return false
 end
+Z.Ready = Ready   -- (Quests on screen: the same "ready to hand in")
 
 -- each zone in the log: its quests, their XP, those ready to hand in – by the header's place in the log, and by name;
 -- and the quests in all (those that take a place in the log: not a hidden one, not an area's task)
@@ -104,6 +105,7 @@ local function K(v)
     if v >= 1000 then return (("%.1f"):format(math.floor(v / 100 + 0.5) / 10):gsub("%.0$", "")) .. "k" end
     return tostring(math.floor(v + 0.5))
 end
+Z.Short = K   -- (Quests on screen: XP the same way)
 -- "5 quests · 3.2k/9.6k" (at max level, no XP: just the quests) – green when one is ready to hand in
 function Z.Text(s)
     if not s or s.n == 0 then return nil end
