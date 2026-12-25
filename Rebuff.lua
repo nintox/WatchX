@@ -62,6 +62,38 @@ local function Alike(names)   -- the names, and the ones that count as the same 
     end
     return t
 end
+function ns.BuffAlike(name) return SAME[tostring(name):lower()] end   -- (for Buff warnings' missing buffs)
+-- Is a buff on your Rebuff icons (a line with it, or its group version, on this class's list; the icons on)? Its icon
+-- shows it missing already: Buff warnings say nothing more about it.
+function ns.RebuffShows(name)
+    if db().rebuffOn == false or type(name) ~= "string" then return false end
+    local want = {}
+    for _, n in ipairs(SAME[name:lower()] or { name }) do want[n:lower()] = true end
+    for _, line in ipairs(ns.RebuffList()) do
+        for part in tostring(line):gmatch("[^/]+") do   -- (a name may have a colon: "Power Word: Fortitude")
+            part = part:match("^%s*(.-)%s*$"):lower()
+            if want[part] or want[part:match(":%s*(.+)$") or ""] then return true end   -- ("Main hand: Instant Poison")
+        end
+    end
+    return false
+end
+-- Buff warnings' own list (WatchX > Buff warnings > Your own list): the buffs on it you can cast show here too, after
+-- this class's lines (not one a line has already) – seen in game: a priest's list had Fortitude and Inner Fire, and
+-- only the mage, with them here, got icons. own: the lines that came from there.
+local function Lines()
+    local list = ns.RebuffList()
+    if not (ns.OwnBuffIcons and ns.OwnBuffCastables and ns.OwnBuffIcons()) then return list, nil end
+    local t, own
+    for _, n in ipairs(ns.OwnBuffCastables()) do
+        if not ns.RebuffShows(n) then
+            if not t then t = {}; for i, l in ipairs(list) do t[i] = l end end
+            t[#t + 1] = n
+            own = own or {}
+            own[n] = true
+        end
+    end
+    return t or list, own
+end
 local function SpellIcon(name)
     local get = (C_Spell and C_Spell.GetSpellTexture) or GetSpellTexture
     if not get then return nil end
@@ -78,6 +110,23 @@ local function Known(name)   -- in your spellbook (a name only finds spells you 
         if ok and n then return true end
     end
     return false
+end
+-- The same, for Buff warnings: the name as the game writes it ("inner fire" typed -> "Inner Fire"), or nil
+function ns.KnownSpellName(name)
+    if type(name) ~= "string" or name == "" then return nil end
+    local function Plain(v) if v == nil or (issecretvalue and issecretvalue(v)) then return nil end return v end
+    if C_Spell and C_Spell.GetSpellInfo then
+        local ok, i = pcall(C_Spell.GetSpellInfo, name)
+        if ok and type(i) == "table" then
+            local n = Plain(i.name)
+            return type(n) == "string" and n ~= "" and n or name
+        end
+    end
+    if GetSpellInfo then
+        local ok, n = pcall(GetSpellInfo, name)
+        n = ok and Plain(n)
+        if type(n) == "string" and n ~= "" then return n end
+    end
 end
 
 -- Weapon lines: "Main hand: Instant Poison / Deadly Poison" (or "Off hand: …"). Poisons, oils and stones are
@@ -476,10 +525,12 @@ local function Drop(b)
     if best then
         local idx
         for i, l in ipairs(list) do if l == b.line then idx = i end end
-        if idx then table.remove(list, idx) end
-        local t
-        for i, l in ipairs(list) do if l == best.line then t = i end end
-        table.insert(list, t and (after and t + 1 or t) or (#list + 1), b.line)
+        if idx then   -- (one from Buff warnings' own list isn't on this list: only its group changes)
+            table.remove(list, idx)
+            local t
+            for i, l in ipairs(list) do if l == best.line then t = i end end
+            table.insert(list, t and (after and t + 1 or t) or (#list + 1), b.line)
+        end
         local g = GroupOf(best.line)
         if g == 1 then spots[key] = WeaponLine(b.line) and 1 or nil   -- (a weapon in the main row: kept there)
         elseif g == WEAPONS then spots[key] = (not WeaponLine(b.line)) and WEAPONS or nil
@@ -569,6 +620,7 @@ local function Icon(i)
             GameTooltip:SetText(self.line)
             GameTooltip:AddLine(self.have and "|cff40ff40You have it.|r" or "|cffff6060Missing|r – click to cast it on yourself.", 1, 1, 1, true)
             GameTooltip:AddLine(#Names(self.line) > 1 and "|cffffd100Right-click:|r which a click casts (any of them counts)"
+                or self.own and "|cffffd100Right-click:|r Buff warnings, where it's on your own list"
                 or "|cffffd100Right-click:|r settings", 0.8, 0.8, 0.8)
         end
         GameTooltip:Show()
@@ -603,7 +655,9 @@ local function Icon(i)
         if button ~= "RightButton" or ns.IsMoving() then return end
         if self.slot then GameTooltip_Hide(); ns.RebuffChoose(self, self.line)
         elseif #Names(self.line) > 1 then GameTooltip_Hide(); ns.RebuffCastMenu(self, self.line)
-        elseif not InCombatLockdown() and ns.OpenRebuffSettings then ns.OpenRebuffSettings() end
+        elseif InCombatLockdown() then return
+        elseif self.own and ns.OpenBuffSettings then ns.OpenBuffSettings()
+        elseif ns.OpenRebuffSettings then ns.OpenRebuffSettings() end
     end)
     b:Hide()
     f.icons[i] = b
@@ -617,6 +671,7 @@ local have, haveGen, haveAt = {}, nil, 0
 -- time left stays on until its time is up, the game says it went (the aura gone, or its combat text "<Ice Armor>
 -- fades" – a dispel in a fight), or you die.
 local kept = {}
+local fromRead = {}   -- (the names in the last read itself, not kept by the clock: for the log below)
 -- How long each buff lasts (from reads where the game showed it; 0: no end, like an aura), for one you cast where
 -- your buffs are hidden. And whom your last cast went to (a buff cast on a friend isn't on you).
 local durs, sent = {}, {}
@@ -666,9 +721,9 @@ local function ReadHave()
     -- Arcane Intellect and Ice Armor up, their icons asking for them). Then what WatchX saw before you came in, what
     -- you cast since (ns.RebuffCast) and what a read does show – all gone when you die
     if ns.AurasHidden and ns.AurasHidden() then
-        wipe(have)
+        wipe(have); wipe(fromRead)
         local now = GetTime()
-        for _, a in ipairs(list) do if type(a.name) == "string" then have[a.name:lower()] = true end end
+        for _, a in ipairs(list) do if type(a.name) == "string" then have[a.name:lower()] = true; fromRead[a.name:lower()] = true end end
         for k, e in pairs(kept) do
             if e.perm or (e.ends or 0) > now + 1 then have[k] = true else kept[k] = nil end
         end
@@ -677,12 +732,13 @@ local function ReadHave()
         return true
     end
     if ns.AurasUnsure and ns.AurasUnsure() and (list.unreadable or #list == 0) then return false end
-    wipe(have)
+    wipe(have); wipe(fromRead)
     local now = GetTime()
     for _, a in ipairs(list) do
         if type(a.name) == "string" then
             local k = a.name:lower()
             have[k] = true
+            fromRead[k] = true
             if (a.expires or 0) > now then
                 local e = kept[k] or {}
                 e.ends, e.inst, e.perm = a.expires, a.inst, nil
@@ -844,7 +900,7 @@ end
 function ns.RebuffGot(name)
     if type(name) ~= "string" then return end
     local low, mine = name:lower(), false
-    for _, line in ipairs(ns.RebuffList()) do
+    for _, line in ipairs((Lines())) do
         for _, n in ipairs(Alike(Names(line))) do if n:lower() == low then mine = true end end
     end
     if not mine then return end
@@ -928,14 +984,14 @@ function ns.RebuffWhy()
         local cta = sent.cta
         if cta then P(("The game's combat text named %d buffs coming on you here and hid %d."):format(cta.named, cta.hidden)) end
     end
-    for _, line in ipairs(ns.RebuffList()) do
+    for _, line in ipairs((Lines())) do
         if not WeaponLine(line) then
             local parts = {}
             for _, n in ipairs(Alike(Names(line))) do
                 local by = HaveByName(n)
                 local k = kept[n:lower()]
                 parts[#parts + 1] = ("%s is %s%s%s"):format(n,
-                    k and ("|cff40ff40on you|r, %d s left"):format(math.max(0, k.ends - GetTime()))
+                    k and (k.perm and "|cff40ff40on you|r (no end)" or ("|cff40ff40on you|r, %d s left"):format(math.max(0, (k.ends or 0) - GetTime())))
                         or have[n:lower()] and "|cff40ff40on you|r" or "|cff808080not seen on you|r",
                     by == true and ", |cff40ff40found by name|r" or by == false and ", |cff808080not found by name|r"
                         or ", |cffff8040can't be asked for by name|r",
@@ -1095,6 +1151,39 @@ function GD.Cover(b, r)
     if fresh then pcall(c.Hide, c); pcall(c.Show, c) end   -- (told anew: the game reads your buffs again)
 end
 
+-- /wx log: each line's state as it changes (on, and how WatchX knows; missing; not asked for), and when the icons
+-- stay as they are because your buffs can't be read – to see afterwards why an icon didn't come (asked in game: a buff
+-- that ran out by itself seemed to give none). Only changes are written.
+local said, saidFrozen = {}, nil
+local function Said(line, state, more)
+    if said[line] == state then return end
+    said[line] = state
+    if ns.Log then ns.Log("rebuff", tostring(line) .. ":", state .. (more and (", " .. more) or "")) end
+end
+local function Frozen(why)
+    if saidFrozen == why then return end
+    saidFrozen = why
+    if why and ns.Log then ns.Log("rebuff", "icons left as they are:", why) end
+end
+
+-- A buff kept on by the clock (cast in a fight, or left out of a read) that a whole read out of a fight doesn't have,
+-- and the game says no to by name: gone before its time. That's Inner Fire's charges used up in a fight, or a buff
+-- that went where the game didn't say so. It counts as gone after 4 s of that, or 20 s in a dungeon or a raid, where
+-- Forever was seen leaving buffs you have out of a read. Seen in game: Inner Fire cast in a fight, gone in it, and
+-- kept "on" by the clock for its 10 minutes with no icon; the priest cast it again by hand. (A buff that ran out by its
+-- own time needs none of this: its clock is the game's.)
+local lost = {}
+local function Vanished(n, k)
+    local e = kept[k]
+    if not e or e.perm or have.partial or have.hidden or HaveByName(n) ~= false then lost[k] = nil return false end
+    local now = GetTime()
+    lost[k] = lost[k] or now
+    local inside = IsInInstance and select(2, IsInInstance())
+    if now - lost[k] < ((inside == "party" or inside == "raid") and 20 or 4) then return false end
+    lost[k], kept[k], have[k] = nil, nil, nil
+    return true
+end
+
 function ns.RefreshRebuff()
     if InCombatLockdown() then return end   -- (secure icons; and your buffs are hidden in a fight)
     local d = db()
@@ -1102,9 +1191,14 @@ function ns.RefreshRebuff()
     local rows = {}
     local alive = not (UnitIsDeadOrGhost and UnitIsDeadOrGhost("player") == true)
     -- your buffs can't be trusted just now (the first seconds after a fight): leave the icons as they are
-    if d.rebuffOn ~= false and alive and not ns.IsMoving() and not ReadHave() then return end
+    if d.rebuffOn ~= false and alive and not ns.IsMoving() and not ReadHave() then
+        Frozen((ns.combatEnd and GetTime() - ns.combatEnd < 3) and "a fight just ended" or "your buffs read empty or hidden in combat")
+        return
+    end
+    Frozen(nil)
     if d.rebuffOn ~= false and alive and ReadHave() then
-        for _, line in ipairs(ns.RebuffList()) do
+        local lines, own = Lines()
+        for _, line in ipairs(lines) do
             local slot, what = WeaponLine(line)
             if slot then
                 local on, left, charges = WeaponEnchanted(slot)
@@ -1122,23 +1216,38 @@ function ns.RefreshRebuff()
             else
                 local names, got, cast, unsure = Names(line), false, nil, false
                 local alike = Alike(names)
-                for _, n in ipairs(alike) do if have[n:lower()] then got = true end end
+                local why, more
+                local vanished
+                for _, n in ipairs(alike) do
+                    local k = n:lower()
+                    if fromRead[k] then lost[k] = nil end
+                    if have[k] and not got and not fromRead[k] and Vanished(n, k) then vanished = n end
+                    if have[k] and not got then
+                        got = true
+                        if fromRead[k] then why = "on (read)"
+                        else why, more = "on (kept by the clock)", kept[k] and (kept[k].perm and "no end" or kept[k].ends
+                            and ("%d s left"):format(kept[k].ends - GetTime())) or nil end
+                    end
+                end
+                if not got and vanished then more = vanished .. " gone before its time (not on you, the game says so by name)" end
                 for _, n in ipairs(names) do
                     if not cast and Known(n) then cast = n end
                 end
                 if not got then   -- not among the names WatchX could read: ask the game for each by name
                     for _, n in ipairs(alike) do
                         local by = HaveByName(n)
-                        if by == true then got = true break end
+                        if by == true then got, why = true, "on (found by name)" break end
                         -- with buffs hidden (dungeons) the game's "no" isn't to be trusted either (it says
                         -- no to ones you have): only a "yes" counts then, the rest isn't nagged about
                         if by ~= true and have.partial then unsure = true end
                     end
                 end
+                Said(line, why or (unsure and "not asked for (a buff is hidden, so the game's no isn't trusted)")
+                    or (cast and "missing" or "missing, not in your spellbook"), more)
                 local pick = #names > 1 and ns.RebuffCastPick(line) or nil
                 if pick and Known(pick) then cast = pick end
                 if cast and ((not got and not unsure) or d.rebuffAll == true or ns.IsMoving()) then
-                    rows[#rows + 1] = { line = line, cast = cast, have = got }
+                    rows[#rows + 1] = { line = line, cast = cast, have = got, own = own and own[line] or nil }
                 end
             end
         end
@@ -1162,7 +1271,7 @@ function ns.RefreshRebuff()
     for i, r in ipairs(rows) do
         local b = f.icons[i] or Icon(i)
         b.line, b.have, b.noItem = r.line, r.have, r.slot and not r.cast and not r.item
-        b.opts, b.slot, b.useName, b.onName = r.opts, r.slot, r.itemName or r.cast, r.onName
+        b.opts, b.slot, b.useName, b.onName, b.own = r.opts, r.slot, r.itemName or r.cast, r.onName, r.own
         -- weapons: MH / OH on the icon, and the minutes left while it has one
         b.hand:SetText(r.slot == 16 and "MH" or r.slot == 17 and "OH" or "")
         b.left:SetText((r.left and r.left > 0) and (r.left >= 60 and (math.floor(r.left / 60) .. " m") or (math.floor(r.left) .. " s")) or "")

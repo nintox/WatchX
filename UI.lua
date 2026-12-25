@@ -3199,6 +3199,8 @@ function BuildSettings()
         function() return not db().minimap.hide end, function(v) ns.SetMinimapShown(v) end)
     module("Minimap buttons in one", "Gathers the other minimap buttons under WatchX's icon. Shift-drag one to take it out.",
         function() return db().mapGather == true end, function(v) if ns.MapButtons then ns.MapButtons.Set(v) else db().mapGather = v end end)
+    module("Herbs and ores near you", "A mark over the herb, ore or quest thing near you: red when your skill is too low",
+        function() return db().nearGlow ~= false end, function(v) if ns.GameSync then ns.GameSync.SetNear(v) else db().nearGlow = v and true or false end end)
     module("Move the game's windows", "Drag the game's windows by the title and they stay. Shift-right-click puts one back.",
         function() return db().moveWindows == true end, function(v) if ns.SetMoveWindows then ns.SetMoveWindows(v) else db().moveWindows = v end end,
         function() if ns.SnapBackWindows then ns.SnapBackWindows() end end, function() return "Snap back" end)
@@ -12149,6 +12151,18 @@ function ns.BuildBuffSettings()
         function() return groups().others == true end, function(v) groups().others = v end)
 
     heading("YOUR OWN LIST")
+    check("An icon when one is missing", "Ones you can cast, like Fortitude: it pulses until you have it, a click casts it",
+        function() return db().buffMissIcon ~= false end,
+        function(v) db().buffMissIcon = v; if ns.RefreshRebuff then ns.Safe("rebuff icons", ns.RefreshRebuff) end end)
+    check("Warn when one is missing", "With the icon off: in chat and on screen, out of a fight, every 5 minutes",
+        function() return db().buffMissing ~= false end, function(v) db().buffMissing = v end)
+    do   -- the icons' own page: their size and place, your class's buffs
+        local right, _, rowH, cy = ns.CtrlRow(page, L - 4, y + 2, "The icons' size and place",
+            "And more of your class's buffs to keep up", 120)
+        local go = Button(page, "Rebuff icons", 120, 26, function() if ns.OpenRebuffSettings then ns.OpenRebuffSettings() end end)
+        go:SetPoint("TOPRIGHT", page, "TOPLEFT", right, cy)
+        y = y - rowH
+    end
     -- Add a buff ....... [ box ] [Add] [From my buffs]
     local addRight, _, addRowH, addCy = ns.CtrlRow(page, L - 4, y + 2, "Add a buff", nil, 208 + 6 + 60 + 6 + 120)
     local eb = CreateFrame("EditBox", nil, page, "InputBoxTemplate")
@@ -12291,6 +12305,10 @@ function ns.BuildBuffSettings()
         "Type the name as it shows on the buff (any case) or its spell ID. The list is the same in every profile. "
             .. "In a fight the game hides your buffs, so WatchX goes by the clock, and a buff you renewed mid-fight may still "
             .. "get a warning. A buff you click off or that's dispelled gives no warning.",
+        "A buff on the list that you can cast yourself, like Fortitude or Inner Fire, gets an icon when you don't have "
+            .. "it: after you die or log in, or when Inner Fire's charges are used up. It pulses until you have it, and a click "
+            .. "casts it. Another's version counts, like Prayer of Fortitude. With the icon off, it's said in chat instead. "
+            .. "World buffs you can't cast are said only when they run out.",
         "/wx buffs opens this page, /wx buffs <name> adds a buff, /wx buffs test shows a test warning.",
     }, "\n"))
 

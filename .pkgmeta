@@ -17,6 +17,7 @@ ignore:
   - Media/make_spec.py
   - Media/make_target.py
   - Media/make_arrow.py
+  - Media/make_near.py
   - .github
   - tests
   - tools

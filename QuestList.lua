@@ -4,7 +4,8 @@
 --   the right, and what's left to do ("4/10 Kobold Candle"; a part that's done grey). Click a name: its page in the
 --   quest log… see below. Right-click: a menu – the arrow to it, its page, its link, off your tracker (or on it).
 --   Its item: the one the game gives the quest (as the game's own tracker shows it), or a quest item in your bags that
---   can be used and that the quest names. A quest with one is on the panel even when you don't track it. One no quest
+--   can be used: one the quest names, one that came as you took the quest (kept), or – "Tharnariun's Hope" – the one
+--   quest that names Tharnariun. A quest with one is on the panel even when you don't track it. One no quest
 --   names: in a row of its own at the top, "Quest items".
 --   Its top: how many quests and their XP, and a button for every quest in your log (by zone – the ones you don't
 --   track faded) or only those you track again. Drag the top to move it (not in a fight), any time.
@@ -23,8 +24,8 @@
 --   one you have, tracked or not – none: hidden. Or hidden there, or as anywhere (Settings > XP boosts, …in a dungeon).
 --   In a battleground, an arena or a raid: hidden, and the arrow too.
 --   Its top: "Quests 18/25" – the quests in your log, of the most you can have.
---   Never past the edge of your screen, nor over your action bars below it (the game's, WatchX's gear bar, health and
---   cast bar): as many quests as fit, or as many as you set (Settings > XP boosts, …quests at once) – a line at the bottom – "3 more
+--   Never past the edge of your screen, nor over your action bars below it (the game's, and WatchX's: gear bar, gear
+--   sets, trinkets you wear, racials, health and cast bar, rebuff icons): as many quests as fit, or as many as you set (Settings > XP boosts, …quests at once) – a line at the bottom – "3 more
 --   quests · 1 ready" – click it for the next ones, or turn the wheel over the panel; a line at the top for those
 --   above. (Not in a fight: its item buttons are the game's guarded kind, they can't move in one.)
 -- Moves with Unlock bars too (the wheel sizes it). Off until switched on (Settings > XP boosts: Quests on screen).
@@ -179,9 +180,27 @@ end
 -- most (an item the game hadn't loaded yet, its name or its use, found on the next)
 function Q.Bags()
     local now = GetTime()
-    if not Q.bags or now - Q.bagsAt > 5 or now < Q.bagsAt then Q.bags, Q.bagsAt = Q.BagItems(), now end
+    if not Q.bags or now - Q.bagsAt > 5 or now < Q.bagsAt then
+        local was = Q.bagIds
+        Q.bags, Q.bagsAt, Q.bagIds = Q.BagItems(), now, {}
+        for _, it in ipairs(Q.bags) do Q.bagIds[it.id] = true end
+        -- one that came as you took a quest: that quest's (the game hands you a trap, a rod … with it) – kept
+        local acc = Q.accepted
+        if was and acc and now - acc.t <= 5 then
+            for _, it in ipairs(Q.bags) do if not was[it.id] then Q.ItemOf()[it.id] = acc.id end end
+        end
+    end
     return Q.bags
 end
+-- item ID -> the quest that gave it you (seen as you took it)
+function Q.ItemOf()
+    local d = db()
+    if type(d.questItemOf) ~= "table" then d.questItemOf = {} end
+    return d.questItemOf
+end
+-- names and texts alike however the apostrophe is written (’ or ')
+local function Fold(t) return (t:lower():gsub("\226\128[\152\153]", "'")) end
+Q.Fold = Fold
 Q.texts = {}   -- quest ID -> its text, lowercase (to find the quest a bag's item belongs to; it never changes)
 function Q.Collect()
     local list, loose = {}, {}
@@ -222,7 +241,7 @@ function Q.Collect()
                 q.text = Q.texts[q.id]
                 if not q.text then
                     local d, o = Call(GetQuestLogQuestText, q.log)
-                    q.text = ((type(Plain(d)) == "string" and d or "") .. "\n" .. (type(Plain(o)) == "string" and o or "")):lower()
+                    q.text = Fold((type(Plain(d)) == "string" and d or "") .. "\n" .. (type(Plain(o)) == "string" and o or ""))
                     Q.texts[q.id] = q.text
                 end
             end
@@ -231,19 +250,32 @@ function Q.Collect()
         if not q.words then
             local w = {}
             for _, o in ipairs(q.objs) do w[#w + 1] = o[1] end
-            q.words = table.concat(w, "\n"):lower()
+            q.words = Fold(table.concat(w, "\n"))
         end
         return q.words
     end
+    local of = Q.ItemOf()
     for _, it in ipairs(bag) do
         if not given[it.id] then
-            local name, owner = it.name and it.name:lower(), nil
+            local name, owner = it.name and Fold(it.name), nil
+            -- named in what's left to do, then in its text
             if name then
                 for pass = 1, 2 do
                     for _, q in ipairs(all) do
                         if not owner and Words(q, pass == 2):find(name, 1, true) then owner = q end
                     end
                 end
+            end
+            -- else the quest that gave it you, as you took it
+            if not owner and of[it.id] then for _, q in ipairs(all) do if q.id == of[it.id] then owner = q end end end
+            -- "Tharnariun's Hope": the one quest that names Tharnariun (whose quest it is) – more than one: no guess
+            local who = name and not owner and (name:match("^(%a%a%a%a+)'s? ") or name:match("^(%a%a%a%a+)' "))
+            if who then
+                local found, n = nil, 0
+                for _, q in ipairs(all) do
+                    if (" " .. Words(q, true):gsub("%A", " ") .. " "):find(" " .. who .. " ", 1, true) then found, n = q, n + 1 end
+                end
+                if n == 1 then owner = found end
             end
             if not owner then loose[#loose + 1] = it
             elseif not owner.done and not owner.item then owner.item = it end   -- (one done: it needs none now)
@@ -777,7 +809,7 @@ function Q.Refresh()
     end
     Q.later, Q.sig = nil, sig
     local every = Q.All() and not OnlyDungeon()
-    local anyItem = #loose > 0
+    local anyItem = false   -- (a quest with an item: the quests make room for it at their left; the row of loose ones doesn't)
     for _, q in ipairs(list) do if q.item then anyItem = true end end
     Head(list)
     local y = -TOP - 4
@@ -933,10 +965,13 @@ function Q.Refresh()
     if full == math.huge and panel:IsShown() and not Q.measured then Q.measured = true; Q.Soon() end
 end
 
--- the bars it stays above: the game's action bars, WatchX's gear bar, health & power and cast bar
+-- the bars it stays above: the game's action bars, WatchX's gear bar, gear sets, trinkets you wear, racials, health &
+-- power, cast bar and rebuff icons
 Q.BARS = { "MainActionBar", "MainMenuBar", "MultiBarBottomLeft", "MultiBarBottomRight", "MultiBarRight", "MultiBarLeft",
     "MultiBar5", "MultiBar6", "MultiBar7", "StanceBar", "PetActionBar", "PossessActionBar", "BagsBar", "MicroMenuContainer",
-    "WatchXGearBar", "WatchXResources", "WatchXCastBar" }
+    "WatchXGearBar", "WatchXGearSetBar", "WatchXGearTrinkets", "WatchXGearRacials", "WatchXResources", "WatchXDruidMana",
+    "WatchXCastBar", "WatchXRebuff" }
+for i = 2, 8 do Q.BARS[#Q.BARS + 1] = "WatchXRebuffGroup" .. i end   -- (Rebuff icons in groups of their own)
 -- the highest top of a bar shown under it, in its own measure (nil: none)
 function Q.Floor()
     local top, left, right = panel:GetTop(), panel:GetLeft(), panel:GetRight()
@@ -1384,9 +1419,18 @@ ev:SetScript("OnEvent", function(_, e, a1, a2)
         if C_Timer then C_Timer.After(1, Q.Soon) end
         return
     end
-    if e == "BAG_UPDATE_DELAYED" then Q.bags = nil end   -- (looked through again: see Q.Bags)
+    if e == "BAG_UPDATE_DELAYED" then Q.bags, Q.bagsChangedAt = nil, GetTime() end   -- (looked through again: see Q.Bags)
     if e == "QUEST_ACCEPTED" then   -- (taken again – a repeatable one: back on)
         for _, v in ipairs({ N(a1), N(a2) }) do Q.gone[v] = nil end
+        -- an item that comes with it is its own (see Q.Bags). A bag change not looked at yet: just now (a second or
+        -- two), the quest's item; older, something else – looked at first, so only what comes now counts
+        local now = GetTime()
+        local changed = Q.bagsChangedAt
+        if changed and (not Q.bagsAt or changed > Q.bagsAt) and now - changed > 2 then
+            Q.accepted, Q.bags = nil, nil   -- (not the quest taken before this one's either)
+            Q.Bags()
+        end
+        Q.accepted = { id = N(a2) or N(a1), t = now }
     end
     if e == "BAG_UPDATE_COOLDOWN" then   -- (most casts: only the buttons you can see)
         if panel and panel:IsVisible() then for _, b in ipairs(btns) do if b:IsShown() then ItemCd(b) end end end

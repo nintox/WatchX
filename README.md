@@ -165,7 +165,8 @@ Type `/wx` to open it.
 - **Rebuff icons**. The buffs you're missing, cast with a click. A group buff like Arcane Brilliance counts too. In a
   battleground, where the game hides your buffs, they go by what you cast (from an icon, your bars or a /cast) and the
   buffs the game says came on you, and the game draws a buff from someone else over its icon, grey with its time left.
-- **Buff warnings**. Before an elixir or food buff runs out.
+- **Buff warnings**. Before an elixir or food buff runs out, and a Rebuff icon for a buff from your own list that's
+  missing, like Fortitude or Inner Fire.
 - **Eating and drinking timer**. Time left, and the health or mana you'll get.
 - **New spell ranks**. Put on your action bars for you.
 - **Ranged mobs marked**. A mark by the name of a mob that shoots or casts from afar (`/wx ranged`).
@@ -195,6 +196,8 @@ Type `/wx` to open it.
 - **Bags where you put them**. Drag a bag by its title, and it opens there from then on (`/wx bags`).
 - **Gear sets in your bags**. The set's icon on its items, and a vendor asks before you sell one.
 - **Minimap buttons in one**. The other minimap buttons gathered under the WatchX icon (`/wx buttons`).
+- **Herbs and ores near you**. An arrow drops onto the herb, ore, chest or quest thing nearest you, with a soft light
+  on it: red when your skill is too low to gather it, else the game's colour for a skill-up, gold for quest things.
 - **Clear view**. The game's weather, fog, glow and camera shake switched off.
 - **Liminal Passage**. Find someone resting in a town and go there with the scroll. Once there, a thank-you and out
   of their group by itself (`/wx liminal map` shows where the one in your group is).

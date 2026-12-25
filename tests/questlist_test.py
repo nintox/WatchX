@@ -124,6 +124,12 @@ check(b13 is not None and ev('(select(5, %s:GetPoint(1)))' % b13) == ev('(select
 check(b6002 is not None and ev('WatchXQuestList.loose:IsShown()'), "…one no quest names: in a row of its own, Quest items")
 check(btn(6003) is None, "…a quest item with no Use: (one to collect): no button")
 check(ev('%s.count:GetText()' % b6002) == "3", "…how many you carry on it")
+ex('''COLLECT0 = NS.QuestList.Collect
+NS.QuestList.Collect = function() local l, loose = COLLECT0(); local out = {} for _, q in ipairs(l) do if not q.item then out[#out+1] = q end end return out, loose end
+NS.QuestList.Refresh()''')
+check(ev('WatchXQuestList.loose:IsShown()') and ev('(select(4, %s:GetPoint(1)))' % row(11)) == ev('(select(4, WatchXQuestList.loose:GetPoint(1)))'),
+      "…loose quest items only, no quest with one: the quests not pushed in for them (%s)" % ev('(select(4, %s:GetPoint(1)))' % row(11)))
+ex('NS.QuestList.Collect = COLLECT0; NS.QuestList.Refresh()')
 y12 = ev('(select(5, %s:GetPoint(1)))' % b12)
 yr12 = ev('(select(5, %s:GetPoint(1)))' % row(12))
 check(y12 == yr12, "…beside its quest, level with its name (%s, %s)" % (y12, yr12))
@@ -425,6 +431,13 @@ ex('BAR.GetLeft = function() return 300 end; BAR.GetRight = function() return 70
 check(ev('NS.QuestList.Room()') == 700 - 6, "…one off to the side: down to the bottom of the screen (%s)" % ev('NS.QuestList.Room()'))
 ex('BAR.IsVisible = function() return false end; BAR.GetLeft = function() return 900 end; BAR.GetRight = function() return 1300 end')
 check(ev('NS.QuestList.Room()') == 700 - 6, "…a bar hidden: not in the way")
+# WatchX's own bars down there too: Trinkets you wear, Racials, Gear sets, Rebuff icons
+for name in ["WatchXGearTrinkets", "WatchXGearRacials", "WatchXGearSetBar", "WatchXRebuff", "WatchXRebuffGroup2"]:
+    ex('''OLDBAR = _G["%s"]; local b = CreateFrame("Frame", nil, UIParent); _G["%s"] = b
+b.IsVisible = function() return true end; b.GetEffectiveScale = function() return 1 end
+b.GetTop = function() return 240 end; b.GetLeft = function() return 1100 end; b.GetRight = function() return 1200 end''' % (name, name))
+    check(ev('NS.QuestList.Room()') == 700 - 240 - 6, "…stops above %s too (%s)" % (name, ev('NS.QuestList.Room()')))
+    ex('_G["%s"] = OLDBAR' % name)
 ex('P.GetTop, P.GetBottom, P.GetLeft, P.GetRight, P.GetPoint, P.GetEffectiveScale = nil, nil, nil, nil, nil, nil; UIParent.GetHeight, UIParent.GetEffectiveScale = nil, nil; _G.MultiBarBottomRight = nil')
 
 # in a dungeon: only its quests (under its name in your log, or with their mark on its map), tracked or not
@@ -449,6 +462,42 @@ for kind in ("raid", "pvp", "arena"):
     check(not ev('WatchXQuestList:IsShown()') and not ev('WatchXQuestArrow:IsShown()'), "in %s: hidden, the arrow too" % {"pvp": "a battleground", "arena": "an arena", "raid": "a raid"}[kind])
 ex('NS.QuestList.SetDungeon("only"); INST = { false, "none", nil }; NS.QuestList.Refresh(); NS.QuestList.Arrow()')
 check(ev('WatchXQuestList:IsShown()') and ev('WatchXQuestArrow:IsShown()') and ids() == world, "out again: back, the arrow too")
+
+# a quest's item that its text doesn't name: Tharnariun's Hope, the trap Plagued Lands hands you ("…bring it back to
+# Tharnariun"). The one quest that names Tharnariun gets it; two that do: no guess. Learned as you take a quest: an
+# item that comes with it is its own. Apostrophes alike however they're written.
+def beside(item, qid):
+    b = btn(item)
+    return b is not None and ev('(select(5, %s:GetPoint(1)))' % b) == ev('(select(5, %s:GetPoint(1)))' % row(qid))
+ex(r'''ITEMS[6010] = { "Tharnariun's Hope", 12, true }; ITEMS[6011] = { "Elune\226\128\153s Tear", 12, true }
+ITEMS[6012] = { "Glowing Trap", 12, true }; ITEMS[6013] = { "Old Lantern", 12, true }
+LOG0, TEXT0, WATCHED0, DONE0 = LOG, TEXT, WATCHED, DONE
+NS.QuestList.accepted = nil; NS.db.questItemOf = {}
+LOG = { { isHeader = true, title = "Darkshore" }, { questID = 11, title = "Plagued Lands", level = 14 },
+        { questID = 12, title = "Burn the Nest", level = 11 }, { questID = 13, title = "Holy Flame", level = 12 },
+        { questID = 15, title = "Untracked", level = 12 } }
+WATCHED, DONE = { [11] = 0, [12] = 0, [13] = 0 }, {}
+TEXT = { [2] = { "The bears are sick.", "Capture a bear and bring it back to Tharnariun. Elune watches." },   -- (quest 11)
+         [4] = { "Take Elune's Tear to the shrine.", "Free the spirits by Elune's light." } }                  -- (quest 13)
+BAG = { [1] = 6010, [2] = 6011 }; NS.QuestList.texts = {}; NS.QuestList.bags = nil; NS.QuestList.Refresh()''')
+check(beside(6010, 11), "Tharnariun's Hope: beside the one quest that names Tharnariun (%s)" % btn(6010))
+check(beside(6011, 13), "Elune’s Tear (a curly apostrophe): beside the quest that names Elune's Tear (%s)" % btn(6011))
+ex('''TEXT[5] = { "Tharnariun needs wolf meat.", "" }; NS.QuestList.texts = {}; NS.QuestList.bags = nil; NS.QuestList.Refresh()''')
+check(btn(6010) is not None and not beside(6010, 11) and ev('WatchXQuestList.loose:IsShown()'),
+      "…two quests name Tharnariun: no guess, in Quest items")
+TEXT_RESET = 'TEXT[5] = nil; NS.QuestList.texts = {}'
+ex(TEXT_RESET)
+# taken: the trap it hands you is its own, kept (quest 15, untracked: on the panel for its item)
+ex('''NS.QuestList.bags = nil; NS.QuestList.Refresh()
+fire("QUEST_ACCEPTED", 15); BAG[3] = 6012; fire("BAG_UPDATE_DELAYED"); tick(0.5, 0.1)''')
+check(beside(6012, 15), "an item that came as you took a quest: beside it, though its text doesn't name it (%s)" % btn(6012))
+check(ev('NS.db.questItemOf[6012]') == 15, "…kept (%s)" % ev('NS.db.questItemOf[6012]'))
+# an item that came long before you took a quest (not looked at since: a fight): not that quest's
+ex('''BAG[4] = 6013; NS.QuestList.bags = nil; NS.QuestList.bagsAt = GetTime() - 40; NS.QuestList.bagsChangedAt = GetTime() - 30
+fire("QUEST_ACCEPTED", 12); tick(6, 0.5)''')
+check(ev('NS.db.questItemOf[6013]') is None, "an item from before you took a quest: not that quest's (%s)" % ev('NS.db.questItemOf[6013]'))
+ex('''LOG, TEXT, WATCHED, DONE = LOG0, TEXT0, WATCHED0, DONE0
+BAG = { [1] = 6001, [2] = 6002, [3] = 6003 }; NS.QuestList.texts = {}; NS.QuestList.bags = nil; NS.QuestList.Refresh()''')
 
 # Unlock bars: drag it, its place kept
 ex('WatchXQuestList.EnableMouse = function(s, v) s.__m = v end; WatchXQuestList.IsMouseEnabled = function(s) return s.__m == true end')   # (the stub keeps none)

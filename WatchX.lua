@@ -4232,9 +4232,85 @@ local function BuffGoneNow(k, t, now)
     buffPendingGone[k] = { t = t, at = now }
 end
 
+-- Your own list: a buff on it that you can cast yourself (Fortitude, Inner Fire, an armor) is also said when you
+-- don't have it: after dying, logging in, Inner Fire's charges used up. Out of a fight, once it's been missing a few
+-- seconds (a loading screen or a res can read empty for a moment); one line for all of them, again every 5 minutes
+-- while they're still missing. Not underwater breathing (that's for swimming), nor a buff you can't cast (a world
+-- buff: that one is said when it runs out), nor one on your Rebuff icons (its icon shows it). Another's version counts
+-- (Prayer of Fortitude for Fortitude). As it comes, they're icons instead (Rebuff icons: pulsing, a click casts it,
+-- seen in game: a priest's list had Fortitude and Inner Fire, the mage's icons were what was looked for); the line in
+-- chat is for when they're switched off.
+do   -- (its own block: the main chunk is at Lua's 200 locals)
+local missSince, missSaid = {}, {}
+local MISS_WAIT, MISS_AGAIN = 5, 300
+local function Castable(c)   -- a list entry -> its name if it's a spell you know
+    local id = tonumber(c)
+    if id then
+        local n = SpellName(id)
+        if KnownSpell(id) then return n end
+        return n and ns.KnownSpellName and ns.KnownSpellName(n) or nil
+    end
+    return ns.KnownSpellName and ns.KnownSpellName(c) or nil
+end
+-- the ones on it you can cast, as the game writes them (also Rebuff icons' extra lines)
+function ns.OwnBuffCastables()
+    local t, seen = {}, {}
+    if not db or type(db.buffCustom) ~= "table" then return t end
+    for _, c in ipairs(db.buffCustom) do
+        local n = Castable(c)
+        local k = n and n:lower()
+        if k and not seen[k] and not BREATH[k] and not ns.BUFF_NEVER[k] then seen[k] = true; t[#t + 1] = n end
+    end
+    return t
+end
+-- they show as Rebuff icons ("An icon when one is missing", the icons on): an icon, no line in chat
+function ns.OwnBuffIcons()
+    return db ~= nil and db.buffWarn ~= false and db.buffMissIcon ~= false and db.rebuffOn ~= false
+end
+function ns.MissingBuffsReset() wipe(missSince); wipe(missSaid) end
+function ns.MissingBuffSaid(k, now) missSaid[k] = now end   -- (its "has run out" was just said)
+function ns.CheckMissingBuffs(list, now)
+    if db.buffMissing == false or not db.buffCustom or #db.buffCustom == 0 or ns.OwnBuffIcons() then
+        ns.MissingBuffsReset()
+        return
+    end
+    if bagState.loadingUntil and now < bagState.loadingUntil then return end   -- (just through a loading screen)
+    local have = {}
+    for _, a in ipairs(list) do have[a.lk or a.name:lower()] = true end
+    local seen, names, due = {}, nil, false
+    for _, n in ipairs(ns.OwnBuffCastables()) do
+        local k = n:lower()
+        if not (ns.RebuffShows and ns.RebuffShows(n)) then
+            seen[k] = true
+            local got = false
+            for _, m in ipairs(ns.BuffAlike and ns.BuffAlike(n) or { n }) do
+                if have[m:lower()] then got = true break end
+            end
+            if got then
+                missSince[k], missSaid[k] = nil, nil
+            elseif not buffPendingGone[k] then   -- (one that just ran out gets its own warning)
+                missSince[k] = missSince[k] or now
+                if now - missSince[k] >= MISS_WAIT then
+                    names = names or {}
+                    names[#names + 1] = n
+                    if not missSaid[k] or now - missSaid[k] >= MISS_AGAIN then due = true end
+                end
+            end
+        end
+    end
+    for k in pairs(missSince) do if not seen[k] then missSince[k], missSaid[k] = nil, nil end end   -- (taken off)
+    if not due or ns.QuietHere() or (UnitOnTaxi and Plain(UnitOnTaxi("player")) == true) then return end
+    for _, n in ipairs(names) do missSaid[n:lower()] = now end
+    Warn(#names == 1 and (names[1] .. " is missing!") or ("Missing: " .. table.concat(names, ", ") .. "!"), "buff")
+end
+end
+
 function ns.CheckBuffs()
-    if db.buffWarn == false then wipe(buffTracked); wipe(buffPendingGone) return end
-    if Plain(UnitIsDeadOrGhost("player")) == true then wipe(buffTracked); wipe(buffPendingGone) return end   -- dying took them
+    if db.buffWarn == false then wipe(buffTracked); wipe(buffPendingGone); ns.MissingBuffsReset() return end
+    if Plain(UnitIsDeadOrGhost("player")) == true then   -- dying took them
+        wipe(buffTracked); wipe(buffPendingGone); ns.MissingBuffsReset()
+        return
+    end
     local now, soon = GetTime(), tonumber(db.buffSoon) or 60
     local fight = ns.AurasUnsure()
     if not fight then
@@ -4280,6 +4356,7 @@ function ns.CheckBuffs()
                     if now >= t.expires - 3 then BuffGoneNow(k, t, now) else buffTracked[k] = nil end
                 end
             end
+            ns.CheckMissingBuffs(list, now)
         end
     end
     for k, t in pairs(buffTracked) do
@@ -4294,7 +4371,7 @@ function ns.CheckBuffs()
     for k, p in pairs(buffPendingGone) do
         if now - p.at >= BUFF_GRACE and not fight then   -- still gone in a look it can trust
             buffPendingGone[k] = nil
-            if db.buffGone ~= false and not ns.QuietHere() then Warn(BuffMsg(p.t), "buff") end
+            if db.buffGone ~= false and not ns.QuietHere() then Warn(BuffMsg(p.t), "buff"); ns.MissingBuffSaid(k, now) end
         end
     end
 end
@@ -4307,10 +4384,12 @@ function ns.AddBuffWatch(text)
     if ns.BuffOnList(text, id) then Print(text .. " is already on your buff list.") return end
     db.buffCustom[#db.buffCustom + 1] = id or text
     Print("Added " .. (id and (SpellName(id) or ("spell " .. id)) or text) .. " to your buff warnings.")
+    if ns.RefreshRebuff then ns.Safe("rebuff icons", ns.RefreshRebuff) end   -- (one you can cast: its icon now)
 end
 
 function ns.RemoveBuffWatch(i)
     if db.buffCustom and db.buffCustom[i] then table.remove(db.buffCustom, i) end
+    if ns.RefreshRebuff then ns.Safe("rebuff icons", ns.RefreshRebuff) end
 end
 
 -- ---------------------------------------------------------------- avoid list
