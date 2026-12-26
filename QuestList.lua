@@ -202,6 +202,20 @@ end
 local function Fold(t) return (t:lower():gsub("\226\128[\152\153]", "'")) end
 Q.Fold = Fold
 Q.texts = {}   -- quest ID -> its text, lowercase (to find the quest a bag's item belongs to; it never changes)
+-- In a dungeon the game's "on the map" means its quests only while the map it means is inside. In Ruins of Lordaeron
+-- it marked every quest in the log (seen in game: 16 of 16, all of Darkshore's with them), the map there an outdoor
+-- one or none of its own. Not trusted then: a map the game calls a zone, a continent or the world, or every one of 6
+-- or more quests marked. all: the quests in your log.
+function Q.MapIsInside(all)
+    local M = C_Map
+    local id = M and N(Call(M.GetBestMapForUnit, "player"))
+    local info = id and Call(M.GetMapInfo, id)
+    local t = type(info) == "table" and N(info.mapType) or nil
+    if t and t < 4 then return false end   -- (Cosmic 0, World 1, Continent 2, Zone 3; Dungeon 4, Micro 5 are inside)
+    local n = 0
+    for _, q in ipairs(all) do if q.onMap then n = n + 1 end end
+    return not (#all >= 6 and n == #all)
+end
 function Q.Collect()
     local list, loose = {}, {}
     local C = C_QuestLog
@@ -285,9 +299,10 @@ function Q.Collect()
     local dungeon = OnlyDungeon()
     if dungeon then
         dungeon = dungeon:lower()
+        local onMap = Q.MapIsInside(all)
         for _, q in ipairs(all) do
             if #list >= Q.MAX_ALL then break end
-            if (q.zone and q.zone:lower() == dungeon) or q.onMap then list[#list + 1] = q end
+            if (q.zone and q.zone:lower() == dungeon) or (onMap and q.onMap) then list[#list + 1] = q end
         end
         return list, {}
     end

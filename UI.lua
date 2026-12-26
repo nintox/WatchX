@@ -6610,14 +6610,14 @@ function ns.BuildNearbySettings()
         function() return db().plateCooldowns ~= false end, function(v) db().plateCooldowns = v; ns.UpdatePlates() end)
     check("Buffs on them", "Blessing of Freedom, Ice Block, Evasion and more, while they last. Pick them below",
         function() return db().plateBuffs ~= false end, function(v) db().plateBuffs = v; ns.UpdatePlates() end)
-    check("Magic buffs on your target", "Every magic buff on an enemy player you target, like Arcane Intellect, for a dispel or purge",
-        function() return ns.TargetBuffs.On() end, function(v) db().targetMagic = v or nil; ns.TargetBuffs.Paint() end)
-    stepper("  Their size", "12 to 40, default 20", function() return ns.TargetBuffs.Size() end, function(d)
-        db().targetMagicSize = math.max(12, math.min(40, ns.TargetBuffs.Size() + d * 2)); ns.TargetBuffs.Paint()
-    end)
-    stepper("  Up or down", "0 is right over the potions and cooldowns", function() return ns.TargetBuffs.Up() end, function(d)
-        db().targetMagicY = math.max(-60, math.min(60, ns.TargetBuffs.Up() + d * 4)); ns.TargetBuffs.Paint()
-    end)
+    check("Their buffs on top", "Every buff on enemy players, over their debuffs. Drag them below. The game's own two then go",
+        function() return ns.TargetBuffs.On() end, function(v) db().targetMagic = v or nil; ns.TargetBuffs.Paint(); ns.UpdatePlates() end)
+    check("  Only those that can be dispelled", "Only the ones a dispel or purge takes, like Arcane Intellect",
+        function() return ns.TargetBuffs.Magic() end, function(v) db().topBuffsMagic = v or nil; ns.TargetBuffs.Paint(); ns.UpdatePlates() end)
+    check("  A glow on those that can be dispelled", "So you see at once what to purge",
+        function() return ns.TargetBuffs.Glow() end, function(v) db().topBuffsGlow = v and nil or false; ns.TargetBuffs.Paint() end)
+    check("  Only on your target", "Not on every enemy player's nameplate",
+        function() return ns.TargetBuffs.TargetOnly() end, function(v) db().topBuffsTarget = v or nil; ns.TargetBuffs.Paint(); ns.UpdatePlates() end)
     check("A sound when they get one", "In battlegrounds, when an enemy near you gets a buff you follow",
         function() return db().plateBuffSound ~= false end,
         function(v) db().plateBuffSound = v; if ns.PlateBox then ns.PlateBox.Changed() end end)
@@ -6631,7 +6631,8 @@ function ns.BuildNearbySettings()
     check("Nameplates from farther away", "As far out as the game allows, so the list and the warnings see enemies sooner",
         function() return db().plateFar ~= false end, function(v) db().plateFar = v; ns.Safe("far plates", ns.FarPlates) end)
     check("Hide the game's buffs on enemy players", "The game's own small buff icons on them. Mobs and friendly players keep theirs",
-        function() return db().plateHideBuffs == true end, function(v) db().plateHideBuffs = v; ns.UpdatePlates() end)
+        function() return db().plateHideBuffs == true end,
+        function(v) db().plateHideBuffs = v; ns.UpdatePlates(); if ns.PlateLayout.EditorTop then ns.PlateLayout.EditorTop() end end)
     check("Hide the game's stun icon", "Its icon for a stun, root or silence on them. You can also move it below",
         function() return db().plateHideCC == true end, function(v) db().plateHideCC = v or nil; ns.UpdatePlates(); if P.size then P.size() end end)
     -- where each group goes and how big: dragged on a drawn nameplate (PlateLayout.lua)
@@ -12591,7 +12592,7 @@ local function UpdatePlate(unit, fresh)
             if type(class) == "string" then coords = (CLASS_ICON_TCOORDS and CLASS_ICON_TCOORDS[class]) or CLASS_COORDS[class]; cls = class end
         end
     end
-    ns.PlateGameBuffs(plate, hostile and d.plateHideBuffs == true)
+    ns.PlateGameBuffs(plate, hostile and (d.plateHideBuffs == true or (ns.TargetBuffs ~= nil and ns.TargetBuffs.HidesGame())))
     ns.Safe("the game's stun icon", ns.PlateLayout.GameCC, plate)   -- (any plate: moved, glowing or hidden as you've chosen)
     local isPlayer = coords ~= nil
     if not coords and ns.PlateDemoFor(unit) then   -- (/wx plates test on a mob: a stand-in icon)

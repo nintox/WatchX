@@ -24,12 +24,12 @@ PL.CAST_GAP, PL.CAST_H = 2, 10
 PL.COMBO_H, PL.COMBO_UNDER, PL.COMBO_OVER, PL.COMBO_MAX = 11, 4, 18, 60
 PL.GAP = 3          -- between two icons of a group
 PL.MAX_BUFFS = 4    -- buffs on one nameplate at most
-PL.GROUPS = { "class", "pots", "cds", "buffs", "cc", "ranged" }
+PL.GROUPS = { "class", "pots", "cds", "buffs", "cc", "ranged", "top" }
 PL.NAMES = { class = "Class icon (with a warrior's stance)", pots = "Potions they drink", cds = "Cooldowns they've used",
     buffs = "Buffs on them", cc = "The game's stun icon (stun, root or silence)",
-    ranged = "Ranged mobs' mark (amber shoots, violet casts)" }
-PL.SAMPLE = { class = 1, pots = 2, cds = 3, buffs = 2, cc = 1, ranged = 1 }   -- how many each shows in the editor
-local SIZE = { class = { 12, 48 }, pots = { 10, 48 }, cds = { 10, 48 }, buffs = { 10, 48 }, cc = { 16, 48 }, ranged = { 10, 40 } }
+    ranged = "Ranged mobs' mark (amber shoots, violet casts)", top = "Their buffs on top (every buff they have)" }
+PL.SAMPLE = { class = 1, pots = 2, cds = 3, buffs = 2, cc = 1, ranged = 1, top = 4 }   -- how many each shows in the editor
+local SIZE = { class = { 12, 48 }, pots = { 10, 48 }, cds = { 10, 48 }, buffs = { 10, 48 }, cc = { 16, 48 }, ranged = { 10, 40 }, top = { 12, 40 } }
 function PL.SizeRange(name) local r = SIZE[name] or SIZE.pots return r[1], r[2] end
 
 -- Where on the health bar a group hangs from: its left, middle or right third, and over, beside or under it.
@@ -108,6 +108,9 @@ function PL.Default(d)
     t.buffs = { p = "RIGHT", x = 39 + s / 2, y = 0, s = s, g = "r" }
     -- a ranged mob's mark: right before its name, on the name's line (its 15) – until you move it (then from the bar)
     t.ranged = { p = "TOPLEFT", x = -10.5, y = 7, s = 15, g = "c" }
+    -- their buffs on top (PlateBox.lua): right over the plate's top – PL.All puts them over the potions and cooldowns
+    -- where those stand over the bar, until you move them
+    t.top = { p = "TOPLEFT", x = 10, y = PL.BAR_TOP + 10, s = 20, g = "r" }
     return t
 end
 
@@ -115,7 +118,7 @@ end
 -- and a pulsing glow (the game's animation, no Lua each frame) – in their normal colours or one you pick.
 PL.FX = { { "none", "Nothing round them" }, { "edge", "An edge" }, { "glow", "An edge and a glow" },
     { "pulse", "An edge and a pulsing glow" } }
-PL.FX_START = { class = "none", pots = "edge", cds = "edge", buffs = "pulse", cc = "none", ranged = "none" }   -- (as they've always looked)
+PL.FX_START = { class = "none", pots = "edge", cds = "edge", buffs = "pulse", cc = "none", ranged = "none", top = "edge" }   -- (as they've always looked)
 PL.FC = { { "own" }, { "gold", "Gold", 1, 0.8, 0.25 }, { "red", "Red", 1, 0.25, 0.2 }, { "green", "Green", 0.35, 1, 0.45 },
     { "blue", "Blue", 0.25, 0.85, 1 }, { "white", "White", 1, 1, 1 } }
 PL.OWN_WORD = { class = "the class's colour", pots = "blue", cds = "red", buffs = "green", cc = "red", ranged = "gold" }
@@ -294,11 +297,27 @@ function PL.All()
     end
     local def, out = PL.Default(d), {}
     for _, name in ipairs(PL.GROUPS) do out[name] = Clean(lay and lay[name], def[name], name) end
+    if not (lay and type(lay.top) == "table") then out.top = PL.TopStart(out) end
     cache = out
     ck[1], ck[2], ck[3], ck[4], ck[5], ck[6], ck[7] = d, lay, d.plateSize, d.plateX, d.plateY, d.plateClassSide, PL.ver
     return out
 end
 function PL.Get(name) return PL.All()[name] end
+-- their buffs on top, until you move them: right over the plate's top (the game's debuffs and the name under it), or
+-- over the potions and the cooldowns where those stand over the bar – from the bar's left, as the debuffs, growing
+-- right. all: every group as it is.
+function PL.TopStart(all)
+    local s, top = 20, PL.BAR_TOP   -- (from the bar's top: the plate's top)
+    for _, n in ipairs({ "pots", "cds" }) do
+        local L = all[n]
+        local px, py = PL.PointXY(L.p)
+        if math.abs(px + L.x) < PL.BAR_W / 2 and py + L.y > 0 then
+            local ps = n == "pots" and ns.PotionAlerts and ns.PotionAlerts.PlateOn() and math.max(L.s, ns.PotionAlerts.Size()) or L.s
+            top = math.max(top, py + L.y - L.s / 2 + ps - PL.BAR_H / 2 + 4)
+        end
+    end
+    return { p = "TOPLEFT", x = s / 2, y = top + s / 2, s = s, g = "r" }
+end
 local function Round(v) return math.floor(v * 2 + 0.5) / 2 end
 -- yours for one group (nil: back to normal); every nameplate at once
 function PL.Set(name, L)
@@ -748,7 +767,10 @@ local SAMPLE_TEX = {
     buffs = { "Interface\\Icons\\Spell_Holy_SealOfValor", "Interface\\Icons\\Spell_Holy_SealOfProtection" },
     cc = { "Interface\\Icons\\Ability_CheapShot" },
     ranged = { "Interface\\AddOns\\WatchX\\Media\\Icons\\caster" },
+    top = { "Interface\\Icons\\Spell_Holy_MagicalSentry", "Interface\\Icons\\Ability_Warrior_BattleShout",   -- (magic, not, magic, not)
+        "Interface\\Icons\\Spell_Nature_Regeneration", "Interface\\Icons\\Ability_TrueShot" },
 }
+local TOP_EDGE, TOP_MAGIC = { 0.05, 0.05, 0.05 }, { 0.25, 0.6, 1 }   -- (their buffs' edge, as the game's buttons get it)
 local WARRIOR = { 0.78, 0.61, 0.43 }
 
 -- The drawn nameplate and WatchX's groups on it. parent: the settings page; x, y: its top left there; w: its width.
@@ -814,9 +836,9 @@ function PL.BuildEditor(parent, x, y, w)
     local deb = { "Ability_Warrior_Sunder", "Ability_ShockWave", "Ability_Rogue_Rupture" }
     for i, t in ipairs(deb) do Square(-hw + 12.5 + (i - 1) * 25, hh + 14 + 12.5, 24, "Interface\\Icons\\" .. t) end
     Label("your debuffs on them", -hw + 80, hh + 26.5, "LEFT")
-    Square(-hw - 47 - 12.5, 0, 24, "Interface\\Icons\\Spell_Nature_Regeneration")
-    Square(-hw - 47 - 37.5, 0, 24, "Interface\\Icons\\Spell_Holy_MagicalSentry")
-    Label("the game's buffs (2 at most)", -hw - 72, -19)
+    local gameBuffs = { Square(-hw - 47 - 12.5, 0, 24, "Interface\\Icons\\Spell_Nature_Regeneration"),
+        Square(-hw - 47 - 37.5, 0, 24, "Interface\\Icons\\Spell_Holy_MagicalSentry"),
+        Label("the game's buffs (2 at most)", -hw - 72, -19) }
     Square(-hw - 11, 0, 20, "Interface\\TargetingFrame\\UI-RaidTargetingIcon_1", true)
     -- a line it snapped to, while dragging
     local vline, hline = area:CreateTexture(nil, "OVERLAY"), area:CreateTexture(nil, "OVERLAY")
@@ -852,7 +874,11 @@ function PL.BuildEditor(parent, x, y, w)
             if g.name == "class" then   -- (a stance on it, as on a warrior)
                 PL.StanceIn(ic, "Interface\\Icons\\Ability_Warrior_DefensiveStance", ic.tex, L.s * k)
             end
-            PL.Effect(ic, g.name, L.s * k, g.name == "class", g.name == "class" and WARRIOR or nil)
+            local TB = g.name == "top" and ns.TargetBuffs or nil
+            local magic = TB ~= nil and i % 2 == 1   -- (the samples a dispel takes: they glow, if so; the others faint with only those)
+            PL.Effect(ic, g.name, L.s * k, g.name == "class", g.name == "class" and WARRIOR or (TB and (TB.Magic() and TOP_MAGIC or TOP_EDGE)) or nil,
+                magic and TB.Glow() or nil)
+            if TB then ic:SetAlpha((TB.On() and (magic or not TB.Magic())) and 1 or 0.3) end   -- (off: faint)
             if g.name == "cc" then ic:SetAlpha((db() or {}).plateHideCC == true and 0.3 or 1) end   -- (hidden: faint)
             if g.name == "ranged" then ic:SetAlpha((db() or {}).mobRange == false and 0.3 or 1) end   -- (off: faint)
         end
@@ -918,7 +944,31 @@ function PL.BuildEditor(parent, x, y, w)
                 PL.Set(g.name, g.L); g.L = Copy(PL.Get(g.name)); Paint(g); Say(g)
             end }
         end
-        if g.name ~= "ranged" then   -- (the mark is see-through: an edge round it would be a box)
+        if g.name == "top" then   -- (the game draws them: their look isn't picked; which ones show, is)
+            local d = db() or {}
+            local function opt(text, on, set)
+                items[#items + 1] = { (on and ns.PICK_TICK or ns.PICK_NONE) .. text, function()
+                    set(not on)
+                    if ns.TargetBuffs then ns.Safe("their buffs", ns.TargetBuffs.Paint) end
+                    if ns.UpdatePlates then ns.Safe("nameplate icons", ns.UpdatePlates) end
+                    Paint(g); Say(g)
+                end }
+            end
+            opt("Show their buffs on top", d.targetMagic == true, function(v) d.targetMagic = v or nil end)
+            opt("Only those that can be dispelled", d.topBuffsMagic == true, function(v) d.topBuffsMagic = v or nil end)
+            opt("A glow on those that can be dispelled", d.topBuffsGlow ~= false, function(v) d.topBuffsGlow = v and nil or false end)
+            opt("Only on your target", d.topBuffsTarget == true, function(v) d.topBuffsTarget = v or nil end)
+            items[#items + 1] = { "IN A ROW, THEN A ROW OVER IT", head = true }
+            local per = ns.TargetBuffs and ns.TargetBuffs.PerRow() or 6
+            for _, n in ipairs({ 4, 5, 6, 8, 10 }) do
+                items[#items + 1] = { ((per == n) and ns.PICK_TICK or ns.PICK_NONE) .. n .. " in a row", function()
+                    d.topBuffsRow = n ~= 6 and n or nil
+                    if ns.TargetBuffs then ns.Safe("their buffs", ns.TargetBuffs.Paint) end
+                    Say(g)
+                end }
+            end
+            items[#items + 1] = { "", head = true }
+        elseif g.name ~= "ranged" then   -- (the mark is see-through: an edge round it would be a box)
             items[#items + 1] = { "ROUND THEM", head = true }
             for _, o in ipairs(PL.FX) do pick("fx", o[1], o[2]) end
             items[#items + 1] = { "COLOUR", head = true }
@@ -1171,6 +1221,14 @@ function PL.BuildEditor(parent, x, y, w)
         PaintCombo()
     end
     Refresh()
+    -- their buffs on top switched, or the game's own hidden: its group lit or faint, the game's two there or gone
+    function PL.EditorTop()
+        local TB = ns.TargetBuffs
+        local game = not (TB and TB.HidesGame()) and (db() or {}).plateHideBuffs ~= true
+        for _, x in ipairs(gameBuffs) do x:SetShown(game) end
+        for _, g in ipairs(groups) do if g.name == "top" and g.L then Paint(g) end end
+    end
+    PL.EditorTop()
     area.groups, area.Refresh, area.status = groups, Refresh, status
     -- under it: try it on your target, and all of them back to normal (rows with the button on the right)
     local ry = y - H - math.max(44, 6 + (ns.TextH(area.status) or 30) + 12)   -- (the help's lines above it)

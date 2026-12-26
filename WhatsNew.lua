@@ -9,6 +9,11 @@ local CloseX, FlatButton, IC_PATH, TH, Window = K.CloseX, K.Button, K.IC_PATH, K
 local db = function() return ns.db end
 
 local NEWS = {   -- newest first
+    { v = "2.52.36", items = {
+        { "Their buffs on top", "Every buff on enemy players in a row over their debuffs, the longest first, up to 16. Past 6 the next row goes on top, or pick 4 to 10 in a row. The ones a dispel or purge takes glow gold, in battlegrounds too. Drag the row where you want it in Settings > Nameplates and scroll on it to resize. Right-click it to show only those that can be dispelled, only on your target, or no glow. While it shows every buff, the game's own two buff icons left of the bar go. This takes over from Magic buffs on your target: if you had that on, you now see every buff on every enemy.",
+          "Interface\\Icons\\Spell_Holy_DispelMagic", function() if ns.OpenWindow then ns.OpenWindow("plates") end end },
+        { "Fixes", "In some dungeons, like Ruins of Lordaeron, the quest panel showed every quest in your log, because the game marks them all as on its map there. It now shows only that dungeon's quests." },
+    } },
     { v = "2.52.35", items = {
         { "Herbs and ores near you", "An arrow drops onto the herb, ore, chest or quest thing nearest you, within 15 yards, and a soft light on it flares each time the arrow lands. It's red when your Herbalism or Mining is too low to gather it, and otherwise in the game's colour for a skill-up: orange, yellow, green or grey. Quest things and chests are gold. It gets quicker and brighter once you're close enough to use it. It isn't drawn in a fight, and it steps aside if you use Lueur. Switch it off in Settings > WatchX: Herbs and ores near you.",
           "Interface\\Icons\\Trade_Herbalism", function() if ns.OpenSettings then ns.OpenSettings() end end },

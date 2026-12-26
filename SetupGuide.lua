@@ -110,8 +110,8 @@ local PAGES = {
         Tick("Stealth card", "An enemy near you stealths, or a rogue saps you", function() return db().stealthWarn ~= false end, function(v) db().stealthWarn = v end),
         Tick("…guess stealth too", "From a nameplate that vanishes after a hidden cast, so it can be wrong", function() return db().stealthGuess == true end, function(v) db().stealthGuess = v; if ns.StealthGuessEvents then ns.StealthGuessEvents() end end),
         Tick("Sounds", "Each card has its own sound, set in Settings > Enemies list", function() return db().stealthSound ~= false end, function(v) db().stealthSound = v end),
-        Tick("Your target's magic buffs", "All of them, like Arcane Intellect, for a dispel or purge", function() return db().targetMagic == true end,
-            function(v) db().targetMagic = v or nil; if ns.TargetBuffs then ns.TargetBuffs.Paint() end end, nil, "Nameplates"),
+        Tick("Their buffs on top", "Every buff on enemy players, in a row over their debuffs", function() return db().targetMagic == true end,
+            function(v) db().targetMagic = v or nil; if ns.TargetBuffs then ns.TargetBuffs.Paint() end; if ns.UpdatePlates then ns.UpdatePlates() end end, nil, "Nameplates"),
         Tick("Your target marked", "A frame and arrows on its nameplate when you tab. More in Target mark",
             function() local TM = ns.TargetMark return TM ~= nil and (TM.Drawn() or TM.On("tmDim") or TM.On("tmBig")) end,
             function(v) local TM = ns.TargetMark if not TM then return end

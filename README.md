@@ -37,8 +37,8 @@ Type `/wx` to open it.
   class comes from the scoreboard when the game hides it, healers from its talent spec or role and from buffs only
   healers give, like Riptide, and
   the game draws their big defensives and other buffs it counts as important itself, as it hides them from addons
-  there. A sound plays when an enemy near you gets one of the buffs you follow, there too (`/wx plates check`). If you like, all the magic
-  buffs on the enemy player you target show too, in a small row of their own, for a dispel or purge.
+  there. A sound plays when an enemy near you gets one of the buffs you follow, there too (`/wx plates check`). If you like, every buff
+  on enemy players shows too, in rows over their debuffs, the ones a dispel or purge takes with a glow.
 - **Your target marked**. When you tab to an enemy, its nameplate stands out: a frame round its health bar in your
   colour, arrows, a glow, a mark over the name, the others faded or yours bigger. The level box is hidden on players
   at 60, where it says nothing.

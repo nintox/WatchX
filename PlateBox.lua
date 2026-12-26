@@ -420,83 +420,256 @@ ev:SetScript("OnEvent", function(_, event, unit)
     end
 end)
 
--- ---------------------------------------------------------------- the magic buffs on your target
--- Off to begin with. Every magic buff on the enemy player you have targeted (Arcane Intellect, armors, blessings), the
--- ones a dispel or purge takes, in a small row of their own over the other icons, the longest left first. One
--- container for them all, always on "target", moved onto the nameplate your target has. The game draws them, in a fight
--- and a battleground too, and won't let an addon pick single ones there. db: targetMagic, targetMagicSize, targetMagicY.
+-- ---------------------------------------------------------------- their buffs on top
+-- Off to begin with. Every buff on an enemy player (Fortitude, Mark of the Wild, Arcane Intellect, armors, blessings …)
+-- in a row of its own at the top of their nameplate, over the game's debuffs (and over the potions and cooldowns when
+-- those stand there), the longest left first. Asked in game: "all the buffs they have, on top, over the debuffs" – the
+-- game's own shows 2 at most, left of the health bar; with every buff on every enemy here, that one is hidden on
+-- enemy players (UI.lua). Or only the magic ones (a dispel or purge takes those), or only on your target: as it began
+-- in 2.52.33, the magic buffs on your target (its switch the same: on, it's every buff on every enemy now).
+-- The game draws them, in its containers, in a fight and a battleground too, and won't let an addon pick single ones
+-- there. One container for each nameplate, a child of the plate, made out of a fight (in one, a ready one is moved onto
+-- a new plate), pointed at the plate's unit as it comes up, hidden and shown (the game reads the buffs afresh only then).
+-- Each has two groups, every buff and only magic ones, and the one you picked is on. Where they go and how big: their
+-- group in Settings > Nameplates, dragged like the others ("top", PlateLayout.lua; asked in game: "I can't move them"),
+-- so many in a row and the next row over it. Those a dispel or purge takes glow (the game knows which, WatchX doesn't).
+-- db: targetMagic (on), topBuffsMagic, topBuffsTarget, topBuffsRow, topBuffsGlow.
 do
-    local TB = { MAX = 8 }
+    local TB = { MAX = 16, boxes = {}, spares = {}, SPARES = 4, at = 0 }
     ns.TargetBuffs = TB
+    local GROUPS = { { "wxtop", nil, { 0.05, 0.05, 0.05 } }, { "wxmagic", { includeDispelTypes = { Magic = true } }, { 0.25, 0.6, 1 } } }
     function TB.On() local d = db() return d ~= nil and d.targetMagic == true end
-    function TB.Size() return math.max(12, math.min(40, tonumber(db().targetMagicSize) or 20)) end
-    function TB.Up() return math.max(-60, math.min(60, tonumber(db().targetMagicY) or 0)) end
-    local function Make()
-        if TB.box or TB.why or InCombatLockdown() or not PB.Ready() then return end
-        local ok, c = pcall(CreateFrame, "AuraContainer", nil, UIParent, "CustomAuraContainerTemplate")
+    function TB.Magic() local d = db() return d ~= nil and d.topBuffsMagic == true end
+    function TB.TargetOnly() local d = db() return d ~= nil and d.topBuffsTarget == true end
+    -- every buff on every enemy: the game's own two then only say the same again
+    function TB.HidesGame() return TB.On() and not TB.Magic() and not TB.TargetOnly() end
+    -- a glow on those a dispel or purge takes (asked in game: "the ones that can be dispelled could glow")
+    function TB.Glow() local d = db() return d ~= nil and d.topBuffsGlow ~= false end
+    -- so many in a row, then another row over it (asked in game: "they grow up past 6, or what you set")
+    function TB.PerRow() local d = db() return math.max(2, math.min(16, math.floor(tonumber(d and d.topBuffsRow) or 6))) end
+    -- the group you picked on, the other off
+    local function Tell(c)
+        local magic = TB.Magic()
+        for _, k in ipairs(c.wxGroups or {}) do pcall(c.SetAuraGroupEnabled, c, k, (k == "wxmagic") == magic) end
+        c.wxMagic = magic
+    end
+    -- The glow: the game shows it on a button only while that button's buff is Magic (its dispel type), so WatchX
+    -- never reads which. The action button's glow, gold, pulsing while it shows; in its own frame, hidden if you'd rather.
+    TB.glows = setmetatable({}, { __mode = "k" })
+    local GLOW = "Interface\\Buttons\\UI-ActionButton-Border"
+    local function DispelGlow(b)
+        local style = Enum and Enum.CustomAuraButtonDispelTypeTextureStyle
+        if b.wxDispel ~= nil or type(b.AddDispelTypeTexture) ~= "function" or not (style and style.CustomAsset) or not CreateColor then return end
+        b.wxDispel = false
+        local host = CreateFrame("Frame", nil, b)
+        host:SetAllPoints(b)
+        host:SetFrameLevel((b:GetFrameLevel() or 1) + 2)
+        local t = host:CreateTexture(nil, "OVERLAY")
+        t:SetPoint("TOPLEFT", b, "TOPLEFT", -12, 12)
+        t:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", 12, -12)
+        t:SetTexture(GLOW)
+        if t.SetDesaturated then t:SetDesaturated(true) end
+        if t.SetBlendMode then t:SetBlendMode("ADD") end
+        t:Hide()
+        local ok = pcall(b.AddDispelTypeTexture, b, t, { showWhenHelpful = true, showWhenHarmful = false, showWithoutDispelType = false,
+            style = style.CustomAsset, customDispelAssetMap = { Magic = { asset = GLOW } },
+            customDispelColorMap = { Magic = CreateColor(1, 0.82, 0.2, 1) } })
+        if not ok then host:Hide() return end
+        if host.CreateAnimationGroup then
+            local ag = host:CreateAnimationGroup()
+            ag:SetLooping("BOUNCE")
+            local a = ag:CreateAnimation("Alpha")
+            a:SetFromAlpha(1); a:SetToAlpha(0.35); a:SetDuration(0.6)
+            if b.AddAuraShownAnimation then pcall(b.AddAuraShownAnimation, b, ag) else ag:Play() end   -- (the game plays it while it shows one)
+        end
+        host:SetShown(TB.Glow())
+        b.wxDispel = host
+        TB.glows[host] = true
+    end
+    local function Make(parent)
+        if InCombatLockdown() or not PB.Ready() then return nil end
+        local ok, c = pcall(CreateFrame, "AuraContainer", nil, parent, "CustomAuraContainerTemplate")
         if not ok or type(c) ~= "table" or type(c.AddAuraGroup) ~= "function" then
             TB.why = ok and "no aura groups" or tostring(c)
-            return
+            return false
         end
-        pcall(c.Hide, c)   -- (its group first: the game keeps its first read)
+        pcall(c.Hide, c)   -- (its groups first: the game keeps its first read)
         if CustomAuraContainerAuraProcessingPolicy then pcall(c.SetAuraProcessingPolicy, c, CustomAuraContainerAuraProcessingPolicy.None) end
         pcall(c.SetEnabled, c, true)
         local M, D = AuraContainerSortMethod, AuraContainerSortDirection
-        local okG, e = pcall(c.AddAuraGroup, c, "wxmagic", "HELPFUL", {
-            maxFrameCount = TB.MAX,
-            sortMethod = M and D and M.ExpirationOnly or nil,
-            sortDirection = M and D and M.ExpirationOnly and D.Reverse or nil,
-            candidateFilters = { includeDispelTypes = { Magic = true } },
-            initializeFrame = function(b) ns.Safe("target buffs", function()
-                PB.Dress(b)
-                if b.wxEdge then b.wxEdge:SetColorTexture(0.25, 0.6, 1, 1) end   -- (blue, as the game has magic)
-            end) end,
-        })
-        if not okG then TB.why = tostring(e) return end
-        pcall(c.SetAuraGroupLayout, c, "wxmagic", { elementWidth = PB.BASE, elementHeight = PB.BASE, elementSpacing = 4, lineSpacing = 4 })
-        pcall(c.SetUnit, c, "target")
-        TB.box = c
-    end
-    -- over the potions and the cooldowns, where those stand over the bar (yours up or down from there)
-    function TB.Y()
-        local PL, top = ns.PlateLayout, 0
-        for _, n in ipairs({ "pots", "cds" }) do
-            local L = PL.Get(n)
-            local px, py = PL.PointXY(L.p)
-            if math.abs(px + L.x) < PL.BAR_W / 2 and py + L.y > 0 then
-                local s = n == "pots" and ns.PotionAlerts and ns.PotionAlerts.PlateOn() and math.max(L.s, ns.PotionAlerts.Size()) or L.s
-                top = math.max(top, py + L.y - L.s / 2 + s)
+        c.wxGroups = {}
+        for _, g in ipairs(GROUPS) do
+            local edge = g[3]
+            local okG, e = pcall(c.AddAuraGroup, c, g[1], "HELPFUL", {
+                maxFrameCount = TB.MAX,
+                sortMethod = M and D and M.ExpirationOnly or nil,
+                sortDirection = M and D and M.ExpirationOnly and D.Reverse or nil,
+                candidateFilters = g[2],
+                initializeFrame = function(b) ns.Safe("their buffs", function()
+                    PB.Dress(b)
+                    if b.wxEdge then b.wxEdge:SetColorTexture(edge[1], edge[2], edge[3], 1) end   -- (magic: blue, as the game has it)
+                    DispelGlow(b)
+                end) end,
+            })
+            if okG then
+                c.wxGroups[#c.wxGroups + 1] = g[1]
+                pcall(c.SetAuraGroupLayout, c, g[1], { elementWidth = PB.BASE, elementHeight = PB.BASE, elementSpacing = 4, lineSpacing = 4 })
+            else
+                TB.why = tostring(e)
             end
         end
-        return math.max(top + 4, PL.BAR_TOP + PL.BAR_H / 2) - PL.BAR_TOP - PL.BAR_H / 2 + TB.Up()
+        if #c.wxGroups == 0 then return false end
+        Tell(c)
+        TB.made = (TB.made or 0) + 1
+        return c
     end
-    -- your target, its plate or a switch changed: onto its plate, hidden and shown (the game reads the buffs afresh)
-    function TB.Paint()
-        if TB.On() then Make() end
-        local c = TB.box
-        if not c then return end
-        pcall(c.Hide, c)
-        TB.plate = nil
-        if not TB.On() or Plain(UnitIsPlayer("target")) ~= true or not ns.IsHostilePlayer("target") then return end
-        local plate = PlateFor("target")
-        if not plate then return end
-        local ok = pcall(function()
-            local k = TB.Size() / PB.BASE
-            c:SetParent(plate)
-            c:SetFrameLevel((plate:GetFrameLevel() or 0) + 28)
+    -- the plate's health bar (the game's own: lent to whoever has the plate, so asked again each time it comes up)
+    local function BarOf(plate)
+        local uf = type(plate.UnitFrame) == "table" and plate.UnitFrame or nil
+        if not uf then return nil end
+        local hb = (type(uf.healthBar) == "table" and uf.healthBar) or (type(uf.HealthBar) == "table" and uf.HealthBar)
+            or (type(uf.HealthBarsContainer) == "table" and type(uf.HealthBarsContainer.healthBar) == "table" and uf.HealthBarsContainer.healthBar) or nil
+        return Open(hb) and hb or nil
+    end
+    TB.BarOf = BarOf
+    -- As their group is put (Settings > Nameplates): from the health bar, as WatchX's own icons hang (the game's bar is
+    -- narrower or wider than the drawn one, and the row keeps its place by it – from the plate's top it ran off to the
+    -- side, seen in game). Grown right from its first, left from its first, or from its middle; so many in a row, the
+    -- next row over it.
+    local function Place(c, plate)
+        local PL = ns.PlateLayout
+        local L = PL.Get("top")
+        local s = L.s
+        local k = s / PB.BASE
+        local gap = PL.GAP / k
+        local row = TB.PerRow()
+        local left = L.g == "l"
+        local AU = AnchorUtil
+        if AU and AU.FlowLayoutAxis and AU.FlowDirection then
+            pcall(function()
+                c:SetFlowLayoutAxis(AU.FlowLayoutAxis.Horizontal)
+                c:SetFlowLayoutAnchorPoint(left and "BOTTOMRIGHT" or "BOTTOMLEFT")
+                c:SetFlowLayoutGrowthDirection(left and AU.FlowDirection.Left or AU.FlowDirection.Right, AU.FlowDirection.Up)
+            end)
+        end
+        if c.SetFlowLayoutMaximumLineSize then pcall(c.SetFlowLayoutMaximumLineSize, c, row * PB.BASE + (row - 1) * gap + 0.5) end
+        if c.wxGap ~= gap then
+            for _, key in ipairs(c.wxGroups or {}) do
+                pcall(c.SetAuraGroupLayout, c, key, { elementWidth = PB.BASE, elementHeight = PB.BASE, elementSpacing = gap, lineSpacing = gap })
+            end
+            c.wxGap = gap
+        end
+        local bar = BarOf(plate)
+        local point = (left and "BOTTOMRIGHT") or (L.g == "r" and "BOTTOMLEFT") or "BOTTOM"
+        local x, y = L.x + ((left and s / 2) or (L.g == "r" and -s / 2) or 0), L.y - s / 2
+        pcall(function()
             c:SetScale(k)
             c:ClearAllPoints()
-            c:SetPoint("BOTTOM", plate, "TOP", 0, TB.Y() / k)
+            if bar then
+                c:SetPoint(point, bar, L.p, x / k, y / k)
+            else   -- (a bar it won't say: from the plate's top, where the game's bar would be)
+                local px, py = PL.PointXY(L.p)
+                c:SetPoint(point, plate, "TOP", (px + x) / k, (py - PL.BAR_TOP - PL.BAR_H / 2 + y) / k)
+            end
         end)
-        if ok then TB.plate = plate; pcall(c.Show, c) end
+        c.wxAt, c.wxBar = TB.at, bar
+    end
+    -- the plate's container: made on it out of a fight, in one a ready one moved onto it
+    function TB.Box(plate)
+        local c = TB.boxes[plate]
+        if c ~= nil then return c end
+        if InCombatLockdown() then
+            c = table.remove(TB.spares)
+            if not (c and pcall(c.SetParent, c, plate)) then return nil end
+        else
+            c = Make(plate)
+            if c == false then TB.boxes[plate] = false end
+            if not c then return c end
+        end
+        pcall(c.SetFrameLevel, c, (plate:GetFrameLevel() or 0) + 28)
+        Place(c, plate)
+        TB.boxes[plate] = c
+        return c
+    end
+    -- a plate up on someone (or your target changed): its container pointed at them, hidden, and shown again on an
+    -- enemy player (on your target's only, if so)
+    function TB.Show(unit)
+        if type(unit) ~= "string" then return end
+        local plate = PlateFor(unit)
+        if not plate then return end
+        local want = TB.On() and Plain(UnitIsPlayer(unit)) == true and ns.IsHostilePlayer ~= nil and ns.IsHostilePlayer(unit) == true
+        if want and TB.TargetOnly() then want = plate == PlateFor("target") end
+        local c = TB.boxes[plate]
+        if c == nil and want then
+            c = TB.Box(plate)
+            if c == nil then TB.stale = true end   -- (none ready in a fight: its own after it)
+        end
+        if not c then return end
+        if c.wxUnit ~= unit then pcall(c.SetUnit, c, unit); c.wxUnit = unit end
+        pcall(c.Hide, c)
+        if not want then return end
+        if c.wxMagic ~= TB.Magic() then
+            if InCombatLockdown() then TB.stale = true else Tell(c) end
+        end
+        if c.wxAt ~= TB.at or c.wxBar ~= BarOf(plate) then Place(c, plate) end
+        pcall(c.Show, c)
+    end
+    local function EachPlate(f)
+        if not (C_NamePlate and C_NamePlate.GetNamePlates) then return end
+        local ok, plates = pcall(C_NamePlate.GetNamePlates)
+        if not ok or type(plates) ~= "table" then return end
+        for _, plate in ipairs(plates) do
+            local u = UnitOf(plate)
+            if u then f(u) end
+        end
+    end
+    -- a switch, its size or place changed (or out of a fight after one): every plate again, containers kept ready
+    function TB.Paint()
+        TB.at = TB.at + 1
+        if ns.PlateLayout and ns.PlateLayout.EditorTop then ns.Safe("their buffs", ns.PlateLayout.EditorTop) end
+        local glow = TB.Glow()
+        for host in pairs(TB.glows) do pcall(host.SetShown, host, glow) end
+        if not TB.On() then
+            for _, c in pairs(TB.boxes) do if c then pcall(c.Hide, c) end end
+            return
+        end
+        if InCombatLockdown() then
+            TB.stale = true
+        else
+            TB.stale = nil
+            for _, c in pairs(TB.boxes) do if c and c.wxMagic ~= TB.Magic() then Tell(c) end end
+            for _, c in ipairs(TB.spares) do if c.wxMagic ~= TB.Magic() then Tell(c) end end
+            while #TB.spares < TB.SPARES do   -- (ready for plates that first come in a fight)
+                local c = Make(UIParent)
+                if not c then break end
+                TB.spares[#TB.spares + 1] = c
+            end
+        end
+        EachPlate(TB.Show)
+    end
+    -- your target changed: on your target's plate only, if so
+    function TB.Target()
+        if not TB.TargetOnly() then return end
+        for _, c in pairs(TB.boxes) do if c and c.wxUnit then pcall(c.Hide, c) end end
+        local plate = PlateFor("target")
+        local u = plate and UnitOf(plate)
+        if u then TB.Show(u) end
     end
     local f = CreateFrame("Frame")
     for _, e in ipairs({ "PLAYER_TARGET_CHANGED", "NAME_PLATE_UNIT_ADDED", "PLAYER_ENTERING_WORLD", "PLAYER_REGEN_ENABLED" }) do pcall(f.RegisterEvent, f, e) end
-    f:SetScript("OnEvent", function(_, event)
-        if not ns.db or not (TB.On() or TB.plate) then return end
-        if event == "NAME_PLATE_UNIT_ADDED" then   -- (another's plate: only when your target's is a new one, or gone)
-            if PlateFor("target") == TB.plate then return end
-        elseif event == "PLAYER_REGEN_ENABLED" and TB.box then return end
-        ns.Safe("target buffs", TB.Paint)
+    f:SetScript("OnEvent", function(_, event, unit)
+        if not ns.db then return end
+        if not (TB.On() or next(TB.boxes) ~= nil) then return end
+        if event == "NAME_PLATE_UNIT_ADDED" then
+            ns.Safe("their buffs", TB.Show, unit)
+        elseif event == "PLAYER_TARGET_CHANGED" then
+            ns.Safe("their buffs", TB.Target)
+        elseif event == "PLAYER_REGEN_ENABLED" then
+            if TB.stale then ns.Safe("their buffs", TB.Paint) end
+        elseif C_Timer and C_Timer.After then   -- (a new place: its plates first)
+            C_Timer.After(1, function() ns.Safe("their buffs", TB.Paint) end)
+        else
+            ns.Safe("their buffs", TB.Paint)
+        end
     end)
 end
