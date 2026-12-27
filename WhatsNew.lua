@@ -9,6 +9,18 @@ local CloseX, FlatButton, IC_PATH, TH, Window = K.CloseX, K.Button, K.IC_PATH, K
 local db = function() return ns.db end
 
 local NEWS = {   -- newest first
+    { v = "2.52.37", items = {
+        { "The whole map", "The world map shows the parts of each zone you haven't explored yet too, drawn from the game's own map data. They're a little darker, so you can still see where you haven't been, or pick Like the rest in Settings > WatchX.",
+          "Interface\\Icons\\INV_Misc_Map_01", function() if ns.OpenSettings then ns.OpenSettings() end end },
+        { "Flight masters on the map", "Your side's flight masters, and the ones both sides use, on the world map. Open a flight master's map once on each continent and WatchX learns which you have: the ones you haven't found yet turn grey. Hover one for its name.",
+          "Interface\\Icons\\Ability_Mount_Wyvern_01" },
+        { "Arrows over quest mobs", "The arrow from Herbs and ores near you, in gold, over each mob your quests need, so you see them from afar. It goes when the mob dies or your quest has enough, and isn't on the one you're fighting.",
+          "Interface\\Icons\\INV_Misc_Note_01" },
+        { "Swings in the cast bar", "Like Wand shots: turn on Swings in Settings > Cast bar and your melee swings fill the cast bar in their own colour, in place of the swing timer's bar. A spell you cast goes first.",
+          "Interface\\Icons\\INV_Sword_04", function() if ns.SetCastSwing then ns.SetCastSwing(true) end; ns.OpenWindow("castbar") end },
+        { "Sent to your phone", "Every kind of phone alert now has its own switch in one place, under Settings > Alerts & scan: a rare up or dead, a player or drop you watch, any enemy or friendly player, attacked while idle, the AFK logout, your queue. Phone alerts is in the main list of Settings > WatchX too.",
+          "Interface\\Icons\\INV_Misc_PocketWatch_01", function() ns.OpenWindow("alerts") end },
+    } },
     { v = "2.52.36", items = {
         { "Their buffs on top", "Every buff on enemy players in a row over their debuffs, the longest first, up to 16. Past 6 the next row goes on top, or pick 4 to 10 in a row. The ones a dispel or purge takes glow gold, in battlegrounds too. Drag the row where you want it in Settings > Nameplates and scroll on it to resize. Right-click it to show only those that can be dispelled, only on your target, or no glow. While it shows every buff, the game's own two buff icons left of the bar go. This takes over from Magic buffs on your target: if you had that on, you now see every buff on every enemy.",
           "Interface\\Icons\\Spell_Holy_DispelMagic", function() if ns.OpenWindow then ns.OpenWindow("plates") end end },

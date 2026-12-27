@@ -53,7 +53,7 @@ Type `/wx` to open it.
 
 - **Health and power**. Mid-screen, with the regen tick, the 5-second rule, what your cast will cost and your shields
   on the health bar.
-- **Cast bar**. With latency and ticks on channels, in many styles.
+- **Cast bar**. With latency and ticks on channels, in many styles. Your wand shots and melee swings can fill it too.
 - **Swing and wand timer**. Your next swing, wand shot or Auto Shot.
 - **Shield**. How much your Ice Barrier or ward still soaks up. A thin line along the top of your health bar shows
   how long it lasts, shrinking as it runs out and red in its last 5 seconds.
@@ -135,6 +135,7 @@ Type `/wx` to open it.
   while you're AFK.
 - **AFK logout warning**. Five minutes before the game logs you out.
 - **Your queue pops**. A phone alert with the time you have left to enter the battleground.
+- **Sent to your phone**. Every kind of phone alert on or off on its own, all in one place under *Alerts & scan*.
 - **Rare scan**. 428 rares to pick from and names of your own, with a target button, respawn timers and spots on the
   map.
 - **Alert profiles**. Camping, Leveling, PvP and your own.
@@ -198,6 +199,10 @@ Type `/wx` to open it.
 - **Minimap buttons in one**. The other minimap buttons gathered under the WatchX icon (`/wx buttons`).
 - **Herbs and ores near you**. An arrow drops onto the herb, ore, chest or quest thing nearest you, with a soft light
   on it: red when your skill is too low to gather it, else the game's colour for a skill-up, gold for quest things.
+- **Arrows over quest mobs**. The same arrow, gold, over each mob your quests need.
+- **The whole map**. The world map shows the parts you haven't explored yet too, a little darker, drawn from the
+  game's own map data.
+- **Flight masters on the map**. Your side's flight masters on the world map, grey where you haven't found them yet.
 - **Clear view**. The game's weather, fog, glow and camera shake switched off.
 - **Liminal Passage**. Find someone resting in a town and go there with the scroll. Once there, a thank-you and out
   of their group by itself (`/wx liminal map` shows where the one in your group is).
