@@ -171,7 +171,38 @@ ex('CV.SoftTargetInteract = "2"; ' + G + '.Near()')
 check(ev('CV.SoftTargetInteract') == "2", "…its settings not fought over")
 ex('LUEUR = false; CV.SoftTargetInteract = "3"')
 
-# off: each put back
+# quest mobs: the same arrow over each mob your quests want, on its nameplate, gold, no light on the ground; not on the
+# one you're fighting; gone when your quest has had enough, or its nameplate goes; off: none
+ex(r'''
+QPLATES, RELATED, FIGHTQ, TARGETQ = {}, {}, false, nil
+local gp = C_NamePlate.GetNamePlateForUnit
+C_NamePlate.GetNamePlateForUnit = function(u) if QPLATES[u] then return QPLATES[u] end return gp(u) end
+local rel = C_QuestLog.UnitIsRelatedToActiveQuest
+C_QuestLog.UnitIsRelatedToActiveQuest = function(u) if RELATED[u] ~= nil then return RELATED[u] end return rel(u) end
+local uac, uiu = UnitAffectingCombat, UnitIsUnit
+UnitAffectingCombat = function(u) if u == "player" and FIGHTQ then return true end return uac(u) end
+UnitIsUnit = function(a, b) if b == "target" and TARGETQ then return a == TARGETQ end return uiu(a, b) end
+RELATED = { nameplate2 = true, nameplate3 = false, nameplate4 = true }
+for i = 2, 4 do local u = "nameplate" .. i; QPLATES[u] = CreateFrame("Frame", "NamePlate" .. i); fire("NAME_PLATE_UNIT_ADDED", u) end
+''')
+ex(G + '.SetQuestMobs(true)')
+A = G + '.questArrows.nameplate2'
+check(ev(G + '.QuestTick()') == 2 and ev(G + '.questArrows.nameplate3') is None, "quest mobs: an arrow over each one your quests want, none on the others")
+check(ev(A + ':IsShown()') and ev('select(2, %s:GetPoint()) == QPLATES.nameplate2' % A), "…over its nameplate")
+check(abs(ev('select(2, %s.mark:GetVertexColor())' % A) - 0.78) < 0.01 and not ev(A + '.pool:IsShown()'), "…gold, no light on the ground")
+ex('FIGHTQ, TARGETQ = true, "nameplate2"')
+check(ev(G + '.QuestTick()') == 1 and ev(G + '.questArrows.nameplate2') is None, "…not on the one you're fighting")
+ex('FIGHTQ, TARGETQ = false, nil; RELATED.nameplate4 = false')
+check(ev(G + '.QuestTick()') == 1 and ev(G + '.questArrows.nameplate4') is None, "…gone when your quest has had enough of them")
+ex('fire("NAME_PLATE_UNIT_REMOVED", "nameplate2")')
+check(ev(G + '.QuestTick()') == 0 and ev('next(%s.questArrows)' % G) is None, "…gone with its nameplate")
+ex('RELATED.nameplate3 = true; OBJQ = true; local uig = UnitIsGameObject; UnitIsGameObject = function(u) if u == "nameplate3" and OBJQ then return true end return uig(u) end')
+check(ev(G + '.QuestTick()') == 0, "…not on a quest thing (it has the near arrow)")
+ex('OBJQ = false; RELATED.nameplate3 = false')
+ex('fire("NAME_PLATE_UNIT_ADDED", "nameplate2"); ' + G + '.QuestTick(); ' + G + '.SetQuestMobs(false)')
+check(ev('next(%s.questArrows)' % G) is None and ev('NS.db.questMobMarks') == False, "switched off: none")
+
+# off: each put back (the quest mobs' off too: no looks at all)
 ex(G + '.SetNear(false)')
 back = {k: ev('CV.' + k) for k in want}
 check(back == {"SoftTargetInteract": "1", "SoftTargetIconGameObject": "0", "SoftTargetInteractRange": "10", "SoftTargetInteractArc": "0",
@@ -185,6 +216,7 @@ here = os.path.dirname(os.path.abspath(__file__))
 ui = open(os.path.join(here, "..", "UI.lua"), encoding="utf-8").read()
 guide = open(os.path.join(here, "..", "SetupGuide.lua"), encoding="utf-8").read()
 check('module("Herbs and ores near you"' in ui and 'Tick("Herbs and ores near you"' in guide, "the settings: in Modules and the setup guide")
+check('module("Arrows over quest mobs"' in ui and 'Tick("Arrows over quest mobs"' in guide, "…and Arrows over quest mobs")
 check("Herbs and ores on the minimap" not in ui and "mapNodeColours" not in ui + guide, "no minimap colours left (the game hides its dots)")
 
 errs = errors(ev)

@@ -3177,6 +3177,8 @@ function BuildSettings()
     section("ALERTS & SCAN")
     module("Rare scan", "Looks for rare mobs and names you add, with a big target button when one shows up",
         function() return db().scanOn ~= false end, function(v) ns.SetScan(v) end, openAlerts)
+    module("Phone alerts", "Alerts on your phone by ntfy or Discord. Pick which ones under Sent to your phone",
+        function() return db().whisper and true or false end, function(v) db().whisper = v end, openAlerts)
     module("Attacked while idle or AFK", "An alert on screen and to your phone when you're attacked while idle or AFK",
         function() return db().attackAlert end, function(v) db().attackAlert = v end)
     module("AFK logout warning", "An alert 5 minutes before the game logs you out for being AFK",
@@ -3201,6 +3203,18 @@ function BuildSettings()
         function() return db().mapGather == true end, function(v) if ns.MapButtons then ns.MapButtons.Set(v) else db().mapGather = v end end)
     module("Herbs and ores near you", "A mark over the herb, ore or quest thing near you: red when your skill is too low",
         function() return db().nearGlow ~= false end, function(v) if ns.GameSync then ns.GameSync.SetNear(v) else db().nearGlow = v and true or false end end)
+    module("Arrows over quest mobs", "The same arrow over each mob your quests need, so you see them from afar",
+        function() return db().questMobMarks ~= false end,
+        function(v) if ns.GameSync then ns.GameSync.SetQuestMobs(v) else db().questMobMarks = v and true or false end end)
+    module("The whole map", "The world map shows the parts of each zone you haven't explored yet too",
+        function() return db().mapReveal ~= false end,
+        function(v) if ns.MapReveal then ns.MapReveal.Set(v) else db().mapReveal = v end end,
+        function() end, { "The parts you haven't explored", { { "dim", "A little darker" }, { "same", "Like the rest" } },
+            function() return db().mapRevealDim == false and "same" or "dim" end,
+            function(v) if ns.MapReveal then ns.MapReveal.SetDim(v == "dim") else db().mapRevealDim = v == "dim" and nil or false end end })
+    module("Flight masters on the map", "Your side's flight masters on the world map, grey where you haven't found them yet",
+        function() return db().mapTaxi ~= false end,
+        function(v) if ns.MapReveal then ns.MapReveal.SetTaxi(v) else db().mapTaxi = v end end)
     module("Move the game's windows", "Drag the game's windows by the title and they stay. Shift-right-click puts one back.",
         function() return db().moveWindows == true end, function(v) if ns.SetMoveWindows then ns.SetMoveWindows(v) else db().moveWindows = v end end,
         function() if ns.SnapBackWindows then ns.SnapBackWindows() end end, function() return "Snap back" end)
@@ -3503,12 +3517,23 @@ function BuildSettings()
         function() return db().whisper end, function(v) db().whisper = v end)
     check("Instant alerts", "Phone alerts within a second, with a screenshot",
         function() return db().instant ~= false end, function(v) db().instant = v; db().instantOK = nil end)
-    check("Alert when it dies", "A phone alert when a watched mob is killed",
-        function() return db().notifyDeath end, function(v) db().notifyDeath = v end)
-    check("Alert when your queue pops", "A phone alert when your battleground is ready to enter",
-        function() return db().notifyQueue ~= false end, function(v) db().notifyQueue = v end)
     check("Alert sound", "Plays the raid warning sound with each alert",
         function() return db().sound end, function(v) db().sound = v end)
+
+    -- every kind of message the phone gets, each on or off here (asked: all of them in one place)
+    section("SENT TO YOUR PHONE")
+    local function phone(label, hint, kind)
+        check(label, hint, function() return ns.PhoneKindOn(kind) end, function(v) ns.SetPhoneKind(kind, v) end)
+    end
+    phone("A rare you watch is up", "The rare scan finds a mob on your watch list", "SPAWN")
+    phone("A rare you watch dies", "With the earliest time it can be up again", "DEATH")
+    phone("A player you watch", "A player on your watch list shows up", "PLAYER")
+    phone("A drop you watch for", "The item you watch for drops from a rare", "LOOT")
+    phone("Any enemy player", "Needs Alert on any enemy player on, under What it watches", "ENEMY")
+    phone("Any friendly player", "Needs Alert on any friendly player on, under What it watches", "FRIEND")
+    phone("Attacked while idle or AFK", "Needs it on in Settings > WatchX, under Alerts & scan", "ATTACK")
+    phone("AFK logout", "5 minutes before the game logs you out for being AFK, and when it does", "AFK")
+    phone("Your queue pops", "With the time left to enter the battleground", "QUEUE")
 
     section("PHONE")
     -- (room after it for the "New topic" button – anyone who knows a topic can read it, screenshots too)

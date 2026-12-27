@@ -18,6 +18,7 @@ Libs/HereBeDragons/HereBeDragons-Pins-2.0.lua
 
 Data/Rares.lua
 Data/PvPGear.lua
+Data/WorldMap.lua
 WatchX.xml
 WatchX.lua
 UI.lua
@@ -51,6 +52,7 @@ Planner.lua
 Resources.lua
 Ranks.lua
 GuildMap.lua
+MapReveal.lua
 PortalSeller.lua
 Liminal.lua
 CombatFlow.lua

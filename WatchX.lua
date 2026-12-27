@@ -959,11 +959,28 @@ function ns.OnScreenshot(success)
     if shotWait then ShotDone(shotWait, success, "the game couldn't save it") end
 end
 
+-- Which alerts go to your phone (Settings > Alerts & scan > SENT TO YOUR PHONE): each kind on or off on its own. The
+-- two that had a switch before keep theirs (notifyDeath, notifyQueue); the rest: db.phoneOff[kind] = true when off.
+-- The AFK warning and the logout itself are one. A test always goes. Asked: every kind of message in one place.
+function ns.PhoneKindOn(kind)
+    if kind == "TEST" then return true end
+    if kind == "DEATH" then return db.notifyDeath and true or false end
+    if kind == "QUEUE" then return db.notifyQueue ~= false end
+    if kind == "LOGOUT" then kind = "AFK" end
+    return not (type(db.phoneOff) == "table" and db.phoneOff[kind])
+end
+function ns.SetPhoneKind(kind, on)
+    if kind == "DEATH" then db.notifyDeath = on and true or false return end
+    if kind == "QUEUE" then db.notifyQueue = on and true or false return end
+    if kind == "LOGOUT" then kind = "AFK" end
+    if type(db.phoneOff) ~= "table" then db.phoneOff = {} end
+    db.phoneOff[kind] = (not on) or nil
+    if not next(db.phoneOff) then db.phoneOff = nil end
+end
 -- The phone part of an alert: the instant way when it works, the chat log otherwise.
 local function Phone(kind, subject, text)
     if not db.whisper then return end
-    if kind == "DEATH" and not db.notifyDeath then return end
-    if kind == "QUEUE" and db.notifyQueue == false then return end
+    if not ns.PhoneKindOn(kind) then return end
     counter = (counter + 1) % 256
     local epoch = time()
     if db.instant ~= false and db.instantOK ~= false and Screenshot then

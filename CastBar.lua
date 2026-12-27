@@ -17,7 +17,8 @@ local box, bar, label, ticker, previewing
 local cur              -- the cast going: { name, icon, dur, start, channel, lag, guid }
 local sent, sentAt = {}, nil   -- castGUID -> when it was sent; the last one sent
 local sentTo = {}              -- castGUID -> who it was cast at (its name, as the game sent it)
-local COLORS = { cast = { 1, 0.7, 0 }, channel = { 0.35, 0.85, 0.35 }, fail = { 0.9, 0.15, 0.15 }, wand = { 0.68, 0.48, 1 } }
+local COLORS = { cast = { 1, 0.7, 0 }, channel = { 0.35, 0.85, 0.35 }, fail = { 0.9, 0.15, 0.15 }, wand = { 0.68, 0.48, 1 },
+    swing = { 0.5, 0.72, 1 } }
 local function Color(k)   -- (yours from its settings, or the normal one)
     local c = db().castColors and db().castColors[k]
     if type(c) == "table" and c[1] then return c end
@@ -84,6 +85,8 @@ local function Secret(v) return issecretvalue and issecretvalue(v) or false end
 local Plain = ns.Plain   -- (a hidden value -> nil)
 local CW = 0   -- the fill's full width (the bar's inside)
 local Colorize   -- (below: its colours)
+-- what runs, for its colour: a melee swing, a wand shot (both: wand – not a spell), a channel or a cast
+local function Kind(c) return c and (c.swing and "swing" or c.wand and "wand" or c.channel and "channel") or "cast" end
 
 local function Place(frac)
     frac = math.max(0, math.min(1, frac))
@@ -136,7 +139,7 @@ local function Look()
     Edge(box.iconFrame, box.icon, style)
     box.iconEdge:SetShown(ic > 0 and style == "none")   -- (no frame: a thin line round the icon all the same)
     bar.back:SetColorTexture(ns.Tone(0.08, 0.06, 0.04, math.max(0, math.min(1, tonumber(D().castBg) or 0.9))))
-    Colorize(cur and (cur.wand and "wand" or cur.channel and "channel" or "cast") or "cast")
+    Colorize(Kind(cur))
     box:SetAlpha(math.max(0.1, math.min(1, tonumber(D().castAlpha) or 1)))
     bar:ClearAllPoints()
     bar:SetPoint("RIGHT", box, "RIGHT", 0, 0)
@@ -325,11 +328,12 @@ local function Spark(pip, r, g, b)
     bar.spark:SetVertexColor(r or 1, g or 1, b or 1, 1)
 end
 -- its colours in its style; what it does when done: "flash", "fx" (the effect's animations, and a flash), or nil.
--- A wand shot: its own colour in every style (the game's cast texture greyed and tinted; an effect in its colour)
+-- A wand shot or a swing: its own colour in every style (the game's cast texture greyed and tinted; an effect in its
+-- colour)
 function Colorize(kind)
     local style = Style()
     local col = Color(kind)
-    local wand = kind == "wand"
+    local wand = kind == "wand" or kind == "swing"
     if bar.fill.SetDesaturated then bar.fill:SetDesaturated(false) end
     if style == "blizzard" then
         local a = AtlasFor(wand and "cast" or kind)
@@ -521,7 +525,7 @@ local function Run()
     local now = GetTime()
     local done = math.max(0, math.min(1, (now - c.start) / c.dur))
     FXStop()
-    bar.mode = Colorize(c.wand and "wand" or c.channel and "channel" or "cast")
+    bar.mode = Colorize(Kind(c))
     if bar.mode == "fx" and bar.heatAg then   -- heating up: from where it is to full
         bar.fx.heat:SetAlpha(done)
         local left = c.dur * (1 - done)
@@ -617,7 +621,7 @@ local function WandIcon(kind)
 end
 function ns.CastWandShot(kind, total, left)
     if not ns.CastWandOn() or not (type(total) == "number" and total > 0) then return end
-    if cur and not cur.wand then return end   -- (a spell going: that one)
+    if cur and not cur.wand then return end   -- (a spell going: that one; a swing gives way)
     Build()
     left = math.max(0, math.min(tonumber(left) or total, total))
     box.example = nil
@@ -632,9 +636,56 @@ function ns.CastWandShot(kind, total, left)
     end)
 end
 function ns.CastWandStop()
-    if not (cur and cur.wand) then return end
+    if not (cur and cur.wand) or cur.swing then return end
     if wandTimer then wandTimer:Cancel(); wandTimer = nil end
     Finish("stop")
+end
+
+-- Melee swings (Settings > Cast bar, off to begin with): while you attack, the bar fills to your next main-hand
+-- swing, in its own colour – the swing timer's clock (the game's own time for each swing, PLAYER_SWING), the
+-- swing timer's own bar off meanwhile. A spell you cast or a wand shot goes first; the next swing after it.
+function ns.CastSwingOn() return On() and D().castSwing == true or false end
+-- switched on: the swing timer's own bar off meanwhile and the cast bar on; off: that bar back as it was
+function ns.SetCastSwing(v)
+    local d = D()
+    if v then
+        if d.castSwing ~= true then d.swingTimerWas = d.swingTimer ~= false end
+        d.castSwing, d.swingTimer = true, false
+        d.castBar = true
+    else
+        d.castSwing = false
+        if d.swingTimerWas then d.swingTimer = nil end
+        d.swingTimerWas = nil
+    end
+    ns.RefreshCast()
+    if ns.RefreshSwing then ns.RefreshSwing() end
+end
+local function SwingIcon()
+    local ok, t = pcall(GetInventoryItemTexture, "player", 16)   -- (the weapon in your main hand)
+    t = ok and Plain(t) or nil
+    if t then return t end
+    if C_Spell and C_Spell.GetSpellTexture then
+        local ok2, t2 = pcall(C_Spell.GetSpellTexture, 6603)   -- (Attack)
+        t2 = ok2 and Plain(t2) or nil
+        if t2 then return t2 end
+    end
+    return "Interface\\Icons\\INV_Sword_04"
+end
+-- total: the swing's seconds; left: those still to go
+function ns.CastSwingShot(total, left)
+    if not ns.CastSwingOn() or not (type(total) == "number" and total > 0) then return end
+    if cur and not cur.swing then return end   -- (a spell or a wand shot going: that one)
+    Build()
+    left = math.max(0, math.min(tonumber(left) or total, total))
+    box.example = nil
+    cur = { name = "Swing", icon = SwingIcon(), dur = total, start = GetTime() - (total - left), wand = true, swing = true }
+    local c = cur
+    Run()
+    if wandTimer then wandTimer:Cancel() end
+    wandTimer = C_Timer.NewTimer(left, function()
+        wandTimer = nil
+        if cur == c then ns.Safe("cast bar", Finish, "done") end
+    end)
 end
 
 -- the spell: plain, or read from the cast's GUID ("Cast-3-4170-0-7-<spell>-…") when the game hides it
@@ -818,7 +869,7 @@ function ns.RefreshCast()
         return
     end
     Build()
-    if cur and cur.wand and not ns.CastWandOn() then   -- (wand shots switched off: that one goes)
+    if cur and cur.wand and not (cur.swing and ns.CastSwingOn() or not cur.swing and ns.CastWandOn()) then   -- (switched off: that one goes)
         cur = nil
         if ticker then ticker:Cancel(); ticker = nil end
         box:Hide()
@@ -871,13 +922,17 @@ function ns.CastDemo()
                     if ns.CastWandOn() then   -- (then two wand shots)
                         C_Timer.After(2.6, function() ns.CastWandShot("Wand", 1.6, 1.6) end)
                         C_Timer.After(4.3, function() ns.CastWandShot("Wand", 1.6, 1.6) end)
+                    elseif ns.CastSwingOn() then   -- (or two swings)
+                        C_Timer.After(2.6, function() ns.CastSwingShot(2.6, 2.6) end)
+                        C_Timer.After(5.3, function() ns.CastSwingShot(2.6, 2.6) end)
                     end
                 end)
             end)
         end)
     end)
     ns.Print("The cast bar runs a test with a 2.5 s cast" .. (Opt("castLag") and " (the red end is 120 ms of latency)" or "")
-        .. ", a 3 s channel and an interrupted cast" .. (ns.CastWandOn() and ", then two wand shots" or "") .. ". Use Unlock bars to move it.")
+        .. ", a 3 s channel and an interrupted cast" .. (ns.CastWandOn() and ", then two wand shots" or ns.CastSwingOn() and ", then two swings" or "")
+        .. ". Use Unlock bars to move it.")
 end
 
 -- Settings > WatchX > Cast bar
@@ -924,6 +979,8 @@ function ns.BuildCastSettings()
     check("Red when out of range", "The bar and its icon turn red when your target is out of the spell's range", "castRange", true)
     check("Wand shots", "Your wand shots (or Auto Shot) fill this bar in their own colour, in place of the wand timer's bar", "castWand", false)
         :SetScript("OnClick", function(self) ns.SetCastWand(self:GetChecked() and true or false); changed() end)
+    check("Swings", "Your melee swings fill this bar in their own colour, in place of the swing timer's bar. A spell or wand shot goes first", "castSwing", false)
+        :SetScript("OnClick", function(self) ns.SetCastSwing(self:GetChecked() and true or false); changed() end)
     heading("ON THE BAR")
     do   -- the icon: in the bar, beside it, or none
         local right, _, rowH, cy = ns.CtrlRow(page, L - 4, y + 2, "Icon", "The spell's icon, inside the bar or beside it", 180)
@@ -985,6 +1042,7 @@ function ns.BuildCastSettings()
     end
     swatch("Cast", "cast", L); swatch("Channel", "channel", L + 150); swatch("Interrupted", "fail", L + 300)
     swatch("Wand", "wand", L + 450); y = y - 38
+    swatch("Swing", "swing", L); y = y - 38
     heading("SIZE")
     stepper("Width", "120 to 500", "castWidth", 240, 20, 120, 500, function(v) return tostring(math.floor(v)) end)
     stepper("Height", "12 to 40", "castHeight", 20, 2, 12, 40, function(v) return tostring(math.floor(v)) end)

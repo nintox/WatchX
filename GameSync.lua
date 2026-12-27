@@ -420,40 +420,44 @@ do
         self.core:SetAlpha(base * (0.35 + 0.5 * flare))
         self.shade:SetAlpha(base * 0.28)
     end
-    local function Light(layer, sub, blend)
+    local function Light(f, layer, sub, blend)
         -- the soft light (a new file: until the game is started again it can't see it, so WatchX's glow meanwhile)
-        local t = F:CreateTexture(nil, layer, nil, sub)
+        local t = f:CreateTexture(nil, layer, nil, sub)
         if t:SetTexture(LIGHT) == false then t:SetTexture("Interface\\AddOns\\WatchX\\Media\\glow") end
         if t.SetBlendMode then t:SetBlendMode(blend) end
         return t
     end
-    local function Make()
-        F = CreateFrame("Frame", nil, UIParent)
-        F:SetSize(SIZE, SIZE)
-        if F.EnableMouse then F:EnableMouse(false) end
+    local function MakeArrow()
+        local f = CreateFrame("Frame", nil, UIParent)
+        f:SetSize(SIZE, SIZE)
+        if f.EnableMouse then f:EnableMouse(false) end
         -- the light on the thing: a dark shade under it (light alone fades out on snow or sand), the light, its core
-        F.shade = Light("BACKGROUND", -1, "BLEND")
-        F.shade:SetVertexColor(0, 0, 0)
-        F.shade:SetPoint("CENTER", F, "CENTER", 0, POOL_Y)
-        F.shade:SetSize(POOL_W * 1.1, POOL_H * 1.1)
-        F.pool = Light("BACKGROUND", 0, "ADD")
-        F.pool:SetPoint("CENTER", F, "CENTER", 0, POOL_Y)
-        F.core = Light("BACKGROUND", 1, "ADD")
-        F.core:SetPoint("CENTER", F, "CENTER", 0, POOL_Y)
-        F.aura = Light("ARTWORK", 0, "ADD")
-        F.parts = {}
+        f.shade = Light(f, "BACKGROUND", -1, "BLEND")
+        f.shade:SetVertexColor(0, 0, 0)
+        f.shade:SetPoint("CENTER", f, "CENTER", 0, POOL_Y)
+        f.shade:SetSize(POOL_W * 1.1, POOL_H * 1.1)
+        f.pool = Light(f, "BACKGROUND", 0, "ADD")
+        f.pool:SetPoint("CENTER", f, "CENTER", 0, POOL_Y)
+        f.core = Light(f, "BACKGROUND", 1, "ADD")
+        f.core:SetPoint("CENTER", f, "CENTER", 0, POOL_Y)
+        f.aura = Light(f, "ARTWORK", 0, "ADD")
+        f.parts = {}
         for i = 1, #LOOK do
-            local tex = F:CreateTexture(nil, "OVERLAY", nil, 3 - i)   -- (the arrow over its trail)
+            local tex = f:CreateTexture(nil, "OVERLAY", nil, 3 - i)   -- (the arrow over its trail)
             tex:SetTexture(ARROW)
             tex:SetTexCoord(0, 1, 1, 0)   -- (its tip down)
-            tex:SetPoint("BOTTOM", F, "CENTER", 0, FROM)
+            tex:SetPoint("BOTTOM", f, "CENTER", 0, FROM)
             tex:SetSize(SIZE, SIZE)
-            F.parts[i] = tex
+            f.parts[i] = tex
         end
-        F.mark = F.parts[1]
-        F.phase = 0
-        F:SetScript("OnUpdate", Animate)
-        F:Hide()
+        f.mark = f.parts[1]
+        f.phase = 0
+        f:SetScript("OnUpdate", Animate)
+        f:Hide()
+        return f
+    end
+    local function Make()
+        F = MakeArrow()
         G.nearFrame = F
     end
     -- /wx log, once a session for each: what the game picked near you and what came of it (to see why, if no glow)
@@ -529,27 +533,87 @@ do
         F:Show()
         G.nearShown = kind
     end
-    -- the looks: every 0.1 s while it's on; the game's settings checked every 5 s (another addon, or the
-    -- account's settings coming late, may have set them back)
+    -- Quest mobs: the same arrow over each mob your quests want (the game's own word: UnitIsRelatedToActiveQuest), on
+    -- its nameplate, gold – not on the one you're fighting, gone once it's dead or your quest has had enough. Its light
+    -- on the ground stays off (it'd lie on the nameplate). 8 at most. Asked in game: "that over quests too, with a
+    -- marker, to see them more easily". In a fight the game may hide its word: what it said last counts.
+    G.questArrows, G.questRel = {}, {}   -- unit token -> its arrow; -> the game's last plain word on it
+    local spare, QMAX = {}, 8
+    function G.QuestMobsOn() local d = db() return d ~= nil and d.questMobMarks ~= false end
+    local function QuestArrow()
+        local a = table.remove(spare) or MakeArrow()
+        a.pool:Hide(); a.core:Hide(); a.shade:Hide()
+        for _, tex in ipairs(a.parts) do tex:SetVertexColor(GOLD[1], GOLD[2], GOLD[3]) end
+        a.aura:SetVertexColor(GOLD[1], GOLD[2], GOLD[3])
+        a:SetScale(0.75)
+        a.near = true   -- (full and quick: it's there to be seen)
+        return a
+    end
+    local function Let(u)
+        local a = G.questArrows[u]
+        if not a then return end
+        G.questArrows[u] = nil
+        a:Hide()
+        a.plate = nil
+        spare[#spare + 1] = a
+    end
+    function G.QuestTick()
+        local on = G.QuestMobsOn()
+        local fight = on and One(UnitAffectingCombat, "player") == true
+        local n = 0
+        for u in pairs(G.plates) do
+            local want = false
+            -- (not players; not things – a quest thing has the near arrow already)
+            if on and One(UnitIsPlayer, u) ~= true and One(UnitIsDead, u) ~= true and One(UnitIsGameObject, u) ~= true then
+                local rel = C_QuestLog and One(C_QuestLog.UnitIsRelatedToActiveQuest, u)
+                if rel ~= nil then G.questRel[u] = rel == true end
+                want = G.questRel[u] == true and not (fight and One(UnitIsUnit, u, "target") == true)
+            end
+            local plate = want and n < QMAX and C_NamePlate and One(C_NamePlate.GetNamePlateForUnit, u)
+            if plate then
+                n = n + 1
+                local a = G.questArrows[u] or QuestArrow()
+                G.questArrows[u] = a
+                if a.plate ~= plate then   -- (over its nameplate: it goes and hides with it)
+                    if not pcall(a.SetParent, a, plate) then a:SetParent(UIParent) end
+                    a:ClearAllPoints()
+                    a:SetPoint("CENTER", plate, "TOP", 0, 4)
+                    a.plate, a.born, a.phase = plate, GetTime(), 0
+                end
+                a:Show()
+            else
+                Let(u)
+            end
+        end
+        for u in pairs(G.questArrows) do if not G.plates[u] then Let(u) end end
+        return n
+    end
+    -- the looks: every 0.1 s while it's on (the quest mobs every 0.3 s); the game's settings checked every 5 s
+    -- (another addon, or the account's settings coming late, may have set them back)
     local tick = CreateFrame("Frame")
     tick:Hide()
-    local since, guard = 0, 0
+    local since, guard, qsince = 0, 0, 0
     tick:SetScript("OnUpdate", function(_, el)
-        since, guard = since + el, guard + el
+        since, guard, qsince = since + el, guard + el, qsince + el
         if since >= 0.1 then
             since = 0
             ns.Safe("glow on what's near you", G.NearTick)
         end
+        if qsince >= 0.3 then
+            qsince = 0
+            ns.Safe("arrows over quest mobs", G.QuestTick)
+        end
         if guard >= 5 then
             guard = 0
-            if (G.nearLater or G.NearDrifted()) and not InCombatLockdown() then ns.Safe("glow on what's near you", G.Near) end
+            if (G.nearLater or (G.NearOn() and G.NearDrifted())) and not InCombatLockdown() then ns.Safe("glow on what's near you", G.Near) end
         end
     end)
     G.nearTicker = tick
     function G.NearRun()
         local on = G.NearOn()
-        tick:SetShown(on)
+        tick:SetShown(on or G.QuestMobsOn())
         if not on and F then F:Hide() end
+        ns.Safe("arrows over quest mobs", G.QuestTick)
     end
     local e = CreateFrame("Frame")
     for _, name in ipairs({ "PLAYER_SOFT_INTERACT_CHANGED", "NAME_PLATE_UNIT_ADDED", "NAME_PLATE_UNIT_REMOVED", "PLAYER_REGEN_DISABLED" }) do
@@ -558,10 +622,14 @@ do
     e:SetScript("OnEvent", function(_, ev, u)
         if ev == "NAME_PLATE_UNIT_ADDED" or ev == "NAME_PLATE_UNIT_REMOVED" then
             u = Plain(u)
-            if type(u) == "string" then G.plates[u] = ev == "NAME_PLATE_UNIT_ADDED" or nil end
+            if type(u) == "string" then G.plates[u] = ev == "NAME_PLATE_UNIT_ADDED" or nil; G.questRel[u] = nil end
         end
         if tick:IsShown() then ns.Safe("glow on what's near you", G.NearTick) end
     end)
+end
+function G.SetQuestMobs(v)
+    db().questMobMarks = v and true or false
+    G.NearRun()
 end
 function G.SetNear(v)
     db().nearGlow = v and true or false

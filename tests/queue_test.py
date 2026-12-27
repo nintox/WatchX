@@ -139,7 +139,7 @@ check("**Invite timer**" in open(ROOT + "README.md", encoding="utf-8").read(), "
 check('"queue"' in open(ROOT + "WatchX.lua", encoding="utf-8").read(), "/wx queue")
 
 wx = open(ROOT + "WatchX.lua", encoding="utf-8").read()
-check('QUEUE = "Q"' in wx and 'kind == "QUEUE" and db.notifyQueue == false' in wx, "its own kind for the phone (Q), off with its switch")
+check('QUEUE = "Q"' in wx and 'if kind == "QUEUE" then return db.notifyQueue ~= false end' in wx, "its own kind for the phone (Q), off with its switch")
 check("QUEUE)" in open(ROOT + "bridge/watchx_bridge.sh", encoding="utf-8").read() and "Q: 'QUEUE'" in open(ROOT + "bridge/watchx_decode.js", encoding="utf-8").read()
       and "'Q' = 'QUEUE'" in open(ROOT + "bridge/watchx_bridge.ps1", encoding="utf-8").read(), "the bridge knows it (Mac and Windows)")
 

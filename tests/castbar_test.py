@@ -218,11 +218,50 @@ check(ev('NS.db.castWand') is False and ev('NS.db.wandTimer') is not False, "Wan
 ex('NS.db.wandTimer = false; NS.SetCastWand(true); NS.SetCastWand(false)')
 check(ev('NS.db.wandTimer') is False, "…as it was (off before: off still)")
 ex('NS.db.wandTimer = nil; NS.db.castWand = nil')
+# melee swings (Settings > Cast bar: Swings): the main hand's next swing in its own colour, the swing timer's own bar
+# off meanwhile; a spell goes first; off: out at once, that bar back as it was
+NAME = 'str(select(2, NS.CastBarFrame()).name:GetText())'
+TIME = 'str(select(2, NS.CastBarFrame()).time:GetText())'
+ex(r'''
+UnitAttackSpeed = function(u) return 2.6, nil end
+local box = NS.CastBarFrame(); if box.fade then box.fade:Stop() end; box:Hide(); NS.CastFinish("done"); box:Hide()
+NS.db.castBar = true; NS.db.castFX = "flat"; NS.db.castSwing = nil; NS.db.swingTimer = nil; NS.db.swingTimerWas = nil
+NS.RefreshCast(); NS.RefreshSwing()
+fire("PLAYER_ENTER_COMBAT"); fire("PLAYER_SWING", 2.6, 0); tick(0.2, 0.1)
+''')
+check(not ev('shown()') and ev('NS.SwingBars()[1]:IsShown()'), "swings off (normal): not in the cast bar, on the swing timer's bar")
+ex('fire("PLAYER_LEAVE_COMBAT"); tick(4, 0.1); NS.SetCastSwing(true); fire("PLAYER_ENTER_COMBAT"); fire("PLAYER_SWING", 2.6, 0); tick(0.3, 0.1)')
+check(ev('NS.db.castSwing') is True and ev('NS.db.swingTimer') is False, "Swings on: the swing timer's own bar off")
+check(ev('shown()') and ev(NAME) == "Swing", "…a swing fills the cast bar, named Swing (%s)" % ev(NAME))
+check(ev(TIME).endswith("/ 2.6"), "…to the next swing, the game's own time (%s)" % ev(TIME))
+check(not ev('NS.SwingBars()[1]:IsShown()'), "…the swing timer's own bar not shown (timed all the same)")
+check(ev('(function() local r, g, b = select(2, NS.CastBarFrame()).fill:GetVertexColor(); return math.abs(r - 0.5) < 0.01 and math.abs(b - 1) < 0.01 end)()'), "…in its own colour (blue)")
+ex('fire("PLAYER_SWING", 1.9, 1); tick(0.1, 0.1)')
+check(ev(NAME) == "Swing" and ev(TIME).endswith("/ 2.6") and not ev('NS.SwingBars()[2]:IsShown()'),
+      "the off hand's swing: not in the cast bar, and no bar of its own")
+ex(r'''
+CASTING = { "Frostbolt", 135846, GetTime() * 1000, GetTime() * 1000 + 3000 }
+fire("UNIT_SPELLCAST_START", "player", "Cast-3-1-0-7-116-00s1", 116); tick(0.1, 0.1)
+fire("PLAYER_SWING", 2.6, 0); tick(0.1, 0.1)
+''')
+check(ev(NAME) == "Frostbolt", "a spell while you attack: the spell shows (a swing doesn't take its place)")
+ex('CASTING = nil; fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-3-1-0-7-116-00s1", 116); fire("UNIT_SPELLCAST_STOP", "player", "Cast-3-1-0-7-116-00s1", 116); tick(0.4, 0.1)')
+ex('fire("PLAYER_SWING", 2.6, 0); tick(0.1, 0.1)')
+check(ev('shown()') and ev(NAME) == "Swing", "…the next swing after it: Swing again")
+ex('fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-3-1-0-7-6603-00s2", 6603); tick(0.1, 0.1)')
+check(ev('shown()') and not ev('NS.CastBarFrame().fade:IsPlaying()'), "an instant spell's 'succeeded': the swing runs on")
+ex('NS.SetCastSwing(false); tick(0.1, 0.1)')
+check(not ev('shown()') and ev('NS.db.castSwing') is False and ev('NS.db.swingTimer') is not False and ev('NS.SwingBars()[1]:IsShown()'),
+      "Swings off: out of the cast bar at once, the swing timer's own bar back")
+ex('NS.db.swingTimer = false; NS.SetCastSwing(true); NS.SetCastSwing(false)')
+check(ev('NS.db.swingTimer') is False, "…as it was (off before: off still)")
+ex('fire("PLAYER_LEAVE_COMBAT"); tick(4, 0.1); NS.db.castFX = nil; NS.db.castSwing = nil; NS.db.swingTimer = nil; NS.RefreshSwing()')
 # the settings: its switch, the Wand swatch
 ex('NS.OpenCastSettings(); tick(0.2, 0.1)')
 txt = ev('''(function() local out = {} for _, f in ipairs(FRAMES) do local p = f while p and p ~= WatchXCastOptions do p = p.__parent end
   if p and f.__text then out[#out + 1] = tostring(f.__text) end end return table.concat(out, "|") end)()''')
 check("Wand shots" in txt and "|Wand|" in ("|" + txt + "|"), "Settings > Cast bar: Wand shots, and a Wand colour")
+check("Swings" in txt and "|Swing|" in ("|" + txt + "|"), "Settings > Cast bar: Swings, and a Swing colour")
 err = errors(ev)
 check(not err, "no Lua errors" + ("" if not err else ": " + str(err)))
 # unlocked, right-click: hide the swing bar or the wand bar (a caster may want only the wand's), or the cast bar

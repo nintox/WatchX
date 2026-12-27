@@ -45,6 +45,8 @@ local function SwingOn() return demo ~= nil or (db() and db().swingTimer ~= fals
 local function WandOn() return demo ~= nil or (db() and db().wandTimer ~= false) end
 -- the shots timed: for the wand's own bar, the cast bar (Settings > Cast bar: Wand shots) or both
 local function ShotsOn() return WandOn() or (ns.CastWandOn and ns.CastWandOn()) or false end
+-- the swings timed: for the swing timer's own bar, the cast bar (Settings > Cast bar: Swings) or both
+local function MeleeOn() return SwingOn() or (ns.CastSwingOn and ns.CastSwingOn()) or false end
 local function OffOn() return demo ~= nil or (db() and db().swingOffhand ~= false) end   -- a bar for the off hand
 -- your width / height (Settings > Swing & wand timer)
 -- the frame round each bar: "gold" (WatchX's gold edge, a little outside – like the eating and rebuff icons),
@@ -275,10 +277,11 @@ local function Run(b, total, left)
     b.ends = GetTime() + left
     Place(b, 1 - left / total)
     b.spark:Show()
-    if b.key ~= "r" or WandOn() then b:Show() end   -- (the wand's own bar off: timed still, for the cast bar)
+    if b.key == "r" and WandOn() or b.key ~= "r" and SwingOn() then b:Show() end   -- (its own bar off: timed still, for the cast bar)
     Layout()
     if left <= 0 then Done(b) return end
     if b.key == "r" and ns.CastWandShot then ns.CastWandShot(shotKind, total, left) end
+    if b.key == "mh" and ns.CastSwingShot then ns.CastSwingShot(total, left) end
     if b.ag then
         b.slide:SetOffset(CW * left / total, 0)
         b.slide:SetDuration(left)
@@ -294,10 +297,10 @@ function Done(b)
     Place(b, 1)
     b.spark:Hide()
     if b.key ~= "r" then
-        if autoOn and SwingOn() and native.melee then Tick() return end   -- full: the game says when it swings
+        if autoOn and MeleeOn() and native.melee then Tick() return end   -- full: the game says when it swings
         local mh, oh = Speeds()
-        local s = b.key == "mh" and mh or (OffOn() and oh)
-        if autoOn and s and SwingOn() then Run(b, s, s) return end   -- still attacking: the next swing
+        local s = b.key == "mh" and mh or (OffOn() and SwingOn() and oh)
+        if autoOn and s and MeleeOn() then Run(b, s, s) return end   -- still attacking: the next swing
     elseif ShotsOn() and Repeating() then
         if native.ranged then Tick() return end
         local s = RangedSpeed()   -- still shooting: the next shot (each shot the game shows sets it right)
@@ -313,10 +316,10 @@ local function Names(oh)
 end
 -- the auto-attack started: a swing now (unless the last one's time isn't up yet – then that one goes first)
 local function StartSwing()
-    if not SwingOn() then return end
+    if not MeleeOn() then return end
     Build()
     local mh, oh = Speeds()
-    if not OffOn() then oh = nil end
+    if not (OffOn() and SwingOn()) then oh = nil end   -- (the off hand: on its own bar only)
     Names(oh)
     if native.melee and not demo then return end   -- (the game's PLAYER_SWING starts the bars – a test's made-up ones run here)
     if mh and not bars[1].ends then Run(bars[1], mh, mh) end
@@ -324,9 +327,9 @@ local function StartSwing()
 end
 -- a swing went now (Heroic Strike …), or a cast finished (both hands start over)
 local function Swung(both)
-    if not (SwingOn() and bars) or native.melee then return end
+    if not (MeleeOn() and bars) or native.melee then return end
     local mh, oh = Speeds()
-    if not OffOn() then oh = nil end
+    if not (OffOn() and SwingOn()) then oh = nil end
     if mh and (autoOn or bars[1].ends) then Names(oh); Run(bars[1], mh, mh) end
     if both and oh and (autoOn or bars[2].ends) then Run(bars[2], oh, oh) end
 end
@@ -374,8 +377,8 @@ local function Rearmed()
     end
     if bm then base.mh, base.oh = bm, bo end
     local m, o = Speeds()
-    if not (autoOn and SwingOn() and bars) then return end
-    if not OffOn() then o = nil end
+    if not (autoOn and MeleeOn() and bars) then return end
+    if not (OffOn() and SwingOn()) then o = nil end
     if native.melee and not bo then o = nil end   -- (no weapon in the off hand any more)
     Names(o)
     if m and not native.melee then Run(bars[1], m, m) end
@@ -403,7 +406,7 @@ local function OnEvent(e, unit, a2, a3)
         if type(dur) ~= "number" or dur <= 0 or dur ~= dur or dur == math.huge then return end
         if kind == 0 or kind == 1 then   -- (a swing that went: you're in melee of who you hit – the range box)
             ns.meleeSwing = { at = GetTime(), dur = dur, guid = UnitGUID and Plain(UnitGUID("target")) }
-            if not SwingOn() or (kind == 1 and not OffOn()) then return end
+            if not MeleeOn() or (kind == 1 and not (OffOn() and SwingOn())) then return end
             native.melee = true
             Build()
             local _, oh = Speeds()
@@ -518,7 +521,8 @@ ns.SwingGameBars = GameBars   -- (tests)
 function BlizzBar()
     if not db() then return end
     local d = db()
-    local want = (d.swingTimer ~= false or d.wandTimer ~= false or (ns.CastWandOn and ns.CastWandOn()))
+    local want = (d.swingTimer ~= false or d.wandTimer ~= false or (ns.CastWandOn and ns.CastWandOn())
+        or (ns.CastSwingOn and ns.CastSwingOn()))
         and d.swingHideBlizz ~= false   -- (your shots in the cast bar count: the game's Ranged bar off too)
     if InCombatLockdown and InCombatLockdown() then return end
     if want or gameHid then GameBars(want) end
@@ -551,7 +555,8 @@ function ns.SwingWhy()
     local function plain(v) return v == nil and "none" or (issecretvalue and issecretvalue(v)) and "hidden" or tostring(v) end
     local okA, mh, oh = pcall(UnitAttackSpeed, "player")
     local okR, r = pcall(UnitRangedDamage, "player")
-    P(("Swing timer is %s and Wand timer is %s."):format(SwingOn() and "on" or "|cffff6060off|r", WandOn() and "on" or "|cffff6060off|r"))
+    P(("Swing timer is %s and Wand timer is %s."):format(SwingOn() and "on" or "|cffff6060off|r", WandOn() and "on" or "|cffff6060off|r")
+        .. ((ns.CastSwingOn and ns.CastSwingOn()) and " Your swings show in the cast bar." or ""))
     P(("Speeds now: main hand %s, off hand %s, ranged %s. The last ones read plainly: %s, %s and %s."):format(okA and plain(mh) or "?",
         okA and plain(oh) or "?", okR and plain(r) or "?", tostring(known.mh), tostring(known.oh), tostring(known.r)))
     P(("Your weapons' own speed: main hand %s, off hand %s."):format(tostring(WeaponSpeed(16)), tostring(WeaponSpeed(17))))
@@ -607,9 +612,10 @@ end
 function ns.RefreshSwing()
     if not bars then BlizzBar() return end
     for i, b in ipairs(bars) do
-        if i == 3 and not WandOn() and ShotsOn() then
+        local shown = i == 3 and WandOn() or i == 1 and SwingOn() or i == 2 and SwingOn() and OffOn()
+        if not shown and (i == 3 and ShotsOn() or i == 1 and MeleeOn()) then
             b:Hide()   -- (its own bar off; timed still, for the cast bar)
-        elseif not (i == 3 and WandOn() or i == 1 and SwingOn() or i == 2 and SwingOn() and OffOn()) then
+        elseif not shown then
             if b.timer then b.timer:Cancel(); b.timer = nil end
             if b.ag then b.ag:Stop() end
             b.ends, b.example = nil, nil
@@ -736,7 +742,7 @@ function ns.BuildSwingSettings()
     end
 
     heading("SHOW")
-    check("Swing timer", "A bar for your next melee swing", "swingTimer", true)
+    check("Swing timer", "A bar for your next melee swing. Or turn on Swings on the Cast bar page", "swingTimer", true)
     check("Off-hand bar", "A second bar for the off hand when you dual-wield", "swingOffhand", true)
     check("Wand timer", "Your next wand shot (or Auto Shot) on its own bar. Or turn on Wand shots on the Cast bar page", "wandTimer", true)
     check("Hide the game's swing bar", "Only while WatchX's swing or wand bars are on. Turn them off and the game's comes back", "swingHideBlizz", true)
