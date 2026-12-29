@@ -200,6 +200,31 @@ ex('NS.db.swingHideBlizz = nil; COMBAT = true; NS.RefreshSwing()')
 check(ev('CV.showSwingTimer') == "1", "not in a fight")
 ex('COMBAT = false; fire("PLAYER_REGEN_ENABLED")')
 check(ev('CV.showSwingTimer') == "0", "after the fight: hidden")
+# an attack waiting for the next swing: the bar takes its name and colour until it goes or is taken back
+ex(r'''
+UnitClass = function() return "Warrior", "WARRIOR" end
+WAITS = nil; NAMES[11567] = "Heroic Strike"; NAMES[845] = "Cleave"; NAMES[6807] = "Maul"
+C_Spell.IsCurrentSpell = function(id) return id == WAITS end
+fire("PLAYER_ENTER_COMBAT"); fire("PLAYER_SWING", 2.4, 0); tick(0.2, 0.1)
+''')
+check(ev('B(1).name:GetText()') == "Swing" and ev('B(1).colorKey') == "mh", "nothing waiting: Swing")
+ex('WAITS = 11567; L3 = left(1); fire("CURRENT_SPELL_CAST_CHANGED", false)')
+check(ev('B(1).name:GetText()') == "Heroic Strike" and ev('B(1).colorKey') == "Heroic Strike", "Heroic Strike waits (its highest rank): its name and colour")
+check(abs(ev('left(1)') - ev('L3')) < 0.01, "...the swing runs on")
+check(ev('NS.SwingQueued()') == "Heroic Strike" or ev('(NS.SwingQueued())') == "Heroic Strike", "...told to the cast bar")
+ex('WAITS = 845; fire("CURRENT_SPELL_CAST_CHANGED", false)')
+check(ev('B(1).colorKey') == "Cleave", "Cleave instead: Cleave's")
+ex('WAITS = nil; fire("PLAYER_SWING", 2.4, 0); tick(0.2, 0.1)')
+check(ev('B(1).name:GetText()') == "Swing" and ev('B(1).colorKey') == "mh", "it went with the swing: Swing again")
+ex('WAITS = 6807; fire("CURRENT_SPELL_CAST_CHANGED", false)')
+check(ev('B(1).colorKey') == "mh", "another class's: not asked")
+ex('WAITS = 78; NS.db.swingQueue = false; fire("CURRENT_SPELL_CAST_CHANGED", false)')
+check(ev('B(1).colorKey') == "mh", "switched off: Swing")
+ex('NS.db.swingQueue = nil; NS.RefreshSwing()')
+check(ev('B(1).colorKey') == "Heroic Strike", "on again: at once")
+ex('issecretvalue = function(v) return v == "SECRET" end; C_Spell.IsCurrentSpell = function() return "SECRET" end; fire("CURRENT_SPELL_CAST_CHANGED", false)')
+check(ev('B(1).colorKey') == "mh", "hidden by the game: Swing, no error")
+ex('issecretvalue = nil; C_Spell.IsCurrentSpell = nil; WAITS = nil; fire("PLAYER_LEAVE_COMBAT"); tick(6, 0.1); UnitClass = function() return "Mage", "MAGE" end')
 # the test (/wx swing, Test on its page) after a real swing: its made-up swings still run the bars
 ex('''UnitAttackSpeed = function() return 2.6, nil end; UnitRangedDamage = function() return 1.5, 10, 20 end
 fire("PLAYER_ENTER_COMBAT"); fire("PLAYER_SWING", 2.43, 0); tick(3, 0.1); fire("PLAYER_LEAVE_COMBAT"); tick(20, 0.1)

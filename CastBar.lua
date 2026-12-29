@@ -333,6 +333,10 @@ end
 function Colorize(kind)
     local style = Style()
     local col = Color(kind)
+    if kind == "swing" and ns.SwingQueued then   -- (Heroic Strike, Maul … waiting for it: that one's colour)
+        local _, _, waiting = ns.SwingQueued()
+        col = waiting or col
+    end
     local wand = kind == "wand" or kind == "swing"
     if bar.fill.SetDesaturated then bar.fill:SetDesaturated(false) end
     if style == "blizzard" then
@@ -671,6 +675,17 @@ local function SwingIcon()
     end
     return "Interface\\Icons\\INV_Sword_04"
 end
+-- an attack waits for that swing (Heroic Strike, Maul …), or no longer: its name, icon and colour, the swing runs on
+local function SwingFace()
+    local name, icon
+    if ns.SwingQueued then name, icon = ns.SwingQueued() end
+    return name or "Swing", icon or SwingIcon()
+end
+function ns.CastSwingQueue()
+    if not (cur and cur.swing and ns.CastSwingOn()) then return end
+    cur.name, cur.icon = SwingFace()
+    Run()
+end
 -- total: the swing's seconds; left: those still to go
 function ns.CastSwingShot(total, left)
     if not ns.CastSwingOn() or not (type(total) == "number" and total > 0) then return end
@@ -678,7 +693,8 @@ function ns.CastSwingShot(total, left)
     Build()
     left = math.max(0, math.min(tonumber(left) or total, total))
     box.example = nil
-    cur = { name = "Swing", icon = SwingIcon(), dur = total, start = GetTime() - (total - left), wand = true, swing = true }
+    local name, icon = SwingFace()
+    cur = { name = name, icon = icon, dur = total, start = GetTime() - (total - left), wand = true, swing = true }
     local c = cur
     Run()
     if wandTimer then wandTimer:Cancel() end

@@ -1,0 +1,371 @@
+-- WatchX – the Legacy guide (Settings > Legacy guide; /wx legacy): the 65 Legacy Challenges, which you have, and the
+-- easiest next ones for the character you're on – from its class and level, its professions, its rank and the dungeons
+-- still missing.
+--
+-- Read from the game: the challenges are achievements of the game's, found by their names (English); done ones and what's
+-- left of a dungeon list are the game's own. What this character has reached counts too (its level, a profession's
+-- skill, its rank), should the game not say. Read when the page is opened, and while it's open; nothing runs otherwise.
+-- What a challenge takes and the points for each reward are the guides' (December 2026), and the order is WatchX's own
+-- guess at how long each takes.
+local _, ns = ...
+local LG = {}
+ns.Legacy = LG
+local Plain = ns.Plain
+
+local CLASSES = { { "DRUID", "Druid" }, { "HUNTER", "Hunter" }, { "MAGE", "Mage" }, { "PALADIN", "Paladin" }, { "PRIEST", "Priest" },
+    { "ROGUE", "Rogue" }, { "SHAMAN", "Shaman" }, { "WARLOCK", "Warlock" }, { "WARRIOR", "Warrior" } }
+-- a crafting profession: its name, the game's number for it, the name its challenges have
+local CRAFTS = { { "Alchemy", 171, "Alchemist" }, { "Blacksmithing", 164, "Blacksmith" }, { "Enchanting", 333, "Enchanter" },
+    { "Engineering", 202, "Engineer" }, { "Leatherworking", 165, "Leatherworker" }, { "Tailoring", 197, "Tailor" } }
+local GATHER = { "Herbalism", "Mining", "Skinning" }
+local LEVELS, LEVEL_NAMES = { 25, 45, 60 }, { "Novice", "Experienced", "Master" }
+local SKILLS, SKILL_NAMES = { 150, 225, 300 }, { "Journeyman", "Expert", "Artisan" }
+local SKILL_FROM = { 1, 20, 35 }   -- (the level you need to learn that far)
+local RANKS = { 3, 7, 10, 13, 14 }
+local REWARDS = { { 15, "a toy, the Holstered Replica Ironforge Air Rifle" }, { 25, "a pet, the Spectral Bear Cub" },
+    { 40, "the Spectral Bear Tabard" }, { 55, "a mount, the Reins of the Spectral Bear" } }
+
+-- the rest, one by one: name, what it takes, the level it's for, about how long it takes (a class's 20 levels: 20 or more)
+local REST = {
+    { cat = "dungeon", name = "Novice Spelunker", level = 25, cost = 12,
+      how = "Finish Ragefire Chasm or Hall of Thanes, Ruins of Lordaeron, Wailing Caverns, The Deadmines, Shadowfang Keep and Excavation Site: Wetlands" },
+    { cat = "dungeon", name = "Experienced Spelunker", level = 43, cost = 24,
+      how = "Finish the ten dungeons for level 26 to 45, from Blackfathom Deeps to Krol'dok Stronghold" },
+    { cat = "dungeon", name = "Master Spelunker", level = 60, cost = 45,
+      how = "Finish the dungeons for level 46 to 60, from Razorfen Downs to The Shaper's Terrace" },
+    { cat = "dungeon", name = "Conqueror of the Lair", level = 60, cost = 40, how = "Kill Onyxia in Onyxia's Lair" },
+    { cat = "dungeon", name = "Conqueror of the Wilds", level = 60, cost = 70, how = "Kill all 13 bosses in Hyjal Summit" },
+    { cat = "dungeon", name = "Conqueror of the Deeps", level = 60, cost = 70, how = "Kill all 8 bosses in Barrow Deeps" },
+    { cat = "pvp", name = "Field of Honor: Week 4", level = 20, cost = 30, how = "Do week 4 of the Field of Honor journey" },
+    { cat = "pvp", name = "Field of Honor: Week 7", level = 20, cost = 45, how = "Do week 7 of the Field of Honor journey" },
+    { cat = "pvp", name = "Field of Honor: Week 10", level = 20, cost = 60, how = "Do week 10 of the Field of Honor journey" },
+    { cat = "pvp", name = "Master of Alterac Valley", level = 60, cost = 65, how = "Exalted with your side's Alterac Valley faction" },
+    { cat = "pvp", name = "Master of Darkspear Islands", level = 60, cost = 66, how = "Exalted with your side's Darkspear Islands faction" },
+    { cat = "pvp", name = "Master of Warsong Gulch", level = 60, cost = 80, how = "Exalted with your side's Warsong Gulch faction" },
+    { cat = "pvp", name = "Master of Arathi Basin", level = 60, cost = 81, how = "Exalted with your side's Arathi Basin faction" },
+    { cat = "adventure", name = "Explorer", other = "Explore Azeroth", level = 50, cost = 40, how = "Explore every zone on one character, the Explore Azeroth achievement" },
+    { cat = "adventure", name = "Lord Valthalak Laid to Rest", level = 60, cost = 75,
+      how = "The dungeon set quests, from An Earnest Proposition to Saving the Best for Last" },
+}
+
+-- every challenge, in one list; byName: a name's letters and digits -> it
+local ALL, byName = {}, {}
+local function Norm(s) return type(s) == "string" and (s:lower():gsub("[^%w]", "")) or "" end
+local function Add(c)
+    ALL[#ALL + 1] = c
+    byName[Norm(c.name)] = c
+    if c.other then byName[Norm(c.other)] = c end
+    return c
+end
+for _, k in ipairs(CLASSES) do
+    for i, lv in ipairs(LEVELS) do Add({ cat = "class", name = LEVEL_NAMES[i] .. " " .. k[2], class = k[1], tier = i, need = lv }) end
+end
+for _, k in ipairs(CRAFTS) do
+    for i, sk in ipairs(SKILLS) do Add({ cat = "craft", name = SKILL_NAMES[i] .. " " .. k[3], craft = k[1], tier = i, need = sk }) end
+end
+for _, r in ipairs(RANKS) do Add({ cat = "pvp", name = "Rank " .. r, rank = r, how = "Reach PvP rank " .. r }) end
+for _, c in ipairs(REST) do Add(c) end
+LG.ALL = ALL
+local function Get(name) return byName[Norm(name)] end
+
+-- ---------------------------------------------------------------- what the game says
+local function Call(fn, ...)   -- a game call that may be missing or fail: its answers, or nothing
+    if type(fn) ~= "function" then return nil end
+    local function pack(ok, ...) if ok then return ... end end
+    return pack(pcall(fn, ...))
+end
+-- the achievements that are ours, by name (one can be there twice: each copy kept)
+local found, everything = 0, false
+local seen = {}
+local function Take(id)
+    id = tonumber(Plain(id))
+    if not id or seen[id] then return end
+    seen[id] = true
+    local _, title = Call(GetAchievementInfo, id)
+    local c = byName[Norm(Plain(title))]
+    if c then
+        if not c.ids then c.ids = {}; found = found + 1 end
+        c.ids[#c.ids + 1] = id
+    end
+    Take(Call(GetPreviousAchievement, id))   -- (one of a row: only the one you're at may be in the list)
+    Take(Call(GetNextAchievement, id))
+end
+local function Find()
+    if everything then return end
+    wipe(seen)
+    found = 0
+    for _, c in ipairs(ALL) do c.ids = nil end
+    local cats = Call(GetCategoryList)
+    for _, cat in ipairs(type(cats) == "table" and cats or {}) do
+        for i = 1, tonumber(Plain((Call(GetCategoryNumAchievements, cat, true)))) or 0 do
+            Take((Call(GetAchievementInfo, cat, i)))
+        end
+    end
+    everything = found == #ALL
+end
+-- what's done of one with a list (dungeons, bosses): done, all, the names of those left
+local function Parts(id)
+    local n = tonumber(Plain((Call(GetAchievementNumCriteria, id)))) or 0
+    if n < 2 then return nil end
+    local done, left = 0, {}
+    for i = 1, n do
+        local text, _, ok = Call(GetAchievementCriteriaInfo, id, i)
+        text = Plain(text)
+        if Plain(ok) == true then done = done + 1 elseif type(text) == "string" and text ~= "" then left[#left + 1] = text end
+    end
+    return done, n, left
+end
+-- this character: class, level, its crafting skills (name -> skill), how many professions, PvP rank and points into it
+local function Me()
+    local me = { skills = {}, profs = 0 }
+    local _, class = Call(UnitClass, "player")
+    me.class, me.level = Plain(class), tonumber(Plain((Call(UnitLevel, "player")))) or 1
+    local byId, names = {}, {}
+    for _, k in ipairs(CRAFTS) do byId[k[2]] = k[1]; names[k[1]] = true end
+    local a, b = Call(GetProfessions)
+    for _, idx in ipairs({ a or false, b or false }) do
+        if idx then
+            local name, _, rank, _, _, _, line = Call(GetProfessionInfo, idx)
+            name, rank, line = Plain(name), tonumber(Plain(rank)), tonumber(Plain(line))
+            if name then me.profs = me.profs + 1 end
+            local craft = byId[line or 0] or names[name or ""] and name
+            if craft and rank then me.skills[craft] = rank end
+        end
+    end
+    if me.profs == 0 and ns.GameSync and ns.GameSync.Skills then   -- (the older skill list)
+        local sk = Call(ns.GameSync.Skills)
+        if type(sk) == "table" then
+            for _, k in ipairs(CRAFTS) do if sk[k[1]] then me.skills[k[1]] = sk[k[1]]; me.profs = me.profs + 1 end end
+            for _, n in ipairs(GATHER) do if sk[n] then me.profs = me.profs + 1 end end
+        end
+    end
+    if ns.Plan and ns.Plan.Rank then me.rank, me.earned = Call(ns.Plan.Rank) end
+    return me
+end
+-- everything read again: each challenge's done, part / of / left; returns this character and how many are done
+function LG.Read()
+    Find()
+    local me, n = Me(), 0
+    for _, c in ipairs(ALL) do
+        c.done, c.part, c.of, c.left = false, nil, nil, nil
+        for _, id in ipairs(c.ids or {}) do
+            local _, _, _, ok = Call(GetAchievementInfo, id)
+            if Plain(ok) == true then c.done = true end
+            if c.cat == "dungeon" and not c.done then
+                local part, of, left = Parts(id)
+                if part and part >= (c.part or 0) then c.part, c.of, c.left = part, of, left end
+            end
+        end
+        if c.class and c.class == me.class and me.level >= c.need
+            or c.craft and (me.skills[c.craft] or 0) >= c.need
+            or c.rank and (me.rank or 0) >= c.rank then c.done = true end
+        if c.done then n = n + 1 end
+    end
+    LG.known = found > 0
+    return me, n
+end
+
+-- ---------------------------------------------------------------- the easiest next
+-- each step: name, how, right (how far you are), cost (WatchX's guess: the lowest first)
+local function LevelCost(from, to)   -- (a level takes longer the higher you are)
+    local cost = 0
+    for l = from, to - 1 do cost = cost + (l < 25 and 0.6 or l < 45 and 1 or 1.6) end
+    return cost
+end
+-- the first of a class's or a craft's three that's still to do
+local function NextOf(field, value)
+    for _, c in ipairs(ALL) do if c[field] == value and not c.done then return c end end
+end
+local function Few(list)   -- (a long list: the first four, and how many more)
+    if #list <= 5 then return table.concat(list, ", ") end
+    return table.concat(list, ", ", 1, 4) .. " and " .. (#list - 4) .. " more"
+end
+function LG.Steps(me)
+    local out = {}
+    local function step(name, how, right, cost) out[#out + 1] = { name = name, how = how, right = right or "", cost = cost } end
+    local c = me.class and NextOf("class", me.class)
+    if c then
+        step(c.name, "Reach level " .. c.need .. " on this character", me.level .. " / " .. c.need, LevelCost(me.level, c.need))
+    end
+    -- your professions: the next of each
+    local fresh = {}
+    for _, k in ipairs(CRAFTS) do
+        local nxt, have = NextOf("craft", k[1]), me.skills[k[1]]
+        if nxt and have then
+            step(nxt.name, "Get " .. k[1] .. " to " .. nxt.need, have .. " / " .. nxt.need,
+                4 + (nxt.need - have) * (nxt.tier == 3 and 0.16 or 0.08) + LevelCost(me.level, SKILL_FROM[nxt.tier]))
+        elseif nxt and nxt.tier == 1 then
+            fresh[#fresh + 1] = k[1]
+        end
+    end
+    if #fresh > 0 and me.profs < 2 then
+        step("Learn a crafting profession", "One point each at 150, 225 and 300. Not done yet: " .. Few(fresh), "", 14)
+    end
+    -- another class to 25
+    local alts = {}
+    for _, k in ipairs(CLASSES) do
+        local n = Get("Novice " .. k[2])
+        if k[1] ~= me.class and not n.done then alts[#alts + 1] = k[2] end
+    end
+    if #alts > 0 then
+        step("Another class to level 25", "One point, and four more with two new crafting professions at 225. Not done yet: " .. Few(alts),
+            "", 18)
+    end
+    -- the next PvP rank
+    for _, r in ipairs(RANKS) do
+        local rc = Get("Rank " .. r)
+        if not rc.done then
+            local T = ns.Plan and ns.Plan.RP_TOTAL
+            local have = T and me.rank and (T[me.rank] or 0) + (tonumber(me.earned) or 0) or 0
+            local go = T and T[r] and math.max(0, T[r] - have) or r * 900
+            step(rc.name, rc.how .. ". /wx plan shows how many battlegrounds that takes", me.rank and ("Rank " .. me.rank) or "", 4 + go / 150)
+            break
+        end
+    end
+    local foh = false
+    for _, e in ipairs(REST) do
+        local week = e.name:find("^Field of Honor") ~= nil
+        if not e.done and not (week and foh) then   -- (the weeks: only the next one)
+            foh = foh or week
+            local how = e.how
+            if e.left and #e.left > 0 and (e.part or 0) > 0 then how = "Left: " .. Few(e.left) end
+            step(e.name, how, e.of and (e.part .. " / " .. e.of) or "",
+                e.cost * (e.of and e.of > 0 and 1 - e.part / e.of or 1) + 1.5 * LevelCost(me.level, e.level))
+        end
+    end
+    for i, s in ipairs(out) do s.at = i end
+    table.sort(out, function(a, b) if a.cost ~= b.cost then return a.cost < b.cost end return a.at < b.at end)
+    return out
+end
+-- the next reward: its points and what it is
+function LG.Reward(n)
+    for _, r in ipairs(REWARDS) do if n < r[1] then return r[1], r[2] end end
+end
+
+-- ---------------------------------------------------------------- its page (Settings > Legacy guide)
+local GREEN, GREY = "|cff4fc88a", "|cff8a8f98"
+local STEPS = 6
+function ns.BuildLegacySettings()
+    local page = CreateFrame("Frame", "WatchXLegacyOptions", UIParent)
+    page:Hide()
+    local L = 20
+    local title = page:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+    title:SetPoint("TOPLEFT", page, "TOPLEFT", 16, -16)
+    title:SetText("Legacy guide")
+    local sub = page:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    sub:SetPoint("LEFT", title, "RIGHT", 10, -1)
+    sub:SetText("Your Legacy Points and the easiest ones to get next")
+    local y = -50
+    local function heading(text)
+        y = y - 8
+        ns.SectionHead(page, L, y, text)
+        y = y - 22
+    end
+    -- a row: its name, what it takes under it, and on the right how far you are
+    local function row(label, hint, rowH)
+        local right, name, _, cy = ns.CtrlRow(page, L - 4, y + 2, label, hint, 130)
+        local fs = page:CreateFontString(nil, "OVERLAY")
+        fs:SetFontObject(ns.FontObj("GameFontHighlight"))
+        fs.wxFont = true
+        fs:SetPoint("TOPRIGHT", page, "TOPLEFT", right, hint and y - 6 or cy - 3)
+        fs:SetJustifyH("RIGHT")
+        if name.hint and name.hint.SetMaxLines then name.hint:SetMaxLines(3) end
+        y = y - rowH
+        return { name = name, right = fs }
+    end
+    heading("YOUR POINTS")
+    local points = row("Legacy Points", " ", 52)
+    heading("EASIEST NEXT, FOR THIS CHARACTER")
+    local steps = {}
+    for i = 1, STEPS do steps[i] = row(" ", " ", 62) end
+    local tiers, singles = {}, {}
+    heading("CLASSES, LEVEL 25, 45 AND 60")
+    for _, k in ipairs(CLASSES) do
+        local r = row(k[2], nil, 24)
+        r.field, r.value = "class", k[1]
+        tiers[#tiers + 1] = r
+    end
+    heading("CRAFTING PROFESSIONS, SKILL 150, 225 AND 300")
+    for _, k in ipairs(CRAFTS) do
+        local r = row(k[1], nil, 24)
+        r.field, r.value = "craft", k[1]
+        tiers[#tiers + 1] = r
+    end
+    for _, g in ipairs({ { "dungeon", "DUNGEONS AND RAIDS" }, { "pvp", "PVP" }, { "adventure", "ADVENTURE" } }) do
+        heading(g[2])
+        for _, c in ipairs(ALL) do
+            if c.cat == g[1] then
+                local r = row(c.name, c.how, #c.how > 110 and 62 or #c.how > 60 and 50 or 40)
+                r.c = c
+                singles[#singles + 1] = r
+            end
+        end
+    end
+    heading("GOOD TO KNOW")
+    local _, helpH = ns.HelpLines(nil, page, L, y - 2, 576, {
+        "• Each challenge gives one point, once for all your characters. A second druid at 25 gives nothing new.",
+        "• Every character spends the same points on its own Legacy trees, up to 16 for now. More than that still counts "
+            .. "towards the rewards at 15, 25, 40 and 55 points.",
+        "• Only crafting professions count, not Herbalism, Mining, Skinning, Cooking, Fishing or First Aid.",
+        "• What's done comes from the game. The order is WatchX's guess at what takes the least time.",
+        "|cff808080/wx legacy opens this page. /wx legacy why shows what the game reported.|r",
+    })
+    y = y - helpH - 14
+    page.contentH = -y + 24
+
+    function LG.Paint()
+        local me, n = LG.Read()
+        points.right:SetText(GREEN .. n .. "|r / " .. #ALL)
+        local at, what = LG.Reward(n)
+        points.name.hint:SetText((at and ((at - n) .. " more for " .. what .. " (" .. at .. " points)") or "You have every reward")
+            .. (LG.known and "" or ". The game hasn't listed your challenges, so only what this character has reached is counted"))
+        local list = LG.Steps(me)
+        for i, r in ipairs(steps) do
+            local s = list[i]
+            r.name:SetText(s and s.name or "")
+            r.name.hint:SetText(s and s.how or "")
+            r.right:SetText(s and s.right or "")
+        end
+        for _, r in ipairs(tiers) do
+            local t = {}
+            for _, c in ipairs(ALL) do
+                if c[r.field] == r.value then t[#t + 1] = (c.done and GREEN or GREY) .. c.need .. "|r" end
+            end
+            r.right:SetText(table.concat(t, "   "))
+        end
+        for _, r in ipairs(singles) do
+            local c = r.c
+            r.right:SetText(c.done and GREEN .. "Done|r" or c.of and (c.part .. " / " .. c.of) or GREY .. "Not yet|r")
+        end
+    end
+    page:SetScript("OnShow", function() ns.Safe("legacy guide", LG.Paint) end)
+    -- while it's open: a challenge done, a level, a skill up (several at once: one look)
+    local soon = false
+    local ev = CreateFrame("Frame")
+    for _, e in ipairs({ "ACHIEVEMENT_EARNED", "CRITERIA_UPDATE", "PLAYER_LEVEL_UP", "SKILL_LINES_CHANGED" }) do pcall(ev.RegisterEvent, ev, e) end
+    ev:SetScript("OnEvent", function()
+        if soon or not page:IsVisible() then return end
+        soon = true
+        C_Timer.After(1, function()
+            soon = false
+            if page:IsVisible() then ns.Safe("legacy guide", LG.Paint) end
+        end)
+    end)
+    ns.AddTab("legacy", page, true)
+end
+
+-- /wx legacy: its page; /wx legacy why: what the game said
+function ns.LegacyCommand(rest)
+    if rest ~= "why" then ns.OpenWindow("legacy") return end
+    local P = ns.Print
+    local me, n = LG.Read()
+    P(("The game lists %d of the %d Legacy Challenges by name. %d are done, and the game's own count of your points is %s."):format(found, #ALL, n,
+        tostring(Plain((Call(C_LegacySystem and C_LegacySystem.GetCurrentLegacyPoints))) or "not given")))
+    local missing = {}
+    for _, c in ipairs(ALL) do if not c.ids then missing[#missing + 1] = c.name end end
+    if #missing > 0 then P("Not found: " .. table.concat(missing, ", ", 1, math.min(#missing, 20)) .. (#missing > 20 and " …" or "") .. ".") end
+    local sk = {}
+    for _, k in ipairs(CRAFTS) do if me.skills[k[1]] then sk[#sk + 1] = k[1] .. " " .. me.skills[k[1]] end end
+    P(("This character is level %d, PvP rank %s, with %s."):format(me.level, tostring(me.rank or "unknown"),
+        #sk > 0 and table.concat(sk, " and ") or "no crafting profession"))
+end

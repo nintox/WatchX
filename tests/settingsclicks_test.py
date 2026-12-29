@@ -11,7 +11,7 @@ def check(cond, what):
         fails.append(what)
 
 KEYS = ["main", "alerts", "resources", "castbar", "swing", "shield", "range", "flow", "gear", "combo", "procs", "sell", "restock",
-        "enemies", "plates", "enemycds", "kos", "planner", "avoid", "level", "buffs", "rebuff", "ranks", "guildmap"]
+        "enemies", "plates", "enemycds", "kos", "planner", "avoid", "level", "buffs", "rebuff", "ranks", "legacy", "guildmap"]
 for cls in ("ROGUE", "MAGE", "DRUID"):
     lua, ex, ev = load(extra_stubs='function UnitClass() return "X", "%s" end; GetCursorInfo = function() end' % cls)
     ex(r'''

@@ -7388,6 +7388,8 @@ local function OnSlash(input)
             .. "on any bar's settings page.|r")
     elseif cmd == "plan" or cmd == "planner" or cmd == "honor" then   -- the PvP planner (Planner.lua)
         if ns.PlanCommand then ns.Safe("pvp planner", ns.PlanCommand, rest) end
+    elseif cmd == "legacy" then   -- the Legacy guide (Legacy.lua)
+        if ns.LegacyCommand then ns.Safe("legacy guide", ns.LegacyCommand, rest) end
     elseif cmd == "standings" or cmd == "killboard" or cmd == "ranking" or cmd == "rank" then
         if ns.ShowHistory then ns.ShowHistory("standings") end
     elseif cmd == "setup" or cmd == "wizard" or cmd == "guide" then
@@ -7548,7 +7550,7 @@ local function OnSlash(input)
         Print("More commands, each typed after /wx:")
         Print("  PvP: enemies [on/off/test], cards, standings, me, kos [send], death, wanted [name: reward], avoid [name: note], good [name: note], plan, games, bg, bg check, rez, queue, queue check, stance, plates test, plates check, cds [on/off], potions.")
         Print("  Bars: res, cast, swing, shield [why], range [demo/attach/free], hp, procs, pulse, dispel, kb, flow [on/off/test/why], gear, font, size <percent>.")
-        Print("  Leveling: xp, buffs [name/test], rebuff, spells.")
+        Print("  Leveling: xp, buffs [name/test], rebuff, spells, legacy [why].")
         Print("  Map & guild: guild [on/off/show/hide], online, ports [macro], sell [on/off/log/test], liminal [town/map], scroll.")
         Print("  Rare scan: add <name>, remove <name>, list, rares, profile [name], respawn <minutes> [name], test.")
         Print("  Other: w [name] for the Chat window, journal, gold, trades, unlock, lock, minimap, mini, bags, buttons, restock, dark, snapback, export, log [previous], reset.")

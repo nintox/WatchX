@@ -54,7 +54,8 @@ Type `/wx` to open it.
 - **Health and power**. Mid-screen, with the regen tick, the 5-second rule, what your cast will cost, the heals
   on their way to you and your shields on a thin strip over the health bar.
 - **Cast bar**. With latency and ticks on channels, in many styles. Your wand shots and melee swings can fill it too.
-- **Swing and wand timer**. Your next swing, wand shot or Auto Shot.
+- **Swing and wand timer**. Your next swing, wand shot or Auto Shot. Heroic Strike, Cleave, Maul or Raptor Strike waiting for
+  your next swing gives the bar its name and a colour of its own.
 - **Shield**. How much your Ice Barrier or ward still soaks up. A thin line along the top of your health bar shows
   how long it lasts, shrinking as it runs out and red in its last 5 seconds.
 - **Range to your target**. One block in a colour with the yards on it, or only the yards in that colour. Your action
@@ -176,6 +177,8 @@ Type `/wx` to open it.
   copper in and out (`/wx journal`, `/wx gold`). Each battleground too, won, lost or left, with the Honor, Rank Points
   and marks it gave and your kills and deaths (`/wx games`). Each run and game keeps who was in it, your group in a
   dungeon and both teams in a battleground, and each trade keeps who it was with and what changed hands.
+- **Legacy guide**. All 65 Legacy Challenges, which you have, and the easiest ones to get next for the character you're on
+  (`/wx legacy`).
 
 ## Everyday
 <img src="https://raw.githubusercontent.com/nintox/WatchX/main/Media/Shots/chat.png" width="560" alt="The chat window">

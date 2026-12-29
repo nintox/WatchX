@@ -7,6 +7,8 @@
 -- each wand shot / Auto Shot is a cast the game tells us about. The game's own swing bar can be hidden meanwhile.
 -- The fill slides by the game's own animation (no Lua each frame); the seconds left are written 10 times a second
 -- while a bar runs. Unlocked: drag it, wheel: size. /wx swing: a test.
+-- An attack that waits for your next swing (Heroic Strike, Cleave, Maul, Raptor Strike): the main hand's bar takes its
+-- name and a colour of its own until it goes, or you take it back.
 
 local _, ns = ...
 local K = ns.Kit
@@ -21,11 +23,19 @@ local NEXT_SWING = { ["Heroic Strike"] = true, ["Cleave"] = true, ["Maul"] = tru
 local SHOTS = { [5019] = "Wand", [75] = "Auto Shot" }
 local SHOT_NAMES = { ["Shoot"] = "Wand", ["Auto Shot"] = "Auto Shot" }
 local COLORS = { mh = { 1, 0.74, 0.18 }, oh = { 0.92, 0.48, 0.12 }, Wand = { 0.68, 0.48, 1 },
-    ["Auto Shot"] = { 0.4, 0.86, 0.35 } }
+    ["Auto Shot"] = { 0.4, 0.86, 0.35 }, ["Heroic Strike"] = { 1, 0.22, 0.16 }, ["Cleave"] = { 0.96, 0.32, 0.78 },
+    ["Maul"] = { 0.26, 0.66, 1 }, ["Raptor Strike"] = { 0.16, 0.84, 0.7 }, queued = { 0.88, 0.88, 0.92 } }
+-- the attacks that wait for your next swing: every rank (the game is asked about each: is it the one waiting?)
+local QUEUE = {
+    { key = "Heroic Strike", class = "WARRIOR", ids = { 78, 284, 285, 1608, 11564, 11565, 11566, 11567, 25286 } },
+    { key = "Cleave", class = "WARRIOR", ids = { 845, 7369, 11608, 11609, 20569 } },
+    { key = "Maul", class = "DRUID", ids = { 6807, 6808, 6809, 8972, 9745, 9880, 9881 } },
+    { key = "Raptor Strike", class = "HUNTER", ids = { 2973, 14260, 14261, 14262, 14263, 14264, 14265, 14266 } },
+}
 local box, label, bars, ticker
 local autoOn, repeatOn, demo, previewing = false, false, nil, false
 local casts, nCasts = {}, 0   -- the casts with a cast time (by castGUID): finishing one starts the swing over
-local Done, Layout, Tick, BlizzBar
+local Done, Layout, Tick, BlizzBar, Requeue
 local known = {}   -- the last speeds read plainly (in a fight the game may hide them)
 local shotKind, shotAt = (select(2, UnitClass("player")) == "HUNTER") and "Auto Shot" or "Wand", 0
 local native = { melee = false, ranged = false }   -- the game has told us a swing (PLAYER_SWING): no guessing
@@ -138,6 +148,88 @@ local function Paint(b, text, key)
     b.fill:SetVertexColor(c[1], c[2], c[3], 1)
     b.name:SetText(text)
 end
+-- The attack waiting for your next swing. Any other one your spellbook has (its text says "Next melee", in the game's
+-- own words) counts too, in one colour for them all; the spellbook is read out of a fight, each spell once.
+local queued, queuedId, queueHidden, dual = nil, nil, false, false
+local others, looked = { key = "queued", ids = {} }, {}
+local function FindOthers()
+    local SB, TI = C_SpellBook, C_TooltipInfo
+    if not (SB and SB.GetNumSpellBookSkillLines and SB.GetSpellBookSkillLineInfo and SB.GetSpellBookItemInfo and TI and TI.GetSpellByID) then return end
+    if InCombatLockdown() then return end
+    if not next(looked) then for _, q in ipairs(QUEUE) do for _, id in ipairs(q.ids) do looked[id] = true end end end
+    local words = type(SPELL_ON_NEXT_SWING) == "string" and SPELL_ON_NEXT_SWING or "Next melee"
+    local bank = Enum and Enum.SpellBookSpellBank and Enum.SpellBookSpellBank.Player or 0
+    local okN, lines = pcall(SB.GetNumSpellBookSkillLines)
+    for line = 1, okN and tonumber(Plain(lines)) or 0 do
+        local okL, li = pcall(SB.GetSpellBookSkillLineInfo, line)
+        if okL and type(li) == "table" then
+            local off, num = tonumber(Plain(li.itemIndexOffset)) or 0, tonumber(Plain(li.numSpellBookItems)) or 0
+            for i = off + 1, off + math.min(num, 500) do
+                local okI, info = pcall(SB.GetSpellBookItemInfo, i, bank)
+                local id = okI and type(info) == "table" and Plain(info.isPassive) ~= true and tonumber(Plain(info.spellID))
+                if id and not looked[id] then
+                    looked[id] = true
+                    local okT, data = pcall(TI.GetSpellByID, id)
+                    for _, l in ipairs(okT and type(data) == "table" and type(data.lines) == "table" and data.lines or {}) do
+                        if type(l) == "table" and (Plain(l.leftText) == words or Plain(l.rightText) == words) then
+                            others.ids[#others.ids + 1] = id
+                            break
+                        end
+                    end
+                end
+            end
+        end
+    end
+end
+local MELEE = { WARRIOR = true, DRUID = true, HUNTER = true, PALADIN = true, ROGUE = true, SHAMAN = true }
+local findSoon = false
+local function FindSoon()   -- (many spells learned at once: one look)
+    if findSoon or not MELEE[select(2, UnitClass("player")) or ""] then return end
+    findSoon = true
+    C_Timer.After(2, function() findSoon = false; ns.Safe("swing timer", FindOthers) end)
+end
+-- which one waits now: its entry and its rank's spell; nil: none (or switched off)
+local function AskQueue()
+    if demo then return demo.queued, demo.queued and demo.queued.ids[1] end
+    if not (db() and db().swingQueue ~= false) or not MeleeOn() then return nil end
+    local ask = (C_Spell and C_Spell.IsCurrentSpell) or IsCurrentSpell
+    if type(ask) ~= "function" then return nil end
+    local _, class = UnitClass("player")
+    queueHidden = false
+    local function Waits(q)
+        for _, id in ipairs(q.ids) do
+            local ok, v = pcall(ask, id)
+            if ok and v ~= nil and Plain(v) == nil then queueHidden = true end   -- (the game won't say: /wx swing why does)
+            v = ok and Plain(v)
+            if v == true or v == 1 then return id end
+        end
+    end
+    for _, q in ipairs(QUEUE) do
+        local id = q.class == class and Waits(q)
+        if id then return q, id end
+    end
+    local id = Waits(others)
+    if id then return others, id end
+end
+-- the main hand's bar: what it's called and its colour
+local function MainName()
+    if queued then return SpellName(queuedId) or queued.key, queued.key end
+    return dual and "Main hand" or "Swing", "mh"
+end
+function Requeue()
+    local q, id = AskQueue()
+    if q == queued and id == queuedId then return end
+    queued, queuedId = q, id
+    if bars then Paint(bars[1], MainName()) end
+    if ns.CastSwingQueue then ns.CastSwingQueue() end
+end
+-- for the cast bar (Swings in it): the waiting attack's name, icon and colour; nil: none
+function ns.SwingQueued()
+    if not queued then return nil end
+    local ok, tex = pcall(C_Spell and C_Spell.GetSpellTexture or GetSpellTexture, queuedId)
+    return (MainName()), ok and Plain(tex) or nil, Color(queued.key)
+end
+
 local function MakeBar(key)
     local b = CreateFrame("Frame", nil, box)
     b:SetSize(BAR_W, BAR_H)
@@ -250,6 +342,7 @@ function Tick()
             b.left:SetText("")
         end
     end
+    if queued then Requeue() end   -- (it went, or you took it back)
     if any and not ticker and C_Timer and C_Timer.NewTicker then
         ticker = C_Timer.NewTicker(0.1, function() ns.Safe("swing timer", Tick) end)
     elseif not any and ticker then
@@ -311,7 +404,8 @@ function Done(b)
 end
 
 local function Names(oh)
-    Paint(bars[1], oh and "Main hand" or "Swing", "mh")
+    dual = oh and true or false
+    Paint(bars[1], MainName())
     Paint(bars[2], "Off hand", "oh")
 end
 -- the auto-attack started: a swing now (unless the last one's time isn't up yet – then that one goes first)
@@ -421,6 +515,12 @@ local function OnEvent(e, unit, a2, a3)
             Run(bars[3], dur, dur)
         end
         return
+    elseif e == "CURRENT_SPELL_CAST_CHANGED" then
+        Requeue()
+        return
+    elseif e == "SPELLS_CHANGED" then
+        FindSoon()
+        return
     elseif e == "WEAPON_SLOT_CHANGED" then
         Rearmed()
         return
@@ -437,6 +537,7 @@ local function OnEvent(e, unit, a2, a3)
         StartSwing()
     elseif e == "PLAYER_LEAVE_COMBAT" then
         autoOn = false
+        Requeue()
         for i = 1, 2 do local b = bars and bars[i]; if b and b:IsShown() and not b.ends then Fade(b) end end
     elseif e == "START_AUTOREPEAT_SPELL" then
         repeatOn = true
@@ -479,7 +580,7 @@ end
 local ev = CreateFrame("Frame")
 for _, e in ipairs({ "PLAYER_ENTER_COMBAT", "PLAYER_LEAVE_COMBAT", "START_AUTOREPEAT_SPELL", "STOP_AUTOREPEAT_SPELL",
                      "PLAYER_EQUIPMENT_CHANGED", "PLAYER_ENTERING_WORLD", "PLAYER_SWING", "WEAPON_SLOT_CHANGED",
-                     "PLAYER_REGEN_ENABLED" }) do
+                     "PLAYER_REGEN_ENABLED", "CURRENT_SPELL_CAST_CHANGED", "SPELLS_CHANGED" }) do
     pcall(ev.RegisterEvent, ev, e)
 end
 for _, e in ipairs({ "UNIT_ATTACK_SPEED", "UNIT_COMBAT", "UNIT_SPELLCAST_START", "UNIT_SPELLCAST_SUCCEEDED",
@@ -564,6 +665,7 @@ function ns.SwingWhy()
     P(("Exact swings from the game: melee %s, ranged %s. The game's own swing bar (showSwingTimer) is %s."):format(
         native.melee and "|cff40ff40yes|r" or "not yet", native.ranged and "|cff40ff40yes|r" or "not yet",
         tostring(GetCVar and GetCVar("showSwingTimer") or "none")))
+    P("Waiting for your next swing: " .. (queued and (MainName()) or queueHidden and "hidden by the game" or "nothing") .. ".")
     P("Lately, newest first:")
     for i = 0, #log - 1 do P("  " .. NoteText(log[(logAt - 1 - i) % #log + 1])) end
     if #log == 0 then P("  Nothing yet. Attack or shoot something, then type /wx swing why again.") end
@@ -622,6 +724,7 @@ function ns.RefreshSwing()
             b:Hide()
         end
     end
+    Requeue()
     if ns.IsMoving() or previewing then ns.SwingExamples(true, previewing) end
     BlizzBar()
     ns.SwingLook()
@@ -749,6 +852,7 @@ function ns.BuildSwingSettings()
     heading("ON THE BARS")
     check("Names on the bars", "Swing, Main hand, Off hand or Wand on each bar", "swingNames", true)
     check("Seconds left on the bars", nil, "swingTime", true)
+    check("Attacks waiting for your swing", "Heroic Strike, Cleave, Maul or Raptor Strike: the bar takes its name and colour until it goes off", "swingQueue", true)
     heading("LOOK")
     do local fn, h = ns.BarFontRow(page, L + 4, CTRL, y); refresh[#refresh + 1] = fn; y = y - h end   -- (one font for all the bars)
     do
@@ -769,6 +873,8 @@ function ns.BuildSwingSettings()
     end
     swatch("Main hand", "mh", L); swatch("Off hand", "oh", L + 150); swatch("Wand", "Wand", L + 300)
     swatch("Auto Shot", "Auto Shot", L + 450); y = y - 38
+    swatch("Heroic Strike", "Heroic Strike", L); swatch("Cleave", "Cleave", L + 150); swatch("Maul", "Maul", L + 300)
+    swatch("Raptor Strike", "Raptor Strike", L + 450); y = y - 38
     heading("SIZE")
     stepper("Width", "100 to 400", "swingWidth", 220, 20, 100, 400, function(v) return tostring(math.floor(v)) end)
     stepper("Height", "8 to 30", "swingHeight", 14, 2, 8, 30, function(v) return tostring(math.floor(v)) end)
@@ -811,6 +917,16 @@ function ns.SwingDemo()
     for _, b in ipairs(bars) do b.ends = nil end
     StartSwing()
     Shot("Wand")
+    -- your class's own waiting attack, on the second and third swing
+    local _, class = UnitClass("player")
+    for _, q in ipairs(QUEUE) do
+        if q.class == class and db().swingQueue ~= false then
+            local function put(v) if demo and demo.token == token then demo.queued = v; ns.Safe("swing timer", Requeue) end end
+            C_Timer.After(3, function() put(q) end)
+            C_Timer.After(7.8, function() put(nil) end)
+            break
+        end
+    end
     local shots = C_Timer.NewTicker(1.6, function() if demo and demo.token == token then Shot("Wand") end end)
     ns.Print("The swing and wand timer runs a 12 s test with main hand 2.6 s, off hand 1.9 s and wand 1.6 s. Use Unlock bars to move it.")
     C_Timer.After(12, function()

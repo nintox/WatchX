@@ -2282,6 +2282,7 @@ do
           tip = "Asks to put a new spell rank on your action bars when you learn it" },
         { "journal", "Journal", icon = "INV_Misc_Book_11", on = function() return D().journalRuns ~= false or D().journalGold ~= false end,
           tip = "Your dungeon runs with time, loot, gold and XP, and every copper in and out" },
+        { "legacy", "Legacy guide", icon = "INV_Misc_Book_08", tip = "Your Legacy Points, every challenge and the easiest ones to get next" },
         { group = "GUILD & CHAT" },
         { "guildmap", "Guild on the map", icon = "INV_Misc_Map_01", on = function() return D().guildMap ~= false end,
           tip = "Guild members with WatchX as dots on your map, and you on theirs" },
@@ -2450,7 +2451,7 @@ do
         local ICON = { main = "eye", alerts = "scan", enemies = "users", plates = "plate", enemycds = "clock", kos = "cross",
             planner = "clip", avoid = "ban", bg = "flag", resources = "heart", castbar = "zap", swing = "sword", shield = "shield",
             range = "target", flow = "up", gear = "shirt", combo = "dots", seals = "shield", procs = "spark", sell = "portal", restock = "bag",
-            level = "trend", buffs = "bell", rebuff = "refresh", ranks = "layers", journal = "book", guildmap = "map", auto = "check", whispers = "msg" }
+            level = "trend", buffs = "bell", rebuff = "refresh", ranks = "layers", journal = "book", legacy = "crown", guildmap = "map", auto = "check", whispers = "msg" }
         local nav = CreateFrame("Frame", nil, win)
         win.nav, win.line = nav, line
         nav:SetPoint("TOPLEFT", win, "TOPLEFT", 1, -51)
@@ -3622,6 +3623,7 @@ function BuildSettings()
     if ns.BuildGearSettings then ns.BuildGearSettings() end
     if ns.BuildRestockSettings then ns.BuildRestockSettings() end
     if ns.BuildJournalSettings then ns.BuildJournalSettings() end
+    if ns.BuildLegacySettings then ns.BuildLegacySettings() end
     if ns.BuildWhispersSettings then ns.BuildWhispersSettings() end
     if ns.BuildAutoSettings then ns.BuildAutoSettings() end
 end

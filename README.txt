@@ -44,6 +44,7 @@ LEVELING AND EVERYDAY
 - XP bar, quest log by zone, XP boosts, rebuff icons, buff warnings and an eating and drinking timer.
 - New spell ranks put on your bars for you (/wx spells), and ranged mobs marked (/wx ranged).
 - Journal of your dungeon runs and gold (/wx journal, /wx gold).
+- Legacy guide with every challenge and the easiest ones to get next (/wx legacy).
 - Chat window for whispers, guild, group and friends (/wx w).
 - Restock at vendors (/wx restock), the game's windows and bags where you put them, gear sets in
   your bags, minimap buttons in one, and clear view.

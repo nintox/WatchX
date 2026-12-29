@@ -293,6 +293,7 @@ do
         return skill
     end
     function G.SkillsChanged() skillAt = nil end
+    G.Skills = Skills   -- (Legacy.lua)
     function G.NearForget() byFile = nil end   -- (tests: the cursors' file numbers read again)
     -- the colour for a herb or an ore: nil (no mark) without the profession (your skills read, it not among them) or
     -- with your skill too low; by your skill if the game tells its name; else gold. The skills' names are English: in
