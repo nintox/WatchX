@@ -331,6 +331,9 @@ local function Short(n)
     if n >= 10000 then return ("%.1fk"):format(n / 1000) end
     return tostring(math.floor(n + 0.5))
 end
+-- its shape: a straight bar – or "arc": blocks on a curve, a thin line beside them for its time (always upright)
+local function Arc() return db().shieldShape == "arc" end
+local function Upright() return Arc() or db().shieldVertical == true end
 local function Title() return "|cffffd100Shield|r · drag to move · wheel: size (" .. Pct(fr:GetScale()) .. ")" end
 local function Build()
     fr = CreateFrame("Frame", "WatchXShield", UIParent)
@@ -419,7 +422,11 @@ local function Build()
         a:SetSmoothing("IN_OUT")
         return ag
     end
-    fr.pulses = { Pulser(fr.bar), Pulser(fr.iconBox) }
+    fr.arc = CreateFrame("Frame", nil, fr)   -- (the curved shape: filled in by ArcLook)
+    fr.arc:SetAllPoints(fr)
+    fr.arc.blocks = {}
+    fr.arc:Hide()
+    fr.pulses = { Pulser(fr.bar), Pulser(fr.iconBox), Pulser(fr.arc) }
     fr:RegisterForDrag("LeftButton")
     ns.MoveHover(fr)
     fr:SetScript("OnDragStart", function(self) if ns.IsMoving() then self.dragging = true; self:StartMoving() end end)
@@ -509,12 +516,99 @@ local function Edge(e, around, style)
         e:SetBackdropBorderColor(EDGE[1], EDGE[2], EDGE[3], style == "gold" and 1 or 0.9)
     end
 end
+-- The curved shape: each block a small bar of its own for its part of the amount – so the game fills them right in a
+-- fight too, when the amount's hidden from addons. A second bar behind it: the wards after the shield's own.
+local BULGE = 0.09                    -- (how far the middle stands out, of its height – the same in Media/make_shield.py)
+local ART = "Interface\\AddOns\\WatchX\\Media\\UI\\"
+local function ArcLook(len, thick)
+    local a, d = fr.arc, db()
+    a:SetShown(Arc())
+    if not Arc() then return end
+    local n = math.floor(tonumber(d.shieldSegments) or 0)
+    if n < 2 then n = 20 end
+    local wide = math.floor(thick * 1.4 + 0.5)
+    local pitch = len / n
+    local tall = math.max(1, pitch - math.max(1, pitch * 0.18))
+    fr:SetSize(wide + len * BULGE + 6 + len / 64, len)
+    a.wide, a.len, a.n, a.cap = wide, len, n, nil
+    for i = 1, math.max(n, #a.blocks) do
+        local b = a.blocks[i]
+        if i <= n then
+            if not b then
+                b = CreateFrame("StatusBar", nil, a)   -- (the wards' part, behind; its back: the block, empty)
+                b.back = b:CreateTexture(nil, "BACKGROUND")
+                b.back:SetAllPoints()
+                b.back:SetTexture(ART .. "shield_block")
+                b.own = CreateFrame("StatusBar", nil, b)
+                b.own:SetAllPoints()
+                for _, s in ipairs({ b, b.own }) do
+                    s:SetStatusBarTexture(ART .. "shield_block")
+                    if s.SetOrientation then s:SetOrientation("VERTICAL") end
+                end
+                a.blocks[i] = b
+            end
+            local t = 2 * (i - 0.5) / n - 1
+            b:ClearAllPoints()
+            b:SetPoint("BOTTOMLEFT", a, "BOTTOMLEFT", len * BULGE * (1 - t * t), (i - 1) * pitch + (pitch - tall) / 2)
+            b:SetSize(wide, tall)
+            b.back:SetVertexColor(0.06, 0.05, 0.04, math.max(0, math.min(1, tonumber(d.shieldBg) or 0.85)))
+            b:Show()
+        elseif b then b:Hide() end
+    end
+    if not a.line then
+        a.line = a:CreateTexture(nil, "ARTWORK")
+        a.line:SetTexture(ART .. "shield_arc")
+        a.line:Hide()
+    end
+    a.line:ClearAllPoints()
+    a.line:SetPoint("BOTTOMLEFT", a, "BOTTOMLEFT", wide + 6, 0)
+    a.line:SetWidth(len / 8)
+end
+-- the amount on them (it may be hidden: only handed on), cap: what they hold all full; wards: the ones after it
+local function ArcPaint(amount, cap, color, wards)
+    local a = fr.arc
+    local all, wc = nil, nil
+    for _, wd in ipairs(wards or {}) do
+        if wd.known ~= false and not wd.quiet then   -- (quiet: in the amount already)
+            local from = all
+            if from == nil then from = amount end
+            local ok, v = pcall(function() return from + wd.amount end)
+            if ok and v ~= nil then all, wc = v, wc or wd.color end
+        end
+    end
+    for i = 1, a.n do
+        local b = a.blocks[i]
+        if a.cap ~= cap then
+            b:SetMinMaxValues(cap * (i - 1) / a.n, cap * i / a.n)
+            b.own:SetMinMaxValues(cap * (i - 1) / a.n, cap * i / a.n)
+        end
+        if not pcall(b.own.SetValue, b.own, amount or 0) then b.own:SetValue(cap) end
+        b.own:SetStatusBarColor(color[1], color[2], color[3], 1)
+        if all == nil or not pcall(b.SetValue, b, all) then b:SetValue(0) end
+        if wc then b:SetStatusBarColor(wc[1], wc[2], wc[3], 1) else b:SetStatusBarColor(0, 0, 0, 0) end
+    end
+    a.cap = cap
+    a.line:SetVertexColor(color[1], color[2], color[3], 1)
+end
+-- the thin line: as much of it as of the shield's time that's left (not known how long it lasts: none)
+local function ArcTime(left, dur)
+    local l = fr.arc.line
+    if not l then return end
+    local on = Arc() and left and left > 0 and dur and dur > 0 and db().shieldTimer ~= false
+    if on then
+        local part = math.max(0.01, math.min(1, left / dur))
+        l:SetHeight(fr.arc.len * part)
+        l:SetTexCoord(0, 1, 1 - part, 1)
+    end
+    l:SetShown(on and true or false)
+end
 function ns.ShieldLook()
     if not fr then return end
     local d = db()
     local w, h = tonumber(d.shieldWidth) or 180, tonumber(d.shieldHeight) or 18
-    local vert = d.shieldVertical == true
+    local vert, arc = Upright(), Arc()
     if vert then fr:SetSize(h, w) else fr:SetSize(w, h) end   -- (upright: the width is its height)
+    ArcLook(w, h)
     fr:SetScale(ClampScale(d.shieldScale))
     fr:SetAlpha(math.max(0.1, math.min(1, tonumber(d.shieldAlpha) or 1)))
     if fr.bar.SetOrientation then fr.bar:SetOrientation(vert and "VERTICAL" or "HORIZONTAL") end
@@ -523,7 +617,12 @@ function ns.ShieldLook()
     -- the icon: as tall as the bar (as wide, upright), its frame clear of the bar's
     local gap = style == "gold" and 11 or 5
     fr.amount:ClearAllPoints(); fr.amount2:ClearAllPoints(); fr.iconBox:ClearAllPoints(); fr.extra:ClearAllPoints()
-    if vert then
+    if arc then   -- (under and over the curve's ends, not the middle that stands out)
+        fr.amount:SetPoint("TOP", fr, "BOTTOMLEFT", fr.arc.wide / 2, -5)
+        fr.amount2:SetPoint("LEFT", fr.amount, "RIGHT", 0, 0)
+        fr.iconBox:SetPoint("BOTTOM", fr, "TOPLEFT", fr.arc.wide / 2, gap)
+        fr.extra:SetPoint("TOP", fr.amount, "BOTTOM", 0, -3)
+    elseif vert then
         fr.amount:SetPoint("TOP", fr, "BOTTOM", 0, -6)
         fr.amount2:SetPoint("LEFT", fr.amount, "RIGHT", 0, 0)
         fr.iconBox:SetPoint("BOTTOM", fr, "TOP", 0, gap)
@@ -540,8 +639,9 @@ function ns.ShieldLook()
     local cfs = fr.cd.GetCountdownFontString and fr.cd:GetCountdownFontString()   -- (the game's numbers: the same look)
     if cfs and nf then pcall(cfs.SetFont, cfs, nf, math.max(9, math.floor(h * 0.6 + 0.5)), "OUTLINE") end
     -- segments: thin gaps across the bar (drawn once – nothing moves them)
-    Gaps(fr.bar, fr, math.floor(tonumber(d.shieldSegments) or 0), vert, w - 4)
-    Edge(fr.edge, fr, style)
+    Gaps(fr.bar, fr, arc and 0 or math.floor(tonumber(d.shieldSegments) or 0), vert, w - 4)
+    Edge(fr.edge, fr, arc and "none" or style)   -- (the curve: no frame round it, no back but the blocks' own)
+    fr.bg:SetShown(not arc)
     Edge(fr.iconBox.edge, fr.iconBox, style)
     if style == "none" then fr.iconBox.back:SetColorTexture(0, 0, 0, 0.8) else fr.iconBox.back:SetColorTexture(0, 0, 0, 1) end
     fr.bg:SetColorTexture(0.06, 0.05, 0.04, math.max(0, math.min(1, tonumber(d.shieldBg) or 0.85)))
@@ -551,7 +651,8 @@ function ns.ShieldLook()
         if fr.bar.shade then fr.bar.shade:Hide() end
     end
     local sbt = fr.bar:GetStatusBarTexture()
-    local fxOn = ns.FXStyle(d.shieldFX) ~= "plain"
+    local fxOn = ns.FXStyle(d.shieldFX) ~= "plain" and not arc
+    if arc and fr.bar.shade then fr.bar.shade:Hide() end
     fr.bar.fxFill:ClearAllPoints()
     fr.bar.fxFill:SetPoint("TOPLEFT", sbt, "TOPLEFT", 0, 0)
     fr.bar.fxFill:SetPoint("BOTTOMRIGHT", sbt, "BOTTOMRIGHT", 0, 0)
@@ -570,12 +671,13 @@ end
 -- hit, in its kind's colour (beside it, upright); with segments, the same gaps
 local function WardStyle()
     local v = db().shieldWardStyle
+    if Arc() and v == "lines" then return "inside" end   -- (the curve: no straight line fits beside it)
     return (v == "lines" or v == "text") and v or "inside"
 end
 -- in the bar: each ward right after the shield's own fill, in its kind's colour, as long as what it holds
 local function Segs(wards, cap)
     fr.segs = fr.segs or {}
-    local vert = db().shieldVertical == true
+    local vert = Upright()
     local fill = fr.bar.GetStatusBarTexture and fr.bar:GetStatusBarTexture()
     local len = (vert and fr.bar:GetHeight() or fr.bar:GetWidth()) or 0
     local n, prev, back = 0, fill, nil
@@ -621,7 +723,7 @@ end
 local function Lines(wards)
     fr.lines = fr.lines or {}
     local d = db()
-    local vert = d.shieldVertical == true
+    local vert = Upright()
     local w, h = tonumber(d.shieldWidth) or 180, tonumber(d.shieldHeight) or 18
     local lh = math.max(3, math.floor(h * 0.3 + 0.5))
     local off = FrameStyle() == "gold" and 7 or 3
@@ -666,7 +768,7 @@ local function Paint(names, amount, top, color, icon, extras, guess, wards, cool
     local d = db()
     fr.lastPaint = { names, amount, top, color, icon, extras, guess, wards, cooling }
     fr.name:SetText(names or "")
-    fr.name:SetShown(d.shieldNames ~= false and d.shieldVertical ~= true)   -- (upright: no room for names)
+    fr.name:SetShown(d.shieldNames ~= false and not Upright())   -- (upright: no room for names)
     local shown = Short(amount)
     if guess and not Secret(shown) then shown = shown .. "?" end   -- (no live amount: what it holds when new)
     local style = WardStyle()
@@ -713,12 +815,17 @@ local function Paint(names, amount, top, color, icon, extras, guess, wards, cool
     if not pcall(fr.bar.SetValue, fr.bar, amount or 0) then fr.bar:SetValue(top or 1) end
     if d.shieldOwnColor == true then color = OwnColor() end
     local fx = ns.FXStyle(d.shieldFX)
-    if fx == "plain" then
+    if Arc() then
+        fr.bar:SetStatusBarColor(1, 1, 1, 0)   -- (not drawn: the blocks are; it carries the words)
+        fr.bar.fxFill:Hide()
+        ns.FXPaint(fr.fx, false)
+        ArcPaint(amount, cap, color, inside)
+    elseif fx == "plain" then
         fr.bar:SetStatusBarColor(color[1], color[2], color[3], 1)
         fr.bar.fxFill:Hide()
         ns.FXPaint(fr.fx, false)
     else
-        local vert = d.shieldVertical == true
+        local vert = Upright()
         local base, hot, light = ns.FXColors(fx, color)
         fr.bar:SetStatusBarColor(1, 1, 1, 0)   -- (it holds the amount; the effect's own fill shows it)
         fr.bar.fxFill:Show()
@@ -731,7 +838,7 @@ local function Paint(names, amount, top, color, icon, extras, guess, wards, cool
         local a, t = tonumber(Plain(amount)), tonumber(Plain(top))
         if a and t and t > 0 then fr.fx.heat:SetAlpha(math.max(0, math.min(1, 1 - a / t))) end
     end
-    Segs(inside, cap)
+    Segs(not Arc() and inside or nil, cap)
     fr.icon:SetTexture(icon)
     fr.iconBox:SetShown(icon ~= nil and d.shieldIcon ~= false)
     extras = d.shieldWards ~= false and (style == "text" or not wl) and extras or nil
@@ -764,6 +871,7 @@ local function SetTimer(ends, dur)
     local d = db()
     local left = ends and (ends - GetTime())
     Sweep(left and left > 0 and ends or nil, dur)
+    ArcTime(left, dur)
     if not left or left <= 0 then fr.time:Hide(); Pulse(false) return end
     local t
     if left >= 3600 then t = math.floor(left / 3600 + 0.5) .. "h"
@@ -772,7 +880,8 @@ local function SetTimer(ends, dur)
     else t = tostring(math.ceil(left)) end
     fr.time:ClearAllPoints()
     if fr.iconBox:IsShown() then fr.time:SetPoint("CENTER", fr.iconBox, "CENTER", 1, 0)
-    elseif d.shieldVertical == true then fr.time:SetPoint("BOTTOM", fr, "TOP", 0, 5)
+    elseif Arc() then fr.time:SetPoint("BOTTOM", fr, "TOPLEFT", fr.arc.wide / 2, 5)
+    elseif Upright() then fr.time:SetPoint("BOTTOM", fr, "TOP", 0, 5)
     else fr.time:SetPoint("LEFT", fr, "RIGHT", 7, 0) end
     fr.time:SetText(t)
     if left <= 5 then fr.time:SetTextColor(1, 0.3, 0.2) else fr.time:SetTextColor(1, 1, 1) end
@@ -1299,6 +1408,12 @@ function ns.BuildShieldSettings()
             WardStyle, function(v) db().shieldWardStyle = v; changed() end)
     end
     heading("LOOK")
+    do   -- the shape
+        local NAMES = { bar = "Straight bar", arc = "Curved blocks" }
+        local b = drop("Shape", "Curved blocks stand on end, with a thin line beside them for the time left. Frame, Effect, Bar and Upright are for the straight bar")
+        ns.PickButton(b, "Shape", { { "bar", NAMES.bar }, { "arc", NAMES.arc } }, function() return Arc() and "arc" or "bar" end,
+            function(v) db().shieldShape = v == "arc" and "arc" or nil; changed() end)
+    end
     do local fn, h = ns.BarFontRow(page, L + 4, CTRL, y); refresh[#refresh + 1] = fn; y = y - h end   -- (one font for all the bars)
     do
         local NAMES = { gold = "Gold", thin = "Thin", none = "None" }
@@ -1318,7 +1433,7 @@ function ns.BuildShieldSettings()
         local b = drop("Bar", "The bar's texture, only with Effect set to Plain")
         ns.PickButton(b, "Bar", { { "matte", NAMES.matte }, { "shiny", NAMES.shiny }, { "flat", NAMES.flat } }, BarLook, function(v) db().shieldTexture = v; changed() end)
     end
-    stepper("Segments", "Splits the bar into equal blocks, 0 for none", "shieldSegments", 0, 5, 0, 40, int)
+    stepper("Segments", "Splits the bar into equal blocks, 0 for none. Curved blocks: 0 gives 20", "shieldSegments", 0, 5, 0, 40, int)
     check("One colour", "The same colour for every shield. Off, each has its own, like Ice Barrier in blue",
         "shieldOwnColor", false)
     do

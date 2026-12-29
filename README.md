@@ -57,7 +57,8 @@ Type `/wx` to open it.
 - **Swing and wand timer**. Your next swing, wand shot or Auto Shot. Heroic Strike, Cleave, Maul or Raptor Strike waiting for
   your next swing gives the bar its name and a colour of its own.
 - **Shield**. How much your Ice Barrier or ward still soaks up. A thin line along the top of your health bar shows
-  how long it lasts, shrinking as it runs out and red in its last 5 seconds.
+  how long it lasts, shrinking as it runs out and red in its last 5 seconds. Its own bar can be straight, or curved
+  blocks with a thin line beside them for the time left (Settings > Shield > Shape).
 - **Range to your target**. One block in a colour with the yards on it, or only the yards in that colour. Your action
   buttons turn red when a spell can't reach.
 - **Seals**. For paladins, the seal you have on with its time left, and a warning in a fight when you have none.

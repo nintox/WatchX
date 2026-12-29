@@ -16,6 +16,8 @@ local NEWS = {   -- newest first
           "Interface\\Icons\\INV_Letter_15", function() ns.OpenWindow("whispers") end },
         { "Chat window: see who wrote to you", "The list is sorted under headings: New, Favourites, Recent and History. History holds chats with nothing said for a week, and stays folded until you click it. The gold dot and the star are gone from the list. Guild chat shows only the guild you're in on this character.",
           "Interface\\Icons\\INV_Letter_15", function() ns.OpenWindow("whispers") end },
+        { "Shield: curved blocks", "A new shape for the shield bar: blocks on a curve that empty from the top as you take hits, with the amount under them and a thin line for the time left. Pick it in Settings > Shield > Shape.",
+          "Interface\\Icons\\Spell_Holy_PowerWordShield", function() ns.OpenWindow("shield") end },
         { "Farm bar", "One line on screen while you farm: what you've looted with the items' vendor price, how much that is an hour, how many of your 5 dungeons this hour you've used with a clock to the next one, and the time. It comes by itself in dungeons and stays 15 minutes after. Anywhere else, type /wx farm to start and stop it. Switch it off in Settings > Journal.",
           "Interface\\Icons\\INV_Misc_Coin_01", function() ns.OpenWindow("journal") end },
         { "Attacks waiting for your swing", "When Heroic Strike, Cleave, Maul or Raptor Strike waits for your next swing, the swing timer takes its name and a colour of its own until it goes off or you take it back. It works for swings in the cast bar too. Pick the colours or switch it off in Settings > Swing & wand timer.",
