@@ -278,6 +278,15 @@ function ns.BuildLegacySettings()
     heading("EASIEST NEXT, FOR THIS CHARACTER")
     local steps = {}
     for i = 1, STEPS do steps[i] = row(" ", " ", 62) end
+    heading("SHARED BY YOUR CHARACTERS, OR EACH ONE'S OWN")
+    local _, sharedH = ns.HelpLines(nil, page, L, y - 2, 576, {
+        "• Shared: your points and the rewards. Each challenge gives its point once, whichever character does it. A second "
+            .. "druid at 25 gives nothing new.",
+        "• Shared: the dungeons on a Spelunker list. One character can do some and another the rest.",
+        "• One character's own: a class's level, a profession's skill and a PvP rank. One character has to get all the way there.",
+        "• One character's own: the points spent. Each character spends the same points on its own Legacy trees, up to 16 for now.",
+    })
+    y = y - sharedH - 14
     local tiers, singles = {}, {}
     heading("CLASSES, 1 POINT EACH AT LEVEL 25, 45 AND 60")
     for _, k in ipairs(CLASSES) do
@@ -305,9 +314,7 @@ function ns.BuildLegacySettings()
     end
     heading("GOOD TO KNOW")
     local _, helpH = ns.HelpLines(nil, page, L, y - 2, 576, {
-        "• Each challenge gives one point, once for all your characters. A second druid at 25 gives nothing new.",
-        "• Every character spends the same points on its own Legacy trees, up to 16 for now. More than that still counts "
-            .. "towards the rewards at 15, 25, 40 and 55 points.",
+        "• Points past the 16 a character can spend still count towards the rewards at 15, 25, 40 and 55 points.",
         "• Only crafting professions count, not Herbalism, Mining, Skinning, Cooking, Fishing or First Aid.",
         "• What's done comes from the game. The order is WatchX's guess at what takes the least time.",
         "|cff808080/wx legacy opens this page. /wx legacy why shows what the game reported.|r",
