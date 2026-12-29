@@ -177,8 +177,8 @@ Type `/wx` to open it.
   copper in and out (`/wx journal`, `/wx gold`). Each battleground too, won, lost or left, with the Honor, Rank Points
   and marks it gave and your kills and deaths (`/wx games`). Each run and game keeps who was in it, your group in a
   dungeon and both teams in a battleground, and each trade keeps who it was with and what changed hands.
-- **Legacy guide**. All 65 Legacy Challenges, which you have, and the easiest ones to get next for the character you're on
-  (`/wx legacy`).
+- **Legacy guide**. All 65 Legacy Challenges, which you have, and the easiest ones to get next, on the character you're on
+  and on any of your characters (`/wx legacy`).
 
 ## Everyday
 <img src="https://raw.githubusercontent.com/nintox/WatchX/main/Media/Shots/chat.png" width="560" alt="The chat window">

@@ -1,6 +1,6 @@
 -- WatchX – the Legacy guide (Settings > Legacy guide; /wx legacy): the 65 Legacy Challenges, which you have, and the
--- easiest next ones for the character you're on – from its class and level, its professions, its rank and the dungeons
--- still missing.
+-- easiest next ones, in two lists: for the character you're on (its class and level, its professions, its rank), and for
+-- whichever character you use (the dungeons still missing, another class, professions, the rest).
 --
 -- Read from the game: the challenges are achievements of the game's, found by their names (English); done ones and what's
 -- left of a dungeon list are the game's own. What this character has reached counts too (its level, a profession's
@@ -43,7 +43,7 @@ local REST = {
     { cat = "pvp", name = "Master of Darkspear Islands", level = 60, cost = 66, how = "Exalted with your side's Darkspear Islands faction" },
     { cat = "pvp", name = "Master of Warsong Gulch", level = 60, cost = 80, how = "Exalted with your side's Warsong Gulch faction" },
     { cat = "pvp", name = "Master of Arathi Basin", level = 60, cost = 81, how = "Exalted with your side's Arathi Basin faction" },
-    { cat = "adventure", name = "Explorer", other = "Explore Azeroth", level = 50, cost = 40, how = "Explore every zone on one character, the Explore Azeroth achievement" },
+    { cat = "adventure", name = "Explorer", other = "Explore Azeroth", own = true, level = 50, cost = 40, how = "Explore every zone on one character, the Explore Azeroth achievement" },
     { cat = "adventure", name = "Lord Valthalak Laid to Rest", level = 60, cost = 75,
       how = "The dungeon set quests, from An Earnest Proposition to Saving the Best for Last" },
 }
@@ -180,36 +180,59 @@ local function Few(list)   -- (a long list: the first four, and how many more)
     if #list <= 5 then return table.concat(list, ", ") end
     return table.concat(list, ", ", 1, 4) .. " and " .. (#list - 4) .. " more"
 end
+-- two lists, the easiest first: what this character does on its own, and what any of your characters can do
 function LG.Steps(me)
-    local out = {}
-    local function step(name, how, right, cost) out[#out + 1] = { name = name, how = how, right = right or "", cost = cost } end
+    local own, any = {}, {}
+    local function step(out, name, how, right, cost, level)
+        out[#out + 1] = { name = name, how = how, right = right or "", cost = cost, level = level, at = #out + 1 }
+    end
+    -- the highest level you're known to have on any character: this one's, or a class challenge done
+    local best = me.level
+    for _, c in ipairs(ALL) do if c.class and c.done and c.need > best then best = c.need end end
     local c = me.class and NextOf("class", me.class)
     if c then
-        step(c.name, "Reach level " .. c.need .. " on this character", me.level .. " / " .. c.need, LevelCost(me.level, c.need))
+        step(own, c.name, "Reach level " .. c.need .. " on this character", me.level .. " / " .. c.need, LevelCost(me.level, c.need))
     end
-    -- your professions: the next of each
-    local fresh = {}
+    -- the professions: the next of each this character has; the others new, or begun by another character (by tier)
+    local fresh, begun = {}, { {}, {}, {} }
     for _, k in ipairs(CRAFTS) do
         local nxt, have = NextOf("craft", k[1]), me.skills[k[1]]
         if nxt and have then
-            step(nxt.name, "Get " .. k[1] .. " to " .. nxt.need, have .. " / " .. nxt.need,
+            step(own, nxt.name, "Get " .. k[1] .. " to " .. nxt.need, have .. " / " .. nxt.need,
                 4 + (nxt.need - have) * (nxt.tier == 3 and 0.16 or 0.08) + LevelCost(me.level, SKILL_FROM[nxt.tier]))
         elseif nxt and nxt.tier == 1 then
             fresh[#fresh + 1] = k[1]
+        elseif nxt then
+            local t = begun[nxt.tier]
+            t[#t + 1] = k[1]
         end
     end
-    if #fresh > 0 and me.profs < 2 then
-        step("Learn a crafting profession", "One point each at 150, 225 and 300. Not done yet: " .. Few(fresh), "", 14)
+    if #fresh > 0 then
+        local how = "One point each at 150, 225 and 300. Not done yet: " .. Few(fresh)
+        if me.profs < 2 then step(own, "Learn a crafting profession", how, "", 14)
+        else step(any, "A new crafting profession", how, "", 15) end
     end
-    -- another class to 25
-    local alts = {}
+    for tier = 2, 3 do
+        if #begun[tier] > 0 then
+            step(any, "A profession from " .. SKILLS[tier - 1] .. " to " .. SKILLS[tier], "One point each: " .. Few(begun[tier]), "",
+                4 + 75 * (tier == 3 and 0.16 or 0.08), SKILL_FROM[tier])
+        end
+    end
+    -- the other classes: one to 25, or one that's been there further
+    local alts = { {}, {}, {} }
     for _, k in ipairs(CLASSES) do
-        local n = Get("Novice " .. k[2])
-        if k[1] ~= me.class and not n.done then alts[#alts + 1] = k[2] end
+        local n = k[1] ~= me.class and NextOf("class", k[1])
+        if n then alts[n.tier][#alts[n.tier] + 1] = k[2] end
     end
-    if #alts > 0 then
-        step("Another class to level 25", "One point, and four more with two new crafting professions at 225. Not done yet: " .. Few(alts),
-            "", 18)
+    if #alts[1] > 0 then
+        step(any, "Another class to level 25", (#fresh >= 2 and "One point, and four more with two new crafting professions at 225. "
+            or "One point each. ") .. "Not done yet: " .. Few(alts[1]), "", 18)
+    end
+    for tier = 2, 3 do
+        if #alts[tier] > 0 then
+            step(any, "A class from level " .. LEVELS[tier - 1] .. " to " .. LEVELS[tier], "One point each: " .. Few(alts[tier]), "",
+                LevelCost(LEVELS[tier - 1], LEVELS[tier]))
+        end
     end
     -- the next PvP rank
     for _, r in ipairs(RANKS) do
@@ -218,7 +241,7 @@ function LG.Steps(me)
             local T = ns.Plan and ns.Plan.RP_TOTAL
             local have = T and me.rank and (T[me.rank] or 0) + (tonumber(me.earned) or 0) or 0
             local go = T and T[r] and math.max(0, T[r] - have) or r * 900
-            step(rc.name, rc.how .. ". /wx plan shows how many battlegrounds that takes", me.rank and ("Rank " .. me.rank) or "", 4 + go / 150)
+            step(own, rc.name, rc.how .. ". /wx plan shows how many battlegrounds that takes", me.rank and ("Rank " .. me.rank) or "", 4 + go / 150)
             break
         end
     end
@@ -229,13 +252,15 @@ function LG.Steps(me)
             foh = foh or week
             local how = e.how
             if e.left and #e.left > 0 and (e.part or 0) > 0 then how = "Left: " .. Few(e.left) end
-            step(e.name, how, e.of and (e.part .. " / " .. e.of) or "",
-                e.cost * (e.of and e.of > 0 and 1 - e.part / e.of or 1) + 1.5 * LevelCost(me.level, e.level))
+            -- (Explorer takes one character all the way, so it's this one's)
+            step(e.own and own or any, e.name, how, e.of and (e.part .. " / " .. e.of) or "",
+                e.cost * (e.of and e.of > 0 and 1 - e.part / e.of or 1) + 1.5 * LevelCost(e.own and me.level or best, e.level), e.level)
         end
     end
-    for i, s in ipairs(out) do s.at = i end
-    table.sort(out, function(a, b) if a.cost ~= b.cost then return a.cost < b.cost end return a.at < b.at end)
-    return out
+    for _, out in ipairs({ own, any }) do
+        table.sort(out, function(a, b) if a.cost ~= b.cost then return a.cost < b.cost end return a.at < b.at end)
+    end
+    return own, any
 end
 -- the next reward: its points and what it is
 function LG.Reward(n)
@@ -244,7 +269,7 @@ end
 
 -- ---------------------------------------------------------------- its page (Settings > Legacy guide)
 local GREEN, GREY = "|cff4fc88a", "|cff8a8f98"
-local STEPS = 6
+local OWN, ANY = 4, 6   -- (how many of each list the page shows)
 function ns.BuildLegacySettings()
     local page = CreateFrame("Frame", "WatchXLegacyOptions", UIParent)
     page:Hide()
@@ -275,9 +300,15 @@ function ns.BuildLegacySettings()
     end
     heading("YOUR POINTS")
     local points = row("Legacy Points", " ", 52)
-    heading("EASIEST NEXT, FOR THIS CHARACTER")
-    local steps = {}
-    for i = 1, STEPS do steps[i] = row(" ", " ", 62) end
+    local function list(text, n)
+        heading(text)
+        y = y - 4
+        local t = {}
+        for i = 1, n do t[i] = row(" ", " ", 54) end
+        return t
+    end
+    local own = list("EASIEST ON THIS CHARACTER", OWN)
+    local any = list("EASIEST ON ANY OF YOUR CHARACTERS", ANY)
     heading("SHARED BY YOUR CHARACTERS, OR EACH ONE'S OWN")
     local _, sharedH = ns.HelpLines(nil, page, L, y - 2, 576, {
         "• Shared: your points and the rewards. Each challenge gives its point once, whichever character does it. A second "
@@ -322,19 +353,21 @@ function ns.BuildLegacySettings()
     y = y - helpH - 14
     page.contentH = -y + 24
 
-    LG.tiers = tiers   -- (tests)
+    LG.tiers, LG.own, LG.any = tiers, own, any   -- (tests)
     function LG.Paint()
         local me, n = LG.Read()
         points.right:SetText(GREEN .. n .. "|r / " .. #ALL)
         local at, what = LG.Reward(n)
         points.name.hint:SetText((at and ((at - n) .. " more for " .. what .. " (" .. at .. " points)") or "You have every reward")
             .. (LG.known and "" or ". The game hasn't listed your challenges, so only what this character has reached is counted"))
-        local list = LG.Steps(me)
-        for i, r in ipairs(steps) do
-            local s = list[i]
-            r.name:SetText(s and s.name or "")
-            r.name.hint:SetText(s and s.how or "")
-            r.right:SetText(s and s.right or "")
+        local mine, all = LG.Steps(me)
+        for _, p in ipairs({ { own, mine }, { any, all } }) do
+            for i, r in ipairs(p[1]) do
+                local s = p[2][i]
+                r.name:SetText(s and s.name .. (s.level and "   " .. GREY .. "from about level " .. s.level .. "|r" or "") or "")
+                r.name.hint:SetText(s and s.how or "")
+                r.right:SetText(s and s.right or "")
+            end
         end
         for _, r in ipairs(tiers) do
             local t, got = {}, 0

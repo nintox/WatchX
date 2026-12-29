@@ -10,7 +10,7 @@ local db = function() return ns.db end
 
 local NEWS = {   -- newest first
     { v = "2.52.39", items = {
-        { "Legacy guide", "All 65 Legacy Challenges on one page: which you have, what's left, and the six easiest to get next for the character you're on, from its level, professions, PvP rank and the dungeons you're missing. It also says how far you are from the next reward. Open it with /wx legacy or in Settings > Legacy guide.",
+        { "Legacy guide", "All 65 Legacy Challenges on one page: which you have, what's left, and the easiest to get next in two lists: on the character you're on, from its level, professions and PvP rank, and on any of your characters, like the dungeons you're missing or another class. It also says how far you are from the next reward. Open it with /wx legacy or in Settings > Legacy guide.",
           "Interface\\Icons\\INV_Misc_Book_08", function() ns.OpenWindow("legacy") end },
         { "Attacks waiting for your swing", "When Heroic Strike, Cleave, Maul or Raptor Strike waits for your next swing, the swing timer takes its name and a colour of its own until it goes off or you take it back. It works for swings in the cast bar too. Pick the colours or switch it off in Settings > Swing & wand timer.",
           "Interface\\Icons\\Ability_Rogue_Ambush", function() ns.OpenWindow("swing") end },
