@@ -70,7 +70,7 @@ local KEEP = { enemies = true, kosGuilds = true, kosLog = true, mobs = true, wat
     -- learnt (procs, ranged mobs, each character's spell ranks and gear), the game's settings to put back (Clear view,
     -- the combat text, far nameplates, its swing timer) and the bridge's word on the last logout)
     wanted = true, sellEvents = true, sellBook = true, sellLog = true, sellBlock = true, procLong = true, procIds = true,
-    procHad = true, mobRanged = true, mobRangedV = true, rankKeep = true, gearChars = true, gameCvars = true,
+    procHad = true, mobRanged = true, mobRangedV = true, rankKeep = true, rankKnown = true, gearChars = true, gameCvars = true,
     charProfile = true, clearWas = true, flowWas = true, plateFarWas = true, blizzSwingWas = true, exitAt = true,
     exitWhy = true, instantOK = true }
 ns.KEEP_KEYS = KEEP   -- (Profiles.lua: none of it is in a profile)

@@ -132,6 +132,16 @@ ex('LEARN(10179); fire("LEARNED_SPELL_IN_TAB", 10179); tick(5, 0.1)')
 check(ev('WatchXRanks:IsShown()') and ev('#rows()') == 1 and ev('rows()[1].name') == "Frostbolt" and ev('rows()[1].newRank') == 7,
       "learned Frostbolt rank 7: asked about it (rank 6 › 7) – not about the Frost Nova you said no to")
 
+# 6b) the second spec's bars: a spell with only its rank 1 there, and the spellbook changes – nothing learned, so not asked
+ex('''WatchXRanks:Hide(); BARS1 = {}; for k, v in pairs(SLOTS) do BARS1[k] = v end
+SLOTS[3] = 133; SLOTS[4] = nil; GONE = table.remove(BOOK, 1)
+fire("LEARNED_SPELL_IN_TAB", 133); fire("SPELLS_CHANGED"); tick(10, 0.1)''')
+check(not ev('WatchXRanks:IsShown()'), "changed spec, Fireball rank 1 alone on its bars: not asked")
+ex('table.insert(BOOK, 1, GONE); for k, v in pairs(BARS1) do SLOTS[k] = v end; fire("SPELLS_CHANGED"); tick(10, 0.1)')
+check(not ev('WatchXRanks:IsShown()'), "…nor on the way back")
+ex('SlashCmdList.WATCHX("spells"); tick(1, 0.1)')
+check(ev('WatchXRanks:IsShown()') and ev('rows()[1].name') == "Frostbolt", "/wx spells still shows what's lower")
+
 # 7) in a fight: nothing changed, and the window out of the way till it's over
 ex('CHATLINES = {}; COMBAT = true; local r = rowFor("Frostbolt"); r.yes:GetScript("OnClick")(r.yes)')
 check(ev('SLOTS[1]') == 8407 and ev('said("can\'t change in a fight")'), "in a fight: Yes changes nothing (after the fight)")

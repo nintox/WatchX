@@ -8,6 +8,9 @@
 -- your bars and the highest you know on none of them, only the highest of them is offered the new rank – the lower
 -- ones stay as they are. Macros are not looked at, only spells put on the bars.
 --
+-- Changing talent spec changes the bars and the spellbook, but isn't learning: the highest rank of each spell this
+-- character has known is saved, and the window comes by itself only for a rank above that.
+--
 -- Forever: GetActionInfo gives a spell's first rank (since the client of 24./25. Nov 2026: OneForAll's notes, user
 -- reports); the button's tooltip data names the rank it really casts, so that is read – a button it says nothing
 -- about is left out, never guessed. Where the server chains two spells (Frost Armor › Ice Armor, Demon Skin › Demon
@@ -45,6 +48,21 @@ function S.Kept()
     local me = ns.CharKey and ns.CharKey() or "?"
     if type(d.rankKeep[me]) ~= "table" then d.rankKeep[me] = {} end
     return d.rankKeep[me]
+end
+
+-- the highest rank this character has known of each spell, in any spec: name -> rank. Raised: the ones above it in best
+-- (name -> true), saved as known from now on
+local function Raise(best)
+    local d, up = db(), {}
+    if not d then return up end
+    if type(d.rankKnown) ~= "table" then d.rankKnown = {} end
+    local me = ns.CharKey and ns.CharKey() or "?"
+    if type(d.rankKnown[me]) ~= "table" then d.rankKnown[me] = {} end
+    local known = d.rankKnown[me]
+    for name, b in pairs(best) do
+        if b.rank > (tonumber(known[name]) or 0) then up[name] = true; known[name] = b.rank end
+    end
+    return up
 end
 
 -- ---------------------------------------------------------------- what the game says about a spell
@@ -289,8 +307,8 @@ function S.Scan(done)
         end
         if i <= #slots then return Step() end
         scan = nil
-        local list = S.Decide(best, found, S.Kept())
-        for _, cb in ipairs(me.cbs) do cb(list, found, best) end
+        local list, up = S.Decide(best, found, S.Kept()), Raise(best)
+        for _, cb in ipairs(me.cbs) do cb(list, found, best, up) end
     end
     Step()
 end
@@ -487,13 +505,19 @@ local function Show(list, force)
     if PlaySound and SOUNDKIT and SOUNDKIT.IG_QUEST_LIST_COMPLETE then pcall(PlaySound, SOUNDKIT.IG_QUEST_LIST_COMPLETE) end
 end
 
--- how: "login" (looked at twice), "learn", "refresh" (the window's open: kept up to date), "manual" (/wx spells)
+-- how: "login" (looked at twice), "learn", "new" (the game says spells changed: only if a rank on offer is a new one, not
+-- after a change of talent spec), "refresh" (the window's open: kept up to date), "manual" (/wx spells)
 local pending
 function S.Check(how)
     if how ~= "manual" and not On() then return end
     if Fight() then pending = how or "learn"; return end
     pending = nil
-    S.Scan(function(list)
+    S.Scan(function(list, _, _, up)
+        if how == "new" then
+            local new = false
+            for _, e in ipairs(list) do if up[e.name] then new = true end end
+            if not new then return end
+        end
         if how == "login" and #list > 0 and C_Timer and C_Timer.After then
             local first = {}
             for _, e in ipairs(list) do first[Key(e)] = true end
@@ -533,7 +557,7 @@ ev:SetScript("OnEvent", function(_, event)
         trainer = not (IsTradeskillTrainer and Call(IsTradeskillTrainer))
         return
     elseif event == "TRAINER_CLOSED" then
-        if trainer then trainer = false; if learned then learned = false; Later(0.8, "learn") end end
+        if trainer then trainer = false; if learned then learned = false; Later(0.8, "new") end end
         return
     end
     if not On() then return end
@@ -541,7 +565,7 @@ ev:SetScript("OnEvent", function(_, event)
         Later(LOGIN_WAIT, "login")
     elseif event == "LEARNED_SPELL_IN_TAB" or event == "LEARNED_SPELL_IN_SKILL_LINE" then
         learned = true
-        if not trainer then Later(LEARN_WAIT, "learn") end
+        if not trainer then Later(LEARN_WAIT, "new") end
     elseif event == "SPELLS_CHANGED" then
         -- (it comes often – a stance, a form): a look only when the spellbook's ranks changed, out of a fight
         if trainer then learned = true return end
@@ -553,7 +577,7 @@ ev:SetScript("OnEvent", function(_, event)
             ns.Safe("spell ranks", function()
                 local best = S.Best()
                 local sig = S.Sig(best)
-                if sig ~= S.lastSig then S.lastSig = sig; S.Check("learn") end
+                if sig ~= S.lastSig then S.lastSig = sig; S.Check("new") end
             end)
         end)
     elseif event == "ACTIONBAR_SLOT_CHANGED" then

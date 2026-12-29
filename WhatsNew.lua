@@ -14,6 +14,8 @@ local NEWS = {   -- newest first
           "Interface\\Icons\\INV_Misc_Book_08", function() ns.OpenWindow("legacy") end },
         { "Attacks waiting for your swing", "When Heroic Strike, Cleave, Maul or Raptor Strike waits for your next swing, the swing timer takes its name and a colour of its own until it goes off or you take it back. It works for swings in the cast bar too. Pick the colours or switch it off in Settings > Swing & wand timer.",
           "Interface\\Icons\\Ability_Rogue_Ambush", function() ns.OpenWindow("swing") end },
+        { "Spell ranks and your second spec", "Changing talent spec no longer makes WatchX ask about the lower ranks on that spec's bars. It asks when you learn a new rank, and once after you log in.",
+          "Interface\\Icons\\INV_Misc_Book_09", function() ns.OpenWindow("ranks") end },
     } },
     { v = "2.52.38", items = {
         { "Heals on their way", "The health bar in Health & power shows the heals being cast on you, yours and others', in turquoise after your health. What's more than you're missing lies over the end of the bar, so you see a heal coming at full health too. Switch it off in Settings > Health & power.",
