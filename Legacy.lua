@@ -267,7 +267,7 @@ function ns.BuildLegacySettings()
         local fs = page:CreateFontString(nil, "OVERLAY")
         fs:SetFontObject(ns.FontObj("GameFontHighlight"))
         fs.wxFont = true
-        fs:SetPoint("TOPRIGHT", page, "TOPLEFT", right, hint and y - 6 or cy - 3)
+        fs:SetPoint("TOPRIGHT", page, "TOPLEFT", right, hint and y - 6 or cy - 5)
         fs:SetJustifyH("RIGHT")
         if name.hint and name.hint.SetMaxLines then name.hint:SetMaxLines(3) end
         y = y - rowH
@@ -279,19 +279,21 @@ function ns.BuildLegacySettings()
     local steps = {}
     for i = 1, STEPS do steps[i] = row(" ", " ", 62) end
     local tiers, singles = {}, {}
-    heading("CLASSES, LEVEL 25, 45 AND 60")
+    heading("CLASSES, 1 POINT EACH AT LEVEL 25, 45 AND 60")
     for _, k in ipairs(CLASSES) do
         local r = row(k[2], nil, 24)
         r.field, r.value = "class", k[1]
         tiers[#tiers + 1] = r
     end
-    heading("CRAFTING PROFESSIONS, SKILL 150, 225 AND 300")
+    y = y - 6
+    heading("CRAFTING PROFESSIONS, 1 POINT EACH AT SKILL 150, 225 AND 300")
     for _, k in ipairs(CRAFTS) do
         local r = row(k[1], nil, 24)
         r.field, r.value = "craft", k[1]
         tiers[#tiers + 1] = r
     end
-    for _, g in ipairs({ { "dungeon", "DUNGEONS AND RAIDS" }, { "pvp", "PVP" }, { "adventure", "ADVENTURE" } }) do
+    y = y - 6
+    for _, g in ipairs({ { "dungeon", "DUNGEONS AND RAIDS, 1 POINT EACH" }, { "pvp", "PVP, 1 POINT EACH" }, { "adventure", "ADVENTURE, 1 POINT EACH" } }) do
         heading(g[2])
         for _, c in ipairs(ALL) do
             if c.cat == g[1] then
@@ -313,6 +315,7 @@ function ns.BuildLegacySettings()
     y = y - helpH - 14
     page.contentH = -y + 24
 
+    LG.tiers = tiers   -- (tests)
     function LG.Paint()
         local me, n = LG.Read()
         points.right:SetText(GREEN .. n .. "|r / " .. #ALL)
@@ -327,11 +330,13 @@ function ns.BuildLegacySettings()
             r.right:SetText(s and s.right or "")
         end
         for _, r in ipairs(tiers) do
-            local t = {}
+            local t, got = {}, 0
             for _, c in ipairs(ALL) do
+                if c[r.field] == r.value and c.done then got = got + 1 end
                 if c[r.field] == r.value then t[#t + 1] = (c.done and GREEN or GREY) .. c.need .. "|r" end
             end
-            r.right:SetText(table.concat(t, "   "))
+            r.right:SetText(table.concat(t, "   ") .. "      " .. (got > 0 and GREEN or GREY) .. got .. " of " .. #t .. " points|r")
+            r.got = got
         end
         for _, r in ipairs(singles) do
             local c = r.c

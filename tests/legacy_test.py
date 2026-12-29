@@ -30,6 +30,8 @@ check(ev('NS.SettingsShown()') == "legacy" and ev('WatchXLegacyOptions:IsShown()
 check(ev('C("Novice Druid").done'), "there twice, one of them done: done")
 check(ev('C("Explorer").done'), "Explorer, by Explore Azeroth's name")
 check(ev('C("Novice Mage").done') and not ev('C("Experienced Mage").done'), "this character's own level counts (31, a mage)")
+check("1 of 3 points" in str(ev('NS.Legacy.tiers[3].right:GetText()')) and "0 of 3 points" in str(ev('NS.Legacy.tiers[6].right:GetText()')),
+      "each class's row says its points (mage 1 of 3, rogue 0 of 3)")
 check(not ev('C("Novice Rogue").done'), "another class: not")
 check(ev('C("Novice Spelunker").part') == 2 and ev('C("Novice Spelunker").of') == 3, "2 of 3 dungeons done")
 ex('ME, N = NS.Legacy.Read(); ST = NS.Legacy.Steps(ME)')
