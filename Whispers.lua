@@ -860,9 +860,6 @@ local GUILD_ICON = "Interface\\Icons\\INV_Shirt_GuildTabard_01"
 local GROUP_ICON = { Party = "Interface\\Icons\\INV_Misc_GroupNeedMore", Raid = "Interface\\Icons\\INV_Misc_GroupLooking",
     Instance = "Interface\\Icons\\INV_Misc_GroupLooking" }
 W.GROUP_ICON = GROUP_ICON
--- the guild's and your group's own colour (their rows' stripe and tint): your guild green, a party blue, a raid orange
-local ROOM_RGB = { guild = { 0.25, 0.9, 0.3 }, Party = { 0.45, 0.5, 1 }, Raid = { 1, 0.5, 0 }, Instance = { 1, 0.5, 0 } }
-W.ROOM_RGB = ROOM_RGB
 -- Battle.net's own logo, the game's: the first this client has (an atlas, or a file) – none: their letter
 local BN_ATLASES = { "Battlenet-ClientIcon-App", "Battlenet-ClientIcon-BSAp" }
 local BN_FILES = { "Interface\\FriendsFrame\\Battlenet-Battleneticon", "Interface\\ChatFrame\\UI-ChatIcon-Battlenet" }
@@ -888,11 +885,12 @@ function W.BNLogo(tex)
 end
 local GEAR = "Interface\\AddOns\\WatchX\\Media\\Icons\\gear"
 local STAR_TEX = "Interface\\TargetingFrame\\UI-RaidTargetingIcon_1"
-local STAR = "|T" .. STAR_TEX .. ":12:12|t "
+local STAR_END = "|T" .. STAR_TEX .. ":12:12|t"
+local STAR = STAR_END .. " "
 local GAP = 8                           -- (between your guild's chat, fast on top, and the rest)
-W.ALPHAS = { { 1, "100%", "solid" }, { 0.9, "90%" }, { 0.8, "80%" }, { 0.7, "70%" }, { 0.6, "60%" }, { 0.5, "50%" }, { 0.4, "40%" } }
-W.READ_A = 0.92   -- (how see-through the boxes with words in them may go, at most)
-function W.Alpha() return math.max(0.2, math.min(1, tonumber(Opt("whispersAlpha", 1)) or 1)) end
+W.READ_A = 0.92   -- (how see-through it may go, at most: more, and the world's names show through the words)
+W.ALPHAS = { { 1, "100%", "solid" }, { 0.96, "96%" }, { W.READ_A, "92%" } }
+function W.Alpha() return math.max(W.READ_A, math.min(1, tonumber(Opt("whispersAlpha", 1)) or 1)) end
 W.top = 0
 W.tab = "chats"
 W.fit = 0
@@ -1298,15 +1296,14 @@ local function PaintTalk()
         f.copy = {}
     end
     local has = k ~= nil
-    f.head:SetShown(has); f.sub:SetShown(has); f.bar:SetShown(has); f.av:SetShown(has); f.copyB:SetShown(has)
+    f.head:SetShown(has); f.sub:SetShown(has); f.bar:SetShown(has); f.av:SetShown(has)
     f.well:SetShown(has)   -- (no talk: its card away too, the words in its place)
     f.empty:SetShown(not has)
-    local bn = W.IsBN(k)   -- (a Battle.net friend: Invite only – while they're in WoW – in Card's and Good's place)
-    for _, b in ipairs(f.buttons) do b:SetShown(has and not W.IsRoom(k) and (not bn or (b == f.invite and W.BNInvitable(k)))) end
-    f.invite:ClearAllPoints()
-    if bn then f.invite:SetPoint("TOPRIGHT", f, "TOPRIGHT", -PAD, -44) else f.invite:SetPoint("RIGHT", f.card, "LEFT", -4, 0) end
-    f.favB:SetShown(has and not W.IsRoom(k))
-    if has and not W.IsRoom(k) then ns.Kit.SetText(f.favB, W.IsFav(k) and (STAR .. AccentHex() .. "Favourite|r") or "Favourite") end
+    -- a person: Invite (a Battle.net friend's only while they're in WoW) and More; your guild's or group's chat: Copy
+    local room = W.IsRoom(k)
+    f.invite:SetShown(has and not room and (not W.IsBN(k) or W.BNInvitable(k)))
+    f.more:SetShown(has and not room)
+    f.copyB:SetShown(has and room)
     if not has then return end
     if k == W.GROUP then   -- your party's or raid's chat: each line in its own colour (a raid warning's red …)
         local g = W.GroupLog() or { lines = {} }
@@ -1365,12 +1362,7 @@ local function PaintTalk()
     local nameHex = NameHex(k, c)
     local them, me = W.TalkColors(k)
     local head, sub = W.About(k, c, f.av)
-    f.head:SetText(head); f.sub:SetText(sub)
-    if not W.IsBN(k) then
-        local rec = W.Record(k)
-        f.card:SetEnabled(rec ~= nil and ns.ShowPlayerCard ~= nil)
-        ns.Kit.SetText(f.good, (rec and rec.good) and "|cffa0ffa0Off Good|r" or "|cff40ff40Good|r")
-    end
+    f.head:SetText((W.IsFav(k) and STAR or "") .. head); f.sub:SetText(sub)
     f.input.hint:SetText("Enter: write to " .. first)
     local to = c and c.to or k
     local full = W.FullNames()
@@ -1441,24 +1433,9 @@ local function PaintList(entries)
         else
             local on = e.k == W.sel
             row.sel:SetShown(on); row.bar:SetShown(on)
-            -- the line under it: not under the last of your guild's and group's (theirs is the line over the rest), nor
-            -- under a picked one or over it (its own box is the edge)
-            local nextE = (i < fit) and ((i + 1 <= pins) and entries[i + 1] or entries[W.top + i + 1]) or nil
-            local sc = ns.C.btnEdge
-            row.sep:SetColorTexture(sc[1], sc[2], sc[3], 1)
-            row.sep:SetShown(i ~= pins and not on and not (nextE and nextE.k == W.sel) and nextE ~= nil)
-            -- your guild's and your group's chat: their colour – a stripe on the left, the row tinted (not a whisper's)
             local room = e.kind == "guild" or e.kind == "group"
-            local rc = ROOM_RGB[e.kind == "guild" and "guild" or GroupKind()] or ROOM_RGB.Party
-            local dim = e.kind == "group" and not W.InGroup()
-            row.tint:SetShown(room); row.stripe:SetShown(room)
-            if room then
-                row.tint:SetColorTexture(rc[1], rc[2], rc[3], dim and 0.05 or 0.13)
-                row.stripe:SetColorTexture(rc[1], rc[2], rc[3], dim and 0.35 or 0.95)
-            end
             row.mark:SetText(""); row.when:SetText(""); row.prev:SetText(""); row.dot:Hide()
             row.prev:SetTextColor(ns.C.muted[1], ns.C.muted[2], ns.C.muted[3])
-            local star = W.IsFav(e.k) and STAR or ""
             local n = 0
             if e.kind == "guild" then
                 local g = W.GuildLog() or { lines = {} }
@@ -1483,7 +1460,7 @@ local function PaintList(entries)
                 local c = e.c
                 local fr, m = W.Friend(e.k), W.Member(e.k)
                 SetAvatar(row.av, W.IsBN(e.k) and "bn" or nil, e.k, W.IsBN(e.k) and BNClass(fr) or ClassOf(e.k, c), State(fr, m))
-                row.name:SetText(star .. NameHex(e.k, c) .. W.Show(e.k) .. "|r")
+                row.name:SetText(NameHex(e.k, c) .. W.Show(e.k) .. "|r")
                 row.mark:SetText(Tags(e.k) or "")
                 row.when:SetText(W.When(c.last, now))
                 local last = c.lines[#c.lines]
@@ -1497,7 +1474,7 @@ local function PaintList(entries)
                 local m = e.m
                 local c = W.Find(m.name)
                 SetAvatar(row.av, nil, m.name, m.class, State(nil, m))
-                row.name:SetText(star .. Hex(Color(m.class)) .. W.Show(m.name) .. "|r")
+                row.name:SetText(Hex(Color(m.class)) .. W.Show(m.name) .. "|r")
                 row.prev:SetText(((m.level and m.level > 0) and ("Level " .. m.level) or "")
                     .. ((m.zone and m.zone ~= "") and (((m.level and m.level > 0) and "  ·  " or "") .. m.zone) or ""))
                 row.mark:SetText(m.afk and "|cffffd100AFK|r" or m.dnd and "|cffff8040DND|r" or W.Mark(m.name) or "")
@@ -1508,10 +1485,10 @@ local function PaintList(entries)
                 local c = W.Find(fr.name)
                 SetAvatar(row.av, fr.bn and "bn" or nil, fr.name, fr.bn and BNClass(fr) or fr.class, State(fr), not fr.online)
                 if fr.bn then
-                    row.name:SetText(star .. (fr.online and BN_HEX or "|cff808080") .. W.Show(fr.name) .. "|r")
+                    row.name:SetText((fr.online and BN_HEX or "|cff808080") .. W.Show(fr.name) .. "|r")
                     row.prev:SetText(BNWhere(fr))
                 else
-                    row.name:SetText(star .. (fr.online and (Hex(Color(fr.class)) .. W.Show(fr.name) .. "|r") or ("|cff808080" .. W.Show(fr.name) .. "|r")))
+                    row.name:SetText((fr.online and (Hex(Color(fr.class)) .. W.Show(fr.name) .. "|r") or ("|cff808080" .. W.Show(fr.name) .. "|r")))
                     row.prev:SetText(fr.online and (((fr.level and fr.level > 0) and ("Level " .. fr.level) or "Online")
                         .. ((fr.area and fr.area ~= "") and ("  ·  " .. fr.area) or "")) or "Offline")
                 end
@@ -1523,8 +1500,19 @@ local function PaintList(entries)
             if n > 0 then
                 row.badge.text:SetText(n > 99 and "99+" or tostring(n))
                 row.badge:SetWidth(n > 9 and 26 or 18)
+                -- (a whisper's in the accent; your guild's and group's, many a day, quiet)
+                local bc, tc = room and ns.C.btnEdge or ns.C.accent, room and ns.C.text or ns.C.win
+                row.badge.box:Fill(bc[1], bc[2], bc[3], 1)
+                row.badge.text:SetTextColor(tc[1], tc[2], tc[3], 1)
                 row.prev:SetTextColor(ns.C.text[1], ns.C.text[2], ns.C.text[3])
             end
+            -- the lower line: their words, then what they are to you (the star, KOS / Good / Guild), then how many new
+            if W.IsFav(e.k) then row.mark:SetText((row.mark:GetText() or "") .. " " .. STAR_END) end
+            local room4 = 8 + (n > 0 and (n > 9 and 26 or 18) + 6 or row.dot:IsShown() and 12 or 0)
+            row.mark:ClearAllPoints()
+            row.mark:SetPoint("RIGHT", row, "BOTTOMRIGHT", -room4, 13)
+            local mw = (row.mark:GetText() or "") ~= "" and (row.mark:GetStringWidth() or 0) + 6 or 0
+            row.prev:SetWidth(math.max(40, LIST_W - 51 - room4 - mw))
             row:Show()
         end
     end
@@ -1539,8 +1527,6 @@ local function PaintList(entries)
     f.none:SetShown(#entries == pins)
     if pins > 0 then f.none:SetPoint("TOPLEFT", f.left, "TOPLEFT", 10, -pins * ROW_H - GAP - 10)
     else f.none:SetPoint("TOPLEFT", f.left, "TOPLEFT", 10, -10) end
-    local n = W.Unread()
-    f.count:SetText(n > 0 and (AccentHex() .. n .. " new|r") or "")
     PaintTabs()
 end
 
@@ -1707,6 +1693,28 @@ function W.RowMenu(row)
     ns.ShowMenu(row, W.Show(k), items)
 end
 
+-- More, up top: the rest of what you can do with who you're talking to
+function W.MoreMenu(anchor)
+    local k = W.sel
+    if not k or W.IsRoom(k) or not ns.ShowMenu then return end
+    local fav, bn = W.IsFav(k), W.IsBN(k)
+    local rec, key = nil, nil
+    if not bn then rec, key = W.Record(k) end
+    local items = { { fav and "Take off favourites" or "Favourite, on top of your chats", function() W.SetFav(k, not fav); W.Paint() end } }
+    if not bn and ns.SetGood then
+        local good = rec and rec.good
+        items[#items + 1] = { good and "Take off your Good list" or "Put on your Good list", function() ns.SetGood(W.Show(k), not good); W.Paint() end }
+    end
+    if rec and ns.ShowPlayerCard then items[#items + 1] = { "Player card", function() ns.ShowPlayerCard(key) end } end
+    if not bn and not W.Friend(k) then items[#items + 1] = { "Add friend", function() W.AddFriend(k) end } end
+    items[#items + 1] = { "Copy the chat", function() W.CopyTalk() end }
+    if W.Find(k) then
+        items[#items + 1] = { "", head = true }
+        items[#items + 1] = { "|cff909090Forget the talk...|r", function() StaticPopup_Show("WATCHX_WHISPERS_FORGET", W.Show(k), nil, k) end }
+    end
+    ns.ShowMenu(anchor, W.Show(k), items)
+end
+
 -- the talk drawn again where you are in it (not down to its end)
 local function Repaint()
     local m = win and win:IsShown() and win.msg
@@ -1791,6 +1799,9 @@ function W.Copy(text, title, line)
     return copyBox
 end
 function W.CopyFrame() return copyBox end
+function W.CopyTalk()   -- (the whole talk)
+    return W.Copy(table.concat(win and win.copy or {}, "\n"), "The whole talk – mark what you want with the mouse (or all of it: Ctrl+A), Ctrl+C copies it")
+end
 
 -- a link in the talk: an item, a spell, a quest … – its tooltip; a name – write to them; a time – copy the line;
 -- a web address – copy it. Shift-click an item: it into your line.
@@ -1849,50 +1860,40 @@ MakeRow = function(f, i)
     row:SetHeight(ROW_H)
     Place(row, i, f.pins or 0)
     row:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-    row.tint = Tex(row, "BACKGROUND", 0.25, 0.9, 0.3, 0.13, -1)   -- (your guild's chat: a green tint – your group's its own)
-    row.tint:SetAllPoints()
-    row.tint:Hide()
-    row.stripe = Tex(row, "BORDER", 0.25, 0.9, 0.3, 0.95)   -- (their colour down the left – the gold one over it, picked)
-    row.stripe:SetPoint("TOPLEFT", row, "TOPLEFT", 0, 0); row.stripe:SetPoint("BOTTOMLEFT", row, "BOTTOMLEFT", 0, 0)
-    row.stripe:SetWidth(3)
-    row.stripe:Hide()
     row.sel = ns.RoundBox(row, 6, "BACKGROUND", 1)   -- (picked: the accent's tint, a short bar of it on the left)
     row.sel:Fill(A[1], A[2], A[3], 0.13)
     row.bar = Tex(row, "ARTWORK", A[1], A[2], A[3], 1)
     row.bar:SetPoint("TOPLEFT", row, "TOPLEFT", 0, -9); row.bar:SetPoint("BOTTOMLEFT", row, "BOTTOMLEFT", 0, 9)
     row.bar:SetWidth(2)
     ns.RoundBox(row, 6, "HIGHLIGHT"):Fill(1, 1, 1, 0.05)
-    -- a thin line under each: where one chat ends and the next begins, at a glance (from the picture to the edge)
-    row.sep = Tex(row, "BORDER", C.line[1], C.line[2], C.line[3], 1)
-    row.sep:SetPoint("BOTTOMLEFT", row, "BOTTOMLEFT", 9, 0); row.sep:SetPoint("BOTTOMRIGHT", row, "BOTTOMRIGHT", -8, 0)
-    row.sep:SetHeight(1)
     row.av = Avatar(row, 32)
     row.av:SetPoint("LEFT", row, "LEFT", 9, 0)
     row.when = row:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     row.when:SetPoint("TOPRIGHT", row, "TOPRIGHT", -8, -9)
     row.mark = row:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    row.mark:SetPoint("RIGHT", row.when, "LEFT", -5, 0)
+    row.mark:SetPoint("RIGHT", row, "BOTTOMRIGHT", -8, 13)
     row.name = row:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
     row.name:SetPoint("TOPLEFT", row.av, "TOPRIGHT", 10, 0)
-    row.name:SetPoint("RIGHT", row.mark, "LEFT", -4, 0)
+    row.name:SetPoint("RIGHT", row.when, "LEFT", -6, 0)
     row.name:SetJustifyH("LEFT"); row.name:SetWordWrap(false)
     -- how many new: a pill in the accent on the right
     row.badge = CreateFrame("Frame", nil, row)
     row.badge:SetSize(18, 16)
     row.badge:SetPoint("BOTTOMRIGHT", row, "BOTTOMRIGHT", -8, 5)
-    ns.RoundBox(row.badge, 8, "ARTWORK"):Fill(A[1], A[2], A[3], 1)
+    row.badge.box = ns.RoundBox(row.badge, 8, "ARTWORK")
+    row.badge.box:Fill(A[1], A[2], A[3], 1)
     row.badge.text = row.badge:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
     row.badge.text:SetPoint("CENTER", 0, 0)
     row.badge:Hide()
     -- they wrote last and it's read, but not answered: a gold dot where the number goes
     row.dot = CreateFrame("Frame", nil, row)
-    row.dot:SetSize(8, 8)
-    row.dot:SetPoint("CENTER", row, "BOTTOMRIGHT", -17, 13)
-    ns.RoundBox(row.dot, 4, "ARTWORK"):Fill(A[1], A[2], A[3], 1)
+    row.dot:SetSize(6, 6)
+    row.dot:SetPoint("RIGHT", row, "BOTTOMRIGHT", -8, 13)
+    ns.RoundBox(row.dot, 3, "ARTWORK"):Fill(A[1], A[2], A[3], 1)
     row.dot:Hide()
     row.prev = row:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     row.prev:SetPoint("TOPLEFT", row.name, "BOTTOMLEFT", 0, -4)
-    row.prev:SetPoint("RIGHT", row, "RIGHT", -30, 0)
+    row.prev:SetWidth(LIST_W - 60)   -- (as wide as there's room for: PaintList)
     row.prev:SetJustifyH("LEFT"); row.prev:SetWordWrap(false)
     ns.Modernize(row)   -- (in the look now: a row made while the window shows isn't swapped till it shows again)
     -- who it is first: the name larger and heavier than the line under it, the time small and quiet
@@ -1943,11 +1944,10 @@ function W.ApplyAlpha()
     local c = f.bgRGB
     if f.bg then f.bg:SetColorTexture(c[1], c[2], c[3], a)
     elseif f.SetBackdropColor then f:SetBackdropColor(c[1], c[2], c[3], a) end
-    -- (the list's, the talk's and the line's boxes: never so see-through that the game's own text shows through words)
-    for _, p in ipairs(f.panels) do local pc = p[3] p[1]:Fill(pc[1], pc[2], pc[3], math.max(W.READ_A, p[2] * a)) end   -- { box, alpha, colour }
+    for _, p in ipairs(f.panels) do local pc = p[2] p[1]:Fill(pc[1], pc[2], pc[3], a) end   -- { box, colour }
     f.alpha = a
 end
--- the talk's words (and the line you write in): the game's chat font at its size – or a font and size you pick
+-- the talk's words (and the line you write in): the window's own font at the game's chat size – or a font and size you pick
 -- (Settings > Chat; the fonts: WatchX's list, each written in itself)
 W.FONT_SIZES = { { 0, "As the game's chat" }, { 11, "11" }, { 12, "12" }, { 13, "13" }, { 14, "14" }, { 15, "15" }, { 16, "16" },
     { 18, "18" }, { 20, "20" }, { 22, "22" } }
@@ -1963,13 +1963,13 @@ function W.FontKey()
     return (k and ns.BarFontEntry and ns.BarFontEntry(k)) and k or nil
 end
 function W.FontSize() return tonumber(db() and db().whispersFontSize) or 0 end
-function W.FontName() local k = W.FontKey() return k and ns.BarFontName(k) or "The game's chat font" end
+function W.FontName() local k = W.FontKey() return k and ns.BarFontName(k) or "WatchX's own" end
 function W.ApplyFont()
     local f, q = win, W.quick
     if not (f or q) then return end
     local file, size, flags = ChatFontOf()
     local k = W.FontKey()
-    if k then file = ns.BarFontFile(ns.BarFontEntry(k)) or file end
+    if k then file = ns.BarFontFile(ns.BarFontEntry(k)) or file else file, flags = ns.FONTS.regular, "" end
     if W.FontSize() > 0 then size = W.FontSize() end
     for _, fs in ipairs({ f and f.msg or false, f and f.input or false, q and q.msg or false, q and q.input or false }) do
         if fs and fs.SetFont then
@@ -1980,7 +1980,7 @@ function W.ApplyFont()
     if f then f.fontFile, f.fontSize = file, size end
 end
 function W.SetFont(k)
-    db().whispersFont = (k ~= "bars" and k) or nil   -- ("bars": the list's first line – the game's chat font)
+    db().whispersFont = (k ~= "bars" and k) or nil   -- ("bars": the list's first line – the window's own)
     W.ApplyFont()
     if W.fontRow then W.fontRow() end
 end
@@ -2044,8 +2044,7 @@ local function Build()
     f:HookScript("OnShow", function() W.Paint(); W.BindEnter(true) end)   -- (hooked: the look's own OnShow stays)
     f:SetScript("OnHide", function() W.shutAt = Now(); if W.newK and W.newK ~= (W.quick and W.quick:IsShown() and W.quick.k) then W.newAt[W.newK] = nil end; W.newK = nil; if picker then picker:Hide() end; if f.input then f.input:ClearFocus() end; W.BindEnter(false); W.RefreshButton() end)
     f:SetScript("OnSizeChanged", function() if f.rows then Layout() end end)
-    -- up top: how many new, the settings, big / back, shut
-    f.count = f:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")   -- (placed by the tabs, below)
+    -- up top: the settings, big / back, shut
     local close = K.CloseX(f)
     local maxB = IconButton(f, function() return f.max and "Back to its size" or "As big as the screen allows", "Drag its lower right corner: any size" end)
     maxB:SetPoint("RIGHT", close, "LEFT", -2, 0)
@@ -2063,13 +2062,12 @@ local function Build()
     gear:SetScript("OnClick", function() if ns.OpenWindow then ns.OpenWindow("whispers") end end)
     f.gear = gear
     local C, A = ns.C, ns.C.accent
-    -- the tabs: Chats, Friends, Guild – up on the title's row, beside it (how many new after them); the one shown on
+    -- the tabs: Chats, Friends, Guild – up on the title's row, beside it; the one shown on
     -- the accent's tint
     f.tabRow = CreateFrame("Frame", nil, f)
     if f.plateText then f.tabRow:SetPoint("LEFT", f.plateText, "RIGHT", 16, 0)
     else f.tabRow:SetPoint("TOPLEFT", f, "TOPLEFT", PAD + 60, -8) end
     f.tabRow:SetSize(LIST_W, 26)
-    f.count:SetPoint("LEFT", f.tabRow, "RIGHT", 10, 0)
     f.tabs = {}
     for i, t in ipairs({ { "chats", "Chats" }, { "friends", "Friends" }, { "guild", "Guild" } }) do
         local b = CreateFrame("Button", nil, f.tabRow)
@@ -2102,7 +2100,7 @@ local function Build()
     if sb.SetTextInsets then sb:SetTextInsets(24, 22, 0, 0) end
     local sbBox = ns.RoundBox(sb, 6)   -- (a field: dark, its thin edge)
     sbBox:Edge(C.fieldEdge[1], C.fieldEdge[2], C.fieldEdge[3], 1)
-    f.panels[#f.panels + 1] = { sbBox, 1, C.field }
+    f.panels[#f.panels + 1] = { sbBox, C.field }
     sb.icon = ns.Icon(sb, "search", 13, C.muted)
     sb.icon:SetPoint("LEFT", sb, "LEFT", 7, 0)
     sb.hint = sb:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
@@ -2145,7 +2143,7 @@ local function Build()
     -- its own box under the rows: the chats stay readable with the window see-through (Settings > Chat)
     local listBox = ns.RoundBox(left, 8, "BACKGROUND", -8)
     listBox:Fill(C.win[1], C.win[2], C.win[3], 1)
-    f.panels[#f.panels + 1] = { listBox, 1, C.win }
+    f.panels[#f.panels + 1] = { listBox, C.win }
     left:EnableMouseWheel(true)
     left:SetScript("OnMouseWheel", function(_, d) W.top = math.max(0, W.top - d * 2); PaintList(W.Entries()) end)
     local line = Tex(f, "BORDER", C.line[1], C.line[2], C.line[3], 1)   -- (the list and the talk apart)
@@ -2168,48 +2166,25 @@ local function Build()
     f.head:SetJustifyH("LEFT"); f.head:SetWordWrap(false)
     f.sub = f:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     f.sub:SetPoint("TOPLEFT", f.head, "BOTTOMLEFT", 0, -4)
-    f.sub:SetPoint("RIGHT", f, "RIGHT", -(PAD + 164), 0)
+    f.sub:SetPoint("RIGHT", f, "RIGHT", -(PAD + 146), 0)
     f.sub:SetJustifyH("LEFT"); f.sub:SetWordWrap(false)
-    f.invite = K.Button(f, "|cff40ff40Invite|r", 56, 20, function() if W.sel then Invite(W.sel) end end)
-    f.card = K.Button(f, "Card", 50, 20, function()
-        local rec, key = W.Record(W.sel)
-        if rec and ns.ShowPlayerCard then ns.ShowPlayerCard(key) end
-    end)
-    f.good = K.Button(f, "Good", 66, 20, function()
-        if not (W.sel and ns.SetGood) then return end
-        local rec = W.Record(W.sel)
-        ns.SetGood(W.Show(W.sel), not (rec and rec.good))
-        W.Paint()
-    end)
-    f.good:SetPoint("TOPRIGHT", f, "TOPRIGHT", -PAD, -44)
-    f.card:SetPoint("RIGHT", f.good, "LEFT", -4, 0)
-    f.invite:SetPoint("RIGHT", f.card, "LEFT", -4, 0)
+    -- on the right of it: Invite and More (their menu) – your guild's and group's chat: Copy
+    f.more = K.Button(f, "More", 58, 24, function(self) W.MoreMenu(self) end)
+    f.more:SetPoint("TOPRIGHT", f, "TOPRIGHT", -PAD, -47)
+    f.invite = K.Button(f, "Invite", 64, 24, function() if W.sel then Invite(W.sel) end end)
+    f.invite:SetPoint("RIGHT", f.more, "LEFT", -6, 0)
     f.head:SetPoint("RIGHT", f.invite, "LEFT", -8, 0)
-    f.buttons = { f.invite, f.card, f.good }
-    -- under them: Favourite (on top of your chats) and Copy (the whole talk)
-    local copyB = K.Button(f, "Copy", 56, 20, function()
-        W.Copy(table.concat(f.copy or {}, "\n"), "The whole talk – mark what you want with the mouse (or all of it: Ctrl+A), Ctrl+C copies it")
-    end)
-    copyB:SetPoint("TOPRIGHT", f, "TOPRIGHT", -PAD, -68)
+    local copyB = K.Button(f, "Copy", 58, 24, function() W.CopyTalk() end)
+    copyB:SetPoint("TOPRIGHT", f, "TOPRIGHT", -PAD, -47)
     copyB:HookScript("OnEnter", function(self) ns.Kit.Tip(self, "Copy the chat", "Puts it all in a box, selected. Then press Ctrl+C", "To copy one line, click its time") end)
     copyB:HookScript("OnLeave", GameTooltip_Hide)
     f.copyB = copyB
-    local favB = K.Button(f, "Favourite", 96, 20, function()
-        if W.sel and not W.IsRoom(W.sel) then W.SetFav(W.sel, not W.IsFav(W.sel)); W.Paint() end
-    end)
-    favB:SetPoint("RIGHT", copyB, "LEFT", -4, 0)
-    favB:HookScript("OnEnter", function(self)
-        local on = W.sel and W.IsFav(W.sel)
-        ns.Kit.Tip(self, on and "Favourite (click to remove)" or "Favourite", "Keeps the chat at the top with a star by the name, however old it gets")
-    end)
-    favB:HookScript("OnLeave", GameTooltip_Hide)
-    f.favB = favB
     local well = CreateFrame("Frame", nil, f)   -- (the talk on a card of its own)
     well:SetPoint("TOPLEFT", f, "TOPLEFT", RX, -88)
     well:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -PAD, BOTTOM + 40)
     local wellBox = ns.RoundBox(well, 8)
     wellBox:Edge(C.line[1], C.line[2], C.line[3], 1)
-    f.panels[#f.panels + 1] = { wellBox, 1, C.card }
+    f.panels[#f.panels + 1] = { wellBox, C.card }
     f.well = well
     local msg = CreateFrame("ScrollingMessageFrame", nil, f)
     msg:SetFrameLevel((well:GetFrameLevel() or 1) + 1)   -- (over its card)
@@ -2248,11 +2223,11 @@ local function Build()
     -- the line to write in: a field, its edge lit while you write; the smile (emoji) and Send in it
     local bar = CreateFrame("Frame", nil, f)
     bar:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", RX, BOTTOM)
-    bar:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -PAD - 14, BOTTOM)
+    bar:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -PAD, BOTTOM)
     bar:SetHeight(32)
     local barBox = ns.RoundBox(bar, 6)
     barBox:Edge(C.fieldEdge[1], C.fieldEdge[2], C.fieldEdge[3], 1)
-    f.panels[#f.panels + 1] = { barBox, 1, C.field }
+    f.panels[#f.panels + 1] = { barBox, C.field }
     bar.box = barBox
     bar.edges = barBox.edge   -- (the line round it)
     local glow = ns.RoundBox(bar, 6, "BACKGROUND", 1)   -- (while you write: the talk's colour through the field)
@@ -2328,8 +2303,8 @@ local function Build()
     f.input = input
     -- its lower right corner: drag it – any size (kept)
     local grip = CreateFrame("Button", nil, f)
-    grip:SetSize(16, 16)
-    grip:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -5, 5)
+    grip:SetSize(14, 14)   -- (in the corner, clear of the line to write in)
+    grip:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -1, 1)
     for _, d in ipairs({ { 0, 0 }, { 4, 0 }, { 8, 0 }, { 0, 4 }, { 4, 4 }, { 0, 8 } }) do   -- (six dots in the corner; lit under the mouse)
         for _, l in ipairs({ { "ARTWORK", C.dim }, { "HIGHLIGHT", C.text } }) do
             local t = grip:CreateTexture(nil, l[1])
@@ -3227,7 +3202,7 @@ function ns.BuildWhispersSettings()
     local fontB = Drop("Font", "Chat lines and the reply line")
     fontB:SetScript("OnClick", function(self)
         ns.ToggleFontMenu(self, { get = function() return W.FontKey() or "bars" end, set = W.SetFont,
-            follow = "The game's chat font", followEntry = { key = "chat", file = (ChatFontOf()), plus = 0 }, sample = "hey :)" })
+            follow = "WatchX's own", followEntry = { key = "chat", file = ns.FONTS.regular, plus = 0 }, sample = "hey :)" })
     end)
     W.fontRow = function() if ns.DropText then ns.DropText(fontB, W.FontName()) else K.SetText(fontB, W.FontName()) end end
     W.fontRow()

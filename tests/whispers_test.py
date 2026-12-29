@@ -142,8 +142,8 @@ check("Not in a group" in ev('row("Party / Raid").prev:GetText()') and ev('row("
 check(ev('ASKED_ROSTER') is not None and ev('ASKED_ROSTER') >= 1, "…your guild's list asked for, fresh")
 tabs = ev('(function() local t = {} for _, b in ipairs(WatchXWhispers.tabs) do if b:IsShown() then t[#t + 1] = bare(b.fs:GetText()) end end return table.concat(t, ",") end)()')
 check(tabs == "Chats,Friends  2,Guild  2", "the tabs: Chats, Friends (2 online), Guild (2 others online) (%s)" % tabs)
-check(ev('WatchXWhispers.rows[1].k') == "#guild" and ev('WatchXWhispers.pinLine:IsShown()') and ev('WatchXWhispers.rows[1].tint:IsShown()'),
-      "your guild's chat fast on top: its own green tint, a line under it")
+check(ev('WatchXWhispers.rows[1].k') == "#guild" and ev('WatchXWhispers.pinLine:IsShown()'),
+      "your guild's chat fast on top, a line under it")
 check(ev('W.sel') == "Kari-Heal" and ev('(W.LastWriter())') == "Kari-Heal", "…on who wrote to you last (Kari – not Ola, whom you wrote to after)")
 ex('click("Kari Heal")')
 t = ev('talk()')
@@ -234,7 +234,7 @@ check(ev('W.sel') == "#guild" and "anyone for BRD?" in t and "|Hplayer:Bram-Ston
       "a click on your guild: its chat – each name a link (%s)" % t)
 check(ev('W.GuildLog().unread') == 0, "…read")
 check("Night Watch" in ev('WatchXWhispers.head:GetText()') and "12 online" in ev('WatchXWhispers.sub:GetText()'), "…its name, how many online")
-check(not ev('WatchXWhispers.invite:IsShown()'), "…no Invite / Card / Good for it")
+check(not ev('WatchXWhispers.invite:IsShown()'), "…no Invite for it")
 ex('enter("omw :)")')
 check(ev('SENT[#SENT][2]') == "GUILD" and ev('SENT[#SENT][1]') == "omw :)", "…Enter: to your guild")
 
@@ -264,8 +264,8 @@ check(ev('C("BN:Mona#1234") ~= nil and C("BN:Mona#1234").lines[1].m') == "duel? 
 ex('W.Open("BN:Mona#1234")')
 check("Mona" in ev('WatchXWhispers.head:GetText()') and "Tanaris" in ev('WatchXWhispers.sub:GetText()') and "Battle.net" in ev('WatchXWhispers.sub:GetText()'),
       "…their name and where up top (%s)" % ev('WatchXWhispers.sub:GetText()'))
-check(ev('WatchXWhispers.invite:IsShown()') and not ev('WatchXWhispers.card:IsShown()') and not ev('WatchXWhispers.good:IsShown()'),
-      "…in WoW: Invite (no Card / Good)")
+check(ev('WatchXWhispers.invite:IsShown()') and ev('WatchXWhispers.more:IsShown()') and not ev('WatchXWhispers.copyB:IsShown()'),
+      "…in WoW: Invite and More")
 ex('WatchXWhispers.invite:GetScript("OnClick")(WatchXWhispers.invite)')
 check(ev('BN_INVITED') == 501, "…Invite: through Battle.net, to the game account they're on")
 ex('BN_INVITED = nil; MENU = nil; NS.ShowMenu = function(a, t, items) MENU = items end; tab("chats"); click("Mona", "RightButton")')
@@ -317,8 +317,8 @@ ex('WatchXWhispers:SetSize(900, 700); WatchXWhispers.grip:GetScript("OnMouseUp")
 check(list(ev('NS.db.whispersSize').values()) == [900, 700], "dragged bigger: its size kept")
 check(ev('W.fit') == 13 and ev('#WatchXWhispers.rows') >= 13, "…more names fit on the left (%s)" % ev('W.fit'))
 # the tabs up on the title's row, beside "Chat" (a row more for the list); how many new after them
-check(ev('select(2, WatchXWhispers.tabRow:GetPoint(1)) == WatchXWhispers.plateText') and ev('select(2, WatchXWhispers.count:GetPoint(1)) == WatchXWhispers.tabRow'),
-      "the tabs up beside the title, the new count after them")
+check(ev('select(2, WatchXWhispers.tabRow:GetPoint(1)) == WatchXWhispers.plateText'),
+      "the tabs up beside the title")
 check('"Chat: snappier, the tabs up top"' in ui_source() and "quick to open with tabs up top" in open(os.path.join(ROOT, "README.md"), encoding="utf-8").read(),
       "snappier, the tabs up top: in What's new and the README")
 ex('W.Maximize()')
@@ -327,8 +327,10 @@ check(ev('WatchXWhispers.max') is True and ev('WatchXWhispers:GetWidth()') > 150
 ex('WatchXWhispers.maxB:GetScript("OnClick")(WatchXWhispers.maxB)')
 check(not ev('WatchXWhispers.max') and ev('WatchXWhispers:GetWidth()') == 900 and ev('WatchXWhispers:GetHeight()') == 700, "…again: back to its size")
 check(ev('WatchXWhispers.alpha') == 1, "solid to begin with")
+ex('NS.db.whispersAlpha = 0.96; W.ApplyAlpha()')
+check(ev('WatchXWhispers.alpha') == 0.96, "96 %: the background as see-through")
 ex('NS.db.whispersAlpha = 0.6; W.ApplyAlpha()')
-check(ev('WatchXWhispers.alpha') == 0.6, "60 %: the background as see-through")
+check(ev('WatchXWhispers.alpha') == 0.92, "60 % from before: no more than what can be read through")
 ex('NS.db.whispersAlpha = nil; W.ApplyAlpha()')
 
 # guild members who whisper you: marked Guild – one offline too
@@ -348,12 +350,13 @@ order = [o.rstrip("*") for o in order]
 check(order[0] == "Night Watch" and order[1] == "Party / Raid" and order[2] == "Bram Stone" and order[3] == "Old Timer", "newest first, under your guild's and group's chat (%s)" % order)
 ex('W.SetFav("Ola-Nord", true); W.Paint()')
 order = ev('rows()').split(",")
-check(order[2].endswith("Ola Nord") and "RaidTargetingIcon_1" in ev('row("Ola Nord").name:GetText()'), "a favourite: on top of your chats, a star by the name (%s)" % order[:3])
+check(order[2].endswith("Ola Nord") and "RaidTargetingIcon_1" in ev('row("Ola Nord").mark:GetText()') and "|T" not in ev('row("Ola Nord").name:GetText()'), "a favourite: on top of your chats, a star at the end of the lower line, the names all start alike (%s)" % order[:3])
 ex('click("Ola Nord")')
-check(ev('WatchXWhispers.favB:IsShown()') and "RaidTargetingIcon_1" in ev('WatchXWhispers.favB:GetText()') and "Favourite" in ev('WatchXWhispers.favB:GetText()'),
-      "…the Favourite button up top: a star on it, gold (%s)" % ev('WatchXWhispers.favB:GetText()'))
-check("Copy" in ev('WatchXWhispers.copyB:GetText()'), "…and Copy by it – words, not a picture")
-ex('WatchXWhispers.favB:GetScript("OnClick")(WatchXWhispers.favB)')
+check("RaidTargetingIcon_1" in ev('WatchXWhispers.head:GetText()'), "…a star by the name up top")
+ex('MENU = nil; NS.ShowMenu = function(a, t, items) MENU = items end; WatchXWhispers.more:GetScript("OnClick")(WatchXWhispers.more)')
+more = list(ev('(function() local t = {} for i, it in ipairs(MENU) do t[i] = tostring(it[1]) end return t end)()').values())
+check(more[0] == "Take off favourites" and "Put on your Good list" in more and "Copy the chat" in more, "…More: favourite, Good, copy (%s)" % more)
+ex('MENU[1][2]()')
 check(not ev('W.IsFav("Ola-Nord")') and not ev('rows()').split(",")[2].endswith("Ola Nord"), "…click it: no longer a favourite, back in its place")
 ex('MENU = nil; NS.ShowMenu = function(a, t, items) MENU = items end; click("Ola Nord", "RightButton")')
 def menu_has(word): return ev('(function() for _, it in ipairs(MENU or {}) do if tostring(it[1]):find("%s") then return true end end return false end)()' % word) is True
@@ -621,23 +624,15 @@ TIPG = ev('(function() local t = {} local o = GameTooltip.AddLine; GameTooltip.A
 check("1 new in your party's chat" in TIPG, "…point at the icon: your party's new ones too (%s)" % TIPG.replace("\n", " / "))
 ex('W.Paint()')
 r = ev('rows()').split(",")
-check(r[0] == "Night Watch" and r[1] == "Party*" and ev('WatchXWhispers.rows[2].tint:IsShown()'), "on top under your guild's chat, its own tint (%s)" % r[:3])
-# your group's picture, as your guild has its tabard; both a stripe in their colour down the left – never a whisper
-ex('methods.SetColorTexture = function(self, r, g, b, a) self.__ct = { r, g, b, a } end; W.Paint()')
-def ct(x): return [round(v, 2) for v in ev('(function() local c = %s.__ct return { c[1], c[2], c[3], c[4] } end)()' % x).values()]
+check(r[0] == "Night Watch" and r[1] == "Party*" , "on top under your guild's chat (%s)" % r[:3])
+# your group's picture, as your guild has its tabard
 check(ev('WatchXWhispers.rows[2].av.icon:GetTexture()') == "Interface\\Icons\\INV_Misc_GroupNeedMore" and ev('WatchXWhispers.rows[2].av.icon:IsShown()')
       and ev('WatchXWhispers.rows[2].av.letter:GetText()') == "", "…a party's picture (as your guild has its tabard) – not a letter")
-check(ev('WatchXWhispers.rows[2].stripe:IsShown()') and ct('WatchXWhispers.rows[2].stripe') == [0.45, 0.5, 1, 0.95] and ct('WatchXWhispers.rows[2].tint') == [0.45, 0.5, 1, 0.13],
-      "…a party's blue down its left, the row tinted it (%s)" % ct('WatchXWhispers.rows[2].stripe'))
-check(ev('WatchXWhispers.rows[1].stripe:IsShown()') and ct('WatchXWhispers.rows[1].stripe') == [0.25, 0.9, 0.3, 0.95], "…your guild's green down its left")
-check(ev('(function() local n = 0 for _, r in ipairs(WatchXWhispers.rows) do if r:IsShown() and r.kind == "talk" then n = n + 1; if r.stripe:IsShown() or r.tint:IsShown() then return -1 end end end return n end)()') > 0,
-      "…a whisper's row: none – the two stand out from them")
-ex('methods.SetColorTexture = nil')
 ex('click("Party")')
 t = ev('talk()')
 check(ev('W.sel') == "#group" and "pull in 5" in t and "Emoji" in t and "|r]: rdy" in t and "4 in it" in ev('WatchXWhispers.sub:GetText()'),
       "a click: its chat, how many in the group (%s)" % ev('WatchXWhispers.sub:GetText()'))
-check(not ev('WatchXWhispers.invite:IsShown()') and not ev('WatchXWhispers.favB:IsShown()'), "…no Invite / Card / Good, no star")
+check(not ev('WatchXWhispers.invite:IsShown()') and not ev('WatchXWhispers.more:IsShown()') and ev('WatchXWhispers.copyB:IsShown()'), "…no Invite, no More: Copy")
 ex('enter("omw")')
 check(ev('SENT[#SENT][2]') == "PARTY" and ev('SENT[#SENT][1]') == "omw", "…Enter: to your party")
 ex('INRAID = true; NOW = NOW + 5; fire("CHAT_MSG_RAID_WARNING", "STACK", "Ane-Lys", "", "", "", "", 0, 0, "", 0, 202, ""); W.Paint()')
@@ -648,8 +643,8 @@ ex('enter("ok")')
 check(ev('SENT[#SENT][2]') == "RAID", "…Enter: to your raid")
 ex('INGROUP, INRAID = false, false; NOW = NOW + 7200; W.sel = nil; W.Paint()')
 check(ev('row("Party / Raid") ~= nil') and "Not in a group" in ev('row("Party / Raid").prev:GetText()'), "out of a group (an hour after its last line): still there, \"Not in a group\"")
-check(ev('row("Party / Raid").av.icon:GetTexture()') == "Interface\\Icons\\INV_Misc_GroupNeedMore" and ev('row("Party / Raid").av:GetAlpha()') < 0.6
-      and ev('row("Party / Raid").stripe:IsShown()'), "…the party's picture faded, its stripe still there")
+check(ev('row("Party / Raid").av.icon:GetTexture()') == "Interface\\Icons\\INV_Misc_GroupNeedMore" and ev('row("Party / Raid").av:GetAlpha()') < 0.6,
+      "…the party's picture faded")
 ex('NS.db.whispersGroup = false; INGROUP = true; fire("CHAT_MSG_PARTY", "x", "Ane-Lys", "", "", "", "", 0, 0, "", 0, 203, "")')
 check(ev('#W.GroupLog().lines') == 3 and ev('W.GroupTab()') is False, "switched off: not kept, not there")
 ex('NS.db.whispersGroup = nil; INGROUP = false; NOW = NOW - 7200 - 15')
@@ -660,7 +655,8 @@ check("Good" in (ev('(W.Mark("Kari-Heal"))') or ""), "Good by Kari's name")
 check("KOS" in (ev('(W.Mark("Sid-Vale"))') or ""), "KOS by Sid's name")
 check(ev('(W.Mark("Ola-Nord"))') is None, "nothing by Ola's")
 ex('W.Open("Kari-Heal")')
-check("Good" in ev('WatchXWhispers.head:GetText()') and "Off Good" in ev('WatchXWhispers.good:GetText()'), "…by her name up top, the button: Off Good")
+ex('MENU = nil; WatchXWhispers.more:GetScript("OnClick")(WatchXWhispers.more)')
+check("Good" in ev('WatchXWhispers.head:GetText()') and menu_has("Take off your Good list") and menu_has("Player card"), "…by her name up top; More: take it off, her card")
 
 # the game's word: away, not online
 ex('fire("CHAT_MSG_AFK", "gone fishing", "Kari-Heal")')
@@ -819,9 +815,9 @@ ex('local kb = WatchXWhispersOptions.reply; kb:GetScript("OnClick")(kb, "RightBu
 check(ev('BINDS["R"]') == "REPLY" and ev('W.BoundKey(W.REPLYCMD)') is None and "none" in str(ev('WatchXWhispersOptions.reply:GetText()')), "…right-click: none – R the game's reply again")
 ex('WatchXWhispers:Hide()')
 ex('NS.db.whispersQuick = nil')
-# the talk's font and size: the game's chat font to begin with – pick one, and a size
+# the talk's font and size: the window's own font to begin with – pick one, and a size
 ex('methods.SetFont = function(self, file, size, flags) self.__font = { file, size, flags } return true end; W.ApplyFont()')
-check(ev('WatchXWhispers.msg.__font[1]') == "Fonts\\FRIZQT__.TTF" and ev('W.FontName()') == "The game's chat font", "the talk's words: the game's chat font to begin with")
+check(ev('WatchXWhispers.msg.__font[1] == NS.FONTS.regular') and ev('W.FontName()') == "WatchX's own", "the talk's words: the window's own font to begin with")
 ex('WatchXWhispersOptions.font:GetScript("OnClick")(WatchXWhispersOptions.font)')
 check(ev('WatchXFontMenu ~= nil and WatchXFontMenu:IsShown()'), "Settings > Chat: Font – the list, each written in itself")
 ex('WatchXFontMenu:Hide(); W.SetFont("morpheus"); W.SetFontSize(18)')
@@ -829,7 +825,7 @@ check(ev('WatchXWhispers.msg.__font[1]') == "Fonts\\MORPHEUS.TTF" and ev('WatchX
       "…one picked, 18: the talk and your line in it")
 check(ev('NS.db.whispersFont') == "morpheus" and ev('NS.db.whispersFontSize') == 18 and "Morpheus" in str(ev('WatchXWhispersOptions.font:GetText()')), "…kept, the button says it")
 ex('W.SetFont("bars"); W.SetFontSize(0)')
-check(ev('NS.db.whispersFont') is None and ev('NS.db.whispersFontSize') is None and ev('WatchXWhispers.msg.__font[1]') == "Fonts\\FRIZQT__.TTF", "…the first line: the game's chat font again")
+check(ev('NS.db.whispersFont') is None and ev('NS.db.whispersFontSize') is None and ev('WatchXWhispers.msg.__font[1] == NS.FONTS.regular'), "…the first line: the window's own again")
 check(":0:0|t" in ev('W.Pretty(":)")'), "an emoji as tall as the words round it (any size)")
 ex('methods.SetFont = nil')
 ex('WatchXWhispers:Hide(); WatchXWhispers.gear:GetScript("OnClick")(WatchXWhispers.gear)')
