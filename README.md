@@ -177,6 +177,8 @@ Type `/wx` to open it.
   copper in and out (`/wx journal`, `/wx gold`). Each battleground too, won, lost or left, with the Honor, Rank Points
   and marks it gave and your kills and deaths (`/wx games`). Each run and game keeps who was in it, your group in a
   dungeon and both teams in a battleground, and each trade keeps who it was with and what changed hands.
+- **Farm bar**. What you've looted, how much that is an hour, your dungeons this hour and the time, on one line. By
+  itself in dungeons, anywhere else with `/wx farm`.
 - **Legacy guide**. All 65 Legacy Challenges, which you have, and the easiest ones to get next, on the character you're on
   and on any of your characters (`/wx legacy`).
 

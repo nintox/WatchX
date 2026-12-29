@@ -18,7 +18,7 @@ local BIG = 300   -- a table this big is something gathered, never a setting: it
 -- account data besides Start over's list (ns.KEEP_KEYS) and the alert profiles' own (ns.PROFILE_KEYS)
 local EXTRA = { "wanted", "exitAt", "exitWhy", "chatlogOn", "sellEvents", "sellBook", "sellLog", "sellBlock",
     "sellRuneAt", "charLayout", "charProfile", "procLong", "procIds", "flowWas", "plateFarWas", "blizzSwingWas",
-    "instantOK", "rankKeep", "rankKnown", "mapBtnAt", "spyCards", "sendMethod", "winTipSeen", "liminalDest", "levelPick", "locked",
+    "instantOK", "rankKeep", "rankKnown", "farm", "mapBtnAt", "spyCards", "sendMethod", "winTipSeen", "liminalDest", "levelPick", "locked",
     "rebuffSpots", "rebuffGroupPts", "rebuffPick", "rebuffPickID", "rebuffPoint", "rebuffScale", "rebuffGap",
     "rebuffVertical", "settingsPoint", "liminalPoint", "planWinPoint", "panelPoint", "sellBookPoint", "winPos",
     "setups", "setupChar", "gameCvars", "gameSync", "gearChars",

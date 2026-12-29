@@ -79,6 +79,7 @@ MobRange.lua
 ActionRange.lua
 BagSets.lua
 Journal.lua
+FarmBar.lua
 Legacy.lua
 Whispers.lua
 AutoAccept.lua

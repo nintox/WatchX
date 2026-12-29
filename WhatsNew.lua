@@ -12,6 +12,8 @@ local NEWS = {   -- newest first
     { v = "2.52.39", items = {
         { "Legacy guide", "All 65 Legacy Challenges on one page: which you have, what's left, and the easiest to get next in two lists: on the character you're on, from its level, professions and PvP rank, and on any of your characters, like the dungeons you're missing or another class. It also says how far you are from the next reward. Open it with /wx legacy or in Settings > Legacy guide.",
           "Interface\\Icons\\INV_Misc_Book_08", function() ns.OpenWindow("legacy") end },
+        { "Farm bar", "One line on screen while you farm: what you've looted with the items' vendor price, how much that is an hour, how many of your 5 dungeons this hour you've used with a clock to the next one, and the time. It comes by itself in dungeons and stays 15 minutes after. Anywhere else, type /wx farm to start and stop it. Switch it off in Settings > Journal.",
+          "Interface\\Icons\\INV_Misc_Coin_01", function() ns.OpenWindow("journal") end },
         { "Attacks waiting for your swing", "When Heroic Strike, Cleave, Maul or Raptor Strike waits for your next swing, the swing timer takes its name and a colour of its own until it goes off or you take it back. It works for swings in the cast bar too. Pick the colours or switch it off in Settings > Swing & wand timer.",
           "Interface\\Icons\\Ability_Rogue_Ambush", function() ns.OpenWindow("swing") end },
         { "Spell ranks and your second spec", "Changing talent spec no longer makes WatchX ask about the lower ranks on that spec's bars. It asks when you learn a new rank, and once after you log in.",

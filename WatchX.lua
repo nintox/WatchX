@@ -7099,6 +7099,8 @@ local function OnSlash(input)
         if ns.Journal then ns.Journal.Toggle("runs") end
     elseif cmd == "gold" or cmd == "ledger" then
         if ns.Journal then ns.Journal.Toggle("gold") end
+    elseif cmd == "farm" then   -- what you loot, on screen: start or stop (FarmBar.lua)
+        if ns.Farm then ns.Safe("farm bar", ns.Farm.Command) end
     elseif cmd == "trades" then
         if ns.Journal then ns.Journal.Toggle("trades") end
     elseif cmd == "games" or cmd == "bgs" then

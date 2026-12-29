@@ -335,28 +335,34 @@ local function Pat(fmt)
     p = p:gsub("%%%%%d%%%$s", "(.+)"):gsub("%%%%s", "(.+)"):gsub("%%%%%d%%%$d", "(%%d+)"):gsub("%%%%d", "(%%d+)")
     return "^" .. p
 end
-function J.Loot(msg)
-    local r = J.run
+-- the line's item: id, how many, its link, and whether it was pushed to you (bought, mailed, a quest's) – nil: not yours
+function J.LootItem(msg)
     msg = Plain(msg)
-    if not r or type(msg) ~= "string" then return end
+    if type(msg) ~= "string" then return nil end
     if not J.lootPats then
         J.lootPats = {}
         for _, n in ipairs({ "LOOT_ITEM_SELF_MULTIPLE", "LOOT_ITEM_PUSHED_SELF_MULTIPLE", "LOOT_ITEM_SELF", "LOOT_ITEM_PUSHED_SELF" }) do
             local p = Pat(_G[n])
-            if p then J.lootPats[#J.lootPats + 1] = p end
+            if p then J.lootPats[#J.lootPats + 1] = { p, n:find("PUSHED", 1, true) ~= nil } end
         end
     end
     for _, p in ipairs(J.lootPats) do
-        local link, n = msg:match(p)
+        local link, n = msg:match(p[1])
         if link then
             local id = tonumber(link:match("item:(%d+)"))
-            if not id then return end
-            r.items[#r.items + 1] = { id = id, n = tonumber(n) or 1, name = link:match("%[(.-)%]"), q = J.Quality(id), v = J.SellPrice(id) }
-            r.seen = Now()
-            J.Changed()
-            return
+            if not id then return nil end
+            return id, tonumber(n) or 1, link, p[2]
         end
     end
+end
+function J.Loot(msg)
+    local r = J.run
+    if not r then return end
+    local id, n, link = J.LootItem(msg)
+    if not id then return end
+    r.items[#r.items + 1] = { id = id, n = n, name = link:match("%[(.-)%]"), q = J.Quality(id), v = J.SellPrice(id) }
+    r.seen = Now()
+    J.Changed()
 end
 
 -- ---------------------------------------------------------------- gold: what each change of it was
@@ -423,6 +429,7 @@ function J.Money()
     local k, x = J.Kind(d)
     if k == "loot" and J.run and Opt("journalRuns", true) then J.run.g = (J.run.g or 0) + d; J.run.seen = Now() end
     if Opt("journalGold", true) then J.Book(k, d, x) end
+    if k == "loot" and ns.Farm then ns.Farm.Coins(d) end   -- (the farm bar)
     J.Changed()
 end
 
@@ -1300,6 +1307,7 @@ function ns.BuildJournalSettings()
         cb:SetScript("OnClick", function(self)
             db()[key] = self:GetChecked() and true or false
             if key == "journalRuns" then ns.Safe("journal", J.Check) end
+            if key == "farmBar" and ns.Farm then ns.Safe("farm bar", ns.Farm.Check) end
             J.Paint()
             if ns.PaintNav then ns.PaintNav() end
         end)
@@ -1312,6 +1320,7 @@ function ns.BuildJournalSettings()
         Switch("journalCount", "…dungeons this hour", "As you go in, a chat line with how many of your 5 an hour you've used"),
         Switch("journalSay", "…run summary", "As you leave, a chat line with the time, gold, what the loot is worth and XP"),
         Switch("journalGold", "Gold ledger", "Every change in your gold and what it was for, day by day. Open it with /wx gold"),
+        Switch("farmBar", "Farm bar", "What you loot and that an hour, on screen by itself in dungeons. Anywhere else, /wx farm"),
     }
     local right, _, rowH, cy = ns.CtrlRow(page, L - 4, y + 2, "Open the journal", "Or type /wx journal", 90)
     local openB = K.Button(page, "Open", 90, 26, function() J.Show() end)

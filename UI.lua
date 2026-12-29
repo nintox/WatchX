@@ -7859,6 +7859,7 @@ function ns.StartMove(keepWindow)
     if ns.NearbyMove then ns.NearbyMove(true) end
     if ns.LevelMove then ns.LevelMove(true) end
     if ns.EatingMove then ns.EatingMove(true) end
+    if ns.FarmMove then ns.FarmMove(true) end
     if ns.RebuffMove then ns.RebuffMove(true) end
     if ns.CombatTextMove then ns.CombatTextMove(true) end
     if ns.SwingMove then ns.SwingMove(true) end
@@ -7915,6 +7916,7 @@ function ns.StopMove(why)
     if ns.NearbyMove then ns.NearbyMove(false) end
     if ns.LevelMove then ns.LevelMove(false) end
     if ns.EatingMove then ns.EatingMove(false) end
+    if ns.FarmMove then ns.FarmMove(false) end
     if ns.RebuffMove then ns.RebuffMove(false) end
     if ns.CombatTextMove then ns.CombatTextMove(false) end
     if ns.SwingMove then ns.SwingMove(false) end
@@ -9562,7 +9564,7 @@ end
 
 -- every WatchX element you can move: each lines up with the others on screen (and they with it)
 local SNAP_NAMES = { "WatchXMini", "WatchXNearby", "WatchXStealthToast", "WatchXAlertSpot", "WatchXLeveling", "WatchXXPBar",
-    "WatchXEating", "WatchXCombatText", "WatchXSwing", "WatchXCastBar", "WatchXCdPulse", "WatchXRange", "WatchXShield", "WatchXLowHP", "WatchXPorts",
+    "WatchXEating", "WatchXFarm", "WatchXCombatText", "WatchXSwing", "WatchXCastBar", "WatchXCdPulse", "WatchXRange", "WatchXShield", "WatchXLowHP", "WatchXPorts",
     "WatchXKillingBlow", "WatchXPotionAlert", "WatchXProc", "WatchXProc2", "WatchXProc3", "WatchXRebuff", "WatchXDispels", "WatchXPlanBar", "WatchXResources", "WatchXSeals", "WatchXSell",
     "WatchXFlowIn", "WatchXFlowOut", "WatchXFlowNote", "WatchXDruidMana", "WatchXEnemyCds", "WatchXGearBar", "WatchXGearTrinkets", "WatchXGearAll", "WatchXGearSetBar", "WatchXGearRacials",
     "WatchXWhisperNote", "WatchXChatButton", "WatchXRezTimer", "WatchXQuestList", "WatchXQuestArrow",
@@ -9714,6 +9716,7 @@ do
             db().eatTimer, db().eatFedTimer, db().campTimer = false, false, false
             if ns.RefreshEating then ns.Safe("hide", ns.RefreshEating) end
         end },
+        WatchXFarm = { "Farm bar", "journal", Off("farmBar", function() if ns.Farm then ns.Farm.Stop(true) end end) },
         WatchXCombatText = { "+Combat / -Combat", "flow", Off("combatText") },
         WatchXRange = { "Range", "range", Off("plateRange", function() if ns.StartRange then ns.StartRange() end end) },
         WatchXShield = { "Shield", "shield", Off("shieldBar", function() if ns.UpdateShield then ns.UpdateShield() end end) },
