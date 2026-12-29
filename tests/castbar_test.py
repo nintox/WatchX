@@ -220,8 +220,8 @@ check(ev('NS.db.wandTimer') is False, "…as it was (off before: off still)")
 ex('NS.db.wandTimer = nil; NS.db.castWand = nil')
 # melee swings (Settings > Cast bar: Swings): the main hand's next swing in its own colour, the swing timer's own bar
 # off meanwhile; a spell goes first; off: out at once, that bar back as it was
-NAME = 'str(select(2, NS.CastBarFrame()).name:GetText())'
-TIME = 'str(select(2, NS.CastBarFrame()).time:GetText())'
+NAME = '(select(2, NS.CastBarFrame()).name:GetText())'
+TIME = '(select(2, NS.CastBarFrame()).time:GetText())'
 ex(r'''
 UnitAttackSpeed = function(u) return 2.6, nil end
 local box = NS.CastBarFrame(); if box.fade then box.fade:Stop() end; box:Hide(); NS.CastFinish("done"); box:Hide()

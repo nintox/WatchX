@@ -46,10 +46,10 @@ check(ev('NS.MapReveal.Draw(PIN)') == 3, "nothing explored: every part drawn (3 
 T = 'PIN.wxReveal'
 check(ev(T + '[1]:GetTexture()') == 11 and ev(T + '[1]:GetWidth()') == 256 and ev(T + '[1]:GetHeight()') == 100,
       "…the first tile: its file, 256 wide, 100 tall")
-check(ev('select(4, %s[1]:GetPoint())' % T) == 10 and ev('select(5, %s[1]:GetPoint())' % T) == -20, "…where the game puts it (10, -20)")
+check(ev('(select(4, %s[1]:GetPoint()))' % T) == 10 and ev('(select(5, %s[1]:GetPoint()))' % T) == -20, "…where the game puts it (10, -20)")
 check(ev('%s[1].__tc[4]' % T) == 100 / 128, "…its height of a 128 file")
 check(ev(T + '[2]:GetTexture()') == 12 and ev(T + '[2]:GetWidth()') == 44 and ev('%s[2].__tc[2]' % T) == 44 / 64
-      and ev('select(4, %s[2]:GetPoint())' % T) == 266, "…the second: 44 wide, of a 64 file, 256 to the right")
+      and ev('(select(4, %s[2]:GetPoint()))' % T) == 266, "…the second: 44 wide, of a 64 file, 256 to the right")
 check(abs(ev('(select(1, %s[1]:GetVertexColor()))' % T) - 0.72) < 0.01, "…a little darker (as it starts)")
 ex('EXPLORED = { { 500, 400 } }')
 check(ev('NS.MapReveal.Draw(PIN)') == 2 and not ev(T + '[3]:IsShown()'), "one part explored: the game draws that one, WatchX the rest")
