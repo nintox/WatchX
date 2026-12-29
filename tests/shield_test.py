@@ -135,7 +135,14 @@ check(ev('not WatchXShield.gaps[1]:IsShown()'), "segments off: smooth")
 ex('NS.db.shieldVertical = nil; NS.db.shieldFrame = nil; NS.db.shieldAlpha = nil; NS.db.shieldOwnColor = nil; NS.ShieldLook(); WatchXSettings:Hide(); WatchXShieldOptions:Hide(); tick(0.3, 0.1)')
 check(ev('not WatchXShield:IsShown()'), "page closed, no shield: gone")
 # the curved shape: 20 blocks on a curve, each filled for its part of the amount, a thin line for its time
-ex('NS.db.shieldShape = "arc"; NS.db.shieldWards = false; NS.OpenWindow("shield"); NS.ShieldPreview(true)')
+# (the stand-in game's bars: here they remember what they're given, as the game's do)
+ex('''
+function methods:SetMinMaxValues(a, b) self.__mm = { a, b } end
+function methods:GetMinMaxValues() local m = self.__mm or { 0, 100 } return m[1], m[2] end
+function methods:SetValue(v) self.__val = v end
+function methods:GetValue() return self.__val or 0 end
+''')
+ex('NS.db.shieldShape = "arc"; NS.db.shieldWards = false; NS.ShieldLook(); NS.OpenWindow("shield"); NS.ShieldPreview(true)')
 check(ev('WatchXShield.arc:IsShown() and #WatchXShield.arc.blocks') == 20, "Shape: Curved blocks – 20 of them")
 check(ev('WatchXShield:GetHeight() > WatchXShield:GetWidth()') and not ev('WatchXShield.name:IsShown()') and not ev('WatchXShield.bg:IsShown()'), "…upright, no names, no back")
 def bx(i): return ev('(select(4, WatchXShield.arc.blocks[%d]:GetPoint(1)))' % i)
