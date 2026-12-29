@@ -16,7 +16,8 @@ local NEWS = {   -- newest first
           "Interface\\Icons\\Spell_Holy_PowerWordShield", function() if ns.OpenShieldSettings then ns.OpenShieldSettings() end end },
         { "Seals", "For paladins: the seal you have on as an icon of its own, with its name and the seconds left, in a fight too. With no seal on in a fight you see a grey icon that says No seal. Move it with Unlock bars. In Settings > Seals you can show it only in a fight, or switch off the seconds, the name or the warning.",
           "Interface\\Icons\\Ability_ThunderBolt", function() ns.OpenWindow(select(2, UnitClass("player")) == "PALADIN" and "seals" or "main") end },
-        { "Fixes", "Herbs and ores near you no longer marks what you can't use, like herbs without Herbalism, a node your skill is too low for or a locked chest." },
+        { "Fixes", "Herbs and ores near you no longer marks what you can't use, like herbs without Herbalism, a node your skill is too low for or a locked chest. "
+            .. "The whole map: the parts you haven't explored can be set darker again after you've picked Like the rest." },
     } },
     { v = "2.52.37", items = {
         { "The whole map", "The world map shows the parts of each zone you haven't explored yet too, drawn from the game's own map data. They're a little darker, so you can still see where you haven't been, or pick Like the rest in Settings > WatchX.",

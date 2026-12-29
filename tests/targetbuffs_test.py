@@ -136,7 +136,7 @@ check(ev('select(2, ON(P1):GetPoint()) == P1.UnitFrame.healthBar') and pt[1] == 
 ex('NS.db.topBuffsRow = 4; NS.TargetBuffs.Paint()')
 check(abs(ev('ON(P1).line') - (4 * 32 + 3 * 3 + 0.5)) < 0.01, "…4 in a row, if so")
 ex('NS.db.topBuffsRow = nil; NS.PlateLayout.Set("top", { p = "TOP", x = 0, y = 60, s = 32, g = "l", m = true })')
-check(ev('ON(P1).corner') == "BOTTOMRIGHT" and ev('ON(P1).grow') == "LU" and ev('ON(P1):GetPoint()') == "BOTTOMRIGHT", "…grown to the left: from its right")
+check(ev('ON(P1).corner') == "BOTTOMRIGHT" and ev('ON(P1).grow') == "LU" and ev('(ON(P1):GetPoint())') == "BOTTOMRIGHT", "…grown to the left: from its right")
 ex('P1.UnitFrame = nil')
 ex('NS.PlateLayout.Set("top", nil)')
 check(abs(ev('select(5, ON(P1):GetPoint()) * ON(P1):GetScale()')) < 0.01, "…back to normal: right over the plate's top again")

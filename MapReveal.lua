@@ -111,7 +111,9 @@ end
 function R.Hook()
     local W = WorldMapFrame
     if not (W and W.EnumeratePinsByTemplate) then return end
-    for pin in W:EnumeratePinsByTemplate("MapExplorationPinTemplate") do
+    local each, list, first = W:EnumeratePinsByTemplate("MapExplorationPinTemplate")
+    if type(each) ~= "function" then return end   -- (no pins to go through)
+    for pin in each, list, first do
         if type(pin) == "table" and pin.RefreshOverlays and not pin.wxRevealHooked then
             pin.wxRevealHooked = true
             hooksecurefunc(pin, "RefreshOverlays", function(self) ns.Safe("the whole map", R.Draw, self) end)
@@ -124,7 +126,7 @@ function R.Set(v)
     R.Hook()
 end
 function R.SetDim(v)
-    db().mapRevealDim = v and nil or false
+    if v then db().mapRevealDim = nil else db().mapRevealDim = false end
     R.Hook()
 end
 
