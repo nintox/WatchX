@@ -1,4 +1,5 @@
 # Every push: the Lua files must compile (Lua 5.1, like the game) and the Windows bridge must parse.
+# (The Mac bridge: bridge-mac.yml – only when it's changed, a Mac at GitHub can be a long wait.)
 name: Check
 
 on:
@@ -35,15 +36,6 @@ jobs:
           [void][System.Management.Automation.Language.Parser]::ParseFile("$PWD\bridge\watchx_bridge.ps1", [ref]$null, [ref]$errors)
           if ($errors) { $errors | ForEach-Object { Write-Host $_.ToString() }; exit 1 }
           Write-Host "watchx_bridge.ps1 parses fine"
-
-  bridge-mac:
-    runs-on: macos-latest
-    steps:
-      - uses: actions/checkout@v4
-      - run: |
-          bash -n bridge/watchx_bridge.sh
-          bash -n "bridge/Install (Mac).command"
-          bash tests/cloudsync_test.sh
 
   tests:
     runs-on: ubuntu-latest
