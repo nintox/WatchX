@@ -170,6 +170,27 @@ function W.Store()
 end
 function W.All() local me = W.Store() return me and me.talks end
 function W.GuildLog() local me = W.Store() return me and me.guild end
+-- the guild you're in now, by name (nil: none, or not known yet)
+function W.MyGuild()
+    local ok, g = pcall(function() return GetGuildInfo and (GetGuildInfo("player")) end)
+    g = ok and Plain(g)
+    return type(g) == "string" and g ~= "" and g or nil
+end
+-- your guild's lines to show: this guild's only. The game's chat windows can hold another character's guild's, and those
+-- came in too: a line with its guild on it – that one; one without – yours, or by one who's in this guild (its list known)
+function W.GuildLines()
+    local g = W.GuildLog()
+    local lines, mine, out = g and g.lines or {}, W.MyGuild(), {}
+    W.Roster()
+    local known = (W.rosterN or 0) > 0
+    for _, l in ipairs(lines) do
+        local show
+        if l.g and mine then show = l.g == mine
+        else show = l.me or not known or W.Guildmate(l.w) ~= nil end
+        if show then out[#out + 1] = l end
+    end
+    return out
+end
 function W.GroupLog() local me = W.Store() return me and me.group end
 function W.Favs() local me = W.Store() return me and me.fav or {} end
 -- the name as the game gives it ("Kari-Heal", or with the realm after) -> "Kari Heal"
@@ -435,7 +456,7 @@ function W.AddGuild(who, msg, guid)
     if not g then return nil end
     local mine = ns.IsMe and ns.IsMe(who) and true or nil
     local t = Now()
-    g.lines[#g.lines + 1] = { t = t, m = msg, w = who, me = mine }
+    g.lines[#g.lines + 1] = { t = t, m = msg, w = who, me = mine, g = W.MyGuild() }
     Cut(g.lines, nil, W.GUILD_LINES)
     g.last = t
     local cls = ClassOfGuid(guid)
@@ -668,7 +689,8 @@ function W.Member(k)
     return m and m.online and m or nil
 end
 
--- what's on the left: Chats – your guild's chat (fast on top), your favourites, then the talks (newest first); Guild –
+-- what's on the left: Chats – your guild's chat (fast on top), then under a heading each: New, Favourites, Recent and
+-- History (nothing said for W.OLD days: folded away, a click opens it), the newest first in each; Guild –
 -- its chat, then who's online; Friends – your friends, online first
 function W.FriendsTab() return Opt("whispersFriends", true) ~= false end
 -- the search over the list: a name – in your guild also a class, a zone, a rank, a note or a level
@@ -701,16 +723,28 @@ function W.Entries()
         return out
     end
     if not q and W.GroupTab() then out[#out + 1] = { kind = "group", k = W.GROUP, pin = true } end
-    local favs, rest = W.Favs(), {}
+    local favs, old = W.Favs(), Now() - W.OLD * 86400
+    local new, fav, recent, history = {}, {}, {}, {}
     for _, e in ipairs(W.List()) do
         local x = { kind = "talk", k = e.k, c = e.c, fav = favs[e.k] and true or nil }
         if W.Match(x, q) then
-            if x.fav then out[#out + 1] = x else rest[#rest + 1] = x end
+            -- (new: not read yet – or the one you're reading now, there till you write back or leave it)
+            local to = ((tonumber(e.c.unread) or 0) > 0 or (e.k == W.sel and W.newAt[e.k])) and new
+                or x.fav and fav or (tonumber(e.c.last) or 0) < old and history or recent
+            to[#to + 1] = x
         end
     end
-    for _, e in ipairs(rest) do out[#out + 1] = e end
+    local function Section(text, list, folds)
+        if #list == 0 then return end
+        if not q then out[#out + 1] = { kind = "head", text = text, n = #list, folds = folds } end
+        for _, x in ipairs(list) do
+            if q or not folds or W.histOpen or x.k == W.sel then out[#out + 1] = x end
+        end
+    end
+    Section("New", new); Section("Favourites", fav); Section("Recent", recent); Section("History", history, true)
     return out
 end
+W.OLD = 7   -- (days with nothing said: in History)
 
 -- ---------------------------------------------------------------- what's in the chat already
 -- What the game's chat windows hold when you open it – the lines kept from before you logged in too – your guild's
@@ -885,8 +919,7 @@ function W.BNLogo(tex)
 end
 local GEAR = "Interface\\AddOns\\WatchX\\Media\\Icons\\gear"
 local STAR_TEX = "Interface\\TargetingFrame\\UI-RaidTargetingIcon_1"
-local STAR_END = "|T" .. STAR_TEX .. ":12:12|t"
-local STAR = STAR_END .. " "
+local STAR = "|T" .. STAR_TEX .. ":12:12|t "
 local GAP = 8                           -- (between your guild's chat, fast on top, and the rest)
 W.READ_A = 0.92   -- (how see-through it may go, at most: more, and the world's names show through the words)
 W.ALPHAS = { { 1, "100%", "solid" }, { 0.96, "96%" }, { W.READ_A, "92%" } }
@@ -1184,7 +1217,7 @@ end
 function W.TalkSig(k)
     if not k then return nil end
     local lines
-    if k == W.GUILD then local g = W.GuildLog(); lines = g and g.lines
+    if k == W.GUILD then lines = W.GuildLines()
     elseif k == W.GROUP then local g = W.GroupLog(); lines = g and g.lines
     else local c = W.Find(k); lines = c and c.lines end
     lines = type(lines) == "table" and lines or {}
@@ -1347,13 +1380,14 @@ local function PaintTalk()
         if motd and not f.same then f.msg:AddMessage("|cff40ff40Message of the day:|r " .. Words(motd), 0.75, 0.75, 0.75) end
         local full = W.FullNames()
         local by = full and W.Levels() or nil
-        Lines(f, g.lines, function(l, stamp, run)
+        local lines = W.GuildLines()
+        Lines(f, lines, function(l, stamp, run)
             local m = not cls[l.w] and W.Guildmate(l.w)
             local hex = Hex(Color(cls[l.w] or (m and m.class)))
             local who = l.me and MeTag(by) or (full and W.Tag(l.w, hex, by)) or Who(l.w, hex .. (W.Show(l.w):match("^(%S+)") or "?") .. "|r")
             f.msg:AddMessage(stamp .. (who .. ": ") .. Words(l.m), col[1], col[2], col[3])
         end, function(l) return (l.me and MeTag(by, true) or (full and W.Tag(l.w, "", by, true)) or (W.Show(l.w):match("^(%S+)") or "?")) .. ": " end)
-        if #g.lines == 0 and not f.same then f.msg:AddMessage("|cff808080Nothing said in your guild yet – what's said shows here.|r", 1, 1, 1) end
+        if #lines == 0 and not f.same then f.msg:AddMessage("|cff808080Nothing said in your guild yet – what's said shows here.|r", 1, 1, 1) end
         Settle(f)
         return
     end
@@ -1402,23 +1436,75 @@ local function PaintTabs()
     end
 end
 
--- a row's place: under the one before – a gap under your guild's and group's chat, fast on top
-local function Place(row, i, pins)
-    local y = -(i - 1) * ROW_H - ((pins > 0 and i > pins) and GAP or 0)
+-- a row's (or a heading's) place: so far down the list
+local HEAD_H = 24
+local function Place(row, y)
+    if row.y == y then return end
+    row.y = y
     row:ClearAllPoints()
-    row:SetPoint("TOPLEFT", win.left, "TOPLEFT", 0, y)
-    row:SetPoint("TOPRIGHT", win.left, "TOPRIGHT", 0, y)
+    row:SetPoint("TOPLEFT", win.left, "TOPLEFT", 0, -y)
+    row:SetPoint("TOPRIGHT", win.left, "TOPRIGHT", 0, -y)
+end
+local function High(e) return e.kind == "head" and HEAD_H or ROW_H end
+local PaintList
+-- a heading over some of the chats: what they are, in words; History's folds (a click)
+local function MakeHead(f)
+    local h = CreateFrame("Button", nil, f.left)
+    h:SetHeight(HEAD_H)
+    h.fs = h:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    h.fs:SetPoint("BOTTOMLEFT", h, "BOTTOMLEFT", 10, 5)
+    h.act = h:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    h.act:SetPoint("BOTTOMRIGHT", h, "BOTTOMRIGHT", -8, 5)
+    ns.Modernize(h)
+    ns.Font(h.fs, "semibold", 12); h.fs.wxFont = true
+    h:SetScript("OnClick", function(self)
+        if not self.folds then return end
+        W.histOpen = not W.histOpen
+        PaintList(W.Entries())
+    end)
+    return h
 end
 -- the list on the left, again
-local function PaintList(entries)
+PaintList = function(entries)
     local f = win
     local fit = W.fit
     local pins = 0   -- (your guild's and group's chat: always there, on top – the rest scrolls under them)
     while entries[pins + 1] and entries[pins + 1].pin do pins = pins + 1 end
-    W.top = math.max(0, math.min(W.top, #entries - fit))
-    if f.pins ~= pins or f.placed ~= #f.rows then
-        for i, row in ipairs(f.rows) do Place(row, i, pins) end
-        f.pins, f.placed = pins, #f.rows
+    -- how far it scrolls: till the last one's in view (the headings are lower than the rows)
+    local high = (f:GetHeight() or H_DEF) + LIST_Y - BOTTOM
+    local space, most = high - pins * ROW_H - GAP, #entries - pins
+    while most > 0 and space >= High(entries[pins + most]) do
+        space = space - High(entries[pins + most])
+        most = most - 1
+    end
+    W.top = math.max(0, math.min(W.top, most))
+    -- which are in view, and where: your guild's and group's chat, a gap, then the rest from where it's scrolled to
+    local at, heads, y = {}, 0, 0
+    for i = 1, #entries do
+        local e = (i <= pins) and entries[i] or entries[W.top + i]
+        if i == pins + 1 and pins > 0 then y = y + GAP end
+        if not e or y + High(e) > high then break end
+        if e.kind == "head" then
+            heads = heads + 1
+            local h = f.heads[heads] or MakeHead(f)
+            f.heads[heads] = h
+            Place(h, y)
+            h.folds = e.folds
+            h.fs:SetText(e.text .. (e.folds and ("  " .. e.n) or ""))
+            local hc = e.text == "New" and ns.C.accent or ns.C.muted
+            h.fs:SetTextColor(hc[1], hc[2], hc[3])
+            h.act:SetText(e.folds and (W.histOpen and "Hide" or "Show") or "")
+            h:EnableMouse(e.folds and true or false)
+            h:Show()
+        elseif #at < fit then
+            at[#at + 1] = e
+            Place(f.rows[#at], y)
+        end
+        y = y + High(e)
+    end
+    for i = heads + 1, #f.heads do f.heads[i]:Hide() end
+    if f.pins ~= pins then
+        f.pins = pins
         f.pinLine:ClearAllPoints()
         f.pinLine:SetPoint("TOPLEFT", f.left, "TOPLEFT", 6, -pins * ROW_H - math.floor(GAP / 2))
         f.pinLine:SetPoint("TOPRIGHT", f.left, "TOPRIGHT", -6, -pins * ROW_H - math.floor(GAP / 2))
@@ -1426,22 +1512,22 @@ local function PaintList(entries)
     f.pinLine:SetShown(pins > 0)
     local now = Now()
     for i, row in ipairs(f.rows) do
-        local e
-        if i <= fit then e = (i <= pins) and entries[i] or entries[W.top + i] end
+        local e = at[i]
         row.k, row.kind = e and e.k or nil, e and e.kind or nil
         if not e then row:Hide()
         else
             local on = e.k == W.sel
             row.sel:SetShown(on); row.bar:SetShown(on)
             local room = e.kind == "guild" or e.kind == "group"
-            row.mark:SetText(""); row.when:SetText(""); row.prev:SetText(""); row.dot:Hide()
+            row.mark:SetText(""); row.when:SetText(""); row.prev:SetText("")
             row.prev:SetTextColor(ns.C.muted[1], ns.C.muted[2], ns.C.muted[3])
             local n = 0
             if e.kind == "guild" then
                 local g = W.GuildLog() or { lines = {} }
                 SetAvatar(row.av, "guild", GuildName())
                 row.name:SetText("|cff40ff40" .. GuildName() .. "|r")
-                local last = g.lines[#g.lines]
+                local lines = W.GuildLines()
+                local last = lines[#lines]
                 row.when:SetText(last and W.When(last.t, now) or "")
                 row.prev:SetText(last and W.Pretty((last.me and "You" or (W.Show(last.w):match("^(%S+)") or "?")) .. ": " .. tostring(last.m)) or "Your guild's chat")
                 n = tonumber(g.unread) or 0
@@ -1466,9 +1552,8 @@ local function PaintList(entries)
                 local last = c.lines[#c.lines]
                 row.prev:SetText(last and W.Pretty((last.me and "You: " or "") .. tostring(last.m)) or "–")
                 n = tonumber(c.unread) or 0
-                if W.Waits(c) then   -- (they wrote last: their line bright, yours stays grey; read, a gold dot till you answer)
+                if W.Waits(c) then   -- (they wrote last: their line bright, yours stays grey)
                     row.prev:SetTextColor(ns.C.text[1], ns.C.text[2], ns.C.text[3])
-                    row.dot:SetShown(n == 0)
                 end
             elseif e.kind == "member" then
                 local m = e.m
@@ -1506,9 +1591,8 @@ local function PaintList(entries)
                 row.badge.text:SetTextColor(tc[1], tc[2], tc[3], 1)
                 row.prev:SetTextColor(ns.C.text[1], ns.C.text[2], ns.C.text[3])
             end
-            -- the lower line: their words, then what they are to you (the star, KOS / Good / Guild), then how many new
-            if W.IsFav(e.k) then row.mark:SetText((row.mark:GetText() or "") .. " " .. STAR_END) end
-            local room4 = 8 + (n > 0 and (n > 9 and 26 or 18) + 6 or row.dot:IsShown() and 12 or 0)
+            -- the lower line: their words, then what they are to you (KOS / Good / Guild), then how many new
+            local room4 = 8 + (n > 0 and (n > 9 and 26 or 18) + 6 or 0)
             row.mark:ClearAllPoints()
             row.mark:SetPoint("RIGHT", row, "BOTTOMRIGHT", -room4, 13)
             local mw = (row.mark:GetText() or "") ~= "" and (row.mark:GetStringWidth() or 0) + 6 or 0
@@ -1537,8 +1621,8 @@ local function Layout()
     local h = f:GetHeight() or H_DEF
     local fit = math.max(1, math.floor((h + LIST_Y - BOTTOM - GAP) / ROW_H))
     for i = #f.rows + 1, fit do f.rows[i] = MakeRow(f, i) end
-    if fit ~= W.fit then
-        W.fit = fit
+    if fit ~= W.fit or h ~= W.fitH then
+        W.fit, W.fitH = fit, h
         if f:IsShown() then PaintList(W.Entries()) end
     end
 end
@@ -1581,6 +1665,7 @@ function W.Changed(lists)
     else W.soon = nil; W.Paint() end
 end
 
+local STATE_WORD = { wow = "|cff40ff40Online|r", bn = "On Battle.net, not in the game", afk = "|cffffd100Away|r", dnd = "|cffff8040Busy|r" }
 local function RowTip(self)
     if not self.k then return end
     local K = ns.Kit
@@ -1599,6 +1684,7 @@ local function RowTip(self)
         return
     end
     K.Tip(self, W.Show(self.k), W.Mark(self.k), self.kind == "talk" and W.Waits(W.Find(self.k)) and "They wrote last, waiting for your answer" or nil,
+        STATE_WORD[self.av.state or ""],
         self.kind == "talk" and "Click: the talk  ·  Right-click: forget it" or "A friend – click: write to them")
 end
 -- the emoji to pick: click one – its words in the line
@@ -1858,7 +1944,7 @@ MakeRow = function(f, i)
     local A = C.accent
     local row = CreateFrame("Button", nil, f.left)
     row:SetHeight(ROW_H)
-    Place(row, i, f.pins or 0)
+    Place(row, (i - 1) * ROW_H)
     row:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     row.sel = ns.RoundBox(row, 6, "BACKGROUND", 1)   -- (picked: the accent's tint, a short bar of it on the left)
     row.sel:Fill(A[1], A[2], A[3], 0.13)
@@ -1885,12 +1971,6 @@ MakeRow = function(f, i)
     row.badge.text = row.badge:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
     row.badge.text:SetPoint("CENTER", 0, 0)
     row.badge:Hide()
-    -- they wrote last and it's read, but not answered: a gold dot where the number goes
-    row.dot = CreateFrame("Frame", nil, row)
-    row.dot:SetSize(6, 6)
-    row.dot:SetPoint("RIGHT", row, "BOTTOMRIGHT", -8, 13)
-    ns.RoundBox(row.dot, 3, "ARTWORK"):Fill(A[1], A[2], A[3], 1)
-    row.dot:Hide()
     row.prev = row:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     row.prev:SetPoint("TOPLEFT", row.name, "BOTTOMLEFT", 0, -4)
     row.prev:SetWidth(LIST_W - 60)   -- (as wide as there's room for: PaintList)
@@ -2150,7 +2230,7 @@ local function Build()
     line:SetPoint("TOPLEFT", f, "TOPLEFT", PAD + LIST_W + 5, TABS_Y)
     line:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", PAD + LIST_W + 5, BOTTOM)
     line:SetWidth(1)
-    f.rows = {}
+    f.rows, f.heads = {}, {}
     f.pinLine = Tex(left, "ARTWORK", C.line[1], C.line[2], C.line[3], 1)
     f.pinLine:SetHeight(1)
     f.pinLine:Hide()

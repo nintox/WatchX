@@ -331,6 +331,7 @@ ex('NS.db.whispersAlpha = 0.96; W.ApplyAlpha()')
 check(ev('WatchXWhispers.alpha') == 0.96, "96 %: the background as see-through")
 ex('NS.db.whispersAlpha = 0.6; W.ApplyAlpha()')
 check(ev('WatchXWhispers.alpha') == 0.92, "60 % from before: no more than what can be read through")
+ex('WatchXWhispers:SetSize(900, 1300)')   # (tall from here on: every chat in view, headings and all)
 ex('NS.db.whispersAlpha = nil; W.ApplyAlpha()')
 
 # guild members who whisper you: marked Guild – one offline too
@@ -344,20 +345,39 @@ ex('click("Old Timer")')
 check("Member" in ev('WatchXWhispers.sub:GetText()') and "offline" in ev('WatchXWhispers.sub:GetText()') and "Guild" in ev('WatchXWhispers.head:GetText()'),
       "…up top: their rank (offline) (%s)" % ev('WatchXWhispers.sub:GetText()'))
 
-# newest first by when they last wrote; favourites on top (under your guild's chat), a star by the name
+# the list's headings, in words: New, Favourites, Recent, History; the newest first in each
+def heads(): return ev('(function() local t = {} for _, h in ipairs(WatchXWhispers.heads) do if h:IsShown() then t[#t + 1] = bare(h.fs:GetText()) end end return table.concat(t, ",") end)()')
 order = ev('rows()').split(",")
 order = [o.rstrip("*") for o in order]
 check(order[0] == "Night Watch" and order[1] == "Party / Raid" and order[2] == "Bram Stone" and order[3] == "Old Timer", "newest first, under your guild's and group's chat (%s)" % order)
 ex('W.SetFav("Ola-Nord", true); W.Paint()')
 order = ev('rows()').split(",")
-check(order[2].endswith("Ola Nord") and "RaidTargetingIcon_1" in ev('row("Ola Nord").mark:GetText()') and "|T" not in ev('row("Ola Nord").name:GetText()'), "a favourite: on top of your chats, a star at the end of the lower line, the names all start alike (%s)" % order[:3])
+bare_order = [o.rstrip("*") for o in order]
+check(heads() == "New,Favourites,Recent" and bare_order.index("Bram Stone") < bare_order.index("Ola Nord") < bare_order.index("Kari Heal"),
+      "a favourite: under its own heading, after the new ones, before the rest (%s: %s)" % (heads(), order))
+check("|T" not in (ev('row("Ola Nord").mark:GetText()') or "") + ev('row("Ola Nord").name:GetText()'), "…no star to wonder about in the list")
 ex('click("Ola Nord")')
 check("RaidTargetingIcon_1" in ev('WatchXWhispers.head:GetText()'), "…a star by the name up top")
 ex('MENU = nil; NS.ShowMenu = function(a, t, items) MENU = items end; WatchXWhispers.more:GetScript("OnClick")(WatchXWhispers.more)')
 more = list(ev('(function() local t = {} for i, it in ipairs(MENU) do t[i] = tostring(it[1]) end return t end)()').values())
 check(more[0] == "Take off favourites" and "Put on your Good list" in more and "Copy the chat" in more, "…More: favourite, Good, copy (%s)" % more)
 ex('MENU[1][2]()')
-check(not ev('W.IsFav("Ola-Nord")') and not ev('rows()').split(",")[2].endswith("Ola Nord"), "…click it: no longer a favourite, back in its place")
+check(not ev('W.IsFav("Ola-Nord")') and "Favourites" not in heads(), "…click it: no longer a favourite, back in its place (%s)" % heads())
+# nothing said for a week: in History, folded – a click on it shows them; found by a search all the same
+ex('OLA_LAST = C("Ola-Nord").last; C("Ola-Nord").last = NOW - 8 * 86400; W.sel = "#guild"; W.Paint()')
+check("History  1" in heads() and ev('row("Ola Nord")') is None, "a week with nothing said: in History, folded (%s)" % heads())
+ex('for _, h in ipairs(WatchXWhispers.heads) do if h:IsShown() and h.folds then HIST = h end end; HIST:GetScript("OnClick")(HIST)')
+check(ev('row("Ola Nord") ~= nil'), "…a click: shown")
+ex('W.histOpen = nil; W.query = "ola"')
+check(ev('#W.Entries()') == 1 and ev('W.Entries()[1].k') == "Ola-Nord", "…folded, a search finds them still")
+ex('W.query = nil; C("Ola-Nord").last = OLA_LAST; W.sel = "Ola-Nord"; W.Paint()')
+# another character's guild's lines (from the game's chat windows): not in this guild's chat; kept, only not shown
+ex('''local g = W.GuildLog().lines
+g[#g + 1] = { t = NOW, m = "other guild hello", w = "Far-Stranger" }
+g[#g + 1] = { t = NOW, m = "old guild hello", w = "Bram-Stone", g = "Day Watch" }
+W.rosterAt = nil; GSEEN = "" for _, l in ipairs(W.GuildLines()) do GSEEN = GSEEN .. l.m .. "\\n" end
+g[#g] = nil; g[#g] = nil''')
+check("other guild hello" not in ev('GSEEN') and "old guild hello" not in ev('GSEEN') and "anyone for BRD?" in ev('GSEEN'), "your guild's chat: only the guild you're in on this character")
 ex('MENU = nil; NS.ShowMenu = function(a, t, items) MENU = items end; click("Ola Nord", "RightButton")')
 def menu_has(word): return ev('(function() for _, it in ipairs(MENU or {}) do if tostring(it[1]):find("%s") then return true end end return false end)()' % word) is True
 check(menu_has("Invite") and menu_has("Add friend"), "right-click one who whispered you: Invite, Add friend")
@@ -869,29 +889,28 @@ ex('''local g = W.GuildLog(); g.cls = g.cls or {}; g.cls["Gone-Away"] = "MAGE"; 
 W.Prune()''')
 check(ev('W.GuildLog().cls["Gone-Away"] == nil') and ev('W.GuildLog().cls[STILL] == "WARRIOR"'), "the names' classes: only those still in the talk kept")
 
-# who wrote last, at a glance: their last line bright and yours grey; read but not answered, a gold dot where the
-# number goes (seen in game: every talk looked the same, "You: inv" or theirs)
+# who wrote last, at a glance: their last line bright and yours grey (no dot: nobody knew what it was)
 ex('''W.Open("#guild"); tab("chats"); NOW = NOW + 5
 fire("CHAT_MSG_WHISPER", "wts arcanite", "Una-Bright", "", "", "", "", 0, 0, "", 0, 930, "")
 W.Paint()''')
 TEXT, MUTED = ev('NS.C.text[1]'), ev('NS.C.muted[1]')
 def prevc(n): return ev('(row("%s").prev:GetTextColor())' % n)
-check(ev('row("Una Bright").badge:IsShown()') and not ev('row("Una Bright").dot:IsShown()'), "a new whisper: its number, no dot")
+check(ev('row("Una Bright").badge:IsShown()') and "New" in heads(), "a new whisper: its number, under New")
 ex('W.Open("Una-Bright"); W.Paint()')
-check(ev('C("Una-Bright").unread') == 0 and ev('row("Una Bright").dot:IsShown()') and not ev('row("Una Bright").badge:IsShown()'),
-      "…read, not answered: a gold dot in place of the number")
+check(ev('C("Una-Bright").unread') == 0 and not ev('row("Una Bright").badge:IsShown()') and "New" in heads(),
+      "…read: no number, still under New while you're in it")
 check(abs(prevc("Una Bright") - TEXT) < 0.01, "…their line bright")
 ex('NOW = NOW + 5; fire("CHAT_MSG_WHISPER_INFORM", "how much?", "Una-Bright", "", "", "", "", 0, 0, "", 0, 931, ""); W.Paint()')
-check(not ev('row("Una Bright").dot:IsShown()') and abs(prevc("Una Bright") - MUTED) < 0.01 and "You: how much?" in ev('row("Una Bright").prev:GetText()'),
-      "you answered: no dot, \"You:\" and your line grey")
+check(abs(prevc("Una Bright") - MUTED) < 0.01 and "You: how much?" in ev('row("Una Bright").prev:GetText()'),
+      "you answered: \"You:\" and your line grey")
 # the game's word after yours (not online): still yours last, no dot
 ex('W.Add("Una-Bright", "Not online", nil, nil, true); W.Paint()')
-check(not ev('row("Una Bright").dot:IsShown()'), "the game's \"not online\" after your line: still no dot")
+check(abs(prevc("Una Bright") - MUTED) < 0.01, "the game's \"not online\" after your line: still grey")
 check(ev('W.Waits({ lines = { { m = "hi" }, { m = "Not online", sys = true } } })') and not ev('W.Waits({ lines = {} })'),
       "theirs then the game's word: still waiting for you; an empty talk: not")
 news28 = open(ROOT + "WhatsNew.lua", encoding="utf-8").read().split('v = "2.52.27"')[0]
 check("gold dot shows who is waiting for your answer" in news28, "What's new: who wrote last")
-check("a gold dot shows who wrote last and waits for your answer" in open(ROOT + "README.md", encoding="utf-8").read(), "README: the gold dot")
+check("under New, Favourites, Recent and History" in open(ROOT + "README.md", encoding="utf-8").read(), "README: the list's headings")
 
 # what's new in a talk: a "New" line over the first unread one; yours greyer than theirs; long lines' rows indented
 check(ev('''(function() local c = { unread = 2, lines = { { m = "a" }, { m = "b", me = true }, { m = "c" }, { m = "x", sys = true }, { m = "d" } } }

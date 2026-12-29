@@ -190,7 +190,8 @@ Type `/wx` to open it.
   with a picture of its own. Each name shows as `[60:First Last]`, the level and the whole name in its class colour.
   The line to write in is lit in the talk's colour while you do, and emoji and Twitch emotes show as pictures. An icon
   on screen has a red number for new whispers, and the chat opens on who wrote to you last. In the list their last line
-  is bright and yours grey, and a gold dot shows who wrote last and waits for your answer. In a talk your own lines
+  is bright and yours grey. The chats are sorted under New, Favourites, Recent and History. History holds the ones with
+  nothing said for a week, folded until you click it. In a talk your own lines
   are greyer than theirs, a long line's next rows are indented, and a New line shows where the lines you hadn't read
   begin. There's a key for it, and a reply key for a quick reply, a small box over the game with their last lines and the line ready. Enter sends it
   and the box goes (`/wx w`, `/wx w Name`).
