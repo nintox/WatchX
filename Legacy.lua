@@ -27,11 +27,11 @@ local REWARDS = { { 15, "a toy, the Holstered Replica Ironforge Air Rifle" }, { 
 
 -- the rest, one by one: name, what it takes, the level it's for, about how long it takes (a class's 20 levels: 20 or more)
 local REST = {
-    { cat = "dungeon", name = "Novice Spelunker", level = 25, cost = 12,
+    { cat = "dungeon", name = "Novice Spelunker", level = 25, cost = 12, short = "Finish the six dungeons on its list, further down",
       how = "Finish Ragefire Chasm or Hall of Thanes, Ruins of Lordaeron, Wailing Caverns, The Deadmines, Shadowfang Keep and Excavation Site: Wetlands" },
-    { cat = "dungeon", name = "Experienced Spelunker", level = 43, cost = 24,
+    { cat = "dungeon", name = "Experienced Spelunker", level = 43, cost = 24, short = "Finish the ten dungeons for level 26 to 45",
       how = "Finish the ten dungeons for level 26 to 45, from Blackfathom Deeps to Krol'dok Stronghold" },
-    { cat = "dungeon", name = "Master Spelunker", level = 60, cost = 45,
+    { cat = "dungeon", name = "Master Spelunker", level = 60, cost = 45, short = "Finish the dungeons for level 46 to 60",
       how = "Finish the dungeons for level 46 to 60, from Razorfen Downs to The Shaper's Terrace" },
     { cat = "dungeon", name = "Conqueror of the Lair", level = 60, cost = 40, how = "Kill Onyxia in Onyxia's Lair" },
     { cat = "dungeon", name = "Conqueror of the Wilds", level = 60, cost = 70, how = "Kill all 13 bosses in Hyjal Summit" },
@@ -43,8 +43,8 @@ local REST = {
     { cat = "pvp", name = "Master of Darkspear Islands", level = 60, cost = 66, how = "Exalted with your side's Darkspear Islands faction" },
     { cat = "pvp", name = "Master of Warsong Gulch", level = 60, cost = 80, how = "Exalted with your side's Warsong Gulch faction" },
     { cat = "pvp", name = "Master of Arathi Basin", level = 60, cost = 81, how = "Exalted with your side's Arathi Basin faction" },
-    { cat = "adventure", name = "Explorer", other = "Explore Azeroth", own = true, level = 50, cost = 40, how = "Explore every zone on one character, the Explore Azeroth achievement" },
-    { cat = "adventure", name = "Lord Valthalak Laid to Rest", level = 60, cost = 75,
+    { cat = "adventure", name = "Explorer", other = "Explore Azeroth", own = true, level = 50, cost = 40, short = "Explore every zone on one character", how = "Explore every zone on one character, the Explore Azeroth achievement" },
+    { cat = "adventure", name = "Lord Valthalak Laid to Rest", level = 60, cost = 75, short = "The dungeon set quests, to Saving the Best for Last",
       how = "The dungeon set quests, from An Earnest Proposition to Saving the Best for Last" },
 }
 
@@ -176,9 +176,15 @@ end
 local function NextOf(field, value)
     for _, c in ipairs(ALL) do if c[field] == value and not c.done then return c end end
 end
-local function Few(list)   -- (a long list: the first four, and how many more)
-    if #list <= 5 then return table.concat(list, ", ") end
-    return table.concat(list, ", ", 1, 4) .. " and " .. (#list - 4) .. " more"
+local function Few(list)   -- (names on one line: as many as fit, and how many more)
+    local all = table.concat(list, ", ")
+    if #all <= 64 then return all end
+    local t = list[1]
+    for i = 2, #list do
+        if #t + #list[i] > 50 then return t .. " and " .. (#list - i + 1) .. " more" end
+        t = t .. ", " .. list[i]
+    end
+    return t
 end
 -- two lists, the easiest first: what this character does on its own, and what any of your characters can do
 function LG.Steps(me)
@@ -208,13 +214,13 @@ function LG.Steps(me)
         end
     end
     if #fresh > 0 then
-        local how = "One point each at 150, 225 and 300. Not done yet: " .. Few(fresh)
+        local how = Few(fresh)
         if me.profs < 2 then step(own, "Learn a crafting profession", how, "", 14)
         else step(any, "A new crafting profession", how, "", 15) end
     end
     for tier = 2, 3 do
         if #begun[tier] > 0 then
-            step(any, "A profession from " .. SKILLS[tier - 1] .. " to " .. SKILLS[tier], "One point each: " .. Few(begun[tier]), "",
+            step(any, "A profession from " .. SKILLS[tier - 1] .. " to " .. SKILLS[tier], Few(begun[tier]), "",
                 4 + 75 * (tier == 3 and 0.16 or 0.08), SKILL_FROM[tier])
         end
     end
@@ -225,12 +231,11 @@ function LG.Steps(me)
         if n then alts[n.tier][#alts[n.tier] + 1] = k[2] end
     end
     if #alts[1] > 0 then
-        step(any, "Another class to level 25", (#fresh >= 2 and "One point, and four more with two new crafting professions at 225. "
-            or "One point each. ") .. "Not done yet: " .. Few(alts[1]), "", 18)
+        step(any, "Another class to level 25", Few(alts[1]), "", 18)
     end
     for tier = 2, 3 do
         if #alts[tier] > 0 then
-            step(any, "A class from level " .. LEVELS[tier - 1] .. " to " .. LEVELS[tier], "One point each: " .. Few(alts[tier]), "",
+            step(any, "A class from level " .. LEVELS[tier - 1] .. " to " .. LEVELS[tier], Few(alts[tier]), "",
                 LevelCost(LEVELS[tier - 1], LEVELS[tier]))
         end
     end
@@ -250,7 +255,7 @@ function LG.Steps(me)
         local week = e.name:find("^Field of Honor") ~= nil
         if not e.done and not (week and foh) then   -- (the weeks: only the next one)
             foh = foh or week
-            local how = e.how
+            local how = e.short or e.how
             if e.left and #e.left > 0 and (e.part or 0) > 0 then how = "Left: " .. Few(e.left) end
             -- (Explorer takes one character all the way, so it's this one's)
             step(e.own and own or any, e.name, how, e.of and (e.part .. " / " .. e.of) or "",
@@ -303,8 +308,28 @@ function ns.BuildLegacySettings()
     local function list(text, n)
         heading(text)
         y = y - 4
+        -- in columns: its name and one line under it, the level it's for, how far you are; a thin line between two
         local t = {}
-        for i = 1, n do t[i] = row(" ", " ", 54) end
+        for i = 1, n do
+            local right, name = ns.CtrlRow(page, L - 4, y + 2, " ", " ", 130)
+            if name.hint.SetMaxLines then name.hint:SetMaxLines(1) end
+            local function column(x, font)
+                local fs = page:CreateFontString(nil, "OVERLAY")
+                fs:SetFontObject(ns.FontObj(font))
+                fs.wxFont = true
+                fs:SetPoint("RIGHT", page, "TOPLEFT", x, y - 15)
+                fs:SetJustifyH("RIGHT")
+                return fs
+            end
+            local line = page:CreateTexture(nil, "ARTWORK")
+            line:SetColorTexture(1, 1, 1, 0.08)
+            line:SetHeight(1)
+            line:SetPoint("TOPLEFT", page, "TOPLEFT", L, y + 7)
+            line:SetPoint("TOPRIGHT", page, "TOPLEFT", right, y + 7)
+            line:Hide()
+            t[i] = { name = name, right = column(right, "GameFontHighlight"), level = column(right - 78, "GameFontDisableSmall"), line = line }
+            y = y - 46
+        end
         return t
     end
     local own = list("EASIEST ON THIS CHARACTER", OWN)
@@ -346,6 +371,8 @@ function ns.BuildLegacySettings()
     heading("GOOD TO KNOW")
     local _, helpH = ns.HelpLines(nil, page, L, y - 2, 576, {
         "• Points past the 16 a character can spend still count towards the rewards at 15, 25, 40 and 55 points.",
+        "• Another class at 25 with two new crafting professions at 225 is worth 5 points: 1 for the class, 2 for each profession.",
+        "• The levels in the lists are about where a challenge can be done, not a rule of the game's.",
         "• Only crafting professions count, not Herbalism, Mining, Skinning, Cooking, Fishing or First Aid.",
         "• What's done comes from the game. The order is WatchX's guess at what takes the least time.",
         "|cff808080/wx legacy opens this page. /wx legacy why shows what the game reported.|r",
@@ -364,7 +391,9 @@ function ns.BuildLegacySettings()
         for _, p in ipairs({ { own, mine }, { any, all } }) do
             for i, r in ipairs(p[1]) do
                 local s = p[2][i]
-                r.name:SetText(s and s.name .. (s.level and "   " .. GREY .. "from about level " .. s.level .. "|r" or "") or "")
+                r.name:SetText(s and s.name or "")
+                r.level:SetText(s and s.level and "Level " .. s.level .. "+" or "")
+                r.line:SetShown(s ~= nil and i > 1)
                 r.name.hint:SetText(s and s.how or "")
                 r.right:SetText(s and s.right or "")
             end

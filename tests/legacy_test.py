@@ -48,6 +48,8 @@ check(sum(s.startswith("Field of Honor") for s in anyc) == 1, "Field of Honor: o
 check(ev('(function() for _, s in ipairs(ANY) do if s.name == "Novice Spelunker" then return s.how end end end)()') == "Left: Shadowfang Keep", "the dungeon left, by name")
 check("Journeyman Tailor" in str(ev('NS.Legacy.own[1].name:GetText()')) and "Novice Spelunker" in str(ev('NS.Legacy.any[1].name:GetText()')), "both lists on the page")
 check(ev('(NS.Legacy.Reward(3))') == 15 and ev('(NS.Legacy.Reward(15))') == 25 and ev('(NS.Legacy.Reward(60))') is None, "the next reward")
+check("Level 25+" == str(ev('NS.Legacy.any[1].level:GetText()')) and "2 / 3" == str(ev('NS.Legacy.any[1].right:GetText()')), "the level and how far you are, each in its column")
+check(not ev('NS.Legacy.any[1].line:IsShown()') and ev('NS.Legacy.any[2].line:IsShown()'), "a line between two, none over the first")
 ex('ACH[4][3] = true; fire("ACHIEVEMENT_EARNED", 4); tick(1.5, 0.1)')
 check(ev('C("Rank 3").done'), "one earned with the page open: read again")
 ex('CHATLINES = {}; SlashCmdList.WATCHX("legacy why")')
