@@ -9,6 +9,15 @@ local CloseX, FlatButton, IC_PATH, TH, Window = K.CloseX, K.Button, K.IC_PATH, K
 local db = function() return ns.db end
 
 local NEWS = {   -- newest first
+    { v = "2.52.38", items = {
+        { "Heals on their way", "The health bar in Health & power shows the heals being cast on you, yours and others', in turquoise after your health. What's more than you're missing lies over the end of the bar, so you see a heal coming at full health too. Switch it off in Settings > Health & power.",
+          "Interface\\Icons\\Spell_Holy_FlashHeal", function() ns.OpenWindow("resources") end },
+        { "Shields over the health bar", "If your shields show on the health bar, they now have a thin strip of their own right over it, so you can tell them from a heal. The strip is only there while you have a shield, and nothing moves when it comes or goes. To have them in the bar as before, turn off On a strip over the health bar in Settings > Shield.",
+          "Interface\\Icons\\Spell_Holy_PowerWordShield", function() if ns.OpenShieldSettings then ns.OpenShieldSettings() end end },
+        { "Seals", "For paladins: the seal you have on as an icon of its own, with its name and the seconds left, in a fight too. With no seal on in a fight you see a grey icon that says No seal. Move it with Unlock bars. In Settings > Seals you can show it only in a fight, or switch off the seconds, the name or the warning.",
+          "Interface\\Icons\\Ability_ThunderBolt", function() ns.OpenWindow(select(2, UnitClass("player")) == "PALADIN" and "seals" or "main") end },
+        { "Fixes", "Herbs and ores near you no longer marks what you can't use, like herbs without Herbalism, a node your skill is too low for or a locked chest." },
+    } },
     { v = "2.52.37", items = {
         { "The whole map", "The world map shows the parts of each zone you haven't explored yet too, drawn from the game's own map data. They're a little darker, so you can still see where you haven't been, or pick Like the rest in Settings > WatchX.",
           "Interface\\Icons\\INV_Misc_Map_01", function() if ns.OpenSettings then ns.OpenSettings() end end },

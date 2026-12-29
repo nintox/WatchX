@@ -172,6 +172,35 @@ check(not ev('WatchXResources.mp.sb.incoming:IsShown()') and ev('WatchXResources
 check(not ev('WatchXResources.mp.eat:IsShown()'), "…the icon too")
 ex('NS.EatingGain = ORIG_EG; NS.Res.gainAt = nil; NS.db.resShow = nil; HP, MP = 3000, 2760; NS.RefreshResources()')
 
+# heals on their way to you: a lighter field after your health; your shields come after it
+HL = 'WatchXResources.hp.sb.heal'
+AFTER = '(function() local _, rel = WatchXResources.hp.sb.absorb:GetPoint(1) return rel == %s:GetStatusBarTexture() end)()'
+ex('HEAL = 0; UnitGetIncomingHeals = function() return HEAL end; HP, HPMAX, MP = 2000, 3000, 1500; NS.RefreshResources()')
+check(not ev(HL + ':IsShown()'), "no heal coming: no field")
+ex('WatchXResources.hp.sb.heal.SetValue = function(self, v) self.__v = v end; HEAL = 600; fire("UNIT_HEAL_PREDICTION", "player")')
+check(ev(HL + ':IsShown()') and ev(HL + '.__v') == 600, "a heal of 600 on its way: the field shows it")
+check(ev(AFTER % HL), "…your shields start where it ends")
+ex('HEAL = 0; fire("UNIT_HEAL_PREDICTION", "player")')
+check(not ev(HL + ':IsShown()') and ev(AFTER % 'WatchXResources.hp.sb'), "it landed: gone, your shields after your health again")
+ex('HP, MP, HEAL = 3000, 2760, 600; fire("UNIT_HEAL_PREDICTION", "player")')
+check(ev('WatchXResources:IsShown() and WatchXResources.hp.sb.healRev:IsShown()'), "full health, out of a fight: shown for the heal, over the end of the bar")
+ex('HEAL = 0; fire("UNIT_HEAL_PREDICTION", "player")')
+check(not ev('WatchXResources:IsShown()'), "…it landed: hidden again")
+ex('HP, HEAL = 2000, 600; NS.db.resHeal = false; NS.RefreshResources()')
+check(not ev(HL + ':IsShown()'), "switched off: none")
+ex('NS.db.resHeal = nil; UnitGetIncomingHeals = nil; HP, MP = 3000, 2760; NS.RefreshResources()')
+
+# your shields on a strip of their own over the health bar (as it comes): the bar itself is left to your health and heals
+ST = 'WatchXResources.hp.sb.strip'
+ex('ABS = 0; UnitGetTotalAbsorbs = function() return ABS end; NS.db.shieldWhere = "health"; HP, HPMAX, MP = 2000, 3000, 1500; NS.RefreshResources()')
+check(not ev(ST + ':IsShown()'), "no shield: no strip")
+ex('ABS = 453; fire("UNIT_ABSORB_AMOUNT_CHANGED", "player")')
+check(ev(ST + ':IsShown() and ' + ST + '.fields[1]:IsShown()'), "a shield: on the strip")
+check(not ev('WatchXResources.hp.sb.absorb:IsShown() or WatchXResources.hp.sb.absorbRev:IsShown() or WatchXResources.hp.sb.overAbsorb:IsShown()'), "...not in the bar too")
+check(ev('(function() local p, rel, rp = ' + ST + ':GetPoint(1) return p .. " " .. rp .. " " .. tostring(rel == WatchXResources.hp) end)()') == "BOTTOMLEFT TOPLEFT true", "...over the health bar, outside it")
+ex('NS.db.shieldStrip = false; NS.RefreshResources()')
+check(not ev(ST + ':IsShown()') and ev('WatchXResources.hp.sb.absorb:IsShown()'), "switched off: in the bar, as below")
+
 # your shields on the health bar, like Blizzard's: a striped field after your health, a glow when they'd take more
 ex('ABS = 0; UnitGetTotalAbsorbs = function() return ABS end; NS.db.shieldWhere = "health"; HP, HPMAX, MP = 2000, 3000, 1500; NS.RefreshResources()')
 AB = 'WatchXResources.hp.sb.absorb'

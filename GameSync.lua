@@ -153,9 +153,9 @@ function G.SetClear(v)
 end
 
 -- ---------------------------------------------------------------- Herbs and ores near you
--- Herbs, ores, quest things and chests near you get a mark over them: red when you can't use one yet (your skill too low, or it's
--- locked); a herb or an ore the game names in your skill's colour, as it colours a recipe (orange, yellow, green,
--- grey); else gold. Brighter and quicker once you're near enough to use it. Asked in game first as colours on the
+-- Herbs, ores, quest things and chests near you get a mark over them, only the ones you can use (asked in game: none on
+-- a herb without Herbalism, your skill too low, or a locked chest); a herb or an ore the game names in your skill's
+-- colour, as it colours a recipe (orange, yellow, green, grey); else gold. Brighter and quicker once you're near enough to use it. Asked in game first as colours on the
 -- minimap's dots: the game draws those itself and hides what each is (its minimap tooltip's text reads "(hidden)"),
 -- so no addon can colour one. Asked in game: a gold sign when you're near herbs,
 -- ores and quest things, as the addon Lueur has. How: the game's interact target (its soft target, there for a
@@ -227,7 +227,7 @@ do
     local WORDS = { { "gather", "herb" }, { "mine", "ore" }, { "quest", "quest" }, { "lootall", "chest" },
         { "pickup", "chest" }, { "picklock", "chest" } }
     local byFile, probe, F
-    local GOLD, RED = { 1, 0.78, 0.2 }, { 1, 0.27, 0.2 }
+    local GOLD = { 1, 0.78, 0.2 }
     -- by your skill, as the game colours a recipe: a skill-up each time, most times, now and then, never
     local ORANGE, YELLOW, GREEN, GREY = { 1, 0.5, 0.25 }, { 1, 0.95, 0.2 }, { 0.3, 0.9, 0.3 }, { 0.75, 0.75, 0.75 }
     -- the skill each herb and ore needs (classic and TBC), for the colour when the game tells its name
@@ -294,18 +294,20 @@ do
     end
     function G.SkillsChanged() skillAt = nil end
     function G.NearForget() byFile = nil end   -- (tests: the cursors' file numbers read again)
-    -- the colour for a herb or an ore: red without the profession (your skills read, it not among them); by your
-    -- skill if the game tells its name; else gold
+    -- the colour for a herb or an ore: nil (no mark) without the profession (your skills read, it not among them) or
+    -- with your skill too low; by your skill if the game tells its name; else gold. The skills' names are English: in
+    -- another language only the game's own word (the "unable" cursor) counts
+    local ENGLISH = not GetLocale or GetLocale() == "enUS" or GetLocale() == "enGB"
     function G.NodeColour(name, kind)
         if kind ~= "herb" and kind ~= "ore" then return GOLD end
         local sk = Skills()
-        if next(sk) ~= nil and not sk[kind == "herb" and H or MI] then return RED end
+        if ENGLISH and next(sk) ~= nil and not sk[kind == "herb" and H or MI] then return nil end
         local node = type(name) == "string" and (NODES[name] or NODES[(name:gsub("\226\128[\152\153]", "'"))])
         if not node then return GOLD end
         local have = sk[node[1]]
         if not have then return GOLD end
         local need = node[2]
-        if have < need then return RED end
+        if have < need then return nil end
         if have < need + 25 then return ORANGE end
         if have < need + 50 then return YELLOW end
         if have < need + 100 then return GREEN end
@@ -507,7 +509,14 @@ do
                     return #t > 0 and table.concat(t, ", ") or "none read"
                 end)()))
         end
-        if not (plate and kind) then
+        -- only on what you can use. Out of reach the game says "unable" too, so its word counts once you're there, and
+        -- is kept if you step back from it
+        local c
+        if plate and kind then
+            if near ~= false then G.nearNo = unable and plate or nil end
+            c = G.nearNo ~= plate and G.NodeColour(One(UnitName, unit), kind) or nil
+        end
+        if not c then
             if F then F:Hide() end
             G.nearShown = nil
             return
@@ -519,16 +528,13 @@ do
             F:SetPoint("CENTER", plate, "CENTER", 0, -16)   -- (the thing itself is about 40 below its plate's middle)
             F.plate, F.born, F.near = plate, GetTime(), nil
         end
-        local red = unable and near ~= false   -- (out of reach the game says "unable" too: its colour till you're there)
-        local c = red and RED or G.NodeColour(One(UnitName, unit), kind)
-        red = c == RED
         for _, tex in ipairs(F.parts) do tex:SetVertexColor(c[1], c[2], c[3]) end
         F.pool:SetVertexColor(c[1], c[2], c[3])
         F.aura:SetVertexColor(c[1], c[2], c[3])
         F.core:SetVertexColor(0.5 + 0.5 * c[1], 0.5 + 0.5 * c[2], 0.5 + 0.5 * c[3])   -- (its middle whiter, as a light's is)
         local isNear = near == true
         if isNear and not F.near then F.popAt = GetTime() end
-        F.near, F.red = isNear, red
+        F.near = isNear
         if not F:IsShown() then F.born, F.phase = GetTime(), 0 end
         F:Show()
         G.nearShown = kind
@@ -620,6 +626,7 @@ do
         pcall(e.RegisterEvent, e, name)
     end
     e:SetScript("OnEvent", function(_, ev, u)
+        if ev == "PLAYER_SOFT_INTERACT_CHANGED" or ev == "NAME_PLATE_UNIT_REMOVED" then G.nearNo = nil end   -- (another thing)
         if ev == "NAME_PLATE_UNIT_ADDED" or ev == "NAME_PLATE_UNIT_REMOVED" then
             u = Plain(u)
             if type(u) == "string" then G.plates[u] = ev == "NAME_PLATE_UNIT_ADDED" or nil; G.questRel[u] = nil end

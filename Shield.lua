@@ -1279,6 +1279,7 @@ function ns.BuildShieldSettings()
         local b = drop("Where", "The health bar needs Health & power on")
         ns.PickButton(b, "Where", { { "bar", NAMES.bar }, { "health", NAMES.health }, { "both", NAMES.both } }, get, function(v) db().shieldWhere = v; changed() if ns.RefreshResources then ns.RefreshResources() end end)
     end
+    check("On a strip over the health bar", "Your shield gets a thin strip of its own over the health bar. Off, it's in the bar after your health", "shieldStrip", true)
     check("Time left on the health bar", "A thin line along its top that shrinks as your shield runs out. Needs Health & power on", "shieldTimeLine", true)
     check("Show it with no shield", "Shows an empty bar when you have no shield", "shieldAlways", false)
     check("Show its cooldown", "After it breaks or runs out, the empty bar stays and the icon counts down until you can cast it again",

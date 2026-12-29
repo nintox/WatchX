@@ -51,14 +51,15 @@ Type `/wx` to open it.
 ## In the fight
 <img src="https://raw.githubusercontent.com/nintox/WatchX/main/Media/Shots/bars.png" width="640" alt="Enemy cooldowns, cast bar, swing timer, shield, health and range">
 
-- **Health and power**. Mid-screen, with the regen tick, the 5-second rule, what your cast will cost and your shields
-  on the health bar.
+- **Health and power**. Mid-screen, with the regen tick, the 5-second rule, what your cast will cost, the heals
+  on their way to you and your shields on a thin strip over the health bar.
 - **Cast bar**. With latency and ticks on channels, in many styles. Your wand shots and melee swings can fill it too.
 - **Swing and wand timer**. Your next swing, wand shot or Auto Shot.
 - **Shield**. How much your Ice Barrier or ward still soaks up. A thin line along the top of your health bar shows
   how long it lasts, shrinking as it runs out and red in its last 5 seconds.
 - **Range to your target**. One block in a colour with the yards on it, or only the yards in that colour. Your action
   buttons turn red when a spell can't reach.
+- **Seals**. For paladins, the seal you have on with its time left, and a warning in a fight when you have none.
 - **Class procs**. Overpower, Clearcasting, Fingers of Frost and your own picks, as icons or as the game's proc art.
 - **Cooldown and trinket ready**. The icon mid-screen when it's back.
 - **Buffs from others**. Blessing of Protection, Innervate, Power Infusion and the like, with who it's from and a sound.
@@ -198,7 +199,7 @@ Type `/wx` to open it.
 - **Gear sets in your bags**. The set's icon on its items, and a vendor asks before you sell one.
 - **Minimap buttons in one**. The other minimap buttons gathered under the WatchX icon (`/wx buttons`).
 - **Herbs and ores near you**. An arrow drops onto the herb, ore, chest or quest thing nearest you, with a soft light
-  on it: red when your skill is too low to gather it, else the game's colour for a skill-up, gold for quest things.
+  on it, in the game's colour for a skill-up, gold for quest things. None on what you can't gather or open.
 - **Arrows over quest mobs**. The same arrow, gold, over each mob your quests need.
 - **The whole map**. The world map shows the parts you haven't explored yet too, a little darker, drawn from the
   game's own map data.

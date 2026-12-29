@@ -1,5 +1,5 @@
 # Herbs and ores near you: the herb, ore or quest thing the game picks near you (its interact target) gets a mark over its
-# nameplate – red when your skill is too low, else your skill's colour or gold; the game's settings it needs kept
+# nameplate, in your skill's colour or gold – none on what you can't use; the game's settings it needs kept
 # and put back. (Asked first as colours on the minimap's dots: the game hides what those are.)
 import sys
 from harness import load, errors
@@ -50,7 +50,7 @@ def skills(herb=None, mining=None):
     if herb is not None: p.append('{ name = "Herbalism", rank = %d }' % herb)
     if mining is not None: p.append('{ name = "Mining", rank = %d }' % mining)
     ex('PROFS = { %s }; T = T + 6' % ", ".join(p))   # (the skills are read again after 5 s)
-GOLD, RED, ORANGE, YELLOW, GREEN, GREY = (1, 0.78, 0.2), (1, 0.27, 0.2), (1, 0.5, 0.25), (1, 0.95, 0.2), (0.3, 0.9, 0.3), (0.75, 0.75, 0.75)
+GOLD, ORANGE, YELLOW, GREEN, GREY = (1, 0.78, 0.2), (1, 0.5, 0.25), (1, 0.95, 0.2), (0.3, 0.9, 0.3), (0.75, 0.75, 0.75)
 
 # on as it comes (asked in game: no glow, it hadn't been switched on) – set at login; a new install: off (the guide's tick)
 check(ev('NS.db.nearGlow') is None and ev(G + '.NearOn()') and ev(G + '.nearTicker:IsShown()'), "on as it comes: the looks run from login")
@@ -71,11 +71,10 @@ check(not tick(), "nothing near you: no glow")
 # a herb: on its nameplate, by your skill
 ex('OBJ, CURSOR, NAME, INRANGE = true, "Interface\\\\Cursor\\\\GatherHerbs", "Briarthorn", false')
 skills(herb=60)
+check(not tick(), "Briarthorn (70) at Herbalism 60: no glow")
+skills(herb=100)
 check(tick(), "a herb near you: it glows")
 check(ev(F + ':GetParent() == PLATE') and ev('({ ' + F + ':GetPoint(1) })[2] == PLATE'), "…on its nameplate")
-check(colour() == RED, "Briarthorn (70) at Herbalism 60: red %s" % (colour(),))
-skills(herb=100)
-tick()
 check(colour() == YELLOW, "…at 100: yellow, as the game colours it %s" % (colour(),))
 skills(herb=80)
 tick()
@@ -95,22 +94,26 @@ tick()
 check(colour() == GOLD, "its name hidden by the game: gold %s" % (colour(),))
 ex('SECRET["Briarthorn"] = nil')
 
-# no Herbalism at all (your skills read, it not among them): red, whatever its name
+# no Herbalism at all (your skills read, it not among them): none, whatever its name
 ex('NAME = nil')
 skills(mining=50)
-tick()
-check(colour() == RED, "no Herbalism: a herb is red, its name or not %s" % (colour(),))
+check(not tick(), "no Herbalism: no glow on a herb")
 skills(herb=300)
 logs = [v for v in ev('NS.db.log or {}').values() if "glow near you" in v]
 check(any("a herb near you" in v and "Herbalism" in v for v in logs), "/wx log: what the game picked, once " + str(logs[:1]))
 
-# the game says you can't yet: red when you're there
+# the game says you can't yet: none once you're there, nor when you step back from it
 ex('CURSOR = "Interface\\\\Cursor\\\\UnableGatherHerbs"; NAME = nil; INRANGE = false')
 tick()
 check(colour() == GOLD, "the game's 'unable' cursor out of reach (it says so for far too): gold %s" % (colour(),))
 ex('INRANGE = true')
+check(not tick(), "…in reach: none, you can't pick it")
+ex('INRANGE = false')
+check(not tick(), "…a step back: still none")
+ex('fire("PLAYER_SOFT_INTERACT_CHANGED")')
+check(tick(), "…another thing picked: asked anew")
+ex('CURSOR = "Interface\\\\Cursor\\\\GatherHerbs"; INRANGE = true')
 tick()
-check(colour() == RED, "…in reach: red, you can't pick it %s" % (colour(),))
 check(ev(F + '.near') and ev(F + '.popAt') is not None, "…near enough to use: brighter, the mark pops once")
 check(ev(F + '.mark:GetTexture()') == "Interface\\AddOns\\WatchX\\Media\\Icons\\arrow", "…WatchX's own arrow over it, not a ring")
 check('tex:SetTexCoord(0, 1, 1, 0)' in open(__file__.replace("tests/nearglow_test.py", "GameSync.lua").replace("nearglow_test.py", "../GameSync.lua"), encoding="utf-8").read(), "…turned to point down")
@@ -138,8 +141,7 @@ skills(herb=300, mining=50)
 tick()
 check(ev(G + '.nearShown') == "ore" and colour() == YELLOW, "an ore: Copper Vein at Mining 50 yellow %s" % (colour(),))
 skills(herb=300)
-tick()
-check(colour() == RED, "…no Mining (Herbalism only): red, you can't mine it %s" % (colour(),))
+check(not tick(), "…no Mining (Herbalism only): no glow")
 
 # quest things, chests; not chairs
 ex('CURSOR, NAME, QUEST = "Interface\\\\Cursor\\\\Interact", nil, true')

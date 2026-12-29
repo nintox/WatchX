@@ -2261,6 +2261,9 @@ do
         { "combo", "Combo points", icon = "Ability_Rogue_SliceDice", on = function() return D().comboGlow ~= false end,
           tip = "Your combo points on your target's nameplate or with your bars",
           only = function() local _, c = UnitClass("player"); return c == "ROGUE" or c == "DRUID" end },
+        { "seals", "Seals", icon = "Ability_ThunderBolt", on = function() return D().seals ~= false end,
+          tip = "The seal you have on with its time left, and a warning in a fight when you have none",
+          only = function() return select(2, UnitClass("player")) == "PALADIN" end },
         { "procs", "Procs & cooldowns", icon = "Ability_CriticalStrike", on = function() return D().procs ~= false or D().procBuffs ~= false end,
           tip = "Big alerts for your procs, icons for your gear's procs and buffs, and cooldowns coming back" },
         { "sell", "Portal seller", icon = "Spell_Arcane_PortalIronForge", on = function() return D().sellOn ~= false end,
@@ -2446,7 +2449,7 @@ do
         -- the list of pages: grouped, each with its line icon, and a dot (on / off) for a part with a switch
         local ICON = { main = "eye", alerts = "scan", enemies = "users", plates = "plate", enemycds = "clock", kos = "cross",
             planner = "clip", avoid = "ban", bg = "flag", resources = "heart", castbar = "zap", swing = "sword", shield = "shield",
-            range = "target", flow = "up", gear = "shirt", combo = "dots", procs = "spark", sell = "portal", restock = "bag",
+            range = "target", flow = "up", gear = "shirt", combo = "dots", seals = "shield", procs = "spark", sell = "portal", restock = "bag",
             level = "trend", buffs = "bell", rebuff = "refresh", ranks = "layers", journal = "book", guildmap = "map", auto = "check", whispers = "msg" }
         local nav = CreateFrame("Frame", nil, win)
         win.nav, win.line = nav, line
@@ -3201,7 +3204,7 @@ function BuildSettings()
         function() return not db().minimap.hide end, function(v) ns.SetMinimapShown(v) end)
     module("Minimap buttons in one", "Gathers the other minimap buttons under WatchX's icon. Shift-drag one to take it out.",
         function() return db().mapGather == true end, function(v) if ns.MapButtons then ns.MapButtons.Set(v) else db().mapGather = v end end)
-    module("Herbs and ores near you", "A mark over the herb, ore or quest thing near you: red when your skill is too low",
+    module("Herbs and ores near you", "A mark over the herb, ore or quest thing near you, if you can use it",
         function() return db().nearGlow ~= false end, function(v) if ns.GameSync then ns.GameSync.SetNear(v) else db().nearGlow = v and true or false end end)
     module("Arrows over quest mobs", "The same arrow over each mob your quests need, so you see them from afar",
         function() return db().questMobMarks ~= false end,
@@ -3607,6 +3610,7 @@ function BuildSettings()
     if ns.BuildCastSettings then ns.BuildCastSettings() end
     if ns.BuildRangeSettings then ns.BuildRangeSettings() end
     if ns.BuildShieldSettings then ns.BuildShieldSettings() end
+    if ns.BuildSealSettings then ns.BuildSealSettings() end
     if ns.BuildProcSettings then ns.BuildProcSettings() end
     if ns.BuildPlannerSettings then ns.BuildPlannerSettings() end
     if ns.BuildResourceSettings then ns.BuildResourceSettings() end
@@ -7863,6 +7867,7 @@ function ns.StartMove(keepWindow)
     if ns.FlowMove then ns.FlowMove(true) end
     if ns.RangeMove then ns.RangeMove(true) end
     if ns.ShieldMove then ns.ShieldMove(true) end
+    if ns.SealMove then ns.SealMove(true) end
     if ns.LowHPMove then ns.LowHPMove(true) end
     if ns.ProcsMove then ns.ProcsMove(true) end
     if ns.PortsMove then ns.PortsMove(true) end
@@ -7918,6 +7923,7 @@ function ns.StopMove(why)
     if ns.FlowMove then ns.FlowMove(false) end
     if ns.RangeMove then ns.RangeMove(false) end
     if ns.ShieldMove then ns.ShieldMove(false) end
+    if ns.SealMove then ns.SealMove(false) end
     if ns.LowHPMove then ns.LowHPMove(false) end
     if ns.ProcsMove then ns.ProcsMove(false) end
     if ns.PortsMove then ns.PortsMove(false) end
@@ -9555,7 +9561,7 @@ end
 -- every WatchX element you can move: each lines up with the others on screen (and they with it)
 local SNAP_NAMES = { "WatchXMini", "WatchXNearby", "WatchXStealthToast", "WatchXAlertSpot", "WatchXLeveling", "WatchXXPBar",
     "WatchXEating", "WatchXCombatText", "WatchXSwing", "WatchXCastBar", "WatchXCdPulse", "WatchXRange", "WatchXShield", "WatchXLowHP", "WatchXPorts",
-    "WatchXKillingBlow", "WatchXPotionAlert", "WatchXProc", "WatchXProc2", "WatchXProc3", "WatchXRebuff", "WatchXDispels", "WatchXPlanBar", "WatchXResources", "WatchXSell",
+    "WatchXKillingBlow", "WatchXPotionAlert", "WatchXProc", "WatchXProc2", "WatchXProc3", "WatchXRebuff", "WatchXDispels", "WatchXPlanBar", "WatchXResources", "WatchXSeals", "WatchXSell",
     "WatchXFlowIn", "WatchXFlowOut", "WatchXFlowNote", "WatchXDruidMana", "WatchXEnemyCds", "WatchXGearBar", "WatchXGearTrinkets", "WatchXGearAll", "WatchXGearSetBar", "WatchXGearRacials",
     "WatchXWhisperNote", "WatchXChatButton", "WatchXRezTimer", "WatchXQuestList", "WatchXQuestArrow",
     "WatchXBGCalls", "WatchXBGWin", "WatchXBGEnemies", "WatchXBGEnemyGrid", "WatchXAV" }   -- (not the invite timer or the flag carriers: fixed to the game's own)
@@ -9709,6 +9715,7 @@ do
         WatchXCombatText = { "+Combat / -Combat", "flow", Off("combatText") },
         WatchXRange = { "Range", "range", Off("plateRange", function() if ns.StartRange then ns.StartRange() end end) },
         WatchXShield = { "Shield", "shield", Off("shieldBar", function() if ns.UpdateShield then ns.UpdateShield() end end) },
+        WatchXSeals = { "Seals", "seals", Off("seals", function() if ns.Seals then ns.Seals.Update() end end) },
         WatchXLowHP = { "Low health", "main", Off("lowHp", function() if ns.UpdateLowHP then ns.UpdateLowHP() end end),
             extra = { function()
                 if db().lowHpStyle == "text" then return "Show as an icon" end
@@ -13674,6 +13681,7 @@ function ns.InitUI()
     if ns.RefreshCast then ns.Safe("cast bar", ns.RefreshCast) end   -- (WatchX's on: the game's off, from the start)
     if ns.InitPlanner then ns.Safe("pvp planner", ns.InitPlanner) end
     if ns.InitResources then ns.Safe("health & power", ns.InitResources) end
+    if ns.InitSeals then ns.Safe("seals", ns.InitSeals) end
     RefreshMini()
     if not db().helpSeen then   -- "How it works" by itself once – not on a new install: the setup guide opens then
         db().helpSeen = true

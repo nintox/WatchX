@@ -61,6 +61,8 @@ local function ShieldWhere()
     local v = Opt("shieldWhere", "bar")
     return (v == "health" or v == "both") and v or "bar"
 end
+-- on the health bar: on a thin strip of their own over it (to start), or in the bar after your health
+local function StripOn() return Opt("shieldStrip", true) ~= false end
 -- the game's total of your shields (a hidden one comes back as it is: only drawn)
 local function Absorbs()
     if type(UnitGetTotalAbsorbs) ~= "function" then return nil end
@@ -335,6 +337,18 @@ local function Build()
             sb.absorbs[i] = b
         end
         sb.absorb = sb.absorbs[1]
+        -- Heals on their way to you (yours and others'): a turquoise field right after your health, as far as they'd take
+        -- it; what doesn't fit (full health too) lies over the end of your health, like the shields' (healRev, below);
+        -- your shields come after it (R.Heal)
+        local heal = CreateFrame("StatusBar", nil, clip)
+        heal:SetPoint("TOPLEFT", bfill, "TOPRIGHT", 0, 0)
+        heal:SetPoint("BOTTOMLEFT", bfill, "BOTTOMRIGHT", 0, 0)
+        heal:SetWidth(100)
+        heal:SetStatusBarTexture("Interface\\Buttons\\WHITE8X8")
+        heal:SetMinMaxValues(0, 1)
+        heal:SetValue(0)
+        heal:Hide()
+        sb.heal = heal
         -- More than you're missing (full health too): the rest striped over the end of your health. Drawn without
         -- reading a number (they're hidden on Forever): fields filled from the bar's end back, in the same order, seen
         -- only where they lie over your health – exactly the part that doesn't fit in what you're missing (the first
@@ -360,6 +374,43 @@ local function Build()
             sb.absorbRevs[i] = b
         end
         sb.absorbRev = sb.absorbRevs[1]
+        -- Or on a strip of their own over the bar (asked in game: in the bar they were hard to tell from a heal on its
+        -- way): from its left as far as they soak up, against your maximum. Its dark back is a bar full from 1 point of
+        -- shield on, none at 0 (a hidden amount too): no shield, no strip. It lies outside the bar: nothing moves.
+        local st = CreateFrame("Frame", nil, fr.hp)
+        st.back = CreateFrame("StatusBar", nil, st)
+        st.back:SetAllPoints(st)
+        st.back:SetStatusBarTexture("Interface\\Buttons\\WHITE8X8")
+        st.back:SetMinMaxValues(0, 1)
+        st.back:SetValue(0)
+        st.clip = CreateFrame("Frame", nil, st)
+        if st.clip.SetClipsChildren then st.clip:SetClipsChildren(true) end
+        st.clip:SetFrameLevel((st.back:GetFrameLevel() or 1) + 1)
+        st.fields = {}
+        for i = 1, R.MAX_FIELDS do
+            local b = Field(st.clip)
+            if i == 1 then
+                b:SetPoint("TOPLEFT", st.clip, "TOPLEFT", 0, 0)
+                b:SetPoint("BOTTOMLEFT", st.clip, "BOTTOMLEFT", 0, 0)
+            else
+                local before = st.fields[i - 1]:GetStatusBarTexture()
+                b:SetPoint("TOPLEFT", before, "TOPRIGHT", 0, 0)
+                b:SetPoint("BOTTOMLEFT", before, "BOTTOMRIGHT", 0, 0)
+            end
+            st.fields[i] = b
+        end
+        st:Hide()
+        sb.strip = st
+        local hr = CreateFrame("StatusBar", nil, hc)
+        if hr.SetReverseFill then hr:SetReverseFill(true) end
+        hr:SetPoint("TOPRIGHT", sb, "TOPRIGHT", 0, 0)
+        hr:SetPoint("BOTTOMRIGHT", sb, "BOTTOMRIGHT", 0, 0)
+        hr:SetWidth(100)
+        hr:SetStatusBarTexture("Interface\\Buttons\\WHITE8X8")
+        hr:SetMinMaxValues(0, 1)
+        hr:SetValue(0)
+        hr:Hide()
+        sb.healRev = hr
         -- and at full health a light at the bar's end, like Blizzard's (inside your health's fill: only when it's full).
         -- A bar of its own, 8 px, full from 1 point of shield on: no shield (a hidden 0 too) – no light, no number read.
         local glow = CreateFrame("StatusBar", nil, hc)
@@ -478,9 +529,13 @@ function R.Look()
     local showHp, showMp = Opt("resHealth", true) ~= false, Opt("resPower", true) ~= false
     local showCp = Opt("resCombo", false) == true and (UsesCombo() or Sample())
     local y = 0
+    local stripH = math.max(4, math.floor(H / 3 + 0.5)) + inset         -- (the shields' strip over the health bar)
+    local stripOff = style == "gold" and 5 or 0
     local function place(holder, show)
         holder:SetShown(show)
         if not show then return end
+        -- (a bar or combo points over the health bar: room for the strip between them, a shield up or not)
+        if holder == fr.hp and y > 0 and StripOn() and ShieldWhere() ~= "bar" then y = y + stripH + stripOff end
         holder:ClearAllPoints()
         holder:SetPoint("TOPLEFT", fr, "TOPLEFT", 0, -y)
         holder:SetSize(W, H + 2 * inset)
@@ -534,7 +589,21 @@ function R.Look()
         fr.hp.sb.absorbs[i]:SetWidth(math.max(1, W - 2 * inset))
         fr.hp.sb.absorbRevs[i]:SetWidth(math.max(1, W - 2 * inset))
     end
+    do
+        local st = fr.hp.sb.strip
+        st:ClearAllPoints()
+        st:SetPoint("BOTTOMLEFT", fr.hp, "TOPLEFT", 0, stripOff)
+        st:SetPoint("BOTTOMRIGHT", fr.hp, "TOPRIGHT", 0, stripOff)
+        st:SetHeight(stripH)
+        st.back:SetStatusBarColor(0.06, 0.05, 0.04, math.max(0, math.min(1, tonumber(Opt("resBg", 0.85)) or 0.85)))
+        st.clip:ClearAllPoints()
+        st.clip:SetPoint("TOPLEFT", st, "TOPLEFT", inset, -inset)
+        st.clip:SetPoint("BOTTOMRIGHT", st, "BOTTOMRIGHT", -inset, 0)
+        for _, b in ipairs(st.fields) do b:SetWidth(math.max(1, W - 2 * inset)) end
+    end
     fr.hp.sb.incoming:SetWidth(math.max(1, W - 2 * inset))
+    fr.hp.sb.heal:SetWidth(math.max(1, W - 2 * inset))
+    fr.hp.sb.healRev:SetWidth(math.max(1, W - 2 * inset))
     fr.mp.sb.incoming:SetWidth(math.max(1, W - 2 * inset))
     for _, h in ipairs({ fr.hp, fr.mp }) do   -- (the food's / drink's icon: as tall as the bar, left of it, clear of its edge)
         local b, side = h.eat, H + 2 * inset
@@ -633,6 +702,11 @@ local function Busy()
             if not (k and k.none) then return true end
         end
     end
+    if Opt("resHeal", true) ~= false and Opt("resHealth", true) ~= false and type(UnitGetIncomingHeals) == "function" then
+        local ok, v = pcall(UnitGetIncomingHeals, "player")   -- (a heal on its way: shown at full health too)
+        local pv = ok and tonumber(Plain(v))
+        if pv and pv > 0 then return true end
+    end
     local h, hm = tonumber(Plain(UnitHealth("player"))), tonumber(Plain(UnitHealthMax("player")))
     if not (h and hm) or h < hm then return true end
     local pt = PowerType()
@@ -694,6 +768,7 @@ function R.Update()
         R.Incoming(fr.hp, gain.hp, UnitHealthMax("player"), OwnColor("resHpColor", HCOLOR), gain.hpIcon, gain.hpStart, gain.hpDur, "hp")
         Fill(fr.hp.sb, UnitHealth("player"), UnitHealthMax("player"))
         Text(fr.hp.sb, UnitHealth("player"), UnitHealthMax("player"), "hp")
+        R.Heal(sample)
         R.Absorb(sample)
     end
     R.LowHP()
@@ -744,6 +819,52 @@ end
 -- (the shield module: is the health bar here, to take your shields?)
 function ns.ResHealthOn() return On() and Opt("resHealth", true) ~= false end
 
+-- the heals on their way to you, after your health, what doesn't fit over its end (a hidden amount goes straight in:
+-- the game draws it, nothing at 0); your shields' first field starts where they end – with none coming, at your
+-- health's end (and over it, at the bar's end)
+R.HEAL_COLOR = { 0.15, 0.9, 0.85 }   -- (turquoise: apart from health's green, the shields' lavender and the wards')
+function R.Heal(sample)
+    local sb = fr and fr.hp.sb
+    if not sb then return end
+    local heal, rev, hmax, a = sb.heal, sb.healRev, UnitHealthMax("player"), nil
+    if Opt("resHeal", true) ~= false then
+        if type(UnitGetIncomingHeals) == "function" then
+            local ok, v = pcall(UnitGetIncomingHeals, "player")
+            if ok then a = v end
+        end
+        local pa = tonumber(Plain(a))
+        if sample and (a == nil or (pa and pa <= 0)) then   -- (to see it: 15 % of your health)
+            local m = tonumber(Plain(hmax))
+            a = m and m * 0.15 or nil
+        elseif pa and pa <= 0 then
+            a = nil
+        end
+    end
+    local on = a ~= nil
+    if on then
+        local c = R.HEAL_COLOR
+        for _, b in ipairs({ heal, rev }) do
+            b:SetStatusBarColor(c[1], c[2], c[3], 0.9)
+            on = pcall(b.SetMinMaxValues, b, 0, hmax) and pcall(b.SetValue, b, a) and on
+        end
+    end
+    heal:SetShown(on)
+    rev:SetShown(on)
+    if sb.healOn ~= on then
+        sb.healOn = on
+        local after = (on and heal or sb):GetStatusBarTexture()
+        local f = sb.absorbs[1]
+        f:ClearAllPoints()
+        f:SetPoint("TOPLEFT", after, "TOPRIGHT", 0, 0)
+        f:SetPoint("BOTTOMLEFT", after, "BOTTOMRIGHT", 0, 0)
+        local r, edge = sb.absorbRevs[1], on and "LEFT" or "RIGHT"
+        local before = on and rev:GetStatusBarTexture() or sb
+        r:ClearAllPoints()
+        r:SetPoint("TOPRIGHT", before, "TOP" .. edge, 0, 0)
+        r:SetPoint("BOTTOMRIGHT", before, "BOTTOM" .. edge, 0, 0)
+    end
+end
+
 -- your shields on the health bar, like Blizzard's: the field after your health as far as they'd soak up (the game
 -- draws a hidden amount), a glow at the bar's end when they'd take more than you're missing, "+453" right of the bar
 -- Your shields apart, from the shield module (their names, amounts and kinds – out of a fight): the ones for all
@@ -755,12 +876,21 @@ local WARD = { Fire = { 0.95, 0.25, 0.15 }, Frost = { 0.25, 0.6, 1 }, Shadow = {
     Arcane = { 0.95, 0.5, 1 }, Holy = { 1, 0.85, 0.35 }, Physical = { 0.7, 0.72, 0.78 } }
 R.WARD = WARD
 -- the fields: { amount, colour } in order (nil: none), against your maximum – after your health and, what doesn't fit,
--- over its end from the bar's end back (both drawn by the game: a hidden amount too)
+-- over its end from the bar's end back (both drawn by the game: a hidden amount too); or on the strip over the bar
 function R.Fields(list, hmax)
     local sb = fr and fr.hp.sb
     if not sb then return end
+    local strip = StripOn()
+    local st = sb.strip
+    if strip and list and list[1] then
+        pcall(st.back.SetValue, st.back, list[1][1])
+        st:Show()
+    else
+        st:Hide()
+    end
     for i = 1, R.MAX_FIELDS do
         local f, r, g = sb.absorbs[i], sb.absorbRevs[i], list and list[i]
+        if strip then f:Hide(); r:Hide(); f, r = st.fields[i], nil else st.fields[i]:Hide() end
         if g then
             local c = g[2]
             local lav = c == LAVENDER
@@ -773,7 +903,8 @@ function R.Fields(list, hmax)
                 b:Show()
             end
         else
-            f:Hide(); r:Hide()
+            f:Hide()
+            if r then r:Hide() end
         end
     end
 end
@@ -904,7 +1035,7 @@ function R.Absorb(sample)
     R.Fields(fields, hmax)
     local glow = sb.overAbsorb   -- (seen only when your health's fill reaches the bar's end, and only with a shield)
     pcall(glow.SetValue, glow, a)
-    glow:Show()
+    glow:SetShown(not StripOn())
     -- the amount, right of the bar: one number, "+938" – all your shields together (the game's total when it can be
     -- read, else WatchX's own count of them), in WatchX's gold; only wards up (a Fire Ward …): in the ward's colour
     if Opt("shieldAmount", true) == false then sb.shieldText:SetText("") return end
@@ -1138,7 +1269,7 @@ function R.Power(token)
 end
 
 -- ---------------------------------------------------------------- events
-local UNIT_EVENTS = { "UNIT_HEALTH", "UNIT_MAXHEALTH", "UNIT_ABSORB_AMOUNT_CHANGED", "UNIT_POWER_UPDATE", "UNIT_MAXPOWER", "UNIT_DISPLAYPOWER",
+local UNIT_EVENTS = { "UNIT_HEALTH", "UNIT_MAXHEALTH", "UNIT_ABSORB_AMOUNT_CHANGED", "UNIT_HEAL_PREDICTION", "UNIT_POWER_UPDATE", "UNIT_MAXPOWER", "UNIT_DISPLAYPOWER",
     "UNIT_AURA", "UNIT_SPELLCAST_SUCCEEDED", "UNIT_SPELLCAST_START", "UNIT_SPELLCAST_STOP", "UNIT_SPELLCAST_FAILED",
     "UNIT_SPELLCAST_INTERRUPTED" }
 local CAST_END = { UNIT_SPELLCAST_STOP = true, UNIT_SPELLCAST_FAILED = true, UNIT_SPELLCAST_INTERRUPTED = true }
@@ -1153,6 +1284,7 @@ function R.OnEvent(e, unit, token, spellID)
         R.DruidMana()
     end
     if not On() then return end
+    if e == "UNIT_HEAL_PREDICTION" then R.Update() return end   -- (a heal on its way, or not any more: shown for it too)
     if e == "UNIT_SPELLCAST_START" then CastStart(spellID); R.Update() return end
     if CAST_END[e] then casting = nil; R.ShowCost(nil); R.Update() return end   -- (gone at once: no pulse left behind)
     if e == "UNIT_SPELLCAST_SUCCEEDED" then
@@ -1433,6 +1565,7 @@ function ns.BuildResourceSettings()
     cycle("Numbers on it", "Values like 2,340 / 3,000, a percent, or both", "resText", "both",
         { "both", "pct", "value", "none" }, { both = "Values and percent", pct = "Percent", value = "Values", none = "None" })
     check("Glow at low health", "The health bar's edge pulses amber under 20% health and red under 10%", "resLowHp", true)
+    check("Heals on their way", "A turquoise field shows the heals being cast on you. At full health it lies over the end of the bar", "resHeal", true)
     check("Regen ticks", "A white spark runs to the next mana or energy tick, every 2 seconds", "resTicks", true)
     check("The 5-second rule", "After you spend mana, a blue spark counts the 5 seconds until spirit regen starts again", "resFSR", true)
     check("What your cast will cost", "While you cast, the part of your mana the spell will use lights up", "resCost", true)
@@ -1507,8 +1640,8 @@ function ns.BuildResourceSettings()
             .. "seconds (the 5-second rule), and the blue spark runs those 5 seconds.",
         "While you cast, the end of your mana lights up as far as the spell costs, so the light starts where your "
             .. "mana will be after the cast.",
-        "Shields on the health bar show as a striped field after your health, as long as what they can absorb, with "
-            .. "wards in their school's colour. The end of the bar glows when they'd absorb more than you're missing.",
+        "Shields on the health bar show as a striped field on a thin strip over it, as long as what they can absorb, with "
+            .. "wards in their school's colour. With the strip off (Settings > Shield) they're in the bar, after your health.",
         "When the game hides your health or mana from addons, the bars still show them because the game draws them. "
             .. "A tick is then told apart from spending by the time since your last cast.",
     }, "\n"))
