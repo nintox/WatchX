@@ -23,7 +23,7 @@ ns.Gear = G
 local function db() return ns.db end
 local Plain = ns.Plain   -- (a hidden value -> nil)
 G.DEF = { gearOn = false, gearBar = true, gearActive = true, gearAll = true, gearMount = false, gearTips = "short", gearSets = true,
-    gearMountWait = false, gearRacial = false }
+    gearMountWait = false, gearRacial = false, gearChar = true }
 local function Opt(k)
     local d = db()
     local v = d and d[k]
@@ -1678,6 +1678,7 @@ local function Fly()
         if self.t < 0.2 then return end
         self.t = 0
         if self.holdTo and GetTime() < self.holdTo then return end   -- (a look at it from the settings: a few seconds)
+        if self.char and not self.owner:IsVisible() then self:Hide() return end   -- (the character window shut)
         if not (self:IsMouseOver() or (self.owner and self.owner:IsMouseOver())) then self:Hide() end
     end)
     return fly
@@ -1686,6 +1687,11 @@ end
 -- Shift – press it with the mouse on the button and it opens then (passing over the bar opens nothing)
 function G.ListNow() return Opt("gearMenuShift") ~= true or (IsShiftKeyDown and IsShiftKeyDown()) and true or false end
 function G.ShiftDown()
+    local h = G.charHover
+    if h and h[1]:IsVisible() and h[1]:IsMouseOver() then
+        if G.ListNow() then G.ShowFly(h[1], h[2], nil, true) end
+        return
+    end
     local b = G.hover
     if Opt("gearMenuShift") ~= true or not (b and b.slot and b:IsShown() and b:IsMouseOver()) or not G.ListNow() then return end
     if (b.slot == 13 or b.slot == 14) and G.AllOpen() then return end
@@ -1726,21 +1732,38 @@ function G.MenuUp(owner)
     if w == "down" then return false end
     return G.FlyUp(owner)
 end
-function G.ShowFly(owner, slot, sets)
+-- an item in the character window's list: the game's own tooltip right by it, as the slots there have – the one in your
+-- bag (its enchant with it), whatever Tooltips is set to for WatchX's bars
+function G.CharTip(b)
+    GameTooltip:SetOwner(b, "ANCHOR_RIGHT")
+    local at, C, ok = InBags(b.id), C_Container, false
+    if at and C and C.GetContainerItemID then
+        local okI, id = pcall(C.GetContainerItemID, at[1], at[2])
+        if okI and Plain(id) == b.id then ok = pcall(GameTooltip.SetBagItem, GameTooltip, at[1], at[2]) end
+    end
+    if not ok then pcall(GameTooltip.SetItemByID, GameTooltip, b.id) end
+    GameTooltip:AddLine("Click: wear it", 0.6, 0.6, 0.6)
+    GameTooltip:AddLine("Shift-click: hide it from these lists", 0.6, 0.6, 0.6)
+    GameTooltip:Show()
+end
+-- (char: a slot of the game's character window – the list beside it, as big as it; a click wears it in that very slot)
+function G.ShowFly(owner, slot, sets, char)
     if not owner or (ns.IsMoving and ns.IsMoving()) then return end
     local list = sets or G.ForSlot(slot)
     local f = Fly()
-    f.again = { owner, slot, sets }
+    f.again = { owner, slot, sets, char }
+    f.char = char
     f.holdTo = nil
     if #list == 0 then f:Hide() return end
     f.menu = nil
     -- a trinket you wear: every trinket in your bags, a grid over its bar (under it, the bar high up) – left-click: your
     -- left slot, right-click: your right, whichever of the two you came from; open while the mouse is on the bar or it
     local holder = owner:GetParent()
-    local menu = not sets and (slot == 13 or slot == 14) and holder ~= nil and holder.GetLeft ~= nil
+    local menu = not sets and not char and (slot == 13 or slot == 14) and holder ~= nil and holder.GetLeft ~= nil
     local which = holder and holder.which
     local size, gap = G.Size(which), math.min(G.Gap(which), 6)
     if menu then size = math.floor(size * G.MenuScale() + 0.5) end
+    if char then size, gap = math.floor((owner:GetWidth() or 37) + 0.5), 3 end
     f:SetScale(owner:GetEffectiveScale() / UIParent:GetEffectiveScale())
     for i, id in ipairs(list) do
         local b = f.btns[i]
@@ -1759,15 +1782,16 @@ function G.ShowFly(owner, slot, sets)
                 if btn == "LeftButton" and (IsShiftKeyDown() or IsAltKeyDown()) then   -- (out of the lists)
                     G.HideOne(self.id)
                     G.HideTip()
-                    if f.again then G.ShowFly(f.again[1], f.again[2], f.again[3]) else f:Hide() end   -- (the list again, without it)
+                    if f.again then G.ShowFly(f.again[1], f.again[2], f.again[3], f.again[4]) else f:Hide() end   -- (the list again, without it)
                     return
                 end
-                if s == 13 or s == 14 then s = btn == "RightButton" and 14 or 13 end   -- (left: left slot · right: right)
+                if (s == 13 or s == 14) and not f.char then s = btn == "RightButton" and 14 or 13 end   -- (left: left slot · right: right)
                 G.Equip(self.id, s)
                 f:Hide()
             end)
             b:SetScript("OnEnter", function(self)
                 if self.set then return end   -- (a set: its name is on it)
+                if f.char then G.CharTip(self) return end
                 local tr = self.slot == 13 or self.slot == 14
                 -- (the grid: its tip beside it, not over its next ones)
                 G.Tip(f.menu and f or self, "ANCHOR_RIGHT", self.id, nil, { { tr and "Left-click: left slot · right-click: right" or "Click: wear it" },
@@ -1793,6 +1817,31 @@ function G.ShowFly(owner, slot, sets)
     end
     for i = #list + 1, #f.btns do f.btns[i]:Hide() end
     local up = G.FlyUp(owner)
+    if char then
+        -- level with the slot, going in over the picture of you (the left slots' to the right, the right ones' to the
+        -- left), the weapons' under them: the game's own tooltip is above the slot. 5 in a row, the first nearest
+        local under = slot >= 16
+        local left = not under and (slot == 10 or slot == 6 or slot == 7 or slot == 8 or (slot >= 11 and slot <= 14))
+        local cols = math.min(5, #list)
+        local rows = math.ceil(#list / cols)
+        local from = left and "TOPRIGHT" or "TOPLEFT"
+        f:SetSize(cols * (size + gap) - gap, rows * (size + gap) - gap)
+        for i, b in ipairs(f.btns) do
+            if i > #list then break end
+            local c, r = (i - 1) % cols, math.floor((i - 1) / cols)
+            b:ClearAllPoints()
+            b:SetPoint(from, f, from, (left and -1 or 1) * c * (size + gap), -r * (size + gap))
+        end
+        local k = owner:GetEffectiveScale() / f:GetEffectiveScale()
+        local l, r, t, bt = owner:GetLeft() or 0, owner:GetRight() or 0, owner:GetTop() or 0, owner:GetBottom() or 0
+        f:ClearAllPoints()
+        if under then f:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", l * k, bt * k - 2)
+        elseif left then f:SetPoint("TOPRIGHT", UIParent, "BOTTOMLEFT", l * k - 2, t * k)
+        else f:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", r * k + 2, t * k) end
+        f.owner, f.t = owner, 0
+        f:Show()
+        return
+    end
     if menu then
         -- over / under the bar: its left with the bar's, the first row nearest it; left / right of it: level with the
         -- bar (its bottom, the rows going up – or its top, going down), the first one nearest the bar
@@ -1843,6 +1892,27 @@ function G.ShowFly(owner, slot, sets)
     f.owner = owner
     f.t = 0
     f:Show()
+end
+
+-- the game's character window: hover a slot there and see what you carry for it, click one to wear it (asked for).
+-- Only listened to, nothing of the game's changed
+G.CHAR = { Head = 1, Neck = 2, Shoulder = 3, Back = 15, Chest = 5, Wrist = 9, Hands = 10, Waist = 6, Legs = 7, Feet = 8,
+    Finger0 = 11, Finger1 = 12, Trinket0 = 13, Trinket1 = 14, MainHand = 16, SecondaryHand = 17, Ranged = 18 }
+local charDone = {}
+function G.HookChar()
+    for name, slot in pairs(G.CHAR) do
+        local b = _G["Character" .. name .. "Slot"]
+        if type(b) == "table" and b.HookScript and not charDone[slot] then
+            charDone[slot] = true
+            b:HookScript("OnEnter", function(self)
+                if not (db() and Want("gearChar")) then return end
+                G.charHover = { self, slot }
+                if CursorHasItem and Plain(CursorHasItem()) == true then return end   -- (you're putting one there yourself)
+                if G.ListNow() then ns.Safe("gear", G.ShowFly, self, slot, nil, true) end
+            end)
+            b:HookScript("OnLeave", function() G.charHover = nil end)
+        end
+    end
 end
 
 -- a button for a slot you wear: the game's own kind (click: use it – in a fight too); hover: what to swap in
@@ -2453,7 +2523,7 @@ end
 
 function G.Set(v)
     db().gearOn = v and true or false
-    if v then G.Scan() end
+    if v then K = K or ns.Kit; G.Scan(); G.HookChar() end
     G.Layout()
     G.Tick()
     if ns.RefreshGearPage then ns.RefreshGearPage() end
@@ -2626,6 +2696,7 @@ ev:SetScript("OnEvent", function(_, e, a1)
         ns.Safe("gear", G.MoveOldKeys)   -- (at once: Mouse 4 / 5 off the buttons on screen before you press them)
         if C_Timer then C_Timer.After(3, function() ns.Safe("gear", G.MoveOldKeys); ns.Safe("gear", G.FixMoveKeys) end) end
         G.Scan(); G.mounted = Mounted()
+        ns.Safe("gear", G.HookChar)
         if G.mountWait and not G.mounted and not InCombatLockdown() then ns.Safe("gear", G.AfterFight) end   -- (off it through a loading screen)
         ns.Safe("gear", G.Layout); G.Tick()
         -- (your action bars put in place a moment after: their size and spacing read again then)
@@ -2666,7 +2737,7 @@ ev:SetScript("OnEvent", function(_, e, a1)
     elseif e == "SPELLS_CHANGED" then
         ns.Safe("gear", G.SpellsChanged)
     elseif e == "MODIFIER_STATE_CHANGED" then   -- (Shift with the mouse on a button: its list, with Lists only with Shift)
-        if G.hover and (a1 == "LSHIFT" or a1 == "RSHIFT") then ns.Safe("gear", G.ShiftDown) end
+        if (G.hover or G.charHover) and (a1 == "LSHIFT" or a1 == "RSHIFT") then ns.Safe("gear", G.ShiftDown) end
     elseif e == "CVAR_UPDATE" then   -- ("cast on key down" changed: the keys' buttons on that edge)
         if not InCombatLockdown() then ns.Safe("gear", G.KeyButtons) end
     elseif e == "UPDATE_BINDINGS" then   -- (a trinket key set or changed: on its button – and the buttons there for it)
@@ -2719,6 +2790,8 @@ function ns.BuildGearSettings()
         function() return Opt("gearAll") ~= false end, function(v) G.SetOpt("gearAll", v) end)
     page.sets = switch("Gear sets", "One button for your sets. Hover it and click a set to wear it",
         function() return Opt("gearSets") ~= false end, function(v) G.SetOpt("gearSets", v) end)
+    page.char = switch("In the character window", "Point at a slot there to see what you carry for it, and click one to wear it",
+        function() return Opt("gearChar") ~= false end, function(v) db().gearChar = v end)
     page.bagSets = switch("Gear sets in your bags", "Marks set items in your bags and asks before you sell one, even with the bars off",
         function() return db().bagSets ~= false end, function(v) if ns.BagSets then ns.BagSets.Set(v) else db().bagSets = v end end)
     heading("GEAR BAR SLOTS  |cffa0a0a0(trinkets have their own bar)|r")
