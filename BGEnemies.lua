@@ -43,11 +43,11 @@ E.SAMPLE = {
 
 E.list, E.byKey, E.byFirst, E.rows = {}, {}, {}, {}
 function E.On() return db() and db().bgEnemies ~= false end
--- the team list shows here (on, in a battleground, and not Alterac Valley's grid instead): the Enemies list's rows
+-- the team shows here (on, in a battleground: the list, or Alterac Valley's grid): the Enemies list's rows
 -- would be the same players twice, so that list keeps only its title bar (WatchX.lua: ns.NearbyBarOnly)
 function E.ListHere()
     if not (E.On() and E.InBG()) then return false end
-    return not E.Big() or E.BigList()
+    return not E.Big() or E.BigList() or E.GridOn()
 end
 function E.ColorsOn() return db() and db().bgScoreColors ~= false end
 function E.InBG() return ns.BG and ns.BG.Kind and ns.BG.Kind() ~= nil or false end
@@ -769,9 +769,24 @@ function E.GridBuild()
     E.grid = f
 end
 -- under the planner bar when it's there (hung on it: the squares are plain frames, fine in a fight too), else its spot
+-- (the Enemies list down to its title bar here: under that, as the team list in the other battlegrounds – seen in
+-- game: the grid on top of the list. Measured, not hung on it, as E.Place does; it moved: placed again)
 function E.GridPlace()
     local f, bar = E.grid, _G.WatchXPlanBar
     if not f or f.dragging then return end
+    local nb = _G.WatchXNearby
+    local sig = nb and ns.NearbyBarOnly and ns.NearbyBarOnly() and E.Under() == nb and E.UnderSig() or nil
+    if sig then
+        if f.nbSig == sig then return end
+        f.nbSig, f.placed, f.onBar = sig, nil, true
+        f:SetScale(nb:GetScale() or 1)
+        local k = nb:GetEffectiveScale() / (f:GetEffectiveScale() or 1)
+        f:ClearAllPoints()
+        f:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", nb:GetLeft() * k, nb:GetBottom() * k - 2)
+        f:SetWidth(nb:GetWidth() or E.GRID_W)
+        return
+    end
+    f.nbSig = nil
     local on = bar ~= nil and bar:IsShown() and true or false
     if on == f.onBar and f.placed then return end
     f.placed, f.onBar = true, on
