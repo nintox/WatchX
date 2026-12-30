@@ -923,7 +923,7 @@ check(ev('''(function() local c = { unread = 1, lines = { { m = "a" }, { m = "b"
 check(ev('''(function() local them, me = W.TalkColors("Zed") return me[1] ~= them[1] or me[2] ~= them[2] or me[3] ~= them[3] end)()'''),
       "yours a greyer colour than theirs")
 src = open(ROOT + "Whispers.lua", encoding="utf-8").read()
-check(src.count("SetIndentedWordWrap(true)") == 2 and src.count("SetSpacing(4)") == 2, "both talks: rows of a long line indented, lines apart")
+check(src.count("SetIndentedWordWrap(false)") == 2 and src.count("Put(f.msg, stamp") == 5 and src.count("Put(q.msg, stamp") == 3 and src.count("SetSpacing(4)") == 2, "both talks: a long line broken by WatchX, its rows under the words, lines apart")
 news = open(ROOT + "WhatsNew.lua", encoding="utf-8").read().split('v = "2.52.27"')[0]
 check("A New line shows where" in news, "What's new: the New line")
 

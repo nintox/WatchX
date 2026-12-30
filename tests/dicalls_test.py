@@ -47,14 +47,14 @@ check(rows == ["Shipwreck Cove", "Abandoned Tower", "Camp", "Ruins"] and names =
       "a row for each base, its short name on the bar (%s / %s)" % (rows, names))
 m = macros("WatchXDICalls")
 check(len(m) == 19, "4 calls for each base and 3 for the flag (%d)" % len(m))
-check("BIG=/i BIG INC Abandoned Tower\n/ping [@player] warning" in m and "1=/i 1 INC Shipwreck Cove\n/ping [@player] warning" in m
-      and "2-3=/i 2-3 INC Camp\n/ping [@player] warning" in m,
+check("BIG=/i WATCHX: BIG INC Abandoned Tower\n/ping [@player] warning" in m and "1=/i WATCHX: 1 INC Shipwreck Cove\n/ping [@player] warning" in m
+      and "2-3=/i WATCHX: 2-3 INC Camp\n/ping [@player] warning" in m,
       "an INC: its line to battleground chat, then a warning ping on you (%s)" % m[:3])
-check("SAFE=/i Ruins SAFE" in m, "SAFE: its line, no ping")
-check("Pick up=/i Pick up the flag!" in m, "the flag: pick up, no ping")
-check("Help FC=/i Help our flag carrier!\n/ping [@arena1,help,exists] assist; [@arena2,help,exists] assist" in m,
+check("SAFE=/i WATCHX: Ruins SAFE" in m, "SAFE: its line, no ping")
+check("Pick up=/i WATCHX: Pick up the flag!" in m, "the flag: pick up, no ping")
+check("Help FC=/i WATCHX: Help our flag carrier!\n/ping [@arena1,help,exists] assist; [@arena2,help,exists] assist" in m,
       "…help our carrier: pings yours")
-check("Kill EFC=/i Kill their flag carrier!\n/ping [@arena1,harm,exists] attack; [@arena2,harm,exists] attack; [@target,harm,exists] attack" in m,
+check("Kill EFC=/i WATCHX: Kill their flag carrier!\n/ping [@arena1,harm,exists] attack; [@arena2,harm,exists] attack; [@target,harm,exists] attack" in m,
       "…kill theirs: pings their carrier, else an enemy you target")
 allm = [ev('tostring(b:GetAttribute("macrotext1"))'.replace('b:', 'NS.BG.buttons[%d]:' % i)) for i in range(1, int(ev('#NS.BG.buttons')) + 1)]
 check(all(("/ping" not in x) or ("[@" in x.split("/ping", 1)[1]) for x in allm),
@@ -76,7 +76,7 @@ check(not ev('WatchXDICalls.nodes[3].icon:IsShown()'), "the pin gone: the icon t
 
 # a call's tooltip says it pings
 ex('GT = {}; local o = GameTooltip.AddLine; GameTooltip.AddLine = function(self, s) GT[#GT + 1] = s end; for _, b in ipairs(NS.BG.buttons) do if b:GetParent() == WatchXDICalls then b:GetScript("OnEnter")(b) break end end; GameTooltip.AddLine = o')
-check(ev('GT[2]') == "1 INC Shipwreck Cove" and ev('GT[3]') == "Pings a warning on you too", "a call's tooltip: its line, and that it pings (%s)" % ev('GT[3]'))
+check(ev('GT[2]') == "WATCHX: 1 INC Shipwreck Cove" and ev('GT[3]') == "Pings a warning on you too", "a call's tooltip: its line, and that it pings (%s)" % ev('GT[3]'))
 
 # /wx bg check there: which bases the map has by name
 ex('PRINTS = {}; local oP = NS.Print; NS.Print = function(s) PRINTS[#PRINTS + 1] = s end; POIS = { [1] = { name = "Camp", textureIndex = 26 }, [2] = { name = "Old Pier" } }; SlashCmdList.WATCHX("bg check"); NS.Print = oP')
@@ -86,7 +86,7 @@ check("1 of its 4 bases" in pr and "map 2997" in pr and "Old Pier" in pr, "/wx b
 # pings off: just the lines
 ex('NS.db.bgPing = false; NS.BG.Refresh()')
 m = macros("WatchXDICalls")
-check(all("/ping" not in x for x in m) and "BIG=/i BIG INC Abandoned Tower" in m, "pings off: the lines only")
+check(all("/ping" not in x for x in m) and "BIG=/i WATCHX: BIG INC Abandoned Tower" in m, "pings off: the lines only")
 ex('GT = {}; local o = GameTooltip.AddLine; GameTooltip.AddLine = function(self, s) GT[#GT + 1] = s end; for _, b in ipairs(NS.BG.buttons) do if b:GetParent() == WatchXDICalls then b:GetScript("OnEnter")(b) break end end; GameTooltip.AddLine = o')
 check(ev('GT[3]') is None, "…no ping in the tooltip either")
 ex('NS.db.bgPing = nil; NS.BG.Refresh()')
@@ -108,12 +108,12 @@ ex('INST = { "Warsong Gulch", "pvp", 0, "", 10, 0, false, 489 }; fire("ZONE_CHAN
 check(not shown("WatchXDICalls"), "Warsong Gulch: no Darkspear Islands bar")
 w = macros("WatchXWSGCalls")
 efc = "\n/ping [@arena1,harm,exists] attack; [@arena2,harm,exists] attack; [@target,harm,exists] attack"
-check(any(x.startswith("Flag room=/i EFC in ") and x.endswith(efc) for x in w) and ("Midfield=/i EFC midfield" + efc) in w,
+check(any(x.startswith("Flag room=/i WATCHX: EFC in ") and x.endswith(efc) for x in w) and ("Midfield=/i WATCHX: EFC midfield" + efc) in w,
       "Warsong Gulch: where the EFC is and midfield ping them")
 # Arathi Basin: an INC pings you, SAFE doesn't
 ex('INST = { "Arathi Basin", "pvp", 0, "", 15, 0, false, 529 }; fire("ZONE_CHANGED_NEW_AREA"); tick(0.3)')
 a = macros("WatchXABCalls")
-check("BIG=/i BIG INC Stables\n/ping [@player] warning" in a and "SAFE=/i Farm SAFE" in a, "Arathi Basin: an INC pings a warning on you, SAFE doesn't")
+check("BIG=/i WATCHX: BIG INC Stables\n/ping [@player] warning" in a and "SAFE=/i WATCHX: Farm SAFE" in a, "Arathi Basin: an INC pings a warning on you, SAFE doesn't")
 # outside: empty macros, a click says what it would send
 ex('INST = { "Orgrimmar", "none", 0, "", 0, 0, false, 1 }; fire("ZONE_CHANGED_NEW_AREA"); tick(0.3)')
 check(all(ev('NS.BG.buttons[%d]:GetAttribute("macrotext1")' % i) == "" for i in range(1, int(ev('#NS.BG.buttons')) + 1)),

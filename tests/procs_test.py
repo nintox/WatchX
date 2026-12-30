@@ -610,15 +610,20 @@ if LOCKB then
     local bad = function() error("Attempt to access forbidden object from code tainted by an AddOn - Usage: local fontFile, fontHeight, flags = self:GetFont()") end
     for _, k in ipairs({ "GetFont", "SetFont", "SetShown", "Show", "Hide" }) do LOCKB.face.name[k] = bad; LOCKB.face.time[k] = bad end
     NS.Safe("procs", NS.ProcBoxLook)
-    LOCKB.face.glow2:Hide(); NS.db.procGlow = true
+    NS.db.procGlow = false; NS.Safe("procs", NS.ProcBoxLook)
+    DARK = not LOCKB.face.glow2:IsShown()
+    -- its light locked too as you switch it on again, then free: put right at the next look
+    LOCKB.face.glow2.SetShown = bad
+    NS.db.procGlow = nil; NS.Safe("procs", NS.ProcBoxLook)
+    LOCKB.face.glow2.SetShown = nil
+    STILL = not LOCKB.face.glow2:IsShown()
     NS.Safe("procs", NS.ProcBoxLook)
-    NS.db.procGlow = nil
 end
 ''')
 check(ev('LOCKB ~= nil'), "a box button dressed by WatchX to lock")
 said = " ".join(str(l) for l in ev('CHATLINES').values())
 check("forbidden" not in said and "error (procs)" not in said, "its name and time locked by the game (battleground): no error on a look again (%s)" % said[:200])
-check(ev('LOCKB ~= nil and LOCKB.face.glow2:IsShown()'), "…the rest of that button still dressed (its light)")
+check(ev('LOCKB ~= nil and DARK and STILL and LOCKB.face.glow2:IsShown()'), "…the rest of that button still dressed (its light)")
 # the game's aura data locked away (forbidden: in a fight it can hand back a table that can't even be read – seen in
 # game with a trinket's buff, Mark of the Chosen): read as hidden, no error
 ex(r'''

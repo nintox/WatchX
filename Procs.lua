@@ -841,20 +841,22 @@ function BOX.BoxDress(e)
     -- (nothing about their look changed: left as they are – this is asked at every new target and buff out of a fight)
     local look = table.concat({ size, tostring(mode), tostring(lit), tostring(text), tostring(ns.FontObj and ns.FontObj("GameFontHighlight")) }, "|")
     if e.look == look and e.gamePlays then return end
-    pcall(e.b.SetSize, e.b, size, size)
+    local all = true   -- (one the game had locked: tried again next time)
+    local function Try(...) if not pcall(...) then all = false end end
+    Try(e.b.SetSize, e.b, size, size)
     local fo = ns.FontObj and ns.FontObj("GameFontHighlight") or "GameFontHighlight"
     if type(fo) == "string" then fo = _G[fo] end
     local okF, tf = false, nil
     if type(fo) == "table" and fo.GetFont then okF, tf = pcall(fo.GetFont, fo) end
-    if okF and tf then pcall(f.time.SetFont, f.time, tf, math.max(11, math.floor(size * 0.36 + 0.5)), "OUTLINE") end
-    pcall(f.time.SetShown, f.time, mode == "num" or mode == "both")
-    pcall(e.cd.SetDrawSwipe, e.cd, mode == "sweep" or mode == "both")
-    pcall(f.glow2.SetShown, f.glow2, lit)
+    if okF and tf then Try(f.time.SetFont, f.time, tf, math.max(11, math.floor(size * 0.36 + 0.5)), "OUTLINE") end
+    Try(f.time.SetShown, f.time, mode == "num" or mode == "both")
+    Try(e.cd.SetDrawSwipe, e.cd, mode == "sweep" or mode == "both")
+    Try(f.glow2.SetShown, f.glow2, lit)
     if not e.gamePlays then   -- (the game plays its light while it's shown – else WatchX starts it once)
         for _, g in ipairs(f.pulses) do if lit then pcall(g.Play, g) else pcall(g.Stop, g) end end
     end
-    pcall(f.name.SetShown, f.name, text)
-    e.look = look
+    Try(f.name.SetShown, f.name, text)
+    e.look = all and look or nil
 end
 local function BoxButton(b, s)
     if not Open(b) or b.wxDressed then return end
