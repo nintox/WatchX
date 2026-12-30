@@ -15,6 +15,7 @@ def check(cond, what):
     if not cond: fails.append(what)
 
 ex(r'''
+LATER = NS.PlateBox.Later; NS.PlateBox.Later = function(_, fn) fn() end   -- (made at once here; one a frame: at the end)
 NS.db.nearby = true; NS.db.plateIcons = true; NS.db.plateSize = 30; NS.db.potionAlert, NS.db.potionPlate = false, false   -- (potionalert_test has those)
 ENEMY = { nameplate1 = { "Gorm", "PALADIN" }, nameplate4 = { "Late", "MAGE" } }
 FRIEND = { nameplate2 = { "Pal", "PRIEST" } }
@@ -235,6 +236,14 @@ check("draws their big defensives" in said, "/wx plates check: the game draws th
 check("A sound plays when one of them gets a buff you follow" in said, "…and that a sound plays")
 check("counts Divine Shield as big defensives" in said and "never hides Sprint" in said,
       "…which of the buffs you follow it counts as big defensives, and which it never hides")
+
+# 10) in the game the containers are made one a frame, each asked for once
+ex('N = 0; for _, id in ipairs({ "a", "b", "b", "c" }) do LATER(id, function() N = N + 1 end) end')
+check(ev('N') == 0, "containers to make: none at once")
+ex('tick(0.1)')
+check(ev('N') == 1, "...one a frame (%s)" % ev('N'))
+ex('tick(0.5)')
+check(ev('N') == 3, "...all of them after a few, one asked for twice made once (%s)" % ev('N'))
 
 news = open(ROOT + "WhatsNew.lua", encoding="utf-8").read().split('v = "2.52.27"')[0]
 check("big defensives like Divine Shield and Ice Block could stay off a nameplate" in news, "What's new under 2.52.28")

@@ -124,7 +124,8 @@ ex('CLICK("buffs", "Grows from the middle")')
 check(ev(L + '.g') == "c", "…grows from the middle")
 check(abs(ev('G("buffs").box[1]') - (-214)) < 0.01, "…the group stays where it is (%s)" % ev('G("buffs").box[1]'))
 ex('CLICK("buffs", "Back to normal")')
-check(ev(L) is None, "back to normal: yours gone")
+check(ev(L + '.x') == 54 and ev(L + '.g') == "r", "back to normal: as on a new install")
+ex('NS.db.plateLayout = nil; NS.PlateLayout.Changed(); WatchXPlateEditor.Refresh()')
 # round them: an edge, a glow, a pulsing glow – the colour you pick
 ex('aura("nameplate1", 1044, 82, "nameplate2", 10); tick(0.2)')
 check(ev('B1().edge:IsShown() and B1().glow:IsShown() and B1().glowAnim:IsPlaying() and not B1().glow.still:IsShown()'), "the buffs as always: an edge and a pulsing glow")
@@ -261,7 +262,7 @@ NS.Print = op; C_NamePlate.GetNamePlateForUnit = o
 said = ev('table.concat(SAID, "\\n")') or ""
 check("CrowdControlListFrame" in said and "1 icon is in it" in said and "LossOfControlFrame" in said and "has hooked" in said,
       "/wx stun: what WatchX finds of it on your target's nameplate")
-ex('CLICK("cc", "Back to normal")')
+ex('NS.PlateLayout.Set("cc", nil); WatchXPlateEditor.Refresh()')
 check(ev('(select(1, LOC:GetPoint(1)))') == "LEFT" and ev('select(2, LOC:GetPoint(1)) == PLATES.nameplate1.UnitFrame.HealthBarsContainer')
       and ev('(LOC:GetWidth())') == 30 and ev('LIST:GetScale()') == 1 and not ev('LOC.AuraItemFrame.wxFx:IsShown()'),
       "back to normal: where the game puts it, its size, nothing round it")
@@ -292,7 +293,7 @@ check(ev('(select(1, RAWPOINT(LOC, 1)))') == "CENTER" and ev('select(2, RAWPOINT
       "…still where you put it, as big (its scale the plate's)")
 check(ev('CCI.wxFx and CCI.wxFx:IsShown() and LOC.AuraItemFrame.wxFx:IsShown()'), "…the glow round it")
 check(not any("error" in str(m) for m in ev('CHAT').values()), "…nothing in chat")
-ex('CLICK("cc", "Back to normal")')
+ex('NS.PlateLayout.Set("cc", nil); WatchXPlateEditor.Refresh()')
 check(ev('LIST:GetScale()') == 1 and ev('RAWW(LOC)') == 30, "back to normal: its size again, though it can't say where it was")
 for f in ("LIST", "LOC", "CCI", "LOC.AuraItemFrame", "PLATES.nameplate1.UnitFrame.HealthBarsContainer"):
     ex('for _, k in ipairs({ "GetPoint", "GetWidth", "GetHeight", "GetEffectiveScale", "GetRect" }) do %s[k] = nil end' % f)

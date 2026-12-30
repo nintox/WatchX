@@ -10,6 +10,7 @@ def check(cond, what):
     if not cond: fails.append(what)
 
 ex(r'''
+LATER = NS.PlateBox.Later; NS.PlateBox.Later = function(_, fn) fn() end   -- (made at once here; one a frame: plateboxbg_test)
 NS.db.nearby = true; NS.db.plateIcons = true
 ENEMY = { nameplate1 = { "Gorm", "WARRIOR" }, target = { "Gorm", "WARRIOR" } }
 local oN, oC, oE, oP, oG = UnitName, UnitClass, UnitExists, UnitIsPlayer, UnitGUID
@@ -82,6 +83,8 @@ check(ev('MINE() ~= O1 and #MINE().wxGroups == 1 and MINE().wxGroups[1][2]') == 
 ex('NS.PlateLayout.SetWanted("Blessing of Freedom", false)')
 check(ev('MINE().wxGroups[1][2]') == 6, "nor Freedom: Invulnerability's 6 s")
 ex('NS.PlateLayout.SetWanted("Blessing of Freedom", true); NS.PickPotion("Free Action", true)')
+# (a paladin's Freedom among the big buffs on them instead: PlateBox.lua, tested below. Not there: here)
+ex('SHORTON = NS.PlateBox.ShortOn; NS.PlateBox.ShortOn = function() return false end')
 ex('C0 = ENEMY.nameplate1[2]; ENEMY.nameplate1[1], ENEMY.nameplate1[2] = "Dark", "PALADIN"; fire("NAME_PLATE_UNIT_ADDED", "nameplate1")')
 check(ev('MINE():IsShown() and MINE().cfs.wxshort1.maxDuration') == 16 and ev('MINE().cfs.wxshort2.maxDuration') == 16 and ev('MINE().cf.includeDispelTypes.Magic'), "a paladin: not the seals (30 s)")
 check(ev('MINE().n.wxshort2') == 2, "...two of the short ones, so Vengeance can't push Freedom out")
@@ -92,7 +95,10 @@ ex('NS.score.names.Uncle = "PALADIN"; fire("UPDATE_BATTLEFIELD_SCORE")')
 check(ev('MINE():IsShown() and MINE().cfs.wxshort2.maxDuration') == 16, "...the scoreboard says a paladin: Freedom shows, in a fight too")
 ex('ENEMY.nameplate1[1] = "Gorm"; ENEMY.nameplate1[2] = "WARRIOR"; fire("NAME_PLATE_UNIT_ADDED", "nameplate1"); ENEMY.nameplate1[1], ENEMY.nameplate1[2] = "Uncle", nil; fire("NAME_PLATE_UNIT_ADDED", "nameplate1")')
 check(ev('MINE().cfs.wxshort2.maxDuration') == 16 and ev('MINE().n.wxshort2') == 2, "...known by name from the start the next time")
-ex('UnitGUID = G1; COMBAT = false')
+ex('UnitGUID = G1; COMBAT = false; NS.PlateBox.ShortOn = SHORTON')
+ex('ENEMY.nameplate1[1], ENEMY.nameplate1[2] = "Dark", "PALADIN"; fire("NAME_PLATE_UNIT_ADDED", "nameplate1")')
+check(ev('NS.PlateBox.On() and NS.PlateBox.ShortOn()') and ev('MINE().cfs.wxshort2.maxDuration') == 0 and ev('MINE().cfs.wxshort1.maxDuration') == 16,
+      "a paladin's Freedom stands big among the buffs on them: not here as well")
 ex('ENEMY.nameplate1[1], ENEMY.nameplate1[2] = "Hend", "PRIEST"; fire("NAME_PLATE_UNIT_ADDED", "nameplate1")')
 check(ev('MINE().cfs.wxshort2.maxDuration') == 0 and ev('MINE().cfs.wxshort1.maxDuration') == 30, "a priest: only what the game marks as Free Action, not every short magic buff")
 check(ev('MINE().max.wxshort1') == 3 and ev('MINE().max.wxshort2') == 1, "...an open group shows one at most")

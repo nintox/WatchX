@@ -12,6 +12,7 @@ def check(cond, what):
     if not cond: fails.append(what)
 
 ex(r'''
+LATER = NS.PlateBox.Later; NS.PlateBox.Later = function(_, fn) fn() end   -- (made at once here; one a frame: plateboxbg_test)
 NS.db.potionPlate, NS.db.plateBuffs = false, false
 -- the plates: token -> { its plate, a player, an enemy }
 U = {}
@@ -84,7 +85,7 @@ check(ev(c + '.groups.wxtop.filter') == "HELPFUL" and ev(c + '.groups.wxtop.o.ca
       "…every buff, 16 at most")
 check(ev(c + '.corner') == "BOTTOMLEFT" and ev(c + '.grow') == "RU" and abs(ev(c + '.line') - (6 * 32 + 5 * 3 / (20 / 32) + 0.5)) < 0.01,
       "…from the bar's left growing right, 6 in a row, the next row over it")
-check(ev(c + '.on.wxtop') is True and ev(c + '.on.wxmagic') is False, "…the every-buff group on, the magic one off")
+check(ev(c + '.on.wxtop') is True and ev(c + '.groups.wxmagic == nil'), "…the every-buff group on, the magic one not made till it's picked")
 check(not ev('MADE[1].early'), "…its groups before it was first shown")
 ex('B = BUTTON(); ON(P1).groups.wxtop.o.initializeFrame(B)')
 check(ev('B.dispel ~= nil and B.dispel.o.customDispelAssetMap.Magic ~= nil and B.dispel.o.customDispelAssetMap.Poison == nil')
