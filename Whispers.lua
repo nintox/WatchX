@@ -507,6 +507,51 @@ function W.GroupChannel()
     return "PARTY"
 end
 
+-- your own whispers on their way (written in WatchX or the game's chat): in a battleground the game hides them too as
+-- they come back, so the words are kept here till then, and go into the talk once the game says one went out – or a
+-- second later there, if it says nothing
+W.sent = {}
+function W.SentBack(bn, hid)
+    local now = GetTime()
+    while W.sent[1] and now - W.sent[1].t > 10 do table.remove(W.sent, 1) end   -- (never went out)
+    for i, s in ipairs(W.sent) do
+        if s.bn == bn then
+            table.remove(W.sent, i)
+            if hid then W.Add(s.k, s.m, true) end
+            return
+        end
+    end
+end
+local function Sending(k, text, bn)
+    k, text = Plain(k), Plain(text)
+    if type(k) ~= "string" or k == "" or type(text) ~= "string" or text == "" then return end
+    local now, was = GetTime(), W.lastSent
+    if was and was.t == now and was.m == text and was.bn == bn then return end   -- (WatchX's own, seen by the hook too)
+    local s = { k = k, m = text, bn = bn, t = now }
+    W.lastSent = s
+    W.sent[#W.sent + 1] = s
+    if not (ns.InPvPGame and ns.InPvPGame() and C_Timer and C_Timer.After) then return end
+    C_Timer.After(1, function()
+        for i, x in ipairs(W.sent) do
+            if x == s then
+                table.remove(W.sent, i)
+                ns.Safe("whispers", W.Add, s.k, s.m, true)
+                return
+            end
+        end
+    end)
+end
+-- what's written in the game's own chat: its words as they go out (only looked at, after the game has sent them)
+if hooksecurefunc then
+    local function Chat(text, kind, _, to)
+        if Plain(kind) == "WHISPER" then ns.Safe("whispers", Sending, to, text, false) end
+    end
+    local function BN(id, text) ns.Safe("whispers", function() Sending(W.BNKey(id), text, true) end) end
+    if type(SendChatMessage) == "function" then pcall(hooksecurefunc, "SendChatMessage", Chat) end
+    if C_ChatInfo and type(C_ChatInfo.SendChatMessage) == "function" then pcall(hooksecurefunc, C_ChatInfo, "SendChatMessage", Chat) end
+    if type(BNSendWhisper) == "function" then pcall(hooksecurefunc, "BNSendWhisper", BN) end
+    if C_BattleNet and type(C_BattleNet.SendWhisper) == "function" then pcall(hooksecurefunc, C_BattleNet, "SendWhisper", BN) end
+end
 -- write: Enter in the window's line – to them, or to your guild
 function W.Send(k, text)
     text = type(text) == "string" and text:match("^%s*(.-)%s*$") or ""
@@ -524,8 +569,10 @@ function W.Send(k, text)
             W.Add(k, "Not online – your whisper didn't reach them", false, nil, true)
             return false
         end
+        Sending(k, text, true)
         return (pcall(BNSendWhisper, id, text))
     end
+    Sending(k, text, false)
     return (pcall(send, text, "WHISPER", nil, k))   -- (your line comes back from the game, as it went out)
 end
 
@@ -1472,7 +1519,7 @@ local function PaintTalk()
     local them, me = W.TalkColors(k)
     local head, sub = W.About(k, c, f.av)
     f.head:SetText((W.IsFav(k) and STAR or "") .. head); f.sub:SetText(sub)
-    f.input.hint:SetText("Enter: write to " .. first)
+    f.input.hint:SetText(W.GameHint() or ("Enter: write to " .. first))
     local to = c and c.to or k
     local full = W.FullNames()
     local by = full and W.Levels() or nil
@@ -2786,6 +2833,10 @@ function W.QuickBuild()
     W.ApplyFont()
     return q
 end
+-- in a battleground: where their answer comes (nil elsewhere)
+function W.GameHint()
+    return ns.InPvPGame and ns.InPvPGame() and "Answers come in the game's chat here" or nil
+end
 -- their name, the line under it and their last lines – now (a new one from them: again)
 function W.QuickPaint()
     local q = W.quick
@@ -2795,6 +2846,7 @@ function W.QuickPaint()
     if c and (tonumber(c.unread) or 0) > 0 then W.MarkRead(k, c) end   -- (in front of you: read – where it began kept)
     local head, sub = W.About(k, c, q.av)
     q.head:SetText(head); q.sub:SetText(sub)
+    q.input.hint:SetText(W.GameHint() or "Enter sends, Esc closes")
     local first = W.Show(k):match("^(%S+)") or "?"
     local nameHex = NameHex(k, c)
     local them, me = W.TalkColors(k)
@@ -3255,6 +3307,13 @@ function W.OnEvent(e, msg, who, _, _, _, flag, _, _, _, _, _, guid, bnID)
     if (e == "CHAT_MSG_WHISPER" or e == "CHAT_MSG_BN_WHISPER") and msg ~= nil and Plain(msg) == nil then
         if W.On() then W.hidden = (W.hidden or 0) + 1 end
         return
+    end
+    if e == "CHAT_MSG_WHISPER_INFORM" or e == "CHAT_MSG_BN_WHISPER_INFORM" then   -- (yours: hidden, the words as you wrote them)
+        local bn = e == "CHAT_MSG_BN_WHISPER_INFORM"
+        local hid = Plain(msg) == nil
+        if bn then hid = hid or W.BNKey(bnID) == nil else hid = hid or Plain(who) == nil end
+        W.SentBack(bn, hid)
+        if hid then return end
     end
     if e == "CHAT_MSG_BN_WHISPER" or e == "CHAT_MSG_BN_WHISPER_INFORM" then   -- (a Battle.net friend: by their BattleTag)
         local k = W.BNKey(bnID)
