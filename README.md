@@ -32,6 +32,8 @@ Type `/wx` to open it.
 - **Potion alert**. FREE ACTION big mid-screen, with who drank it. Their short magic buffs, potions among them, show
   on the nameplate, in battlegrounds too: the game hides them from addons there, but draws them
   itself. A sound plays at the important ones.
+- **Grounding Totem alert**. An icon mid-screen with a sound while an enemy's Grounding Totem is up. With nameplates on
+  enemy totems it goes when the totem does.
 - **Nameplate icons**. Class, healer and KOS icons, potions, stances, the cooldowns they've used and buffs like
   Blessing of Freedom or Ice Block. Drag each group where you want it on a drawn nameplate. In a battleground the
   class comes from the scoreboard when the game hides it, healers from its talent spec or role and from buffs only
@@ -77,6 +79,9 @@ Type `/wx` to open it.
 - **Invite timer**. When your battleground queue pops, a bar fixed right under the invite shows how long you have
   left to enter, and goes with the invite (`/wx queue`). Under it, who in your guild popped with you: groups in the same game get their invite in the
   same second (`/wx queue check`).
+- **Time left in the queue**. A box on screen while you're in a battleground queue says about how long is left, from how
+  long your own queues and your guildmates' took. Shift-click tells your party, and it can tell them by itself as you queue and at 20, 15,
+  10, 5 and 1 minutes left. When the queue pops, you see how long it took and what was expected, and your party can too.
 - **Enemy team**. In a battleground, everyone on the other team with class colours, their PvP rank, health, healers,
   the flag carrier and how many of your team target each one, in the Enemies list's look. Click a name to target them. Where the Enemies
   list is hidden in battlegrounds, it can hang under the PvP planner bar. In Alterac Valley, too many for a list, a small grid

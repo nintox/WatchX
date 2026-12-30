@@ -202,7 +202,9 @@ local function Make(parent)
     if err and #c.wxGroups == 0 then PA.failed = tostring(err) return nil end
     return c
 end
--- where WatchX's own potion icons go (Settings > Nameplates, the drawn nameplate): in their row, standing on its foot
+local function BarOf(plate) return ns.TargetBuffs and ns.TargetBuffs.BarOf and ns.TargetBuffs.BarOf(plate) or nil end
+-- where WatchX's own potion icons go (Settings > Nameplates, the drawn nameplate): in their row, standing on its foot,
+-- from the plate's own health bar (from its top, with the bar as wide as it's drawn, they stood too far out)
 local function Place(c, plate)
     local PL, base = ns.PlateLayout, ns.PlateBox.BASE   -- (the buttons' own size: the container scaled to yours)
     local L = PL.Get("pots")
@@ -213,13 +215,16 @@ local function Place(c, plate)
     end
     local px, py = PL.PointXY(L.p)
     local x, y = px + L.x, py - PL.BAR_TOP - PL.BAR_H / 2 + L.y - L.s / 2
+    local bar, on, point = BarOf(plate), plate, "TOP"
+    c.wxBar = bar
+    if bar then on, point, x, y = bar, L.p, L.x, L.y - L.s / 2 end
     pcall(function()
         c:SetFrameLevel((plate:GetFrameLevel() or 0) + 30)
         c:SetScale(k)
         c:ClearAllPoints()   -- (as wide as its icons, so it grows as the potions do)
-        if L.g == "l" then c:SetPoint("BOTTOMRIGHT", plate, "TOP", (x + L.s / 2) / k, y / k)
-        elseif L.g == "r" then c:SetPoint("BOTTOMLEFT", plate, "TOP", (x - L.s / 2) / k, y / k)
-        else c:SetPoint("BOTTOM", plate, "TOP", x / k, y / k) end
+        if L.g == "l" then c:SetPoint("BOTTOMRIGHT", on, point, (x + L.s / 2) / k, y / k)
+        elseif L.g == "r" then c:SetPoint("BOTTOMLEFT", on, point, (x - L.s / 2) / k, y / k)
+        else c:SetPoint("BOTTOM", on, point, x / k, y / k) end
     end)
     c.wxVer = PL.ver
 end
@@ -237,21 +242,24 @@ end
 local function LongestFor(c, unit)
     local key, _, first = ns.PlayerKey(unit)
     local class = ns.ClassOf(unit, key, first) or "?"
-    if c.wxClass == class then return true end
+    -- (a paladin's Freedom stands big among the buffs on them, the long one too: PlateBox.lua – then not here as well)
+    local PB = ns.PlateBox
+    local there = class == "PALADIN" and PB ~= nil and PB.On() and PB.ShortOn()
+    if c.wxClass == class and c.wxThere == there then return true end
     local most = class == "PALADIN" and PALADIN_SECS or MAX_SECS
     for _, g in ipairs(c.wxGroups) do
-        local secs = (g[3] and not OPEN[class]) and 0 or math.min(most, g[2])   -- (0: the game lets none in)
+        local secs = (g[3] and (there or not OPEN[class])) and 0 or math.min(most, g[2])   -- (0: the game lets none in)
         if not pcall(c.SetAuraGroupCandidateFilters, c, g[1], { maxDuration = secs, includeDispelTypes = { Magic = true } }) then
             c.wxClass = nil
             return false
         end
         if g[3] and c.SetAuraGroupMaxFrameCount then pcall(c.SetAuraGroupMaxFrameCount, c, g[1], class == "PALADIN" and 2 or 1) end
     end
-    c.wxClass = class
+    c.wxClass, c.wxThere = class, there
     return true
 end
 -- a nameplate up on someone: an enemy player's shows theirs (hidden and shown again: the game reads them afresh)
-function PA.Plate(unit)
+function PA.Plate(unit, now)
     if type(unit) ~= "string" or not (C_NamePlate and C_NamePlate.GetNamePlateForUnit) then return end
     local ok, plate = pcall(C_NamePlate.GetNamePlateForUnit, unit)
     if not ok or type(plate) ~= "table" or (plate.IsForbidden and plate:IsForbidden()) then return end
@@ -261,6 +269,9 @@ function PA.Plate(unit)
         if InCombatLockdown() then
             c = table.remove(spares)
             if not (c and pcall(c.SetParent, c, plate)) then return end   -- (none ready: its own after the fight)
+        elseif not now then   -- (one a frame: PlateBox.lua)
+            ns.PlateBox.Soon("potions", plate, function() end, PA.Plate)
+            return
         else
             c = Make(plate)
             if not c then return end
@@ -271,7 +282,7 @@ function PA.Plate(unit)
     if not c then return end
     pcall(c.Hide, c)
     if foe then
-        if c.wxVer ~= ns.PlateLayout.ver then Place(c, plate) end   -- (the potions moved since)
+        if c.wxVer ~= ns.PlateLayout.ver or c.wxBar ~= BarOf(plate) then Place(c, plate) end   -- (the potions moved since)
         pcall(c.SetUnit, c, unit)
         c.wxUnit = unit
         if LongestFor(c, unit) then pcall(c.Show, c) end
@@ -292,11 +303,7 @@ function PA.Sync()
     for i = #spares, 1, -1 do if spares[i].wxKey ~= set then table.remove(spares, i) end end
     local kind = IsInInstance and select(2, IsInInstance())
     if Wanted() and kind ~= "party" and kind ~= "raid" then
-        while #spares < SPARES do
-            local c = Make(UIParent)
-            if not c then break end
-            spares[#spares + 1] = c
-        end
+        ns.PlateBox.Fill("potion spare", spares, SPARES, Make)
     end
     for plate, c in pairs(boxes) do Place(c, plate) end
     if not (C_NamePlate and C_NamePlate.GetNamePlates) then return end
@@ -412,4 +419,169 @@ ev:SetScript("OnEvent", function(_, event, unit)
     elseif event == "PLAYER_REGEN_ENABLED" then ns.Safe("potion alert", PA.Sync)
     elseif event == "UPDATE_BATTLEFIELD_SCORE" then ns.Safe("potion alert", PA.Classes)
     elseif C_Timer and C_Timer.After then C_Timer.After(1, function() ns.Safe("potion alert", PA.Sync) end) end
+end)
+
+-- ---------------------------------------------------------------- an enemy's Grounding Totem
+-- It takes the next spell cast at them. Its icon and GROUNDING mid-screen while it's up: seen by the totem's own
+-- nameplate (there till the plate goes: used up, killed or too far away), and by the shaman's cast. With no nameplate
+-- on the totem WatchX can't see when it goes, so the cast alone shows it a few seconds.
+local G = { up = {}, SPELL = 8177, NPC = 5925, CAST_SECS = 8 }   -- (up: the totems' nameplates now)
+ns.Grounding = G
+ns.SOUND_DEFAULTS = ns.SOUND_DEFAULTS or {}
+ns.SOUND_DEFAULTS.grounding = "alarm1"
+local TOTEM_CVAR = "nameplateShowEnemyTotems"
+function G.On() local d = db() return d ~= nil and d.grounding ~= false end
+function G.PlatesOn() return GetCVar ~= nil and Plain(GetCVar(TOTEM_CVAR)) == "1" end
+function G.SetPlates(on)
+    if InCombatLockdown() then ns.Print("Nameplates can't be changed in a fight. Try again after it.") return end
+    pcall(SetCVar, TOTEM_CVAR, on and "1" or "0")
+end
+local gf, gLabel
+local function GTitle() return "|cffffd100Grounding Totem|r · drag to move · wheel: size (" .. K.Pct(gf:GetScale()) .. ")" end
+local function GBuild()
+    if gf then return end
+    gf = CreateFrame("Frame", "WatchXGrounding", UIParent)
+    gf:SetSize(270, 56)
+    gf:SetFrameStrata("HIGH")
+    gf:SetClampedToScreen(true)
+    gf:SetMovable(true)
+    gf:SetScale(K.ClampScale(db().groundingScale))
+    K.LoadPoint(gf, "groundingPoint", { "CENTER", "CENTER", 0, 200 })
+    gf.icon = gf:CreateTexture(nil, "ARTWORK")
+    gf.icon:SetSize(48, 48)
+    gf.icon:SetPoint("LEFT", gf, "LEFT", 4, 0)
+    gf.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    local ok, tex = false, nil
+    if C_Spell and C_Spell.GetSpellTexture then ok, tex = pcall(C_Spell.GetSpellTexture, G.SPELL) end
+    gf.icon:SetTexture(ok and Plain(tex) or "Interface\\Icons\\Spell_Nature_GroundingTotem")
+    gf.title = gf:CreateFontString(nil, "OVERLAY", "GameFontNormalHuge")
+    local f = gf.title:GetFont()
+    if f then gf.title:SetFont(f, 28, "THICKOUTLINE") end
+    gf.title:SetTextColor(0.35, 0.75, 1)
+    gf.title:SetPoint("TOPLEFT", gf.icon, "TOPRIGHT", 10, -2)
+    gf.title:SetText("GROUNDING")
+    gf.sub = gf:CreateFontString(nil, "OVERLAY", "GameFontHighlightLarge")
+    f = gf.sub:GetFont()
+    if f then gf.sub:SetFont(f, 16, "OUTLINE") end
+    gf.sub:SetPoint("TOPLEFT", gf.title, "BOTTOMLEFT", 0, -3)
+    local ag = gf.icon:CreateAnimationGroup()   -- (the icon pulses while it's up)
+    ag:SetLooping("BOUNCE")
+    local a = ag:CreateAnimation("Alpha"); a:SetFromAlpha(1); a:SetToAlpha(0.45); a:SetDuration(0.45)
+    gf.pulse = ag
+    gf:RegisterForDrag("LeftButton")
+    ns.MoveHover(gf)
+    gf:SetScript("OnDragStart", function(self) if ns.IsMoving() then self.dragging = true; self:StartMoving() end end)
+    gf:SetScript("OnDragStop", function(self)
+        if not self.dragging then return end
+        self.dragging = nil
+        self:StopMovingOrSizing()
+        if ns.Snap then ns.Snap(self) end
+        K.SavePoint(self, "groundingPoint")
+    end)
+    gf:SetScript("OnMouseWheel", function(self, delta)
+        if not ns.IsMoving() then return end
+        K.Rescale(self, "groundingScale", delta)
+        K.SavePoint(self, "groundingPoint")
+        if gLabel then gLabel:Set(self, GTitle()) end
+    end)
+    gf:EnableMouse(false)
+    gf:Hide()
+end
+-- as things are now: shown or gone (a sound as it comes up)
+function G.Paint()
+    if gf and gf.moving then return end
+    local now = GetTime()
+    local test = G.testT ~= nil and G.testT > now
+    local live = G.On() and (next(G.up) ~= nil or (G.castT ~= nil and G.castT > now))
+    if not (live or test) then
+        if gf and gf:IsShown() then gf.pulse:Stop(); gf:Hide() end
+        return
+    end
+    GBuild()
+    gf.sub:SetText(G.by and ("from " .. G.by) or "takes your next spell")
+    if gf:IsShown() then return end
+    gf:Show()
+    gf.pulse:Play()
+    if now - (G.soundAt or -99) > 1.5 then G.soundAt = now; ns.AlertSound("grounding") end
+end
+local function Enemy(unit)
+    local can = UnitCanAttack and Plain(UnitCanAttack("player", unit))
+    if can ~= nil then return can == true end
+    return Plain(UnitIsFriend and UnitIsFriend("player", unit)) == false   -- (hidden too: not said)
+end
+local function IsTotem(unit)
+    local g = Plain(UnitGUID(unit))
+    if type(g) == "string" then
+        return tonumber(g:match("^Creature%-%d+%-%d+%-%d+%-%d+%-(%d+)%-")) == G.NPC
+    end
+    local n = Plain((UnitName(unit)))
+    if type(n) ~= "string" then return false end
+    if not G.name and C_Spell and C_Spell.GetSpellName then   -- (its name in the game's language)
+        local ok, s = pcall(C_Spell.GetSpellName, G.SPELL)
+        G.name = ok and Plain(s) or nil
+    end
+    return n == "Grounding Totem" or n == G.name
+end
+function G.Later(secs) C_Timer.After(secs + 0.1, function() ns.Safe("grounding totem", G.Paint) end) end
+function G.Plate(unit)
+    if type(unit) ~= "string" then return end
+    G.up[unit] = nil   -- (the game uses a nameplate's name again)
+    if G.On() and IsTotem(unit) and Enemy(unit) then G.up[unit] = true; G.last = "its nameplate" end
+    G.Paint()
+end
+function G.Gone(unit)
+    if type(unit) ~= "string" or not G.up[unit] then return end
+    G.up[unit] = nil
+    if next(G.up) == nil then G.castT, G.by = nil, nil end
+    G.Paint()
+end
+-- an enemy's cast (WatchX.lua)
+function G.Cast(unit, id)
+    if Plain(id) ~= G.SPELL or not G.On() or not Enemy(unit) then return end
+    G.by = Plain((UnitName(unit)))
+    G.castT, G.last = GetTime() + G.CAST_SECS, "the shaman's cast"
+    G.Paint()
+    G.Later(G.CAST_SECS)
+end
+function G.Reset() wipe(G.up); G.castT, G.by = nil, nil; G.Paint() end
+function G.Changed() if not G.On() then G.Reset() end end
+-- /wx grounding: it shows for 5 seconds, and what WatchX can see
+function G.Test()
+    if ns.IsMoving() then return end
+    G.testT = GetTime() + 5
+    G.Paint()
+    G.Later(5)
+    ns.Print("Grounding Totem alert: " .. (G.On() and "on" or "|cffff8040off|r, see Settings > Nameplates")
+        .. ". Nameplates on enemy totems: " .. (G.PlatesOn() and "on" or "|cffff8040off|r, so it only shows for a few seconds after the cast")
+        .. ". Last seen by: " .. (G.last or "none yet") .. ".")
+end
+function G.Move(on)
+    if on then
+        if not G.On() then return end
+        GBuild()
+        gf.moving = true
+        gf.pulse:Stop()
+        gf.sub:SetText("where it shows")
+        gf:Show()
+        gf:EnableMouse(true)
+        gf:EnableMouseWheel(true)
+        gLabel = gLabel or K.MakeLabel("WatchXGroundingLabel")
+        gLabel:Set(gf, GTitle())
+    elseif gf and gf.moving then
+        if gf.dragging then gf.dragging = nil; gf:StopMovingOrSizing() end
+        gf.moving = nil
+        gf:Hide()
+        gf:EnableMouse(false)
+        gf:EnableMouseWheel(false)
+        if gLabel then gLabel:Hide() end
+        G.Paint()
+    end
+end
+local gev = CreateFrame("Frame")
+for _, e in ipairs({ "NAME_PLATE_UNIT_ADDED", "NAME_PLATE_UNIT_REMOVED", "PLAYER_ENTERING_WORLD" }) do pcall(gev.RegisterEvent, gev, e) end
+gev:SetScript("OnEvent", function(_, event, unit)
+    if not ns.db then return end
+    if event == "NAME_PLATE_UNIT_ADDED" then ns.Safe("grounding totem", G.Plate, unit)
+    elseif event == "NAME_PLATE_UNIT_REMOVED" then ns.Safe("grounding totem", G.Gone, unit)
+    else ns.Safe("grounding totem", G.Reset) end
 end)

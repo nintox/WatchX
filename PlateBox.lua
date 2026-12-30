@@ -95,8 +95,94 @@ function PB.Groups()
             nots = nots .. "|!" .. s[2]
         end
     end
+    -- Blessing of Protection and Blessing of Freedom: seen in game only in the row of every buff on top, so likely
+    -- with none of the game's marks (PB.LogMarks tells). So known by their kind: magic, 10 seconds at most (a Renew or Rejuvenation lasts longer). One of
+    -- them, the longest left; now and then another short magic buff.
+    out[#out + 1] = { key = "wxshort", filter = "HELPFUL" .. nots, short = true }
+    -- Divine Shield, Ice Block …: no dispel takes them, 12 seconds at most. On paladins and mages only (PB.HardFor): on a
+    -- warrior it was a bandage, seen in game. (Theirs still comes now and then.)
+    for _, v in pairs(F) do
+        if v == "DISPELLABLE" then
+            out[#out + 1] = { key = "wxhard", filter = "HELPFUL" .. nots .. "|!DISPELLABLE", hard = true }
+            break
+        end
+    end
     out[#out + 1] = { key = GROUP, filter = "HELPFUL" .. nots, ids = true }
     return out
+end
+PB.HARD_SECS = 12.5
+PB.HARD = { "Divine Shield", "Divine Protection", "Ice Block" }
+function PB.HardIs(test)
+    for _, n in ipairs(PB.HARD) do if test(n) then return true end end
+    return false
+end
+-- someone who may have one: a paladin or a mage (or a class the game won't say)
+function PB.HardFor(unit)
+    local cls = UnitClass and Plain((select(2, UnitClass(unit)))) or (ns.ClassOf and ns.ClassOf(unit)) or nil
+    return cls == nil or cls == "PALADIN" or cls == "MAGE"
+end
+-- a group there for what you follow only: on when one of its buffs is ticked
+function PB.GroupOn(key)
+    if key == "wxshort" then return PB.ShortOn() end
+    if key == "wxhard" then return ns.PlateLayout ~= nil and PB.HardIs(ns.PlateLayout.Wanted) end
+    return true
+end
+PB.SHORT_SECS = 10.5
+function PB.ShortOn()
+    local PL = ns.PlateLayout
+    return PL ~= nil and (PL.Wanted("Blessing of Protection") or PL.Wanted("Blessing of Freedom"))
+end
+-- A group's size on the plate: bigger when one you've made BIG comes in it (which buff it is the game won't say, only
+-- its sort). Set as the container is made: later the game lets no addon touch its buttons.
+function PB.GroupSize(key)
+    local PL = ns.PlateLayout
+    if not (PL and PL.Big) then return PB.BASE end
+    local fn
+    if key == "wxbig" then fn = C_UnitAuras and C_UnitAuras.AuraIsBigDefensive
+    elseif key == "wxext" then fn = C_Spell and C_Spell.IsExternalDefensive
+    elseif key == "wximp" then fn = C_Spell and C_Spell.IsSpellImportant end
+    local big = key == "wxshort" and (PL.Big("Blessing of Protection") or PL.Big("Blessing of Freedom"))
+        or key == "wxhard" and PB.HardIs(PL.Big)
+    if fn then
+        for name, ids in pairs(PB.IDS) do
+            if PL.Big(name) then
+                for _, id in ipairs(ids) do
+                    local ok, v = pcall(fn, id)
+                    if ok and Plain(v) == true then big = true break end
+                end
+            end
+            if big then break end
+        end
+    end
+    return big and math.floor(PB.BASE * PL.BigPct() / 100 + 0.5) or PB.BASE
+end
+-- for the log, once: how the game marks the big ones (which group each comes in)
+function PB.LogMarks()
+    if PB.logged or not ns.Log then return end
+    PB.logged = true
+    local C, U = C_Spell or {}, C_UnitAuras or {}
+    local function Is(fn, id)
+        if not fn then return "?" end
+        local ok, v = pcall(fn, id)
+        if not ok then return "e" end   -- (the game refused)
+        if v == nil then return "n" end   -- (no answer: a spell it doesn't know)
+        if Plain(v) == nil then return "h" end   -- (hidden)
+        return Plain(v) == true and "1" or "0"
+    end
+    -- every buff WatchX knows, by its marks: big defensive, external, important ("000": the game marks it as none)
+    local by = {}
+    for name, ids in pairs(PB.IDS) do
+        local id = ids[#ids]
+        for i = #ids, 1, -1 do if SpellName(ids[i]) == name then id = ids[i] break end end
+        local m = Is(U.AuraIsBigDefensive, id) .. Is(C.IsExternalDefensive, id) .. Is(C.IsSpellImportant, id)
+        by[m] = by[m] or {}
+        by[m][#by[m] + 1] = name
+    end
+    local f = {}
+    for _, v in pairs(AuraUtil and AuraUtil.AuraFilters or {}) do f[#f + 1] = tostring(v) end
+    table.sort(f)
+    ns.Log("plate marks", "filters", table.concat(f, " "))
+    for m, list in pairs(by) do table.sort(list); ns.Log("plate marks", m, table.concat(list, ", ")) end
 end
 -- for /wx plates check: which of the buffs you follow the game counts as big defensives, and which it never hides
 function PB.Report()
@@ -172,8 +258,9 @@ function PB.Dress(b)
     b.wxIcon, b.wxEdge, b.wxCd = icon, edge, cd
 end
 
--- where its icons go: as WatchX's own Buffs on them (Settings > Nameplates), from the plate – its bar is lent to
--- whoever has the plate, the plate isn't – the first where one of them would be, the rest the way the group grows
+-- where its icons go: as WatchX's own Buffs on them (Settings > Nameplates), from the plate's health bar as those hang
+-- (from the plate's top, with the bar as wide as it's drawn, they stood far off to the right: seen in game), the first
+-- where one of them would be, the rest the way the group grows
 function PB.Layout(c, plate)
     local PL = ns.PlateLayout
     local L = PL.Get("buffs")
@@ -189,17 +276,61 @@ function PB.Layout(c, plate)
         end)
     end
     for _, key in ipairs(c.wxGroups or { GROUP }) do
-        pcall(c.SetAuraGroupLayout, c, key, { elementWidth = PB.BASE, elementHeight = PB.BASE, elementSpacing = PL.GAP / k, lineSpacing = PL.GAP / k })
+        local w = c.wxSizes and c.wxSizes[key] or PB.BASE
+        pcall(c.SetAuraGroupLayout, c, key, { elementWidth = w, elementHeight = w, elementSpacing = PL.GAP / k, lineSpacing = PL.GAP / k })
     end
     local px, py = PL.PointXY(L.p)
     local x, y = px + L.x, py - PL.BAR_TOP - PL.BAR_H / 2 + L.y
+    local bar = ns.TargetBuffs and ns.TargetBuffs.BarOf and ns.TargetBuffs.BarOf(plate) or nil
+    c.wxBar = bar
     pcall(function()
-        c:ClearAllPoints()
         c:SetScale(k)
-        if left then c:SetPoint("TOPRIGHT", plate, "TOP", (x + s / 2) / k, (y + s / 2) / k)
+        c:ClearAllPoints()
+        if bar and left then c:SetPoint("TOPRIGHT", bar, L.p, (L.x + s / 2) / k, (L.y + s / 2) / k)
+        elseif bar then c:SetPoint("TOPLEFT", bar, L.p, (L.x - s / 2) / k, (L.y + s / 2) / k)
+        elseif left then c:SetPoint("TOPRIGHT", plate, "TOP", (x + s / 2) / k, (y + s / 2) / k)
         else c:SetPoint("TOPLEFT", plate, "TOP", (x - s / 2) / k, (y + s / 2) / k) end
     end)
     c.wxVer = PL.ver
+end
+
+-- Containers are made one a frame, not all at once: each has many buttons, and ten enemies coming into view would
+-- cost a dropped frame. id: what it's for (asked for twice, made once); fn: makes it.
+PB.jobs, PB.waiting = {}, {}
+local function RunJob()
+    local id = table.remove(PB.jobs, 1)
+    if id == nil then PB.running = nil return end
+    local fn = PB.waiting[id]
+    PB.waiting[id] = nil
+    if fn then ns.Safe("nameplate icons made", fn) end
+    if #PB.jobs > 0 then C_Timer.After(0, RunJob) else PB.running = nil end
+end
+function PB.Later(id, fn)
+    if not (C_Timer and C_Timer.After) then fn() return end
+    if PB.waiting[id] then return end
+    PB.waiting[id] = fn
+    PB.jobs[#PB.jobs + 1] = id
+    if not PB.running then PB.running = true; C_Timer.After(0, RunJob) end
+end
+-- the plate's one, soon: made (made: makes it), then shown on whoever has the plate by then. kind: whose it is
+function PB.Soon(kind, plate, make, show)
+    PB.Later(kind .. tostring(plate), function()
+        local u = plate.namePlateUnitToken or (type(plate.UnitFrame) == "table" and plate.UnitFrame.unit)
+        if type(u) ~= "string" then return end   -- (gone again: made when it's next used)
+        make(plate)
+        show(u, true)
+    end)
+end
+-- spares, one a frame until there are enough
+function PB.Fill(kind, list, most, make)
+    if #list >= most then return end
+    PB.Later(kind, function()
+        if InCombatLockdown() or #list >= most then return end
+        local c = make(UIParent)
+        if not c then return end
+        list[#list + 1] = c
+        PB.Fill(kind, list, most, make)
+    end)
 end
 
 -- the plate's unit, as the game has it
@@ -226,14 +357,33 @@ function PB.Make(parent)
     if CustomAuraContainerAuraProcessingPolicy then pcall(c.SetAuraProcessingPolicy, c, CustomAuraContainerAuraProcessingPolicy.None) end
     pcall(c.SetEnabled, c, true)
     local set, key = PB.Ids()
+    local M, D = AuraContainerSortMethod, AuraContainerSortDirection
     c.wxGroups = {}
+    c.wxSizes = {}
+    PB.LogMarks()
     local err
     for _, g in ipairs(PB.Groups()) do
+        local size = PB.GroupSize(g.key)
+        c.wxSizes[g.key] = size
         local okG, e = pcall(c.AddAuraGroup, c, g.key, g.filter, {
-            maxFrameCount = ns.PlateLayout.MAX_BUFFS or 4,
-            candidateFilters = g.ids and { includeSpellIDs = set } or nil,
-            initializeFrame = function(b) ns.Safe("nameplate buffs", PB.Dress, b) end,
+            maxFrameCount = g.short and 1 or g.hard and 2 or ns.PlateLayout.MAX_BUFFS or 4,
+            candidateFilters = g.ids and { includeSpellIDs = set }
+                or g.short and { maxDuration = PB.SHORT_SECS, includeDispelTypes = { Magic = true } }
+                or g.hard and { maxDuration = PB.HARD_SECS } or nil,
+            sortMethod = g.short and M and D and M.ExpirationOnly or nil,
+            sortDirection = g.short and M and D and M.ExpirationOnly and D.Reverse or nil,
+            initializeFrame = function(b) ns.Safe("nameplate buffs", function()
+                PB.Dress(b)
+                -- the edge and glow you picked for Buffs on them, as outside a battleground (now: later the game lets
+                -- no addon touch its buttons)
+                if b.wxEdge and ns.PlateLayout.Effect then
+                    b.edge = b.wxEdge
+                    if size ~= PB.BASE and Open(b) then pcall(b.SetSize, b, size, size) end
+                    ns.PlateLayout.Effect(b, "buffs", size)
+                end
+            end) end,
         })
+        if okG and not PB.GroupOn(g.key) then pcall(c.SetAuraGroupEnabled, c, g.key, false) end
         if okG then c.wxGroups[#c.wxGroups + 1] = g.key else err = err or e end
     end
     if #c.wxGroups == 0 then PB.why = "The game's aura group failed, " .. tostring(err) return false end
@@ -261,12 +411,16 @@ function PB.Box(plate)
 end
 -- a plate up on someone: its container pointed at them (in a fight too), hidden, and shown again on an enemy player
 -- (the game then reads their buffs afresh: the plate may have been on someone else, under the same token too)
-function PB.Show(unit)
+function PB.Show(unit, made)
     if type(unit) ~= "string" then return end
     local plate = PlateFor(unit)
     if not plate then return end
     local want = PB.Want()
     local c = PB.boxes[plate]
+    if c == nil and want and not made and not InCombatLockdown() then
+        PB.Soon("big", plate, PB.Box, PB.Show)
+        return
+    end
     if c == nil and want then
         c = PB.Box(plate)
         if c == nil then PB.stale = true end   -- (none ready in a fight: its own after it)
@@ -275,6 +429,20 @@ function PB.Show(unit)
     if c.wxUnit ~= unit then pcall(c.SetUnit, c, unit); c.wxUnit = unit end
     pcall(c.Hide, c)
     if want and Plain(UnitIsPlayer(unit)) == true and ns.IsHostilePlayer and ns.IsHostilePlayer(unit) then
+        local bar = ns.TargetBuffs and ns.TargetBuffs.BarOf and ns.TargetBuffs.BarOf(plate) or nil
+        if c.wxBar ~= bar then PB.Layout(c, plate) end   -- (the plate has another bar now)
+        for _, g in ipairs(c.wxGroups or {}) do
+            if g == "wxshort" and c.SetAuraGroupMaxFrameCount then   -- (a paladin's Vengeance is short and magic too: room for Freedom beside it)
+                local cls = UnitClass and Plain((select(2, UnitClass(unit)))) or (ns.ClassOf and ns.ClassOf(unit)) or nil
+                -- (not on a warlock: their Nightfall is short and magic too, and up all the time – seen in game)
+                pcall(c.SetAuraGroupEnabled, c, g, PB.GroupOn(g) and cls ~= "WARLOCK")
+                pcall(c.SetAuraGroupMaxFrameCount, c, g, cls == "PALADIN" and 2 or 1)
+                -- (Freedom with its talent: 16 seconds, on a paladin only – on others a Renew or Rejuvenation would come too)
+                pcall(c.SetAuraGroupCandidateFilters, c, g, { maxDuration = cls == "PALADIN" and 16.5 or PB.SHORT_SECS,
+                    includeDispelTypes = { Magic = true } })
+            end
+            if g == "wxhard" then pcall(c.SetAuraGroupEnabled, c, g, PB.GroupOn(g) and PB.HardFor(unit)) end
+        end
         pcall(c.SetAlpha, c, 1)
         pcall(c.Show, c)
     end
@@ -292,7 +460,7 @@ function PB.Sync()
             pcall(c.SetAuraGroupCandidateFilters, c, GROUP, { includeSpellIDs = set })
             c.wxKey = key
         end
-        for _, g in ipairs(c.wxGroups or { GROUP }) do pcall(c.SetAuraGroupEnabled, c, g, want) end
+        for _, g in ipairs(c.wxGroups or { GROUP }) do pcall(c.SetAuraGroupEnabled, c, g, want and PB.GroupOn(g)) end
         if not want then pcall(c.Hide, c) end
     end
     for plate, c in pairs(PB.boxes) do
@@ -302,11 +470,7 @@ function PB.Sync()
         end
     end
     for _, c in ipairs(PB.spares) do Tell(c) end
-    while want and #PB.spares < PB.SPARES do   -- (ready for plates that come in a fight)
-        local c = PB.Make(UIParent)
-        if not c then break end
-        PB.spares[#PB.spares + 1] = c
-    end
+    if want then PB.Fill("big spare", PB.spares, PB.SPARES, PB.Make) end   -- (ready for plates that come in a fight)
     if want and C_NamePlate and C_NamePlate.GetNamePlates then
         local ok, plates = pcall(C_NamePlate.GetNamePlates)
         if ok and type(plates) == "table" then
@@ -415,7 +579,7 @@ ev:SetScript("OnEvent", function(_, event, unit)
         if PB.stale or PB.Want() then ns.Safe("nameplate buffs", PB.Sync) end
     else   -- (a new place: in a battleground made for its plates, out of one switched off)
         if C_Timer and C_Timer.After then
-            C_Timer.After(1, function() ns.Safe("nameplate buffs", PB.Sync); ns.Safe("nameplate buffs", PB.SoundSync) end)
+            C_Timer.After(1, function() ns.Safe("nameplate buffs", PB.Sync); ns.Safe("nameplate buffs", PB.SoundSync); ns.Safe("nameplate buffs", PB.LogMarks) end)
         end
     end
 end)
@@ -447,11 +611,13 @@ do
     function TB.Glow() local d = db() return d ~= nil and d.topBuffsGlow ~= false end
     -- so many in a row, then another row over it (asked in game: "they grow up past 6, or what you set")
     function TB.PerRow() local d = db() return math.max(2, math.min(16, math.floor(tonumber(d and d.topBuffsRow) or 6))) end
-    -- the group you picked on, the other off
+    -- the group you picked on, the other off (made the first time it's picked: sixteen buttons each, out of a fight)
+    local AddGroup
     local function Tell(c)
         local magic = TB.Magic()
+        AddGroup(c, magic and "wxmagic" or "wxtop")
         for _, k in ipairs(c.wxGroups or {}) do pcall(c.SetAuraGroupEnabled, c, k, (k == "wxmagic") == magic) end
-        c.wxMagic = magic
+        c.wxMagic, c.wxGap = magic, nil
     end
     -- The glow: the game shows it on a button only while that button's buff is Magic (its dispel type), so WatchX
     -- never reads which. The action button's glow, gold, pulsing while it shows; in its own frame, hidden if you'd rather.
@@ -486,6 +652,32 @@ do
         b.wxDispel = host
         TB.glows[host] = true
     end
+    function AddGroup(c, key)
+        for _, k in ipairs(c.wxGroups) do if k == key then return end end
+        local M, D = AuraContainerSortMethod, AuraContainerSortDirection
+        for _, g in ipairs(GROUPS) do
+            if g[1] == key then
+                local edge = g[3]
+                local okG, e = pcall(c.AddAuraGroup, c, g[1], "HELPFUL", {
+                    maxFrameCount = TB.MAX,
+                    sortMethod = M and D and M.ExpirationOnly or nil,
+                    sortDirection = M and D and M.ExpirationOnly and D.Reverse or nil,
+                    candidateFilters = g[2],
+                    initializeFrame = function(b) ns.Safe("their buffs", function()
+                        PB.Dress(b)
+                        if b.wxEdge then b.wxEdge:SetColorTexture(edge[1], edge[2], edge[3], 1) end   -- (magic: blue, as the game has it)
+                        DispelGlow(b)
+                    end) end,
+                })
+                if okG then
+                    c.wxGroups[#c.wxGroups + 1] = g[1]
+                    pcall(c.SetAuraGroupLayout, c, g[1], { elementWidth = PB.BASE, elementHeight = PB.BASE, elementSpacing = 4, lineSpacing = 4 })
+                else
+                    TB.why = tostring(e)
+                end
+            end
+        end
+    end
     local function Make(parent)
         if InCombatLockdown() or not PB.Ready() then return nil end
         local ok, c = pcall(CreateFrame, "AuraContainer", nil, parent, "CustomAuraContainerTemplate")
@@ -496,30 +688,9 @@ do
         pcall(c.Hide, c)   -- (its groups first: the game keeps its first read)
         if CustomAuraContainerAuraProcessingPolicy then pcall(c.SetAuraProcessingPolicy, c, CustomAuraContainerAuraProcessingPolicy.None) end
         pcall(c.SetEnabled, c, true)
-        local M, D = AuraContainerSortMethod, AuraContainerSortDirection
         c.wxGroups = {}
-        for _, g in ipairs(GROUPS) do
-            local edge = g[3]
-            local okG, e = pcall(c.AddAuraGroup, c, g[1], "HELPFUL", {
-                maxFrameCount = TB.MAX,
-                sortMethod = M and D and M.ExpirationOnly or nil,
-                sortDirection = M and D and M.ExpirationOnly and D.Reverse or nil,
-                candidateFilters = g[2],
-                initializeFrame = function(b) ns.Safe("their buffs", function()
-                    PB.Dress(b)
-                    if b.wxEdge then b.wxEdge:SetColorTexture(edge[1], edge[2], edge[3], 1) end   -- (magic: blue, as the game has it)
-                    DispelGlow(b)
-                end) end,
-            })
-            if okG then
-                c.wxGroups[#c.wxGroups + 1] = g[1]
-                pcall(c.SetAuraGroupLayout, c, g[1], { elementWidth = PB.BASE, elementHeight = PB.BASE, elementSpacing = 4, lineSpacing = 4 })
-            else
-                TB.why = tostring(e)
-            end
-        end
-        if #c.wxGroups == 0 then return false end
         Tell(c)
+        if #c.wxGroups == 0 then return false end
         TB.made = (TB.made or 0) + 1
         return c
     end
@@ -593,13 +764,17 @@ do
     end
     -- a plate up on someone (or your target changed): its container pointed at them, hidden, and shown again on an
     -- enemy player (on your target's only, if so)
-    function TB.Show(unit)
+    function TB.Show(unit, made)
         if type(unit) ~= "string" then return end
         local plate = PlateFor(unit)
         if not plate then return end
         local want = TB.On() and Plain(UnitIsPlayer(unit)) == true and ns.IsHostilePlayer ~= nil and ns.IsHostilePlayer(unit) == true
         if want and TB.TargetOnly() then want = plate == PlateFor("target") end
         local c = TB.boxes[plate]
+        if c == nil and want and not made and not InCombatLockdown() then
+            PB.Soon("top", plate, TB.Box, TB.Show)
+            return
+        end
         if c == nil and want then
             c = TB.Box(plate)
             if c == nil then TB.stale = true end   -- (none ready in a fight: its own after it)
@@ -639,11 +814,7 @@ do
             TB.stale = nil
             for _, c in pairs(TB.boxes) do if c and c.wxMagic ~= TB.Magic() then Tell(c) end end
             for _, c in ipairs(TB.spares) do if c.wxMagic ~= TB.Magic() then Tell(c) end end
-            while #TB.spares < TB.SPARES do   -- (ready for plates that first come in a fight)
-                local c = Make(UIParent)
-                if not c then break end
-                TB.spares[#TB.spares + 1] = c
-            end
+            PB.Fill("top spare", TB.spares, TB.SPARES, Make)   -- (ready for plates that first come in a fight)
         end
         EachPlate(TB.Show)
     end

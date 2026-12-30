@@ -5,6 +5,7 @@ package-as: WatchX
 ignore:
   - bridge
   - README.md
+  - CLAUDE.md
   - Media/logo.png
   - Media/Shots
   - Media/make_logo.py

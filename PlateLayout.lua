@@ -332,9 +332,19 @@ function PL.Set(name, L)
     end
     PL.Changed()
 end
+-- back to normal, one group or all: as on a new install (WatchX.lua, ns.DEFAULT_LAYOUT)
+local function Normal() return ns.DEFAULT_LAYOUT and ns.DEFAULT_LAYOUT.plateLayout or {} end
+function PL.Reset(name)
+    local d = db()
+    if not d then return end
+    if type(d.plateLayout) ~= "table" then d.plateLayout = {} end
+    local n = Normal()[name]
+    d.plateLayout[name] = n and CopyTable(n) or nil
+    PL.Changed()
+end
 function PL.ResetAll()
     local d = db()
-    if d then d.plateLayout = nil end
+    if d then d.plateLayout = CopyTable(Normal()) end
     PL.Changed()
 end
 -- every nameplate at once: WatchX's icons, the ranged mobs' marks
@@ -422,18 +432,96 @@ function PL.SetWanted(name, on)
     if ns.UpdatePlates then ns.Safe("nameplate icons", ns.UpdatePlates) end
     if ns.PlateBox then ns.PlateBox.Changed() end   -- (the game's own, in a battleground: told too)
 end
+-- the critical ones, drawn bigger and first: yours (plateBuffsBig[name]), else these to begin with
+PL.BIG = { ["Divine Shield"] = true, ["Blessing of Protection"] = true, ["Ice Block"] = true }
+function PL.Big(name)
+    if not PL.Wanted(name) then return false end
+    local d, own = db(), nil
+    if d and type(d.plateBuffsBig) == "table" then own = d.plateBuffsBig[name] end
+    if own ~= nil then return own == true end
+    return PL.BIG[name] == true
+end
+function PL.SetBig(name, on)
+    local d = db()
+    if not d then return end
+    if type(d.plateBuffsBig) ~= "table" then d.plateBuffsBig = {} end
+    if (PL.BIG[name] == true) ~= on then d.plateBuffsBig[name] = on else d.plateBuffsBig[name] = nil end
+    if not next(d.plateBuffsBig) then d.plateBuffsBig = nil end
+    if on and not PL.Wanted(name) then PL.SetWanted(name, true) return end   -- (big: shown too)
+    if ns.UpdatePlates then ns.Safe("nameplate icons", ns.UpdatePlates) end
+end
+-- how much bigger, in per cent of the others
+function PL.BigPct() local d = db() return math.max(110, math.min(250, tonumber(d and d.plateBuffBigSize) or 130)) end
+-- Where the i-th of the buffs goes, some bigger than others: side by side from the group's spot, their tops in line (a
+-- big one grows down, not into the row over it). list: those shown. Its size, and how far from the group's spot.
+function PL.BuffSpot(L, list, i, n)
+    local k = PL.BigPct() / 100
+    local function Size(q) return PL.Big(q.label) and math.floor(L.s * k + 0.5) or L.s end
+    local s, before, all = Size(list[i]), 0, 0
+    for j = 1, n do
+        local w = Size(list[j]) + PL.GAP
+        if j < i then before = before + w end
+        all = all + w
+    end
+    local dx
+    if L.g == "l" then dx = L.s / 2 - before - s / 2
+    elseif L.g == "r" then dx = -L.s / 2 + before + s / 2
+    else dx = -(all - PL.GAP) / 2 + before + s / 2 end
+    return s, dx, -(s - L.s) / 2
+end
+-- the two buffs the editor shows: a big one first, if you've any (Blessing of Protection, if it is), and one that isn't
+function PL.BuffSamples()
+    local function Find(first, big)
+        if PL.Big(first) == big and PL.Wanted(first) then return first end
+        for _, g in ipairs(PL.BUFFS) do
+            for _, n in ipairs(g[2]) do if PL.Wanted(n) and PL.Big(n) == big then return n end end
+        end
+    end
+    local function Q(n)
+        local ids = ns.PlateBox and ns.PlateBox.IDS and ns.PlateBox.IDS[n]
+        return { label = n, spell = ids and ids[1] or nil }
+    end
+    local a, b = Find("Blessing of Protection", true), Find("Blessing of Freedom", false)
+    if not a then a = b ~= "Blessing of Protection" and "Blessing of Protection" or "Blessing of Freedom" end
+    if not b then b = a ~= "Blessing of Freedom" and "Blessing of Freedom" or "Blessing of Protection" end
+    return { Q(a), Q(b) }
+end
+-- one of them on a plate. Returns its size.
+function PL.PlaceBuff(b, list, i, n, bar, plate)
+    local L = PL.All().buffs
+    local s, dx, dy = PL.BuffSpot(L, list, i, n)
+    local x, y = L.x + dx, L.y + dy
+    b:SetSize(s, s)
+    b:ClearAllPoints()
+    if bar then
+        b:SetPoint("CENTER", bar, L.p, x, y)
+    elseif plate then
+        local px, py = PL.PointXY(L.p)
+        b:SetPoint("CENTER", plate, "TOP", px + x, py - PL.BAR_TOP - PL.BAR_H / 2 + y)
+    end
+    local font = s > L.s and "NumberFontNormalLarge" or "NumberFontNormal"
+    if b.cd and b.cd.SetCountdownFont and b.wxFont ~= font then b.wxFont = font; pcall(b.cd.SetCountdownFont, b.cd, font) end
+    return s
+end
 function PL.On() local d = db() return d ~= nil and d.plateBuffs ~= false end
 function PL.Secs(name) return PL.SECS[name] or 10 end
 -- (WatchX.lua: one to keep – every one WatchX knows, so one you tick later shows at once; the ticked ones are drawn)
 ns.PlateBuffWanted = function(name) return PL.On() and PL.Known(name) ~= nil end
--- the buffs still on a player, the newest first
+-- the buffs still on a player: your big ones first, then the ones that change a fight most first (PL.ON), so a Mana Shield never pushes a Divine
+-- Shield out, the newest first among them
 function PL.Active(e)
     if not (e and e.buffs and next(e.buffs)) then return ns.NONE or {} end   -- (most have none: no new list)
     local out, now = {}, GetTime()
     for _, q in pairs(e.buffs) do
         if q.untilT > now and PL.Wanted(q.label) then out[#out + 1] = q end
     end
-    if #out > 1 then table.sort(out, function(a, b) return (a.untilT - a.dur) > (b.untilT - b.dur) end) end
+    if #out > 1 then table.sort(out, function(a, b)
+        local x, y = PL.Big(a.label), PL.Big(b.label)
+        if x ~= y then return x end
+        x, y = PL.ON[a.label] == true, PL.ON[b.label] == true
+        if x ~= y then return x end
+        return (a.untilT - a.dur) > (b.untilT - b.dur)
+    end) end
     return out
 end
 -- A warrior's stance (a druid's form) on the class icon: the stance's own icon, small and round in a dark ring, on
@@ -860,29 +948,44 @@ function PL.BuildEditor(parent, x, y, w)
         status:SetText((AC .. "%s|r, %d px%s. Drag to move, scroll to resize, right-click for more.")
             :format(PL.NAMES[g.name], L.s, PL.SAMPLE[g.name] > 1 and (", " .. GROW[L.g]) or ""))
     end
-    local function Paint(g)
+    local Paint
+    function Paint(g)
         local n = PL.SAMPLE[g.name]
         local L = g.L
         local left, right, bottom, top, rx = PL.Box(L, n)
         At(g, (left + right) / 2, (bottom + top) / 2, right - left, top - bottom)
+        local buffs = g.name == "buffs" and PL.BuffSamples() or nil   -- (the big one as big as in the game)
+        local outL, outR, outB = 0, 0, 0   -- (how far they reach out of the group's box: there you can take hold of it too)
         for i = 1, n do
             local ic = g.icons[i]
             local off = rx + PL.IconOffset(L.g, i, n, L.s) - (left + right) / 2
+            local s, up = L.s, 0
+            if buffs then
+                local dx
+                s, dx, up = PL.BuffSpot(L, buffs, i, n)
+                off = rx + dx - (left + right) / 2
+                ic.tex:SetTexture(PL.Texture(buffs[i]))
+                outL = math.max(outL, s / 2 - off - (right - left) / 2)
+                outR = math.max(outR, off + s / 2 - (right - left) / 2)
+                outB = math.max(outB, s / 2 - up - (top - bottom) / 2)
+            end
             ic:ClearAllPoints()
-            ic:SetPoint("CENTER", g, "CENTER", off * k, 0)
-            ic:SetSize(L.s * k, L.s * k)
+            ic:SetPoint("CENTER", g, "CENTER", off * k, up * k)
+            ic:SetSize(s * k, s * k)
             if g.name == "class" then   -- (a stance on it, as on a warrior)
                 PL.StanceIn(ic, "Interface\\Icons\\Ability_Warrior_DefensiveStance", ic.tex, L.s * k)
             end
             local TB = g.name == "top" and ns.TargetBuffs or nil
             local magic = TB ~= nil and i % 2 == 1   -- (the samples a dispel takes: they glow, if so; the others faint with only those)
-            PL.Effect(ic, g.name, L.s * k, g.name == "class", g.name == "class" and WARRIOR or (TB and (TB.Magic() and TOP_MAGIC or TOP_EDGE)) or nil,
+            PL.Effect(ic, g.name, s * k, g.name == "class", g.name == "class" and WARRIOR or (TB and (TB.Magic() and TOP_MAGIC or TOP_EDGE)) or nil,
                 magic and TB.Glow() or nil)
             if TB then ic:SetAlpha((TB.On() and (magic or not TB.Magic())) and 1 or 0.3) end   -- (off: faint)
             if g.name == "cc" then ic:SetAlpha((db() or {}).plateHideCC == true and 0.3 or 1) end   -- (hidden: faint)
             if g.name == "ranged" then ic:SetAlpha((db() or {}).mobRange == false and 0.3 or 1) end   -- (off: faint)
         end
+        if buffs and g.SetHitRectInsets then g:SetHitRectInsets(-outL * k, -outR * k, 0, -outB * k) end
         g.box = { left, right, bottom, top }
+        if buffs then PL.EditorBuffs = function() if not g.drag then Paint(g) end end end
     end
     local function Others(g)
         local out = {}
@@ -1010,7 +1113,7 @@ function PL.BuildEditor(parent, x, y, w)
             grow("l", "Grows to the left"); grow("c", "Grows from the middle"); grow("r", "Grows to the right")
         end
         items[#items + 1] = { "Back to normal", function()
-            PL.Set(g.name, nil); g.L = Copy(PL.Get(g.name)); Paint(g); Say(g)
+            PL.Reset(g.name); g.L = Copy(PL.Get(g.name)); Paint(g); Say(g)
         end }
         ns.ShowMenu(g, PL.NAMES[g.name], items)
     end
@@ -1249,7 +1352,10 @@ end
 function PL.BuildChooser(parent, x, y)
     local refresh, COLS, COLW = {}, 3, 192
     local y0 = y
-    local function paintAll() for _, fn in ipairs(refresh) do fn() end end
+    local function paintAll()
+        for _, fn in ipairs(refresh) do fn() end
+        if PL.EditorBuffs then ns.Safe("nameplate editor", PL.EditorBuffs) end   -- (its samples: big or not)
+    end
     for _, g in ipairs(PL.BUFFS) do
         local cls, names = g[1], g[2]
         local head = CreateFrame("Button", nil, parent)
@@ -1280,7 +1386,21 @@ function PL.BuildChooser(parent, x, y)
             local t = parent:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
             t:SetPoint("LEFT", cb, "RIGHT", 2, 0)
             t:SetText(n)
-            cb:SetScript("OnClick", function(self) PL.SetWanted(n, self:GetChecked() and true or false) end)
+            cb:SetScript("OnClick", function(self) PL.SetWanted(n, self:GetChecked() and true or false); paintAll() end)
+            -- BIG by its name: gold when it's shown bigger, grey when not
+            local big = CreateFrame("Button", nil, parent)
+            big:SetSize(26, 18)
+            big:SetPoint("LEFT", t, "RIGHT", 4, 0)
+            local bt = big:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+            bt:SetPoint("CENTER")
+            bt:SetText("BIG")
+            local function paintBig()
+                if PL.Big(n) then bt:SetTextColor(1, 0.82, 0) else bt:SetTextColor(0.4, 0.4, 0.4) end
+            end
+            big:SetScript("OnClick", function() PL.SetBig(n, not PL.Big(n)); paintAll() end)
+            big:SetScript("OnEnter", function(self) ns.Kit.Tip(self, n, "Click to show it bigger than the others, or normal again") end)
+            big:SetScript("OnLeave", GameTooltip_Hide)
+            refresh[#refresh + 1] = paintBig
             refresh[#refresh + 1] = function() cb:SetChecked(PL.Wanted(n)) end
             PL.boxes = PL.boxes or {}
             PL.boxes[n] = cb

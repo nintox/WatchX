@@ -176,12 +176,13 @@ end
 local function NextOf(field, value)
     for _, c in ipairs(ALL) do if c[field] == value and not c.done then return c end end
 end
-local function Few(list)   -- (names on one line: as many as fit, and how many more)
+local function Few(list, most)   -- (names on one line, or in most letters: as many as fit, and how many more)
+    most = most or 64
     local all = table.concat(list, ", ")
-    if #all <= 64 then return all end
+    if #all <= most then return all end
     local t = list[1]
     for i = 2, #list do
-        if #t + #list[i] > 50 then return t .. " and " .. (#list - i + 1) .. " more" end
+        if #t + #list[i] > most - 14 then return t .. " and " .. (#list - i + 1) .. " more" end
         t = t .. ", " .. list[i]
     end
     return t
@@ -334,6 +335,21 @@ function ns.BuildLegacySettings()
     end
     local own = list("EASIEST ON THIS CHARACTER", OWN)
     local any = list("EASIEST ON ANY OF YOUR CHARACTERS", ANY)
+    -- the dungeons and raids: each one's own list of what's left, every dungeon or boss by name (LG.Paint)
+    local tiers, singles = {}, {}
+    local function challenges(cat, text)
+        heading(text)
+        for _, c in ipairs(ALL) do
+            if c.cat == cat then
+                local many = cat == "dungeon" and c.name ~= "Conqueror of the Lair"   -- (a list of names: room for three lines)
+                local r = row(c.name, c.how, (many or #c.how > 110) and 62 or #c.how > 60 and 50 or 40)
+                r.c = c
+                singles[#singles + 1] = r
+            end
+        end
+    end
+    challenges("dungeon", "DUNGEONS AND RAIDS, WHAT'S LEFT")
+    y = y - 6
     heading("SHARED BY YOUR CHARACTERS, OR EACH ONE'S OWN")
     local _, sharedH = ns.HelpLines(nil, page, L, y - 2, 576, {
         "• Shared: your points and the rewards. Each challenge gives its point once, whichever character does it. A second "
@@ -343,7 +359,6 @@ function ns.BuildLegacySettings()
         "• One character's own: the points spent. Each character spends the same points on its own Legacy trees, up to 16 for now.",
     })
     y = y - sharedH - 14
-    local tiers, singles = {}, {}
     heading("CLASSES, 1 POINT EACH AT LEVEL 25, 45 AND 60")
     for _, k in ipairs(CLASSES) do
         local r = row(k[2], nil, 24)
@@ -358,16 +373,8 @@ function ns.BuildLegacySettings()
         tiers[#tiers + 1] = r
     end
     y = y - 6
-    for _, g in ipairs({ { "dungeon", "DUNGEONS AND RAIDS, 1 POINT EACH" }, { "pvp", "PVP, 1 POINT EACH" }, { "adventure", "ADVENTURE, 1 POINT EACH" } }) do
-        heading(g[2])
-        for _, c in ipairs(ALL) do
-            if c.cat == g[1] then
-                local r = row(c.name, c.how, #c.how > 110 and 62 or #c.how > 60 and 50 or 40)
-                r.c = c
-                singles[#singles + 1] = r
-            end
-        end
-    end
+    challenges("pvp", "PVP, 1 POINT EACH")
+    challenges("adventure", "ADVENTURE, 1 POINT EACH")
     heading("GOOD TO KNOW")
     local _, helpH = ns.HelpLines(nil, page, L, y - 2, 576, {
         "• Points past the 16 a character can spend still count towards the rewards at 15, 25, 40 and 55 points.",
@@ -409,6 +416,9 @@ function ns.BuildLegacySettings()
         end
         for _, r in ipairs(singles) do
             local c = r.c
+            if c.cat == "dungeon" then
+                r.name.hint:SetText(not c.done and c.left and #c.left > 0 and "Left: " .. Few(c.left, 200) or c.how)
+            end
             r.right:SetText(c.done and GREEN .. "Done|r" or c.of and (c.part .. " / " .. c.of) or GREY .. "Not yet|r")
         end
     end

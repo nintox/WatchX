@@ -1,6 +1,6 @@
 # Battlegrounds: call-outs and the flags. Arathi Basin: a row for each base (1, 2-3, BIG, SAFE); Warsong Gulch:
 # where the enemy flag carrier is on either side, and midfield. Forever lets addons send chat only on
-# your own click, so each is a secure button whose macro is the line ("/i INC Stables"), set out of a fight. Warsong
+# your own click, so each is a secure button whose macro is the line ("/i WATCHX: INC Stables"), set out of a fight. Warsong
 # Gulch's flags: who carries each (the slots arena1/arena2, one a team; a click targets them, in a fight too) and the
 # seconds until a dropped flag is back or both are after a capture. Each only in its battleground (or /wx bg, or
 # unlocked); its own settings page, the setup guide, Unlock.
@@ -37,7 +37,7 @@ check(shown("WatchXABCalls") and not shown("WatchXWSGCalls") and not shown("Watc
 rows = ev('''(function() local t = {} for _, n in ipairs(WatchXABCalls.nodes) do t[#t + 1] = n.node end return table.concat(t, "|") end)()''')
 check(all(n in rows for n in ("Stables", "Gold Mine", "Blacksmith", "Lumber Mill", "Farm")), "a row for each base (%s)" % rows)
 macros = ev('''(function() local t = {} for _, b in ipairs(NS.BG.buttons) do if b:GetParent() == WatchXABCalls then t[#t + 1] = b:GetText() .. "=" .. tostring(b:GetAttribute("macrotext1")) end end return table.concat(t, "|") end)()''')
-check("1|r=/i 1 INC Stables" in macros and "2-3|r=/i 2-3 INC Gold Mine" in macros and "BIG|r=/i BIG INC Blacksmith" in macros and "SAFE|r=/i Farm SAFE" in macros
+check("1|r=/i WATCHX: 1 INC Stables" in macros and "2-3|r=/i WATCHX: 2-3 INC Gold Mine" in macros and "BIG|r=/i WATCHX: BIG INC Blacksmith" in macros and "SAFE|r=/i WATCHX: Farm SAFE" in macros
       and "HELP" not in macros,
       "each button: the game's secure button, its line to battleground chat (%s…)" % macros[:120])
 check(ev('''(function() for _, b in ipairs(NS.BG.buttons) do if b:GetAttribute("type1") ~= "macro" then return false end end return true end)()'''),
@@ -57,12 +57,12 @@ check(not shown("WatchXABCalls") and shown("WatchXWSGCalls") and shown("WatchXWS
 check(ev('WatchXWSGCalls.head.mine:GetText()') == "Horde base" and ev('WatchXWSGCalls.head.theirs:GetText()') == "Alliance base",
       "the columns: your base first, then theirs")
 wm = ev('''(function() local t = {} for _, b in ipairs(NS.BG.buttons) do if b:GetParent() == WatchXWSGCalls then t[#t + 1] = tostring(b:GetAttribute("macrotext1")) end end return table.concat(t, "|") end)()''')
-check("/i EFC in Horde flag room" in wm and "/i EFC on Alliance roof" in wm and "/i EFC midfield" in wm,
+check("/i WATCHX: EFC in Horde flag room" in wm and "/i WATCHX: EFC on Alliance roof" in wm and "/i WATCHX: EFC midfield" in wm,
       "where the enemy flag carrier is, on each side, and midfield")
-check("/i TACTIC: RUSH AND CONTROL MIDDLE - KILL HEALERS FIRST - WATCH FOR PINGS WHERE THE FC IS" in wm, "a Tactic button: the plan to the team (%s)" % wm[-120:])
+check("/i WATCHX: TACTIC: RUSH AND CONTROL MIDDLE - KILL HEALERS FIRST - WATCH FOR PINGS WHERE THE FC IS" in wm, "a Tactic button: the plan to the team (%s)" % wm[-120:])
 # FC: the call, your focus on their carrier, the ping on them; a skull over them on the click (not twice: that'd take it off)
 fm = ev('tostring(WatchXWSGCalls.fc:GetAttribute("macrotext1"))')
-check(fm.startswith("/i FOCUS FC") and "/focus [@arena1,harm,exists] arena1; [@arena2,harm,exists] arena2" in fm, "an FC button: the call and your focus on their carrier (%r)" % fm)
+check(fm.startswith("/i WATCHX: FOCUS FC") and "/focus [@arena1,harm,exists] arena1; [@arena2,harm,exists] arena2" in fm, "an FC button: the call and your focus on their carrier (%r)" % fm)
 check(ev('NS.db.bgPing') == False or "/ping [@arena1,harm,exists] attack" in fm, "…and a ping on them, as the other calls (%r)" % fm)
 check(abs(ev('WatchXWSGCalls.fc:GetWidth()') - 100) < 1, "…beside Midfield, half the row")
 check(ev('WatchXWSGCalls.fc:GetScript("PreClick")') is None and "SetRaidTarget" not in open(ROOT + "BG.lua", encoding="utf-8").read(),
@@ -70,7 +70,7 @@ check(ev('WatchXWSGCalls.fc:GetScript("PreClick")') is None and "SetRaidTarget" 
 # Assist FC: the call, your target what your own carrier has targeted, the ping on them; a right-click with no chat
 am = ev('tostring(WatchXWSGCalls.assist:GetAttribute("macrotext1"))')
 al = "/assist [@arena1,help,exists] arena1; [@arena2,help,exists] arena2"
-check(am.startswith("/i ASSIST OUR FC") and "\n" + al in am and len(am) <= 255, "an Assist FC button: the call and your carrier's target (%r)" % am)
+check(am.startswith("/i WATCHX: ASSIST OUR FC") and "\n" + al in am and len(am) <= 255, "an Assist FC button: the call and your carrier's target (%r)" % am)
 check(ev('NS.db.bgPing') == False or "/ping [@arena1,help,exists] assist" in am, "…and a ping on your carrier")
 check(ev('WatchXWSGCalls.assist:GetAttribute("type2")') == "macro" and ev('WatchXWSGCalls.assist:GetAttribute("macrotext2")') == al,
       "…a right-click: only the target, no chat or ping")
@@ -78,7 +78,7 @@ check(abs(ev('WatchXWSGCalls.assist:GetWidth()') - 100) < 1 and abs(ev('WatchXWS
 # your own words for it (Settings > Battlegrounds): one line – no new line (that'd be a second command), no codes
 ex('NS.BG.SetTactic("Def 3, rest go O\\n/dance |cffff0000now|r")')
 tm = ev('''(function() for _, b in ipairs(NS.BG.buttons) do if b.wxTactic then return tostring(b:GetAttribute("macrotext1")) end end end)()''')
-check(tm.startswith("/i Def 3, rest go O") and "\n" not in tm and "|c" not in tm, "…your own words, one line, no codes (%r)" % tm)
+check(tm.startswith("/i WATCHX: Def 3, rest go O") and "\n" not in tm and "|c" not in tm, "…your own words, one line, no codes (%r)" % tm)
 ex('NS.BG.SetTactic("")')
 check(ev('NS.db.bgWsgTactic') is None and "RUSH AND CONTROL" in ev('''(function() for _, b in ipairs(NS.BG.buttons) do if b.wxTactic then return tostring(b:GetAttribute("macrotext1")) end end end)()'''),
       "…emptied (or Default): WatchX's words again")

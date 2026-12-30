@@ -838,6 +838,9 @@ function BOX.BoxDress(e)
     local size = Sizes()
     local mode, lit, text = TimeMode(), d.procGlow ~= false, d.procText == true
     local f = e.face
+    -- (nothing about their look changed: left as they are – this is asked at every new target and buff out of a fight)
+    local look = table.concat({ size, tostring(mode), tostring(lit), tostring(text), tostring(ns.FontObj and ns.FontObj("GameFontHighlight")) }, "|")
+    if e.look == look and e.gamePlays then return end
     pcall(e.b.SetSize, e.b, size, size)
     local fo = ns.FontObj and ns.FontObj("GameFontHighlight") or "GameFontHighlight"
     if type(fo) == "string" then fo = _G[fo] end
@@ -851,6 +854,7 @@ function BOX.BoxDress(e)
         for _, g in ipairs(f.pulses) do if lit then pcall(g.Play, g) else pcall(g.Stop, g) end end
     end
     pcall(f.name.SetShown, f.name, text)
+    e.look = look
 end
 local function BoxButton(b, s)
     if not Open(b) or b.wxDressed then return end

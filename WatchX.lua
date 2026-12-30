@@ -47,11 +47,22 @@ ns.DEFAULT_LAYOUT = {
     toastPoint = { "TOPLEFT", "CENTER", -110, 372.2 },
     rebuffPoint = { "TOPLEFT", "CENTER", -39.3, 284.4 }, rebuffScale = 1.1, rebuffGap = 8,
     plateSize = 30,
+    -- the nameplate's groups (PlateLayout.lua): the class icon left; their buffs over your debuffs; right of the bar
+    -- the buffs on them, over them their cooldowns, over those their potions. (No size: it follows plateSize)
+    plateLayout = {
+        class = { p = "TOPLEFT", x = -20, y = 25, g = "c" },
+        top = { p = "TOPLEFT", x = 11, y = 52, s = 22, g = "r", m = true },
+        cc = { p = "RIGHT", x = 21, y = 0, s = 28, g = "r", fx = "pulse", fc = "gold", m = true },
+        buffs = { p = "RIGHT", x = 54, y = 0, g = "r", fx = "glow", fc = "gold" },
+        cds = { p = "RIGHT", x = 18, y = 29, s = 22, g = "r", m = true },
+        pots = { p = "RIGHT", x = 18, y = 55, s = 22, g = "r", fx = "pulse", m = true },
+        ranged = { p = "TOP", x = -16.5, y = 110.5, s = 15, g = "c", m = true },
+    },
     sellPoint = { "TOPLEFT", "CENTER", 357, 266 },
 }
 function ns.SeedLayout(d)
     for k, v in pairs(ns.DEFAULT_LAYOUT) do
-        if d[k] == nil then d[k] = type(v) == "table" and { unpack(v) } or v end
+        if d[k] == nil then d[k] = type(v) == "table" and CopyTable(v) or v end
     end
 end
 -- Start over: the bars (where they are, their size and look) – or all the settings. What you've gathered stays:
@@ -735,6 +746,9 @@ local function SendChat(msg, chatType, target)
         false, ok and result or "error"
 end
 
+-- before the lines WatchX writes to your party, battleground or guild for you: whose they are. (Spotted players keep
+-- their own "WatchX: ": other WatchX's read those.)
+ns.TAG = "WATCHX: "
 ns.SendChat = SendChat   -- (the Enemies list tells your party / guild with it)
 
 local function IsBusy()
@@ -4733,7 +4747,7 @@ end
     -- says it (else every WatchX in the guild would). Plain words: chat takes no colours or coin icons.
     local function Announce(msg)
         if not (db.wantedAnnounce and IsInGuild and Plain(IsInGuild()) == true) then return end
-        local ok = pcall(SendChat, msg:sub(1, 250), "GUILD")
+        local ok = pcall(SendChat, (ns.TAG .. msg):sub(1, 250), "GUILD")
         if not ok then Log("announce failed") end
     end
     local function Gold(c)
@@ -6902,6 +6916,7 @@ local function OnEvent(_, event, arg1, arg2, ...)
             end
             OnRoleCast(arg1, id or spellID)
             if ns.OnEnemyTrick then ns.Safe("potions & stances", ns.OnEnemyTrick, arg1, id or spellID) end
+            if ns.Grounding then ns.Safe("grounding totem", ns.Grounding.Cast, arg1, id) end
         end
         return
     elseif event == "PLAYER_LEAVING_WORLD" then   -- (a loading screen takes every nameplate: not stealth)
@@ -6977,7 +6992,7 @@ local function OnEvent(_, event, arg1, arg2, ...)
         ns.RebuildWatch()
         HookChatLog()
         if ns.InitUI then ns.InitUI() end
-        -- a new install: every part off, until you tick it in the setup guide (or turn it on in the settings)
+        -- a new install: every part but the Enemies list off, until you tick it in the setup guide (or turn it on in the settings)
         if fresh and ns.WizardAllOff then ns.Safe("new install", ns.WizardAllOff) end
 
         if GetCVar("nameplateShowEnemies") ~= "1" then
@@ -7400,6 +7415,8 @@ local function OnSlash(input)
         if ns.CardsTest then ns.Safe("cards", ns.CardsTest) end
     elseif cmd == "fap" then
         if ns.PotionAlerts then ns.Safe("potion alert", ns.PotionAlerts.Show) end
+    elseif cmd == "grounding" then
+        if ns.Grounding then ns.Safe("grounding totem", ns.Grounding.Test) end
     elseif cmd == "kb" or cmd == "killingblow" then
         if ns.ShowKillingBlow then ns.Safe("killing blow", ns.ShowKillingBlow, nil) end
     elseif cmd == "rez" or cmd == "res" or cmd == "resurrection" then

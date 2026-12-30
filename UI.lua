@@ -2240,7 +2240,7 @@ do
           tip = "Kill on sight and WANTED bounties, shared with your guild and friends" },
         { "planner", "PvP planner", icon = "INV_Misc_Note_01", tip = "Your PvP rank gear, what it costs and how many battlegrounds are left" },
         { "avoid", "Avoid & Good", icon = "Ability_Rogue_Sprint", tip = "Players you don't want to group with, and the ones you'd gladly play with again" },
-        { "bg", "Battlegrounds", icon = "INV_BannerPVP_02", on = function() return D().bgAbCalls ~= false or D().bgWsgCalls ~= false or D().bgDiCalls ~= false or D().bgCarriers ~= false or D().rezTimer ~= false or D().bgInvite ~= false or D().bgEnemies ~= false end,
+        { "bg", "Battlegrounds", icon = "INV_BannerPVP_02", on = function() return D().bgAbCalls ~= false or D().bgWsgCalls ~= false or D().bgDiCalls ~= false or D().bgCarriers ~= false or D().rezTimer ~= false or D().bgInvite ~= false or D().bgWait ~= false or D().bgEnemies ~= false end,
           tip = "The invite, the enemy team, call-outs for your team, who carries the flags and the resurrection timer" },
         { group = "YOUR BARS" },
         { "resources", "Health & power", icon = "INV_Potion_51", on = function() return D().resBar == true end,
@@ -6677,6 +6677,13 @@ function ns.BuildNearbySettings()
     note("Ticked buffs show on an enemy player's nameplate while they last, whoever cast them, in a fight too. "
         .. "Click a class name to turn all of its buffs off, or on again.")
     y = y - 24
+    note("Click |cffffd100BIG|r by the ones that are critical to you. They show bigger and first. In battlegrounds the game hides "
+        .. "which buff it is, so there a whole kind of buff gets big at once, after a /reload.")
+    y = y - 24
+    stepper("Size of the big ones", "110 to 250 % of the others, default 130", function() return ns.PlateLayout.BigPct() end, function(dd)
+        db().plateBuffBigSize = math.max(110, math.min(250, ns.PlateLayout.BigPct() + dd * 10)); ns.UpdatePlates()
+        if ns.PlateLayout.EditorBuffs then ns.PlateLayout.EditorBuffs() end
+    end)
     do
         local h, refresh = ns.PlateLayout.BuildChooser(o, L, y)
         P.buffChoice = refresh
@@ -6750,6 +6757,13 @@ function ns.BuildNearbySettings()
             db().platePotionMax = math.max(1, math.min(6, ns.PlatePotionMax() + d)); ns.UpdatePlates()
         end)
     end
+    y = y - 6
+    heading("GROUNDING TOTEM")
+    check("Grounding Totem alert", "An icon mid-screen while an enemy's totem is up, as it takes your next spell (/wx grounding tests it)",
+        function() return ns.Grounding.On() end, function(v) db().grounding = v; ns.Grounding.Changed() end)
+    check("  Nameplates on enemy totems", "The game's own setting. Without it WatchX sees only the cast, not when the totem is gone",
+        function() return ns.Grounding.PlatesOn() end, function(v) ns.Grounding.SetPlates(v) end)
+    soundRow("grounding", "Grounding Totem sound", "When an enemy's totem comes up")
     y = y - 4
 
     -- ===== Combo points (Your class): one page for them – on your target's nameplate and with your health & power
@@ -7089,6 +7103,14 @@ function ns.BuildNearbySettings()
     heading("THE QUEUE")
     check("Invite timer", "How long you have left to enter, right under the battleground's invite",
         function() return db().bgInvite ~= false end, function(v) db().bgInvite = v; if ns.Queue then ns.Queue.Check() end end)
+    check("Time left in the queue", "About how long is left, from earlier queues. Shift-click tells your party",
+        function() return db().bgWait ~= false end, function(v) db().bgWait = v; if ns.Queue then ns.Queue.PaintWait() end end)
+    check("Tell your party when you queue", "About how long it will take, a moment after you join",
+        function() return db().bgJoinParty == true end, function(v) db().bgJoinParty = v end)
+    check("Tell your party the time left", "At 20, 15, 10, 5 and 1 minutes left. On your own it's only in your chat",
+        function() return db().bgWaitParty == true end, function(v) db().bgWaitParty = v end)
+    check("Tell your party when it pops", "How long the queue took and what was expected. Off, only you see it",
+        function() return db().bgPopParty == true end, function(v) db().bgPopParty = v end)
     check("Check the pop with your guild", "Shows under the invite who in your guild popped with you",
         function() return db().bgQueueSync ~= false end, function(v) db().bgQueueSync = v end)
     note("The game gives no number for a game. Groups that pop into the same game get their invite in the same second, "
@@ -7877,6 +7899,7 @@ function ns.StartMove(keepWindow)
     if ns.SellMove then ns.SellMove(true) end
     if ns.KBMove then ns.KBMove(true) end
     if ns.PotionAlerts then ns.PotionAlerts.Move(true) end
+    if ns.Grounding then ns.Grounding.Move(true) end
     if ns.RezMove then ns.RezMove(true) end
     if ns.QuestListMove then ns.QuestListMove(true) end
     if ns.BGEnemiesMove then ns.BGEnemiesMove(true) end
@@ -7934,6 +7957,7 @@ function ns.StopMove(why)
     if ns.SellMove then ns.SellMove(false) end
     if ns.KBMove then ns.KBMove(false) end
     if ns.PotionAlerts then ns.PotionAlerts.Move(false) end
+    if ns.Grounding then ns.Grounding.Move(false) end
     if ns.RezMove then ns.RezMove(false) end
     if ns.QuestListMove then ns.QuestListMove(false) end
     if ns.BGEnemiesMove then ns.BGEnemiesMove(false) end
@@ -9565,7 +9589,7 @@ end
 -- every WatchX element you can move: each lines up with the others on screen (and they with it)
 local SNAP_NAMES = { "WatchXMini", "WatchXNearby", "WatchXStealthToast", "WatchXAlertSpot", "WatchXLeveling", "WatchXXPBar",
     "WatchXEating", "WatchXFarm", "WatchXCombatText", "WatchXSwing", "WatchXCastBar", "WatchXCdPulse", "WatchXRange", "WatchXShield", "WatchXLowHP", "WatchXPorts",
-    "WatchXKillingBlow", "WatchXPotionAlert", "WatchXProc", "WatchXProc2", "WatchXProc3", "WatchXRebuff", "WatchXDispels", "WatchXPlanBar", "WatchXResources", "WatchXSeals", "WatchXSell",
+    "WatchXKillingBlow", "WatchXPotionAlert", "WatchXGrounding", "WatchXProc", "WatchXProc2", "WatchXProc3", "WatchXRebuff", "WatchXDispels", "WatchXPlanBar", "WatchXResources", "WatchXSeals", "WatchXSell",
     "WatchXFlowIn", "WatchXFlowOut", "WatchXFlowNote", "WatchXDruidMana", "WatchXEnemyCds", "WatchXGearBar", "WatchXGearTrinkets", "WatchXGearAll", "WatchXGearSetBar", "WatchXGearRacials",
     "WatchXWhisperNote", "WatchXChatButton", "WatchXRezTimer", "WatchXQuestList", "WatchXQuestArrow",
     "WatchXBGCalls", "WatchXBGWin", "WatchXBGEnemies", "WatchXBGEnemyGrid", "WatchXAV" }   -- (not the invite timer or the flag carriers: fixed to the game's own)
@@ -9730,6 +9754,10 @@ do
             end } },
         WatchXPorts = { "Teleports & portals", "main", Off("portsButton", function() if ns.RefreshPorts then ns.RefreshPorts() end end) },
         WatchXKillingBlow = { "Killing blow", "flow", Off("kbSplash") },
+        WatchXGrounding = { "Grounding Totem", "plates", function()
+            db().grounding = false
+            ns.Grounding.Move(false); ns.Grounding.Changed()
+        end },
         WatchXPotionAlert = { "Potion alert", "plates", function()
             db().potionAlert = false
             ns.PotionAlerts.Move(false); ns.PotionAlerts.Changed()
@@ -12790,7 +12818,7 @@ function ns.PaintPlateExtras(f, unit, hostile)
         local q, b = buffs[i], f.buffs[i]
         if q and i <= nb then
             if not b then b = PL.BuffIcon(f); f.buffs[i] = b end
-            PL.Effect(b, "buffs", PL.Place(b, "buffs", i, nb, under, plate).s)
+            PL.Effect(b, "buffs", PL.PlaceBuff(b, buffs, i, nb, under, plate))
             b.icon:SetTexture(PL.Texture(q))
             if b.cd and b.key ~= q.untilT then b.key = q.untilT; b.cd:SetCooldown(q.untilT - q.dur, q.dur) end
             b.spell = q.label

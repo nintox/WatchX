@@ -1,7 +1,7 @@
 -- WatchX – The setup guide (first start; /wx setup)
 -- A page for each part of WatchX: a picture, what it does, how to find and use it, and ticks to switch each piece
--- on or off (the settings' own – they work at once). A new install starts with every part off: what you tick here
--- (or later in the settings) is what's on, and Skip leaves it all off. Shown once by itself, after the first login;
+-- on or off (the settings' own – they work at once). A new install starts with only the Enemies list on: what you
+-- tick here (or later in the settings) comes on too, and Skip leaves it at the list. Shown once by itself, after the first login;
 -- again from the settings or /wx setup.
 
 local _, ns = ...
@@ -50,8 +50,8 @@ local AT = { ["The Enemies list"] = "Enemies list", ["Warning cards"] = "Enemies
     ["Invites, summons and res"] = "Auto accept", ["All set"] = "WatchX" }
 local PAGES = {
     { title = "Welcome to WatchX", logo = true,
-      text = "An all-round PvP addon for World of Warcraft: Forever.\n\nWatchX keeps an eye on the players around you, warns you about the ones that matter (kill on sight, bounties, stealth) and shares what you see with your guild and friends.\n\nThis guide takes a minute. Each page covers one part of WatchX, with a picture and ticks to switch things on or off. On a new install everything starts off, so you only get what you tick. You can change all of it later in the settings.",
-      how = { "|cffffd100Start|r takes you through the parts so you can pick what you want", "|cffffd100Skip setup|r changes nothing, so on a new install every part stays off until you turn it on in the settings",
+      text = "An all-round PvP addon for World of Warcraft: Forever.\n\nWatchX keeps an eye on the players around you, warns you about the ones that matter (kill on sight, bounties, stealth) and shares what you see with your guild and friends.\n\nThis guide takes a minute. Each page covers one part of WatchX, with a picture and ticks to switch things on or off. On a new install only the Enemies list is on, and everything else is off until you tick it. You can change all of it later in the settings.",
+      how = { "|cffffd100Start|r takes you through the parts so you can pick what you want", "|cffffd100Skip setup|r changes nothing, so on a new install you get only the Enemies list until you turn on more in the settings",
               "|cffffd100/wx setup|r brings this guide back any time", "|cffffd100/wx|r opens the settings, and |cffffd100/wx find <words>|r searches them",
               "Pick gold, silver or dark in |cffffd100Settings > WatchX: Look|r", "|cffffd100/wx dark|r turns the rest of the game dark too when you use the Dark look" },
       ticks = {
@@ -122,6 +122,8 @@ local PAGES = {
             function(v) if ns.TargetMark then ns.TargetMark.SetHideMax(v) end end, nil, "Target mark"),
         Tick("A sound when they get a big buff", "Divine Shield or Ice Block near you in a battleground", function() return db().plateBuffSound ~= false end,
             function(v) db().plateBuffSound = v; if ns.PlateBox then ns.PlateBox.Changed() end end, nil, "Nameplates"),
+        Tick("Grounding Totem alert", "An icon mid-screen while an enemy's totem is up", function() return db().grounding ~= false end,
+            function(v) db().grounding = v; if ns.Grounding then ns.Grounding.Changed() end end, nil, "Nameplates"),
         Tick("Tell my guild what I spot", "A line in guild chat with who and where, not in battlegrounds", function() return db().shareGuild == true end,
             function(v) db().shareGuild = v end) } },
     { title = "KOS, bounties and the Killboard", img = "killboard",
@@ -151,10 +153,11 @@ local PAGES = {
         Tick("Enemy team list in Alterac Valley", "The whole list there too, all 40 of them", function() return db().bgEnemiesBig == true end,
             function(v) db().bgEnemiesBig = v; if ns.BGE then ns.BGE.Refresh() end end, nil, "Battlegrounds") } },
     { title = "Battlegrounds", img = "bg",
-      text = "Call-outs for your team by each base in Arathi Basin and Darkspear Islands and the enemy flag carrier in Warsong Gulch, with a ping. You also see the whole enemy team with their health, how long you have left to enter and who in your guild popped with you.",
+      text = "Call-outs for your team by each base in Arathi Basin and Darkspear Islands and the enemy flag carrier in Warsong Gulch, with a ping. You also see the whole enemy team with their health, about how long is left in the queue, how long you have left to enter and who in your guild popped with you.",
       how = { "|cffffd100Click a button|r to send its line to battleground chat, like 2-3 INC Stables, with a ping on you",
               "|cffffd100Click a flag carrier's name|r or one in the enemy team's list to target them, in a fight too",
               "|cffffd100/wx bg|r shows them all for 30 seconds, and |cffffd100Unlock bars|r moves them (Show picks one group)",
+              "|cffffd100Shift-click the queue box|r to tell your party the time left, or let WatchX do it by itself in |cffffd100Settings > Battlegrounds|r",
               "|cffffd100Settings > Battlegrounds|r switches each one on or off and sets their opacity",
               "|cffffd100/wx games|r lists each game with the Honor and Rank Points it gave" },
       ticks = {
@@ -174,6 +177,8 @@ local PAGES = {
             function(v) db().rezTimer = v; if ns.Rez then ns.Rez.Check() end end),
         Tick("Invite timer", "How long you have left to enter, under the invite", function() return db().bgInvite ~= false end,
             function(v) db().bgInvite = v; if ns.Queue then ns.Queue.Check() end end),
+        Tick("Time left in the queue", "A box with about how long is left, from how long your queues took", function() return db().bgWait ~= false end,
+            function(v) db().bgWait = v; if ns.Queue then ns.Queue.PaintWait() end end),
         Tick("Enemy team list", "Their whole team with health, click to target", function() return db().bgEnemies ~= false end,
             function(v) db().bgEnemies = v; if ns.BGE then ns.BGE.Refresh() end end),
         Tick("Check the pop with your guild", "Who in your guild popped with you", function() return db().bgQueueSync ~= false end,
@@ -263,7 +268,7 @@ local PAGES = {
             function(v) db().resEat = v; Res() end),
         Tick("Glow at low health", "The health bar's edge pulses amber under 20%, red under 10%", function() return db().resLowHp ~= false end,
             function(v) db().resLowHp = v; Res() end),
-        Tick("Shields on the health bar", "A striped field after your health, in place of the shield bar", function()
+        Tick("Shields on the health bar", "A thin strip over it, full when new, in place of the shield bar", function()
                 local w = db().shieldWhere
                 return w == "health" or w == "both"
             end, function(v)
@@ -271,6 +276,8 @@ local PAGES = {
                 if ns.UpdateShield then ns.UpdateShield() end
                 Res()
             end),
+        Tick("Heals on their way", "A turquoise field shows the heals being cast on you", function() return db().resHeal ~= false end,
+            function(v) db().resHeal = v; Res() end),
         Tick("Shield time on the health bar", "A thin line along its top that shrinks as your shield runs out",
             function() return db().shieldTimeLine ~= false end, function(v) db().shieldTimeLine = v; Res() end,
             function() return not Druid() end, "Shield") } },
@@ -316,6 +323,9 @@ local PAGES = {
             function(v) db().gearReady = v; if ns.Gear and ns.Gear.WatchReady then ns.Gear.WatchReady() end end, nil, "Gear & trinkets"),
         Tick("Red on your action buttons", "The icon turns red when the spell can't reach your target", function() return db().rangeButtons ~= false end,
             function(v) if ns.ActionRange then ns.ActionRange.Set(v) else db().rangeButtons = v end end, nil, "Range"),
+        Tick("Seals", "The seal you have on and its time left, and No seal in a fight", function() return db().seals ~= false end,
+            function(v) db().seals = v; if ns.Seals then ns.Seals.Update() end end,
+            function() return select(2, UnitClass("player")) == "PALADIN" end, "Seals"),
         Tick("Combo points on your target", "On its nameplate, for players and mobs", function() return db().plateCombo ~= false end,
             function(v) db().plateCombo = v; if ns.UpdateCombo then ns.UpdateCombo() end end, RogueDruid, "Combo points"),
         Tick("Combo points with your bars", "With the Health & power bars, which need to be on", function() return db().resCombo == true end,
@@ -457,6 +467,8 @@ local PAGES = {
       ticks = {
         Tick("Dungeon and gold journal", "Each run's time, loot and XP, and every copper in and out", function() return db().journalRuns ~= false or db().journalGold ~= false end,
             function(v) db().journalRuns = v; db().journalGold = v end, nil, "Journal"),
+        Tick("Farm bar", "What you loot and that an hour, by itself in dungeons", function() return db().farmBar ~= false end,
+            function(v) db().farmBar = v; if ns.Farm then ns.Farm.Check() end end, nil, "Journal"),
         Tick("Chat window", "Whispers, guild chat and friends in one window, with emoji", function() return db().whispersOn ~= false end,
             function(v) db().whispersOn = v; if ns.Whispers then ns.Whispers.RefreshButton() end end, nil, "Chat"),
         Tick("…its icon on screen", "Click it for the chat, and a red number shows new whispers", function() return db().whispersButton ~= false end,
@@ -482,16 +494,17 @@ local PAGES = {
             function(v) if ns.GameSync then ns.GameSync.Set(v) else db().gameSync = v end end) } },
 }
 ns.WizardPages = function() return PAGES end   -- (a test: every part of the settings has its tick here)
--- A new install: every part the guide has a tick for starts off, each by its own tick (so it's off as the settings
+-- A new install: every part the guide has a tick for but the Enemies list (KEEP_TICK) starts off, each by its own tick (so it's off as the settings
 -- turn it off) – what you tick is what's on. The look's ticks pick a look, not a part, and a choice of one of several
 -- (where your hits show) stays as it is: both left alone.
 local LOOK_TICK = { ["Silver look"] = true, ["Dark look"] = true }
+local KEEP_TICK = { ["Show the Enemies list"] = true, ["Buttons in its title"] = true }
 function ns.WizardAllOff()
     ns.quiet = true   -- (no "… is off" lines in the chat for what nobody switched)
     for _, p in ipairs(PAGES) do
         for _, spec in ipairs(p.ticks or {}) do
             local label = type(spec[1]) == "string" and spec[1] or ""
-            if not LOOK_TICK[label] and spec[3] and spec[4] then
+            if not LOOK_TICK[label] and not KEEP_TICK[label] and spec[3] and spec[4] then
                 local ok, on = pcall(spec[3])
                 if ok and on then pcall(spec[4], false) end
             end

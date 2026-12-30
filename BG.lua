@@ -232,12 +232,12 @@ local function Call(parent, label, w, h, fmt, side, rgb, ping)
     B.buttons[#B.buttons + 1] = b
     return b
 end
--- the line a call sends (a side's name in it: your faction's base or theirs)
+-- the line a call sends (a side's name in it: your faction's base or theirs), WatchX's name before it
 function B.Line(b)
-    if b.wxTactic then return B.Tactic() end
+    if b.wxTactic then return ns.TAG .. B.Tactic() end
     local side = b.wxSide == "mine" and B.Mine() or b.wxSide == "theirs" and B.Theirs() or b.wxSide
-    if side then return (b.wxFmt:format(side)) end
-    return b.wxFmt
+    if side then return ns.TAG .. b.wxFmt:format(side) end
+    return ns.TAG .. b.wxFmt
 end
 -- the ping line a call sends with it (nil: none, or pings off in Settings > Battlegrounds)
 function B.Ping(b) return On("bgPing") and b.wxPing and B.PING[b.wxPing] or nil end
@@ -539,13 +539,13 @@ local function BuildWin()
     b:SetAttribute("shift-macrotext1", "")
     b:SetScript("PostClick", function(self)
         if self.wxLive or not (IsShiftKeyDown and IsShiftKeyDown()) then return end   -- (in its battleground: the game sent it)
-        ns.Print("In a battleground this tells your team: " .. (B.winLine or "who wins and when, once it's known") .. ".")
+        ns.Print("In a battleground this tells your team: " .. (B.winLine and ns.TAG .. B.winLine or "who wins and when, once it's known") .. ".")
     end)
     b:SetScript("OnEnter", function(self)
         if ns.IsMoving and ns.IsMoving() then return end
         GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
         GameTooltip:AddLine("Shift-click to tell your team", 1, 0.82, 0)
-        if B.winLine then GameTooltip:AddLine(B.winLine, 1, 1, 1, true) end
+        if B.winLine then GameTooltip:AddLine(ns.TAG .. B.winLine, 1, 1, 1, true) end
         GameTooltip:Show()
     end)
     b:SetScript("OnLeave", GameTooltip_Hide)
@@ -1039,7 +1039,7 @@ function B.PaintWin()
         local k = B.Kind()
         local live = not B.test and not B.moving and (k == "ab" or k == "di" or k == "other")
         f.btn.wxLive = live
-        local text = (live and B.winLine) and (B.Slash() .. B.winLine) or ""
+        local text = (live and B.winLine) and (B.Slash() .. ns.TAG .. B.winLine) or ""
         if f.btn.wxMacro ~= text then f.btn.wxMacro = text; f.btn:SetAttribute("shift-macrotext1", text) end
     end
     if est.fac then
@@ -1094,6 +1094,7 @@ function B.Macros()
         b.wxLive = live
         local ping = B.Ping(b)
         local mac = live and (slash .. B.Line(b) .. (b.wxExtra and ("\n" .. b.wxExtra) or "") .. (ping and ("\n" .. ping) or "")) or ""
+        if #mac > 255 then mac = mac:gsub(ns.TAG, "", 1) end   -- (a macro holds no more: its line without the name)
         if b.wxMac ~= mac then b.wxMac = mac; b:SetAttribute("macrotext1", mac) end   -- (only a changed one: 14 to 53 of them)
     end
 end

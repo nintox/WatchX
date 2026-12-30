@@ -9,6 +9,23 @@ local CloseX, FlatButton, IC_PATH, TH, Window = K.CloseX, K.Button, K.IC_PATH, K
 local db = function() return ns.db end
 
 local NEWS = {   -- newest first
+    { v = "2.52.40", items = {
+        { "Time left in the queue", "While you're in a battleground queue, a box on screen says about how long is left. It's worked out from how long your own queues took, and those of guildmates with this version, so it gets better with each one. The game's average fills in until then. "
+            .. "Drag the box where you want it, right-click puts it back, and shift-click tells your party. When the queue pops, the invite timer says how long it took and what was expected. Switch it off in Settings > Battlegrounds.",
+          "Interface\\Icons\\INV_Misc_PocketWatch_01", function() if ns.QueueTest then ns.QueueTest() end end },
+        { "Tell your party the time left", "Let WatchX tell your party about how long it will take as you queue, when there's about 20, 15, 10, 5 and 1 minutes left in the queue, and how long it took when it pops. Each has its own switch in Settings > Battlegrounds, off until you switch it on.",
+          "Interface\\Icons\\INV_Letter_15", function() if ns.OpenWindow then ns.OpenWindow("bg") end end },
+        { "Grounding Totem alert", "A pulsing icon and GROUNDING mid-screen, with a sound, while an enemy shaman's Grounding Totem is up. It goes when the totem does if nameplates on enemy totems are on, which you can switch in Settings > Nameplates. Move it with Unlock bars.",
+          "Interface\\Icons\\Spell_Nature_GroundingTotem", function() if ns.Grounding then ns.Grounding.Test() end end },
+        { "WATCHX in front of the lines", "The lines WatchX sends for you, like the battleground call-outs, the win timer, the queue time to your party and bounties to your guild, now start with WATCHX so others see where they come from." },
+        { "Nameplates: a new starting layout", "New installs get a tidier nameplate: the class icon on the left, their buffs over your debuffs, and their potions, cooldowns and buffs in rows on the right. Yours stays as it is. To get it, click All back to normal in Settings > Nameplates.",
+          "Interface\\Icons\\INV_Misc_Eye_01", function() if ns.OpenWindow then ns.OpenWindow("plates") end end },
+        { "The chat remembers more", "The chat window now keeps up to 500 people (it was 100) with 500 lines each, and 1000 lines of guild and group chat (it was 300). Click Show older lines at the top of a chat to see them all. The names line up under each other, and a long line goes on under its words.",
+          "Interface\\AddOns\\WatchX\\Media\\Icons\\chat", function() if ns.Whispers then ns.Whispers.Open() end end },
+        { "Legacy guide: what's left", "The Legacy guide now names every dungeon and raid boss you're missing for each challenge, right under the easiest ones.",
+          "Interface\\Icons\\INV_Misc_Book_08", function() ns.OpenWindow("legacy") end },
+        { "Fixes", "The shield's strip over the health bar is now full when the shield is new and gets shorter as it takes hits. Before, it was measured against your health, so a new shield looked nearly empty. In battlegrounds, Blessing of Protection and Blessing of Freedom now get a big icon by the enemy's nameplate, with the edge and glow you picked. And you choose which buffs are critical: click BIG by them in Settings > Nameplates and they show bigger and first. The icons on enemy nameplates are now made a few at a time, so many enemies coming into view cost less at once." },
+    } },
     { v = "2.52.39", items = {
         { "Legacy guide", "All 65 Legacy Challenges on one page: which you have, what's left, and the easiest to get next in two lists: on the character you're on, from its level, professions and PvP rank, and on any of your characters, like the dungeons you're missing or another class. It also says how far you are from the next reward. Open it with /wx legacy or in Settings > Legacy guide.",
           "Interface\\Icons\\INV_Misc_Book_08", function() ns.OpenWindow("legacy") end },

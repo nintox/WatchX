@@ -375,7 +375,7 @@ local function Build()
         end
         sb.absorbRev = sb.absorbRevs[1]
         -- Or on a strip of their own over the bar (asked in game: in the bar they were hard to tell from a heal on its
-        -- way): from its left as far as they soak up, against your maximum. Its dark back is a bar full from 1 point of
+        -- way): from its left, full when they're new and shorter as they're hit. Its dark back is a bar full from 1 point of
         -- shield on, none at 0 (a hidden amount too): no shield, no strip. It lies outside the bar: nothing moves.
         local st = CreateFrame("Frame", nil, fr.hp)
         st.back = CreateFrame("StatusBar", nil, st)
@@ -876,8 +876,9 @@ local WARD = { Fire = { 0.95, 0.25, 0.15 }, Frost = { 0.25, 0.6, 1 }, Shadow = {
     Arcane = { 0.95, 0.5, 1 }, Holy = { 1, 0.85, 0.35 }, Physical = { 0.7, 0.72, 0.78 } }
 R.WARD = WARD
 -- the fields: { amount, colour } in order (nil: none), against your maximum – after your health and, what doesn't fit,
--- over its end from the bar's end back (both drawn by the game: a hidden amount too); or on the strip over the bar
-function R.Fields(list, hmax)
+-- over its end from the bar's end back (both drawn by the game: a hidden amount too); or on the strip over the bar,
+-- against what they held when new (cap): a new shield fills it, and it gets shorter as it's hit
+function R.Fields(list, hmax, cap)
     local sb = fr and fr.hp.sb
     if not sb then return end
     local strip = StripOn()
@@ -898,7 +899,7 @@ function R.Fields(list, hmax)
                 b:SetStatusBarColor(c[1], c[2], c[3], 1)
                 if lav then b.overlay:SetVertexColor(0.75, 0.75, 0.82, 1)   -- (stripes: a lighter shade of it)
                 else b.overlay:SetVertexColor(c[1] + (1 - c[1]) * 0.45, c[2] + (1 - c[2]) * 0.45, c[3] + (1 - c[3]) * 0.45, 1) end
-                pcall(b.SetMinMaxValues, b, 0, hmax)
+                if not (strip and cap ~= nil and pcall(b.SetMinMaxValues, b, 0, cap)) then pcall(b.SetMinMaxValues, b, 0, hmax) end
                 pcall(b.SetValue, b, g[1])
                 b:Show()
             end
@@ -920,9 +921,12 @@ function R.ShieldKinds()
         if readable == true and not InCombatLockdown() then R.kinds = { main = 0, hasMain = false, wards = {}, none = true } end
         return R.kinds
     end
-    local k = { main = 0, hasMain = false, wards = {} }
+    local k = { main = 0, hasMain = false, wards = {}, top = 0, mainTop = 0 }   -- (top: what they held when new, all together)
     for _, s in ipairs(list) do
         local amt = tonumber(Plain(s.amount))
+        local new = tonumber(Plain(s.top)) or amt or 0
+        k.top = k.top + new
+        if not s.school then k.mainTop = k.mainTop + new end
         if s.school then
             k.wards[#k.wards + 1] = { amount = amt, school = s.school, color = type(s.color) == "table" and s.color or { 1, 0.82, 0 } }
         else
@@ -975,6 +979,10 @@ function R.ShieldTime(sample)
     -- (the same shield, its end told a little differently from one look to the next: left running down)
     if not sample and R.timeKey == "live" and R.timeDur == dur and R.timeEnds and math.abs(ends - R.timeEnds) < 0.5
         and tl.ag:IsPlaying() then return end
+    -- (one up that you weren't seen casting – at a /reload, or another's on you: what it holds now counts as full)
+    if not sample and (R.capS == nil or not R.timeEnds or ends > R.timeEnds + 1) and now - (R.capAt or -99) > 2 then
+        R.capS, R.capAt = amount, now
+    end
     local key = sample and "sample" or "live"
     R.timeKey, R.timeEnds, R.timeDur = key, ends, dur
     R.timeN = (R.timeN or 0) + 1
@@ -993,6 +1001,42 @@ function R.ShieldTime(sample)
         end)
     end
 end
+-- What your shields held when new: the shield module's count when your buffs can be read, else the most the total has
+-- been since they came. Both hidden (on Forever out of a fight too, seen in game): the hidden total itself, as it was
+-- when you cast the shield (R.ShieldCast) or it was first seen up – never read, only handed to the bar, which the game
+-- draws. nil: not known
+function R.ShieldCap(pa, k, sample)
+    if sample and pa then return pa end
+    if k and (k.top or 0) > 0 then   -- (your buffs read: right even when the game hides the total)
+        R.cap = math.max(k.top, pa or 0)
+        if k.hasMain and k.mainTop > 0 and db().shieldFull ~= k.mainTop then db().shieldFull = k.mainTop end
+    elseif pa then
+        R.cap = math.max(R.cap or 0, pa)
+    elseif k and k.none then
+        R.cap = nil
+    end
+    if pa == nil and R.capS ~= nil then return R.capS end
+    return R.cap or tonumber(db().shieldFull)
+end
+-- your own cast of a shield (its spell, or – hidden – the cast's GUID, which has it): the total now is a full one. It
+-- may come a moment before its amount does: the next change of the amount is taken too
+function R.ShieldCast(guid, id)
+    id = Plain(id)
+    if type(id) ~= "number" then
+        local g = Plain(guid)
+        id = type(g) == "string" and tonumber(g:match("^Cast%-%d+%-%d+%-%d+%-%d+%-(%d+)%-")) or nil
+    end
+    if not (id and ns.IsShieldAura) then return end
+    local ok, name = pcall(C_Spell and C_Spell.GetSpellName or GetSpellInfo, id)
+    if not ns.IsShieldAura(id, ok and Plain(name) or nil) then return end
+    R.capS, R.capAt, R.capNext = Absorbs(), GetTime(), true
+    R.kindsAt = nil
+    return true
+end
+function R.ShieldAmount()
+    if R.capNext and GetTime() - (R.capAt or -99) <= 0.5 then R.capS = Absorbs() end
+    R.capNext = nil
+end
 function R.Absorb(sample)
     local sb = fr and fr.hp.sb
     if not sb then return end
@@ -1006,6 +1050,7 @@ function R.Absorb(sample)
         pa = a
     end
     if a == nil or (pa and pa <= 0) then
+        R.cap = nil
         R.Fields(nil); sb.overAbsorb:Hide(); sb.shieldText:SetText("")
         return
     end
@@ -1032,7 +1077,7 @@ function R.Absorb(sample)
         fields = { { a * 0.7, LAVENDER }, { a * 0.3, WARD.Fire } }
     end
     if #fields == 0 then fields[1] = { a, LAVENDER } end   -- (the game's total – maybe hidden: one field)
-    R.Fields(fields, hmax)
+    R.Fields(fields, hmax, R.ShieldCap(pa, k, sample))
     local glow = sb.overAbsorb   -- (seen only when your health's fill reaches the bar's end, and only with a shield)
     pcall(glow.SetValue, glow, a)
     glow:SetShown(not StripOn())
@@ -1289,10 +1334,12 @@ function R.OnEvent(e, unit, token, spellID)
     if CAST_END[e] then casting = nil; R.ShowCost(nil); R.Update() return end   -- (gone at once: no pulse left behind)
     if e == "UNIT_SPELLCAST_SUCCEEDED" then
         lastCast = GetTime()
-        if casting then casting = nil; R.ShowCost(nil); R.Update() end
+        local shield = R.ShieldCast(token, spellID)   -- (token: the cast's GUID here)
+        if casting then casting = nil; R.ShowCost(nil); R.Update() elseif shield then R.Update() end
         return
     end
     if e == "UNIT_POWER_UPDATE" and token == "COMBO_POINTS" then R.Update() return end
+    if e == "UNIT_ABSORB_AMOUNT_CHANGED" then R.ShieldAmount() end
     if e == "UNIT_ABSORB_AMOUNT_CHANGED" then R.kindsAt = nil end   -- (your shields apart: read again)
     if e == "UNIT_ABSORB_AMOUNT_CHANGED" or e == "UNIT_AURA" or e == "PLAYER_ENTERING_WORLD" or e == "PLAYER_REGEN_DISABLED"
         or e == "PLAYER_REGEN_ENABLED" then R.timeDirty = true end   -- (its time left: looked at again)
@@ -1640,7 +1687,7 @@ function ns.BuildResourceSettings()
             .. "seconds (the 5-second rule), and the blue spark runs those 5 seconds.",
         "While you cast, the end of your mana lights up as far as the spell costs, so the light starts where your "
             .. "mana will be after the cast.",
-        "Shields on the health bar show as a striped field on a thin strip over it, as long as what they can absorb, with "
+        "Shields on the health bar show as a striped field on a thin strip over it, full when new and shorter as they take hits, with "
             .. "wards in their school's colour. With the strip off (Settings > Shield) they're in the bar, after your health.",
         "When the game hides your health or mana from addons, the bars still show them because the game draws them. "
             .. "A tick is then told apart from spending by the time since your last cast.",

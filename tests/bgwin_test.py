@@ -132,7 +132,7 @@ fire("PLAYER_ENTERING_WORLD"); A, H, AB, HB, AT, HT = 0, 0, 3, 2, 6, 9; NEXT_A, 
 """)
 check(ev('BTN:GetAttribute("shift-type1")') == "macro" and ev('BTN:GetAttribute("type1")') is None, "the bar: shift-click runs its line, a plain click nothing")
 m = str(ev('MAC()'))
-check(m.startswith("/i Alliance wins in about ") and ", 2000 to " in m, "…its line for your team, in battleground chat (%s)" % m)
+check(m.startswith("/i WATCHX: Alliance wins in about ") and ", 2000 to " in m, "…its line for your team, in battleground chat (%s)" % m)
 ex('tick(3, 1)')
 check(str(ev('MAC()')) != m, "…kept fresh, every second (%s)" % ev('MAC()'))
 
@@ -144,7 +144,7 @@ ex('NS.db.bgWinCall = nil; NS.BG.ResetWin(); A = 900; NEXT_A = nil; tick(68, 1)'
 said = ev('SAID()')
 check("Alliance wins in about 10 minutes, 2000 to " in said and "Shift-click the win timer to tell your team." in said,
       "10 minutes left: a line in your chat (%s)" % said.replace("\n", " | ")[:160])
-check(ev('WatchXBGWin.lit') and ev('MAC()').startswith("/i Alliance wins in about 10 minutes, 2000 to "), "…lit up, the click says 10 minutes (%s)" % ev('MAC()'))
+check(ev('WatchXBGWin.lit') and ev('MAC()').startswith("/i WATCHX: Alliance wins in about 10 minutes, 2000 to "), "…lit up, the click says 10 minutes (%s)" % ev('MAC()'))
 ex('tick(22, 1)')
 check(not ev('WatchXBGWin.lit') and "minutes" not in str(ev('MAC()')), "…20 seconds on: back to the time as it is (%s)" % ev('MAC()'))
 check(ev('NS.BG.CallTimes()[1]') == 10 and ev('#NS.BG.CallTimes()') == 2, "the times as standard: 10 and 5")
@@ -159,7 +159,7 @@ check(not shown("WatchXBGWin"), "…and the fight over: gone")
 # a fight starts: the click's line set fresh while it still can be
 ex('WINNER = nil; fire("PLAYER_ENTERING_WORLD"); A, H = 0, 0; NEXT_A, NEXT_H = nil, nil; tick(40, 1)')
 ex('BTN.wxMacro = nil; BTN:SetAttribute("shift-macrotext1", "old"); fire("PLAYER_REGEN_DISABLED"); COMBAT = true')
-check(str(ev('MAC()')).startswith("/i Alliance wins in about "), "a fight starts: the line set fresh as it begins (%s)" % ev('MAC()'))
+check(str(ev('MAC()')).startswith("/i WATCHX: Alliance wins in about "), "a fight starts: the line set fresh as it begins (%s)" % ev('MAC()'))
 ex('COMBAT = false; fire("PLAYER_REGEN_ENABLED"); tick(1.1, 1)')
 
 # out of a battleground: a shift-click says what it would send

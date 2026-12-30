@@ -1,5 +1,5 @@
 # The chat: your whispers, your guild's chat and your friends in one window. A whisper in or out is kept (this
-# character's, a month by default, 200 lines each); one not read gets a number by the name, a red number on the icon on
+# character's, a month by default, 500 lines each); one not read gets a number by the name, a red number on the icon on
 # screen and a note (click: the window), a sound only if picked and never in a fight; the window's tabs: Chats (your
 # guild's chat on top, then who – newest first, their class's colour, KOS / Good / Avoid), Guild (who's online in it:
 # a round class picture, a green dot, away / busy), Friends (yours and Battle.net's, online first, offline faded); the
@@ -706,9 +706,9 @@ ex('NS.db.whispersOn = nil; NS.db.whispersGuild = false; fire("CHAT_MSG_GUILD", 
 check(ev('#W.GuildLog().lines') == G0, "your guild's chat switched off: not kept")
 ex('NS.db.whispersGuild = nil; W.RefreshButton()')
 
-# 200 lines each; a month (a week, 3 months, always)
-ex('for i = 1, 210 do fire("CHAT_MSG_WHISPER", "line " .. i, "Spam-Mer", "", "", "", "", 0, 0, "", 0, 100 + i, "") end')
-check(ev('#C("Spam-Mer").lines') == 200 and ev('C("Spam-Mer").lines[1].m') == "line 11", "200 lines each, the newest")
+# 500 lines each; a month (a week, 3 months, always)
+ex('for i = 1, 510 do fire("CHAT_MSG_WHISPER", "line " .. i, "Spam-Mer", "", "", "", "", 0, 0, "", 0, 100 + i, "") end')
+check(ev('#C("Spam-Mer").lines') == 500 and ev('C("Spam-Mer").lines[1].m') == "line 11", "500 lines each, the newest")
 ex('NOW = NOW + 8 * 86400; W.Prune()')
 check(ev('C("Spam-Mer")') is not None and ev('#W.GuildLog().lines') == G0, "8 days later: all still kept (a month)")
 ex('NS.db.whispersKeep = "week"; W.Prune()')

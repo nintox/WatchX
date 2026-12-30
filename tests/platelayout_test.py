@@ -149,7 +149,8 @@ ex('CLICK("buffs", "Normal (green edge")')
 check(ev('(select(2, B1().edge:GetVertexColor()))') == 1 and ev('(select(3, B1().edge:GetVertexColor()))') == 0.45
       and ev('(select(2, B1().glow:GetVertexColor()))') == 1, "normal colour: green edge, the glow's own gold")
 ex('CLICK("buffs", "Back to normal"); CLICK("class", "Back to normal"); gone("nameplate1", 82)')
-check(ev(L) is None and ev('NS.db.plateLayout') is None and not ev('PF.nameplate1.edge:IsShown()'), "back to normal: as always")
+check(ev(L + '.x') == 54 and ev(L + '.fc') == "gold" and ev('NS.db.plateLayout.class.x') == -20 and not ev('PF.nameplate1.edge:IsShown()'), "back to normal: as on a new install")
+ex('NS.db.plateLayout = nil; NS.PlateLayout.Changed()')
 # snapping: a box near the bar's left edge goes onto it
 check(ev('(NS.PlateLayout.Snap({ -101, -71, 20, 50 }, {}))') == -2, "near the bar's left edge: snapped onto it")
 check(ev('(NS.PlateLayout.Snap({ -90, -60, 20, 50 }, {}))') == 0, "farther: left where it is")
@@ -171,7 +172,8 @@ check(ev(C + '.g') == "l", "…left of the bar: grows to the left, away from it"
 ex('NS.PlateLayout.Set("cds", nil); WatchXPlateEditor.Refresh()')
 ex('NS.PlateLayout.Set("cds", { p = "TOP", x = 0, y = 70, s = 20, g = "c" }); WatchXPlateEditor.Refresh()')
 ex('WatchXPlateEditor.reset:GetScript("OnClick")(WatchXPlateEditor.reset)')
-check(ev('NS.db.plateLayout') is None and ev('G("cds").L.y') != 70, "All back to normal")
+check(ev('G("cds").L.y') == 29 and ev('NS.db.plateLayout.pots.y') == 55, "All back to normal: as on a new install")
+ex('NS.db.plateLayout = nil; NS.PlateLayout.Changed(); WatchXPlateEditor.Refresh()')
 # the game's stun icon (its own frames on the plate): left where the game puts it until you move it; then yours, again each
 # time the game places or fills it; an edge / glow behind it; hidden if you choose; back where the game puts it
 ex(r'''

@@ -22,7 +22,7 @@ fails = []
 def check(cond, what):
     print(("ok   " if cond else "FAIL ") + what)
     if not cond: fails.append(what)
-def line(): return ev('WatchXBGInvite.sync:IsShown() and WatchXBGInvite.sync.text:GetText() or ""')
+def line(): return ev('WatchXBGInvite.sync:IsShown() and ((WatchXBGInvite.sync.text:GetText() or "") .. "\\n" .. (WatchXBGInvite.sync.text2:GetText() or "")) or ""').strip()
 ex('PRINTS = {}; NS.Print = function(m) PRINTS[#PRINTS + 1] = m end')
 
 # your queue pops: your guild hears it, once
@@ -65,7 +65,7 @@ ex('NS.db.bgQueueSync = nil')
 check(ev('PREFIXES["WatchXQ"] == true'), "its message prefix is registered")
 # the example shows the line
 ex('STATUS[1] = "none"; fire("UPDATE_BATTLEFIELD_STATUS"); NS.QueueTest(); tick(0.5)')
-check(line() == "|cff40ff40Same pop as Kari and Ola|r", "/wx queue: the example shows the line too")
+check(line().endswith("|cff40ff40Same pop as Kari and Ola|r"), "/wx queue: the example shows the line too")
 
 ui = open(ROOT + "UI.lua", encoding="utf-8").read()
 check('check("Check the pop with your guild", "Shows under the invite who in your guild popped with you"' in ui, "its switch in Settings > Battlegrounds")

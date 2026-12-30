@@ -5,7 +5,7 @@
 -- Any size (drag its corner), big at a click, as see-through as you like. Emoji: :) :D <3 :fire: … as pictures (and the picker
 -- by the line). An icon on screen to open it, with how many are new; a small note on screen for a new whisper (click
 -- it: the window), with a sound if you pick one – never a sound in a fight. Kept a month (or a week, 3 months,
--- always), the last 200 lines with each one; one for each character (WatchXDB.whispers["Name-Realm"]) – through
+-- always), the last 500 lines with each one; one for each character (WatchXDB.whispers["Name-Realm"]) – through
 -- Start over, out of the profiles.  /wx w
 -- They stay in the game's chat too: this is a second place for them, not instead.
 local _, ns = ...
@@ -19,9 +19,10 @@ local function Now() return (time and time()) or 0 end
 local function Fight() return InCombatLockdown and InCombatLockdown() and true or false end
 local function Date(fmt, t) return date and tostring(date(fmt, t)) or "" end
 
-W.LINES = 200       -- kept with each one
-W.GUILD_LINES = 300 -- of your guild's chat
-W.PEOPLE = 100      -- this many talks at most (the oldest go)
+W.LINES = 500       -- kept with each one
+W.GUILD_LINES = 1000 -- of your guild's chat, and of your group's
+W.PEOPLE = 500      -- this many talks at most (the oldest go)
+W.DRAW = 300        -- lines written in the window at first: the older ones at a click on top (all of them each time a line comes: slow)
 W.NOTE_SEC = 6      -- the note on screen this long
 W.NOTE_PREVIEW = 40  -- its line: the first this many letters (…)
 W.NOTE_MIN_W, W.NOTE_MAX_W = 130, 260   -- its width: as its words, between these
@@ -291,7 +292,7 @@ local function Cut(list, cut, max)
     for i = 1, n - drop do list[i] = list[i + drop] end
     for i = n - drop + 1, n do list[i] = nil end
 end
--- as long as you keep them, 200 lines each, 100 talks
+-- as long as you keep them, 500 lines each, 500 talks
 function W.Prune(now)
     local all = W.All()
     if not all then return end
@@ -1228,7 +1229,8 @@ function W.TalkSig(k)
     return table.concat({ k, #lines, last and tostring(last.t) or "-", last and tostring(last.m) or "-", last and last.me and "1" or "0",
         tostring(W.mark), W.FullNames() and "1" or "0", W.TwitchOn() and "1" or "0", Date("%Y-%m-%d", Now()),
         tostring(W.rosterN or 0), tostring(fr), tostring(okG and Plain(gn) or 0), k == W.GUILD and MOTD() or "",
-        W.newAt[k] and tostring(W.newAt[k].t) or "-" }, "\1")
+        W.newAt[k] and tostring(W.newAt[k].t) or "-", W.older == k and "1" or "0",
+        win and win.msg and math.floor((tonumber(win.msg:GetWidth()) or 0) + 0.5) or 0, win and win.fontFile or "-", win and win.fontSize or 0 }, "\1")
 end
 -- the same one writing again soon after (3 min, the same day, nothing between): their name not again, only the words
 W.RUN = 180
@@ -1237,11 +1239,83 @@ function W.SameRun(prev, l)
         and prev.w == l.w and (tonumber(l.t) or 0) - (tonumber(prev.t) or 0) < W.RUN
         and Date("%Y-%m-%d", prev.t) == Date("%Y-%m-%d", l.t)
 end
+-- One line of a talk in two columns: the time (its digits aren't equally wide: a see-through picture fills it up to the
+-- widest), then the words – a long line's next rows under the words, not under the time. The game can't do either, so
+-- the words are measured and broken here.
+local rulers = {}   -- the frame -> its measure (a text of its own font, never seen) and what's measured, by font
+local function PadTex(w, k)   -- (k: how much wider the game draws a picture in a line than asked for)
+    w = math.floor(w / (k or 1) + 0.5)
+    return w >= 1 and ("|T%scircle:1:%d:0:0:64:64:0:1:0:1|t"):format(ns.UIM or "", w) or ""   -- (a circle's empty corner)
+end
+local function Width(R, text)
+    local v = R.w[text]
+    if v then return v end
+    R.fs:SetText(text)
+    v = tonumber(R.fs:GetStringWidth()) or 0
+    if R.n > 4000 then R.w, R.n = {}, 0 end
+    R.w[text], R.n = v, R.n + 1
+    return v
+end
+local function Ruler(msg)
+    local file, size, flags = msg:GetFont()
+    local R = rulers[msg]
+    if not R then
+        R = { fs = msg:CreateFontString(nil, "BACKGROUND") }
+        R.fs:Hide()
+        rulers[msg] = R
+    end
+    local key = tostring(file) .. ":" .. tostring(size) .. ":" .. tostring(flags)
+    if R.key ~= key then
+        if not (file and size and pcall(R.fs.SetFont, R.fs, file, size, flags or "")) then return nil end
+        R.key, R.w, R.n, R.time = key, {}, 0, 0
+        local plain = Width(R, "00")
+        local tex = (Width(R, "0" .. PadTex(100) .. "0") - plain) / 100
+        R.k = tex > 1.02 and tex or 1.25   -- (seen in game: drawn a quarter wider; asked, it may not say so)
+        if ns.Log then
+            ns.Log("chat", "line measure", ("size %s, picture %.3f, 00 %.2f, scale %.3f"):format(tostring(size), tex, plain,
+                tonumber(msg:GetEffectiveScale()) or 0))
+        end
+        for d = 0, 9 do R.time = math.max(R.time, Width(R, ("%d%d:%d%d"):format(d, d, d, d))) end
+    end
+    return R
+end
+local function Put(msg, stamp, body, r, g, b)
+    local R = Ruler(msg)
+    if not R then msg:AddMessage(stamp .. body, r, g, b) return end
+    local gap = Width(R, "0  0") - Width(R, "00")
+    local at = Width(R, stamp .. "0") - Width(R, "0")   -- (with something after it: spaces at the end aren't measured)
+    local pad = math.max(0, math.floor(R.time + gap - at + 0.5))   -- ("Yesterday", or an arrow by it: wider, no fill)
+    local start, room = at + pad, (tonumber(msg:GetWidth()) or 0)
+    local line = stamp .. PadTex(pad, R.k)
+    room = room - start - 6
+    if room < 80 or Width(R, body) <= room then msg:AddMessage(line .. body, r, g, b) return end
+    -- its words, a link whole (its name may have spaces in it)
+    local whole = body:gsub("|H.-|h.-|h", function(l) return (l:gsub(" ", "\2")) end)
+    local space, used, first = gap / 2, 0, true
+    local rows = { line }
+    for word in whole:gmatch("[^ ]+") do
+        word = word:gsub("\2", " ")
+        local w = Width(R, word)
+        if not first and used + space + w > room then
+            rows[#rows + 1] = "\n" .. PadTex(start, R.k)
+            used, first = 0, true
+        end
+        rows[#rows + 1] = (first and "" or " ") .. word
+        used = used + (first and 0 or space) + w
+        first = false
+    end
+    msg:AddMessage(table.concat(rows), r, g, b)
+end
 local function Lines(f, lines, each, whoOf)
     if f.same then return end   -- (the same talk, nothing new: its lines as they are)
     local lastDay, prev
     local today = Date("%Y-%m-%d", Now())
-    for _, l in ipairs(lines) do
+    local from = W.older ~= nil and W.older == W.sel and 1 or math.max(1, #lines - W.DRAW + 1)
+    if from > 1 then
+        f.msg:AddMessage("|Haddon:WatchX:older:1|h" .. AccentHex() .. "Show " .. (from - 1) .. " older lines|r|h", 1, 1, 1)
+    end
+    for i = from, #lines do
+        local l = lines[i]
         local day = Date("%Y-%m-%d", l.t)
         if day ~= lastDay then
             if lastDay or today ~= day then
@@ -1314,6 +1388,7 @@ end
 local function PaintTalk()
     local f = win
     local k = W.sel
+    if W.older ~= k then W.older = nil end   -- (another talk: its newest lines first again)
     local m = f.msg   -- (scrolled up in this same talk: where you were, kept)
     -- the same talk with nothing new in it (the guild's or friends' list changed, the window opened again): its lines
     -- not written again – only its top
@@ -1361,7 +1436,7 @@ local function PaintTalk()
             local lead = (tostring(l.c or ""):find("LEADER") and (AccentHex() .. "*|r") or "") .. (l.c == "RAID_WARNING" and "|cffff4040!|r " or "")
             local hex = Hex(Color(cls[l.w] or (m and m.class)))
             local who = l.me and MeTag(by) or (full and W.Tag(l.w, hex, by)) or Who(l.w, hex .. (W.Show(l.w):match("^(%S+)") or "?") .. "|r")
-            f.msg:AddMessage(stamp .. lead .. (who .. ": ") .. Words(l.m), col[1], col[2], col[3])
+            Put(f.msg, stamp, lead .. (who .. ": ") .. Words(l.m), col[1], col[2], col[3])
         end, function(l) return (l.me and MeTag(by, true) or (full and W.Tag(l.w, "", by, true)) or (W.Show(l.w):match("^(%S+)") or "?")) .. ": " end)
         if #g.lines == 0 and not f.same then f.msg:AddMessage("|cff808080Nothing said in your group yet – what's said shows here.|r", 1, 1, 1) end
         Settle(f)
@@ -1385,7 +1460,7 @@ local function PaintTalk()
             local m = not cls[l.w] and W.Guildmate(l.w)
             local hex = Hex(Color(cls[l.w] or (m and m.class)))
             local who = l.me and MeTag(by) or (full and W.Tag(l.w, hex, by)) or Who(l.w, hex .. (W.Show(l.w):match("^(%S+)") or "?") .. "|r")
-            f.msg:AddMessage(stamp .. (who .. ": ") .. Words(l.m), col[1], col[2], col[3])
+            Put(f.msg, stamp, (who .. ": ") .. Words(l.m), col[1], col[2], col[3])
         end, function(l) return (l.me and MeTag(by, true) or (full and W.Tag(l.w, "", by, true)) or (W.Show(l.w):match("^(%S+)") or "?")) .. ": " end)
         if #lines == 0 and not f.same then f.msg:AddMessage("|cff808080Nothing said in your guild yet – what's said shows here.|r", 1, 1, 1) end
         Settle(f)
@@ -1402,9 +1477,9 @@ local function PaintTalk()
     local full = W.FullNames()
     local by = full and W.Levels() or nil
     Lines(f, c and c.lines or {}, function(l, stamp, run)
-        if l.sys then f.msg:AddMessage(stamp .. "|cffa0a0a0" .. l.m .. "|r", 1, 1, 1)
-        elseif l.me then f.msg:AddMessage(stamp .. (MeTag(by) .. ": ") .. Words(l.m), me[1], me[2], me[3])
-        else f.msg:AddMessage(stamp .. (((full and W.Tag(to, nameHex, by)) or Who(to, nameHex .. first .. "|r")) .. ": ")
+        if l.sys then Put(f.msg, stamp, "|cffa0a0a0" .. l.m .. "|r", 1, 1, 1)
+        elseif l.me then Put(f.msg, stamp, (MeTag(by) .. ": ") .. Words(l.m), me[1], me[2], me[3])
+        else Put(f.msg, stamp, (((full and W.Tag(to, nameHex, by)) or Who(to, nameHex .. first .. "|r")) .. ": ")
             .. Words(l.m), them[1], them[2], them[3]) end
     end, function(l) return l.sys and "" or ((l.me and MeTag(by, true) or (full and W.Tag(to, "", by, true)) or first) .. ": ") end)
     if not (c and #c.lines > 0) and not f.same then f.msg:AddMessage("|cff808080No whispers with " .. first .. " yet – write below.|r", 1, 1, 1) end
@@ -1906,6 +1981,7 @@ function W.LinkClick(self, link, text, which)
     if type(link) ~= "string" then return end
     local kind, rest = link:match("^addon:WatchX:(%a+):(.*)$")
     if kind == "copy" then W.Copy(win and win.copy and win.copy[tonumber(rest)] or "", nil, tonumber(rest)) return end
+    if kind == "older" then W.older = W.sel; W.Paint() return end
     if kind == "url" then W.Copy(rest, "The link, marked – Ctrl+C copies it, then paste it in your browser") return end
     local name = link:match("^player:([^:]+)")
     if name and which ~= "RightButton" then
@@ -2058,6 +2134,7 @@ function W.ApplyFont()
         end
     end
     if f then f.fontFile, f.fontSize = file, size end
+    if f and f:IsShown() and f.rows then W.Paint() end   -- (broken anew)
 end
 function W.SetFont(k)
     db().whispersFont = (k ~= "bars" and k) or nil   -- ("bars": the list's first line – the window's own)
@@ -2123,7 +2200,13 @@ local function Build()
     tinsert(UISpecialFrames, "WatchXWhispers")   -- (Esc shuts it)
     f:HookScript("OnShow", function() W.Paint(); W.BindEnter(true) end)   -- (hooked: the look's own OnShow stays)
     f:SetScript("OnHide", function() W.shutAt = Now(); if W.newK and W.newK ~= (W.quick and W.quick:IsShown() and W.quick.k) then W.newAt[W.newK] = nil end; W.newK = nil; if picker then picker:Hide() end; if f.input then f.input:ClearFocus() end; W.BindEnter(false); W.RefreshButton() end)
-    f:SetScript("OnSizeChanged", function() if f.rows then Layout() end end)
+    f:SetScript("OnSizeChanged", function()
+        if f.rows then Layout() end
+        -- the lines broken anew for the new width, once the dragging rests
+        f.sizeN = (f.sizeN or 0) + 1
+        local n = f.sizeN
+        C_Timer.After(0.15, function() if f.sizeN == n and f:IsShown() and f.msg then ns.Safe("whispers", W.Paint) end end)
+    end)
     -- up top: the settings, big / back, shut
     local close = K.CloseX(f)
     local maxB = IconButton(f, function() return f.max and "Back to its size" or "As big as the screen allows", "Drag its lower right corner: any size" end)
@@ -2274,7 +2357,7 @@ local function Build()
     msg:SetJustifyH("LEFT")
     msg:SetFading(false)
     if msg.SetSpacing then msg:SetSpacing(4) end   -- (a line apart from the next)
-    if msg.SetIndentedWordWrap then msg:SetIndentedWordWrap(true) end   -- (a long one's next rows in: where it ends, seen)
+    if msg.SetIndentedWordWrap then msg:SetIndentedWordWrap(false) end   -- (a long one's next rows: Put breaks them)
     msg:SetMaxLines(W.GUILD_LINES + 60)
     msg:SetHyperlinksEnabled(true)
     msg:SetScript("OnHyperlinkClick", function(self, link, text, which) W.LinkClick(self, link, text, which) end)
@@ -2616,7 +2699,7 @@ function W.QuickBuild()
     msg:SetJustifyH("LEFT")
     msg:SetFading(false)
     if msg.SetSpacing then msg:SetSpacing(4) end   -- (a line apart from the next)
-    if msg.SetIndentedWordWrap then msg:SetIndentedWordWrap(true) end   -- (a long one's next rows in: where it ends, seen)
+    if msg.SetIndentedWordWrap then msg:SetIndentedWordWrap(false) end   -- (a long one's next rows: Put breaks them)
     msg:SetMaxLines(W.QUICK_LINES + 5)
     msg:SetHyperlinksEnabled(true)
     msg:SetScript("OnHyperlinkClick", function(self, link, text, which) W.LinkClick(self, link, text, which) end)
@@ -2728,9 +2811,9 @@ function W.QuickPaint()
         if fresh then q.msg:AddMessage(AccentHex() .. "———  New  ———|r", 1, 1, 1) end
         local run = not fresh and i > math.max(1, #lines - W.QUICK_LINES + 1) and W.SameRun(lines[i - 1], l)
         if run then stamp = "|cff4a4a4a" .. W.When(l.t, now) .. "|r  " end
-        if l.sys then q.msg:AddMessage(stamp .. "|cffa0a0a0" .. l.m .. "|r", 1, 1, 1)
-        elseif l.me then q.msg:AddMessage(stamp .. (MeTag(by) .. ": ") .. Words(l.m), me[1], me[2], me[3])
-        else q.msg:AddMessage(stamp .. (((full and W.Tag(to, nameHex, by)) or Who(to, nameHex .. first .. "|r")) .. ": ")
+        if l.sys then Put(q.msg, stamp, "|cffa0a0a0" .. l.m .. "|r", 1, 1, 1)
+        elseif l.me then Put(q.msg, stamp, (MeTag(by) .. ": ") .. Words(l.m), me[1], me[2], me[3])
+        else Put(q.msg, stamp, (((full and W.Tag(to, nameHex, by)) or Who(to, nameHex .. first .. "|r")) .. ": ")
             .. Words(l.m), them[1], them[2], them[3]) end
     end
     if #lines == 0 then q.msg:AddMessage("|cff808080No whispers with " .. first .. " yet.|r", 1, 1, 1) end
@@ -3331,7 +3414,7 @@ function ns.BuildWhispersSettings()
     page.quick = Switch("whispersQuick", "Reply in a popup", "The reply key opens a small box with their last lines, not the whole window")
     page.switches[#page.switches + 1] = page.quick
     heading("HISTORY")
-    local keep = Drop("Keep chat", "200 lines a person, 300 for guild and group chat")
+    local keep = Drop("Keep chat", "500 lines a person, 1000 for guild and group chat")
     local keepOpts = {}   -- (the menu's grey word: the days, not the bare number W.Days reads)
     for _, o in ipairs(W.KEEP) do keepOpts[#keepOpts + 1] = { o[1], o[2], o[3] and (o[3] .. " days") or nil } end
     ns.PickButton(keep, "Keep the chat", keepOpts, function() return Opt("whispersKeep", "month") end,
