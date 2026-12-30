@@ -63,6 +63,8 @@ local PAGES = {
             function(v) if ns.SetDarkGame then ns.SetDarkGame(v) else db().darkGame = v end end),
         Tick("WatchX's own icons", "KOS, bounty and kill icons in WatchX's style, not the game's", function() return db().gameIcons ~= true end,
             function(v) db().gameIcons = (not v) or nil; ns.UseIcons(); if ns.RefreshHistory then ns.RefreshHistory() end end),
+        Tick("Performance graph", "Frame rate and addon time over time, seen with /wx perf", function() return db().perfOn == true end,
+            function(v) if ns.Perf then ns.Perf.Set(v) else db().perfOn = v or nil end end),
         Tick("Clear view", "Turns off the game's weather, fog, glow and camera shake",
             function() return db().clearView == true end,
             function(v) if ns.GameSync then ns.GameSync.SetClear(v) else db().clearView = v or nil end end),

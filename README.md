@@ -185,6 +185,8 @@ Type `/wx` to open it.
   dungeon and both teams in a battleground, and each trade keeps who it was with and what changed hands.
 - **Farm bar**. What you've looted, how much that is an hour, your dungeons this hour and the time, on one line. By
   itself in dungeons, anywhere else with `/wx farm`.
+- **Performance graph**. Frame rate, WatchX's time and all addons' over time, with stutters in red, to look one up
+  afterwards (`/wx perf`). Off until you switch it on.
 - **Legacy guide**. All 65 Legacy Challenges, which you have, and the easiest ones to get next, on the character you're on
   and on any of your characters (`/wx legacy`).
 

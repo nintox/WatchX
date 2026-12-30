@@ -81,5 +81,6 @@ BagSets.lua
 Journal.lua
 FarmBar.lua
 Legacy.lua
+Perf.lua
 Whispers.lua
 AutoAccept.lua

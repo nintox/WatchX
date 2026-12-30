@@ -7114,6 +7114,8 @@ local function OnSlash(input)
         if ns.Journal then ns.Journal.Toggle("runs") end
     elseif cmd == "gold" or cmd == "ledger" then
         if ns.Journal then ns.Journal.Toggle("gold") end
+    elseif cmd == "perf" or cmd == "performance" then   -- the performance graph (Perf.lua)
+        if ns.Perf then ns.Safe("/wx", ns.Perf.Command, rest) end
     elseif cmd == "farm" then   -- what you loot, on screen: start or stop (FarmBar.lua)
         if ns.Farm then ns.Safe("farm bar", ns.Farm.Command) end
     elseif cmd == "trades" then
@@ -7572,7 +7574,7 @@ local function OnSlash(input)
         Print("  Leveling: xp, buffs [name/test], rebuff, spells, legacy [why].")
         Print("  Map & guild: guild [on/off/show/hide], online, ports [macro], sell [on/off/log/test], liminal [town/map], scroll.")
         Print("  Rare scan: add <name>, remove <name>, list, rares, profile [name], respawn <minutes> [name], test.")
-        Print("  Other: w [name] for the Chat window, journal, gold, trades, unlock, lock, minimap, mini, bags, buttons, restock, dark, snapback, export, log [previous], reset.")
+        Print("  Other: w [name] for the Chat window, journal, gold, trades, unlock, lock, minimap, mini, bags, buttons, restock, dark, snapback, export, perf [on/off], log [previous], reset.")
     end
 end
 SlashCmdList.WATCHX = function(input) ns.Safe("/wx", OnSlash, input) end

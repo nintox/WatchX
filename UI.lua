@@ -3228,6 +3228,9 @@ function BuildSettings()
         function() return db().gameSync ~= false end, function(v) if ns.GameSync then ns.GameSync.Set(v) else db().gameSync = v end end)
     module("Clear view", "Turns off weather, fog, screen glow, sun shafts and camera shake",
         function() return db().clearView == true end, function(v) if ns.GameSync then ns.GameSync.SetClear(v) else db().clearView = v or nil end end)
+    module("Performance graph", "Frame rate, WatchX and all addons over time, to look up a stutter afterwards. See it with /wx perf",
+        function() return db().perfOn == true end, function(v) if ns.Perf then ns.Perf.Set(v) else db().perfOn = v or nil end end,
+        function() if ns.Perf then ns.Perf.Command() end end, function() return "Show" end)
 
 
     section("LOOK")
