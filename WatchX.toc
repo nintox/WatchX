@@ -83,5 +83,6 @@ FarmBar.lua
 Legacy.lua
 Perf.lua
 Death.lua
+Consumables.lua
 Whispers.lua
 AutoAccept.lua

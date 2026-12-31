@@ -10721,6 +10721,7 @@ end
 -- What a click does: /use the item (by name for a toy, which isn't in your bags).
 local function UseMacro(o)
     if not o then return "" end
+    if o.macro then return o.macro end   -- (an oil: on your weapon)
     if o.craft then return "/cast " .. o.craft.prof end   -- one you can make: open the profession
     return o.toy and ("/use " .. o.name) or ("/use item:" .. o.id)
 end
@@ -10996,6 +10997,9 @@ local function BuildLevel()
         b:SetScript("OnLeave", GameTooltip_Hide)
         b:SetScript("PostClick", function(self, button)
             if button == "LeftButton" and self.row and self.row.slot == "food" then ns.foodUsedAt = GetTime() end
+            if button == "LeftButton" and self.row and self.row.slot == "cons" and not self.row.use and ns.Consumables then
+                ns.Safe("consumables", ns.Consumables.Open)
+            end
             if button == "RightButton" and not InCombatLockdown() and ns.OpenLevelSettings then ns.OpenLevelSettings() end
         end)
         b:Hide()
@@ -12002,6 +12006,8 @@ function ns.BuildLevelSettings()
     heading("ICONS")
     check("XP boost icons", "Icons for rested, XP food, the sleeping bag and your camp, below level " .. ns.MaxLevel(),
         function() return db().levelHelper ~= false end, function(v) db().levelHelper = v end)
+    check("Elixirs and oils", "An icon for the ones you can use at your level. /wx buy lists what to use and buy",
+        function() return db().levelCons ~= false end, function(v) db().levelCons = v; if ns.LevelDirty then ns.LevelDirty() end end)
     check("Only what's missing", "Hides the boosts you already have and the grey tips",
         function() return db().levelMissing == true end, function(v) db().levelMissing = v end)
     check("Flash what's missing", "Missing boosts pulse red so you notice them",

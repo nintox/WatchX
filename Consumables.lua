@@ -1,0 +1,421 @@
+-- WatchX – Consumables: what your class can use at your level – elixirs, oils and stones, food, potions, bandages and
+-- scrolls – and what to buy for your next levels (asked for). For attack, for defence, and to eat and drink.
+-- In a window (/wx buy), and as an icon on the XP boosts (WatchX.lua, UI.lua): what you carry and don't have on, a click uses it.
+--
+-- The items and their levels: Forever's item tooltips (Dec 2026). The level the game itself says goes before ours.
+-- Of one kind only the strongest counts, different kinds go together.
+local _, ns = ...
+local U = {}
+ns.Consumables = U
+local K = ns.Kit
+local Plain = ns.Plain
+
+local function db() return ns.db end
+local function Call(f, ...)
+    if type(f) ~= "function" then return nil end
+    local ok, a, b, c, d, e = pcall(f, ...)
+    if not ok then return nil end
+    return Plain(a), Plain(b), Plain(c), Plain(d), Plain(e)
+end
+local function Level() return tonumber(Plain(UnitLevel("player"))) or 1 end
+local function Class() local _, c = UnitClass("player") return Plain(c) or "" end
+
+-- ---------------------------------------------------------------- the kinds
+-- each: its items { item ID, name, from level, what it gives }, the weakest first
+U.KINDS = {
+    str = { "Strength", { 2454, "Elixir of Minor Strength", 1, "+4 Strength" }, { 3391, "Elixir of Ogre Strength", 20, "+8 Strength" },
+        { 9206, "Elixir of Greater Strength", 48, "+25 Strength" }, { 250351, "Elixir of the Grizzly", 55, "+25 Strength, +2% crit" } },
+    agi = { "Agility", { 2457, "Elixir of Minor Agility", 2, "+4 Agility" }, { 3390, "Elixir of Lesser Agility", 18, "+8 Agility" },
+        { 8949, "Elixir of Agility", 27, "+15 Agility" }, { 9187, "Elixir of Greater Agility", 38, "+25 Agility" },
+        { 13452, "Elixir of the Mongoose", 46, "+25 Agility, +2% crit" } },
+    ap = { "Attack power", { 246948, "Distilled Firewater", 45, "+35 attack power" } },
+    spell = { "Spell damage", { 247754, "Minor Arcane Elixir", 1, "+5 spell damage" }, { 250342, "Lesser Arcane Elixir", 25, "+15 spell damage" },
+        { 9155, "Arcane Elixir", 37, "+20 spell damage" }, { 13454, "Greater Arcane Elixir", 47, "+35 spell damage" } },
+    fire = { "Fire damage", { 6373, "Elixir of Fire Power", 18, "+10 fire damage" } },
+    frost = { "Frost damage", { 17708, "Elixir of Frost Power", 28, "+15 frost damage" } },
+    shadow = { "Shadow damage", { 9264, "Elixir of Shadow Power", 40, "+40 shadow damage" } },
+    heal = { "Healing", { 250330, "Minor Cleric's Elixir", 5, "+10 healing" }, { 250331, "Lesser Cleric's Elixir", 25, "+20 healing" },
+        { 250332, "Cleric's Elixir", 45, "+30 healing" }, { 250333, "Greater Cleric's Elixir", 55, "+40 healing" } },
+    int = { "Intellect", { 3383, "Elixir of Wisdom", 10, "+3 Intellect" }, { 250353, "Elixir of Lesser Intellect", 25, "+6 Intellect" },
+        { 9179, "Elixir of Greater Intellect", 37, "+25 Intellect" }, { 250337, "Elixir of the Owl", 55, "+25 Intellect, +2% crit" } },
+    mp5 = { "Mana regen", { 250339, "Minor Mageblood Elixir", 5, "3 mana every 5 s" }, { 250340, "Lesser Mageblood Elixir", 25, "6 mana every 5 s" },
+        { 20007, "Mageblood Elixir", 40, "12 mana every 5 s" }, { 250341, "Greater Mageblood Elixir", 55, "20 mana every 5 s" } },
+    wizoil = { "Weapon oil", weapon = true, { 20744, "Minor Wizard Oil", 5, "+8 spell damage and healing" }, { 20746, "Lesser Wizard Oil", 30, "+16 spell damage and healing" },
+        { 20750, "Wizard Oil", 40, "+24 spell damage and healing" }, { 20749, "Brilliant Wizard Oil", 45, "+36 spell damage and healing, +1% crit" } },
+    manaoil = { "Weapon oil", weapon = true, { 20745, "Minor Mana Oil", 20, "5 mana every 5 s, +10 healing" }, { 20747, "Lesser Mana Oil", 40, "10 mana every 5 s, +20 healing" },
+        { 20748, "Brilliant Mana Oil", 45, "15 mana every 5 s, +30 healing" } },
+    sharp = { "Weapon stone", weapon = true, { 2862, "Rough Sharpening Stone", 1, "+2 weapon damage" }, { 2863, "Coarse Sharpening Stone", 5, "+3 weapon damage" },
+        { 2871, "Heavy Sharpening Stone", 15, "+4 weapon damage" }, { 7964, "Solid Sharpening Stone", 25, "+6 weapon damage" },
+        { 12404, "Dense Sharpening Stone", 35, "+8 weapon damage" } },
+    blunt = { "Weapon stone", weapon = true, { 3239, "Rough Weightstone", 1, "+2 weapon damage" }, { 3240, "Coarse Weightstone", 5, "+3 weapon damage" },
+        { 3241, "Heavy Weightstone", 15, "+4 weapon damage" }, { 7965, "Solid Weightstone", 25, "+6 weapon damage" },
+        { 12643, "Dense Weightstone", 35, "+8 weapon damage" } },
+    health = { "Health", { 2458, "Elixir of Minor Fortitude", 2, "+27 health" }, { 3825, "Elixir of Lesser Fortitude", 25, "+120 health" },
+        { 250334, "Elixir of Fortitude", 45, "+200 health" }, { 250335, "Elixir of Greater Fortitude", 55, "+400 health" } },
+    armor = { "Armor", { 5997, "Elixir of Minor Defense", 1, "+50 armor" }, { 3389, "Elixir of Lesser Defense", 16, "+150 armor" },
+        { 8951, "Elixir of Defense", 29, "+250 armor" }, { 13445, "Elixir of Greater Defense", 43, "+450 armor" },
+        { 250329, "Elixir of the Phalanx", 55, "+500 armor, +400 health" } },
+    regen = { "Health regen", { 3382, "Minor Troll's Blood Elixir", 1, "2 health every 5 s" }, { 3388, "Lesser Troll's Blood Elixir", 15, "6 health every 5 s" },
+        { 3826, "Troll's Blood Elixir", 26, "12 health every 5 s" }, { 20004, "Major Troll's Blood Elixir", 53, "20 health every 5 s" } },
+    -- bandages: by your First Aid, not your level
+    bandage = { "Bandage", potion = true, skill = "First Aid", { 1251, "Linen Bandage", 1, "Bandage" }, { 2581, "Heavy Linen Bandage", 20, "Bandage" },
+        { 3530, "Wool Bandage", 50, "Bandage" }, { 3531, "Heavy Wool Bandage", 75, "Bandage" }, { 6450, "Silk Bandage", 100, "Bandage" },
+        { 6451, "Heavy Silk Bandage", 125, "Bandage" }, { 8544, "Mageweave Bandage", 150, "Bandage" }, { 8545, "Heavy Mageweave Bandage", 175, "Bandage" },
+        { 14529, "Runecloth Bandage", 200, "Bandage" }, { 14530, "Heavy Runecloth Bandage", 225, "Bandage" } },
+    -- food: each of these gives +5% XP from kills too (its tooltip says so)
+    foodstr = { "XP food", food = true, { 2681, "Roasted Boar Meat", 1, "+5% kill XP, +1 Strength" }, { 2687, "Dry Pork Ribs", 5, "+5% kill XP, +3 Strength" },
+        { 5480, "Lean Venison", 15, "+5% kill XP, +5 Strength" }, { 250074, "Bear Brisket", 25, "+5% kill XP, +10 Strength" },
+        { 13932, "Poached Sunscale Salmon", 35, "+5% kill XP, +40 attack power" } },
+    foodagi = { "XP food", food = true, { 2680, "Spiced Wolf Meat", 1, "+5% kill XP, +1 Agility" }, { 4592, "Longjaw Mud Snapper", 5, "+5% kill XP, +10 attack power" },
+        { 12209, "Lean Wolf Steak", 15, "+5% kill XP, +5 Agility" }, { 8364, "Mithril Head Trout", 25, "+5% kill XP, +20 attack power" },
+        { 13932, "Poached Sunscale Salmon", 35, "+5% kill XP, +40 attack power" }, { 250072, "Swiftstrike Steak", 45, "+5% kill XP, +20 Agility" } },
+    foodsta = { "XP food", food = true, { 6888, "Herb Baked Egg", 1, "+5% kill XP, +1 Stamina" }, { 3665, "Curiously Tasty Omelet", 15, "+5% kill XP, +5 Stamina" },
+        { 12215, "Heavy Kodo Stew", 25, "+5% kill XP, +10 Stamina" }, { 12218, "Monster Omelet", 35, "+5% kill XP, +15 Stamina" },
+        { 250068, "Savory Turtle Stew", 45, "+5% kill XP, +20 Stamina" } },
+    foodint = { "XP food", food = true, { 6888, "Herb Baked Egg", 1, "+5% kill XP, +1 Stamina" }, { 1082, "Redridge Goulash", 5, "+5% kill XP, +3 Intellect" },
+        { 12210, "Roast Raptor", 15, "+5% kill XP, +5 Intellect" }, { 12216, "Spiced Chili Crab", 25, "+5% kill XP, +10 Intellect" },
+        { 18254, "Runn Tum Tuber Surprise", 35, "+5% kill XP, +15 Intellect" }, { 249870, "Sage's Tea", 45, "+5% kill XP, +44 healing" } },
+    foodspell = { "XP food", food = true, { 6888, "Herb Baked Egg", 1, "+5% kill XP, +1 Stamina" }, { 1082, "Redridge Goulash", 5, "+5% kill XP, +3 Intellect" },
+        { 21072, "Smoked Sagefish", 10, "+5% kill XP, +4 spell damage" }, { 12210, "Roast Raptor", 15, "+5% kill XP, +5 Intellect" },
+        { 274971, "Briny Seafood Stew", 25, "+5% kill XP, +14 spell damage" }, { 13931, "Nightfin Soup", 35, "+5% kill XP, +22 spell damage" },
+        { 13933, "Lobster Stew", 45, "+5% kill XP, +28 spell damage" } },
+    hpot = { "Healing potion", potion = true, { 118, "Minor Healing Potion", 1, "88 to 113 health" }, { 858, "Lesser Healing Potion", 3, "175 to 225 health" },
+        { 929, "Healing Potion", 12, "350 to 450 health" }, { 1710, "Greater Healing Potion", 21, "569 to 731 health" },
+        { 3928, "Superior Healing Potion", 35, "875 to 1125 health" }, { 13446, "Major Healing Potion", 45, "1313 to 2188 health" } },
+    mpot = { "Mana potion", potion = true, { 2455, "Minor Mana Potion", 5, "140 to 180 mana" }, { 3385, "Lesser Mana Potion", 14, "280 to 360 mana" },
+        { 3827, "Mana Potion", 22, "455 to 585 mana" }, { 6149, "Greater Mana Potion", 31, "700 to 900 mana" },
+        { 13443, "Superior Mana Potion", 41, "900 to 1500 mana" }, { 13444, "Major Mana Potion", 49, "1350 to 2250 mana" } },
+    -- scrolls: the guides don't agree on whether one counts beside an elixir for the same thing – said in its tooltip
+    sagi = { "Scroll", scroll = true, { 3012, "Scroll of Agility", 10, "+5 Agility" }, { 1477, "Scroll of Agility II", 25, "+9 Agility" },
+        { 4425, "Scroll of Agility III", 40, "+13 Agility" }, { 10309, "Scroll of Agility IV", 55, "+17 Agility" } },
+    sstr = { "Scroll", scroll = true, { 954, "Scroll of Strength", 10, "+5 Strength" }, { 2289, "Scroll of Strength II", 25, "+9 Strength" },
+        { 4426, "Scroll of Strength III", 40, "+13 Strength" }, { 10310, "Scroll of Strength IV", 55, "+17 Strength" } },
+    sint = { "Scroll", scroll = true, { 955, "Scroll of Intellect", 5, "+4 Intellect" }, { 2290, "Scroll of Intellect II", 20, "+8 Intellect" },
+        { 4419, "Scroll of Intellect III", 35, "+12 Intellect" }, { 10308, "Scroll of Intellect IV", 50, "+16 Intellect" } },
+    sarm = { "Scroll", scroll = true, { 3013, "Scroll of Protection", 1, "+60 armor" }, { 1478, "Scroll of Protection II", 15, "+120 armor" },
+        { 4421, "Scroll of Protection III", 30, "+180 armor" }, { 10305, "Scroll of Protection IV", 45, "+240 armor" } },
+    ssta = { "Scroll", scroll = true, { 1180, "Scroll of Stamina", 5, "+4 Stamina" }, { 1711, "Scroll of Stamina II", 20, "+8 Stamina" },
+        { 4422, "Scroll of Stamina III", 35, "+12 Stamina" }, { 10307, "Scroll of Stamina IV", 50, "+16 Stamina" } },
+}
+
+-- ---------------------------------------------------------------- your class, and how you play it
+-- { key, label, attack = its kinds, food }. The first is used until you pick another (in the window).
+-- "stone": a sharpening stone or a weightstone, by the weapon in your main hand.
+U.STYLES = {
+    WARRIOR = { { "dps", "Damage", { "str", "agi", "ap", "stone", "sstr" }, "foodstr" }, { "tank", "Tank", { "str", "stone", "sstr" }, "foodsta" } },
+    PALADIN = { { "dps", "Damage", { "str", "agi", "ap", "stone", "sstr" }, "foodstr" }, { "heal", "Healer", { "heal", "int", "mp5", "manaoil", "sint" }, "foodint" },
+        { "tank", "Tank", { "str", "spell", "wizoil", "sstr" }, "foodsta" } },
+    HUNTER = { { "dps", "Damage", { "agi", "mp5", "sagi" }, "foodagi" } },
+    ROGUE = { { "dps", "Damage", { "agi", "str", "ap", "stone", "sagi" }, "foodagi" } },
+    PRIEST = { { "dps", "Damage", { "spell", "shadow", "int", "mp5", "wizoil", "sint" }, "foodspell" }, { "heal", "Healer", { "heal", "int", "mp5", "manaoil", "sint" }, "foodint" } },
+    SHAMAN = { { "dps", "Melee", { "str", "agi", "ap", "mp5", "sstr" }, "foodstr" }, { "caster", "Caster", { "spell", "int", "mp5", "wizoil", "sint" }, "foodspell" },
+        { "heal", "Healer", { "heal", "int", "mp5", "manaoil", "sint" }, "foodint" } },
+    MAGE = { { "frost", "Frost", { "spell", "frost", "int", "mp5", "wizoil", "sint" }, "foodspell" }, { "fire", "Fire", { "spell", "fire", "int", "mp5", "wizoil", "sint" }, "foodspell" },
+        { "arcane", "Arcane", { "spell", "int", "mp5", "wizoil", "sint" }, "foodspell" } },
+    WARLOCK = { { "dps", "Damage", { "spell", "shadow", "fire", "int", "wizoil", "sint" }, "foodspell" } },
+    DRUID = { { "cat", "Cat", { "agi", "str", "ap", "sagi" }, "foodagi" }, { "bear", "Bear", { "agi", "str", "sagi" }, "foodsta" },
+        { "caster", "Caster", { "spell", "int", "mp5", "wizoil", "sint" }, "foodspell" }, { "heal", "Healer", { "heal", "int", "mp5", "manaoil", "sint" }, "foodint" } },
+}
+U.DEFENCE = { "health", "armor", "regen", "sarm", "ssta" }
+local NO_MANA = { WARRIOR = true, ROGUE = true }
+
+function U.Style()
+    local list = U.STYLES[Class()]
+    if not list then return nil end
+    local t = type(db().consStyle) == "table" and db().consStyle[Class()]
+    for _, s in ipairs(list) do if s[1] == t then return s end end
+    return list[1]
+end
+function U.SetStyle(key)
+    if type(db().consStyle) ~= "table" then db().consStyle = {} end
+    db().consStyle[Class()] = key
+    if ns.LevelDirty then ns.LevelDirty() end
+    U.Paint()
+end
+
+-- the main hand: a mace or a staff takes a weightstone, the rest a sharpening stone
+local function StoneKind()
+    local id = Call(GetInventoryItemID, "player", 16)
+    if not id then return "sharp" end
+    local ok, _, _, _, _, _, cls, sub = pcall((C_Item and C_Item.GetItemInfoInstant) or GetItemInfoInstant, id)
+    cls, sub = ok and tonumber(Plain(cls)), ok and tonumber(Plain(sub))
+    if cls == 2 and (sub == 4 or sub == 5 or sub == 10) then return "blunt" end
+    return "sharp"
+end
+
+-- ---------------------------------------------------------------- the items
+-- its name and level as the game says them (asked for when not loaded yet: ours meanwhile)
+local asked = {}
+local function NameLevel(e)
+    local n, _, _, _, lvl = Call((C_Item and C_Item.GetItemInfo) or GetItemInfo, e[1])
+    if type(n) ~= "string" or n == "" then
+        if GetTime() - (asked[e[1]] or -100) > 30 then
+            asked[e[1]] = GetTime()
+            Call(C_Item and C_Item.RequestLoadItemDataByID, e[1])
+        end
+        return e[2], e[3]
+    end
+    lvl = tonumber(lvl)
+    return n, (lvl and lvl > 0) and lvl or e[3]
+end
+local function Count(id) return tonumber((Call((C_Item and C_Item.GetItemCount) or GetItemCount, id))) or 0 end
+local function One(e, skill)
+    local name, lvl = NameLevel(e)
+    if skill then lvl = e[3] end
+    return { id = e[1], name = name, level = lvl, gives = e[4], count = Count(e[1]) }
+end
+-- your skill in a profession; nil: you don't have it
+local function Skill(want)
+    if not (GetProfessions and GetProfessionInfo) then return nil end
+    local idx = { GetProfessions() }
+    for i = 1, 7 do   -- (nil where you have none)
+        if idx[i] then
+            local name, _, n = Call(GetProfessionInfo, idx[i])
+            if name == want then return tonumber(n) end
+        end
+    end
+end
+-- one kind for you now: { kind, label, now = the best you can use, have = the best you can use that you carry, next = the one after }
+function U.Line(kind)
+    if kind == "stone" then kind = StoneKind() end
+    local k = U.KINDS[kind]
+    if not k then return nil end
+    local you = Level()
+    if k.skill then
+        you = Skill(k.skill)
+        if not you then return nil end
+    end
+    local line = { skill = k.skill, kind = kind, label = k[1], you = you, weapon = k.weapon, food = k.food, potion = k.potion, scroll = k.scroll }
+    for i = 2, #k do
+        local it = One(k[i], k.skill)
+        if it.level <= you then
+            line.now = it
+            if it.count > 0 then line.have = it end
+        elseif not line.next then line.next = it end
+    end
+    return line
+end
+-- all of yours: { { head, lines } … }
+function U.Groups()
+    local s = U.Style()
+    if not s then return {} end
+    local function Lines(list)
+        local out = {}
+        for _, kind in ipairs(list) do
+            local l = U.Line(kind)
+            if l and (l.now or l.next) then out[#out + 1] = l end
+        end
+        return out
+    end
+    local eat = { s[4], "hpot" }
+    if not NO_MANA[Class()] then eat[#eat + 1] = "mpot" end
+    eat[#eat + 1] = "bandage"
+    return { { "ATTACK", Lines(s[3]) }, { "DEFENCE", Lines(U.DEFENCE) }, { "FOOD AND HEALING", Lines(eat) } }
+end
+
+-- ---------------------------------------------------------------- what you have on
+-- your buffs, by spell ID and name; kept from the last sure look (hidden in a fight)
+local on = { ids = {}, names = {} }
+local function ReadOn()
+    if ns.AurasUnsure and ns.AurasUnsure() then return end
+    if not (C_UnitAuras and C_UnitAuras.GetAuraDataByIndex) then return end
+    local ids, names = {}, {}
+    for i = 1, 60 do
+        local ok, a = pcall(C_UnitAuras.GetAuraDataByIndex, "player", i, "HELPFUL")
+        if not ok or type(a) ~= "table" then break end
+        local id, name = Plain(a.spellId), Plain(a.name)
+        if id then ids[id] = true end
+        if type(name) == "string" then names[name] = true end
+    end
+    on.ids, on.names = ids, names
+end
+local function IsOn(line)
+    if line.weapon then return Call(GetWeaponEnchantInfo) == true end
+    if line.food then return ns.levelBonus ~= nil and (ns.levelBonus.food or 0) > 0 end   -- (Well Fed, as the XP boosts see it)
+    local k = U.KINDS[line.kind]
+    for i = 2, #k do
+        local name, id = Call((C_Item and C_Item.GetItemSpell) or GetItemSpell, k[i][1])
+        -- (by its name only when its spell isn't known: a scroll's buff and an elixir's can share one)
+        if id then
+            if on.ids[id] then return true end
+        elseif (type(name) == "string" and on.names[name]) or on.names[k[i][2]] then return true end
+    end
+    return false
+end
+
+-- ---------------------------------------------------------------- the icon on the XP boosts
+local function Names(list)
+    local t = {}
+    for i = 1, math.min(3, #list) do t[i] = list[i] end
+    return table.concat(t, ", ") .. (#list > 3 and (" and " .. #list - 3 .. " more") or "")
+end
+-- food, potions and bandages aren't on it: XP food has its icon, the others are for when you need them. Nor scrolls you
+-- don't carry (it may be an elixir's double)
+function U.StripRow()
+    ReadOn()
+    local options, missing, buy, soon, active, marks = {}, {}, {}, {}, 0, {}
+    local pick = type(db().levelPick) == "table" and db().levelPick.cons
+    local use
+    for g, group in ipairs(U.Groups()) do
+        if g > 2 then break end
+        for _, l in ipairs(group[2]) do
+            local isOn = IsOn(l)
+            if isOn then active = active + 1 end
+            local h = l.have
+            if h then
+                local o = { id = h.id, name = h.name, count = h.count }
+                if l.weapon then o.macro = "/use item:" .. h.id .. "\n/use 16" end   -- (on your main hand)
+                options[#options + 1] = o
+                if isOn then marks[h.id] = true
+                else
+                    missing[#missing + 1] = h.name
+                    if not use or pick == h.id then use = o end
+                end
+            elseif l.now and not isOn and not l.scroll then buy[#buy + 1] = l.now.name end
+            if l.next and l.next.level - Level() <= 3 and l.next.count == 0 and not l.scroll then
+                soon[#soon + 1] = l.next.name .. " (" .. l.next.level .. ")"
+            end
+        end
+    end
+    local t = {}
+    if #missing > 0 then t[#t + 1] = "You carry, but don't have on: " .. Names(missing) .. "." end
+    if #buy > 0 then t[#t + 1] = "To buy for your level: " .. Names(buy) .. "." end
+    if #soon > 0 then t[#t + 1] = "To buy for your next levels: " .. Names(soon) .. "." end
+    if #t == 0 then t[1] = "You have on all you can use." end
+    if not use then t[#t + 1] = "Click: the whole list." end
+    return { state = #missing > 0 and "wait" or (active > 0 and "ok" or "info"), name = "Elixirs and oils", slot = "cons",
+        icon = ns.ItemIcon((use and use.id) or (options[1] and options[1].id) or 3391) or "Interface\\Icons\\INV_Potion_61",
+        text = table.concat(t, "\n"), tip = "Type /wx buy for the whole list.", count = #missing > 0 and tostring(#missing) or nil,
+        use = use, options = options, picks = marks }
+end
+
+-- ---------------------------------------------------------------- the window
+local W, PAD, ROW, COL = 640, 16, 32, 300
+local win
+local function Text(parent, font, justify)
+    local fs = parent:CreateFontString(nil, "OVERLAY")
+    fs:SetFontObject(ns.FontObj(font))
+    fs.wxFont = true
+    fs:SetJustifyH(justify or "LEFT")
+    fs:SetWordWrap(false)
+    return fs
+end
+local function Cell(f)
+    local c = CreateFrame("Frame", nil, f)
+    c:SetSize(COL, ROW - 2)
+    c.icon = c:CreateTexture(nil, "ARTWORK")
+    c.icon:SetSize(24, 24)
+    c.icon:SetPoint("LEFT", c, "LEFT", 0, 0)
+    c.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    c.right = Text(c, "GameFontHighlightSmall", "RIGHT")
+    c.right:SetPoint("TOPRIGHT", c, "TOPRIGHT", -8, -2)
+    c.right:SetWidth(84)
+    c.name = Text(c, "GameFontHighlight")
+    c.name:SetPoint("TOPLEFT", c.icon, "TOPRIGHT", 8, 1)
+    c.name:SetPoint("RIGHT", c.right, "LEFT", -4, 0)
+    c.gives = Text(c, "GameFontDisableSmall")
+    c.gives:SetPoint("BOTTOMLEFT", c.icon, "BOTTOMRIGHT", 8, -1)
+    c.gives:SetWidth(COL - 40)
+    c:EnableMouse(true)
+    c:SetScript("OnEnter", function(self)
+        if not self.it then return end
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        if not (GameTooltip.SetItemByID and pcall(GameTooltip.SetItemByID, GameTooltip, self.it.id)) then GameTooltip:SetText(self.it.name) end
+        if self.line.scroll then
+            GameTooltip:AddLine("The guides don't agree on whether a scroll counts beside an elixir for the same thing.", 0.7, 0.7, 0.7, true)
+        elseif self.line.weapon then
+            GameTooltip:AddLine("Goes on your weapon, in place of a poison or another oil or stone.", 0.7, 0.7, 0.7, true)
+        end
+        GameTooltip:Show()
+    end)
+    c:SetScript("OnLeave", GameTooltip_Hide)
+    return c
+end
+local function Fill(c, line, it, right)
+    c.line, c.it = line, it
+    c.icon:SetTexture(it and (ns.ItemIcon(it.id) or "Interface\\Icons\\INV_Misc_QuestionMark") or nil)
+    c.name:SetText(it and it.name or "|cff808080Nothing yet|r")
+    c.gives:SetText(it and it.gives or line.label)
+    c.right:SetText(right or "")
+    c:Show()
+end
+local function Build()
+    local f = CreateFrame("Frame", "WatchXConsumables", UIParent)
+    win = f
+    f:Hide()
+    f:SetSize(W, 400)
+    f:SetFrameStrata("HIGH")
+    f:SetToplevel(true)
+    f:SetClampedToScreen(true)
+    f:SetMovable(true)
+    f:EnableMouse(true)
+    f:RegisterForDrag("LeftButton")
+    f:SetScript("OnDragStart", function(self) self:StartMoving() end)
+    f:SetScript("OnDragStop", function(self) self:StopMovingOrSizing(); K.SavePoint(self, "consPoint") end)
+    K.LoadPoint(f, "consPoint", { "CENTER", "CENTER", 0, 40 })
+    K.Window(f, "What to use and buy")
+    tinsert(UISpecialFrames, "WatchXConsumables")   -- (Esc shuts it)
+    K.CloseX(f)
+    f.sub = Text(f, "GameFontDisableSmall")
+    f.sub:SetPoint("TOPLEFT", f, "TOPLEFT", PAD, -40)
+    f.style = K.Button(f, "", 130, 22)
+    f.style:SetPoint("TOPRIGHT", f, "TOPRIGHT", -44, -34)
+    ns.PickButton(f.style, "How you play", function() return U.STYLES[Class()] or { { "", "?" } } end,
+        function() local s = U.Style() return s and s[1] or "" end, U.SetStyle)
+    f.nowHead, f.nextHead = Text(f, "GameFontNormal"), Text(f, "GameFontNormal")
+    f.nowHead:SetPoint("TOPLEFT", f, "TOPLEFT", PAD, -64)
+    f.nextHead:SetPoint("TOPLEFT", f, "TOPLEFT", PAD + COL + 8, -64)
+    f.nowHead:SetText("Use now")
+    f.nextHead:SetText("Buy next")
+    f.note = Text(f, "GameFontDisableSmall")
+    f.note:SetText("Of one kind only the strongest counts. Different kinds go together.")
+    f.heads, f.now, f.next = {}, {}, {}
+end
+function U.Paint()
+    local f = win
+    if not (f and f:IsShown()) then return end
+    ReadOn()
+    local you, y, n = Level(), -84, 0
+    f.sub:SetText("Level " .. you .. ". Green is on you now, orange is what you're out of.")
+    for g, group in ipairs(U.Groups()) do
+        local h = f.heads[g] or Text(f, "GameFontDisableSmall")
+        f.heads[g] = h
+        h:ClearAllPoints(); h:SetPoint("TOPLEFT", f, "TOPLEFT", PAD, y - 4)
+        h:SetText(group[1])
+        y = y - 20
+        for _, l in ipairs(group[2]) do
+            n = n + 1
+            local a, b = f.now[n] or Cell(f), f.next[n] or Cell(f)
+            f.now[n], f.next[n] = a, b
+            a:ClearAllPoints(); a:SetPoint("TOPLEFT", f, "TOPLEFT", PAD, y)
+            b:ClearAllPoints(); b:SetPoint("TOPLEFT", f, "TOPLEFT", PAD + COL + 8, y)
+            local have = l.now and l.now.count or 0
+            local isOn = not l.potion and l.now and IsOn(l)
+            Fill(a, l, l.now, l.now and (isOn and "|cff40ff40on you|r" or have > 0 and ("you have " .. have) or "|cffff9933buy|r"))
+            if l.next then
+                local far = l.next.level - l.you
+                Fill(b, l, l.next, l.next.count > 0 and ("|cff40ff40you have " .. l.next.count .. "|r")
+                    or ((far <= 3 and "|cffffd100" or "|cff999999") .. (l.skill or "level") .. " " .. l.next.level .. "|r"))
+            else b.it = nil; b:Hide() end
+            y = y - ROW
+        end
+    end
+    for i = n + 1, #f.now do f.now[i]:Hide(); f.next[i]:Hide() end
+    f.note:ClearAllPoints(); f.note:SetPoint("TOPLEFT", f, "TOPLEFT", PAD, y - 8)
+    f:SetHeight(-y + 32)
+end
+function U.Open()
+    if not win then Build() end
+    win:SetShown(not win:IsShown())
+    U.Paint()
+end
+
+-- a name or level loaded, your bags, a new level: the open window again (once a moment, they come by the dozen)
+local ev, queued = CreateFrame("Frame"), nil
+for _, e in ipairs({ "GET_ITEM_INFO_RECEIVED", "BAG_UPDATE_DELAYED", "PLAYER_LEVEL_UP", "PLAYER_EQUIPMENT_CHANGED" }) do pcall(ev.RegisterEvent, ev, e) end
+if ev.RegisterUnitEvent then pcall(ev.RegisterUnitEvent, ev, "UNIT_AURA", "player") end
+ev:SetScript("OnEvent", function()
+    if queued or not (win and win:IsShown()) then return end
+    queued = true
+    C_Timer.After(0.5, function() queued = nil; ns.Safe("consumables", U.Paint) end)
+end)

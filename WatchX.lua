@@ -179,6 +179,7 @@ local defaults = {
     levelHelper = true,   -- the XP boosts list (until max level)
     levelMissing = false, -- ... only what's missing
     levelFlash = true,    -- ... the missing lines pulse
+    levelCons = true,     -- ... with an icon for the elixirs and oils you can use (Consumables.lua)
     levelWarn = true,     -- ... a warning when a boost runs out
     levelHideCombat = true,
     levelHideInstance = false,
@@ -4170,6 +4171,10 @@ ComputeLevelStatus = function()
         sitExpires = sitOn and cf.welcome.expires or nil,
     } or nil
     CheckBoosts(seen)
+    if db.levelCons ~= false and ns.Consumables then   -- the elixirs and oils you can use now, and what to buy
+        local ok, r = pcall(ns.Consumables.StripRow)
+        if ok then rows[#rows + 1] = r else ns.Safe("consumables", error, r) end
+    end
     return rows
 end
 
@@ -7477,6 +7482,8 @@ local function OnSlash(input)
         if ns.BlizzXPWhy then ns.BlizzXPWhy() end
     elseif cmd == "cast" or cmd == "castbar" then
         if ns.CastDemo then ns.CastDemo() end
+    elseif cmd == "buy" or cmd == "consumables" then   -- what to use and buy for your level (Consumables.lua)
+        if ns.Consumables then ns.Safe("consumables", ns.Consumables.Open) end
     elseif cmd == "death" or cmd == "deaths" then
         local d = ns.lastDeath
         if not d then Print("No death this session.")
