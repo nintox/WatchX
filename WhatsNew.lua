@@ -9,6 +9,11 @@ local CloseX, FlatButton, IC_PATH, TH, Window = K.CloseX, K.Button, K.IC_PATH, K
 local db = function() return ns.db end
 
 local NEWS = {   -- newest first
+    { v = "2.52.41", items = {
+        { "Swap gear in the character window", "Point at a slot in your character window to see what you carry in your bags for it, and click one to wear it. It needs Gear & trinkets on, and has its own switch there: In the character window.",
+          "Interface\\Icons\\INV_Pants_04", function() ns.OpenWindow("gear") end },
+        { "Fixes", "In Alterac Valley the enemy grid now sits under the Enemies title bar, not on top of the list. In battlegrounds, the whispers you send now show in the chat window. Answers still come only in the game's chat there." },
+    } },
     { v = "2.52.40", items = {
         { "Time left in the queue", "While you're in a battleground queue, a box on screen says about how long is left. It's worked out from how long your own queues took, and those of guildmates with this version, so it gets better with each one. The game's average fills in until then. "
             .. "Drag the box where you want it, right-click puts it back, and shift-click tells your party. When the queue pops, the invite timer says how long it took and what was expected. Switch it off in Settings > Battlegrounds.",
