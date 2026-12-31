@@ -82,5 +82,6 @@ Journal.lua
 FarmBar.lua
 Legacy.lua
 Perf.lua
+Death.lua
 Whispers.lua
 AutoAccept.lua

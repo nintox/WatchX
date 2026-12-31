@@ -1750,7 +1750,8 @@ local function SecretV(v)
     local ok, s = pcall(issecretvalue, v)
     return ok and s or false
 end
--- { list = { { name, amount } } (players, biggest first), total = all you took, mobs too } – or nil, why
+-- { list = { { name, amount } } (players, biggest first), total = all you took, mobs too, spells = each spell and
+-- whose, biggest first (Death.lua shows them) } – or nil, why
 function ns.DamageTakenNow()
     local DM = C_DamageMeter
     if type(DM) ~= "table" or type(DM.GetCombatSessionSourceFromType) ~= "function" then return nil, "no meter" end
@@ -1768,6 +1769,22 @@ function ns.DamageTakenNow()
         local n = #spells
         if SecretV(n) or n == 0 then return nil, "wait" end
         local by, total = {}, 0
+        local each, spellOf = {}, {}
+        local function Spell(sp, name, amount, u)
+            if type(amount) ~= "number" or amount <= 0 then return end
+            local id = Plain(sp.spellID)
+            name = Plain(name)
+            name = type(name) == "string" and name ~= "" and (name:match("^[^%-]+") or name) or nil
+            local k = tostring(id) .. "\1" .. tostring(name)
+            local e = spellOf[k]
+            if not e then
+                local cl = u and Plain(u.isMob) == false and Plain(u.unitClassFilename) or nil
+                e = { id = id, who = name, amount = 0, class = type(cl) == "string" and cl ~= "" and cl or nil }
+                spellOf[k] = e
+                each[#each + 1] = e
+            end
+            e.amount = e.amount + amount
+        end
         local function Known(name)
             local key = ns.KeyFromName(name)
             return key and (db.enemies[key] or ns.nearby[key]) and true or false
@@ -1792,10 +1809,15 @@ function ns.DamageTakenNow()
                 if type(d) == "table" and not SecretV(d) then
                     local list = d.unitName == nil and #d > 0 and d or { d }   -- (one, or one each)
                     for _, u in ipairs(list) do
-                        if type(u) == "table" then Add(u.unitName, Plain(u.amount) or (#list == 1 and amt or nil), u) end
+                        if type(u) == "table" then
+                            local a = Plain(u.amount) or (#list == 1 and amt or nil)
+                            Add(u.unitName, a, u)
+                            Spell(sp, u.unitName, a, u)
+                        end
                     end
                 else
                     Add(sp.creatureName, amt)
+                    Spell(sp, sp.creatureName, amt)
                 end
             end
         end
@@ -1805,7 +1827,8 @@ function ns.DamageTakenNow()
         local list = {}
         for name, a in pairs(by) do list[#list + 1] = { name = name, amount = a } end
         table.sort(list, function(a, b) if a.amount ~= b.amount then return a.amount > b.amount end return a.name < b.name end)
-        return { list = list, total = total }
+        table.sort(each, function(a, b) if a.amount ~= b.amount then return a.amount > b.amount end return tostring(a.id) < tostring(b.id) end)
+        return { list = list, total = total, spells = each }
     end)
     if not ok then return nil, "unreadable" end
     return res, why
@@ -1843,7 +1866,7 @@ local function MeterRead(d, tries)
     end
     d.done, d.why = true, dmg and "ok" or why
     if dmg then
-        d.pct, d.total = {}, dmg.total
+        d.pct, d.total, d.spells = {}, dmg.total, dmg.spells
         local order = {}
         for _, x in ipairs(dmg.list) do
             local key = ns.KeyFromName(x.name)
@@ -1862,8 +1885,10 @@ local function MeterRead(d, tries)
         for _, k in ipairs(d.with) do if not seen[k] then seen[k] = true; with[#with + 1] = k end end
         d.with = with
     end
+    local link = ns.DeathRecap and ns.DeathRecap.Link(d)   -- (click it: the last hits and each spell, Death.lua)
+    if link and not (d.best and dmg) then Print("You died. " .. link) end
     if d.best then
-        if dmg then Print("|cffaaaaaaDamage you took:|r " .. ns.DeathWords(d) .. ".") end
+        if dmg then Print("|cffaaaaaaDamage you took:|r " .. ns.DeathWords(d) .. "." .. (link and (" " .. link) or "")) end
         if ns.KOSGankDone then ns.Safe("standings", ns.KOSGankDone, d) end
     end
 end
@@ -1877,6 +1902,7 @@ function ns.OnPlayerDead()
     if on[1] and now - on[1].at <= 10 then d.best = on[1].key end
     for _, o in ipairs(on) do if o.key ~= d.best then d.with[#d.with + 1] = o.key end end
     ns.lastDeath = d
+    if ns.DeathRecap then ns.Safe("death", ns.DeathRecap.Start, d) end
     if d.best then Killed(d.best, d) end
     MeterRead(d, DEATH_TRIES)
 end
@@ -7462,6 +7488,7 @@ local function OnSlash(input)
                 unreadable = "The damage meter couldn't be read." })[d.why or ""]
             if why then Print("|cffaaaaaa" .. why .. "|r") end
         end
+        if d and ns.DeathRecap and ns.DeathRecap.Link(d) then Print(ns.DeathRecap.Link(d)) end
     elseif cmd == "kos" and (rest == "" or rest == "send" or rest == "why") then
         if rest == "send" and ns.KOSSendNow then ns.Safe("kos", ns.KOSSendNow)
         elseif ns.KOSWhy then ns.Safe("kos", ns.KOSWhy) end
