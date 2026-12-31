@@ -23,9 +23,11 @@ local function Class() local _, c = UnitClass("player") return Plain(c) or "" en
 -- ---------------------------------------------------------------- the kinds
 -- each: its items { item ID, name, from level, what it gives }, the weakest first
 U.KINDS = {
-    str = { "Strength", { 2454, "Elixir of Minor Strength", 1, "+4 Strength" }, { 3391, "Elixir of Ogre Strength", 20, "+8 Strength" },
+    str = { "Strength", { 954, "Scroll of Strength", 10, "+5 Strength" }, { 2289, "Scroll of Strength II", 25, "+9 Strength" }, { 4426, "Scroll of Strength III", 40, "+13 Strength" }, { 10310, "Scroll of Strength IV", 55, "+17 Strength" },
+        { 2454, "Elixir of Minor Strength", 1, "+4 Strength" }, { 3391, "Elixir of Ogre Strength", 20, "+8 Strength" },
         { 9206, "Elixir of Greater Strength", 48, "+25 Strength" }, { 250351, "Elixir of the Grizzly", 55, "+25 Strength, +2% crit" } },
-    agi = { "Agility", { 2457, "Elixir of Minor Agility", 2, "+4 Agility" }, { 3390, "Elixir of Lesser Agility", 18, "+8 Agility" },
+    agi = { "Agility", { 3012, "Scroll of Agility", 10, "+5 Agility" }, { 1477, "Scroll of Agility II", 25, "+9 Agility" }, { 4425, "Scroll of Agility III", 40, "+13 Agility" }, { 10309, "Scroll of Agility IV", 55, "+17 Agility" },
+        { 2457, "Elixir of Minor Agility", 2, "+4 Agility" }, { 3390, "Elixir of Lesser Agility", 18, "+8 Agility" },
         { 8949, "Elixir of Agility", 27, "+15 Agility" }, { 9187, "Elixir of Greater Agility", 38, "+25 Agility" },
         { 13452, "Elixir of the Mongoose", 46, "+25 Agility, +2% crit" } },
     ap = { "Attack power", { 246948, "Distilled Firewater", 45, "+35 attack power" } },
@@ -36,13 +38,14 @@ U.KINDS = {
     shadow = { "Shadow damage", { 9264, "Elixir of Shadow Power", 40, "+40 shadow damage" } },
     heal = { "Healing", { 250330, "Minor Cleric's Elixir", 5, "+10 healing" }, { 250331, "Lesser Cleric's Elixir", 25, "+20 healing" },
         { 250332, "Cleric's Elixir", 45, "+30 healing" }, { 250333, "Greater Cleric's Elixir", 55, "+40 healing" } },
-    int = { "Intellect", { 3383, "Elixir of Wisdom", 10, "+3 Intellect" }, { 250353, "Elixir of Lesser Intellect", 25, "+6 Intellect" },
+    int = { "Intellect", { 955, "Scroll of Intellect", 5, "+4 Intellect" }, { 2290, "Scroll of Intellect II", 20, "+8 Intellect" }, { 4419, "Scroll of Intellect III", 35, "+12 Intellect" }, { 10308, "Scroll of Intellect IV", 50, "+16 Intellect" },
+        { 3383, "Elixir of Wisdom", 10, "+3 Intellect" }, { 250353, "Elixir of Lesser Intellect", 25, "+6 Intellect" },
         { 9179, "Elixir of Greater Intellect", 37, "+25 Intellect" }, { 250337, "Elixir of the Owl", 55, "+25 Intellect, +2% crit" } },
     mp5 = { "Mana regen", { 250339, "Minor Mageblood Elixir", 5, "3 mana every 5 s" }, { 250340, "Lesser Mageblood Elixir", 25, "6 mana every 5 s" },
         { 20007, "Mageblood Elixir", 40, "12 mana every 5 s" }, { 250341, "Greater Mageblood Elixir", 55, "20 mana every 5 s" } },
-    wizoil = { "Weapon oil", weapon = true, { 20744, "Minor Wizard Oil", 5, "+8 spell damage and healing" }, { 20746, "Lesser Wizard Oil", 30, "+16 spell damage and healing" },
+    wizoil = { "Wizard oil", weapon = true, { 20744, "Minor Wizard Oil", 5, "+8 spell damage and healing" }, { 20746, "Lesser Wizard Oil", 30, "+16 spell damage and healing" },
         { 20750, "Wizard Oil", 40, "+24 spell damage and healing" }, { 20749, "Brilliant Wizard Oil", 45, "+36 spell damage and healing, +1% crit" } },
-    manaoil = { "Weapon oil", weapon = true, { 20745, "Minor Mana Oil", 20, "5 mana every 5 s, +10 healing" }, { 20747, "Lesser Mana Oil", 40, "10 mana every 5 s, +20 healing" },
+    manaoil = { "Mana oil", weapon = true, { 20745, "Minor Mana Oil", 20, "5 mana every 5 s, +10 healing" }, { 20747, "Lesser Mana Oil", 40, "10 mana every 5 s, +20 healing" },
         { 20748, "Brilliant Mana Oil", 45, "15 mana every 5 s, +30 healing" } },
     sharp = { "Weapon stone", weapon = true, { 2862, "Rough Sharpening Stone", 1, "+2 weapon damage" }, { 2863, "Coarse Sharpening Stone", 5, "+3 weapon damage" },
         { 2871, "Heavy Sharpening Stone", 15, "+4 weapon damage" }, { 7964, "Solid Sharpening Stone", 25, "+6 weapon damage" },
@@ -52,7 +55,8 @@ U.KINDS = {
         { 12643, "Dense Weightstone", 35, "+8 weapon damage" } },
     health = { "Health", { 2458, "Elixir of Minor Fortitude", 2, "+27 health" }, { 3825, "Elixir of Lesser Fortitude", 25, "+120 health" },
         { 250334, "Elixir of Fortitude", 45, "+200 health" }, { 250335, "Elixir of Greater Fortitude", 55, "+400 health" } },
-    armor = { "Armor", { 5997, "Elixir of Minor Defense", 1, "+50 armor" }, { 3389, "Elixir of Lesser Defense", 16, "+150 armor" },
+    armor = { "Armor", { 3013, "Scroll of Protection", 1, "+60 armor" }, { 1478, "Scroll of Protection II", 15, "+120 armor" }, { 4421, "Scroll of Protection III", 30, "+180 armor" }, { 10305, "Scroll of Protection IV", 45, "+240 armor" },
+        { 5997, "Elixir of Minor Defense", 1, "+50 armor" }, { 3389, "Elixir of Lesser Defense", 16, "+150 armor" },
         { 8951, "Elixir of Defense", 29, "+250 armor" }, { 13445, "Elixir of Greater Defense", 43, "+450 armor" },
         { 250329, "Elixir of the Phalanx", 55, "+500 armor, +400 health" } },
     regen = { "Health regen", { 3382, "Minor Troll's Blood Elixir", 1, "2 health every 5 s" }, { 3388, "Lesser Troll's Blood Elixir", 15, "6 health every 5 s" },
@@ -85,38 +89,55 @@ U.KINDS = {
     mpot = { "Mana potion", potion = true, { 2455, "Minor Mana Potion", 5, "140 to 180 mana" }, { 3385, "Lesser Mana Potion", 14, "280 to 360 mana" },
         { 3827, "Mana Potion", 22, "455 to 585 mana" }, { 6149, "Greater Mana Potion", 31, "700 to 900 mana" },
         { 13443, "Superior Mana Potion", 41, "900 to 1500 mana" }, { 13444, "Major Mana Potion", 49, "1350 to 2250 mana" } },
-    -- scrolls: the guides don't agree on whether one counts beside an elixir for the same thing – said in its tooltip
-    sagi = { "Scroll", scroll = true, { 3012, "Scroll of Agility", 10, "+5 Agility" }, { 1477, "Scroll of Agility II", 25, "+9 Agility" },
-        { 4425, "Scroll of Agility III", 40, "+13 Agility" }, { 10309, "Scroll of Agility IV", 55, "+17 Agility" } },
-    sstr = { "Scroll", scroll = true, { 954, "Scroll of Strength", 10, "+5 Strength" }, { 2289, "Scroll of Strength II", 25, "+9 Strength" },
-        { 4426, "Scroll of Strength III", 40, "+13 Strength" }, { 10310, "Scroll of Strength IV", 55, "+17 Strength" } },
-    sint = { "Scroll", scroll = true, { 955, "Scroll of Intellect", 5, "+4 Intellect" }, { 2290, "Scroll of Intellect II", 20, "+8 Intellect" },
-        { 4419, "Scroll of Intellect III", 35, "+12 Intellect" }, { 10308, "Scroll of Intellect IV", 50, "+16 Intellect" } },
-    sarm = { "Scroll", scroll = true, { 3013, "Scroll of Protection", 1, "+60 armor" }, { 1478, "Scroll of Protection II", 15, "+120 armor" },
-        { 4421, "Scroll of Protection III", 30, "+180 armor" }, { 10305, "Scroll of Protection IV", 45, "+240 armor" } },
+    -- (the other scrolls are with the elixirs for the same stat: only the strongest of the two counts)
     ssta = { "Scroll", scroll = true, { 1180, "Scroll of Stamina", 5, "+4 Stamina" }, { 1711, "Scroll of Stamina II", 20, "+8 Stamina" },
         { 4422, "Scroll of Stamina III", 35, "+12 Stamina" }, { 10307, "Scroll of Stamina IV", 50, "+16 Stamina" } },
 }
+for _, k in pairs(U.KINDS) do   -- (the elixirs and scrolls of a stat together: by level)
+    local list = {}
+    for i = 2, #k do list[#list + 1] = k[i] end
+    table.sort(list, function(a, b) if a[3] ~= b[3] then return a[3] < b[3] end return a[1] < b[1] end)
+    for i, e in ipairs(list) do k[i + 1] = e end
+end
 
 -- ---------------------------------------------------------------- your class, and how you play it
--- { key, label, attack = its kinds, food }. The first is used until you pick another (in the window).
+-- { key, label, attack = its kinds, food, the attack kinds that matter most (a star) }. The first is used until you pick another (in the window).
 -- "stone": a sharpening stone or a weightstone, by the weapon in your main hand.
 U.STYLES = {
-    WARRIOR = { { "dps", "Damage", { "str", "agi", "ap", "stone", "sstr" }, "foodstr" }, { "tank", "Tank", { "str", "stone", "sstr" }, "foodsta" } },
-    PALADIN = { { "dps", "Damage", { "str", "agi", "ap", "stone", "sstr" }, "foodstr" }, { "heal", "Healer", { "heal", "int", "mp5", "manaoil", "sint" }, "foodint" },
-        { "tank", "Tank", { "str", "spell", "wizoil", "sstr" }, "foodsta" } },
-    HUNTER = { { "dps", "Damage", { "agi", "mp5", "sagi" }, "foodagi" } },
-    ROGUE = { { "dps", "Damage", { "agi", "str", "ap", "stone", "sagi" }, "foodagi" } },
-    PRIEST = { { "dps", "Damage", { "spell", "shadow", "int", "mp5", "wizoil", "sint" }, "foodspell" }, { "heal", "Healer", { "heal", "int", "mp5", "manaoil", "sint" }, "foodint" } },
-    SHAMAN = { { "dps", "Melee", { "str", "agi", "ap", "mp5", "sstr" }, "foodstr" }, { "caster", "Caster", { "spell", "int", "mp5", "wizoil", "sint" }, "foodspell" },
-        { "heal", "Healer", { "heal", "int", "mp5", "manaoil", "sint" }, "foodint" } },
-    MAGE = { { "frost", "Frost", { "spell", "frost", "int", "mp5", "wizoil", "sint" }, "foodspell" }, { "fire", "Fire", { "spell", "fire", "int", "mp5", "wizoil", "sint" }, "foodspell" },
-        { "arcane", "Arcane", { "spell", "int", "mp5", "wizoil", "sint" }, "foodspell" } },
-    WARLOCK = { { "dps", "Damage", { "spell", "shadow", "fire", "int", "wizoil", "sint" }, "foodspell" } },
-    DRUID = { { "cat", "Cat", { "agi", "str", "ap", "sagi" }, "foodagi" }, { "bear", "Bear", { "agi", "str", "sagi" }, "foodsta" },
-        { "caster", "Caster", { "spell", "int", "mp5", "wizoil", "sint" }, "foodspell" }, { "heal", "Healer", { "heal", "int", "mp5", "manaoil", "sint" }, "foodint" } },
+    WARRIOR = { { "dps", "Damage", { "str", "agi", "ap", "stone" }, "foodstr", { "str", "agi", "ap", "stone" } }, { "tank", "Tank", { "str", "stone" }, "foodsta", { "stone" } } },
+    PALADIN = { { "dps", "Damage", { "str", "agi", "ap", "stone" }, "foodstr", { "str", "agi", "ap", "stone" } }, { "heal", "Healer", { "heal", "int", "mp5", "manaoil" }, "foodint", { "heal", "manaoil" } },
+        { "tank", "Tank", { "str", "spell", "wizoil" }, "foodsta", { "wizoil" } } },
+    HUNTER = { { "dps", "Damage", { "agi", "mp5" }, "foodagi", { "agi" } } },
+    ROGUE = { { "dps", "Damage", { "agi", "str", "ap", "stone" }, "foodagi", { "agi", "ap", "stone" } } },
+    PRIEST = { { "dps", "Damage", { "spell", "shadow", "int", "mp5", "wizoil" }, "foodspell", { "spell", "shadow", "wizoil" } }, { "heal", "Healer", { "heal", "int", "mp5", "manaoil" }, "foodint", { "heal", "manaoil" } } },
+    SHAMAN = { { "dps", "Melee", { "str", "agi", "ap", "mp5" }, "foodstr", { "str", "agi", "ap" } }, { "caster", "Caster", { "spell", "int", "mp5", "wizoil" }, "foodspell", { "spell", "wizoil" } },
+        { "heal", "Healer", { "heal", "int", "mp5", "manaoil" }, "foodint", { "heal", "manaoil" } } },
+    MAGE = { { "frost", "Frost", { "spell", "frost", "int", "mp5", "wizoil" }, "foodspell", { "spell", "frost", "wizoil" } }, { "fire", "Fire", { "spell", "fire", "int", "mp5", "wizoil" }, "foodspell", { "spell", "fire", "wizoil" } },
+        { "arcane", "Arcane", { "spell", "int", "mp5", "wizoil" }, "foodspell", { "spell", "wizoil" } } },
+    WARLOCK = { { "dps", "Damage", { "spell", "shadow", "fire", "int", "wizoil" }, "foodspell", { "spell", "shadow", "wizoil" } } },
+    DRUID = { { "cat", "Cat", { "agi", "str", "ap" }, "foodagi", { "agi", "str", "ap" } }, { "bear", "Bear", { "agi", "str" }, "foodsta", { "agi" } },
+        { "caster", "Caster", { "spell", "int", "mp5", "wizoil" }, "foodspell", { "spell", "wizoil" } }, { "heal", "Healer", { "heal", "int", "mp5", "manaoil" }, "foodint", { "heal", "manaoil" } } },
 }
-U.DEFENCE = { "health", "armor", "regen", "sarm", "ssta" }
+U.DEFENCE = { "health", "armor", "regen", "ssta" }
+-- what a class's own buff makes useless: Power Word: Fortitude over a Stamina scroll (not over the health elixirs: health,
+-- not Stamina), Arcane Intellect over the Intellect elixirs and scrolls. Not shown for that class at all.
+U.OWN = { PRIEST = { ssta = true }, MAGE = { int = true } }
+local function Useless(key) return U.OWN[Class()] ~= nil and U.OWN[Class()][key] == true end
+-- The star: food for its XP, your main damage or healing, and what keeps you standing. Not the weakest ones, that give
+-- next to nothing.
+U.STAR_DEFENCE = { health = true, armor = true, regen = true }
+-- (from level 15 they aren't shown either, unless you carry one)
+U.WEAK_FROM = 15
+U.WEAK = { [3383] = true, [2454] = true, [2457] = true, [247754] = true, [250330] = true, [2458] = true, [5997] = true, [3382] = true }
+function U.Main(s, key)
+    for _, k in ipairs(s[5]) do if k == key then return true end end
+    return false
+end
+function U.Star(l, it)
+    if not it or U.WEAK[it.id] then return false end
+    local s = U.Style()
+    return l.food == true or U.STAR_DEFENCE[l.key] == true or (s ~= nil and U.Main(s, l.key))
+end
 local NO_MANA = { WARRIOR = true, ROGUE = true }
 
 function U.Style()
@@ -162,7 +183,7 @@ local function Count(id) return tonumber((Call((C_Item and C_Item.GetItemCount) 
 local function One(e, skill)
     local name, lvl = NameLevel(e)
     if skill then lvl = e[3] end
-    return { id = e[1], name = name, level = lvl, gives = e[4], count = Count(e[1]) }
+    return { id = e[1], name = name, level = lvl, gives = e[4], count = Count(e[1]), n = tonumber(e[4]:match("%d+")) or 0 }
 end
 -- your skill in a profession; nil: you don't have it
 local function Skill(want)
@@ -177,6 +198,7 @@ local function Skill(want)
 end
 -- one kind for you now: { kind, label, now = the best you can use, have = the best you can use that you carry, next = the one after }
 function U.Line(kind)
+    local key = kind
     if kind == "stone" then kind = StoneKind() end
     local k = U.KINDS[kind]
     if not k then return nil end
@@ -185,14 +207,21 @@ function U.Line(kind)
         you = Skill(k.skill)
         if not you then return nil end
     end
-    local line = { skill = k.skill, kind = kind, label = k[1], you = you, weapon = k.weapon, food = k.food, potion = k.potion, scroll = k.scroll }
+    local line = { key = key, skill = k.skill, kind = kind, label = k[1], you = you, weapon = k.weapon, food = k.food, potion = k.potion, scroll = k.scroll }
+    local function Better(it, than) return not than or it.n > than.n or (it.n == than.n and it.level >= than.level) end
+    local later = {}
     for i = 2, #k do
         local it = One(k[i], k.skill)
-        if it.level <= you then
-            line.now = it
-            if it.count > 0 then line.have = it end
-        elseif not line.next then line.next = it end
+        if it.level > you then later[#later + 1] = it
+        else
+            if Better(it, line.now) then line.now = it end
+            if it.count > 0 and Better(it, line.have) then line.have = it end
+        end
     end
+    for _, it in ipairs(later) do   -- (the first one that beats what you can use now)
+        if Better(it, line.now) and (not line.next or it.level < line.next.level) then line.next = it end
+    end
+    if line.now and U.WEAK[line.now.id] and Level() >= U.WEAK_FROM and not line.have then line.now = nil end
     return line
 end
 -- all of yours: { { head, lines } … }
@@ -202,7 +231,7 @@ function U.Groups()
     local function Lines(list)
         local out = {}
         for _, kind in ipairs(list) do
-            local l = U.Line(kind)
+            local l = not Useless(kind) and U.Line(kind)
             if l and (l.now or l.next) then out[#out + 1] = l end
         end
         return out
@@ -224,21 +253,32 @@ local function ReadOn()
         local ok, a = pcall(C_UnitAuras.GetAuraDataByIndex, "player", i, "HELPFUL")
         if not ok or type(a) ~= "table" then break end
         local id, name = Plain(a.spellId), Plain(a.name)
-        if id then ids[id] = true end
-        if type(name) == "string" then names[name] = true end
+        local ends = tonumber(Plain(a.expirationTime))
+        ends = ends and ends > 0 and ends or true   -- (when it runs out; true: it doesn't)
+        if id then ids[id] = ends end
+        if type(name) == "string" then names[name] = ends end
     end
     on.ids, on.names = ids, names
 end
+-- is it on you, and when it runs out (nil: not known)
 local function IsOn(line)
-    if line.weapon then return Call(GetWeaponEnchantInfo) == true end
+    local function Yes(ends) return true, type(ends) == "number" and ends or nil end
+    if line.weapon then
+        local has, ms = Call(GetWeaponEnchantInfo)
+        ms = tonumber(ms)
+        return has == true, has == true and ms and ms > 0 and GetTime() + ms / 1000 or nil
+    end
     if line.food then return ns.levelBonus ~= nil and (ns.levelBonus.food or 0) > 0 end   -- (Well Fed, as the XP boosts see it)
     local k = U.KINDS[line.kind]
     for i = 2, #k do
         local name, id = Call((C_Item and C_Item.GetItemSpell) or GetItemSpell, k[i][1])
         -- (by its name only when its spell isn't known: a scroll's buff and an elixir's can share one)
         if id then
-            if on.ids[id] then return true end
-        elseif (type(name) == "string" and on.names[name]) or on.names[k[i][2]] then return true end
+            if on.ids[id] then return Yes(on.ids[id]) end
+        else
+            local e = (type(name) == "string" and on.names[name]) or on.names[k[i][2]]
+            if e then return Yes(e) end
+        end
     end
     return false
 end
@@ -249,44 +289,168 @@ local function Names(list)
     for i = 1, math.min(3, #list) do t[i] = list[i] end
     return table.concat(t, ", ") .. (#list > 3 and (" and " .. #list - 3 .. " more") or "")
 end
--- food, potions and bandages aren't on it: XP food has its icon, the others are for when you need them. Nor scrolls you
--- don't carry (it may be an elixir's double)
-function U.StripRow()
+-- one oil or stone on a weapon at a time: with one of them ticked the others can't be
+U.WEAPON = { wizoil = true, manaoil = true, stone = true }
+function U.Blocked(key)
+    if not U.WEAPON[key] or U.OnBar(key) then return false end
+    for k in pairs(U.WEAPON) do if U.OnBar(k) then return true end end
+    return false
+end
+-- what you've ticked for the bar (Settings > XP boosts), each class its own: an icon of its own for each
+function U.OnBar(key)
+    local t = type(db().consBar) == "table" and db().consBar[Class()]
+    return type(t) == "table" and t[key] == true
+end
+function U.SetOnBar(key, v)
+    if type(db().consBar) ~= "table" then db().consBar = {} end
+    local t = db().consBar
+    if type(t[Class()]) ~= "table" then t[Class()] = {} end
+    t = t[Class()]
+    if v and U.WEAPON[key] then for k in pairs(U.WEAPON) do t[k] = nil end end   -- (one of them at a time)
+    t[key] = v and true or nil
+    if ns.LevelDirty then ns.LevelDirty() end
+end
+-- what your class can tick, however you play it: { key, label, hint } – not food, it has its icon already
+function U.Choices()
+    local out, seen = {}, {}
+    local function Add(key, star)
+        if Useless(key) then return end
+        if seen[key] then
+            if star then seen[key].star = true end
+            return
+        end
+        local k = U.KINDS[key == "stone" and "sharp" or key]
+        local c = { key = key, label = k.scroll and k[2][2] or k[1], star = star }
+        c.first, c.last = k[2], k[#k]
+        seen[key], out[#out + 1] = c, c
+    end
+    for _, s in ipairs(U.STYLES[Class()] or {}) do for _, key in ipairs(s[3]) do Add(key, U.Main(s, key)) end end
+    for _, key in ipairs(U.DEFENCE) do Add(key, U.STAR_DEFENCE[key]) end
+    Add("hpot")
+    if not NO_MANA[Class()] then Add("mpot") end
+    Add("bandage")
+    for _, c in ipairs(out) do
+        c.hint = (c.star and "One of the most important. " or "") .. (c.first == c.last and c.first[2] or (c.first[2] .. " to " .. c.last[2]))
+        if U.WEAPON[c.key] then c.hint = c.hint .. ". One oil or stone at a time" end
+    end
+    return out
+end
+local function Option(l)
+    local h = l.have
+    if not h then return nil end
+    -- (an oil or a stone: on your main hand)
+    return { id = h.id, name = h.name, count = h.count, macro = l.weapon and ("/use item:" .. h.id .. "\n/use 16") or nil }
+end
+-- one of your own icons: green with its clock, red when you carry it and don't have it on, grey when you're out of it
+local function OwnRow(l)
+    local isOn, ends = IsOn(l)
+    if l.potion then isOn = false end
+    local left = ends and ends - GetTime() or nil
+    if left and left <= 0 then left = nil end
+    local use, t = Option(l), {}
+    if isOn then t[1] = "You have it on." elseif l.potion then t[1] = use and "You have " .. use.count .. "." or "You have none."
+    else t[1] = use and "You carry it, but don't have it on." or "You have none." end
+    if not use then t[#t + 1] = "To buy: " .. l.now.name .. " (" .. l.now.gives .. ")." end
+    if l.next then t[#t + 1] = "Next: " .. l.next.name .. ", " .. (l.skill or "level") .. " " .. l.next.level .. "." end
+    if not use then t[#t + 1] = "Click: the whole list (/wx buy)." end
+    local it = l.have or l.now
+    return { state = (isOn and ((left and left < 120) and "wait" or "ok")) or (use and (l.potion and "ok" or "todo")) or "info",
+        name = it.name, slot = "cons:" .. l.key, icon = ns.ItemIcon(it.id) or "Interface\\Icons\\INV_Potion_61",
+        text = table.concat(t, "\n"), timer = left, ends = left and ends or nil,
+        count = use and use.count > 1 and tostring(use.count) or nil,
+        buy = l.now, use = use, options = use and { use } or {}, picks = isOn and use and { [use.id] = true } or {} }
+end
+-- Yours first, then the rest in one icon. Food isn't there (it has its own), nor in that one potions and bandages
+-- (for when you need them) or scrolls to buy (one may be an elixir's double).
+function U.StripRows()
     ReadOn()
+    local rows = {}
     local options, missing, buy, soon, active, marks = {}, {}, {}, {}, 0, {}
     local pick = type(db().levelPick) == "table" and db().levelPick.cons
-    local use
+    local use, first
     for g, group in ipairs(U.Groups()) do
-        if g > 2 then break end
         for _, l in ipairs(group[2]) do
-            local isOn = IsOn(l)
-            if isOn then active = active + 1 end
-            local h = l.have
-            if h then
-                local o = { id = h.id, name = h.name, count = h.count }
-                if l.weapon then o.macro = "/use item:" .. h.id .. "\n/use 16" end   -- (on your main hand)
-                options[#options + 1] = o
-                if isOn then marks[h.id] = true
-                else
-                    missing[#missing + 1] = h.name
-                    if not use or pick == h.id then use = o end
+            if l.food then   -- (its own icon)
+            elseif U.OnBar(l.key) then
+                if l.now then rows[#rows + 1] = OwnRow(l) end
+            elseif g <= 2 then
+                local isOn = IsOn(l)
+                if isOn then active = active + 1 end
+                local o = Option(l)
+                if o then
+                    options[#options + 1] = o
+                    if isOn then marks[o.id] = true
+                    else
+                        missing[#missing + 1] = o.name
+                        if not use or pick == o.id then use = o end
+                    end
+                elseif l.now and not isOn and not l.scroll then
+                    buy[#buy + 1] = l.now.name
+                    first = first or l.now
                 end
-            elseif l.now and not isOn and not l.scroll then buy[#buy + 1] = l.now.name end
-            if l.next and l.next.level - Level() <= 3 and l.next.count == 0 and not l.scroll then
-                soon[#soon + 1] = l.next.name .. " (" .. l.next.level .. ")"
+                if l.next and l.next.level - Level() <= 3 and l.next.count == 0 and not l.scroll then
+                    soon[#soon + 1] = l.next.name .. " (" .. l.next.level .. ")"
+                end
             end
         end
     end
+    if db().levelCons == false then return rows end
     local t = {}
     if #missing > 0 then t[#t + 1] = "You carry, but don't have on: " .. Names(missing) .. "." end
     if #buy > 0 then t[#t + 1] = "To buy for your level: " .. Names(buy) .. "." end
     if #soon > 0 then t[#t + 1] = "To buy for your next levels: " .. Names(soon) .. "." end
     if #t == 0 then t[1] = "You have on all you can use." end
-    if not use then t[#t + 1] = "Click: the whole list." end
-    return { state = #missing > 0 and "wait" or (active > 0 and "ok" or "info"), name = "Elixirs and oils", slot = "cons",
+    if not use then t[#t + 1] = "Click: the whole list (/wx buy)." end
+    rows[#rows + 1] = { state = #missing > 0 and "wait" or (active > 0 and "ok" or "info"), name = "Elixirs and oils", slot = "cons",
         icon = ns.ItemIcon((use and use.id) or (options[1] and options[1].id) or 3391) or "Interface\\Icons\\INV_Potion_61",
-        text = table.concat(t, "\n"), tip = "Type /wx buy for the whole list.", count = #missing > 0 and tostring(#missing) or nil,
-        use = use, options = options, picks = marks }
+        text = table.concat(t, "\n"), count = #missing > 0 and tostring(#missing) or nil,
+        buy = first, use = use, options = options, picks = marks }
+    return rows
+end
+
+-- ---------------------------------------------------------------- the auction house
+-- Shift-click an icon on the XP boosts, or click one in the window: its name in the auction house's own search, and
+-- the search started. You buy it there yourself.
+function U.AuctionOpen()
+    for _, f in ipairs({ AuctionHouseFrame or false, AuctionFrame or false }) do
+        if f and f.IsShown and f:IsShown() then return f end
+    end
+end
+-- what a bar icon is for buying: an elixir's or oil's best for you, the best XP food, a tent
+function U.ToBuy(row)
+    if not row then return nil end
+    if row.buy then return row.buy end
+    if row.slot == "food" then
+        local s = U.Style()
+        local l = s and U.Line(s[4])
+        return l and l.now
+    elseif row.slot == "tent" then return { id = 279978, name = ns.ItemName and ns.ItemName(279978, "Camp Tent") or "Camp Tent" } end
+end
+function U.Find(it)
+    if not (it and it.name) then return end
+    local f = U.AuctionOpen()
+    if not f then ns.Print("Open the auction house first, then shift-click finds " .. it.name .. " there.") return end
+    if f == AuctionHouseFrame then
+        local bar = f.SearchBar
+        -- (on another of its tabs: to the buying one)
+        local mode = AuctionHouseFrameDisplayMode and AuctionHouseFrameDisplayMode.Buy
+        if mode and f.SetDisplayMode and bar and not bar:IsVisible() then pcall(f.SetDisplayMode, f, mode) end
+        local box = bar and bar.SearchBox
+        if box and box.SetText then
+            box:SetText(it.name)
+            if box.ClearFocus then box:ClearFocus() end
+            if bar.StartSearch then if pcall(bar.StartSearch, bar) then return end end
+            if bar.SearchButton and bar.SearchButton.Click then bar.SearchButton:Click() return end
+        end
+    elseif BrowseName and BrowseName.SetText then   -- (the old one)
+        if AuctionFrameTab1 and AuctionFrameBrowse and not AuctionFrameBrowse:IsShown() then AuctionFrameTab1:Click() end
+        BrowseName:SetText(it.name)
+        if BrowseSearchButton and BrowseSearchButton.Click then BrowseSearchButton:Click() return end
+    end
+    ns.Print("Couldn't search the auction house by itself. Type " .. it.name .. " in its search.")
+end
+function U.FindTip(it)
+    if it and U.AuctionOpen() then GameTooltip:AddLine("|cffffd100Shift-click:|r find " .. it.name .. " in the auction house", 1, 1, 1, true) end
 end
 
 -- ---------------------------------------------------------------- the window
@@ -321,12 +485,14 @@ local function Cell(f)
         if not self.it then return end
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         if not (GameTooltip.SetItemByID and pcall(GameTooltip.SetItemByID, GameTooltip, self.it.id)) then GameTooltip:SetText(self.it.name) end
-        if self.line.scroll then
-            GameTooltip:AddLine("The guides don't agree on whether a scroll counts beside an elixir for the same thing.", 0.7, 0.7, 0.7, true)
-        elseif self.line.weapon then
-            GameTooltip:AddLine("Goes on your weapon, in place of a poison or another oil or stone.", 0.7, 0.7, 0.7, true)
+        if self.line.weapon then
+            GameTooltip:AddLine("Goes on your weapon, in place of another oil or stone.", 0.7, 0.7, 0.7, true)
         end
+        if U.AuctionOpen() then GameTooltip:AddLine("|cffffd100Click:|r find it in the auction house", 1, 1, 1) end
         GameTooltip:Show()
+    end)
+    c:SetScript("OnMouseUp", function(self, button)
+        if button == "LeftButton" and self.it and (U.AuctionOpen() or IsShiftKeyDown()) then ns.Safe("consumables", U.Find, self.it) end
     end)
     c:SetScript("OnLeave", GameTooltip_Hide)
     return c
@@ -334,7 +500,7 @@ end
 local function Fill(c, line, it, right)
     c.line, c.it = line, it
     c.icon:SetTexture(it and (ns.ItemIcon(it.id) or "Interface\\Icons\\INV_Misc_QuestionMark") or nil)
-    c.name:SetText(it and it.name or "|cff808080Nothing yet|r")
+    c.name:SetText(it and ((U.Star(line, it) and "|TInterface\\TargetingFrame\\UI-RaidTargetingIcon_1:14:14|t " or "") .. it.name) or "|cff808080Nothing worth it yet|r")
     c.gives:SetText(it and it.gives or line.label)
     c.right:SetText(right or "")
     c:Show()
@@ -368,7 +534,7 @@ local function Build()
     f.nowHead:SetText("Use now")
     f.nextHead:SetText("Buy next")
     f.note = Text(f, "GameFontDisableSmall")
-    f.note:SetText("Of one kind only the strongest counts. Different kinds go together.")
+    f.note:SetText("A star: matters most. Of one kind only the strongest counts. Pick what goes on the bar in Settings > XP boosts.")
     f.heads, f.now, f.next = {}, {}, {}
 end
 function U.Paint()

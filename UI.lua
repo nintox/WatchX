@@ -10701,7 +10701,7 @@ end
 -- WatchX.lua). The border says how it stands (green you have it, red missing, yellow soon/running out, grey
 -- worth getting), the time left is under the icon, and the tooltip says the rest.
 -- Moves and resizes with the other bars (Unlock). Plain frames only – nothing protected.
-local LV_MAX, LV_ICON, LV_GAP, LV_PAD, LV_TIME = 5, 30, 5, 5, 0   -- the time sits on the icon (no line under it)
+local LV_MAX, LV_ICON, LV_GAP, LV_PAD, LV_TIME = 20, 30, 5, 5, 0   -- the time sits on the icon (no line under it)
 local LV_H = LV_PAD * 2 + LV_ICON
 local LV_BADGES = { ok = "Interface\\RaidFrame\\ReadyCheck-Ready", todo = "Interface\\RaidFrame\\ReadyCheck-NotReady",
     wait = "Interface\\RaidFrame\\ReadyCheck-Waiting" }
@@ -10790,6 +10790,7 @@ local function LevelIconTip(self)
             GameTooltip:AddLine("Open " .. table.concat(unseen, ", ") .. " once – then WatchX shows what you can make.", 0.6, 0.8, 1, true)
         end
     end
+    ns.Consumables.FindTip(ns.Consumables.ToBuy(r))
     GameTooltip:Show()
 end
 
@@ -10800,6 +10801,8 @@ local function LevelFlyButton(m, i)
     b:SetAttribute("useOnKeyDown", false)
     b:SetAttribute("type1", "macro")   -- left-click: use it; right-click: just pick it (PostClick)
     b:SetAttribute("macrotext1", "")
+    b:SetAttribute("shift-type1", "macro")   -- (shift-click: find it in the auction house, nothing used)
+    b:SetAttribute("shift-macrotext1", "")
     b.border = b:CreateTexture(nil, "BACKGROUND")
     b.border:SetPoint("TOPLEFT", -2, 2); b.border:SetPoint("BOTTOMRIGHT", 2, -2)
     b.border:SetColorTexture(ns.C.btnEdge[1], ns.C.btnEdge[2], ns.C.btnEdge[3], 1)
@@ -10836,10 +10839,12 @@ local function LevelFlyButton(m, i)
             GameTooltip:AddLine("|cffffd100Left-click:|r use it now", 1, 1, 1)
             GameTooltip:AddLine("|cffffd100Right-click:|r use this one when you click the icon", 1, 1, 1)
         end
+        ns.Consumables.FindTip(self.opt)
         GameTooltip:Show()
     end)
     b:SetScript("OnLeave", GameTooltip_Hide)
-    b:SetScript("PostClick", function(self)
+    b:SetScript("PostClick", function(self, button)
+        if button == "LeftButton" and self.opt and IsShiftKeyDown() then ns.Safe("consumables", ns.Consumables.Find, self.opt) return end
         if not self.opt or self.opt.craft then return end
         if m.slot == "food" then ns.foodUsedAt = GetTime() end   -- (an XP food eaten: its buff can be learned)
         RememberPick(self.opt.fire and "fire" or m.slot, self.opt.id)
@@ -10949,6 +10954,8 @@ local function BuildLevel()
         b:SetAttribute("useOnKeyDown", false)
         b:SetAttribute("type1", "macro")   -- left-click: use it; right-click: the menu (PostClick)
         b:SetAttribute("macrotext1", "")
+        b:SetAttribute("shift-type1", "macro")   -- (shift-click: find it in the auction house, nothing used)
+        b:SetAttribute("shift-macrotext1", "")
         b:SetSize(LV_ICON, LV_ICON)
         b:SetPoint("TOPLEFT", f, "TOPLEFT", LV_PAD + (i - 1) * (LV_ICON + LV_GAP), -LV_PAD)
         b.border = b:CreateTexture(nil, "BACKGROUND")   -- coloured edge: how it stands
@@ -10996,8 +11003,12 @@ local function BuildLevel()
         b:SetScript("OnEnter", function(self) ns.Safe("xp tooltip", function(s) OpenLevelMenu(s); LevelIconTip(s) end, self) end)
         b:SetScript("OnLeave", GameTooltip_Hide)
         b:SetScript("PostClick", function(self, button)
+            if button == "LeftButton" and self.row and IsShiftKeyDown() then
+                ns.Safe("consumables", function(r) ns.Consumables.Find(ns.Consumables.ToBuy(r)) end, self.row)
+                return
+            end
             if button == "LeftButton" and self.row and self.row.slot == "food" then ns.foodUsedAt = GetTime() end
-            if button == "LeftButton" and self.row and self.row.slot == "cons" and not self.row.use and ns.Consumables then
+            if button == "LeftButton" and self.row and (self.row.slot or ""):find("^cons") and not self.row.use and ns.Consumables then
                 ns.Safe("consumables", ns.Consumables.Open)
             end
             if button == "RightButton" and not InCombatLockdown() and ns.OpenLevelSettings then ns.OpenLevelSettings() end
@@ -12006,7 +12017,7 @@ function ns.BuildLevelSettings()
     heading("ICONS")
     check("XP boost icons", "Icons for rested, XP food, the sleeping bag and your camp, below level " .. ns.MaxLevel(),
         function() return db().levelHelper ~= false end, function(v) db().levelHelper = v end)
-    check("Elixirs and oils", "An icon for the ones you can use at your level. /wx buy lists what to use and buy",
+    check("Elixirs and oils", "One icon for all you can use at your level. /wx buy lists what to use and buy",
         function() return db().levelCons ~= false end, function(v) db().levelCons = v; if ns.LevelDirty then ns.LevelDirty() end end)
     check("Only what's missing", "Hides the boosts you already have and the grey tips",
         function() return db().levelMissing == true end, function(v) db().levelMissing = v end)
@@ -12016,6 +12027,25 @@ function ns.BuildLevelSettings()
         function() return db().levelHideCombat ~= false end, function(v) db().levelHideCombat = v end)
     check("Hide in dungeons and raids", "Hides the icons and the XP bar inside dungeons and raids",
         function() return db().levelHideInstance == true end, function(v) db().levelHideInstance = v end)
+
+    if ns.Consumables then   -- (your class's: each with an icon of its own when ticked)
+        heading("ELIXIRS, OILS AND POTIONS ON THE BAR")
+        local one = {}   -- (an oil or a stone ticked: the others grey)
+        local function PaintOne()
+            for key, cb in pairs(one) do
+                local no = ns.Consumables.Blocked(key)
+                if no then cb:Disable() else cb:Enable() end
+                cb.nameFS:SetAlpha(no and 0.4 or 1)
+                if cb.nameFS.hint then cb.nameFS.hint:SetAlpha(no and 0.4 or 1) end
+            end
+        end
+        for _, c in ipairs(ns.Consumables.Choices()) do
+            check(c.label, c.hint, function() return ns.Consumables.OnBar(c.key) end,
+                function(v) ns.Consumables.SetOnBar(c.key, v); PaintOne() end)
+            if ns.Consumables.WEAPON[c.key] then one[c.key] = checks[#checks] end
+        end
+        page.PaintOils = PaintOne
+    end
 
     heading("XP BAR")
     check("XP bar", "Your XP with rested, quests, time this level and when you'll level",
@@ -12140,7 +12170,7 @@ function ns.BuildLevelSettings()
         "",
         "|cff808080Type /wx xp to turn the icons on or off.|r",
     })
-    page:SetScript("OnShow", function() for _, cb in ipairs(checks) do cb:SetChecked(cb.get()) end; questBg() end)
+    page:SetScript("OnShow", function() for _, cb in ipairs(checks) do cb:SetChecked(cb.get()) end; if page.PaintOils then page.PaintOils() end; questBg() end)
     levelPage = page
     page.contentH = -y + 24
     ns.AddTab("level", page, true)

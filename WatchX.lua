@@ -179,7 +179,7 @@ local defaults = {
     levelHelper = true,   -- the XP boosts list (until max level)
     levelMissing = false, -- ... only what's missing
     levelFlash = true,    -- ... the missing lines pulse
-    levelCons = true,     -- ... with an icon for the elixirs and oils you can use (Consumables.lua)
+    levelCons = true,     -- ... with one icon for the elixirs and oils you can use (Consumables.lua; consBar: the ones with their own)
     levelWarn = true,     -- ... a warning when a boost runs out
     levelHideCombat = true,
     levelHideInstance = false,
@@ -4171,9 +4171,9 @@ ComputeLevelStatus = function()
         sitExpires = sitOn and cf.welcome.expires or nil,
     } or nil
     CheckBoosts(seen)
-    if db.levelCons ~= false and ns.Consumables then   -- the elixirs and oils you can use now, and what to buy
-        local ok, r = pcall(ns.Consumables.StripRow)
-        if ok then rows[#rows + 1] = r else ns.Safe("consumables", error, r) end
+    if ns.Consumables then   -- the elixirs and oils: the ones you ticked, then the rest in one icon
+        local ok, r = pcall(ns.Consumables.StripRows)
+        if ok then for _, row in ipairs(r) do rows[#rows + 1] = row end else ns.Safe("consumables", error, r) end
     end
     return rows
 end

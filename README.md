@@ -170,7 +170,7 @@ Type `/wx` to open it.
 - **Auto accept and turn in**. Pick a mode in Settings > XP boosts: quests taken for you, handed in for you,
   or both, as you talk to the NPC. Hold Shift to do it yourself. When a quest has several rewards, you pick, or it
   takes the one worth the most gold if you choose that. A quest that asks for gold is never handed in for you.
-- **XP boosts**. Rested, XP food, sleeping bag, campfire and Pouch of Violet Dust. Elixirs and oils too: `/wx buy` lists what your class can use at your level and what to buy next.
+- **XP boosts**. Rested, XP food, sleeping bag, campfire and Pouch of Violet Dust. Elixirs and oils too: `/wx buy` lists what your class can use at your level and what to buy next. Tick the ones you want on the bar in Settings > XP boosts.
 - **Rebuff icons**. The buffs you're missing, cast with a click. A group buff like Arcane Brilliance counts too. In a
   battleground, where the game hides your buffs, they go by what you cast (from an icon, your bars or a /cast) and the
   buffs the game says came on you, and the game draws a buff from someone else over its icon, grey with its time left.
