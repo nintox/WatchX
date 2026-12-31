@@ -23,6 +23,7 @@ local EXTRA = { "wanted", "exitAt", "exitWhy", "chatlogOn", "sellEvents", "sellB
     "rebuffVertical", "settingsPoint", "liminalPoint", "planWinPoint", "panelPoint", "sellBookPoint", "winPos",
     "setups", "setupChar", "gameCvars", "gameSync", "gearChars",
     "mapGather", "mapGatherIcon", "mapFree", "mapSpot", "mapCols",
+    "ahWeb",   -- (the bridge opens web pages: this computer's)
     "taxiKnown",   -- (each character's flight paths: found in game, not a setting)
     "rebuffKeep", "bgFlagSave" }   -- (the last two: what a /reload in a game keeps, not settings)
 local account

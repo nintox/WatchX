@@ -210,6 +210,7 @@ Type `/wx` to open it.
 - **Move the game's windows**. Character, Talents, the map and more stay where you drag them, and the ones an NPC
   opens share one place. Another addon that places a few of them itself keeps those, and WatchX moves the rest.
 - **Bags where you put them**. Drag a bag by its title, and it opens there from then on (`/wx bags`).
+- **Prices in tooltips**. Where an item sells best: **SELL ON AH** or **VENDOR**. The auction house gets a **WatchX** tab: **Scan prices**, a price chart, **Deals** (for sale for less than they bring, and your own snipe list, on your phone too), and **Buy** and **Sell** as quick ways to buy what you need and sell from your bags.
 - **Gear sets in your bags**. The set's icon on its items, and a vendor asks before you sell one.
 - **Minimap buttons in one**. The other minimap buttons gathered under the WatchX icon (`/wx buttons`).
 - **Herbs and ores near you**. An arrow drops onto the herb, ore, chest or quest thing nearest you, with a soft light

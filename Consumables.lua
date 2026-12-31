@@ -197,12 +197,12 @@ local function Skill(want)
     end
 end
 -- one kind for you now: { kind, label, now = the best you can use, have = the best you can use that you carry, next = the one after }
-function U.Line(kind)
+function U.Line(kind, at)   -- (at: as it is at that level; nil: yours)
     local key = kind
     if kind == "stone" then kind = StoneKind() end
     local k = U.KINDS[kind]
     if not k then return nil end
-    local you = Level()
+    local you = at or Level()
     if k.skill then
         you = Skill(k.skill)
         if not you then return nil end
@@ -221,8 +221,22 @@ function U.Line(kind)
     for _, it in ipairs(later) do   -- (the first one that beats what you can use now)
         if Better(it, line.now) and (not line.next or it.level < line.next.level) then line.next = it end
     end
-    if line.now and U.WEAK[line.now.id] and Level() >= U.WEAK_FROM and not line.have then line.now = nil end
+    if line.now and U.WEAK[line.now.id] and (at or Level()) >= U.WEAK_FROM and not line.have and not U.OnBar(key) then line.now = nil end
     return line
+end
+-- the attack kinds for how you play, and any you've ticked for the bar besides (a healing elixir while you play damage).
+-- An oil or a stone ticked: that one, not the style's own.
+function U.Attack(s)
+    local out, has, oil = {}, {}, nil
+    for key in pairs(U.WEAPON) do if U.OnBar(key) then oil = key end end
+    local function Add(key)
+        if not has[key] and not (oil and U.WEAPON[key] and key ~= oil) then has[key] = true; out[#out + 1] = key end
+    end
+    for _, key in ipairs(s[3]) do Add(key) end
+    for _, o in ipairs(U.STYLES[Class()] or {}) do
+        for _, key in ipairs(o[3]) do if U.OnBar(key) then Add(key) end end
+    end
+    return out
 end
 -- all of yours: { { head, lines } … }
 function U.Groups()
@@ -239,7 +253,7 @@ function U.Groups()
     local eat = { s[4], "hpot" }
     if not NO_MANA[Class()] then eat[#eat + 1] = "mpot" end
     eat[#eat + 1] = "bandage"
-    return { { "ATTACK", Lines(s[3]) }, { "DEFENCE", Lines(U.DEFENCE) }, { "FOOD AND HEALING", Lines(eat) } }
+    return { { "ATTACK", Lines(U.Attack(s)) }, { "DEFENCE", Lines(U.DEFENCE) }, { "FOOD AND HEALING", Lines(eat) } }
 end
 
 -- ---------------------------------------------------------------- what you have on
@@ -260,9 +274,13 @@ local function ReadOn()
     end
     on.ids, on.names = ids, names
 end
--- is it on you, and when it runs out (nil: not known)
+-- is it on you, when it runs out (nil: not known), and how much it gives (nil: not known – an oil or a stone)
 local function IsOn(line)
-    local function Yes(ends) return true, type(ends) == "number" and ends or nil end
+    local yes, till, most = false, nil, nil
+    local function Yes(ends, e)   -- (the strongest of them)
+        local n = tonumber(e[4]:match("%d+")) or 0
+        if not yes or n > most then yes, till, most = true, type(ends) == "number" and ends or nil, n end
+    end
     if line.weapon then
         local has, ms = Call(GetWeaponEnchantInfo)
         ms = tonumber(ms)
@@ -274,13 +292,22 @@ local function IsOn(line)
         local name, id = Call((C_Item and C_Item.GetItemSpell) or GetItemSpell, k[i][1])
         -- (by its name only when its spell isn't known: a scroll's buff and an elixir's can share one)
         if id then
-            if on.ids[id] then return Yes(on.ids[id]) end
+            if on.ids[id] then Yes(on.ids[id], k[i]) end
         else
             local e = (type(name) == "string" and on.names[name]) or on.names[k[i][2]]
-            if e then return Yes(e) end
+            if e then Yes(e, k[i]) end
         end
     end
-    return false
+    return yes, till, most
+end
+-- a better one than you're on, or carry: that you carry it already ("use"), or to buy ("buy"); nil: you're on the best
+local function Better(l, isOn, n)
+    if not l.now then return nil end
+    if isOn and n then
+        if l.have and l.have.n > n then return "use" end
+        return l.now.n > n and "buy" or nil
+    end
+    return l.have and l.now.n > l.have.n and "buy" or nil
 end
 
 -- ---------------------------------------------------------------- the icon on the XP boosts
@@ -298,6 +325,7 @@ function U.Blocked(key)
 end
 -- what you've ticked for the bar (Settings > XP boosts), each class its own: an icon of its own for each
 function U.OnBar(key)
+    if key == "hpot" or key == "mpot" or key == "bandage" then return false end   -- (not for the bar)
     local t = type(db().consBar) == "table" and db().consBar[Class()]
     return type(t) == "table" and t[key] == true
 end
@@ -310,7 +338,7 @@ function U.SetOnBar(key, v)
     t[key] = v and true or nil
     if ns.LevelDirty then ns.LevelDirty() end
 end
--- what your class can tick, however you play it: { key, label, hint } – not food, it has its icon already
+-- what your class can tick, however you play it: { key, label, hint } – not food, it has its icon already, nor potions and bandages
 function U.Choices()
     local out, seen = {}, {}
     local function Add(key, star)
@@ -326,9 +354,6 @@ function U.Choices()
     end
     for _, s in ipairs(U.STYLES[Class()] or {}) do for _, key in ipairs(s[3]) do Add(key, U.Main(s, key)) end end
     for _, key in ipairs(U.DEFENCE) do Add(key, U.STAR_DEFENCE[key]) end
-    Add("hpot")
-    if not NO_MANA[Class()] then Add("mpot") end
-    Add("bandage")
     for _, c in ipairs(out) do
         c.hint = (c.star and "One of the most important. " or "") .. (c.first == c.last and c.first[2] or (c.first[2] .. " to " .. c.last[2]))
         if U.WEAPON[c.key] then c.hint = c.hint .. ". One oil or stone at a time" end
@@ -343,22 +368,29 @@ local function Option(l)
 end
 -- one of your own icons: green with its clock, red when you carry it and don't have it on, grey when you're out of it
 local function OwnRow(l)
-    local isOn, ends = IsOn(l)
+    local isOn, ends, n = IsOn(l)
     if l.potion then isOn = false end
+    local better = Better(l, isOn, n)
     local left = ends and ends - GetTime() or nil
     if left and left <= 0 then left = nil end
     local use, t = Option(l), {}
-    if isOn then t[1] = "You have it on." elseif l.potion then t[1] = use and "You have " .. use.count .. "." or "You have none."
+    if better == "use" then t[1] = "You have a weaker one on, and carry this."
+    elseif isOn then t[1] = "You have it on." elseif l.potion then t[1] = use and "You have " .. use.count .. "." or "You have none."
     else t[1] = use and "You carry it, but don't have it on." or "You have none." end
     if not use then t[#t + 1] = "To buy: " .. l.now.name .. " (" .. l.now.gives .. ")." end
+    if use and better == "buy" then t[#t + 1] = "|cffffd100Better for your level: " .. l.now.name .. " (" .. l.now.gives .. ").|r" end
     if l.next then t[#t + 1] = "Next: " .. l.next.name .. ", " .. (l.skill or "level") .. " " .. l.next.level .. "." end
     if not use then t[#t + 1] = "Click: the whole list (/wx buy)." end
     local it = l.have or l.now
-    return { state = (isOn and ((left and left < 120) and "wait" or "ok")) or (use and (l.potion and "ok" or "todo")) or "info",
+    local state = "info"
+    if better == "use" then state = "todo"
+    elseif isOn or (use and l.potion) then state = (better or (left and left < 120)) and "wait" or "ok"   -- (yellow till you've changed to the better one)
+    elseif use then state = "todo" end
+    return { state = state,
         name = it.name, slot = "cons:" .. l.key, icon = ns.ItemIcon(it.id) or "Interface\\Icons\\INV_Potion_61",
         text = table.concat(t, "\n"), timer = left, ends = left and ends or nil,
         count = use and use.count > 1 and tostring(use.count) or nil,
-        buy = l.now, use = use, options = use and { use } or {}, picks = isOn and use and { [use.id] = true } or {} }
+        buy = l.now, use = use, options = use and { use } or {}, picks = isOn and not better and use and { [use.id] = true } or {} }
 end
 -- Yours first, then the rest in one icon. Food isn't there (it has its own), nor in that one potions and bandages
 -- (for when you need them) or scrolls to buy (one may be an elixir's double).
@@ -374,7 +406,9 @@ function U.StripRows()
             elseif U.OnBar(l.key) then
                 if l.now then rows[#rows + 1] = OwnRow(l) end
             elseif g <= 2 then
-                local isOn = IsOn(l)
+                local isOn, _, n = IsOn(l)
+                local better = Better(l, isOn, n)
+                if better == "use" then isOn = false end
                 if isOn then active = active + 1 end
                 local o = Option(l)
                 if o then
@@ -384,7 +418,8 @@ function U.StripRows()
                         missing[#missing + 1] = o.name
                         if not use or pick == o.id then use = o end
                     end
-                elseif l.now and not isOn and not l.scroll then
+                end
+                if l.now and not l.scroll and (better == "buy" or (not o and not isOn)) then
                     buy[#buy + 1] = l.now.name
                     first = first or l.now
                 end
@@ -426,6 +461,41 @@ function U.ToBuy(row)
         return l and l.now
     elseif row.slot == "tent" then return { id = 279978, name = ns.ItemName and ns.ItemName(279978, "Camp Tent") or "Camp Tent" } end
 end
+-- The search finds the name inside others too: "Recipe: Minor Mageblood Elixir". When something of another type than
+-- the item came along, the same search once more for its type only (the game's own filter) – as soon as it takes one.
+local only
+local function TypeOf(id)
+    local ok, _, _, _, _, _, cls = pcall((C_Item and C_Item.GetItemInfoInstant) or GetItemInfoInstant, id)
+    return ok and tonumber(Plain(cls)) or nil
+end
+local function OnlyItsType()
+    local A, f = C_AuctionHouse, U.AuctionOpen()
+    if not (only and A and A.SendBrowseQuery and A.GetBrowseResults) then return end
+    local box = f and f.SearchBar and f.SearchBar.SearchBox
+    -- (too long ago, the auction house shut, or you've typed something else since)
+    if not box or GetTime() - only.at > 10 or box:GetText() ~= only.name then only = nil return end
+    if not only.mixed then
+        local list = Call(A.GetBrowseResults)
+        if type(list) ~= "table" or #list == 0 then return end
+        for _, x in ipairs(list) do
+            local id = type(x.itemKey) == "table" and tonumber(Plain(x.itemKey.itemID))
+            local cls = id and TypeOf(id)
+            if cls and cls ~= only.cls then only.mixed = true end
+        end
+        if not only.mixed then only = nil return end
+    end
+    if A.IsThrottledMessageSystemReady and Call(A.IsThrottledMessageSystemReady) == false then return end   -- (its event comes)
+    local q = { searchString = only.name, filters = {}, itemClassFilters = { { classID = only.cls } },
+        sorts = { { sortOrder = Enum and Enum.AuctionHouseSortOrder and Enum.AuctionHouseSortOrder.Name or 1, reverseSort = false } } }
+    only = nil
+    A.SendBrowseQuery(q)
+end
+local ahEv = CreateFrame("Frame")
+for _, e in ipairs({ "AUCTION_HOUSE_BROWSE_RESULTS_UPDATED", "AUCTION_HOUSE_THROTTLED_SYSTEM_READY" }) do pcall(ahEv.RegisterEvent, ahEv, e) end
+ahEv:SetScript("OnEvent", function(_, e)
+    if not only then return end
+    if e == "AUCTION_HOUSE_BROWSE_RESULTS_UPDATED" or only.mixed then ns.Safe("consumables", OnlyItsType) end
+end)
 function U.Find(it)
     if not (it and it.name) then return end
     local f = U.AuctionOpen()
@@ -439,6 +509,8 @@ function U.Find(it)
         if box and box.SetText then
             box:SetText(it.name)
             if box.ClearFocus then box:ClearFocus() end
+            local cls = it.id and TypeOf(it.id)
+            only = cls and { name = it.name, cls = cls, at = GetTime() } or nil
             if bar.StartSearch then if pcall(bar.StartSearch, bar) then return end end
             if bar.SearchButton and bar.SearchButton.Click then bar.SearchButton:Click() return end
         end
@@ -448,6 +520,17 @@ function U.Find(it)
         if BrowseSearchButton and BrowseSearchButton.Click then BrowseSearchButton:Click() return end
     end
     ns.Print("Couldn't search the auction house by itself. Type " .. it.name .. " in its search.")
+end
+-- for the auction house's Buy (Prices.lua): the best for you of what you've ticked, has a star, or is your XP food
+function U.BuyList()
+    local out = {}
+    for _, group in ipairs(U.Groups()) do
+        for _, l in ipairs(group[2]) do
+            local xp = l.food and Level() < ((ns.MaxLevel and ns.MaxLevel()) or 60)   -- (XP food: not at the top)
+            if l.now and (xp or not l.food and U.OnBar(l.key) or not l.food and U.Star(l, l.now)) then out[#out + 1] = l.now end
+        end
+    end
+    return out
 end
 function U.FindTip(it)
     if it and U.AuctionOpen() then GameTooltip:AddLine("|cffffd100Shift-click:|r find " .. it.name .. " in the auction house", 1, 1, 1, true) end
@@ -575,6 +658,167 @@ function U.Open()
     win:SetShown(not win:IsShown())
     U.Paint()
 end
+
+-- ---------------------------------------------------------------- a new level: something better
+-- After the fight, once: what you can use now that you couldn't, and what it's instead of. Of the kinds you've ticked
+-- for the bar (none: the ones with a star) and food. Use: when you carry it; Find: in the auction house.
+local function Me() return tostring(Plain(UnitName("player")) or "?") .. "-" .. tostring(GetRealmName and Plain(GetRealmName()) or "") end
+local function Seen(v)
+    if type(db().consSeen) ~= "table" then db().consSeen = {} end
+    if v then db().consSeen[Me()] = v end
+    return tonumber(db().consSeen[Me()])
+end
+function U.News(from, to)
+    local s, out = U.Style(), {}
+    if not s then return out end
+    local keys, any = {}, false
+    for _, list in ipairs({ U.Attack(s), U.DEFENCE }) do
+        for _, key in ipairs(list) do
+            if not Useless(key) then
+                keys[#keys + 1] = key
+                if U.OnBar(key) then any = true end
+            end
+        end
+    end
+    keys[#keys + 1] = s[4]
+    for _, key in ipairs(keys) do
+        local l = U.Line(key, to)
+        if l and l.now and (l.food or U.OnBar(key) or (not any and U.Star(l, l.now))) then
+            local was = U.Line(key, from).now
+            if not was or was.id ~= l.now.id then out[#out + 1] = { line = l, it = l.now, was = was } end
+        end
+    end
+    return out
+end
+local ask
+local AW, AROW = 430, 40
+local function AskBox()
+    ask = CreateFrame("Frame", "WatchXNewConsumables", UIParent)
+    ask:Hide()
+    ask:SetSize(AW, 120)
+    ask:SetFrameStrata("HIGH")
+    ask:SetToplevel(true)
+    ask:SetClampedToScreen(true)
+    ask:SetMovable(true)
+    ask:EnableMouse(true)
+    ask:RegisterForDrag("LeftButton")
+    ask:SetScript("OnDragStart", function(self) if not InCombatLockdown() then self:StartMoving() end end)
+    ask:SetScript("OnDragStop", function(self)
+        self:StopMovingOrSizing()
+        if not InCombatLockdown() then K.SavePoint(self, "consAskPoint") end
+    end)
+    K.LoadPoint(ask, "consAskPoint", { "CENTER", "CENTER", 0, 160 })
+    ask.title = K.Window(ask, "")
+    K.CloseX(ask, function() U.AskDone() end)
+    ask.rows = {}
+    ask.ok = K.Button(ask, "OK", 80, 24, function() U.AskDone() end)
+    ask.ok:SetPoint("BOTTOMRIGHT", ask, "BOTTOMRIGHT", -PAD, 14)
+    ask.all = K.Button(ask, "The whole list", 120, 24, function()
+        U.AskDone()
+        if not (win and win:IsShown()) then U.Open() end
+    end)
+    ask.all:SetPoint("RIGHT", ask.ok, "LEFT", -8, 0)
+end
+function U.AskDone()
+    if InCombatLockdown() then return end   -- (it hides as a fight starts: its Use buttons are the game's)
+    if ask then ask:Hide() end
+    Seen(Level())
+end
+local function AskRow(i)
+    local r = CreateFrame("Frame", nil, ask)
+    r:SetSize(AW - 2 * PAD, AROW - 4)
+    r.icon = r:CreateTexture(nil, "ARTWORK")
+    r.icon:SetSize(28, 28)
+    r.icon:SetPoint("LEFT", r, "LEFT", 0, 0)
+    r.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    r.name, r.was = Text(r, "GameFontHighlight"), Text(r, "GameFontDisableSmall")
+    r.name:SetPoint("TOPLEFT", r.icon, "TOPRIGHT", 8, 0)
+    r.name:SetWidth(AW - 2 * PAD - 116)
+    r.was:SetPoint("BOTTOMLEFT", r.icon, "BOTTOMRIGHT", 8, 0)
+    r.was:SetWidth(AW - 2 * PAD - 116)
+    r.find = K.Button(r, "Find", 70, 22, function() ns.Safe("consumables", U.Find, r.it) end)
+    r.find:SetPoint("RIGHT", r, "RIGHT", 0, 0)
+    local b = CreateFrame("Button", "WatchXNewConsumable" .. i, r, "SecureActionButtonTemplate")
+    b:SetSize(70, 22)
+    b:SetPoint("RIGHT", r, "RIGHT", 0, 0)
+    b:RegisterForClicks("AnyUp")
+    b:SetAttribute("useOnKeyDown", false)
+    b:SetAttribute("type", "macro")
+    if ns.StyleButton then ns.StyleButton(b) end
+    b:SetNormalFontObject(ns.FontObj("GameFontNormal"))
+    b:SetHighlightFontObject(ns.FontObj("GameFontHighlight"))
+    b:SetText("Use")
+    r.use = b
+    r:EnableMouse(true)
+    r:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        if not (GameTooltip.SetItemByID and pcall(GameTooltip.SetItemByID, GameTooltip, self.it.id)) then GameTooltip:SetText(self.it.name) end
+        GameTooltip:Show()
+    end)
+    r:SetScript("OnLeave", GameTooltip_Hide)
+    return r
+end
+function U.Ask(list, level)
+    if InCombatLockdown() then return end
+    if not ask then AskBox() end
+    ask.title:SetText("New at level " .. level .. ": time to change")
+    local y = -44
+    for i, x in ipairs(list) do
+        local r = ask.rows[i] or AskRow(i)
+        ask.rows[i] = r
+        r.it = x.it
+        r:ClearAllPoints(); r:SetPoint("TOPLEFT", ask, "TOPLEFT", PAD, y)
+        r.icon:SetTexture(ns.ItemIcon(x.it.id) or "Interface\\Icons\\INV_Misc_QuestionMark")
+        r.name:SetText(x.it.name .. "  |cff40ff40" .. x.it.gives .. "|r")
+        r.was:SetText((x.was and ("instead of " .. x.was.name) or "new for you") .. (x.it.count > 0 and (", you have " .. x.it.count) or ", none in your bags"))
+        local has = x.it.count > 0
+        r.use:SetAttribute("macrotext", has and ("/use item:" .. x.it.id .. (x.line.weapon and "\n/use 16" or "")) or "")
+        r.use:SetShown(has and not x.line.potion)
+        r.find:SetShown(not has)
+        r:Show()
+        y = y - AROW
+    end
+    for i = #list + 1, #ask.rows do ask.rows[i]:Hide() end
+    ask:SetHeight(-y + 50)
+    ask:Show()
+end
+local function InPvP()
+    local _, kind = IsInInstance()
+    return kind == "pvp" or kind == "arena"
+end
+-- is there something to say? Not in a fight, dead, or in a battleground: it comes after
+function U.CheckLevel()
+    if not db() then return end
+    local seen, you = Seen(), Level()
+    if not seen or seen > you or db().consAsk == false then Seen(you) return end
+    if seen == you or InCombatLockdown() or (ns.AurasUnsure and ns.AurasUnsure()) or Plain(UnitIsDeadOrGhost("player")) == true then return end
+    if InPvP() then return end
+    local list = U.News(seen, you)
+    if #list == 0 then Seen(you) return end
+    U.Ask(list, you)
+end
+function U.Command(rest)
+    if rest == "new" then   -- (to see it without a new level: what came in the last ten)
+        if InCombatLockdown() then ns.Print("Not in a fight. Try again after it.") return end
+        local list = U.News(math.max(1, Level() - 10), Level())
+        if #list == 0 then ns.Print("Nothing new for you in the last ten levels.") return end
+        return U.Ask(list, Level())
+    end
+    U.Open()
+end
+local lvEv = CreateFrame("Frame")
+for _, e in ipairs({ "PLAYER_LEVEL_UP", "PLAYER_REGEN_ENABLED", "PLAYER_REGEN_DISABLED", "PLAYER_ENTERING_WORLD", "PLAYER_UNGHOST", "PLAYER_ALIVE", "BAG_UPDATE_DELAYED" }) do pcall(lvEv.RegisterEvent, lvEv, e) end
+lvEv:SetScript("OnEvent", function(_, e)
+    if e == "PLAYER_REGEN_DISABLED" then
+        if ask and ask:IsShown() then ask:Hide() end   -- (back after the fight: not said OK to yet)
+        return
+    end
+    -- (open as you go into a battleground: gone, and back when you're out)
+    if e == "PLAYER_ENTERING_WORLD" and InPvP() and ask and ask:IsShown() and not InCombatLockdown() then ask:Hide() end
+    if not db() or (e == "BAG_UPDATE_DELAYED" and not (ask and ask:IsShown())) then return end   -- (bought: Find turns to Use)
+    if Seen() == Level() and e ~= "PLAYER_LEVEL_UP" then return end
+    C_Timer.After(e == "BAG_UPDATE_DELAYED" and 0.3 or 4, function() ns.Safe("consumables", U.CheckLevel) end)
+end)
 
 -- a name or level loaded, your bags, a new level: the open window again (once a moment, they come by the dozen)
 local ev, queued = CreateFrame("Frame"), nil

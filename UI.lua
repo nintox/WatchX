@@ -3141,6 +3141,10 @@ function BuildSettings()
         function() return db().comprehendClick ~= false end, function(v) db().comprehendClick = v end)
     module("Purple scrolls in your bags", "Gives every \"Scroll: …\" in your bags a light purple edge",
         function() return db().scrollMark ~= false end, function(v) db().scrollMark = v; if ns.MarkScrolls then ns.Safe("scrolls", ns.MarkScrolls) end end)
+    module("Prices in tooltips", "SELL ON AH or VENDOR, whichever pays more. With Scan, Buy and Sell at the auction house",
+        function() return db().priceTips ~= false end, function(v) if ns.Prices then ns.Prices.Set(v) else db().priceTips = v end end,
+        function() end, { "At the auction house", { { "sell", "Open Sell" }, { "buy", "Open Buy" }, { "none", "Open nothing" } },
+            function() return db().ahOpen or "sell" end, function(v) db().ahOpen = v end })
     module("Right-click lockboxes (rogue)", "Right-click a locked box in your bags for Pick Lock, then again to open it",
         function() return db().pickLockClick ~= false end, function(v) db().pickLockClick = v end)
     module("Teleports & portals (mage)", "A button with all your teleports and portals. Type /wx ports macro for a macro.",
@@ -3541,6 +3545,7 @@ function BuildSettings()
     phone("Attacked while idle or AFK", "Needs it on in Settings > WatchX, under Alerts & scan", "ATTACK")
     phone("AFK logout", "5 minutes before the game logs you out for being AFK, and when it does", "AFK")
     phone("Your queue pops", "With the time left to enter the battleground", "QUEUE")
+    phone("Something you snipe", "It's in the auction house for your price or less, while you watch", "SNIPE")
 
     section("PHONE")
     -- (room after it for the "New topic" button – anyone who knows a topic can read it, screenshots too)
@@ -10759,8 +10764,9 @@ local function LevelTipOwner(owner)
             dx = d * lv:GetEffectiveScale() / GameTooltip:GetEffectiveScale()
         end
     end
-    -- past the "+8%" box too: it sits on the same side (the one facing the middle of the screen)
-    local edge = (lv.bonusBox and lv.bonusBox:IsShown()) and lv.bonusBox or lv
+    -- past the "+8%" box too, when it's on that side (onRight: it's before the icons)
+    local box = lv.bonusBox
+    local edge = box and box:IsShown() and (box.onRight == true) == right and box or lv
     if right then GameTooltip:SetPoint("BOTTOMRIGHT", edge, "BOTTOMLEFT", dx - 4, 0)
     else GameTooltip:SetPoint("BOTTOMLEFT", edge, "BOTTOMRIGHT", dx + 4, 0) end
 end
@@ -11086,6 +11092,10 @@ local function BuildLevel()
     end)
     box:Hide()
     f.bonusBox = box
+    -- always first, before the icons: the strip stays that much from the screen's left edge
+    box.onRight = true
+    box:SetPoint("RIGHT", f, "LEFT", -3, 0)
+    f:SetClampRectInsets(-(LV_H + 3), 0, 0, 0)
     -- (secure icons inside: it can't move in a fight, and a stray drag while locked doesn't move or save it)
     ns.MoveHover(f)
     f:SetScript("OnDragStart", function(self)
@@ -11191,8 +11201,8 @@ local function PaintLevelIcon(b, r)
     if lvMenu and lvMenu:IsShown() and lvMenu.owner == b then OpenLevelMenu(b) end   -- keep the column current
 end
 
--- "+8% / XP" in the small window beside the icons (not secure: fine in a fight too). It sits on the side
--- that faces the middle of the screen, so it never goes off the edge.
+-- "+8% / XP" in the small window beside the icons (not secure: fine in a fight too). It sits before the icons,
+-- always (the strip keeps room for it at the screen's left edge).
 local function PaintBonus()
     local box = lv and lv.bonusBox
     if not box then return end
@@ -11219,12 +11229,6 @@ local function PaintBonus()
         else box.edge:SetColorTexture(1, 0.6, 0.2, 1) end   -- only the camp
         box:SetShown(key ~= "|")
     end
-    local right = LevelOnRight()
-    if box.onRight ~= right then
-        box.onRight = right
-        box:ClearAllPoints()
-        if right then box:SetPoint("RIGHT", lv, "LEFT", -3, 0) else box:SetPoint("LEFT", lv, "RIGHT", 3, 0) end
-    end
 end
 
 function ns.RefreshLevel()
@@ -11246,6 +11250,10 @@ function ns.RefreshLevel()
         return
     end
     local show = all ~= nil
+    if show and not moving and IsInInstance then   -- (never in a battleground or an arena)
+        local _, kind = IsInInstance()
+        if kind == "pvp" or kind == "arena" then show = false end
+    end
     if show and not moving and d.levelHideInstance and IsInInstance then
         local inside, kind = IsInInstance()
         if inside and (kind == "party" or kind == "raid") then show = false end
@@ -12029,7 +12037,7 @@ function ns.BuildLevelSettings()
         function() return db().levelHideInstance == true end, function(v) db().levelHideInstance = v end)
 
     if ns.Consumables then   -- (your class's: each with an icon of its own when ticked)
-        heading("ELIXIRS, OILS AND POTIONS ON THE BAR")
+        heading("ELIXIRS AND OILS ON THE BAR")
         local one = {}   -- (an oil or a stone ticked: the others grey)
         local function PaintOne()
             for key, cb in pairs(one) do
@@ -12045,6 +12053,8 @@ function ns.BuildLevelSettings()
             if ns.Consumables.WEAPON[c.key] then one[c.key] = checks[#checks] end
         end
         page.PaintOils = PaintOne
+        check("Tell me at a new level", "After the fight, a window with the better ones you can use now. /wx buy new shows it",
+            function() return db().consAsk ~= false end, function(v) db().consAsk = v end)
     end
 
     heading("XP BAR")

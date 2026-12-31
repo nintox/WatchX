@@ -2794,6 +2794,10 @@ function ns.BuildGearSettings()
         function() return Opt("gearChar") ~= false end, function(v) db().gearChar = v end)
     page.bagSets = switch("Gear sets in your bags", "Marks set items in your bags and asks before you sell one, even with the bars off",
         function() return db().bagSets ~= false end, function(v) if ns.BagSets then ns.BagSets.Set(v) else db().bagSets = v end end)
+    page.bagQuest = switch("Ask before selling quest items", "A vendor asks before you sell something a quest needs",
+        function() return db().bagQuest ~= false end, function(v) if ns.BagSets then ns.BagSets.SetQuest(v) else db().bagQuest = v end end)
+    page.vendorList = switch("What to vendor", "A button at a vendor with what's better sold there, to tick and sell",
+        function() return db().vendorList ~= false end, function(v) if ns.BagSets then ns.BagSets.Vendor.Set(v) else db().vendorList = v end end)
     heading("GEAR BAR SLOTS  |cffa0a0a0(trinkets have their own bar)|r")
     do
         local col = 0

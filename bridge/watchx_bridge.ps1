@@ -323,6 +323,7 @@ function Send-Notification([string]$kind, [string]$subject, [string]$text, [stri
         'DEATH'   { $title = "$subject died";     $prio = 3; $tags = [string[]]@('skull') }
         'AFK'     { $title = 'AFK logout soon – move!'; $prio = 5; $tags = [string[]]@('warning', 'hourglass') }
         'QUEUE'   { $title = "$subject is ready!"; $prio = 5; $tags = [string[]]@('crossed_swords', 'hourglass') }
+        'SNIPE'   { $title = "$subject at your price!"; $prio = 5; $tags = [string[]]@('dart', 'moneybag') }
         'LOGOUT'  { $title = 'Logging out now!'; $prio = 5; $tags = [string[]]@('warning') }
         'OFFLINE' { $title = $subject;           $prio = 5; $tags = [string[]]@('electric_plug') }
         'CLOSED'  { $title = $subject;           $prio = 3; $tags = [string[]]@('electric_plug') }   # a guess (crash?): no mention
@@ -357,7 +358,7 @@ function Send-Notification([string]$kind, [string]$subject, [string]$text, [stri
     }
     if ($s.discordWebhook) {
         $mention = ''
-        if (@('SPAWN', 'LOOT', 'ENEMY', 'PLAYER', 'ATTACK', 'AFK', 'LOGOUT', 'OFFLINE', 'QUEUE') -contains $kind) { $mention = $s.discordMention }
+        if (@('SPAWN', 'LOOT', 'ENEMY', 'PLAYER', 'ATTACK', 'AFK', 'LOGOUT', 'OFFLINE', 'QUEUE', 'SNIPE') -contains $kind) { $mention = $s.discordMention }
         $content = ("$mention **$title**").Trim() + "`n" + $text
         $payload = @{ content = $content } | ConvertTo-Json -Compress
         $code = 0
@@ -386,7 +387,7 @@ function Send-Notification([string]$kind, [string]$subject, [string]$text, [stri
 #   "W" "X" <length> <payload> <fletcher-16 a> <b>
 #   payload: <kind letter> <epoch: 4 bytes> <counter> <subject> 0x1F <text>
 
-$Kinds = @{ 'S' = 'SPAWN'; 'L' = 'LOOT'; 'E' = 'ENEMY'; 'P' = 'PLAYER'; 'F' = 'FRIEND'; 'H' = 'ATTACK'; 'D' = 'DEATH'; 'T' = 'TEST'; 'A' = 'AFK'; 'O' = 'LOGOUT'; 'Q' = 'QUEUE' }
+$Kinds = @{ 'S' = 'SPAWN'; 'L' = 'LOOT'; 'E' = 'ENEMY'; 'P' = 'PLAYER'; 'F' = 'FRIEND'; 'H' = 'ATTACK'; 'D' = 'DEATH'; 'T' = 'TEST'; 'A' = 'AFK'; 'O' = 'LOGOUT'; 'Q' = 'QUEUE'; 'N' = 'SNIPE'; 'W' = 'WEB' }
 $Cols = 48
 
 # Returns a hashtable (a WatchX alert), 'NO' (not ours) or 'ERR' (can't be read yet).
@@ -504,6 +505,14 @@ function Process-Shot([string]$path) {
     if (-not ($res -is [hashtable])) { return }
     if ($script:Sent.Contains($res.id)) { return }
     Mark-Sent $res.id
+    if ($res.kind -eq 'WEB') {   # an item's page on wowfah.com, in your browser (only that; nothing goes to your phone)
+        Log "Web page: $($res.text)"
+        if ($res.text -cmatch '^((us|eu|kr|tw)/(normal|pvp|rp|rp-pvp)/(alliance|horde|blackwater)/)?item/[0-9]{1,7}$') {
+            try { Start-Process "https://wowfah.com/$($res.text)" } catch { Log '  the browser could not be opened' }
+        }
+        Remove-Item -LiteralPath $path -Force -ErrorAction SilentlyContinue
+        return
+    }
     # held up (a slow network before it): over 2 minutes late, it says so
     try {
         $age = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds() - [long]$res.id.Substring(0, $res.id.Length - 3)

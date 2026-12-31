@@ -14,7 +14,7 @@
 ObjC.import('AppKit');
 
 var COLS = 48;
-var KINDS = { S: 'SPAWN', L: 'LOOT', E: 'ENEMY', P: 'PLAYER', F: 'FRIEND', H: 'ATTACK', D: 'DEATH', T: 'TEST', A: 'AFK', O: 'LOGOUT', Q: 'QUEUE' };
+var KINDS = { S: 'SPAWN', L: 'LOOT', E: 'ENEMY', P: 'PLAYER', F: 'FRIEND', H: 'ATTACK', D: 'DEATH', T: 'TEST', A: 'AFK', O: 'LOGOUT', Q: 'QUEUE', N: 'SNIPE', W: 'WEB' };
 
 function run(argv) {
     var data = $.NSData.dataWithContentsOfFile(argv[0]);

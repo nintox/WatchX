@@ -9,7 +9,7 @@ def check(cond, what):
     print(("ok   " if cond else "FAIL ") + what)
     if not cond: fails.append(what)
 
-KINDS = ["SPAWN", "DEATH", "PLAYER", "LOOT", "ENEMY", "FRIEND", "ATTACK", "AFK", "QUEUE"]
+KINDS = ["SPAWN", "DEATH", "PLAYER", "LOOT", "ENEMY", "FRIEND", "ATTACK", "AFK", "QUEUE", "SNIPE"]
 on = {k: ev('NS.PhoneKindOn("%s")' % k) for k in KINDS}
 check(all(on.values()), "as it comes: every kind goes to the phone %s" % on)
 ex('NS.SetPhoneKind("ATTACK", false)')

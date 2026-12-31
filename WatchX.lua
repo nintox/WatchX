@@ -180,6 +180,8 @@ local defaults = {
     levelMissing = false, -- ... only what's missing
     levelFlash = true,    -- ... the missing lines pulse
     levelCons = true,     -- ... with one icon for the elixirs and oils you can use (Consumables.lua; consBar: the ones with their own)
+    priceTips = true,     -- the vendor's and the auction house's price in an item's tooltip (Prices.lua)
+    consAsk = true,       -- ... at a new level, after the fight: the better ones you can use now
     levelWarn = true,     -- ... a warning when a boost runs out
     levelHideCombat = true,
     levelHideInstance = false,
@@ -851,7 +853,7 @@ end
 -- payload: <kind letter> <epoch: 4 bytes> <counter> <subject> 0x1F <text>.
 local SHOT_CELL, SHOT_COLS = 7, 48          -- cell size in screen units (the screen is 768 high), data columns
 local SHOT_KINDS = { SPAWN = "S", LOOT = "L", ENEMY = "E", PLAYER = "P", FRIEND = "F", DEATH = "D", TEST = "T",
-                     AFK = "A", LOGOUT = "O", ATTACK = "H", QUEUE = "Q" }
+                     AFK = "A", LOGOUT = "O", ATTACK = "H", QUEUE = "Q", SNIPE = "N", WEB = "W" }
 ns.SHOT_CELL, ns.SHOT_COLS = SHOT_CELL, SHOT_COLS
 
 local function CutUtf8(s, n)
@@ -938,6 +940,9 @@ local function ShotDone(item, ok, why)
     if ok then
         if db.instantOK ~= true then Log("instant", "screenshot works") end
         db.instantOK, ns.shotFails = true, 0
+    elseif item.failed then   -- (a web page, no alert: whoever asked does it another way)
+        Log("instant", "screenshot failed", why or "?")
+        ns.Safe("web page", item.failed)
     else
         Log("instant", "screenshot failed", why or "?")
         -- one failed shot (a minimized window, a loading screen) doesn't switch it off: three in a row do
@@ -1001,7 +1006,7 @@ local function Phone(kind, subject, text)
     if db.instant ~= false and db.instantOK ~= false and Screenshot then
         local item = { kind = kind, subject = subject, text = text, epoch = epoch, ctr = counter }
         if kind == "SPAWN" or kind == "LOOT" or kind == "ATTACK" or kind == "AFK" or kind == "LOGOUT" or kind == "TEST"
-                or kind == "QUEUE" then
+                or kind == "QUEUE" or kind == "SNIPE" then
             -- urgent: ahead of the player sightings (each picture takes about a second)
             local at = 1
             while shotQueue[at] and (shotQueue[at].kind == "SPAWN" or shotQueue[at].kind == "ATTACK"
@@ -1022,6 +1027,15 @@ local function Phone(kind, subject, text)
     end
 end
 ns.Phone = Phone
+-- a page of wowfah.com in your browser, by the bridge (it reads the picture, and opens only that site's item pages).
+-- path: "eu/pvp/alliance/item/4410". False: it can't be sent that way; failed(): called when the picture failed.
+function ns.OpenWeb(path, failed)
+    if db.instant == false or db.instantOK == false or not Screenshot then return false end
+    counter = (counter + 1) % 256
+    table.insert(shotQueue, 1, { kind = "WEB", subject = "web", text = path, epoch = time(), ctr = counter, failed = failed })
+    NextShot()
+    return true
+end
 
 -- WatchX's own line mid-screen, where the game's raid warnings show (it follows that frame, moved in Edit Mode too) and
 -- like them: 10 s, then it fades. Not the game's frame itself: a line an addon puts there taints it, and the next real
@@ -3493,6 +3507,7 @@ end
 ns.Clock = Clock
 ns.ItemIcon = ItemIcon
 ns.ItemName = ItemName
+ns.IsXPFood = IsXPFood                 -- (Prices.lua marks it)
 ns.ItemTooltipText = ItemTooltipText   -- (the plain item's text, safely: the eating tiles read a food's with it)
 
 -- Warnings when a boost has run out (or a wait is over): a raid-warning line mid-screen, a sound and chat.
@@ -7483,7 +7498,11 @@ local function OnSlash(input)
     elseif cmd == "cast" or cmd == "castbar" then
         if ns.CastDemo then ns.CastDemo() end
     elseif cmd == "buy" or cmd == "consumables" then   -- what to use and buy for your level (Consumables.lua)
-        if ns.Consumables then ns.Safe("consumables", ns.Consumables.Open) end
+        if ns.Consumables then ns.Safe("consumables", ns.Consumables.Command, rest) end
+    elseif cmd == "web" then   -- an item's price history: opened by the bridge, or a link to copy (Prices.lua)
+        db.ahWeb = not db.ahWeb or nil
+        Print(db.ahWeb and "Price history opens in your browser with one click, through the WatchX bridge. It needs the newest bridge: run its installer again first."
+            or "Price history comes up as a link to copy.")
     elseif cmd == "death" or cmd == "deaths" then
         local d = ns.lastDeath
         if not d then Print("No death this session.")

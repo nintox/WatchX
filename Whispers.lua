@@ -234,9 +234,62 @@ function W.Find(who)
     if not all or type(who) ~= "string" or who == "" or W.IsRoom(who) then return nil end
     if type(all[who]) == "table" then return all[who], who end
     local low = Same(who)
+    local bn = W.Chars()[low]   -- (a Battle.net friend's character: their one talk)
+    if bn and type(all[bn]) == "table" then return all[bn], bn end
     for k, c in pairs(all) do
         if type(c) == "table" and Same(k) == low then return c, k end
     end
+end
+-- A Battle.net friend and the characters they play: one talk, the Battle.net one. Which characters are whose is the
+-- game's own word (never a guess by name), kept from the times it was seen: { the character = "BN:" and their BattleTag }
+function W.Chars()
+    local me = W.Store()
+    if not me then return {} end
+    if type(me.chars) ~= "table" then me.chars = {} end
+    return me.chars
+end
+function W.Learn(char, bn)
+    if type(char) ~= "string" or char == "" or not W.IsBN(bn) or W.IsBN(char) then return end
+    local chars, low = W.Chars(), Same(char)
+    if chars[low] == bn then return end
+    chars[low] = bn
+    W.JoinSoon()
+end
+function W.JoinSoon()   -- (not in the middle of drawing the list)
+    if W.joining or not (C_Timer and C_Timer.After) then return end
+    W.joining = true
+    C_Timer.After(0, function() W.joining = nil; ns.Safe("whispers", W.Join) end)
+end
+-- the talks there are with both: the character's lines into the Battle.net one's, by time (each marked: l.ch)
+function W.Join()
+    local all, chars, favs = W.All(), W.Chars(), W.Favs()
+    if not all then return end
+    local from = {}
+    for k, c in pairs(all) do
+        local bn = not W.IsBN(k) and type(c) == "table" and type(c.lines) == "table" and chars[Same(k)]
+        if bn and type(all[bn]) == "table" and type(all[bn].lines) == "table" then from[#from + 1] = { k = k, c = c, bn = bn } end
+    end
+    for _, x in ipairs(from) do
+        local to, k = all[x.bn], x.k
+        local list = {}
+        for _, l in ipairs(to.lines) do list[#list + 1] = { l = l, i = #list } end
+        for _, l in ipairs(x.c.lines) do l.ch = true; list[#list + 1] = { l = l, i = #list } end
+        table.sort(list, function(a, b)
+            local t, u = tonumber(a.l.t) or 0, tonumber(b.l.t) or 0
+            if t ~= u then return t < u end
+            return a.i < b.i
+        end)
+        for i, e in ipairs(list) do to.lines[i] = e.l end
+        to.last = math.max(tonumber(to.last) or 0, tonumber(x.c.last) or 0)
+        to.unread = (tonumber(to.unread) or 0) + (tonumber(x.c.unread) or 0)
+        to.char = x.c.to or k
+        if favs[k] then favs[k] = nil; favs[x.bn] = true end
+        if W.newAt[k] then W.newAt[x.bn] = W.newAt[x.bn] or W.newAt[k]; W.newAt[k] = nil end
+        if W.sel == k then W.sel = x.bn end
+        if W.quick and W.quick.k == k then W.quick.k = x.bn end
+        all[k] = nil
+    end
+    if #from > 0 then W.Changed() end
 end
 function W.Get(who, make)
     local c, k = W.Find(who)
@@ -251,6 +304,7 @@ function W.Get(who, make)
     end
     c = { lines = {}, last = Now(), unread = 0 }
     all[k] = c
+    if W.IsBN(k) then W.JoinSoon() end   -- (you may have talked with their character already)
     return c, k
 end
 
@@ -432,9 +486,9 @@ function W.Add(who, msg, mine, guid, sys)
     local c, k = W.Get(who, not sys)
     if not c then return nil end
     local now = Now()
-    c.lines[#c.lines + 1] = { t = now, m = msg, me = mine or nil, sys = sys or nil }
+    c.lines[#c.lines + 1] = { t = now, m = msg, me = mine or nil, sys = sys or nil, ch = W.IsBN(k) and not W.IsBN(who) or nil }
     Cut(c.lines, nil, W.LINES)
-    if not sys then c.last = now; c.to = who end   -- (the name as the game gave it: what a whisper back goes to)
+    if not sys then c.last = now; if W.IsBN(k) and not W.IsBN(who) then c.char = who else c.to = who end end   -- (the name as the game gave it: what a whisper back goes to)
     c.class = ClassOfGuid(guid) or c.class
     local open = W.Showing(k)
     if mine then c.unread = 0; W.newAt[k] = nil   -- (you wrote back: read, the "New" line gone)
@@ -565,6 +619,13 @@ function W.Send(k, text)
     end
     if W.IsBN(k) then
         local id = W.BNAccount(k)
+        -- (offline on Battle.net – or shown so – and it's their character you talk with: to that one)
+        local fr, c = W.Friend(k), W.Find(k)
+        local said = c and W.LastSaid(c)
+        if c and c.char and said and (said.ch or not id) and not (fr and fr.online) then
+            Sending(c.char, text, false)
+            return (pcall(send, text, "WHISPER", nil, c.char))
+        end
         if not (id and BNSendWhisper) then
             W.Add(k, "Not online – your whisper didn't reach them", false, nil, true)
             return false
@@ -636,8 +697,11 @@ function W.Friends()
                 local online = Plain(g.isOnline) == true
                 local inWow = online and Plain(g.clientProgram) == (BNET_CLIENT_WOW or "WoW")
                 local char = inWow and Plain(g.characterName)
+                -- (this same WoW, not another one they play)
+                local game = Plain(g.wowProjectID)
+                if char and (game == nil or WOW_PROJECT_ID == nil or game == WOW_PROJECT_ID) then W.Learn(char, "BN:" .. tag) end
                 list[#list + 1] = { name = "BN:" .. tag, bn = true, acct = Plain(a.bnetAccountID), online = online, inWow = inWow,
-                    gid = inWow and Plain(g.gameAccountID) or nil,
+                    gid = inWow and Plain(g.gameAccountID) or nil, guid = inWow and Plain(g.playerGuid) or nil,
                     char = type(char) == "string" and char ~= "" and char or nil, realm = inWow and Plain(g.realmName) or nil,
                     level = inWow and tonumber(Plain(g.characterLevel)) or nil, class = inWow and ClassFile(Plain(g.className)) or nil,
                     area = inWow and Plain(g.areaName) or nil, afk = Plain(a.isAFK) == true or Plain(g.isGameAFK) == true,
@@ -745,7 +809,7 @@ function W.FriendsTab() return Opt("whispersFriends", true) ~= false end
 local function Has(s, q) return type(s) == "string" and s:lower():find(q, 1, true) ~= nil end
 function W.Match(e, q)
     if not q then return true end
-    if Has(W.Show(e.k), q) then return true end
+    if Has(W.Show(e.k), q) or (e.c and e.c.char and Has(W.Show(e.c.char), q)) then return true end   -- (their character's name finds them too)
     local m = e.m or (e.kind == "friend" and e.f)
     if not m then return false end
     if m.level and tostring(m.level) == q then return true end
@@ -887,7 +951,7 @@ function W.Backfill(force)
                                     c.lines[#c.lines + 1] = { t = t, m = msg, me = mine and true or nil }
                                     c.sort = true
                                     if t > (c.last or 0) then c.last = t end
-                                    c.to = c.to or who
+                                    if W.IsBN(k) then c.char = c.char or who else c.to = c.to or who end
                                     n = n + 1
                                 end
                             end
@@ -3301,6 +3365,12 @@ for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "CHAT_MSG_WHISPER", "CHAT_MSG_WHIS
     pcall(ev.RegisterEvent, ev, e)
 end
 for e in pairs(W.GROUP_EVENTS) do pcall(ev.RegisterEvent, ev, e) end
+-- a whisper's character: a Battle.net friend's, by the game's own id for it
+function W.Whose(who, guid)
+    who, guid = Plain(who), Plain(guid)
+    if type(who) ~= "string" or type(guid) ~= "string" or guid == "" then return end
+    for _, f in ipairs(W.Friends()) do if f.bn and f.guid == guid then W.Learn(who, f.name) return end end
+end
 function W.OnEvent(e, msg, who, _, _, _, flag, _, _, _, _, _, guid, bnID)
     if not db() then return end
     -- in a battleground the game hides chat from addons until it ends: a whisper only counted, told of after
@@ -3319,9 +3389,10 @@ function W.OnEvent(e, msg, who, _, _, _, flag, _, _, _, _, _, guid, bnID)
         local k = W.BNKey(bnID)
         if k then W.Add(k, msg, e == "CHAT_MSG_BN_WHISPER_INFORM") end
     elseif e == "CHAT_MSG_WHISPER" then
+        W.Whose(who, guid)
         local c = W.Add(who, msg, false, guid)
         if c and Plain(flag) == "GM" then c.gm = true end
-    elseif e == "CHAT_MSG_WHISPER_INFORM" then W.Add(who, msg, true, guid)
+    elseif e == "CHAT_MSG_WHISPER_INFORM" then W.Whose(who, guid); W.Add(who, msg, true, guid)
     elseif e == "CHAT_MSG_GUILD" then W.AddGuild(who, msg, guid)
     elseif W.GROUP_EVENTS[e] then W.AddGroup(W.GROUP_EVENTS[e], who, msg, guid)
     elseif e == "GROUP_ROSTER_UPDATE" then W.Changed(true)   -- (only if the window's open)

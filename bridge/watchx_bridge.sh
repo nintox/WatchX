@@ -155,6 +155,7 @@ notify() {  # <kind> <subject> <text> [image]
         ATTACK)  title="You're being attacked!"; prio=5; tags="warning,crossed_swords" ;;
         DEATH)   title="$subject died";     prio=3; tags="skull" ;;
         QUEUE)   title="$subject is ready!"; prio=5; tags="crossed_swords,hourglass" ;;
+        SNIPE)   title="$subject at your price!"; prio=5; tags="dart,moneybag" ;;
         AFK)     title="AFK logout soon – move!"; prio=5; tags="warning,hourglass" ;;
         LOGOUT)  title="Logging out now!";   prio=5; tags="warning" ;;
         OFFLINE) title="$subject";           prio=5; tags="electric_plug" ;;
@@ -167,7 +168,7 @@ notify() {  # <kind> <subject> <text> [image]
         return
     fi
     local mention=""
-    case "$kind" in SPAWN|LOOT|ENEMY|PLAYER|ATTACK|AFK|LOGOUT|OFFLINE|QUEUE) mention="$DISCORD_MENTION " ;; esac
+    case "$kind" in SPAWN|LOOT|ENEMY|PLAYER|ATTACK|AFK|LOGOUT|OFFLINE|QUEUE|SNIPE) mention="$DISCORD_MENTION " ;; esac
 
     local cfg
     if [ -n "$NTFY_URL" ]; then
@@ -216,6 +217,11 @@ notify() {  # <kind> <subject> <text> [image]
 
 size_of() { stat -f %z "$1" 2>/dev/null; }
 
+open_web() {  # <path>: an item's page on wowfah.com, in your browser. Only that: anything else is left alone
+    local re='^((us|eu|kr|tw)/(normal|pvp|rp|rp-pvp)/(alliance|horde|blackwater)/)?item/[0-9]{1,7}$'
+    if [[ "$1" =~ $re ]]; then open "https://wowfah.com/$1"; else log "  not a page it opens"; fi
+}
+
 process_shot() {  # <file>
     local f="$1" out="" try s1 s2 kind id subject text
     for try in 1 2 3 4 5 6 7 8 9 10; do
@@ -232,6 +238,12 @@ process_shot() {  # <file>
     IFS=$'\t' read -r _ kind id subject text <<< "$out"
     already_sent "$id" && return
     mark_sent "$id"
+    if [ "$kind" = WEB ]; then   # (no alert: nothing goes to your phone)
+        log "Web page: $text"
+        open_web "$text"
+        rm -f "$f"   # (WatchX's own picture, taken only to tell the bridge)
+        return
+    fi
     text="$text$(late_note "$id")"
     log "$kind (instant): $subject – $text"
     # wait until WoW has finished writing the file, then a smaller copy for the phone
@@ -441,6 +453,7 @@ watch_chatlog() {
         [ $((now - 10#${id:0:${#id}-3})) -gt 1800 ] && continue   # (WoW writes this file late: up to 30 min is kept)
         already_sent "$id" && continue   # sent instantly already (or a whisper logged twice)
         mark_sent "$id"
+        [ "$kind" = WEB ] && continue
         subject="${rest%%::*}" text="${rest#*::}$(late_note "$id")"
         log "$kind (chat log): $text"
         notify "$kind" "$subject" "$text"

@@ -47,7 +47,7 @@ local CUI_WINDOWS = { CharacterFrame = true, ProfessionsFrame = true, Profession
 local weak = { __mode = "k" }
 local taken = setmetatable({}, weak)     -- window -> its name (hooked)
 local home = setmetatable({}, weak)      -- window -> the game's anchors: point -> { SetPoint's arguments }
-local dragging = setmetatable({}, weak) -- window -> where it was when the mouse went down: { left, top }
+local dragging = setmetatable({}, weak) -- window -> where it was when the mouse went down: { left, top, its anchors }
 local backAfter = setmetatable({}, weak) -- window -> to the game's place when the fight is over
 local grips = setmetatable({}, weak)     -- window -> its title bar strip
 local BackShown                          -- (below: the strip's back button shown or not)
@@ -230,7 +230,7 @@ local function DragStart(f)
         return
     end
     if not OneAnchor(f) or Full(f) then return end
-    dragging[f] = { Plain(f:GetLeft()), Plain(f:GetTop()) }
+    dragging[f] = { Plain(f:GetLeft()), Plain(f:GetTop()), (Points(f)) }
     pcall(f.SetMovable, f, true)
     pcall(f.StartMoving, f)
 end
@@ -243,7 +243,13 @@ local function DragStop(f)
     local l, t = Plain(f:GetLeft()), Plain(f:GetTop())
     if not (l and t) then return end
     if from[1] and from[2] and math.abs(l - from[1]) < 2 and math.abs(t - from[2]) < 2 then   -- a click, not a move
-        if Saved(f) then Put(f) else Back(f) end
+        local was = from[3]
+        if type(was) == "table" and next(was) and not Locked(f) then   -- (as it was, to the pixel: worked out anew for the screen it could jump)
+            placing = true
+            pcall(f.ClearAllPoints, f)
+            for _, a in pairs(was) do pcall(f.SetPoint, f, unpack(a, 1, a.n)) end
+            placing = false
+        elseif Saved(f) then Put(f) else Back(f) end
         return
     end
     local _, _, W, H = Sizes(f)

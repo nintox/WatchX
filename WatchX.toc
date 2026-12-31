@@ -5,7 +5,7 @@
 ## Version: 2.52.41
 ## X-Website: https://github.com/nintox/WatchX
 ## X-Curse-Project-ID: 1825993
-## SavedVariables: WatchXDB
+## SavedVariables: WatchXDB, WatchXPrices
 ## IconTexture: Interface\AddOns\WatchX\Media\logo
 ## AllowLoadGameType: camelot
 
@@ -84,5 +84,6 @@ Legacy.lua
 Perf.lua
 Death.lua
 Consumables.lua
+Prices.lua
 Whispers.lua
 AutoAccept.lua

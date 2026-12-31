@@ -487,6 +487,8 @@ local PAGES = {
             function() return db().bagMove == true end, function(v) if ns.BagsSet then ns.BagsSet(v) else db().bagMove = v end end),
         Tick("Gear sets in your bags", "Set icons on their items, and a vendor asks before you sell one",
             function() return db().bagSets ~= false end, function(v) if ns.BagSets then ns.BagSets.Set(v) else db().bagSets = v end end, nil, "Gear & trinkets"),
+        Tick("Ask before selling quest items", "A vendor asks before you sell something a quest needs",
+            function() return db().bagQuest ~= false end, function(v) if ns.BagSets then ns.BagSets.SetQuest(v) else db().bagQuest = v end end, nil, "Gear & trinkets"),
         Tick("Potion alert", "FREE ACTION big mid-screen when an enemy drinks one", function() return db().potionAlert ~= false end,
             function(v) db().potionAlert = v; if ns.PotionAlerts then ns.PotionAlerts.Changed() end end, nil, "Nameplates"),
         Tick("Ranged mobs marked", "An amber or violet mark by the name of a mob that fights from range",
