@@ -1515,9 +1515,18 @@ local function BuildBar()
     bar:EnableMouseWheel(false)
     bar:Hide()
 end
+-- rank 14 and nothing left of your goals ("All set"): no bar (asked for) – back when you tick something new
+local function BarDone(s, out)
+    return (tonumber(s.rank) or 0) >= 14 and out.games == 0 and not (out.capLeft and out.capLeft > 0)
+end
 local function PaintBar()
     local moving = ns.IsMoving and ns.IsMoving()
-    if not BarOn() then
+    local on, s, out = BarOn(), nil, nil
+    if on then
+        s, out = P.Now()
+        on = moving or not BarDone(s, out)   -- (Unlock bars: shown to move all the same)
+    end
+    if not on then
         if bar and bar:IsShown() then
             bar:Hide()
             if db().planBarOnList == true and ns.AttachNearby then ns.AttachNearby() end   -- (its room on the list given back)
@@ -1526,7 +1535,6 @@ local function PaintBar()
         return
     end
     if not bar then BuildBar() end
-    local s, out = P.Now()
     bar.num:SetText(s.rankKnown and tostring(s.rank) or "–")
     bar.sb:SetMinMaxValues(0, math.max(1, s.need or 1))
     bar.sb:SetValue(s.rank >= 14 and math.max(1, s.need or 1) or (s.earned or 0))
