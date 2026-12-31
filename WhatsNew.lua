@@ -9,6 +9,24 @@ local CloseX, FlatButton, IC_PATH, TH, Window = K.CloseX, K.Button, K.IC_PATH, K
 local db = function() return ns.db end
 
 local NEWS = {   -- newest first
+    { v = "2.52.42", items = {
+        { "WatchX at the auction house", "The auction house has a WatchX tab. Sell lists what's in your bags with its price, Buy finds things as you type, and both show how the price has moved. Click Scan prices first: it reads the whole auction house in under a minute. "
+            .. "The usual price gets better with each day you scan. Switch it off in Settings: Prices in tooltips.",
+          "Interface\\Icons\\INV_Misc_Coin_01" },
+        { "Deals and your snipe list", "Deals in the WatchX tab shows what's for sale for less than it usually brings, or than a vendor pays. Set your own limits, and sort by two columns at once with Shift-click. Put an item on your snipe list with the most you'd pay, and switch on Watch to be told when it's there.",
+          "Interface\\Icons\\INV_Misc_Spyglass_03" },
+        { "Is it a good price?", "Item tooltips say where a thing sells best. In the auction house's own lists they say GOOD PRICE, OK PRICE or EXPENSIVE, with the normal price and the lowest and highest of the last 24 hours. Weapons and armor can't be judged that way yet.",
+          "Interface\\Icons\\INV_Misc_Note_01" },
+        { "What to vendor", "A button at the top of a vendor's window lists what's better sold there. Only the junk is ticked to begin with. It sells 12 at most in one go, so Buyback holds them all. Switch it off in Gear & trinkets.",
+          "Interface\\Icons\\INV_Misc_Bag_10", function() ns.OpenWindow("gear") end },
+        { "Never sell this", "Right-click an item in Sell or in the vendor list, like your mining pick or fishing pole. It's no longer offered for sale, and a vendor asks before you sell it. A vendor now asks about quest items too.",
+          "Interface\\Icons\\INV_Fishingpole_02" },
+        { "Elixirs, oils, food and potions", "Type /wx buy to see what your class can use at your level and what to buy next, with a star on what matters most. The ones you carry can have an icon on the XP boosts, and a click uses it.",
+          "Interface\\Icons\\INV_Potion_32", function() if ns.Consumables then ns.Consumables.Command("") end end },
+        { "What killed you", "When you die, a link in chat opens a window with the last hits and all the damage you took, by spell. /wx death gives you the link again.",
+          "Interface\\Icons\\Ability_Rogue_FeignDeath" },
+        { "Fixes", "A Battle.net friend and the characters they play are now one chat. In battlegrounds, the Grounding Totem alert has a sound as the totem's buff lands on an enemy. The PvP planner bar goes away at rank 14 when nothing is left of your goals." },
+    } },
     { v = "2.52.41", items = {
         { "Swap gear in the character window", "Point at a slot in your character window to see what you carry in your bags for it, and click one to wear it. It needs Gear & trinkets on, and has its own switch there: In the character window.",
           "Interface\\Icons\\INV_Pants_04", function() ns.OpenWindow("gear") end },

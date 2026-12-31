@@ -211,7 +211,8 @@ Type `/wx` to open it.
   opens share one place. Another addon that places a few of them itself keeps those, and WatchX moves the rest.
 - **Bags where you put them**. Drag a bag by its title, and it opens there from then on (`/wx bags`).
 - **Prices in tooltips**. Where an item sells best: **SELL ON AH** or **VENDOR**. The auction house gets a **WatchX** tab: **Scan prices**, a price chart, **Deals** (for sale for less than they bring, and your own snipe list, on your phone too), and **Buy** and **Sell** as quick ways to buy what you need and sell from your bags.
-- **Gear sets in your bags**. The set's icon on its items, and a vendor asks before you sell one.
+- **Gear sets in your bags**. The set's icon on its items, and a vendor asks before you sell one, or something a quest needs.
+- **What to vendor**. A button at a vendor lists what's better sold there: junk, what the auction house pays less for, gear bound to you. Tick and sell, up to 12 at a time, so Buyback holds them all. Right-click something to never sell it.
 - **Minimap buttons in one**. The other minimap buttons gathered under the WatchX icon (`/wx buttons`).
 - **Herbs and ores near you**. An arrow drops onto the herb, ore, chest or quest thing nearest you, with a soft light
   on it, in the game's colour for a skill-up, gold for quest things. None on what you can't gather or open.
