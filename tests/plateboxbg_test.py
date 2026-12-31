@@ -174,8 +174,10 @@ check(ev('IDS("nameplate1")[45438] == nil and IDS("nameplate1")[11958] == nil'),
 check(ev('IDS("nameplate1")[642] == true'), "the others stay")
 check(ev('SOUNDED("nameplate1", 45438) == nil and SOUNDED("nameplate1", 642) ~= nil'), "…its sound gone too, the others kept")
 ex('NS.db.plateBuffSound = false; NS.PlateBox.Changed(); tick(0.1)')
-check(ev('NLIVE()') == 0, "the sound switched off: all gone")
-ex('NS.db.plateBuffSound = nil; NS.PlateBox.Changed(); tick(0.1)')
+check(ev('SOUNDED("nameplate1", 8178) ~= nil and SOUNDED("nameplate1", 642) == nil'), "the sound switched off: only Grounding Totem's alert left")
+ex('NS.db.grounding = false; NS.Grounding.Changed(); tick(0.1)')
+check(ev('NLIVE()') == 0, "…that switched off too: all gone")
+ex('NS.db.grounding = nil; NS.db.plateBuffSound = nil; NS.PlateBox.Changed(); tick(0.1)')
 check(ev('SOUNDED("nameplate1", 642) ~= nil'), "…on again: back")
 
 # 5) a plate that comes in a fight: a ready container moved onto it at once

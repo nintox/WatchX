@@ -511,9 +511,7 @@ local function Enemy(unit)
 end
 local function IsTotem(unit)
     local g = Plain(UnitGUID(unit))
-    if type(g) == "string" then
-        return tonumber(g:match("^Creature%-%d+%-%d+%-%d+%-%d+%-(%d+)%-")) == G.NPC
-    end
+    if type(g) == "string" and tonumber(g:match("^Creature%-%d+%-%d+%-%d+%-%d+%-(%d+)%-")) == G.NPC then return true end
     local n = Plain((UnitName(unit)))
     if type(n) ~= "string" then return false end
     if not G.name and C_Spell and C_Spell.GetSpellName then   -- (its name in the game's language)
@@ -523,9 +521,15 @@ local function IsTotem(unit)
     return n == "Grounding Totem" or n == G.name
 end
 function G.Later(secs) C_Timer.After(secs + 0.1, function() ns.Safe("grounding totem", G.Paint) end) end
+-- what the game lets WatchX read of enemy totems, pets and mobs, and of enemies' casts (/wx grounding says it)
+G.seen = { plates = 0, blind = 0, casts = 0, hidden = 0 }
 function G.Plate(unit)
     if type(unit) ~= "string" then return end
     G.up[unit] = nil   -- (the game uses a nameplate's name again)
+    if G.On() and Plain(UnitIsPlayer(unit)) ~= true and Enemy(unit) then
+        G.seen.plates = G.seen.plates + 1
+        if Plain(UnitGUID(unit)) == nil and Plain((UnitName(unit))) == nil then G.seen.blind = G.seen.blind + 1 end
+    end
     if G.On() and IsTotem(unit) and Enemy(unit) then G.up[unit] = true; G.last = "its nameplate" end
     G.Paint()
 end
@@ -537,14 +541,20 @@ function G.Gone(unit)
 end
 -- an enemy's cast (WatchX.lua)
 function G.Cast(unit, id)
-    if Plain(id) ~= G.SPELL or not G.On() or not Enemy(unit) then return end
+    if not G.On() or not Enemy(unit) then return end
+    G.seen.casts = G.seen.casts + 1
+    if Plain(id) == nil then G.seen.hidden = G.seen.hidden + 1 end
+    if Plain(id) ~= G.SPELL then return end
     G.by = Plain((UnitName(unit)))
     G.castT, G.last = GetTime() + G.CAST_SECS, "the shaman's cast"
     G.Paint()
     G.Later(G.CAST_SECS)
 end
 function G.Reset() wipe(G.up); G.castT, G.by = nil, nil; G.Paint() end
-function G.Changed() if not G.On() then G.Reset() end end
+function G.Changed()
+    if not G.On() then G.Reset() end
+    if ns.PlateBox then ns.PlateBox.Changed() end   -- (the sound in battlegrounds)
+end
 -- /wx grounding: it shows for 5 seconds, and what WatchX can see
 function G.Test()
     if ns.IsMoving() then return end
@@ -554,6 +564,12 @@ function G.Test()
     ns.Print("Grounding Totem alert: " .. (G.On() and "on" or "|cffff8040off|r, see Settings > Nameplates")
         .. ". Nameplates on enemy totems: " .. (G.PlatesOn() and "on" or "|cffff8040off|r, so it only shows for a few seconds after the cast")
         .. ". Last seen by: " .. (G.last or "none yet") .. ".")
+    local s = G.seen
+    ns.Print(("Since you logged in the game hid who it was on %d of %d enemy totems, pets and mobs, and the spell in %d of %d enemy casts."):format(
+        s.blind, s.plates, s.hidden, s.casts))
+    if ns.InPvPGame() then
+        ns.Print("In battlegrounds, where WatchX can't read the totem, you get only a sound, as its buff lands on an enemy with a nameplate.")
+    end
 end
 function G.Move(on)
     if on then

@@ -496,13 +496,20 @@ local function PotionSound()
     local kind = IsInInstance and select(2, IsInInstance())
     return (kind == "pvp" or kind == "arena") and ns.PotionAlerts ~= nil and (ns.PotionAlerts.On() or ns.PotionAlerts.PlateOn()) and ns.SoundChoice("potion") ~= "off"
 end
+-- an enemy's Grounding Totem: the game hides the totem and the cast there (seen in game: two up, neither seen), so its
+-- alert is this sound alone, as the totem's buff lands on one of them
+local function GroundingSound()
+    local kind = IsInInstance and select(2, IsInInstance())
+    return (kind == "pvp" or kind == "arena") and ns.Grounding ~= nil and ns.Grounding.On() and ns.SoundChoice("grounding") ~= "off"
+end
 function PB.SoundOn()
-    return db() ~= nil and C_UnitAuras ~= nil and C_UnitAuras.AddAuraSound ~= nil and (BuffSound() or PotionSound()) and true or false
+    return db() ~= nil and C_UnitAuras ~= nil and C_UnitAuras.AddAuraSound ~= nil and (BuffSound() or PotionSound() or GroundingSound()) and true or false
 end
 -- { [spell ID] = its sound file }, and a key that changes with it
 function PB.SoundList()
     local out, keys = {}, {}
     if BuffSound() then for id in pairs((PB.Ids())) do out[id] = PB.SOUND end end
+    if GroundingSound() then for _, id in ipairs(PB.IDS["Grounding Totem Effect"]) do out[id] = PB.SOUND end end
     if PotionSound() then
         for id, spell in pairs(ns.POTION_IDS or {}) do
             local pot = ns.POTIONS[spell]
