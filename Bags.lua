@@ -285,7 +285,7 @@ local function Paint(b, bag, slot)
     local kind = KindOf(bag, id, quality, q)
     Edge(b, COLOR[kind] or true)
     local wear = Wearable(id)
-    -- (BoE: not bound yet, so it can still be sold or sent – green. BoP: yours for good – grey)
+    -- (BoE: not bound yet, so it can still be sold or sent – green. BoP: yours for good – grey. SB: was BoE, bound now – blue)
     if b.wxBind then
         local bind = wear and BindOf(id) or nil
         local bound = Plain(info.isBound) == true
@@ -293,6 +293,8 @@ local function Paint(b, bag, slot)
             b.wxBind:SetText("BoE"); b.wxBind:SetTextColor(0.35, 1, 0.45); b.wxBind:Show()
         elseif bind == 1 then
             b.wxBind:SetText("BoP"); b.wxBind:SetTextColor(0.78, 0.78, 0.82); b.wxBind:Show()
+        elseif bound then   -- (one that bound as you put it on, or used it: soulbound now)
+            b.wxBind:SetText("SB"); b.wxBind:SetTextColor(0.55, 0.75, 1); b.wxBind:Show()
         else
             b.wxBind:Hide()
         end
