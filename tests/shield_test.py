@@ -260,7 +260,7 @@ ASKED, MAXASK = {}, 0
 local f = C_UnitAuras.GetPlayerAuraBySpellID
 C_UnitAuras.GetPlayerAuraBySpellID = function(id) ASKED[id] = (ASKED[id] or 0) + 1 return f(id) end
 for i = 1, 5 do fire("UNIT_AURA", "player"); fire("UNIT_ABSORB_AMOUNT_CHANGED", "player") end
-tick(0.01, 0.01)
+tick(0.11, 0.01)  -- (in a fight: one look per 0.1 s from the game's news – this burst comes right after the last)
 C_UnitAuras.GetPlayerAuraBySpellID = f
 for id, n in pairs(ASKED) do if id ~= 13033 then MAXASK = math.max(MAXASK, n) end end
 ''')

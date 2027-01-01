@@ -22,8 +22,10 @@ local function LockOn()
 end
 local Plain = ns.Plain   -- (a hidden value -> nil)
 
--- The spell's name if you know it, else nil. (Asked on each hover: cheap, and a new rank counts at once.)
-local function Known(ids, fallback)
+-- The spell's name if you know it, else nil. Asked of the game once and kept: till the game says your spells
+-- changed (a new rank counts at once), and a "no" for 10 seconds at most (the spellbook not yet read at login).
+local kept, keptAt = {}, {}   -- the list of IDs -> the name, or false
+local function Ask(ids, fallback)
     local SB = C_SpellBook or {}
     local ways = { SB.IsSpellKnown or false, SB.IsSpellInSpellBook or false, IsPlayerSpell or false, IsSpellKnown or false }
     for _, id in ipairs(ids) do
@@ -48,6 +50,21 @@ local function Known(ids, fallback)
         if ok and type(t) == "table" and Plain(t.name) then return fallback end
     end
     return nil
+end
+local function Known(ids, fallback)
+    local k = kept[ids]
+    if k then return k end
+    if k == false and GetTime() - (keptAt[ids] or 0) < 10 then return nil end
+    local n = Ask(ids, fallback)
+    kept[ids], keptAt[ids] = n or false, GetTime()
+    return n
+end
+do
+    local ev = CreateFrame("Frame")
+    for _, e in ipairs({ "SPELLS_CHANGED", "LEARNED_SPELL_IN_TAB", "PLAYER_ENTERING_WORLD", "PLAYER_TALENT_UPDATE" }) do
+        pcall(ev.RegisterEvent, ev, e)
+    end
+    ev:SetScript("OnEvent", function() kept[SPELL_IDS], kept[LOCK_IDS] = nil, nil end)
 end
 function ns.ComprehendSpell() return Known(SPELL_IDS, SPELL_NAME) end
 function ns.PickLockSpell()
@@ -271,7 +288,6 @@ end
 -- your bags). On a frame of ours over the bag's own button (never a field on the game's button); looked at as a bag
 -- opens and as your bags change – never each frame.
 local marks = setmetatable({}, { __mode = "k" })   -- the bag's item button -> our mark over it
-local hooked = setmetatable({}, { __mode = "k" })
 local function MarkOn() return ns.db and ns.db.scrollMark ~= false end
 local function Mark(button)
     local m = marks[button]
@@ -298,33 +314,39 @@ local function MarkButton(button, on)
     local yes = on and type(bag) == "number" and type(slot) == "number" and ns.IsUnreadScroll(bag, slot, true)
     if yes then Mark(button):Show() elseif marks[button] then marks[button]:Hide() end
 end
-local function MarkFrame(frame)
-    -- (in a fight the game hides your bags' items: the marks left as they are – looked at again after)
-    if not (frame and frame.EnumerateValidItems and frame:IsShown()) or InCombatLockdown() then return end
-    local on = MarkOn()
-    if not on and next(marks) == nil then return end   -- (off, and none ever made: nothing to take away)
-    for _, button in frame:EnumerateValidItems() do MarkButton(button, on) end
-end
--- each bag window: looked at as it opens (a moment after: its buttons filled) and as the game fills it again
-local function Hook(frame)
-    if hooked[frame] then return end
-    hooked[frame] = true
-    frame:HookScript("OnShow", function(self)
-        C_Timer.After(0, function() ns.Safe("scrolls", MarkFrame, self) end)
-    end)
-    if frame.UpdateItems and hooksecurefunc then
-        hooksecurefunc(frame, "UpdateItems", function(self) ns.Safe("scrolls", MarkFrame, self) end)
+-- Marks on the bags' item buttons, for this and for the gear sets' icons (BagSets): each bag window looked at as it
+-- opens (a moment after: its buttons filled) and as the game fills it again. On(): the switch; Each(button, on):
+-- shows or hides that button's mark; marks: the button -> its mark. Gives back the look at every bag window.
+function ns.BagMarker(label, On, Each, marks)
+    local hooked = setmetatable({}, { __mode = "k" })
+    local function Frame(frame)
+        -- (in a fight the game hides your bags' items: the marks left as they are – looked at again after)
+        if not (frame and frame.EnumerateValidItems and frame:IsShown()) or InCombatLockdown() then return end
+        local on = On()
+        if not on and next(marks) == nil then return end   -- (off, and none ever made: nothing to take away)
+        for _, button in frame:EnumerateValidItems() do Each(button, on) end
+    end
+    local function Hook(frame)
+        if hooked[frame] then return end
+        hooked[frame] = true
+        frame:HookScript("OnShow", function(self)
+            C_Timer.After(0, function() ns.Safe(label, Frame, self) end)
+        end)
+        if frame.UpdateItems and hooksecurefunc then
+            hooksecurefunc(frame, "UpdateItems", function(self) ns.Safe(label, Frame, self) end)
+        end
+    end
+    return function()
+        if not ContainerFrameUtil_EnumerateContainerFrames then return end
+        for _, frame in ContainerFrameUtil_EnumerateContainerFrames() do
+            Hook(frame)
+            Frame(frame)
+        end
+        if not On() then for _, m in pairs(marks) do m:Hide() end end
     end
 end
 function ns.ScrollMarkOf(button) return marks[button] end   -- (tests)
-function ns.MarkScrolls()
-    if not ContainerFrameUtil_EnumerateContainerFrames then return end
-    for _, frame in ContainerFrameUtil_EnumerateContainerFrames() do
-        Hook(frame)
-        MarkFrame(frame)
-    end
-    if not MarkOn() then for _, m in pairs(marks) do m:Hide() end end
-end
+ns.MarkScrolls = ns.BagMarker("scrolls", MarkOn, MarkButton, marks)
 do
     local ev = CreateFrame("Frame")
     ev:RegisterEvent("PLAYER_LOGIN")

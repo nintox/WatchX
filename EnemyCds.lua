@@ -200,6 +200,7 @@ local function InSight(_, key, cls)
 end
 function C.Look()
     lookAt = GetTime()
+    C.lookDue = nil
     EachEnemy(InSight)
 end
 
@@ -507,7 +508,9 @@ function C.Paint(fromTick)
     local now, moving = GetTime(), Moving()
     local list
     if moving or now < demoUntil then list = Demo() else
-        if not fromTick then C.Look() end
+        -- (42 units asked at each look: at a paint only when a nameplate, your target or focus changed since the
+        -- last one, or half a second went – the bar is painted at every enemy trick seen)
+        if not fromTick and (C.lookDue or now - lookAt >= 0.5) then C.Look() end
         list = C.Active()
     end
     local s, per, most = C.Size(), C.PerRow(), C.Most()
@@ -827,12 +830,17 @@ end
 
 -- ---------------------------------------------------------------- the game's news
 local ev = CreateFrame("Frame")
-for _, e in ipairs({ "LOSS_OF_CONTROL_ADDED", "LOSS_OF_CONTROL_UPDATE", "PLAYER_ENTERING_WORLD" }) do
+for _, e in ipairs({ "LOSS_OF_CONTROL_ADDED", "LOSS_OF_CONTROL_UPDATE", "PLAYER_ENTERING_WORLD",
+                     "NAME_PLATE_UNIT_ADDED", "PLAYER_TARGET_CHANGED", "PLAYER_FOCUS_CHANGED" }) do
     pcall(ev.RegisterEvent, ev, e)
 end
 if ev.RegisterUnitEvent then pcall(ev.RegisterUnitEvent, ev, "UNIT_SPELLCAST_INTERRUPTED", "player")
 else pcall(ev.RegisterEvent, ev, "UNIT_SPELLCAST_INTERRUPTED") end
 ev:SetScript("OnEvent", function(_, e, a1, a2, a3, a4)
+    if e == "NAME_PLATE_UNIT_ADDED" or e == "PLAYER_TARGET_CHANGED" or e == "PLAYER_FOCUS_CHANGED" then
+        C.lookDue = true   -- (someone new may be in sight: the next paint looks)
+        return
+    end
     if not db() then return end
     if e == "LOSS_OF_CONTROL_ADDED" or e == "LOSS_OF_CONTROL_UPDATE" then
         ns.Safe("enemy cooldowns", C.OnLoss)
@@ -840,6 +848,7 @@ ev:SetScript("OnEvent", function(_, e, a1, a2, a3, a4)
         ns.Safe("enemy cooldowns", C.OnInterrupted, a1, a2, a4)
     elseif e == "PLAYER_ENTERING_WORLD" then
         wipe(C.sight); wipe(C.classSight); wipe(C.anon)
+        C.lookDue = true
         ns.Safe("enemy cooldowns", C.Paint)
     end
 end)

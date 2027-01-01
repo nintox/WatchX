@@ -1121,6 +1121,200 @@ function ns.ShieldEnds()
     end
     return soon, dur
 end
+-- (Update's three cases, each its own function: your shields read · hidden in a fight · none)
+local function UpList(list, all, allTop, readable)
+    local mains, extras = {}, {}
+    local color, iconName, guess
+    for _, s in ipairs(list) do
+        if s.school then
+            extras[#extras + 1] = Hex(s.color) .. "+" .. Short(s.amount) .. (s.guess and "?" or "") .. " " .. s.school .. "|r"
+        else
+            mains[#mains + 1] = s.name
+            color, iconName = color or s.color, iconName or s.name
+            guess = guess or s.guess
+        end
+    end
+    local extra = #extras > 0 and table.concat(extras, "  ") or nil
+    -- the wards not on the bar itself: the thin lines under it
+    local wards = {}
+    for n in pairs(wardSeen) do wardSeen[n] = nil end
+    for _, s in ipairs(list) do
+        if s.school then schoolBy[s.name] = s.school; wardSeen[s.name] = { amount = s.amount, top = s.top } end
+    end
+    for _, s in ipairs(list) do
+        if s.school and not (#mains == 0 and s == list[1]) then
+            wards[#wards + 1] = { amount = s.amount, top = s.top, color = s.color, school = s.school, guess = s.guess }
+        end
+    end
+    -- when they run out: remembered for a fight; the bar shows the soonest of the ones on it
+    local names, soon, soonDur = {}, nil, nil
+    for _, s in ipairs(list) do
+        names[s.name] = true
+        endsBy[s.name] = s.ends or endsBy[s.name]
+        durBy[s.name] = s.dur or durBy[s.name]
+        local onBar = (#mains > 0 and not s.school) or (#mains == 0 and s == list[1])
+        if onBar and endsBy[s.name] and endsBy[s.name] < (soon or math.huge) then
+            soon, soonDur = endsBy[s.name], durBy[s.name] or DUR[s.name]
+        end
+    end
+    if readable then for n in pairs(endsBy) do if not names[n] then endsBy[n] = nil end end end
+    if not InCombatLockdown() then for n in pairs(castAt) do if not names[n] then castAt[n] = nil end end end
+    PickCd(#mains > 0 and mains or { list[1].name })
+    ShowCd(nil)   -- (up: its time left on the icon, as before)
+    if #mains == 1 then topBy[mains[1]] = allTop end
+    if #mains > 0 then
+        last = { names = table.concat(mains, " + "), top = allTop, color = color, icon = Icon(iconName), mainTop = allTop }
+        Paint(last.names, all, allTop, color, last.icon, extra, guess, wards)
+    else   -- only one-kind shields (a Fire Ward): that one on the bar
+        local s = list[1]
+        last = nil
+        Paint(s.name .. " (" .. s.school .. ")", s.amount, s.top, s.color, Icon(s.name),
+            #extras > 1 and table.concat(extras, "  ", 2) or nil, s.guess, wards)
+    end
+    SetTimer(soon, soonDur)
+end
+-- (in a fight the game may hand over your buffs with the shields just left out – not hidden, missing: so in a
+-- fight its word and its news are asked too, even when what it gave looked readable)
+local function UpHidden(total, up, upEnds, idOf)
+    -- the buffs can't be read (a fight), but a shield is up: the game's total, its name(s)
+    if up and #up == 0 and not Secret(total) and (tonumber(total) or 0) > 0 then up, upEnds = LeftWards() end
+    local l = last or { names = "Shield", top = tonumber(Plain(total)) or 1, color = { 1, 0.82, 0 } }
+    -- as out of a fight: the shields for all damage on the bar (its time on the icon), the wards as lines under
+    -- it – what's in each is hidden now, so the line shows what it held when last seen (full, cast now), and
+    -- the bar the game's total for them all
+    local mains, wl = {}, {}
+    for _, n in ipairs(up or {}) do
+        local sc = schoolBy[n] or WARD_SCHOOL[n]
+        if sc then wl[#wl + 1] = { name = n, school = sc } else mains[#mains + 1] = n end
+    end
+    local onBar = mains
+    if #mains == 0 and wl[1] then onBar = { wl[1].name }; table.remove(wl, 1) end
+    -- when they run out: what the game still says, else what was seen before the fight, else cast now
+    local soon, soonDur
+    if up and #up > 0 then
+        local now, here, bar = GetTime(), {}, {}
+        for _, n in ipairs(onBar) do bar[n] = true end
+        for _, n in ipairs(up) do
+            here[n] = true
+            local e = upEnds and upEnds[n]
+            if not e and not (endsBy[n] and endsBy[n] > now) and DUR[n] then e = now + DUR[n] end
+            endsBy[n] = e or endsBy[n]
+            if bar[n] and endsBy[n] and endsBy[n] < (soon or math.huge) then soon, soonDur = endsBy[n], durBy[n] or DUR[n] end
+        end
+        -- (not answered for now: gone – except a ward, which the game may just not answer for: it ends with its
+        -- time, so it's there for the fallback when the shield breaks and the total says something still holds)
+        for n in pairs(endsBy) do
+            if not here[n] and not (schoolBy[n] or WARD_SCHOOL[n]) then endsBy[n] = nil end
+        end
+    end
+    -- what's in each: the game's own amounts when it gives them (exact, even hidden ones – it shows them);
+    -- else, with its total readable, the wards at what they held when last seen and the rest the shield's;
+    -- else only the total
+    local live, split = {}, #wl > 0
+    for _, n in ipairs(onBar) do live[n] = LiveAmount(idOf and idOf[n]) end
+    for _, w in ipairs(wl) do live[w.name] = LiveAmount(idOf and idOf[w.name]); split = split and live[w.name] ~= nil end
+    local mainAmt
+    if split then
+        if #onBar == 1 then mainAmt = live[onBar[1]]
+        else   -- (more than one on the bar: added up, if the numbers can be read)
+            local sum = 0
+            for _, n in ipairs(onBar) do local v = live[n]; if type(Plain(v)) == "number" then sum = sum + v else sum = nil break end end
+            mainAmt = sum
+        end
+        split = mainAmt ~= nil
+    end
+    -- (a ward: what it held when last seen, else – cast in the fight – what the spell says it holds when new)
+    local was = {}
+    for _, w in ipairs(wl) do
+        local seen = wardSeen[w.name]
+        was[w.name] = seen and seen.amount or FromText(Desc(idOf and idOf[w.name]))
+    end
+    local est = not split and #wl > 0 and type(Plain(total)) == "number"
+    for _, w in ipairs(wl) do est = est and was[w.name] ~= nil end
+    local wards, wardSum = {}, 0
+    for _, w in ipairs(wl) do
+        local seen = wardSeen[w.name]
+        local amt = split and live[w.name] or was[w.name] or 1
+        if est then amt = math.min(amt, math.max(0, total - wardSum)); wardSum = wardSum + amt end
+        wards[#wards + 1] = { amount = amt, top = seen and seen.top or was[w.name] or (type(Plain(amt)) == "number" and amt) or 1,
+            color = SCHOOL[w.school], school = w.school, quiet = not (split or est),   -- (quiet: the total has it)
+            known = split or was[w.name] ~= nil, name = w.name }
+    end
+    if est then mainAmt = math.max(0, total - wardSum) end
+    -- the total hidden (a fight): the wards' part taken off it, if the game lets a hidden number be worked with –
+    -- then "448 +175" as out of a fight; else the total, with the wards' part shown in it ("623 · 175 Fire")
+    if mainAmt == nil and #wards > 0 and Secret(total) then
+        local sum = 0
+        for _, wd in ipairs(wards) do
+            if wd.known and type(Plain(wd.amount)) == "number" then sum = sum + wd.amount else sum = nil break end
+        end
+        if sum then
+            local ok, m = pcall(function() return total - sum end)
+            if ok and m ~= nil then
+                mainAmt = m
+                for _, wd in ipairs(wards) do wd.quiet = false end
+            end
+        end
+    end
+    if #onBar > 0 then
+        local sc = #mains == 0 and (schoolBy[onBar[1]] or WARD_SCHOOL[onBar[1]])
+        l.names = table.concat(onBar, " + ") .. (sc and (" (" .. sc .. ")") or "")
+        l.color = (sc and SCHOOL[sc]) or COLORS[onBar[1]] or l.color
+        l.icon = Icon(onBar[1]) or l.icon
+    end
+    if total ~= nil and not Secret(total) then l.top = math.max(l.top or 1, total) end
+    last = l
+    PickCd(onBar)
+    ShowCd(nil)
+    if mainAmt ~= nil then   -- the shield's own on the bar, the wards beside it: "448 +175", as out of a fight
+        local top = l.mainTop or (type(Plain(mainAmt)) == "number" and mainAmt) or 1
+        if type(Plain(mainAmt)) == "number" then top = math.max(top, mainAmt) end
+        l.mainTop = top
+        Paint(l.names, mainAmt, top, l.color, l.icon, nil, false, wards)
+    else   -- only the total: the wards are in it – what they hold shown in it ("623 · 175 Fire"), else named ("Ice Barrier + Fire Ward")
+        local names = l.names
+        if db().shieldWards ~= false then for _, wd in ipairs(wards) do if not wd.known then names = names .. " + " .. wd.name end end end
+        Paint(names, total or l.top, l.top, l.color, l.icon, nil, total == nil, wards)
+    end
+    SetTimer(soon, soonDur)
+end
+-- true: nothing up and nothing to wait for (no ticker)
+local function UpNone(total)
+    last = nil
+    seenNames = {}
+    for n in pairs(castAt) do castAt[n] = nil end   -- (nothing holds: none of them is up)
+    for n in pairs(wardSeen) do wardSeen[n] = nil end
+    for n in pairs(endsBy) do endsBy[n] = nil end
+    for n in pairs(durBy) do durBy[n] = nil end
+    SetTimer(nil)
+    -- it broke or ran out, its spell not ready yet: the bar stays, empty, the icon counting down till you can
+    -- cast it again
+    local stay = cdName and db().shieldCdStay == true and Track(cdName, false)   -- (off unless ticked: gone, it's gone)
+    -- a fight with the game's total hidden: it may hold a shield cast again just now – the game's word of it
+    -- doesn't always come, and its cooldown may not tell (seen in game: an empty bar after Ice Barrier again).
+    -- So the game's own total on the bar: it draws what's really there (empty when nothing is)
+    local fight = InCombatLockdown()
+    if not (fight and Secret(total)) then holdSecret = false end
+    if cdName and fight and Secret(total) and (stay or holdSecret) then
+        holdSecret = true   -- (for the rest of the fight: the cooldown WatchX counts may be over, a new one up)
+        local top = topBy[cdName] or FromText(Desc(SpellRef(cdName))) or 1000
+        Paint(cdName, total, top, COLORS[cdName] or { 1, 0.82, 0 }, Icon(cdName), nil, nil, nil, false)
+        ShowCd(stay and cdName or nil)
+    elseif stay then
+        Paint(cdName, 0, 1, COLORS[cdName] or { 1, 0.82, 0 }, Icon(cdName), nil, nil, nil, true)
+        ShowCd(cdName)
+    else
+        ShowCd(nil)
+        if ticker then ticker:Cancel(); ticker = nil end
+        if db().shieldAlways == true then   -- no shield, but always shown: an empty bar
+            Paint("No shield", 0, 1, { 1, 0.82, 0 }, nil, nil)
+        elseif fr and not ns.IsMoving() then
+            fr:Hide()
+        end
+        return true
+    end
+end
+local pend = {}   -- due: an update is waiting for its timer · at: when the last one from an event ran
 local function Update()
     if ns.IsMoving() or demo then return end
     if not On() then Stop() return end
@@ -1129,197 +1323,12 @@ local function Update()
     local total = GameTotal()
     local hidden, up, upEnds, idOf
     if not (list and #list > 0) and (not readable or (ns.AurasHidden or InCombatLockdown)()) then hidden, up, upEnds, idOf = HiddenUp(total) end
-    if list and #list > 0 then
-        local mains, extras = {}, {}
-        local color, iconName, guess
-        for _, s in ipairs(list) do
-            if s.school then
-                extras[#extras + 1] = Hex(s.color) .. "+" .. Short(s.amount) .. (s.guess and "?" or "") .. " " .. s.school .. "|r"
-            else
-                mains[#mains + 1] = s.name
-                color, iconName = color or s.color, iconName or s.name
-                guess = guess or s.guess
-            end
-        end
-        local extra = #extras > 0 and table.concat(extras, "  ") or nil
-        -- the wards not on the bar itself: the thin lines under it
-        local wards = {}
-        for n in pairs(wardSeen) do wardSeen[n] = nil end
-        for _, s in ipairs(list) do
-            if s.school then schoolBy[s.name] = s.school; wardSeen[s.name] = { amount = s.amount, top = s.top } end
-        end
-        for _, s in ipairs(list) do
-            if s.school and not (#mains == 0 and s == list[1]) then
-                wards[#wards + 1] = { amount = s.amount, top = s.top, color = s.color, school = s.school, guess = s.guess }
-            end
-        end
-        -- when they run out: remembered for a fight; the bar shows the soonest of the ones on it
-        local names, soon, soonDur = {}, nil, nil
-        for _, s in ipairs(list) do
-            names[s.name] = true
-            endsBy[s.name] = s.ends or endsBy[s.name]
-            durBy[s.name] = s.dur or durBy[s.name]
-            local onBar = (#mains > 0 and not s.school) or (#mains == 0 and s == list[1])
-            if onBar and endsBy[s.name] and endsBy[s.name] < (soon or math.huge) then
-                soon, soonDur = endsBy[s.name], durBy[s.name] or DUR[s.name]
-            end
-        end
-        if readable then for n in pairs(endsBy) do if not names[n] then endsBy[n] = nil end end end
-        if not InCombatLockdown() then for n in pairs(castAt) do if not names[n] then castAt[n] = nil end end end
-        PickCd(#mains > 0 and mains or { list[1].name })
-        ShowCd(nil)   -- (up: its time left on the icon, as before)
-        if #mains == 1 then topBy[mains[1]] = allTop end
-        if #mains > 0 then
-            last = { names = table.concat(mains, " + "), top = allTop, color = color, icon = Icon(iconName), mainTop = allTop }
-            Paint(last.names, all, allTop, color, last.icon, extra, guess, wards)
-        else   -- only one-kind shields (a Fire Ward): that one on the bar
-            local s = list[1]
-            last = nil
-            Paint(s.name .. " (" .. s.school .. ")", s.amount, s.top, s.color, Icon(s.name),
-                #extras > 1 and table.concat(extras, "  ", 2) or nil, s.guess, wards)
-        end
-        SetTimer(soon, soonDur)
-    -- (in a fight the game may hand over your buffs with the shields just left out – not hidden, missing: so in a
-    -- fight its word and its news are asked too, even when what it gave looked readable)
-    elseif hidden then
-        -- the buffs can't be read (a fight), but a shield is up: the game's total, its name(s)
-        if up and #up == 0 and not Secret(total) and (tonumber(total) or 0) > 0 then up, upEnds = LeftWards() end
-        local l = last or { names = "Shield", top = tonumber(Plain(total)) or 1, color = { 1, 0.82, 0 } }
-        -- as out of a fight: the shields for all damage on the bar (its time on the icon), the wards as lines under
-        -- it – what's in each is hidden now, so the line shows what it held when last seen (full, cast now), and
-        -- the bar the game's total for them all
-        local mains, wl = {}, {}
-        for _, n in ipairs(up or {}) do
-            local sc = schoolBy[n] or WARD_SCHOOL[n]
-            if sc then wl[#wl + 1] = { name = n, school = sc } else mains[#mains + 1] = n end
-        end
-        local onBar = mains
-        if #mains == 0 and wl[1] then onBar = { wl[1].name }; table.remove(wl, 1) end
-        -- when they run out: what the game still says, else what was seen before the fight, else cast now
-        local soon, soonDur
-        if up and #up > 0 then
-            local now, here, bar = GetTime(), {}, {}
-            for _, n in ipairs(onBar) do bar[n] = true end
-            for _, n in ipairs(up) do
-                here[n] = true
-                local e = upEnds and upEnds[n]
-                if not e and not (endsBy[n] and endsBy[n] > now) and DUR[n] then e = now + DUR[n] end
-                endsBy[n] = e or endsBy[n]
-                if bar[n] and endsBy[n] and endsBy[n] < (soon or math.huge) then soon, soonDur = endsBy[n], durBy[n] or DUR[n] end
-            end
-            -- (not answered for now: gone – except a ward, which the game may just not answer for: it ends with its
-            -- time, so it's there for the fallback when the shield breaks and the total says something still holds)
-            for n in pairs(endsBy) do
-                if not here[n] and not (schoolBy[n] or WARD_SCHOOL[n]) then endsBy[n] = nil end
-            end
-        end
-        -- what's in each: the game's own amounts when it gives them (exact, even hidden ones – it shows them);
-        -- else, with its total readable, the wards at what they held when last seen and the rest the shield's;
-        -- else only the total
-        local live, split = {}, #wl > 0
-        for _, n in ipairs(onBar) do live[n] = LiveAmount(idOf and idOf[n]) end
-        for _, w in ipairs(wl) do live[w.name] = LiveAmount(idOf and idOf[w.name]); split = split and live[w.name] ~= nil end
-        local mainAmt
-        if split then
-            if #onBar == 1 then mainAmt = live[onBar[1]]
-            else   -- (more than one on the bar: added up, if the numbers can be read)
-                local sum = 0
-                for _, n in ipairs(onBar) do local v = live[n]; if type(Plain(v)) == "number" then sum = sum + v else sum = nil break end end
-                mainAmt = sum
-            end
-            split = mainAmt ~= nil
-        end
-        -- (a ward: what it held when last seen, else – cast in the fight – what the spell says it holds when new)
-        local was = {}
-        for _, w in ipairs(wl) do
-            local seen = wardSeen[w.name]
-            was[w.name] = seen and seen.amount or FromText(Desc(idOf and idOf[w.name]))
-        end
-        local est = not split and #wl > 0 and type(Plain(total)) == "number"
-        for _, w in ipairs(wl) do est = est and was[w.name] ~= nil end
-        local wards, wardSum = {}, 0
-        for _, w in ipairs(wl) do
-            local seen = wardSeen[w.name]
-            local amt = split and live[w.name] or was[w.name] or 1
-            if est then amt = math.min(amt, math.max(0, total - wardSum)); wardSum = wardSum + amt end
-            wards[#wards + 1] = { amount = amt, top = seen and seen.top or was[w.name] or (type(Plain(amt)) == "number" and amt) or 1,
-                color = SCHOOL[w.school], school = w.school, quiet = not (split or est),   -- (quiet: the total has it)
-                known = split or was[w.name] ~= nil, name = w.name }
-        end
-        if est then mainAmt = math.max(0, total - wardSum) end
-        -- the total hidden (a fight): the wards' part taken off it, if the game lets a hidden number be worked with –
-        -- then "448 +175" as out of a fight; else the total, with the wards' part shown in it ("623 · 175 Fire")
-        if mainAmt == nil and #wards > 0 and Secret(total) then
-            local sum = 0
-            for _, wd in ipairs(wards) do
-                if wd.known and type(Plain(wd.amount)) == "number" then sum = sum + wd.amount else sum = nil break end
-            end
-            if sum then
-                local ok, m = pcall(function() return total - sum end)
-                if ok and m ~= nil then
-                    mainAmt = m
-                    for _, wd in ipairs(wards) do wd.quiet = false end
-                end
-            end
-        end
-        if #onBar > 0 then
-            local sc = #mains == 0 and (schoolBy[onBar[1]] or WARD_SCHOOL[onBar[1]])
-            l.names = table.concat(onBar, " + ") .. (sc and (" (" .. sc .. ")") or "")
-            l.color = (sc and SCHOOL[sc]) or COLORS[onBar[1]] or l.color
-            l.icon = Icon(onBar[1]) or l.icon
-        end
-        if total ~= nil and not Secret(total) then l.top = math.max(l.top or 1, total) end
-        last = l
-        PickCd(onBar)
-        ShowCd(nil)
-        if mainAmt ~= nil then   -- the shield's own on the bar, the wards beside it: "448 +175", as out of a fight
-            local top = l.mainTop or (type(Plain(mainAmt)) == "number" and mainAmt) or 1
-            if type(Plain(mainAmt)) == "number" then top = math.max(top, mainAmt) end
-            l.mainTop = top
-            Paint(l.names, mainAmt, top, l.color, l.icon, nil, false, wards)
-        else   -- only the total: the wards are in it – what they hold shown in it ("623 · 175 Fire"), else named ("Ice Barrier + Fire Ward")
-            local names = l.names
-            if db().shieldWards ~= false then for _, wd in ipairs(wards) do if not wd.known then names = names .. " + " .. wd.name end end end
-            Paint(names, total or l.top, l.top, l.color, l.icon, nil, total == nil, wards)
-        end
-        SetTimer(soon, soonDur)
-    else
-        last = nil
-        seenNames = {}
-        for n in pairs(castAt) do castAt[n] = nil end   -- (nothing holds: none of them is up)
-        for n in pairs(wardSeen) do wardSeen[n] = nil end
-        for n in pairs(endsBy) do endsBy[n] = nil end
-        for n in pairs(durBy) do durBy[n] = nil end
-        SetTimer(nil)
-        -- it broke or ran out, its spell not ready yet: the bar stays, empty, the icon counting down till you can
-        -- cast it again
-        local stay = cdName and db().shieldCdStay == true and Track(cdName, false)   -- (off unless ticked: gone, it's gone)
-        -- a fight with the game's total hidden: it may hold a shield cast again just now – the game's word of it
-        -- doesn't always come, and its cooldown may not tell (seen in game: an empty bar after Ice Barrier again).
-        -- So the game's own total on the bar: it draws what's really there (empty when nothing is)
-        local fight = InCombatLockdown()
-        if not (fight and Secret(total)) then holdSecret = false end
-        if cdName and fight and Secret(total) and (stay or holdSecret) then
-            holdSecret = true   -- (for the rest of the fight: the cooldown WatchX counts may be over, a new one up)
-            local top = topBy[cdName] or FromText(Desc(SpellRef(cdName))) or 1000
-            Paint(cdName, total, top, COLORS[cdName] or { 1, 0.82, 0 }, Icon(cdName), nil, nil, nil, false)
-            ShowCd(stay and cdName or nil)
-        elseif stay then
-            Paint(cdName, 0, 1, COLORS[cdName] or { 1, 0.82, 0 }, Icon(cdName), nil, nil, nil, true)
-            ShowCd(cdName)
-        else
-            ShowCd(nil)
-            if ticker then ticker:Cancel(); ticker = nil end
-            if db().shieldAlways == true then   -- no shield, but always shown: an empty bar
-                Paint("No shield", 0, 1, { 1, 0.82, 0 }, nil, nil)
-            elseif fr and not ns.IsMoving() then
-                fr:Hide()
-            end
-            return
-        end
-    end
+    if list and #list > 0 then UpList(list, all, allTop, readable)
+    elseif hidden then UpHidden(total, up, upEnds, idOf)
+    elseif UpNone(total) then return end
     if not ticker and C_Timer and C_Timer.NewTicker then   -- (4 a second while a shield is up: it drains as you're hit)
-        ticker = C_Timer.NewTicker(0.25, function() ns.Safe("shield", Update) end)
+        -- (this look covers an event still waiting for its own)
+        ticker = C_Timer.NewTicker(0.25, function() pend.due = nil; ns.Safe("shield", Update) end)
     end
 end
 ns.UpdateShield = Update
@@ -1650,7 +1659,16 @@ ev:SetScript("OnEvent", function(_, e, unit, info, a3)
     end
     if e == "UNIT_AURA" and info and ns.AuraNews then ns.Safe("aura news", ns.AuraNews, unit, info) end
     -- (a fight sends these in bursts – a hit, its absorb, the buff's news: looked at once, the next frame)
-    if ev.due or not C_Timer then if not C_Timer then ns.Safe("shield", Update) end return end
-    ev.due = true
-    C_Timer.After(0, function() ev.due = nil; ns.Safe("shield", Update) end)
+    -- In a fight at most one look per 0.1 s from these (the last one always comes, late by that at most); the
+    -- ticker's own look in between stands in for it.
+    if not C_Timer then ns.Safe("shield", Update) return end
+    if pend.due then return end
+    pend.due = true
+    local wait = 0
+    if InCombatLockdown() then wait = math.max(0, 0.1 - (GetTime() - (pend.at or 0))) end
+    C_Timer.After(wait, function()
+        if not pend.due then return end
+        pend.due, pend.at = nil, GetTime()
+        ns.Safe("shield", Update)
+    end)
 end)

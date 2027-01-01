@@ -1212,7 +1212,7 @@ ev:SetScript("OnEvent", function(_, e)
     elseif e == "ADDON_LOADED" then
         ns.Safe("scoreboard colours", E.HookBoards)
     elseif e == "UPDATE_BATTLEFIELD_SCORE" then   -- (after the game's own: its names drawn, ours on them)
-        E.boardCls = {}   -- (more classes known now)
+        if E.boardCls and next(E.boardCls) then E.boardCls = {} end   -- (more classes known now)
         ns.Safe("scoreboard colours", E.PaintBoard)
     elseif e == "PLAYER_TARGET_CHANGED" then
         if E.fr and E.fr:IsShown() and E.InBG() then
@@ -1221,7 +1221,7 @@ ev:SetScript("OnEvent", function(_, e)
         end
     elseif e == "GROUP_ROSTER_UPDATE" then
         E.mates = nil
-        E.boardCls = {}
+        if E.boardCls and next(E.boardCls) then E.boardCls = {} end
         if E.after or not (E.fr and E.fr:IsShown()) then ns.Safe("battleground enemies", E.Refresh) end
     elseif e == "PLAYER_REGEN_ENABLED" then
         if E.after then ns.Safe("battleground enemies", E.Refresh) end

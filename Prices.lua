@@ -1272,6 +1272,15 @@ end
     -- Sell: the price of everything in the list, asked for in one go (50 a time) as you open it, and again every other
     -- minute it's in front. T.keys: { those to ask for … }; T.asking: { id = true }, sent and not answered.
     function T.NoAsk() T.keys, T.asking, T.look = nil, nil, nil end   -- (a look-up dropped: what was to ask, what was asked, and whose it was)
+    -- The one way out of what's picked: the purchase priced, the one picked and its question. search: what was
+    -- searched for and how far the list is rolled, too; said: the last word said; ask: the look-up, too.
+    function T.Reset(search, said, ask)
+        Drop()
+        T.sel, T.want = nil, nil
+        if search then T.query, T.found, T.type, T.top = nil, nil, nil, 0 end
+        if said then T.said = nil end
+        if ask then T.NoAsk() end
+    end
     function T.SendKeys()
         if not (T.mode == "sell" or T.deals and T.watch) or not T.keys or T.asking or T.type then return end
         local part = table.remove(T.keys, 1)
@@ -1350,7 +1359,7 @@ end
         if type(ns.db.ahKeep) ~= "table" then ns.db.ahKeep = {} end
         local on = not ns.db.ahKeep[x.id]
         ns.db.ahKeep[x.id] = on or nil
-        if on and T.sel and T.sel.id == x.id then Drop(); T.sel, T.want = nil, nil end
+        if on and T.sel and T.sel.id == x.id then T.Reset() end
         T.Told(x, on)
         T.Paint()
     end
@@ -2278,10 +2287,10 @@ end
         if not Idle() then return end   -- (asked again as it's ready: T.Ready)
         T.type = nil
         if T.query == q.text and T.found then return end
-        Drop()
+        T.Reset(nil, true)
         if T.mode == "sell" then T.mode = "buy" end
         T.deals = nil
-        T.sel, T.want, T.said, T.more = nil, nil, nil, nil
+        T.more = nil
         local O = Enum and Enum.AuctionHouseSortOrder
         A.SendBrowseQuery({ searchString = q.text, sorts = { { sortOrder = O and O.Name or 1, reverseSort = false } }, filters = {}, itemClassFilters = {} })
     end
@@ -2304,8 +2313,7 @@ end
         x:SetScript("OnClick", function()
             e:SetText("")
             e:ClearFocus()
-            Drop()
-            T.sel, T.want, T.query, T.found, T.type, T.top = nil, nil, nil, nil, nil, 0
+            T.Reset(true)
             ns.Safe("prices", T.Paint)
         end)
         e:SetAutoFocus(false)
@@ -2622,9 +2630,8 @@ end
         f.go:HookScript("OnEnable", function() gf:Show() end)
         f:SetScript("OnHide", function(self)   -- (gone with the auction house, too)
             T.Under(false)
-            Drop()
-            T.want, T.sel, T.watch, P.quiet = nil, nil, nil, nil
-            T.NoAsk()   -- (a look-up not sent yet would stop the next watch and the next check)
+            T.Reset(nil, nil, true)   -- (a look-up not sent yet would stop the next watch and the next check)
+            T.watch, P.quiet = nil, nil
             self:Hide()
             Front(T.tab, false)
             if T.was then Front(T.was, true); T.was = nil end
@@ -2633,8 +2640,7 @@ end
     end
     function T.List(which)   -- Buy's Favorites or Consumables
         ns.db.ahList = which
-        Drop()
-        T.sel, T.want, T.said, T.query, T.found, T.type, T.top = nil, nil, nil, nil, nil, nil, 0
+        T.Reset(true, true)
         T.win.find:SetText("")
         ns.Safe("prices", T.Paint)
     end
@@ -2951,11 +2957,10 @@ end
         local want = mode == "deals" or nil
         if want then mode = "buy" end
         if T.win:IsShown() and T.mode == mode and T.deals == want then return end
-        Drop()
+        T.Reset(true, true, true)   -- (the other page's look-up: not this one's)
         T.deals = want
-        T.NoAsk()   -- (the other page's look-up: not this one's)
         if T.told then T.told:Hide() end
-        T.mode, T.sel, T.want, T.top, T.said, T.query, T.found, T.type = mode, nil, nil, 0, nil, nil, nil, nil
+        T.mode = mode
         T.win.find:SetText("")
         if not T.win:IsShown() then
             T.was = nil

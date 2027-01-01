@@ -22,7 +22,7 @@ function said(what) for _, m in ipairs(CHATLINES) do if tostring(m):find(what, 1
 ''')
 
 # 1) Gear & trinkets off: a trinket you wear used – 2 minutes – its icon mid-screen when it's back, nothing before
-ex('NS.db.gearOn = false; CD[101] = { GetTime(), 120 }; fire("BAG_UPDATE_COOLDOWN")')
+ex('NS.db.gearOn = false; CD[101] = { GetTime(), 120 }; fire("BAG_UPDATE_COOLDOWN"); tick(0.01, 0.01)')   # (looked at in the next frame)
 check(ev('NS.Gear.ready[13] ~= nil and NS.Gear.ready[13].id == 101'), "a trinket you wear used (gear bars off): its end waited for")
 ex('tick(100, 1)')
 check(ev('#PULSES') == 0, "…nothing before it's ready (no 30 s warning unless ticked)")
@@ -44,7 +44,7 @@ check(ev('#PULSES') == 2 and ev('PULSES[2].name') == "Earthstrike" and ev('said(
 ex('CD[101] = nil; fire("BAG_UPDATE_COOLDOWN"); NS.db.gearReadySoon = nil; NS.db.gearReadyChat = nil; PULSES = {}')
 
 # 3) the 30 s after you put one on: nothing
-ex('CD[102] = { GetTime(), 30 }; fire("BAG_UPDATE_COOLDOWN")')
+ex('CD[102] = { GetTime(), 30 }; fire("BAG_UPDATE_COOLDOWN"); tick(0.01, 0.01)')
 check(ev('NS.Gear.ready[14] == nil'), "a trinket just put on (its 30 s): not waited for")
 ex('tick(31, 1); CD[102] = nil')
 check(ev('#PULSES') == 0, "…no icon")
@@ -60,9 +60,9 @@ ex('CD[101] = { GetTime(), 120 }; fire("BAG_UPDATE_COOLDOWN"); tick(10, 1); CD[1
 check(ev('#PULSES') == 0 and ev('NS.Gear.ready[13] == nil'), "its cooldown reset: no icon at its old end")
 
 # 6) switched off: nothing
-ex('NS.db.gearReady = false; CD[101] = { GetTime(), 120 }; fire("BAG_UPDATE_COOLDOWN")')
+ex('NS.db.gearReady = false; CD[101] = { GetTime(), 120 }; fire("BAG_UPDATE_COOLDOWN"); tick(0.01, 0.01)')
 check(ev('NS.Gear.ready[13] == nil'), "Trinket ready off: nothing waited for")
-ex('tick(125, 1); CD[101] = nil; fire("BAG_UPDATE_COOLDOWN"); NS.db.gearReady = nil')
+ex('tick(125, 1); CD[101] = nil; fire("BAG_UPDATE_COOLDOWN"); tick(0.01, 0.01); NS.db.gearReady = nil')
 check(ev('#PULSES') == 0, "…no icon")
 
 # 7) its switches on the settings page

@@ -72,7 +72,11 @@ end
 -- each character's own: its sets, queues, what to wear on a mount (the items are its own)
 function G.Char()
     local d = db()
-    local key = (Plain(UnitName("player")) or "?") .. "-" .. (Plain(GetRealmName and GetRealmName()) or "")
+    local name, realm = Plain(UnitName("player")) or "?", Plain(GetRealmName and GetRealmName()) or ""
+    if name ~= G.charName or realm ~= G.charRealm then   -- (the key made once per name: this is asked per item painted)
+        G.charName, G.charRealm, G.charKey = name, realm, name .. "-" .. realm
+    end
+    local key = G.charKey
     d.gearChars = type(d.gearChars) == "table" and d.gearChars or {}
     local c = d.gearChars[key]
     if type(c) ~= "table" then c = {}; d.gearChars[key] = c end
@@ -325,7 +329,13 @@ do
     for _, e in ipairs({ "BAG_UPDATE_COOLDOWN", "PLAYER_EQUIPMENT_CHANGED", "PLAYER_ENTERING_WORLD", "PLAYER_REGEN_ENABLED" }) do
         pcall(rf.RegisterEvent, rf, e)
     end
-    rf:SetScript("OnEvent", function() ns.Safe("trinket ready", G.WatchReady) end)
+    -- the game sends these several times for one spell: one look in the next frame answers them all
+    local function Run() G.readyDue = nil; ns.Safe("trinket ready", G.WatchReady) end
+    rf:SetScript("OnEvent", function()
+        if G.readyDue then return end
+        G.readyDue = true
+        C_Timer.After(0, Run)
+    end)
 end
 
 -- ---------------------------------------------------------------- keys for the two trinkets you wear

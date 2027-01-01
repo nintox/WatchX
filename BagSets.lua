@@ -84,7 +84,6 @@ end
 
 -- ---------------------------------------------------------------- the set's icon on its bag slot
 local marks = setmetatable({}, weak)   -- the bag's item button -> our mark on it (a frame of ours, not a field of the game's)
-local hooked = setmetatable({}, weak)
 local function Mark(button)
     local m = marks[button]
     if m then return m end
@@ -118,28 +117,9 @@ local function MarkButton(button, on)
         marks[button]:Hide()
     end
 end
-local function MarkFrame(frame)
-    if not (frame and frame.EnumerateValidItems and frame:IsShown()) or InCombatLockdown() then return end
-    local on = B.On()
-    for _, button in frame:EnumerateValidItems() do MarkButton(button, on) end
-end
-local function Hook(frame)
-    if hooked[frame] then return end
-    hooked[frame] = true
-    frame:HookScript("OnShow", function(self) C_Timer.After(0, function() ns.Safe("gear sets in bags", MarkFrame, self) end) end)
-    if frame.UpdateItems and hooksecurefunc then
-        hooksecurefunc(frame, "UpdateItems", function(self) ns.Safe("gear sets in bags", MarkFrame, self) end)
-    end
-end
 function B.MarkOf(button) return marks[button] end   -- (tests)
-function B.MarkAll()
-    if not ContainerFrameUtil_EnumerateContainerFrames then return end
-    for _, frame in ContainerFrameUtil_EnumerateContainerFrames() do
-        Hook(frame)
-        MarkFrame(frame)
-    end
-    if not B.On() then for _, m in pairs(marks) do m:Hide() end end
-end
+-- (the walk over the bag windows and its hooks: shared with the purple scrolls – ns.BagMarker in Scrolls.lua)
+B.MarkAll = ns.BagMarker("gear sets in bags", function() return B.On() end, MarkButton, marks)
 
 -- ---------------------------------------------------------------- at a vendor: asked before it's sold
 local guard

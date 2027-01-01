@@ -190,7 +190,7 @@ fire("BAG_UPDATE_DELAYED")
 check(ev('#NS.recentUsed') == 0, "in a fight (bags hidden): nothing taken as used: %s" % ev('#NS.recentUsed'))
 ex(r"""
 C_Container.GetContainerItemInfo = HIDDENBAGS; COMBAT = false; fire("PLAYER_REGEN_ENABLED")
-COUNT[2] = 17; fire("BAG_UPDATE_DELAYED")
+COUNT[2] = 17; fire("BAG_UPDATE_DELAYED"); tick(0.4)   -- (counted 0.3 s after your bags changed)
 """)
 check(ev('#NS.recentUsed') == 1 and ev('NS.recentUsed[1].id') == 8766, "…the fight over: the next one used is noted")
 errs = errors(ev)

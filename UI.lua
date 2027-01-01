@@ -237,13 +237,24 @@ do
     end
     -- a frame and everything in it, in the look: texts, buttons' fonts, edit boxes, scroll bars. Again on each show
     -- (cheap: what's done is marked) – for rows made after the first.
-    local function Walk(f, depth)
-        if depth > 24 then return end
-        if f.GetRegions then
-            for _, r in ipairs({ f:GetRegions() }) do
-                if not r.wxFont and r.GetObjectType and r:GetObjectType() == "FontString" then Text(r) end
-            end
+    -- (a frame's regions and children taken as they're given, no table made of them: this walks every page seen
+    --  this session at each show)
+    local Walk
+    local function Regions(...)
+        for i = 1, select("#", ...) do
+            local r = select(i, ...)
+            if r and not r.wxFont and r.GetObjectType and r:GetObjectType() == "FontString" then Text(r) end
         end
+    end
+    local function Children(depth, ...)
+        for i = 1, select("#", ...) do
+            local c = select(i, ...)
+            if c then Walk(c, depth) end
+        end
+    end
+    Walk = function(f, depth)
+        if depth > 24 then return end
+        if f.GetRegions then Regions(f:GetRegions()) end
         local kind = f.GetObjectType and f:GetObjectType()
         if (kind == "Button" or kind == "CheckButton") and not f.wxBtnFont and f.GetNormalFontObject then
             f.wxBtnFont = true
@@ -271,9 +282,7 @@ do
         end
         local sbar = rawget(f, "ScrollBar")
         if type(sbar) == "table" and sbar.GetObjectType then Scroller(sbar) end
-        if f.GetChildren then
-            for _, c in ipairs({ f:GetChildren() }) do Walk(c, depth + 1) end
-        end
+        if f.GetChildren then Children(depth + 1, f:GetChildren()) end
     end
     function ns.Modernize(f)
         if f then Walk(f, 0) end
@@ -2615,6 +2624,11 @@ do
             self.hint:SetShown(self:GetText() == "" and not self:HasFocus())
             self.clear:SetShown(self:GetText() ~= "")
             if self.t then self.t:Cancel() end
+            if not (C_Timer and C_Timer.NewTimer) then   -- (no timers: at once, as the other search boxes do)
+                res.offset = 0
+                Shown(ns.Trim(self:GetText() or "") ~= "")
+                return
+            end
             self.t = C_Timer.NewTimer(0.12, function()
                 self.t = nil
                 res.offset = 0
@@ -2725,6 +2739,7 @@ do
         local obj = e.obj
         if not obj then return end
         win.scrollTok = (win.scrollTok or 0) + 1   -- (to that line, not where you were)
+        if not (C_Timer and C_Timer.After) then return end   -- (no timers: the page, not the line)
         C_Timer.After(0, function()
             local sf, p = nil, obj:GetParent()
             while p and p ~= UIParent and p ~= content do
@@ -3318,11 +3333,22 @@ function BuildSettings()
         end
     end
 
-    local function OnShow()
-        chips:Refresh()
-        for _, fn in ipairs(sizeTexts) do fn() end
-        for _, e in ipairs(fields) do e:Load() end
-        for _, cb in ipairs(checks) do cb:SetChecked(cb.get()) end
+    -- each of the two pages refreshes its own lines as it shows: the first page's are the first page.nSizes /
+    -- nFields / nChecks of the lists (counted where the second page starts), the second page's the rest – with its
+    -- watch list and the phone's line
+    local function OnShow(alerts)
+        local s0, f0, c0 = page.nSizes or #sizeTexts, page.nFields or #fields, page.nChecks or #checks
+        if not alerts then
+            for i = 1, s0 do sizeTexts[i]() end
+            for i = 1, f0 do fields[i]:Load() end
+            for i = 1, c0 do checks[i]:SetChecked(checks[i].get()) end
+            return
+        end
+        if chips then chips:Refresh() end
+        for i = s0 + 1, #sizeTexts do sizeTexts[i]() end
+        for i = f0 + 1, #fields do fields[i]:Load() end
+        for i = c0 + 1, #checks do checks[i]:SetChecked(checks[i].get()) end
+        if not status then return end
         local d, A = db(), ns.AccentCode()
         status:SetText("Instant alerts: " .. (d.instant == false and "|cff808080off|r"
                 or d.instantOK == false and "|cffff8040not working here, so the chat log is used (yellow bar)|r"
@@ -3337,6 +3363,7 @@ function BuildSettings()
     o:SetHeight(-y + 70)   -- the whole page, for the scroll bar
 
     -- the second page: the rare scan and how alerts look
+    page.nSizes, page.nFields, page.nChecks = #sizeTexts, #fields, #checks   -- (the first page's lines end here)
     local alertsPage = NewPage(nil, "Alerts & scan", "Alerts & scan", "The rare scan, what it looks for, and your alerts on screen and phone")
     section("SCAN & ALERT PROFILE")
     check("Rare scan", "Alerts you when a rare or a name on your list is near",
@@ -3588,7 +3615,7 @@ function BuildSettings()
     status:SetSpacing(3)
     y = y - 52
     local alertsO = o
-    alertsPage:SetScript("OnShow", function() OnShow(); ns.PageCards(alertsO) end)
+    alertsPage:SetScript("OnShow", function() OnShow(true); ns.PageCards(alertsO) end)
     o.contentH = -y + 40   -- (where its last card ends)
     o:SetHeight(-y + 70)
     page.alerts = alertsPage
@@ -5839,7 +5866,6 @@ do
         kb.cardStats = kb.card:CreateFontString(nil, "OVERLAY", "GameFontNormal")
         kb.cardStats:SetPoint("TOPLEFT", kb.card, "TOPLEFT", 10, -48)
         kb.lines = Lines(kb.card, 10, 0)
-        kb:SetScript("OnSizeChanged", nil)
         return kb
     end
 
@@ -7294,7 +7320,7 @@ end
 
 -- While sizing: the right edge and the corner set the width (the text stays as it is); the bottom edge the
 -- text size, gently (150 px of dragging = 100 %), so a small slip doesn't shrink it. The top-left corner stays put.
-local function SizeTo(f, st, cx, cy, naturalH, scaleKey, widthKey)
+local function SizeTo(f, st, cx, cy, scaleKey, widthKey)
     local sc = f:GetScale() or 1
     if st.mode == "B" then sc = ClampScale((st.scale or sc) + ((st.y or cy) - cy) / 150) end
     db()[scaleKey] = sc
@@ -7455,7 +7481,7 @@ local function BuildMini()
     m.naturalH = MINI_H
     AddGrips(m, function(self, st, cx, cy)
         if InCombatLockdown() then return end
-        SizeTo(self, st, cx, cy, self.naturalH, "miniScale", "miniWidth")
+        SizeTo(self, st, cx, cy, "miniScale", "miniWidth")
         RefreshMini()
     end, function(self)
         if InCombatLockdown() then return end
@@ -7519,10 +7545,13 @@ end
 function RefreshMini()
     local lines = MiniLines(moving)   -- unlocked: everything it can show, so the size is easy to judge
     -- the very same as last time (most seconds): only its visibility may have changed
-    local parts = { tostring(moving), tostring(mini:GetScale()), tostring(db().miniWidth),
-        tostring(ns.NearbyAttachWidth and ns.NearbyAttachWidth() or 0), tostring(MiniFrozen()) }
-    for i, l in ipairs(lines) do parts[#parts + 1] = l[1] .. "\1" .. l[2] end
-    local sig = table.concat(parts, "\2")
+    local parts = mini.sigParts   -- (one table, used again: this comes at every refresh)
+    if not parts then parts = {}; mini.sigParts = parts end
+    parts[1], parts[2], parts[3] = tostring(moving), tostring(mini:GetScale()), tostring(db().miniWidth)
+    parts[4], parts[5] = tostring(ns.NearbyAttachWidth and ns.NearbyAttachWidth() or 0), tostring(MiniFrozen())
+    local np = 5
+    for i, l in ipairs(lines) do np = np + 1; parts[np] = l[1] .. "\1" .. l[2] end
+    local sig = table.concat(parts, "\2", 1, np)
     if sig == mini.sig then
         ApplyMini()
         -- the mini bar shown/hidden or the red bar up/down: the stack under it moves
@@ -7664,7 +7693,7 @@ local function BuildAlertSpot()
         if button == "RightButton" then ns.MoveMenu(self) else ns.MoveSettings(self) end
     end)
     AddGrips(f, function(self, st, cx, cy)
-        SizeTo(self, st, cx, cy, TARGET_H, "alertScale", "alertWidth")
+        SizeTo(self, st, cx, cy, "alertScale", "alertWidth")
         self:SetWidth(math.max(220, self.text:GetStringWidth() + 64, db().alertWidth or 0))
         Remember(self)
         alertLabel:Set(self, "|cffff6060Alert|r · drag to move · right edge: width · bottom edge: text size (" .. Pct(self:GetScale() or 1)
@@ -7751,6 +7780,41 @@ local function LockBar()
     return f
 end
 
+-- every other bar of WatchX, unlocked or locked with the mini bar (one list: a bar in it is in both)
+function ns.MoveAll(on)
+    if ns.NearbyMove then ns.NearbyMove(on) end
+    if ns.LevelMove then ns.LevelMove(on) end
+    if ns.EatingMove then ns.EatingMove(on) end
+    if ns.FarmMove then ns.FarmMove(on) end
+    if ns.RebuffMove then ns.RebuffMove(on) end
+    if ns.CombatTextMove then ns.CombatTextMove(on) end
+    if ns.SwingMove then ns.SwingMove(on) end
+    if ns.CastMove then ns.CastMove(on) end
+    if ns.CdPulseMove then ns.CdPulseMove(on) end
+    if ns.EnemyCdsMove then ns.EnemyCdsMove(on) end
+    if ns.GearMove then ns.GearMove(on) end
+    if ns.FlowMove then ns.FlowMove(on) end
+    if ns.RangeMove then ns.RangeMove(on) end
+    if ns.ShieldMove then ns.ShieldMove(on) end
+    if ns.SealMove then ns.SealMove(on) end
+    if ns.LowHPMove then ns.LowHPMove(on) end
+    if ns.ProcsMove then ns.ProcsMove(on) end
+    if ns.PortsMove then ns.PortsMove(on) end
+    if ns.SellMove then ns.SellMove(on) end
+    if ns.KBMove then ns.KBMove(on) end
+    if ns.PotionAlerts then ns.PotionAlerts.Move(on) end
+    if ns.Grounding then ns.Grounding.Move(on) end
+    if ns.RezMove then ns.RezMove(on) end
+    if ns.QuestListMove then ns.QuestListMove(on) end
+    if ns.BGEnemiesMove then ns.BGEnemiesMove(on) end
+    if ns.BGEnemyGridMove then ns.BGEnemyGridMove(on) end
+    if ns.AVMove then ns.AVMove(on) end
+    if ns.BGMove then ns.BGMove(on) end
+    if ns.DispelMove then ns.DispelMove(on) end
+    if ns.PlanMove then ns.PlanMove(on) end
+    if ns.ResMove then ns.ResMove(on) end
+    if ns.WhispersMove then ns.WhispersMove(on) end
+end
 function ns.IsMoving() return moving end
 -- keepWindow: from the settings window's own Unlock button (it stays open, its button says Lock)
 function ns.StartMove(keepWindow)
@@ -7781,38 +7845,7 @@ function ns.StartMove(keepWindow)
     end
     LockBar():Show()
     ns.UpdateTargetButton()
-    if ns.NearbyMove then ns.NearbyMove(true) end
-    if ns.LevelMove then ns.LevelMove(true) end
-    if ns.EatingMove then ns.EatingMove(true) end
-    if ns.FarmMove then ns.FarmMove(true) end
-    if ns.RebuffMove then ns.RebuffMove(true) end
-    if ns.CombatTextMove then ns.CombatTextMove(true) end
-    if ns.SwingMove then ns.SwingMove(true) end
-    if ns.CastMove then ns.CastMove(true) end
-    if ns.CdPulseMove then ns.CdPulseMove(true) end
-    if ns.EnemyCdsMove then ns.EnemyCdsMove(true) end
-    if ns.GearMove then ns.GearMove(true) end
-    if ns.FlowMove then ns.FlowMove(true) end
-    if ns.RangeMove then ns.RangeMove(true) end
-    if ns.ShieldMove then ns.ShieldMove(true) end
-    if ns.SealMove then ns.SealMove(true) end
-    if ns.LowHPMove then ns.LowHPMove(true) end
-    if ns.ProcsMove then ns.ProcsMove(true) end
-    if ns.PortsMove then ns.PortsMove(true) end
-    if ns.SellMove then ns.SellMove(true) end
-    if ns.KBMove then ns.KBMove(true) end
-    if ns.PotionAlerts then ns.PotionAlerts.Move(true) end
-    if ns.Grounding then ns.Grounding.Move(true) end
-    if ns.RezMove then ns.RezMove(true) end
-    if ns.QuestListMove then ns.QuestListMove(true) end
-    if ns.BGEnemiesMove then ns.BGEnemiesMove(true) end
-    if ns.BGEnemyGridMove then ns.BGEnemyGridMove(true) end
-    if ns.AVMove then ns.AVMove(true) end
-    if ns.BGMove then ns.BGMove(true) end
-    if ns.DispelMove then ns.DispelMove(true) end
-    if ns.PlanMove then ns.PlanMove(true) end
-    if ns.ResMove then ns.ResMove(true) end
-    if ns.WhispersMove then ns.WhispersMove(true) end
+    ns.MoveAll(true)
     if ns.HookMoveMenus then ns.HookMoveMenus() end   -- (right-click one: hide it, or its settings)
 end
 
@@ -7839,38 +7872,7 @@ function ns.StopMove(why)
     SavePoint(mini, "miniPoint")
     if alertSpot then alertSpot:Hide() end
     if lockBar then lockBar:Hide() end
-    if ns.NearbyMove then ns.NearbyMove(false) end
-    if ns.LevelMove then ns.LevelMove(false) end
-    if ns.EatingMove then ns.EatingMove(false) end
-    if ns.FarmMove then ns.FarmMove(false) end
-    if ns.RebuffMove then ns.RebuffMove(false) end
-    if ns.CombatTextMove then ns.CombatTextMove(false) end
-    if ns.SwingMove then ns.SwingMove(false) end
-    if ns.CastMove then ns.CastMove(false) end
-    if ns.CdPulseMove then ns.CdPulseMove(false) end
-    if ns.EnemyCdsMove then ns.EnemyCdsMove(false) end
-    if ns.GearMove then ns.GearMove(false) end
-    if ns.FlowMove then ns.FlowMove(false) end
-    if ns.RangeMove then ns.RangeMove(false) end
-    if ns.ShieldMove then ns.ShieldMove(false) end
-    if ns.SealMove then ns.SealMove(false) end
-    if ns.LowHPMove then ns.LowHPMove(false) end
-    if ns.ProcsMove then ns.ProcsMove(false) end
-    if ns.PortsMove then ns.PortsMove(false) end
-    if ns.SellMove then ns.SellMove(false) end
-    if ns.KBMove then ns.KBMove(false) end
-    if ns.PotionAlerts then ns.PotionAlerts.Move(false) end
-    if ns.Grounding then ns.Grounding.Move(false) end
-    if ns.RezMove then ns.RezMove(false) end
-    if ns.QuestListMove then ns.QuestListMove(false) end
-    if ns.BGEnemiesMove then ns.BGEnemiesMove(false) end
-    if ns.BGEnemyGridMove then ns.BGEnemyGridMove(false) end
-    if ns.AVMove then ns.AVMove(false) end
-    if ns.BGMove then ns.BGMove(false) end
-    if ns.DispelMove then ns.DispelMove(false) end
-    if ns.PlanMove then ns.PlanMove(false) end
-    if ns.ResMove then ns.ResMove(false) end
-    if ns.WhispersMove then ns.WhispersMove(false) end
+    ns.MoveAll(false)
     ns.Print(why or "The bars are locked.")
     ns.RefreshUI()
     ns.UpdateTargetButton()
@@ -8207,9 +8209,6 @@ local function BuildNearby()
     if C_Timer and C_Timer.NewTicker then C_Timer.NewTicker(1, function() ns.Safe("nearby stats", Stats) end) end
     function ns.TitleBtnsChanged() f.tbtnAt = nil; ns.Safe("nearby stats", Stats) end   -- (a button picked: at once)
     f:HookScript("OnShow", function() ns.Safe("nearby stats", Stats) end)   -- right away when it comes up
-    f.empty = f:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-    f.empty:SetPoint("TOPLEFT", f, "TOPLEFT", 9, -26)
-    f.empty:SetText("No enemy players seen")
     f.rows = {}
     for i = 1, NB_ROWS do
         local r = CreateFrame("Button", "WatchXNearbyRow" .. i, f, "SecureActionButtonTemplate")
@@ -8304,7 +8303,7 @@ local function BuildNearby()
     end)
     AddGrips(f, function(self, st, cx, cy)
         if InCombatLockdown() then return end
-        SizeTo(self, st, cx, cy, self:GetHeight(), "nearbyScale", "nearbyWidth")
+        SizeTo(self, st, cx, cy, "nearbyScale", "nearbyWidth")
         self:SetWidth(NearbyWidth())
         if ns.NearbyLabel then ns.NearbyLabel() end
         if ns.PlacePlanBar then ns.PlacePlanBar() end
@@ -8451,7 +8450,6 @@ local PlaceToast
 local function RefreshNearby()
     if not nb then return end
     -- the warning card follows the list once it's shown/hidden and placed (out of combat: it can't move then)
-    local function Card() if toast and toast:IsShown() and PlaceToast then PlaceToast() end end
     local d = db()
     local combat = InCombatLockdown()
     local list = d.nearby and ns.NearbyList() or {}
@@ -8477,15 +8475,20 @@ local function RefreshNearby()
         local barOnly = ns.NearbyBarOnly()   -- (a battleground's: its title bar, never rows – the team list has them)
         local want = d.nearby and (moving or barOnly or (zone ~= "hide" and (#list > 0 or d.nearbyShowEmpty == true or news or peek)))
         nb:SetShown(want and true or false)
-        if not want then nb.rowSig = nil; Card() return end
+        if not want then
+            nb.rowSig = nil
+            if toast and toast:IsShown() and PlaceToast then PlaceToast() end
+            return
+        end
         local n = barOnly and 0 or math.min(#list, NearbyMax())
-        local keys = {}
+        local keys = nb.sigKeys   -- (one table, used again; only its first n count)
+        if not keys then keys = {}; nb.sigKeys = keys end
         for i = 1, n do keys[i] = list[i].key end
-        local sig = table.concat(keys, "|") .. "#" .. n .. tostring(moving)
+        local sig = table.concat(keys, "|", 1, n) .. "#" .. n .. tostring(moving)
         if sig == nb.rowSig then   -- the same players: just repaint what changed
             for i = 1, n do PaintNearbyRow(nb.rows[i], list[i], now) end
             ns.NearbyCols()
-            Card()
+            if toast and toast:IsShown() and PlaceToast then PlaceToast() end
             return
         end
         nb.rowSig = sig
@@ -8497,21 +8500,22 @@ local function RefreshNearby()
             if e then PaintNearbyRow(r, e, now) else r.shownKey = nil; r:SetAlpha(0) end
         end
         ns.NearbyCols()
-        nb.empty:Hide()   -- empty = just the header, no text
         nb:SetHeight(n > 0 and (26 + n * NB_ROW_H) or 24)
         if nb.attached or Attached() then ns.AttachNearby() else nb:SetWidth(NearbyWidth()); if ns.PlacePlanBar then ns.PlacePlanBar() end end
-        Card()
+        if toast and toast:IsShown() and PlaceToast then PlaceToast() end
     elseif nb:IsShown() and not ns.NearbyBarOnly() then   -- (its title bar alone: no rows to fill in a fight either)
         nb.rowSig = nil   -- redo the rows properly after the fight
         -- secure rows can't change in combat: each row keeps its player, newcomers fill the empty rows
         -- (shown only – a click there does nothing until the fight is over)
-        local onRow = {}
+        local onRow, painted = nb.onRow, nb.paintedRows   -- (two tables, emptied and used again: this comes at every refresh in a fight)
+        if not onRow then onRow, painted = {}, {}; nb.onRow, nb.paintedRows = onRow, painted end
+        wipe(onRow); wipe(painted)
         for _, r in ipairs(nb.rows) do
             local e = r.key and ns.nearby[r.key]
             if e then PaintNearbyRow(r, e, now); onRow[e.key] = true
             elseif r.key and r.shownKey then r.shownKey = nil; r:SetAlpha(0) end   -- (gone for good in a long fight: not left as a stale row)
         end
-        local i, painted = 1, {}
+        local i = 1
         for _, e in ipairs(list) do
             if not onRow[e.key] then
                 while nb.rows[i] and nb.rows[i].key do i = i + 1 end
@@ -8526,7 +8530,6 @@ local function RefreshNearby()
             if not r.key and not painted[r] and r.shownKey then r.shownKey = nil; r:SetAlpha(0) end
         end
         ns.NearbyCols()
-        nb.empty:Hide()
     end
 end
 ns.RefreshNearby = RefreshNearby
@@ -9542,6 +9545,14 @@ function ns.GroupRect(f)
     end
     return l, t, r, b, group
 end
+-- every frame of WatchX that can be moved, made or not (false for one not made yet: a hole would end the list
+-- there, and those after it left out). One list, for lining up and for the unlock groups.
+function ns.MovableList()
+    local list = { mini or false, nb or false, toast or false, alertSpot or false, ns.levelFrame or false }
+    for _, n in ipairs(SNAP_NAMES) do list[#list + 1] = _G[n] or false end
+    for _, o in ipairs(ns.snapFrames or {}) do list[#list + 1] = o end
+    return list
+end
 function ns.Snap(f)
     local fl, ft = Rect(f)
     local l, t, r, b, group = ns.GroupRect(f)   -- (with what hangs on it: lined up as one)
@@ -9556,11 +9567,7 @@ function ns.Snap(f)
         end
         return false
     end
-    -- (false for one not made yet: a hole would end the list there, and those after it not lined up with)
-    local list = { mini or false, nb or false, toast or false, alertSpot or false, ns.levelFrame or false }
-    for _, n in ipairs(SNAP_NAMES) do list[#list + 1] = _G[n] or false end
-    for _, o in ipairs(ns.snapFrames or {}) do list[#list + 1] = o end
-    for _, o in ipairs(list) do
+    for _, o in ipairs(ns.MovableList()) do
         if o and not seen[o] and o ~= f and o.IsShown and o:IsShown() and (o ~= nb or not nb.attached) and (o ~= mini or mini.visible)
             and not (o == toast and toast.docked) and not HungOn(o) and not group[o] then
             seen[o] = true
@@ -9796,10 +9803,7 @@ do
     -- every bar that can be moved and is up now
     function ns.MoveFrames()
         local out, seen = {}, {}
-        local list = { mini or false, nb or false, toast or false, alertSpot or false, ns.levelFrame or false }   -- (no holes)
-        for _, n in ipairs(SNAP_NAMES) do list[#list + 1] = _G[n] or false end
-        for _, o in ipairs(ns.snapFrames or {}) do list[#list + 1] = o end
-        for _, o in ipairs(list) do
+        for _, o in ipairs(ns.MovableList()) do
             if o and not seen[o] and o.IsShown and o:IsShown() and ns.MoveGroupOf(o) then seen[o] = true; out[#out + 1] = o end
         end
         return out
@@ -11230,7 +11234,7 @@ end
 local lvEvents = CreateFrame("Frame")
 lvEvents:RegisterEvent("PLAYER_REGEN_DISABLED")
 lvEvents:RegisterEvent("PLAYER_REGEN_ENABLED")
-lvEvents:SetScript("OnEvent", function(_, event) ns.Safe("xp boosts", function()
+function ns.LevelCombat(event)   -- (on ns, and no function made per event)
     if event == "PLAYER_REGEN_ENABLED" and ns.levelPending and ns.db then   -- a reload in a fight: made now
         ns.levelPending = nil
         lv = BuildLevel()
@@ -11248,7 +11252,8 @@ lvEvents:SetScript("OnEvent", function(_, event) ns.Safe("xp boosts", function()
     else
         ns.RefreshLevel()
     end
-end) end)
+end
+lvEvents:SetScript("OnEvent", function(_, event) ns.Safe("xp boosts", ns.LevelCombat, event) end)
 
 function ns.LevelMove(on)
     if not lv or InCombatLockdown() then return end
@@ -11603,9 +11608,17 @@ end
             end
         end
         local on = d and db().blizzXPBar ~= false and sb:IsVisible()
-        if not on then blizz.done:Hide(); blizz.todo:Hide(); blizz.rest:Hide(); blizz.tint:Hide() return end
+        local g = blizz.segAt
+        if not g then g = {}; blizz.segAt = g end
+        if not on then g[1] = nil; blizz.done:Hide(); blizz.todo:Hide(); blizz.rest:Hide(); blizz.tint:Hide() return end
         local w = sb:GetWidth() or 0
         if w <= 0 then return end
+        -- (only when a part would sit somewhere else: this comes every second, and the parts hang on the game's bar –
+        --  they move with it)
+        local h = sb:GetHeight() or 0
+        if g[1] == sb and g[2] == w and g[3] == h and g[4] == d.cur and g[5] == d.max and g[6] == d.rested
+                and g[7] == quests.done and g[8] == quests.todo then return end
+        g[1], g[2], g[3], g[4], g[5], g[6], g[7], g[8] = sb, w, h, d.cur, d.max, d.rested, quests.done, quests.todo
         local function X(v) return math.min(w, math.max(0, v / d.max * w)) end
         Place(blizz.done, X(d.cur), X(d.cur + quests.done), sb)
         PlaceStrip(blizz.todo, X(d.cur + quests.done), X(d.cur + quests.done + quests.todo), sb)
@@ -11690,7 +11703,7 @@ end
         end)
         f:SetScript("OnLeave", GameTooltip_Hide)
         AddGrips(f, function(self, st, cx, cy)
-            SizeTo(self, st, cx, cy, XB_H, "xpBarScale", "xpBarWidth")
+            SizeTo(self, st, cx, cy, "xpBarScale", "xpBarWidth")
             self:SetWidth(db().xpBarWidth or XB_W)
             ns.RefreshXPBar()
         end, function(self) SavePoint(self, "xpBarPoint") end)
@@ -11744,6 +11757,14 @@ end
         end
     end
 
+    -- WatchX's own XP bar away, and the list under it moved up (on ns: no function made each second, no local more)
+    function ns.XPBarHideOwn()
+        if xb and xb:IsShown() then
+            xb:Hide()
+            if xb.compact and ns.AttachNearby then ns.AttachNearby() end
+        end
+        if xbLabel then xbLabel:Hide() end
+    end
     function ns.RefreshXPBar()
         if not ns.db then return end
         local d = db()
@@ -11753,16 +11774,9 @@ end
             local inside, kind = IsInInstance()
             if inside and (kind == "party" or kind == "raid") then show = false end
         end
-        local function HideOwn()
-            if xb and xb:IsShown() then
-                xb:Hide()
-                if xb.compact and ns.AttachNearby then ns.AttachNearby() end
-            end
-            if xbLabel then xbLabel:Hide() end
-        end
         local leveling = level > 0 and level < (ns.MaxLevel and ns.MaxLevel() or 60)
         if not (show or (leveling and d.blizzXPBar ~= false)) then
-            HideOwn()
+            ns.XPBarHideOwn()
             blizz.data = nil
             -- (the game's bar: WatchX's marks taken off it once – none put on it at max level, where this comes
             -- every second)
@@ -11782,7 +11796,7 @@ end
         blizz.data = leveling and data or nil
         ns.Safe("xp bar", PaintBlizz, blizz.data)   -- (the game's own XP bar)
         if not show then
-            HideOwn()
+            ns.XPBarHideOwn()
             return
         end
         if not xb then xb = Build() end
@@ -11795,13 +11809,13 @@ end
             Position()
         end
         local w = xb.bar:GetWidth() or 300
-        local function X(v) return math.min(w, math.max(0, v / max * w)) end
         -- (the marks and the parts: only when one of them would sit somewhere else – this comes every second for the
         --  clocks, and nothing of these has changed then)
         local g, barH = xb.segAt, xb.bar:GetHeight() or 10
         if not g then g = {}; xb.segAt = g end
         if g[1] ~= w or g[2] ~= cur or g[3] ~= max or g[4] ~= rested or g[5] ~= quests.done or g[6] ~= quests.todo or g[7] ~= barH then
             g[1], g[2], g[3], g[4], g[5], g[6], g[7] = w, cur, max, rested, quests.done, quests.todo, barH
+            local function X(v) return math.min(w, math.max(0, v / max * w)) end
             local c = rested > 0 and XP_RESTED or XP_NORMAL
             xb.cur:SetVertexColor(c[1], c[2], c[3], 1)
             PlaceTicks(xb.ticks, xb.bar, w)
@@ -12831,24 +12845,27 @@ function ns.ActiveCooldowns(e)
     return out
 end
 function ns.PlateCdMax() return math.max(1, math.min(10, tonumber(db().plateCdMax) or 6)) end
--- One cooldown's icon on a plate: a red edge (the potions' is blue), the game's cooldown shade and seconds.
-function ns.PlateCdIcon(f)
+-- One icon on a plate, a cooldown's or a potion's: an edge in the colour given, the game's cooldown shade and seconds.
+function ns.PlateSmallIcon(f, er, eg, eb)
     local b = CreateFrame("Frame", nil, f)
     b.icon = b:CreateTexture(nil, "ARTWORK")
     b.icon:SetAllPoints()
     b.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
     b.edge = b:CreateTexture(nil, "BACKGROUND")
     b.edge:SetPoint("TOPLEFT", -1, 1); b.edge:SetPoint("BOTTOMRIGHT", 1, -1)
-    b.edge:SetColorTexture(1, 0.25, 0.2, 1)
+    b.edge:SetColorTexture(er, eg, eb, 1)
     local ok, cd = pcall(CreateFrame, "Cooldown", nil, b, "CooldownFrameTemplate")
     if ok and cd then
         cd:SetAllPoints()
         if cd.SetDrawEdge then cd:SetDrawEdge(false) end
+        -- the seconds: small, like the game's own debuffs on the plate (not a big number over the icon)
         if cd.SetCountdownFont then pcall(cd.SetCountdownFont, cd, "NumberFontNormalSmall") end
         b.cd = cd
     end
     return b
 end
+-- One cooldown's icon on a plate: a red edge (the potions' is blue).
+function ns.PlateCdIcon(f) return ns.PlateSmallIcon(f, 1, 0.25, 0.2) end
 -- /wx plates test: made-up potions (Free Action 20 s, Swiftness 12 s) and a stance (Defensive) on your target's nameplate – to see
 -- where they go. Anyone with a nameplate works: a mob (a stand-in class icon), a friend (shown even if friendly icons
 -- are off).
@@ -13157,25 +13174,8 @@ function ns.PlatePotionMax()
     return math.max(1, math.min(6, tonumber(db().platePotionMax) or 4))
 end
 -- One potion's icon on a plate: the i-th right of the class icon, a blue edge, the game's cooldown shade.
-function ns.PlatePotIcon(f, i)
-    local b = CreateFrame("Frame", nil, f)
-    b.icon = b:CreateTexture(nil, "ARTWORK")
-    b.icon:SetAllPoints()
-    b.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-    b.edge = b:CreateTexture(nil, "BACKGROUND")
-    b.edge:SetPoint("TOPLEFT", -1, 1); b.edge:SetPoint("BOTTOMRIGHT", 1, -1)
-    b.edge:SetColorTexture(0.25, 0.85, 1, 1)
-    local ok, cd = pcall(CreateFrame, "Cooldown", nil, b, "CooldownFrameTemplate")
-    if ok and cd then
-        cd:SetAllPoints()
-        if cd.SetDrawEdge then cd:SetDrawEdge(false) end
-        -- the seconds: small, like the game's own debuffs on the plate (not a big number over the icon)
-        if cd.SetCountdownFont then pcall(cd.SetCountdownFont, cd, "NumberFontNormalSmall") end
-        b.cd = cd
-    end
-    -- an important one: a glow round it, pulsing (PL.Effect makes it, the game's own proc glow)
-    return b
-end
+-- (an important one: a glow round it, pulsing – PL.Effect makes it, the game's own proc glow)
+function ns.PlatePotIcon(f, i) return ns.PlateSmallIcon(f, 0.25, 0.85, 1) end
 
 -- a potion, a cooldown or a buff just seen (news, not the same one again): that plate now, the potion's icon away
 -- when it's over. (Not the whole list again: its rows don't show them – several a second in a battleground fight.)

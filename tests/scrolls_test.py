@@ -33,9 +33,9 @@ ex('NS.ComprehendHover(GameTooltip, 0, 3)')
 check(ev('#LINES') == 1, "the same tooltip twice: the line once")
 ex('WatchXComprehend:GetScript("OnLeave")(WatchXComprehend)')
 check(not ev('WatchXComprehend:IsShown()'), "mouse away: gone")
-ex('KNOWS = false; C_Spell.GetSpellInfo = function() return nil end; tick(1); hover(0, 3)')
+ex('KNOWS = false; C_Spell.GetSpellInfo = function() return nil end; fire("SPELLS_CHANGED"); tick(1); hover(0, 3)')   # (the spell kept till the game says your spells changed)
 check(not ev('WatchXComprehend:IsShown()'), "without the spell (not a mage): nothing")
-ex('KNOWS = true; SendMailFrame = CreateFrame("Frame"); SendMailFrame:Show(); tick(1); hover(0, 3)')
+ex('KNOWS = true; fire("SPELLS_CHANGED"); SendMailFrame = CreateFrame("Frame"); SendMailFrame:Show(); tick(1); hover(0, 3)')
 check(not ev('WatchXComprehend:IsShown()'), "writing a letter: right-click is the mail's")
 # the mailbox shut after a letter: its Send tab's own flag still "shown" (the game's) – not writing: right-click again
 ex('''MailFrame = CreateFrame("Frame"); MailFrame:Hide(); SendMailFrame = CreateFrame("Frame", nil, MailFrame); SendMailFrame:Show()
@@ -55,7 +55,7 @@ ex('NS.db.comprehendClick = nil; PRINTED = {}; local p = NS.Print; NS.Print = fu
 out = str(ev('table.concat(PRINTED, "\\n")'))
 print("    " + out.replace("\n", "\n    "))
 check("known" in out and "Scroll: Arcane Ward" in out and "can be comprehended" in out, "/wx scroll: the spell, your scrolls")
-ex('IsPlayerSpell = function() return false end; C_SpellBook = { IsSpellKnown = function(id) return id == 1309973 end }')
+ex('IsPlayerSpell = function() return false end; C_SpellBook = { IsSpellKnown = function(id) return id == 1309973 end }; fire("SPELLS_CHANGED")')
 check(ev('NS.ComprehendSpell()') is not None, "known through C_SpellBook too (IsPlayerSpell saying no)")
 # every "Scroll: …" in your bags: a light purple mark – as the bag opens and as your bags change; not on other items
 ex(r'''
@@ -99,6 +99,7 @@ C_TooltipInfo.GetBagItem = function(bag, slot)
     if not l then return { lines = {} } end
     return { lines = { { leftText = l:match("%[(.-)%]") }, { leftText = LOCKEDBOX[slot] and "Locked" or "<Right Click to Open>" } } }
 end
+fire("SPELLS_CHANGED")
 tick(1)
 ''')
 ex('hover(0, 5)')

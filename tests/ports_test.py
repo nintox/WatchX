@@ -117,14 +117,16 @@ function scrollCells()
     local out = {}
     for i = 1, 20 do
         local b = _G["WatchXPortsSpell" .. i]
-        if b and b:IsShown() and b:GetAttribute("type") == "item" then out[#out + 1] = b:GetAttribute("item") .. "@" .. tostring(b:GetAttribute("unit")) .. "=" .. b.town:GetText() end
+        local ty = b and b:IsShown() and b:GetAttribute("type")
+        if ty == "item" or ty == "macro" then out[#out + 1] = (b:GetAttribute("macrotext") or b:GetAttribute("item")) .. "@" .. tostring(b:GetAttribute("unit")) .. "=" .. b.town:GetText() end
     end
     return table.concat(out, ", ")
 end
 function reopen() if menuShown() then NS.TogglePorts() end tick(0.5, 0.25) NS.TogglePorts() end
 ''')
 ex('KNOWN[53140] = true; KNOWN[3561] = true; KNOWN[10059] = true; fire("SPELLS_CHANGED"); tick(1, 0.25); reopen()')
-check(ev('scrollCells()') == "item:990001@party1=Kari, item:990001@party2=Ola", "the scroll: one for each in your party: " + str(ev('scrollCells()')))
+check(ev('scrollCells()') == "/target party1\n/use item:990001@party1=Kari, /target party2\n/use item:990001@party2=Ola",
+      "the scroll: one for each in your party, them as your target first (the scroll goes to your target): " + str(ev('scrollCells()')))
 check("Scroll of Liminal Passage" in str(ev('WatchXPortsMenu.heads.scroll:GetText()')) and "×2" in str(ev('WatchXPortsMenu.heads.scroll:GetText()')), "its row: the scroll's name and how many")
 check(ev('cells()') != "", "the teleports and portals still there: " + str(ev('cells()')))
 check(ev('WatchXPortsMenu.find:IsShown()'), "under the scroll: Find someone there (Liminal.lua)")

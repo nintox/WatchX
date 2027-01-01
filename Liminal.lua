@@ -300,7 +300,9 @@ end
 -- one you asked invites you: accepted (Settings: the window's tick)
 function L.Invited(from)
     from = Plain(from)
-    if type(from) ~= "string" or not L.Asked(from) or db().liminalAccept == false then return false end
+    local a = type(from) == "string" and L.Asked(from)
+    -- (thanked and out of their group: done with – a later invite of theirs is yours to accept)
+    if not a or a.done or db().liminalAccept == false then return false end
     local accept = AcceptGroup or (C_PartyInfo and C_PartyInfo.AcceptInvite)
     if type(accept) ~= "function" or not pcall(accept) then return false end
     if StaticPopup_Hide then pcall(StaticPopup_Hide, "PARTY_INVITE") end
@@ -622,6 +624,8 @@ end
 function L.ThanksLeave(name)
     local t = L.target or (name and { name = name })
     if t and Whisper(L.THANKS, t.name) then L.Said(t.name, L.THANKS, true) end
+    local a = t and t.name and L.asked[Key(t.name)]
+    if a then a.done = true end   -- (no invite of theirs accepted by itself after this; still not asked twice)
     local leave = (C_PartyInfo and C_PartyInfo.LeaveParty) or LeaveParty
     if type(leave) == "function" then pcall(leave) end
     note = t and ("Thanked " .. Short(t.name) .. ", and out of the group.") or "Out of the group."
@@ -1148,7 +1152,8 @@ ev:SetScript("OnEvent", function(_, event, a1, a2, ...)
     elseif event == "PARTY_INVITE_REQUEST" then
         if next(L.asked) then ns.Safe("liminal", L.Invited, a1) end
     elseif event == "GROUP_ROSTER_UPDATE" then   -- (asked long ago: let go – not a look at your group each time after)
-        if next(L.asked) and L.PruneAsked() then ns.Safe("liminal", L.FindTarget) end
+        -- (the last one let go while in your group: one look more, so the Passage button goes with them)
+        if next(L.asked) and (L.PruneAsked() or L.target) then ns.Safe("liminal", L.FindTarget) end
     elseif event == "PLAYER_REGEN_ENABLED" then
         if L.passLater then ns.Safe("liminal", L.PlacePass) end
     elseif event == "PLAYER_REGEN_DISABLED" then   -- (just before the fight's lock: the menu's button away while it can be)

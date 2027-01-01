@@ -97,8 +97,16 @@ local function BarLook() local v = Opt("resTexture", "game") return (v == "matte
 local function OwnColor(key, def)
     local c = db() and db()[key]
     if type(c) ~= "table" then return def end
-    return { tonumber(c[1]) or def[1], tonumber(c[2]) or def[2], tonumber(c[3]) or def[3] }
+    -- (asked at every health and power event: the same table while what was saved is the same – a new one when it
+    -- changed, never the old one filled again: a caller may still hold it)
+    local k = R.own[key]
+    if k and k.src == c and k.def == def and k[1] == c[1] and k[2] == c[2] and k[3] == c[3] then return k.out end
+    k = { c[1], c[2], c[3], src = c, def = def,
+        out = { tonumber(c[1]) or def[1], tonumber(c[2]) or def[2], tonumber(c[3]) or def[3] } }
+    R.own[key] = k
+    return k.out
 end
+R.own, R.none = {}, {}
 R.FrameStyle, R.BarLook, R.OwnColor = FrameStyle, BarLook, OwnColor
 -- 2.50.0, once: Plain on Flat or Matte with the normal colours goes onto the Game bar – the game's look (your own
 -- colours keep your bar)
@@ -177,9 +185,10 @@ local function Paint(holder, c)
     local sb = holder.sb
     local fx = ns.FXStyle(Opt("resFX", "glow"))
     local look = BarLook()
-    local key = fx .. look .. c[1] .. "," .. c[2] .. "," .. c[3]
-    if sb.colorKey == key then return end
-    sb.colorKey = key
+    -- (its parts compared, no text joined per event; colorKey emptied elsewhere: painted again)
+    if sb.colorKey ~= nil and sb.keyFx == fx and sb.keyLook == look and sb.key1 == c[1] and sb.key2 == c[2] and sb.key3 == c[3] then return end
+    sb.keyFx, sb.keyLook, sb.key1, sb.key2, sb.key3 = fx, look, c[1], c[2], c[3]
+    sb.colorKey = fx .. look .. c[1] .. "," .. c[2] .. "," .. c[3]
     local fill = sb.fill
     if fx == "plain" and look == "game" then   -- (the game's: smooth, darker at its start, its colour at the end)
         fill:SetTexture("Interface\\Buttons\\WHITE8X8")
@@ -767,9 +776,9 @@ function R.Update()
     if was then FadeTo(R.Alpha()) else fr:SetAlpha(R.Alpha()) end
     local sample = Sample()
     -- health
-    local gain = (Opt("resEat", true) ~= false) and R.Gain() or {}
+    local gain = (Opt("resEat", true) ~= false) and R.Gain() or R.none
     if fr.hp:IsShown() then
-        local hc = OwnColor("resHpColor", HCOLOR)   -- (asked once: your own colour is a new table each time)
+        local hc = OwnColor("resHpColor", HCOLOR)
         local hcur, hmax = UnitHealth("player"), UnitHealthMax("player")
         Paint(fr.hp, hc)
         R.Incoming(fr.hp, gain.hp, hmax, hc, gain.hpIcon, gain.hpStart, gain.hpDur, "hp")

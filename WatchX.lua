@@ -1183,7 +1183,13 @@ local function OnSeen(name, unit, source)
     local m, now = MobState(name), time()
     if unit and Plain(UnitIsDead(unit)) == true then
         -- the same corpse seen again (it lies there for minutes): not a new death, no new alert
-        if not m.alive and m.lastDeath and now - m.lastDeath < 900 then return end
+        -- (a mob's corpse is known by its GUID, however long it lies: a new spawn has another. Not a player's: theirs is
+        -- the same at each death.)
+        local g = Plain(UnitIsPlayer(unit)) ~= true and Plain(UnitGUID(unit)) or nil
+        if type(g) ~= "string" then g = nil end
+        if g and m.deadGuid == g then return end
+        if not m.alive and m.lastDeath and now - m.lastDeath < 900 then m.deadGuid = g or m.deadGuid return end
+        m.deadGuid = g
         OnDeath(name, "corpse seen")
         return
     end
@@ -1477,14 +1483,22 @@ end
 ns.score.f:SetScript("OnEvent", function(_, event)
     if event == "PLAYER_ENTERING_WORLD" then   -- (a new place: new players)
         ns.score.names, ns.score.firsts, ns.score.at, ns.score.rows, ns.score.told, ns.score.hid = {}, {}, 0, {}, nil, {}
+        ns.score.readAt = nil
         ns.roleSeen = nil   -- (what the game lets WatchX read of enemies' buffs: afresh in each place)
         ns.plateOnly = nil   -- (the ones only seen on a nameplate, their cooldowns: else kept, and looked through, all session)
         ns.Safe("scoreboard", ns.score.Watch)
         return
     end
+    -- (several of these in one frame – each part of WatchX that asked gets its answer: the scoreboard is the same
+    -- for all of them, read once)
+    local t = GetTime()
+    if ns.score.readAt == t then return end
+    ns.score.readAt = t
     ns.Safe("scoreboard", ns.score.Read)
 end)
 
+-- "nameplate7target" and the like: made once per unit, not at each look (no local out here: the file is at Lua's limit)
+ns.targetTok = setmetatable({}, { __index = function(t, u) local v = u .. "target"; t[u] = v; return v end })
 local function NoteNearby(unit)
     local key, display, first = PlayerKey(unit)
     if not key then return end
@@ -1495,7 +1509,7 @@ local function NoteNearby(unit)
     -- already noted this second (a battleground: his plate, his auras, his casts – many times a second): the rest of
     -- it (his guild, race, where you were, KOS) waits for the next
     if e and e.last == now then
-        if Plain(UnitIsUnit(unit .. "target", "player")) == true then e.targetingMe = now end
+        if Plain(UnitIsUnit(ns.targetTok[unit], "player")) == true then e.targetingMe = now end
         return key
     end
     if not e then
@@ -1516,7 +1530,7 @@ local function NoteNearby(unit)
     if type(guild) == "string" and guild ~= "" then e.guild = guild end
     local race = Plain((UnitRace(unit)))
     if type(race) == "string" and race ~= "" then e.race = race end
-    if Plain(UnitIsUnit(unit .. "target", "player")) == true then e.targetingMe = now end
+    if Plain(UnitIsUnit(ns.targetTok[unit], "player")) == true then e.targetingMe = now end
     -- the history (kept between sessions)
     local r = ns.EnemyRecord(key, display)
     if isNew or now - (r.lastSeen or 0) > NearbyKeep() then r.seen = (r.seen or 0) + 1 end
@@ -1656,7 +1670,7 @@ function ns.SetKOS(key, on)
     end
     Print(r.name .. (on and " is now |cffff3030KOS|r." or " is no longer KOS."))
     if ns.UpdatePlates then ns.UpdatePlates() end
-    ns.historyDirty, ns.kosDirty = true, true   -- an open History / PvP page follows with the next refresh
+    ns.kbMemo = nil; ns.historyDirty, ns.kosDirty = true, true   -- an open History / PvP page follows with the next refresh
     Refresh()
 end
 
@@ -1673,7 +1687,7 @@ function ns.SetGuildKOS(guild, on)
     if card and db.kosAlert ~= false and ns.OnKOS then ns.Safe("KOS card", ns.OnKOS, card) end   -- (one of them here: the card now)
     Print("<" .. guild .. ">" .. (on and " is now a |cffff3030KOS guild|r." or " is no longer a KOS guild."))
     if ns.UpdatePlates then ns.UpdatePlates() end
-    ns.historyDirty, ns.kosDirty = true, true   -- an open History / PvP page follows
+    ns.kbMemo = nil; ns.historyDirty, ns.kosDirty = true, true   -- an open History / PvP page follows
     Refresh()
 end
 
@@ -1696,7 +1710,7 @@ function ns.ForgetEnemy(key)
     db.enemies[key] = nil
     if ns.AvoidChanged then ns.AvoidChanged() end
     ns.enemyCount = nil
-    ns.historyDirty, ns.kosDirty = true, true   -- an open History / PvP page follows
+    ns.kbMemo = nil; ns.historyDirty, ns.kosDirty = true, true   -- an open History / PvP page follows
     Refresh()
 end
 
@@ -2511,6 +2525,9 @@ do   -- (its own block: the main chunk is at Lua's 200-locals limit)
         end
         spellID = Plain(spellID)
         if type(spellID) ~= "number" then return end
+        -- (a cast, no aura with it: only an enemy player's matters from here on – every mob's and friend's cast comes
+        -- this way, out before the look-ups. With an aura the test is further down, after PlateBox.Learn.)
+        if not aura and (Plain(UnitIsPlayer(unit)) ~= true or not ns.IsHostilePlayer(unit)) then return end
         local name = POTION_IDS[spellID] or SpellName(spellID)
         if type(name) ~= "string" then return end
         if kind == "debuff" then name = ns.DEBUFF_OF[name] or name end
@@ -4337,25 +4354,49 @@ end
 do   -- (its own block: the main chunk is at Lua's 200 locals)
 local missSince, missSaid = {}, {}
 local MISS_WAIT, MISS_AGAIN = 5, 300
+-- (second answer true: a spell you know whose name the game hasn't got yet – not an answer to keep)
 local function Castable(c)   -- a list entry -> its name if it's a spell you know
     local id = tonumber(c)
     if id then
         local n = SpellName(id)
-        if KnownSpell(id) then return n end
-        return n and ns.KnownSpellName and ns.KnownSpellName(n) or nil
+        if KnownSpell(id) then return n, n == nil end
+        return n and ns.KnownSpellName and ns.KnownSpellName(n) or nil, n == nil
     end
     return ns.KnownSpellName and ns.KnownSpellName(c) or nil
 end
--- the ones on it you can cast, as the game writes them (also Rebuff icons' extra lines)
+-- the ones on it you can cast, as the game writes them (also Rebuff icons' extra lines). Asked each second and at
+-- each look at the Rebuff icons: the answer is kept (ns.castMemo) till the list is another or your spells change
+-- (SPELLS_CHANGED, a talent, into the world). The table is the kept one: not to be changed by who asks.
 function ns.OwnBuffCastables()
     local t, seen = {}, {}
     if not db or type(db.buffCustom) ~= "table" then return t end
-    for _, c in ipairs(db.buffCustom) do
-        local n = Castable(c)
-        local k = n and n:lower()
-        if k and not seen[k] and not BREATH[k] and not ns.BUFF_NEVER[k] then seen[k] = true; t[#t + 1] = n end
+    local src, memo = db.buffCustom, ns.castMemo
+    local n = #src
+    if memo and memo.src == src and memo.n == n then
+        local same = true
+        for i = 1, n do if memo[i] ~= src[i] then same = false break end end
+        if same then return memo.list end
     end
+    local unsure = false
+    for _, c in ipairs(src) do
+        local nm, soon = Castable(c)
+        if soon then unsure = true end
+        local k = nm and nm:lower()
+        if k and not seen[k] and not BREATH[k] and not ns.BUFF_NEVER[k] then seen[k] = true; t[#t + 1] = nm end
+    end
+    if unsure then ns.castMemo = nil return t end
+    memo = { src = src, n = n, list = t }
+    for i = 1, n do memo[i] = src[i] end
+    ns.castMemo = memo
     return t
+end
+do
+    local f = CreateFrame("Frame")
+    for _, e in ipairs({ "SPELLS_CHANGED", "PLAYER_ENTERING_WORLD", "PLAYER_LEVEL_UP", "LEARNED_SPELL_IN_TAB", "PLAYER_TALENT_UPDATE",
+            "CHARACTER_POINTS_CHANGED" }) do
+        pcall(f.RegisterEvent, f, e)   -- (not every client has each of them)
+    end
+    f:SetScript("OnEvent", function() ns.castMemo = nil end)
 end
 -- they show as Rebuff icons ("An icon when one is missing", the icons on): an icon, no line in chat
 function ns.OwnBuffIcons()
@@ -4523,7 +4564,7 @@ function ns.SetAvoid(name, on, note)
     ns.AvoidChanged()
     Print(on and (r.name .. " is now on your |cffff8040Avoid|r list" .. (r.note and (" (" .. r.note .. ")") or "") .. ".")
         or (r.name .. " is no longer on your Avoid list."))
-    ns.historyDirty, ns.kosDirty = true, true   -- an open History / PvP page follows
+    ns.kbMemo = nil; ns.historyDirty, ns.kosDirty = true, true   -- an open History / PvP page follows
     Refresh()
     return key
 end
@@ -4575,7 +4616,7 @@ function ns.SetGood(name, on, note)
     ns.GoodChanged()
     Print(on and (r.name .. " is now on your |cff40ff40Good|r list" .. (r.note and (" (" .. r.note .. ")") or "") .. ".")
         or (r.name .. " is no longer on your Good list."))
-    ns.historyDirty, ns.kosDirty = true, true   -- an open History / PvP page follows
+    ns.kbMemo = nil; ns.historyDirty, ns.kosDirty = true, true   -- an open History / PvP page follows
     Refresh()
     return key
 end
@@ -4988,6 +5029,7 @@ end
 
     -- The lists follow at once, but at most once per 0.2 s however many messages come in.
     local function Changed()
+        ns.kbMemo = nil   -- (the Killboard's kept answer: see ns.Killboard)
         if ns.wantedRefresh then return end
         ns.wantedRefresh = true
         C_Timer.After(0.2, function()
@@ -5128,7 +5170,7 @@ end
         local e = ns.nearby[key]
         if e then e.kos = ns.IsKOS(key, e.first, e.guild) end
         if ns.UpdatePlates then ns.UpdatePlates() end
-        ns.historyDirty, ns.kosDirty = true, true
+        ns.kbMemo = nil; ns.historyDirty, ns.kosDirty = true, true
     end
     local function KOSApply(op, f, from)
         local key = ns.ProperName(f[1])
@@ -5262,7 +5304,7 @@ end
         if not (key and db.enemies[key]) then return end
         local t, z, me = time(), Here(), MyFull()
         if AddKill(key, me, t, z) then SendLog("X", key, me, t, z); Changed() end
-        ns.historyDirty = true
+        ns.kbMemo = nil; ns.historyDirty = true
     end
     -- d (from your death): told once the damage meter's been read (ns.KOSGankDone), with who else was on you
     function ns.KOSLogGank(key, d)
@@ -5273,7 +5315,7 @@ end
             if d then d.gank, d.gankKey = g, key else SendLog("Y", key, me, t, z) end
             Changed()
         end
-        ns.historyDirty = true
+        ns.kbMemo = nil; ns.historyDirty = true
     end
     function ns.KOSGankDone(d)
         local g, key = d.gank, d.gankKey
@@ -5283,7 +5325,7 @@ end
         for _, k in ipairs(d.with or {}) do if #w < 5 then w[#w + 1] = { k = k, p = d.pct and d.pct[k] or nil } end end
         g.with = #w > 0 and w or nil
         SendLog("Y", key, MyFull(), g.t, g.z, nil, g)
-        ns.historyDirty = true
+        ns.kbMemo = nil; ns.historyDirty = true
         Changed()
     end
     -- someone's kill (X) or gank (Y): only their own, not too old
@@ -5314,7 +5356,7 @@ end
             end
             changed = AddGank(key, who, t, z, p, #w > 0 and w or nil)
         end
-        if changed then ns.historyDirty = true; Changed() end
+        if changed then ns.kbMemo = nil; ns.historyDirty = true; Changed() end
     end
     -- the standings: { enemies = { { key, r, kills, ganks, last, hunters = { full -> n }, victims = { full -> n } } },
     -- hunters = { { name, kills, kosKills, deaths, last, victims = { key -> n } } } }
@@ -5363,7 +5405,14 @@ end
     -- players killed one of you. feed: the latest KOS kills, bounties claimed and deaths, newest first.
     -- upto (a time): the board as it stood then – for who's gone up or down since (the last week)
     local WEEK = 7 * 86400
+    -- (one refresh of the History window asks three times, each a walk of the whole log and every record, twice:
+    -- the answer is kept for that frame only – ns.kbMemo, dropped with each change made here – and made again
+    -- when the records, the log or your killing blows are another. Not to be changed by who asks.)
     function ns.Killboard(upto)
+        local memo = not upto and ns.kbMemo
+        if memo and memo.at == GetTime() and memo.enemies == db.enemies and memo.log == db.kosLog and memo.kbs == db.killingBlows then
+            return memo.out
+        end
         local byName, people = {}, {}
         local now = time()
         local weekAgo = now - WEEK
@@ -5461,7 +5510,9 @@ end
                 if p.last > 0 and now - p.last >= WEEK then p.quiet = math.floor((now - p.last) / 86400) end
             end
         end
-        return { people = out, totals = totals, feed = feed }
+        local res = { people = out, totals = totals, feed = feed }
+        if not upto then ns.kbMemo = { at = GetTime(), enemies = db.enemies, log = db.kosLog, kbs = db.killingBlows, out = res } end
+        return res
     end
     -- ---- Me (History > Me): what's happened to you and what you've done. Most of it is in the records already
     -- (kills and deaths in the standings log, bounties, KOS); what has no time of its own is kept here as it happens:
@@ -5476,7 +5527,7 @@ end
         while #db.myLog > MYLOG_MAX or (#db.myLog > 0 and now - (db.myLog[#db.myLog].t or 0) > LOG_DAYS * 86400) do
             table.remove(db.myLog)
         end
-        ns.historyDirty = true
+        ns.kbMemo = nil; ns.historyDirty = true
     end
     -- everything, newest first: { kind, key, t, z, at, with (names), kos, kb, copper, who, paid, x }
     -- kinds: kill, death, kb (a killing blow with no kill told), post (your bounty), claim (you claimed one), claimedMine
@@ -5602,7 +5653,10 @@ end
     -- by }, and for the ones that matter (KOS, a bounty, a fight with you) a history of places, r.where { { m, x, y, t, z,
     -- n } } (the same spot again only counts up). KOS and WANTED ones seen by you go to your guild and friends (at most
     -- once a minute each): their map pin moves for everyone.
+    -- (one who only matters by a fight with you – every enemy of a battleground – keeps WHERE_FEW spots: an older one of
+    -- a place that has a newer one is counted into it, so "Lately" and the usual places read as before)
     local WHERE_MAX, WHERE_NEAR, SPOT_EVERY = 40, 0.02, 60
+    ns.WHERE_FEW = 12
     local spotSent, pinSeen = {}, {}   -- key -> when you last told where they were; key -> the spot their pin has
     local function Matters(key, r) return ns.IsKOS(key, nil, r.guild) or (r.wanted ~= nil) or (r.kills or 0) > 0 or (r.deaths or 0) > 0 end
     local function AddWhere(r, m, x, y, t, z, by)
@@ -5621,6 +5675,20 @@ end
         end
         table.insert(r.where, 1, { m = m, x = x, y = y, t = t, z = z, n = 1 })
         table.sort(r.where, Newest)
+        local W = r.where
+        if #W > ns.WHERE_FEW and r.wanted == nil and not ns.IsKOS(key or "", nil, r.guild) then
+            for i = #W, 2, -1 do
+                if #W <= ns.WHERE_FEW then break end
+                local old = W[i]
+                for j = 1, i - 1 do
+                    if (W[j].z or "?") == (old.z or "?") then
+                        W[j].n = (W[j].n or 1) + (old.n or 1)
+                        table.remove(W, i)
+                        break
+                    end
+                end
+            end
+        end
         while #r.where > WHERE_MAX do table.remove(r.where) end
         return true
     end
@@ -6860,7 +6928,7 @@ local function Attacker()
     if not ok or not plates then return end
     for _, plate in ipairs(plates) do
         local unit = plate.namePlateUnitToken or (plate.UnitFrame and plate.UnitFrame.unit)
-        if unit and Plain(UnitIsUnit(unit .. "target", "player")) == true
+        if unit and Plain(UnitIsUnit(ns.targetTok[unit], "player")) == true
             and Plain(UnitCanAttack("player", unit)) == true then
             local name = Plain(UnitName(unit))
             if type(name) == "string" then

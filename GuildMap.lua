@@ -389,13 +389,16 @@ function W.Read()
     wipe(list)
     local seen = {}
     W.others = 0
+    -- who has a WatchX spot, by short name: made once a read (W.HasWatchX looks through them all for each name)
+    local has = {}
+    for k in pairs(members) do if type(k) == "string" then has[Short(k):lower()] = true end end
     local function Add(kind, name, lvl, cls, zone)
         name, zone = Plain(name), Plain(zone)
         if type(name) ~= "string" or name == "" or (ns.IsMe and ns.IsMe(name)) then return end
         local k = Short(name):lower()
         if seen[k] then return end
         seen[k] = true
-        if not W.HasWatchX(name) then W.others = W.others + 1 return end
+        if not (has[k] or (ns.HasWatchX ~= nil and ns.HasWatchX(name))) then W.others = W.others + 1 return end
         lvl = tonumber(Plain(lvl))
         list[#list + 1] = { kind = kind, name = name, lvl = lvl and lvl > 0 and lvl or nil, cls = cls,
             zone = type(zone) == "string" and zone ~= "" and zone or nil }

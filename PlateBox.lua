@@ -360,6 +360,7 @@ function PB.Make(parent)
     local M, D = AuraContainerSortMethod, AuraContainerSortDirection
     c.wxGroups = {}
     c.wxSizes = {}
+    c.wxShortMax = nil   -- (its groups made anew: PB.Show tells the short one its class again)
     PB.LogMarks()
     local err
     for _, g in ipairs(PB.Groups()) do
@@ -437,11 +438,19 @@ function PB.Show(unit, made)
             if g == "wxshort" and c.SetAuraGroupMaxFrameCount then   -- (a paladin's Vengeance is short and magic too: room for Freedom beside it)
                 local cls = UnitClass and Plain((select(2, UnitClass(unit)))) or (ns.ClassOf and ns.ClassOf(unit)) or nil
                 -- (not on a warlock: their Nightfall is short and magic too, and up all the time – seen in game)
-                pcall(c.SetAuraGroupEnabled, c, g, PB.GroupOn(g) and cls ~= "WARLOCK")
-                pcall(c.SetAuraGroupMaxFrameCount, c, g, cls == "PALADIN" and 2 or 1)
+                local en = PB.GroupOn(g) and cls ~= "WARLOCK"
+                local max = cls == "PALADIN" and 2 or 1
                 -- (Freedom with its talent: 16 seconds, on a paladin only – on others a Renew or Rejuvenation would come too)
-                pcall(c.SetAuraGroupCandidateFilters, c, g, { maxDuration = cls == "PALADIN" and 16.5 or PB.SHORT_SECS,
-                    includeDispelTypes = { Magic = true } })
+                local secs = cls == "PALADIN" and 16.5 or PB.SHORT_SECS
+                -- (told again only when one of the three differs from what this container was last told: the same
+                -- class on the plate again is the usual thing; PB.Sync's own word for the group forgets it)
+                if c.wxShortMax ~= max or c.wxShortSecs ~= secs or c.wxShortOn ~= (en and true or false) then
+                    local o1 = pcall(c.SetAuraGroupEnabled, c, g, en)
+                    local o2 = pcall(c.SetAuraGroupMaxFrameCount, c, g, max)
+                    local o3 = pcall(c.SetAuraGroupCandidateFilters, c, g, { maxDuration = secs, includeDispelTypes = { Magic = true } })
+                    if o1 and o2 and o3 then c.wxShortOn, c.wxShortMax, c.wxShortSecs = en and true or false, max, secs
+                    else c.wxShortMax = nil end
+                end
             end
             if g == "wxhard" then pcall(c.SetAuraGroupEnabled, c, g, PB.GroupOn(g) and PB.HardFor(unit)) end
         end
@@ -463,6 +472,7 @@ function PB.Sync()
             c.wxKey = key
         end
         for _, g in ipairs(c.wxGroups or { GROUP }) do pcall(c.SetAuraGroupEnabled, c, g, want and PB.GroupOn(g)) end
+        c.wxShortMax = nil   -- (the short group switched here, whatever the class: PB.Show tells it its own again)
         if not want then pcall(c.Hide, c) end
     end
     for plate, c in pairs(PB.boxes) do

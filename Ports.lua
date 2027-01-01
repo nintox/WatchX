@@ -352,17 +352,26 @@ function ns.TogglePorts(from)
             i = i + 1
             local b = menu.cells[i] or Cell(i)
             menu.cells[i] = b
-            if sp.scroll then   -- the scroll on a party member (the game's own item use, on that unit)
+            if sp.scroll then   -- the scroll on a party member (the game's own item use)
                 b.id, b.spell, b.itemID, b.itemName, b.who = nil, nil, sp.scroll.id, sp.scroll.name, sp.unit and sp.town or nil
-                b:SetAttribute("type", "item")
                 b:SetAttribute("spell", nil)
-                b:SetAttribute("item", "item:" .. sp.scroll.id)
-                b:SetAttribute("unit", sp.unit)
+                if sp.unit and ns.Liminal and ns.Liminal.Arm then
+                    -- the scroll goes to your target, not to the unit it's given (Liminal.lua): them as your
+                    -- target first, then the scroll
+                    b:SetAttribute("item", nil)
+                    ns.Liminal.Arm(b, sp.scroll, sp.unit)
+                else
+                    b:SetAttribute("type", "item")
+                    b:SetAttribute("macrotext", nil)
+                    b:SetAttribute("item", "item:" .. sp.scroll.id)
+                    b:SetAttribute("unit", sp.unit)
+                end
                 b.icon:SetTexture(sp.scroll.icon or "Interface\\Icons\\INV_Scroll_05")
             else
                 b.id, b.spell, b.itemID, b.itemName, b.who = sp.id, sp.name, nil, nil, nil
                 b:SetAttribute("type", "spell")
                 b:SetAttribute("item", nil)
+                b:SetAttribute("macrotext", nil)
                 b:SetAttribute("unit", nil)
                 b:SetAttribute("spell", sp.name)
                 b.icon:SetTexture(Texture(sp.id) or FALLBACK)

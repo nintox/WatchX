@@ -84,11 +84,11 @@ ex('WARNS = {}; NS.db.buffMissing = false; look(400); NS.db.buffMissing = nil')
 check(miss() == [], "'Warn when one is missing' off: nothing " + str(miss()))
 
 # 10. a buff you can't cast on a character that knows none of them (the list is the same on every character): nothing
-ex('WARNS = {}; KNOWN = {}; look(400)')
+ex('WARNS = {}; KNOWN = {}; fire("SPELLS_CHANGED"); look(400)')   # (the game's word that your spells are others: the kept list is made again)
 check(miss() == [], "a character that can't cast them: nothing " + str(miss()))
 
 # 10b. one on your Rebuff icons: its icon shows it – no line for it (the other still said)
-ex('KNOWN = { ["power word: fortitude"] = "Power Word: Fortitude", ["inner fire"] = "Inner Fire" }')
+ex('KNOWN = { ["power word: fortitude"] = "Power Word: Fortitude", ["inner fire"] = "Inner Fire" }; fire("SPELLS_CHANGED")')
 ex('WARNS = {}; NS.MissingBuffsReset(); local l = NS.RebuffList(); l[#l+1] = "Power Word: Fortitude / Prayer of Fortitude"; AURAS = {}; look(10)')
 w = miss()
 check(len(w) == 1 and w[0] == "Inner Fire is missing!", "Fortitude on Rebuff icons: only Inner Fire said " + str(w))

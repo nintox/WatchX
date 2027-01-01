@@ -459,5 +459,11 @@ ev:SetScript("OnEvent", function(_, event, unit)
         return
     end
     if event == "PLAYER_ENTERING_WORLD" then ns.Safe("target mark", TM.Scale) end
+    -- a plate came or went with no target to mark, nothing of ours showing, no plate faded and none of the game's
+    -- lines tinted: TM.Update would find nothing to do (it asks the game for every plate to learn that)
+    if (event == "NAME_PLATE_UNIT_ADDED" or event == "NAME_PLATE_UNIT_REMOVED") and not Wanted()
+            and not (built and (front:IsShown() or back:IsShown())) and next(faded) == nil and next(gameBorder) == nil then
+        return
+    end
     ns.Safe("target mark", TM.Update)
 end)

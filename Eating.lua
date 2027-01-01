@@ -211,7 +211,16 @@ do
     pcall(ev.RegisterEvent, ev, "BAG_UPDATE_DELAYED")
     pcall(ev.RegisterEvent, ev, "PLAYER_ENTERING_WORLD")
     pcall(ev.RegisterEvent, ev, "PLAYER_REGEN_ENABLED")
+    -- your bags changing (looting, a vendor, the mail: many in a row): one count 0.3 s after the first, for all of
+    -- them – what was used is matched to its buff within 6 s, so that much later is the same answer. A fight's end
+    -- and a loading screen: at once (they start the count afresh).
+    local due
+    local function Later() due = nil; ns.Safe("eating", ns.BagCountsChanged) end
     ev:SetScript("OnEvent", function(_, event)
+        if event == "BAG_UPDATE_DELAYED" and C_Timer and C_Timer.After then
+            if not due then due = true; C_Timer.After(0.3, Later) end
+            return
+        end
         if event == "PLAYER_ENTERING_WORLD" then spare = counts or spare; counts = nil end   -- (bags loading: counted fresh)
         ns.Safe("eating", ns.BagCountsChanged)
     end)
