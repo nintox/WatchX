@@ -129,33 +129,39 @@ end
 
 -- ---------------------------------------------------------------- the buttons
 B.idx, B.btn = {}, {}
+local EMPTY = { 0.17, 0.17, 0.2 }   -- an empty slot's frame · one of no kind
+local PLAIN = { 0.27, 0.27, 0.32 }
+-- a slot in the look: a rounded frame in the kind's colour, a dark ground 2 px in, the icon over that – and the item
+-- level and the search's shade on top. (On one of the game's buttons its own empty-slot art is taken away.)
 local function Dress(b)
+    local box = ns.RoundBox(b, 5, "BACKGROUND", -3)
+    box:Fill(EMPTY[1], EMPTY[2], EMPTY[3], 1)
     local bg = b:CreateTexture(nil, "BACKGROUND", nil, -2)
-    bg:SetAllPoints()
+    bg:SetPoint("TOPLEFT", b, "TOPLEFT", 2, -2)
+    bg:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", -2, 2)
     bg:SetColorTexture(0.11, 0.11, 0.14, 1)
-    local e = {}
-    for i = 1, 4 do
-        e[i] = b:CreateTexture(nil, "OVERLAY", nil, 6)
-        e[i]:SetColorTexture(1, 1, 1, 1)
+    if b.icon then
+        b.icon:ClearAllPoints()
+        b.icon:SetPoint("TOPLEFT", b, "TOPLEFT", 2, -2)
+        b.icon:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", -2, 2)
+        b.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
     end
-    e[1]:SetPoint("TOPLEFT"); e[1]:SetPoint("TOPRIGHT"); e[1]:SetHeight(2)
-    e[2]:SetPoint("BOTTOMLEFT"); e[2]:SetPoint("BOTTOMRIGHT"); e[2]:SetHeight(2)
-    e[3]:SetPoint("TOPLEFT"); e[3]:SetPoint("BOTTOMLEFT"); e[3]:SetWidth(2)
-    e[4]:SetPoint("TOPRIGHT"); e[4]:SetPoint("BOTTOMRIGHT"); e[4]:SetWidth(2)
+    local nt = b.GetNormalTexture and b:GetNormalTexture()
+    if nt and nt.SetAlpha then nt:SetAlpha(0) end
     local lvl = b:CreateFontString(nil, "OVERLAY")
     ns.Font(lvl, "bold", 11)
     lvl.wxFont = true
-    lvl:SetPoint("TOPLEFT", b, "TOPLEFT", 3, -3)
+    lvl:SetPoint("TOPLEFT", b, "TOPLEFT", 4, -4)
     local dim = b:CreateTexture(nil, "OVERLAY", nil, 7)
     dim:SetAllPoints()
     dim:SetColorTexture(0.05, 0.05, 0.07, 0.78)
     dim:Hide()
-    b.wxEdges, b.wxLvl, b.wxDim = e, lvl, dim
+    b.wxBox, b.wxLvl, b.wxDim = box, lvl, dim
 end
+-- its frame: c a kind's colour · true: something of no kind · nil: empty
 local function Edge(b, c)
-    for i = 1, 4 do
-        if c then b.wxEdges[i]:SetVertexColor(c[1], c[2], c[3], 1); b.wxEdges[i]:Show() else b.wxEdges[i]:Hide() end
-    end
+    if c == true then c = PLAIN elseif not c then c = EMPTY end
+    b.wxBox:Fill(c[1], c[2], c[3], 1)
 end
 -- the button of this slot, made if there is none (never in a fight)
 local function ButtonOf(bag, slot)
@@ -218,7 +224,7 @@ local function Paint(b, bag, slot)
         return nil
     end
     local kind = KindOf(bag, id, quality, q)
-    Edge(b, COLOR[kind])
+    Edge(b, COLOR[kind] or true)
     local lvl = kind == "gear" and LevelOf(link) or nil
     if lvl then
         local c = ITEM_QUALITY_COLORS and quality and ITEM_QUALITY_COLORS[quality]
@@ -282,25 +288,24 @@ local function Build()
     K.Window(f, "Bags")
     tinsert(UISpecialFrames, "WatchXBags")   -- (Esc shuts it)
     K.CloseX(f, function() B.Hide() end)
-    f.view = K.Button(f, "By kind", 70, 20, function()
-        db().bagOneView = View() == "bag" and "kind" or "bag"
-        B.Refresh()
-    end)
-    f.view:SetPoint("TOPLEFT", f, "TOPLEFT", 70, -10)
-    f.view:SetScript("OnEnter", function(self) K.Tip(self, "How it's split", "By bag: where each thing lies. By kind: gear, consumables, reagents and the rest, whichever bag they're in.") end)
-    f.view:SetScript("OnLeave", GameTooltip_Hide)
-    f.set = K.Button(f, "Settings", 70, 20, function() if ns.OpenSettings then ns.OpenSettings() end end)
-    f.set:SetPoint("LEFT", f.view, "RIGHT", 6, 0)
-    f.set:SetScript("OnEnter", function(self) K.Tip(self, "Settings", "WatchX's settings: One bag is on its first page") end)
-    f.set:SetScript("OnLeave", GameTooltip_Hide)
     f.money = f:CreateFontString(nil, "OVERLAY")
     ns.Font(f.money, "regular", 12)
     f.money.wxFont = true
     f.money:SetPoint("TOPRIGHT", f, "TOPRIGHT", -42, -15)
-    -- the second row: a search box (what doesn't match is dimmed) and the game's own sort
+    local function Line(point, y)
+        local l = f:CreateTexture(nil, "ARTWORK")
+        l:SetHeight(1)
+        l:SetPoint(point .. "LEFT", f, point .. "LEFT", PAD, y)
+        l:SetPoint(point .. "RIGHT", f, point .. "RIGHT", -PAD, y)
+        l:SetColorTexture(ns.C.line[1], ns.C.line[2], ns.C.line[3], 1)
+        return l
+    end
+    Line("TOP", -38)
+    -- under the title – what's done with the things: look for one (what doesn't match is dimmed), how they're split,
+    -- the game's own sort
     f.search = CreateFrame("EditBox", nil, f, "InputBoxTemplate")
-    f.search:SetSize(150, 20)
-    f.search:SetPoint("TOPLEFT", f, "TOPLEFT", PAD + 6, -40)
+    f.search:SetSize(200, 20)
+    f.search:SetPoint("TOPLEFT", f, "TOPLEFT", PAD + 6, -47)
     f.search:SetAutoFocus(false)
     f.search.hint = f.search:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     f.search.hint:SetPoint("LEFT", f.search, "LEFT", 2, 0)
@@ -313,52 +318,72 @@ local function Build()
     f.search:SetScript("OnEditFocusLost", function(self) self.hint:SetShown(self:GetText() == "") end)
     f.search:SetScript("OnEscapePressed", function(self) self:SetText(""); self:ClearFocus() end)
     f.search:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
+    local right = nil
     local sort = (C_Container and C_Container.SortBags) or SortBags
     if type(sort) == "function" then
         f.sort = K.Button(f, "Sort", 56, 20, function()
             if InCombatLockdown() then ns.Print("Your bags can't be sorted in a fight.") return end
             pcall(sort)
         end)
-        f.sort:SetPoint("LEFT", f.search, "RIGHT", 12, 0)
+        f.sort:SetPoint("TOPRIGHT", f, "TOPRIGHT", -PAD, -47)
         f.sort:SetScript("OnEnter", function(self) K.Tip(self, "Sort", "The game's own sort of your bags") end)
         f.sort:SetScript("OnLeave", GameTooltip_Hide)
+        right = f.sort
+    end
+    f.view = K.Button(f, "By kind", 70, 20, function()
+        db().bagOneView = View() == "bag" and "kind" or "bag"
+        B.Refresh()
+    end)
+    if right then f.view:SetPoint("RIGHT", right, "LEFT", -6, 0) else f.view:SetPoint("TOPRIGHT", f, "TOPRIGHT", -PAD, -47) end
+    f.view:SetScript("OnEnter", function(self) K.Tip(self, "How it's split", "By bag: where each thing lies. By kind: gear, consumables, reagents and the rest, whichever bag they're in.") end)
+    f.view:SetScript("OnLeave", GameTooltip_Hide)
+    f.heads = {}
+    -- at the foot – the window's own: the colours, then the bank and your other characters, the settings, its size
+    Line("BOTTOM", 66)
+    f.legend = CreateFrame("Frame", nil, f)
+    f.legend:SetSize(WIDTH - PAD * 2, 14)
+    f.legend:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", PAD, 44)
+    local x = 0
+    for _, l in ipairs(LEGEND) do
+        local c = COLOR[l[1]]
+        local sq = f.legend:CreateTexture(nil, "ARTWORK", nil, 0)
+        sq:SetSize(10, 10)
+        sq:SetPoint("LEFT", f.legend, "LEFT", x, 0)
+        sq:SetColorTexture(c[1], c[2], c[3], 1)
+        local hole = f.legend:CreateTexture(nil, "ARTWORK", nil, 1)   -- (a frame, as on the slots: not a filled square)
+        hole:SetSize(6, 6)
+        hole:SetPoint("CENTER", sq, "CENTER", 0, 0)
+        hole:SetColorTexture(ns.C.win[1], ns.C.win[2], ns.C.win[3], 1)
+        local t = f.legend:CreateFontString(nil, "OVERLAY")
+        ns.Font(t, "regular", 10)
+        t.wxFont = true
+        t:SetPoint("LEFT", sq, "RIGHT", 5, 0)
+        t:SetText(l[2])
+        t:SetTextColor(ns.C.muted[1], ns.C.muted[2], ns.C.muted[3])
+        x = x + 10 + 5 + (t:GetStringWidth() or 40) + 14
     end
     f.more = K.Button(f, "Bank & alts", 92, 20, function() ns.Safe("bags", B.OtherToggle) end)
-    f.more:SetPoint("LEFT", f.sort or f.search, "RIGHT", f.sort and 6 or 12, 0)
+    f.more:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", PAD, 14)
     f.more:SetScript("OnEnter", function(self) K.Tip(self, "Bank and characters", "What's in your bank and on your other characters, in a window of its own") end)
     f.more:SetScript("OnLeave", GameTooltip_Hide)
+    f.set = K.Button(f, "Settings", 70, 20, function() if ns.OpenSettings then ns.OpenSettings() end end)
+    f.set:SetPoint("LEFT", f.more, "RIGHT", 6, 0)
+    f.set:SetScript("OnEnter", function(self) K.Tip(self, "Settings", "WatchX's settings: One bag is on its first page") end)
+    f.set:SetScript("OnLeave", GameTooltip_Hide)
     f.big = K.Button(f, "+", 22, 20, function() B.Scale(0.05) end)
-    f.big:SetPoint("TOPRIGHT", f, "TOPRIGHT", -PAD, -40)
+    f.big:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -PAD, 14)
     f.big:SetScript("OnEnter", function(self) K.Tip(self, "Bigger", "The bag window a step bigger") end)
     f.big:SetScript("OnLeave", GameTooltip_Hide)
     f.small = K.Button(f, "-", 22, 20, function() B.Scale(-0.05) end)
     f.small:SetPoint("RIGHT", f.big, "LEFT", -4, 0)
     f.small:SetScript("OnEnter", function(self) K.Tip(self, "Smaller", "The bag window a step smaller") end)
     f.small:SetScript("OnLeave", GameTooltip_Hide)
-    f.heads = {}
-    f.legend = CreateFrame("Frame", nil, f)
-    f.legend:SetSize(WIDTH - PAD * 2, 14)
-    local x = 0
-    for _, l in ipairs(LEGEND) do
-        local c = COLOR[l[1]]
-        local sq = f.legend:CreateTexture(nil, "ARTWORK")
-        sq:SetSize(9, 9)
-        sq:SetPoint("LEFT", f.legend, "LEFT", x, 0)
-        sq:SetColorTexture(c[1], c[2], c[3], 1)
-        local t = f.legend:CreateFontString(nil, "OVERLAY")
-        ns.Font(t, "regular", 10)
-        t.wxFont = true
-        t:SetPoint("LEFT", sq, "RIGHT", 4, 0)
-        t:SetText(l[2])
-        t:SetTextColor(ns.C.muted[1], ns.C.muted[2], ns.C.muted[3])
-        x = x + 9 + 4 + (t:GetStringWidth() or 40) + 12
-    end
     f.wait = f:CreateFontString(nil, "OVERLAY")
-    ns.Font(f.wait, "regular", 11)
+    ns.Font(f.wait, "regular", 10)
     f.wait.wxFont = true
-    f.wait:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", PAD, 6)
+    f.wait:SetPoint("LEFT", f.set, "RIGHT", 10, 0)
     f.wait:SetTextColor(ns.C.muted[1], ns.C.muted[2], ns.C.muted[3])
-    f.wait:SetText("In a fight: as it was when the fight began")
+    f.wait:SetText("In a fight: as it was before it")
     f.wait:Hide()
     f:SetScript("OnShow", function() ns.Safe("bags", B.Refresh) end)
     f:SetScript("OnHide", function(self)
@@ -685,7 +710,7 @@ function B.OtherRefresh()
             local ok, tex = pcall(icon, it.id)
             t.icon:SetTexture(ok and tex or "Interface\\Icons\\INV_Misc_QuestionMark")
             t.count:SetText(it.n > 1 and tostring(it.n) or "")
-            Edge(t, COLOR[it.kind])
+            Edge(t, COLOR[it.kind] or true)
             local lvl = it.kind == "gear" and LevelOf("item:" .. it.id) or nil
             local c = ITEM_QUALITY_COLORS and it.quality and ITEM_QUALITY_COLORS[it.quality]
             t.wxLvl:SetText(lvl and tostring(lvl) or "")
@@ -731,7 +756,7 @@ function B.Refresh()
     win.wait:Hide()
     for _, row in pairs(B.btn) do for _, b in pairs(row) do b.wxAway, b.wxPut = nil, nil end end
     local parts, free = Parts()
-    local y = -72
+    local y = -80
     for i, p in ipairs(parts) do
         local h = Head(i)
         h:ClearAllPoints()
@@ -758,13 +783,12 @@ function B.Refresh()
             if not b.wxPut or slot > n then b:Hide() end
         end
     end
-    win.legend:ClearAllPoints()
-    win.legend:SetPoint("TOPLEFT", win, "TOPLEFT", PAD, y - 2)
-    y = y - 22
-    win:SetHeight(-y + PAD)
+    win:SetHeight(-y + 72)   -- (the foot: its line, the colours, its buttons)
     K.SetText(win.view, View() == "bag" and "By kind" or "By bag")
     local money = GetMoney and tonumber(Plain(GetMoney())) or 0
-    win.money:SetText(free .. " free  ·  |cfff0c846" .. ns.GoldText(money) .. "|r")
+    local g, sv, cp = math.floor(money / 10000), math.floor(money / 100) % 100, money % 100
+    local coins = (g > 0 and ("|cfff0c846" .. g .. "g|r ") or "") .. "|cffc9c9d2" .. sv .. "s|r" .. (g == 0 and (" |cffd08a55" .. cp .. "c|r") or "")
+    win.money:SetText(free .. " free  ·  " .. coins)
     B.Filter()
     -- the marks of the rest of WatchX on a bag's button (gear sets, scrolls not read): on these too
     for _, m in ipairs(ns.bagMarkers or {}) do
