@@ -3550,36 +3550,40 @@ local function CheckBoosts(now)
     if now.unsure then return end
     local was = lastBoost
     lastBoost = now
-    if not was or db.levelWarn == false then return end
+    if not was then return end
+    -- (the warnings off: nothing is said – but an XP food's own buff is still learned, below: the list needs it)
+    local warn = db.levelWarn ~= false
     if Plain(UnitIsDeadOrGhost("player")) == true then return end
     local function gone(k) return was[k] and not now[k] end
-    -- done: you can stop eating / get up / the tent has worked (shown at once, in town too: you just did it).
-    -- Only for what you just did: after a loading screen (a portal) the buffs can read missing for a moment and
-    -- come back – that's not news. Well Fed comes from eating; the bag's stacks build one at a time (0 -> 3 is
-    -- a bad read); a new Boosted Rest has almost its full hour left.
-    local ate = now.eating or was.eating or ns.eatWatch
-    if now.fed and not was.fed and ate and not fedGone then
-        ns.Done("Well Fed gives +5% XP from kills for 15 min. You can stop eating.")
-    elseif now.fed and not was.fed and ate and fedGone then
-        ns.Done("Well Fed is topped up again for 15 min.")
-    end
-    if (now.restedStacks or 0) >= 3 and (was.restedStacks or 0) >= 1 and (was.restedStacks or 0) < 3 then
-        ns.Done("Well-Rested is at 3/3, the full +3% XP. You can get up.")
-    end
-    if now.boost and not was.boost and (now.boostLeft or 0) > 3300 then
-        ns.Done("The tent is done and Boosted Rest is on" .. (now.restedPct and (", with " .. now.restedPct .. "% rested XP") or "") .. ".")
-    end
-    -- Well Fed gone: eating a new dish takes the old one away and gives the new one 10 seconds later, so wait 20
-    -- seconds (and while you're eating) before saying it's run out.
-    if gone("fed") then
-        fedGone = GetTime()
-        if C_Timer then C_Timer.After(21, function() statusCache.dirty = true; if ns.LevelStatus then ns.Safe("xp boosts", ns.LevelStatus) end end) end
-    end
-    if now.fed or now.eating then fedGone = nil end
-    if fedGone and GetTime() - fedGone >= 20 then
-        fedGone = nil
-        pendingWarn.fed = now.food and now.food > 0 and ("Well Fed has run out. Eat " .. (now.foodName or "XP food") .. ".")
-            or "Well Fed has run out, and you have no XP food in your bags!"
+    if warn then
+        -- done: you can stop eating / get up / the tent has worked (shown at once, in town too: you just did it).
+        -- Only for what you just did: after a loading screen (a portal) the buffs can read missing for a moment and
+        -- come back – that's not news. Well Fed comes from eating; the bag's stacks build one at a time (0 -> 3 is
+        -- a bad read); a new Boosted Rest has almost its full hour left.
+        local ate = now.eating or was.eating or ns.eatWatch
+        if now.fed and not was.fed and ate and not fedGone then
+            ns.Done("Well Fed gives +5% XP from kills for 15 min. You can stop eating.")
+        elseif now.fed and not was.fed and ate and fedGone then
+            ns.Done("Well Fed is topped up again for 15 min.")
+        end
+        if (now.restedStacks or 0) >= 3 and (was.restedStacks or 0) >= 1 and (was.restedStacks or 0) < 3 then
+            ns.Done("Well-Rested is at 3/3, the full +3% XP. You can get up.")
+        end
+        if now.boost and not was.boost and (now.boostLeft or 0) > 3300 then
+            ns.Done("The tent is done and Boosted Rest is on" .. (now.restedPct and (", with " .. now.restedPct .. "% rested XP") or "") .. ".")
+        end
+        -- Well Fed gone: eating a new dish takes the old one away and gives the new one 10 seconds later, so wait 20
+        -- seconds (and while you're eating) before saying it's run out.
+        if gone("fed") then
+            fedGone = GetTime()
+            if C_Timer then C_Timer.After(21, function() statusCache.dirty = true; if ns.LevelStatus then ns.Safe("xp boosts", ns.LevelStatus) end end) end
+        end
+        if now.fed or now.eating then fedGone = nil end
+        if fedGone and GetTime() - fedGone >= 20 then
+            fedGone = nil
+            pendingWarn.fed = now.food and now.food > 0 and ("Well Fed has run out. Eat " .. (now.foodName or "XP food") .. ".")
+                or "Well Fed has run out, and you have no XP food in your bags!"
+        end
     end
     -- An XP food whose Well Fed is called something else (or says it differently): the long buff that came while you
     -- ate it (XP food gone from your bags, or eaten through the XP icon) – and Well Fed not seen – is learned as its
@@ -3607,6 +3611,7 @@ local function CheckBoosts(now)
             end
         end
     end
+    if not warn then return end
     -- the last XP food: said once you stop eating (the count drops while you still sit and eat it)
     if ((was.food or 0) > 0 or was.foodOut) and (now.food or 0) == 0 then now.foodOut = true end
     if now.foodOut and not now.eating then
@@ -6367,6 +6372,14 @@ end
         if payBtn.SetEnabled then payBtn:SetEnabled(not pending) end
         payBtn:Show()
     end
+    -- the game blocked SendMail itself (no MAIL_FAILED comes then): the mail never went – not left as "sending",
+    -- where the next mail you send by hand would mark the bounty paid
+    function ns.MailBlocked()
+        if not pending then return end
+        pending, payAll = nil, nil
+        Print("|cffff6060The bounty mail wasn't sent: the game blocked it.|r")
+        ns.Safe("wanted", UpdatePayButton)
+    end
 
     local ev = CreateFrame("Frame")
     ev:RegisterEvent("PLAYER_LOGIN")
@@ -6865,7 +6878,7 @@ local function OnCombatStart()
     local afk = afkSince ~= nil or now - afkEndedAt <= 3   -- combat may clear the AFK flag first
     if not (idle or afk) or now - lastAttack < 60 then return end
     lastAttack = now
-    C_Timer.After(0.3, function()   -- give the nameplates a moment to show who it is
+    C_Timer.After(0.3, function() ns.Safe("attack alert", function()   -- give the nameplates a moment to show who it is
         local who, lvl, isPlayer = Attacker()
         local hp = ""
         local cur, max = Plain(UnitHealth("player")), Plain(UnitHealthMax("player"))
@@ -6877,7 +6890,7 @@ local function OnCombatStart()
         Alert("ATTACK", who or "Something",
             "You're being attacked" .. (by and (" by " .. by) or "") .. " in " .. Location() .. "!",
             (by and ("By " .. by .. " · ") or "") .. (hp ~= "" and (hp .. " · ") or "") .. Location())
-    end)
+    end) end)
 end
 
 for name, why in pairs({ ReloadUI = "reload", Logout = "logout", Quit = "quit", ForceQuit = "quit" }) do
@@ -7077,6 +7090,15 @@ local function OnEvent(_, event, arg1, arg2, ...)
         -- reload (seen 21 Nov 2026: the log file stopped at the /reload), so both make the state unknown.
         if arg1 or arg2 then db.chatlogOn = nil end
         if ns.UpdateChatLogPrompt then ns.UpdateChatLogPrompt() end
+        -- (stamps of this session that hold nothing back any more – each is only ever compared with its own few
+        --  seconds – go: else one for every player met, for the whole session)
+        do
+            local g, t = GetTime(), time()
+            for k, v in pairs(lastStealth) do if t - v >= 5 then lastStealth[k] = nil end end
+            for k, v in pairs(SF.buff or {}) do if g - v >= 30 then SF.buff[k] = nil end end
+            for k, v in pairs(SF.shown or {}) do if g - v >= 6 then SF.shown[k] = nil end end
+            for k, v in pairs(inspect.tried) do if g - v >= 300 then inspect.tried[k] = nil end end
+        end
     elseif event == "ADDON_ACTION_FORBIDDEN" or event == "ADDON_ACTION_BLOCKED" then
         if arg1 == ADDON then
             -- (what WatchX was doing as it came – "nothing": the game's own code, run after WatchX touched it)
@@ -7084,6 +7106,7 @@ local function OnEvent(_, event, arg1, arg2, ...)
                 and (" · the map turned " .. math.floor(GetTime() - ns.mapTurnedAt) .. " s ago") or ""
             Log("blocked", event, tostring(arg2), "in " .. tostring(ns.runningBefore or "nothing of WatchX's") .. turned,
                 (InCombatLockdown and InCombatLockdown()) and "fight" or "no fight")
+            if ns.MailBlocked and tostring(arg2):find("SendMail", 1, true) then ns.MailBlocked() end   -- (a bounty mail: not sent)
             if tostring(arg2):find("Inspect") then
                 ns.InspectBlocked()
             elseif takingShot then

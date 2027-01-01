@@ -5,11 +5,10 @@
 -- warning on you with an INC, their flag carrier with a call about them, yours with help. Never a ping at the mouse
 -- (on the button, nowhere in the world): only a unit, and none when the unit isn't there. Forever lets addons send chat only on your own click, so each button is one
 -- of the game's secure buttons running a line like "/i INC Stables" (its text set out of a fight).
--- Warsong Gulch's flags: who carries each one and the seconds until a dropped flag goes back (12) or both are back
--- after a capture (12). The game keeps the two carriers in the unit slots arena1 and arena2, one for each team, so
--- the names come from there (the battleground's messages can reach addons hidden). The timers come from those
--- messages when they can be read. A click on a row targets that carrier, in a fight too (a macro that picks the
--- slot itself). Each bar shows only in its battleground (or unlocked, or for /wx bg) and moves with Unlock bars. The
+-- Warsong Gulch's flags: who carries each one. The game keeps the two carriers in the unit slots arena1 and arena2,
+-- one for each team, so the names come from there (the battleground's messages can reach addons hidden: when they
+-- can be read, the name they give is used where no slot has it). A click on a row targets that carrier, in a fight
+-- too (a macro that picks the slot itself). Each bar shows only in its battleground (or unlocked, or for /wx bg) and moves with Unlock bars. The
 -- three battlegrounds' call-outs share one bar (one place on screen, one to move): each its own layout in it.
 -- Who wins: in a battleground of points (Arathi Basin), each side's points and the most there are, read from the
 -- game's score at the top of the screen; the pace each gets them at (the last minute, afresh when its bases change)
@@ -26,7 +25,6 @@ ns.BG = B
 
 B.WSG_IDS = { [489] = true, [2106] = true }
 B.AB_IDS = { [529] = true, [2107] = true }
-B.DROP_BACK, B.RESPAWN = 12, 12   -- (seconds: a dropped flag goes back, both flags are back after a capture)
 B.NODES = { "Stables", "Gold Mine", "Blacksmith", "Lumber Mill", "Farm" }
 -- each base's icon on the game's map (Interface\Minimap\POIIcons, 14 to a row, 18 each): its grey one – the next four
 -- are the Alliance taking it, the Alliance's, the Horde taking it, the Horde's
@@ -555,7 +553,7 @@ local function BuildWin()
 end
 
 -- ---------------------------------------------------------------- the flags' state
--- st[faction] = { s = "base" | "carried" | "dropped" | "respawn" | nil (not known), untilT = when a timer ends }
+-- st[faction] = { s = "base" | "carried" | "dropped" | "respawn" | nil (not known), who = the carrier a message named }
 B.st = {}
 function B.ResetFlags(s)
     B.st.Alliance = { s = s }
@@ -573,9 +571,9 @@ end
 function B.SaveFlags()
     local run, d = B.RunSecs(), db()
     if not (run and d) then return end
-    local now, keep = GetTime(), {}
+    local keep = {}
     for fac, st in pairs(B.st) do
-        keep[fac] = { s = st.s, who = st.who, left = st.untilT and (st.untilT - now) or nil }
+        keep[fac] = { s = st.s, who = st.who }
     end
     d.bgFlagSave = { run = run, t = time(), st = keep }
 end
@@ -588,10 +586,9 @@ function B.LoadFlags()
     for _, fac in ipairs({ "Alliance", "Horde" }) do
         if (B.st[fac] or {}).s ~= nil then return end   -- (told since: that's newer)
     end
-    local now = GetTime()
     for fac, st in pairs(sv.st) do
         if type(st) == "table" and (fac == "Alliance" or fac == "Horde") then
-            B.st[fac] = { s = st.s, who = st.who, untilT = st.left and (now + st.left - since) or nil }
+            B.st[fac] = { s = st.s, who = st.who }
         end
     end
 end
@@ -614,13 +611,13 @@ function B.OnMessageRead(msg)
     if m:find("captured the", 1, true) then
         if not (B.capturedAt and now - B.capturedAt < 5) then
             B.capturedAt = now
-            for _, f in ipairs({ "Alliance", "Horde" }) do B.st[f] = { s = "respawn", untilT = now + B.RESPAWN } end
+            for _, f in ipairs({ "Alliance", "Horde" }) do B.st[f] = { s = "respawn" } end
         end
     elseif m:find("picked up by", 1, true) then   -- (the carrier's name kept: the row shows it when no slot does)
         local who = msg:match("[Pp]icked up by (.-)[!%.]*%s*$")
         B.st[fac] = { s = "carried", who = who ~= "" and who or nil }
     elseif m:find("dropped by", 1, true) then
-        B.st[fac] = { s = "dropped", untilT = now + B.DROP_BACK }
+        B.st[fac] = { s = "dropped" }
     elseif m:find("returned", 1, true) then
         B.st[fac] = { s = "base" }
     end
@@ -629,8 +626,11 @@ end
 -- team on the scoreboard, and last the other side from the slot it does tell (a slot for each team; seen in game: the
 -- enemy carrier's name never came while yours did)
 B.SLOTS = { "arena1", "arena2" }   -- (made once: asked four times a second all through a game)
+B.carry, B.unsure, B.ask = {}, {}, {}   -- (B.Carriers' own two and the one asked of the enemy list: the same tables each time – no caller keeps them)
 function B.Carriers()
-    local out, unsure = {}, {}
+    local out, unsure = B.carry, B.unsure
+    out.harm, out.help = nil, nil
+    for i = #unsure, 1, -1 do unsure[i] = nil end
     for _, u in ipairs(B.SLOTS) do
         local ok, there = pcall(UnitExists, u)
         if ok and Plain(there) then
@@ -721,7 +721,10 @@ function B.PaintFlags()
             if not key and said then key, full, first = (said:gsub("%s+", "-")), said, said:match("^%S+") end
             if full then r.name:SetText(full) else pcall(r.name.SetText, r.name, (UnitName(unit))) end
             local cls = ns.ClassOf and unit and ns.ClassOf(unit, key, first)
-            if not cls and ns.BGE and key then cls = ns.BGE.ClassFor({ key = key, first = first }) end
+            if not cls and ns.BGE and key then
+                B.ask.key, B.ask.first = key, first
+                cls = ns.BGE.ClassFor(B.ask)
+            end
             local cr, cg, cb = 1, 1, 1   -- (class not told: white, not the grey of a flag at base)
             if cls then cr, cg, cb = K.ClassColor(cls) end
             r.name:SetTextColor(cr, cg, cb)
@@ -1232,7 +1235,7 @@ function ns.BGTest()
     if B.Kind() ~= "wsg" then   -- (in a Warsong Gulch game the flags stay as they are: what the game said of them doesn't come again)
         B.testFlags = true
         B.ResetFlags("base")
-        B.st[B.Theirs()] = { s = "dropped", untilT = GetTime() + B.DROP_BACK }
+        B.st[B.Theirs()] = { s = "dropped" }
     end
     B.Refresh()
     if B.testTimer then B.testTimer:Cancel() end   -- (again within 30 s: its full 30 from now)

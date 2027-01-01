@@ -392,7 +392,8 @@ function R.Shop()
     R.Buy(plan)
 end
 function R.Buy(plan)
-    R.shopping = { plan = plan, bought = {}, order = {}, cost = 0 }
+    if R.settling then R.Settle() end   -- (the last round's line first, with what was counted by now)
+    R.shopping = { plan = plan, bought = {}, order = {}, cost = 0, had = {}, ids = {}, unit = {} }
     R.Step()
 end
 
@@ -505,8 +506,12 @@ function R.Step()
         local most = tonumber((Call(GetMerchantItemMaxStack, e.i))) or t.left
         local q = math.min(t.left, math.max(1, most))
         if e.stack > 1 then q = math.max(e.stack, math.floor(q / e.stack) * e.stack) end
+        -- (how many you had before the first of it: the game refuses a purchase – full bags, sold out – without an
+        --  error, so what you got is counted in your bags afterwards, see R.Done)
+        if t.id and s.had and s.had[t.name] == nil then s.had[t.name], s.ids[t.name] = R.Count(t.id), t.id end
         local ok = pcall(BuyMerchantItem, e.i, q)
         if ok then
+            if s.unit then s.unit[t.name] = e.price / e.stack end
             t.left = t.left - q
             if not s.bought[t.name] then s.order[#s.order + 1] = t.name end
             s.bought[t.name] = (s.bought[t.name] or 0) + q
@@ -520,15 +525,53 @@ function R.Step()
         R.Step()
     end
 end
+-- how many of one really came: what's in your bags now over what was there before (never more than was asked for;
+-- one whose count can't be compared – no item ID – as asked for)
+local function Got(s, n)
+    local id, had = s.ids and s.ids[n], s.had and s.had[n]
+    if not (id and had) then return s.bought[n] end
+    return math.max(0, math.min(s.bought[n], R.Count(id) - had))
+end
+-- the line in chat, with what was counted: nothing counted of one, nothing said of it
+function R.Settle()
+    local s = R.settling
+    R.settling = nil
+    if not s then return end
+    local t, cost = {}, 0
+    for _, n in ipairs(s.order) do
+        local got = Got(s, n)
+        if got > 0 then
+            t[#t + 1] = got .. " " .. n
+            cost = cost + got * ((s.unit and s.unit[n]) or 0)
+        end
+    end
+    if #t > 0 then Print("Restocked " .. table.concat(t, ", ") .. " for " .. (ns.Money and ns.Money(cost) or (math.floor(cost) .. "c")) .. ".") end
+end
 function R.Done()
     local s = R.shopping
     R.shopping = nil
     if s and #s.order > 0 then
-        local t = {}
-        for _, n in ipairs(s.order) do t[#t + 1] = s.bought[n] .. " " .. n end
-        Print("Restocked " .. table.concat(t, ", ") .. " for " .. (ns.Money and ns.Money(s.cost) or (math.floor(s.cost) .. "c")) .. ".")
+        local all = true
+        for _, n in ipairs(s.order) do if Got(s, n) < s.bought[n] then all = false break end end
+        if all or not (C_Timer and C_Timer.After) then   -- (all of it in your bags already: said at once)
+            local t = {}
+            for _, n in ipairs(s.order) do t[#t + 1] = s.bought[n] .. " " .. n end
+            Print("Restocked " .. table.concat(t, ", ") .. " for " .. (ns.Money and ns.Money(s.cost) or (math.floor(s.cost) .. "c")) .. ".")
+        else
+            -- (not all there yet – on its way, or refused: said at your bags' next news when all has come, else in two
+            --  seconds with what did)
+            R.settling = s
+            C_Timer.After(2, function() if R.settling == s then ns.Safe("restock", R.Settle) end end)
+        end
     end
     R.AfterShop()
+end
+-- your bags changed while a round's line waits: all there now – said
+function R.SettleSoon()
+    local s = R.settling
+    if not s then return end
+    for _, n in ipairs(s.order) do if Got(s, n) < s.bought[n] then return end end
+    R.Settle()
 end
 -- a rogue with poisons to make: the button to open the Poisons by the vendor's window
 function R.AfterShop()
@@ -689,6 +732,7 @@ ev:SetScript("OnEvent", function(_, e)
     else   -- (the Poisons window: opened, its list, your bags, a craft done)
         if e == "TRADE_SKILL_SHOW" then R.tradeOpen = true end
         if e == "UNIT_SPELLCAST_STOP" or e == "UNIT_SPELLCAST_FAILED" then R.making = nil end
+        if e == "BAG_UPDATE_DELAYED" and R.settling then ns.Safe("restock", R.SettleSoon) end
         if e == "BAG_UPDATE_DELAYED" and R.paintPage then ns.Safe("restock", R.paintPage) end
         if e ~= "BAG_UPDATE_DELAYED" or (make and make:IsShown()) then ns.Safe("restock", R.PaintMake) end
         if open and open:IsShown() and #R.ToMake() == 0 then R.HideOpenPoisons() end

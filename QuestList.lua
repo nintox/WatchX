@@ -202,6 +202,7 @@ end
 local function Fold(t) return (t:lower():gsub("\226\128[\152\153]", "'")) end
 Q.Fold = Fold
 Q.texts = {}   -- quest ID -> its text, lowercase (to find the quest a bag's item belongs to; it never changes)
+Q.spaced = {}  -- quest ID -> { text, s }: that text with all but its letters as spaces (made once for a text, not at each look)
 -- In a dungeon the game's "on the map" means its quests only while the map it means is inside. In Ruins of Lordaeron
 -- it marked every quest in the log (seen in game: 16 of 16, all of Darkshore's with them), the map there an outdoor
 -- one or none of its own. Not trusted then: a map the game calls a zone, a continent or the world, or every one of 6
@@ -287,7 +288,13 @@ function Q.Collect()
             if who then
                 local found, n = nil, 0
                 for _, q in ipairs(all) do
-                    if (" " .. Words(q, true):gsub("%A", " ") .. " "):find(" " .. who .. " ", 1, true) then found, n = q, n + 1 end
+                    local text = Words(q, true)
+                    local sp = Q.spaced[q.id]
+                    if not sp or sp.text ~= text then
+                        sp = { text = text, s = " " .. text:gsub("%A", " ") .. " " }
+                        Q.spaced[q.id] = sp
+                    end
+                    if sp.s:find(" " .. who .. " ", 1, true) then found, n = q, n + 1 end
                 end
                 if n == 1 then owner = found end
             end

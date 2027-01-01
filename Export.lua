@@ -61,7 +61,7 @@ local function Parse(s, i, depth)   -- value, next position (nil when it isn't o
             if i > #s then return nil end
             local k, v
             k, i = Parse(s, i, depth + 1)
-            if k == nil or (type(k) ~= "string" and type(k) ~= "number") then return nil end
+            if k == nil or (type(k) ~= "string" and type(k) ~= "number") or k ~= k then return nil end   -- (k ~= k: "nan", no key a table takes)
             v, i = Parse(s, i, depth + 1)
             if v == nil then return nil end
             t[k] = v

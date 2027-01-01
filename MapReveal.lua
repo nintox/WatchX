@@ -254,14 +254,20 @@ function R.SetTaxi(v)
     R.Pins()
 end
 
+-- the map opened: its pins looked at (hooked once – now if the map is made already, else as you come into the world)
+local mapHooked
+local function HookMap()
+    if mapHooked or not (WorldMapFrame and WorldMapFrame.HookScript) then return end
+    mapHooked = true
+    WorldMapFrame:HookScript("OnShow", function() ns.Safe("the whole map", R.Hook) end)
+end
 local ev = CreateFrame("Frame")
 ev:RegisterEvent("PLAYER_ENTERING_WORLD")
 ev:RegisterEvent("TAXIMAP_OPENED")
 ev:SetScript("OnEvent", function(_, e)
+    if e ~= "TAXIMAP_OPENED" then HookMap() end
     if not db() then return end
     if e == "TAXIMAP_OPENED" then ns.Safe("flight masters", R.Learn)
     else C_Timer.After(2, function() ns.Safe("flight masters", R.Pins); ns.Safe("the whole map", R.Hook) end) end
 end)
-if WorldMapFrame and WorldMapFrame.HookScript then
-    WorldMapFrame:HookScript("OnShow", function() ns.Safe("the whole map", R.Hook) end)
-end
+HookMap()

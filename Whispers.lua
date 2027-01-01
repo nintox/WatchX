@@ -501,17 +501,18 @@ function W.Add(who, msg, mine, guid, sys)
     if W.quick and W.quick:IsShown() and W.quick.k == k then W.QuickPaint() end
     return c, k
 end
--- a line in your guild's chat (yours too)
-function W.AddGuild(who, msg, guid)
-    if not (W.On() and W.GuildOn()) then return nil end
+-- a line in a room's chat (your guild's, your group's; yours too). guild: the line says which guild; else kind, the
+-- group's channel. log: the room's own (W.GuildLog, W.GroupLog); tab: its key on the left
+function W.AddRoom(guild, log, tab, kind, who, msg, guid)
     who, msg, guid = Plain(who), Plain(msg), Plain(guid)
     if type(msg) == "string" then msg = Trim(msg) end
     if type(who) ~= "string" or who == "" or type(msg) ~= "string" or msg == "" then return nil end
-    local g = W.GuildLog()
+    local g = log()
     if not g then return nil end
     local mine = ns.IsMe and ns.IsMe(who) and true or nil
     local t = Now()
-    g.lines[#g.lines + 1] = { t = t, m = msg, w = who, me = mine, g = W.MyGuild() }
+    if guild then g.lines[#g.lines + 1] = { t = t, m = msg, w = who, me = mine, g = W.MyGuild() }
+    else g.lines[#g.lines + 1] = { t = t, m = msg, w = who, me = mine, c = kind } end
     Cut(g.lines, nil, W.GUILD_LINES)
     g.last = t
     local cls = ClassOfGuid(guid)
@@ -519,9 +520,14 @@ function W.AddGuild(who, msg, guid)
         if type(g.cls) ~= "table" then g.cls = {} end
         g.cls[who] = cls
     end
-    if not mine and not W.Showing(W.GUILD) then g.unread = (tonumber(g.unread) or 0) + 1 end
+    if not mine and not W.Showing(tab) then g.unread = (tonumber(g.unread) or 0) + 1 end
     W.Changed()
     return g
+end
+-- a line in your guild's chat (yours too)
+function W.AddGuild(who, msg, guid)
+    if not (W.On() and W.GuildOn()) then return nil end
+    return W.AddRoom(true, W.GuildLog, W.GUILD, nil, who, msg, guid)
 end
 
 -- a line in your party's or raid's chat (yours too): kind – PARTY, RAID, RAID_LEADER, RAID_WARNING, INSTANCE_CHAT …
@@ -530,24 +536,7 @@ W.GROUP_EVENTS = { CHAT_MSG_PARTY = "PARTY", CHAT_MSG_PARTY_LEADER = "PARTY_LEAD
     CHAT_MSG_INSTANCE_CHAT_LEADER = "INSTANCE_CHAT_LEADER" }
 function W.AddGroup(kind, who, msg, guid)
     if not (W.On() and W.GroupOn()) then return nil end
-    who, msg, guid = Plain(who), Plain(msg), Plain(guid)
-    if type(msg) == "string" then msg = Trim(msg) end
-    if type(who) ~= "string" or who == "" or type(msg) ~= "string" or msg == "" then return nil end
-    local g = W.GroupLog()
-    if not g then return nil end
-    local mine = ns.IsMe and ns.IsMe(who) and true or nil
-    local t = Now()
-    g.lines[#g.lines + 1] = { t = t, m = msg, w = who, me = mine, c = kind }
-    Cut(g.lines, nil, W.GUILD_LINES)
-    g.last = t
-    local cls = ClassOfGuid(guid)
-    if cls then
-        if type(g.cls) ~= "table" then g.cls = {} end
-        g.cls[who] = cls
-    end
-    if not mine and not W.Showing(W.GROUP) then g.unread = (tonumber(g.unread) or 0) + 1 end
-    W.Changed()
-    return g
+    return W.AddRoom(false, W.GroupLog, W.GROUP, kind, who, msg, guid)
 end
 function W.InGroup() return (IsInGroup and IsInGroup()) and true or false end
 -- your group's chat on the left, under your guild's: always (out of a group, faded)
@@ -1499,6 +1488,23 @@ function W.About(k, c, av)
     if rec and rec.note then bits[#bits + 1] = "|cffffff99" .. rec.note .. "|r" end
     return NameHex(k, c) .. W.Show(k) .. "|r" .. (mark and ("  " .. mark) or ""), table.concat(bits, "  ·  ")
 end
+-- a room's line (your guild's, your group's): who said it, in their class's colour and to click – and the same as
+-- plain text with its colon (its width is measured). cls: the classes the room has heard of
+function W.RoomWho(l, cls, full, by)
+    local m = not cls[l.w] and W.Guildmate(l.w)
+    local hex = Hex(Color(cls[l.w] or (m and m.class)))
+    return l.me and MeTag(by) or (full and W.Tag(l.w, hex, by)) or Who(l.w, hex .. (W.Show(l.w):match("^(%S+)") or "?") .. "|r")
+end
+function W.RoomWhoPlain(l, full, by)
+    return (l.me and MeTag(by, true) or (full and W.Tag(l.w, "", by, true)) or (W.Show(l.w):match("^(%S+)") or "?")) .. ": "
+end
+-- a whisper's line, in the window and in the quick reply: the game's own word grey, yours, theirs
+function W.TalkLine(msg, stamp, l, to, first, nameHex, them, me, full, by)
+    if l.sys then Put(msg, stamp, "|cffa0a0a0" .. l.m .. "|r", 1, 1, 1)
+    elseif l.me then Put(msg, stamp, (MeTag(by) .. ": ") .. Words(l.m), me[1], me[2], me[3])
+    else Put(msg, stamp, (((full and W.Tag(to, nameHex, by)) or Who(to, nameHex .. first .. "|r")) .. ": ")
+        .. Words(l.m), them[1], them[2], them[3]) end
+end
 local function PaintTalk()
     local f = win
     local k = W.sel
@@ -1546,12 +1552,10 @@ local function PaintTalk()
         local by = full and W.Levels() or nil
         Lines(f, g.lines, function(l, stamp, run)
             local col = ChatColor(l.c or "PARTY", { 0.67, 0.67, 1 })
-            local m = not cls[l.w] and W.Guildmate(l.w)
             local lead = (tostring(l.c or ""):find("LEADER") and (AccentHex() .. "*|r") or "") .. (l.c == "RAID_WARNING" and "|cffff4040!|r " or "")
-            local hex = Hex(Color(cls[l.w] or (m and m.class)))
-            local who = l.me and MeTag(by) or (full and W.Tag(l.w, hex, by)) or Who(l.w, hex .. (W.Show(l.w):match("^(%S+)") or "?") .. "|r")
+            local who = W.RoomWho(l, cls, full, by)
             Put(f.msg, stamp, lead .. (who .. ": ") .. Words(l.m), col[1], col[2], col[3])
-        end, function(l) return (l.me and MeTag(by, true) or (full and W.Tag(l.w, "", by, true)) or (W.Show(l.w):match("^(%S+)") or "?")) .. ": " end)
+        end, function(l) return W.RoomWhoPlain(l, full, by) end)
         if #g.lines == 0 and not f.same then f.msg:AddMessage("|cff808080Nothing said in your group yet – what's said shows here.|r", 1, 1, 1) end
         Settle(f)
         return
@@ -1571,11 +1575,9 @@ local function PaintTalk()
         local by = full and W.Levels() or nil
         local lines = W.GuildLines()
         Lines(f, lines, function(l, stamp, run)
-            local m = not cls[l.w] and W.Guildmate(l.w)
-            local hex = Hex(Color(cls[l.w] or (m and m.class)))
-            local who = l.me and MeTag(by) or (full and W.Tag(l.w, hex, by)) or Who(l.w, hex .. (W.Show(l.w):match("^(%S+)") or "?") .. "|r")
+            local who = W.RoomWho(l, cls, full, by)
             Put(f.msg, stamp, (who .. ": ") .. Words(l.m), col[1], col[2], col[3])
-        end, function(l) return (l.me and MeTag(by, true) or (full and W.Tag(l.w, "", by, true)) or (W.Show(l.w):match("^(%S+)") or "?")) .. ": " end)
+        end, function(l) return W.RoomWhoPlain(l, full, by) end)
         if #lines == 0 and not f.same then f.msg:AddMessage("|cff808080Nothing said in your guild yet – what's said shows here.|r", 1, 1, 1) end
         Settle(f)
         return
@@ -1591,10 +1593,7 @@ local function PaintTalk()
     local full = W.FullNames()
     local by = full and W.Levels() or nil
     Lines(f, c and c.lines or {}, function(l, stamp, run)
-        if l.sys then Put(f.msg, stamp, "|cffa0a0a0" .. l.m .. "|r", 1, 1, 1)
-        elseif l.me then Put(f.msg, stamp, (MeTag(by) .. ": ") .. Words(l.m), me[1], me[2], me[3])
-        else Put(f.msg, stamp, (((full and W.Tag(to, nameHex, by)) or Who(to, nameHex .. first .. "|r")) .. ": ")
-            .. Words(l.m), them[1], them[2], them[3]) end
+        W.TalkLine(f.msg, stamp, l, to, first, nameHex, them, me, full, by)
     end, function(l) return l.sys and "" or ((l.me and MeTag(by, true) or (full and W.Tag(to, "", by, true)) or first) .. ": ") end)
     if not (c and #c.lines > 0) and not f.same then f.msg:AddMessage("|cff808080No whispers with " .. first .. " yet – write below.|r", 1, 1, 1) end
     Settle(f)
@@ -2935,10 +2934,7 @@ function W.QuickPaint()
         if fresh then q.msg:AddMessage(AccentHex() .. "———  New  ———|r", 1, 1, 1) end
         local run = not fresh and i > math.max(1, #lines - W.QUICK_LINES + 1) and W.SameRun(lines[i - 1], l)
         if run then stamp = "|cff4a4a4a" .. W.When(l.t, now) .. "|r  " end
-        if l.sys then Put(q.msg, stamp, "|cffa0a0a0" .. l.m .. "|r", 1, 1, 1)
-        elseif l.me then Put(q.msg, stamp, (MeTag(by) .. ": ") .. Words(l.m), me[1], me[2], me[3])
-        else Put(q.msg, stamp, (((full and W.Tag(to, nameHex, by)) or Who(to, nameHex .. first .. "|r")) .. ": ")
-            .. Words(l.m), them[1], them[2], them[3]) end
+        W.TalkLine(q.msg, stamp, l, to, first, nameHex, them, me, full, by)
     end
     if #lines == 0 then q.msg:AddMessage("|cff808080No whispers with " .. first .. " yet.|r", 1, 1, 1) end
     if q.msg.ScrollToBottom then q.msg:ScrollToBottom() end

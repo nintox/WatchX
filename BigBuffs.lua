@@ -70,17 +70,25 @@ function B.Show(name, icon, from)
 end
 
 -- the game's news of your auras: a big one just added, by someone else
+-- (a field of it read under pcall: in a fight the game can hand over one that can't even be read – nil then, and the
+--  rest of the news is still taken, as AuraNews.lua reads them. The value itself, hidden or not: its user asks.)
+local function Index(t, k) return t[k] end
+local function Raw(a, k)
+    local ok, v = pcall(Index, a, k)
+    if ok then return v end
+end
 function B.Heard(info)
     if not B.On() or type(info) ~= "table" then return end
-    local added = info.addedAuras
+    local added = Raw(info, "addedAuras")
     if not (Can(added) and type(added) == "table") then return end
     for _, a in ipairs(added) do
         if type(a) == "table" then
-            local id, name = tonumber(Plain(a.spellId)), Plain(a.name)
+            local id, name = tonumber(Plain(Raw(a, "spellId"))), Plain(Raw(a, "name"))
             name = type(name) == "string" and name or nil
-            if ((id and B.IDS[id]) or (name and B.NAMES[name])) and Plain(a.isHarmful) ~= true and not Mine(a.sourceUnit) then
+            local src = Raw(a, "sourceUnit")
+            if ((id and B.IDS[id]) or (name and B.NAMES[name])) and Plain(Raw(a, "isHarmful")) ~= true and not Mine(src) then
                 name = name or SpellName(id)
-                if name then B.Show(name, Plain(a.icon), From(a.sourceUnit)) end
+                if name then B.Show(name, Plain(Raw(a, "icon")), From(src)) end
             end
         end
     end

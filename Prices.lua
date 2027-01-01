@@ -21,6 +21,11 @@ local function Call(f, ...)
     local ok, a = pcall(f, ...)
     if ok then return Plain(a) end
 end
+-- the game's own class of an item (0 a consumable, 2 a weapon, 4 armour, 12 a quest's …); false or nil: not told
+local function ClassOf(id)
+    local ok, _, _, _, _, _, class = pcall((C_Item and C_Item.GetItemInfoInstant) or GetItemInfoInstant, id)
+    return ok and tonumber(Plain(class))
+end
 
 -- ---------------------------------------------------------------- what's kept
 local DAYS = 10
@@ -403,8 +408,7 @@ end
 function P.Quest(id, name)
     if not name then name = Call((C_Item and C_Item.GetItemInfo) or GetItemInfo, id) end
     local w = type(name) == "string" and Wants()[Fold(name)] or nil
-    local ok, _, _, _, _, _, class = pcall((C_Item and C_Item.GetItemInfoInstant) or GetItemInfoInstant, id)
-    return w and w[1] or 0, w and w[2] or nil, ok and tonumber(Plain(class)) == 12
+    return w and w[1] or 0, w and w[2] or nil, ClassOf(id) == 12
 end
 local qe = CreateFrame("Frame")
 for _, e in ipairs({ "QUEST_LOG_UPDATE", "QUEST_ACCEPTED", "QUEST_REMOVED", "QUEST_TURNED_IN" }) do pcall(qe.RegisterEvent, qe, e) end
@@ -474,8 +478,7 @@ local function Lines(tip, data)
         return
     end
     if buying then   -- (the price is in the list: whether it's a good one – that row's own price, not the lowest of its kind)
-        local ok, _, _, _, _, _, class = pcall((C_Item and C_Item.GetItemInfoInstant) or GetItemInfoInstant, id)
-        class = ok and tonumber(Plain(class))
+        local class = ClassOf(id)
         local gear = class == 2 or class == 4   -- ("of the Monkey", "of Healing": one item ID, so what's kept is the cheapest of them all)
         local price = row or not gear and ah or nil
         if not price then return end
@@ -595,8 +598,7 @@ end
     local ONLY = { { nil, "All", 34 }, { "use", "Consumes", 72 }, { "mats", "Mats", 44 }, { "gear", "Gear", 44 }, { "other", "Other", 48 } }
     local SORT = { [0] = "use", [2] = "gear", [4] = "gear", [3] = "mats", [5] = "mats", [7] = "mats" }
     local function SortOf(id)
-        local ok, _, _, _, _, _, class = pcall((C_Item and C_Item.GetItemInfoInstant) or GetItemInfoInstant, id)
-        return SORT[ok and tonumber(Plain(class)) or -1] or "other"
+        return SORT[ClassOf(id) or -1] or "other"
     end
     local function SellList()
         local all = BagList()
@@ -678,12 +680,16 @@ end
         local c = ns.Whispers.Copy(link, "Price history on wowfah.com: " .. (mac and "Cmd+C" or "Ctrl+C") .. " copies the link, then paste it in your browser")
         if c then c:SetSize(520, 120) end
     end
+    function T.PlainKey(x)   -- its key for the auction house, as plain values (kept with a favourite, a snipe)
+        local key = type(x.key) == "table" and {} or nil
+        if key then for n, v in pairs(x.key) do key[n] = Plain(v) end end
+        return key
+    end
     function P.Fav(x)   -- on or off
         local all, k = Favs(), FavKey(x)
         if all[k] then all[k] = nil
         else
-            local key = type(x.key) == "table" and {} or nil
-            if key then for n, v in pairs(x.key) do key[n] = Plain(v) end end
+            local key = T.PlainKey(x)
             all[k] = { id = x.id, name = x.name or ns.ItemName(x.id, "Item " .. x.id), icon = x.icon, key = key }
         end
         T.Paint()
@@ -919,8 +925,7 @@ end
         hits[k], told[k] = nil, nil
         if not max then SnipeSet()[k] = nil
         else
-            local key = type(x.key) == "table" and {} or nil
-            if key then for n, v in pairs(x.key) do key[n] = Plain(v) end end
+            local key = T.PlainKey(x)
             SnipeSet()[k] = { id = x.id, name = x.name or ns.ItemName(x.id, "Item " .. x.id), icon = x.icon, key = key, max = max }
         end
         T.Paint()
@@ -1075,8 +1080,7 @@ end
         local vendor = T.Vendor(id)
         local d
         if vendor and vendor > e[1] then d = { gain = vendor - e[1], why = "vendor", worth = vendor } end
-        local ok, _, _, _, _, _, class = pcall((C_Item and C_Item.GetItemInfoInstant) or GetItemInfoInstant, id)
-        class = ok and tonumber(Plain(class))
+        local class = ClassOf(id)
         if class == 2 or class == 4 then return d end   -- (gear: each its own, no usual price)
         local usual, today = UsualNow(id)
         local gain = usual and Net("resell", math.min(usual, e.next or usual)) - e[1] or 0
@@ -1267,6 +1271,7 @@ end
     end
     -- Sell: the price of everything in the list, asked for in one go (50 a time) as you open it, and again every other
     -- minute it's in front. T.keys: { those to ask for … }; T.asking: { id = true }, sent and not answered.
+    function T.NoAsk() T.keys, T.asking, T.look = nil, nil, nil end   -- (a look-up dropped: what was to ask, what was asked, and whose it was)
     function T.SendKeys()
         if not (T.mode == "sell" or T.deals and T.watch) or not T.keys or T.asking or T.type then return end
         local part = table.remove(T.keys, 1)
@@ -1279,7 +1284,7 @@ end
         end
         T.asking = ask
         if not pcall(A.SearchForItemKeys, part, {}) then T.asking, T.keys = nil, nil return end
-        C_Timer.After(10, function() if T.asking == ask then T.asking, T.keys, T.look = nil, nil, nil; ns.Safe("prices", T.Paint) end end)
+        C_Timer.After(10, function() if T.asking == ask then T.NoAsk(); ns.Safe("prices", T.Paint) end end)
     end
     function T.Answered()   -- (its prices are noted already)
         local ask = T.asking
@@ -2619,7 +2624,7 @@ end
             T.Under(false)
             Drop()
             T.want, T.sel, T.watch, P.quiet = nil, nil, nil, nil
-            T.keys, T.asking, T.look = nil, nil, nil   -- (a look-up not sent yet would stop the next watch and the next check)
+            T.NoAsk()   -- (a look-up not sent yet would stop the next watch and the next check)
             self:Hide()
             Front(T.tab, false)
             if T.was then Front(T.was, true); T.was = nil end
@@ -2948,7 +2953,7 @@ end
         if T.win:IsShown() and T.mode == mode and T.deals == want then return end
         Drop()
         T.deals = want
-        T.keys, T.asking, T.look = nil, nil, nil   -- (the other page's look-up: not this one's)
+        T.NoAsk()   -- (the other page's look-up: not this one's)
         if T.told then T.told:Hide() end
         T.mode, T.sel, T.want, T.top, T.said, T.query, T.found, T.type = mode, nil, nil, 0, nil, nil, nil, nil
         T.win.find:SetText("")
@@ -2991,7 +2996,7 @@ end
             T.sel, T.said = nil, true
             P.Pick(found)
             T.Paint()
-        elseif (tonumber(Call((C_Item and C_Item.GetItemCount) or GetItemCount, id)) or 0) > 0 then
+        elseif Have(id) > 0 then
             P.Open("sell")
             Drop()
             T.sel, T.said = nil, true
@@ -3016,7 +3021,7 @@ end
             Drop()
             T.want, T.doneAt = nil, nil
             T.sel = { mode = "buy", id = id, key = key, name = ns.ItemName(id, "Item " .. id), icon = ns.ItemIcon(id), ah = P.Get(id),
-                count = tonumber(Call((C_Item and C_Item.GetItemCount) or GetItemCount, id)) or 0 }
+                count = Have(id) }
             Say("Checking the price…")
             T.Paint()
         end)

@@ -913,6 +913,13 @@ function ns.RebuffGot(name)
     Quiet(name)
     return true
 end
+-- a field of the game's aura news: in a fight the game can hand over one that can't even be read – nil then, and the
+-- rest of the news is still taken (as AuraNews.lua reads them)
+local function NewsIndex(t, k) return t[k] end
+local function NewsField(a, k)
+    local ok, v = pcall(NewsIndex, a, k)
+    if ok then return Readable(v) end
+end
 function ns.RebuffNews(event, unit, a2, a3)
     if event == "UNIT_SPELLCAST_SENT" then
         sent.g, sent.to = Readable(a3), Readable(a2)
@@ -935,20 +942,20 @@ function ns.RebuffNews(event, unit, a2, a3)
     elseif event == "PLAYER_DEAD" then
         wipe(kept)
     elseif event == "UNIT_AURA" and (Readable(unit) or "player") == "player" and type(a2) == "table" then
-        local gone = Readable(a2.removedAuraInstanceIDs)
+        local gone = NewsField(a2, "removedAuraInstanceIDs")
         if type(gone) == "table" then
             for _, inst in ipairs(gone) do
                 inst = Readable(inst)
                 for k, e in pairs(kept) do if inst ~= nil and e.inst == inst then kept[k] = nil end end
             end
         end
-        local added = Readable(a2.addedAuras)
+        local added = NewsField(a2, "addedAuras")
         if type(added) == "table" and InCombatLockdown() then
             local get = (C_Spell and C_Spell.GetSpellName) or GetSpellInfo
             for _, a in ipairs(added) do
-                if type(a) == "table" and Readable(a.isHelpful) ~= false then
-                    local n = Readable(a.name)
-                    local id = tonumber(Readable(a.spellId))
+                if type(a) == "table" and NewsField(a, "isHelpful") ~= false then
+                    local n = NewsField(a, "name")
+                    local id = tonumber(NewsField(a, "spellId"))
                     if type(n) ~= "string" and id and get then local ok, r = pcall(get, id); n = ok and Readable(r) or nil end
                     Quiet(n)
                 end

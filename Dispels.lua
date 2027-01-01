@@ -83,6 +83,24 @@ local function Fill(x, old)
     if x and old then for k, v in pairs(old) do if x[k] == nil then x[k] = v end end end
     return x or old
 end
+-- the same as Fill(Info(a), old), written into old itself: what the news shows takes the place of what was known, what
+-- it hides stays. No new table for each aura whose time changed (most of the news in a fight).
+local function Renew(old, a)
+    local id = tonumber(Plain(a.spellId))
+    local name = Plain(a.name)
+    if type(name) ~= "string" then name = NameOf(id) end
+    local help
+    local h = Plain(a.isHelpful)
+    if type(h) == "boolean" then help = h elseif Plain(a.isHarmful) == true then help = false end
+    local icon = Plain(a.icon) or IconOf(id)
+    local ends, dur = tonumber(Plain(a.expirationTime)), tonumber(Plain(a.duration))
+    if id ~= nil then old.id = id end
+    if name ~= nil then old.name = name end
+    if icon ~= nil then old.icon = icon end
+    if ends ~= nil then old.ends = ends end
+    if dur ~= nil then old.dur = dur end
+    if help ~= nil then old.help = help end
+end
 -- you and your target: every aura, kept up from the news (a fight hides them when read, not when they come)
 local auras = { player = {}, target = {} }
 local function Read(unit)
@@ -358,7 +376,10 @@ local function Heard(unit, info)
         inst = Plain(inst)
         if inst and get then
             local ok, a = pcall(get, unit, inst)
-            if ok and type(a) == "table" then cache[inst] = Fill(Info(a), cache[inst]) end
+            if ok and type(a) == "table" then
+                local old = cache[inst]
+                if old then Renew(old, a) else cache[inst] = Info(a) end
+            end
         end
     end
     for _, inst in ipairs(List(info.removedAuraInstanceIDs) or NONE) do

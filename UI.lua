@@ -337,15 +337,13 @@ ns.GOLD_HI = { 0.922, 0.922, 0.922 }  -- the windows' titles: near white (ns.C.t
 -- scroll bars are put in the look as it's shown (ns.Modernize).
 local function Window(f, title)
     ns.Panel(f, 10, ns.C.win, ns.C.line, 1)   -- (solid: nothing of the game shows through behind the text)
-    local glow = f:CreateTexture(nil, "BACKGROUND", nil, 1)   -- (kept for the old call sites: nothing to see)
-    glow:Hide()
     local text = f:CreateFontString(nil, "OVERLAY")
     ns.Font(text, "semibold", 15)
     text.wxFont = true
     text:SetTextColor(ns.C.text[1], ns.C.text[2], ns.C.text[3])
     text:SetPoint("TOPLEFT", f, "TOPLEFT", 16, -13)
     text:SetText(title or "")
-    f.plateText, f.titleGlow = text, glow
+    f.plateText = text
     ns.KeepModern(f)
     return text
 end
@@ -508,6 +506,7 @@ ns.IC = {}
 for k in pairs(GAME_IC) do ns.IC[k] = {} end
 function ns.UseIcons()
     local own = not (db() and db().gameIcons)
+    ns.itMade = {}   -- (ns.IT's texts, by size and icon: made again from the icons as they are now)
     for k, spec in pairs(ns.IC) do
         local g = GAME_IC[k]
         if own then spec[1], spec[2], spec[3], spec[4], spec[5] = IC_PATH .. k, 0, 1, 0, 1
@@ -664,11 +663,18 @@ function ns.SetIC(tex, spec)
     if spec[2] then tex:SetTexCoord(spec[2], spec[3], spec[4], spec[5]) else tex:SetTexCoord(0.08, 0.92, 0.08, 0.92) end
 end
 function ns.IT(k, size)
-    local s = ns.IC[k]
     size = size or 13
-    if not s[2] then return ("|T%s:%d:%d:0:0:64:64:5:59:5:59|t"):format(s[1], size, size) end
-    if s[2] == 0 and s[3] == 1 and s[4] == 0 and s[5] == 1 then return ("|T%s:%d:%d|t"):format(s[1], size, size) end
-    return ("|T%s:%d:%d:0:0:256:256:%d:%d:%d:%d|t"):format(s[1], size, size, s[2] * 256, s[3] * 256, s[4] * 256, s[5] * 256)
+    -- (each made once for its size: the lists ask for the same few at every row of every repaint)
+    local made = ns.itMade[size]
+    if not made then made = {}; ns.itMade[size] = made end
+    local t = made[k]
+    if t then return t end
+    local s = ns.IC[k]
+    if not s[2] then t = ("|T%s:%d:%d:0:0:64:64:5:59:5:59|t"):format(s[1], size, size)
+    elseif s[2] == 0 and s[3] == 1 and s[4] == 0 and s[5] == 1 then t = ("|T%s:%d:%d|t"):format(s[1], size, size)
+    else t = ("|T%s:%d:%d:0:0:256:256:%d:%d:%d:%d|t"):format(s[1], size, size, s[2] * 256, s[3] * 256, s[4] * 256, s[5] * 256) end
+    made[k] = t
+    return t
 end
 
 -- A tab (a WatchX button): the one that's on tinted with the accent, its name in text; the others in muted
@@ -999,32 +1005,6 @@ function ns.Swatch(parent, w, h)
     hl:Fill(1, 1, 1, 0.12)
     function b:Paint(r, g, bl) fill:Fill(r, g, bl, 1) end
     return b
-end
-
--- A box around a group of settings on a page: a slightly lighter field with a faint gold edge and its heading at
--- the top. Drawn on the page itself (textures only, under everything). card:Close(y) sets where it ends.
-function ns.Card(o, x, y, w, title)
-    local C = ns.C
-    local c = { top = y }
-    c.frame = CreateFrame("Frame", nil, o)
-    c.frame:SetPoint("TOPLEFT", o, "TOPLEFT", x, y)
-    c.frame:SetWidth(w)
-    c.frame:SetHeight(20)
-    c.frame:SetFrameLevel(math.max(0, (o:GetFrameLevel() or 1) - 1))
-    c.box = ns.RoundBox(c.frame, 8)
-    c.box:Fill(C.card[1], C.card[2], C.card[3], 1)
-    c.box:Edge(C.line[1], C.line[2], C.line[3], 1)
-    c.bg = c.frame
-    if title then
-        c.title = o:CreateFontString(nil, "OVERLAY")
-        ns.Font(c.title, "semibold", 11)
-        c.title.wxFont = true
-        c.title:SetPoint("TOPLEFT", o, "TOPLEFT", x + 12, y - 10)
-        c.title:SetText(title)
-        c.title:SetTextColor(ACCENT[1], ACCENT[2], ACCENT[3])
-    end
-    function c:Close(bottom) self.frame:SetHeight(math.max(20, self.top - bottom + 6)) end
-    return c
 end
 
 -- A section's title on a settings page – the same on every page: the title font in gold, a thin line under it.
@@ -3703,8 +3683,9 @@ do
         if b then return b end
         b = CreateFrame("Button", nil, cat.child)
         b:SetHeight(CAT_ROW_H)
-        b:SetPoint("TOPLEFT", cat.child, "TOPLEFT", 0, -(i - 1) * CAT_ROW_H)
+        b:SetPoint("TOPLEFT", cat.child, "TOPLEFT", 0, -(i - 1) * CAT_ROW_H)   -- (its place: set again as it's painted)
         b:SetPoint("RIGHT", cat.child, "RIGHT", 0, 0)
+        b.at = i
         b:RegisterForClicks("LeftButtonUp")
         ns.RoundBox(b, 4, "HIGHLIGHT"):Fill(1, 1, 1, 0.05)
         b.check = ns.Icon(b, "check", 12, ns.C.accent)   -- (watched: a tick in the accent)
@@ -3741,15 +3722,32 @@ do
             GameTooltip:Show()
         end)
         b:SetScript("OnLeave", GameTooltip_Hide)
+        if ns.Modernize then ns.Modernize(b) end   -- (in the look at once: a row made after the window showed isn't walked again)
         cat.rows[i] = b
         return b
     end
 
-    function ns.RefreshRares()
+    -- Only the rows in view are made and painted (some 20, moved along as you scroll): with nothing typed and "Near my
+    -- level" off that was a button for each of over 400 rares, made in one frame. scrolled: the same list, only moved.
+    function ns.RefreshRares(scrolled)
         if not (cat and cat:IsShown()) then return end
-        local list = Filtered()
-        for i, r in ipairs(list) do
-            local b = Row(i)
+        local list = scrolled == true and cat.list or Filtered()
+        cat.list = list
+        local sc = cat.scroll
+        local viewH = sc and sc.GetHeight and tonumber(sc:GetHeight()) or 0
+        if viewH < CAT_ROW_H then viewH = 348 end   -- (not laid out yet: the window's own height, less its top and foot)
+        local top = sc and sc.GetVerticalScroll and tonumber(sc:GetVerticalScroll()) or 0
+        top = math.max(0, math.min(top, #list * CAT_ROW_H - viewH))   -- (a shorter list now: never past its end)
+        local first = math.floor(top / CAT_ROW_H) + 1
+        local shown = math.max(0, math.min(#list - first + 1, math.ceil(viewH / CAT_ROW_H) + 1))
+        for k = 1, shown do
+            local i = first + k - 1
+            local r = list[i]
+            local b = Row(k)
+            if b.at ~= i then
+                b.at = i
+                b:SetPoint("TOPLEFT", cat.child, "TOPLEFT", 0, -(i - 1) * CAT_ROW_H)
+            end
             b.r = r
             local on = IsWatched(r[2])
             b.check:SetShown(on)
@@ -3759,7 +3757,7 @@ do
             b.where:SetText((r[7] or 0) > 0 and (r[7] .. ", " .. r[8]) or "")
             b:Show()
         end
-        for i = #list + 1, #cat.rows do cat.rows[i]:Hide(); cat.rows[i].r = nil end
+        for i = shown + 1, #cat.rows do cat.rows[i]:Hide(); cat.rows[i].r = nil end
         cat.child:SetHeight(math.max(1, #list * CAT_ROW_H))
         local n = 0
         for _, nm in ipairs(db().custom) do n = n + 1 end
@@ -3836,6 +3834,10 @@ do
         f.child:SetSize(500, 1)
         scroll:SetScrollChild(f.child)
         scroll:SetScript("OnSizeChanged", function(self, w) f.child:SetWidth(w) end)
+        f.scroll = scroll
+        if scroll.HookScript then   -- (scrolled: the rows in view now)
+            scroll:HookScript("OnVerticalScroll", function() if f.list then ns.Safe("rares", ns.RefreshRares, true) end end)
+        end
         f.count = f:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
         f.count:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 22, 16)
         local done = Button(f, "Done", 80, 22, function() f:Hide() end)
@@ -3975,71 +3977,7 @@ function ns.KOSSource(r, kos)
     end
     if kos then return "guild on KOS" end
 end
-local PCOLS = {   -- players
-    { key = "name", label = "Name", w = 150, j = "LEFT" },
-    { key = "level", label = "Lvl", w = 34, j = "CENTER", num = true },
-    { key = "class", label = "Class", w = 70, j = "LEFT" },
-    { key = "guild", label = "Guild", w = 125, j = "LEFT" },
-    { key = "kills", label = "Kills", w = 40, j = "CENTER", num = true },
-    { key = "deaths", label = "Deaths", w = 48, j = "CENTER", num = true },
-    { key = "seen", label = "Seen", w = 40, j = "CENTER", num = true },
-    { key = "lastSeen", label = "Last seen", w = 66, j = "RIGHT", num = true },
-    { key = "zone", label = "Zone", w = 110, j = "LEFT" },
-    { key = "note", label = "Note", w = 120, j = "LEFT" },
-}
-local GCOLS = {   -- guilds
-    { key = "name", label = "Guild", w = 190, j = "LEFT" },
-    { key = "players", label = "Players", w = 60, j = "CENTER", num = true },
-    { key = "kosPlayers", label = "KOS players", w = 80, j = "CENTER", num = true },
-    { key = "kills", label = "Kills", w = 50, j = "CENTER", num = true },
-    { key = "deaths", label = "Deaths", w = 56, j = "CENTER", num = true },
-    { key = "lastSeen", label = "Last seen", w = 80, j = "RIGHT", num = true },
-    { key = "kos", label = "KOS guild", w = 100, j = "CENTER", num = true },
-}
-local WCOLS = {   -- the Wanted tab: one bounty a row
-    { key = "name", label = "Name", w = 150, j = "LEFT" },
-    { key = "reward", label = "Reward", w = 96, j = "RIGHT", num = true },
-    { key = "by", label = "Posted by", w = 100, j = "LEFT" },
-    { key = "posted", label = "Posted", w = 66, j = "RIGHT", num = true },
-    { key = "status", label = "Status", w = 250, j = "LEFT" },
-    { key = "note", label = "Note", w = 141, j = "LEFT" },
-}
--- Standings: most wanted (the enemy players who've killed you and yours the most) and hunters (you and yours, by
--- kills on enemy players) – shared with your guild and friends
-ns.STCOLS = {
-    wanted = {
-        { key = "rank", label = "#", w = 30, j = "CENTER", num = true },
-        { key = "name", label = "Name", w = 158, j = "LEFT" },
-        { key = "class", label = "Class", w = 70, j = "LEFT" },
-        { key = "guild", label = "Guild", w = 128, j = "LEFT" },
-        { key = "ganks", label = "Killed us", w = 70, j = "CENTER", num = true },
-        { key = "kills", label = "We killed", w = 70, j = "CENTER", num = true },
-        { key = "top", label = "Hunted most by", w = 134, j = "LEFT" },
-        { key = "last", label = "Last", w = 70, j = "RIGHT", num = true },
-        { key = "lastSeen", label = "Last seen", w = 70, j = "RIGHT", num = true },
-    },
-    hunters = {
-        { key = "rank", label = "#", w = 30, j = "CENTER", num = true },
-        { key = "name", label = "Name", w = 190, j = "LEFT" },
-        { key = "kills", label = "Kills", w = 80, j = "CENTER", num = true },
-        { key = "kosKills", label = "KOS kills", w = 80, j = "CENTER", num = true },
-        { key = "deaths", label = "Killed", w = 80, j = "CENTER", num = true },
-        { key = "top", label = "Killed most", w = 190, j = "LEFT" },
-        { key = "last", label = "Last kill", w = 90, j = "RIGHT", num = true },
-    },
-}
 local HIST_W = 960
--- the columns of a tab, stretched to the window's width (the widths above are the proportions)
-local function ColWidths(cols)
-    if cols._ws then return cols._ws end
-    local total = 0
-    for _, c in ipairs(cols) do total = total + c.w end
-    local k, ws = math.max(1, (HIST_W - 58) / math.max(1, total)), {}
-    for i, c in ipairs(cols) do ws[i] = math.floor(c.w * k) end
-    cols._ws = ws
-    return ws
-end
-
 local function BuildHistory()
     local f = CreateFrame("Frame", "WatchXHistory", UIParent)
     f:SetSize(HIST_W, 520)
@@ -4159,30 +4097,7 @@ local function BuildHistory()
     f.back:SetPoint("RIGHT", f.search, "LEFT", -12, 0)
     f.back:Hide()
 
-    -- column headers (click = sort; again = the other way)
-    f.heads = {}
-    for i = 1, #PCOLS do
-        local h = CreateFrame("Button", nil, f)
-        h:SetHeight(20)
-        local C = ns.C
-        local bg = h:CreateTexture(nil, "BACKGROUND")   -- (a line under the heads)
-        bg:SetPoint("BOTTOMLEFT"); bg:SetPoint("BOTTOMRIGHT"); bg:SetHeight(1)
-        bg:SetColorTexture(C.line[1], C.line[2], C.line[3], 1)
-        ns.RoundBox(h, 4, "HIGHLIGHT"):Fill(1, 1, 1, 0.05)
-        h.text = h:CreateFontString(nil, "OVERLAY")
-        ns.Font(h.text, "semibold", 11)
-        h.text.wxFont = true
-        h.text:SetTextColor(C.muted[1], C.muted[2], C.muted[3])
-        h.text:SetPoint("LEFT", h, "LEFT", 4, 0)
-        h.text:SetPoint("RIGHT", h, "RIGHT", -4, 0)
-        h:SetScript("OnClick", function(self)
-            local srt = f.sort[f.SortSet()]
-            if srt[1] == self.key then srt[2] = not srt[2] else srt[1], srt[2] = self.key, self.num and true or false end
-            ns.RefreshHistory()
-        end)
-        f.heads[i] = h
-    end
-
+    -- (the old table's place: empty now – the lists are ns.BuildListPage's, the Killboard's and your own page's)
     local scroll = CreateFrame("ScrollFrame", nil, f, "UIPanelScrollFrameTemplate")
     scroll:SetPoint("TOPLEFT", f, "TOPLEFT", 12, -92)
     scroll:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -32, 40)
@@ -4224,20 +4139,6 @@ local function BuildHistory()
     end)
     f.addW:SetScript("OnLeave", GameTooltip_Hide)
     f.addW:Hide()
-    -- Standings: the two lists
-    f.stWanted = FlatButton(f, "Most wanted", 110, 22, function() f.stView = "wanted"; ns.RefreshHistory() end)
-    f.stWanted:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 300, 10)
-    f.stWanted:SetScript("OnEnter", function(self)
-        Tip(self, "Most wanted", "The enemy players who have killed you, your guild and your friends the most, and how often you killed them back.")
-    end)
-    f.stWanted:SetScript("OnLeave", GameTooltip_Hide)
-    f.stHunt = FlatButton(f, "Hunters", 90, 22, function() f.stView = "hunters"; ns.RefreshHistory() end)
-    f.stHunt:SetPoint("LEFT", f.stWanted, "RIGHT", 4, 0)
-    f.stHunt:SetScript("OnEnter", function(self)
-        Tip(self, "Hunters", "You, your guild and your friends: kills on enemy players (on KOS players too), and how often they got killed.")
-    end)
-    f.stHunt:SetScript("OnLeave", GameTooltip_Hide)
-    f.stWanted:Hide(); f.stHunt:Hide()
     if ns.BuildKillboard then ns.BuildKillboard(f) end
     if ns.BuildPlayerCard then ns.BuildPlayerCard(f) end
     if ns.BuildMe then ns.BuildMe(f) end
@@ -4254,8 +4155,6 @@ function ns.RefreshHistory()
     local guildsTab = f.tab == "guilds"
     local wantedTab = f.tab == "wanted"
     local standTab = f.tab == "standings"
-    local huntersView = standTab and f.stView == "hunters"
-    local cols = standTab and (huntersView and ns.STCOLS.hunters or ns.STCOLS.wanted) or guildsTab and GCOLS or wantedTab and WCOLS or PCOLS
     for _, b in ipairs(f.tabs) do
         ns.TabState(b, b.key == f.tab)
         if b.icon and b.ic and b.key ~= "me" then ns.SetIC(b.icon, ns.IC[b.ic]) end
@@ -4268,8 +4167,7 @@ function ns.RefreshHistory()
         if f.filterBtn then f.filterBtn:Hide() end
         if f.kb then f.kb:Hide() end
         f.scroll:Hide()
-        for _, h in ipairs(f.heads) do h:Hide() end
-        f.addG:Hide(); f.addGB:Hide(); f.addW:Hide(); f.stWanted:Hide(); f.stHunt:Hide()
+        f.addG:Hide(); f.addGB:Hide(); f.addW:Hide()
         f.count:SetText("")
         f.hint:SetText("< Back: the list again  ·  More...: the guild, tell others, forget")
         return
@@ -4281,8 +4179,7 @@ function ns.RefreshHistory()
         if f.filterBtn then f.filterBtn:Hide() end
         if f.kb then f.kb:Hide() end
         f.scroll:Hide()
-        for _, h in ipairs(f.heads) do h:Hide() end
-        f.addG:Hide(); f.addGB:Hide(); f.addW:Hide(); f.stWanted:Hide(); f.stHunt:Hide()
+        f.addG:Hide(); f.addGB:Hide(); f.addW:Hide()
         f.count:SetText("")
         f.hint:SetText("Only you see this  ·  click an enemy: everything about them")
         ns.RefreshMe(f)
@@ -4292,8 +4189,7 @@ function ns.RefreshHistory()
     if f.kb then f.kb:SetShown(standTab) end
     f.scroll:SetShown(not standTab)
     if standTab and f.kb then
-        for _, h in ipairs(f.heads) do h:Hide() end
-        f.addG:Hide(); f.addGB:Hide(); f.addW:Hide(); f.stWanted:Hide(); f.stHunt:Hide()
+        f.addG:Hide(); f.addGB:Hide(); f.addW:Hide()
         f.count:SetText("")
         f.hint:SetText("Click a row for their card on the right, or an enemy for all about them")
         ns.RefreshKillboard(f)
@@ -4301,34 +4197,13 @@ function ns.RefreshHistory()
     end
     f.addG:SetShown(guildsTab); f.addGB:SetShown(guildsTab)
     f.addW:SetShown(f.tab == "wanted")
-    f.stWanted:SetShown(standTab); f.stHunt:SetShown(standTab)
-    f.stWanted:SetAlpha(huntersView and 0.5 or 1); f.stHunt:SetAlpha(huntersView and 1 or 0.5)
     f.hint:SetText(guildsTab and "Click a guild for its card, right-click to KOS it or see its players"
         or f.tab == "avoid" and "Click a player for their card, right-click for a note or to take them off"
         or f.tab == "good" and "Click a player for their card to invite or whisper, right-click for more"
         or f.tab == "notes" and "Click a player for their card, right-click for a note, KOS and more"
         or wantedTab and "Click a bounty for its card, right-click to edit it, take it down or mark it paid"
-        or huntersView and "Point at one to see who they've killed and who's killed them"
-        or standTab and "Point at one to see who they've killed, click for KOS, a note or a bounty"
         or "Click for details, double-click for their page, right-click for KOS, a bounty and more")
-    -- headers
     local srt = f.sort[f.SortSet()]
-    local x = 12
-    for i, h in ipairs(f.heads) do
-        local col = cols[i]
-        if col then
-            h:ClearAllPoints()
-            h:SetPoint("TOPLEFT", f, "TOPLEFT", x, -72)
-            h:SetWidth(ColWidths(cols)[i] - 2)
-            h.key, h.num = col.key, col.num
-            h.text:SetJustifyH(col.j)
-            h.text:SetText(col.label .. (srt[1] == col.key and (srt[2] and " v" or " ^") or ""))
-            h:Show()
-            x = x + ColWidths(cols)[i]
-        else
-            h:Hide()
-        end
-    end
     local q = ns.Trim(f.search:GetText() or ""):lower()
     f.lastQ = q
     if f.searchT then f.searchT:Cancel(); f.searchT = nil end
@@ -4343,41 +4218,7 @@ function ns.RefreshHistory()
         end
     end
     local items, total = {}, 0
-    local function Who(name) return ns.IsMe and ns.IsMe(name) and (ns.AccentCode() .. "you|r") or ((name or "?"):gsub("%-", " ")) end
-    local function Top(map, show)   -- the one with the most, "Kari Berg 4"
-        local best, n = nil, 0
-        for k, c in pairs(map) do if c > n or (c == n and tostring(k) < tostring(best)) then best, n = k, c end end
-        return best and (show(best) .. " " .. n) or "-", best
-    end
-    if standTab then
-        local st = ns.Standings and ns.Standings() or { enemies = {}, hunters = {} }
-        local list = huntersView and st.hunters or st.enemies
-        total = #list
-        -- ranked: most wanted by how often they've killed you and yours (then how often you've killed them);
-        -- hunters by kills (then KOS kills)
-        if huntersView then
-            table.sort(list, function(a, b) if a.kills ~= b.kills then return a.kills > b.kills end return a.kosKills > b.kosKills end)
-        else
-            table.sort(list, function(a, b) if a.ganks ~= b.ganks then return a.ganks > b.ganks end return a.kills > b.kills end)
-        end
-        for rank, e in ipairs(list) do
-            if huntersView then
-                local topText = Top(e.victims, function(k) local r = d.enemies[k]; return (r and r.name) or k end)
-                if match(e.name, topText) then
-                    items[#items + 1] = { h = e, rank = rank, name = (e.name or ""):lower(), kills = e.kills, kosKills = e.kosKills,
-                        deaths = e.deaths, top = topText:lower(), topText = topText, last = e.last, lastSeen = e.last }
-                end
-            else
-                local r = e.r or {}
-                local topText = Top(e.hunters, function(k) return (k:gsub("%-", " ")) end)
-                if match(r.name, e.key, r.guild, r.class, r.note) then
-                    items[#items + 1] = { key = e.key, r = r, e = e, rank = rank, kos = ns.IsKOS(e.key, nil, r.guild),
-                        name = (r.name or e.key):lower(), class = r.class or "", guild = (r.guild or "~"):lower(), ganks = e.ganks,
-                        kills = e.kills, top = topText:lower(), topText = topText, last = e.last, lastSeen = r.lastSeen or 0 }
-                end
-            end
-        end
-    elseif guildsTab then
+    if guildsTab then
         local byG = {}
         for key, r in pairs(d.enemies) do
             if r.guild then
@@ -4452,7 +4293,6 @@ function ns.RefreshHistory()
     -- the list in the Killboard's look: tiles, rows with an icon, the chosen one's card
     if f.lp and ns.RenderListPage and not standTab then
         f.scroll:Hide()
-        for _, h in ipairs(f.heads) do h:Hide() end
         f.lp:Show()
         local shown = ns.RenderListPage(f, items, total)
         local what = guildsTab and "guilds" or wantedTab and "bounties" or "enemy players"
@@ -5215,9 +5055,13 @@ do
                 if self.guild then ns.GuildMenu(self, self.guild) elseif self.key then ns.EnemyMenu(self, self.key) end
                 return
             end
-            f.lpSel = f.lpSel or {}
-            f.lpSel[f.tab] = self.key or self.guild
-            ns.RefreshHistory()
+            -- (only what a click changes: which row is lit, and the card – not every enemy sorted and every row written again)
+            if ns.ListPick then ns.ListPick(f, self.key or self.guild)
+            else
+                f.lpSel = f.lpSel or {}
+                f.lpSel[f.tab] = self.key or self.guild
+                ns.RefreshHistory()
+            end
         end)
         r:SetScript("OnDoubleClick", function(self) if self.key and ns.ShowPlayerCard then ns.ShowPlayerCard(self.key) end end)
         lp.rows[i] = r
@@ -5530,6 +5374,16 @@ do
         return true
     end
 
+    -- a row as the chosen one or not (r.group: a bounty you owe, 1, or are owed, 2 – a faint tint of its pill's colour;
+    -- the chosen one: the accent)
+    local function SelPaint(r, on)
+        for _, l in ipairs(r.sel) do l:SetShown(on) end
+        local C = ns.C
+        if r.group == 1 then r.bg:Fill(1, 0.63, 0, 0.1)
+        elseif r.group == 2 then r.bg:Fill(1, 0.82, 0, 0.07)
+        elseif on then r.bg:Fill(C.accent[1], C.accent[2], C.accent[3], 0.13)
+        else r.bg:Fill(C.card[1], C.card[2], C.card[3], 1) end
+    end
     function ns.RenderListPage(f, items, total)
         local lp = f.lp
         local kind = KIND[f.tab] or "player"
@@ -5653,13 +5507,8 @@ do
                     end
                 end
             end
-            for _, l in ipairs(r.sel) do l:SetShown(on) end
-            -- (a bounty you owe or are owed: a faint tint of its pill's colour; the chosen one: the accent)
-            local C = ns.C
-            if kind == "wanted" and it.group == 1 then r.bg:Fill(1, 0.63, 0, 0.1)
-            elseif kind == "wanted" and it.group == 2 then r.bg:Fill(1, 0.82, 0, 0.07)
-            elseif on then r.bg:Fill(C.accent[1], C.accent[2], C.accent[3], 0.13)
-            else r.bg:Fill(C.card[1], C.card[2], C.card[3], 1) end
+            r.group = kind == "wanted" and it.group or nil
+            SelPaint(r, on)
             r:Show()
         end
         for i = n + 1, #lp.rows do lp.rows[i]:Hide() end
@@ -5673,6 +5522,28 @@ do
         end
         card:SetShown(shown and true or false)
         return n
+    end
+    -- a row clicked: it is the chosen one now – the rows' light and the card, nothing else (the list is as it was drawn)
+    function ns.ListPick(f, id)
+        local lp = f.lp
+        local there = false
+        if lp and id and lp:IsShown() then
+            for _, r in ipairs(lp.rows) do
+                if r:IsShown() and (r.key or r.guild) == id then there = true break end
+            end
+        end
+        f.lpSel = f.lpSel or {}
+        f.lpSel[f.tab] = id
+        if not there then ns.RefreshHistory() return end   -- (not a row of the list as drawn: all of it, as before)
+        local kind = KIND[f.tab] or "player"
+        for _, r in ipairs(lp.rows) do
+            if r:IsShown() then SelPaint(r, (r.key or r.guild) == id) end
+        end
+        local card, shown = lp.card, false
+        if kind == "guild" then shown = GuildCard(f, card, id)
+        elseif kind == "wanted" then shown = BountyCard(f, card, id)
+        else shown = PlayerCard(f, card, id) end
+        card:SetShown(shown and true or false)
     end
 end
 
@@ -7062,7 +6933,7 @@ function ns.BuildNearbySettings()
     end
 
     -- ===== Avoid list: a mark on the same players (and the same notes) as KOS – any player, not just enemies
-    NewSub("avoid", "WatchXAvoidOptions", "Avoid & Good", "Players you'd rather not group with, and ones you'd gladly play with again")
+    P.avoidPage = NewSub("avoid", "WatchXAvoidOptions", "Avoid & Good", "Players you'd rather not group with, and ones you'd gladly play with again")
     heading("AVOID LIST")
     check("Warn when they invite you or are in your group", "A warning on screen and in chat, with a sound",
         function() return db().avoidGroup ~= false end, function(v) db().avoidGroup = v end)
@@ -7242,9 +7113,13 @@ function ns.BuildNearbySettings()
         if P.plateWhere then P.plateWhere(); P.plateUp(); P.plateSide() end
         P.max(); P.keep(); P.size(); P.buffChoice()
         for _, f in ipairs(P.steps or {}) do f() end
-        RefreshKOS()
-        ns.RefreshAvoidCount()
-        ns.RefreshGoodCount()
+        -- (the chips and the two counts walk every enemy you've met: only for the page they're on – this runs as any of
+        --  the seven opens, and that page's own opening comes here too)
+        if kosPage:IsShown() then RefreshKOS() end
+        if not P.avoidPage or P.avoidPage:IsShown() then
+            ns.RefreshAvoidCount()
+            ns.RefreshGoodCount()
+        end
     end
 end
 
@@ -8297,6 +8172,7 @@ local function BuildNearby()
         end
     end
     -- a timer, not a check every frame; nothing to do while the list is hidden
+    local GOOD, OK, BAD = { "40ff40", "2a9a2a" }, { "ffd100", "a88a00" }, { "ff4040", "a83030" }   -- (a number's colour, its unit's)
     local function Stats()
         local self = f
         if not self:IsShown() then return end
@@ -8307,7 +8183,6 @@ local function BuildNearby()
         ms = tonumber(ms) or 0
         local fps = math.floor((tonumber(GetFramerate()) or 0) + 0.5)
         -- each one a single word in one colour (green / yellow / red), its unit a darker shade of it: "42ms · 41fps"
-        local GOOD, OK, BAD = { "40ff40", "2a9a2a" }, { "ffd100", "a88a00" }, { "ff4040", "a83030" }
         local mcc = ms < 100 and GOOD or ms < 250 and OK or BAD
         local fcc = fps >= 50 and GOOD or fps >= 25 and OK or BAD
         local msT = "|cff" .. mcc[1] .. ms .. "|r|cff" .. mcc[2] .. "ms|r"
@@ -9492,10 +9367,20 @@ function ns.ShowGrid(on)
         grid:SetAllPoints(UIParent)
         grid:SetFrameStrata("BACKGROUND")
         grid:EnableMouse(false)
-        local W, H = UIParent:GetWidth(), UIParent:GetHeight()
+        grid.lines = {}
+    end
+    -- its lines: made for the screen as it is now, and again when that changed (another resolution or UI scale in the
+    -- same session: the old lines, used again, then sat off the middle)
+    local W, H = UIParent:GetWidth(), UIParent:GetHeight()
+    if grid.w ~= W or grid.h ~= H then
+        grid.w, grid.h = W, H
         local cx, cy = W / 2, H / 2
+        local n = 0
         local function line(vertical, pos, center)
-            local t = grid:CreateTexture(nil, "BACKGROUND")
+            n = n + 1
+            local t = grid.lines[n]
+            if not t then t = grid:CreateTexture(nil, "BACKGROUND"); grid.lines[n] = t end
+            t:ClearAllPoints()
             if center then t:SetColorTexture(ACCENT[1], ACCENT[2], ACCENT[3], 0.45)
             else t:SetColorTexture(1, 1, 1, 0.07) end
             if vertical then
@@ -9507,10 +9392,12 @@ function ns.ShowGrid(on)
                 t:SetPoint("BOTTOMRIGHT", grid, "BOTTOMRIGHT", 0, pos)
                 t:SetHeight(center and 2 or 1)
             end
+            t:Show()
         end
         -- lines out from the middle, so the middle lines are always there
         for x = cx % GRID, W, GRID do line(true, x, math.abs(x - cx) < 1) end
         for y = cy % GRID, H, GRID do line(false, y, math.abs(y - cy) < 1) end
+        for i = n + 1, #grid.lines do grid.lines[i]:Hide() end
     end
     grid:Show()
 end
@@ -11909,27 +11796,36 @@ end
         end
         local w = xb.bar:GetWidth() or 300
         local function X(v) return math.min(w, math.max(0, v / max * w)) end
-        local c = rested > 0 and XP_RESTED or XP_NORMAL
-        xb.cur:SetVertexColor(c[1], c[2], c[3], 1)
-        PlaceTicks(xb.ticks, xb.bar, w)
-        Place(xb.cur, 0, X(cur))
-        Place(xb.done, X(cur), X(cur + quests.done))
-        PlaceStrip(xb.todo, X(cur + quests.done), X(cur + quests.done + quests.todo))
-        PlaceTop(xb.rest, X(cur), X(cur + rested))
-        xb.tint:Hide()
+        -- (the marks and the parts: only when one of them would sit somewhere else – this comes every second for the
+        --  clocks, and nothing of these has changed then)
+        local g, barH = xb.segAt, xb.bar:GetHeight() or 10
+        if not g then g = {}; xb.segAt = g end
+        if g[1] ~= w or g[2] ~= cur or g[3] ~= max or g[4] ~= rested or g[5] ~= quests.done or g[6] ~= quests.todo or g[7] ~= barH then
+            g[1], g[2], g[3], g[4], g[5], g[6], g[7] = w, cur, max, rested, quests.done, quests.todo, barH
+            local c = rested > 0 and XP_RESTED or XP_NORMAL
+            xb.cur:SetVertexColor(c[1], c[2], c[3], 1)
+            PlaceTicks(xb.ticks, xb.bar, w)
+            Place(xb.cur, 0, X(cur))
+            Place(xb.done, X(cur), X(cur + quests.done))
+            PlaceStrip(xb.todo, X(cur + quests.done), X(cur + quests.done + quests.todo))
+            PlaceTop(xb.rest, X(cur), X(cur + rested))
+            xb.tint:Hide()
+        end
         xb.data = data
         xb.lvl:SetText(compact and ("Lvl " .. level) or ("Level " .. level))
-        xb.mid:SetText(Num(cur) .. " / " .. Num(max) .. "  |cffffd100(" .. Num(max - cur) .. ")|r")
         -- XP an hour first, when ticked (on unless switched off) and there's been a kill or a quest to measure
         local perHour = (rate and d.xpRateOnBar ~= false) and ("|cffaaaaaa" .. Num(rate) .. "/h|r  ") or ""
         xb.pct:SetText(perHour .. ("%.1f%%"):format(cur / max * 100)
             .. ((quests.done > 0 and not compact) and ("  |cffffa020(%.1f%%)|r"):format(math.min(100, (cur + quests.done) / max * 100)) or ""))
-        xb.top1:SetText("This level: |cffffd100" .. (played.level and Dur(played.level + now - played.at) or "–") .. "|r")
-        xb.top2:SetText("Session: |cffffd100" .. Dur(spent) .. "|r  ·  +" .. Num(session.xp) .. " XP"
-            .. (rate and ("  ·  " .. Num(rate) .. "/h") or ""))
-        xb.bot1:SetText("Level in: |cffffd100" .. (rate and Dur((max - cur) / rate * 3600) or "–") .. "|r")
-        xb.bot2:SetText(("|cffff9a33Done %s|r  ·  |cffbfa060Quests %s|r  ·  |cff80b8ffRested %s (%.0f%%)|r"):format(
-            Num(quests.done), Num(quests.todo), Num(rested), rested / max * 100))
+        if not compact then   -- (the small one under the mini bar hides these five: not written for nobody each second)
+            xb.mid:SetText(Num(cur) .. " / " .. Num(max) .. "  |cffffd100(" .. Num(max - cur) .. ")|r")
+            xb.top1:SetText("This level: |cffffd100" .. (played.level and Dur(played.level + now - played.at) or "–") .. "|r")
+            xb.top2:SetText("Session: |cffffd100" .. Dur(spent) .. "|r  ·  +" .. Num(session.xp) .. " XP"
+                .. (rate and ("  ·  " .. Num(rate) .. "/h") or ""))
+            xb.bot1:SetText("Level in: |cffffd100" .. (rate and Dur((max - cur) / rate * 3600) or "–") .. "|r")
+            xb.bot2:SetText(("|cffff9a33Done %s|r  ·  |cffbfa060Quests %s|r  ·  |cff80b8ffRested %s (%.0f%%)|r"):format(
+                Num(quests.done), Num(quests.todo), Num(rested), rested / max * 100))
+        end
         xb:EnableMouse(true)
         xb:Show()
         if compact and not wasShown and ns.AttachNearby then ns.AttachNearby() end   -- make room under it
@@ -11989,12 +11885,15 @@ end
     if C_Timer and C_Timer.NewTicker then
         C_Timer.NewTicker(1, function() ns.Safe("xp bar", ns.RefreshXPBar) end)
     end
-    ev:SetScript("OnEvent", function(_, event, a1, a2) ns.Safe("xp bar", function()
-        if event == "QUEST_LOG_UPDATE" then
-            -- comes in bursts: the quest log is read on the next tick (within a second), once
-            quests.at = math.min(quests.at, GetTime() - 29.5)   -- read on the first refresh half a second on
-            return
-        elseif event == "PLAYER_LOGOUT" then
+    ev:SetScript("OnEvent", function(_, event, a1, a2)
+      if event == "QUEST_LOG_UPDATE" then
+        -- comes in bursts: the quest log is read on the next tick (within a second), once (and out here: only a
+        -- number is set, so no function is made for each one of a burst)
+        quests.at = math.min(quests.at, GetTime() - 29.5)   -- read on the first refresh half a second on
+        return
+      end
+      ns.Safe("xp bar", function()
+        if event == "PLAYER_LOGOUT" then
             SavePlayed()
             return
         elseif event == "PLAYER_XP_UPDATE" or event == "PLAYER_LEVEL_UP" or event == "PLAYER_ENTERING_WORLD" then
@@ -12735,12 +12634,14 @@ local function UpdatePlate(unit, fresh)
     local plate = PlateFor(unit)
     if not plate then return end
     local d, coords, friendly, hostile, cls = db(), nil, false, false, nil
+    local key, first, keyed, _   -- (who it is: asked once for the whole plate – every plate is painted at each sweep)
     if Readable(UnitIsPlayer(unit)) == true and Readable(UnitIsUnit(unit, "player")) ~= true then
         hostile = ns.IsHostilePlayer(unit)
         friendly = not hostile
         if (hostile and d.plateIcons) or (friendly and d.plateFriendly) or ns.PlateDemoFor(unit) then
             -- the game can hide it (in a battleground): the other ways, then the scoreboard by name (ns.ClassOf)
-            local key, _, first = ns.PlayerKey(unit)
+            key, _, first = ns.PlayerKey(unit)
+            keyed = true
             local class = ns.ClassOf and ns.ClassOf(unit, key, first)
             if not class then local _, c = UnitClass(unit); class = Readable(c) end
             if type(class) == "string" then coords = (CLASS_ICON_TCOORDS and CLASS_ICON_TCOORDS[class]) or CLASS_COORDS[class]; cls = class end
@@ -12778,7 +12679,7 @@ local function UpdatePlate(unit, fresh)
     end
     local kos = false
     if hostile and d.plateKOS ~= false then
-        local key, _, first = ns.PlayerKey(unit)
+        if not keyed then key, _, first = ns.PlayerKey(unit); keyed = true end
         local guild = Readable((GetGuildInfo(unit)))
         kos = (key or guild) and ns.IsKOS(key or "", first, guild) and true or false
     end
@@ -12786,9 +12687,10 @@ local function UpdatePlate(unit, fresh)
     f.skull:SetShown(kos)
     f.class:SetTexCoord(coords[1], coords[2], coords[3], coords[4])
     ns.PlateLayout.Effect(f, "class", size, true, ns.PlateLayout.ClassRGB(cls or "WARRIOR"))   -- (round it: as picked)
-    f.heal:SetShown(isPlayer and d.plateHealer ~= false and ns.IsHealer(ns.PlayerKey(unit), unit) == true)
+    if isPlayer and not keyed then key, _, first = ns.PlayerKey(unit); keyed = true end
+    f.heal:SetShown(isPlayer and d.plateHealer ~= false and ns.IsHealer(key, unit) == true)
     if fresh and d.plateStance ~= false then ns.Safe("stance", ns.ScanStance, unit, true) end   -- (friend or foe)
-    ns.PaintPlateExtras(f, unit, hostile)
+    ns.PaintPlateExtras(f, unit, hostile, keyed and key or nil)
     f:Show()
     if fresh and hostile and ns.ScanTricks then ns.Safe("enemy buffs", ns.ScanTricks, unit) end   -- (a potion on him already)
 end
@@ -12844,11 +12746,11 @@ end
 -- A potion they drank, a warrior's stance, the cooldowns they've used and the buffs on them you follow: each group
 -- where you've put it (Settings > Nameplates: PlateLayout.lua), from the health bar. Their own frames, made the first
 -- time they're needed.
-function ns.PaintPlateExtras(f, unit, hostile)
+function ns.PaintPlateExtras(f, unit, hostile, known)   -- known: the player's key, when the caller has just asked for it
     local d = db()
     local PL = ns.PlateLayout
     local under, plate = f.under, f.plate or f:GetParent()
-    local pkey = Readable(UnitIsPlayer(unit)) == true and ns.PlayerKey(unit) or nil
+    local pkey = known or (Readable(UnitIsPlayer(unit)) == true and ns.PlayerKey(unit) or nil)
     local key = hostile and pkey
     local demo = ns.PlateDemoFor(unit)
     local e = demo or (key and ns.nearby and ns.nearby[key]) or (key and ns.plateOnly and ns.plateOnly[key])
@@ -13305,7 +13207,7 @@ end
 local function OnPlateEvent(_, event, unit, info)
     if event == "UNIT_AURA" then   -- (the game's news of a player's buffs: a stance, a form, a potion, a cooldown)
         if type(unit) ~= "string" then return end
-        local plate = unit:find("^nameplate%d+$") and plateUnits[unit]
+        local plate = plateUnits[unit]   -- (only nameplate units are ever in it: no pattern looked for on every aura)
         local me = unit == "player"
         if not (plate or me or unit == "target" or unit == "focus" or unit:find("^party%d$") or unit:find("^raid%d+$")) then return end
         local changed

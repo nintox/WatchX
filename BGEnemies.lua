@@ -954,13 +954,28 @@ end
 
 -- ---------------------------------------------------------------- the game's scoreboard in class colours
 -- a name as the scoreboard writes it ("First Last", "First-Last", "First - Realm", coloured or not): its class
+-- (a text's key and first name never change: worked out once for each text – the scoreboard's hundreds of lines are
+--  asked again at every update of it. Whose class it is, is looked up anew each time. false: not a name.)
+E.boardKeys, E.boardKeysN = {}, 0
 function E.ClassByName(text)
     if type(text) ~= "string" or text == "" or #text > 60 then return nil end
-    local t = text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):gsub("|T.-|t", "")
-    t = t:match("^%s*(.-)%s*$") or ""
-    if t == "" or t:find("%d") then return nil end
-    local key = t:gsub("%s*%-%s*", "-"):gsub("%s+", "-")
-    local first = key:match("^[^%-]+")
+    local p = E.boardKeys[text]
+    if p == nil then
+        -- (a number with nothing of the game's codes in it – a score: never a name, and not kept, they change all the time)
+        if not text:find("|", 1, true) and text:find("%d") then return nil end
+        local t = text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):gsub("|T.-|t", "")
+        t = t:match("^%s*(.-)%s*$") or ""
+        if t == "" or t:find("%d") then p = false
+        else
+            local key = t:gsub("%s*%-%s*", "-"):gsub("%s+", "-")
+            p = { key, key:match("^[^%-]+") }
+        end
+        if E.boardKeysN >= 2000 then E.boardKeys, E.boardKeysN = {}, 0 end   -- (never without end)
+        E.boardKeys[text] = p
+        E.boardKeysN = E.boardKeysN + 1
+    end
+    if not p then return nil end
+    local key, first = p[1], p[2]
     local S = ns.score or {}
     local c = (S.names and S.names[key]) or (E.mates and E.mates[key])
     if c then return c end

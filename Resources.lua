@@ -652,10 +652,12 @@ local function Percent(fs, cur, max, what, pt)
     local c, m = tonumber(Plain(cur)), tonumber(Plain(max))
     if c and m and m > 0 then fs:SetText(math.floor(c / m * 100 + 0.5) .. "%") return end
     local scale = CurveConstants and CurveConstants.ScaleTo100
-    local ok = scale and pcall(function()
-        if what == "hp" then fs:SetFormattedText("%d%%", UnitHealthPercent("player", false, scale))
-        else fs:SetFormattedText("%d%%", UnitPowerPercent("player", pt, false, scale)) end
-    end)
+    local ok, v = false, nil   -- (asked and written under pcall each, with no function made for it)
+    if scale then
+        if what == "hp" then ok, v = pcall(UnitHealthPercent, "player", false, scale)
+        else ok, v = pcall(UnitPowerPercent, "player", pt, false, scale) end
+        ok = ok and pcall(fs.SetFormattedText, fs, "%d%%", v)
+    end
     if not ok then fs:SetText("") end
 end
 local function Text(sb, cur, max, what, pt)
@@ -752,7 +754,10 @@ function R.Update()
         R.ShowCost(nil)
         R.Fields(nil); fr.hp.sb.overAbsorb:Hide()
         R.timeKey = nil; fr.hp.sb.shieldTime.ag:Stop(); fr.hp.sb.shieldTime:Hide()
-        for _, h in ipairs({ fr.hp, fr.mp }) do h.sb.incoming.ag:Stop(); h.sb.incoming:Hide(); h.eat:Hide() end
+        for n = 1, 2 do   -- (health, then power: no list made for the two)
+            local h = n == 1 and fr.hp or fr.mp
+            h.sb.incoming.ag:Stop(); h.sb.incoming:Hide(); h.eat:Hide()
+        end
         R.LowHP()
         return
     end
@@ -764,10 +769,12 @@ function R.Update()
     -- health
     local gain = (Opt("resEat", true) ~= false) and R.Gain() or {}
     if fr.hp:IsShown() then
-        Paint(fr.hp, OwnColor("resHpColor", HCOLOR))
-        R.Incoming(fr.hp, gain.hp, UnitHealthMax("player"), OwnColor("resHpColor", HCOLOR), gain.hpIcon, gain.hpStart, gain.hpDur, "hp")
-        Fill(fr.hp.sb, UnitHealth("player"), UnitHealthMax("player"))
-        Text(fr.hp.sb, UnitHealth("player"), UnitHealthMax("player"), "hp")
+        local hc = OwnColor("resHpColor", HCOLOR)   -- (asked once: your own colour is a new table each time)
+        local hcur, hmax = UnitHealth("player"), UnitHealthMax("player")
+        Paint(fr.hp, hc)
+        R.Incoming(fr.hp, gain.hp, hmax, hc, gain.hpIcon, gain.hpStart, gain.hpDur, "hp")
+        Fill(fr.hp.sb, hcur, hmax)
+        Text(fr.hp.sb, hcur, hmax, "hp")
         R.Heal(sample)
         R.Absorb(sample)
     end
@@ -775,11 +782,12 @@ function R.Update()
     -- your power: mana, energy or rage, in its colour
     if fr.mp:IsShown() then
         local pt = PowerType()
-        Paint(fr.mp, pt == 0 and OwnColor("resMpColor", PCOLOR[0]) or PCOLOR[pt] or PCOLOR[0])
-        R.Incoming(fr.mp, pt == 0 and gain.mp or nil, UnitPowerMax("player", pt), pt == 0 and OwnColor("resMpColor", PCOLOR[0]) or PCOLOR[pt] or PCOLOR[0],
-            gain.mpIcon, gain.mpStart, gain.mpDur, "mp")
-        Fill(fr.mp.sb, UnitPower("player", pt), UnitPowerMax("player", pt))
-        Text(fr.mp.sb, UnitPower("player", pt), UnitPowerMax("player", pt), "mp", pt)
+        local mc = pt == 0 and OwnColor("resMpColor", PCOLOR[0]) or PCOLOR[pt] or PCOLOR[0]
+        local pcur, pmax = UnitPower("player", pt), UnitPowerMax("player", pt)
+        Paint(fr.mp, mc)
+        R.Incoming(fr.mp, pt == 0 and gain.mp or nil, pmax, mc, gain.mpIcon, gain.mpStart, gain.mpDur, "mp")
+        Fill(fr.mp.sb, pcur, pmax)
+        Text(fr.mp.sb, pcur, pmax, "mp", pt)
         if pt ~= 0 and pt ~= 3 then fr.tick.ag:Stop(); fr.tick:Hide() end   -- (no ticks for rage)
         do   -- full: no tick to wait for (the spark comes back with the next one)
             local p, m = tonumber(Plain(UnitPower("player", pt))), tonumber(Plain(UnitPowerMax("player", pt)))
@@ -843,7 +851,8 @@ function R.Heal(sample)
     local on = a ~= nil
     if on then
         local c = R.HEAL_COLOR
-        for _, b in ipairs({ heal, rev }) do
+        for n = 1, 2 do   -- (the heal's field, then its other way round: no list made for the two)
+            local b = n == 1 and heal or rev
             b:SetStatusBarColor(c[1], c[2], c[3], 0.9)
             on = pcall(b.SetMinMaxValues, b, 0, hmax) and pcall(b.SetValue, b, a) and on
         end
@@ -895,13 +904,17 @@ function R.Fields(list, hmax, cap)
         if g then
             local c = g[2]
             local lav = c == LAVENDER
-            for _, b in ipairs({ f, r }) do
-                b:SetStatusBarColor(c[1], c[2], c[3], 1)
-                if lav then b.overlay:SetVertexColor(0.75, 0.75, 0.82, 1)   -- (stripes: a lighter shade of it)
-                else b.overlay:SetVertexColor(c[1] + (1 - c[1]) * 0.45, c[2] + (1 - c[2]) * 0.45, c[3] + (1 - c[3]) * 0.45, 1) end
-                if not (strip and cap ~= nil and pcall(b.SetMinMaxValues, b, 0, cap)) then pcall(b.SetMinMaxValues, b, 0, hmax) end
-                pcall(b.SetValue, b, g[1])
-                b:Show()
+            for n = 1, 2 do   -- (the field, then its other way round – none on the strip: no list made for the two)
+                local b
+                if n == 1 then b = f else b = r end
+                if b then
+                    b:SetStatusBarColor(c[1], c[2], c[3], 1)
+                    if lav then b.overlay:SetVertexColor(0.75, 0.75, 0.82, 1)   -- (stripes: a lighter shade of it)
+                    else b.overlay:SetVertexColor(c[1] + (1 - c[1]) * 0.45, c[2] + (1 - c[2]) * 0.45, c[3] + (1 - c[3]) * 0.45, 1) end
+                    if not (strip and cap ~= nil and pcall(b.SetMinMaxValues, b, 0, cap)) then pcall(b.SetMinMaxValues, b, 0, hmax) end
+                    pcall(b.SetValue, b, g[1])
+                    b:Show()
+                end
             end
         else
             f:Hide()
@@ -1037,6 +1050,14 @@ function R.ShieldAmount()
     if R.capNext and GetTime() - (R.capAt or -99) <= 0.5 then R.capS = Absorbs() end
     R.capNext = nil
 end
+-- the fields R.Absorb hands to R.Fields (which keeps none of them): the same tables each time, one for each place
+local FIELDS, FIELD = {}, {}
+local function Field(i, amount, colour)
+    local t = FIELD[i]
+    if not t then t = {}; FIELD[i] = t end
+    t[1], t[2] = amount, colour
+    return t
+end
 function R.Absorb(sample)
     local sb = fr and fr.hp.sb
     if not sb then return end
@@ -1057,11 +1078,15 @@ function R.Absorb(sample)
     -- what kinds, how much each (the shield module's, out of a fight): your shields for all damage first, then each
     -- ward in its colour – the game's total, when it can be read, shared out among them; not known: one field
     local k = not sample and R.ShieldKinds() or nil
-    local fields = {}
+    local fields = FIELDS
+    for i = #fields, 1, -1 do fields[i] = nil end
     if k then
-        if k.hasMain and k.main > 0 then fields[1] = { k.main, LAVENDER } end
+        if k.hasMain and k.main > 0 then fields[1] = Field(1, k.main, LAVENDER) end
         for _, w in ipairs(k.wards) do
-            if w.amount and w.amount > 0 then fields[#fields + 1] = { w.amount, WARD[w.school] or w.color or LAVENDER } end
+            if w.amount and w.amount > 0 then
+                local n = #fields + 1
+                fields[n] = Field(n, w.amount, WARD[w.school] or w.color or LAVENDER)
+            end
         end
         local sum = 0
         for _, f in ipairs(fields) do sum = sum + f[1] end
@@ -1074,9 +1099,9 @@ function R.Absorb(sample)
             fields[#fields] = nil
         end
     elseif sample then   -- (to see it: your shield and a Fire Ward)
-        fields = { { a * 0.7, LAVENDER }, { a * 0.3, WARD.Fire } }
+        fields[1], fields[2] = Field(1, a * 0.7, LAVENDER), Field(2, a * 0.3, WARD.Fire)
     end
-    if #fields == 0 then fields[1] = { a, LAVENDER } end   -- (the game's total – maybe hidden: one field)
+    if #fields == 0 then fields[1] = Field(1, a, LAVENDER) end   -- (the game's total – maybe hidden: one field)
     R.Fields(fields, hmax, R.ShieldCap(pa, k, sample))
     local glow = sb.overAbsorb   -- (seen only when your health's fill reaches the bar's end, and only with a shield)
     pcall(glow.SetValue, glow, a)
@@ -1170,19 +1195,20 @@ end
 -- ---------------------------------------------------------------- low health: the bar's edge glows and pulses
 -- Amber under Low health's first level, red and quicker under its second (Low health: 20% / 10% to
 -- start). Your health hidden (a fight): the game puts your % through Low health's curves to how visible each is.
+local function LowSet(layer, on, alpha)   -- (R.LowHP's own, out here: it runs 5 times a second in a fight)
+    if on then
+        layer:SetAlpha(alpha or 1)   -- (a hidden number goes straight in: the game sets it)
+        layer:Show()
+        if not layer.pulse:IsPlaying() then layer.pulse:Play() end
+    elseif layer:IsShown() or layer.pulse:IsPlaying() then
+        layer.pulse:Stop()
+        layer:Hide()
+    end
+end
 function R.LowHP()
     local hp = fr and fr.hp
     if not hp then return end
-    local function set(layer, on, alpha)
-        if on then
-            layer:SetAlpha(alpha or 1)   -- (a hidden number goes straight in: the game sets it)
-            layer:Show()
-            if not layer.pulse:IsPlaying() then layer.pulse:Play() end
-        elseif layer:IsShown() or layer.pulse:IsPlaying() then
-            layer.pulse:Stop()
-            layer:Hide()
-        end
-    end
+    local set = LowSet
     local test = ns.lowHpDemo
     if not test and (R.demoUntil or 0) > GetTime() then test = (R.demoUntil - GetTime() > 5) and "warn" or "danger" end
     if test and Opt("resLowHp", true) ~= false then set(hp.warn, test == "warn"); set(hp.danger, test == "danger") return end
@@ -1200,11 +1226,11 @@ function R.LowHP()
         return
     end
     local c = UnitHealthPercent and ns.LowHPCurves and ns.LowHPCurves()
-    local a1, a2
-    local ok = c and pcall(function()
-        a1 = UnitHealthPercent("player", false, c[1])
-        a2 = UnitHealthPercent("player", false, c[2])
-    end)
+    local ok, a1, a2 = false, nil, nil   -- (each asked under pcall, with no function made for it)
+    if type(c) == "table" then
+        ok, a1 = pcall(UnitHealthPercent, "player", false, c[1])
+        if ok then ok, a2 = pcall(UnitHealthPercent, "player", false, c[2]) end
+    end
     if not ok then set(hp.warn, false); set(hp.danger, false) return end
     set(hp.warn, true, a1)
     set(hp.danger, true, a2)

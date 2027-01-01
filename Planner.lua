@@ -1814,6 +1814,9 @@ function P.OnEvent(e, ...)
         P.MyScore()
         P.Roster()
         if e == "PVP_MATCH_COMPLETE" then Call(RequestBattlefieldScoreData) end   -- (the last numbers)
+        -- (the scoreboard alone changes nothing the window or the bar shows – its numbers are kept for after the game:
+        --  not painted again for it, several times a second in a fight)
+        if e == "UPDATE_BATTLEFIELD_SCORE" then return end
     elseif e == "GET_ITEM_INFO_RECEIVED" then   -- (names coming in: only the open window needs them)
         if win and win:IsShown() then P.Soon() end
         return

@@ -137,6 +137,29 @@ function G.Scan()
     G.wornSet = worn
 end
 local function InBags(id) local t = G.bags[id] return t and t[1] end
+-- In a fight the bags aren't read again (G.Scan), so what the game itself put there in one – the off hand, as a
+-- two-hander went on – isn't known. Asked for by you (a piece, a set): looked for now, by its ID, and noted when the
+-- game shows it (where Forever hides the bags in a fight nothing is found, as before). Not from the paint: a walk of
+-- every bag slot.
+function G.Seek(id)
+    local at = InBags(id)
+    if at or not id or not InCombatLockdown() then return at end
+    local C = C_Container
+    if not (C and C.GetContainerNumSlots and C.GetContainerItemInfo) then return nil end
+    for bag = 0, (NUM_BAG_SLOTS or 4) do
+        local okN, n = pcall(C.GetContainerNumSlots, bag)
+        for slot = 1, (okN and tonumber(Plain(n)) or 0) do
+            local ok, info = pcall(C.GetContainerItemInfo, bag, slot)
+            if ok and type(info) == "table" and tonumber(Plain(info.itemID)) == id then
+                at = { bag, slot }
+                G.bags[id] = { at }
+                G.list = nil
+                return at
+            end
+        end
+    end
+    return nil
+end
 -- what you carry for a slot (not what you wear there), each once, by name
 function G.ForSlot(slot)
     local fits = G.SLOTS[slot] and G.SLOTS[slot][2]
@@ -545,7 +568,7 @@ function G.Run()
     if why then Wait(slot, id, why, t.ride); G.Paint() return G.Run() end
     if ClearCursor and CursorHasItem and CursorHasItem() then ClearCursor() end
     local other = G.PAIR[slot]
-    local at = InBags(id)
+    local at = G.Seek(id)
     if other and Worn(other) == id and not at then
         PickupInventoryItem(other)   -- (from the other ring / trinket / hand: the two change places)
         PickupInventoryItem(slot)
@@ -680,7 +703,7 @@ function G.Wear(name, quiet)
     for _, slot in ipairs(WEAR_ORDER) do
         local id = set.items[slot]
         if id and Worn(slot) ~= id then
-            if not InBags(id) and Worn(G.PAIR[slot] or 0) ~= id then
+            if not G.Seek(id) and Worn(G.PAIR[slot] or 0) ~= id then
                 missing[#missing + 1] = G.Name(id)
             else
                 if WaitFor(slot) then waits = waits + 1 end

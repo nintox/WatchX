@@ -178,9 +178,11 @@ do
             end)
         end
     end
-    local counts
+    local counts, spare   -- (spare: the count before the last, used again for the next – no new table at every bag change)
     local function Count()
-        local t = {}
+        local t = spare or {}
+        spare = nil
+        for k in pairs(t) do t[k] = nil end
         local C = C_Container
         if not (C and C.GetContainerNumSlots and C.GetContainerItemInfo) then return t end
         for bag = 0, 4 do
@@ -197,11 +199,12 @@ do
         -- (in a fight the bags are hidden – each slot reads empty: nothing learnt then, counted fresh as it ends;
         -- with both food timers off nothing reads what was used)
         local d = db()
-        if InCombatLockdown() or (d and d.eatTimer == false and d.eatFedTimer == false) then counts = nil return end
+        if InCombatLockdown() or (d and d.eatTimer == false and d.eatFedTimer == false) then spare = counts or spare; counts = nil return end
         local new = Count()
         if counts then
             for id, c in pairs(counts) do if (new[id] or 0) < c then Rec(id) end end
         end
+        spare = counts or spare
         counts = new
     end
     local ev = CreateFrame("Frame")
@@ -209,7 +212,7 @@ do
     pcall(ev.RegisterEvent, ev, "PLAYER_ENTERING_WORLD")
     pcall(ev.RegisterEvent, ev, "PLAYER_REGEN_ENABLED")
     ev:SetScript("OnEvent", function(_, event)
-        if event == "PLAYER_ENTERING_WORLD" then counts = nil end   -- (bags loading: counted fresh)
+        if event == "PLAYER_ENTERING_WORLD" then spare = counts or spare; counts = nil end   -- (bags loading: counted fresh)
         ns.Safe("eating", ns.BagCountsChanged)
     end)
 end

@@ -903,14 +903,24 @@ local CD = { ["Ice Barrier"] = 30, ["Fire Ward"] = 30, ["Frost Ward"] = 30, ["Sh
 local cool = {}         -- spell name -> { ready = GetTime() it's ready, len = its cooldown, guess = numbers hidden }
 local cdName            -- the spell to count down for (the last shield of yours)
 local seenNames = {}    -- the shields up last time (one that's new: cast now)
+-- (its ID kept once the game gave it – this is asked for each of your shields at every cooldown the game reports, and
+--  each answer is a new table; forgotten when your spells change: a new rank, a talent. Not found: asked again.)
+local refOf = {}
 local function SpellRef(name)
+    local got = refOf[name]
+    if got then return got end
     local f = C_Spell and C_Spell.GetSpellInfo
     if f then
         local ok, i = pcall(f, name)
         local id = ok and type(i) == "table" and Plain(i.spellID)
-        if type(id) == "number" then return id end
+        if type(id) == "number" then refOf[name] = id return id end
     end
     return name
+end
+do
+    local spells = CreateFrame("Frame")
+    for _, e in ipairs({ "SPELLS_CHANGED", "PLAYER_ENTERING_WORLD" }) do pcall(spells.RegisterEvent, spells, e) end
+    spells:SetScript("OnEvent", function() wipe(refOf) end)
 end
 -- its cooldown now: ready-at (GetTime) and its length · false: ready · "hidden": on one (or the global
 -- cooldown), the numbers hidden · nil: not your spell / can't ask

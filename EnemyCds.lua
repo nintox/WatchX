@@ -193,18 +193,24 @@ local function EachEnemy(fn)
     local key, cls, display, first = Enemy("focus")
     if key and not done[key] then fn("focus", key, cls, display, first) end
 end
+local lookAt = 0   -- (C.Look's own: the one function below, not a new one at every look)
+local function InSight(_, key, cls)
+    C.sight[key] = lookAt
+    if cls then C.classSight[cls] = lookAt end
+end
 function C.Look()
-    local now = GetTime()
-    EachEnemy(function(_, key, cls)
-        C.sight[key] = now
-        if cls then C.classSight[cls] = now end
-    end)
+    lookAt = GetTime()
+    EachEnemy(InSight)
 end
 
 -- ---------------------------------------------------------------- what's up
 local function Entries(fn)
-    for _, list in ipairs({ ns.nearby or {}, ns.plateOnly or {} }) do
-        for key, e in pairs(list) do if type(e) == "table" and e.cds then fn(key, e) end end
+    for n = 1, 2 do   -- (the Enemies list, then those kept for their nameplate only: no list made for the two)
+        local list
+        if n == 1 then list = ns.nearby else list = ns.plateOnly end
+        if list then
+            for key, e in pairs(list) do if type(e) == "table" and e.cds then fn(key, e) end end
+        end
     end
 end
 -- one on the bar now: not back yet, one you follow, and not up longer than you want it

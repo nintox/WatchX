@@ -393,22 +393,24 @@ function PB.Make(parent)
     return c
 end
 -- the plate's container: made on it out of a fight, in one a ready one moved onto it
-function PB.Box(plate)
-    local c = PB.boxes[plate]
+-- (one way for both kinds – T: PB or TB, its boxes and spares; make, place: its own; level: how far over the plate)
+function PB.BoxOn(T, plate, make, level, place)
+    local c = T.boxes[plate]
     if c ~= nil then return c end
     if InCombatLockdown() then
-        c = table.remove(PB.spares)
+        c = table.remove(T.spares)
         if not (c and pcall(c.SetParent, c, plate)) then return nil end
     else
-        c = PB.Make(plate)
-        if c == false then PB.boxes[plate] = false end
+        c = make(plate)
+        if c == false then T.boxes[plate] = false end
         if not c then return c end
     end
-    pcall(c.SetFrameLevel, c, (plate:GetFrameLevel() or 0) + 25)
-    PB.Layout(c, plate)
-    PB.boxes[plate] = c
+    pcall(c.SetFrameLevel, c, (plate:GetFrameLevel() or 0) + level)
+    place(c, plate)
+    T.boxes[plate] = c
     return c
 end
+function PB.Box(plate) return PB.BoxOn(PB, plate, PB.Make, 25, PB.Layout) end
 -- a plate up on someone: its container pointed at them (in a fight too), hidden, and shown again on an enemy player
 -- (the game then reads their buffs afresh: the plate may have been on someone else, under the same token too)
 function PB.Show(unit, made)
@@ -762,22 +764,7 @@ do
         c.wxAt, c.wxBar = TB.at, bar
     end
     -- the plate's container: made on it out of a fight, in one a ready one moved onto it
-    function TB.Box(plate)
-        local c = TB.boxes[plate]
-        if c ~= nil then return c end
-        if InCombatLockdown() then
-            c = table.remove(TB.spares)
-            if not (c and pcall(c.SetParent, c, plate)) then return nil end
-        else
-            c = Make(plate)
-            if c == false then TB.boxes[plate] = false end
-            if not c then return c end
-        end
-        pcall(c.SetFrameLevel, c, (plate:GetFrameLevel() or 0) + 28)
-        Place(c, plate)
-        TB.boxes[plate] = c
-        return c
-    end
+    function TB.Box(plate) return PB.BoxOn(TB, plate, Make, 28, Place) end
     -- a plate up on someone (or your target changed): its container pointed at them, hidden, and shown again on an
     -- enemy player (on your target's only, if so)
     function TB.Show(unit, made)

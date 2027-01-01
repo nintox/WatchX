@@ -357,8 +357,9 @@ function F.Add(k, o)
     end
     local def = F.LANES[k]
     local size = math.floor(SIZE() * (k == "note" and 0.85 or 1) * (o.big and CRIT(k) or o.small and 0.8 or 1) + 0.5)
-    local fk = (F.FontKey() or "bars") .. ":" .. (ns.BarFontKey and ns.BarFontKey() or "")
-    if l.size ~= size or l.fontKey ~= fk then Font(l.fs, size); l.size, l.fontKey = size, fk end
+    -- (its two parts kept apart: no text made for every line shown)
+    local fk, fb = F.FontKey() or "bars", ns.BarFontKey and ns.BarFontKey() or ""
+    if l.size ~= size or l.fontKey ~= fk or l.fontBar ~= fb then Font(l.fs, size); l.size, l.fontKey, l.fontBar = size, fk, fb end
     local shown, plain
     if o.only then
         l.fs:SetText("")
@@ -623,13 +624,20 @@ function F.OthersOn(unit)
 end
 -- out of a group, someone else on it all the same: a mob another has tagged, or one fighting another player than you
 -- (the game says nothing of who hit it: then only what's surely yours shows, as in a group)
+-- the nameplates on screen (nil: the game can't say) – one function, not a new one made at each ask
+function F.Plates()
+    local f = C_NamePlate and C_NamePlate.GetNamePlates
+    if not f then return nil end
+    local ok, plates = pcall(f)
+    return ok and type(plates) == "table" and plates or nil
+end
 function F.Crowd(unit)
     if Plain(UnitIsTapDenied and UnitIsTapDenied(unit)) == true then return true end
     local t = TargetOf(unit)
     if Plain(UnitIsPlayer(t)) == true and Plain(UnitIsUnit(t, "player")) ~= true then return true end
     -- another player's nameplate whose target it is
-    local ok, plates = pcall(function() return C_NamePlate and C_NamePlate.GetNamePlates and C_NamePlate.GetNamePlates() end)
-    if ok and type(plates) == "table" then
+    local plates = F.Plates()
+    if plates then
         for _, p in ipairs(plates) do
             local u = p.namePlateUnitToken or (type(p.UnitFrame) == "table" and p.UnitFrame.unit)
             if type(u) == "string" and Plain(UnitIsPlayer(u)) == true and Plain(UnitIsUnit(u, "player")) ~= true
@@ -654,11 +662,18 @@ end
 -- in is learnt from your casts (F.Vote); one not learnt yet (a pure DoT) takes any spell's hit that isn't physical.
 F.dots = {}       -- auraInstanceID -> { id, icon }
 F.schoolOf = {}   -- spell ID -> the school its hits came in
+-- a field of one aura (or of the game's news of them): in a fight the game can hand over one that can't even be read –
+-- nil then, and the rest of the news (what went, too) is still taken (as AuraNews.lua reads them)
+local function Index(t, k) return t[k] end
+local function Field(a, k)
+    local ok, v = pcall(Index, a, k)
+    if ok then return Plain(v) end
+end
 local function MineAura(a)
-    if Plain(a.isHarmful) == false then return false end
-    local src = Plain(a.sourceUnit)
+    if Field(a, "isHarmful") == false then return false end
+    local src = Field(a, "sourceUnit")
     if src then return src == "player" or src == "pet" end
-    local inst, f = Plain(a.auraInstanceID), C_UnitAuras and C_UnitAuras.IsAuraFilteredOutByInstanceID
+    local inst, f = Field(a, "auraInstanceID"), C_UnitAuras and C_UnitAuras.IsAuraFilteredOutByInstanceID
     if inst and f then
         local ok, out = pcall(f, "target", inst, "HARMFUL|PLAYER")
         return ok and Plain(out) == false
@@ -672,20 +687,20 @@ function F.ScanTarget()
     for i = 1, 40 do
         local ok, a = pcall(get, "target", i, "HARMFUL|PLAYER")
         if not ok or type(a) ~= "table" then break end
-        local inst = Plain(a.auraInstanceID)
-        if inst then F.dots[inst] = { id = Plain(a.spellId), icon = Plain(a.icon) }; F.Seed(F.dots[inst].id) end
+        local inst = Field(a, "auraInstanceID")
+        if inst then F.dots[inst] = { id = Field(a, "spellId"), icon = Field(a, "icon") }; F.Seed(F.dots[inst].id) end
     end
 end
 function F.TargetAuras(info)
-    if type(info) ~= "table" or Plain(info.isFullUpdate) == true then return F.ScanTarget() end
-    local added = Plain(info.addedAuras)
+    if type(info) ~= "table" or Field(info, "isFullUpdate") == true then return F.ScanTarget() end
+    local added = Field(info, "addedAuras")
     if type(added) == "table" then
         for _, a in ipairs(added) do
-            local inst = Plain(a.auraInstanceID)
-            if inst and MineAura(a) then F.dots[inst] = { id = Plain(a.spellId), icon = Plain(a.icon) }; F.Seed(F.dots[inst].id) end
+            local inst = Field(a, "auraInstanceID")
+            if inst and MineAura(a) then F.dots[inst] = { id = Field(a, "spellId"), icon = Field(a, "icon") }; F.Seed(F.dots[inst].id) end
         end
     end
-    local gone = Plain(info.removedAuraInstanceIDs)
+    local gone = Field(info, "removedAuraInstanceIDs")
     if type(gone) == "table" then
         for _, inst in ipairs(gone) do inst = Plain(inst); if inst then F.dots[inst] = nil end end
     end
@@ -827,8 +842,8 @@ function F.FoeCast(unit, spellID)
 end
 function F.Attacker()
     if Plain(UnitCanAttack("player", "target")) == true and Plain(UnitIsUnit("targettarget", "player")) == true then return "target" end
-    local ok, plates = pcall(function() return C_NamePlate and C_NamePlate.GetNamePlates and C_NamePlate.GetNamePlates() end)
-    if not ok or type(plates) ~= "table" then return nil end
+    local plates = F.Plates()
+    if not plates then return nil end
     for _, p in ipairs(plates) do
         local u = p.namePlateUnitToken or (type(p.UnitFrame) == "table" and p.UnitFrame.unit)
         if type(u) == "string" and Plain(UnitCanAttack("player", u)) == true and Plain(UnitIsUnit(TargetOf(u), "player")) == true then
@@ -844,7 +859,7 @@ function F.DotOnMe(school)
     for i = 1, 40 do
         local ok, a = pcall(get, "player", i, "HARMFUL")
         if not ok or type(a) ~= "table" then break end
-        local id, icon, dur = Plain(a.spellId), Plain(a.icon), Plain(a.duration)
+        local id, icon, dur = Field(a, "spellId"), Field(a, "icon"), Field(a, "duration")
         if id and icon then
             if F.foeSchool[id] == school then return icon end
             if F.foeSchool[id] == nil and type(dur) == "number" and dur > 0 then only, onlyId, n = icon, id, n + 1 end
@@ -1172,7 +1187,7 @@ end
 -- renewal and its going show too.
 F.auras = {}   -- instance -> { name, icon, helpful, ends }
 local function AuraEntry(a)
-    local nm, icon, help, dur, ends = Plain(a.name), Plain(a.icon), Plain(a.isHelpful), Plain(a.duration), Plain(a.expirationTime)
+    local nm, icon, help, dur, ends = Field(a, "name"), Field(a, "icon"), Field(a, "isHelpful"), Field(a, "duration"), Field(a, "expirationTime")
     if type(nm) ~= "string" or type(dur) ~= "number" or dur <= 0 then return nil end
     return { nm, icon, help ~= false, type(ends) == "number" and ends or 0 }
 end
@@ -1188,22 +1203,22 @@ function F.ReadAuras()   -- (what you have now, quietly)
         for i = 1, 40 do
             local ok, a = pcall(get, "player", i, filter)
             if not ok or type(a) ~= "table" then break end
-            local inst, e = Plain(a.auraInstanceID), AuraEntry(a)
+            local inst, e = Field(a, "auraInstanceID"), AuraEntry(a)
             if inst and e then F.auras[inst] = e end
         end
     end
 end
 function F.Auras(info)
     if not Want("flowAuras") or type(info) ~= "table" then return end
-    if Plain(info.isFullUpdate) == true then return F.ReadAuras() end
-    local added = Plain(info.addedAuras)
+    if Field(info, "isFullUpdate") == true then return F.ReadAuras() end
+    local added = Field(info, "addedAuras")
     if type(added) == "table" then
         for _, a in ipairs(added) do
-            local inst, e = Plain(a.auraInstanceID), AuraEntry(a)
+            local inst, e = Field(a, "auraInstanceID"), AuraEntry(a)
             if inst and e then F.auras[inst] = e; AuraLine(e, true) end
         end
     end
-    local changed, by = Plain(info.updatedAuraInstanceIDs), C_UnitAuras and C_UnitAuras.GetAuraDataByAuraInstanceID
+    local changed, by = Field(info, "updatedAuraInstanceIDs"), C_UnitAuras and C_UnitAuras.GetAuraDataByAuraInstanceID
     if type(changed) == "table" and by then
         for _, inst in ipairs(changed) do
             inst = Plain(inst)
@@ -1217,7 +1232,7 @@ function F.Auras(info)
             end
         end
     end
-    local gone = Plain(info.removedAuraInstanceIDs)
+    local gone = Field(info, "removedAuraInstanceIDs")
     if type(gone) == "table" then
         for _, inst in ipairs(gone) do
             inst = Plain(inst)
