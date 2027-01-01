@@ -626,7 +626,28 @@ local function Parts()
                 parts[#parts + 1] = { name = kd[2], color = COLOR[kd[1]] or ns.C.text, list = l, count = tostring(#l), keys = kd[1] == "key" }
             end
         end
-        -- (the empty slots aren't shown in this view: how many are free is said at the top)
+        -- (the empty slots: one of them shown, with how many there are on it – somewhere to drop a thing. One of a
+        --  bag that takes anything when there is one, not a quiver's or the reagent bag's)
+        local one
+        for _, b in ipairs(empties) do
+            local bag = b:GetParent():GetID()
+            local fam = 0
+            if bag ~= 0 and C_Container and C_Container.GetContainerNumFreeSlots then
+                local ok, _, v = pcall(C_Container.GetContainerNumFreeSlots, bag)
+                fam = ok and tonumber(Plain(v)) or 0
+            end
+            if fam == 0 and bag ~= REAGENT then one = b break end
+        end
+        one = one or empties[1]
+        if one then
+            if one.Count then
+                one.Count:SetText(tostring(#empties))
+                one.Count:Show()
+            end
+            local part = { name = "Free", color = ns.C.text, list = { one }, count = tostring(#empties) }
+            local tail = parts[#parts]
+            if tail and tail.keys then table.insert(parts, #parts, part) else parts[#parts + 1] = part end   -- (the keys stay last)
+        end
     end
     free = total - used
     return parts, free
