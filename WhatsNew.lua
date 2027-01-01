@@ -9,6 +9,17 @@ local CloseX, FlatButton, IC_PATH, TH, Window = K.CloseX, K.Button, K.IC_PATH, K
 local db = function() return ns.db end
 
 local NEWS = {   -- newest first
+    { v = "2.52.43", items = {
+        { "One bag", "All your bags in one WatchX window, with the reagent bag and the key ring under their own line. Each slot has a frame in the colour of its kind, and gear shows its item level. "
+            .. "By kind or By bag, a search, the game's sort, - and + for its size, and drag the corner for its width. Tick One bag in Settings to use it. It stays off while another bag addon is loaded.",
+          "Interface\\Icons\\INV_Misc_Bag_08", function() ns.OpenSettings() end },
+        { "Bank and your other characters", "Bank & alts in the bag window shows what's in your bank and on your other characters, and an item's tooltip says who else has it and how many. "
+            .. "Point at your money for the gold of every character. At a mailbox, a button opens a letter to your other character; right-click picks which one. "
+            .. "A character counts once it has logged in with One bag on, and a bank once it has been opened.",
+          "Interface\\Icons\\INV_Misc_Coin_02" },
+        { "Fixes", "A long list of small fixes and speed-ups from a review of the whole addon: less work in fights, in battlegrounds and each time your bags change.",
+          "Interface\\Icons\\INV_Misc_Wrench_01" },
+    } },
     { v = "2.52.42", items = {
         { "WatchX at the auction house", "The auction house has a WatchX tab. Sell lists what's in your bags with its price, Buy finds things as you type, and both show how the price has moved. Click Scan prices first: it reads the whole auction house in under a minute. "
             .. "The usual price gets better with each day you scan. Switch it off in Settings: Prices in tooltips.",
