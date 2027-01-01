@@ -60,7 +60,41 @@ local function FileSize(px)
     while f < px do f = f * 2 end
     return f
 end
--- the parts not explored, on the game's own exploration pin (under its own, which cover the same spots)
+-- Where they're drawn: a frame of WatchX's own on the game's exploration pin (so it has its place, size and zoom),
+-- but at the depth of the map's own art – one over the map's picture, under every pin. On the pin itself they lay at
+-- the pin's depth, over what another addon puts on the map under the game's pins (a taxi's name by its pin). If the
+-- map's depth can't be read, nil: they go on the pin as before.
+function R.Under(pin)
+    local W = WorldMapFrame
+    local canvas = W and W.GetCanvas and W:GetCanvas()
+    if type(canvas) ~= "table" or not canvas.GetFrameLevel then return nil end
+    local h = pin.wxUnder
+    if not h then
+        local ok, f = pcall(CreateFrame, "Frame", nil, pin)
+        if not (ok and f) then return nil end
+        h = f
+        h:SetAllPoints(pin)
+        if h.EnableMouse then h:EnableMouse(false) end
+        if h.SetFixedFrameLevel then pcall(h.SetFixedFrameLevel, h, true) end   -- (kept when the game gives the pin its depth)
+        pin.wxUnder = h
+    end
+    local top = (tonumber(Plain(canvas:GetFrameLevel())) or 1) + 1
+    local pool = W.detailLayerPool   -- (the map's picture: its layers, children of the canvas)
+    if type(pool) == "table" and type(pool.EnumerateActive) == "function" then
+        pcall(function()
+            for layer in pool:EnumerateActive() do
+                local l = tonumber(Plain(layer:GetFrameLevel()))
+                if l and l > top then top = l end
+            end
+        end)
+    end
+    local level = top + 1
+    local mine = pin.GetFrameLevel and tonumber(Plain(pin:GetFrameLevel()))
+    if mine and level > mine then level = mine end   -- (never over the game's own explored parts)
+    if h:GetFrameLevel() ~= level then h:SetFrameLevel(level) end
+    return h
+end
+-- the parts not explored (under the game's own, which cover the same spots)
 function R.Draw(pin)
     local pool = pin.wxReveal
     if type(pool) ~= "table" then pool = {}; pin.wxReveal = pool end
@@ -75,6 +109,7 @@ function R.Draw(pin)
     if not parts or #parts == 0 then return 0 end
     local explored = R.Explored(mapID) or {}
     local shade = R.Dim() and 0.72 or 1
+    local on = R.Under(pin) or pin
     local n = 0
     for _, o in ipairs(parts) do
         if not explored[o.x .. ":" .. o.y] then
@@ -90,13 +125,13 @@ function R.Draw(pin)
                         n = n + 1
                         local t = pool[n]
                         if not t then
-                            t = pin:CreateTexture(nil, "ARTWORK", nil, -1)
+                            t = on:CreateTexture(nil, "ARTWORK", nil, -1)
                             pool[n] = t
                         end
                         t:ClearAllPoints()
                         t:SetSize(pw, ph)
                         t:SetTexCoord(0, pw / fw, 0, ph / fh)
-                        t:SetPoint("TOPLEFT", pin, "TOPLEFT", o.x + TILE * (k - 1), -(o.y + TILE * (j - 1)))
+                        t:SetPoint("TOPLEFT", on, "TOPLEFT", o.x + TILE * (k - 1), -(o.y + TILE * (j - 1)))
                         t:SetTexture(id, nil, nil, "TRILINEAR")
                         t:SetVertexColor(shade, shade, shade, 1)
                         t:Show()
