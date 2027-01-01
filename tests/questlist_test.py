@@ -532,7 +532,7 @@ check('"WatchXQuestArrow",' in src and 'WatchXQuestArrow = { "Quest arrow", "lev
 check('check("Quests on screen"' in src and 'Tick("Quests on screen"' in ui and '{ "Quests on screen",' in ui,
       "its switch in Settings > XP boosts, the setup guide and What's new")
 check('"WatchXQuestList",' in src and 'WatchXQuestList = { "Quests on screen", "level"' in src
-      and "ns.QuestListMove(true)" in src and "ns.QuestListMove(false)" in src, "in Unlock bars: lines up with the others, a right-click menu")
+      and "ns.QuestListMove(on)" in src, "in Unlock bars: lines up with the others, a right-click menu")
 check("QuestList.lua" in open(ROOT + "WatchX.toc", encoding="utf-8").read(), "in the TOC")
 check("**Quests on screen**" in open(ROOT + "README.md", encoding="utf-8").read(), "in the README")
 

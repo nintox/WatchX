@@ -329,13 +329,9 @@ do
     for _, e in ipairs({ "BAG_UPDATE_COOLDOWN", "PLAYER_EQUIPMENT_CHANGED", "PLAYER_ENTERING_WORLD", "PLAYER_REGEN_ENABLED" }) do
         pcall(rf.RegisterEvent, rf, e)
     end
-    -- the game sends these several times for one spell: one look in the next frame answers them all
-    local function Run() G.readyDue = nil; ns.Safe("trinket ready", G.WatchReady) end
-    rf:SetScript("OnEvent", function()
-        if G.readyDue then return end
-        G.readyDue = true
-        C_Timer.After(0, Run)
-    end)
+    -- (looked at as the game says it, not a frame later: a macro can use a trinket and take it off in one press,
+    --  and its cooldown has to be seen while it's still worn)
+    rf:SetScript("OnEvent", function() ns.Safe("trinket ready", G.WatchReady) end)
 end
 
 -- ---------------------------------------------------------------- keys for the two trinkets you wear

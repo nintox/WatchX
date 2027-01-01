@@ -92,6 +92,8 @@ function missing()
   return table.concat(out, ", ")
 end
 """)
+# (the test world says every addon is loaded; One bag refuses to switch on beside another bag addon, so none of those here)
+ex('local o = C_AddOns.IsAddOnLoaded; local bag = {}; for _, n in ipairs({ "Baganator", "Bagnon", "AdiBags", "ArkInventory", "BetterBags", "Sorted", "Inventorian", "LiteBag", "OneBag3" }) do bag[n] = true end; C_AddOns.IsAddOnLoaded = function(n) if bag[n] then return false end return o(n) end')
 miss = str(ev('missing()'))
 check(miss == "", "every part on the settings' first page has its switch in the setup guide" + (" – missing: " + miss if miss else ""))
 

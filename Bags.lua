@@ -1019,10 +1019,10 @@ end
 
 -- on / off (the settings, the setup guide)
 function B.Set(v)
-    local other = v and B.Other()
-    if other then
+    local theirs = v and B.Other()   -- (not "other": that's the bank window's name in this file)
+    if theirs then
         db().bagOne = false
-        ns.Print(other .. " is loaded and has your bags. Switch it off in the AddOns list and /reload, then tick One bag again.")
+        ns.Print(theirs .. " is loaded and has your bags. Switch it off in the AddOns list and /reload, then tick One bag again.")
         return
     end
     db().bagOne = v and true or false

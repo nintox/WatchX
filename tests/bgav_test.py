@@ -153,7 +153,7 @@ ex('NS.StopMove(); tick(0.5)')
 check(not shown(), "…locked: gone again")
 
 ui = open(ROOT + "UI.lua", encoding="utf-8").read()
-check('"WatchXBGEnemyGrid", "WatchXAV" }' in ui and 'WatchXAV = { "Alterac Valley", "bg"' in ui and "ns.AVMove(true)" in ui and "ns.AVMove(false)" in ui,
+check('"WatchXBGEnemyGrid", "WatchXAV" }' in ui and 'WatchXAV = { "Alterac Valley", "bg"' in ui and "ns.AVMove(on)" in ui,
       "it snaps with the others, its right-click menu, Unlock bars")
 check('check("Alterac Valley towers and bosses", "Its towers and bunkers with the time till they burn, and its bosses\' health"' in ui, "its switch in Settings > Battlegrounds")
 sg = open(ROOT + "SetupGuide.lua", encoding="utf-8").read()

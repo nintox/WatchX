@@ -353,7 +353,7 @@ check(ax == bx and by_ <= ay - 22, "the second tick under the first, not beside 
 check(not any(c in ev('WatchXLiminal.empty:GetText()') for c in "–·"), "the line in the empty list: plain sentences – " + str(ev('WatchXLiminal.empty:GetText()')))
 # half an hour on: the ones asked let go – your group not looked through for them on each change after
 ex('FT = 0; local o = L.FindTarget; L.FindTarget = function(...) FT = FT + 1 return o(...) end; T = T + 1801; for i = 1, 5 do fire("GROUP_ROSTER_UPDATE") end; L.FindTarget = o')
-check(ev('FT') == 0 and ev('next(L.asked)') is None, "asked half an hour ago: let go, your group not looked through for them (%s)" % ev('FT'))
+check(ev('FT') <= 1 and ev('next(L.asked)') is None, "asked half an hour ago: let go, your group looked through once more at most, for the Passage button (%s)" % ev('FT'))
 check(errors(ev) == [], "no errors: " + str(errors(ev)))
 if fails:
     print("\n%d FAILED" % len(fails)); sys.exit(1)

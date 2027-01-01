@@ -151,7 +151,7 @@ ui = open(ROOT + "UI.lua", encoding="utf-8").read()
 check('NewSub("bg", "WatchXBGOptions", "Battlegrounds"' in ui and '{ "bg", "Battlegrounds"' in ui, "its own settings page, Battlegrounds")
 check(all(('check("%s"' % s) in ui for s in ("Arathi Basin call-outs", "Warsong Gulch call-outs", "Who carries the flags", "Resurrection timer")) and 'check("Flag timers"' not in ui,
       "…a switch for each, and the resurrection timer there")
-check('"WatchXBGCalls", "WatchXBGWin",' in ui and "ns.BGMove(true)" in ui and "WatchXWSGFlags" not in ui,
+check('"WatchXBGCalls", "WatchXBGWin",' in ui and "ns.BGMove(on)" in ui and "WatchXWSGFlags" not in ui,
       "in Unlock: they snap with the others (not the flag carriers: on the game's flags)")
 sg = open(ROOT + "SetupGuide.lua", encoding="utf-8").read()
 check('{ title = "Battlegrounds", img = "bg"' in sg, "a page in the setup guide")

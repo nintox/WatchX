@@ -94,7 +94,7 @@ ex('NS.StopMove(); tick(0.2)')
 check(not shown(), "locked again: gone (in the world)")
 
 ui = open(ROOT + "UI.lua", encoding="utf-8").read()
-check('"WatchXRezTimer",' in ui and 'WatchXRezTimer = { "Resurrection timer", "bg"' in ui and "ns.RezMove(true)" in ui and "ns.RezMove(false)" in ui,
+check('"WatchXRezTimer",' in ui and 'WatchXRezTimer = { "Resurrection timer", "bg"' in ui and "ns.RezMove(on)" in ui,
       "in Unlock: snaps with the others, its right-click menu")
 check('check("Resurrection timer", "The seconds to your next wave, and in red the enemies\' once WatchX has seen it"' in ui, "its switch in Settings > Battlegrounds")
 sg = open(ROOT + "SetupGuide.lua", encoding="utf-8").read()
