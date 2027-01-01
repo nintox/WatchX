@@ -413,6 +413,26 @@ local function Build()
         t:SetPoint("LEFT", sq, "RIGHT", 5, 0)
         t:SetText(l[2])
         t:SetTextColor(ns.C.muted[1], ns.C.muted[2], ns.C.muted[3])
+        if l[1] == "key" then   -- (a click on "Key": the key ring shown or not – faint while it's hidden)
+            local kb = CreateFrame("Button", nil, f.legend)
+            kb:SetPoint("TOPLEFT", sq, "TOPLEFT", -3, 3)
+            kb:SetPoint("BOTTOMRIGHT", t, "BOTTOMRIGHT", 3, -3)
+            local function Look()
+                local a = db().bagOneNoKeys and 0.35 or 1
+                sq:SetAlpha(a); t:SetAlpha(a)
+            end
+            kb:SetScript("OnClick", function(self)
+                db().bagOneNoKeys = not db().bagOneNoKeys or nil
+                Look()
+                ns.Safe("bags", B.Refresh)
+                if GameTooltip:IsOwned(self) then self:GetScript("OnEnter")(self) end
+            end)
+            kb:SetScript("OnEnter", function(self)
+                K.Tip(self, "Key ring", db().bagOneNoKeys and "Hidden. Click to show it." or "Shown. Click to hide it.")
+            end)
+            kb:SetScript("OnLeave", GameTooltip_Hide)
+            Look()
+        end
         x = x + 10 + 5 + (t:GetStringWidth() or 40) + 14
     end
     f.wait = f:CreateFontString(nil, "OVERLAY")   -- (in a fight, where the colours are)
@@ -524,12 +544,12 @@ local function Parts()
         if #junk > 0 then parts[#parts + 1] = { name = "Junk", color = COLOR.junk, list = junk, count = tostring(#junk) } end
         local r = REAGENT and Walk(REAGENT, "Reagent bag", COLOR.reag)
         if r then r.count = r.used .. " / " .. #r.list; parts[#parts + 1] = r end
-        local k = KEYS and Walk(KEYS, "Key ring", COLOR.key, true)
+        local k = KEYS and not db().bagOneNoKeys and Walk(KEYS, "Key ring", COLOR.key, true)
         if k then k.count = tostring(k.used); parts[#parts + 1] = k end
     else
         for _, bag in ipairs(BAGS) do Walk(bag) end
         if REAGENT then Walk(REAGENT) end
-        if KEYS then Walk(KEYS, nil, nil, true) end
+        if KEYS and not db().bagOneNoKeys then Walk(KEYS, nil, nil, true) end
         for _, kd in ipairs(KINDS) do
             local l = byKind[kd[1]]
             if l and #l > 0 then
