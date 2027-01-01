@@ -569,15 +569,27 @@ local function Build()
     return f
 end
 
+-- a bag that takes only its own things: a skinning bag, a quiver, the reagent bag
+local function Special(bag)
+    if bag == 0 or bag == KEYS then return false end
+    if bag == REAGENT then return true end
+    if not (C_Container and C_Container.GetContainerNumFreeSlots) then return false end
+    local ok, _, fam = pcall(C_Container.GetContainerNumFreeSlots, bag)
+    fam = ok and tonumber(Plain(fam)) or 0
+    return fam ~= 0
+end
 -- every slot read and sorted into the parts of the view: { { name, color, count, list = { { bag, slot } … } } … }
 local function Parts()
     local view = View()
     local parts, free, used, total = {}, 0, 0, 0
     local byKind, empties = {}, {}
+    local prof, profSlots = {}, 0   -- (By kind: what lies in the bags that take only their own things · their slots)
     local function Walk(bag, name, color, keys)
         local n = Slots(bag)
         if n <= 0 then return nil end
         local part = name and { name = name, color = color, list = {}, used = 0 } or nil
+        local special = not part and not keys and Special(bag)
+        if special then profSlots = profSlots + n end
         for slot = 1, n do
             local b = ButtonOf(bag, slot)
             if b then
@@ -586,6 +598,8 @@ local function Parts()
                 if part then
                     if kind or not keys then part.list[#part.list + 1] = b end   -- (the key ring: its keys, not its empty slots)
                     if kind then part.used = part.used + 1 end
+                elseif kind and special then
+                    prof[#prof + 1] = b
                 elseif kind then
                     byKind[kind] = byKind[kind] or {}
                     byKind[kind][#byKind[kind] + 1] = b
@@ -627,20 +641,15 @@ local function Parts()
         if REAGENT then Walk(REAGENT) end
         if KEYS then Walk(KEYS, nil, nil, true) end
         -- (the empty slots: somewhere to drop a thing. One of the bags that take anything, last under "Other", with
-        --  how many of those there are on it. And one of each bag that takes only its own things – a skinning bag, a
-        --  quiver, the reagent bag – with how many that bag has: under a line of their own, "Profession", in its
-        --  colour, and the tooltip says which bag it is)
-        local shown, extra, onlyAll = {}, 0, 0
+        --  how many of those there are on it. A bag that takes only its own things – a skinning bag, a quiver, the
+        --  reagent bag – is under a line of its own, "Profession": what lies in it, then one empty slot of it with
+        --  how many it has, in the line's colour; the tooltip says which bag it is)
+        local shown, extra = {}, 0
         local any, anyN = nil, 0
         local only, onlyN = {}, {}   -- (by bag: its first empty slot · how many it has)
         for _, b in ipairs(empties) do
             local bag = b:GetParent():GetID()
-            local fam = 0
-            if bag ~= 0 and C_Container and C_Container.GetContainerNumFreeSlots then
-                local ok, _, v = pcall(C_Container.GetContainerNumFreeSlots, bag)
-                fam = ok and tonumber(Plain(v)) or 0
-            end
-            if fam == 0 and bag ~= REAGENT then
+            if not Special(bag) then
                 any = any or b
                 anyN = anyN + 1
             else
@@ -656,7 +665,6 @@ local function Parts()
                 name = ok and Plain(v) or nil
             end
             b.wxOnly = type(name) == "string" and name ~= "" and name or "A special bag"
-            onlyAll = onlyAll + onlyN[bag]
             Edge(b, ONLY)
             if b.Count then
                 b.Count:SetText(tostring(onlyN[bag]))
@@ -679,8 +687,10 @@ local function Parts()
                 parts[#parts + 1] = { name = kd[2], color = COLOR[kd[1]] or ns.C.text, list = l, count = tostring(n), keys = kd[1] == "key" }
             end
         end
-        if #shown > 0 then
-            local part = { name = "Profession", color = ONLY, list = shown, count = onlyAll .. " free" }
+        if #prof > 0 or #shown > 0 then
+            local count = #prof .. " / " .. profSlots
+            for _, b in ipairs(shown) do prof[#prof + 1] = b end
+            local part = { name = "Profession", color = ONLY, list = prof, count = count }
             local tail = parts[#parts]
             if tail and tail.keys then table.insert(parts, #parts, part) else parts[#parts + 1] = part end   -- (the keys stay last)
         end
