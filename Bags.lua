@@ -878,18 +878,33 @@ function B.Place()
     local cols = Cols()
     local wide = PAD * 2 + cols * SIZE + (cols - 1) * GAP
     win:SetWidth(wide)
+    -- Each part is a block: its line, and its slots under it. One that fills no more than a row stands beside the
+    -- one before it when there's room left in that row, so short parts don't each take a row of their own. One of
+    -- more rows starts at the left and has the rows to itself.
+    local avail = wide - PAD * 2
+    local x, band, last = 0, 0, nil   -- (where the next block starts in this row · how tall the row's blocks are · its last line)
+    local function Close()
+        if last then last:SetWidth(avail - last.wxX) end   -- (the row's last line: out to the edge)
+        y = y - band
+        x, band, last = 0, 0, nil
+    end
     for i, p in ipairs(parts) do
         local h = Head(i)
-        h:SetWidth(wide - PAD * 2)
+        local folded = p.keys and db().bagOneNoKeys and true or false
+        local n = folded and 0 or #p.list
+        local rows = math.ceil(n / cols)
+        local w = math.max(3, math.min(n, cols))   -- (never narrower than 3 slots: its name and count need that)
+        local bw = w * SIZE + (w - 1) * GAP
+        if x > 0 and (rows > 1 or x + bw > avail) then Close() end
+        h.wxX = x
+        h:SetWidth(bw)
         h:ClearAllPoints()
-        h:SetPoint("TOPLEFT", win, "TOPLEFT", PAD, y)
+        h:SetPoint("TOPLEFT", win, "TOPLEFT", PAD + x, y)
         h.name:SetText(p.name:upper())
         h.name:SetTextColor(p.color[1], p.color[2], p.color[3])
         h.count:SetText(p.count or "")
         h:Show()
-        y = y - 20
         -- (the keys' line: a small button that folds them away, "+" to have them back – db.bagOneNoKeys)
-        local folded = p.keys and db().bagOneNoKeys and true or false
         if p.keys and not h.fold then
             h.fold = K.Button(h, "-", 18, 14, function()
                 if InCombatLockdown() then ns.Print("The keys can't be folded in a fight.") return end
@@ -905,20 +920,23 @@ function B.Place()
             if p.keys then K.SetText(h.fold, folded and "+" or "-") end
             h.line:SetPoint("LEFT", (p.keys and h.fold) or h.name, "RIGHT", 8, 0)
         end
-        for n, b in ipairs(p.list) do
+        for k, b in ipairs(p.list) do
             if folded then
                 b.wxPut = nil
             else
-                local col, row = (n - 1) % cols, math.floor((n - 1) / cols)
+                local col, row = (k - 1) % cols, math.floor((k - 1) / cols)
                 b:ClearAllPoints()
-                b:SetPoint("TOPLEFT", win, "TOPLEFT", PAD + col * (SIZE + GAP), y - row * (SIZE + GAP))
+                b:SetPoint("TOPLEFT", win, "TOPLEFT", PAD + x + col * (SIZE + GAP), y - 20 - row * (SIZE + GAP))
                 b:Show()
                 b.wxPut = true
             end
         end
-        if not folded then y = y - math.ceil(#p.list / cols) * (SIZE + GAP) end
-        y = y - 8
+        band = math.max(band, 20 + rows * (SIZE + GAP) + 8)
+        last = h
+        x = x + bw + 14
+        if rows > 1 then Close() end
     end
+    Close()
     for i = #parts + 1, #win.heads do win.heads[i]:Hide() end
     -- (a slot that's gone – a smaller bag put on – or not in this view: away)
     for bag, row in pairs(B.btn) do
