@@ -413,7 +413,7 @@ local function Build()
     Line("TOP", -68)
     f.heads = {}
     -- at the foot: the colours
-    Line("BOTTOM", 34)
+    f.foot = Line("BOTTOM", 34)
     f.legend = CreateFrame("Frame", nil, f)
     f.legend:SetSize(WIDTH - PAD * 2, 14)
     f.legend:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", PAD, 12)
@@ -956,6 +956,9 @@ function B.Place()
         if rows > 1 or p.keys then Close() end
     end
     Close()
+    -- (the keys folded away: their line is the last thing, so the foot's own line would be a second one right under it)
+    local tail = parts[#parts]
+    win.foot:SetShown(not (tail and tail.keys and db().bagOneNoKeys))
     for i = #parts + 1, #win.heads do win.heads[i]:Hide() end
     -- (a slot that's gone – a smaller bag put on – or not in this view: away)
     for bag, row in pairs(B.btn) do
