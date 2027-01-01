@@ -16,7 +16,7 @@ local db = function() return ns.db end
 
 -- what goes where. Caches the addon fills by itself, and the logs, are never exported.
 local NEVER = { roles = true, log = true, previousLog = true, recipes = true, xpFoods = true, methodFailed = true,
-    mobs = true, exitAt = true, exitWhy = true, chatlogOn = true,
+    mobs = true, exitAt = true, exitWhy = true, chatlogOn = true, bagChars = true,   -- (bagChars: what each character holds – this PC's own count)
     darkRecord = true, darkPlate = true, darkMap = true, darkFrame = true, winDump = true }   -- (/wx dark record and the like: the developer's dumps)
 local ENEMIES = { enemies = true, kosGuilds = true, wanted = true }
 local SECRET = { discordWebhook = true, ntfyUrl = true, discordMention = true, bridgeKey = true }

@@ -6,6 +6,9 @@
 -- in a fight, so the window is laid out before one and after it – in a fight it shows what it held when it began.
 -- Off (as it comes): the game's own bags. On: those hang on a frame never shown, and B, the bag buttons, a vendor
 -- and the mail open this one. Dragged by its ground, out of a fight; it opens there from then on.
+-- A search box dims what doesn't match; Sort is the game's own sort (the button is there only if the game has one).
+-- What each character has – bags, and bank as it was when last open – is kept by item and count (db.bagChars), and
+-- an item's tooltip says who else has it and how many. Only characters logged in with One bag on are known.
 
 local _, ns = ...
 local K = ns.Kit
@@ -143,7 +146,11 @@ local function Dress(b)
     ns.Font(lvl, "bold", 11)
     lvl.wxFont = true
     lvl:SetPoint("TOPLEFT", b, "TOPLEFT", 3, -3)
-    b.wxEdges, b.wxLvl = e, lvl
+    local dim = b:CreateTexture(nil, "OVERLAY", nil, 7)
+    dim:SetAllPoints()
+    dim:SetColorTexture(0.05, 0.05, 0.07, 0.78)
+    dim:Hide()
+    b.wxEdges, b.wxLvl, b.wxDim = e, lvl, dim
 end
 local function Edge(b, c)
     for i = 1, 4 do
@@ -204,6 +211,7 @@ local function Paint(b, bag, slot)
             pcall(b.Cooldown.Hide, b.Cooldown)
         end
     end
+    b.wxName = info and type(link) == "string" and (link:match("%[(.-)%]") or ""):lower() or nil
     if not info then
         Edge(b, nil)
         b.wxLvl:SetText("")
@@ -283,6 +291,32 @@ local function Build()
     ns.Font(f.money, "regular", 12)
     f.money.wxFont = true
     f.money:SetPoint("TOPRIGHT", f, "TOPRIGHT", -42, -15)
+    -- the second row: a search box (what doesn't match is dimmed) and the game's own sort
+    f.search = CreateFrame("EditBox", nil, f, "InputBoxTemplate")
+    f.search:SetSize(190, 20)
+    f.search:SetPoint("TOPLEFT", f, "TOPLEFT", PAD + 6, -40)
+    f.search:SetAutoFocus(false)
+    f.search.hint = f.search:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    f.search.hint:SetPoint("LEFT", f.search, "LEFT", 2, 0)
+    f.search.hint:SetText("Search your bags...")
+    f.search:SetScript("OnTextChanged", function(self)
+        self.hint:SetShown(self:GetText() == "" and not self:HasFocus())
+        ns.Safe("bags", B.Filter)
+    end)
+    f.search:SetScript("OnEditFocusGained", function(self) self.hint:Hide() end)
+    f.search:SetScript("OnEditFocusLost", function(self) self.hint:SetShown(self:GetText() == "") end)
+    f.search:SetScript("OnEscapePressed", function(self) self:SetText(""); self:ClearFocus() end)
+    f.search:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
+    local sort = (C_Container and C_Container.SortBags) or SortBags
+    if type(sort) == "function" then
+        f.sort = K.Button(f, "Sort", 56, 20, function()
+            if InCombatLockdown() then ns.Print("Your bags can't be sorted in a fight.") return end
+            pcall(sort)
+        end)
+        f.sort:SetPoint("LEFT", f.search, "RIGHT", 12, 0)
+        f.sort:SetScript("OnEnter", function(self) K.Tip(self, "Sort", "The game's own sort of your bags") end)
+        f.sort:SetScript("OnLeave", GameTooltip_Hide)
+    end
     f.heads = {}
     f.legend = CreateFrame("Frame", nil, f)
     f.legend:SetSize(WIDTH - PAD * 2, 14)
@@ -337,7 +371,7 @@ local function Parts()
                 local kind = Paint(b, bag, slot)
                 b.wxKind = kind
                 if part then
-                    part.list[#part.list + 1] = b
+                    if kind or not keys then part.list[#part.list + 1] = b end   -- (the key ring: its keys, not its empty slots)
                     if kind then part.used = part.used + 1 end
                 elseif kind then
                     byKind[kind] = byKind[kind] or {}
@@ -369,7 +403,7 @@ local function Parts()
         local r = REAGENT and Walk(REAGENT, "Reagent bag", COLOR.reag)
         if r then r.count = r.used .. " / " .. #r.list; parts[#parts + 1] = r end
         local k = KEYS and Walk(KEYS, "Key ring", COLOR.key, true)
-        if k then k.count = k.used .. " / " .. #k.list; parts[#parts + 1] = k end
+        if k then k.count = tostring(k.used); parts[#parts + 1] = k end
     else
         for _, bag in ipairs(BAGS) do Walk(bag) end
         if REAGENT then Walk(REAGENT) end
@@ -388,6 +422,102 @@ local function Parts()
     return parts, free
 end
 
+-- the search: what doesn't have the words in its name is dimmed (a shade of ours over it: allowed in a fight too)
+function B.Filter()
+    if not win then return end
+    local q = ns.Trim and ns.Trim(win.search:GetText() or "") or (win.search:GetText() or "")
+    q = q:lower()
+    for _, row in pairs(B.btn) do
+        for _, b in pairs(row) do
+            b.wxDim:SetShown(q ~= "" and not (b.wxName and b.wxName:find(q, 1, true)))
+        end
+    end
+end
+
+-- ---------------------------------------------------------------- who has what: kept by item and count
+local function MeKey()
+    local name = Plain(UnitName("player"))
+    if type(name) ~= "string" or name == "" then return nil end
+    return name .. "-" .. (Plain(GetRealmName and GetRealmName()) or ""), name
+end
+local function Me()
+    local key, name = MeKey()
+    if not key then return nil end
+    local d = db()
+    if type(d.bagChars) ~= "table" then d.bagChars = {} end
+    local rec = d.bagChars[key]
+    if type(rec) ~= "table" then rec = { name = name }; d.bagChars[key] = rec end
+    return rec
+end
+local function Tally(bags)
+    local t, slots = {}, 0
+    for _, bag in ipairs(bags) do
+        local n = Slots(bag)
+        slots = slots + n
+        for slot = 1, n do
+            local info = Info(bag, slot)
+            local id = info and tonumber(Plain(info.itemID)) or nil
+            if id then t[id] = (t[id] or 0) + (tonumber(Plain(info.stackCount)) or 1) end
+        end
+    end
+    return t, slots
+end
+local BANK = {}
+for _, n in ipairs({ "Bank", "CharacterBankTab_1", "CharacterBankTab_2", "CharacterBankTab_3", "CharacterBankTab_4", "CharacterBankTab_5",
+    "CharacterBankTab_6", "CharacterBankTab_7", "CharacterBankTab_8", "CharacterBankTab_9" }) do
+    if BI[n] ~= nil then BANK[#BANK + 1] = BI[n] end
+end
+function B.Keep()
+    if not On() or InCombatLockdown() then return end   -- (a fight hides what's in your bags)
+    local rec = Me()
+    if not rec then return end
+    local own = { 0, 1, 2, 3, 4 }
+    if REAGENT then own[#own + 1] = REAGENT end
+    if KEYS then own[#own + 1] = KEYS end
+    local t, slots = Tally(own)
+    if slots > 0 then rec.bags, rec.t = t, time() end
+    if B.bankOpen then
+        local bt, bslots = Tally(BANK)
+        if bslots > 0 then rec.bank = bt end   -- (nothing to read: what was kept stays)
+    end
+end
+function B.KeepSoon()
+    if B.keepDue then return end
+    B.keepDue = true
+    C_Timer.After(1, function() B.keepDue = nil; ns.Safe("bags", B.Keep) end)
+end
+-- an item's tooltip: who else has it, and how many – your own bank too
+local function TipLines(tip, data)
+    if not On() or (tip ~= GameTooltip and tip ~= ItemRefTooltip) or type(data) ~= "table" then return end
+    local id = tonumber(Plain(data.id))
+    local all = db().bagChars
+    if not id or type(all) ~= "table" then return end
+    local mine = MeKey()
+    local lines = {}
+    for key, rec in pairs(all) do
+        if type(rec) == "table" then
+            local inBags = key ~= mine and type(rec.bags) == "table" and tonumber(rec.bags[id]) or 0
+            local inBank = type(rec.bank) == "table" and tonumber(rec.bank[id]) or 0
+            if inBags > 0 or inBank > 0 then
+                local who = key == mine and "Your bank" or tostring(rec.name or key)
+                local what
+                if key == mine then what = tostring(inBank)
+                elseif inBags > 0 and inBank > 0 then what = inBags .. " in bags, " .. inBank .. " in bank"
+                elseif inBags > 0 then what = inBags .. " in bags"
+                else what = inBank .. " in bank" end
+                lines[#lines + 1] = { who, what }
+            end
+        end
+    end
+    if #lines == 0 then return end
+    table.sort(lines, function(a, b) return a[1] < b[1] end)
+    for _, l in ipairs(lines) do tip:AddDoubleLine(l[1], l[2], 0.6, 0.8, 1, 1, 1, 1) end
+    tip:Show()
+end
+if TooltipDataProcessor and TooltipDataProcessor.AddTooltipPostCall and Enum and Enum.TooltipDataType then
+    pcall(TooltipDataProcessor.AddTooltipPostCall, Enum.TooltipDataType.Item, function(tip, data) ns.Safe("bags", TipLines, tip, data) end)
+end
+
 -- the whole window again: read, painted and laid out. In a fight: left as it is, done after it.
 function B.Refresh()
     if not On() then return end
@@ -401,7 +531,7 @@ function B.Refresh()
     win.wait:Hide()
     for _, row in pairs(B.btn) do for _, b in pairs(row) do b.wxAway, b.wxPut = nil, nil end end
     local parts, free = Parts()
-    local y = -44
+    local y = -72
     for i, p in ipairs(parts) do
         local h = Head(i)
         h:ClearAllPoints()
@@ -435,6 +565,7 @@ function B.Refresh()
     K.SetText(win.view, View() == "bag" and "By kind" or "By bag")
     local money = GetMoney and tonumber(Plain(GetMoney())) or 0
     win.money:SetText(free .. " free  ·  |cfff0c846" .. ns.GoldText(money) .. "|r")
+    B.Filter()
     -- the marks of the rest of WatchX on a bag's button (gear sets, scrolls not read): on these too
     for _, m in ipairs(ns.bagMarkers or {}) do
         local on = m.On()
@@ -513,7 +644,8 @@ end
 
 local ev = CreateFrame("Frame")
 for _, e in ipairs({ "PLAYER_LOGIN", "PLAYER_ENTERING_WORLD", "BAG_UPDATE_DELAYED", "ITEM_LOCK_CHANGED", "BAG_UPDATE_COOLDOWN",
-    "PLAYER_MONEY", "PLAYER_REGEN_ENABLED", "PLAYER_REGEN_DISABLED", "QUEST_ACCEPTED", "QUEST_REMOVED" }) do
+    "PLAYER_MONEY", "PLAYER_REGEN_ENABLED", "PLAYER_REGEN_DISABLED", "QUEST_ACCEPTED", "QUEST_REMOVED",
+    "BANKFRAME_OPENED", "BANKFRAME_CLOSED", "PLAYERBANKSLOTS_CHANGED" }) do
     pcall(ev.RegisterEvent, ev, e)
 end
 ev:SetScript("OnEvent", function(_, e)
@@ -523,6 +655,10 @@ ev:SetScript("OnEvent", function(_, e)
         return
     end
     if not On() then return end
+    if e == "BANKFRAME_OPENED" then B.bankOpen = true; B.KeepSoon() return end
+    if e == "BANKFRAME_CLOSED" then B.bankOpen = nil return end
+    if e == "PLAYERBANKSLOTS_CHANGED" then B.KeepSoon() return end
+    if e == "BAG_UPDATE_DELAYED" or e == "PLAYER_ENTERING_WORLD" then B.KeepSoon() end
     if e == "PLAYER_REGEN_ENABLED" then
         if B.hideLater then ns.Safe("bags", B.HideGame, true) end
         if B.later or (win and win:IsShown()) then ns.Safe("bags", B.Refresh) end
