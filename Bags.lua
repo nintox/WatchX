@@ -620,14 +620,9 @@ local function Parts()
         for _, bag in ipairs(BAGS) do Walk(bag) end
         if REAGENT then Walk(REAGENT) end
         if KEYS then Walk(KEYS, nil, nil, true) end
-        for _, kd in ipairs(KINDS) do
-            local l = byKind[kd[1]]
-            if l and #l > 0 then
-                parts[#parts + 1] = { name = kd[2], color = COLOR[kd[1]] or ns.C.text, list = l, count = tostring(#l), keys = kd[1] == "key" }
-            end
-        end
-        -- (the empty slots: one of them shown, with how many there are on it – somewhere to drop a thing. One of a
-        --  bag that takes anything when there is one, not a quiver's or the reagent bag's)
+        -- (the empty slots: one of them shown when there is one, last under "Other", with how many there are on it –
+        --  somewhere to drop a thing. One of a bag that takes anything when there is one, not a quiver's or the
+        --  reagent bag's)
         local one
         for _, b in ipairs(empties) do
             local bag = b:GetParent():GetID()
@@ -644,9 +639,15 @@ local function Parts()
                 one.Count:SetText(tostring(#empties))
                 one.Count:Show()
             end
-            local part = { name = "Free", color = ns.C.text, list = { one }, count = tostring(#empties) }
-            local tail = parts[#parts]
-            if tail and tail.keys then table.insert(parts, #parts, part) else parts[#parts + 1] = part end   -- (the keys stay last)
+            byKind.other = byKind.other or {}
+            byKind.other[#byKind.other + 1] = one
+        end
+        for _, kd in ipairs(KINDS) do
+            local l = byKind[kd[1]]
+            if l and #l > 0 then
+                local n = #l - ((one and kd[1] == "other") and 1 or 0)   -- (the things in it: the empty slot isn't one)
+                parts[#parts + 1] = { name = kd[2], color = COLOR[kd[1]] or ns.C.text, list = l, count = tostring(n), keys = kd[1] == "key" }
+            end
         end
     end
     free = total - used
