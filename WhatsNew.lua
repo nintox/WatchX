@@ -9,6 +9,16 @@ local CloseX, FlatButton, IC_PATH, TH, Window = K.CloseX, K.Button, K.IC_PATH, K
 local db = function() return ns.db end
 
 local NEWS = {   -- newest first
+    { v = "2.52.44", items = {
+        { "One bag: say what a thing is", "Alt + right-click a thing in the bag (Cmd on a Mac) to show it under Gear and prof, Consumables, Reagents, Quest, Junk or Other. Your choice is kept. "
+            .. "Gear and prof now holds what's in one of your equipment sets and what you put there yourself, like a mining pick. Other weapons and armour are under Other, still with their item level.",
+          "Interface\\Icons\\INV_Misc_Bag_08" },
+        { "One bag: BoE, BoP, and what's new", "Weapons and armour show BoE in green while they can still be sold or sent, SB in blue once they're bound to you, and BoP in grey. "
+            .. "A yellow ! marks what you got since you last shut the bag.",
+          "Interface\\Icons\\INV_Misc_Note_01" },
+        { "Fixes", "On the world map, the unexplored parts from The whole map no longer cover what other addons put on the map, and a flight master's pin no longer takes the click from another addon's pin on the same town.",
+          "Interface\\Icons\\INV_Misc_Map_01" },
+    } },
     { v = "2.52.43", items = {
         { "One bag", "All your bags in one WatchX window, with the reagent bag and the key ring under their own line. Each slot has a frame in the colour of its kind, and gear shows its item level. "
             .. "By kind or By bag, a search, the game's sort, - and + for its size, and drag the corner for its width. Tick One bag in Settings to use it. It stays off while another bag addon is loaded.",
