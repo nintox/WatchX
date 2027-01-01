@@ -169,6 +169,7 @@ end
 B.idx, B.btn = {}, {}
 local EMPTY = { 0.17, 0.17, 0.2 }   -- an empty slot's frame · one of no kind
 local PLAIN = { 0.27, 0.27, 0.32 }
+local ONLY = { 0.72, 0.45, 0.95 }   -- an empty slot of a bag that takes only its own things
 -- a slot in the look: a rounded frame in the kind's colour, a dark ground 2 px in, the icon over that – and the item
 -- level and the search's shade on top. (On one of the game's buttons its own empty-slot art is taken away.)
 local function Dress(b)
@@ -240,6 +241,10 @@ local function ButtonOf(bag, slot)
         if button ~= "RightButton" then return end
         if (IsAltKeyDown and IsAltKeyDown()) or (IsMetaKeyDown and IsMetaKeyDown()) then ns.Safe("bags", B.KindMenu, self) end
     end)
+    -- (the empty slot of a bag that takes only its own things, shown in By kind: said when you point at it)
+    b:HookScript("OnEnter", function(self)
+        if self.wxOnly then K.Tip(self, self.wxOnly, "The only free slots are in this bag, and it takes only the things it is made for.") end
+    end)
     row[slot] = b
     return b
 end
@@ -275,6 +280,7 @@ local function Paint(b, bag, slot)
     end
     b.wxName = info and type(link) == "string" and (link:match("%[(.-)%]") or ""):lower() or nil
     b.wxId = id
+    b.wxOnly = nil
     if b.wxNew then b.wxNew:SetShown(id ~= nil and B.fresh ~= nil and B.fresh[id] == true) end
     if not info then
         Edge(b, nil)
@@ -633,7 +639,18 @@ local function Parts()
             end
             if fam == 0 and bag ~= REAGENT then one = b break end
         end
-        one = one or empties[1]
+        -- (none in such a bag: one of a bag that takes only its own things – a skinning bag, a quiver. It stands
+        --  out: a frame of its own colour, and its tooltip says what it is)
+        if not one and empties[1] then
+            one = empties[1]
+            local name
+            if C_Container and C_Container.GetBagName then
+                local ok, v = pcall(C_Container.GetBagName, one:GetParent():GetID())
+                name = ok and Plain(v) or nil
+            end
+            one.wxOnly = type(name) == "string" and name ~= "" and name or "A special bag"
+            Edge(one, ONLY)
+        end
         if one then
             if one.Count then
                 one.Count:SetText(tostring(#empties))
