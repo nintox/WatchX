@@ -322,12 +322,17 @@ local function Build()
         f.sort:SetPoint("LEFT", f.view, "RIGHT", 6, 0)
         Tips(f.sort, "Sort", "The game's own sort of your bags")
     end
+    local function SizeTip(b, title)   -- (its size now, in the tip – again after a click, while the mouse is on it)
+        b:SetScript("OnEnter", function(self) K.Tip(self, title, "The size now: " .. K.Pct(K.ClampScale(db().bagOneScale))) end)
+        b:SetScript("OnLeave", GameTooltip_Hide)
+        b:HookScript("OnClick", function(self) if GameTooltip:IsOwned(self) then self:GetScript("OnEnter")(self) end end)
+    end
     f.big = K.Button(f, "+", 22, 20, function() B.Scale(0.05) end)
     f.big:SetPoint("TOPRIGHT", f, "TOPRIGHT", -40, -12)
-    Tips(f.big, "Bigger", "The bag window a step bigger")
+    SizeTip(f.big, "Bigger")
     f.small = K.Button(f, "-", 22, 20, function() B.Scale(-0.05) end)
     f.small:SetPoint("RIGHT", f.big, "LEFT", -4, 0)
-    Tips(f.small, "Smaller", "The bag window a step smaller")
+    SizeTip(f.small, "Smaller")
     -- under them: the search (what doesn't match is dimmed), and what's free and your money at the right
     f.search = CreateFrame("EditBox", nil, f, "InputBoxTemplate")
     f.search:SetSize(200, 20)
@@ -901,8 +906,72 @@ function B.Set(v)
     end
 end
 
+-- ---------------------------------------------------------------- the mailbox: "Send to <your other character>"
+-- A button under the mail window: a click opens the Send tab with that character as the one it goes to – what goes
+-- in the letter is yours to put there. Right-click: the next of your characters on this realm, kept as the one it
+-- is from then on (db.bagMailTo). Only the characters kept here are known (logged in with One bag on).
+local mailBtn
+function B.Alts()
+    local all = type(db().bagChars) == "table" and db().bagChars or {}
+    local mine = MeKey()
+    local realm = mine and (mine:match("%-(.*)$") or "") or ""
+    local list = {}
+    for key, rec in pairs(all) do
+        if type(rec) == "table" and key ~= mine and (key:match("%-(.*)$") or "") == realm and type(rec.name) == "string" then
+            list[#list + 1] = { key = key, name = rec.name }
+        end
+    end
+    table.sort(list, function(a, b) return a.name < b.name end)
+    return list
+end
+function B.MailTo()
+    local list = B.Alts()
+    for i, a in ipairs(list) do if a.key == db().bagMailTo then return a, i, list end end
+    return list[1], 1, list
+end
+local function MailLabel()
+    if not mailBtn then return end
+    local to = B.MailTo()
+    K.SetText(mailBtn, to and ("Send to " .. to.name) or "Send to bank/alt")
+end
+function B.MailClick(self, button)
+    local to, i, list = B.MailTo()
+    if not to then
+        ns.Print("No other character of yours is known on this realm yet. Log in on it once with One bag on.")
+        return
+    end
+    if button == "RightButton" then
+        local nxt = list[i % #list + 1]
+        db().bagMailTo = nxt.key
+        MailLabel()
+        if #list == 1 then ns.Print(nxt.name .. " is the only other character known on this realm.")
+        else ns.Print("Send to " .. nxt.name .. " from now on.") end
+        if GameTooltip:IsOwned(self) then self:GetScript("OnEnter")(self) end
+        return
+    end
+    if type(MailFrameTab_OnClick) == "function" then pcall(MailFrameTab_OnClick, nil, 2)
+    elseif MailFrameTab2 and MailFrameTab2.Click then pcall(MailFrameTab2.Click, MailFrameTab2) end
+    if SendMailNameEditBox and SendMailNameEditBox.SetText then SendMailNameEditBox:SetText(to.name) end
+end
+function B.MailShow()
+    if not (On() and MailFrame) then if mailBtn then mailBtn:Hide() end return end
+    if not mailBtn then
+        mailBtn = K.Button(MailFrame, "Send to bank/alt", 170, 22, B.MailClick)
+        mailBtn:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+        mailBtn:SetPoint("TOPLEFT", MailFrame, "BOTTOMLEFT", 8, -4)
+        mailBtn:SetScript("OnEnter", function(self)
+            local to = B.MailTo()
+            K.Tip(self, "Send to your other character", to and ("Click: the Send tab, with " .. to.name .. " as the one it goes to.") or "None known on this realm yet.",
+                "Right-click: the next of your characters, kept as the one it is from then on.")
+        end)
+        mailBtn:SetScript("OnLeave", GameTooltip_Hide)
+    end
+    MailLabel()
+    mailBtn:Show()
+end
+
 local ev = CreateFrame("Frame")
-for _, e in ipairs({ "PLAYER_LOGIN", "PLAYER_ENTERING_WORLD", "BAG_UPDATE_DELAYED", "ITEM_LOCK_CHANGED", "BAG_UPDATE_COOLDOWN",
+for _, e in ipairs({ "PLAYER_LOGIN", "MAIL_SHOW", "PLAYER_ENTERING_WORLD", "BAG_UPDATE_DELAYED", "ITEM_LOCK_CHANGED", "BAG_UPDATE_COOLDOWN",
     "PLAYER_MONEY", "PLAYER_REGEN_ENABLED", "PLAYER_REGEN_DISABLED", "QUEST_ACCEPTED", "QUEST_REMOVED",
     "BANKFRAME_OPENED", "BANKFRAME_CLOSED", "PLAYERBANKSLOTS_CHANGED", "GET_ITEM_INFO_RECEIVED" }) do
     pcall(ev.RegisterEvent, ev, e)
@@ -913,6 +982,7 @@ ev:SetScript("OnEvent", function(_, e)
         if On() then ns.Safe("bags", B.HideGame, true) end
         return
     end
+    if e == "MAIL_SHOW" then ns.Safe("bags", B.MailShow) return end
     if not On() then return end
     if e == "GET_ITEM_INFO_RECEIVED" then   -- (an icon or a level the game didn't have yet: the other window once more, a moment after)
         if other and other:IsShown() and not B.infoDue then
