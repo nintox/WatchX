@@ -453,7 +453,7 @@ local function Build()
             n = math.max(MINCOLS, math.min(MAXCOLS, n))
             if n ~= Cols() then
                 db().bagOneCols = n
-                ns.Safe("bags", B.Refresh)
+                ns.Safe("bags", B.Place)
             end
         end)
     end)
@@ -855,6 +855,25 @@ function B.Refresh()
     win.legend:Show()
     for _, row in pairs(B.btn) do for _, b in pairs(row) do b.wxAway, b.wxPut = nil, nil end end
     local parts, free = Parts()
+    B.parts = parts
+    B.Place()
+    K.SetText(win.view, View() == "bag" and "By kind" or "By bag")
+    local money = GetMoney and tonumber(Plain(GetMoney())) or 0
+    win.money:SetText(free .. " free  ·  " .. Coins(money))
+    B.Filter()
+    -- the marks of the rest of WatchX on a bag's button (gear sets, scrolls not read): on these too
+    for _, m in ipairs(ns.bagMarkers or {}) do
+        local on = m.On()
+        for _, row in pairs(B.btn) do
+            for _, b in pairs(row) do if b.wxPut then ns.Safe("bags", m.Each, b, on) end end
+        end
+    end
+end
+-- where each thing goes, from what was last read (B.parts): nothing read or painted again – all that's needed while
+-- the corner is dragged. Never in a fight.
+function B.Place()
+    local parts = B.parts
+    if not (win and parts) or InCombatLockdown() then return end
     local y = -78
     local cols = Cols()
     local wide = PAD * 2 + cols * SIZE + (cols - 1) * GAP
@@ -887,17 +906,6 @@ function B.Refresh()
         end
     end
     win:SetHeight(-y + 40)   -- (the foot: its line and the colours)
-    K.SetText(win.view, View() == "bag" and "By kind" or "By bag")
-    local money = GetMoney and tonumber(Plain(GetMoney())) or 0
-    win.money:SetText(free .. " free  ·  " .. Coins(money))
-    B.Filter()
-    -- the marks of the rest of WatchX on a bag's button (gear sets, scrolls not read): on these too
-    for _, m in ipairs(ns.bagMarkers or {}) do
-        local on = m.On()
-        for _, row in pairs(B.btn) do
-            for _, b in pairs(row) do if b.wxPut then ns.Safe("bags", m.Each, b, on) end end
-        end
-    end
 end
 -- your bags changed (many times in a row): once, in the next frame – only while it's up; else before it next shows
 function B.Soon()
