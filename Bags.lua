@@ -37,7 +37,7 @@ local CLASS = { cons = IC.Consumable or 0, weapon = IC.Weapon or 2, armor = IC.A
 local COLOR = { gear = { 0.29, 0.64, 1 }, cons = { 0.37, 0.83, 0.54 }, reag = { 0.88, 0.64, 0.24 },
     quest = { 0.95, 0.89, 0.35 }, key = { 0.77, 0.77, 0.82 }, junk = { 0.47, 0.47, 0.5 } }
 local KINDS = { { "gear", "Gear" }, { "cons", "Consumables" }, { "reag", "Reagents" }, { "quest", "Quest" },
-    { "key", "Keys" }, { "junk", "Junk" }, { "other", "Other" } }
+    { "junk", "Junk" }, { "other", "Other" }, { "key", "Keys" } }   -- (the keys last: at the foot, as the key ring is)
 local LEGEND = { { "gear", "Gear" }, { "cons", "Consumable" }, { "reag", "Reagent" }, { "quest", "Quest" },
     { "key", "Key" }, { "junk", "Junk" } }
 local OTHERS = { "Baganator", "Bagnon", "AdiBags", "ArkInventory", "BetterBags", "Sorted", "Inventorian", "LiteBag", "OneBag3" }
@@ -914,7 +914,7 @@ function B.Place()
         local rows = math.ceil(n / cols)
         local w = math.max(3, math.min(n, cols))   -- (never narrower than 3 slots: its name and count need that)
         local bw = w * SIZE + (w - 1) * GAP
-        if x > 0 and (rows > 1 or x + bw > avail) then Close() end
+        if x > 0 and (rows > 1 or p.keys or x + bw > avail) then Close() end   -- (the keys: always a line of their own)
         h.wxX = x
         h:SetWidth(bw)
         h:ClearAllPoints()
@@ -953,7 +953,7 @@ function B.Place()
         band = math.max(band, 20 + rows * (SIZE + GAP) + 8)
         last = h
         x = x + bw + 14
-        if rows > 1 then Close() end
+        if rows > 1 or p.keys then Close() end
     end
     Close()
     for i = #parts + 1, #win.heads do win.heads[i]:Hide() end
