@@ -913,7 +913,7 @@ function E.GridRefresh()
         E.grid:Hide()
     end
     if not big then E.gridAsked = nil end
-    if big then Ticker(want) end   -- (Alterac Valley: the reads only for the grid)
+    if big then Ticker(want or (E.On() and E.BigList()) and true or false) end   -- (Alterac Valley: the reads for the grid, and for the list when that's on there)
 end
 -- What's new / Show example: the grid for 30 seconds, made-up classes
 function E.GridTest()

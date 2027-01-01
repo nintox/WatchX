@@ -138,8 +138,12 @@ end
 function ns.ApplyExport(t)
     local d = db()
     local n = { settings = 0, enemies = 0 }
+    -- only what the text says it holds (what you were shown before the second click): nothing else in it is taken
+    local w = type(t.what) == "table" and t.what or {}
     for k, v in pairs(t.data) do
-        if k == "enemies" and type(v) == "table" then
+        if (ENEMIES[k] and not (w.enemies and type(v) == "table")) or (SECRET[k] and not w.secrets)
+                or (not ENEMIES[k] and not SECRET[k] and not w.settings) then   -- (not said, or not a list: left out)
+        elseif k == "enemies" and type(v) == "table" then
             d.enemies = d.enemies or {}
             for key, r in pairs(v) do
                 if type(r) == "table" then

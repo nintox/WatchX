@@ -1001,6 +1001,7 @@ end
 local function Phone(kind, subject, text)
     if not db.whisper then return end
     if not ns.PhoneKindOn(kind) then return end
+    if kind ~= "TEST" and not ns.HasTargets() then return end   -- (no phone link saved: no picture taken for nobody)
     counter = (counter + 1) % 256
     local epoch = time()
     if db.instant ~= false and db.instantOK ~= false and Screenshot then
@@ -4585,9 +4586,11 @@ function ns.MigrateAvoid()
     for _, e in pairs(db.avoid) do
         if type(e) == "table" and e.name then
             local key = ns.KeyFromName(e.name)
-            local r = ns.EnemyRecord(key, not db.enemies[key] and e.name or nil)
-            r.avoid = true
-            r.note = r.note or e.note
+            if key then   -- (a blank name gives none: left out, not an error at every login)
+                local r = ns.EnemyRecord(key, not db.enemies[key] and e.name or nil)
+                r.avoid = true
+                r.note = r.note or e.note
+            end
         end
     end
     db.avoid = nil
@@ -5873,7 +5876,10 @@ end
             if w then
                 if (w.t or 0) > t then return end                       -- we know a newer one
                 if (w.t or 0) == t then
-                    if kills > 1 then w.kills = kills; return end       -- (its kills come as R messages)
+                    if kills > 1 then                                   -- (its kills come as R messages)
+                        if not ns.WantedMine(w) and Same(by, w.by) then w.kills = kills end   -- (never yours, and only its own poster's count)
+                        return
+                    end
                     -- the same bounty: a claim or payment we missed (never on yours, never a claim in your name)
                     if not ns.WantedMine(w) then
                         local cby = Clean(f[8], 60)
@@ -7467,7 +7473,7 @@ local function OnSlash(input)
         if ns.Grounding then ns.Safe("grounding totem", ns.Grounding.Test) end
     elseif cmd == "kb" or cmd == "killingblow" then
         if ns.ShowKillingBlow then ns.Safe("killing blow", ns.ShowKillingBlow, nil) end
-    elseif cmd == "rez" or cmd == "res" or cmd == "resurrection" then
+    elseif cmd == "rez" or cmd == "resurrection" then   -- ("res" is the health & power bar's, above)
         if ns.RezTest then ns.Safe("resurrection timer", ns.RezTest) end
     elseif (cmd == "bg" or cmd == "battleground") and (rest or ""):lower() == "check" then
         if ns.BGCheck then ns.Safe("battleground check", ns.BGCheck) end

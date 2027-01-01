@@ -1194,6 +1194,9 @@ end
         C_Timer.After(0.5, function() ns.Safe("prices", Watch) end)
     end
     function T.Watching()
+        if not T.watch and Neutral() then   -- (said once here: the watch would say it twice a second)
+            ns.Print("This is a goblin auction house, with prices of its own. Scan at your faction's.") return
+        end
         T.watch = not T.watch or nil
         P.quiet = T.watch
         if T.watch and not T.ticking then T.ticking = true; Watch() end
@@ -3006,7 +3009,20 @@ end
             if type(m) == "string" then T.bid.ui = m end
             return
         elseif e == "BAG_UPDATE_DELAYED" and ns.db then ns.Safe("prices", MailCame) end
-        if not (T.win and T.win:IsShown()) then return end
+        if not (T.win and T.win:IsShown()) then
+            -- (the window shut before the answer came: the buy is over all the same, or nothing could be bought till a reload)
+            if e == "COMMODITY_PURCHASE_SUCCEEDED" or e == "COMMODITY_PURCHASE_FAILED" then T.buying = nil
+            elseif e == "AUCTION_HOUSE_PURCHASE_COMPLETED" then
+                local id, q = tonumber(Plain(a)), T.bid
+                if not q or id ~= tonumber(q.auction) then q = T.late end
+                if q and id == tonumber(q.auction) then
+                    if q == T.late then T.late = nil else T.bid = nil end
+                    ns.Safe("prices", Bought, q.id, q.n, q.total)
+                    if T.deals then fresh[q.id] = nil end
+                end
+            end
+            return
+        end
         ns.Safe("prices", function()
             local s = T.sel
             if e == "BAG_UPDATE_DELAYED" then T.Paint()

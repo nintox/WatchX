@@ -228,7 +228,9 @@ end
 -- an invite open: the ticker on; otherwise off and the bar gone
 function Q.Check()
     if Q.testEnd then Start() return end
-    if Q.On() and select(2, Q.Invite(GetTime())) then
+    -- (read with the bar off too: the pop still goes to your phone and your guild, each by its own switch; no ticker then)
+    local _, open = Q.Invite(GetTime())
+    if Q.On() and open then
         Start()
         Q.Tick()
     else

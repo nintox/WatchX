@@ -442,9 +442,13 @@ for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "PLAYER_TARGET_CHANGED", "PLAYER_R
     pcall(ev.RegisterEvent, ev, e)
 end
 -- (only your own of these are read: not every unit's, dozens a second in a battleground)
-for _, e in ipairs({ "UNIT_SPELLCAST_SENT", "UNIT_SPELLCAST_FAILED", "UNIT_SPELLCAST_FAILED_QUIET", "UNIT_SPELLCAST_INTERRUPTED" }) do
+for _, e in ipairs({ "UNIT_SPELLCAST_SENT", "UNIT_SPELLCAST_FAILED", "UNIT_SPELLCAST_FAILED_QUIET" }) do
     if not (ev.RegisterUnitEvent and pcall(ev.RegisterUnitEvent, ev, e, "player")) then pcall(ev.RegisterEvent, ev, e) end
 end
+-- (every unit's: a cast an enemy broke off never ends, so its start must be forgotten – no more of them than starts;
+--  and a nameplate gone: the next enemy on that plate didn't start the last one's cast)
+pcall(ev.RegisterEvent, ev, "UNIT_SPELLCAST_INTERRUPTED")
+pcall(ev.RegisterEvent, ev, "NAME_PLATE_UNIT_REMOVED")
 -- an enemy's cast is only read on these (your target, focus, mouseover, a nameplate): every other unit's goes no further
 local function Seen(u)
     return u == "target" or u == "focus" or u == "mouseover" or (type(u) == "string" and u:byte(1) == 110 and u:find("^nameplate%d+$") ~= nil)
@@ -480,6 +484,8 @@ ev:SetScript("OnEvent", function(_, e, a1, a2, a3, a4)
         if Plain(UnitExists("target")) == true then ns.Safe("dispels", ReadAll, "target") end
     elseif e == "PLAYER_ENTERING_WORLD" or e == "PLAYER_REGEN_ENABLED" then
         ns.Safe("dispels", ReadAll, "player")
+    elseif e == "NAME_PLATE_UNIT_REMOVED" or (e == "UNIT_SPELLCAST_INTERRUPTED" and a1 ~= "player") then
+        if type(a1) == "string" then starts[a1] = nil end
     elseif a1 == "player" then   -- failed, interrupted: nothing went
         local g = Plain(a2)
         if armed and not armed.done and g and armed.guid == g then Disarm() end

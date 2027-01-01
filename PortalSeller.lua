@@ -188,8 +188,9 @@ local function ForBook(fn)
     elseif GetNumSpellTabs and GetSpellTabInfo and GetSpellBookItemName then
         local book = BOOKTYPE_SPELL or "spell"
         for tab = 1, tonumber(Call(GetNumSpellTabs)) or 0 do
-            local _, _, off, num = Call(GetSpellTabInfo, tab)
-            off = tonumber(off) or 0
+            local ok, _, _, off, num = pcall(GetSpellTabInfo, tab)   -- (not Call: that gives three answers, and the count is the fourth)
+            off = ok and tonumber(Plain(off)) or 0
+            num = ok and Plain(num) or nil
             for i = off + 1, off + math.min(tonumber(num) or 0, 500) do
                 local kind, id = Call(GetSpellBookItemInfo, i, book)
                 if kind ~= "FUTURESPELL" then
@@ -542,7 +543,7 @@ function P.Heard(msg, sender, whisper)
     if P.Blocked(sender) then return end
     local e = Find(sender)
     local req, town = P.Parse(msg, whisper)
-    if e and whisper and not town then town = P.Town(Words(msg), true) end   -- (their answer to "where to?": "IF")
+    if e and whisper and not town and not e.town then town = P.Town(Words(msg), true) end   -- (their answer to "where to?": "IF" – only while no town is known: "wait if you can" is no new town)
     if not (req or (e and town)) then return end
     if town and not P.Sellable(town) then
         if not e then return end   -- (a town whose portal you don't know, or the one you're in: not yours to sell)
