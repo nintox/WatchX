@@ -231,10 +231,11 @@ local function Paint(b, bag, slot)
 end
 
 -- ---------------------------------------------------------------- the window
-local function Head(i)
-    local h = win.heads[i]
+local function Head(i, f)
+    f = f or win
+    local h = f.heads[i]
     if h then return h end
-    h = CreateFrame("Frame", nil, win)
+    h = CreateFrame("Frame", nil, f)
     h:SetSize(WIDTH - PAD * 2, 14)
     h.name = h:CreateFontString(nil, "OVERLAY")
     ns.Font(h.name, "semibold", 11)
@@ -250,7 +251,7 @@ local function Head(i)
     h.line:SetPoint("LEFT", h.name, "RIGHT", 8, 0)
     h.line:SetPoint("RIGHT", h.count, "LEFT", -8, 0)
     h.line:SetColorTexture(ns.C.line[1], ns.C.line[2], ns.C.line[3], 1)
-    win.heads[i] = h
+    f.heads[i] = h
     return h
 end
 
@@ -276,6 +277,7 @@ local function Build()
         self:StopMovingOrSizing()
         K.SavePoint(self, "bagOnePoint")
     end)
+    f:SetScale(K.ClampScale(db().bagOneScale))
     K.LoadPoint(f, "bagOnePoint", { "BOTTOMRIGHT", "BOTTOMRIGHT", -90, 130 })
     K.Window(f, "Bags")
     tinsert(UISpecialFrames, "WatchXBags")   -- (Esc shuts it)
@@ -287,13 +289,17 @@ local function Build()
     f.view:SetPoint("TOPLEFT", f, "TOPLEFT", 70, -10)
     f.view:SetScript("OnEnter", function(self) K.Tip(self, "How it's split", "By bag: where each thing lies. By kind: gear, consumables, reagents and the rest, whichever bag they're in.") end)
     f.view:SetScript("OnLeave", GameTooltip_Hide)
+    f.set = K.Button(f, "Settings", 70, 20, function() if ns.OpenSettings then ns.OpenSettings() end end)
+    f.set:SetPoint("LEFT", f.view, "RIGHT", 6, 0)
+    f.set:SetScript("OnEnter", function(self) K.Tip(self, "Settings", "WatchX's settings: One bag is on its first page") end)
+    f.set:SetScript("OnLeave", GameTooltip_Hide)
     f.money = f:CreateFontString(nil, "OVERLAY")
     ns.Font(f.money, "regular", 12)
     f.money.wxFont = true
     f.money:SetPoint("TOPRIGHT", f, "TOPRIGHT", -42, -15)
     -- the second row: a search box (what doesn't match is dimmed) and the game's own sort
     f.search = CreateFrame("EditBox", nil, f, "InputBoxTemplate")
-    f.search:SetSize(190, 20)
+    f.search:SetSize(150, 20)
     f.search:SetPoint("TOPLEFT", f, "TOPLEFT", PAD + 6, -40)
     f.search:SetAutoFocus(false)
     f.search.hint = f.search:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
@@ -317,6 +323,18 @@ local function Build()
         f.sort:SetScript("OnEnter", function(self) K.Tip(self, "Sort", "The game's own sort of your bags") end)
         f.sort:SetScript("OnLeave", GameTooltip_Hide)
     end
+    f.more = K.Button(f, "Bank & alts", 92, 20, function() ns.Safe("bags", B.OtherToggle) end)
+    f.more:SetPoint("LEFT", f.sort or f.search, "RIGHT", f.sort and 6 or 12, 0)
+    f.more:SetScript("OnEnter", function(self) K.Tip(self, "Bank and characters", "What's in your bank and on your other characters, in a window of its own") end)
+    f.more:SetScript("OnLeave", GameTooltip_Hide)
+    f.big = K.Button(f, "+", 22, 20, function() B.Scale(0.05) end)
+    f.big:SetPoint("TOPRIGHT", f, "TOPRIGHT", -PAD, -40)
+    f.big:SetScript("OnEnter", function(self) K.Tip(self, "Bigger", "The bag window a step bigger") end)
+    f.big:SetScript("OnLeave", GameTooltip_Hide)
+    f.small = K.Button(f, "-", 22, 20, function() B.Scale(-0.05) end)
+    f.small:SetPoint("RIGHT", f.big, "LEFT", -4, 0)
+    f.small:SetScript("OnEnter", function(self) K.Tip(self, "Smaller", "The bag window a step smaller") end)
+    f.small:SetScript("OnLeave", GameTooltip_Hide)
     f.heads = {}
     f.legend = CreateFrame("Frame", nil, f)
     f.legend:SetSize(WIDTH - PAD * 2, 14)
@@ -391,15 +409,20 @@ local function Parts()
     end
     if view == "bag" then
         local main = { name = "Backpack and bags", color = ns.C.text, list = {}, used = 0 }
+        local junk = {}
         for _, bag in ipairs(BAGS) do
             local p = Walk(bag, "x")
             if p then
-                for _, b in ipairs(p.list) do main.list[#main.list + 1] = b end
+                for _, b in ipairs(p.list) do
+                    if b.wxKind == "junk" then junk[#junk + 1] = b else main.list[#main.list + 1] = b end
+                end
                 main.used = main.used + p.used
             end
         end
-        main.count = main.used .. " / " .. #main.list
+        main.count = main.used .. " / " .. (#main.list + #junk)
         parts[1] = main
+        -- (junk: out of the rest, under its own line – as in By kind)
+        if #junk > 0 then parts[#parts + 1] = { name = "Junk", color = COLOR.junk, list = junk, count = tostring(#junk) } end
         local r = REAGENT and Walk(REAGENT, "Reagent bag", COLOR.reag)
         if r then r.count = r.used .. " / " .. #r.list; parts[#parts + 1] = r end
         local k = KEYS and Walk(KEYS, "Key ring", COLOR.key, true)
@@ -480,6 +503,7 @@ function B.Keep()
         local bt, bslots = Tally(BANK)
         if bslots > 0 then rec.bank = bt end   -- (nothing to read: what was kept stays)
     end
+    if B.OtherRefresh then ns.Safe("bags", B.OtherRefresh) end
 end
 function B.KeepSoon()
     if B.keepDue then return end
@@ -516,6 +540,182 @@ local function TipLines(tip, data)
 end
 if TooltipDataProcessor and TooltipDataProcessor.AddTooltipPostCall and Enum and Enum.TooltipDataType then
     pcall(TooltipDataProcessor.AddTooltipPostCall, Enum.TooltipDataType.Item, function(tip, data) ns.Safe("bags", TipLines, tip, data) end)
+end
+
+-- ---------------------------------------------------------------- the bank and your other characters: a window of its own
+-- What was kept (B.Keep): each item once with how many, sorted by kind. To look at, not to take from – the things
+-- aren't here. Its tiles are WatchX's own, so it opens, moves and changes in a fight too.
+local other
+local ORDER = { gear = 1, cons = 2, reag = 3, quest = 4, key = 5, other = 6, junk = 7 }
+local function ItemsOf(t)
+    local out = {}
+    if type(t) ~= "table" then return out end
+    local Q = (C_Item and C_Item.GetItemQualityByID) or GetItemQualityByID
+    for id, n in pairs(t) do
+        id = tonumber(id)
+        if id then
+            local quality
+            if type(Q) == "function" then
+                local ok, v = pcall(Q, id)
+                quality = ok and tonumber(Plain(v)) or nil
+            end
+            out[#out + 1] = { id = id, n = tonumber(n) or 1, quality = quality, kind = KindOf(nil, id, quality, nil) }
+        end
+    end
+    table.sort(out, function(a, b)
+        if ORDER[a.kind] ~= ORDER[b.kind] then return ORDER[a.kind] < ORDER[b.kind] end
+        return a.id < b.id
+    end)
+    return out
+end
+local function Tile(i)
+    local t = other.tiles[i]
+    if t then return t end
+    t = CreateFrame("Button", nil, other)
+    t:SetSize(SIZE, SIZE)
+    t.icon = t:CreateTexture(nil, "ARTWORK")
+    t.icon:SetPoint("TOPLEFT", 2, -2)
+    t.icon:SetPoint("BOTTOMRIGHT", -2, 2)
+    t.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
+    Dress(t)
+    t.count = t:CreateFontString(nil, "OVERLAY", "NumberFontNormal")
+    t.count:SetPoint("BOTTOMRIGHT", t, "BOTTOMRIGHT", -3, 3)
+    t:SetScript("OnEnter", function(self)
+        if not self.id then return end
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        pcall(GameTooltip.SetHyperlink, GameTooltip, "item:" .. self.id)
+        GameTooltip:Show()
+    end)
+    t:SetScript("OnLeave", GameTooltip_Hide)
+    other.tiles[i] = t
+    return t
+end
+local function BuildOther()
+    if other then return other end
+    local f = CreateFrame("Frame", "WatchXBagsOther", UIParent)
+    other = f
+    f:SetSize(WIDTH, 200)
+    f:SetFrameStrata("MEDIUM")
+    f:SetToplevel(true)
+    f:SetClampedToScreen(true)
+    f:SetMovable(true)
+    f:EnableMouse(true)
+    f:RegisterForDrag("LeftButton")
+    f:SetScript("OnDragStart", function(self) self:StartMoving() end)
+    f:SetScript("OnDragStop", function(self)
+        self:StopMovingOrSizing()
+        K.SavePoint(self, "bagOtherPoint")
+    end)
+    f:SetScale(K.ClampScale(db().bagOneScale))
+    K.LoadPoint(f, "bagOtherPoint", { "CENTER", "CENTER", -260, 40 })
+    K.Window(f, "Bank and characters")
+    tinsert(UISpecialFrames, "WatchXBagsOther")   -- (Esc shuts it)
+    K.CloseX(f)
+    f.heads, f.tiles, f.chips = {}, {}, {}
+    f.none = f:CreateFontString(nil, "OVERLAY")
+    ns.Font(f.none, "regular", 12)
+    f.none.wxFont = true
+    f.none:SetPoint("TOPLEFT", f, "TOPLEFT", PAD, -72)
+    f.none:SetWidth(WIDTH - PAD * 2)
+    f.none:SetJustifyH("LEFT")
+    f.none:SetTextColor(ns.C.muted[1], ns.C.muted[2], ns.C.muted[3])
+    f:SetScript("OnShow", function() ns.Safe("bags", B.OtherRefresh) end)
+    f:Hide()
+    return f
+end
+function B.OtherRefresh()
+    if not (other and other:IsShown()) then return end
+    local all = type(db().bagChars) == "table" and db().bagChars or {}
+    local mine = MeKey()
+    local keys = {}
+    for key, rec in pairs(all) do if type(rec) == "table" then keys[#keys + 1] = key end end
+    table.sort(keys, function(a, b)
+        if (a == mine) ~= (b == mine) then return a == mine end   -- (you first)
+        return tostring(all[a].name or a) < tostring(all[b].name or b)
+    end)
+    if not (B.who and all[B.who]) then B.who = keys[1] end
+    -- one button for each character: the one shown lit
+    local y = -40
+    for i, key in ipairs(keys) do
+        local c = other.chips[i]
+        if not c then
+            c = K.Button(other, "", 100, 20, function(self) B.who = self.key; ns.Safe("bags", B.OtherRefresh) end)
+            other.chips[i] = c
+        end
+        c.key = key
+        K.SetText(c, key == mine and "Your bank" or tostring(all[key].name or key))
+        c:ClearAllPoints()
+        c:SetPoint("TOPLEFT", other, "TOPLEFT", PAD + ((i - 1) % 4) * 104, y - math.floor((i - 1) / 4) * 24)
+        c:SetAlpha(key == B.who and 1 or 0.55)
+        c:Show()
+    end
+    for i = #keys + 1, #other.chips do other.chips[i]:Hide() end
+    y = y - math.max(1, math.ceil(#keys / 4)) * 24 - 8
+    local rec = B.who and all[B.who] or nil
+    local parts = {}
+    if rec then
+        if B.who ~= mine then
+            local l = ItemsOf(rec.bags)
+            parts[#parts + 1] = { name = "Bags", color = ns.C.text, list = l, count = tostring(#l) }
+        end
+        local l = ItemsOf(rec.bank)
+        parts[#parts + 1] = { name = "Bank", color = ns.C.text, list = l,
+            count = type(rec.bank) == "table" and tostring(#l) or "not seen yet: open the bank there once" }
+    end
+    other.none:SetShown(#keys == 0)
+    other.none:SetText("Nothing kept yet. Open your bank once, and log in on your other characters with One bag on.")
+    local used = 0
+    for i, p in ipairs(parts) do
+        local h = Head(i, other)
+        h:ClearAllPoints()
+        h:SetPoint("TOPLEFT", other, "TOPLEFT", PAD, y)
+        h.name:SetText(p.name:upper())
+        h.name:SetTextColor(p.color[1], p.color[2], p.color[3])
+        h.count:SetText(p.count or "")
+        h:Show()
+        y = y - 20
+        local icon = (C_Item and C_Item.GetItemIconByID) or GetItemIcon
+        for n, it in ipairs(p.list) do
+            used = used + 1
+            local t = Tile(used)
+            local col, row = (n - 1) % COLS, math.floor((n - 1) / COLS)
+            t:ClearAllPoints()
+            t:SetPoint("TOPLEFT", other, "TOPLEFT", PAD + col * (SIZE + GAP), y - row * (SIZE + GAP))
+            t.id = it.id
+            local ok, tex = pcall(icon, it.id)
+            t.icon:SetTexture(ok and tex or "Interface\\Icons\\INV_Misc_QuestionMark")
+            t.count:SetText(it.n > 1 and tostring(it.n) or "")
+            Edge(t, COLOR[it.kind])
+            local lvl = it.kind == "gear" and LevelOf("item:" .. it.id) or nil
+            local c = ITEM_QUALITY_COLORS and it.quality and ITEM_QUALITY_COLORS[it.quality]
+            t.wxLvl:SetText(lvl and tostring(lvl) or "")
+            t.wxLvl:SetTextColor(c and c.r or 1, c and c.g or 1, c and c.b or 1)
+            t:Show()
+        end
+        y = y - math.ceil(#p.list / COLS) * (SIZE + GAP) - 8
+    end
+    for i = #parts + 1, #other.heads do other.heads[i]:Hide() end
+    for i = used + 1, #other.tiles do other.tiles[i]:Hide() end
+    if #keys == 0 then y = y - 40 end
+    other:SetHeight(-y + PAD)
+end
+function B.OtherToggle()
+    BuildOther()
+    other:SetShown(not other:IsShown())
+end
+-- a step bigger or smaller: both windows (the bag's own not in a fight – the game's buttons hang on it)
+function B.Scale(delta)
+    if InCombatLockdown() then ns.Print("The bag window can't be resized in a fight.") return end
+    local sc = K.ClampScale((tonumber(db().bagOneScale) or 1) + delta)
+    db().bagOneScale = sc
+    if win then
+        K.SetScaleKeepTop(win, sc)
+        K.SavePoint(win, "bagOnePoint")
+    end
+    if other then
+        K.SetScaleKeepTop(other, sc)
+        K.SavePoint(other, "bagOtherPoint")
+    end
 end
 
 -- the whole window again: read, painted and laid out. In a fight: left as it is, done after it.
@@ -639,13 +839,14 @@ function B.Set(v)
         B.stale = true
     else
         B.Hide()
+        if other then other:Hide() end
     end
 end
 
 local ev = CreateFrame("Frame")
 for _, e in ipairs({ "PLAYER_LOGIN", "PLAYER_ENTERING_WORLD", "BAG_UPDATE_DELAYED", "ITEM_LOCK_CHANGED", "BAG_UPDATE_COOLDOWN",
     "PLAYER_MONEY", "PLAYER_REGEN_ENABLED", "PLAYER_REGEN_DISABLED", "QUEST_ACCEPTED", "QUEST_REMOVED",
-    "BANKFRAME_OPENED", "BANKFRAME_CLOSED", "PLAYERBANKSLOTS_CHANGED" }) do
+    "BANKFRAME_OPENED", "BANKFRAME_CLOSED", "PLAYERBANKSLOTS_CHANGED", "GET_ITEM_INFO_RECEIVED" }) do
     pcall(ev.RegisterEvent, ev, e)
 end
 ev:SetScript("OnEvent", function(_, e)
@@ -655,6 +856,13 @@ ev:SetScript("OnEvent", function(_, e)
         return
     end
     if not On() then return end
+    if e == "GET_ITEM_INFO_RECEIVED" then   -- (an icon or a level the game didn't have yet: the other window once more, a moment after)
+        if other and other:IsShown() and not B.infoDue then
+            B.infoDue = true
+            C_Timer.After(0.5, function() B.infoDue = nil; ns.Safe("bags", B.OtherRefresh) end)
+        end
+        return
+    end
     if e == "BANKFRAME_OPENED" then B.bankOpen = true; B.KeepSoon() return end
     if e == "BANKFRAME_CLOSED" then B.bankOpen = nil return end
     if e == "PLAYERBANKSLOTS_CHANGED" then B.KeepSoon() return end
