@@ -211,10 +211,11 @@ local function ButtonOf(bag, slot)
     b:SetID(slot)
     b:SetSize(SIZE, SIZE)
     Dress(b)
-    -- (Alt + right-click: its kind, yours to say. A plain right-click is the game's – it uses the thing – and can't
-    --  be taken; with Alt held the game does nothing with it)
+    -- (Alt + right-click, or Cmd + right-click on a Mac: its kind, yours to say. A plain right-click is the game's –
+    --  it uses the thing – and can't be taken; with Alt held the game does nothing with it)
     b:HookScript("OnClick", function(self, button)
-        if button == "RightButton" and IsAltKeyDown and IsAltKeyDown() then ns.Safe("bags", B.KindMenu, self) end
+        if button ~= "RightButton" then return end
+        if (IsAltKeyDown and IsAltKeyDown()) or (IsMetaKeyDown and IsMetaKeyDown()) then ns.Safe("bags", B.KindMenu, self) end
     end)
     row[slot] = b
     return b
@@ -360,7 +361,7 @@ local function Build()
     f.view:SetPoint("LEFT", f.set, "RIGHT", 4, 0)
     Mark(f.view, "layers", { 0.72, 0.55, 1.00 })
     Tips(f.view, "How it's split", "By bag: where each thing lies. By kind: gear, consumables, reagents and the rest, whichever bag they're in.",
-        "Alt + right-click a thing to say its kind yourself. What's in one of your equipment sets is gear.")
+        ((IsMacClient and IsMacClient()) and "Cmd" or "Alt") .. " + right-click a thing to say its kind yourself. What's in one of your equipment sets is gear.")
     local sort = (C_Container and C_Container.SortBags) or SortBags
     if type(sort) == "function" then
         f.sort = K.Button(f, "Sort", 62, 20, function()
