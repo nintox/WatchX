@@ -10,8 +10,8 @@ local db = function() return ns.db end
 
 local NEWS = {   -- newest first
     { v = "2.52.44", items = {
-        { "One bag: say what a thing is", "Alt + right-click a thing in the bag (Cmd on a Mac) to show it under Gear and prof, Consumables, Reagents, Quest, Junk or Other. Your choice is kept. "
-            .. "Gear and prof now holds what's in one of your equipment sets and what you put there yourself, like a mining pick. Other weapons and armour are under Other, still with their item level.",
+        { "One bag: say what a thing is", "Alt + right-click a thing in the bag (Cmd on a Mac) to show it under Gear and tools, Consumables, Reagents, Quest, Junk or Other. Your choice is kept. "
+            .. "Gear and tools now holds what's in one of your equipment sets and what you put there yourself, like a mining pick. Other weapons and armour are under Other, still with their item level.",
           "Interface\\Icons\\INV_Misc_Bag_08" },
         { "One bag: BoE, BoP, and what's new", "Weapons and armour show BoE in green while they can still be sold or sent, SB in blue once they're bound to you, and BoP in grey. "
             .. "A yellow ! marks what you got since you last shut the bag.",

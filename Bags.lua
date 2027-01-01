@@ -36,9 +36,9 @@ local CLASS = { cons = IC.Consumable or 0, weapon = IC.Weapon or 2, armor = IC.A
     trade = IC.Tradegoods or 7, quest = IC.Questitem or 12, key = IC.Key or 13 }
 local COLOR = { gear = { 0.29, 0.64, 1 }, cons = { 0.37, 0.83, 0.54 }, reag = { 0.88, 0.64, 0.24 },
     quest = { 0.95, 0.89, 0.35 }, key = { 0.77, 0.77, 0.82 }, junk = { 0.47, 0.47, 0.5 } }
-local KINDS = { { "gear", "Gear and prof" }, { "cons", "Consumables" }, { "reag", "Reagents" }, { "quest", "Quest" },
+local KINDS = { { "gear", "Gear and tools" }, { "cons", "Consumables" }, { "reag", "Reagents" }, { "quest", "Quest" },
     { "junk", "Junk" }, { "other", "Other" }, { "key", "Keys" } }   -- (the keys last: at the foot, as the key ring is)
-local LEGEND = { { "gear", "Gear and prof" }, { "cons", "Consumable" }, { "reag", "Reagent" }, { "quest", "Quest" },
+local LEGEND = { { "gear", "Gear and tools" }, { "cons", "Consumable" }, { "reag", "Reagent" }, { "quest", "Quest" },
     { "key", "Key" }, { "junk", "Junk" } }
 local OTHERS = { "Baganator", "Bagnon", "AdiBags", "ArkInventory", "BetterBags", "Sorted", "Inventorian", "LiteBag", "OneBag3" }
 
@@ -108,7 +108,7 @@ local function QuestOf(bag, slot)
     return nil
 end
 -- the kinds you can give a thing yourself (Alt + right-click on it): kept by item (db.bagKinds)
-local PICK = { { "gear", "Gear and prof" }, { "cons", "Consumables" }, { "reag", "Reagents" }, { "quest", "Quest" }, { "junk", "Junk" }, { "other", "Other" } }
+local PICK = { { "gear", "Gear and tools" }, { "cons", "Consumables" }, { "reag", "Reagents" }, { "quest", "Quest" }, { "junk", "Junk" }, { "other", "Other" } }
 local PICKED = {}
 for _, k in ipairs(PICK) do PICKED[k[1]] = k[2] end
 local function InSet(id)   -- (in one of your equipment sets: gear, whatever the game calls it)
@@ -406,7 +406,7 @@ local function Build()
     f.view:SetPoint("LEFT", f.set, "RIGHT", 4, 0)
     Mark(f.view, "layers", { 0.72, 0.55, 1.00 })
     Tips(f.view, "How it's split", "By bag: where each thing lies. By kind: gear, consumables, reagents and the rest, whichever bag they're in.",
-        ((IsMacClient and IsMacClient()) and "Cmd" or "Alt") .. " + right-click a thing to say its kind yourself. Gear and prof is what's in one of your equipment sets, and what you put there yourself, like a mining pick.")
+        ((IsMacClient and IsMacClient()) and "Cmd" or "Alt") .. " + right-click a thing to say its kind yourself. Gear and tools is what's in one of your equipment sets, and what you put there yourself, like a mining pick.")
     local sort = (C_Container and C_Container.SortBags) or SortBags
     if type(sort) == "function" then
         f.sort = K.Button(f, "Sort", 62, 20, function()
