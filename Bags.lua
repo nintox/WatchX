@@ -237,6 +237,12 @@ local function Paint(b, bag, slot)
 end
 
 -- ---------------------------------------------------------------- the window
+-- money as text: gold, silver and copper each in its colour (copper only under a gold)
+local function Coins(money)
+    money = math.floor(tonumber(money) or 0)
+    local g, sv, cp = math.floor(money / 10000), math.floor(money / 100) % 100, money % 100
+    return (g > 0 and ("|cfff0c846" .. g .. "g|r ") or "") .. "|cffc9c9d2" .. sv .. "s|r" .. (g == 0 and (" |cffd08a55" .. cp .. "c|r") or "")
+end
 local function Head(i, f)
     f = f or win
     local h = f.heads[i]
@@ -285,27 +291,47 @@ local function Build()
     end)
     f:SetScale(K.ClampScale(db().bagOneScale))
     K.LoadPoint(f, "bagOnePoint", { "BOTTOMRIGHT", "BOTTOMRIGHT", -90, 130 })
-    K.Window(f, "Bags")
+    ns.Panel(f, 10, ns.C.win, ns.C.line, 1)   -- (the window's ground and line, no title: the room is the buttons')
+    ns.KeepModern(f)
     tinsert(UISpecialFrames, "WatchXBags")   -- (Esc shuts it)
     K.CloseX(f, function() B.Hide() end)
-    f.money = f:CreateFontString(nil, "OVERLAY")
-    ns.Font(f.money, "regular", 12)
-    f.money.wxFont = true
-    f.money:SetPoint("TOPRIGHT", f, "TOPRIGHT", -42, -15)
-    local function Line(point, y)
-        local l = f:CreateTexture(nil, "ARTWORK")
-        l:SetHeight(1)
-        l:SetPoint(point .. "LEFT", f, point .. "LEFT", PAD, y)
-        l:SetPoint(point .. "RIGHT", f, point .. "RIGHT", -PAD, y)
-        l:SetColorTexture(ns.C.line[1], ns.C.line[2], ns.C.line[3], 1)
-        return l
+    local function Tips(b, title, text)
+        b:SetScript("OnEnter", function(self) K.Tip(self, title, text) end)
+        b:SetScript("OnLeave", GameTooltip_Hide)
     end
-    Line("TOP", -38)
-    -- under the title – what's done with the things: look for one (what doesn't match is dimmed), how they're split,
-    -- the game's own sort
+    -- the top row: every button – the bank and your other characters, the settings, how it's split, the game's own
+    -- sort, and its size by the X
+    f.more = K.Button(f, "Bank & alts", 92, 20, function() ns.Safe("bags", B.OtherToggle) end)
+    f.more:SetPoint("TOPLEFT", f, "TOPLEFT", PAD, -12)
+    Tips(f.more, "Bank and characters", "What's in your bank and on your other characters, in a window of its own")
+    f.set = K.Button(f, "Settings", 70, 20, function() if ns.OpenSettings then ns.OpenSettings() end end)
+    f.set:SetPoint("LEFT", f.more, "RIGHT", 6, 0)
+    Tips(f.set, "Settings", "WatchX's settings: One bag is on its first page")
+    f.view = K.Button(f, "By kind", 70, 20, function()
+        db().bagOneView = View() == "bag" and "kind" or "bag"
+        B.Refresh()
+    end)
+    f.view:SetPoint("LEFT", f.set, "RIGHT", 6, 0)
+    Tips(f.view, "How it's split", "By bag: where each thing lies. By kind: gear, consumables, reagents and the rest, whichever bag they're in.")
+    local sort = (C_Container and C_Container.SortBags) or SortBags
+    if type(sort) == "function" then
+        f.sort = K.Button(f, "Sort", 56, 20, function()
+            if InCombatLockdown() then ns.Print("Your bags can't be sorted in a fight.") return end
+            pcall(sort)
+        end)
+        f.sort:SetPoint("LEFT", f.view, "RIGHT", 6, 0)
+        Tips(f.sort, "Sort", "The game's own sort of your bags")
+    end
+    f.big = K.Button(f, "+", 22, 20, function() B.Scale(0.05) end)
+    f.big:SetPoint("TOPRIGHT", f, "TOPRIGHT", -40, -12)
+    Tips(f.big, "Bigger", "The bag window a step bigger")
+    f.small = K.Button(f, "-", 22, 20, function() B.Scale(-0.05) end)
+    f.small:SetPoint("RIGHT", f.big, "LEFT", -4, 0)
+    Tips(f.small, "Smaller", "The bag window a step smaller")
+    -- under them: the search (what doesn't match is dimmed), and what's free and your money at the right
     f.search = CreateFrame("EditBox", nil, f, "InputBoxTemplate")
     f.search:SetSize(200, 20)
-    f.search:SetPoint("TOPLEFT", f, "TOPLEFT", PAD + 6, -47)
+    f.search:SetPoint("TOPLEFT", f, "TOPLEFT", PAD + 6, -40)
     f.search:SetAutoFocus(false)
     f.search.hint = f.search:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     f.search.hint:SetPoint("LEFT", f.search, "LEFT", 2, 0)
@@ -318,31 +344,32 @@ local function Build()
     f.search:SetScript("OnEditFocusLost", function(self) self.hint:SetShown(self:GetText() == "") end)
     f.search:SetScript("OnEscapePressed", function(self) self:SetText(""); self:ClearFocus() end)
     f.search:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
-    local right = nil
-    local sort = (C_Container and C_Container.SortBags) or SortBags
-    if type(sort) == "function" then
-        f.sort = K.Button(f, "Sort", 56, 20, function()
-            if InCombatLockdown() then ns.Print("Your bags can't be sorted in a fight.") return end
-            pcall(sort)
-        end)
-        f.sort:SetPoint("TOPRIGHT", f, "TOPRIGHT", -PAD, -47)
-        f.sort:SetScript("OnEnter", function(self) K.Tip(self, "Sort", "The game's own sort of your bags") end)
-        f.sort:SetScript("OnLeave", GameTooltip_Hide)
-        right = f.sort
+    f.money = f:CreateFontString(nil, "OVERLAY")
+    ns.Font(f.money, "regular", 12)
+    f.money.wxFont = true
+    f.money:SetPoint("RIGHT", f, "TOPRIGHT", -PAD, -50)
+    -- the mouse over it: each character's money, and all of it
+    f.moneyHit = CreateFrame("Frame", nil, f)
+    f.moneyHit:SetSize(170, 20)
+    f.moneyHit:SetPoint("RIGHT", f, "TOPRIGHT", -PAD, -50)
+    f.moneyHit:EnableMouse(true)
+    f.moneyHit:SetScript("OnEnter", function(self) ns.Safe("bags", B.MoneyTip, self) end)
+    f.moneyHit:SetScript("OnLeave", GameTooltip_Hide)
+    local function Line(point, y)
+        local l = f:CreateTexture(nil, "ARTWORK")
+        l:SetHeight(1)
+        l:SetPoint(point .. "LEFT", f, point .. "LEFT", PAD, y)
+        l:SetPoint(point .. "RIGHT", f, point .. "RIGHT", -PAD, y)
+        l:SetColorTexture(ns.C.line[1], ns.C.line[2], ns.C.line[3], 1)
+        return l
     end
-    f.view = K.Button(f, "By kind", 70, 20, function()
-        db().bagOneView = View() == "bag" and "kind" or "bag"
-        B.Refresh()
-    end)
-    if right then f.view:SetPoint("RIGHT", right, "LEFT", -6, 0) else f.view:SetPoint("TOPRIGHT", f, "TOPRIGHT", -PAD, -47) end
-    f.view:SetScript("OnEnter", function(self) K.Tip(self, "How it's split", "By bag: where each thing lies. By kind: gear, consumables, reagents and the rest, whichever bag they're in.") end)
-    f.view:SetScript("OnLeave", GameTooltip_Hide)
+    Line("TOP", -68)
     f.heads = {}
-    -- at the foot – the window's own: the colours, then the bank and your other characters, the settings, its size
-    Line("BOTTOM", 66)
+    -- at the foot: the colours
+    Line("BOTTOM", 34)
     f.legend = CreateFrame("Frame", nil, f)
     f.legend:SetSize(WIDTH - PAD * 2, 14)
-    f.legend:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", PAD, 44)
+    f.legend:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", PAD, 12)
     local x = 0
     for _, l in ipairs(LEGEND) do
         local c = COLOR[l[1]]
@@ -362,28 +389,12 @@ local function Build()
         t:SetTextColor(ns.C.muted[1], ns.C.muted[2], ns.C.muted[3])
         x = x + 10 + 5 + (t:GetStringWidth() or 40) + 14
     end
-    f.more = K.Button(f, "Bank & alts", 92, 20, function() ns.Safe("bags", B.OtherToggle) end)
-    f.more:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", PAD, 14)
-    f.more:SetScript("OnEnter", function(self) K.Tip(self, "Bank and characters", "What's in your bank and on your other characters, in a window of its own") end)
-    f.more:SetScript("OnLeave", GameTooltip_Hide)
-    f.set = K.Button(f, "Settings", 70, 20, function() if ns.OpenSettings then ns.OpenSettings() end end)
-    f.set:SetPoint("LEFT", f.more, "RIGHT", 6, 0)
-    f.set:SetScript("OnEnter", function(self) K.Tip(self, "Settings", "WatchX's settings: One bag is on its first page") end)
-    f.set:SetScript("OnLeave", GameTooltip_Hide)
-    f.big = K.Button(f, "+", 22, 20, function() B.Scale(0.05) end)
-    f.big:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -PAD, 14)
-    f.big:SetScript("OnEnter", function(self) K.Tip(self, "Bigger", "The bag window a step bigger") end)
-    f.big:SetScript("OnLeave", GameTooltip_Hide)
-    f.small = K.Button(f, "-", 22, 20, function() B.Scale(-0.05) end)
-    f.small:SetPoint("RIGHT", f.big, "LEFT", -4, 0)
-    f.small:SetScript("OnEnter", function(self) K.Tip(self, "Smaller", "The bag window a step smaller") end)
-    f.small:SetScript("OnLeave", GameTooltip_Hide)
-    f.wait = f:CreateFontString(nil, "OVERLAY")
-    ns.Font(f.wait, "regular", 10)
+    f.wait = f:CreateFontString(nil, "OVERLAY")   -- (in a fight, where the colours are)
+    ns.Font(f.wait, "regular", 11)
     f.wait.wxFont = true
-    f.wait:SetPoint("LEFT", f.set, "RIGHT", 10, 0)
+    f.wait:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", PAD, 13)
     f.wait:SetTextColor(ns.C.muted[1], ns.C.muted[2], ns.C.muted[3])
-    f.wait:SetText("In a fight: as it was before it")
+    f.wait:SetText("In a fight: shown as it was when the fight began")
     f.wait:Hide()
     f:SetScript("OnShow", function() ns.Safe("bags", B.Refresh) end)
     f:SetScript("OnHide", function(self)
@@ -524,11 +535,34 @@ function B.Keep()
     if KEYS then own[#own + 1] = KEYS end
     local t, slots = Tally(own)
     if slots > 0 then rec.bags, rec.t = t, time() end
+    rec.money = GetMoney and tonumber(Plain(GetMoney())) or rec.money
     if B.bankOpen then
         local bt, bslots = Tally(BANK)
         if bslots > 0 then rec.bank = bt end   -- (nothing to read: what was kept stays)
     end
     if B.OtherRefresh then ns.Safe("bags", B.OtherRefresh) end
+end
+-- the money of every character kept, and the sum (yours as it is now)
+function B.MoneyTip(owner)
+    local all = type(db().bagChars) == "table" and db().bagChars or {}
+    local mine, myName = MeKey()
+    local now = GetMoney and tonumber(Plain(GetMoney())) or 0
+    local rows, total = {}, 0
+    for key, rec in pairs(all) do
+        if type(rec) == "table" and key ~= mine and tonumber(rec.money) then
+            rows[#rows + 1] = { tostring(rec.name or key), tonumber(rec.money) }
+            total = total + tonumber(rec.money)
+        end
+    end
+    table.sort(rows, function(a, b) return a[1] < b[1] end)
+    GameTooltip:SetOwner(owner, "ANCHOR_BOTTOMRIGHT")
+    GameTooltip:SetText("Money")
+    GameTooltip:AddDoubleLine(myName or "You", Coins(now), 1, 1, 1, 1, 1, 1)
+    for _, r in ipairs(rows) do GameTooltip:AddDoubleLine(r[1], Coins(r[2]), 1, 1, 1, 1, 1, 1) end
+    GameTooltip:AddLine(" ")
+    GameTooltip:AddDoubleLine("Total", Coins(total + now), 1, 0.82, 0, 1, 1, 1)
+    if #rows == 0 then GameTooltip:AddLine("Your other characters count once they've logged in with One bag on.", 0.63, 0.63, 0.63, true) end
+    GameTooltip:Show()
 end
 function B.KeepSoon()
     if B.keepDue then return end
@@ -750,13 +784,15 @@ function B.Refresh()
     if InCombatLockdown() then
         B.later = true
         win.wait:Show()
+        win.legend:Hide()
         return
     end
     B.later, B.stale = nil, nil
     win.wait:Hide()
+    win.legend:Show()
     for _, row in pairs(B.btn) do for _, b in pairs(row) do b.wxAway, b.wxPut = nil, nil end end
     local parts, free = Parts()
-    local y = -80
+    local y = -78
     for i, p in ipairs(parts) do
         local h = Head(i)
         h:ClearAllPoints()
@@ -783,12 +819,10 @@ function B.Refresh()
             if not b.wxPut or slot > n then b:Hide() end
         end
     end
-    win:SetHeight(-y + 72)   -- (the foot: its line, the colours, its buttons)
+    win:SetHeight(-y + 40)   -- (the foot: its line and the colours)
     K.SetText(win.view, View() == "bag" and "By kind" or "By bag")
     local money = GetMoney and tonumber(Plain(GetMoney())) or 0
-    local g, sv, cp = math.floor(money / 10000), math.floor(money / 100) % 100, money % 100
-    local coins = (g > 0 and ("|cfff0c846" .. g .. "g|r ") or "") .. "|cffc9c9d2" .. sv .. "s|r" .. (g == 0 and (" |cffd08a55" .. cp .. "c|r") or "")
-    win.money:SetText(free .. " free  ·  " .. coins)
+    win.money:SetText(free .. " free  ·  " .. Coins(money))
     B.Filter()
     -- the marks of the rest of WatchX on a bag's button (gear sets, scrolls not read): on these too
     for _, m in ipairs(ns.bagMarkers or {}) do
@@ -890,7 +924,7 @@ ev:SetScript("OnEvent", function(_, e)
     if e == "BANKFRAME_OPENED" then B.bankOpen = true; B.KeepSoon() return end
     if e == "BANKFRAME_CLOSED" then B.bankOpen = nil return end
     if e == "PLAYERBANKSLOTS_CHANGED" then B.KeepSoon() return end
-    if e == "BAG_UPDATE_DELAYED" or e == "PLAYER_ENTERING_WORLD" then B.KeepSoon() end
+    if e == "BAG_UPDATE_DELAYED" or e == "PLAYER_ENTERING_WORLD" or e == "PLAYER_MONEY" then B.KeepSoon() end
     if e == "PLAYER_REGEN_ENABLED" then
         if B.hideLater then ns.Safe("bags", B.HideGame, true) end
         if B.later or (win and win:IsShown()) then ns.Safe("bags", B.Refresh) end
