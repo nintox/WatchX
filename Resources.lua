@@ -1330,8 +1330,18 @@ function R.OnEvent(e, unit, token, spellID)
     end
     if not On() then return end
     if e == "UNIT_HEAL_PREDICTION" then R.Update() return end   -- (a heal on its way, or not any more: shown for it too)
-    if e == "UNIT_SPELLCAST_START" then CastStart(spellID); R.Update() return end
-    if CAST_END[e] then casting = nil; R.ShowCost(nil); R.Update() return end   -- (gone at once: no pulse left behind)
+    if e == "UNIT_SPELLCAST_START" then
+        CastStart(spellID)
+        if casting then casting.guid = Plain(token) end   -- (token: the cast's GUID here)
+        R.Update()
+        return
+    end
+    if CAST_END[e] then
+        -- (another cast that failed – the same key pressed again mid-cast: the one going on keeps its cost lit)
+        local g = e ~= "UNIT_SPELLCAST_STOP" and casting and casting.guid and Plain(token)
+        if g and g ~= casting.guid then return end
+        casting = nil; R.ShowCost(nil); R.Update() return   -- (gone at once: no pulse left behind)
+    end
     if e == "UNIT_SPELLCAST_SUCCEEDED" then
         lastCast = GetTime()
         local shield = R.ShieldCast(token, spellID)   -- (token: the cast's GUID here)
@@ -1362,7 +1372,10 @@ function ns.InitResources()
     end
     for _, e in ipairs(EVENTS) do pcall(R.ev.RegisterEvent, R.ev, e) end
     R.ev:SetScript("OnEvent", function(_, e, unit, a2, a3)
-        if unit and type(unit) == "string" and e:find("^UNIT_") and unit ~= "player" then return end
+        if unit and type(unit) == "string" and e:find("^UNIT_") then
+            if unit ~= "player" then return end
+            if not On() and not R.DmOn() then return end   -- (the bar and the druid's mana both off: nothing of these is read)
+        end
         ns.Safe("health & power", R.OnEvent, e, unit, a2, a3)
     end)
     ns.Safe("health & power", R.Update)

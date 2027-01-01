@@ -9,7 +9,7 @@ local Backdrop, ClampScale, LoadPoint, MakeLabel, Pct = K.Backdrop, K.ClampScale
 local Rescale, SavePoint = K.Rescale, K.SavePoint
 local db = function() return ns.db end
 
-local fr, label, curves, curveKey
+local fr, label, curves, curveKey, curveDanger
 local Plain = ns.Plain   -- (a hidden value -> nil)
 local function On() return db() and db().lowHp ~= false end
 local function Style() return db() and db().lowHpStyle == "text" and "text" or "icon" end
@@ -22,9 +22,8 @@ end
 -- the curves: % (0–1) -> how visible – the amber one between the two levels, the red one under the lower
 local function Curves()
     local warn, danger = Levels()
-    local key = warn .. ":" .. danger
-    if curveKey == key then return curves end
-    curveKey, curves = key, nil
+    if curveKey == warn and curveDanger == danger then return curves end   -- (two numbers, no text made: this is asked 5 times a second)
+    curveKey, curveDanger, curves = warn, danger, nil
     if not (C_CurveUtil and C_CurveUtil.CreateCurve) then return nil end
     local ok, c1, c2, c3 = pcall(function()
         local function Make(points)

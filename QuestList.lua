@@ -778,7 +778,7 @@ local function Head(list)
 end
 
 function Q.Refresh()
-    if not db() then return end
+    if not ns.db then return end   -- (db() is never nil: before the login there is nothing to draw from)
     local moving = panel and panel.moving
     local where = Q.Place()
     local away = where == "away" or (where == "dungeon" and Q.Dungeon() == "hide")   -- (hidden there)

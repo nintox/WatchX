@@ -959,7 +959,9 @@ NextShot = function()
     if shotBusy or #shotQueue == 0 then return end
     local item = table.remove(shotQueue, 1)
     shotBusy = true
-    ShowMarker(ns.ShotBits(item.kind, item.epoch, item.ctr, item.subject, item.text))
+    -- (an error here would leave every later alert waiting for the rest of the session: this one goes the slow way)
+    local okMark, errMark = pcall(function() ShowMarker(ns.ShotBits(item.kind, item.epoch, item.ctr, item.subject, item.text)) end)
+    if not okMark then ShotDone(item, false, tostring(errMark)) return end
     C_Timer.After(0.25, function()   -- let the code block (and the raid warning) be drawn first
         takingShot, shotBlocked = true, false
         local ok, err = pcall(Screenshot)
@@ -1333,6 +1335,7 @@ end
 -- other way to ask is tried, and last the battleground's scoreboard by name (read as it comes in, asked for at most
 -- every 15 seconds while someone's class isn't known). (No locals out here: the file is at Lua's limit.)
 ns.score = { names = {}, firsts = {}, at = 0, hid = {} }
+ns.score.Pack = function(...) return { ... }, select("#", ...) end   -- (the answers and how many: # would stop at a nil among them)
 function ns.score.Token(v)
     v = Plain(v)
     return type(v) == "string" and v:find("^%u+$") and RAID_CLASS_COLORS and RAID_CLASS_COLORS[v] and v or nil
@@ -1380,11 +1383,11 @@ function ns.score.Read()
             end
         end
         if not (type(name) == "string" and token) and GetBattlefieldScore then
-            local r = { pcall(GetBattlefieldScore, i) }   -- (its order differs by client: the class is the one that's a class)
+            local r, rn = S.Pack(pcall(GetBattlefieldScore, i))   -- (its order differs by client: the class is the one that's a class)
             if r[1] then
                 name = Plain(r[2]) or name
                 fac = fac or tonumber(Plain(r[7]))   -- (the team, 0 Horde and 1 Alliance: 6th in every client)
-                for j = 3, #r do
+                for j = 3, rn do
                     if not token then
                         token = S.Token(r[j])   -- (damage and healing right after it, in every client)
                         if token then dmg, heal = tonumber(Plain(r[j + 1])), tonumber(Plain(r[j + 2])) end
@@ -2090,8 +2093,9 @@ function ns.StealthScan(unit)
 end
 
 local function OnStealthCast(unit, spellID, castGUID)
-    if not (db.nearby and type(unit) == "string") or not ns.NearbyHere() then return end
+    if not (db.nearby and type(unit) == "string") then return end
     if not (unit == "target" or unit == "focus" or unit == "mouseover" or unit:find("^nameplate%d+$")) then return end
+    if not ns.NearbyHere() then return end   -- (after the unit: every unit's casts come here)
     spellID = Plain(spellID)
     if type(spellID) ~= "number" then
         -- the cast's GUID has the spell in it too ("Cast-3-4170-0-7-1784-000…"), when that one isn't hidden
@@ -2615,7 +2619,8 @@ do   -- (its own block: the main chunk is at Lua's 200-locals limit)
         if not key then return false end
         ns.stances = ns.stances or {}
         local old = ns.stances[key]
-        ns.stances[key] = st and { st = st, at = time(), how = how or "cast", inst = inst } or nil
+        if st and old and old.st == st then old.at, old.how, old.inst = time(), how or "cast", inst   -- (the same one: no new table)
+        else ns.stances[key] = st and { st = st, at = time(), how = how or "cast", inst = inst } or nil end
         local e = ns.nearby[key]
         if e then e.stance, e.stanceAt = st, time() end
         local changed = (old and old.st) ~= st
@@ -2695,7 +2700,9 @@ do   -- (its own block: the main chunk is at Lua's 200-locals limit)
         local key = PlayerKey(unit)
         if not key then return end
         local hit = false
-        for _, e in ipairs({ ns.nearby and ns.nearby[key] or false, ns.plateOnly and ns.plateOnly[key] or false }) do
+        for n = 1, 2 do   -- (his row in the list, then the one kept for his nameplate only)
+            local e
+            if n == 1 then e = ns.nearby and ns.nearby[key] else e = ns.plateOnly and ns.plateOnly[key] end
             if e and e.buffs and next(e.buffs) then
                 for _, inst in ipairs(gone) do
                     inst = Plain(inst)
@@ -3473,8 +3480,8 @@ local function XPFoodInBags()
                     byID[id], list[#list + 1] = e, e
                 end
                 e.count = e.count + count
-                if count > bestN then
-                    best, bestN, bestID = Plain(info.itemName) or (GetItemInfo and Plain((GetItemInfo(id)))), count, id
+                if e.count > bestN then   -- (all its stacks together)
+                    best, bestN, bestID = Plain(info.itemName) or (GetItemInfo and Plain((GetItemInfo(id)))), e.count, id
                 end
             end
         end
@@ -3858,7 +3865,11 @@ if CreateFrame then
             if unit == "player" and ns.OnCampCast then pcall(ns.OnCampCast, spellID) end
         elseif event == "UNIT_AURA" then
             -- your buffs changed: they're read again (each read makes a new table per buff, so not every second)
-            if unit == "player" then statusCache.dirty = true; ns.auraGen = (ns.auraGen or 0) + 1 end
+            -- (in a fight they aren't read at all – the look after it catches up: nothing to work out again for each proc)
+            if unit == "player" then
+                if not ns.AurasUnsure() then statusCache.dirty = true end
+                ns.auraGen = (ns.auraGen or 0) + 1
+            end
         elseif event == "PLAYER_REGEN_ENABLED" then
             ns.combatEnd = GetTime()
             if C_Timer then C_Timer.After(3.2, function() statusCache.dirty = true; ns.auraGen = (ns.auraGen or 0) + 1 end) end   -- a good look then
@@ -5590,7 +5601,11 @@ end
     local spotSent, pinSeen = {}, {}   -- key -> when you last told where they were; key -> the spot their pin has
     local function Matters(key, r) return ns.IsKOS(key, nil, r.guild) or (r.wanted ~= nil) or (r.kills or 0) > 0 or (r.deaths or 0) > 0 end
     local function AddWhere(r, m, x, y, t, z, by)
-        if not r.seenAt or (r.seenAt.t or 0) <= t then r.seenAt = { m = m, x = x, y = y, t = t, z = z, by = by } end
+        if not r.seenAt or (r.seenAt.t or 0) <= t then
+            local s = r.seenAt or {}   -- (every second while in sight: the same table)
+            s.m, s.x, s.y, s.t, s.z, s.by = m, x, y, t, z, by
+            r.seenAt = s
+        end
         local key = r.key
         r.where = type(r.where) == "table" and r.where or {}
         local last = r.where[1]
@@ -5622,7 +5637,7 @@ end
         end
         -- KOS / WANTED: on the map – your own pin moved when they've moved (or every 30 s: it stays fresh); seen every
         -- second while in sight, so not more than that
-        local pinned = ns.IsKOS(key, nil, r.guild) or (r.wanted and ns.WantedState and ns.WantedState(r.wanted).open)
+        local pinned = ns.IsKOS(key, nil, r.guild) or (r.wanted and IsOpen(r.wanted))   -- (the one answer, not the whole state: every second)
         local p = pinned and pinSeen[key]
         if pinned and ns.SeenPinsChanged and (not p or now - p.t >= 30 or p.m ~= m
                 or math.abs(p.x - x) >= WHERE_NEAR or math.abs(p.y - y) >= WHERE_NEAR) then
@@ -5799,12 +5814,9 @@ end
         local c = { by = MyFull(), full = MyFull(), t = time(), zone = Clean(zone, 40) }
         if not AddClaim(w, c) then return end
         Send({ VER, "C", key, c.by, c.t, w.t or 0, c.full, c.zone or "" })
-        local mine = ns.WantedMine(w)
-        if mine then Announce("BOUNTY CLAIMED: " .. Show(c.by) .. " killed " .. (r.name or key) .. (zone and (" in " .. zone) or "")
-            .. KillsWords(w) .. ", " .. RewardWords(w) .. " reward.") end
-        Card("bountyKill", r.name or key, ns.WantedReward(w), mine and "yours" or ("from " .. Show(w.by)),
+        Card("bountyKill", r.name or key, ns.WantedReward(w), "from " .. Show(w.by),   -- (never your own here: that one returned above)
             "You claimed " .. (ns.WantedReward(w) or "the bounty") .. " for " .. (r.name or key) .. (zone and (" in " .. zone) or "")
-            .. KillsWords(w) .. "." .. (mine and "" or (" " .. Show(w.by) .. " pays you by mail.")), r.class)
+            .. KillsWords(w) .. ". " .. Show(w.by) .. " pays you by mail.", r.class)
         Changed()
     end
 
@@ -6888,7 +6900,7 @@ local TickJobs = {
         if db.levelHelper == false and db.levelWarn ~= false then ns.Safe("xp boosts", ns.LevelStatus) end
     end, "tick: afk & xp"),
     ns.Timed(function() ns.Safe("buffs", ns.CheckBuffs) end, "tick: buffs"),
-    ns.Timed(function() Refresh() end, "tick: refresh"),
+    ns.Timed(function() ns.Safe("refresh", Refresh) end, "tick: refresh"),
 }
 TickJobs.at = 0   -- which one runs next (in the table: the main chunk is at the 200-locals limit)
 function TickJobs.Run()   -- (on the table: no new top-level local)
@@ -7343,7 +7355,7 @@ local function OnSlash(input)
     elseif cmd == "auras" or cmd == "buffs!" then
         -- every buff on you: name, spell ID, stacks and time left (to find what the sleeping bag, a fire or food give)
         local n = 0
-        for i = 1, 40 do
+        for i = 1, (C_UnitAuras and C_UnitAuras.GetAuraDataByIndex) and 40 or 0 do   -- (a client without it: none listed, no error)
             local ok, a = pcall(C_UnitAuras.GetAuraDataByIndex, "player", i, "HELPFUL")
             if not ok or type(a) ~= "table" then break end
             local name, sid, st, ex = Plain(a.name), Plain(a.spellId), Plain(a.applications), Plain(a.expirationTime)

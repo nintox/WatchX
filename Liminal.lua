@@ -1116,7 +1116,7 @@ function L.Command(rest)
     if rest ~= "" then
         for _, t in ipairs(L.Towns()) do
             if t[1]:lower():find(rest, 1, true) == 1 or t[2]:lower():find(rest, 1, true) == 1 then
-                if On() then db().liminalDest = t[1] end
+                if On() and db().liminalDest ~= t[1] then L.SetDest(t[1]) end   -- (as the window's own pick: the last town's players off the list)
                 break
             end
         end

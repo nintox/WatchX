@@ -91,7 +91,8 @@ local function Take(id)
     Take(Call(GetNextAchievement, id))
 end
 local function Find()
-    if everything then return end
+    if everything or (LG.scanned and not LG.again) then return end   -- (one name never found: not every category walked again each second)
+    LG.again = nil
     wipe(seen)
     found = 0
     for _, c in ipairs(ALL) do c.ids = nil end
@@ -102,6 +103,7 @@ local function Find()
         end
     end
     everything = found == #ALL
+    LG.scanned = found > 0   -- (none yet: the game's list not there – looked at again)
 end
 -- what's done of one with a list (dungeons, bosses): done, all, the names of those left
 local function Parts(id)
@@ -427,7 +429,8 @@ function ns.BuildLegacySettings()
     local soon = false
     local ev = CreateFrame("Frame")
     for _, e in ipairs({ "ACHIEVEMENT_EARNED", "CRITERIA_UPDATE", "PLAYER_LEVEL_UP", "SKILL_LINES_CHANGED" }) do pcall(ev.RegisterEvent, ev, e) end
-    ev:SetScript("OnEvent", function()
+    ev:SetScript("OnEvent", function(_, e)
+        if e == "ACHIEVEMENT_EARNED" then LG.again = true end   -- (the list may have another of a row now)
         if soon or not page:IsVisible() then return end
         soon = true
         C_Timer.After(1, function()
@@ -442,6 +445,7 @@ end
 function ns.LegacyCommand(rest)
     if rest ~= "why" then ns.OpenWindow("legacy") return end
     local P = ns.Print
+    LG.again = true   -- (asked for: the game's list read afresh)
     local me, n = LG.Read()
     P(("The game lists %d of the %d Legacy Challenges by name. %d are done, and the game's own count of your points is %s."):format(found, #ALL, n,
         tostring(Plain((Call(C_LegacySystem and C_LegacySystem.GetCurrentLegacyPoints))) or "not given")))

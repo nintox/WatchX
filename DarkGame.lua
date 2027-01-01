@@ -192,9 +192,10 @@ local function Probe()
     return probe
 end
 -- a button's own state pictures (normal, pushed, disabled): the game's, with or without a name
+local STATE_GETS = { "GetNormalTexture", "GetPushedTexture", "GetDisabledTexture" }   -- (made once: asked each time the game recolours a picture)
 local function State(parent, t)
     if not parent then return false end
-    for _, get in ipairs({ "GetNormalTexture", "GetPushedTexture", "GetDisabledTexture" }) do
+    for _, get in ipairs(STATE_GETS) do
         local fn = parent[get]
         if fn then
             local ok, r = pcall(fn, parent)

@@ -67,6 +67,7 @@ end
 function B.Kind()
     if not GetInstanceInfo then return nil end
     local name, itype, _, _, _, _, _, id = GetInstanceInfo()
+    name, itype = Plain(name), Plain(itype)   -- (a hidden value is none: as the enemy list and Alterac Valley read them)
     if itype ~= "pvp" then return nil end
     id = tonumber(Plain(id))
     if (id and B.WSG_IDS[id]) or name == "Warsong Gulch" then return "wsg" end
@@ -627,9 +628,10 @@ end
 -- who's in the carrier slots: { harm = unit, help = unit }. The game can keep an enemy's side from addons: then their
 -- team on the scoreboard, and last the other side from the slot it does tell (a slot for each team; seen in game: the
 -- enemy carrier's name never came while yours did)
+B.SLOTS = { "arena1", "arena2" }   -- (made once: asked four times a second all through a game)
 function B.Carriers()
     local out, unsure = {}, {}
-    for _, u in ipairs({ "arena1", "arena2" }) do
+    for _, u in ipairs(B.SLOTS) do
         local ok, there = pcall(UnitExists, u)
         if ok and Plain(there) then
             local enemy = B.SlotSide(u)
@@ -1227,11 +1229,18 @@ end
 function ns.BGTest()
     if InCombatLockdown() then ns.Print("Try it after the fight.") return end
     B.test = true
-    B.ResetFlags("base")
-    B.st[B.Theirs()] = { s = "dropped", untilT = GetTime() + B.DROP_BACK }
+    if B.Kind() ~= "wsg" then   -- (in a Warsong Gulch game the flags stay as they are: what the game said of them doesn't come again)
+        B.testFlags = true
+        B.ResetFlags("base")
+        B.st[B.Theirs()] = { s = "dropped", untilT = GetTime() + B.DROP_BACK }
+    end
     B.Refresh()
     if B.testTimer then B.testTimer:Cancel() end   -- (again within 30 s: its full 30 from now)
-    B.testTimer = C_Timer.NewTimer(30, function() B.test = nil; B.ResetFlags(nil); ns.Safe("battlegrounds", B.Refresh) end)
+    B.testTimer = C_Timer.NewTimer(30, function()
+        B.test = nil
+        if B.testFlags then B.testFlags = nil; B.ResetFlags(nil) end   -- (only the made-up ones taken away)
+        ns.Safe("battlegrounds", B.Refresh)
+    end)
     if ns.BGE then ns.BGE.Test() end   -- (the enemy team's list too)
     if ns.AV then ns.AV.Test() end   -- (and Alterac Valley's bar)
 end

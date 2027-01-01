@@ -278,7 +278,8 @@ local function ReadyAt(slot, r, soon)
 end
 function G.WatchReady()
     if not db() or not G.ReadyAny() then G.ready = {} return end
-    for _, slot in ipairs({ 13, 14 }) do
+    G.TWO = G.TWO or { 13, 14 }   -- (one list: this runs several times with every spell you cast)
+    for _, slot in ipairs(G.TWO) do
         local id = Worn(slot)
         local left, s, d = 0, 0, 0
         if id then left, s, d = G.Left(id, slot) end
@@ -602,8 +603,10 @@ function G.Sets()
     if G.setCache then return G.setCache end
     local out = {}
     local e = E()
+    local read = true
     if G.HasSets() then
         local ok, ids = pcall(e.GetEquipmentSetIDs)
+        read = ok and type(ids) == "table"   -- (the game didn't answer: not kept, asked again next time)
         for _, sid in ipairs(ok and type(ids) == "table" and ids or {}) do
             local okI, name, icon = false, nil, nil
             if e.GetEquipmentSetInfo then okI, name, icon = pcall(e.GetEquipmentSetInfo, sid) end
@@ -622,7 +625,7 @@ function G.Sets()
             end
         end
     end
-    G.setCache = out   -- (in the game's own order: as its Equipment Manager lists them)
+    if read then G.setCache = out end   -- (in the game's own order: as its Equipment Manager lists them)
     return out
 end
 function G.SetNames()
@@ -1735,6 +1738,7 @@ end
 -- an item in the character window's list: the game's own tooltip right by it, as the slots there have – the one in your
 -- bag (its enchant with it), whatever Tooltips is set to for WatchX's bars
 function G.CharTip(b)
+    b.wxOwnTip = true   -- (not a bag slot: the scroll button and the sell guard stay off it – Scrolls.lua, BagSets.lua)
     GameTooltip:SetOwner(b, "ANCHOR_RIGHT")
     local at, C, ok = InBags(b.id), C_Container, false
     if at and C and C.GetContainerItemID then
@@ -2423,6 +2427,11 @@ function G.Paint()
         local list = G.ShownTrinkets()
         local w13, w14 = Worn(13), Worn(14)
         local p13, p14 = G.pending[13], G.pending[14]
+        -- (once for the whole bar, not for each trinket: this runs with every spell you cast)
+        local qu13, qu14 = G.Queue(13), G.Queue(14)
+        local c13 = G.AutoOn(13) and "|cff80c0ff" or "|cff8a8a8a"
+        local c14 = G.AutoOn(14) and "|cffff9f60" or "|cff8a8a8a"
+        local function At(q, id) for n, x in ipairs(q) do if x == id then return n end end end
         for i, b in ipairs(all.btns) do
             local id = list[i]
             b.id = id
@@ -2430,10 +2439,8 @@ function G.Paint()
                 b.icon:SetTexture(G.Icon(id))
                 b.icon:SetDesaturated(false)
                 b.tag:SetText(id == w13 and (LitHex() .. "L|r") or id == w14 and (LitHex() .. "R|r") or "")
-                local q13, q14 = G.InQueue(13, id), G.InQueue(14, id)
+                local q13, q14 = At(qu13, id), At(qu14, id)
                 -- (its place in a slot's queue: L1 – first in the left one's; grey while that slot's swapping is off)
-                local c13 = G.AutoOn(13) and "|cff80c0ff" or "|cff8a8a8a"
-                local c14 = G.AutoOn(14) and "|cffff9f60" or "|cff8a8a8a"
                 b.badge:SetText((q13 and (c13 .. "L" .. q13 .. "|r") or "") .. (q14 and ((q13 and " " or "") .. c14 .. "R" .. q14 .. "|r") or ""))
                 b.wait:SetShown(id == p13 or id == p14)
                 local left, s, d
@@ -3084,7 +3091,12 @@ function ns.BuildGearSettings()
     page.auto, page.addQueue = auto, addQ
     -- riding gear: a switch on the right, what goes on just left of it (both moved with the lists above: Lower)
     local mountCb, mountName = ns.SwitchRow(page, L - 4, 0, "Riding gear when you mount", nil, nil, 300)
-    mountCb:SetScript("OnClick", function(self) db().gearMount = self:GetChecked() and true or false; G.mounted = nil; G.Mount() end)
+    mountCb:SetScript("OnClick", function(self)
+        local on = self:GetChecked() and true or false
+        -- (switched off with a riding piece on: what you wore before back on now – nothing puts it back once it's off)
+        if not on and db().gearMount ~= false and G.RideLeft() then ns.Safe("gear", G.PutBack) end
+        db().gearMount = on; G.mounted = nil; G.Mount()
+    end)
     mountCb.text = mountName
     -- what goes on: the carrot ("") or one of your sets – a set gone from the game: the carrot, as G.MountItems does
     local mountWhat = K.Button(page, "", 220, 26)

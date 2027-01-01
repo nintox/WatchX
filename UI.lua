@@ -593,6 +593,12 @@ end
 function ns.SetTitleBtn(slot, k)
     if not db() or slot < 1 or slot > ns.TITLE_SLOTS then return end
     local t = ns.TitlePicks()
+    -- (what's saved, not what this class shows: a pick that is another class's – Sell portals – stays for that class)
+    local mine = type(db().titleBtns) == "table" and db().titleBtns
+    for i = 1, ns.TITLE_SLOTS do
+        local raw = mine and mine[i]
+        if type(raw) == "string" and ns.TitleBtnSpec(raw) then t[i] = raw end
+    end
     t[slot] = (k ~= "settings" and ns.TitleBtnSpec(k)) and k or "none"
     db().titleBtns = t
     if ns.NearbyTitleMode() ~= "buttons" and t[slot] ~= "none" then db().nearbyTitle = "buttons" end   -- (picked one: shown)
@@ -639,7 +645,7 @@ function ns.TitleBtnMenu(anchor, slot)
     for _, e in ipairs(ns.TITLE_BTNS) do
       if not e.show or e.show() then   -- (Sell portals: mages)
         local at
-        for i, k in ipairs(cur) do if k == e.key and i <= ns.TitleCount() then at = i end end
+        for i, k in ipairs(cur) do if k == e.key then at = i end end   -- (a place not shown now as well: never the same one twice)
         local text = ns.TitleBtnIcon(e, 14) .. "  " .. (at == slot and (ns.AccentCode() .. e.name .. "|r") or e.name)
             .. (at and at ~= slot and "  |cffa0a0a0(swaps)|r" or "")
         items[#items + 1] = { text, function()
@@ -2959,7 +2965,6 @@ function BuildSettings()
     local W = 592            -- content width: everything stays inside it
     local L, COL2 = 20, 316  -- left edge, second column (the sizes)
     local o, y
-    local function closeCard() end   -- (the cards are drawn from the headings as a page shows: ns.PageCards)
     local function NewPage(globalName, name, titleText, subText)
         local pg = CreateFrame("Frame", globalName, UIParent)
         pg.name = name
@@ -3498,7 +3503,7 @@ function BuildSettings()
         end
         self.empty:SetShown(#names == 0)
     end
-    ns.RefreshWatchChips = function() if alertsPage:IsShown() then chips:Refresh() end end
+    ns.RefreshWatchChips = function() if alertsPage:IsVisible() then chips:Refresh() end end   -- (IsVisible: not with the settings shut)
     page.watchEntry, page.watchChips = entry, chips
     y = y - math.ceil((ns.MAX_CUSTOM + #ns.PRESETS) / COLS) * CHIP_H - 6
 
@@ -3835,7 +3840,7 @@ do
         f.count:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 22, 16)
         local done = Button(f, "Done", 80, 22, function() f:Hide() end)
         done:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -18, 12)
-        f:SetScript("OnShow", function() ns.RefreshRares() end)
+        f:SetScript("OnShow", function(self) ns.RefreshRares(); if ns.Modernize then ns.Modernize(self) end end)   -- (SetScript takes Window's own hook away: the look again, after the rows are made)
         f:Hide()
         return f
     end
@@ -4238,7 +4243,7 @@ local function BuildHistory()
     if ns.BuildMe then ns.BuildMe(f) end
     if ns.BuildListPage then ns.BuildListPage(f) end
 
-    f:SetScript("OnShow", function() ns.RefreshHistory() end)
+    f:SetScript("OnShow", function(self) ns.RefreshHistory(); if ns.Modernize then ns.Modernize(self) end end)   -- (SetScript takes Window's own hook away: the look again, after the rows are made)
     f:Hide()
     return f
 end
@@ -4465,10 +4470,21 @@ function ns.RefreshHistory()
     end
 end
 
+-- a day's heading in the lists: whole calendar days (as the days are grouped), not 24-hour periods
+function ns.DaysAgo(now, t)
+    local a, b = date("*t", now), date("*t", t)
+    local n = math.floor((now - t) / 86400)
+    if type(a) == "table" and type(b) == "table" then
+        a.hour, a.min, a.sec, b.hour, b.min, b.sec = 12, 0, 0, 12, 0, 0
+        n = math.floor((time(a) - time(b)) / 86400 + 0.5)
+    end
+    return n == 1 and "1 day ago" or (n .. " days ago")
+end
 function ns.ShowHistory(tab)
     history = history or BuildHistory()
     if tab then   -- opened for a tab: no old search, guild or Back from last time
         history.tab, history.backTo, history.guildFilter = tab, nil, nil
+        history.pcKey = nil   -- (nor a player's card left open when it was last closed: the tab asked for)
         if (history.search:GetText() or "") ~= "" then history.search:SetText("") end
     end
     if history:IsShown() then ns.RefreshHistory() else history:Show() end   -- (showing it refreshes it)
@@ -4733,7 +4749,7 @@ do
                 local day = date("%Y-%m-%d", e.t)
                 if day ~= lastDay then
                     lastDay = day
-                    L:Head(day == today and "Today" or day == yesterday and "Yesterday" or (math.floor((now - e.t) / 86400) .. " days ago"), 0.62, 0.57, 0.51)
+                    L:Head(day == today and "Today" or day == yesterday and "Yesterday" or ns.DaysAgo(now, e.t), 0.62, 0.57, 0.51)
                 end
                 local who = {}
                 for i, nm in ipairs(e.who) do if i <= 3 then who[#who + 1] = (Who(nm)) end end
@@ -4986,7 +5002,7 @@ do
                     local day = date("%Y-%m-%d", e.t or now)
                     if day ~= lastDay then
                         lastDay = day
-                        L:Head(day == today and "Today" or day == yesterday and "Yesterday" or (math.floor((now - (e.t or now)) / 86400) .. " days ago"), 0.62, 0.57, 0.51)
+                        L:Head(day == today and "Today" or day == yesterday and "Yesterday" or ns.DaysAgo(now, e.t or now), 0.62, 0.57, 0.51)
                     end
                     local text, icon = EventLine(e)
                     local where = e.z and ns.ShortPlace(e.z) or nil
@@ -6091,6 +6107,11 @@ do
         end
         -- the board
         local sel
+        if f.kbSel then   -- (the one picked no longer on the board: the first again, not an empty card)
+            local found
+            for _, p in ipairs(data.people) do if N(p.name) == f.kbSel then found = true break end end
+            if not found then f.kbSel = nil end
+        end
         for i, p in ipairs(data.people) do
             local r = BoardRow(kb, i)
             local rel = ns.RelOf(p.name, p.me)
@@ -6221,7 +6242,6 @@ function ns.BuildNearbySettings()
     local CTRL = L + 210      -- (the shared rows' old control column: they put theirs on the right now)
     local o, y
     local checks, P = {}, {}
-    local function closeCard() end   -- (the cards are drawn from the headings as a page shows: ns.PageCards)
     local function Done()   -- (a page's end: its last card ends a little under its last row)
         if o then o.contentH = -y + 24; o:SetHeight(-y + 40) end
     end
@@ -8613,7 +8633,8 @@ local function RefreshNearby()
         local onRow = {}
         for _, r in ipairs(nb.rows) do
             local e = r.key and ns.nearby[r.key]
-            if e then PaintNearbyRow(r, e, now); onRow[e.key] = true end
+            if e then PaintNearbyRow(r, e, now); onRow[e.key] = true
+            elseif r.key and r.shownKey then r.shownKey = nil; r:SetAlpha(0) end   -- (gone for good in a long fight: not left as a stale row)
         end
         local i, painted = 1, {}
         for _, e in ipairs(list) do
@@ -9238,7 +9259,15 @@ do
         local head, name = msg:match("^WatchX: (.-) – %[(.-)%]")
         if not (head and name) then return end
         for kind, h in pairs(ns.SPOT_HEAD) do
-            if h == head then ns.spotSaid[name:lower() .. ":" .. kind] = GetTime() end
+            if h == head then
+                ns.spotSaid[name:lower() .. ":" .. kind] = GetTime()
+                ns.spotCount = (ns.spotCount or 0) + 1   -- (what's heard counts too: the old ones are cleared as for your own)
+                if ns.spotCount > 300 then
+                    local now = GetTime()
+                    for key, t in pairs(ns.spotSaid) do if now - t >= 60 then ns.spotSaid[key] = nil end end
+                    ns.spotCount = 0
+                end
+            end
         end
     end)
 end
@@ -11240,6 +11269,14 @@ function ns.RefreshLevel()
         -- the icons are secure buttons: in a fight they can't be shown, hidden, moved or given a new item,
         -- so only the ones already showing are repainted (it hides just before a fight, see below)
         if lv:IsShown() then
+            local fkey = tostring(ns.levelVersion)   -- (nothing new since the last paint of this fight: only the clocks)
+            if lv.fightKey == fkey then
+                for _, b in ipairs(lv.icons) do
+                    if b.row and b:IsShown() then ns.PaintLevelTimer(b, b.row) end
+                end
+                return
+            end
+            lv.fightKey = fkey
             local bySlot = {}
             for _, r in ipairs(all or {}) do if r.slot then bySlot[r.slot] = r end end
             for _, b in ipairs(lv.icons) do
@@ -11249,6 +11286,7 @@ function ns.RefreshLevel()
         end
         return
     end
+    lv.fightKey = nil
     local show = all ~= nil
     if show and not moving and IsInInstance then   -- (never in a battleground or an arena)
         local _, kind = IsInInstance()
@@ -11310,6 +11348,8 @@ lvEvents:SetScript("OnEvent", function(_, event) ns.Safe("xp boosts", function()
         ns.levelPending = nil
         lv = BuildLevel()
         ns.levelFrame = lv
+        local xbf = ns.XPBarFrame and ns.XPBarFrame()   -- (an XP bar placed while these weren't made yet: placed again, under them)
+        if xbf then xbf.placedKey = nil end
     end
     if not (ns.db and lv) then return end
     if event == "PLAYER_REGEN_DISABLED" then
@@ -12459,7 +12499,7 @@ end
 function ns.SlotItem(bag, slot)
     local C = C_Container
     if not C then return nil end
-    local function P(v) if issecretvalue and v ~= nil and issecretvalue(v) then return nil end return v end
+    local P = ns.Plain   -- (a hidden value -> nil; the core's: no new function for every bag slot)
     if C.GetContainerItemInfo then
         local ok, info = pcall(C.GetContainerItemInfo, bag, slot)
         if ok and type(info) == "table" and not (issecretvalue and issecretvalue(info)) then
@@ -13273,7 +13313,8 @@ local function OnPlateEvent(_, event, unit, info)
         if (plate or unit == "target" or unit == "focus") and ns.TricksFromAuras then ns.TricksFromAuras(unit, info) end
         if not me and ns.RolesFromAuras then ns.RolesFromAuras(unit, info) end   -- (who heals: a healer's buffs)
         if ns.DebuffsFromAuras then ns.DebuffsFromAuras(unit, info) end   -- (a Blind on you: whose, his cooldown)
-        if changed and plate then UpdatePlate(unit) end
+        -- (your target's or focus's news can come before its nameplate's, which then sees nothing new: painted on either)
+        if changed and (plate or unit == "target" or unit == "focus") then UpdatePlate(unit) end
         return
     end
     if type(unit) ~= "string" or not unit:find("^nameplate%d+$") then return end
@@ -13575,8 +13616,7 @@ do
             or (ns.comboPeek and ns.comboPeek > GetTime() and ns.comboPeekDemo))   -- (a click on its place in the settings)
         if d.plateCombo ~= false and (demo or (Uses() and Readable(UnitExists("target")) == true
                 and Readable(UnitCanAttack("player", "target")) == true)) and C_NamePlate and C_NamePlate.GetNamePlateForUnit then
-            local ok, p = pcall(C_NamePlate.GetNamePlateForUnit, "target")
-            plate = ok and p or nil
+            plate = PlateFor("target")   -- (nil for one the game forbids: a friend's nameplate is never touched)
         end
         local cp = plate and (demo and (demo.cp or 5) or ns.ComboTargetCP())
         local hidden = cp ~= nil and issecretvalue and issecretvalue(cp)

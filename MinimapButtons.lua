@@ -474,6 +474,15 @@ function M.Button()
     return M.button
 end
 
+-- a button another addon makes later: gathered too (listened for once; M.Scan does nothing while the switch is off)
+function M.Listen()
+    if M.listening then return end
+    local I = LibStub and LibStub("LibDBIcon-1.0", true)
+    if I and I.RegisterCallback then
+        M.listening = true
+        I.RegisterCallback(M, "LibDBIcon_IconCreated", function() C_Timer.After(0.1, function() ns.Safe("minimap buttons", M.Scan) end) end)
+    end
+end
 function M.Set(v)
     local d = db()
     d.mapGather = v and true or false
@@ -482,6 +491,7 @@ function M.Set(v)
         M.Button()
         if I and I.Show then pcall(I.Show, I, "WatchXButtons") end
         M.Scan()
+        M.Listen()   -- (switched on in the middle of a session: the login's listening never began)
     else
         if panel then panel:Hide() end
         M.ReleaseAll()
@@ -498,8 +508,5 @@ ev:SetScript("OnEvent", function()
     ns.Safe("minimap buttons", M.Button)
     ns.Safe("minimap buttons", M.Scan)
     for _, s in ipairs({ 2, 6, 15 }) do C_Timer.After(s, function() ns.Safe("minimap buttons", M.Scan) end) end
-    local I = LibStub and LibStub("LibDBIcon-1.0", true)
-    if I and I.RegisterCallback then
-        I.RegisterCallback(M, "LibDBIcon_IconCreated", function() C_Timer.After(0.1, function() ns.Safe("minimap buttons", M.Scan) end) end)
-    end
+    M.Listen()
 end)

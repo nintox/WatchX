@@ -292,7 +292,6 @@ do
         end
         return skill
     end
-    function G.SkillsChanged() skillAt = nil end
     G.Skills = Skills   -- (Legacy.lua)
     function G.NearForget() byFile = nil end   -- (tests: the cursors' file numbers read again)
     -- the colour for a herb or an ore: nil (no mark) without the profession (your skills read, it not among them) or
@@ -490,16 +489,16 @@ do
             if plate then
                 kind, unable = G.NearKind(unit)
                 near = One(UnitIsInInteractRange, unit)
-            else
+            elseif not told["no plate"] then   -- (the words made only for the one time they're logged: this runs ten times a second)
                 Tell("no plate", "a thing near you, but the game gave it no nameplate (SoftTargetIconGameObject "
                     .. tostring(Get("SoftTargetIconGameObject")) .. ", SoftTargetInteract " .. tostring(Get("SoftTargetInteract")) .. ")")
             end
-            if plate and not kind then
+            if plate and not kind and not told["not one"] then
                 local tex = probe and One(probe.GetTexture, probe)
                 Tell("not one", "a thing near you that isn't a herb, an ore, a chest or a quest thing (its cursor " .. tostring(tex) .. ")")
             end
         end
-        if plate and kind then
+        if plate and kind and not told[kind] then
             Tell(kind, ("a %s near you: its name %s, %s, the cursor %s; your skills: %s"):format(kind,
                 One(UnitName, unit) and ("read (" .. tostring(One(UnitName, unit)) .. ")") or "hidden",
                 near == true and "in reach" or near == false and "out of reach" or "reach unknown",

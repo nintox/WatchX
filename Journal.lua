@@ -81,13 +81,17 @@ end
 local function Trim(list, max) while #list > max do table.remove(list, 1) end end
 
 -- ---------------------------------------------------------------- what an item fetches, its quality
+J.prices = {}   -- item ID -> the vendor's price for one (it never changes: asked of the game once, not each second by the farm bar)
 function J.SellPrice(id)
     if not id then return nil end
+    if J.prices[id] then return J.prices[id] end
     local f = (C_Item and C_Item.GetItemInfo) or GetItemInfo
     if not f then return nil end
     local r = { pcall(f, id) }
     if not r[1] then return nil end
-    return tonumber(Plain(r[12]))   -- (its 11th: the vendor's price for one)
+    local v = tonumber(Plain(r[12]))   -- (its 11th: the vendor's price for one)
+    if v then J.prices[id] = v end   -- (none yet – the item not read by the game: asked again)
+    return v
 end
 function J.Quality(id)
     local CI = C_Item
@@ -207,6 +211,21 @@ local function Leave(now)
     J.run, J.visit = nil, nil
     if not r then return end
     r.e = now
+    -- (each item once, its count summed: a long run is hundreds of loot lines, saved for good. Not during the run: J.Saw
+    --  splits it by how many there were)
+    if type(r.items) == "table" and #r.items > 1 then
+        local by, out = {}, {}
+        for _, it in ipairs(r.items) do
+            local key = type(it) == "table" and (it.id or it.name) or nil
+            local m = key and by[key]
+            if m then m.n = (m.n or 1) + (it.n or 1)
+            else
+                if key then by[key] = it end
+                out[#out + 1] = it
+            end
+        end
+        r.items = out
+    end
     if Opt("journalSay", true) then
         local s = J.Summary(r)
         if s then Print(s) end
@@ -358,8 +377,8 @@ end
 function J.Loot(msg)
     local r = J.run
     if not r then return end
-    local id, n, link = J.LootItem(msg)
-    if not id then return end
+    local id, n, link, pushed = J.LootItem(msg)
+    if not id or pushed then return end   -- (pushed: bought, mailed, a quest's – not looted; the farm bar leaves them out too)
     r.items[#r.items + 1] = { id = id, n = n, name = link:match("%[(.-)%]"), q = J.Quality(id), v = J.SellPrice(id) }
     r.seen = Now()
     J.Changed()

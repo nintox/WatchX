@@ -1394,7 +1394,10 @@ local function Put(msg, stamp, body, r, g, b)
     local R = Ruler(msg)
     if not R then msg:AddMessage(stamp .. body, r, g, b) return end
     local gap = Width(R, "0  0") - Width(R, "00")
-    local at = Width(R, stamp .. "0") - Width(R, "0")   -- (with something after it: spaces at the end aren't measured)
+    -- (measured without its line's number in the copy link, which isn't drawn: else every line is a new text to measure
+    --  each time the talk is written again, and the measures kept fill up and start over)
+    local plain = stamp:gsub("(|Haddon:WatchX:copy:)%d+", "%10")
+    local at = Width(R, plain .. "0") - Width(R, "0")   -- (with something after it: spaces at the end aren't measured)
     local pad = math.max(0, math.floor(R.time + gap - at + 0.5))   -- ("Yesterday", or an arrow by it: wider, no fill)
     local start, room = at + pad, (tonumber(msg:GetWidth()) or 0)
     local line = stamp .. PadTex(pad, R.k)
@@ -2109,6 +2112,11 @@ end
 -- an item shift-clicked (in your bags, a link …) while you write in the window: it into your line. Both of the game's
 -- ways caught – the old name and ChatFrameUtil's (other addons' windows call that one straight); one click through
 -- both (one calls the other) puts it in once.
+-- you're writing in the window's line or the quick reply's (the auction house tab asks: a shift-click is for your line then)
+function W.Writing()
+    local q = W.quick
+    return ((q and q:IsShown() and q.input and q.input:HasFocus()) or (win and win:IsShown() and win.input and win.input:HasFocus())) and true or false
+end
 local lastLink, lastLinkAt
 function W.InsertLink(text)
     local q = W.quick   -- (the quick reply's line, or the window's)
@@ -3413,7 +3421,9 @@ function W.OnEvent(e, msg, who, _, _, _, flag, _, _, _, _, _, guid, bnID)
         W.rosterAt = nil
         W.Changed(true)   -- (only if the window's open: the Guild tab's number too)
     elseif e == "PLAYER_ENTERING_WORLD" then
-        W.Prune()
+        -- (as you log in, then at most every half hour: not at every loading screen – it walks every kept line)
+        local at = GetTime and GetTime() or 0
+        if not W.prunedAt or at - W.prunedAt > 1800 then W.prunedAt = at; W.Prune() end
         W.RefreshButton()
         W.TellHidden()
         -- (the chat windows' lines from before you logged in come back a moment after: then in, once)

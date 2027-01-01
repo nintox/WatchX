@@ -493,7 +493,11 @@ local function OnEvent(e, unit, a2, a3)
     if e == "PLAYER_SWING" or (e ~= "UNIT_COMBAT" and (unit == "player" or e:find("AUTOREPEAT") or e:find("COMBAT"))) then
         Note(e, unit, a2, a3)
     end
-    if demo then return end
+    if demo then   -- (the test: the real word on attacking and shooting kept for after it)
+        if e == "PLAYER_ENTER_COMBAT" then demo.auto = true elseif e == "PLAYER_LEAVE_COMBAT" then demo.auto = false
+        elseif e == "START_AUTOREPEAT_SPELL" then demo.rep = true elseif e == "STOP_AUTOREPEAT_SPELL" then demo.rep = false end
+        return
+    end
     if e == "PLAYER_SWING" then
         -- the game: a swing went, the next in dur seconds (0 main hand, 1 off hand, 2 ranged)
         local dur, kind = Plain(unit), Plain(a2)
@@ -912,7 +916,9 @@ function ns.SwingDemo()
     if ns.IsMoving() then ns.StopMove() end
     Build()
     local token = {}
-    demo = { mh = 2.6, oh = 1.9, r = 1.6, token = token }
+    local wasAuto, wasRep = autoOn, repeatOn
+    if demo then wasAuto, wasRep = demo.auto, demo.rep end   -- (a test on top of a test: the real ones, not the made-up)
+    demo = { mh = 2.6, oh = 1.9, r = 1.6, token = token, auto = wasAuto, rep = wasRep }
     autoOn, repeatOn = true, true
     for _, b in ipairs(bars) do b.ends = nil end
     StartSwing()
@@ -933,6 +939,13 @@ function ns.SwingDemo()
         shots:Cancel()
         if not (demo and demo.token == token) then return end
         autoOn, repeatOn = false, false   -- (each bar fills up once more, then goes)
-        C_Timer.After(4, function() if demo and demo.token == token then demo = nil end end)
+        C_Timer.After(4, function()
+            if not (demo and demo.token == token) then return end
+            local d = demo
+            demo = nil
+            -- (still attacking or shooting, as the game said before or during the test: the bars go on)
+            autoOn, repeatOn = d.auto and true or false, d.rep and true or false
+            if autoOn then ns.Safe("swing timer", StartSwing) end
+        end)
     end)
 end

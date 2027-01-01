@@ -124,14 +124,24 @@ local function HasBuff(ids, stacks)
     end
     return false
 end
+-- a list of IDs as a set, made once for each list (again when it grew): not a new table at every look
+local WANT = setmetatable({}, { __mode = "k" })
+local function WantSet(ids)
+    local c = WANT[ids]
+    if not c or c.n ~= #ids then
+        c = { n = #ids, set = {} }
+        for _, id in ipairs(ids) do c.set[id] = true end
+        WANT[ids] = c
+    end
+    return c.set
+end
 -- on your target (any of these IDs; its debuffs, or with "HELPFUL" its buffs)
 local function TargetHas(ids, filter)
     for _, id in ipairs(ids) do if Held("target", id) then return true, id end end   -- (the game's news, in a fight)
     filter = filter or "HARMFUL"
     local A = C_UnitAuras
     if not A then return nil end
-    local want = {}
-    for _, id in ipairs(ids) do want[id] = true end
+    local want = WantSet(ids)
     -- its auras by instance, each one's spell compared here (the list's third argument is how many, not a spell:
     -- asked "Frost Nova?" it gave every debuff – seen in game, /wx stance); one hidden: asked the other way
     if A.GetUnitAuraInstanceIDs and A.GetAuraDataByAuraInstanceID then
@@ -1283,7 +1293,9 @@ end
 -- shown by one of the game's groups? (asked of the groups themselves – right even when the list was made anew)
 function InGroup(w)
     if not (w and w.ids and w.ids[1]) or not BoxReady() then return false end
-    local art = BOX.art[(w.aura and "target" or "player") .. "|" .. tostring(w.key)]
+    local ak = w.artKey   -- (the same for as long as the entry lives: made once, not at every scan)
+    if not ak then ak = (w.aura and "target" or "player") .. "|" .. tostring(w.key); w.artKey = ak end
+    local art = BOX.art[ak]
     if art and art.on then return true end
     local g = BOX.groups[(w.aura and "target" or "player") .. SpotOf(w.name)]
     return g ~= nil and g.on == true and g.set ~= nil and g.set[w.ids[1]] == true
@@ -1317,11 +1329,11 @@ local function Scan()
             Drop(w.key)   -- (the game shows it itself, in its group)
         elseif not w.known or off[w.name] then
             Drop(w.key)
+        elseif w.reactive and not foe then
+            Drop(w.key)   -- (nothing to use it on: off the screen, but not shouted again when you target one; not asked either)
         else
             local v, count = w.check()
-            if w.reactive and not foe then
-                Drop(w.key)   -- (nothing to use it on: off the screen, but not shouted again when you target one)
-            elseif v ~= nil then
+            if v ~= nil then
                 local new = v and not state[w.key]
                 state[w.key] = v
                 if new then   -- (yours for real: the examples show these first)
@@ -1403,11 +1415,14 @@ local function Glow(id, on)
     litAt[id] = at
     C_Timer.After(20, function() if litAt[id] == at then Drop("g" .. id) end end)   -- (in case the game never says it's out)
 end
-local queued
+local queued, scannedAt = nil, 0
 local function Soon()
     if queued then return end
     queued = true
-    C_Timer.After(0, function() queued = nil; ns.Safe("procs", Scan) end)
+    -- (in a fight the game says "usable" and "your auras" nearly every frame: one look in a tenth of a second there –
+    --  the one asked for is never lost, only a little later; out of a fight: the next frame, as before)
+    local wait = Fighting() and math.max(0, 0.1 - (GetTime() - scannedAt)) or 0
+    C_Timer.After(wait, function() queued = nil; scannedAt = GetTime(); ns.Safe("procs", Scan) end)
 end
 local ticker
 local function Fight(on)

@@ -249,11 +249,12 @@ end
 local instTrust = {}
 local castId = {}   -- name -> the spell id it was cast with (its text says what it holds new)
 local endedAt = {}  -- name -> when the game's combat text said it faded
+local upIds, upSeen = {}, {}   -- (used inside ShieldsUp only, emptied at each ask: not two new tables every time)
 local function ShieldsUp()
     local f = C_UnitAuras and C_UnitAuras.GetPlayerAuraBySpellID
     if type(f) ~= "function" then return nil end
     CheckLearnt()
-    local ids, names, seen, ends, idOf = {}, {}, {}, {}, {}
+    local ids, names, seen, ends, idOf = wipe(upIds), {}, wipe(upSeen), {}, {}
     for _, id in ipairs(SHIELD_IDS) do ids[id] = true end
     for id in pairs(type(db().shieldIDs) == "table" and db().shieldIDs or {}) do ids[id] = true end
     -- (the shields learnt: not the notes kept beside them – a school, "no amount in its text")

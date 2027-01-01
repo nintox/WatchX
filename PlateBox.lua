@@ -530,7 +530,14 @@ end
 function PB.UnsoundAll() for u in pairs(PB.sounds) do PB.Unsound(u) end end
 function PB.Sound(unit)
     if PB.sounds[unit] then return end
-    local set = PB.SoundList()
+    -- (the list kept for a second: in a team fight plates turn from friend to enemy and back many times a second,
+    --  and each list is every rank of every buff asked of the game again. PB.SoundSync, on a change, makes it anew.)
+    local now = GetTime()
+    local set = PB.soundSet
+    if not set or now - (PB.soundSetAt or -10) > 1 then
+        set = PB.SoundList()
+        PB.soundSet, PB.soundSetAt = set, now
+    end
     local added = Enum and Enum.UnitAuraSoundTrigger and Enum.UnitAuraSoundTrigger.Added or 0
     local list = {}
     for id, file in pairs(set) do
@@ -552,7 +559,9 @@ end
 -- (out of a fight) the buffs you follow changed, or the switch: the sounds told again
 function PB.SoundSync()
     local on = PB.SoundOn()
-    local key = on and select(2, PB.SoundList()) or nil
+    local set, key
+    if on then set, key = PB.SoundList() end
+    PB.soundSet, PB.soundSetAt = set, set and GetTime() or nil   -- (PB.Sound's copy: this one, never an older one)
     if not on or key ~= PB.soundKey then PB.UnsoundAll() end
     PB.soundKey = key
     if not on or not (C_NamePlate and C_NamePlate.GetNamePlates) then return end

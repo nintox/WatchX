@@ -181,10 +181,12 @@ local function Enemy(u)
     local _, cls = UnitClass(u)
     return key, Plain(cls), display, first
 end
+local UNITS, done = { [0] = "target" }, {}   -- (made once: this runs on every enemy trick seen)
+for i = 1, 40 do UNITS[i] = "nameplate" .. i end
 local function EachEnemy(fn)
-    local done = {}
+    for k in pairs(done) do done[k] = nil end
     for i = 0, 40 do
-        local u = i == 0 and "target" or ("nameplate" .. i)
+        local u = UNITS[i]
         local key, cls, display, first = Enemy(u)
         if key and not done[key] then done[key] = true; fn(u, key, cls, display, first) end
     end

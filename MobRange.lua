@@ -271,6 +271,7 @@ local function Harmful(id)
     return nil
 end
 M.FAR = 15
+M.near = {}   -- spell id -> true: it doesn't reach far, or isn't at you (this session)
 local function Shot(name)
     local s = name:lower()
     return s:find("shoot") or s:find("shot") or s:find("throw")
@@ -289,11 +290,12 @@ function M.Cast(unit, spellID, castGUID, bar)
     -- only what can be seen: the spell itself (hidden – nothing learned: a guess took a beast's cast bar for a shot),
     -- and that it reaches far (a roar, a breath, a stomp, a bite – on itself or at arm's length – don't) and is at you
     local id = SpellID(spellID, castGUID)
+    if id and M.near[id] then return end   -- (seen before: a bite, a roar, a heal – not asked about again this session)
     local name = SpellName(id)
     if not name then return end
     local far = Reach(id)
-    if far and far < M.FAR then return end
-    if Harmful(id) == false then return end   -- (a heal or a buff, at its side)
+    if far and far < M.FAR then M.near[id] = true return end
+    if Harmful(id) == false then M.near[id] = true return end   -- (a heal or a buff, at its side)
     local kind
     if Shot(name) then kind = "bow"
     elseif bar then

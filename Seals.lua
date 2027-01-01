@@ -226,6 +226,7 @@ function S.Update()
             fr.none:Hide(); fr.own:Hide()
             if S.box then pcall(S.box.SetAlpha, S.box, 0) end
         end
+        if S.ticker then S.ticker:Cancel(); S.ticker = nil end   -- (off: nothing left to count)
         return
     end
     if not fr then Build() end

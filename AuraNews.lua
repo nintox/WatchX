@@ -15,6 +15,13 @@ local function Can(v)
 end
 local function List(v) return Can(v) and type(v) == "table" and v or nil end
 local NONE = {}   -- (an empty list to go through: not a new one each time)
+-- a field of one aura in the news: in a fight the game can hand over one that can't even be read (as Procs.lua reads
+-- them) – nil then, and the rest of the news (what went, too) is still taken
+local function Index(t, k) return t[k] end
+local function Field(a, k)
+    local ok, v = pcall(Index, a, k)
+    if ok then return Plain(v) end
+end
 local lastInfo, lastUnit, lastAt   -- the news last read: the same news, the same moment – read once
 local function Heard(unit, info)
     if not held[unit] or type(info) ~= "table" then return end
@@ -29,9 +36,9 @@ local function Heard(unit, info)
         return
     end
     for _, a in ipairs(List(info.addedAuras) or NONE) do
-        local id, inst = type(a) == "table" and tonumber(Plain(a.spellId)), type(a) == "table" and Plain(a.auraInstanceID)
+        local id, inst = type(a) == "table" and tonumber(Field(a, "spellId")), type(a) == "table" and Field(a, "auraInstanceID")
         if id and inst then
-            held[unit][id] = { inst = inst, count = tonumber(Plain(a.applications)), ends = tonumber(Plain(a.expirationTime)), at = GetTime() }
+            held[unit][id] = { inst = inst, count = tonumber(Field(a, "applications")), ends = tonumber(Field(a, "expirationTime")), at = GetTime() }
             instOf[unit][inst] = id
         end
     end
@@ -42,8 +49,8 @@ local function Heard(unit, info)
             local ok, a = pcall(get, unit, inst)
             if ok and type(a) == "table" then
                 local h = held[unit][id]
-                h.count = tonumber(Plain(a.applications)) or h.count
-                h.ends = tonumber(Plain(a.expirationTime)) or h.ends
+                h.count = tonumber(Field(a, "applications")) or h.count
+                h.ends = tonumber(Field(a, "expirationTime")) or h.ends
                 h.at = GetTime()
             elseif ok and a == nil and not (ns.AurasHidden or InCombatLockdown)() then
                 -- (gone – out of a fight only: in one the game may answer nil for one that's still on)
@@ -88,6 +95,6 @@ local ev = CreateFrame("Frame")
 pcall(ev.RegisterEvent, ev, "PLAYER_TARGET_CHANGED")
 if ev.RegisterUnitEvent then pcall(ev.RegisterUnitEvent, ev, "UNIT_AURA", "player", "target") else pcall(ev.RegisterEvent, ev, "UNIT_AURA") end
 ev:SetScript("OnEvent", function(_, e, unit, info)
-    if e == "PLAYER_TARGET_CHANGED" then held.target, instOf.target = {}, {} return end
+    if e == "PLAYER_TARGET_CHANGED" then held.target, instOf.target, goneAt.target = {}, {}, {} return end   -- (when one went, too: that was the last target's)
     if unit == "player" or unit == "target" then ns.Safe("aura news", Heard, unit, info) end
 end)

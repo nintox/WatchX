@@ -155,6 +155,25 @@ local function Note(list)
     end
 end
 
+-- What nobody has had for sale for 30 days: forgotten (its price, its days and its looks) – right after a whole scan, which
+-- has just seen everything that is for sale now. Else the saved prices only grow, and are read at every login. Only this
+-- realm's and faction's; one whose time can't be read is left alone.
+local FORGET = 30 * 86400
+function P.Forget(m, now)
+    if type(m) ~= "table" or type(m.it) ~= "table" then return 0 end
+    now = now or time()
+    local n = 0
+    for id, e in pairs(m.it) do
+        local t = tonumber(tostring(e):match("^%d+:%d+:(%d+)$"))
+        if t and now - t > FORGET then
+            m.it[id] = nil
+            if type(m.h) == "table" then m.h[id] = nil end
+            if type(m.d) == "table" then m.d[id] = nil end
+            n = n + 1
+        end
+    end
+    return n
+end
 local scan, btn   -- scan: { want = "start"/"more" (to send), waiting = the same (sent), seen = rows, at = when }
 local ours        -- (the search being sent is the scan's)
 local trade       -- { win, mode, sel, … }: Buy and Sell, further down
@@ -194,6 +213,7 @@ local function Finish(ok, why)
     if ok and Market() then Market().took = math.floor((GetTime() - s.from) * 10) / 10 end   -- (seconds)
     if ok then   -- (what wasn't there any more: gone)
         for id, e in pairs(fresh) do if e.at < s.began then fresh[id] = nil end end
+        P.Forget(Market())
     end
     if P.Scanned then ns.Safe("prices", P.Scanned, ok, s.began) end
     if P.quiet then   -- (Deals looking by itself: no line in chat each time)
@@ -1178,7 +1198,7 @@ end
             for _, p in ipairs(round50) do T.roundAll = T.roundAll + #p end
         end
         local part = table.remove(round50, 1)
-        if not part then return end
+        if not part then T.asked50 = now + 10 - GAP return end   -- (none could be a deal: worked out again in ten seconds, not twice a second)
         T.roundDone = T.roundDone + #part
         T.asked50, T.keys, T.look = now, { part }, true
         T.Ready()
@@ -1259,7 +1279,7 @@ end
         end
         T.asking = ask
         if not pcall(A.SearchForItemKeys, part, {}) then T.asking, T.keys = nil, nil return end
-        C_Timer.After(10, function() if T.asking == ask then T.asking, T.keys = nil, nil; ns.Safe("prices", T.Paint) end end)
+        C_Timer.After(10, function() if T.asking == ask then T.asking, T.keys, T.look = nil, nil, nil; ns.Safe("prices", T.Paint) end end)
     end
     function T.Answered()   -- (its prices are noted already)
         local ask = T.asking
@@ -1763,7 +1783,17 @@ end
             if not q or q.id ~= s.id or GetTime() - q.at < 0.5 then return end   -- (a price that changed under your click)
             T.quote, T.asked, T.buying = nil, nil, q
             if not pcall(A.ConfirmCommoditiesPurchase, q.id, q.qty) then T.buying = nil; Say("The game refused it.", 1, 0.5, 0.3)
-            else Say("Buying " .. q.qty .. "…") end
+            else
+                Say("Buying " .. q.qty .. "…")
+                C_Timer.After(15, function()   -- (no answer at all: not held up for good)
+                    if T.buying ~= q then return end
+                    T.buying = nil
+                    if T.win and T.win:IsShown() then
+                        Say("No answer from the auction house: look in your mail before you try again.", 1, 0.5, 0.3)
+                        ns.Safe("prices", T.Paint)
+                    end
+                end)
+            end
             T.Paint()
             return
         end
@@ -2589,6 +2619,7 @@ end
             T.Under(false)
             Drop()
             T.want, T.sel, T.watch, P.quiet = nil, nil, nil, nil
+            T.keys, T.asking, T.look = nil, nil, nil   -- (a look-up not sent yet would stop the next watch and the next check)
             self:Hide()
             Front(T.tab, false)
             if T.was then Front(T.was, true); T.was = nil end
@@ -2917,6 +2948,7 @@ end
         if T.win:IsShown() and T.mode == mode and T.deals == want then return end
         Drop()
         T.deals = want
+        T.keys, T.asking, T.look = nil, nil, nil   -- (the other page's look-up: not this one's)
         if T.told then T.told:Hide() end
         T.mode, T.sel, T.want, T.top, T.said, T.query, T.found, T.type = mode, nil, nil, 0, nil, nil, nil, nil
         T.win.find:SetText("")
@@ -2941,6 +2973,7 @@ end
     function P.Clicked(link)
         if not (T.win and T.win:IsShown()) or type(link) ~= "string" then return end
         if ChatEdit_GetActiveWindow and ChatEdit_GetActiveWindow() then return end
+        if ns.Whispers and ns.Whispers.Writing and ns.Whispers.Writing() then return end   -- (WatchX's own chat line, or its quick reply)
         local key, id = link:match("item:[%-%d:]+"), tonumber(link:match("item:(%d+)"))
         if not id then return end
         C_Timer.After(0, function()   -- (the box for splitting a stack opens on the same click)

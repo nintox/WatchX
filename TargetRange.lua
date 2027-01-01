@@ -11,6 +11,7 @@ local LoadPoint, MakeLabel, Pct, Rescale, SavePoint = K.LoadPoint, K.MakeLabel, 
 local db = function() return ns.db end
 
 local fr, ticker, ranges, shown, label
+local rescan   -- your spells changed in a fight: read again when it ends
 local Plain = ns.Plain   -- (a hidden value -> nil)
 local function On() return db() and db().plateRange ~= false end
 local function Info(id)
@@ -264,6 +265,7 @@ local function Exact()
     d, checked = ok and tonumber(Plain(d)), ok and Plain(checked)
     if d and d >= 0 and checked == true then return math.sqrt(d) end
 end
+local saidReach = {}   -- (one table, emptied for each look: this runs 5 times a second)
 function ns.MeasureRange()
     if not ranges then Scan() end
     local friend = Friendly()
@@ -295,7 +297,8 @@ function ns.MeasureRange()
         if e then lo, hi = e, e end
         return nil, lo, hi, reach, true
     end
-    local said = {}   -- (a reach your spells answered: no item asked for it)
+    local said = saidReach   -- (a reach your spells answered: no item asked for it)
+    for k in pairs(said) do said[k] = nil end
     for _, r in ipairs(ranges) do
         local v = InRange(r)
         if v == true then
@@ -333,12 +336,12 @@ function ns.MeasureRange()
     if hi and lo > hi then lo = hi end
     return melee, lo, hi, reach
 end
+local function Whole(v) return tostring(math.floor(v + 0.5)) end   -- (Yards' own: not made again for each look)
 local function Yards(lo, hi)
-    local function n(v) return tostring(math.floor(v + 0.5)) end
-    if hi and lo == hi then return n(lo) .. " yd" end
-    if hi and lo > 0 then return n(lo) .. "–" .. n(hi) .. " yd" end
-    if hi then return "≤ " .. n(hi) .. " yd" end   -- (how near isn't known: in a fight the game only tells your spells' reach)
-    if lo > 0 then return "> " .. n(lo) .. " yd" end
+    if hi and lo == hi then return Whole(lo) .. " yd" end
+    if hi and lo > 0 then return Whole(lo) .. "–" .. Whole(hi) .. " yd" end
+    if hi then return "≤ " .. Whole(hi) .. " yd" end   -- (how near isn't known: in a fight the game only tells your spells' reach)
+    if lo > 0 then return "> " .. Whole(lo) .. " yd" end
     return ""
 end
 local GREEN, GOLD, RED, GREY = "|cff40ff40", "|cffffd100", "|cffff5050", "|cffdddddd"
@@ -872,7 +875,7 @@ function ns.RangeWhy()
     P("  The box shows " .. tostring((ns.RangeText()) or "nothing") .. ".")
 end
 local ev = CreateFrame("Frame")
-for _, e in ipairs({ "PLAYER_TARGET_CHANGED", "SPELLS_CHANGED", "PLAYER_ENTERING_WORLD", "PLAYER_SWING_RANGE_UPDATE",
+for _, e in ipairs({ "PLAYER_TARGET_CHANGED", "SPELLS_CHANGED", "PLAYER_REGEN_ENABLED", "PLAYER_ENTERING_WORLD", "PLAYER_SWING_RANGE_UPDATE",
         "UI_SCALE_CHANGED", "DISPLAY_SIZE_CHANGED" }) do
     pcall(ev.RegisterEvent, ev, e)
 end
@@ -892,7 +895,13 @@ ev:SetScript("OnEvent", function(_, e, ...)
         if fr and fr:IsShown() then ns.Safe("range", Update) end
         return
     end
-    if e == "SPELLS_CHANGED" then ranges, itemBands = nil, nil end
+    if e == "SPELLS_CHANGED" then
+        -- (in a fight the spellbook may not be readable: the list you have is kept, and read again as the fight ends)
+        if ranges and InCombatLockdown() then rescan = true else ranges, itemBands = nil, nil end
+    elseif e == "PLAYER_REGEN_ENABLED" then
+        if not rescan then return end
+        rescan, ranges, itemBands = nil, nil, nil
+    end
     if (e == "PLAYER_TARGET_CHANGED" or e == "UI_SCALE_CHANGED" or e == "DISPLAY_SIZE_CHANGED") and fr and fr.attached and C_Timer then
         C_Timer.After(0, function() if fr and fr.attached and not fr.dragging then ns.Safe("range", ns.RangePlace) end end)
     end

@@ -134,7 +134,6 @@ end
 -- (a shaman's Windfury Weapon) is cast, an item in your bags (any rank: "Instant Poison" finds "Instant Poison
 -- VI", the highest) is put on that weapon. The off hand only counts with a weapon there (not a shield).
 local function WeaponLine(line)
-    local l = tostring(line):lower()
     local rest = tostring(line):match("^%s*[Mm]ain[%s%-]*[Hh]and%s*:%s*(.+)$")
     if rest then return 16, rest end
     rest = tostring(line):match("^%s*[Oo]ff[%s%-]*[Hh]and%s*:%s*(.+)$")
@@ -178,6 +177,7 @@ end
 local weaponItem = {}   -- itemID -> true / false (its text, read once)
 local weaponLevel = {}  -- itemID -> the level it needs ("Requires Level 28"): tells ranks with the same name apart
 local weaponTries = {}  -- itemID -> how often its text came without its "Use:" line (not loaded yet)
+local textTries = {}    -- itemID -> how often its text didn't come at all
 local unread = false     -- an item's text wasn't there yet: the bags are looked at again in a moment
 -- by name too, in case its text isn't loaded: "… Poison", "… Oil", "… Sharpening Stone", "… Weightstone"
 local function WeaponByName(name)
@@ -200,7 +200,10 @@ local function IsWeaponItem(id, bag, slot, name)
     local text = ns.ItemTooltipText and ns.ItemTooltipText(id, bag, slot)
     if type(text) ~= "string" then
         if WeaponByName(name) then return true end   -- (not kept: its text is read when it's there)
-        unread = true
+        -- (looked at again in a moment, ten times: an item whose text never comes must not have the bags read every
+        --  2 s for the whole session – after that it's read again when your bags change)
+        local t = textTries[id] or 0
+        if t < 10 then textTries[id] = t + 1; unread = true end
         return false
     end
     local l = text:lower()

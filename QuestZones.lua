@@ -25,13 +25,14 @@ function Z.FoldOn() return db().questFold ~= false end              -- the colla
 function Z.UntrackOn() return db().questUntrack ~= false end        -- the untrack all button in the log
 
 -- ready to hand in: complete – or one with nothing to do ("Report to …": the game never calls it complete); not failed
+local READY_ASKS = { "ReadyForTurnIn", "IsComplete" }   -- (made once: asked for every quest at every look)
 local function Ready(id)
     local C = C_QuestLog
     if C.IsFailed then
         local ok, f = pcall(C.IsFailed, id)
         if ok and f == true then return false end
     end
-    for _, k in ipairs({ "ReadyForTurnIn", "IsComplete" }) do
+    for _, k in ipairs(READY_ASKS) do
         if C[k] then
             local ok, v = pcall(C[k], id)
             if ok and (v == true or v == 1) then return true end

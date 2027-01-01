@@ -127,23 +127,32 @@ function E.FromScore()
     local list = not big or E.BigList()
     if big and not list and not E.GridOn() then E.GridRefresh() return end
     local mine, group, keep = E.MyFac(rows), nil, {}
+    local changed = false
     for _, r in ipairs(rows) do
         local enemy
         if r.fac then enemy = r.fac ~= mine
         else group = group or E.Group(); enemy = not group[r.key] end   -- (the team not told: all but your group)
         if enemy then
-            local e = E.byKey[r.key] or E.Add(r.key, r.name)
+            local e = E.byKey[r.key]
+            if not e then e = E.Add(r.key, r.name); changed = true end
             e.fromScore = true
             if r.token then e.class = r.token end
             if r.rank then e.rank = r.rank end
             keep[e.key] = true
         end
     end
-    for key, e in pairs(E.byKey) do if e.fromScore and not keep[key] then E.Remove(key) end end   -- (left the game)
+    for key, e in pairs(E.byKey) do if e.fromScore and not keep[key] then E.Remove(key); changed = true end end   -- (left the game)
     E.gridSorted = nil   -- (classes told since)
     if big then E.GridRefresh() end
     if not list then return end
-    E.Layout()
+    -- (the scoreboard comes many times a second while it's open: the rows are set out again – a sort, and each row's
+    --  macro – only when someone came or went, or a row isn't where its class puts it: e.laid is the class it was sorted by)
+    if not changed then
+        for _, e in ipairs(E.list) do
+            if e.row == nil or e.laid ~= (e.class or "") then changed = true break end
+        end
+    end
+    if changed then E.Layout() end
     E.Paint(GetTime())
 end
 -- their class: the scoreboard's, or the one WatchX has from meeting them before
@@ -484,6 +493,7 @@ function E.Layout()
         local r = E.rows[i] or E.NewRow(i)
         if r.e ~= e then r.e, r.state, r.cls = e, nil, nil end
         e.row = r
+        e.laid = e.class or ""
         local mac = (not e.sample and ns.TargetMacro) and ns.TargetMacro(e.first, e.name, e.key) or ""
         if r.mac ~= mac then r.mac = mac; r:SetAttribute("macrotext1", mac) end
         r.bound = (not e.sample) and e.key or nil
@@ -518,7 +528,9 @@ function E.PaintRow(r, now)
         r.rank:SetShown(e.rank ~= nil)
         r.name:SetPoint("LEFT", r.name:GetParent(), "LEFT", E.RH + (e.rank and (E.RH - 2) or 0), 0)
     end
-    if e.dead and e.backAt and now >= e.backAt then   -- (the wave has been: back, at full health)
+    if e.dead and e.backAt and now >= e.backAt and e.deadSeen and now - e.deadSeen < 1 then
+        e.backAt = now + 2   -- (seen dead this very moment: they haven't released – looked at again soon, not alive for one tick)
+    elseif e.dead and e.backAt and now >= e.backAt then   -- (the wave has been: back, at full health)
         e.dead, e.backAt = nil, nil
         r.state = "back"
         r.hp:SetMinMaxValues(0, 1); r.hp:SetValue(1); r.pct:SetText("")
@@ -878,7 +890,10 @@ function E.GridPaint()
         local c, e = f.cells[i], list[i]
         local state, cls = "empty", nil
         if e then
-            if e.dead and e.backAt and now >= e.backAt then e.dead, e.backAt = nil, nil end   -- (their wave came)
+            if e.dead and e.backAt and now >= e.backAt then
+                if e.deadSeen and now - e.deadSeen < 1 then e.backAt = now + 2   -- (seen dead this very moment: not released yet)
+                else e.dead, e.backAt = nil, nil end   -- (their wave came)
+            end
             state = e.state or (e.dead and "dead") or ((e.near and now - e.near <= E.GRID_NEAR) and "near") or "far"
             cls = e.class
         end

@@ -365,6 +365,7 @@ function PL.Place(b, name, i, n, bar, plate)
     if k and k[1] == L and k[2] == i and k[3] == n and k[4] == bar and k[5] == plate then return L end
     if not k then k = {}; b.wxPlace = k end
     k[1], k[2], k[3], k[4], k[5] = L, i, n, bar, plate
+    b.wxBuffAt = nil   -- (moved here: PL.PlaceBuff's own note of where it put this one no longer holds)
     local dx = L.x + PL.IconOffset(L.g, i, n, L.s)
     b:SetSize(L.s, L.s)
     b:ClearAllPoints()
@@ -491,13 +492,20 @@ function PL.PlaceBuff(b, list, i, n, bar, plate)
     local L = PL.All().buffs
     local s, dx, dy = PL.BuffSpot(L, list, i, n)
     local x, y = L.x + dx, L.y + dy
-    b:SetSize(s, s)
-    b:ClearAllPoints()
-    if bar then
-        b:SetPoint("CENTER", bar, L.p, x, y)
-    elseif plate then
-        local px, py = PL.PointXY(L.p)
-        b:SetPoint("CENTER", plate, "TOP", px + x, py - PL.BAR_TOP - PL.BAR_H / 2 + y)
+    -- (as PL.Place: only when it would go somewhere else – every plate is painted again at each sweep)
+    local k = b.wxBuffAt
+    if not (k and k[1] == L and k[2] == s and k[3] == x and k[4] == y and k[5] == bar and k[6] == plate) then
+        if not k then k = {}; b.wxBuffAt = k end
+        k[1], k[2], k[3], k[4], k[5], k[6] = L, s, x, y, bar, plate
+        b.wxPlace = nil   -- (and PL.Place's note, should this one ever be placed by it)
+        b:SetSize(s, s)
+        b:ClearAllPoints()
+        if bar then
+            b:SetPoint("CENTER", bar, L.p, x, y)
+        elseif plate then
+            local px, py = PL.PointXY(L.p)
+            b:SetPoint("CENTER", plate, "TOP", px + x, py - PL.BAR_TOP - PL.BAR_H / 2 + y)
+        end
     end
     local font = s > L.s and "NumberFontNormalLarge" or "NumberFontNormal"
     if b.cd and b.cd.SetCountdownFont and b.wxFont ~= font then b.wxFont = font; pcall(b.cd.SetCountdownFont, b.cd, font) end

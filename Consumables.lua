@@ -167,7 +167,10 @@ end
 -- ---------------------------------------------------------------- the items
 -- its name and level as the game says them (asked for when not loaded yet: ours meanwhile)
 local asked = {}
+local named = {}   -- [item ID] = { name, level }: once the game has said them (they don't change; the list is built several times a second)
 local function NameLevel(e)
+    local c = named[e[1]]
+    if c then return c[1], c[2] end
     local n, _, _, _, lvl = Call((C_Item and C_Item.GetItemInfo) or GetItemInfo, e[1])
     if type(n) ~= "string" or n == "" then
         if GetTime() - (asked[e[1]] or -100) > 30 then
@@ -177,7 +180,9 @@ local function NameLevel(e)
         return e[2], e[3]
     end
     lvl = tonumber(lvl)
-    return n, (lvl and lvl > 0) and lvl or e[3]
+    lvl = (lvl and lvl > 0) and lvl or e[3]
+    named[e[1]] = { n, lvl }
+    return n, lvl
 end
 local function Count(id) return tonumber((Call((C_Item and C_Item.GetItemCount) or GetItemCount, id))) or 0 end
 local function One(e, skill)
@@ -274,6 +279,15 @@ local function ReadOn()
     end
     on.ids, on.names = ids, names
 end
+-- an item's spell: its name and ID, kept once the game gives the ID (it doesn't change)
+local spells = {}
+function U.ItemSpell(item)
+    local c = spells[item]
+    if c then return c[1], c[2] end
+    local name, id = Call((C_Item and C_Item.GetItemSpell) or GetItemSpell, item)
+    if type(name) == "string" and id then spells[item] = { name, id } end
+    return name, id
+end
 -- is it on you, when it runs out (nil: not known), and how much it gives (nil: not known – an oil or a stone)
 local function IsOn(line)
     local yes, till, most = false, nil, nil
@@ -289,7 +303,7 @@ local function IsOn(line)
     if line.food then return ns.levelBonus ~= nil and (ns.levelBonus.food or 0) > 0 end   -- (Well Fed, as the XP boosts see it)
     local k = U.KINDS[line.kind]
     for i = 2, #k do
-        local name, id = Call((C_Item and C_Item.GetItemSpell) or GetItemSpell, k[i][1])
+        local name, id = U.ItemSpell(k[i][1])
         -- (by its name only when its spell isn't known: a scroll's buff and an elixir's can share one)
         if id then
             if on.ids[id] then Yes(on.ids[id], k[i]) end

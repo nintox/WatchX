@@ -43,6 +43,11 @@ function B.Map()
             end
         end
     end
+    if G and G.Sets and not G.setCache then   -- (the game didn't say its sets yet – Gear keeps none then: nor is this kept)
+        local m = byItem
+        byItem = nil
+        return m
+    end
     return byItem
 end
 function B.SetsOf(itemID)
@@ -228,6 +233,7 @@ local function Hover(tip, bag, slot)
     if tip ~= GameTooltip or not (B.On() or B.QuestOn() or B.KeepOn()) or not Vendor() or InCombatLockdown() then return end
     local owner = tip:GetOwner()
     if guard and owner == guard then return end
+    if owner and owner.wxOwnTip then return end   -- (a row of WatchX's own showing that item: its right-click is its own)
     if not (owner and type(bag) == "number" and type(slot) == "number") then return end
     local list, quest = B.Why(bag, slot)
     if not (list or quest) then return end
@@ -453,6 +459,7 @@ local function VRow(p, i)
     r:SetScript("OnEnter", function(self)
         local a = self.x and self.x.at[1]
         if not a then return end
+        self.wxOwnTip = true   -- (not a bag slot: the sell guard and the scroll button stay off it – Scrolls.lua)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         if not pcall(GameTooltip.SetBagItem, GameTooltip, a.bag, a.slot) then GameTooltip:SetText(self.x.name) end
         GameTooltip:AddLine("|cffffd100Click:|r tick it  |cffffd100Right-click:|r never sell this", 1, 1, 1)

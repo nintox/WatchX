@@ -101,12 +101,17 @@ function P.Towns()
     return all
 end
 -- the town they asked for: the one after "to" first, else the first named. loose: an answer ("IF") – "if" alone counts
+local PARTS = {}   -- a town's name or short name -> its words (split once: this runs for every chat line while you sell)
 function P.Town(list, loose)
     local best, at, afterTo
     for _, t in ipairs(P.Towns()) do
         for _, a in ipairs(t[3]) do
-            local parts = {}
-            for w in a:gmatch("%S+") do parts[#parts + 1] = w end
+            local parts = PARTS[a]
+            if not parts then
+                parts = {}
+                for w in a:gmatch("%S+") do parts[#parts + 1] = w end
+                PARTS[a] = parts
+            end
             for i = 1, #list - #parts + 1 do
                 local hit = true
                 for k = 1, #parts do if list[i + k - 1] ~= parts[k] then hit = false break end end
@@ -122,12 +127,16 @@ function P.Town(list, loose)
     return best and best[1] or nil
 end
 -- your own words that make a line a request too (Settings), comma between them
+local phrasesOf, phrases   -- (the setting's text they were made from: made again only when that changes)
 function P.Phrases()
+    local text = tostring(Opt("sellWords", "") or "")
+    if phrasesOf == text and phrases then return phrases end
     local out = {}
-    for ph in tostring(Opt("sellWords", "") or ""):gmatch("[^,;\n]+") do
+    for ph in text:gmatch("[^,;\n]+") do
         local w = table.concat(Words(ph), " ")
         if w ~= "" then out[#out + 1] = w end
     end
+    phrasesOf, phrases = text, out
     return out
 end
 -- a request for a portal, and to where. A line needs a "want" word (WTB, LF, need, anyone …) and a port word – or
@@ -500,9 +509,19 @@ function P.Quote(e, how)
     return ("Portal – where to? %s%s – %s."):format(list, price and (", " .. P.Money(price) .. " each") or "", inv)
 end
 -- an invite, a whisper: sent (or, in test mode, said) – and noted in the ledger
+-- when each player was last whispered and invited, by name: a row that left the list (not heard from, the list full,
+-- taken off, selling stopped and started) and comes back is not whispered and invited again at once
+P.last = {}
+local function Last(name)
+    local k = Short(name):lower()
+    local l = P.last[k]
+    if not l then l = {}; P.last[k] = l end
+    return l
+end
 local function Invite(e)
     if not Do("invite", e.name) then return false end
     e.inv = GetTime()
+    Last(e.name).inv = e.inv
     local b = BookRow(e)
     b.inv, b.at = true, Now()
     Note("inv", e.name, { test = Testing() or nil })
@@ -512,6 +531,7 @@ local function Tell(e, how)
     local text = P.Quote(e, how)
     Do("whisper", e.name, text)
     e.told = GetTime()
+    Last(e.name).told = e.told
     local b = BookRow(e)
     b.told, b.at = true, Now()
     Note("tell", e.name, { x = text, test = Testing() or nil })
@@ -562,6 +582,11 @@ function P.Heard(msg, sender, whisper)
             if #P.list >= MAX_LIST then return end
         end
         e = { name = sender, t0 = now }
+        local l = P.last[Short(sender):lower()]   -- (on the list before, a moment ago: not told and invited again so soon)
+        if l then
+            if l.told and now - l.told < TELL_AGAIN then e.told = l.told end
+            if l.inv and now - l.inv < INVITE_AGAIN then e.inv = l.inv end
+        end
         P.list[#P.list + 1] = e
         if Opt("sellSound", true) ~= false and PlaySound then pcall(PlaySound, (SOUNDKIT and SOUNDKIT.TELL_MESSAGE) or 3081) end
     end
@@ -679,6 +704,9 @@ function P.Sweep()
         end
     end
     for town, t in pairs(P.up) do if t <= now then P.up[town] = nil end end
+    for k, l in pairs(P.last) do   -- (both long ago: forgotten)
+        if now - (l.told or -TELL_AGAIN) >= TELL_AGAIN and now - (l.inv or -TELL_AGAIN) >= TELL_AGAIN then P.last[k] = nil end
+    end
     P.Roster()
     P.Refresh()
     if P.BookRefresh then P.BookRefresh() end

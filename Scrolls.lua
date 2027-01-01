@@ -24,11 +24,11 @@ local Plain = ns.Plain   -- (a hidden value -> nil)
 
 -- The spell's name if you know it, else nil. (Asked on each hover: cheap, and a new rank counts at once.)
 local function Known(ids, fallback)
+    local SB = C_SpellBook or {}
+    local ways = { SB.IsSpellKnown or false, SB.IsSpellInSpellBook or false, IsPlayerSpell or false, IsSpellKnown or false }
     for _, id in ipairs(ids) do
         local known = false
-        local SB = C_SpellBook or {}
-        for _, f in ipairs({ SB.IsSpellKnown or false, SB.IsSpellInSpellBook or false, IsPlayerSpell or false,
-                IsSpellKnown or false }) do
+        for _, f in ipairs(ways) do
             if f then
                 local ok, yes = pcall(f, id)
                 if ok and Plain(yes) == true then known = true break end
@@ -210,6 +210,7 @@ local function Hover(tip, bag, slot)
     if not On() and not LockOn() then Why("it's switched off in Settings > WatchX") return end
     if InCombatLockdown() then Why("you were in a fight") return end
     local owner = tip:GetOwner()
+    if owner and owner.wxOwnTip then return end   -- (a row of WatchX's own showing that item, not a bag slot: its right-click is its own)
     if btn and owner == btn then bag, slot = btn.bag, btn.slot end
     local key = tostring(owner) .. ":" .. tostring(bag) .. ":" .. tostring(slot)
     if saidAt == GetTime() and saidFor == key then return end

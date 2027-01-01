@@ -86,10 +86,9 @@ end
 -- ---------------------------------------------------------------- the dots
 local function InGroup(name)
     if Call(IsInGroup) ~= true then return false end
-    for _, n in ipairs({ name, Short(name) }) do
-        if Call(UnitInParty, n) or Call(UnitInRaid, n) then return true end
-    end
-    return false
+    if Call(UnitInParty, name) or Call(UnitInRaid, name) then return true end
+    local s = Short(name)   -- (no table for the two names: this runs for every position heard and every row)
+    return s ~= name and (Call(UnitInParty, s) or Call(UnitInRaid, s)) and true or false
 end
 local function ClassRGB(cls)
     local c = RAID_CLASS_COLORS and cls and RAID_CLASS_COLORS[cls]
@@ -195,7 +194,8 @@ function G.Place(name)
     local lab = mb.pins.world.label
     lab:SetText(Opt("guildNames") and Short(name) or "")
     lab:SetTextColor(r, g, b)
-    pcall(P.AddWorldMapIconMap, P, REF, mb.pins.world, mb.m, mb.x, mb.y, HBD_PINS_WORLDMAP_SHOW_CONTINENT or 2)
+    local ok, put = pcall(P.AddWorldMapIconMap, P, REF, mb.pins.world, mb.m, mb.x, mb.y, HBD_PINS_WORLDMAP_SHOW_CONTINENT or 2)
+    if ok and put == false then Unpin(mb) return end   -- (a map the library can't place: no dot, not the old one left at the last spot)
     if Opt("guildMini") then
         pcall(P.AddMinimapIconMap, P, REF, mb.pins.mini, mb.m, mb.x, mb.y, true, false)
     else
@@ -513,8 +513,9 @@ function G.Ping(name)
     p.ping:SetVertexColor(r, g, b)
     if p.pingAnim then
         p.pingAnim:Stop(); p.pingAnim:Play()
-        local anim = p.pingAnim
-        C_Timer.After(4, function() anim:Stop(); p.ping:SetAlpha(0) end)
+        local anim, at = p.pingAnim, GetTime()
+        p.pingAt = at
+        C_Timer.After(4, function() if p.pingAt == at then anim:Stop(); p.ping:SetAlpha(0) end end)   -- (clicked again since: that click's own timer ends it)
     end
 end
 

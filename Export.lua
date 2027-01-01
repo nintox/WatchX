@@ -16,7 +16,8 @@ local db = function() return ns.db end
 
 -- what goes where. Caches the addon fills by itself, and the logs, are never exported.
 local NEVER = { roles = true, log = true, previousLog = true, recipes = true, xpFoods = true, methodFailed = true,
-    mobs = true, exitAt = true, exitWhy = true, chatlogOn = true }
+    mobs = true, exitAt = true, exitWhy = true, chatlogOn = true,
+    darkRecord = true, darkPlate = true, darkMap = true, darkFrame = true, winDump = true }   -- (/wx dark record and the like: the developer's dumps)
 local ENEMIES = { enemies = true, kosGuilds = true, wanted = true }
 local SECRET = { discordWebhook = true, ntfyUrl = true, discordMention = true, bridgeKey = true }
 
@@ -236,7 +237,7 @@ local function Build()
         if w.secrets then parts[#parts + 1] = "|cffff8040phone links|r" end
         win.pending = t
         win.imp:SetText(Acc() .. "Yes, import|r")
-        win.status:SetText("From " .. (t.at and date("%d %b %Y %H:%M", t.at) or "?") .. ": " .. table.concat(parts, ", ")
+        win.status:SetText("From " .. (type(t.at) == "number" and date("%d %b %Y %H:%M", t.at) or "?") .. ": " .. table.concat(parts, ", ")
             .. ". Click again to import.")
     end)
     win.imp:SetPoint("LEFT", mk, "RIGHT", 8, 0)

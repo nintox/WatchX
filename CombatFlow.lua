@@ -603,14 +603,21 @@ function F.PetOn(unit)
     if UnitIsDead and Plain(UnitIsDead("pet")) == true then return false end
     return Plain(UnitIsUnit("pettarget", unit)) == true
 end
+-- (unit names made once, not on every hit: "raid7", and a unit's target "nameplate3" -> "nameplate3target")
+local GU = { raid = {}, party = {} }
+for i = 1, 40 do GU.raid[i] = "raid" .. i end
+for i = 1, 4 do GU.party[i] = "party" .. i end
+local TT = {}
+local function TargetOf(u) local t = TT[u]; if not t then t = u .. "target"; TT[u] = t end return t end
 -- someone else in your group on it (their target)?
 function F.OthersOn(unit)
     if not (IsInGroup and IsInGroup()) then return F.Crowd(unit) end
     local raid = IsInRaid and IsInRaid()
     local n = raid and math.min(40, tonumber(Plain(GetNumGroupMembers())) or 0) or 4
+    local names = raid and GU.raid or GU.party
     for i = 1, n do
-        local u = (raid and "raid" or "party") .. i
-        if Plain(UnitExists(u)) == true and Plain(UnitIsUnit(u, "player")) ~= true and Plain(UnitIsUnit(u .. "target", unit)) == true then return true end
+        local u = names[i]
+        if Plain(UnitExists(u)) == true and Plain(UnitIsUnit(u, "player")) ~= true and Plain(UnitIsUnit(TargetOf(u), unit)) == true then return true end
     end
     return false
 end
@@ -618,7 +625,7 @@ end
 -- (the game says nothing of who hit it: then only what's surely yours shows, as in a group)
 function F.Crowd(unit)
     if Plain(UnitIsTapDenied and UnitIsTapDenied(unit)) == true then return true end
-    local t = unit .. "target"
+    local t = TargetOf(unit)
     if Plain(UnitIsPlayer(t)) == true and Plain(UnitIsUnit(t, "player")) ~= true then return true end
     -- another player's nameplate whose target it is
     local ok, plates = pcall(function() return C_NamePlate and C_NamePlate.GetNamePlates and C_NamePlate.GetNamePlates() end)
@@ -626,7 +633,7 @@ function F.Crowd(unit)
         for _, p in ipairs(plates) do
             local u = p.namePlateUnitToken or (type(p.UnitFrame) == "table" and p.UnitFrame.unit)
             if type(u) == "string" and Plain(UnitIsPlayer(u)) == true and Plain(UnitIsUnit(u, "player")) ~= true
-                and Plain(UnitIsUnit(u .. "target", unit)) == true then return true end
+                and Plain(UnitIsUnit(TargetOf(u), unit)) == true then return true end
         end
     end
     return false
@@ -747,7 +754,9 @@ function F.Mine(school, heal)
         c.hits = c.hits + 1
         if c.hits >= (c.max or 1) then table.remove(q, ci) end
         local wait = c.travel and (c.travel - (now - c.at)) or 0
-        if wait > 0.05 then return true, c.icon or SchoolIcon(school), ("Shown as your cast lands, %.1f s later"):format(wait), nil, wait end
+        if wait > 0.05 then   -- (its words only for /wx flow why: not made for every hit)
+            return true, c.icon or SchoolIcon(school), F.why and F.why > 0 and ("Shown as your cast lands, %.1f s later"):format(wait) or nil, nil, wait
+        end
         return true, c.icon or SchoolIcon(school), "Shown, it came just after your cast"
     end
     if not heal then
@@ -770,6 +779,7 @@ function F.Mine(school, heal)
     if not group and not pvp and not F.Crowd("target") then return true, icon, "Shown, you're alone on it" end
     if Opt("flowGroupAll") == true then return true, icon, "Shown, as your setting Others' hits too is on" end
     if physical and swing then return true, F.SwingIcon(), "Shown, it's your swing" end
+    if not (F.why and F.why > 0) then return false end   -- (the words only for /wx flow why)
     return false, nil, ("Not shown. %s, it didn't come just after your cast, and no DoT of yours hits in its school"):format(group and "You're in a group" or pvp and "It's a player others may hit too" or "Someone else is on it")
 end
 -- /wx flow why: the next hits the game tells of on your target, and whether they were shown
@@ -805,8 +815,7 @@ end
 --   else the one hitting you – its face: your target first, then an enemy nameplate whose target you are;
 --   else the world: a fall (a feather), drowning (the breath), fire, lava and the rest in their school's icon.
 -- Your target's and the enemy nameplates' casts are heard for it (only while hits on you are on).
-local TT = {}   -- "nameplate3" -> "nameplate3target" (no string made per event)
-local function TargetOf(u) local t = TT[u]; if not t then t = u .. "target"; TT[u] = t end return t end
+-- (TargetOf, above: "nameplate3" -> "nameplate3target", no string made per event)
 F.foeCasts, F.foeSchool = {}, {}   -- the last few casts at you (newest first); spell ID -> the school its hits came in
 function F.FoeCast(unit, spellID)
     if Plain(UnitCanAttack("player", unit)) ~= true or Plain(UnitIsUnit(TargetOf(unit), "player")) ~= true then return end
@@ -946,7 +955,17 @@ end
 -- a line now, or as your bolt lands
 function F.Later(wait, k, o)
     if not (wait and wait > 0.05 and C_Timer) then return F.Add(k, o) end
-    C_Timer.After(wait, function() ns.Safe("combat text", F.Add, k, o) end)
+    -- (the mob it was cast at: with another target by the time it lands, the number stays with the first one's
+    --  nameplate – or goes to the lane when that's gone – and never rises from the new target)
+    local guid = not o.unit and UnitGUID and Plain(UnitGUID("target")) or nil
+    local plate = guid and not o.plate and F.PlateOf("target") or nil
+    C_Timer.After(wait, function()
+        if guid and Plain(UnitGUID("target")) ~= guid then
+            if plate and plate.IsShown and not plate:IsShown() then plate = nil end
+            if plate then o.plate = plate else o.unit = "none" end
+        end
+        ns.Safe("combat text", F.Add, k, o)
+    end)
 end
 -- your pet's hit: a little smaller, its face beside it (its spell's icon for a cast), physical in its own colour
 function F.PetLine(unit, amount, crit, small, school, icon)
@@ -967,6 +986,7 @@ function F.PetCombat(unit, action, flag, amount, school)
     local mine, icon, why = F.PetHit(unit, school)
     F.Why("pet's target", action, amount, school, why or "Not shown, it isn't your pet's")
     if not mine then return end
+    F.petShown = true   -- (taken: not asked again as an area hit of yours, so it's never shown and counted twice)
     if action == "WOUND" then
         F.PetLine(unit, amount, flag == "CRITICAL" or flag == "CRUSHING", flag == "GLANCING", school, icon)
     else
@@ -978,7 +998,12 @@ end
 F.petUnit = nil
 local pw = CreateFrame("Frame")
 pw:SetScript("OnEvent", function(_, _, unit, ...)
-    if unit and unit == F.petUnit then ns.Safe("combat text", F.PetCombat, unit, ...) end
+    if unit and unit == F.petUnit then
+        F.petShown = nil
+        ns.Safe("combat text", F.PetCombat, unit, ...)
+        -- (not your pet's: it can still be your own area hit – asked here, after the pet, and not on the other frame)
+        if not F.petShown and F.hearingAoe then ns.Safe("combat text", F.AoeCombat, unit, ...) end
+    end
 end)
 function F.PetAway()
     return On() and Opt("flowOut") ~= false and Opt("flowPet") ~= false and Opt("flowGame") ~= true and Plain(UnitExists("pettarget")) == true
@@ -1062,6 +1087,7 @@ end
 local aoeEv = CreateFrame("Frame")
 aoeEv:SetScript("OnEvent", function(_, _, unit, ...)
     if type(unit) ~= "string" or unit:byte(1) ~= 110 or not unit:find("^nameplate%d") then return end   -- (110: "n")
+    if unit == F.petUnit then return end   -- (your pet's mob: heard on the pet's frame, which asks here when the hit isn't the pet's)
     ns.Safe("combat text", F.AoeCombat, unit, ...)
 end)
 function F.HearAoe()
