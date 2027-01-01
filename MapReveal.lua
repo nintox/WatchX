@@ -211,7 +211,12 @@ local function Tip(self)
     if not (m and m.cont[n[2]]) then state = "|cff9d9282Open a flight master's map on this continent once, and WatchX knows if you have it|r"
     elseif m.nodes[n[1]] then state = "|cff40ff40You have this flight path|r"
     else state = "|cffff8040Not found yet|r" end
-    K.Tip(self, n[6], "Flight master", state)
+    -- (up and to the left of the pin: another addon's pin on the same spot may open its own words to the right)
+    GameTooltip:SetOwner(self, "ANCHOR_LEFT")
+    GameTooltip:SetText(n[6])
+    GameTooltip:AddLine("Flight master", 1, 1, 1, true)
+    GameTooltip:AddLine(state, 1, 1, 1, true)
+    GameTooltip:Show()
 end
 local function Pin(n)
     local f = pins[n[1]]
@@ -223,6 +228,10 @@ local function Pin(n)
     f.tex:SetAllPoints()
     f.tex:SetTexture(ICON)
     f:EnableMouse(true)
+    -- Only the mouse over it, for its tip: a click goes through to what's under it, and the mouse over it is told to
+    -- what's under it too – another addon's pin on the same town (a taxi to call there) still answers.
+    if f.SetMouseClickEnabled then pcall(f.SetMouseClickEnabled, f, false) end
+    if f.SetPropagateMouseMotion and not InCombatLockdown() then pcall(f.SetPropagateMouseMotion, f, true) end
     f:SetScript("OnEnter", Tip)
     f:SetScript("OnLeave", GameTooltip_Hide)
     pins[n[1]] = f
