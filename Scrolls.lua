@@ -318,6 +318,8 @@ end
 -- opens (a moment after: its buttons filled) and as the game fills it again. On(): the switch; Each(button, on):
 -- shows or hides that button's mark; marks: the button -> its mark. Gives back the look at every bag window.
 function ns.BagMarker(label, On, Each, marks)
+    ns.bagMarkers = ns.bagMarkers or {}   -- (WatchX's own bag window puts them on its buttons: Bags.lua)
+    ns.bagMarkers[#ns.bagMarkers + 1] = { On = On, Each = Each }
     local hooked = setmetatable({}, { __mode = "k" })
     local function Frame(frame)
         -- (in a fight the game hides your bags' items: the marks left as they are – looked at again after)

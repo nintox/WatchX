@@ -3228,6 +3228,8 @@ function BuildSettings()
         function() if ns.SnapBackWindows then ns.SnapBackWindows() end end, function() return "Snap back" end)
     module("Bags where you put them", "Drag the game's bags by the title and they open there next time",
         function() return db().bagMove == true end, function(v) if ns.BagsSet then ns.BagsSet(v) else db().bagMove = v end end)
+    module("One bag", "All your bags in one WatchX window, with the reagent bag and key ring under their own line",
+        function() return db().bagOne == true end, function(v) if ns.Bags then ns.Bags.Set(v) else db().bagOne = v end end)
     module("The game's settings follow you", "The game's interface options, like nameplates and camera, stay the same on all your PCs",
         function() return db().gameSync ~= false end, function(v) if ns.GameSync then ns.GameSync.Set(v) else db().gameSync = v end end)
     module("Clear view", "Turns off weather, fog, screen glow, sun shafts and camera shake",

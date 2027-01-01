@@ -78,6 +78,7 @@ QuestAuto.lua
 MobRange.lua
 ActionRange.lua
 BagSets.lua
+Bags.lua
 Journal.lua
 FarmBar.lua
 Legacy.lua
