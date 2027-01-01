@@ -640,45 +640,31 @@ local function Parts()
         for _, bag in ipairs(BAGS) do Walk(bag) end
         if REAGENT then Walk(REAGENT) end
         if KEYS then Walk(KEYS, nil, nil, true) end
-        -- (the empty slots: somewhere to drop a thing. One of the bags that take anything, last under "Other", with
-        --  how many of those there are on it. A bag that takes only its own things – a skinning bag, a quiver, the
-        --  reagent bag – is under a line of its own, "Profession": what lies in it, then one empty slot of it with
-        --  how many it has, in the line's colour; the tooltip says which bag it is)
+        -- (the empty slots, all of them: somewhere to drop a thing. Those of the bags that take anything last under
+        --  "Other". A bag that takes only its own things – a skinning bag, a quiver, the reagent bag – is under a
+        --  line of its own, "Profession": what lies in it, then its empty slots in the line's colour; the tooltip
+        --  says which bag it is)
         local shown, extra = {}, 0
-        local any, anyN = nil, 0
-        local only, onlyN = {}, {}   -- (by bag: its first empty slot · how many it has)
+        local names = {}
         for _, b in ipairs(empties) do
             local bag = b:GetParent():GetID()
             if not Special(bag) then
-                any = any or b
-                anyN = anyN + 1
+                byKind.other = byKind.other or {}
+                byKind.other[#byKind.other + 1] = b
+                extra = extra + 1
             else
-                if not only[bag] then only[bag] = b; shown[#shown + 1] = b end
-                onlyN[bag] = (onlyN[bag] or 0) + 1
+                if names[bag] == nil then
+                    local name
+                    if C_Container and C_Container.GetBagName then
+                        local ok, v = pcall(C_Container.GetBagName, bag)
+                        name = ok and Plain(v) or nil
+                    end
+                    names[bag] = type(name) == "string" and name ~= "" and name or "A special bag"
+                end
+                b.wxOnly = names[bag]
+                Edge(b, ONLY)
+                shown[#shown + 1] = b
             end
-        end
-        for _, b in ipairs(shown) do
-            local bag = b:GetParent():GetID()
-            local name
-            if C_Container and C_Container.GetBagName then
-                local ok, v = pcall(C_Container.GetBagName, bag)
-                name = ok and Plain(v) or nil
-            end
-            b.wxOnly = type(name) == "string" and name ~= "" and name or "A special bag"
-            Edge(b, ONLY)
-            if b.Count then
-                b.Count:SetText(tostring(onlyN[bag]))
-                b.Count:Show()
-            end
-        end
-        if any then
-            if any.Count then
-                any.Count:SetText(tostring(anyN))
-                any.Count:Show()
-            end
-            byKind.other = byKind.other or {}
-            byKind.other[#byKind.other + 1] = any
-            extra = 1
         end
         for _, kd in ipairs(KINDS) do
             local l = byKind[kd[1]]
