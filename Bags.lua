@@ -557,9 +557,7 @@ local function Parts()
                 parts[#parts + 1] = { name = kd[2], color = COLOR[kd[1]] or ns.C.text, list = l, count = tostring(#l), keys = kd[1] == "key" }
             end
         end
-        if #empties > 0 then
-            parts[#parts + 1] = { name = "Free", color = ns.C.muted, list = empties, count = tostring(#empties) }
-        end
+        -- (the empty slots aren't shown in this view: how many are free is said at the top)
     end
     free = total - used
     return parts, free
