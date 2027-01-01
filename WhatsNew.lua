@@ -9,6 +9,13 @@ local CloseX, FlatButton, IC_PATH, TH, Window = K.CloseX, K.Button, K.IC_PATH, K
 local db = function() return ns.db end
 
 local NEWS = {   -- newest first
+    { v = "2.52.45", items = {
+        { "One bag: empty slots in By kind", "By kind now shows your empty slots, last under Other, so you can drop a thing from your character window into the bag. "
+            .. "A bag that takes only its own things, like a skinning bag or a quiver, has a line of its own, Profession, with what's in it and its empty slots in purple.",
+          "Interface\\Icons\\INV_Misc_Bag_08" },
+        { "One bag: Gear and tools", "Gear and prof is now called Gear and tools.",
+          "Interface\\Icons\\INV_Misc_Note_01" },
+    } },
     { v = "2.52.44", items = {
         { "One bag: say what a thing is", "Alt + right-click a thing in the bag (Cmd on a Mac) to show it under Gear and tools, Consumables, Reagents, Quest, Junk or Other. Your choice is kept. "
             .. "Gear and tools now holds what's in one of your equipment sets and what you put there yourself, like a mining pick. Other weapons and armour are under Other, still with their item level.",
