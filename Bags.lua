@@ -626,11 +626,11 @@ local function Parts()
         for _, bag in ipairs(BAGS) do Walk(bag) end
         if REAGENT then Walk(REAGENT) end
         if KEYS then Walk(KEYS, nil, nil, true) end
-        -- (the empty slots: somewhere to drop a thing, last under "Other". One of the bags that take anything, with
+        -- (the empty slots: somewhere to drop a thing. One of the bags that take anything, last under "Other", with
         --  how many of those there are on it. And one of each bag that takes only its own things – a skinning bag, a
-        --  quiver, the reagent bag – with how many that bag has: it stands out, a frame of its own colour, and its
-        --  tooltip says what it is)
-        local shown, extra = {}, 0
+        --  quiver, the reagent bag – with how many that bag has: under a line of their own, "Profession", in its
+        --  colour, and the tooltip says which bag it is)
+        local shown, extra, onlyAll = {}, 0, 0
         local any, anyN = nil, 0
         local only, onlyN = {}, {}   -- (by bag: its first empty slot · how many it has)
         for _, b in ipairs(empties) do
@@ -656,18 +656,21 @@ local function Parts()
                 name = ok and Plain(v) or nil
             end
             b.wxOnly = type(name) == "string" and name ~= "" and name or "A special bag"
-            b.wxN = onlyN[bag]
+            onlyAll = onlyAll + onlyN[bag]
             Edge(b, ONLY)
-        end
-        if any then any.wxN = anyN; table.insert(shown, 1, any) end
-        for _, b in ipairs(shown) do
             if b.Count then
-                b.Count:SetText(tostring(b.wxN))
+                b.Count:SetText(tostring(onlyN[bag]))
                 b.Count:Show()
             end
+        end
+        if any then
+            if any.Count then
+                any.Count:SetText(tostring(anyN))
+                any.Count:Show()
+            end
             byKind.other = byKind.other or {}
-            byKind.other[#byKind.other + 1] = b
-            extra = extra + 1
+            byKind.other[#byKind.other + 1] = any
+            extra = 1
         end
         for _, kd in ipairs(KINDS) do
             local l = byKind[kd[1]]
@@ -675,6 +678,11 @@ local function Parts()
                 local n = #l - (kd[1] == "other" and extra or 0)   -- (the things in it: an empty slot isn't one)
                 parts[#parts + 1] = { name = kd[2], color = COLOR[kd[1]] or ns.C.text, list = l, count = tostring(n), keys = kd[1] == "key" }
             end
+        end
+        if #shown > 0 then
+            local part = { name = "Profession", color = ONLY, list = shown, count = onlyAll .. " free" }
+            local tail = parts[#parts]
+            if tail and tail.keys then table.insert(parts, #parts, part) else parts[#parts + 1] = part end   -- (the keys stay last)
         end
     end
     free = total - used
