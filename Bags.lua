@@ -241,9 +241,9 @@ local function ButtonOf(bag, slot)
         if button ~= "RightButton" then return end
         if (IsAltKeyDown and IsAltKeyDown()) or (IsMetaKeyDown and IsMetaKeyDown()) then ns.Safe("bags", B.KindMenu, self) end
     end)
-    -- (the empty slot of a bag that takes only its own things, shown in By kind: said when you point at it)
+    -- (an empty slot of a bag that takes only its own things, shown in By kind: said when you point at it)
     b:HookScript("OnEnter", function(self)
-        if self.wxOnly then K.Tip(self, self.wxOnly, "The only free slots are in this bag, and it takes only the things it is made for.") end
+        if self.wxOnly then K.Tip(self, self.wxOnly, "Free slots in this bag. It takes only the things it is made for.") end
     end)
     row[slot] = b
     return b
@@ -626,10 +626,13 @@ local function Parts()
         for _, bag in ipairs(BAGS) do Walk(bag) end
         if REAGENT then Walk(REAGENT) end
         if KEYS then Walk(KEYS, nil, nil, true) end
-        -- (the empty slots: one of them shown when there is one, last under "Other", with how many there are on it –
-        --  somewhere to drop a thing. One of a bag that takes anything when there is one, not a quiver's or the
-        --  reagent bag's)
-        local one
+        -- (the empty slots: somewhere to drop a thing, last under "Other". One of the bags that take anything, with
+        --  how many of those there are on it. And one of each bag that takes only its own things – a skinning bag, a
+        --  quiver, the reagent bag – with how many that bag has: it stands out, a frame of its own colour, and its
+        --  tooltip says what it is)
+        local shown, extra = {}, 0
+        local any, anyN = nil, 0
+        local only, onlyN = {}, {}   -- (by bag: its first empty slot · how many it has)
         for _, b in ipairs(empties) do
             local bag = b:GetParent():GetID()
             local fam = 0
@@ -637,32 +640,39 @@ local function Parts()
                 local ok, _, v = pcall(C_Container.GetContainerNumFreeSlots, bag)
                 fam = ok and tonumber(Plain(v)) or 0
             end
-            if fam == 0 and bag ~= REAGENT then one = b break end
+            if fam == 0 and bag ~= REAGENT then
+                any = any or b
+                anyN = anyN + 1
+            else
+                if not only[bag] then only[bag] = b; shown[#shown + 1] = b end
+                onlyN[bag] = (onlyN[bag] or 0) + 1
+            end
         end
-        -- (none in such a bag: one of a bag that takes only its own things – a skinning bag, a quiver. It stands
-        --  out: a frame of its own colour, and its tooltip says what it is)
-        if not one and empties[1] then
-            one = empties[1]
+        for _, b in ipairs(shown) do
+            local bag = b:GetParent():GetID()
             local name
             if C_Container and C_Container.GetBagName then
-                local ok, v = pcall(C_Container.GetBagName, one:GetParent():GetID())
+                local ok, v = pcall(C_Container.GetBagName, bag)
                 name = ok and Plain(v) or nil
             end
-            one.wxOnly = type(name) == "string" and name ~= "" and name or "A special bag"
-            Edge(one, ONLY)
+            b.wxOnly = type(name) == "string" and name ~= "" and name or "A special bag"
+            b.wxN = onlyN[bag]
+            Edge(b, ONLY)
         end
-        if one then
-            if one.Count then
-                one.Count:SetText(tostring(#empties))
-                one.Count:Show()
+        if any then any.wxN = anyN; table.insert(shown, 1, any) end
+        for _, b in ipairs(shown) do
+            if b.Count then
+                b.Count:SetText(tostring(b.wxN))
+                b.Count:Show()
             end
             byKind.other = byKind.other or {}
-            byKind.other[#byKind.other + 1] = one
+            byKind.other[#byKind.other + 1] = b
+            extra = extra + 1
         end
         for _, kd in ipairs(KINDS) do
             local l = byKind[kd[1]]
             if l and #l > 0 then
-                local n = #l - ((one and kd[1] == "other") and 1 or 0)   -- (the things in it: the empty slot isn't one)
+                local n = #l - (kd[1] == "other" and extra or 0)   -- (the things in it: an empty slot isn't one)
                 parts[#parts + 1] = { name = kd[2], color = COLOR[kd[1]] or ns.C.text, list = l, count = tostring(n), keys = kd[1] == "key" }
             end
         end
