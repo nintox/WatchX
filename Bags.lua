@@ -117,6 +117,24 @@ local function InSet(id)   -- (in one of your equipment sets: gear, whatever the
     local ok, l = pcall(S.SetsOf, id)
     return ok and type(l) == "table" and #l > 0
 end
+-- something to wear or wield, whatever it's shown under: it gets its item level and its BoE / BoP
+local function Wearable(id)
+    local class = ClassOf(id)
+    return class ~= nil and (class == CLASS.weapon or class == CLASS.armor)
+end
+-- how it binds, as the game says of the item: 1 when picked up, 2 when equipped (kept once known)
+B.bind = {}
+local function BindOf(id)
+    if not id then return nil end
+    if B.bind[id] ~= nil then return B.bind[id] end
+    local f = (C_Item and C_Item.GetItemInfo) or GetItemInfo
+    if type(f) ~= "function" then return nil end
+    local ok, name, _, _, _, _, _, _, _, _, _, _, _, _, bind = pcall(f, id)
+    if not ok or name == nil then return nil end   -- (not known yet: asked again at the next look)
+    bind = tonumber(Plain(bind)) or 0
+    B.bind[id] = bind
+    return bind
+end
 local function KindOf(bag, id, quality, q)
     local mine = id and type(db().bagKinds) == "table" and db().bagKinds[id]
     if mine and PICKED[mine] then return mine end   -- (what you said it is)
@@ -125,7 +143,7 @@ local function KindOf(bag, id, quality, q)
     if q and (Plain(q.isQuestItem) == true or Plain(q.questID) ~= nil) or class == CLASS.quest then return "quest" end
     if bag == KEYS or class == CLASS.key then return "key" end
     if quality == 0 then return "junk" end
-    if class == CLASS.weapon or class == CLASS.armor then return "gear" end
+    -- (a weapon or armour that's in none of your sets and that you haven't called gear: among the rest)
     if class == CLASS.cons then return "cons" end
     if class == CLASS.trade or class == CLASS.reagent then return "reag" end
     return "other"
@@ -179,11 +197,16 @@ local function Dress(b)
     local new = b:CreateFontString(nil, "OVERLAY")   -- ("!": new since you last had the bag open)
     ns.Font(new, "bold", 14)
     new.wxFont = true
-    new:SetPoint("BOTTOMLEFT", b, "BOTTOMLEFT", 4, 3)
+    new:SetPoint("TOP", b, "TOP", 0, -3)
     new:SetText("!")
     new:SetTextColor(1, 0.82, 0)
     new:Hide()
-    b.wxBox, b.wxLvl, b.wxDim, b.wxNew = box, lvl, dim, new
+    local bnd = b:CreateFontString(nil, "OVERLAY")   -- ("BoE" / "BoP" on what you can wear or wield)
+    ns.Font(bnd, "bold", 9)
+    bnd.wxFont = true
+    bnd:SetPoint("BOTTOMLEFT", b, "BOTTOMLEFT", 3, 3)
+    bnd:Hide()
+    b.wxBox, b.wxLvl, b.wxDim, b.wxNew, b.wxBind = box, lvl, dim, new, bnd
 end
 -- its frame: c a kind's colour · true: something of no kind · nil: empty
 local function Edge(b, c)
@@ -256,11 +279,25 @@ local function Paint(b, bag, slot)
     if not info then
         Edge(b, nil)
         b.wxLvl:SetText("")
+        if b.wxBind then b.wxBind:Hide() end
         return nil
     end
     local kind = KindOf(bag, id, quality, q)
     Edge(b, COLOR[kind] or true)
-    local lvl = kind == "gear" and LevelOf(link) or nil
+    local wear = Wearable(id)
+    -- (BoE: not bound yet, so it can still be sold or sent – green. BoP: yours for good – grey)
+    if b.wxBind then
+        local bind = wear and BindOf(id) or nil
+        local bound = Plain(info.isBound) == true
+        if bind == 2 and not bound then
+            b.wxBind:SetText("BoE"); b.wxBind:SetTextColor(0.35, 1, 0.45); b.wxBind:Show()
+        elseif bind == 1 then
+            b.wxBind:SetText("BoP"); b.wxBind:SetTextColor(0.78, 0.78, 0.82); b.wxBind:Show()
+        else
+            b.wxBind:Hide()
+        end
+    end
+    local lvl = (kind == "gear" or wear) and LevelOf(link) or nil
     if lvl then
         local c = ITEM_QUALITY_COLORS and quality and ITEM_QUALITY_COLORS[quality]
         b.wxLvl:SetText(tostring(lvl))
@@ -361,7 +398,7 @@ local function Build()
     f.view:SetPoint("LEFT", f.set, "RIGHT", 4, 0)
     Mark(f.view, "layers", { 0.72, 0.55, 1.00 })
     Tips(f.view, "How it's split", "By bag: where each thing lies. By kind: gear, consumables, reagents and the rest, whichever bag they're in.",
-        ((IsMacClient and IsMacClient()) and "Cmd" or "Alt") .. " + right-click a thing to say its kind yourself. What's in one of your equipment sets is gear.")
+        ((IsMacClient and IsMacClient()) and "Cmd" or "Alt") .. " + right-click a thing to say its kind yourself. Gear is what's in one of your equipment sets, and what you call gear.")
     local sort = (C_Container and C_Container.SortBags) or SortBags
     if type(sort) == "function" then
         f.sort = K.Button(f, "Sort", 62, 20, function()
@@ -858,7 +895,7 @@ function B.OtherRefresh()
             t.icon:SetTexture(ok and tex or "Interface\\Icons\\INV_Misc_QuestionMark")
             t.count:SetText(it.n > 1 and tostring(it.n) or "")
             Edge(t, COLOR[it.kind] or true)
-            local lvl = it.kind == "gear" and LevelOf("item:" .. it.id) or nil
+            local lvl = (it.kind == "gear" or Wearable(it.id)) and LevelOf("item:" .. it.id) or nil
             local c = ITEM_QUALITY_COLORS and it.quality and ITEM_QUALITY_COLORS[it.quality]
             t.wxLvl:SetText(lvl and tostring(lvl) or "")
             t.wxLvl:SetTextColor(c and c.r or 1, c and c.g or 1, c and c.b or 1)
