@@ -20,6 +20,13 @@ ns.Bags = B
 
 local SIZE, GAP, COLS, PAD = 37, 5, 10, 16
 local WIDTH = PAD * 2 + COLS * SIZE + (COLS - 1) * GAP
+-- how many slots in a row in the bag window: yours to choose by dragging its corner (db.bagOneCols). Never under
+-- 10 – the top row's buttons need that room.
+local MINCOLS, MAXCOLS = 10, 24
+local function Cols()
+    local n = math.floor(tonumber(db().bagOneCols) or COLS)
+    return math.max(MINCOLS, math.min(MAXCOLS, n))
+end
 local BI = Enum and Enum.BagIndex or {}
 local BAGS = { 0, 1, 2, 3, 4 }
 local REAGENT = BI.ReagentBag
@@ -401,6 +408,43 @@ local function Build()
     f.wait:SetTextColor(ns.C.muted[1], ns.C.muted[2], ns.C.muted[3])
     f.wait:SetText("In a fight: shown as it was when the fight began")
     f.wait:Hide()
+    -- the corner: dragged sideways for more or fewer slots in a row (how tall it is follows from that)
+    f.grip = CreateFrame("Button", nil, f)
+    f.grip:SetSize(16, 16)
+    f.grip:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -3, 3)
+    f.grip:SetNormalTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Up")
+    f.grip:SetHighlightTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Highlight")
+    f.grip:SetScript("OnEnter", function(self) K.Tip(self, "Width", "Drag sideways: more or fewer slots in a row. Now: " .. Cols() .. ". How tall it is follows from that.") end)
+    f.grip:SetScript("OnLeave", GameTooltip_Hide)
+    local function GripStop(self)
+        if not self.on then return end
+        self.on = nil
+        self:SetScript("OnUpdate", nil)
+        if not InCombatLockdown() then K.SavePoint(f, "bagOnePoint") end
+    end
+    f.grip:SetScript("OnMouseDown", function(self)
+        if InCombatLockdown() then ns.Print("The bag window can't be resized in a fight.") return end
+        local left, top = f:GetLeft(), f:GetTop()
+        if not (left and top) then return end
+        f:ClearAllPoints()   -- (held by its top left while dragged, so the corner follows the mouse)
+        f:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", left, top)
+        self.on = true
+        self:SetScript("OnUpdate", function(g)
+            if InCombatLockdown() then GripStop(g) return end
+            local x = GetCursorPosition()
+            local l = f:GetLeft()
+            if not (x and l) then return end
+            x = x / f:GetEffectiveScale()
+            local n = math.floor((x - l - PAD * 2 + GAP) / (SIZE + GAP) + 0.5)
+            n = math.max(MINCOLS, math.min(MAXCOLS, n))
+            if n ~= Cols() then
+                db().bagOneCols = n
+                ns.Safe("bags", B.Refresh)
+            end
+        end)
+    end)
+    f.grip:SetScript("OnMouseUp", GripStop)
+    f.grip:SetScript("OnHide", GripStop)
     f:SetScript("OnShow", function() ns.Safe("bags", B.Refresh) end)
     f:SetScript("OnHide", function(self)
         if self.dragging then self.dragging = nil; self:StopMovingOrSizing() end
@@ -798,8 +842,12 @@ function B.Refresh()
     for _, row in pairs(B.btn) do for _, b in pairs(row) do b.wxAway, b.wxPut = nil, nil end end
     local parts, free = Parts()
     local y = -78
+    local cols = Cols()
+    local wide = PAD * 2 + cols * SIZE + (cols - 1) * GAP
+    win:SetWidth(wide)
     for i, p in ipairs(parts) do
         local h = Head(i)
+        h:SetWidth(wide - PAD * 2)
         h:ClearAllPoints()
         h:SetPoint("TOPLEFT", win, "TOPLEFT", PAD, y)
         h.name:SetText(p.name:upper())
@@ -808,13 +856,13 @@ function B.Refresh()
         h:Show()
         y = y - 20
         for n, b in ipairs(p.list) do
-            local col, row = (n - 1) % COLS, math.floor((n - 1) / COLS)
+            local col, row = (n - 1) % cols, math.floor((n - 1) / cols)
             b:ClearAllPoints()
             b:SetPoint("TOPLEFT", win, "TOPLEFT", PAD + col * (SIZE + GAP), y - row * (SIZE + GAP))
             b:Show()
             b.wxPut = true
         end
-        y = y - math.ceil(#p.list / COLS) * (SIZE + GAP) - 8
+        y = y - math.ceil(#p.list / cols) * (SIZE + GAP) - 8
     end
     for i = #parts + 1, #win.heads do win.heads[i]:Hide() end
     -- (a slot that's gone – a smaller bag put on – or not in this view: away)
