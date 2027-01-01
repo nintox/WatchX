@@ -308,25 +308,39 @@ local function Build()
     end
     -- the top row: every button – the bank and your other characters, the settings, how it's split, the game's own
     -- sort, and its size by the X
-    f.more = K.Button(f, "Bank & alts", 92, 20, function() ns.Safe("bags", B.OtherToggle) end)
+    -- (each with a small icon in a colour of its own at its left, to tell them apart at a glance)
+    local function Mark(b, icon, c)
+        b.wxMark = ns.Icon(b, icon, 12, c, "OVERLAY")
+        b.wxMark:SetPoint("LEFT", b, "LEFT", 8, 0)
+        local fs = b:GetFontString()
+        if fs then
+            fs:ClearAllPoints()
+            fs:SetPoint("CENTER", b, "CENTER", 8, 0)
+        end
+    end
+    f.more = K.Button(f, "Bank & alts", 104, 20, function() ns.Safe("bags", B.OtherToggle) end)
     f.more:SetPoint("TOPLEFT", f, "TOPLEFT", PAD, -12)
+    Mark(f.more, "users", { 0.40, 0.66, 1.00 })
     Tips(f.more, "Bank and characters", "What's in your bank and on your other characters, in a window of its own")
-    f.set = K.Button(f, "Settings", 70, 20, function() if ns.OpenSettings then ns.OpenSettings() end end)
-    f.set:SetPoint("LEFT", f.more, "RIGHT", 6, 0)
+    f.set = K.Button(f, "Settings", 80, 20, function() if ns.OpenSettings then ns.OpenSettings() end end)
+    f.set:SetPoint("LEFT", f.more, "RIGHT", 4, 0)
+    Mark(f.set, "gear", { 0.75, 0.75, 0.80 })
     Tips(f.set, "Settings", "WatchX's settings: One bag is on its first page")
-    f.view = K.Button(f, "By kind", 70, 20, function()
+    f.view = K.Button(f, "By kind", 80, 20, function()
         db().bagOneView = View() == "bag" and "kind" or "bag"
         B.Refresh()
     end)
-    f.view:SetPoint("LEFT", f.set, "RIGHT", 6, 0)
+    f.view:SetPoint("LEFT", f.set, "RIGHT", 4, 0)
+    Mark(f.view, "layers", { 0.72, 0.55, 1.00 })
     Tips(f.view, "How it's split", "By bag: where each thing lies. By kind: gear, consumables, reagents and the rest, whichever bag they're in.")
     local sort = (C_Container and C_Container.SortBags) or SortBags
     if type(sort) == "function" then
-        f.sort = K.Button(f, "Sort", 56, 20, function()
+        f.sort = K.Button(f, "Sort", 62, 20, function()
             if InCombatLockdown() then ns.Print("Your bags can't be sorted in a fight.") return end
             pcall(sort)
         end)
-        f.sort:SetPoint("LEFT", f.view, "RIGHT", 6, 0)
+        f.sort:SetPoint("LEFT", f.view, "RIGHT", 4, 0)
+        Mark(f.sort, "swap", { 0.95, 0.68, 0.30 })
         Tips(f.sort, "Sort", "The game's own sort of your bags")
     end
     local function SizeTip(b, title)   -- (its size now, in the tip – again after a click, while the mouse is on it)
