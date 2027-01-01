@@ -90,7 +90,8 @@ function R.Under(pin)
     end
     local level = top + 1
     local mine = pin.GetFrameLevel and tonumber(Plain(pin:GetFrameLevel()))
-    if mine and level > mine then level = mine end   -- (never over the game's own explored parts)
+    -- (no room under the pin: on the pin itself as before, where the -1 layer keeps them under the game's own)
+    if mine and level >= mine then return nil end
     if h:GetFrameLevel() ~= level then h:SetFrameLevel(level) end
     return h
 end
@@ -266,7 +267,7 @@ local function Pin(n)
     -- Only the mouse over it, for its tip: a click goes through to what's under it, and the mouse over it is told to
     -- what's under it too – another addon's pin on the same town (a taxi to call there) still answers.
     if f.SetMouseClickEnabled then pcall(f.SetMouseClickEnabled, f, false) end
-    if f.SetPropagateMouseMotion and not InCombatLockdown() then pcall(f.SetPropagateMouseMotion, f, true) end
+    f.wxPass = false   -- (not in a fight: R.Pins tries again after it)
     f:SetScript("OnEnter", Tip)
     f:SetScript("OnLeave", GameTooltip_Hide)
     pins[n[1]] = f
@@ -283,6 +284,9 @@ function R.Pins()
     for _, node in ipairs(ns.TAXI_NODES or {}) do
         if node[5] == "B" or not mine or node[5] == mine then
             local f = Pin(node)
+            if f.wxPass == false and f.SetPropagateMouseMotion and not InCombatLockdown() then
+                f.wxPass = pcall(f.SetPropagateMouseMotion, f, true) and true or nil
+            end
             local missing = m and m.cont[node[2]] and not m.nodes[node[1]]
             f.tex:SetDesaturated(missing and true or false)
             f.tex:SetVertexColor(1, 1, 1, missing and 0.55 or 1)

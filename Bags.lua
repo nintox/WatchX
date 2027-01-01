@@ -293,7 +293,7 @@ local function Paint(b, bag, slot)
             b.wxBind:SetText("BoE"); b.wxBind:SetTextColor(0.35, 1, 0.45); b.wxBind:Show()
         elseif bind == 1 then
             b.wxBind:SetText("BoP"); b.wxBind:SetTextColor(0.78, 0.78, 0.82); b.wxBind:Show()
-        elseif bound then   -- (one that bound as you put it on, or used it: soulbound now)
+        elseif bind == 2 and bound then   -- (one that bound as you put it on: soulbound now)
             b.wxBind:SetText("SB"); b.wxBind:SetTextColor(0.55, 0.75, 1); b.wxBind:Show()
         else
             b.wxBind:Hide()
@@ -686,7 +686,13 @@ function B.Keep()
     if KEYS then own[#own + 1] = KEYS end
     local t, slots = Tally(own)
     if slots > 0 then rec.bags, rec.t = t, time() end
-    if not B.seen then B.Seen() end   -- (the first count after logging in: nothing new yet)
+    if not B.seen then B.Seen()   -- (the first count after logging in: nothing new yet)
+    elseif slots > 0 then   -- (used some since: more than what's left is new, not more than what there was)
+        for id, n in pairs(B.seen) do
+            local c = t[id] or 0
+            if c < n then B.seen[id] = c end
+        end
+    end
     rec.money = GetMoney and tonumber(Plain(GetMoney())) or rec.money
     if B.bankOpen then
         local bt, bslots = Tally(BANK)
@@ -770,7 +776,10 @@ local function ItemsOf(t)
                 local ok, v = pcall(Q, id)
                 quality = ok and tonumber(Plain(v)) or nil
             end
-            out[#out + 1] = { id = id, n = tonumber(n) or 1, quality = quality, kind = KindOf(nil, id, quality, nil) }
+            local kind = KindOf(nil, id, quality, nil)
+            -- (another character's sets aren't known here: what can be worn is gear in this window, as before)
+            if kind == "other" and Wearable(id) then kind = "gear" end
+            out[#out + 1] = { id = id, n = tonumber(n) or 1, quality = quality, kind = kind }
         end
     end
     table.sort(out, function(a, b)
@@ -1224,7 +1233,8 @@ end
 local ev = CreateFrame("Frame")
 for _, e in ipairs({ "PLAYER_LOGIN", "MAIL_SHOW", "PLAYER_ENTERING_WORLD", "BAG_UPDATE_DELAYED", "ITEM_LOCK_CHANGED", "BAG_UPDATE_COOLDOWN",
     "PLAYER_MONEY", "PLAYER_REGEN_ENABLED", "PLAYER_REGEN_DISABLED", "QUEST_ACCEPTED", "QUEST_REMOVED",
-    "BANKFRAME_OPENED", "BANKFRAME_CLOSED", "PLAYERBANKSLOTS_CHANGED", "GET_ITEM_INFO_RECEIVED" }) do
+    "BANKFRAME_OPENED", "BANKFRAME_CLOSED", "PLAYERBANKSLOTS_CHANGED", "GET_ITEM_INFO_RECEIVED",
+    "EQUIPMENT_SETS_CHANGED" }) do   -- (what's in a set is gear: laid out again when one changes)
     pcall(ev.RegisterEvent, ev, e)
 end
 ev:SetScript("OnEvent", function(_, e)
