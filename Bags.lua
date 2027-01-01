@@ -107,7 +107,20 @@ local function QuestOf(bag, slot)
     if ok and type(q) == "table" then return q end
     return nil
 end
+-- the kinds you can give a thing yourself (Alt + right-click on it): kept by item (db.bagKinds)
+local PICK = { { "gear", "Gear" }, { "cons", "Consumables" }, { "reag", "Reagents" }, { "quest", "Quest" }, { "junk", "Junk" }, { "other", "Other" } }
+local PICKED = {}
+for _, k in ipairs(PICK) do PICKED[k[1]] = k[2] end
+local function InSet(id)   -- (in one of your equipment sets: gear, whatever the game calls it)
+    local S = ns.BagSets
+    if not (id and S and S.SetsOf) then return false end
+    local ok, l = pcall(S.SetsOf, id)
+    return ok and type(l) == "table" and #l > 0
+end
 local function KindOf(bag, id, quality, q)
+    local mine = id and type(db().bagKinds) == "table" and db().bagKinds[id]
+    if mine and PICKED[mine] then return mine end   -- (what you said it is)
+    if InSet(id) then return "gear" end
     local class = ClassOf(id)
     if q and (Plain(q.isQuestItem) == true or Plain(q.questID) ~= nil) or class == CLASS.quest then return "quest" end
     if bag == KEYS or class == CLASS.key then return "key" end
@@ -163,7 +176,14 @@ local function Dress(b)
     dim:SetAllPoints()
     dim:SetColorTexture(0.05, 0.05, 0.07, 0.78)
     dim:Hide()
-    b.wxBox, b.wxLvl, b.wxDim = box, lvl, dim
+    local new = b:CreateFontString(nil, "OVERLAY")   -- ("!": new since you last had the bag open)
+    ns.Font(new, "bold", 14)
+    new.wxFont = true
+    new:SetPoint("BOTTOMLEFT", b, "BOTTOMLEFT", 4, 3)
+    new:SetText("!")
+    new:SetTextColor(1, 0.82, 0)
+    new:Hide()
+    b.wxBox, b.wxLvl, b.wxDim, b.wxNew = box, lvl, dim, new
 end
 -- its frame: c a kind's colour · true: something of no kind · nil: empty
 local function Edge(b, c)
@@ -191,6 +211,11 @@ local function ButtonOf(bag, slot)
     b:SetID(slot)
     b:SetSize(SIZE, SIZE)
     Dress(b)
+    -- (Alt + right-click: its kind, yours to say. A plain right-click is the game's – it uses the thing – and can't
+    --  be taken; with Alt held the game does nothing with it)
+    b:HookScript("OnClick", function(self, button)
+        if button == "RightButton" and IsAltKeyDown and IsAltKeyDown() then ns.Safe("bags", B.KindMenu, self) end
+    end)
     row[slot] = b
     return b
 end
@@ -225,6 +250,8 @@ local function Paint(b, bag, slot)
         end
     end
     b.wxName = info and type(link) == "string" and (link:match("%[(.-)%]") or ""):lower() or nil
+    b.wxId = id
+    if b.wxNew then b.wxNew:SetShown(id ~= nil and B.fresh ~= nil and B.fresh[id] == true) end
     if not info then
         Edge(b, nil)
         b.wxLvl:SetText("")
@@ -302,8 +329,8 @@ local function Build()
     ns.KeepModern(f)
     tinsert(UISpecialFrames, "WatchXBags")   -- (Esc shuts it)
     K.CloseX(f, function() B.Hide() end)
-    local function Tips(b, title, text)
-        b:SetScript("OnEnter", function(self) K.Tip(self, title, text) end)
+    local function Tips(b, title, text, more)
+        b:SetScript("OnEnter", function(self) K.Tip(self, title, text, more) end)
         b:SetScript("OnLeave", GameTooltip_Hide)
     end
     -- the top row: every button – the bank and your other characters, the settings, how it's split, the game's own
@@ -332,7 +359,8 @@ local function Build()
     end)
     f.view:SetPoint("LEFT", f.set, "RIGHT", 4, 0)
     Mark(f.view, "layers", { 0.72, 0.55, 1.00 })
-    Tips(f.view, "How it's split", "By bag: where each thing lies. By kind: gear, consumables, reagents and the rest, whichever bag they're in.")
+    Tips(f.view, "How it's split", "By bag: where each thing lies. By kind: gear, consumables, reagents and the rest, whichever bag they're in.",
+        "Alt + right-click a thing to say its kind yourself. What's in one of your equipment sets is gear.")
     local sort = (C_Container and C_Container.SortBags) or SortBags
     if type(sort) == "function" then
         f.sort = K.Button(f, "Sort", 62, 20, function()
@@ -483,6 +511,7 @@ local function Build()
     f:SetScript("OnShow", function() ns.Safe("bags", B.Refresh) end)
     f:SetScript("OnHide", function(self)
         if self.dragging then self.dragging = nil; self:StopMovingOrSizing() end
+        B.Seen()   -- (shut: what was new has been seen)
         -- (shut by its X or Esc: the game told, so B opens it with one press the next time)
         if not B.quiet and type(CloseAllBags) == "function" and not InCombatLockdown() then
             B.quiet = true
@@ -617,6 +646,7 @@ function B.Keep()
     if KEYS then own[#own + 1] = KEYS end
     local t, slots = Tally(own)
     if slots > 0 then rec.bags, rec.t = t, time() end
+    if not B.seen then B.Seen() end   -- (the first count after logging in: nothing new yet)
     rec.money = GetMoney and tonumber(Plain(GetMoney())) or rec.money
     if B.bankOpen then
         local bt, bslots = Tally(BANK)
@@ -859,6 +889,54 @@ function B.Scale(delta)
     end
 end
 
+-- the kind of a thing, yours to say: a small menu at it
+function B.KindMenu(b)
+    local id = b and b.wxId
+    if not id or not ns.ShowMenu then return end
+    local now = type(db().bagKinds) == "table" and db().bagKinds[id] or nil
+    local items = {}
+    for _, k in ipairs(PICK) do
+        local kind, label = k[1], k[2]
+        items[#items + 1] = { (now == kind and "|cff40ff40" .. label .. " (chosen)|r") or label, function()
+            if type(db().bagKinds) ~= "table" then db().bagKinds = {} end
+            db().bagKinds[id] = kind
+            B.Refresh()
+        end }
+    end
+    if now then
+        items[#items + 1] = { "As the game says", function()
+            db().bagKinds[id] = nil
+            B.Refresh()
+        end }
+    end
+    local name = (C_Item and C_Item.GetItemNameByID and C_Item.GetItemNameByID(id)) or (GetItemInfo and GetItemInfo(id)) or "This"
+    ns.ShowMenu(b, tostring(Plain(name) or "This") .. ": show it under", items)
+end
+-- What's new: more of a thing than when the bag was last shut (B.seen, by item; the first count at login). Moving
+-- it between bags changes nothing; taken from the bank or bought counts as new too.
+local function Counted()
+    local own = { 0, 1, 2, 3, 4 }
+    if REAGENT then own[#own + 1] = REAGENT end
+    return Tally(own)
+end
+function B.Seen()   -- (all of it seen: from now only what comes after is new)
+    if InCombatLockdown() then return end
+    local t, slots = Counted()
+    if slots > 0 then B.seen = t end
+end
+local function Fresh()
+    B.fresh = nil
+    if InCombatLockdown() then return end
+    local t, slots = Counted()
+    if slots <= 0 then return end
+    if not B.seen then B.seen = t return end
+    local f
+    for id, n in pairs(t) do
+        if n > (B.seen[id] or 0) then f = f or {}; f[id] = true end
+    end
+    B.fresh = f
+end
+
 -- the whole window again: read, painted and laid out. In a fight: left as it is, done after it.
 function B.Refresh()
     if not On() then return end
@@ -873,6 +951,7 @@ function B.Refresh()
     win.wait:Hide()
     win.legend:Show()
     for _, row in pairs(B.btn) do for _, b in pairs(row) do b.wxAway, b.wxPut = nil, nil end end
+    Fresh()
     local parts, free = Parts()
     B.parts = parts
     B.Place()
